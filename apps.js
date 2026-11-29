@@ -4,15 +4,15 @@ window.SLOPWARE = {
  "apps": {
   "3030": {
    "visits": 0,
-   "prompts": 5,
-   "tokens": 2203804,
+   "prompts": 6,
+   "tokens": 2222760,
    "sharedWith": null,
    "versions": [
     {
      "n": 1,
      "date": "2026-11-28T09:09:52-07:00",
      "note": "a 16-bit album game, a fan tribute to Deltron 3030",
-     "prompts": 1,
+     "prompts": 2,
      "tokens": 1408669
     },
     {
@@ -41,7 +41,7 @@ window.SLOPWARE = {
      "date": "2026-11-28T22:05:17-07:00",
      "note": "Track 2 becomes a first-person cockpit run to the Automator's lab",
      "prompts": 1,
-     "tokens": 642770
+     "tokens": 661726
     }
    ]
   },
@@ -90,7 +90,7 @@ window.SLOPWARE = {
   },
   "bonsai": {
    "visits": 78,
-   "prompts": 10,
+   "prompts": 11,
    "tokens": 2857205,
    "sharedWith": null,
    "versions": [
@@ -98,7 +98,7 @@ window.SLOPWARE = {
      "n": 1,
      "date": "2026-09-25T07:48:42-06:00",
      "note": "site as live on vibecodedslopware.com",
-     "prompts": 10,
+     "prompts": 11,
      "tokens": 2857205
     }
    ]
@@ -168,7 +168,7 @@ window.SLOPWARE = {
   },
   "desktop-bag": {
    "visits": 66,
-   "prompts": 8,
+   "prompts": 9,
    "tokens": 873280,
    "sharedWith": null,
    "versions": [
@@ -176,7 +176,7 @@ window.SLOPWARE = {
      "n": 1,
      "date": "2026-10-04T10:23:16-06:00",
      "note": "landing page with a live bag, browser demo, Windows download",
-     "prompts": 8,
+     "prompts": 9,
      "tokens": 873280
     }
    ]
@@ -335,7 +335,7 @@ window.SLOPWARE = {
   },
   "psychic": {
    "visits": 72,
-   "prompts": 8,
+   "prompts": 9,
    "tokens": 1753520,
    "sharedWith": null,
    "versions": [
@@ -343,7 +343,7 @@ window.SLOPWARE = {
      "n": 1,
      "date": "2026-10-14T14:58:42-06:00",
      "note": "tarot spreads and horoscopes read by the newest Claude Haiku",
-     "prompts": 1,
+     "prompts": 2,
      "tokens": 360701
     },
     {
@@ -386,7 +386,7 @@ window.SLOPWARE = {
   },
   "snowglobe": {
    "visits": 0,
-   "prompts": 3,
+   "prompts": 4,
    "tokens": 4549289,
    "sharedWith": null,
    "versions": [
@@ -394,7 +394,7 @@ window.SLOPWARE = {
      "n": 1,
      "date": "2026-11-08T12:31:20-07:00",
      "note": "Snow Globe, Terrarium, Rain Window, Koi Pond, Aurora",
-     "prompts": 0,
+     "prompts": 1,
      "tokens": 3374619
     },
     {
@@ -487,7 +487,7 @@ window.SLOPWARE = {
   },
   "voyeur": {
    "visits": 0,
-   "prompts": 11,
+   "prompts": 12,
    "tokens": 1243608,
    "sharedWith": null,
    "versions": [
@@ -495,7 +495,7 @@ window.SLOPWARE = {
      "n": 1,
      "date": "2026-11-24T06:31:27-07:00",
      "note": "Voyeur-style screensaver tech demo",
-     "prompts": 2,
+     "prompts": 3,
      "tokens": 543144
     },
     {
@@ -679,7 +679,7 @@ window.SLOPWARE = {
   },
   "Claude3d": {
    "visits": 43,
-   "prompts": 24,
+   "prompts": 26,
    "tokens": 2765328,
    "sharedWith": null,
    "versions": [
@@ -687,7 +687,7 @@ window.SLOPWARE = {
      "n": 1,
      "date": "2026-10-21T05:18:06-06:00",
      "note": "Prepare combined Caseodle menu repair preserving public Claude3d content",
-     "prompts": 24,
+     "prompts": 26,
      "tokens": 2765328
     },
     {
@@ -937,7 +937,7 @@ window.SLOPWARE = {
   },
   "pour-decisions": {
    "visits": 43,
-   "prompts": 5,
+   "prompts": 7,
    "tokens": 1045562,
    "sharedWith": null,
    "versions": [
@@ -945,7 +945,7 @@ window.SLOPWARE = {
      "n": 1,
      "date": "2026-10-31T19:34:44-06:00",
      "note": "Add Pour Decisions, a cartoon bartending game",
-     "prompts": 0,
+     "prompts": 2,
      "tokens": 371060
     },
     {
@@ -996,7 +996,7 @@ window.SLOPWARE = {
   },
   "timberline": {
    "visits": 49,
-   "prompts": 11,
+   "prompts": 13,
    "tokens": 3210929,
    "sharedWith": null,
    "versions": [
@@ -1004,14 +1004,14 @@ window.SLOPWARE = {
      "n": 1,
      "date": "2026-11-01T03:07:53-07:00",
      "note": "Add Timberline, a tree felling sim",
-     "prompts": 1,
+     "prompts": 2,
      "tokens": 1099921
     },
     {
      "n": 2,
      "date": "2026-11-01T05:12:57-07:00",
      "note": "back cuts that show, and a saw that follows the hinge taper",
-     "prompts": 0,
+     "prompts": 1,
      "tokens": 235857
     },
     {
@@ -1167,7 +1167,7 @@ window.SLOPWARE = {
   },
   "peel-out": {
    "visits": 18,
-   "prompts": 6,
+   "prompts": 7,
    "tokens": 1119716,
    "sharedWith": null,
    "versions": [
@@ -1175,7 +1175,7 @@ window.SLOPWARE = {
      "n": 1,
      "date": "2026-11-02T15:31:06-07:00",
      "note": "a pizza line you work with one physical hand",
-     "prompts": 0,
+     "prompts": 1,
      "tokens": 629554
     },
     {
@@ -1203,7 +1203,7 @@ window.SLOPWARE = {
   },
   "craps": {
    "visits": 17,
-   "prompts": 3,
+   "prompts": 5,
    "tokens": 1228931,
    "sharedWith": null,
    "versions": [
@@ -1211,14 +1211,14 @@ window.SLOPWARE = {
      "n": 1,
      "date": "2026-11-02T18:01:16-07:00",
      "note": "a 3D casino craps table with a physical hand",
-     "prompts": 2,
+     "prompts": 3,
      "tokens": 669456
     },
     {
      "n": 2,
      "date": "2026-11-03T09:53:34-07:00",
      "note": "live multiplayer tables and custom avatars",
-     "prompts": 1,
+     "prompts": 2,
      "tokens": 559475
     }
    ]
@@ -1342,7 +1342,7 @@ window.SLOPWARE = {
   },
   "augmented-treality": {
    "visits": 0,
-   "prompts": 1,
+   "prompts": 2,
    "tokens": 863393,
    "sharedWith": null,
    "versions": [
@@ -1350,7 +1350,7 @@ window.SLOPWARE = {
      "n": 1,
      "date": "2026-11-27T03:24:36-07:00",
      "note": "build a Christmas tree, stand it in your room in AR",
-     "prompts": 0,
+     "prompts": 1,
      "tokens": 701758
     },
     {
@@ -1364,7 +1364,7 @@ window.SLOPWARE = {
   },
   "toil-and-trouble": {
    "visits": 0,
-   "prompts": 10,
+   "prompts": 11,
    "tokens": 7540189,
    "sharedWith": null,
    "versions": [
@@ -1372,7 +1372,7 @@ window.SLOPWARE = {
      "n": 1,
      "date": "2026-11-26T14:27:07-07:00",
      "note": "a witches-and-cauldrons 16-bit side-scroller",
-     "prompts": 3,
+     "prompts": 4,
      "tokens": 2669307
     },
     {
@@ -1388,6 +1388,21 @@ window.SLOPWARE = {
      "note": "seven holiday worlds, rolling terrain, cauldron rides, controller support",
      "prompts": 2,
      "tokens": 3312429
+    }
+   ]
+  },
+  "36-chambers": {
+   "visits": 0,
+   "prompts": 1,
+   "tokens": 1366478,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-11-28T22:15:01-07:00",
+     "note": "a 16-bit album game, a fan tribute to Enter the Wu-Tang (36 Chambers)",
+     "prompts": 1,
+     "tokens": 1366478
     }
    ]
   },
@@ -2268,7 +2283,7 @@ window.SLOPWARE = {
   },
   "stay-with-me": {
    "visits": 0,
-   "prompts": 8,
+   "prompts": 9,
    "tokens": 20623842,
    "sharedWith": null,
    "versions": [
@@ -2276,7 +2291,7 @@ window.SLOPWARE = {
      "n": 1,
      "date": "2026-11-24T06:54:54-07:00",
      "note": "a realistic paramedic sim with a drivable town",
-     "prompts": 2,
+     "prompts": 3,
      "tokens": 14031861
     },
     {
