@@ -4,8 +4,8 @@ window.SLOPWARE = {
  "apps": {
   "3030": {
    "visits": 0,
-   "prompts": 4,
-   "tokens": 1561034,
+   "prompts": 5,
+   "tokens": 2203804,
    "sharedWith": null,
    "versions": [
     {
@@ -35,6 +35,13 @@ window.SLOPWARE = {
      "note": "fix the World's Fair and planet cards in Memory Loss",
      "prompts": 0,
      "tokens": 15555
+    },
+    {
+     "n": 5,
+     "date": "2026-11-28T22:05:17-07:00",
+     "note": "Track 2 becomes a first-person cockpit run to the Automator's lab",
+     "prompts": 1,
+     "tokens": 642770
     }
    ]
   },
