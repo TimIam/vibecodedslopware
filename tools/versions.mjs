@@ -72,8 +72,10 @@ function transcriptEvents() {
       let j; try { j = JSON.parse(line); } catch { continue; }
       if (!sub && j.type === "user" && !j.isMeta && !j.isSidechain && !j.isCompactSummary && j.message) {
         const c = j.message.content;
-        const text = typeof c === "string" ? c
+        const raw = typeof c === "string" ? c
           : Array.isArray(c) && c.every((x) => x.type !== "tool_result") ? c.filter((x) => x.type === "text").map((x) => x.text).join(" ") : null;
+        // The desktop app prepends context blocks to a prompt; the prompt is what follows them.
+        const text = raw && raw.replace(/^(\s*<system-reminder>[\s\S]*?<\/system-reminder>)+\s*/, "");
         const key = j.timestamp + (text || "").slice(0, 200);
         if (text && !/^\s*<(command|local-command|system|task-notification|side-sessions|ci-monitor)/.test(text)
           && !text.startsWith("[Request interrupted") && !text.startsWith("This session is being continued") && !s.prompt.has(key)) {
