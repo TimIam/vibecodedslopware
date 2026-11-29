@@ -401,6 +401,10 @@ export function sfx(name, vel = 1) {
     case 'lose': [67, 63, 60, 55].forEach((m, i) => n('sqSoft', m, i * 0.16, 0.22, 1.4)); n('fmBass', 36, 0.48, 0.6); break;
     case 'whoosh': { const s = noiseSrc(t, 0.5), bp = ctx.createBiquadFilter(), g = ctx.createGain(); bp.type = 'bandpass'; bp.Q.value = 2; bp.frequency.setValueAtTime(300, t); bp.frequency.exponentialRampToValueAtTime(3000, t + 0.4); g.gain.setValueAtTime(0.001, t); g.gain.exponentialRampToValueAtTime(0.25 * vel, t + 0.2); g.gain.exponentialRampToValueAtTime(0.001, t + 0.45); s.connect(bp).connect(g).connect(o); break; }
     case 'zap': d('z', 0, 2); break;
+    case 'laser': { const x = ctx.createOscillator(), g = ctx.createGain(); x.type = 'sawtooth'; x.frequency.setValueAtTime(2200, t); x.frequency.exponentialRampToValueAtTime(480, t + 0.07); g.gain.setValueAtTime(0.04 * vel, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.08); x.connect(g).connect(o); x.start(t); x.stop(t + 0.09); break; }
+    case 'rocket': { const s = noiseSrc(t, 0.5), bp = ctx.createBiquadFilter(), g = ctx.createGain(); bp.type = 'bandpass'; bp.Q.value = 1.2; bp.frequency.setValueAtTime(500, t); bp.frequency.exponentialRampToValueAtTime(2600, t + 0.35); g.gain.setValueAtTime(0.3 * vel, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.45); s.connect(bp).connect(g).connect(o); d('k', 0, 0.5); break; }
+    case 'stomp': d('k', 0, 0.5 * vel); n('fmStab', 38, 0.01, 0.06, 0.4); break;
+    case 'reload': n('sqThin', 70, 0, 0.02, 0.6); n('sqThin', 82, 0.06, 0.02, 0.6); break;
     case 'alarm': for (let i = 0; i < 4; i++) { n('sqLead', 81, i * 0.22, 0.1, 1.2); n('sqLead', 76, i * 0.22 + 0.11, 0.1, 1.2); } break;
     case 'tick': d('t', 0, 1.5); break;
     case 'lock': n('fmStab', 60, 0, 0.08, 1.5); d('k', 0, 0.5); d('t', 0.01, 1.5); break;
