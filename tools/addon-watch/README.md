@@ -4,7 +4,8 @@ Keeps the site's WoW addons current with the game clients, with nobody at the ke
 GitHub Actions (`.github/workflows/addon-watch.yml`) and releases on its own: Tim asked for it fully automatic
 (2026-11-11).
 
-Addons covered (`config.json`): The Endgame is Me and Party Health Pie, each for Classic Forever and retail.
+Addons covered (`config.json`): The Endgame is Me and Party Health Pie (Heal Pie), each for Classic Forever and retail;
+Whelp and Keep It Real, Classic Forever only.
 
 ## What one run does
 
@@ -26,13 +27,15 @@ Addons covered (`config.json`): The Endgame is Me and Party Health Pie, each for
    exist, nothing the addon calls is missing from the new API docs, and The Endgame is Me plays a whole session
    against its strict WoW stub (`tools/test/smoke.lua`).
 6. **site**: the zips go into the addon's page folder, the download buttons and sizes are updated, and a line goes on
-   top of "What's new".
+   top of "What's new". An addon with no `page` in config.json (Keep It Real is only on CurseForge) keeps its zips in
+   `<root>/dist/` instead, gets no page commit, and does not trigger the deploy.
 7. **commit**: the addon, then its page on its own (so the home page counts one version), then `state.json`, then
    `tools/versions.mjs` stamps; rebased and pushed to main, retried if main moved.
 8. **deploy**: a production deploy of that commit on Vercel, then a check that the new zips are served.
 9. **curseforge**: uploads to the Heal Pie project (1792480), Forever as Release, retail as Beta. CurseForge often
    lists a new game version hours after the patch, so uploads wait in `state.pendingCurseforge` and are tried every
-   run; after three days of waiting the run fails so someone looks. The Endgame is Me goes to its own project (1800371) the same way, with the same token.
+   run; after three days of waiting the run fails so someone looks. The Endgame is Me goes to its own project (1800371) the same way, with the same token,
+   and so do Whelp (1814519) and Keep It Real (1839916).
 
 Any failure opens (or comments on) a GitHub issue labelled `addon-watch`. `state.json` is only written by a run that
 got as far as committing, so a failed run is simply tried again.
