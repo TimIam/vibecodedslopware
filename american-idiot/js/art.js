@@ -68,7 +68,7 @@ function paintBust(sp, talk) {
   if (sp.hair === 'long') blob(g, [{ x: HX, y: HY + 14, rx: 28, ry: 38, h: 20 }], hr, { clip: (x, y) => y < 96 });
   if (sp.hair === 'bun') blob(g, [{ x: HX + 2, y: HY - 26, rx: 11, ry: 9, h: 10 }, { x: HX, y: HY + 8, rx: 25, ry: 30, h: 18 }], hr, { clip: (x, y) => y < 80 });
   // Choppy chin-length bob: the back of it, behind the face. Ragged bottom edge.
-  if (sp.hair === 'bob') blob(g, [{ x: HX, y: HY + 2, rx: 26, ry: 27, h: 22 }], hr, { clip: (x, y) => y < HY + 21 + ((x * 5) % 7 < 3 ? 2 : 0) - (Math.abs(x - HX) > 22 ? 3 : 0) });
+  if (sp.hair === 'bob') blob(g, [{ x: HX, y: HY + 3, rx: 24, ry: 26, h: 20, ey: 4 }], hr, { clip: (x, y) => y < HY + 21 + ((x * 5) % 7 < 3 ? 2 : 0) - (Math.abs(x - HX) > 21 ? 3 : 0) });
   if (sp.hair === 'hood' || sp.hair === 'koala') {
     blob(g, [{ x: HX, y: HY + 4, rx: 27, ry: 31, h: 24 }, { x: HX, y: HY - 18, rx: 18, ry: 16, h: 18, z: 4 }], cl);
     if (sp.hair === 'koala') {
@@ -81,11 +81,11 @@ function paintBust(sp, talk) {
   blob(g, [{ x: HX, y: HY + 27, rx: 9, ry: 11, h: 8 }], robot ? RAMP.steel : sk, { bias: -0.18 });
   const headParts = [
     { x: HX, y: HY - 4, rx: 19, ry: 20, h: 19 },
-    { x: HX, y: HY + 6, rx: 17, ry: 17, h: 19, ey: 4 },
-    { x: HX, y: HY + 19, rx: 8, ry: 4.5, h: 5, z: 12 },
+    { x: HX, y: HY + 6, rx: sp.fem ? 15.5 : 17, ry: 17, h: 19, ey: 4 },
+    { x: HX, y: HY + 19, rx: sp.fem ? 6.5 : 8, ry: 4.5, h: 5, z: 12 },
     { x: HX - 8, y: HY + 8, rx: 8, ry: 7, h: 6, z: 12 }, { x: HX + 8, y: HY + 8, rx: 8, ry: 7, h: 6, z: 12 },
     { x: HX, y: HY + 7, rx: 2.6, ry: 6, h: 4, z: 18 },
-    { x: HX, y: HY - 1, rx: 14, ry: 2.6, h: 2, z: 18 },
+    { x: HX, y: HY - 1, rx: 14, ry: 2.6, h: sp.fem ? 1 : 2, z: 18 },
     { x: HX - 19.5, y: HY + 4, rx: 3, ry: 5.5, h: 4, z: 6 }, { x: HX + 19.5, y: HY + 4, rx: 3, ry: 5.5, h: 4, z: 6 },
   ];
   blob(g, headParts, robot ? (sp.skinRamp || RAMP.steel) : sk);
@@ -124,6 +124,7 @@ function paintBust(sp, talk) {
     // Blunt bangs straight across the brow, longer sides framing the cheeks.
     blob(g, [{ x: HX, y: HY - 7, rx: 21.5, ry: 20, h: 21 }], hr, { clip: (x, y) => { const d = Math.abs(x - HX); return d < 15 ? y < HY - 2 + ((x * 7) % 4 < 2 ? 1 : 0) : y < HY + 20 - (d < 18 ? 6 : 0); } });
     for (let i = 0; i < 8; i++) px(g, HX - 12 + i * 3, HY - 15 + (i % 2), hr[4]);
+    for (const s of [-1, 1]) for (const dx of [19, 22]) line(g, HX + s * dx, HY - 3, HX + s * (dx - 1), HY + 18, hr[1]);
   }
   if (sp.hair === 'cap') {
     blob(g, [{ x: HX, y: HY - 10, rx: 21, ry: 16, h: 18 }], cl, { clip: (x, y) => y < HY - 9 });
@@ -283,6 +284,7 @@ function paintFace(g, sp, sk, talk) {
   const m = talk ? 'open' : sp.mouth || 'line';
   if (m === 'line') { rect(g, HX - 5, my, 11, 1, dark); rect(g, HX - 3, my + 2, 7, 1, sk[3]); }
   if (m === 'smirk') { rect(g, HX - 5, my, 9, 1, dark); px(g, HX + 4, my - 1, dark); px(g, HX + 5, my - 2, dark); rect(g, HX - 3, my + 2, 7, 1, sk[3]); }
+  if (sp.lips && !talk) { rect(g, HX - 4, my, 8, 1, mix(sp.lips, P.ink, 0.35)); rect(g, HX - 3, my + 1, 6, 1, sp.lips); px(g, HX - 1, my + 1, mix(sp.lips, P.white, 0.4)); }
   if (m === 'frown') { rect(g, HX - 4, my, 9, 1, dark); px(g, HX - 5, my + 1, dark); px(g, HX + 5, my + 1, dark); }
   if (m === 'grin') { rect(g, HX - 7, my - 1, 15, 4, dark); rect(g, HX - 6, my - 1, 13, 2, P.white); rect(g, HX - 4, my + 2, 9, 1, P.red); }
   if (m === 'open') { ellipse(g, HX, my + 1, 4.5, 2.8, dark); rect(g, HX - 3, my - 1, 7, 1, P.cream); rect(g, HX - 2, my + 2, 5, 1, P.red); }
@@ -295,8 +297,8 @@ const BLACKS = [P.ink, '#121217', '#22222b', '#393946', '#5a5a6c'];
 export const CAST = {
   jesus: { name: 'JESUS OF SUBURBIA', skin: 'L', hair: 'spiky', hairRamp: [P.ink, '#121219', '#1e1e2a', '#33334a', '#5a5a80'], eyes: 'normal', iris: P.s1, brow: 'flat', mouth: 'line', outfit: 'hoodie', cloth: BLACKS, rim: P.cyan, extras: ['eyeliner', 'pins'] },
   jimmy: { name: 'ST. JIMMY', skin: 'L', hair: 'liberty', hairRamp: ['#2a0610', P.blood, P.red, '#ff6a5e', P.pink], eyes: 'normal', iris: P.blood, brow: 'angry', mouth: 'smirk', outfit: 'leather', shirt: [P.s1, P.s2, P.s3, P.s4, P.white], beard: 'stubble', rim: P.orange, extras: ['eyeliner', 'studs', 'earring'] },
-  whats: { name: 'WHATSERNAME', skin: 'M', hair: 'bob', hairRamp: [P.ink, '#3a0f2a', '#7a1d52', P.magenta, P.pink], eyes: 'normal', iris: P.forest, brow: 'flat', mouth: 'smirk', outfit: 'denim', shirt: [P.ink, P.ink, P.deep, P.navy, P.indigo], rim: P.pink, extras: ['eyeliner', 'nosering', 'earring'] },
-  mom: { name: 'MOM', skin: 'L', hair: 'bun', hairRamp: [P.ink, P.brown0, P.brown1, P.brown2, P.brown3], eyes: 'normal', brow: 'sad', mouth: 'frown', outfit: 'cardigan', cloth: [P.blood, '#9a3a50', '#c06078', '#e08aa0', '#ffc0cc'], rim: P.amber, extras: ['curlers'] },
+  whats: { name: 'WHATSERNAME', fem: true, lips: '#b8405a', skin: 'M', hair: 'bob', hairRamp: [P.ink, '#3a0f2a', '#7a1d52', P.magenta, P.pink], eyes: 'normal', iris: P.forest, brow: 'flat', mouth: 'smirk', outfit: 'denim', shirt: [P.ink, P.ink, P.deep, P.navy, P.indigo], rim: P.pink, extras: ['eyeliner', 'nosering', 'earring'] },
+  mom: { name: 'MOM', fem: true, lips: '#a0505a', skin: 'L', hair: 'bun', hairRamp: [P.ink, P.brown0, P.brown1, P.brown2, P.brown3], eyes: 'normal', brow: 'sad', mouth: 'frown', outfit: 'cardigan', cloth: [P.blood, '#9a3a50', '#c06078', '#e08aa0', '#ffc0cc'], rim: P.amber, extras: ['curlers'] },
   dad: { name: 'THE OLD MAN', skin: 'L', hair: 'none', beard: 'stache', hairRamp: [P.ink, P.brown0, P.brown1, P.brown2, P.tan], eyes: 'normal', brow: 'angry', mouth: 'frown', outfit: 'tank', rim: P.cyan },
   anchor: { name: 'NEWS ANCHOR', skin: 'L', hair: 'slick', hairRamp: [P.ink, P.gold0, P.gold1, P.gold2, P.gold3], eyes: 'normal', brow: 'flat', mouth: 'grin', outfit: 'suit', rim: P.ice },
   clerk: { name: 'NIGHT CLERK', skin: 'D', hair: 'cap', cloth: RAMP.red, eyes: 'normal', brow: 'flat', mouth: 'line', outfit: 'tee', rim: P.lime },

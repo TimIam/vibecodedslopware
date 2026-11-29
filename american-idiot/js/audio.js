@@ -29,7 +29,7 @@ export function init() {
   comp = ctx.createDynamicsCompressor();
   comp.threshold.value = -14; comp.knee.value = 10; comp.ratio.value = 4; comp.attack.value = 0.003; comp.release.value = 0.15;
   master.connect(comp).connect(ctx.destination);
-  musicGain = ctx.createGain(); musicGain.gain.value = 0.8; musicGain.connect(master);
+  musicGain = ctx.createGain(); musicGain.gain.value = 0.62; musicGain.connect(master);   // fuzz guitars run hot: keep sfx headroom
   sfxGain = ctx.createGain(); sfxGain.gain.value = 0.7; sfxGain.connect(master);
   // SNES echo: delay with a darkened feedback loop.
   echoIn = ctx.createGain(); echoIn.gain.value = 0.22;

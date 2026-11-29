@@ -367,8 +367,15 @@ export const PAINT = {
     drawStrip(g, houses(91, 26, o.rain ? '#141420' : '#2a1a30', P.amber, { dark: 0.6 }), 0, 74);
     rect(g, 0, 100, PW, 40, o.rain ? '#1a2418' : '#3a3018'); for (let x = 0; x < PW; x += 3) px(g, x, 100 + (x * 5 % 3), o.rain ? P.forest : P.brown2);
     // Trunk and canopy.
-    poly(g, [[110, 104], [126, 104], [122, 60], [114, 60]], P.brown0); line(g, 118, 60, 98, 42, P.brown0); line(g, 119, 60, 142, 40, P.brown0);
-    blob(g, [{ x: 104, y: 40, rx: 28, ry: 20, h: 16 }, { x: 136, y: 36, rx: 30, ry: 22, h: 18 }, { x: 120, y: 26, rx: 26, ry: 18, h: 16 }], o.rain ? [P.ink, P.brown0, P.brown1, P.brown2, P.brown3] : [P.blood, P.red, P.orange, P.amber, P.cream], { rim: o.rain ? null : P.cream });
+    // Trunk with spreading branches.
+    poly(g, [[106, 106], [130, 106], [124, 58], [114, 58]], P.brown0); rect(g, 116, 62, 2, 40, P.brown1);
+    for (const [x0, y0, x1, y1] of [[118, 66, 84, 38], [120, 62, 158, 34], [118, 60, 112, 22], [121, 70, 172, 56], [117, 72, 70, 58]]) { line(g, x0, y0, x1, y1, P.brown0); line(g, x0 + 1, y0, x1 + 1, y1, P.brown0); }
+    // Canopy: a crowd of small leaf clumps with sky between them, never one round dome.
+    const leaves = o.rain ? [P.ink, P.brown0, P.brown1, P.brown2, P.brown2] : ['#3a0a10', P.blood, P.red, P.orange, P.amber];
+    const cr = rng(23), clumps = [];
+    for (let i = 0; i < 24; i++) { const a = cr() * 6.28, d = Math.sqrt(cr()); clumps.push({ x: 120 + Math.cos(a) * d * 48, y: 40 + Math.sin(a) * d * 22 - (1 - d) * 6, rx: 8 + cr() * 7, ry: 6 + cr() * 5, h: 6 }); }
+    blob(g, clumps, leaves, { clip: (x, y) => ((x * 7 + y * 13) % 11) > 0 || y > 54 });
+    for (let i = 0; i < 70; i++) { const c = clumps[i % clumps.length], a = cr() * 6.28; px(g, c.x + Math.cos(a) * (c.rx + 1), c.y + Math.sin(a) * (c.ry + 1), leaves[1 + (i % 3)]); }
     // A swing.
     const sw = Math.sin(t * 1.3) * 3;
     line(g, 140, 46, 140 + sw, 86, P.s3); line(g, 152, 46, 152 + sw, 86, P.s3); rect(g, 138 + sw, 86, 16, 2, P.brown2);

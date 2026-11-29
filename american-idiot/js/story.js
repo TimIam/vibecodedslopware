@@ -38,7 +38,7 @@ export const CINES = {
     shots: [
       { bg: 'city', o: { empty: true }, speaker: '', lines: ['The parade went home. The city did not notice him at all.'] },
       { bg: 'boulevard', speaker: '', lines: ['Two in the morning on the main drag. Not another soul for miles.'] },
-      { eyes: true, who: 'jesus', lines: ['Just me and my shadow. He is not much of a talker either.'] },
+      { eyes: true, who: 'jesus', lines: ['Nobody out here but me and the streetlights. They are not much for conversation.'] },
       { bg: 'boulevard', o: { still: true }, speaker: '', lines: ['Keep to the line down the middle of the road, and keep walking.'] },
     ],
   },
@@ -114,7 +114,7 @@ export const CINES = {
   home: {
     song: 'whatsername',
     shots: [
-      { bg: 'bus', o: { home: true }, speaker: '', lines: ['The bus back. Jingletown looked smaller than he remembered.'] },
+      { bg: 'suburb', o: { dawn: true }, speaker: '', lines: ['The long road ran out at the edge of town. Jingletown looked smaller than he remembered.'] },
       { bg: 'suburb', o: { dawn: true }, who: 'mom', side: 'R', lines: ['You\'re home! Look how thin you are. Sit down, sit down, I\'ll make you something.'] },
       { bg: 'photo', speaker: '', lines: ['In his old room, a photo fell out of his jacket. Her, grinning, paint all over her hands.'] },
       { bg: 'photo', o: { fade: true }, who: 'jesus', lines: ['What was her name? I swear I used to know it.', 'Some nights I look for her face in every crowd.'] },

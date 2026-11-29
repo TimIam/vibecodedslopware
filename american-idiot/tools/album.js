@@ -1,5 +1,6 @@
 // Dev tool: plays the whole album headless, cinemas advanced with A and every stage by its bot.
-// Open /3030/?seq=0, then in the console: await import('/3030/tools/album.js'); await __albumRun()
+// Open /american-idiot/?seq=0, then in the console: await import('/american-idiot/tools/album.js'); await __albumRun()
+// (or run node american-idiot/tools/album.mjs, which does exactly that in headless Chrome).
 // Progress and per-stage [win, score] land in window.__album.
 window.__albumRun = async function () {
   const log = window.__album = { steps: [], errors: [], done: false, t0: performance.now() };
