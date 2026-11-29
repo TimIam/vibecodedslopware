@@ -466,14 +466,5 @@
    ]
   }
  },
- "pendingCurseforge": [
-  {
-   "addon": "keepitreal",
-   "client": "forever",
-   "file": "KeepItReal-1.0.0.zip",
-   "gameVersion": "1.60.1",
-   "why": "first release",
-   "changelog": "First release. Tracks Tarnished Undermine Reals per character: which bosses paid you since the daily reset, where you went yesterday and the days before, a countdown to the reset, a checklist for the dungeon you are in, and your alts. Not yet tested in the live game client."
-  }
- ]
+ "pendingCurseforge": []
 }
