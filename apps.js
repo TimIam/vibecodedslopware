@@ -1394,7 +1394,7 @@ window.SLOPWARE = {
   "36-chambers": {
    "visits": 0,
    "prompts": 1,
-   "tokens": 1366478,
+   "tokens": 1388372,
    "sharedWith": null,
    "versions": [
     {
@@ -1402,7 +1402,29 @@ window.SLOPWARE = {
      "date": "2026-11-28T22:15:01-07:00",
      "note": "a 16-bit album game, a fan tribute to Enter the Wu-Tang (36 Chambers)",
      "prompts": 1,
-     "tokens": 1366478
+     "tokens": 1388372
+    }
+   ]
+  },
+  "american-idiot": {
+   "visits": 0,
+   "prompts": 1,
+   "tokens": 1877250,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-11-28T21:59:07-07:00",
+     "note": "engine, cast, cinema scenes, soundtrack and story (stages stubbed)",
+     "prompts": 1,
+     "tokens": 546388
+    },
+    {
+     "n": 2,
+     "date": "2026-11-28T22:20:59-07:00",
+     "note": "all thirteen stages, live-audio and lyric checks, site card",
+     "prompts": 0,
+     "tokens": 1330862
     }
    ]
   },
