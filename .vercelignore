@@ -31,6 +31,9 @@ the-endgame-is-me-desktop/
 # Whelp WoW addon source and its test; the download page is whelp/
 whelp-addon/
 
+# Keep It Real WoW addon (source, test, zips, CurseForge logo); it is on CurseForge only, with no page on the site
+keep-it-real-addon/
+
 # Storefront analytics: database migrations and operator docs (the dashboard itself is admin/ + api/)
 supabase/
 docs/

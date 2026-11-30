@@ -64,6 +64,18 @@
           "zip": "Whelp-{v}.zip"
         }
       }
+    },
+    "keepitreal": {
+      "name": "Keep It Real",
+      "kind": "folder",
+      "root": "keep-it-real-addon",
+      "curseforge": { "project": 1839916, "releaseType": { "forever": "release" } },
+      "builds": {
+        "forever": {
+          "folder": "keep-it-real-addon/KeepItReal",
+          "zip": "KeepItReal-{v}.zip"
+        }
+      }
     }
   }
 }

@@ -368,6 +368,72 @@
     "event:UNIT_POWER_FREQUENT": "69601cafd1f8",
     "event:DISPLAY_SIZE_CHANGED": "da9746ac79a8"
    }
+  },
+  "keepitreal": {
+   "forever": {
+    "C_AddOns.GetAddOnMetadata": "9e5e4097f3d2",
+    "event:ADDON_LOADED": "997d6074fe7a",
+    "C_CurrencyInfo.GetCurrencyInfo": "4ae28dcaf8ca",
+    "C_CurrencyInfo.GetCurrencyListInfo": "2196492b8256",
+    "C_CurrencyInfo.GetCurrencyListSize": "d8724258dd5d",
+    "event:CURRENCY_DISPLAY_UPDATE": "3f7a26923122",
+    "C_DateAndTime.GetSecondsUntilDailyReset": "e6f0b5d24fc7",
+    "event:BOSS_KILL": "c23daced38c2",
+    "event:ENCOUNTER_END": "8c9d54de606f",
+    ":Hide": "a56778eb72d0",
+    ":IsShown": "f42b6c4da859",
+    ":Show": "525ddbde6a30",
+    ":SetText": "8d229e98d9f6",
+    "issecretvalue": "6323be452bd6",
+    "GetCursorPosition": "a1c2be14f1f8",
+    "event:INSTANCE_ENCOUNTER_ENGAGE_UNIT": "46b891e3fb02",
+    "event:LOOT_OPENED": "229ac6f51b60",
+    "event:LOOT_READY": "35ce5a8c0add",
+    ":GetPoint": "685c13218e25",
+    "event:ZONE_CHANGED_NEW_AREA": "e219128b7050",
+    "event:NAME_PLATE_UNIT_ADDED": "de38e97f8f07",
+    "C_QuestLog.GetTitleForQuestID": "221850449d81",
+    "event:QUEST_TURNED_IN": "1d5ff9f65246",
+    ":SetScript": "55e8f428732d",
+    ":RegisterForClicks": "7f21aa3d0dae",
+    ":SetHighlightTexture": "de1732d18e00",
+    ":SetFontObject": "6cd48de2471f",
+    ":SetJustifyH": "e804eecf83f2",
+    ":CreateFontString": "e0167aaadaab",
+    ":CreateTexture": "4b66dcfb759e",
+    ":GetEffectiveScale": "f2755bcf1dc8",
+    ":LockHighlight": "30336b96f63a",
+    ":RegisterEvent": "775b1781cb52",
+    ":RegisterForDrag": "d41dd1a7f82e",
+    ":SetClampedToScreen": "f5f2452d9f46",
+    ":SetFrameLevel": "2f29a304a0de",
+    ":SetFrameStrata": "4d6505b59461",
+    ":SetMovable": "efe6944202f9",
+    ":StopMovingOrSizing": "6ecd91656604",
+    ":UnlockHighlight": "8f4016b44999",
+    ":ClearAllPoints": "b60f786e68db",
+    ":AddMessage": "5116f5b2bdfd",
+    ":EnableMouse": "771d745a791c",
+    ":GetCenter": "91b0920e7fd1",
+    ":GetWidth": "7b5bcb415835",
+    ":SetAllPoints": "7e91f6519362",
+    ":SetHeight": "e4ccb92f1ed7",
+    ":SetPoint": "e7ba86704dd0",
+    ":SetSize": "9bd1fc16b67e",
+    ":SetWidth": "9f931d8c0956",
+    ":SetScrollChild": "c288e69793e0",
+    ":SetColorTexture": "398419d50ad2",
+    ":SetTexture": "8ed67a234853",
+    "event:PLAYER_ENTERING_WORLD": "af273d7a8f5e",
+    "event:PLAYER_LOGIN": "88819f33e8e2",
+    "event:PLAYER_LOGOUT": "0c1128d3c2fe",
+    "GetTime": "a2d6890af745",
+    "C_Timer.After": "1f051549647a",
+    "C_Timer.NewTicker": "86f32cdb5d80",
+    "event:PLAYER_LEVEL_UP": "46d86a8c6c3a",
+    "event:PLAYER_TARGET_CHANGED": "82b988fa4acd",
+    "event:UPDATE_MOUSEOVER_UNIT": "f08f3ded65d2"
+   }
   }
  },
  "released": {
@@ -390,6 +456,13 @@
    "at": "2026-11-18T13:19:11.648Z",
    "for": [
     "first release"
+   ]
+  },
+  "keepitreal": {
+   "version": "1.0.0",
+   "at": "2026-11-29T13:39:29.322Z",
+   "for": [
+    "first release, by hand"
    ]
   }
  },

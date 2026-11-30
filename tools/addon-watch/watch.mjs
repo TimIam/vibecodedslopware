@@ -375,11 +375,22 @@ function note(p) {
   return `<li><b>${p.newVersion}:</b> updated for ${why}. ${fixed ? fixed + ' ' : 'Nothing else changed. '}(Released automatically by the addon watch.)</li>`;
 }
 
+// where an addon's released zips are kept: its download page, or for an addon with no page on the site (CurseForge
+// only), the dist/ folder in its root, which is committed so a CurseForge upload that has to wait can still find it
+const zipHome = (a) => a.page || path.join(a.root, 'dist');
+
 function site() {
   const plan = readPlan();
   for (const [id, p] of Object.entries(plan.addons)) {
     if (!p.release) continue;
-    const a = config.addons[id], page = rel(a.page), html = path.join(page, 'index.html');
+    const a = config.addons[id];
+    if (!a.page) {
+      fs.mkdirSync(rel(zipHome(a)), { recursive: true });
+      for (const z of Object.values(p.zips)) fs.copyFileSync(path.join(work, 'dist', z.file), path.join(rel(zipHome(a)), z.file));
+      log(`${id}: no site page; zips kept in ${zipHome(a)}/`);
+      continue;
+    }
+    const page = rel(a.page), html = path.join(page, 'index.html');
     let t = fs.readFileSync(html, 'utf8');
     for (const [cid, b] of Object.entries(a.builds)) {
       const z = p.zips[cid], old = b.zip.replace('{v}', p.version);
@@ -429,6 +440,7 @@ function commit() {
     const a = config.addons[id];
     git('add', '--', a.root, ...Object.values(a.builds).map((b) => b.folder));
     git('commit', '-q', '-m', `${p.name} addon ${p.newVersion}: ${p.reasons.join(', ')}${msgTail}`);
+    if (!a.page) continue; // its zips are under a.root, so they went in with the addon
     // the page on its own: tools/versions.mjs counts each commit to it as a version of the card
     git('add', '--', a.page);
     git('commit', '-q', '-m', `${p.name} addon: ${p.newVersion}, updated for ${p.reasons.join(' and ')}${msgTail}`);
@@ -493,7 +505,7 @@ async function curseforge() {
       changelog: job.changelog || `Updated for ${job.why}. Nothing else changed.`, changelogType: 'markdown',
       displayName: job.file.replace(/\.zip$/, ''), gameVersions: [gv.id], releaseType: cf.releaseType[job.client] || 'release',
     }));
-    form.append('file', new Blob([fs.readFileSync(rel(path.join(config.addons[job.addon].page, job.file)))]), job.file);
+    form.append('file', new Blob([fs.readFileSync(rel(path.join(zipHome(config.addons[job.addon]), job.file)))]), job.file);
     const r = await fetch(`${api}/projects/${cf.project}/upload-file`, { method: 'POST', headers: { 'X-Api-Token': token }, body: form });
     if (!r.ok) { left.push(job); problems.push(`${job.file}: ${r.status} ${await r.text()}`); continue; }
     log(`curseforge: uploaded ${job.file} (${JSON.stringify(await r.json())})`);
@@ -518,6 +530,7 @@ const VERCEL_TEAM = 'team_Eha9A9JR9tDUGanSeW7NIiFd', VERCEL_PROJECT = 'prj_3aXdB
 
 async function deploy() {
   const token = process.env.VERCEL_TOKEN, plan = readPlan();
+  if (!Object.entries(plan.addons).some(([id, p]) => p.release && config.addons[id].page)) return log('deploy: nothing released has a page on the site');
   if (!token) throw new Error('VERCEL_TOKEN is not set');
   const team = VERCEL_TEAM, sha = plan.sha || git('rev-parse', 'origin/main').trim();
   const r = await fetch(`https://api.vercel.com/v13/deployments?teamId=${team}&skipAutoDetectionConfirmation=1`, {
@@ -535,7 +548,7 @@ async function deploy() {
     if (s.readyState === 'ERROR' || s.readyState === 'CANCELED') throw new Error('Vercel deploy ' + s.readyState);
   }
   // the new zips must be served
-  for (const [id, p] of Object.entries(plan.addons)) if (p.release) for (const z of Object.values(p.zips)) {
+  for (const [id, p] of Object.entries(plan.addons)) if (p.release && config.addons[id].page) for (const z of Object.values(p.zips)) {
     const res = await fetch(`https://vibecodedslopware.com/${config.addons[id].page}/${z.file}`, { method: 'HEAD' });
     if (!res.ok) throw new Error(`live site does not serve ${z.file}: ${res.status}`);
     log(`live: /${config.addons[id].page}/${z.file}`);
