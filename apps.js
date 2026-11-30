@@ -1408,8 +1408,8 @@ window.SLOPWARE = {
   },
   "american-idiot": {
    "visits": 0,
-   "prompts": 1,
-   "tokens": 1897462,
+   "prompts": 2,
+   "tokens": 2042595,
    "sharedWith": null,
    "versions": [
     {
@@ -1424,22 +1424,29 @@ window.SLOPWARE = {
      "date": "2026-11-28T22:20:59-07:00",
      "note": "all thirteen stages, live-audio and lyric checks, site card",
      "prompts": 0,
-     "tokens": 1351074
+     "tokens": 1324813
+    },
+    {
+     "n": 3,
+     "date": "2026-11-30T07:02:36-07:00",
+     "note": "make Track 1 a little easier",
+     "prompts": 1,
+     "tokens": 171394
     }
    ]
   },
   "american-idiot-rpg": {
    "visits": 0,
-   "prompts": 1,
-   "tokens": 2093864,
+   "prompts": 2,
+   "tokens": 2215047,
    "sharedWith": null,
    "versions": [
     {
      "n": 1,
      "date": "2026-11-28T22:29:56-07:00",
      "note": "a 16-bit JRPG album game for Green Day's American Idiot",
-     "prompts": 1,
-     "tokens": 2093864
+     "prompts": 2,
+     "tokens": 2215047
     }
    ]
   },
