@@ -14,11 +14,13 @@ const COL = [P.magenta, P.lime, P.cyan, P.amber];
 const GLYPH = ['◀', '▼', '▲', '▶'];
 // Root of each power chord, in semitones above the key (A-flat), to a lane.
 const LANE_OF = { 0: 0, 5: 1, 10: 2, 7: 2, 9: 3, 3: 1 };
-const WIN = { perfect: 0.05, great: 0.095, ok: 0.145 };   // seconds either side
+const WIN = { perfect: 0.055, great: 0.11, ok: 0.165 };   // seconds either side
 const LEAD = 1.05;                                          // seconds a note is on the board
 const HITY = 204, TOPY = 128, PERSP = 0.55;
 const BX = i => 128 + (i - 1.5) * 34, TX = i => 128 + (i - 1.5) * 11;
-const NTV = 15, START_LIT = 6, GRACE = 14;   // misses before beat GRACE don't help the network
+const NTV = 15, START_LIT = 4, GRACE = 14;   // misses before beat GRACE don't help the network
+const RELIGHT = 4, FIRST_RELIGHT = 16;       // the network turns a screen back on every RELIGHT beats
+const MISS_CHARGE = 1 / 3;                   // three misses turn one more screen on
 
 // Build the chart from the compiled song's power-chord stabs.
 function buildChart(song) {
@@ -132,7 +134,7 @@ export default {
     const POSE = [guitarist(false), guitarist(true)];
     const tvs = Array.from({ length: NTV }, (_, i) => ({ lit: i < START_LIT, show: (i * 7 + 3) % SHOWS, cracked: false, flick: 0, seed: R() * 10 }));
     for (let i = tvs.length - 1; i > 0; i--) { const j = (R() * (i + 1)) | 0; const l = tvs[i].lit; tvs[i].lit = tvs[j].lit; tvs[j].lit = l; }
-    let score = 0, combo = 0, best = 0, charge = 0, nextRelight = 12, t = 0, done = false, strumT = 0, lastJudge = null, smashed = 0, peakLit = 0;
+    let score = 0, combo = 0, best = 0, charge = 0, nextRelight = FIRST_RELIGHT, t = 0, done = false, strumT = 0, lastJudge = null, smashed = 0, peakLit = 0;
     const tally = { perfect: 0, great: 0, ok: 0, miss: 0 };
     const pressed = {}, flashLane = [0, 0, 0, 0, 0];
     const botDone = new Set();
@@ -158,9 +160,9 @@ export default {
     function judge(n, kind) {
       n.hit = kind; tally[kind]++;
       if (kind === 'miss') {
-        combo = 0; if (n.beat >= GRACE) charge += 0.5; ctx.shake(1);
+        combo = 0; if (n.beat >= GRACE) charge += MISS_CHARGE; ctx.shake(1);
         lastJudge = { s: 'MISS', c: P.red, t: 0.4 };
-        while (charge >= 1) { charge -= 1; relight('miss'); }
+        while (charge >= 0.999) { charge -= 1; relight('miss'); }
         return;
       }
       combo++; best = Math.max(best, combo);
@@ -185,8 +187,8 @@ export default {
         for (const v of tvs) v.flick = Math.max(0, v.flick - dt);
         if (lastJudge && (lastJudge.t -= dt) <= 0) lastJudge = null;
         if (!done) {
-          // The network turns a screen back on every three beats.
-          if (b >= nextRelight) { nextRelight += 3; relight('net'); }
+          // The network turns a screen back on every few beats.
+          if (b >= nextRelight) { nextRelight += RELIGHT; relight('net'); }
           for (const btn of ['left', 'down', 'up', 'right', 'a']) {
             pressed[btn] = ctx.I.down(btn);
             if (!ctx.I.hit(btn)) continue;
