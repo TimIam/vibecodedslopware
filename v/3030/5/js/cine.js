@@ -6,6 +6,8 @@ import { text, wrap, measure } from './font.js';
 import { bust, CAST, blob, DELTRON } from './art.js';
 import * as A from './audio.js';
 import { getSong } from './songs.js';
+import { labArt, LAB_H, LAB_BEACON, mechParked, MECH_MUZZLES, MECH_TUBES, hoverCar, figure } from './props.js';
+import { flipX } from './gfx.js';
 import { I } from './input.js';
 
 export const PW = 240, PH = 140;
@@ -187,6 +189,57 @@ export const PAINT = {
       line(g, x + 18, 93, x + 6, 98, P.s4);
     }
     for (let i = 0; i < 8; i++) { const on = (t * 4 + i * 1.7) % 3 < 1.5; rect(g, 100 + i * 5, 106, 3, 2, on ? (i % 2 ? P.lime : P.red) : P.s0); }
+  },
+
+  // Outside the Automator's lab: the stolen mech parked in the lot among hover cars, its guns and
+  // rocket pod still smoking, Deltron and the Automator out front. o.screen lights the big screen.
+  labx(g, t, o) {
+    sky(g, 0, 106, [P.ink, P.deep, P.navy, P.indigo, P.violet]);
+    stars(g, t, { n: 40, seed: 14, y1: 60 });
+    ellipse(g, 36, 20, 9, 9, P.cream); ellipse(g, 39, 18, 7, 7, '#f6e2b8');
+    drawStrip(g, skyline(41, 56, P.deep, P.violet), 40, 50);
+    drawStrip(g, skyline(42, 38, '#120f22', P.magenta, { tall: 1.1 }), 150, 70);
+    for (const [x, s] of [[30, 0.5], [210, -0.4]]) beam(g, x, 108, -Math.PI / 2 + Math.sin(t * s + x) * 0.5, 150, 9, P.ice, 0.08);
+    // The lot.
+    rect(g, 0, 106, PW, 34, '#17131f'); rect(g, 0, 106, PW, 1, P.s1);
+    for (let i = -2; i < 10; i++) { const x0 = 24 + i * 28; line(g, x0, 108, x0 - 14, 139, '#2a2538'); }
+    // The big screen on its mast, left of the lab.
+    rect(g, 118, 44, 3, 64, P.s1); rect(g, 118, 44, 1, 64, P.s2);
+    rect(g, 92, 8, 56, 38, P.s1); rect(g, 92, 8, 56, 1, P.s3); rect(g, 94, 10, 52, 34, P.ink);
+    if (o.screen) {
+      g.save(); g.beginPath(); g.rect(94, 10, 52, 34); g.clip();
+      for (let y = 10; y < 44; y++) rect(g, 94, y, 52, 1, [P.blood, P.red, P.magenta, P.orange, P.amber][Math.min(4, (y - 10) / 7 | 0)]);
+      for (let i = 0; i < 8; i++) beam(g, 120, 27, i * 0.785 + t * 1.5, 40, 4, P.cream, 0.25);
+      text(g, 'GRF', 120, 14, P.white, { align: 'center', shadow: P.blood });
+      text(g, 'LIVE', 120, 33, (t * 4 | 0) % 2 ? P.white : P.gold3, { align: 'center', shadow: P.blood });
+      g.restore();
+      g.globalAlpha = 0.12; poly(g, [[94, 44], [146, 44], [170, 106], [70, 106]], P.pink); g.globalAlpha = 1;
+    } else for (let y = 12; y < 42; y += 3) rect(g, 96, y, 48, 1, '#14121f');
+    // The lab, its beacon, cars, the parked mech, the two of them.
+    const lab = labArt(), lx = 84, ly = 114 - LAB_H;
+    g.drawImage(lab, lx, ly);
+    if ((t * 1.5 | 0) % 2) { px(g, lx + LAB_BEACON[0], ly + LAB_BEACON[1], P.red); px(g, lx + LAB_BEACON[0], ly + LAB_BEACON[1] + 1, P.red); }
+    for (const [k, x, y, fl] of [[1, 186, 118, true], [3, 70, 112, false], [2, 140, 124, true]]) {
+      const c = fl ? bake('carflip:' + k, 48, 20, cg => cg.drawImage(flipX(hoverCar(k)), 0, 0)) : hoverCar(k);
+      g.globalAlpha = 0.25; ellipse(g, x + 24, y + 19, 18, 2, P.cyan); g.globalAlpha = 1;
+      g.drawImage(c, x, y + Math.round(Math.sin(t * 2 + x) * 0.6));
+    }
+    const mech = mechParked(), mx = -6, my = 138 - mech.height;
+    g.globalAlpha = 0.5; ellipse(g, mx + 44, 138, 34, 3, P.ink); g.globalAlpha = 1;
+    g.drawImage(mech, mx, my);
+    for (const [x, y] of MECH_MUZZLES) if ((t * 9 + x) % 2 < 1.2) px(g, mx + x - 1, my + y + 1, P.amber);
+    // Smoke off the barrels and out of the pod.
+    const vents = [...MECH_MUZZLES, ...MECH_TUBES];
+    vents.forEach(([vx, vy], j) => {
+      for (let i = 0; i < 6; i++) {
+        const ph = (t * 0.55 + i / 6 + j * 0.37) % 1, x = mx + vx + ph * 14 + Math.sin(t * 2 + i + j) * 2, y = my + vy - ph * 38, r = 1.5 + ph * 5;
+        g.globalAlpha = (1 - ph) * 0.5; ellipse(g, x, y, r, r, ph < 0.3 ? P.s3 : P.s2); g.globalAlpha = 1;
+      }
+    });
+    for (const [who, x] of [['deltron', 102], ['automator', 124]]) {
+      g.globalAlpha = 0.5; ellipse(g, x + 12, 138, 9, 2, P.ink); g.globalAlpha = 1;
+      g.drawImage(figure(who), x, 138 - 44 + Math.round(Math.max(0, Math.sin(t * 1.4 + x)) * 0.6));
+    }
   },
 
   // The Galactic Rhyme Federation arena.

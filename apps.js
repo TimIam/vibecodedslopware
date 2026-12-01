@@ -4,8 +4,8 @@ window.SLOPWARE = {
  "apps": {
   "3030": {
    "visits": 0,
-   "prompts": 6,
-   "tokens": 2222760,
+   "prompts": 8,
+   "tokens": 2581990,
    "sharedWith": null,
    "versions": [
     {
@@ -41,7 +41,14 @@ window.SLOPWARE = {
      "date": "2026-11-28T22:05:17-07:00",
      "note": "Track 2 becomes a first-person cockpit run to the Automator's lab",
      "prompts": 1,
-     "tokens": 661726
+     "tokens": 641094
+    },
+    {
+     "n": 6,
+     "date": "2026-11-30T20:04:44-07:00",
+     "note": "revert the v5 cutscenes; Track 2 buildings hide sprites, attackers stay on the glass",
+     "prompts": 2,
+     "tokens": 379862
     }
    ]
   },
