@@ -149,7 +149,7 @@ function render(d) {
   $("owner-tools").hidden = d.role !== "owner" || config.mode === "dev";
   const buttons = $("sync-buttons");
   buttons.replaceChildren();
-  for (const src of ["itch", "curseforge", "github", ...(d.steamSyncEnabled ? ["steam"] : [])]) {
+  for (const src of ["itch", "curseforge", "github", "bmc", ...(d.steamSyncEnabled ? ["steam"] : [])]) {
     const b = el("button", { type: "button", text: `Refresh ${src}` });
     b.addEventListener("click", async () => {
       b.disabled = true;

@@ -1,6 +1,6 @@
-// POST /api/track — first-party counting of site downloads and outbound store clicks.
+// POST /api/track — first-party counting of page visits, site downloads and outbound store clicks.
 //
-// Sent by /track.js as a beacon: {"t":"d"|"o","u":"<href>"}. Always answers 204, counted or not, so
+// Sent by /track.js as a beacon: {"t":"v"|"d"|"o","u":"<path or href>"}. Always answers 204, counted or not, so
 // it tells a caller nothing. Privacy-minimal by construction:
 //   * nothing is counted when the browser sends Sec-GPC: 1 or DNT: 1, or for obvious bots
 //   * only files and store pages listed in lib/storefront/catalog.json count
@@ -37,7 +37,7 @@ export function classify(request, text, env = process.env, now = new Date()) {
   if (text.length > 2048) return null;
   let body;
   try { body = JSON.parse(text); } catch { return null; }
-  const type = body?.t === "d" ? "site_download" : body?.t === "o" ? "outbound_click" : null;
+  const type = { v: "page_view", d: "site_download", o: "outbound_click" }[body?.t] ?? null;
   if (!type || typeof body.u !== "string" || body.u.length > 1500) return null;
   const target = resolveTarget(type, body.u, origin);
   if (!target) return null;

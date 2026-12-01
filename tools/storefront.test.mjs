@@ -7,7 +7,7 @@ import { makeDb } from "./storefront/pgdb.mjs";
 import { daysAgo, epicCsv, FIXTURE_ENV, fixtureFetch, SAMPLE_GAMES, steamDates, withSamples } from "./storefront/fixtures.mjs";
 import { loadCatalog, resolveTarget } from "../lib/storefront/catalog.js";
 import { runSource, syncCatalog } from "../lib/storefront/sync.js";
-import { formattedMatches, itch, redact, steam } from "../lib/storefront/adapters.js";
+import { bmc, formattedMatches, itch, redact, steam } from "../lib/storefront/adapters.js";
 import { ImportError, validateImport } from "../lib/storefront/importer.js";
 import { AuthError, authorize } from "../lib/storefront/auth.js";
 import { serviceDb, userDb } from "../lib/storefront/db.js";
@@ -351,7 +351,7 @@ describe("first-party tracking", () => {
     headers: { origin: "https://vibecodedslopware.com", "user-agent": UA, "x-forwarded-for": "203.0.113.9, 10.0.0.1", ...headers } });
 
   test("counts a catalog download with a daily, non-reversible visitor key", () => {
-    const real = Object.values(loadCatalog().games).flatMap((g) => g.listings).find((l) => l.platform === "site");
+    const real = Object.values(loadCatalog().games).flatMap((g) => g.listings).find((l) => l.kind === "site_asset");
     const hit = classify(req(), JSON.stringify({ t: "d", u: real.id }), env, NOW);
     assert.ok(hit);
     assert.equal(hit.event, "site_download");
@@ -362,7 +362,7 @@ describe("first-party tracking", () => {
   });
 
   test("ignores GPC, DNT, bots, other origins, unknown files and missing secrets", () => {
-    const real = Object.values(loadCatalog().games).flatMap((g) => g.listings).find((l) => l.platform === "site").id;
+    const real = Object.values(loadCatalog().games).flatMap((g) => g.listings).find((l) => l.kind === "site_asset").id;
     const body = JSON.stringify({ t: "d", u: real });
     assert.equal(classify(req({ "sec-gpc": "1" }), body, env), null);
     assert.equal(classify(req({ dnt: "1" }), body, env), null);
@@ -495,7 +495,104 @@ describe("repository hygiene", () => {
 
   test("the catalog only names ids taken from the repo", () => {
     const listings = Object.values(loadCatalog().games).flatMap((g) => g.listings);
-    for (const l of listings) assert.ok(l.platform === "site" || l.from === "tools/addon-watch/config.json" || l.manual, JSON.stringify(l));
-    assert.equal(loadCatalog().firstPartyTrackingSince, null, "set only when tracking is actually deployed");
+    for (const l of listings) assert.ok(l.platform === "site" || l.from === "tools/addon-watch/config.json" || (l.kind === "bmc_account" && l.from === "index.html") || l.manual, JSON.stringify(l));
+    // Set to the day tracking was deployed (2026-12-01); never earlier, or days before it would read as zero.
+    assert.match(String(loadCatalog().firstPartyTrackingSince), /^2026-12-01$/);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+describe("site visits and Buy Me a Coffee", () => {
+  const env = { STOREFRONT_TRACK_SECRET: "t".repeat(40) };
+  const UA = "Mozilla/5.0 (Windows NT 10.0) Firefox/140.0";
+  const req = () => new Request("https://vibecodedslopware.com/api/track", { method: "POST",
+    headers: { origin: "https://vibecodedslopware.com", "user-agent": UA, "x-forwarded-for": "203.0.113.9" } });
+  const origin = "https://vibecodedslopware.com";
+  const page = Object.values(loadCatalog().games).flatMap((g) => g.listings).find((l) => l.kind === "site_page" && l.id !== "/");
+  const slug = page.id.slice(1, -1);
+
+  test("a page visit counts only for pages the catalog lists", () => {
+    const hit = classify(req(), JSON.stringify({ t: "v", u: page.id }), env, NOW);
+    assert.equal(hit.event, "page_view");
+    assert.equal(hit.kind, "site_page");
+    assert.equal(hit.external_id, page.id);
+    assert.equal(resolveTarget("page_view", `/${slug}`, origin)?.id, page.id);
+    assert.equal(resolveTarget("page_view", `/${slug}/index.html`, origin)?.id, page.id);
+    assert.equal(resolveTarget("page_view", `/v/${slug}/3/`, origin)?.id, page.id, "an old version is a visit to that game");
+    assert.equal(resolveTarget("page_view", "/", origin)?.id, "/");
+    assert.equal(resolveTarget("page_view", `/${slug}/js/main.js`, origin), null);
+    assert.equal(resolveTarget("page_view", "/no-such-page/", origin), null);
+    assert.equal(resolveTarget("page_view", "/admin/", origin), null, "the admin page is never counted");
+    assert.equal(classify(req(), JSON.stringify({ t: "x", u: page.id }), env, NOW), null);
+  });
+
+  test("the Support link counts as a click to Buy Me a Coffee", () => {
+    const l = resolveTarget("outbound_click", "https://www.buymeacoffee.com/twilliamja0", origin);
+    assert.equal(l?.kind, "bmc_account");
+  });
+
+  const fakeBmc = (pages, { log } = {}) => async (url, init) => {
+    log?.push({ url, headers: init.headers });
+    const u = new URL(url), key = u.pathname.replace("/api/v1/", ""), n = Number(u.searchParams.get("page"));
+    const all = pages[key] ?? [];
+    if (!all.length) return new Response("[]", { status: 200 });
+    const per = 2, last = Math.ceil(all.length / per);
+    return Response.json({ current_page: n, last_page: last, next_page_url: n < last ? "x" : null, data: all.slice((n - 1) * per, n * per) });
+  };
+  const PAGES = {
+    supporters: [
+      { support_id: 1, support_created_on: "2026-11-20 10:00:00", support_coffees: 3, support_coffee_price: "5.0000", support_currency: "USD", is_refunded: null, payer_email: "a@b.c", payer_name: "Alice", support_note: "hi" },
+      { support_id: 2, support_created_on: "2026-11-20 11:00:00", support_coffees: 1, support_coffee_price: "5.0000", support_currency: "EUR", is_refunded: null, payer_name: "Bob" },
+      { support_id: 3, support_created_on: "2026-11-19 09:00:00", support_coffees: 2, support_coffee_price: "5.0000", support_currency: "USD", is_refunded: 1, payer_name: "Refunded" },
+    ],
+    subscriptions: [{ subscription_id: 9, subscription_created_on: "2026-11-19 12:00:00", subscription_coffee_price: "3.000", subscription_currency: "USD", payer_email: "m@b.c" }],
+    extras: [
+      { purchase_id: 7, purchased_on: "2026-11-20 13:00:00", purchase_amount: "8.00", purchase_currency: "USD", purchase_is_revoked: 0 },
+      { purchase_id: 8, purchased_on: "2026-11-20 14:00:00", purchase_amount: "4.00", purchase_currency: "USD", purchase_is_revoked: 1 },
+    ],
+  };
+  const listings = [{ game: "support", platform: "bmc", kind: "bmc_account", id: "twilliamja0" }];
+
+  test("buy me a coffee: per-day supporters, members and revenue, refunds out, no personal data", async () => {
+    const log = [];
+    const r = await bmc({ env: { BMC_ACCESS_TOKEN: "bmc-token-123456" }, fetchImpl: fakeBmc(PAGES, { log }), listings, now: NOW });
+    const get = (day, metric, currency = "") => r.rows.find((x) => x.day === day && x.metric === metric && x.currency === currency)?.value;
+    assert.equal(get("2026-11-20", "supporters"), 3, "two supports and one extra; the revoked extra is out");
+    assert.equal(get("2026-11-20", "revenue_gross", "USD"), 23);
+    assert.equal(get("2026-11-20", "revenue_gross", "EUR"), 5);
+    assert.equal(get("2026-11-19", "supporters"), 0, "a refunded day is rewritten as zero");
+    assert.equal(get("2026-11-19", "revenue_gross", "USD"), 0);
+    assert.equal(get("2026-11-19", "members_new"), 1);
+    assert.equal(r.cursor.covered_to, "2026-11-20");
+    const text = JSON.stringify(r);
+    for (const pii of ["Alice", "Bob", "a@b.c", "m@b.c", "hi"]) assert.ok(!text.includes(`"${pii}"`), pii);
+    assert.ok(log.every((x) => x.headers.authorization === "Bearer bmc-token-123456" && !x.url.includes("bmc-token")));
+    assert.ok(log.some((x) => x.url.includes("supporters?page=2")), "follows pages");
+    await assert.rejects(bmc({ env: {}, fetchImpl: fakeBmc(PAGES), listings, now: NOW }), /BMC_ACCESS_TOKEN/);
+    const empty = await bmc({ env: { BMC_ACCESS_TOKEN: "t".repeat(10) }, fetchImpl: fakeBmc({}), listings, now: NOW });
+    assert.deepEqual(empty.rows, []);
+  });
+
+  test("visits and coffees go through the live schema and show on the dashboard", async () => {
+    const db = await seeded();
+    const svc = db.service();
+    const day = daysAgo(new Date(), 0);
+    const visit = (h) => svc.rpc("record_event", { p_platform: "site", p_kind: "site_page", p_external_id: page.id, p_event: "page_view", p_day: day, p_visitor_hash: h });
+    assert.equal(await visit("a".repeat(43)), true);
+    assert.equal(await visit("a".repeat(43)), false, "one visitor counts once a day");
+    assert.equal(await visit("b".repeat(43)), true);
+    const r = await runSource("bmc", { db: svc, env: { BMC_ACCESS_TOKEN: "x".repeat(12) }, fetchImpl: fakeBmc(PAGES), now: NOW, catalog: loadCatalog() });
+    assert.equal(r.ok, true, r.error);
+    const owner = db.user(OWNER);
+    const rows = await owner.rpc("report", { p_from: "2026-11-01", p_to: day });
+    const [games, ls, state] = await Promise.all([owner.select("games"), owner.select("listings"), owner.select("source_state")]);
+    const d = buildDashboard({ games, listings: ls, rows, sourceState: state, trackingSince: "2026-11-01", from: "2026-11-01", to: day });
+    const site = d.games.find((g) => g.slug === slug).platforms.find((p) => p.platform === "site").cells;
+    assert.equal(site.page_view.value, 2);
+    const coffee = d.games.find((g) => g.slug === "support").platforms.find((p) => p.platform === "bmc").cells;
+    assert.equal(coffee.supporters.value, 3);
+    assert.equal(coffee.members_new.value, 1);
+    assert.deepEqual(coffee.revenue.amounts.map((a) => [a.currency, a.value]), [["EUR", 5], ["USD", 23]]);
+    assert.equal(coffee.store_downloads.state, "unavailable");
   });
 });

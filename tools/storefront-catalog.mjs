@@ -5,6 +5,8 @@
 // Derived automatically (rewritten every run):
 //   * site_asset    every downloadable file tracked in git (outside v/), keyed by its site path
 //   * curseforge    project ids from tools/addon-watch/config.json (the ids the release bot uploads to)
+//   * site_page     the home page and every top-level folder's index.html, for visit counts
+//   * bmc_account   the Buy Me a Coffee handle the home page's Support link points at
 // Kept as written (add these by hand, with "manual": true):
 //   * itch / steam / epic / github / store_page entries, with the platform's own id and public url.
 //     Only add an id you have read from that platform's dashboard; never guess one.
@@ -41,11 +43,35 @@ for (const f of files.filter((f) => DOWNLOAD.test(f) && !f.startsWith("v/") && !
   game(slug, titleOf(dir)).listings.push({ platform: "site", kind: "site_asset", id: `/${f}`, label: path.basename(f) });
 }
 
+// Site pages, for visit counts: the home page and every top-level folder with an index.html.
+const NOT_PAGES = new Set(["admin", "api", "lib", "tools", "v", "supabase", "docs", "node_modules"]);
+game("home", "Home page").listings.push({ platform: "site", kind: "site_page", id: "/", label: "vibecodedslopware.com" });
+for (const f of files.filter((f) => /^[^/]+\/index\.html$/.test(f))) {
+  const dir = f.split("/")[0];
+  if (NOT_PAGES.has(dir.toLowerCase()) || !/^[a-z0-9][a-z0-9_-]*$/i.test(dir)) continue;
+  const slug = dir.toLowerCase();
+  if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(slug)) continue;
+  game(slug, titleOf(dir)).listings.push({ platform: "site", kind: "site_page", id: `/${dir}/`, label: `/${dir}/` });
+}
+
+// Buy Me a Coffee: the account the home page's Support link points at.
+const bmcHandle = fs.readFileSync(path.join(root, "index.html"), "utf8").match(/https:\/\/(?:www\.)?buymeacoffee\.com\/([A-Za-z0-9_]+)/)?.[1];
+if (bmcHandle) {
+  game("support", "Buy Me a Coffee").listings.push({
+    platform: "bmc", kind: "bmc_account", id: bmcHandle, url: `https://buymeacoffee.com/${bmcHandle}`,
+    label: `buymeacoffee.com/${bmcHandle}`, from: "index.html",
+  });
+}
+
 // CurseForge projects the release bot publishes to.
 const watch = JSON.parse(fs.readFileSync(path.join(root, "tools/addon-watch/config.json"), "utf8"));
+// An addon with no site page (Keep It Real is CurseForge only) is filed under its source folder.
 for (const a of Object.values(watch.addons)) {
-  if (!a.curseforge?.project || !a.page) continue;
-  game(a.page, titleOf(a.page)).listings.push({
+  const slug = a.page ?? a.root;
+  if (!a.curseforge?.project || !slug) continue;
+  const g = game(slug, titleOf(slug) ?? a.name);
+  if (g.title === slug) g.title = a.name; // its downloads got here first, with no page title to go on
+  g.listings.push({
     platform: "curseforge", kind: "curseforge_project", id: String(a.curseforge.project),
     label: `${a.name} on CurseForge`, from: "tools/addon-watch/config.json",
   });

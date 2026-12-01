@@ -20,6 +20,7 @@ source that can actually report it:
 
 | Column | Meaning | Source |
 |---|---|---|
+| Site visits | Visitors who opened a page on vibecodedslopware.com (a game's page, or the home page), counted once per visitor, per page, per day. An old version under /v/<game>/<n>/ counts for that game | First-party tracking |
 | Site downloads | Visitors who started a download of a file served by vibecodedslopware.com, counted once per visitor, per file, per day | First-party tracking |
 | Store clicks | Visitors who clicked through to a store page. **A click is not a sale or a download**, and it has its own column | First-party tracking |
 | Sales | Paid units | itch.io API, Steam API, Epic import |
@@ -27,6 +28,8 @@ source that can actually report it:
 | Free claims | Free copies claimed | Epic import only; no official API reports this |
 | Store downloads | Downloads counted by the store | itch.io, CurseForge, GitHub APIs |
 | Key activations | Steam `gross_units_activated` | Steam API |
+| Supporters | Buy Me a Coffee one-time supports and Extras purchases, refunded or revoked ones left out | Buy Me a Coffee API |
+| New members | Buy Me a Coffee memberships started | Buy Me a Coffee API |
 | Revenue | One line per currency. Never converted, never added across currencies | Steam (USD gross/net), itch.io (`earnings`), Epic import |
 
 Each cell is in one of four states. A number is only shown when a source supports it:
@@ -53,6 +56,7 @@ coverage runs through, its last error, and a link to its API documentation.
 | Epic Games Store | **No reporting API**, and the Developer Portal's export format is not documented | Validated manual import (template below), labelled as imported | Anything not typed in from the portal. There is no scraping, and imported numbers are never presented as live |
 | CurseForge | `GET https://api.curseforge.com/v1/mods/{id}`, `x-api-key` ([docs](https://docs.curseforge.com/rest-api/)) | `downloadCount` (lifetime) | History; sales (addons are free) |
 | GitHub Releases | `GET /repos/{owner}/{repo}/releases` ([docs](https://docs.github.com/en/rest/releases/releases)) | Sum of `download_count` for assets whose name starts with a prefix | History. There are no releases in this repo today, so there is nothing to map yet |
+| Buy Me a Coffee | Read-only API `https://developers.buymeacoffee.com/api/v1` (`/supporters`, `/subscriptions?status=all`, `/extras`), `Authorization: Bearer` token from the developer dashboard ([docs](https://developers.buymeacoffee.com/#/apireference)). The page is marked unmaintained in favor of webhooks, but the API still serves the lists | Per day: supporters, new members, gross revenue per currency (supports are coffees x price; Extras are `purchase_amount`). Every run re-reads everything and rewrites each day that has a record, so a refund corrects its day | Membership renewals (the API shows only each membership's current period), so membership money is left out of revenue. The docs name no time zone; days are the date part of the timestamps as sent. No name, email or message is stored |
 | GOG, Game Jolt, Humble | No official creator reporting API | — | Everything. Use a manual import if needed |
 
 ### Source ids per game: `lib/storefront/catalog.json`
@@ -124,6 +128,12 @@ Access comes only from a row in `storefront.members`:
 
 ### Privacy (first-party tracking)
 
+Since 2026-12-01 `/site-nav.js` loads `/track.js` on every page that has the top bar, and `track.js`
+sends one visit beacon per page load (not from inside frames). Only pages in the catalog count
+(`site_page`: `/` and each top-level folder with an `index.html`); the admin page never does.
+The Support button's Buy Me a Coffee link counts as a store click.
+
+
 - `/track.js` loads only on the pages that serve downloads. It sends a beacon only when someone
   clicks a download link or a store link. It uses no cookies, no storage and no identifiers.
   Nothing is sent when the browser sends Global Privacy Control or Do Not Track.
@@ -163,7 +173,8 @@ Each item needs the owner's action or explicit approval. None of them has been d
    - `STOREFRONT_TRACK_SECRET`: 32 or more random bytes, for example
      `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`
    - `CRON_SECRET`: 32 or more random characters
-   - Optional, per store: `ITCH_API_KEY`, `CURSEFORGE_API_KEY`, `GITHUB_RELEASES_TOKEN`
+   - Optional, per store: `ITCH_API_KEY`, `CURSEFORGE_API_KEY`, `GITHUB_RELEASES_TOKEN`, `BMC_ACCESS_TOKEN`
+     (Buy Me a Coffee: developer dashboard at developers.buymeacoffee.com, "generate my token")
 6. **Steam**, authorized separately. Create a Financial API Group in Steamworks → Users &
    Permissions → Manage Groups. Its Web API key returns financial data for every app on the
    account. Valve asks you to guard it like a password and to restrict it by IP. Vercel functions
@@ -185,6 +196,12 @@ Each item needs the owner's action or explicit approval. None of them has been d
 9. **Turn tracking on**: deploy, then set `"firstPartyTrackingSince": "YYYY-MM-DD"` in the catalog
    to the deploy date. Until it is set, every first-party cell says "not live yet" and shows no
    number.
+
+## Live since 2026-12-01
+
+- Secret key `storefront` (Supabase → API Keys), `CURSEFORGE_API_KEY` and `BMC_ACCESS_TOKEN` set in Vercel (Production).
+- Migration `storefront_visits_bmc` applied on its own; `firstPartyTrackingSince` is `2026-12-01`.
+- Not set: `ITCH_API_KEY` (no itch listings), Steam (nothing released), GitHub (no releases). admin.vibecodedslopware.com was skipped; use https://vibecodedslopware.com/admin/.
 
 ## Live database (forageAIv2, applied 2026-11-21)
 

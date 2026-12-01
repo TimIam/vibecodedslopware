@@ -3,7 +3,7 @@
 //   GET  /api/admin?view=config            public: how the page should sign in (no data)
 //   GET  /api/admin?from=YYYY-MM-DD&to=...  dashboard for a window (default: last 30 days)
 //   POST /api/admin {action:"import", source:"epic_import"|"manual_import", filename, csv}
-//   POST /api/admin {action:"sync", source:"itch"|"steam"|"curseforge"|"github"}   owner only
+//   POST /api/admin {action:"sync", source:"itch"|"steam"|"curseforge"|"github"|"bmc"}   owner only
 //   GET  /api/admin?view=course&name=front|back  public: the published Par for the Curse course edits
 //        ({text, id}, text null before the first publish), cached for a few seconds at the CDN
 //   GET  /api/admin?view=level&name=front|back   the level editor: the same, read as the member
@@ -99,7 +99,7 @@ export async function POST(request) {
 
     if (body.action === "sync") {
       if (role !== "owner") return json({ error: "only the owner can start a sync" }, 403);
-      if (!["itch", "steam", "curseforge", "github"].includes(body.source)) return json({ error: "unknown source" }, 400);
+      if (!["itch", "steam", "curseforge", "github", "bmc"].includes(body.source)) return json({ error: "unknown source" }, 400);
       if (be.mode === "dev") return json({ error: "sync is not available with fixture data; run the adapter tests instead" }, 400);
       if (body.source === "steam" && !steamEnabled(process.env)) return json({ error: "Steam financial sync is not enabled on the server" }, 403);
       const service = be.service();
