@@ -5,7 +5,7 @@ window.SLOPWARE = {
   "3030": {
    "visits": 0,
    "prompts": 8,
-   "tokens": 2581990,
+   "tokens": 2603377,
    "sharedWith": null,
    "versions": [
     {
@@ -48,7 +48,7 @@ window.SLOPWARE = {
      "date": "2026-11-30T20:04:44-07:00",
      "note": "revert the v5 cutscenes; Track 2 buildings hide sprites, attackers stay on the glass",
      "prompts": 2,
-     "tokens": 379862
+     "tokens": 401249
     }
    ]
   },
@@ -2289,6 +2289,13 @@ window.SLOPWARE = {
      "n": 32,
      "date": "2026-11-30T19:19:54-07:00",
      "note": "no garrison leash, tower archers evacuate, achievement fixes, controller menus, ruin interiors, attract mode",
+     "prompts": 0,
+     "tokens": 0
+    },
+    {
+     "n": 33,
+     "date": "2026-12-01T14:30:26-07:00",
+     "note": "Loadout button on the death screen, Xbox-style shoulder labels",
      "prompts": 0,
      "tokens": 0
     }
