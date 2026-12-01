@@ -2277,6 +2277,13 @@ window.SLOPWARE = {
      "note": "stop garrisons re-engaging every frame at the leash edge (Level 7 engage buzz)",
      "prompts": 0,
      "tokens": 0
+    },
+    {
+     "n": 32,
+     "date": "2026-11-30T19:19:54-07:00",
+     "note": "no garrison leash, tower archers evacuate, achievement fixes, controller menus, ruin interiors, attract mode",
+     "prompts": 0,
+     "tokens": 0
     }
    ]
   },
