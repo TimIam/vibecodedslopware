@@ -1743,6 +1743,9 @@ function updateParty(g, p, dt) {
       p.engaged = false;
       for (const u of live) if (u.state === 'fight' || u.state === 'afk') { u.state = 'post'; u.foe = null; }
       if (g.rng() < 0.5) bark(g, live[0], pick(g, BARK.reset));
+      // and that's that for this frame: falling through to the general check below would engage them again at once
+      // (the boss is still right there), every frame, with an engage blip each time
+      return;
     } else if (!p.engaged) {
       const near = live.find(u => Math.hypot(u.x - b.x, u.y - b.y) < p.guard);
       if (near && Math.hypot(b.x - p.post.x, b.y - p.post.y) < p.leash * 0.8) engage(g, p, near.role === 'pet' ? 'pet' : 'near');
