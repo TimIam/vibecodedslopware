@@ -26,10 +26,7 @@ export const CINES = {
   fantabulous: {
     track: 3, title: 'The Fantabulous Rap Extravaganza', song: 'fantabulous',
     shots: [
-      { bg: 'labx', speaker: '', lines: ["The Automator's lab, at the edge of the old fairgrounds. A stolen security mech cools in the lot.", 'Its guns and its rocket pod are still smoking.'] },
-      { bg: 'labx', who: 'automator', side: 'R', lines: ['Deltron Zero. You parked a stolen war machine in my lot. Again.'] },
-      { bg: 'labx', who: 'deltron', lines: ['It only shot at things that shot at it first. Mostly.'] },
-      { bg: 'labx', o: { screen: true }, speaker: 'ANNOUNCER', fx: 'flash', lines: ['LADIES! GENTLEMEN! BIOFORMS OF EVERY PERSUASION!'] },
+      { bg: 'arena', o: { flashy: true }, speaker: 'ANNOUNCER', fx: 'flash', lines: ['LADIES! GENTLEMEN! BIOFORMS OF EVERY PERSUASION!'] },
       { bg: 'speed', who: 'announcer', o: { cx: 60 }, lines: ['Live from low orbit, it is the FANTABULOUS RAP EXTRAVAGANZA!'] },
       { bg: 'arena', speaker: 'ANNOUNCER', lines: ['Presented by the Galactic Rhyme Federation: the only league in the galaxy still licensed to rhyme!'] },
       { bg: 'grad', who: 'announcer', side: 'R', lines: ['Our champion has not lost a battle in four hundred years.', 'Any challengers? Anyone? Ha! Ha! Ha!'] },
@@ -38,8 +35,8 @@ export const CINES = {
   lab: {
     song: 'things',
     shots: [
-      { bg: 'lab', who: 'automator', side: 'R', lines: ['Inside. Before every camera in the city finds that mech.'] },
-      { bg: 'lab', who: 'deltron', lines: ['You saw that broadcast. I want that title.'] },
+      { bg: 'lab', who: 'automator', side: 'R', lines: ['Deltron Zero. You parked a stolen mech in my lab. Again.'] },
+      { bg: 'lab', who: 'deltron', lines: ['Saw the Extravaganza on the jail TV. I want that title.'] },
       { bg: 'grad', who: 'automator', side: 'R', o: { cols: ['#0b0a14', '#1d6f7a', '#3fd0d8'] }, lines: ['Then the whole galaxy has to hear you. Which means calibration first.', 'Show me the things you can do.'] },
     ],
   },

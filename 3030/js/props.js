@@ -1,6 +1,4 @@
-// Set pieces shared by Track 02 (the street run) and Track 03 (the lot outside the lab): the
-// Automator's lab, the stolen security mech parked with its guns still smoking, hover cars, and
-// full-figure sprites of Deltron Zero and the Automator. All baked once.
+// Set pieces for Track 02 (the street run): the Automator's lab and the hover cars. Baked once.
 import { P, RAMP, rect, px, line, poly, ellipse, ring, outline, bake } from './gfx.js';
 import { text } from './font.js';
 import { blob } from './art.js';
@@ -94,50 +92,6 @@ export function labArt() {
 // The antenna light, drawn live on top: x, y in lab pixels.
 export const LAB_BEACON = [138, 1];
 
-// ----------------------------------------------------------------- the parked mech
-// The stolen security walker, crouched on its reverse knees, facing right. 88x84.
-// MUZZLES and TUBES are where the smoke comes out (pixels in this canvas).
-export const MECH_W = 88, MECH_H = 84;
-export const MECH_MUZZLES = [[85, 45], [85, 51]], MECH_TUBES = [[47, 11], [47, 17]];
-export function mechParked() {
-  return bake('mech:parked', MECH_W, MECH_H, (g, c) => {
-    const legs = (hx, hy, kx, ky, ax, ay, cols) => {
-      thick(g, hx, hy, kx, ky, 6, cols); thick(g, kx, ky, ax, ay, 5, cols);
-      ellipse(g, kx, ky, 4, 4, cols[cols.length - 1]); ellipse(g, kx - 1, ky - 1, 2, 2, cols[1]);
-    };
-    // Far leg, then hips, then near leg.
-    legs(34, 52, 48, 64, 38, 76, [P.s0, P.s1, P.s1, P.s0, P.ink, P.ink]);
-    poly(g, [[26, 80], [30, 75], [44, 75], [50, 80]], P.s0);
-    blob(g, [{ x: 40, y: 52, rx: 11, ry: 7, h: 6 }], DARK, { rim: P.orange });
-    legs(42, 54, 57, 66, 47, 78, [P.s3, P.s2, P.s2, P.s1, P.s1, P.s0]);
-    poly(g, [[34, 83], [38, 77], [54, 77], [62, 83]], P.s1); rect(g, 34, 82, 28, 1, P.s3);
-    // Hull, belly, cockpit glass.
-    blob(g, [{ x: 41, y: 35, rx: 27, ry: 15, h: 14, ey: 4 }], RAMP.steel, { rim: P.orange });
-    blob(g, [{ x: 41, y: 46, rx: 22, ry: 5, h: 4, z: 4 }], DARK, { clip: (x, y) => y > 44 });
-    blob(g, [{ x: 62, y: 33, rx: 10, ry: 8, h: 6, z: 10, ey: 3 }], RAMP.sea, { rim: P.white });
-    line(g, 57, 28, 61, 26, P.white); line(g, 58, 30, 62, 28, P.ice);
-    for (let x = 17; x < 64; x++) rect(g, x, 41, 1, 2, ((x >> 1) % 2) ? P.amber : P.ink);
-    for (let y = 30; y < 38; y += 2) rect(g, 18, y, 8, 1, P.s1);
-    text(g, '07', 33, 31, P.amber);
-    // Shoulder rocket pod with four hot tubes.
-    blob(g, [{ x: 34, y: 15, rx: 15, ry: 7, h: 7, ey: 6 }], DARK, { rim: P.orange });
-    rect(g, 44, 8, 6, 14, P.s0); rect(g, 44, 8, 6, 1, P.s2);
-    for (const [tx, ty] of [[46, 10], [46, 16]]) for (const dx of [0, 2]) { px(g, tx + dx, ty, P.ink); px(g, tx + dx, ty + 1, P.ink); px(g, tx + dx + 1, ty, P.red); px(g, tx + dx + 1, ty + 1, P.orange); }
-    for (let i = 0; i < 18; i++) if ((i * 7) % 5 < 2) px(g, 38 + (i % 6), 9 + (i >> 2), P.ink);
-    // Arm with twin laser barrels, tips heat-blued and glowing.
-    blob(g, [{ x: 55, y: 48, rx: 10, ry: 6, h: 6, z: 8 }], RAMP.steel, { rim: P.orange });
-    for (const by of [44, 50]) {
-      rect(g, 60, by, 24, 3, P.s2); rect(g, 60, by, 24, 1, P.s3); rect(g, 60, by + 2, 24, 1, P.s0);
-      rect(g, 76, by, 6, 3, P.indigo); rect(g, 76, by, 6, 1, P.violet);
-      rect(g, 82, by, 3, 3, P.red); px(g, 83, by + 1, P.amber); px(g, 84, by + 1, P.cream);
-    }
-    rect(g, 66, 47, 3, 3, P.s1);
-    // A busted security light bar on top.
-    rect(g, 50, 19, 10, 2, P.ink); rect(g, 51, 19, 4, 1, P.red); rect(g, 55, 19, 4, 1, P.s1);
-    outline(c);
-  });
-}
-
 // ----------------------------------------------------------------- hover cars
 // A streamlined 1939-fair-of-the-future car on a cushion of light, facing right. 48x20.
 const CAR_RAMPS = [RAMP.red, TEAL, RAMP.violet, RAMP.gold, [P.ink, P.s1, P.s3, P.s4, P.white]];
@@ -152,40 +106,5 @@ export function hoverCar(k = 0) {
     rect(g, 44, 10, 2, 2, P.cream); rect(g, 3, 10, 2, 2, P.red);
     outline(c);
     rect(g, 9, 17, 30, 1, P.cyan); rect(g, 13, 18, 22, 1, P.teal);
-  });
-}
-
-// ----------------------------------------------------------------- full figures
-// Deltron Zero and the Automator standing, 3/4 front, 24x44, feet on the bottom row.
-const PANTS = [P.ink, '#1b1d2c', '#2a2d44', '#3c4060', '#545a80'];
-export function figure(who) {
-  return bake('fig:' + who, 24, 44, (g, c) => {
-    if (who === 'deltron') {
-      rect(g, 6, 40, 5, 3, P.ink); rect(g, 13, 40, 5, 3, P.ink); rect(g, 6, 40, 5, 1, P.s1); rect(g, 13, 40, 5, 1, P.s1);
-      blob(g, [{ x: 9, y: 33, rx: 3, ry: 7.5, h: 3 }, { x: 15, y: 33, rx: 3, ry: 7.5, h: 3 }], PANTS);
-      blob(g, [{ x: 4, y: 23, rx: 2.6, ry: 7, h: 3 }, { x: 20, y: 23, rx: 2.6, ry: 7, h: 3 }], RAMP.cloth, { rim: P.cyan });
-      blob(g, [{ x: 12, y: 21, rx: 8, ry: 9, h: 7, ey: 3 }], RAMP.cloth, { rim: P.cyan });
-      line(g, 12, 15, 12, 29, P.cyan); rect(g, 8, 27, 8, 2, '#22274a');
-      for (const x of [4, 20]) { px(g, x, 30, RAMP.skinD[2]); px(g, x, 31, RAMP.skinD[1]); }
-      blob(g, [{ x: 12, y: 8, rx: 7, ry: 7.5, h: 7 }], RAMP.cloth, { rim: P.cyan });
-      blob(g, [{ x: 12.5, y: 9.5, rx: 4.2, ry: 4.6, h: 4 }], RAMP.skinD);
-      rect(g, 9, 8, 8, 2, P.ink); px(g, 15, 8, P.s3); px(g, 11, 8, P.s2); rect(g, 11, 12, 3, 1, RAMP.skinD[0]);
-      for (let x = 6; x <= 18; x++) px(g, x, 3 + Math.round(Math.abs(x - 12) ** 2 / 14), P.s2);
-      ellipse(g, 5, 9, 2, 3, P.orange); px(g, 4, 8, P.amber); ellipse(g, 19, 9, 2, 3, P.orange);
-    } else {
-      rect(g, 6, 41, 5, 2, P.ink); rect(g, 13, 41, 5, 2, P.ink);
-      blob(g, [{ x: 9, y: 37, rx: 2.8, ry: 4.5, h: 3 }, { x: 15, y: 37, rx: 2.8, ry: 4.5, h: 3 }], PANTS);
-      blob(g, [{ x: 4, y: 24, rx: 2.8, ry: 8, h: 3 }, { x: 20, y: 24, rx: 2.8, ry: 8, h: 3 }], [P.s1, P.s2, P.s3, P.s4, P.white], { rim: P.magenta });
-      blob(g, [{ x: 12, y: 25, rx: 9, ry: 13, h: 7, ey: 3 }], [P.s1, P.s2, P.s3, P.s4, P.white], { rim: P.magenta, clip: (x, y) => y < 37 });
-      poly(g, [[9, 14], [15, 14], [12, 21]], P.teal); line(g, 12, 21, 12, 36, P.s2);
-      rect(g, 15, 27, 4, 5, P.s0); rect(g, 16, 28, 2, 3, P.cyan);
-      for (const x of [4, 20]) { px(g, x, 32, RAMP.skinM[3]); px(g, x, 33, RAMP.skinM[2]); }
-      blob(g, [{ x: 12, y: 8.5, rx: 5, ry: 6, h: 5 }], RAMP.skinM);
-      blob(g, [{ x: 12, y: 5, rx: 5.6, ry: 4, h: 4 }], [P.ink, '#1a1214', '#2c1e1e', '#46302a', '#6a4a3a'], { clip: (x, y) => y < 6 });
-      rect(g, 6, 4, 12, 1, P.brown1);
-      for (const x of [9.5, 14.5]) { ellipse(g, x, 4, 2, 2, P.gold2); px(g, x, 4, P.teal); }
-      px(g, 10, 9, P.ink); px(g, 14, 9, P.ink); rect(g, 11, 12, 3, 1, RAMP.skinM[0]); px(g, 14, 11, RAMP.skinM[0]);
-    }
-    outline(c);
   });
 }

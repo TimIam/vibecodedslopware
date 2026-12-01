@@ -210,7 +210,10 @@ const PX = [], PY = [], PA = [], PS = [], CORNERS = [];
 })();
 const LEN = PS[PS.length - 1];
 function pathAt(s) {
-  s = Math.max(0, Math.min(LEN, s));
+  if (s > LEN || s < 0) {
+    const e = s > LEN, i = e ? PS.length - 1 : 0, a = PA[i], o = e ? s - LEN : s;
+    return { x: PX[i] + Math.cos(a) * o, y: PY[i] + Math.sin(a) * o, a };
+  }
   let lo = 0, hi = PS.length - 1;
   while (hi - lo > 1) { const m = (lo + hi) >> 1; if (PS[m] <= s) lo = m; else hi = m; }
   const u = PS[hi] > PS[lo] ? (s - PS[lo]) / (PS[hi] - PS[lo]) : 0;
@@ -392,16 +395,16 @@ function art() {
   let side = 1, n = 0;
   for (let s = 9; s < LEN - 14; s += 8.5) {
     if (nearCorner(s)) continue;
-    const p = streetPt(s, 1.9 * side);
+    const p = streetPt(s, 1.2 * side);
     props.push({ x: p.x, y: p.y, alt: 2.2, ww: 1.5, c: A.ads[n % 4], glow: true });
     side = -side; n++;
   }
   for (let s = 14; s < LEN - 14; s += 13) {
     if (nearCorner(s)) continue;
-    const p = streetPt(s, (n % 2 ? 1.3 : -1.3)); n++;
+    const p = streetPt(s, (n % 2 ? 0.95 : -0.95)); n++;
     props.push({ x: p.x, y: p.y, alt: 0.05, ww: 2.0, c: A.cars[n % 5] });
   }
-  for (const s of [-1.6, -0.6, 0.6, 1.6]) { const p = streetPt(LEN - 13, s); props.push({ x: p.x, y: p.y, alt: 0, ww: 0.9, c: A.barrier }); }
+  for (const s of [-1.5, -0.5, 0.5, 1.5]) { const p = streetPt(LEN - 8, s); props.push({ x: p.x, y: p.y, alt: 0, ww: 0.9, c: A.barrier }); }
   props.push({ x: LAB.x, y: LAB.y, alt: 0, ww: 13, c: A.lab, glow: true });
   A.props = props;
   return (ART = A);
@@ -491,7 +494,13 @@ function holo(g, x, y, w, h, alpha, tt, paint) {
 // ----------------------------------------------------------------- renderer
 const [bufC, bufG] = canvas(W, VH);
 const IMG = bufG.createImageData(W, VH), U32 = new Uint32Array(IMG.data.buffer);
-const zbuf = new Float32Array(W), ztop = new Float32Array(W);
+// Occlusion, per column: each wall that raised the skyline, nearest first, as (depth, top row).
+const OK = 16, OD = new Float32Array(W * OK), OT = new Float32Array(W * OK), ON = new Uint8Array(W);
+function occAt(x, d) {
+  let o = 1e9; const b = x * OK, n = ON[x];
+  for (let i = 0; i < n; i++) { if (OD[b + i] >= d) break; o = OT[b + i]; }
+  return o;
+}
 function render3D(cam) {
   U32.fill(0);
   const cx = cam.x, cy = cam.y, dx = cam.dx, dy = cam.dy, eye = cam.h, hor = cam.hor;
@@ -513,8 +522,7 @@ function render3D(cam) {
     const ddx = rdx === 0 ? 1e30 : Math.abs(1 / rdx), ddy = rdy === 0 ? 1e30 : Math.abs(1 / rdy);
     const stX = rdx < 0 ? -1 : 1, stY = rdy < 0 ? -1 : 1;
     let sdx = rdx < 0 ? (cx - mx) * ddx : (mx + 1 - cx) * ddx, sdy = rdy < 0 ? (cy - my) * ddy : (my + 1 - cy) * ddy;
-    let hmax = 0, occ = VB, first = true;
-    zbuf[x] = 1e9; ztop[x] = VB;
+    let hmax = 0, occ = VB, no = 0;
     for (let n = 0; n < 220; n++) {
       let side, perp;
       if (sdx < sdy) { perp = sdx; sdx += ddx; mx += stX; side = 0; } else { perp = sdy; sdy += ddy; my += stY; side = 1; }
@@ -525,7 +533,6 @@ function render3D(cam) {
       if (hh <= hmax) continue;
       hmax = hh;
       const top = hor - (hh - eye) * F / perp;
-      if (first) { zbuf[x] = perp; ztop[x] = top; first = false; }
       if (top >= occ) continue;
       const bot = hor + eye * F / perp;
       const y0 = Math.max(VT, Math.ceil(top - 0.5)), y1 = Math.min(occ, VB, Math.ceil(bot - 0.5));
@@ -550,28 +557,45 @@ function render3D(cam) {
         U32[(y - VT) * W + x] = LUT[(sh + fl + (BAY[(y & 3) * 4 + (x & 3)] < ff ? 1 : 0)) * NP + idx];
       }
       occ = Math.min(occ, y0);
+      if (no < OK) { OD[x * OK + no] = perp; OT[x * OK + no] = occ; no++; }
       if (occ <= VT) break;
     }
+    ON[x] = no;
   }
   bufG.putImageData(IMG, 0, 0);
 }
-// Draw a billboard with its base at p (from project), clipped column by column behind facades.
-function drawBill(g, img, p, w, h) {
-  const left = p.sx - w / 2, top = p.sy - h;
+// How much of a billboard (base at p, from project) the facades leave showing, column by column:
+// 0 hidden, 1 cut, 2 whole. The bottom of each column goes in CB for drawBill.
+const CB = new Float32Array(W), BIAS = 0.15;
+function clipBill(p, w, h) {
+  const left = p.sx - w / 2, top = p.sy - h, bot = p.sy;
   const x0 = Math.max(0, Math.floor(left)), x1 = Math.min(W, Math.ceil(left + w));
-  if (x1 <= x0 || top > VB || p.sy < VT) return;
-  let full = true;
-  for (let x = x0; x < x1; x++) if (zbuf[x] < p.depth && ztop[x] > top) { full = false; break; }
-  if (full) { g.drawImage(img, left, top, w, h); return; }
-  const sw = img.width / w;
+  if (x1 <= x0 || top > VB || bot < VT) return 0;
+  const d = p.depth - BIAS;
+  let any = false, cut = false;
   for (let x = x0; x < x1; x++) {
-    let bot = top + h;
-    if (zbuf[x] < p.depth) bot = Math.min(bot, ztop[x]);
+    const b = Math.min(bot, occAt(x, d));
+    CB[x] = b;
+    if (b > top + 0.5 && b > VT) any = true;
+    if (b < bot) cut = true;
+  }
+  return any ? (cut ? 1 : 2) : 0;
+}
+// Draw a billboard clipped behind the facades. st is clipBill's answer for this sprite.
+function drawBill(g, img, p, w, h, st) {
+  const left = p.sx - w / 2, top = p.sy - h;
+  if (st === 2) { g.drawImage(img, left, top, w, h); return; }
+  const x0 = Math.max(0, Math.floor(left)), x1 = Math.min(W, Math.ceil(left + w)), sw = img.width / w;
+  for (let x = x0; x < x1; x++) {
+    const bot = CB[x];
     if (bot <= top + 0.5) continue;
     const sx = Math.max(0, Math.min(img.width - sw, (x - left) * sw));
     g.drawImage(img, sx, 0, sw, img.height * (bot - top) / h, x, top, 1, bot - top);
   }
 }
+// The clear part of the canopy: inside the pillars, under the top beam, over the dash and arms.
+const winL = y => Math.max(y < 74 ? 32 - (y - 22) * 0.37 : 13 - (y - 74) * 0.25, y > 121 ? 64 : 0);
+const inWin = (x, y, pad = 0) => y >= 24 + pad && y <= 138 - pad && x >= winL(y) + 3 + pad && x <= W - winL(y) - 3 - pad;
 
 // ----------------------------------------------------------------- enemies
 const KIND = {
@@ -580,11 +604,11 @@ const KIND = {
   turret: { ww: 1.3, hp: 4, pts: 150, name: 'TURRET' },
   drone: { ww: 0.95, hp: 1, pts: 100, name: 'DRONE' },
   cruiser: { ww: 2.0, hp: 3, pts: 250, name: 'CRUISER' },
-  gunship: { ww: 4.2, hp: 16, pts: 800, name: 'GUNSHIP' },
+  gunship: { ww: 3.6, hp: 16, pts: 800, name: 'GUNSHIP' },
   supply: { ww: 1.0, hp: 1, pts: 50, name: 'SUPPLY' },
   warden: { ww: 5.0, hp: 120, pts: 3000, name: 'WARDEN' },
   bolt: { ww: 0.42, hp: 1, pts: 25, name: 'PLASMA', proj: true },
-  missile: { ww: 0.5, hp: 1, pts: 50, name: 'MISSILE', proj: true },
+  missile: { ww: 0.5, hp: 2, pts: 50, name: 'MISSILE', proj: true },
 };
 // Waves along the route, by path distance. They show up about 14 tiles ahead.
 const WAVES = [
@@ -594,7 +618,8 @@ const WAVES = [
   { s: 76, k: 'drone', n: 3 }, { s: 80, k: 'walker', n: 2 }, { s: 86, k: 'supply' }, { s: 88, k: 'gunship' },
   { s: 92, k: 'drone', n: 4 }, { s: 96, k: 'cruiser', n: 2 }, { s: 99, k: 'crawler', n: 3 }, { s: 104, k: 'supply' },
 ];
-const W_STOP = LEN - 20, W_AT = LEN - 10;
+// The Warden stands in the plaza mouth; the mech stops between the last two blocks to fight it.
+const W_STOP = LEN - 13, W_AT = LEN - 3;
 
 export default {
   id: 'mech', track: 2, song: 's3030', name: '3030', title: 'MECH BREAKOUT',
@@ -643,25 +668,37 @@ export default {
       for (let i = 1; i < n; i++) { const u = i / n; if (heightAt(cam.x + ddx * u, cam.y + ddy * u) > cam.h + dz * u) return false; }
       return true;
     }
+    // Pull a free flyer back inside the canopy window, at the same depth.
+    function keepInView(e, pad) {
+      const hh = hOf(e), ddx = e.x - cam.x, ddy = e.y - cam.y, a = ddx * cam.dx + ddy * cam.dy;
+      if (a < 0.3) return;
+      const k = F / a, sx = W / 2 + (ddx * cam.rx + ddy * cam.ry) * k, sy = cam.hor - (e.alt + hh / 2 - cam.h) * k;
+      const y = Math.max(24 + pad, Math.min(138 - pad, sy)), L = winL(y) + 3 + pad, x = Math.max(L, Math.min(W - L, sx));
+      if (x === sx && y === sy) return;
+      const sd = (x - W / 2) / k;
+      e.x = cam.x + cam.dx * a + cam.rx * sd; e.y = cam.y + cam.dy * a + cam.ry * sd; e.alt = cam.h + (cam.hor - y) / k - hh / 2;
+    }
+    // Is this point, projected, in the clear part of the canopy?
+    function onGlass(x, y, z) { const q = project(x, y, z); return !!q && q.depth >= 0.3 && inWin(q.sx, q.sy); }
     function spawn(k, o) { const K = KIND[k]; const e = Object.assign({ k, hp: K.hp, ww: K.ww, t: R() * 3, fire: 1.4 + R() * 1.5, flash: 0, alt: 0, life: 0 }, o); ents.push(e); return e; }
     function place(e) { const p = streetPt(e.ps, e.lat); e.x = p.x; e.y = p.y; }
     function spawnWave(w) {
       const n = w.n || 1;
       for (let i = 0; i < n; i++) {
-        const lat = n === 1 ? (R() - 0.5) * 1.2 : -1.3 + 2.6 * i / (n - 1) + (R() - 0.5) * 0.3;
+        const lat = n === 1 ? (R() - 0.5) * 1.2 : -0.95 + 1.9 * i / (n - 1) + (R() - 0.5) * 0.2;
         if (w.k === 'crawler') place(spawn('crawler', { ps: w.s + 5 + i * 1.5, lat }));
-        else if (w.k === 'turret') place(spawn('turret', { ps: w.s + 6 + i * 2, lat: i % 2 ? 1.62 : -1.62 }));
-        else if (w.k === 'walker') place(spawn('walker', { ps: w.s + 8 + i * 2, lat: n === 1 ? 0 : (i ? 1 : -1), hold: 0 }));
-        else if (w.k === 'drone') place(spawn('drone', { ps: w.s + 12 + i * 1.2, lat: (R() - 0.5) * 3, alt: 1.8 + R() * 2.2, ph: R() * 6, dive: false }));
+        else if (w.k === 'turret') place(spawn('turret', { ps: w.s + 6 + i * 2, lat: i % 2 ? 1.3 : -1.3 }));
+        else if (w.k === 'walker') place(spawn('walker', { ps: w.s + 8 + i * 2, lat: n === 1 ? 0 : (i ? 0.9 : -0.9), hold: 0 }));
+        else if (w.k === 'drone') place(spawn('drone', { ps: w.s + 12 + i * 1.2, lat: (R() - 0.5) * 2.6, alt: 1.8 + R() * 2.2, ph: R() * 6, dive: false }));
         else if (w.k === 'cruiser') place(spawn('cruiser', { ps: w.s + 20 + i * 4, lat: i % 2 ? 0.7 : -0.7, alt: 1.2, fired: false }));
-        else if (w.k === 'gunship') place(spawn('gunship', { ps: w.s + 12, lat: 0, alt: 4.4, life: 0 }));
-        else if (w.k === 'supply') place(spawn('supply', { ps: w.s + 10, lat: -3, alt: 3.0 }));
+        else if (w.k === 'gunship') place(spawn('gunship', { ps: w.s + 13, lat: 0, alt: 2.8, life: 0 }));
+        else if (w.k === 'supply') place(spawn('supply', { ps: w.s + 12, lat: -0.8, alt: 3.2, ph: R() * 6 }));
       }
     }
     // Enemy fire at the cockpit. Bolts fly straight at where you will be; missiles home.
     function fireAt(e, kind, ox = 0, oz = 0) {
       const c = center(e), sx = c.x + cam.rx * ox, sy = c.y + cam.ry * ox, sz = c.z + oz;
-      const sp = kind === 'bolt' ? 6.4 : 5.0, d0 = Math.hypot(cam.x - sx, cam.y - sy, cam.h - sz), lead = WALK * d0 / sp * 0.9;
+      const sp = kind === 'bolt' ? 7.2 : 5.3, d0 = Math.hypot(cam.x - sx, cam.y - sy, cam.h - sz), lead = WALK * d0 / sp * 0.9;
       const tx = cam.x + cam.dx * lead, ty = cam.y + cam.dy * lead, tz = CH - 0.1, d = Math.hypot(tx - sx, ty - sy, tz - sz);
       const b = spawn(kind, { x: sx, y: sy, alt: sz, vx: (tx - sx) / d * sp, vy: (ty - sy) / d * sp, vz: (tz - sz) / d * sp, proj: true, t: 0, sp });
       b.alt = sz - hOf(b) / 2;
@@ -690,7 +727,8 @@ export default {
       if (e === warden) { wardenDown = true; wardenBoomT = 1.8; ctx.flash(0.7); ctx.shake(8); }
     }
     function hurt(n, why) {
-      if (inv > 0 || done || inst.god) return;
+      if (inv > 0 || done) return;
+      if (inst.god) { inst.log.push(why + '@' + Math.round(s)); return; }
       hp -= n; taken++; inv = 0.8; hitFlash = 1; ctx.sfx('hurt'); ctx.shake(5);
       inst.log.push(why + '@' + Math.round(s));
       for (let i = 0; i < n; i++) {
@@ -714,6 +752,7 @@ export default {
     const inst = {
       result: null, log: [],
       get rounds() { return { s, len: LEN, hp, kills, ents: ents.length }; },
+      dbg: () => ({ ents, cam, targets, inWin }),
       update(dt) {
         t += dt;
         if (done) {
@@ -760,7 +799,8 @@ export default {
           if (e.fx || e.mine) continue;
           const dist = Math.hypot(e.x - cam.x, e.y - cam.y);
           const ahead = (e.x - cam.x) * cam.dx + (e.y - cam.y) * cam.dy;
-          const canFire = () => ahead > 2 && ahead < 22 && los(e.x, e.y, e.alt + hOf(e) * 0.6);
+          // Only from something in plain view on the glass, so it can be shot first.
+          const canFire = () => e.seen && ahead > 2 && ahead < 22;
           if (e.proj) {
             if (e.k === 'missile') {
               const ddx = cam.x - e.x, ddy = cam.y - e.y, ddz = cam.h - (e.alt + 0.25), d = Math.hypot(ddx, ddy, ddz) || 1, k = Math.min(1, 2.4 * dt);
@@ -769,40 +809,52 @@ export default {
             }
             e.x += e.vx * dt; e.y += e.vy * dt; e.alt += e.vz * dt;
             const cz = e.alt + 0.22, dd = Math.hypot(cam.x - e.x, cam.y - e.y, cam.h - cz);
-            if (dd < 0.7) { e.dead = true; hurt(1, e.k); continue; }
+            if (dd < 0.7) { e.dead = true; if (onGlass(e.x, e.y, cz)) hurt(1, e.k); else sparks.burst(e.k === 'bolt' ? 40 : 216, 120, 4, [P.s3, P.amber], 50, 0.3, 60); continue; }
             if (heightAt(e.x, e.y) > cz || e.alt < -0.2 || e.t > 6 || ahead < -1) { e.dead = true; if (ahead > 0) boom(e.x, e.y, cz, 0.6); }
             continue;
           }
           switch (e.k) {
             case 'crawler':
-              e.ps -= 0.7 * dt; place(e);
-              if (e.ps - s < 2.6) { e.dead = true; hurt(1, 'ram'); boom(e.x, e.y, 0.3, 0.7); ctx.sfx('boom', 0.7); break; }
-              if ((e.fire -= dt) <= 0) { e.fire = 2.7 + R() * 1.2; if (canFire()) fireAt(e, 'bolt'); }
+              // Close in; within leaping range it springs at the canopy (only when you can see it).
+              if (!e.leap) {
+                e.ps -= 0.7 * dt;
+                if (e.ps - s < 4.2) { if (e.seen) { e.leap = true; e.l0 = e.lat; ctx.sfx('whoosh', 0.5); } else e.ps = s + 4.2; }
+              } else {
+                e.ps -= 1.4 * dt;
+                const u = Math.max(0, Math.min(1, (4.2 - (e.ps - s)) / 2.0));
+                e.lat = e.l0 * (1 - u); e.alt = Math.sin(u * Math.PI * 0.5) * 1.2;
+                if (u >= 1) { place(e); e.dead = true; hurt(1, 'ram'); boom(e.x, e.y, 1.5, 0.7); ctx.sfx('boom', 0.7); break; }
+              }
+              place(e);
+              if (!e.leap && (e.fire -= dt) <= 0) { if (canFire()) { e.fire = 2.4 + R(); fireAt(e, 'bolt'); } else e.fire = 0.3; }
               break;
             case 'turret':
               place(e);
               if (e.ps - s < 0.5) { e.dead = true; break; }
-              if ((e.fire -= dt) <= 0) { e.fire = 2.4 + R(); if (canFire()) fireAt(e, 'bolt'); }
+              if ((e.fire -= dt) <= 0) { if (canFire()) { e.fire = 2.2 + R(); fireAt(e, 'bolt'); } else e.fire = 0.3; }
               break;
             case 'walker':
               e.hold += dt;
               if (e.hold < 18) e.ps = Math.max(e.ps, s + 8.5);
               place(e);
-              if (e.ps - s < 2.8) { e.dead = true; hurt(2, 'walker'); boom(e.x, e.y, 1.2, 1.0, 2); ctx.sfx('boom'); break; }
-              if ((e.fire -= dt) <= 0) { e.fire = 3.8 + R(); if (canFire()) { fireAt(e, 'missile', -0.7, 0.6); fireAt(e, 'missile', 0.7, 0.6); } }
+              if (e.ps - s < 2.8) { if (!e.seen) { e.ps = s + 2.8; place(e); } else { e.dead = true; hurt(2, 'walker'); boom(e.x, e.y, 1.2, 1.0, 2); ctx.sfx('boom'); break; } }
+              if ((e.fire -= dt) <= 0) { if (canFire()) { e.fire = 3.4 + R(); fireAt(e, 'missile', -0.7, 0.6); fireAt(e, 'missile', 0.7, 0.6); } else e.fire = 0.3; }
               break;
             case 'drone': {
               if (!e.dive) {
                 // Down the street until it is close and in plain view, then the dive.
-                e.ps -= (e.t < 2.5 ? 1.4 : 2.4) * dt; e.lat = Math.max(-1.8, Math.min(1.8, e.lat + Math.sin(e.t * 2.2 + e.ph) * 1.6 * dt)); e.alt += Math.sin(e.t * 3 + e.ph) * 0.4 * dt; place(e);
-                if (e.ps - s < 6 && los(e.x, e.y, e.alt + 0.3)) e.dive = true;
+                e.ps -= (e.t < 2.5 ? 1.4 : 2.4) * dt; e.lat = Math.max(-1.45, Math.min(1.45, e.lat + Math.sin(e.t * 2.2 + e.ph) * 1.6 * dt)); e.alt += Math.sin(e.t * 3 + e.ph) * 0.4 * dt; place(e);
+                e.alt = Math.min(e.alt, cam.h + 0.26 * Math.max(0, e.ps - s) - 0.3);
+                if (e.ps - s < 6 && e.seen) e.dive = true;
                 if (e.ps < s + 0.5) e.dead = true;
                 break;
               }
-              const ddx = cam.x - e.x, ddy = cam.y - e.y, ddz = cam.h + 0.3 - e.alt, d = Math.hypot(ddx, ddy, ddz) || 1;
+              const ddx = cam.x - e.x, ddy = cam.y - e.y, ddz = cam.h - 0.1 - hOf(e) / 2 - e.alt, d = Math.hypot(ddx, ddy, ddz) || 1;
               const wob = Math.sin(e.t * 3 + e.ph) * 1.6;
-              const dsp = e.t < 2.5 ? 1.6 : 2.6;
+              const dsp = e.t < 2.5 ? 2.0 : 3.0;
               e.x += (ddx / d * dsp + cam.rx * wob) * dt; e.y += (ddy / d * dsp + cam.ry * wob) * dt; e.alt += ddz / d * dsp * dt * 0.6;
+              keepInView(e, 10);
+              if (heightAt(e.x, e.y) > e.alt + 0.3) { e.dead = true; boom(e.x, e.y, e.alt + 0.3, 0.8); break; }
               if (d < 1.1) { e.dead = true; hurt(1, 'drone'); ctx.sfx('boom', 0.6); }
               if (ahead < -1) e.dead = true;
               break;
@@ -815,23 +867,23 @@ export default {
               break;
             case 'gunship':
               e.life += dt; if (warden && e.life < 26) e.life = 26;
-              if (e.life < 26) { e.ps = s + 10 + Math.sin(e.t * 0.5) * 1.2; e.lat = Math.sin(e.t * 0.7) * 1.3; e.alt = 4.2 + Math.sin(e.t * 1.3) * 0.5; }
+              if (e.life < 26) { e.ps = s + 11.5 + Math.sin(e.t * 0.5) * 1.0; e.lat = Math.sin(e.t * 0.7) * 0.15; e.alt = 2.8 + Math.sin(e.t * 1.3) * 0.3; }
               else { e.alt += 3 * dt; if (e.alt > 16) e.dead = true; }
               place(e);
-              if ((e.fire -= dt) <= 0 && e.life < 26) { e.fire = 4.5; e.salvo = 3; e.salvoT = 0; }
-              if (e.salvo > 0 && (e.salvoT -= dt) <= 0) { e.salvo--; e.salvoT = 0.3; if (canFire()) fireAt(e, 'missile', (e.salvo - 1) * 1.2, -0.4); }
+              if ((e.fire -= dt) <= 0 && e.life < 26) { if (e.seen) { e.fire = 4.0; e.salvo = 4; e.salvoT = 0; } else e.fire = 0.3; }
+              if (e.salvo > 0 && (e.salvoT -= dt) <= 0) { e.salvo--; e.salvoT = 0.3; if (canFire()) fireAt(e, 'missile', (e.salvo - 1.5) * 0.9, -0.4); }
               break;
             case 'supply':
-              e.lat += 1.4 * dt; place(e);
-              if (e.lat > 3.2) e.dead = true;
+              e.ps -= 0.9 * dt; e.lat = Math.sin(e.t * 0.9 + e.ph) * 0.9; place(e);
+              if (e.ps < s) e.dead = true;
               break;
             case 'warden': {
               if (e.ps > W_AT) { e.ps = Math.max(W_AT, e.ps - 1.5 * dt); if ((e.stompT -= dt) <= 0) { e.stompT = 0.7; ctx.shake(2); ctx.sfx('stomp', 1.4); } }
-              e.lat = Math.sin(e.t * 0.45) * 1.3; place(e);
+              e.lat = Math.sin(e.t * 0.45) * 0.8; place(e);
               const wasShield = e.shield;
               e.shield = s < W_STOP - 0.05 || e.ps > W_AT + 0.05;
               if (wasShield && !e.shield) { ctx.sfx('glitch'); const p = project(e.x, e.y, 4); if (p) pops.add('SHIELD DOWN', p.sx, p.sy, P.lime, 1.4); }
-              if (e.shield) break;
+              if (e.shield || !e.seen) break;
               if (e.stun > 0) { e.stun -= dt; break; }
               if (e.charge > 0) {
                 e.charge -= dt;
@@ -859,12 +911,14 @@ export default {
         for (const e of ents) {
           if (e.dead || e.fx || e.mine) { e.p = null; continue; }
           const hh = hOf(e), p = project(e.x, e.y, e.alt);
-          e.p = p;
+          e.p = p; e.seen = false;
           if (!p || p.depth > 34) continue;
           const w = e.ww * p.k, h = hh * p.k;
           p.x0 = p.sx - w / 2; p.x1 = p.sx + w / 2; p.y1 = p.sy; p.y0 = p.sy - h;
-          if (p.x1 < 0 || p.x0 > W || p.y1 < VT || p.y0 > VB) continue;
-          if (!los(e.x, e.y, e.alt + hh * 0.5)) continue;
+          if (p.x1 < 8 || p.x0 > W - 8 || p.y1 < VT + 8 || p.y0 > 140) continue;
+          const mid = los(e.x, e.y, e.alt + hh * 0.5);
+          e.seen = mid && inWin(p.sx, (p.y0 + p.y1) / 2);
+          if (!mid && !los(e.x, e.y, e.alt + hh * 0.9)) continue;
           targets.push(e);
         }
         // Aim.
@@ -1029,11 +1083,13 @@ export default {
 
     function drawWorld(g) {
       const list = [];
+      let culled = 0;
       const add = (c, x, y, alt, ww, glow, extra) => {
         const p = project(x, y, alt);
         if (!p || p.depth > 40) return;
         const w = ww * p.k, h = w * c.height / c.width;
         if (p.sx + w / 2 < 0 || p.sx - w / 2 > W || p.sy - h > VB || p.sy < VT) return;
+        if (!clipBill(p, w, h)) { culled++; return; }
         list.push({ c, p, w, h, glow, extra });
       };
       for (const pr of A.props) {
@@ -1052,6 +1108,7 @@ export default {
         add(e.flash > 0.04 && (t * 30 | 0) % 2 ? flat(c, P.white) : c, e.x, e.y, e.alt, e.ww, KIND[e.k].proj, e);
       }
       list.sort((a, b) => b.p.depth - a.p.depth);
+      inst.drawn = list.length; inst.culled = culled;
       for (const it of list) {
         const e = it.extra;
         if (e && e.k === 'gunship' && !e.dead) {
@@ -1059,7 +1116,7 @@ export default {
           if (gp) { const gw = 1.4 * gp.k; g.globalAlpha = 0.1; poly(g, [[it.p.sx - 2, it.p.sy - it.h * 0.25], [it.p.sx + 2, it.p.sy - it.h * 0.25], [gp.sx + gw, gp.sy], [gp.sx - gw, gp.sy]], P.cream); g.globalAlpha = 1; }
         }
         const lv = it.glow ? 0 : Math.round(fogOf(it.p.depth) / (FOGL - 1) * 4);
-        drawBill(g, fogged(it.c, lv), it.p, it.w, it.h);
+        drawBill(g, fogged(it.c, lv), it.p, it.w, it.h, clipBill(it.p, it.w, it.h));
         if (e === warden && warden && !warden.dead && warden.shield) {
           const cx = it.p.sx, cy = it.p.sy - it.h * 0.55, rx2 = it.w * 0.62, ry2 = it.h * 0.62;
           g.globalAlpha = 0.3 + 0.15 * Math.sin(t * 6);
