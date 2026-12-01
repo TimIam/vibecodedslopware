@@ -1409,7 +1409,7 @@ window.SLOPWARE = {
   "american-idiot": {
    "visits": 0,
    "prompts": 2,
-   "tokens": 2042595,
+   "tokens": 2061292,
    "sharedWith": null,
    "versions": [
     {
@@ -1431,7 +1431,7 @@ window.SLOPWARE = {
      "date": "2026-11-30T07:02:36-07:00",
      "note": "make Track 1 a little easier",
      "prompts": 1,
-     "tokens": 171394
+     "tokens": 190091
     }
    ]
   },
@@ -2268,6 +2268,13 @@ window.SLOPWARE = {
      "n": 30,
      "date": "2026-11-27T19:10:35-07:00",
      "note": "legless slug creep, eight more boss names",
+     "prompts": 0,
+     "tokens": 0
+    },
+    {
+     "n": 31,
+     "date": "2026-11-30T17:37:23-07:00",
+     "note": "stop garrisons re-engaging every frame at the leash edge (Level 7 engage buzz)",
      "prompts": 0,
      "tokens": 0
     }
