@@ -482,6 +482,7 @@ function wreckSprite(h, p) {
 // the stubs of a stone building's walls and the mess inside them; round ones (fountains) get a broken ring
 export function ruinSprite(h, r) {
   const W = Math.round(r.w), Hh = Math.round(r.h), seed = r.seed % 83;
+  if (BIG[r.kind] && !r.round) return h.sprite(`ruin|${r.kind}|${W}|${Hh}|${seed % 4}`, W + 2, Hh + 2, c => paintInterior(c, 1, 1, W, Hh, r.kind, seed % 4, h.hash));
   return h.sprite(`ruin|${W}|${Hh}|${r.round ? 1 : 0}|${seed % 4}`, W + 2, Hh + 2, c => {
     for (let y = 0; y < Hh; y++) for (let x = 0; x < W; x++) {
       const e = r.round ? Math.abs(Math.hypot(x - W / 2 + 0.5, y - Hh / 2 + 0.5) - W / 2 + 1.5) < 1.2 : x < 2 || y < 2 || x >= W - 2 || y >= Hh - 2;
@@ -494,6 +495,155 @@ export function ruinSprite(h, r) {
       else if (hh < 0.1) put(c, x + 1, y + 1, '#4a3f30');
     }
   });
+}
+
+// The biggest buildings fall open, so you can see what was inside: wall stubs round the rooms, the floor, and the
+// furniture lying about. kind 'city_chapel' gets flagstones, pews, an altar, candle stands, a font and broken glass;
+// anything else is an inn (the village inn uses this too): floorboards, bedrooms, a bar, barrels, tables, a hearth.
+// v (0..3) mirrors the plan and moves the clutter; it must be all the variety there is (it is the cache key).
+const WOOD = ['#3a2414', '#6a4628', '#8a6238', '#a8804a', '#c8a060'];   // furniture: paler than the floor
+const GLASSES = ['#3a6ab0', '#a83a3a', '#c8962a', '#3e7a3a', '#6a9ad0'];
+export function paintInterior(c, ox, oy, W, H, kind, v, hash) {
+  const flip = v & 1, alt = (v >> 1) & 1, chapel = kind === 'city_chapel';
+  const X = (x, w) => ox + (flip ? W - x - w : x);
+  const P = (x, y, col) => { if (x >= 0 && y >= 0 && x < W && y < H) put(c, X(x, 1), oy + y, col); };
+  const R = (x, y, w, hh, col) => rect(c, X(x, w), oy + y, w, hh, col);
+  const n = (x, y) => hash(x * 3 + v * 17, y * 5 + v * 7);
+  // ---- the floor
+  for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) {
+    let col;
+    if (chapel) {
+      const row = Math.floor((y - 2) / 4), sx = x - 2 + (row & 1) * 2, seam = sx % 5 === 0 || (y - 2) % 4 === 0;
+      col = seam ? STONEP[1] : STONEP[clamp(2 + Math.round((hash(Math.floor(sx / 5) + v, row * 3) - 0.35) * 1.8), 2, 4)];
+    } else {
+      const row = Math.floor((y - 2) / 2), sx = x + row * 7 + v * 3;
+      col = (y - 2) % 2 === 1 ? '#2e1e12' : sx % 11 === 0 ? '#3a2818' : ['#44301e', '#4a3420', '#523a24'][Math.floor(hash(Math.floor(sx / 11), row) * 3)];
+    }
+    const d = n(x, y);
+    if (d < 0.045) col = '#1e1812';           // a hole through the boards, a lifted flag
+    else if (d > 0.965) col = chapel ? STONEP[3] : STONEP[1];   // grit off the walls
+    P(x, y, col);
+  }
+  // ---- wall stubs: [x, y, w, h, timber, gap from, gap to] (the gap is a doorway along the wall)
+  const walls = [[0, 0, W, 2], [0, H - 2, W, 2, 0, Math.round(W / 2) - 3, Math.round(W / 2) + 2], [0, 0, 2, H], [W - 2, 0, 2, H]];
+  const stub = (wl, pass) => {
+    const [x0, y0, w, hh, timber, g0 = -1, g1 = -1, gp = 0.2] = wl, along = w >= hh;
+    for (let y = y0; y < y0 + hh; y++) for (let x = x0; x < x0 + w; x++) {
+      const i = along ? x : y;
+      if (i >= g0 && i <= g1) continue;
+      const k = hash(Math.floor(i / 3) * 5 + v, (along ? y0 : x0) * 3 + 11);
+      if (k < gp) continue;                   // where the wall came apart
+      if (pass === 0) { P(x, y + 1, INK); continue; }
+      const tall = k > 0.75, edge = along ? y === y0 : x === x0;
+      P(x, y, timber ? (edge ? '#7a5634' : '#2e1e12') : edge ? STONEP[tall ? 5 : 4] : STONEP[2 + (hash(x, y + v) > 0.6 ? 1 : 0)]);
+    }
+  };
+  // ---- furniture
+  const outline = (x, y, w, hh) => R(x - 1, y - 1, w + 2, hh + 2, INK);
+  const bed = (x, y, sideways, blanket) => {
+    const w = sideways ? 7 : 5, hh = sideways ? 5 : 7;
+    outline(x, y, w, hh); R(x, y, w, hh, WOOD[2]);
+    R(x + 1, y + 1, w - 2, hh - 2, '#d8ccb0');
+    if (sideways) { R(x + 1, y + 1, 1, hh - 2, '#f0e8d0'); R(x + 3, y + 1, w - 4, hh - 2, blanket); }
+    else { R(x + 1, y + 1, w - 2, 1, '#f0e8d0'); R(x + 1, y + 3, w - 2, hh - 4, blanket); P(x + 1, y + 4, shade(blanket, 30)); }
+  };
+  const chair = (x, y, tipped) => {
+    if (tipped) { P(x, y, WOOD[2]); P(x + 1, y, WOOD[1]); P(x + 2, y, WOOD[3]); P(x, y + 1, INK); P(x + 2, y + 1, INK); return; }
+    R(x, y + 1, 2, 2, INK); R(x, y, 2, 2, WOOD[3]); R(x, y, 2, 1, WOOD[1]);
+  };
+  const table = (x, y, tipped) => {
+    if (tipped) {   // on its side: the top edge-on and the legs sticking up
+      R(x, y + 2, 5, 2, INK); R(x, y + 2, 5, 1, WOOD[4]);
+      P(x, y + 1, WOOD[1]); P(x + 4, y + 1, WOOD[1]); P(x, y, WOOD[1]); P(x + 4, y, WOOD[1]);
+      return;
+    }
+    outline(x, y, 5, 3); R(x, y, 5, 3, WOOD[3]); R(x, y, 5, 1, WOOD[4]); P(x + 1, y + 1, '#c8c5b2');
+  };
+  const barrel = (x, y, rolled) => {
+    const w = rolled ? 4 : 3, hh = rolled ? 3 : 4;
+    R(x, y + 1, w, hh, INK); R(x, y, w, hh, WOOD[2]); R(x, y, w, 1, WOOD[3]);
+    if (rolled) { R(x + 1, y, 1, hh, WOOD[0]); P(x + w - 1, y + 1, '#2a1a10'); } else R(x, y + 2, w, 1, WOOD[0]);
+  };
+  const shards = (x0, y0, w, hh, count, salt) => {
+    for (let i = 0; i < count; i++) {
+      const x = x0 + Math.floor(hash(i * 7 + salt, v + 3) * w), y = y0 + Math.floor(hash(v + 5, i * 11 + salt) * hh);
+      P(x, y, GLASSES[(i + v) % GLASSES.length]);
+      if (i % 3 === 0) P(x + 1, y, '#1a1612');   // a bit of the leading
+    }
+  };
+  const stones = (count, salt) => {
+    for (let i = 0; i < count; i++) {
+      const x = 3 + Math.floor(hash(i * 13 + salt, v) * (W - 7)), y = 3 + Math.floor(hash(v * 3, i * 7 + salt) * (H - 7));
+      R(x, y + 1, 2, 2, INK); R(x, y, 2, 2, STONEP[3]); P(x, y, STONEP[5]);
+    }
+  };
+
+  if (chapel) {
+    // the tower's base at the north-west, the chancel beside it across the arch, the nave below
+    const T = Math.min(14, Math.round(W * 0.36)), yc = Math.max(T, Math.round(H * 0.34)), mid = Math.round((T + W) / 2);
+    walls.push([0, 0, T + 1, 3, 0, -1, -1, 0.08], [0, 0, 3, T + 1, 0, -1, -1, 0.08], [T - 1, 0, 3, T + 1, 0, -1, -1, 0.08], [0, T - 1, T + 1, 3, 0, 5, 8, 0.08]);
+    walls.push([T, yc, W - T - 2, 2, 0, mid - 5, mid + 4]);
+    // the tower's floor is a heap of its own fallen stone
+    for (let y = 3; y < T - 1; y++) for (let x = 3; x < T - 1; x++) { const k = n(x + 40, y); P(x, y, k > 0.8 ? STONEP[2] : k > 0.4 ? STONEP[1] : '#2a2620'); }
+    for (const wl of walls) stub(wl, 0);
+    for (const wl of walls) stub(wl, 1);
+    // the bell, come down through the tower, cracked
+    const bx = Math.round(T / 2) - 2 + (alt ? 1 : 0), by = Math.round(T / 2) - 2;
+    outline(bx, by, 5, 4); R(bx, by, 5, 4, '#a87a24'); R(bx + 1, by, 3, 1, '#c8962a'); R(bx, by + 3, 5, 1, '#7a5418'); P(bx + 1, by + 1, '#ffd75a'); P(bx + 3, by + 1, INK); P(bx + 3, by + 2, INK);
+    // the altar with its cloth, and the candle stands either side (one knocked flat)
+    const ax = mid - 4, ay = Math.max(4, Math.round(yc / 2) - 2);
+    outline(ax, ay, 8, 3); R(ax, ay, 8, 3, STONEP[4]); R(ax, ay, 8, 1, STONEP[5]); R(ax + 1, ay + 1, 6, 1, '#e8e0cc'); P(ax + 3, ay + 1, '#ffd75a'); P(ax + 4, ay + 1, '#c8962a');
+    R(ax + 1, ay - 2, 1, 2, '#e8e0cc'); P(ax + 1, ay - 3, '#ffd75a');
+    const cs = (x, y, down) => {
+      if (down) { R(x, y + 1, 4, 1, INK); R(x, y, 3, 1, '#c8962a'); P(x + 3, y, '#e8e0cc'); return; }
+      R(x, y + 1, 1, 4, INK); R(x - 1, y + 4, 3, 1, INK); R(x, y, 1, 4, '#c8962a'); R(x - 1, y + 4, 3, 1, '#a87a24'); P(x, y - 1, '#ffd75a');
+    };
+    cs(ax - 3, ay - 1, alt); cs(ax + 10, ay - 1, !alt);
+    // the pews, two blocks with the aisle down the middle, knocked about
+    const aisle = Math.round(W / 2), pw = Math.max(4, aisle - 6);
+    for (let y = yc + 5, row = 0; y < H - 9; y += 5, row++) for (const side of [0, 1]) {
+      const r = hash(row * 3 + side + v * 5, 9);
+      if (r < 0.15) continue;                                    // gone entirely
+      const dx = r > 0.8 ? (side ? 1 : -1) : 0, dy = r > 0.9 ? 1 : 0, w = r < 0.3 ? pw - 3 : pw;
+      const x = (side ? aisle + 2 : aisle - 2 - pw) + dx + (side ? 0 : pw - w);
+      R(x, y + dy + 2, w, 1, INK); R(x, y + dy, w, 1, WOOD[3]); R(x, y + dy + 1, w, 1, WOOD[1]);
+      if (r < 0.3) P(side ? x + w : x - 1, y + dy + 1, WOOD[2]);   // the broken end
+    }
+    // the font by the door, and glass from the windows along the walls
+    const fx = alt ? W - 10 : 5, fy = H - 7;
+    R(fx, fy, 4, 4, INK); R(fx + 1, fy - 1, 2, 1, INK);
+    R(fx, fy, 4, 3, STONEP[4]); R(fx + 1, fy - 1, 2, 4, STONEP[4]); R(fx + 1, fy, 2, 2, '#3a6ab0'); P(fx + 1, fy, '#6a9ad0');
+    shards(2, yc + 2, 4, H - yc - 6, 6, 1); shards(W - 6, yc + 2, 4, H - yc - 6, 6, 2); shards(T + 1, 2, W - T - 4, 3, 5, 3);
+    stones(4, 7);
+  } else {
+    // bedrooms across the back, the taproom across the front
+    const yb = Math.round(H * 0.4), xm = Math.round(W / 2) + (alt ? 2 : -2), th = H - yb - 4;
+    walls.push([2, yb, W - 4, 2, 1, Math.round(xm / 2) - 1, Math.round(xm / 2) + 2], [xm, 2, 2, yb - 2, 1]);
+    for (const wl of walls) stub(wl, 0);
+    for (const wl of walls) stub(wl, 1);
+    const roomH = yb - 3, sideways = roomH < 10;
+    bed(4, 4, sideways, alt ? '#8a2a22' : '#3a5a7a');
+    bed(xm + 4 + (alt ? 2 : 0), 4, sideways || alt === 1, alt ? '#3e7a3a' : '#8a2a22');
+    chair(xm - 4, Math.min(yb - 4, 6), alt === 0);
+    if (W - xm > 16) chair(W - 5, yb - 4, alt === 1);
+    // the hearth, set into the side wall: cold stone, embers in the back
+    const hy = yb + 3 + Math.max(0, Math.round(th / 2) - 4);
+    R(0, hy - 1, 5, 7, INK); R(0, hy, 4, 5, STONEP[3]); R(0, hy, 4, 1, STONEP[5]); R(1, hy + 1, 2, 3, '#1a120c');
+    P(1, hy + 3, '#e8702a'); P(2, hy + 2, '#ffd75a'); P(2, hy + 3, '#a8301a');
+    // the bar along the far side with mugs on it, barrels behind it, one rolled out into the room
+    const bx = W - 11, bl = Math.min(10, th - 3);
+    R(bx, yb + 3, 3, bl + 1, INK); R(bx, yb + 3, 2, bl, WOOD[1]); R(bx, yb + 3, 1, bl, WOOD[3]);
+    R(bx, yb + 3 + bl - 1, 8, 2, INK); R(bx, yb + 3 + bl - 2, 8, 2, WOOD[1]); R(bx, yb + 3 + bl - 2, 8, 1, WOOD[3]);
+    P(bx, yb + 5, '#c8c5b2'); P(bx + 3, yb + 3 + bl - 2, '#c8c5b2'); P(bx, yb + 8, '#e8b850');
+    barrel(W - 6, yb + 3, false); if (bl > 7) barrel(W - 6, yb + 8, alt === 1);
+    barrel(Math.round(W * 0.45), H - 7, true);
+    // tables and chairs, one table over on its side
+    const tx = 7, ty = yb + 4;
+    table(tx, ty, false); chair(tx - 2, ty + 1, false); chair(tx + 6, ty, alt === 0); chair(tx + 2, ty + 4, true);
+    if (th > 12) { table(tx + 7 + alt * 2, ty + 9, true); chair(tx + 2, ty + 10, false); }
+    else table(tx + 11, ty + 1, true);
+    stones(3, 5);
+  }
 }
 
 // a heap of broken stone you can shove about

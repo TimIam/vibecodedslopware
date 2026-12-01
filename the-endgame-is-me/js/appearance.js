@@ -116,7 +116,7 @@ export function createAppearance({ audio, onLook, onName }) {
   });
 
   rows.innerHTML = Object.entries(LOOKS).map(([part, names]) =>
-    `<fieldset class="part"><legend>${PART_NAMES[part]}</legend><div class="opts">` +
+    `<fieldset class="part" data-cat="${part}" tabindex="-1"><legend>${PART_NAMES[part]}</legend><div class="opts">` +
     names.map((nm, i) => `<label class="radio"${cowOnly(part, i) ? ' data-cow hidden' : ''}><input type="radio" name="look-${part}" data-part="${part}" value="${i}"><span>${nm}</span></label>`).join('') +
     '</div></fieldset>').join('');
   rows.addEventListener('change', e => {

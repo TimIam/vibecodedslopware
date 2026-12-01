@@ -69,7 +69,14 @@ dd em{font-style:normal;color:#ffd75a;font-size:11px;margin-left:6px}
 .askWrap{position:fixed;inset:52px 0 0;z-index:12;display:grid;place-items:center;background:rgba(10,12,8,.7)}
 .askWrap[hidden]{display:none}
 #store .card{position:relative}
-.slotPick{position:absolute;z-index:5;width:260px}
+/* the Loadout: the slots on the left, and the list for the open one beside them, level with the first slot (it is in
+   the page's flow, so the tab grows to fit it and Next level moves down rather than the card scrolling) */
+.slotCols{display:grid;grid-template-columns:minmax(0,420px) minmax(0,300px);gap:6px 24px;align-items:start}
+.slotPick{margin-top:6px}
+.slotBtn{margin:0;padding:6px 8px 4px;display:grid;grid-template-columns:auto 1fr;gap:8px;align-items:center;text-align:left;font-size:12px;font-weight:400;text-transform:none;letter-spacing:0;background:#2a2016;box-shadow:0 0 0 2px #14100c;color:#f4ecd2}
+.slotBtn:hover,.slotBtn[aria-expanded=true]{background:#4a3220}
+.slotBtn:active{transform:none;box-shadow:0 0 0 2px #14100c}
+.slotBtn i{font-style:normal;color:#ffd75a}
 .slotPick .pickOpt{grid-template-columns:16px 1fr auto}
 .slotPick .pickOpt[aria-selected=true]{background:#6e4229}
 .ask{width:min(520px,94vw)}

@@ -10,7 +10,7 @@ BURNING_RAGE,description,Achieve full vengeance.
 DO_YOU_PRACTICE,name,Do You Practice?
 DO_YOU_PRACTICE,description,Equip a melee-only build.
 DO_YOU_FIGHT,name,Do You Fight?
-DO_YOU_FIGHT,description,Beat the game with a melee-only build.
+DO_YOU_FIGHT,description,Beat the whole game with only a melee loadout.
 TEST_SUBJECT,name,Test Subject
 TEST_SUBJECT,description,Mutate all abilities.
 LIFE_FINDS_A_WAY,name,"Life, Uh, Finds A Way"
@@ -50,15 +50,15 @@ RAID_WIPE,description,Kill all members of a 25-man raid.
 FULL_CLEAR,name,Full Clear!
 FULL_CLEAR,description,Kill all members of a 40-man raid.
 FOR_THE_HORSE,name,This Is For The Horse!
-FOR_THE_HORSE,description,Have your necromancer raise the horse guy.
+FOR_THE_HORSE,description,Your necromancer raised the Horse Guy.
 STUNNING,name,Stunning!
-STUNNING,description,Use one Stun Charge on 15 or more humans.
+STUNNING,description,Use one Stun Charge on 25 or more humans.
 VROOM_VROOM,name,"Vroom, Vroom!"
 VROOM_VROOM,description,Trample 20 humans in one charge of Zoomies.
 BURNINATE,name,BURNINATE!
 BURNINATE,description,Consummate flames!
 WHIP_IT_GOOD,name,Whip It Good!
-WHIP_IT_GOOD,description,Strike 10 or more humans with one cast of Tail Whip.
+WHIP_IT_GOOD,description,Strike 25 or more humans with one cast of Tail Whip.
 STOMP_STOMP,name,Stomp Stomp!
 STOMP_STOMP,description,Use one Stomp on 25 or more humans.
 SLASHY,name,Slashy!
@@ -84,9 +84,9 @@ SHAH_FLOOR_MAT,description,Flatten His Royal Majesty.
 ALL_OF_IT,name,ALL Of It?!
 ALL_OF_IT,description,Completely destroy the City Wall on Level 5.
 MILLICIDE,name,Milli-cide
-MILLICIDE,description,Kill a total of 1000 humans across all playthroughs.
+MILLICIDE,description,Kill 1000 humans in a single playthrough.
 KILLING_MACHINE,name,Killing Machine
-KILLING_MACHINE,description,Kill a total of 1000 humans in one playthrough.
+KILLING_MACHINE,description,"Wreak unkind vengeance upon 10,000 humans."
 EXTINCTION_LEVEL,name,Extinction-Level Event
 EXTINCTION_LEVEL,description,Kill a total of 50000 creatures across all playthroughs.
 REGICIDE,name,You Have Selected Regicide

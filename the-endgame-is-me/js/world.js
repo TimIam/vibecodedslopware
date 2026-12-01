@@ -399,6 +399,7 @@ export const isLastLevel = g => g.map.n >= lastLevel();
 // tests only: drop straight into level n (past the last one: the secret level, entered from level 5)
 export function jumpToLevel(g, n) {
   g.store = true;
+  g.jumped = true;   // (Hatched Perfect wants the whole run from the start)
   if (n > lastLevel()) { g.map.n = 5; nextMap(g, SECRET, { label: '??', drop: true }); return; }
   g.map.n = n - 1; nextMap(g);
 }
@@ -492,9 +493,10 @@ const LAPI = {
   // the end of the City Wall and the city: control goes, the boss walks north through the hole (towards x) and off
   // the top of the screen taking no damage, the heroes run, and the store opens once it is gone. { x, title, sub }
   walkOff: (g, o) => walkOff(g, o),
-  // heroes stationed somewhere (castle.js): { x, y, size: 5 | 25 | 40, power, guard, leash, spread }. They stand at
-  // their posts until the boss comes within guard px of one of them (or they get hit), fight, and go back to their
-  // posts if the boss leads them more than leash px from where they were stationed. Returns the party.
+  // heroes stationed somewhere (castle.js): { x, y, size: 5 | 25 | 40, power, guard, spread, comp, pets }. comp: the
+  // classes to use instead of a picked party; pets: false for none. They stand at
+  // their posts until the boss comes within guard px of one of them (or they get hit), then fight to the end, however far
+  // they are led (leash is no longer used). Returns the party.
   garrison: (g, o) => garrison(g, o),
   // a king: one unit in gold armour who never fights and keeps away from the boss near his post. Returns the unit.
   king: (g, o) => spawnKing(g, o),
@@ -1002,7 +1004,7 @@ function tryCast(g, k) {
 // Everything the boss's own cast touches while it runs goes in its record (act.rec, through g.rec: hurt, hurtCritter,
 // hitProp and ignite add to it), so a cast can be judged on how much it caught, for the achievements.
 const RANGED = { breath: 1, beam: 1, ice: 1, summon: 1 };
-const REC_GOAL = { swipe: ['hum', 10, 'SLASHY'], tail: ['hum', 10, 'WHIP_IT_GOOD'], stomp: ['hum', 25, 'STOMP_STOMP'], charge: ['hum', 15, 'STUNNING'], beam: ['all', 40, 'ZAP'], breath: ['lit', 41, 'BURNINATE'] };
+const REC_GOAL = { swipe: ['hum', 10, 'SLASHY'], tail: ['hum', 25, 'WHIP_IT_GOOD'], stomp: ['hum', 25, 'STOMP_STOMP'], charge: ['hum', 25, 'STUNNING'], beam: ['all', 40, 'ZAP'], breath: ['lit', 41, 'BURNINATE'] };
 function advanceAct(g, dt) {
   const a = g.boss.act;
   if (!g.counts) return advanceAct0(g, dt);
@@ -1678,9 +1680,8 @@ function garrison(g, o) {
   if (o.power) p.power = o.power;
   p.post = { x: o.x, y: o.y };
   p.guard = o.guard || (raid ? 60 : 56);
-  p.leash = o.leash || (raid ? 150 : 120);
   if (raid) { p.brez = 1; g.dir.raids++; }
-  const comp = raid ? raidComp(g, size) : dungeonComp(g);
+  const comp = o.comp || (raid ? raidComp(g, size) : dungeonComp(g));   // (o.comp: the classes, if the level picks them)
   const cols = raid ? Math.ceil(Math.sqrt(size * 1.4)) : 3, sp = o.spread || (raid ? 5 : 6), rows = Math.ceil(comp.length / cols);
   const face = Math.atan2(g.boss.y - o.y, g.boss.x - o.x);
   const nMelee = comp.filter(c => CLASS[c].role === 'melee').length;
@@ -1693,7 +1694,7 @@ function garrison(g, o) {
     if (u.role === 'tank') u.slot = tank++;
     u.slotA = u.role === 'melee' ? (raid ? ((mi++) / Math.max(1, nMelee - 1) - 0.5) * 2.2 : (g.rng() - 0.5) * 1.6) : face + Math.PI + (g.rng() - 0.5) * 2.2;
     u.slotD = u.role === 'healer' ? 52 + g.rng() * 10 : u.role === 'ranged' ? 44 + g.rng() * 14 : g.rng() * 3;
-    if (cls === 'warlock' || (cls === 'hunter' && !raid)) { const pet = spawnPet(g, p, u, face + Math.PI); pet.state = 'post'; pet.post = { x: x + 2, y: y + 1 }; }
+    if (o.pets !== false && (cls === 'warlock' || (cls === 'hunter' && !raid))) { const pet = spawnPet(g, p, u, face + Math.PI); pet.state = 'post'; pet.post = { x: x + 2, y: y + 1 }; }
   });
   p.leader = p.units[0];
   return p;
@@ -1736,19 +1737,12 @@ function updateParty(g, p, dt) {
   const b = g.boss;
 
   if (p.post && !g.clear && !g.won) {
-    // a garrison: stays home until the boss comes close, and goes back once it has been led too far away
+    // a garrison: stays home until the boss comes close. Once it is in the fight it stays in it, however far it is led
+    // (no leash: drawing a garrison away from its post is a fair, risky play, not something to reset)
     if (p.king) return;
-    // (or once it has spent 8 s engaged without landing a single blow: stuck behind a wall, say)
-    if (p.engaged && !p.fleeing && (Math.hypot(b.x - p.post.x, b.y - p.post.y) > p.leash || g.t - Math.max(p.engT || 0, p.hitT || 0) > 8)) {
-      p.engaged = false;
-      for (const u of live) if (u.state === 'fight' || u.state === 'afk') { u.state = 'post'; u.foe = null; }
-      if (g.rng() < 0.5) bark(g, live[0], pick(g, BARK.reset));
-      // and that's that for this frame: falling through to the general check below would engage them again at once
-      // (the boss is still right there), every frame, with an engage blip each time
-      return;
-    } else if (!p.engaged) {
+    if (!p.engaged) {
       const near = live.find(u => Math.hypot(u.x - b.x, u.y - b.y) < p.guard);
-      if (near && Math.hypot(b.x - p.post.x, b.y - p.post.y) < p.leash * 0.8) engage(g, p, near.role === 'pet' ? 'pet' : 'near');
+      if (near) engage(g, p, near.role === 'pet' ? 'pet' : 'near');
       return;
     }
   }
@@ -2940,6 +2934,7 @@ export function buyAbility(g, id, free = false) {
   const o = abilityOffer(g, id);
   if (o.buyCost == null || !(free || spend(g, o.buyCost))) return false;
   g.owned.add(id);
+  g.grew = true;   // (Hatched Perfect: a loop won without this)
   const slot = g.slots.indexOf(null);
   if (slot >= 0) g.slots[slot] = id;
   return true;
@@ -2949,6 +2944,7 @@ export function upgradeAbility(g, id, free = false) {
   const o = abilityOffer(g, id);
   if (o.upCost == null || !(free || spend(g, o.upCost))) return false;
   g.lvl[id] = (g.lvl[id] || 0) + 1;
+  g.grew = true;   // (Hatched Perfect: a loop won without this)
   applyLevels(g);
   mutated(g);
   return true;
@@ -3122,11 +3118,11 @@ export function critterDown(g, c) {
   bump(g, 'creatures');
   if (P.CRITTERS[c.kind]?.human) humanDown(g);
 }
-// a human down, hero or townsperson: counted this loop and for good
+// a human down, hero or townsperson: counted this loop (Milli-cide) and for good (Killing Machine)
 function humanDown(g) {
   g.humans = (g.humans || 0) + 1;
-  if (g.humans >= 1000) achieve(g, 'KILLING_MACHINE');
-  if (bump(g, 'humans') >= 1000) achieve(g, 'MILLICIDE');
+  if (g.humans >= 1000) achieve(g, 'MILLICIDE');
+  if (bump(g, 'humans') >= 10000) achieve(g, 'KILLING_MACHINE');
 }
 // a level beaten (the secret one aside)
 function beatLevel(g) {
@@ -3139,7 +3135,9 @@ function wonLoop(g) {
   if (g.ng >= 1) achieve(g, 'NG_PLUS');
   if (g.ng >= 5) achieve(g, 'NG_PLUS_5');
   if (g.ng >= 1 && !g.usedRanged) achieve(g, 'DO_YOU_FIGHT');
-  if (!g.loadoutChanged) achieve(g, 'HATCHED_PERFECT');
+  // Hatched Perfect: a new game (not New Game+, not jumped into) won as it hatched: nothing bought, nothing mutated, the
+  // loadout never touched (healing at the Hoard is fine)
+  if (g.ng === 0 && !g.jumped && !g.grew && !g.loadoutChanged) achieve(g, 'HATCHED_PERFECT');
 }
 // the mutation count: every ability mutated once, one all the way, all of them all the way
 function mutated(g) {
@@ -3159,7 +3157,8 @@ function razeCheck(g, dt) {
   if (g.razeT > 0) return;
   g.razeT = 1;
   let all;
-  if (n === 5) all = (g.map.wall || []).length > 0 && g.map.wall.every(s => s.prop && s.prop.state !== 'up');
+  // (only the sections that are wall: the two padding curtains past each end of the map carry no piece of it)
+  if (n === 5) { const real = (g.map.wall || []).filter(s => s.prop); all = real.length > 0 && real.every(s => s.prop.state !== 'up'); }
   else all = g.props.every(p => p.state !== 'up' || P.KINDS[p.kind].push);
   if (n === 6 && g.props.some(p => /^cf_/.test(p.kind)) && g.props.filter(p => /^cf_/.test(p.kind)).every(p => p.state !== 'up')) achieve(g, 'SHAKA');
   if (!all) return;

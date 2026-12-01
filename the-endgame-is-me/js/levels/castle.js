@@ -246,19 +246,35 @@ function manCastle(g, api) {
     if (t.kind !== 'castle_tower' || t.donjon) continue;
     const dx = MIDX - t.x, dy = MIDY - t.y, l = Math.hypot(dx, dy) || 1;
     const s = freeSpot(g, t.x + dx / l * (t.w / 2 + 16), t.y + dy / l * (t.w / 2 + 16), 8, true);
-    const p = api.garrison(g, { x: s.x, y: s.y, size: 5, guard: 52, leash: 110, power: GARRISON_POWER });
+    const p = api.garrison(g, { x: s.x, y: s.y, size: 5, guard: 52, power: GARRISON_POWER });
     p.tower = t;
     cs.garrisons.push(p);
   }
   // and a few more: on the drawbridge's landing, and along the west and east walls
   for (const [x, y, yard] of [[162, 360, false], [74, 258, true], [246, 150, true]]) {
     const s = freeSpot(g, x, y, 8, yard);
-    cs.garrisons.push(api.garrison(g, { x: s.x, y: s.y, size: 5, guard: 52, leash: 110 }));
+    cs.garrisons.push(api.garrison(g, { x: s.x, y: s.y, size: 5, guard: 52 }));
   }
   // the 40-man, drawn up in front of the keep, and the king behind them on the keep's steps
   const ky = Y0 + (KEEP.r1 + 1) * C;
-  cs.raid = api.garrison(g, { x: MIDX, y: ky + 22, size: 40, guard: 58, leash: 150, power: RAID_POWER });
+  cs.raid = api.garrison(g, { x: MIDX, y: ky + 22, size: 40, guard: 58, power: RAID_POWER });
   cs.king = api.king(g, { x: MIDX, y: ky + 6, hp: 30 });
+}
+
+// A tower badly knocked about (under EVAC_AT of its hit points) is given up: its archers come down out of it and fight
+// on the ground as three hunters (no pets: they left in a hurry), and it shoots no more arrows (the ballista crew stays)
+const EVAC_AT = 0.35, EVAC_N = 3;
+function evacuate(g, api) {
+  for (const t of g.cs.blocks) {
+    if (t.kind !== 'castle_tower' || t.donjon || t.evac || t.state !== 'up' || t.hp > t.maxhp * EVAC_AT) continue;
+    t.evac = true;
+    const dx = MIDX - t.x, dy = MIDY - t.y, l = Math.hypot(dx, dy) || 1;
+    const s = freeSpot(g, t.x + dx / l * (t.w / 2 + 8), t.y + dy / l * (t.w / 2 + 8), 6, true);
+    const p = api.garrison(g, { x: s.x, y: s.y, size: 5, guard: 400, power: GARRISON_POWER, comp: new Array(EVAC_N).fill('hunter'), pets: false, spread: 4 });
+    p.evac = true;
+    api.bark(g, p.units[0], 'ABANDON THE TOWER!');
+    api.text(g, t.x, t.y - 26, 'THE ARCHERS FLEE THE TOWER', 'gold', 1.6);
+  }
 }
 
 // a tower comes down on the heroes standing guard under it: the ones at its foot are crushed, the rest run
@@ -420,6 +436,7 @@ function update(g, dt, api) {
   steerHeroes(g, dt, g.map.canals);
   steerThroughWalls(g, dt);
   while (cs.fallen.length) towerFell(g, api, cs.fallen.shift());
+  if (!g.won) evacuate(g, api);
   updateKing(g, api);
   // toppling towers: they lean, fall, and land a moment later on whatever is in the way
   for (const t of cs.topples) {
@@ -1121,7 +1138,7 @@ function shooters(g) {
   const b = g.boss, out = [];
   for (const p of g.props) {
     if (p.state !== 'up') continue;
-    if (p.kind === 'castle_tower') out.push({ x: p.x, y: p.y + p.h / 2, h: LIFT.castle_tower + p.h / 2 + 6, kind: 'both' });
+    if (p.kind === 'castle_tower') out.push({ x: p.x, y: p.y + p.h / 2, h: LIFT.castle_tower + p.h / 2 + 6, kind: p.evac ? 'bolt' : 'both' });
     else if (p.kind === 'castle_wall' && Math.abs(p.x - b.x) < 100 && Math.abs(p.y - b.y) < 100) out.push({ x: p.x, y: p.y + C / 2, h: LIFT.castle_wall + C, kind: 'arrow' });
   }
   return out;

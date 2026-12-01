@@ -576,14 +576,16 @@ function paintDemo() {
 
 function drawSlots() {
   const owned = ABILITIES.filter(a => !a.passive && !a.space && g.owned.has(a.id));
-  // each choice shows the key it is already on, to the left of its name. Moving an ability from another slot leaves
-  // that one (EMPTY). data-pop: pressing it from a controller opens the Hoard's own list (openSlotPick)
-  const keyOf = id => { const j = g.slots.indexOf(id); return j >= 0 ? slotLabel(j) : ''; };
-  const pad = Math.max(...SLOTS.map((_, i) => slotLabel(i).length));
-  const label = a => `${(keyOf(a.id) || '').padEnd(pad, ' ')} ${a.name}`;
-  $('tabSlots').innerHTML = `<p class="hint">Five slots. Pick what goes where; the key each one is already on shows on its left, and taking one off another key leaves that key empty. Roar needs no slot: it is always on <kbd>${spaceLabel(true)}</kbd>, which shakes your fur instead while somebody is in it.</p>` +
-    g.slots.map((id, i) => `<label class="slot"><kbd>${slotLabel(i, true)}</kbd>${icon(id || 'empty')}
-      <select data-slot="${i}" data-pop ${owned.length ? '' : 'disabled'}>${id ? '' : '<option value="" selected disabled hidden>(EMPTY)</option>'}${owned.map(a => `<option value="${a.id}" ${a.id === id ? 'selected' : ''}>${label(a)}</option>`).join('')}</select></label>`).join('');
+  // each slot is a button that opens the Hoard's own list beside the slots (openSlotPick): ">" shut, "<" open. In
+  // the list each choice shows the key it is already on; moving an ability from another slot leaves that one (EMPTY)
+  const name = id => ABILITIES.find(a => a.id === id)?.name || '(EMPTY)';
+  $('tabSlots').innerHTML = `<p class="hint">Five slots. Pick what goes where; the key each ability is already on shows beside it, and taking one off another key leaves that key empty. Roar needs no slot: it is always on <kbd>${spaceLabel(true)}</kbd>, which shakes your fur instead while somebody is in it.</p>` +
+    '<div class="slotCols"><div class="slotRows">' +
+    g.slots.map((id, i) => `<div class="slot"><kbd>${slotLabel(i, true)}</kbd>${icon(id || 'empty')}
+      <button type="button" class="slotBtn" data-slot="${i}" aria-haspopup="listbox" aria-expanded="false" ${owned.length ? '' : 'disabled'}><i aria-hidden="true">&gt;</i><span>${name(id)}</span></button></div>`).join('') +
+    '</div></div>';
+  $('tabSlots').querySelector('.slotCols').appendChild(slotPickEl);   // (the list lives beside the slots, so the tab grows to fit it)
+  slotPickEl.hidden = true; slotPickFor = null;
 }
 
 // ---------------------------------------------------------------------------------------------- leaving the Hoard
@@ -640,33 +642,41 @@ $('leaveGo').addEventListener('click', () => leaveAnswer(true));
 
 // ---------------------------------------------------------------------------------------------- the Loadout's own list
 
-// A controller can't open a real pull-down, so pressing on a Loadout slot from the controller (or the keyboard's menu
-// cursor) opens this list instead, right under the slot: pick the ability for that slot straight away.
+// Pressing a Loadout slot (click, Enter, or A) opens this list in the room beside the slots, its top level with the
+// first slot; only one is open at a time. The arrows and the D-pad only ever walk: picking from the list is what sets
+// the slot. Back or pressing the slot again shuts it.
 let slotPickFor = null;
+const slotPickEl = $('slotPick');
+const slotBtn = i => $('tabSlots').querySelector(`button[data-slot="${i}"]`);
+function markSlot(i, open) {
+  const b = slotBtn(i);
+  if (!b) return;
+  b.setAttribute('aria-expanded', open);
+  b.querySelector('i').textContent = open ? '<' : '>';
+}
 function openSlotPick(s) {
-  const i = +s.dataset.slot, list = $('slotPick'), card = $('store').querySelector('.card');
+  const i = +s.dataset.slot, list = slotPickEl;
   const owned = ABILITIES.filter(a => !a.passive && !a.space && g.owned.has(a.id));
   if (!owned.length) return;
+  if (slotPickFor != null) markSlot(slotPickFor, false);
   slotPickFor = i;
   list.innerHTML = owned.map(a => {
     const j = g.slots.indexOf(a.id);
     return `<button type="button" class="pickOpt" role="option" data-pick="${a.id}" aria-selected="${j === i}">${icon(a.id)}<span>${a.name}</span><small>${j >= 0 && j !== i ? 'on ' + slotLabel(j) : ''}</small></button>`;
   }).join('');
-  const r = s.getBoundingClientRect(), c = card.getBoundingClientRect();
-  // beside the slot, where there is room, so it never pushes the card into scrolling
-  list.style.left = Math.round(r.right - c.left + card.scrollLeft + 10) + 'px';
-  list.style.top = Math.round(r.top - c.top + card.scrollTop) + 'px';
   list.hidden = false;
+  markSlot(i, true);
   (list.querySelector('[aria-selected="true"]') || list.querySelector('button')).focus({ preventScroll: true });
   audio.play('menuMove');
 }
 function closeSlotPick(refocus = true) {
-  const list = $('slotPick');
+  const list = slotPickEl;
   if (list.hidden) return;
   list.hidden = true;
   const i = slotPickFor;
   slotPickFor = null;
-  if (refocus) $('tabSlots').querySelector(`select[data-slot="${i}"]`)?.focus({ preventScroll: true });
+  markSlot(i, false);
+  if (refocus) slotBtn(i)?.focus({ preventScroll: true });
 }
 $('slotPick').addEventListener('popclose', () => closeSlotPick(true));
 $('slotPick').addEventListener('click', e => {
@@ -677,10 +687,9 @@ $('slotPick').addEventListener('click', e => {
   setSlot(g, i, b.dataset.pick);
   audio.play('menuGo');
   drawStore();
-  $('tabSlots').querySelector(`select[data-slot="${i}"]`)?.focus({ preventScroll: true });
+  slotBtn(i)?.focus({ preventScroll: true });
 });
-$('store').addEventListener('popopen', e => { const s = e.target.closest('select[data-slot]'); if (s && !s.disabled) openSlotPick(s); });
-document.addEventListener('pointerdown', e => { if (!e.target.closest('#slotPick')) closeSlotPick(false); });
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#slotPick, button[data-slot]')) closeSlotPick(false); });
 
 // ---------------------------------------------------------------------------------------------- buying from a controller
 
@@ -711,6 +720,7 @@ $('store').addEventListener('click', e => {
   if (t.closest('#slotPick, #leaveAsk')) return;
   if (t.dataset.tab) { tab = t.dataset.tab; closeSlotPick(false); redraw(drawStore); return; }
   if (t.id === 'storeGo') { askLeave(); return; }
+  if (t.dataset.slot != null) { if (slotPickFor === +t.dataset.slot) { closeSlotPick(true); audio.play('menuMove'); } else openSlotPick(t); return; }
   if (t.dataset.sel) { sel = t.dataset.sel; showDemo(); redraw(drawAbilities); return; }
   let ok = false;
   if (t.id === 'abilMutate') ok = mutate(sel);

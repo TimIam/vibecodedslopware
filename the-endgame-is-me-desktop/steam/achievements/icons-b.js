@@ -359,29 +359,36 @@ export const ICONS = {
   SHAH_FLOOR_MAT: (c, k) => {
     bd(c, k, '#4a3410', '#140c04', '#e0b040');
     for (let y = 2; y < 62; y++) for (let x = 2; x < 62; x++) k.put(c, x, y, ((x - 2) >> 3) % 2 === ((y - 2) >> 3) % 2 ? '#d8c39a' : '#3a2a1a');
-    // spread-eagle and paper thin: cape out behind, limbs splayed to the corners, crown squashed flat, eyes crossed out
-    const KING = [
-      'ss.................ss',
-      '.ss......YCY......ss.',
-      '..YY....YYYYY....YY..',
-      '...YYKKKsssssKKKYY...',
-      '....YKKKsXsXsKKKY....',
-      '....KKKKsssssKKKK....',
-      '...KKKYYYYYYYYYKKK...',
-      '...KKKYYyYYYyYYKKK...',
-      '...KKKYYYYYYYYYKKK...',
-      '....KKYYYyYyYYYKK....',
-      '....KKYYYYYYYYYKK....',
-      '...KKYYYY...YYYYKK...',
-      '..kYYYK.......KYYYk..',
-      '.kkYY...........YYkk.',
-    ];
-    const pal = { Y: k.PAL.gold, y: '#c8962a', C: '#e0403a', K: '#8a1e18', s: k.PAL.skin, X: k.PAL.ink, k: k.PAL.ink };
-    ol(c, k, x => pixC(x, KING, pal, 32, 33, 3));
-    // the paw print he wears now
-    c.globalAlpha = 0.5;
-    for (const [x, y] of [[23, 30], [29, 27], [35, 27], [41, 30]]) k.disc(c, x, y, 2, '#2a1a0a');
-    oval(c, k, 32, 39, 7, 5, '#2a1a0a');
+    // His Majesty, rolled flat across the board: head at one end with the crown still on it, feet at the other, arms
+    // and legs squashed out sideways, the cape spread out under him like a rug
+    c.globalAlpha = 0.45; oval(c, k, 33, 35, 27, 11, '#1a1008'); c.globalAlpha = 1;
+    ol(c, k, x => {
+      const G = k.PAL.gold, g2 = '#c8962a', R = '#b02a22', R2 = '#7a1612', S = k.PAL.skin, I = k.PAL.ink;
+      oval(x, k, 34, 34, 21, 9, R, R2, 0.7);                                  // the cape
+      for (const [x0, y0, x1, y1] of [[26, 30, 21, 21], [26, 38, 21, 47]]) {   // arms, splayed up and down
+        k.line(x, x0, y0, x1, y1, G); k.line(x, x0 + 1, y0, x1 + 1, y1, g2);
+      }
+      k.rect(x, 19, 19, 3, 2, S); k.rect(x, 19, 47, 3, 2, S);                // the hands
+      for (const [x0, y0, x1, y1] of [[44, 31, 55, 25], [44, 37, 55, 43]]) {   // legs, flat out to the far end
+        k.line(x, x0, y0, x1, y1, G); k.line(x, x0, y0 + 1, x1, y1 + 1, g2);
+      }
+      k.rect(x, 55, 23, 3, 3, I); k.rect(x, 55, 42, 3, 3, I);                // boots
+      k.rect(x, 25, 29, 20, 10, G);                                          // the breastplate, beaten flat
+      for (let i = 0; i < 4; i++) k.rect(x, 28 + i * 4, 30, 1, 8, g2);
+      k.rect(x, 25, 33, 20, 1, g2);
+      oval(x, k, 18, 34, 5, 6, S);                                           // the head, a dinner plate now
+      for (const [ex, ey] of [[17, 31], [17, 36]]) { k.put(x, ex - 1, ey - 1, I); k.put(x, ex + 1, ey + 1, I); k.put(x, ex, ey, I); k.put(x, ex + 1, ey - 1, I); k.put(x, ex - 1, ey + 1, I); }
+      k.rect(x, 21, 32, 1, 4, '#8a4a3a');                                    // a squashed frown
+      // the crown, still on, lying flat beyond the head: its band against the brow, its points out toward the edge
+      k.rect(x, 10, 27, 3, 15, G); k.rect(x, 12, 27, 1, 15, g2);
+      for (const y of [27, 31, 34, 37, 41]) k.rect(x, 6, y, 4, 1, G);
+      for (const y of [27, 34, 41]) k.put(x, 5, y, G);
+      k.put(x, 11, 30, '#e0403a'); k.put(x, 11, 34, '#3a7ae0'); k.put(x, 11, 38, '#e0403a');
+    });
+    // the paw print he wears now, across his middle
+    c.globalAlpha = 0.45;
+    for (const [x, y] of [[30, 26], [35, 24], [40, 24], [45, 26]]) k.disc(c, x, y, 2, '#2a1a0a');
+    oval(c, k, 38, 33, 6, 4, '#2a1a0a');
     c.globalAlpha = 1;
     reframe(c, k);
   },

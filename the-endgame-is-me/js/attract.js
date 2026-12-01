@@ -1,8 +1,30 @@
 // The title screen's attract mode: short random fights on random levels, with the boss playing by itself.
 
-import { createGame, step, jumpToLevel, W, H, ABILITIES, newParty, mkUnit, applyLevels } from './world.js';
-import { CAMPAIGN as LEVELS } from './levels/index.js';
+import { createGame, step, jumpToLevel, W, H, ABILITIES, newParty, mkUnit, applyLevels, LOOKS } from './world.js';
+import { CAMPAIGN as LEVELS, LEVELS as ALL_LEVELS } from './levels/index.js';
+import { saveInfo, hasCow } from './save.js';
+import { hslToHex } from './art.js';
 import * as P from './props.js';
+
+const MIN_DUR = 2, MAX_DUR = 5;   // each clip runs somewhere between these (seconds)
+const DOOM = 0.25;                // how often a clip ends with the boss dying and dropping its hoard
+const FEN = 0.12, COW = 0.2;      // with the cow unlocked: how often a clip is in the Fens, and how often the boss is a cow
+// the cow looks (as appearance.js has them): locked profiles never see these
+const COW_ONLY = { head: 'Booper', horns: 'Short Horns', tail: 'Switch' };
+const cowPart = (k, i) => COW_ONLY[k] === LOOKS[k][i];
+// a whole random boss, like Phenotype's dice; with the cow unlocked, sometimes a cow
+function randomLook(cow) {
+  const l = {};
+  for (const k in LOOKS) do l[k] = Math.floor(Math.random() * LOOKS[k].length); while (!cow && cowPart(k, l[k]));
+  l.fur = hslToHex(Math.random() * 360, 0.25 + Math.random() * 0.6, 0.22 + Math.random() * 0.4);
+  l.cow = false;
+  return l;
+}
+function asCow(l) {
+  for (const k in COW_ONLY) l[k] = LOOKS[k].indexOf(COW_ONLY[k]);
+  l.cow = true;
+  return l;
+}
 
 const DT = 1 / 60;
 const ACTIVE = ABILITIES.filter(a => !a.passive).map(a => a.id);
@@ -75,11 +97,21 @@ export function createAttract(getLook) {
   }
 
   function next() {
+    // the secret level and the cow only turn up for a profile that has beaten the Minotaur
+    const cow = hasCow();
     let n;
-    do n = 1 + Math.floor(Math.random() * LEVELS.length); while (n === last);
+    if (cow && last <= LEVELS.length && Math.random() < FEN) n = ALL_LEVELS.length;
+    else do n = 1 + Math.floor(Math.random() * LEVELS.length); while (n === last);
     last = n;
-    const g = createGame((Math.random() * 2 ** 32) >>> 0, getLook());
+    // with nothing to continue, the boss is somebody different every clip; with a run saved, it's the player's boss
+    let look = saveInfo() ? getLook() : randomLook(cow);
+    if (cow && Math.random() < COW) look = asCow({ ...look });
+    const g = createGame((Math.random() * 2 ** 32) >>> 0, look);
     if (n > 1) jumpToLevel(g, n);
+    g.entering = null; g.boss.z = 0;   // no walking in (the Wall) or dropping from the sky (the Fens): it's already there
+    // the level's own hook hands over world.js's level API; a doomed boss nobody manages to finish is finished with it
+    const lv = g.map.level;
+    g.map.level = { __proto__: lv, update(gg, dt, api) { self.api = api; return lv.update?.(gg, dt, api); } };
     g.dir.final = true;   // the director stays home; this segment's cast is the whole cast
     const first = nextOpener();
     // at least three attacks that hurt; the utility ones come after them
@@ -92,14 +124,17 @@ export function createAttract(getLook) {
     applyLevels(g);
     const spot = findSpot(g), b = g.boss, m = g.map;
     const face = rnd(-3, 3);
-    Object.assign(b, { x: spot.x, y: spot.y, face: first === 'tail' ? face + Math.PI : face, hp: b.maxhp });
+    Object.assign(b, { x: spot.x, y: spot.y, face: first === 'tail' ? face + Math.PI : face, hp: b.maxhp * rnd(0.2, 1) });
     g.cam.x = m.scroll === 'x' || m.scroll === 'xy' ? Math.max(0, Math.min(m.w - W, b.x - W / 2)) : 0;
     g.cam.y = m.scroll === 'y' || m.scroll === 'xy' ? Math.max(0, Math.min(m.h - H, b.y - H / 2 - 8)) : 0;
     pick(SCENES)(g, spot, { dir: face, reach: Math.max(26, Math.min(62, RANGE[first] * 0.9)) });
     g.banner = null;
-    self.g = g; self.t = 0; self.dur = rnd(2, 5); self.fresh = true;
+    self.g = g; self.t = 0; self.dur = rnd(MIN_DUR, MAX_DUR); self.fresh = true;
+    // some clips the heroes win: the boss is let die partway in and the hoard spills out (world.js does the dying)
+    self.doom = Math.random() < DOOM ? rnd(1.2, 2.2) : null;
+    if (self.doom) self.dur = MAX_DUR;
     self.plan = { kit, at: 0.12, order: kit, i: 0 };
-    self.rec = { level: n, dur: self.dur, cast: [], heroes: new Set(), damage: 0, killed: 0 };
+    self.rec = { level: n, dur: self.dur, look, hp: b.hp / b.maxhp, doom: self.doom, died: false, cast: [], heroes: new Set(), damage: 0, killed: 0 };
     log.push(self.rec);
     if (log.length > 60) log.shift();
   }
@@ -113,22 +148,32 @@ export function createAttract(getLook) {
     const inp = { mx: tx, my: ty, ax: 0, ay: 0, press: {}, hold: {} };
     if (id === 'tail') { inp.mx = b.x * 2 - tx; inp.my = b.y * 2 - ty; }
     if (dist > RANGE[id] * 0.8 && !b.act) { inp.ax = (tx - b.x) / dist; inp.ay = (ty - b.y) / dist; }
-    if (!b.act && self.t >= plan.at && (dist <= RANGE[id] || self.t > plan.at + 0.5)) {
+    // a doomed boss's time comes at its hour, or sooner if the heroes are running out; from then it stops swinging, so
+    // somebody is left to finish it
+    if (self.doom && live.length <= 4) self.doom = Math.min(self.doom, self.t + 0.4);
+    const spent = self.doom && self.t >= self.doom - 0.4;
+    if (spent && !b.dead) for (const u of live) u.hp = Math.max(u.hp, u.maxhp * 0.5);   // and what's still burning doesn't finish them
+    if (spent && !b.dead && self.t >= self.doom + 0.8 && self.api) self.api.hurtBoss(g, b.hp + 1);
+    if (!spent && !b.act && self.t >= plan.at && (dist <= RANGE[id] || self.t > plan.at + 0.5)) {
       b.cd[id] = 0;
       inp.press[`slot${g.slots.indexOf(id)}`] = true;
       self.rec.cast.push(id);
       plan.i++;
       plan.at = self.t + 0.25;
     }
+    // until its time comes the boss can't drop below a floor no single step's hits get through; once it has come, the
+    // next hit is the last one and the game's own death and loot drop play out
+    if (!b.dead) b.hp = self.doom && self.t >= self.doom ? Math.min(b.hp, 1) : Math.max(b.hp, b.maxhp * 0.15);
     const before = new Map(g.units.map(u => [u, u.hp]));
     step(g, inp, DT);
+    if (b.dead) self.rec.died = true;
     for (const [u, hp] of before) if (u.hp < hp) {
       self.rec.damage += Math.min(hp, hp - u.hp);
       self.rec.heroes.add(u.cls);
       if (u.dead) self.rec.killed++;
     }
-    // nothing about this counts: the boss can't lose, the level can't end, and nobody hears it
-    b.hp = b.maxhp; b.dead = false; b.evade = null;
+    // nothing about this counts: the level can't end and nobody hears it
+    b.evade = null;
     g.events.length = 0; g.banner = null; g.thought = null; g.clear = null; g.store = false; g.won = false; g.walkoff = null; g.over = false;
     g.texts = g.texts.filter(x => !String(x.s).startsWith('+'));   // damage numbers yes, score popups no
     self.t += DT;

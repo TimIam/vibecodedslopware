@@ -120,7 +120,7 @@ export function createMenu({ audio, title, actions, saves, appearance, clearBest
     if (name === 'controls') { forgetArmed = false; refresh(); }
     if (name === 'humanstiary') humans.open(0);
     if (name === 'handbook') drawKeys();
-    capture = null;
+    capture = null; cat = null;
     if (name === 'controls') drawControls();
     $('panelCard').scrollTop = 0;
     const first = { settings: $('bossName'), humanstiary: humans.tab(), controls: document.querySelector(`[data-bind="${controls.mode === 'pad' ? 'pad' : 'kb'}:slot0"]`) }[name];
@@ -310,9 +310,26 @@ export function createMenu({ audio, title, actions, saves, appearance, clearBest
 
   // ------------------------------------------------------------------------------------------------ walking the menus
 
+  // Phenotype's parts: the arrows walk from part to part; pressing on one enters it (cat), and then the arrows move the
+  // highlight between its choices, wearing each as it lands; pressing again or Back leaves it
+  let cat = null;
+  const inCat = () => panel === 'settings' && cat && !cat.closest('[hidden]') && cat.isConnected ? cat : (cat = null);
+  function enterCat(el) {
+    cat = el;
+    const opts = nav.items(el);
+    nav.focus(opts.find(r => r.checked) || opts[0]);
+    audio.play('menuMove');
+  }
+  function leaveCat() {
+    const c = cat;
+    cat = null;
+    if (c) { nav.focus(c); audio.play('menuMove'); }
+  }
+  addEventListener('pointerdown', () => { cat = null; }, { passive: true });
+
   // the screen on top, whose controls the arrows and the controller walk; null while playing
   function activeRoot(mode) {
-    if (panel) return !ask.hidden ? ask : !pick.hidden ? pick : $('panelCard');
+    if (panel) return !ask.hidden ? ask : !pick.hidden ? pick : inCat() || $('panelCard');
     if (mode === 'title') return shown && title().done ? list : null;
     if (mode === 'paused') return $('paused').hidden ? null : $('paused');
     if (mode === 'store' && !$('store').hidden) return !$('leaveAsk').hidden ? $('leaveAsk') : !$('slotPick').hidden ? $('slotPick') : $('store');
@@ -331,6 +348,8 @@ export function createMenu({ audio, title, actions, saves, appearance, clearBest
     if (name === 'select') {
       if (!mine && root === list) { firstItem().click(); return true; }
       if (mine && el.id === 'furPick' && nav.adjusting) { nav.drop(); return true; }
+      if (root === cat) { leaveCat(); return true; }
+      if (mine && el.matches('[data-cat]')) { enterCat(el); return true; }
       nav.press(root, mine ? el : null);
       return true;
     }
@@ -341,12 +360,16 @@ export function createMenu({ audio, title, actions, saves, appearance, clearBest
       if (room > 2) { c.scrollBy(0, name === 'down' ? 60 : -60); return true; }
     }
     nav.move(root, name);   // (the title list makes its own sound when focus lands)
+    // inside a part, the highlighted choice is the one worn
+    const now = document.activeElement;
+    if (root === cat && now?.matches?.('input[type=radio]') && !now.checked) now.click();
     return true;
   }
   function back(mode) {
     if (panel && !ask.hidden) { answer('keep'); return true; }
     if (panel && !pick.hidden) { closePick(true); return true; }
     if (nav.adjusting) { nav.drop(); return true; }
+    if (panel && inCat()) { leaveCat(); return true; }
     if (mode === 'store' && !$('leaveAsk').hidden) { $('leaveBack').click(); return true; }
     if (mode === 'store' && !$('slotPick').hidden) { $('slotPick').dispatchEvent(new Event('popclose')); return true; }
     if (panel) { audio.play('menuGo'); close(); return true; }

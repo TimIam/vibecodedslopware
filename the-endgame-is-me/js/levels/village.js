@@ -5,6 +5,7 @@
 
 import { scatter } from './forest.js';
 import { Occupancy, fenceRing, paint, mapSprite, blit, paintHouse, paintRuin, shadow, INK, THATCH, SHINGLE, PLANK, DAUB } from './farms.js';
+import { paintInterior } from './city.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -182,7 +183,19 @@ function drawInn(ctx, p, g, h) {
     blit(ctx, spr, x0, base - H + 1, p, h, BT('inn'));
     if (!p.burning) smoke(ctx, g, x0 + (v ? 5 : W - 7), base - H, p.seed);
   } else {
-    const Hh = p.h + 5, spr = h.sprite(`vl-innx${v}`, W, Hh, c => paintRuin(c, W, Hh, v ? SHINGLE : ['#2a1c18', '#4a2e26', '#643c30', '#7c4c3a', '#985e46'], PLANK, v * 5 + 21, h.hash));
+    // fallen open: the rooms, the bar and the beds inside, under a couple of the timbers that held the roof up
+    const iv = p.seed % 4, Hh = p.h + 5, spr = h.sprite(`vl-innx${iv}`, W, Hh, c => {
+      paintInterior(c, 0, 0, W, Hh, 'inn', iv, h.hash);
+      for (let k = 0; k < 2; k++) {
+        const a = 0.25 + h.hash(k * 7, iv) * 0.5 + k * 1.9, L = 9 + h.hash(iv, k * 3) * 5, x0 = W * (0.3 + k * 0.4), y0 = Hh * (0.35 + h.hash(k, iv + 1) * 0.3);
+        for (let i = 0; i < L; i++) {
+          const x = Math.round(x0 + Math.cos(a) * (i - L / 2)), y = Math.round(y0 + Math.sin(a) * (i - L / 2) * 0.6);
+          if (x < 0 || x >= W || y < 0 || y >= Hh - 1) continue;
+          c.fillStyle = INK; c.fillRect(x, y + 1, 1, 1);
+          c.fillStyle = i % 4 ? PLANK[3] : PLANK[4]; c.fillRect(x, y, 1, 1);
+        }
+      }
+    });
     blit(ctx, spr, x0, base - Hh + 1, p, h, BT('inn'));
   }
 }

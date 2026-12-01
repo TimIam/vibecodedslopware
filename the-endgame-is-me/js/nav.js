@@ -2,8 +2,11 @@
 // spatially between the visible controls of whichever screen is on top. menu.js decides which screen that is and
 // what Back means; this only knows how to find, move between and press the controls.
 
-const FOCUSABLE = 'button, input, select, canvas[tabindex]';
+// [data-cat]: a group walked as one stop (Phenotype's parts); its own controls are only walked once it is entered,
+// that is, once it is the root (menu.js)
+const FOCUSABLE = 'button, input, select, canvas[tabindex], [data-cat]';
 const shown = el => el && !el.closest('[hidden]') && el.getClientRects().length > 0;
+const inside = (el, root) => { const c = el.parentElement?.closest('[data-cat]'); return !c || c === root; };
 
 export function createNav() {
   const box = document.createElement('div');
@@ -11,7 +14,7 @@ export function createNav() {
   document.body.appendChild(box);
   let on = false, adjusting = null, lastRect = '';
 
-  const items = root => root ? [...root.querySelectorAll(FOCUSABLE)].filter(el => !el.disabled && shown(el)) : [];
+  const items = root => root ? [...root.querySelectorAll(FOCUSABLE)].filter(el => !el.disabled && shown(el) && inside(el, root)) : [];
   // the cursor goes round a radio or checkbox's whole label, not the little square
   const target = el => el.closest('label.radio, label.chk') || el;
 
@@ -28,8 +31,11 @@ export function createNav() {
   function move(root, dir) {
     const all = items(root);
     if (!all.length) return false;
-    const cur = document.activeElement;
-    if (!all.includes(cur)) { focus(all[0]); return true; }
+    let cur = document.activeElement;
+    if (!all.includes(cur)) {
+      const c = cur?.closest?.('[data-cat]');   // (a part clicked with the mouse: walk on from its group)
+      if (c && all.includes(c)) cur = c; else { focus(all[0]); return true; }
+    }
     const r = target(cur).getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
     const vert = dir === 'up' || dir === 'down', sign = dir === 'down' || dir === 'right' ? 1 : -1;
     let best = null, score = Infinity;
@@ -39,7 +45,8 @@ export function createNav() {
       if (target(el) === target(cur)) continue;
       const qx = q.left + q.width / 2, qy = q.top + q.height / 2;
       const along = (vert ? qy - cy : qx - cx) * sign;
-      if (along < 4) continue;
+      // (mostly overlapping along that way, like the wide name box over Phenotype's parts, is not "that way")
+      if (along < Math.max(4, Math.min(vert ? r.height : r.width, vert ? q.height : q.width) / 2)) continue;
       const edge = Math.max(0, vert ? (sign > 0 ? q.top - r.bottom : r.top - q.bottom) : (sign > 0 ? q.left - r.right : r.left - q.right));
       const gap = vert ? Math.max(0, q.left - r.right, r.left - q.right) : Math.max(0, q.top - r.bottom, r.top - q.bottom);
       const s = edge + along * 0.25 + gap * 1.5 + Math.abs(vert ? qx - cx : qy - cy) * 0.1;
@@ -96,7 +103,7 @@ export function createNav() {
   function keyOf(el) {
     if (!el || el === document.body) return null;
     if (el.id) return '#' + el.id;
-    for (const a of ['sel', 'tab', 'slot', 'bind', 'go', 'v', 'stick', 'mode']) if (el.dataset[a] != null) return `[data-${a}="${el.dataset[a]}"]`;
+    for (const a of ['sel', 'tab', 'slot', 'bind', 'go', 'v', 'stick', 'mode', 'cat'])if (el.dataset[a] != null) return `[data-${a}="${el.dataset[a]}"]`;
     return null;
   }
   function restore(k, root) {
