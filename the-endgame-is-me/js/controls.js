@@ -16,15 +16,15 @@ const KB_SPARE = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRig
 // the menus and the game need these, so nothing can be bound to them
 const KB_RESERVED = /^(Escape|Tab|Enter|NumpadEnter|KeyP|KeyM|F\d+|Meta|OS|Context|Alt|Control)/;
 
-// controller: standard-mapping button numbers. Swipe and Fire Breath (slots 1 and 2) on the triggers (L2, R2), slots
-// 3 and 4 on the bumpers (L1, R1), slot 5 on the right stick click; Roar / Shake on the left stick click
+// controller: standard-mapping button numbers. Swipe and Fire Breath (slots 1 and 2) on the triggers (LT, RT), slots
+// 3 and 4 on the bumpers (LB, RB), slot 5 on the right stick click; Roar / Shake on the left stick click
 export const PAD_DEFAULT = { slot0: 6, slot1: 7, slot2: 4, slot3: 5, slot4: 11, space: 10, pause: 9 };
 export const STICK_DEFAULT = { left: 'move', right: 'aim' };
 // what the defaults were before (v19 and older, then v20): a save still on exactly one of these moves to the new ones
 const PAD_OLD = [{ slot0: 10, slot1: 11, slot2: 5, slot3: 4, slot4: 7, space: 0, pause: 9 }, { slot0: 4, slot1: 5, slot2: 6, slot3: 10, slot4: 7, space: 0, pause: 9 }];
-// (shoulders as L1/R1 and triggers as L2/R2, the way the Steam Deck marks them)
-export const PAD_NAMES = ['A', 'B', 'X', 'Y', 'L1', 'R1', 'L2', 'R2', 'Select', 'Start', 'L3', 'R3', 'D-pad up', 'D-pad down', 'D-pad left', 'D-pad right', 'Home'];
-const PAD_SHORT = ['A', 'B', 'X', 'Y', 'L1', 'R1', 'L2', 'R2', 'SEL', 'STA', 'L3', 'R3', 'DU', 'DD', 'DL', 'DR', 'HM'];
+// (shoulders as LB/RB and triggers as LT/RT, the way an Xbox pad marks them)
+export const PAD_NAMES = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'Select', 'Start', 'L3', 'R3', 'D-pad up', 'D-pad down', 'D-pad left', 'D-pad right', 'Home'];
+const PAD_SHORT = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'SEL', 'STA', 'L3', 'R3', 'DU', 'DD', 'DL', 'DR', 'HM'];
 export const PAD_SELECT = 8, PAD_A = 0, PAD_B = 1;   // Select is always fullscreen; A and B always pick and go back in menus
 const DPAD = { 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
 const DEAD = 0.2;

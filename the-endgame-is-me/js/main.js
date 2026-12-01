@@ -354,6 +354,7 @@ function gameOver() {
   ].map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
   showBest();
   overNote();
+  $('overLoadout').hidden = !saveInfo();   // (nothing to respawn into, nothing to change)
   $('over').hidden = false;
   $('again').focus();
 }
@@ -409,6 +410,16 @@ function showWon() {
 $('wonAgain').addEventListener('click', () => newRun());
 $('wonPlus').addEventListener('click', () => newRun(plusData()));
 $('again').addEventListener('click', respawn);
+$('overLoadout').addEventListener('click', () => { if (!saveInfo()) return; audio.play('menuGo'); $('over').hidden = true; openStore({ dead: true }); });
+// the slots picked on the death screen go into the save the respawn loads (only abilities that save owns)
+function deadLoadoutSave() {
+  const s = readSave();
+  if (!s) return;
+  const was = s.g.slots.join();
+  s.g.slots = g.slots.map(id => id && s.g.owned.has(id) ? id : null);
+  if (s.g.slots.join() !== was) s.g.loadoutChanged = true;
+  writeSave(s.g, s.phase);
+}
 $('resume').addEventListener('click', resume);
 
 // ---------------------------------------------------------------------------------------------- the store, between maps
@@ -419,25 +430,30 @@ const PR = createRenderer();   // the demo reel's own renderer
 // The debug mode can open the Hoard (or its Loadout tab) over a stopped level at any time: there everything is free,
 // mutations can be taken back off, nothing is saved, and the button goes back to the level instead of on to the next.
 let storeDebug = null;   // while the debug mode has the Hoard open: { back() }
+// The death screen's Loadout button opens the Hoard's Loadout tab on its own; Back goes back to the death screen, and
+// the slots as they are then are written into the save, so the respawn comes back with them
+let storeDead = false;
 function openStore(opts = {}) {
   storeDebug = opts.debug || null;
+  storeDead = !!opts.dead;
+  $('store').classList.toggle('deadLo', storeDead);
   mode = 'store';
   keys.clear(); mouse.l = false;
   $('storeSub').dataset.text ??= $('storeSub').innerHTML;
-  $('storeSub').innerHTML = storeDebug ? `Debug: level ${g.map.n} is on hold. Everything here is free, and Unmutate takes a level back off.` : $('storeSub').dataset.text;
+  $('storeSub').innerHTML = storeDebug ? `Debug: level ${g.map.n} is on hold. Everything here is free, and Unmutate takes a level back off.` : storeDead ? 'Set your slots for the respawn.' : $('storeSub').dataset.text;
   $('storeMap') && ($('storeMap').textContent = g.map.n);
-  tab = opts.tab || 'abil';
+  tab = storeDead ? 'slots' : opts.tab || 'abil';
   if (!ABILITIES.some(a => a.id === sel)) sel = 'summon';
   demo ||= createDemo(g.look);
   showDemo();
   drawStore();
   $('store').classList.toggle('dbg', !!storeDebug);
   $('storeGo').dataset.label ??= $('storeGo').innerHTML;
-  $('storeGo').innerHTML = storeDebug ? 'Back to the level' : $('storeGo').dataset.label;
+  $('storeGo').innerHTML = storeDebug ? 'Back to the level' : storeDead ? 'Back' : $('storeGo').dataset.label;
   $('store').hidden = false;
   drawHeal();   // (again, now it can be measured)
-  ($('abilList').querySelector('.item.sel') || $('storeGo')).focus({ preventScroll: true });
-  if (!storeDebug) writeSave(g, 'store');
+  ((storeDead ? $('tabSlots').querySelector('.slotBtn') : $('abilList').querySelector('.item.sel')) || $('storeGo')).focus({ preventScroll: true });
+  if (!storeDebug && !storeDead) writeSave(g, 'store');
   cancelAnimationFrame(demoRaf);
   let then = performance.now(), acc = 0;
   const tick = now => {
@@ -456,6 +472,7 @@ function closeStore() {
   $('leaveAsk').hidden = true; closeSlotPick(false);
   $('store').hidden = true;
   if (storeDebug) { const d = storeDebug; storeDebug = null; mode = 'paused'; d.back(); return; }
+  if (storeDead) { storeDead = false; $('store').classList.remove('deadLo'); deadLoadoutSave(); mode = 'over'; $('over').hidden = false; $('overLoadout').focus({ preventScroll: true }); return; }
   nextMap(g);
   R.reset();
   mode = 'play';
@@ -625,7 +642,7 @@ function leaveLine() {
   return LEAVE_LINES[i];
 }
 function askLeave() {
-  if (storeDebug) { closeStore(); return; }   // (the debug Hoard just goes back to the level)
+  if (storeDebug || storeDead) { closeStore(); return; }   // (the debug Hoard and the death screen's Loadout just go back)
   closeSlotPick(false);
   $('leaveText').textContent = leaveLine();
   $('leaveAsk').hidden = false;

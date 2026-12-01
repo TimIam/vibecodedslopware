@@ -143,6 +143,8 @@ button[aria-disabled="true"]:active{transform:none}
 #storeHeal .mutate{width:auto;flex:0 0 auto;margin:0;padding-left:14px;padding-right:14px;justify-content:center}
 #storeHeal[hidden]{display:none}
 .wonBtns{display:flex;gap:14px;justify-content:center;flex-wrap:wrap}
+/* the Loadout from the death screen: only the slots, no tabs and no healing */
+#store.deadLo .tabs, #store.deadLo #storeHeal{display:none}
 button.quiet{background:#2a2016;box-shadow:0 4px 0 #14100c,0 0 0 3px #14100c}
 button.quiet:hover{background:#3a2c1e}
 #title{background:none}
@@ -462,7 +464,7 @@ fieldset.part legend{padding:0;font-size:12px;color:#aeac9b;margin-bottom:3px}
     <p id="overBy"></p>
     <p id="overSub" style="color:#aeac9b;margin-top:4px"></p>
     <dl id="stats"></dl>
-    <div class="wonBtns"><button id="again" type="button">Respawn at last save</button><button id="overTitle" type="button" class="quiet">Title screen</button></div>
+    <div class="wonBtns"><button id="again" type="button">Respawn at last save</button><button id="overLoadout" type="button" class="quiet">Loadout</button><button id="overTitle" type="button" class="quiet">Title screen</button></div>
     <p id="overNote" class="note"></p>
   </div>
 </div>

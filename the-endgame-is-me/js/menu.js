@@ -372,6 +372,7 @@ export function createMenu({ audio, title, actions, saves, appearance, clearBest
     if (panel && inCat()) { leaveCat(); return true; }
     if (mode === 'store' && !$('leaveAsk').hidden) { $('leaveBack').click(); return true; }
     if (mode === 'store' && !$('slotPick').hidden) { $('slotPick').dispatchEvent(new Event('popclose')); return true; }
+    if (mode === 'store' && $('store').classList.contains('deadLo')) { $('storeGo').click(); return true; }   // (the death screen's Loadout: back to it)
     if (panel) { audio.play('menuGo'); close(); return true; }
     if (mode === 'paused') { actions.resume(); return true; }
     return false;
