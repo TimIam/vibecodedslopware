@@ -571,6 +571,10 @@ describe("site visits and Buy Me a Coffee", () => {
     await assert.rejects(bmc({ env: {}, fetchImpl: fakeBmc(PAGES), listings, now: NOW }), /BMC_ACCESS_TOKEN/);
     const empty = await bmc({ env: { BMC_ACCESS_TOKEN: "t".repeat(10) }, fetchImpl: fakeBmc({}), listings, now: NOW });
     assert.deepEqual(empty.rows, []);
+    const noneFound = async () => Response.json({ error: "No supporters found" });
+    assert.deepEqual((await bmc({ env: { BMC_ACCESS_TOKEN: "t".repeat(10) }, fetchImpl: noneFound, listings, now: NOW })).rows, []);
+    const odd = async () => Response.json({ status: "weird" });
+    await assert.rejects(bmc({ env: { BMC_ACCESS_TOKEN: "t".repeat(10) }, fetchImpl: odd, listings, now: NOW }), /\[status\]/);
   });
 
   test("visits and coffees go through the live schema and show on the dashboard", async () => {
