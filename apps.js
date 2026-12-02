@@ -238,6 +238,11 @@ window.SLOPWARE = {
      "n": 9,
      "date": "2026-11-28T03:50:21-07:00",
      "note": "hover pop-up, range gray-out, rez angel"
+    },
+    {
+     "n": 10,
+     "date": "2026-12-02T02:49:26Z",
+     "note": "1.3.1, updated for retail 12.1.7 (Interface 120107)"
     }
    ]
   },
@@ -324,6 +329,11 @@ window.SLOPWARE = {
      "n": 12,
      "date": "2026-11-14T16:25:43-07:00",
      "note": "a minimap button, and no more flicker behind the score"
+    },
+    {
+     "n": 13,
+     "date": "2026-12-02T02:49:26Z",
+     "note": "1.5.1, updated for retail 12.1.7 (Interface 120107)"
     }
    ]
   },
