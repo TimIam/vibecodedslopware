@@ -15,7 +15,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..');
 const game = path.resolve(root, '../the-endgame-is-me/js');
 export const ADDON = 'TheEndgameIsMe';
-export const VERSION = '1.5.0';
+export const VERSION = '1.5.1';
 
 // in load order: a module comes after everything it imports
 export const MODULES = ['props', 'smoke', 'art', 'levels/forest', 'levels/clearing', 'levels/farms', 'levels/village', 'levels/wall', 'levels/city',
@@ -408,7 +408,7 @@ export function fileList() {
 // One addon folder per client. The Lua is the same; only the TOC's Interface number differs.
 export const CLIENTS = [
   { dir: path.join(root, ADDON), interface: 16001, client: 'WoW Classic Forever', zip: `${ADDON}-${VERSION}.zip` },
-  { dir: path.resolve(root, '../the-endgame-is-me-addon-retail', ADDON), interface: 120105, client: 'World of Warcraft (retail)', zip: `${ADDON}-Retail-${VERSION}.zip` },
+  { dir: path.resolve(root, '../the-endgame-is-me-addon-retail', ADDON), interface: 120107, client: 'World of Warcraft (retail)', zip: `${ADDON}-Retail-${VERSION}.zip` },
 ];
 
 function groundManifest() {
