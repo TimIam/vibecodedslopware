@@ -68,6 +68,21 @@ app.whenReady().then(() => {
   });
   // a Mac needs an app menu for Cmd+Q, Cmd+H and fullscreen; elsewhere there is no menu bar at all
   Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'windowMenu' }]) : null);
+  // cloud saves (see preload.cjs): one file Steam Auto-Cloud syncs, written whole to a temp file and renamed over the
+  // old one, so a crash mid-write never leaves half a save
+  const cloudFile = () => path.join(app.getPath('userData'), 'cloud', 'save.json');
+  ipcMain.on('cloud-load', e => { try { const o = JSON.parse(fs.readFileSync(cloudFile(), 'utf8')); e.returnValue = o && o.data ? o : null; } catch { e.returnValue = null; } });
+  const cloudWrite = m => {
+    try {
+      if (!m || typeof m.json !== 'string' || !Number.isFinite(m.at)) return;
+      const f = cloudFile(), tmp = f + '.tmp';
+      fs.mkdirSync(path.dirname(f), { recursive: true });
+      fs.writeFileSync(tmp, `{"at":${m.at},"data":${m.json}}`);
+      fs.renameSync(tmp, f);
+    } catch (e) { console.warn('cloud write', e.message); }
+  };
+  ipcMain.on('cloud-save', (_e, m) => cloudWrite(m));
+  ipcMain.on('cloud-save-sync', (e, m) => { cloudWrite(m); e.returnValue = true; });
   ipcMain.on('quit', () => app.quit());
   ipcMain.on('fullscreen', (_e, on) => win?.setFullScreen(on == null ? !win.isFullScreen() : !!on));
   // an achievement earned in the game (API names as in Steamworks); Steam itself ignores one it already has
