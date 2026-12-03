@@ -1,5 +1,10 @@
-// The score. Seven fight tracks and a lullaby for the ending, for chip cello and chip drums, written as data, rendered once into looping AudioBuffers, no audio files.
-// Render is sample exact: loop + tail is rendered with OfflineAudioContext and the tail is folded back over the head.
+// The music player, and the older cello score. The game's music is the 16-bit score in sfc-score.js (ten pieces on
+// the sfc.js chip, rendered in sfc-worker.js), placed by the ratings in sfc-slots.js: title, levels 1 to 7, the secret
+// level and the ending. The cello tracks below (seven fight tracks and a lullaby for chip cello and chip drums) stay
+// in the jukebox. Both are written as data and rendered once into looping AudioBuffers, no audio files.
+// Cello render is sample exact: loop + tail is rendered with OfflineAudioContext and the tail is folded back over the head.
+import { SFC_TRACKS } from './sfc-score.js';
+import { SLOTS } from './sfc-slots.js';
 
 const SR = 32000;            // stereo at 32 kHz keeps the buffers small and the top end soft
 const TAIL = 1.4;            // seconds rendered past the loop, folded back over the start
@@ -518,6 +523,7 @@ function bake(chs, gain) {
 export async function renderTrack(trackOrId, { isStale } = {}) {
   const track = typeof trackOrId === 'string' ? TRACKS.find(t => t.id === trackOrId) : trackOrId;
   if (!track) throw new Error('no such track ' + trackOrId);
+  if (track.engine === 'sfc') return renderSfc(track, isStale);
   const t0 = performance.now();
   const phases = {};
   const baseJob = await renderStem(track, b => track.base(b), 0, isStale);
@@ -546,7 +552,69 @@ export function scoreEvents(track, stem = 'base') {
   return events;
 }
 
-// ---- the seven tracks
+// ---- the 16-bit tracks: rendered in a module worker, or here in slices between frames if the worker can't start
+let worker = null, workerDead = false, jobSeq = 0, sfcBank = null;
+const jobs = new Map();
+function sfcWorker() {
+  if (worker || workerDead || typeof Worker === 'undefined') return worker;
+  try {
+    worker = new Worker(new URL('./sfc-worker.js', import.meta.url), { type: 'module' });
+    worker.onmessage = e => {
+      const j = jobs.get(e.data.job);
+      if (!j) return;
+      jobs.delete(e.data.job);
+      if (e.data.error) j.reject(new Error(e.data.error)); else j.resolve(e.data);
+    };
+    worker.onerror = e => {
+      e.preventDefault?.();
+      workerDead = true; worker = null;
+      for (const j of jobs.values()) j.reject(new Error('music worker failed: ' + (e.message || 'load error')));
+      jobs.clear();
+    };
+  } catch { workerDead = true; worker = null; }
+  return worker;
+}
+const inWorker = (id, stem) => new Promise((resolve, reject) => {
+  const job = ++jobSeq;
+  jobs.set(job, { resolve, reject });
+  worker.postMessage({ job, id, stem });
+});
+async function inPage(track, stem, isStale) {
+  const [{ createBank }, { BANK }, { createStemRender }] = await Promise.all([import('./sfc.js'), import('./sfc-bank.js'), import('./sfc-score.js')]);
+  sfcBank ||= createBank(BANK, 1);
+  const r = createStemRender(track, stem, sfcBank);
+  let t0 = performance.now();
+  while (!r.step(32)) {
+    if (performance.now() - t0 > 5) {
+      await TICK();
+      if (isStale && isStale()) return null;
+      t0 = performance.now();
+    }
+  }
+  return r.result();
+}
+async function renderSfc(track, isStale) {
+  const t0 = performance.now();
+  let base = null, fight = null, via = 'page';
+  if (sfcWorker()) {
+    try { [base, fight] = await Promise.all([inWorker(track.id, 'base'), inWorker(track.id, 'fight')]); via = 'worker'; }
+    catch (e) { console.warn('music worker failed, rendering on the page', e); workerDead = true; worker?.terminate(); worker = null; base = null; }
+  }
+  if (!base) {
+    base = await inPage(track, 'base', isStale);
+    if (!base) return null;
+    fight = await inPage(track, 'fight', isStale);
+    if (!fight) return null;
+  }
+  await TICK();
+  const gain = RMS_TARGET * (track.level ?? 1) / rmsOf([base.L, base.R]);
+  const b = bake([base.L, base.R], gain);
+  await TICK();
+  const f = bake([fight.L, fight.R], RMS_TARGET * (track.fightLevel ?? 0.5) / rmsOf([fight.L, fight.R]));
+  return { track, base: b, fight: f, gain, ms: performance.now() - t0, phases: { via } };
+}
+
+// ---- the cello tracks
 // bpm is the score's beat tempo; pulse is the tempo a human would tap
 function T(def) {
   return { ...def, seconds: def.bars * def.beats * 60 / def.bpm };
@@ -555,7 +623,7 @@ function T(def) {
 const CRASH = { crash: '9' };
 const FIGHT_KIT = { amp: 0.62 };
 
-export const TRACKS = [
+const CELLO = [
   T({
     id: 'rock', name: 'Rock, Other Rock', stage: 1, bpm: 130, pulse: 130, beats: 4, bars: 24, room: 0.28,
     key: 'D minor', meter: '4/4',
@@ -790,7 +858,17 @@ export const TRACKS = [
     },
   }),
 ];
-export const ENDING_TRACK = 'peace';
+
+// the 16-bit score first, each piece carrying the slot the ratings gave it; the cello score after, for the jukebox
+const slotOf = id => Object.keys(SLOTS).find(k => SLOTS[k] === id) ?? null;
+const SLOT_ORDER = ['title', '1', '2', '3', '4', '5', '6', '7', 'secret', 'ending', null];
+export const TRACKS = [
+  ...SFC_TRACKS.map(t => { const slot = slotOf(t.id); return { ...t, set: '16-bit', slot, stage: /^\d$/.test(slot) ? +slot : 0, ending: slot === 'ending' }; })
+    .sort((x, y) => SLOT_ORDER.indexOf(x.slot) - SLOT_ORDER.indexOf(y.slot)),
+  ...CELLO.map(t => ({ ...t, set: 'cello' })),
+];
+export const ENDING_TRACK = SLOTS.ending;
+const slotTrack = s => TRACKS.find(t => t.id === SLOTS[s ?? 'title']) || TRACKS[0];
 
 // ---- the player: renders on demand, crossfades, keeps a small LRU, follows the selection
 const XFADE = 1.0;
@@ -811,14 +889,14 @@ export function createPlayer(store) {
   const failed = new Set();
 
   const pickOther = t => {
-    const pool = TRACKS.filter(x => x !== t && !x.ending);
+    const pool = TRACKS.filter(x => x !== t && !x.ending && x.set === '16-bit');
     return pool[Math.floor(Math.random() * pool.length)];
   };
 
   function desired() {
     if (stopped) return null;
     if (scene) return scene;
-    if (sel === 'stage') return TRACKS[(stage || 1) - 1];
+    if (sel === 'stage') return slotTrack(stage);   // 'title', 1 to 7, or 'secret'
     if (sel === 'randomStage') return stagePick || (stagePick = pickOther(null));
     if (sel === 'random') return randomPick || (randomPick = pickOther(current && current.track));
     return TRACKS.find(t => t.id === sel) || null;
@@ -827,7 +905,8 @@ export function createPlayer(store) {
     if (stopped) return null;
     if (scene) return null;
     if (stage === 7) return ending;   // the castle is the last stage: have the ending ready for when it falls
-    if (sel === 'stage' && stage && stage < 7) return TRACKS[stage];
+    if (sel === 'stage' && (stage === 'title' || stage == null)) return slotTrack(1);
+    if (sel === 'stage' && typeof stage === 'number' && stage < 7) return slotTrack(stage + 1);
     if (sel === 'random') return randomNext;
     return null;
   }
@@ -962,8 +1041,9 @@ export function createPlayer(store) {
     },
     get sceneId() { return scene ? scene.id : null; },
     kick() { stopped = false; sync(); },
+    // 1 to 7 for the levels, 'title' for the title screen, 'secret' for the Udderly Secret Level
     setStage(n) {
-      n = Math.max(1, Math.min(7, Math.round(n) || 1));
+      if (n !== 'title' && n !== 'secret') n = Math.max(1, Math.min(7, Math.round(n) || 1));
       if (n !== stage) { stage = n; stagePick = pickOther(stagePick); }
       stopped = false;
       sync();

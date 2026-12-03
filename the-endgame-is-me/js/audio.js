@@ -219,7 +219,7 @@ export function createAudio() {
     applyMute('music'); applyMute('sfx');
   }
 
-  const tracks = TRACKS.map(t => ({ id: t.id, name: t.name, stage: t.stage, seconds: t.seconds }));
+  const tracks = TRACKS.map(t => ({ id: t.id, name: t.name, stage: t.stage, seconds: t.seconds, set: t.set, slot: t.slot, ending: !!t.ending }));
 
   return {
     // the click that lifts the browser's block: wakes the sound without starting the music yet
@@ -230,7 +230,7 @@ export function createAudio() {
       player.kick();
     },
     play(name) { if (!ac || mute.sfx || levels.sfx <= 0) return; const f = SFX[name]; if (f) f(); },
-    setStage: n => player.setStage(n),
+    setStage: n => player.setStage(n),   // 1 to 7, 'title' or 'secret'
     setCombat: on => player.setCombat(on),
     tracks,
     get selection() { return player.selection; },

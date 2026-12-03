@@ -1,0 +1,382 @@
+{
+ "rate": 32000,
+ "about": "Original 16-bit style sound effects for The Endgame is Me, rendered by tools/sfc-sfx.mjs from js/sfc-sfx.js",
+ "effects": [
+  {
+   "name": "slash",
+   "group": "combat",
+   "desc": "A sword cut: air torn open, a thin metal glint",
+   "seconds": 0.57,
+   "stereo": false,
+   "file": "slash.wav"
+  },
+  {
+   "name": "slash_heavy",
+   "group": "combat",
+   "desc": "A great axe or a boss claw: slower, lower, heavier",
+   "seconds": 0.8,
+   "stereo": false,
+   "file": "slash_heavy.wav"
+  },
+  {
+   "name": "hit",
+   "group": "combat",
+   "desc": "A blow landing: body thump, snap, a falling blip",
+   "seconds": 0.47,
+   "stereo": false,
+   "file": "hit.wav"
+  },
+  {
+   "name": "critical",
+   "group": "combat",
+   "desc": "A critical: two hits on top of each other and a bright ring",
+   "seconds": 1.6,
+   "stereo": false,
+   "file": "critical.wav"
+  },
+  {
+   "name": "punch",
+   "group": "combat",
+   "desc": "A bare-handed hit",
+   "seconds": 0.53,
+   "stereo": false,
+   "file": "punch.wav"
+  },
+  {
+   "name": "miss",
+   "group": "combat",
+   "desc": "A swing at nothing",
+   "seconds": 0.6,
+   "stereo": false,
+   "file": "miss.wav"
+  },
+  {
+   "name": "parry",
+   "group": "combat",
+   "desc": "Steel on steel: a clang and its ring",
+   "seconds": 1.6,
+   "stereo": false,
+   "file": "parry.wav"
+  },
+  {
+   "name": "arrow",
+   "group": "combat",
+   "desc": "An arrow in flight, then the thunk",
+   "seconds": 0.7,
+   "stereo": false,
+   "file": "arrow.wav"
+  },
+  {
+   "name": "bow",
+   "group": "combat",
+   "desc": "A bowstring let go",
+   "seconds": 0.85,
+   "stereo": false,
+   "file": "bow.wav"
+  },
+  {
+   "name": "hurt",
+   "group": "combat",
+   "desc": "The party member took damage: three falling blips",
+   "seconds": 0.17,
+   "stereo": false,
+   "file": "hurt.wav"
+  },
+  {
+   "name": "enemy_die",
+   "group": "combat",
+   "desc": "A monster dissolving: a falling shimmer that thins to nothing",
+   "seconds": 2.2,
+   "stereo": false,
+   "file": "enemy_die.wav"
+  },
+  {
+   "name": "boss_die",
+   "group": "combat",
+   "desc": "Something huge breaking apart: blasts in a chain, a collapse, a long low groan",
+   "seconds": 5.1,
+   "stereo": true,
+   "file": "boss_die.wav"
+  },
+  {
+   "name": "explosion",
+   "group": "combat",
+   "desc": "A blast with debris raining after",
+   "seconds": 2.21,
+   "stereo": false,
+   "file": "explosion.wav"
+  },
+  {
+   "name": "fire",
+   "group": "magic",
+   "desc": "Flame bursting up and crackling",
+   "seconds": 2.2,
+   "stereo": true,
+   "file": "fire.wav"
+  },
+  {
+   "name": "ice",
+   "group": "magic",
+   "desc": "Frost: glassy chimes tumbling down, then it shatters",
+   "seconds": 2.1,
+   "stereo": false,
+   "file": "ice.wav"
+  },
+  {
+   "name": "bolt",
+   "group": "magic",
+   "desc": "Lightning: a buzzing charge, the crack, the roll of thunder",
+   "seconds": 2.8,
+   "stereo": false,
+   "file": "bolt.wav"
+  },
+  {
+   "name": "quake",
+   "group": "magic",
+   "desc": "The ground heaving: drum, rubble and a rumble underneath",
+   "seconds": 3.2,
+   "stereo": false,
+   "file": "quake.wav"
+  },
+  {
+   "name": "aero",
+   "group": "magic",
+   "desc": "A gust spell: two whirlwinds crossing left and right",
+   "seconds": 2,
+   "stereo": true,
+   "file": "aero.wav"
+  },
+  {
+   "name": "cure",
+   "group": "magic",
+   "desc": "Healing: a rising sparkle on harp and celesta, a glass glow under it",
+   "seconds": 2.4,
+   "stereo": false,
+   "file": "cure.wav"
+  },
+  {
+   "name": "revive",
+   "group": "magic",
+   "desc": "Back from the dead: the choir swells and a bell rings",
+   "seconds": 3.2,
+   "stereo": false,
+   "file": "revive.wav"
+  },
+  {
+   "name": "poison",
+   "group": "magic",
+   "desc": "Something bubbling and sickly",
+   "seconds": 1.36,
+   "stereo": false,
+   "file": "poison.wav"
+  },
+  {
+   "name": "drain",
+   "group": "magic",
+   "desc": "Life being pulled out of something: a sagging, wavering tone",
+   "seconds": 2,
+   "stereo": false,
+   "file": "drain.wav"
+  },
+  {
+   "name": "cast",
+   "group": "magic",
+   "desc": "A spell gathering: everything rising and trilling, ready to go off",
+   "seconds": 2,
+   "stereo": false,
+   "file": "cast.wav"
+  },
+  {
+   "name": "summon",
+   "group": "magic",
+   "desc": "Something vast answering a call: gong, a swirl of air, the whole choir",
+   "seconds": 4.2,
+   "stereo": false,
+   "file": "summon.wav"
+  },
+  {
+   "name": "haste",
+   "group": "magic",
+   "desc": "Speed up: a quick bright run upward",
+   "seconds": 1.4,
+   "stereo": false,
+   "file": "haste.wav"
+  },
+  {
+   "name": "slow",
+   "group": "magic",
+   "desc": "Slow down: a sagging run downward, each note drooping",
+   "seconds": 1.64,
+   "stereo": false,
+   "file": "slow.wav"
+  },
+  {
+   "name": "barrier",
+   "group": "magic",
+   "desc": "A shield going up: a ring of bells and a hum that holds",
+   "seconds": 2.4,
+   "stereo": false,
+   "file": "barrier.wav"
+  },
+  {
+   "name": "desperation",
+   "group": "magic",
+   "desc": "A last-stand move about to go off: a hit of brass and a cymbal",
+   "seconds": 2.4,
+   "stereo": false,
+   "file": "desperation.wav"
+  },
+  {
+   "name": "stomp",
+   "group": "combat",
+   "desc": "A giant foot coming down",
+   "seconds": 2,
+   "stereo": false,
+   "file": "stomp.wav"
+  },
+  {
+   "name": "roar",
+   "group": "combat",
+   "desc": "A big animal roar: low brass bending down over a breathy rasp",
+   "seconds": 2.4,
+   "stereo": false,
+   "file": "roar.wav"
+  },
+  {
+   "name": "level_up",
+   "group": "jingle",
+   "desc": "A level gained: a dotted brass climb to a held chord",
+   "seconds": 2.8,
+   "stereo": false,
+   "file": "level_up.wav"
+  },
+  {
+   "name": "victory",
+   "group": "jingle",
+   "desc": "A fight won: a plagal brass cadence over a timpani roll",
+   "seconds": 3.4,
+   "stereo": false,
+   "file": "victory.wav"
+  },
+  {
+   "name": "defeat",
+   "group": "jingle",
+   "desc": "The party falls: low strings and a hushed choir sinking into minor",
+   "seconds": 3.8,
+   "stereo": false,
+   "file": "defeat.wav"
+  },
+  {
+   "name": "encounter",
+   "group": "jingle",
+   "desc": "Into a fight: the screen-swirl whoosh and a rising, wobbling howl",
+   "seconds": 2,
+   "stereo": false,
+   "file": "encounter.wav"
+  },
+  {
+   "name": "escape",
+   "group": "jingle",
+   "desc": "Running away: scrambling feet and a whoosh off the screen",
+   "seconds": 1.25,
+   "stereo": true,
+   "file": "escape.wav"
+  },
+  {
+   "name": "cursor",
+   "group": "menu",
+   "desc": "Moving the cursor",
+   "seconds": 0.05,
+   "stereo": false,
+   "file": "cursor.wav"
+  },
+  {
+   "name": "confirm",
+   "group": "menu",
+   "desc": "Choosing something",
+   "seconds": 0.11,
+   "stereo": false,
+   "file": "confirm.wav"
+  },
+  {
+   "name": "cancel",
+   "group": "menu",
+   "desc": "Backing out",
+   "seconds": 0.11,
+   "stereo": false,
+   "file": "cancel.wav"
+  },
+  {
+   "name": "buzzer",
+   "group": "menu",
+   "desc": "Not allowed",
+   "seconds": 0.22,
+   "stereo": false,
+   "file": "buzzer.wav"
+  },
+  {
+   "name": "item",
+   "group": "menu",
+   "desc": "Found an item: a quick harp run and a bell",
+   "seconds": 2.1,
+   "stereo": false,
+   "file": "item.wav"
+  },
+  {
+   "name": "coins",
+   "group": "menu",
+   "desc": "Money",
+   "seconds": 0.82,
+   "stereo": false,
+   "file": "coins.wav"
+  },
+  {
+   "name": "save",
+   "group": "menu",
+   "desc": "Saved: a falling harp and a held glass chord",
+   "seconds": 2.6,
+   "stereo": false,
+   "file": "save.wav"
+  },
+  {
+   "name": "chest",
+   "group": "field",
+   "desc": "A chest creaking open, a glint inside",
+   "seconds": 2,
+   "stereo": false,
+   "file": "chest.wav"
+  },
+  {
+   "name": "door",
+   "group": "field",
+   "desc": "A heavy door",
+   "seconds": 1.4,
+   "stereo": false,
+   "file": "door.wav"
+  },
+  {
+   "name": "jump",
+   "group": "field",
+   "desc": "A hop",
+   "seconds": 0.19,
+   "stereo": false,
+   "file": "jump.wav"
+  },
+  {
+   "name": "step",
+   "group": "field",
+   "desc": "A footstep on grass",
+   "seconds": 0.18,
+   "stereo": false,
+   "file": "step.wav"
+  },
+  {
+   "name": "splash",
+   "group": "field",
+   "desc": "Into water",
+   "seconds": 0.83,
+   "stereo": false,
+   "file": "splash.wav"
+  }
+ ]
+}

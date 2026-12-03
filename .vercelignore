@@ -41,3 +41,6 @@ docs/
 # Augmented Treality: native app projects (Capacitor, Xcode, Gradle) and the web app's dev tools
 augmented-treality-app/
 augmented-treality/tools/
+
+# 16-bit sound effect WAVs for The Endgame is Me, kept for later use (rendered from js/sfc-sfx.js by tools/sfc-sfx.mjs)
+the-endgame-is-me/sfx16/

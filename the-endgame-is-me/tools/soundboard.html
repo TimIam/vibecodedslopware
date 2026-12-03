@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Endgame is Me: 16-bit soundboard</title>
+<style>
+  :root { color-scheme: dark; --ink: #e8e4d8; --dim: #9c968a; --line: #3a3630; --hot: #e0b060; }
+  body { margin: 0; background: #16140f; color: var(--ink); font: 14px/1.45 ui-monospace, Consolas, monospace; }
+  main { max-width: 980px; margin: 0 auto; padding: 24px 18px 60px; }
+  h1 { font-size: 20px; margin: 0 0 4px; } h2 { font-size: 15px; margin: 28px 0 8px; color: var(--hot); }
+  p { color: var(--dim); margin: 4px 0 12px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  th { color: var(--dim); font-weight: normal; }
+  td.n { text-align: right; font-variant-numeric: tabular-nums; }
+  .bar { display: inline-block; height: 8px; background: var(--hot); vertical-align: middle; margin-left: 6px; opacity: .7; }
+  button { font: inherit; color: var(--ink); background: #2a2620; border: 1px solid var(--line); border-radius: 4px; padding: 4px 10px; cursor: pointer; }
+  button:hover { border-color: var(--hot); } button.on { background: var(--hot); color: #16140f; }
+  .fx { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+  .fx button { text-align: left; padding: 8px 10px; } .fx small { display: block; color: var(--dim); font-size: 12px; }
+  #status { color: var(--dim); min-height: 1.4em; }
+  .desc { color: var(--dim); font-size: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>16-bit soundboard</h1>
+  <p>The Endgame is Me's 16-bit score and sound effects, rendered live on the page by the same chip code the game uses (js/sfc.js). Everything here is original.</p>
+  <div id="status">Click anything to start the sound.</div>
+
+  <h2>Tracks, as rated (tools/sfc-rate.mjs)</h2>
+  <table id="tracks"><thead><tr><th></th><th>Track</th><th>Plays on</th><th>Intensity</th><th>Epicness</th><th>Creepiness</th><th>Calmness</th><th>Fight layer</th></tr></thead><tbody></tbody></table>
+
+  <h2>Sound effects (js/sfc-sfx.js, kept for later)</h2>
+  <div id="fx"></div>
+</main>
+<script type="module">
+import { createBank, renderEvents, softClip, SR } from '../js/sfc.js';
+import { BANK } from '../js/sfc-bank.js';
+import { SFC_TRACKS, renderStem } from '../js/sfc-score.js';
+import { RATINGS, SLOTS } from '../js/sfc-slots.js';
+import { SFX16, SFX_GROUPS } from '../js/sfc-sfx.js';
+
+const $ = id => document.getElementById(id);
+let ac = null, bank = null, now = null;
+const cache = new Map();
+const ctx = () => { ac ||= new AudioContext(); ac.resume(); return ac; };
+const getBank = () => (bank ||= createBank(BANK, 1));
+const toBuffer = (L, R, gain) => {
+  const b = new AudioBuffer({ numberOfChannels: 2, length: L.length, sampleRate: SR });
+  b.copyToChannel(L.map(x => softClip(x * gain)), 0); b.copyToChannel(R.map(x => softClip(x * gain)), 1);
+  return b;
+};
+const rms = (L, R) => { let s = 0; for (let i = 0; i < L.length; i++) s += L[i] * L[i] + R[i] * R[i]; return Math.sqrt(s / L.length / 2); };
+const status = t => { $('status').textContent = t; };
+const where = id => Object.entries(SLOTS).filter(([, v]) => v === id).map(([k]) => /^\d$/.test(k) ? 'Level ' + k : k === 'secret' ? 'Udderly Secret Level' : k === 'title' ? 'Title screen' : 'End cutscene').join(', ');
+
+function stop() { if (now) { try { now.src.stop(); now.fsrc?.stop(); } catch {} now.btn.classList.remove('on'); now = null; } }
+async function playTrack(t, btn, fightBtn) {
+  const was = now?.id;
+  stop();
+  if (was === t.id) return;
+  ctx();
+  if (!cache.has(t.id)) {
+    status(`Rendering ${t.name}...`);
+    await new Promise(r => setTimeout(r, 20));
+    const t0 = performance.now(), b = renderStem(t, 'base', getBank()), f = renderStem(t, 'fight', getBank());
+    cache.set(t.id, { base: toBuffer(b.L, b.R, 0.12 * (t.level ?? 1) / rms(b.L, b.R)), fight: toBuffer(f.L, f.R, 0.06 / rms(f.L, f.R)) });
+    status(`Rendered ${t.name} in ${Math.round(performance.now() - t0)} ms. Loops every ${t.seconds.toFixed(1)} s.`);
+  }
+  const c = cache.get(t.id), src = ac.createBufferSource(), fsrc = ac.createBufferSource(), fg = ac.createGain();
+  src.buffer = c.base; src.loop = true; src.connect(ac.destination);
+  fsrc.buffer = c.fight; fsrc.loop = true; fg.gain.value = fightBtn.classList.contains('on') ? 1 : 0; fsrc.connect(fg); fg.connect(ac.destination);
+  const at = ac.currentTime + 0.05; src.start(at); fsrc.start(at);
+  btn.classList.add('on');
+  now = { id: t.id, src, fsrc, fg, btn };
+}
+
+const ordered = [...SFC_TRACKS].sort((a, b) => ['title', '1', '2', '3', '4', '5', '6', '7', 'secret', 'ending'].indexOf(Object.keys(SLOTS).find(k => SLOTS[k] === a.id)) - ['title', '1', '2', '3', '4', '5', '6', '7', 'secret', 'ending'].indexOf(Object.keys(SLOTS).find(k => SLOTS[k] === b.id)));
+for (const t of ordered) {
+  const r = RATINGS[t.id], tr = document.createElement('tr');
+  const cell = v => `<td class="n">${v.toFixed(1)}<span class="bar" style="width:${v * 6}px"></span></td>`;
+  tr.innerHTML = `<td><button class="play">▶</button></td><td>${t.name}<div class="desc">${t.key}, ${t.meter}, ${t.pulse} bpm. ${t.desc}</div></td><td>${where(t.id)}</td>${cell(r.intensity)}${cell(r.epicness)}${cell(r.creepiness)}${cell(r.calmness)}<td><button class="fight">combat</button></td>`;
+  const play = tr.querySelector('.play'), fight = tr.querySelector('.fight');
+  play.onclick = () => playTrack(t, play, fight).catch(e => status('Failed: ' + e.message));
+  fight.onclick = () => {
+    fight.classList.toggle('on');
+    if (now?.id === t.id) now.fg.gain.setTargetAtTime(fight.classList.contains('on') ? 1 : 0, ac.currentTime, 0.15);
+  };
+  $('tracks').tBodies[0].append(tr);
+}
+
+for (const g of SFX_GROUPS) {
+  const h = document.createElement('h2'); h.textContent = g; h.style.marginTop = '14px'; h.style.color = 'var(--dim)';
+  const box = document.createElement('div'); box.className = 'fx';
+  for (const [name, fx] of Object.entries(SFX16).filter(([, f]) => f.group === g)) {
+    const b = document.createElement('button');
+    b.innerHTML = `${name}<small>${fx.desc}</small>`;
+    b.onclick = () => {
+      ctx();
+      if (!cache.has('fx:' + name)) {
+        const { L, R } = renderEvents(getBank(), fx.ev, { seconds: fx.secs + 0.6, echo: fx.echo, seed: 5 });
+        let peak = 1e-9; for (let i = 0; i < L.length; i++) peak = Math.max(peak, Math.abs(L[i]), Math.abs(R[i]));
+        cache.set('fx:' + name, toBuffer(L, R, 0.7 / peak));
+      }
+      const s = ac.createBufferSource(); s.buffer = cache.get('fx:' + name); s.connect(ac.destination); s.start();
+    };
+    box.append(b);
+  }
+  $('fx').append(h, box);
+}
+</script>
+</body>
+</html>
