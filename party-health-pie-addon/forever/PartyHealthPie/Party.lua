@@ -317,9 +317,9 @@ local function ApplyRange(slot, state)
 	end
 end
 
--- Prayer of Mending: the buff it leaves on whoever holds it, then the spell, every rank from TBC
--- to Wrath. Only the first one this client knows is needed, for the name.
-local MENDING_IDS = { 41635, 48110, 48111, 33076, 48112, 48113 }
+-- Prayer of Mending: the buff it leaves on whoever holds it, then the spell. Forever's numbers
+-- first, then every rank from TBC to Wrath. The first one this client knows gives the name.
+local MENDING_IDS = { 1240849, 1240827, 41635, 48110, 48111, 33076, 48112, 48113 }
 local MENDING_ICON = "Interface\\Icons\\Spell_Holy_PrayerOfMendingtga"
 local MENDING_FILTER = "HELPFUL|PLAYER" -- yours only, not another priest's
 local mendingName
@@ -344,32 +344,18 @@ local function MendingName()
 	return mendingName or "Prayer of Mending"
 end
 
--- The game hands addons an aura looked up by name or spell only when it isn't hiding that spell,
--- so a hidden answer, or a call that fails, reads as not found. By spell ID the lookup can't be
--- limited to your own, so it counts only when the game plainly says you cast it.
-local function FindMending(unit)
-	local ok, aura = pcall(C_UnitAuras.GetAuraDataBySpellName, unit, MendingName(), MENDING_FILTER)
-	if ok and Plain(aura) then return aura end
-	if not C_UnitAuras.GetUnitAuraBySpellID then return nil end
-	for _, id in ipairs(MENDING_IDS) do
-		local okID, byID = pcall(C_UnitAuras.GetUnitAuraBySpellID, unit, id)
-		byID = okID and Plain(byID)
-		if byID and Plain(byID.isFromPlayerOrPlayerPet) == true then return byID end
-	end
-	return nil
-end
-
--- The charges as text: the game's own count string when the aura's ID is readable, otherwise the
--- raw count, which may be hidden but still prints.
+-- The charges: the plain count when the game gives one, else its own count string when the aura's
+-- ID is readable, else the raw count, which may be hidden but still prints.
 local function MendingCharges(unit, aura)
+	local n = aura.applications
+	local hidden = issecretvalue and issecretvalue(n)
+	if not hidden and type(n) == "number" and n > 0 then return n end
 	local id = Plain(aura.auraInstanceID)
 	if id and C_UnitAuras.GetAuraApplicationDisplayCount then
 		local ok, text = pcall(C_UnitAuras.GetAuraApplicationDisplayCount, unit, id, 1)
 		if ok then return text end
 	end
-	local n = aura.applications
-	if issecretvalue and issecretvalue(n) then return n end
-	if type(n) == "number" and n > 0 then return n end
+	if hidden then return n end
 	return ""
 end
 
@@ -379,16 +365,276 @@ local function MendingIcon(aura)
 	return icon or MENDING_ICON
 end
 
+-- ---- Following Prayer of Mending ---------------------------------------------------------------
+-- Out of combat, looking it up by name finds it and the addon draws its own icon. In combat Forever
+-- hides every aura from addons, by name and by spell number alike, so there the game draws it
+-- (further down), picking the Mending out by spell number. Forever's numbers are built in. Any
+-- other this client turns out to use is learned and kept in the saved settings: the buff's own
+-- number whenever it is found by name, and any spell you cast that is named Prayer of Mending.
+local IS_MENDING = {}
+for _, id in ipairs(MENDING_IDS) do IS_MENDING[id] = true end
+
+local holder -- { unit =, aura = } while the name lookup finds it
+local found = {} -- the one table holder ever points at
+local idSet, idKey -- every number it may go by, as a set and as one string to tell a changed set by
+
+local function MendingIDs()
+	if not idSet then
+		local list = {}
+		idSet = {}
+		local function Add(id)
+			if type(id) == "number" and not idSet[id] then
+				idSet[id] = true
+				list[#list + 1] = id
+			end
+		end
+		for _, id in ipairs(MENDING_IDS) do Add(id) end
+		for id in pairs(ns.db.mendingBuffIDs or {}) do Add(id) end
+		for id in pairs(ns.db.mendingCastIDs or {}) do Add(id) end
+		table.sort(list)
+		idKey = table.concat(list, ", ")
+	end
+	return idSet, idKey
+end
+
+local function LearnMendingID(key, id)
+	if type(id) ~= "number" then return end
+	local known = ns.db[key]
+	if type(known) ~= "table" then
+		known = {}
+		ns.db[key] = known
+	end
+	if not known[id] then
+		known[id] = true
+		idSet = nil
+	end
+end
+
+local function FindMending(unit)
+	local ok, aura = pcall(C_UnitAuras.GetAuraDataBySpellName, unit, MendingName(), MENDING_FILTER)
+	if ok and Plain(aura) then
+		LearnMendingID("mendingBuffIDs", Plain(aura.spellId))
+		return aura
+	end
+end
+
+-- Your cast is a Mending if its number is one already known or its name is Prayer of Mending.
+local function NoteCast(spellID)
+	if spellID == nil then return false end
+	if IS_MENDING[spellID] then return true end
+	if SpellName(spellID) == MendingName() then
+		IS_MENDING[spellID] = true
+		LearnMendingID("mendingCastIDs", spellID)
+		return true
+	end
+	return false
+end
+
+local function AurasHidden()
+	local f = C_Secrets and C_Secrets.ShouldAurasBeSecret
+	if not f then return false end
+	local ok, hidden = pcall(f)
+	return ok and Plain(hidden) == true
+end
+
+-- The game can hide a unit's class the way it hides names in a raid fight. An answer it kept back
+-- isn't a "no": it's asked again until the game gives one.
+local isPriest
+local function IsPriest()
+	if isPriest == nil then
+		local _, class = UnitClass("player")
+		class = Plain(class)
+		if class ~= nil then isPriest = class == "PRIEST" end
+	end
+	return isPriest
+end
+
+-- ---- The game's own frame for it, in combat ----------------------------------------------------
+-- What an addon is allowed in a fight on Forever is not to read a buff but to have the game draw
+-- it: an AuraContainer is Blizzard's frame, made by the addon and aimed at a unit, and an aura slot
+-- on it shows one aura picked by spell number. The game allows that picking for helpful spells on
+-- group members and their pets. Whether it is showing anything is kept from the addon, so nothing
+-- here follows the Mending: one container sits on every wedge, and one more for the pet, each
+-- looking for your Mending on its own unit. Out of combat the addon's own icon does the job and
+-- these are see-through; while buffs are hidden they are the only thing drawn.
+local WATCH_TRIES = 3 -- failures out of combat before it's given up until the roster next changes
+local WATCH_FONT = 9 -- until the pie's layout says what the count's size is
+local WATCH_SECONDS = 1 -- every wedge is gone over this often even with nothing known to have changed
+local watchers = {} -- slot -> { own = watcher, pet = watcher }
+local watchError, watchCount = nil, 0
+local watchFailures, watchFightFailed = 0, false
+local watchLit = false -- whether any of them may be showing
+local watchDue, watchBlind, watchLooked = true, nil, 0
+
+-- A unit token may now be someone else, and a refused container is worth another try.
+function ns.MendingRosterChanged() watchDue, watchFightFailed, watchFailures = true, false, 0 end
+
+local function MakeWatcher(slot)
+	local w = {}
+	local frame = CreateFrame("AuraContainer", nil, slot.pie.colorLayer, "CustomAuraContainerTemplate")
+	frame:SetAlpha(0)
+	frame:SetSize(1, 1)
+	w.frame, w.alpha = frame, 0
+	local ids, key = MendingIDs()
+	-- The game hands the button over once, here; after that it is closed to addons whenever buffs
+	-- are hidden. It fills the container, so moving and sizing the container is all it needs later.
+	frame:AddAuraSlot("mending", MENDING_FILTER, {
+		candidateFilters = { includeSpellIDs = ids },
+		initializeFrame = function(button)
+			button:SetAllPoints(frame)
+			pcall(button.EnableMouse, button, false) -- the wedge under it is what's hovered and clicked
+			local icon = button:CreateTexture(nil, "OVERLAY")
+			icon:SetAllPoints(button)
+			icon:SetDesaturated(true) -- gray, tinted like the addon's own icon
+			button:SetIcon(icon)
+			local count = button:CreateFontString(nil, "OVERLAY")
+			count:SetPoint("CENTER", button, "CENTER", 0, 0)
+			count:SetFont(STANDARD_TEXT_FONT, WATCH_FONT, "OUTLINE")
+			count:SetTextColor(1, 1, 1)
+			button:SetApplicationCount(count)
+			w.icon, w.count = icon, count
+		end,
+	})
+	-- The game runs that set-up shielded, so an error in it doesn't come back as one.
+	if not w.icon then error("the game didn't set up the aura button", 0) end
+	w.ids = key
+	return w
+end
+
+-- Brings one watcher into line with its wedge. Each thing is sent only when it changed, and only
+-- remembered once the game took it: a refusal in combat is tried again at the next look.
+local function AimWatcher(w, slot, unit, onPet, show, fighting)
+	local frame = w.frame
+	unit = unit or "none"
+	if w.unit ~= unit and pcall(frame.SetUnit, frame, unit) then w.unit = unit end
+	local x, y = ns.MendingSpot(slot, onPet)
+	local size = slot.mending:GetWidth()
+	if size and size > 0 and (w.x ~= x or w.y ~= y or w.size ~= size) then
+		local ok = pcall(function()
+			frame:ClearAllPoints()
+			frame:SetPoint("CENTER", slot.pie.root, "CENTER", x, y)
+			frame:SetSize(size, size)
+		end)
+		if ok then w.x, w.y, w.size = x, y, size end
+	end
+	local font = slot.mendingFont or WATCH_FONT
+	if w.font ~= font and pcall(w.count.SetFont, w.count, STANDARD_TEXT_FONT, font, "OUTLINE") then w.font = font end
+	local c = ns.db.mendingColor
+	if (w.r ~= c[1] or w.g ~= c[2] or w.b ~= c[3]) and pcall(w.icon.SetVertexColor, w.icon, c[1], c[2], c[3]) then
+		w.r, w.g, w.b = c[1], c[2], c[3]
+	end
+	local alpha = show and 1 or 0
+	if w.alpha ~= alpha and pcall(frame.SetAlpha, frame, alpha) then w.alpha = alpha end
+	if w.alpha == 1 then watchLit = true end
+	if not fighting then
+		local ids, key = MendingIDs()
+		if w.ids ~= key and pcall(frame.SetAuraSlotCandidateFilters, frame, "mending", { includeSpellIDs = ids }) then w.ids = key end
+	end
+end
+
+-- blind: buffs are hidden from addons right now, so the addon's own icon has nothing to go on.
+-- The wedges are gone over when something that matters to them changed (the roster, the layout,
+-- whether buffs are hidden) and otherwise once every WATCH_SECONDS.
+local function TendWatchers(blind, now)
+	if not (watchDue or ns.mendingMoved or blind ~= watchBlind or now - watchLooked >= WATCH_SECONDS) then return end
+	watchDue, ns.mendingMoved, watchBlind, watchLooked = false, false, blind, now
+	local fighting = blind or InCombatLockdown()
+	local show = blind and ns.db.mendingIcon
+	for _, slot in ipairs(ns.slots) do
+		local pair = watchers[slot]
+		local unit = not slot.demo and slot.unit and Plain(UnitExists(slot.unit)) and slot.unit or nil
+		local pet = unit and slot.petUnit and Plain(UnitExists(slot.petUnit)) and slot.petUnit or nil
+		if unit and (not pair or (pet and not pair.pet)) and watchFailures < WATCH_TRIES and not (fighting and watchFightFailed) then
+			pair = pair or {}
+			local ok, made = true, nil
+			if not pair.own then
+				ok, made = pcall(MakeWatcher, slot)
+				if ok then pair.own, watchCount = made, watchCount + 1 end
+			end
+			if ok and pet and not pair.pet then
+				ok, made = pcall(MakeWatcher, slot)
+				if ok then pair.pet, watchCount = made, watchCount + 1 end
+			end
+			if ok then
+				watchError = nil
+			else
+				watchError = tostring(made)
+				-- A refusal in a fight may only be the fight: it isn't held against the session.
+				if fighting then watchFightFailed = true else watchFailures = watchFailures + 1 end
+			end
+			if pair.own then watchers[slot] = pair end
+		end
+		if pair and pair.own then
+			AimWatcher(pair.own, slot, unit, false, show and unit ~= nil, fighting)
+			if pair.pet then AimWatcher(pair.pet, slot, pet, true, show and pet ~= nil, fighting) end
+		end
+	end
+end
+
+-- The option was turned off: the sweep that tends them stops, so they're put out here.
+local function DimWatchers()
+	if not watchLit then return end
+	watchLit, watchDue = false, true
+	for _, pair in pairs(watchers) do
+		for _, w in pairs(pair) do
+			if w.alpha ~= 0 and pcall(w.frame.SetAlpha, w.frame, 0) then w.alpha = 0 end
+			if w.alpha ~= 0 then watchLit = true end
+		end
+	end
+end
+
+-- For /php mending: how many wedges the game's frame is on, or why none.
+local function WatchWord()
+	if watchCount > 0 then
+		return "the game's own frame is on " .. watchCount .. " members and pets" .. (watchError and (" (the last one failed: " .. watchError .. ")") or "")
+	end
+	if watchError then return "the game's own frame couldn't be made: " .. watchError end
+	if isPriest == false then return "the game says you're not a priest" end
+	if isPriest == nil then return "the game hasn't said what class you are" end
+	return "the game's own frame isn't made yet"
+end
+
+-- Where your Mending is, as far as the addon may know: holder is set while the name lookup finds
+-- it, and nil while buffs are hidden, when the game's frame is what shows it.
+local function TrackMending(now)
+	local hidden = AurasHidden()
+	TendWatchers(hidden, now)
+	holder = nil
+	if hidden then return end
+	for _, slot in ipairs(ns.slots) do
+		local unit = slot.unit
+		if unit and not slot.demo and Plain(UnitExists(unit)) then
+			local aura = FindMending(unit)
+			if not aura then
+				unit = slot.petUnit
+				aura = unit and Plain(UnitExists(unit)) and FindMending(unit) or nil
+			end
+			if aura then
+				found.unit, found.aura = unit, aura
+				holder = found
+				return
+			end
+		end
+	end
+end
+
+-- Draws whatever TrackMending last worked out. It can be on the member or on their pet.
 local function ApplyMending(slot)
 	local state = slot.state
 	if not ns.db.mendingIcon or state == "empty" or state == "offline" or state == "dead" then
 		ns.ClearMending(slot)
 	elseif slot.demo then
-		if slot.demo.mending then ns.SetMending(slot, MENDING_ICON, slot.demo.mending) else ns.ClearMending(slot) end
+		local d = slot.demo
+		if d.mending or d.mendingPet then
+			ns.SetMending(slot, MENDING_ICON, d.mending or d.mendingPet, d.mendingPet ~= nil)
+		else
+			ns.ClearMending(slot)
+		end
 	else
-		local aura = slot.unit and FindMending(slot.unit)
-		if aura then
-			ns.SetMending(slot, MendingIcon(aura), MendingCharges(slot.unit, aura))
+		local h = holder
+		local onPet = h ~= nil and slot.petUnit ~= nil and h.unit == slot.petUnit
+		if h and (h.unit == slot.unit or onPet) then
+			ns.SetMending(slot, MendingIcon(h.aura), MendingCharges(h.unit, h.aura), onPet)
 		else
 			ns.ClearMending(slot)
 		end
@@ -475,7 +721,6 @@ end
 local function RefreshAll()
 	for _, slot in ipairs(ns.slots) do RefreshSlot(slot) end
 end
-ns.RefreshAll = RefreshAll
 
 -- ---- Roster: members keep their wedge, so someone leaving empties it instead of shifting others -
 
@@ -722,16 +967,22 @@ function ns.StepDemo(now)
 	end
 	-- The preview's Prayer of Mending hops to the next living member every 3 seconds, a charge
 	-- fewer each time, then starts again at 5.
+	-- Pets take their turn after their owner.
 	local living = {}
 	for _, slot in ipairs(ns.slots) do
-		if slot.demo then
-			slot.demo.mending = nil
-			if slot.demo.state == "live" then living[#living + 1] = slot.demo end
+		local d = slot.demo
+		if d then
+			d.mending, d.mendingPet = nil, nil
+			if d.state == "live" then
+				living[#living + 1] = { demo = d, key = "mending" }
+				if d.pet then living[#living + 1] = { demo = d, key = "mendingPet" } end
+			end
 		end
 	end
 	if #living > 0 then
 		local hop = math.floor(now / 3)
-		living[hop % #living + 1].mending = 5 - hop % 5
+		local holder = living[hop % #living + 1]
+		holder.demo[holder.key] = 5 - hop % 5
 	end
 	RefreshAll()
 end
@@ -774,8 +1025,22 @@ local function TintFlash(now)
 	ns.TintLowOutlines(low[1] + (high[1] - low[1]) * t, low[2] + (high[2] - low[2]) * t, low[3] + (high[3] - low[3]) * t)
 end
 
-local sincePoll, sinceDemo = 0, 0
+local sincePoll, sinceDemo, sinceMending = 0, 0, 0
+local sinceTint = math.huge -- so the first frame tints
 local POLL_SECONDS, DEMO_SECONDS = 0.25, 0.05
+-- Prayer of Mending gets its own quicker look at every wedge, a raid's too: the general poll takes a
+-- second to go round a raid. An aura event or your own cast brings the next look forward, but never
+-- closer than MENDING_SOONEST. While buffs are hidden the look costs next to nothing: the game draws
+-- the Mending then, and there is nothing to read.
+local MENDING_SECONDS, MENDING_SOONEST = 0.1, 0.03
+local mendingDue = false
+
+-- Only a priest has one to look for.
+local function SweepMending(now)
+	if not IsPriest() then return end
+	TrackMending(now)
+	for _, slot in ipairs(ns.slots) do ApplyMending(slot) end
+end
 local POLL_BATCH = 10 -- wedges refreshed per poll; a full raid takes a second to go round
 local nextPolled = 1
 
@@ -796,7 +1061,12 @@ end
 
 ns.root:SetScript("OnUpdate", function(_, elapsed)
 	local now = GetTime()
-	TintFlash(now)
+	-- The pulse needs every frame. A steady color only has to catch a changed setting or a new wedge.
+	sinceTint = sinceTint + elapsed
+	if ns.db.flash or sinceTint >= POLL_SECONDS then
+		sinceTint = 0
+		TintFlash(now)
+	end
 	sincePoll = sincePoll + elapsed
 	if ns.demo then
 		sinceDemo = sinceDemo + elapsed
@@ -804,10 +1074,20 @@ ns.root:SetScript("OnUpdate", function(_, elapsed)
 			sinceDemo = 0
 			ns.StepDemo(now)
 		end
-	elseif sincePoll >= POLL_SECONDS then
-		-- Death, release and resurrection do not all raise a unit event for party members.
-		sincePoll = 0
-		Poll()
+	else
+		if sincePoll >= POLL_SECONDS then
+			-- Death, release and resurrection do not all raise a unit event for party members.
+			sincePoll = 0
+			Poll()
+		end
+		sinceMending = sinceMending + elapsed
+		if ns.db.mendingIcon and (sinceMending >= MENDING_SECONDS or (mendingDue and sinceMending >= MENDING_SOONEST)) then
+			sinceMending = 0
+			mendingDue = false
+			SweepMending(now)
+		elseif not ns.db.mendingIcon then
+			DimWatchers()
+		end
 	end
 end)
 
@@ -878,15 +1158,17 @@ for _, name in ipairs({
 	"PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_LOGOUT",
 	"UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER_FREQUENT", "UNIT_MAXPOWER", "UNIT_ABSORB_AMOUNT_CHANGED", "UNIT_HEAL_PREDICTION", "PLAYER_TARGET_CHANGED",
 	"UNIT_DISPLAYPOWER", "UNIT_PET", "UNIT_CONNECTION", "UPDATE_BINDINGS", "INCOMING_RESURRECT_CHANGED",
-	"UNIT_AURA",
+	"UNIT_AURA", "UNIT_SPELLCAST_SUCCEEDED",
 }) do
 	events:RegisterEvent(name)
 end
 
-events:SetScript("OnEvent", function(_, event, arg1)
+events:SetScript("OnEvent", function(_, event, arg1, _, arg3)
 	if event == "ADDON_LOADED" then
 		if arg1 == addonName then
 			ns.InitDB()
+			-- Settings earlier versions kept and this one has no use for.
+			for _, key in ipairs({ "mendingDiary", "mendingCharges", "mendingSeconds", "mendingIconSeen" }) do ns.db[key] = nil end
 			BuildSharedCurves()
 			RestorePosition()
 			ns.ApplySettings()
@@ -894,7 +1176,12 @@ events:SetScript("OnEvent", function(_, event, arg1)
 		end
 		return
 	end
-	if not ns.db or (issecretvalue and issecretvalue(arg1)) then return end
+	if not ns.db then return end
+	if issecretvalue and issecretvalue(arg1) then
+		-- The game hid whose auras changed; Prayer of Mending may have jumped, so check everyone.
+		if event == "UNIT_AURA" then mendingDue = true end
+		return
+	end
 
 	if event == "PLAYER_LOGOUT" then
 		-- A combat move is saved when combat ends; this catches one made as it ended.
@@ -906,6 +1193,7 @@ events:SetScript("OnEvent", function(_, event, arg1)
 		ns.SetCombatDrag(true)
 		return
 	elseif event == "PLAYER_REGEN_ENABLED" then
+		ns.MendingRosterChanged()
 		ns.SetCombatDrag(false)
 		if ns.restorePending then RestorePosition() end
 		if ns.positionUnsaved then SavePosition() end
@@ -933,9 +1221,11 @@ events:SetScript("OnEvent", function(_, event, arg1)
 	elseif event == "UPDATE_BINDINGS" then
 		ns.SyncHover() -- in combat this waits for the roster update when combat ends
 	elseif event == "PLAYER_ENTERING_WORLD" or event == "GROUP_ROSTER_UPDATE" then
+		ns.MendingRosterChanged()
 		UpdateRoster()
 	elseif event == "UNIT_PET" then
 		-- The payload names the owner here, not the pet.
+		ns.MendingRosterChanged()
 		local slot = SlotFor(arg1)
 		if slot then RefreshSlot(slot) end
 	elseif event == "UNIT_CONNECTION" or event == "UNIT_DISPLAYPOWER" then
@@ -945,9 +1235,11 @@ events:SetScript("OnEvent", function(_, event, arg1)
 		local slot, isPet = SlotFor(arg1)
 		if slot and not isPet then ApplyRole(slot) end
 	elseif event == "UNIT_AURA" then
-		-- A Prayer of Mending jump shows at once instead of on the next poll.
-		local slot, isPet = SlotFor(arg1)
-		if slot and not isPet then ApplyMending(slot) end
+		-- A Prayer of Mending jump is checked on the next frame instead of the next tick.
+		if SlotFor(arg1) then mendingDue = true end
+	elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
+		-- Casting a Prayer of Mending brings the next look forward, and teaches its spell number.
+		if arg1 == "player" and NoteCast(Plain(arg3)) then mendingDue = true end
 	elseif event == "PLAYER_TARGET_CHANGED" then
 		for _, slot in ipairs(ns.slots) do ApplyTarget(slot) end
 	elseif event == "UNIT_ABSORB_AMOUNT_CHANGED" then
@@ -1039,45 +1331,69 @@ local function ReportDebuffs()
 	end
 	if not found then say("nobody in the party has a debuff right now.") end
 end
-ns.ReportDebuffs = ReportDebuffs
 
 -- ---- /php mending ------------------------------------------------------------------------------
 
--- Whether the game lets addons see Prayer of Mending, and what each lookup finds on each member.
--- Worth running in and out of combat: the game can hide auras in combat only.
+local REPORT_LINES = 12 -- members and pets the report lists one by one; a bigger group is summed up
+local REPORT_KINDS = 4 -- different lookup answers the summary spells out
+
+-- Whether the game lets addons see Prayer of Mending, and what the name lookup finds on each
+-- member. Worth running in and out of combat: the game hides auras in combat only.
 local function ReportMending()
 	local say = function(text) print("Heal Pie: " .. text) end
 	local name = MendingName()
+	local hidden = AurasHidden()
 	say("looking for your " .. name .. (mendingName and "" or " (not in this client's spell list)") ..
 		(InCombatLockdown() and ", in combat." or ", out of combat."))
-	if C_Secrets and C_Secrets.ShouldSpellAuraBeSecret then
-		for _, id in ipairs(MENDING_IDS) do
-			if SpellName(id) then
-				local ok, secret = pcall(C_Secrets.ShouldSpellAuraBeSecret, id)
-				local answer = Plain(secret)
-				local text = not ok and ("couldn't check: " .. tostring(secret))
-					or answer == true and "the game hides it from addons"
-					or answer == false and "addons can see it"
-					or "the game won't say"
-				say("spell " .. id .. ": " .. text .. ".")
-			end
-		end
+	if holder then
+		say("showing it on " .. holder.unit .. ", found by name.")
+	elseif hidden then
+		say("the game is hiding buffs from addons right now, so its own frame is what shows it.")
+	else
+		say("not showing it right now.")
 	end
-	local any = false
+	local _, numbers = MendingIDs()
+	say("spell numbers it goes by: " .. numbers .. ".")
+	say("in combat: " .. WatchWord() .. ".")
+	-- One line per member reads fine in a party and buries everything else in a raid, so past
+	-- REPORT_LINES only the members worth reading are named and the rest are counted.
+	local lines = {}
+	local function look(unit, label)
+		local ok, byName = pcall(C_UnitAuras.GetAuraDataBySpellName, unit, name, MENDING_FILTER)
+		local answer = not ok and ("error: " .. tostring(byName))
+			or issecretvalue and issecretvalue(byName) and "hidden"
+			or byName and "yours is here"
+			or "not here"
+		local shown = holder ~= nil and holder.unit == unit
+		lines[#lines + 1] = { text = label .. ": " .. answer .. (shown and ", icon shown" or ""), answer = answer,
+			notable = shown or answer == "yours is here" }
+	end
 	for _, slot in ipairs(ns.slots) do
 		local unit = slot.unit
 		if unit and Plain(UnitExists(unit)) then
-			any = true
-			local ok, byName = pcall(C_UnitAuras.GetAuraDataBySpellName, unit, name, MENDING_FILTER)
-			local found = not ok and ("error: " .. tostring(byName))
-				or issecretvalue and issecretvalue(byName) and "hidden"
-				or byName and "yours is here"
-				or "not here"
-			local who = Plain(UnitName(unit)) or unit
-			say(who .. " (" .. unit .. "): " .. found .. (FindMending(unit) and ", icon shown" or ""))
+			look(unit, (Plain(UnitName(unit)) or unit) .. " (" .. unit .. ")")
+			local pet = slot.petUnit
+			if pet and Plain(UnitExists(pet)) then look(pet, "  their pet (" .. pet .. ")") end
 		end
 	end
-	if not any then say("nobody to check; join a group first.") end
+	if #lines == 0 then
+		say("nobody to check; join a group first.")
+	elseif #lines <= REPORT_LINES then
+		for _, line in ipairs(lines) do say(line.text) end
+	else
+		local quiet, order = {}, {}
+		for _, line in ipairs(lines) do
+			if line.notable then
+				say(line.text)
+			else
+				if not quiet[line.answer] then order[#order + 1] = line.answer end
+				quiet[line.answer] = (quiet[line.answer] or 0) + 1
+			end
+		end
+		for i = 1, math.min(#order, REPORT_KINDS) do
+			say("the name lookup on " .. quiet[order[i]] .. " members and pets: " .. order[i] .. ".")
+		end
+	end
 end
 
 SLASH_PARTYHEALTHPIE1 = "/php"

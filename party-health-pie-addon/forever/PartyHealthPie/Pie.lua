@@ -26,7 +26,9 @@ local DISK_FILL = 128 / 126
 local ROLE_GLOW_SCALE = 2.3 -- the halo's width as a multiple of the symbol's
 local ROLE_TIMER_SIZE, ROLE_TIMER_MIN = 0.085, 9 -- share of the pie's diameter, and a floor that stays readable
 local ROLE_DISTANCE, ROLE_SIZE = 0.62, 0.15 -- shares of the radius and the diameter; a 72 degree wedge balances at 0.62
-local MENDING_DISTANCE, MENDING_SIZE = 0.86, 0.1 -- the Prayer of Mending icon sits out by the rim, past the role symbol
+local MENDING_DISTANCE, MENDING_SIZE = 0.9, 0.17 -- the Prayer of Mending icon sits on the rim, past the role symbol, and a little over it
+local MENDING_FIT = 0.92 -- in a narrow wedge it shrinks to this share of the wedge's width out there
+local MENDING_COUNT = 0.75 -- the charges, in the icon's middle, as a share of the icon's height
 local PIE_GAP = 0.1 -- space between group pies, as a share of a pie's size
 local NARROW_SPOKE_FROM = 0.12 -- a raid pie's spokes start this share of the radius out, so the center isn't solid metal
 
@@ -234,7 +236,9 @@ local function NewSlot(pie, i)
 		mending = colorLayer:CreateTexture(nil, "OVERLAY", nil, 3),
 		mendingCount = colorLayer:CreateFontString(nil, "OVERLAY"),
 	}
+	slot.mending:SetDesaturated(true) -- gray, so the tint in SetMending gives it one color of its own
 	slot.mending:SetAlpha(0)
+	slot.mendingCount:SetPoint("CENTER", slot.mending, "CENTER", 0, 0)
 	slot.mendingCount:SetDrawLayer("OVERLAY", 4)
 	slot.mendingCount:SetFont(STANDARD_TEXT_FONT, ROLE_TIMER_MIN, "OUTLINE")
 	slot.mendingCount:SetTextColor(1, 1, 1)
@@ -704,6 +708,47 @@ local function RoleScale(pie)
 	return math.min(1, math.sin(Arc(pie) / 2 * RAD) / math.sin(36 * RAD))
 end
 
+-- Out by the rim, in the middle of the member's part of the wedge, or of the pet's slice while the
+-- pet holds it. Without a pet slice it stays on the member's wedge even for the pet.
+local function MendingSpot(slot, onPet)
+	local pie = slot.pie
+	local wedge = Arc(pie)
+	local from = (slot.index - 1) * wedge - wedge / 2
+	local to = from + wedge
+	if slot.showsPet then
+		local split = from + wedge * (1 - PET_SHARE)
+		if onPet then from = split else to = split end
+	end
+	local theta = (from + to) / 2 * RAD
+	local out = PieSize(pie) / 2 * MENDING_DISTANCE
+	return math.sin(theta) * out, math.cos(theta) * out
+end
+ns.MendingSpot = MendingSpot -- offsets from the pie's centre; the game's own aura frame is put there too
+
+-- A share of the pie's width, or as wide as the member's part of the wedge is out at the rim if
+-- that is less: a forty wedge raid pie has room for a smaller one only.
+local function MendingSize(slot)
+	local pie = slot.pie
+	local size = PieSize(pie)
+	local arc = math.min(180, Arc(pie) * (slot.showsPet and (1 - PET_SHARE) or 1))
+	local room = size * MENDING_DISTANCE * math.sin(arc / 2 * RAD)
+	return math.min(size * MENDING_SIZE, room * MENDING_FIT)
+end
+
+local function PlaceMending(slot)
+	local x, y = MendingSpot(slot, slot.mendingOnPet)
+	local size = MendingSize(slot)
+	slot.mending:ClearAllPoints()
+	slot.mending:SetPoint("CENTER", slot.pie.root, "CENTER", x, y)
+	slot.mending:SetSize(size, size)
+	local font = math.max(ROLE_TIMER_MIN, size * MENDING_COUNT)
+	if slot.mendingFont ~= font then
+		slot.mendingFont = font
+		slot.mendingCount:SetFont(STANDARD_TEXT_FONT, font, "OUTLINE")
+	end
+	ns.mendingMoved = true -- the game's own aura frames are moved to match at the next look
+end
+
 -- Centered on the member's own part of the wedge, so a pet's slice never sits under it.
 local function PlaceRole(slot)
 	local pie = slot.pie
@@ -715,9 +760,7 @@ local function PlaceRole(slot)
 	for _, part in ipairs({ slot.role, slot.roleTint, slot.roleGlow, slot.roleTimer, slot.roleMinutes }) do
 		part:SetPoint("CENTER", pie.root, "CENTER", x, y)
 	end
-	local out = PieSize(pie) / 2 * MENDING_DISTANCE
-	slot.mending:SetPoint("CENTER", pie.root, "CENTER", math.sin(theta) * out, math.cos(theta) * out)
-	slot.mendingCount:SetPoint("BOTTOMRIGHT", slot.mending, "BOTTOMRIGHT", 2, -2)
+	PlaceMending(slot)
 end
 
 -- Returns whether anything moved. The client often reports a scale or display change at login that
@@ -798,8 +841,6 @@ local function LayoutPie(pie, px)
 		slot.roleGlow:SetSize(symbol * ROLE_GLOW_SCALE, symbol * ROLE_GLOW_SCALE)
 		slot.roleTimer:SetFont(STANDARD_TEXT_FONT, timerFont, "OUTLINE")
 		slot.roleMinutes:SetFont(STANDARD_TEXT_FONT, timerFont, "OUTLINE")
-		slot.mending:SetSize(size * MENDING_SIZE * RoleScale(pie), size * MENDING_SIZE * RoleScale(pie))
-		slot.mendingCount:SetFont(STANDARD_TEXT_FONT, math.max(ROLE_TIMER_MIN, timerFont * 0.75), "OUTLINE")
 		PlaceRole(slot)
 	end
 	return true
@@ -971,14 +1012,28 @@ function ns.SetDispel(slot, r, g, b, glow, seconds, secondsAlpha, minutes, minut
 end
 
 -- icon and charges may be secret: the texture and the font string take them as they are.
-function ns.SetMending(slot, icon, charges)
+-- onPet moves it to the pet's slice.
+function ns.SetMending(slot, icon, charges, onPet)
+	onPet = onPet == true
+	if slot.mendingOnPet ~= onPet then
+		slot.mendingOnPet = onPet
+		PlaceMending(slot)
+	end
+	local c = ns.db.mendingColor
 	slot.mending:SetTexture(icon)
-	slot.mending:SetAlpha(1)
+	slot.mending:SetVertexColor(c[1], c[2], c[3])
 	slot.mendingCount:SetText(charges)
-	slot.mendingCount:SetAlpha(1)
+	if not slot.mendingShown then
+		slot.mendingShown = true
+		slot.mending:SetAlpha(1)
+		slot.mendingCount:SetAlpha(1)
+	end
 end
 
+-- Asked of every wedge at every look, so it does nothing where there is nothing to clear.
 function ns.ClearMending(slot)
+	if slot.mendingShown == false then return end
+	slot.mendingShown = false
 	slot.mending:SetAlpha(0)
 	slot.mendingCount:SetAlpha(0)
 end

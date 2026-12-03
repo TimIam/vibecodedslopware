@@ -73,6 +73,7 @@ local DEFAULTS = {
 	shieldColor = Hex("2E9BFF"),
 	healColor = Hex("7CFFB0"),
 	targetColor = Hex("FFFF00"),
+	mendingColor = Hex("FF6EE6"), -- pink, so it isn't mistaken for the yellow target outline
 	raidLayout = "groups", -- "groups": a pie per raid group; "single": one pie for the whole raid
 	groupColumns = 4,
 	ownGroupFirst = true,

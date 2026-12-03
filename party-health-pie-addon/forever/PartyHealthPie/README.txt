@@ -40,9 +40,13 @@ own heals over time, with time left. A member too far away to heal has their
 wedge grayed out. Both can be turned off under Mouseover Healing.
 While someone casts a resurrection on a dead member, their role symbol turns
 into an angel.
-Your Prayer of Mending shows as its icon near the rim of whoever has it, with
-the charges left, and moves as it jumps. If it doesn't show, type
-/php mending to see whether the game is hiding it from addons.
+Your Prayer of Mending shows as a pink icon near the rim of whoever has it, pets
+included, with the charges left, and moves as it jumps. Its color can be changed
+under Role Symbols. If it doesn't show, type
+/php mending to see whether the game is hiding it from addons. Forever hides every
+buff from addons in combat, so there the game draws the icon itself: the addon
+puts one of the game's own aura frames on every wedge and has it show only your
+Mending. A single charge left shows without a number.
 
 You can drag it in combat too. The game won't let it follow the cursor then, so
 faint discs show where it will go, and it moves when you let go. Turn this off
