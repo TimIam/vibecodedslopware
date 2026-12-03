@@ -257,7 +257,10 @@ local function Build(content)
 	y = y - 30
 	Check(content, 16, y, "Show your Prayer of Mending, with its charges, on whoever has it",
 		function() return ns.db.mendingIcon end, function(v) ns.db.mendingIcon = v end)
-	y = y - 40
+	y = y - 34
+	Label(content, "Prayer of Mending color", 46, y - 4)
+	Swatch(content, 16, y, function() return ns.db.mendingColor end, function(c) ns.db.mendingColor = c end)
+	y = y - 42
 
 	Heading(content, "Mouseover Healing", y)
 	y = y - 28
