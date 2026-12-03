@@ -248,6 +248,11 @@ window.SLOPWARE = {
      "n": 11,
      "date": "2026-12-02T19:08:41-07:00",
      "note": "Prayer of Mending icon"
+    },
+    {
+     "n": 12,
+     "date": "2026-12-03T15:02:16-07:00",
+     "note": "Prayer of Mending shows in combat"
     }
    ]
   },
@@ -2332,16 +2337,16 @@ window.SLOPWARE = {
   },
   "the-endgame-is-me-soundtrack": {
    "visits": 0,
-   "prompts": 6,
-   "tokens": 832343,
+   "prompts": 7,
+   "tokens": 844182,
    "sharedWith": null,
    "versions": [
     {
      "n": 1,
      "date": "2026-12-03T11:23:47-07:00",
      "note": "16-bit Soundtrack page",
-     "prompts": 6,
-     "tokens": 832343
+     "prompts": 7,
+     "tokens": 844182
     }
    ]
   },
