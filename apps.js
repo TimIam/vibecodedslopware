@@ -243,6 +243,11 @@ window.SLOPWARE = {
      "n": 10,
      "date": "2026-12-02T02:49:26Z",
      "note": "1.3.1, updated for retail 12.1.7 (Interface 120107)"
+    },
+    {
+     "n": 11,
+     "date": "2026-12-02T19:08:41-07:00",
+     "note": "Prayer of Mending icon"
     }
    ]
   },
@@ -2306,6 +2311,13 @@ window.SLOPWARE = {
      "n": 33,
      "date": "2026-12-01T14:30:26-07:00",
      "note": "Loadout button on the death screen, Xbox-style shoulder labels",
+     "prompts": 0,
+     "tokens": 0
+    },
+    {
+     "n": 34,
+     "date": "2026-12-03T10:03:53-07:00",
+     "note": "16-bit score, rated and placed by mood, plus a saved SFX library",
      "prompts": 0,
      "tokens": 0
     }
