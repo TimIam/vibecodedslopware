@@ -83,6 +83,7 @@ local DEFAULTS = {
 	moveInCombat = true, -- dragging in combat moves the pies where you let go
 	auraPopup = true, -- hovering a wedge lists what you can dispel and your heals over time
 	rangeFade = true, -- grays out the wedges of members too far away to heal
+	mendingIcon = true, -- marks the member your Prayer of Mending is on
 	roleIcons = true,
 	dispelGlow = true,
 	lowFill = Hex("770000"),

@@ -26,6 +26,7 @@ local DISK_FILL = 128 / 126
 local ROLE_GLOW_SCALE = 2.3 -- the halo's width as a multiple of the symbol's
 local ROLE_TIMER_SIZE, ROLE_TIMER_MIN = 0.085, 9 -- share of the pie's diameter, and a floor that stays readable
 local ROLE_DISTANCE, ROLE_SIZE = 0.62, 0.15 -- shares of the radius and the diameter; a 72 degree wedge balances at 0.62
+local MENDING_DISTANCE, MENDING_SIZE = 0.86, 0.1 -- the Prayer of Mending icon sits out by the rim, past the role symbol
 local PIE_GAP = 0.1 -- space between group pies, as a share of a pie's size
 local NARROW_SPOKE_FROM = 0.12 -- a raid pie's spokes start this share of the radius out, so the center isn't solid metal
 
@@ -229,7 +230,15 @@ local function NewSlot(pie, i)
 		roleGlow = NewTexture(pie, colorLayer, "OVERLAY", -1, "role_glow"),
 		roleTimer = colorLayer:CreateFontString(nil, "OVERLAY"),
 		roleMinutes = colorLayer:CreateFontString(nil, "OVERLAY"), -- takes over from the seconds on long debuffs
+		-- Your Prayer of Mending, with its charges left, on whoever has it now.
+		mending = colorLayer:CreateTexture(nil, "OVERLAY", nil, 3),
+		mendingCount = colorLayer:CreateFontString(nil, "OVERLAY"),
 	}
+	slot.mending:SetAlpha(0)
+	slot.mendingCount:SetDrawLayer("OVERLAY", 4)
+	slot.mendingCount:SetFont(STANDARD_TEXT_FONT, ROLE_TIMER_MIN, "OUTLINE")
+	slot.mendingCount:SetTextColor(1, 1, 1)
+	slot.mendingCount:SetAlpha(0)
 	slot.range:SetVertexColor(ns.RANGE_COLOR[1], ns.RANGE_COLOR[2], ns.RANGE_COLOR[3])
 	slot.range:SetAlpha(0)
 	for _, text in ipairs({ slot.roleTimer, slot.roleMinutes }) do
@@ -706,6 +715,9 @@ local function PlaceRole(slot)
 	for _, part in ipairs({ slot.role, slot.roleTint, slot.roleGlow, slot.roleTimer, slot.roleMinutes }) do
 		part:SetPoint("CENTER", pie.root, "CENTER", x, y)
 	end
+	local out = PieSize(pie) / 2 * MENDING_DISTANCE
+	slot.mending:SetPoint("CENTER", pie.root, "CENTER", math.sin(theta) * out, math.cos(theta) * out)
+	slot.mendingCount:SetPoint("BOTTOMRIGHT", slot.mending, "BOTTOMRIGHT", 2, -2)
 end
 
 -- Returns whether anything moved. The client often reports a scale or display change at login that
@@ -786,6 +798,8 @@ local function LayoutPie(pie, px)
 		slot.roleGlow:SetSize(symbol * ROLE_GLOW_SCALE, symbol * ROLE_GLOW_SCALE)
 		slot.roleTimer:SetFont(STANDARD_TEXT_FONT, timerFont, "OUTLINE")
 		slot.roleMinutes:SetFont(STANDARD_TEXT_FONT, timerFont, "OUTLINE")
+		slot.mending:SetSize(size * MENDING_SIZE * RoleScale(pie), size * MENDING_SIZE * RoleScale(pie))
+		slot.mendingCount:SetFont(STANDARD_TEXT_FONT, math.max(ROLE_TIMER_MIN, timerFont * 0.75), "OUTLINE")
 		PlaceRole(slot)
 	end
 	return true
@@ -954,6 +968,19 @@ function ns.SetDispel(slot, r, g, b, glow, seconds, secondsAlpha, minutes, minut
 	slot.roleTimer:SetAlpha(secondsAlpha)
 	slot.roleMinutes:SetFormattedText("%.0fm", minutes)
 	slot.roleMinutes:SetAlpha(minutesAlpha)
+end
+
+-- icon and charges may be secret: the texture and the font string take them as they are.
+function ns.SetMending(slot, icon, charges)
+	slot.mending:SetTexture(icon)
+	slot.mending:SetAlpha(1)
+	slot.mendingCount:SetText(charges)
+	slot.mendingCount:SetAlpha(1)
+end
+
+function ns.ClearMending(slot)
+	slot.mending:SetAlpha(0)
+	slot.mendingCount:SetAlpha(0)
 end
 
 function ns.ClearDispel(slot)

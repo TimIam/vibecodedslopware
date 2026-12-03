@@ -327,6 +327,84 @@ local function ApplyRange(slot, state)
 	end
 end
 
+-- Prayer of Mending: the buff it leaves on whoever holds it, then the spell, every rank from TBC
+-- to Wrath. Only the first one this client knows is needed, for the name.
+local MENDING_IDS = { 41635, 48110, 48111, 33076, 48112, 48113 }
+local MENDING_ICON = "Interface\\Icons\\Spell_Holy_PrayerOfMendingtga"
+local MENDING_FILTER = "HELPFUL|PLAYER" -- yours only, not another priest's
+local mendingName
+
+local function SpellName(id)
+	local name
+	if C_Spell and C_Spell.GetSpellName then
+		name = C_Spell.GetSpellName(id)
+	elseif GetSpellInfo then
+		name = GetSpellInfo(id)
+	end
+	return Plain(name)
+end
+
+local function MendingName()
+	if not mendingName then
+		for _, id in ipairs(MENDING_IDS) do
+			mendingName = SpellName(id)
+			if mendingName then break end
+		end
+	end
+	return mendingName or "Prayer of Mending"
+end
+
+-- The game hands addons an aura looked up by name or spell only when it isn't hiding that spell,
+-- so a hidden answer, or a call that fails, reads as not found. By spell ID the lookup can't be
+-- limited to your own, so it counts only when the game plainly says you cast it.
+local function FindMending(unit)
+	local ok, aura = pcall(C_UnitAuras.GetAuraDataBySpellName, unit, MendingName(), MENDING_FILTER)
+	if ok and Plain(aura) then return aura end
+	if not C_UnitAuras.GetUnitAuraBySpellID then return nil end
+	for _, id in ipairs(MENDING_IDS) do
+		local okID, byID = pcall(C_UnitAuras.GetUnitAuraBySpellID, unit, id)
+		byID = okID and Plain(byID)
+		if byID and Plain(byID.isFromPlayerOrPlayerPet) == true then return byID end
+	end
+	return nil
+end
+
+-- The charges as text: the game's own count string when the aura's ID is readable, otherwise the
+-- raw count, which may be hidden but still prints.
+local function MendingCharges(unit, aura)
+	local id = Plain(aura.auraInstanceID)
+	if id and C_UnitAuras.GetAuraApplicationDisplayCount then
+		local ok, text = pcall(C_UnitAuras.GetAuraApplicationDisplayCount, unit, id, 1)
+		if ok then return text end
+	end
+	local n = aura.applications
+	if issecretvalue and issecretvalue(n) then return n end
+	if type(n) == "number" and n > 0 then return n end
+	return ""
+end
+
+local function MendingIcon(aura)
+	local icon = aura.icon
+	if issecretvalue and issecretvalue(icon) then return icon end
+	return icon or MENDING_ICON
+end
+
+local function ApplyMending(slot)
+	local state = slot.state
+	if not ns.db.mendingIcon or state == "empty" or state == "offline" or state == "dead" then
+		ns.ClearMending(slot)
+	elseif slot.demo then
+		if slot.demo.mending then ns.SetMending(slot, MENDING_ICON, slot.demo.mending) else ns.ClearMending(slot) end
+	else
+		local aura = slot.unit and FindMending(slot.unit)
+		if aura then
+			ns.SetMending(slot, MendingIcon(aura), MendingCharges(slot.unit, aura))
+		else
+			ns.ClearMending(slot)
+		end
+	end
+end
+
 -- Works out the wedge's state and shape from facts the game gives as plain values.
 local function ReadMember(slot)
 	if slot.demo then
@@ -354,6 +432,7 @@ end
 local function RefreshSlot(slot)
 	local state, class, powerToken, hasPet = ReadMember(slot)
 	slot.class, slot.powerToken = class, powerToken
+	slot.state = state
 
 	if state == "empty" then
 		slot.low = false
@@ -362,6 +441,7 @@ local function RefreshSlot(slot)
 		ApplyRole(slot)
 		ApplyDispel(slot)
 		ApplyRange(slot, state)
+		ApplyMending(slot)
 		return
 	end
 
@@ -399,6 +479,7 @@ local function RefreshSlot(slot)
 	ApplyRole(slot)
 	ApplyDispel(slot)
 	ApplyRange(slot, state)
+	ApplyMending(slot)
 end
 
 local function RefreshAll()
@@ -649,6 +730,19 @@ function ns.StepDemo(now)
 			d.rez = d.state == "dead" and now % 8 < 4 -- the angel comes and goes in the preview
 		end
 	end
+	-- The preview's Prayer of Mending hops to the next living member every 3 seconds, a charge
+	-- fewer each time, then starts again at 5.
+	local living = {}
+	for _, slot in ipairs(ns.slots) do
+		if slot.demo then
+			slot.demo.mending = nil
+			if slot.demo.state == "live" then living[#living + 1] = slot.demo end
+		end
+	end
+	if #living > 0 then
+		local hop = math.floor(now / 3)
+		living[hop % #living + 1].mending = 5 - hop % 5
+	end
 	RefreshAll()
 end
 
@@ -794,6 +888,7 @@ for _, name in ipairs({
 	"PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_LOGOUT",
 	"UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER_FREQUENT", "UNIT_MAXPOWER", "UNIT_ABSORB_AMOUNT_CHANGED", "UNIT_HEAL_PREDICTION", "PLAYER_TARGET_CHANGED",
 	"UNIT_DISPLAYPOWER", "UNIT_PET", "UNIT_CONNECTION", "UPDATE_BINDINGS", "INCOMING_RESURRECT_CHANGED",
+	"UNIT_AURA",
 }) do
 	events:RegisterEvent(name)
 end
@@ -859,6 +954,10 @@ events:SetScript("OnEvent", function(_, event, arg1)
 	elseif event == "INCOMING_RESURRECT_CHANGED" then
 		local slot, isPet = SlotFor(arg1)
 		if slot and not isPet then ApplyRole(slot) end
+	elseif event == "UNIT_AURA" then
+		-- A Prayer of Mending jump shows at once instead of on the next poll.
+		local slot, isPet = SlotFor(arg1)
+		if slot and not isPet then ApplyMending(slot) end
 	elseif event == "PLAYER_TARGET_CHANGED" then
 		for _, slot in ipairs(ns.slots) do ApplyTarget(slot) end
 	elseif event == "UNIT_ABSORB_AMOUNT_CHANGED" then
@@ -952,6 +1051,45 @@ local function ReportDebuffs()
 end
 ns.ReportDebuffs = ReportDebuffs
 
+-- ---- /php mending ------------------------------------------------------------------------------
+
+-- Whether the game lets addons see Prayer of Mending, and what each lookup finds on each member.
+-- Worth running in and out of combat: the game can hide auras in combat only.
+local function ReportMending()
+	local say = function(text) print("Heal Pie: " .. text) end
+	local name = MendingName()
+	say("looking for your " .. name .. (mendingName and "" or " (not in this client's spell list)") ..
+		(InCombatLockdown() and ", in combat." or ", out of combat."))
+	if C_Secrets and C_Secrets.ShouldSpellAuraBeSecret then
+		for _, id in ipairs(MENDING_IDS) do
+			if SpellName(id) then
+				local ok, secret = pcall(C_Secrets.ShouldSpellAuraBeSecret, id)
+				local answer = Plain(secret)
+				local text = not ok and ("couldn't check: " .. tostring(secret))
+					or answer == true and "the game hides it from addons"
+					or answer == false and "addons can see it"
+					or "the game won't say"
+				say("spell " .. id .. ": " .. text .. ".")
+			end
+		end
+	end
+	local any = false
+	for _, slot in ipairs(ns.slots) do
+		local unit = slot.unit
+		if unit and Plain(UnitExists(unit)) then
+			any = true
+			local ok, byName = pcall(C_UnitAuras.GetAuraDataBySpellName, unit, name, MENDING_FILTER)
+			local found = not ok and ("error: " .. tostring(byName))
+				or issecretvalue and issecretvalue(byName) and "hidden"
+				or byName and "yours is here"
+				or "not here"
+			local who = Plain(UnitName(unit)) or unit
+			say(who .. " (" .. unit .. "): " .. found .. (FindMending(unit) and ", icon shown" or ""))
+		end
+	end
+	if not any then say("nobody to check; join a group first.") end
+end
+
 SLASH_PARTYHEALTHPIE1 = "/php"
 SLASH_PARTYHEALTHPIE2 = "/healthpie"
 SlashCmdList.PARTYHEALTHPIE = function(input)
@@ -963,6 +1101,8 @@ SlashCmdList.PARTYHEALTHPIE = function(input)
 		ReportDebuffs()
 	elseif input:lower():match("^%s*popup") then
 		ns.ReportPopup()
+	elseif input:lower():match("^%s*mend") then
+		ReportMending()
 	else
 		ns.OpenOptions()
 	end

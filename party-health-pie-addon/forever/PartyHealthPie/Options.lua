@@ -254,6 +254,9 @@ local function Build(content)
 	y = y - 30
 	Check(content, 16, y, "Color and glow it, with a timer, for debuffs you can dispel",
 		function() return ns.db.dispelGlow end, function(v) ns.db.dispelGlow = v end)
+	y = y - 30
+	Check(content, 16, y, "Show your Prayer of Mending, with its charges, on whoever has it",
+		function() return ns.db.mendingIcon end, function(v) ns.db.mendingIcon = v end)
 	y = y - 40
 
 	Heading(content, "Mouseover Healing", y)
