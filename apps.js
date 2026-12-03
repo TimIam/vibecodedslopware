@@ -2320,6 +2320,28 @@ window.SLOPWARE = {
      "note": "16-bit score, rated and placed by mood, plus a saved SFX library",
      "prompts": 0,
      "tokens": 0
+    },
+    {
+     "n": 35,
+     "date": "2026-12-03T11:23:46-07:00",
+     "note": "cello score is the default again, 16-bit score is a choice in Controls",
+     "prompts": 0,
+     "tokens": 0
+    }
+   ]
+  },
+  "the-endgame-is-me-soundtrack": {
+   "visits": 0,
+   "prompts": 6,
+   "tokens": 832343,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-03T11:23:47-07:00",
+     "note": "16-bit Soundtrack page",
+     "prompts": 6,
+     "tokens": 832343
     }
    ]
   },
