@@ -1,7 +1,8 @@
-// The music player, and the older cello score. The game's music is the 16-bit score in sfc-score.js (ten pieces on
-// the sfc.js chip, rendered in sfc-worker.js), placed by the ratings in sfc-slots.js: title, levels 1 to 7, the secret
-// level and the ending. The cello tracks below (seven fight tracks and a lullaby for chip cello and chip drums) stay
-// in the jukebox. Both are written as data and rendered once into looping AudioBuffers, no audio files.
+// The music player and the game's two scores. The cello score below (seven fight tracks and a lullaby for chip cello
+// and chip drums) is the default. The 16-bit score in sfc-score.js (ten pieces on the sfc.js chip, rendered in
+// sfc-worker.js) is the other choice in Settings, placed by the ratings in sfc-slots.js: title, levels 1 to 7, the
+// secret level and the ending. Every track of both is in the jukebox. Both are written as data and rendered once into
+// looping AudioBuffers, no audio files.
 // Cello render is sample exact: loop + tail is rendered with OfflineAudioContext and the tail is folded back over the head.
 import { SFC_TRACKS } from './sfc-score.js';
 import { SLOTS } from './sfc-slots.js';
@@ -859,16 +860,27 @@ const CELLO = [
   }),
 ];
 
-// the 16-bit score first, each piece carrying the slot the ratings gave it; the cello score after, for the jukebox
+// both scores, each track tagged with its set: the cello score in stage order, then the 16-bit score in the order
+// of the slots its ratings gave it
 const slotOf = id => Object.keys(SLOTS).find(k => SLOTS[k] === id) ?? null;
 const SLOT_ORDER = ['title', '1', '2', '3', '4', '5', '6', '7', 'secret', 'ending', null];
 export const TRACKS = [
+  ...CELLO.map(t => ({ ...t, set: 'cello' })),
   ...SFC_TRACKS.map(t => { const slot = slotOf(t.id); return { ...t, set: '16-bit', slot, stage: /^\d$/.test(slot) ? +slot : 0, ending: slot === 'ending' }; })
     .sort((x, y) => SLOT_ORDER.indexOf(x.slot) - SLOT_ORDER.indexOf(y.slot)),
-  ...CELLO.map(t => ({ ...t, set: 'cello' })),
 ];
-export const ENDING_TRACK = SLOTS.ending;
-const slotTrack = s => TRACKS.find(t => t.id === SLOTS[s ?? 'title']) || TRACKS[0];
+// the score the stage music, the random modes and the ending come from; Settings picks it, cello unless changed
+export const SCORES = ['cello', '16-bit'];
+const DEFAULT_SCORE = 'cello';
+const byId = id => TRACKS.find(t => t.id === id) || null;
+const endingOf = score => score === '16-bit' ? byId(SLOTS.ending) : byId('peace');
+// a stage's track in a score. The 16-bit score has its own title and secret-level pieces; the cello score plays level
+// 1's track on the title and the level's own track in the secret level (level: the map's number, which it shares)
+function stageTrack(score, s, level) {
+  if (score === '16-bit') return byId(SLOTS[s ?? 'title']) || byId(SLOTS[1]);
+  const n = typeof s === 'number' ? s : s === 'secret' ? (level || 1) : 1;
+  return TRACKS.find(t => t.set === 'cello' && t.stage === n) || TRACKS[0];
+}
 
 // ---- the player: renders on demand, crossfades, keeps a small LRU, follows the selection
 const XFADE = 1.0;
@@ -880,33 +892,37 @@ export function createPlayer(store) {
   const load = () => {
     try { const v = store.get(); return VALID.has(v) ? v : 'stage'; } catch { return 'stage'; }
   };
-  let ac = null, out = null, sel = load(), stage = null, combat = false, stopped = false;
+  const loadScore = () => {
+    try { const v = store.getScore?.(); return SCORES.includes(v) ? v : DEFAULT_SCORE; } catch { return DEFAULT_SCORE; }
+  };
+  let ac = null, out = null, sel = load(), score = loadScore(), stage = null, level = null, combat = false, stopped = false;
   let stagePick = null, randomPick = null, randomNext = null, rotateAt = 0, rotateTimer = 0, onSeam = false;
   let current = null, busy = null;
-  let scene = null;   // a track that overrides the selection for a scene (the ending), then hands back
-  const ending = TRACKS.find(t => t.id === ENDING_TRACK);
+  // a track id that overrides the selection for a scene, then hands back; 'ending' is the chosen score's ending
+  let scene = null;
+  const sceneTrack = () => !scene ? null : scene === 'ending' ? endingOf(score) : byId(scene);
   const cache = new Map();   // id -> render, insertion order is recency
   const failed = new Set();
 
   const pickOther = t => {
-    const pool = TRACKS.filter(x => x !== t && !x.ending && x.set === '16-bit');
+    const pool = TRACKS.filter(x => x !== t && !x.ending && x.set === score);
     return pool[Math.floor(Math.random() * pool.length)];
   };
 
   function desired() {
     if (stopped) return null;
-    if (scene) return scene;
-    if (sel === 'stage') return slotTrack(stage);   // 'title', 1 to 7, or 'secret'
+    if (scene) return sceneTrack();
+    if (sel === 'stage') return stageTrack(score, stage, level);   // 'title', 1 to 7, or 'secret'
     if (sel === 'randomStage') return stagePick || (stagePick = pickOther(null));
     if (sel === 'random') return randomPick || (randomPick = pickOther(current && current.track));
-    return TRACKS.find(t => t.id === sel) || null;
+    return byId(sel);
   }
   function prewarmTrack() {
     if (stopped) return null;
     if (scene) return null;
-    if (stage === 7) return ending;   // the castle is the last stage: have the ending ready for when it falls
-    if (sel === 'stage' && (stage === 'title' || stage == null)) return slotTrack(1);
-    if (sel === 'stage' && typeof stage === 'number' && stage < 7) return slotTrack(stage + 1);
+    if (stage === 7) return endingOf(score);   // the castle is the last stage: have the ending ready for when it falls
+    if (sel === 'stage' && (stage === 'title' || stage == null)) return stageTrack(score, 1);
+    if (sel === 'stage' && typeof stage === 'number' && stage < 7) return stageTrack(score, stage + 1);
     if (sel === 'random') return randomNext;
     return null;
   }
@@ -1034,17 +1050,30 @@ export function createPlayer(store) {
   const api = {
     attach(ctx, output) { ac = ctx; out = output; sync(); },
     scene(id) {
-      const t = id ? TRACKS.find(x => x.id === id) || null : null;
-      if (t === scene) return;
-      scene = t;
+      id = id === 'ending' || byId(id) ? id : null;
+      if (id === scene) return;
+      scene = id;
       sync();
     },
-    get sceneId() { return scene ? scene.id : null; },
+    get sceneId() { return sceneTrack()?.id ?? null; },
     kick() { stopped = false; sync(); },
-    // 1 to 7 for the levels, 'title' for the title screen, 'secret' for the Udderly Secret Level
-    setStage(n) {
+    // 1 to 7 for the levels, 'title' for the title screen, 'secret' for the Udderly Secret Level; lvl is the map's
+    // number, which the cello score plays in the secret level
+    setStage(n, lvl) {
       if (n !== 'title' && n !== 'secret') n = Math.max(1, Math.min(7, Math.round(n) || 1));
+      level = typeof n === 'number' ? n : Number.isFinite(lvl) ? lvl : level;
       if (n !== stage) { stage = n; stagePick = pickOther(stagePick); }
+      stopped = false;
+      sync();
+    },
+    // which score plays: 'cello' or '16-bit'. A single track picked in the jukebox stays picked
+    get score() { return score; },
+    setScore(v) {
+      if (!SCORES.includes(v) || v === score) return;
+      score = v;
+      try { store.setScore?.(v); } catch {}
+      stagePick = null;
+      if (sel === 'random') { clearTimeout(rotateTimer); randomPick = pickOther(current && current.track); randomNext = null; rotateAt = 0; }
       stopped = false;
       sync();
     },

@@ -176,9 +176,10 @@ export function createMenu({ audio, title, actions, saves, appearance, clearBest
     { v: 'stage', name: 'Each stage its own', note: '' },
     { v: 'randomStage', name: 'Random per stage', note: '' },
     { v: 'random', name: 'Random', note: '' },
-    // the endings' music only once the castle has fallen (New Game+ is open); the 16-bit score, then the old cello one
+    // every track of both scores, the chosen score's first; the endings only once the castle has fallen (New Game+ is open)
     ...audio.tracks.filter(t => !t.ending || saves.plus() || audio.selection === t.id)
-      .map(t => ({ v: t.id, name: t.name, note: `${t.set === 'cello' ? 'cello · ' : ''}${t.seconds | 0} s` })),
+      .sort((a, b) => (a.set !== audio.score) - (b.set !== audio.score))
+      .map(t => ({ v: t.id, name: t.name, note: `${t.set} · ${t.seconds | 0} s` })),
   ];
   function drawPick() {
     const now = audio.selection, c = CHOICES();
@@ -210,6 +211,10 @@ export function createMenu({ audio, title, actions, saves, appearance, clearBest
   });
   document.addEventListener('pointerdown', e => { if (!e.target.closest('#musicPick')) closePick(); });
 
+  // which score the stage music, the random modes and the ending come from
+  const scoreRadios = [...document.querySelectorAll('#scorePick input[name=score]')];
+  for (const r of scoreRadios) r.addEventListener('change', () => { if (!r.checked) return; audio.setScore(r.value); audio.play('menuMove'); drawPick(); });
+
   // ------------------------------------------------------------------------------------------------ settings
 
   const shake = $('setShake'), forget = $('setForget');
@@ -218,6 +223,7 @@ export function createMenu({ audio, title, actions, saves, appearance, clearBest
       $(vol).value = audio.level(k); paintSlider($(vol));
       $(mute).checked = audio.isMuted(k);
     }
+    for (const r of scoreRadios) r.checked = r.value === audio.score;
     drawPick();
     shake.checked = !calm.get();
     forget.querySelector('.lbl').textContent = forgetArmed ? 'Really forget it?' : 'Forget best shift';

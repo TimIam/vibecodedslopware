@@ -8,7 +8,10 @@ const LS = {
 
 export function createAudio() {
   let ac = null, master, shaper, sfx, mus, noiseBuf, retryOff = null;
-  const player = createPlayer({ get: () => LS.get('bosshours.music'), set: v => LS.set('bosshours.music', v) });
+  const player = createPlayer({
+    get: () => LS.get('bosshours.music'), set: v => LS.set('bosshours.music', v),
+    getScore: () => LS.get('bosshours.score'), setScore: v => LS.set('bosshours.score', v),
+  });
   // the old single mute key counts as both on first load
   const oldMuted = LS.get('bosshours.muted') === '1';
   const readMute = k => { const v = LS.get(k); return v === null ? oldMuted : v === '1'; };
@@ -230,11 +233,13 @@ export function createAudio() {
       player.kick();
     },
     play(name) { if (!ac || mute.sfx || levels.sfx <= 0) return; const f = SFX[name]; if (f) f(); },
-    setStage: n => player.setStage(n),   // 1 to 7, 'title' or 'secret'
+    setStage: (n, level) => player.setStage(n, level),   // 1 to 7, 'title' or 'secret'; level: the map's number
     setCombat: on => player.setCombat(on),
     tracks,
     get selection() { return player.selection; },
     select: v => player.select(v),
+    get score() { return player.score; },   // 'cello' or '16-bit'
+    setScore: v => player.setScore(v),
     get nowPlaying() { const t = player.nowPlaying; return t ? tracks.find(x => x.id === t.id) : null; },
     stopMusic() { player.stop(); },
     level: k => levels[k],

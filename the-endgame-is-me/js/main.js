@@ -5,7 +5,7 @@ import { createGame, step, nextMap, W, H, ABILITIES, abilityOffer, buyAbility, u
 import { createRenderer, setCalm } from './render.js';
 import { ICONS, PAL, drawText } from './art.js';
 import { createAudio } from './audio.js';
-import { setScene, ENDING_TRACK } from './music.js';
+import { setScene } from './music.js';
 import { createTitle } from './title.js';
 import { createMenu } from './menu.js';
 import { createAttract } from './attract.js';
@@ -120,8 +120,8 @@ const menu = createMenu({
     set(on) { calm = on; setCalm(on); title.calm = on; try { localStorage.setItem('bosshours.calm', on ? '1' : '0'); } catch {} },
   },
 });
-// the music slot for where a game is: its level, or the secret level's own track
-const stageOf = run => run.map.level?.secret ? 'secret' : run.map.n;
+// the music for where a game is: its level, or the secret level (which keeps its level's number for the cello score)
+const stageMusic = run => audio.setStage(run.map.level?.secret ? 'secret' : run.map.n, run.map.n);
 audio.setStage('title');
 
 // debug.js stops the level and inspects it; this is all it needs from the page
@@ -132,7 +132,7 @@ const debug = createDebug({
     can: () => (mode === 'play' || mode === 'paused') && !menu.open,
     freeze() { const was = mode; if (mode === 'play') pause(); $('paused').hidden = true; return was; },
     thaw(was) { if (was === 'play') resume(); else { $('paused').hidden = false; $('resume').focus({ preventScroll: true }); } },
-    jump(n) { jumpToLevel(g, n); R.reset(); audio.setStage(stageOf(g)); },
+    jump(n) { jumpToLevel(g, n); R.reset(); stageMusic(g); },
     store(t, back) { openStore({ tab: t, debug: { back } }); },
     closeStore: () => closeStore(),
     get storeOpen() { return mode === 'store'; },
@@ -255,7 +255,7 @@ function start(next) {
   acc = 0;
   mode = 'play';
   for (const id of ['title', 'over', 'paused', 'store', 'won', 'panel']) $(id).hidden = true;
-  audio.setStage(stageOf(g));
+  stageMusic(g);
   canvas.focus();
 }
 // a new run, or New Game+ when handed the build carried over from a win; either way it is saved from the first step
@@ -366,7 +366,7 @@ function gameWon() {
   clearSave();
   unlockPlus(g);
   audio.setCombat(false);
-  setScene(ENDING_TRACK);   // the walk home and the card after it get their own lullaby, whatever the jukebox says
+  setScene('ending');   // the walk home and the card after it get their own lullaby, whatever the jukebox says
   audio.setStage(1);   // back in the Clearing, so its tune is next once the lullaby hands back
   mode = 'ending';
   ending = createEnding(g.look);
@@ -478,7 +478,7 @@ function closeStore() {
   nextMap(g);
   R.reset();
   mode = 'play';
-  audio.setStage(stageOf(g));
+  stageMusic(g);
   writeSave(g);
   last = performance.now();
   canvas.focus();
@@ -780,7 +780,7 @@ function drain() {
     if (e === 'over') gameOver();
     else if (e === 'store') openStore();
     else if (e === 'won') gameWon();
-    else if (e === 'stage') { audio.setStage(stageOf(g)); R.reset(); writeSave(g); }   // a level changed without the Hoard (the secret level's way in and out)
+    else if (e === 'stage') { stageMusic(g); R.reset(); writeSave(g); }   // a level changed without the Hoard (the secret level's way in and out)
     else if (e === 'cowunlock') { unlockCow(); achieve(g, 'MOO'); }
     else audio.play(e);
   }
@@ -948,6 +948,6 @@ if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) {
       return { t: g.t, score: Math.round(g.score), hp: Math.round(g.boss.hp), units: g.units.length, mult: g.mult };
     },
     world: () => import('./world.js'),
-    level: async n => { (await import('./world.js')).jumpToLevel(g, n); R.reset(); audio.setStage(stageOf(g)); paint(); return g.map.name; },
+    level: async n => { (await import('./world.js')).jumpToLevel(g, n); R.reset(); stageMusic(g); paint(); return g.map.name; },
   };
 }
