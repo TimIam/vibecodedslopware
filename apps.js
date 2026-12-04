@@ -253,6 +253,11 @@ window.SLOPWARE = {
      "n": 12,
      "date": "2026-12-03T15:02:16-07:00",
      "note": "Prayer of Mending shows in combat"
+    },
+    {
+     "n": 13,
+     "date": "2026-12-04T07:04:33-07:00",
+     "note": "Prayer of Mending icon shows in combat"
     }
    ]
   },
