@@ -182,6 +182,31 @@ function ns.Progress(d, log, w)
   return done, #d.list, reals, unsure
 end
 
+-- The most Reals a day can pay: every listed boss's count, plus bosses learned since, and how many listed bosses
+-- are still unconfirmed (counted as 0, so the true most is higher)
+function ns.DailyMax(learned)
+  local total, unsure = 0, 0
+  for _, d in ipairs(ns.DUNGEONS) do
+    for _, b in ipairs(d.bosses) do
+      if b[2] then total = total + b[2] else unsure = unsure + 1 end
+    end
+  end
+  for _, place in pairs(learned or {}) do
+    for _, b in pairs(place.bosses or {}) do total = total + (tonumber(b.n) or 0) end
+  end
+  return total, unsure
+end
+
+-- Reals got in the window up to and including entry e, so two quick drops each get their own running total
+function ns.TotalThrough(log, w, e)
+  local total = 0
+  for _, x in ipairs(log) do
+    if x.t >= w.from and x.t < w.to then total = total + (x.n or 0) end
+    if x == e then break end
+  end
+  return total
+end
+
 -- Drop entries older than keepDays
 function ns.Prune(log, now, keepDays)
   local cut, keep = now - keepDays * DAY, {}
@@ -215,6 +240,30 @@ end
 
 function ns.Plural(n, one, many)
   return n .. " " .. (n == 1 and one or (many or one .. "s"))
+end
+
+ns.GROUP_TAG = "[Keep It Real addon]"
+
+-- The line your party or raid sees when you pick up Reals. It names the addon so others can find it.
+-- e: the log entry; today: Reals got this window through e; max, unsure: from DailyMax; w: the window
+function ns.GroupLine(e, today, max, unsure, w, now)
+  local n = e.n or 0
+  local from = ""
+  if e.kind == "quest" then
+    from = (e.b and e.b ~= "A quest") and (" from the quest " .. e.b) or " from a quest"
+  elseif e.kind == "boss" or e.kind == nil then
+    if e.b and e.b ~= "Unknown boss" then from = " from " .. e.b .. (e.i and (" (" .. e.i .. ")") or "")
+    elseif e.i then from = " in " .. e.i end
+  end
+  local day = ("%s: %d of %d%s possible."):format(w.rolling and "Last 24h" or "Today", today, max, unsure > 0 and "+" or "")
+  local reset = w.rolling and "Each boss pays again 24h after it is looted."
+    or ("Daily reset in %s."):format(ns.Duration(w.nextReset - now))
+  local msg = ("%s Picked up %s%s. %s %s"):format(ns.GROUP_TAG,
+    ns.Plural(n, ns.CURRENCY_NAME, ns.CURRENCY_NAME .. "s"), from, day, reset)
+  -- chat refuses a bare "|" and anything past 255 bytes (cut on a whole UTF-8 character)
+  msg = msg:gsub("|", "/")
+  if #msg > 255 then msg = msg:sub(1, 255):gsub("[\192-\255][\128-\191]*$", "") end
+  return msg
 end
 
 -- The creature ID inside a creature GUID ("Creature-0-1-2-3-12345-0000ABCDEF" -> 12345)

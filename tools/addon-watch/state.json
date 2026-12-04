@@ -466,7 +466,9 @@
     "C_Timer.NewTicker": "86f32cdb5d80",
     "event:PLAYER_LEVEL_UP": "46d86a8c6c3a",
     "event:PLAYER_TARGET_CHANGED": "82b988fa4acd",
-    "event:UPDATE_MOUSEOVER_UNIT": "f08f3ded65d2"
+    "event:UPDATE_MOUSEOVER_UNIT": "f08f3ded65d2",
+    "C_ChatInfo.SendChatMessage": "be8b910a508e",
+    "event:PLAYER_REGEN_ENABLED": "15be2293cd1b"
    }
   },
   "whelp": {
@@ -557,12 +559,21 @@
    ]
   },
   "keepitreal": {
-   "version": "1.0.0",
-   "at": "2026-11-29T13:39:29.322Z",
+   "version": "1.1.0",
+   "at": "2026-12-04T16:29:28.709Z",
    "for": [
-    "first release, by hand"
+    "released by hand: tells the party or raid when you pick up Reals"
    ]
   }
  },
- "pendingCurseforge": []
+ "pendingCurseforge": [
+  {
+   "addon": "keepitreal",
+   "client": "forever",
+   "file": "KeepItReal-1.1.0.zip",
+   "gameVersion": "1.60.1",
+   "why": "released by hand: tells the party or raid when you pick up Reals",
+   "changelog": "**1.1.0**\n\n- In a party, raid or dungeon finder group, each time you pick up Tarnished Undermine Reals Keep It Real tells the group who paid, how many you have today out of the most a day can pay, and when the daily reset is. For example: `[Keep It Real addon] Picked up 1 Tarnished Undermine Real from Lord Incendius (Blackrock Depths). Today: 5 of 86+ possible. Daily reset in 6h 12m.`\n- \"Possible\" counts every listed boss for one day, plus any boss the addon learns. The \"+\" means some counts are still unconfirmed.\n- A boss that pays in pieces gives one line with the full amount, and in combat the line waits until the fight is over.\n- `/reals group off` turns it off. It is on by default."
+  }
+ ]
 }

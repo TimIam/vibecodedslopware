@@ -52,7 +52,7 @@ ns.Where = where
 ---------------------------------------------------------------------------
 -- saved data
 ---------------------------------------------------------------------------
-local DEFAULTS = { mode = "daily", announce = true, minimap = true, minimapAngle = 215, keepDays = 35 }
+local DEFAULTS = { mode = "daily", announce = true, group = true, minimap = true, minimapAngle = 215, keepDays = 35 }
 
 local function initDB()
   KeepItRealDB = type(KeepItRealDB) == "table" and KeepItRealDB or {}
@@ -228,6 +228,49 @@ local function removeEntry(log, e)
   for i = #log, 1, -1 do if log[i] == e then table.remove(log, i) return end end
 end
 
+---------------------------------------------------------------------------
+-- telling your party or raid
+---------------------------------------------------------------------------
+local tells, tellToken = {}, 0  -- entries waiting to be told, newest last
+
+-- The chat your group talks in, or nothing when alone. A dungeon finder group with no home group is INSTANCE_CHAT.
+local function groupChannel()
+  local home, inst = LE_PARTY_CATEGORY_HOME, LE_PARTY_CATEGORY_INSTANCE
+  if inst and safe(IsInGroup, inst) and not (home and safe(IsInGroup, home)) then return "INSTANCE_CHAT" end
+  if safe(IsInRaid) then return "RAID" end
+  if safe(IsInGroup) then return "PARTY" end
+end
+ns.GroupChannel = groupChannel
+
+local function tellGroup()
+  if #tells == 0 then return end
+  local channel = db.opts.group and groupChannel()
+  if not channel then tells = {} return end
+  if safe(InCombatLockdown) then return end -- chat from addons can be blocked in combat: PLAYER_REGEN_ENABLED retries
+  local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
+  local log, w, now = ns.MyLog(), ns.CurrentWindow(), time()
+  local max, unsure = ns.DailyMax(db.learned)
+  for _, e in ipairs(tells) do
+    if (e.n or 0) > 0 then pcall(send, ns.GroupLine(e, ns.TotalThrough(log, w, e), max, unsure, w, now), channel) end
+  end
+  tells = {}
+end
+ns.TellGroup = tellGroup
+
+-- A payment in pieces merges while each piece lands within 5 s of the last (see credit). So every gain holds the
+-- line back, and it goes out 3.5 s after the newest credit (5 s after its gain): one line with the full amount.
+local function holdTell() tellToken = tellToken + 1 end
+
+local function queueTell(entry)
+  if not db.opts.group then return end
+  local have = false
+  for _, e in ipairs(tells) do if e == entry then have = true end end
+  if not have then tells[#tells + 1] = entry end
+  holdTell()
+  local mine = tellToken
+  C_Timer.After(3.5, function() if mine == tellToken then ns.Try(tellGroup) end end)
+end
+
 -- Write down a gain of g.n Reals, made at g.gt, with whatever explains it best
 local function credit(g)
   local log = ns.MyLog()
@@ -240,6 +283,7 @@ local function credit(g)
     and not (lastLoot and lastLoot.gt > lastCredit.gt) then
     lastCredit.entry.n = lastCredit.entry.n + g.n
     lastCredit.gt = g.gt
+    queueTell(lastCredit.entry)
     ns.Redraw()
     return lastCredit.entry
   end
@@ -304,6 +348,7 @@ local function credit(g)
   if have and max and have >= max - 5 then
     say(("%d of %d Reals: you are at the cap. Spend some at Pix Xizzix in Booty Bay, or the next ones are lost."):format(have, max))
   end
+  queueTell(entry)
   ns.Redraw()
   return entry
 end
@@ -312,6 +357,7 @@ ns.Credit = credit
 local function gained(n)
   local g = { gt = GetTime(), t = time(), n = n, target = deadTarget() }
   g.inst, g.map = where()
+  holdTell()
   -- the boss-kill event can land just after the currency: give it a moment
   C_Timer.After(1.5, function() ns.Try(credit, g) end)
 end
@@ -483,13 +529,14 @@ on.INSTANCE_ENCOUNTER_ENGAGE_UNIT = function() for i = 1, 5 do remember("boss" .
 on.NAME_PLATE_UNIT_ADDED = function(unit) if where() then remember(plain(unit)) end end
 on.PLAYER_ENTERING_WORLD = function() C_Timer.After(3, function() ns.Try(sayHere); ns.Redraw() end) end
 on.ZONE_CHANGED_NEW_AREA = on.PLAYER_ENTERING_WORLD
+on.PLAYER_REGEN_ENABLED = function() tellGroup() end
 
 frame:SetScript("OnEvent", function(_, event, ...) ns.Try(on[event], ...) end)
 -- named one by one so tools/addon-watch can see which game events the addon depends on
 for _, event in ipairs({ "ADDON_LOADED", "PLAYER_LOGIN", "PLAYER_LOGOUT", "PLAYER_LEVEL_UP", "CURRENCY_DISPLAY_UPDATE",
   "ENCOUNTER_END", "BOSS_KILL", "LOOT_READY", "LOOT_OPENED", "QUEST_TURNED_IN", "PLAYER_TARGET_CHANGED",
   "UPDATE_MOUSEOVER_UNIT", "INSTANCE_ENCOUNTER_ENGAGE_UNIT", "NAME_PLATE_UNIT_ADDED", "PLAYER_ENTERING_WORLD",
-  "ZONE_CHANGED_NEW_AREA" }) do
+  "ZONE_CHANGED_NEW_AREA", "PLAYER_REGEN_ENABLED" }) do
   assert(on[event], event)
   frame:RegisterEvent(event)
 end
@@ -516,6 +563,7 @@ local HELP = {
   "/reals here - what is looted in the dungeon you are in",
   "/reals mode daily|24h - lockout ends at the daily reset (default) or 24 hours after each loot",
   "/reals announce on|off - chat lines on login, entering a dungeon and each drop",
+  "/reals group on|off - tell your party or raid each time you pick up Reals",
   "/reals minimap - show or hide the minimap button",
   "/reals forget <name> - drop a character you no longer play",
   "/reals errors - the last errors, if any",
@@ -540,6 +588,13 @@ SlashCmdList.KEEPITREAL = function(msg)
     elseif cmd == "announce" then
       db.opts.announce = rest:lower() ~= "off"
       say("Chat lines " .. (db.opts.announce and "on." or "off."))
+    elseif cmd == "group" or cmd == "party" or cmd == "raid" then
+      local v = rest:lower()
+      if v == "on" then db.opts.group = true
+      elseif v == "off" then db.opts.group = false
+      else db.opts.group = not db.opts.group end
+      if not db.opts.group then tells = {} end
+      say(db.opts.group and "Your party or raid hears each time you pick up Reals." or "No more Reals lines in party or raid chat.")
     elseif cmd == "minimap" then
       db.opts.minimap = not db.opts.minimap
       ns.ShowMinimap()

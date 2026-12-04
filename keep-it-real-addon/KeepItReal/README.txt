@@ -1,4 +1,4 @@
-Keep It Real v1.0.0 - a Tarnished Undermine Real tracker for WoW Forever.
+Keep It Real v1.1.0 - a Tarnished Undermine Real tracker for WoW Forever.
 
 Dungeon bosses pay Tarnished Undermine Reals once per day, and it is easy to
 forget which ones you already did. Keep It Real writes down every boss that
@@ -15,6 +15,15 @@ pays you (per character), and shows:
 On login it says in chat where you went yesterday and how long until the
 reset, and on entering a dungeon what is already looted there.
 
+In a party or raid, each time you pick up Reals it tells the group, like:
+
+  [Keep It Real addon] Picked up 1 Tarnished Undermine Real from Lord
+  Incendius (Blackrock Depths). Today: 5 of 86+ possible. Daily reset in
+  6h 12m.
+
+"Possible" is what every listed boss pays in a day ("+" while some counts
+are unconfirmed). Turn it off with /reals group off.
+
 Commands
   /reals                      open or close the window (or click the minimap coin)
   /reals today | yesterday    where your Reals came from, in chat
@@ -22,6 +31,8 @@ Commands
   /reals mode daily | 24h     lockout ends at the daily reset (default), or
                               24 hours after each loot
   /reals announce on | off    the chat lines
+  /reals group on | off       tell your party or raid each time you pick up
+                              Reals (on by default)
   /reals minimap              show or hide the minimap button
   /reals forget <name>        drop a character you no longer play
 

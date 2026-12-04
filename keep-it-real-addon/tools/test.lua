@@ -129,6 +129,21 @@ function UnitClass(u) return "Mage", "MAGE", 8 end
 function UnitLevel() return 60 end
 function GetRealmName() return "Doomhowl" end
 
+-- groups and chat: group is nil (alone), "party", "raid" or "finder" (a dungeon finder group, no home group)
+local group, inCombat, sent = nil, false, {}
+LE_PARTY_CATEGORY_HOME, LE_PARTY_CATEGORY_INSTANCE = 1, 2
+function IsInGroup(cat)
+  if cat == 2 then return group == "finder" end
+  if cat == 1 then return group == "party" or group == "raid" end
+  return group ~= nil
+end
+function IsInRaid() return group == "raid" end
+function InCombatLockdown() return inCombat end
+C_ChatInfo = { SendChatMessage = function(msg, channel)
+  assert(#msg <= 255 and not msg:find("|"), "chat would refuse: " .. msg)
+  sent[#sent + 1] = { msg = msg, channel = channel }
+end }
+
 local loot = {} -- slots: { name, qty, currencyID, { guid, n, guid, n, ... } }
 function GetNumLootItems() return #loot end
 function GetLootSlotInfo(i) local s = loot[i]; return 133784, s[1], s[2], s[3], 1, false end
@@ -289,6 +304,90 @@ check(text:find("Jandice Barov") and text:find("%+1"), "Today tab lists the boss
 clearChat()
 SlashCmdList.KEEPITREAL("here")
 check(said("Scholomance: %d+ of 13 bosses looted today"), "/reals here")
+
+---------------------------------------------------------------------------
+-- telling the party or raid
+---------------------------------------------------------------------------
+advance(5) -- let the last drop's line come due while still alone
+check(#sent == 0, "alone: nothing goes to group chat")
+local base, unsure = ns.DailyMax({})
+check(base == 86 and unsure == 12, "a day pays at most 86 Reals from listed bosses, 12 unconfirmed")
+local max = ns.DailyMax(KeepItRealDB.learned)
+check(max == 88, "learned bosses add to the day's most (the pet paid 2)")
+local function today() local tw = ns.CurrentWindow(); return select(2, ns.Trail(log(), tw.from, tw.to)) end
+
+group = "party"
+advance(200)
+kill("Instructor Malicia", { { 10505, "Instructor Malicia" } })
+pay(1)
+check(#sent == 0, "the group line waits a moment after the drop")
+advance(4)
+local msg = sent[1] and sent[1].msg or ""
+check(#sent == 1 and sent[1].channel == "PARTY", "party: one line in PARTY chat")
+check(msg:find("^%[Keep It Real addon%] Picked up 1 Tarnished Undermine Real from Instructor Malicia %(Scholomance%)%."),
+  "the line names the addon, the Real and the boss")
+check(msg:find(("Today: %d of 88%%+ possible%%."):format(today())), "the line says today's Reals out of the day's most")
+check(msg:find("Daily reset in %d+h %d%dm%.$"), "the line says when the daily reset is")
+print("     " .. msg)
+
+-- a payment in pieces goes out once, with the whole amount
+sent = {}
+advance(200)
+kill("Doctor Theolen Krastinov", { { 11261, "Doctor Theolen Krastinov" } })
+pay(1); advance(1); pay(1); advance(4)
+check(#sent == 1 and sent[1].msg:find("Picked up 2 Tarnished Undermine Reals from Doctor Theolen Krastinov"), "pieces: one line with 2 Reals")
+
+-- raid, dungeon finder
+sent = {}
+group = "raid"
+advance(200)
+kill("Lorekeeper Polkelt", { { 10901, "Lorekeeper Polkelt" } })
+pay(1); advance(4)
+check(#sent == 1 and sent[1].channel == "RAID", "raid: RAID chat")
+sent = {}
+group = "finder"
+advance(200)
+kill("The Ravenian", { { 10507, "The Ravenian" } })
+pay(1); advance(4)
+check(#sent == 1 and sent[1].channel == "INSTANCE_CHAT", "dungeon finder group: INSTANCE_CHAT")
+
+-- in combat it waits for combat to end
+sent = {}
+group = "party"
+inCombat = true
+advance(200)
+kill("Lord Alexei Barov", { { 10504, "Lord Alexei Barov" } })
+pay(1); advance(4)
+check(#sent == 0, "in combat: held back")
+inCombat = false
+fire("PLAYER_REGEN_ENABLED")
+check(#sent == 1 and sent[1].msg:find("Lord Alexei Barov"), "out of combat: sent")
+
+-- switched off
+sent = {}
+clearChat()
+SlashCmdList.KEEPITREAL("group off")
+check(KeepItRealDB.opts.group == false and said("No more Reals lines"), "/reals group off")
+advance(200)
+kill("Lady Illucia Barov", { { 10502, "Lady Illucia Barov" } })
+pay(1); advance(4)
+check(#sent == 0, "group lines off: nothing sent")
+SlashCmdList.KEEPITREAL("group on")
+check(KeepItRealDB.opts.group == true, "/reals group on")
+group = nil
+
+-- the line for other kinds of gain, the 24h mode, and a very long name
+local wd = { from = 0, to = 86400, nextReset = 86400 }
+local function line(e, w) return ns.GroupLine(e, 3, 86, 12, w or wd, 86400 - 3 * 3600 - 300) end
+check(line({ n = 3, kind = "quest", b = "In Demand" }):find("Picked up 3 Tarnished Undermine Reals from the quest In Demand%. Today: 3 of 86%+ possible%. Daily reset in 3h 05m%.$"),
+  "quest line")
+check(line({ n = 1, kind = "quest", b = "A quest" }):find("Real from a quest%."), "quest with no title")
+check(line({ n = 1, kind = "boss", b = "Unknown boss", i = "Scholomance" }):find("Real in Scholomance%."), "unknown boss: where, not who")
+check(line({ n = 1, kind = "other", b = "Other" }):find("Picked up 1 Tarnished Undermine Real%. Today"), "other gain: no source")
+check(ns.GroupLine({ n = 1, kind = "boss", b = "X", i = "Y" }, 2, 86, 0, { rolling = true }, 0)
+  :find("Last 24h: 2 of 86 possible%. Each boss pays again 24h after it is looted%.$"), "24h mode line, no + when all are confirmed")
+local long = line({ n = 1, kind = "quest", b = ("Ä"):rep(200) })
+check(#long <= 255 and not long:find("[\192-\255]$"), "a long line is cut to 255 bytes on a whole character")
 
 ---------------------------------------------------------------------------
 -- quests, other gains, other currencies
