@@ -299,13 +299,21 @@ ns.shownPies = { partyPie }
 for i = 1, GROUP_WEDGES do ns.slots[i] = partyPie.slots[i] end
 local groupPies, raidPie = { partyPie }, nil
 
+-- A raid's pies are made when the raid first needs them, which is after the settings were last
+-- applied, so each is given the border's tint, the target color and the opacities as it is made.
 function ns.GroupPie(n)
-	if not groupPies[n] then groupPies[n] = NewPie("group") end
+	if not groupPies[n] then
+		groupPies[n] = NewPie("group")
+		ns.ApplyLook()
+	end
 	return groupPies[n]
 end
 
 function ns.RaidPie()
-	if not raidPie then raidPie = NewPie("raid") end
+	if not raidPie then
+		raidPie = NewPie("raid")
+		ns.ApplyLook()
+	end
 	return raidPie
 end
 

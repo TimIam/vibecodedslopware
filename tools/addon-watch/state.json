@@ -543,10 +543,10 @@
    ]
   },
   "pie": {
-   "version": "1.3.3",
-   "at": "2026-12-03T22:02:08.814Z",
+   "version": "1.3.4",
+   "at": "2026-12-04T14:04:33.356Z",
    "for": [
-    "released by hand: Prayer of Mending shows in combat"
+    "released by hand: Prayer of Mending icon shows in combat, raid pies take the look settings"
    ]
   },
   "whelp": {

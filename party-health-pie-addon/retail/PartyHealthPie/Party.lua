@@ -469,6 +469,7 @@ end
 -- these are see-through; while buffs are hidden they are the only thing drawn.
 local WATCH_TRIES = 3 -- failures out of combat before it's given up until the roster next changes
 local WATCH_FONT = 9 -- until the pie's layout says what the count's size is
+local WATCH_SIZE = 20 -- the icon's, until the pie's layout says
 local WATCH_SECONDS = 1 -- every wedge is gone over this often even with nothing known to have changed
 local watchers = {} -- slot -> { own = watcher, pet = watcher }
 local watchError, watchCount = nil, 0
@@ -486,12 +487,18 @@ local function MakeWatcher(slot)
 	frame:SetSize(1, 1)
 	w.frame, w.alpha = frame, 0
 	local ids, key = MendingIDs()
+	local size = slot.mending:GetWidth()
+	if not size or size <= 0 then size = WATCH_SIZE end
 	-- The game hands the button over once, here; after that it is closed to addons whenever buffs
-	-- are hidden. It fills the container, so moving and sizing the container is all it needs later.
+	-- are hidden. It sits on the container's middle, so moving the container moves it. It has a
+	-- size of its own: the game lays the container out afresh whenever an aura takes the slot and
+	-- leaves it with no size at all, and an icon stretched over the container would go with it.
 	frame:AddAuraSlot("mending", MENDING_FILTER, {
 		candidateFilters = { includeSpellIDs = ids },
 		initializeFrame = function(button)
-			button:SetAllPoints(frame)
+			button:SetPoint("CENTER", frame, "CENTER", 0, 0)
+			button:SetSize(size, size)
+			w.button, w.size = button, size
 			pcall(button.EnableMouse, button, false) -- the wedge under it is what's hovered and clicked
 			local icon = button:CreateTexture(nil, "OVERLAY")
 			icon:SetAllPoints(button)
@@ -518,15 +525,15 @@ local function AimWatcher(w, slot, unit, onPet, show, fighting)
 	unit = unit or "none"
 	if w.unit ~= unit and pcall(frame.SetUnit, frame, unit) then w.unit = unit end
 	local x, y = ns.MendingSpot(slot, onPet)
-	local size = slot.mending:GetWidth()
-	if size and size > 0 and (w.x ~= x or w.y ~= y or w.size ~= size) then
+	if w.x ~= x or w.y ~= y then
 		local ok = pcall(function()
 			frame:ClearAllPoints()
 			frame:SetPoint("CENTER", slot.pie.root, "CENTER", x, y)
-			frame:SetSize(size, size)
 		end)
-		if ok then w.x, w.y, w.size = x, y, size end
+		if ok then w.x, w.y = x, y end
 	end
+	local size = slot.mending:GetWidth()
+	if size and size > 0 and w.size ~= size and pcall(w.button.SetSize, w.button, size, size) then w.size = size end
 	local font = slot.mendingFont or WATCH_FONT
 	if w.font ~= font and pcall(w.count.SetFont, w.count, STANDARD_TEXT_FONT, font, "OUTLINE") then w.font = font end
 	local c = ns.db.mendingColor
