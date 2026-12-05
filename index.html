@@ -41,6 +41,13 @@ footer{margin-top:48px;color:var(--dim);font-size:13px}
 .sortbar button{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:999px;padding:5px 12px;cursor:pointer}
 .sortbar button:hover{border-color:var(--accent)}
 .sortbar button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--bg)}
+.sortgroup{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.catpick{display:flex;align-items:center;gap:6px;margin-left:auto}
+.catpick select{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:999px;padding:5px 30px 5px 12px;cursor:pointer;appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--dim) 50%),linear-gradient(135deg,var(--dim) 50%,transparent 50%);background-position:right 14px center,right 9px center;background-size:5px 5px;background-repeat:no-repeat}
+.catpick select:hover,.catpick select:focus-visible{border-color:var(--accent)}
+.catpick select.on{border-color:var(--accent);color:var(--accent)}
+.app[hidden]{display:none}
+.cat-empty{color:var(--dim);font-size:14px;margin:8px 0}
 .app{display:grid;grid-template-columns:1fr 154px;gap:12px;align-items:start}
 .vers{display:grid;grid-template-columns:repeat(4,34px);gap:6px;padding-top:4px}
 .vers a{display:grid;place-items:center;width:34px;height:34px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--dim);font-size:11.5px;font-weight:600;text-decoration:none;transition:border-color .15s,color .15s}
@@ -111,11 +118,14 @@ a.card:hover~.star,.star:hover{transform:translateY(-2px)}
       <span><b>The Slop Channel</b><small>Trailers, devlogs and footage of things working when they were prompted. Over on YouTube. Bring your own popcorn.</small></span>
     </a>
   </div>
-  <div class="sortbar" role="group" aria-label="Sort">Sort:
-    <button type="button" data-sort="latest">Latest update</button>
-    <button type="button" data-sort="first">First release</button>
-    <button type="button" data-sort="popular">Popular</button>
-    <button type="button" data-sort="az">A–Z</button>
+  <div class="sortbar">
+    <span class="sortgroup" role="group" aria-label="Sort">Sort:
+      <button type="button" data-sort="latest">Latest update</button>
+      <button type="button" data-sort="first">First release</button>
+      <button type="button" data-sort="popular">Popular</button>
+      <button type="button" data-sort="az">A–Z</button>
+    </span>
+    <label class="catpick">Show <select id="cat"><option value="all">Everything</option></select></label>
   </div>
   <aside class="favs is-empty" aria-label="Favorites">
     <h2>Favorites</h2>
@@ -123,314 +133,314 @@ a.card:hover~.star,.star:hover{transform:translateY(-2px)}
     <ol class="favs-list"></ol>
   </aside>
   <div class="grid">
-    <a class="card" href="/mostly-sword/">
+    <a class="card" href="/mostly-sword/" data-cats="games action multiplayer">
       <div class="icon">⚔️</div>
       <div><h2>Mostly Sword</h2><p>Drag your blade through five torchlit bouts, or invite a friend and put a dent in their afternoon.</p></div>
       <span class="tag">physics · multiplayer · 3D</span>
     </a>
-    <a class="card" href="/bonsai/">
+    <a class="card" href="/bonsai/" data-cats="games idle">
       <div class="icon">🌳</div>
       <div><h2>Desk Bonsai</h2><p>It grows while you're gone. It dies if you forget. Like your real plants.</p></div>
       <span class="tag">game</span>
     </a>
-    <a class="card" href="/bonsai-idle/">
+    <a class="card" href="/bonsai-idle/" data-cats="games idle">
       <div class="icon">🍃</div>
       <div><h2>Bonsai Idle</h2><p>The same tree, but number go up. Harvest clippings, buy upgrades, replant from seed.</p></div>
       <span class="tag">idle</span>
     </a>
-    <a class="card" href="/strange-weather/">
+    <a class="card" href="/strange-weather/" data-cats="games adventure">
       <div class="icon">⛈️</div>
       <div><h2>Strange Weather</h2><p>An EarthBound-ish RPG where the weather takes things personally. Seven towns, three friends, one very lonely sky.</p></div>
       <span class="tag">rpg</span>
     </a>
-    <a class="card" href="/desktop-bag/">
+    <a class="card" href="/desktop-bag/" data-cats="desktop">
       <div class="icon">🛍️</div>
       <div><h2>Desktop Bag</h2><p>A plastic bag drifts across your desktop while you work. Your mouse is the wind. It is, frankly, cinema.</p></div>
       <span class="tag">windows</span>
     </a>
-    <a class="card" href="/party-health-pie/">
+    <a class="card" href="/party-health-pie/" data-cats="wow">
       <div class="icon">🥧</div>
       <div><h2>Heal Pie</h2><p>A World of Warcraft addon for Classic Forever and retail Midnight: your 5-man party as one radial meter, with health, resources, pets, shields, incoming heals, role symbols, dispel timers and mouseover healing.</p></div>
       <span class="tag">wow addon</span>
     </a>
-    <a class="card" href="/olympus-auto-invite/">
+    <a class="card" href="/olympus-auto-invite/" data-cats="wow">
       <div class="icon">🏛️</div>
       <div><h2>Olympus Auto Invite</h2><p>A tiny World of Warcraft addon for Classic Forever: pick a keyword, and anyone who whispers it to you gets a guild invite.</p></div>
       <span class="tag">wow addon</span>
     </a>
-    <a class="card" href="/the-endgame-is-me-wow/">
+    <a class="card" href="/the-endgame-is-me-wow/" data-cats="wow games reverse">
       <div class="icon">🧩</div>
       <div><h2>The Endgame is Me: WoW Addon</h2><p>The reverse boss fight, playable in a window inside World of Warcraft: Classic Forever and retail. Be the raid boss while your real raid does a ready check. Type /endgame.</p></div>
       <span class="tag">wow addon</span>
     </a>
-    <a class="card" href="/whelp/">
+    <a class="card" href="/whelp/" data-cats="wow">
       <div class="icon">⭐</div>
       <div><h2>Whelp</h2><p>A World of Warcraft addon for Classic Forever: five-star reviews for your tanks, healers and DPS. Ratings on tooltips, Consumer Alerts, and a nudge to review the party after every dungeon. Type /whelp.</p></div>
       <span class="tag">wow addon</span>
     </a>
-    <a class="card" href="/psychic/">
+    <a class="card" href="/psychic/" data-cats="toys">
       <div class="icon">🔮</div>
       <div><h2>Madame Haiku</h2><p>Tarot spreads and horoscopes read by a very small language model. The cards are real. The insight is vibes.</p></div>
       <span class="tag">psychic</span>
     </a>
-    <a class="card" href="/antfarm/">
+    <a class="card" href="/antfarm/" data-cats="desktop">
       <div class="icon">🐜</div>
       <div><h2>Ant Farm</h2><p>A photoreal colony across every monitor you own. It starts with one queen. Feed her daughters, tap the glass, watch them dig.</p></div>
       <span class="tag">screensaver</span>
     </a>
-    <a class="card" href="/snowglobe/">
+    <a class="card" href="/snowglobe/" data-cats="desktop">
       <div class="icon">🔮</div>
       <div><h2>Snow Globe</h2><p>Photoreal glass and water on a long shelf across every monitor. Shake them, thump the table, and a little tin train keeps the rounds.</p></div>
       <span class="tag">screensaver</span>
     </a>
-    <a class="card" href="/terrarium/">
+    <a class="card" href="/terrarium/" data-cats="desktop">
       <div class="icon">🦎</div>
       <div><h2>Terrarium</h2><p>One long reptile tank across every monitor. Lizards bask, hunt the crickets you drop in, and bolt when you tap the glass.</p></div>
       <span class="tag">screensaver</span>
     </a>
-    <a class="card" href="/rainwindow/">
+    <a class="card" href="/rainwindow/" data-cats="desktop">
       <div class="icon">🌧️</div>
       <div><h2>Rain Window</h2><p>A rain-streaked window at night across every monitor. Draw in the fog while the traffic and the lightning go by.</p></div>
       <span class="tag">screensaver</span>
     </a>
-    <a class="card" href="/koipond/">
+    <a class="card" href="/koipond/" data-cats="desktop">
       <div class="icon">🐟</div>
       <div><h2>Koi Pond</h2><p>A photoreal koi pond seen from above, across every monitor. Feed them and trail your finger through the water.</p></div>
       <span class="tag">screensaver</span>
     </a>
-    <a class="card" href="/aurora/">
+    <a class="card" href="/aurora/" data-cats="desktop">
       <div class="icon">🌌</div>
       <div><h2>Aurora</h2><p>Northern lights over a frozen lake across every monitor. Release paper lanterns and wish on the meteors.</p></div>
       <span class="tag">screensaver</span>
     </a>
-    <a class="card" href="/desert-chase/">
+    <a class="card" href="/desert-chase/" data-cats="desktop">
       <div class="icon">🌵</div>
       <div><h2>Desert Chase</h2><p>A coyote stalks a roadrunner through a photoreal desert across every monitor, and fails every single time. Real ragdoll physics, six ways to wipe out.</p></div>
       <span class="tag">screensaver</span>
     </a>
-    <a class="card" href="/voyeur/">
+    <a class="card" href="/voyeur/" data-cats="desktop demo">
       <div class="icon">🏙️</div>
       <div><h2>Across the Street (DEMO)</h2><p>A window into eight lives in a brick walk-up, seen from across the street at night. Nobody is scripted: they cook, binge TV, order pizza, take trips and, once in a long while, need an ambulance. A day passes every hour, and the seasons follow the calendar.</p></div>
       <span class="tag">screensaver</span>
     </a>
-    <a class="card" href="/windows-across/">
+    <a class="card" href="/windows-across/" data-cats="desktop">
       <div class="icon">🌆</div>
       <div><h2>Windows Across the Street</h2><p>An eight-story brick walk-up across a wet city street at night: 24 multi-room apartments and 41 residents cooking, sewing, watching TV, and lighting Christmas trees or Hanukkah menorahs—until a delivery van, fire truck, or detective squad rolls up outside. Zero video, four seasons, spaced anti-burn-in drift.</p></div>
       <span class="tag">screensaver</span>
       <span class="sig">Gemini 4 Neon</span>
     </a>
-    <a class="card" href="/across-the-courtyard/">
+    <a class="card" href="/across-the-courtyard/" data-cats="desktop">
       <div class="icon">🪟</div>
       <div><h2>Across the Courtyard</h2><p>Look across a Brooklyn courtyard into twenty apartments on a rainy night. A hundred scenes unfold behind the open curtains, from quiet household routines to a hallway mystery.</p></div>
       <span class="tag">screensaver</span>
       <span class="sig">GPT-6 Codex</span>
     </a>
-    <a class="card" href="/matrix/">
+    <a class="card" href="/matrix/" data-cats="desktop">
       <div class="icon">🟩</div>
       <div><h2>Matrix Rain</h2><p>The digital rain, on every monitor you own. A real screensaver for Windows, a one-click browser one for Mac, Linux and the rest.</p></div>
       <span class="tag">screensaver</span>
     </a>
-    <a class="card" href="/caseodle/">
+    <a class="card" href="/caseodle/" data-cats="games puzzle">
       <div class="icon"><img src="/caseodle/kitty.svg" alt="" width="52" height="52"></div>
       <div><h2>Caseodle</h2><p>A five-letter word game, fan-made for CaseOh's chat. Six guesses, unlimited puzzles. Optional Spooky time adds jump scares with a scream.</p></div>
       <span class="tag">word game</span>
     </a>
-    <a class="card" href="/Claude3d/">
+    <a class="card" href="/Claude3d/" data-cats="toys">
       <div class="icon">🏢</div>
       <div><h2>Agent Office 3D</h2><p>A Claude Code mod: your sessions as a walkable 3D office, your agents at desks, an arcade where a model plays by the rules or not at all, an escape room with a teammate who can't cheat, and a world editor that takes requests in words.</p></div>
       <span class="tag">claude code mod</span>
     </a>
-    <a class="card" href="/mycelium/">
+    <a class="card" href="/mycelium/" data-cats="games strategy">
       <div class="icon">🍄</div>
       <div><h2>Mycelium</h2><p>SimAnt, but you're the fungus. Steer hyphae through pixel soil, out-grow the rival colony, fruit mushrooms and drift spores across the garden one plot at a time.</p></div>
       <span class="tag">colony sim</span>
     </a>
-    <a class="card" href="/hot-cell/">
+    <a class="card" href="/hot-cell/" data-cats="games sim">
       <div class="icon">🧤</div>
       <div><h2>Hot Cell</h2><p>Reach into a plutonium lab glovebox with two rubber gloves. Relay three sealed dummy capsules across the bench and beat your best shift.</p></div>
       <span class="tag">hand sim</span>
     </a>
-    <a class="card" href="/quarterly-rollout/">
+    <a class="card" href="/quarterly-rollout/" data-cats="games action">
       <div class="icon">🪑</div>
       <div><h2>Quarterly Rollout</h2><p>An office-chair action game from Ambivalent Software. Push off, bounce and spin Bea through six floors of coffee spills, polishing robots and meeting invites to rescue the Quarterly Report before five.</p></div>
       <span class="tag">chair action</span>
     </a>
-    <a class="card" href="/bear-run/">
+    <a class="card" href="/bear-run/" data-cats="games action">
       <div class="icon">🐻</div>
       <div><h2>Bear Run</h2><p>A 3D downhill ski run through snowy pines. Thread the flags, spin off the ramps, and keep moving, because around 200 metres a bear wakes up.</p></div>
       <span class="tag">3d game</span>
     </a>
-    <a class="card" href="/roughing-it/">
+    <a class="card" href="/roughing-it/" data-cats="games adventure">
       <div class="icon">🤠</div>
       <div><h2>Roughing It</h2><p>A trail game after Mark Twain's book: ride the 1861 Overland stage with twenty-five pounds of baggage, catch silver fever in Nevada, and talk your way onto a newspaper.</p></div>
       <span class="tag">trail game</span>
     </a>
-    <a class="card" href="/demolition/">
+    <a class="card" href="/demolition/" data-cats="games sim">
       <div class="icon">🔨</div>
       <div><h2>Rack &amp; Ruin</h2><p>A 1.1 MW data hall at real scale, modelled in Blender, and a sledgehammer. A/B power, CRAC cooling, VESDA, inert-gas suppression and a $9,000-a-minute downtime meter all react to what you break. Smash live 480 V gear and the shift ends.</p></div>
       <span class="tag">3d · destruction</span>
     </a>
-    <a class="card" href="/pour-decisions/">
+    <a class="card" href="/pour-decisions/" data-cats="games sim">
       <div class="icon">🍸</div>
       <div><h2>Pour Decisions</h2><p>Tend bar on the Lower East Side. Free-pour 125 real cocktails, card every customer, keep the jukebox going, and cut off the drunks. One regular is a bear who has been to space.</p></div>
       <span class="tag">bartending</span>
     </a>
-    <a class="card" href="/swivel-shift/">
+    <a class="card" href="/swivel-shift/" data-cats="games action">
       <div class="icon">🌀</div>
       <div><h2>Swivel Shift</h2><p>Kick off the walls and scoot your office chair through fifteen floors of a very strange company. A re-skin of the classic fan web port with all-new art, sound, music and story, published with the original author's permission.</p></div>
       <span class="tag">chair action</span>
     </a>
-    <a class="card" href="/timberline/">
+    <a class="card" href="/timberline/" data-cats="games sim">
       <div class="icon">🌲</div>
       <div><h2>Timberline</h2><p>Size up the tree, cut the notch, set the hinge and walk your escape route. Start with an axe behind a cabin, then chainsaws, old-growth fir on a 28° slope, and a harvester. Get the hinge wrong and it barber-chairs.</p></div>
       <span class="tag">felling sim · 3D</span>
     </a>
-    <a class="card" href="/datacenter/">
+    <a class="card" href="/datacenter/" data-cats="games idle strategy">
       <div class="icon">🖥️</div>
       <div><h2>UPTIME</h2><p>Garage to hyperscale. One Craigslist rack and your mother's electricity, then a glowing campus. The 3D hall filling with lit racks is the progress bar; power, cooling and network take turns being the problem.</p></div>
       <span class="tag">idle · 3D</span>
     </a>
-    <a class="card" href="/fell-swoop/">
+    <a class="card" href="/fell-swoop/" data-cats="games sim demo">
       <div class="icon">🪓</div>
       <div><h2>Fell Swoop (DEMO)</h2><p>Chop down pines with a heavy, physical axe. The mouse is your hands: wind up, swing through, yank it back out of the wood. Trees fall toward the side you chop out, so mind where you stand.</p></div>
       <span class="tag">physics chopping · 3D</span>
     </a>
-    <a class="card" href="/peel-out/">
+    <a class="card" href="/peel-out/" data-cats="games sim">
       <div class="icon">🍕</div>
       <div><h2>Peel Out</h2><p>Work a pizza line with one physical hand. Hang the ticket, pound and spin the dough (toss it if you dare), top it by the handful, then peel it into the oven and yank it back. Pull it before it burns. Hire help later.</p></div>
       <span class="tag">hand sim · 3D</span>
     </a>
-    <a class="card" href="/craps/">
+    <a class="card" href="/craps/" data-cats="games demo">
       <div class="icon">🎲</div>
       <div><h2>Craps (DEMO)</h2><p>A full casino craps table. Get your chips down on the felt, set the dice the way the old-timers do, then pick them up with a physical hand and flick them off the back wall. The stickman calls every roll.</p></div>
       <span class="tag">dice · 3D</span>
     </a>
-    <a class="card" href="/safe-water/">
+    <a class="card" href="/safe-water/" data-cats="games puzzle adventure">
       <div class="icon">☄️</div>
       <div><h2>Safe Water</h2><p>A Myst-style puzzle in Mark Twain's country. From his eight-sided study on the night of the comet, step through a stereoscope to steer a steamboat across Hat Island at night, follow a candle through McDougal's Cave, and set Merlin's brass orrery to put out the sun over Camelot.</p></div>
       <span class="tag">puzzle adventure · 3D</span>
     </a>
-    <a class="card" href="/wasteland/">
+    <a class="card" href="/wasteland/" data-cats="games strategy">
       <div class="icon">🏗️</div>
       <div><h2>Wasteland Planning Commission</h2><p>A post-apocalyptic city builder on an old-school isometric grid. Salvage the ruins, recruit security before the raiders and mutants find your tiny settlers, and research your way from scrap shacks to timber, brick and glass, then vinyl siding. Then build a Mobile Settlement Vehicle and send it out to found the next town.</p></div>
       <span class="tag">city builder · pixel isometric</span>
     </a>
-    <a class="card" href="/park-inspector/">
+    <a class="card" href="/park-inspector/" data-cats="games reverse sim">
       <div class="icon">🏷️</div>
       <div><h2>Park Inspector</h2><p>A reverse theme park game: you're the federal ride inspector. Every park is procedurally generated and cut corners somewhere. Examine supports, lap bars and paperwork, run test laps with crash dummies, look it all up in the code book, then approve, cite or red-tag every ride before 5 pm.</p></div>
       <span class="tag">inspection sim · 3D</span>
     </a>
-    <a class="card" href="/dit-happens/">
+    <a class="card" href="/dit-happens/" data-cats="games puzzle">
       <div class="icon">📡</div>
       <div><h2>Dit Happens</h2><p>A Morse code trainer with single-A graphics. Ships signal from the dark and you copy them before they reach the rocks, one new letter at a time. Koch method, Farnsworth spacing, and a telegraph key for sending replies.</p></div>
       <span class="tag">morse trainer · single-A</span>
     </a>
-    <a class="card" href="/arcade/">
+    <a class="card" href="/arcade/" data-cats="games action">
       <div class="icon">🕹️</div>
       <div><h2>VibeArcade</h2><p>Walk around an 8-bit arcade where six machines play themselves, then sit down at one. Land a fish on a snapping line, debug a wall of code with a rubber duck, shoot down your inbox, bulldoze data centers, steer a robot vacuum past the office cats, or arm a gorilla with bananas. Every game keeps a top 10 with three initials.</p></div>
       <span class="tag">arcade · 8-bit</span>
     </a>
-    <a class="card" href="/augmented-treality/">
+    <a class="card" href="/augmented-treality/" data-cats="toys">
       <div class="icon">🎄</div>
       <div><h2>Augmented Treality</h2><p>Build a Christmas tree, then stand it in your living room through your phone's camera. Seven trees from a Fraser fir to a 1962 aluminum one, lights that twinkle and chase, garland, a topper, ornaments you hang with a tap, and presents underneath, all at real size in AR on iPhone and Android.</p></div>
       <span class="tag">AR · 3D · iPhone &amp; Android</span>
     </a>
-    <a class="card" href="/toil-and-trouble/">
+    <a class="card" href="/toil-and-trouble/" data-cats="games action">
       <div class="icon">🧙</div>
       <div><h2>Toil &amp; Trouble</h2><p>A pre-rendered 16-bit side-scroller about witches and cauldrons. Big Mags and quick little Pip tag-team through seven holiday worlds, from Gourd Almighty (Halloween) to Yule Be Sorry (Christmas): 45 stages over rolling hills, haunted manors, fireworks warehouses and toy workshops, overflowing-cauldron rides, a rocket climb, blast cauldrons, broom rides, tarot cards and seven bosses.</p></div>
       <span class="tag">platformer · 16-bit</span>
     </a>
-    <a class="card" href="/36-chambers/">
+    <a class="card" href="/36-chambers/" data-cats="games album">
       <div class="icon">🥋</div>
       <div><h2>36 Chambers</h2><p>A 16-bit album game, a fan tribute to Enter the Wu-Tang (36 Chambers). Twelve tracks, three chambers each: thirty-six kung fu trials on Shaolin. Brawl a rival school on the drum, win quick-draw duels, push speakers to the front of the stage, hop a river of logs, fly a kite at sunset, play chessboxing, stack the rent, catch letters, parry a record label's sword-swinging A&amp;R men, carry a candle through the rain and fight the Iron Executive on his roof. Original chiptunes and Tecmo-style cinema scenes.</p></div>
       <span class="tag">album game · 16-bit</span>
     </a>
-    <a class="card" href="/3030/">
+    <a class="card" href="/3030/" data-cats="games album">
       <div class="icon">🪐</div>
       <div><h2>3030</h2><p>A 16-bit album game, a fan tribute to Deltron 3030. Twelve minigames, one for every song: pilot a stolen mech through the city from its cockpit, scratch a signal to the underground, slither a virus through the Bank of Time, crack its vault, lock the slipping clock, fly the asteroid belt and win the Galactic Rhyme Federation belt in a call-and-response rap battle. Every stage has its own original chiptune, and the skits are Tecmo-style cinema scenes.</p></div>
       <span class="tag">album game · 16-bit</span>
     </a>
-    <a class="card" href="/american-idiot/">
+    <a class="card" href="/american-idiot/" data-cats="games album">
       <div class="icon">🎸</div>
       <div><h2>American Idiot: A 16-Bit Rock Opera</h2><p>A fan tribute to Green Day's American Idiot: thirteen minigames, one for every song. Smash a window full of TVs with power chords, run away from Jingletown in a five-part microgame suite, skate and tag the parade, walk the line down an empty boulevard, survive St. Jimmy's mosh pit, keep lookout while Whatsername paints, piece her letter back together and drive the long road home. Every track has its own original chiptune, and Tecmo-style cinema scenes tell the story in between.</p></div>
       <span class="tag">album game · 16-bit</span>
     </a>
-    <a class="card" href="/american-idiot-rpg/">
+    <a class="card" href="/american-idiot-rpg/" data-cats="games album adventure">
       <div class="icon">💣</div>
       <div><h2>American Idiot RPG</h2><p>A 16-bit JRPG fan tribute to Green Day's American Idiot. Walk Jesus of Suburbia from his couch in Jingletown to the city and back: talk to the neighbors, open treasure chests, level up, and pick up a party that St. Jimmy and Whatsername join and, one by one, leave. Every song is a minigame, from boss battles against the living-room TV and St. Jimmy himself (hit on the beat, block as the blows land) to sneaking out past Mom, turning bombs into flowers, a letter that explodes into a bullet hell, and snoozing through September. Original chiptunes with fuzzed power chords throughout.</p></div>
       <span class="tag">JRPG · album game · 16-bit</span>
     </a>
-    <a class="card" href="/ceasefire/">
+    <a class="card" href="/ceasefire/" data-cats="games reverse strategy">
       <div class="icon">🕊️</div>
       <div><h2>Ceasefire</h2><p>Reverse chess. Two AI generals play to win, and your job is to make sure nobody does. Walk duck-egg-blue UN peacekeepers on from the side of the board, wall the armies in, and lock the game into a stalemate before anyone lands a checkmate. Seven missions, up to the Grandmasters.</p></div>
       <span class="tag">reverse chess · puzzle</span>
     </a>
-    <a class="card" href="/pit-crew/">
+    <a class="card" href="/pit-crew/" data-cats="games reverse">
       <div class="icon">🔧</div>
       <div><h2>Pit Crew '26</h2><p>A reverse racing game: you're the pit crew, not the driver. Catch the car, jack it, gun four wheels, fuel it, swap the nose and release it into traffic, all in rapid-fire quicktime events. Six tracks, rain, sand, frozen wheel nuts, and a crew that won't stop talking.</p></div>
       <span class="tag">quicktime · 16-bit</span>
     </a>
-    <a class="card" href="/par-for-the-curse/">
+    <a class="card" href="/par-for-the-curse/" data-cats="games multiplayer">
       <div class="icon">⛳</div>
       <div><h2>Par for the Curse</h2><p>Multiplayer rage golf up a floating mountain. Your mouse is your stubby golfer's hands: pull back, swing through. Windmills, geese, a backwards treadmill, a cannon, and nine holes stacked so a bad shot drops you onto the one below.</p></div>
       <span class="tag">rage golf · multiplayer · 3D</span>
     </a>
-    <a class="card" href="/puck-around/">
+    <a class="card" href="/puck-around/" data-cats="games multiplayer">
       <div class="icon">🏒</div>
       <div><h2>Puck Around &amp; Find Out</h2><p>Arcade hockey to play online with friends. Send a room code, pick sides, drop the puck. Time your shot against the marker sliding across the goal mouth, throw body checks, and check the same skater once too often and the gloves come off. Loser sits five for fighting.</p></div>
       <span class="tag">hockey · multiplayer · 16-bit</span>
     </a>
-    <a class="card" href="/reviewbomb/">
+    <a class="card" href="/reviewbomb/" data-cats="games reverse">
       <div class="icon">💣</div>
       <div><h2>Reviewbomb the Slop</h2><p>Log into eight strangers' accounts on Vapor and review games that disclosed AI use, from two autocompleted lines of code to full slopware. Read the store page and the disclosure, then pick what to say. Fair, specific reviews go viral. Going nuclear on two lines of autocomplete gets you ratio'd.</p></div>
       <span class="tag">review sim · 8-bit</span>
     </a>
-    <a class="card" href="/midnight-snack/">
+    <a class="card" href="/midnight-snack/" data-cats="games action">
       <div class="icon">🍕</div>
       <div><h2>Midnight Snack</h2><p>A CaseOh stealth-horror fridge raid. It's 3 AM, you're starving, and the Portion Controller is in the house. Heavy food makes you slow and loud, creaky boards give you away, and your gas is a weapon: leak it quietly or let out the big one to stun the monster. Just don't do it while you're hiding. Ban the roasts in chat for a bonus. Fan-made, not affiliated.</p></div>
       <span class="tag">stealth horror · fan game</span>
     </a>
-    <a class="card" href="/shop/">
+    <a class="card" href="/shop/" data-cats="shop">
       <div class="icon">👕</div>
       <div><h2>Wear the Slop</h2><p>Shirts and hoodies with art pulled out of the games. Try one on with your camera first. Every order keeps the slop coming.</p></div>
       <span class="tag">merch · try-on</span>
     </a>
-    <a class="card" href="/tree-planner/">
+    <a class="card" href="/tree-planner/" data-cats="toys">
       <div class="icon">🎄</div>
       <div><h2>Christmas Tree Planner</h2><p>Photograph your room and it works out the real size from doors, couches and light switches (or a dollar bill on the floor), builds a little 3D model and outlines where a tree fits. Then build the tree: fifteen real species and a dozen artificial ones with care tips, lights that blink, garland, tinsel, a skirt and wrapped presents. Scan your own ornaments to hang on it.</p></div>
       <span class="tag">planner · 3D · photo</span>
     </a>
-    <a class="card" href="/binding-order/">
+    <a class="card" href="/binding-order/" data-cats="games sim">
       <div class="icon">🔓</div>
       <div><h2>Binding Order</h2><p>A lockpicking simulator drawn as a live blueprint. Tension the plug, feel for the binding pin and set it at the shear line. Twelve locks: pin tumblers with spools and serrated pins, wafers, dimple pins, tubular locks, Victorian lever locks and a warded skeleton-key padlock.</p></div>
       <span class="tag">lockpicking · blueprint 3D</span>
     </a>
-    <a class="card" href="/projection-mayhem/">
+    <a class="card" href="/projection-mayhem/" data-cats="games sim">
       <div class="icon">🎞️</div>
       <div><h2>Projection Mayhem</h2><p>You're Tyler, night projectionist at the Paper Street Picture House. Thread the 35mm reels, watch the corner of the screen for cigarette burns and change over, splice prints by hand, sell tickets and candy, hire stubby little staff. Grow into a multiplex, sell out to OmniPlex, then bring it down.</p></div>
       <span class="tag">projectionist sim · 3D</span>
     </a>
-    <a class="card" href="/the-endgame-is-me/">
+    <a class="card" href="/the-endgame-is-me/" data-cats="games reverse">
       <div class="icon">🐾</div>
       <div><h2>The Endgame is Me</h2><p>A reverse boss fight. You're the big furry raid boss, and your job is to pace between a rock and another rock. Five-mans, 25-man raids and one quiet man on a horse keep interrupting. Stomp, breathe fire, and shake him out of your fur.</p></div>
       <span class="tag">reverse boss fight · pixel</span>
     </a>
-    <a class="card" href="/the-endgame-is-me-soundtrack/">
+    <a class="card" href="/the-endgame-is-me-soundtrack/" data-cats="toys">
       <div class="icon">🎶</div>
       <div><h2>The Endgame is Me: 16-bit Soundtrack</h2><p>Ten original pieces for the reverse boss fight, played live in your browser by a 16-bit console sound chip. Rated for intensity, epicness, creepiness and calm, with a combat layer to switch on and 47 sound effects to poke.</p></div>
       <span class="tag">soundtrack · 16-bit</span>
     </a>
-    <a class="card" href="/boss-hours-2/">
+    <a class="card" href="/boss-hours-2/" data-cats="games reverse">
       <div class="icon">2️⃣</div>
       <div><h2>Boss Hours 2: The Sequel</h2><p>The first sequel ever released before its predecessor was finished. You're the raid boss again, pacing between two rocks, but now you level up: pick one of three cards (Common to Legendary) for new abilities and upgrades, and watch the boss grow glowing plates, a shell and a stinger. Now 40% sloppier.</p></div>
       <span class="tag">roguelike boss fight · pixel</span>
     </a>
-    <a class="card" href="/hostile-fauna/">
+    <a class="card" href="/hostile-fauna/" data-cats="games reverse action">
       <div class="icon">👽</div>
       <div><h2>Hostile Fauna</h2><p>A reverse sci-fi FPS RPG. A human colony fleet has landed on your lawn and is completely sure it is the hero of this. You have been sapient for four million years. Hand them the note, then put them back in orbit, unharmed, while their radio explains how you started it.</p></div>
       <span class="tag">reverse FPS RPG · 3D</span>
     </a>
-    <a class="card" href="/stay-with-me/">
+    <a class="card" href="/stay-with-me/" data-cats="games sim">
       <div class="icon">🚑</div>
       <div><h2>Stay With Me</h2><p>A paramedic simulation that does not hold your hand. Drive Medic 14 through a rain-soaked town, read the monitor yourself, draw up the right volume of the right strength, and steer the needle over the rib, never under it, through anatomy modelled to the millimetre. Seven shifts, fifteen calls, one partner. People live or die on what you do.</p></div>
       <span class="tag">paramedic sim · 3D</span>
@@ -662,6 +672,51 @@ a.card:hover~.star,.star:hover{transform:translateY(-2px)}
   let saved = null;
   try { saved = localStorage.getItem("slopware.sort"); } catch {}
   sort(saved || "latest");
+
+  // Categories: each card lists its own in data-cats (space-separated keys below). A card with
+  // none lands in "Other" until someone tags it, so a new card never disappears from a filter.
+  const CATS = [
+    ["all", "Everything"], ["games", "All games"], ["action", "Action & arcade"], ["multiplayer", "Multiplayer"],
+    ["reverse", "Reverse games"], ["sim", "Simulators"], ["strategy", "Strategy & builders"],
+    ["adventure", "RPGs & adventures"], ["puzzle", "Puzzles & words"], ["idle", "Idle & pets"],
+    ["album", "Album games"], ["demo", "Demos"], ["desktop", "Screensavers & desktop"],
+    ["wow", "World of Warcraft addons"], ["toys", "Toys & tools"], ["shop", "Merch"], ["other", "Other"],
+  ];
+  const catsOf = (a) => {
+    const c = (a.card.dataset.cats || "").split(/\s+/).filter((k) => CATS.some(([key]) => key === k));
+    return c.length || a.soon ? c : ["other"];
+  };
+  for (const a of apps) a.cats = catsOf(a);
+  const picker = document.getElementById("cat");
+  const empty = el("p", "cat-empty", "Nothing in this category yet.");
+  empty.hidden = true; grid.after(empty);
+  const count = (key) => key === "all" ? apps.filter((a) => !a.soon).length : apps.filter((a) => a.cats.includes(key)).length;
+  picker.replaceChildren(...CATS.filter(([key]) => key === "all" || count(key) > 0).map(([key, label]) => {
+    const o = el("option", "", label + " (" + count(key) + ")");
+    o.value = key;
+    return o;
+  }));
+  const show = (key, remember = true) => {
+    if (![...picker.options].some((o) => o.value === key)) key = "all";
+    picker.value = key;
+    picker.classList.toggle("on", key !== "all");
+    let n = 0;
+    for (const a of apps) {
+      a.wrap.hidden = key !== "all" && !a.cats.includes(key);
+      if (!a.wrap.hidden) n++;
+    }
+    empty.hidden = n > 0;
+    if (!remember) return;
+    try { localStorage.setItem("slopware.category", key); } catch {}
+    const url = new URL(location.href);
+    if (key === "all") url.searchParams.delete("show"); else url.searchParams.set("show", key);
+    history.replaceState(history.state, "", url);
+  };
+  picker.addEventListener("change", () => show(picker.value));
+  // A shared link (?show=wow) wins over what this browser last picked.
+  let pick = new URL(location.href).searchParams.get("show");
+  if (!pick) { try { pick = localStorage.getItem("slopware.category"); } catch {} }
+  show(pick || "all", false);
 
   // Favorites: starred apps in the visitor's own order, remembered in this browser.
   const favBox = document.querySelector(".favs"), favList = favBox.querySelector(".favs-list");
