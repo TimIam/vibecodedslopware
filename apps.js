@@ -519,8 +519,8 @@ window.SLOPWARE = {
   },
   "voyeur": {
    "visits": 0,
-   "prompts": 12,
-   "tokens": 1243608,
+   "prompts": 13,
+   "tokens": 1993633,
    "sharedWith": null,
    "versions": [
     {
@@ -583,8 +583,8 @@ window.SLOPWARE = {
      "n": 9,
      "date": "2026-11-24T08:35:36-07:00",
      "note": "deli delivery trucks and garbage trucks",
-     "prompts": 1,
-     "tokens": 60412
+     "prompts": 2,
+     "tokens": 810437
     }
    ]
   },
@@ -2337,6 +2337,13 @@ window.SLOPWARE = {
      "note": "cello score is the default again, 16-bit score is a choice in Controls",
      "prompts": 0,
      "tokens": 0
+    },
+    {
+     "n": 36,
+     "date": "2026-12-05T20:55:56-07:00",
+     "note": "16-bit score is the default, chip cover of Urban Renewal on level 6, level music never calm",
+     "prompts": 0,
+     "tokens": 0
     }
    ]
   },
@@ -2350,8 +2357,15 @@ window.SLOPWARE = {
      "n": 1,
      "date": "2026-12-03T11:23:47-07:00",
      "note": "16-bit Soundtrack page",
-     "prompts": 7,
-     "tokens": 844182
+     "prompts": 6,
+     "tokens": 832343
+    },
+    {
+     "n": 2,
+     "date": "2026-12-05T20:55:56-07:00",
+     "note": "16-bit score is the default, chip cover of Urban Renewal on level 6, level music never calm",
+     "prompts": 1,
+     "tokens": 11839
     }
    ]
   },

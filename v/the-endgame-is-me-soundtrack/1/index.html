@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Endgame is Me: the 16-bit soundtrack · Vibe Coded Slopware</title>
+<meta name="description" content="Ten original pieces for The Endgame is Me, played live in your browser by an SNES-style sound chip. Rated for intensity, epicness, creepiness and calm, plus 47 sound effects.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎶</text></svg>">
+<style>
+:root{--bg:#f4f0e6;--fg:#1f1d1a;--dim:#6b665c;--card:#fffdf7;--line:#ddd5c4;--accent:#3f7d4e;--accent-fg:#fff;--bar:#c9a24a;--hot:#b8532e}
+@media (prefers-color-scheme:dark){:root{--bg:#15171a;--fg:#ece8df;--dim:#9a958a;--card:#1d2024;--line:#2e3238;--accent:#8fc46a;--accent-fg:#15171a;--bar:#d8b45a;--hot:#e07a52}}
+*{box-sizing:border-box}
+html,body{min-height:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 "Segoe UI",system-ui,-apple-system,sans-serif}
+main{max-width:860px;margin:0 auto;padding:40px 16px 150px}
+h1{font-size:clamp(36px,7.5vw,60px);line-height:1.02;margin:28px 0 12px;letter-spacing:-1.5px}
+.lede{font-size:clamp(18px,2.6vw,21px);margin:0 0 8px;max-width:640px}
+.hint{color:var(--dim);font-style:italic;font-family:Georgia,serif;margin:0 0 28px;max-width:640px}
+.cta{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:30px}
+.btn{display:inline-flex;flex-direction:column;padding:13px 20px;border-radius:12px;text-decoration:none;border:1px solid var(--line);color:inherit;background:var(--card);font:inherit;text-align:left;cursor:pointer;transition:transform .15s,border-color .15s}
+.btn:hover{transform:translateY(-2px);border-color:var(--accent)}
+.btn b{font-size:16.5px}
+.btn small{color:var(--dim);font-size:12.5px}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.btn.primary small{color:inherit;opacity:.8}
+h2{font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);margin:40px 0 12px;font-weight:600}
+p{max-width:660px}
+a{color:inherit}
+.sorts{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 12px;font-size:13px;color:var(--dim)}
+.chip{font:inherit;font-size:13px;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:999px;padding:4px 12px;cursor:pointer}
+.chip:hover{border-color:var(--accent)}
+.chip[aria-pressed=true]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+ol.tracks{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.trk{display:grid;grid-template-columns:48px 1fr 190px;gap:14px;align-items:start;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+.trk.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.play{width:48px;height:48px;border-radius:50%;border:1px solid var(--line);background:var(--bg);color:var(--fg);font-size:17px;cursor:pointer;display:grid;place-items:center}
+.play:hover{border-color:var(--accent)}
+.trk.on .play{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.trk h3{margin:0;font-size:18px;line-height:1.25}
+.where{display:inline-block;margin:3px 0 4px;font-size:12px;font-weight:600;letter-spacing:.04em;color:var(--accent)}
+.desc{margin:0 0 4px;font-size:14.5px}
+.meta{font-size:12.5px;color:var(--dim)}
+.meta button{font:inherit;color:inherit;background:none;border:0;padding:0;text-decoration:underline;cursor:pointer}
+.meta button:hover{color:var(--fg)}
+.rates{display:grid;grid-template-columns:auto 1fr 28px;gap:3px 8px;align-items:center;font-size:12px;color:var(--dim)}
+.rates i{display:block;height:7px;border-radius:4px;background:var(--line);overflow:hidden}
+.rates i b{display:block;height:100%;background:var(--bar)}
+.rates .top b{background:var(--hot)}
+.rates span:nth-child(3n){text-align:right;font-variant-numeric:tabular-nums;color:var(--fg)}
+@media (max-width:640px){.trk{grid-template-columns:44px 1fr}.rates{grid-column:1/-1}.play{width:44px;height:44px}}
+.fx{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;margin-bottom:8px}
+.fx button{font:inherit;font-size:14px;text-align:left;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 11px;cursor:pointer}
+.fx button:hover{border-color:var(--accent)}
+.fx button.hit{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.fx small{display:block;color:var(--dim);font-size:12px;line-height:1.35;margin-top:2px}
+h4{margin:18px 0 8px;font-size:14px;text-transform:capitalize}
+ul{margin:0;padding-left:22px;max-width:660px}
+li{margin:7px 0}
+li b{font-weight:600}
+.dock{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--card);border-top:1px solid var(--line);box-shadow:0 -8px 24px rgba(0,0,0,.08)}
+.dock[hidden]{display:none}
+.dockIn{max-width:860px;margin:0 auto;padding:10px 16px 12px;display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center}
+.dock .play{width:42px;height:42px}
+.np{min-width:0}
+.np b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.np small{color:var(--dim);font-size:12.5px}
+.prog{height:5px;border-radius:3px;background:var(--line);margin-top:6px;overflow:hidden}
+.prog i{display:block;height:100%;width:0;background:var(--accent)}
+.toggles{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+@media (max-width:640px){.dockIn{grid-template-columns:auto 1fr}.toggles{grid-column:1/-1;justify-content:flex-start}}
+footer{margin-top:56px;color:var(--dim);font-size:13px}
+</style>
+<link rel="stylesheet" href="/site-nav.css">
+<script src="/track.js" defer></script>
+</head>
+<body>
+<nav class="site-topbar" aria-label="Site">
+  <a class="site-home" href="/" aria-label="Vibe Coded Slopware home">← <span class="site-long">vibe coded </span>slopware</a>
+  <a class="site-coffee" href="https://buymeacoffee.com/twilliamja0" target="_blank" rel="noopener" aria-label="Support my streams via Buy Me a Coffee (opens in a new tab)" title="Support my streams on Buy Me a Coffee"><span aria-hidden="true">☕</span> Support<span class="site-long"> my streams</span></a>
+</nav>
+<script src="/site-nav.js"></script>
+<main>
+  <h1>The Endgame is Me: the 16-bit soundtrack</h1>
+  <p class="lede">Ten original pieces for a very large animal, written for a 16-bit console sound chip that runs in your browser. None of it is a recording: press play and the chip plays it from the notes.</p>
+  <p class="hint">Also in the game: open Controls and set Score to 16-bit. The cello score stays the default.</p>
+  <div class="cta">
+    <button id="playAll" class="btn primary" type="button"><b>▶ Play it all</b><small>in game order, about a minute each</small></button>
+    <a class="btn" href="/the-endgame-is-me/"><b>Play the game</b><small>The Endgame is Me</small></a>
+  </div>
+
+  <h2>The tracks</h2>
+  <div class="sorts" role="group" aria-label="Sort the tracks"><span>Sort:</span>
+    <button class="chip" type="button" data-sort="game" aria-pressed="true">Game order</button>
+    <button class="chip" type="button" data-sort="intensity" aria-pressed="false">Intensity</button>
+    <button class="chip" type="button" data-sort="epicness" aria-pressed="false">Epicness</button>
+    <button class="chip" type="button" data-sort="creepiness" aria-pressed="false">Creepiness</button>
+    <button class="chip" type="button" data-sort="calmness" aria-pressed="false">Calmness</button>
+  </div>
+  <ol id="tracks" class="tracks"></ol>
+
+  <h2>How the tracks were placed</h2>
+  <p>Every track is scored from 0 to 10 on four things, measured from its notes and from the sound it makes: how busy and loud it is, how big (brass, choir, range, slow swells), how dissonant and minor, and how still. The scores only compare these ten with each other. Then:</p>
+  <ul>
+    <li><b>End cutscene:</b> the calmest, least intense and least creepy.</li>
+    <li><b>Udderly Secret Level:</b> the creepiest of the rest.</li>
+    <li><b>Title screen:</b> the most epic of the rest.</li>
+    <li><b>Levels 1 to 7:</b> the remaining seven, from least to most intense and epic.</li>
+  </ul>
+
+  <h2>Sound effects</h2>
+  <p>Forty-seven effects from the same chip, for battles, spells, jingles, menus and walking around. They aren't in the game yet. Click one to hear it.</p>
+  <div id="fx"></div>
+
+  <h2>How it works</h2>
+  <ul>
+    <li><b>Samples:</b> every instrument is built from harmonics, then squeezed through the same 4-bit ADPCM compression a 16-bit console used, so it keeps that slightly gritty edge.</li>
+    <li><b>Voices:</b> pitched by stepping through the sample with 4-point Gaussian smoothing, shaped by attack, decay, sustain and release, with a noise channel for drums and wind.</li>
+    <li><b>Echo:</b> one shared echo with feedback and an 8-tap filter, the way the old hardware did reverb.</li>
+    <li><b>Live:</b> each track has a second layer for fights, which the game fades in when the heroes are in your fur. The Combat layer switch below the player does the same here.</li>
+  </ul>
+  <p id="status" class="meta" aria-live="polite"></p>
+
+  <footer>Made with questionable judgment and an AI pair programmer. No consoles were harmed.</footer>
+</main>
+
+<div id="dock" class="dock" hidden>
+  <div class="dockIn">
+    <button id="dockPlay" class="play" type="button" aria-label="Pause">❚❚</button>
+    <div class="np"><b id="npName"></b><small id="npWhere"></small><div class="prog"><i id="npProg"></i></div></div>
+    <div class="toggles">
+      <button id="combat" class="chip" type="button" aria-pressed="false">Combat layer</button>
+      <button id="through" class="chip" type="button" aria-pressed="false">Play through</button>
+      <button id="stop" class="chip" type="button">Stop</button>
+    </div>
+  </div>
+</div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
