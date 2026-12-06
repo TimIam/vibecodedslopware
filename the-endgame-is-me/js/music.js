@@ -1,7 +1,7 @@
-// The music player and the game's two scores. The cello score below (seven fight tracks and a lullaby for chip cello
-// and chip drums) is the default. The 16-bit score in sfc-score.js (ten pieces on the sfc.js chip, rendered in
-// sfc-worker.js) is the other choice in Settings, placed by the ratings in sfc-slots.js: title, levels 1 to 7, the
-// secret level and the ending. Every track of both is in the jukebox. Both are written as data and rendered once into
+// The music player and the game's two scores. The 16-bit score in sfc-score.js (eleven pieces on the sfc.js chip,
+// rendered in sfc-worker.js) is the default, placed by the ratings in sfc-slots.js: title, levels 1 to 7, the secret
+// level and the ending. The cello score below (seven fight tracks and a lullaby for chip cello and chip drums) is the
+// other choice in Settings. Every track of both is in the jukebox. Both are written as data and rendered once into
 // looping AudioBuffers, no audio files.
 // Cello render is sample exact: loop + tail is rendered with OfflineAudioContext and the tail is folded back over the head.
 import { SFC_TRACKS } from './sfc-score.js';
@@ -869,9 +869,9 @@ export const TRACKS = [
   ...SFC_TRACKS.map(t => { const slot = slotOf(t.id); return { ...t, set: '16-bit', slot, stage: /^\d$/.test(slot) ? +slot : 0, ending: slot === 'ending' }; })
     .sort((x, y) => SLOT_ORDER.indexOf(x.slot) - SLOT_ORDER.indexOf(y.slot)),
 ];
-// the score the stage music, the random modes and the ending come from; Settings picks it, cello unless changed
+// the score the stage music, the random modes and the ending come from; Settings picks it, 16-bit unless changed
 export const SCORES = ['cello', '16-bit'];
-const DEFAULT_SCORE = 'cello';
+const DEFAULT_SCORE = '16-bit';
 const byId = id => TRACKS.find(t => t.id === id) || null;
 const endingOf = score => score === '16-bit' ? byId(SLOTS.ending) : byId('peace');
 // a stage's track in a score. The 16-bit score has its own title and secret-level pieces; the cello score plays level

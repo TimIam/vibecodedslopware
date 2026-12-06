@@ -1,4 +1,4 @@
-// The 16-bit score: ten original pieces for the sfc.js chip and its bank, written in the moods of a lonely-giant
+// The 16-bit score: eleven pieces for the sfc.js chip (ten originals and a cover of the cello score's level 6) and its bank, written in the moods of a lonely-giant
 // adventure (grand overtures, colossus fights, long rides, dread, a fall, and the quiet after). Melodies, harmony and
 // arrangement are this game's own; nothing is transcribed. Each track has a base stem and a fight stem that fades in
 // during combat, exactly like music.js's cello tracks. Which track goes where is decided by tools/sfc-rate.mjs,
@@ -200,7 +200,7 @@ function T(def) { return { engine: 'sfc', ...def, seconds: def.bars * def.beats 
 
 export const SFC_TRACKS = [
   T({
-    id: 'overture', name: 'Overture for a Large Animal', bpm: 84, pulse: 84, beats: 4, bars: 20, level: 1,
+    id: 'overture', name: 'Overture for a Large Animal', bpm: 116, pulse: 116, beats: 4, bars: 20, level: 1,
     key: 'D minor', meter: '4/4', echo: { ms: 208, fb: 0.5, vol: 0.34 },
     desc: 'A choir clears its throat, a horn finds the theme, then the trumpets take it through D flat and home.',
     chords: 'Dm | Bb | Gm | Asus4,A | Dm | Bb | Gm | A | Dm | Am | Bb | Asus4,A | Bb | C | F | Db | Eb | F | Gm,A7 | A',
@@ -221,12 +221,14 @@ export const SFC_TRACKS = [
       b.line('trumpet', theme, { at: 48, vel: 0.85 });
       b.line('horn', theme, { at: 48, vel: 0.6, tr: -12 });
       b.fig('harp', '1 5 8 10 12 10 8 5', { from: 4, to: 12, low: 45, step: 0.5, vel: 0.42 });
+      b.fig('spic', '1 1 8 1 5 1 3 5', { from: 0, to: 12, low: 38, step: 0.25, vel: 0.4, accent: [1, 0.6, 0.8, 0.6] });
       b.fig('spic', '8 5 3 5 8 5 3 5', { from: 12, low: 50, step: 0.5, vel: 0.42, accent: [1, 0.6, 0.8, 0.6] });
       b.timp('9.......', { 11: '9...a.9.', 19: '9...9.a.' }, { from: 4, to: 12 });
       b.timp('9...a...', { 15: '9.a.9...', 19: '9.a.9.99' }, { from: 12 });
       for (const bar of [12, 15, 18]) b.hit('bigdrum', 60, bar * 4, 3, 0.85);
       b.swell(44, 4, 0.7);
       b.crash(48, 0.8); b.crash(60, 0.75); b.crash(72, 0.6);
+      b.drums({ snare: '9..5..5.9..5.555', bigdrum: '9.......9.......', hat: '7575757575757575' }, { 3: { snare: '9.5.9.5.99999999' }, 11: { snare: '9.5.9.5.99999999' }, 19: { snare: '9.5.9.5.99999999' } }, { amp: 0.62 });
     },
     fight(b) {
       b.drums({ bigdrum: '9.......7...5...', snare: '....7.......7.57' }, {}, { amp: 0.8 });
@@ -236,7 +238,7 @@ export const SFC_TRACKS = [
   }),
 
   T({
-    id: 'climb', name: 'Somebody Is Climbing Me', bpm: 132, pulse: 132, beats: 4, bars: 24, level: 1.05,
+    id: 'climb', name: 'Somebody Is Climbing Me', bpm: 156, pulse: 156, beats: 4, bars: 24, level: 1.05,
     key: 'E minor', meter: '4/4', echo: { ms: 144, fb: 0.38, vol: 0.28 },
     desc: 'The fight on the fur: a strings engine that never stops, horns, then trumpets, then the flat side of a Neapolitan.',
     chords: 'Em | C | Em | D | Em | C | Am | B | C | D | B/D# | Em | C | D | B | B7 | Em | F | Em | F | C | D | B | B',
@@ -262,6 +264,7 @@ export const SFC_TRACKS = [
       b.swell(60, 4, 0.6);
       b.crash(32, 0.75); b.crash(64, 0.85);
       b.hit('bigdrum', 60, 64, 3, 0.9); b.hit('bigdrum', 60, 72, 3, 0.8);
+      b.drums({ snare: '....9..5....9.55', bigdrum: '9.....9.9.......', hat: '7575757575757575' }, { 7: { snare: '9999999999999999' }, 15: { snare: '9999999999999999' }, 23: { snare: '9999999999999999' } }, { amp: 0.62 });
     },
     fight(b) {
       b.drums({ snare: '9.5.7.5.9.5.7.59', bigdrum: '9.....9.9.......' }, { 7: { snare: '9999999999999999' }, 15: { snare: '9999999999999999' }, 23: { snare: '9999999999999999' } }, { amp: 0.75 });
@@ -270,7 +273,7 @@ export const SFC_TRACKS = [
   }),
 
   T({
-    id: 'grip', name: 'Grip and Shake', bpm: 120, pulse: 120, beats: 4, bars: 20, level: 1.05,
+    id: 'grip', name: 'Grip and Shake', bpm: 168, pulse: 168, beats: 4, bars: 20, level: 1.05,
     key: 'D major', meter: '4/4', echo: { ms: 176, fb: 0.42, vol: 0.3 },
     desc: 'The turn of the fight, in the major: trumpets and horns in octaves, a flat-side swerve to B flat and C, and home.',
     chords: 'D | G/D | D | C | G | A | Bm | A | F | G | D/F# | G | Bb | C | D | D | Em | G | A | A7',
@@ -290,10 +293,43 @@ export const SFC_TRACKS = [
       b.timp('9...5...', { 7: '9.5.9.99', 15: '9.9.9999', 19: '9.a.9.99' });
       for (const bar of [0, 8, 12]) { b.hit('bigdrum', 60, bar * 4, 3, 0.85); b.crash(bar * 4, 0.7); }
       b.swell(52, 4, 0.65); b.crash(56, 0.8);
+      b.drums({ snare: '....9.......9..5', bigdrum: '9.....7.9.......', hat: '7575757575757575' }, { 7: { snare: '9.9.9.9.99999999' }, 15: { snare: '9.9.9.9.99999999' } }, { amp: 0.6 });
+      b.fig('spic', '8 5 3 5', { low: 62, step: 0.25, vel: 0.32, len: 0.6 });
     },
     fight(b) {
       b.drums({ snare: '9..59..57..59.57', bigdrum: '9.......9.......' }, { 7: { snare: '9.9.9.9.99999999' }, 15: { snare: '9.9.9.9.99999999' } }, { amp: 0.75 });
       for (let bar = 0; bar < 20; bar++) { b.stab('lowbrass', bar * 4 + 2.5, 0.4, 0.55, { low: 45, n: 3 }); }
+    },
+  }),
+
+  // a cover: the cello score's level 6 track, Urban Renewal (music.js), arranged for the chip. Same tune, same chords.
+  T({
+    id: 'renewal', name: 'Urban Renewal (16-bit)', cover: 'urban', bpm: 186, pulse: 186, beats: 4, bars: 16, level: 1.05,
+    key: 'B minor', meter: '4/4', echo: { ms: 112, fb: 0.3, vol: 0.24 },
+    desc: 'The cello score\'s level 6, on the chip: the city rebuilt in minor thirds, then a very fast circle of fifths, with square waves running for the exits.',
+    chords: 'Bm | Dm | Fm | Abm | Bm | G | C#dim7 | F#7 | Em | A | D | G | C#dim7 | F#7 | Bm | F#7',
+    base(b) {
+      const tune = `
+        F#4:1.5 D4:.5 B3:1 D4:1 | A4:1.5 F4:.5 D4:1 F4:1 | Ab4:1.5 F4:.5 C4:1 Ab3:1 | Eb4:1.5 B3:.5 Ab3:1 B3:1 |
+        F#4:1.5 E4:.5 D4:1 B3:1 | G4:1.5 F#4:.5 D4:1 B3:1 | E4:1 G4:1 Bb3:1 C#4:1 | C#4:1 E4:1 F#4:1 A#3:1 |
+        E4:1 G4:1 B3:1 G4:1 | E4:1 A4:1 C#4:1 A4:1 | F#4:1 A4:1 D4:1 A4:1 | D4:1 G4:1 B3:1 G4:1 |
+        E4:1 G4:1 C#4:1 G4:1 | C#4:1 F#4:1 A#3:1 E4:1 | D4:1 F#4:1 B3:1 D4:1 | F#4:.5 E4:.5 C#4:.5 A#3:.5 F#4:2 |`;
+      b.line('cello', tune, { vel: 0.85, tr: 12 });
+      b.line('trumpet', tune, { at: 32, vel: 0.62, tr: 24, pan: 0.2 });
+      b.line('square', tune, { vel: 0.3, tr: 24, leg: 0.6, pan: -0.25 });
+      b.fig('spic', '1 3 5 8 5 3 5 3', { low: 54, step: 0.5, vel: 0.5, len: 0.7, accent: [1, 0.55, 0.75, 0.55] });
+      b.fig('contra', '1 1 - 5 1 1 - 5', { low: 36, step: 0.5, vel: 0.8, len: 0.8 });
+      for (const bar of [0, 8]) { b.stab('lowbrass', bar * 4, 0.5, 0.8, { low: 47, n: 3 }); b.crash(bar * 4, 0.75); }
+      const F = { snare: '....9.......9.99', hat: '75757575757575..' };
+      const G = { bigdrum: '9.....6.........', snare: '....9...........', hat: null };
+      b.drums({ bigdrum: '9.....6.9.5.....', snare: '....9.......9..5', hat: '7575757575757575' }, { 3: F, 7: G, 11: F, 15: G }, { amp: 0.7 });
+      // the cello track's tom fill, high to low, on the timpani
+      b.timp('', { 7: '........iihhggff', 15: '........99887766' });
+    },
+    fight(b) {
+      b.fig('spic', '8 5 3 5 8 3 5 3', { low: 62, step: 0.25, vel: 0.45, len: 0.6, accent: [1, 0.55, 0.75, 0.55] });
+      const R = { snare: '9999999999999999', hat: null };
+      b.drums({ bigdrum: '9.5.9.5.9.5.9.5.', snare: '....7..5....7.55', hat: '5353535353535353' }, { 3: R, 7: R, 11: R, 15: R }, { amp: 0.62 });
     },
   }),
 
@@ -324,7 +360,7 @@ export const SFC_TRACKS = [
   }),
 
   T({
-    id: 'figure', name: 'A Small Figure on the Horizon', bpm: 96, pulse: 96, beats: 4, bars: 16, level: 0.92,
+    id: 'figure', name: 'A Small Figure on the Horizon', bpm: 112, pulse: 112, beats: 4, bars: 16, level: 0.92,
     key: 'C phrygian', meter: '4/4', echo: { ms: 240, fb: 0.5, vol: 0.34 },
     desc: 'Pizzicato with a flat second in it, a heartbeat on the timpani, an oboe asking a question and a horn answering.',
     chords: 'Cm | Db/C | Cm | Db/C | Ab | Bbm | Cm | G | Fm | Db | Ab | G7 | Cm | Db | Bdim7 | G7',
@@ -344,6 +380,7 @@ export const SFC_TRACKS = [
       b.timp('9.5.....', { 7: '9.5...5.', 15: '9.5.9.5.' }, { amp: 0.7 });
       b.hit('tam', 'C2', 0, 6, 0.3);
       b.swell(28, 4, 0.5);
+      b.drums({ bigdrum: '9.....6.', snare: '....7..5', hat: '5555555555555555' }, { 7: { snare: '55779999' }, 15: { snare: '55779999' } }, { amp: 0.62 });
     },
     fight(b) {
       b.drums({ bigdrum: '9.....9.', snare: '....7..5' }, { 7: { snare: '55779999' }, 15: { snare: '55779999' } }, { amp: 0.75 });
@@ -352,7 +389,7 @@ export const SFC_TRACKS = [
   }),
 
   T({
-    id: 'mountain', name: 'Hide Like a Mountain', bpm: 100, pulse: 100, beats: 4, bars: 16, level: 1,
+    id: 'mountain', name: 'Hide Like a Mountain', bpm: 126, pulse: 126, beats: 4, bars: 16, level: 1,
     key: 'G minor', meter: '4/4', echo: { ms: 176, fb: 0.42, vol: 0.3 },
     desc: 'A march for something very large walking very slowly. Trombones first, horns second, A flat on the way home.',
     chords: 'Gm | Gm | Eb | D | Gm | Cm | D | D | Eb | F | Bb | Gm | Cm | Ab | D | D7',
@@ -365,12 +402,13 @@ export const SFC_TRACKS = [
         Eb5:1.5 D5:.5 C5:1 G4:1 | Ab4:1 C5:1 Eb5:2 | D5:2 F#4:1 A4:1 | C5:1 A4:1 F#4:1 D4:1 |`, { at: 32, vel: 0.85 });
       b.line('lowbrass', `
         Eb3:4 | F3:4 | Bb2:4 | G2:4 | C3:4 | Ab2:4 | D3:4 | D3:4 |`, { at: 32, vel: 0.55 });
-      b.drums({ snare: '9...5.5.9...5.55', bigdrum: '9.......7.......' }, { 7: { snare: '9.5.9.5.99999999' }, 15: { snare: '9.5.9.5.99999999' } }, { amp: 0.62 });
+      b.drums({ snare: '9...5.5.9...5.55', bigdrum: '9.......7.......', hat: '7575757575757575' }, { 7: { snare: '9.5.9.5.99999999' }, 15: { snare: '9.5.9.5.99999999' } }, { amp: 0.62 });
       b.timp('9...5...', {}, { amp: 0.8 });
       b.pad('strings', { low: 50, high: 67, vel: 0.4 });
       b.pad('ooh', { from: 8, low: 57, high: 72, vel: 0.5 });
       b.fig('contra', 'v1 - 5 -', { low: 43, step: 1, vel: 0.7 });
       b.crash(32, 0.7); b.crash(52, 0.65);
+      b.fig('spic', '1 5 8 5', { low: 50, step: 0.25, vel: 0.32, len: 0.6 });
     },
     fight(b) {
       b.drums({ snare: '9595959595959599', bigdrum: '9...9...9...9...' }, {}, { amp: 0.6 });
@@ -429,7 +467,7 @@ export const SFC_TRACKS = [
   }),
 
   T({
-    id: 'wrath', name: 'Wrath of the Old Stone', bpm: 168, pulse: 168, beats: 4, bars: 24, level: 1.1,
+    id: 'wrath', name: 'Wrath of the Old Stone', bpm: 192, pulse: 192, beats: 4, bars: 24, level: 1.1,
     key: 'B minor', meter: '4/4', echo: { ms: 128, fb: 0.32, vol: 0.26 },
     desc: 'Everything at once: sixteenths in the strings, trumpets on top, the choir shouting, and a C major nobody wanted.',
     chords: 'Bm | G | Bm | F# | Bm | G | Em | F# | Em | C | Bm | G | Em | C#dim | F# | F#7 | Bm | C | Bm | C | G | A | F# | F#',
@@ -440,18 +478,21 @@ export const SFC_TRACKS = [
         E5:2 G5:2 | G5:1.5 E5:.5 C5:2 | F#5:2 D5:1 B4:1 | D5:1 G5:1 B5:2 |
         B5:1 G5:1 E5:1 B4:1 | E5:2 G5:2 | F#5:3 C#5:1 | E5:1 C#5:1 A#4:1 F#4:1 |`, { vel: 0.88 });
       b.line('horn', `
-        B3:4 | D4:4 | F#4:4 | F#4:4 | F#4:4 | D4:4 | E4:4 | F#4:4 | G4:4 | E4:4 | D4:4 | B3:4 | E4:4 | E4:4 | F#4:4 | E4:4 |`, { vel: 0.6 });
+        B3:4 | D4:4 | F#4:4 | F#4:4 | F#4:4 | D4:4 | E4:4 | F#4:4 | G4:4 | E4:4 | D4:4 | B3:4 | E4:4 | E4:4 | F#4:4 | E4:4 |`, { vel: 0.4 });
       b.line('lowbrass', `
         B2:1 _:.5 B2:.5 D3:1 F#3:1 | C3:1 _:.5 C3:.5 E3:1 G3:1 | B2:1 _:.5 B2:.5 D3:1 F#3:1 | C3:1 _:.5 C3:.5 G3:1 E3:1 |
         G2:1 B2:1 D3:1 G3:1 | A2:1 C#3:1 E3:1 A3:1 | F#3:4 | F#3:2 A#3:1 C#4:1 |`, { at: 64, vel: 0.95 });
       b.fig('spic', '1 8 5 8 3 8 5 8', { low: 47, step: 0.25, vel: 0.45, len: 0.7, accent: [1, 0.55, 0.75, 0.55] });
       b.fig('contra', '1 1 - 1 1 - 1 -', { low: 31, step: 0.5, vel: 0.75 });
-      b.pad('choir', { to: 16, low: 57, high: 74, vel: 0.5 });
+      b.pad('choir', { to: 16, low: 57, high: 74, vel: 0.4 });
       for (let bar = 16; bar < 24; bar++) { b.stab('choir', bar * 4, 0.6, 0.8, { low: 57, o: { a: 0.02, r: 0.18 } }); b.stab('choir', bar * 4 + 1.5, 0.6, 0.7, { low: 57, o: { a: 0.02, r: 0.18 } }); }
       b.timp('9.5.9.5.', { 7: '9.9.9999', 15: '9999a.a.' }, { to: 16 });
       b.timp('9..9..9.', { 23: '99999999' }, { from: 16 });
-      b.drums({ bigdrum: '9...9...', snare: '....9.......9...' }, { 7: { snare: '....9...9.9.9999' }, 15: { snare: '....9...9.9.9999' } }, { amp: 0.7 });
+      b.drums({ bigdrum: '9.9.9.9.', snare: '....9.......9...', hat: '7575757575757575' }, { 7: { snare: '....9...9.9.9999' }, 15: { snare: '....9...9.9.9999' } }, { amp: 0.7 });
       for (const bar of [0, 8, 16, 22]) b.crash(bar * 4, 0.75);
+      // the old stone grinding: B held under everything (against the C and C#dim chords), and a semitone shiver up top
+      for (let bar = 0; bar < 24; bar++) b.hit('strlo', 'B2', bar * 4, 4, 0.55);
+      b.hit('trem', 'B5', 64, 32, 0.5); b.hit('trem', 'C6', 64, 32, 0.48); b.hit('trem', 'F5', 48, 16, 0.38); b.hit('trem', 'F#5', 48, 16, 0.36);
     },
     fight(b) {
       b.drums({ snare: '9595959595959599', hat: '7575757575757575' }, {}, { amp: 0.6 });
@@ -474,6 +515,7 @@ export const SFC_TRACKS = [
       b.pad('choir', { low: 59, high: 78, vel: 0.62 });
       b.pad('ooh', { low: 45, high: 60, n: 3, vel: 0.5 });
       b.fig('contra', 'v1', { low: 45, step: 4, vel: 0.7, len: 0.98 });
+      b.fig('lowbrass', '1', { from: 4, low: 40, step: 4, vel: 0.6, len: 0.98 });
       b.roll('timp', 12, 4, { v0: 0.15, v1: 0.8 });
       b.roll('timp', 40, 8, { v0: 0.2, v1: 0.9 });
       for (const bar of [0, 4, 8]) b.hit('bigdrum', 60, bar * 4, 3, 0.8);
