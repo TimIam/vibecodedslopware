@@ -2347,6 +2347,21 @@ window.SLOPWARE = {
     }
    ]
   },
+  "the-endgame-is-3d": {
+   "visits": 0,
+   "prompts": 7,
+   "tokens": 7159705,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-07T16:57:19-07:00",
+     "note": "Level 1 of The Endgame is Me in 3D",
+     "prompts": 7,
+     "tokens": 7159705
+    }
+   ]
+  },
   "the-endgame-is-me-soundtrack": {
    "visits": 0,
    "prompts": 7,
