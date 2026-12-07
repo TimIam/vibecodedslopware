@@ -273,6 +273,24 @@ local function Build(content)
 	Swatch(content, 16, y, function() return ns.db.targetColor end, function(c) ns.db.targetColor = c end)
 	y = y - 42
 
+	Heading(content, "Christmas", y)
+	y = y - 28
+	Check(content, 16, y, "Christmas mode: trim every pie for the season",
+		function() return ns.db.christmas == true end, function(v) ns.db.christmas = v and true or false end)
+	y = y - 28
+	Check(content, 46, y, "Lights and a wreath",
+		function() return ns.db.christmasTrim ~= "lights" and ns.db.christmasTrim ~= "wreath" end,
+		function() ns.db.christmasTrim = "both"; ns.RefreshOptions() end)
+	y = y - 28
+	Check(content, 46, y, "Lights only",
+		function() return ns.db.christmasTrim == "lights" end,
+		function(v) ns.db.christmasTrim = v and "lights" or "both"; ns.RefreshOptions() end)
+	y = y - 28
+	Check(content, 46, y, "A wreath only, in place of the border",
+		function() return ns.db.christmasTrim == "wreath" end,
+		function(v) ns.db.christmasTrim = v and "wreath" or "both"; ns.RefreshOptions() end)
+	y = y - 40
+
 	Heading(content, "Role Symbols", y)
 	y = y - 28
 	Check(content, 16, y, "Show a tank, healer or DPS symbol on each wedge",

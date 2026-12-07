@@ -31,6 +31,9 @@ local MENDING_FIT = 0.92 -- in a narrow wedge it shrinks to this share of the we
 local MENDING_COUNT = 0.75 -- the charges, in the icon's middle, as a share of the icon's height
 local PIE_GAP = 0.1 -- space between group pies, as a share of a pie's size
 local DEBUFF_CROP = 0.07 -- trims the game's border off a debuff icon, as its own buttons do
+local XMAS_SCALE = 512 / 400 -- the Christmas trim's width as a multiple of the pie's: its art has the rim 200 texels out in a 512 texel square
+local XMAS_REACH = 0.2 -- how far the trim sticks out past the rim, as a share of the radius
+local TWINKLE_SECONDS = 1.8 -- the lights' two glows trade places and back in this long
 local NARROW_SPOKE_FROM = 0.12 -- a raid pie's spokes start this share of the radius out, so the center isn't solid metal
 
 ns.slots = {} -- the wedges of the pies on screen, in order; Party.lua refreshes these
@@ -726,9 +729,19 @@ local function PieGap(pie)
 	return PieSize(pie) / 2 * share
 end
 
--- The width the pie takes up, its wedges pushed out included.
+-- Christmas mode: a string of lights round every pie, a wreath in place of its border, or both.
+local function TrimLights() return ns.db.christmas == true and ns.db.christmasTrim ~= "wreath" end
+local function TrimWreath() return ns.db.christmas == true and ns.db.christmasTrim ~= "lights" end
+
+-- The room the trim needs past the wedges, so pies side by side don't wear each other's.
+local function TrimReach(pie)
+	if not (TrimLights() or TrimWreath()) then return 0 end
+	return (PieSize(pie) / 2 + PieGap(pie)) * XMAS_REACH
+end
+
+-- The width the pie takes up, its wedges pushed out and any trim included.
 local function PieSpan(pie)
-	return PieSize(pie) + 2 * PieGap(pie)
+	return PieSize(pie) + 2 * PieGap(pie) + 2 * TrimReach(pie)
 end
 
 -- A full shield reaches the resource line, at any class setting, so the same % always looks the same.
@@ -790,7 +803,11 @@ local function AimHeal(slot, inside)
 	local mask = slot.healMask
 	mask:ClearAllPoints()
 	if inside then
-		mask:SetTexture(TEX .. "mask_disk_out", "CLAMPTOWHITE", "CLAMPTOWHITE")
+		-- White beyond the mask's own square. The art is white at its edges too, so a client that
+		-- won't take that wrap mode gets the same picture from a plain clamp.
+		if not pcall(mask.SetTexture, mask, TEX .. "mask_disk_out", "CLAMPTOWHITE", "CLAMPTOWHITE") then
+			mask:SetTexture(TEX .. "mask_disk_out", "CLAMP", "CLAMP")
+		end
 	else
 		mask:SetTexture(TEX .. "mask_disk", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
 	end
@@ -889,13 +906,14 @@ end
 local function LayoutPie(pie, px)
 	local size = PieSize(pie)
 	local gap = PieGap(pie)
-	local key = size .. "/" .. px .. "/" .. pie.wedges .. "/" .. gap
+	local span = PieSpan(pie)
+	local key = size .. "/" .. px .. "/" .. pie.wedges .. "/" .. gap .. "/" .. span
 	if pie.layoutKey == key then return false end
 	pie.layoutKey = key
 	local radius = size / 2
 	local wedge = Arc(pie)
 	pie.gap = gap
-	pie.root:SetSize(size + 2 * gap, size + 2 * gap)
+	pie.root:SetSize(span, span)
 
 	local inner = radius * RESOURCE_SHARE
 	local healthQuad = size * CELL_HALF_HEALTH / (CELL_HALF_HEALTH - CELL_PAD_HEALTH)
@@ -1022,12 +1040,58 @@ function ns.Layout()
 	end
 end
 
+-- The trim's textures are only made for a pie once Christmas mode is first switched on.
+local function Trim(pie)
+	if not pie.trim then
+		local layer = pie.borderLayer
+		local trim = {
+			wreath = NewTexture(pie.root, layer, "ARTWORK", 2, "xmas_wreath"),
+			lights = NewTexture(pie.root, layer, "ARTWORK", 3, "xmas_lights"),
+			glows = {
+				NewTexture(pie.root, layer, "ARTWORK", 4, "xmas_glow_a"),
+				NewTexture(pie.root, layer, "ARTWORK", 4, "xmas_glow_b"),
+			},
+		}
+		for _, glow in ipairs(trim.glows) do glow:SetBlendMode("ADD") end
+		pie.trim = trim
+	end
+	return pie.trim
+end
+
+-- One circle of trim for the whole pie, sized from the circle its wedges reach, so it still goes
+-- round them when they are pushed apart.
+local function ShowTrim(pie)
+	local lights, wreath = TrimLights(), TrimWreath()
+	if not (lights or wreath or pie.trim) then return end
+	local trim = Trim(pie)
+	local width = (PieSize(pie) + 2 * PieGap(pie)) * XMAS_SCALE
+	for _, tex in ipairs({ trim.wreath, trim.lights, trim.glows[1], trim.glows[2] }) do tex:SetSize(width, width) end
+	ShowIf(trim.wreath, wreath)
+	ShowIf(trim.lights, lights)
+	for _, glow in ipairs(trim.glows) do ShowIf(glow, lights) end
+end
+
+-- Every other bulb brightens as its neighbours dim, and back.
+function ns.Twinkle(now)
+	if not TrimLights() then return end
+	local phase = 0.5 + 0.5 * math.sin(now * 2 * math.pi / TWINKLE_SECONDS)
+	for _, pie in ipairs(ns.shownPies) do
+		local trim = pie.trim
+		if trim then
+			trim.glows[1]:SetAlpha(phase)
+			trim.glows[2]:SetAlpha(1 - phase)
+		end
+	end
+end
+
 -- The rim unless the metal is None, and the dividers unless it is None or Outline. While the wedges
--- are pushed apart, each wedge draws its own piece of rim and its own two sides instead.
+-- are pushed apart, each wedge draws its own piece of rim and its own two sides instead. A Christmas
+-- wreath takes the rim's place, whatever the metal.
 function ns.ShowMetal(pie)
 	local metal = ns.Metal()
 	local apart = (pie.gap or 0) > 0
-	local rim = not metal.none
+	ShowTrim(pie)
+	local rim = not metal.none and not TrimWreath()
 	local dividers = not (metal.none or metal.outline)
 	ShowIf(pie.ring, rim and not apart)
 	for i, spoke in ipairs(pie.spokes) do

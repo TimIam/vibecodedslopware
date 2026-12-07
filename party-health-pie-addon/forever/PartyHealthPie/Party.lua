@@ -1113,6 +1113,7 @@ end
 
 ns.root:SetScript("OnUpdate", function(_, elapsed)
 	local now = GetTime()
+	ns.Twinkle(now)
 	-- The pulse needs every frame. A steady color only has to catch a changed setting or a new wedge.
 	sinceTint = sinceTint + elapsed
 	if ns.db.flash or sinceTint >= POLL_SECONDS then

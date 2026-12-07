@@ -215,4 +215,187 @@ biteSheet('sheet_bites_full_in', 0, true, 7104);
   });
 }
 
+// ---- Christmas trim: a wreath for the rim, a string of lights, and the lights' two glows. ----------
+// All four are 512 texel squares with the pie's rim 200 texels from the middle, so they are drawn
+// 256 / 200 times the pie's width. Keep in step with XMAS_SCALE in Pie.lua. Angles run clockwise
+// from 12 o'clock, like everything else here.
+{
+  const T = 512, C = T / 2, RIM = 200;
+  const rad = (deg) => (deg * Math.PI) / 180;
+  const at = (deg, r) => [C + r * Math.sin(rad(deg)), C - r * Math.cos(rad(deg))];
+
+  // A straight-alpha canvas. Shapes are laid on back to front; cover is how much of a texel a shape takes.
+  function canvas(base) {
+    const rgb = new Float32Array(T * T * 3), alpha = new Float32Array(T * T);
+    for (let i = 0; i < T * T; i++) { rgb[i * 3] = base[0]; rgb[i * 3 + 1] = base[1]; rgb[i * 3 + 2] = base[2]; }
+    return { rgb, alpha };
+  }
+  // fn(x, y) returns [cover, r, g, b] for a texel centre, or null. box: [x0, y0, x1, y1].
+  function lay(cv, box, fn) {
+    const x0 = Math.max(0, Math.floor(box[0])), y0 = Math.max(0, Math.floor(box[1]));
+    const x1 = Math.min(T - 1, Math.ceil(box[2])), y1 = Math.min(T - 1, Math.ceil(box[3]));
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const hit = fn(x + 0.5, y + 0.5);
+        if (!hit || hit[0] <= 0) continue;
+        const c = clamp01(hit[0]), i = y * T + x, a = cv.alpha[i];
+        const out = c + a * (1 - c);
+        for (let k = 0; k < 3; k++) cv.rgb[i * 3 + k] = (hit[k + 1] * c + cv.rgb[i * 3 + k] * a * (1 - c)) / out;
+        cv.alpha[i] = out;
+      }
+    }
+  }
+  function save(name, cv) {
+    paint(name, T, T, (x, y) => {
+      const i = Math.floor(y) * T + Math.floor(x);
+      return [cv.rgb[i * 3], cv.rgb[i * 3 + 1], cv.rgb[i * 3 + 2], cv.alpha[i]];
+    });
+  }
+  const cover = (dist) => clamp01(0.5 - dist); // from a signed distance in texels, negative inside
+  const shade = (col, k) => [col[0] * k, col[1] * k, col[2] * k];
+  const mix = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+
+  // A disc, darker toward its edge, with a small highlight up and to the left.
+  function ball(cv, cx, cy, r, col) {
+    lay(cv, [cx - r - 1, cy - r - 1, cx + r + 1, cy + r + 1], (x, y) => {
+      const d = Math.hypot(x - cx, y - cy);
+      const body = shade(col, 0.55 + 0.45 * (1 - smooth(r * 0.35, r, d)));
+      const glint = clamp01(1 - Math.hypot(x - cx + r * 0.32, y - cy + r * 0.36) / (r * 0.42));
+      return [cover(d - r), ...mix(body, [1, 1, 1], glint * 0.75)];
+    });
+  }
+  // A leaf: a lens with pointed ends, its long axis at tilt (radians, image space), a paler rib down the middle.
+  function leaf(cv, cx, cy, half, wide, tilt, col) {
+    const c = Math.cos(tilt), s = Math.sin(tilt);
+    lay(cv, [cx - half - 1, cy - half - 1, cx + half + 1, cy + half + 1], (x, y) => {
+      const u = (x - cx) * c + (y - cy) * s, v = -(x - cx) * s + (y - cy) * c;
+      const t = u / half;
+      if (Math.abs(t) >= 1) return null;
+      const edge = wide * (1 - t * t);
+      const d = (Math.abs(v) - edge) / Math.hypot(1, (2 * wide * t) / half);
+      const rib = 1 - smooth(0, 1.6, Math.abs(v));
+      const body = shade(col, 0.62 + 0.38 * (1 - smooth(edge * 0.3, edge, Math.abs(v))));
+      return [cover(d), ...mix(body, shade(col, 1.45), rib * 0.55)];
+    });
+  }
+  // A band of ribbon from one point to another, half as wide at the far end if taper is set.
+  function ribbon(cv, ax, ay, bx, by, half, col, taper) {
+    const ex = bx - ax, ey = by - ay, len = Math.hypot(ex, ey);
+    lay(cv, [Math.min(ax, bx) - half - 1, Math.min(ay, by) - half - 1, Math.max(ax, bx) + half + 1, Math.max(ay, by) + half + 1], (x, y) => {
+      const t = clamp01(((x - ax) * ex + (y - ay) * ey) / (len * len));
+      const d = Math.hypot(x - ax - ex * t, y - ay - ey * t);
+      const w = half * (taper ? 1 - 0.35 * t : 1);
+      return [cover(d - w), ...shade(col, 0.6 + 0.4 * (1 - smooth(w * 0.3, w, d)))];
+    });
+  }
+
+  // -- The wreath: evergreen from just inside the rim to a fifth of the radius past it, with berries and a bow.
+  {
+    const rand = seeded(2512);
+    const cv = canvas([0.1, 0.36, 0.13]);
+    const INNER = RIM * 0.965, OUTER = RIM * 1.19, MID = (INNER + OUTER) / 2;
+    const GREENS = [[0.07, 0.30, 0.11], [0.10, 0.40, 0.14], [0.14, 0.48, 0.17], [0.20, 0.56, 0.21], [0.09, 0.35, 0.16]];
+    // A solid, lumpy body, so no sky shows between the leaves.
+    for (let i = 0; i < 120; i++) {
+      const [x, y] = at(i * 3 + rand() * 3, MID + (rand() - 0.5) * 8);
+      const r = (OUTER - INNER) / 2 - 3 + rand() * 3;
+      lay(cv, [x - r - 1, y - r - 1, x + r + 1, y + r + 1], (px, py) => [cover(Math.hypot(px - x, py - y) - r), 0.05, 0.22, 0.09]);
+    }
+    // Leaves swept around the ring, tips fanning in and out, later ones over earlier ones.
+    for (let i = 0; i < 330; i++) {
+      const deg = (i * 360) / 330 * 7 % 360 + rand() * 6;
+      const r = lerp(INNER + 3, OUTER - 3, rand());
+      const [x, y] = at(deg, r);
+      // Along the ring (clockwise), leaning in toward the middle on the inner half and out on the outer.
+      const lean = ((r - MID) / (OUTER - INNER)) * 1.7 + (rand() - 0.5) * 0.7;
+      const tilt = rad(deg) + lean; // image-space direction of travel at this angle is (cos, sin) of rad(deg)
+      leaf(cv, x, y, 15 + rand() * 6, 5.2 + rand() * 2.2, tilt, GREENS[Math.floor(rand() * GREENS.length)]);
+    }
+    // Berries in threes, kept clear of the bow at 6 o'clock.
+    for (let i = 0; i < 9; i++) {
+      const deg = 20 + i * 40 + (rand() - 0.5) * 14;
+      if (Math.abs(deg - 180) < 24) continue;
+      const r = MID + (rand() - 0.5) * 12;
+      for (let k = 0; k < 3; k++) {
+        const [x, y] = at(deg + (k - 1) * 2.6 + (rand() - 0.5), r + (k === 1 ? -6 : 3) + (rand() - 0.5) * 2);
+        ball(cv, x, y, 6.2 + rand() * 1.2, [0.86, 0.07, 0.1]);
+      }
+    }
+    // The bow: two tails, two loops and a knot.
+    const [bx, by] = at(180, MID + 2);
+    const RED = [0.86, 0.06, 0.09], DEEP = [0.55, 0.03, 0.06];
+    ribbon(cv, bx - 3, by + 2, bx - 19, by + 31, 7.5, DEEP, true);
+    ribbon(cv, bx + 3, by + 2, bx + 19, by + 31, 7.5, DEEP, true);
+    for (const side of [-1, 1]) {
+      const cx = bx + side * 22, cy = by - 3, tilt = side * 0.32, c = Math.cos(tilt), s = Math.sin(tilt);
+      lay(cv, [cx - 26, cy - 20, cx + 26, cy + 20], (x, y) => {
+        const u = (x - cx) * c + (y - cy) * s, v = -(x - cx) * s + (y - cy) * c;
+        // Wider toward the outside of the loop, pinched at the knot.
+        const wide = 6 + 8.5 * smooth(-22, 14, u * side);
+        const d = (Math.hypot(u / 22, v / wide) - 1) * Math.min(22, wide);
+        const fold = smooth(0.25, 0.75, Math.hypot(u / 22, v / wide));
+        return [cover(d), ...mix(DEEP, RED, fold)];
+      });
+    }
+    ball(cv, bx, by - 1, 8.5, RED);
+    save('xmas_wreath', cv);
+  }
+
+  // -- The lights: a cord just outside the rim and twenty bulbs on it, in five colours.
+  const BULBS = 20;
+  const COLOURS = [[1, 0.16, 0.12], [1, 0.8, 0.16], [0.2, 0.92, 0.32], [0.26, 0.58, 1], [1, 0.32, 0.86]];
+  const CORD = RIM * 1.03;
+  const bulbs = [];
+  {
+    const rand = seeded(2513);
+    for (let i = 0; i < BULBS; i++) {
+      // Offset half a step, so no bulb hangs dead centre at the bottom, where the wreath's bow is.
+      bulbs.push({ deg: (i + 0.5) * (360 / BULBS), lean: (rand() - 0.5) * 0.34, colour: COLOURS[i % COLOURS.length] });
+    }
+    const cv = canvas([0.05, 0.2, 0.08]);
+    // The cord sags outward a little between bulbs.
+    lay(cv, [0, 0, T, T], (x, y) => {
+      const r = Math.hypot(x - C, y - C);
+      if (Math.abs(r - CORD) > 8) return null;
+      const deg = (Math.atan2(x - C, -(y - C)) * 180) / Math.PI;
+      const sag = 2.2 * (0.5 - 0.5 * Math.cos(rad(deg * BULBS)));
+      return [cover(Math.abs(r - CORD - sag) - 1.7), 0.07, 0.27, 0.11];
+    });
+    for (const b of bulbs) {
+      const out = rad(b.deg) + b.lean; // the way the bulb points, as an angle clockwise from 12 o'clock
+      const dx = Math.sin(out), dy = -Math.cos(out);
+      const [sx, sy] = at(b.deg, CORD);
+      // The socket, then the glass.
+      ribbon(cv, sx + dx * 1, sy + dy * 1, sx + dx * 8, sy + dy * 8, 5.4, [0.46, 0.42, 0.32], false);
+      const cx = sx + dx * 21, cy = sy + dy * 21;
+      b.x = cx; b.y = cy;
+      lay(cv, [cx - 18, cy - 18, cx + 18, cy + 18], (x, y) => {
+        const u = (x - cx) * dx + (y - cy) * dy, v = -(x - cx) * dy + (y - cy) * dx;
+        // An egg: fuller toward the socket, drawn in to a blunt tip.
+        const wide = 10.8 * (1 - 0.3 * smooth(-14, 14, u));
+        const q = Math.hypot(u / 15, v / wide);
+        const body = shade(b.colour, 0.6 + 0.4 * (1 - smooth(0.35, 1, q)));
+        const glint = clamp01(1 - Math.hypot(x - cx + 3.2, y - cy + 4) / 4);
+        return [cover((q - 1) * Math.min(15, wide)), ...mix(body, [1, 1, 1], glint * 0.85)];
+      });
+    }
+    save('xmas_lights', cv);
+  }
+
+  // -- The glows: every other bulb's light, added over the bulbs and faded in and out in turn.
+  for (const [name, odd] of [['xmas_glow_a', 0], ['xmas_glow_b', 1]]) {
+    const cv = canvas([0, 0, 0]);
+    bulbs.forEach((b, i) => {
+      if (i % 2 !== odd) return;
+      const reach = 34;
+      lay(cv, [b.x - reach, b.y - reach, b.x + reach, b.y + reach], (x, y) => {
+        const d = Math.hypot(x - b.x, y - b.y) / reach;
+        if (d >= 1) return null;
+        return [0.95 * (1 - d) ** 1.7, ...mix(b.colour, [1, 1, 1], 0.25 * (1 - d))];
+      });
+    });
+    save(name, cv);
+  }
+}
+
 console.log('extra textures written to', OUTS.join(' and '));

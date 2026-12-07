@@ -70,6 +70,10 @@ at a time, and what is left is still that player's share of health. You also
 choose where it is lost from: the outside in, as before, or the inside out.
 The big raid pie's wedges are too thin for bites, so they keep the clean edge.
 
+Christmas mode, under Christmas in the settings, trims every pie for the
+season: a string of twinkling lights around the outside, a wreath in place of
+the border, or both. It is off until you tick it.
+
 In a raid you get a pie for each raid group, with your own group first, laid
 out in rows you can size. Or switch to one big pie with a wedge for everyone.
 Both are under Raids in the settings, where you can also hide groups. Changes
