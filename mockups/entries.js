@@ -1,0 +1,191 @@
+// The mockups, newest first: add a new entry to the TOP of ENTRIES. Each one carries the facts shown beside it: when
+// it was made (and the time zone), the projects it covers, the prompt that asked for it, and the version current then.
+
+const FULL_PROMPT_2026_12_07 = `Let's make some changes and lets try to be proactive when we can be.
+
+On the Steam page, let's remove "Single-player. Keyboard and mouse." from under About This Game.
+On the right sidebar, check the box that Steam Deck is supported. Indicate "full controller support" for Xbox controllers.
+
+Create a mockup of appropriate Playstation controller controls in a new password-gated webpage, vibecodedslopware.com/mockups that I may select which one replaces the current 16-bit Level 6 track. Make the password 111111—it is not supposed to be secure, it's only to keep out webcrawlers. When adding new material to this page, put it at the top of the column, and put information on the side including date and time created, the time zone for the time, what projects it covers, what prompt was used, and what the then-current version was (these changes are, as usual, specifically for the desktop and website versions).
+
+For the 16-bit music of Level 6, let's start over. Avoid using the Urban Renewal (Cello or 16-bit) track as a basis. Use your creativity to make 4 new tracks that fit the theme of destroying urban sprawl. Aim for an intensity between 8.0 and 9.0, an epicness between 5.0 and 8.0, a creepiness between 2.0 and 5.0, and a calmness between 0.6 and 3.0. Put these tracks up on /mockups like the controls mockup.`;
+
+const ENDGAME = 'The Endgame is Me: desktop (Steam, Epic, itch) and website';
+const VERSION = 'The Endgame is Me v36 on the website. The store builds of the same code: Steam build 27177921, Epic 35-win-1, itch 35';
+
+const ENTRIES = [
+  {
+    id: 'endgame-ps-controls',
+    title: 'The Endgame is Me: PlayStation controller controls',
+    created: '2026-12-07 06:58', zone: 'MST (Mountain Standard Time, UTC−7)',
+    projects: ENDGAME, version: VERSION,
+    prompt: 'Create a mockup of appropriate Playstation controller controls in a new password-gated webpage, vibecodedslopware.com/mockups',
+    full: FULL_PROMPT_2026_12_07,
+    body: controlsBody,
+  },
+  {
+    id: 'endgame-level6',
+    title: 'The Endgame is Me: four new 16-bit Level 6 tracks',
+    created: '2026-12-07 06:52', zone: 'MST (Mountain Standard Time, UTC−7)',
+    projects: ENDGAME, version: VERSION,
+    prompt: 'For the 16-bit music of Level 6, let\'s start over. Avoid using the Urban Renewal (Cello or 16-bit) track as a basis. Use your creativity to make 4 new tracks that fit the theme of destroying urban sprawl. Aim for an intensity between 8.0 and 9.0, an epicness between 5.0 and 8.0, a creepiness between 2.0 and 5.0, and a calmness between 0.6 and 3.0.',
+    full: FULL_PROMPT_2026_12_07,
+    body: level6Body,
+  },
+];
+
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+export function render(root) {
+  root.innerHTML = '';
+  for (const e of ENTRIES) {
+    const sec = document.createElement('section');
+    sec.className = 'entry'; sec.id = e.id;
+    sec.innerHTML = `<div class="main"><h2>${esc(e.title)}</h2></div>
+      <aside class="facts"><dl>
+        <dt>Created</dt><dd>${esc(e.created)}</dd>
+        <dt>Time zone</dt><dd>${esc(e.zone)}</dd>
+        <dt>Projects</dt><dd>${esc(e.projects)}</dd>
+        <dt>Version then</dt><dd>${esc(e.version)}</dd>
+        <dt>Prompt</dt><dd><blockquote>${esc(e.prompt)}</blockquote>
+          <details><summary>Whole prompt</summary><blockquote>${esc(e.full)}</blockquote></details></dd>
+      </dl></aside>`;
+    root.appendChild(sec);
+    e.body(sec.querySelector('.main'));
+  }
+}
+
+// ------------------------------------------------------------------------------------------------ Level 6 music
+
+const TARGET = { intensity: [8, 9], epicness: [5, 8], creepiness: [2, 5], calmness: [0.6, 3] };
+const PICK_KEY = 'slop.mockups.endgame-level6.pick';
+
+async function level6Body(el) {
+  const dir = 'endgame-level6/';
+  const data = await fetch(dir + 'ratings.json').then(r => r.json());
+  const picked = localStorage.getItem(PICK_KEY);
+  const bars = r => Object.entries(TARGET).map(([q, [lo, hi]]) => `
+    <div class="rate"><span>${q[0].toUpperCase() + q.slice(1)}</span>
+      <div class="track" title="target ${lo} to ${hi}"><div class="band" style="left:${lo * 10}%;width:${(hi - lo) * 10}%"></div><div class="val" style="left:${r[q] * 10}%"></div></div>
+      <b>${r[q].toFixed(1)}</b></div>`).join('');
+  const players = id => `
+    <div class="lbl">Exploring (two loops)</div><audio controls preload="none" src="${dir}${id}-explore.mp3"></audio>
+    <div class="lbl">In a fight (the combat layer faded in)</div><audio controls preload="none" src="${dir}${id}-fight.mp3"></audio>`;
+  el.insertAdjacentHTML('beforeend', `
+    <p class="sub">Four new pieces for the 16-bit score's Level 6, written from scratch for tearing down urban sprawl. None of them uses Urban Renewal (cello or 16-bit). Each was rated by the game's own rater (tools/sfc-rate.mjs) with it in Level 6's place, so these are the numbers it would really get. The green band on each bar is the target; the tick is the score. All four land inside every band.</p>
+    <div class="cands">
+      ${data.candidates.map(c => `
+        <article class="cand${picked === c.id ? ' picked' : ''}" data-id="${c.id}">
+          <div>
+            <h3>${esc(c.name)}</h3>
+            <div class="meta">${esc(c.key)} · ${c.bpm} bpm · ${c.seconds.toFixed(1)} s loop</div>
+            <p>${esc(c.desc)}</p>
+            ${players(c.id)}
+          </div>
+          <div>${bars(c)}<button class="btn pick" type="button">${picked === c.id ? 'Picked for Level 6' : 'Pick for Level 6'}</button></div>
+        </article>`).join('')}
+      <article class="cand ref">
+        <div>
+          <h3>For comparison: Urban Renewal (16-bit), on Level 6 now</h3>
+          <div class="meta">B minor · 186 bpm · the one being replaced</div>
+          ${players('renewal')}
+        </div>
+        <div>${bars(data.current)}</div>
+      </article>
+    </div>
+    <div class="choice" id="l6choice"></div>
+    <p class="note">What changes with any of them: swapping Urban Renewal out moves every rating a little (the scores are relative to the whole score), and the rater then puts Climb on level 4 and The Figure in the Fog on level 5, the other way round from now. Levels 1 to 7 still get less calm every level, and none is calmer than 5. Wrath of the Old Stone stays on level 7.</p>`);
+  const choice = el.querySelector('#l6choice');
+  const say = id => {
+    const c = data.candidates.find(x => x.id === id);
+    choice.classList.toggle('on', !!c);
+    if (c) choice.innerHTML = `Picked: <b>${esc(c.name)}</b>. Saved in this browser only, so tell Claude: <code>Use ${esc(c.name)} for Level 6.</code>`;
+  };
+  say(picked);
+  el.querySelectorAll('.cand[data-id]').forEach(card => card.querySelector('.pick').addEventListener('click', () => {
+    const id = card.dataset.id;
+    localStorage.setItem(PICK_KEY, id);
+    el.querySelectorAll('.cand[data-id]').forEach(o => { const on = o.dataset.id === id; o.classList.toggle('picked', on); o.querySelector('.pick').textContent = on ? 'Picked for Level 6' : 'Pick for Level 6'; });
+    say(id);
+  }));
+  // one track at a time
+  el.addEventListener('play', e => el.querySelectorAll('audio').forEach(a => { if (a !== e.target) a.pause(); }), true);
+}
+
+// ------------------------------------------------------------------------------------------------ PS controls
+
+const PAD_SVG = `
+<svg viewBox="0 0 900 430" role="img" aria-label="A PlayStation-style controller with each button labelled with what it does in The Endgame is Me">
+  <g transform="translate(70,0)">
+    <rect class="part" x="140" y="88" width="110" height="18" rx="9"/><text x="195" y="101" text-anchor="middle">L2</text>
+    <rect class="part" x="140" y="110" width="110" height="14" rx="7"/><text x="195" y="121" text-anchor="middle" font-size="11">L1</text>
+    <rect class="part" x="510" y="88" width="110" height="18" rx="9"/><text x="565" y="101" text-anchor="middle">R2</text>
+    <rect class="part" x="510" y="110" width="110" height="14" rx="7"/><text x="565" y="121" text-anchor="middle" font-size="11">R1</text>
+    <path class="shell" d="M200 128 Q380 108 560 128 Q640 138 662 210 Q692 322 652 362 Q615 392 580 352 L530 292 Q380 278 230 292 L180 352 Q145 392 108 362 Q68 322 98 210 Q120 138 200 128 Z"/>
+    <rect class="part" x="300" y="128" width="160" height="70" rx="12"/><text x="380" y="168" text-anchor="middle" class="dim">touchpad</text>
+    <rect class="part" x="262" y="140" width="22" height="10" rx="5"/><rect class="part" x="476" y="140" width="22" height="10" rx="5"/>
+    <path class="part" d="M190 180 h20 v15 h15 v20 h-15 v15 h-20 v-15 h-15 v-20 h15 Z"/>
+    <circle class="part" cx="560" cy="175" r="14"/><text x="560" y="180" text-anchor="middle">△</text>
+    <circle class="part" cx="590" cy="205" r="14"/><text x="590" y="210" text-anchor="middle">○</text>
+    <circle class="part" cx="560" cy="235" r="14"/><text x="560" y="240" text-anchor="middle">✕</text>
+    <circle class="part" cx="530" cy="205" r="14"/><text x="530" y="210" text-anchor="middle">□</text>
+    <circle class="part" cx="300" cy="262" r="28"/><circle class="part" cx="300" cy="262" r="16"/>
+    <circle class="part" cx="460" cy="262" r="28"/><circle class="part" cx="460" cy="262" r="16"/>
+    <circle class="part" cx="380" cy="252" r="9"/><text x="380" y="256" text-anchor="middle" font-size="9">PS</text>
+  </g>
+  <!-- left callouts -->
+  <path class="lead" d="M10 62 H120 L213 97"/><circle class="dot" cx="213" cy="97" r="3"/><text x="10" y="56"><tspan font-weight="700">L2</tspan>  Swipe (hold to keep swiping)</text>
+  <path class="lead" d="M10 132 H150 L213 117"/><circle class="dot" cx="213" cy="117" r="3"/><text x="10" y="126"><tspan font-weight="700">L1</tspan>  Stomp</text>
+  <path class="lead" d="M10 172 H230 L343 146"/><circle class="dot" cx="343" cy="146" r="3"/><text x="10" y="166"><tspan font-weight="700">Create</tspan>  Fullscreen</text>
+  <path class="lead" d="M10 212 H180 L262 205"/><circle class="dot" cx="262" cy="205" r="3"/><text x="10" y="206"><tspan font-weight="700">D-pad</tspan>  Move (and menus)</text>
+  <path class="lead" d="M10 300 H250 L370 262"/><circle class="dot" cx="370" cy="262" r="3"/><text x="10" y="294"><tspan font-weight="700">L3</tspan> (press the stick)  Roar / Shake</text>
+  <path class="lead" d="M10 340 H270 L360 285"/><circle class="dot" cx="360" cy="285" r="3"/><text x="10" y="334"><tspan font-weight="700">Left stick</tspan>  Move</text>
+  <!-- right callouts -->
+  <path class="lead" d="M890 62 H780 L687 97"/><circle class="dot" cx="687" cy="97" r="3"/><text x="890" y="56" text-anchor="end"><tspan font-weight="700">R2</tspan>  Fire Breath</text>
+  <path class="lead" d="M890 132 H780 L687 117"/><circle class="dot" cx="687" cy="117" r="3"/><text x="890" y="126" text-anchor="end"><tspan font-weight="700">R1</tspan>  4th ability slot</text>
+  <path class="lead" d="M890 172 H680 L557 146"/><circle class="dot" cx="557" cy="146" r="3"/><text x="890" y="166" text-anchor="end"><tspan font-weight="700">Options</tspan>  Pause</text>
+  <path class="lead" d="M890 212 H700 L675 205"/><circle class="dot" cx="675" cy="205" r="3"/><text x="890" y="206" text-anchor="end"><tspan font-weight="700">✕</tspan> select  <tspan font-weight="700">○</tspan> back  <tspan class="dim">(menus)</tspan></text>
+  <path class="lead" d="M890 252 H700 L628 205"/><text x="890" y="246" text-anchor="end"><tspan font-weight="700">□ △</tspan>  <tspan class="dim">free: bind anything to them</tspan></text>
+  <path class="lead" d="M890 300 H650 L530 262"/><circle class="dot" cx="530" cy="262" r="3"/><text x="890" y="294" text-anchor="end"><tspan font-weight="700">R3</tspan> (press the stick)  5th ability</text>
+  <path class="lead" d="M890 340 H630 L540 285"/><circle class="dot" cx="540" cy="285" r="3"/><text x="890" y="334" text-anchor="end"><tspan font-weight="700">Right stick</tspan>  Face / aim</text>
+  <!-- centre -->
+  <path class="lead" d="M450 24 V128"/><circle class="dot" cx="450" cy="128" r="3"/><text x="450" y="18" text-anchor="middle"><tspan font-weight="700">Touchpad press</tspan>  Pause too <tspan class="dim">(new)</tspan></text>
+  <path class="lead" d="M450 262 V400"/><circle class="dot" cx="450" cy="262" r="3"/><text x="450" y="418" text-anchor="middle"><tspan font-weight="700">PS button</tspan>  <tspan class="dim">left to the system</tspan></text>
+</svg>`;
+
+function controlsBody(el) {
+  const row = (ps, xb, what, note = '') => `<tr><td><span class="glyph">${ps}</span>${note}</td><td class="dim">${xb}</td><td>${what}</td></tr>`;
+  el.insertAdjacentHTML('beforeend', `
+    <p class="sub">The game already plays fully on a controller, with the same default layout on every pad. This is what it would look like on a PlayStation controller (DualSense or DualShock 4): the same buttons in the same places, but every label in the game written the PlayStation way (✕ ○ □ △, L1 R1 L2 R2, Create, Options) instead of A B X Y, LB RB LT RT, Select, Start.</p>
+    <div class="pad">${PAD_SVG}</div>
+    <table class="map">
+      <tr><th>PlayStation</th><th>Shown now (Xbox names)</th><th>Does</th></tr>
+      ${row('L2', 'LT', 'Swipe, slot 1 (hold to keep swiping)')}
+      ${row('R2', 'RT', 'Fire Breath, slot 2')}
+      ${row('L1', 'LB', 'Stomp, slot 3. Turns pages in the Humanstiary')}
+      ${row('R1', 'RB', 'Slot 4: the first ability you buy. Turns pages in the Humanstiary')}
+      ${row('R3', 'R3', 'Slot 5')}
+      ${row('L3', 'L3', 'Roar, or Shake while a hero is in your fur')}
+      ${row('Options', 'Start', 'Pause and resume; starts the game from the title')}
+      ${row('Touchpad', 'none', 'Pause too, the way most PlayStation games use it', '<span class="new">NEW</span>')}
+      ${row('Create', 'Select', 'Fullscreen (cannot be rebound)')}
+      ${row('✕', 'A', 'Select in menus (cannot be rebound)')}
+      ${row('○', 'B', 'Back in menus (cannot be rebound)')}
+      ${row('□ △', 'X Y', 'Free by default: anything can be bound to them in Controls')}
+      ${row('Left stick', 'Left stick', 'Move (or Turn and walk, in Controls). Walks the menus')}
+      ${row('Right stick', 'Right stick', 'Face / aim, steers Lightning Beam. Also walks the menus')}
+      ${row('D-pad', 'D-pad', 'Move, unless something is bound to it. Walks the menus')}
+    </table>
+    <h3>The ability bar, on a PlayStation controller</h3>
+    <div class="hud">
+      <div class="slot">Swipe<span>L2</span></div><div class="slot">Fire<br>Breath<span>R2</span></div><div class="slot">Stomp<span>L1</span></div>
+      <div class="slot">Zoomies<span>R1</span></div><div class="slot">Ice<br>Floor<span>R3</span></div><div class="slot roar">Roar<span>L3</span></div>
+    </div>
+    <p class="note">Today the same bar reads LT, RT, LB, RB, R3 and L3 whichever controller is plugged in.</p>
+    <h3>What building it would take</h3>
+    <ul class="how">
+      <li>Tell the pads apart by the name the browser gives them (Sony's vendor id 054c, or "DualSense", "DualShock", "Wireless Controller"), and show PlayStation names whenever one is in use. Rebinding, saves and the layout itself do not change.</li>
+      <li>Add the touchpad press (button 17 on a PlayStation pad) as a second Pause.</li>
+      <li>On Steam: Steam Input may hand the game a PlayStation pad dressed as an Xbox one, and then the game would show Xbox names. The game would need Steam's own controller-type check to name it right there, so that part wants a test on a real DualSense with Steam running.</li>
+    </ul>`);
+}

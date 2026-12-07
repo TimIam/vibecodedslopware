@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<title>Mockups · Vibe Coded Slopware</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧪</text></svg>">
+<style>
+:root{--bg:#f4f0e6;--fg:#1f1d1a;--dim:#6b665c;--card:#fffdf7;--line:#ddd5c4;--accent:#3f7d4e;--accent-fg:#fff;--bar:#c9a24a;--band:#3f7d4e33;--hot:#b8532e}
+@media (prefers-color-scheme:dark){:root{--bg:#15171a;--fg:#ece8df;--dim:#9a958a;--card:#1d2024;--line:#2e3238;--accent:#8fc46a;--accent-fg:#15171a;--bar:#d8b45a;--band:#8fc46a33;--hot:#e07a52}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 "Segoe UI",system-ui,-apple-system,sans-serif}
+main{max-width:1180px;margin:0 auto;padding:32px 16px 120px}
+h1{font-size:clamp(32px,6vw,48px);line-height:1.05;margin:12px 0 6px;letter-spacing:-1px}
+.lede{color:var(--dim);margin:0 0 28px}
+a{color:inherit}
+/* the gate */
+#gate{max-width:360px;margin:18vh auto 0;text-align:center}
+#gate input{font:inherit;font-size:22px;letter-spacing:.3em;text-align:center;width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--fg)}
+#gate button,.btn{font:inherit;padding:10px 18px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer}
+#gate button{margin-top:12px;background:var(--accent);border-color:var(--accent);color:var(--accent-fg);width:100%}
+#gate .err{color:var(--hot);min-height:1.5em;margin-top:8px}
+/* entries: newest at the top of the column, the facts beside each */
+.entry{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:22px;border-top:1px solid var(--line);padding:28px 0}
+.entry h2{font-size:26px;line-height:1.2;margin:0 0 6px}
+.entry .sub{color:var(--dim);margin:0 0 18px;max-width:720px}
+aside.facts{font-size:13.5px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;align-self:start;position:sticky;top:16px}
+aside.facts dt{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);margin-top:10px}
+aside.facts dt:first-child{margin-top:0}
+aside.facts dd{margin:2px 0 0}
+aside.facts blockquote{margin:4px 0 0;padding:8px 10px;border-left:3px solid var(--accent);background:var(--bg);border-radius:0 8px 8px 0;white-space:pre-wrap}
+aside.facts details summary{cursor:pointer;color:var(--dim);margin-top:6px}
+@media (max-width:860px){.entry{grid-template-columns:1fr}aside.facts{position:static;order:-1}}
+/* music candidates */
+.cands{display:grid;gap:12px}
+.cand{border:1px solid var(--line);border-radius:14px;background:var(--card);padding:16px;display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:16px}
+.cand.picked{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+.cand.ref{opacity:.85;border-style:dashed}
+.cand h3{margin:0;font-size:19px}
+.cand .meta{font-size:13px;color:var(--dim);margin:2px 0 8px}
+.cand p{margin:0 0 10px;font-size:15px}
+.cand audio{width:100%;height:36px}
+.cand .lbl{font-size:12px;color:var(--dim);margin:6px 0 2px}
+.rate{display:grid;grid-template-columns:82px 1fr 30px;gap:6px;align-items:center;font-size:12.5px;margin:3px 0}
+.rate .track{position:relative;height:9px;border-radius:5px;background:var(--bg);border:1px solid var(--line)}
+.rate .band{position:absolute;top:0;bottom:0;background:var(--band)}
+.rate .val{position:absolute;top:-3px;width:3px;height:13px;border-radius:2px;background:var(--fg);transform:translateX(-1px)}
+.rate b{text-align:right;font-variant-numeric:tabular-nums}
+.pick{margin-top:12px;width:100%}
+.cand.picked .pick{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.note{font-size:14px;color:var(--dim);max-width:720px}
+.choice{margin:14px 0 0;padding:12px 14px;border-radius:12px;border:1px solid var(--accent);background:var(--card);display:none}
+.choice.on{display:block}
+.choice code{font:inherit;font-weight:600}
+@media (max-width:640px){.cand{grid-template-columns:1fr}}
+/* controls */
+.pad svg{width:100%;height:auto;display:block;background:var(--card);border:1px solid var(--line);border-radius:14px}
+.pad svg text{fill:var(--fg);font:13px "Segoe UI",system-ui,sans-serif}
+.pad svg .dim{fill:var(--dim)}
+.pad svg .shell{fill:var(--bg);stroke:var(--fg);stroke-width:2}
+.pad svg .part{fill:var(--card);stroke:var(--fg);stroke-width:1.6}
+.pad svg .lead{stroke:var(--accent);stroke-width:1.2;fill:none}
+.pad svg .dot{fill:var(--accent)}
+table.map{border-collapse:collapse;width:100%;margin:18px 0;font-size:14.5px}
+table.map th,table.map td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.map .dim{color:var(--dim)}
+table.map th{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);font-weight:600}
+.glyph{display:inline-grid;place-items:center;min-width:28px;height:24px;padding:0 6px;border-radius:12px;border:1px solid var(--line);background:var(--bg);font-weight:600;font-size:13px}
+.new{font-size:11px;font-weight:700;letter-spacing:.06em;color:var(--accent);margin-left:6px}
+.hud{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 4px;padding:14px;background:#111;border-radius:12px}
+.hud .slot{width:64px;height:64px;border-radius:8px;border:2px solid #555;background:#222;position:relative;color:#ddd;font-size:11px;display:grid;place-items:center;text-align:center;line-height:1.1}
+.hud .slot span{position:absolute;bottom:-9px;left:50%;transform:translateX(-50%);background:#000;border:1px solid #888;border-radius:10px;padding:0 6px;font-weight:700;font-size:11px;color:#fff;white-space:nowrap}
+.hud .slot.roar{border-color:#b8532e}
+ul.how{max-width:720px;font-size:15px}
+</style>
+</head>
+<body>
+<main>
+  <form id="gate" autocomplete="off">
+    <h1>Mockups</h1>
+    <p class="lede">Password, please.</p>
+    <input id="pw" type="password" inputmode="numeric" aria-label="Password" autofocus>
+    <button type="submit">Open</button>
+    <div class="err" id="err"></div>
+  </form>
+  <div id="page" hidden>
+    <h1>Mockups</h1>
+    <p class="lede">Work in progress for Tim to look at and choose from. Newest at the top. Not linked from anywhere.</p>
+    <div id="entries"></div>
+  </div>
+</main>
+<script type="module">
+// Not security: the password only keeps crawlers and passers-by out. The content is loaded after it is entered, so
+// nothing worth indexing is in this file.
+const HASH = 'bcb15f821479b4d5772bd0ca866c00ad5f926e3580720659cc80d39c9d09802a';
+const KEY = 'slop.mockups.ok';
+async function sha(s) {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
+  return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+async function open() {
+  document.getElementById('gate').hidden = true;
+  document.getElementById('page').hidden = false;
+  const { render } = await import('./entries.js');
+  render(document.getElementById('entries'));
+}
+if (localStorage.getItem(KEY) === HASH) open();
+document.getElementById('gate').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (await sha(document.getElementById('pw').value.trim()) === HASH) { localStorage.setItem(KEY, HASH); open(); }
+  else document.getElementById('err').textContent = 'Not that one.';
+});
+</script>
+</body>
+</html>

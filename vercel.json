@@ -106,6 +106,15 @@
           "value": "no-store"
         }
       ]
+    },
+    {
+      "source": "/mockups/(.*)",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow, noarchive"
+        }
+      ]
     }
   ]
 }

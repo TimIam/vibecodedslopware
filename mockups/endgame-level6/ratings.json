@@ -1,0 +1,111 @@
+{
+  "candidates": [
+    {
+      "id": "domain",
+      "name": "Eminent Domain",
+      "key": "D minor",
+      "bpm": 184,
+      "desc": "The city has been condemned and the trumpets are reading out the order. A bell for the wrecking ball on every swing.",
+      "seconds": 20.87,
+      "intensity": 8.8,
+      "epicness": 6.6,
+      "creepiness": 4.7,
+      "calmness": 1.6,
+      "slots": {
+        "1": "overture",
+        "2": "mountain",
+        "3": "grip",
+        "4": "climb",
+        "5": "figure",
+        "6": "renewal",
+        "7": "wrath",
+        "ending": "moss",
+        "secret": "fen",
+        "title": "sky"
+      },
+      "slotError": null
+    },
+    {
+      "id": "stampede",
+      "name": "Strip Mall Stampede",
+      "key": "A minor",
+      "bpm": 192,
+      "desc": "Square waves sprinting down the frontage road, past the mattress store, the other mattress store, and the vape shop, knocking each one flat.",
+      "seconds": 20,
+      "intensity": 8.9,
+      "epicness": 7.6,
+      "creepiness": 2.4,
+      "calmness": 1.7,
+      "slots": {
+        "1": "overture",
+        "2": "mountain",
+        "3": "grip",
+        "4": "climb",
+        "5": "figure",
+        "6": "renewal",
+        "7": "wrath",
+        "ending": "moss",
+        "secret": "fen",
+        "title": "sky"
+      },
+      "slotError": null
+    },
+    {
+      "id": "culdesac",
+      "name": "Cul-de-Sac Collapse",
+      "key": "E minor",
+      "bpm": 176,
+      "desc": "Every house on the loop is the same house, so they all come down the same way: three, three, two, and the choir keeping count.",
+      "seconds": 21.82,
+      "intensity": 8.8,
+      "epicness": 7.1,
+      "creepiness": 3.5,
+      "calmness": 1.6,
+      "slots": {
+        "1": "overture",
+        "2": "mountain",
+        "3": "grip",
+        "4": "climb",
+        "5": "figure",
+        "6": "renewal",
+        "7": "wrath",
+        "ending": "moss",
+        "secret": "fen",
+        "title": "sky"
+      },
+      "slotError": null
+    },
+    {
+      "id": "rezoned",
+      "name": "Rezoned to Rubble",
+      "key": "C minor",
+      "bpm": 180,
+      "desc": "A civic march for the last meeting of the zoning board: town-hall organ, trumpets, snare rolls, and every parcel voted into gravel.",
+      "seconds": 21.33,
+      "intensity": 8.7,
+      "epicness": 7.4,
+      "creepiness": 2.6,
+      "calmness": 1.8,
+      "slots": {
+        "1": "overture",
+        "2": "mountain",
+        "3": "grip",
+        "4": "climb",
+        "5": "figure",
+        "6": "renewal",
+        "7": "wrath",
+        "ending": "moss",
+        "secret": "fen",
+        "title": "sky"
+      },
+      "slotError": null
+    }
+  ],
+  "current": {
+    "id": "renewal",
+    "intensity": 8.7,
+    "epicness": 1.6,
+    "creepiness": 9.1,
+    "calmness": 0.7
+  }
+}
