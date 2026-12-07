@@ -1,0 +1,213 @@
+<!doctype html>
+<meta charset="utf-8">
+<!-- Keep It Real gallery: draws the addon's window, chat lines and tooltip from gallery/out/data.js, which
+     gallery.lua writes by running the real addon. Layout numbers below are UI.lua's (window 390x470, rows 17). -->
+<style>
+  html, body { margin: 0; width: 1600px; height: 900px; overflow: hidden; }
+  body { position: relative; color: #f1efe6; font-family: "Segoe UI", system-ui, sans-serif;
+    background: radial-gradient(1200px 800px at 32% 48%, #2c3a33 0%, #1b231f 45%, #0d110f 100%); }
+  h1 { position: absolute; left: 64px; top: 44px; margin: 0; font-size: 46px; font-weight: 700; }
+  h1 small { display: block; margin-top: 8px; font-size: 23px; font-weight: 400; color: #b9c2b8; max-width: 1450px; line-height: 1.35; }
+  .foot { position: absolute; right: 40px; bottom: 22px; font-size: 15px; color: #7f8a80; }
+  .lab { position: absolute; font-size: 23px; line-height: 1.25; color: #fff; }
+  .lab span { display: block; color: #aeb7ad; font-size: 19px; }
+  .lab.r { text-align: right; transform: translateX(-100%); }
+  .note { position: absolute; font-size: 21px; line-height: 1.4; color: #c9d0c7; }
+  .note b { color: #fff; font-weight: 600; }
+  svg.lines { position: absolute; left: 0; top: 0; width: 1600px; height: 900px; pointer-events: none; }
+
+  /* the game's UI, in UI units, scaled as a whole */
+  .wow { position: absolute; transform-origin: 0 0; font-family: "Friz Quadrata TT", "Palatino Linotype", "Book Antiqua", Georgia, serif;
+    text-shadow: 1px 1px 0 #000; }
+  .win { position: absolute; left: 0; top: 0; width: 390px; height: 470px; box-sizing: border-box; border-radius: 5px;
+    background: rgba(13, 13, 15, 0.95); border: 2px solid #e6b324; box-shadow: inset 0 0 0 1px #5c4510, 0 10px 40px rgba(0,0,0,.55); }
+  .bar { position: absolute; left: 4px; right: 4px; top: 4px; height: 22px; background: rgba(140, 102, 15, 0.9); }
+  .t { position: absolute; white-space: nowrap; line-height: 1; }
+  .big { font-size: 12px; } .small { font-size: 10px; }
+  .white { color: #fff; } .gold { color: #ffd100; }
+  .btn { position: absolute; box-sizing: border-box; border-radius: 3px; border: 1px solid #b08a2a;
+    background: linear-gradient(#8e1a12, #4a0904 55%, #2d0502); color: #ffd100; font-size: 11px; display: flex; align-items: center; justify-content: center;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.18); }
+  .btn.on { background: linear-gradient(#b8301f, #6a1309 55%, #3f0904); color: #fff; box-shadow: 0 0 6px rgba(255, 200, 60, .7), inset 0 1px 0 rgba(255,255,255,.3); }
+  .rows { position: absolute; left: 12px; top: 102px; width: 346px; height: 356px; overflow: hidden; }
+  .row { position: absolute; left: 0; right: 0; height: 17px; }
+  .row .t { top: 50%; transform: translateY(-50%); }
+  .row .rt { right: 2px; }
+  .ico { position: absolute; top: 1.5px; width: 14px; height: 14px; }
+  .scroll { position: absolute; right: 9px; top: 102px; width: 16px; height: 356px; }
+  .scroll .track { position: absolute; left: 4px; right: 4px; top: 16px; bottom: 16px; background: rgba(255,255,255,.06); border-radius: 3px; }
+  .scroll .thumb { position: absolute; left: 2px; right: 2px; top: 17px; height: 70px; border-radius: 3px; background: linear-gradient(90deg, #6d6d6d, #b9b9b9, #6d6d6d); }
+  .scroll .arw { position: absolute; left: 0; width: 16px; height: 16px; border-radius: 3px; background: linear-gradient(#8e1a12, #3d0603); border: 1px solid #b08a2a; box-sizing: border-box;
+    color: #ffd100; font-size: 8px; display: flex; align-items: center; justify-content: center; text-shadow: none; }
+  .tip { position: absolute; transform-origin: 0 0; box-sizing: border-box; padding: 10px 12px 11px; border-radius: 5px; border: 2px solid #9a9a9a;
+    background: rgba(6, 8, 24, 0.94); box-shadow: 0 10px 40px rgba(0,0,0,.55); font-family: "Friz Quadrata TT", "Palatino Linotype", "Book Antiqua", Georgia, serif; text-shadow: 1px 1px 0 #000; }
+  .tip div { font-size: 12px; line-height: 15px; color: #fff; white-space: nowrap; }
+  .tip div:first-child { font-size: 14px; line-height: 19px; }
+
+  /* chat */
+  .chat { position: absolute; box-sizing: border-box; padding: 14px 18px 16px; background: rgba(0, 0, 0, 0.42); border-radius: 2px;
+    font-family: "Arial Narrow", Arial, sans-serif; font-size: 25px; line-height: 1.32; color: #fff; text-shadow: 1px 1px 1px #000; }
+  .chat .tabs { position: absolute; left: 0; top: -40px; display: flex; gap: 6px; }
+  .chat .tabs span { font-family: Arial, sans-serif; font-size: 17px; padding: 8px 16px 9px; border-radius: 6px 6px 0 0; background: rgba(0,0,0,.42); color: #ffd100; }
+  .chat .tabs span.off { color: #9a9a9a; background: rgba(0,0,0,.25); }
+  .chat p { margin: 0 0 4px; }
+  .party { color: #aaaaff; }
+  .mage { color: #3fc7eb; }
+</style>
+<body>
+<script src="../out/data.js"></script>
+<script>
+const K = window.KIR;
+const want = new URLSearchParams(location.search).get('img') || 'hero';
+const el = (tag, cls, html, style, parent) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; if (style) Object.assign(e.style, style); (parent || document.body).appendChild(e); return e; };
+const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+// WoW colour codes to spans: |cffRRGGBB ... |r, with |r going back to the line's own colour
+function wowText(s) {
+  let out = '', open = false;
+  const re = /\|c[0-9a-fA-F]{2}([0-9a-fA-F]{6})|\|r|\|T[^|]*\|t/g;
+  let last = 0, m;
+  while ((m = re.exec(s))) {
+    out += esc(s.slice(last, m.index));
+    if (m[0] === '|r') { if (open) out += '</span>'; open = false; }
+    else if (m[1]) { if (open) out += '</span>'; out += `<span style="color:#${m[1]}">`; open = true; }
+    last = re.lastIndex;
+  }
+  out += esc(s.slice(last));
+  if (open) out += '</span>';
+  return out;
+}
+
+// stand-ins for the game's textures: drawn, not the game's art
+const ICONS = {
+  check: `<svg viewBox="0 0 14 14" width="14" height="14"><path d="M2 7.5 L5.5 11 L12.5 2.5" fill="none" stroke="#000" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M2 7.5 L5.5 11 L12.5 2.5" fill="none" stroke="#ffd100" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  coin: `<svg viewBox="0 0 14 14" width="14" height="14"><rect x=".5" y=".5" width="13" height="13" rx="1.5" fill="#1d1608" stroke="#000"/><circle cx="7" cy="7" r="4.6" fill="#d7a72c" stroke="#6b4a0c" stroke-width="1"/><circle cx="7" cy="7" r="3" fill="none" stroke="#f6dc7a" stroke-width=".8"/></svg>`,
+  maybe: `<svg viewBox="0 0 14 14" width="14" height="14"><defs><linearGradient id="q" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8a2fb0"/><stop offset="1" stop-color="#3a0d52"/></linearGradient></defs><rect x=".5" y=".5" width="13" height="13" rx="1.5" fill="url(#q)" stroke="#000"/><text x="7" y="11" text-anchor="middle" font-family="Georgia,serif" font-weight="700" font-size="11" fill="#f3e7ff">?</text></svg>`,
+  plus: `<svg viewBox="0 0 14 14" width="14" height="14"><rect x="1" y="1" width="12" height="12" rx="3" fill="#3a2a08" stroke="#c9a23a"/><path d="M4 7 H10 M7 4 V10" stroke="#ffd100" stroke-width="1.8"/></svg>`,
+  minus: `<svg viewBox="0 0 14 14" width="14" height="14"><rect x="1" y="1" width="12" height="12" rx="3" fill="#3a2a08" stroke="#c9a23a"/><path d="M4 7 H10" stroke="#ffd100" stroke-width="1.8"/></svg>`,
+};
+const iconFor = (p) => /Check/.test(p) ? ICONS.check : /QuestionMark/.test(p) ? ICONS.maybe : /PlusButton/.test(p) ? ICONS.plus : /MinusButton/.test(p) ? ICONS.minus : ICONS.coin;
+
+// The window at (x, y), s times its size. Returns where things are, in page pixels.
+function win(w, x, y, s) {
+  const root = el('div', 'wow', '', { left: x + 'px', top: y + 'px', width: '390px', height: '470px', transform: `scale(${s})` });
+  const box = el('div', 'win', '', null, root);
+  el('div', 'bar', '', null, box);
+  el('div', 't big white', 'Keep It Real', { left: '50%', top: '9px', transform: 'translateX(-50%)' }, box);
+  el('div', 'btn', 'X', { right: '6px', top: '6px', width: '22px', height: '18px' }, box);
+  const money = el('div', 't big white', `<span style="display:inline-block;width:16px;height:16px;vertical-align:-3px;margin-right:4px">${ICONS.coin.replace(/width="14" height="14"/, 'width="16" height="16"')}</span>${esc(w.money)}`, { left: '14px', top: '34px' }, box);
+  el('div', 't small gold', esc(w.clock), { left: '14px', top: '56px' }, box);
+  [['today', 'Today', 12, 86], ['dungeons', 'Dungeons', 102, 86], ['alts', 'Characters', 192, 96]].forEach(([k, label, bx, bw]) =>
+    el('div', 'btn' + (k === w.tab ? ' on' : ''), label, { left: bx + 'px', top: '74px', width: bw + 'px', height: '22px' }, box));
+  const rows = el('div', 'rows', '', null, box);
+  w.rows.forEach((r, i) => {
+    const row = el('div', 'row', '', { top: i * 17 + 'px' }, rows);
+    let tx = 2 + (r.indent || 0) * 14;
+    if (r.icon) { el('div', 'ico', iconFor(r.icon), { left: tx + 'px' }, row); tx += 17; }
+    el('div', 't ' + (r.header ? 'big gold' : 'small white'), wowText(r.text), { left: tx + 'px' }, row);
+    if (r.right) el('div', 't rt small white', wowText(r.right), null, row);
+  });
+  const sc = el('div', 'scroll', '', null, box);
+  el('div', 'track', '', null, sc);
+  el('div', 'thumb', '', { height: Math.max(30, Math.min(322, 322 * 21 / Math.max(21, w.rows.length))) + 'px' }, sc);
+  el('div', 'arw', '&#9650;', { top: '0' }, sc);
+  el('div', 'arw', '&#9660;', { bottom: '0' }, sc);
+  const at = (ux, uy) => [x + ux * s, y + uy * s];
+  return {
+    at, s,
+    row: (i) => at(389, 102 + (i - 1) * 17 + 8.5),  // row i (from 1), on the window's right edge
+    money: () => at(389, 40), clock: () => at(389, 61),
+    right: x + 390 * s, bottom: y + 470 * s,
+  };
+}
+
+const title = (t, sub) => el('h1', '', `${t}<small>${sub || ''}</small>`);
+function labels(list) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'lines');
+  document.body.appendChild(svg);
+  for (const l of list) {
+    const [tx, ty] = l.to;
+    const right = l.x > tx;
+    el('div', 'lab' + (right ? '' : ' r'), `${l.b}<span>${l.text || ''}</span>`, { left: l.x + 'px', top: l.y - 16 + 'px', width: (l.w || 420) + 'px' });
+    const ex = l.x + (right ? -14 : 14), ey = l.y;
+    svg.innerHTML += `<path d="M${ex} ${ey} L${ex + (right ? -40 : 40)} ${ey} L${tx} ${ty}" fill="none" stroke="#e8e5da" stroke-width="2" stroke-opacity=".75"/><circle cx="${tx}" cy="${ty}" r="5.5" fill="#fff" stroke="#000" stroke-width="2"/>`;
+  }
+}
+function chat(lines, x, y, w, h, opt = {}) {
+  const c = el('div', 'chat', '', { left: x + 'px', top: y + 'px', width: w + 'px', height: h ? h + 'px' : 'auto' });
+  el('div', 'tabs', '<span>General</span><span class="off">Combat Log</span>', null, c);
+  for (const l of lines) {
+    if (l.kind === 'party') el('p', 'party', `[Party] [<span class="mage">Sparkfizz</span>]: ${esc(l.text)}`, null, c);
+    else el('p', '', wowText(l.text), null, c);
+  }
+  return c;
+}
+function tooltip(lines, x, y, s) {
+  const t = el('div', 'tip', '', { left: x + 'px', top: y + 'px', transform: `scale(${s})` });
+  const colors = ['#ffffff', '#ffffff', '#ffffff', '#ffffff', '#ffd100', '#999999'];
+  lines.forEach((l, i) => el('div', '', wowText(l), { color: colors[i] || '#fff', whiteSpace: i === lines.length - 1 ? 'normal' : 'nowrap', maxWidth: i === lines.length - 1 ? '230px' : '' }, t));
+  return t;
+}
+
+const pages = {
+  hero() {
+    title('Keep It Real', 'An Undermine Reals tracker for WoW Forever. Each boss pays once a day: it remembers which ones you looted, and where you went yesterday.');
+    const w = win(K.hero, 300, 172, 1.42);
+    labels([
+      { b: 'Reals you hold', text: 'out of the 165 cap', to: w.money(), x: 1000, y: 218 },
+      { b: 'Countdown to the daily reset', text: 'and the time it happens', to: w.clock(), x: 1000, y: 300 },
+      { b: 'Today', text: 'each dungeon, the bosses that paid, and when', to: w.row(4), x: 1000, y: 405 },
+      { b: 'Yesterday', text: 'so you know where you went', to: w.row(11), x: 1000, y: 570 },
+      { b: 'Earlier days', text: 'one line each', to: w.row(18), x: 1000, y: 737 },
+    ]);
+  },
+  inside() {
+    title('Walk in and see what is left', 'In a dungeon, every boss is listed: ticked if you looted it since the reset, or the Reals it still owes you.');
+    const w = win(K.inside, 140, 172, 1.42);
+    labels([
+      { b: 'Looted since the reset', text: 'with the time', to: w.row(3), x: 860, y: 300, w: 360 },
+      { b: 'Still to get', text: 'and how many Reals each pays', to: w.row(7), x: 860, y: 420, w: 360 },
+      { b: 'Not confirmed yet', text: 'counted once it pays you', to: w.row(10), x: 860, y: 520, w: 360 },
+      { b: 'Tonight’s route', text: 'under Today', to: w.row(15), x: 860, y: 630, w: 360 },
+    ]);
+    const enterLine = K.feed.find((f) => f.kind === 'addon' && /nothing looted today/.test(f.text));
+    el('div', 'note', '<b>Walking in, chat says:</b>', { left: '860px', top: '715px' });
+    chat([enterLine], 860, 755, 690).style.padding = '8px 14px 6px';
+    document.querySelector('.chat .tabs').remove();
+  },
+  group() {
+    title('Tells your group', `Each Real you pick up goes to party, raid or dungeon finder chat: who paid, today’s count out of the ${K.dayMax}${K.unsure ? '+' : ''} a day can pay, and when the reset is.`);
+    const lines = K.feed.filter((f) => !/nothing looted today/.test(f.text)).slice(-6);
+    const c = chat(lines, 64, 262, 1472);
+    c.style.fontSize = '29px';
+    const n = el('div', 'note', '<b style="color:#aaaaff">Blue lines</b>: what your party sees. Lines starting with <b style="color:#e6b422">Keep It Real</b>: only you see them. <span style="color:#aeb7ad">/reals group off turns the party lines off.</span>', { left: '64px', width: '1472px', fontSize: '23px' });
+    n.style.top = c.offsetTop + c.offsetHeight + 34 + 'px';
+  },
+  dungeons() {
+    title('Every dungeon, one checklist', 'Bosses looted today and the Reals the rest still owe, for every dungeon that pays them. Click a boss to mark one by hand.');
+    const w = win(K.dungeons, 140, 172, 1.42);
+    labels([
+      { b: 'Bosses looted out of all', text: 'and the Reals left to get', to: w.row(2), x: 860, y: 300, w: 380 },
+      { b: 'Open a dungeon', text: 'to see each boss', to: w.row(3), x: 860, y: 430, w: 380 },
+      { b: '“+?”', text: 'some bosses there are unconfirmed', to: w.row(14), x: 860, y: 610, w: 380 },
+    ]);
+    el('div', 'note', 'Bosses that pay you but are not on the list are learned and added under their dungeon.', { left: '860px', top: '720px', width: '640px' });
+  },
+  alts() {
+    title('Every character', 'Reals held and today’s and yesterday’s runs for each alt, a minimap coin, and a reminder at login.');
+    const w = win(K.alts, 64, 172, 1.42);
+    labels([
+      { b: 'Reals each character holds', text: '', to: w.row(1), x: 760, y: 300, w: 360 },
+      { b: 'Today and yesterday', text: 'for every alt', to: w.row(3), x: 760, y: 380, w: 360 },
+    ]);
+    el('div', 'note', '<b>Hover the minimap coin:</b>', { left: '1180px', top: '186px' });
+    tooltip(K.tooltip, 1180, 226, 1.45);
+    el('div', 'note', '<b>At login, chat says:</b>', { left: '760px', top: '640px' });
+    chat([{ kind: 'addon', text: K.login }], 760, 680, 776).style.padding = '8px 14px 6px';
+    document.querySelector('.chat .tabs').remove();
+  },
+};
+pages[want]();
+el('div', 'foot', 'Keep It Real for World of Warcraft: Forever · drawn from the addon’s own output');
+</script>
