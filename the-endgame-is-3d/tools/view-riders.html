@@ -1,0 +1,78 @@
+<!doctype html>
+<!-- Dev viewer for rider.glb, horse.glb, pet.glb, voidwalker.glb, imp.glb (built by blender/riders.py).
+     /the-endgame-is-3d/tools/view-riders.html?t=0.2&cam=game|side
+     Shows the rider on his horse (riding the `seat` empty), the rider on foot cycling his clips, and the three pets,
+     with toon materials like the engine's. window.__v.at(t) poses every mixer at time t (seconds) for screenshots. -->
+<html><head><meta charset="utf-8"><title>riders viewer</title>
+<style>html,body{margin:0;height:100%;background:#9ec9e2;overflow:hidden}#l{position:fixed;left:8px;top:6px;font:12px monospace;color:#123}</style>
+<script type="importmap">{"imports":{"three":"/the-endgame-is-3d/vendor/three/build/three.module.js","three/addons/":"/the-endgame-is-3d/vendor/three/examples/jsm/"}}</script>
+</head><body><div id="l"></div>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone } from 'three/addons/utils/SkeletonUtils.js';
+
+const Q = new URLSearchParams(location.search);
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(innerWidth, innerHeight); renderer.setPixelRatio(1);
+renderer.shadowMap.enabled = true;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#9ec9e2');
+const cam = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 1, 500);
+if (Q.get('cam') === 'side') { cam.position.set(0, 12, 75); cam.lookAt(0, 5, 0); }
+else { cam.position.set(0, 62, 48); cam.lookAt(0, 0, 2); }
+scene.add(new THREE.HemisphereLight('#fff3d6', '#4f772d', 1.4));
+const sun = new THREE.DirectionalLight('#fff3d6', 2.2); sun.position.set(-30, 50, -20); sun.castShadow = true;
+Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40 }); sun.shadow.mapSize.set(2048, 2048);
+scene.add(sun);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshToonMaterial({ color: '#7fb069' }));
+ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+
+const grad = new THREE.DataTexture(new Uint8Array([90, 160, 215, 255]), 4, 1, THREE.RedFormat);
+grad.minFilter = grad.magFilter = THREE.NearestFilter; grad.needsUpdate = true;
+function toon(root) {
+  root.traverse(o => {
+    if (!o.isMesh) return;
+    o.castShadow = true;
+    const m = o.material;
+    o.material = new THREE.MeshToonMaterial({ color: m.color, vertexColors: !!o.geometry.attributes.color, gradientMap: grad,
+      emissive: m.emissive, emissiveIntensity: m.emissiveIntensity, name: m.name });
+  });
+}
+const loader = new GLTFLoader();
+const load = f => loader.loadAsync('/the-endgame-is-3d/assets/' + f).then(g => { toon(g.scene); return g; });
+const [rider, horse, pet, vw, imp] = await Promise.all(['rider.glb', 'horse.glb', 'pet.glb', 'voidwalker.glb', 'imp.glb'].map(load));
+const mixers = [];
+function place(g, x, z, yaw, clipName, parent = scene) {
+  const o = clone(g.scene); o.position.set(x, 0, z); o.rotation.y = yaw; parent.add(o);
+  const mx = new THREE.AnimationMixer(o);
+  const c = g.animations.find(a => a.name === clipName);
+  if (c) mx.clipAction(c).play();
+  mixers.push(mx);
+  return o;
+}
+// the pair: horse galloping, rider riding on the seat empty
+const h = place(horse, -14, -6, 0, Q.get('horse') || 'gallop');
+const seat = h.getObjectByName('seat');
+place(rider, 0, 0, 0, 'ride', seat);
+// the rider on foot, one per clip
+const clips = (Q.get('clips') || 'idle,walk,climb,attack,fall,death').split(',');
+clips.forEach((c, i) => place(rider, -18 + i * 7.5, 12, -0.6, c));
+// pets
+place(pet, 6, -6, 0, Q.get('pet') || 'walk');
+place(vw, 14, -6, -0.4, Q.get('pet') || 'idle');
+place(imp, 21, -6, -0.6, Q.get('pet') || 'idle');
+document.getElementById('l').textContent = 'clips on foot: ' + clips.join(' | ') + ' — rider anims: ' + rider.animations.map(a => a.name).join(',');
+
+let T = Number(Q.get('t') ?? -1), last = performance.now();
+function frame(now) {
+  const dt = (now - last) / 1000; last = now;
+  if (T < 0) mixers.forEach(m => m.update(dt));
+  renderer.render(scene, cam);
+  requestAnimationFrame(frame);
+}
+window.__v = { at(t) { T = t; mixers.forEach(m => m.setTime(t)); renderer.render(scene, cam); return t; }, ready: true };
+if (T >= 0) window.__v.at(T);
+requestAnimationFrame(frame);
+</script></body></html>
