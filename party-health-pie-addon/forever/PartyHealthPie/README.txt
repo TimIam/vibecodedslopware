@@ -57,7 +57,13 @@ group. Someone with no role set gets no symbol.
 
 When a player has a debuff you can dispel, the symbol takes the debuff's color
 and glows, the glow fades as it runs out, and a countdown shows the seconds
-left. If several qualify, it shows the one ending soonest.
+left. If several qualify, it shows the one ending soonest. The debuff's own
+icon is laid over the symbol, so you can see what it is at a glance; untick
+"Show the debuff's own icon" under Role Symbols to keep just the colored symbol.
+
+"Space between wedges" under Size and Transparency pushes the wedges apart,
+each with its own rim and sides. Hovering the space between them does nothing.
+Changes made in combat wait for it to end.
 
 In a raid you get a pie for each raid group, with your own group first, laid
 out in rows you can size. Or switch to one big pie with a wedge for everyone.

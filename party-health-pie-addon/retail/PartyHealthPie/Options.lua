@@ -210,6 +210,9 @@ local function Build(content)
 	y = y - 50
 	Slider(content, 16, y, "Player color opacity", 0, 1, 0.05, Percent,
 		function() return ns.db.playerAlpha end, function(v) ns.db.playerAlpha = v end)
+	y = y - 50
+	Slider(content, 16, y, "Space between wedges (changes wait for combat to end)", 0, ns.GAP_MAX, 0.01, Percent,
+		function() return ns.db.sliceGap end, function(v) ns.db.sliceGap = v end)
 	y = y - 56
 
 	Heading(content, "Raids", y)
@@ -254,6 +257,9 @@ local function Build(content)
 	y = y - 30
 	Check(content, 16, y, "Color and glow it, with a timer, for debuffs you can dispel",
 		function() return ns.db.dispelGlow end, function(v) ns.db.dispelGlow = v end)
+	y = y - 30
+	Check(content, 46, y, "Show the debuff's own icon over the symbol",
+		function() return ns.db.debuffIcon end, function(v) ns.db.debuffIcon = v end)
 	y = y - 30
 	Check(content, 16, y, "Show your Prayer of Mending, with its charges, on whoever has it",
 		function() return ns.db.mendingIcon end, function(v) ns.db.mendingIcon = v end)

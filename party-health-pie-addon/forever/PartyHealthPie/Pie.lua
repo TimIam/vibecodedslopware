@@ -30,6 +30,7 @@ local MENDING_DISTANCE, MENDING_SIZE = 0.9, 0.17 -- the Prayer of Mending icon s
 local MENDING_FIT = 0.92 -- in a narrow wedge it shrinks to this share of the wedge's width out there
 local MENDING_COUNT = 0.75 -- the charges, in the icon's middle, as a share of the icon's height
 local PIE_GAP = 0.1 -- space between group pies, as a share of a pie's size
+local DEBUFF_CROP = 0.07 -- trims the game's border off a debuff icon, as its own buttons do
 local NARROW_SPOKE_FROM = 0.12 -- a raid pie's spokes start this share of the radius out, so the center isn't solid metal
 
 ns.slots = {} -- the wedges of the pies on screen, in order; Party.lua refreshes these
@@ -45,18 +46,20 @@ anchor:SetMovable(true)
 anchor:EnableMouse(false) -- the hover areas take the mouse, so empty space stays click-through
 ns.root = anchor
 
-local function NewMask(pie, parent, file)
+-- center: the frame a shape is centered on. That is the pie's own for the pie's rim, and the wedge's
+-- for everything a wedge draws, so a wedge can be pushed out from the middle with all its parts.
+local function NewMask(center, parent, file)
 	local mask = parent:CreateMaskTexture()
 	mask:SetTexture(TEX .. file, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
-	mask:SetPoint("CENTER", pie.root, "CENTER")
+	mask:SetPoint("CENTER", center, "CENTER")
 	return mask
 end
 
 -- masks: a list of mask textures, each of which cuts the texture further.
-local function NewTexture(pie, parent, layer, sub, file, masks)
+local function NewTexture(center, parent, layer, sub, file, masks)
 	local tex = parent:CreateTexture(nil, layer, nil, sub)
 	tex:SetTexture(TEX .. file)
-	tex:SetPoint("CENTER", pie.root, "CENTER")
+	tex:SetPoint("CENTER", center, "CENTER")
 	for _, mask in ipairs(masks or {}) do tex:AddMaskTexture(mask) end
 	return tex
 end
@@ -76,12 +79,12 @@ local function NewLine(parent, layer, sub)
 end
 
 -- theta: degrees clockwise from 12 o'clock. side: sideways shift in UI units, for parallel lines.
-local function PlaceLine(pie, line, thickness, r0, r1, theta, side)
+local function PlaceLine(center, line, thickness, r0, r1, theta, side)
 	local s, c = math.sin(theta * RAD), math.cos(theta * RAD)
 	local nx, ny = c * side, -s * side
 	line:SetThickness(thickness)
-	line:SetStartPoint("CENTER", pie.root, s * r0 + nx, c * r0 + ny)
-	line:SetEndPoint("CENTER", pie.root, s * r1 + nx, c * r1 + ny)
+	line:SetStartPoint("CENTER", center, s * r0 + nx, c * r0 + ny)
+	line:SetEndPoint("CENTER", center, s * r1 + nx, c * r1 + ny)
 end
 
 -- A spoke is two lines side by side, one lit and one shaded, which is what reads as metal.
@@ -89,10 +92,12 @@ local function NewSpoke(parent)
 	return { lit = NewLine(parent, "ARTWORK", 1), shade = NewLine(parent, "ARTWORK", 1) }
 end
 
-local function PlaceSpoke(pie, spoke, width, r0, r1, theta)
+-- shift moves the whole spoke sideways, clockwise when positive, to keep it inside one wedge.
+local function PlaceSpoke(center, spoke, width, r0, r1, theta, shift)
 	local half = width / 2
-	PlaceLine(pie, spoke.lit, half, r0, r1, theta, -half / 2)
-	PlaceLine(pie, spoke.shade, half, r0, r1, theta, half / 2)
+	shift = shift or 0
+	PlaceLine(center, spoke.lit, half, r0, r1, theta, shift - half / 2)
+	PlaceLine(center, spoke.shade, half, r0, r1, theta, shift + half / 2)
 end
 
 local function TintSpoke(spoke, metal)
@@ -106,9 +111,9 @@ end
 -- wedges, so each sector there is two half-disk masks turned to its edges: one keeps the half that
 -- starts at the sector's first edge, the other the half that ends at its last, and only the sector is
 -- in both. That needs the sector to be at most half the circle, which RAID_WEDGES_MIN guarantees.
-local function NewSector(pie, parent, baked)
-	if baked then return { NewMask(pie, parent, baked) } end
-	return { NewMask(pie, parent, "mask_half"), NewMask(pie, parent, "mask_half") }
+local function NewSector(center, parent, baked)
+	if baked then return { NewMask(center, parent, baked) } end
+	return { NewMask(center, parent, "mask_half"), NewMask(center, parent, "mask_half") }
 end
 
 -- from and to in degrees clockwise from 12 o'clock. SetRotation turns counterclockwise, hence the sign.
@@ -169,12 +174,19 @@ end
 
 local function NewSlot(pie, i)
 	local colorLayer, borderLayer = pie.colorLayer, pie.borderLayer
+	-- The wedge's own middle. It sits on the pie's until "Space between wedges" pushes it outward.
+	local center = CreateFrame("Frame", nil, pie.root)
+	center:SetSize(1, 1)
+	center:SetPoint("CENTER", pie.root, "CENTER")
 	local baked = pie.kind ~= "raid"
-	local full = NewSector(pie, colorLayer, baked and ("mask_full_" .. i))
-	local class = NewSector(pie, colorLayer, baked and ("mask_class_" .. i))
-	local pet = NewSector(pie, colorLayer, baked and ("mask_pet_" .. i))
-	local low = NewSector(pie, borderLayer, baked and ("mask_full_" .. i))
-	local petOutline = NewSector(pie, borderLayer, baked and ("mask_pet_" .. i))
+	local full = NewSector(center, colorLayer, baked and ("mask_full_" .. i))
+	local class = NewSector(center, colorLayer, baked and ("mask_class_" .. i))
+	local pet = NewSector(center, colorLayer, baked and ("mask_pet_" .. i))
+	local low = NewSector(center, borderLayer, baked and ("mask_full_" .. i))
+	local petOutline = NewSector(center, borderLayer, baked and ("mask_pet_" .. i))
+	-- The wedge's own copies of the pie's rim holes, so its outlines follow it when it moves out.
+	local holeOuter = NewMask(center, borderLayer, "mask_hole")
+	local holeLow = NewMask(center, borderLayer, "mask_hole")
 
 	local shieldBars = {
 		right = NewHiddenBar(colorLayer, "HORIZONTAL", true),
@@ -195,47 +207,58 @@ local function NewSlot(pie, i)
 	local slot = {
 		index = i,
 		pie = pie,
+		center = center,
+		holeOuter = holeOuter,
+		holeLow = holeLow,
+		dx = 0, dy = 0, -- how far the wedge is pushed out from the pie's middle
 		sectors = { full = full, class = class, pet = pet, low = low, petOutline = petOutline },
 		healChains = healChains,
 		-- Under the health fill, which covers everything but the part beyond current health.
-		healWhole = NewTexture(pie, colorLayer, "ARTWORK", -1, "ring_health", Join(full, { healMask })),
-		healClass = NewTexture(pie, colorLayer, "ARTWORK", -1, "ring_health", Join(class, { healMask })),
+		healWhole = NewTexture(center, colorLayer, "ARTWORK", -1, "ring_health", Join(full, { healMask })),
+		healClass = NewTexture(center, colorLayer, "ARTWORK", -1, "ring_health", Join(class, { healMask })),
 		shieldBars = shieldBars,
-		shieldWhole = NewTexture(pie, colorLayer, "ARTWORK", 1, "disk_stripes", Join(full, { shieldHole })),
-		shieldClass = NewTexture(pie, colorLayer, "ARTWORK", 1, "disk_stripes", Join(class, { shieldHole })),
-		backing = NewTexture(pie, colorLayer, "BACKGROUND", 0, "disk", full),
+		shieldWhole = NewTexture(center, colorLayer, "ARTWORK", 1, "disk_stripes", Join(full, { shieldHole })),
+		shieldClass = NewTexture(center, colorLayer, "ARTWORK", 1, "disk_stripes", Join(class, { shieldHole })),
+		backing = NewTexture(center, colorLayer, "BACKGROUND", 0, "disk", full),
 		-- Over every band but under the role icon: grays the whole wedge while the member is out of range.
-		range = NewTexture(pie, colorLayer, "ARTWORK", 3, "disk", full),
-		healthWhole = NewTexture(pie, colorLayer, "ARTWORK", 0, "sheet_health", full),
-		healthClass = NewTexture(pie, colorLayer, "ARTWORK", 0, "sheet_health", class),
+		range = NewTexture(center, colorLayer, "ARTWORK", 3, "disk", full),
+		healthWhole = NewTexture(center, colorLayer, "ARTWORK", 0, "sheet_health", full),
+		healthClass = NewTexture(center, colorLayer, "ARTWORK", 0, "sheet_health", class),
 		-- The pet always runs from the center to the rim and takes that arc from the resource band.
-		pet = NewTexture(pie, colorLayer, "ARTWORK", 0, "sheet_health_full", pet),
-		resourceWhole = NewTexture(pie, colorLayer, "ARTWORK", 0, "sheet_resource", full),
-		resourceClass = NewTexture(pie, colorLayer, "ARTWORK", 0, "sheet_resource", class),
-		lowArc = NewTexture(pie, borderLayer, "OVERLAY", 0, "disk", Join(low, { pie.holeLow })),
+		pet = NewTexture(center, colorLayer, "ARTWORK", 0, "sheet_health_full", pet),
+		resourceWhole = NewTexture(center, colorLayer, "ARTWORK", 0, "sheet_resource", full),
+		resourceClass = NewTexture(center, colorLayer, "ARTWORK", 0, "sheet_resource", class),
+		lowArc = NewTexture(center, borderLayer, "OVERLAY", 0, "disk", Join(low, { holeLow })),
 		lowLeft = NewLine(borderLayer, "OVERLAY", 1),
 		lowRight = NewLine(borderLayer, "OVERLAY", 1),
 		-- Border-width and above the low-health outline, so a selected low member shows both colors.
 		targetParts = {
-			NewTexture(pie, borderLayer, "OVERLAY", 2, "disk", Join(low, { pie.holeOuter })),
+			NewTexture(center, borderLayer, "OVERLAY", 2, "disk", Join(low, { holeOuter })),
 			NewLine(borderLayer, "OVERLAY", 3),
 			NewLine(borderLayer, "OVERLAY", 3),
 		},
 		petTargetParts = {
-			NewTexture(pie, borderLayer, "OVERLAY", 2, "disk", Join(petOutline, { pie.holeOuter })),
+			NewTexture(center, borderLayer, "OVERLAY", 2, "disk", Join(petOutline, { holeOuter })),
 			NewLine(borderLayer, "OVERLAY", 3),
 			NewLine(borderLayer, "OVERLAY", 3),
 		},
 		-- Above every band of the wedge, and it fades with them under Player color opacity.
 		role = colorLayer:CreateTexture(nil, "OVERLAY"),
 		roleTint = colorLayer:CreateTexture(nil, "OVERLAY", nil, 1),
-		roleGlow = NewTexture(pie, colorLayer, "OVERLAY", -1, "role_glow"),
+		roleGlow = NewTexture(center, colorLayer, "OVERLAY", -1, "role_glow"),
 		roleTimer = colorLayer:CreateFontString(nil, "OVERLAY"),
 		roleMinutes = colorLayer:CreateFontString(nil, "OVERLAY"), -- takes over from the seconds on long debuffs
+		-- The picture of the debuff the symbol is colored for, laid over the symbol.
+		debuff = colorLayer:CreateTexture(nil, "OVERLAY", nil, 1),
 		-- Your Prayer of Mending, with its charges left, on whoever has it now.
 		mending = colorLayer:CreateTexture(nil, "OVERLAY", nil, 3),
 		mendingCount = colorLayer:CreateFontString(nil, "OVERLAY"),
+		-- The wedge's own rim and sides, drawn in place of the pie's while the wedges are apart.
+		rim = NewTexture(center, borderLayer, "ARTWORK", 0, "metal_disk", Join(low, { holeOuter })),
+		sides = { NewSpoke(borderLayer), NewSpoke(borderLayer) },
 	}
+	slot.debuff:SetTexCoord(DEBUFF_CROP, 1 - DEBUFF_CROP, DEBUFF_CROP, 1 - DEBUFF_CROP)
+	slot.debuff:SetAlpha(0)
 	slot.mending:SetDesaturated(true) -- gray, so the tint in SetMending gives it one color of its own
 	slot.mending:SetAlpha(0)
 	slot.mendingCount:SetPoint("CENTER", slot.mending, "CENTER", 0, 0)
@@ -274,9 +297,8 @@ local function NewPie(kind)
 	pie.borderLayer:SetFrameLevel(pie.colorLayer:GetFrameLevel() + 2)
 
 	-- The hole mask is oversized so white reaches past the disk it cuts: only the hole's edge matters.
-	pie.holeOuter = NewMask(pie, pie.borderLayer, "mask_hole")
-	pie.ring = NewTexture(pie, pie.borderLayer, "ARTWORK", 0, "metal_disk", { pie.holeOuter })
-	pie.holeLow = NewMask(pie, pie.borderLayer, "mask_hole")
+	pie.holeOuter = NewMask(root, pie.borderLayer, "mask_hole")
+	pie.ring = NewTexture(root, pie.borderLayer, "ARTWORK", 0, "metal_disk", { pie.holeOuter })
 	for i = 1, pie.maxWedges do pie.spokes[i] = NewSpoke(pie.borderLayer) end
 	for i = 1, pie.maxWedges do pie.slots[i] = NewSlot(pie, i) end
 
@@ -372,11 +394,21 @@ local HIT_ROW = 3 -- a hover can only land on the wrong side of an edge within h
 
 local function Arc(pie) return 360 / pie.wedges end
 
--- Which wedge of a pie is at a point, and whether it is in that wedge's pet arc.
-local function SlotAt(pie, x, y)
+-- Which wedge of a pie is at a point, and whether it is in that wedge's pet arc. With the wedges
+-- pushed apart by gap, a point in the space between them, or past a wedge's rim, is in none.
+-- A wedge moved out along its own middle stays inside the angle it had, so the wedge the angle
+-- around the pie's middle names is the only one that can hold the point.
+local function SlotAt(pie, x, y, radius, gap)
 	local arc = Arc(pie)
 	local around = (math.atan2(x, y) / RAD + arc / 2) % 360
-	return math.floor(around / arc) % pie.wedges + 1, around % arc >= arc * (1 - PET_SHARE)
+	local index = math.floor(around / arc) % pie.wedges + 1
+	if not gap or gap <= 0 then return index, around % arc >= arc * (1 - PET_SHARE) end
+	local middle = (index - 1) * arc * RAD
+	local lx, ly = x - math.sin(middle) * gap, y - math.cos(middle) * gap
+	if lx * lx + ly * ly > radius * radius then return nil end
+	local into = (math.atan2(lx, ly) / RAD - (index - 1) * arc + arc / 2) % 360
+	if into >= arc then return nil end
+	return index, into >= arc * (1 - PET_SHARE)
 end
 
 -- The same tooltip Blizzard's unit frames show. UpdateTooltip keeps it current while the pointer rests.
@@ -489,22 +521,25 @@ local function PlaceStrip(pie, left, right, top, slot, isPet)
 	button.slot, button.isPet = slot, isPet
 end
 
-local function LayoutHitAreas(pie, radius)
+-- gap: how far each wedge is pushed out. The strips then cover a circle that much wider, and leave
+-- out the space between the wedges, so the pointer there hovers nobody.
+local function LayoutHitAreas(pie, radius, gap)
 	pie.hitUsed = 0
-	for row = 1, math.ceil(radius * 2 / HIT_ROW) do
-		local top = radius - (row - 1) * HIT_ROW
+	local reach = radius + gap
+	for row = 1, math.ceil(reach * 2 / HIT_ROW) do
+		local top = reach - (row - 1) * HIT_ROW
 		local y = top - HIT_ROW / 2
-		local half = math.sqrt(math.max(0, radius * radius - y * y))
+		local half = math.sqrt(math.max(0, reach * reach - y * y))
 		local left = -half
-		local current, currentPet = SlotAt(pie, -half + 0.5, y)
+		local current, currentPet = SlotAt(pie, -half + 0.5, y, radius, gap)
 		for x = -half + 1, half - 1 do
-			local slot, isPet = SlotAt(pie, x + 0.5, y)
+			local slot, isPet = SlotAt(pie, x + 0.5, y, radius, gap)
 			if slot ~= current or isPet ~= currentPet then
-				PlaceStrip(pie, left, x, top, current, currentPet)
+				if current then PlaceStrip(pie, left, x, top, current, currentPet) end
 				left, current, currentPet = x, slot, isPet
 			end
 		end
-		PlaceStrip(pie, left, half, top, current, currentPet)
+		if current then PlaceStrip(pie, left, half, top, current, currentPet) end
 	end
 	for i = pie.hitUsed + 1, #pie.hitButtons do pie.hitButtons[i]:Hide() end
 end
@@ -682,22 +717,33 @@ local function PieSize(pie)
 	return pie.kind == "raid" and ns.db.raidSize or ns.db.size
 end
 
+-- How far each wedge is pushed out from the middle: "Space between wedges", a share of the radius.
+local function PieGap(pie)
+	local share = math.max(0, math.min(ns.GAP_MAX, tonumber(ns.db.sliceGap) or 0))
+	return PieSize(pie) / 2 * share
+end
+
+-- The width the pie takes up, its wedges pushed out included.
+local function PieSpan(pie)
+	return PieSize(pie) + 2 * PieGap(pie)
+end
+
 -- A full shield reaches the resource line, at any class setting, so the same % always looks the same.
-local function PlaceShieldBars(pie, bars, radius)
+local function PlaceShieldBars(center, bars, radius)
 	local length = radius * (1 - RESOURCE_SHARE) / SHIELD_HOLE
 	local offset = radius / SHIELD_HOLE - length / 2
 	bars.right:SetSize(length, 2)
-	bars.right:SetPoint("CENTER", pie.root, "CENTER", offset, 0)
+	bars.right:SetPoint("CENTER", center, "CENTER", offset, 0)
 	bars.left:SetSize(length, 2)
-	bars.left:SetPoint("CENTER", pie.root, "CENTER", -offset, 0)
+	bars.left:SetPoint("CENTER", center, "CENTER", -offset, 0)
 	bars.top:SetSize(2, length)
-	bars.top:SetPoint("CENTER", pie.root, "CENTER", 0, offset)
+	bars.top:SetPoint("CENTER", center, "CENTER", 0, offset)
 	bars.bottom:SetSize(2, length)
-	bars.bottom:SetPoint("CENTER", pie.root, "CENTER", 0, -offset)
+	bars.bottom:SetPoint("CENTER", center, "CENTER", 0, -offset)
 end
 
 -- The health bars cover the same radial span as the health band, scaled to the round mask's edge.
-local function PlaceHealBars(pie, chains, radius, showsResource)
+local function PlaceHealBars(center, chains, radius, showsResource)
 	local start = (showsResource and radius * RESOURCE_SHARE or 0) * HEAL_MASK_FILL
 	local length = radius * HEAL_MASK_FILL - start
 	for side, chain in pairs(chains) do
@@ -705,10 +751,10 @@ local function PlaceHealBars(pie, chains, radius, showsResource)
 		chain.health:SetSize(across and length or 2, across and 2 or length)
 		chain.heal:SetSize(across and length or 2, across and 2 or length)
 	end
-	chains.right.health:SetPoint("LEFT", pie.root, "CENTER", start, 0)
-	chains.left.health:SetPoint("RIGHT", pie.root, "CENTER", -start, 0)
-	chains.top.health:SetPoint("BOTTOM", pie.root, "CENTER", 0, start)
-	chains.bottom.health:SetPoint("TOP", pie.root, "CENTER", 0, -start)
+	chains.right.health:SetPoint("LEFT", center, "CENTER", start, 0)
+	chains.left.health:SetPoint("RIGHT", center, "CENTER", -start, 0)
+	chains.top.health:SetPoint("BOTTOM", center, "CENTER", 0, start)
+	chains.bottom.health:SetPoint("TOP", center, "CENTER", 0, -start)
 end
 
 -- How much smaller than a party wedge's a symbol must be to fit a wedge of this arc.
@@ -729,7 +775,7 @@ local function MendingSpot(slot, onPet)
 	end
 	local theta = (from + to) / 2 * RAD
 	local out = PieSize(pie) / 2 * MENDING_DISTANCE
-	return math.sin(theta) * out, math.cos(theta) * out
+	return slot.dx + math.sin(theta) * out, slot.dy + math.cos(theta) * out
 end
 ns.MendingSpot = MendingSpot -- offsets from the pie's centre; the game's own aura frame is put there too
 
@@ -765,8 +811,8 @@ local function PlaceRole(slot)
 	local theta = ((slot.index - 1) * wedge - wedge / 2 + arc / 2) * RAD
 	local distance = PieSize(pie) / 2 * ROLE_DISTANCE
 	local x, y = math.sin(theta) * distance, math.cos(theta) * distance
-	for _, part in ipairs({ slot.role, slot.roleTint, slot.roleGlow, slot.roleTimer, slot.roleMinutes }) do
-		part:SetPoint("CENTER", pie.root, "CENTER", x, y)
+	for _, part in ipairs({ slot.role, slot.roleTint, slot.roleGlow, slot.roleTimer, slot.roleMinutes, slot.debuff }) do
+		part:SetPoint("CENTER", slot.center, "CENTER", x, y)
 	end
 	PlaceMending(slot)
 end
@@ -775,12 +821,14 @@ end
 -- changes nothing, and a pie whose size, pixel scale and wedge count are as before is left alone.
 local function LayoutPie(pie, px)
 	local size = PieSize(pie)
-	local key = size .. "/" .. px .. "/" .. pie.wedges
+	local gap = PieGap(pie)
+	local key = size .. "/" .. px .. "/" .. pie.wedges .. "/" .. gap
 	if pie.layoutKey == key then return false end
 	pie.layoutKey = key
 	local radius = size / 2
 	local wedge = Arc(pie)
-	pie.root:SetSize(size, size)
+	pie.gap = gap
+	pie.root:SetSize(size + 2 * gap, size + 2 * gap)
 
 	local inner = radius * RESOURCE_SHARE
 	local healthQuad = size * CELL_HALF_HEALTH / (CELL_HALF_HEALTH - CELL_PAD_HEALTH)
@@ -800,15 +848,12 @@ local function LayoutPie(pie, px)
 	local holeSize = (radius - ringWidth) * 2 / HOLE_FRACTION
 	pie.holeOuter:SetSize(holeSize, holeSize)
 	local lowHoleSize = (radius - lowOutline) * 2 / HOLE_FRACTION
-	pie.holeLow:SetSize(lowHoleSize, lowHoleSize)
 
 	local spokeWidth = math.max(2 * px, outline) -- a lit and a shaded half, a pixel each at least
 	local spokeStart = narrow and radius * NARROW_SPOKE_FROM or 0
 	for i, spoke in ipairs(pie.spokes) do
-		if i <= pie.wedges then PlaceSpoke(pie, spoke, spokeWidth, spokeStart, radius, (i - 1) * wedge - wedge / 2) end
+		if i <= pie.wedges then PlaceSpoke(pie.root, spoke, spokeWidth, spokeStart, radius, (i - 1) * wedge - wedge / 2) end
 	end
-
-	ns.ShowMetal(pie)
 
 	local symbol = size * ROLE_SIZE * RoleScale(pie)
 	local timerFont = math.max(ROLE_TIMER_MIN, size * ROLE_TIMER_SIZE * RoleScale(pie))
@@ -817,6 +862,18 @@ local function LayoutPie(pie, px)
 		local start = (i - 1) * wedge - wedge / 2
 		local petStart = start + wedge * (1 - PET_SHARE)
 		local s = slot.sectors
+		-- Out along the wedge's own middle, so every wedge moves the same distance from the others.
+		local middle = (i - 1) * wedge * RAD
+		slot.dx, slot.dy = math.sin(middle) * gap, math.cos(middle) * gap
+		local center = slot.center
+		center:ClearAllPoints()
+		center:SetPoint("CENTER", pie.root, "CENTER", slot.dx, slot.dy)
+		slot.holeOuter:SetSize(holeSize, holeSize)
+		slot.holeLow:SetSize(lowHoleSize, lowHoleSize)
+		slot.rim:SetSize(size * METAL_FILL, size * METAL_FILL)
+		-- Each side sits just inside the wedge, so two wedges apart each keep a whole edge.
+		PlaceSpoke(center, slot.sides[1], spokeWidth, spokeStart, radius, start, spokeWidth / 2)
+		PlaceSpoke(center, slot.sides[2], spokeWidth, spokeStart, radius, start + wedge, -spokeWidth / 2)
 		PlaceSector(s.full, size, start, start + wedge)
 		PlaceSector(s.class, size, start, petStart)
 		PlaceSector(s.pet, size, petStart, start + wedge)
@@ -831,26 +888,28 @@ local function LayoutPie(pie, px)
 		slot.resourceClass:SetSize(resourceQuad, resourceQuad)
 		slot.shieldWhole:SetSize(size * DISK_FILL, size * DISK_FILL)
 		slot.shieldClass:SetSize(size * DISK_FILL, size * DISK_FILL)
-		PlaceShieldBars(pie, slot.shieldBars, radius)
+		PlaceShieldBars(center, slot.shieldBars, radius)
 		slot.healWhole:SetSize(size * DISK_FILL, size * DISK_FILL)
 		slot.healClass:SetSize(size * DISK_FILL, size * DISK_FILL)
-		PlaceHealBars(pie, slot.healChains, radius, slot.showsResource ~= false)
+		PlaceHealBars(center, slot.healChains, radius, slot.showsResource ~= false)
 		slot.lowArc:SetSize(size * DISK_FILL, size * DISK_FILL)
-		PlaceLine(pie, slot.lowLeft, lowOutline, 0, radius, start, 0)
-		PlaceLine(pie, slot.lowRight, lowOutline, 0, radius, start + wedge, 0)
+		PlaceLine(center, slot.lowLeft, lowOutline, 0, radius, start, 0)
+		PlaceLine(center, slot.lowRight, lowOutline, 0, radius, start + wedge, 0)
 		slot.targetParts[1]:SetSize(size * DISK_FILL, size * DISK_FILL)
-		PlaceLine(pie, slot.targetParts[2], outline, 0, radius, start, 0)
-		PlaceLine(pie, slot.targetParts[3], outline, 0, radius, start + wedge, 0)
+		PlaceLine(center, slot.targetParts[2], outline, 0, radius, start, 0)
+		PlaceLine(center, slot.targetParts[3], outline, 0, radius, start + wedge, 0)
 		slot.petTargetParts[1]:SetSize(size * DISK_FILL, size * DISK_FILL)
-		PlaceLine(pie, slot.petTargetParts[2], outline, 0, radius, petStart, 0)
-		PlaceLine(pie, slot.petTargetParts[3], outline, 0, radius, start + wedge, 0)
+		PlaceLine(center, slot.petTargetParts[2], outline, 0, radius, petStart, 0)
+		PlaceLine(center, slot.petTargetParts[3], outline, 0, radius, start + wedge, 0)
 		slot.role:SetSize(symbol, symbol)
 		slot.roleTint:SetSize(symbol, symbol)
+		slot.debuff:SetSize(symbol, symbol)
 		slot.roleGlow:SetSize(symbol * ROLE_GLOW_SCALE, symbol * ROLE_GLOW_SCALE)
 		slot.roleTimer:SetFont(STANDARD_TEXT_FONT, timerFont, "OUTLINE")
 		slot.roleMinutes:SetFont(STANDARD_TEXT_FONT, timerFont, "OUTLINE")
 		PlaceRole(slot)
 	end
+	ns.ShowMetal(pie)
 	return true
 end
 
@@ -859,7 +918,7 @@ local function Arrange()
 	local columns = math.max(1, ns.db.groupColumns or 4)
 	local width, height = 0, 0
 	for n, pie in ipairs(ns.shownPies) do
-		local size = PieSize(pie)
+		local size = PieSpan(pie)
 		local step = size * (1 + PIE_GAP)
 		local col, row = (n - 1) % columns, math.floor((n - 1) / columns)
 		pie.root:ClearAllPoints()
@@ -885,26 +944,37 @@ function ns.Layout()
 	else
 		-- Hover strips depend only on the radius and the wedges, not the pixel scale.
 		for _, pie in ipairs(ns.shownPies) do
-			local radius = PieSize(pie) / 2
-			local key = radius .. "/" .. pie.wedges
+			local radius, gap = PieSize(pie) / 2, PieGap(pie)
+			local key = radius .. "/" .. pie.wedges .. "/" .. gap
 			if pie.hitKey ~= key then
 				pie.hitKey = key
-				LayoutHitAreas(pie, radius)
+				LayoutHitAreas(pie, radius, gap)
 			end
 		end
 		ns.SyncHover()
 	end
 end
 
--- The rim unless the metal is None, and the dividers unless it is None or Outline.
+-- The rim unless the metal is None, and the dividers unless it is None or Outline. While the wedges
+-- are pushed apart, each wedge draws its own piece of rim and its own two sides instead.
 function ns.ShowMetal(pie)
 	local metal = ns.Metal()
-	ShowIf(pie.ring, not metal.none)
+	local apart = (pie.gap or 0) > 0
+	local rim = not metal.none
 	local dividers = not (metal.none or metal.outline)
+	ShowIf(pie.ring, rim and not apart)
 	for i, spoke in ipairs(pie.spokes) do
-		local shown = dividers and i <= pie.wedges
+		local shown = dividers and not apart and i <= pie.wedges
 		ShowIf(spoke.lit, shown)
 		ShowIf(spoke.shade, shown)
+	end
+	for i, slot in ipairs(pie.slots) do
+		local used = apart and i <= pie.wedges
+		ShowIf(slot.rim, rim and used)
+		for _, side in ipairs(slot.sides) do
+			ShowIf(side.lit, dividers and used)
+			ShowIf(side.shade, dividers and used)
+		end
 	end
 end
 
@@ -915,10 +985,14 @@ function ns.ApplyLook()
 	for _, pie in ipairs(ns.pies) do
 		ns.ShowMetal(pie)
 		-- Outline is flat white; the metals are shaded. Both textures have the same disk edge.
-		pie.ring:SetTexture(TEX .. (metal.outline and "disk" or "metal_disk"))
+		local ringFile = TEX .. (metal.outline and "disk" or "metal_disk")
+		pie.ring:SetTexture(ringFile)
 		pie.ring:SetVertexColor(metal.hi[1], metal.hi[2], metal.hi[3])
 		for _, spoke in ipairs(pie.spokes) do TintSpoke(spoke, metal) end
 		for _, slot in ipairs(pie.slots) do
+			slot.rim:SetTexture(ringFile)
+			slot.rim:SetVertexColor(metal.hi[1], metal.hi[2], metal.hi[3])
+			for _, side in ipairs(slot.sides) do TintSpoke(side, metal) end
 			for _, parts in ipairs({ slot.targetParts, slot.petTargetParts }) do
 				for _, part in ipairs(parts) do part:SetVertexColor(target[1], target[2], target[3]) end
 			end
@@ -940,7 +1014,7 @@ function ns.SetShape(slot, showsResource, showsPet)
 	slot.healWhole:SetTexture(band)
 	slot.healClass:SetTexture(band)
 	slot.heal = showsPet and slot.healClass or slot.healWhole
-	PlaceHealBars(slot.pie, slot.healChains, PieSize(slot.pie) / 2, showsResource)
+	PlaceHealBars(slot.center, slot.healChains, PieSize(slot.pie) / 2, showsResource)
 	slot.showsResource = showsResource
 	slot.showsPet = showsPet
 	PlaceRole(slot)
@@ -1046,7 +1120,23 @@ function ns.ClearMending(slot)
 	slot.mendingCount:SetAlpha(0)
 end
 
+-- The debuff's own picture over the symbol. icon may be secret: the texture takes it as it is.
+-- id is the aura's plain ID, so the same debuff isn't handed to the texture again at every look.
+function ns.SetDebuffIcon(slot, icon, id)
+	if id == nil or slot.debuffID ~= id then
+		slot.debuff:SetTexture(icon)
+		slot.debuffID = id
+	end
+	slot.debuff:SetAlpha(1)
+end
+
+function ns.ClearDebuffIcon(slot)
+	slot.debuff:SetAlpha(0)
+	slot.debuffID = nil
+end
+
 function ns.ClearDispel(slot)
+	ns.ClearDebuffIcon(slot)
 	slot.roleTint:SetAlpha(0)
 	slot.roleGlow:SetAlpha(0)
 	slot.roleTimer:SetAlpha(0)
