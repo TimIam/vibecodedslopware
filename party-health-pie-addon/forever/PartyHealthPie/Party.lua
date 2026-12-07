@@ -1024,12 +1024,14 @@ end
 local function TintFlash(now)
 	local high = ns.db.flashHigh
 	if not ns.db.flash then
-		ns.TintLowOutlines(high[1], high[2], high[3])
+		ns.TintLowOutlines(high[1], high[2], high[3], high[1], high[2], high[3])
 		return
 	end
+	-- Only the rim pulses. The wedge's sides cross the health fill, so they stay at the bright end.
 	local low = ns.db.flashLow
 	local t = 0.5 + 0.5 * math.sin(2 * math.pi * ns.FLASH_HZ * now)
-	ns.TintLowOutlines(low[1] + (high[1] - low[1]) * t, low[2] + (high[2] - low[2]) * t, low[3] + (high[3] - low[3]) * t)
+	ns.TintLowOutlines(low[1] + (high[1] - low[1]) * t, low[2] + (high[2] - low[2]) * t, low[3] + (high[3] - low[3]) * t,
+		high[1], high[2], high[3])
 end
 
 local sincePoll, sinceDemo, sinceMending = 0, 0, 0

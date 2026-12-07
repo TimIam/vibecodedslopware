@@ -1072,11 +1072,13 @@ function ns.SetLowAlpha(slot, alpha)
 	slot.lowRight:SetAlpha(alpha)
 end
 
-function ns.TintLowOutlines(r, g, b)
+-- arc: the rim, which pulses while flashing is on. sides: the two edges of the wedge, which run
+-- through the health fill, so they stay one steady color and the fill never seems to flash.
+function ns.TintLowOutlines(r, g, b, sr, sg, sb)
 	for _, slot in ipairs(ns.slots) do
 		slot.lowArc:SetVertexColor(r, g, b)
-		slot.lowLeft:SetVertexColor(r, g, b)
-		slot.lowRight:SetVertexColor(r, g, b)
+		slot.lowLeft:SetVertexColor(sr, sg, sb)
+		slot.lowRight:SetVertexColor(sr, sg, sb)
 	end
 end
 
