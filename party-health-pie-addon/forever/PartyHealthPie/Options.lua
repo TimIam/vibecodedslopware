@@ -211,7 +211,7 @@ local function Build(content)
 	Slider(content, 16, y, "Player color opacity", 0, 1, 0.05, Percent,
 		function() return ns.db.playerAlpha end, function(v) ns.db.playerAlpha = v end)
 	y = y - 50
-	Slider(content, 16, y, "Space between wedges (changes wait for combat to end)", 0, ns.GAP_MAX, 0.01, Percent,
+	Slider(content, 16, y, "Space between wedges", 0, ns.GAP_MAX, 0.01, Percent,
 		function() return ns.db.sliceGap end, function(v) ns.db.sliceGap = v end)
 	y = y - 56
 
