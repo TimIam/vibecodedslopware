@@ -200,6 +200,8 @@ fs.writeFileSync(path.join(root, "vercel.json"), JSON.stringify({
   headers: [
     { source: "/admin/(.*)", headers: ADMIN_HEADERS },
     { source: "/(.*)", has: [{ type: "host", value: ADMIN_HOST }], headers: ADMIN_HEADERS },
+    // /mockups is password-gated (only against crawlers): keep it and its audio out of search
+    { source: "/mockups/(.*)", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" }] },
   ],
 }, null, 2) + "\n");
 console.log(`${Object.keys(apps).length} apps, ${Object.values(apps).reduce((a, x) => a + x.versions.length, 0)} versions; wrote ${written} files (${(bytes / 1e6).toFixed(1)} MB) under v/`);
