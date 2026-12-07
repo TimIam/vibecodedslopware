@@ -324,10 +324,11 @@ check(#sent == 0, "the group line waits a moment after the drop")
 advance(4)
 local msg = sent[1] and sent[1].msg or ""
 check(#sent == 1 and sent[1].channel == "PARTY", "party: one line in PARTY chat")
-check(msg:find("^%[Keep It Real addon%] Picked up 1 Tarnished Undermine Real from Instructor Malicia %(Scholomance%)%."),
-  "the line names the addon, the Real and the boss")
-check(msg:find(("Today: %d of 88%%+ possible%%."):format(today())), "the line says today's Reals out of the day's most")
-check(msg:find("Daily reset in %d+h %d%dm%.$"), "the line says when the daily reset is")
+check(msg:find("^%[Keep It Real addon%] %+1 Real from Instructor Malicia%. ") and not msg:find("Scholomance"),
+  "the line names the addon, the Real and the boss (not the dungeon: the group is in it)")
+check(msg:find(("Today: %d/88%%+%%."):format(today())), "the line says today's Reals out of the day's most")
+check(msg:find("Reset in %d+h %d%dm%.$"), "the line says when the daily reset is")
+check(#msg <= 90, "the line is short (" .. #msg .. " characters)")
 print("     " .. msg)
 
 -- a payment in pieces goes out once, with the whole amount
@@ -335,7 +336,7 @@ sent = {}
 advance(200)
 kill("Doctor Theolen Krastinov", { { 11261, "Doctor Theolen Krastinov" } })
 pay(1); advance(1); pay(1); advance(4)
-check(#sent == 1 and sent[1].msg:find("Picked up 2 Tarnished Undermine Reals from Doctor Theolen Krastinov"), "pieces: one line with 2 Reals")
+check(#sent == 1 and sent[1].msg:find("%+2 Reals from Doctor Theolen Krastinov%."), "pieces: one line with 2 Reals")
 
 -- raid, dungeon finder
 sent = {}
@@ -379,14 +380,13 @@ group = nil
 -- the line for other kinds of gain, the 24h mode, and a very long name
 local wd = { from = 0, to = 86400, nextReset = 86400 }
 local function line(e, w) return ns.GroupLine(e, 3, 86, 12, w or wd, 86400 - 3 * 3600 - 300) end
-check(line({ n = 3, kind = "quest", b = "In Demand" }):find("Picked up 3 Tarnished Undermine Reals from the quest In Demand%. Today: 3 of 86%+ possible%. Daily reset in 3h 05m%.$"),
-  "quest line")
-check(line({ n = 1, kind = "quest", b = "A quest" }):find("Real from a quest%."), "quest with no title")
-check(line({ n = 1, kind = "boss", b = "Unknown boss", i = "Scholomance" }):find("Real in Scholomance%."), "unknown boss: where, not who")
-check(line({ n = 1, kind = "other", b = "Other" }):find("Picked up 1 Tarnished Undermine Real%. Today"), "other gain: no source")
+check(line({ n = 3, kind = "quest", b = "In Demand" }) == "[Keep It Real addon] +3 Reals from a quest. Today: 3/86+. Reset in 3h 05m.",
+  "quest line (the title is left out to keep it short)")
+check(line({ n = 1, kind = "boss", b = "Unknown boss", i = "Scholomance" }):find("%+1 Real in Scholomance%."), "unknown boss: where, not who")
+check(line({ n = 1, kind = "other", b = "Other" }):find("%] %+1 Real%. Today"), "other gain: no source")
 check(ns.GroupLine({ n = 1, kind = "boss", b = "X", i = "Y" }, 2, 86, 0, { rolling = true }, 0)
-  :find("Last 24h: 2 of 86 possible%. Each boss pays again 24h after it is looted%.$"), "24h mode line, no + when all are confirmed")
-local long = line({ n = 1, kind = "quest", b = ("Ä"):rep(200) })
+  :find("Last 24h: 2/86%. Bosses reset 24h after looting%.$"), "24h mode line, no + when all are confirmed")
+local long = line({ n = 1, kind = "boss", b = ("Ä"):rep(200) })
 check(#long <= 255 and not long:find("[\192-\255]$"), "a long line is cut to 255 bytes on a whole character")
 
 ---------------------------------------------------------------------------

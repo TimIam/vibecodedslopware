@@ -178,7 +178,7 @@ const pages = {
   },
   group() {
     title('Tells your group', `Each Real you pick up goes to party, raid or dungeon finder chat: who paid, today’s count out of the ${K.dayMax}${K.unsure ? '+' : ''} a day can pay, and when the reset is.`);
-    const lines = K.feed.filter((f) => !/nothing looted today/.test(f.text)).slice(-6);
+    const lines = K.feed.filter((f) => !/nothing looted today/.test(f.text)).slice(-10);
     const c = chat(lines, 64, 262, 1472);
     c.style.fontSize = '29px';
     const n = el('div', 'note', '<b style="color:#aaaaff">Blue lines</b>: what your party sees. Lines starting with <b style="color:#e6b422">Keep It Real</b>: only you see them. <span style="color:#aeb7ad">/reals group off turns the party lines off.</span>', { left: '64px', width: '1472px', fontSize: '23px' });

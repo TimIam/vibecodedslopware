@@ -244,22 +244,21 @@ end
 
 ns.GROUP_TAG = "[Keep It Real addon]"
 
--- The line your party or raid sees when you pick up Reals. It names the addon so others can find it.
+-- The line your party or raid sees when you pick up Reals, kept short since it comes with every Real:
+-- "[Keep It Real addon] +1 Real from Lord Incendius. Today: 5/86+. Reset in 6h 12m."
+-- It names the addon so others can find it. The dungeon is left out: the group is in it too.
 -- e: the log entry; today: Reals got this window through e; max, unsure: from DailyMax; w: the window
 function ns.GroupLine(e, today, max, unsure, w, now)
   local n = e.n or 0
   local from = ""
-  if e.kind == "quest" then
-    from = (e.b and e.b ~= "A quest") and (" from the quest " .. e.b) or " from a quest"
+  if e.kind == "quest" then from = " from a quest"
   elseif e.kind == "boss" or e.kind == nil then
-    if e.b and e.b ~= "Unknown boss" then from = " from " .. e.b .. (e.i and (" (" .. e.i .. ")") or "")
+    if e.b and e.b ~= "Unknown boss" then from = " from " .. e.b
     elseif e.i then from = " in " .. e.i end
   end
-  local day = ("%s: %d of %d%s possible."):format(w.rolling and "Last 24h" or "Today", today, max, unsure > 0 and "+" or "")
-  local reset = w.rolling and "Each boss pays again 24h after it is looted."
-    or ("Daily reset in %s."):format(ns.Duration(w.nextReset - now))
-  local msg = ("%s Picked up %s%s. %s %s"):format(ns.GROUP_TAG,
-    ns.Plural(n, ns.CURRENCY_NAME, ns.CURRENCY_NAME .. "s"), from, day, reset)
+  local day = ("%s: %d/%d%s."):format(w.rolling and "Last 24h" or "Today", today, max, unsure > 0 and "+" or "")
+  local reset = w.rolling and "Bosses reset 24h after looting." or ("Reset in %s."):format(ns.Duration(w.nextReset - now))
+  local msg = ("%s +%s%s. %s %s"):format(ns.GROUP_TAG, ns.Plural(n, "Real"), from, day, reset)
   -- chat refuses a bare "|" and anything past 255 bytes (cut on a whole UTF-8 character)
   msg = msg:gsub("|", "/")
   if #msg > 255 then msg = msg:sub(1, 255):gsub("[\192-\255][\128-\191]*$", "") end

@@ -2,7 +2,7 @@
 ## Title: Keep It Real
 ## Notes: Tracks Tarnished Undermine Reals: which bosses you have looted since the daily reset, where you went yesterday, and when the reset is.
 ## Author: timiam
-## Version: 1.1.0
+## Version: 1.1.1
 ## SavedVariables: KeepItRealDB
 
 Data.lua
