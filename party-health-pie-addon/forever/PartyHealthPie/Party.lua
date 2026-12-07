@@ -1165,7 +1165,7 @@ for _, name in ipairs({
 	"PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_LOGOUT",
 	"UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER_FREQUENT", "UNIT_MAXPOWER", "UNIT_ABSORB_AMOUNT_CHANGED", "UNIT_HEAL_PREDICTION", "PLAYER_TARGET_CHANGED",
 	"UNIT_DISPLAYPOWER", "UNIT_PET", "UNIT_CONNECTION", "UPDATE_BINDINGS", "INCOMING_RESURRECT_CHANGED",
-	"UNIT_AURA", "UNIT_SPELLCAST_SUCCEEDED",
+	"UNIT_AURA", "UNIT_SPELLCAST_SUCCEEDED", "SPELLS_CHANGED",
 }) do
 	events:RegisterEvent(name)
 end
@@ -1227,6 +1227,8 @@ events:SetScript("OnEvent", function(_, event, arg1, _, arg3)
 		ns.Layout()
 	elseif event == "UPDATE_BINDINGS" then
 		ns.SyncHover() -- in combat this waits for the roster update when combat ends
+	elseif event == "SPELLS_CHANGED" then
+		ns.SyncDispels() -- a dispel learned or lost, or a spec changed
 	elseif event == "PLAYER_ENTERING_WORLD" or event == "GROUP_ROSTER_UPDATE" then
 		ns.MendingRosterChanged()
 		UpdateRoster()
@@ -1412,6 +1414,10 @@ SlashCmdList.PARTYHEALTHPIE = function(input)
 		if ns.RefreshOptions then ns.RefreshOptions() end
 	elseif input:lower():match("^%s*debuff") then
 		ReportDebuffs()
+	elseif input:lower():match("^%s*dispel") then
+		print("|cffffd100Heal Pie|r click to dispel:")
+		for line in ns.DispelSummary():gmatch("[^\n]+") do print("  " .. line) end
+		if InCombatLockdown() then print("  Changes to the clicks take effect when combat ends.") end
 	elseif input:lower():match("^%s*popup") then
 		ns.ReportPopup()
 	elseif input:lower():match("^%s*mend") then
