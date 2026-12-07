@@ -79,6 +79,7 @@ local DEFAULTS = {
 	borderAlpha = 1,
 	playerAlpha = 1,
 	flash = true,
+	fillFlash = false, -- at low health, also turn the fill red and flash the wedge's sides, which cross the fill
 	mouseover = true,
 	moveInCombat = true, -- dragging in combat moves the pies where you let go
 	auraPopup = true, -- hovering a wedge lists what you can dispel and your heals over time

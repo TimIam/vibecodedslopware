@@ -128,15 +128,20 @@ local function ApplyHealth(slot)
 			slot.low = false
 		end
 		ns.SetCell(slot.fill, CellForFraction(fraction))
-		local c = slot.low and ns.db.lowFill or ns.ClassColor(class)
+		local c = (slot.low and ns.db.fillFlash) and ns.db.lowFill or ns.ClassColor(class)
 		slot.fill:SetVertexColor(c[1], c[2], c[3])
 		ns.SetLowAlpha(slot, slot.low and 1 or 0)
 	else
 		-- Secret: no comparing or remembering is possible, so the curves apply the 33% line.
 		local unit = slot.unit
 		ns.SetCell(slot.fill, UnitHealthPercent(unit, false, curves.cell))
-		local color = UnitHealthPercent(unit, false, FillCurve(class))
-		slot.fill:SetVertexColor(color:GetRGB())
+		if ns.db.fillFlash then
+			local color = UnitHealthPercent(unit, false, FillCurve(class))
+			slot.fill:SetVertexColor(color:GetRGB())
+		else
+			local c = ns.ClassColor(class)
+			slot.fill:SetVertexColor(c[1], c[2], c[3])
+		end
 		ns.SetLowAlpha(slot, UnitHealthPercent(unit, false, curves.lowAlpha))
 	end
 end
@@ -1034,14 +1039,12 @@ end
 local function TintFlash(now)
 	local high = ns.db.flashHigh
 	if not ns.db.flash then
-		ns.TintLowOutlines(high[1], high[2], high[3], high[1], high[2], high[3])
+		ns.TintLowOutlines(high[1], high[2], high[3])
 		return
 	end
-	-- Only the rim pulses. The wedge's sides cross the health fill, so they stay at the bright end.
 	local low = ns.db.flashLow
 	local t = 0.5 + 0.5 * math.sin(2 * math.pi * ns.FLASH_HZ * now)
-	ns.TintLowOutlines(low[1] + (high[1] - low[1]) * t, low[2] + (high[2] - low[2]) * t, low[3] + (high[3] - low[3]) * t,
-		high[1], high[2], high[3])
+	ns.TintLowOutlines(low[1] + (high[1] - low[1]) * t, low[2] + (high[2] - low[2]) * t, low[3] + (high[3] - low[3]) * t)
 end
 
 local sincePoll, sinceDemo, sinceMending = 0, 0, 0

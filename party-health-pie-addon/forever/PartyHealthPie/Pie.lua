@@ -1065,20 +1065,24 @@ function ns.SetHeal(slot, max, health, amount)
 	end
 end
 
--- alpha may be secret, so this passes it along and never looks at it.
+-- alpha may be secret, so this passes it along and never looks at it. The wedge's two sides run
+-- from the center through the health fill, so they only show when the fill is set to flash too.
 function ns.SetLowAlpha(slot, alpha)
 	slot.lowArc:SetAlpha(alpha)
-	slot.lowLeft:SetAlpha(alpha)
-	slot.lowRight:SetAlpha(alpha)
+	if ns.db.fillFlash then
+		slot.lowLeft:SetAlpha(alpha)
+		slot.lowRight:SetAlpha(alpha)
+	else
+		slot.lowLeft:SetAlpha(0)
+		slot.lowRight:SetAlpha(0)
+	end
 end
 
--- arc: the rim, which pulses while flashing is on. sides: the two edges of the wedge, which run
--- through the health fill, so they stay one steady color and the fill never seems to flash.
-function ns.TintLowOutlines(r, g, b, sr, sg, sb)
+function ns.TintLowOutlines(r, g, b)
 	for _, slot in ipairs(ns.slots) do
 		slot.lowArc:SetVertexColor(r, g, b)
-		slot.lowLeft:SetVertexColor(sr, sg, sb)
-		slot.lowRight:SetVertexColor(sr, sg, sb)
+		slot.lowLeft:SetVertexColor(r, g, b)
+		slot.lowRight:SetVertexColor(r, g, b)
 	end
 end
 
