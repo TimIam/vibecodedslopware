@@ -65,6 +65,12 @@ icon is laid over the symbol, so you can see what it is at a glance; untick
 each with its own rim and sides. Hovering the space between them does nothing.
 Changes made in combat wait for it to end.
 
+Under Losing Health you choose how lost health looks. Shrink, the default,
+moves the wedge's edge in. Bites eats the lost health out of the wedge a bite
+at a time, and what is left is still that player's share of health. You also
+choose where it is lost from: the outside in, as before, or the inside out.
+The big raid pie's wedges are too thin for bites, so they keep the clean edge.
+
 In a raid you get a pie for each raid group, with your own group first, laid
 out in rows you can size. Or switch to one big pie with a wedge for everyone.
 Both are under Raids in the settings, where you can also hide groups. Changes

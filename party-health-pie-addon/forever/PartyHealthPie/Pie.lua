@@ -157,7 +157,9 @@ local function NewHealChain(parent, orientation, reverse, startPoint, endPoint)
 	local health = NewHiddenBar(parent, orientation, reverse)
 	local heal = NewHiddenBar(parent, orientation, reverse)
 	heal:SetPoint(startPoint, health:GetStatusBarTexture(), endPoint)
-	return { health = health, heal = heal, tip = heal:GetStatusBarTexture() }
+	-- reverse, startPoint and endPoint are how the chain runs when health drains from the outside in.
+	return { health = health, heal = heal, tip = heal:GetStatusBarTexture(),
+		reverse = reverse, startPoint = startPoint, endPoint = endPoint }
 end
 
 local function NewHealMask(parent, chains)
@@ -210,6 +212,7 @@ local function NewSlot(pie, i)
 		center = center,
 		holeOuter = holeOuter,
 		holeLow = holeLow,
+		healMask = healMask,
 		dx = 0, dy = 0, -- how far the wedge is pushed out from the pie's middle
 		sectors = { full = full, class = class, pet = pet, low = low, petOutline = petOutline },
 		healChains = healChains,
@@ -742,8 +745,65 @@ local function PlaceShieldBars(center, bars, radius)
 	bars.bottom:SetPoint("CENTER", center, "CENTER", 0, -offset)
 end
 
+-- ---- How lost health looks ---------------------------------------------------------------------
+
+-- "Lost health drains from": the rim inward, as a wedge always has, or the middle outward.
+local function DrainsInside() return ns.db.healthDrain == "inside" end
+
+-- "Lost health looks": a clean edge that moves, or round bites eaten out of the wedge. The bites are
+-- baked for a 72 degree wedge, so the big raid pie, whose wedges are any width, keeps the clean edge.
+local function HasBites(pie) return ns.db.healthStyle == "bites" and pie.kind ~= "raid" end
+
+-- The sheet a wedge's health is cut from. All of them are numbered alike: cell 0 empty, cell 63 full.
+local function HealthSheet(pie, showsResource)
+	local name = HasBites(pie) and "sheet_bites" or "sheet_health"
+	if not showsResource then name = name .. "_full" end
+	if DrainsInside() then name = name .. "_in" end
+	return TEX .. name
+end
+
+-- A pet's arc is too thin for bites, so it only follows the direction.
+local function PetSheet()
+	return TEX .. (DrainsInside() and "sheet_health_full_in" or "sheet_health_full")
+end
+
+local function LookKey() return tostring(ns.db.healthStyle) .. "/" .. tostring(ns.db.healthDrain) end
+
+local HEAL_SIDES = { right = "RIGHT", left = "LEFT", top = "TOP", bottom = "BOTTOM" }
+local OPPOSITE = { RIGHT = "LEFT", LEFT = "RIGHT", TOP = "BOTTOM", BOTTOM = "TOP" }
+local HEAL_AXIS = { right = { 1, 0 }, left = { -1, 0 }, top = { 0, 1 }, bottom = { 0, -1 } }
+
+-- An incoming heal is drawn next to the health it will add to. Draining from the outside in, that
+-- is just beyond the fill, and a round mask's edge rides the far end of the heal bars. Draining from
+-- the inside out the fill hugs the rim, so the bars fill from the rim's end and the mask is turned
+-- inside out: a black disk whose edge rides the heal bars' inner end, white everywhere beyond it.
+-- A wedge keeps the anchors it was built with until the setting is first changed.
+local function AimHeal(slot, inside)
+	if (slot.healInside or false) == inside then return end
+	slot.healInside = inside
+	for _, chain in pairs(slot.healChains) do
+		chain.health:SetReverseFill(chain.reverse ~= inside)
+		chain.heal:SetReverseFill(chain.reverse ~= inside)
+		chain.heal:ClearAllPoints()
+		if not inside then chain.heal:SetPoint(chain.startPoint, chain.health:GetStatusBarTexture(), chain.endPoint) end
+	end
+	local mask = slot.healMask
+	mask:ClearAllPoints()
+	if inside then
+		mask:SetTexture(TEX .. "mask_disk_out", "CLAMPTOWHITE", "CLAMPTOWHITE")
+	else
+		mask:SetTexture(TEX .. "mask_disk", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+	end
+	for side, point in pairs(HEAL_SIDES) do
+		mask:SetPoint(point, slot.healChains[side].tip, inside and OPPOSITE[point] or point)
+	end
+end
+
 -- The health bars cover the same radial span as the health band, scaled to the round mask's edge.
-local function PlaceHealBars(center, chains, radius, showsResource)
+-- inside: health drains from the inside out. A heal bar then spans exactly the health that is
+-- missing, from the fill's inner end to where the band starts, so however large the heal, its edge
+-- stops at the band's start and never crosses the middle.
+local function PlaceHealBars(center, chains, radius, showsResource, inside)
 	local start = (showsResource and radius * RESOURCE_SHARE or 0) * HEAL_MASK_FILL
 	local length = radius * HEAL_MASK_FILL - start
 	for side, chain in pairs(chains) do
@@ -755,6 +815,13 @@ local function PlaceHealBars(center, chains, radius, showsResource)
 	chains.left.health:SetPoint("RIGHT", center, "CENTER", -start, 0)
 	chains.top.health:SetPoint("BOTTOM", center, "CENTER", 0, start)
 	chains.bottom.health:SetPoint("TOP", center, "CENTER", 0, -start)
+	if not inside then return end
+	for side, chain in pairs(chains) do
+		local axis = HEAL_AXIS[side]
+		chain.heal:ClearAllPoints()
+		chain.heal:SetPoint(chain.endPoint, chain.health:GetStatusBarTexture(), chain.startPoint)
+		chain.heal:SetPoint(chain.startPoint, center, "CENTER", axis[1] * start, axis[2] * start)
+	end
 end
 
 -- How much smaller than a party wedge's a symbol must be to fit a wedge of this arc.
@@ -891,7 +958,7 @@ local function LayoutPie(pie, px)
 		PlaceShieldBars(center, slot.shieldBars, radius)
 		slot.healWhole:SetSize(size * DISK_FILL, size * DISK_FILL)
 		slot.healClass:SetSize(size * DISK_FILL, size * DISK_FILL)
-		PlaceHealBars(center, slot.healChains, radius, slot.showsResource ~= false)
+		PlaceHealBars(center, slot.healChains, radius, slot.showsResource ~= false, slot.healInside)
 		slot.lowArc:SetSize(size * DISK_FILL, size * DISK_FILL)
 		PlaceLine(center, slot.lowLeft, lowOutline, 0, radius, start, 0)
 		PlaceLine(center, slot.lowRight, lowOutline, 0, radius, start + wedge, 0)
@@ -1000,13 +1067,25 @@ function ns.ApplyLook()
 		pie.colorLayer:SetAlpha(ns.db.playerAlpha)
 		pie.borderLayer:SetAlpha(ns.db.borderAlpha)
 	end
+	-- A wedge shaped before the health look was changed takes the new sheets. The caller fills them again.
+	local look = LookKey()
+	for _, pie in ipairs(ns.pies) do
+		for _, slot in ipairs(pie.slots) do
+			if slot.showsResource ~= nil and slot.lookKey ~= look then
+				ns.SetShape(slot, slot.showsResource, slot.showsPet)
+			end
+		end
+	end
 end
 
 -- Picks which textures this wedge uses. Only ever called with plain facts about the member.
+-- A texture given a new sheet has no cell until the next fill, which every caller does next.
 function ns.SetShape(slot, showsResource, showsPet)
-	local sheet = TEX .. (showsResource and "sheet_health" or "sheet_health_full")
+	local sheet = HealthSheet(slot.pie, showsResource)
 	slot.healthWhole:SetTexture(sheet)
 	slot.healthClass:SetTexture(sheet)
+	slot.pet:SetTexture(PetSheet())
+	slot.lookKey = LookKey()
 	slot.fill = showsPet and slot.healthClass or slot.healthWhole
 	slot.resource = showsPet and slot.resourceClass or slot.resourceWhole
 	slot.shield = showsPet and slot.shieldClass or slot.shieldWhole
@@ -1014,7 +1093,8 @@ function ns.SetShape(slot, showsResource, showsPet)
 	slot.healWhole:SetTexture(band)
 	slot.healClass:SetTexture(band)
 	slot.heal = showsPet and slot.healClass or slot.healWhole
-	PlaceHealBars(slot.center, slot.healChains, PieSize(slot.pie) / 2, showsResource)
+	AimHeal(slot, DrainsInside())
+	PlaceHealBars(slot.center, slot.healChains, PieSize(slot.pie) / 2, showsResource, slot.healInside)
 	slot.showsResource = showsResource
 	slot.showsPet = showsPet
 	PlaceRole(slot)
@@ -1143,14 +1223,19 @@ function ns.ClearDispel(slot)
 	slot.roleMinutes:SetAlpha(0)
 end
 
-function ns.SetHeal(slot, max, health, amount)
+-- Every number may be secret, so they are only passed along. room is the health that is missing
+-- (or max again, on a client that won't say): draining from the inside out, a heal bar is as long
+-- as the missing health, so the heal is measured against that and stops when the wedge is full.
+function ns.SetHeal(slot, max, health, amount, room)
 	local c = ns.db.healColor
 	slot.heal:SetVertexColor(c[1], c[2], c[3], ns.HEAL_ALPHA)
 	slot.heal:SetAlpha(amount)
+	local healMax = max
+	if slot.healInside then healMax = room end
 	for _, chain in pairs(slot.healChains) do
 		chain.health:SetMinMaxValues(0, max)
 		chain.health:SetValue(health)
-		chain.heal:SetMinMaxValues(0, max)
+		chain.heal:SetMinMaxValues(0, healMax)
 		chain.heal:SetValue(amount)
 	end
 end

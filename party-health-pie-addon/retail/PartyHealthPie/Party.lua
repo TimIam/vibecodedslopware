@@ -178,12 +178,17 @@ local function ApplyHeal(slot)
 	if slot.mode ~= "live" then return end
 	if slot.demo then
 		local d = slot.demo
-		ns.SetHeal(slot, PREVIEW_MAX_HEALTH, d.health * PREVIEW_MAX_HEALTH, d.heal * PREVIEW_MAX_HEALTH)
+		ns.SetHeal(slot, PREVIEW_MAX_HEALTH, d.health * PREVIEW_MAX_HEALTH, d.heal * PREVIEW_MAX_HEALTH, (1 - d.health) * PREVIEW_MAX_HEALTH)
 		return
 	end
 	local unit = slot.unit
+	local max = UnitHealthMax(unit)
+	-- The health that is missing, which only the game can work out from two secrets. Without the call
+	-- a heal is measured against all of the health, as it is when draining from the outside in.
+	local room = max
+	if UnitHealthMissing then room = UnitHealthMissing(unit, false) end
 	-- Nil when nothing is incoming. A secret number is always truthy, so this test is allowed.
-	ns.SetHeal(slot, UnitHealthMax(unit), UnitHealth(unit, false), UnitGetIncomingHeals(unit) or 0)
+	ns.SetHeal(slot, max, UnitHealth(unit, false), UnitGetIncomingHeals(unit) or 0, room)
 end
 
 -- Selecting a pet outlines only its slice, and a dead member can be selected for a resurrection.

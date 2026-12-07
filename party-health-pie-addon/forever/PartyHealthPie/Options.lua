@@ -215,6 +215,29 @@ local function Build(content)
 		function() return ns.db.sliceGap end, function(v) ns.db.sliceGap = v end)
 	y = y - 56
 
+	Heading(content, "Losing Health", y)
+	y = y - 28
+	Label(content, "Lost health looks:", 16, y - 4)
+	y = y - 24
+	Check(content, 16, y, "Shrink: the wedge's edge moves in",
+		function() return ns.db.healthStyle ~= "bites" end,
+		function(v) ns.db.healthStyle = v and "shrink" or "bites"; ns.RefreshOptions() end)
+	y = y - 28
+	Check(content, 16, y, "Bites: it is eaten out of the wedge, a bite at a time",
+		function() return ns.db.healthStyle == "bites" end,
+		function(v) ns.db.healthStyle = v and "bites" or "shrink"; ns.RefreshOptions() end)
+	y = y - 32
+	Label(content, "Lost health drains from:", 16, y - 4)
+	y = y - 24
+	Check(content, 16, y, "The outside in",
+		function() return ns.db.healthDrain ~= "inside" end,
+		function(v) ns.db.healthDrain = v and "outside" or "inside"; ns.RefreshOptions() end)
+	y = y - 28
+	Check(content, 16, y, "The inside out",
+		function() return ns.db.healthDrain == "inside" end,
+		function(v) ns.db.healthDrain = v and "inside" or "outside"; ns.RefreshOptions() end)
+	y = y - 40
+
 	Heading(content, "Raids", y)
 	y = y - 28
 	Check(content, 16, y, "A pie for each raid group",
