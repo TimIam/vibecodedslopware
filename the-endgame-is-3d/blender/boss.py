@@ -471,23 +471,24 @@ add_part(v, f, 'nose', HEAD)
 # eyes: big and round so they read from the game camera: a cream white, an amber iris looking ahead, a dark pupil,
 # a white catch-light, and a heavy lid (only over the top) under a bushy brow for the menace
 HC = V(10.6, 0, 11.4)
-ER = 1.5    # the eye white's radius (the old eye was 1.2)
+EK = 0.72   # eye scale: Tim found the 1.5 eyes too bugged out (2026-12-07)
+ER = 1.5 * EK    # the eye white's radius
 EYES = []
 for sy in (1, -1):
     d = V(0.66, 0.58 * sy, 0.47).normalized()
-    E = HC + d * 2.6
+    E = HC + d * 2.45   # a little deeper in the head, so less of the eyeball bulges out
     EYES.append(E)
     v, f = uv_sphere(E, (ER, ER, ER), 10, 7)
     add_part(v, f, 'sclera', HEAD)
     look = V(0.86, 0.44 * sy, 0.1).normalized()
-    v, f = uv_sphere(E + look * 0.5, (1.14, 1.14, 1.14), 10, 7)
+    v, f = uv_sphere(E + look * 0.5 * EK, (1.14 * EK,) * 3, 10, 7)
     add_part(v, f, 'eye', HEAD)
-    v, f = uv_sphere(E + look * 1.08, (0.6, 0.6, 0.6), 8, 5)
+    v, f = uv_sphere(E + look * 1.08 * EK, (0.6 * EK,) * 3, 8, 5)
     add_part(v, f, 'pupil', HEAD)
-    G = E + look * 1.36 + V(0, 0, 0.5) + V(0, 0.12 * sy, 0)
-    v, f = uv_sphere(G, (0.3, 0.3, 0.3), 6, 4)
+    G = E + (look * 1.36 + V(0, 0, 0.5) + V(0, 0.12 * sy, 0)) * EK
+    v, f = uv_sphere(G, (0.3 * EK,) * 3, 6, 4)
     add_part(v, f, 'glint', HEAD)
-    v, f = uv_sphere(E + look * 1.46 + V(0, 0, -0.42) + V(0, -0.2 * sy, 0), (0.13, 0.13, 0.13), 5, 3)
+    v, f = uv_sphere(E + (look * 1.46 + V(0, 0, -0.42) + V(0, -0.2 * sy, 0)) * EK, (0.13 * EK,) * 3, 5, 3)
     add_part(v, f, 'glint', HEAD)
     # lid: a cap of a slightly bigger sphere over the top of the eye, leaning forward and in (towards the nose), so it
     # cuts the top of the eye in a frown: grumpy-menacing, while the big round eye under it keeps the charm
