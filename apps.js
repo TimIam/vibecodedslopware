@@ -2349,8 +2349,8 @@ window.SLOPWARE = {
   },
   "the-endgame-is-3d": {
    "visits": 0,
-   "prompts": 7,
-   "tokens": 7159705,
+   "prompts": 8,
+   "tokens": 7352552,
    "sharedWith": null,
    "versions": [
     {
@@ -2359,6 +2359,13 @@ window.SLOPWARE = {
      "note": "Level 1 of The Endgame is Me in 3D",
      "prompts": 7,
      "tokens": 7159705
+    },
+    {
+     "n": 2,
+     "date": "2026-12-07T18:49:49-07:00",
+     "note": "smaller, less bulgy boss eyes",
+     "prompts": 1,
+     "tokens": 192847
     }
    ]
   },
