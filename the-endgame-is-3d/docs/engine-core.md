@@ -41,6 +41,7 @@ Nothing is hung on `g`; nothing writes to `g`.
 | `R.setQuality(q, { save })`, `R.qualityInfo()`, `R.tiers`, `R.feedFrame(ms)` | quality tiers and the frame-time governor: see `docs/perf.md` §3. `R.quality` is still `'low' | 'high'`: what was decided at build time |
 | `R.preloadLevel(id)`, `R.preloadNext(g)`, `R.preloadKnown()`, `R.knownLevels()`, `R.levelIdOf(n)` | background loading: `docs/perf.md` §4. `ensureLevel('castle')` also fetches `hero_king.glb` |
 | `R.prof = {}` | tools: every frame fills it with the ms of each part of the sync (`under, boss, units, world, rest, over, fx, sync, draw`) |
+| `actorKit` (export of render3d.js, not on `R`) | `{ fromModel, makers, tintView, animate, track, heading, HERO_K, kit }`: how heroes, pets, the rider, the horse and bodies are built and posed. They hold no state and sit at module level so `js/portrait3d.js` builds the same views the game does |
 | `R.camera`, `R.fx` | getters: the main state's camera / fx instance. `R.renderer`, `R.scene`, `R.quality`, `R.glInfo` as before |
 
 `render()` also starts `ensureLevel` by itself when it meets a level whose files are not loaded: placeholders show

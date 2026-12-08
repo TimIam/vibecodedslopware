@@ -114,6 +114,8 @@ dd em{font-style:normal;color:#ffd75a;font-size:11px;margin-left:6px}
 .hum .pic{margin:0;display:flex;flex-direction:column;align-items:center;gap:4px}
 .hum .cnt{font-size:13px;color:#ffd75a;line-height:1}
 .hum canvas{width:72px;height:72px;image-rendering:pixelated;box-shadow:0 0 0 2px #14100c}
+/* 3D: a frame painted over with the 3D model (js/humdraw3d.js) is a sharper picture, not pixel art */
+.hum canvas.hum3d{image-rendering:auto}
 .hum div{display:grid;grid-template-columns:1fr auto;gap:3px 8px;font-size:11.5px;line-height:1.35}
 .hum .nm{font-size:14px;color:#ffd75a;text-transform:uppercase}
 .hum .tag{font-size:10px;color:#aeac9b;align-self:center}
@@ -294,6 +296,8 @@ fieldset.part legend{padding:0;font-size:12px;color:#aeac9b;margin-bottom:3px}
 { "imports": {
   "three": "/the-endgame-is-3d/vendor/three/build/three.module.js",
   "three/addons/": "/the-endgame-is-3d/vendor/three/examples/jsm/"
+}, "scopes": {
+  "/the-endgame-is-me/js/humanstiary.js": { "/the-endgame-is-me/js/render.js": "/the-endgame-is-3d/js/humdraw3d.js" }
 } }
 </script>
 <script type="module" src="./js/main3d.js"></script>

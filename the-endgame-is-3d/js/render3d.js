@@ -651,6 +651,146 @@ const MAX_STATES = 4, MAX_LEVELS = 4;
 // further than anything walks in a frame: a thing that moved this far was put there (a wrapping map's lap)
 const WRAP_JUMP = 200;
 
+// ------------------------------------------------------------------------------------------------ views of actors
+// How a hero, a pet, a horse, the rider or a body is built from the model registry, tinted, animated and turned. No
+// state of their own, so they live out here: every game state uses them, and so does the Humanstiary's portrait
+// stage (js/portrait3d.js), which must show exactly the models the game shows. Exported as `actorKit` below.
+
+// a view built from a GLB record when the slot is filled, else from a placeholder (k: a size for the model)
+function fromModel(rec, opts, fallback, k = 1) {
+  if (!rec) return fallback();
+  const inst = instantiate(rec, opts);
+  if (k !== 1) inst.scene.scale.multiplyScalar(k);
+  if (opts?.outline) inst.scene.traverse(o => { if (o.userData.outline) o.layers.set(1); });
+  const root = new THREE.Group(); root.add(inst.scene);
+  return { root, inst, mats: inst.mats, mouthTip: inst.mouth, k };
+}
+// Sizes against the 2D game's distances: melee heroes stand ~17 px from the boss's centre, so the heroes are drawn a
+// little larger, so their silhouettes read from the game camera (and the boss a little smaller: boss3d.js BOSS_K)
+const HERO_K = 1.15, CLIMB_K = 1.25;
+const classTint = cls => ({ cloth_main: PAL[CLASS[cls]?.col] || '#ffffff' });
+const makers = {
+  hero: cls => () => {
+    const rec = models.hero[cls] || models.heroBase;
+    return fromModel(rec, { outline: 0.12, tint: classTint(cls), only: rec === models.heroBase ? { others: HERO_CLASSES.filter(c => c !== cls) } : null }, () => heroPlaceholder(cls), HERO_K);
+  },
+  pet: cls => () => fromModel(models.pet[cls], { outline: 0.1, prefix: cls }, () => petPlaceholder(cls), HERO_K),
+  horse: () => () => fromModel(models.horse, { outline: 0.12 }, horsePlaceholder, HERO_K),
+  rider: () => () => fromModel(models.rider, { outline: 0.12 }, riderPlaceholder, HERO_K),
+  // a body: the hero's own model held on the last frame of its death clip (no outline: there can be dozens),
+  // or the placeholder lump; either way with a pool of blood under it
+  corpse: cls => () => {
+    const ph = corpsePlaceholder(cls);
+    const rec = CLASS[cls]?.pet ? models.pet[cls] : cls === 'rider' ? models.rider : models.hero[cls] || models.heroBase;
+    if (!rec) return ph;
+    const inst = instantiate(rec, { prefix: cls, only: rec === models.heroBase ? { others: HERO_CLASSES.filter(c => c !== cls) } : null });
+    if (!inst.has('death')) return ph;
+    inst.play('death', { loop: false, fade: 0 });
+    inst.mixer.update(0);
+    inst.scene.traverse(o => { if (o.isMesh) o.castShadow = false; });
+    closeEyes(inst.scene);
+    inst.scene.scale.multiplyScalar(HERO_K);
+    const root = new THREE.Group(), body = grp(root);
+    body.add(inst.scene);
+    return { root, body, mats: inst.mats, inst };
+  },
+};
+
+// flash white, scorch toward black, fade out: per-instance material state
+const CHAR = col('#1a1410'), WHITE = col('#ffffff'), INK = col('#1a1410');
+const _fc = new THREE.Color();
+// (dead: the colour drains out of a body, 45% toward a dull earth brown and 40% less saturated, and its eyes and
+// glows go to ink, so a pile of bodies never reads as a party napping)
+const DEAD_EYES = new Set(['eye', 'eye_hi', 'glow', 'glint', 'sclera']);
+function tintView(v, { flash = 0, char = 0, alpha = 1, tint = null, tintK = 0, glow = null, dead = false } = {}) {
+  const key = `${flash.toFixed(2)}|${char.toFixed(2)}|${alpha.toFixed(2)}|${tint}|${tintK.toFixed(2)}|${glow ? glow.c + glow.k.toFixed(2) : ''}|${dead}`;
+  if (v.tintKey === key) return;
+  v.tintKey = key;
+  for (const m of v.mats) {
+    const b = m.userData.base;
+    if (!b) continue;
+    m.color.copy(b.color);
+    // (in display space, where the eye judges it: in linear space a class colour would stay nearly as vivid. The
+    // merged 'body' of a hero is white: its vertex colours were drained by deadGeometry)
+    if (dead && m.userData.role !== 'body') {
+      if (DEAD_EYES.has(m.userData.role)) m.color.copy(INK);
+      else deadColor(m.color);
+    }
+    if (char > 0) m.color.lerp(CHAR, char);
+    if (tint && tintK > 0) m.color.lerp(col(tint), tintK);
+    // (a hit lights the body up in its own colour, times the vertex colours too, with only a little white added
+    // below: a dark coat or a class colour stays readable while it flashes, instead of going to a white blob)
+    if (flash > 0) m.color.multiplyScalar(1 + flash * 3);
+    if (m.emissive) {
+      m.emissive.copy(b.emissive || new THREE.Color(0));
+      if (dead) m.emissive.multiplyScalar(DEAD_EYES.has(m.userData.role) ? 0 : 0.15);
+      if (flash > 0) m.emissive.add(_fc.copy(WHITE).multiplyScalar(flash * 0.12));
+      else if (glow) m.emissive.lerp(col(glow.c), glow.k);
+    }
+    const tr = alpha < 0.999 || b.transparent;
+    if (m.transparent !== tr) { m.transparent = tr; m.needsUpdate = true; }
+    m.opacity = alpha * (b.opacity ?? 1);
+    m.depthWrite = alpha > 0.6;
+  }
+}
+
+// plays the hook's clip on a GLB view (see hooks for what `want` holds)
+function animate(v, want, dt) {
+  const inst = v.inst;
+  if (!inst?.mixer || !want) return;
+  // a one-shot still playing (an attack's follow-through, a flinch) is not cut by idling or walking
+  if (want.soft && v.oneShot && inst.cur?.isRunning()) { inst.mixer.update(dt); return; }
+  const restart = want.key !== undefined && v.lastKey !== want.key;
+  if (want.key !== undefined) v.lastKey = want.key;
+  const loop = want.loop !== false;
+  inst.play(want.clip, { loop, speed: want.speed ?? 1, alt: want.alt || ['idle'], restart: restart && !loop, fade: want.fade ?? 0.15 });
+  const cur = inst.cur, dur = cur?.getClip().duration || 0;
+  v.oneShot = !loop;
+  if (restart && want.at && cur) cur.time = Math.min(want.at, dur - 0.001);
+  if (want.sync != null && cur) {
+    // the boss's abilities: the clip is pinned to the ability's own clock
+    // (the mixer still runs, so crossfades go on; then the clip is put back on the ability's clock)
+    inst.mixer.update(dt);
+    cur.time = Math.min(want.sync, dur - 0.001); cur.paused = false;
+    inst.mixer.update(0);
+    return;
+  }
+  inst.mixer.update(dt);
+}
+
+// speed (world px per second of game time) and an attack counter, kept on a view's state
+function track(v, x, y, g, atk) {
+  const st = v.st ||= {};
+  if (st.gt == null) { st.gt = g.t; st.qx = x; st.qy = y; st.pace = 0; st.cycle = 0; st.atk = atk; }
+  const gdt = g.t - st.gt;
+  if (gdt > 0.0001) {
+    const far = Math.hypot(x - st.qx, y - st.qy), sp = far / gdt;
+    // (a jump of a whole lap on a wrapping map is not walking: the pace is left alone)
+    if (far < WRAP_JUMP) st.pace += (Math.min(sp, 400) - st.pace) * Math.min(1, gdt * 8);
+    st.gt = g.t; st.qx = x; st.qy = y;
+  }
+  // (an attack timer that jumps back up has just fired: the next swing is a new one)
+  if (atk != null) { if (atk > st.atk + 1e-4) st.cycle++; st.atk = atk; }
+  return st;
+}
+
+// a smoothed heading for things that only say which way they walk (2D heroes face left or right)
+function heading(v, x, y, tx, ty, dt, rate = 10) {
+  const st = v.st ||= {};
+  if (st.yaw == null) { st.px = x; st.py = y; st.yaw = tx != null ? Math.atan2(ty - y, tx - x) : 0; }
+  const dx = x - st.px, dy = y - st.py;
+  let want = st.yaw;
+  // (…nor is it a turn: wrapping maps move everything by a lap now and then)
+  if (dx * dx + dy * dy > 0.0004 && dx * dx + dy * dy < WRAP_JUMP * WRAP_JUMP) want = Math.atan2(dy, dx);
+  else if (tx != null) want = Math.atan2(ty - y, tx - x);
+  st.yaw += angD(want, st.yaw) * Math.min(1, dt * rate);
+  st.px = x; st.py = y;
+  return st.yaw;
+}
+
+// (for js/portrait3d.js: the same builders, so a portrait is the model the game draws)
+export const actorKit = { fromModel, makers, tintView, animate, track, heading, HERO_K, kit: KIT };
+
 export function createRenderer3D(canvas, opts = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: !!opts.preserve });
   renderer.shadowMap.enabled = true;
@@ -1288,138 +1428,6 @@ export function createRenderer3D(canvas, opts = {}) {
       for (const [, p] of pools) for (const [, v] of p.map) actors.remove(v.root);
       pools.clear();
       boss.reset();
-    }
-
-    // a view built from a GLB record when the slot is filled, else from a placeholder (k: a size for the model)
-    function fromModel(rec, opts, fallback, k = 1) {
-      if (!rec) return fallback();
-      const inst = instantiate(rec, opts);
-      if (k !== 1) inst.scene.scale.multiplyScalar(k);
-      if (opts?.outline) inst.scene.traverse(o => { if (o.userData.outline) o.layers.set(1); });
-      const root = new THREE.Group(); root.add(inst.scene);
-      return { root, inst, mats: inst.mats, mouthTip: inst.mouth, k };
-    }
-    // Sizes against the 2D game's distances: melee heroes stand ~17 px from the boss's centre, so the heroes are drawn a
-    // little larger, so their silhouettes read from the game camera (and the boss a little smaller: boss3d.js BOSS_K)
-    const HERO_K = 1.15, CLIMB_K = 1.25;
-    const classTint = cls => ({ cloth_main: PAL[CLASS[cls]?.col] || '#ffffff' });
-    const makers = {
-      hero: cls => () => {
-        const rec = models.hero[cls] || models.heroBase;
-        return fromModel(rec, { outline: 0.12, tint: classTint(cls), only: rec === models.heroBase ? { others: HERO_CLASSES.filter(c => c !== cls) } : null }, () => heroPlaceholder(cls), HERO_K);
-      },
-      pet: cls => () => fromModel(models.pet[cls], { outline: 0.1, prefix: cls }, () => petPlaceholder(cls), HERO_K),
-      horse: () => () => fromModel(models.horse, { outline: 0.12 }, horsePlaceholder, HERO_K),
-      rider: () => () => fromModel(models.rider, { outline: 0.12 }, riderPlaceholder, HERO_K),
-      // a body: the hero's own model held on the last frame of its death clip (no outline: there can be dozens),
-      // or the placeholder lump; either way with a pool of blood under it
-      corpse: cls => () => {
-        const ph = corpsePlaceholder(cls);
-        const rec = CLASS[cls]?.pet ? models.pet[cls] : cls === 'rider' ? models.rider : models.hero[cls] || models.heroBase;
-        if (!rec) return ph;
-        const inst = instantiate(rec, { prefix: cls, only: rec === models.heroBase ? { others: HERO_CLASSES.filter(c => c !== cls) } : null });
-        if (!inst.has('death')) return ph;
-        inst.play('death', { loop: false, fade: 0 });
-        inst.mixer.update(0);
-        inst.scene.traverse(o => { if (o.isMesh) o.castShadow = false; });
-        closeEyes(inst.scene);
-        inst.scene.scale.multiplyScalar(HERO_K);
-        const root = new THREE.Group(), body = grp(root);
-        body.add(inst.scene);
-        return { root, body, mats: inst.mats, inst };
-      },
-    };
-
-    // flash white, scorch toward black, fade out: per-instance material state
-    const CHAR = col('#1a1410'), WHITE = col('#ffffff'), INK = col('#1a1410');
-    const _fc = new THREE.Color();
-    // (dead: the colour drains out of a body, 45% toward a dull earth brown and 40% less saturated, and its eyes and
-    // glows go to ink, so a pile of bodies never reads as a party napping)
-    const DEAD_EYES = new Set(['eye', 'eye_hi', 'glow', 'glint', 'sclera']);
-    function tintView(v, { flash = 0, char = 0, alpha = 1, tint = null, tintK = 0, glow = null, dead = false } = {}) {
-      const key = `${flash.toFixed(2)}|${char.toFixed(2)}|${alpha.toFixed(2)}|${tint}|${tintK.toFixed(2)}|${glow ? glow.c + glow.k.toFixed(2) : ''}|${dead}`;
-      if (v.tintKey === key) return;
-      v.tintKey = key;
-      for (const m of v.mats) {
-        const b = m.userData.base;
-        if (!b) continue;
-        m.color.copy(b.color);
-        // (in display space, where the eye judges it: in linear space a class colour would stay nearly as vivid. The
-        // merged 'body' of a hero is white: its vertex colours were drained by deadGeometry)
-        if (dead && m.userData.role !== 'body') {
-          if (DEAD_EYES.has(m.userData.role)) m.color.copy(INK);
-          else deadColor(m.color);
-        }
-        if (char > 0) m.color.lerp(CHAR, char);
-        if (tint && tintK > 0) m.color.lerp(col(tint), tintK);
-        // (a hit lights the body up in its own colour, times the vertex colours too, with only a little white added
-        // below: a dark coat or a class colour stays readable while it flashes, instead of going to a white blob)
-        if (flash > 0) m.color.multiplyScalar(1 + flash * 3);
-        if (m.emissive) {
-          m.emissive.copy(b.emissive || new THREE.Color(0));
-          if (dead) m.emissive.multiplyScalar(DEAD_EYES.has(m.userData.role) ? 0 : 0.15);
-          if (flash > 0) m.emissive.add(_fc.copy(WHITE).multiplyScalar(flash * 0.12));
-          else if (glow) m.emissive.lerp(col(glow.c), glow.k);
-        }
-        const tr = alpha < 0.999 || b.transparent;
-        if (m.transparent !== tr) { m.transparent = tr; m.needsUpdate = true; }
-        m.opacity = alpha * (b.opacity ?? 1);
-        m.depthWrite = alpha > 0.6;
-      }
-    }
-
-    // plays the hook's clip on a GLB view (see hooks for what `want` holds)
-    function animate(v, want, dt) {
-      const inst = v.inst;
-      if (!inst?.mixer || !want) return;
-      // a one-shot still playing (an attack's follow-through, a flinch) is not cut by idling or walking
-      if (want.soft && v.oneShot && inst.cur?.isRunning()) { inst.mixer.update(dt); return; }
-      const restart = want.key !== undefined && v.lastKey !== want.key;
-      if (want.key !== undefined) v.lastKey = want.key;
-      const loop = want.loop !== false;
-      inst.play(want.clip, { loop, speed: want.speed ?? 1, alt: want.alt || ['idle'], restart: restart && !loop, fade: want.fade ?? 0.15 });
-      const cur = inst.cur, dur = cur?.getClip().duration || 0;
-      v.oneShot = !loop;
-      if (restart && want.at && cur) cur.time = Math.min(want.at, dur - 0.001);
-      if (want.sync != null && cur) {
-        // the boss's abilities: the clip is pinned to the ability's own clock
-        // (the mixer still runs, so crossfades go on; then the clip is put back on the ability's clock)
-        inst.mixer.update(dt);
-        cur.time = Math.min(want.sync, dur - 0.001); cur.paused = false;
-        inst.mixer.update(0);
-        return;
-      }
-      inst.mixer.update(dt);
-    }
-
-    // speed (world px per second of game time) and an attack counter, kept on a view's state
-    function track(v, x, y, g, atk) {
-      const st = v.st ||= {};
-      if (st.gt == null) { st.gt = g.t; st.qx = x; st.qy = y; st.pace = 0; st.cycle = 0; st.atk = atk; }
-      const gdt = g.t - st.gt;
-      if (gdt > 0.0001) {
-        const far = Math.hypot(x - st.qx, y - st.qy), sp = far / gdt;
-        // (a jump of a whole lap on a wrapping map is not walking: the pace is left alone)
-        if (far < WRAP_JUMP) st.pace += (Math.min(sp, 400) - st.pace) * Math.min(1, gdt * 8);
-        st.gt = g.t; st.qx = x; st.qy = y;
-      }
-      // (an attack timer that jumps back up has just fired: the next swing is a new one)
-      if (atk != null) { if (atk > st.atk + 1e-4) st.cycle++; st.atk = atk; }
-      return st;
-    }
-
-    // a smoothed heading for things that only say which way they walk (2D heroes face left or right)
-    function heading(v, x, y, tx, ty, dt, rate = 10) {
-      const st = v.st ||= {};
-      if (st.yaw == null) { st.px = x; st.py = y; st.yaw = tx != null ? Math.atan2(ty - y, tx - x) : 0; }
-      const dx = x - st.px, dy = y - st.py;
-      let want = st.yaw;
-      // (…nor is it a turn: wrapping maps move everything by a lap now and then)
-      if (dx * dx + dy * dy > 0.0004 && dx * dx + dy * dy < WRAP_JUMP * WRAP_JUMP) want = Math.atan2(dy, dx);
-      else if (tx != null) want = Math.atan2(ty - y, tx - x);
-      st.yaw += angD(want, st.yaw) * Math.min(1, dt * rate);
-      st.px = x; st.py = y;
-      return st.yaw;
     }
 
     // ---------------------------------------------------------------------------------------------- per-frame sync

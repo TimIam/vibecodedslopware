@@ -4,12 +4,12 @@ The page of the whole game. `main3d.js` is the 2D game's `the-endgame-is-me/js/m
 it can be (294 of its ~950 lines differ or are new; every difference is marked `// 3D:` in the file). Every rule and
 every shell module is imported unchanged by absolute URL from `/the-endgame-is-me/js/`: `world, art, audio, music,
 title, menu, attract, appearance, save, debug, achievements, controls` (and through them `nav, furpick, humanstiary,
-tally, render`). Saves, settings, look, name, best score, achievements, tallies, cow unlock and New Game+ are the 2D
+tally, render`; `humanstiary` alone is given `js/humdraw3d.js` in place of `render.js`, see `docs/humanstiary.md`). Saves, settings, look, name, best score, achievements, tallies, cow unlock and New Game+ are the 2D
 game's own `bosshours.*` keys: a run saved in 2D continues in 3D and back. `g.counts = true` as in 2D.
 
 ## Layout
 
-`index.html` is the 2D page (every id and all its CSS) with three changes: `<canvas id="game">` became
+`index.html` is the 2D page (every id and all its CSS) with these changes: the import map's `scopes` entry and the `.hum canvas.hum3d` rule, which put 3D portraits in the Humanstiary (`docs/humanstiary.md`); and `<canvas id="game">` became
 `#stage > #view (WebGL) + #hud (320×180 2D canvas, see-through, pixelated) + #loadBar`; the import map for three;
 `#preview` sits in `.pvWrap` with `#preview3d` laid over it. Plus `#nogl`. `/splash.js` (`data-manual`) plays as in 2D.
 

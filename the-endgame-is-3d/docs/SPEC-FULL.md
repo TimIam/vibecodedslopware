@@ -99,7 +99,7 @@ A near-verbatim copy of the 2D `main.js` (see `survey/meta.md` §8.4) importing 
 `/the-endgame-is-me/js/`: title + attract behind it, menus, Phenotype, Humanstiary, controls, the Hoard with its
 ability preview, saves, pause, game over, level flow (`nextMap`), the secret level, the ending, New Game+. Menus,
 title logo and HUD draw on the 320×180 overlay or in the DOM exactly as in 2D. Saves and settings **share the 2D
-game's `bosshours.*` keys** (same rules, same save). The Humanstiary keeps its 2D sketches for now. Test hook
+game's `bosshours.*` keys** (same rules, same save). The Humanstiary's portraits are the 3D models (`docs/humanstiary.md`); a 2D sketch shows only until its model has loaded, or where there is none. Test hook
 `window.__bh3` keeps every member of the 2D `__bh` plus the demo's extras.
 
 Renderer API the shell codes against (core provides it; feature-detect anything marked *later*):
