@@ -2357,7 +2357,7 @@ window.SLOPWARE = {
   "the-endgame-is-3d": {
    "visits": 0,
    "prompts": 9,
-   "tokens": 7471881,
+   "tokens": 30005036,
    "sharedWith": null,
    "versions": [
     {
@@ -2380,6 +2380,13 @@ window.SLOPWARE = {
      "note": "smaller hero eyes, same scale as the boss",
      "prompts": 1,
      "tokens": 119329
+    },
+    {
+     "n": 4,
+     "date": "2026-12-08T02:12:28-07:00",
+     "note": "the whole game",
+     "prompts": 0,
+     "tokens": 22533155
     }
    ]
   },

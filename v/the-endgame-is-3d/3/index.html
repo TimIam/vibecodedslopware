@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#141a12">
+<title>The Endgame is 3D (DEMO)</title>
+<meta name="description" content="Level 1 of The Endgame is Me, rebuilt in 3D. You are the boss: pace between a rock and another rock, and eat the 5-mans, raids and the quiet man on a horse who keep interrupting.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐾</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/site-nav.css">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;background:#141a12;color:#f4ecd2;font:14px/1.45 "Silkscreen",ui-monospace,Consolas,monospace;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+main{position:fixed;inset:52px 0 0;display:grid;place-items:center}
+#stage{position:relative;background:#2d4a3e}
+#view{position:absolute;inset:0;width:100%;height:100%;display:block;outline:none;cursor:none;touch-action:none}
+/* a very soft warm vignette over the 3D view, under the HUD */
+#stage::after{content:'';position:absolute;inset:0;z-index:1;pointer-events:none;background:radial-gradient(ellipse 75% 70% at 50% 48%,rgba(80,46,10,0) 60%,rgba(80,46,10,.2) 100%)}
+/* air: the top of the view a little cooler and hazier, the bottom a little warmer */
+#stage::before{content:'';position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(180deg,rgba(196,218,236,.2) 0%,rgba(196,218,236,.07) 28%,rgba(255,236,200,0) 50%,rgba(255,214,150,0) 66%,rgba(255,206,140,.1) 100%)}
+#hud{z-index:2;position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;image-rendering:crisp-edges;image-rendering:pixelated}
+.overlay{position:fixed;inset:52px 0 0;display:grid;place-items:center;z-index:10;background:rgba(10,12,8,.45)}
+.overlay.clear{background:none}
+.overlay[hidden]{display:none}
+.card{width:min(600px,94vw);max-height:calc(100dvh - 72px);overflow:auto;padding:18px 24px 18px;background:#1c1610;border:4px solid #14100c;box-shadow:0 0 0 4px #633b25,0 0 0 8px #14100c,0 18px 50px rgba(0,0,0,.6);text-align:center}
+h1{margin:0;font-size:40px;line-height:1;letter-spacing:1px;color:#ffd75a;text-shadow:4px 4px 0 #14100c}
+h1 small{display:block;font-size:13px;letter-spacing:2px;color:#aeac9b;text-shadow:none;margin-top:8px;font-weight:400}
+h1 .demo{display:inline-block;margin-left:8px;padding:3px 7px 1px;font-size:14px;vertical-align:middle;letter-spacing:2px;background:#c0392b;color:#fff;text-shadow:none;box-shadow:0 0 0 2px #14100c}
+h2{margin:0;font-size:24px;color:#e2483a;text-shadow:3px 3px 0 #14100c}
+h2.gold{color:#ffd75a}
+p{margin:12px 0 0;color:#d2cfbd}
+.keys{display:grid;grid-template-columns:auto auto auto auto;gap:6px 10px;margin:14px auto 0;width:max-content;max-width:100%;text-align:left;font-size:11.5px;align-items:center}
+@media (max-width:560px){.keys{grid-template-columns:auto 1fr}}
+.keys .k{justify-self:end;white-space:nowrap}
+kbd{display:inline-block;min-width:22px;padding:2px 6px 1px;background:#2f302c;border:2px solid #14100c;border-bottom-width:4px;color:#f4ecd2;font:inherit;font-size:11px;text-align:center}
+button,.btn{appearance:none;display:inline-block;margin-top:14px;border:0;padding:12px 26px 10px;background:#c0392b;color:#fff;font:700 18px/1 "Silkscreen",monospace;cursor:pointer;box-shadow:0 4px 0 #6e1d14,0 0 0 3px #14100c;text-transform:uppercase;letter-spacing:1px;text-decoration:none}
+button:hover,.btn:hover{background:#d8473a}
+button:active,.btn:active{transform:translateY(3px);box-shadow:0 1px 0 #6e1d14,0 0 0 3px #14100c}
+button:focus-visible,.btn:focus-visible{outline:3px solid #ffd75a;outline-offset:4px}
+button.alt,.btn.alt{background:#2a2016;box-shadow:0 4px 0 #14100c,0 0 0 3px #14100c;font-size:14px}
+button.alt:hover,.btn.alt:hover{background:#4a3220}
+.row{display:flex;gap:14px;justify-content:center;flex-wrap:wrap}
+#best{margin-top:10px;font-size:12px;color:#ffd75a;min-height:1em}
+.note{font-size:11px;color:#7f7f74;margin-top:12px}
+.note a{color:#aeac9b}
+dl{display:grid;grid-template-columns:1fr auto;gap:4px 18px;margin:16px auto 0;width:min(340px,100%);text-align:left;font-size:13px}
+dt{color:#aeac9b}
+dd{margin:0;text-align:right;color:#f4ecd2}
+dd em{font-style:normal;color:#ffd75a;font-size:11px;margin-left:6px}
+#title .card{background:rgba(28,22,16,.92)}
+#loadBar{height:6px;margin:12px auto 0;width:min(260px,80%);background:#14100c;box-shadow:0 0 0 2px #633b25}
+#loadBar i{display:block;height:100%;width:0;background:#ffd75a;transition:width .2s}
+#loadBar[hidden]{display:none}
+#soundGate{position:fixed;inset:52px 0 0;z-index:40;display:grid;place-content:center;justify-items:center;gap:6px;background:#0a0806;text-align:center;padding:16px}
+#soundGate[hidden]{display:none}
+#soundGate p{font-size:12px;color:#aeac9b}
+#nogl{position:fixed;inset:52px 0 0;z-index:50;display:grid;place-items:center;background:#0a0806}
+#nogl[hidden]{display:none}
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "/the-endgame-is-3d/vendor/three/build/three.module.js",
+  "three/addons/": "/the-endgame-is-3d/vendor/three/examples/jsm/"
+} }
+</script>
+<script type="module" src="./js/main3d.js"></script>
+</head>
+<body>
+<nav class="site-topbar" aria-label="Site">
+  <a class="site-home" href="/" aria-label="Vibe Coded Slopware home">← <span class="site-long">vibe coded </span>slopware</a>
+  <a class="site-coffee" href="https://buymeacoffee.com/twilliamja0" target="_blank" rel="noopener" aria-label="Support my streams via Buy Me a Coffee (opens in a new tab)" title="Support my streams on Buy Me a Coffee"><span aria-hidden="true">☕</span> Support<span class="site-long"> my streams</span></a>
+</nav>
+<script src="/site-nav.js"></script>
+
+<div id="soundGate" hidden><button id="soundGo" type="button">Click to start</button><p>Or press any key or controller button. Browsers keep games silent until a key or click.</p></div>
+
+<main><div id="stage"><canvas id="view" tabindex="0" aria-label="The Endgame is 3D, game view"></canvas><canvas id="hud" width="320" height="180" aria-hidden="true"></canvas></div></main>
+
+<div class="overlay clear" id="title">
+  <div class="card">
+    <h1>THE ENDGAME IS 3D<span class="demo">DEMO</span><small>LEVEL 1: THE CLEARING</small></h1>
+    <p>You are the boss. Walk between Rock and Other Rock. Do not leave the henge. Eat whoever turns up.</p>
+    <div class="keys">
+      <span class="k"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><span>walk</span>
+      <span class="k"><kbd>MOUSE</kbd></span><span>look</span>
+      <span class="k"><kbd>LMB</kbd></span><span>swipe</span>
+      <span class="k"><kbd>RMB</kbd></span><span>fire breath</span>
+      <span class="k"><kbd>Q</kbd></span><span>stomp</span>
+      <span class="k"><kbd>SPACE</kbd></span><span>roar / shake</span>
+      <span class="k"><kbd>P</kbd></span><span>pause</span>
+      <span class="k"><kbd>M</kbd></span><span>mute</span>
+    </div>
+    <div class="row"><button id="startBtn" type="button">Start</button></div>
+    <div id="loadBar" hidden><i></i></div>
+    <div id="best"></div>
+    <p class="note">The same game as <a href="/the-endgame-is-me/">The Endgame is Me</a>, one level of it, in 3D. Controller works too.</p>
+  </div>
+</div>
+
+<div class="overlay" id="paused" hidden>
+  <div class="card">
+    <h2 class="gold">PAUSED</h2>
+    <p>The heroes are waiting. Politely, for once.</p>
+    <div class="row"><button id="resume" type="button">Resume</button><button id="restart" class="alt" type="button">Start over</button></div>
+    <p id="pausedSecret" class="note" hidden></p>
+  </div>
+</div>
+
+<div class="overlay" id="over" hidden>
+  <div class="card">
+    <h2>You have been defeated</h2>
+    <p id="overBy"></p>
+    <p id="overSub" class="note"></p>
+    <dl id="stats"></dl>
+    <div class="row"><button id="again" type="button">Respawn</button></div>
+    <p class="note" id="overNote">Bosses respawn on reset. Reset is whenever you press R.</p>
+  </div>
+</div>
+
+<div class="overlay" id="done" hidden>
+  <div class="card">
+    <h2 class="gold">DEMO COMPLETE</h2>
+    <p id="doneLine">The Clearing is yours. The 40-man is a pile of loot and regret.</p>
+    <dl id="doneStats"></dl>
+    <div class="row"><a class="btn" href="/the-endgame-is-me/">Play the full game</a><button id="doneAgain" class="alt" type="button">Play again</button></div>
+    <p class="note">The full game has seven levels, a Hoard full of mutations and a castle at the end. In 2D, for now.</p>
+  </div>
+</div>
+
+<div id="nogl" hidden><div class="card"><h2>NO 3D HERE</h2><p>This browser could not start WebGL, so the 3D demo can't run.</p><a class="btn" href="/the-endgame-is-me/">Play the 2D game</a></div></div>
+</body>
+</html>
