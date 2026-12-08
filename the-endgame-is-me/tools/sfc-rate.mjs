@@ -119,7 +119,7 @@ const WEIGHTS = {
 };
 
 // slots a track is given outright, before the rules run: level 6 is the cover of the cello score's level 6
-const PINNED = { 6: 'renewal' };
+const PINNED = { 6: 'rezoned' };
 // no level track may be calmer than this, and each level is less calm than the one before
 const CALM_MAX = 5;
 

@@ -302,34 +302,33 @@ export const SFC_TRACKS = [
     },
   }),
 
-  // a cover: the cello score's level 6 track, Urban Renewal (music.js), arranged for the chip. Same tune, same chords.
+  // the planning commission's organ, a marching band, and a vote that goes one way
   T({
-    id: 'renewal', name: 'Urban Renewal (16-bit)', cover: 'urban', bpm: 186, pulse: 186, beats: 4, bars: 16, level: 1.05,
-    key: 'B minor', meter: '4/4', echo: { ms: 112, fb: 0.3, vol: 0.24 },
-    desc: 'The cello score\'s level 6, on the chip: the city rebuilt in minor thirds, then a very fast circle of fifths, with square waves running for the exits.',
-    chords: 'Bm | Dm | Fm | Abm | Bm | G | C#dim7 | F#7 | Em | A | D | G | C#dim7 | F#7 | Bm | F#7',
+    id: 'rezoned', name: 'Rezoned to Rubble', bpm: 180, pulse: 180, beats: 4, bars: 16, level: 1.08,
+    key: 'C minor', meter: '4/4', echo: { ms: 128, fb: 0.32, vol: 0.25 },
+    desc: 'A civic march for the last meeting of the zoning board: town-hall organ, trumpets, snare rolls, and every parcel voted into gravel.',
+    chords: 'Cm | Ab | Eb | Bb | Cm | Ab | Fm | G | Ab | Bb | Eb | Cm | Ab | Bb | G | Bdim7',
     base(b) {
-      const tune = `
-        F#4:1.5 D4:.5 B3:1 D4:1 | A4:1.5 F4:.5 D4:1 F4:1 | Ab4:1.5 F4:.5 C4:1 Ab3:1 | Eb4:1.5 B3:.5 Ab3:1 B3:1 |
-        F#4:1.5 E4:.5 D4:1 B3:1 | G4:1.5 F#4:.5 D4:1 B3:1 | E4:1 G4:1 Bb3:1 C#4:1 | C#4:1 E4:1 F#4:1 A#3:1 |
-        E4:1 G4:1 B3:1 G4:1 | E4:1 A4:1 C#4:1 A4:1 | F#4:1 A4:1 D4:1 A4:1 | D4:1 G4:1 B3:1 G4:1 |
-        E4:1 G4:1 C#4:1 G4:1 | C#4:1 F#4:1 A#3:1 E4:1 | D4:1 F#4:1 B3:1 D4:1 | F#4:.5 E4:.5 C#4:.5 A#3:.5 F#4:2 |`;
-      b.line('cello', tune, { vel: 0.85, tr: 12 });
-      b.line('trumpet', tune, { at: 32, vel: 0.62, tr: 24, pan: 0.2 });
-      b.line('square', tune, { vel: 0.3, tr: 24, leg: 0.6, pan: -0.25 });
-      b.fig('spic', '1 3 5 8 5 3 5 3', { low: 54, step: 0.5, vel: 0.5, len: 0.7, accent: [1, 0.55, 0.75, 0.55] });
-      b.fig('contra', '1 1 - 5 1 1 - 5', { low: 36, step: 0.5, vel: 0.8, len: 0.8 });
-      for (const bar of [0, 8]) { b.stab('lowbrass', bar * 4, 0.5, 0.8, { low: 47, n: 3 }); b.crash(bar * 4, 0.75); }
-      const F = { snare: '....9.......9.99', hat: '75757575757575..' };
-      const G = { bigdrum: '9.....6.........', snare: '....9...........', hat: null };
-      b.drums({ bigdrum: '9.....6.9.5.....', snare: '....9.......9..5', hat: '7575757575757575' }, { 3: F, 7: G, 11: F, 15: G }, { amp: 0.7 });
-      // the cello track's tom fill, high to low, on the timpani
-      b.timp('', { 7: '........iihhggff', 15: '........99887766' });
+      b.line('trumpet', `
+        C5:1 Eb5:1 G5:2 | Ab5:1 G5:1 Eb5:2 | G5:1.5 F5:.5 Eb5:1 Bb4:1 | D5:2 F5:2 |
+        G5:1 C6:1 Bb5:1 G5:1 | Ab5:1.5 G5:.5 F5:1 Eb5:1 | F5:1 Ab5:1 C6:2 | B5:2 D6:2 |
+        C6:1.5 Bb5:.5 Ab5:2 | Bb5:1 D6:1 Bb5:2 | Eb6:1 Bb5:1 G5:2 | C6:2 G5:2 |
+        Ab5:1 C6:1 Eb6:2 | D6:1 C6:1 Bb5:2 | B5:1 D6:1 B5:2 | D6:1 B5:1 G5:1 F5:1 |`, { vel: 0.85 });
+      b.line('square', `
+        C5:1 Eb5:1 G5:2 | Ab5:1 G5:1 Eb5:2 | G5:1.5 F5:.5 Eb5:1 Bb4:1 | D5:2 F5:2 |
+        G5:1 C6:1 Bb5:1 G5:1 | Ab5:1.5 G5:.5 F5:1 Eb5:1 | F5:1 Ab5:1 C6:2 | B5:2 D6:2 |`, { at: 32, vel: 0.32, leg: 0.6, pan: -0.25 });
+      b.pad('organ', { low: 55, high: 72, vel: 0.42 });
+      b.fig('lowbrass', '1 - 5 - 1 - 5 -', { low: 36, step: 0.5, vel: 0.85, len: 0.7 });
+      b.fig('contra', '1 1 5 1 1 1 5 1', { low: 36, step: 0.5, vel: 0.7, len: 0.8 });
+      b.fig('spic', '1 3 5 3 8 5 3 5', { low: 48, step: 0.25, vel: 0.4, len: 0.65, accent: [1, 0.55, 0.75, 0.55] });
+      b.drums({ bigdrum: '9...9...9...9...', snare: '9.5.9.559.5.9.55', hat: '7.5.7.5.7.5.7.5.' },
+        { 7: { snare: '9.9.9.9.99999999' }, 15: { snare: '9999999999999999' } }, { amp: 0.7 });
+      b.timp('9.5.9.5.', { 15: '99998888' });
+      for (const bar of [0, 8, 12]) b.crash(bar * 4, 0.72);
     },
     fight(b) {
-      b.fig('spic', '8 5 3 5 8 3 5 3', { low: 62, step: 0.25, vel: 0.45, len: 0.6, accent: [1, 0.55, 0.75, 0.55] });
-      const R = { snare: '9999999999999999', hat: null };
-      b.drums({ bigdrum: '9.5.9.5.9.5.9.5.', snare: '....7..5....7.55', hat: '5353535353535353' }, { 3: R, 7: R, 11: R, 15: R }, { amp: 0.62 });
+      b.drums({ snare: '9595959595959599', hat: '9797979797979797' }, {}, { amp: 0.58 });
+      for (let bar = 0; bar < 16; bar++) b.stab('trumpet', bar * 4 + 2.5, 0.3, 0.42, { low: 60, n: 3 });
     },
   }),
 
