@@ -32,3 +32,27 @@ swap('inset:52px 0 0', 'inset:0', true);
 if (/https?:\/\/fonts|\/site-nav|"\/splash/.test(html)) throw new Error('stage.mjs: something from the website is still linked');
 fs.writeFileSync(path.join(out, 'index.html'), html);
 console.log('staged', path.relative(here, out));
+
+// ------------------------------------------------------------------------------------------------ the Remastered add-on
+// The 3D game (../the-endgame-is-3d/), sold on Steam as the Remastered DLC. It is staged beside the app, in dlc3d/,
+// and is NOT packed into it: Steam installs that folder next to the game only for people who own the DLC, and
+// app/main.cjs offers the 3D game when the folder is there. The 3D game keeps importing the rules from the 2D game by
+// absolute path (/the-endgame-is-me/js/...); main.cjs serves those from app/game/, so nothing is copied twice. The
+// font and the studio splash also come from the base game (/fonts/, /splash.js).
+const src3 = path.join(repo, 'the-endgame-is-3d'), out3 = path.join(here, 'dlc3d');
+fs.rmSync(out3, { recursive: true, force: true });
+for (const d of ['js', 'vendor']) fs.cpSync(path.join(src3, d), path.join(out3, d), { recursive: true });
+fs.cpSync(path.join(src3, 'assets'), path.join(out3, 'assets'), { recursive: true, filter: f => !f.endsWith('.md') });
+html = fs.readFileSync(path.join(src3, 'index.html'), 'utf8');
+const fontFace3 = [400, 700].map(w => `@font-face{font-family:"Silkscreen";font-style:normal;font-weight:${w};font-display:block;src:url("/fonts/silkscreen-${w}.woff2") format("woff2")}`).join('');
+swap('<link rel="preconnect" href="https://fonts.googleapis.com">', '');
+swap('<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>', '');
+swap('<link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">', `<style>${fontFace3}</style>`);
+swap('<link rel="stylesheet" href="/site-nav.css">', '');
+swap(/<nav class="site-topbar"[\s\S]*?<\/nav>/.exec(html)?.[0] ?? '<nav class="site-topbar"', '');
+swap('<script src="/site-nav.js"></script>', '');
+swap('inset:52px 0 0', 'inset:0', true);
+swap('<a href="/the-endgame-is-me/">Play the 2D game</a>', '<a href="/index.html">Play the 2D game</a>');   // no WebGL: back to the base game
+if (/https?:\/\/fonts|\/site-nav|buymeacoffee/.test(html)) throw new Error('stage.mjs: something from the website is still linked in the 3D page');
+fs.writeFileSync(path.join(out3, 'index.html'), html);
+console.log('staged', path.relative(here, out3));

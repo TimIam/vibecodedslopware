@@ -1,13 +1,14 @@
 # Builds The Endgame is Me for Steam on Windows, macOS and Linux (see the-endgame-is-me-desktop/README.md).
 # Each platform builds on its own runner, because a Mac app has to be made (and signed) on a Mac.
-# The three folders come out as run artifacts, ready for steam/upload.mjs.
+# The three folders come out as run artifacts, ready for steam/upload.sh. The Linux job also zips the Remastered
+# add-on (the 3D game, a Steam DLC: dlc3d/, the same files for every platform) as a fourth artifact.
 name: Endgame desktop builds
 
 on:
   workflow_dispatch:
   push:
     branches: [main, endgame-desktop]
-    paths: ['the-endgame-is-me/**', 'the-endgame-is-me-desktop/**', 'splash.js', '.github/workflows/endgame-desktop.yml']
+    paths: ['the-endgame-is-me/**', 'the-endgame-is-3d/**', 'the-endgame-is-me-desktop/**', 'splash.js', '.github/workflows/endgame-desktop.yml']
 
 permissions:
   contents: read
@@ -95,4 +96,18 @@ jobs:
         with:
           name: endgame-${{ matrix.name }}
           path: the-endgame-is-me-desktop/endgame-${{ matrix.name }}.zip
+          if-no-files-found: error
+      # The Remastered add-on (the 3D game) is not inside the app: stage.mjs leaves it in dlc3d/, and this zip is what
+      # goes in the DLC's own Steam depot. The zip holds the dlc3d folder itself, so it lands beside the game.
+      - name: Zip the Remastered add-on
+        if: matrix.name == 'linux'
+        shell: bash
+        run: |
+          test -f dlc3d/index.html
+          zip -qr endgame-dlc3d.zip dlc3d
+      - uses: actions/upload-artifact@v4
+        if: matrix.name == 'linux'
+        with:
+          name: endgame-dlc3d
+          path: the-endgame-is-me-desktop/endgame-dlc3d.zip
           if-no-files-found: error

@@ -31,6 +31,7 @@ export function createMenu({ audio, title, actions, saves, appearance, clearBest
     if (go === 'continue') return info ? `Level ${info.level}, ${fmt(info.score)} points${info.ng ? `, New Game +${info.ng > 1 ? info.ng : ''}` : ''}.` : 'Nothing saved yet.';
     if (go === 'plus') return 'Every ability you own, back at the rocks. The heroes have been practising.';
     if (go === 'quit') return 'Back to the desktop. Your save stays where it is.';
+    if (go === 'mode') return window.slopDesktop?.is3d ? 'The original pixels. Same game, same save.' : 'The Remastered add-on: the whole game in 3D. Same game, same save.';
     if (go === 'controls') return 'What goes on which key and button, sound, music and the rest.';
     return 'Your name, your colour, and which horns.';
   }
@@ -56,6 +57,8 @@ export function createMenu({ audio, title, actions, saves, appearance, clearBest
     item('continue').disabled = !saves.info();
     item('plus').hidden = !saves.plus();
     item('quit').hidden = !window.slopDesktop;   // only the desktop (Steam) build can close itself
+    const mode = item('mode');   // the desktop build with the Remastered (3D) add-on installed: switch between the 2D and the 3D game
+    if (mode) mode.hidden = !window.slopDesktop?.has3d;
   }
   function firstItem() { return item('continue').disabled ? item('new') : item('continue'); }
 
@@ -94,6 +97,7 @@ export function createMenu({ audio, title, actions, saves, appearance, clearBest
     if (go === 'settings' || go === 'controls') { open(go, 'title'); return; }
     if (go === 'continue') { actions.cont(); return; }
     if (go === 'quit') { window.slopDesktop?.quit(); return; }
+    if (go === 'mode') { window.slopDesktop?.mode?.(); return; }
     // starting over would overwrite the save, so that takes a second press
     if (saves.info() && armed !== go) {
       disarm();

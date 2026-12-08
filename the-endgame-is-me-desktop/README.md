@@ -63,6 +63,13 @@ where steamcmd asks for the password and Steam Guard code itself, or (as done so
 Steamworks > SteamPipe > Web Uploads, one per depot. Either way the build then shows in SteamPipe > Builds, where you
 set it live on the default branch (Steam asks for approval in the mobile app).
 
+## The Remastered add-on (Steam DLC)
+
+The 3D game (`../the-endgame-is-3d/`) is sold as a DLC called Remastered. `stage.mjs` stages it in `dlc3d/`, outside
+the app; CI zips it as a fourth artifact (`endgame-dlc3d`); Steam installs it beside the game for owners; and the
+title menu then offers Remastered / Classic, with one shared save. How it works, the Steamworks steps, the store
+text and the pictures are in `steam/dlc/README.md`.
+
 ## Other stores
 
 - itch.io (`vibecodedslopware/the-endgame-is-me`): `butler push` the CI zips to the `windows`, `mac` and `linux`

@@ -5,6 +5,11 @@ contextBridge.exposeInMainWorld('slopDesktop', {
   quit: () => ipcRenderer.send('quit'),
   fullscreen: on => ipcRenderer.send('fullscreen', on),
   achieve: id => ipcRenderer.send('achieve', id),
+  // the Remastered add-on (the 3D game): installed or not, which game this page is, and the title menu's switch
+  // (no argument: the other one)
+  has3d: (() => { try { return !!ipcRenderer.sendSync('has3d'); } catch { return false; } })(),
+  is3d: location.pathname.startsWith('/the-endgame-is-3d/'),
+  mode: m => ipcRenderer.send('mode', m),
 });
 
 // Cloud saves. The game keeps everything (the run, best score, unlocks, settings, achievements) in localStorage, as on
