@@ -238,6 +238,19 @@ local function Build(content)
 		function(v) ns.db.healthDrain = v and "inside" or "outside"; ns.RefreshOptions() end)
 	y = y - 40
 
+	Heading(content, "Mana and Energy", y)
+	y = y - 28
+	Label(content, "Mana, energy and rage sit:", 16, y - 4)
+	y = y - 24
+	Check(content, 16, y, "In the middle of the pie, filling outward",
+		function() return ns.db.powerPlace ~= "outside" end,
+		function(v) ns.db.powerPlace = v and "middle" or "outside"; ns.RefreshOptions() end)
+	y = y - 28
+	Check(content, 16, y, "Around the outside edge, filling from side to side",
+		function() return ns.db.powerPlace == "outside" end,
+		function(v) ns.db.powerPlace = v and "outside" or "middle"; ns.RefreshOptions() end)
+	y = y - 40
+
 	Heading(content, "Raids", y)
 	y = y - 28
 	Check(content, 16, y, "A pie for each raid group",
@@ -350,6 +363,16 @@ local function Build(content)
 	y = y - 30
 	Label(content, "Incoming heal color", 46, y - 4)
 	Swatch(content, 16, y, function() return ns.db.healColor end, function(c) ns.db.healColor = c end)
+	y = y - 34
+	Label(content, "A shield starts from:", 16, y - 4)
+	y = y - 24
+	Check(content, 16, y, "The wide end of the wedge, growing toward the middle",
+		function() return ns.db.shieldFrom ~= "middle" end,
+		function(v) ns.db.shieldFrom = v and "outside" or "middle"; ns.RefreshOptions() end)
+	y = y - 28
+	Check(content, 16, y, "The narrow end of the wedge, growing toward the rim",
+		function() return ns.db.shieldFrom == "middle" end,
+		function(v) ns.db.shieldFrom = v and "middle" or "outside"; ns.RefreshOptions() end)
 	y = y - 42
 
 	Heading(content, "Classes", y)

@@ -70,6 +70,14 @@ at a time, and what is left is still that player's share of health. You also
 choose where it is lost from: the outside in, as before, or the inside out.
 The big raid pie's wedges are too thin for bites, so they keep the clean edge.
 
+Under Mana and Energy you choose where mana, energy and rage sit: in the
+middle of the pie, as before, or in a band around the outside edge that fills
+from one side of the wedge to the other. The big raid pie keeps them in the
+middle. Under Shields and Incoming Heals you choose where a shield starts: at
+the wide end of the wedge, growing toward the middle, as before, or at the
+narrow end, growing toward the rim. Whichever way health drains, a shield
+starts where you put it.
+
 Christmas mode, under Christmas in the settings, trims every pie for the
 season: a string of twinkling lights around the outside, a wreath in place of
 the border, or both. It is off until you tick it.

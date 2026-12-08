@@ -12,6 +12,7 @@ local TEX = ns.TEX
 local GROUP_WEDGES = 5 -- the party and group pies; their sector masks are baked for exactly this
 local RAID_WEDGES_MIN, RAID_WEDGES_MAX = 5, 40 -- the raid pie's wedges are cut from rotated half disks
 local RESOURCE_SHARE = 2 / 5 -- the resource band's share of the radius; sheet_health is baked to match
+local POWER_BAND = 0.16 -- its share when it runs round the outside edge instead; sheet_power is baked to match
 local PET_SHARE = 0.33 -- the pet's share of a wedge's arc; the sector masks are baked to match
 local SHIELD_HOLE = 0.38 -- mask_hole_shield's hole radius as a share of its half width
 local HEAL_MASK_FILL = 256 / 254 -- mask_disk's disk stops 2 texels short of the texture edge
@@ -223,6 +224,7 @@ local function NewSlot(pie, i)
 		healWhole = NewTexture(center, colorLayer, "ARTWORK", -1, "ring_health", Join(full, { healMask })),
 		healClass = NewTexture(center, colorLayer, "ARTWORK", -1, "ring_health", Join(class, { healMask })),
 		shieldBars = shieldBars,
+		shieldHole = shieldHole,
 		shieldWhole = NewTexture(center, colorLayer, "ARTWORK", 1, "disk_stripes", Join(full, { shieldHole })),
 		shieldClass = NewTexture(center, colorLayer, "ARTWORK", 1, "disk_stripes", Join(class, { shieldHole })),
 		backing = NewTexture(center, colorLayer, "BACKGROUND", 0, "disk", full),
@@ -744,10 +746,36 @@ local function PieSpan(pie)
 	return PieSize(pie) + 2 * PieGap(pie) + 2 * TrimReach(pie)
 end
 
--- A full shield reaches the resource line, at any class setting, so the same % always looks the same.
-local function PlaceShieldBars(center, bars, radius)
-	local length = radius * (1 - RESOURCE_SHARE) / SHIELD_HOLE
-	local offset = radius / SHIELD_HOLE - length / 2
+-- ---- Where the bands sit -----------------------------------------------------------------------
+
+-- "Mana and energy sit": in the middle of the pie, as they always have, or in a band round the
+-- outside edge that fills sideways. That band is baked for a 72 degree wedge, so the big raid pie,
+-- whose wedges are any width, keeps its resources in the middle.
+local function PowerOutside(pie) return ns.db.powerPlace == "outside" and pie.kind ~= "raid" end
+
+-- "A shield starts from": the outside edge of the health, growing inward, or its inside edge, growing out.
+local function ShieldFromMiddle() return ns.db.shieldFrom == "middle" end
+
+-- The health band of a wedge, as shares of the radius: where it starts and how far out it reaches.
+local function BandOf(slot)
+	if slot.showsResource == false then return 0, 1 end
+	if slot.powerOutside then return 0, 1 - POWER_BAND end
+	return RESOURCE_SHARE, 1
+end
+
+-- From the outside, a full shield reaches the resource line, at any class setting, so the same %
+-- always looks the same. reach is the health band's outer edge, which is where the shield begins.
+-- From the middle the bars run the other way, from the band's start to its outer edge, and a round
+-- mask's edge rides their far ends, as an incoming heal's does.
+local function PlaceShieldBars(center, bars, radius, start, reach, fromMiddle)
+	local length, offset
+	if fromMiddle then
+		length = radius * (reach - start) * HEAL_MASK_FILL
+		offset = radius * start * HEAL_MASK_FILL + length / 2
+	else
+		length = radius * reach * (1 - RESOURCE_SHARE) / SHIELD_HOLE
+		offset = radius * reach / SHIELD_HOLE - length / 2
+	end
 	bars.right:SetSize(length, 2)
 	bars.right:SetPoint("CENTER", center, "CENTER", offset, 0)
 	bars.left:SetSize(length, 2)
@@ -756,6 +784,32 @@ local function PlaceShieldBars(center, bars, radius)
 	bars.top:SetPoint("CENTER", center, "CENTER", 0, offset)
 	bars.bottom:SetSize(2, length)
 	bars.bottom:SetPoint("CENTER", center, "CENTER", 0, -offset)
+end
+
+local SHIELD_SIDES = { right = "RIGHT", left = "LEFT", top = "TOP", bottom = "BOTTOM" }
+local SHIELD_REVERSE = { right = true, left = false, top = true, bottom = false } -- as the bars are built
+
+-- Turns a wedge's shield round. Growing in from the outside it is a hole that closes; growing out
+-- from the middle it is a disk that opens, so the bars fill the other way and the mask is swapped.
+-- A wedge keeps the mask it was built with until the setting is first changed.
+local function AimShield(slot, fromMiddle)
+	if (slot.shieldFromMiddle or false) == fromMiddle then return end
+	slot.shieldFromMiddle = fromMiddle
+	local mask = slot.shieldHole
+	mask:ClearAllPoints()
+	if fromMiddle then
+		mask:SetTexture(TEX .. "mask_disk", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+	else
+		mask:SetTexture(TEX .. "mask_hole_shield", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+	end
+	for side, point in pairs(SHIELD_SIDES) do
+		local bar = slot.shieldBars[side]
+		bar:SetReverseFill(SHIELD_REVERSE[side] ~= fromMiddle)
+		-- The hole's edge sits on the near end of each fill, the disk's on the far end.
+		local fillPoint = point
+		if not fromMiddle then fillPoint = (point == "RIGHT" and "LEFT") or (point == "LEFT" and "RIGHT") or (point == "TOP" and "BOTTOM") or "TOP" end
+		mask:SetPoint(point, bar:GetStatusBarTexture(), fillPoint)
+	end
 end
 
 -- ---- How lost health looks ---------------------------------------------------------------------
@@ -770,7 +824,8 @@ local function HasBites(pie) return ns.db.healthStyle == "bites" and pie.kind ~=
 -- The sheet a wedge's health is cut from. All of them are numbered alike: cell 0 empty, cell 63 full.
 local function HealthSheet(pie, showsResource)
 	local name = HasBites(pie) and "sheet_bites" or "sheet_health"
-	if not showsResource then name = name .. "_full" end
+	-- With the resource round the outside, health runs from the middle, on the same sheet drawn smaller.
+	if not showsResource or PowerOutside(pie) then name = name .. "_full" end
 	if DrainsInside() then name = name .. "_in" end
 	return TEX .. name
 end
@@ -780,7 +835,9 @@ local function PetSheet()
 	return TEX .. (DrainsInside() and "sheet_health_full_in" or "sheet_health_full")
 end
 
-local function LookKey() return tostring(ns.db.healthStyle) .. "/" .. tostring(ns.db.healthDrain) end
+local function LookKey()
+	return tostring(ns.db.healthStyle) .. "/" .. tostring(ns.db.healthDrain) .. "/" .. tostring(ns.db.powerPlace) .. "/" .. tostring(ns.db.shieldFrom)
+end
 
 local HEAL_SIDES = { right = "RIGHT", left = "LEFT", top = "TOP", bottom = "BOTTOM" }
 local OPPOSITE = { RIGHT = "LEFT", LEFT = "RIGHT", TOP = "BOTTOM", BOTTOM = "TOP" }
@@ -817,12 +874,13 @@ local function AimHeal(slot, inside)
 end
 
 -- The health bars cover the same radial span as the health band, scaled to the round mask's edge.
+-- from and to: where the band starts and ends, out from the middle.
 -- inside: health drains from the inside out. A heal bar then spans exactly the health that is
 -- missing, from the fill's inner end to where the band starts, so however large the heal, its edge
 -- stops at the band's start and never crosses the middle.
-local function PlaceHealBars(center, chains, radius, showsResource, inside)
-	local start = (showsResource and radius * RESOURCE_SHARE or 0) * HEAL_MASK_FILL
-	local length = radius * HEAL_MASK_FILL - start
+local function PlaceHealBars(center, chains, from, to, inside)
+	local start = from * HEAL_MASK_FILL
+	local length = to * HEAL_MASK_FILL - start
 	for side, chain in pairs(chains) do
 		local across = side == "right" or side == "left"
 		chain.health:SetSize(across and length or 2, across and 2 or length)
@@ -839,6 +897,28 @@ local function PlaceHealBars(center, chains, radius, showsResource, inside)
 		chain.heal:SetPoint(chain.endPoint, chain.health:GetStatusBarTexture(), chain.startPoint)
 		chain.heal:SetPoint(chain.startPoint, center, "CENTER", axis[1] * start, axis[2] * start)
 	end
+end
+
+-- Sizes everything that depends on where a wedge's bands sit: the health and what is drawn over it
+-- stop at the health band's outer edge, and the resource is either the middle disk or the outer band.
+local function SizeBands(slot)
+	local size = PieSize(slot.pie)
+	local radius = size / 2
+	local start, reach = BandOf(slot)
+	local healthQuad = size * CELL_HALF_HEALTH / (CELL_HALF_HEALTH - CELL_PAD_HEALTH)
+	local resourceQuad = radius * RESOURCE_SHARE * 2 * CELL_HALF_RES / (CELL_HALF_RES - CELL_PAD_RES)
+	if slot.powerOutside then resourceQuad = healthQuad end
+	local disk = size * DISK_FILL * reach
+	slot.healthWhole:SetSize(healthQuad * reach, healthQuad * reach)
+	slot.healthClass:SetSize(healthQuad * reach, healthQuad * reach)
+	slot.resourceWhole:SetSize(resourceQuad, resourceQuad)
+	slot.resourceClass:SetSize(resourceQuad, resourceQuad)
+	slot.shieldWhole:SetSize(disk, disk)
+	slot.shieldClass:SetSize(disk, disk)
+	PlaceShieldBars(slot.center, slot.shieldBars, radius, start, reach, slot.shieldFromMiddle)
+	slot.healWhole:SetSize(disk, disk)
+	slot.healClass:SetSize(disk, disk)
+	PlaceHealBars(slot.center, slot.healChains, radius * start, radius * reach, slot.healInside)
 end
 
 -- How much smaller than a party wedge's a symbol must be to fit a wedge of this arc.
@@ -915,9 +995,7 @@ local function LayoutPie(pie, px)
 	pie.gap = gap
 	pie.root:SetSize(span, span)
 
-	local inner = radius * RESOURCE_SHARE
 	local healthQuad = size * CELL_HALF_HEALTH / (CELL_HALF_HEALTH - CELL_PAD_HEALTH)
-	local resourceQuad = inner * 2 * CELL_HALF_RES / (CELL_HALF_RES - CELL_PAD_RES)
 
 	-- Outlines keep the share of a wedge's width they have on a full-size party wedge, so a small pie
 	-- or a narrow raid wedge looks like a big one scaled down. The rim follows the pie's size alone.
@@ -966,17 +1044,8 @@ local function LayoutPie(pie, px)
 		PlaceSector(s.petOutline, size, petStart, start + wedge)
 		slot.backing:SetSize(size * DISK_FILL, size * DISK_FILL)
 		slot.range:SetSize(size * DISK_FILL, size * DISK_FILL)
-		slot.healthWhole:SetSize(healthQuad, healthQuad)
-		slot.healthClass:SetSize(healthQuad, healthQuad)
 		slot.pet:SetSize(healthQuad, healthQuad)
-		slot.resourceWhole:SetSize(resourceQuad, resourceQuad)
-		slot.resourceClass:SetSize(resourceQuad, resourceQuad)
-		slot.shieldWhole:SetSize(size * DISK_FILL, size * DISK_FILL)
-		slot.shieldClass:SetSize(size * DISK_FILL, size * DISK_FILL)
-		PlaceShieldBars(center, slot.shieldBars, radius)
-		slot.healWhole:SetSize(size * DISK_FILL, size * DISK_FILL)
-		slot.healClass:SetSize(size * DISK_FILL, size * DISK_FILL)
-		PlaceHealBars(center, slot.healChains, radius, slot.showsResource ~= false, slot.healInside)
+		SizeBands(slot)
 		slot.lowArc:SetSize(size * DISK_FILL, size * DISK_FILL)
 		PlaceLine(center, slot.lowLeft, lowOutline, 0, radius, start, 0)
 		PlaceLine(center, slot.lowRight, lowOutline, 0, radius, start + wedge, 0)
@@ -1150,17 +1219,27 @@ function ns.SetShape(slot, showsResource, showsPet)
 	slot.healthClass:SetTexture(sheet)
 	slot.pet:SetTexture(PetSheet())
 	slot.lookKey = LookKey()
+	slot.showsResource = showsResource
+	slot.showsPet = showsPet
+	slot.powerOutside = showsResource and PowerOutside(slot.pie)
 	slot.fill = showsPet and slot.healthClass or slot.healthWhole
+	-- Round the outside the band is swept across the member's own arc, so a pet's share has its own sheet.
+	slot.resourceWhole:SetTexture(TEX .. (slot.powerOutside and "sheet_power" or "sheet_resource"))
+	slot.resourceClass:SetTexture(TEX .. (slot.powerOutside and "sheet_power_class" or "sheet_resource"))
 	slot.resource = showsPet and slot.resourceClass or slot.resourceWhole
+	-- A shield growing out from the resource line must not start over the resource.
+	local fromMiddle = ShieldFromMiddle()
+	local stripes = TEX .. ((fromMiddle and BandOf(slot) > 0) and "ring_stripes" or "disk_stripes")
+	slot.shieldWhole:SetTexture(stripes)
+	slot.shieldClass:SetTexture(stripes)
 	slot.shield = showsPet and slot.shieldClass or slot.shieldWhole
-	local band = TEX .. (showsResource and "ring_health" or "disk")
+	AimShield(slot, fromMiddle)
+	local band = TEX .. (BandOf(slot) > 0 and "ring_health" or "disk")
 	slot.healWhole:SetTexture(band)
 	slot.healClass:SetTexture(band)
 	slot.heal = showsPet and slot.healClass or slot.healWhole
 	AimHeal(slot, DrainsInside())
-	PlaceHealBars(slot.center, slot.healChains, PieSize(slot.pie) / 2, showsResource, slot.healInside)
-	slot.showsResource = showsResource
-	slot.showsPet = showsPet
+	SizeBands(slot)
 	PlaceRole(slot)
 end
 

@@ -97,16 +97,24 @@ function sheet(name, band) {
 sheet('sheet_health_in', (l) => [RESOURCE_SHARE + (1 - RESOURCE_SHARE) * (1 - l), 1]);
 sheet('sheet_health_full_in', (l) => [1 - l, 1]);
 
-// Bites. Lost health is eaten out of the band in round bites, one after another, each taken from
+// Bites. Lost health is eaten out of the band in bites, one after another, each taken from
 // whatever sticks out furthest (or, draining from the inside, whatever is left nearest the middle).
+// A bite's edge is a row of tooth marks: round scallops with a point between each pair. Each bite
+// also drops a few crumbs where it ate, which lie there until a later bite takes them or they are
+// brushed away, so a wedge that is nearly gone is down to crumbs.
 // Every sample of the band gets the moment it is eaten; a cell then keeps the samples eaten after its
 // own moment, and that moment is chosen so the share of the band left is exactly the cell's health.
 // The pattern repeats every 72 degrees, so each of a pie's five wedges is eaten the same way. Bites are
 // shared out between a wedge's class part and its pet part, so a wedge that shows a pet stays close.
 const SS = 4; // samples per texel, each way
-const BITE_MIN = 0.2, BITE_MAX = 0.32; // a bite's radius, as a share of the pie's
-const BITE_REACH = 0.2; // how far outside what is left a bite is centred, as a share of its radius
-const BITE_SCATTER = 0.3; // how far from the very edge the next bite may start, as a share of the radius
+const BITE_MIN = 0.21, BITE_MAX = 0.31; // a bite's radius, as a share of the pie's
+const BITE_REACH = -0.1; // how far outside what is left a bite is centred, as a share of its radius
+const BITE_SCATTER = 0.12; // how far from the very edge the next bite may start, as a share of the radius
+const TOOTH_WIDTH = 0.17; // one tooth mark along a bite's edge, as a share of the pie's radius
+const TOOTH_DEPTH = 0.075; // how far a tooth mark cuts past the points between the teeth, likewise
+const CRUMBS_MIN = 1, CRUMBS_MAX = 3; // dropped by each bite
+const CRUMB_MIN = 0.028, CRUMB_MAX = 0.055; // a crumb's radius, as a share of the pie's
+const CRUMB_STAYS_MIN = 1.5, CRUMB_STAYS_MAX = 5; // how many bites later a crumb is brushed away
 
 function biteSheet(name, inner, inside, seed) {
   const rand = seeded(seed);
@@ -150,15 +158,47 @@ function biteSheet(name, inner, inside, seed) {
     const r0 = Math.max(pr[at], 1e-6);
     const shift = inside ? -Math.min(BITE_REACH * radius, pr[at]) : BITE_REACH * radius;
     const cx = px[at] * (1 + shift / r0), cy = py[at] * (1 + shift / r0);
-    const centres = [-1, 0, 1].map((t) => [cx * Math.cos(t * step) + cy * Math.sin(t * step), -cx * Math.sin(t * step) + cy * Math.cos(t * step)]);
+    const turned = (x, y) => [-1, 0, 1].map((t) => [x * Math.cos(t * step) + y * Math.sin(t * step), -x * Math.sin(t * step) + y * Math.cos(t * step)]);
+    const centres = turned(cx, cy);
+    // Whole tooth marks all the way round, starting anywhere.
+    const teeth = Math.max(5, Math.round((2 * Math.PI * radius) / TOOTH_WIDTH));
+    const phase = rand();
+    const fresh = []; // what this bite ate, far enough from its edge for a crumb to lie clear of the rest
     for (let k = 0; k < count; k++) {
-      if (eaten[k] !== Infinity) continue;
-      let d = Infinity;
-      for (const [ax, ay] of centres) d = Math.min(d, Math.hypot(px[k] - ax, py[k] - ay));
-      if (d < radius) {
-        eaten[k] = bite + d / radius;
+      if (eaten[k] <= bite) continue; // already gone, crumbs and all
+      let d = Infinity, ax = 0, ay = 0;
+      for (const [x, y] of centres) {
+        const here = Math.hypot(px[k] - x, py[k] - y);
+        if (here < d) { d = here; ax = x; ay = y; }
+      }
+      if (d >= radius) continue;
+      // The edge at this bearing: a round scallop per tooth, deepest at its middle.
+      const u = (((Math.atan2(py[k] - ay, px[k] - ax) / (2 * Math.PI) + phase) * teeth) % 1 + 1) % 1;
+      const edge = radius - TOOTH_DEPTH * (1 - Math.sqrt(1 - (2 * u - 1) ** 2));
+      if (d >= edge) continue;
+      if (eaten[k] === Infinity) {
         gone[zone[k]]++;
         left--;
+        if (d / edge > 0.2 && d / edge < 0.62) fresh.push(k);
+      }
+      eaten[k] = bite + d / edge;
+    }
+    // Crumbs: small lumps of what was just eaten, left lying in the bite.
+    const crumbs = fresh.length ? CRUMBS_MIN + Math.floor(rand() * (CRUMBS_MAX - CRUMBS_MIN + 1)) : 0;
+    for (let c = 0; c < crumbs; c++) {
+      const at2 = fresh[Math.floor(rand() * fresh.length)];
+      const size = lerp(CRUMB_MIN, CRUMB_MAX, rand() * rand()); // mostly small ones
+      const until = bite + lerp(CRUMB_STAYS_MIN, CRUMB_STAYS_MAX, rand());
+      // A lump, not a ball: a little longer one way than the other.
+      const tilt = rand() * Math.PI, squash = lerp(0.6, 1, rand());
+      const spots = turned(px[at2], py[at2]);
+      for (let k = 0; k < count; k++) {
+        if (eaten[k] < bite || eaten[k] >= bite + 1) continue; // only what this bite ate
+        for (const [x, y] of spots) {
+          const dx = px[k] - x, dy = py[k] - y;
+          const a = dx * Math.cos(tilt) + dy * Math.sin(tilt), b = (-dx * Math.sin(tilt) + dy * Math.cos(tilt)) / squash;
+          if (a * a + b * b < size * size) { eaten[k] = until; break; }
+        }
       }
     }
   }
@@ -399,3 +439,47 @@ biteSheet('sheet_bites_full_in', 0, true, 7104);
 }
 
 console.log('extra textures written to', OUTS.join(' and '));
+
+// ---- Mana and energy around the outside edge ---------------------------------------------------
+// The band is the outer POWER_BAND of the radius, and it fills sideways: clockwise along the rim from
+// the wedge's first edge to its last. Same cells as the health sheets: cell 0 empty, cell 63 full.
+// The picture repeats every 72 degrees, so one sheet serves all five wedges. A wedge that shows a pet
+// keeps the band on the member's own part of the arc, which the second sheet is swept across.
+const POWER_BAND = 0.16; // keep in step with Pie.lua
+const POWER_LINE = 1; // texels left clear between the health and the band, so the two never run together
+function powerSheet(name, arc) {
+  const size = CELL * GRID;
+  const inner = (1 - POWER_BAND) * RHO + POWER_LINE;
+  paint(name, size, size, (x, y) => {
+    const col = Math.floor(x / CELL);
+    const row = Math.floor(y / CELL);
+    const level = (row * GRID + col) / (LEVELS - 1);
+    const dx = x - (col + 0.5) * CELL, dy = y - (row + 0.5) * CELL;
+    const dist = Math.hypot(dx, dy);
+    let a = clamp01(RHO - dist + 0.5) * clamp01(dist - inner + 0.5);
+    if (a <= 0 || level <= 0) return [1, 1, 1, 0];
+    if (level < 1 || arc < WEDGE) {
+      // How far round its own wedge this texel is, from the wedge's first edge.
+      const deg = (Math.atan2(dx, -dy) * 180) / Math.PI;
+      const into = (((deg + WEDGE / 2) % WEDGE) + WEDGE) % WEDGE;
+      const texelsPerDegree = (dist * Math.PI) / 180;
+      // The first edge is the sector mask's to cut; only the edge that moves is softened here.
+      a *= clamp01((level * arc - into) * texelsPerDegree + 0.5);
+    }
+    return [1, 1, 1, a];
+  });
+}
+powerSheet('sheet_power', WEDGE);
+powerSheet('sheet_power_class', WEDGE - PET_ARC);
+
+// The shield's stripes without the middle, for a shield that grows outward from the resource line.
+// Same stripes and edge as disk_stripes in the main scripts.
+{
+  const S = 512, C = S / 2, PERIOD = 20, GAP_ALPHA = 0.12;
+  paint('ring_stripes', S, S, (x, y) => {
+    const u = (((x + y) / Math.SQRT2) % PERIOD + PERIOD) % PERIOD;
+    const stripe = clamp01(Math.min(u, PERIOD / 2 - u) + 0.5);
+    const dist = Math.hypot(x - C, y - C);
+    return [1, 1, 1, (GAP_ALPHA + (1 - GAP_ALPHA) * stripe) * clamp01(252 - dist + 0.5) * clamp01(dist - 252 * RESOURCE_SHARE + 0.5)];
+  });
+}
