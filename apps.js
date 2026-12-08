@@ -2351,13 +2351,20 @@ window.SLOPWARE = {
      "note": "Rezoned to Rubble is the 16-bit Level 6 track",
      "prompts": 0,
      "tokens": 0
+    },
+    {
+     "n": 38,
+     "date": "2026-12-08T07:54:19-07:00",
+     "note": "a harder Level 7",
+     "prompts": 0,
+     "tokens": 0
     }
    ]
   },
   "the-endgame-is-3d": {
    "visits": 0,
-   "prompts": 10,
-   "tokens": 30722441,
+   "prompts": 11,
+   "tokens": 31018800,
    "sharedWith": null,
    "versions": [
     {
@@ -2392,8 +2399,8 @@ window.SLOPWARE = {
      "n": 5,
      "date": "2026-12-08T05:17:17-07:00",
      "note": "the Humanstiary's portraits are the 3D models",
-     "prompts": 1,
-     "tokens": 718450
+     "prompts": 2,
+     "tokens": 1014809
     }
    ]
   },
