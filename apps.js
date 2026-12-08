@@ -2344,13 +2344,20 @@ window.SLOPWARE = {
      "note": "16-bit score is the default, chip cover of Urban Renewal on level 6, level music never calm",
      "prompts": 0,
      "tokens": 0
+    },
+    {
+     "n": 37,
+     "date": "2026-12-07T18:45:39-07:00",
+     "note": "Rezoned to Rubble is the 16-bit Level 6 track",
+     "prompts": 0,
+     "tokens": 0
     }
    ]
   },
   "the-endgame-is-3d": {
    "visits": 0,
    "prompts": 8,
-   "tokens": 7352552,
+   "tokens": 7357588,
    "sharedWith": null,
    "versions": [
     {
@@ -2365,7 +2372,7 @@ window.SLOPWARE = {
      "date": "2026-12-07T18:49:49-07:00",
      "note": "smaller, less bulgy boss eyes",
      "prompts": 1,
-     "tokens": 192847
+     "tokens": 197883
     }
    ]
   },
