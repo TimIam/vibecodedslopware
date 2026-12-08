@@ -242,11 +242,12 @@ def base_body(B, o):
 
 def face(B, o):
     ez = 4.55
+    EK = 0.72   # eye scale: Tim found the eyes too bugged out (2026-12-07), same as the boss
     for s in (1, -1):
         y = 0.52 * s
-        B.sphere((hx(y, ez) - 0.06, y, ez), (0.13, 0.25, 0.36), 'eye', 'head', seg=(8, 6))
-        y2 = 0.44 * s + 0.05
-        B.sphere((hx(y2, ez + 0.13) + 0.02, y2, ez + 0.13), (0.05, 0.08, 0.1), 'eye_hi', 'head', seg=(6, 4))
+        B.sphere((hx(y, ez) - 0.07, y, ez), (0.12, 0.25 * EK, 0.36 * EK), 'eye', 'head', seg=(8, 6))
+        y2 = y + (-0.08 * s + 0.05) * EK
+        B.sphere((hx(y2, ez + 0.13 * EK) - 0.01, y2, ez + 0.13 * EK), (0.05, 0.08 * EK, 0.1 * EK), 'eye_hi', 'head', seg=(6, 4))
         if not o.get('mask'):
             yb = 0.9 * s
             B.sphere((hx(yb, 4.2) - 0.04, yb, 4.2), (0.07, 0.24, 0.13), 'blush', 'head', seg=(8, 5))
