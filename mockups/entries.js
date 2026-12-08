@@ -13,7 +13,21 @@ For the 16-bit music of Level 6, let's start over. Avoid using the Urban Renewal
 const ENDGAME = 'The Endgame is Me: desktop (Steam, Epic, itch) and website';
 const VERSION = 'The Endgame is Me v36 on the website. The store builds of the same code: Steam build 27177921, Epic 35-win-1, itch 35';
 
+const PROMPT_2026_12_08 = `when i said i wanted mockups of playstation controllers, I wanted to see what the button labels would look like in-game.
+
+Also, go with Rezoned to Rubble for Level 6`;
+
 const ENTRIES = [
+  {
+    id: 'endgame-ps-labels',
+    title: 'The Endgame is Me: PlayStation button labels, in the game',
+    created: '2026-12-08 01:52', zone: 'MST (Mountain Standard Time, UTC−7)',
+    projects: ENDGAME,
+    version: 'The Endgame is Me v36 on the website (v37, with Rezoned to Rubble on Level 6, was being released alongside). Store builds: Steam 27177921, Epic 35-win-1, itch 35',
+    prompt: 'when i said i wanted mockups of playstation controllers, I wanted to see what the button labels would look like in-game.',
+    full: PROMPT_2026_12_08,
+    body: labelsBody,
+  },
   {
     id: 'endgame-ps-controls',
     title: 'The Endgame is Me: PlayStation controller controls',
@@ -31,6 +45,7 @@ const ENTRIES = [
     prompt: 'For the 16-bit music of Level 6, let\'s start over. Avoid using the Urban Renewal (Cello or 16-bit) track as a basis. Use your creativity to make 4 new tracks that fit the theme of destroying urban sprawl. Aim for an intensity between 8.0 and 9.0, an epicness between 5.0 and 8.0, a creepiness between 2.0 and 5.0, and a calmness between 0.6 and 3.0.',
     full: FULL_PROMPT_2026_12_07,
     body: level6Body,
+    outcome: 'Tim picked Rezoned to Rubble on 2026-12-08. It replaced Urban Renewal (16-bit) on Level 6 in v37.',
   },
 ];
 
@@ -46,13 +61,41 @@ export function render(root) {
         <dt>Created</dt><dd>${esc(e.created)}</dd>
         <dt>Time zone</dt><dd>${esc(e.zone)}</dd>
         <dt>Projects</dt><dd>${esc(e.projects)}</dd>
-        <dt>Version then</dt><dd>${esc(e.version)}</dd>
+        <dt>Version then</dt><dd>${esc(e.version)}</dd>${e.outcome ? `
+        <dt>Outcome</dt><dd>${esc(e.outcome)}</dd>` : ''}
         <dt>Prompt</dt><dd><blockquote>${esc(e.prompt)}</blockquote>
           <details><summary>Whole prompt</summary><blockquote>${esc(e.full)}</blockquote></details></dd>
       </dl></aside>`;
     root.appendChild(sec);
     e.body(sec.querySelector('.main'));
   }
+}
+
+// ------------------------------------------------------------------------------------------------ PS labels in the game
+
+// real screenshots of the game, Xbox names on the left, PlayStation names on the right (branch endgame-ps-labels)
+const LABEL_SHOTS = [
+  ['The ability bar, default buttons', 'hud', 'hud', 'What you see all game. The triggers and bumpers just change names: LT RT LB RB become L2 R2 L1 R1. R3 and L3 are the same on both.', true],
+  ['The ability bar, with abilities moved onto the face buttons', 'faces-hud', 'faces-hud', 'Only if you rebind something onto them. The pixel font had no shapes for these, so ✕ ○ □ △ are new 5×5 glyphs in their usual colours.', true],
+  ['In play', 'play', 'play', 'The same bar at the size it really is.'],
+  ['Controls', 'controls', 'faces-controls', 'Every controller row uses the PlayStation names. New: a Button names choice (Automatic, Xbox, PlayStation). The notes under it say Create, not Select.'],
+  ['Handbook', 'faces-handbook', 'faces-handbook', 'The key list follows whatever is bound. Here the face buttons are in use, to show the coloured symbols in the menus.'],
+  ['Defeated', 'faces-over', 'faces-over', 'The hint at the bottom: “Reset is whenever you press ✕.”'],
+];
+function labelsBody(el) {
+  const dir = './endgame-ps-labels/';
+  el.insertAdjacentHTML('beforeend', `<p class="sub">Screenshots of the actual game, not drawings: the same moments with Xbox names on the left and PlayStation names on the right, from a build that has both. Nothing here is live: it is built and waiting on a branch.</p>` +
+    LABEL_SHOTS.map(([t, x, p, note, small]) => `<div class="pair${small ? ' small' : ''}"><h3>${t}</h3><div class="two">
+      <figure><img src="${dir}xbox-${x}.png" alt="${t}, Xbox names" loading="lazy"><figcaption>Xbox names</figcaption></figure>
+      <figure><img src="${dir}ps-${p}.png" alt="${t}, PlayStation names" loading="lazy"><figcaption>PlayStation names</figcaption></figure></div>
+      <p class="note">${note}</p></div>`).join('') +
+    `<h3>How it picks</h3><ul class="how">
+      <li><b>Automatic</b> (the default): PlayStation names when the controller says it is a Sony pad (vendor 054c, DualSense, DualShock), Xbox names for everything else.</li>
+      <li><b>Under Steam</b>, Steam Input can hand the game a PlayStation pad dressed up as an Xbox one, and then Automatic shows Xbox names. That is why there is a manual choice; it has not been tried with a real DualSense yet.</li>
+      <li>Create is Select (fullscreen), Options is Start (pause), and the PS button is left to the system. The touchpad is not used.</li>
+      <li>Once it ships, the Steam store page can claim PlayStation controller support too.</li>
+    </ul>
+    <p class="choice on">To ship it, tell Claude: <code>Ship the PlayStation labels.</code> To change them first, say what to change.</p>`);
 }
 
 // ------------------------------------------------------------------------------------------------ Level 6 music
