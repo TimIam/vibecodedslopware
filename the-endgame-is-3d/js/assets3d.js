@@ -4,9 +4,15 @@
 // of primitives for any slot that is still empty, so the game is always playable and asset agents can drop files in
 // one at a time.
 //
-// Which files are loaded: assets/manifest.json lists them (an array of file names). Regenerate it after adding or
+// Which files exist: assets/manifest.json lists them (an array of file names). Regenerate it after adding or
 // removing a GLB with `node the-endgame-is-3d/tools/manifest.mjs` (tools/check.mjs does it too). Files not in the
 // manifest are never requested, so a missing file never shows up as a 404 in the console.
+//
+// When they load: loadAssets() at boot fetches everything shared and nothing else (the boss, heroes, riders, pets, adds, env.glb,
+// props.glb, …); a level's own files (env_<level>.glb, props_<level>.glb, critter_<kind>.glb; hero_king.glb for the Castle) are fetched by
+// loadFiles([...]) when the level is entered (render3d's R.ensureLevel(id) loads LEVELS3D[id].assets). A file that
+// fails to load is skipped with a warning and its things stay placeholders. registry.epoch goes up by one every time
+// a batch of files has landed: render3d rebuilds its views and scenery from the registry when it changes.
 //
 // What each file fills (see SPEC.md "Asset contract"):
 //   boss.glb                      models.boss
@@ -18,10 +24,15 @@
 //   pets.glb                      models.pet[name] for each top-level object named pet / voidwalker / imp; its clips
 //                                 are matched by prefix (pet_walk, voidwalker|idle …)
 //   pet.glb, voidwalker.glb, imp.glb   models.pet[name]
-//   env.glb                       models.env[name] for each top-level object (rockA, rockB, stone_tall, cairn,
-//                                 pine_1 …); its position on the ground is zeroed, rotation and scale kept
-//   props.glb                     models.props[name] the same way (sword, axe, helm, shield, chest, staff, boots,
+//   env.glb, env_<level>.glb      models.env[name] for each top-level object (rockA, rockB, stone_tall, cairn,
+//                                 pine_1 …; a level's scenery and its prop-state models, `barn`, `barn__down`,
+//                                 `cottage_2__ruin` …); its position on the ground is zeroed, rotation and scale
+//                                 kept. Names are global: a later file's object replaces an earlier one's.
+//   props.glb, props_<level>.glb  models.props[name] the same way (sword, axe, helm, shield, chest, staff, boots,
 //                                 coin, arrow, bolt, ghost …)
+//   critter_<kind>.glb            models.critter[kind]   (skinned parts merged into one mesh)
+//   add_<kind>.glb                models.add[kind]       (skinned parts merged into one mesh)
+//   hero_king.glb                 models.hero.king       (as any hero_<class>.glb)
 //   anything else                 models.extra[file name without .glb]
 //
 // Materials: every material is turned into a MeshToonMaterial on the shared 4-step gradient, one per material name
@@ -42,8 +53,10 @@ export const PET_KINDS = ['pet', 'voidwalker', 'imp'];
 // ------------------------------------------------------------------------------------------------ the registry
 
 export const models = {
-  boss: null, heroBase: null, hero: {}, rider: null, horse: null, pet: {}, env: {}, props: {}, extra: {},
+  boss: null, heroBase: null, hero: {}, rider: null, horse: null, pet: {}, env: {}, props: {}, critter: {}, add: {}, extra: {},
 };
+// what has been fetched: epoch counts the batches that have landed (render3d rebuilds from the registry on a change)
+export const registry = { epoch: 0, loaded: new Set(), failed: new Set() };
 
 // ------------------------------------------------------------------------------------------------ shared uniforms
 
@@ -304,51 +317,136 @@ function split(gltf, into, file, prefixClips) {
   }
 }
 
-// loads every GLB in the manifest; resolves with the list of files loaded (never rejects: a bad file just stays a
-// placeholder, with a warning)
-export async function loadAssets(onProgress) {
-  let files = [];
-  try {
-    const r = await fetch(BASE + 'manifest.json', { cache: 'no-cache' });
-    if (r.ok) { const j = await r.json(); files = Array.isArray(j) ? j : j.files || []; }
-  } catch {}
-  files = files.filter(f => /\.glb$/i.test(f));
-  let done = 0;
-  const loaded = [];
-  await Promise.all(files.map(async f => {
+// the list of GLBs that exist (assets/manifest.json), fetched once
+let manifestP = null, manifestSet = null;
+export function manifest() {
+  return manifestP ||= (async () => {
+    let files = [];
+    try {
+      const r = await fetch(BASE + 'manifest.json', { cache: 'no-cache' });
+      if (r.ok) { const j = await r.json(); files = Array.isArray(j) ? j : j.files || []; }
+    } catch {}
+    return (manifestSet = new Set(files.filter(f => /\.glb$/i.test(f))));
+  })();
+}
+
+// the characters that come in numbers are one draw each instead of one per material
+const MERGED = /^(hero(_\w+)?|rider|horse|pet|voidwalker|imp|critter_\w+|add_\w+)$/;
+// files that belong to one level: not fetched at boot (the King only stands in the Castle: render3d's ensureLevel
+// fetches him with it)
+const LEVEL_FILE = /^((env|props|critter)_\w+|hero_king)\.glb$/i;
+
+// puts a loaded GLB in the registry, by its file name
+function route(name, gltf, f) {
+  let m;
+  if (name === 'boss') models.boss = record(gltf.scene, gltf.animations, f);
+  else if (name === 'hero') models.heroBase = record(gltf.scene, gltf.animations, f);
+  else if ((m = /^hero_(\w+)$/.exec(name))) models.hero[m[1]] = record(gltf.scene, gltf.animations, f);
+  else if (name === 'rider') models.rider = record(gltf.scene, gltf.animations, f);
+  else if (name === 'horse') models.horse = record(gltf.scene, gltf.animations, f);
+  else if (name === 'pets') split(gltf, models.pet, f, true);
+  else if (PET_KINDS.includes(name)) models.pet[name] = record(gltf.scene, gltf.animations, f);
+  else if (name === 'env' || /^env_\w+$/.test(name)) split(gltf, models.env, f, false);
+  else if (name === 'props' || /^props_\w+$/.test(name)) split(gltf, models.props, f, false);
+  else if ((m = /^critter_(\w+)$/.exec(name))) models.critter[m[1]] = record(gltf.scene, gltf.animations, f);
+  else if ((m = /^add_(\w+)$/.exec(name))) models.add[m[1]] = record(gltf.scene, gltf.animations, f);
+  else models.extra[name] = record(gltf.scene, gltf.animations, f);
+}
+
+const pending = new Map();   // file → promise of true (loaded) or false (failed)
+function loadOne(f) {
+  let p = pending.get(f);
+  if (p) return p;
+  p = (async () => {
     try {
       const gltf = await loader.loadAsync(BASE + f);
       const name = f.replace(/\.glb$/i, '');
-      // the characters that come in numbers: one draw each instead of one per material (before the toon conversion,
-      // so the merge bakes each part's own glTF colour)
-      if (/^(hero(_\w+)?|rider|horse|pet|voidwalker|imp)$/.test(name)) mergeSkinnedParts(gltf.scene, { keep: ['flame'] });
+      // (before the toon conversion, so the merge bakes each part's own glTF colour)
+      if (MERGED.test(name)) mergeSkinnedParts(gltf.scene, { keep: ['flame'] });
       convert(gltf.scene);
-      let m;
-      if (name === 'boss') models.boss = record(gltf.scene, gltf.animations, f);
-      else if (name === 'hero') models.heroBase = record(gltf.scene, gltf.animations, f);
-      else if ((m = /^hero_(\w+)$/.exec(name))) models.hero[m[1]] = record(gltf.scene, gltf.animations, f);
-      else if (name === 'rider') models.rider = record(gltf.scene, gltf.animations, f);
-      else if (name === 'horse') models.horse = record(gltf.scene, gltf.animations, f);
-      else if (name === 'pets') split(gltf, models.pet, f, true);
-      else if (PET_KINDS.includes(name)) models.pet[name] = record(gltf.scene, gltf.animations, f);
-      else if (name === 'env') split(gltf, models.env, f, false);
-      else if (name === 'props') split(gltf, models.props, f, false);
-      else models.extra[name] = record(gltf.scene, gltf.animations, f);
-      loaded.push(f);
+      route(name, gltf, f);
+      registry.loaded.add(f);
+      return true;
     } catch (e) {
       console.warn(`[endgame3d] could not load ${f}; using placeholders`, e?.message || e);
-    }
+      registry.failed.add(f);
+      return false;
+    } finally { pending.delete(f); }
+  })();
+  pending.set(f, p);
+  return p;
+}
+
+// Loads the named GLBs that exist (are in the manifest) and are not loaded yet; resolves with the ones that loaded
+// now (never rejects: a bad file is skipped with a warning). Safe to call again and again, and while another call for
+// the same files is still running.
+export async function loadFiles(files, onProgress) {
+  const have = await manifest();
+  const want = [...new Set(files || [])].filter(f => have.has(f) && !registry.loaded.has(f) && !registry.failed.has(f));
+  let done = 0;
+  const got = [];
+  await Promise.all(want.map(async f => {
+    if (await loadOne(f)) got.push(f);
     done++;
-    onProgress?.(done, files.length);
+    onProgress?.(done, want.length);
   }));
-  return loaded;
+  if (got.length) registry.epoch++;
+  return got;
+}
+// true when none of the named files is still to be fetched (missing from the manifest counts as done)
+export function filesReady(files) {
+  if (!manifestSet) return false;
+  return (files || []).every(f => !manifestSet.has(f) || registry.loaded.has(f) || registry.failed.has(f));
+}
+
+// Boot: loads every shared GLB in the manifest (or just `files`, a subset); resolves with the list of files loaded
+// (never rejects: a bad file just stays a placeholder, with a warning)
+export async function loadAssets(onProgress, files) {
+  const have = await manifest();
+  return loadFiles(files || [...have].filter(f => !LEVEL_FILE.test(f)), onProgress);
 }
 
 // ------------------------------------------------------------------------------------------------ instances
 
 // A placed copy of a model: its own materials (so it can flash, fade and be tinted by itself), a mixer for its clips,
 // and play() to crossfade between them by name.
-export function instantiate(rec, { outline = 0, tint = null, prefix = null, only = null } = {}) {
+// A merged model (mergeSkinnedParts) carries its material colours in its vertex colours, so a tint by role cannot be a
+// material colour: the view gets a copy of the geometry whose colour buffer has those roles repainted (every vertex of
+// a role scaled so the role's mean is the wanted colour: the modelled shading stays). Only the colour buffer is new;
+// one copy per source geometry and tint, shared by every view with that tint (and by its outline hull).
+const TINTED = new WeakMap();
+function tintedGeometry(src, tint) {
+  const ranges = src.userData?.roleRanges, col = src.attributes?.color;
+  if (!ranges || !col) return src;
+  const hit = ranges.filter(r => r.baked && r.count && tint[r.role]);
+  if (!hit.length) return src;
+  const key = hit.map(r => r.role + ':' + new THREE.Color(tint[r.role]).getHexString()).join('|');
+  let per = TINTED.get(src);
+  if (!per) TINTED.set(src, per = new Map());
+  let geo = per.get(key);
+  if (geo) return geo;
+  geo = new THREE.BufferGeometry();
+  for (const k in src.attributes) geo.setAttribute(k, k === 'color' ? col.clone() : src.attributes[k]);
+  geo.setIndex(src.index);
+  for (const gr of src.groups) geo.addGroup(gr.start, gr.count, gr.materialIndex);
+  geo.morphAttributes = src.morphAttributes;
+  geo.boundingSphere = src.boundingSphere; geo.boundingBox = src.boundingBox;
+  geo.userData = src.userData;
+  const ca = geo.attributes.color, want = new THREE.Color();
+  for (const r of hit) {
+    let sr = 0, sg = 0, sb = 0;
+    for (let i = r.start; i < r.start + r.count; i++) { sr += ca.getX(i); sg += ca.getY(i); sb += ca.getZ(i); }
+    want.set(tint[r.role]);
+    const kr = want.r * r.count / Math.max(sr, 1e-4), kg = want.g * r.count / Math.max(sg, 1e-4), kb = want.b * r.count / Math.max(sb, 1e-4);
+    for (let i = r.start; i < r.start + r.count; i++) ca.setXYZ(i, ca.getX(i) * kr, ca.getY(i) * kg, ca.getZ(i) * kb);
+  }
+  per.set(key, geo);
+  return geo;
+}
+
+// (tint: { role: colour } sets material colours. bakedTint: also repaint those roles where a merged model has them
+// baked into its vertex colours: critters and adds. Heroes leave it off: their class colours are modelled.)
+export function instantiate(rec, { outline = 0, tint = null, bakedTint = false, prefix = null, only = null } = {}) {
   const scene = rec.clips.length || hasSkin(rec.scene) ? skeletonClone(rec.scene) : rec.scene.clone(true);
   // hero.glb: hide the other classes' pieces
   if (only) scene.traverse(o => {
@@ -368,6 +466,7 @@ export function instantiate(rec, { outline = 0, tint = null, prefix = null, only
       return c;
     };
     o.material = Array.isArray(o.material) ? o.material.map(one) : one(o.material);
+    if (tint && bakedTint) o.geometry = tintedGeometry(o.geometry, tint);
   });
   if (outline) addOutline(scene, outline);
   const mixer = rec.clips.length ? new THREE.AnimationMixer(scene) : null;

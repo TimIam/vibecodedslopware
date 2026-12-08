@@ -74,6 +74,17 @@ export function drawHud(ctx, g, view) {
   // (the 2D game's two big backing boxes would sit over the 3D forest as muddy rectangles: here each line gets its own
   // snug pill instead, under the 1 px ink outline every line already has)
   const pill = (x, y, w, h) => backing(ctx, x - 2, y - 2, w + 4, h + 4, 0.22);
+  // (the banner's backing goes down first: a long banner, LEVEL 5: THE UDDERLY SECRET LEVEL, reaches over the Hoard
+  // line, and its backing must not grey that out; the banner's own text is still drawn last, as in 2D)
+  const ban = g.banner && (() => {
+    const t = g.banner.t, d = g.banner.dur;
+    return { a: t < 0.2 ? t / 0.2 : t > d - 0.5 ? Math.max(0, (d - t) / 0.5) : 1 };
+  })();
+  if (ban) {
+    const bw2 = textWidth(g.banner.s, 2) + 12;
+    backing(ctx, W / 2 - bw2 / 2, 31, bw2, 16, 0.35 * ban.a);
+    if (g.banner.sub) { const sw = textWidth(g.banner.sub) + 10; backing(ctx, W / 2 - sw / 2, 45, sw, 10, 0.35 * ban.a); }
+  }
   pill(4, 3, textWidth(fmt(g.score), 2), 10);
   drawText(ctx, fmt(g.score), 4, 3, PAL.cream, { scale: 2 });
   const mc = g.mult >= 4 ? PAL.gold : g.mult >= 2 ? PAL.yellow : PAL.cream;
@@ -91,7 +102,7 @@ export function drawHud(ctx, g, view) {
   if (mp.mode === 'chaos') {
     // the Chaos meter, with a tick at the 25-man
     const cx = 8 + textWidth('HOARD ' + fmt(g.points));
-    ctx.fillStyle = PAL.ink; ctx.fillRect(cx, 30, 42, 4);
+    ctx.fillStyle = PAL.ink; ctx.fillRect(cx - 1, 29, 44, 6);
     ctx.fillStyle = g.chaos >= 1 ? PAL.red : PAL.orange; ctx.fillRect(cx + 1, 31, Math.round(40 * Math.min(1, g.chaos)), 2);
     ctx.fillStyle = PAL.cream; ctx.fillRect(cx + 21, 30, 1, 4);
   }
@@ -118,7 +129,7 @@ export function drawHud(ctx, g, view) {
   const hpS = `${Math.ceil(b.hp)} / ${b.maxhp}`;
   pill(W - 4 - textWidth(hpS), 17, textWidth(hpS), 5);
   drawText(ctx, hpS, W - 4, 17, PAL.rock3, { align: 'right' });
-  if (ww) drawText(ctx, `WARD ${Math.ceil(b.ward)}`, bx, 17, PAL.frost);
+  if (ww) { const ws = `WARD ${Math.ceil(b.ward)}`; pill(bx, 17, textWidth(ws), 5); drawText(ctx, ws, bx, 17, PAL.frost); }
 
   // patrol status (with a backing behind it and behind the clock: the meadow is bright, and a raid walking in from the
   // south is drawn down there)
@@ -165,19 +176,15 @@ export function drawHud(ctx, g, view) {
     }
     drawText(ctx, key, x + bs / 2 + 1, y0 + bs + 1, PAL.rock3, { align: 'center' });
   });
-  if (b.haste > 0) drawText(ctx, 'ZOOMIES', x0 - 4, 163, PAL.gold, { align: 'right' });
+  if (b.haste > 0) { pill(x0 - 4 - textWidth('ZOOMIES'), 163, textWidth('ZOOMIES'), 5); drawText(ctx, 'ZOOMIES', x0 - 4, 163, PAL.gold, { align: 'right' }); }
 
   const climber = g.units.find(u => u.role === 'rider' && u.state === 'climb');
   if (climber && !b.dead) { const cs = `HE IS IN YOUR FUR! SHAKE! [${KEY_HINT.shake}]`; backing(ctx, W / 2 - textWidth(cs) / 2 - 4, 148, textWidth(cs) + 8, 11); }
   if (climber && !b.dead) drawText(ctx, `HE IS IN YOUR FUR! SHAKE! [${KEY_HINT.shake}]`, W / 2, 151, PAL.gold, { align: 'center', alpha: blink ? 1 : 0.55 });
-  else if (b.taunt) drawText(ctx, 'TAUNTED', W / 2, 151, PAL.red, { align: 'center' });
+  else if (b.taunt) { pill(W / 2 - textWidth('TAUNTED') / 2, 151, textWidth('TAUNTED'), 5); drawText(ctx, 'TAUNTED', W / 2, 151, PAL.red, { align: 'center' }); }
 
-  if (g.banner) {
-    const t = g.banner.t, d = g.banner.dur;
-    const a = t < 0.2 ? t / 0.2 : t > d - 0.5 ? Math.max(0, (d - t) / 0.5) : 1;
-    const bw2 = textWidth(g.banner.s, 2) + 12;
-    backing(ctx, W / 2 - bw2 / 2, 31, bw2, 16, 0.35 * a);
-    if (g.banner.sub) { const sw = textWidth(g.banner.sub) + 10; backing(ctx, W / 2 - sw / 2, 45, sw, 10, 0.35 * a); }
+  if (ban) {
+    const a = ban.a;
     drawText(ctx, g.banner.s, W / 2, 34, PAL.cream, { scale: 2, align: 'center', alpha: a });
     if (g.banner.sub) drawText(ctx, g.banner.sub, W / 2, 47, PAL.rock4, { align: 'center', alpha: a });
   }
@@ -209,6 +216,8 @@ export const HEAD = { boss: 19, unit: 9.5, pet: 5.5, rider: 12.5 };
 
 // Everything the 2D renderer writes over the world (texts, bubbles, small bars), placed over the 3D scene.
 // P(x, h, y) → { x, y, z } overlay px (z > 1 means behind the camera).
+const lifted = new WeakMap();
+let liftN = 0;
 export function drawWorldText(ctx, g, P, look) {
   const b = g.boss;
   // the rock names, painted on the ground under the rocks in 2D
@@ -256,11 +265,20 @@ export function drawWorldText(ctx, g, P, look) {
     if (p.z < 1) drawText(ctx, s, p.x, p.y, '#9fc4ff', { align: 'center' });
   }
   // floating numbers and words, rising as they fade
+  // (3D: with the ink outline every number is a small dark plate, and three of them over the boss hide it whole (it
+  // tramples wheat and the scores pop where it stands). A text that would sit on the boss goes above its head
+  // instead, stacked, so the fight stays readable; everything else is where 2D has it.)
+  const feet = b.dead ? null : P(b.x, 0, b.y), crown = feet && P(b.x, HEAD.boss + 3 + Math.max(0, b.z || 0), b.y);
   for (const t of g.texts) {
     const k = t.t / t.life, a = k > 0.7 ? (1 - k) / 0.3 : 1;
     const p = P(t.x, 6, t.y);
     if (p.z > 1) continue;
-    drawText(ctx, t.s, p.x, p.y - k * 10, t.col, { align: 'center', alpha: a });
+    let y = p.y - k * 10;
+    if (feet && feet.z < 1 && (lifted.has(t) || (Math.abs(p.x - feet.x) < 11 + textWidth(t.s) / 2 && y + 6 > crown.y && y < feet.y + 2))) {
+      if (!lifted.has(t)) lifted.set(t, liftN++ % 4);   // (it keeps its place in the stack, and stays with the boss, for as long as it lives)
+      y = crown.y - 6 - lifted.get(t) * 7 - k * 4;
+    }
+    drawText(ctx, t.s, p.x, y, t.col, { align: 'center', alpha: a });
   }
   for (const k of g.barks) {
     const a = k.t < 0.1 ? k.t / 0.1 : k.t > k.life - 0.3 ? (k.life - k.t) / 0.3 : 1;

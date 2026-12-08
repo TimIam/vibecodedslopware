@@ -3,22 +3,34 @@
 // 1 world px = 1 three unit. World x → X, world y → Z (south = +Z), height → +Y. The boss faces g.boss.face =
 // atan2(dy, dx) in world space, so a model facing +X needs rotation.y = -face.
 //
+// This file is the renderer's shell: the WebGL renderer, the lights and sky, the camera on g.cam, the level scenery
+// (built once per map by a level module, js/levels3d/<id>.js, and flushed into chunked instanced batches), the
+// heroes, riders, corpses and loot, and the per-game state that lets several games be drawn through one context. The
+// boss is boss3d.js, the props, critters and adds are world3d.js, the effects are fx3d.js. docs/engine-core.md is the
+// manual.
+//
 // Every kind of thing is drawn from the model registry (assets3d.js `models`) when a GLB has filled its slot, and from
 // a placeholder made of primitives when not. Each animated entity type has an animation hook in `hooks` that picks a
 // clip from the entity's state; asset agents can replace a hook (import { hooks } and assign) if their clips need it.
 
 import * as THREE from 'three';
-import { PAL, coatRamp, hash } from '/the-endgame-is-me/js/art.js';
-import { W, H, LANE, LEASH, CLASS, zoneFace, beamEnd, destRock, sigilGlow, mouthAt, pathNearest } from '/the-endgame-is-me/js/world.js';
-import { models, toon, patchWorld, addOutline, instantiate, instanceModel, SHARED, cloneMat, HERO_CLASSES } from './assets3d.js';
+import { PAL, hash } from '/the-endgame-is-me/js/art.js';
+import { W, H, CLASS, zoneFace, beamEnd, destRock, pathNearest } from '/the-endgame-is-me/js/world.js';
+import { models, toon, patchWorld, addOutline, instantiate, instanceModel, SHARED, cloneMat, HERO_CLASSES, registry, loadFiles, filesReady } from './assets3d.js';
 import { createFx } from './fx3d.js';
 import { view3d } from './hud.js';
+import { createBoss3D, bossHook, BOSS_HIT, bossPortrait } from './boss3d.js';
+import { createWorld3D } from './world3d.js';
+import { LEVELS3D, LEVEL_IDS, level3dFor, levelsReady } from './levels3d/index.js';
+import { TIERS, TIER_MAX, parseQuality, createGovernor } from './quality3d.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const lerp = (a, b, t) => a + (b - a) * t;
 const angD = (a, b) => { let d = (a - b) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; };
 const col = c => new THREE.Color(c);
+const mod = (v, n) => ((v % n) + n) % n;
 
 // ------------------------------------------------------------------------------------------------ animation hooks
 
@@ -30,7 +42,7 @@ const col = c => new THREE.Color(c);
 // The clips were made to the game's numbers (README-boss.md, README-heroes.md, README-riders.md): the hit frames below
 // are where each strike lands, so a strike in 3D lands on the frame the 2D game does its damage.
 export const HIT = {
-  boss: { swipe: 0.22, tail: 0.22, stomp: 0.85, ice: 0.85, breath: 0.45, roar: 0.35, summon: 0.35, beam: 0.35 },
+  boss: BOSS_HIT,        // (boss3d.js: per ability)
   melee: 0.375,          // heroes' attack_melee: the blow lands at frame 9 of 24 fps
   ranged: 0.44,          // attack_ranged: the bolt or arrow leaves at about frame 10–11
   pet: { pet: 0.3, voidwalker: 0.33, imp: 0.43 },
@@ -38,26 +50,11 @@ export const HIT = {
 };
 // the pace each walk cycle was made for (world px a second at timeScale 1); faster units play their clips faster, up
 // to a limit past which legs blur (the game moves people far faster than their legs would carry them)
-const PACE = { boss: 23, evade: 25.3, hero: 3.4, run: 5, rider: 6, horse: 15, pet: 6, imp: 4, voidwalker: 6 };
+const PACE = { hero: 3.4, run: 5, rider: 6, horse: 15, pet: 6, imp: 4, voidwalker: 6 };
 const paced = (pace, nat, lo = 0.8, hi = 2.5) => clamp((pace || nat) / nat, lo, hi);
-const BOSS_CLIP = { swipe: 'swipe', tail: 'swipe', stomp: 'stomp', ice: 'stomp', breath: 'breath', roar: 'roar', summon: 'roar', beam: 'roar', shake: 'shake' };
 
 export const hooks = {
-  boss(b, g, st = {}) {
-    if (b.dead) return { clip: 'death', loop: false, fade: 0.3 };
-    const a = b.act;
-    if (a && BOSS_CLIP[a.kind]) {
-      const k = a.kind, d = g?.abil?.[k] || {};
-      // (an upgraded ability with a shorter wind-up plays its clip faster, so the strike still lands on time)
-      const speed = HIT.boss[k] && d.wind ? HIT.boss[k] / d.wind : 1;
-      return { clip: BOSS_CLIP[k], loop: false, key: a, sync: a.t * speed, fade: 0.08 };
-    }
-    if (a?.kind === 'charge') return { clip: 'evade_run', loop: true, alt: ['walk'], speed: 1.8 };
-    if (b.evade) return { clip: 'evade_run', loop: true, alt: ['walk'], speed: paced(st.pace, PACE.evade, 0.6, 2.2), soft: true };
-    if (b.moving) return { clip: 'walk', loop: true, speed: paced(st.pace, PACE.boss, 0.5, 2.4), soft: true, fade: 0.2 };
-    if (st.hitAge < 0.3) return { clip: 'hit', loop: false, alt: ['idle'], key: 'hit' + st.hits, soft: true, fade: 0.05 };
-    return { clip: 'idle', loop: true, soft: true, fade: 0.3 };
-  },
+  boss: bossHook,        // (boss3d.js; add and critter hooks may be put here by world3d.js)
   hero(u, g, st = {}) {
     if (u.dead) return { clip: 'death', loop: false };
     if (u.stun > 0 || u.root > 0 || u.zapT > (g?.t ?? 0)) return { clip: 'stunned', loop: true, alt: ['idle'] };
@@ -108,22 +105,6 @@ export const hooks = {
   },
 };
 
-// ------------------------------------------------------------------------------------------------ the henge (levels/clearing.js)
-
-// walks the leash outline (a stadium round the straight path) and hands back points spaced `step` apart
-function leashRing(m, leash, step) {
-  const { A, B } = m, len = B.x - A.x, arc = Math.PI * leash, per = 2 * len + 2 * arc, out = [];
-  for (let s = 0; s < per; s += step) {
-    let x, y, nx, ny;
-    if (s < len) { x = A.x + s; y = A.y - leash; nx = 0; ny = -1; }
-    else if (s < len + arc) { const k = (s - len) / leash - Math.PI / 2; x = B.x + Math.cos(k) * leash; y = B.y + Math.sin(k) * leash; nx = Math.cos(k); ny = Math.sin(k); }
-    else if (s < 2 * len + arc) { x = B.x - (s - len - arc); y = A.y + leash; nx = 0; ny = 1; }
-    else { const k = (s - 2 * len - arc) / leash + Math.PI / 2; x = A.x + Math.cos(k) * leash; y = A.y + Math.sin(k) * leash; nx = Math.cos(k); ny = Math.sin(k); }
-    out.push({ x, y, nx, ny });
-  }
-  return out;
-}
-
 // ------------------------------------------------------------------------------------------------ placeholders
 
 const G = {};   // shared geometries
@@ -151,49 +132,8 @@ function matKit() {
   const M = (c, o = {}) => { const m = toon({ color: col(c), ...o }); m.userData.base = { color: m.color.clone(), emissive: m.emissive.clone(), opacity: 1 }; mats.push(m); return m; };
   return { mats, M };
 }
-
-function bossPlaceholder(look) {
-  const R = coatRamp(look || {});
-  const { mats, M } = matKit();
-  const fur = M(R[3]), furD = M(R[1]), furM = M(R[2]), furL = M(R[4]);
-  const horn = M(PAL.horn), hornD = M(PAL.hornD), eye = M(PAL.eye, { emissive: col('#4a3800') }), ink = M('#1c1410'), snout = M(PAL.snout), mouth = M(PAL.mouth);
-  const root = new THREE.Group(), body = grp(root);
-  part(body, sphere(), fur, [0, 11, 0], [11, 6.6, 6.8]);                 // the barrel of a body
-  part(body, sphere(), furL, [1.5, 8.6, 0], [8.4, 3.6, 5.4]);            // a paler belly
-  part(body, sphere(), furD, [-1.5, 14.2, 0], [9.2, 4.6, 6]);            // the shaggy back
-  for (let i = 0; i < 6; i++) part(body, cone(), furD, [-8 + i * 3, 18 - Math.abs(i - 2.5) * 0.7, (i % 2 ? 1 : -1) * 0.8], [1.6, 3.4, 1.6], [0, 0, 0.5 - i * 0.05]);   // tufts
-  const head = grp(body, [9.5, 13.5, 0]);
-  part(head, sphere(), fur, [0, 0, 0], [4.6, 4.2, 4.4]);
-  part(head, sphere(), furD, [-1.4, 1.6, 0], [3.4, 3, 4.2]);               // brow ridge of fur
-  part(head, cyl(), snout, [4.6, -1.2, 0], [2.3, 5.4, 2.6], [0, 0, -Math.PI / 2]);   // the long snout
-  part(head, sphere(), ink, [7.4, -0.8, 0], [1.1, 0.9, 1.5]);              // nose
-  const jaw = grp(head, [2.2, -2.8, 0]);
-  part(jaw, box(), snout, [2.6, 0, 0], [5.6, 1.1, 3.6]);
-  part(jaw, box(), mouth, [2.6, 0.6, 0], [4.8, 0.3, 2.8]);
-  for (const s of [-1, 1]) {
-    part(head, sphere(), eye, [2.6, 1.3, s * 2.5], [0.95, 0.95, 0.95]);
-    part(head, sphere(), ink, [3.3, 1.4, s * 2.75], [0.45, 0.55, 0.45]);
-    // bull horns: out to the side, then sweeping up
-    const hb = grp(head, [0.2, 2.8, s * 3.4], [s * 0.9, 0, 0]);
-    part(hb, cone(), horn, [0, 2.4, 0], [1.1, 5, 1.1]);
-    const tip = grp(hb, [0, 4.6, 0], [s * -1.1, 0, 0]);
-    part(tip, cone(), hornD, [0, 1.4, 0], [0.7, 3, 0.7]);
-  }
-  const mouthTip = new THREE.Object3D(); mouthTip.position.set(8.4, -2.4, 0); head.add(mouthTip);
-  const legs = [];
-  for (const [lx, lz] of [[6.2, 4.2], [6.2, -4.2], [-6.2, 4.2], [-6.2, -4.2]]) {
-    const hip = grp(body, [lx, 9.5, lz]);
-    part(hip, cyl(), furM, [0, -4.4, 0], [2.1, 9, 2.1]);
-    part(hip, sphere(), furD, [0.6, -8.7, 0], [2.6, 1.1, 2.3]);
-    for (const c of [-1, 0, 1]) part(hip, cone(), horn, [2.9, -9.1, c * 1], [0.4, 1.4, 0.4], [0, 0, -Math.PI / 2]);
-    legs.push(hip);
-  }
-  const tail = grp(body, [-10.5, 12.5, 0], [0, 0, 0.9]);
-  part(tail, cyl(), fur, [0, -4, 0], [1, 8, 1]);
-  part(tail, sphere(), furD, [0, -8.6, 0], [2.1, 2.6, 2.1]);
-  addOutline(root, 0.3);
-  return { root, body, head, jaw, legs, tail, mats, mouthTip, placeholder: true };
-}
+// (the same helpers, handed to boss3d.js, world3d.js and the level modules as ctx.kit)
+const KIT = { part, grp, geo, sphere, sphereLo, cyl, cone, box, capsule, matKit, col };
 
 const HERO_SKIN = '#e8b48a', HAIR = '#3a2418', BOOT = '#3a2a20';
 function heroPlaceholder(cls) {
@@ -323,50 +263,19 @@ function riderPlaceholder() {
   return { root, body, head, legs, arm, mats, placeholder: true };
 }
 
-const ADD_TINT = { gnasher: null, spitter: '#b8452a', necro: '#4a2a5e', skeleton: PAL.bone };
-function addPlaceholder(kind, look) {
-  const { mats, M } = matKit();
-  const R = coatRamp(look || {});
-  const root = new THREE.Group(), body = grp(root), legs = [];
-  const bone = kind.startsWith('skel');
-  const main = M(kind === 'gnasher' ? R[3] : ADD_TINT[kind] || (bone ? PAL.bone : '#7a6a5a'));
-  if (kind === 'gnasher') {
-    part(body, sphere(), main, [0, 2.4, 0], [2.4, 1.6, 1.7]);
-    part(body, sphere(), main, [2.2, 2.8, 0], 1.2);
-    for (const s of [-1, 1]) part(body, cone(), M(PAL.horn), [2.2, 4, s * 0.6], [0.3, 1, 0.3]);
-  } else if (kind === 'spitter') {
-    part(body, sphere(), main, [0, 2.5, 0], [2.4, 2.4, 2.4]);
-    part(body, sphere(), M('#3a120a'), [1.9, 2.4, 0], [0.6, 0.9, 1]);
-  } else {
-    part(body, capsule(), main, [0, 3, 0], [1.2, 1.4, 1.1]);
-    part(body, sphere(), bone ? main : M(PAL.bone), [0.1, 5.4, 0], 1.3);
-  }
-  addOutline(root, 0.12);
-  return { root, body, legs, mats, placeholder: true };
-}
-
-// the henge stones' outline (as addOutline's, but drawn per instance) and the soft contact shadow under each one
-let stoneOl = null, footM = null;
-function stoneOutline() {
-  if (stoneOl) return stoneOl;
-  stoneOl = new THREE.MeshBasicMaterial({ color: col('#2d3a2e'), side: THREE.BackSide });
-  stoneOl.customProgramCacheKey = () => 'eg-stone-outline';
-  stoneOl.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-transformed += normalize(normal) * 0.14;`); };
-  return stoneOl;
-}
-function footMat() {
-  if (footM) return footM;
-  const n = 64, c = document.createElement('canvas'); c.width = c.height = n;
-  const x = c.getContext('2d'), gr = x.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
-  gr.addColorStop(0, 'rgba(255,255,255,0.85)'); gr.addColorStop(0.45, 'rgba(255,255,255,0.5)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
-  x.fillStyle = gr; x.fillRect(0, 0, n, n);
-  footM = new THREE.MeshBasicMaterial({ color: col('#24361f'), map: new THREE.CanvasTexture(c), transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
-  return footM;
-}
-
 // a blood splat's alpha: a lumpy soft-edged blot with a couple of drops, white on clear (the colour is the material's)
 let splatTex = null;
+// a soft round shade, for the spot under someone whose real shadow is not drawn
+let blobTex = null;
+function blobTexture() {
+  if (blobTex) return blobTex;
+  const c = document.createElement('canvas'); c.width = c.height = 32;
+  const x = c.getContext('2d'), gr = x.createRadialGradient(16, 16, 2, 16, 16, 16);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.55, 'rgba(255,255,255,0.7)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = gr; x.fillRect(0, 0, 32, 32);
+  blobTex = new THREE.CanvasTexture(c);
+  return blobTex;
+}
 function splatTexture() {
   if (splatTex) return splatTex;
   const n = 64, c = document.createElement('canvas'); c.width = c.height = n;
@@ -490,7 +399,7 @@ function mergeNormals(g) {
 
 const envPH = {};
 function envPlaceholder(name) {
-  if (envPH[name]) return envPH[name];
+  if (name in envPH) return envPH[name];
   const root = new THREE.Group();
   const m = /^(\w+?)_?(\d)?$/.exec(name), base = m ? m[1] : name, v = +(m?.[2] || 1);
   if (name === 'rockA' || name === 'rockB') {
@@ -498,7 +407,7 @@ function envPlaceholder(name) {
     part(root, blobGeo(B ? 7 : 3, 2, 0.16), envMat(ENV_COL.stone), [0, 2.4, 0], B ? [4.6, 3.6, 4.2] : [5, 4.2, 4.4]);
     part(root, blobGeo(B ? 9 : 5, 1, 0.2), envMat(ENV_COL.stoneD), [B ? -2.6 : 2.8, 1.2, B ? 2.4 : 1.6], [2.2, 1.8, 2]);
     if (B) part(root, blobGeo(11, 1, 0.3), envMat(ENV_COL.moss), [0.6, 5.2, -0.6], [3.4, 1.1, 2.8]);
-  } else if (base === 'stone') {
+  } else if (name.startsWith('stone')) {
     const tall = name === 'stone_tall', h = tall ? 6.4 : 4.4;
     part(root, geo('stoneGeo', () => mergeNormals(new THREE.CylinderGeometry(0.75, 1.25, 1, 6, 2))), envMat(ENV_COL.stone), [0, h / 2, 0], [1, h, 0.75], [0, 0.3, 0.05]);
     part(root, blobGeo(4, 1, 0.3), envMat(ENV_COL.moss), [0.2, h * 0.92, 0], [0.9, 0.45, 0.7]);
@@ -532,82 +441,12 @@ function envPlaceholder(name) {
     for (let i = 0; i < 5; i++) part(root, cone(), envMat(i % 2 ? '#7fb069' : '#a7c957'), [(i - 2) * 0.25, 0.8, (i % 2) * 0.3], [0.18, 1.8 + (i % 3) * 0.4, 0.18], [(i - 2) * 0.15, 0, (i - 2) * 0.18]);
   }
   root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-  envPH[name] = root;
-  return root;
+  // (a name nobody knows has no placeholder: null)
+  envPH[name] = root.children.length ? root : null;
+  return envPH[name];
 }
-const envModel = name => models.env[name]?.scene || envPlaceholder(name);
 
-// ------------------------------------------------------------------------------------------------ ground, sky, grass
-
-const GROUND_COLS = ['#4f772d', '#66903f', '#7fb069', '#a7c957', '#8a6a44', '#a88456', '#c4a06a', '#d8bb84', '#2d4a3e', '#efe2bc', '#ece3a6', '#eab6be'];
-function groundMaterial(m) {
-  const mat = toon({ color: col('#ffffff') });
-  const u = {
-    uA: { value: new THREE.Vector2(m.A?.x ?? 92, m.A?.y ?? 98) }, uB: { value: new THREE.Vector2(m.B?.x ?? 228, m.B?.y ?? 98) },
-    uPath: { value: m.mode === 'patrol' && !m.plain ? 1 : 0 }, uSeed: { value: (m.seed % 1000) / 37 },
-    uGC: { value: GROUND_COLS.map(c => col(c)) },
-  };
-  patchWorld(mat, {
-    key: 'ground', uniforms: u,
-    fragmentHead: /* glsl */`
-      uniform vec2 uA; uniform vec2 uB; uniform float uPath; uniform float uSeed; uniform vec3 uGC[12];
-      float segD(vec2 p, vec2 a, vec2 b) { vec2 ab = b - a; float t = clamp(dot(p - a, ab) / dot(ab, ab), 0.0, 1.0); return length(p - a - ab * t); }`,
-    color: /* glsl */`{
-      vec2 p = vEgWorld.xz;
-      // (big, gentle variation: a bright, even meadow, a few darker hollows, warm where the sun sits on it)
-      float n = eg_fbm(p / 60.0 + uSeed) * 0.75 + eg_noise(p / 12.0 + 40.0) * 0.25;
-      vec3 c = mix(uGC[1], uGC[2], 0.6 + 0.4 * smoothstep(0.22, 0.5, n));
-      c = mix(c, uGC[3], smoothstep(0.55, 0.8, n) * 0.55);
-      c = mix(c, uGC[0], smoothstep(0.24, 0.1, n) * 0.25);
-      c = mix(c, vec3(1.0, 0.9, 0.67), smoothstep(0.45, 0.75, n) * 0.07);
-      // the big light-and-shade rhythm of a painted meadow: broad warm, sunlit yellow-green pools against cooler,
-      // deeper greens drifting toward forest shadow, about ±12% in value over ~100 px
-      float big = eg_fbm(p / 105.0 + uSeed * 0.37 + 21.0);
-      float sunP = smoothstep(0.5, 0.68, big), shadeP = smoothstep(0.46, 0.3, big);
-      c = mix(c, uGC[3] * 1.04, sunP * 0.5);
-      c *= 1.0 + sunP * 0.1;
-      c = mix(c, mix(uGC[0], uGC[8], 0.4), shadeP * 0.45);
-      c *= 1.0 - shadeP * 0.1;
-      // soft painterly strokes along the wind
-      float st = eg_noise(vec2(p.x * 0.09 + p.y * 0.05, p.y * 0.6 - p.x * 0.1));
-      c *= 0.95 + st * 0.08;
-      float d = uPath > 0.5 ? segD(p, uA, uB) : 999.0;
-      // the meadow darkens toward the treeline (the ring of trees stands ~74–86 px off the path): a cool, soft band of
-      // ambient occlusion from ~62 px out, so the trees sit in their own shade and frame the clearing
-      float tl = segD(p, uA, uB);
-      float ao = smoothstep(60.0, 80.0, tl + (eg_noise(p / 9.0 + 4.0) - 0.5) * 6.0);
-      c = mix(c, c * vec3(0.62, 0.7, 0.74), ao * 0.6);
-      // the path, worn by a thousand years of pacing
-      float w = 5.6 + eg_noise(p / 6.0 + uSeed) * 2.8;
-      float dn = eg_noise(p / 3.0) + eg_noise(p * 0.9 + 17.0) * 0.35;
-      // (soft mottling, half the old contrast, so it reads as packed earth rather than camouflage; a paler, sun-bleached
-      // stripe down the middle where the feet go, and a darker grassy fringe at the edges)
-      vec3 dirt = mix(mix(uGC[5], uGC[6], 0.25 + 0.5 * smoothstep(0.5, 0.9, dn)), uGC[7], 0.5 * smoothstep(0.95, 1.1, dn));
-      dirt = mix(dirt, uGC[7], (1.0 - smoothstep(0.0, w * 0.55, d)) * 0.3);
-      dirt = mix(mix(uGC[4], uGC[0], 0.35), dirt, smoothstep(w - 0.2, w - 1.8, d));
-      float onPath = 1.0 - smoothstep(w - 0.4, w + 0.6, d);
-      float speck = smoothstep(0.55, 0.7, eg_noise(p * 0.8 + 3.0)) * (1.0 - smoothstep(w, w + 2.0, d));
-      c = mix(c, uGC[4], speck * 0.6);
-      c = mix(c, dirt, onPath);
-      // wildflowers, never on the path: gathered in a few drifts (a slow noise picks where), so most of the meadow is
-      // clear grass; each bloom a soft round dab of pale yellow, cream or soft pink, darker at its rim
-      float drift = smoothstep(0.7, 0.86, eg_noise(p / 26.0 + uSeed * 1.7 + 5.0));
-      vec2 cell = floor(p / 3.4);
-      float fh = eg_hash(cell + 11.0);
-      if (drift > 0.0 && fh > 1.0 - 0.2 * drift && d > 9.0) {
-        vec2 q = fract(p / 3.4) - 0.5 - (vec2(eg_hash(cell + 3.0), eg_hash(cell + 5.0)) - 0.5) * 0.35;
-        float r = length(q);
-        vec3 fc = uGC[9 + int(mod(floor(fh * 997.0), 3.0))];
-        c = mix(c, mix(fc, fc * vec3(0.86, 0.84, 0.8), smoothstep(0.1, 0.28, r)), 1.0 - smoothstep(0.25, 0.3, r));
-      }
-      // past the clearing the meadow sinks into forest floor
-      float outside = max(max(-p.x - 4.0, p.x - 324.0), max(-p.y - 4.0, p.y - 184.0));
-      c = mix(c, uGC[8], smoothstep(0.0, 70.0, outside) * 0.85);
-      diffuseColor.rgb = c;
-    }`,
-  });
-  return mat;
-}
+// ------------------------------------------------------------------------------------------------ grass, sky
 
 // swaying grass tufts: an instanced clump of blades, bent by the map's wind (the tips move, the roots stay)
 function grassMaterial() { return sway(toon({ color: col('#ffffff'), vertexColors: true, side: THREE.DoubleSide }), 2.6); }
@@ -798,6 +637,20 @@ function glowPoints(cap) {
 
 // ------------------------------------------------------------------------------------------------ the renderer
 
+// what a level's palette may set (js/levels3d/<id>.js `palette`); anything left out keeps the value here
+const PALETTE0 = {
+  background: '#cfe0e6', fog: '#d6e6e0', sky: ['#6aa6d8', '#9ec9e2', '#e9f0e2'],
+  hemi: ['#cfe6f5', '#6f8f45', 1.18], sun: ['#fff0cc', 2.72], fill: ['#b8d4ff', 0.45],
+  beyond: '#2d4a3e', hills: true, clouds: true, cloudShadows: 1,
+};
+const PITCH = 52 * Math.PI / 180, FOV = 30;
+// where the 2D window must sit on the screen (NDC): under the HUD's top lines, over its ability bar
+const BAND_PLAY = { key: 'play', top: 0.70, bot: -0.76, side: 0.99, head: 8 };
+const BAND_CROP = { key: 'crop', top: 1, bot: -1, side: 1, head: 0 };
+const MAX_STATES = 4, MAX_LEVELS = 4;
+// further than anything walks in a frame: a thing that moved this far was put there (a wrapping map's lap)
+const WRAP_JUMP = 200;
+
 export function createRenderer3D(canvas, opts = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: !!opts.preserve });
   renderer.shadowMap.enabled = true;
@@ -805,12 +658,30 @@ export function createRenderer3D(canvas, opts = {}) {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   // software GL (headless tests, old machines): fewer pixels, smaller shadows, less grass
   const glInfo = (() => { try { const gl = renderer.getContext(), d = gl.getExtension('WEBGL_debug_renderer_info'); return d ? gl.getParameter(d.UNMASKED_RENDERER_WEBGL) : ''; } catch { return ''; } })();
-  const quality = opts.quality || (/swiftshader|llvmpipe|software/i.test(glInfo) ? 'low' : 'high');
+  // Quality (js/quality3d.js, docs/perf.md): five tiers the renderer moves between while the game runs, by its real
+  // frame time (auto), or one fixed tier. opts.quality (the page's ?q=) or the saved setting: 'auto', a tier's name
+  // (floor, lean, low, medium, high) or number. Software GL stays fixed at 'low' unless told otherwise, so the test
+  // tools' pictures do not change under them. Auto starts where the last visit settled (else high; low on a phone).
+  const soft = /swiftshader|llvmpipe|software/i.test(glInfo);
+  const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch {} } };
+  const mobile = typeof navigator !== 'undefined' && (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') || (navigator.maxTouchPoints > 1 && Math.min(screen.width, screen.height) < 820));
+  const asked = opts.quality ?? store.get('endgame3d.q');
+  const want = parseQuality(asked);
+  const Q = { auto: want.auto && (!soft || asked === 'auto'), tier: 0, T: null, size: null, shadowTick: 0, shadowDirty: true, lastAt: 0, levelId: null };
+  {
+    const kept = Number(store.get('endgame3d.tier') ?? NaN);
+    Q.tier = want.tier ?? (soft ? 2 : Q.auto && Number.isFinite(kept) ? clamp(Math.round(kept), 0, TIER_MAX) : mobile ? 2 : TIER_MAX);
+    Q.T = TIERS[Q.tier];
+  }
+  const gov = createGovernor({ tier: Q.tier });
+  gov.hold(3000);   // (the first seconds are shader compiles)
+  // what is decided once, when things are built (grass scattered, effect caps, a level's own density): 'low' | 'high'
+  const quality = Q.tier >= 3 ? 'high' : 'low';
+  const GRASS_BUILT = quality === 'low' ? 0.5 : 1;
 
   const scene = new THREE.Scene();
-  scene.background = col('#cfe0e6');
-  scene.fog = new THREE.Fog(col('#d6e6e0'), 380, 1500);
-  const camera = new THREE.PerspectiveCamera(30, 16 / 9, 5, 6000), mainCamera = camera;
+  scene.background = col(PALETTE0.background);
+  scene.fog = new THREE.Fog(col(PALETTE0.fog), 380, 1500);
 
   // warm key light from the upper left, cool sky fill, warm bounce from the meadow
   // (a warm film-still key, and a little less sky fill, so sun and cloud shadow read apart on the ground)
@@ -820,8 +691,8 @@ export function createRenderer3D(canvas, opts = {}) {
   sun.position.set(160 - 150, 230, 98 - 120);
   sun.target.position.set(160, 0, 98);
   sun.castShadow = true;
-  const S = quality === 'low' ? 1024 : 2048;
-  sun.shadow.mapSize.set(S, S);
+  let SHADOW = Q.T.shadow;
+  sun.shadow.mapSize.set(SHADOW, SHADOW);
   Object.assign(sun.shadow.camera, { left: -250, right: 250, top: 190, bottom: -190, near: 10, far: 700 });
   sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.25;
   sun.shadow.radius = 3;
@@ -830,9 +701,12 @@ export function createRenderer3D(canvas, opts = {}) {
   fill.position.set(400, 120, 300);
   scene.add(fill);
 
-  const sky = skyDome(); scene.add(sky);
-  const clouds = [];
-  for (let i = 0; i < 7; i++) { const c = cloudGroup(i * 17 + 3); c.position.set(-1100 + i * 420, 85 + hash(i, 4) * 60, -1000 - hash(i, 7) * 400); c.scale.setScalar(0.8 + hash(i, 9) * 0.5); scene.add(c); clouds.push(c); }
+  // the sky, the clouds and the far hills ride with the camera's anchor (made round the Level 1 field, 160, 98)
+  const backdrop = new THREE.Group(); scene.add(backdrop);
+  const sky = skyDome(); backdrop.add(sky);
+  const clouds = [], hills = new THREE.Group(), cloudsG = new THREE.Group();
+  backdrop.add(hills, cloudsG);
+  for (let i = 0; i < 7; i++) { const c = cloudGroup(i * 17 + 3); c.position.set(-1100 + i * 420, 85 + hash(i, 4) * 60, -1000 - hash(i, 7) * 400); c.scale.setScalar(0.8 + hash(i, 9) * 0.5); cloudsG.add(c); clouds.push(c); }
   // far hills, layered and hazy behind the forest (seen on the title shot)
   const hillCols = ['#5d8a3e', '#4f772d', '#3f6a44', '#2d4a3e'];
   for (let i = 0; i < 26; i++) {
@@ -840,1120 +714,1489 @@ export function createRenderer3D(canvas, opts = {}) {
     const m = new THREE.Mesh(sphere(), toon({ color: col(hillCols[(i * 3 + 1) % 4]) }));
     m.position.set(160 + Math.cos(a) * R * 1.4, -r * 0.1, 98 + Math.sin(a) * R);
     m.scale.set(r * 1.6, r * (0.2 + hash(i, 4) * 0.14), r);
-    scene.add(m);
+    hills.add(m);
   }
 
-  // layers: scenery (rebuilt per map), actors and effects (synced per frame)
-  let level = null, levelFor = null;
-  const world = new THREE.Group(); scene.add(world);
-  const actors = new THREE.Group(); scene.add(actors);
-  const effects = new THREE.Group(); scene.add(effects);
-  const glow = glowPoints(2400); effects.add(glow.obj);
-  // every body's pool of blood in one instanced draw, each with its own alpha (there can be dozens of bodies)
-  const BLOOD_CAP = 256;
-  const bloodGeo = new THREE.PlaneGeometry(2, 2);
-  const bloodA = new THREE.InstancedBufferAttribute(new Float32Array(BLOOD_CAP), 1);
-  bloodA.setUsage(THREE.DynamicDrawUsage); bloodGeo.setAttribute('iAlpha', bloodA);
-  const bloodMat = new THREE.MeshBasicMaterial({ color: '#8f1e19', map: splatTexture(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
-  bloodMat.customProgramCacheKey = () => 'eg-blood';
-  bloodMat.onBeforeCompile = sh => {
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float iAlpha; varying float vIA;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvIA = iAlpha;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vIA;')
-      .replace('#include <alphamap_fragment>', '#include <alphamap_fragment>\ndiffuseColor.a *= vIA;');
+  let palNow;
+  function applyPalette(p) {
+    if (palNow === p) return;
+    palNow = p;
+    const P = { ...PALETTE0, ...(p || {}) };
+    scene.background.set(P.background); scene.fog.color.set(P.fog);
+    const su = sky.material.uniforms; su.top.value.set(P.sky[0]); su.mid.value.set(P.sky[1]); su.hor.value.set(P.sky[2]);
+    hemi.color.set(P.hemi[0]); hemi.groundColor.set(P.hemi[1]); hemi.intensity = P.hemi[2];
+    sun.color.set(P.sun[0]); sun.intensity = P.sun[1];
+    fill.color.set(P.fill[0]); fill.intensity = P.fill[1];
+    hills.visible = P.hills !== false; cloudsG.visible = P.clouds !== false;
+    SHARED.uCloud.value = P.cloudShadows ?? 1;
+  }
+
+  // a level module's hook, called so that a mistake in it costs a warning, not the game (it is not called again)
+  const broken = new Set();
+  function safe(L3, hook, ...args) {
+    const fn = L3?.[hook];
+    if (typeof fn !== 'function') return undefined;
+    const k = (L3.id || '?') + '.' + hook;
+    if (broken.has(k)) return undefined;
+    try { return fn.apply(L3, args); }
+    catch (e) { broken.add(k); console.warn(`[endgame3d] levels3d/${L3.id}.js ${hook}() threw; skipping it from now on:`, e); return undefined; }
+  }
+
+  // ---------------------------------------------------------------------------------------------- level scenery
+
+  // Built once per map by its level module and kept (a few of them) so going back to a level costs nothing:
+  // entry = { key, m, L3, group (everything), tile (the chunked static scenery, drawn once per wrap lap in view),
+  // tiles [tile, copies…], ground, ctx, epoch, used }
+  const levelsG = new THREE.Group(); scene.add(levelsG);
+  const levelCache = new Map(), mapIds = new WeakMap();
+  let mapSeq = 0, useTick = 0;
+  const swayed = new Map();      // a model's material → its copy that bends in the wind
+  let tuftGeo = null, tuftMat = null;
+  const levelKey = (m, L3) => {
+    const own = L3.cacheKey ? safe(L3, 'cacheKey', m) : null;
+    if (own != null) return L3.id + '|' + own;
+    // (a patrol map is made from its seed alone; any other map was built by the rules for one game: it is itself)
+    if (m.mode === 'patrol' && m.seed != null) return `${L3.id}|${m.n}|${m.seed}|${m.plain ? 1 : 0}`;
+    let id = mapIds.get(m);
+    if (!id) mapIds.set(m, id = ++mapSeq);
+    return L3.id + '|#' + id;
   };
-  const bloods = new THREE.InstancedMesh(bloodGeo, bloodMat, BLOOD_CAP);
-  bloods.count = 0; bloods.frustumCulled = false; bloods.castShadow = bloods.receiveShadow = false;
-  bloods.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  effects.add(bloods);
-  const _bm = new THREE.Matrix4(), _bq = new THREE.Quaternion(), _be = new THREE.Euler(0, 0, 0, 'YXZ'), _bp = new THREE.Vector3(), _bs = new THREE.Vector3();
-  let henge = null;   // the stones' material, for the evade cue
 
-  // ---------------------------------------------------------------------------------------------- scenery
+  function acquireLevel(m, g = null) {
+    const L3 = level3dFor(m), key = levelKey(m, L3);
+    let e = levelCache.get(key);
+    if (e && (e.epoch !== registry.epoch || e.L3 !== L3)) { dropLevel(e); e = null; }
+    if (!e) {
+      e = buildLevel(m, L3, key, g);
+      levelCache.set(key, e);
+      // (the least recently shown goes when there are too many)
+      while (levelCache.size > MAX_LEVELS) {
+        let old = null;
+        for (const o of levelCache.values()) if (o !== e && !slots.some(S => S.level === o) && (!old || o.used < old.used)) old = o;
+        if (!old) break;
+        dropLevel(old);
+      }
+    }
+    e.used = ++useTick;
+    return e;
+  }
+  function dropLevel(e) {
+    levelCache.delete(e.key);
+    levelsG.remove(e.group);
+    safe(e.L3, 'dispose', e.ctx);
+    e.group.traverse(o => { if (o.isInstancedMesh) o.dispose(); });
+    // (the ground's material is NOT disposed: that would throw its shader program away, and the next map of this
+    // level would compile it again, a long stall at every attract cut. Its textures are.)
+    if (e.ground) e.ground.geometry.dispose();
+    for (const t of e.textures) t.dispose();
+    for (const S of slots) if (S.level === e) { S.level = null; S.levelFor = null; }
+  }
 
-  function buildLevel(g) {
-    if (level) { world.remove(level); }
-    level = new THREE.Group(); world.add(level);
-    const m = g.map;
-    henge = null;
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(3200, 2400, 1, 1), groundMaterial(m));
-    ground.rotation.x = -Math.PI / 2; ground.position.set(160, 0, 98);
-    ground.receiveShadow = true;
-    level.add(ground);
-    if (m.mode !== 'patrol' || m.plain) return;
-    const { A, B } = m;
-    const place = (name, list, o) => { if (list.length) level.add(instanceModel(envModel(name), list, o)); };
-    place('rockA', [{ x: A.x, y: A.y, rot: 0.4 }]);
-    place('rockB', [{ x: B.x, y: B.y, rot: 2.1 }]);
-    // the henge: standing stones and cairns every 9 px round the leash, as clearing.js lays them out (at the top of
-    // the size range, so the leash's boundary reads from the game camera: tall ~7, short ~5.5, cairns ~4.5)
-    const henS = i => i % 4 === 2 ? 1.15 + hash(i, 6) * 0.15 : i % 4 === 0 ? 1.05 + hash(i, 6) * 0.12 : 1.15 + hash(i, 6) * 0.15;
-    const tall = [], short = [], cairns = [];
-    leashRing(m, LEASH, 9).forEach((p, i) => {
-      const x = Math.round(p.x), y = Math.round(p.y);
-      if (x < 3 || x > 316 || y < 40 || y > 160) return;
-      const t = { x, y, rot: Math.atan2(p.ny, p.nx) * -1 + Math.PI / 2 + (hash(i, 5) - 0.5) * 0.5, s: henS(i) };
-      if (i % 4 === 2) cairns.push(t); else (i % 4 === 0 ? tall : short).push(t);
-    });
-    // stones on the screen-edge arcs of the leash that 2D cuts off still belong to the ring in 3D
-    leashRing(m, LEASH, 9).forEach((p, i) => {
-      const x = Math.round(p.x), y = Math.round(p.y);
-      if (!(x < 3 || x > 316 || y < 40 || y > 160)) return;
-      const t = { x, y, rot: (hash(i, 5) - 0.5) * 3, s: henS(i) * 0.95 };
-      if (i % 4 === 2) cairns.push(t); else (i % 4 === 0 ? tall : short).push(t);
-    });
-    const stonesStart = level.children.length;
-    place('stone_tall', tall); place('stone_short', short); place('cairn', cairns);
-    henge = level.children.slice(stonesStart);
-    // (their own materials, so only they glow for the evade cue; lit a touch warmer and brighter than the rocks, so
-    // the ring reads against the grass)
-    for (const hg of henge) hg.traverse(o => {
-      if (!o.isMesh) return;
-      o.material = cloneMat(o.material);
-      if (/stone|lichen/.test(o.material.name || '') && o.material.color) o.material.color.lerp(col('#e6dcc0'), 0.35);
-      o.material.userData.henge0 = o.material.emissive ? o.material.emissive.clone().add(col(/stone|lichen/.test(o.material.name || '') ? '#2a2418' : '#000000')) : null;
-    });
-    // a soft dark outline round each stone (the characters' inverted hull), and a contact shadow at its foot
-    for (const hg of henge) {
-      const add = [];
-      hg.traverse(o => { if (o.isInstancedMesh && !o.userData.outline) { const ol = new THREE.InstancedMesh(o.geometry, stoneOutline(), o.count); ol.instanceMatrix = o.instanceMatrix; ol.userData.outline = true; ol.frustumCulled = false; add.push(ol); } });
-      for (const ol of add) hg.add(ol);
-    }
-    {
-      const all = [...tall, ...short, ...cairns];
-      const foot = new THREE.InstancedMesh(geo('footGeo', () => new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2)), footMat(), all.length);
-      const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
-      all.forEach((t, i) => { q.setFromAxisAngle(up, t.rot || 0); const cairn = cairns.includes(t); m4.compose(new THREE.Vector3(t.x, 0.05, t.y), q, new THREE.Vector3((cairn ? 3.2 : 2.6) * t.s, 1, (cairn ? 3 : 1.7) * t.s)); foot.setMatrixAt(i, m4); });
-      foot.renderOrder = -1; foot.frustumCulled = false;
-      level.add(foot);
-    }
-    // trees just outside the stones, where 2D has room for them (pine and oak, 2:1)
-    const trees = {};
-    const tree = (name, t) => (trees[name] ||= []).push(t);
-    let k = 0;
-    for (const p of leashRing(m, 74, 15)) {
-      const out = 4 + hash(k, 9) * 8, x = p.x + p.nx * out, y = p.y + p.ny * out;
-      k++;
-      if (x < 6 || x > 314 || y < 46 || y > 156) continue;
-      const pine = k % 3 !== 0;
-      tree(`${pine ? 'pine' : 'oak'}_${1 + Math.floor(hash(k, 3) * 3)}`, { x, y, rot: hash(k, 4) * TAU, s: 0.9 + hash(k, 8) * 0.2 });
-    }
-    // the ring of trees round the clearing (render.js makeForeground: the same seeded spots), then deeper forest
-    let seed = 31 + 'clearing'.length * 7;
-    const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    const ringT = [];
-    for (let px = -6; px < W + 10; px += 11 + r() * 7) { ringT.push([px, -4 + r() * 6, 8 + r() * 6]); ringT.push([px + 5, H + 3 - r() * 6, 8 + r() * 6]); }
-    for (let py = 10; py < H; py += 12 + r() * 7) { ringT.push([-5 + r() * 5, py, 8 + r() * 5]); ringT.push([W + 5 - r() * 5, py + 6, 8 + r() * 5]); }
-    ringT.forEach(([x, y, rr], i) => {
-      const south = y > H - 10, n = 1 + Math.floor(hash(i, 21) * 3);
-      // (the south edge's bushes, in front of the title shot: mixed models and sizes, some pushed in or out, some
-      // skipped, so they don't line up as a row of the same dome)
-      if (south) { if (hash(i, 23) < 0.22) return; tree(`bush_${1 + Math.floor(hash(i, 24) * 3)}`, { x: x + (hash(i, 25) - 0.5) * 6, y: y + 8 + hash(i, 26) * 12, rot: hash(i, 2) * TAU, s: 0.8 + hash(i, 27) * 1.1 + rr / 14 }); if (hash(i, 28) < 0.4) tree(`flowers_${n}`, { x: x + 3, y: y + 6 + hash(i, 29) * 6, rot: hash(i, 30) * TAU, s: 1 + hash(i, 31) * 0.5 }); }
-      else tree(hash(i, 22) < 0.55 ? `pine_${n}` : `oak_${n}`, { x, y: y - 2, rot: hash(i, 2) * TAU, s: 0.75 + rr / 22 });
-    });
-    // the forest beyond: rows further out (the outer ones cast no shadows: nothing of theirs falls on the clearing)
-    const far = {};
-    const farTree = (name, t) => (far[name] ||= []).push(t);
-    for (let row = 0; row < 3; row++) {
-      const pad = 22 + row * 22, put = row ? farTree : tree;
-      for (let x = -pad - 30; x < W + pad + 30; x += 16 + hash(row, x) * 8) {
-        const n = 1 + Math.floor(hash(x, row + 30) * 3), oak = hash(x, row + 40) < 0.4;
-        put((oak ? "oak_" : "pine_") + n, { x: x + hash(x, row) * 8, y: -pad + hash(row, x + 1) * 10, rot: hash(x, row + 2) * TAU, s: 0.9 + hash(x, row + 3) * 0.4 + row * 0.08 });
+  // the model a scenery name stands for: env or props GLB object, else a placeholder, else a box of the given size
+  const phBoxes = new Map();
+  const flatOf = new WeakMap(), _box = new THREE.Box3(), FLAT = 1.6;
+
+  // Static scenery, one draw a model: a GLB object comes as one mesh per material (a tree is bark and leaves, a house
+  // five to eleven of them), and each would be its own instanced draw in every chunk, in the picture and again in the
+  // shadow pass. The plain ones (the shared toon material: no texture, no glow, opaque) are folded into a single
+  // geometry whose vertex colours carry the material colours (times COLOR_0), drawn with one white toon material:
+  // the same picture. Anything else (a lit window, a material a level has changed) stays a mesh of its own. Not used
+  // for a batch whose placements map materials (opts.material: swaying leaves, tinted rows): those keep their meshes.
+  // A heavy batch is cut up by where its copies stand. Level modules like big chunks (every chunk costs each of its
+  // models a draw), but then a whole wood or a whole town is one draw that is never off screen: half a million
+  // triangles a frame, and again in the shadow pass. So a batch of more than SPLIT_TRIS triangles is halved along its
+  // longer side until its pieces are under that (or down to a few copies); each piece has its own bounds and is
+  // dropped when it is out of the picture, or out of the shadow box. Light batches stay whole: no draw is added
+  // for them.
+  const SPLIT_TRIS = 36000, SPLIT_MIN = 4;
+  const trisOf = new WeakMap();
+  const modelTris = root => {
+    let n = trisOf.get(root);
+    if (n === undefined) { n = 0; root.traverse(o => { if (o.isMesh && !o.userData.outline) n += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; }); trisOf.set(root, n); }
+    return n;
+  };
+  function splitList(list, tris, out = []) {
+    if (list.length * tris <= SPLIT_TRIS || list.length < SPLIT_MIN * 2) { out.push(list); return out; }
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    for (const t of list) { if (t.x < x0) x0 = t.x; if (t.x > x1) x1 = t.x; if (t.y < y0) y0 = t.y; if (t.y > y1) y1 = t.y; }
+    const ax = x1 - x0 >= y1 - y0 ? 'x' : 'y', sorted = [...list].sort((a, b) => a[ax] - b[ax]), h = sorted.length >> 1;
+    splitList(sorted.slice(0, h), tris, out); splitList(sorted.slice(h), tris, out);
+    return out;
+  }
+  const bakedOf = new WeakMap(), bakedMats = new Map();
+  const _m4 = new THREE.Matrix4(), _n3 = new THREE.Matrix3(), _v3 = new THREE.Vector3();
+  function bakedScenery(root) {
+    let out = bakedOf.get(root);
+    if (out !== undefined) return out;
+    out = root;
+    try {
+      root.updateMatrixWorld(true);
+      const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+      const plain = new Map(), rest = [];
+      let total = 0;
+      root.traverse(o => {
+        if (!o.isMesh || o.userData.outline) return;
+        total++;
+        const m = o.material, ga = o.geometry?.attributes;
+        const ok = m && !Array.isArray(m) && m.isMeshToonMaterial && !m.map && !m.transparent && !m.alphaTest && m.opacity >= 1 && !(m.emissive && m.emissive.getHex())
+          && m.customProgramCacheKey?.() === 'eg-world' && ga?.position && ga.normal && !o.isSkinnedMesh && !o.isInstancedMesh && !o.morphTargetInfluences?.length;
+        if (!ok) { rest.push(o); return; }
+        let l = plain.get(m.side); if (!l) plain.set(m.side, l = []); l.push(o);
+      });
+      let folded = 0;
+      for (const l of plain.values()) if (l.length > 1) folded += l.length;
+      if (folded) {
+        out = new THREE.Group(); out.name = root.name;
+        const copy = o => { const c = new THREE.Mesh(o.geometry, o.material); _m4.multiplyMatrices(inv, o.matrixWorld).decompose(c.position, c.quaternion, c.scale); c.name = o.name; c.userData = o.userData; out.add(c); };
+        for (const o of rest) copy(o);
+        for (const [side, l] of plain) {
+          if (l.length < 2) { copy(l[0]); continue; }
+          const geos = l.map(o => {
+            const src = o.geometry, sp = src.attributes.position, sn = src.attributes.normal, sc = src.attributes.color, n = sp.count, mc = o.material.color;
+            _m4.multiplyMatrices(inv, o.matrixWorld); _n3.getNormalMatrix(_m4);
+            const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), colr = new Float32Array(n * 3);
+            for (let i = 0; i < n; i++) {
+              _v3.fromBufferAttribute(sp, i).applyMatrix4(_m4); pos[i * 3] = _v3.x; pos[i * 3 + 1] = _v3.y; pos[i * 3 + 2] = _v3.z;
+              _v3.fromBufferAttribute(sn, i).applyMatrix3(_n3).normalize(); nor[i * 3] = _v3.x; nor[i * 3 + 1] = _v3.y; nor[i * 3 + 2] = _v3.z;
+              const vc = sc && o.material.vertexColors;
+              colr[i * 3] = (vc ? sc.getX(i) : 1) * mc.r; colr[i * 3 + 1] = (vc ? sc.getY(i) : 1) * mc.g; colr[i * 3 + 2] = (vc ? sc.getZ(i) : 1) * mc.b;
+            }
+            const g = new THREE.BufferGeometry();
+            g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+            g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+            g.setAttribute('color', new THREE.BufferAttribute(colr, 3));
+            const idx = src.index ? Array.from(src.index.array) : Array.from({ length: n }, (_, i) => i);
+            g.setIndex(idx);
+            return g;
+          });
+          const geo = mergeGeometries(geos, false);
+          if (!geo) throw new Error('merge failed');
+          for (const g of geos) g.dispose();
+          let mat = bakedMats.get(side);
+          if (!mat) bakedMats.set(side, mat = toon({ color: col('#ffffff'), vertexColors: true, side }));
+          const mesh = new THREE.Mesh(geo, mat); mesh.name = (root.name || 'model') + ':baked';
+          out.add(mesh);
+        }
+        out.updateMatrixWorld(true);
       }
-      for (let y = -pad + 10; y < H + 20; y += 15 + hash(row, y) * 8) {
-        const n = 1 + Math.floor(hash(y, row + 50) * 3), oak = hash(y, row + 60) < 0.4;
-        put((oak ? "oak_" : "pine_") + n, { x: -pad - hash(row, y) * 8, y, rot: hash(y, row) * TAU, s: 0.9 + hash(y, row + 1) * 0.4 });
-        put((oak ? "oak_" : "pine_") + n, { x: W + pad + hash(row, y + 3) * 8, y: y + 6, rot: hash(y, row + 4) * TAU, s: 0.9 + hash(y, row + 5) * 0.4 });
-      }
+    } catch (e) { console.warn('[endgame3d] could not fold a scenery model; drawing it as it is', root.name, e?.message || e); out = root; }
+    bakedOf.set(root, out);
+    return out;
+  }
+  function sceneryModel(name, ph) {
+    const got = models.env[name]?.scene || models.props[name]?.scene || envPlaceholder(name);
+    if (got || !ph) return got;
+    const k = name + '|' + ph.join(',');
+    if (!phBoxes.has(k)) {
+      const root = new THREE.Group(), [w, h, d, c] = ph;
+      part(root, box(), toon({ color: col(c || '#9a8f7a') }), [0, h / 2, 0], [w, h, d]);
+      phBoxes.set(k, root);
     }
-    // bushes on the meadow, and wildflower clumps gathered in a few drifts (not sprinkled evenly, which read as
-    // noise from the game camera), never on the path or in the leash's straight
-    let fs = 1000 + m.n * 77;
-    const fr = () => (fs = (fs * 16807) % 2147483647) / 2147483647;
-    const offPath = (x, y) => Math.abs(y - A.y) + Math.max(0, Math.max(A.x - x, x - B.x));
-    for (let i = 0; i < 70; i++) {
-      const x = fr() * W, y = 6 + fr() * (H - 12), d = offPath(x, y);
-      const n = 1 + Math.floor(fr() * 3), rot = fr() * TAU, s = fr();
-      if (i % 5 === 0 && d > 66) tree(`bush_${n}`, { x, y, rot, s: 0.7 + s * 0.5 });
-    }
-    for (let k = 0; k < 7; k++) {
-      const cx = 10 + fr() * (W - 20), cy = 10 + fr() * (H - 20), many = 4 + Math.floor(fr() * 5);
-      for (let i = 0; i < many; i++) {
-        const a = fr() * TAU, r = Math.sqrt(fr()) * 13, x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r * 0.7;
-        const n = 1 + Math.floor(fr() * 3), rot = fr() * TAU, s = fr();
-        if (offPath(x, y) < 14) continue;
-        tree(`flowers_${n}`, { x, y, rot, s: 0.8 + s * 0.6 });
-      }
-    }
-    const fr3 = sceneryFrusta(m), sph = new THREE.Sphere(), cen = new THREE.Vector3();
-    const seen = (name, t) => {
-      const s = t.s ?? 1, big = /^(pine|oak)/.test(name) ? 18 * s : 5 * s;
-      sph.set(cen.set(t.x, big, t.y), big + 26);
-      return fr3.some(f => f.intersectsSphere(sph));
+    return phBoxes.get(k);
+  }
+
+  function buildLevel(m, L3, key, g0 = null) {
+    const t0 = performance.now();
+    gov.hold(1200);   // (a level being built, and its first frame's compiles, are not the frame rate)
+    const group = new THREE.Group(), tile = new THREE.Group();
+    group.add(tile);
+    const e = { key, m, L3, group, tile, tiles: [tile], ground: null, ctx: null, epoch: registry.epoch, used: 0, wrapW: m.wrapW || 0, wrapH: m.wrapH || 0, textures: [] };
+    const CH = L3.chunk || 256;
+    const batches = new Map(), tufts = [], groupMats = new Map(), groupMap = new Map(), per = new WeakMap();
+    const PLACE0 = {}, NONE = [];
+    const ctx = e.ctx = {
+      // what a module may need without importing the engine
+      THREE, models, toon, patchWorld, cloneMat, sway, instanceModel, hash, PAL, quality, SHARED, W, H,
+      kit: KIT,
+      m, group, tile, state: {},
+      has: name => !!(models.env[name] || models.props[name]),
+      model: (name, ph) => sceneryModel(name, ph),
+      // static scenery: one more copy of a model (flushed into chunked instanced batches after decorate)
+      place(name, t, o = PLACE0) {
+        const k = name + '|' + (o.group || '') + '|' + (o.shadows === false ? 0 : 1) + '|' + (o.key || '');
+        let b = batches.get(k);
+        if (!b) batches.set(k, b = { name, o, list: [] });
+        b.list.push(t);
+      },
+      // an object of the module's own (tiled: it repeats with the wrap, like placed scenery)
+      add(obj, o = {}) { (o.tiled === false ? group : tile).add(obj); return obj; },
+      // grass
+      tuft(t) { tufts.push(t); },
+      scatterGrass(density, o = {}) {
+        const rate = (o.rate ?? 0.037) * (quality === 'low' ? 0.5 : 1), cell = 1 / Math.sqrt(rate);
+        const x0 = e.wrapW ? 0 : -(o.side ?? 70), x1 = e.wrapW || m.w + (o.side ?? 70);
+        const y0 = e.wrapH ? 0 : -(o.top ?? 140), y1 = e.wrapH || m.h + (o.bottom ?? 70);
+        for (let cy = Math.floor(y0 / cell); cy * cell < y1; cy++) for (let cx = Math.floor(x0 / cell); cx * cell < x1; cx++) {
+          const x = (cx + hash(cx, cy * 7 + 1)) * cell, y = (cy + hash(cx + 31, cy)) * cell;
+          if (x < x0 || x >= x1 || y < y0 || y >= y1) continue;
+          const d = density(x, y, m);
+          if (!(d > 0) || hash(cx * 3 + 7, cy * 5 + 3) >= d) continue;
+          tufts.push({ x, y, rot: hash(cx, cy + 99) * TAU, s: (o.size ?? 1) * (0.7 + hash(cx + 57, cy) * 0.7) });
+        }
+      },
+      // the materials made by place(..., { group, material }) for a group (to animate them in under())
+      materials: g => groupMats.get(g) || NONE,
+      // a scratch object per game, for a module's per-game state (camera easing and the like)
+      per(g) { let o = per.get(g); if (!o) per.set(g, o = {}); return o; },
+      // a texture baked from a function of world px, for a ground shader: fn(x, y) → [r, g, b, a] in 0..1
+      mask(fn, o = {}) {
+        const cell = o.cell || 2, w = Math.ceil((o.w || m.w) / cell), h = Math.ceil((o.h || m.h) / cell), data = new Uint8Array(w * h * 4);
+        for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+          const v = fn((i + 0.5) * cell, (j + 0.5) * cell) || NONE;
+          for (let k = 0; k < 4; k++) data[(j * w + i) * 4 + k] = clamp(Math.round((v[k] ?? 0) * 255), 0, 255);
+        }
+        const tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
+        tex.magFilter = tex.minFilter = THREE.LinearFilter;
+        tex.wrapS = e.wrapW ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; tex.wrapT = e.wrapH ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
+        tex.needsUpdate = true;
+        e.textures.push(tex);
+        return tex;
+      },
+      // set every frame before under(), over() and camera(): the game, the view options, a wall clock, the glow
+      // point adder, the effect layers, the camera, world → overlay px, the ground the camera sees
+      // (g is also there while the level is built: the game that first showed this map, so ground(), decorate() and
+      // grass() can read g.props and the like. A built level may be shared by another game on the same map.)
+      g: g0, view: null, clock: 0, glow: null, fx: null, camera: null, project: null, seen: { x0: 0, y0: 0, x1: 0, y1: 0 },
     };
-    let culled = 0;
-    const keep = (name, list) => list.filter(t => seen(name, t) || (culled++, false));
-    for (const name in trees) place(name, keep(name, trees[name]));
-    // (the outer rows are mostly hidden behind the inner ones, and are most of the triangles drawn: every other one of
-    // their trees is left out, which the title shot and the game camera don't show)
-    for (const name in far) place(name, keep(name, far[name].filter((t, i) => i % 2 === 0)), { shadows: false });
-    level.userData.culled = culled;
-    // grass
-    const n = quality === 'low' ? 1400 : 2800, gt = [];
-    let gs = 7 + m.n * 101;
-    const gr = () => (gs = (gs * 16807) % 2147483647) / 2147483647;
-    for (let i = 0; i < n * 3 && gt.length < n; i++) {
-      const x = -30 + gr() * (W + 60), y = -10 + gr() * (H + 20);
-      const d = m.df ? m.df[clamp(Math.round(y), 0, H - 1) * W + clamp(Math.round(x), 0, W - 1)] : 99;
-      if (d < 9 && x > 0 && x < W && y > 0 && y < H) continue;
-      if (Math.hypot(x - A.x, y - A.y) < 8 || Math.hypot(x - B.x, y - B.y) < 8) continue;
-      gt.push({ x, y, rot: gr() * TAU, s: 0.7 + gr() * 0.7 });
-    }
-    const tuft = models.env.grass_tuft_1 ? null : new THREE.InstancedMesh(grassGeo(), grassMaterial(), gt.length);
-    if (tuft) {
-      const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
-      gt.forEach((t, i) => { q.setFromAxisAngle(up, t.rot); m4.compose(new THREE.Vector3(t.x, 0, t.y), q, new THREE.Vector3(t.s, t.s, t.s)); tuft.setMatrixAt(i, m4); });
-      tuft.receiveShadow = true;
-      level.add(tuft);
-    } else {
-      // the env tufts, bent by the same wind
-      const bent = new Map();
-      for (let v = 1; v <= 3; v++) {
-        const rec = models.env['grass_tuft_' + v];
-        if (!rec) continue;
-        const list = gt.filter((_, i) => i % 3 === v - 1);
-        const grp3 = instanceModel(rec.scene, list, { shadows: false });
-        grp3.traverse(o => { if (o.isMesh) { if (!bent.has(o.material)) bent.set(o.material, sway(cloneMat(o.material), 2.2)); o.material = bent.get(o.material); } });
-        level.add(grp3);
-      }
-    }
-  }
 
-  // ---------------------------------------------------------------------------------------------- views of things
-
-  // a pool per kind of thing: obj → view, made on first sight, dropped when it leaves the state
-  const pools = new Map();
-  let frame = 0;
-  function view(obj, kind, make) {
-    let p = pools.get(kind);
-    if (!p) pools.set(kind, p = { map: new Map(), free: [] });
-    let v = p.map.get(obj);
-    if (!v) {
-      v = p.free.pop() || make();
-      v.fresh = true;
-      p.map.set(obj, v);
-      actors.add(v.root);
-    }
-    v.f = frame;
-    v.root.visible = true;
-    return v;
-  }
-  function sweep() {
-    for (const [, p] of pools) for (const [o, v] of p.map) if (v.f !== frame) { actors.remove(v.root); p.map.delete(o); v.st = null; if (p.free.length < 60) p.free.push(v); }
-  }
-  function clearViews() {
-    for (const [, p] of pools) for (const [, v] of p.map) actors.remove(v.root);
-    pools.clear();
-    if (bossV) actors.remove(bossV.root);
-    bossV = null;
-  }
-
-  // a view built from a GLB record when the slot is filled, else from a placeholder (k: a size for the model)
-  function fromModel(rec, opts, fallback, k = 1) {
-    if (!rec) return fallback();
-    const inst = instantiate(rec, opts);
-    if (k !== 1) inst.scene.scale.multiplyScalar(k);
-    const root = new THREE.Group(); root.add(inst.scene);
-    return { root, inst, mats: inst.mats, mouthTip: inst.mouth, k };
-  }
-  // Sizes against the 2D game's distances: melee heroes stand ~17 px from the boss's centre, so the boss model is
-  // drawn a little smaller (its snout and horns would otherwise swallow them), and the heroes a little larger, so
-  // their silhouettes read from the game camera
-  const BOSS_K = 0.84, HERO_K = 1.15, CLIMB_K = 1.25;
-  const classTint = cls => ({ cloth_main: PAL[CLASS[cls]?.col] || '#ffffff' });
-  const makers = {
-    // (the GLB keeps its own fur colour unless the player picked a coat in the 2D game's Phenotype screen; the coat's
-    // light end, ramp[4], is the GLB's base, which COLOR_0 shades down)
-    // (the sprout's thin leaves get a heavy rim from the hull outline: they go without, as README-boss.md suggests)
-    boss: look => () => { models.boss?.scene.traverse(o => { if (o.isMesh && /^(leaf|glint)/.test(o.material?.name || '')) o.userData.noOutline = true; }); return makers.bossOf(look)(); },
-    bossOf: look => () => fromModel(models.boss, { outline: 0.3, tint: look?.fur || look?.cow ? { fur: coatRamp(look)[4] } : null }, () => bossPlaceholder(look), BOSS_K),
-    hero: cls => () => {
-      const rec = models.hero[cls] || models.heroBase;
-      return fromModel(rec, { outline: 0.12, tint: classTint(cls), only: rec === models.heroBase ? { others: HERO_CLASSES.filter(c => c !== cls) } : null }, () => heroPlaceholder(cls), HERO_K);
-    },
-    pet: cls => () => fromModel(models.pet[cls], { outline: 0.1, prefix: cls }, () => petPlaceholder(cls), HERO_K),
-    horse: () => () => fromModel(models.horse, { outline: 0.12 }, horsePlaceholder, HERO_K),
-    rider: () => () => fromModel(models.rider, { outline: 0.12 }, riderPlaceholder, HERO_K),
-    add: (kind, look) => () => fromModel(models.extra['add_' + kind], { outline: 0.1 }, () => addPlaceholder(kind, look)),
-    // a body: the hero's own model held on the last frame of its death clip (no outline: there can be dozens),
-    // or the placeholder lump; either way with a pool of blood under it
-    corpse: cls => () => {
-      const ph = corpsePlaceholder(cls);
-      const rec = CLASS[cls]?.pet ? models.pet[cls] : cls === 'rider' ? models.rider : models.hero[cls] || models.heroBase;
-      if (!rec) return ph;
-      const inst = instantiate(rec, { prefix: cls, only: rec === models.heroBase ? { others: HERO_CLASSES.filter(c => c !== cls) } : null });
-      if (!inst.has('death')) return ph;
-      inst.play('death', { loop: false, fade: 0 });
-      inst.mixer.update(0);
-      inst.scene.traverse(o => { if (o.isMesh) o.castShadow = false; });
-      closeEyes(inst.scene);
-      inst.scene.scale.multiplyScalar(HERO_K);
-      const root = new THREE.Group(), body = grp(root);
-      body.add(inst.scene);
-      return { root, body, mats: inst.mats, inst };
-    },
-  };
-
-  // flash white, scorch toward black, fade out: per-instance material state
-  const CHAR = col('#1a1410'), WHITE = col('#ffffff'), INK = col('#1a1410');
-  const _fc = new THREE.Color();
-  // (dead: the colour drains out of a body, 45% toward a dull earth brown and 40% less saturated, and its eyes and
-  // glows go to ink, so a pile of bodies never reads as a party napping)
-  const DEAD_EYES = new Set(['eye', 'eye_hi', 'glow', 'glint', 'sclera']);
-  function tintView(v, { flash = 0, char = 0, alpha = 1, tint = null, tintK = 0, glow = null, dead = false } = {}) {
-    const key = `${flash.toFixed(2)}|${char.toFixed(2)}|${alpha.toFixed(2)}|${tint}|${tintK.toFixed(2)}|${glow ? glow.c + glow.k.toFixed(2) : ''}|${dead}`;
-    if (v.tintKey === key) return;
-    v.tintKey = key;
-    for (const m of v.mats) {
-      const b = m.userData.base;
-      if (!b) continue;
-      m.color.copy(b.color);
-      // (in display space, where the eye judges it: in linear space a class colour would stay nearly as vivid. The
-      // merged 'body' of a hero is white: its vertex colours were drained by deadGeometry)
-      if (dead && m.userData.role !== 'body') {
-        if (DEAD_EYES.has(m.userData.role)) m.color.copy(INK);
-        else deadColor(m.color);
-      }
-      if (char > 0) m.color.lerp(CHAR, char);
-      if (tint && tintK > 0) m.color.lerp(col(tint), tintK);
-      // (a hit lights the body up in its own colour, times the vertex colours too, with only a little white added
-      // below: a dark coat or a class colour stays readable while it flashes, instead of going to a white blob)
-      if (flash > 0) m.color.multiplyScalar(1 + flash * 3);
-      if (m.emissive) {
-        m.emissive.copy(b.emissive || new THREE.Color(0));
-        if (dead) m.emissive.multiplyScalar(DEAD_EYES.has(m.userData.role) ? 0 : 0.15);
-        if (flash > 0) m.emissive.add(_fc.copy(WHITE).multiplyScalar(flash * 0.12));
-        else if (glow) m.emissive.lerp(col(glow.c), glow.k);
-      }
-      const tr = alpha < 0.999 || b.transparent;
-      if (m.transparent !== tr) { m.transparent = tr; m.needsUpdate = true; }
-      m.opacity = alpha * (b.opacity ?? 1);
-      m.depthWrite = alpha > 0.6;
-    }
-  }
-
-  // plays the hook's clip on a GLB view (see hooks for what `want` holds)
-  function animate(v, want, dt) {
-    const inst = v.inst;
-    if (!inst?.mixer || !want) return;
-    // a one-shot still playing (an attack's follow-through, a flinch) is not cut by idling or walking
-    if (want.soft && v.oneShot && inst.cur?.isRunning()) { inst.mixer.update(dt); return; }
-    const restart = want.key !== undefined && v.lastKey !== want.key;
-    if (want.key !== undefined) v.lastKey = want.key;
-    const loop = want.loop !== false;
-    inst.play(want.clip, { loop, speed: want.speed ?? 1, alt: want.alt || ['idle'], restart: restart && !loop, fade: want.fade ?? 0.15 });
-    const cur = inst.cur, dur = cur?.getClip().duration || 0;
-    v.oneShot = !loop;
-    if (restart && want.at && cur) cur.time = Math.min(want.at, dur - 0.001);
-    if (want.sync != null && cur) {
-      // the boss's abilities: the clip is pinned to the ability's own clock
-      // (the mixer still runs, so crossfades go on; then the clip is put back on the ability's clock)
-      inst.mixer.update(dt);
-      cur.time = Math.min(want.sync, dur - 0.001); cur.paused = false;
-      inst.mixer.update(0);
-      return;
-    }
-    inst.mixer.update(dt);
-  }
-
-  // speed (world px per second of game time) and an attack counter, kept on a view's state
-  function track(v, x, y, g, atk) {
-    const st = v.st ||= {};
-    if (st.gt == null) { st.gt = g.t; st.qx = x; st.qy = y; st.pace = 0; st.cycle = 0; st.atk = atk; }
-    const gdt = g.t - st.gt;
-    if (gdt > 0.0001) {
-      const sp = Math.hypot(x - st.qx, y - st.qy) / gdt;
-      st.pace += (Math.min(sp, 400) - st.pace) * Math.min(1, gdt * 8);
-      st.gt = g.t; st.qx = x; st.qy = y;
-    }
-    // (an attack timer that jumps back up has just fired: the next swing is a new one)
-    if (atk != null) { if (atk > st.atk + 1e-4) st.cycle++; st.atk = atk; }
-    return st;
-  }
-
-  // a smoothed heading for things that only say which way they walk (2D heroes face left or right)
-  function heading(v, x, y, tx, ty, dt, rate = 10) {
-    const st = v.st ||= {};
-    if (st.yaw == null) { st.px = x; st.py = y; st.yaw = tx != null ? Math.atan2(ty - y, tx - x) : 0; }
-    const dx = x - st.px, dy = y - st.py;
-    let want = st.yaw;
-    if (dx * dx + dy * dy > 0.0004) want = Math.atan2(dy, dx);
-    else if (tx != null) want = Math.atan2(ty - y, tx - x);
-    st.yaw += angD(want, st.yaw) * Math.min(1, dt * rate);
-    st.px = x; st.py = y;
-    return st.yaw;
-  }
-
-  // ---------------------------------------------------------------------------------------------- per-frame sync
-
-  let bossV = null, bossKeyNow = '', telegraphV = null, roarRing = null, markerRing = null, beamV = null;
-  const stats = {};
-  const count = k => { stats[k] = (stats[k] || 0) + 1; };
-  const tmp = new THREE.Vector3();
-
-  function syncBoss(g, dt, t) {
-    const b = g.boss, look = g.look || {};
-    const key = JSON.stringify([look.fur, look.cow, !!models.boss]);
-    if (!bossV || key !== bossKeyNow) {
-      if (bossV) actors.remove(bossV.root);
-      bossV = makers.boss(look)(); bossKeyNow = key;
-      actors.add(bossV.root);
-    }
-    const v = bossV, a = b.act;
-    const sc = b.scale ?? 1;
-    v.root.visible = sc > 0.02;
-    count('boss');
-    let lift = b.z > 0 ? b.z : 0, jx = 0, jz = 0;
-    // (the 2D sprite hops 3 px winding a stomp; the model rears up in its clip instead)
-    if (a?.kind === 'stomp' && !a.fired && v.placeholder) lift += a.t / g.abil.stomp.wind * 3;
-    if (a?.kind === 'charge' && a.z > 0) lift += a.z;
-    if (a?.kind === 'shake' && v.placeholder) { jx = Math.sin(a.t * 60) * 0.8; }
-    if (b.stunT > 0 || b.pinned > 0) jx = Math.sin(t * 40) * 0.6;
-    v.root.position.set(b.x + jx, lift, b.y + jz);
-    v.root.rotation.set(0, -b.face, 0);
-    v.root.scale.setScalar(sc);
-    // the placeholder's own animation
-    if (v.placeholder) {
-      const ph = b.walk / 8.8 * TAU;
-      const mv = b.moving ? 1 : 0;
-      v.legs.forEach((l, i) => { l.rotation.z = Math.sin(ph + (i === 0 || i === 3 ? 0 : Math.PI)) * 0.45 * mv; l.rotation.x = 0; });
-      v.body.position.y = Math.abs(Math.sin(ph)) * 0.6 * mv;
-      v.body.rotation.set(0, 0, 0);
-      v.head.rotation.set(0, 0, Math.sin(t * 1.4) * 0.04);
-      v.jaw.rotation.z = 0;
-      v.tail.rotation.set(Math.sin(t * 2.2) * 0.3, 0, 0.9 + Math.sin(t * 1.7) * 0.1);
-      if (a) {
-        const k = a.kind, d = g.abil[k] || {}, prog = d.wind ? clamp(a.t / d.wind, 0, 1) : 1;
-        if (k === 'breath') { v.jaw.rotation.z = -0.55; v.head.rotation.z = a.fired ? -0.18 : 0.15 * prog; }
-        if (k === 'roar' || k === 'summon' || k === 'beam') { v.jaw.rotation.z = -0.7 * (a.fired ? 1 : prog); v.head.rotation.z = 0.4 * (a.fired ? 1 : prog); v.body.rotation.z = 0.08 * prog; }
-        if (k === 'stomp' || k === 'ice') {
-          const up = a.fired ? Math.max(0, 1 - (a.t - d.wind) / 0.12) * 0 : prog;
-          v.body.rotation.z = 0.22 * up; v.legs[0].rotation.z = 0.7 * up; v.legs[1].rotation.z = 0.7 * up;
-        }
-        if (k === 'swipe' || k === 'tail') {
-          const s = a.fired ? clamp((a.t - d.wind) / (d.dur || 0.14), 0, 1) : 0;
-          const leg = (a.n || 0) % 2 ? v.legs[1] : v.legs[0], side = (a.n || 0) % 2 ? -1 : 1;
-          leg.rotation.z = a.fired ? 1.1 - s * 1.6 : 1.1 * prog;
-          leg.rotation.x = side * (a.fired ? -0.5 + s * 1.2 : -0.5 * prog);
-          v.body.rotation.y = side * (a.fired ? 0.25 - s * 0.5 : 0.25 * prog);
-          if (k === 'tail') v.body.rotation.y = (a.fired ? Math.PI * 0.35 * Math.sin(s * Math.PI) : -0.2 * prog);
-        }
-        if (k === 'shake') { v.body.rotation.x = Math.sin(a.t * 50) * 0.18; v.body.rotation.z = Math.sin(a.t * 37) * 0.06; }
-        if (k === 'charge' && !a.fired) v.body.rotation.z = -0.15 * prog;
-      }
-      if (b.dead) {
-        const k = Math.min(1, b.deadT * 1.6);
-        v.body.rotation.x = k * Math.PI / 2 * 0.92; v.body.position.y = -k * 3;
-        v.legs.forEach(l => { l.rotation.z = 0.3; });
-      }
-    } else {
-      const st = track(v, b.x, b.y, g);
-      // a new hit (the flash jumps up) makes it flinch, when it has nothing better to do
-      if (b.flash > (st.flash ?? 0) + 0.01) { st.hits = (st.hits || 0) + 1; st.hitAge = 0; }
-      st.flash = b.flash; st.hitAge = (st.hitAge ?? 9) + dt;
-      animate(v, hooks.boss(b, g, st), dt);
-    }
-    // flash when hit, flicker while evading, darken toward stone when dead, the Lightning Beam's wind-up glow
-    let alpha = 1;
-    if (b.evade) alpha = (Math.floor(t * 12) % 2) ? 0.55 : 0.85;
-    const deadK = b.dead ? Math.min(0.6, b.deadT * 0.4) : 0;
-    const glowC = a?.kind === 'beam' ? { c: PAL.beam, k: a.fired ? 0.35 : Math.min(0.6, a.t / g.abil.beam.wind * 0.6) } : a?.kind === 'summon' ? { c: PAL.shadow, k: 0.3 } : null;
-    tintView(v, { flash: !b.dead && b.flash > 0 ? 0.25 : 0, alpha, tint: PAL.rock0, tintK: deadK, glow: glowC });
-    // the sigil: the weak spot on the back, there while the horse guy is about
-    const gl = b.dead ? 0 : sigilGlow(g);
-    if (gl > 0) {
-      const climbed = gl >= 1 && g.units.some(u => u.role === 'rider' && u.state === 'climb');
-      const pulse = climbed ? (Math.floor(t * 8) % 2) : (Math.sin(t * (2 + gl * 3)) > 0.2 ? 1 : 0);
-      const sp = tmp;
-      if (v.placeholder) sp.set(b.x - 4 * Math.cos(b.face), bossBack() + 0.6 + lift, b.y - 4 * Math.sin(b.face));
-      else onBack(-4, 0, 0, -0.5, sp, _qS);
-      glow.add(sp.x, sp.y, sp.z, PAL.sigil, (climbed ? 0.95 : 0.6 + pulse * 0.3) * gl, pulse ? 3.4 : 2.2);
-    }
-    // the taunt tether to the tank who did it
-    if (b.taunt && !b.dead) {
-      const u = b.taunt.u, n = Math.ceil(Math.hypot(u.x - b.x, u.y - b.y) / 2);
-      for (let i = 1; i < n; i++) if ((i + Math.floor(t * 20)) % 3) glow.add(lerp(b.x, u.x, i / n), lerp(10, 4, i / n), lerp(b.y, u.y, i / n), PAL.red, 0.9, 0.9);
-    }
-    // haste afterimage: a faint gold trail
-    if (b.haste > 0 && b.moving) for (let i = 1; i < 4; i++) glow.add(b.x - Math.cos(b.face) * i * 4, 10, b.y - Math.sin(b.face) * i * 4, PAL.gold, 0.25 / i, 9);
-  }
-
-  // how high the top of the boss's back is (where the horse guy clings and the sigil glows)
-  const bossBack = () => bossV && !bossV.placeholder ? 12.8 * BOSS_K : 17.6;
-
-  // where the mouth is in the world (for the fire, and for fx3d)
-  function mouth(g) {
-    const b = g.boss;
-    if (bossV?.mouthTip) { bossV.root.updateMatrixWorld(true); return bossV.mouthTip.getWorldPosition(new THREE.Vector3()); }
-    const m = mouthAt(b);
-    return new THREE.Vector3(m.x, 11, m.y);
-  }
-
-  function syncUnits(g, dt, t) {
-    const b = g.boss;
-    for (const u of g.units) {
-      if (u.gone) continue;
-      if (u.role === 'rider') { syncRider(g, u, dt, t); continue; }
-      const pet = CLASS[u.cls]?.pet;
-      const v = pet ? view(u, 'pet:' + u.cls, makers.pet(u.cls)) : view(u, 'hero:' + u.cls, makers.hero(u.cls));
-      count(pet ? 'pet' : 'hero'); count((pet ? 'pet:' : 'hero:') + u.cls);
-      const yaw = heading(v, u.x, u.y, b.x, b.y, dt);
-      const hop = u.dance ? Math.abs(Math.sin(u.dance * 22)) * 1.2 : 0;
-      v.root.position.set(u.x, hop, u.y);
-      v.root.rotation.set(0, -yaw, 0);
-      const st = v.st;
-      if (v.placeholder) {
-        const ph = (u.walk || 0) * 1.6, mv = u.moving ? 1 : 0, fast = u.fear > 0 || u.state === 'flee' ? 1.5 : 1;
-        v.legs.forEach((l, i) => { l.rotation.z = Math.sin(ph * fast + i * Math.PI) * 0.7 * mv; });
-        v.body.position.y = Math.abs(Math.sin(ph * fast)) * 0.35 * mv;
-        v.body.rotation.set(0, 0, mv ? -0.08 * fast : 0);
-        if (v.arm) {
-          const sw = u.swing > 0 ? Math.sin(clamp(u.swing / 0.25, 0, 1) * Math.PI) : 0;
-          v.arm.rotation.z = -sw * 1.6 + (u.role === 'ranged' && u.cast > 0.3 ? 0.9 : 0) + (u.role === 'healer' && (u.glow > 0 || u.cast > 0.3) ? 1.1 : 0);
-        }
-        if (u.stun > 0) v.body.rotation.x = Math.sin(t * 8) * 0.12;
-      } else {
-        const st = track(v, u.x, u.y, g, u.role === 'ranged' || u.role === 'healer' ? -u.cast : u.atk);
-        animate(v, (pet ? hooks.pet : hooks.hero)(u, g, st), dt);
-      }
-      const ch = u.burn ? Math.min(1, u.burn.t / 3.2) * 0.9 : 0;
-      tintView(v, { flash: u.hit > 0 && !ch ? 0.4 : 0, char: ch });
-      // (the imp's flame shows only while it throws, as in 2D)
-      if (!v.placeholder && u.cls === 'imp') for (const m of v.mats) if (m.userData.role === 'flame') m.visible = u.cast > 0.3;
-      // flames on the burning, stars round the stunned, a light over a healer at work, the cast in a caster's staff
-      const head = pet ? 5 : 7.6;
-      if (u.burn) for (let i = 0; i < 3; i++) { const f = t * 14 + u.id + i * 2.1; glow.add(u.x + Math.sin(f) * 0.9, head - 1 + (f % 1) * 3, u.y + Math.cos(f * 1.3) * 0.9, i % 2 ? PAL.fire3 : PAL.fire2, 0.9, 2.2); }
-      if (u.stun > 0) { const a = t * 6 + u.id; for (const s of [0, Math.PI]) glow.add(u.x + Math.cos(a + s) * 2.4, head + 1.2, u.y + Math.sin(a + s) * 2.4, PAL.gold, 1, 1.6); }
-      if (u.root > 0) for (const s of [-1, 0, 1]) glow.add(u.x + s, 0.4, u.y + 0.8, s ? '#ffffff' : PAL.ice1, 0.9, 1.4);
-      if (u.role === 'healer' && u.glow > 0) for (let i = 0; i < 3; i++) glow.add(u.x + (i - 1) * 1.2, head + 2 + (i === 1 ? 0.8 : 0), u.y, PAL.heal, 0.9, 1.6);
-      if (u.role === 'ranged' && u.cast > 0.3 && v.tip) {
-        v.root.updateMatrixWorld(true); v.tip.getWorldPosition(tmp);
-        glow.add(tmp.x, tmp.y, tmp.z, (Math.floor(t * 10) % 2) ? '#ffffff' : u.cls === 'mage' ? PAL.frost : PAL.shadow, 0.95, 2.4);
-      }
-      if (u.cls === 'imp' && u.cast > 0.3) glow.add(u.x + Math.cos(yaw), 2.8, u.y + Math.sin(yaw), (Math.floor(t * 10) % 2) ? PAL.fire3 : PAL.fire2, 1, 2);
-      if (u.inFire && u.fireOk) glow.add(u.x, head + 1.5, u.y, PAL.fire2, 0.8, 1.2);
-      if (u.encase > 0) glow.add(u.x, 3, u.y, PAL.ice1, 0.5, 9);
-    }
-  }
-
-  // ---- the boss's back, where the horse guy climbs: a point given in boss-local px (lx toward the head, ly to its
-  // right, as world.js keeps u.lx, u.ly) is found on the top of the fur in the bind pose, then carried by the body
-  // and spine bones as the boss walks, rears, shakes and dies, so he rides every clip
-  let backGrid = null;
-  function backHeight(lx, ly) {
-    if (!backGrid) {
-      backGrid = new Map();
-      const p = new THREE.Vector3();
-      models.boss?.scene.traverse(o => {
-        if (!o.isSkinnedMesh || /leaf/.test(o.material?.name || '')) return;   // (not the sprout's leaves)
-        const pos = o.geometry.attributes.position;
-        for (let i = 0; i < pos.count; i++) {
-          p.fromBufferAttribute(pos, i).applyMatrix4(o.bindMatrix);
-          const k = Math.round(p.x) + ',' + Math.round(p.z);
-          if (!(backGrid.get(k) >= p.y)) backGrid.set(k, p.y);
-        }
-      });
-    }
-    let h = 0;
-    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) h = Math.max(h, backGrid.get(Math.round(lx) + dx + ',' + (Math.round(ly) + dz)) || 0);
-    return h || 12.8;
-  }
-  const _mA = new THREE.Matrix4(), _mB = new THREE.Matrix4(), _p = new THREE.Vector3(), _pB = new THREE.Vector3();
-  const _qS = new THREE.Quaternion(), _q = new THREE.Quaternion(), _qB = new THREE.Quaternion(), _s = new THREE.Vector3(), _qy = new THREE.Quaternion(), _up = new THREE.Vector3(0, 1, 0);
-  function backBones() {
-    if (!bossV?.inst) return null;
-    if (bossV.back) return bossV.back;
-    let mesh = null;
-    bossV.inst.scene.traverse(o => { if (o.isSkinnedMesh && !o.userData.outline && !mesh) mesh = o; });
-    if (!mesh) return null;
-    const sk = mesh.skeleton, ix = n => sk.bones.findIndex(bn => bn.name === n);
-    const body = ix('body'), spine = ix('spine');
-    if (body < 0 || spine < 0) return null;
-    return (bossV.back = { sk, body, spine });
-  }
-  // world position and rotation of a point on the boss's back (lx, ly boss-local), facing localYaw (0 = toward the head)
-  function onBack(lx, ly, localYaw, sink, outP, outQ) {
-    const bb = backBones();
-    const b0 = bossV.root;
-    if (!bb) {
-      b0.updateMatrixWorld(true);
-      outP.set(lx, bossBack() - sink, ly).applyMatrix4(b0.matrixWorld);
-      outQ.setFromRotationMatrix(b0.matrixWorld).multiply(_qy.setFromAxisAngle(_up, -localYaw));
-      return;
-    }
-    b0.updateMatrixWorld(true);
-    const { sk, body, spine } = bb;
-    _p.set(lx, backHeight(lx, ly) - sink, ly);
-    _mA.multiplyMatrices(sk.bones[body].matrixWorld, sk.boneInverses[body]);
-    _mB.multiplyMatrices(sk.bones[spine].matrixWorld, sk.boneInverses[spine]);
-    const k = clamp((lx + 3) / 7, 0, 1);   // behind the haunches it rides the body bone, toward the shoulders the spine
-    outP.copy(_p).applyMatrix4(_mA); _pB.copy(_p).applyMatrix4(_mB); outP.lerp(_pB, k);
-    _mA.decompose(_s, _q, _s); _mB.decompose(_s, _qB, _s);
-    outQ.copy(_q).slerp(_qB, k).multiply(_qy.setFromAxisAngle(_up, -localYaw));
-  }
-
-  function syncRider(g, u, dt, t) {
-    const b = g.boss;
-    count('rider');
-    const hv = u.horse ? syncHorse(u.horse, u.horse.x, u.horse.y, u.horse.face, u.horse.walk, dt, t, u, u.mounted) : null;
-    const v = view(u, 'rider', makers.rider());
-    const real = !v.placeholder;
-    const st = track(v, u.x, u.y, g, u.state === 'climb' ? u.atk : null);
-    if (u.state === 'flung' && st.state !== 'flung') { st.flings = (st.flings || 0) + 1; st.flungYaw = Math.atan2(b.y - u.y, b.x - u.x); }
-    st.state = u.state;
-    let h = 0, yaw, pitch = 0, roll = 0, x = u.x, y = u.y, placed = false;
-    if (u.mounted) {
-      yaw = u.horse.face; h = real ? 4.81 : 5.6;
-      // (the real horse has a seat empty on its saddle: he sits in it and rides its bob and pitch)
-      const seat = hv?.inst?.scene.getObjectByName('seat');
-      if (real && seat) {
-        hv.root.updateMatrixWorld(true);
-        seat.getWorldPosition(v.root.position); seat.getWorldQuaternion(v.root.quaternion);
-        placed = true;
-      }
-    } else if (u.state === 'climb') {
-      // up in the fur, clinging on: crawling toward the weak spot, then facing the head to stab down into it
-      const dx = -4 - (u.lx ?? 0), dy = -(u.ly ?? 0), far = Math.hypot(dx, dy) > 1.3;
-      const want = far ? Math.atan2(dy, dx) : 0;
-      st.backYaw = st.backYaw == null ? want : st.backYaw + angD(want, st.backYaw) * Math.min(1, dt * 6);
-      if (real && bossV) {
-        onBack(u.lx ?? 0, u.ly ?? 0, st.backYaw, 0.4, v.root.position, v.root.quaternion);
-        placed = true;
-      } else { h = bossBack() - 0.6 + (b.act?.kind === 'shake' ? Math.abs(Math.sin(t * 40)) * 1.2 : 0); yaw = b.face + Math.PI / 2 + Math.sin(t * 6) * 0.2; pitch = 0.5; }
-    } else if (u.state === 'flung' || u.state === 'stun') {
-      // (the fall clip tumbles him backwards and lays him down: he faces the boss that threw him)
-      yaw = real ? st.flungYaw ?? heading(v, u.x, u.y, b.x, b.y, dt) : heading(v, u.x, u.y, b.x, b.y, dt);
-      if (!real) { h = u.state === 'flung' ? Math.sin(Math.PI * (1 - Math.max(0, u.flungT) / 0.4)) * 9 + 0.6 : 0.6; roll = Math.PI / 2; }
-    } else yaw = heading(v, u.x, u.y, b.x, b.y, dt);
-    if (!placed) { v.root.position.set(x, h, y); v.root.rotation.set(roll, -yaw, pitch); }
-    if (v.placeholder) {
-      const ph = (u.walk || 0) * 1.6, mv = u.moving && !u.mounted ? 1 : 0;
-      v.legs.forEach((l, i) => { l.rotation.z = u.mounted ? -1.2 : Math.sin(ph + i * Math.PI) * 0.7 * mv; l.rotation.x = u.mounted ? (i ? 0.5 : -0.5) : 0; });
-      v.arm.rotation.z = u.stab > 0 ? -1.8 : u.swing > 0 ? -Math.sin(clamp(u.swing / 0.25, 0, 1) * Math.PI) * 1.6 : u.state === 'climb' ? 1.2 + Math.sin(t * 9) * 0.4 : 0;
-    } else {
-      st.horseSpeed = hv?.st?.speed;
-      animate(v, hooks.rider(u, g, st), dt);
-    }
-    // up in the fur he is the one thing to react to: a touch bigger, lifted off the fur, and lit warm so he stands
-    // out against the dark coat
-    const climbing = u.state === 'climb' && real;
-    if (v.inst) v.inst.scene.scale.setScalar(climbing ? CLIMB_K : v.k || 1);
-    if (climbing) v.root.position.y += 0.5;
-    tintView(v, { flash: u.hit > 0 ? 0.4 : 0, glow: climbing ? { c: '#fff3d6', k: 0.28 } : null });
-    const rp = v.root.position;
-    if (u.state === 'stun') { const a = t * 6; for (const s of [0, Math.PI]) glow.add(u.x + Math.cos(a + s) * 2.6, 3.2, u.y + Math.sin(a + s) * 2.6, PAL.gold, 1, 1.6); }
-    if (u.mounted && Math.floor(t * 3) % 4 === 0) glow.add(rp.x + Math.cos(u.horse.face) * 2, rp.y + 5, rp.z + Math.sin(u.horse.face) * 2, '#ffffff', 0.8, 1.4);
-    if (u.stab > 0) glow.add(rp.x, rp.y + 1, rp.z, PAL.sigil, 1, 3);
-  }
-
-  // a horse: the rider's (ridden or waiting for him), or a loose one bolting off after he fell
-  function syncHorse(key, x, y, face, walk, dt, t, owner, ridden) {
-    const v = view(key, 'horse', makers.horse());
-    count('horse');
-    const st = track(v, x, y, curG);
-    const moving = st.pace > 3;
-    st.speed = paced(st.pace, PACE.horse, 0.8, 2.5);
-    v.root.position.set(x, 0, y);
-    v.root.rotation.set(0, -face, 0);
-    if (v.placeholder) {
-      const ph = (walk || 0) / 1.6 * (TAU / 4);
-      v.legs.forEach((l, i) => { l.rotation.z = Math.sin(ph + (i < 2 ? 0 : Math.PI) + (i % 2) * 0.6) * 0.6 * (moving ? 1 : 0); });
-      v.body.position.y = moving ? Math.abs(Math.sin(ph)) * 0.6 : 0;
-      v.head.rotation.z = -0.7 + Math.sin(ph) * 0.08;
-    } else animate(v, hooks.horse({ moving, dead: false }, curG, st), dt);
-    tintView(v, { flash: owner?.hit > 0 && ridden ? 0.3 : 0 });
-    return v;
-  }
-
-  function syncAdds(g, dt, t) {
-    for (const a of g.adds) {
-      const v = view(a, 'add:' + a.kind, makers.add(a.kind, g.look));
-      count('add');
-      const yaw = heading(v, a.x, a.y, g.boss.x + (a.fx || 1) * 100, g.boss.y, dt);
-      v.root.position.set(a.x, (a.z || 0) + (a.swing > 0 && a.kind === 'gnasher' ? 1 : 0), a.y);
-      v.root.rotation.set(0, -yaw, 0);
-      v.body.position.y = a.moving ? Math.abs(Math.sin((a.walk || 0) * 2)) * 0.5 : 0;
-      tintView(v, { flash: a.hit > 0 ? 0.4 : 0 });
-      if (a.kind === 'necro') for (let i = 0; i < 2; i++) glow.add(a.x - 1 + i * 2, 8.5, a.y, (a.charges || 0) > i ? PAL.heal : '#2e1a3c', 1, 1.3);
-    }
-  }
-
-  function syncCorpses(g) {
-    let nb = 0;
-    for (const c of g.corpses) {
-      if (c.critter) continue;
-      const v = view(c, 'corpse:' + c.cls, makers.corpse(c.cls));
-      count('corpse');
-      const a = c.t > 30 ? Math.max(0, (40 - c.t) / 10) : 1;
-      if (v.fresh) {
-        v.fresh = false;
-        // (it falls the way the living one was facing: away from the boss that killed it)
-        const was = pools.get((CLASS[c.cls]?.pet ? 'pet:' : c.cls === 'rider' ? '' : 'hero:') + c.cls)?.map.get(c.u)
-          || (c.cls === 'rider' ? pools.get('rider')?.map.get(c.u) : null);
-        v.rot = was?.st?.yaw != null ? -was.st.yaw : (c.fx || 1) > 0 ? 0 : Math.PI;
-        if (was?.st?.yaw == null) v.rot += (hash(Math.round(c.x), Math.round(c.y)) - 0.5) * 1.2;
-      }
-      // the death clip plays out on the corpse's own clock, then holds its last frame
-      if (v.inst?.cur) {
-        const dur = v.inst.cur.getClip().duration;
-        if (v.deathT !== Math.min(c.t, dur)) {
-          v.deathT = Math.min(c.t, dur);
-          v.inst.cur.time = Math.min(c.t, dur - 0.001); v.inst.cur.paused = false; v.inst.cur.enabled = true;
-          v.inst.mixer.update(0);
-        }
-      }
-      // (a body sinks a little into the grass and lies a little smaller than the living)
-      v.root.position.set(c.x, -0.3, c.y);
-      v.root.rotation.set(0, v.rot, 0);
-      const k = 0.9;
-      v.body.scale.set(k * (c.squish ? 1.45 : 1), k * (c.squish ? 0.35 : 1), k * (c.squish ? 1.45 : 1));
-      // (2D: a ~7×3 pool under the squished, a small pool under anyone else; none under the charred. Here the pool
-      // spreads out from under the torso, wide enough to show round the body from the game camera)
-      if (!c.charred && a > 0 && nb < BLOOD_CAP) {
-        const small = CLASS[c.cls]?.pet || c.cls === 'pet';
-        _be.set(-Math.PI / 2, v.rot, 0);
-        const sz = c.squish ? 1 : small ? 0.5 : 1;
-        // (the death clip lays a hero on its back, feet toward +X, head toward -X: the pool sits under the chest)
-        const off = c.squish ? 0 : small ? -1.4 : -3.1;
-        _bm.compose(_bp.set(c.x + Math.cos(v.rot) * off, 0.06, c.y - Math.sin(v.rot) * off), _bq.setFromEuler(_be),
-          c.squish ? _bs.set(4.6, 2.6, 1) : _bs.set(4.6 * sz, 3.8 * sz, 1));
-        // (it spreads over the first second, as the 2D pool grows under the body)
-        const grow = Math.min(1, 0.35 + c.t * 0.9);
-        _bs.set(grow, grow, 1); _bm.scale(_bs);
-        bloods.setMatrixAt(nb, _bm); bloodA.array[nb] = (c.squish ? 0.85 : 0.75) * a; nb++;
-      }
-      tintView(v, { char: c.charred ? 0.85 : 0, alpha: Math.min(0.8, a * 0.95), dead: true });
-    }
-    bloods.count = nb;
-    if (nb) { bloods.instanceMatrix.needsUpdate = true; bloodA.needsUpdate = true; }
-  }
-
-  const ghostMat = new THREE.MeshBasicMaterial({ color: PAL.ghost, transparent: true, depthWrite: false });
-  function syncGhosts(g) {
-    for (const o of g.ghosts) {
-      const v = view(o, 'ghost', () => {
-        const root = new THREE.Group(), m = ghostMat.clone();
-        part(root, sphere(), m, [0, 2, 0], [1.2, 1.3, 1.2]).castShadow = false;
-        part(root, cone(), m, [0, 0.6, 0], [1.1, 2.2, 1.1], [Math.PI, 0, 0]).castShadow = false;
-        return { root, m, mats: [] };
-      });
-      count('ghost');
-      const y0 = o.y + 7 * o.t;
-      v.root.position.set(o.x + Math.sin(o.t * 4) * 1.2, 2 + 7 * o.t, y0);
-      v.m.opacity = (1 - o.t / 3.5) * 0.7;
-    }
-  }
-
-  const LOOT_C = { m: '#c9ccd4', d: '#6d7280', g: '#ffd75a', w: '#8a5a32', l: '#6b4528', r: '#b8332a' };
-  function lootPlaceholder(kind) {
-    const { mats, M } = matKit();
-    const root = new THREE.Group(), body = grp(root);
-    const m = M(LOOT_C.m), g = M(LOOT_C.g, { emissive: col('#4a3a00') }), w = M(LOOT_C.w), l = M(LOOT_C.l), r = M(LOOT_C.r), d = M(LOOT_C.d);
-    switch (kind) {
-      case 'coin': part(body, cyl(), g, [0, 0, 0], [0.75, 0.2, 0.75]); break;
-      case 'sword': part(body, box(), m, [0, 0, 1.2], [0.25, 0.12, 3]); part(body, box(), g, [0, 0, -0.4], [1.4, 0.2, 0.25]); part(body, box(), w, [0, 0, -1.1], [0.3, 0.3, 1]); break;
-      case 'axe': part(body, cyl(), w, [0, 0, 0], [0.18, 3.2, 0.18], [Math.PI / 2, 0, 0]); part(body, box(), m, [0.6, 0, 1.2], [1.2, 0.2, 1]); break;
-      case 'helm': part(body, sphere(), m, [0, 0, 0], [1.1, 0.9, 1.1]); part(body, box(), d, [0, -0.1, 0.9], [0.9, 0.2, 0.2]); break;
-      case 'shield': part(body, cyl(), r, [0, 0, 0], [1.3, 0.25, 1.3]); part(body, sphere(), g, [0, 0.15, 0], 0.4); break;
-      case 'chest': part(body, box(), m, [0, 0, 0], [1.8, 0.8, 1.4]); part(body, box(), d, [0, 0.45, 0], [1.4, 0.1, 1]); break;
-      case 'staff': part(body, cyl(), w, [0, 0, 0], [0.16, 4, 0.16], [Math.PI / 2, 0, 0.3]); part(body, sphere(), g, [0.6, 0, 2], 0.45); break;
-      case 'boots': for (const s of [-1, 1]) { part(body, box(), l, [s * 0.6, 0.4, 0], [0.5, 0.9, 0.6]); part(body, box(), l, [s * 0.6, 0, 0.35], [0.5, 0.35, 1]); } break;
-      default: part(body, box(), g, [0, 0, 0], 0.8);
-    }
-    return { root, body, mats, placeholder: true };
-  }
-  function syncLoot(g, t) {
-    for (const l of g.loot || []) {
-      const rec = models.props[l.kind];
-      const v = view(l, 'loot:' + l.kind, () => rec ? fromModel(rec, {}, null) : lootPlaceholder(l.kind));
-      count('loot');
-      const coin = l.kind === 'coin';
-      // (coins are drawn 1.6x and lit from within, so the spray reads as gold against the meadow's yellow flowers)
-      if (coin && !v.goldLit) {
-        v.goldLit = true; v.root.scale.setScalar(1.6);
-        const lit = mt => { if (!mt?.emissive) return; mt.emissive.set('#7a5a00'); if (mt.userData.base) mt.userData.base.emissive = mt.emissive.clone(); };
-        for (const mt of v.mats || []) lit(mt);
-        v.root.traverse(o => { if (o.isMesh) lit(o.material); });
-      }
-      v.root.position.set(l.x, l.z > 0 ? l.z + (coin ? 1.2 : 0.3) : coin ? 0.2 : 0.3, l.y);
-      if (l.z > 0) glow.add(l.x, l.z + 1.4, l.y, coin ? '#ffe27a' : '#fff4c8', coin ? 0.55 : 0.4, coin ? 2.6 : 3.2);
-      // (a coin tumbles end over end in the air, edge-on half the time as in 2D, and lands flat, face up to the camera)
-      if (coin) v.root.rotation.set(l.z > 0 ? l.rot || 0 : 0, l.seed * TAU, 0);
-      else v.root.rotation.set(l.z > 0 ? (l.rot || 0) : 0, l.seed * TAU, 0);
-      if (l.z <= 0 && ((t * 0.6 + l.seed * 7) % 3.5) < 0.12) glow.add(l.x, 1.6, l.y, '#fff8d0', 1, 2.2);
-    }
-  }
-
-  const BOLT_C = { frost: PAL.frost, shadow: PAL.shadow, arrow: PAL.arrow, fireball: PAL.fireball, spit: '#9ae03a', ghost: PAL.ghost };
-  function syncBolts(g) {
-    for (const o of g.bolts) {
-      count('bolt');
-      const c = BOLT_C[o.kind] || PAL[o.kind] || '#ffffff';
-      const l = Math.hypot(o.vx || 0, o.vy || 0) || 1, ux = (o.vx || 0) / l, uy = (o.vy || 0) / l;
-      const h = 4.5;
-      if (o.kind === 'arrow') {
-        const v = view(o, 'arrow', () => {
-          const rec = models.props.arrow;
-          if (rec) return fromModel(rec, {}, null);
-          const root = new THREE.Group();
-          part(root, box(), new THREE.MeshBasicMaterial({ color: '#8a5a36' }), [0, 0, 0], [3.2, 0.18, 0.18]);
-          part(root, cone(), new THREE.MeshBasicMaterial({ color: '#c8ccd4' }), [1.7, 0, 0], [0.3, 0.6, 0.3], [0, 0, -Math.PI / 2]);
-          part(root, box(), new THREE.MeshBasicMaterial({ color: '#e8e0cc' }), [-1.5, 0, 0], [0.7, 0.05, 0.6]);
-          return { root, mats: [] };
+    // the ground: one plane under the whole map and well beyond it, painted by the module's shader block
+    {
+      const spec = safe(L3, 'ground', m, ctx) || safe(level3dFor('generic'), 'ground', m, ctx);
+      let mat;
+      if (spec?.isMaterial) mat = spec;
+      else {
+        const P = { ...PALETTE0, ...(L3.palette || {}) };
+        mat = toon({ color: col('#ffffff') });
+        patchWorld(mat, {
+          // (programKey: for a shader text shared by several levels, so it is compiled once for all of them)
+          key: (spec?.programKey || 'ground-' + L3.id + '-' + (spec?.key || '')) + (spec?.fade === false ? '-nofade' : ''),
+          uniforms: { ...(spec?.uniforms || {}), uEgMap: { value: new THREE.Vector4(m.w, m.h, e.wrapW ? 0 : 1, e.wrapH ? 0 : 1) }, uEgBeyond: { value: col(P.beyond) } },
+          vertexHead: spec?.vertexHead, vertexBegin: spec?.vertexBegin, light: spec?.light,
+          fragmentHead: `uniform vec4 uEgMap; uniform vec3 uEgBeyond;\n${spec?.fragmentHead || ''}`,
+          color: /* glsl */`{
+            vec2 p = vEgWorld.xz;
+            vec3 c = diffuseColor.rgb;
+            ${spec?.color || ''}
+            // past the map the ground sinks into forest floor (not along an axis that wraps: there is no edge).
+            // A block that paints its own country past the edges returns fade: false.
+            ${spec?.fade === false ? '' : `float egOut = max(uEgMap.z > 0.5 ? max(-p.x - 4.0, p.x - uEgMap.x - 4.0) : -1e4, uEgMap.w > 0.5 ? max(-p.y - 4.0, p.y - uEgMap.y - 4.0) : -1e4);
+            c = mix(c, uEgBeyond, smoothstep(0.0, 70.0, egOut) * 0.85);`}
+            diffuseColor.rgb = c;
+          }`,
         });
-        v.root.position.set(o.x, h, o.y + 3);
-        v.root.rotation.set(0, -Math.atan2(uy, ux), 0);
+      }
+      const ground = e.ground = new THREE.Mesh(new THREE.PlaneGeometry(m.w + 3200, m.h + 2600, 1, 1), mat);
+      ground.rotation.x = -Math.PI / 2; ground.position.set(m.w / 2, 0, m.h / 2);
+      ground.receiveShadow = true; ground.frustumCulled = false;
+      group.add(ground);
+    }
+
+    safe(L3, 'decorate', m, ctx);
+    safe(L3, 'grass', m, ctx);
+
+    // ---- flush: every placement into an InstancedMesh per chunk and per mesh of its model, each with its own
+    // bounds, so the renderer's frustum test drops whole chunks that are off screen (and out of the shadow box)
+    const chunks = new Map();
+    const chunkOf = (x, y) => {
+      const k = Math.floor(x / CH + 0.5) + ',' + Math.floor(y / CH + 0.5);   // (chunk 0,0 is centred on the origin)
+      let c = chunks.get(k);
+      if (!c) { c = new THREE.Group(); c.name = 'chunk ' + k; chunks.set(k, c); tile.add(c); }
+      return c;
+    };
+    const wrapT = t => (e.wrapW || e.wrapH) ? { ...t, x: e.wrapW ? mod(t.x, e.wrapW) : t.x, y: e.wrapH ? mod(t.y, e.wrapH) : t.y } : t;
+    const bucket = list => {
+      const by = new Map();
+      for (const t0 of list) { const t = wrapT(t0), c = chunkOf(t.x, t.y); let l = by.get(c); if (!l) by.set(c, l = []); l.push(t); }
+      return by;
+    };
+    const missing = new Set();
+    let flats = 0, pieces = 0;
+    for (const b of batches.values()) {
+      const root = sceneryModel(b.name, b.o.ph);
+      if (!root) { missing.add(b.name); continue; }
+      const gk = b.o.group || b;
+      let remap = groupMap.get(gk);
+      if (!remap) groupMap.set(gk, remap = new Map());
+      const mapMat = src => {
+        if (!b.o.material) return src;
+        let mt = remap.get(src);
+        if (!mt) {
+          remap.set(src, mt = b.o.material(src) || src);
+          if (b.o.group) { let l = groupMats.get(b.o.group); if (!l) groupMats.set(b.o.group, l = []); l.push(mt); }
+        }
+        return mt;
+      };
+      // (a thing that lies flat on the ground, a flower bed, a flagstone, a rug of leaves, throws no shadow worth a
+      // second draw: under FLAT px tall at its biggest, it does not go in the shadow pass)
+      let casts = b.o.shadows !== false;
+      if (casts) {
+        let top = flatOf.get(root);
+        if (top === undefined) { _box.setFromObject(root); flatOf.set(root, top = _box.isEmpty() ? 0 : _box.max.y); }
+        let k = 0;
+        for (const t of b.list) k = Math.max(k, t.sy ?? t.s ?? 1);
+        if (top * k < FLAT) { casts = false; flats++; }
+      }
+      const drawn = b.o.material ? root : bakedScenery(root);
+      const each = modelTris(drawn);
+      for (const [chunk, whole] of bucket(b.list)) for (const list of splitList(whole, each)) {
+        pieces++;
+        const g3 = instanceModel(drawn, list, { shadows: casts });
+        const ims = [...g3.children];
+        for (const im of ims) {
+          if (b.o.material) im.material = Array.isArray(im.material) ? im.material.map(mapMat) : mapMat(im.material);
+          if (b.o.outline) {
+            const ol = new THREE.InstancedMesh(im.geometry, b.o.outline, im.count);
+            ol.instanceMatrix = im.instanceMatrix; ol.boundingSphere = im.boundingSphere;
+            ol.userData.outline = true; ol.castShadow = false; ol.receiveShadow = false;
+            g3.add(ol);
+          }
+        }
+        chunk.add(g3);
+      }
+    }
+    // (a level shown before its files have landed is built again when they do: nothing to report yet)
+    if (missing.size && filesReady(L3.assets || [])) console.warn(`[endgame3d] levels3d/${L3.id}.js placed models that are not loaded (nothing drawn for them):`, [...missing].join(', '));
+    // grass: the env tufts (three shapes, by turns), bent by the wind; a five-blade stand-in without env.glb
+    if (tufts.length) {
+      tufts.forEach((t, i) => { t.i = i; });
+      for (const [chunk, whole] of bucket(tufts)) for (const list0 of splitList(whole, 67)) {
+        // (in a scattered order, so drawing only the first n of a batch thins the grass evenly: see thinGrass)
+        const list = list0.map(t => [hash(Math.round(t.x * 7.3) + 11, Math.round(t.y * 5.1) + 3), t]).sort((a, b) => a[0] - b[0]).map(p => p[1]);
+        if (!models.env.grass_tuft_1) {
+          const im = new THREE.InstancedMesh(tuftGeo ||= grassGeo(), tuftMat ||= grassMaterial(), list.length);
+          const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+          list.forEach((t, i) => { q.setFromAxisAngle(up, t.rot); m4.compose(new THREE.Vector3(t.x, 0, t.y), q, new THREE.Vector3(t.s, t.s, t.s)); im.setMatrixAt(i, m4); });
+          im.receiveShadow = true;
+          im.userData = { full: list.length };
+          chunk.add(im);
+          continue;
+        }
+        for (let v = 1; v <= 3; v++) {
+          const rec = models.env['grass_tuft_' + v];
+          const sub = rec && list.filter(t => t.i % 3 === v - 1);
+          if (!sub?.length) continue;
+          const g3 = instanceModel(rec.scene, sub, { shadows: false });
+          g3.traverse(o => { if (o.isMesh) { if (!swayed.has(o.material)) swayed.set(o.material, sway(cloneMat(o.material), 2.2)); o.material = swayed.get(o.material); o.userData = { full: o.count }; } });
+          chunk.add(g3);
+        }
+      }
+    }
+    e.counts = { chunks: chunks.size, batches: batches.size, placed: [...batches.values()].reduce((n, b) => n + b.list.length, 0), tufts: tufts.length, flat: flats, pieces, buildMs: Math.round(performance.now() - t0) };
+    thinGrass(e);
+    levelsG.add(group);
+    return e;
+  }
+  // the share of the scattered grass that is drawn at the tier in force (of what this build scattered)
+  function thinGrass(e) {
+    const k = Math.min(1, Q.T.grass / GRASS_BUILT);
+    e.group.traverse(o => { if (o.isInstancedMesh && o.userData.full) o.count = Math.max(1, Math.ceil(o.userData.full * k)); });
+  }
+
+  // a second (third…) drawing of the chunked scenery for a wrapping map: the same instance buffers at another lap
+  function cloneTile(node) {
+    let c;
+    if (node.isInstancedMesh) {
+      c = new THREE.InstancedMesh(node.geometry, node.material, 1);
+      c.instanceMatrix = node.instanceMatrix; c.instanceColor = node.instanceColor; c.count = node.count;
+      if (!node.boundingSphere) node.computeBoundingSphere();
+      c.boundingSphere = node.boundingSphere; c.boundingBox = node.boundingBox;
+    } else if (node.isMesh) c = new THREE.Mesh(node.geometry, node.material);
+    else c = new THREE.Group();
+    c.name = node.name; c.position.copy(node.position); c.quaternion.copy(node.quaternion); c.scale.copy(node.scale);
+    c.castShadow = node.castShadow; c.receiveShadow = node.receiveShadow; c.frustumCulled = node.frustumCulled;
+    c.renderOrder = node.renderOrder; c.visible = node.visible; c.userData = node.userData;
+    for (const ch of node.children) c.add(cloneTile(ch));
+    return c;
+  }
+  // puts the level under the camera: the ground follows along a wrapping axis, the scenery is drawn at every lap the
+  // camera can see
+  function placeLevel(e, cam, seen) {
+    e.ground.position.set(e.wrapW ? cam.x : e.m.w / 2, 0, e.wrapH ? cam.z : e.m.h / 2);
+    if (!e.wrapW && !e.wrapH) return;
+    const pad = 80;
+    const range = (a, b, wrap, at) => {
+      if (!wrap) return [0, 0];
+      // (never more than three laps an axis, the ones round the camera)
+      const kc = Math.floor(at / wrap);
+      return [Math.max(Math.floor((a - pad) / wrap), kc - 1), Math.min(Math.floor((b + pad) / wrap), kc + 1)];
+    };
+    const [x0, x1] = range(seen.x0, seen.x1, e.wrapW, cam.x), [y0, y1] = range(seen.y0, seen.y1, e.wrapH, cam.z);
+    let n = 0;
+    for (let ky = y0; ky <= y1; ky++) for (let kx = x0; kx <= x1; kx++) {
+      if (!e.tiles[n]) { e.tiles[n] = cloneTile(e.tile); e.group.add(e.tiles[n]); }
+      const tl = e.tiles[n++];
+      tl.visible = true; tl.position.set(kx * e.wrapW, 0, ky * e.wrapH);
+    }
+    for (let i = n; i < e.tiles.length; i++) e.tiles[i].visible = false;
+  }
+
+  // ---------------------------------------------------------------------------------------------- frozen bodies
+
+  // A body is a skinned copy of its hero for as long as its death clip runs; after that it never moves again, and
+  // a raid leaves dozens. So the last frame of each class's death is baked once into a plain geometry (skinned on
+  // the CPU, eyes shut, colours drained as tintView's dead option would: vertex colours carry it all), and every
+  // body of that class that has finished falling is one instance of it: no skeleton, no mixer, one draw a class.
+  // corpsePose(cls, k) → { geo, dur } or null (no model, no death clip, or the shared hero.glb body).
+  //
+  // The same for the living who are doing nothing: a guard far from the fight, standing at his post in a crowd, is an
+  // instance of the first frame of his class's idle clip (corpsePose(cls, k, tint): in his own colours, eyes open)
+  // until he moves, is hit or the boss comes near (syncUnits). A garrison of a hundred is then ten draws.
+  const poses = new Map();
+  let corpseMat = null, stillMat = null;
+  function corpsePose(cls, k, alive = null) {
+    const pk = (alive ? 'still:' : '') + cls;
+    let e = poses.get(pk);
+    if (e && e.epoch === registry.epoch) return e.pose;
+    let pose = null;
+    try {
+      const rec = CLASS[cls]?.pet ? models.pet[cls] : cls === 'rider' ? models.rider : models.hero[cls];
+      const clip = alive ? 'idle' : 'death';
+      const inst = rec && instantiate(rec, alive ? { tint: alive } : { prefix: cls });
+      if (inst?.has(clip)) {
+        inst.play(clip, { loop: false, fade: 0 });
+        const dur = inst.cur.getClip().duration;
+        inst.cur.time = alive ? 0 : dur - 0.001; inst.mixer.update(0);
+        if (!alive) closeEyes(inst.scene);
+        inst.scene.scale.multiplyScalar(k);
+        inst.scene.updateMatrixWorld(true);
+        const geos = [], DEADEYE = new Set(['eye', 'eye_hi', 'glow', 'glint', 'sclera']), INK = col('#1a1410');
+        const p = new THREE.Vector3(), q = new THREE.Vector3(), acc = new THREE.Vector3(), nacc = new THREE.Vector3(), M = new THREE.Matrix4(), X = new THREE.Matrix4();
+        inst.scene.traverse(o => {
+          if (!o.isSkinnedMesh || o.userData.outline || !o.visible) return;
+          o.skeleton.update();
+          const src = o.geometry, sp = src.attributes.position, sn = src.attributes.normal, sc = src.attributes.color, si = src.attributes.skinIndex, sw = src.attributes.skinWeight;
+          const n = sp.count, bm = o.skeleton.boneMatrices;
+          X.multiplyMatrices(o.matrixWorld, o.bindMatrixInverse);
+          const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), colr = new Float32Array(n * 3).fill(1);
+          // each vertex's material colour, drained as a body's is
+          const mats = Array.isArray(o.material) ? o.material : [o.material];
+          const idx = src.index ? src.index.array : null, cnt = idx ? idx.length : n;
+          const groups = src.groups.length ? src.groups : [{ start: 0, count: cnt, materialIndex: 0 }];
+          for (const gr of groups) {
+            const m = mats[gr.materialIndex] || mats[0], role = m.userData.role, c = m.color.clone();
+            if (role !== 'body' && !alive) { if (DEADEYE.has(role)) c.copy(INK); else deadColor(c); }
+            for (let j = gr.start; j < Math.min(cnt, gr.start + gr.count); j++) { const v = idx ? idx[j] : j; colr[v * 3] = c.r; colr[v * 3 + 1] = c.g; colr[v * 3 + 2] = c.b; }
+          }
+          for (let i = 0; i < n; i++) {
+            p.fromBufferAttribute(sp, i).applyMatrix4(o.bindMatrix); q.fromBufferAttribute(sn, i).transformDirection(o.bindMatrix);
+            acc.set(0, 0, 0); nacc.set(0, 0, 0);
+            for (let j = 0; j < 4; j++) {
+              const w = sw.getComponent(i, j);
+              if (!w) continue;
+              M.fromArray(bm, si.getComponent(i, j) * 16);
+              acc.addScaledVector(_v3.copy(p).applyMatrix4(M), w); nacc.addScaledVector(_v3.copy(q).transformDirection(M), w);
+            }
+            acc.applyMatrix4(X); nacc.transformDirection(X);
+            pos[i * 3] = acc.x; pos[i * 3 + 1] = acc.y; pos[i * 3 + 2] = acc.z;
+            nor[i * 3] = nacc.x; nor[i * 3 + 1] = nacc.y; nor[i * 3 + 2] = nacc.z;
+            if (sc) { colr[i * 3] *= sc.getX(i); colr[i * 3 + 1] *= sc.getY(i); colr[i * 3 + 2] *= sc.getZ(i); }
+          }
+          const g = new THREE.BufferGeometry();
+          g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+          g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+          g.setAttribute('color', new THREE.BufferAttribute(colr, 3));
+          g.setIndex(idx ? Array.from(idx) : Array.from({ length: n }, (_, i) => i));
+          geos.push(g);
+        });
+        const geo = geos.length > 1 ? mergeGeometries(geos, false) : geos[0];
+        if (geo) pose = { geo, dur };
+      }
+    } catch (e2) { console.warn('[endgame3d] could not freeze the body of', cls, e2?.message || e2); pose = null; }
+    poses.set(pk, { epoch: registry.epoch, pose });
+    return pose;
+  }
+  const stillMaterial = () => stillMat ||= toon({ color: col('#ffffff'), vertexColors: true, side: THREE.DoubleSide });
+  // (bodies are a little see-through, as the skinned ones are; iAlpha is each one's own fade)
+  function corpseMaterial() {
+    // (forceSinglePass: a see-through two-sided material is otherwise drawn twice, backs then fronts)
+    return corpseMat ||= patchWorld(toon({ color: col('#ffffff'), vertexColors: true, side: THREE.DoubleSide, transparent: true, forceSinglePass: true }), {
+      key: '-corpse', vertexHead: 'attribute float iAlpha; varying float vIA;', vertexBegin: 'vIA = iAlpha;', fragmentHead: 'varying float vIA;', color: 'diffuseColor.a *= vIA;',
+    });
+  }
+
+  // ---------------------------------------------------------------------------------------------- game states
+
+  // Everything the renderer keeps for one game (its views of units, its boss, its effects, its camera, which level
+  // it stands in) is a state, found by the game object. A few are kept; a new game takes the one least recently drawn.
+  const states = new WeakMap(), slots = [];
+  // views nobody is using, by kind, shared by all states: a new game's heroes are the last game's, re-dressed
+  const freeViews = new Map();
+  let freeEpoch = 0;
+  const freeOf = kind => { let l = freeViews.get(kind); if (!l) freeViews.set(kind, l = []); return l; };
+  let viewportH = 1;      // the height in device px of what is being drawn (the canvas, or a renderTo viewport)
+  // (fx3d sizes its points from renderer.domElement.height: it is given this stand-in, which answers for the viewport)
+  const fxRenderer = Object.create(renderer, { domElement: { get: () => ({ height: viewportH, width: renderer.domElement.width }) } });
+
+  function makeState() {
+    const root = new THREE.Group(); scene.add(root);
+    const camera = new THREE.PerspectiveCamera(FOV, 16 / 9, 5, 6000);
+    camera.layers.enable(1);   // (layer 1: the outlines of everyone but the boss; off at the lowest tier)
+    // layers: actors and effects (synced per frame)
+    const actors = new THREE.Group(); root.add(actors);
+    const effects = new THREE.Group(); root.add(effects);
+    const glow = glowPoints(2400); effects.add(glow.obj);
+    // every body's pool of blood in one instanced draw, each with its own alpha (there can be dozens of bodies)
+    const BLOOD_CAP = 256;
+    const bloodGeo = new THREE.PlaneGeometry(2, 2);
+    const bloodA = new THREE.InstancedBufferAttribute(new Float32Array(BLOOD_CAP), 1);
+    bloodA.setUsage(THREE.DynamicDrawUsage); bloodGeo.setAttribute('iAlpha', bloodA);
+    const bloodMat = new THREE.MeshBasicMaterial({ color: '#8f1e19', map: splatTexture(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+    bloodMat.customProgramCacheKey = () => 'eg-blood';
+    bloodMat.onBeforeCompile = sh => {
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float iAlpha; varying float vIA;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvIA = iAlpha;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vIA;')
+        .replace('#include <alphamap_fragment>', '#include <alphamap_fragment>\ndiffuseColor.a *= vIA;');
+    };
+    const bloods = new THREE.InstancedMesh(bloodGeo, bloodMat, BLOOD_CAP);
+    bloods.count = 0; bloods.frustumCulled = false; bloods.castShadow = bloods.receiveShadow = false;
+    bloods.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    effects.add(bloods);
+    const _bm = new THREE.Matrix4(), _bq = new THREE.Quaternion(), _be = new THREE.Euler(0, 0, 0, 'YXZ'), _bp = new THREE.Vector3(), _bs = new THREE.Vector3();
+    // a soft dark spot under everyone whose real shadow the crowd rule has taken away: all of them in one draw
+    const BLOB_CAP = 200;
+    const blobs = new THREE.InstancedMesh(geo('blobDisc', () => new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2)),
+      new THREE.MeshBasicMaterial({ color: '#10160c', map: blobTexture(), transparent: true, opacity: 0.42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }), BLOB_CAP);
+    blobs.count = 0; blobs.frustumCulled = false; blobs.castShadow = blobs.receiveShadow = false; blobs.renderOrder = 1;
+    blobs.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    effects.add(blobs);
+    let nBlob = 0;
+
+    // ---------------------------------------------------------------------------------------------- views of things
+
+    // a pool per kind of thing: obj → view, made on first sight, dropped when it leaves the state
+    const pools = new Map();
+    let frame = 0;
+    function view(obj, kind, make) {
+      let p = pools.get(kind);
+      if (!p) pools.set(kind, p = { map: new Map(), free: freeOf(kind) });
+      let v = p.map.get(obj);
+      if (!v) {
+        v = p.free.pop() || make();
+        v.fresh = true;
+        p.map.set(obj, v);
+        actors.add(v.root);
+      }
+      v.f = frame;
+      v.root.visible = true;
+      return v;
+    }
+    function sweep() {
+      for (const [, p] of pools) for (const [o, v] of p.map) if (v.f !== frame) { actors.remove(v.root); p.map.delete(o); v.st = null; if (p.free.length < 120) p.free.push(v); }
+    }
+    function clearViews() {
+      for (const [, p] of pools) for (const [, v] of p.map) actors.remove(v.root);
+      pools.clear();
+      boss.reset();
+    }
+
+    // a view built from a GLB record when the slot is filled, else from a placeholder (k: a size for the model)
+    function fromModel(rec, opts, fallback, k = 1) {
+      if (!rec) return fallback();
+      const inst = instantiate(rec, opts);
+      if (k !== 1) inst.scene.scale.multiplyScalar(k);
+      if (opts?.outline) inst.scene.traverse(o => { if (o.userData.outline) o.layers.set(1); });
+      const root = new THREE.Group(); root.add(inst.scene);
+      return { root, inst, mats: inst.mats, mouthTip: inst.mouth, k };
+    }
+    // Sizes against the 2D game's distances: melee heroes stand ~17 px from the boss's centre, so the heroes are drawn a
+    // little larger, so their silhouettes read from the game camera (and the boss a little smaller: boss3d.js BOSS_K)
+    const HERO_K = 1.15, CLIMB_K = 1.25;
+    const classTint = cls => ({ cloth_main: PAL[CLASS[cls]?.col] || '#ffffff' });
+    const makers = {
+      hero: cls => () => {
+        const rec = models.hero[cls] || models.heroBase;
+        return fromModel(rec, { outline: 0.12, tint: classTint(cls), only: rec === models.heroBase ? { others: HERO_CLASSES.filter(c => c !== cls) } : null }, () => heroPlaceholder(cls), HERO_K);
+      },
+      pet: cls => () => fromModel(models.pet[cls], { outline: 0.1, prefix: cls }, () => petPlaceholder(cls), HERO_K),
+      horse: () => () => fromModel(models.horse, { outline: 0.12 }, horsePlaceholder, HERO_K),
+      rider: () => () => fromModel(models.rider, { outline: 0.12 }, riderPlaceholder, HERO_K),
+      // a body: the hero's own model held on the last frame of its death clip (no outline: there can be dozens),
+      // or the placeholder lump; either way with a pool of blood under it
+      corpse: cls => () => {
+        const ph = corpsePlaceholder(cls);
+        const rec = CLASS[cls]?.pet ? models.pet[cls] : cls === 'rider' ? models.rider : models.hero[cls] || models.heroBase;
+        if (!rec) return ph;
+        const inst = instantiate(rec, { prefix: cls, only: rec === models.heroBase ? { others: HERO_CLASSES.filter(c => c !== cls) } : null });
+        if (!inst.has('death')) return ph;
+        inst.play('death', { loop: false, fade: 0 });
+        inst.mixer.update(0);
+        inst.scene.traverse(o => { if (o.isMesh) o.castShadow = false; });
+        closeEyes(inst.scene);
+        inst.scene.scale.multiplyScalar(HERO_K);
+        const root = new THREE.Group(), body = grp(root);
+        body.add(inst.scene);
+        return { root, body, mats: inst.mats, inst };
+      },
+    };
+
+    // flash white, scorch toward black, fade out: per-instance material state
+    const CHAR = col('#1a1410'), WHITE = col('#ffffff'), INK = col('#1a1410');
+    const _fc = new THREE.Color();
+    // (dead: the colour drains out of a body, 45% toward a dull earth brown and 40% less saturated, and its eyes and
+    // glows go to ink, so a pile of bodies never reads as a party napping)
+    const DEAD_EYES = new Set(['eye', 'eye_hi', 'glow', 'glint', 'sclera']);
+    function tintView(v, { flash = 0, char = 0, alpha = 1, tint = null, tintK = 0, glow = null, dead = false } = {}) {
+      const key = `${flash.toFixed(2)}|${char.toFixed(2)}|${alpha.toFixed(2)}|${tint}|${tintK.toFixed(2)}|${glow ? glow.c + glow.k.toFixed(2) : ''}|${dead}`;
+      if (v.tintKey === key) return;
+      v.tintKey = key;
+      for (const m of v.mats) {
+        const b = m.userData.base;
+        if (!b) continue;
+        m.color.copy(b.color);
+        // (in display space, where the eye judges it: in linear space a class colour would stay nearly as vivid. The
+        // merged 'body' of a hero is white: its vertex colours were drained by deadGeometry)
+        if (dead && m.userData.role !== 'body') {
+          if (DEAD_EYES.has(m.userData.role)) m.color.copy(INK);
+          else deadColor(m.color);
+        }
+        if (char > 0) m.color.lerp(CHAR, char);
+        if (tint && tintK > 0) m.color.lerp(col(tint), tintK);
+        // (a hit lights the body up in its own colour, times the vertex colours too, with only a little white added
+        // below: a dark coat or a class colour stays readable while it flashes, instead of going to a white blob)
+        if (flash > 0) m.color.multiplyScalar(1 + flash * 3);
+        if (m.emissive) {
+          m.emissive.copy(b.emissive || new THREE.Color(0));
+          if (dead) m.emissive.multiplyScalar(DEAD_EYES.has(m.userData.role) ? 0 : 0.15);
+          if (flash > 0) m.emissive.add(_fc.copy(WHITE).multiplyScalar(flash * 0.12));
+          else if (glow) m.emissive.lerp(col(glow.c), glow.k);
+        }
+        const tr = alpha < 0.999 || b.transparent;
+        if (m.transparent !== tr) { m.transparent = tr; m.needsUpdate = true; }
+        m.opacity = alpha * (b.opacity ?? 1);
+        m.depthWrite = alpha > 0.6;
+      }
+    }
+
+    // plays the hook's clip on a GLB view (see hooks for what `want` holds)
+    function animate(v, want, dt) {
+      const inst = v.inst;
+      if (!inst?.mixer || !want) return;
+      // a one-shot still playing (an attack's follow-through, a flinch) is not cut by idling or walking
+      if (want.soft && v.oneShot && inst.cur?.isRunning()) { inst.mixer.update(dt); return; }
+      const restart = want.key !== undefined && v.lastKey !== want.key;
+      if (want.key !== undefined) v.lastKey = want.key;
+      const loop = want.loop !== false;
+      inst.play(want.clip, { loop, speed: want.speed ?? 1, alt: want.alt || ['idle'], restart: restart && !loop, fade: want.fade ?? 0.15 });
+      const cur = inst.cur, dur = cur?.getClip().duration || 0;
+      v.oneShot = !loop;
+      if (restart && want.at && cur) cur.time = Math.min(want.at, dur - 0.001);
+      if (want.sync != null && cur) {
+        // the boss's abilities: the clip is pinned to the ability's own clock
+        // (the mixer still runs, so crossfades go on; then the clip is put back on the ability's clock)
+        inst.mixer.update(dt);
+        cur.time = Math.min(want.sync, dur - 0.001); cur.paused = false;
+        inst.mixer.update(0);
+        return;
+      }
+      inst.mixer.update(dt);
+    }
+
+    // speed (world px per second of game time) and an attack counter, kept on a view's state
+    function track(v, x, y, g, atk) {
+      const st = v.st ||= {};
+      if (st.gt == null) { st.gt = g.t; st.qx = x; st.qy = y; st.pace = 0; st.cycle = 0; st.atk = atk; }
+      const gdt = g.t - st.gt;
+      if (gdt > 0.0001) {
+        const far = Math.hypot(x - st.qx, y - st.qy), sp = far / gdt;
+        // (a jump of a whole lap on a wrapping map is not walking: the pace is left alone)
+        if (far < WRAP_JUMP) st.pace += (Math.min(sp, 400) - st.pace) * Math.min(1, gdt * 8);
+        st.gt = g.t; st.qx = x; st.qy = y;
+      }
+      // (an attack timer that jumps back up has just fired: the next swing is a new one)
+      if (atk != null) { if (atk > st.atk + 1e-4) st.cycle++; st.atk = atk; }
+      return st;
+    }
+
+    // a smoothed heading for things that only say which way they walk (2D heroes face left or right)
+    function heading(v, x, y, tx, ty, dt, rate = 10) {
+      const st = v.st ||= {};
+      if (st.yaw == null) { st.px = x; st.py = y; st.yaw = tx != null ? Math.atan2(ty - y, tx - x) : 0; }
+      const dx = x - st.px, dy = y - st.py;
+      let want = st.yaw;
+      // (…nor is it a turn: wrapping maps move everything by a lap now and then)
+      if (dx * dx + dy * dy > 0.0004 && dx * dx + dy * dy < WRAP_JUMP * WRAP_JUMP) want = Math.atan2(dy, dx);
+      else if (tx != null) want = Math.atan2(ty - y, tx - x);
+      st.yaw += angD(want, st.yaw) * Math.min(1, dt * rate);
+      st.px = x; st.py = y;
+      return st.yaw;
+    }
+
+    // ---------------------------------------------------------------------------------------------- per-frame sync
+
+    let telegraphV = null, roarRing = null, markerRing = null, beamV = null, curG = null;
+    const stats = {};
+    const count = k => { stats[k] = (stats[k] || 0) + 1; };
+    const tmp = new THREE.Vector3();
+    const boss = createBoss3D({ THREE, models, PAL, kit: KIT, actors, glow, count, hooks, fromModel, tintView, animate, track });
+
+    // A hero is three draws: body, outline, shadow. A garrison of a hundred (the Castle) is far over what the frame
+    // can carry, so: whoever stands outside what the camera sees is not drawn at all (nor animated); in a crowd (over
+    // LOD_CROWD on the map) those further than LOD_NEAR px from the boss lose their outline, and in a big crowd those
+    // further than LOD_FAR their cast shadow too (posted guards at 0.6 of both). Up close, where the fight is, nothing changes.
+    const LOD_CROWD = 36, LOD_BIG = 60, LOD_NEAR = 120, LOD_FAR = 190;
+    const _dist = new Float32Array(512);
+    function lod(v, outline, shadow) {
+      if (v.placeholder || !v.inst) return;
+      const key = (outline ? 1 : 0) + (shadow ? 2 : 0);
+      if ((v.lodKey ?? 3) === key) return;
+      v.lodKey = key;
+      v.inst.scene.traverse(o => { if (!o.isMesh) return; if (o.userData.outline) o.visible = outline; else o.castShadow = shadow; });
+    }
+    function syncUnits(g, dt, t) {
+      // (not on a map that wraps: there the rules may hold someone a lap away from where he is seen)
+      const b = g.boss, sn = g.map.wrapW || g.map.wrapH ? null : S.seen;
+      let crowd = 0;
+      for (const u of g.units) if (!u.gone) crowd++;
+      // (a lower tier applies the crowd rule to any party, at shorter distances; the lowest draws no hero outlines)
+      const T = Q.T, tight = T.crowd < 1;
+      nBlob = 0;
+      for (const B of stills.values()) B.n = 0;
+      // (and a budget, so a garrison costs no more than a raid: only the T.cast nearest the boss cast a real shadow
+      // and the T.ink nearest keep their outline; a 40-man raid is under both at 'low' and above)
+      let castR = 1e9, inkR = 1e9;
+      if (crowd > Math.min(T.cast, T.ink)) {
+        let n = 0;
+        for (const u of g.units) if (!u.gone && u.role !== 'rider' && n < _dist.length) _dist[n++] = Math.hypot(u.x - b.x, u.y - b.y);
+        const d = _dist.subarray(0, n).sort();
+        if (n > T.cast) castR = d[T.cast - 1] ?? 0;
+        if (n > T.ink) inkR = T.ink ? d[T.ink - 1] : -1;
+      }
+      for (const u of g.units) {
+        if (u.gone) continue;
+        if (u.role === 'rider') { syncRider(g, u, dt, t); continue; }
+        const pet = CLASS[u.cls]?.pet;
+        count(pet ? 'pet' : 'hero'); count((pet ? 'pet:' : 'hero:') + u.cls);
+        // (out of sight, with room for a shadow falling into the picture: no view is made or kept for it)
+        if (sn && sn.x1 > sn.x0 && (u.x < sn.x0 - 40 || u.x > sn.x1 + 40 || u.y < sn.y0 - 40 || u.y > sn.y1 + 40)) continue;
+        const dist = castR < 1e9 || inkR < 1e9 ? Math.hypot(u.x - b.x, u.y - b.y) : 0;
+        const far = crowd > LOD_CROWD || tight ? dist || Math.hypot(u.x - b.x, u.y - b.y) : 0;
+        // (a guard still at his post, standing in his rank, gives them up sooner than someone in the fight)
+        const post = (u.state === 'post' ? 0.6 : 1) * T.crowd;
+        // one of a crowd, at his post beyond where outlines are drawn, doing nothing: an instance of his class's idle
+        // pose (no view, no skeleton), turned to the boss as his view would be
+        if (!pet && u.state === 'post' && far >= LOD_NEAR * post && !u.moving && !(u.hit > 0) && !u.burn && !(u.encase > 0) && !(u.glow > 0) && !(u.cast > 0.3) && !u.inFire
+          && hooks.hero(u, g, IDLE_ST)?.clip === 'idle') {
+          const SB = stillBatch(u.cls);
+          if (SB && SB.n < STILL_CAP) {
+            _be.set(0, -Math.atan2(b.y - u.y, b.x - u.x), 0);
+            SB.mesh.setMatrixAt(SB.n++, _bm.compose(_bp.set(u.x, 0, u.y), _bq.setFromEuler(_be), _bs.set(1, 1, 1)));
+            if (nBlob < BLOB_CAP) blobs.setMatrixAt(nBlob++, _bm.makeScale(2.3, 1, 2.3).setPosition(u.x + 0.5, 0.07, u.y + 0.4));
+            continue;
+          }
+        }
+        const v = pet ? view(u, 'pet:' + u.cls, makers.pet(u.cls)) : view(u, 'hero:' + u.cls, makers.hero(u.cls));
+        const shade = !((crowd > LOD_BIG || tight) && far > LOD_FAR * post) && dist <= castR;
+        lod(v, T.outline > 0 && far < LOD_NEAR * post && dist <= inkR, shade);
+        if (!shade && nBlob < BLOB_CAP && !v.placeholder && !u.dead) { const r = pet ? 1.7 : 2.3; blobs.setMatrixAt(nBlob++, _bm.makeScale(r, 1, r).setPosition(u.x + 0.5, 0.07, u.y + 0.4)); }
+        const yaw = heading(v, u.x, u.y, b.x, b.y, dt);
+        const hop = u.dance ? Math.abs(Math.sin(u.dance * 22)) * 1.2 : 0;
+        v.root.position.set(u.x, hop, u.y);
+        v.root.rotation.set(0, -yaw, 0);
+        const st = v.st;
+        if (v.placeholder) {
+          const ph = (u.walk || 0) * 1.6, mv = u.moving ? 1 : 0, fast = u.fear > 0 || u.state === 'flee' ? 1.5 : 1;
+          v.legs.forEach((l, i) => { l.rotation.z = Math.sin(ph * fast + i * Math.PI) * 0.7 * mv; });
+          v.body.position.y = Math.abs(Math.sin(ph * fast)) * 0.35 * mv;
+          v.body.rotation.set(0, 0, mv ? -0.08 * fast : 0);
+          if (v.arm) {
+            const sw = u.swing > 0 ? Math.sin(clamp(u.swing / 0.25, 0, 1) * Math.PI) : 0;
+            v.arm.rotation.z = -sw * 1.6 + (u.role === 'ranged' && u.cast > 0.3 ? 0.9 : 0) + (u.role === 'healer' && (u.glow > 0 || u.cast > 0.3) ? 1.1 : 0);
+          }
+          if (u.stun > 0) v.body.rotation.x = Math.sin(t * 8) * 0.12;
+        } else {
+          const st = track(v, u.x, u.y, g, u.role === 'ranged' || u.role === 'healer' ? -u.cast : u.atk);
+          animate(v, (pet ? hooks.pet : hooks.hero)(u, g, st), dt);
+        }
+        const ch = u.burn ? Math.min(1, u.burn.t / 3.2) * 0.9 : 0;
+        tintView(v, { flash: u.hit > 0 && !ch ? 0.4 : 0, char: ch });
+        // (the imp's flame shows only while it throws, as in 2D)
+        if (!v.placeholder && u.cls === 'imp') for (const m of v.mats) if (m.userData.role === 'flame') m.visible = u.cast > 0.3;
+        // flames on the burning, stars round the stunned, a light over a healer at work, the cast in a caster's staff
+        const head = pet ? 5 : 7.6;
+        if (u.burn) for (let i = 0; i < 3; i++) { const f = t * 14 + u.id + i * 2.1; glow.add(u.x + Math.sin(f) * 0.9, head - 1 + (f % 1) * 3, u.y + Math.cos(f * 1.3) * 0.9, i % 2 ? PAL.fire3 : PAL.fire2, 0.9, 2.2); }
+        if (u.stun > 0) { const a = t * 6 + u.id; for (const s of [0, Math.PI]) glow.add(u.x + Math.cos(a + s) * 2.4, head + 1.2, u.y + Math.sin(a + s) * 2.4, PAL.gold, 1, 1.6); }
+        if (u.root > 0) for (const s of [-1, 0, 1]) glow.add(u.x + s, 0.4, u.y + 0.8, s ? '#ffffff' : PAL.ice1, 0.9, 1.4);
+        if (u.role === 'healer' && u.glow > 0) for (let i = 0; i < 3; i++) glow.add(u.x + (i - 1) * 1.2, head + 2 + (i === 1 ? 0.8 : 0), u.y, PAL.heal, 0.9, 1.6);
+        if (u.role === 'ranged' && u.cast > 0.3 && v.tip) {
+          v.root.updateMatrixWorld(true); v.tip.getWorldPosition(tmp);
+          glow.add(tmp.x, tmp.y, tmp.z, (Math.floor(t * 10) % 2) ? '#ffffff' : u.cls === 'mage' ? PAL.frost : PAL.shadow, 0.95, 2.4);
+        }
+        if (u.cls === 'imp' && u.cast > 0.3) glow.add(u.x + Math.cos(yaw), 2.8, u.y + Math.sin(yaw), (Math.floor(t * 10) % 2) ? PAL.fire3 : PAL.fire2, 1, 2);
+        if (u.inFire && u.fireOk) glow.add(u.x, head + 1.5, u.y, PAL.fire2, 0.8, 1.2);
+        if (u.encase > 0) glow.add(u.x, 3, u.y, PAL.ice1, 0.5, 9);
+      }
+      blobs.count = nBlob;
+      if (nBlob) blobs.instanceMatrix.needsUpdate = true;
+      for (const B of stills.values()) { B.mesh.count = B.n; if (B.n) B.mesh.instanceMatrix.needsUpdate = true; }
+    }
+
+    function syncRider(g, u, dt, t) {
+      const b = g.boss;
+      count('rider');
+      const hv = u.horse ? syncHorse(u.horse, u.horse.x, u.horse.y, u.horse.face, u.horse.walk, dt, t, u, u.mounted) : null;
+      const v = view(u, 'rider', makers.rider());
+      const real = !v.placeholder;
+      const st = track(v, u.x, u.y, g, u.state === 'climb' ? u.atk : null);
+      if (u.state === 'flung' && st.state !== 'flung') { st.flings = (st.flings || 0) + 1; st.flungYaw = Math.atan2(b.y - u.y, b.x - u.x); }
+      st.state = u.state;
+      let h = 0, yaw, pitch = 0, roll = 0, x = u.x, y = u.y, placed = false;
+      if (u.mounted) {
+        yaw = u.horse.face; h = real ? 4.81 : 5.6;
+        // (the real horse has a seat empty on its saddle: he sits in it and rides its bob and pitch)
+        const seat = hv?.inst?.scene.getObjectByName('seat');
+        if (real && seat) {
+          hv.root.updateMatrixWorld(true);
+          seat.getWorldPosition(v.root.position); seat.getWorldQuaternion(v.root.quaternion);
+          placed = true;
+        }
+      } else if (u.state === 'climb') {
+        // up in the fur, clinging on: crawling toward the weak spot, then facing the head to stab down into it
+        const dx = -4 - (u.lx ?? 0), dy = -(u.ly ?? 0), far = Math.hypot(dx, dy) > 1.3;
+        const want = far ? Math.atan2(dy, dx) : 0;
+        st.backYaw = st.backYaw == null ? want : st.backYaw + angD(want, st.backYaw) * Math.min(1, dt * 6);
+        if (real && boss.view()) {
+          boss.onBack(u.lx ?? 0, u.ly ?? 0, st.backYaw, 0.4, v.root.position, v.root.quaternion);
+          placed = true;
+        } else { h = boss.backTop() - 0.6 + (b.act?.kind === 'shake' ? Math.abs(Math.sin(t * 40)) * 1.2 : 0); yaw = b.face + Math.PI / 2 + Math.sin(t * 6) * 0.2; pitch = 0.5; }
+      } else if (u.state === 'flung' || u.state === 'stun') {
+        // (the fall clip tumbles him backwards and lays him down: he faces the boss that threw him)
+        yaw = real ? st.flungYaw ?? heading(v, u.x, u.y, b.x, b.y, dt) : heading(v, u.x, u.y, b.x, b.y, dt);
+        if (!real) { h = u.state === 'flung' ? Math.sin(Math.PI * (1 - Math.max(0, u.flungT) / 0.4)) * 9 + 0.6 : 0.6; roll = Math.PI / 2; }
+      } else yaw = heading(v, u.x, u.y, b.x, b.y, dt);
+      if (!placed) { v.root.position.set(x, h, y); v.root.rotation.set(roll, -yaw, pitch); }
+      if (v.placeholder) {
+        const ph = (u.walk || 0) * 1.6, mv = u.moving && !u.mounted ? 1 : 0;
+        v.legs.forEach((l, i) => { l.rotation.z = u.mounted ? -1.2 : Math.sin(ph + i * Math.PI) * 0.7 * mv; l.rotation.x = u.mounted ? (i ? 0.5 : -0.5) : 0; });
+        v.arm.rotation.z = u.stab > 0 ? -1.8 : u.swing > 0 ? -Math.sin(clamp(u.swing / 0.25, 0, 1) * Math.PI) * 1.6 : u.state === 'climb' ? 1.2 + Math.sin(t * 9) * 0.4 : 0;
       } else {
-        glow.add(o.x, h, o.y + 3, c, 1, o.kind === 'fireball' ? 3.2 : 2.6);
-        glow.add(o.x, h, o.y + 3, '#ffffff', 0.8, 1.1);
-        for (let i = 1; i < 4; i++) glow.add(o.x - ux * i * 1.3, h, o.y + 3 - uy * i * 1.3, c, 0.6 / i, 2.2 - i * 0.4);
+        st.horseSpeed = hv?.st?.speed;
+        animate(v, hooks.rider(u, g, st), dt);
+      }
+      // up in the fur he is the one thing to react to: a touch bigger, lifted off the fur, and lit warm so he stands
+      // out against the dark coat
+      const climbing = u.state === 'climb' && real;
+      if (v.inst) v.inst.scene.scale.setScalar(climbing ? CLIMB_K : v.k || 1);
+      if (climbing) v.root.position.y += 0.5;
+      tintView(v, { flash: u.hit > 0 ? 0.4 : 0, glow: climbing ? { c: '#fff3d6', k: 0.28 } : null });
+      const rp = v.root.position;
+      if (u.state === 'stun') { const a = t * 6; for (const s of [0, Math.PI]) glow.add(u.x + Math.cos(a + s) * 2.6, 3.2, u.y + Math.sin(a + s) * 2.6, PAL.gold, 1, 1.6); }
+      if (u.mounted && Math.floor(t * 3) % 4 === 0) glow.add(rp.x + Math.cos(u.horse.face) * 2, rp.y + 5, rp.z + Math.sin(u.horse.face) * 2, '#ffffff', 0.8, 1.4);
+      if (u.stab > 0) glow.add(rp.x, rp.y + 1, rp.z, PAL.sigil, 1, 3);
+    }
+
+    // a horse: the rider's (ridden or waiting for him), or a loose one bolting off after he fell
+    function syncHorse(key, x, y, face, walk, dt, t, owner, ridden) {
+      const v = view(key, 'horse', makers.horse());
+      count('horse');
+      const st = track(v, x, y, curG);
+      const moving = st.pace > 3;
+      st.speed = paced(st.pace, PACE.horse, 0.8, 2.5);
+      v.root.position.set(x, 0, y);
+      v.root.rotation.set(0, -face, 0);
+      if (v.placeholder) {
+        const ph = (walk || 0) / 1.6 * (TAU / 4);
+        v.legs.forEach((l, i) => { l.rotation.z = Math.sin(ph + (i < 2 ? 0 : Math.PI) + (i % 2) * 0.6) * 0.6 * (moving ? 1 : 0); });
+        v.body.position.y = moving ? Math.abs(Math.sin(ph)) * 0.6 : 0;
+        v.head.rotation.z = -0.7 + Math.sin(ph) * 0.08;
+      } else animate(v, hooks.horse({ moving, dead: false }, curG, st), dt);
+      tintView(v, { flash: owner?.hit > 0 && ridden ? 0.3 : 0 });
+      return v;
+    }
+
+    // the frozen bodies of this state: class → { mesh, alpha, n, pose } (see corpsePose)
+    const FROZEN_CAP = 96, frozen = new Map(), corpseRot = new WeakMap(), _fc2 = new THREE.Color();
+    function frozenBatch(cls) {
+      const pose = corpsePose(cls, HERO_K);
+      if (!pose) return null;
+      let B = frozen.get(cls);
+      if (B && B.pose !== pose) { effects.remove(B.mesh); B.mesh.geometry.dispose(); B.mesh.dispose(); B = null; }
+      if (!B) {
+        const geo = new THREE.BufferGeometry();
+        for (const k in pose.geo.attributes) geo.setAttribute(k, pose.geo.attributes[k]);
+        geo.setIndex(pose.geo.index);
+        const alpha = new THREE.InstancedBufferAttribute(new Float32Array(FROZEN_CAP).fill(1), 1);
+        alpha.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('iAlpha', alpha);
+        const mesh = new THREE.InstancedMesh(geo, corpseMaterial(), FROZEN_CAP);
+        mesh.count = 0; mesh.frustumCulled = false; mesh.castShadow = false; mesh.receiveShadow = true; mesh.name = 'bodies:' + cls;
+        mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        mesh.setColorAt(0, WHITE);
+        effects.add(mesh);
+        frozen.set(cls, B = { mesh, alpha, n: 0, pose });
+      }
+      return B;
+    }
+    // those standing still far from the fight: class → { mesh, n, pose } (a soft spot under each, as under anyone
+    // whose shadow the crowd rule has taken: a real one would put every one of them in the shadow pass again)
+    const STILL_CAP = 200, stills = new Map(), IDLE_ST = {};
+    function stillBatch(cls) {
+      const pose = corpsePose(cls, HERO_K, classTint(cls));
+      if (!pose) return null;
+      let B = stills.get(cls);
+      if (B && B.pose !== pose) { effects.remove(B.mesh); B.mesh.dispose(); B = null; }
+      if (!B) {
+        const mesh = new THREE.InstancedMesh(pose.geo, stillMaterial(), STILL_CAP);
+        mesh.count = 0; mesh.frustumCulled = false; mesh.castShadow = false; mesh.receiveShadow = true; mesh.name = 'still:' + cls;
+        mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        effects.add(mesh);
+        stills.set(cls, B = { mesh, n: 0, pose });
+      }
+      return B;
+    }
+    function syncCorpses(g) {
+      let nb = 0;
+      for (const B of frozen.values()) B.n = 0;
+      for (const c of g.corpses) {
+        if (c.critter) continue;
+        count('corpse');
+        const a = c.t > 30 ? Math.max(0, (40 - c.t) / 10) : 1;
+        // (it falls the way the living one was facing: away from the boss that killed it)
+        let rot = corpseRot.get(c);
+        if (rot === undefined) {
+          const was = pools.get((CLASS[c.cls]?.pet ? 'pet:' : c.cls === 'rider' ? '' : 'hero:') + c.cls)?.map.get(c.u)
+            || (c.cls === 'rider' ? pools.get('rider')?.map.get(c.u) : null);
+          rot = was?.st?.yaw != null ? -was.st.yaw : (c.fx || 1) > 0 ? 0 : Math.PI;
+          if (was?.st?.yaw == null) rot += (hash(Math.round(c.x), Math.round(c.y)) - 0.5) * 1.2;
+          corpseRot.set(c, rot);
+        }
+        // once it has finished falling it is an instance of its class's frozen pose: no skeleton, no view
+        const FB = frozenBatch(c.cls);
+        const still = FB && c.t >= FB.pose.dur && FB.n < FROZEN_CAP;
+        const v = still ? { rot } : view(c, 'corpse:' + c.cls, makers.corpse(c.cls));
+        if (still) {
+          const k = 0.9, i = FB.n++;
+          _be.set(0, rot, 0);
+          FB.mesh.setMatrixAt(i, _bm.compose(_bp.set(c.x, -0.3, c.y), _bq.setFromEuler(_be), _bs.set(k * (c.squish ? 1.45 : 1), k * (c.squish ? 0.35 : 1), k * (c.squish ? 1.45 : 1))));
+          FB.mesh.setColorAt(i, c.charred ? _fc2.setRGB(0.16, 0.15, 0.14) : WHITE);
+          FB.alpha.array[i] = Math.min(0.8, a * 0.95);
+        } else { v.fresh = false; v.rot = rot; }
+        // the death clip plays out on the corpse's own clock, then holds its last frame
+        if (v.inst?.cur) {
+          const dur = v.inst.cur.getClip().duration;
+          if (v.deathT !== Math.min(c.t, dur)) {
+            v.deathT = Math.min(c.t, dur);
+            v.inst.cur.time = Math.min(c.t, dur - 0.001); v.inst.cur.paused = false; v.inst.cur.enabled = true;
+            v.inst.mixer.update(0);
+          }
+        }
+        // (a body sinks a little into the grass and lies a little smaller than the living)
+        if (!still) {
+          v.root.position.set(c.x, -0.3, c.y);
+          v.root.rotation.set(0, v.rot, 0);
+          const k = 0.9;
+          v.body.scale.set(k * (c.squish ? 1.45 : 1), k * (c.squish ? 0.35 : 1), k * (c.squish ? 1.45 : 1));
+        }
+        // (2D: a ~7×3 pool under the squished, a small pool under anyone else; none under the charred. Here the pool
+        // spreads out from under the torso, wide enough to show round the body from the game camera)
+        if (!c.charred && a > 0 && nb < BLOOD_CAP) {
+          const small = CLASS[c.cls]?.pet || c.cls === 'pet';
+          _be.set(-Math.PI / 2, v.rot, 0);
+          const sz = c.squish ? 1 : small ? 0.5 : 1;
+          // (the death clip lays a hero on its back, feet toward +X, head toward -X: the pool sits under the chest)
+          const off = c.squish ? 0 : small ? -1.4 : -3.1;
+          _bm.compose(_bp.set(c.x + Math.cos(v.rot) * off, 0.06, c.y - Math.sin(v.rot) * off), _bq.setFromEuler(_be),
+            c.squish ? _bs.set(4.6, 2.6, 1) : _bs.set(4.6 * sz, 3.8 * sz, 1));
+          // (it spreads over the first second, as the 2D pool grows under the body)
+          const grow = Math.min(1, 0.35 + c.t * 0.9);
+          _bs.set(grow, grow, 1); _bm.scale(_bs);
+          bloods.setMatrixAt(nb, _bm); bloodA.array[nb] = (c.squish ? 0.85 : 0.75) * a; nb++;
+        }
+        if (!still) tintView(v, { char: c.charred ? 0.85 : 0, alpha: Math.min(0.8, a * 0.95), dead: true });
+      }
+      for (const B of frozen.values()) {
+        B.mesh.count = B.n;
+        if (B.n) { B.mesh.instanceMatrix.needsUpdate = true; B.mesh.instanceColor.needsUpdate = true; B.alpha.needsUpdate = true; }
+      }
+      bloods.count = nb;
+      if (nb) { bloods.instanceMatrix.needsUpdate = true; bloodA.needsUpdate = true; }
+    }
+
+    const ghostMat = new THREE.MeshBasicMaterial({ color: PAL.ghost, transparent: true, depthWrite: false });
+    function syncGhosts(g) {
+      for (const o of g.ghosts) {
+        const v = view(o, 'ghost', () => {
+          const root = new THREE.Group(), m = ghostMat.clone();
+          part(root, sphere(), m, [0, 2, 0], [1.2, 1.3, 1.2]).castShadow = false;
+          part(root, cone(), m, [0, 0.6, 0], [1.1, 2.2, 1.1], [Math.PI, 0, 0]).castShadow = false;
+          return { root, m, mats: [] };
+        });
+        count('ghost');
+        const y0 = o.y + 7 * o.t;
+        v.root.position.set(o.x + Math.sin(o.t * 4) * 1.2, 2 + 7 * o.t, y0);
+        v.m.opacity = (1 - o.t / 3.5) * 0.7;
       }
     }
-  }
 
-  function syncFires(g, t) {
-    for (const f of g.fires) {
-      count('fire');
-      const v = view(f, 'fire', () => {
-        const root = new THREE.Group();
-        const m = fireMat();
-        const disc = new THREE.Mesh(geo('discHi', () => new THREE.CircleGeometry(1, 32)), m);
-        disc.rotation.x = Math.PI / 2; disc.position.y = 0.15; root.add(disc);
-        const tongues = [];
-        for (let i = 0; i < 4; i++) {
-          const tm = new THREE.MeshBasicMaterial({ color: i % 2 ? PAL.fire2 : PAL.fire1, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
-          const tg = part(root, cone(), tm, [0, 0, 0], 1); tg.castShadow = false; tongues.push(tg);
+    const LOOT_C = { m: '#c9ccd4', d: '#6d7280', g: '#ffd75a', w: '#8a5a32', l: '#6b4528', r: '#b8332a' };
+    function lootPlaceholder(kind) {
+      const { mats, M } = matKit();
+      const root = new THREE.Group(), body = grp(root);
+      const m = M(LOOT_C.m), g = M(LOOT_C.g, { emissive: col('#4a3a00') }), w = M(LOOT_C.w), l = M(LOOT_C.l), r = M(LOOT_C.r), d = M(LOOT_C.d);
+      switch (kind) {
+        case 'coin': part(body, cyl(), g, [0, 0, 0], [0.75, 0.2, 0.75]); break;
+        case 'sword': part(body, box(), m, [0, 0, 1.2], [0.25, 0.12, 3]); part(body, box(), g, [0, 0, -0.4], [1.4, 0.2, 0.25]); part(body, box(), w, [0, 0, -1.1], [0.3, 0.3, 1]); break;
+        case 'axe': part(body, cyl(), w, [0, 0, 0], [0.18, 3.2, 0.18], [Math.PI / 2, 0, 0]); part(body, box(), m, [0.6, 0, 1.2], [1.2, 0.2, 1]); break;
+        case 'helm': part(body, sphere(), m, [0, 0, 0], [1.1, 0.9, 1.1]); part(body, box(), d, [0, -0.1, 0.9], [0.9, 0.2, 0.2]); break;
+        case 'shield': part(body, cyl(), r, [0, 0, 0], [1.3, 0.25, 1.3]); part(body, sphere(), g, [0, 0.15, 0], 0.4); break;
+        case 'chest': part(body, box(), m, [0, 0, 0], [1.8, 0.8, 1.4]); part(body, box(), d, [0, 0.45, 0], [1.4, 0.1, 1]); break;
+        case 'staff': part(body, cyl(), w, [0, 0, 0], [0.16, 4, 0.16], [Math.PI / 2, 0, 0.3]); part(body, sphere(), g, [0.6, 0, 2], 0.45); break;
+        case 'boots': for (const s of [-1, 1]) { part(body, box(), l, [s * 0.6, 0.4, 0], [0.5, 0.9, 0.6]); part(body, box(), l, [s * 0.6, 0, 0.35], [0.5, 0.35, 1]); } break;
+        default: part(body, box(), g, [0, 0, 0], 0.8);
+      }
+      return { root, body, mats, placeholder: true };
+    }
+    function syncLoot(g, t) {
+      for (const l of g.loot || []) {
+        const rec = models.props[l.kind];
+        const v = view(l, 'loot:' + l.kind, () => rec ? fromModel(rec, {}, null) : lootPlaceholder(l.kind));
+        count('loot');
+        const coin = l.kind === 'coin';
+        // (coins are drawn 1.6x and lit from within, so the spray reads as gold against the meadow's yellow flowers)
+        if (coin && !v.goldLit) {
+          v.goldLit = true; v.root.scale.setScalar(1.6);
+          const lit = mt => { if (!mt?.emissive) return; mt.emissive.set('#7a5a00'); if (mt.userData.base) mt.userData.base.emissive = mt.emissive.clone(); };
+          for (const mt of v.mats || []) lit(mt);
+          v.root.traverse(o => { if (o.isMesh) lit(o.material); });
         }
-        return { root, m, disc, tongues, mats: [] };
-      });
-      const fade = f.t < 0.25 ? f.t / 0.25 : f.t > f.life - 1.2 ? Math.max(0, (f.life - f.t) / 1.2) : 1;
-      if (v.fresh) { v.fresh = false; v.m.uniforms.uSeed.value = Math.random() * 50; }
-      v.root.position.set(f.x, 0, f.y);
-      v.disc.scale.setScalar(f.r);
-      v.m.uniforms.uFade.value = fade;
-      v.tongues.forEach((tg, i) => {
-        const a = i * 1.9 + f.x, r = f.r * (0.15 + 0.4 * ((i * 0.37) % 1)), fl = 0.7 + 0.3 * Math.sin(t * 13 + i * 2.3 + f.y);
-        tg.position.set(Math.cos(a) * r, f.r * 0.45 * fl * fade, Math.sin(a) * r);
-        tg.scale.set(f.r * 0.22, f.r * 0.9 * fl * fade + 0.01, f.r * 0.22);
-        tg.material.opacity = 0.35 * fade;
-      });
-      if (Math.random() < 0.3 * fade) glow.add(f.x + (Math.random() - 0.5) * f.r, 1 + Math.random() * f.r, f.y + (Math.random() - 0.5) * f.r, PAL.ember, 0.9, 1.2);
+        v.root.position.set(l.x, l.z > 0 ? l.z + (coin ? 1.2 : 0.3) : coin ? 0.2 : 0.3, l.y);
+        if (l.z > 0) glow.add(l.x, l.z + 1.4, l.y, coin ? '#ffe27a' : '#fff4c8', coin ? 0.55 : 0.4, coin ? 2.6 : 3.2);
+        // (a coin tumbles end over end in the air, edge-on half the time as in 2D, and lands flat, face up to the camera)
+        if (coin) v.root.rotation.set(l.z > 0 ? l.rot || 0 : 0, l.seed * TAU, 0);
+        else v.root.rotation.set(l.z > 0 ? (l.rot || 0) : 0, l.seed * TAU, 0);
+        if (l.z <= 0 && ((t * 0.6 + l.seed * 7) % 3.5) < 0.12) glow.add(l.x, 1.6, l.y, '#fff8d0', 1, 2.2);
+      }
     }
-  }
 
-  const RING_COLS = { dust: [PAL.dust, PAL.dirt3, 0.9, 0.5], poison: ['#9ae03a', '#4a8a1a', 0.8, 0.5], ice: ['#ffffff', PAL.ice0, 0.9, 0.6] };
-  function syncRings(g) {
-    for (const r of g.rings) {
-      if (r.col === 'slash') { syncSlash(r); continue; }
-      count('ring');
-      const v = view(r, 'ring', () => {
-        const root = new THREE.Group(), rings = [];
-        for (let i = 0; i < 2; i++) {
-          const m = new THREE.Mesh(geo('ringGeo', () => new THREE.RingGeometry(0.93, 1, 72)), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }));
-          m.rotation.x = Math.PI / 2; m.position.y = 0.3 + i * 0.05; root.add(m); rings.push(m);
+    const BOLT_C = { frost: PAL.frost, shadow: PAL.shadow, arrow: PAL.arrow, fireball: PAL.fireball, spit: '#9ae03a', ghost: PAL.ghost };
+    function syncBolts(g) {
+      for (const o of g.bolts) {
+        count('bolt');
+        const c = BOLT_C[o.kind] || PAL[o.kind] || '#ffffff';
+        const l = Math.hypot(o.vx || 0, o.vy || 0) || 1, ux = (o.vx || 0) / l, uy = (o.vy || 0) / l;
+        const h = 4.5;
+        if (o.kind === 'arrow') {
+          const v = view(o, 'arrow', () => {
+            const rec = models.props.arrow;
+            if (rec) return fromModel(rec, {}, null);
+            const root = new THREE.Group();
+            part(root, box(), new THREE.MeshBasicMaterial({ color: '#8a5a36' }), [0, 0, 0], [3.2, 0.18, 0.18]);
+            part(root, cone(), new THREE.MeshBasicMaterial({ color: '#c8ccd4' }), [1.7, 0, 0], [0.3, 0.6, 0.3], [0, 0, -Math.PI / 2]);
+            part(root, box(), new THREE.MeshBasicMaterial({ color: '#e8e0cc' }), [-1.5, 0, 0], [0.7, 0.05, 0.6]);
+            return { root, mats: [] };
+          });
+          v.root.position.set(o.x, h, o.y + 3);
+          v.root.rotation.set(0, -Math.atan2(uy, ux), 0);
+        } else {
+          glow.add(o.x, h, o.y + 3, c, 1, o.kind === 'fireball' ? 3.2 : 2.6);
+          glow.add(o.x, h, o.y + 3, '#ffffff', 0.8, 1.1);
+          for (let i = 1; i < 4; i++) glow.add(o.x - ux * i * 1.3, h, o.y + 3 - uy * i * 1.3, c, 0.6 / i, 2.2 - i * 0.4);
         }
-        return { root, rings, mats: [] };
-      });
-      const k = r.t / 0.45, rr = r.r + (r.max - r.r) * (1 - (1 - k) * (1 - k));
-      const [c0, c1, a0, a1] = RING_COLS[r.col] || [PAL.cream, PAL.cream, 0.8, 0.45];
-      v.root.position.set(r.x, 0, r.y);
-      v.rings[0].scale.setScalar(Math.max(0.1, rr)); v.rings[1].scale.setScalar(Math.max(0.1, rr * (r.col === 'ice' ? 0.85 : r.col === 'poison' ? 0.7 : r.col === 'dust' ? 0.8 : 0.7)));
-      v.rings[0].material.color.set(c0); v.rings[1].material.color.set(c1);
-      v.rings[0].material.opacity = Math.max(0, 1 - k) * a0; v.rings[1].material.opacity = Math.max(0, 1 - k) * a1;
-      // (a roar's ring stands up a little, like a shout)
-      v.rings.forEach((m, i) => { m.position.y = r.col === 'roar' || !r.col ? 2 + i * 1.5 : 0.3 + i * 0.05; });
+      }
     }
-  }
-  function syncSlash(r) {
-    count('slash');
-    const v = view(r, 'slash', () => {
-      const root = new THREE.Group(), arcs = [], m = slashMat();
-      for (let j = 0; j < 3; j++) { const a = new THREE.Mesh(new THREE.RingGeometry(1, 1.06, 48), m); a.rotation.x = Math.PI / 2; root.add(a); arcs.push(a); }
-      return { root, arcs, m, mats: [] };
-    });
-    const k = r.t / 0.18, far = r.big && r.reach ? r.reach : 0;
-    v.root.position.set(r.x, 6, r.y);
-    v.arcs.forEach((a, j) => {
-      const rad = far ? far * (0.55 + j * 0.2) : (r.big ? 16 : 17) + j * (r.big ? 5 : 4);
-      a.scale.setScalar(rad); a.position.y = -j * 1.1;
-    });
-    const u = v.m.uniforms;
-    u.uFace.value = r.face; u.uDir.value = r.flip ? -1 : 1; u.uSweep.value = r.big ? 2.2 : 1.9; u.uK.value = clamp(k, 0, 1);
-    u.uCol.value.set(k < 0.5 ? '#ffffff' : PAL.cream);
-  }
 
-  function syncTelegraph(g, t) {
-    const b = g.boss, a = b.act;
-    if (!telegraphV) {
-      const m = teleMat();
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m);
-      mesh.rotation.x = Math.PI / 2; mesh.renderOrder = 2;
-      const side = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), teleMat());
-      side.rotation.x = Math.PI / 2; side.renderOrder = 2;
-      telegraphV = { mesh, m, side };
-      effects.add(mesh, side);
-      roarRing = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 64), new THREE.MeshBasicMaterial({ color: PAL.cream, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide }));
-      roarRing.rotation.x = Math.PI / 2; effects.add(roarRing);
+    function syncFires(g, t) {
+      for (const f of g.fires) {
+        count('fire');
+        const v = view(f, 'fire', () => {
+          const root = new THREE.Group();
+          const m = fireMat();
+          const disc = new THREE.Mesh(geo('discHi', () => new THREE.CircleGeometry(1, 32)), m);
+          disc.rotation.x = Math.PI / 2; disc.position.y = 0.15; root.add(disc);
+          const tongues = [];
+          for (let i = 0; i < 4; i++) {
+            const tm = new THREE.MeshBasicMaterial({ color: i % 2 ? PAL.fire2 : PAL.fire1, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+            const tg = part(root, cone(), tm, [0, 0, 0], 1); tg.castShadow = false; tongues.push(tg);
+          }
+          return { root, m, disc, tongues, mats: [] };
+        });
+        const fade = f.t < 0.25 ? f.t / 0.25 : f.t > f.life - 1.2 ? Math.max(0, (f.life - f.t) / 1.2) : 1;
+        if (v.fresh) { v.fresh = false; v.m.uniforms.uSeed.value = Math.random() * 50; }
+        v.root.position.set(f.x, 0, f.y);
+        v.disc.scale.setScalar(f.r);
+        v.m.uniforms.uFade.value = fade;
+        v.tongues.forEach((tg, i) => {
+          const a = i * 1.9 + f.x, r = f.r * (0.15 + 0.4 * ((i * 0.37) % 1)), fl = 0.7 + 0.3 * Math.sin(t * 13 + i * 2.3 + f.y);
+          tg.position.set(Math.cos(a) * r, f.r * 0.45 * fl * fade, Math.sin(a) * r);
+          tg.scale.set(f.r * 0.22, f.r * 0.9 * fl * fade + 0.01, f.r * 0.22);
+          tg.material.opacity = 0.35 * fade;
+        });
+        if (Math.random() < 0.3 * fade) glow.add(f.x + (Math.random() - 0.5) * f.r, 1 + Math.random() * f.r, f.y + (Math.random() - 0.5) * f.r, PAL.ember, 0.9, 1.2);
+      }
     }
-    const T = telegraphV;
-    T.mesh.visible = false; T.side.visible = false; roarRing.visible = false;
-    if (!a || b.dead) return;
-    const k = a.kind, d = g.abil[k];
-    if (k === 'shake' || k === 'summon' || k === 'ice' || k === 'haste') return;
-    const blink = Math.floor(t * 10) % 2;
-    const set = (mesh, o) => { mesh.visible = true; mesh.position.set(b.x, 0.12, b.y); const R = o.R + 2; mesh.scale.set(R, R, 1); Object.entries(o.u).forEach(([n, val]) => { mesh.material.uniforms[n].value = val; }); };
-    if (k === 'roar') {
-      if (a.fired) return;
-      const rr = 6 + a.t / d.wind * 8;
-      roarRing.visible = true; roarRing.position.set(b.x, 0.3, b.y); roarRing.scale.setScalar(rr);
-      count('telegraph');
-      return;
+
+    const RING_COLS = { dust: [PAL.dust, PAL.dirt3, 0.9, 0.5], poison: ['#9ae03a', '#4a8a1a', 0.8, 0.5], ice: ['#ffffff', PAL.ice0, 0.9, 0.6] };
+    function syncRings(g) {
+      for (const r of g.rings) {
+        if (r.col === 'slash') { syncSlash(r); continue; }
+        count('ring');
+        const v = view(r, 'ring', () => {
+          const root = new THREE.Group(), rings = [];
+          for (let i = 0; i < 2; i++) {
+            const m = new THREE.Mesh(geo('ringGeo', () => new THREE.RingGeometry(0.93, 1, 72)), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+            m.rotation.x = Math.PI / 2; m.position.y = 0.3 + i * 0.05; root.add(m); rings.push(m);
+          }
+          return { root, rings, mats: [] };
+        });
+        const k = r.t / 0.45, rr = r.r + (r.max - r.r) * (1 - (1 - k) * (1 - k));
+        const [c0, c1, a0, a1] = RING_COLS[r.col] || [PAL.cream, PAL.cream, 0.8, 0.45];
+        v.root.position.set(r.x, 0, r.y);
+        v.rings[0].scale.setScalar(Math.max(0.1, rr)); v.rings[1].scale.setScalar(Math.max(0.1, rr * (r.col === 'ice' ? 0.85 : r.col === 'poison' ? 0.7 : r.col === 'dust' ? 0.8 : 0.7)));
+        v.rings[0].material.color.set(c0); v.rings[1].material.color.set(c1);
+        v.rings[0].material.opacity = Math.max(0, 1 - k) * a0; v.rings[1].material.opacity = Math.max(0, 1 - k) * a1;
+        // (a roar's ring stands up a little, like a shout)
+        v.rings.forEach((m, i) => { m.position.y = r.col === 'roar' || !r.col ? 2 + i * 1.5 : 0.3 + i * 0.05; });
+      }
     }
-    if (k === 'charge' || k === 'beam') {
-      if (a.fired) return;
-      const len = k === 'beam' ? beamEnd(g).len : d.range, prog = a.t / d.wind;
+    function syncSlash(r) {
+      count('slash');
+      const v = view(r, 'slash', () => {
+        const root = new THREE.Group(), arcs = [], m = slashMat();
+        for (let j = 0; j < 3; j++) { const a = new THREE.Mesh(new THREE.RingGeometry(1, 1.06, 48), m); a.rotation.x = Math.PI / 2; root.add(a); arcs.push(a); }
+        return { root, arcs, m, mats: [] };
+      });
+      const k = r.t / 0.18, far = r.big && r.reach ? r.reach : 0;
+      v.root.position.set(r.x, 6, r.y);
+      v.arcs.forEach((a, j) => {
+        const rad = far ? far * (0.55 + j * 0.2) : (r.big ? 16 : 17) + j * (r.big ? 5 : 4);
+        a.scale.setScalar(rad); a.position.y = -j * 1.1;
+      });
+      const u = v.m.uniforms;
+      u.uFace.value = r.face; u.uDir.value = r.flip ? -1 : 1; u.uSweep.value = r.big ? 2.2 : 1.9; u.uK.value = clamp(k, 0, 1);
+      u.uCol.value.set(k < 0.5 ? '#ffffff' : PAL.cream);
+    }
+
+    function syncTelegraph(g, t) {
+      const b = g.boss, a = b.act;
+      if (!telegraphV) {
+        const m = teleMat();
+        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m);
+        mesh.rotation.x = Math.PI / 2; mesh.renderOrder = 2;
+        const side = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), teleMat());
+        side.rotation.x = Math.PI / 2; side.renderOrder = 2;
+        telegraphV = { mesh, m, side };
+        effects.add(mesh, side);
+        roarRing = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 64), new THREE.MeshBasicMaterial({ color: PAL.cream, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide }));
+        roarRing.rotation.x = Math.PI / 2; effects.add(roarRing);
+      }
+      const T = telegraphV;
+      T.mesh.visible = false; T.side.visible = false; roarRing.visible = false;
+      if (!a || b.dead) return;
+      const k = a.kind, d = g.abil[k];
+      if (k === 'shake' || k === 'summon' || k === 'ice' || k === 'haste') return;
+      const blink = Math.floor(t * 10) % 2;
+      const set = (mesh, o) => { mesh.visible = true; mesh.position.set(b.x, 0.12, b.y); const R = o.R + 2; mesh.scale.set(R, R, 1); Object.entries(o.u).forEach(([n, val]) => { mesh.material.uniforms[n].value = val; }); };
+      if (k === 'roar') {
+        if (a.fired) return;
+        const rr = 6 + a.t / d.wind * 8;
+        roarRing.visible = true; roarRing.position.set(b.x, 0.3, b.y); roarRing.scale.setScalar(rr);
+        count('telegraph');
+        return;
+      }
+      if (k === 'charge' || k === 'beam') {
+        if (a.fired) return;
+        const len = k === 'beam' ? beamEnd(g).len : d.range, prog = a.t / d.wind;
+        const fast = prog > 0.6 ? Math.floor(t * 24) % 2 : blink;
+        set(T.mesh, { R: len + 4, u: { uR: len, uLane: 1, uWidth: d.width, uFace: b.face, uProg: prog, uBlink: fast, uDim: 1, uChannel: 0 } });
+        if (k === 'beam' && d.side) set(T.side, { R: len + 4, u: { uR: len, uLane: 1, uWidth: d.width * 3, uFace: b.face, uProg: prog, uBlink: fast, uDim: 0.5, uChannel: 0 } });
+        count('telegraph');
+        return;
+      }
+      if (a.fired && k !== 'breath') return;
+      const prog = a.fired ? 1 : a.t / d.wind;
       const fast = prog > 0.6 ? Math.floor(t * 24) % 2 : blink;
-      set(T.mesh, { R: len + 4, u: { uR: len, uLane: 1, uWidth: d.width, uFace: b.face, uProg: prog, uBlink: fast, uDim: 1, uChannel: 0 } });
-      if (k === 'beam' && d.side) set(T.side, { R: len + 4, u: { uR: len, uLane: 1, uWidth: d.width * 3, uFace: b.face, uProg: prog, uBlink: fast, uDim: 0.5, uChannel: 0 } });
+      set(T.mesh, { R: d.range, u: { uR: d.range, uLane: 0, uHalf: k === 'stomp' ? 4 : d.arc / 2, uFace: zoneFace(g, k), uProg: prog, uChannel: a.fired ? 1 : 0, uBlink: fast, uDim: 1 } });
       count('telegraph');
-      return;
     }
-    if (a.fired && k !== 'breath') return;
-    const prog = a.fired ? 1 : a.t / d.wind;
-    const fast = prog > 0.6 ? Math.floor(t * 24) % 2 : blink;
-    set(T.mesh, { R: d.range, u: { uR: d.range, uLane: 0, uHalf: k === 'stomp' ? 4 : d.arc / 2, uFace: zoneFace(g, k), uProg: prog, uChannel: a.fired ? 1 : 0, uBlink: fast, uDim: 1 } });
-    count('telegraph');
-  }
 
-  // the boss's own fire: flames pouring from the mouth along the cone while it breathes
-  function syncBreath(g, t) {
-    const b = g.boss, a = b.act;
-    if (!a || a.kind !== 'breath' || b.dead) return;
-    const d = g.abil.breath, m = mouth(g);
-    const k = a.fired ? 1 : clamp(a.t / d.wind, 0, 1);
-    const n = a.fired ? 26 : Math.round(6 * k);
-    for (let i = 0; i < n; i++) {
-      const s = ((t * 1.7 + i / n) % 1), reach = a.fired ? d.range * 0.9 : 6 * k;
-      const ang = b.face + (hash(i, Math.floor(t * 9)) - 0.5) * d.arc * s;
-      const dist = 2 + s * reach;
-      const x = m.x + Math.cos(ang) * dist, y = m.z + Math.sin(ang) * dist, hgt = lerp(m.y, 1.5, Math.min(1, s * 1.4));
-      glow.add(x, hgt, y, s < 0.25 ? PAL.fire3 : s < 0.6 ? PAL.fire2 : PAL.fire1, 0.9 * (1 - s * 0.6), 2.5 + s * 6);
-    }
-  }
-
-  const PART_H = { flame: 3, heal: 4, ember: 3, spark: 4 };
-  function syncParts(g, dt) {
-    const b = g.boss;
-    for (const p of g.parts) {
-      if (p.horse) { syncHorse(p, p.x, p.y, p.face, p.walk, dt, 0); continue; }
-      count('part');
-      const k = p.t / p.life;
-      let c = PAL[p.kind] || p.kind;
-      if (p.kind === 'flame') c = k < 0.3 ? PAL.fire3 : k < 0.6 ? PAL.fire2 : PAL.fire1;
-      const a = p.kind === 'heal' || p.kind === 'dust' ? 1 - k : 1;
-      let h = PART_H[p.kind] ?? 2;
-      if (p.kind === 'flame') { const d = Math.hypot(p.x - b.x, p.y - b.y); h = lerp(10, 1.5, clamp((d - 12) / 50, 0, 1)); }
-      if (p.kind === 'heal') h += k * 4;
-      glow.add(p.x, h, p.y, c, a, p.kind === 'flame' ? 3 : 1.4);
-    }
-  }
-
-  function syncDrains(g, t) {
-    const b = g.boss;
-    for (const d of g.drains || []) {
-      count('drain');
-      const u = d.u, x0 = u.x, y0 = u.y, n = 26;
-      const k = d.t / d.life, a = k < 0.2 ? k / 0.2 : k > 0.7 ? (1 - k) / 0.3 : 1;
-      const dx = b.x - x0, dy = b.y - y0, L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L;
-      for (let i = 0; i <= n; i++) {
-        const s = i / n, w = Math.sin(s * 9 + t * 30 + d.seed) * 1.2 * Math.sin(s * Math.PI);
-        glow.add(x0 + dx * s + nx * w, lerp(4.5, 11, s) + Math.sin(s * 7 + t * 20) * 0.5, y0 + dy * s + ny * w, (i + Math.floor(t * 40)) % 4 ? '#8a3ad0' : '#e0a0ff', a * 0.9, 1.6);
+    // the boss's own fire: flames pouring from the mouth along the cone while it breathes
+    function syncBreath(g, t) {
+      const b = g.boss, a = b.act;
+      if (!a || a.kind !== 'breath' || b.dead) return;
+      const d = g.abil.breath, m = boss.mouth(g);
+      const k = a.fired ? 1 : clamp(a.t / d.wind, 0, 1);
+      const n = a.fired ? 26 : Math.round(6 * k);
+      for (let i = 0; i < n; i++) {
+        const s = ((t * 1.7 + i / n) % 1), reach = a.fired ? d.range * 0.9 : 6 * k;
+        const ang = b.face + (hash(i, Math.floor(t * 9)) - 0.5) * d.arc * s;
+        const dist = 2 + s * reach;
+        const x = m.x + Math.cos(ang) * dist, y = m.z + Math.sin(ang) * dist, hgt = lerp(m.y, 1.5, Math.min(1, s * 1.4));
+        glow.add(x, hgt, y, s < 0.25 ? PAL.fire3 : s < 0.6 ? PAL.fire2 : PAL.fire1, 0.9 * (1 - s * 0.6), 2.5 + s * 6);
       }
     }
+
+    const PART_H = { flame: 3, heal: 4, ember: 3, spark: 4 };
+    function syncParts(g, dt) {
+      const b = g.boss;
+      for (const p of g.parts) {
+        if (p.horse) { syncHorse(p, p.x, p.y, p.face, p.walk, dt, 0); continue; }
+        count('part');
+        const k = p.t / p.life;
+        let c = PAL[p.kind] || p.kind;
+        if (p.kind === 'flame') c = k < 0.3 ? PAL.fire3 : k < 0.6 ? PAL.fire2 : PAL.fire1;
+        const a = p.kind === 'heal' || p.kind === 'dust' ? 1 - k : 1;
+        let h = PART_H[p.kind] ?? 2;
+        if (p.kind === 'flame') { const d = Math.hypot(p.x - b.x, p.y - b.y); h = lerp(10, 1.5, clamp((d - 12) / 50, 0, 1)); }
+        if (p.kind === 'heal') h += k * 4;
+        glow.add(p.x, h, p.y, c, a, p.kind === 'flame' ? 3 : 1.4);
+      }
+    }
+
+    function syncDrains(g, t) {
+      const b = g.boss;
+      for (const d of g.drains || []) {
+        count('drain');
+        const u = d.u, x0 = u.x, y0 = u.y, n = 26;
+        const k = d.t / d.life, a = k < 0.2 ? k / 0.2 : k > 0.7 ? (1 - k) / 0.3 : 1;
+        const dx = b.x - x0, dy = b.y - y0, L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L;
+        for (let i = 0; i <= n; i++) {
+          const s = i / n, w = Math.sin(s * 9 + t * 30 + d.seed) * 1.2 * Math.sin(s * Math.PI);
+          glow.add(x0 + dx * s + nx * w, lerp(4.5, 11, s) + Math.sin(s * 7 + t * 20) * 0.5, y0 + dy * s + ny * w, (i + Math.floor(t * 40)) % 4 ? '#8a3ad0' : '#e0a0ff', a * 0.9, 1.6);
+        }
+      }
+    }
+
+    // the marker over the rock you are walking to, in the style picked in the 2D game's Phenotype screen
+    function syncMarker(g, t) {
+      const m = g.map, patrol = m.mode === 'patrol' && !m.plain;
+      if (!markerRing) {
+        markerRing = new THREE.Mesh(new THREE.RingGeometry(0.88, 1, 48), new THREE.MeshBasicMaterial({ color: PAL.gold, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+        markerRing.rotation.x = Math.PI / 2; effects.add(markerRing);
+      }
+      markerRing.visible = false;
+      view3d.markerLabel = null;
+      if (!patrol || g.clear) return;
+      count('marker');
+      const R = destRock(g), style = g.look?.marker || 0, x = R.x, y = R.y;
+      if (style === 1) {
+        for (let i = 0; i < 28; i++) { const a = t * (2.4 - (i % 3) * 0.4) + i * 0.7, rr = 5.5 + (i % 3) * 1.4; glow.add(x + Math.cos(a) * rr, 16 + Math.sin(a * 0.5), y + Math.sin(a) * rr, i % 4 === 0 ? '#ffffff' : i % 2 ? PAL.orange : PAL.purple, 1, 1.4); }
+        glow.add(x, 16, y, '#000000', 1, 7);
+        return;
+      }
+      if (style === 2) {
+        const by = 18 + Math.sin(t * 4) * 1.5;
+        for (let i = 0; i < 4; i++) for (let j = -3 + i; j <= 3 - i; j++) glow.add(x + j * 0.9, by - i * 0.9, y, i === 0 ? '#ffffff' : '#3a7bff', 1, 1.6);
+        const b = g.boss, here = pathNearest(m, b.x, b.y), left = Math.max(0, Math.round(R === m.B ? m.len - here.s : here.s));
+        view3d.markerLabel = { x, y, s: left < 20 ? 'ARRIVE' : `${left} M` };
+        return;
+      }
+      if (style === 4) {
+        const cols = [PAL.pink, PAL.blue, PAL.gold, PAL.green, PAL.purple];
+        glow.add(x, 20, y, (Math.floor(t * 8) % 3) ? PAL.rock3 : '#ffffff', 1, 4);
+        for (let i = 0; i < 14; i++) { const a = t * 1.3 + i * 2.1, rr = 6 + (i * 7 % 13); glow.add(x + Math.cos(a) * rr, 0.6, y + Math.sin(a) * rr, cols[i % cols.length], 0.8, 2.2); }
+        return;
+      }
+      // (0, and the cross, which keeps the sparkles in 3D): twinkling sparkles circling the rock, a gold ring under them
+      for (let i = 0; i < 6; i++) {
+        const a = t * 0.8 + i * TAU / 6, rr = 9 + Math.sin(t * 2 + i) * 2;
+        const tw = (Math.sin(t * 6 + i * 1.7) + 1) / 2;
+        glow.add(x + Math.cos(a) * rr, 4 + Math.sin(t * 2.3 + i) * 1.5, y + Math.sin(a) * rr, tw > 0.7 ? '#ffffff' : PAL.gold, 0.4 + tw * 0.6, 1.4 + tw * 1.8);
+      }
+      markerRing.visible = true;
+      markerRing.position.set(x, 0.25, y); markerRing.scale.setScalar(7);
+      markerRing.material.opacity = 0.35 + 0.25 * Math.sin(t * 3);
+    }
+
+    // the rarer things: the last Fire Breath's fireballs, ice floors, the Lightning Beam, scorch marks
+    // (fx3d.js draws the fireballs, the Ice Floor and the beam: fx.handles has 'balls', 'ice', 'beam'. These plain
+    // versions are the fallback for an fx module without them.)
+    function syncRare(g, t) {
+      if (!H_('balls')) for (const o of g.balls || []) { count('ball'); glow.add(o.x, 2.5, o.y, PAL.fireball, 1, 5); glow.add(o.x, 2.5, o.y, PAL.fire3, 1, 2.4); }
+      if (!H_('ice')) for (const i of g.ice || []) {
+        count('ice');
+        const v = view(i, 'ice', () => {
+          const root = new THREE.Group();
+          const m = new THREE.Mesh(geo('discHi', () => new THREE.CircleGeometry(1, 32)), new THREE.MeshBasicMaterial({ color: PAL.ice0, transparent: true, opacity: 0.5, depthWrite: false }));
+          m.rotation.x = -Math.PI / 2; m.position.y = 0.1; root.add(m);
+          return { root, m, mats: [] };
+        });
+        v.root.position.set(i.x, 0, i.y); v.m.scale.setScalar(i.r || 30);
+        v.m.material.opacity = 0.45 * Math.min(1, ((i.life ?? 7) - (i.t ?? 0)) / 1);
+      }
+      const b = g.boss, a = b.act;
+      if (beamV) beamV.visible = false;
+      if (!H_('beam') && a?.kind === 'beam' && a.fired && !b.dead) {
+        if (!beamV) {
+          beamV = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 12, 1, true), new THREE.MeshBasicMaterial({ color: PAL.beam, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+          effects.add(beamV);
+        }
+        count('beam');
+        const e = beamEnd(g), w = g.abil.beam.width, fade = Math.min(1, (g.abil.beam.wind + g.abil.beam.dur - a.t) / 0.25);
+        beamV.visible = true;
+        beamV.position.set(b.x + Math.cos(b.face) * (10 + (e.len - 10) / 2), 8, b.y + Math.sin(b.face) * (10 + (e.len - 10) / 2));
+        beamV.scale.set(w * 0.8, e.len - 10, w * 0.8);
+        beamV.rotation.set(0, -b.face, -Math.PI / 2);
+        beamV.material.opacity = fade * (0.7 + 0.3 * Math.sin(t * 60));
+      }
+      for (const s of (S.world?.handles?.has("ashes") ? [] : g.ashes || [])) {   // (world3d.js draws the scorches)
+        const v = view(s, 'ash', () => {
+          const root = new THREE.Group();
+          const m = new THREE.Mesh(geo('discHi', () => new THREE.CircleGeometry(1, 32)), new THREE.MeshBasicMaterial({ color: '#1a1410', transparent: true, opacity: 0.55, depthWrite: false }));
+          m.rotation.x = -Math.PI / 2; m.position.y = 0.05; root.add(m);
+          return { root, m, mats: [] };
+        });
+        v.root.position.set(s.x, 0, s.y); v.m.scale.setScalar(s.r || 8);
+      }
+    }
+
+    // ---------------------------------------------------------------------------------------------- the frame
+
+    const S = {
+      root, camera, actors, effects, glow, boss, pools, stats,
+      game: null, level: null, levelFor: null, epoch: registry.epoch, used: 0,
+      clock: 0, lastNow: performance.now(), lastGT: 0, lastGame: null,
+      cam: { x: 160, z: 98, dist: 300, pitch: PITCH, lookH: 0, yaw: 0, fov: FOV, aspect: 16 / 9, dt: 0, t: 0, view: null, crop: null, anchorX: 160, anchorZ: 98, fogNear: null, fogFar: null, win: { x: 0, y: 0, w: W, h: H } },
+      seen: { x0: 0, y0: 0, x1: W, y1: H },
+    };
+    const fx = S.fx = createFx(root, {
+      THREE, toon, SHARED, PAL, camera, renderer: fxRenderer, quality,
+      at: (x, h, y) => new THREE.Vector3(x, h, y),
+      mouth: g => boss.mouth(g),
+      bossObject: () => boss.object(),
+    });
+    const H_ = name => fx.handles?.has?.(name);
+    const world3d = S.world = createWorld3D({
+      THREE, models, PAL, quality, kit: KIT, actors, effects, glow, count, hooks, view, fromModel, tintView, animate, track, heading,
+      boss, camera, level: () => S.level?.L3 || null, levelCtx: () => S.level?.ctx || null, fx: () => S.layers || null, fxApi: () => fx,
+    });
+
+    S.clearViews = clearViews;
+    // hands every view back to the shared spare lists (a game that is no longer being drawn)
+    S.releaseViews = () => { frame++; sweep(); };
+    S.viewCount = () => { let n = 0; for (const [, p] of pools) n += p.map.size; return n; };
+    // a new run in this state (or the state handed to another game): nothing of the old one is kept
+    S.reset = g => { clearViews(); fx.reset?.(); world3d.reset?.(g); };
+    S.views = kind => [...(pools.get(kind)?.map.values() || [])];
+
+    // mirrors g into this state's actors and effects (the camera is already placed)
+    S.frame = function (g, view, dt, adt, t) {
+      curG = g;
+      frame++;
+      for (const k in stats) delete stats[k];
+      const e = S.level, L3 = e.L3, ctx = e.ctx;
+      // (fx.begin: the effect layers are opened here, so the level and world3d can add to them before fx.update)
+      const layers = fx.begin && fx.layers ? (fx.begin(), fx.layers) : null;
+      S.layers = layers;
+      Object.assign(ctx, { g, view, clock: S.clock, glow, fx: layers, camera, project: S.project, seen: S.seen, world: S.world?.api || null });
+      glow.begin();
+      // (api.prof = {}: tools get the ms each part of the sync took this frame, as prof.under, prof.boss, …)
+      const P = api.prof;
+      let p0 = P ? performance.now() : 0;
+      const lap = k => { if (P) { const n = performance.now(); P[k] = n - p0; p0 = n; } };
+      safe(L3, 'under', g, ctx, adt, t); lap('under');
+      boss.sync(g, adt, t); lap('boss');
+      syncUnits(g, adt, t); lap('units');
+      world3d.sync(g, adt, t); lap('world');
+      syncCorpses(g);
+      if (!H_('ghosts')) syncGhosts(g);
+      if (!H_('loot')) syncLoot(g, t);
+      if (!H_('bolts')) syncBolts(g);
+      if (!H_('fires')) syncFires(g, t);
+      if (!H_('rings')) syncRings(g); else for (const r of g.rings) if (r.col === 'slash' && !H_('slash')) syncSlash(r);
+      if (!H_('telegraph')) syncTelegraph(g, t);
+      if (!H_('breath')) syncBreath(g, t);
+      if (!H_('parts')) syncParts(g, adt); else for (const p of g.parts) if (p.horse) syncHorse(p, p.x, p.y, p.face, p.walk, adt, t);
+      if (!H_('drains')) syncDrains(g, t);
+      if (!H_('marker')) syncMarker(g, t);
+      syncRare(g, t);
+      lap('rest');
+      safe(L3, 'over', g, ctx, adt, t); lap('over');
+      // the aim point, a soft ring on the ground where the mouse is
+      if (view.cursor && !view.bare && view.mx != null) { glow.add(view.mx, 0.5, view.my, g.boss.act ? PAL.gold : PAL.cream, 0.35, 3); }
+      glow.end();
+      sweep();
+      fx.update(g, dt, { t, calm: view.calm, mx: view.mx, my: view.my }); lap('fx');
+      glow.mat.uniforms.uScale.value = viewportH / (2 * Math.tan(camera.fov * Math.PI / 360));
+    };
+    // world (x, height, y) → overlay px on the 320×180 HUD canvas
+    const _pv = new THREE.Vector3();
+    S.project = (x, h, y) => { _pv.set(x, h, y).project(camera); return { x: (_pv.x + 1) / 2 * W, y: (1 - _pv.y) / 2 * H, z: _pv.z }; };
+    return S;
   }
 
-  // the marker over the rock you are walking to, in the style picked in the 2D game's Phenotype screen
-  function syncMarker(g, t) {
-    const m = g.map, patrol = m.mode === 'patrol' && !m.plain;
-    if (!markerRing) {
-      markerRing = new THREE.Mesh(new THREE.RingGeometry(0.88, 1, 48), new THREE.MeshBasicMaterial({ color: PAL.gold, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
-      markerRing.rotation.x = Math.PI / 2; effects.add(markerRing);
+  function stateFor(g) {
+    let S = states.get(g);
+    if (!S) {
+      if (slots.length < MAX_STATES) { S = makeState(); slots.push(S); }
+      else {
+        // (the one drawn longest ago; never the one on the main canvas)
+        S = slots.filter(o => o !== mainS).reduce((a, b) => a.used <= b.used ? a : b);
+        if (S.game) states.delete(S.game);
+        S.releaseViews();
+        S.world.reset?.(g);
+      }
+      S.game = g; S.levelFor = null; S.level = null;
+      states.set(g, S);
     }
-    markerRing.visible = false;
-    view3d.markerLabel = null;
-    if (!patrol || g.clear) return;
-    count('marker');
-    const R = destRock(g), style = g.look?.marker || 0, x = R.x, y = R.y;
-    if (style === 1) {
-      for (let i = 0; i < 28; i++) { const a = t * (2.4 - (i % 3) * 0.4) + i * 0.7, rr = 5.5 + (i % 3) * 1.4; glow.add(x + Math.cos(a) * rr, 16 + Math.sin(a * 0.5), y + Math.sin(a) * rr, i % 4 === 0 ? '#ffffff' : i % 2 ? PAL.orange : PAL.purple, 1, 1.4); }
-      glow.add(x, 16, y, '#000000', 1, 7);
-      return;
-    }
-    if (style === 2) {
-      const by = 18 + Math.sin(t * 4) * 1.5;
-      for (let i = 0; i < 4; i++) for (let j = -3 + i; j <= 3 - i; j++) glow.add(x + j * 0.9, by - i * 0.9, y, i === 0 ? '#ffffff' : '#3a7bff', 1, 1.6);
-      const b = g.boss, here = pathNearest(m, b.x, b.y), left = Math.max(0, Math.round(R === m.B ? m.len - here.s : here.s));
-      view3d.markerLabel = { x, y, s: left < 20 ? 'ARRIVE' : `${left} M` };
-      return;
-    }
-    if (style === 4) {
-      const cols = [PAL.pink, PAL.blue, PAL.gold, PAL.green, PAL.purple];
-      glow.add(x, 20, y, (Math.floor(t * 8) % 3) ? PAL.rock3 : '#ffffff', 1, 4);
-      for (let i = 0; i < 14; i++) { const a = t * 1.3 + i * 2.1, rr = 6 + (i * 7 % 13); glow.add(x + Math.cos(a) * rr, 0.6, y + Math.sin(a) * rr, cols[i % cols.length], 0.8, 2.2); }
-      return;
-    }
-    // (0, and the cross, which keeps the sparkles in 3D): twinkling sparkles circling the rock, a gold ring under them
-    for (let i = 0; i < 6; i++) {
-      const a = t * 0.8 + i * TAU / 6, rr = 9 + Math.sin(t * 2 + i) * 2;
-      const tw = (Math.sin(t * 6 + i * 1.7) + 1) / 2;
-      glow.add(x + Math.cos(a) * rr, 4 + Math.sin(t * 2.3 + i) * 1.5, y + Math.sin(a) * rr, tw > 0.7 ? '#ffffff' : PAL.gold, 0.4 + tw * 0.6, 1.4 + tw * 1.8);
-    }
-    markerRing.visible = true;
-    markerRing.position.set(x, 0.25, y); markerRing.scale.setScalar(7);
-    markerRing.material.opacity = 0.35 + 0.25 * Math.sin(t * 3);
-  }
-
-  // the rarer things: the last Fire Breath's fireballs, ice floors, the Lightning Beam, scorch marks
-  function syncRare(g, t) {
-    for (const o of g.balls || []) { count('ball'); glow.add(o.x, 2.5, o.y, PAL.fireball, 1, 5); glow.add(o.x, 2.5, o.y, PAL.fire3, 1, 2.4); }
-    for (const i of g.ice || []) {
-      count('ice');
-      const v = view(i, 'ice', () => {
-        const root = new THREE.Group();
-        const m = new THREE.Mesh(geo('discHi', () => new THREE.CircleGeometry(1, 32)), new THREE.MeshBasicMaterial({ color: PAL.ice0, transparent: true, opacity: 0.5, depthWrite: false }));
-        m.rotation.x = -Math.PI / 2; m.position.y = 0.1; root.add(m);
-        return { root, m, mats: [] };
-      });
-      v.root.position.set(i.x, 0, i.y); v.m.scale.setScalar(i.r || 30);
-      v.m.material.opacity = 0.45 * Math.min(1, ((i.life ?? 7) - (i.t ?? 0)) / 1);
-    }
-    const b = g.boss, a = b.act;
-    if (!beamV) {
-      beamV = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 12, 1, true), new THREE.MeshBasicMaterial({ color: PAL.beam, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
-      effects.add(beamV);
-    }
-    beamV.visible = false;
-    if (a?.kind === 'beam' && a.fired && !b.dead) {
-      count('beam');
-      const e = beamEnd(g), w = g.abil.beam.width, fade = Math.min(1, (g.abil.beam.wind + g.abil.beam.dur - a.t) / 0.25);
-      beamV.visible = true;
-      beamV.position.set(b.x + Math.cos(b.face) * (10 + (e.len - 10) / 2), 8, b.y + Math.sin(b.face) * (10 + (e.len - 10) / 2));
-      beamV.scale.set(w * 0.8, e.len - 10, w * 0.8);
-      beamV.rotation.set(0, -b.face, -Math.PI / 2);
-      beamV.material.opacity = fade * (0.7 + 0.3 * Math.sin(t * 60));
-    }
-    for (const s of g.ashes || []) {
-      const v = view(s, 'ash', () => {
-        const root = new THREE.Group();
-        const m = new THREE.Mesh(geo('discHi', () => new THREE.CircleGeometry(1, 32)), new THREE.MeshBasicMaterial({ color: '#1a1410', transparent: true, opacity: 0.55, depthWrite: false }));
-        m.rotation.x = -Math.PI / 2; m.position.y = 0.05; root.add(m);
-        return { root, m, mats: [] };
-      });
-      v.root.position.set(s.x, 0, s.y); v.m.scale.setScalar(s.r || 8);
-    }
+    S.used = ++useTick;
+    return S;
   }
 
   // ---------------------------------------------------------------------------------------------- camera
 
-  const cam = { tx: 160, tz: 98, dist: 300, pitch: 52 * Math.PI / 180, fitAspect: 0, fx: 160, fz: 98, aimX: 160, aimZ: 98 };
-  // finds the distance and aim point at which the whole henge (the leash, 60 px round the path) fits the screen,
-  // between the HUD's top lines and its ability bar
-  function fitCamera(m, aspect, camera = mainCamera, out = cam) {
-    camera.aspect = aspect;
-    const A = m.A || { x: 92, y: 98 }, B = m.B || { x: 228, y: 98 };
-    const pts = [];
-    for (const p of leashRing({ A, B }, LEASH + 4, 12)) { pts.push(new THREE.Vector3(p.x, 0, p.y), new THREE.Vector3(p.x, 6, p.y)); }
-    // ...and the 2D game's whole field across: its east and west edges are where raids stage their pull countdown and
-    // where heroes walk in, flee and stand to cast, so x 0..320 must be on screen from y 60 to 160 (feet and heads)
-    const side = [];
-    for (const y of [60, 80, 98, 120, 140, 160]) for (const x of [2, 318]) side.push(new THREE.Vector3(x, 0, y), new THREE.Vector3(x, 8, y));
-    const yTop = 0.70, yBot = -0.76, xMax = 0.95, xSide = 0.99;
+  // The camera frames the 2D game's screen: the 320×180 window whose top-left is g.cam (or view.crop, any world
+  // rectangle), seen from the south at 52°, as far back as it takes for the whole rectangle to be on screen between
+  // the HUD's bands. A level module's camera() may change any of it; R.debugCam overrides everything.
+  const fits = new Map();
+  let fitCam = null;
+  function fitRect(aspect, rw, rh, band) {
+    const key = `${aspect.toFixed(3)}|${rw}|${rh}|${band.key}`;
+    if (fits.has(key)) return fits.get(key);
+    const c = fitCam ||= new THREE.PerspectiveCamera(FOV, aspect, 5, 6000);
+    c.fov = FOV; c.aspect = aspect; c.updateProjectionMatrix();
+    const pts = [], v = new THREE.Vector3();
+    for (const x of [-rw / 2, 0, rw / 2]) for (const z of [-rh / 2, 0, rh / 2]) { pts.push([x, 0, z]); if (band.head) pts.push([x, band.head, z]); }
     const project = (D, tz) => {
-      const cx = (A.x + B.x) / 2;
-      camera.position.set(cx, Math.sin(cam.pitch) * D, tz + Math.cos(cam.pitch) * D);
-      camera.lookAt(cx, 0, tz);
-      camera.updateMatrixWorld(); camera.updateProjectionMatrix();
-      let x0 = 9, x1 = -9, y0 = 9, y1 = -9;
-      for (const p of pts) { const q = p.clone().project(camera); x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); }
-      let s0 = 9, s1 = -9;
-      for (const p of side) { const q = p.clone().project(camera); s0 = Math.min(s0, q.x); s1 = Math.max(s1, q.x); }
-      return { x0, x1, y0, y1, s0, s1 };
+      c.position.set(0, Math.sin(PITCH) * D, tz + Math.cos(PITCH) * D); c.lookAt(0, 0, tz); c.updateMatrixWorld();
+      let x1 = -9, y0 = 9, y1 = -9;
+      for (const p of pts) { v.set(p[0], p[1], p[2]).project(c); x1 = Math.max(x1, Math.abs(v.x)); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y); }
+      return { x1, y0, y1 };
     };
-    const center = D => {
-      let tz = (A.y + B.y) / 2;
-      for (let i = 0; i < 12; i++) {
-        const r = project(D, tz), mid = (r.y0 + r.y1) / 2, want = (yTop + yBot) / 2;
-        tz -= (mid - want) * D * 0.35;
-      }
-      return tz;
-    };
-    const search = side => {
-      let lo = 60, hi = 3000;
-      for (let i = 0; i < 24; i++) {
-        const D = (lo + hi) / 2, tz = center(D), r = project(D, tz);
-        const fits = r.x1 - r.x0 <= xMax * 2 && r.y1 - r.y0 <= yTop - yBot && (!side || r.s1 - r.s0 <= xSide * 2);
-        if (fits) hi = D; else lo = D;
-      }
-      return hi;
-    };
-    // (the title's low shot is framed on the henge alone, as it was before the play camera took in the field's edges)
-    out.hengeDist = search(false);
-    const hi = search(true);
-    out.dist = hi; out.tz = center(hi); out.tx = (A.x + B.x) / 2;
-    out.fitAspect = aspect; out.fitMap = m;
+    const center = D => { let tz = 0; for (let i = 0; i < 12; i++) { const r = project(D, tz); tz -= ((r.y0 + r.y1) / 2 - (band.top + band.bot) / 2) * D * 0.35; } return tz; };
+    let lo = 40, hi = 4000;
+    for (let i = 0; i < 26; i++) {
+      const D = (lo + hi) / 2, r = project(D, center(D));
+      if (r.x1 <= band.side && r.y1 - r.y0 <= band.top - band.bot) hi = D; else lo = D;
+    }
+    const out = { dist: hi, dz: center(hi) };
+    fits.set(key, out);
     return out;
   }
 
-  // Which scenery can ever be on screen: the play camera fitted to a tall and a very wide window, and the title's low
-  // wide shot with its drift, each with a margin for the follow, the shake and the shadows trees throw in. Trees and
-  // bushes outside all of them are never built (the forest rows would otherwise be most of the triangles drawn).
-  function sceneryFrusta(m) {
-    const out = [], c = new THREE.PerspectiveCamera(camera.fov, 1, 5, 6000), M = new THREE.Matrix4();
-    for (const aspect of [1.25, 1.78, 2.4]) {
-      const f = fitCamera(m, aspect, c, {});
-      const poses = [[f.tx, f.tz, cam.pitch, f.dist, 0]];
-      for (const dx of [-30, 0, 30]) poses.push([f.tx + dx, 78, 0.24, f.hengeDist * 0.92, 16]);
-      for (const [x, z, pitch, dist, h] of poses) {
-        c.aspect = aspect; c.fov = camera.fov + 6; c.updateProjectionMatrix();
-        c.position.set(x, Math.sin(pitch) * dist, z + Math.cos(pitch) * dist); c.lookAt(x, h, z); c.updateMatrixWorld();
-        out.push(new THREE.Frustum().setFromProjectionMatrix(M.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)));
-      }
+  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit = new THREE.Vector3();
+  // the ground the camera can see, as a box in world px (far rays that miss the ground stop at 2600)
+  function seenGround(camera, out) {
+    out.x0 = out.y0 = 1e9; out.x1 = out.y1 = -1e9;
+    for (const [nx, ny] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 1], [0, -1]]) {
+      ray.setFromCamera(ndc.set(nx, ny), camera);
+      const d = ray.ray.distanceToPlane(plane);
+      ray.ray.at(d == null || d > 2600 ? 2600 : d, hit);
+      out.x0 = Math.min(out.x0, hit.x); out.x1 = Math.max(out.x1, hit.x); out.y0 = Math.min(out.y0, hit.z); out.y1 = Math.max(out.y1, hit.z);
     }
     return out;
   }
 
-  function placeCamera(g, view, dt) {
-    const b = g.boss;
-    // a gentle follow toward the boss, and a slow drift
-    const fk = 1 - Math.exp(-2.5 * dt);
-    const wantX = cam.tx + (b.x - cam.tx) * 0.07, wantZ = cam.tz + (b.y - 98) * 0.05;
-    cam.fx += (wantX - cam.fx) * fk; cam.fz += (wantZ - cam.fz) * fk;
-    const t = view.t || 0;
-    let pitch = cam.pitch, dist = cam.dist, x = cam.fx + Math.sin(t * 0.13) * 1.2, z = cam.fz;
-    // the title shot: lower and further, the sky and the clouds over the trees
-    const tk = view.titleK ?? 0;
-    if (tk > 0) {
-      pitch = lerp(pitch, 0.24, tk); dist = lerp(dist, (cam.hengeDist || dist) * 0.92, tk);
-      // (swung ~34 px east, so the boss at the first rock stands in the lower-left, clear of the centred title card)
-      x += (34 + Math.sin(t * 0.06) * 8) * tk; z = lerp(z, 78, tk);
-    }
-    // (tests: R.debugCam = { x, y, dist, pitch, h, yaw } puts the camera anywhere)
+  const _z = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3(), SUN_OFF = new THREE.Vector3(-150, 230, -120);
+  function placeCamera(S, g, view, aspect, dt) {
+    const cam = S.cam, camera = S.camera, e = S.level;
+    const crop = view.crop || null, gc = g.cam || { x: 0, y: 0 };
+    const win = crop || { x: gc.x, y: gc.y, w: W, h: H };
+    const f = fitRect(aspect, win.w, win.h, crop ? BAND_CROP : BAND_PLAY);
+    Object.assign(cam, {
+      x: win.x + win.w / 2, z: win.y + win.h / 2 + f.dz, dist: f.dist, pitch: PITCH, lookH: 0, yaw: 0, fov: FOV,
+      aspect, dt, t: S.clock, view, crop, win,
+      anchorX: win.x + win.w / 2, anchorZ: win.y + win.h / 2, fogNear: null, fogFar: null,
+    });
+    e.ctx.g = g; e.ctx.view = view; e.ctx.clock = S.clock;
+    safe(e.L3, 'camera', g, cam, e.ctx);
+    scene.fog.near = cam.fogNear ?? cam.dist * 1.04; scene.fog.far = cam.fogFar ?? cam.dist * 4.1;
+    let { x, z, dist, pitch, lookH, yaw } = cam;
+    // (tests: R.debugCam = { x, y, dist, pitch, h, yaw } puts the camera anywhere; yaw swings it round its target:
+    // 0 looks from the south, as the game does)
     const dc = api.debugCam;
-    if (dc) { x = dc.x; z = dc.y; dist = dc.dist ?? 80; pitch = dc.pitch ?? 0.6; }
-    // (dc.yaw swings a test camera round its target: 0 looks from the south, as the game does)
-    const cy = dc?.yaw || 0;
-    camera.position.set(x + Math.sin(cy) * Math.cos(pitch) * dist, Math.sin(pitch) * dist, z + Math.cos(cy) * Math.cos(pitch) * dist);
-    camera.lookAt(x, dc ? (dc.h ?? 4) : lerp(0, 16, tk), z);
+    if (dc) { x = dc.x; z = dc.y; dist = dc.dist ?? 80; pitch = dc.pitch ?? 0.6; lookH = dc.h ?? 4; yaw = dc.yaw || 0; }
+    if (camera.aspect !== aspect || camera.fov !== cam.fov) { camera.aspect = aspect; camera.fov = cam.fov; camera.updateProjectionMatrix(); }
+    camera.position.set(x + Math.sin(yaw) * Math.cos(pitch) * dist, Math.sin(pitch) * dist, z + Math.cos(yaw) * Math.cos(pitch) * dist);
+    camera.lookAt(x, lookH, z);
     // screen shake (Settings: calm turns it off)
     const s = g.shake > 0 && !view.calm ? Math.ceil(g.shake * 4) : 0;
     if (s) {
@@ -1961,104 +2204,241 @@ export function createRenderer3D(canvas, opts = {}) {
       camera.position.x += ox * 0.6; camera.position.y += oy * 0.6;
     }
     camera.updateMatrixWorld();
+    seenGround(camera, S.seen);
+
+    // the sky, hills and clouds, and the sun with its shadow box, stand round the anchor (the middle of the window,
+    // unless the level says otherwise). The shadow box moves in whole shadow texels, so shadows do not swim.
+    backdrop.position.set(cam.anchorX - 160, 0, cam.anchorZ - 98);
+    _z.copy(SUN_OFF).normalize(); _r.set(0, 1, 0).cross(_z).normalize(); _u.copy(_z).cross(_r);
+    const tx = 500 / SHADOW, ty = 380 / SHADOW;
+    hit.set(cam.anchorX, 0, cam.anchorZ);
+    const du = Math.round(hit.dot(_r) / tx) * tx - hit.dot(_r), dv = Math.round(hit.dot(_u) / ty) * ty - hit.dot(_u);
+    hit.addScaledVector(_r, du).addScaledVector(_u, dv);
+    sun.target.position.copy(hit); sun.position.copy(hit).add(SUN_OFF);
+    sun.target.updateMatrixWorld();
+    placeLevel(e, { x, z }, S.seen);
+  }
+
+  // ---------------------------------------------------------------------------------------------- drawing
+
+  let mainS = null, mainArgs = null, lastCloud = performance.now();
+  const pendingLevels = new Set();
+  const _size = new THREE.Vector2();
+
+  // draws game g through its state; vp: null for the whole canvas, or { w, h } device px of a viewport already set
+  function drawState(S, g, view, vp) {
+    const now = performance.now(), dt = Math.min(0.1, (now - S.lastNow) / 1000);
+    S.lastNow = now; S.clock += dt;
+    const t = view.frozen ? g.t : S.clock;
+    // the characters animate on the game's own clock, so a pause or a test's frozen step holds or jumps them exactly
+    // as the rules do; the title (where no time passes in g) breathes on the wall clock
+    let gdt = g.t - S.lastGT;
+    if (g !== S.lastGame) {
+      // (another game in this state: its people are not the last one's, and its boss has not been walking)
+      gdt = 0; S.lastGame = g;
+      const bv = S.boss.view(); if (bv) bv.st = null;
+    }
+    S.lastGT = g.t;
+    const adt = view.live ? dt : clamp(gdt, 0, 30);
+    // new models arrived: every view is made again from the registry
+    if (freeEpoch !== registry.epoch) { freeEpoch = registry.epoch; for (const l of freeViews.values()) l.length = 0; }
+    if (S.epoch !== registry.epoch) { S.epoch = registry.epoch; S.clearViews(); S.levelFor = null; gov.hold(1500); }
+    // a game that has not been drawn for a while gives its views up (it gets others if it is ever drawn again)
+    for (const o of slots) if (o !== S && o !== mainS && now - o.lastNow > 1500 && o.viewCount()) o.releaseViews();
+    if (S.levelFor !== g.map || !S.level) {
+      S.level = acquireLevel(g.map, g); S.levelFor = g.map;
+      // (its models may not be here yet: fetch them; the level is built again when they land)
+      const id = g.map.level?.id;
+      if (id && !api.levelReady(id) && !pendingLevels.has(id)) { pendingLevels.add(id); api.ensureLevel(id).finally(() => pendingLevels.delete(id)); }
+    }
+    const e = S.level;
+    e.used = ++useTick;
+    for (const o of slots) o.root.visible = o === S;
+    for (const o of levelCache.values()) o.group.visible = o === e;
+    applyPalette(e.L3.palette);
+    const w = g.map.wind;
+    if (w) SHARED.uWind.value.set(w.x || 0, w.y || 0); else SHARED.uWind.value.set(6, -3);
+    SHARED.uTime.value = S.clock;
+    renderer.getDrawingBufferSize(_size);
+    const pw = vp ? vp.w : _size.x, ph = vp ? vp.h : _size.y;
+    viewportH = ph;
+    placeCamera(S, g, { ...view }, pw / Math.max(1, ph), dt);
+    const cdt = Math.min(0.1, (now - lastCloud) / 1000); lastCloud = now;
+    for (const c of clouds) { c.position.x += (SHARED.uWind.value.x || 4) * cdt * 2; if (c.position.x > 1800) c.position.x -= 2900; }
+    const t1 = performance.now();
+    S.frame(g, view, dt, adt, t);
+    const t2 = performance.now();
+    // the tier in force: the small folk's outlines, and how often the shadow map is drawn again
+    if (Q.T.outline > 0) S.camera.layers.enable(1); else S.camera.layers.disable(1);
+    if (Q.T.shadowEvery > 1) {
+      renderer.shadowMap.autoUpdate = false;
+      // (a picture drawn for another canvas has its own casters: it draws the map, and so does the frame after it)
+      if (vp || Q.shadowDirty || ++Q.shadowTick % Q.T.shadowEvery === 0) renderer.shadowMap.needsUpdate = true;
+      Q.shadowDirty = !!vp;
+    }
+    renderer.render(scene, S.camera);
+    // (tests: where this frame's time went, in ms: before the sync, the sync of g into views, the draw)
+    const t3 = performance.now();
+    S.ms = [Math.round(t1 - now), Math.round(t2 - t1), Math.round(t3 - t2)];
+    if (api.prof) { api.prof.pre = t1 - now; api.prof.sync = t2 - t1; api.prof.draw = t3 - t2; }
+  }
+
+  function render(g, view = {}) {
+    // the governor: every real frame's length; it answers with a tier now and then
+    const now = performance.now();
+    if (Q.auto && Q.lastAt && !(typeof document !== 'undefined' && document.hidden)) { const to = gov.frame(now - Q.lastAt); if (to != null) setTier(to); }
+    Q.lastAt = now;
+    if (jobs.length) flushJobs();
+    const S = stateFor(g);
+    mainS = S; mainArgs = [g, view];
+    drawState(S, g, view, null);
+    // (a run that has moved to another level: what was too much for the last one may be fine here)
+    const id = !view.bare && S.level?.L3.id;
+    if (id && id !== Q.levelId) { Q.levelId = id; gov.relax(); noteKnown(id); }   // (and this browser has now been there)
+  }
+
+  // puts tier n in force: pixels, shadow map, grass. Nothing is rebuilt and no shader is compiled.
+  function applyTier() {
+    const T = Q.T;
+    if (Q.size) { const pr = Math.min(Q.size.dpr || 1, T.pr); if (renderer.getPixelRatio() !== pr) renderer.setPixelRatio(pr); }
+    if (SHADOW !== T.shadow) {
+      SHADOW = T.shadow;
+      sun.shadow.mapSize.set(SHADOW, SHADOW);
+      if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+    }
+    if (T.shadowEvery <= 1) renderer.shadowMap.autoUpdate = true;
+    Q.shadowDirty = true;
+    for (const e of levelCache.values()) thinGrass(e);
+  }
+  function setTier(n) {
+    n = clamp(Math.round(n), 0, TIER_MAX);
+    if (n === Q.tier) return;
+    Q.tier = n; Q.T = TIERS[n];
+    applyTier();
+    if (Q.auto) store.set('endgame3d.tier', String(n));
+  }
+
+  // ---------------------------------------------------------------------------------------------- loading
+
+  // What a level needs beside its module's own list: the King's model only stands in the Castle.
+  const lateFor = id => id === 'castle' ? ['hero_king.glb'] : [];
+  const filesFor = id => [...(level3dFor(String(id)).assets || []), ...lateFor(String(id))];
+  // the levels this browser has entered before (their files are in its cache: the title may show them again)
+  const known = () => { try { const a = JSON.parse(store.get('endgame3d.levels') || '[]'); return Array.isArray(a) ? a.filter(id => LEVEL_IDS.includes(id)) : []; } catch { return []; } };
+  const noteKnown = id => { const a = known(); if (LEVEL_IDS.includes(id) && !a.includes(id)) { a.push(id); store.set('endgame3d.levels', JSON.stringify(a)); } };
+
+  // Another game drawn into a 2D canvas (the Hoard's ability preview, a thumbnail): its own state, the same GL
+  // context. It is drawn into a corner of the main canvas and copied out just before the next render() paints over
+  // it, so it costs no second pass of the main view and looks exactly the same (same shaders, same colours).
+  // view.crop = { x, y, w, h } frames that world rectangle; view.sync copies now (and paints the main view again).
+  const jobs = [];
+  let jobRaf = 0;
+  function renderTo(canvas2d, g, view = {}) {
+    const i = jobs.findIndex(j => j.canvas === canvas2d), job = { canvas: canvas2d, g, view };
+    if (i >= 0) jobs[i] = job; else jobs.push(job);
+    if (view.sync) { flushJobs(); repaintMain(); return; }
+    // (nobody called render() this frame: copy out anyway on the next one)
+    if (!jobRaf) jobRaf = requestAnimationFrame(() => { jobRaf = 0; if (jobs.length) { flushJobs(); repaintMain(); } });
+  }
+  function repaintMain() { if (mainArgs) drawState(stateFor(mainArgs[0]), mainArgs[0], mainArgs[1], null); }
+  function flushJobs() {
+    for (const j of jobs.splice(0)) {
+      const cw = j.canvas.width, ch = j.canvas.height;
+      if (!cw || !ch) continue;
+      renderer.getDrawingBufferSize(_size);
+      const k = Math.min(1, _size.x / cw, _size.y / ch), w = Math.max(1, Math.floor(cw * k)), h = Math.max(1, Math.floor(ch * k));
+      const pr = renderer.getPixelRatio();
+      renderer.setViewport(0, 0, w / pr, h / pr); renderer.setScissor(0, 0, w / pr, h / pr); renderer.setScissorTest(true);
+      try { drawState(stateFor(j.g), j.g, j.view, { w, h }); }
+      finally { renderer.setScissorTest(false); renderer.setViewport(0, 0, _size.x / pr, _size.y / pr); }
+      const c2 = j.canvas.getContext('2d');
+      c2.imageSmoothingEnabled = true;
+      c2.drawImage(renderer.domElement, 0, _size.y - h, w, h, 0, 0, cw, ch);
+      // (view.after(ctx2d): the caller's own drawing over the copied picture, e.g. the Hoard preview's floating texts;
+      // R.project(x, h, y, g) gives that game's overlay px)
+      if (typeof j.view.after === 'function') { try { j.view.after(c2); } catch (e) { console.warn('[endgame3d] renderTo after', e); } }
+    }
   }
 
   // ---------------------------------------------------------------------------------------------- public
 
-  const fx = createFx(scene, {
-    THREE, toon, SHARED, PAL, camera, renderer, quality,
-    at: (x, h, y) => new THREE.Vector3(x, h, y),
-    mouth: g => mouth(g),
-    bossObject: () => bossV?.root || null,
-  });
-  const H_ = name => fx.handles?.has?.(name);
-
-  let lastT = performance.now(), clock = 0, lastGT = 0, lastGame = null;
-  let curG = null;
-  function render(g, view = {}) {
-    curG = g;
-    const now = performance.now(), dt = Math.min(0.1, (now - lastT) / 1000);
-    lastT = now; clock += dt;
-    const t = view.frozen ? g.t : clock;
-    // the characters animate on the game's own clock, so a pause or a test's frozen step holds or jumps them exactly
-    // as the rules do; the title (where no time passes in g) breathes on the wall clock
-    let gdt = g.t - lastGT;
-    if (g !== lastGame) { gdt = 0; lastGame = g; }
-    lastGT = g.t;
-    const adt = view.live ? dt : clamp(gdt, 0, 30);
-    frame++;
-    for (const k in stats) delete stats[k];
-    if (levelFor !== g.map) { buildLevel(g); levelFor = g.map; clearViews(); }
-    const w = g.map.wind;
-    if (w) SHARED.uWind.value.set(w.x || 0, w.y || 0); else SHARED.uWind.value.set(6, -3);
-    SHARED.uTime.value = clock;
-    const size = renderer.getSize(new THREE.Vector2());
-    const aspect = size.x / Math.max(1, size.y);
-    if (Math.abs(aspect - cam.fitAspect) > 1e-3 || cam.fitMap !== g.map) { fitCamera(g.map, aspect); cam.fx = cam.tx; cam.fz = cam.tz; }
-    placeCamera(g, { ...view, t: clock }, dt);
-    for (const c of clouds) { c.position.x += (SHARED.uWind.value.x || 4) * dt * 2; if (c.position.x > 1800) c.position.x -= 2900; }
-    // the evade cue: the henge glows warning-red while the boss is out past it
-    if (henge) {
-      const e = g.boss.evade && !g.boss.dead ? 0.35 + 0.25 * Math.sin(clock * 9) : 0;
-      for (const grpH of henge) grpH.traverse(o => { if (o.isMesh && o.material.emissive) { const b0 = o.material.userData.henge0; o.material.emissive.setRGB(e * 0.9, e * 0.15, e * 0.08); if (b0) o.material.emissive.add(b0); } });
-    }
-
-    glow.begin();
-    syncBoss(g, adt, t);
-    syncUnits(g, adt, t);
-    syncAdds(g, dt, t);
-    syncCorpses(g);
-    if (!H_('ghosts')) syncGhosts(g);
-    if (!H_('loot')) syncLoot(g, t);
-    if (!H_('bolts')) syncBolts(g);
-    if (!H_('fires')) syncFires(g, t);
-    if (!H_('rings')) syncRings(g); else for (const r of g.rings) if (r.col === 'slash' && !H_('slash')) syncSlash(r);
-    if (!H_('telegraph')) syncTelegraph(g, t);
-    if (!H_('breath')) syncBreath(g, t);
-    if (!H_('parts')) syncParts(g, adt); else for (const p of g.parts) if (p.horse) syncHorse(p, p.x, p.y, p.face, p.walk, adt, t);
-    if (!H_('drains')) syncDrains(g, t);
-    if (!H_('marker')) syncMarker(g, t);
-    syncRare(g, t);
-    // the aim point, a soft ring on the ground where the mouse is
-    if (view.cursor && view.mx != null) { glow.add(view.mx, 0.5, view.my, g.boss.act ? PAL.gold : PAL.cream, 0.35, 3); }
-    glow.end();
-    sweep();
-    fx.update(g, dt, { t, calm: view.calm, mx: view.mx, my: view.my });
-    glow.mat.uniforms.uScale.value = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));
-    renderer.render(scene, camera);
-  }
-
-  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit = new THREE.Vector3();
+  let levelsSettled = false;
+  levelsReady.then(() => { levelsSettled = true; });
+  const tmp = new THREE.Vector3();
   const api = {
     debugCam: null,
-    renderer, scene, camera, quality, fx, glInfo,
-    render,
-    // a new run: forget every view (the scenery is rebuilt when the map changes)
-    reset() { clearViews(); fx.reset?.(); },
+    prof: null,
+    renderer, scene, quality, glInfo,
+    get camera() { return (mainS || slots[0])?.camera || null; },
+    get fx() { return (mainS || slots[0])?.fx || null; },
+    render, renderTo,
+    // a new run: forget every view of the game on the main canvas (or of game g)
+    reset(g) { const S = g ? states.get(g) : mainS; S?.reset(S.game); },
     // after assets arrive: rebuild everything from the registry
-    rebuild() { clearViews(); levelFor = null; for (const k in envPH) delete envPH[k]; },
+    rebuild() { registry.epoch++; for (const k in envPH) delete envPH[k]; phBoxes.clear(); },
     setSize(w, h, dpr) {
-      renderer.setPixelRatio(Math.min(dpr || 1, quality === 'low' ? 1 : 1.5));
+      Q.size = { w, h, dpr: dpr || 1 };
+      renderer.setPixelRatio(Math.min(dpr || 1, Q.T.pr));
       renderer.setSize(w, h, false);
     },
-    // screen (CSS px inside the canvas) → world { x, y } on the ground
+    // Quality. setQuality('auto' | a tier's name | 0..4, { save }): auto follows the frame rate, anything else holds
+    // that tier; save keeps it for the next visit (localStorage endgame3d.q). qualityInfo(): what is in force.
+    setQuality(q, o = {}) {
+      const p = parseQuality(q);
+      Q.auto = p.auto;
+      if (p.tier != null) setTier(p.tier);
+      gov.set(Q.tier);
+      if (o.save) store.set('endgame3d.q', p.auto ? null : String(q));
+      return api.qualityInfo();
+    },
+    qualityInfo: () => ({ auto: Q.auto, tier: Q.tier, ...Q.T, build: quality, pixelRatio: renderer.getPixelRatio(), shadowMap: SHADOW, frameMs: +gov.mean.toFixed(2), ceiling: gov.ceiling, upWait: gov.upWait, log: gov.log.slice() }),
+    tiers: TIERS,
+    // (tests: a frame of this length, as if it had been measured; the tier it moved to, or null)
+    feedFrame(ms) { const to = gov.frame(ms); if (to != null) setTier(to); return to; },
+    // screen (CSS px inside the canvas) → world { x, y } on the ground, through the main view's camera
     pick(cx, cy) {
+      if (!mainS) return null;
       const r = renderer.domElement.getBoundingClientRect();
       ndc.set((cx - r.left) / r.width * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
-      ray.setFromCamera(ndc, camera);
+      ray.setFromCamera(ndc, mainS.camera);
       if (!ray.ray.intersectPlane(plane, hit)) return null;
       return { x: hit.x, y: hit.z };
     },
-    // world (x, height, y) → overlay px on the 320×180 HUD canvas
-    project(x, h, y) {
-      tmp.set(x, h, y).project(camera);
+    // world (x, height, y) → overlay px on the 320×180 HUD canvas (z > 1: behind the camera)
+    // (g: through the camera of that game's own state, e.g. the Hoard preview drawn with renderTo: px of a 320×180
+    // overlay laid over its picture)
+    project(x, h, y, g) {
+      const S = g ? states.get(g) : mainS;
+      if (!S) return { x: 0, y: 0, z: 2 };
+      tmp.set(x, h, y).project(S.camera);
       return { x: (tmp.x + 1) / 2 * W, y: (1 - tmp.y) / 2 * H, z: tmp.z };
     },
+    // a level's own models (LEVELS3D[id].assets): fetched if they are not here yet. Resolves with the files loaded now.
+    ensureLevel: id => levelsReady.then(() => loadFiles(filesFor(id))),
+    levelReady: id => levelsSettled && filesReady(filesFor(id)),
+    // the same in the background, for a level that is about to be entered (the Hoard is open): never awaited
+    preloadLevel(id) { if (id && LEVEL_IDS.includes(String(id))) levelsReady.then(() => loadFiles(filesFor(id))).catch(() => {}); },
+    // the level after the one game g is on (none after the Castle)
+    preloadNext(g) { const n = g?.map?.n; if (n >= 1 && n < 7) api.preloadLevel(LEVEL_IDS[n]); },
+    // behind the title: the levels this browser has played before (from its cache, as a rule), so the title's fights
+    // can be on them and Continue does not wait; and the Low Wood, which a new run needs next (one small file)
+    preloadKnown() { const ids = [...new Set(['forest', ...known()])]; if (ids.length) levelsReady.then(() => loadFiles(ids.flatMap(filesFor))).catch(() => {}); return ids; },
+    knownLevels: known,
+    levelIdOf: n => LEVEL_IDS[n - 1] || null,
+    levels: LEVELS3D,
     // (fx.counts: what fx3d.js drew this frame, for the kinds it took over; added by the effects agent)
-    // (tests: the boss's view, and the views of one kind of thing: pools('hero:mage'))
-    bossView: () => bossV,
-    views: kind => [...(pools.get(kind)?.map.values() || [])],
-    stats: () => ({ ...stats, ...(fx.counts || {}), glow: glow.count, calls: renderer.info.render.calls, tris: renderer.info.render.triangles }),
+    // (tests: the boss's view, and the views of one kind of thing: views('hero:mage'); both of the main game, or of g)
+    // the boss alone on a transparent 2D canvas, for the Phenotype screen (boss3d.js; false when it cannot be drawn)
+    bossPortrait: (canvas2d, look, yaw, o) => bossPortrait(canvas2d, look, yaw, o),
+    bossView: g => (g ? states.get(g) : mainS)?.boss.view() || null,
+    views: (kind, g) => (g ? states.get(g) : mainS)?.views(kind) || [],
+    stats: g => { const S = g ? states.get(g) : mainS; return { ...(S?.stats || {}), ...(S?.fx.counts || {}), glow: S?.glow.count || 0, calls: renderer.info.render.calls, tris: renderer.info.render.triangles }; },
+    // (tests and tools: what is built and kept)
+    debug: () => ({
+      states: slots.length, levels: [...levelCache.values()].map(e => ({ key: e.key, ...e.counts, tiles: e.tiles.filter(t => t.visible).length })),
+      cam: mainS ? { ...mainS.cam, view: undefined } : null, seen: mainS?.seen, epoch: registry.epoch,
+      ms: slots.map(o => o.ms), views: slots.map(o => o.viewCount()),
+    }),
   };
   return api;
 }

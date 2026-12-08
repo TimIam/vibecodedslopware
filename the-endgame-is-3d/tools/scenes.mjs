@@ -6,7 +6,8 @@
 //   node the-endgame-is-3d/tools/scenes.mjs --out <dir> [--only fight,raid40] [--port 3142] [--w 1280 --h 720]
 //
 // Scenes: title, start, fight (a 5-man engaged), swipe, breath, stomp, roar, rider (mounted), climb, corpses,
-// raid25, raid40, close (debug camera close on the boss and a hero group), lineup. --close also saves
+// raid25, raid40, close (debug camera close on the boss and a hero group), lineup, and one per level: level2 … level8
+// (or forest, farms, village, wall, city, castle, fen). --close also saves
 // <scene>_close.png with the camera close on the boss. Prints draw stats per scene as JSON.
 
 import { chromium } from 'playwright-core';
@@ -24,7 +25,7 @@ fs.mkdirSync(out, { recursive: true });
 
 // each scene runs in the page; B = window.__bh3, T = world.js TEST helpers. Return an object to print, if any.
 const SCENES = {
-  title: `B.respawn(); B.freeze(true); B.g.t = 0;`,
+  title: `B.newRun(); B.freeze(true); B.g.t = 0;`,
   start: `B.step(30);`,
   fight: `T.spawnDungeon(B.g); for (let i = 0; i < 30; i++) { B.step(20, { ax: 0, ay: 0 }); const g = B.g; if (g.units.filter(u => !u.dead && Math.hypot(u.x-g.boss.x,u.y-g.boss.y) < 30).length >= 2) break; }
     const u = B.g.units.find(u => !u.dead); B.step(1, { mx: u.x, my: u.y });`,
@@ -71,6 +72,54 @@ const SCENES = {
     cls.forEach((c, i) => { const u = T.mkUnit(g, p, c, 118 + i * 7.5, 112); u.state = 'afk'; u.afk = 999; });
     B.R.debugCam = { x: 160, y: 108, dist: 70, pitch: 0.38, h: 4, yaw: Math.PI }; B.step(1);`,
 };
+
+// one scene per level (level2 … level7, level8 = the secret level; also by id: forest, farms, village, wall, city,
+// castle, fen): jump there, walk the way the level scrolls, let a 5-man come, and look. Prints the map, g.cam, where
+// the boss is on the overlay (it should be near the middle) and what the renderer built.
+const LEVELS = [[1, 'clearing', 1, 0], [2, 'forest', 1, 0], [3, 'farms', 1, 0], [4, 'village', 1, 0], [5, 'wall', 1, 0], [6, 'city', 0, -1], [7, 'castle', 0, -1], [8, 'fen', 1, -0.6]];
+for (const [n, id, ax, ay] of LEVELS) {
+  SCENES['level' + n] = SCENES[id] ||= `await (B.jump || B.level)(${n}); B.freeze(true);
+    const go = k => { const b = B.g.boss; return B.step(k, { ax: ${ax}, ay: ${ay}, mx: b.x + ${ax} * 40, my: b.y + ${ay} * 40 }); };
+    for (let i = 0; i < 8; i++) go(40);
+    try { T.spawnDungeon(B.g); } catch {}
+    for (let i = 0; i < 4; i++) go(40);
+    await S('a');
+    for (let i = 0; i < 10; i++) go(60);
+    const b = B.g.boss, p = B.R.project(b.x, 0, b.y);
+    return { map: B.g.map.name, size: [B.g.map.w, B.g.map.h], scroll: B.g.map.scroll, wrap: [B.g.map.wrapW || 0, B.g.map.wrapH || 0], cam: [Math.round(B.g.cam.x), Math.round(B.g.cam.y)], boss: [Math.round(b.x), Math.round(b.y)], bossOnOverlay: [Math.round(p.x), Math.round(p.y)], props: B.g.props.length, critters: B.g.critters.length, built: B.R.debug?.().levels };`;
+}
+// (level1 is the scenes above)
+delete SCENES.level1; delete SCENES.clearing;
+
+// several games through one renderer. hoard: the Hoard's ability preview (world.js createDemo, a second game on a
+// plain field) drawn with R.renderTo into a 2D canvas laid over the page, cropped as the 2D store crops it, while
+// the main game goes on behind. attract: a new game on another level every cut, as the title's attract mode does,
+// each drawn into a small canvas; prints [level, ms for the first frame there, ms for the next frame].
+SCENES.hoard = `const Wd = await B.world(), look = B.g.look, d = Wd.createDemo(look);
+    Wd.demoSet(d, 'breath', 1, look); for (let i = 0; i < 260; i++) Wd.demoStep(d, 1 / 60);
+    const cv = document.createElement('canvas'); cv.width = 480; cv.height = 270;
+    cv.style.cssText = 'position:fixed;left:60px;top:200px;z-index:50;border:2px solid #fff3d6'; document.body.appendChild(cv);
+    T.spawnDungeon(B.g); B.step(240);
+    B.R.renderTo(cv, d, { bare: true, crop: { x: 10, y: 28, w: 240, h: 135 } });
+    B.shot();
+    const px = cv.getContext('2d').getImageData(240, 135, 1, 1).data;
+    return { states: B.R.debug().states, demo: B.R.stats(d), main: B.R.stats(), pixel: [...px] };`;
+SCENES.attract = `const Wd = await B.world(), out = [];
+    const cv = document.createElement('canvas'); cv.width = 480; cv.height = 270;
+    cv.style.cssText = 'position:fixed;left:60px;top:200px;z-index:50;border:2px solid #fff3d6'; document.body.appendChild(cv);
+    for (const n of [3, 6, 5, 2, 8, 4, 7, 1, 3, 5]) {
+      const g2 = Wd.createGame(1000 + n, B.g.look);
+      if (n > 1) Wd.jumpToLevel(g2, n);
+      try { T.spawnDungeon(g2); } catch {}
+      for (let i = 0; i < 90; i++) Wd.step(g2, { mx: g2.boss.x + 30, my: g2.boss.y, ax: 1, ay: 0, press: {}, hold: {} }, 1 / 60);
+      await B.R.ensureLevel(g2.map.level.id);
+      const t0 = performance.now(); B.R.renderTo(cv, g2, { bare: true, sync: true });
+      const t1 = performance.now(), ms = JSON.stringify(B.R.debug().ms); B.R.renderTo(cv, g2, { bare: true, sync: true });
+      out.push([n, Math.round(t1 - t0), Math.round(performance.now() - t1), ms]);
+      await S('L' + n);
+    }
+    B.shot();
+    return { out, debug: B.R.debug() };`;
 
 const browser = await chromium.launch({ channel: 'chrome', headless: true,
   args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--mute-audio'] });
