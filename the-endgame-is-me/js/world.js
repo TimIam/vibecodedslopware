@@ -493,7 +493,8 @@ const LAPI = {
   // the end of the City Wall and the city: control goes, the boss walks north through the hole (towards x) and off
   // the top of the screen taking no damage, the heroes run, and the store opens once it is gone. { x, title, sub }
   walkOff: (g, o) => walkOff(g, o),
-  // heroes stationed somewhere (castle.js): { x, y, size: 5 | 25 | 40, power, guard, spread, comp, pets }. comp: the
+  // heroes stationed somewhere (castle.js): { x, y, size: 5 | 25 | 40, power, hp, guard, spread, comp, pets }. hp: their
+  // health as a multiple of a director-sent hero's of the same class on this level. comp: the
   // classes to use instead of a picked party; pets: false for none. They stand at
   // their posts until the boss comes within guard px of one of them (or they get hit), then fight to the end, however far
   // they are led (leash is no longer used). Returns the party.
@@ -829,14 +830,15 @@ function updateShots(g, dt) {
   const live = L.shooters && !b.dead && !g.clear && !g.won && !g.walkoff && !g.scene && !g.lull && !g.entering && !b.evade;
   cd.arrow -= dt; cd.bolt -= dt;
   if (live) {
-    // (in close or further out is how far the boss is from the nearest of them: under the wall it is all arrows)
+    // (in close or further out is how far the boss is from the nearest of them: under the wall it is all arrows,
+    // unless the level's ballistas fire at any range: level.boltsClose, the Castle)
     const list = L.shooters(g);
     let near = Infinity;
     for (const s of list) near = Math.min(near, Math.hypot(b.x - s.x, b.y - s.y));
     for (const kind of ['arrow', 'bolt']) {
       if (cd[kind] > 0) continue;
       const D = SHOT[kind];
-      if (kind === 'bolt' ? near < SHOT.arrow.range : near >= D.range) continue;
+      if (kind === 'bolt' ? near < SHOT.arrow.range && !L.boltsClose : near >= D.range) continue;
       const can = list.filter(s => (s.kind === kind || s.kind === 'both') && Math.hypot(b.x - s.x, b.y - s.y) < D.range);
       if (!can.length) continue;
       const s = can[Math.floor(g.rng() * can.length)];
@@ -1677,6 +1679,7 @@ function raidComp(g, size) {
 function garrison(g, o) {
   const size = o.size || 5, raid = size > 5;
   const p = newParty(g, raid ? 'raid' : 'dungeon');
+  const normal = p.power;   // what the director's heroes of this kind have on this level
   if (o.power) p.power = o.power;
   p.post = { x: o.x, y: o.y };
   p.guard = o.guard || (raid ? 60 : 56);
@@ -1696,6 +1699,9 @@ function garrison(g, o) {
     u.slotD = u.role === 'healer' ? 52 + g.rng() * 10 : u.role === 'ranged' ? 44 + g.rng() * 14 : g.rng() * 3;
     if (o.pets !== false && (cls === 'warlock' || (cls === 'hunter' && !raid))) { const pet = spawnPet(g, p, u, face + Math.PI); pet.state = 'post'; pet.post = { x: x + 2, y: y + 1 }; }
   });
+  // o.hp: their health as a multiple of what a hero of the same class sent by the director would have here (1.15: 15%
+  // more), whatever o.power does to how hard they hit. Pets included.
+  if (o.hp) for (const u of p.units) u.hp = u.maxhp = u.maxhp / p.power * normal * o.hp;
   p.leader = p.units[0];
   return p;
 }

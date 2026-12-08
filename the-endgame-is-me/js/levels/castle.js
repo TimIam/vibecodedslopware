@@ -57,10 +57,11 @@ const GATE = { c: 11, r: 26, n: 2 };
 
 const BLOCK = { solid: true, rubble: 'castle_rubble', rubbleN: 1, w: C, h: C, onDown: blockDown };
 export const kinds = {
-  // (walls, towers and the gate take twice what they did: walls on 5, 6 and 7 take double)
-  castle_wall: { ...BLOCK, hp: 340, value: { pts: 110, venge: 0.05, chaos: 1 } },
+  // (walls, towers and the gate take twice what they did: walls on 5, 6 and 7 take double. Walls and towers then 25%
+  // more again, v38: 340 and 2000 before)
+  castle_wall: { ...BLOCK, hp: 425, value: { pts: 110, venge: 0.05, chaos: 1 } },
   castle_keep: { ...BLOCK, hp: 210, value: { pts: 140, venge: 0.06, chaos: 1 } },
-  castle_tower: { ...BLOCK, w: 30, h: 30, hp: 2000, rubbleN: 4, value: { pts: 900, venge: 0.35, chaos: 4 }, onDown: towerDown, onHit: towerHit },
+  castle_tower: { ...BLOCK, w: 30, h: 30, hp: 2500, rubbleN: 4, value: { pts: 900, venge: 0.35, chaos: 4 }, onDown: towerDown, onHit: towerHit },
   // the drum (and its plinth) under the keep's tower: half of what that tower was worth (the tower itself pays the other
   // half). Its hit points are only for show: it comes down by its wedges (see baseHit)
   castle_base: { ...BLOCK, w: 40, h: 40, hp: DONJON_HP, rubbleN: 4, value: { pts: 450, venge: 0.175, chaos: 2 }, onHit: baseHit },
@@ -221,8 +222,15 @@ function build(g, rng) {
 
 const MIDX = X0 + COLS * C / 2, MIDY = Y0 + ROWS * C / 2;
 const KING_BONUS = 5000;
-// the garrison is a little softer than the heroes the director sends (2.68 on this level): there are a lot of them
-const GARRISON_POWER = 1.6, RAID_POWER = 2;
+// the garrison hits a little softer than the heroes the director sends (2.68 on this level): there are a lot of them.
+// They are tougher, though: every defender has 15% more health than a director-sent hero of its class (v38)
+const GARRISON_POWER = 1.6, RAID_POWER = 2, DEFENDER_HP = 1.15;
+// two more 40-mans, drawn up on the strip of grass between the moat and the south wall, west and east of the bridge,
+// there from the start (v38)
+const MOAT_RAIDS = [{ x: 88, y: 365 }, { x: 236, y: 365 }];
+// a tower's own guards keep out from under it once the boss is near the tower: this far from its middle (a falling
+// tower crushes whoever is within w/2 + 22 of it, see towerFell), once the boss is within NEAR of it
+const CLEAR_OF = 26, CLEAR_NEAR = 45;   // (the boss starts 66 px from the middle of each gate tower)
 // a spot near (x, y) with nothing solid within r: searched in rings outward, so posts never land inside the stone.
 // in: keep to the courtyard, inside the curtain wall.
 function freeSpot(g, x, y, r = 9, inYard = false) {
@@ -246,18 +254,20 @@ function manCastle(g, api) {
     if (t.kind !== 'castle_tower' || t.donjon) continue;
     const dx = MIDX - t.x, dy = MIDY - t.y, l = Math.hypot(dx, dy) || 1;
     const s = freeSpot(g, t.x + dx / l * (t.w / 2 + 16), t.y + dy / l * (t.w / 2 + 16), 8, true);
-    const p = api.garrison(g, { x: s.x, y: s.y, size: 5, guard: 52, power: GARRISON_POWER });
+    const p = api.garrison(g, { x: s.x, y: s.y, size: 5, guard: 52, power: GARRISON_POWER, hp: DEFENDER_HP });
     p.tower = t;
     cs.garrisons.push(p);
   }
   // and a few more: on the drawbridge's landing, and along the west and east walls
   for (const [x, y, yard] of [[162, 360, false], [74, 258, true], [246, 150, true]]) {
     const s = freeSpot(g, x, y, 8, yard);
-    cs.garrisons.push(api.garrison(g, { x: s.x, y: s.y, size: 5, guard: 52 }));
+    cs.garrisons.push(api.garrison(g, { x: s.x, y: s.y, size: 5, guard: 52, hp: DEFENDER_HP }));
   }
+  // the two 40-mans outside the walls, either side of the bridge
+  for (const m of MOAT_RAIDS) cs.garrisons.push(api.garrison(g, { x: m.x, y: m.y, size: 40, guard: 58, power: RAID_POWER, hp: DEFENDER_HP }));
   // the 40-man, drawn up in front of the keep, and the king behind them on the keep's steps
   const ky = Y0 + (KEEP.r1 + 1) * C;
-  cs.raid = api.garrison(g, { x: MIDX, y: ky + 22, size: 40, guard: 58, power: RAID_POWER });
+  cs.raid = api.garrison(g, { x: MIDX, y: ky + 22, size: 40, guard: 58, power: RAID_POWER, hp: DEFENDER_HP });
   cs.king = api.king(g, { x: MIDX, y: ky + 6, hp: 30 });
 }
 
@@ -270,7 +280,7 @@ function evacuate(g, api) {
     t.evac = true;
     const dx = MIDX - t.x, dy = MIDY - t.y, l = Math.hypot(dx, dy) || 1;
     const s = freeSpot(g, t.x + dx / l * (t.w / 2 + 8), t.y + dy / l * (t.w / 2 + 8), 6, true);
-    const p = api.garrison(g, { x: s.x, y: s.y, size: 5, guard: 400, power: GARRISON_POWER, comp: new Array(EVAC_N).fill('hunter'), pets: false, spread: 4 });
+    const p = api.garrison(g, { x: s.x, y: s.y, size: 5, guard: 400, power: GARRISON_POWER, hp: DEFENDER_HP, comp: new Array(EVAC_N).fill('hunter'), pets: false, spread: 4 });
     p.evac = true;
     api.bark(g, p.units[0], 'ABANDON THE TOWER!');
     api.text(g, t.x, t.y - 26, 'THE ARCHERS FLEE THE TOWER', 'gold', 1.6);
@@ -283,9 +293,36 @@ function towerFell(g, api, t) {
     if (p.tower !== t || p.done) continue;
     let dead = 0;
     for (const u of api.alive(p)) if (Math.hypot(u.x - t.x, u.y - t.y) < t.w / 2 + 22) { api.hurtUnit(g, u, 9999); dead++; }
+    // the ones it missed run if it got any of them; if they all stood clear (keepClear), they stay in the fight (v38)
     const left = api.alive(p);
-    if (left.length) { api.scatter(g, p); api.bark(g, left[0], dead ? 'RUN!!!' : 'NOPE'); }
-    api.text(g, t.x, t.y - 22, dead ? 'GARRISON CRUSHED' : 'GARRISON ROUTED', 'gold', 1.6);
+    if (left.length && dead) { api.scatter(g, p); api.bark(g, left[0], 'RUN!!!'); }
+    else if (left.length) api.bark(g, left[0], 'MISSED US!');
+    api.text(g, t.x, t.y - 22, dead ? 'GARRISON CRUSHED' : 'THE GARRISON STOOD CLEAR', 'gold', 1.6);
+  }
+}
+
+// a tower's guards don't stand under it with the boss about: once it is within CLEAR_NEAR of their tower they move out to
+// CLEAR_OF past its edge (straight away from its middle, so on the courtyard side, into the yard), posts and all
+function keepClear(g, api, dt) {
+  const b = g.boss;
+  for (const p of g.cs.garrisons) {
+    const t = p.tower;
+    if (!t || p.done || t.state !== 'up' || Math.hypot(b.x - t.x, b.y - t.y) > t.w / 2 + CLEAR_NEAR) continue;
+    const R = t.w / 2 + CLEAR_OF;
+    let moved = false;
+    for (const u of api.alive(p)) {
+      const dx = u.x - t.x, dy = u.y - t.y, d = Math.hypot(dx, dy) || 1, nx = dx / d, ny = dy / d;
+      if (u.post) { const pd = Math.hypot(u.post.x - t.x, u.post.y - t.y); if (pd < R) { u.post.x = t.x + nx * (R + 2); u.post.y = t.y + ny * (R + 2); } }
+      if (d >= R || u.stun > 0) continue;
+      // (faster than they walk, so it wins over closing in on a boss on the far side of the tower)
+      // (and if something solid is in the way, along it: straight out, else across, else down the other axis)
+      const step = Math.min(R - d, (u.spd || 25) * 2.5 * dt);
+      const free = (x, y) => { for (const q of P.near(g, x, y, 8)) if (q !== t && q.state === 'up' && P.KINDS[q.kind].solid && P.touches(q, x, y, 2)) return false; return true; };
+      const to = [[nx, ny], [Math.sign(nx), 0], [0, Math.sign(ny)]].map(([ax, ay]) => [u.x + ax * step, u.y + ay * step]).find(([x, y]) => free(x, y));
+      if (!to) continue;
+      u.x = to[0]; u.y = to[1]; moved = true;
+    }
+    if (moved && !p.clearSaid) { p.clearSaid = true; const u = api.alive(p).find(v => v.role !== 'pet'); if (u) api.bark(g, u, 'MIND THE TOWER!'); }
   }
 }
 
@@ -435,6 +472,7 @@ function update(g, dt, api) {
   if (!cs.kingSaid && g.t - g.levelT0 > 4.5 && !g.won) { cs.kingSaid = true; api.banner(g, 'THE KING IS AT HOME', 'GOLD ARMOUR. VERY SHINY. VERY THIN.', 3.4); }
   steerHeroes(g, dt, g.map.canals);
   steerThroughWalls(g, dt);
+  if (!g.won) keepClear(g, api, dt);
   while (cs.fallen.length) towerFell(g, api, cs.fallen.shift());
   if (!g.won) evacuate(g, api);
   updateKing(g, api);
@@ -1155,5 +1193,6 @@ export default {
   kinds,
   build(g, rng) { return build(g, rng); },
   update, hud, hudWon, shooters, surface,
+  boltsClose: true,   // the towers' ballistas fire at the boss however close it is (v38; on 5 and 6, only further out)
   art: { ground, under, over, props: { castle_wall: drawBlock, castle_keep: drawBlock, castle_gate: drawBlock, castle_tower: drawTower, castle_base: drawBase, castle_stump: drawStump, castle_plinth: drawPlinth, castle_rubble: drawRubble }, canopy: false, theme: { leash: false } },
 };
