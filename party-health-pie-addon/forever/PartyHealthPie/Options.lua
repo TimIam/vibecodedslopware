@@ -285,8 +285,11 @@ local function Build(content)
 	y = y - 28
 	Check(content, 16, y, "Flash the outline at low health",
 		function() return ns.db.flash end, function(v) ns.db.flash = v end)
+	y = y - 30
+	Check(content, 16, y, "Also turn the health fill red and flash the wedge's sides",
+		function() return ns.db.fillFlash end, function(v) ns.db.fillFlash = v end)
 	y = y - 34
-	Label(content, "Low-health wedge color", 46, y - 4)
+	Label(content, "Low-health fill color (with the option above)", 46, y - 4)
 	Swatch(content, 16, y, function() return ns.db.lowFill end, function(c) ns.db.lowFill = c end)
 	y = y - 30
 	Label(content, "Outline flash, dark end", 46, y - 4)

@@ -128,15 +128,20 @@ local function ApplyHealth(slot)
 			slot.low = false
 		end
 		ns.SetCell(slot.fill, CellForFraction(fraction))
-		local c = slot.low and ns.db.lowFill or ns.ClassColor(class)
+		local c = (slot.low and ns.db.fillFlash) and ns.db.lowFill or ns.ClassColor(class)
 		slot.fill:SetVertexColor(c[1], c[2], c[3])
 		ns.SetLowAlpha(slot, slot.low and 1 or 0)
 	else
 		-- Secret: no comparing or remembering is possible, so the curves apply the 33% line.
 		local unit = slot.unit
 		ns.SetCell(slot.fill, UnitHealthPercent(unit, false, curves.cell))
-		local color = UnitHealthPercent(unit, false, FillCurve(class))
-		slot.fill:SetVertexColor(color:GetRGB())
+		if ns.db.fillFlash then
+			local color = UnitHealthPercent(unit, false, FillCurve(class))
+			slot.fill:SetVertexColor(color:GetRGB())
+		else
+			local c = ns.ClassColor(class)
+			slot.fill:SetVertexColor(c[1], c[2], c[3])
+		end
 		ns.SetLowAlpha(slot, UnitHealthPercent(unit, false, curves.lowAlpha))
 	end
 end
