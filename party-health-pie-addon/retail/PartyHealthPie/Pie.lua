@@ -468,6 +468,7 @@ local function HitButton(pie, index)
 		button.drivers = {}
 		button.aimed = {} -- the attribute values last set, so unchanged ones aren't written again
 		button.clicks = {}
+		button.dispelUnits = {} -- the dispel clicks' unit attributes last aimed
 		button:RegisterForDrag("LeftButton")
 		button:SetScript("OnDragStart", function() ns.StartDrag() end)
 		button:SetScript("OnDragStop", function() ns.StopDrag() end)
@@ -594,14 +595,149 @@ local function AimClicks(button, attributes)
 	button.clicks = attributes
 end
 
+-- ---- Click to dispel ---------------------------------------------------------------------------
+
+-- The clicks a dispel can be put on. Plain left click stays on targeting. A key is a modifier and a
+-- mouse button as the game names them.
+ns.DISPEL_CLICKS = {
+	{ key = "OFF", label = "Off" },
+	{ key = "RightButton", label = "Right click" },
+	{ key = "SHIFT-RightButton", label = "Shift + right click" },
+	{ key = "CTRL-RightButton", label = "Ctrl + right click" },
+	{ key = "ALT-RightButton", label = "Alt + right click" },
+	{ key = "SHIFT-LeftButton", label = "Shift + left click" },
+	{ key = "CTRL-LeftButton", label = "Ctrl + left click" },
+	{ key = "ALT-LeftButton", label = "Alt + left click" },
+	{ key = "MiddleButton", label = "Middle click" },
+	{ key = "SHIFT-MiddleButton", label = "Shift + middle click" },
+	{ key = "Button4", label = "Mouse button 4" },
+	{ key = "Button5", label = "Mouse button 5" },
+}
+local BUTTON_NUMBERS = { LeftButton = 1, RightButton = 2, MiddleButton = 3, Button4 = 4, Button5 = 5 }
+
+function ns.DispelClickLabel(key)
+	for _, click in ipairs(ns.DISPEL_CLICKS) do
+		if click.key == key then return click.label end
+	end
+	return "Off"
+end
+
+-- The secure attribute prefix ("shift-" or "") and button number a click stands for, or nil for Off.
+local function ClickParts(key)
+	if type(key) ~= "string" then return end
+	local modifier, mouseButton = key:match("^(%u+)%-(%w+)$")
+	local number = BUTTON_NUMBERS[mouseButton or key]
+	if not number or (number == 1 and not modifier) then return end
+	return modifier and (modifier:lower() .. "-") or "", number
+end
+
+local function KnowsSpell(id)
+	if IsPlayerSpell then return IsPlayerSpell(id) end
+	if C_SpellBook and C_SpellBook.IsSpellKnown then return C_SpellBook.IsSpellKnown(id) end
+	return false
+end
+
+local function SpellNameOf(id)
+	if C_Spell and C_Spell.GetSpellName then return C_Spell.GetSpellName(id) end
+	if GetSpellInfo then return (GetSpellInfo(id)) end
+end
+
+-- The names of your dispels, in the order the clicks take them.
+function ns.KnownDispels()
+	local _, class = UnitClass("player")
+	local names, seen = {}, {}
+	for _, choices in ipairs(ns.DISPEL_SPELLS[class] or {}) do
+		for _, id in ipairs(choices) do
+			if KnowsSpell(id) then
+				local name = SpellNameOf(id)
+				if name and not seen[name] then
+					seen[name] = true
+					names[#names + 1] = name
+				end
+				break
+			end
+		end
+	end
+	return names
+end
+
+-- The main click casts your first dispel and the second click your next, if you have one.
+function ns.DispelBindings()
+	local names = ns.KnownDispels()
+	local bindings, used = {}, {}
+	for i, key in ipairs({ ns.db.dispelClick or "OFF", ns.db.dispelClick2 or "OFF" }) do
+		local prefix, number = ClickParts(key)
+		if prefix and names[i] and not used[key] then
+			used[key] = true
+			bindings[#bindings + 1] = { key = key, prefix = prefix, number = number, spell = names[i] }
+		end
+	end
+	return bindings, names
+end
+
+-- One line per dispel you know, for the settings and /php dispel.
+function ns.DispelSummary()
+	local bindings, names = ns.DispelBindings()
+	if #names == 0 then return "Your character knows no dispel that can be cast on a party member." end
+	local lines = {}
+	for i, name in ipairs(names) do
+		local bound
+		for _, b in ipairs(bindings) do
+			if b.spell == name then bound = ns.DispelClickLabel(b.key) end
+		end
+		lines[i] = name .. ": " .. (bound or "no click set")
+	end
+	return table.concat(lines, "\n")
+end
+
+-- The click's own unit attribute, such as "shift-unit2", is aimed like the left click, so the dispel
+-- lands on the wedge's player, or the pet in a pet arc, whether or not mouseover healing is on.
+local function AimDispelUnits(button, bindings, unit, driver)
+	local wanted = {}
+	for _, b in ipairs(bindings) do
+		local attribute = b.prefix .. "unit" .. b.number
+		wanted[attribute] = true
+		Aim(button, attribute, unit, driver)
+	end
+	for attribute in pairs(button.dispelUnits) do
+		if not wanted[attribute] then Aim(button, attribute, nil, nil) end
+	end
+	button.dispelUnits = wanted
+end
+
+-- The mouse-binding attributes with each dispel click laid over them, since a click runs one action.
+local function WithDispels(attributes, bindings)
+	if #bindings == 0 then return attributes end
+	local merged = {}
+	for name, value in pairs(attributes) do merged[name] = value end
+	for _, b in ipairs(bindings) do
+		merged[b.prefix .. "macro" .. b.number] = nil
+		merged[b.prefix .. "macrotext" .. b.number] = nil
+		merged[b.prefix .. "type" .. b.number] = "spell"
+		merged[b.prefix .. "spell" .. b.number] = b.spell
+	end
+	return merged
+end
+
+-- Learning or losing a dispel (a new spec, talent or level) re-aims the clicks. SPELLS_CHANGED fires
+-- often, so nothing is redone unless the list changed. In combat the re-aim waits for combat to end.
+local dispelKey
+function ns.SyncDispels()
+	if table.concat(ns.KnownDispels(), "/") ~= dispelKey then ns.SyncHover() end
+end
+
 -- Points the hover areas at whoever each wedge is drawing. Preview wedges are nobody, so they get no unit.
 -- A pet can appear or die in combat, when attributes are locked, so pet arcs use a secure driver
 -- that follows the same rule the drawing does. A dead owner comes first, so resurrection still lands.
 -- "unit" is the mouseover aim and "unit1" the left-click aim, so clicks survive the mouseover toggle.
+-- Each dispel click gets its own unit attribute too, aimed the same way as "unit1".
 function ns.SyncHover()
 	if InCombatLockdown() then return end
 	local hover = ns.db.mouseover
 	local mouseBindings = MouseBindingAttributes()
+	local dispels, known = ns.DispelBindings()
+	dispelKey = table.concat(known, "/")
+	local withDispels = WithDispels(mouseBindings, dispels)
 	for _, slot in ipairs(ns.slots) do slot.hoverPet = ns.PetEnabled(slot.class) end
 	for _, pie in ipairs(ns.shownPies) do
 		for i = 1, pie.hitUsed do
@@ -615,7 +751,9 @@ function ns.SyncHover()
 			end
 			Aim(button, "unit1", unit, driver)
 			Aim(button, "unit", hover and unit or nil, hover and driver or nil)
-			AimClicks(button, mouseBindings)
+			-- A preview wedge is nobody, so a dispel click there would land on your target instead.
+			AimDispelUnits(button, unit and dispels or {}, unit, driver)
+			AimClicks(button, unit and withDispels or mouseBindings)
 		end
 	end
 end

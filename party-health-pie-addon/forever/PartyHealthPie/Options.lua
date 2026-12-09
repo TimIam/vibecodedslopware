@@ -131,6 +131,29 @@ local function Slider(parent, x, y, text, low, high, step, format, get, set)
 	Show()
 end
 
+-- A button that steps through the dispel clicks: left-click for the next, right-click for the one before.
+local function ClickChooser(parent, x, y, text, get, set)
+	local button = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+	button:SetSize(170, 24)
+	button:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
+	button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	Label(parent, text, x + 180, y - 5)
+	local function Index()
+		for i, click in ipairs(ns.DISPEL_CLICKS) do
+			if click.key == get() then return i end
+		end
+		return 1
+	end
+	button:SetScript("OnClick", function(_, mouseButton)
+		local count = #ns.DISPEL_CLICKS
+		local step = mouseButton == "RightButton" and -1 or 1
+		set(ns.DISPEL_CLICKS[(Index() - 1 + step) % count + 1].key)
+		Changed()
+		ns.RefreshOptions()
+	end)
+	AddRefresher(function() button:SetText(ns.DISPEL_CLICKS[Index()].label) end)
+end
+
 local function Percent(v) return string.format("%d%%", math.floor(v * 100 + 0.5)) end
 local function Pixels(v) return string.format("%d px", math.floor(v + 0.5)) end
 
@@ -261,6 +284,23 @@ local function Build(content)
 	Label(content, "Prayer of Mending color", 46, y - 4)
 	Swatch(content, 16, y, function() return ns.db.mendingColor end, function(c) ns.db.mendingColor = c end)
 	y = y - 42
+
+	Heading(content, "Click to Dispel", y)
+	y = y - 26
+	Label(content, "Click a wedge to cast your dispel on that player or pet. Click a button to change it.", 16, y)
+	y = y - 22
+	ClickChooser(content, 16, y, "Your main dispel",
+		function() return ns.db.dispelClick end, function(v) ns.db.dispelClick = v end)
+	y = y - 30
+	ClickChooser(content, 16, y, "A second dispel, for classes with two",
+		function() return ns.db.dispelClick2 end, function(v) ns.db.dispelClick2 = v end)
+	y = y - 32
+	local dispels = Label(content, "", 16, y, "GameFontHighlightSmall")
+	dispels:SetJustifyH("LEFT")
+	AddRefresher(function() dispels:SetText(ns.DispelSummary()) end)
+	y = y - 36
+	Label(content, "Changes wait for combat to end. Plain left click always targets.", 16, y, "GameFontDisableSmall")
+	y = y - 30
 
 	Heading(content, "Mouseover Healing", y)
 	y = y - 28
