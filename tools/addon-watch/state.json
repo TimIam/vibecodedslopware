@@ -566,14 +566,5 @@
    ]
   }
  },
- "pendingCurseforge": [
-  {
-   "addon": "keepitreal",
-   "client": "forever",
-   "file": "KeepItReal-1.1.1.zip",
-   "gameVersion": "1.60.1",
-   "why": "released by hand: a shorter group line",
-   "changelog": "**1.1.1**\n\n- The line your group sees when you pick up Reals is about half as long:\n  `[Keep It Real addon] +1 Real from Lord Incendius. Today: 5/86+. Reset in 6h 12m.`\n- It leaves out the dungeon (your group is in it too) and the quest title."
-  }
- ]
+ "pendingCurseforge": []
 }
