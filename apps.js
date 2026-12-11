@@ -1529,6 +1529,19 @@ window.SLOPWARE = {
     }
    ]
   },
+  "pit-crew-2027": {
+   "visits": 0,
+   "prompts": null,
+   "tokens": null,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-11T16:41:10-07:00",
+     "note": "Run the pit box in retro 3D, lift each end on working jacks and replay practice stops at half speed"
+    }
+   ]
+  },
   "pit-crew": {
    "visits": 19,
    "prompts": 12,
