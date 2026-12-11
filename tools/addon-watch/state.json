@@ -559,10 +559,10 @@
    ]
   },
   "keepitreal": {
-   "version": "1.1.1",
-   "at": "2026-12-10T12:37:59.550Z",
+   "version": "1.1.2",
+   "at": "2026-12-11T11:30:37.426Z",
    "for": [
-    "released by hand: a shorter group line"
+    "released by hand: no error when loading in"
    ]
   }
  },

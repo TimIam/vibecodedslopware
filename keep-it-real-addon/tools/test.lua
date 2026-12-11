@@ -180,6 +180,10 @@ end
 
 fire("ADDON_LOADED", "KeepItReal")
 check(KeepItRealDB and KeepItRealDB.opts.mode == "daily" and KeepItRealDB.opts.announce, "saved variables made with defaults")
+-- the client refreshes the currency list while loading in, before PLAYER_LOGIN (seen in game: Core.lua:138)
+fire("CURRENCY_DISPLAY_UPDATE")
+fire("CURRENCY_DISPLAY_UPDATE", realsID, reals, 0, 1)
+check(#KeepItRealDB.errors == 0 and not said("error"), "currency refresh before login: no error")
 fire("PLAYER_LOGIN")
 fire("PLAYER_ENTERING_WORLD")
 advance(5)

@@ -1,4 +1,4 @@
-Keep It Real v1.1.1 - a Tarnished Undermine Real tracker for WoW Forever.
+Keep It Real v1.1.2 - a Tarnished Undermine Real tracker for WoW Forever.
 
 Dungeon bosses pay Tarnished Undermine Reals once per day, and it is easy to
 forget which ones you already did. Keep It Real writes down every boss that
