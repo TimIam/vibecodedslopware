@@ -56,7 +56,31 @@ group. Someone with no role set gets no symbol.
 
 When a player has a debuff you can dispel, the symbol takes the debuff's color
 and glows, the glow fades as it runs out, and a countdown shows the seconds
-left. If several qualify, it shows the one ending soonest.
+left. If several qualify, it shows the one ending soonest. The debuff's own
+icon is laid over the symbol, so you can see what it is at a glance; untick
+"Show the debuff's own icon" under Role Symbols to keep just the colored symbol.
+
+"Space between wedges" under Size and Transparency pushes the wedges apart,
+each with its own rim and sides. Hovering the space between them does nothing.
+Changes made in combat wait for it to end.
+
+Under Losing Health you choose how lost health looks. Shrink, the default,
+moves the wedge's edge in. Bites eats the lost health out of the wedge a bite
+at a time, and what is left is still that player's share of health. You also
+choose where it is lost from: the outside in, as before, or the inside out.
+The big raid pie's wedges are too thin for bites, so they keep the clean edge.
+
+Under Mana and Energy you choose where mana, energy and rage sit: in the
+middle of the pie, as before, or in a band around the outside edge that fills
+from one side of the wedge to the other. The big raid pie keeps them in the
+middle. Under Shields and Incoming Heals you choose where a shield starts: at
+the wide end of the wedge, growing toward the middle, as before, or at the
+narrow end, growing toward the rim. Whichever way health drains, a shield
+starts where you put it.
+
+Christmas mode, under Christmas in the settings, trims every pie for the
+season: a string of twinkling lights around the outside, a wreath in place of
+the border, or both. It is off until you tick it.
 
 In a raid you get a pie for each raid group, with your own group first, laid
 out in rows you can size. Or switch to one big pie with a wedge for everyone.

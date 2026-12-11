@@ -210,7 +210,46 @@ local function Build(content)
 	y = y - 50
 	Slider(content, 16, y, "Player color opacity", 0, 1, 0.05, Percent,
 		function() return ns.db.playerAlpha end, function(v) ns.db.playerAlpha = v end)
+	y = y - 50
+	Slider(content, 16, y, "Space between wedges", 0, ns.GAP_MAX, 0.01, Percent,
+		function() return ns.db.sliceGap end, function(v) ns.db.sliceGap = v end)
 	y = y - 56
+
+	Heading(content, "Losing Health", y)
+	y = y - 28
+	Label(content, "Lost health looks:", 16, y - 4)
+	y = y - 24
+	Check(content, 16, y, "Shrink: the wedge's edge moves in",
+		function() return ns.db.healthStyle ~= "bites" end,
+		function(v) ns.db.healthStyle = v and "shrink" or "bites"; ns.RefreshOptions() end)
+	y = y - 28
+	Check(content, 16, y, "Bites: it is eaten out of the wedge, a bite at a time",
+		function() return ns.db.healthStyle == "bites" end,
+		function(v) ns.db.healthStyle = v and "bites" or "shrink"; ns.RefreshOptions() end)
+	y = y - 32
+	Label(content, "Lost health drains from:", 16, y - 4)
+	y = y - 24
+	Check(content, 16, y, "The outside in",
+		function() return ns.db.healthDrain ~= "inside" end,
+		function(v) ns.db.healthDrain = v and "outside" or "inside"; ns.RefreshOptions() end)
+	y = y - 28
+	Check(content, 16, y, "The inside out",
+		function() return ns.db.healthDrain == "inside" end,
+		function(v) ns.db.healthDrain = v and "inside" or "outside"; ns.RefreshOptions() end)
+	y = y - 40
+
+	Heading(content, "Mana and Energy", y)
+	y = y - 28
+	Label(content, "Mana, energy and rage sit:", 16, y - 4)
+	y = y - 24
+	Check(content, 16, y, "In the middle of the pie, filling outward",
+		function() return ns.db.powerPlace ~= "outside" end,
+		function(v) ns.db.powerPlace = v and "middle" or "outside"; ns.RefreshOptions() end)
+	y = y - 28
+	Check(content, 16, y, "Around the outside edge, filling from side to side",
+		function() return ns.db.powerPlace == "outside" end,
+		function(v) ns.db.powerPlace = v and "outside" or "middle"; ns.RefreshOptions() end)
+	y = y - 40
 
 	Heading(content, "Raids", y)
 	y = y - 28
@@ -247,6 +286,24 @@ local function Build(content)
 	Swatch(content, 16, y, function() return ns.db.targetColor end, function(c) ns.db.targetColor = c end)
 	y = y - 42
 
+	Heading(content, "Christmas", y)
+	y = y - 28
+	Check(content, 16, y, "Christmas mode: trim every pie for the season",
+		function() return ns.db.christmas == true end, function(v) ns.db.christmas = v and true or false end)
+	y = y - 28
+	Check(content, 46, y, "Lights and a wreath",
+		function() return ns.db.christmasTrim ~= "lights" and ns.db.christmasTrim ~= "wreath" end,
+		function() ns.db.christmasTrim = "both"; ns.RefreshOptions() end)
+	y = y - 28
+	Check(content, 46, y, "Lights only",
+		function() return ns.db.christmasTrim == "lights" end,
+		function(v) ns.db.christmasTrim = v and "lights" or "both"; ns.RefreshOptions() end)
+	y = y - 28
+	Check(content, 46, y, "A wreath only, in place of the border",
+		function() return ns.db.christmasTrim == "wreath" end,
+		function(v) ns.db.christmasTrim = v and "wreath" or "both"; ns.RefreshOptions() end)
+	y = y - 40
+
 	Heading(content, "Role Symbols", y)
 	y = y - 28
 	Check(content, 16, y, "Show a tank, healer or DPS symbol on each wedge",
@@ -254,6 +311,9 @@ local function Build(content)
 	y = y - 30
 	Check(content, 16, y, "Color and glow it, with a timer, for debuffs you can dispel",
 		function() return ns.db.dispelGlow end, function(v) ns.db.dispelGlow = v end)
+	y = y - 30
+	Check(content, 46, y, "Show the debuff's own icon over the symbol",
+		function() return ns.db.debuffIcon end, function(v) ns.db.debuffIcon = v end)
 	y = y - 30
 	Check(content, 16, y, "Show your Prayer of Mending, with its charges, on whoever has it",
 		function() return ns.db.mendingIcon end, function(v) ns.db.mendingIcon = v end)
@@ -303,6 +363,16 @@ local function Build(content)
 	y = y - 30
 	Label(content, "Incoming heal color", 46, y - 4)
 	Swatch(content, 16, y, function() return ns.db.healColor end, function(c) ns.db.healColor = c end)
+	y = y - 34
+	Label(content, "A shield starts from:", 16, y - 4)
+	y = y - 24
+	Check(content, 16, y, "The wide end of the wedge, growing toward the middle",
+		function() return ns.db.shieldFrom ~= "middle" end,
+		function(v) ns.db.shieldFrom = v and "outside" or "middle"; ns.RefreshOptions() end)
+	y = y - 28
+	Check(content, 16, y, "The narrow end of the wedge, growing toward the rim",
+		function() return ns.db.shieldFrom == "middle" end,
+		function(v) ns.db.shieldFrom = v and "middle" or "outside"; ns.RefreshOptions() end)
 	y = y - 42
 
 	Heading(content, "Classes", y)
