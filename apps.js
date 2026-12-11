@@ -875,6 +875,11 @@ window.SLOPWARE = {
      "n": 19,
      "date": "2026-12-11T20:14:22Z",
      "note": "an Android app, and the page laid out to run without the site's nav bar"
+    },
+    {
+     "n": 20,
+     "date": "2026-12-11T22:59:54Z",
+     "note": "offer the Android app on the start card"
     }
    ]
   },
