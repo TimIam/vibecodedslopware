@@ -8,15 +8,20 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐻</text></svg>">
 <link rel="stylesheet" href="/site-nav.css">
 <style>
+/* --bar: the height of the site's nav bar above the game. The Android app has no bar: there it is the
+   safe area at the top of the screen (see bear-run-app). --edge: room to leave at the sides for a camera cutout. */
+:root{--bar:52px;--edge:0px}
+body.native #game{top:0;height:100vh;height:100dvh}
+body.native{--bar:max(env(safe-area-inset-top,0px),var(--safe-area-inset-top,0px));--edge:max(env(safe-area-inset-left,0px),env(safe-area-inset-right,0px),var(--safe-area-inset-left,0px),var(--safe-area-inset-right,0px))}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;background:#cfdeea;color:#14202b;font:15px/1.4 "Segoe UI",system-ui,-apple-system,sans-serif;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
 #game{position:fixed;left:0;top:52px;width:100vw;height:calc(100vh - 52px);height:calc(100dvh - 52px);display:block;touch-action:none;outline:none}
 .hud{position:fixed;pointer-events:none;z-index:5}
 .pill{background:rgba(255,255,255,.78);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid rgba(20,40,60,.12);border-radius:14px;box-shadow:0 6px 24px rgba(20,40,70,.15)}
-#stats{top:66px;left:14px;padding:10px 14px;display:grid;grid-template-columns:auto auto;gap:2px 14px;font-variant-numeric:tabular-nums}
+#stats{top:calc(var(--bar) + 14px);left:calc(var(--edge) + 14px);padding:10px 14px;display:grid;grid-template-columns:auto auto;gap:2px 14px;font-variant-numeric:tabular-nums}
 #stats b{font-size:20px;line-height:1.15}
 #stats span{color:#56687a;font-size:12px;text-transform:uppercase;letter-spacing:.06em;align-self:end}
-#best{top:66px;right:14px;padding:8px 14px;font-variant-numeric:tabular-nums;color:#33475a}
+#best{top:calc(var(--bar) + 14px);right:calc(var(--edge) + 14px);padding:8px 14px;font-variant-numeric:tabular-nums;color:#33475a}
 #bear{left:50%;bottom:22px;transform:translateX(-50%);width:min(420px,80vw);padding:8px 14px 10px;display:none}
 #bear .row{display:flex;justify-content:space-between;font-weight:600;font-size:13px}
 #bear .track{height:10px;border-radius:5px;background:rgba(20,40,60,.12);overflow:hidden;margin-top:5px}
@@ -26,9 +31,9 @@ html,body{margin:0;height:100%;overflow:hidden;background:#cfdeea;color:#14202b;
 #banner{top:30%;left:0;right:0;text-align:center;font-weight:800;font-size:clamp(26px,5vw,46px);color:#fff;text-shadow:0 3px 0 #1b3550,0 6px 22px rgba(0,30,60,.45);opacity:0;transition:opacity .25s,transform .25s;transform:translateY(8px)}
 #banner.on{opacity:1;transform:none}
 #banner small{display:block;font-size:.45em;font-weight:600;margin-top:4px}
-.overlay{position:fixed;inset:52px 0 0;display:grid;place-items:center;z-index:10;background:radial-gradient(ellipse at center,rgba(15,35,55,.35),rgba(15,35,55,.6))}
+.overlay{position:fixed;inset:var(--bar) 0 0;display:grid;place-items:center;z-index:10;background:radial-gradient(ellipse at center,rgba(15,35,55,.35),rgba(15,35,55,.6))}
 .overlay[hidden]{display:none}
-.card{width:min(480px,92vw);max-height:calc(100vh - 72px);max-height:calc(100dvh - 72px);overflow:auto;padding:26px 26px 22px;text-align:center;background:rgba(255,255,255,.92);border-radius:20px;box-shadow:0 20px 60px rgba(0,20,50,.35)}
+.card{width:min(480px,92vw);max-height:calc(100vh - var(--bar) - 20px);max-height:calc(100dvh - var(--bar) - 20px);overflow:auto;padding:26px 26px 22px;text-align:center;background:rgba(255,255,255,.92);border-radius:20px;box-shadow:0 20px 60px rgba(0,20,50,.35)}
 .card h1{margin:0;font-size:44px;letter-spacing:-1px;line-height:1}
 .card h1 em{font-style:normal;color:#b5482f}
 .card p{margin:10px 0 0;color:#46596b}
@@ -67,16 +72,16 @@ kbd{display:inline-block;min-width:24px;padding:1px 6px;border:1px solid #b9c7d3
 #tE{left:max(12px,env(safe-area-inset-left))}#tJ{right:max(12px,env(safe-area-inset-right))}#tQ{right:calc(max(12px,env(safe-area-inset-right)) + 76px)}
 @media (pointer:coarse){
   #touch{display:block}.desk{display:none}
-  #stats{top:62px;left:10px;padding:6px 10px;gap:0 10px}#stats b{font-size:16px}#stats span{font-size:10px}
-  #best{top:62px;right:10px;padding:6px 10px;font-size:13px}
+  #stats{top:calc(var(--bar) + 10px);left:calc(var(--edge) + 10px);padding:6px 10px;gap:0 10px}#stats b{font-size:16px}#stats span{font-size:10px}
+  #best{top:calc(var(--bar) + 10px);right:calc(var(--edge) + 10px);padding:6px 10px;font-size:13px}
   /* Icon-only tools stacked under the best score, out of the thumbs' way. */
-  #tools{bottom:auto;top:104px;right:10px;flex-direction:column;gap:6px}
+  #tools{bottom:auto;top:calc(var(--bar) + 52px);right:calc(var(--edge) + 10px);flex-direction:column;gap:6px}
   #tools button{width:40px;padding:9px 0 9px 10px;overflow:hidden;white-space:nowrap;text-align:left}
-  #bear{bottom:auto;top:62px;width:min(300px,42vw);padding:6px 10px 8px}#bear .row{font-size:12px}
+  #bear{bottom:auto;top:calc(var(--bar) + 10px);width:min(300px,42vw);padding:6px 10px 8px}#bear .row{font-size:12px}
 }
-@media (pointer:coarse) and (max-width:620px){#bear{top:146px;width:min(320px,66vw)}}
+@media (pointer:coarse) and (max-width:620px){#bear{top:calc(var(--bar) + 94px);width:min(320px,66vw)}}
 @media (pointer:fine){.mob{display:none}}
-body.topcam #bear{bottom:auto;top:66px}
+body.topcam #bear{bottom:auto;top:calc(var(--bar) + 14px)}
 /* Small screens: a compact card with the Start button always in reach. */
 @media (max-width:560px),(max-height:560px){
   .card{padding:16px 14px 0;width:min(520px,94vw)}

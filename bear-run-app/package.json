@@ -1,0 +1,21 @@
+{
+  "name": "bear-run-app",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Bear Run as an Android app (Capacitor). The app is the web game in ../bear-run, staged to run offline and full screen.",
+  "type": "module",
+  "scripts": {
+    "stage": "node scripts/stage.mjs",
+    "sync": "node scripts/stage.mjs && npx cap sync android",
+    "android": "node scripts/stage.mjs && npx cap sync android && npx cap open android",
+    "apk": "node scripts/stage.mjs && npx cap sync android && cd android && node ../scripts/gradle.mjs assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.6.3",
+    "@capacitor/core": "8.6.3",
+    "three": "0.185.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.3"
+  }
+}

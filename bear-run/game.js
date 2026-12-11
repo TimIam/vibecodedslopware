@@ -8,6 +8,7 @@ import { clone as cloneRig } from './vendor/SkeletonUtils.js'; // copies a skinn
 
 const $ = id => document.getElementById(id);
 const V3 = THREE.Vector3;
+const NATIVE = document.body.classList.contains('native'); // inside the Android app (bear-run-app stages the page that way)
 
 // ---------- quality ----------
 // Phones and tablets get a lighter frame: less forest drawn ahead, the full tree and rock models only
@@ -1562,7 +1563,7 @@ function frame(ts) {
 }
 
 function resize() {
-  const top = document.querySelector('.site-topbar')?.offsetHeight || 52;
+  const top = NATIVE ? 0 : document.querySelector('.site-topbar')?.offsetHeight || 52; // the app has no nav bar: the game is the whole screen
   const w = innerWidth, h = Math.max(1, innerHeight - top);
   canvas.style.top = `${top}px`; canvas.style.height = `${h}px`;
   renderer.setSize(w, h, false);
@@ -1571,6 +1572,9 @@ function resize() {
 }
 addEventListener('resize', resize);
 resize();
+
+// A hidden page (the app switcher, a call, another tab) must not keep playing.
+document.addEventListener('visibilitychange', () => { if (actx) { if (document.hidden) actx.suspend(); else actx.resume(); } });
 
 // ---------- input ----------
 const GAME_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space', 'KeyA', 'KeyD', 'KeyW', 'KeyS', 'ShiftLeft', 'ShiftRight', 'KeyQ']);

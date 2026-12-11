@@ -40,6 +40,9 @@ docs/
 
 # Augmented Treality: native app projects (Capacitor, Xcode, Gradle) and the web app's dev tools
 augmented-treality-app/
+
+# Bear Run as an Android app (Capacitor project and build tools); the game itself is bear-run/
+bear-run-app/
 augmented-treality/tools/
 
 # 16-bit sound effect WAVs for The Endgame is Me, kept for later use (rendered from js/sfc-sfx.js by tools/sfc-sfx.mjs)
