@@ -233,6 +233,8 @@ function groundGeometry(i) {
 // riders, rides and beasts are cloned node trees whose joints the game turns by hand.
 const geoOf = (root, name) => part(root, name).geometry;
 const TREES = [geoOf(G.trees, 'tree_a'), geoOf(G.trees, 'tree_b')], TREE_LOD = geoOf(G.trees, 'tree_lod');
+const TREE_TOP = TREES.map(g => { g.computeBoundingBox(); return g.boundingBox.max.y; }); // how tall each model stands, unscaled
+const TREETOP = 0.5; // above this share of a tree's height there is only thin top: in the air you brush through it
 const ROCKS = [geoOf(G.props, 'rock_a'), geoOf(G.props, 'rock_b')], ROCK_LOD = geoOf(G.props, 'rock_lod'), STUMP = geoOf(G.props, 'stump');
 const rockMat = part(G.props, 'rock_a').material, kicker = part(G.props, 'kicker'), gatePost = part(G.props, 'gate_post');
 // Foliage is a cut-out texture on bent cards: alpha-tested (no sorting, and it can write depth), lit on
@@ -505,27 +507,27 @@ function buildChunk(i) {
     }
     return null;
   };
-  const trees = [], rocks = [], stumps = [];
+  const trees = [], rocks = [], stumps = [], treeObjs = [];
   const diff = Math.min(1, i / 40);
   // Forest on the banks.
   for (let k = 0; k < 26; k++) {
     const side = k % 2 ? 1 : -1, s = spot(EDGE - 2, WIDTH / 2, 0.7);
-    if (s) { s[0] *= side; trees.push(s); objs.push({ type: 'tree', x: s[0], z: s[1], r: 0.55, h: 5.5 }); }
+    if (s) { s[0] *= side; trees.push(s); objs.push(treeObjs[treeObjs.length] = { type: 'tree', x: s[0], z: s[1], r: 0.55, h: 5.5 }); }
   }
   const nTrees = 7 + Math.round(diff * 20 + rnd() * 4), nRocks = 2 + Math.round(diff * 4 + rnd() * 2), nStumps = Math.round(rnd() * 2 + diff * 2);
-  for (let k = 0; k < nTrees; k++) { const s = spot(-EDGE, EDGE, 0.7); if (s) { trees.push(s); objs.push({ type: 'tree', x: s[0], z: s[1], r: 0.55, h: 5.5 }); } }
+  for (let k = 0; k < nTrees; k++) { const s = spot(-EDGE, EDGE, 0.7); if (s) { trees.push(s); objs.push(treeObjs[treeObjs.length] = { type: 'tree', x: s[0], z: s[1], r: 0.55, h: 5.5 }); } }
   for (let k = 0; k < nRocks; k++) { const s = spot(-EDGE + 2, EDGE - 2, 1.1); if (s) { rocks.push(s); objs.push({ type: 'rock', x: s[0], z: s[1], r: 1.05, h: 0.95 }); } }
   for (let k = 0; k < nStumps; k++) { const s = spot(-EDGE + 2, EDGE - 2, 0.5); if (s) { stumps.push(s); objs.push({ type: 'rock', x: s[0], z: s[1], r: 0.5, h: 0.65 }); } }
   // One instanced mesh per model. Trees and rocks each have a full model and a light one on the same
   // spots; updateChunks shows the full one only on chunks near the player.
   const place = (list, scaleFn) => list.map(([x, z]) => {
-    const s = scaleFn();
-    return new THREE.Matrix4().compose(new V3(x, height(x, z) - 0.05, z), _q.setFromEuler(_e.set(0, rnd() * 6.28, 0)), new V3(s, s * (0.9 + rnd() * 0.25), s));
+    const sc = scaleFn(), pos = new V3(x, height(x, z) - 0.05, z), quat = new THREE.Quaternion().setFromEuler(_e.set(0, rnd() * 6.28, 0)), scale = new V3(sc, sc * (0.9 + rnd() * 0.25), sc);
+    return { pos, quat, scale, m: new THREE.Matrix4().compose(pos, quat, scale), inst: [] };
   });
-  const inst = (geo, mat, mats, bucket, depth, shadow = true) => {
-    if (!mats.length) return;
-    const m = new THREE.InstancedMesh(geo, mat, mats.length);
-    mats.forEach((mx, k) => m.setMatrixAt(k, mx));
+  const inst = (geo, mat, list, bucket, depth, shadow = true) => {
+    if (!list.length) return;
+    const m = new THREE.InstancedMesh(geo, mat, list.length);
+    list.forEach((pl, k) => { m.setMatrixAt(k, pl.m); pl.inst.push([m, k]); });
     m.castShadow = shadow; m.receiveShadow = true;
     if (depth) m.customDepthMaterial = depth;
     m.computeBoundingSphere();
@@ -534,6 +536,8 @@ function buildChunk(i) {
   const T = place(trees, () => 0.8 + rnd() * 0.55), R = place(rocks, () => 0.85 + rnd() * 0.3);
   for (const v of [0, 1]) inst(TREES[v], treeMat, T.filter((_, k) => k % 2 === v), near, null, false);
   inst(TREE_LOD, treeFarMat, T, far, treeDepth); // far[0]: every tree's light model, and every tree's shadow
+  // Each tree knows where its copies are (so it can be made to sway) and how tall it really stands.
+  T.forEach((pl, k) => Object.assign(treeObjs[k], { pl, top: TREE_TOP[k % 2] * pl.scale.y, chunk: i }));
   for (const v of [0, 1]) inst(ROCKS[v], rockMat, R.filter((_, k) => k % 2 === v), near);
   inst(ROCK_LOD, rockMat, R, far);
   inst(STUMP, rockMat, place(stumps, () => 1));
@@ -553,13 +557,14 @@ function buildChunk(i) {
       scene.add(g); meshes.push(g);
       own.push(g.userData.flagMat);
       objs.push({ type: 'gate', x: s[0], z: s[1], r: 3.2, h: 0, mesh: g, done: false });
-      objs.push({ type: 'pole', x: s[0] - 3, z: s[1], r: 0.12, h: 1.9 }, { type: 'pole', x: s[0] + 3, z: s[1], r: 0.12, h: 1.9 });
+      objs.push({ type: 'pole', x: s[0] - 3, z: s[1], r: 0.12, h: 1.9, post: g.children[0], chunk: i }, { type: 'pole', x: s[0] + 3, z: s[1], r: 0.12, h: 1.9, post: g.children[1], chunk: i });
     }
   }
   chunks.set(i, { objs, meshes, near, far, own });
 }
 function dropChunk(i) {
   const c = chunks.get(i); if (!c) return;
+  for (let k = sways.length - 1; k >= 0; k--) if (sways[k].chunk === i) { sways[k].o.sway = null; sways.splice(k, 1); }
   for (const m of c.meshes) { scene.remove(m); if (m.isInstancedMesh) m.dispose(); }
   c.meshes[0].geometry.dispose();          // the ground is the only geometry a chunk owns (models are shared)
   for (const mat of c.own) mat.dispose();  // and each gate its tint
@@ -575,6 +580,26 @@ function updateChunks(z) {
     for (const m of c.far) m.visible = !close;
     const lt = c.far[0];
     if (lt?.geometry === TREE_LOD) { lt.visible = true; lt.material = close ? unseenMat : treeFarMat; }
+  }
+}
+
+// ---------- things that give when hit ----------
+// A treetop brushed in the air whips forward and rocks back to rest; a slalom pole is hinged, so it slaps
+// flat and springs up. Either way the thing tips about its foot, away from whoever hit it.
+const sways = [], _sq = new THREE.Quaternion(), _sq2 = new THREE.Quaternion(), _sAxis = new V3(), _sm = new THREE.Matrix4();
+function knock(o, dx, dz, amp) {
+  if (o.sway) return;
+  const d = Math.hypot(dx, dz) || 1;
+  sways.push(o.sway = { o, t: 0, ax: dz / d, az: -dx / d, amp, chunk: o.chunk });
+}
+function updateSways(dt) {
+  for (let k = sways.length - 1; k >= 0; k--) {
+    const w = sways[k], o = w.o, pole = !!o.post, done = (w.t += dt) > (pole ? 2.2 : 3);
+    const a = done ? 0 : pole ? w.amp * (1 - Math.exp(-30 * w.t)) * Math.exp(-3 * w.t) * Math.cos(9 * w.t) : w.amp * Math.exp(-1.6 * w.t) * Math.sin(6.5 * w.t);
+    _sq.setFromAxisAngle(_sAxis.set(w.ax, 0, w.az), a);
+    if (pole) o.post.quaternion.copy(_sq);
+    else { _sm.compose(o.pl.pos, _sq2.copy(_sq).multiply(o.pl.quat), o.pl.scale); for (const [m, idx] of o.pl.inst) { m.setMatrixAt(idx, _sm); m.instanceMatrix.needsUpdate = true; } }
+    if (done) { o.sway = null; sways.splice(k, 1); }
   }
 }
 
@@ -812,7 +837,7 @@ function setMusic(id, announce) {
 function nextMusic(announce) { setMusic(TRACKS[(TRACKS.indexOf(musicId) + 1) % TRACKS.length], announce); }
 
 // ---------- game state ----------
-const player = { x: 0, z: -5, y: 0, vy: 0, v: 0, heading: 0, vdir: 0, slip: 0, slipT: 0, air: false, airT: 0, spin: 0, crashT: 0, steer: 0, pushPhase: 0, plough: 0, runPhase: 0,
+const player = { touchT: 0, touchO: null, stuckT: 0, ghost: null, ghostT: 0, x: 0, z: -5, y: 0, vy: 0, v: 0, heading: 0, vdir: 0, slip: 0, slipT: 0, air: false, airT: 0, spin: 0, crashT: 0, steer: 0, pushPhase: 0, plough: 0, runPhase: 0,
   flip: 0, flipDir: 0, flipTarget: 0, flips: { front: 0, back: 0 }, grabT: 0, grabbing: false, qWas: false };
 const bear = { on: false, x: 0, z: 0, dir: 0, phase: 0, rear: 0, flinch: 0 }; // the chaser, whatever it is this run; dir is where it is running
 let state = 'title', score = 0, bonus = 0, best = Number(localStorage.getItem('bearrun-best')) || 0, growlT = 0, overT = 0;
@@ -891,7 +916,7 @@ function banner(html, secs = 1.4) { bannerEl.innerHTML = html; bannerEl.classLis
 function reset() {
   for (const i of [...chunks.keys()]) dropChunk(i);
   seed = (Math.random() * 1e9) | 0;
-  Object.assign(player, { x: 0, z: -5, vy: 0, v: 0, heading: 0, vdir: 0, slip: 0, slipT: 0, air: false, airT: 0, spin: 0, crashT: 0, steer: 0, pushPhase: 0, plough: 0 });
+  Object.assign(player, { touchT: 0, touchO: null, stuckT: 0, ghost: null, ghostT: 0, x: 0, z: -5, vy: 0, v: 0, heading: 0, vdir: 0, slip: 0, slipT: 0, air: false, airT: 0, spin: 0, crashT: 0, steer: 0, pushPhase: 0, plough: 0 });
   resetAirTricks(); for (const k in chain) chain[k] = 0;
   player.y = height(player.x, player.z);
   Object.assign(bear, { on: false, x: 0, z: 0, dir: 0, phase: 0, rear: 0, flinch: 0 });
@@ -962,6 +987,27 @@ function scream() {
   const cry = V.kind === 'bear' ? 'ROAR!' : 'HEEELP!';
   if (bear.on && bearGap < 70) { bear.flinch = SCREAM_FLINCH; banner(`${cry}<small>the ${P.name.toLowerCase()} hesitates</small>`, 1.2); }
   else banner(`${cry}<small>${V.kind === 'bear' ? 'the forest goes quiet' : 'nobody is coming'}</small>`, 1.4);
+}
+
+// Put the player beside the obstacle they are stuck on: the side they are already on if it is clear, else
+// the other, else below it. Clear means no other obstacle there and still on the mountain.
+function stepRound(o) {
+  const p = player, rr = o.r + V.bodyR, side = p.x >= o.x ? 1 : -1, ci = Math.floor(-o.z / CHUNK);
+  const clear = (x, z) => {
+    if (Math.abs(x) > WIDTH / 2 - 4) return false;
+    for (let i = ci - 1; i <= ci + 1; i++) for (const q of chunks.get(i)?.objs || [])
+      if (q !== o && q.type !== 'gate' && q.type !== 'ramp' && q.type !== 'pole' && (q.x - x) ** 2 + (q.z - z) ** 2 < (q.r + V.bodyR + 0.3) ** 2) return false;
+    return true;
+  };
+  for (const [sx, out, dz] of [[side, 0.6, 0], [-side, 0.6, 0], [side, 1.8, 0], [-side, 1.8, 0], [0, 0, -1], [side, 3.2, 0], [-side, 3.2, 0]]) {
+    const x = o.x + sx * (rr + out), z = o.z + (sx ? -0.3 : dz * (rr + 0.8));
+    if (!clear(x, z)) continue;
+    p.x = x; p.z = z; p.y = height(x, z);
+    break;
+  }
+  p.vdir = 0; p.heading = switched(p.heading, p.vdir) ? Math.PI : 0; p.slip = 0; p.slipT = 0; p.v = Math.max(p.v, 3.5);
+  p.ghost = o; p.ghostT = 1.5; lastStamp = null;
+  emitSpray(p.x, p.y + 0.2, p.z, 0, 1.2, 0, 10, 2);
 }
 
 const _p = new V3(), _up = new V3(0, 1, 0), _yaw = new THREE.Quaternion(), _tilt = new THREE.Quaternion();
@@ -1075,7 +1121,21 @@ function step(dt, t) {
         continue;
       }
       const rr = o.r + V.bodyR;
-      if (ddx * ddx + ddz * ddz < rr * rr && !(p.air && p.y - height(o.x, o.z) > o.h)) {
+      if (o !== p.ghost && ddx * ddx + ddz * ddz < rr * rr) {
+        const up = p.air ? p.y - height(o.x, o.z) : 0, top = o.top ?? o.h;
+        if (p.air && up > top) continue; // clean over it
+        const fx = Math.sin(p.vdir), fz = -Math.cos(p.vdir);
+        if (o.type === 'pole') { // a gate pole never stops anyone: it slaps down and springs back
+          if (!o.sway) { knock(o, fx, fz, 1.9); noise(0.05, 0.1, 2400); }
+          continue;
+        }
+        if (o.type === 'tree' && p.air && up > top * TREETOP) {
+          // Through the thin top of a tree: it whips and sheds its snow, costs a little speed, and lets you by,
+          // flip and all. Lower down it is trunk and heavy boughs, and those still stop you.
+          if (!o.sway) { knock(o, fx, fz, Math.min(0.2, 0.08 + p.v * 0.005)); p.v *= 0.95; noise(0.22, 0.12, 700); emitSpray(o.x, p.y - 0.2, o.z, fx * 2, 0.4, fz * 2, 26, 3.5); }
+          continue;
+        }
+        p.touchT = 0.3; p.touchO = o;
         // Bounce off: the travel direction reflects off the obstacle and loses speed. Whether you
         // fall is then the same rule as everywhere else: skis pointing the wrong way at speed.
         const d = Math.hypot(ddx, ddz) || 1, nx = ddx / d, nz = ddz / d;
@@ -1091,6 +1151,7 @@ function step(dt, t) {
             p.v *= Math.max(0.15, Math.cos(d - dc)); p.vdir = dc;
           }
           emitSpray(p.x, p.y + 0.3, p.z, nx * 2, 1.5, nz * 2, 14, 2.5);
+          if (o.type === 'tree' && speedBefore > 4) knock(o, -nx, -nz, Math.min(0.05, speedBefore * 0.003)); // a thump shivers the whole tree
           p.slip = slipOf(p.heading, p.vdir);
           if (speedBefore > V.fallSpeed * 0.6 && Math.abs(p.slip) > THREE.MathUtils.degToRad(V.fallSlip)) crash();
           else if (speedBefore > 3) noise(0.12, 0.15, 500);
@@ -1098,6 +1159,14 @@ function step(dt, t) {
       }
     }
   }
+
+  // Failsafe: nobody stays pinned. Pressed against something and going nowhere for most of a second
+  // (a tree dead ahead with no speed to steer round it, or a wipeout that ended up against a trunk):
+  // step round it, point downhill, and ignore that one obstacle until clear of it.
+  p.touchT = Math.max(0, p.touchT - dt);
+  if (p.ghost && (p.ghostT -= dt) <= 0) p.ghost = null;
+  if (p.touchT > 0 && p.v < 2.5 && p.crashT <= 0 && !p.air) p.stuckT += dt; else p.stuckT = Math.max(0, p.stuckT - dt * 0.5);
+  if (p.stuckT > 0.7 && p.touchO) { stepRound(p.touchO); p.stuckT = 0; }
 
   // Bear.
   const dist = Math.max(0, -p.z - 5);
@@ -1381,6 +1450,16 @@ function poseSkier(dt) {
 }
 
 const camLook = new V3(), _look = new V3(), _top = new V3(), _f = new V3();
+// Top-down, what matters is the run ahead, so the player sits low on the screen: near the bottom edge on a
+// desktop, just above the touch controls on a phone. The camera looks down and a little forward; topBack is
+// how far up-slope of the player it has to stand to put them there (set in resize).
+const TOP_H = 30, TOP_REACH = 15, PADS = 165; // camera height, how far ahead of itself it looks, height of the touch controls
+let topBack = 9;
+function aimTopDown(viewH) {
+  const pads = matchMedia('(pointer: coarse)').matches ? PADS : 0, f = THREE.MathUtils.clamp(pads / Math.max(1, viewH) + (pads ? 0.05 : 0.1), 0.08, 0.7);
+  const below = Math.atan((1 - 2 * f) * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)); // angle under the centre of the view
+  topBack = TOP_H * Math.tan(Math.atan2(TOP_REACH, TOP_H) - below);
+}
 function placeCamera(dt, snap = 0) {
   const p = player;
   camBlend += (camMode - camBlend) * Math.min(1, dt * 3);
@@ -1389,22 +1468,24 @@ function placeCamera(dt, snap = 0) {
   // Normal views: chase (behind and above) or top-down (high, a little upslope).
   const chase = _p.set(p.x - s * 8.5, 0, p.z + c * 8.5);
   chase.y = Math.max(p.y, height(chase.x, chase.z)) + 4.2;
-  const top = _top.set(p.x, p.y + 30, p.z + 9);
+  const top = _top.set(p.x, p.y + TOP_H, p.z + topBack);
   const want = chase.lerp(top, camBlend);
   _look.set(p.x + s * 7, 0, p.z - c * 7);
   _look.y = height(_look.x, _look.z) + 1.2;
-  _look.lerp(_f.set(p.x, p.y, p.z - 6), camBlend);
+  _look.lerp(_f.set(p.x, p.y, p.z + topBack - TOP_REACH), camBlend);
   // The bear comes from uphill, behind a chase camera. While it closes in, frame both:
   // stand just behind the bear and look at the midpoint, higher the further apart they are.
   const pullTo = bear.on ? THREE.MathUtils.clamp((52 - bearGap) / 16, 0, 1) : 0;
   bearPull += (pullTo - bearPull) * Math.min(1, dt * 2);
-  if (bearPull > 0.001) {
+  // Only the chase view reframes for the bear. Top-down keeps the player at the foot of the screen and the
+  // run ahead in view; the chaser shows up in the strip below them when it is close, and the meter says how close.
+  const pull = bearPull * (1 - camBlend);
+  if (pull > 0.001) {
     const g = Math.min(bearGap, 52), by = height(bear.x, bear.z);
     const frameChase = _f.set(bear.x - s * 5, 0, bear.z + c * 5);
     frameChase.y = Math.max(by, height(frameChase.x, frameChase.z)) + 5 + g * 0.3;
-    const frameTop = new V3((bear.x + p.x) / 2, Math.max(p.y, by) + 30 + g * 0.45, (bear.z + p.z) / 2 + 8);
-    want.lerp(frameChase.lerp(frameTop, camBlend), bearPull);
-    _look.lerp(new V3((bear.x + p.x) / 2, (by + p.y) / 2 + 1, (bear.z + p.z) / 2 - 2), bearPull);
+    want.lerp(frameChase, pull);
+    _look.lerp(_b0.set((bear.x + p.x) / 2, (by + p.y) / 2 + 1, (bear.z + p.z) / 2 - 2), pull);
   }
   if (snap) { camera.position.copy(want); camLook.copy(_look); }
   else { camera.position.lerp(want, 1 - Math.exp(-dt * 6)); camLook.lerp(_look, 1 - Math.exp(-dt * 8)); }
@@ -1472,6 +1553,7 @@ function frame(ts) {
     if (bannerT > 0) { bannerT -= dt; if (bannerT <= 0) bannerEl.classList.remove('on'); }
     poseSkier(dt);
     placeCamera(dt);
+    updateSways(dt);
     updateParticles(dt, t);
     renderer.render(scene, camera);
   } catch (err) {
@@ -1485,6 +1567,7 @@ function resize() {
   canvas.style.top = `${top}px`; canvas.style.height = `${h}px`;
   renderer.setSize(w, h, false);
   camera.aspect = w / h; camera.updateProjectionMatrix();
+  aimTopDown(h);
 }
 addEventListener('resize', resize);
 resize();
@@ -1519,6 +1602,7 @@ $('tE').addEventListener('pointerdown', e => { e.preventDefault(); audio(); scre
 function toggleCam() {
   camMode = camMode ? 0 : 1;
   $('camBtn').textContent = label('🎥', camMode ? 'Top-down view' : 'Chase view');
+  document.body.classList.toggle('topcam', !!camMode); // the chaser's meter moves off the foot of the screen, where the player now is
 }
 function toggleMute() {
   muted = !muted; localStorage.setItem('bearrun-muted', muted ? '1' : '0');
@@ -1542,4 +1626,4 @@ renderer.compile(scene, camera); // build the shaders now, behind the title card
 if (loadEl) loadEl.hidden = true;
 $('startBtn').disabled = false;
 renderer.setAnimationLoop(frame);
-if (import.meta.url.includes('localhost')) window.__bear = { height, renderer, get skierObj() { return skier; }, player, bear, keys, chunks, start, step, frame, scream, selectRide, RIDES, setMusic, nextMusic, get music() { return music; }, get musicId() { return musicId; }, get storm() { return storm; }, set storm(v) { storm = v; }, get actx() { return actx; }, get musicGain() { return musicGain; }, scene, camera, flakes, sky, Q, tuneResolution, get dpr() { return dpr; }, get far() { return far; }, set far(v) { far = v; }, get skier() { return skier; }, get V() { return V; }, get state() { return state; }, toggleCam };
+if (import.meta.url.includes('localhost')) window.__bear = { height, renderer, get skierObj() { return skier; }, player, bear, keys, chunks, start, step, frame, scream, selectRide, RIDES, setMusic, nextMusic, get music() { return music; }, get musicId() { return musicId; }, get storm() { return storm; }, set storm(v) { storm = v; }, get actx() { return actx; }, get musicGain() { return musicGain; }, scene, camera, flakes, sky, Q, tuneResolution, sways, get dpr() { return dpr; }, get far() { return far; }, set far(v) { far = v; }, get skier() { return skier; }, get V() { return V; }, get state() { return state; }, toggleCam };
