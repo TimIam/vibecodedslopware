@@ -860,6 +860,11 @@ window.SLOPWARE = {
      "n": 16,
      "date": "2026-12-11T12:30:47Z",
      "note": "models made in Blender, a jointed rider, and a lighter frame for phones"
+    },
+    {
+     "n": 17,
+     "date": "2026-12-11T14:49:26Z",
+     "note": "bear and yeti rebuilt from skeletons, with fat, fur and a planted-foot gait"
     }
    ]
   },
