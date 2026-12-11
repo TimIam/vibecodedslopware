@@ -865,6 +865,11 @@ window.SLOPWARE = {
      "n": 17,
      "date": "2026-12-11T14:49:26Z",
      "note": "bear and yeti rebuilt from skeletons, with fat, fur and a planted-foot gait"
+    },
+    {
+     "n": 18,
+     "date": "2026-12-11T19:34:20Z",
+     "note": "treetops give, gate poles are hinged, top-down puts you at the foot of the screen, and nobody stays stuck"
     }
    ]
   },
