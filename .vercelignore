@@ -47,3 +47,4 @@ the-endgame-is-me/sfx16/
 
 # Bear Run: the Blender scripts that generate bear-run/assets (build tooling, not part of the game)
 bear-run/blender/
+v/bear-run/*/blender/
