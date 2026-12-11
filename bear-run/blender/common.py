@@ -658,3 +658,144 @@ def shag(o, strength=0.05, size=0.12, levels=1):
     if levels: subsurf(o, levels)
     displace(o, 'CLOUDS', strength, size, noise_depth=2)
     return o
+
+
+# ---------- creatures: flesh on a skeleton ----------
+def tube(name, pts, ra, rb, k=14, ref=(1, 0, 0)):
+    """A closed tube through pts. At each point the section is an ellipse: half-width ra along `ref`
+    (squared up to the path) and rb across it. Used for limbs, necks and muzzles laid along bones."""
+    pts = [np.array(p, float) for p in pts]; n = len(pts)
+    ra = [ra] * n if np.isscalar(ra) else ra; rb = [rb] * n if np.isscalar(rb) else rb
+    V, F = [], []
+    for i, p in enumerate(pts):
+        t = pts[min(i + 1, n - 1)] - pts[max(i - 1, 0)]; t /= np.linalg.norm(t)
+        u = np.array(ref, float) - t * np.dot(ref, t); u /= np.linalg.norm(u)
+        w = np.cross(t, u)
+        for j in range(k):
+            a = j / k * math.tau
+            V.append(p + u * (ra[i] * math.cos(a)) + w * (rb[i] * math.sin(a)))
+    for i in range(n - 1):
+        for j in range(k):
+            F.append((i * k + j, i * k + (j + 1) % k, (i + 1) * k + (j + 1) % k, (i + 1) * k + j))
+    for i, end in ((0, pts[0]), (n - 1, pts[-1])):
+        c = len(V); V.append(end)
+        F += [(i * k + j, i * k + (j + 1) % k, c) for j in range(k)]
+    o = mesh_obj(name, V, F); fix_normals(o)
+    return o
+
+
+def ellipsoid(name, center, radii, rot=(0, 0, 0), segs=18, rings=12):
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=segs, ring_count=rings, radius=1, location=center, rotation=rot)
+    o = bpy.context.object; o.name = name; o.scale = radii
+    return freeze(o)
+
+
+def fuse(objs, name, voxel, smooth=6, factor=0.6):
+    """Melt overlapping closed shapes into one watertight skin, the way muscle masses share one hide."""
+    o = join(objs, name)
+    m = o.modifiers.new('fuse', 'REMESH'); m.mode = 'VOXEL'; m.voxel_size = voxel; m.adaptivity = 0
+    apply_mods(o)
+    if smooth:
+        m = o.modifiers.new('sm', 'SMOOTH'); m.factor = factor; m.iterations = smooth
+        apply_mods(o)
+    for a in list(o.data.color_attributes): o.data.color_attributes.remove(a)
+    shade(o)
+    return o
+
+
+def make_rig(name, bones):
+    """bones: [(name, head, tail, parent or None)] in world space. Returns the armature object."""
+    arm = bpy.data.armatures.new(name); ao = link(bpy.data.objects.new(name, arm))
+    select([ao]); bpy.ops.object.mode_set(mode='EDIT')
+    for bname, head, tail, par in bones:
+        eb = arm.edit_bones.new(bname); eb.head = head; eb.tail = tail; eb.roll = 0
+        if par: eb.parent = arm.edit_bones[par]; eb.use_connect = False
+    bpy.ops.object.mode_set(mode='OBJECT')
+    return ao
+
+
+def skin(mesh, rig, rigid=None):
+    """Bind a mesh to the rig: one bone (rigid) or heat-map weights, checked and patched so every
+    vertex follows something."""
+    names = [b.name for b in rig.data.bones]
+    if rigid:
+        g = mesh.vertex_groups.new(name=rigid); g.add(range(len(mesh.data.vertices)), 1.0, 'REPLACE')
+        mesh.parent = rig; mesh.matrix_parent_inverse = rig.matrix_world.inverted()
+        mod = mesh.modifiers.new('rig', 'ARMATURE'); mod.object = rig
+        return
+    select([mesh, rig], rig)
+    bpy.ops.object.parent_set(type='ARMATURE_AUTO')
+    loose = [v.index for v in mesh.data.vertices if not any(mesh.vertex_groups[g.group].name in names and g.weight > 1e-4 for g in v.groups)]
+    if loose:
+        # Heat weighting gave up on these: hand them to the nearest bone.
+        co = wcoords(mesh); mw = rig.matrix_world
+        segs = [(b.name, np.array(mw @ b.head_local), np.array(mw @ b.tail_local)) for b in rig.data.bones]
+        for i in loose:
+            best, bd = None, 1e9
+            for bn, h, t in segs:
+                d = t - h; u = np.clip(np.dot(co[i] - h, d) / np.dot(d, d), 0, 1); dist = np.linalg.norm(co[i] - (h + d * u))
+                if dist < bd: best, bd = bn, dist
+            (mesh.vertex_groups.get(best) or mesh.vertex_groups.new(name=best)).add([i], 1.0, 'REPLACE')
+    print(f'[skin] {mesh.name}: {len(mesh.data.vertices)} verts, {len(loose)} patched')
+
+
+def export_rigged(name, rig, meshes, quality=86):
+    select(meshes + [rig])
+    path = os.path.join(OUT, name + '.glb')
+    bpy.ops.export_scene.gltf(
+        filepath=path, export_format='GLB', use_selection=True,
+        export_image_format='WEBP', export_image_quality=quality,
+        export_apply=False, export_yup=True, export_animations=False, export_skins=True,
+        export_tangents=False, export_normals=True, export_texcoords=True,
+        export_materials='EXPORT', export_cameras=False, export_lights=False,
+    )
+    print(f'[export] {name}.glb {os.path.getsize(path) / 1024:.0f} KB, {tris(meshes)} tris, {len(rig.data.bones)} bones')
+
+
+def pose(rig, angles):
+    """angles: {bone: (x, y, z) radians about the WORLD axes}, applied on top of the rest pose. For previews."""
+    from mathutils import Quaternion
+    bpy.context.view_layer.update()
+    for bname, e in angles.items():
+        pb = rig.pose.bones[bname]
+        rw = (rig.matrix_world @ pb.bone.matrix_local).to_quaternion()
+        d = Euler(e).to_quaternion()
+        pb.rotation_mode = 'QUATERNION'
+        pb.rotation_quaternion = rw.inverted() @ d @ rw
+    bpy.context.view_layer.update()
+
+
+def coat(o, thickness, smooth=3, shag=0.0, shag_size=0.05):
+    """Fat and fur: push the hide out from the muscle by a per-vertex thickness (a function of the Nx3
+    coordinates), settle it, then roughen it into clumps."""
+    o.data.update()
+    co = vcoords(o); n = vnormals(o)
+    t = np.asarray(thickness(co), np.float32)
+    set_vcoords(o, co + n * t[:, None])
+    if smooth:
+        m = o.modifiers.new('sm', 'SMOOTH'); m.factor = 0.5; m.iterations = smooth; apply_mods(o)
+    if shag:
+        displace(o, 'CLOUDS', shag, shag_size, noise_depth=2)
+    return o
+
+
+def bump3(co, centre, sigma):
+    """A soft 0..1 blob of influence around a point (per-axis widths)."""
+    d = (co - np.array(centre, np.float32)) / np.array(sigma, np.float32)
+    return np.exp(-np.sum(d * d, axis=1))
+
+
+def near_seg(co, a, b, r):
+    """Which points lie within r of the segment a-b."""
+    a = np.array(a, np.float32); d = np.array(b, np.float32) - a
+    u = np.clip(((co - a) @ d) / float(d @ d), 0, 1)
+    return np.linalg.norm(co - (a + u[:, None] * d), axis=1) < r
+
+
+def firm(mesh, bone, mask):
+    """Bind the masked vertices wholly to one bone (paws and feet should not smear along the shin)."""
+    idx = [int(i) for i in np.nonzero(mask(wcoords(mesh)))[0]]
+    if not idx: return
+    for g in mesh.vertex_groups:
+        if g.name != bone: g.remove(idx)
+    (mesh.vertex_groups.get(bone) or mesh.vertex_groups.new(name=bone)).add(idx, 1.0, 'REPLACE')

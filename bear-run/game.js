@@ -4,6 +4,7 @@
 // World: metres, +Y up, downhill is -Z. Heading 0 points straight downhill.
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.185.1/build/three.module.min.js';
 import { GLTFLoader } from './vendor/GLTFLoader.js'; // three's own loader, pointed at the same build (see the note in the file)
+import { clone as cloneRig } from './vendor/SkeletonUtils.js'; // copies a skinned model together with its skeleton
 
 const $ = id => document.getElementById(id);
 const V3 = THREE.Vector3;
@@ -350,35 +351,138 @@ function makeSnowmobile() {
   root.userData = { kind: 'sled', ...r, hull, skis: null, skiL, skiR, seatY: 0.92 - HIP * 0.9 };
   return shadowy(root);
 }
-// Beasts: an inner body that pitches and rolls, four limbs that swing at the shoulder or hip (legs[]) and
-// fold at the joint below (shins[]). The bear's are front-left, front-right, hind-left, hind-right; the
-// yeti's are its arms and then its legs, so the same gallop and rearing drive both.
-function makeBeast(root, names) {
-  const g = part(root, names[0]).clone(true), inner = part(g, names[1]);
-  const legs = names.slice(2).map(nm => part(g, nm)), shins = names.slice(2).map(nm => part(g, nm + '_lower'));
+// ---------- beasts ----------
+// The bear and the yeti are one hide each, bound to a skeleton made in Blender at real proportions
+// (spine, shoulder-elbow-wrist, hip-knee-ankle, skull and jaw). The game moves the bones:
+//  - spine, neck, head and jaw are turned about the beast's own axes (bone.e, an Euler: x pitches,
+//    positive x swings a hanging limb back or tips a spine bone forward);
+//  - each limb is either placed by reach (its wrist or ankle follows a foot path, down on the snow for
+//    part of the stride and lifted forward for the rest, so feet do not slide and knees fold the right
+//    way) or posed directly from legs[i] / shins[i], or a blend: fk[i] is 0 for the stride, 1 for the pose.
+// Limb order: bear front-left, front-right, hind-left, hind-right; the yeti's arms, then its legs.
+const BEAST_BONES = ['pelvis', 'lumbar', 'chest', 'neck', 'head', 'jaw', 'armL', 'forearmL', 'pawL', 'armR', 'forearmR', 'pawR', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR'];
+const LIMBS = [['armL', 'forearmL', 'pawL'], ['armR', 'forearmR', 'pawR'], ['thighL', 'shinL', 'footL'], ['thighR', 'shinR', 'footR']];
+const GAITS = {
+  // off: where in the stride each foot lands. duty: share of the stride it stays down. fold: which way
+  // the middle joint bends (elbows back, knees forward). stride: which limbs walk at all.
+  bear: { off: [0.55, 0.68, 0, 0.13], duty: 0.4, lift: 0.4, reach: [0.3, 0.3, 0.12, 0.12], fold: [-1, -1, 1, 1], stride: [1, 1, 1, 1], bounce: 0.1, rock: 0.06 },
+  yeti: { off: [0, 0, 0, 0.5], duty: 0.38, lift: 0.5, reach: [0, 0, 0.15, 0.15], fold: [-1, -1, 1, 1], stride: [0, 0, 1, 1], bounce: 0.1, rock: 0 },
+};
+const STRIDE = 2 / 0.55; // metres travelled per full stride: the run phase advances 0.55 per metre and a stride is 2 of it
+function makeBeast(kind) {
+  const g = new THREE.Group(), inner = new THREE.Group(), model = cloneRig(G[kind]);
+  inner.add(model); g.add(inner);
+  model.traverse(o => { if (o.isSkinnedMesh) o.frustumCulled = false; }); // the bones carry the hide well outside its resting bounds
+  g.updateMatrixWorld(true);
+  const B = {};
+  for (const n of BEAST_BONES) {
+    const bone = part(model, n), wq = bone.getWorldQuaternion(new THREE.Quaternion());
+    B[n] = { bone, rest: bone.quaternion.clone(), wq, wqi: wq.clone().invert(), e: new THREE.Euler() };
+  }
+  const limbs = LIMBS.map(([u, l, e]) => {
+    const up = B[u], lo = B[l], end = B[e];
+    return { up, lo, end, a: lo.bone.position.length(), b: end.bone.position.length(),
+      v1: lo.bone.position.clone().applyQuaternion(up.rest).normalize(), v2: end.bone.position.clone().applyQuaternion(lo.rest).normalize(),
+      home: end.bone.getWorldPosition(new V3()), qu: new THREE.Quaternion(), ql: new THREE.Quaternion(), qe: new THREE.Quaternion() };
+  });
   g.scale.setScalar(1.15);
-  g.userData = { kind: names[0], inner, legs, shins, body: inner, poles: [], skiL: null, skiR: null, skis: null };
+  g.userData = { kind, root: g, inner, B, limbs, gait: GAITS[kind], legs: limbs.map(l => ({ rotation: l.up.e })), shins: limbs.map(l => ({ rotation: l.lo.e })),
+    fk: [0, 0, 0, 0], brace: 0, air: false, mouth: 0.2, stride: 0, cyc: 0, body: inner, poles: [], skiL: null, skiR: null, skis: null };
+  animateBeast(g.userData, 0); applyBeast(g.userData);
   return shadowy(g);
 }
-const makeBear = () => makeBeast(G.bear, ['bear', 'bear_inner', 'bear_legFL', 'bear_legFR', 'bear_legHL', 'bear_legHR']);
-// The yeti: what eats bears. Twice a bear's height, on two legs, arms that swing like a second pair.
-const makeYeti = () => makeBeast(G.yeti, ['yeti', 'yeti_inner', 'yeti_armL', 'yeti_armR', 'yeti_legL', 'yeti_legR']);
-// Gallop (or lumber): the pairs swing against each other, and each limb folds while it travels forward.
+const makeBear = () => makeBeast('bear');
+// The yeti: what eats bears. Twice a bear's height, an ape on two legs with arms to its knees.
+const makeYeti = () => makeBeast('yeti');
+// Set up one frame of running (or standing, at phase 0): the stride, the body's rise and rock, the spine.
+// Callers may then change the pose (rearBeast, a brace, a tuck) before applyBeast puts it on the bones.
 function animateBeast(ud, phase, amp = 0.85) {
-  const s = Math.sin(phase * Math.PI), c = Math.cos(phase * Math.PI);
-  ud.legs[0].rotation.x = ud.legs[1].rotation.x = s * amp;
-  ud.legs[2].rotation.x = ud.legs[3].rotation.x = -s * amp;
-  ud.legs[1].rotation.x += 0.15; ud.legs[3].rotation.x += 0.15;
-  const fold = ud.kind === 'yeti' ? 0.5 : 0.9;
-  ud.shins[0].rotation.x = ud.shins[1].rotation.x = Math.max(0, -c) * fold * amp;
-  ud.shins[2].rotation.x = ud.shins[3].rotation.x = Math.max(0, c) * fold * amp;
-  ud.inner.position.y = Math.abs(c) * 0.18;
-  ud.inner.rotation.x = s * 0.07;
+  const gt = ud.gait, B = ud.B, moving = phase !== 0, k = moving ? amp / 0.85 : 0, w = phase * Math.PI, s = Math.sin(w), c = Math.cos(w);
+  for (const n in B) B[n].e.set(0, 0, 0);
+  for (let i = 0; i < 4; i++) ud.fk[i] = gt.stride[i] ? 0 : 1;
+  ud.brace = 0; ud.stride = k; ud.cyc = phase / 2;
+  ud.inner.position.set(0, moving ? gt.bounce * (0.5 + 0.5 * Math.sin(w * (ud.kind === 'yeti' ? 2 : 1) + 0.6)) : 0, 0);
+  ud.inner.rotation.x = moving ? gt.rock * s : 0;
+  if (ud.kind === 'bear') {
+    // The back flexes as the hind feet swing under and stretches as they drive; the head stays on its line.
+    B.lumbar.e.x = 0.13 * Math.sin(w + 1.3) * k;
+    B.neck.e.x = -0.5 * B.lumbar.e.x - ud.inner.rotation.x; B.head.e.x = -0.3 * B.lumbar.e.x;
+  } else {
+    // An upright runner: leaning into it, shoulders turning against the hips, arms pumping against the legs.
+    B.lumbar.e.x = moving ? 0.22 : 0.06; B.chest.e.y = 0.2 * s * k; B.neck.e.x = moving ? -0.16 : 0; B.head.e.y = -0.15 * s * k;
+    B.armL.e.x = moving ? 0.7 * c * k : 0.05; B.armR.e.x = moving ? -0.7 * c * k : 0.05;
+    B.forearmL.e.x = moving ? -0.75 + 0.25 * c : -0.12; B.forearmR.e.x = moving ? -0.75 - 0.25 * c : -0.12;
+  }
+  ud.mouth = moving ? 0.3 + 0.12 * Math.sin(w * 2) : 0.12;
 }
-function rearBeast(ud, r) { // startled, roaring or triumphant: up on the hind legs, front limbs raised
-  ud.inner.rotation.x = -0.5 * r; ud.inner.position.y = 0.5 * r;
-  ud.legs[0].rotation.x = ud.legs[1].rotation.x = -1.1 * r; ud.legs[2].rotation.x = ud.legs[3].rotation.x = 0.2 * r;
-  for (const sh of ud.shins) sh.rotation.x *= 1 - r;
+function rearBeast(ud, r) { // startled, roaring or triumphant
+  const B = ud.B, mix = (a, b) => a + (b - a) * r;
+  if (ud.kind === 'bear') {
+    // Up on the hind legs, which stay planted where they were; forelegs hanging, head brought level.
+    ud.inner.rotation.x = mix(ud.inner.rotation.x, -0.8); ud.inner.position.y = mix(ud.inner.position.y, 1.0); ud.inner.position.z = 0.6 * r;
+    ud.fk[0] = ud.fk[1] = Math.max(ud.fk[0], r);
+    ud.legs[0].rotation.x = ud.legs[1].rotation.x = -0.75 * r; ud.shins[0].rotation.x = ud.shins[1].rotation.x = 0.55 * r;
+    B.lumbar.e.x = mix(B.lumbar.e.x, 0.12); B.neck.e.x = mix(B.neck.e.x, 0.45); B.head.e.x = mix(B.head.e.x, 0.3);
+  } else {
+    // Chest out, arms thrown up and wide, head back.
+    ud.inner.rotation.x = mix(ud.inner.rotation.x, -0.08);
+    B.lumbar.e.x = mix(B.lumbar.e.x, -0.2); B.neck.e.x = mix(B.neck.e.x, -0.1); B.head.e.x = mix(B.head.e.x, -0.3);
+    for (const [arm, fore, sx] of [[B.armL, B.forearmL, -1], [B.armR, B.forearmR, 1]]) {
+      arm.e.x = mix(arm.e.x, -2.3); arm.e.z = sx * 0.55 * r; fore.e.x = mix(fore.e.x, -0.6);
+    }
+  }
+  ud.mouth = Math.max(ud.mouth, r);
+}
+const _bq = new THREE.Quaternion(), _bq2 = new THREE.Quaternion(), _pq = new THREE.Quaternion(), _iq = new THREE.Quaternion();
+const _bv = new V3(), _bd = new V3(), _bh = new V3(), _be = new V3(), _bf = new V3(), _b0 = new V3(), _bE = new THREE.Euler();
+// A bone's own rotation for a turn about the beast's axes: the turn is made in the frame the bone rests in.
+const swing = (b, out, e = b.e) => out.copy(b.rest).multiply(b.wqi).multiply(_bq.setFromEuler(e)).multiply(b.wq);
+function applyBeast(ud) {
+  const B = ud.B, gt = ud.gait;
+  B.jaw.e.x = -0.2 + 0.65 * ud.mouth; // the mouth is modelled a little open: closed is jaw up
+  for (const n of ['lumbar', 'chest', 'neck', 'head', 'jaw']) swing(B[n], B[n].bone.quaternion);
+  ud.root.updateWorldMatrix(true, true); // parents first: whoever carries the beast has just been moved
+  ud.inner.getWorldQuaternion(_iq);
+  const sc = _bv.setFromMatrixScale(ud.root.matrixWorld).x, stride = ud.stride * gt.duty * STRIDE / sc;
+  for (let i = 0; i < 4; i++) {
+    const L = ud.limbs[i], fk = ud.fk[i], par = L.up.bone.parent;
+    par.getWorldQuaternion(_pq);
+    let toe = 0;
+    if (fk < 1) {
+      // Where this foot is in its stride: down and travelling back under the body, or lifted and swinging forward.
+      const u = (((ud.cyc + gt.off[i]) % 1) + 1) % 1;
+      let dz, dy = 0;
+      if (u < gt.duty) dz = 0.5 - u / gt.duty;
+      else { const t = (u - gt.duty) / (1 - gt.duty); dz = -0.5 + t * t * (3 - 2 * t); dy = gt.lift * Math.sin(Math.PI * t) * ud.stride; toe = 0.45 * Math.sin(Math.PI * Math.min(1, t * 1.6)) * ud.stride; }
+      const br = ud.brace; // braced: all four planted out in front, not stepping
+      const z = L.home.z + (dz * stride + gt.reach[i] * ud.stride) * (1 - br) + br * (i < 2 ? 0.5 : 0.28), y = L.home.y + 0.06 + dy * (1 - br); // a touch high: claws and pads rest on the snow, not in it
+      toe *= 1 - br;
+      // Onto the snow: the beast's own floor is flat, the mountain is not.
+      ud.root.localToWorld(_b0.set(L.home.x, 0, z)); ud.root.localToWorld(_bv.set(L.home.x, y, z));
+      const drop = height(_b0.x, _b0.z) - _b0.y;
+      if (!ud.air && Math.abs(drop) < 1.4 * sc) _bv.y += drop;
+      par.worldToLocal(_bv); // the target, in the frame the limb hangs from
+      const d = _bd.copy(_bv).sub(L.up.bone.position), len = THREE.MathUtils.clamp(d.length(), Math.abs(L.a - L.b) + 0.02, (L.a + L.b) * 0.999);
+      d.normalize();
+      const cosA = (L.a * L.a + len * len - L.b * L.b) / (2 * L.a * len), sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
+      const h = _bh.set(0, 0, gt.fold[i]).applyQuaternion(_iq).applyQuaternion(_bq.copy(_pq).invert());
+      h.addScaledVector(d, -h.dot(d)).normalize();
+      const e = _be.copy(d).multiplyScalar(cosA * L.a).addScaledVector(h, sinA * L.a); // the elbow or knee
+      L.qu.setFromUnitVectors(L.v1, _bf.copy(e).normalize()).multiply(L.up.rest);
+      _bf.copy(d).multiplyScalar(len).sub(e).normalize().applyQuaternion(_bq.copy(L.qu).invert());
+      L.ql.setFromUnitVectors(L.v2, _bf).multiply(L.lo.rest);
+    }
+    if (fk > 0) {
+      swing(L.up, _bq2); if (fk < 1) L.qu.slerp(_bq2, fk); else L.qu.copy(_bq2);
+      swing(L.lo, _bq2); if (fk < 1) L.ql.slerp(_bq2, fk); else L.ql.copy(_bq2);
+    }
+    L.up.bone.quaternion.copy(L.qu); L.lo.bone.quaternion.copy(L.ql);
+    // The paw stays level with the beast's own floor and rolls onto its toes as it leaves the ground;
+    // on a posed limb it simply follows the limb.
+    L.qe.copy(_iq).invert().multiply(_pq).multiply(L.qu).multiply(L.ql).invert().multiply(_bq.setFromEuler(_bE.set(toe + L.end.e.x, 0, 0))).multiply(L.end.wq);
+    if (fk > 0) { swing(L.end, _bq2); L.qe.slerp(_bq2, fk); }
+    L.end.bone.quaternion.copy(L.qe);
+  }
 }
 
 // ---------- chunks ----------
@@ -723,18 +827,20 @@ let V = RIDES[rideId], P = PURSUERS[V.pursuer];
 // The player's mesh and the chaser's are built per ride and swapped on selection.
 let skier = null, bearMesh = null;
 function buildRide() {
-  if (skier) scene.remove(skier);
-  if (bearMesh) scene.remove(bearMesh);
+  // Models are shared, but each skinned copy owns a skeleton (and its bone texture): free those.
+  for (const old of [skier, bearMesh]) if (old) { scene.remove(old); old.traverse(o => { if (o.isSkinnedMesh) o.skeleton.dispose(); }); }
   if (V.kind === 'bear') {
     // The bear model faces +Z; the rider frame faces -Z. Turn it round inside a holder so the
     // pitch of its body (rear up, sit back) still reads forward and back in its own frame.
     const b = makeBear(); b.scale.setScalar(1.0); b.rotation.y = Math.PI;
     skier = new THREE.Group(); skier.add(b); skier.userData = b.userData;
     // And you on its back, facing the way it runs (+Z in its frame), knees clamped round its ribs.
-    const r = makeRider(false), inner = b.userData.inner;
-    r.body.rotation.y = Math.PI; r.body.position.set(0, 2.08 - HIP, 0.2);
-    r.feet = [{ obj: inner, p: new V3(0.7, 1.5, 0.45), yaw: Math.PI }, { obj: inner, p: new V3(-0.7, 1.5, 0.45), yaw: Math.PI }];
-    inner.add(shadowy(r.body)); skier.userData.rider = r;
+    // The seat rides on the bear's chest bone, just behind the hump, so the gallop carries you with it.
+    const r = makeRider(false), chest = b.userData.B.chest, seat = new THREE.Group();
+    chest.bone.add(seat); seat.quaternion.copy(chest.wqi); seat.position.copy(chest.bone.worldToLocal(new V3(0, 1.98 - HIP, 0.1)));
+    r.body.rotation.y = Math.PI;
+    r.feet = [{ obj: seat, p: new V3(0.66, 0.38, 0.32), yaw: Math.PI }, { obj: seat, p: new V3(-0.66, 0.38, 0.32), yaw: Math.PI }];
+    seat.add(shadowy(r.body)); skier.userData.rider = r; skier.userData.seat = seat;
   } else skier = V.kind === 'skis' ? makeSkier() : V.kind === 'board' ? makeBoarder() : makeSnowmobile();
   bearMesh = V.pursuer === 'bear' ? makeBear() : makeYeti();
   bearMesh.visible = false;
@@ -1042,7 +1148,13 @@ function step(dt, t) {
     bearMesh.rotation.y = bear.dir;
     const ud = bearMesh.userData;
     animateBeast(ud, bear.phase);
+    if (ud.kind === 'bear') { // four legs follow the fall of the slope; the yeti stays upright
+      const fx = Math.sin(bear.dir) * 1.6, fz = Math.cos(bear.dir) * 1.6;
+      ud.inner.rotation.x += Math.atan2(height(bear.x - fx, bear.z - fz) - height(bear.x + fx, bear.z + fz), 3.2);
+    }
+    if (gap < 22) ud.mouth = Math.max(ud.mouth, 0.75); // close enough to hear: jaws open
     if (bear.flinch > 0) rearBeast(ud, Math.min(1, bear.flinch / SCREAM_FLINCH * 2.5) * Math.min(1, (SCREAM_FLINCH - bear.flinch) * 6)); // startled: rears back
+    applyBeast(ud);
     bearGap = gap;
     if (gap < 22) { growlT -= dt; if (growlT <= 0) { sfx.growl(); growlT = 1.6 + Math.random(); } }
     if (gap < 1.7 && p.y - height(p.x, p.z) < 1.4) caught();
@@ -1169,27 +1281,25 @@ function poseSkier(dt) {
     // so a positive pitch tips it forward and a negative one sits it back.)
     p.runPhase += p.v * dt * (pushing ? 0.42 : 0.55);
     animateBeast(ud, p.v > 0.5 ? p.runPhase : 0, pushing ? 1.15 : 0.85);
+    ud.air = p.air;
     if (pushing) ud.inner.rotation.x += 0.04;
-    if (braking > 0.05) {
-      ud.inner.rotation.x = -0.18 * braking; ud.inner.position.y = -0.08 * braking;
-      ud.legs[0].rotation.x = ud.legs[1].rotation.x = -0.7 * braking; ud.legs[2].rotation.x = ud.legs[3].rotation.x = -0.35 * braking;
-      for (const sh of ud.shins) sh.rotation.x *= 1 - braking;
-    }
+    if (braking > 0.05) { ud.brace = braking; ud.inner.rotation.x = -0.14 * braking; ud.inner.position.y = -0.12 * braking; } // sat back on four braced legs
     if (grabbing) { // cannonball: all four tucked
-      ud.legs[0].rotation.x = ud.legs[1].rotation.x = 1.1; ud.legs[2].rotation.x = ud.legs[3].rotation.x = -1.1;
-      ud.shins[0].rotation.x = ud.shins[1].rotation.x = -1.2; ud.shins[2].rotation.x = ud.shins[3].rotation.x = 1.2;
+      for (let i = 0; i < 4; i++) ud.fk[i] = 1;
+      ud.legs[0].rotation.x = ud.legs[1].rotation.x = 0.9; ud.shins[0].rotation.x = ud.shins[1].rotation.x = -1.5;
+      ud.legs[2].rotation.x = ud.legs[3].rotation.x = -1.1; ud.shins[2].rotation.x = ud.shins[3].rotation.x = 1.4;
     }
     if (screamT > 0) rearBeast(ud, Math.min(1, screamT * 4));
     ud.inner.rotation.z += ((k ? 1.3 * k : -lean * 0.6) - ud.inner.rotation.z) * Math.min(1, dt * 8);
-    if (braking > 0.05) ud.inner.position.y = 0;
-    if (k) ud.inner.rotation.x = -0.2 * k;
-    // Every pitch, roll or brace is about a point on the snow; lift by what it would sink the paws.
-    ud.inner.position.y = Math.max(ud.inner.position.y, 0.04 + 1.2 * Math.abs(Math.sin(ud.inner.rotation.x)) + 0.75 * Math.abs(Math.sin(ud.inner.rotation.z)));
+    if (k) { ud.inner.rotation.x = -0.2 * k; for (let i = 0; i < 4; i++) ud.fk[i] = Math.max(ud.fk[i], k); } // on its side, legs slack
+    // Rolled onto its side it would sink into the snow: lift by what the roll takes.
+    ud.inner.position.y = Math.max(ud.inner.position.y, 0.95 * Math.abs(Math.sin(ud.inner.rotation.z)));
+    applyBeast(ud);
     // You, on its back: low over the hump on a sprint, sat up on the brakes, hanging on when it rears.
     const r = ud.rider;
     ease(r.upper.rotation, 'x', screamT > 0 ? -0.95 : grabbing ? -0.9 : pushing ? -0.75 : braking > 0.05 ? -0.2 : -0.45, 8, dt);
     poseLegs(r, 0.9);
-    handAt(r, 0, ud.inner, 0.2, 2.02, 0.8); handAt(r, 1, ud.inner, -0.2, 2.02, 0.8);
+    handAt(r, 0, ud.seat, 0.2, 0.86, 0.6); handAt(r, 1, ud.seat, -0.2, 0.86, 0.6); // fists in the fur of the hump
     poseArms(r, dt, 30);
     return;
   }
@@ -1338,7 +1448,10 @@ function frame(ts) {
     else if (state === 'caught') {
       overT -= dt;
       bear.rear = Math.min(1, bear.rear + dt * 3);
-      rearBeast(bearMesh.userData, bear.rear); bearMesh.userData.legs[0].rotation.x += Math.sin(t * 14) * 0.2;
+      const cu = bearMesh.userData;
+      animateBeast(cu, 0); rearBeast(cu, bear.rear);
+      if (cu.kind === 'bear') cu.legs[0].rotation.x += Math.sin(t * 14) * 0.25; else cu.B.armL.e.x += Math.sin(t * 14) * 0.2; // a swipe
+      applyBeast(cu);
       if (overT < 1.1) skier.visible = false;
       if (overT <= 0 && $('over').hidden) {
         $('final').textContent = score;
