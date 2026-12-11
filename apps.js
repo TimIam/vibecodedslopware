@@ -870,6 +870,11 @@ window.SLOPWARE = {
      "n": 18,
      "date": "2026-12-11T19:34:20Z",
      "note": "treetops give, gate poles are hinged, top-down puts you at the foot of the screen, and nobody stays stuck"
+    },
+    {
+     "n": 19,
+     "date": "2026-12-11T20:14:22Z",
+     "note": "an Android app, and the page laid out to run without the site's nav bar"
     }
    ]
   },
