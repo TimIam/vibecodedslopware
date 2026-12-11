@@ -855,6 +855,31 @@ window.SLOPWARE = {
      "n": 15,
      "date": "2026-11-02T16:10:19Z",
      "note": "bear 10% faster"
+    },
+    {
+     "n": 16,
+     "date": "2026-12-11T12:30:47Z",
+     "note": "models made in Blender, a jointed rider, and a lighter frame for phones"
+    },
+    {
+     "n": 17,
+     "date": "2026-12-11T14:49:26Z",
+     "note": "bear and yeti rebuilt from skeletons, with fat, fur and a planted-foot gait"
+    },
+    {
+     "n": 18,
+     "date": "2026-12-11T19:34:20Z",
+     "note": "treetops give, gate poles are hinged, top-down puts you at the foot of the screen, and nobody stays stuck"
+    },
+    {
+     "n": 19,
+     "date": "2026-12-11T20:14:22Z",
+     "note": "an Android app, and the page laid out to run without the site's nav bar"
+    },
+    {
+     "n": 20,
+     "date": "2026-12-11T22:59:54Z",
+     "note": "offer the Android app on the start card"
     }
    ]
   },

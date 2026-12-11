@@ -1,0 +1,10 @@
+{
+  "appId": "com.vibecodedslopware.bearrun",
+  "appName": "Bear Run",
+  "webDir": "www",
+  "backgroundColor": "#cfdeea",
+  "android": { "backgroundColor": "#cfdeea" },
+  "plugins": {
+    "SystemBars": { "insetsHandling": "css" }
+  }
+}
