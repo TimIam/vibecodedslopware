@@ -566,14 +566,5 @@
    ]
   }
  },
- "pendingCurseforge": [
-  {
-   "addon": "keepitreal",
-   "client": "forever",
-   "file": "KeepItReal-1.1.2.zip",
-   "gameVersion": "1.60.1",
-   "why": "released by hand: no error when loading in",
-   "changelog": "**1.1.2**\n\n- Fixed a red error in chat on every login and /reload: `Core.lua:138: attempt to perform indexed assignment on local 'c'`. The game refreshes its currency list before your character has finished logging in; the addon now waits for login."
-  }
- ]
+ "pendingCurseforge": []
 }
