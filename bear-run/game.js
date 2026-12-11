@@ -1579,7 +1579,7 @@ document.addEventListener('visibilitychange', () => { if (actx) { if (document.h
 // ---------- input ----------
 const GAME_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space', 'KeyA', 'KeyD', 'KeyW', 'KeyS', 'ShiftLeft', 'ShiftRight', 'KeyQ']);
 addEventListener('keydown', e => {
-  if (e.target.closest?.('.site-topbar')) return;
+  if (e.target.closest?.('.site-topbar, a')) return; // a link keeps its own Enter
   if (e.code === 'KeyC') { toggleCam(); return; }
   if (e.code === 'KeyM') { toggleMute(); return; }
   if (e.code === 'Tab') { e.preventDefault(); nextMusic(true); return; }
