@@ -132,7 +132,8 @@ function ns.RefreshCurrency()
     local id = findByName()
     if id then db.currencyID = id; info = infoFor(id) end
   end
-  local c = db.chars[me]
+  local c = me and db.chars[me]
+  if not c then return nil end
   if info then
     local q, m = plain(info.quantity), plain(info.maxQuantity)
     c.reals = type(q) == "number" and q or c.reals
@@ -531,7 +532,13 @@ on.PLAYER_ENTERING_WORLD = function() C_Timer.After(3, function() ns.Try(sayHere
 on.ZONE_CHANGED_NEW_AREA = on.PLAYER_ENTERING_WORLD
 on.PLAYER_REGEN_ENABLED = function() tellGroup() end
 
-frame:SetScript("OnEvent", function(_, event, ...) ns.Try(on[event], ...) end)
+-- Before PLAYER_LOGIN there is no character to write to, yet the client already refreshes the
+-- currency list while loading in (and on /reload). Login reads the currency itself, so those wait.
+local beforeLogin = { ADDON_LOADED = true, PLAYER_LOGIN = true }
+frame:SetScript("OnEvent", function(_, event, ...)
+  if not me and not beforeLogin[event] then return end
+  ns.Try(on[event], ...)
+end)
 -- named one by one so tools/addon-watch can see which game events the addon depends on
 for _, event in ipairs({ "ADDON_LOADED", "PLAYER_LOGIN", "PLAYER_LOGOUT", "PLAYER_LEVEL_UP", "CURRENCY_DISPLAY_UPDATE",
   "ENCOUNTER_END", "BOSS_KILL", "LOOT_READY", "LOOT_OPENED", "QUEST_TURNED_IN", "PLAYER_TARGET_CHANGED",
