@@ -855,6 +855,11 @@ window.SLOPWARE = {
      "n": 15,
      "date": "2026-11-02T16:10:19Z",
      "note": "bear 10% faster"
+    },
+    {
+     "n": 16,
+     "date": "2026-12-11T12:30:47Z",
+     "note": "models made in Blender, a jointed rider, and a lighter frame for phones"
     }
    ]
   },
