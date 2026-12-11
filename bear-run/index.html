@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Bear Run</title>
 <meta name="description" content="A 3D downhill skiing game. Carve through the pines, hit the ramps, and whatever you do, keep moving. There is a bear.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐻</text></svg>">
@@ -51,18 +51,46 @@ html,body{margin:0;height:100%;overflow:hidden;background:#cfdeea;color:#14202b;
 kbd{display:inline-block;min-width:24px;padding:1px 6px;border:1px solid #b9c7d3;border-bottom-width:3px;border-radius:6px;background:#f7fafc;font:600 12px/1.6 ui-monospace,Consolas,monospace;text-align:center;color:#1f3142}
 .go{margin-top:20px;appearance:none;border:0;border-radius:999px;padding:12px 30px;background:#b5482f;color:#fff;font:700 17px/1 inherit;font-family:inherit;cursor:pointer;box-shadow:0 4px 0 #7d2e1c}
 .go:active{transform:translateY(2px);box-shadow:0 2px 0 #7d2e1c}
+.go:disabled{opacity:.45;cursor:default}
+.loading{margin:16px 0 -8px;font-size:13px;color:#5a6b7c}
 .score{font-size:40px;font-weight:800;margin-top:6px;font-variant-numeric:tabular-nums}
 #tools{right:14px;bottom:22px;display:flex;gap:8px;pointer-events:auto}
 #tools button{appearance:none;border:1px solid rgba(20,40,60,.15);border-radius:12px;background:rgba(255,255,255,.82);padding:9px 12px;font:600 13px/1 inherit;font-family:inherit;color:#1f3142;cursor:pointer}
-#touch{left:0;right:0;bottom:0;height:150px;display:none;pointer-events:none}
-#touch button{pointer-events:auto;position:absolute;bottom:18px;width:68px;height:68px;border-radius:50%;border:1px solid rgba(20,40,60,.15);background:rgba(255,255,255,.6);font:700 24px/1 inherit;color:#1f3142;touch-action:none}
-#tL{left:16px}#tR{left:96px}#tE{left:176px}#tJ{right:176px}#tD{right:96px}#tU{right:16px}
-#tQ{right:176px;bottom:96px!important}
-#touch{height:190px}
+#touch{left:0;right:0;bottom:0;height:190px;display:none;pointer-events:none}
+#touch button{pointer-events:auto;position:absolute;bottom:calc(16px + env(safe-area-inset-bottom));width:66px;height:66px;border-radius:50%;border:1px solid rgba(20,40,60,.18);background:rgba(255,255,255,.62);font:700 24px/1 inherit;color:#1f3142;touch-action:none;-webkit-touch-callout:none}
+#touch button:active{background:rgba(255,255,255,.9)}
 #touch button.small{font-size:11px;font-weight:700}
-@media (pointer:coarse){#touch{display:block}#tools{bottom:auto;top:120px}#bear{bottom:104px}.desk{display:none}}
-@media (max-width:520px){.rides{grid-template-columns:repeat(2,1fr)}}
+/* Left thumb steers, right thumb pushes and brakes; the occasional buttons sit in a second row above. */
+#tL{left:max(12px,env(safe-area-inset-left))}#tR{left:calc(max(12px,env(safe-area-inset-left)) + 76px)}
+#tU{right:max(12px,env(safe-area-inset-right))}#tD{right:calc(max(12px,env(safe-area-inset-right)) + 76px)}
+#touch #tE,#touch #tJ,#touch #tQ{bottom:calc(92px + env(safe-area-inset-bottom));width:58px;height:58px}
+#tE{left:max(12px,env(safe-area-inset-left))}#tJ{right:max(12px,env(safe-area-inset-right))}#tQ{right:calc(max(12px,env(safe-area-inset-right)) + 76px)}
+@media (pointer:coarse){
+  #touch{display:block}.desk{display:none}
+  #stats{top:62px;left:10px;padding:6px 10px;gap:0 10px}#stats b{font-size:16px}#stats span{font-size:10px}
+  #best{top:62px;right:10px;padding:6px 10px;font-size:13px}
+  /* Icon-only tools stacked under the best score, out of the thumbs' way. */
+  #tools{bottom:auto;top:104px;right:10px;flex-direction:column;gap:6px}
+  #tools button{width:40px;padding:9px 0 9px 10px;overflow:hidden;white-space:nowrap;text-align:left}
+  #bear{bottom:auto;top:62px;width:min(300px,42vw);padding:6px 10px 8px}#bear .row{font-size:12px}
+}
+@media (pointer:coarse) and (max-width:620px){#bear{top:146px;width:min(320px,66vw)}}
 @media (pointer:fine){.mob{display:none}}
+/* Small screens: a compact card with the Start button always in reach. */
+@media (max-width:560px),(max-height:560px){
+  .card{padding:16px 14px 0;width:min(520px,94vw)}
+  .card h1{font-size:30px}
+  .card p{margin-top:8px;font-size:13px;line-height:1.35}
+  .rides{gap:6px;margin-top:10px}
+  .ride{padding:6px 2px 5px;border-radius:10px;border-width:1.5px}.ride .ri{font-size:22px}.ride b{font-size:11.5px}.ride small{font-size:9.5px}
+  #rideHelp{font-size:12.5px;margin-top:8px}
+  .fall{display:none}
+  .card .foot{position:sticky;bottom:0;margin:0 -14px;padding:2px 14px 12px;background:linear-gradient(rgba(255,255,255,0),rgba(255,255,255,.96) 30%)}
+  .go{margin-top:10px}
+  .loading{margin:8px 0 -4px}
+  .score{font-size:32px}
+}
+@media (max-height:560px) and (min-width:561px){.card{width:min(680px,94vw)}}
 </style>
 </head>
 <body>
@@ -103,7 +131,7 @@ kbd{display:inline-block;min-width:24px;padding:1px 6px;border:1px solid #b9c7d3
     <p>Get down the mountain as far as you can. Thread the flags, hit the ramps, spin in the air. Around 200&nbsp;m, something wakes up. Score enough in one run and you unlock new rides.</p>
     <div class="rides" id="rides"></div>
     <p id="rideHelp"></p>
-    <p><b>Falling:</b> at speed, you must point the way you're travelling. Tap to carve; hold a turn and you slide off your line, and down you go. Slow is safe.</p>
+    <p class="fall"><b>Falling:</b> at speed, you must point the way you're travelling. Tap to carve; hold a turn and you slide off your line, and down you go. Slow is safe.</p>
     <div class="keys desk">
       <span><kbd>←</kbd> <kbd>→</kbd></span><span>Steer (spin when airborne)</span>
       <span><kbd>Space</kbd></span><span>Hop</span>
@@ -113,7 +141,10 @@ kbd{display:inline-block;min-width:24px;padding:1px 6px;border:1px solid #b9c7d3
       <span><kbd>Tab</kbd></span><span>Next music track: lo-fi chill, alpine run, yeti chase, off</span>
     </div>
     <p class="mob">◀ ▶ steer · 😱 scream · ▲ push · ▼ brake · ⤒ hop · ★ trick (with ▲/▼ to flip)</p>
-    <button class="go" id="startBtn" type="button">Start</button>
+    <div class="foot">
+      <p id="loading" class="loading" role="status">Loading the mountain…</p>
+      <button class="go" id="startBtn" type="button" disabled>Start</button>
+    </div>
   </div>
 </div>
 <div id="over" class="overlay" hidden>
@@ -121,7 +152,7 @@ kbd{display:inline-block;min-width:24px;padding:1px 6px;border:1px solid #b9c7d3
     <h1 id="overTitle">The bear got you</h1>
     <div class="score" id="final">0</div>
     <p id="overSub"></p>
-    <div class="row2"><button class="go" id="againBtn" type="button">Go again</button><button class="go alt" id="ridesBtn" type="button">Change ride</button></div>
+    <div class="row2 foot"><button class="go" id="againBtn" type="button">Go again</button><button class="go alt" id="ridesBtn" type="button">Change ride</button></div>
   </div>
 </div>
 <script type="module" src="./game.js"></script>

@@ -1,10 +1,21 @@
 // Bear Run: an endless downhill ski run with a bear on your tail.
-// Everything is built from code (no model files): low-poly, vertex-coloured, flat shaded.
+// The models, their textures, the mountain backdrop and the snow surface are made in Blender by the
+// scripts in ./blender and loaded from ./assets. The terrain, particles and sound are code.
 // World: metres, +Y up, downhill is -Z. Heading 0 points straight downhill.
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.185.1/build/three.module.min.js';
+import { GLTFLoader } from './vendor/GLTFLoader.js'; // three's own loader, pointed at the same build (see the note in the file)
 
 const $ = id => document.getElementById(id);
 const V3 = THREE.Vector3;
+
+// ---------- quality ----------
+// Phones and tablets get a lighter frame: less forest drawn ahead, the full tree and rock models only
+// close by, a smaller shadow map, less snow in the air. On every device the render resolution then
+// follows the frame rate (tuneResolution), so a slow GPU trades sharpness for smoothness by itself.
+const MOBILE = matchMedia('(pointer: coarse)').matches && (Math.min(screen.width, screen.height) < 900 || navigator.maxTouchPoints > 1);
+const Q = MOBILE
+  ? { dpr: Math.min(devicePixelRatio, 1.5), dprMin: 0.75, shadow: 1024, ahead: 4, near: 45, flakes: 600, aniso: 2 }
+  : { dpr: Math.min(devicePixelRatio, 2), dprMin: 0.75, shadow: 2048, ahead: 6, near: 95, flakes: 1400, aniso: 8 };
 
 // ---------- tuning ----------
 const SLOPE = 0.3;            // terrain drops 0.3 m per metre downhill
@@ -12,7 +23,8 @@ const G_ALONG = 9.8 * Math.sin(Math.atan(SLOPE));
 const CHUNK = 50;             // chunk length along Z
 const WIDTH = 130;            // ground width
 const EDGE = 38;              // beyond |x| > EDGE the run banks up into forest
-const AHEAD = 6, BEHIND = 2;  // chunks kept ahead of / behind the player
+const label = (icon, text) => (MOBILE ? icon : `${icon} ${text}`); // phone tool buttons are icons only
+const AHEAD = Q.ahead, BEHIND = 2; // chunks kept ahead of / behind the player (fog hides anything past 165 m)
 const BEAR_WAKES = 200;       // metres before the bear joins
 // Riding model, shared by every ride. The rider has a facing (heading, where the skis, board,
 // sled or paws point) and a travel direction (vdir). Steering turns the facing; the edges drag the
@@ -85,11 +97,11 @@ const switched = (heading, dir) => twinTip() && Math.cos(heading - dir) < 0; // 
 // ---------- renderer / scene ----------
 const canvas = $('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setPixelRatio(Q.dpr);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+renderer.toneMappingExposure = 1.22;
 
 const scene = new THREE.Scene();
 const FOG = new THREE.Color(0xc9dbea);
@@ -101,67 +113,79 @@ scene.background = FOG.clone();
 
 const camera = new THREE.PerspectiveCamera(58, 1, 0.1, 900);
 
-scene.add(new THREE.HemisphereLight(0xe4f0ff, 0x7d8ea6, 1.25));
+scene.add(new THREE.HemisphereLight(0xe4f0ff, 0x8fa0b8, 0.7)); // the sky panorama lights the scene too (scene.environment)
 const sun = new THREE.DirectionalLight(0xfff0d8, 2.6);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.mapSize.set(Q.shadow, Q.shadow);
 Object.assign(sun.shadow.camera, { left: -42, right: 42, top: 42, bottom: -42, near: 1, far: 160 });
 sun.shadow.bias = -0.0006;
 sun.shadow.normalBias = 0.04;
 scene.add(sun, sun.target);
 const SUN_OFFSET = new V3(-28, 55, 18);
 
-// Sky dome: gradient, follows the camera.
+// ---------- assets ----------
+const loadEl = $('loading'), FILES = ['trees', 'props', 'rider', 'sled', 'bear', 'yeti'];
+const asset = f => new URL(`./assets/${f}`, import.meta.url).href;
+let G, skyTex, snowN, envTex;
+{
+  const gltf = new GLTFLoader(), tex = new THREE.TextureLoader();
+  let got = 0;
+  const tick = v => { got++; if (loadEl) loadEl.textContent = `Loading the mountain\u2026 ${Math.round(got / (FILES.length + 3) * 100)}%`; return v; };
+  try {
+    const [glbs, a, b, c] = await Promise.all([
+      Promise.all(FILES.map(f => gltf.loadAsync(asset(f + '.glb')).then(tick))),
+      tex.loadAsync(asset('sky.jpg')).then(tick), tex.loadAsync(asset('snow_n.png')).then(tick), tex.loadAsync(asset('env.jpg')).then(tick)]);
+    G = Object.fromEntries(FILES.map((f, i) => [f, glbs[i].scene])); skyTex = a; snowN = b; envTex = c;
+  } catch (err) {
+    if (loadEl) loadEl.textContent = 'The game files did not load. Check your connection and reload the page.';
+    throw err;
+  }
+}
+const part = (root, name) => { const o = root.getObjectByName(name); if (!o) throw new Error(`model part missing: ${name}`); return o; };
+for (const root of Object.values(G)) root.traverse(o => {
+  if (!o.isMesh) return;
+  for (const k of ['map', 'normalMap', 'roughnessMap']) if (o.material[k]) o.material[k].anisotropy = Q.aniso;
+});
+
+// Sky: the Blender panorama on a dome that follows the camera. Below the horizon and for the first few
+// degrees above it the dome is the fog's own colour, so the far end of the run melts into valley haze
+// and the range stands up out of it. In the storm the whole dome goes to that colour.
+skyTex.colorSpace = THREE.SRGBColorSpace; skyTex.wrapS = THREE.RepeatWrapping;
+skyTex.generateMipmaps = false; skyTex.minFilter = THREE.LinearFilter;
 const sky = new THREE.Mesh(
   new THREE.SphereGeometry(600, 32, 16),
   new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { top: { value: new THREE.Color(0x3f78c0) }, mid: { value: new THREE.Color(0x9cc0e2) }, bot: { value: new THREE.Color(0xdfe9f3) }, grey: { value: 0 } },
+    uniforms: { map: { value: skyTex }, haze: { value: scene.fog.color }, grey: { value: 0 }, turn: { value: 0.08 } }, // turn: which way round the range sits
     vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
-    fragmentShader: `uniform vec3 top, mid, bot; uniform float grey; varying vec3 vP;
-      void main(){ float h = normalize(vP).y;
-        vec3 c = h > 0.08 ? mix(mid, top, smoothstep(0.08, 0.6, h)) : mix(bot, mid, smoothstep(-0.05, 0.08, h));
-        c = mix(c, vec3(0.86, 0.89, 0.93), grey);
-        gl_FragColor = vec4(c, 1.); }`,
+    fragmentShader: `uniform sampler2D map; uniform vec3 haze; uniform float grey, turn; varying vec3 vP;
+      const vec2 LAT = vec2(-0.2443, 0.6632); // -14 and +38 degrees: must match make_env.py
+      void main(){ vec3 d = normalize(vP);
+        // You stand on a slope looking down into a valley, so the far range starts below your horizon:
+        // tip the panorama toward the downhill side.
+        d = vec3(d.x, d.y * 0.9801 + d.z * -0.1987, d.y * 0.1987 + d.z * 0.9801);
+        // The picture is a band of the sphere (LAT.x to LAT.y above the horizon): above it the sky just carries on.
+        vec2 uv = vec2(atan(d.x, -d.z) / 6.2831853 + 0.5 + turn, clamp((asin(clamp(d.y, -1., 1.)) - LAT.x) / (LAT.y - LAT.x), 0.004, 0.996));
+        vec3 c = mix(haze, texture2D(map, uv).rgb, smoothstep(-0.035, 0.05, d.y) * (1. - grey));
+        gl_FragColor = vec4(c, 1.);
+        #include <colorspace_fragment>
+      }`,
   }),
 );
 sky.renderOrder = -1;
 scene.add(sky);
+{ // A small whole-sky copy of the panorama, blurred into an environment map: soft sky light and reflections for every material.
+  const pm = new THREE.PMREMGenerator(renderer);
+  envTex.mapping = THREE.EquirectangularReflectionMapping; envTex.colorSpace = THREE.SRGBColorSpace;
+  scene.environment = pm.fromEquirectangular(envTex).texture; scene.environmentIntensity = 0.8;
+  envTex.dispose(); pm.dispose();
+}
 
 // ---------- helpers ----------
 function mulberry32(a) {
   return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 }
 const _e = new THREE.Euler(), _q = new THREE.Quaternion();
-function M(x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0) {
-  return new THREE.Matrix4().compose(new V3(x, y, z), _q.clone().setFromEuler(_e.set(rx, ry, rz)), new V3(sx, sy, sz));
-}
-// One vertex-coloured, non-indexed piece.
-function piece(geo, color, m) {
-  const g = geo.index ? geo.toNonIndexed() : geo.clone();
-  geo.dispose();
-  if (m) g.applyMatrix4(m);
-  const n = g.attributes.position.count, c = new THREE.Color(color), a = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; }
-  g.setAttribute('color', new THREE.BufferAttribute(a, 3));
-  return g;
-}
-function merge(parts) {
-  let n = 0; for (const p of parts) n += p.attributes.position.count;
-  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3);
-  let o = 0;
-  for (const p of parts) {
-    pos.set(p.attributes.position.array, o); nor.set(p.attributes.normal.array, o); col.set(p.attributes.color.array, o);
-    o += p.attributes.position.count * 3; p.dispose();
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  g.computeBoundingSphere();
-  return g;
-}
-const toonMat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.82, metalness: 0 });
 function shadowy(o) { o.traverse(c => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } }); return o; }
 
 // ---------- terrain ----------
@@ -178,16 +202,19 @@ function normalAt(x, z, out) {
   const d = 0.5;
   return out.set(height(x - d, z) - height(x + d, z), 2 * d, height(x, z - d) - height(x, z + d)).normalize();
 }
-const groundMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 });
+snowN.wrapS = snowN.wrapT = THREE.RepeatWrapping; snowN.anisotropy = Q.aniso;
+const groundMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0, normalMap: snowN, normalScale: new THREE.Vector2(0.55, 0.55) });
+const SNOW_TILE = 7; // metres of piste per repeat of the wind-crust normal map
 const SNOW_A = new THREE.Color(0xffffff), SNOW_B = new THREE.Color(0xc9daec), _c = new THREE.Color(), _n = new V3();
 function groundGeometry(i) {
   const g = new THREE.PlaneGeometry(WIDTH, CHUNK, 64, 26);
   g.rotateX(-Math.PI / 2);
   const zc = -(i + 0.5) * CHUNK;
-  const p = g.attributes.position, nrm = g.attributes.normal, col = new Float32Array(p.count * 3);
+  const p = g.attributes.position, nrm = g.attributes.normal, uv = g.attributes.uv, col = new Float32Array(p.count * 3);
   for (let k = 0; k < p.count; k++) {
     const x = p.getX(k), z = p.getZ(k) + zc;
     p.setXYZ(k, x, height(x, z), z);
+    uv.setXY(k, x / SNOW_TILE, z / SNOW_TILE);
     normalAt(x, z, _n); nrm.setXYZ(k, _n.x, _n.y, _n.z);
     // Bluer in hollows and on the banks, a little grain everywhere.
     const grain = (Math.sin(x * 1.7 + z * 2.3) * Math.sin(x * 0.9 - z * 1.3)) * 0.12;
@@ -200,267 +227,171 @@ function groundGeometry(i) {
   return g;
 }
 
-// ---------- props (shared geometry) ----------
-function coneLayer(parts, r, h, y, green) {
-  parts.push(piece(new THREE.ConeGeometry(r, h, 7), green, M(0, y, 0, 1, 1, 1, 0, Math.random() * 3)));
-  parts.push(piece(new THREE.ConeGeometry(r * 0.56, h * 0.42, 7), 0xf6f9fc, M(0, y + h * 0.29 + 0.02, 0, 1.05, 1, 1.05)));
-}
-function makeTree() {
-  const parts = [piece(new THREE.CylinderGeometry(0.16, 0.24, 1.3, 6), 0x5b3d27, M(0, 0.65, 0))];
-  coneLayer(parts, 1.65, 2.3, 1.9, 0x24503a);
-  coneLayer(parts, 1.25, 2.0, 3.05, 0x2b5d42);
-  coneLayer(parts, 0.85, 1.7, 4.1, 0x326a4a);
-  parts.push(piece(new THREE.CylinderGeometry(1.5, 1.7, 0.18, 7), 0xe9f1f8, M(0, 0.05, 0)));
-  return merge(parts);
-}
-function makeRock() {
-  return merge([
-    piece(new THREE.DodecahedronGeometry(1, 0), 0x737b86, M(0, 0.25, 0, 1.25, 0.75, 1.0, 0.3, 0.4, 0.1)),
-    piece(new THREE.DodecahedronGeometry(0.85, 0), 0xf3f7fb, M(0.05, 0.62, 0, 1.15, 0.3, 0.92, 0.3, 0.4, 0.1)),
-  ]);
-}
-function makeStump() {
-  return merge([
-    piece(new THREE.CylinderGeometry(0.42, 0.5, 0.6, 8), 0x6a4a31, M(0, 0.3, 0)),
-    piece(new THREE.CylinderGeometry(0.44, 0.44, 0.1, 8), 0xf3f7fb, M(0, 0.63, 0)),
-  ]);
-}
-const TREE = makeTree(), ROCK = makeRock(), STUMP = makeStump();
+// ---------- models ----------
+// Everything here comes out of the Blender files. Scenery is instanced straight from its geometry;
+// riders, rides and beasts are cloned node trees whose joints the game turns by hand.
+const geoOf = (root, name) => part(root, name).geometry;
+const TREES = [geoOf(G.trees, 'tree_a'), geoOf(G.trees, 'tree_b')], TREE_LOD = geoOf(G.trees, 'tree_lod');
+const ROCKS = [geoOf(G.props, 'rock_a'), geoOf(G.props, 'rock_b')], ROCK_LOD = geoOf(G.props, 'rock_lod'), STUMP = geoOf(G.props, 'stump');
+const rockMat = part(G.props, 'rock_a').material, kicker = part(G.props, 'kicker'), gatePost = part(G.props, 'gate_post');
+// Foliage is a cut-out texture on bent cards: alpha-tested (no sorting, and it can write depth), lit on
+// both faces, and given a matching depth material so the shadows have needles too.
+const treeMat = part(G.trees, 'tree_a').material;
+Object.assign(treeMat, { transparent: false, depthWrite: true, alphaTest: 0.4, side: THREE.DoubleSide, alphaToCoverage: true });
+const treeDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: treeMat.map, alphaTest: 0.4, side: THREE.DoubleSide });
+// Far trees are drawn from the small levels of the texture, where the cut-out thins away to speckle:
+// they keep more of each bough, and skip the edge smoothing that would turn the rest to mist.
+const treeFarMat = treeMat.clone(); Object.assign(treeFarMat, { alphaTest: 0.16, alphaToCoverage: false });
+// Close up, the full trees are drawn but it is the light ones, standing unseen on the same spots, that
+// cast the shadows: a soft shadow cannot tell them apart, and the shadow pass gets a quarter of the triangles.
+const unseenMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 
 function makeRamp() {
-  const g = new THREE.Group();
-  const deck = new THREE.Mesh(merge([
-    piece(new THREE.BoxGeometry(3, 0.18, 4.4), 0xa6d6f5, M(0, 0, 0)),
-    piece(new THREE.BoxGeometry(0.16, 0.34, 4.4), 0xe86a3a, M(-1.55, 0.08, 0)),
-    piece(new THREE.BoxGeometry(0.16, 0.34, 4.4), 0xe86a3a, M(1.55, 0.08, 0)),
-  ]), toonMat);
-  deck.rotation.x = 0.26; // -Z end up (downhill end is the lip)
-  deck.position.y = 2.2 * Math.sin(0.26) + 0.05;
-  const base = new THREE.Mesh(merge([
-    piece(new THREE.BoxGeometry(3, 1.0, 1.4), 0xeef4f9, M(0, 0.15, -1.6)),
-    piece(new THREE.BoxGeometry(3, 0.6, 1.6), 0xeef4f9, M(0, -0.05, 0)),
-  ]), toonMat);
-  g.add(deck, base);
+  // The kicker is modelled on the flat with its lip toward +Z; turn the lip downhill and lay it on the slope.
+  const g = new THREE.Group(), m = new THREE.Mesh(kicker.geometry, kicker.material);
+  m.rotation.y = Math.PI; g.rotation.x = -Math.atan(SLOPE) * 0.85;
+  g.add(m);
   return shadowy(g);
 }
-const FLAG_GEO = (() => {
-  const s = new THREE.Shape(); s.moveTo(0, 0); s.lineTo(0.75, -0.22); s.lineTo(0, -0.46);
-  return new THREE.ShapeGeometry(s);
-})();
 function makeGate(color) {
-  const g = new THREE.Group();
-  const flagMat = new THREE.MeshStandardMaterial({ color, side: THREE.DoubleSide, roughness: 0.6 });
+  // Two posts, flags flying inward. The post is modelled near-white so one tint colours pole and flag,
+  // and the gate goes green by changing that one colour.
+  const g = new THREE.Group(), flagMat = gatePost.material.clone();
+  flagMat.color.set(color); flagMat.side = THREE.DoubleSide;
   for (const sx of [-1, 1]) {
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.9, 6), new THREE.MeshStandardMaterial({ color: 0xf2f2f2 }));
-    pole.position.set(sx * 3, 0.95, 0);
-    const flag = new THREE.Mesh(FLAG_GEO, flagMat);
-    flag.position.set(sx * 3 + 0.04, 1.85, 0);
-    flag.rotation.y = sx > 0 ? Math.PI : 0;
-    g.add(pole, flag);
+    const m = new THREE.Mesh(gatePost.geometry, flagMat);
+    m.position.x = sx * 3; m.scale.x = -sx;
+    g.add(m);
   }
   g.userData.flagMat = flagMat;
   return shadowy(g);
 }
 
 // ---------- rider and rides ----------
-// Forward is -Z for every ride. A NEGATIVE rotation.x on the rider's body bends it forward.
-// The rider is two halves hinged at the hip, so it bends at the waist, crouches by folding the legs,
-// and can sit. (Bending the whole figure at the ankles is what drove the poles into the snow.)
-const HIP = 0.8;
+// Forward is -Z for every ride. The rider is a jointed figure: hips (which sink to crouch) carry the
+// thighs and the upper body; the upper body (which bends at the waist, negative rotation.x is forward)
+// carries the head and arms. Every limb hangs straight down at rest and is two segments, placed each
+// frame by reach(): legs toward a point on whatever the feet are on, arms toward the hands' target.
+const HIP = 0.8;        // hip height in a relaxed stance (the legs are a little longer, so the knees give)
+const ANKLE = 0.135;    // ankle height above the top of a ski or board
+const _ik = { d: new V3(), e: new V3(), h: new V3(), f: new V3(), qi: new THREE.Quaternion(), down: new V3(0, -1, 0) };
+function reach(upperBone, lowerBone, a, b, target, hint) {
+  const d = _ik.d.copy(target).sub(upperBone.position);
+  const L = THREE.MathUtils.clamp(d.length(), Math.abs(a - b) + 0.02, (a + b) * 0.998);
+  d.normalize();
+  const cosA = (a * a + L * L - b * b) / (2 * a * L), sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
+  const h = _ik.h.copy(hint).addScaledVector(d, -hint.dot(d));     // the bend direction, squared up to the reach
+  if (h.lengthSq() < 1e-6) h.set(0, 0, -1).addScaledVector(d, d.z);
+  h.normalize();
+  const e = _ik.e.copy(d).multiplyScalar(cosA * a).addScaledVector(h, sinA * a);   // the knee or elbow
+  upperBone.quaternion.setFromUnitVectors(_ik.down, _ik.f.copy(e).normalize());
+  const f = _ik.f.copy(d).multiplyScalar(L).sub(e).normalize().applyQuaternion(_ik.qi.copy(upperBone.quaternion).invert());
+  lowerBone.quaternion.setFromUnitVectors(_ik.down, f);
+}
+const POLE_REST = [0.31, 0.12, -0.3];   // where a hand carries its pole, in the upper body's frame (x for the right hand)
 function makeRider(withPoles) {
-  const body = new THREE.Group(), lower = new THREE.Group(), upper = new THREE.Group();
-  lower.position.y = HIP; upper.position.y = HIP;
-  const h = y => y - HIP; // parts are authored in feet-up coordinates, then hung from the hip
-  lower.add(new THREE.Mesh(merge([
-    piece(new THREE.BoxGeometry(0.16, 0.2, 0.3), 0x22282e, M(-0.13, h(0.15), 0)),
-    piece(new THREE.BoxGeometry(0.16, 0.2, 0.3), 0x22282e, M(0.13, h(0.15), 0)),
-    piece(new THREE.BoxGeometry(0.17, 0.62, 0.2), 0x1e2f55, M(-0.13, h(0.52), -0.04, 1, 1, 1, -0.22)),
-    piece(new THREE.BoxGeometry(0.17, 0.62, 0.2), 0x1e2f55, M(0.13, h(0.52), -0.04, 1, 1, 1, -0.22)),
-  ]), toonMat));
-  upper.add(new THREE.Mesh(merge([
-    piece(new THREE.BoxGeometry(0.46, 0.6, 0.28), 0xd8352c, M(0, h(1.08), 0.02, 1, 1, 1, -0.18)),
-    piece(new THREE.BoxGeometry(0.47, 0.08, 0.29), 0xf2f2f2, M(0, h(0.93), 0.0, 1, 1, 1, -0.18)),
-    piece(new THREE.BoxGeometry(0.3, 0.32, 0.12), 0x2d6f9a, M(0, h(1.12), 0.2, 1, 1, 1, -0.18)),
-    piece(new THREE.BoxGeometry(0.12, 0.55, 0.13), 0xd8352c, M(-0.3, h(1.04), -0.08, 1, 1, 1, 0.5, 0, 0.18)),
-    piece(new THREE.BoxGeometry(0.12, 0.55, 0.13), 0xd8352c, M(0.3, h(1.04), -0.08, 1, 1, 1, 0.5, 0, -0.18)),
-    piece(new THREE.BoxGeometry(0.13, 0.13, 0.13), 0x22282e, M(-0.34, h(0.82), -0.26)),
-    piece(new THREE.BoxGeometry(0.13, 0.13, 0.13), 0x22282e, M(0.34, h(0.82), -0.26)),
-    piece(new THREE.CylinderGeometry(0.08, 0.1, 0.12, 8), 0xf2c9a5, M(0, h(1.43), -0.04)),
-    piece(new THREE.SphereGeometry(0.16, 10, 8), 0xf2c9a5, M(0, h(1.58), -0.05)),
-    piece(new THREE.SphereGeometry(0.175, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.55), 0x1f8a7a, M(0, h(1.6), -0.03)),
-    piece(new THREE.SphereGeometry(0.07, 8, 6), 0xf6f6f6, M(0, h(1.79), 0.0)),
-    piece(new THREE.BoxGeometry(0.3, 0.08, 0.06), 0xffa51f, M(0, h(1.6), -0.2)),
-  ]), toonMat));
-  body.add(lower, upper);
+  const body = new THREE.Group(), hips = part(G.rider, 'hips').clone(true);
+  body.add(hips);
+  const n = name => part(hips, name), upper = n('upper');
+  const legs = ['L', 'R'].map(s => {
+    const thigh = n('thigh' + s), shin = n('shin' + s), boot = n('boot' + s);
+    return { thigh, shin, boot, a: shin.position.length(), b: boot.position.length() };
+  });
+  const arms = ['L', 'R'].map((s, i) => {
+    const arm = n('arm' + s), fore = n('forearm' + s), hand = n('hand' + s), sx = i ? 1 : -1;
+    return { arm, fore, hand, sx, a: fore.position.length(), b: hand.position.length(), t: new V3(sx * POLE_REST[0], POLE_REST[1], POLE_REST[2]) };
+  });
   const poles = [];
   if (withPoles) {
-    // Poles hang from the hands. A negative rotation.x swings the tip back; posePoles keeps the tip out of the snow.
-    const poleGeo = merge([
-      piece(new THREE.CylinderGeometry(0.012, 0.012, 1.15, 5), 0xb9c3cc, M(0, -0.55, 0)),
-      piece(new THREE.TorusGeometry(0.05, 0.01, 4, 8), 0x22282e, M(0, -1.05, 0, 1, 1, 1, Math.PI / 2)),
-    ]);
-    for (const sx of [-1, 1]) {
-      const pivot = new THREE.Group(); pivot.position.set(sx * 0.34, h(0.82), -0.26);
-      const m = new THREE.Mesh(poleGeo, toonMat); m.rotation.z = -sx * 0.12; pivot.add(m);
+    // A pole hangs from its hand. A negative rotation.x swings the tip back; posePoles keeps the tip out of the snow.
+    const src = part(G.rider, 'pole');
+    for (const a of arms) {
+      const pivot = new THREE.Group(); pivot.position.copy(a.t);
+      const m = new THREE.Mesh(src.geometry, src.material); m.rotation.z = -a.sx * 0.12; pivot.add(m);
       pivot.rotation.x = -1.0; pivot.userData.tip = m;
       upper.add(pivot); poles.push(pivot);
     }
   }
-  return { body, lower, upper, poles };
+  return { body, hips, upper, legs, arms, poles, feet: [null, null] };
 }
+const meshFrom = (root, name) => { const s = part(root, name); return new THREE.Mesh(s.geometry, s.material); };
 function makeSkier() {
-  const root = new THREE.Group();
-  // One ski, centred on its binding so it can pivot into a snowplough.
-  const skiGeo = merge([
-    piece(new THREE.BoxGeometry(0.11, 0.04, 1.75), 0xffc21a, M(0, 0.03, -0.05)),
-    piece(new THREE.BoxGeometry(0.11, 0.04, 0.22), 0xffc21a, M(0, 0.08, -0.95, 1, 1, 1, 0.5)),
-  ]);
-  const skis = new THREE.Group();
-  const skiL = new THREE.Mesh(skiGeo, toonMat), skiR = new THREE.Mesh(skiGeo, toonMat);
+  const root = new THREE.Group(), skis = new THREE.Group();
+  // Each ski is centred on its binding so it can pivot into a snowplough.
+  const skiL = meshFrom(G.rider, 'ski'), skiR = meshFrom(G.rider, 'ski');
   skiL.position.x = -0.13; skiR.position.x = 0.13;
   skis.add(skiL, skiR);
-  const { body, lower, upper, poles } = makeRider(true);
-  root.add(skis, body);
-  root.userData = { kind: 'skis', body, lower, upper, skis, skiL, skiR, poles };
+  const r = makeRider(true);
+  r.feet = [{ obj: skiL, p: new V3(0, ANKLE, 0), yaw: 0 }, { obj: skiR, p: new V3(0, ANKLE, 0), yaw: 0 }];
+  root.add(skis, r.body);
+  root.userData = { kind: 'skis', ...r, skis, skiL, skiR };
   return shadowy(root);
 }
 function makeBoarder() {
-  const root = new THREE.Group();
-  const board = new THREE.Mesh(merge([
-    piece(new THREE.BoxGeometry(0.3, 0.035, 1.5), 0x2d6f9a, M(0, 0.03, 0)),
-    piece(new THREE.BoxGeometry(0.3, 0.035, 0.2), 0x2d6f9a, M(0, 0.07, -0.82, 1, 1, 1, 0.45)),
-    piece(new THREE.BoxGeometry(0.3, 0.035, 0.2), 0x2d6f9a, M(0, 0.07, 0.82, 1, 1, 1, -0.45)),
-    piece(new THREE.BoxGeometry(0.31, 0.01, 0.5), 0xffc21a, M(0, 0.052, 0)),
-  ]), toonMat);
-  const skis = new THREE.Group(); skis.add(board);
-  // Sideways stance: the rider stands across the board, chest a little toward the nose.
+  const root = new THREE.Group(), skis = new THREE.Group(), board = meshFrom(G.rider, 'board');
+  skis.add(board);
+  // Sideways stance: the rider stands across the board, chest a little toward the nose, feet strapped in
+  // half a metre apart and splayed (the right foot leads).
   const stance = new THREE.Group(); stance.rotation.y = 1.05;
-  const { body, lower, upper, poles } = makeRider(false);
-  stance.add(body); root.add(skis, stance);
-  root.userData = { kind: 'board', body, lower, upper, skis, stance, skiL: null, skiR: null, poles };
+  const r = makeRider(false);
+  r.feet = [{ obj: board, p: new V3(0.01, ANKLE, 0.26), yaw: Math.PI / 2 + 0.12 }, { obj: board, p: new V3(0.01, ANKLE, -0.26), yaw: Math.PI / 2 - 0.26 }];
+  stance.add(r.body); root.add(skis, stance);
+  root.userData = { kind: 'board', ...r, skis, board, stance, skiL: null, skiR: null };
   return shadowy(root);
 }
-function makeSnowmobile(colour) {
-  const root = new THREE.Group(), hull = new THREE.Group();
-  hull.add(new THREE.Mesh(merge([
-    piece(new THREE.BoxGeometry(0.75, 0.32, 2.2), colour, M(0, 0.48, 0.05)),
-    piece(new THREE.BoxGeometry(0.72, 0.26, 0.95), colour, M(0, 0.68, -0.72, 1, 1, 1, 0.28)),
-    piece(new THREE.BoxGeometry(0.5, 0.16, 1.05), 0x22282e, M(0, 0.72, 0.4)),
-    piece(new THREE.BoxGeometry(0.42, 0.3, 1.5), 0x1a1d21, M(0, 0.17, 0.45)),
-    piece(new THREE.BoxGeometry(0.6, 0.36, 0.03), 0xbfe3ff, M(0, 1.02, -0.55, 1, 1, 1, -0.35)),
-    piece(new THREE.CylinderGeometry(0.02, 0.02, 0.62, 6), 0x22282e, M(0, 0.98, -0.32, 1, 1, 1, 0, 0, Math.PI / 2)),
-    piece(new THREE.BoxGeometry(0.2, 0.06, 0.1), 0xffe397, M(0, 0.72, -1.2)),
-  ]), toonMat));
-  const skiGeo = merge([
-    piece(new THREE.BoxGeometry(0.16, 0.05, 0.95), 0x22282e, M(0, 0.03, -0.05)),
-    piece(new THREE.BoxGeometry(0.16, 0.05, 0.2), 0x22282e, M(0, 0.07, -0.55, 1, 1, 1, 0.5)),
-    piece(new THREE.CylinderGeometry(0.03, 0.03, 0.4, 5), 0x8a9099, M(0, 0.22, 0.05)),
-  ]);
-  const skiL = new THREE.Mesh(skiGeo, toonMat), skiR = new THREE.Mesh(skiGeo, toonMat);
-  skiL.position.set(-0.42, 0, -1.0); skiR.position.set(0.42, 0, -1.0);
-  hull.add(skiL, skiR);
-  // The rider sits: hips on the seat (top at 0.8), legs folded forward onto the running boards.
-  const { body, lower, upper, poles } = makeRider(false);
-  body.scale.setScalar(0.85); body.position.set(0, 0.8 - HIP * 0.85, 0.42);
-  lower.rotation.x = 1.25;
-  hull.add(body); root.add(hull);
-  root.userData = { kind: 'sled', body, lower, upper, hull, skis: null, skiL, skiR, poles };
+function makeSnowmobile() {
+  const root = new THREE.Group(), hull = part(G.sled, 'sled').clone(true);
+  const skiL = part(hull, 'sled_skiL'), skiR = part(hull, 'sled_skiR');
+  // The rider sits astride the seat, feet on the running boards, hands on the bars.
+  const r = makeRider(false);
+  r.body.scale.setScalar(0.9); r.body.position.set(0, 0.92 - HIP * 0.9, 0.34);
+  r.feet = [{ obj: hull, p: new V3(-0.33, 0.47, -0.2), yaw: 0 }, { obj: hull, p: new V3(0.33, 0.47, -0.2), yaw: 0 }];
+  hull.add(r.body); root.add(hull);
+  root.userData = { kind: 'sled', ...r, hull, skis: null, skiL, skiR, seatY: 0.92 - HIP * 0.9 };
   return shadowy(root);
 }
+// Beasts: an inner body that pitches and rolls, four limbs that swing at the shoulder or hip (legs[]) and
+// fold at the joint below (shins[]). The bear's are front-left, front-right, hind-left, hind-right; the
+// yeti's are its arms and then its legs, so the same gallop and rearing drive both.
+function makeBeast(root, names) {
+  const g = part(root, names[0]).clone(true), inner = part(g, names[1]);
+  const legs = names.slice(2).map(nm => part(g, nm)), shins = names.slice(2).map(nm => part(g, nm + '_lower'));
+  g.scale.setScalar(1.15);
+  g.userData = { kind: names[0], inner, legs, shins, body: inner, poles: [], skiL: null, skiR: null, skis: null };
+  return shadowy(g);
+}
+const makeBear = () => makeBeast(G.bear, ['bear', 'bear_inner', 'bear_legFL', 'bear_legFR', 'bear_legHL', 'bear_legHR']);
 // The yeti: what eats bears. Twice a bear's height, on two legs, arms that swing like a second pair.
-// Built with the same inner/legs layout as the bear so animateBeast and rearBeast drive both.
-function makeYeti() {
-  const root = new THREE.Group(), inner = new THREE.Group();
-  const fur = 0xe8eef5, shade = 0xc5d3e2, dark = 0x1a120c, face = 0x5b6b7c;
-  inner.add(new THREE.Mesh(merge([
-    piece(new THREE.SphereGeometry(1, 10, 8), fur, M(0, 1.95, 0, 1.0, 1.15, 0.8)),
-    piece(new THREE.SphereGeometry(1, 10, 8), shade, M(0, 1.6, 0.3, 0.7, 0.6, 0.55)),
-    piece(new THREE.SphereGeometry(0.58, 10, 8), fur, M(0, 3.1, 0.1)),
-    piece(new THREE.SphereGeometry(1, 8, 6), face, M(0, 3.0, 0.5, 0.38, 0.32, 0.22)),
-    piece(new THREE.SphereGeometry(0.07, 6, 5), dark, M(-0.15, 3.1, 0.68)),
-    piece(new THREE.SphereGeometry(0.07, 6, 5), dark, M(0.15, 3.1, 0.68)),
-    piece(new THREE.BoxGeometry(0.32, 0.07, 0.08), 0xf6f6f6, M(0, 2.86, 0.7)),
-    piece(new THREE.ConeGeometry(0.2, 0.5, 5), fur, M(0, 3.6, -0.05)),
-  ]), toonMat));
-  const armGeo = merge([
-    piece(new THREE.CylinderGeometry(0.2, 0.17, 1.5, 7), fur, M(0, -0.7, 0)),
-    piece(new THREE.SphereGeometry(0.25, 7, 5), shade, M(0, -1.45, 0)),
-  ]);
-  const legGeo = merge([
-    piece(new THREE.CylinderGeometry(0.28, 0.24, 1.3, 7), fur, M(0, -0.6, 0)),
-    piece(new THREE.SphereGeometry(0.32, 7, 5), shade, M(0, -1.2, 0.12, 1, 0.5, 1.4)),
-  ]);
-  const legs = [];
-  for (const [x, y, z, g] of [[-1.0, 2.45, 0.1, armGeo], [1.0, 2.45, 0.1, armGeo], [-0.42, 1.3, 0, legGeo], [0.42, 1.3, 0, legGeo]]) {
-    const pivot = new THREE.Group(); pivot.position.set(x, y, z);
-    pivot.add(new THREE.Mesh(g, toonMat)); inner.add(pivot); legs.push(pivot);
-  }
-  root.add(inner); root.scale.setScalar(1.15);
-  root.userData = { kind: 'yeti', inner, legs, body: inner, poles: [], skiL: null, skiR: null, skis: null };
-  return shadowy(root);
-}
-
-// ---------- bear ----------
-function makeBear() {
-  const root = new THREE.Group();
-  const inner = new THREE.Group();
-  const fur = 0x4e321e, light = 0x8a6440, dark = 0x1a120c;
-  const body = new THREE.Mesh(merge([
-    piece(new THREE.SphereGeometry(1, 10, 8), fur, M(0, 1.15, 0, 0.92, 0.86, 1.45)),
-    piece(new THREE.SphereGeometry(1, 10, 8), fur, M(0, 1.6, 0.55, 0.78, 0.6, 0.75)),
-    piece(new THREE.SphereGeometry(0.58, 10, 8), fur, M(0, 1.55, 1.55)),
-    piece(new THREE.SphereGeometry(1, 8, 6), light, M(0, 1.4, 2.0, 0.3, 0.25, 0.4)),
-    piece(new THREE.SphereGeometry(0.1, 6, 5), dark, M(0, 1.48, 2.37)),
-    piece(new THREE.SphereGeometry(0.17, 6, 5), fur, M(-0.36, 2.02, 1.42)),
-    piece(new THREE.SphereGeometry(0.17, 6, 5), fur, M(0.36, 2.02, 1.42)),
-    piece(new THREE.SphereGeometry(0.09, 6, 5), light, M(-0.36, 2.03, 1.5)),
-    piece(new THREE.SphereGeometry(0.09, 6, 5), light, M(0.36, 2.03, 1.5)),
-    piece(new THREE.SphereGeometry(0.065, 6, 5), dark, M(-0.22, 1.68, 1.98)),
-    piece(new THREE.SphereGeometry(0.065, 6, 5), dark, M(0.22, 1.68, 1.98)),
-    piece(new THREE.SphereGeometry(0.2, 6, 5), fur, M(0, 1.2, -1.42)),
-  ]), toonMat);
-  inner.add(body);
-  const legGeo = merge([
-    piece(new THREE.CylinderGeometry(0.26, 0.2, 1.0, 7), fur, M(0, -0.45, 0)),
-    piece(new THREE.SphereGeometry(0.25, 7, 5), fur, M(0, -0.95, 0.06, 1, 0.6, 1.3)),
-  ]);
-  const legs = [];
-  for (const [x, z] of [[-0.48, 0.85], [0.48, 0.85], [-0.48, -0.85], [0.48, -0.85]]) {
-    const pivot = new THREE.Group(); pivot.position.set(x, 1.05, z);
-    pivot.add(new THREE.Mesh(legGeo, toonMat));
-    inner.add(pivot); legs.push(pivot);
-  }
-  root.add(inner);
-  root.scale.setScalar(1.15);
-  root.userData = { kind: 'bear', inner, legs, body: inner, poles: [], skiL: null, skiR: null, skis: null };
-  return shadowy(root);
-}
-// Gallop (or lumber) for anything with an inner body and four swinging limbs.
+const makeYeti = () => makeBeast(G.yeti, ['yeti', 'yeti_inner', 'yeti_armL', 'yeti_armR', 'yeti_legL', 'yeti_legR']);
+// Gallop (or lumber): the pairs swing against each other, and each limb folds while it travels forward.
 function animateBeast(ud, phase, amp = 0.85) {
-  const s = Math.sin(phase * Math.PI);
+  const s = Math.sin(phase * Math.PI), c = Math.cos(phase * Math.PI);
   ud.legs[0].rotation.x = ud.legs[1].rotation.x = s * amp;
   ud.legs[2].rotation.x = ud.legs[3].rotation.x = -s * amp;
   ud.legs[1].rotation.x += 0.15; ud.legs[3].rotation.x += 0.15;
-  ud.inner.position.y = Math.abs(Math.cos(phase * Math.PI)) * 0.18;
+  const fold = ud.kind === 'yeti' ? 0.5 : 0.9;
+  ud.shins[0].rotation.x = ud.shins[1].rotation.x = Math.max(0, -c) * fold * amp;
+  ud.shins[2].rotation.x = ud.shins[3].rotation.x = Math.max(0, c) * fold * amp;
+  ud.inner.position.y = Math.abs(c) * 0.18;
   ud.inner.rotation.x = s * 0.07;
 }
 function rearBeast(ud, r) { // startled, roaring or triumphant: up on the hind legs, front limbs raised
   ud.inner.rotation.x = -0.5 * r; ud.inner.position.y = 0.5 * r;
   ud.legs[0].rotation.x = ud.legs[1].rotation.x = -1.1 * r; ud.legs[2].rotation.x = ud.legs[3].rotation.x = 0.2 * r;
+  for (const sh of ud.shins) sh.rotation.x *= 1 - r;
 }
 
 // ---------- chunks ----------
 
-const chunks = new Map(); // index -> {ground, objs:[], meshes:[]}
+const chunks = new Map(); // index -> {objs, meshes, near, far, own}
 let seed = 1;
-const _m = new THREE.Matrix4();
 
 function buildChunk(i) {
   const rnd = mulberry32(seed * 7919 + i * 104729);
   const ground = new THREE.Mesh(groundGeometry(i), groundMat);
   ground.receiveShadow = true;
   scene.add(ground);
-  const z0 = -i * CHUNK, objs = [], meshes = [ground];
+  const z0 = -i * CHUNK, objs = [], meshes = [ground], near = [], far = [], own = [];
   const free = (x, z, r) => objs.every(o => (o.x - x) ** 2 + (o.z - z) ** 2 > (o.r + r + 1.6) ** 2);
   const spot = (xMin, xMax, r, zPad = 0) => {
     for (let k = 0; k < 12; k++) {
@@ -481,20 +412,27 @@ function buildChunk(i) {
   for (let k = 0; k < nTrees; k++) { const s = spot(-EDGE, EDGE, 0.7); if (s) { trees.push(s); objs.push({ type: 'tree', x: s[0], z: s[1], r: 0.55, h: 5.5 }); } }
   for (let k = 0; k < nRocks; k++) { const s = spot(-EDGE + 2, EDGE - 2, 1.1); if (s) { rocks.push(s); objs.push({ type: 'rock', x: s[0], z: s[1], r: 1.05, h: 0.95 }); } }
   for (let k = 0; k < nStumps; k++) { const s = spot(-EDGE + 2, EDGE - 2, 0.5); if (s) { stumps.push(s); objs.push({ type: 'rock', x: s[0], z: s[1], r: 0.5, h: 0.65 }); } }
-  const inst = (geo, list, scaleFn) => {
-    if (!list.length) return;
-    const m = new THREE.InstancedMesh(geo, toonMat, list.length);
-    list.forEach(([x, z], k) => {
-      const s = scaleFn();
-      m.setMatrixAt(k, _m.compose(new V3(x, height(x, z) - 0.05, z), _q.setFromEuler(_e.set(0, rnd() * 6.28, 0)), new V3(s, s * (0.9 + rnd() * 0.25), s)));
-    });
-    m.castShadow = m.receiveShadow = true;
+  // One instanced mesh per model. Trees and rocks each have a full model and a light one on the same
+  // spots; updateChunks shows the full one only on chunks near the player.
+  const place = (list, scaleFn) => list.map(([x, z]) => {
+    const s = scaleFn();
+    return new THREE.Matrix4().compose(new V3(x, height(x, z) - 0.05, z), _q.setFromEuler(_e.set(0, rnd() * 6.28, 0)), new V3(s, s * (0.9 + rnd() * 0.25), s));
+  });
+  const inst = (geo, mat, mats, bucket, depth, shadow = true) => {
+    if (!mats.length) return;
+    const m = new THREE.InstancedMesh(geo, mat, mats.length);
+    mats.forEach((mx, k) => m.setMatrixAt(k, mx));
+    m.castShadow = shadow; m.receiveShadow = true;
+    if (depth) m.customDepthMaterial = depth;
     m.computeBoundingSphere();
-    scene.add(m); meshes.push(m);
+    scene.add(m); meshes.push(m); bucket?.push(m);
   };
-  inst(TREE, trees, () => 0.8 + rnd() * 0.55);
-  inst(ROCK, rocks, () => 0.85 + rnd() * 0.3);
-  inst(STUMP, stumps, () => 1);
+  const T = place(trees, () => 0.8 + rnd() * 0.55), R = place(rocks, () => 0.85 + rnd() * 0.3);
+  for (const v of [0, 1]) inst(TREES[v], treeMat, T.filter((_, k) => k % 2 === v), near, null, false);
+  inst(TREE_LOD, treeFarMat, T, far, treeDepth); // far[0]: every tree's light model, and every tree's shadow
+  for (const v of [0, 1]) inst(ROCKS[v], rockMat, R.filter((_, k) => k % 2 === v), near);
+  inst(ROCK_LOD, rockMat, R, far);
+  inst(STUMP, rockMat, place(stumps, () => 1));
   // Ramps and gates on the open run.
   if (i > 0 && rnd() < 0.42) {
     const s = spot(-EDGE + 6, EDGE - 6, 2.6, 6);
@@ -509,26 +447,31 @@ function buildChunk(i) {
     if (s) {
       const g = makeGate(rnd() < 0.5 ? 0xd9362b : 0x2a63c9); g.position.set(s[0], height(s[0], s[1]), s[1]);
       scene.add(g); meshes.push(g);
+      own.push(g.userData.flagMat);
       objs.push({ type: 'gate', x: s[0], z: s[1], r: 3.2, h: 0, mesh: g, done: false });
       objs.push({ type: 'pole', x: s[0] - 3, z: s[1], r: 0.12, h: 1.9 }, { type: 'pole', x: s[0] + 3, z: s[1], r: 0.12, h: 1.9 });
     }
   }
-  chunks.set(i, { objs, meshes });
+  chunks.set(i, { objs, meshes, near, far, own });
 }
 function dropChunk(i) {
   const c = chunks.get(i); if (!c) return;
-  for (const m of c.meshes) {
-    scene.remove(m);
-    if (m.isInstancedMesh) m.dispose();
-    else if (m === c.meshes[0]) m.geometry.dispose();
-    else m.traverse(o => { if (o.isMesh && o.geometry !== FLAG_GEO) o.geometry.dispose(); if (o.isMesh && o.material !== toonMat) o.material.dispose(); });
-  }
+  for (const m of c.meshes) { scene.remove(m); if (m.isInstancedMesh) m.dispose(); }
+  c.meshes[0].geometry.dispose();          // the ground is the only geometry a chunk owns (models are shared)
+  for (const mat of c.own) mat.dispose();  // and each gate its tint
   chunks.delete(i);
 }
 function updateChunks(z) {
   const cur = Math.floor(-z / CHUNK);
   for (let i = Math.max(0, cur - BEHIND); i <= cur + AHEAD; i++) if (!chunks.has(i)) buildChunk(i);
-  for (const i of chunks.keys()) if (i < cur - BEHIND || i > cur + AHEAD) dropChunk(i);
+  for (const [i, c] of chunks) {
+    if (i < cur - BEHIND || i > cur + AHEAD) { dropChunk(i); continue; }
+    const close = i >= cur - 1 && i * CHUNK + z < Q.near; // full models from just behind you to Q.near metres ahead
+    for (const m of c.near) m.visible = close;
+    for (const m of c.far) m.visible = !close;
+    const lt = c.far[0];
+    if (lt?.geometry === TREE_LOD) { lt.visible = true; lt.material = close ? unseenMat : treeFarMat; }
+  }
 }
 
 // ---------- ski trails ----------
@@ -571,7 +514,7 @@ function dotTexture() {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 const DOT = dotTexture();
-const FLAKES = 1400, flakeBox = new V3(80, 40, 80);
+const FLAKES = Q.flakes, flakeBox = new V3(80, 40, 80);
 const flakeGeo = new THREE.BufferGeometry(), flakePos = new Float32Array(FLAKES * 3), flakeSeed = new Float32Array(FLAKES);
 for (let k = 0; k < FLAKES; k++) {
   flakePos[k * 3] = (Math.random() - 0.5) * flakeBox.x; flakePos[k * 3 + 1] = Math.random() * flakeBox.y; flakePos[k * 3 + 2] = (Math.random() - 0.5) * flakeBox.z;
@@ -614,7 +557,6 @@ function updateParticles(dt, t) {
   scene.fog.near = 45 - 30 * storm; scene.fog.far = 165 - 100 * storm;
   scene.fog.color.copy(FOG).lerp(STORM_FOG, storm); scene.background.copy(scene.fog.color);
   sky.material.uniforms.grey.value = storm;
-  peaks.children[0].material.opacity = 1 - 0.95 * storm; // the far peaks vanish into the whiteout
   const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z, hx = flakeBox.x / 2, hz = flakeBox.z / 2;
   for (let k = 0; k < FLAKES; k++) {
     const s = flakeSeed[k];
@@ -625,21 +567,6 @@ function updateParticles(dt, t) {
     flakePos[k * 3] = x; flakePos[k * 3 + 1] = y; flakePos[k * 3 + 2] = z;
   }
   flakeGeo.attributes.position.needsUpdate = true;
-}
-
-// Distant peaks: drawn without fog and dragged along with the camera, so they read as far away.
-const peaks = new THREE.Group();
-{
-  const rnd = mulberry32(42), parts = [];
-  for (let k = 0; k < 26; k++) {
-    const a = (k / 26) * Math.PI * 2 + rnd() * 0.2, r = 430 + rnd() * 60, h = 70 + rnd() * 110, w = 70 + rnd() * 60;
-    const x = Math.sin(a) * r, z = -Math.cos(a) * r;
-    parts.push(piece(new THREE.ConeGeometry(w, h, 6), 0x8ea6c0, M(x, h / 2 - 40, z, 1, 1, 1, 0, rnd() * 3)));
-    parts.push(piece(new THREE.ConeGeometry(w * 0.42, h * 0.42, 6), 0xf3f7fb, M(x, h - 40 - h * 0.21 + 0.5, z, 1.02, 1, 1.02, 0, rnd() * 3)));
-  }
-  const m = new THREE.Mesh(merge(parts), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, fog: false, transparent: true }));
-  peaks.add(m);
-  scene.add(peaks);
 }
 
 // ---------- sound (tiny synth) ----------
@@ -774,9 +701,9 @@ function startMusic() {
 }
 function setMusic(id, announce) {
   musicId = id; localStorage.setItem('bearrun-music', id);
-  $('musicBtn').textContent = `🎵 ${TRACK_NAMES[id]}`;
+  $('musicBtn').textContent = label('🎵', TRACK_NAMES[id]);
   if (id === 'off') stopMusic(); else startMusic();
-  if (announce) banner(`🎵 ${TRACK_NAMES[id]}<small>Tab for the next track</small>`, 1.1);
+  if (announce || MOBILE) banner(`🎵 ${TRACK_NAMES[id]}${MOBILE ? '' : '<small>Tab for the next track</small>'}`, 1.1); // on a phone the button is only an icon, so say which track
 }
 function nextMusic(announce) { setMusic(TRACKS[(TRACKS.indexOf(musicId) + 1) % TRACKS.length], announce); }
 
@@ -803,7 +730,12 @@ function buildRide() {
     // pitch of its body (rear up, sit back) still reads forward and back in its own frame.
     const b = makeBear(); b.scale.setScalar(1.0); b.rotation.y = Math.PI;
     skier = new THREE.Group(); skier.add(b); skier.userData = b.userData;
-  } else skier = V.kind === 'skis' ? makeSkier() : V.kind === 'board' ? makeBoarder() : makeSnowmobile(0x2a63c9);
+    // And you on its back, facing the way it runs (+Z in its frame), knees clamped round its ribs.
+    const r = makeRider(false), inner = b.userData.inner;
+    r.body.rotation.y = Math.PI; r.body.position.set(0, 2.08 - HIP, 0.2);
+    r.feet = [{ obj: inner, p: new V3(0.7, 1.5, 0.45), yaw: Math.PI }, { obj: inner, p: new V3(-0.7, 1.5, 0.45), yaw: Math.PI }];
+    inner.add(shadowy(r.body)); skier.userData.rider = r;
+  } else skier = V.kind === 'skis' ? makeSkier() : V.kind === 'board' ? makeBoarder() : makeSnowmobile();
   bearMesh = V.pursuer === 'bear' ? makeBear() : makeYeti();
   bearMesh.visible = false;
   scene.add(skier, bearMesh);
@@ -828,7 +760,7 @@ function renderRides() {
     b.addEventListener('click', () => { if (locked) { b.classList.add('nope'); setTimeout(() => b.classList.remove('nope'), 400); sfx.hoarse(); } else { selectRide(id); audio(); } });
     el.appendChild(b);
   }
-  $('rideHelp').innerHTML = `<b>${V.icon} ${V.name}.</b> ${V.blurb}<br>${V.controls}`;
+  $('rideHelp').innerHTML = `<b>${V.icon} ${V.name}.</b> ${V.blurb}<span class="desk"><br>${V.controls}</span>`;
 }
 function noteScore(sc) { // the unlock banners fire the moment a line is crossed, mid-run
   if (sc <= far) return;
@@ -1175,6 +1107,39 @@ function posePoles(poles, target, dt) {
 }
 function ease(obj, key, target, rate, dt) { obj[key] += (target - obj[key]) * Math.min(1, dt * rate); }
 
+const _t = new V3(), _hq = new THREE.Quaternion(), _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _qy = new THREE.Quaternion();
+const _knee = new V3(), _elbow = new V3();
+// Plant the feet: each ankle goes to its place on the ski, board, running board or bear, the knee folds
+// forward (and out by `splay`), and the boot is squared to whatever it stands on. Call after the body,
+// hips and skis have been posed for the frame.
+function poseLegs(r, splay = 0.08) {
+  skier.updateMatrixWorld(true);
+  r.hips.getWorldQuaternion(_hq);
+  for (let i = 0; i < 2; i++) {
+    const leg = r.legs[i], f = r.feet[i];
+    f.obj.localToWorld(_t.copy(f.p)); r.hips.worldToLocal(_t);
+    reach(leg.thigh, leg.shin, leg.a, leg.b, _t, _knee.set((i ? 1 : -1) * splay, 0, -1));
+    _qa.copy(_hq).multiply(leg.thigh.quaternion).multiply(leg.shin.quaternion).invert();
+    f.obj.getWorldQuaternion(_qb); if (f.yaw) _qb.multiply(_qy.setFromAxisAngle(_up, f.yaw));
+    leg.boot.quaternion.copy(_qa).multiply(_qb);
+  }
+}
+// Where the hands should go: both mirrored in the upper body's frame, or one hand to a point on an object.
+function hands(r, x, y, z) { for (const a of r.arms) (a.want ||= new V3()).set(a.sx * x, y, z); }
+function handAt(r, i, obj, x, y, z) {
+  const a = r.arms[i];
+  obj.localToWorld((a.want ||= new V3()).set(x, y, z)); r.upper.worldToLocal(a.want);
+}
+// Ease each hand to its target and bend the elbow down, out and back. A pole rides in its hand.
+function poseArms(r, dt, rate = 12) {
+  for (let i = 0; i < 2; i++) {
+    const a = r.arms[i];
+    if (a.want) a.t.lerp(a.want, Math.min(1, dt * rate));
+    reach(a.arm, a.fore, a.a, a.b, a.t, _elbow.set(a.sx * 0.5, -0.7, 0.6));
+    if (r.poles[i]) r.poles[i].position.set(a.t.x, a.t.y - 0.07, a.t.z - 0.02);
+  }
+}
+
 function poseSkier(dt) {
   const p = player, ud = skier.userData, inp = input();
   skier.position.set(p.x, p.y, p.z);
@@ -1186,7 +1151,7 @@ function poseSkier(dt) {
   skier.quaternion.copy(_tilt).multiply(_yaw);
   if (p.air && p.flip) {
     // Pitch round the middle of the ride (not the feet), so a flip turns in place.
-    const mid = ud.kind === 'sled' || ud.kind === 'bear' ? 0.75 : 0.9;
+    const mid = ud.kind === 'sled' ? 0.75 : ud.kind === 'bear' ? 1.2 : 0.9;
     _pitch.setFromAxisAngle(_xAxis, p.flip);
     _mid.set(0, mid, 0); _mid2.copy(_mid).applyQuaternion(_pitch);
     skier.quaternion.multiply(_pitch);
@@ -1208,14 +1173,24 @@ function poseSkier(dt) {
     if (braking > 0.05) {
       ud.inner.rotation.x = -0.18 * braking; ud.inner.position.y = -0.08 * braking;
       ud.legs[0].rotation.x = ud.legs[1].rotation.x = -0.7 * braking; ud.legs[2].rotation.x = ud.legs[3].rotation.x = -0.35 * braking;
+      for (const sh of ud.shins) sh.rotation.x *= 1 - braking;
     }
-    if (grabbing) { ud.legs[0].rotation.x = ud.legs[1].rotation.x = 1.1; ud.legs[2].rotation.x = ud.legs[3].rotation.x = -1.1; } // cannonball: all four tucked
+    if (grabbing) { // cannonball: all four tucked
+      ud.legs[0].rotation.x = ud.legs[1].rotation.x = 1.1; ud.legs[2].rotation.x = ud.legs[3].rotation.x = -1.1;
+      ud.shins[0].rotation.x = ud.shins[1].rotation.x = -1.2; ud.shins[2].rotation.x = ud.shins[3].rotation.x = 1.2;
+    }
     if (screamT > 0) rearBeast(ud, Math.min(1, screamT * 4));
     ud.inner.rotation.z += ((k ? 1.3 * k : -lean * 0.6) - ud.inner.rotation.z) * Math.min(1, dt * 8);
     if (braking > 0.05) ud.inner.position.y = 0;
     if (k) ud.inner.rotation.x = -0.2 * k;
     // Every pitch, roll or brace is about a point on the snow; lift by what it would sink the paws.
     ud.inner.position.y = Math.max(ud.inner.position.y, 0.04 + 1.2 * Math.abs(Math.sin(ud.inner.rotation.x)) + 0.75 * Math.abs(Math.sin(ud.inner.rotation.z)));
+    // You, on its back: low over the hump on a sprint, sat up on the brakes, hanging on when it rears.
+    const r = ud.rider;
+    ease(r.upper.rotation, 'x', screamT > 0 ? -0.95 : grabbing ? -0.9 : pushing ? -0.75 : braking > 0.05 ? -0.2 : -0.45, 8, dt);
+    poseLegs(r, 0.9);
+    handAt(r, 0, ud.inner, 0.2, 2.02, 0.8); handAt(r, 1, ud.inner, -0.2, 2.02, 0.8);
+    poseArms(r, dt, 30);
     return;
   }
   if (ud.kind === 'sled') {
@@ -1227,49 +1202,71 @@ function poseSkier(dt) {
     h.position.y = 0.03 + 1.6 * Math.abs(Math.sin(h.rotation.x)) + 0.6 * Math.abs(Math.sin(h.rotation.z));
     ud.skiL.rotation.y = ud.skiR.rotation.y = -p.steer * 0.45;
     // Rider: hunched over the bars, tucks down on the gas, braces back on the brake, counter-leans into turns.
-    ease(ud.upper.rotation, 'x', grabbing ? 0.7 : screamT > 0 ? 0.35 : pushing ? -0.55 : braking > 0.05 ? -0.15 : -0.35, 8, dt); // no-hander: sits up and back, hands off the bars
-    ease(body.position, 'y', (0.8 - HIP * 0.85) + (grabbing ? 0.25 : 0), 10, dt);
+    ease(ud.upper.rotation, 'x', grabbing ? 0.45 : screamT > 0 ? 0.2 : pushing ? -0.6 : braking > 0.05 ? -0.22 : -0.4, 8, dt); // no-hander: sits up and back, hands off the bars
+    ease(body.position, 'y', ud.seatY + (grabbing ? 0.2 : 0), 10, dt);
     ease(body.rotation, 'z', -lean * 0.9, 8, dt);
+    poseLegs(ud, 0.5);
+    if (grabbing || screamT > 0 || k) hands(ud, 0.5, 0.78, -0.05);
+    else { handAt(ud, 0, h, -0.28, 0.99, -0.2); handAt(ud, 1, h, 0.28, 0.99, -0.2); }
+    poseArms(ud, dt, grabbing || screamT > 0 || k ? 12 : 30);
     return;
   }
-  // Skis and board. Bends happen at the hip (upper.rotation.x, negative is forward); crouching folds the
-  // legs (lower.scale.y) and drops the hip with them, so the feet stay planted.
+  // Skis and board. The upper body bends at the hip (upper.rotation.x, negative is forward); crouching
+  // lowers the hips, and since the feet stay where the skis are, the knees fold to take it up.
+  const board = ud.kind === 'board';
   const tucking = ((inp.tuck || (pushing && V.wTuck)) && V.canTuck && !p.air) || grabbing;
   if (k) {
     body.rotation.set(-0.3 * k, 0, 1.4 * k);
-    body.position.y = 0.39 * k; // lying on its side the arm is the lowest part
+    body.position.y = 0.38 * k; // lying on its side the arm is the lowest part
     ud.skis.rotation.set(0, k * 0.8, 0);
     ease(ud.upper.rotation, 'x', -0.3, 8, dt);
+    ease(ud.hips.position, 'y', HIP * 0.85, 10, dt);
+    hands(ud, 0.42, 0.6, -0.15);
   } else {
-    const board = ud.kind === 'board';
     // Riding switch, the rider's chest opens toward the other end of the board (the one now leading).
     if (board) ease(ud.stance.rotation, 'y', switched(p.heading, p.vdir) ? Math.PI - 1.05 : 1.05, 6, dt);
     // Hip bend: rest, tuck/crouch, snowplough, heel-side stop (sit back), pole push (drive down over the poles), scream (lean back).
-    const bend = screamT > 0 ? 0.35
-      : tucking ? (board ? -0.55 : -0.75)
-      : braking > 0.05 ? (board ? -0.25 : -0.3)
-      : -0.12;
-    ease(ud.upper.rotation, 'x', bend - 0.6 * strokeK, 10, dt);
+    const bend = screamT > 0 ? 0.3
+      : tucking ? (board ? -0.6 : -0.95)
+      : braking > 0.05 ? (board ? -0.3 : -0.35)
+      : p.air ? -0.3 : -0.22;
+    ease(ud.upper.rotation, 'x', bend - 0.55 * strokeK, 10, dt);
     // Ankle lean: a touch forward normally, back onto the heels in a board stop.
-    ease(body.rotation, 'x', board ? 0.32 * braking : tucking ? -0.12 : -0.05, 8, dt);
+    ease(body.rotation, 'x', board ? 0.3 * braking : tucking ? -0.1 : -0.04, 8, dt);
     ease(body.rotation, 'z', lean, 8, dt);
-    body.rotation.y = 0;
-    body.position.y = 0.24 * Math.abs(Math.sin(body.rotation.z)) + 0.17 * Math.abs(Math.sin(body.rotation.x));
-    const crouch = tucking ? 0.32 : braking > 0.05 ? (board ? 0.22 : 0.14) : 0.1 * strokeK;
-    ease(ud.lower.scale, 'y', 1 - crouch, 10, dt);
-    ud.upper.position.y = HIP * ud.lower.scale.y;
-    body.scale.y = 1;
-    ud.skis.rotation.set(p.air ? -0.15 : 0, 0, 0);
+    body.rotation.y = 0; body.position.y = 0;
+    const crouch = grabbing ? 0.42 : tucking ? (board ? 0.3 : 0.36) : braking > 0.05 ? (board ? 0.24 : 0.16) : p.air ? 0.14 : 0.05 + 0.1 * strokeK;
+    ease(ud.hips.position, 'y', HIP * (1 - crouch), 10, dt);
+    ease(ud.hips.position, 'z', 0.03 + crouch * 0.42, 10, dt); // the seat goes back as the knees come forward
+    ud.skis.rotation.set(p.air ? (grabbing ? -0.45 : -0.15) : 0, 0, 0);
   }
   if (ud.skiL) { // snowplough: tips together, tails apart
-    ud.skiL.rotation.y = -0.38 * p.plough; ud.skiR.rotation.y = 0.38 * p.plough;
-    ud.skiL.position.x = -0.13 - 0.06 * p.plough; ud.skiR.position.x = 0.13 + 0.06 * p.plough;
+    ud.skiL.rotation.y = -0.3 * p.plough; ud.skiR.rotation.y = 0.3 * p.plough;
+    ud.skiL.position.x = -0.13 - 0.2 * p.plough; ud.skiR.position.x = 0.13 + 0.2 * p.plough;
   } else if (!k) { ud.skis.rotation.z = -0.35 * p.plough; ud.skis.position.y = 0.06 * p.plough; } // the board digs its heel edge in
+  poseLegs(ud, board ? 0.3 : 0.08);
+  if (!k) {
+    const ph = p.pushPhase, back = ph < 0.5 ? ph * 2 : 2 - ph * 2;
+    if (screamT > 0) hands(ud, 0.36, 0.95, -0.05);                                      // arms flung up
+    else if (board) {
+      if (grabbing) { handAt(ud, 1, ud.board, -0.2, 0.08, -0.06); (ud.arms[0].want ||= new V3()).set(-0.5, 0.55, 0.05); } // one hand on the toe edge
+      else if (braking > 0.05) hands(ud, 0.42, 0.4, -0.28);                              // out in front, for balance
+      else if (tucking) hands(ud, 0.4, 0.14, -0.2);
+      else if (p.air) hands(ud, 0.5, 0.5, -0.05);
+      else hands(ud, 0.46, 0.2, -0.08);                                                 // low and wide
+    } else if (grabbing) { handAt(ud, 1, ud.skiR, 0.1, 0.1, -0.3); (ud.arms[0].want ||= new V3()).set(-0.5, 0.5, -0.1); }
+    else if (pushing && V.stroke) hands(ud, 0.3, 0.44 - 0.42 * back, -0.44 + 0.32 * back);  // reach, plant, drive the hands down past the hips
+    else if (tucking) hands(ud, 0.13, 0.3, -0.34);                                      // fists together under the chin
+    else if (braking > 0.05) hands(ud, 0.38, 0.2, -0.36);
+    else if (p.air) hands(ud, 0.44, 0.34, -0.16);
+    else hands(ud, POLE_REST[0], POLE_REST[1], POLE_REST[2]);
+  }
+  poseArms(ud, dt);
   if (ud.poles.length) {
     // Double-pole: plant just behind the hands, drive the tips back as the hips fold, swing forward again
     // through the air. Idle, carried angled back. Scream: thrown overhead.
     const ph = p.pushPhase, back = ph < 0.5 ? ph * 2 : 2 - ph * 2;
-    posePoles(ud.poles, screamT > 0 ? -2.6 : pushing ? -0.25 - 1.15 * back : tucking ? -1.4 : -1.0, dt);
+    posePoles(ud.poles, screamT > 0 ? -2.6 : pushing ? -0.25 - 1.15 * back : tucking ? -0.7 : -1.0, dt); // angles are in the upper body's frame: in a tuck it is already folded forward
   }
 }
 
@@ -1304,18 +1301,39 @@ function placeCamera(dt, snap = 0) {
   camera.position.y = Math.max(camera.position.y, height(camera.position.x, camera.position.z) + 1.5);
   camera.lookAt(camLook);
   sky.position.copy(camera.position);
-  peaks.position.copy(camera.position);
   sun.position.copy(skier.position).add(SUN_OFFSET);
   sun.target.position.copy(skier.position);
 }
 
 // ---------- loop ----------
+// Resolution follows the frame rate. Slow for over a second: render fewer pixels. If that did not help
+// (the display is capped, or something else is the bottleneck) put them back and stop trying. Smooth for
+// a good while: try a step sharper, unless that same step has just been found too much.
+const FIXED_RES = new URLSearchParams(location.search).has('fixres');
+let dpr = Q.dpr, dprCeil = Q.dpr, dprFloor = Q.dprMin, frameMs = 16, slowT = 0, fastT = 0, lastRaise = -99, probe = null;
+function setDpr(v) { dpr = v; renderer.setPixelRatio(dpr); resize(); }
+function tuneResolution(raw, t) {
+  if (FIXED_RES || raw > 0.25 || raw <= 0) return; // a pause or a tab switch is not a slow frame
+  frameMs += (raw * 1000 - frameMs) * 0.06;
+  if (probe && t - probe.t > 2.5) {
+    if (frameMs > probe.ms * 0.93) { dprFloor = probe.dpr; setDpr(probe.dpr); }
+    probe = null; slowT = fastT = 0;
+    return;
+  }
+  if (frameMs > 23) { slowT += raw; fastT = 0; } else if (frameMs < 17.4) { fastT += raw; slowT = 0; } else slowT = fastT = 0;
+  if (slowT > 1.2 && dpr > dprFloor + 0.01 && !probe) {
+    if (t - lastRaise < 12) dprCeil = Math.max(dprFloor, dpr * 0.87);
+    probe = { ms: frameMs, dpr, t }; slowT = 0;
+    setDpr(Math.max(dprFloor, dpr * 0.87));
+  } else if (fastT > 8 && dpr < dprCeil - 0.01) { fastT = 0; lastRaise = t; setDpr(Math.min(dprCeil, dpr * 1.12)); }
+}
 const timer = new THREE.Timer();
 timer.connect(document);
 function frame(ts) {
   try {
     timer.update(ts);
-    const dt = Math.min(timer.getDelta(), 1 / 20), t = timer.getElapsed();
+    const raw = timer.getDelta(), dt = Math.min(raw, 1 / 20), t = timer.getElapsed();
+    tuneResolution(raw, t);
     if (state === 'play') step(dt, t);
     else if (state === 'caught') {
       overT -= dt;
@@ -1387,7 +1405,7 @@ $('tE').addEventListener('pointerdown', e => { e.preventDefault(); audio(); scre
 
 function toggleCam() {
   camMode = camMode ? 0 : 1;
-  $('camBtn').textContent = camMode ? '🎥 Top-down view' : '🎥 Chase view';
+  $('camBtn').textContent = label('🎥', camMode ? 'Top-down view' : 'Chase view');
 }
 function toggleMute() {
   muted = !muted; localStorage.setItem('bearrun-muted', muted ? '1' : '0');
@@ -1395,7 +1413,8 @@ function toggleMute() {
   if (musicGain) musicGain.gain.setTargetAtTime(muted ? 0 : 0.6, actx.currentTime, 0.05);
 }
 $('musicBtn').addEventListener('click', e => { nextMusic(false); e.currentTarget.blur(); });
-$('musicBtn').textContent = `🎵 ${TRACK_NAMES[musicId]}`;
+$('musicBtn').textContent = label('🎵', TRACK_NAMES[musicId]);
+$('camBtn').textContent = label('🎥', 'Chase view');
 $('camBtn').addEventListener('click', e => { toggleCam(); e.currentTarget.blur(); });
 $('muteBtn').addEventListener('click', e => { toggleMute(); e.currentTarget.blur(); });
 $('muteBtn').textContent = muted ? '🔇' : '🔊';
@@ -1406,5 +1425,8 @@ $('bestv').textContent = best;
 
 buildRide(); renderRides();
 reset();
+renderer.compile(scene, camera); // build the shaders now, behind the title card, not on the first frame of a run
+if (loadEl) loadEl.hidden = true;
+$('startBtn').disabled = false;
 renderer.setAnimationLoop(frame);
-if (import.meta.url.includes('localhost')) window.__bear = { height, renderer, get skierObj() { return skier; }, player, bear, keys, chunks, start, step, frame, scream, selectRide, RIDES, setMusic, nextMusic, get music() { return music; }, get musicId() { return musicId; }, get storm() { return storm; }, set storm(v) { storm = v; }, get actx() { return actx; }, get musicGain() { return musicGain; }, scene, camera, flakes, sky, peaks, get far() { return far; }, set far(v) { far = v; }, get skier() { return skier; }, get V() { return V; }, get state() { return state; }, toggleCam };
+if (import.meta.url.includes('localhost')) window.__bear = { height, renderer, get skierObj() { return skier; }, player, bear, keys, chunks, start, step, frame, scream, selectRide, RIDES, setMusic, nextMusic, get music() { return music; }, get musicId() { return musicId; }, get storm() { return storm; }, set storm(v) { storm = v; }, get actx() { return actx; }, get musicGain() { return musicGain; }, scene, camera, flakes, sky, Q, tuneResolution, get dpr() { return dpr; }, get far() { return far; }, set far(v) { far = v; }, get skier() { return skier; }, get V() { return V; }, get state() { return state; }, toggleCam };

@@ -44,3 +44,6 @@ augmented-treality/tools/
 
 # 16-bit sound effect WAVs for The Endgame is Me, kept for later use (rendered from js/sfc-sfx.js by tools/sfc-sfx.mjs)
 the-endgame-is-me/sfx16/
+
+# Bear Run: the Blender scripts that generate bear-run/assets (build tooling, not part of the game)
+bear-run/blender/
