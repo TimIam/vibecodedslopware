@@ -34,14 +34,15 @@ test('a forecast is reversible and agrees with the committed turn',()=>{
 });
 
 test('projects finish on time, charge once and start recurring effects the following quarter',()=>{
-  let s={...T.create(),choice:1,plan:{city:2,id:0}};
+  let s={...T.create(rng(42)),choice:1,plan:{city:2,id:0}};
   s=T.advance(s);
   assert.equal(s.works[0].left,1);
   assert.equal(s.history[0].finished.length,0);
   s.choice=1;
   const cash=s.cash;
   const f=T.forecast(s);
-  assert.equal(f.next.cash,cash+f.income);
+  const eventCash=T.current(s).choices[s.choice].effect.cash??0;
+  assert.equal(f.next.cash,cash+f.income+eventCash);
   assert.deepEqual(f.finished,['Offshore wind farm']);
   s=T.advance(s);
   assert.ok(T.forecast(s).items.some(i=>i.name==='Offshore wind farm'&&i.effect.power===2));
