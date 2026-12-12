@@ -1,4 +1,4 @@
-import { stormSky, choirSky } from '../realms3d.js';
+import { stormSky, choirSky, dustSky } from '../realms3d.js';
 import { sugarSky } from '../sugar3d.js';
 import { ashSky } from '../ash3d.js';
 // The Endgame is 3D, Level 4: The Villages. A dirt road through five crossroads villages: cobbled squares with a
@@ -40,6 +40,7 @@ const YARD_COLS = {
   sugar: ['#f4a599', '#ffd7a1', '#cd8a9c', '#badd80', '#d3b4dc', '#9277c4', '#994e78', '#703d70', '#ffda5b', '#e1badf', '#f3978c', '#76cd8b'],
   storm: ['#bf6826', '#f3b34c', '#9b5a28', '#bfb64a', '#7d7a87', '#455874', '#7a3323', '#4d2622', '#ffa922', '#9b9c9d', '#a56740', '#4a6c27'],
   choir: ['#634939', '#8c704c', '#513735', '#676345', '#484847', '#393d45', '#452421', '#352629', '#8a6a37', '#727060', '#63412c', '#484530'],
+  dust: ['#825336', '#ae8055', '#684432', '#7a694b', '#605f52', '#3c514c', '#943d2b', '#584435', '#b1833f', '#797864', '#6b4d38', '#786043'],
 };
 const VILLAGE_COLS = {
   storybook: ['#4d742f', '#66903f', '#82b062', '#aec95a', '#8a6a44', '#a88456', '#c4a06a', '#d8bb84', '#3f6638', '#efe2bc', '#ece3a6', '#eab6be'],
@@ -48,6 +49,7 @@ const VILLAGE_COLS = {
   sugar: ['#57b582', '#79cf78', '#9bdd7b', '#ccee86', '#e59aac', '#f7bfa2', '#ffd6ae', '#ffe8c9', '#64bb9e', '#ffffff', '#ffe850', '#ff80bc'],
   storm: ['#29534b', '#72a035', '#9eba31', '#e7c73d', '#77361f', '#b15f28', '#dd9143', '#ffc95c', '#18483c', '#ffeeb1', '#ffca16', '#ff5060'],
   choir: ['#22252d', '#373f40', '#58564e', '#726e56', '#1f171a', '#563e35', '#827053', '#b09766', '#273134', '#bfcd76', '#9dbc52', '#922024'],
+  dust: ['#342d26', '#575648', '#8a7964', '#a99978', '#322921', '#745040', '#b18f5f', '#e2c395', '#396053', '#f7ac41', '#95c955', '#a54425'],
 };
 
 // how near a point is to a road (negative: on it). The main road is 13 wide, a lane 11.
@@ -381,7 +383,7 @@ function roofFire(g, ctx, t) {
 // ------------------------------------------------------------------------------------------------ the module
 
 const lighting = {
-  storm: stormSky, choir: choirSky,
+  storm: stormSky, choir: choirSky, dust: dustSky,
   sugar: sugarSky,
   ashen: { ...ashSky, fog: '#673325' },
   storybook: {

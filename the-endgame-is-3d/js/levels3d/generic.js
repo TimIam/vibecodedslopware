@@ -1,4 +1,4 @@
-import { stormSky, choirSky } from '../realms3d.js';
+import { stormSky, choirSky, dustSky } from '../realms3d.js';
 import { sugarSky } from '../sugar3d.js';
 import { ashSky } from '../ash3d.js';
 import { style } from '../style3d.js';
@@ -15,6 +15,7 @@ export const MEADOW_COLS = {
   sugar: ['#57b582', '#79cf78', '#9bdd7b', '#ccee86', '#e59aac', '#f7bfa2', '#ffd6ae', '#ffe8c9', '#64bb9e', '#ffffff', '#ffe850', '#ff80bc'],
   storm: ['#29534b', '#72a035', '#9eba31', '#e7c73d', '#77361f', '#b15f28', '#dd9143', '#ffc95c', '#18483c', '#ffeeb1', '#ffca16', '#ff5060'],
   choir: ['#22252d', '#373f40', '#58564e', '#726e56', '#1f171a', '#563e35', '#827053', '#b09766', '#273134', '#bfcd76', '#9dbc52', '#922024'],
+  dust: ['#342d26', '#575648', '#8a7964', '#a99978', '#322921', '#745040', '#b18f5f', '#e2c395', '#396053', '#f7ac41', '#95c955', '#a54425'],
 };
 
 // GLSL for a ground `color` block: paints the meadow into `c` at world position `p` (needs uniform vec3 uGC[12] and
@@ -41,7 +42,7 @@ export const MEADOW_GLSL = /* glsl */`
   }`;
 
 const lighting = {
-  storm: stormSky, choir: choirSky,
+  storm: stormSky, choir: choirSky, dust: dustSky,
   sugar: sugarSky,
   ashen: { ...ashSky, fog: '#543734' },
   storybook: { beyond: MEADOW_COLS.storybook[8] },

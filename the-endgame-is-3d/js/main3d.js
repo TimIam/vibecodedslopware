@@ -22,6 +22,7 @@ import { writeSave, readSave, saveInfo, clearSave, unlockPlus, plusData, unlockC
 import { createDebug, isSecretName } from '/the-endgame-is-me/js/debug.js';
 import { achieve, achieveNow, syncAll } from '/the-endgame-is-me/js/achievements.js';
 import { controls, keyAction, poll, hit, held, stick, dpad, slotLabel, spaceLabel, onChange, setMode, padName, SLOTS, PAD_A, PAD_B } from '/the-endgame-is-me/js/controls.js';
+import { createCamera } from './camera3d.js';
 import { createRenderer3D } from './render3d.js';
 import { prepareStyle, loadAssets, loadFiles, models } from './assets3d.js';
 import * as moonHud from './hud.js';
@@ -53,6 +54,7 @@ showBest();
 
 let g = createGame(undefined, currentLook());
 let mode = 'title';   // title | play | store | paused | ending | won | over
+const camera = createCamera(canvas, () => mode === 'play' && !g.scene && !g.boss.dead && !debug.on, pause);
 let ending = null;    // the walk home after the castle falls
 const DT = 1 / 60;
 let acc = 0, last = performance.now();
@@ -179,7 +181,7 @@ const appearance = createAppearance({
 const menu = createMenu({
   audio, appearance, title: () => title,
   actions: {
-    graphics: { current: () => style, apply: applyStyle, saveNow },
+    graphics: { current: () => style, apply: applyStyle, saveNow, camera },
     newGame: () => newRun(),
     plus: () => newRun(plusData()),
     cont: () => { const s = readSave(); if (s) resumeFrom(s); else menu.refreshTitle(); },
@@ -296,6 +298,7 @@ const mouse = { x: W / 2 + 40, y: H / 2, l: false, cx: null, cy: null, moved: fa
 let aim = { x: W / 2 + 40, y: H / 2 };
 let shown = null;   // the game the view last drew (R.pick goes through that game's camera)
 function refreshAim() {
+  if (!debug.on && camera.current() !== 'overhead') return;
   if (!mouse.moved || mouse.cx == null || shown !== g) return;
   const p = R.pick(mouse.cx, mouse.cy);
   if (p) aim = p;
@@ -323,6 +326,10 @@ addEventListener('keydown', e => {
   if (e.code === 'Escape' || e.code === 'KeyP') { if (mode === 'play') pause(); else if (mode === 'paused') resume(); return; }
   if (mode === 'paused' && e.code === 'Space') { e.preventDefault(); resume(); return; }
   const a = keyAction(e.code);
+  if (mode === 'play' && !a && e.code === 'KeyV' && !e.ctrlKey && !e.altKey && !e.metaKey) {
+    if (!e.repeat) camera.cycle();
+    return;
+  }
   if (a || ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   if (!e.repeat && a && !WALK.has(a)) press[a] = true;
   keys.add(e.code);
@@ -353,6 +360,7 @@ canvas.addEventListener('pointerdown', e => {
   if (debug.on) { if (e.button === 0) debug.click(aim.x - g.cam.x, aim.y - g.cam.y); return; }
   if (mode === 'ending') { endingDone(); return; }
   if (mode !== 'play') return;
+  if (e.pointerType === 'mouse') camera.lock();
   if (e.button === 0) { press.slot0 = true; mouse.l = true; }
   if (e.button === 2) press.slot1 = true;
 });
@@ -368,7 +376,12 @@ const TURN = 3.4, AIM_AT = 40;
 function readInput() {
   const b = g.boss;
   let r = false, l = false, u = false, d = false, slot0 = mouse.l;
+  const close = !debug.on && camera.current() !== 'overhead' && !g.scene && !b.dead;
+  let turnKey = 0, tilt = 0;
   for (const c of keys) {
+    if (close && (c === 'ArrowLeft' || c === 'ArrowRight') && !Object.values(controls.kb).includes(c)) {
+      turnKey += c === 'ArrowLeft' ? -1 : 1; continue;
+    }
     const a = keyAction(c);
     if (a === 'right') r = true; else if (a === 'left') l = true; else if (a === 'down') d = true; else if (a === 'up') u = true; else if (a === 'slot0') slot0 = true;
   }
@@ -379,6 +392,10 @@ function readInput() {
     for (const s of ['left', 'right']) {
       const [x, y] = stick(s), role = controls.sticks[s];
       if (role === 'move') { ax += x; ay += y; }
+      else if (close && (role === 'aim' || role === 'tank')) {
+        turnKey += x;
+        if (role === 'tank') ay += y; else tilt += y;
+      }
       else if (role === 'tank') { turn += x; ax -= Math.cos(b.face) * y; ay -= Math.sin(b.face) * y; }
       else if (role === 'aim' && (x || y)) face = Math.atan2(y, x);
     }
@@ -390,6 +407,7 @@ function readInput() {
     }
     if (held(controls.pad.slot0)) slot0 = true;
   }
+  if (close) ({ ax, ay, mx, my } = camera.drive(g, ax, -ay, turnKey * TURN * DT, tilt * 1.7 * DT));
   // every way of walking at once (keys, sticks, D-pad) still only adds up to walking: never faster than one of them
   const len = Math.hypot(ax, ay);
   if (len > 1) { ax /= len; ay /= len; }
@@ -451,7 +469,7 @@ function goTitle() {
   $('title').hidden = false;
   menu.reveal();
 }
-function pause() { mode = 'paused'; secretHint(); $('paused').hidden = false; $('resume').focus({ preventScroll: true }); }
+function pause() { mode = 'paused'; mouse.l = false; camera.sync(); secretHint(); $('paused').hidden = false; $('resume').focus({ preventScroll: true }); }
 function resume() { mode = 'play'; $('paused').hidden = true; last = performance.now(); canvas.focus(); }
 
 const LINES = {
@@ -1003,6 +1021,7 @@ function paintEnding(card = false) {
 }
 
 function paint() {
+  camera.sync();
   if (mode === 'title' && !booted && !frozen) {   // nothing shows until the gate and the splash are done
     // 3D: (but once the models are in, the first fight is drawn under the black, so its shaders are ready)
     if (assetsDone) { R.render(attract.g, { bare: true, calm }); shown = attract.g; warmed.add(attract.g.map.level?.id); }
@@ -1030,12 +1049,15 @@ function paint() {
   // 3D: the renderer wants the aim point in world px (a soft glow on the ground); the crosshair itself is the 2D one,
   // on the overlay: at the mouse, or where the boss's gaze lands on the ground
   const ax = pad ? b.x + Math.cos(b.face) * AIM_AT : aim.x, ay = pad ? b.y + Math.sin(b.face) * AIM_AT : aim.y;
-  world(g, { mx: ax, my: ay, cursor: mode === 'play', muted: audio.muted });
+  const perspective = !debug.on && (mode === 'play' || mode === 'paused') && camera.view(g);
+  world(g, { perspective, mx: ax, my: ay, cursor: mode === 'play' && !perspective, muted: audio.muted });
   art.drawBlood(out, g);
   art.drawHud(out, g, { muted: audio.muted, portrait: R.bossPortrait });
   if (mode === 'play') {
     let cx = mouse.x, cy = mouse.y;
-    if (pad || !mouse.moved) { const p = R.project(ax, 0, ay); cx = p.x; cy = p.y; }
+    camera.overlay(out, g, perspective, style === 'dust' ? '#86fd7c' : '#fff0b3');
+    if (perspective) { cx = W / 2; cy = H / 2; }
+    else if (pad || !mouse.moved) { const p = R.project(ax, 0, ay); cx = p.x; cy = p.y; }
     art.drawCursor(out, cx, cy, g);
   }
   if (waiting) loadingCard();   // 3D: the level's models are still on their way

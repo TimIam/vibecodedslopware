@@ -1,7 +1,7 @@
 // Keep visual settings independent of run saves and the desktop's Classic button.
 import { realms } from './realms3d.js';
 const key = 'bosshours.style3d';
-export const styles = { ashen: 'Ashen Crown', moonrise: 'Moonrise', storybook: 'Storybook', sugar: 'Sugarbell', storm: realms.storm.name, choir: realms.choir.name };
+export const styles = { ashen: 'Ashen Crown', moonrise: 'Moonrise', storybook: 'Storybook', sugar: 'Sugarbell', storm: realms.storm.name, choir: realms.choir.name, dust: realms.dust.name };
 const names = Object.keys(styles);
 export let style = 'ashen';
 const requested = new URLSearchParams(location.search).get('graphics');

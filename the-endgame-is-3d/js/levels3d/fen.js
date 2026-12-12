@@ -391,6 +391,7 @@ const LAND = {
   sugar: ['#464179', '#555591', '#6974a6', '#8b98bd'],
   storm: ['#142b37', '#1e4241', '#225847', '#468254'],
   choir: ['#19151d', '#242522', '#40412d', '#545539'],
+  dust: ['#241f19', '#30322a', '#4c4c31', '#62623e'],
 };       // peat-dark moss up to pale sedge
 const WATER = {
   storybook: ['#0c2831', '#143c47', '#1f5560', '#33777c'],
@@ -399,6 +400,7 @@ const WATER = {
   sugar: ['#27225f', '#483179', '#7161b8', '#3fbfce'],
   storm: ['#0e2341', '#163969', '#1d7089', '#4c9f9f'],
   choir: ['#142014', '#223718', '#365816', '#5f7b31'],
+  dust: ['#152714', '#3c561e', '#658c25', '#add733'],
 };      // deep to shallow
 const N_WISP = 40;
 
@@ -411,7 +413,7 @@ export default {
   } : {
     // night: a cold moon for a sun, almost no sky; the boss stands in a pool of light, everything else sinks into
     // the dark (the sheet in darkMesh). No hills, no clouds: none could be seen
-    background: DARK, fog: style==='choir' ? '#151d0e' : style==='storm' ? '#0c2432' : '#060b14', sky: ['#02040a', '#050912', '#0a1320'],
+    background: DARK, fog: style==='dust' ? '#342f14' : style==='choir' ? '#151d0e' : style==='storm' ? '#0c2432' : '#060b14', sky: ['#02040a', '#050912', '#0a1320'],
     hemi: ['#9fc4d6', '#2c3a2a', 1.05], sun: ['#d4e6ff', 1.9], fill: ['#3d7a8a', 0.5],
     beyond: '#0a1210', hills: false, clouds: false, cloudShadows: 0,
     // effects: wet peat and marsh water (fx3d's own fen set is kept for what is left out here)
@@ -580,7 +582,11 @@ export default {
   // ---- every frame, under the actors: the dark, the pools in the craters, the wisps, the mist, the wading rings
   under(g, ctx, dt, t) {
     const st = ctx.state, b = g.boss, m = g.map, L = ctx.fx, C = L?.C;
-    if (st.dark) st.dark.material.uniforms.uBoss.value.set(b.x, b.y);
+    if (st.dark) {
+      st.dark.material.uniforms.uBoss.value.set(b.x, b.y);
+      // Shallow sightlines meet the ground far beyond the local pool of moonlight.
+      st.dark.material.uniforms.uK.value = ctx.view?.perspective ? .62 : 1;
+    }
     const cx = g.cam.x + 160, cy = g.cam.y + 90;
     const lit = (x, y) => 1 - darkAt(Math.hypot(x - b.x, y - b.y));
 

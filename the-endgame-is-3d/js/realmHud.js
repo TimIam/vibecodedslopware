@@ -25,7 +25,7 @@ function tile(c,i,x,y,r) {
 }
 function rim(c,y,h){
   const g=c.createLinearGradient(0,y,0,y+h);
-  const stops=style==='choir'?['#c2bc98','#796045','#302f30','#605348','#c6b59b']:['#fff7ad','#da8d32','#652e09','#b06316','#ffe585'];
+  const stops=style==='dust'?['#b8ff91','#74c66f','#42683c','#558641','#9cea75']:style==='choir'?['#c2bc98','#796045','#302f30','#605348','#c6b59b']:['#fff7ad','#da8d32','#652e09','#b06316','#ffe585'];
   stops.forEach((a,i)=>g.addColorStop(i/4,a));
   return g;
 }
@@ -35,7 +35,7 @@ function box(c,x,y,w,h,r,fill,line,width=.8){
 }
 export function ability(c,x,y,k,ready,active){
   c.save(); c.translate(x,y);c.imageSmoothingEnabled=true;
-  const r=style==='choir'?0:1.48;
+  const r=style==='choir'||style==='dust'?0:1.48;
   box(c,-.56,-.56,15.12,15.12,r,'#09090b',active?realm.accent:rim(c,0,14),active?1.18:.65);
   if(k){
     c.globalAlpha=ready||active?1:.43;
@@ -48,6 +48,17 @@ export function ability(c,x,y,k,ready,active){
 }
 export function frame(c){
   c.save(); c.imageSmoothingEnabled=true;
+  if (style==='dust') {
+    box(c,105,155,110,28,1,realm.shade,realm.accent,.75);
+    for (const x of [88,216]) {
+      box(c,x,157,16,16,2,realm.shade,realm.accent,.64);
+      tile(c,x===88?13:15,x+1,158,14);
+    }
+    c.fillStyle='#0030070a';
+    for(let y=0;y<180;y+=3)c.fillRect(0,y,320,.5);
+    c.restore();
+    return;
+  }
   const choir=style==='choir',edge=rim(c,153,26);
   const g=c.createRadialGradient(160,90,63,160,90,209);
   g.addColorStop(0,'#00000000');g.addColorStop(1,choir?'#0d1311df':'#08214891');
@@ -97,7 +108,7 @@ export function life(c,b,text,look,render){
   const fill=hp<.24?['#ff683f','#bd1115','#540303']:choir?['#d9fd75','#709725','#384017']:['#9bff8b','#239536','#124d22'];
   fill.forEach((s,i)=>bar.addColorStop(i*.5,s));
   c.fillStyle=b.flash>0?'#ffddb0':bar;c.fillRect(212,12,hp*83,9);
-  if(choir)for(let i=1;i<12;i++){c.fillStyle='#101308a6';c.fillRect(212+i*83/12,12,.45,9);}
+  if(choir||style==='dust')for(let i=1;i<12;i++){c.fillStyle='#101308a6';c.fillRect(212+i*83/12,12,.45,9);}
   if(b.ward>0){c.fillStyle='#52dfff';c.fillRect(212,21,Math.min(1,b.ward/b.maxhp)*83,1.35);}
   // Keep the portrait separate from the numeric readouts.
   c.save(); c.translate(304,14);

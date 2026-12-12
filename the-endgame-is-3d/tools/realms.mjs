@@ -1,4 +1,5 @@
-// Bind-space sculpture for the two high fantasy editions. "gear_" is reserved
+import { dust } from './dust.mjs';
+// Bind-space sculpture. "gear_" is reserved
 // for removable equipment. Every body part still exists without its equipment.
 const sides=[-1,1], H='head', B='body', S='spine';
 const stormPaint={
@@ -336,6 +337,7 @@ function pilgrim(model,min,max,{sweep,lump}){
 }
 
 export const realms={
+  dust,
   choir:{name:'Iron Choir',palette:choirPaint,shade:'6e7751',beast:rhino,world:foundry,raider:pilgrim},
   storm:{name:'Stormvale',palette:stormPaint,shade:'416798',beast:lion,world:vale,raider:champion},
 };

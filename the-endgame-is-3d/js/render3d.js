@@ -497,9 +497,26 @@ function grassGeo() {
 function skyDome() {
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { top: { value: col('#6aa6d8') }, mid: { value: col('#9ec9e2') }, hor: { value: col('#e9f0e2') } },
+    uniforms: { dust: { value:false }, top: { value: col('#6aa6d8') }, mid: { value: col('#9ec9e2') }, hor: { value: col('#e9f0e2') } },
     vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-    fragmentShader: `uniform vec3 top, mid, hor; varying vec3 vP; void main(){ float h = vP.y; vec3 c = mix(hor, mid, smoothstep(-0.02, 0.12, h)); c = mix(c, top, smoothstep(0.12, 0.6, h)); gl_FragColor = vec4(c, 1.0);
+    fragmentShader: `uniform bool dust; uniform vec3 top, mid, hor; varying vec3 vP; void main(){ float h = vP.y; vec3 c = mix(hor, mid, smoothstep(-0.02, 0.12, h)); c = mix(c, top, smoothstep(0.12, 0.6, h));
+      if (dust) {
+        vec3 dir = normalize(vP);
+        float angle = atan(dir.z, dir.x);
+        float block = floor(angle * 38.);
+        float tower = fract(sin(block*51.74)*15971.32);
+        float ruin = .032 + .104*pow(tower, 3.);
+        float ridge = .024+.014*sin(angle*13.)+.017*cos(angle*29.);
+        float skyline = max(ridge,ruin+.005*sin(angle*409.));
+        float sunDist = distance(dir,normalize(vec3(.9,.23,-.39)));
+        float cloud = .42 + .12*sin(23.*angle+h*16.) + .08*sin(9.*angle-h*43.);
+        c *= .73+.48*cloud;
+        c += vec3(.67,.48,.23)*exp(-6.7*sunDist);
+        c = mix(c,vec3(1.,.93,.59),1.-smoothstep(.063,.066,sunDist));
+        c = mix(c,vec3(.36,.29,.15),.74*(1.-smoothstep(skyline-.002,skyline+.001,h)));
+        c = mix(vec3(.56,.46,.233),c,smoothstep(-.02,.05,h));
+      }
+      gl_FragColor = vec4(c, 1.0);
 #include <colorspace_fragment>
 }`,
   });
@@ -878,7 +895,7 @@ export function createRenderer3D(canvas, opts = {}) {
     palNow = p;
     const P = { ...(realm ? realm.sky : sugar ? sugarSky : ashen ? ashSky : moonrise ? NIGHT : DAY), ...(p || {}) };
     scene.background.set(P.background); scene.fog.color.set(P.fog);
-    const su = sky.material.uniforms; su.top.value.set(P.sky[0]); su.mid.value.set(P.sky[1]); su.hor.value.set(P.sky[2]);
+    const su = sky.material.uniforms; su.dust.value = artStyle === 'dust' && P.hills !== false; su.top.value.set(P.sky[0]); su.mid.value.set(P.sky[1]); su.hor.value.set(P.sky[2]);
     hemi.color.set(P.hemi[0]); hemi.groundColor.set(P.hemi[1]); hemi.intensity = P.hemi[2];
     sun.color.set(P.sun[0]); sun.intensity = P.sun[1];
     fill.color.set(P.fill[0]); fill.intensity = P.fill[1];
@@ -905,7 +922,7 @@ export function createRenderer3D(canvas, opts = {}) {
   const levelsG = new THREE.Group(); scene.add(levelsG);
   const levelCache = new Map(), mapIds = new WeakMap();
   let mapSeq = 0, useTick = 0;
-  const swayByStyle = { storm: new Map(), choir: new Map(), sugar: new Map(), ashen: new Map(), moonrise: new Map(), storybook: new Map() };      // a model's material → its copy that bends in the wind
+  const swayByStyle = { dust: new Map(), storm: new Map(), choir: new Map(), sugar: new Map(), ashen: new Map(), moonrise: new Map(), storybook: new Map() };      // a model's material → its copy that bends in the wind
   const tuftGeo = {};
   let tuftMat = null;
   const levelKey = (m, L3) => {
@@ -979,7 +996,7 @@ export function createRenderer3D(canvas, opts = {}) {
     splitList(sorted.slice(0, h), tris, out); splitList(sorted.slice(h), tris, out);
     return out;
   }
-  const bakedByStyle = { storm: new WeakMap(), choir: new WeakMap(), sugar: new WeakMap(), ashen: new WeakMap(), moonrise: new WeakMap(), storybook: new WeakMap() }, bakedMats = new Map();
+  const bakedByStyle = { dust: new WeakMap(), storm: new WeakMap(), choir: new WeakMap(), sugar: new WeakMap(), ashen: new WeakMap(), moonrise: new WeakMap(), storybook: new WeakMap() }, bakedMats = new Map();
   const _m4 = new THREE.Matrix4(), _n3 = new THREE.Matrix3(), _v3 = new THREE.Vector3();
   function bakedScenery(root) {
     const bakedOf = bakedByStyle[artStyle];
@@ -2222,17 +2239,36 @@ export function createRenderer3D(canvas, opts = {}) {
     // 0 looks from the south, as the game does)
     const dc = api.debugCam;
     if (dc) { x = dc.x; z = dc.y; dist = dc.dist ?? 80; pitch = dc.pitch ?? 0.6; lookH = dc.h ?? 4; yaw = dc.yaw || 0; }
-    if (camera.aspect !== aspect || camera.fov !== cam.fov) { camera.aspect = aspect; camera.fov = cam.fov; camera.updateProjectionMatrix(); }
-    camera.position.set(x + Math.sin(yaw) * Math.cos(pitch) * dist, Math.sin(pitch) * dist, z + Math.cos(yaw) * Math.cos(pitch) * dist);
-    camera.lookAt(x, lookH, z);
+    const pv = !dc && view.perspective;
+    // Cut past nearby scenery behind the player, leaving room for the full tail and wings.
+    const near = pv ? (pv.first ? 2 : 29) : 5;
+    if (pv) {
+      const b = g.boss, dx = Math.cos(b.face), dz = Math.sin(b.face);
+      x = cam.anchorX = b.x; z = cam.anchorZ = b.y;
+      cam.fov = pv.first ? 72 : 62;
+      scene.fog.near = 95; scene.fog.far = 325;
+      const offset = pv.first ? 6 : -54;
+      const lift = (b.z || 0) + (b.act?.kind === 'charge' ? b.act.z || 0 : 0);
+      const bob = !view.calm && b.moving ? .18 * Math.sin(b.walk * 2) : 0;
+      const height = pv.first ? 10.5 + bob : 21 + 54 * Math.tan(pv.pitch);
+      const pos = camera.position.set(x + offset * dx, height + lift, z + offset * dz);
+      camera.lookAt(pos.x + dx, pos.y - Math.tan(pv.pitch), pos.z + dz);
+    } else {
+      camera.position.set(x + Math.sin(yaw) * Math.cos(pitch) * dist, Math.sin(pitch) * dist, z + Math.cos(yaw) * Math.cos(pitch) * dist);
+      camera.lookAt(x, lookH, z);
+    }
+    if (camera.aspect !== aspect || camera.fov !== cam.fov || camera.near !== near) {
+      camera.aspect = aspect; camera.fov = cam.fov; camera.near = near; camera.updateProjectionMatrix();
+    }
     // screen shake (Settings: calm turns it off)
-    const s = g.shake > 0 && !view.calm ? Math.ceil(g.shake * 4) : 0;
+    const s = g.shake > 0 && !view.calm ? Math.ceil(g.shake * 4) * (pv ? .1 : 1) : 0;
     if (s) {
       const ox = (Math.floor(g.t * 40) % 2) ? s : -s, oy = ((Math.floor(g.t * 33) % 2) ? s : -s) * 0.6;
       camera.position.x += ox * 0.6; camera.position.y += oy * 0.6;
     }
     camera.updateMatrixWorld();
-    seenGround(camera, S.seen);
+    if (pv) Object.assign(S.seen, { x0: x - 335, x1: x + 335, y0: z - 335, y1: z + 335 });
+    else seenGround(camera, S.seen);
 
     // the sky, hills and clouds, and the sun with its shadow box, stand round the anchor (the middle of the window,
     // unless the level says otherwise). The shadow box moves in whole shadow texels, so shadows do not swim.
@@ -2304,7 +2340,11 @@ export function createRenderer3D(canvas, opts = {}) {
       if (vp || Q.shadowDirty || ++Q.shadowTick % Q.T.shadowEvery === 0) renderer.shadowMap.needsUpdate = true;
       Q.shadowDirty = !!vp;
     }
-    renderer.render(scene, S.camera);
+    const hidden = !api.debugCam && view.perspective?.first && S.boss.object();
+    if (hidden?.visible) {
+      hidden.visible = false;
+      try { renderer.render(scene, S.camera); } finally { hidden.visible = true; }
+    } else renderer.render(scene, S.camera);
     // (tests: where this frame's time went, in ms: before the sync, the sync of g into views, the draw)
     const t3 = performance.now();
     S.ms = [Math.round(t1 - now), Math.round(t2 - t1), Math.round(t3 - t2)];

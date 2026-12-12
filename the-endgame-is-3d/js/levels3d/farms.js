@@ -1,4 +1,4 @@
-import { stormSky, choirSky } from '../realms3d.js';
+import { stormSky, choirSky, dustSky } from '../realms3d.js';
 import { sugarSky } from '../sugar3d.js';
 import { ashSky } from '../ash3d.js';
 // The Endgame is 3D, Level 3: The Farms. Eight small holdings strung along a rutted cart track: tilled fields of
@@ -34,6 +34,7 @@ const FARM_GREENS = {
   sugar: ['#57b582', '#79cf78', '#9bdd7b', '#ccee86', '#e59aac', '#f7bfa2', '#ffd6ae', '#ffe8c9', '#64bb9e', '#ffffff', '#ffe850', '#ff80bc'],
   storm: ['#29534b', '#72a035', '#9eba31', '#e7c73d', '#77361f', '#b15f28', '#dd9143', '#ffc95c', '#18483c', '#ffeeb1', '#ffca16', '#ff5060'],
   choir: ['#22252d', '#373f40', '#58564e', '#726e56', '#1f171a', '#563e35', '#827053', '#b09766', '#273134', '#bfcd76', '#9dbc52', '#922024'],
+  dust: ['#342d26', '#575648', '#8a7964', '#a99978', '#322921', '#745040', '#b18f5f', '#e2c395', '#396053', '#f7ac41', '#95c955', '#a54425'],
 };
 // yard earth (dark, mid, pale); field soil (furrow, ridge, a third brown); stubble (wheat straw, cabbage leaf);
 // track (worn earth dark, light, rut); the far country
@@ -44,6 +45,7 @@ const FARM_EARTH = {
   sugar: ['#e5a390', '#f7b18e', '#ffdc96', '#a45876', '#c87e84', '#bb6c70', '#ffd357', '#79cc85', '#ef987e', '#ffc276', '#936090', '#89d98b'],
   storm: ['#a25325', '#d98835', '#f8be60', '#643628', '#974623', '#643024', '#eeb12e', '#708a29', '#b96024', '#dd954c', '#663123', '#76972b'],
   choir: ['#615347', '#786759', '#9a8152', '#39272a', '#6b3d2f', '#543732', '#928344', '#596034', '#5c4436', '#826f51', '#403935', '#5b5a3a'],
+  dust: ['#796643', '#a3865e', '#c19b52', '#533c31', '#924c33', '#704531', '#b59c45', '#776a39', '#765a39', '#c29859', '#725942', '#8c743d'],
 };
 const PERIOD = 3.5;                 // furrows: one every 3.5 px, so a ridge runs under every crop row (rows are 7 apart)
 
@@ -300,7 +302,7 @@ function hutFace(p, g) {
 // ------------------------------------------------------------------------------------------------ the module
 
 const lighting = {
-  storm: stormSky, choir: choirSky,
+  storm: stormSky, choir: choirSky, dust: dustSky,
   sugar: sugarSky,
   ashen: { ...ashSky, fog: '#733a25' },
   storybook: {

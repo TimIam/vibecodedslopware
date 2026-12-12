@@ -1,4 +1,4 @@
-import { stormSky, choirSky } from '../realms3d.js';
+import { stormSky, choirSky, dustSky } from '../realms3d.js';
 import { sugarSky } from '../sugar3d.js';
 import { ashSky } from '../ash3d.js';
 // The Endgame is 3D, Level 6: INSIDE THE WALLS (`city`). A tall walled town in moonlight, with
@@ -275,6 +275,7 @@ const GROUND_COLS = {
   sugar: ['#b58fd2', '#c3a7dc', '#e3c5df', '#845aab', '#cba1db', '#eac4ed', '#735397', '#e4c8e8', '#925c87', '#ffce92', '#f9af99', '#8ed277'],
   storm: ['#575e74', '#6a768d', '#909aac', '#242e46', '#7c8791', '#aead99', '#303745', '#bdb993', '#502c24', '#efa244', '#c67a37', '#7c8b2a'],
   choir: ['#373a3b', '#4a4b48', '#605f5b', '#161a1c', '#5b5c55', '#8a8174', '#292421', '#8d8271', '#2d2a26', '#8b7757', '#7c3629', '#4e5534'],
+  dust: ['#514c41', '#645f51', '#94886b', '#292924', '#75705e', '#ada07c', '#42372d', '#c9b98b', '#553b2a', '#b68a48', '#b54329', '#6b683a'],
 };
 
 const GROUND_HEAD = /* glsl */`
@@ -485,7 +486,7 @@ function grass(m, ctx) {
 // ------------------------------------------------------------------------------------------------ the module
 
 const lighting = {
-  storm: stormSky, choir: choirSky,
+  storm: stormSky, choir: choirSky, dust: dustSky,
   sugar: sugarSky,
   ashen: { ...ashSky, fog: '#5c3f39' },
   storybook: {

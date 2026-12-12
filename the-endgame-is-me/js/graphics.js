@@ -8,10 +8,11 @@ const options = {
   ashen: ['Ashen Crown', '3D dark fantasy'],
   storm: ['Stormvale', '3D high fantasy'],
   choir: ['Iron Choir', '3D grimdark'],
+  dust: ['Dustwave', '3D wasteland'],
 };
 const images = '/the-endgame-is-me/graphics/';
 
-export function createGraphics({ current, apply, saveNow }, audio) {
+export function createGraphics({ current, apply, saveNow, camera }, audio) {
   const url = new URL(location.href);
   let launch;
   if (url.searchParams.get('graphics') === current()) {
@@ -36,6 +37,7 @@ export function createGraphics({ current, apply, saveNow }, audio) {
           <strong>${name}</strong><small>${caption}</small>
         </button>`).join('')}
     </div>
+    <div class="cameraModes" role="group" aria-label="3D camera" hidden></div>
     <p role="status"></p>
     <button type="button" class="goBack">Back</button>`;
   document.body.append(dialog);
@@ -44,11 +46,32 @@ export function createGraphics({ current, apply, saveNow }, audio) {
   const choices = [...dialog.querySelectorAll('[data-graphics]')];
   let paused, busy = false;
 
+  const cameras = dialog.querySelector('.cameraModes');
+  if (camera) {
+    cameras.hidden = false;
+    for (const [id, label] of Object.entries(camera.labels)) {
+      const button = document.createElement('button');
+      button.type = 'button'; button.dataset.camera = id; button.textContent = label;
+      button.addEventListener('click', () => {
+        if (busy) return;
+        camera.set(id); audio.play('menuGo'); showCamera();
+      });
+      cameras.append(button);
+    }
+  }
+  function showCamera() {
+    if (!camera) return;
+    for (const el of cameras.children) el.setAttribute('aria-pressed', String(el.dataset.camera === camera.current()));
+    status.textContent = camera.current() === 'overhead' ? 'Press V during a run to switch views.' :
+      'WASD to move · Click for mouse look · ← → to turn · V to switch views';
+  }
+
   function open(fromPause) {
     paused = fromPause;
     const selected = current();
     for (const el of choices) el.setAttribute('aria-pressed', String(el.dataset.graphics === selected));
-    status.textContent = paused ? 'Switch graphics and stay paused.' : 'All seven looks share your save.';
+    status.textContent = paused ? 'Switch graphics and stay paused.' : 'All eight looks share your save. Choose a 3D style for camera controls.';
+    showCamera();
     dialog.showModal();
     choices.find(el => el.dataset.graphics === selected).focus({ preventScroll: true });
   }

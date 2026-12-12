@@ -14,7 +14,24 @@ export const choirSky = {
   leaves:['#46342a','#6c5c48','#83714d','#535657','#babe57'],
   dust:['#9a8766','#a7ac8e','#787565'],foot:'#787662',clod:'#504439',crack:['#232222','#758734'],
 };
+export const dustSky = {
+  hemi:['#efe5b8','#958059',1.05], sun:['#ffda8f',3.24], fill:['#94c2bd',.81],
+  background:'#998e60', fog:'#c6b583', sky:['#394c45','#a8a16b','#ffe6a6'],
+  beyond:'#67593c', hills:true, clouds:false, cloudShadows:.43,
+  leaves:['#ab7b3c','#b5985d','#62452a','#826b43','#dbc086'],
+  dust:['#aa784f','#d3bd7a','#a1834f'],foot:'#93693f',clod:'#644327',crack:['#423521','#846734'],
+};
 export const realms = {
+  dust:{
+    name:'Dustwave', sky:dustSky, hills:['#655134','#7c683e','#846c44','#86754c'],
+    grass:['#7f6135','#dbb760'], shade:'#0c2015', accent:'#88f882', bright:'#c2ffa4',
+    parts:{
+      head:['Dust bison','Geiger eye','Dune lizard','Mud snapper','Buzzard','Calf'],
+      horns:['Rad horns','Ram coils','Antlers','No horns','Short horns'],
+      back:['Coolant tanks','Scrap ridge','Bunker shell','Glow caps','Glider wings'],
+      tail:['Dust tuft','Wrecking ball','Stinger','Cable','Brush','Switch'],
+    },
+  },
   storm:{
     name:'Stormvale', sky:stormSky, hills:['#384f85','#426996','#5796af','#3d8878'],
     grass:['#547533','#ffc94a'], shade:'#102748', accent:'#57defe', bright:'#ffe69d',
@@ -43,7 +60,13 @@ export const painted = /* glsl */`
   vec2 uv = (vHammer.xy + vec2(.51,-.31)*vHammer.z);
   vec3 N = normalize(normal);
   float rim = 1. - clamp(dot(N,normalize(vViewPosition)),0.,1.);
-  if (uChoir) {
+  if (uDust) {
+    float wear = eg_noise(uv*7.3);
+    float rust = smoothstep(.55,.87,eg_noise(uv*vec2(2.1,.52))+.15*wear);
+    outgoingLight *= mix(vec3(.74,.78,.65),vec3(1.25,1.14,.98),wear);
+    outgoingLight *= mix(vec3(1.),vec3(1.13,.76,.56),rust);
+    outgoingLight += vec3(.25,.21,.12) * rim*rim * (.38+wear);
+  } else if (uChoir) {
     float grain = eg_noise(uv * 6.2);
     float scratches = smoothstep(.6,.81,eg_noise(uv*vec2(1.2,22.)));
     float glint = pow(max(dot(N,normalize(vec3(.38,.79,.42))),0.),19.);
@@ -59,7 +82,14 @@ export const painted = /* glsl */`
 `;
 export const terrain = /* glsl */`
   vec2 q = vEgWorld.xz;
-  if (uChoir) {
+  if (uDust) {
+    float sand = eg_noise(q*.092);
+    float cracks = abs(eg_noise(q*.35+.4*sand)-.53);
+    float grit = eg_noise(q*vec2(3.2,5.));
+    float luminance = dot(outgoingLight,vec3(.24,.69,.07));
+    outgoingLight = mix(outgoingLight,vec3(1.2,.77,.4)*luminance,.66);
+    outgoingLight *= (.6+.55*grit+.33*sand)*mix(.55,1.,smoothstep(.002,.04,cracks));
+  } else if (uChoir) {
     vec2 block = q/vec2(6.,4.);
     block.x += .5*mod(floor(block.y),2.);
     vec2 seam = abs(fract(block)-.5);

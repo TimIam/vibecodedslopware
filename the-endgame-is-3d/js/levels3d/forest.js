@@ -1,4 +1,4 @@
-import { stormSky, choirSky } from '../realms3d.js';
+import { stormSky, choirSky, dustSky } from '../realms3d.js';
 import { sugarSky } from '../sugar3d.js';
 import { ashSky } from '../ash3d.js';
 // The Endgame is 3D, Level 2: The Low Wood. A dim old wood that scrolls sideways: the forest floor with its two deer
@@ -29,6 +29,7 @@ const FLOOR = {
   sugar: ['#407d76', '#40a88f', '#52c693', '#73d687', '#945f87', '#5bca92', '#47b797', '#91dd78', '#c5818e', '#f2aa9e', '#e79b7d', '#ffc180', '#c17e9b', '#ffda88', '#d2ef85'],
   storm: ['#102d33', '#144447', '#1a5a4d', '#2d7355', '#6c381e', '#4e9430', '#3e672b', '#8ea423', '#975122', '#c07223', '#9a5024', '#d08b38', '#5d3421', '#feb735', '#96b836'],
   choir: ['#13171b', '#23262c', '#353d35', '#46493d', '#4c3e32', '#4b4b37', '#434433', '#585444', '#5a4a37', '#806139', '#705117', '#947a4c', '#584033', '#b9a26a', '#7f8a30'],
+  dust: ['#3c3227', '#565039', '#685032', '#816643', '#6b5035', '#8a7147', '#937946', '#a89058', '#836338', '#ae7945', '#b18840', '#b4985e', '#78603a', '#d5b379', '#a19642'],
 };
 
 // the openness mask: one texel every CELL px over the map; r = px to the nearest trunk / OPEN_MAX
@@ -161,7 +162,7 @@ function bakeGlades(g, ctx) {
 // ---------------------------------------------------------------------------------------------- the module
 
 const lighting = {
-  storm: stormSky, choir: choirSky,
+  storm: stormSky, choir: choirSky, dust: dustSky,
   sugar: sugarSky,
   ashen: { ...ashSky, fog: '#37303c' },
   storybook: {

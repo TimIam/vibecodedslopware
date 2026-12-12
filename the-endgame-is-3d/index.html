@@ -655,6 +655,11 @@ body {background:#281943}
 #navCursor {border-color:#fff281}
 </style>
 <style id="realmCss" media="not all">
+html[data-style=dust]{--card:#192d20;--well:#08150c;--trim:#96b470;--spark:#94ff72;--vellum:#baf8a1;--focus:#2c6534;--frame:#3c513b;--coat:#684030;--poster:url(./assets/dust/cover.webp);--shine:#35432c;--cut:2px}
+html[data-style=dust] :is(.mi,#titleStyle,#soundGo,#menuHint,#paused button,.panelBody h3){font-family:Consolas,'Courier New',monospace;letter-spacing:.035em}
+html[data-style=dust] :is(.mi,#soundGo)::before{border:1px solid #6c975f;background:repeating-linear-gradient(0deg,#0e1c0eed 0 2px,#172818ed 2px 4px)}
+html[data-style=dust] :is(.mi:focus,#soundGo)::before{background:#285330;border-color:var(--spark);box-shadow:0 0 .4em #8bfb6561,inset 0 0 .35em #8bfb6554}
+html[data-style=dust] .mi:focus{color:#d5ffb9;text-shadow:0 0 .28em #83f655}
 html[data-style=storm]{--card:#132e54;--well:#081528;--trim:#dd9c3d;--spark:#70ecff;--vellum:#ffe090;--focus:#ae1c13;--frame:#564029;--coat:#385eb2;--poster:url(./assets/storm/cover.webp);--shine:#3169a6;--cut:7px}
 html[data-style=choir]{--card:#353632;--well:#101413;--trim:#b99d6c;--spark:#c8fb70;--vellum:#e9dfbe;--focus:#77131b;--frame:#534932;--coat:#eee1bf;--poster:url(./assets/choir/cover.webp);--shine:#4e4b3e;--cut:1px}
 body{background:var(--well)}
@@ -777,6 +782,7 @@ html[data-style=choir] .mi{letter-spacing:.135em}
       </div>
     </div>
     <div class="panelBody" data-panel="controls" hidden>
+      <p class="note">V switches cameras. In first or third person, click to look around with the mouse, use ← → to turn or aim with the right stick. Esc releases the mouse.</p>
       <div class="ctlMode"><span id="padStatus" class="note"></span></div>
       <div class="ctlCols">
         <div>

@@ -1,4 +1,4 @@
-import { stormSky, choirSky } from '../realms3d.js';
+import { stormSky, choirSky, dustSky } from '../realms3d.js';
 import { sugarSky } from '../sugar3d.js';
 import { ashSky, shrineLight } from '../ash3d.js';
 // The Endgame is 3D, Level 1: The Clearing. The henge round the leash, the ring of trees and the forest beyond, the
@@ -110,7 +110,7 @@ function fitCamera(m, aspect, fov, out) {
 // ------------------------------------------------------------------------------------------------ the module
 
 const lighting = {
-  storm: stormSky, choir: choirSky,
+  storm: stormSky, choir: choirSky, dust: dustSky,
   sugar: sugarSky,
   ashen: { ...ashSky, fog: '#543734' },
   storybook: { beyond: MEADOW_COLS.storybook[8] },
@@ -178,18 +178,23 @@ export default {
         dirt = mix(dirt, stripe, .8);
         dirt += .4 * smoothstep(.84,.99,d/w);
       }
-      if (uChoir || uStorm) {
+      if (uChoir || uStorm || uDust) {
         float radius = min(distance(p, uA), distance(p, uB));
         float halo = abs(radius-10.);
         float stripe = abs(d-w+.7);
-        if (uChoir) {
+        if (uDust) {
+          float chips = eg_noise(p*2.5);
+          float dash = step(.46,fract(.067*p.x)) * (1.-smoothstep(.39,.68,d));
+          float edge = (1.-smoothstep(.13,.42,stripe)) * .52;
+          dirt = mix(vec3(.092,.089,.071)*(.52+chips),vec3(.87,.56,.059),max(dash,edge)*smoothstep(.14,.58,chips));
+        } else if (uChoir) {
           float dash = step(.5,fract(.19*p.x+.25*d));
           dirt = mix(dirt,mix(vec3(.04),vec3(.78,.51,.038),dash),.82*(1.-smoothstep(.56,.86,stripe)));
         } else {
           dirt *= .85 + .22*eg_noise(vec2(p.x*.3,p.y*2.));
         }
         float ring = (1.-smoothstep(.19,.54,halo)) + .47*(1.-smoothstep(.13,.38,abs(halo-1.44)));
-        c += ring * (uChoir ? vec3(.33,.72,.037) : vec3(.096,.72,1.));
+        c += ring * (uDust ? vec3(.35,.93,.055) : uChoir ? vec3(.33,.72,.037) : vec3(.096,.72,1.));
       }
       c = mix(c, dirt, onPath);
       // A double line of gilt follows the worn lane. A second pair of
@@ -272,7 +277,7 @@ export default {
     }
     // trees just outside the stones, where 2D has room for them (pine and oak, 2:1)
     const tree = (name, t) => {
-      if ((ashen || style==='choir') && /^(flowers|grass_tuft|bush)/.test(name)) {
+      if ((ashen || style==='choir' || style==='dust') && /^(flowers|grass_tuft|bush)/.test(name)) {
         if (hash(t.x,t.y) < .57) return;
         t = { ...t, s: (t.s || 1) * .68 };
       }
@@ -381,13 +386,13 @@ export default {
   grass(m, ctx) {
     if (m.mode !== 'patrol' || m.plain) { ctx.scatterGrass(() => 1); return; }
     const { A, B } = m;
-    const n = style==='choir' ? 110 : ashen ? 260 : ctx.quality === 'low' ? 1400 : 2800;
+    const n = style==='dust' ? 380 : style==='choir' ? 110 : ashen ? 260 : ctx.quality === 'low' ? 1400 : 2800;
     let gs = 7 + m.n * 101, made = 0;
     const gr = () => (gs = (gs * 16807) % 2147483647) / 2147483647;
     for (let i = 0; i < n * 3 && made < n; i++) {
       const x = -30 + gr() * (W + 60), y = -10 + gr() * (H + 20);
       const d = m.df ? m.df[clamp(Math.round(y), 0, H - 1) * W + clamp(Math.round(x), 0, W - 1)] : 99;
-      if ((ashen || style==='choir') && d < 45) continue;
+      if ((ashen || style==='choir' || style==='dust') && d < 45) continue;
       if (d < 9 && x > 0 && x < W && y > 0 && y < H) continue;
       if (Math.hypot(x - A.x, y - A.y) < 8 || Math.hypot(x - B.x, y - B.y) < 8) continue;
       ctx.tuft({ x, y, rot: gr() * TAU, s: 0.7 + gr() * 0.7 });
