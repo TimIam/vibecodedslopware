@@ -1241,7 +1241,14 @@ window.SLOPWARE = {
      "date": "2026-11-04T09:18:27-07:00",
      "note": "X swaps which hand is on top of the axe",
      "prompts": 1,
-     "tokens": 189175
+     "tokens": 183678
+    },
+    {
+     "n": 10,
+     "date": "2026-12-11T21:00:37-07:00",
+     "note": "swing at a giant sequoia, upgrade from fists to harvesters and try drag controls in the six-pine clearing",
+     "prompts": 0,
+     "tokens": 5497
     }
    ]
   },
