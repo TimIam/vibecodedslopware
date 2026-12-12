@@ -55,6 +55,10 @@ function voice(wave, pitch, end, vol, dur, delay = 0) {
   source.start(t);
   source.stop(t + dur + 0.01);
 }
+export function whoosh(tier, delay) {
+  if (!ac || tier > 2) return;
+  voice('noise', tier ? 1250 : 700, 215, tier ? 0.12 : 0.065, delay * 1.2, delay * 0.33);
+}
 export function chop(tier, crit) {
   if (!ac) return;
   const v = 0.9 + Math.random() * 0.19;

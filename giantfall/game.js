@@ -17,7 +17,8 @@ import {
   layer,
   fraction,
 } from './mill.js';
-import { audio, chop, reward, crack } from './audio.js';
+import { audio, chop, reward, crack, whoosh } from './audio.js';
+import { begin, pose } from './motion.js';
 import { effects } from './effects.js';
 
 const $ = (id) => document.getElementById(id);
@@ -88,8 +89,8 @@ let clock = 0,
 let fallStart = null,
   landed = false,
   shake = 0,
-  tx = 0,
-  ty = 0,
+  swing = null,
+  buffered = null,
   finished = false,
   lastFrame = 0;
 const fx = effects($('air'), $('notch'));
@@ -195,6 +196,7 @@ function update() {
     lastLayer = i;
   }
   if (s.tier !== lastTier) {
+    swing = buffered = null;
     lastTier = s.tier;
     rig?.select(s.tier);
     const action = gear[s.tier][3];
@@ -241,6 +243,7 @@ function resize() {
 function stop() {
   held = false;
   keyDown = false;
+  buffered = null;
 }
 function setView(isWide) {
   stop();
@@ -313,8 +316,19 @@ function restart(n) {
   save();
 }
 function strike(x = 0.5, y = 0.49) {
-  if (wide || modal() || fallStart !== null || clock - lastHit < 0.082) return;
+  if (wide || modal() || fallStart !== null) return;
+  if (swing && (!swing.landed || clock - swing.start < 0.082)) {
+    buffered = [x, y];
+    return;
+  }
   const focus = !!weak && Math.hypot((x - weak.x) * w, (y - weak.y) * h) < 43;
+  right = !right;
+  swing = begin(s.tier, speed(s), clock, swing, right, focus ? weak.x : 0.5, focus ? weak.y : 0.49);
+  swing.focus = focus;
+  nextHit = clock + 1 / speed(s);
+  whoosh(s.tier, swing.contact - clock);
+}
+function land({ x, y, focus }) {
   if (clock - lastHit > 1.25) combo = 0;
   const { amount, critical, chain } = hit(s, combo, focus);
   if (focus) {
@@ -322,13 +336,7 @@ function strike(x = 0.5, y = 0.49) {
     $('weak').hidden = true;
   }
   combo++;
-  right = !right;
   lastHit = clock;
-  nextHit = clock + 1 / speed(s);
-  x = focus ? x : 0.5;
-  y = focus ? y : 0.49;
-  tx = x - 0.5;
-  ty = 0.5 - y;
   fx.burst(x, y, critical ? 48 : 13 + s.tier * 3);
   fx.point(x, y, '+' + fmt(amount), critical);
   shake = critical ? 7 : 2.7 + s.tier * 0.25;
@@ -460,7 +468,10 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('pagehide', save);
 function loop(now) {
   // Conserve battery during idle work. Keep full animation while swinging and falling.
-  if ((finished && fallStart !== null) || (!held && !keyDown && clock - lastHit > 1.25 && fallStart === null)) {
+  if (
+    (finished && fallStart !== null) ||
+    (!held && !keyDown && !buffered && (!swing || swing.landed) && clock - lastHit > 1.25 && fallStart === null)
+  ) {
     if (now - lastFrame < (reduced || finished ? 100 : 33)) {
       requestAnimationFrame(loop);
       return;
@@ -475,9 +486,17 @@ function loop(now) {
     return;
   }
   clock += dt;
+  let contactFrame = false;
   if (fallStart === null && !modal()) {
     s.elapsed += delta;
-    if ((held || keyDown) && clock >= nextHit) strike(...(held ? pointer : []));
+    if (swing && !swing.landed && clock >= swing.contact) {
+      swing.landed = contactFrame = true;
+      land(swing);
+    } else if (buffered && swing?.landed && clock - swing.start >= 0.082) {
+      const target = buffered;
+      buffered = null;
+      strike(...target);
+    } else if ((held || keyDown) && clock >= nextHit) strike(...(held ? pointer : []));
     if (rate(s) && s.cut < goal - 1) {
       earn(s, rate(s) * delta);
       if (clock > autoFX && !wide && clock - lastHit > 0.38) {
@@ -496,7 +515,7 @@ function loop(now) {
   }
   const age = clock - lastHit,
     active = age < 1.25 && combo > 0;
-  $('hint').hidden = active || !!weak || (s.tier >= 6 && age < 3);
+  $('hint').hidden = active || !!weak || (!!swing && !swing.landed) || (s.tier >= 6 && age < 3);
   $('combo').hidden = !active;
   if (active) $('combo').querySelector('b').style.width = Math.max(0, (1 - age / 1.25) * 100) + '%';
   if (weak && weak.until < clock) {
@@ -504,22 +523,20 @@ function loop(now) {
     $('weak').hidden = true;
   }
   $('aim').classList.toggle('hit', age < 0.09);
-  const duration = Math.min(0.32, 0.97 / speed(s));
-  const u = Math.min(age / duration, 1);
-  const stroke = u < 0.22 ? Math.sin(((u / 0.22) * Math.PI) / 2) : Math.pow(1 - (u - 0.22) / 0.78, 2);
+  const motion = pose(swing, contactFrame ? swing.contact : clock);
   const fallTime = fallStart === null ? 0 : clock - fallStart;
   const work =
-    s.tier >= 6 && rate(s) > 0 && age > duration && !modal() && !wide
+    s.tier >= 6 && rate(s) > 0 && age > 0.35 && !modal() && !wide
       ? Math.pow(Math.sin(clock * 4.7), 4) * 0.8
       : 0;
   const ground = rig?.render(clock, {
     wide,
     tier: s.tier,
-    stroke: stroke || work,
+    ...motion,
+    stroke: motion.stroke || work,
     right,
+    hands: [motion.left, motion.right],
     reduced,
-    tx,
-    ty,
     fall: fallTime,
   });
   if (fallStart !== null && !finished) {
@@ -531,10 +548,14 @@ function loop(now) {
     }
     if (fallTime > (reduced ? 0.85 : 5.6)) results();
   }
-  shake *= Math.exp(-dt * 21);
+  if (!contactFrame) shake *= Math.exp(-dt * 21);
   if (!reduced && shake > 0.1)
     $('world').style.transform =
-      'translate(' + (Math.random() - 0.5) * shake + 'px,' + (Math.random() - 0.5) * shake + 'px)';
+      'translate(' +
+      (right || s.tier ? -1 : 1) * Math.cos(age * 78) * shake +
+      'px,' +
+      Math.cos(age * 65) * shake * 0.7 +
+      'px)';
   else $('world').style.transform = '';
   fx.draw(dt, clock, wide, reduced);
   requestAnimationFrame(loop);

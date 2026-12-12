@@ -52,7 +52,9 @@ function arm(right, map) {
     const refX = right ? 1080 : 445,
       refY = right ? 280 : 396;
     pos.setXYZ(i, x - refX, refY - y, z);
-    uv.setXY(i, x / 1536, Math.max(0.004, 1 - y / 1024));
+    // Repeat a mirrored section of flannel as the sleeve extends past the wrist.
+    const cloth = 1 - Math.abs(((y - 1024) % 268) / 134 - 1);
+    uv.setXY(i, x / 1536, y < 1024 ? 1 - y / 1024 : 0.004 + cloth * 0.13);
   }
   return new T.Mesh(geo, new T.MeshBasicMaterial({ map, alphaTest: 0.75, side: T.DoubleSide }));
 }
@@ -160,11 +162,13 @@ function mechanize(machine, tier) {
   });
   const b1 = machine.getObjectByName('Boom1'),
     b2 = machine.getObjectByName('Boom2');
+  let previous = 0;
   return (t, f) => {
     b1.rotation.x = -1.18 + f * 0.21;
     b2.rotation.x = 1.25 - f * 0.44;
     head.rotation.x = -b1.rotation.x - b2.rotation.x - f * 0.09;
-    disc.rotation.y = t * (f ? 17 : 1.8);
+    disc.rotation.y += Math.min(0.1, t - previous) * (1.8 + 15.2 * f);
+    previous = t;
     for (let i = 1; i <= 2; i++) {
       const rod = machine.getObjectByName('Cyl' + i + '_Rod'),
         tube = machine.getObjectByName('Cyl' + i + '_Barrel');
@@ -239,7 +243,7 @@ export function buildRig(canvas) {
       renderer.setPixelRatio(Math.min(1.65, devicePixelRatio, Math.sqrt(2260000 / (w * h))));
     },
     render(t, frame) {
-      const { wide, fall, tier, stroke, right, reduced, tx, ty } = frame;
+      const { wide, fall, tier, stroke, right, reduced, hands } = frame;
       let landed = false;
       if (active) active.visible = !wide;
       grip.visible = false;
@@ -254,60 +258,99 @@ export function buildRig(canvas) {
         grove.root.position.set(0, -h * 0.372, 0);
         landed = grove.update(t, fall, reduced);
       } else if (active && active === equipment[tier]) {
-        const f = reduced ? stroke * 0.16 : stroke;
-        const unit = Math.min(h, w * 1.53),
+        const amplitude = reduced ? 0.12 : 1;
+        const f = stroke * amplitude,
+          lift = frame.lift * amplitude,
+          arc = frame.arc * amplitude,
+          bite = frame.bite * amplitude;
+        const unit = Math.min(h, w * 1.09),
           sway = reduced ? 0 : Math.sin(t * 2.8) * 0.003 * h;
         if (!tier) {
           arms.children.forEach((mesh, i) => {
             const sign = i ? 1 : -1,
-              p = right === !!i ? f : 0;
+              activeHand = right === !!i;
+            const p = hands[i] * amplitude;
+            const guard = hands[1 - i] * amplitude;
+            const wind = activeHand ? lift : 0,
+              reach = activeHand ? arc : 0;
+            const share = stroke ? p / stroke : 0;
             const a = Math.min(h * 0.00043, w * 0.00059);
             const x = sign * Math.min(w * 0.269, h * 0.365),
               y = (i ? -0.227 : -0.251) * h + sway * sign;
+            const z = unit * (wind * 0.054 - p * 0.23 - guard * 0.035);
+            const depth = 1 - z / cam.position.z;
             mesh.position.set(
-              x * (1 - p) + (tx * w + sign * 0.034 * unit) * p,
-              y * (1 - p) + (ty * h - 0.045 * unit) * p,
-              -p * unit * 0.27
+              (x * (1 - p) +
+                frame.dx * w * share +
+                sign * unit * (0.024 * p + 0.022 * wind - 0.024 * reach + 0.014 * guard)) *
+                depth,
+              (y * (1 - p) +
+                frame.dy * h * share +
+                unit * (-0.017 * p - 0.03 * wind + 0.026 * reach + 0.043 * guard)) *
+                depth,
+              z
             );
-            mesh.rotation.set(-p * 0.18, -sign * p * 0.24, sign * p * 0.37);
+            mesh.rotation.set(-p * 0.17, -sign * p * 0.24, sign * (p * 0.34 - 0.12 * wind - 0.09 * guard));
             mesh.scale.setScalar(a);
           });
         } else if (tier < 6) {
           const axe = tier < 3,
             saw = tier === 3;
           const scale = unit * (axe ? (tier === 1 ? 0.85 : 0.95) : saw ? 0.62 : tier === 4 ? 0.72 : 0.79);
-          const jitter = tier >= 4 && !reduced ? Math.sin(t * 76) * 0.004 * unit * (1 + f) : 0;
+          const jitter = tier >= 4 && !reduced ? Math.sin(t * 76) * 0.0018 * unit * (1 + 2 * f) : 0;
           active.scale.setScalar(scale);
-          active.rotation.set(
-            axe ? -0.28 - f * 0.51 : 0,
-            axe ? -0.38 + f * 0.7 : 0.32 + f * 0.3,
-            axe ? 0.36 + f * 0.47 : -(saw ? 0.56 : 0.65) + f * 0.15
-          );
+          // Roll the edge into the cut, then lever the handle down to free it.
+          // A hand saw travels along the bar. Powered saws pivot into the wood.
+          if (axe) {
+            active.rotation.set(
+              -0.26 + 0.14 * lift - 0.38 * f - 0.1 * arc,
+              -0.37 + 0.17 * lift - 0.39 * f,
+              0.36 - 0.46 * lift + 0.59 * f + 0.14 * arc + 0.068 * bite,
+              'YXZ'
+            );
+          } else {
+            active.rotation.set(
+              -0.05 * f,
+              0.32 + 0.18 * f,
+              saw ? -0.53 + 0.05 * f : -0.68 + 0.28 * f + 0.04 * bite
+            );
+          }
           active.children[0].rotation.y = pi;
           const anchor = V(axe ? -0.145 : saw ? -0.72 : -0.74, axe ? 0.858 : saw ? -0.05 : -0.052, 0)
             .multiplyScalar(scale)
             .applyQuaternion(active.quaternion);
-          const startX = axe ? Math.min(0.2 * w, 0.29 * h) : Math.min(0.112 * w, 0.16 * h),
-            startY = axe ? 0.045 * h : -0.012 * h;
-          active.position
-            .set(
-              startX * (1 - f) + tx * w * f,
-              startY * (1 - f) + ty * h * f + sway + jitter,
-              -0.08 * h - f * 0.08 * h
-            )
-            .sub(anchor);
+          const startX = axe ? Math.min(0.18 * w, 0.26 * h) : Math.min(0.112 * w, 0.16 * h),
+            startY = (axe ? 0.045 : saw ? -0.07 : 0) * h;
+          const z = -0.08 * h + unit * (0.064 * lift - (axe ? 0.2 : 0.12) * f);
+          const depth = 1 - z / cam.position.z;
+          // Solve backwards from the projected cutting edge, including perspective,
+          // so the head and splinters coincide on off-centre bonus hits as well.
+          const x =
+            startX * (1 - f) + frame.dx * w * amplitude + (axe ? (0.095 * lift - 0.025 * arc) * unit : 0);
+          const y =
+            startY * (1 - f) +
+            frame.dy * h * amplitude +
+            (axe ? (0.143 * lift + 0.038 * arc) * unit : 0) +
+            sway * (1 - f) +
+            jitter;
+          active.position.set(x * depth, y * depth, z).sub(anchor);
           grip.visible = true;
           const hand = axe ? V(0.018, 0.37, 0.1) : saw ? V(0.189, 0.005, 0.13) : V(0.051, -0.019, 0.076);
           grip.position
             .copy(hand.multiplyScalar(scale).applyQuaternion(active.quaternion))
             .add(active.position);
-          grip.rotation.set(-0.02, -0.15, axe ? 0.32 : 0.17);
+          grip.rotation.set(
+            -0.02 - f * 0.1,
+            -0.15 - 0.09 * f,
+            axe ? 0.32 + 0.3 * f - 0.17 * lift : 0.17 + f * 0.08
+          );
           grip.scale.setScalar(scale * (axe ? 0.00039 : saw ? 0.00055 : 0.00039));
         } else {
           const scale = h * (tier === 6 ? 0.062 : tier === 7 ? 0.066 : 0.071);
           active.scale.setScalar(scale);
           active.rotation.y = -2.14;
-          active.position.set((6.14 - f * 0.74) * scale, -h * 0.391, 0);
+          // The boom feeds the cutter. Keep the wheels planted throughout a pass.
+          active.position.set(5.66 * scale, -h * 0.391, 0);
           animate[tier](t, f);
         }
       }

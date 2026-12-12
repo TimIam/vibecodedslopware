@@ -1,6 +1,7 @@
 // node --test tools/giantfall-test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { begin, pose } from '../giantfall/motion.js';
 import {
   buy,
   earn,
@@ -16,6 +17,31 @@ import {
   speed,
   upgrades,
 } from '../giantfall/mill.js';
+
+test('each swing reaches the bonus spot on contact and clears the next hold interval', () => {
+  for (let tier = 0; tier < gear.length; tier++) {
+    for (const speed of [3, 4.5, 6.5]) {
+      const swing = begin(tier, speed, 10, null, true, 0.664, 0.44);
+      const contact = pose(swing, swing.contact);
+      assert.ok(Math.abs(contact.stroke - 1) < 1e-10);
+      assert.ok(Math.abs(contact.dx - 0.164) < 1e-10);
+      assert.ok(Math.abs(contact.dy - 0.06) < 1e-10);
+      assert.equal(pose(swing, 10 + 1 / speed).stroke, 0);
+      if (tier < 3) {
+        assert.ok(pose(swing, 10 + swing.duration * 0.09).lift > 0);
+        assert.ok(pose(swing, swing.contact + swing.duration * 0.04).stroke > 0.999);
+      }
+    }
+  }
+});
+
+test('a fast second punch starts at the current pose and lands with the opposite hand', () => {
+  const first = begin(0, 3, 0, null, true, 0.5, 0.49);
+  const second = begin(0, 3, 0.18, first, false, 0.5, 0.49);
+  assert.deepEqual(pose(second, second.start), pose(first, second.start));
+  assert.equal(pose(second, second.contact).right, 0);
+  assert.ok(pose(second, second.contact).left > 0.999);
+});
 
 test('earn with bare fists and buy equipment in order without losing cut progress', () => {
   const s = fresh();

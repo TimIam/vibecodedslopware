@@ -44,7 +44,7 @@ export function simpleRig(canvas) {
       w = canvas.width = a;
       h = canvas.height = b;
     },
-    render(t, { wide, fall, tier, stroke, right, reduced }) {
+    render(t, { wide, fall, tier, stroke, right, reduced, lift, arc, bite, hands, dx, dy }) {
       ctx.clearRect(0, 0, w, h);
       if (wide) {
         if (!tree && bough.naturalWidth) crown();
@@ -59,9 +59,15 @@ export function simpleRig(canvas) {
       if (!tier && arms.naturalWidth) {
         const a = Math.min(0.42 * h, 0.56 * w);
         for (let i = 0; i < 2; i++) {
-          const f = !reduced && right === !!i ? stroke : 0;
-          const left = w * 0.5 + (i ? 1 : -1) * (Math.min(h * 0.55, w * 0.475) - a * 0.36 - f * a * 0.42);
-          const y = h - a * (1 + f * 0.27);
+          const f = reduced ? 0 : hands[i],
+            wind = !reduced && right === !!i ? lift : 0;
+          const side = i ? 1 : -1,
+            share = stroke ? f / stroke : 0;
+          const left =
+            w * (0.5 + dx * share) +
+            side * ((Math.min(h * 0.55, w * 0.475) - a * 0.36) * (1 - f) + a * (0.09 * f + 0.05 * wind));
+          const y =
+            (h - a) * (1 - f) + (0.5 * h - a * (i ? 0.23 : 0.35)) * f - dy * h * share + wind * a * 0.06;
           ctx.drawImage(arms, i * 768, 0, 768, 1024, left - a * 0.375, y, a * 0.75, a);
           if (f)
             ctx.drawImage(arms, i * 768, 1012, 768, 12, left - a * 0.375, y + a - 1, a * 0.75, h - y - a + 1);
@@ -69,7 +75,24 @@ export function simpleRig(canvas) {
       } else if (tier && items[tier].naturalWidth) {
         const size = Math.min(h * 0.53, w * 0.55);
         ctx.save();
-        ctx.translate(w * 0.5 + size * (0.69 - (reduced ? 0 : 0.19 * stroke)), h * 0.72);
+        if (tier < 6) {
+          const axe = tier < 3;
+          // Rotate around the actual blade in each atlas cell.
+          const edgeX = tier === 1 ? 0.05 : tier === 2 ? 0.035 : 0.07;
+          const edgeY = axe ? 0.35 : 0.1;
+          const amount = reduced ? 0 : 1;
+          ctx.translate(
+            w * (0.5 + dx * amount) + size * (0.39 * (1 - stroke * amount) + 0.16 * lift * amount),
+            h * (0.5 - dy * amount) -
+              size * (0.24 * lift * amount + (axe ? 0.08 * arc * amount : -0.2 * (1 - stroke * amount)))
+          );
+          ctx.rotate(
+            axe ? 0.36 + amount * (0.5 * lift - 0.61 * stroke - 0.09 * bite) : -0.08 * stroke * amount
+          );
+          ctx.translate(size * (0.5 - edgeX), size * (0.5 - edgeY));
+        } else {
+          ctx.translate(w * 0.5 + size * 0.49, h * 0.72);
+        }
         ctx.scale(-1, 1);
         ctx.drawImage(items[tier], -size * 0.5, -size * 0.5, size, size);
         ctx.restore();
