@@ -131,12 +131,20 @@ export function startFall(rig, state, terminal) {
         }
       }
       carry += clamp(dt, 0, 0.12);
+      // Feed the springs a continuous path even if one draw covers multiple
+      // physics steps. Jumping straight to the final goal kicks the limbs.
       while (carry >= STEP) {
-        for (const p of parts) if (p.anchor) p.anchor.setNextKinematicTranslation(p.goal);
+        const remaining = Math.floor(carry / STEP);
+        for (const p of parts)
+          if (p.anchor) {
+            const last = p.anchor.translation();
+            p.anchor.setNextKinematicTranslation(v(last.x, last.y, last.z).lerp(p.goal, 1 / remaining));
+          }
         world.step();
         carry -= STEP;
       }
-      const blend = terminal ? 0 : 1 - clamp(recovery / 0.48, 0, 1);
+      const rise = terminal ? 0 : 1 - clamp(recovery / 0.59, 0, 1);
+      const blend = rise * rise * (3 - 2 * rise);
       for (const p of parts) {
         const pos = v().copy(p.body.translation());
         const rot = new Quaternion().copy(p.body.rotation()).multiply(p.initial);

@@ -1,6 +1,17 @@
 import { heldArm, refreshGrips, restrainedAim } from './grabs.js';
 import { deflect } from './deflect.js';
 import { react, stepReaction } from './reaction.js';
+import {
+  brakingTime,
+  catchBalance,
+  footing,
+  load,
+  RECOVERY,
+  RISE,
+  ROLL_WINDOW,
+  stepBalance,
+  stepRoll
+} from './footwork.js';
 import { driveArm } from './motors.js';
 import { applyWound, bodyContact, weaponContact, touchingBody } from './contact.js';
 import { handState, heldHand, nearestLoot, updateHands } from './hands.js';
@@ -69,6 +80,11 @@ function fighter(i, weapon) {
     down: 0,
     recovery: 0,
     rollSide: 1,
+    rollIntent: 0,
+    catchTime: 0,
+    catchFoot: 1,
+    catchX: 0,
+    catchZ: 0,
     torso: 0,
     torsoSpeed: 0,
     thrustLatch: false,
@@ -114,7 +130,7 @@ export function makeRound(round = 1, solo = true, loadout = 0) {
   return game;
 }
 // The reference take shows a fall onto the back, a side roll, then a low rise.
-export const RECOVERY = 2.85;
+export { RECOVERY };
 function ease(t) {
   const u = clamp(t, 0, 1);
   return u * u * (3 - 2 * u);
@@ -124,8 +140,10 @@ export function groundPose(p) {
   const fall = ease(t / 0.48);
   const low = fall * (1 - ease((t - 1.22) / 1.63));
   const back = fall * (1 - ease((t - 1.05) / 1.04));
-  const side = ease((t - 0.8) / 0.72) * (1 - ease((t - 1.72) / 0.92)) * p.rollSide;
-  return { low, back, side };
+  const side = ease((t - ROLL_WINDOW) / 0.72) * (1 - ease((t - 1.72) / 0.92)) * p.rollSide;
+  const tuck = ease((t - 0.22) / 0.56) * (1 - ease((t - 1.48) / 0.94));
+  const post = ease((t - 0.96) / 0.42) * (1 - ease((t - 1.69) / 0.66));
+  return { low, back, side, tuck, post };
 }
 export function blade(p, side = heldHand(p)) {
   const pose = groundPose(p),
@@ -176,17 +194,23 @@ export function advance(g, i, input, dt) {
   const p = g.p[i],
     other = g.p[1 - i];
   stepReaction(p, dt);
+  const burden = load(p);
   if (p.recovery > 0) {
     p.recovery = Math.max(0, p.recovery - dt);
-    p.x += p.vx * dt;
-    p.z += p.vz * dt;
+    if (!p.recovery) {
+      p.balance = 52;
+      p.rollIntent = 0;
+    }
+  }
+  if (p.recovery > RISE) {
+    stepRoll(p, input, dt);
     const radius = Math.hypot(p.x, p.z);
     if (radius > 7.8) {
       p.x *= 7.8 / radius;
       p.z *= 7.8 / radius;
     }
-    p.vx *= Math.exp(-7 * dt);
-    p.vz *= Math.exp(-7 * dt);
+    p.landing = 0;
+    p.fatigue = Math.max(0, p.fatigue - dt * 6);
     p.vy -= 9.81 * dt;
     p.height = Math.max(0, p.height + p.vy * dt);
     if (!p.height) p.vy = 0;
@@ -195,9 +219,6 @@ export function advance(g, i, input, dt) {
     p.jumpId = input.jumpId || p.jumpId;
     p.thrustLatch = input.thrust;
     if (p.recovery < 1.1) p.bend += (0.4 - p.bend) * Math.min(1, dt * 8);
-    if (!p.recovery) {
-      p.balance = 52;
-    }
     return;
   }
   const angle = Math.atan2(other.x - p.x, other.z - p.z) - p.face;
@@ -207,7 +228,8 @@ export function advance(g, i, input, dt) {
   p.stun = Math.max(0, p.stun - dt);
   p.cooldown = Math.max(0, p.cooldown - dt);
   p.recoil = Math.max(0, p.recoil - dt * 3);
-  p.balance = Math.min(100, p.balance + dt * (p.stun ? 0 : 9));
+  if (!p.recovery) stepBalance(p, dt);
+  const regaining = p.catchTime > 0 || p.recovery > 0;
   p.offhand = !!(input.offhand && p.left >= 0 && p.right >= 0 && !p.stun);
   const empty = p.left < 0 && p.right < 0;
   p.guard = input.guard && !p.stun;
@@ -224,13 +246,17 @@ export function advance(g, i, input, dt) {
   p.bind = Math.max(0, p.bind - dt);
   if (input.jumpId && input.jumpId !== p.jumpId) {
     p.jumpId = input.jumpId;
-    if (grounded && !p.stun && !p.landing && !p.exhausted) {
-      p.vy = (2.05 + 1.1 * input.jumpPower) * (1 - Math.max(p.wounds[4], p.wounds[5]) * 0.004);
-      p.fatigue = Math.min(100, p.fatigue + 13);
+    if (grounded && !regaining && !p.stun && !p.landing && !p.exhausted) {
+      p.vy =
+        (2.05 + 1.1 * input.jumpPower) *
+        (1 - burden * 0.12) *
+        (1 - Math.max(p.wounds[4], p.wounds[5]) * 0.004);
+      p.fatigue = Math.min(100, p.fatigue + 13 + 5 * burden);
     }
   }
   p.running = Boolean(
     input.run &&
+    !regaining &&
     grounded &&
     !p.vy &&
     !p.guard &&
@@ -240,23 +266,32 @@ export function advance(g, i, input, dt) {
     !p.landing &&
     Math.hypot(input.fwd, input.side) > 0.18
   );
-  p.fatigue = clamp(p.fatigue + dt * (p.running ? 16 : grounded ? -14 : 0), 0, 100);
+  p.fatigue = clamp(p.fatigue + dt * (p.running ? 16 + burden * 7 : grounded ? -14 : 0), 0, 100);
   if (p.fatigue >= 99) p.exhausted = true;
   if (p.fatigue < 68) p.exhausted = false;
   const bend = grounded
-    ? Math.max(input.crouch ? 0.88 : 0, input.run ? 0.22 : 0, p.guard ? 0.2 : 0, (p.landing / 0.23) * 0.64)
+    ? Math.max(
+        input.crouch ? 0.88 : 0,
+        p.running ? 0.22 : 0,
+        p.recovery ? (0.45 * p.recovery) / RISE : 0,
+        p.guard ? 0.2 : 0,
+        (p.landing / 0.23) * 0.64
+      )
     : 0.22;
   p.bend += (bend - p.bend) * Math.min(1, dt * 15);
   const pace = p.stun ? 0.48 : input.crouch ? 0.86 : p.guard ? 1.35 : p.running ? 4.05 : 1.8;
   const legInjury =
     (Math.max(p.wounds[4], p.wounds[5]) * 0.72 + Math.min(p.wounds[4], p.wounds[5]) * 0.28) / 100;
-  const speed = pace * (1 - 0.56 * legInjury);
+  const speed =
+    pace * (1 - 0.56 * legInjury) * (1 - burden * (p.running ? 0.19 : 0.12)) * (regaining ? 0.62 : 1);
   const magnitude = Math.max(1, Math.hypot(input.fwd, input.side));
   const f = (input.fwd * (input.fwd < 0 ? 0.68 : 1)) / magnitude,
     r = (input.side * 0.8) / magnitude;
   const dx = (s * f - c * r) * speed - p.vx,
     dz = (c * f + s * r) * speed - p.vz;
-  const acceleration = grounded ? (p.running ? 8.4 : 10.8) * (p.landing ? 0.5 : 1) : 1.4;
+  // The free foot has to touch down before it can brake a stumble.
+  const support = p.landing ? 0.5 : p.catchTime > brakingTime ? 0.33 : 1;
+  const acceleration = grounded ? (p.running ? 8.4 : 10.8) * support * (1 - 0.29 * burden) : 1.4;
   const fraction = Math.min(1, (acceleration * dt) / Math.max(0.0001, Math.hypot(dx, dz)));
   p.vx += dx * fraction;
   p.vz += dz * fraction;
@@ -277,7 +312,7 @@ export function advance(g, i, input, dt) {
     p.z *= 7.8 / radius;
   }
   if (grounded) p.walk += Math.hypot(p.vx, p.vz) * dt * (p.running ? 3.9 : 5.4);
-  if (input.thrust && !p.thrustLatch && !p.stun && !p.guard && grounded && p.thrustTime === 0) {
+  if (input.thrust && !regaining && !p.thrustLatch && !p.stun && !p.guard && grounded && p.thrustTime === 0) {
     p.thrustTime = 0.55;
     p.lastThrust = g.time;
     p.vx += s * 2.1;
@@ -495,7 +530,9 @@ export function tick(g, input, dt = STEP) {
   let clash = null,
     clashSpeed = [0, 0],
     clashSides;
-  if (!a.recovery && !b.recovery && !g.practice && distance < 3.3)
+  // During the last part of a rise a deliberate guard can still intercept.
+  // Passive ragdoll motion never counts as a clash or an attack.
+  if ((!a.recovery || a.guard) && (!b.recovery || b.guard) && !g.practice && distance < 3.3)
     for (const lhs of hands)
       for (const rhs of hands) {
         if (held(a, lhs) < 0 || held(b, rhs) < 0) continue;
@@ -531,10 +568,14 @@ export function tick(g, input, dt = STEP) {
       if (!strike) continue;
       p.bind = stable ? 0.045 : 0.105;
       p.recoil = stable ? 0.12 : 0.39;
-      p.balance = Math.max(
-        0,
-        p.balance - Math.min(18, Math.min(force, clashSpeed[1 - i]) * (stable ? 0.75 : 1.35))
-      );
+      const impulse = Math.min(force, clashSpeed[1 - i]);
+      const loss = Math.min(18, impulse * (stable ? 0.75 : 1.35)) * footing(p);
+      p.balance = Math.max(0, p.balance - loss);
+      if (p.balance < 48 && loss > 4) {
+        p.vx += normal[0] * loss * 0.052;
+        p.vz += normal[2] * loss * 0.052;
+        catchBalance(p, Math.min(3.9, impulse));
+      }
     }
     if (strike && blocked.size === 2) {
       g.clashDelay = 0.17;
@@ -548,7 +589,8 @@ export function tick(g, input, dt = STEP) {
     if (blocked.has(i) && clashSides[i] === side) continue;
     const arm = 1 - p.wounds[side === 'L' ? 2 : 3] * 0.0035;
     const momentum = clamp(contact.speed * (weapon >= 0 ? weapons[weapon].impact : 0.7) * arm, 1, 11);
-    const details = applyWound(o, contact, weapon, momentum);
+    const support = footing(o);
+    const details = applyWound(o, contact, weapon, momentum, support);
     const latch = embedded.get(p) || {};
     latch[side] = {
       weapon,
@@ -577,19 +619,10 @@ export function tick(g, input, dt = STEP) {
       continue;
     }
     // Only part of the impulse goes through the center of mass. The rest bends the rig.
-    const transfer = momentum * (o.guard && !o.height ? 0.13 : 0.21);
+    const transfer = momentum * support * (o.guard && !o.height ? 0.13 : 0.21);
     o.vx += (0.38 * Math.sin(p.face) + 0.62 * contact.direction[0]) * transfer;
     o.vz += (0.38 * Math.cos(p.face) + 0.62 * contact.direction[2]) * transfer;
-    if (!o.recovery && o.hp > 0 && o.balance < 12 && momentum >= 4) {
-      o.recovery = RECOVERY;
-      o.rollSide = o.reaction.side >= 0 ? -1 : 1;
-      o.guard = o.running = false;
-      o.bind = o.stun = o.extension = o.thrustTime = 0;
-      o.wy = o.wp = o.torsoSpeed = 0;
-    } else if (!o.recovery && o.balance < 12) {
-      o.stun = 0.67;
-      o.balance = 35;
-    }
+    catchBalance(o, momentum);
     event(g, 'hit', contact.pos, 1 - i, details);
     if (!o.hp) {
       g.winner = i;

@@ -1,5 +1,6 @@
 import { STEP, weapons, ranks, clamp, neutral, makeRound, tick, bot } from './arena.js';
-import { makeYard, stepYard, maxFrames, tail } from './yard.js';
+import { RECOVERY, ROLL_WINDOW } from './footwork.js';
+import { balanceDrill, makeYard, stepYard, maxFrames, tail } from './yard.js';
 import { gripLabel } from './grabs.js';
 import { freeHandTarget } from './hands.js';
 import { regionNames } from './contact.js';
@@ -90,6 +91,20 @@ function closeRoom() {
   room = null;
   old?.close();
 }
+const armorNames = ['Padding', 'Half plate', 'Full plate'];
+const armorNotes = [
+  'Lightest load · Quickest on your feet',
+  'Head and torso covered · Balanced pace',
+  'Limbs covered too · Slower, shorter sprints'
+];
+let myArmor = 1,
+  rivalArmor = 1;
+function selectArmor() {
+  myArmor = Number($('kit').querySelector('input:checked').value);
+  $('kitNote').textContent = armorNotes[myArmor];
+  game.p[0].armor = myArmor;
+}
+$('kit').onchange = selectArmor;
 function menu(message = '', lobby = false) {
   closeRoom();
   if (lobby) warmLobby();
@@ -114,6 +129,8 @@ function menu(message = '', lobby = false) {
   for (const id of ['hud', 'result', 'gear', 'message', 'exit', 'touch']) show(id, false);
   $('notice').textContent = message;
   game = makeRound();
+  $('kit').disabled = false;
+  selectArmor();
   game.p[0].x = -0.79;
   game.p[0].z = 0.18;
   game.p[0].face = 1.9;
@@ -130,6 +147,8 @@ function message(s, duration = 2) {
 function begin(solo, round = 1, gear = null) {
   mode = solo ? 'solo' : 'online';
   game = makeRound(round, solo, gear?.weapon ?? 0);
+  game.p[local].armor = myArmor;
+  if (!solo) game.p[1 - local].armor = rivalArmor;
   prediction = guestPrediction();
   inputAck = 0;
   lastInputSent = -Infinity;
@@ -160,6 +179,7 @@ function begin(solo, round = 1, gear = null) {
 }
 function connect(isHost, code) {
   closeRoom();
+  $('kit').disabled = true;
   host = isHost;
   local = isHost ? 0 : 1;
   $('notice').textContent = 'Connecting to the room…';
@@ -173,8 +193,10 @@ function connect(isHost, code) {
       $('inviteCode').textContent = code;
       $('notice').textContent = host ? 'Waiting for a second fighter.' : 'Looking for the host…';
     },
-    start() {
-      if (room === active) begin(false);
+    start(armor) {
+      if (room !== active) return;
+      rivalArmor = armor;
+      begin(false);
     },
     error(msg) {
       if (room === active) menu(msg, true);
@@ -197,7 +219,7 @@ function connect(isHost, code) {
     }
   };
   try {
-    active = openRoom(code, host, callbacks);
+    active = openRoom(code, host, callbacks, myArmor);
     room = active;
   } catch {
     menu('The room service could not open. Try again.', true);
@@ -216,7 +238,7 @@ const weaponChoice = () => $('yardWeapon').selectedIndex,
   armorChoice = () => $('yardArmor').selectedIndex;
 function resetYard(state) {
   view.clearBurst();
-  game = makeYard(weaponChoice(), armorChoice());
+  game = makeYard(weaponChoice(), armorChoice(), myArmor);
   cursor = 0;
   lastEvent = 0;
   carry = 0;
@@ -277,7 +299,7 @@ function compareTake() {
   worker.onmessage = ({ data: r }) => {
     if (worker !== yardWorker) return;
     if (r.ready) {
-      worker.postMessage({ clip, armor: armorChoice(), selected: weaponChoice() });
+      worker.postMessage({ clip, myArmor, armor: armorChoice(), selected: weaponChoice() });
       return;
     }
     comparisons[r.weapon] = r;
@@ -361,6 +383,20 @@ $('practice').onclick = () => {
   updateHud();
   setHudText('yardContact', 'Record a drag and reverse it to compare weapons.');
 };
+function drill(fall) {
+  if (yardState === 'playing' || yardState === 'recording') return;
+  if (yardState !== 'live') resetYard('live');
+  if (!balanceDrill(game, fall)) return;
+  if (matchMedia('(max-width:760px),(max-height:540px)').matches) $('yardPanel').open = false;
+  canvas.focus({ preventScroll: true });
+  setHudText(
+    'yardContact',
+    fall ? 'Steer sideways as you fall. Guard as you get up.' : 'Let your feet settle to refill the gold bar.'
+  );
+  updateHud();
+}
+$('yardStumble').onclick = () => drill(false);
+$('yardFall').onclick = () => drill(true);
 $('record').onclick = () => {
   if (yardState === 'recording') {
     finishRecording();
@@ -721,6 +757,16 @@ function updateHud() {
   $('myHp').value = p.hp;
   $('foeHp').value = o.hp;
   $('balance').value = p.balance;
+  if (mode === 'yard') {
+    const busy =
+      yardState === 'playing' ||
+      yardState === 'recording' ||
+      (yardState === 'live' && !!(p.height || p.catchTime || p.recovery));
+    if ($('yardFall').disabled !== busy) $('yardStumble').disabled = $('yardFall').disabled = busy;
+  }
+  $('foeBalance').value = o.balance;
+  $('stamina').value = 100 - p.fatigue;
+  setHudText('opponentKit', o.recovery ? 'Down' : o.catchTime ? 'Stumbling' : armorNames[o.armor]);
   const worst = Math.max(...p.wounds);
   setHudText('condition', worst >= 20 ? 'Wounded ' + regionNames[p.wounds.indexOf(worst)] : '');
   setHudText(
@@ -742,17 +788,31 @@ function updateHud() {
         ? ' · Knocked down'
         : p.recovery > 0
           ? ' · Getting up'
-          : p.height > 0.01
-            ? ' · Airborne'
-            : p.running
-              ? ' · Running'
-              : p.bend > 0.55
-                ? ' · Crouched'
-                : '') +
+          : p.catchTime > 0
+            ? ' · Stumbling'
+            : p.height > 0.01
+              ? ' · Airborne'
+              : p.running
+                ? ' · Running'
+                : p.bend > 0.55
+                  ? ' · Crouched'
+                  : '') +
       (p.exhausted ? ' · Winded' : '')
   );
   document.querySelector('[data-press="offhand"]').hidden = !(p.left >= 0 && p.right >= 0);
-  setHudText('equipHint', handHint(p, o));
+  const hint =
+    p.recovery > RECOVERY - ROLL_WINDOW
+      ? $('touch').hidden
+        ? 'A / D to roll'
+        : 'Steer sideways to roll'
+      : p.recovery > 0
+        ? p.recovery < 0.85
+          ? 'Move or guard as you rise'
+          : ''
+        : p.balance < 34 && !p.height
+          ? 'Stand still to regain balance'
+          : handHint(p, o);
+  setHudText('equipHint', hint);
 }
 function finish() {
   resultShown = true;
@@ -826,6 +886,7 @@ function displayState(now) {
         res[k] = old[k] + (p[k] - old[k]) * u;
       if (old.reaction && p.reaction && p.reaction.age >= old.reaction.age)
         res.reaction = { ...p.reaction, age: old.reaction.age + (p.reaction.age - old.reaction.age) * u };
+      if (old.catchTime >= p.catchTime) res.catchTime = old.catchTime + (p.catchTime - old.catchTime) * u;
       if (old.recovery >= p.recovery) res.recovery = old.recovery + (p.recovery - old.recovery) * u;
       const d = p.face - old.face;
       res.face = old.face + Math.atan2(Math.sin(d), Math.cos(d)) * u;

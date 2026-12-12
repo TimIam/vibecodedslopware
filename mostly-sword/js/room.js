@@ -1,3 +1,4 @@
+import { CATCH } from './footwork.js';
 import { createClient } from '../vendor/realtime.js';
 import { packState, unpackState } from './packets.js';
 import { openPeerLink } from './peer.js';
@@ -86,6 +87,12 @@ function isState(s) {
             ['x', 'y', 'z', 'side', 'forward'].every((k) => bounded(p.reaction[k], -1.001, 1.001)))) &&
         Number.isInteger(p.armor) &&
         bounded(p.armor, 0, 2) &&
+        bounded(p.catchTime, 0, CATCH) &&
+        [-1, 1].includes(p.catchFoot) &&
+        bounded(p.catchX, -1, 1) &&
+        bounded(p.catchZ, -1, 1) &&
+        [0, 1].includes(p.rollIntent) &&
+        [-1, 1].includes(p.rollSide) &&
         Array.isArray(p.wounds) &&
         p.wounds.length === 6 &&
         p.wounds.every((w) => bounded(w, 0, 100)) &&
@@ -118,7 +125,6 @@ function isState(s) {
           'thrustTime',
           'fatigue',
           'cooldown',
-          'rollSide',
           'recovery',
           'height',
           'bend'
@@ -163,10 +169,11 @@ export function leaveLobby() {
   warmClient?.realtime.disconnect();
   warmClient = null;
 }
-export function openRoom(code, host, callbacks) {
+export function openRoom(code, host, callbacks, armor = 1) {
+  const validArmor = (value) => ([0, 1, 2].includes(value) ? value : 1);
   const client = warmClient || roomClient();
   warmClient = null;
-  const channel = client.channel('mostly-sword:v8:' + code, { config: { broadcast: { self: false } } });
+  const channel = client.channel('mostly-sword:v9:' + code, { config: { broadcast: { self: false } } });
   const id = crypto.randomUUID();
   let peer = '',
     connected = false,
@@ -229,9 +236,9 @@ export function openRoom(code, host, callbacks) {
       const fresh = !peer;
       peer = m.id;
       lastSeen = performance.now();
-      send('seat', null);
+      send('seat', armor);
       if (fresh) {
-        callbacks.start();
+        callbacks.start(validArmor(m.value));
       }
       return;
     }
@@ -242,7 +249,7 @@ export function openRoom(code, host, callbacks) {
     if (!host && !peer && m.type === 'seat') {
       peer = m.id;
       lastSeen = performance.now();
-      callbacks.start();
+      callbacks.start(validArmor(m.value));
       // Some browsers start a networking process the first time WebRTC is
       // used. Let the relay deliver the first playable frame before doing so.
       requestAnimationFrame(() => requestAnimationFrame(startLink));
@@ -291,7 +298,7 @@ export function openRoom(code, host, callbacks) {
       since = performance.now();
       if (!peer) {
         callbacks.ready();
-        if (!host) send('knock', null, '');
+        if (!host) send('knock', armor, '');
       }
     } else if (['CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED'].includes(status)) {
       connected = false;
@@ -310,7 +317,7 @@ export function openRoom(code, host, callbacks) {
     } else if (!connected && now - since > 16000) fail('Could not reach the room server.');
     else if (!host && connected) {
       if (now - since > 9000) fail('No host answered that code. Check the code and try again.');
-      else send('knock', null, '');
+      else send('knock', armor, '');
     }
   }, 350);
   return {

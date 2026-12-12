@@ -34,6 +34,15 @@
         <div class="brand-mark" aria-hidden="true">⚔</div>
         <h1>Mostly<br /><em>Sword.</em></h1>
         <p class="lead">A torchlit pit. Two suits of armor. Just enough dignity for one of you.</p>
+        <fieldset id="kit">
+          <legend>Your armor</legend>
+          <div class="kit-options">
+            <label><input type="radio" name="armor" value="0" /><span>Padding</span></label>
+            <label><input type="radio" name="armor" value="1" checked /><span>Half plate</span></label>
+            <label><input type="radio" name="armor" value="2" /><span>Full plate</span></label>
+          </div>
+          <small id="kitNote" aria-live="polite">Head and torso covered · Balanced pace</small>
+        </fieldset>
         <div class="choices" id="choices">
           <button class="primary" id="solo" disabled>Enter the Abyss <small>Solo</small></button>
           <button class="secondary" id="practice" disabled>Practice yard <small>Training</small></button>
@@ -68,13 +77,16 @@
         <div class="meters">
           <span id="myName">You</span
           ><progress id="myHp" max="100" value="100" aria-label="Your health"></progress
-          ><progress id="balance" max="100" value="100" aria-label="Your balance"></progress>
+          ><progress id="balance" max="100" value="100" aria-label="Your balance"></progress
+          ><progress id="stamina" max="100" value="100" aria-label="Your stamina"></progress>
           <small id="condition"></small>
         </div>
         <span id="round"></span>
         <div class="meters foe">
           <span id="foeName">Challenger</span
-          ><progress id="foeHp" max="100" value="100" aria-label="Opponent health"></progress>
+          ><progress id="foeHp" max="100" value="100" aria-label="Opponent health"></progress
+          ><progress id="foeBalance" max="100" value="100" aria-label="Opponent balance"></progress>
+          <small id="opponentKit"></small>
         </div>
       </section>
       <div class="gear" id="gear" hidden><span id="weapon"></span><span id="equipHint"></span><small id="network" hidden></small></div>
@@ -90,6 +102,10 @@
             <button id="record">Record drag</button><button id="replay" disabled>Replay</button>
             <button id="yardPause" disabled>Pause</button><button id="yardStep" disabled>Step</button>
             <button id="yardHit" disabled>First contact</button>
+          </div>
+          <div class="bench-actions drills" role="group" aria-label="Balance drills">
+            <span>Drills</span>
+            <button id="yardStumble">Stumble</button><button id="yardFall">Knockdown</button>
           </div>
           <div class="bench-track" id="yardTrack" hidden>
             <input id="timeline" type="range" min="0" step="1" value="0" aria-label="Replay position" />
@@ -143,7 +159,13 @@
           <dt>Shift</dt>
           <dd>Hold to lower your stance and run. Forward steps cover more ground than backsteps.</dd>
           <dt>Ctrl</dt>
-          <dd>Hold to crouch and walk low.</dd>
+          <dd>Hold to crouch and walk low. Plant your feet to steady yourself after a hit.</dd>
+          <dt>Balance</dt>
+          <dd>Gold shows balance. A hard hit at low balance can knock you down. Ease off movement to recover faster.</dd>
+          <dt>Getting up</dt>
+          <dd>Hold A or D, or steer the pad sideways as you fall, to choose a roll. You can move and guard as you rise.</dd>
+          <dt>Stamina</dt>
+          <dd>Blue shows stamina. Heavy gear slows your steps and costs more stamina when you jump or sprint.</dd>
           <dt>R / F</dt>
           <dd>Hold R for a short grip. Tap F to thrust.</dd>
           <dt>Q / E</dt>

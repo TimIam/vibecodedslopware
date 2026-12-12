@@ -1,3 +1,4 @@
+import { RECOVERY } from './footwork.js';
 import { Vector3 } from '../vendor/three.js';
 
 // Slide out over the shoulder as the two bodies meet. Looking straight down
@@ -13,9 +14,15 @@ export function duelCamera(player, rival, aspect, shoulder = -1) {
   const back = Math.cos(arc) * boom;
   const s = Math.sin(player.face),
     c = Math.cos(player.face);
+  // Lift above a rolling fighter so their knees and the approaching rival
+  // stay in shot, then follow the shoulders back up through the rise.
+  const ground = (p) =>
+    p.down ? 1 : Math.max(0, Math.min(1, (RECOVERY - p.recovery) / 0.44, p.recovery / 1.27));
+  const self = ground(player);
+  const low = Math.max(self, ground(rival));
   const eye = new Vector3(
     player.x - s * back + c * offset,
-    1.82 + 0.49 * blend,
+    1.82 + 0.49 * blend + 0.86 * self,
     player.z - c * back - s * offset
   );
   const radius = Math.hypot(eye.x, eye.z);
@@ -27,10 +34,9 @@ export function duelCamera(player, rival, aspect, shoulder = -1) {
     eye.y += Math.min(0.94, (radius - 9.15) * 0.55);
   }
   const aim = Math.min(0.49, 1.75 / Math.max(0.01, range));
-  const low = player.recovery > 1 || rival.recovery > 1 || player.down || rival.down;
   const target = new Vector3(
     player.x + (rival.x - player.x) * aim,
-    low ? 0.79 : 1.01,
+    1.01 - 0.24 * low - 0.15 * self,
     player.z + (rival.z - player.z) * aim
   );
   return [eye, target];

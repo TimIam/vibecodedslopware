@@ -182,7 +182,7 @@ export function weaponContact(oldA, a, wa, shortA, oldB, b, wb, shortB) {
   return best;
 }
 
-export function applyWound(target, hit, weapon, momentum) {
+export function applyWound(target, hit, weapon, momentum, support = 1) {
   const surface = hit.surface ?? coverageFor(target.armor, hit.segment);
   // The poleaxe shaft and mace transfer impact. On a plated segment the edge
   // glances, preserving far more balance transfer than health damage.
@@ -199,7 +199,7 @@ export function applyWound(target, hit, weapon, momentum) {
   target.wounds[hit.region] = Math.min(100, target.wounds[hit.region] + damage * 1.65);
   target.balance = Math.max(
     0,
-    target.balance - (6 + momentum * (weapon === 1 ? 4.2 : 3.3)) * (hit.region >= 4 ? 1.2 : 1)
+    target.balance - support * (6 + momentum * (weapon === 1 ? 4.2 : 3.3)) * (hit.region >= 4 ? 1.2 : 1)
   );
   return { region: hit.region, surface, kind, part: hit.part, piece: hit.piece, normal: hit.normal };
 }

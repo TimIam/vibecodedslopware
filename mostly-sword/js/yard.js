@@ -1,13 +1,16 @@
+import { catchBalance } from './footwork.js';
+import { react } from './reaction.js';
 import { heldHand } from './hands.js';
 import { blade, makeRound, neutral, STEP, tick } from './arena.js';
 
 export const maxFrames = 540,
   tail = 90;
 const idle = neutral();
-export function makeYard(weapon = 0, armor = 1) {
+export function makeYard(weapon = 0, armor = 1, myArmor = 1) {
   const g = makeRound(1, false, weapon);
   g.practice = true;
   g.p[0].z = -0.58;
+  g.p[0].armor = myArmor;
   Object.assign(g.p[1], { z: 0.58, left: -1, right: -1, armor });
   g.loot = [
     { w: 0, x: -0.64, z: -0.7 },
@@ -21,6 +24,23 @@ export function makeYard(weapon = 0, armor = 1) {
   g.serial = 0;
   return g;
 }
+// A controlled shove uses the ordinary recovery path and leaves health,
+// inventory, the dummy and any recorded take intact.
+export function balanceDrill(g, fall) {
+  const p = g.p[0];
+  if (!g.practice || p.height || p.catchTime || p.recovery) return false;
+  const s = Math.sin(p.face),
+    c = Math.cos(p.face);
+  const x = 0.6 * c - 0.8 * s,
+    z = -0.6 * s - 0.8 * c;
+  p.balance = fall ? 7 : 29;
+  p.vx = x * 1.7;
+  p.vz = z * 1.7;
+  react(p, { direction: [x, 0, z], region: 1 }, 8);
+  catchBalance(p, 8);
+  return true;
+}
+
 export function frameInput(clip, index) {
   if (index < clip.length) return clip[index];
   const last = clip.at(-1);
@@ -51,8 +71,8 @@ export function yardSample(g) {
     side = p.offhand ? 'L' : heldHand(p);
   return { tip: blade(p, side)[1], id: side + (side === 'L' ? p.left : p.right) };
 }
-export function measureTake(clip, weapon, armor, capture) {
-  const world = makeYard(weapon, armor),
+export function measureTake(clip, weapon, armor, capture, myArmor = 1) {
+  const world = makeYard(weapon, armor, myArmor),
     pose = () => blade(world.p[0]);
   capture?.(world);
   let prior = pose(),

@@ -126,6 +126,66 @@ h1 em {
   line-height: 1.55;
   margin: 1.65rem 0 1.5rem;
 }
+#kit {
+  margin: 0 0 1.1rem;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+#kit legend {
+  font-size: 0.73rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-weight: 650;
+  color: #d9d1ae;
+  padding: 0;
+  margin-bottom: 0.45rem;
+}
+.kit-options {
+  display: flex;
+  padding: 3px;
+  gap: 2px;
+  border: 1px solid #c3bf9c66;
+  border-radius: 7px;
+  background: #101915d9;
+}
+.kit-options label {
+  flex: 1;
+  position: relative;
+}
+.kit-options input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+.kit-options span {
+  display: block;
+  text-align: center;
+  border-radius: 4px;
+  padding: 0.55rem 0;
+  font-size: 0.87rem;
+  font-weight: 600;
+  color: #eee9da;
+}
+.kit-options label:hover span { background: #ebe0ad1f; }
+.kit-options input:checked + span { background: #d8cba3; color: #26291f; }
+.kit-options input:focus-visible + span { outline: 2px solid white; }
+#kitNote {
+  display: block;
+  font-size: 0.8rem;
+  margin-top: 0.4rem;
+  color: #dedbc9;
+}
+#kit:disabled .kit-options input { cursor: default; }
+@media (max-height: 735px) {
+  .brand-mark { display: none; }
+  .lead { margin: 1rem 0; }
+  h1 { font-size: 4.6rem; }
+}
 .choices,
 #roomForm {
   display: grid;
@@ -173,6 +233,7 @@ h1 em {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+#notice:empty { display: none; }
 #notice {
   min-height: 1.4em;
   margin-top: 0.65rem;
@@ -277,13 +338,14 @@ progress::-moz-progress-bar {
 .foe progress::-moz-progress-bar {
   background: #de9783;
 }
-#balance {
-  height: 3px;
-  width: 66%;
+#balance, #foeBalance, #stamina {
+  height: 4px;
 }
-#balance::-webkit-progress-value {
-  background: #e8ca89;
-}
+#balance::-webkit-progress-value, #foeBalance::-webkit-progress-value { background: #e8ca89; }
+#balance::-moz-progress-bar, #foeBalance::-moz-progress-bar { background: #e8ca89; }
+#stamina::-webkit-progress-value { background: #8fcddd; }
+#stamina::-moz-progress-bar { background: #8fcddd; }
+#opponentKit { font-weight: 500; color: #ece3c9; }
 #round {
   font-weight: 600;
   text-align: center;
@@ -475,6 +537,10 @@ dd {
   .lead {
     margin: 0.6rem 0;
   }
+  #intro:not(:has(#lobby:not([hidden]))) .lead { display: none; }
+  #kit { margin: 0.65rem 0; }
+  #kit legend { display: none; }
+  .kit-options span { padding: 0.38rem 0; }
   .choices {
     gap: 5px;
   }
@@ -492,6 +558,13 @@ dd {
   #touch {
     bottom: 77px;
   }
+}
+@media (max-height: 410px) {
+  #intro h1 { font-size: 3rem; line-height: 1; }
+  #intro h1 br { display: none; }
+  #intro:has(#lobby:not([hidden])) h1 { display: none; }
+  #lobby h2 { margin: 0.25rem 0; }
+  #kit { margin: 0.45rem 0; }
 }
 .sensitivity {
   display: flex;
@@ -579,6 +652,15 @@ dd {
 .bench-actions button {
   flex: 1 1 auto;
 }
+.drills {
+  align-items: center;
+  border-top: 1px solid var(--rule);
+  padding-top: 0.6rem;
+}
+.drills span {
+  padding-right: 0.25rem;
+  color: var(--dim);
+}
 .bench button:disabled {
   cursor: default;
   opacity: 0.45;
@@ -653,13 +735,14 @@ dd {
   gap: 0.28rem;
   align-items: center;
 }
+.training #foeBalance,
+.training #opponentKit,
 .training #foeHp,
-.training #myHp,
-.training #balance {
+.training #myHp {
   display: none;
 }
 .training #yardPanel {
-  top: 65px;
+  top: 71px;
 }
 @media (max-width: 760px), (max-height: 540px) {
   .training #yardPanel {
@@ -679,6 +762,8 @@ dd {
   #yardPanel[data-state='done'] ~ #touch {
     display: none;
   }
+  #yardPanel[data-state='playing'] .drills,
+  #yardPanel[data-state='recording'] .drills,
   #yardPanel[data-state='recording'] .bench-kit,
   #yardPanel[data-state='recording'] .bench-actions button:not(#record),
   #yardPanel[data-state='recording'] #yardContact {
