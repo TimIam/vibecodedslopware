@@ -1539,6 +1539,11 @@ window.SLOPWARE = {
      "n": 1,
      "date": "2026-12-11T16:41:10-07:00",
      "note": "Run the pit box in retro 3D, lift each end on working jacks and replay practice stops at half speed"
+    },
+    {
+     "n": 2,
+     "date": "2026-12-11T17:56:24-07:00",
+     "note": "rig the crew, stage double stops, remaster five themes and redraw all six maps"
     }
    ]
   },
