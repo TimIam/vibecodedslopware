@@ -34,6 +34,8 @@
 // replaced). BOSS_CLIP maps an ability to its clip; BOSS_HIT says where in that clip the blow lands.
 
 import * as THREE from 'three';
+import { moonrise, style as artStyle } from './style3d.js';
+import { lightPortrait } from './woodcut.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PAL, coatRamp, bossKey } from '/the-endgame-is-me/js/art.js';
 import { sigilGlow, mouthAt } from '/the-endgame-is-me/js/world.js';
@@ -184,9 +186,10 @@ function hiddenParts(scene, look) {
 const COW_PATCH = '#46352a';   // (art.js COW_DARK's light end; COLOR_0 shades it down to near black)
 function coatTint(look) {
   if (look?.cow) return { fur: coatRamp(look)[4], fur_spot: look.fur ? coatRamp({ fur: look.fur })[4] : COW_PATCH };
-  // (the GLB keeps its own brown unless a coat was picked; the coat's light end is the base, which COLOR_0 shades)
+  // Custom coats take precedence over the print's vermilion.
   if (look?.fur) { const c = coatRamp(look)[4]; return { fur: c, fur_spot: c }; }
-  return null;
+  if (!moonrise) return null;
+  return { fur: '#ff562b', fur_spot: '#fdb849', skin: '#d97a50', nose: '#271627', horn: '#ffe3a1', claw: '#ffddb2' };
 }
 
 // What is known about one set of parts of one boss model, made once: the top of what shows in the bind pose on a
@@ -283,7 +286,7 @@ function buildBoss(look = {}, { outline = 0.3 } = {}) {
 }
 
 // what a view is keyed on: the 2D game's own key for a look (every part, the fur colour, cow skin)
-const lookKey = look => bossKey(look || {}) + (models.boss ? '|glb' : '|ph');
+const lookKey = look => artStyle + '|' + bossKey(look || {}) + (models.boss ? '|glb' : '|ph');
 
 const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _ax = new THREE.Vector3();
 // Leans a bone by `ang` about the boss's own sideways axis (positive: nose down), on top of what the clip gave it.
@@ -501,9 +504,10 @@ function portraitStage() {
     renderer.setClearColor(0x000000, 0);
     const scene = new THREE.Scene();
     // the game's light: warm key from the upper left, cool sky, a warm bounce from below
-    scene.add(new THREE.HemisphereLight(new THREE.Color('#cfe6f5'), new THREE.Color('#6f8f45'), 1.18));
-    const sun = new THREE.DirectionalLight(new THREE.Color('#fff0cc'), 2.72); sun.position.set(-60, 110, 70); scene.add(sun);
-    const fill = new THREE.DirectionalLight(new THREE.Color('#b8d4ff'), 0.45); fill.position.set(80, 40, -30); scene.add(fill);
+    const hemi = new THREE.HemisphereLight(); scene.add(hemi);
+    const sun = new THREE.DirectionalLight(); sun.position.set(-60, 110, 70); scene.add(sun);
+    const fill = new THREE.DirectionalLight();
+    lightPortrait(hemi, sun, fill); fill.position.set(80, 40, -30); scene.add(fill);
     const camera = new THREE.PerspectiveCamera(22, 1, 1, 2000);
     const turn = new THREE.Group(); scene.add(turn);
     stage = { canvas, renderer, scene, camera, turn, view: null, key: '', last: 0, w: 0, h: 0 };

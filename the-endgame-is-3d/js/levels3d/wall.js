@@ -1,3 +1,4 @@
+import { ashSky } from '../ash3d.js';
 // The Endgame is 3D, Level 5: The City Wall. The outskirts under a great round city: the wall along the north with the
 // city's roofs behind it, the moat, the muddy bank, the trodden town ground with its cobbled high street, the two paved
 // lanes up to the bridges, the houses' paths, and the fringe of meadow and ploughed plots along the south.
@@ -20,6 +21,7 @@
 //                 leave g.props); every other kind resolves by its name (see docs/level-wall.md)
 // Interface: docs/engine-core.md, docs/engine-world.md.
 
+import { style } from '../style3d.js';
 import * as THREE from 'three';
 import { hash } from '/the-endgame-is-me/js/art.js';
 import { MEADOW_COLS, MEADOW_HEAD, MEADOW_GLSL } from './generic.js';
@@ -57,19 +59,11 @@ function vnoise(x, y, s, salt) {
 // ------------------------------------------------------------------------------------------------ the ground
 
 // colours of the town's ground (uWC in the shader)
-const WC = [
-  '#8d7852', '#a58f66', '#bda67a',   // 0-2 trodden yard: dark, mid, sunlit
-  '#6c6455',                         // 3 grime
-  '#8c8677', '#b2ab98', '#625c50',   // 4-6 setts: two tones, the joints
-  '#d0c9b3',                         // 7 kerb stones
-  '#6b5033', '#98744a',              // 8-9 ploughed soil: furrow, ridge
-  '#65543a',                         // 10 bank mud
-  '#2b4047',                         // 11 moat bed
-  '#5d564a',                         // 12 the city's streets
-  '#cfb260',                         // 13 wheat
-  '#7fa3b0',                         // 14 puddle
-  '#dcc478',                         // 15 straw
-];
+const WC = {
+  storybook: ['#8d7852', '#a58f66', '#bda67a', '#6c6455', '#8c8677', '#b2ab98', '#625c50', '#d0c9b3', '#6b5033', '#98744a', '#65543a', '#2b4047', '#5d564a', '#cfb260', '#7fa3b0', '#dcc478'],
+  moonrise: ['#593542', '#794648', '#a36854', '#39253a', '#445775', '#71809a', '#202038', '#9a99ae', '#471f2e', '#8b483a', '#4b2f37', '#13253c', '#2e2743', '#d76c31', '#538ea3', '#e4953b'],
+  ashen: ['#4d3333', '#664846', '#934f39', '#412733', '#525361', '#6a6566', '#292932', '#857978', '#4a1d28', '#703837', '#3d2729', '#2d2533', '#4b2828', '#db4b1b', '#644655', '#f49b3f'],
+};
 
 const GROUND_HEAD = /* glsl */`
 uniform sampler2D uMask; uniform vec3 uWC[16]; uniform vec4 uPlots[3]; uniform vec3 uFar;
@@ -611,29 +605,39 @@ function hidesSomeone(p, g) {
   return 1;
 }
 
+const lighting = {
+  ashen: { ...ashSky, fog: '#4c3641' },
+  storybook: {
+    background: '#e8dcc0', fog: '#e4d6b6', sky: ['#78aad2', '#b4cfdc', '#f4e5c0'],
+    hemi: ['#dfe8ee', '#8c8458', 1.14], sun: ['#ffe9bd', 2.7], fill: ['#b9cdf0', 0.42],
+    beyond: '#33513a', hills: true, clouds: true, cloudShadows: 0.8,
+    dust: ['#8d8168', '#b8a985', '#ded0aa'], foot: '#d8c9a2', clod: '#6f5f44', crack: ['#4a4234', '#7a6e58'],
+    leaves: ['#cfc4a6', '#9a917c', '#d8bf74', '#b9ad92'], grit: true,
+  },
+  moonrise: {
+    fog: '#293959', hemi: ['#89c6ff', '#553257', 0.92], sun: ['#ffecd0', 2.84], fill: ['#8bbaff', .54],
+    beyond: '#121d33', hills: true, clouds: false, cloudShadows: 0.8,
+    dust: ['#8d8168', '#b8a985', '#ded0aa'], foot: '#d8c9a2', clod: '#6f5f44', crack: ['#4a4234', '#7a6e58'],
+    leaves: ['#5f6989', '#98a5bd', '#c08858', '#f7d194'], grit: true,
+  },
+};
+
 export default {
   id: 'wall',
   // (env_farms: the hens' rigid and dead models, the hay, wheat and scarecrow of the far fields; the trees are env.glb)
   assets: ['env_wall.glb', 'critter_evil_cow.glb', 'critter_chicken.glb', 'env_farms.glb'],
   chunk: 642,
-  // a warm late afternoon over limestone: long light from the north-west, a honey haze over the roofs
-  palette: {
-    background: '#e8dcc0', fog: '#e4d6b6', sky: ['#78aad2', '#b4cfdc', '#f4e5c0'],
-    hemi: ['#dfe8ee', '#8c8458', 1.14], sun: ['#ffe9bd', 2.7], fill: ['#b9cdf0', 0.42],
-    beyond: '#33513a', hills: true, clouds: true, cloudShadows: 0.8,
-    // effects (fx3d levelPal): limestone dust, chips of stone and straw for the Roar and the Stomp
-    dust: ['#8d8168', '#b8a985', '#ded0aa'], foot: '#d8c9a2', clod: '#6f5f44', crack: ['#4a4234', '#7a6e58'],
-    leaves: ['#cfc4a6', '#9a917c', '#d8bf74', '#b9ad92'], grit: true,
-  },
+  // Pale stone and slate roofs in moonlight.
+  get palette() { return lighting[style]; },
   cacheKey: m => 'wall:' + (m.key ?? ''),
 
   ground(m, ctx) {
     const mat = ctx.toon({ color: col('#ffffff') });
     return ctx.patchWorld(mat, {
-      key: 'ground-wall',
+      key: 'ground-wall', ground: true,
       uniforms: {
         uMask: { value: buildMask(m, ctx) }, uSeed: { value: ((m.key ?? 0) % 1000) / 37 },
-        uGC: { value: MEADOW_COLS.map(c => col(c)) }, uWC: { value: WC.map(c => col(c)) },
+        uGC: { value: MEADOW_COLS[style].map(c => col(c)) }, uWC: { value: WC[style].map(c => col(c)) },
         uPlots: { value: PLOTS.map(([x, y, w, h]) => new THREE.Vector4(x + w / 2, y + h / 2, w / 2, h / 2)) },
         uFar: { value: col('#33513a') },
       },

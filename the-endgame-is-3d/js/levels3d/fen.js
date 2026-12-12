@@ -5,6 +5,7 @@
 // round the boss, will-o'-the-wisps, mist, the Suicide Steers, the Minotaur, the blasts and their flooding craters.
 // docs/level-fen.md is the manual.
 
+import { style } from '../style3d.js';
 import * as THREE from 'three';
 import { hash } from '/the-endgame-is-me/js/art.js';
 
@@ -383,8 +384,16 @@ function minoSync(c, g, api, dt, t) {
 
 // ------------------------------------------------------------------------------------------------ the module
 
-const LAND = ['#232c1a', '#33421f', '#465a28', '#5f7634'];       // peat-dark moss up to pale sedge
-const WATER = ['#0c2831', '#143c47', '#1f5560', '#33777c'];      // deep to shallow
+const LAND = {
+  storybook: ['#232c1a', '#33421f', '#465a28', '#5f7634'],
+  moonrise: ['#13122a', '#262644', '#37455c', '#667c6d'],
+  ashen: ['#211926', '#41283a', '#653142', '#935748'],
+};       // peat-dark moss up to pale sedge
+const WATER = {
+  storybook: ['#0c2831', '#143c47', '#1f5560', '#33777c'],
+  moonrise: ['#091635', '#112952', '#125769', '#278f86'],
+  ashen: ['#140f21', '#351d38', '#7b2230', '#c04729'],
+};      // deep to shallow
 const N_WISP = 40;
 
 export default {
@@ -418,7 +427,7 @@ export default {
       key: 'fen',
       uniforms: {
         uMask: { value: mask }, uSeed: { value: ((m.seed || 0) % 1000) / 37 },
-        uLand: { value: LAND.map(col) }, uWat: { value: WATER.map(col) },
+        uLand: { value: LAND[style].map(col) }, uWat: { value: WATER[style].map(col) },
         uMud: { value: col('#2e2417') }, uPeat: { value: col('#15120c') }, uGlint: { value: col('#a9e6e0') },
       },
       fragmentHead: /* glsl */`uniform sampler2D uMask; uniform float uSeed; uniform vec3 uLand[4]; uniform vec3 uWat[4];

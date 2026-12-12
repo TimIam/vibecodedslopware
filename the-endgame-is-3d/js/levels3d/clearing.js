@@ -1,7 +1,8 @@
+import { ashSky, shrineLight } from '../ash3d.js';
 // The Endgame is 3D, Level 1: The Clearing. The henge round the leash, the ring of trees and the forest beyond, the
-// meadow with its worn path, the camera that always shows the whole henge, and the title's low wide shot. Moved here
-// from render3d.js with nothing changed in the picture. (The interface is in docs/engine-core.md.)
+// gilded path, the fireflies and the camera that keeps the whole henge in frame.
 
+import { style, ashen, moonrise, onStyleChange } from '../style3d.js';
 import * as THREE from 'three';
 import { hash } from '/the-endgame-is-me/js/art.js';
 import { W, H, LEASH } from '/the-endgame-is-me/js/world.js';
@@ -29,9 +30,13 @@ export function leashRing(m, leash, step) {
 // the henge stones' outline (as the characters' inverted hull, but drawn per instance) and the soft contact shadow
 // under each one
 let stoneOl = null, footM = null, footG = null;
+onStyleChange(() => {
+  if (stoneOl) stoneOl.color.set((moonrise || ashen) ? '#0a0c23' : '#2d3a2e');
+  if (footM) footM.color.set(moonrise ? '#0a0b21' : '#24361f');
+});
 function stoneOutline() {
   if (stoneOl) return stoneOl;
-  stoneOl = new THREE.MeshBasicMaterial({ color: col('#2d3a2e'), side: THREE.BackSide });
+  stoneOl = new THREE.MeshBasicMaterial({ color: col((moonrise || ashen) ? '#0a0c23' : '#2d3a2e'), side: THREE.BackSide });
   stoneOl.customProgramCacheKey = () => 'eg-stone-outline';
   stoneOl.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
 transformed += normalize(normal) * 0.14;`); };
@@ -43,7 +48,7 @@ function footMat() {
   const x = c.getContext('2d'), gr = x.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
   gr.addColorStop(0, 'rgba(255,255,255,0.85)'); gr.addColorStop(0.45, 'rgba(255,255,255,0.5)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
   x.fillStyle = gr; x.fillRect(0, 0, n, n);
-  footM = new THREE.MeshBasicMaterial({ color: col('#24361f'), map: new THREE.CanvasTexture(c), transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+  footM = new THREE.MeshBasicMaterial({ color: col(moonrise ? '#0a0b21' : '#24361f'), map: new THREE.CanvasTexture(c), transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
   return footM;
 }
 
@@ -102,19 +107,26 @@ function fitCamera(m, aspect, fov, out) {
 
 // ------------------------------------------------------------------------------------------------ the module
 
+const lighting = {
+  ashen: { ...ashSky, fog: '#543734' },
+  storybook: { beyond: MEADOW_COLS.storybook[8] },
+  moonrise: { beyond: MEADOW_COLS.moonrise[8], leaves: ['#ff6f32', '#b6292c', '#e99c44', '#592737', '#f64924'] },
+};
+
 export default {
   id: 'clearing',
   assets: [],                       // (env.glb is shared: it loads at boot)
   chunk: 4096,
-  palette: { beyond: MEADOW_COLS[8] },
+  get palette() { return lighting[style]; },
 
   ground(m, ctx) {
     return {
       key: 'clearing',
+      light: shrineLight,
       uniforms: {
         uA: { value: new THREE.Vector2(m.A?.x ?? 92, m.A?.y ?? 98) }, uB: { value: new THREE.Vector2(m.B?.x ?? 228, m.B?.y ?? 98) },
         uPath: { value: m.mode === 'patrol' && !m.plain ? 1 : 0 }, uSeed: { value: (m.seed % 1000) / 37 },
-        uGC: { value: MEADOW_COLS.map(c => col(c)) },
+        uGC: { value: MEADOW_COLS[style].map(c => col(c)) },
       },
       fragmentHead: /* glsl */`
       uniform vec2 uA; uniform vec2 uB; uniform float uPath; uniform float uSeed; uniform vec3 uGC[12];
@@ -125,7 +137,7 @@ export default {
       c = mix(uGC[1], uGC[2], 0.6 + 0.4 * smoothstep(0.22, 0.5, n));
       c = mix(c, uGC[3], smoothstep(0.55, 0.8, n) * 0.55);
       c = mix(c, uGC[0], smoothstep(0.24, 0.1, n) * 0.25);
-      c = mix(c, vec3(1.0, 0.9, 0.67), smoothstep(0.45, 0.75, n) * 0.07);
+      c = mix(c, (uMoonrise ? vec3(0.07, 0.34, 0.36) : vec3(1.0, 0.9, 0.67)), smoothstep(0.45, 0.75, n) * 0.07);
       // the big light-and-shade rhythm of a painted meadow: broad warm, sunlit yellow-green pools against cooler,
       // deeper greens drifting toward forest shadow, about ±12% in value over ~100 px
       float big = eg_fbm(p / 105.0 + uSeed * 0.37 + 21.0);
@@ -156,6 +168,24 @@ export default {
       float speck = smoothstep(0.55, 0.7, eg_noise(p * 0.8 + 3.0)) * (1.0 - smoothstep(w, w + 2.0, d));
       c = mix(c, uGC[4], speck * 0.6);
       c = mix(c, dirt, onPath);
+      // A double line of gilt follows the worn lane. A second pair of
+      // weathered incisions links the boundary stones exactly at the leash.
+      if (uMoonrise && uPath > 0.5) {
+        float edge = 1.0 - smoothstep(.08, .48, abs(d - w + .72));
+        c += vec3(.84,.41,.08) * edge * (.26 + .74 * st);
+        float along = abs(p.x - .5 * (uA.x + uB.x));
+        float beat = abs(fract(along / 9. + .5) - .5) * 9.;
+        float dash = 1. - smoothstep(.14, .38, abs(beat + 1.6 * abs(p.y - uA.y) - 1.35));
+        c += vec3(.36,.23,.06) * dash * (1. - smoothstep(54.,61.,along));
+        float border = abs(tl - 60.);
+        float keyline = 1. - smoothstep(.04, .42, abs(border - 1.4));
+        c *= 1. - .39 * (1. - smoothstep(1.3, 2.4, border));
+        c += vec3(.083,.22,.20) * keyline * (.33 + st * .52);
+        // Gold leaf halos cut into the earth at the two end stones.
+        float radius = min(distance(p, uA), distance(p, uB));
+        float ring = 1. - smoothstep(.10, .5, abs(abs(radius - 9.) - 1.));
+        c += vec3(.85,.42,.085) * (ring * .76 + .22 * (1. - smoothstep(6.,14.,radius)));
+      }
       // wildflowers, never on the path: gathered in a few drifts (a slow noise picks where), so most of the meadow is
       // clear grass; each bloom a soft round dab of pale yellow, cream or soft pink, darker at its rim
       float drift = smoothstep(0.7, 0.86, eg_noise(p / 26.0 + uSeed * 1.7 + 5.0));
@@ -199,8 +229,8 @@ export default {
       group: 'henge', outline: stoneOutline(),
       material: src => {
         const mt = ctx.cloneMat(src), stone = /stone|lichen/.test(mt.name || '');
-        if (stone && mt.color) mt.color.lerp(col('#e6dcc0'), 0.35);
-        mt.userData.henge0 = mt.emissive ? mt.emissive.clone().add(col(stone ? '#2a2418' : '#000000')) : null;
+        if (stone && mt.color) mt.color.lerp(col(ashen ? '#772d1c' : moonrise ? '#69b5bd' : '#e6dcc0'), 0.35);
+        mt.userData.henge0 = mt.emissive ? mt.emissive.clone().add(col(stone ? (moonrise ? '#123244' : '#2a2418') : '#000000')) : null;
         return mt;
       },
     };
@@ -217,7 +247,13 @@ export default {
       ctx.add(foot);
     }
     // trees just outside the stones, where 2D has room for them (pine and oak, 2:1)
-    const tree = (name, t) => ctx.place(name, t);
+    const tree = (name, t) => {
+      if (ashen && /^(flowers|grass_tuft|bush)/.test(name)) {
+        if (hash(t.x,t.y) < .57) return;
+        t = { ...t, s: (t.s || 1) * .68 };
+      }
+      ctx.place(name, t);
+    };
     let k = 0;
     for (const p of leashRing(m, 74, 15)) {
       const out = 4 + hash(k, 9) * 8, x = p.x + p.nx * out, y = p.y + p.ny * out;
@@ -278,16 +314,47 @@ export default {
     for (const name in far) far[name].forEach((t, i) => { if (i % 2 === 0) ctx.place(name, t, { shadows: false }); });
   },
 
+  // Fireflies above the standing stones. Use the existing additive batch.
+  over(g, ctx) {
+    if ((!moonrise && !ashen) || !ctx.glow || g.map.plain || g.map.mode !== 'patrol') return;
+    const t = ctx.clock;
+    if (ashen) {
+      for (const {x,y} of [g.map.A,g.map.B]) {
+        const beat = .68 + .13*Math.sin(t*7+x);
+        ctx.glow.add(x,5,y,'#ff410a',beat,28);
+        ctx.glow.add(x,5,y,'#ffb332',beat,11);
+      }
+      const sparks = ctx.state.sparks ||= leashRing(g.map, LEASH, 9);
+      sparks.forEach(({x,y},i) => {
+        const age = (hash(i,19)+t*.29)%1;
+        ctx.glow.add(x,3,y,'#ff4b08',.19+.13*hash(i,4),11);
+        ctx.glow.add(x+age*4,4+age*12,y,'#ffa31e',1-age,1.25);
+      });
+      return;
+    }
+    const motes = ctx.state.motes ||= leashRing(g.map, LEASH, 8);
+    motes.forEach(({ x, y, nx, ny }, i) => {
+      const phase = hash(i, 31) * 30;
+      const pulse = Math.max(0, Math.sin(phase + t * (.65 + hash(i, 24))));
+      if (pulse < .18) return;
+      const offset = hash(i, 45) * 38 - 19 + Math.sin(t * .37 + phase) * 4;
+      const h = 5 + 3 * Math.sin(t * .71 + phase) + hash(i, 29) * 7;
+      ctx.glow.add(x + nx * offset, h, y + ny * offset, '#ff9134', .27 * pulse, 5.5);
+      ctx.glow.add(x + nx * offset, h, y + ny * offset, '#ffe6a0', pulse, 1.7);
+    });
+  },
+
   // swaying tufts over the field and a little past it, kept off the path and the two rocks
   grass(m, ctx) {
     if (m.mode !== 'patrol' || m.plain) { ctx.scatterGrass(() => 1); return; }
     const { A, B } = m;
-    const n = ctx.quality === 'low' ? 1400 : 2800;
+    const n = ashen ? 260 : ctx.quality === 'low' ? 1400 : 2800;
     let gs = 7 + m.n * 101, made = 0;
     const gr = () => (gs = (gs * 16807) % 2147483647) / 2147483647;
     for (let i = 0; i < n * 3 && made < n; i++) {
       const x = -30 + gr() * (W + 60), y = -10 + gr() * (H + 20);
       const d = m.df ? m.df[clamp(Math.round(y), 0, H - 1) * W + clamp(Math.round(x), 0, W - 1)] : 99;
+      if (ashen && d < 45) continue;
       if (d < 9 && x > 0 && x < W && y > 0 && y < H) continue;
       if (Math.hypot(x - A.x, y - A.y) < 8 || Math.hypot(x - B.x, y - B.y) < 8) continue;
       ctx.tuft({ x, y, rot: gr() * TAU, s: 0.7 + gr() * 0.7 });

@@ -1,9 +1,11 @@
+import { ashSky } from '../ash3d.js';
 // The Endgame is 3D, Level 7: THE CASTLE. The 2D level (the-endgame-is-me/js/levels/castle.js) rebuilt from the same
 // state: the curtain wall and the keep as 220 blocks whose sides are chosen by the same edge rule as the 2D sprites,
 // the ten towers, the gate, the keep tower on its drum of sixteen wedges, the yard (the city set), the moat and its
 // drawbridge, the road, and what falls: topples, heaps, ruins, rubble in the moat. Everything is read from g.props,
 // g.cs, g.ruins and g.water every frame; nothing is written to g. See docs/level-castle.md.
 
+import { style } from '../style3d.js';
 import * as THREE from 'three';
 import { hash } from '/the-endgame-is-me/js/art.js';
 import { MEADOW_HEAD, MEADOW_GLSL } from './generic.js';
@@ -343,9 +345,21 @@ function drawTopple(t, g, api) {
 
 // the meadow outside the walls (a touch deeper and cooler than Level 1's, so the warm stone stands off it), earth,
 // forest shadow, flowers
-const GRASS = ['#476f2c', '#5d8a3c', '#77a85f', '#9cc057', '#806442', '#a07c52', '#bd9a66', '#d2b680', '#34503a', '#f1e6c4', '#efe09a', '#e9b9c4'];
-const FLAGS = ['#6f6a5e', '#9a9484', '#aea792', '#c2b9a0'];      // mortar-dark, slabs dark → sunlit
-const COBBLE = ['#5c564b', '#857d6c', '#9b917c', '#b1a68d'];
+const GRASS = {
+  storybook: ['#476f2c', '#5d8a3c', '#77a85f', '#9cc057', '#806442', '#a07c52', '#bd9a66', '#d2b680', '#34503a', '#f1e6c4', '#efe09a', '#e9b9c4'],
+  moonrise: ['#111932', '#183350', '#245669', '#43867e', '#773635', '#a7482f', '#d88a41', '#ffd772', '#131f34', '#ffd082', '#ffaf3a', '#f66736'],
+  ashen: ['#2b2934', '#423c42', '#645959', '#82756a', '#382327', '#8e5334', '#ab8052', '#f8bb71', '#25212a', '#ffcda2', '#fb9134', '#c74229'],
+};
+const FLAGS = {
+  storybook: ['#6f6a5e', '#9a9484', '#aea792', '#c2b9a0'],
+  moonrise: ['#242239', '#475876', '#61708a', '#8995a3'],
+  ashen: ['#322832', '#595357', '#7f756c', '#a9917a'],
+};      // mortar-dark, slabs dark → sunlit
+const COBBLE = {
+  storybook: ['#5c564b', '#857d6c', '#9b917c', '#b1a68d'],
+  moonrise: ['#1b182f', '#364260', '#465878', '#66758a'],
+  ashen: ['#1d1921', '#403d48', '#594e58', '#796b67'],
+};
 const WATER = { shallow: '#5c9aa8', deep: '#2d6079', foam: '#e2f2ee' };
 
 const GROUND_HEAD = /* glsl */`
@@ -462,20 +476,30 @@ function grassy(x, y) {
 
 // ------------------------------------------------------------------------------------------------ the module
 
+const lighting = {
+  ashen: { ...ashSky, fog: '#642622' },
+  storybook: {
+    background: '#e9dfc9', fog: '#e6dcc4', sky: ['#6f9fcb', '#b4cfdc', '#f4e7c6'],
+    hemi: ['#dbe6f2', '#8f8b66', 1.14], sun: ['#ffe4b4', 2.8], fill: ['#b6c6ee', 0.44],
+    beyond: GRASS.storybook[8], hills: true, clouds: true, cloudShadows: 0.85,
+    dust: ['#7c766a', '#aaa291', '#d3cab6'], foot: '#ded6c4', clod: '#5c574c', crack: ['#33302a', '#57524a'],
+    leaves: ['#8a8574', '#aeac9b', '#6b6c63', '#d2cfbd'], grit: true,
+  },
+  moonrise: {
+    fog: '#283157', hemi: ['#98c9ff','#573555', .96], sun: ['#ffe1b2', 2.81], fill: ['#8bbaff', .54],
+    beyond: GRASS.moonrise[8], hills: true, clouds: false, cloudShadows: 0.85,
+    dust: ['#7c766a', '#aaa291', '#d3cab6'], foot: '#ded6c4', clod: '#5c574c', crack: ['#33302a', '#57524a'],
+    leaves: ['#54617d', '#94a7c2', '#897998', '#eed29f'], grit: true,
+  },
+};
+
 export default {
   id: 'castle',
   assets: ['env_castle.glb', 'env_city.glb', 'env_forest.glb', 'critter_city_folk.glb', 'critter_rat.glb'],
   // (one chunk: the scenery is a few hundred instances of a dozen models, and every chunk costs each batch again)
   chunk: 1000,
-  // late afternoon on warm stone: a low golden sun, a soft hazy horizon, cool shade
-  palette: {
-    background: '#e9dfc9', fog: '#e6dcc4', sky: ['#6f9fcb', '#b4cfdc', '#f4e7c6'],
-    hemi: ['#dbe6f2', '#8f8b66', 1.14], sun: ['#ffe4b4', 2.8], fill: ['#b6c6ee', 0.44],
-    beyond: GRASS[8], hills: true, clouds: true, cloudShadows: 0.85,
-    // effects: stone dust and chips (fx3d's own castle set, a little warmer)
-    dust: ['#7c766a', '#aaa291', '#d3cab6'], foot: '#ded6c4', clod: '#5c574c', crack: ['#33302a', '#57524a'],
-    leaves: ['#8a8574', '#aeac9b', '#6b6c63', '#d2cfbd'], grit: true,
-  },
+  // Pale battlements against an indigo horizon.
+  get palette() { return lighting[style]; },
   // the scenery is the same for every game on this level (what differs is drawn from g every frame)
   cacheKey: () => 'castle',
 
@@ -484,8 +508,8 @@ export default {
     return {
       key: 'castle-3',
       uniforms: {
-        uSeed: { value: 3.3 }, uGC: { value: GRASS.map(c3) },
-        uFlag: { value: FLAGS.map(c3) }, uCob: { value: COBBLE.map(c3) },
+        uSeed: { value: 3.3 }, uGC: { value: GRASS[style].map(c3) },
+        uFlag: { value: FLAGS[style].map(c3) }, uCob: { value: COBBLE[style].map(c3) },
         uWat: { value: [c3(WATER.shallow), c3(WATER.deep), c3(WATER.foam)] },
       },
       fragmentHead: MEADOW_HEAD + GROUND_HEAD,

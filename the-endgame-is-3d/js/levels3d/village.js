@@ -1,3 +1,4 @@
+import { ashSky } from '../ash3d.js';
 // The Endgame is 3D, Level 4: The Villages. A dirt road through five crossroads villages: cobbled squares with a
 // well, thatched cottages, an inn, market stalls, cabbage gardens, carts and loose horses that bolt, villagers who
 // run with their arms in the air. Everything that the rules know (props, critters) is drawn by world3d.js from
@@ -6,6 +7,7 @@
 // hedges, woods), the chimney smoke, and the three critters whose looks vary per seed (villager, cart, horse).
 // What it is in 2D: docs/survey/level-village.md. What it does and how to test it: docs/level-village.md.
 
+import { style } from '../style3d.js';
 import * as THREE from 'three';
 import { hash } from '/the-endgame-is-me/js/art.js';
 import { MEADOW_HEAD, MEADOW_GLSL } from './generic.js';
@@ -29,7 +31,16 @@ const lane = (cx, y) => cx + Math.sin(y / 23 + cx) * 3;
 const FIELD_X0 = -70, FIELD_W = 124, FIELD_N = 16, FIELD_Y0 = -62, FIELD_Y1 = -15;
 
 // the meadow's colours here: a hay-meadow green, a touch warmer than the Clearing's (indices as generic.js)
-const VILLAGE_COLS = ['#4d742f', '#66903f', '#82b062', '#aec95a', '#8a6a44', '#a88456', '#c4a06a', '#d8bb84', '#3f6638', '#efe2bc', '#ece3a6', '#eab6be'];
+const YARD_COLS = {
+  storybook: ['#b39466', '#d6bd8c', '#8c7250', '#b9b070', '#8a8272', '#6e675a', '#6a4c2e', '#4a3420', '#d3b458', '#a5a08e', '#a98f5e', '#567a36'],
+  moonrise: ['#9f5441', '#d3924f', '#60353d', '#937451', '#525270', '#31314b', '#5a323f', '#281d35', '#e99349', '#696483', '#a05845', '#235966'],
+  ashen: ['#a7522e', '#a2714b', '#563738', '#7c5a45', '#5a4a4d', '#352c37', '#663334', '#271d24', '#e67633', '#584650', '#784543', '#393037'],
+};
+const VILLAGE_COLS = {
+  storybook: ['#4d742f', '#66903f', '#82b062', '#aec95a', '#8a6a44', '#a88456', '#c4a06a', '#d8bb84', '#3f6638', '#efe2bc', '#ece3a6', '#eab6be'],
+  moonrise: ['#111d36', '#173b54', '#265e76', '#459384', '#642c37', '#9c523b', '#db893d', '#ffc567', '#111f32', '#ffe299', '#ffb44e', '#ff5939'],
+  ashen: ['#2b2934', '#423c42', '#645959', '#82756a', '#382327', '#8e5334', '#ab8052', '#f8bb71', '#25212a', '#ffcda2', '#fb9134', '#c74229'],
+};
 
 // how near a point is to a road (negative: on it). The main road is 13 wide, a lane 11.
 function roadEdge(x, y) {
@@ -361,21 +372,31 @@ function roofFire(g, ctx, t) {
 
 // ------------------------------------------------------------------------------------------------ the module
 
+const lighting = {
+  ashen: { ...ashSky, fog: '#673325' },
+  storybook: {
+    background: '#dbe6dc', fog: '#e2e8d2', sky: ['#6ea8d8', '#a8cde0', '#f3ecd2'],
+    hemi: ['#d4e6f2', '#7c9450', 1.16], sun: ['#ffecc4', 2.78], fill: ['#bcd2f4', 0.42],
+    beyond: VILLAGE_COLS.storybook[8],
+    dust: ['#8c7858', '#bfa57a', '#e0cba0'], foot: '#eadfc4', clod: '#6a5238', crack: ['#42321f', '#665038'],
+    leaves: ['#a7c957', '#7fb069', '#d8bb6a', '#e8d8a0', '#4f772d', '#c8a064'],
+  },
+  moonrise: {
+    fog: '#303256', hemi: ['#89c6ff', '#553257', 0.92], sun: ['#ffe1b0', 2.8], fill: ['#8bbaff', .54],
+    beyond: VILLAGE_COLS.moonrise[8],
+    dust: ['#8c7858', '#bfa57a', '#e0cba0'], foot: '#eadfc4', clod: '#6a5238', crack: ['#42321f', '#665038'],
+    leaves: ['#d53d31', '#f47827', '#983347', '#ffc865', '#ad412b'],
+  },
+};
+
 export default {
   id: 'village',
   // (env_farms: cabbage, fence, hay and the field rows; env_forest: the fourth tree looks, the fallen and burnt
   // trees, the cheap far trees. env.glb, horse.glb and the heroes load at boot)
   assets: ['env_village.glb', 'env_farms.glb', 'env_forest.glb', 'critter_villager.glb', 'critter_cart.glb', 'critter_chicken.glb'],
   chunk: 512,
-  // a warm, hazy afternoon in farm country: butter-coloured sun, soft blue shade, pale gold at the horizon
-  palette: {
-    background: '#dbe6dc', fog: '#e2e8d2', sky: ['#6ea8d8', '#a8cde0', '#f3ecd2'],
-    hemi: ['#d4e6f2', '#7c9450', 1.16], sun: ['#ffecc4', 2.78], fill: ['#bcd2f4', 0.42],
-    beyond: VILLAGE_COLS[8],
-    // road dust and straw for the stomps and roars (fx3d has a set for this level; these agree with the ground here)
-    dust: ['#8c7858', '#bfa57a', '#e0cba0'], foot: '#eadfc4', clod: '#6a5238', crack: ['#42321f', '#665038'],
-    leaves: ['#a7c957', '#7fb069', '#d8bb6a', '#e8d8a0', '#4f772d', '#c8a064'],
-  },
+  // The light of the fires stands out against the indigo haze.
+  get palette() { return lighting[style]; },
 
   ground(m, ctx) {
     const sq = m.squares || [], gd = m.gardens || [];
@@ -387,12 +408,12 @@ export default {
     return {
       key: 'village',
       uniforms: {
-        uSeed: { value: ((m.seed ?? 4) % 1000) / 37 }, uGC: { value: VILLAGE_COLS.map(col) },
+        uSeed: { value: ((m.seed ?? 4) % 1000) / 37 }, uGC: { value: VILLAGE_COLS[style].map(col) },
         uLane: { value: v4(5, i => new THREE.Vector2(VILLAGES[i], VILLAGES[i] % TAU)) },
         uSq: { value: v4(5, i => sq[i] ? new THREE.Vector4(sq[i].x, sq[i].y, sq[i].rx, sq[i].ry) : new THREE.Vector4(-9999, -9999, 1, 1)) },
         uGd: { value: v4(12, i => gd[i] ? new THREE.Vector4(gd[i].x0, gd[i].y0, gd[i].x1, gd[i].y1) : new THREE.Vector4(-9999, -9999, -9998, -9998)) },
         uYard: { value: yard },
-        uVC: { value: ['#b39466', '#d6bd8c', '#8c7250', '#b9b070', '#8a8272', '#6e675a', '#6a4c2e', '#4a3420', '#d3b458', '#a5a08e', '#a98f5e', '#567a36'].map(col) },
+        uVC: { value: YARD_COLS[style].map(col) },
       },
       fragmentHead: MEADOW_HEAD + /* glsl */`
       uniform vec2 uLane[5]; uniform vec4 uSq[5]; uniform vec4 uGd[12]; uniform sampler2D uYard; uniform vec3 uVC[12];

@@ -1,9 +1,11 @@
+import { ashSky } from '../ash3d.js';
 // The Endgame is 3D, Level 2: The Low Wood. A dim old wood that scrolls sideways: the forest floor with its two deer
 // trails (the 2D ground's own formula), sunlit glades wherever the rules left the trees out, the border wood that
 // closes the far side and both ends, ferns, mushrooms and litter underfoot, and how the three prop kinds (pine, oak,
 // bush) stand, fall and burn. Nothing here changes a rule: the trees are g.props, drawn by world3d from the specs
 // below. (The interface is in docs/engine-core.md; what this module does is in docs/level-forest.md.)
 
+import { style } from '../style3d.js';
 import * as THREE from 'three';
 import { hash } from '/the-endgame-is-me/js/art.js';
 import { kinds as RULES } from '/the-endgame-is-me/js/levels/forest.js';   // read only: burn times
@@ -18,8 +20,11 @@ const offTrail = (x, y) => Math.min(Math.abs(y - trailY(x, 0)), Math.abs(y - tra
 
 // ground colours: [0-3] the floor's four greens, [4] needle litter under the crowns, [5] moss, [6-7] glade grass,
 // [8-9] the trails, [10-13] fallen leaves, [14] a moss fleck (the 2D palette, lifted for the 3D light)
-const FLOOR = ['#243a25', '#2d4729', '#37562f', '#436536', '#54482d', '#568238', '#557f3d', '#739c4a', '#75603f', '#8e7752',
-  '#8a7140', '#a68a4c', '#6e5a34', '#b89c58', '#78a444'];
+const FLOOR = {
+  storybook: ['#243a25', '#2d4729', '#37562f', '#436536', '#54482d', '#568238', '#557f3d', '#739c4a', '#75603f', '#8e7752', '#8a7140', '#a68a4c', '#6e5a34', '#b89c58', '#78a444'],
+  moonrise: ['#0c172d', '#10213c', '#163451', '#1b5160', '#4b2438', '#296d6a', '#277278', '#479686', '#864335', '#c8793b', '#9a3334', '#f38744', '#9d5437', '#ffb552', '#57b297'],
+  ashen: ['#10151e', '#212433', '#3c3945', '#65535a', '#522924', '#465052', '#555056', '#866453', '#693b2c', '#ca8661', '#932217', '#c94d28', '#6f3942', '#d99c52', '#9d7741'],
+};
 
 // the openness mask: one texel every CELL px over the map; r = px to the nearest trunk / OPEN_MAX
 const CELL = 4, OPEN_MAX = 40;
@@ -150,19 +155,28 @@ function bakeGlades(g, ctx) {
 
 // ---------------------------------------------------------------------------------------------- the module
 
+const lighting = {
+  ashen: { ...ashSky, fog: '#37303c' },
+  storybook: {
+    background: '#3f5f4c', fog: '#5f8a76', sky: ['#4f8a9a', '#7fb0a4', '#b9d2b0'],
+    hemi: ['#b4d2c8', '#4a6a3a', 0.98], sun: ['#ffe4ac', 2.4], fill: ['#9cc6c8', 0.4],
+    beyond: '#1f3226', hills: true, clouds: true, cloudShadows: 0.75,
+    dust: ['#5e5440', '#8a7c5c', '#b8ab86'], foot: '#cfc5a4', clod: '#4e3a24', crack: ['#2c2218', '#4c3c28'],
+    leaves: ['#2e5a3a', '#4e7a32', '#6a8f3a', '#8a6a3a', '#c9a24a', '#3d5f2a', '#a7c957'],
+  },
+  moonrise: {
+    fog: '#193a53', hemi: ['#89c6ff', '#553257', 0.92], sun: ['#ffe6b2', 2.52], fill: ['#8bbaff', .54],
+    beyond: '#0d1e33', hills: true, clouds: false, cloudShadows: 0.75,
+    dust: ['#5e5440', '#8a7c5c', '#b8ab86'], foot: '#cfc5a4', clod: '#4e3a24', crack: ['#2c2218', '#4c3c28'],
+    leaves: ['#d53d31', '#f47827', '#983347', '#ffc865', '#ad412b'],
+  },
+};
+
 export default {
   id: 'forest',
   assets: ['env_forest.glb'],
   chunk: 512,
-  palette: {
-    // a dim, closed wood: cooler and lower light than the Clearing, a warm low sun through the gaps, green haze
-    background: '#3f5f4c', fog: '#5f8a76', sky: ['#4f8a9a', '#7fb0a4', '#b9d2b0'],
-    hemi: ['#b4d2c8', '#4a6a3a', 0.98], sun: ['#ffe4ac', 2.4], fill: ['#9cc6c8', 0.4],
-    beyond: '#1f3226', hills: true, clouds: true, cloudShadows: 0.75,
-    // effects (fx3d levelPal): dark leaf mould for dust, needles and leaves for what Roar and Stomp throw about
-    dust: ['#5e5440', '#8a7c5c', '#b8ab86'], foot: '#cfc5a4', clod: '#4e3a24', crack: ['#2c2218', '#4c3c28'],
-    leaves: ['#2e5a3a', '#4e7a32', '#6a8f3a', '#8a6a3a', '#c9a24a', '#3d5f2a', '#a7c957'],
-  },
+  get palette() { return lighting[style]; },
 
   ground(m, ctx) {
     const st = ctx.state;
@@ -173,7 +187,7 @@ export default {
     st.tex = ctx.mask(() => [9 / OPEN_MAX, 0, 0, 1], { cell: CELL });
     return {
       key: 'lowwood2',
-      uniforms: { uOpen: { value: st.tex }, uFC: { value: FLOOR.map(col) }, uSeed: { value: ((m.seed ?? 0) % 1000) / 37 } },
+      uniforms: { uOpen: { value: st.tex }, uFC: { value: FLOOR[style].map(col) }, uSeed: { value: ((m.seed ?? 0) % 1000) / 37 } },
       fragmentHead: /* glsl */`
       uniform sampler2D uOpen; uniform vec3 uFC[15]; uniform float uSeed;
       float lwTrail(float x, float k) { return 60.0 + k * 60.0 + sin(x / 70.0 + k * 2.1) * 18.0 + sin(x / 23.0) * 4.0; }`,
@@ -199,7 +213,7 @@ export default {
       // the glades: grass in the sun, warm
       vec3 glade = mix(uFC[6], uFC[7], smoothstep(0.3, 0.72, eg_fbm(p / 30.0 + 3.0 + uSeed)));
       c = mix(c, glade, open * 0.66);
-      c = mix(c, vec3(1.0, 0.92, 0.62), open * 0.08);
+      c = mix(c, (uMoonrise ? vec3(.06,.32,.37) : vec3(1.0, 0.92, 0.62)), open * 0.08);
       // soft painterly strokes
       float st = eg_noise(vec2(p.x * 0.09 + p.y * 0.05, p.y * 0.6 - p.x * 0.1));
       c *= 0.93 + st * 0.11;

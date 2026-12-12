@@ -20,6 +20,8 @@
 // they are only read through a stand-in object laid over them.
 
 import * as THREE from 'three';
+import { moonrise, style as artStyle } from './style3d.js';
+import { lightPortrait } from './woodcut.js';
 import { PAL } from '/the-endgame-is-me/js/art.js';
 import { CLASS, createGame, jumpToLevel } from '/the-endgame-is-me/js/world.js';
 import { KINDS, CRITTERS, addProp } from '/the-endgame-is-me/js/props.js';
@@ -103,16 +105,17 @@ function getStage() {
     canvas.addEventListener('webglcontextlost', () => { broken = true; stage = null; });
     const scene = new THREE.Scene();
     // the game's light (render3d.js PALETTE0), the sun brought round to the front left so faces and fronts are lit
-    scene.add(new THREE.HemisphereLight(new THREE.Color('#cfe6f5'), new THREE.Color('#6f8f45'), 1.18));
-    const sun = new THREE.DirectionalLight(new THREE.Color('#fff0cc'), 2.72);
+    const hemi = new THREE.HemisphereLight(); scene.add(hemi);
+    const sun = new THREE.DirectionalLight();
     sun.castShadow = true;
     sun.shadow.mapSize.set(1024, 1024);
     sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.25; sun.shadow.radius = 3;
     scene.add(sun, sun.target);
-    const fill = new THREE.DirectionalLight(new THREE.Color('#b8d4ff'), 0.45);
+    const fill = new THREE.DirectionalLight();
+    lightPortrait(hemi, sun, fill);
     scene.add(fill, fill.target);
-    // the meadow is the frame's flat green (painted on the 2D canvas); this only catches the thing's shadow
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ color: '#16260f', opacity: 0.34 }));
+    // the backdrop is the frame's flat blue (painted on the 2D canvas); this only catches the thing's shadow
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ color: '#080c21', opacity: 0.34 }));
     ground.receiveShadow = true;
     scene.add(ground);
     const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 4000);
@@ -375,11 +378,11 @@ function draw(S, n, turn) {
     aim();
     S.renderer.render(S.scene, cam);
   } finally { SHARED.uCloud.value = cloud; S.ground.visible = true; }
-  // onto the frame's meadow green
+  // onto the frame's blue backdrop
   const out = document.createElement('canvas');
   out.width = out.height = n;
   const c2 = out.getContext('2d');
-  c2.fillStyle = PAL.grass1; c2.fillRect(0, 0, n, n);
+  c2.fillStyle = artStyle === 'ashen' ? '#473135' : moonrise ? '#20435b' : PAL.grass1; c2.fillRect(0, 0, n, n);
   c2.drawImage(S.canvas, 0, 0, n, n);
   return out;
 }
@@ -390,7 +393,7 @@ const done = new Map();      // key → the finished picture (a canvas)
 const failed = new Map();    // key → the asset epoch it could not be shown at (tried again when more models land)
 let settled = false;
 levelsReady.then(() => { settled = true; });
-const keyOf = (spec, n) => `${spec.type}|${spec.cls ?? spec.kind ?? (spec.other ? 'B' : 'A')}|${n}`;
+const keyOf = (spec, n) => artStyle + '|' + `${spec.type}|${spec.cls ?? spec.kind ?? (spec.other ? 'B' : 'A')}|${n}`;
 const sizeOf = o => Math.max(72, Math.min(432, Math.round(o?.size || 72 * Math.min(3, Math.max(2, Math.ceil(globalThis.devicePixelRatio || 1))))));
 
 export function portraitReady(spec) { return settled && filesReady(filesOf(spec)); }

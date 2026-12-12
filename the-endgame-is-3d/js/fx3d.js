@@ -1558,8 +1558,8 @@ export function createFx(scene, helpers) {
     let L3 = null;
     try { L3 = level3dFor(m) || null; } catch { L3 = null; }
     // (per map, and again when the level's own module arrives: they are loaded as they are needed)
-    if (palFor === m && palMod === L3 && P) return P;
-    palFor = m; palMod = L3;
+    if (palFor === m && palMod === L3?.palette && P) return P;
+    palFor = m; palMod = L3?.palette;
     const base = LEVEL_FX[m?.level?.id] || LEVEL_FX.clearing;
     const lp = L3?.palette || null;
     const hexes = v => Array.isArray(v) ? v.filter(h => typeof h === 'string') : null;

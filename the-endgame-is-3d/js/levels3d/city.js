@@ -1,4 +1,5 @@
-// The Endgame is 3D, Level 6: INSIDE THE WALLS (`city`). A tall walled town at the golden end of the afternoon: warm
+import { ashSky } from '../ash3d.js';
+// The Endgame is 3D, Level 6: INSIDE THE WALLS (`city`). A tall walled town in moonlight, with
 // cobbled streets cut into bands by six sunken canals, a market square under the castle's outer wall at the north
 // end, the broken south wall where the boss came in, and green country over the side walls. The rules' map
 // (`g.map.canals / plazas / foots / front`) and the props it made are read as they are; nothing is re-rolled.
@@ -14,6 +15,7 @@
 //   over()      lamp and torch glow, the fountain's spout
 // docs/level-city.md has the tables.
 
+import { style } from '../style3d.js';
 import * as THREE from 'three';
 import { hash } from '/the-endgame-is-me/js/art.js';
 import { MEADOW_COLS, MEADOW_HEAD, MEADOW_GLSL } from './generic.js';
@@ -264,17 +266,11 @@ function drawSpout(g, ctx, t) {
 // ------------------------------------------------------------------------------------------------ the ground
 
 // cobbles, flags, plots, kerb, moss, the yard north of the wall, earth: the level's own paint box
-const GROUND_COLS = [
-  '#857c6d', '#958b79', '#a69b86',   // 0-2 cobbles: shade, body, sunlit
-  '#5e574b',                         // 3   the joints between them
-  '#a2987f', '#bcb096',              // 4-5 plaza flagstones
-  '#4d453a',                         // 6   a building's plot (what shows when it is gone)
-  '#b9b19b',                         // 7   the canal kerb
-  '#615a50',                         // 8   grime
-  '#e2bd86',                         // 9   where the evening sun pools
-  '#a98a5c',                         // 10  packed earth (the breach in the south wall, the road out)
-  '#7f8f56',                         // 11  moss in the joints
-];
+const GROUND_COLS = {
+  storybook: ['#857c6d', '#958b79', '#a69b86', '#5e574b', '#a2987f', '#bcb096', '#4d453a', '#b9b19b', '#615a50', '#e2bd86', '#a98a5c', '#7f8f56'],
+  moonrise: ['#384363', '#425479', '#546786', '#222139', '#665e77', '#877b86', '#201b32', '#959cb2', '#261e36', '#b5715c', '#995441', '#226168'],
+  ashen: ['#3b363f', '#514d53', '#645459', '#211d28', '#5d5051', '#947c72', '#271d27', '#9c8e84', '#301e2d', '#a97c5a', '#a04d41', '#45303d'],
+};
 
 const GROUND_HEAD = /* glsl */`
   ${MEADOW_HEAD}
@@ -483,6 +479,25 @@ function grass(m, ctx) {
 
 // ------------------------------------------------------------------------------------------------ the module
 
+const lighting = {
+  ashen: { ...ashSky, fog: '#5c3f39' },
+  storybook: {
+    background: '#e6d3bd', fog: '#e9d6c0', sky: ['#6f95c8', '#bfc9dc', '#f6dcb8'],
+    hemi: ['#cdd3ee', '#8a7a62', 1.02], sun: ['#ffd8a2', 2.55], fill: ['#b9b6f0', 0.42],
+    beyond: MEADOW_COLS.storybook[8],
+    cloudShadows: 0.7,
+    dust: ['#857c6c', '#b3a892', '#dcd2bd'], foot: '#e6dcc8', clod: '#5e574b', crack: ['#3a352e', '#5e574b'],
+    leaves: ['#8f8876', '#bdb39b', '#7a5a3a', '#d6d0bb', '#6f6a5f'], grit: true,
+  },
+  moonrise: {
+    fog: '#463255', hemi: ['#99bcff','#6b2e50', 1.02], sun: ['#ffdea4', 2.65], fill: ['#8bbaff', .54],
+    beyond: MEADOW_COLS.moonrise[8],
+    cloudShadows: 0.7,
+    dust: ['#857c6c', '#b3a892', '#dcd2bd'], foot: '#e6dcc8', clod: '#5e574b', crack: ['#3a352e', '#5e574b'],
+    leaves: ['#526482', '#8296b9', '#d99960', '#ecc492', '#564968'], grit: true,
+  },
+};
+
 export default {
   id: 'city',
   // one chunk for the whole map: with two (960) the middle third of the town drew both, 50 draw calls more than the
@@ -490,24 +505,15 @@ export default {
   chunk: 4096,
   // (env_farms.glb: the hens' rigid and dead models; env.glb with the trees loads at boot)
   assets: ['env_city.glb', 'critter_city_folk.glb', 'critter_rat.glb', 'critter_chicken.glb', 'env_farms.glb'],
-  palette: {
-    // late afternoon over the roofs: a low amber sun, lilac shade, a warm haze up the street
-    background: '#e6d3bd', fog: '#e9d6c0', sky: ['#6f95c8', '#bfc9dc', '#f6dcb8'],
-    hemi: ['#cdd3ee', '#8a7a62', 1.02], sun: ['#ffd8a2', 2.55], fill: ['#b9b6f0', 0.42],
-    beyond: MEADOW_COLS[8],
-    cloudShadows: 0.7,
-    // stone dust and chips (fx3d's own city set, a shade warmer to sit on these cobbles)
-    dust: ['#857c6c', '#b3a892', '#dcd2bd'], foot: '#e6dcc8', clod: '#5e574b', crack: ['#3a352e', '#5e574b'],
-    leaves: ['#8f8876', '#bdb39b', '#7a5a3a', '#d6d0bb', '#6f6a5f'], grit: true,
-  },
+  get palette() { return lighting[style]; },
 
   ground(m, ctx) {
     const T = ctx.THREE;
     return {
       key: 'city',
       uniforms: {
-        uSeed: { value: 3.7 }, uGC: { value: MEADOW_COLS.map(c => new T.Color(c)) },
-        uCC: { value: GROUND_COLS.map(c => new T.Color(c)) },
+        uSeed: { value: 3.7 }, uGC: { value: MEADOW_COLS[style].map(c => new T.Color(c)) },
+        uCC: { value: GROUND_COLS[style].map(c => new T.Color(c)) },
         uCanalY: { value: (m.canals || []).map(c => c.y0).concat(Array(6).fill(-9999)).slice(0, 6) },
         uCityMask: { value: cityMask(m, ctx) },
         uSouthWall: { value: m.southWall ? 1 : 0 },

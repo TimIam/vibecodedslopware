@@ -14,6 +14,9 @@
 // clip from the entity's state; asset agents can replace a hook (import { hooks } and assign) if their clips need it.
 
 import * as THREE from 'three';
+import { ashSky } from './ash3d.js';
+import { style as artStyle, moonrise, ashen } from './style3d.js';
+import { moonlight, daylight } from './woodcut.js';
 import { PAL, hash } from '/the-endgame-is-me/js/art.js';
 import { W, H, CLASS, zoneFace, beamEnd, destRock, pathNearest } from '/the-endgame-is-me/js/world.js';
 import { models, toon, patchWorld, addOutline, instantiate, instanceModel, SHARED, cloneMat, HERO_CLASSES, registry, loadFiles, filesReady } from './assets3d.js';
@@ -472,7 +475,7 @@ function sway(mat, height = 2.6) {
 }
 function grassGeo() {
   const blades = [];
-  const c0 = col('#3f6a2a'), c1 = col('#a7c957');
+  const c0 = col(ashen ? '#2d1d23' : moonrise ? '#112440' : '#3f6a2a'), c1 = col(ashen ? '#ac6846' : moonrise ? '#54aba3' : '#a7c957');
   for (let i = 0; i < 5; i++) {
     const a = i / 5 * TAU + 0.4, r = 0.35, h = 1.8 + (i % 3) * 0.5;
     const bx = Math.cos(a) * r, bz = Math.sin(a) * r, tx = bx + Math.cos(a) * 0.6, tz = bz + Math.sin(a) * 0.6;
@@ -638,10 +641,15 @@ function glowPoints(cap) {
 // ------------------------------------------------------------------------------------------------ the renderer
 
 // what a level's palette may set (js/levels3d/<id>.js `palette`); anything left out keeps the value here
-const PALETTE0 = {
+const DAY = {
   background: '#cfe0e6', fog: '#d6e6e0', sky: ['#6aa6d8', '#9ec9e2', '#e9f0e2'],
-  hemi: ['#cfe6f5', '#6f8f45', 1.18], sun: ['#fff0cc', 2.72], fill: ['#b8d4ff', 0.45],
+  ...daylight,
   beyond: '#2d4a3e', hills: true, clouds: true, cloudShadows: 1,
+};
+const NIGHT = {
+  background: '#102040', fog: '#284367', sky: ['#090f28', '#163560', '#df9064'],
+  ...moonlight,
+  beyond: '#0e1830', hills: true, clouds: false, cloudShadows: 1,
 };
 const PITCH = 52 * Math.PI / 180, FOV = 30;
 // where the 2D window must sit on the screen (NDC): under the HUD's top lines, over its ability bar
@@ -820,14 +828,14 @@ export function createRenderer3D(canvas, opts = {}) {
   const GRASS_BUILT = quality === 'low' ? 0.5 : 1;
 
   const scene = new THREE.Scene();
+  const PALETTE0 = ashen ? ashSky : moonrise ? NIGHT : DAY;
   scene.background = col(PALETTE0.background);
   scene.fog = new THREE.Fog(col(PALETTE0.fog), 380, 1500);
 
-  // warm key light from the upper left, cool sky fill, warm bounce from the meadow
-  // (a warm film-still key, and a little less sky fill, so sun and cloud shadow read apart on the ground)
-  const hemi = new THREE.HemisphereLight(col('#cfe6f5'), col('#6f8f45'), 1.18);
+  // Moonlight on the upper edges, cold sky fill and plum in the shadows.
+  const hemi = new THREE.HemisphereLight(...PALETTE0.hemi);
   scene.add(hemi);
-  const sun = new THREE.DirectionalLight(col('#fff0cc'), 2.72);
+  const sun = new THREE.DirectionalLight(...PALETTE0.sun);
   sun.position.set(160 - 150, 230, 98 - 120);
   sun.target.position.set(160, 0, 98);
   sun.castShadow = true;
@@ -837,7 +845,7 @@ export function createRenderer3D(canvas, opts = {}) {
   sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.25;
   sun.shadow.radius = 3;
   scene.add(sun, sun.target);
-  const fill = new THREE.DirectionalLight(col('#b8d4ff'), 0.45);
+  const fill = new THREE.DirectionalLight(...PALETTE0.fill);
   fill.position.set(400, 120, 300);
   scene.add(fill);
 
@@ -848,20 +856,26 @@ export function createRenderer3D(canvas, opts = {}) {
   backdrop.add(hills, cloudsG);
   for (let i = 0; i < 7; i++) { const c = cloudGroup(i * 17 + 3); c.position.set(-1100 + i * 420, 85 + hash(i, 4) * 60, -1000 - hash(i, 7) * 400); c.scale.setScalar(0.8 + hash(i, 9) * 0.5); cloudsG.add(c); clouds.push(c); }
   // far hills, layered and hazy behind the forest (seen on the title shot)
-  const hillCols = ['#5d8a3e', '#4f772d', '#3f6a44', '#2d4a3e'];
+  const dayHills = ['#5d8a3e', '#4f772d', '#3f6a44', '#2d4a3e'];
+  const nightHills = ['#23426b', '#1f3757', '#172746', '#12203b'];
   for (let i = 0; i < 26; i++) {
     const a = Math.PI + (i / 25) * Math.PI + (hash(i, 1) - 0.5) * 0.2, R = 820 + (i % 3) * 200 + hash(i, 2) * 120, r = 190 + hash(i, 3) * 170;
-    const m = new THREE.Mesh(sphere(), toon({ color: col(hillCols[(i * 3 + 1) % 4]) }));
+    const m = new THREE.Mesh(sphere(), toon({ color: 0xffffff }));
     m.position.set(160 + Math.cos(a) * R * 1.4, -r * 0.1, 98 + Math.sin(a) * R);
     m.scale.set(r * 1.6, r * (0.2 + hash(i, 4) * 0.14), r);
     hills.add(m);
   }
 
-  let palNow;
+  let palNow, lastStyle;
   function applyPalette(p) {
-    if (palNow === p) return;
+    if (palNow === p && lastStyle === artStyle) return;
+    if (lastStyle !== artStyle) {
+      const cols = ashen ? ['#38282b','#3c2527','#472b26','#654039'] : moonrise ? nightHills : dayHills;
+      hills.children.forEach((hill, i) => hill.material.color.set(cols[(i * 3 + 1) % 4]));
+      lastStyle = artStyle;
+    }
     palNow = p;
-    const P = { ...PALETTE0, ...(p || {}) };
+    const P = { ...(ashen ? ashSky : moonrise ? NIGHT : DAY), ...(p || {}) };
     scene.background.set(P.background); scene.fog.color.set(P.fog);
     const su = sky.material.uniforms; su.top.value.set(P.sky[0]); su.mid.value.set(P.sky[1]); su.hor.value.set(P.sky[2]);
     hemi.color.set(P.hemi[0]); hemi.groundColor.set(P.hemi[1]); hemi.intensity = P.hemi[2];
@@ -890,8 +904,9 @@ export function createRenderer3D(canvas, opts = {}) {
   const levelsG = new THREE.Group(); scene.add(levelsG);
   const levelCache = new Map(), mapIds = new WeakMap();
   let mapSeq = 0, useTick = 0;
-  const swayed = new Map();      // a model's material → its copy that bends in the wind
-  let tuftGeo = null, tuftMat = null;
+  const swayByStyle = { ashen: new Map(), moonrise: new Map(), storybook: new Map() };      // a model's material → its copy that bends in the wind
+  const tuftGeo = {};
+  let tuftMat = null;
   const levelKey = (m, L3) => {
     const own = L3.cacheKey ? safe(L3, 'cacheKey', m) : null;
     if (own != null) return L3.id + '|' + own;
@@ -963,9 +978,10 @@ export function createRenderer3D(canvas, opts = {}) {
     splitList(sorted.slice(0, h), tris, out); splitList(sorted.slice(h), tris, out);
     return out;
   }
-  const bakedOf = new WeakMap(), bakedMats = new Map();
+  const bakedByStyle = { ashen: new WeakMap(), moonrise: new WeakMap(), storybook: new WeakMap() }, bakedMats = new Map();
   const _m4 = new THREE.Matrix4(), _n3 = new THREE.Matrix3(), _v3 = new THREE.Vector3();
   function bakedScenery(root) {
+    const bakedOf = bakedByStyle[artStyle];
     let out = bakedOf.get(root);
     if (out !== undefined) return out;
     out = root;
@@ -1105,11 +1121,13 @@ export function createRenderer3D(canvas, opts = {}) {
       let mat;
       if (spec?.isMaterial) mat = spec;
       else {
-        const P = { ...PALETTE0, ...(L3.palette || {}) };
+        const P = { ...(ashen ? ashSky : moonrise ? NIGHT : DAY), ...(L3.palette || {}) };
         mat = toon({ color: col('#ffffff') });
         patchWorld(mat, {
+          ground: true,
           // (programKey: for a shader text shared by several levels, so it is compiled once for all of them)
           key: (spec?.programKey || 'ground-' + L3.id + '-' + (spec?.key || '')) + (spec?.fade === false ? '-nofade' : ''),
+          paving: ({ fen: 0, forest: .23, clearing: .94 })[L3.id],
           uniforms: { ...(spec?.uniforms || {}), uEgMap: { value: new THREE.Vector4(m.w, m.h, e.wrapW ? 0 : 1, e.wrapH ? 0 : 1) }, uEgBeyond: { value: col(P.beyond) } },
           vertexHead: spec?.vertexHead, vertexBegin: spec?.vertexBegin, light: spec?.light,
           fragmentHead: `uniform vec4 uEgMap; uniform vec3 uEgBeyond;\n${spec?.fragmentHead || ''}`,
@@ -1203,7 +1221,7 @@ export function createRenderer3D(canvas, opts = {}) {
         // (in a scattered order, so drawing only the first n of a batch thins the grass evenly: see thinGrass)
         const list = list0.map(t => [hash(Math.round(t.x * 7.3) + 11, Math.round(t.y * 5.1) + 3), t]).sort((a, b) => a[0] - b[0]).map(p => p[1]);
         if (!models.env.grass_tuft_1) {
-          const im = new THREE.InstancedMesh(tuftGeo ||= grassGeo(), tuftMat ||= grassMaterial(), list.length);
+          const im = new THREE.InstancedMesh(tuftGeo[artStyle] ||= grassGeo(), tuftMat ||= grassMaterial(), list.length);
           const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
           list.forEach((t, i) => { q.setFromAxisAngle(up, t.rot); m4.compose(new THREE.Vector3(t.x, 0, t.y), q, new THREE.Vector3(t.s, t.s, t.s)); im.setMatrixAt(i, m4); });
           im.receiveShadow = true;
@@ -1216,6 +1234,7 @@ export function createRenderer3D(canvas, opts = {}) {
           const sub = rec && list.filter(t => t.i % 3 === v - 1);
           if (!sub?.length) continue;
           const g3 = instanceModel(rec.scene, sub, { shadows: false });
+          const swayed = swayByStyle[artStyle];
           g3.traverse(o => { if (o.isMesh) { if (!swayed.has(o.material)) swayed.set(o.material, sway(cloneMat(o.material), 2.2)); o.material = swayed.get(o.material); o.userData = { full: o.count }; } });
           chunk.add(g3);
         }

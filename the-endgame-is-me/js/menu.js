@@ -4,6 +4,7 @@
 
 import { createHumanstiary } from './humanstiary.js';
 import { createNav } from './nav.js';
+import { createGraphics } from './graphics.js';
 import { controls, SLOTS, MOVES, STICK_ROLES, keyName, padName, slotLabel, spaceLabel, bindKey, bindPad, setStick, resetKeys, resetPad, onChange, hit, held, stick, fullscreen, PAD_A, PAD_B, PAD_SELECT } from './controls.js';
 
 const $ = id => document.getElementById(id);
@@ -18,6 +19,11 @@ export function createMenu({ audio, title, actions, saves, appearance, clearBest
   let panel = null, stack = [], shown = false, forgetArmed = false, armed = null;
   const humans = createHumanstiary();
   const nav = createNav();
+  const graphics = window.slopDesktop || !actions.graphics ? null : createGraphics(actions.graphics, audio);
+  if (graphics) {
+    $('titleStyle').hidden = $('pauseStyle').hidden = false;
+    $('pauseStyle').addEventListener('click', () => { audio.play('menuGo'); graphics.open(true); });
+  }
 
   // ------------------------------------------------------------------------------------------------ the title list
 
@@ -26,6 +32,7 @@ export function createMenu({ audio, title, actions, saves, appearance, clearBest
 
   function hint(go) {
     const info = saves.info();
+    if (go === 'style' && graphics) return 'Choose pixel art or one of three 3D styles.';
     if (armed === go) return 'This replaces your save. Press again to go ahead.';
     if (go === 'new') return 'Start a new shift. The rocks are waiting.';
     if (go === 'continue') return info ? `Level ${info.level}, ${fmt(info.score)} points${info.ng ? `, New Game +${info.ng > 1 ? info.ng : ''}` : ''}.` : 'Nothing saved yet.';
@@ -94,6 +101,7 @@ export function createMenu({ audio, title, actions, saves, appearance, clearBest
     if (!b || b.disabled) return;
     const go = b.dataset.go;
     audio.play('menuGo');
+    if (go === 'style') { graphics?.open(false); return; }
     if (go === 'settings' || go === 'controls') { open(go, 'title'); return; }
     if (go === 'continue') { actions.cont(); return; }
     if (go === 'quit') { window.slopDesktop?.quit(); return; }
@@ -338,6 +346,7 @@ export function createMenu({ audio, title, actions, saves, appearance, clearBest
 
   // the screen on top, whose controls the arrows and the controller walk; null while playing
   function activeRoot(mode) {
+    if (graphics?.dialog?.open) return graphics.dialog;
     if (panel) return !ask.hidden ? ask : !pick.hidden ? pick : inCat() || $('panelCard');
     if (mode === 'title') return shown && title().done ? list : null;
     if (mode === 'paused') return $('paused').hidden ? null : $('paused');
@@ -375,6 +384,7 @@ export function createMenu({ audio, title, actions, saves, appearance, clearBest
     return true;
   }
   function back(mode) {
+    if (graphics?.dialog?.open) { graphics.close(); return true; }
     if (panel && !ask.hidden) { answer('keep'); return true; }
     if (panel && !pick.hidden) { closePick(true); return true; }
     if (nav.adjusting) { nav.drop(); return true; }
@@ -426,7 +436,7 @@ export function createMenu({ audio, title, actions, saves, appearance, clearBest
     if (e.code === 'Escape' || (e.code === 'Backspace' && !typing && panel)) { e.preventDefault(); intent('back', mode); return true; }
     if (typing) return true;   // letters, M and the rest belong to the name box
     if (e.code === 'KeyM') { audio.toggleMute(); if (panel === 'controls') refresh(); return true; }
-    if (mode === 'paused' && !panel && e.code === 'KeyP') { actions.resume(); return true; }
+    if (mode === 'paused' && !panel && !graphics?.dialog?.open && e.code === 'KeyP') { actions.resume(); return true; }
     return !!panel || mode === 'title' || mode === 'paused';
   }
 
@@ -476,12 +486,13 @@ export function createMenu({ audio, title, actions, saves, appearance, clearBest
     if (panel === 'humanstiary' && (hit(4) || hit(5))) { if (humans.turn(hit(4) ? -1 : 1)) audio.play('menuMove'); return true; }
     if (hit(PAD_A)) intent('select', mode);
     else if (hit(PAD_B)) intent('back', mode);
-    else if (hit(controls.pad.pause)) { if (mode === 'paused' && !panel) actions.resume(); else if (mode === 'title' && !panel) intent('select', mode); }
+    else if (hit(controls.pad.pause)) { if (graphics?.dialog?.open) graphics.close(); else if (mode === 'paused' && !panel) actions.resume(); else if (mode === 'title' && !panel) intent('select', mode); }
     return true;
   }
 
   return {
     reveal, reset, key, pad, intent, refreshTitle, notice, toggleFull,
+    graphicsLaunch: graphics?.launch,
     get open() { return panel; },
     get capturing() { return capture; },
     // once a frame: where the square cursor is
