@@ -2504,6 +2504,13 @@ window.SLOPWARE = {
      "note": "add Stormvale and Iron Choir graphics, bosses, landscapes and custom portraits",
      "prompts": 0,
      "tokens": 0
+    },
+    {
+     "n": 42,
+     "date": "2026-12-12T08:02:32-07:00",
+     "note": "add Dustwave and first-person and third-person cameras",
+     "prompts": 0,
+     "tokens": 0
     }
    ]
   },
@@ -2566,6 +2573,13 @@ window.SLOPWARE = {
      "n": 8,
      "date": "2026-12-12T07:21:06-07:00",
      "note": "add Stormvale and Iron Choir graphics, bosses, landscapes and custom portraits",
+     "prompts": 0,
+     "tokens": 0
+    },
+    {
+     "n": 9,
+     "date": "2026-12-12T08:02:32-07:00",
+     "note": "add Dustwave and first-person and third-person cameras",
      "prompts": 0,
      "tokens": 0
     }
