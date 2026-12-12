@@ -42,6 +42,9 @@ console.log('staged', path.relative(here, out));
 const src3 = path.join(repo, 'the-endgame-is-3d'), out3 = path.join(here, 'dlc3d');
 fs.rmSync(out3, { recursive: true, force: true });
 for (const d of ['js', 'vendor']) fs.cpSync(path.join(src3, d), path.join(out3, d), { recursive: true });
+// Keep the picker assets with the paid content. Classic only loads them for DLC owners.
+fs.cpSync(path.join(src, 'graphics'), path.join(out3, 'graphics'), { recursive: true });
+for (const f of ['crest.svg', 'moonrise.webp', 'playControls.css']) fs.copyFileSync(path.join(src3, f), path.join(out3, f));
 fs.cpSync(path.join(src3, 'assets'), path.join(out3, 'assets'), { recursive: true, filter: f => !f.endsWith('.md') });
 html = fs.readFileSync(path.join(src3, 'index.html'), 'utf8');
 const fontFace3 = [400, 700].map(w => `@font-face{font-family:"Silkscreen";font-style:normal;font-weight:${w};font-display:block;src:url("/fonts/silkscreen-${w}.woff2") format("woff2")}`).join('');

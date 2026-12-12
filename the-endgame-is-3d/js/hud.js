@@ -1,52 +1,99 @@
-// The Endgame is 3D: the HUD, drawn exactly as the 2D game draws it, onto a transparent 320×180 canvas that is scaled
-// up pixelated over the 3D view. drawHud, drawBlood, drawCursor and the bubbles are copies of the ones in
-// /the-endgame-is-me/js/render.js (keep them in step with it); the floating texts, barks, thought bubble and the little
-// health bars are the 2D ones too, but placed where their 3D owners are on screen (project(x, height, y) → overlay px).
-
-import { PAL, drawText as drawText2D, textWidth, ICONS, hash } from '/the-endgame-is-me/js/art.js';
+import * as realms from './realmHud.js';
+import { realm, ashen, sugar } from './style3d.js';
+import * as crown from './ashenHud.js';
+// The 3D overlay uses the rules' 320 × 180 coordinate system at display resolution.
+import { PAL as original, textWidth, hash } from '/the-endgame-is-me/js/art.js';
 import { W, H, RAID_LAPS, FINAL_LAPS, SLOT_KEYS, KEY_HINT, spaceKey } from '/the-endgame-is-me/js/world.js';
 
 export { W, H };
 
+const PAL = {
+  ...original, ink: '#071025', cream: '#fff0ca', gold: '#ffca71', orange: '#ff9751', red: '#ff7150',
+  rock1: '#586d80', rock2: '#89a9ba', rock3: '#c2dce1', rock4: '#ffe1ad', tuftHi: '#87efcc', hpBg: '#451e31',
+};
+// The Hoard uses the same shapes as the in-game keys.
+export function icon(id) {
+  if (realm) return realms.icon(id);
+  if (ashen) return crown.hoardIcon(id);
+  return `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="${glyph[id] || glyph.empty}" fill-rule="evenodd"/></svg>`;
+}
+
 function fmt(n) { return Math.floor(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
-function px(ctx, x, y, col) { ctx.fillStyle = col; ctx.fillRect(x, y, 1, 1); }
 
-// The 2D colours were picked for a dark ground; the 3D meadow is bright, so over the 3D view every line of text gets
-// a full 1 px ink outline instead of the 2D game's drop shadow (same glyphs, same places, same colours). Text drawn
-// with shadow: false (on a bubble's own backing) is left as it is, unless it asks for the outline with outline: true.
-// (while text fades, the outlined line is drawn opaque to a scratch layer and laid down once at the fade's alpha, so
-// the outline and the letters don't stack into a smeared double image)
-let layer = null;
-function drawText(ctx, s, x, y, col, o = {}) {
-  const { shadow = true, outline = shadow, alpha = 1 } = o;
-  if (outline && alpha < 0.999) {
-    if (alpha <= 0.003) return;
-    if (!layer) { layer = document.createElement('canvas'); layer.width = W; layer.height = H; layer.ctx = layer.getContext('2d'); }
-    const sc = o.scale || 1, w = textWidth(String(s), sc), al = o.align || 'left';
-    const lx = Math.floor((al === 'center' ? x - w / 2 : al === 'right' ? x - w : x) - 2), ly = Math.floor(y - 2);
-    const x0 = Math.max(0, lx), y0 = Math.max(0, ly);
-    const bw = Math.min(W, lx + Math.ceil(w + 5)) - x0, bh = Math.min(H, ly + 5 * sc + 6) - y0;
-    if (bw <= 0 || bh <= 0) return;
-    layer.ctx.clearRect(x0, y0, bw, bh);
-    drawText(layer.ctx, s, x, y, col, { ...o, alpha: 1 });
-    const ga = ctx.globalAlpha;
-    ctx.globalAlpha = alpha; ctx.drawImage(layer, x0, y0, bw, bh, x0, y0, bw, bh); ctx.globalAlpha = ga;
-    return;
+// Type sits in the same boxes as the old status lines. Keep a thin ink keyline over the world.
+function drawText(ctx, s, x, y, col, { shadow = true, alpha = 1, scale = 1, align = 'left', serif = false } = {}) {
+  if (!s || alpha <= 0) return;
+  ctx.save();
+  ctx.translate(x, y + 2.5 * scale);
+  ctx.scale(scale / 4, scale / 4);
+  ctx.globalAlpha = alpha;
+  ctx.font = sugar ? '900 23px "Trebuchet MS", sans-serif' : serif || scale > 1 ? 'bold 25px Georgia, serif' : 'bold 21px "Segoe UI", sans-serif';
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = align;
+  const str = String(s).toUpperCase(), w = 16 * str.length;
+  if (shadow) {
+    ctx.lineJoin = 'round'; ctx.lineWidth = sugar ? 5 : 3.2; ctx.strokeStyle = sugar ? '#442063' : PAL.ink;
+    ctx.strokeText(str, 0, 0, w);
   }
-  if (outline) {
-    const a = Math.min(1, alpha * 1.1);
-    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1], [0, 2], [1, 2]]) {
-      drawText2D(ctx, s, x + dx, y + dy, PAL.ink, { ...o, shadow: false, alpha: a * (dy === 2 ? 0.6 : 0.9) });
-    }
-  }
-  drawText2D(ctx, s, x, y, col, { ...o, shadow: false });
-}
-// a faint ink backing behind a line of text over the 3D view (like the top-left one drawHud always had)
-function backing(ctx, x, y, w, h, a = 0.35) {
-  ctx.fillStyle = PAL.ink; ctx.globalAlpha = a; ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); ctx.globalAlpha = 1;
+  const ink = PAL[col] || col || PAL.cream;
+  ctx.fillStyle = ashen && ink === PAL.rock3 ? '#e5cdb7' : ashen && ink === PAL.tuftHi ? '#ffc283' : ink;
+  ctx.fillText(str, 0, 0, w);
+  ctx.restore();
 }
 
-// ------------------------------------------------------------------------------------------------ from render.js
+function backing(ctx, x, y, w, h, a = .62) {
+  ctx.fillStyle = sugar ? '#532576' : PAL.ink; ctx.globalAlpha = a;
+  if (sugar) { ctx.beginPath(); ctx.roundRect(x,y,w,h,4); ctx.fill(); }
+  else ctx.fillRect(x,y,w,h);
+  ctx.globalAlpha = 1;
+}
+
+function diamond(ctx, x, y, r, colour) {
+  ctx.beginPath();
+  ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y);
+  ctx.closePath(); ctx.fillStyle = colour; ctx.fill();
+}
+
+// Hand-cut masks in a 24-unit square, shared by every slot that equips the ability.
+const glyph = {
+  swipe: 'M0 3Q9 8 13 24Q6 16 0 3M6 1Q16 7 19 22Q10 12 6 1M13 0Q23 6 24 17Q16 9 13 0',
+  breath: 'M10 23C-2 19 6 12 3 8Q8 10 8 14C13 10 7 6 14 0Q13 6 17 9Q21 14 17 17Q21 16 21 11Q26 20 13 23Q17 20 12 14Q8 17 10 23',
+  stomp: 'M12 5A12 8 0 1 1 11.99 5M12 7A10 5 0 1 0 12.01 7M12 1L18 12 12 16 6 12Z',
+  roar: 'M1 9L5 9 12 3 12 21 5 15H1ZM14 7Q21 12 14 17Q17 12 14 7M16 2Q30 12 16 22Q24 12 16 2',
+  shake: 'M0 3L6 7 12 2 18 7 24 3 18 12 12 7 6 12ZM0 13L6 17 12 12 18 17 24 13 18 22 12 17 6 22Z',
+  tail: 'M1 17Q3 2 15 3C26 3 26 20 15 20C7 20 6 9 14 9Q19 9 17 15Q15 11 12 14Q13 19 18 16C25 10 14 3 9 10Q6 14 7 19L2 23Z',
+  charge: 'M0 1L12 12 0 23 5 12ZM11 1L24 12 11 23 16 12Z',
+  summon: 'M1 0L6 5 11 0 9 10H3ZM13 0L18 5 23 0 21 10H15ZM4 23L8 16 12 12 16 16 20 23 12 20Z',
+  beam: 'M13 0H21L13 10H21L4 24 10 14H3Z',
+  ice: 'M12 0L14 9 21 3 16 11 24 12 16 14 21 21 14 16 12 24 10 16 3 21 8 14 0 12 8 11 3 3 10 9Z',
+  haste: 'M0 5H11L20 2 16 7H5ZM3 12L24 9 20 14H10ZM0 18L20 16 14 21Z',
+  fur: 'M1 1L7 7 12 1 17 7 23 1 21 15 12 23 3 15Z',
+  empty: 'M4 12L12 11 20 12 12 13Z',
+};
+const cuts = new Map(Object.entries(glyph).map(([id, d]) => [id, new Path2D(d)]));
+const slot = new Path2D('M2 0H12L14 2V12L12 14H2L0 12V2Z');
+function drawSlot(ctx, x, y, k, ready, active) {
+  if (realm) return realms.ability(ctx, x, y, k, ready, active);
+  if (ashen) return crown.ability(ctx, x, y, k, ready, active);
+  ctx.save(); ctx.translate(x, y);
+  if (sugar) {
+    ctx.beginPath(); ctx.roundRect(0,0,14,14,5);
+    ctx.fillStyle = active ? '#ffda41' : !ready ? '#613985' : k === 'breath' ? '#ef397f' : k === 'roar' ? '#397bb8' : '#9950c9';
+    ctx.fill(); ctx.lineWidth = .72; ctx.strokeStyle = ready ? '#fff' : '#eaacf5'; ctx.stroke();
+    ctx.translate(2.5, 2.5); ctx.scale(9 / 24, 9 / 24);
+    ctx.fillStyle = active ? '#792461' : ready ? '#fff' : '#ebaee1';
+    ctx.fill(cuts.get(k) || cuts.get('empty'), 'evenodd');
+    ctx.restore(); return;
+  }
+  ctx.fillStyle = active ? '#b33b23' : ready ? '#102333' : '#081223cf';
+  ctx.fill(slot);
+  ctx.strokeStyle = active ? PAL.cream : ready ? '#e6ab60' : PAL.rock1;
+  ctx.lineWidth = .52; ctx.stroke(slot);
+  ctx.translate(2.5, 2.5); ctx.scale(9 / 24, 9 / 24);
+  ctx.fillStyle = active ? PAL.cream : !k ? PAL.rock1 : !ready ? PAL.rock2 : k === 'breath' ? '#ff7636' : PAL.cream;
+  ctx.fill(cuts.get(k) || cuts.get('empty'), 'evenodd');
+  ctx.restore();
+}
 
 // a bloody fringe round the screen while health is under a quarter, thicker and redder the lower it goes
 export function drawBlood(ctx, g) {
@@ -71,9 +118,12 @@ export function drawBlood(ctx, g) {
 
 export function drawHud(ctx, g, view) {
   const b = g.boss;
-  // (the 2D game's two big backing boxes would sit over the 3D forest as muddy rectangles: here each line gets its own
-  // snug pill instead, under the 1 px ink outline every line already has)
-  const pill = (x, y, w, h) => backing(ctx, x - 2, y - 2, w + 4, h + 4, 0.22);
+  if (realm) realms.frame(ctx);
+  if (ashen) crown.frame(ctx);
+  // A wash over the treetops anchors both readouts.
+  const wash = ctx.createLinearGradient(0, 0, 0, 41);
+  wash.addColorStop(0, sugar ? '#5922778a' : ashen ? '#0e080adc' : '#030a1ac9'); wash.addColorStop(1, '#030a1a00');
+  ctx.fillStyle = wash; ctx.fillRect(0, 0, W, 41);
   // (the banner's backing goes down first: a long banner, LEVEL 5: THE UDDERLY SECRET LEVEL, reaches over the Hoard
   // line, and its backing must not grey that out; the banner's own text is still drawn last, as in 2D)
   const ban = g.banner && (() => {
@@ -81,23 +131,29 @@ export function drawHud(ctx, g, view) {
     return { a: t < 0.2 ? t / 0.2 : t > d - 0.5 ? Math.max(0, (d - t) / 0.5) : 1 };
   })();
   if (ban) {
-    const bw2 = textWidth(g.banner.s, 2) + 12;
+    ctx.save();
+    ctx.font = 'bold 25px Georgia, serif';
+    const bw2 = Math.min(textWidth(g.banner.s, 2) + 2, ctx.measureText(g.banner.s.toUpperCase()).width / 2) + 14;
     backing(ctx, W / 2 - bw2 / 2, 31, bw2, 16, 0.35 * ban.a);
-    if (g.banner.sub) { const sw = textWidth(g.banner.sub) + 10; backing(ctx, W / 2 - sw / 2, 45, sw, 10, 0.35 * ban.a); }
+    ctx.font = 'bold 21px "Segoe UI", sans-serif';
+    if (g.banner.sub) {
+      const sw = Math.min(textWidth(g.banner.sub) + 1, ctx.measureText(g.banner.sub.toUpperCase()).width / 4) + 10;
+      backing(ctx, W / 2 - sw / 2, 47, sw, 8, .35 * ban.a);
+    }
+    ctx.restore();
   }
-  pill(4, 3, textWidth(fmt(g.score), 2), 10);
-  drawText(ctx, fmt(g.score), 4, 3, PAL.cream, { scale: 2 });
+  drawText(ctx, fmt(g.score), 5, 3, PAL.gold, { scale: 2 });
+  ctx.fillStyle = '#d99e52'; ctx.fillRect(5, 13.2, 35, .32);
+  diamond(ctx, 41, 13.35, .89, PAL.gold);
   const mc = g.mult >= 4 ? PAL.gold : g.mult >= 2 ? PAL.yellow : PAL.cream;
   const mp = g.map, L = mp.level;
   const multS = `${mp.mode === 'patrol' ? 'AIMLESS' : 'VENGEANCE'} X${g.mult.toFixed(2)}`;
-  pill(4, 15, textWidth(multS), 5);
   drawText(ctx, multS, 4, 15, mc);
   // where this level is up to: laps or Chaos to the 25-man and the 40-man, or the level's own goal
   const goal = g.won ? (L.hudWon ? L.hudWon(g) : 'YOU WIN') : g.clear ? 'LEVEL CLEARED' : L.hud ? L.hud(g) : g.dir.final ? 'BEAT THE 40-MAN'
     : mp.mode === 'patrol' ? (g.lapsMap < RAID_LAPS ? `LAP ${g.lapsMap}/${RAID_LAPS} TO THE RAID` : `LAP ${g.lapsMap}/${FINAL_LAPS} TO THE BIG ONE`)
     : `CHAOS ${Math.floor(g.chaos * 100)}%  ${g.chaos < 0.5 ? 'RAID AT 50' : 'BIG ONE AT 100'}`;
-  const line = `LV ${mp.label || mp.n}  ${goal}`, lw = textWidth(line) + 8;
-  pill(4, 22, lw - 8, 5);
+  const line = `LV ${mp.label || mp.n}  ${goal}`;
   drawText(ctx, line, 4, 22, g.dir.final ? PAL.red : PAL.rock3);
   if (mp.mode === 'chaos') {
     // the Chaos meter, with a tick at the 25-man
@@ -106,33 +162,56 @@ export function drawHud(ctx, g, view) {
     ctx.fillStyle = g.chaos >= 1 ? PAL.red : PAL.orange; ctx.fillRect(cx + 1, 31, Math.round(40 * Math.min(1, g.chaos)), 2);
     ctx.fillStyle = PAL.cream; ctx.fillRect(cx + 21, 30, 1, 4);
   }
-  pill(4, 29, textWidth(`HOARD ${fmt(g.points)}`), 5);
-  drawText(ctx, `HOARD ${fmt(g.points)}`, 4, 29, PAL.gold, { alpha: 0.85 });
+  drawText(ctx, `HOARD ${fmt(g.points)}`, 4, 29, PAL.gold);
 
-  // the target frame, as the adventurers see it
-  pill(W - 4 - textWidth(b.name), 3, textWidth(b.name), 5);
-  drawText(ctx, b.name, W - 4, 3, PAL.cream, { align: 'right' });
-  const bw = 100, bx = W - 4 - bw, by = 10;
-  ctx.fillStyle = PAL.ink; ctx.fillRect(bx - 1, by - 1, bw + 2, 7);
-  ctx.fillStyle = PAL.hpBg; ctx.fillRect(bx, by, bw, 5);
-  // green while healthy, yellow in the middle, red when low; blue for as long as a bone priest's ward is soaking hits
-  const fw = Math.round(bw * b.hp / b.maxhp), fr = b.hp / b.maxhp;
-  const [lo, hi] = b.ward > 0 ? ['#2a5a9a', '#6ab0ff'] : fr > 0.6 ? ['#2a7a2e', '#5ccf4a'] : fr > 0.3 ? ['#9a7a16', '#f0d040'] : ['#8a1a14', '#e8402a'];
-  ctx.fillStyle = lo; ctx.fillRect(bx, by, fw, 5);
-  ctx.fillStyle = hi; ctx.fillRect(bx, by, fw, 3);
-  if (b.flash > 0) { ctx.fillStyle = '#ffffff'; ctx.fillRect(bx + fw - 1, by, 1, 5); }
-  // the ward sits over the right-hand end of the bar, in blue
-  const ww = b.ward > 0 ? Math.max(1, Math.round(bw * b.ward / b.maxhp)) : 0;
-  if (ww) { ctx.fillStyle = PAL.frost; ctx.fillRect(bx + bw - ww, by, ww, 2); }
-  ctx.fillStyle = PAL.ink;
-  for (let i = 1; i < 10; i++) ctx.fillRect(bx + i * 10, by + 4, 1, 1);
-  const hpS = `${Math.ceil(b.hp)} / ${b.maxhp}`;
-  pill(W - 4 - textWidth(hpS), 17, textWidth(hpS), 5);
-  drawText(ctx, hpS, W - 4, 17, PAL.rock3, { align: 'right' });
-  if (ww) { const ws = `WARD ${Math.ceil(b.ward)}`; pill(bx, 17, textWidth(ws), 5); drawText(ctx, ws, bx, 17, PAL.frost); }
+  if (realm) realms.life(ctx, b, drawText, g.look, view.portrait);
+  else if (ashen) crown.life(ctx, b, drawText);
+  else if (sugar) {
+    drawText(ctx, b.name, W - 4, 3, '#ffffff', { align:'right' });
+    const frac = Math.max(0, Math.min(1,b.hp/b.maxhp));
+    ctx.save(); ctx.translate(W-91,9);
+    ctx.beginPath(); ctx.roundRect(0,0,86,7,4);
+    ctx.fillStyle = '#581c64'; ctx.fill(); ctx.lineWidth = .8; ctx.strokeStyle = '#fff'; ctx.stroke();
+    ctx.save(); ctx.clip();
+    ctx.fillStyle = b.ward > 0 ? '#34aef0' : frac < .25 ? '#e83045' : '#ff438d';
+    ctx.fillRect(0,0,86*frac,7);
+    ctx.fillStyle = '#ffffff80'; ctx.fillRect(0,1,86*frac,1.6);
+    if (b.flash > 0) { ctx.fillStyle = 'white'; ctx.fillRect(86*frac-1,0,1,7); }
+    if (b.ward > 0) { ctx.fillStyle = '#8afff9'; ctx.fillRect(86,5,-86*b.ward/b.maxhp,2); }
+    ctx.restore();
+    ctx.beginPath(); ctx.moveTo(1,9); ctx.bezierCurveTo(-11,2,-3,-5,1,0); ctx.bezierCurveTo(5,-5,13,2,1,9);
+    ctx.fillStyle = '#f62178'; ctx.fill(); ctx.stroke(); ctx.restore();
+    drawText(ctx, Math.ceil(b.hp)+' / '+b.maxhp, W-4, 17, '#fff', {align:'right'});
+    if (b.ward > 0) drawText(ctx, 'WARD '+Math.ceil(b.ward), W-91, 17, '#8afff9');
+  }
+  else {
+    // the target frame, as the adventurers see it
+    drawText(ctx, b.name, W - 4, 3, PAL.cream, { align: 'right', serif: true });
+    const bw = 86, bx = W - 6 - bw, by = 10;
+    ctx.fillStyle = PAL.ink; ctx.fillRect(bx - 1, by - 1, bw + 2, 7);
+    ctx.strokeStyle = '#e3ad65'; ctx.lineWidth = .38; ctx.strokeRect(bx - .5, by - .5, bw + 1, 6);
+    ctx.fillStyle = PAL.hpBg; ctx.fillRect(bx, by, bw, 5);
+    // jade while healthy, yellow in the middle, red when low; blue for as long as a bone priest's ward is soaking hits
+    const fw = Math.max(0, bw * b.hp / b.maxhp), fr = b.hp / b.maxhp;
+    const [lo, hi] = b.ward > 0 ? ['#2a5a9a', '#6ab0ff'] : fr > 0.6 ? ['#137268', '#57dab0'] : fr > 0.3 ? ['#b46529', '#ffca71'] : ['#9b2d24', '#ff6240'];
+    ctx.fillStyle = lo; ctx.fillRect(bx, by, fw, 5);
+    ctx.fillStyle = hi; ctx.fillRect(bx, by, fw, 3);
+    if (b.flash > 0) { ctx.fillStyle = '#ffffff'; ctx.fillRect(bx + fw - 1, by, 1, 5); }
+    // the ward sits over the right-hand end of the bar, in blue
+    const ww = b.ward > 0 ? Math.max(1, Math.round(bw * b.ward / b.maxhp)) : 0;
+    if (ww) { ctx.fillStyle = PAL.frost; ctx.fillRect(bx + bw - ww, by, ww, 2); }
+    ctx.fillStyle = PAL.ink;
+    for (let i = 1; i < 10; i++) ctx.fillRect(bx + i * bw / 10, by + 3, .35, 2);
+    for (const x of [bx - .5, bx + bw + .5]) {
+      diamond(ctx, x, by + 2.5, 2.6, PAL.gold);
+      diamond(ctx, x, by + 2.5, 1.6, '#79201f');
+    }
+    const hpS = `${Math.ceil(b.hp)} / ${b.maxhp}`;
+    drawText(ctx, hpS, W - 4, 17, PAL.rock3, { align: 'right' });
+    if (ww) { const ws = `WARD ${Math.ceil(b.ward)}`; drawText(ctx, ws, bx, 17, PAL.frost); }
+  }
 
-  // patrol status (with a backing behind it and behind the clock: the meadow is bright, and a raid walking in from the
-  // south is drawn down there)
+  // Patrol and time sit on dark tabs over the foreground.
   const blink = Math.floor(g.t * 3) % 2;
   {
     const st = b.dead ? 'DEFEATED' : b.evade ? 'EVADING...' : g.map.mode !== 'patrol' ? (g.vengeT > 4 && g.mult > 1 ? 'VENGEANCE FADING' : 'WRECK IT')
@@ -151,62 +230,66 @@ export function drawHud(ctx, g, view) {
   if (view.muted) drawText(ctx, 'MUTED', W - 4, 163, PAL.rock2, { align: 'right' });
 
   // the five ability slots, then Space: Roar, or Shake for as long as somebody is in the fur
-  const n = 6, bs = 14, gap = 3, x0 = Math.round(W / 2 - (n * bs + (n - 1) * gap) / 2), y0 = 160;
-  backing(ctx, x0 - 2, y0 + bs, n * bs + (n - 1) * gap + 4, 7);
+  const n = 6, bs = 14, gap = 3, x0 = Math.round(W / 2 - (n * bs + (n - 1) * gap) / 2), y0 = 158;
+  const rail = n * bs + (n - 1) * gap;
+  if (!realm && !ashen) backing(ctx, x0 - 3, y0 - 2, rail + 6, 24, .75);
+  ctx.fillStyle = sugar ? '#fff0fc' : '#ba8f5d'; ctx.fillRect(x0 - 3, y0 - 2, rail + 6, .32);
+  for (const x of [x0 - 3, x0 + rail + 3]) diamond(ctx, x, y0 - 1.84, 1.34, PAL.gold);
   [...g.slots.slice(0, 5).map(k => k === 'roar' ? null : k), spaceKey(g)].forEach((k, i) => {
     const x = x0 + i * (bs + gap), key = i < 5 ? SLOT_KEYS[i] : KEY_HINT.space;
-    ctx.fillStyle = PAL.ink; ctx.globalAlpha = 0.8; ctx.fillRect(x, y0, bs, bs); ctx.globalAlpha = 1;
-    if (!k) {
-      ctx.fillStyle = PAL.rock1;
-      ctx.fillRect(x, y0, bs, 1); ctx.fillRect(x, y0 + bs - 1, bs, 1); ctx.fillRect(x, y0, 1, bs); ctx.fillRect(x + bs - 1, y0, 1, bs);
-      ICONS.empty.forEach((row, r) => { for (let c = 0; c < 8; c++) if (row[c] === '#') ctx.fillRect(x + 3 + c, y0 + 3 + r, 1, 1); });
-      drawText(ctx, key, x + bs / 2 + 1, y0 + bs + 1, PAL.rock1, { align: 'center' });
-      return;
-    }
-    const cd = b.cd[k], max = g.abil[k].cd, ready = cd <= 0 && !b.dead;
-    const active = b.act?.kind === k;
-    ctx.fillStyle = active ? PAL.gold : ready ? PAL.rock3 : PAL.rock1;
-    ctx.fillRect(x, y0, bs, 1); ctx.fillRect(x, y0 + bs - 1, bs, 1); ctx.fillRect(x, y0, 1, bs); ctx.fillRect(x + bs - 1, y0, 1, bs);
-    ctx.fillStyle = ready ? (active ? PAL.gold : PAL.cream) : PAL.rock2;
-    ICONS[k].forEach((row, r) => { for (let c = 0; c < 8; c++) if (row[c] === '#') ctx.fillRect(x + 3 + c, y0 + 3 + r, 1, 1); });
+    const cd = k ? b.cd[k] : 0, ready = k && cd <= 0 && !b.dead;
+    drawSlot(ctx, x, y0, k, ready, k && b.act?.kind === k);
     if (cd > 0) {
-      const h = Math.ceil((bs - 2) * cd / max);
+      const h = Math.ceil((bs - 2) * cd / g.abil[k].cd);
       ctx.fillStyle = PAL.ink; ctx.globalAlpha = 0.6; ctx.fillRect(x + 1, y0 + 1, bs - 2, h); ctx.globalAlpha = 1;
       if (cd > 1) drawText(ctx, String(Math.ceil(cd)), x + bs / 2 + 1, y0 + 5, PAL.cream, { align: 'center' });
     }
-    drawText(ctx, key, x + bs / 2 + 1, y0 + bs + 1, PAL.rock3, { align: 'center' });
+    drawText(ctx, key, x + bs / 2, y0 + bs + 1, k ? PAL.cream : PAL.rock2, { align: 'center' });
   });
-  if (b.haste > 0) { pill(x0 - 4 - textWidth('ZOOMIES'), 163, textWidth('ZOOMIES'), 5); drawText(ctx, 'ZOOMIES', x0 - 4, 163, PAL.gold, { align: 'right' }); }
+  if (b.haste > 0) { drawText(ctx, 'ZOOMIES', x0 - 4, 163, PAL.gold, { align: 'right' }); }
 
   const climber = g.units.find(u => u.role === 'rider' && u.state === 'climb');
   if (climber && !b.dead) { const cs = `HE IS IN YOUR FUR! SHAKE! [${KEY_HINT.shake}]`; backing(ctx, W / 2 - textWidth(cs) / 2 - 4, 148, textWidth(cs) + 8, 11); }
   if (climber && !b.dead) drawText(ctx, `HE IS IN YOUR FUR! SHAKE! [${KEY_HINT.shake}]`, W / 2, 151, PAL.gold, { align: 'center', alpha: blink ? 1 : 0.55 });
-  else if (b.taunt) { pill(W / 2 - textWidth('TAUNTED') / 2, 151, textWidth('TAUNTED'), 5); drawText(ctx, 'TAUNTED', W / 2, 151, PAL.red, { align: 'center' }); }
+  else if (b.taunt) { drawText(ctx, 'TAUNTED', W / 2, 151, PAL.red, { align: 'center' }); }
 
   if (ban) {
     const a = ban.a;
     drawText(ctx, g.banner.s, W / 2, 34, PAL.cream, { scale: 2, align: 'center', alpha: a });
-    if (g.banner.sub) drawText(ctx, g.banner.sub, W / 2, 47, PAL.rock4, { align: 'center', alpha: a });
+    if (g.banner.sub) drawText(ctx, g.banner.sub, W / 2, 48, PAL.rock4, { align: 'center', alpha: a });
   }
 }
 
 export function drawCursor(ctx, mx, my, g) {
-  const x = Math.round(mx), y = Math.round(my);
-  const col = g.boss.act ? PAL.gold : PAL.cream;
-  for (const [dx, dy] of [[-3, 0], [-2, 0], [2, 0], [3, 0], [0, -3], [0, -2], [0, 2], [0, 3]]) {
-    ctx.fillStyle = PAL.ink; ctx.fillRect(x + dx + 1, y + dy + 1, 1, 1);
+  ctx.save();
+  ctx.translate(mx, my);
+  ctx.beginPath();
+  for (let i = 0; i < 4; i++) {
+    ctx.moveTo(0, 1.4); ctx.lineTo(-.62, 3.2); ctx.lineTo(0, 5); ctx.lineTo(.62, 3.2); ctx.closePath();
+    ctx.rotate(Math.PI / 2);
   }
-  for (const [dx, dy] of [[-3, 0], [-2, 0], [2, 0], [3, 0], [0, -3], [0, -2], [0, 2], [0, 3]]) px(ctx, x + dx, y + dy, col);
+  ctx.strokeStyle = PAL.ink; ctx.lineWidth = .8; ctx.stroke();
+  ctx.fillStyle = g.boss.act ? PAL.gold : PAL.cream; ctx.fill();
+  diamond(ctx, 0, 0, .55, PAL.gold);
+  ctx.restore();
 }
 
-function bubble(ctx, s, x, y, bg, fg, alpha = 1) {
-  const w = textWidth(s);
-  const bx = Math.max(2, Math.min(W - w - 6, Math.round(x - w / 2 - 2))), by = Math.max(2, Math.round(y));
+function bubble(ctx, s, x, y, bg, fg, alpha, occupied) {
+  ctx.save(); ctx.font = 'bold 21px "Segoe UI", sans-serif';
+  const w = Math.min(textWidth(s) + 1, ctx.measureText(String(s).toUpperCase()).width / 4);
+  ctx.restore();
+  const bx = Math.max(2, Math.min(W - w - 6, Math.round(x - w / 2 - 2)));
+  let by = Math.max(2, Math.round(y));
+  // A raid can shout several lines at the same time. Stack the overlapping
+  // ones, keeping each tail aligned with its speaker.
+  while (by >= 11 && occupied.some(r => bx < r.end && bx + w + 4 > r.start && Math.abs(by - r.y) < 9)) by -= 9;
+  occupied.push({ start: bx, end: bx + w + 4, y: by });
   ctx.globalAlpha = alpha * 0.82;
   ctx.fillStyle = bg; ctx.fillRect(bx, by, w + 4, 7);
-  ctx.fillRect(Math.round(x), by + 7, 1, 1);
+  diamond(ctx, Math.round(x), by + 7, 1.6, bg);
   ctx.globalAlpha = 1;
-  drawText(ctx, s, bx + 2, by + 1, fg, { shadow: false, alpha });
+  drawText(ctx, s, bx + 2 + w / 2, by + 1, fg, { align: 'center', shadow: false, alpha });
+  return by;
 }
 
 // ------------------------------------------------------------------------------------------------ placed in 3D
@@ -225,7 +308,7 @@ export function drawWorldText(ctx, g, P, look) {
     const { A, B } = g.map;
     for (const [r, s] of [[A, 'ROCK'], [B, 'OTHER ROCK']]) {
       const p = P(r.x, 0, r.y + 10);
-      if (p.z < 1) drawText(ctx, s, p.x, p.y - 2, PAL.rock3, { align: 'center', alpha: 0.75 });
+      if (p.z < 1) drawText(ctx, s, p.x, p.y - 1, PAL.cream, { align: 'center', serif: true, alpha: .78, scale: .84 });
     }
   }
   // little health bars over hurt heroes in an engaged party, Zs over the AFK, the rider's grip meter
@@ -280,21 +363,22 @@ export function drawWorldText(ctx, g, P, look) {
     }
     drawText(ctx, t.s, p.x, y, t.col, { align: 'center', alpha: a });
   }
+  const occupied = [];
   for (const k of g.barks) {
     const a = k.t < 0.1 ? k.t / 0.1 : k.t > k.life - 0.3 ? (k.life - k.t) / 0.3 : 1;
     // (a horse guy up in the fur talks from above the boss's back, so his bubble doesn't sit on top of him)
     const u = k.u, onFoot = u && u.role === 'rider' ? (u.mounted ? HEAD.rider : u.state === 'climb' ? HEAD.boss + 6 : HEAD.unit) : HEAD.unit;
     const p = P(k.x, onFoot + 2, k.y);
     if (p.z > 1) continue;
-    bubble(ctx, k.s, p.x, p.y - 10, PAL.ink, PAL.cream, a);
+    bubble(ctx, k.s, p.x, p.y - 10, PAL.ink, PAL.cream, a, occupied);
   }
   if (g.thought && !b.dead) {
     const t = g.thought, a = t.t < 0.2 ? t.t / 0.2 : t.t > 2.1 ? (2.4 - t.t) / 0.3 : 1;
     const p = P(b.x, HEAD.boss, b.y);
     if (p.z < 1) {
-      bubble(ctx, t.s, p.x, p.y - 12, PAL.cream, PAL.ink, a);
+      const y = bubble(ctx, t.s, p.x, p.y - 12, PAL.cream, PAL.ink, a, occupied);
       ctx.globalAlpha = a * 0.8; ctx.fillStyle = PAL.cream;
-      ctx.fillRect(Math.round(p.x) + 1, Math.round(p.y) - 2, 1, 1);
+      ctx.fillRect(Math.round(p.x) + 1, y + 9, 1, 1);
       ctx.globalAlpha = 1;
     }
   }

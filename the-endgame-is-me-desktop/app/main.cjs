@@ -31,7 +31,7 @@ if (process.env.SteamGameId || process.env.SteamAppId || process.argv.includes('
 // Remastered / Classic item, and the game starts in whichever was played last. Both are served from app://game/, so
 // they share one save. DLC3D_APP is the DLC's Steam app id: when Steam is running the game and the id is set, Steam
 // is also asked whether the DLC is owned, so a copied folder is not enough.
-const DLC3D_APP = 0;
+const DLC3D_APP = 5866470;
 function find3d() {
   const exe = path.dirname(process.execPath);
   // packaged: beside the executable (on a Mac, beside the .app); from source: beside app/

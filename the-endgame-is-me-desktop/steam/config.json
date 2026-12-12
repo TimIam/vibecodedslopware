@@ -1,7 +1,7 @@
 {
   "appId": "5629950",
   "depots": { "windows": "5629951", "mac": "5629952", "linux": "5629953" },
-  "dlc3d": { "appId": "0", "depot": "0" },
+  "dlc3d": { "appId": "5866470", "depot": "5866470" },
   "branch": "",
   "description": "The Endgame is Me"
 }

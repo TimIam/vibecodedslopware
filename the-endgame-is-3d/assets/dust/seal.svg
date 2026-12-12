@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="540" viewBox="0 0 600 270">
+  <defs>
+    <linearGradient id="paint" x2="0" y2="1">
+      <stop stop-color="#fff3af"/><stop offset=".48" stop-color="#ffc34c"/><stop offset=".5" stop-color="#eba131"/><stop offset="1" stop-color="#ffe7a1"/>
+    </linearGradient>
+    <pattern id="bands" width="26" height="35" patternUnits="userSpaceOnUse" patternTransform="skewX(-30)">
+      <rect width="14" height="35" fill="#e7a63c"/>
+    </pattern>
+    <pattern id="scan" width="8" height="5" patternUnits="userSpaceOnUse">
+      <rect width="8" height="1.4" fill="#102318" opacity=".48"/>
+    </pattern>
+  </defs>
+  <g font-family="Impact,Arial Black,sans-serif" font-weight="900" text-anchor="middle" fill="#a1ff83">
+    <path fill="url(#bands)" d="M41 16h177v21H41zm339 0h177v21H380z"/>
+    <text x="300" y="44" font-size="49" letter-spacing="8" textLength="125" lengthAdjust="spacingAndGlyphs">THE</text>
+    <rect x="6" y="55" width="588" height="122" rx="16" fill="#15231b" stroke="#ae742b" stroke-width="6"/>
+    <rect x="12" y="60" width="576" height="111" rx="11" fill="none" stroke="#ffe98b" stroke-width="2"/>
+    <text x="300" y="154" font-size="110" textLength="550" lengthAdjust="spacingAndGlyphs" fill="url(#paint)" stroke="#090f0d" paint-order="stroke" stroke-width="7">ENDGAME</text>
+    <path fill="url(#bands)" d="M47 209h107v26H47zm381 0h120v26H428z"/>
+    <text x="213" y="252" font-size="80" textLength="80" lengthAdjust="spacingAndGlyphs">IS</text>
+    <text x="339" y="255" font-size="93" textLength="132" lengthAdjust="spacingAndGlyphs">3D</text>
+    <path fill="url(#scan)" d="M156 181h264v86H156z"/>
+  </g>
+</svg>

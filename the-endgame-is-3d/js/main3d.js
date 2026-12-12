@@ -4,14 +4,17 @@
 // 2D game's own, imported unchanged; the save and the settings are the same ones (bosshours.* keys). What differs is
 // only where the picture goes: the world is drawn by render3d.js into #view (WebGL), and everything the 2D game
 // drew on its 320×180 buffer on top of the world (HUD, world text, title logo, the ending's bars and hearts) is drawn
-// on #hud, a see-through 320×180 canvas scaled over the view. Differences from main.js are marked "3D:".
+// on #hud, a high resolution canvas using 320×180 coordinates. Differences from main.js are marked "3D:".
 // See docs/shell.md.
 
 import { createGame, step, nextMap, W, H, ABILITIES, abilityOffer, buyAbility, upgradeAbility, unmutateAbility, setSlot, createDemo, demoSet, demoStep, newGamePlus, createEnding, endingStep, jumpToLevel, migrate, healOffer, healBoss, HEAL_STEP, HEAL_COST } from '/the-endgame-is-me/js/world.js';
-import { ICONS, PAL, drawText } from '/the-endgame-is-me/js/art.js';
+import { PAL, drawText } from '/the-endgame-is-me/js/art.js';
 import { createAudio } from '/the-endgame-is-me/js/audio.js';
 import { setScene } from '/the-endgame-is-me/js/music.js';
-import { createTitle } from './title3d.js';   // 3D: the 2D title.js with the logo's last word cut as "3D"
+import { ponyParts } from './sugar3d.js';
+import { realm, sugar, ashen, style, styles, nextStyle, setStyle } from './style3d.js';
+import { createTitle as moonTitle } from './title3d.js';
+import { createTitle as storyTitle } from './storybookTitle.js';
 import { createMenu } from '/the-endgame-is-me/js/menu.js';
 import { createAttract } from '/the-endgame-is-me/js/attract.js';
 import { createAppearance, currentLook, bossName } from '/the-endgame-is-me/js/appearance.js';
@@ -19,9 +22,15 @@ import { writeSave, readSave, saveInfo, clearSave, unlockPlus, plusData, unlockC
 import { createDebug, isSecretName } from '/the-endgame-is-me/js/debug.js';
 import { achieve, achieveNow, syncAll } from '/the-endgame-is-me/js/achievements.js';
 import { controls, keyAction, poll, hit, held, stick, dpad, slotLabel, spaceLabel, onChange, setMode, padName, SLOTS, PAD_A, PAD_B } from '/the-endgame-is-me/js/controls.js';
+import { createPlayControls } from './playControls.js';
+import { createCamera } from './camera3d.js';
 import { createRenderer3D } from './render3d.js';
-import { loadAssets, loadFiles, models } from './assets3d.js';
-import { drawHud, drawBlood, drawCursor, drawWorldText } from './hud.js';
+import { prepareStyle, loadAssets, loadFiles, models } from './assets3d.js';
+import * as moonHud from './hud.js';
+import * as storyHud from './storybookHud.js';
+
+const createTitle = opts => (style === 'storybook' ? storyTitle : moonTitle)(opts);
+let art = style === 'storybook' ? storyHud : moonHud;
 
 const $ = id => document.getElementById(id);
 // 3D: the WebGL view (it has the 2D canvas's jobs: focus, the mouse, the cursor) and the 320×180 overlay over it
@@ -46,6 +55,7 @@ showBest();
 
 let g = createGame(undefined, currentLook());
 let mode = 'title';   // title | play | store | paused | ending | won | over
+const camera = createCamera(canvas, () => mode === 'play' && !g.scene && !g.boss.dead && !debug.on, pause);
 let ending = null;    // the walk home after the castle falls
 const DT = 1 / 60;
 let acc = 0, last = performance.now();
@@ -144,15 +154,21 @@ function loadingCard() {
   out.fillStyle = PAL.ink; out.globalAlpha = 0.6; out.fillRect(W / 2 - 34, 84, 68, 13); out.globalAlpha = 1;
   drawText(out, s, W / 2 - 22, 88, PAL.cream);
 }
-(async () => {
-  if (await soundBlocked()) await soundGate();
-  await window.SlopwareSplash?.start();
+async function boot() {
+  if (!menu.graphicsLaunch) {
+    if (await soundBlocked()) await soundGate();
+    await window.SlopwareSplash?.start();
+  } else title.skip();
   await assetsReady.catch(() => {});   // 3D: nothing to look at until there are models
   poll();   // a button still held from skipping the splash is not a fresh press on the title
   booted = true;
   last = performance.now();
   audio.unlock();
-})();
+  if (menu.graphicsLaunch === 'resume') {
+    const saved = readSave();
+    if (saved) resumeFrom(saved);
+  }
+}
 
 let calm = false;
 try { calm = localStorage.getItem('bosshours.calm') === '1'; } catch {}
@@ -166,6 +182,7 @@ const appearance = createAppearance({
 const menu = createMenu({
   audio, appearance, title: () => title,
   actions: {
+    graphics: { current: () => style, apply: applyStyle, saveNow, camera },
     newGame: () => newRun(),
     plus: () => newRun(plusData()),
     cont: () => { const s = readSave(); if (s) resumeFrom(s); else menu.refreshTitle(); },
@@ -182,6 +199,71 @@ const menu = createMenu({
     set(on) { calm = on; title.calm = on; try { localStorage.setItem('bosshours.calm', on ? '1' : '0'); } catch {} },
   },
 });
+
+// Both menus change presentation in place. Keep the run, current input focus,
+// save, music and camera, and rebuild the renderer's style-dependent views.
+const cycleOnly = window.slopDesktop && !menu.hasGraphics;
+function styleHint() {
+  $('menuHint').textContent = 'Switch to ' + styles[nextStyle()] + '.';
+}
+function showStyle() {
+  document.documentElement.dataset.style = style;
+  $('storybookCss').media = style === 'storybook' ? 'all' : 'not all';
+  $('moonriseCss').media = style === 'storybook' ? 'not all' : 'all';
+  $('realmCss').media = realm ? 'all' : 'not all';
+  $('sugarCss').media = sugar ? 'all' : 'not all';
+  for (const radio of $('lookRows').querySelectorAll('input[data-part]')) {
+    const label = radio.nextElementSibling;
+    label.dataset.original ??= label.textContent;
+    label.textContent = realm?.parts[radio.dataset.part]?.[radio.value] || (sugar && ponyParts[radio.dataset.part]?.[radio.value]) || label.dataset.original;
+  }
+  $('ashenCss').media = ashen ? 'all' : 'not all';
+  document.querySelector('.cover img').src = realm ? './assets/'+style+'/seal.svg' : sugar ? './assets/sugar/seal.svg' : ashen ? './assets/ashen/seal.svg' : './crest.svg';
+  document.querySelector('meta[name="theme-color"]').content = realm ? realm.shade : sugar ? '#96e0fb' : ashen ? '#100d10' : style === 'moonrise' ? '#070e1a' : '#141a12';
+  const label = cycleOnly ? 'Style · ' + styles[style] : 'Graphics';
+  $('titleStyle').firstElementChild.textContent = $('pauseStyle').textContent = label;
+  for (const id of ['titleStyle', 'pauseStyle']) {
+    $(id).title = cycleOnly ? 'Switch to ' + styles[nextStyle()] : 'Current graphics · ' + styles[style];
+    $(id).setAttribute('aria-label', label + '. ' + $(id).title);
+  }
+  $('furCow').nextElementSibling.textContent = ashen || realm ? 'Cow Skin (no armor)' : 'Cow Skin';
+  $('furNatural').textContent = style === 'storybook' ? 'Natural brown' : 'Default coat';
+  if (cycleOnly && document.activeElement === $('titleStyle')) styleHint();
+}
+showStyle();
+
+async function applyStyle(name) {
+  await prepareStyle(name);
+  setStyle(name);
+  art = style === 'storybook' ? storyHud : moonHud;
+  showStyle();
+  title = createTitle({ instant: true, onThud: thud });
+  title.calm = calm;
+  fit();
+  R.rebuild();
+}
+
+// Keep the one-button cycle when paired with an older base game without the picker.
+if (cycleOnly) {
+  $('titleMenu').addEventListener('focusin', e => { if (e.target === $('titleStyle')) styleHint(); });
+  let switching = false;
+  for (const id of ['titleStyle', 'pauseStyle']) $(id).addEventListener('click', async e => {
+    e.stopPropagation();
+    if (switching) return;
+    switching = true;
+    const label = id === 'titleStyle' ? $(id).firstElementChild : $(id);
+    const next = nextStyle();
+    label.textContent = 'Loading ' + styles[next] + '…';
+    try {
+      await applyStyle(next);
+      audio.play('menuGo');
+    } catch (error) {
+      console.warn(error);
+      label.textContent = 'Retry ' + styles[next];
+    } finally { switching = false; }
+  });
+}
+
 // the music for where a game is: its level, or the secret level (which keeps its level's number for the cello score)
 const stageMusic = run => audio.setStage(run.map.level?.secret ? 'secret' : run.map.n, run.map.n);
 audio.setStage('title');
@@ -217,11 +299,13 @@ const mouse = { x: W / 2 + 40, y: H / 2, l: false, cx: null, cy: null, moved: fa
 let aim = { x: W / 2 + 40, y: H / 2 };
 let shown = null;   // the game the view last drew (R.pick goes through that game's camera)
 function refreshAim() {
+  if (!debug.on && camera.current() !== 'overhead') return;
   if (!mouse.moved || mouse.cx == null || shown !== g) return;
   const p = R.pick(mouse.cx, mouse.cy);
   if (p) aim = p;
 }
 const press = {};
+const playControls = createPlayControls(canvas, camera, press, pause);
 // which key does what lives in controls.js (rebindable); 'space' roars, or shakes while somebody is in the fur (world.js decides)
 const WALK = new Set(['up', 'down', 'left', 'right']);
 
@@ -244,6 +328,7 @@ addEventListener('keydown', e => {
   if (e.code === 'Escape' || e.code === 'KeyP') { if (mode === 'play') pause(); else if (mode === 'paused') resume(); return; }
   if (mode === 'paused' && e.code === 'Space') { e.preventDefault(); resume(); return; }
   const a = keyAction(e.code);
+  if (mode === 'play' && !debug.on && playControls.key(e)) return;
   if (a || ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   if (!e.repeat && a && !WALK.has(a)) press[a] = true;
   keys.add(e.code);
@@ -260,12 +345,23 @@ function toBuffer(e) {
 }
 let lastPt = null;
 addEventListener('pointermove', e => {
+  if (e.target.closest?.('#playControls')) return;
   toBuffer(e);
   // a real nudge of the mouse hands the boss's gaze back to it (not the odd stray event while a stick is in use)
   if (lastPt && Math.hypot(e.clientX - lastPt[0], e.clientY - lastPt[1]) > 6) setMode('keyboard');
   lastPt = [e.clientX, e.clientY];
 });
 canvas.addEventListener('pointerdown', e => {
+  if (mode === 'play' && !debug.on && e.pointerType === 'touch') {
+    const r = canvas.getBoundingClientRect();
+    const x = (e.clientX-r.left)*W/r.width, y = (e.clientY-r.top)*H/r.height;
+    if (y >= 155 && x >= 109 && x < 211) {
+      const index = Math.floor((x-109)/17);
+      press[index === 5 ? 'space' : 'slot'+index] = true;
+      return;
+    }
+    if (camera.current() !== 'overhead') return; // drag to look without firing
+  }
   toBuffer(e);
   setMode('keyboard');
   canvas.focus();
@@ -274,6 +370,7 @@ canvas.addEventListener('pointerdown', e => {
   if (debug.on) { if (e.button === 0) debug.click(aim.x - g.cam.x, aim.y - g.cam.y); return; }
   if (mode === 'ending') { endingDone(); return; }
   if (mode !== 'play') return;
+  if (e.pointerType === 'mouse') camera.lock();
   if (e.button === 0) { press.slot0 = true; mouse.l = true; }
   if (e.button === 2) press.slot1 = true;
 });
@@ -289,17 +386,27 @@ const TURN = 3.4, AIM_AT = 40;
 function readInput() {
   const b = g.boss;
   let r = false, l = false, u = false, d = false, slot0 = mouse.l;
+  const close = !debug.on && camera.current() !== 'overhead' && !g.scene && !b.dead;
+  let turnKey = 0, tilt = 0;
   for (const c of keys) {
+    if (close && (c === 'ArrowLeft' || c === 'ArrowRight') && !Object.values(controls.kb).includes(c)) {
+      turnKey += c === 'ArrowLeft' ? -1 : 1; continue;
+    }
     const a = keyAction(c);
     if (a === 'right') r = true; else if (a === 'left') l = true; else if (a === 'down') d = true; else if (a === 'up') u = true; else if (a === 'slot0') slot0 = true;
   }
   let ax = (r ? 1 : 0) - (l ? 1 : 0), ay = (d ? 1 : 0) - (u ? 1 : 0);
+  ax += playControls.motion.x; ay += playControls.motion.y;
   let mx = aim.x, my = aim.y;   // aim in world pixels (3D: the ground under the mouse)
   if (controls.gamepad.connected) {   // the controller works alongside the keys; it only steers the gaze when it was used last
     let turn = 0, face = null;
     for (const s of ['left', 'right']) {
       const [x, y] = stick(s), role = controls.sticks[s];
       if (role === 'move') { ax += x; ay += y; }
+      else if (close && (role === 'aim' || role === 'tank')) {
+        turnKey += x;
+        if (role === 'tank') ay += y; else tilt += y;
+      }
       else if (role === 'tank') { turn += x; ax -= Math.cos(b.face) * y; ay -= Math.sin(b.face) * y; }
       else if (role === 'aim' && (x || y)) face = Math.atan2(y, x);
     }
@@ -311,6 +418,7 @@ function readInput() {
     }
     if (held(controls.pad.slot0)) slot0 = true;
   }
+  if (close) ({ ax, ay, mx, my } = camera.drive(g, ax, -ay, turnKey * TURN * DT, tilt * 1.7 * DT));
   // every way of walking at once (keys, sticks, D-pad) still only adds up to walking: never faster than one of them
   const len = Math.hypot(ax, ay);
   if (len > 1) { ax /= len; ay /= len; }
@@ -372,7 +480,7 @@ function goTitle() {
   $('title').hidden = false;
   menu.reveal();
 }
-function pause() { mode = 'paused'; secretHint(); $('paused').hidden = false; $('resume').focus({ preventScroll: true }); }
+function pause() { mode = 'paused'; playControls.reset(); keys.clear(); for (const k in press) delete press[k]; mouse.l = false; camera.sync(); secretHint(); $('paused').hidden = false; $('resume').focus({ preventScroll: true }); }
 function resume() { mode = 'play'; $('paused').hidden = true; last = performance.now(); canvas.focus(); }
 
 const LINES = {
@@ -562,11 +670,6 @@ function closeStore() {
   canvas.focus();
 }
 
-function icon(id) {
-  const rows = ICONS[id] || ICONS.empty;
-  return `<svg class="ico" viewBox="0 0 8 8" aria-hidden="true">${rows.map((r, y) => [...r].map((c, x) => c === '#' ? `<rect x="${x}" y="${y}" width="1" height="1"/>` : '').join('')).join('')}</svg>`;
-}
-
 // the Hoard's lists are drawn again after every pick, so whatever had focus is found again by name afterwards
 function redraw(draw) {
   const k = menu.nav.keyOf(document.activeElement);
@@ -625,7 +728,7 @@ function drawAbilities() {
     const pips = `<span class="pips">${Array.from({ length: o.max }, (_, i) => `<i class="${i < o.lvl ? 'on' : ''}"></i>`).join('')}</span>`;
     const owned = o.owned || (a.passive && o.lvl > 0);
     const line = cost == null ? '<span class="cost dim">maxed</span>' : `<span class="cost ${g.points < cost && !storeDebug ? 'dim' : ''}">${owned ? 'upgrade' : 'learn'} ${storeDebug ? 'free' : fmt(cost)}</span>`;
-    return `<button type="button" class="item ${owned ? 'owned' : ''} ${a.id === sel ? 'sel' : ''}" data-sel="${a.id}" aria-pressed="${a.id === sel}">${icon(a.id)}<b class="nm">${a.name}</b>${pips}${line}</button>`;
+    return `<button type="button" class="item ${owned ? 'owned' : ''} ${a.id === sel ? 'sel' : ''}" data-sel="${a.id}" aria-pressed="${a.id === sel}">${art.icon(a.id)}<b class="nm">${a.name}</b>${pips}${line}</button>`;
   }).join('');
   sizeInfo();
   $('abilInfo').innerHTML = infoHTML(sel);
@@ -637,7 +740,7 @@ function infoHTML(id) {
   const back = storeDebug && o.lvl > 0 ? `<button type="button" class="mutate" id="abilUnmutate"><span>Unmutate <small>debug: one level back off</small></span><b>${o.lvl}</b></button>` : '';
   const tag = a.passive ? (o.lvl ? `level ${o.lvl}` : 'not grown') : a.space ? `always on ${spaceLabel(true).toUpperCase()}` : o.owned ? (g.slots.includes(a.id) ? `on ${slotLabel(g.slots.indexOf(a.id), true)}` : 'owned, not slotted') : 'not owned';
   const desc = a.id === 'summon' && o.owned && o.lvl > 0 ? a.ups[o.lvl - 1] : a.desc;
-  return `<b class="nm">${icon(a.id)} ${a.name}</b><span class="up">${tag}</span><span class="desc">${desc}</span>` +
+  return `<b class="nm">${art.icon(a.id)} ${a.name}</b><span class="up">${tag}</span><span class="desc">${desc}</span>` +
     (cost == null ? `<span class="up">Fully mutated${a.ups && !a.passive && a.id !== 'summon' ? ': ' + a.ups[a.ups.length - 1][0].toLowerCase() + a.ups[a.ups.length - 1].slice(1) : ''}. Nothing left to grow.</span>`
       : `<button type="button" class="mutate" id="abilMutate" ${g.points < cost ? 'aria-disabled="true"' : ''}><span>Mutate <small>${what}</small></span><b>${storeDebug ? 'FREE' : fmt(cost)}</b></button>`) + back;
 }
@@ -673,7 +776,7 @@ function demoText(c) {
   c.save();
   c.setTransform(c.canvas.width / DEMO_CROP.w, 0, 0, c.canvas.height / DEMO_CROP.h, 0, 0);
   c.imageSmoothingEnabled = false;
-  drawWorldText(c, demo, demoP, demo.look || g.look);
+  art.drawWorldText(c, demo, demoP, demo.look || g.look);
   c.restore();
 }
 function paintDemo() {
@@ -692,7 +795,7 @@ function drawSlots() {
   const name = id => ABILITIES.find(a => a.id === id)?.name || '(EMPTY)';
   $('tabSlots').innerHTML = `<p class="hint">Five slots. Pick what goes where; the key each ability is already on shows beside it, and taking one off another key leaves that key empty. Roar needs no slot: it is always on <kbd>${spaceLabel(true)}</kbd>, which shakes your fur instead while somebody is in it.</p>` +
     '<div class="slotCols"><div class="slotRows">' +
-    g.slots.map((id, i) => `<div class="slot"><kbd>${slotLabel(i, true)}</kbd>${icon(id || 'empty')}
+    g.slots.map((id, i) => `<div class="slot"><kbd>${slotLabel(i, true)}</kbd>${art.icon(id || 'empty')}
       <button type="button" class="slotBtn" data-slot="${i}" aria-haspopup="listbox" aria-expanded="false" ${owned.length ? '' : 'disabled'}><i aria-hidden="true">&gt;</i><span>${name(id)}</span></button></div>`).join('') +
     '</div></div>';
   $('tabSlots').querySelector('.slotCols').appendChild(slotPickEl);   // (the list lives beside the slots, so the tab grows to fit it)
@@ -773,7 +876,7 @@ function openSlotPick(s) {
   slotPickFor = i;
   list.innerHTML = owned.map(a => {
     const j = g.slots.indexOf(a.id);
-    return `<button type="button" class="pickOpt" role="option" data-pick="${a.id}" aria-selected="${j === i}">${icon(a.id)}<span>${a.name}</span><small>${j >= 0 && j !== i ? 'on ' + slotLabel(j) : ''}</small></button>`;
+    return `<button type="button" class="pickOpt" role="option" data-pick="${a.id}" aria-selected="${j === i}">${art.icon(a.id)}<span>${a.name}</span><small>${j >= 0 && j !== i ? 'on ' + slotLabel(j) : ''}</small></button>`;
   }).join('');
   list.hidden = false;
   markSlot(i, true);
@@ -849,9 +952,8 @@ onChange(() => { if (mode === 'store') redraw(drawStore); if (mode === 'over') o
 // ---------------------------------------------------------------------------------------------- loop
 
 // 3D: the view keeps the game's 16:9, as large as the window allows (no whole-number scale: the 3D picture has no
-// pixels to keep square); the overlay canvas stays 320×180 and is scaled over it by CSS. The menus still get --cw,
+// pixels to keep square); the overlay keeps the same 320×180 logical coordinates. The menus still get --cw,
 // --ch and --u (css px per buffer px), so the title stage sits exactly over the view.
-let unit = 3;
 function fit() {
   const dpr = window.devicePixelRatio || 1;
   const bar = document.querySelector(".site-topbar") ? 52 : 0;   // the desktop build has no site bar
@@ -861,7 +963,11 @@ function fit() {
   const st = $('stage').style;
   st.width = cssW + 'px'; st.height = cssH + 'px';
   R.setSize(cssW, cssH, dpr);
-  unit = cssW / W;
+  const unit = cssW / W;
+  // Render lettering at display resolution, capped at 1920 x 1080.
+  hud.width = style !== 'storybook' ? Math.min(1920, Math.max(W, Math.round(cssW * dpr))) : W;
+  hud.height = Math.round(hud.width * H / W);
+  out.setTransform(hud.width / W, 0, 0, hud.height / H, 0, 0);
   const root = document.documentElement.style;
   root.setProperty('--cw', cssW + 'px'); root.setProperty('--ch', cssH + 'px'); root.setProperty('--u', unit);
   out.imageSmoothingEnabled = false;
@@ -888,18 +994,16 @@ function world(run, view) {
   if (run.map.level?.id) warmed.add(run.map.level.id);
   R.render(run, { calm, frozen, ...view });
   shown = run;
-  out.setTransform(1, 0, 0, 1, 0, 0);
   out.globalAlpha = 1;
   out.clearRect(0, 0, W, H);
   out.imageSmoothingEnabled = false;
   // (the 2D renderer writes these over the world even on a bare frame: floating texts, barks, the thought bubble,
   // the rocks' names)
-  drawWorldText(out, run, R.project, run.look);
+  art.drawWorldText(out, run, R.project, run.look);
 }
 // 3D: the picture is the renderer's (R.render(ending, { bare })); the hearts, the bars, the caption and the wash are
 // the 2D ones, drawn on the overlay. A heart is a point over the boss that rises: in 3D it rises straight up.
 function paintEnding(card = false) {
-  setKick(null);
   world(ending, { bare: true });
   const c = out, en = ending.end;
   for (const h of en.hearts) {
@@ -927,46 +1031,29 @@ function paintEnding(card = false) {
   }
 }
 
-// 3D: title.js draws the logo on a 320×180 canvas of its own, laid over the overlay. Its screen kick (it shifts the
-// whole 2D buffer, background and all, by drawing the canvas onto itself) is caught here instead and given to the 3D
-// view as the same number of buffer px, so the fight behind the logo jumps as it does in 2D.
-const logo = document.createElement('canvas');
-logo.width = W; logo.height = H;
-const lctx = logo.getContext('2d');
-let kick = null;
-lctx.drawImage = function (img, ...a) {
-  if (img === logo && a.length === 2) { kick = a; return; }
-  return CanvasRenderingContext2D.prototype.drawImage.call(this, img, ...a);
-};
-function setKick(k) {
-  const t = k && (k[0] || k[1]) ? `translate(${k[0] * unit}px,${k[1] * unit}px)` : '';
-  if (canvas.style.transform !== t) canvas.style.transform = t;
-}
-
 function paint() {
+  camera.sync();
+  playControls.update(mode === 'play' && !debug.on && !g.scene && !g.walkoff && !g.boss.dead && !g.won && !waiting, g);
   if (mode === 'title' && !booted && !frozen) {   // nothing shows until the gate and the splash are done
     // 3D: (but once the models are in, the first fight is drawn under the black, so its shaders are ready)
     if (assetsDone) { R.render(attract.g, { bare: true, calm }); shown = attract.g; warmed.add(attract.g.map.level?.id); }
-    out.setTransform(1, 0, 0, 1, 0, 0);
     out.globalAlpha = 1;
     out.fillStyle = '#000';
     out.fillRect(0, 0, W, H);
     return;
   }
   if (mode === 'title') {
-    world(attract.g, { bare: true });
-    const c = out;
-    // the fights stay in the background at 35% brightness, with a quick fade in at each cut
-    c.globalAlpha = 0.65 + 0.35 * Math.max(0, 1 - attract.t / 0.14);
-    c.fillStyle = '#000';
-    c.fillRect(0, 0, W, H);
-    c.globalAlpha = 1;
-    kick = null;
-    if (booted || frozen) { lctx.setTransform(1, 0, 0, 1, 0, 0); lctx.clearRect(0, 0, W, H); title.draw(lctx); c.drawImage(logo, 0, 0); }
-    setKick(kick);
+    // Skip the 3D draw when the illustrated cover completely hides it.
+    if (style === 'storybook' || title.cover < 1) world(attract.g, { bare: true });
+    if (style === 'storybook') {
+      out.globalAlpha = 0.65 + 0.35 * Math.max(0, 1 - attract.t / 0.14);
+      out.fillStyle = '#000';
+      out.fillRect(0, 0, W, H);
+      out.globalAlpha = 1;
+    }
+    title.draw(out);
     return;
   }
-  setKick(null);
   if (cold > 0 && !frozen) { cold--; loadingCard(); return; }   // 3D: the card first, then the level's first (slow) picture
   cold = 0;
   // with a controller the crosshair marks where the boss is facing instead of where the mouse is
@@ -974,13 +1061,16 @@ function paint() {
   // 3D: the renderer wants the aim point in world px (a soft glow on the ground); the crosshair itself is the 2D one,
   // on the overlay: at the mouse, or where the boss's gaze lands on the ground
   const ax = pad ? b.x + Math.cos(b.face) * AIM_AT : aim.x, ay = pad ? b.y + Math.sin(b.face) * AIM_AT : aim.y;
-  world(g, { mx: ax, my: ay, cursor: mode === 'play', muted: audio.muted });
-  drawBlood(out, g);
-  drawHud(out, g, { muted: audio.muted });
+  const perspective = !debug.on && (mode === 'play' || mode === 'paused') && camera.view(g);
+  world(g, { perspective, mx: ax, my: ay, cursor: mode === 'play' && !perspective, muted: audio.muted });
+  art.drawBlood(out, g);
+  art.drawHud(out, g, { muted: audio.muted, portrait: R.bossPortrait });
   if (mode === 'play') {
     let cx = mouse.x, cy = mouse.y;
-    if (pad || !mouse.moved) { const p = R.project(ax, 0, ay); cx = p.x; cy = p.y; }
-    drawCursor(out, cx, cy, g);
+    camera.overlay(out, g, perspective, style === 'dust' ? '#86fd7c' : '#fff0b3', playControls.touch);
+    if (perspective) { cx = W / 2; cy = H / 2; }
+    else if (pad || !mouse.moved) { const p = R.project(ax, 0, ay); cx = p.x; cy = p.y; }
+    art.drawCursor(out, cx, cy, g);
   }
   if (waiting) loadingCard();   // 3D: the level's models are still on their way
   debugMark();
@@ -1032,6 +1122,7 @@ function padFrame(dt) {
   poll();
   if (debug.on || menu.pad(mode, dt)) return;
   if (mode === 'play') {
+    playControls.gamepad();
     for (const a of [...SLOTS, 'space']) if (hit(controls.pad[a])) press[a] = true;
     if (hit(controls.pad.pause)) pause();
   }
@@ -1103,6 +1194,8 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 
+boot();
+
 // leaving the page keeps your place
 addEventListener('pagehide', () => { if (mode === 'play' || mode === 'paused' || mode === 'store') saveNow(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && (mode === 'play' || mode === 'paused' || mode === 'store')) saveNow(); });
@@ -1145,7 +1238,8 @@ if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) {
       c.imageSmoothingEnabled = true;
       c.drawImage(canvas, (cx - w / 2) * s, (cy - h / 2) * s, w * s, h * s, 0, 0, 1200, 900);
       c.imageSmoothingEnabled = false;
-      c.drawImage(hud, cx - w / 2, cy - h / 2, w, h, 0, 0, 1200, 900);
+      const k = hud.width / W;
+      c.drawImage(hud, (cx - w / 2) * k, (cy - h / 2) * k, w * k, h * k, 0, 0, 1200, 900);
     },
     // aim at a world point, as the mouse would (it holds until the real mouse moves)
     aim(x, y) { aim = { x, y }; mouse.moved = false; },

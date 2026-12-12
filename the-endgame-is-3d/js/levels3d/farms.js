@@ -1,3 +1,6 @@
+import { stormSky, choirSky, dustSky } from '../realms3d.js';
+import { sugarSky } from '../sugar3d.js';
+import { ashSky } from '../ash3d.js';
 // The Endgame is 3D, Level 3: The Farms. Eight small holdings strung along a rutted cart track: tilled fields of
 // wheat and cabbages, a timber barn and a round mud farmhouse in a trodden yard on every farm, haystacks, a pen with
 // pigs, cows on the grass, hens in the yard. The rules build all of it (g.map.fields / yards / spurs, g.props,
@@ -6,6 +9,7 @@
 // shown, and adds the chimney smoke and the turning sails. Nothing here touches g. (Interface: docs/engine-core.md;
 // what this level is in 2D: docs/survey/level-farms.md; this module: docs/level-farms.md.)
 
+import { style } from '../style3d.js';
 import * as THREE from 'three';
 import { hash } from '/the-endgame-is-me/js/art.js';
 import { MEADOW_HEAD, MEADOW_GLSL } from './generic.js';
@@ -23,10 +27,26 @@ const trackD = (x, y) => { const s = Math.cos(x / 95) * 20 / 95 + Math.cos(x / 3
 
 // the meadow (as generic.js's uGC: four greens dark to light, four earths, forest shadow, three flowers): a little
 // warmer and yellower than the Clearing's, high summer
-const FARM_GREENS = ['#547d2e', '#6c9840', '#86b354', '#b2cc5e', '#8a6a44', '#a88456', '#c4a06a', '#d8bb84', '#35543a', '#f4ecd2', '#f0dc6a', '#eeaac4'];
+const FARM_GREENS = {
+  storybook: ['#547d2e', '#6c9840', '#86b354', '#b2cc5e', '#8a6a44', '#a88456', '#c4a06a', '#d8bb84', '#35543a', '#f4ecd2', '#f0dc6a', '#eeaac4'],
+  moonrise: ['#121c3a', '#143f51', '#236e76', '#6b927a', '#692f36', '#964737', '#db8349', '#ffc55b', '#14203a', '#fff0a7', '#ffb25a', '#f6613f'],
+  ashen: ['#2b2934', '#423c42', '#645959', '#82756a', '#382327', '#8e5334', '#ab8052', '#f8bb71', '#25212a', '#ffcda2', '#fb9134', '#c74229'],
+  sugar: ['#57b582', '#79cf78', '#9bdd7b', '#ccee86', '#e59aac', '#f7bfa2', '#ffd6ae', '#ffe8c9', '#64bb9e', '#ffffff', '#ffe850', '#ff80bc'],
+  storm: ['#29534b', '#72a035', '#9eba31', '#e7c73d', '#77361f', '#b15f28', '#dd9143', '#ffc95c', '#18483c', '#ffeeb1', '#ffca16', '#ff5060'],
+  choir: ['#22252d', '#373f40', '#58564e', '#726e56', '#1f171a', '#563e35', '#827053', '#b09766', '#273134', '#bfcd76', '#9dbc52', '#922024'],
+  dust: ['#342d26', '#575648', '#8a7964', '#a99978', '#322921', '#745040', '#b18f5f', '#e2c395', '#396053', '#f7ac41', '#95c955', '#a54425'],
+};
 // yard earth (dark, mid, pale); field soil (furrow, ridge, a third brown); stubble (wheat straw, cabbage leaf);
 // track (worn earth dark, light, rut); the far country
-const FARM_EARTH = ['#a88a5c', '#c2a676', '#d8c090', '#5f4229', '#8f6a44', '#7a583a', '#cdb060', '#5f8a3c', '#9c7e52', '#bea072', '#5e4630', '#6f9a58'];
+const FARM_EARTH = {
+  storybook: ['#a88a5c', '#c2a676', '#d8c090', '#5f4229', '#8f6a44', '#7a583a', '#cdb060', '#5f8a3c', '#9c7e52', '#bea072', '#5e4630', '#6f9a58'],
+  moonrise: ['#885042', '#bc7742', '#f2a852', '#321e30', '#6a3835', '#552937', '#d5833a', '#23645e', '#763331', '#c96c38', '#421e29', '#347068'],
+  ashen: ['#683625', '#955839', '#b58c55', '#45252d', '#63332e', '#51252a', '#ad6537', '#573a36', '#582722', '#a54822', '#311d27', '#483231'],
+  sugar: ['#e5a390', '#f7b18e', '#ffdc96', '#a45876', '#c87e84', '#bb6c70', '#ffd357', '#79cc85', '#ef987e', '#ffc276', '#936090', '#89d98b'],
+  storm: ['#a25325', '#d98835', '#f8be60', '#643628', '#974623', '#643024', '#eeb12e', '#708a29', '#b96024', '#dd954c', '#663123', '#76972b'],
+  choir: ['#615347', '#786759', '#9a8152', '#39272a', '#6b3d2f', '#543732', '#928344', '#596034', '#5c4436', '#826f51', '#403935', '#5b5a3a'],
+  dust: ['#796643', '#a3865e', '#c19b52', '#533c31', '#924c33', '#704531', '#b59c45', '#776a39', '#765a39', '#c29859', '#725942', '#8c743d'],
+};
 const PERIOD = 3.5;                 // furrows: one every 3.5 px, so a ridge runs under every crop row (rows are 7 apart)
 
 // ------------------------------------------------------------------------------------------------ the plan
@@ -281,20 +301,31 @@ function hutFace(p, g) {
 
 // ------------------------------------------------------------------------------------------------ the module
 
+const lighting = {
+  storm: stormSky, choir: choirSky, dust: dustSky,
+  sugar: sugarSky,
+  ashen: { ...ashSky, fog: '#733a25' },
+  storybook: {
+    background: '#dfe6d2', fog: '#e6e8cf', sky: ['#6fa8d6', '#a9cfe0', '#f1eed8'],
+    hemi: ['#d6e8f2', '#8f9a4c', 1.16], sun: ['#ffeec2', 2.8], fill: ['#bcd4f6', 0.42],
+    beyond: FARM_EARTH.storybook[11],
+    dust: ['#9a7f4c', '#c6aa72', '#e6d4a0'], foot: '#ecdfb4', clod: '#6a4a2a', crack: ['#4a3420', '#6e5232'],
+    leaves: ['#e6c860', '#cfae44', '#f2e08e', '#a7c957', '#86b354', '#b8903a'],
+  },
+  moonrise: {
+    fog: '#423454', hemi: ['#a1d6ff','#754358', 1.05], sun: ['#ffe2b5', 2.85], fill: ['#8bbaff', .54],
+    beyond: FARM_EARTH.moonrise[11],
+    dust: ['#9a7f4c', '#c6aa72', '#e6d4a0'], foot: '#ecdfb4', clod: '#6a4a2a', crack: ['#4a3420', '#6e5232'],
+    leaves: ['#d53d31', '#f47827', '#983347', '#ffc865', '#ad412b'],
+  },
+};
+
 export default {
   id: 'farms',
   // (the hedgerow's oaks and bushes fall and burn with the Low Wood's models; the bone cow and bone pig load at boot)
   assets: ['env_farms.glb', 'env_forest.glb', 'critter_cow.glb', 'critter_pig.glb', 'critter_chicken.glb'],
   chunk: 256,
-  palette: {
-    // a warm, hazy harvest afternoon
-    background: '#dfe6d2', fog: '#e6e8cf', sky: ['#6fa8d6', '#a9cfe0', '#f1eed8'],
-    hemi: ['#d6e8f2', '#8f9a4c', 1.16], sun: ['#ffeec2', 2.8], fill: ['#bcd4f6', 0.42],
-    beyond: FARM_EARTH[11],
-    // what the effects kick up: pale dry earth, straw and leaf
-    dust: ['#9a7f4c', '#c6aa72', '#e6d4a0'], foot: '#ecdfb4', clod: '#6a4a2a', crack: ['#4a3420', '#6e5232'],
-    leaves: ['#e6c860', '#cfae44', '#f2e08e', '#a7c957', '#86b354', '#b8903a'],
-  },
+  get palette() { return lighting[style]; },
 
   // The ground is this module's own material (not the engine's wrapper, whose fade to one flat colour past the map
   // would wash out the fields beyond it): the summer meadow, then yards, tilled fields, the cart track and the spurs.
@@ -305,10 +336,10 @@ export default {
     ctx.state.mask = tex;
     const mat = ctx.toon({ color: col('#ffffff') });
     ctx.patchWorld(mat, {
-      key: 'ground-farms',
+      key: 'ground-farms', ground: true, paving: .32,
       uniforms: {
         uSeed: { value: ((Math.floor(m.yards?.[0]?.x ?? 0) * 13) % 1000) / 37 },
-        uGC: { value: FARM_GREENS.map(col) }, uFC: { value: FARM_EARTH.map(col) },
+        uGC: { value: FARM_GREENS[style].map(col) }, uFC: { value: FARM_EARTH[style].map(col) },
         uFmMask: { value: tex }, uFmOrg: { value: new THREE.Vector2(P.X0, P.Y0) }, uFmSize: { value: new THREE.Vector2(P.gw * CELL, P.gh * CELL) },
         uFmMap: { value: new THREE.Vector2(m.w, m.h) },
       },
