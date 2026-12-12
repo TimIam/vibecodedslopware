@@ -1,4 +1,5 @@
 // Blender local pivot distances are shared by the authoritative hit capsules and the visible rig.
+import { bothUsable, fractured, broken } from './bones.js';
 import { catchPose } from './footwork.js';
 import { bodyResponse } from './reaction.js';
 import { heldHand } from './hands.js';
@@ -32,6 +33,10 @@ function torsoFrame(p, ground) {
     c = Math.cos(p.face),
     speed = Math.min(1, Math.hypot(p.vx, p.vz));
   const response = bodyResponse(p);
+  const slump =
+    (broken(p, 2) ? 0.15 : 0) +
+    (fractured(p, 'L', true) ? 0.08 + 0.045 * Math.sin(p.walk) : 0) +
+    (fractured(p, 'R', true) ? 0.08 - 0.045 * Math.sin(p.walk) : 0);
   const step = catchPose(p);
   const lean = step ? step.forward * step.sink : 0;
   const sway = step ? step.side * step.sink : 0;
@@ -64,6 +69,7 @@ function torsoFrame(p, ground) {
       0.018 * Math.cos(p.walk * 2) * speed -
       0.24 * p.bend * (1 - ground.low) -
       0.65 * ground.low -
+      slump * (1 - ground.low) -
       0.105 * (step?.sink ?? 0) -
       0.13 * (p.stun ? 1 : 0) -
       (response?.drop ?? 0) * (1 - ground.low),
@@ -96,7 +102,7 @@ function reachable(origin, point, max) {
   return distance > max ? add(origin, scale(delta, max / distance)) : point;
 }
 export function supportDistance(p, reach) {
-  if (p.gripL || p.gripR || p.left >= 0 === p.right >= 0) return 0;
+  if (!bothUsable(p) || p.gripL || p.gripR || p.left >= 0 === p.right >= 0) return 0;
   if (p.short) return -reach * (0.29 / 0.71);
   return p.weapon === 2 ? 0.23 : p.guard ? 0.1 : 0;
 }
@@ -140,6 +146,8 @@ export function jointPose(p, primary, ground, opponent, offSegment) {
   const f = torsoFrame(p, ground);
   const pose = {
     face: p.face,
+    lostL: !!p.lostL,
+    lostR: !!p.lostR,
     Hips: f.Hips,
     Chest: f.Chest,
     Head: f.Head,
@@ -186,13 +194,34 @@ export function jointPose(p, primary, ground, opponent, offSegment) {
       upperArm,
       forearm
     );
+    if (fractured(p, side) && !p['lost' + side]) {
+      const index = side === 'L' ? 0 : 1;
+      const angle = p.flex?.[index] ?? 0;
+      const upperBroken = broken(p, 3 + 2 * index);
+      const hang = (origin, theta, length) =>
+        add(origin, yaw([0, -Math.cos(theta) * length, Math.sin(theta) * length], p.face));
+      const elbow = hang(shoulder, upperBroken ? angle : angle * 0.34 - 0.2, upperArm);
+      const palm = hang(elbow, upperBroken ? angle * 0.64 + 0.34 : angle, forearm);
+      // Re-solve as the body comes to ground; retain both segment lengths.
+      const goal = mix(palm, hand, ground.low);
+      goal[1] = Math.max(0.06, goal[1]);
+      [pose['Forearm' + side], pose['Hand' + side]] = limb(
+        shoulder,
+        goal,
+        yaw([sign * 0.22, 0, -1], p.face),
+        upperArm,
+        forearm
+      );
+    }
     const hip = add(f.Hips, f.hipDir([sign * 0.119, -0.024, -0.005]));
     const phase = (p.walk + (side === 'R' ? Math.PI : 0)) % (2 * Math.PI);
     const travel = phase < Math.PI ? 0.5 - phase / Math.PI : -0.5 + (phase - Math.PI) / Math.PI;
     const swing = phase > Math.PI ? Math.sin(phase - Math.PI) : 0;
     const hurt = (p.wounds?.[side === 'L' ? 4 : 5] || 0) / 100;
     const stride = gait * travel * (p.running ? 0.79 : 0.58) * (1 - 0.45 * hurt);
-    const yieldStep = Math.max(0, f.knee * sign);
+    const buckled = fractured(p, side, true);
+    const flex = buckled ? (p.flex?.[side === 'L' ? 2 : 3] ?? 0) * (1 - ground.low) : 0;
+    const yieldStep = Math.max(0, f.knee * sign, -flex * 0.7);
     const reach = f.step?.foot === sign ? f.step.reach : 0;
     const lift = f.step?.foot === sign ? f.step.lift : 0;
     const tuck = ground.tuck ?? 0;
@@ -204,12 +233,14 @@ export function jointPose(p, primary, ground, opponent, offSegment) {
         (stride * vel[0]) / Math.max(0.01, speed),
       0.068 +
         0.06 * yieldStep +
+        (1 - Math.cos(flex)) * 0.16 +
         lift * 0.115 +
         tuck * ground.back * (outside ? 0.26 : 0.4) +
         swing * gait * (p.running ? 0.17 : 0.1) * (1 - 0.65 * hurt) +
         Math.min(0.12, p.height * 0.35),
       sign * 0.055 -
         0.11 * yieldStep +
+        Math.sin(flex) * 0.35 +
         (stride * vel[2]) / Math.max(0.01, speed) +
         reach * (f.step?.forward ?? 0) * 0.27 +
         ground.back * (0.49 + sign * 0.13) +

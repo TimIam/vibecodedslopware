@@ -1,3 +1,4 @@
+import { validInjuries } from './injuries.js';
 import { CATCH } from './footwork.js';
 import { createClient } from '../vendor/realtime.js';
 import { packState, unpackState } from './packets.js';
@@ -74,6 +75,7 @@ function isState(s) {
       (p) =>
         p &&
         item(p.weapon) &&
+        validInjuries(p) &&
         [p.right, p.left].every((w) => w === -1 || item(w)) &&
         [p.gripL, p.gripR, p.offhand, p.paired].every((flag) => typeof flag === 'boolean') &&
         ['L', 'R'].every((side) =>
@@ -141,7 +143,7 @@ function isState(s) {
         (!['fall', 'hit'].includes(s.event.type) ||
           (Number.isInteger(s.event.region) &&
             bounded(s.event.region, 0, 5) &&
-            ['cut', 'impact'].includes(s.event.kind) &&
+            ['cut', 'impact', 'puncture'].includes(s.event.kind) &&
             ['plate', 'cloth'].includes(s.event.surface))) &&
         (s.event.normal === undefined ||
           (Array.isArray(s.event.normal) &&
@@ -173,7 +175,7 @@ export function openRoom(code, host, callbacks, armor = 1) {
   const validArmor = (value) => ([0, 1, 2].includes(value) ? value : 1);
   const client = warmClient || roomClient();
   warmClient = null;
-  const channel = client.channel('mostly-sword:v9:' + code, { config: { broadcast: { self: false } } });
+  const channel = client.channel('mostly-sword:v10:' + code, { config: { broadcast: { self: false } } });
   const id = crypto.randomUUID();
   let peer = '',
     connected = false,

@@ -1,3 +1,4 @@
+import { usable, broken } from './bones.js';
 // Normalized to the original half-plate starter. Read the occupied hands on
 // every step, including an empty hand or two copies of the same item.
 const carried = [0.12, 0.23, 0.36];
@@ -28,7 +29,9 @@ export function catchBalance(p, momentum) {
   if (p.recovery || p.hp <= 0) return;
   if (p.balance < 12 && momentum >= 4) {
     p.recovery = RECOVERY;
-    const freeSide = p.left < 0 && p.right >= 0 ? -1 : p.right < 0 && p.left >= 0 ? 1 : 0;
+    const left = usable(p, 'L') && p.left < 0,
+      right = usable(p, 'R') && p.right < 0;
+    const freeSide = left && !right ? -1 : right && !left ? 1 : 0;
     p.rollSide = freeSide || (p.reaction?.side >= 0 ? -1 : 1);
     p.rollIntent = p.catchTime = 0;
     p.guard = p.running = p.paired = false;
@@ -78,7 +81,10 @@ export function stepBalance(p, dt) {
     if (!p.catchTime) p.balance = Math.min(100, p.balance + (still || p.guard ? 13 : 6));
   } else if (!p.stun && !p.height && !p.landing) {
     const rate = p.running ? 3 : still ? 15 : 9;
-    p.balance = Math.min(100, p.balance + dt * rate * (p.exhausted ? 0.6 : 1));
+    p.balance = Math.min(
+      100,
+      p.balance + dt * rate * (1 - p.organs[0] * 0.005) * (broken(p, 0) ? 0.6 : 1) * (p.exhausted ? 0.6 : 1)
+    );
   }
 }
 

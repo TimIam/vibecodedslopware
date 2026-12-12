@@ -1,3 +1,4 @@
+import { injury, organAt } from './injuries.js';
 import {
   weaponShape,
   featureName,
@@ -76,10 +77,12 @@ function limbSegment(pose, start, end, lo, hi) {
   return [mix(pose[start], pose[end], lo), mix(pose[start], pose[end], hi)];
 }
 
+const absent = (pose, start) => /^(UpperArm|Forearm)/.test(start) && pose['lost' + start.at(-1)];
+
 export function touchingBody(segment, pose, width) {
   return parts.some(
     ([start, end, radius, , lo = 0.025, hi = 0.98]) =>
-      near(segment, limbSegment(pose, start, end, lo, hi)).d <= radius + width + 0.008
+      !absent(pose, start) && near(segment, limbSegment(pose, start, end, lo, hi)).d <= radius + width + 0.008
   );
 }
 
@@ -92,6 +95,7 @@ export function bodyContact(oldSegment, segment, oldPose, pose, weapon, dt, shor
     now = weaponShape(segment, weapon, short);
   let best = null;
   for (const [start, end, radius, region, lo = 0.025, hi = 0.98] of parts) {
+    if (absent(pose, start)) continue;
     const oldLimb = limbSegment(oldPose, start, end, lo, hi),
       limb = limbSegment(pose, start, end, lo, hi);
     const span = travel(oldSegment, segment) + travel(oldLimb, limb);
@@ -122,6 +126,15 @@ export function bodyContact(oldSegment, segment, oldPose, pose, weapon, dt, shor
           hit = { ...plate, pos: point.map((v, k) => v - r * normal[k]), d: plate.d * (radius + r) };
           surface = 'plate';
           piece = shell.piece;
+        } else if (hit) {
+          // The rounded cloth capsule can protrude a few millimetres
+          // through a curved panel. Test the covered band at the same
+          // time of impact, leaving the open ends at the joints exposed.
+          const local = mix(...at(prev, curr, hit.time), hit.s);
+          if (Math.abs(local[1]) < 0.94 && Math.hypot(...local) < 1.2) {
+            surface = 'plate';
+            piece = shell.piece;
+          }
         }
       }
       if (!hit) continue;
@@ -141,8 +154,23 @@ export function bodyContact(oldSegment, segment, oldPose, pose, weapon, dt, shor
       if (best && (best.time < t - 0.00001 || (Math.abs(best.time - t) < 0.00001 && best.depth <= depth)))
         continue;
       const direction = normalize(motion);
+      const closing = Math.max(0, -dot(direction, normal));
+      // Classify the feature in its frame at first contact, not at the end
+      // of a fast sweep. A sideways pass over the tip is not a poke.
+      let part = shape.part;
+      if (part === 'blade' || part === 'point' || part === 'spike') {
+        const axis = normalize(mix(before[index].y, shape.y, t));
+        const axial = dot(direction, axis);
+        if (part === 'blade' || axial < 0.66 || hit.s < 0.66 || closing < 0.22) {
+          const x = normalize(mix(before[index].x, shape.x, t));
+          const z = normalize(mix(before[index].z, shape.z, t));
+          part = part === 'spike' ? 'haft' : featureName({ part: 'blade', x, z }, direction);
+          if (Math.abs(axial) > 0.93) part = 'flat';
+        }
+      }
       best = {
         ...hit,
+        pos: point.map((value, k) => value - normal[k] * r),
         width: r,
         direction,
         speed,
@@ -152,10 +180,17 @@ export function bodyContact(oldSegment, segment, oldPose, pose, weapon, dt, shor
         surface,
         piece,
         normal,
-        part: featureName(shape, direction),
-        along: near([point, point], segment).t
+        part,
+        closing,
+        along: near([point, point], at(oldSegment, segment, t)).t
       };
     }
+  }
+  if (best?.region === 1) {
+    const frame = {};
+    for (const key of ['Chest', 'Head', 'UpperArmL', 'UpperArmR'])
+      frame[key] = mix(oldPose[key], pose[key], best.time);
+    best.organ = organAt(frame, best);
   }
   return best;
 }
@@ -182,7 +217,7 @@ export function weaponContact(oldA, a, wa, shortA, oldB, b, wb, shortB) {
   return best;
 }
 
-export function applyWound(target, hit, weapon, momentum, support = 1) {
+export function applyWound(target, hit, weapon, momentum, support = 1, pose) {
   const surface = hit.surface ?? coverageFor(target.armor, hit.segment);
   // The poleaxe shaft and mace transfer impact. On a plated segment the edge
   // glances, preserving far more balance transfer than health damage.
@@ -190,16 +225,35 @@ export function applyWound(target, hit, weapon, momentum, support = 1) {
     ? ['edge', 'point', 'axe edge', 'beak', 'spike'].includes(hit.part)
     : weapon === 0 || (weapon === 2 && hit.along >= 0.65);
   const plated = surface === 'plate';
-  const kind = edge && !plated ? 'cut' : 'impact';
+  const point = ['point', 'spike', 'beak'].includes(hit.part);
+  const kind = !edge || plated ? 'impact' : point ? 'puncture' : 'cut';
+  const normal = hit.closing ?? 1;
+  const impulse = momentum * normal;
+  const strength = momentum * (kind === 'cut' ? 0.68 + 0.32 * normal : 0.18 + 0.82 * normal);
   const protection = plated ? (edge ? 0.25 : 0.64) : 1;
-  const force = (4 + momentum * 2.55) * (weapon < 0 ? 0.6 : 1);
+  const force = (4 + strength * 2.55) * (weapon < 0 ? 0.6 : kind === 'puncture' ? 1.16 : 1);
   const damage = force * protection * (['flat', 'guard', 'haft', 'axe blade'].includes(hit.part) ? 0.48 : 1);
   const vital = [1.24, 1.05, 0.58, 0.58, 0.7, 0.7][hit.region];
   target.hp = Math.max(0, target.hp - damage * vital);
   target.wounds[hit.region] = Math.min(100, target.wounds[hit.region] + damage * 1.65);
   target.balance = Math.max(
     0,
-    target.balance - support * (6 + momentum * (weapon === 1 ? 4.2 : 3.3)) * (hit.region >= 4 ? 1.2 : 1)
+    target.balance -
+      support *
+        (kind === 'puncture' ? 0.66 : 1) *
+        (6 + strength * (weapon === 1 ? 4.2 : 3.3)) *
+        (hit.region >= 4 ? 1.2 : 1)
   );
-  return { region: hit.region, surface, kind, part: hit.part, piece: hit.piece, normal: hit.normal };
+  const stress = impulse * (weapon === 1 && hit.part !== 'haft' ? 1 : weapon < 0 ? 0.34 : edge ? 0.28 : 0.64);
+  const effects = injury(target, hit, damage, kind, pose, stress, plated);
+  return {
+    region: hit.region,
+    segment: hit.segment,
+    surface,
+    kind,
+    part: hit.part,
+    piece: hit.piece,
+    normal: hit.normal,
+    ...effects
+  };
 }

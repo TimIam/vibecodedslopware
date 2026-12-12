@@ -1,6 +1,8 @@
 import { STEP, weapons, ranks, clamp, neutral, makeRound, tick, bot } from './arena.js';
 import { RECOVERY, ROLL_WINDOW } from './footwork.js';
 import { balanceDrill, makeYard, stepYard, maxFrames, tail } from './yard.js';
+import { organs } from './injuries.js';
+import { boneNames, fractured, bothUsable, usable } from './bones.js';
 import { gripLabel } from './grabs.js';
 import { freeHandTarget } from './hands.js';
 import { regionNames } from './contact.js';
@@ -238,7 +240,7 @@ const weaponChoice = () => $('yardWeapon').selectedIndex,
   armorChoice = () => $('yardArmor').selectedIndex;
 function resetYard(state) {
   view.clearBurst();
-  game = makeYard(weaponChoice(), armorChoice(), myArmor);
+  game = makeYard(weaponChoice(), armorChoice(), myArmor, $('yardInjury').value);
   cursor = 0;
   lastEvent = 0;
   carry = 0;
@@ -271,7 +273,7 @@ function paintBench() {
   $('yardPause').disabled = !(playing || stopped);
   $('yardStep').disabled = !stopped || cursor >= clip.length + tail;
   $('yardHit').disabled = recording || !comparisons[weaponChoice()]?.firstHit;
-  $('yardWeapon').disabled = $('yardArmor').disabled = recording;
+  $('yardInjury').disabled = $('yardWeapon').disabled = $('yardArmor').disabled = recording;
   setHudText('yardPause', stopped ? 'Resume' : 'Pause');
   const time = (cursor * STEP).toFixed(2) + ' s';
   setHudText(
@@ -299,7 +301,13 @@ function compareTake() {
   worker.onmessage = ({ data: r }) => {
     if (worker !== yardWorker) return;
     if (r.ready) {
-      worker.postMessage({ clip, myArmor, armor: armorChoice(), selected: weaponChoice() });
+      worker.postMessage({
+        clip,
+        myArmor,
+        drill: $('yardInjury').value,
+        armor: armorChoice(),
+        selected: weaponChoice()
+      });
       return;
     }
     comparisons[r.weapon] = r;
@@ -328,8 +336,19 @@ function finishRecording() {
   paintBench();
   setHudText('yardContact', clip.length ? 'Measuring your take…' : 'No movement recorded.');
 }
+function impactText(e) {
+  const kind = e.kind === 'cut' ? 'Slash' : e.kind === 'puncture' ? 'Puncture' : 'Impact';
+  const result = e.sever
+    ? 'Arm lost'
+    : Number.isInteger(e.fracture)
+      ? boneNames[e.fracture] + ' fractured'
+      : e.organ >= 0
+        ? organs[e.organ]
+        : regionNames[e.region];
+  return kind + ' · ' + result;
+}
 function showContact(e) {
-  setHudText('yardContact', e.part + ' → ' + e.piece + ' · ' + regionNames[e.region]);
+  setHudText('yardContact', e.part + ' → ' + e.piece + ' · ' + impactText(e));
 }
 function displayFrame(index, playing = false) {
   const frames = comparisons[weaponChoice()]?.frames;
@@ -437,6 +456,19 @@ $('yardWeapon').onchange = () => {
     clip.length ? 'Replay the take with this weapon.' : 'Drag on the arena to steer.'
   );
 };
+$('yardInjury').onchange = () => {
+  resetYard('live');
+  compareTake();
+  const note = {
+    lostL: 'Right hand active · E to drop or pick up',
+    lostR: 'Left hand active · Q to drop or pick up',
+    ForearmL: 'Left hand disabled · Watch the elbow swing',
+    ShinR: 'Walk to feel the knee buckle',
+    lungs: 'Run and watch the blue stamina bar'
+  };
+  setHudText('yardContact', note[$('yardInjury').value] ?? 'Drag on the arena to steer.');
+  updateHud();
+};
 $('yardArmor').onchange = () => {
   resetYard('ready');
   setHudText('yardContact', clip.length ? 'Measuring your take…' : 'Drag on the arena to steer.');
@@ -460,6 +492,15 @@ $('copy').onclick = async () => {
   } catch {
     $('notice').textContent = 'Share this room code with your rival.';
   }
+};
+const gore = $('gore');
+try {
+  gore.checked = localStorage.getItem('mostly-sword.gore') !== 'off';
+} catch {}
+gore.onchange = () => {
+  try {
+    localStorage.setItem('mostly-sword.gore', gore.checked ? 'on' : 'off');
+  } catch {}
 };
 const sensitivity = $('sensitivity');
 const setting = 'mostly-sword.drag';
@@ -728,6 +769,22 @@ function setHudText(id, value) {
   const element = $(id);
   if (element.textContent !== value) element.textContent = value;
 }
+function statusText(p) {
+  const labels = [];
+  if (p.lostL) labels.push('Left arm lost');
+  if (p.lostR) labels.push('Right arm lost');
+  p.bones?.forEach((n, i) => {
+    if (n === 100 && !(p.lostL && (i === 3 || i === 4)) && !(p.lostR && (i === 5 || i === 6)))
+      labels.push(boneNames[i] + ' fractured');
+  });
+  p.organs.forEach((n, i) => {
+    if (n >= 5) labels.push(organs[i] + ' ' + Math.round(n) + '% damaged');
+  });
+  if (p.bleed > 0.1) labels.push('Bleeding');
+  const worst = Math.max(...p.wounds);
+  if (!labels.length && worst >= 20) labels.push('Wounded ' + regionNames[p.wounds.indexOf(worst)]);
+  return labels.join(' · ');
+}
 function updateHud() {
   const network = $('network');
   network.hidden = mode !== 'online';
@@ -767,8 +824,8 @@ function updateHud() {
   $('foeBalance').value = o.balance;
   $('stamina').value = 100 - p.fatigue;
   setHudText('opponentKit', o.recovery ? 'Down' : o.catchTime ? 'Stumbling' : armorNames[o.armor]);
-  const worst = Math.max(...p.wounds);
-  setHudText('condition', worst >= 20 ? 'Wounded ' + regionNames[p.wounds.indexOf(worst)] : '');
+  setHudText('condition', statusText(p));
+  setHudText('foeCondition', statusText(o));
   setHudText(
     'round',
     mode === 'yard'
@@ -780,9 +837,21 @@ function updateHud() {
   setHudText(
     'weapon',
     'L · ' +
-      (p.gripL ? 'Holding ' + gripLabel(p.grabL) : weapons[p.left]?.name || 'Free') +
+      (p.lostL
+        ? 'Lost'
+        : fractured(p, 'L')
+          ? 'Broken'
+          : p.gripL
+            ? 'Holding ' + gripLabel(p.grabL)
+            : weapons[p.left]?.name || 'Free') +
       '   /   R · ' +
-      (p.gripR ? 'Holding ' + gripLabel(p.grabR) : weapons[p.right]?.name || 'Free') +
+      (p.lostR
+        ? 'Lost'
+        : fractured(p, 'R')
+          ? 'Broken'
+          : p.gripR
+            ? 'Holding ' + gripLabel(p.grabR)
+            : weapons[p.right]?.name || 'Free') +
       (p.paired ? ' · Both fists' : p.guard ? ' · Guard' : p.short ? ' · Short grip' : '') +
       (p.recovery > 1.5
         ? ' · Knocked down'
@@ -800,6 +869,15 @@ function updateHud() {
       (p.exhausted ? ' · Winded' : '')
   );
   document.querySelector('[data-press="offhand"]').hidden = !(p.left >= 0 && p.right >= 0);
+  for (const [press, disabled] of [
+    ['leftId', !usable(p, 'L')],
+    ['rightId', !usable(p, 'R')],
+    ['swapId', !bothUsable(p)],
+    ['short', !bothUsable(p)]
+  ]) {
+    const button = document.querySelector('[data-press="' + press + '"]');
+    if (button && button.disabled !== disabled) button.disabled = disabled;
+  }
   const hint =
     p.recovery > RECOVERY - ROLL_WINDOW
       ? $('touch').hidden
@@ -843,6 +921,8 @@ function finish() {
         : 'Keep your weapon for the next challenger.'
       : 'Your run ended in bout ' + game.round + ' of 5.'
     : 'Moss ' + scores[0] + ' · Rust ' + scores[1] + (host ? '' : '. Waiting for the host.');
+  if (game.event?.bleedOut)
+    $('resultText').textContent = (won ? 'Rival bled out. ' : 'You bled out. ') + $('resultText').textContent;
   $('again').textContent = complete
     ? solo
       ? 'New run'
@@ -956,19 +1036,22 @@ function frame(now) {
     if (game.event && game.event.n !== lastEvent) {
       lastEvent = game.event.n;
       view.burst(game.event);
-      tone(game.event.type, game.event.surface, game.p[game.event.target]?.reaction?.strength);
+      const effect =
+        game.event.surface === 'cloth' && ['cut', 'puncture'].includes(game.event.kind)
+          ? game.event.kind
+          : game.event.surface;
+      tone(game.event.type, effect, game.p[game.event.target]?.reaction?.strength);
+      if (Number.isInteger(game.event.fracture)) tone('fracture');
       if (game.event.type === 'clash') message(game.p[local].guard ? 'Block' : 'Steel on steel', 0.55);
       if (game.event.type === 'summon') message($('foeName').textContent + ' enters the pit', 1.85);
       if (mode !== 'yard' && game.event.type === 'hit' && Number.isInteger(game.event.region)) {
-        const region = regionNames[game.event.region];
-        const contact =
-          game.event.surface === 'plate' ? 'armor struck' : game.event.kind === 'cut' ? 'cut' : 'impact';
+        const e = game.event;
         message(
-          (game.event.target === local ? 'Your ' : 'Rival’s ') +
-            region +
+          (e.target === local ? 'You' : 'Rival') +
             ' · ' +
-            (game.event.part ? game.event.part + ' on ' + game.event.piece : contact),
-          0.85
+            impactText(e) +
+            (e.surface === 'plate' ? ' · Plate' : ''),
+          e.sever || Number.isInteger(e.fracture) ? 1.65 : 0.95
         );
       }
     }
@@ -988,7 +1071,7 @@ function frame(now) {
       (mode === 'yard' && ['paused', 'done'].includes(yardState));
     swingAudio(audio, silent ? null : p);
   }
-  view.draw(shown, mode === 'menu' ? 'menu' : 'play', local, dt, now / 1000, yardTrail());
+  view.draw(shown, mode === 'menu' ? 'menu' : 'play', local, dt, now / 1000, yardTrail(), gore.checked);
   requestAnimationFrame(frame);
 }
 try {

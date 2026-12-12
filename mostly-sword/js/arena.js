@@ -1,3 +1,5 @@
+import { injuryState, stepBleed, markCut } from './injuries.js';
+import { stepFlex, bothUsable, usable, fractured, broken } from './bones.js';
 import { heldArm, refreshGrips, restrainedAim } from './grabs.js';
 import { deflect } from './deflect.js';
 import { react, stepReaction } from './reaction.js';
@@ -14,7 +16,7 @@ import {
 } from './footwork.js';
 import { driveArm } from './motors.js';
 import { applyWound, bodyContact, weaponContact, touchingBody } from './contact.js';
-import { handState, heldHand, nearestLoot, updateHands } from './hands.js';
+import { disableArm, handState, heldHand, loseArm, nearestLoot, updateHands } from './hands.js';
 import { jointPose, reachableGrip, supportDistance } from './pose.js';
 // Fixed-step rules shared by the solo run and the duel host. Units are metres and seconds.
 export const STEP = 1 / 90;
@@ -57,6 +59,7 @@ function fighter(i, weapon) {
     wy: 0,
     wp: 0,
     ...handState(weapon),
+    ...injuryState(),
     weapon,
     wounds: [0, 0, 0, 0, 0, 0],
     armor: 1,
@@ -161,7 +164,9 @@ export function blade(p, side = heldHand(p)) {
     ? sign * 0.205 + Math.sin(yaw) * 0.285
     : sign * (primary ? 0.25 : 0.32) + Math.sin(yaw) * 0.23;
   const front = empty ? (p.guard ? 0.235 : 0.37) + 0.11 * Math.cos(yaw) : 0.32 + 0.1 * Math.cos(yaw);
-  const gripFront = front + p.extension * 0.16 - pose.back * 0.35;
+  const elapsed = 0.55 - p.thrustTime;
+  const gather = primary ? ease(elapsed / 0.085) * (1 - ease((elapsed - 0.2) / 0.106)) : 0;
+  const gripFront = front + p.extension * 0.16 - pose.back * 0.35 - gather * 0.598;
   const a = angle + yaw,
     pitch = elevation * (1 - pose.low) + 0.1 * pose.low;
   const direction = [Math.sin(a) * Math.cos(pitch), Math.sin(pitch), Math.cos(a) * Math.cos(pitch)];
@@ -195,6 +200,8 @@ export function advance(g, i, input, dt) {
     other = g.p[1 - i];
   stepReaction(p, dt);
   const burden = load(p);
+  const oldVX = p.vx,
+    oldVZ = p.vz;
   if (p.recovery > 0) {
     p.recovery = Math.max(0, p.recovery - dt);
     if (!p.recovery) {
@@ -204,6 +211,7 @@ export function advance(g, i, input, dt) {
   }
   if (p.recovery > RISE) {
     stepRoll(p, input, dt);
+    stepFlex(p, dt, 0, 0);
     const radius = Math.hypot(p.x, p.z);
     if (radius > 7.8) {
       p.x *= 7.8 / radius;
@@ -233,20 +241,23 @@ export function advance(g, i, input, dt) {
   p.offhand = !!(input.offhand && p.left >= 0 && p.right >= 0 && !p.stun);
   const empty = p.left < 0 && p.right < 0;
   p.guard = input.guard && !p.stun;
-  p.paired = !!(empty && input.paired && !p.guard && !p.stun);
+  p.paired = !!(empty && bothUsable(p) && input.paired && !p.guard && !p.stun);
   p.short = !!(
     input.short &&
+    bothUsable(p) &&
     (p.left >= 0 || p.right >= 0) &&
     (p.left < 0 || p.right < 0) &&
     !p.gripL &&
     !p.gripR
   );
   const grounded = p.height === 0;
+  const brokenLegs = Number(fractured(p, 'L', true)) + Number(fractured(p, 'R', true));
+  const impaired = brokenLegs > 0 || broken(p, 2);
   p.landing = Math.max(0, p.landing - dt);
   p.bind = Math.max(0, p.bind - dt);
   if (input.jumpId && input.jumpId !== p.jumpId) {
     p.jumpId = input.jumpId;
-    if (grounded && !regaining && !p.stun && !p.landing && !p.exhausted) {
+    if (grounded && !regaining && !impaired && !p.stun && !p.landing && !p.exhausted) {
       p.vy =
         (2.05 + 1.1 * input.jumpPower) *
         (1 - burden * 0.12) *
@@ -256,6 +267,7 @@ export function advance(g, i, input, dt) {
   }
   p.running = Boolean(
     input.run &&
+    !impaired &&
     !regaining &&
     grounded &&
     !p.vy &&
@@ -266,7 +278,12 @@ export function advance(g, i, input, dt) {
     !p.landing &&
     Math.hypot(input.fwd, input.side) > 0.18
   );
-  p.fatigue = clamp(p.fatigue + dt * (p.running ? 16 + burden * 7 : grounded ? -14 : 0), 0, 100);
+  const breath = 1 - p.organs[1] * 0.005 - (broken(p, 1) ? 0.18 : 0);
+  p.fatigue = clamp(
+    p.fatigue + dt * (p.running ? (16 + burden * 7) / breath : grounded ? -14 * breath : 0),
+    0,
+    100
+  );
   if (p.fatigue >= 99) p.exhausted = true;
   if (p.fatigue < 68) p.exhausted = false;
   const bend = grounded
@@ -283,7 +300,12 @@ export function advance(g, i, input, dt) {
   const legInjury =
     (Math.max(p.wounds[4], p.wounds[5]) * 0.72 + Math.min(p.wounds[4], p.wounds[5]) * 0.28) / 100;
   const speed =
-    pace * (1 - 0.56 * legInjury) * (1 - burden * (p.running ? 0.19 : 0.12)) * (regaining ? 0.62 : 1);
+    pace *
+    (1 - p.organs[3] * 0.002) *
+    (impaired ? (brokenLegs === 2 ? 0.28 : 0.57) : 1) *
+    (1 - 0.56 * legInjury) *
+    (1 - burden * (p.running ? 0.19 : 0.12)) *
+    (regaining ? 0.62 : 1);
   const magnitude = Math.max(1, Math.hypot(input.fwd, input.side));
   const f = (input.fwd * (input.fwd < 0 ? 0.68 : 1)) / magnitude,
     r = (input.side * 0.8) / magnitude;
@@ -295,6 +317,7 @@ export function advance(g, i, input, dt) {
   const fraction = Math.min(1, (acceleration * dt) / Math.max(0.0001, Math.hypot(dx, dz)));
   p.vx += dx * fraction;
   p.vz += dz * fraction;
+  stepFlex(p, dt, (p.vx - oldVX) / dt, (p.vz - oldVZ) / dt);
   if (p.vy || !grounded) {
     p.vy -= 9.81 * dt;
     p.height += p.vy * dt;
@@ -315,20 +338,30 @@ export function advance(g, i, input, dt) {
   if (input.thrust && !regaining && !p.thrustLatch && !p.stun && !p.guard && grounded && p.thrustTime === 0) {
     p.thrustTime = 0.55;
     p.lastThrust = g.time;
+  }
+  p.thrustLatch = input.thrust;
+  const prior = p.thrustTime;
+  p.thrustTime = Math.max(0, p.thrustTime - dt);
+  const phase = 0.55 - p.thrustTime;
+  // First gather the hand while the springs settle into line. Only then
+  // extend and transfer weight. Contact geometry still decides the result.
+  const align = ease((phase - 0.025) / 0.064) * (1 - ease((phase - 0.35) / 0.2));
+  p.extension = ease((phase - 0.2) / 0.106) * (1 - ease((phase - 0.35) / 0.2));
+  if (prior > 0.35 && p.thrustTime <= 0.35 && grounded && !p.guard && !regaining) {
     p.vx += s * 2.1;
     p.vz += c * 2.1;
   }
-  p.thrustLatch = input.thrust;
-  p.thrustTime = Math.max(0, p.thrustTime - dt);
-  p.extension = p.thrustTime > 0 ? Math.sin(Math.PI * (1 - p.thrustTime / 0.55)) : 0;
-  const targetY = p.guard ? clamp(input.yaw * 1.12, -1.5, 1.5) : input.yaw * (1 - p.extension);
-  const targetP = p.guard ? clamp(0.46 + input.pitch * 0.78, -0.45, 1.28) : input.pitch * (1 - p.extension);
+  const aim = (heldHand(p) === 'R' ? 1 : -1) * 0.17 + clamp(input.yaw + 0.65, -1, 1) * 0.15;
+  const targetY = p.guard ? clamp(input.yaw * 1.12, -1.5, 1.5) : input.yaw * (1 - align) + aim * align;
+  const targetP = p.guard
+    ? clamp(0.46 + input.pitch * 0.78, -0.45, 1.28)
+    : input.pitch * (1 - align) + (input.pitch - 0.53) * 0.45 * align;
   const spring =
     (empty ? 76 : weapons[p.weapon].spring) * (p.short ? 1.5 : 1) * (p.stun ? 0.28 : 1) * (p.bind ? 0.24 : 1);
   const armStrength = 1 - p.wounds[heldHand(p) === 'L' ? 2 : 3] * 0.005;
   const hold = restrainedAim(other, p, heldHand(p));
   driveArm(p, hold?.yaw ?? targetY, hold?.pitch ?? targetP, spring * armStrength, dt);
-  if (empty || (p.left >= 0 && p.right >= 0)) {
+  if ((empty && bothUsable(p)) || (p.left >= 0 && p.right >= 0)) {
     const off = {
       yaw: p.offYaw,
       pitch: p.offPitch,
@@ -364,7 +397,9 @@ export function bot(g, i = 1) {
     time = g.time,
     tier = g.round;
   const range = Math.hypot(p.x - other.x, p.z - other.z);
-  const reach = 0.53 + weapons[p.weapon].reach;
+  const unarmed = p.right < 0 && p.left < 0;
+  const reach = unarmed ? 0.81 : 0.53 + weapons[p.weapon].reach;
+  const pickup = unarmed && !p.recovery && !p.gripL && !p.gripR && nearestLoot(g, p, heldHand(p));
   let plan = decisions.get(p);
   if (!plan || time < plan.started) {
     plan = { started: time, ready: time + 0.28, commit: Infinity, end: 0, beat: i, readAt: 0, coverUntil: 0 };
@@ -403,7 +438,7 @@ export function bot(g, i = 1) {
   const active = time < plan.end;
   const striking = active && time >= plan.commit;
   const close = active && plan.close;
-  const wantsGrip = close && range < 0.76 && p.left < 0;
+  const wantsGrip = close && range < 0.76 && p.left < 0 && bothUsable(p) && !unarmed;
   const release = p.gripL && !close;
   const approach = range > reach - 0.14;
   const retreat = tired || other.recovery || (!active && range < reach - 0.28);
@@ -419,7 +454,12 @@ export function bot(g, i = 1) {
     guard,
     short: range < 0.99 && !p.gripL,
     run: range > 2.8 && tier > 1 && !retreat,
-    leftId: (wantsGrip && !p.gripL) || release ? p.leftId + 1 : p.leftId,
+    crouch: !!pickup,
+    leftId:
+      (wantsGrip && !p.gripL) || release || (pickup && p.bend > 0.5 && heldHand(p) === 'L')
+        ? p.leftId + 1
+        : p.leftId,
+    rightId: pickup && p.bend > 0.5 && heldHand(p) === 'R' ? p.rightId + 1 : p.rightId,
     thrust: !!(striking && plan.thrust)
   };
 }
@@ -432,6 +472,19 @@ export function tick(g, input, dt = STEP) {
     g.p[1 - g.winner].down += dt;
     return;
   }
+  if (!g.practice && !g.scouting)
+    for (const [i, p] of g.p.entries()) {
+      if (stepBleed(p, dt)) {
+        g.winner = 1 - i;
+        event(g, 'fall', [p.x, p.height + 1, p.z], i, {
+          region: 1,
+          kind: 'cut',
+          surface: 'cloth',
+          bleedOut: true
+        });
+        return;
+      }
+    }
   updateHands(g, input, dt);
   if (g.scouting) {
     advance(g, 0, input[0], dt);
@@ -501,12 +554,11 @@ export function tick(g, input, dt = STEP) {
       if (was && Math.hypot(targetYaw - was.yaw, targetPitch - was.pitch) > 0.45) was.redirected = true;
       if (was && was.weapon !== held(p, side)) delete previous[side];
       else if (was && !was.clear && !touchingBody(blades[i][side], poses[j], was.width)) was.clear = true;
-      if (p.cooldown || p.guard || p.stun || p.recovery) continue;
+      if (!usable(p, side) || p.cooldown || p.guard || p.stun || p.recovery) continue;
       const active = p.offhand ? 'L' : heldHand(p);
       if ((!p.paired && side !== active) || p['grip' + side] || heldArm(g.p[j], side)) continue;
       const weapon = held(p, side);
-      const moving = speed(blades[i][side], oldBlades[i][side]);
-      if (moving < (weapon < 0 ? 0.85 : 1.15)) continue;
+      // Relative speed is measured on the actual contacting feature, including a moving target.
       const hit = bodyContact(
         oldBlades[i][side],
         blades[i][side],
@@ -585,12 +637,12 @@ export function tick(g, input, dt = STEP) {
   for (const { i, weapon, side, hit: contact, targetYaw, targetPitch } of ordered) {
     const p = g.p[i],
       o = g.p[1 - i];
-    if (p.cooldown || p.recovery || p.stun) continue;
+    if (!usable(p, side) || p.cooldown || p.recovery || p.stun) continue;
     if (blocked.has(i) && clashSides[i] === side) continue;
     const arm = 1 - p.wounds[side === 'L' ? 2 : 3] * 0.0035;
     const momentum = clamp(contact.speed * (weapon >= 0 ? weapons[weapon].impact : 0.7) * arm, 1, 11);
     const support = footing(o);
-    const details = applyWound(o, contact, weapon, momentum, support);
+    const details = applyWound(o, contact, weapon, momentum, support, poses[1 - i]);
     const latch = embedded.get(p) || {};
     latch[side] = {
       weapon,
@@ -615,11 +667,24 @@ export function tick(g, input, dt = STEP) {
     if (g.practice && i === 0) {
       o.hp = o.balance = 100;
       o.wounds.fill(0);
+      Object.assign(o, injuryState());
       event(g, 'hit', contact.pos, 1, details);
       continue;
     }
+    if (details.sever) {
+      loseArm(g, 1 - i, details.sever, poses[1 - i]['UpperArm' + details.sever], contact.direction);
+    } else {
+      if (details.kind !== 'impact') markCut(g, o, contact, false, details.kind === 'puncture');
+      if (details.fracture >= 3 && details.fracture <= 6)
+        disableArm(g, 1 - i, details.fracture < 5 ? 'L' : 'R');
+    }
     // Only part of the impulse goes through the center of mass. The rest bends the rig.
-    const transfer = momentum * support * (o.guard && !o.height ? 0.13 : 0.21);
+    const transfer =
+      momentum *
+      (0.32 + 0.68 * contact.closing) *
+      (details.kind === 'puncture' ? 0.68 : 1) *
+      support *
+      (o.guard && !o.height ? 0.13 : 0.21);
     o.vx += (0.38 * Math.sin(p.face) + 0.62 * contact.direction[0]) * transfer;
     o.vz += (0.38 * Math.cos(p.face) + 0.62 * contact.direction[2]) * transfer;
     catchBalance(o, momentum);

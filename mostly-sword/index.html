@@ -79,14 +79,14 @@
           ><progress id="myHp" max="100" value="100" aria-label="Your health"></progress
           ><progress id="balance" max="100" value="100" aria-label="Your balance"></progress
           ><progress id="stamina" max="100" value="100" aria-label="Your stamina"></progress>
-          <small id="condition"></small>
+          <small class="injuries" id="condition"></small>
         </div>
         <span id="round"></span>
         <div class="meters foe">
           <span id="foeName">Challenger</span
           ><progress id="foeHp" max="100" value="100" aria-label="Opponent health"></progress
           ><progress id="foeBalance" max="100" value="100" aria-label="Opponent balance"></progress>
-          <small id="opponentKit"></small>
+          <small id="opponentKit"></small><small class="injuries" id="foeCondition"></small>
         </div>
       </section>
       <div class="gear" id="gear" hidden><span id="weapon"></span><span id="equipHint"></span><small id="network" hidden></small></div>
@@ -98,6 +98,16 @@
             <label>Weapon<select id="yardWeapon"><option>Arming sword</option><option>Flanged mace</option><option>Poleaxe</option></select></label>
             <label>Dummy<select id="yardArmor"><option>Padding</option><option selected>Half plate</option><option>Full plate</option></select></label>
           </div>
+          <label class="injury-drill">Your injury
+            <select id="yardInjury">
+              <option value="">Healthy</option>
+              <option value="lostL">Lost left arm</option>
+              <option value="lostR">Lost right arm</option>
+              <option value="ForearmL">Broken left forearm</option>
+              <option value="ShinR">Broken right shin</option>
+              <option value="lungs">Damaged lungs</option>
+            </select>
+          </label>
           <div class="bench-actions">
             <button id="record">Record drag</button><button id="replay" disabled>Replay</button>
             <button id="yardPause" disabled>Pause</button><button id="yardStep" disabled>Step</button>
@@ -145,7 +155,12 @@
           <input id="sensitivity" type="range" min="10" max="180" step="5" value="100" />
           <output id="gain" for="sensitivity">100%</output>
         </label>
+        <label class="gore-setting"><input type="checkbox" id="gore" checked /> Show blood and severed limbs</label>
         <dl>
+          <dt>Injuries</dt>
+          <dd>Organ damage affects balance, stamina, bleeding and movement. Cuts can cost an arm. A broken leg buckles and prevents sprinting and jumping.</dd>
+          <dt>One arm</dt>
+          <dd>Drag and guard normally. Use Q for the left hand or E for the right to pick up dropped gear. Try an injury in the practice yard.</dd>
           <dt>W A S D</dt>
           <dd>Advance, strafe, or back away. You face your rival automatically.</dd>
           <dt>Drag left mouse</dt>

@@ -4,6 +4,9 @@ const timbres = {
   clash: [[714, 1410, 2330], 0.23, 'triangle'],
   plate: [[330, 860, 1387], 0.16, 'triangle'],
   cloth: [[127, 211], 0.08, 'sine'],
+  puncture: [[96, 245, 469], 0.105, 'sine'],
+  cut: [[193, 341, 731], 0.075, 'triangle'],
+  fracture: [[362, 677, 1301], 0.05, 'triangle'],
   fall: [[79, 113], 0.21, 'sine'],
   equip: [[455, 692], 0.09, 'triangle'],
   grapple: [[115, 164], 0.055, 'sine']

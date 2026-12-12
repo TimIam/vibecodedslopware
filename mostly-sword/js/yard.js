@@ -1,12 +1,14 @@
 import { catchBalance } from './footwork.js';
 import { react } from './reaction.js';
-import { heldHand } from './hands.js';
-import { blade, makeRound, neutral, STEP, tick } from './arena.js';
+import { stressBone } from './bones.js';
+import { jointPose } from './pose.js';
+import { disableArm, heldHand, loseArm } from './hands.js';
+import { blade, groundPose, makeRound, neutral, STEP, tick } from './arena.js';
 
 export const maxFrames = 540,
   tail = 90;
 const idle = neutral();
-export function makeYard(weapon = 0, armor = 1, myArmor = 1) {
+export function makeYard(weapon = 0, armor = 1, myArmor = 1, drill = '') {
   const g = makeRound(1, false, weapon);
   g.practice = true;
   g.p[0].z = -0.58;
@@ -22,6 +24,19 @@ export function makeYard(weapon = 0, armor = 1, myArmor = 1) {
   g.time = 0;
   g.event = null;
   g.serial = 0;
+  const p = g.p[0];
+  if (drill === 'lostL' || drill === 'lostR') {
+    const side = drill.at(-1);
+    const frame = jointPose(p, blade(p), groundPose(p), g.p[1], blade(p, 'L'));
+    if (side === 'R') {
+      p.left = p.right;
+      p.right = -1;
+    }
+    loseArm(g, 0, side, frame['UpperArm' + side], [side === 'L' ? 1 : -1, 0.2, 0.22]);
+  } else if (drill === 'ForearmL' || drill === 'ShinR') {
+    stressBone(p, { segment: drill, direction: [0, 0, -1] }, 11, false);
+    if (drill === 'ForearmL') disableArm(g, 0, 'L');
+  } else if (drill === 'lungs') p.organs[1] = 85;
   return g;
 }
 // A controlled shove uses the ordinary recovery path and leaves health,
@@ -71,8 +86,8 @@ export function yardSample(g) {
     side = p.offhand ? 'L' : heldHand(p);
   return { tip: blade(p, side)[1], id: side + (side === 'L' ? p.left : p.right) };
 }
-export function measureTake(clip, weapon, armor, capture, myArmor = 1) {
-  const world = makeYard(weapon, armor, myArmor),
+export function measureTake(clip, weapon, armor, capture, myArmor = 1, drill = '') {
+  const world = makeYard(weapon, armor, myArmor, drill),
     pose = () => blade(world.p[0]);
   capture?.(world);
   let prior = pose(),

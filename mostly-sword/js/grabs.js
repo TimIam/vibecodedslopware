@@ -1,3 +1,4 @@
+import { usable } from './bones.js';
 import { blade, groundPose } from './arena.js';
 import { jointPose } from './pose.js';
 import { heldHand } from './hands.js';
@@ -12,6 +13,7 @@ function geometry(p) {
   return { tools, j: jointPose(p, tools[s], groundPose(p), true, tools[s === 'L' ? 'R' : 'L']) };
 }
 function line({ tools, j }, p, part, s) {
+  if (p['lost' + s]) return null;
   const elbow = j['Forearm' + s],
     palm = j['Hand' + s],
     wrist = mix(elbow, palm, 0.72);
@@ -29,7 +31,13 @@ function line({ tools, j }, p, part, s) {
   ];
 }
 export function findGrip(p, other, side) {
-  if (other.recovery || other.down || other.hp <= 0 || Math.hypot(p.x - other.x, p.z - other.z) > 1.25)
+  if (
+    !usable(p, side) ||
+    other.recovery ||
+    other.down ||
+    other.hp <= 0 ||
+    Math.hypot(p.x - other.x, p.z - other.z) > 1.25
+  )
     return null;
   const own = geometry(p).j,
     target = geometry(other);
@@ -84,7 +92,13 @@ export function refreshGrips(g, dt = 0) {
         grip = 'grip' + side,
         a = p[key],
         other = g.p[1 - i];
-      if (!a || !p[grip] || (a.part === 'gear' && a.weapon !== other[slot(a.side)])) {
+      if (
+        !a ||
+        !p[grip] ||
+        !usable(p, side) ||
+        other['lost' + a.side] ||
+        (a.part === 'gear' && a.weapon !== other[slot(a.side)])
+      ) {
         p[key] = null;
         p[grip] = false;
         continue;

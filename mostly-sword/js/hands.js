@@ -1,3 +1,5 @@
+import { usable, bothUsable } from './bones.js';
+import { hasArm, markCut } from './injuries.js';
 import { findGrip, refreshGrips } from './grabs.js';
 // X moves the held equipment between the two sockets. A grip on the rival is
 // bound to its physical hand and is released when the hands exchange equipment.
@@ -15,7 +17,7 @@ export function handState(weapon) {
   };
 }
 export const heldWeapon = (p) => (p.right >= 0 ? p.right : p.left);
-export const heldHand = (p) => (p.right < 0 && p.left >= 0 ? 'L' : 'R');
+export const heldHand = (p) => (!usable(p, 'R') || (p.right < 0 && p.left >= 0) ? 'L' : 'R');
 const actions = [
   ['swapId', ''],
   ['leftId', 'L'],
@@ -45,11 +47,59 @@ export function nearestLoot(g, p, side) {
 export function freeHandTarget(g, i, side) {
   const p = g.p[i],
     other = g.p[1 - i];
-  if (p.recovery || p.stun || p.down || p.hp <= 0) return null;
+  if (!usable(p, side) || p.recovery || p.stun || p.down || p.hp <= 0) return null;
   const item = nearestLoot(g, p, side);
   if (!g.scouting && (!item || p.bend < 0.5) && (p.wounds?.[side === 'L' ? 2 : 3] ?? 0) < 90)
     return findGrip(p, other, side) || item;
   return item;
+}
+
+function drop(g, p, side, slot) {
+  const [x, z] = offset(p, side === 'L' ? 0.32 : -0.32, 0.26);
+  const radius = Math.max(1, Math.hypot(x, z) / 7.75);
+  let free = g.loot.find((item) => item.w < 0);
+  if (!free) {
+    free = {};
+    g.loot.push(free);
+  }
+  Object.assign(free, { w: p[slot], x: x / radius, z: z / radius });
+  p[slot] = -1;
+}
+
+export function loseArm(g, i, side, shoulder, direction) {
+  const p = g.p[i];
+  if (!hasArm(p, side)) return;
+  p['lost' + side] = [g.time, ...shoulder, direction[0], direction[2]];
+  markCut(g, p, { pos: shoulder, direction }, true);
+  p.wounds[side === 'L' ? 2 : 3] = 100;
+  disableArm(g, i, side);
+}
+
+export function disableArm(g, i, side) {
+  const p = g.p[i],
+    other = g.p[1 - i];
+  const slot = side === 'L' ? 'left' : 'right';
+  if (p[slot] >= 0) drop(g, p, side, slot);
+  p['grip' + side] = false;
+  p['grab' + side] = null;
+  for (const key of ['L', 'R'])
+    if (other['grab' + key]?.side === side) {
+      other['grip' + key] = false;
+      other['grab' + key] = null;
+    }
+  if (side === 'R') {
+    // Hand over the existing left-hand motor position without a free sweep.
+    p.yaw = p.offYaw;
+    p.pitch = p.offPitch;
+    p.torso = p.offTorso;
+    p.wy = p.offWY;
+    p.wp = p.offWP;
+    p.torsoSpeed = p.offTorsoSpeed;
+  }
+  p.offhand = p.short = p.paired = false;
+  p.weapon = Math.max(0, heldWeapon(p));
+  p.cooldown = Math.max(p.cooldown, 0.14);
+  if (!usable(p, 'L') && !usable(p, 'R')) p.hp = 0;
 }
 
 function handAction(g, i, side) {
@@ -59,15 +109,7 @@ function handAction(g, i, side) {
   if (p[grip]) {
     p[grip] = false;
   } else if (p[slot] >= 0) {
-    const [x, z] = offset(p, side === 'L' ? 0.32 : -0.32, 0.26);
-    const radius = Math.max(1, Math.hypot(x, z) / 7.75);
-    let free = g.loot.find((item) => item.w < 0);
-    if (!free) {
-      free = {};
-      g.loot.push(free);
-    }
-    Object.assign(free, { w: p[slot], x: x / radius, z: z / radius });
-    p[slot] = -1;
+    drop(g, p, side, slot);
   } else {
     const item = freeHandTarget(g, i, side);
     if (item?.part) {
@@ -94,7 +136,7 @@ export function updateHands(g, input, dt) {
     for (const [id, side] of pending) {
       const sequence = intent[id];
       p[id] = sequence;
-      if (!enabled) continue;
+      if (!enabled || (side ? !usable(p, side) : !bothUsable(p))) continue;
       if (side) handAction(g, i, side);
       else {
         if (p.right < 0 && p.left < 0) continue;

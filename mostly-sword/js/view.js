@@ -1,5 +1,6 @@
 import * as T from '../vendor/three.js';
 import { blade, groundPose, weapons } from './arena.js';
+import { injuryEffects } from './trauma.js';
 import { startFall } from './fall.js';
 import { physicsReady } from './motors.js';
 import { jointPose } from './pose.js';
@@ -145,6 +146,7 @@ export async function createView(canvas) {
   }
   const rigs = [makeRig(0), makeRig(1)],
     drops = [];
+  const drawInjuries = injuryEffects(scene, rigs);
   const wood = new T.MeshStandardMaterial({ color: 0x795437, roughness: 1 });
   const sack = new T.MeshStandardMaterial({ color: 0xb39a6f, roughness: 1 });
   const stand = new T.Group();
@@ -303,11 +305,19 @@ export async function createView(canvas) {
     rig.setArmor(p.armor ?? 2);
     const terminal = p.down > 0;
     const falling = terminal || p.recovery > 0;
-    if (rig.fall && (!falling || terminal !== rig.fall.terminal)) {
+    const anatomy =
+      Number(!!p.lostL) + 2 * Number(!!p.lostR) + 4 * (p.bones?.filter((x) => x === 100).length ?? 0);
+    if (rig.fall && (!falling || terminal !== rig.fall.terminal || rig.anatomy !== anatomy)) {
       rig.fall.dispose();
       rig.fall = null;
     }
-    if (falling && !rig.fall) rig.fall = startFall(rig, p, terminal);
+    rig.anatomy = anatomy;
+    if (falling && !rig.fall) {
+      for (const side of ['L', 'R'])
+        if (p[side === 'L' ? 'left' : 'right'] < 0)
+          for (const item of rig.gearByHand[side]) item.visible = false;
+      rig.fall = startFall(rig, p, terminal);
+    }
     if (terminal) {
       rig.wasFalling = true;
       rig.fall.update(dt);
@@ -372,7 +382,7 @@ export async function createView(canvas) {
     qualityCheck = 0,
     nextShadow = 0;
   let shoulder = -1;
-  function draw(g, mode, local, dt, now, path = null) {
+  function draw(g, mode, local, dt, now, path = null, gore = true) {
     showTraining(g, path);
     flash.visible = lightTime > 0;
     if (flash.visible) {
@@ -421,6 +431,7 @@ export async function createView(canvas) {
       if (!visible)
         for (const hand of Object.values(rigs[i].gearByHand)) for (const m of hand) m.visible = false;
     }
+    drawInjuries(g, gore && mode !== 'menu');
     while (drops.length < g.loot.length) addDropSlot();
     drops.forEach((slot, i) => {
       slot.forEach((m, k) => {
