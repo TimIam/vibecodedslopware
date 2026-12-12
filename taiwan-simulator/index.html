@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Taiwan Simulator</title>
+  <meta name="description" content="Run Taiwan for four years. Build city projects, handle quarterly events and earn a second term in this pixel art management game.">
+  <link rel="icon" href="mark.svg">
+  <link rel="preload" as="image" href="scenes.png">
+  <link rel="stylesheet" href="/site-nav.css">
+  <link rel="stylesheet" href="style.css">
+  <script src="/site-nav.js" defer></script>
+</head>
+<body>
+  <header class="site-topbar">
+    <h1><span data-sprite="flag"></span>Taiwan Simulator</h1>
+    <div id="metrics"></div>
+    <nav class="tools">
+      <button data-do="sound" aria-label="Enable sound" title="Enable sound"></button>
+      <button data-do="guide" aria-label="How to play" title="How to play"></button>
+      <button data-do="menu" aria-label="Game menu" title="Game menu"></button>
+    </nav>
+  </header>
+  <main id="game">
+    <section id="map" aria-label="Map of Taiwan. Select a city to plan a project.">
+      <canvas id="sea"></canvas>
+      <div id="world">
+        <img id="island" alt="Illustrated map of Taiwan" src="island.png" draggable="false">
+      </div>
+      <canvas id="life"></canvas>
+      <div id="cities"></div>
+    </section>
+    <div id="left">
+      <section id="status" class="panel" aria-label="Island status"></section>
+      <nav id="zoom" class="panel" aria-label="Map controls">
+        <button data-do="out" aria-label="Zoom out" title="Zoom out"></button>
+        <button data-do="fit" aria-label="Center map" title="Center map"></button>
+        <button data-do="in" aria-label="Zoom in" title="Zoom in"></button>
+      </nav>
+    </div>
+    <section id="brief" class="panel" aria-label="Quarterly event"></section>
+    <nav id="dock" class="panel" aria-label="Management"></nav>
+    <section id="time" class="panel" aria-label="Quarter"></section>
+    <div id="toast" role="status" aria-live="polite"></div>
+  </main>
+  <dialog id="modal" aria-labelledby="dialogTitle">
+    <div class="dialog-head">
+      <button data-do="back" aria-label="Back" hidden></button>
+      <h2 id="dialogTitle"></h2>
+      <button data-do="close" aria-label="Close"></button>
+    </div>
+    <div id="content"></div>
+  </dialog>
+  <script src="sim.js"></script>
+  <script src="icons.js"></script>
+  <script src="map.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
