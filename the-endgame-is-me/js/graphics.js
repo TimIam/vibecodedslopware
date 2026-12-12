@@ -10,7 +10,7 @@ const options = {
   choir: ['Iron Choir', '3D grimdark'],
   dust: ['Dustwave', '3D wasteland'],
 };
-const images = '/the-endgame-is-me/graphics/';
+const images = window.slopDesktop ? '/the-endgame-is-3d/graphics/' : '/the-endgame-is-me/graphics/';
 
 export function createGraphics({ current, apply, saveNow, camera }, audio) {
   const url = new URL(location.href);
@@ -91,7 +91,8 @@ export function createGraphics({ current, apply, saveNow, camera }, audio) {
         status.textContent = 'Could not save. Your game is still paused here.';
         return;
       }
-      const path = target === 'pixel' ? '/the-endgame-is-me/' : '/the-endgame-is-3d/';
+      const classic = window.slopDesktop ? '/index.html' : '/the-endgame-is-me/';
+      const path = target === 'pixel' ? classic : '/the-endgame-is-3d/';
       const next = path + '?graphics=' + target;
       if (paused) location.replace(next + '&resume=1');
       else location.assign(next);

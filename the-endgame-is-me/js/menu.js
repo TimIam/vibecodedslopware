@@ -19,7 +19,8 @@ export function createMenu({ audio, title, actions, saves, appearance, clearBest
   let panel = null, stack = [], shown = false, forgetArmed = false, armed = null;
   const humans = createHumanstiary();
   const nav = createNav();
-  const graphics = window.slopDesktop || !actions.graphics ? null : createGraphics(actions.graphics, audio);
+  const hasGraphics = !window.slopDesktop || window.slopDesktop.has3d;
+  const graphics = hasGraphics && actions.graphics ? createGraphics(actions.graphics, audio) : null;
   if (graphics) {
     $('titleStyle').hidden = $('pauseStyle').hidden = false;
     $('pauseStyle').addEventListener('click', () => { audio.play('menuGo'); graphics.open(true); });
@@ -492,6 +493,7 @@ export function createMenu({ audio, title, actions, saves, appearance, clearBest
 
   return {
     reveal, reset, key, pad, intent, refreshTitle, notice, toggleFull,
+    hasGraphics: !!graphics,
     graphicsLaunch: graphics?.launch,
     get open() { return panel; },
     get capturing() { return capture; },

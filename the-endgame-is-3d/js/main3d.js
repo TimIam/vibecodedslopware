@@ -202,6 +202,7 @@ const menu = createMenu({
 
 // Both menus change presentation in place. Keep the run, current input focus,
 // save, music and camera, and rebuild the renderer's style-dependent views.
+const cycleOnly = window.slopDesktop && !menu.hasGraphics;
 function styleHint() {
   $('menuHint').textContent = 'Switch to ' + styles[nextStyle()] + '.';
 }
@@ -219,15 +220,15 @@ function showStyle() {
   $('ashenCss').media = ashen ? 'all' : 'not all';
   document.querySelector('.cover img').src = realm ? './assets/'+style+'/seal.svg' : sugar ? './assets/sugar/seal.svg' : ashen ? './assets/ashen/seal.svg' : './crest.svg';
   document.querySelector('meta[name="theme-color"]').content = realm ? realm.shade : sugar ? '#96e0fb' : ashen ? '#100d10' : style === 'moonrise' ? '#070e1a' : '#141a12';
-  const label = window.slopDesktop ? 'Style · ' + styles[style] : 'Graphics';
+  const label = cycleOnly ? 'Style · ' + styles[style] : 'Graphics';
   $('titleStyle').firstElementChild.textContent = $('pauseStyle').textContent = label;
   for (const id of ['titleStyle', 'pauseStyle']) {
-    $(id).title = window.slopDesktop ? 'Switch to ' + styles[nextStyle()] : 'Current graphics · ' + styles[style];
+    $(id).title = cycleOnly ? 'Switch to ' + styles[nextStyle()] : 'Current graphics · ' + styles[style];
     $(id).setAttribute('aria-label', label + '. ' + $(id).title);
   }
   $('furCow').nextElementSibling.textContent = ashen || realm ? 'Cow Skin (no armor)' : 'Cow Skin';
   $('furNatural').textContent = style === 'storybook' ? 'Natural brown' : 'Default coat';
-  if (window.slopDesktop && document.activeElement === $('titleStyle')) styleHint();
+  if (cycleOnly && document.activeElement === $('titleStyle')) styleHint();
 }
 showStyle();
 
@@ -242,9 +243,8 @@ async function applyStyle(name) {
   R.rebuild();
 }
 
-// The Steam add-on retains its one-button cycle, including when installed
-// alongside an older release of the base game's menu module.
-if (window.slopDesktop) {
+// Keep the one-button cycle when paired with an older base game without the picker.
+if (cycleOnly) {
   $('titleMenu').addEventListener('focusin', e => { if (e.target === $('titleStyle')) styleHint(); });
   let switching = false;
   for (const id of ['titleStyle', 'pauseStyle']) $(id).addEventListener('click', async e => {
