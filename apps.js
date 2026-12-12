@@ -97,6 +97,11 @@ window.SLOPWARE = {
      "n": 8,
      "date": "2026-12-11T18:30:26-07:00",
      "note": "quicker swings, directional impacts, reactive rivals and slow-motion replays"
+    },
+    {
+     "n": 9,
+     "date": "2026-12-12T03:22:36-07:00",
+     "note": "choose armor, catch your footing and steer the roll back to guard"
     }
    ]
   },
