@@ -2434,13 +2434,20 @@ window.SLOPWARE = {
      "note": "a harder Level 7",
      "prompts": 0,
      "tokens": 0
+    },
+    {
+     "n": 39,
+     "date": "2026-12-11T19:33:29-07:00",
+     "note": "choose Classic, Storybook, Moonrise or Ashen Crown in Graphics and switch mid-run",
+     "prompts": 0,
+     "tokens": 0
     }
    ]
   },
   "the-endgame-is-3d": {
    "visits": 0,
    "prompts": 14,
-   "tokens": 31206669,
+   "tokens": 31213019,
    "sharedWith": null,
    "versions": [
     {
@@ -2475,8 +2482,15 @@ window.SLOPWARE = {
      "n": 5,
      "date": "2026-12-08T05:17:17-07:00",
      "note": "the Humanstiary's portraits are the 3D models",
-     "prompts": 5,
-     "tokens": 1202678
+     "prompts": 1,
+     "tokens": 718450
+    },
+    {
+     "n": 6,
+     "date": "2026-12-11T19:33:29-07:00",
+     "note": "choose Classic, Storybook, Moonrise or Ashen Crown in Graphics and switch mid-run",
+     "prompts": 4,
+     "tokens": 490578
     }
    ]
   },
