@@ -1559,6 +1559,11 @@ window.SLOPWARE = {
      "n": 4,
      "date": "2026-12-11T18:49:16-07:00",
      "note": "play all five Summer Shutdown games in 3D from the title screen or season"
+    },
+    {
+     "n": 5,
+     "date": "2026-12-11T19:03:28-07:00",
+     "note": "plant crew footsteps, stage tyre collection and stand-down, show three broken wings, wire radio portraits and realign pit roads"
     }
    ]
   },
