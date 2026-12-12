@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>BLUE • Plate Umpire</title>
-<meta name="description" content="Step behind home plate for a half-inning of baseball. Call balls and strikes, judge diving catches and review each play in slow motion.">
+<meta name="description" content="Step behind home plate for a full nine-inning game. Call balls and strikes, judge diving catches and review each play in slow motion.">
 <link rel="icon" href="mark.svg">
 <link rel="stylesheet" href="/site-nav.css">
 <script src="/site-nav.js" defer></script>
@@ -124,6 +124,54 @@ p{color:#cbd5df;line-height:1.55;font:16px/1.5 Barlow}
  #feedback{z-index:10}
 }
 
+#follow{position:absolute;left:-227px;top:144px;height:805px;opacity:0;pointer-events:none}
+body.clean{padding:0}
+body.clean .site-topbar,body.clean #zone,body.clean #hud{display:none!important}
+body.clean main{top:0}
+#inning.bottom:before{transform:rotate(180deg);margin-top:6px}
+#batting{font:17px Cond;color:var(--gold)}
+#tip{position:absolute;bottom:77px;left:50%;transform:translateX(-50%);background:var(--glass);font-size:14px;white-space:nowrap;border-radius:8px;padding:8px 13px}
+#center.calling{gap:6px}
+#center .choice{min-width:0;padding:0 15px;gap:8px;font-size:22px;height:55px}
+#panel{width:min(485px,100%)}
+.lines{overflow:auto;margin:0 0 15px}
+.lines table{width:100%;border-collapse:collapse;font:18px Cond;text-align:center}
+.lines td{min-width:23px;padding:4px;border-bottom:1px solid #ffffff20}
+.lines tr:first-child{font:12px Barlow;color:#a7bbd0}
+.lines td:nth-last-child(2){background:#ffffff0f;color:var(--gold)}
+@media(max-width:1410px){#hud.calling #right{bottom:70px}#hud.calling #right .label{display:none}}
+@media(max-width:920px){
+ #hud.calling #brand{display:none}
+ #center .choice{padding:0 9px;gap:5px;font-size:18px;height:46px}
+ #tip{bottom:62px;font-size:12px}
+}
+@media(max-width:760px){
+ #center .choice{padding:0 7px;font-size:16px}
+ #tip{font-size:11px;padding:7px}
+}
+@media(orientation:portrait){
+ #tip{bottom:calc(15% + 58px)}
+ #hud.calling #right{bottom:7%}
+ #center.calling{gap:4px}
+ #center .choice{font-size:clamp(13px,4vw,18px);padding:0 1.6vw}
+}
+@media(max-height:460px) and (orientation:landscape){
+ #tip{bottom:52px}#hud.calling #right{bottom:53px}
+ #feedback{top:0}#feedback b{font-size:16px}#detail{font-size:10px}
+}
+
+#next{position:relative;overflow:hidden}
+#next.running:after{content:'';position:absolute;bottom:0;left:0;height:4px;width:100%;background:#624908;transform-origin:left;transform:scaleX(var(--progress,1))}
+@media(min-width:921px) and (max-width:1410px){
+ #hud.calling #right{bottom:0}
+ #hud.calling #right .label{display:none}
+ #hud.calling #right button{padding:12px}
+}
+@media(min-width:921px) and (max-width:1090px){#hud.calling #right{bottom:68px}}
+@media(min-width:761px) and (max-width:950px){#hud.calling #brand{display:none}}
+@media(max-width:760px) and (orientation:landscape){#hud.calling #right{bottom:57px}}
+@media(orientation:portrait) and (max-width:420px){#hud.calling #right{bottom:7%;right:0;left:auto;transform:none}}
+
 main{top:52px;transform:translateZ(0)}
 .site-topbar .buttons{display:flex;gap:6px;margin-left:auto}
 .site-topbar .round{width:38px;padding:4px}
@@ -237,7 +285,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 <nav class="site-topbar" aria-label="Site">
  <a class="site-home" href="/" aria-label="Vibe Coded Slopware home">← <span class="site-long">vibe coded </span>slopware</a>
  <div class="buttons"><button class="round" id="sound" title="Sound (M)"></button>
- <button class="round" id="full" title="Fullscreen (F)" aria-label="Fullscreen"></button>
+ <button class="round" id="full" title="Fullscreen (Enter)" aria-label="Fullscreen"></button>
  <button class="round" id="pause" title="Pause & settings (Esc)" aria-label="Pause and settings"></button></div>
  <a class="site-coffee" href="https://buymeacoffee.com/twilliamja0" target="_blank" rel="noopener">☕ Support<span class="site-long"> my streams</span></a>
 </nav>
@@ -245,7 +293,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 <div id="scene">
  <div id="world"><img id="park" alt=""><canvas id="players" width="2400" height="510"></canvas></div>
  <div id="front">
-  <img id="batter" alt=""><img id="swing" alt="" style="height:805px;left:-227px;top:144px;transform-origin:57% 45%;opacity:0">
+  <img id="follow" alt=""><img id="batter" alt=""><img id="swing" alt="" style="height:805px;left:-227px;top:144px;transform-origin:57% 45%;opacity:0">
   <div id="zone"><i></i><i></i><i></i><i></i></div>
   <div id="mitt"><div id="arm"></div><img id="glove" alt=""></div>
   <img id="catcher" alt="">
@@ -255,8 +303,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 <div id="shade"></div>
 <div id="hud">
  <section id="score" aria-label="Scoreboard">
- <div><div class="club"><b>B</b><span>BOS</span><strong id="runs">0</strong></div><div class="club"><b>C</b><span>CHI</span><strong>0</strong></div></div>
- <div id="game"><div><span id="inning">1</span><div id="bases"><i></i><i></i><i></i></div></div><div><span id="count">0-0</span><div id="outs">OUT <i></i><i></i></div></div></div>
+ <div><div class="club"><b>B</b><span>BOS</span><strong id="runs">0</strong></div><div class="club"><b>C</b><span>CHI</span><strong id="homeRuns">0</strong></div></div>
+ <div id="game"><div><span id="inning">1</span><div id="bases"><i></i><i></i><i></i></div></div><div><span id="batting">BOS</span><div id="outs">OUT <i></i><i></i></div></div></div>
  </section>
  <div id="metric" class="glass" hidden></div>
  <div id="tools">
@@ -267,11 +315,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
  <div id="status" class="small" hidden></div>
  <div id="feedback" role="status" hidden><b id="result"></b><span id="detail"></span></div>
  <div id="brand"><svg viewBox="0 0 48 52"><path d="M2 3H46V32L24 49 2 32ZM8 9V29L24 41 40 29V9Z" fill-rule="evenodd"/><path d="M12 13H36V18H12ZM12 22H36V26L24 35 12 26Z"/></svg><div><em>BLUE</em><div>PLATE UMPIRE</div></div></div>
- <div id="center">
+ <div id="tip">Keep your count &nbsp; · &nbsp; W for walk &nbsp; · &nbsp; K for strikeout</div><div id="center">
  <button id="next" class="primary"><kbd>SPACE</kbd><span id="action">Start pitch</span><span id="arrow"></span></button>
  <button id="left" class="choice" hidden></button><button id="rightCall" class="choice" hidden></button>
+ <button id="foul" class="choice" hidden><kbd>F</kbd>Foul</button>
+ <button id="walk" class="choice" hidden><kbd>W</kbd>Walk</button>
+ <button id="strikeout" class="choice" hidden><kbd>K</kbd>Strikeout</button>
  </div>
- <div id="right"><button class="glass" id="replay" title="Slow replay (R)" hidden></button><button class="glass" id="toggle" title="Toggle strike zone (Z)"></button></div>
+ <div id="right"><button class="glass" id="replay" title="Slow replay (R)" hidden></button><button class="glass" id="toggle" title="Hide HUD (Z) · Tap field to restore"></button></div>
 </div>
 <div id="modal" hidden><div id="panel" role="dialog" aria-modal="true"></div></div>
 <div id="load">BLUE</div>

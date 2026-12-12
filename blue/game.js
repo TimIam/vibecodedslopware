@@ -1,4 +1,61 @@
-const art={"park":"park.png","batter":"batter.png","catcher":"catcher.png","mitt":"mitt.png","swing":"swing.png","players":"players.png"}
+const art={"park":"park.png","batter":"batter.png","catcher":"catcher.png","mitt":"mitt.png","swing":"swing.png","follow":"follow.png","players":"players.png"}
+// The count is private to the umpire grader. Only the inning, bases, outs and runs go on the board.
+const teams=['BOS','CHI']
+function freshGame(){
+ return {balls:0,strikes:0,outs:0,bases:[false,false,false],inning:1,side:0,
+  runs:[0,0],lines:[[0],[]],hits:[0,0],total:0,correct:0,missedCounts:0,over:false}
+}
+function ruling(s,p){
+ if(p.foul)return 'foul'
+ if(p.hit)return p.caught?'catch':'single'
+ if(p.miss||p.answer)return s.strikes===2?'strikeout':'strike'
+ return s.balls===3?'walk':'ball'
+}
+function advanceBases(s,walk,sendRunner=false){
+ const b=s.bases
+ if(b[2]&&(!walk||b[0]&&b[1])){
+  s.runs[s.side]++
+  s.lines[s.side][s.inning-1]++
+ }
+ // A runner on second may score on a single. Stop at the winning run.
+ if(!walk&&b[1]&&sendRunner&&!(s.inning>=9&&s.side===1&&s.runs[1]>s.runs[0])){
+  s.runs[s.side]++;s.lines[s.side][s.inning-1]++;b[1]=false
+ }
+ if(!walk||b[0]&&b[1])b[2]=b[1]
+ if(!walk||b[0])b[1]=b[0]
+ b[0]=true
+}
+function scorePlay(s,p,choice){
+ const truth=ruling(s,p)
+ const correct=choice===truth
+ const countMiss=!correct&&[['strike','strikeout'],['ball','walk']].some(pair=>pair.includes(choice)&&pair.includes(truth))
+ s.total++
+ if(correct)s.correct++
+ if(countMiss)s.missedCounts++
+ const before=s.runs[s.side]
+ switch(truth){
+  case 'ball':s.balls++;break
+  case 'strike':s.strikes++;break
+  case 'foul':s.strikes=Math.min(2,s.strikes+1);break
+  case 'walk':advanceBases(s,true);break
+  case 'single':s.hits[s.side]++;advanceBases(s,false,p.sendRunner);break
+  case 'strikeout':case 'catch':s.outs++;break
+ }
+ const scored=s.runs[s.side]-before
+ if(!['ball','strike','foul'].includes(truth))s.balls=s.strikes=0
+ const change=s.outs===3
+ const walkoff=s.inning>=9&&s.side===1&&s.runs[1]>s.runs[0]
+ s.over=walkoff||change&&s.inning>=9&&(s.side===0?s.runs[1]>s.runs[0]:s.runs[0]!==s.runs[1])
+ if(change&&!s.over){
+  if(s.side===1)s.inning++
+  s.side=1-s.side
+  s.lines[s.side].push(0)
+  s.outs=0
+  s.bases=[false,s.inning>9,false]
+ }
+ return {truth,correct,countMiss,scored,change,walkoff}
+}
+
 const $=id=>document.getElementById(id)
 const icons={
  sound:'<path d="M11 4 5 9H2v6h3l6 5zM15 8q4 4 0 8M18 4q8 8 0 16"/>',
@@ -95,55 +152,76 @@ function classify(x,y){
  return Math.hypot(Math.max(0,Math.abs(x-800)-132),Math.max(0,Math.abs(y-510)-167))<=radius
 }
 const types=[['Four-seam',93,100,8,4],['Slider',82,90,100,52],['Curveball',73,82,58,128],['Changeup',79,86,-60,60],['Sinker',89,96,-78,73]]
-let state,play,phase='ready',paused=false,zone=true,tempo=0,fps=false,review=false,clock=0,gameTime=0,prev=0,ready=true
-let speedModes=['Training','Game speed'],replayFrom,feedback,fieldView=false
-function newGame(){
- state={balls:0,strikes:0,outs:0,runs:0,bases:[false,false,false],correct:0,total:0,contactAt:3}
+let state,play,phase='ready',paused=false,hud=true,tempo=1,fps=false,review=false,clock=0,gameTime=0,prev=0,ready=true
+let pendingCall,interval,replayFrom,feedback,fieldView=false,auto=true,delay=0,autoHeld=false
+const speedModes=['Training','Game speed','Fast']
+const saveKey='blue.game.v2'
+const labels={ball:'Ball',strike:'Strike',strikeout:'Strikeout',walk:'Walk',catch:'Catch · Out',single:'No catch',foul:'Foul'}
+const half=()=> (state.side?'Bottom ':'Top ')+state.inning
+function saveGame(){
+ try{
+  if(state.over||!state.total)localStorage.removeItem(saveKey)
+  else localStorage.setItem(saveKey,JSON.stringify(state))
+ }catch{}
+}
+function newGame(resume=false){
+ state=freshGame()
+ if(resume)try{
+  const saved=JSON.parse(localStorage.getItem(saveKey))
+  if(saved?.total>0&&saved.lines?.length===2&&!saved.over)state=saved
+ }catch{}
+ else saveGame()
  phase='ready';play=null;review=false;fieldView=false;clock=0;feedback=null;scoreboard();display()
 }
 function generate(){
- let hit=state.total+1===state.contactAt
- let [pitch,min,max,bx,by]=state.total===0?types[0]:pick(types)
- let mph=Math.round(random(min,max)),x,y
- if(hit){x=random(725,878);y=random(477,538)}
- else if(state.total===0){x=random(737,868);y=random(462,604)}
+ const roll=Math.random()
+ const hit=roll<.245,foul=roll>=.245&&roll<.405,miss=roll>=.405&&roll<.535
+ const [pitch,min,max,bx,by]=pick(types)
+ const mph=Math.round(random(min,max))
+ let x,y
+ if(hit||foul){x=random(718,887);y=random(466,548)}
  else{
- let strike=Math.random()<.56
- do{x=random(566,1034);y=random(264,747)}while(classify(x,y)!==strike)
+  const strike=Math.random()<(miss?.44:.42)
+  do{x=random(566,1034);y=random(264,747)}while(classify(x,y)!==strike)
  }
- let field=pick([1,2]),dir=Math.random()<.5?1:-1,caught=Math.random()<.64
- return {x,y,pitch,mph,bx,by,hit,field,dir,caught,answer:hit?caught:classify(x,y),flight:16.7/(mph*.44704*.95)}
+ const field=pick([1,2]),dir=pick([-1,1]),caught=Math.random()<.655
+ return {x,y,pitch,mph,bx,by,hit,foul,miss,field,dir,caught,sendRunner:Math.random()<(state.outs===2?.88:.63),high:Math.random()<.43,
+  answer:classify(x,y),flight:16.7/(mph*.44704*.95)}
 }
 function scoreboard(){
- $('count').textContent=state.balls+'-'+state.strikes
- $('runs').textContent=state.runs
+ $('inning').textContent=state.inning
+ $('inning').classList.toggle('bottom',!!state.side)
+ $('inning').setAttribute('aria-label',half())
+ $('batting').textContent=state.over?'FINAL':teams[state.side]
+ $('runs').textContent=state.runs[0];$('homeRuns').textContent=state.runs[1]
  $('pct').textContent=state.total?Math.round(100*state.correct/state.total)+'%':'—'
  for(const [i,b] of Array.from($('bases').children).entries())b.classList.toggle('lit',state.bases[i])
  for(const [i,b] of Array.from($('outs').children).entries())b.classList.toggle('lit',i<state.outs)
  $('accuracy').title=state.correct+' correct in '+state.total+' calls'
 }
-function advance(walk){
- let b=state.bases
- if(b[2]&&(!walk||(b[1]&&b[0])))state.runs++
- if(!walk||(b[0]&&b[1]))b[2]=b[1]
- if(!walk||b[0])b[1]=b[0]
- b[0]=true
-}
-function call(yes){
- if(phase!=='call'||paused)return
- let correct=play.answer===yes,truth=play.hit?(play.caught?'Catch':'No catch'):(play.answer?'Strike':'Ball'),event=''
- state.total++;if(correct)state.correct++
- if(play.hit){
-  state.contactAt=state.total+pick([3,4,4,5,6,7])
-  if(play.caught){state.outs++;event='Batter out'}else{advance(false);event='Base hit'}
- }else if(play.answer){
-  if(++state.strikes===3){state.outs++;event='Strikeout'}
- }else if(++state.balls===4){advance(true);event='Walk'}
- if(event)state.balls=state.strikes=0
- let note=play.hit?(play.caught?'Gloved in the air':'Bounced first'):locationNote(play)
- feedback={correct,title:correct?'Correct':'Missed call',detail:truth+' · '+(event||note)+(play.hit?' · '+note:'')}
+function call(choice){
+ if(paused)return
+ // Accept quick keyboard calls during the last frames of the catch or follow-through.
+ if(phase==='pitch'&&!review){
+  const elapsed=clock-64/60-play.flight
+  if(elapsed>=(play.hit?1.5:play.foul?.47:0)&&!pendingCall)pendingCall=choice
+  return
+ }
+ if(phase!=='call')return
+ if(choice==='left')choice=play.hit||play.foul?'single':'ball'
+ if(choice==='right')choice=play.hit||play.foul?'catch':'strike'
+ const result=scorePlay(state,play,choice)
+ const {correct,truth,change,countMiss,scored,walkoff}=result
+ let note=play.foul?(play.high?'Into the seats':'Outside the line'):play.hit?(play.caught?'Gloved in the air':'Bounced first'):play.miss?'Swing and miss':locationNote(play)
+ if(truth==='walk')note='Ball four'
+ if(walkoff)note='Walk-off'
+ else if(scored)note+=scored===2?' · Two runs score':' · Run scores'
+ if(change)note=state.over?'Final out':'Side retired · '+half()
+ feedback={...result,title:correct?'Correct':countMiss?'Lost count':'Missed call',detail:labels[truth]+' · '+note}
  if(correct){fx(610,.15,.19);fx(920,.12,.24,false,.083)}else fx(230,.22,.32,false,0,105)
- phase='result';scoreboard();display()
+ if(change||state.over){fx(460,.14,.35,false,.35);fx(690,.14,.5,false,.55)}
+ interval=delay=state.over?1.7:change?2.1:correct?.78:1.38
+ autoHeld=false;phase='result';scoreboard();saveGame();display()
 }
 function locationNote(p){
  let dx=p.x-800,dy=p.y-510
@@ -151,38 +229,44 @@ function locationNote(p){
  return Math.abs(dx)>130||Math.abs(dy)>165?'Clipped the edge':Math.abs(dx)<55&&Math.abs(dy)<70?'Down the middle':'In the zone'
 }
 function display(){
- let pitch=phase==='pitch',waiting=phase==='call',done=phase==='result'
- hide('next',pitch||waiting)
- $('action').textContent=done?(state.outs===3?'View results':'Next pitch'):'Start pitch'
- hide('left',!waiting);hide('rightCall',!waiting)
+ const live=phase==='pitch',waiting=phase==='call',done=phase==='result'
+ const contact=play?.hit||play?.foul
+ $('next').classList.toggle('running',done&&auto&&!autoHeld)
+ $('next').style.setProperty('--progress','1')
+ hide('next',live||waiting)
+ $('action').textContent=done?(state.over?'Final score':feedback.change?half():'Next pitch'):state.total?'Resume game':'Start game'
+ hide('tip',phase!=='ready')
+ hide('left',!waiting);hide('rightCall',!waiting);hide('foul',!waiting)
+ hide('walk',!waiting||contact);hide('strikeout',!waiting||contact)
+ $('center').classList.toggle('calling',waiting)
+ $('hud').classList.toggle('calling',waiting)
  if(waiting){
- $('left').innerHTML='<kbd>A</kbd>'+(play.hit?'No catch':'Ball')
- $('rightCall').innerHTML='<kbd>D</kbd>'+(play.hit?'Catch · Out':'Strike')
+  $('left').innerHTML='<kbd>A</kbd>'+(contact?'No catch':'Ball')
+  $('rightCall').innerHTML='<kbd>D</kbd>'+(contact?'Catch · Out':'Strike')
  }
  hide('feedback',!done)
  if(done){
- $('result').textContent=feedback.title;$('result').style.color=feedback.correct?'#64f5ac':'#ff927d'
- $('detail').textContent=feedback.detail
+  $('result').textContent=feedback.title;$('result').style.color=feedback.correct?'#64f5ac':'#ff927d'
+  $('detail').textContent=feedback.detail
  }
- hide('status',!pitch&&!waiting)
+ hide('status',!live&&!waiting)
  $('status').textContent=waiting?'Your call':review?'Slow replay':fieldView?'In play':'Live pitch'
  hide('metric',!done&&!waiting)
  if(done||waiting)$('metric').innerHTML=play.pitch+' <strong>'+play.mph+' MPH</strong>'
- hide('replay',!done&&!waiting);hide('toggle',fieldView)
- $('toggle').innerHTML=icon('zone')+'<span class="label">Zone '+(zone?'on':'off')+'</span><kbd>Z</kbd>'
- $('toggle').setAttribute('aria-pressed',zone)
- $('toggle').style.color=zone?'white':'#bcc7d6'
- $('zone').style.opacity=(!fieldView&&(zone||done))?1:0
+ hide('replay',!done&&!waiting)
+ $('toggle').innerHTML=icon('zone')+'<span class="label">Hide HUD</span><kbd>Z</kbd>'
+ $('zone').style.opacity=hud&&!fieldView?1:0
 }
 function start(replay=false){
  if(paused||!ready||phase==='pitch')return
  if(replay&&!['call','result'].includes(phase))return
  if(!replay&&phase==='call')return
  startAudio()
- if(!replay&&state.outs>=3){summary();return}
+ if(!replay&&state.over){summary();return}
  if(!replay)play=generate()
- review=replay;replayFrom=phase;fieldView=false
- clock=review?.76:0;phase='pitch';display()
+ else if(phase==='result')autoHeld=true
+ pendingCall=null;review=replay;replayFrom=phase;fieldView=false
+ clock=review?.78:0;phase='pitch';display()
  fx(400,.07,.08)
 }
 function setSound(){muted=!muted;startAudio();soundUI()}
@@ -190,38 +274,57 @@ function fullscreen(){
  if(document.fullscreenElement)document.exitFullscreen()
  else document.documentElement.requestFullscreen?.().catch(()=>{})
 }
-function toggleZone(){zone=!zone;display()}
+function toggleHUD(){
+ hud=!hud
+ document.body.classList.toggle('clean',!hud)
+ hide('hud',!hud);hide('zone',!hud)
+ display()
+ if(!paused)animate(0)
+}
+function lineScore(){
+ let rows=[['INN',...Array.from({length:state.inning},(_,i)=>i+1),'R','H']]
+ for(let i=0;i<2;i++){
+  const row=state.lines[i].slice()
+  if(row.length<state.inning)row.push(state.over?'×':'–')
+  rows.push([teams[i],...row,state.runs[i],state.hits[i]])
+ }
+ return '<div class="lines"><table>'+rows.map(row=>'<tr>'+row.map(s=>'<td>'+s+'</td>').join('')+'</tr>').join('')+'</table></div>'
+}
 function pause(){
  if(!ready||$('modal').dataset.end==='yes')return
  paused=!paused;hide('modal',!paused);soundUI()
  if(!paused)return
- $('panel').innerHTML='<div class="small gold">Blue &nbsp; / &nbsp; Plate umpire</div><h1>Time out</h1><p>Work the top of the first. Call each pitch with <b>A</b> for ball or <b>D</b> for strike. Any part of the ball touching the zone counts.</p><p>On a hit, watch the glove. Call <b>A</b> if it bounced first or <b>D</b> for a catch and an out. Press <b>R</b> to replay. Reviews correct missed calls before play continues.</p><div class="setting">Pitch speed<button id="tempo">'+speedModes[tempo]+'</button></div><div class="setting">Show FPS<button id="meter">'+(fps?'On':'Off')+'</button></div><button id="resume" class="primary">Resume</button><button id="restart">Restart inning</button>'
- $('tempo').onclick=()=>{$('tempo').textContent=speedModes[tempo=1-tempo]}
+ $('panel').innerHTML='<div class="small gold">Blue &nbsp; / &nbsp; '+half()+'</div><h1>Time out</h1>'+lineScore()+
+ '<p>Keep your own count. Use <b>A</b> for ball, <b>D</b> for strike, <b>W</b> for ball four and <b>K</b> for strike three. A swing and miss is a strike. Call <b>F</b> for foul, even with two strikes.</p>'+
+ '<p>On a fair hit, use <b>A</b> for a bounce or <b>D</b> for a catch. <b>R</b> replays the pitch. Missed calls are corrected. <b>Z</b> hides everything. Press it again or tap the field to restore the HUD.</p>'+
+ '<div class="setting">Pitch speed<button id="tempo">'+speedModes[tempo]+'</button></div><div class="setting">Automatic next pitch<button id="auto">'+(auto?'On':'Off')+'</button></div><div class="setting">Show FPS<button id="meter">'+(fps?'On':'Off')+'</button></div><button id="resume" class="primary">Resume</button><button id="restart">Restart game</button>'
+ $('tempo').onclick=()=>{$('tempo').textContent=speedModes[tempo=(tempo+1)%speedModes.length]}
+ $('auto').onclick=()=>{auto=!auto;$('auto').textContent=auto?'On':'Off';display()}
  $('meter').onclick=()=>{fps=!fps;hide('fps',!fps);$('meter').textContent=fps?'On':'Off'}
- $('resume').onclick=pause;$('restart').onclick=()=>{pause();newGame()}
+ $('resume').onclick=pause
+ $('restart').onclick=()=>{if($('restart').dataset.confirm){pause();newGame()}else{$('restart').dataset.confirm='1';$('restart').textContent='Confirm restart'}}
 }
 function summary(){
  paused=true;soundUI();$('modal').dataset.end='yes';hide('modal',false)
- $('panel').innerHTML='<div class="small gold">Three outs &nbsp; / &nbsp; Top of the first</div><h1>Inning complete</h1><div class="setting">Call accuracy <b class="gold">'+$('pct').textContent+'</b></div><div class="setting">Correct calls <b>'+state.correct+' / '+state.total+'</b></div><div class="setting">Runs allowed <b>'+state.runs+'</b></div><button id="again" class="primary">Play again</button>'
+ const winner=state.runs[0]>state.runs[1]?0:1
+ $('panel').innerHTML='<div class="small gold">Final &nbsp; / &nbsp; '+state.inning+' innings</div><h1>'+teams[winner]+' wins '+state.runs[winner]+'–'+state.runs[1-winner]+'</h1>'+lineScore()+'<div class="setting">Call accuracy <b class="gold">'+$('pct').textContent+'</b></div><div class="setting">Correct calls <b>'+state.correct+' / '+state.total+'</b></div><div class="setting">Count mistakes <b>'+state.missedCounts+'</b></div><button id="again" class="primary">Play again</button>'
  $('again').onclick=()=>{paused=false;hide('modal',true);$('modal').dataset.end='';soundUI();newGame()}
 }
 document.querySelector('.buttons').addEventListener('click',e=>e.target.closest('button')?.blur())
-$('toggle').onclick=toggleZone;$('full').onclick=fullscreen;$('pause').onclick=pause;$('sound').onclick=setSound
+$('toggle').onclick=toggleHUD;$('full').onclick=fullscreen;$('pause').onclick=pause;$('sound').onclick=setSound
 $('next').onclick=()=>start();$('replay').onclick=()=>start(true)
-$('left').onclick=()=>call(false);$('rightCall').onclick=()=>call(true)
+for(const id of ['left','rightCall','foul','walk','strikeout'])$(id).onclick=()=>call(id==='rightCall'?'right':id)
+document.querySelector('main').addEventListener('click',e=>{if(!hud&&!paused&&!e.target.closest('button,#modal'))toggleHUD()})
 addEventListener('keydown',e=>{
- if(e.target.closest?.('.site-topbar')&&e.code==='Space')return
+ if(e.target.closest?.('.site-topbar')&&['Space','Enter'].includes(e.code))return
  if(e.repeat||e.ctrlKey||e.altKey||e.metaKey)return
- if(e.code==='Space'){e.preventDefault();if(paused&&$('again'))$('again').click();else if(paused)pause();else start();return}
+ if(e.code==='Space'){e.preventDefault();if(paused&&$('modal').dataset.end)$('again').click();else if(paused)pause();else start();return}
  if(e.code==='Escape'||e.code==='KeyP')return pause()
  if(paused)return
- const key={KeyZ:toggleZone,KeyR:()=>start(true),KeyM:setSound,KeyF:fullscreen,KeyA:()=>call(false),KeyD:()=>call(true),ArrowLeft:()=>call(false),ArrowRight:()=>call(true)}
- key[e.code]?.()
+ const key={KeyZ:toggleHUD,KeyR:()=>start(true),KeyM:setSound,Enter:fullscreen,KeyF:()=>call('foul'),KeyW:()=>call('walk'),KeyK:()=>call('strikeout'),KeyA:()=>call('left'),KeyD:()=>call('right'),ArrowLeft:()=>call('left'),ArrowRight:()=>call('right')}
+ if(key[e.code]){e.preventDefault();key[e.code]()}
 })
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&!paused&&phase==='pitch')pause();soundUI()})
-
-
-
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&!paused&&['pitch','result'].includes(phase))pause();soundUI()})
 
 // Project a spinning seam from a sphere, clipping stitches on its far side.
 function baseball(x,y,r,t){
@@ -305,39 +408,81 @@ function fieldPlay(t){
  if(u<1){
  let px=ox+bx*scale,py=oy+by*scale,pr=r*scale
  ctx.save();ctx.shadowColor='#100700a3';ctx.shadowBlur=5;ctx.shadowOffsetY=2;baseball(px,py,pr,t);ctx.restore()
- }else if(phase==='result'){
+ }else if(hud&&phase==='result'){
  let gx=sx+dir*23,gy=sy-21
  ctx.strokeStyle='#ffdc45';ctx.lineWidth=3;ctx.beginPath();ctx.arc(ox+gx*scale,oy+gy*scale,32,0,Math.PI*2);ctx.stroke()
  }
 }
+// The chalk lines run from the plate to the two lower corners of the infield.
+// A low foul skips on the dirt beyond the chalk. A pop foul carries into the stands.
+function foulPlay(t){
+ const {dir,x,y,high}=play
+ const u=clamp(t/.84),flight=high?u:clamp(u/.68)
+ const travel=flight*(1.34-.34*flight)
+ const hop=clamp((u-.68)/.32)
+ const bx=mix(x,800+dir*(high?890:575),travel)+dir*hop*260
+ const by=mix(y,high?335:683,travel)-4*flight*(1-flight)*(high?264:86)-hop*(1-hop)*202-45*hop*(!high)
+ const r=mix(radius,high?6:12,travel)
+ const pan=smooth(0,.58,t),scale=1+.6*pan,ox=800-(800+dir*292*pan)*scale
+ const oy=450-(450+(high?-124:90)*pan)*scale
+ $('world').style.transform='translate('+ox+'px,'+oy+'px) scale('+scale+')'
+ defense(99)
+ if(!high&&hop>0){
+  ctx.save();ctx.fillStyle='#dca978';ctx.globalAlpha=.9*(1-hop)
+  for(let i=1;i<=19;i++){
+   ctx.beginPath();ctx.arc(ox+scale*(800+dir*575)+hop*65*Math.sin(i*5),oy+scale*694-hop*(i%7)*9,2+i%5,0,Math.PI*2);ctx.fill()
+  }
+  ctx.restore()
+ }
+ if(u<1&&(!high||Math.abs(bx-800)<800)){
+  ctx.save()
+  ctx.shadowColor='#28191baa';ctx.shadowBlur=6;ctx.shadowOffsetY=3
+  baseball(ox+bx*scale,oy+by*scale,r*scale,t)
+  ctx.restore()
+ }
+}
+
 let cleared=true
 function animate(dt){
+ if(phase==='result'&&auto&&!autoHeld){
+   delay-=dt; if(hud)$('next').style.setProperty('--progress',clamp(delay/interval))
+   if(delay<=0){start();return}
+ }
  const prevClock=clock
  const release=64/60
  const live=phase==='pitch'
  if(live){
- let factor=review?.36:1
- if(clock>release-.03&&clock<release+play.flight+.065){
+ let factor=review?.38:clock<release?(tempo===2?2.35:1.78):tempo===2?1.25:1
+ if(!review&&clock<release&&clock+dt*factor>release)factor=(release-clock)/dt
+ if(clock>=release&&clock<release+play.flight+.065){
  let u=clamp((clock-release)/play.flight)
  factor*=tempo&&!review?1:mix(.89,.175,smooth(.5,1,u))
  }
  clock+=dt*factor
  }
  const elapsed=play?clock-release-play.flight:-5
- const hitting=play?.hit,view=hitting? smooth(.005,.42,elapsed):0
+ const hitting=play?.hit||play?.foul
+ const swinging=hitting||play?.miss
+ const view=hitting?smooth(.025,play.foul?.26:.35,elapsed):0
  const wind=phase==='ready'?0:Math.min(99,clock*60)
  if(live){
  if(prevClock<release&&clock>=release)fx(1200,.18,.27,true)
+ if(swinging&&elapsed>=-.09&&prevClock<release+play.flight-.09)fx(2350,.46,.19,true)
  if(elapsed>=0&&prevClock<release+play.flight){
   contact(hitting)
   if(hitting){fieldView=true;display()}
  }
- if(hitting&&elapsed>1.52&&prevClock<release+play.flight+1.52)contact(false)
- if(elapsed>(hitting?2.16:.36)){phase=review?replayFrom:'call';review=false;display()}
+ if(play.foul&&!play.high&&elapsed>=.5712&&prevClock<release+play.flight+.5712)fx(580,.93,.13,true)
+ if(play.hit&&elapsed>=1.52&&prevClock<release+play.flight+1.52)contact(false)
+ if(elapsed>=(play.hit?1.68:play.foul?.86:play.miss?.24:.145)){
+  const restored=review?replayFrom:'call'
+  review=false;phase=restored;display()
+  if(pendingCall&&restored==='call'){call(pendingCall);pendingCall=null}
+ }
  }
  if(!cleared){ctx.clearRect(0,0,1600,900);cleared=true}
  if(fieldView){
- fieldPlay(elapsed);cleared=false
+ if(play.foul)foulPlay(elapsed);else fieldPlay(elapsed);cleared=false
  }else{
  $('world').style.transform=''
  defense(wind)
@@ -345,7 +490,7 @@ function animate(dt){
  if(clock>=release&&elapsed<(tempo&&!review?.034:.007)){
    drawPitch(clamp((clock-release)/play.flight));cleared=false
  }
- if(phase==='result'){mark();cleared=false}
+ if(hud&&phase==='result'){mark();cleared=false}
  }
  const breathe=Math.sin(gameTime*1.93)
  const brace=smooth(.52,1.3,clock)*(1-smooth(.04,.47,elapsed))
@@ -360,19 +505,28 @@ function animate(dt){
  $('catcher').style.transform='translate('+(-32*brace+3*breathe-move*(45+(950-gx)*.35))+'px,'+(6*breathe+40*brace+jolt*7-move*(680-gy)*.16)+'px)'
  $('front').style.transform='translateY('+(view*590)+'px)'
  $('front').style.opacity=1-view
- let charge=hitting?smooth(-.033,-.01,elapsed):0
+ const charge=swinging?smooth(-.091,-.027,elapsed):0
+ const follow=swinging?smooth(.046,.127,elapsed):0
  $('batter').style.transform='translate('+(-13*brace-160*charge)+'px,'+(3*breathe+12*brace)+'px) rotate('+(breathe*.26-1.45*brace+charge*7)+'deg)'
   $('batter').style.opacity=1-charge
- $('swing').style.opacity=charge
+ $('swing').style.opacity=charge*(1-follow)
+ $('follow').style.opacity=follow
+ if(follow)$('follow').style.transform='translateX('+(-22*(1-follow))+'px)'
  if(charge){
-   const angle=(play.y-497)*.11+clamp(elapsed*105,-12,18)
+   const targetY=play.miss?(play.y<510?571:436):play.y
+   const angle=(targetY-497)*.13-clamp(elapsed*194,-15,29)
    $('swing').style.transform='translateX('+(-90*(1-charge))+'px) rotate('+angle+'deg)'
  }
 }
-let frameCount=0,sample=0
+let frameCount=0,sample=0,lastPhase
 function loop(now){
  let dt=Math.min(.05,(now-prev)*.001);prev=now
- if(!paused){gameTime+=dt;animate(dt)}
+ if(!paused){
+   gameTime+=dt
+   if(phase==='pitch'||phase==='ready'||(phase==='result'&&auto&&!autoHeld))animate(dt)
+   else if(phase==='result'&&lastPhase!=='result')animate(0)
+   lastPhase=phase
+ }
  if(now-sample>700){if(fps)$('fps').textContent=Math.round(1000*frameCount/(now-sample))+' FPS';frameCount=0;sample=now}
  frameCount++;requestAnimationFrame(loop)
 }
@@ -381,7 +535,7 @@ Promise.all(Object.entries(art).map(([k,src])=>{
  let el=k==='players'?atlas:$(k==='mitt'?'glove':k)
  el.src=src;return el.decode()
 })).then(()=>{
- soundUI();newGame();ready=true;hide('load',true);requestAnimationFrame(loop)
+ soundUI();newGame(true);ready=true;hide('load',true);requestAnimationFrame(loop)
 }).catch(err=>{$('load').textContent='Image load failed';console.error(err)})
 
 
