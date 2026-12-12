@@ -1462,7 +1462,14 @@ window.SLOPWARE = {
      "date": "2026-11-26T16:09:36-07:00",
      "note": "seven holiday worlds, rolling terrain, cauldron rides, controller support",
      "prompts": 2,
-     "tokens": 3312429
+     "tokens": 3306453
+    },
+    {
+     "n": 4,
+     "date": "2026-12-11T20:43:18-07:00",
+     "note": "Mags glides, 147 cauldron chains, new routes, brighter art and a fairer finale",
+     "prompts": 0,
+     "tokens": 5976
     }
    ]
   },
