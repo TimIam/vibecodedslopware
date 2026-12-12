@@ -39,6 +39,9 @@ function rounded() {
   return geo;
 }
 const shapes = {
+  gem: new T.IcosahedronGeometry(.5, 1),
+  shard: new T.IcosahedronGeometry(.5, 0),
+  cone: new T.CylinderGeometry(.012,.5,1,7).toNonIndexed(),
   block: new T.BoxGeometry(),
   round: rounded(),
   ball: new T.SphereGeometry(0.5, 18, 12),
@@ -81,6 +84,7 @@ const reflections = new T.CubeTexture(panels);
 reflections.needsUpdate = true;
 reflections.colorSpace = T.SRGBColorSpace;
 const mat = {
+  facet: new T.MeshPhongMaterial({flatShading:true,specular:0x141111,shininess:10}),
   satin: new T.MeshPhongMaterial({ specular: 0x272831, shininess: 22 }),
   paint: new T.MeshPhongMaterial({
     specular: 0x929297,
@@ -147,6 +151,20 @@ export class Stage {
       this.scene.add(mesh);
       b = { mesh, n: 0 };
       this.batches.set(key, b);
+    }
+    // Dense stands of heather can fill the first buffer. Preserve the current
+    // frame when growing because earlier instances have already been written.
+    if (b.n === b.mesh.instanceMatrix.count) {
+      const old=b.mesh;
+      const mesh=new T.InstancedMesh(old.geometry,old.material,b.n*2);
+      mesh.instanceMatrix.array.set(old.instanceMatrix.array);
+      mesh.setColorAt(0,new T.Color());
+      mesh.instanceColor.array.set(old.instanceColor.array);
+      mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+      mesh.frustumCulled=false;
+      mesh.castShadow=old.castShadow;mesh.receiveShadow=old.receiveShadow;
+      this.scene.remove(old);old.dispose();
+      this.scene.add(mesh);b.mesh=mesh;
     }
     const a = new T.Matrix4();
     if (rx?.isQuaternion) a.makeRotationFromQuaternion(rx);

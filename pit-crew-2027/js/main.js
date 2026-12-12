@@ -162,7 +162,7 @@ const STOP_KEYS = new Set(['space', 'a', 'd', 'q', 'e', 'z', 'c', 's', 'x', 'w',
 const stopActs = acts => acts.filter(a => STOP_KEYS.has(a));
 // Losing focus mid-stop must not leave a key (the fuel hose) held down.
 addEventListener('blur', () => {
-  chord.clear();
+  chord.clear();scene?.blur?.();
   const st = scene && (scene.S ? scene.S.stop : scene.stop);
   if (st) for (const k of [...st.held]) st.releaseKey(k);
 });
@@ -304,16 +304,28 @@ function dialogue(x, y, w, h, line, T) {
 // ------------------------------------------------------------ scenes
 let scene = null;
 let T = 0;
-function go(s) { scene = s; s.enter && s.enter(); }
+function go(s) { scene?.exitBreak?.(); scene = s; s.enter && s.enter(); }
 
 // ===== title
+const outings = [
+  ['fishing','FLY FISHING'],['arcade','ARCADE'],['bar','SNOOKER'],['jetski','JET SKIS'],['hiking','HIKING']
+];
+function freePlay(id){
+  const back=()=>{go(titleScene);titleScene.vacation(id)};
+  const host=makeBreak({g,button,mouse:()=>mouse,onContinue:back,only:[id],splash:false,label:'BACK TO GAMES'});
+  host.key=k=>{if(k==='esc' && (id!=='arcade'||host.scene?.inRoom))back()};
+  go(host);
+}
 const titleScene = (() => {
   let sel = 0, t = 0, carT = 0, menu = 'main';
   const track = TRACKS[0];
   const idle = () => new PitStop({ car: { compound: 'medium', wear: 0, damage: 0 }, track, compound: 'soft', fuelNow: 0, fuelNeed: 0, rng: rng(5) });
   let demo = null;
   const open = m => { menu = m; sel = 0; };
-  const items = () => menu === 'season' ? [
+  const openSummer=()=>{mouse={x:-1,y:-1};open('vacation')};
+  const items = () => menu==='vacation' ? [
+    ...outings.map(([id,name])=>[name,()=>freePlay(id)]),['BACK',()=>open('main')]
+  ] : menu === 'season' ? [
     save.round > 0 && save.round < cal().length ? ['CONTINUE SEASON', () => go(calendarScene)] : null,
     ['NEW SHORT SEASON', () => newSeason('short')],
     ['NEW LONG SEASON', () => newSeason('long')],
@@ -321,11 +333,13 @@ const titleScene = (() => {
   ].filter(Boolean) : [
     ['SEASON', () => open('season')],
     ['PIT PRACTICE', () => go(practiceScene)],
+    ['SUMMER SHUTDOWN', openSummer],
     ['TEAM SETUP', () => go(setupScene)],
     ['OPTIONS', () => openOptions(titleScene)],
     ['HOW TO PLAY', () => go(howScene)],
   ];
   return {
+    vacation(id){open('vacation');mouse={x:-1,y:-1};sel=Math.max(0,outings.findIndex(o=>o[0]===id));},
     enter() { t = 0; sel = 0; menu = 'main'; demo = idle(); demo.hints = false; A.music('title'); A.setCrowd(0.4); A.setRain(0); A.duck(false); },
     update(dt) {
       t += dt; carT += dt;
@@ -345,11 +359,12 @@ const titleScene = (() => {
       }
       const its=items();
       sel=Math.min(sel,its.length-1);
-      const caption=save.round>0 && save.round<cal().length ? 'ROUND '+(save.round+1)+' / '+cal().length : '';
-      frontEnd=()=>drawMenu(out,its,sel,mouse,ui,menu==='season',caption,t);
+      const caption=menu==='vacation'?'SUMMER SHUTDOWN   /   FREE PLAY':save.round>0 && save.round<cal().length ? 'ROUND '+(save.round+1)+' / '+cal().length : '';
+      frontEnd=()=>drawMenu(out,its,sel,mouse,ui,menu==='season',caption,t,menu==='vacation');
     },
     key(k) {
       const its = items();
+      if(k==='up'||k==='down')mouse={x:-1,y:-1};
       if (k === 'up') { sel = (sel + its.length - 1) % its.length; A.sfx('move'); }
       if (k === 'down') { sel = (sel + 1) % its.length; A.sfx('move'); }
       if (k === 'enter' || k === 'space') { A.sfx('select'); its[sel][1](); }
@@ -1784,5 +1799,6 @@ if (DEV) {
   if (navigator.userActivation?.hasBeenActive) A.init();   // a click that skipped the splash already allows sound
   last = performance.now();
   go(titleScene);
+  if(location.hash==='#summer')titleScene.vacation();
   requestAnimationFrame(frame);
 })();

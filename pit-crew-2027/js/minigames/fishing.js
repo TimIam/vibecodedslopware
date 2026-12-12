@@ -1,3 +1,5 @@
+import {locationArt} from './holiday.js';
+import {river} from './river.js';
 // Fly fishing on a mountain river. Three presses cast (start, power, accuracy) like a golf swing;
 // a fly landing near a rise gets a take, then a strike and a short tussle on the same bar.
 // Fish rise along the foam seam, so power says how far along it and accuracy says how far off it.
@@ -184,6 +186,7 @@ function curve(g, ax, ay, cx, cy, bx, by, c, w = 1) {
 
 export default function make(ctx) {
   const { g, W, H, A } = ctx;
+  const view=locationArt('river');
   const me = PEOPLE.mags; // the Crew Chief's river
   let art = null, phase = 'ready', pt = 0, clock = 0;
   let u = 0, pow = 0, acc = 0, lx = 0, ly = 0, fx = 0, fy = 0, flightDur = 1, rodA = 0.7, snag = false;
@@ -350,6 +353,9 @@ export default function make(ctx) {
     draw() {
       const T = clock; // our own clock: the host calls draw without a time
       if (!art) return;
+      if(view?.ready){
+        river(view,g,{t:T,phase,rises,rodA,fx,fy,pt,pow,lx,ly,flightDur,hook});
+      }else{
       g.drawImage(art.sky, 0, 0);
       for (const c of clouds) g.drawImage(art.clouds[c.i], Math.round(c.x), c.y);
       g.drawImage(art.land, 0, 0);
@@ -364,11 +370,6 @@ export default function make(ctx) {
         if (q.nose > 0) { rect(g, q.x - 2, q.y - 3, 4, 3, shade(q.sp.back, -0.15)); rect(g, q.x + 2, q.y - 2, 2, 1, q.sp.side); }
       }
       for (const m of flies) { const x = m.x + Math.sin(T * 0.8 + m.p) * 16, y = m.y + Math.sin(T * 2.1 + m.p) * 6; rect(g, x, y, 1, 1, '#fff6cc'); }
-      if (phase === 'power' || phase === 'accuracy') {
-        const p = phase === 'power' ? clamp(u, 0, 1) : pow, x = xOf(p) - (phase === 'accuracy' ? u * 22 : 0);
-        const y = phase === 'accuracy' ? seamY(x) - u * 110 : seamY(x);
-        const c = '#ffe08a'; ring(g, x, y, 8, c); rect(g, x, y - 2, 1, 5, c); rect(g, x - 2, y, 5, 1, c);
-      }
       // rod and line
       const [tx, ty] = tipOf(rodA), hx0 = AX + 11, hy0 = AY - 22, flex = phase === 'fight' ? 7 : 0;
       const tip = [tx + flex * 1.4, ty + flex];
@@ -404,6 +405,14 @@ export default function make(ctx) {
       if (me.hair) { rect(g, x - 6, y - 41, 3, me.hairStyle === 'bob' ? 11 : 5, me.hair); }
       rect(g, x - 11, y - 45, 23, 2, INK); rect(g, x - 10, y - 45, 21, 1, '#d8c48a');
       rect(g, x - 6, y - 51, 13, 7, INK); rect(g, x - 5, y - 50, 11, 6, '#c8b070'); rect(g, x - 5, y - 46, 11, 1, tm.c2);
+      }
+      if (phase === 'power' || phase === 'accuracy') {
+        const p = phase === 'power' ? clamp(u, 0, 1) : pow, x = xOf(p) - (phase === 'accuracy' ? u * 22 : 0);
+        const y = phase === 'accuracy' ? seamY(x) - u * 110 : seamY(x);
+        const c = '#ffe08a'; ring(g, x, y, 8, c); rect(g, x, y - 2, 1, 5, c); rect(g, x - 2, y, 5, 1, c);
+      }
+
+      if(view?.ready&&phase==='strike')text(g,'!',fx,fy-24,'#ffd23a',{scale:2,outline:INK});
       for (const p of fx2) rect(g, p.x, p.y, 1, 1, p.t > 0.25 ? '#ffffff' : '#c8ecf0');
       // the scoreboard
       const name = rename(me.name);
@@ -415,6 +424,15 @@ export default function make(ctx) {
       if (phase === 'caught' && card) this.drawCard(T);
     },
     drawBar(T) {
+      if(view?.ready){
+        const angle=a=>Math.PI*(1.22+.56*clamp(a,0,1));
+        const arc=(a,b,w,c)=>{g.beginPath();g.arc(59,305,65,angle(a),angle(b));g.strokeStyle=c;g.lineWidth=w;g.stroke()};
+        g.save();arc(0,1,15,INK);arc(0,1,12,'#ece7d0');
+        for(let i=0;i<16;i++)arc(i/16,(i+.91)/16,9,['#285fff','#11bbcb','#4cde3b','#e9de13','#fc6512','#ec2122'][Math.floor(i/16*6)]);
+        let p=phase==='ready'?.62:phase==='strike'||phase==='fight'?mk:phase==='power'||phase==='accuracy'?u:pow;
+        const d=angle(p);
+        g.translate(59,305);g.rotate(d);g.beginPath();g.moveTo(60,0);g.lineTo(80,-6);g.lineTo(80,6);g.closePath();g.lineWidth=2;g.strokeStyle=INK;g.stroke();g.fillStyle='#ffef1a';g.fill();g.restore()
+      }
       panel(g, 118, 249, 276, 36);
       const label = (s, h, c = '#ffffff') => { text(g, s, BX, 253, c); text(g, h, BX + BW, 253, '#9aa8c8', { align: 'right' }); };
       rect(g, BX, BY, BW, BH, INK);

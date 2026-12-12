@@ -1,3 +1,5 @@
+import {locationArt} from './holiday.js';
+import {machine} from './prizes.js';
 // The arcade: the Tyre Carrier, Front Jack and Refueller off duty in a one-screen video arcade, one of
 // them under your control. Five cabinets run the little games from micro.js behind a chunky bezel,
 // and the claw machine is a cabinet game too, with prizes that stack, ride the claw and fall.
@@ -47,6 +49,8 @@ const PLUSH = [
   { name: 'BEAR', art: ['.BB....BB.', 'BbBBBBBBbB', '.BBBBBBBB.', '.BkBBBBkB.', '.BBBwwBBB.', '.BBwkkwBB.', '..BBBBBB..', '.BBBBBBBB.', 'BBBbbbbBBB', '.BB....BB.'] },
   { name: 'STAR', art: ['....SS....', '....SS....', '...SSSS...', 'SSSSSSSSSS', '.SSkSSkSS.', '..SSSSSS..', '..SppppS..', '.SSS..SSS.', '.SS....SS.', 'S........S'] },
 ];
+PLUSH.push({name:'CAT',art:['.pp....pp.','.pppppppp.','pppppppppp','ppkppppkpp','pppppppppp','pppkkkkppp','.pppppppp.','..pppppp..','..pppppp..','..pp..pp..']},
+ {name:'HELMET',art:['..TTwwTT..','.TTTwwTTT.','TTTTwwTTTT','TkkkkkkkkT','TkkgkkkkkT','TkkkkkkkkT','TTTTwwTTTT','.TTTwwTTT.','..TTwwTT..','..........']});
 const plushCache = new Map();
 function plushSpr(d, tone = 0) {
   const key = d + ':' + tone;
@@ -92,6 +96,7 @@ function makeHeap() {
   const r = n => { s = (s * 16807) % 2147483647; return s / 2147483647 * n; };
   const out = [];
   for (let row = 0; row < 4; row++) for (let x = K_L + 6 + (row % 2) * 4; x < K_WALL - 6; x += 10.2) out.push({ x: x + r(1.2), y: K_FLOOR - PR - row * 9.4, vx: 0, vy: 0, d: Math.floor(r(PLUSH.length)) });
+  for(const [i,p] of out.slice(-7).entries())p.d=[8,7,4,7,2,7,8][i];
   for (let i = 0; i < 300; i++) stepPrizes(out, 1 / 60);
   for (const p of out) p.vx = p.vy = 0;
   return out;
@@ -376,6 +381,10 @@ export default function make({ g, W: SW, H: SH, A }) {
     }
   }
   function updateRoom(dt, io) {
+    if(io.mouse.clicked){
+      const tapped=M.find(m=>m.kind!=='dead'&&Math.abs(m.x-io.mouse.x)<=m.hw+3&&io.mouse.y>=m.y-m.spr.height&&io.mouse.y<=m.y+3);
+      if(tapped){hero.x=tapped.x;hero.y=tapped.y+16;hero.dir=0;use(tapped);return}
+    }
     const mx = (io.held('KeyD') || io.held('ArrowRight') ? 1 : 0) - (io.held('KeyA') || io.held('ArrowLeft') ? 1 : 0);
     const my = (io.held('KeyS') || io.held('ArrowDown') ? 1 : 0) - (io.held('KeyW') || io.held('ArrowUp') ? 1 : 0);
     if (mx || my) {
@@ -462,7 +471,7 @@ export default function make({ g, W: SW, H: SH, A }) {
     sfx('whoosh'); go('cab');
   }
   function updateCab(dt, io) {
-    if (io.pressed('Escape')) { cab = null; sfx('whoosh'); go('room'); return; }
+    if (io.pressed('Escape') || io.mouse.clicked && io.mouse.x<88 && io.mouse.y>230) { cab = null; sfx('whoosh'); go('room'); return; }
     try { cab.game.update(dt, io); } catch (e) { console.error('[arcade]', cab.c.id, e); cab.game = brokenGame(); }
     const s = Math.floor(Number(cab.game.score) || 0), id = cab.c.id;
     if (s > (SESSION.hi[id] || 0)) { SESSION.hi[id] = s; if (s > 0) cab.newHi = true; }
@@ -488,9 +497,10 @@ export default function make({ g, W: SW, H: SH, A }) {
 
   // ---------------------------------------------------------------- the claw machine
   const BTN = { x: 440, y: 160, w: 48, h: 48 };
+  const display=locationArt('arcade');
   function openClaw() {
     if (!SESSION.heap) SESSION.heap = makeHeap();
-    claw = { st: 'idle', x: K_HOME, y: K_HOVER, vx: 0, vy: 0, open: 1, t: 0, target: K_HOVER, held: null, heldT: 0, slips: false, slipAt: 9, q: 0, sway: 0, mx: 0, msg: 'DROP WHEN READY', msgT: 2.4, pop: 0, popD: 0, tick: 0, shake: 0, awake: true, calm: 0 };
+    claw = { st: 'idle', x: 54, y: K_HOVER, vx: 0, vy: 0, open: 1, t: 0, target: K_HOVER, held: null, heldT: 0, slips: false, slipAt: 9, q: 0, sway: 0, mx: 0, msg: 'DROP WHEN READY', msgT: 2.4, pop: 0, popD: 0, tick: 0, shake: 0, awake: true, calm: 0 };
     wonVisit = 0;
     sfx('whoosh'); go('claw');
   }
@@ -536,14 +546,15 @@ export default function make({ g, W: SW, H: SH, A }) {
     sfx('select'); sfx('whoosh');
   }
   function updateClaw(dt, io) {
-    if (io.pressed('Escape')) { closeClaw(); return; }
+    if (io.pressed('Escape')||display?.ready&&io.mouse.clicked&&io.mouse.y>=255&&io.mouse.x>389) { closeClaw(); return; }
     const C = claw, ox = C.x, oy = C.y;
     C.msgT = Math.max(0, C.msgT - dt); C.pop = Math.max(0, C.pop - dt); C.shake = Math.max(0, C.shake - dt);
     C.mx = (io.held('KeyD') || io.held('ArrowRight') ? 1 : 0) - (io.held('KeyA') || io.held('ArrowLeft') ? 1 : 0);
     if (C.st === 'idle') {
+      if(display?.ready&&(io.mouse.down||io.mouse.clicked||io.mouse.released)&&io.mouse.y<255)C.x=clamp((io.mouse.x-3)/4.73,K_L+6,K_HOME+2);
       C.x = clamp(C.x + C.mx * 40 * dt, K_L + 6, K_HOME + 2);
       if (C.mx) { C.tick -= dt; if (C.tick <= 0) { C.tick = 0.14; sfx('tick', 0.2); } }
-      if (io.pressed('Space') || (io.mouse.clicked && inR(io.mouse, BTN))) drop();
+      if (io.pressed('Space') || (display?.ready ? io.mouse.released&&io.mouse.y<255 : io.mouse.clicked && inR(io.mouse, BTN))) drop();
     } else if (C.st === 'down') {
       C.y += 46 * dt;
       if (C.y >= C.target) { C.y = C.target; C.st = 'close'; C.t = 0; sfx('thud'); }
@@ -617,6 +628,7 @@ export default function make({ g, W: SW, H: SH, A }) {
   }
   function drawClaw(T) {
     const C = claw;
+    if(display?.ready)return machine(display,g,C,SESSION,T);
     g.drawImage(clawBezel, 0, 0);
     drawClawGame(T);
     const smooth = g.imageSmoothingEnabled;
@@ -651,7 +663,8 @@ export default function make({ g, W: SW, H: SH, A }) {
   }
 
   return {
-    enter() { view = 'room'; wipe = 1; },
+    get inRoom(){return view==='room'},
+    enter() { view='room';if(SESSION.tokens)openClaw();wipe=1; },
     update(dt, io) {
       wipe = Math.max(0, wipe - dt * 3.2);
       if (view === 'room') updateRoom(dt, io);

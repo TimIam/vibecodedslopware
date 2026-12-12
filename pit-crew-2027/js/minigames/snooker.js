@@ -1,3 +1,5 @@
+import {locationArt} from './holiday.js';
+import {pub} from './baize.js';
 // The Team Principal's evening: a snooker table under one lamp, the sponsors, brandy and cigars.
 // Solo and endless. Reds and colours alternate; a foul or a miss ends the break. See judge().
 import { rect, ellipse, poly, shade, mix, dith, canvas, outline, carSprite } from '../gfx.js';
@@ -204,6 +206,7 @@ function bakeBack(tm) {
 }
 
 export default function make(ctx) {
+  const view=locationArt('snooker');let low=true;
   const { g, A, W, H } = ctx;
   const CHALK = '#e8e4d0';
   let back, sprites, figs;
@@ -249,7 +252,7 @@ export default function make(ctx) {
     const sp = 40 + Math.pow(power, 1.25) * 600;
     white.vx = Math.cos(aim) * sp; white.vy = Math.sin(aim) * sp;
     shot = { first: null, pots: [], time: 0 };
-    state = 'roll'; shots++; power = 0; cast = null;
+    low=false; state = 'roll'; shots++; power = 0; cast = null;
     A.sfx('thud');
   }
 
@@ -396,8 +399,10 @@ export default function make(ctx) {
   }
   function updateAim(dt, io) {
     const m = io.mouse;
-    const moved = m.x !== lastX || m.y !== lastY;
+    const moved = (lastX!==-1 || m.clicked) && (m.x !== lastX || m.y !== lastY);
     lastX = m.x; lastY = m.y;
+    if (t>.12&&moved&&!charging)low=false;
+    if(io.pressed('KeyV'))low=!low;
     if (!charging && moved && Math.hypot(m.x - white.x, m.y - white.y) > 2) aim = Math.atan2(m.y - white.y, m.x - white.x);
     const turn = (io.held('ArrowRight') || io.held('ArrowDown') ? 1 : 0) - (io.held('ArrowLeft') || io.held('ArrowUp') ? 1 : 0);
     aim += turn * dt * 0.42;
@@ -491,6 +496,9 @@ export default function make(ctx) {
     },
     draw() {
       const T = t; // our own clock: the host's draw() is called with no time argument
+      if(view?.ready){
+        pub(view,g,{t,balls,aim,white,cast,charging,power,sinks,low:state==='aim'&&(low||charging),spots:SPOTS,pockets:POCKETS,cushions:CUSHIONS,drawAim,drawCue,state});
+      } else {
       g.drawImage(back, 0, 0);
       // jukebox lights chase while it plays
       for (let i = 0; i < 6; i++) { const on2 = (T * 2.4 + i) % 3 < 1.5; rect(g, 470 + i * 4, 80, 2, 10, on2 ? ['#ff5a48', '#ffd23a', '#48d8a8'][i % 3] : '#3a2a40'); }
@@ -516,6 +524,7 @@ export default function make(ctx) {
       }
       for (const b of balls) if (b.on) g.drawImage(b.spr, Math.round(b.x - 5.5), Math.round(b.y - 5.5));
       if (state === 'aim') drawCue();
+      }
       for (const f of floats) text(g, f.s, f.x, f.y - 8 - f.t * 16, '#ffe88a', { align: 'center', outline: '#14100c' });
       // the chalkboard
       text(g, 'BREAK', 13, 11, CHALK);

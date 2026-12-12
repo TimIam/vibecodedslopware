@@ -13,6 +13,7 @@
 // own clicks: keep important art and controls out of that corner. Comma and Period are reserved.
 import { W, H, rect, ellipse, poly, canvas, mix, dith } from './gfx.js';
 import { text } from './font.js';
+import { scenery } from './minigames/holiday.js';
 import { TEAMS } from './data.js';
 import { rename } from './banter.js';
 import * as A from './audio.js';
@@ -117,9 +118,17 @@ export function makeBreak({ g, button, mouse, onContinue, only, splash = true, l
   const list = SCENES.filter(s => only ? only.includes(s[0]) : !s[2]);
   const held = new Set(), pressed = new Set();
   const m = { x: 0, y: 0, down: false, clicked: false, released: false };
-  const io = { held: c => held.has(c), pressed: c => pressed.has(c), mouse: m };
+  const io = { held: c => held.has(c), pressed: c => pressed.has(c), mouse: m,
+    axis(x,y) {
+      if(!m.down)return 0;
+      const v=x*(m.x-m.startX)+y*(m.y-m.startY);
+      return Math.sign(v)*Math.max(0,Math.min(1,(Math.abs(v)-4)/32));
+    }
+  };
   let phase = 'splash', idx = 0, cur = null, finished = false, t = 0, backdrop = null;
   const made = {};
+  let plate=null,wait=0;
+  const loading=()=>plate&&!plate.complete&&wait<4;
   const inButton = (x, y) => x >= CONTINUE.x && y >= CONTINUE.y && x < CONTINUE.x + CONTINUE.w && y < CONTINUE.y + CONTINUE.h;
 
   const loaded = list.map(([id, path]) => import(path).then(mod => { made[id] = mod.default; }).catch(e => console.error('[break]', id, e)));
@@ -128,15 +137,17 @@ export function makeBreak({ g, button, mouse, onContinue, only, splash = true, l
     if (cur && cur.leave) cur.leave();
     idx = (i + list.length) % list.length;
     finished = false;
-    held.clear(); pressed.clear();
+    held.clear(); pressed.clear();m.down=m.clicked=m.released=false;
     const id = list[idx][0];
+    wait=0;
+    plate=id==='laurels'?null:scenery(({fishing:'river',hiking:'hike',bar:'snooker'})[id]||id);
     if (!made[id]) { cur = null; return; }
     cur = made[id]({ g, W, H, A, done: () => { finished = true; }, data: typeof data === 'function' ? data() : data });
     cur.enter();
   }
   function begin() {
     phase = 'game';
-    Promise.all(loaded).then(() => show(Math.floor(Math.random() * list.length)));
+    Promise.all(loaded).then(() => {if(phase==='game')show(Math.floor(Math.random() * list.length))});
   }
 
   return {
@@ -152,7 +163,7 @@ export function makeBreak({ g, button, mouse, onContinue, only, splash = true, l
     pointer(x, y) {
       if (phase === 'splash') { begin(); return null; }
       if (inButton(x, y)) return null;
-      m.down = true; m.clicked = true;
+      m.startX=x;m.startY=y;m.down = true; m.clicked = true;
       return null;
     },
     pointerUp() { if (m.down) { m.down = false; m.released = true; } },
@@ -160,7 +171,8 @@ export function makeBreak({ g, button, mouse, onContinue, only, splash = true, l
       t += dt;
       const p = mouse();
       m.x = p.x; m.y = p.y;
-      if (phase === 'game' && cur) cur.update(dt, io);
+      wait+=dt;
+      if (phase === 'game' && cur && !loading()) cur.update(dt, io);
       pressed.clear();
       m.clicked = false; m.released = false;
     },
@@ -176,11 +188,25 @@ export function makeBreak({ g, button, mouse, onContinue, only, splash = true, l
         text(g, 'THE TWO-WEEK MIDSEASON BREAK HAS BEGUN', W / 2, 250, '#ffffff', { align: 'center', outline: '#05060a' });
         return;
       }
-      if (cur) cur.draw(T, io);
+      if(loading()){
+        rect(g,0,0,W,H,'#051336');
+        text(g,'SUMMER SHUTDOWN',256,127,'#fff',{align:'center',italic:true,scale:2});
+        text(g,'LOADING'+'.'.repeat(1+Math.floor(t*4)%3),256,155,'#ffc830',{align:'center'});
+      }else if (cur) cur.draw(T, io);
       else { rect(g, 0, 0, W, H, '#0a0c14'); }
+      if(m.down&&['jetski','hiking'].includes(list[idx][0])){
+        const x=io.axis(1,0),y=io.axis(0,1);
+        g.save();
+        for(const [a,b,r] of [[m.startX,m.startY,26],[m.startX+x*20,m.startY+y*20,10]]){
+          g.beginPath();g.arc(a,b,r,0,Math.PI*2);g.fillStyle='#08255880';g.fill();g.strokeStyle='#fff';g.lineWidth=1;g.stroke()
+        }
+        g.restore();
+      }
       const pulse = finished && (T * 2.5 % 1) < 0.5;
       button(CONTINUE.x, CONTINUE.y, CONTINUE.w, CONTINUE.h, label, onContinue, { hot: pulse, color: finished ? '#ff8a1e' : '#16b3a3' });
     },
+    blur(){held.clear();pressed.clear();m.down=m.released=m.clicked=false},
+    exitBreak(){phase='off';cur?.leave?.();cur=null;},
     // dev hooks
     get scene() { return cur; },
     jump(id) { phase = 'game'; return Promise.all(loaded).then(() => show(list.findIndex(s => s[0] === id))); },

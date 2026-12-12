@@ -1,3 +1,5 @@
+import {locationArt} from './holiday.js';
+import {bay} from './bay.js';
 // Jetskis on the lake at the end of the day. No laps and no clock: three minutes of afternoon
 // sliding into a long golden sunset, a friend for company, then the skis come out.
 import { rect, ellipse, poly, shade, mix, dith, canvas, outline, panel } from '../gfx.js';
@@ -187,6 +189,7 @@ function bakeJetty() {
 }
 
 export default function make(ctx) {
+  const view=locationArt('jetski');
   const { g, A, W, H } = ctx;
   let objC, o, skiA, skiB, boatC, sailC, pines, isSpr, shal, rampC, jettyC, trees, buoys, boats, sails;
   let waterA, waterB, glow, step = -1, col = colours(0);
@@ -246,6 +249,7 @@ export default function make(ctx) {
   }
 
   function drive(s, thr, turn, brake, dt) {
+    s.lean=(s.lean||0)+(turn-(s.lean||0))*Math.min(1,dt*5);
     const fx = Math.cos(s.a), fy = Math.sin(s.a);
     let vF = s.vx * fx + s.vy * fy, vL = -s.vx * fy + s.vy * fx;
     const airborne = s.z > 0;
@@ -310,6 +314,10 @@ export default function make(ctx) {
     if (mode === 'circle') { orb += dt * (0.7 + psp / 220); const r = 62 + Math.sin(t * 0.6) * 16; tx = p.x + Math.cos(orb) * r + p.vx * 0.35; ty = p.y + Math.sin(orb) * r + p.vy * 0.35; want = psp + 70; }
     else if (mode === 'lead') { tx = goal.x; ty = goal.y; want = far > 420 ? 70 : 215; if (Math.hypot(goal.x - f.x, goal.y - f.y) < 60) modeT = 0; }
     else { const fx = Math.cos(p.a), fy = Math.sin(p.a), nx = -fy, ny = fx; tx = p.x - fx * 70 + nx * side * 40; ty = p.y - fy * 70 + ny * side * 40; want = 230; if (Math.hypot(tx - f.x, ty - f.y) < 30) side = -side; }
+    if(t<6){
+      tx=p.x+55+Math.sin(t*1.6)*24;ty=p.y-145;
+      want=Math.max(0,psp+(f.y-ty)*.63);
+    }
     if (far > 520) want = 260;
     // steer, looking ahead for land and easing off round it
     let d = Math.atan2(ty - f.y, tx - f.x);
@@ -359,7 +367,7 @@ export default function make(ctx) {
       sails = [{ x: 2240, y: 2440, k: 0, ph: 0 }, { x: 1120, y: 2150, k: 1, ph: 2 }, { x: 3120, y: 2060, k: 0, ph: 4 }];
       for (const b of boats) { b.x = b.cx + Math.cos(b.u) * b.rx; b.y = b.cy + Math.sin(b.u) * b.ry; }
       p = newSki(RAMP - 14, S0 - 34, -Math.PI / 2, skiA, 0);
-      f = newSki(RAMP + 26, S0 - 52, -Math.PI / 2 + 0.3, skiB, 2);
+      f = newSki(RAMP + 34, S0 - 98, -Math.PI / 2 + 0.1, skiB, 2);
       cam.x = p.x; cam.y = p.y;
       step = 0; bakeWater(0);
     },
@@ -371,9 +379,10 @@ export default function make(ctx) {
       if (hint > 0) hint -= dt;
       if (day >= 1 && !ended) { ended = true; }
       if (ended && !doneSent) { doneSent = true; ctx.done(); A.sfx('ding'); }
-      const thr = !ended && (io.held('KeyW') || io.held('ArrowUp')) ? 1 : 0;
-      const brake = io.held('KeyS') || io.held('ArrowDown');
-      const turn = (io.held('KeyD') || io.held('ArrowRight') ? 1 : 0) - (io.held('KeyA') || io.held('ArrowLeft') ? 1 : 0);
+      const drag=io.axis?.(0,-1)||0;
+      const thr = ended?0:io.held('KeyW')||io.held('ArrowUp')?1:Math.max(0,drag);
+      const brake = io.held('KeyS') || io.held('ArrowDown') || drag<-.22;
+      const turn = (io.held('KeyD') || io.held('ArrowRight') ? 1 : 0) - (io.held('KeyA') || io.held('ArrowLeft') ? 1 : 0) || io.axis?.(1,0) || 0;
       drive(p, thr, turn, brake, dt);
       friend(dt);
       hop(p, f); hop(f, p);
@@ -397,6 +406,9 @@ export default function make(ctx) {
       cam.x += (tx - cam.x) * Math.min(1, dt * 3); cam.y += (ty - cam.y) * Math.min(1, dt * 3);
     },
     draw() {
+      if(view?.ready){
+        bay(view,g,{p,f,t,day,buoys,sails,boats,spray,islands:ISLANDS,isR,edges:[shoreN,shoreS,shoreW,shoreE]});
+      }else{
       const T = t; // our own clock: the host's draw() is called with no time argument
       const L = Math.round(cam.x - W / 2), Tp = Math.round(cam.y - H / 2);
       // water: two scrolling layers of ripples
@@ -476,9 +488,10 @@ export default function make(ctx) {
         for (const b of boats) lamp(b.x, b.y);
         for (const s of sails) lamp(s.x, s.y - 54);
       }
+      }
       if (hint > 0) {
         g.globalAlpha = Math.min(1, hint / 2);
-        text(g, 'W THROTTLE   A/D STEER   S SLOW OR REVERSE', 10, 8, '#ffffff', { outline: '#0a1a2a' });
+        text(g, 'W THROTTLE   A/D STEER   S BRAKE    OR DRAG TO DRIVE', 10, 8, '#ffffff', { outline: '#0a1a2a' });
         g.globalAlpha = 1;
       }
       if (shout && !ended) { g.globalAlpha = Math.min(1, shout.t); text(g, shout.s, W / 2, H - 14, '#fff4c0', { align: 'center', outline: '#0a1a2a' }); g.globalAlpha = 1; }

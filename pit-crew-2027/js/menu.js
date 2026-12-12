@@ -1,6 +1,14 @@
 // Late-nineties console front end. The menu and the pit controls use the same
 // logical 512 x 288 coordinates even on a high density display.
-export function menu(g, items, selection, mouse, ui, season, caption, t) {
+import { scenery } from './minigames/holiday.js';
+const summer = [
+  ['river', 'Cast into the rings. Strike on green.', 'SPACE OR CLICK   /   CAST'],
+  ['arcade', 'Bring home a prize for the crew.', 'A / D   MOVE      SPACE   DROP      ESC   EXPLORE'],
+  ['snooker', 'Build a break one red at a time.', 'MOUSE   AIM      HOLD & RELEASE   SHOOT      V   VIEW'],
+  ['jetski', 'Follow the wake through the bay.', 'W   THROTTLE      A / D   STEER      S   BRAKE'],
+  ['hike', 'Take the long way to the loch.', 'WASD OR ARROWS   /   WALK'],
+];
+export function menu(g, items, selection, mouse, ui, season, caption, t, vacation = false) {
   const grad = (y, h, ...cols) => {
     const f = g.createLinearGradient(0, y, 0, y + h);
     cols.forEach((c, i) => f.addColorStop(i / (cols.length - 1), c));
@@ -29,6 +37,20 @@ export function menu(g, items, selection, mouse, ui, season, caption, t) {
     g.fillStyle = c;
     g.fill();
   };
+  const hover = items.findIndex(
+    (_, i) => mouse.x >= 22 && mouse.x < 160 && mouse.y >= 99 + i * 23 && mouse.y < 119 + i * 23,
+  );
+  const ix = hover >= 0 ? hover : selection;
+  const trip = vacation && summer[ix];
+  if (trip) {
+    const im = scenery(trip[0]);
+    if (im.naturalWidth) g.drawImage(im, 0, 0, 512, 288);
+    box(0, 151, 512, 130, grad(151, 130, '#01031300', '#0208239c', '#04081c'));
+    type('0' + (ix + 1) + '   /   05      SUMMER SHUTDOWN', 225, 192, 7.4, '#ffda41');
+    type(items[ix][0], 224, 220, 27, '#ffffff', 1000, true, 0.94);
+    type(trip[1], 226, 235, 9.4, '#e1efff', 700, false);
+    type(trip[2], 226, 252, 7.7, '#ffd453');
+  }
   const shade = g.createLinearGradient(0, 0, 285, 0);
   shade.addColorStop(0, '#010415f7');
   shade.addColorStop(0.43, '#000d39cb');
@@ -38,7 +60,7 @@ export function menu(g, items, selection, mouse, ui, season, caption, t) {
   box(0, 12, 512, 1, '#9cabd7');
   for (let i = 0; i < 13; i++) panel(6 + i * 5, 2, 7, 8, i < 3 ? '#fc3022' : '#5c699a');
   type('VCS   /   MOTORSPORT', 79, 9, 7, '#dee9ff');
-  type('MAIN MENU', 445, 9, 7, '#f1f6ff');
+  type(vacation ? 'FREE PLAY' : 'MAIN MENU', 445, 9, 7, '#f1f6ff');
   g.save();
   g.translate(25, 29);
   g.transform(1, -0.047, -0.145, 1, 0, 0);
@@ -58,9 +80,7 @@ export function menu(g, items, selection, mouse, ui, season, caption, t) {
   type('2027', 121, 52, 22, '#ffbc18');
   type('P I T   S T O P   R A C I N G', 7, 53, 7, '#e2ecff');
   g.restore();
-  const over = items.findIndex(
-    (_, i) => mouse.x >= 22 && mouse.x < 160 && mouse.y >= 99 + i * 23 && mouse.y < 119 + i * 23,
-  );
+  const over = hover;
   items.forEach(([label, fn], i) => {
     const y = 99 + i * 23,
       hot = i === selection,
@@ -80,11 +100,11 @@ export function menu(g, items, selection, mouse, ui, season, caption, t) {
     );
     panel(28, y + 2, 15, 16, lit ? '#6f2209' : '#030e35');
     type('0' + (i + 1), 31, y + 12.5, 7, lit ? '#ffdc4b' : '#86b6ff');
-    type(label, 48, y + 14, 10.7, lit ? '#110b12' : '#ffffff', 900, true, 0.89);
+    type(label, 48, y + 14, 10.7, lit ? '#110b12' : '#ffffff', 900, true, label.length > 13 ? 0.76 : 0.89);
     if (hot) type('▶', 12 + Math.sin(t * 6) * 1.4, y + 14, 11, '#ffd71d', 900, false);
     ui.push({ x: 22, y, w: 138, h: 21, fn });
   });
-  if (season || caption) type(season ? 'SHORT  6 RACES     LONG  12 RACES' : caption, 24, 225, 7.2, '#ffdb50');
+  if (season || caption) type(season ? 'SHORT  6 RACES     LONG  12 RACES' : caption, 24, 249, 7.2, '#ffdb50');
   box(0, 253, 512, 35, grad(253, 35, '#03092000', '#020719cc', '#03071b'));
   box(0, 266, 512, 0.75, '#879be1');
   box(0, 267, 512, 21, '#030a24e8');

@@ -1,3 +1,5 @@
+import {locationArt} from './holiday.js';
+import {glen} from './glen.js';
 // A walk in the woods until it gets dark. No score, no objective, nothing chasing anyone.
 // The wood is generated once from a fixed seed and kept: ground, stream, trail and cliff-top view
 // are baked into one big canvas, trees and rocks are sprites sorted by depth over it.
@@ -266,12 +268,13 @@ function bake() {
   const grid = new Map();
   for (const t of things) { const k = (t.x >> 6) + (t.y >> 6) * 4096; if (!grid.has(k)) grid.set(k, []); grid.get(k).push(t); }
   const stars = []; for (let n = 0; n < 900; n++) stars.push([r() * WW | 0, r() * 86 | 0, r() * 6.28]);
-  return { ground, peaks, things, grid, SPR, dS, at, bridge, stars, gl };
+  return { ground, peaks, things, grid, SPR, dT,dS, at, bridge, stars, gl };
 }
 let world = null; // baked once and kept: stepping through the scenes does not build the wood again
 
 export default function make(ctx) {
   const { g, W, H, A } = ctx;
+  const view=locationArt('hike');let yaw=-.46,boom=0;
   const me = PEOPLE.dev; // the Chief Engineer, alone at last
   const shortName = rename(me.name.charAt(0) + me.name.slice(1).toLowerCase().replace(/ l/, ' L'));
   let w = null, clock = 0, t = 0, ended = false, endT = 0, moved = 0, hint = 1;
@@ -363,8 +366,8 @@ export default function make(ctx) {
         if (t >= 1) { t = 1; ended = true; vx = 0; vy = 0; A.sfx('ding'); ctx.done(); }
       } else endT += dt;
       if (!ended) {
-        const ix = (io.held('KeyD') || io.held('ArrowRight') ? 1 : 0) - (io.held('KeyA') || io.held('ArrowLeft') ? 1 : 0);
-        const iy = (io.held('KeyS') || io.held('ArrowDown') ? 1 : 0) - (io.held('KeyW') || io.held('ArrowUp') ? 1 : 0);
+        const ix = (io.held('KeyD') || io.held('ArrowRight') ? 1 : 0) - (io.held('KeyA') || io.held('ArrowLeft') ? 1 : 0) || io.axis?.(1,0) || 0;
+        const iy = (io.held('KeyS') || io.held('ArrowDown') ? 1 : 0) - (io.held('KeyW') || io.held('ArrowUp') ? 1 : 0) || io.axis?.(0,1) || 0;
         const L = Math.hypot(ix, iy) || 1;
         wet = w.at(w.dS, px, py) < -1 && !(w.bridge && Math.abs(px - w.bridge.x) < 13 && Math.abs(py - w.bridge.y) < 30);
         const spd = wet ? 42 : 76;
@@ -379,6 +382,10 @@ export default function make(ctx) {
         for (const n of NOTES) if (!n.done && Math.hypot(px - n.x, py - n.y) < n.r) { n.done = true; note = n.s; noteT = 4.5; A.sfx('blip', 660); }
       }
       if (moved > 2.5 || clock > 9) hint = Math.max(0, hint - dt * 1.2);
+      const speed=Math.hypot(vx,vy);
+      const face=speed>1?Math.atan2(-vx,-vy):-.46;
+      yaw+=Math.atan2(Math.sin(face-yaw),Math.cos(face-yaw))*Math.min(1,dt*10);
+      boom+=(Math.min(1,speed/50)-boom)*Math.min(1,dt*3);
       // the camera leans a little into the walk
       const tx = clamp(px + vx * 0.35 - W / 2, 0, WW - W), ty = clamp(py - 12 + vy * 0.35 - H / 2, 0, WH - H);
       camX += (tx - camX) * Math.min(1, dt * 5); camY += (ty - camY) * Math.min(1, dt * 5);
@@ -411,6 +418,9 @@ export default function make(ctx) {
     draw() {
       const T = clock; // our own clock: the host calls draw without a time
       if (!w) return;
+      if(view?.ready){
+        glen(view,g,{w,px,py,clock,t,vx,vy,small,deer,birds,ripples,boom,dist,wet,yaw});
+      }else{
       const cx = Math.round(camX), cy = Math.round(camY);
       g.drawImage(w.ground, cx, cy, W, H, 0, 0, W, H);
       if (cy < 240) {
@@ -519,8 +529,9 @@ export default function make(ctx) {
         if (glow > 0.6) { g.globalAlpha = 0.35; rect(g, x - 2, y, 5, 1, '#c8ff70'); rect(g, x, y - 2, 1, 5, '#c8ff70'); g.globalAlpha = 1; }
         rect(g, x, y, 2, 2, '#f4ffa8');
       }
+      }
       if (hint > 0) {
-        const s = 'WASD OR ARROWS: WANDER UNTIL DARK', tw = measure(s);
+        const s = 'WASD, ARROWS OR DRAG TO WALK UNTIL DARK', tw = measure(s);
         g.globalAlpha = hint; panel(g, W / 2 - tw / 2 - 8, 262, tw + 16, 16); text(g, s, W / 2, 267, '#ffe9a8', { align: 'center' }); g.globalAlpha = 1;
       }
       if (noteT > 0 && !ended) {
