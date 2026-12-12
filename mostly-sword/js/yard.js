@@ -1,3 +1,4 @@
+import { heldHand } from './hands.js';
 import { blade, makeRound, neutral, STEP, tick } from './arena.js';
 
 export const maxFrames = 540,
@@ -38,11 +39,22 @@ export function frameInput(clip, index) {
   };
 }
 export function stepYard(g, input) {
+  const serial = g.serial;
   tick(g, [input, idle], STEP);
+  if (g.event?.type === 'hit' && serial !== g.serial) {
+    g.marker = g.event;
+    g.hitAt = g.time;
+  }
 }
-export function measureTake(clip, weapon, armor) {
+export function yardSample(g) {
+  const p = g.p[0],
+    side = p.offhand ? 'L' : heldHand(p);
+  return { tip: blade(p, side)[1], id: side + (side === 'L' ? p.left : p.right) };
+}
+export function measureTake(clip, weapon, armor, capture) {
   const world = makeYard(weapon, armor),
     pose = () => blade(world.p[0]);
+  capture?.(world);
   let prior = pose(),
     lastInput = idle,
     firstMotion = null,
@@ -81,6 +93,7 @@ export function measureTake(clip, weapon, armor) {
       oldPitch = p.pitch,
       serial = world.serial;
     stepYard(world, input);
+    capture?.(world);
     const next = pose();
     const speed = (a, b) => Math.hypot(...a.map((v, k) => v - b[k])) / STEP;
     if (onset !== null && firstMotion === null && speed(next[0], prior[0]) > 0.045) firstMotion = index;

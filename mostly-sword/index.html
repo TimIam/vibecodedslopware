@@ -91,9 +91,14 @@
             <button id="yardPause" disabled>Pause</button><button id="yardStep" disabled>Step</button>
             <button id="yardHit" disabled>First contact</button>
           </div>
+          <div class="bench-track" id="yardTrack" hidden>
+            <input id="timeline" type="range" min="0" step="1" value="0" aria-label="Replay position" />
+            <label>Playback <select id="yardRate"><option value="1">1×</option><option value=".5">½×</option><option value=".25">¼×</option></select></label>
+            <label><input id="yardTrace" type="checkbox" checked /> Show path</label>
+          </div>
           <output id="yardContact">Drag on the arena to steer.</output>
           <table id="yardResults" hidden>
-            <caption>Same take · response in ms</caption>
+            <caption>Response time · ms</caption>
             <thead><tr><th>Weapon</th><th>Start</th><th>Reverse</th><th>Settle</th></tr></thead>
             <tbody><tr><th>Sword</th><td>—</td><td>—</td><td>—</td></tr>
             <tr><th>Mace</th><td>—</td><td>—</td><td>—</td></tr>
@@ -120,11 +125,15 @@
       <button id="exit" class="text-btn" hidden>Leave arena</button>
       <dialog id="help">
         <h2>Controls</h2>
+        <label class="sensitivity" for="sensitivity">Drag sensitivity
+          <input id="sensitivity" type="range" min="10" max="180" step="5" value="100" />
+          <output id="gain" for="sensitivity">100%</output>
+        </label>
         <dl>
           <dt>W A S D</dt>
           <dd>Advance, strafe, or back away. You face your rival automatically.</dd>
           <dt>Drag left mouse</dt>
-          <dd>Steer your weapon. Reverse the drag to swing back.</dd>
+          <dd>Steer your weapon. Reverse the drag to swing back. With both hands empty, drag with both mouse buttons to move your fists together.</dd>
           <dt>Right drag / K</dt>
           <dd>
             Right drag braces a single weapon or swings your left weapon when holding two. K braces either loadout. Angle the blade into contact to block.

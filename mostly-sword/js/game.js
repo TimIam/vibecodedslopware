@@ -1,9 +1,9 @@
 import { STEP, weapons, ranks, clamp, neutral, makeRound, tick, bot } from './arena.js';
-import { makeYard, frameInput, stepYard, maxFrames, tail } from './yard.js';
+import { makeYard, stepYard, maxFrames, tail } from './yard.js';
 import { gripLabel } from './grabs.js';
 import { freeHandTarget } from './hands.js';
 import { regionNames } from './contact.js';
-import { playContact } from './audio.js';
+import { playContact, swingAudio } from './audio.js';
 import { createView } from './view.js';
 import { guestPrediction } from './prediction.js';
 import { makeCode, validCode, openRoom, warmLobby, leaveLobby } from './room.js';
@@ -56,8 +56,8 @@ let drag = null,
 const validInvite = (new URL(location.href).searchParams.get('room') || '').trim().toUpperCase();
 let audio = null,
   sound = false;
-function tone(type, surface) {
-  if (sound && audio) playContact(audio, type, surface);
+function tone(type, surface, strength) {
+  if (sound && audio) playContact(audio, type, surface, strength);
 }
 $('sound').onclick = async () => {
   sound = !sound;
@@ -65,7 +65,7 @@ $('sound').onclick = async () => {
     audio ??= new AudioContext();
     await audio.resume();
     tone('equip');
-  }
+  } else if (audio) swingAudio(audio, null);
   $('sound').textContent = sound ? 'Sound on' : 'Sound off';
   $('sound').setAttribute('aria-pressed', String(sound));
 };
@@ -97,6 +97,8 @@ function menu(message = '', lobby = false) {
   mode = 'menu';
   yardWorker?.terminate();
   yardWorker = null;
+  clip = [];
+  comparisons = [];
   show('yardPanel', false);
   local = 0;
   paused = false;
@@ -213,6 +215,7 @@ let clip = [],
 const weaponChoice = () => $('yardWeapon').selectedIndex,
   armorChoice = () => $('yardArmor').selectedIndex;
 function resetYard(state) {
+  view.clearBurst();
   game = makeYard(weaponChoice(), armorChoice());
   cursor = 0;
   lastEvent = 0;
@@ -227,8 +230,22 @@ function paintBench() {
   const recording = yardState === 'recording',
     playing = yardState === 'playing',
     stopped = yardState === 'paused';
+  if ($('yardPanel').dataset.state !== yardState) $('yardPanel').dataset.state = yardState;
   setHudText('record', recording ? 'Stop recording' : 'Record drag');
-  $('replay').disabled = !clip.length || recording;
+  $('record').toggleAttribute('data-live', recording);
+  const result = comparisons[weaponChoice()];
+  $('replay').disabled = !result || recording;
+  show('yardTrack', !!result && !recording);
+  if (result) {
+    $('timeline').max = result.frames.length - 1;
+    $('timeline').value = playing || stopped || yardState === 'done' ? cursor : 0;
+    $('timeline').setAttribute(
+      'aria-valuetext',
+      (Number($('timeline').value) * STEP).toFixed(2) + ' seconds'
+    );
+  }
+  for (const row of $('yardResults').tBodies[0].rows)
+    row.classList.toggle('selected', row.sectionRowIndex === weaponChoice());
   $('yardPause').disabled = !(playing || stopped);
   $('yardStep').disabled = !stopped || cursor >= clip.length + tail;
   $('yardHit').disabled = recording || !comparisons[weaponChoice()]?.firstHit;
@@ -251,6 +268,7 @@ function paintBench() {
 function compareTake() {
   yardWorker?.terminate();
   comparisons = [];
+  paintBench();
   show('yardResults', !!clip.length);
   for (const td of $('yardResults').querySelectorAll('td')) td.textContent = '…';
   if (!clip.length) return;
@@ -259,10 +277,12 @@ function compareTake() {
   worker.onmessage = ({ data: r }) => {
     if (worker !== yardWorker) return;
     if (r.ready) {
-      worker.postMessage({ clip, armor: armorChoice() });
+      worker.postMessage({ clip, armor: armorChoice(), selected: weaponChoice() });
       return;
     }
     comparisons[r.weapon] = r;
+    if (r.weapon === weaponChoice() && yardState === 'ready')
+      setHudText('yardContact', 'Replay or scrub through your take.');
     const cells = $('yardResults').tBodies[0].rows[r.weapon].cells;
     [r.start, r.reverse, r.settle].forEach((value, i) => (cells[i + 1].textContent = value ?? '—'));
     paintBench();
@@ -273,7 +293,7 @@ function compareTake() {
   };
   worker.onerror = () => {
     if (worker === yardWorker) {
-      setHudText('yardContact', 'Timing comparison unavailable. Replay is ready.');
+      setHudText('yardContact', 'Replay processing failed. Select a dummy to retry.');
       worker.terminate();
       yardWorker = null;
     }
@@ -284,47 +304,57 @@ function finishRecording() {
   yardState = 'ready';
   compareTake();
   paintBench();
-  setHudText(
-    'yardContact',
-    clip.length ? 'Take saved. Choose a weapon and replay.' : 'No movement recorded.'
-  );
+  setHudText('yardContact', clip.length ? 'Measuring your take…' : 'No movement recorded.');
 }
-function yardEvent(serial) {
-  const e = game.event;
-  if (game.serial !== serial && e?.type === 'hit') {
-    game.marker = e;
-    setHudText('yardContact', e.part + ' → ' + e.piece + ' · ' + regionNames[e.region]);
+function showContact(e) {
+  setHudText('yardContact', e.part + ' → ' + e.piece + ' · ' + regionNames[e.region]);
+}
+function displayFrame(index, playing = false) {
+  const frames = comparisons[weaponChoice()]?.frames;
+  if (!frames) return;
+  cursor = clamp(index, 0, frames.length - 1);
+  const last = cursor === frames.length - 1;
+  yardState = last ? 'done' : playing ? 'playing' : 'paused';
+  game = frames[cursor].state;
+  if (!playing) {
+    lastEvent = game.serial;
+    view.clearBurst();
   }
-}
-function replayFrame() {
-  if (cursor >= clip.length + tail) return;
-  const serial = game.serial;
-  stepYard(game, frameInput(clip, cursor++));
-  yardEvent(serial);
-  if (cursor >= clip.length + tail) yardState = 'done';
+  if (game.marker) showContact(game.marker);
+  else setHudText('yardContact', last ? 'No contact in this take.' : 'Before first contact');
+  paintBench();
 }
 function yardTick() {
-  if (yardState === 'playing') replayFrame();
-  else if (['live', 'recording', 'ready'].includes(yardState)) {
-    const serial = game.serial;
-    if (yardState === 'recording') {
-      clip.push({ ...input });
-      cursor++;
-    }
-    stepYard(game, input);
-    yardEvent(serial);
-    if (yardState === 'recording' && cursor >= maxFrames) finishRecording();
+  if (yardState === 'playing') {
+    displayFrame(cursor + 1, true);
+    return;
   }
-  paintBench();
+  if (yardState === 'paused' || yardState === 'done') return;
+  const serial = game.serial;
+  if (yardState === 'recording') {
+    clip.push({ ...input });
+    cursor++;
+  }
+  stepYard(game, input);
+  if (game.serial !== serial && game.event?.type === 'hit') showContact(game.event);
+  if (yardState === 'recording' && cursor >= maxFrames) finishRecording();
+}
+function yardTrail() {
+  if (mode !== 'yard' || !$('yardTrace').checked || !['playing', 'paused', 'done'].includes(yardState))
+    return null;
+  return comparisons[weaponChoice()]?.frames
+    .slice(Math.max(0, cursor - 26), cursor + 1)
+    .map((frame) => frame.sample);
 }
 $('practice').onclick = () => {
   local = 0;
   host = false;
   begin(true);
   mode = 'yard';
+  $('stage').classList.add('training');
   clip = [];
   comparisons = [];
-  $('yardPanel').open = !matchMedia('(max-width:650px),(max-height:540px)').matches;
+  $('yardPanel').open = !matchMedia('(max-width:760px),(max-height:540px)').matches;
   show('yardPanel', true);
   show('yardResults', false);
   resetYard('live');
@@ -345,25 +375,26 @@ $('record').onclick = () => {
   setHudText('yardContact', 'Drag on the arena. Stop when finished (6 s max).');
 };
 $('replay').onclick = () => {
-  resetYard('playing');
-  setHudText('yardContact', 'Replaying the recorded take.');
+  clearInputs();
+  carry = lastEvent = 0;
+  view.clearBurst();
+  displayFrame(0, true);
 };
 $('yardPause').onclick = () => {
   yardState = yardState === 'paused' ? 'playing' : 'paused';
   paintBench();
 };
-$('yardStep').onclick = () => {
-  replayFrame();
-  paintBench();
-};
+$('yardStep').onclick = () => displayFrame(cursor + 1);
 $('yardHit').onclick = () => {
   const frame = comparisons[weaponChoice()]?.firstHit;
-  if (!frame) return;
-  resetYard('paused');
-  while (cursor < frame) replayFrame();
-  paintBench();
+  if (frame) displayFrame(frame);
 };
+$('timeline').oninput = () => displayFrame(Number($('timeline').value));
 $('yardWeapon').onchange = () => {
+  if (comparisons[weaponChoice()] && ['playing', 'paused', 'done'].includes(yardState)) {
+    displayFrame(cursor);
+    return;
+  }
   resetYard('live');
   setHudText(
     'yardContact',
@@ -371,7 +402,8 @@ $('yardWeapon').onchange = () => {
   );
 };
 $('yardArmor').onchange = () => {
-  $('yardWeapon').onchange();
+  resetYard('ready');
+  setHudText('yardContact', clip.length ? 'Measuring your take…' : 'Drag on the arena to steer.');
   compareTake();
 };
 $('online').onclick = () => menu('Share a room code or join a friend.', true);
@@ -393,6 +425,21 @@ $('copy').onclick = async () => {
     $('notice').textContent = 'Share this room code with your rival.';
   }
 };
+const sensitivity = $('sensitivity');
+const setting = 'mostly-sword.drag';
+try {
+  sensitivity.value = localStorage.getItem(setting) ?? '100';
+} catch {}
+function updateGain() {
+  $('gain').value = sensitivity.value + '%';
+}
+updateGain();
+sensitivity.oninput = updateGain;
+sensitivity.onchange = () => {
+  try {
+    localStorage.setItem(setting, sensitivity.value);
+  } catch {}
+};
 $('helpBtn').onclick = () => {
   clearInputs();
   paused = mode === 'solo' || mode === 'yard';
@@ -406,6 +453,7 @@ $('help').onclose = () => {
 $('exit').onclick = $('leave').onclick = () => menu();
 window.addEventListener('pagehide', closeRoom);
 window.addEventListener('blur', () => {
+  if (audio) swingAudio(audio, null);
   clearInputs();
 });
 function cut(secondary = false) {
@@ -488,6 +536,7 @@ canvas.onpointerdown = (e) => {
     sx: e.clientX,
     sy: e.clientY,
     moved: false,
+    both: (e.buttons & 3) === 3,
     secondary: mouseSecondary
   };
 };
@@ -496,13 +545,15 @@ canvas.onpointermove = (e) => {
   if (e.pointerType === 'mouse') {
     mouseSecondary = Boolean(e.buttons & 2);
     drag.secondary ||= mouseSecondary;
+    drag.both = (e.buttons & 3) === 3;
   }
   const dx = e.pointerType === 'mouse' && e.movementX ? e.movementX : e.clientX - drag.x,
     dy = e.pointerType === 'mouse' && e.movementY ? e.movementY : e.clientY - drag.y;
   if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 4) drag.moved = true;
   const dual = game.p[local].left >= 0 && game.p[local].right >= 0;
-  if (mouseSecondary && dual) steer(true, -dx * 0.024, -dy * 0.017);
-  if (!(mouseSecondary && dual) || e.buttons & 1) steer(false, -dx * 0.024, -dy * 0.017);
+  const gain = sensitivity.valueAsNumber / 100;
+  if (mouseSecondary && dual) steer(true, -dx * 0.024 * gain, -dy * 0.017 * gain);
+  if (!(mouseSecondary && dual) || e.buttons & 1) steer(false, -dx * 0.024 * gain, -dy * 0.017 * gain);
   drag.x = e.clientX;
   drag.y = e.clientY;
 };
@@ -578,7 +629,8 @@ function readInput(dt) {
     (held('ArrowLeft') - held('ArrowRight')) * dt * 5,
     (held('ArrowUp') - held('ArrowDown')) * dt * 4
   );
-  input.guard = touchGuard || keys.has('KeyK') || (mouseSecondary && !dual);
+  input.paired = !!(drag?.both && game.p[local].left < 0 && game.p[local].right < 0);
+  input.guard = touchGuard || keys.has('KeyK') || (mouseSecondary && !dual && !input.paired);
   input.offhand = (mouseSecondary || performance.now() < offhandUntil) && dual;
   input.boutId = game.boutId;
   input.short = touchShort || keys.has('KeyR');
@@ -661,6 +713,11 @@ function updateHud() {
           ? 'Rust'
           : 'Moss'
   );
+  const hit = p.reaction;
+  const hurt = hit ? Math.max(0, 1 - hit.age / 0.32) * hit.strength : 0;
+  const danger = clamp((36 - p.hp) / 36, 0, 1);
+  const shade = String(Math.round((0.5 * hurt + 0.45 * danger) * 100) / 100);
+  if ($('stage').style.getPropertyValue('--hurt') !== shade) $('stage').style.setProperty('--hurt', shade);
   $('myHp').value = p.hp;
   $('foeHp').value = o.hp;
   $('balance').value = p.balance;
@@ -680,7 +737,7 @@ function updateHud() {
       (p.gripL ? 'Holding ' + gripLabel(p.grabL) : weapons[p.left]?.name || 'Free') +
       '   /   R · ' +
       (p.gripR ? 'Holding ' + gripLabel(p.grabR) : weapons[p.right]?.name || 'Free') +
-      (p.guard ? ' · Guard' : p.short ? ' · Short grip' : '') +
+      (p.paired ? ' · Both fists' : p.guard ? ' · Guard' : p.short ? ' · Short grip' : '') +
       (p.recovery > 1.5
         ? ' · Knocked down'
         : p.recovery > 0
@@ -767,6 +824,8 @@ function displayState(now) {
         'vz'
       ])
         res[k] = old[k] + (p[k] - old[k]) * u;
+      if (old.reaction && p.reaction && p.reaction.age >= old.reaction.age)
+        res.reaction = { ...p.reaction, age: old.reaction.age + (p.reaction.age - old.reaction.age) * u };
       if (old.recovery >= p.recovery) res.recovery = old.recovery + (p.recovery - old.recovery) * u;
       const d = p.face - old.face;
       res.face = old.face + Math.atan2(Math.sin(d), Math.cos(d)) * u;
@@ -810,11 +869,12 @@ function frame(now) {
     if (mode === 'online' && host) runHost(performance.now());
     else readInput(dt);
     if (mode === 'yard') {
-      carry += dt;
+      carry += dt * (yardState === 'playing' ? Number($('yardRate').value) : 1);
       while (carry >= STEP) {
         carry -= STEP;
         yardTick();
       }
+      if (yardState === 'recording') paintBench();
     }
     if (mode === 'solo') {
       carry += dt;
@@ -835,8 +895,8 @@ function frame(now) {
     if (game.event && game.event.n !== lastEvent) {
       lastEvent = game.event.n;
       view.burst(game.event);
-      tone(game.event.type, game.event.surface);
-      if (game.event.type === 'clash') message('Steel on steel', 0.55);
+      tone(game.event.type, game.event.surface, game.p[game.event.target]?.reaction?.strength);
+      if (game.event.type === 'clash') message(game.p[local].guard ? 'Block' : 'Steel on steel', 0.55);
       if (game.event.type === 'summon') message($('foeName').textContent + ' enters the pit', 1.85);
       if (mode !== 'yard' && game.event.type === 'hit' && Number.isInteger(game.event.region)) {
         const region = regionNames[game.event.region];
@@ -855,7 +915,19 @@ function frame(now) {
     if (hintUntil < now) show('message', false);
     updateHud();
   }
-  view.draw(displayState(now), mode === 'menu' ? 'menu' : 'play', local, dt, now / 1000);
+  const shown = displayState(now);
+  if (audio && sound) {
+    const p = shown.p[local];
+    const silent =
+      mode === 'menu' ||
+      document.hidden ||
+      paused ||
+      p.recovery ||
+      shown.winner >= 0 ||
+      (mode === 'yard' && ['paused', 'done'].includes(yardState));
+    swingAudio(audio, silent ? null : p);
+  }
+  view.draw(shown, mode === 'menu' ? 'menu' : 'play', local, dt, now / 1000, yardTrail());
   requestAnimationFrame(frame);
 }
 try {

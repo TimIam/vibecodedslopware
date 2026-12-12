@@ -1,4 +1,5 @@
 // Blender local pivot distances are shared by the authoritative hit capsules and the visible rig.
+import { bodyResponse } from './reaction.js';
 import { heldHand } from './hands.js';
 
 const add = (a, b) => a.map((n, i) => n + b[i]);
@@ -29,27 +30,34 @@ function torsoFrame(p, ground) {
   const s = Math.sin(p.face),
     c = Math.cos(p.face),
     speed = Math.min(1, Math.hypot(p.vx, p.vz));
+  const response = bodyResponse(p);
+  const shift = (response?.shift ?? 0) * (1 - ground.low);
   const hipsRotation = [
     -0.1 * p.recoil - 1.38 * ground.back,
     0,
-    0.14 * (p.stun ? 1 : 0) + 0.78 * ground.side
+    0.14 * (p.stun ? 1 : 0) + 0.78 * ground.side + (response?.roll ?? 0) * 0.35
   ];
   const chestRotation = [
-    0.08 + p.recoil * 0.21 + (p.vz * c + p.vx * s) * 0.038 + p.bend * 0.15,
-    p.torso,
-    -(p.vx * c - p.vz * s) * 0.04 + 0.03 * Math.sin(p.walk) * speed
+    0.08 + p.recoil * 0.21 + (p.vz * c + p.vx * s) * 0.038 + p.bend * 0.15 + (response?.lean ?? 0),
+    p.torso + (response?.turn ?? 0),
+    -(p.vx * c - p.vz * s) * 0.04 + 0.03 * Math.sin(p.walk) * speed + (response?.roll ?? 0) * 0.65
   ];
-  const headRotation = [-0.04 - p.recoil * 0.14, -p.yaw * 0.1, 0];
+  const headRotation = [
+    -0.04 - p.recoil * 0.14 + (response?.nod ?? 0),
+    -p.yaw * 0.1,
+    (response?.roll ?? 0) * 0.45
+  ];
   const Hips = [
-    p.x,
+    p.x + c * shift,
     p.height +
       0.865 -
       0.03 * speed +
       0.018 * Math.cos(p.walk * 2) * speed -
       0.24 * p.bend * (1 - ground.low) -
       0.65 * ground.low -
-      0.13 * (p.stun ? 1 : 0),
-    p.z
+      0.13 * (p.stun ? 1 : 0) -
+      (response?.drop ?? 0) * (1 - ground.low),
+    p.z - s * shift
   ];
   const hipDir = (a) => yaw(rotate(a, hipsRotation), p.face);
   const chestDir = (a) => hipDir(rotate(a, chestRotation));
@@ -61,6 +69,7 @@ function torsoFrame(p, ground) {
     Head,
     Crown: add(Head, chestDir(rotate([0, 0.31, 0], headRotation))),
     hipDir,
+    knee: response?.knee ?? 0,
     chestDir,
     hipsRotation,
     chestRotation,
@@ -142,7 +151,8 @@ export function jointPose(p, primary, ground, opponent, offSegment) {
     const segment = lead ? primary : offSegment;
     let hand;
     if (opponent && p['grip' + side] && p['grab' + side]) hand = p['grab' + side].point;
-    else if (lead || (segment && p[side === 'L' ? 'left' : 'right'] >= 0)) hand = segment[0];
+    else if (lead || (segment && (p[side === 'L' ? 'left' : 'right'] >= 0 || (p.left < 0 && p.right < 0))))
+      hand = segment[0];
     else if (support) {
       hand = add(primary[0], scale(unit(primaryDir), support));
     } else hand = toWorld([sign * 0.29, 1.05 + 0.025 * Math.sin(p.walk), 0.25]);
@@ -164,10 +174,17 @@ export function jointPose(p, primary, ground, opponent, offSegment) {
     const swing = phase > Math.PI ? Math.sin(phase - Math.PI) : 0;
     const hurt = (p.wounds?.[side === 'L' ? 4 : 5] || 0) / 100;
     const stride = gait * travel * (p.running ? 0.79 : 0.58) * (1 - 0.45 * hurt);
+    const yieldStep = Math.max(0, f.knee * sign);
     const foot = toWorld([
-      sign * (0.155 + 0.035 * p.bend) + (stride * vel[0]) / Math.max(0.01, speed),
-      0.068 + swing * gait * (p.running ? 0.17 : 0.1) * (1 - 0.65 * hurt) + Math.min(0.12, p.height * 0.35),
-      sign * 0.055 + (stride * vel[2]) / Math.max(0.01, speed) + ground.back * (0.49 + sign * 0.13)
+      sign * (0.155 + 0.035 * p.bend + 0.075 * yieldStep) + (stride * vel[0]) / Math.max(0.01, speed),
+      0.068 +
+        0.06 * yieldStep +
+        swing * gait * (p.running ? 0.17 : 0.1) * (1 - 0.65 * hurt) +
+        Math.min(0.12, p.height * 0.35),
+      sign * 0.055 -
+        0.11 * yieldStep +
+        (stride * vel[2]) / Math.max(0.01, speed) +
+        ground.back * (0.49 + sign * 0.13)
     ]);
     pose['Thigh' + side] = hip;
     [pose['Shin' + side], pose['Foot' + side]] = limb(

@@ -183,8 +183,40 @@ export async function createView(canvas) {
   const marker = new T.ArrowHelper(up, v(), 0.23, 0xffdd83, 0.065, 0.038);
   marker.line.material.depthTest = marker.cone.material.depthTest = false;
   marker.line.renderOrder = marker.cone.renderOrder = 5;
-  scene.add(marker);
-  function showTraining(g) {
+  const contactRing = new T.Mesh(
+    new T.RingGeometry(0.043, 0.052, 28),
+    new T.MeshBasicMaterial({
+      color: 0xffdf88,
+      transparent: true,
+      opacity: 0.94,
+      depthWrite: false,
+      depthTest: false
+    })
+  );
+  contactRing.renderOrder = 6;
+  scene.add(marker, contactRing);
+  const traceGeo = new T.BufferGeometry();
+  const tracePositions = new T.BufferAttribute(new Float32Array(27 * 3), 3);
+  traceGeo.setAttribute('position', tracePositions);
+  const trace = new T.Line(
+    traceGeo,
+    new T.LineBasicMaterial({ color: 0xffde83, transparent: true, opacity: 0.95, depthWrite: false })
+  );
+  const beads = new T.Points(
+    traceGeo,
+    new T.PointsMaterial({ color: 0xffedbc, size: 0.018, transparent: true, opacity: 0.8, depthWrite: false })
+  );
+  trace.frustumCulled = beads.frustumCulled = false;
+  scene.add(trace, beads);
+  function showTraining(g, path) {
+    let count = 0;
+    if (path)
+      for (let k = path.length - 1; k >= 0 && path[k].id === path.at(-1).id; k--) {
+        tracePositions.setXYZ(count++, ...path[k].tip);
+      }
+    trace.visible = beads.visible = count > 1;
+    traceGeo.setDrawRange(0, count);
+    tracePositions.needsUpdate = count > 1;
     const practice = !!g.practice;
     if (practice !== dummyVisible) {
       dummyVisible = practice;
@@ -192,8 +224,10 @@ export async function createView(canvas) {
       for (const [mesh, original, tinted] of clothMaterials) mesh.material = practice ? tinted : original;
     }
     head.visible = stitch.visible = practice && !g.p[1].armor;
-    marker.visible = practice && !!g.marker;
+    marker.visible = practice && !!g.marker && g.time - g.hitAt < 0.55;
+    contactRing.visible = marker.visible;
     if (marker.visible) {
+      contactRing.position.set(...g.marker.pos);
       marker.position.set(...g.marker.pos);
       marker.setDirection(v(...g.marker.normal).normalize());
     }
@@ -234,16 +268,31 @@ export async function createView(canvas) {
   scene.add(seal);
   const moon = new T.Color(0x1b2328),
     hall = new T.Color(0x333537);
+  const flash = new T.Sprite(
+    new T.SpriteMaterial({ map: glowMap, transparent: true, depthWrite: false, blending: T.AdditiveBlending })
+  );
+  flash.visible = false;
+  scene.add(flash);
+  let lightTime = 0;
+  function clearBurst() {
+    sparks.length = 0;
+    lightTime = 0;
+  }
   function burst(e) {
     if (!['clash', 'hit', 'fall'].includes(e.type)) return;
     const metal = e.type === 'clash' || e.surface === 'plate';
+    if (metal) {
+      lightTime = 0.105;
+      flash.position.set(...e.pos);
+    }
     const palette = metal ? [0xffe6ac, 0xff9e48] : [0xb89d7c, 0x86654b];
+    const outward = e.normal ?? [0, 1, 0];
     for (let i = 0; i < (metal ? 16 : 5); i++)
       sparks.push({
         pos: v(...e.pos),
-        vel: v((Math.random() - 0.5) * 3, Math.random() * 2.8, (Math.random() - 0.5) * 3).multiplyScalar(
-          metal ? 1 : 0.4
-        ),
+        vel: v(Math.random() - 0.5, Math.random() * 0.9, Math.random() - 0.5)
+          .multiplyScalar(metal ? 3.1 : 1.2)
+          .addScaledVector(v(...outward), Math.random() * (metal ? 1.8 : 0.5)),
         color: new T.Color(palette[i % 2]),
         life: 0.11 + Math.random() * (metal ? 0.23 : 0.12)
       });
@@ -322,8 +371,15 @@ export async function createView(canvas) {
   let frameTime = 1 / 60,
     qualityCheck = 0,
     nextShadow = 0;
-  function draw(g, mode, local, dt, now) {
-    showTraining(g);
+  let shoulder = -1;
+  function draw(g, mode, local, dt, now, path = null) {
+    showTraining(g, path);
+    flash.visible = lightTime > 0;
+    if (flash.visible) {
+      flash.material.opacity = Math.min(1, lightTime * 14);
+      flash.scale.setScalar(0.24 + lightTime * 2);
+      lightTime -= dt;
+    }
     const duel = !g.solo && mode !== 'menu';
     frameTime += (dt - frameTime) * 0.09;
     if (now >= qualityCheck || (!duel && renderRatio !== fullRatio)) {
@@ -404,8 +460,10 @@ export async function createView(canvas) {
       target = v(0, 1.04, 0);
       camera.filmOffset = camera.aspect > 1.1 ? -6 : 0;
     } else {
-      camera.filmOffset = 0;
-      [eye, target] = duelCamera(p, o, camera.aspect);
+      const side = heldHand(p) === 'R' ? -1 : 1;
+      shoulder = lastMode === mode ? shoulder + (side - shoulder) * (1 - Math.exp(-dt * 5.8)) : side;
+      camera.filmOffset = g.practice && camera.aspect > 1.25 ? -3 : 0;
+      [eye, target] = duelCamera(p, o, camera.aspect, shoulder);
     }
     if (lastMode !== mode) {
       watch.copy(eye);
@@ -416,8 +474,9 @@ export async function createView(canvas) {
     focus.lerp(target, 1 - Math.exp(-dt * 10));
     camera.position.copy(watch);
     camera.lookAt(focus);
+    if (contactRing.visible) contactRing.quaternion.copy(camera.quaternion);
     camera.updateProjectionMatrix();
     renderer.render(scene, camera);
   }
-  return { draw, burst };
+  return { draw, burst, clearBurst };
 }

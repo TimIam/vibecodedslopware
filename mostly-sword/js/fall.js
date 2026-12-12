@@ -15,6 +15,9 @@ export function startFall(rig, state, terminal) {
   world.createCollider(R.ColliderDesc.cuboid(18, 0.15, 18).setTranslation(0, -0.15, 0).setFriction(0.85));
   rig.root.updateWorldMatrix(true, true);
   const parts = [];
+  const hit = state.reaction;
+  const pushX = -Math.sin(state.face) * 1.05 + (hit ? hit.x * hit.strength * 1.45 : 0);
+  const pushZ = -Math.cos(state.face) * 1.05 + (hit ? hit.z * hit.strength * 1.45 : 0);
   function segment(node, endLocal, radius, mass, parent, hinge) {
     endLocal = endLocal.clone();
     const start = node.getWorldPosition(v());
@@ -23,11 +26,7 @@ export function startFall(rig, state, terminal) {
     const body = world.createRigidBody(
       R.RigidBodyDesc.dynamic()
         .setTranslation(start.x, start.y, start.z)
-        .setLinvel(
-          state.vx * 0.3 - Math.sin(state.face) * start.y * 1.35,
-          0.05,
-          state.vz * 0.3 - Math.cos(state.face) * start.y * 1.35
-        )
+        .setLinvel(state.vx * 0.36 + pushX * start.y, 0.05, state.vz * 0.36 + pushZ * start.y)
         .setAngularDamping(1.1)
         .setLinearDamping(0.28)
     );
@@ -84,6 +83,12 @@ export function startFall(rig, state, terminal) {
       shoulder,
       elbowAxis.lengthSq() > 0.000001 ? elbowAxis.normalize() : lateral
     );
+  }
+  if (hit) {
+    const name = ['Head', 'Chest', 'ForearmL', 'ForearmR', 'ShinL', 'ShinR'][hit.region];
+    const struck = parts.find((part) => part.node === rig[name]);
+    const impulse = hit.strength * struck.mass * 1.8;
+    struck.body.applyImpulse(v(hit.x * impulse, hit.y * impulse, hit.z * impulse), true);
   }
   const gear = [];
   for (const side of ['L', 'R']) {

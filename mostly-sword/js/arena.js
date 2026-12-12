@@ -1,4 +1,6 @@
 import { heldArm, refreshGrips, restrainedAim } from './grabs.js';
+import { deflect } from './deflect.js';
+import { react, stepReaction } from './reaction.js';
 import { driveArm } from './motors.js';
 import { applyWound, bodyContact, weaponContact, touchingBody } from './contact.js';
 import { handState, heldHand, nearestLoot, updateHands } from './hands.js';
@@ -17,6 +19,7 @@ export const neutral = () => ({
   yaw: -0.65,
   pitch: 0.53,
   guard: false,
+  paired: false,
   short: false,
   leftId: 0,
   rightId: 0,
@@ -57,6 +60,8 @@ function fighter(i, weapon) {
     balance: 100,
     stun: 0,
     recoil: 0,
+    reaction: null,
+    paired: false,
     guard: false,
     short: false,
     cooldown: 0,
@@ -132,9 +137,13 @@ export function blade(p, side = heldHand(p)) {
   const angle = p.face + (primary ? p.torso : p.offTorso);
   const s = Math.sin(angle),
     c = Math.cos(angle);
-  const reach = weapon >= 0 ? weapons[weapon].reach * (primary && p.short ? 0.71 : 1) : 0.16;
-  const gripSide = sign * (primary ? 0.25 : 0.32) + Math.sin(yaw) * 0.23;
-  const gripFront = 0.32 + 0.1 * Math.cos(yaw) + p.extension * 0.16 - pose.back * 0.35;
+  const empty = p.left < 0 && p.right < 0;
+  const reach = weapon >= 0 ? weapons[weapon].reach * (primary && p.short ? 0.71 : 1) : 0.105;
+  const gripSide = empty
+    ? sign * 0.205 + Math.sin(yaw) * 0.285
+    : sign * (primary ? 0.25 : 0.32) + Math.sin(yaw) * 0.23;
+  const front = empty ? (p.guard ? 0.235 : 0.37) + 0.11 * Math.cos(yaw) : 0.32 + 0.1 * Math.cos(yaw);
+  const gripFront = front + p.extension * 0.16 - pose.back * 0.35;
   const a = angle + yaw,
     pitch = elevation * (1 - pose.low) + 0.1 * pose.low;
   const direction = [Math.sin(a) * Math.cos(pitch), Math.sin(pitch), Math.cos(a) * Math.cos(pitch)];
@@ -150,7 +159,7 @@ export function blade(p, side = heldHand(p)) {
         0.15 * Math.sin(elevation) +
         0.09 * p.extension -
         0.84 * pose.low -
-        (primary ? 0 : 0.11),
+        (empty ? -0.2 - 0.13 * Math.sin(elevation) : primary ? 0 : 0.11),
       p.z - s * gripSide + c * gripFront
     ],
     pose,
@@ -166,6 +175,7 @@ export const nearby = (g, p) => nearestLoot(g, p);
 export function advance(g, i, input, dt) {
   const p = g.p[i],
     other = g.p[1 - i];
+  stepReaction(p, dt);
   if (p.recovery > 0) {
     p.recovery = Math.max(0, p.recovery - dt);
     p.x += p.vx * dt;
@@ -199,7 +209,9 @@ export function advance(g, i, input, dt) {
   p.recoil = Math.max(0, p.recoil - dt * 3);
   p.balance = Math.min(100, p.balance + dt * (p.stun ? 0 : 9));
   p.offhand = !!(input.offhand && p.left >= 0 && p.right >= 0 && !p.stun);
+  const empty = p.left < 0 && p.right < 0;
   p.guard = input.guard && !p.stun;
+  p.paired = !!(empty && input.paired && !p.guard && !p.stun);
   p.short = !!(
     input.short &&
     (p.left >= 0 || p.right >= 0) &&
@@ -219,14 +231,14 @@ export function advance(g, i, input, dt) {
   }
   p.running = Boolean(
     input.run &&
-      grounded &&
-      !p.vy &&
-      !p.guard &&
-      !p.stun &&
-      !input.crouch &&
-      !p.exhausted &&
-      !p.landing &&
-      Math.hypot(input.fwd, input.side) > 0.18
+    grounded &&
+    !p.vy &&
+    !p.guard &&
+    !p.stun &&
+    !input.crouch &&
+    !p.exhausted &&
+    !p.landing &&
+    Math.hypot(input.fwd, input.side) > 0.18
   );
   p.fatigue = clamp(p.fatigue + dt * (p.running ? 16 : grounded ? -14 : 0), 0, 100);
   if (p.fatigue >= 99) p.exhausted = true;
@@ -276,11 +288,12 @@ export function advance(g, i, input, dt) {
   p.extension = p.thrustTime > 0 ? Math.sin(Math.PI * (1 - p.thrustTime / 0.55)) : 0;
   const targetY = p.guard ? clamp(input.yaw * 1.12, -1.5, 1.5) : input.yaw * (1 - p.extension);
   const targetP = p.guard ? clamp(0.46 + input.pitch * 0.78, -0.45, 1.28) : input.pitch * (1 - p.extension);
-  const spring = weapons[p.weapon].spring * (p.short ? 1.5 : 1) * (p.stun ? 0.28 : 1) * (p.bind ? 0.24 : 1);
+  const spring =
+    (empty ? 76 : weapons[p.weapon].spring) * (p.short ? 1.5 : 1) * (p.stun ? 0.28 : 1) * (p.bind ? 0.24 : 1);
   const armStrength = 1 - p.wounds[heldHand(p) === 'L' ? 2 : 3] * 0.005;
   const hold = restrainedAim(other, p, heldHand(p));
   driveArm(p, hold?.yaw ?? targetY, hold?.pitch ?? targetP, spring * armStrength, dt);
-  if (p.left >= 0 && p.right >= 0) {
+  if (empty || (p.left >= 0 && p.right >= 0)) {
     const off = {
       yaw: p.offYaw,
       pitch: p.offPitch,
@@ -289,12 +302,13 @@ export function advance(g, i, input, dt) {
       wp: p.offWP,
       torsoSpeed: p.offTorsoSpeed
     };
-    const stiffness = weapons[p.left].spring * (1 - p.wounds[2] * 0.005) * (p.bind ? 0.24 : 1);
+    const stiffness = (empty ? 72 : weapons[p.left].spring) * (1 - p.wounds[2] * 0.005) * (p.bind ? 0.24 : 1);
     const offHold = restrainedAim(other, p, 'L');
+    const follow = p.paired || (empty && p.guard);
     driveArm(
       off,
-      offHold?.yaw ?? input.offYaw ?? 0.54,
-      offHold?.pitch ?? input.offPitch ?? 0.56,
+      offHold?.yaw ?? (follow ? targetY + 0.16 : (input.offYaw ?? 0.54)),
+      offHold?.pitch ?? (follow ? targetP - 0.07 : (input.offPitch ?? 0.56)),
       stiffness,
       dt
     );
@@ -306,32 +320,72 @@ export function advance(g, i, input, dt) {
     p.offTorsoSpeed = off.torsoSpeed;
   }
 }
+// The rival reads visible motion at intervals and commits to each exchange.
+// Resetting the round creates new fighters and drops their previous decisions.
+const decisions = new WeakMap();
 export function bot(g, i = 1) {
   const p = g.p[i],
     other = g.p[1 - i],
-    t = g.time,
-    wave = g.round;
+    time = g.time,
+    tier = g.round;
   const range = Math.hypot(p.x - other.x, p.z - other.z);
-  const clock = t * (1.03 + Math.min(0.6, wave * 0.055)) + i * 0.2;
-  const beat = clock % 1.8,
-    stroke = Math.floor(clock / 1.8);
-  const dir = stroke % 2 ? 1 : -1;
-  // Later challengers occasionally close the distance for one beat. They must
-  // reach and release with the same hand action available to a human player.
-  const close = wave >= 3 && stroke % 4 === 2 && !other.recovery;
-  const takeHold = close && range < 0.72 && p.left < 0 && !p.gripL && beat < 1.08;
-  const release = p.gripL && (!close || beat >= 1.27);
-  const finishPitch = [0.17, -0.65, 0.38, -0.12][stroke % 4];
+  const reach = 0.53 + weapons[p.weapon].reach;
+  let plan = decisions.get(p);
+  if (!plan || time < plan.started) {
+    plan = { started: time, ready: time + 0.28, commit: Infinity, end: 0, beat: i, readAt: 0, coverUntil: 0 };
+    decisions.set(p, plan);
+  }
+  if (time >= plan.readAt) {
+    plan.readAt = time + 0.24 - 0.024 * tier;
+    const sweeping = Math.hypot(other.wy + other.torsoSpeed, other.wp) > 3.1;
+    if (
+      tier > 1 &&
+      !other.recovery &&
+      range < weapons[other.weapon].reach + 0.9 &&
+      (sweeping || other.extension > 0.25) &&
+      time >= plan.end
+    ) {
+      plan.coverUntil = time + 0.29;
+      plan.coverYaw = clamp(-other.yaw * 0.5 + 0.2, -0.8, 0.8);
+      plan.coverPitch = clamp(other.pitch - 0.12, -0.58, 0.62);
+    }
+  }
+  const tired = p.balance < 24 || p.exhausted;
+  const covering = time < plan.coverUntil;
+  if (p.recovery || p.stun || other.recovery) {
+    plan.ready = time + 0.32;
+    plan.commit = Infinity;
+    plan.end = 0;
+  }
+  if (time >= plan.ready && !covering && !tired && range < reach + 0.22) {
+    plan.beat++;
+    plan.commit = time + 0.43 - 0.035 * tier + (plan.beat % 3) * 0.066;
+    plan.end = plan.commit + 0.33;
+    plan.ready = plan.end + 0.61 - 0.065 * tier + (plan.beat % 2) * 0.16;
+    plan.close = tier >= 3 && plan.beat % 4 === 2;
+    plan.thrust = tier >= 3 && plan.beat % 4 === 0 && range > 1.04;
+  }
+  const active = time < plan.end;
+  const striking = active && time >= plan.commit;
+  const close = active && plan.close;
+  const wantsGrip = close && range < 0.76 && p.left < 0;
+  const release = p.gripL && !close;
+  const approach = range > reach - 0.14;
+  const retreat = tired || other.recovery || (!active && range < reach - 0.28);
+  const dir = plan.beat % 2 ? 1 : -1;
+  const guard = covering || (tier > 1 && !active && !approach);
+  const yaw = active ? (striking ? 1 : -1) * dir * 1.35 : -0.43 * dir;
+  const pitch = striking ? [0.16, -0.6, 0.35, -0.08][plan.beat % 4] : 0.48;
   return {
-    fwd: close && !p.gripL ? 0.86 : range > 1.31 ? 0.79 : range < 0.97 ? -0.57 : 0.05,
-    side: Math.cos(t * 1.18 + i) * 0.3,
-    yaw: (beat < 0.82 ? -1 : 1) * dir * 1.36,
-    pitch: beat < 0.82 ? 0.61 : finishPitch,
-    guard: wave > 1 && beat > 1.49,
-    short: range < 1,
-    run: range > 2.9 && wave > 1,
-    leftId: takeHold || release ? p.leftId + 1 : p.leftId,
-    thrust: wave > 2 && beat > 1.25 && beat < 1.43 && range > 1.18
+    fwd: retreat ? -0.72 : close && !p.gripL ? 0.96 : approach ? 0.9 : striking ? 0.38 : 0,
+    side: active ? 0.06 * dir : Math.cos(time * 1.22 + i) * 0.42,
+    yaw: covering ? plan.coverYaw : yaw,
+    pitch: covering ? plan.coverPitch : pitch,
+    guard,
+    short: range < 0.99 && !p.gripL,
+    run: range > 2.8 && tier > 1 && !retreat,
+    leftId: (wantsGrip && !p.gripL) || release ? p.leftId + 1 : p.leftId,
+    thrust: !!(striking && plan.thrust)
   };
 }
 // A host-private contact latch for each physical hand. Snapshot consumers never
@@ -357,7 +411,10 @@ export function tick(g, input, dt = STEP) {
   g.p.forEach((_, i) => {
     if (!g.practice || i === 0) advance(g, i, input[i], dt);
   });
-  if (g.practice) g.p[1].recoil = Math.max(0, g.p[1].recoil - 3 * dt);
+  if (g.practice) {
+    stepReaction(g.p[1], dt);
+    g.p[1].recoil = Math.max(0, g.p[1].recoil - 3 * dt);
+  }
   const [a, b] = g.p,
     dx = b.x - a.x,
     dz = b.z - a.z,
@@ -403,7 +460,7 @@ export function tick(g, input, dt = STEP) {
     const previous = embedded.get(p) || {};
     for (const side of hands) {
       const was = previous[side];
-      const secondary = side !== heldHand(p);
+      const secondary = side !== heldHand(p) && !p.paired;
       const targetYaw = secondary ? input[i].offYaw : input[i].yaw;
       const targetPitch = secondary ? input[i].offPitch : input[i].pitch;
       if (was && Math.hypot(targetYaw - was.yaw, targetPitch - was.pitch) > 0.45) was.redirected = true;
@@ -411,7 +468,7 @@ export function tick(g, input, dt = STEP) {
       else if (was && !was.clear && !touchingBody(blades[i][side], poses[j], was.width)) was.clear = true;
       if (p.cooldown || p.guard || p.stun || p.recovery) continue;
       const active = p.offhand ? 'L' : heldHand(p);
-      if (side !== active || p['grip' + side] || heldArm(g.p[j], side)) continue;
+      if ((!p.paired && side !== active) || p['grip' + side] || heldArm(g.p[j], side)) continue;
       const weapon = held(p, side);
       const moving = speed(blades[i][side], oldBlades[i][side]);
       if (moving < (weapon < 0 ? 0.85 : 1.15)) continue;
@@ -458,32 +515,37 @@ export function tick(g, input, dt = STEP) {
           clashSpeed = [speed(blades[0][lhs], oldBlades[0][lhs]), speed(blades[1][rhs], oldBlades[1][rhs])];
         }
       }
-  const intercept = clash && Math.max(...clashSpeed) > 1.4 && !g.clashDelay;
   const ordered = contacts.sort((a, b) => a.hit.time - b.hit.time);
-  if (intercept && (!ordered.length || clash.time <= ordered[0].hit.time)) {
-    g.clashDelay = 0.17;
+  const blocked = new Set();
+  if (clash) {
+    const force = clash.closing / dt;
+    const strike = force > 1.25 && !g.clashDelay;
     for (const [i, p] of g.p.entries()) {
+      const side = clashSides[i];
+      // A contact on the other hand or earlier in this tick still lands.
+      if (ordered.some((c) => c.i === i && c.side === side && c.hit.time < clash.time)) continue;
+      blocked.add(i);
       const stable = p.guard && !p.height && p.balance > 14;
-      p.bind = stable ? 0.06 : 0.12;
-      p.recoil = stable ? 0.18 : 0.47;
-      p.balance = Math.max(0, p.balance - Math.min(18, clashSpeed[1 - i] * (stable ? 0.95 : 1.6)));
-      if (clashSides[i] === heldHand(p)) {
-        p.wy *= stable ? -0.22 : -0.64;
-        p.wp *= -0.4;
-      } else {
-        p.offWY *= stable ? -0.22 : -0.64;
-        p.offWP *= -0.4;
-      }
-      p.cooldown = Math.max(p.cooldown, 0.1);
+      const normal = i === 0 ? clash.normal : clash.normal.map((v) => -v);
+      deflect(p, old[i], side, normal, clash.time, strike && !stable ? 0.38 : 0.04);
+      if (!strike) continue;
+      p.bind = stable ? 0.045 : 0.105;
+      p.recoil = stable ? 0.12 : 0.39;
+      p.balance = Math.max(
+        0,
+        p.balance - Math.min(18, Math.min(force, clashSpeed[1 - i]) * (stable ? 0.75 : 1.35))
+      );
     }
-    event(g, 'clash', clash.pos, -1, { part: clash.part, piece: clash.piece });
-    return;
+    if (strike && blocked.size === 2) {
+      g.clashDelay = 0.17;
+      event(g, 'clash', clash.pos, -1, { part: clash.part, piece: clash.piece, normal: clash.normal });
+    }
   }
   for (const { i, weapon, side, hit: contact, targetYaw, targetPitch } of ordered) {
     const p = g.p[i],
       o = g.p[1 - i];
     if (p.cooldown || p.recovery || p.stun) continue;
-    if (clash && o.guard && o.balance > 14 && clash.time <= contact.time) continue;
+    if (blocked.has(i) && clashSides[i] === side) continue;
     const arm = 1 - p.wounds[side === 'L' ? 2 : 3] * 0.0035;
     const momentum = clamp(contact.speed * (weapon >= 0 ? weapons[weapon].impact : 0.7) * arm, 1, 11);
     const details = applyWound(o, contact, weapon, momentum);
@@ -501,38 +563,26 @@ export function tick(g, input, dt = STEP) {
     };
     embedded.set(p, latch);
     if (details.surface === 'plate' && weapon >= 0) {
-      // The plate checks this hand's velocity in the motor. Damage to the
-      // opponent and rebound of the attacker are both part of host state.
-      const primary = side === heldHand(p),
-        angle = p.face + (primary ? p.torso + p.yaw : p.offTorso + p.offYaw);
-      const pitch = primary ? p.pitch : p.offPitch,
-        wy = primary ? 'wy' : 'offWY',
-        wp = primary ? 'wp' : 'offWP';
-      const y = [Math.cos(angle), 0, -Math.sin(angle)];
-      const z = [-Math.sin(angle) * Math.sin(pitch), Math.cos(pitch), -Math.cos(angle) * Math.sin(pitch)];
-      const normal = contact.normal,
-        project = (a, b) => a.reduce((sum, v, k) => sum + v * b[k], 0);
-      const velocity = y.map((v, k) => v * p[wy] * Math.cos(pitch) + z[k] * p[wp]);
-      const into = Math.min(0, project(velocity, normal));
-      const slide = velocity.map((v, k) => (v - 1.28 * into * normal[k]) * 0.78);
-      p[wy] = project(slide, y) / Math.max(0.25, Math.cos(pitch));
-      p[wp] = project(slide, z);
+      deflect(p, old[i], side, contact.normal, contact.time, weapon === 1 ? 0.15 : 0.3);
       p.bind = Math.max(p.bind, weapon === 1 ? 0.07 : 0.105);
       p.recoil = Math.max(p.recoil, 0.25);
     }
-    o.recoil = 1;
-    p.cooldown = 0.24;
+    react(o, contact, momentum);
+    o.recoil = 0.3;
+    p.cooldown = weapon === 2 ? 0.22 : weapon === 1 ? 0.19 : 0.155;
     if (g.practice && i === 0) {
       o.hp = o.balance = 100;
       o.wounds.fill(0);
       event(g, 'hit', contact.pos, 1, details);
       continue;
     }
-    o.vx += Math.sin(p.face) * momentum * 0.23;
-    o.vz += Math.cos(p.face) * momentum * 0.23;
+    // Only part of the impulse goes through the center of mass. The rest bends the rig.
+    const transfer = momentum * (o.guard && !o.height ? 0.13 : 0.21);
+    o.vx += (0.38 * Math.sin(p.face) + 0.62 * contact.direction[0]) * transfer;
+    o.vz += (0.38 * Math.cos(p.face) + 0.62 * contact.direction[2]) * transfer;
     if (!o.recovery && o.hp > 0 && o.balance < 12 && momentum >= 4) {
       o.recovery = RECOVERY;
-      o.rollSide = Math.sin(p.face + p.yaw - o.face) >= 0 ? 1 : -1;
+      o.rollSide = o.reaction.side >= 0 ? -1 : 1;
       o.guard = o.running = false;
       o.bind = o.stun = o.extension = o.thrustTime = 0;
       o.wy = o.wp = o.torsoSpeed = 0;

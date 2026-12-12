@@ -22,7 +22,8 @@ function controls(data) {
   ]) {
     result[k] = Number.isFinite(data?.[k]) ? clamp(data[k], -limit, limit) : 0;
   }
-  for (const k of ['guard', 'short', 'offhand', 'thrust', 'run', 'crouch']) result[k] = data?.[k] === true;
+  for (const k of ['guard', 'paired', 'short', 'offhand', 'thrust', 'run', 'crouch'])
+    result[k] = data?.[k] === true;
   for (const k of ['leftId', 'rightId', 'swapId', 'boutId', 'clientTick'])
     result[k] = Number.isSafeInteger(data?.[k]) && data[k] > 0 ? data[k] : 0;
   result.jumpId = Number.isSafeInteger(data?.jumpId) && data.jumpId > 0 ? data.jumpId : 0;
@@ -73,10 +74,16 @@ function isState(s) {
         p &&
         item(p.weapon) &&
         [p.right, p.left].every((w) => w === -1 || item(w)) &&
-        [p.gripL, p.gripR, p.offhand].every((flag) => typeof flag === 'boolean') &&
+        [p.gripL, p.gripR, p.offhand, p.paired].every((flag) => typeof flag === 'boolean') &&
         ['L', 'R'].every((side) =>
           p['grip' + side] ? validGrip(p['grab' + side]) : p['grab' + side] === null
         ) &&
+        (p.reaction === null ||
+          (Number.isInteger(p.reaction?.region) &&
+            bounded(p.reaction.region, 0, 5) &&
+            bounded(p.reaction.age, 0, 0.7) &&
+            bounded(p.reaction.strength, 0, 1) &&
+            ['x', 'y', 'z', 'side', 'forward'].every((k) => bounded(p.reaction[k], -1.001, 1.001)))) &&
         Number.isInteger(p.armor) &&
         bounded(p.armor, 0, 2) &&
         Array.isArray(p.wounds) &&
@@ -130,6 +137,10 @@ function isState(s) {
             bounded(s.event.region, 0, 5) &&
             ['cut', 'impact'].includes(s.event.kind) &&
             ['plate', 'cloth'].includes(s.event.surface))) &&
+        (s.event.normal === undefined ||
+          (Array.isArray(s.event.normal) &&
+            s.event.normal.length === 3 &&
+            s.event.normal.every(Number.isFinite))) &&
         Array.isArray(s.event.pos) &&
         s.event.pos.length === 3 &&
         s.event.pos.every(Number.isFinite)))
@@ -155,7 +166,7 @@ export function leaveLobby() {
 export function openRoom(code, host, callbacks) {
   const client = warmClient || roomClient();
   warmClient = null;
-  const channel = client.channel('mostly-sword:v7:' + code, { config: { broadcast: { self: false } } });
+  const channel = client.channel('mostly-sword:v8:' + code, { config: { broadcast: { self: false } } });
   const id = crypto.randomUUID();
   let peer = '',
     connected = false,

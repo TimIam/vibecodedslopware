@@ -2,18 +2,20 @@ import { Vector3 } from '../vendor/three.js';
 
 // Slide out over the shoulder as the two bodies meet. Looking straight down
 // their shared axis hides the opponent's hands and knees behind the player.
-export function duelCamera(player, rival, aspect) {
+export function duelCamera(player, rival, aspect, shoulder = -1) {
   const range = Math.hypot(rival.x - player.x, rival.z - player.z);
   const near = Math.max(0, Math.min(1, (2.7 - range) / 1.9));
   const blend = near * near * (3 - 2 * near);
   const narrow = aspect < 0.95 ? 1.2 : 1;
-  const offset = (1.12 + 1.35 * blend) * narrow;
-  const back = (3.2 - 0.6 * blend) * narrow;
+  const arc = (0.31 + 0.49 * blend) * shoulder;
+  const boom = (3.66 + 0.13 * blend) * narrow;
+  const offset = Math.sin(arc) * boom;
+  const back = Math.cos(arc) * boom;
   const s = Math.sin(player.face),
     c = Math.cos(player.face);
   const eye = new Vector3(
     player.x - s * back + c * offset,
-    1.92 + 0.3 * blend,
+    1.82 + 0.49 * blend,
     player.z - c * back - s * offset
   );
   const radius = Math.hypot(eye.x, eye.z);
@@ -28,7 +30,7 @@ export function duelCamera(player, rival, aspect) {
   const low = player.recovery > 1 || rival.recovery > 1 || player.down || rival.down;
   const target = new Vector3(
     player.x + (rival.x - player.x) * aim,
-    low ? 0.79 : 0.97,
+    low ? 0.79 : 1.01,
     player.z + (rival.z - player.z) * aim
   );
   return [eye, target];

@@ -133,6 +133,8 @@ export function bodyContact(oldSegment, segment, oldPose, pose, weapon, dt, shor
         sub(mix(...b, hit.s), mix(...a, hit.s)),
         sub(mix(...limb, hit.t), mix(...oldLimb, hit.t))
       );
+      // If an overlapping feature is already withdrawing, it cannot start a new hit.
+      if (hit.time === 0 && dot(motion, normal) > 0.0001) continue;
       const speed = Math.hypot(...motion) / dt;
       if (speed < (weapon < 0 ? 0.9 : 1.15)) continue;
       const depth = hit.d / (radius + r);
@@ -166,7 +168,16 @@ export function weaponContact(oldA, a, wa, shortA, oldB, b, wb, shortB) {
   for (const [i, left] of a1.entries())
     for (const [j, right] of b1.entries()) {
       const hit = sweptContact(a0[i].line, left.line, b0[j].line, right.line, left.r + right.r);
-      if (hit && (!best || hit.time < best.time)) best = { ...hit, part: left.part, piece: right.part };
+      // Coincident axes have no inward normal. Let an existing crossing unwind.
+      if (!hit || (hit.time === 0 && hit.d < 0.00001)) continue;
+      const aPath = [mix(...a0[i].line, hit.s), mix(...left.line, hit.s)];
+      const bPath = [mix(...b0[j].line, hit.t), mix(...right.line, hit.t)];
+      const relative = sub(sub(aPath[1], aPath[0]), sub(bPath[1], bPath[0]));
+      const normal = normalize(sub(mix(...aPath, hit.time), mix(...bPath, hit.time)));
+      const closing = -dot(relative, normal);
+      if (closing <= 0.00001) continue;
+      if (!best || hit.time < best.time || (hit.time === best.time && closing > best.closing))
+        best = { ...hit, normal, closing, part: left.part, piece: right.part };
     }
   return best;
 }
