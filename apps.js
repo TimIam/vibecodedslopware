@@ -102,6 +102,11 @@ window.SLOPWARE = {
      "n": 9,
      "date": "2026-12-12T03:22:36-07:00",
      "note": "choose armor, catch your footing and steer the roll back to guard"
+    },
+    {
+     "n": 10,
+     "date": "2026-12-12T07:19:24-07:00",
+     "note": "distinguish punctures, slashes and blunt impacts with organ damage, fractures and one-armed combat"
     }
    ]
   },
