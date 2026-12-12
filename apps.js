@@ -62,6 +62,11 @@ window.SLOPWARE = {
      "n": 1,
      "date": "2026-12-12T08:24:44-07:00",
      "note": "Call pitches and catches from behind home plate"
+    },
+    {
+     "n": 2,
+     "date": "2026-12-12T15:12:25-07:00",
+     "note": "Work nine innings with faster pitching, swing misses, foul balls, manual counts and a clean view"
     }
    ]
   },
