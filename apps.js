@@ -2497,6 +2497,13 @@ window.SLOPWARE = {
      "note": "add Sugarbell pony graphics, style the phenotypes and remove armor for Cow Skin",
      "prompts": 0,
      "tokens": 0
+    },
+    {
+     "n": 41,
+     "date": "2026-12-12T07:21:06-07:00",
+     "note": "add Stormvale and Iron Choir graphics, bosses, landscapes and custom portraits",
+     "prompts": 0,
+     "tokens": 0
     }
    ]
   },
@@ -2552,6 +2559,13 @@ window.SLOPWARE = {
      "n": 7,
      "date": "2026-12-11T20:10:20-07:00",
      "note": "add Sugarbell pony graphics, style the phenotypes and remove armor for Cow Skin",
+     "prompts": 0,
+     "tokens": 0
+    },
+    {
+     "n": 8,
+     "date": "2026-12-12T07:21:06-07:00",
+     "note": "add Stormvale and Iron Choir graphics, bosses, landscapes and custom portraits",
      "prompts": 0,
      "tokens": 0
     }
