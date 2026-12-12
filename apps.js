@@ -1495,6 +1495,13 @@ window.SLOPWARE = {
      "note": "Mags glides, 147 cauldron chains, new routes, brighter art and a fairer finale",
      "prompts": 0,
      "tokens": 5976
+    },
+    {
+     "n": 5,
+     "date": "2026-12-12T03:10:14-07:00",
+     "note": "detailed witch costumes, jeweled cauldrons, holiday scenery and a hand-lettered title",
+     "prompts": 0,
+     "tokens": 0
     }
    ]
   },
