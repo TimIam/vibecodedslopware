@@ -2531,6 +2531,13 @@ window.SLOPWARE = {
      "note": "switch camera views with T or V",
      "prompts": 0,
      "tokens": 0
+    },
+    {
+     "n": 44,
+     "date": "2026-12-12T08:48:08-07:00",
+     "note": "show controls and hop while walking in 3D, with touch and gamepad support",
+     "prompts": 0,
+     "tokens": 0
     }
    ]
   },
@@ -2607,6 +2614,13 @@ window.SLOPWARE = {
      "n": 10,
      "date": "2026-12-12T08:27:42-07:00",
      "note": "switch camera views with T or V",
+     "prompts": 0,
+     "tokens": 0
+    },
+    {
+     "n": 11,
+     "date": "2026-12-12T08:48:08-07:00",
+     "note": "show controls and hop while walking in 3D, with touch and gamepad support",
      "prompts": 0,
      "tokens": 0
     }
