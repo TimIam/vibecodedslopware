@@ -69,12 +69,13 @@ export function createCamera(canvas, playing, onEscape) {
     return { first: mode === 'first', pitch };
   }
 
-  function overlay(ctx, g, active, accent) {
+  function overlay(ctx, g, active, accent, touch) {
     if (active) {
       // A small heading-up radar keeps attacks from behind and the next patrol stone readable.
       const b = g.boss, c = Math.cos(b.face), s = Math.sin(b.face);
       ctx.save();
-      ctx.translate(21, 135);
+      ctx.translate(21, touch ? 76 : 135);
+      if (touch) ctx.scale(.8, .8);
       ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI * 2);
       ctx.fillStyle = '#061011ca'; ctx.fill();
       ctx.strokeStyle = accent; ctx.lineWidth = .7; ctx.stroke();

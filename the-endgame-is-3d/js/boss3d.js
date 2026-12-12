@@ -65,7 +65,7 @@ export function bossHook(b, g, st = {}) {
   if (b.dead) return { clip: 'death', loop: false, fade: 0.3 };
   const a = b.act;
   // dropping in from the sky, or pulled down a cutscene's vortex: paddling in the air
-  if (b.z > 0 || (b.scale ?? 1) < 0.999) return { clip: 'fall', loop: true, alt: ['idle'], fade: 0.1 };
+  if ((b.z > 0 && !(b.hopT && a)) || (b.scale ?? 1) < 0.999) return { clip: 'fall', loop: true, alt: ['idle'], fade: 0.1 };
   if (a) {
     const k = a.kind, d = g?.abil?.[k] || {};
     // (an upgraded ability with a shorter wind-up plays its clip faster, so the strike still lands on time)

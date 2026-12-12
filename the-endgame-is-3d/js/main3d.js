@@ -22,6 +22,7 @@ import { writeSave, readSave, saveInfo, clearSave, unlockPlus, plusData, unlockC
 import { createDebug, isSecretName } from '/the-endgame-is-me/js/debug.js';
 import { achieve, achieveNow, syncAll } from '/the-endgame-is-me/js/achievements.js';
 import { controls, keyAction, poll, hit, held, stick, dpad, slotLabel, spaceLabel, onChange, setMode, padName, SLOTS, PAD_A, PAD_B } from '/the-endgame-is-me/js/controls.js';
+import { createPlayControls } from './playControls.js';
 import { createCamera } from './camera3d.js';
 import { createRenderer3D } from './render3d.js';
 import { prepareStyle, loadAssets, loadFiles, models } from './assets3d.js';
@@ -304,6 +305,7 @@ function refreshAim() {
   if (p) aim = p;
 }
 const press = {};
+const playControls = createPlayControls(canvas, camera, press, pause);
 // which key does what lives in controls.js (rebindable); 'space' roars, or shakes while somebody is in the fur (world.js decides)
 const WALK = new Set(['up', 'down', 'left', 'right']);
 
@@ -326,10 +328,7 @@ addEventListener('keydown', e => {
   if (e.code === 'Escape' || e.code === 'KeyP') { if (mode === 'play') pause(); else if (mode === 'paused') resume(); return; }
   if (mode === 'paused' && e.code === 'Space') { e.preventDefault(); resume(); return; }
   const a = keyAction(e.code);
-  if (mode === 'play' && !a && (e.code === 'KeyT' || e.code === 'KeyV') && !e.ctrlKey && !e.altKey && !e.metaKey) {
-    if (!e.repeat) camera.cycle();
-    return;
-  }
+  if (mode === 'play' && !debug.on && playControls.key(e)) return;
   if (a || ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   if (!e.repeat && a && !WALK.has(a)) press[a] = true;
   keys.add(e.code);
@@ -346,12 +345,23 @@ function toBuffer(e) {
 }
 let lastPt = null;
 addEventListener('pointermove', e => {
+  if (e.target.closest?.('#playControls')) return;
   toBuffer(e);
   // a real nudge of the mouse hands the boss's gaze back to it (not the odd stray event while a stick is in use)
   if (lastPt && Math.hypot(e.clientX - lastPt[0], e.clientY - lastPt[1]) > 6) setMode('keyboard');
   lastPt = [e.clientX, e.clientY];
 });
 canvas.addEventListener('pointerdown', e => {
+  if (mode === 'play' && !debug.on && e.pointerType === 'touch') {
+    const r = canvas.getBoundingClientRect();
+    const x = (e.clientX-r.left)*W/r.width, y = (e.clientY-r.top)*H/r.height;
+    if (y >= 155 && x >= 109 && x < 211) {
+      const index = Math.floor((x-109)/17);
+      press[index === 5 ? 'space' : 'slot'+index] = true;
+      return;
+    }
+    if (camera.current() !== 'overhead') return; // drag to look without firing
+  }
   toBuffer(e);
   setMode('keyboard');
   canvas.focus();
@@ -386,6 +396,7 @@ function readInput() {
     if (a === 'right') r = true; else if (a === 'left') l = true; else if (a === 'down') d = true; else if (a === 'up') u = true; else if (a === 'slot0') slot0 = true;
   }
   let ax = (r ? 1 : 0) - (l ? 1 : 0), ay = (d ? 1 : 0) - (u ? 1 : 0);
+  ax += playControls.motion.x; ay += playControls.motion.y;
   let mx = aim.x, my = aim.y;   // aim in world pixels (3D: the ground under the mouse)
   if (controls.gamepad.connected) {   // the controller works alongside the keys; it only steers the gaze when it was used last
     let turn = 0, face = null;
@@ -469,7 +480,7 @@ function goTitle() {
   $('title').hidden = false;
   menu.reveal();
 }
-function pause() { mode = 'paused'; mouse.l = false; camera.sync(); secretHint(); $('paused').hidden = false; $('resume').focus({ preventScroll: true }); }
+function pause() { mode = 'paused'; playControls.reset(); keys.clear(); for (const k in press) delete press[k]; mouse.l = false; camera.sync(); secretHint(); $('paused').hidden = false; $('resume').focus({ preventScroll: true }); }
 function resume() { mode = 'play'; $('paused').hidden = true; last = performance.now(); canvas.focus(); }
 
 const LINES = {
@@ -1022,6 +1033,7 @@ function paintEnding(card = false) {
 
 function paint() {
   camera.sync();
+  playControls.update(mode === 'play' && !debug.on && !g.scene && !g.walkoff && !g.boss.dead && !g.won && !waiting, g);
   if (mode === 'title' && !booted && !frozen) {   // nothing shows until the gate and the splash are done
     // 3D: (but once the models are in, the first fight is drawn under the black, so its shaders are ready)
     if (assetsDone) { R.render(attract.g, { bare: true, calm }); shown = attract.g; warmed.add(attract.g.map.level?.id); }
@@ -1055,7 +1067,7 @@ function paint() {
   art.drawHud(out, g, { muted: audio.muted, portrait: R.bossPortrait });
   if (mode === 'play') {
     let cx = mouse.x, cy = mouse.y;
-    camera.overlay(out, g, perspective, style === 'dust' ? '#86fd7c' : '#fff0b3');
+    camera.overlay(out, g, perspective, style === 'dust' ? '#86fd7c' : '#fff0b3', playControls.touch);
     if (perspective) { cx = W / 2; cy = H / 2; }
     else if (pad || !mouse.moved) { const p = R.project(ax, 0, ay); cx = p.x; cy = p.y; }
     art.drawCursor(out, cx, cy, g);
@@ -1110,6 +1122,7 @@ function padFrame(dt) {
   poll();
   if (debug.on || menu.pad(mode, dt)) return;
   if (mode === 'play') {
+    playControls.gamepad();
     for (const a of [...SLOTS, 'space']) if (hit(controls.pad[a])) press[a] = true;
     if (hit(controls.pad.pause)) pause();
   }

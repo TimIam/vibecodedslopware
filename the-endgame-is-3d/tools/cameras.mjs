@@ -37,6 +37,18 @@ try {
     assert(key==='w' ? ay>.999 : ax<-.999);
     await page.keyboard.up(key);
   }
+  await page.waitForSelector('#playControls .keyGuide');
+  await page.keyboard.down('w');
+  await page.keyboard.press('Shift');
+  const hop = await page.evaluate(() => {
+    const game = __bh3, b = game.g.boss, start = b.y;
+    game.step(16,game.input());
+    const apex = b.z, distance = b.y - start;
+    game.step(18,{ ax:1, ay:0 });
+    return { apex, distance, landed:b.z === 0 && !b.hopT };
+  });
+  await page.keyboard.up('w');
+  assert(hop.apex > 7 && hop.distance > 4 && hop.landed);
   for (let i=1; i<=8; i++) {
     await page.evaluate(n => __bh3.jump(n),i);
     for (const mode of ['first','overhead','third']) {
@@ -49,7 +61,7 @@ try {
   await page.click('#titleStyle');
   await page.waitForSelector('[data-camera=third][aria-pressed=true]');
   assert.deepEqual(errors,[]);
-  console.log('Camera switching, movement and saved selection passed on Dustwave.');
+  console.log('Camera switching, movement, hopping and saved selection passed on Dustwave.');
 } finally {
   await browser.close();
 }

@@ -1513,7 +1513,7 @@ export function createFx(scene, helpers) {
     const b = g.boss;
     if (b && !b.dead) {
       const step = Math.floor((b.walk || 0) / 1.6);
-      if (lastWalk != null && step !== lastWalk && b.moving) {
+      if (lastWalk != null && step !== lastWalk && b.moving && !(b.z > 0)) {
         const c = Math.cos(b.face), s = Math.sin(b.face), fore = step & 1 ? 7 : -6, side = step & 2 ? 4.5 : -4.5;
         const x = b.x + c * fore - s * side, y = b.y + s * fore + c * side;
         puff(x, y, 3, 8, 0.8, 0.75, P.foot, -c * 4 - s * side * 0.5, -s * 4 + c * side * 0.5);
