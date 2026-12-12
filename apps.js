@@ -2524,6 +2524,13 @@ window.SLOPWARE = {
      "note": "add Dustwave and first-person and third-person cameras",
      "prompts": 0,
      "tokens": 0
+    },
+    {
+     "n": 43,
+     "date": "2026-12-12T08:27:42-07:00",
+     "note": "switch camera views with T or V",
+     "prompts": 0,
+     "tokens": 0
     }
    ]
   },
@@ -2593,6 +2600,13 @@ window.SLOPWARE = {
      "n": 9,
      "date": "2026-12-12T08:02:32-07:00",
      "note": "add Dustwave and first-person and third-person cameras",
+     "prompts": 0,
+     "tokens": 0
+    },
+    {
+     "n": 10,
+     "date": "2026-12-12T08:27:42-07:00",
+     "note": "switch camera views with T or V",
      "prompts": 0,
      "tokens": 0
     }
