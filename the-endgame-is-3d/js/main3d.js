@@ -326,7 +326,7 @@ addEventListener('keydown', e => {
   if (e.code === 'Escape' || e.code === 'KeyP') { if (mode === 'play') pause(); else if (mode === 'paused') resume(); return; }
   if (mode === 'paused' && e.code === 'Space') { e.preventDefault(); resume(); return; }
   const a = keyAction(e.code);
-  if (mode === 'play' && !a && e.code === 'KeyV' && !e.ctrlKey && !e.altKey && !e.metaKey) {
+  if (mode === 'play' && !a && (e.code === 'KeyT' || e.code === 'KeyV') && !e.ctrlKey && !e.altKey && !e.metaKey) {
     if (!e.repeat) camera.cycle();
     return;
   }

@@ -62,8 +62,8 @@ export function createGraphics({ current, apply, saveNow, camera }, audio) {
   function showCamera() {
     if (!camera) return;
     for (const el of cameras.children) el.setAttribute('aria-pressed', String(el.dataset.camera === camera.current()));
-    status.textContent = camera.current() === 'overhead' ? 'Press V during a run to switch views.' :
-      'WASD to move · Click for mouse look · ← → to turn · V to switch views';
+    status.textContent = camera.current() === 'overhead' ? 'Press T or V during a run to switch views.' :
+      'WASD to move · Click for mouse look · ← → to turn · T or V to switch views';
   }
 
   function open(fromPause) {

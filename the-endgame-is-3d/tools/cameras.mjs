@@ -40,7 +40,7 @@ try {
   for (let i=1; i<=8; i++) {
     await page.evaluate(n => __bh3.jump(n),i);
     for (const mode of ['first','overhead','third']) {
-      await page.keyboard.press('v');
+      await page.keyboard.press(i % 2 ? 't' : 'v');
       await shot(mode);
     }
   }
