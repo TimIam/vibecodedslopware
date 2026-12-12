@@ -1,0 +1,25 @@
+<svg width="1200" height="540" viewBox="0 0 600 270" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+ <defs>
+  <linearGradient id="metal" x2="0" y2="1"><stop offset="0" stop-color="#fffac2"/><stop offset="0.32" stop-color="#ffdf62"/><stop offset="0.48" stop-color="#fff3ac"/><stop offset="0.55" stop-color="#ac4d03"/><stop offset="1" stop-color="#ffbb2a"/></linearGradient>
+  <linearGradient id="panel" x2="0" y2="1"><stop stop-color="#1250a0"/><stop offset=".41" stop-color="#092143"/><stop offset="1" stop-color="#123164"/></linearGradient>
+  <g id="wing"><path d="M46 65Q109 74 118 20L145 69Q197 19 286 38L310 193Q148 237 64 148Z" fill="#0d326b" stroke="url(#metal)" stroke-width="8"/>
+<path d="M13 42L119 90L87 111L56 97L94 136L155 153L141 181L64 155L28 117L65 127L37 97Z" fill="url(#metal)" stroke="#542609" stroke-width="4"/>
+<path d="M154 53L206 27L241 44L213 48L176 82Z" fill="#07beff" stroke="#f5c449" stroke-width="4"/></g>
+  <g id="type" font-family="Georgia,serif" font-weight="900" text-anchor="middle">
+   <text x="300" y="44" font-size="43" textLength="111" lengthAdjust="spacingAndGlyphs">THE</text>
+   <text x="300" y="152" font-size="108" textLength="541" lengthAdjust="spacingAndGlyphs">ENDGAME</text>
+   <text x="211" y="232" font-size="60" textLength="66" lengthAdjust="spacingAndGlyphs">IS</text>
+   <text x="331" y="249" font-size="88" textLength="118" lengthAdjust="spacingAndGlyphs">3D</text>
+  </g>
+ </defs>
+ <use xlink:href="#wing"/><use xlink:href="#wing" transform="translate(600 0) scale(-1 1)"/>
+ <path d="M20 64H215L234 8H366L385 64H580L594 115L580 170H428L393 238L300 262L202 238L163 170H20L6 115Z" fill="url(#panel)" stroke="#120d08" stroke-width="10"/>
+ <path d="M20 64H215L234 8H366L385 64H580L594 115L580 170H428L393 238L300 262L202 238L163 170H20L6 115Z" fill="none" stroke="url(#metal)" stroke-width="5"/>
+ <g stroke-linejoin="round">
+  <use xlink:href="#type" stroke="#090709" stroke-width="12" y="4"/>
+  <use xlink:href="#type" stroke="#6e3612" stroke-width="7" y="2"/>
+  <use xlink:href="#type" stroke="#fff0aa" stroke-width="3.2" y="-1"/>
+  <use xlink:href="#type" fill="url(#metal)" stroke="#58280b" stroke-width=".85"/>
+ </g>
+ <path d="M115 197L130 183L145 197L130 211Z M455 197L470 183L485 197L470 211Z" fill="#20deff" stroke="url(#metal)" stroke-width="4"/>
+</svg>

@@ -1,4 +1,5 @@
-import { ashen, sugar } from './style3d.js';
+import * as realms from './realmHud.js';
+import { realm, ashen, sugar } from './style3d.js';
 import * as crown from './ashenHud.js';
 // The 3D overlay uses the rules' 320 × 180 coordinate system at display resolution.
 import { PAL as original, textWidth, hash } from '/the-endgame-is-me/js/art.js';
@@ -12,6 +13,7 @@ const PAL = {
 };
 // The Hoard uses the same shapes as the in-game keys.
 export function icon(id) {
+  if (realm) return realms.icon(id);
   if (ashen) return crown.hoardIcon(id);
   return `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="${glyph[id] || glyph.empty}" fill-rule="evenodd"/></svg>`;
 }
@@ -71,6 +73,7 @@ const glyph = {
 const cuts = new Map(Object.entries(glyph).map(([id, d]) => [id, new Path2D(d)]));
 const slot = new Path2D('M2 0H12L14 2V12L12 14H2L0 12V2Z');
 function drawSlot(ctx, x, y, k, ready, active) {
+  if (realm) return realms.ability(ctx, x, y, k, ready, active);
   if (ashen) return crown.ability(ctx, x, y, k, ready, active);
   ctx.save(); ctx.translate(x, y);
   if (sugar) {
@@ -115,6 +118,7 @@ export function drawBlood(ctx, g) {
 
 export function drawHud(ctx, g, view) {
   const b = g.boss;
+  if (realm) realms.frame(ctx);
   if (ashen) crown.frame(ctx);
   // A wash over the treetops anchors both readouts.
   const wash = ctx.createLinearGradient(0, 0, 0, 41);
@@ -160,7 +164,8 @@ export function drawHud(ctx, g, view) {
   }
   drawText(ctx, `HOARD ${fmt(g.points)}`, 4, 29, PAL.gold);
 
-  if (ashen) crown.life(ctx, b, drawText);
+  if (realm) realms.life(ctx, b, drawText, g.look, view.portrait);
+  else if (ashen) crown.life(ctx, b, drawText);
   else if (sugar) {
     drawText(ctx, b.name, W - 4, 3, '#ffffff', { align:'right' });
     const frac = Math.max(0, Math.min(1,b.hp/b.maxhp));
@@ -227,7 +232,7 @@ export function drawHud(ctx, g, view) {
   // the five ability slots, then Space: Roar, or Shake for as long as somebody is in the fur
   const n = 6, bs = 14, gap = 3, x0 = Math.round(W / 2 - (n * bs + (n - 1) * gap) / 2), y0 = 158;
   const rail = n * bs + (n - 1) * gap;
-  if (!ashen) backing(ctx, x0 - 3, y0 - 2, rail + 6, 24, .75);
+  if (!realm && !ashen) backing(ctx, x0 - 3, y0 - 2, rail + 6, 24, .75);
   ctx.fillStyle = sugar ? '#fff0fc' : '#ba8f5d'; ctx.fillRect(x0 - 3, y0 - 2, rail + 6, .32);
   for (const x of [x0 - 3, x0 + rail + 3]) diamond(ctx, x, y0 - 1.84, 1.34, PAL.gold);
   [...g.slots.slice(0, 5).map(k => k === 'roar' ? null : k), spaceKey(g)].forEach((k, i) => {

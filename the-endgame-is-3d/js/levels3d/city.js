@@ -1,3 +1,4 @@
+import { stormSky, choirSky } from '../realms3d.js';
 import { sugarSky } from '../sugar3d.js';
 import { ashSky } from '../ash3d.js';
 // The Endgame is 3D, Level 6: INSIDE THE WALLS (`city`). A tall walled town in moonlight, with
@@ -272,6 +273,8 @@ const GROUND_COLS = {
   moonrise: ['#384363', '#425479', '#546786', '#222139', '#665e77', '#877b86', '#201b32', '#959cb2', '#261e36', '#b5715c', '#995441', '#226168'],
   ashen: ['#3b363f', '#514d53', '#645459', '#211d28', '#5d5051', '#947c72', '#271d27', '#9c8e84', '#301e2d', '#a97c5a', '#a04d41', '#45303d'],
   sugar: ['#b58fd2', '#c3a7dc', '#e3c5df', '#845aab', '#cba1db', '#eac4ed', '#735397', '#e4c8e8', '#925c87', '#ffce92', '#f9af99', '#8ed277'],
+  storm: ['#575e74', '#6a768d', '#909aac', '#242e46', '#7c8791', '#aead99', '#303745', '#bdb993', '#502c24', '#efa244', '#c67a37', '#7c8b2a'],
+  choir: ['#373a3b', '#4a4b48', '#605f5b', '#161a1c', '#5b5c55', '#8a8174', '#292421', '#8d8271', '#2d2a26', '#8b7757', '#7c3629', '#4e5534'],
 };
 
 const GROUND_HEAD = /* glsl */`
@@ -482,6 +485,7 @@ function grass(m, ctx) {
 // ------------------------------------------------------------------------------------------------ the module
 
 const lighting = {
+  storm: stormSky, choir: choirSky,
   sugar: sugarSky,
   ashen: { ...ashSky, fog: '#5c3f39' },
   storybook: {

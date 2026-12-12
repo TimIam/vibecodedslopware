@@ -1,6 +1,6 @@
 import { firelight } from './ash3d.js';
 import { sugarSky } from './sugar3d.js';
-import { sugar, ashen, moonrise, onStyleChange } from './style3d.js';
+import { realm, sugar, ashen, moonrise, onStyleChange } from './style3d.js';
 // The night print. Re-ink scenery before the renderer folds its materials into
 // vertex colours. Actors keep their own hues (including player-selected coats).
 const scenery = {
@@ -28,7 +28,7 @@ export const daylight = {
 
 export function lightPortrait(hemi, sun, fill) {
   const sync = () => {
-    const p = sugar ? sugarSky : ashen ? firelight : moonrise ? moonlight : daylight;
+    const p = realm?.sky || (sugar ? sugarSky : ashen ? firelight : moonrise ? moonlight : daylight);
     hemi.color.set(p.hemi[0]); hemi.groundColor.set(p.hemi[1]); hemi.intensity = p.hemi[2];
     sun.color.set(p.sun[0]); sun.intensity = p.sun[1];
     fill.color.set(p.fill[0]); fill.intensity = p.fill[1];

@@ -1,4 +1,4 @@
-import { ashen, sugar } from './style3d.js';
+import { realm, style, ashen, sugar } from './style3d.js';
 // The four stamps on the cover land on the original musical cues.
 // After the cover, alternate with the live attract fights and their raid chat.
 import { W, H } from '/the-endgame-is-me/js/world.js';
@@ -13,6 +13,14 @@ function artwork(path) {
 const night = [artwork('../moonrise.webp'), artwork('../crest.svg')];
 const candy = [artwork('../assets/sugar/cover.webp'), artwork('../assets/sugar/seal.svg')];
 const crown = [artwork('../assets/ashen/cover.webp'), artwork('../assets/ashen/seal.svg')];
+const covers = new Map();
+function realmArt(){
+  if (!covers.has(style)) {
+    const path = '../assets/'+style+'/';
+    covers.set(style, [artwork(path+'cover.webp'), artwork(path+'seal.svg')]);
+  }
+  return covers.get(style);
+}
 const ready = img => img.complete && img.naturalWidth > 0;
 const clamp = n => Math.max(0, Math.min(1, n));
 
@@ -37,7 +45,7 @@ const CHAT = [
 const CHAT_ROWS = 5;
 
 export function createTitle({ instant = false, onThud = () => {} } = {}) {
-  const [poster, crest] = sugar ? candy : ashen ? crown : night;
+  const [poster, crest] = realm ? realmArt() : sugar ? candy : ashen ? crown : night;
   const landed = { THE: instant, IS: instant, ENDGAME: instant, ME: instant };
   let order = shuffled(), next = 0, lines = [], chatT = 0;
   function shuffled() { return CHAT.map(l => [Math.random(), l]).sort((a, b) => a[0] - b[0]).map(p => p[1]); }
@@ -99,7 +107,7 @@ export function createTitle({ instant = false, onThud = () => {} } = {}) {
             const x = hash(i, 15) * W + life * 13 + Math.sin(3 * life + i) * 4;
             const y = hash(i, 75) * H + 40 - life * 83;
             c.globalAlpha = cover * Math.sin(life * Math.PI) * .9;
-            c.fillStyle = i % 3 ? '#ffd270' : '#ff772e';
+            c.fillStyle = realm ? (i % 3 ? realm.accent : realm.bright) : i % 3 ? '#ffd270' : '#ff772e';
             c.fillRect(x, y, .22 + hash(i, 57) * .5, .46);
           }
         }
@@ -107,7 +115,7 @@ export function createTitle({ instant = false, onThud = () => {} } = {}) {
       c.globalAlpha = 1;
       if (ready(crest)) {
         c.translate(9, 15 + kick);
-        if (ashen) { c.shadowColor = "#060304"; c.shadowBlur = 8; }
+        if (realm || ashen) { c.shadowColor = "#060304"; c.shadowBlur = 8; }
         c.scale(.208, .208);
         for (const word of ORDER) {
           const [x, y, w, h] = stamps[word], elapsed = t - LANDS[word];

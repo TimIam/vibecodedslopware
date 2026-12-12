@@ -1,5 +1,6 @@
 import { forged, pave } from './ash3d.js';
-import { style, sugar, ashen, moonrise, onStyleChange } from './style3d.js';
+import { painted, terrain } from './realms3d.js';
+import { realm, style, sugar, ashen, moonrise, onStyleChange } from './style3d.js';
 // The Endgame is 3D: models, materials and the model registry.
 //
 // Every entity type has a slot in `models`. A slot is null until a GLB fills it; render3d.js draws a placeholder made
@@ -60,7 +61,8 @@ const library = path => ({ path, loaded: new Set(), failed: new Set(), pending: 
 } });
 const standard = library(BASE), crown = library(BASE + 'ashen/');
 const candy = library(BASE + 'sugar/');
-const bankFor = name => name === 'sugar' ? candy : name === 'ashen' ? crown : standard;
+const banks = { sugar:candy, ashen:crown, storm:library(BASE+'storm/'), choir:library(BASE+'choir/') };
+const bankFor = name => banks[name] || standard;
 let active = bankFor(style);
 export const models = { ...active.models };
 export const registry = { epoch: 0, loaded: active.loaded, failed: active.failed };
@@ -106,6 +108,8 @@ iron.wrapS = iron.wrapT = THREE.MirroredRepeatWrapping;
 export const SHARED = {
   uIron: { value: iron },
   uMoonrise: { value: moonrise },
+  uStorm: { value: style==='storm' },
+  uChoir: { value: style==='choir' },
   uSugar: { value: sugar },
   uAshen: { value: ashen },
   uTime: { value: 0 },
@@ -123,9 +127,9 @@ export function gradientMap() {
   return gradient;
 }
 function updateGradient() {
-  const steps = sugar ? [95, 144, 229, 255] : ashen ? [22, 78, 164, 255] : moonrise ? [24, 65, 139, 255] : [96, 158, 212, 255];
+  const steps = realm ? [32, 81, 174, 255] : sugar ? [95, 144, 229, 255] : ashen ? [22, 78, 164, 255] : moonrise ? [24, 65, 139, 255] : [96, 158, 212, 255];
   steps.forEach((v, i) => gradient.image.data.set([v, v, v, 255], i * 4));
-  gradient.minFilter = gradient.magFilter = ashen ? THREE.LinearFilter : THREE.NearestFilter;
+  gradient.minFilter = gradient.magFilter = ashen || realm ? THREE.LinearFilter : THREE.NearestFilter;
   gradient.needsUpdate = true;
 }
 
@@ -137,7 +141,7 @@ float eg_noise(vec2 p) {
   return mix(mix(eg_hash(i), eg_hash(i + vec2(1, 0)), u.x), mix(eg_hash(i + vec2(0, 1)), eg_hash(i + vec2(1, 1)), u.x), u.y);
 }
 float eg_fbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 4; i++) { s += a * eg_noise(p); p = p * 2.03 + 7.1; a *= 0.5; } return s; }
-uniform float uTime; uniform vec2 uWind; uniform float uCloud; uniform bool uMoonrise; uniform bool uAshen; uniform bool uSugar; uniform sampler2D uIron;
+uniform float uTime; uniform vec2 uWind; uniform float uCloud; uniform bool uMoonrise; uniform bool uAshen; uniform bool uSugar; uniform bool uStorm; uniform bool uChoir; uniform sampler2D uIron;
 uniform sampler2D uBasalt; uniform float uPaving;
 // a few big, soft cumulus shadows sliding over the meadow: two broad octaves, a wide soft edge, and a cool tint
 // rather than plain darkening, so the sunlit meadow stays bright and even between them
@@ -169,6 +173,7 @@ export function patchWorld(m, extra = {}) {
   const print = extra.ground ? groundPrint : m.isMeshToonMaterial ? figurePrint : '';
   m.customProgramCacheKey = () => key;
   m.onBeforeCompile = sh => {
+    sh.uniforms.uStorm = SHARED.uStorm; sh.uniforms.uChoir = SHARED.uChoir;
     sh.uniforms.uSugar = SHARED.uSugar;
     sh.uniforms.uAshen = SHARED.uAshen;
     sh.uniforms.uIron = SHARED.uIron;
@@ -193,7 +198,9 @@ export function patchWorld(m, extra = {}) {
       .replace('#include <color_fragment>', `#include <color_fragment>\n${extra.color || ''}`)
       .replace('#include <opaque_fragment>', `outgoingLight *= eg_cloud(vEgWorld.xz);\n${extra.light || ''}
         ${sh.skinning ? '#define EG_ACTOR' : ''}
-        if (uSugar) {
+        if (uStorm || uChoir) {
+          ${extra.ground ? terrain : m.isMeshToonMaterial ? painted : ''}
+        } else if (uSugar) {
           // Keep the cel colours bright and tint only the shadows violet.
           outgoingLight = mix(outgoingLight, diffuseColor.rgb, .36) + vec3(.016,.004,.035) * (1. - clamp(outgoingLight.g,0.,1.));
         } else if (uAshen && ${extra.fur ? 'false' : 'true'}) {
@@ -235,7 +242,7 @@ function outlineMaterial(color, thick) {
 // Inverted hull: a black-ish copy of each mesh, pushed out along its normals and drawn back faces only. Skinned
 // meshes get a skinned copy bound to the same skeleton, so the outline follows the animation.
 export function addOutline(root, thick = 0.22, color = moonrise ? '#090b1d' : '#1c1410') {
-  if (ashen) return root;
+  if (ashen || realm) return root;
   if (sugar) { thick *= .51; color = '#45204f'; }
   const meshes = [];
   root.traverse(o => { if (o.isMesh && !o.userData.outline && !o.userData.noOutline) meshes.push(o); });
@@ -258,6 +265,7 @@ export function addOutline(root, thick = 0.22, color = moonrise ? '#090b1d' : '#
 const toonByName = new Map();
 const inks = new Map();
 onStyleChange(() => {
+  SHARED.uStorm.value = style === 'storm'; SHARED.uChoir.value = style === 'choir';
   SHARED.uSugar.value = sugar;
   SHARED.uAshen.value = ashen;
   SHARED.uMoonrise.value = moonrise;

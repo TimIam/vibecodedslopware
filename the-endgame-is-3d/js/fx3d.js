@@ -32,6 +32,8 @@ import { level3dFor } from './levels3d/index.js';
 // Marker families and loose fur follow the selected edition. A custom
 // coat or the spotted skin still supplies its own colours.
 const accents = {
+  storm: { light:'#58d4ff', halo:'#ffd440', arrow:'#0eb8fb', wood:'#844122', fur:['#274389','#5073cc'] },
+  choir: { light:'#bdff59', halo:'#ff2a29', arrow:'#c6ff5f', wood:'#48392a', fur:['#a79980','#eedfc1'] },
   sugar: { light:'#ff59ad', halo:'#80f3ed', arrow:'#ef2a91', wood:'#995998', fur:['#eb8567','#ffbc8e'] },
   moonrise: { light:'#ff9e53', halo:'#2fcccc', arrow:'#4bded9', wood:'#774557', fur:['#db4521','#ff813e'] },
   ashen: { light:'#ff8e21', halo:'#d23417', arrow:'#f55020', wood:'#54312c', fur:['#302531','#674c52'] },

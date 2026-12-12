@@ -1,12 +1,16 @@
 // Build the Ashen Crown edition from the game's own rigged GLBs. Run with
-// node tools/forge.mjs, or add --sugar to build Sugarbell. The source files and their animation clips stay intact.
+// node tools/forge.mjs, optionally with --sugar, --storm or --choir. The source files and their animation clips stay intact.
 import { candy, pony, garden } from './sugar.mjs';
+import { realms } from './realms.mjs';
 import fs from 'node:fs';
 import { Vector3 as V, Color, BufferGeometry, Float32BufferAttribute } from '../vendor/three/build/three.module.js';
 
 const base = new URL('../assets/', import.meta.url);
 const sugar = process.argv.includes('--sugar');
-const dest = new URL(sugar ? 'sugar/' : 'ashen/', base);
+const edition = Object.keys(realms).find(id => process.argv.includes('--'+id));
+const realmArt = realms[edition];
+const editionName = realmArt?.name || (sugar ? 'Sugarbell' : 'Ashen Crown');
+const dest = new URL((edition || (sugar ? 'sugar' : 'ashen'))+'/', base);
 fs.mkdirSync(dest, { recursive: true });
 const pi = Math.PI, tau = 2 * pi, sides = [-1, 1];
 let seed, rig, model, piece, surfaces;
@@ -30,6 +34,12 @@ const metals = {
 const pigments = { warrior:'a32e26', paladin:'eaca92', priest:'e5ddc2', king:'ab1726',
   mage:'3689cb', rogue:'655487', warlock:'964bce', hunter:'438377', druid:'94994f', berserker:'ca5724' };
 function colour(role, old) {
+  if (realmArt) {
+    const name = role.replace(/^gear_/, '');
+    const paint = realmArt.palette[name] || (name==='cloth_main' && pigments[model.slice(5)]);
+    if(paint) return new Color('#'+paint).toArray();
+    return new Color().fromArray(old || [1,1,1]).lerp(new Color('#'+realmArt.shade), .09).toArray();
+  }
   if (sugar) {
     if (candy[role]) return new Color('#'+candy[role]).toArray();
     return new Color().fromArray(old || [1,1,1]).lerp(new Color('#ffddee'), .105).toArray();
@@ -56,6 +66,7 @@ function surface(name) {
 }
 function point(s, p, bone, brightness = 1) {
   s.p.push(...p);
+  if (realmArt) brightness=.37+.63*brightness;
   if (sugar) brightness=.92+.08*brightness;
   s.c.push(brightness, brightness, brightness);
   if (rig.length) {
@@ -326,7 +337,16 @@ function buildMesh(source, materials, read) {
       const t=(y-lo.y)/(size.y||1), head=joints && rig[joints[i*4]]==='head';
       const flute=Math.cos(6*Math.atan2(z,x));
       const bevel=1+flute*.035*(.6+t);
-      if(sugar){
+      if(realmArt){
+        if(env && /roof|thatch/.test(role)){
+          const eave=1+Math.pow(t-.6,2)*.61; x*=eave; z*=eave;
+          y+=Math.max(0,t-.45)**2*size.y*(edition==='storm'?1.45:.57);
+        } else if (boss) {
+          if (/horn|claw|tooth|talon|spike/.test(role)){ z*=1.13; y+=t*t*.42; }
+        } else if(head && rig.includes('chest')) {
+          const v=new V(x,y,z); max.max(v); min.min(v);
+        }
+      } else if(sugar){
         if(env && /roof|thatch/.test(role)) y+=Math.max(0,t-.63)**2*size.y*1.33;
         if(!env && head && rig.includes('chest')){ x*=1.1; z*=1.12; }
       } else if(env) {
@@ -358,7 +378,12 @@ function buildMesh(source, materials, read) {
       for(let c=0;c<3;c++) s.c.push(sugar ? .86+.14*t : wash*(col ? .31+.69*col[i*(col.length/(pos.length/3))+c] : 1));
     }
   }
-  if(sugar){
+  if(realmArt){
+    const kit={sweep,lump,pointy,surface,pillar,rand,point};
+    if(boss) realmArt.beast(piece,kit);
+    else if(env) realmArt.world(piece,size.x*.5,h,size.z*.5,kit,replace);
+    else if(Number.isFinite(max.x)) realmArt.raider(model,min,max,kit);
+  } else if(sugar){
     const kit={sweep,lump,pointy,surface,pillar,rand,point};
     if(boss) pony(piece,kit);
     else if(replace) garden(piece,size.x*.5,h,size.z*.5,kit);
@@ -410,7 +435,7 @@ function compile(file) {
   function material(name){
     if(materialIDs.has(name)) return materialIDs.get(name);
     const orig=materials.find(m=>m.name===name), rgb=colour(name,orig?.pbrMetallicRoughness?.baseColorFactor);
-    const ember=/flameheart|window_lit|torch_glow|firetip/.test(name);
+    const ember=/flameheart|window_lit|torch_glow|firetip|rune|plasma/.test(name);
     const id=doc.materials.push({ ...orig, name, doubleSided:orig?.doubleSided||false,
       pbrMetallicRoughness:{baseColorFactor:[...rgb,1],metallicFactor:0,roughnessFactor:.8},
       emissiveFactor:ember?rgb:orig?.emissiveFactor })-1;
@@ -447,7 +472,7 @@ function compile(file) {
       return {attributes,indices,material:material(s.name)};
     });
   }
-  doc.asset.generator='The Endgame is 3D / '+(sugar?'Sugarbell':'Ashen Crown');
+  doc.asset.generator='The Endgame is 3D / '+editionName;
   doc.buffers=[{byteLength:offset}];
   let json=Buffer.from(JSON.stringify(doc));
   json=Buffer.concat([json,Buffer.alloc((-json.length)&3,32)]);
@@ -459,4 +484,4 @@ function compile(file) {
 
 const files=JSON.parse(fs.readFileSync(new URL('manifest.json',base)));
 const count=files.reduce((total,file)=>total+compile(file),0);
-console.log(sugar?'Sugarbell:':'Ashen Crown:',files.length,'GLBs,',count,'triangles across all parts and variations.');
+console.log(editionName+':',files.length,'GLBs,',count,'triangles across all parts and variations.');

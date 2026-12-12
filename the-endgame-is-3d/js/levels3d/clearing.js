@@ -1,9 +1,10 @@
+import { stormSky, choirSky } from '../realms3d.js';
 import { sugarSky } from '../sugar3d.js';
 import { ashSky, shrineLight } from '../ash3d.js';
 // The Endgame is 3D, Level 1: The Clearing. The henge round the leash, the ring of trees and the forest beyond, the
 // gilded path, the fireflies and the camera that keeps the whole henge in frame.
 
-import { style, sugar, ashen, moonrise, onStyleChange } from '../style3d.js';
+import { style, realm, sugar, ashen, moonrise, onStyleChange } from '../style3d.js';
 import * as THREE from 'three';
 import { hash } from '/the-endgame-is-me/js/art.js';
 import { W, H, LEASH } from '/the-endgame-is-me/js/world.js';
@@ -32,12 +33,12 @@ export function leashRing(m, leash, step) {
 // under each one
 let stoneOl = null, footM = null, footG = null;
 onStyleChange(() => {
-  if (stoneOl) stoneOl.color.set(sugar ? '#774597' : (moonrise || ashen) ? '#0a0c23' : '#2d3a2e');
+  if (stoneOl) stoneOl.color.set(realm ? realm.shade : sugar ? '#774597' : (moonrise || ashen) ? '#0a0c23' : '#2d3a2e');
   if (footM) footM.color.set(moonrise ? '#0a0b21' : '#24361f');
 });
 function stoneOutline() {
   if (stoneOl) return stoneOl;
-  stoneOl = new THREE.MeshBasicMaterial({ color: col(sugar ? '#774597' : (moonrise || ashen) ? '#0a0c23' : '#2d3a2e'), side: THREE.BackSide });
+  stoneOl = new THREE.MeshBasicMaterial({ color: col(realm ? realm.shade : sugar ? '#774597' : (moonrise || ashen) ? '#0a0c23' : '#2d3a2e'), side: THREE.BackSide });
   stoneOl.customProgramCacheKey = () => 'eg-stone-outline';
   stoneOl.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
 transformed += normalize(normal) * 0.14;`); };
@@ -109,6 +110,7 @@ function fitCamera(m, aspect, fov, out) {
 // ------------------------------------------------------------------------------------------------ the module
 
 const lighting = {
+  storm: stormSky, choir: choirSky,
   sugar: sugarSky,
   ashen: { ...ashSky, fog: '#543734' },
   storybook: { beyond: MEADOW_COLS.storybook[8] },
@@ -176,6 +178,19 @@ export default {
         dirt = mix(dirt, stripe, .8);
         dirt += .4 * smoothstep(.84,.99,d/w);
       }
+      if (uChoir || uStorm) {
+        float radius = min(distance(p, uA), distance(p, uB));
+        float halo = abs(radius-10.);
+        float stripe = abs(d-w+.7);
+        if (uChoir) {
+          float dash = step(.5,fract(.19*p.x+.25*d));
+          dirt = mix(dirt,mix(vec3(.04),vec3(.78,.51,.038),dash),.82*(1.-smoothstep(.56,.86,stripe)));
+        } else {
+          dirt *= .85 + .22*eg_noise(vec2(p.x*.3,p.y*2.));
+        }
+        float ring = (1.-smoothstep(.19,.54,halo)) + .47*(1.-smoothstep(.13,.38,abs(halo-1.44)));
+        c += ring * (uChoir ? vec3(.33,.72,.037) : vec3(.096,.72,1.));
+      }
       c = mix(c, dirt, onPath);
       // A double line of gilt follows the worn lane. A second pair of
       // weathered incisions links the boundary stones exactly at the leash.
@@ -238,7 +253,7 @@ export default {
       group: 'henge', outline: stoneOutline(),
       material: src => {
         const mt = ctx.cloneMat(src), stone = /stone|lichen/.test(mt.name || '');
-        if (stone && mt.color) mt.color.lerp(col(sugar ? '#f1bbff' : ashen ? '#772d1c' : moonrise ? '#69b5bd' : '#e6dcc0'), 0.35);
+        if (stone && mt.color) mt.color.lerp(col(realm ? realm.shade : sugar ? '#f1bbff' : ashen ? '#772d1c' : moonrise ? '#69b5bd' : '#e6dcc0'), 0.35);
         mt.userData.henge0 = mt.emissive ? mt.emissive.clone().add(col(stone ? (moonrise ? '#123244' : '#2a2418') : '#000000')) : null;
         return mt;
       },
@@ -257,7 +272,7 @@ export default {
     }
     // trees just outside the stones, where 2D has room for them (pine and oak, 2:1)
     const tree = (name, t) => {
-      if (ashen && /^(flowers|grass_tuft|bush)/.test(name)) {
+      if ((ashen || style==='choir') && /^(flowers|grass_tuft|bush)/.test(name)) {
         if (hash(t.x,t.y) < .57) return;
         t = { ...t, s: (t.s || 1) * .68 };
       }
@@ -325,8 +340,17 @@ export default {
 
   // Fireflies above the standing stones. Use the existing additive batch.
   over(g, ctx) {
-    if ((!moonrise && !ashen && !sugar) || !ctx.glow || g.map.plain || g.map.mode !== 'patrol') return;
+    if ((!realm && !moonrise && !ashen && !sugar) || !ctx.glow || g.map.plain || g.map.mode !== 'patrol') return;
     const t = ctx.clock;
+    if (realm) {
+      for (const {x,y} of [g.map.A,g.map.B]) {
+        ctx.glow.add(x,8,y,realm.accent,.56+.14*Math.sin(t*4),20);
+        for(let i=0;i<8;i++){
+          const a=i*2.4+t, u=(i*.11+t*.29)%1;
+          ctx.glow.add(x+Math.cos(a)*5,3+u*17,y+Math.sin(a)*5,realm.accent,1-u,1.6);
+        }
+      }
+    }
     if (ashen) {
       for (const {x,y} of [g.map.A,g.map.B]) {
         const beat = .68 + .13*Math.sin(t*7+x);
@@ -348,8 +372,8 @@ export default {
       if (pulse < .18) return;
       const offset = hash(i, 45) * 38 - 19 + Math.sin(t * .37 + phase) * 4;
       const h = 5 + 3 * Math.sin(t * .71 + phase) + hash(i, 29) * 7;
-      ctx.glow.add(x + nx * offset, h, y + ny * offset, sugar ? '#ff9aca' : '#ff9134', .27 * pulse, 5.5);
-      ctx.glow.add(x + nx * offset, h, y + ny * offset, sugar ? '#ffffff' : '#ffe6a0', pulse, 1.7);
+      ctx.glow.add(x + nx * offset, h, y + ny * offset, realm ? realm.accent : sugar ? '#ff9aca' : '#ff9134', .27 * pulse, 5.5);
+      ctx.glow.add(x + nx * offset, h, y + ny * offset, realm ? realm.bright : sugar ? '#ffffff' : '#ffe6a0', pulse, 1.7);
     });
   },
 
@@ -357,13 +381,13 @@ export default {
   grass(m, ctx) {
     if (m.mode !== 'patrol' || m.plain) { ctx.scatterGrass(() => 1); return; }
     const { A, B } = m;
-    const n = ashen ? 260 : ctx.quality === 'low' ? 1400 : 2800;
+    const n = style==='choir' ? 110 : ashen ? 260 : ctx.quality === 'low' ? 1400 : 2800;
     let gs = 7 + m.n * 101, made = 0;
     const gr = () => (gs = (gs * 16807) % 2147483647) / 2147483647;
     for (let i = 0; i < n * 3 && made < n; i++) {
       const x = -30 + gr() * (W + 60), y = -10 + gr() * (H + 20);
       const d = m.df ? m.df[clamp(Math.round(y), 0, H - 1) * W + clamp(Math.round(x), 0, W - 1)] : 99;
-      if (ashen && d < 45) continue;
+      if ((ashen || style==='choir') && d < 45) continue;
       if (d < 9 && x > 0 && x < W && y > 0 && y < H) continue;
       if (Math.hypot(x - A.x, y - A.y) < 8 || Math.hypot(x - B.x, y - B.y) < 8) continue;
       ctx.tuft({ x, y, rot: gr() * TAU, s: 0.7 + gr() * 0.7 });

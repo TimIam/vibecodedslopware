@@ -34,7 +34,7 @@
 // replaced). BOSS_CLIP maps an ability to its clip; BOSS_HIT says where in that clip the blow lands.
 
 import * as THREE from 'three';
-import { sugar, moonrise, style as artStyle } from './style3d.js';
+import { realm, sugar, moonrise, style as artStyle } from './style3d.js';
 import { lightPortrait } from './woodcut.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PAL, coatRamp, bossKey } from '/the-endgame-is-me/js/art.js';
@@ -208,11 +208,12 @@ const SEAT_MAX = 15.6;                // (model units: a plate's or a mushroom's
 function infoOf(rec, look, scene) {
   let byKey = infos.get(rec);
   if (!byKey) infos.set(rec, byKey = new Map());
-  const key = partsKey(look);
+  const key = partsKey(look) + (realm && look.cow ? '|bare' : '');
   let info = byKey.get(key);
   if (info) { byKey.delete(key); byKey.set(key, info); return info; }
   info = { key, grid: new Map(), reach: 0, top: 0, geo: new Map() };
   const p = new THREE.Vector3();
+  info.belfry = artStyle === 'choir' && !look.cow && !look.back;
   const longNeck = (look?.neck | 0) === 3;
   scene.traverse(o => {
     if (!o.isSkinnedMesh || o.userData.outline) return;
@@ -254,6 +255,13 @@ function buildBoss(look = {}, { outline = 0.3 } = {}) {
   if ((look.neck | 0) === 3) {
     const head = scene.getObjectByName('head'), to = scene.getObjectByName('head_long');
     if (head && to) head.position.copy(to.position);
+  }
+  // Strip equipment before computing bounds and merging. Cow Skin keeps the
+  // selected head, horns, back, tail and limbs on the very same skeleton.
+  if (realm && look.cow) {
+    const gear = [];
+    scene.traverse(o => { if (o.material?.userData?.role?.startsWith('gear_')) gear.push(o); });
+    for (const o of gear) o.removeFromParent();
   }
   const info = infoOf(rec, look, scene);
   // fold the parts together, material by material
@@ -458,7 +466,11 @@ export function createBoss3D(ctx) {
     const grid = bossV?.info?.grid;
     let h = 0;
     if (grid) for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) h = Math.max(h, grid.get(Math.round(lx) + dx + ',' + (Math.round(ly) + dz)) || 0);
-    return Math.min(h || 12.8, SEAT_MAX);
+    const coat = Math.min(h || 12.8, SEAT_MAX);
+    if (!bossV?.info?.belfry) return coat;
+    // Ease the rider up to the platform as he scrambles over the flank.
+    const d = Math.hypot(lx+3.2,ly);
+    return coat + (21.52-coat) * clamp((5.1-d)/2.6,0,1);
   }
   // how high the top of the boss's back is (where the horse guy clings and the sigil glows)
   const backTop = () => bossV && !bossV.placeholder ? backHeight(-4, 0) * BOSS_K : 17.6;
@@ -559,8 +571,15 @@ export function bossPortrait(canvas2d, look = {}, yaw = 0, opts = {}) {
   const dist = r / Math.sin(Math.atan(Math.tan(half) * Math.min(1, aspect)));
   const cy = top * 0.46;
   cam.aspect = aspect;
-  cam.position.set(0, cy + Math.sin(PORTRAIT_PITCH) * dist, Math.cos(PORTRAIT_PITCH) * dist);
-  cam.lookAt(0, cy, 0);
+  if (opts.bust) {
+    const headX=(look.neck===3?13.6:10)*k, reach=(look.head===4?12.8:10.94)*k;
+    const x=headX*Math.cos(yaw), y=(look.neck===3?13:11)*k, z=headX*Math.sin(yaw);
+    cam.position.set(x,y+reach*.89,z+reach/Math.tan(half));
+    cam.lookAt(x,y,z);
+  } else {
+    cam.position.set(0, cy + Math.sin(PORTRAIT_PITCH) * dist, Math.cos(PORTRAIT_PITCH) * dist);
+    cam.lookAt(0, cy, 0);
+  }
   cam.updateProjectionMatrix();
   // (no cloud shadow slides over a portrait: the game's own value is put back at once)
   const cloud = SHARED.uCloud.value;

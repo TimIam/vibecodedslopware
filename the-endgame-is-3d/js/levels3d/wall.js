@@ -1,3 +1,4 @@
+import { stormSky, choirSky } from '../realms3d.js';
 import { sugarSky } from '../sugar3d.js';
 import { ashSky } from '../ash3d.js';
 // The Endgame is 3D, Level 5: The City Wall. The outskirts under a great round city: the wall along the north with the
@@ -65,6 +66,8 @@ const WC = {
   moonrise: ['#593542', '#794648', '#a36854', '#39253a', '#445775', '#71809a', '#202038', '#9a99ae', '#471f2e', '#8b483a', '#4b2f37', '#13253c', '#2e2743', '#d76c31', '#538ea3', '#e4953b'],
   ashen: ['#4d3333', '#664846', '#934f39', '#412733', '#525361', '#6a6566', '#292932', '#857978', '#4a1d28', '#703837', '#3d2729', '#2d2533', '#4b2828', '#db4b1b', '#644655', '#f49b3f'],
   sugar: ['#e39487', '#ffa893', '#ffda83', '#9270b4', '#b18fd4', '#e0caed', '#8d6db2', '#eccfed', '#984583', '#b46f96', '#784278', '#40527c', '#a16a96', '#fcb655', '#9edfff', '#ffe17b'],
+  storm: ['#a45127', '#c07434', '#e89c4d', '#364661', '#696e82', '#ada99c', '#39364a', '#f5ca8b', '#5a312a', '#8a4323', '#463844', '#104b64', '#5d2c2c', '#ef972d', '#1d9aa6', '#fdc546'],
+  choir: ['#514337', '#665947', '#857462', '#2c3136', '#4d504c', '#72715f', '#272432', '#908873', '#3b2722', '#62422c', '#5c4839', '#162024', '#34221c', '#b9a22d', '#626838', '#c98d3c'],
 };
 
 const GROUND_HEAD = /* glsl */`
@@ -608,6 +611,7 @@ function hidesSomeone(p, g) {
 }
 
 const lighting = {
+  storm: stormSky, choir: choirSky,
   sugar: sugarSky,
   ashen: { ...ashSky, fog: '#4c3641' },
   storybook: {

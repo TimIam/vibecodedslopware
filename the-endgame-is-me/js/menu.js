@@ -32,7 +32,7 @@ export function createMenu({ audio, title, actions, saves, appearance, clearBest
 
   function hint(go) {
     const info = saves.info();
-    if (go === 'style' && graphics) return 'Choose pixel art or one of four 3D styles.';
+    if (go === 'style' && graphics) return 'Choose pixel art or one of six 3D styles.';
     if (armed === go) return 'This replaces your save. Press again to go ahead.';
     if (go === 'new') return 'Start a new shift. The rocks are waiting.';
     if (go === 'continue') return info ? `Level ${info.level}, ${fmt(info.score)} points${info.ng ? `, New Game +${info.ng > 1 ? info.ng : ''}` : ''}.` : 'Nothing saved yet.';

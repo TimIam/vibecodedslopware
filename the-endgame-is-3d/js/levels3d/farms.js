@@ -1,3 +1,4 @@
+import { stormSky, choirSky } from '../realms3d.js';
 import { sugarSky } from '../sugar3d.js';
 import { ashSky } from '../ash3d.js';
 // The Endgame is 3D, Level 3: The Farms. Eight small holdings strung along a rutted cart track: tilled fields of
@@ -31,6 +32,8 @@ const FARM_GREENS = {
   moonrise: ['#121c3a', '#143f51', '#236e76', '#6b927a', '#692f36', '#964737', '#db8349', '#ffc55b', '#14203a', '#fff0a7', '#ffb25a', '#f6613f'],
   ashen: ['#2b2934', '#423c42', '#645959', '#82756a', '#382327', '#8e5334', '#ab8052', '#f8bb71', '#25212a', '#ffcda2', '#fb9134', '#c74229'],
   sugar: ['#57b582', '#79cf78', '#9bdd7b', '#ccee86', '#e59aac', '#f7bfa2', '#ffd6ae', '#ffe8c9', '#64bb9e', '#ffffff', '#ffe850', '#ff80bc'],
+  storm: ['#29534b', '#72a035', '#9eba31', '#e7c73d', '#77361f', '#b15f28', '#dd9143', '#ffc95c', '#18483c', '#ffeeb1', '#ffca16', '#ff5060'],
+  choir: ['#22252d', '#373f40', '#58564e', '#726e56', '#1f171a', '#563e35', '#827053', '#b09766', '#273134', '#bfcd76', '#9dbc52', '#922024'],
 };
 // yard earth (dark, mid, pale); field soil (furrow, ridge, a third brown); stubble (wheat straw, cabbage leaf);
 // track (worn earth dark, light, rut); the far country
@@ -39,6 +42,8 @@ const FARM_EARTH = {
   moonrise: ['#885042', '#bc7742', '#f2a852', '#321e30', '#6a3835', '#552937', '#d5833a', '#23645e', '#763331', '#c96c38', '#421e29', '#347068'],
   ashen: ['#683625', '#955839', '#b58c55', '#45252d', '#63332e', '#51252a', '#ad6537', '#573a36', '#582722', '#a54822', '#311d27', '#483231'],
   sugar: ['#e5a390', '#f7b18e', '#ffdc96', '#a45876', '#c87e84', '#bb6c70', '#ffd357', '#79cc85', '#ef987e', '#ffc276', '#936090', '#89d98b'],
+  storm: ['#a25325', '#d98835', '#f8be60', '#643628', '#974623', '#643024', '#eeb12e', '#708a29', '#b96024', '#dd954c', '#663123', '#76972b'],
+  choir: ['#615347', '#786759', '#9a8152', '#39272a', '#6b3d2f', '#543732', '#928344', '#596034', '#5c4436', '#826f51', '#403935', '#5b5a3a'],
 };
 const PERIOD = 3.5;                 // furrows: one every 3.5 px, so a ridge runs under every crop row (rows are 7 apart)
 
@@ -295,6 +300,7 @@ function hutFace(p, g) {
 // ------------------------------------------------------------------------------------------------ the module
 
 const lighting = {
+  storm: stormSky, choir: choirSky,
   sugar: sugarSky,
   ashen: { ...ashSky, fog: '#733a25' },
   storybook: {

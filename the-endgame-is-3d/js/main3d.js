@@ -12,7 +12,7 @@ import { PAL, drawText } from '/the-endgame-is-me/js/art.js';
 import { createAudio } from '/the-endgame-is-me/js/audio.js';
 import { setScene } from '/the-endgame-is-me/js/music.js';
 import { ponyParts } from './sugar3d.js';
-import { sugar, ashen, style, styles, nextStyle, setStyle } from './style3d.js';
+import { realm, sugar, ashen, style, styles, nextStyle, setStyle } from './style3d.js';
 import { createTitle as moonTitle } from './title3d.js';
 import { createTitle as storyTitle } from './storybookTitle.js';
 import { createMenu } from '/the-endgame-is-me/js/menu.js';
@@ -206,22 +206,23 @@ function showStyle() {
   document.documentElement.dataset.style = style;
   $('storybookCss').media = style === 'storybook' ? 'all' : 'not all';
   $('moonriseCss').media = style === 'storybook' ? 'not all' : 'all';
+  $('realmCss').media = realm ? 'all' : 'not all';
   $('sugarCss').media = sugar ? 'all' : 'not all';
   for (const radio of $('lookRows').querySelectorAll('input[data-part]')) {
     const label = radio.nextElementSibling;
     label.dataset.original ??= label.textContent;
-    label.textContent = (sugar && ponyParts[radio.dataset.part]?.[radio.value]) || label.dataset.original;
+    label.textContent = realm?.parts[radio.dataset.part]?.[radio.value] || (sugar && ponyParts[radio.dataset.part]?.[radio.value]) || label.dataset.original;
   }
   $('ashenCss').media = ashen ? 'all' : 'not all';
-  document.querySelector('.cover img').src = sugar ? './assets/sugar/seal.svg' : ashen ? './assets/ashen/seal.svg' : './crest.svg';
-  document.querySelector('meta[name="theme-color"]').content = sugar ? '#96e0fb' : ashen ? '#100d10' : style === 'moonrise' ? '#070e1a' : '#141a12';
+  document.querySelector('.cover img').src = realm ? './assets/'+style+'/seal.svg' : sugar ? './assets/sugar/seal.svg' : ashen ? './assets/ashen/seal.svg' : './crest.svg';
+  document.querySelector('meta[name="theme-color"]').content = realm ? realm.shade : sugar ? '#96e0fb' : ashen ? '#100d10' : style === 'moonrise' ? '#070e1a' : '#141a12';
   const label = window.slopDesktop ? 'Style · ' + styles[style] : 'Graphics';
   $('titleStyle').firstElementChild.textContent = $('pauseStyle').textContent = label;
   for (const id of ['titleStyle', 'pauseStyle']) {
     $(id).title = window.slopDesktop ? 'Switch to ' + styles[nextStyle()] : 'Current graphics · ' + styles[style];
     $(id).setAttribute('aria-label', label + '. ' + $(id).title);
   }
-  $('furCow').nextElementSibling.textContent = ashen ? 'Cow Skin (no armor)' : 'Cow Skin';
+  $('furCow').nextElementSibling.textContent = ashen || realm ? 'Cow Skin (no armor)' : 'Cow Skin';
   $('furNatural').textContent = style === 'storybook' ? 'Natural brown' : 'Default coat';
   if (window.slopDesktop && document.activeElement === $('titleStyle')) styleHint();
 }
@@ -1031,7 +1032,7 @@ function paint() {
   const ax = pad ? b.x + Math.cos(b.face) * AIM_AT : aim.x, ay = pad ? b.y + Math.sin(b.face) * AIM_AT : aim.y;
   world(g, { mx: ax, my: ay, cursor: mode === 'play', muted: audio.muted });
   art.drawBlood(out, g);
-  art.drawHud(out, g, { muted: audio.muted });
+  art.drawHud(out, g, { muted: audio.muted, portrait: R.bossPortrait });
   if (mode === 'play') {
     let cx = mouse.x, cy = mouse.y;
     if (pad || !mouse.moved) { const p = R.project(ax, 0, ay); cx = p.x; cy = p.y; }

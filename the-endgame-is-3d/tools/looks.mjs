@@ -7,7 +7,7 @@
 //   PORT=3155 node tools/dev.mjs                          (from the worktree root, in another terminal)
 //   node the-endgame-is-3d/tools/looks.mjs --out <dir> [--port 3155] [--only slots,random,acts,rider,portrait,timing,play]
 //        [--look head=2,horns=1,cow=1,fur=#7a3b2e]   the look the acts sheet wears besides the default
-//        [--seed 7] [--style sugar]                  random combinations and graphics style
+//        [--seed 7] [--style storm]                  random combinations and graphics style
 //        [--pick tail,leap]                          acts: only the moments whose name holds one of these, drawn large
 //        [--eval file.js]                            run a snippet in the page (L = the helpers, B = __bh3), print its result
 //
@@ -57,12 +57,16 @@ try {
     L.g = () => B.g;
     L.look = l => { B.g.look = { ...DEF, marker: 0, ...l }; };
     // A cow must be a spotted, unarmoured model on every toggle.
-    if (document.documentElement.dataset.style === 'ashen') {
+    const edition = document.documentElement.dataset.style;
+    if (['ashen','storm','choir'].includes(edition)) {
       for (const cow of [true, false, true, false]) {
         L.look({ cow }); B.shot();
         const roles = new Set();
         B.R.bossView().root.traverse(o => { if (o.isSkinnedMesh) roles.add(o.material.userData.role); });
-        if (roles.has('blackiron') === cow || (cow && (!roles.has('fur_spot') || roles.has('slag')))) {
+        const armoured = edition === 'ashen'
+          ? roles.has('blackiron') || roles.has('slag')
+          : [...roles].some(role => role?.startsWith('gear_'));
+        if (armoured === cow || (cow && !roles.has('fur_spot'))) {
           throw Error('Unexpected armour for Cow Skin = ' + cow);
         }
       }

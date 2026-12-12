@@ -654,6 +654,39 @@ body {background:#281943}
 #furPick,.card .pickList,.card input[type=text] {background:#361e59;color:#fff1fa;border-radius:8px}
 #navCursor {border-color:#fff281}
 </style>
+<style id="realmCss" media="not all">
+html[data-style=storm]{--card:#132e54;--well:#081528;--trim:#dd9c3d;--spark:#70ecff;--vellum:#ffe090;--focus:#ae1c13;--frame:#564029;--coat:#385eb2;--poster:url(./assets/storm/cover.webp);--shine:#3169a6;--cut:7px}
+html[data-style=choir]{--card:#353632;--well:#101413;--trim:#b99d6c;--spark:#c8fb70;--vellum:#e9dfbe;--focus:#77131b;--frame:#534932;--coat:#eee1bf;--poster:url(./assets/choir/cover.webp);--shine:#4e4b3e;--cut:1px}
+body{background:var(--well)}
+.cover{background-image:var(--poster)}
+.cover img{top:8.33%}
+html[data-style=choir] .cover::before{content:'';position:absolute;inset:0;background:linear-gradient(90deg,#080e0a44 27%,transparent 50%);pointer-events:none}
+#soundGate p,#best,#menuHint,.titleSide .note{color:var(--vellum);text-shadow:0 .08em .14em #000,0 0 .35em var(--well)}
+.mi,#titleStyle,#soundGo{color:var(--vellum);letter-spacing:.073em;text-shadow:0 .09em #0c0908,0 0 .21em #000}
+.mi::before,#soundGo::before{opacity:1;clip-path:none;inset:5% 6%;border-radius:var(--cut);background:linear-gradient(var(--shine),var(--card) 39%,var(--well) 69%,var(--card));border:.076em solid var(--trim);box-shadow:0 0 0 .09em #181009,0 .11em .15em #040608,inset 0 .08em .02em #ffffff38}
+.mi::after,#soundGo::after{width:92%;left:4%;height:.58em;top:35%;background:var(--spark);clip-path:polygon(0 50%,3% 0,6% 50%,94% 50%,97% 0,100% 50%,97% 100%,94% 51%,6% 51%,3% 100%)}
+.mi:focus::before,#soundGo::before{background:linear-gradient(#e55830,var(--focus) 32%,#4a090f 77%,var(--focus));border-color:var(--vellum);box-shadow:0 0 .25em var(--trim),inset 0 0 .16em #ffa46a}
+.mi:focus,#titleStyle:focus,#soundGo{color:#ffefa3}
+.mi:disabled{color:#989384;opacity:.78}
+html[data-style=choir] .mi::before,html[data-style=choir] #soundGo::before{clip-path:polygon(0 38%,5% 0,95% 0,100% 38%,100% 62%,95% 100%,5% 100%,0 62%)}
+html[data-style=choir] .mi{letter-spacing:.135em}
+.overlay{background:radial-gradient(ellipse,#03071324,#050506bd)}
+.card{background:linear-gradient(158deg,var(--card),var(--well) 67%);border:2px solid var(--trim);border-radius:var(--cut);box-shadow:inset 0 0 0 3px var(--well),inset 0 0 0 4px var(--frame),0 0 0 3px #130f09,0 0 0 4px var(--trim),0 12px 48px #000c;scrollbar-color:var(--trim) var(--well)}
+.card h2,.card h1,.card h3{color:var(--vellum)!important;text-shadow:0 2px 3px #030202;letter-spacing:.13em;font-family:Georgia,serif}
+.card h2::before,.card h2::after{color:var(--spark)}
+.card button,.card .quiet,.card select,.card kbd{background:linear-gradient(var(--shine),var(--card) 46%,var(--well));color:var(--vellum);border:1px solid var(--trim);box-shadow:inset 0 1px #fff2,0 0 0 2px #090808;border-radius:var(--cut)}
+.card button:enabled:hover,.card button:focus-visible,.card button.on,.card button.sel,.card #resume,.card .tabs button[aria-selected=true]{background:linear-gradient(var(--focus),#440809);color:#fff3b0;border-color:var(--vellum)}
+.card .note,.card .hint,.card .desc,.card .how,.card .dim,.card .lbl small,.card dl,.card p,.card .radio,.card .chk{color:#efe6ce}
+.card .detail,.card .row,.card .slot,.card .setRow,.card .bind,.card .info,.card .look,.card .ctlMode{border-color:var(--frame);background-color:var(--well)}
+.card .ico.realmIcon{display:inline-block;width:28px;height:28px;background-size:400% 400%;flex-shrink:0;border:1px solid var(--trim);vertical-align:middle}
+.card .slot .ico.realmIcon{width:21px;height:21px}
+.card .radio input:checked,.card .chk input:checked{background:var(--spark);box-shadow:0 0 0 2px var(--trim),inset 0 0 0 2px var(--well)}
+.card .radio input:checked+span,.card .nameRow label,.card fieldset.part legend{color:var(--spark)}
+#preview3d{background:radial-gradient(ellipse at 50% 55%,var(--shine),var(--card) 54%,var(--well));box-shadow:0 0 0 2px var(--trim)}
+#furSwatch:has(+ #furNatural.on){background:var(--coat)!important}
+#furPick,.card .pickList,.card input[type=text]{background:var(--well);color:var(--vellum)}
+#navCursor{border-color:var(--spark)}
+</style>
 <script src="/splash.js" data-manual></script>
 <script type="importmap">
 { "imports": {

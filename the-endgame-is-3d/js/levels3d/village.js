@@ -1,3 +1,4 @@
+import { stormSky, choirSky } from '../realms3d.js';
 import { sugarSky } from '../sugar3d.js';
 import { ashSky } from '../ash3d.js';
 // The Endgame is 3D, Level 4: The Villages. A dirt road through five crossroads villages: cobbled squares with a
@@ -37,12 +38,16 @@ const YARD_COLS = {
   moonrise: ['#9f5441', '#d3924f', '#60353d', '#937451', '#525270', '#31314b', '#5a323f', '#281d35', '#e99349', '#696483', '#a05845', '#235966'],
   ashen: ['#a7522e', '#a2714b', '#563738', '#7c5a45', '#5a4a4d', '#352c37', '#663334', '#271d24', '#e67633', '#584650', '#784543', '#393037'],
   sugar: ['#f4a599', '#ffd7a1', '#cd8a9c', '#badd80', '#d3b4dc', '#9277c4', '#994e78', '#703d70', '#ffda5b', '#e1badf', '#f3978c', '#76cd8b'],
+  storm: ['#bf6826', '#f3b34c', '#9b5a28', '#bfb64a', '#7d7a87', '#455874', '#7a3323', '#4d2622', '#ffa922', '#9b9c9d', '#a56740', '#4a6c27'],
+  choir: ['#634939', '#8c704c', '#513735', '#676345', '#484847', '#393d45', '#452421', '#352629', '#8a6a37', '#727060', '#63412c', '#484530'],
 };
 const VILLAGE_COLS = {
   storybook: ['#4d742f', '#66903f', '#82b062', '#aec95a', '#8a6a44', '#a88456', '#c4a06a', '#d8bb84', '#3f6638', '#efe2bc', '#ece3a6', '#eab6be'],
   moonrise: ['#111d36', '#173b54', '#265e76', '#459384', '#642c37', '#9c523b', '#db893d', '#ffc567', '#111f32', '#ffe299', '#ffb44e', '#ff5939'],
   ashen: ['#2b2934', '#423c42', '#645959', '#82756a', '#382327', '#8e5334', '#ab8052', '#f8bb71', '#25212a', '#ffcda2', '#fb9134', '#c74229'],
   sugar: ['#57b582', '#79cf78', '#9bdd7b', '#ccee86', '#e59aac', '#f7bfa2', '#ffd6ae', '#ffe8c9', '#64bb9e', '#ffffff', '#ffe850', '#ff80bc'],
+  storm: ['#29534b', '#72a035', '#9eba31', '#e7c73d', '#77361f', '#b15f28', '#dd9143', '#ffc95c', '#18483c', '#ffeeb1', '#ffca16', '#ff5060'],
+  choir: ['#22252d', '#373f40', '#58564e', '#726e56', '#1f171a', '#563e35', '#827053', '#b09766', '#273134', '#bfcd76', '#9dbc52', '#922024'],
 };
 
 // how near a point is to a road (negative: on it). The main road is 13 wide, a lane 11.
@@ -376,6 +381,7 @@ function roofFire(g, ctx, t) {
 // ------------------------------------------------------------------------------------------------ the module
 
 const lighting = {
+  storm: stormSky, choir: choirSky,
   sugar: sugarSky,
   ashen: { ...ashSky, fog: '#673325' },
   storybook: {

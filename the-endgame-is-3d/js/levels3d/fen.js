@@ -389,12 +389,16 @@ const LAND = {
   moonrise: ['#13122a', '#262644', '#37455c', '#667c6d'],
   ashen: ['#211926', '#41283a', '#653142', '#935748'],
   sugar: ['#464179', '#555591', '#6974a6', '#8b98bd'],
+  storm: ['#142b37', '#1e4241', '#225847', '#468254'],
+  choir: ['#19151d', '#242522', '#40412d', '#545539'],
 };       // peat-dark moss up to pale sedge
 const WATER = {
   storybook: ['#0c2831', '#143c47', '#1f5560', '#33777c'],
   moonrise: ['#091635', '#112952', '#125769', '#278f86'],
   ashen: ['#140f21', '#351d38', '#7b2230', '#c04729'],
   sugar: ['#27225f', '#483179', '#7161b8', '#3fbfce'],
+  storm: ['#0e2341', '#163969', '#1d7089', '#4c9f9f'],
+  choir: ['#142014', '#223718', '#365816', '#5f7b31'],
 };      // deep to shallow
 const N_WISP = 40;
 
@@ -407,7 +411,7 @@ export default {
   } : {
     // night: a cold moon for a sun, almost no sky; the boss stands in a pool of light, everything else sinks into
     // the dark (the sheet in darkMesh). No hills, no clouds: none could be seen
-    background: DARK, fog: '#060b14', sky: ['#02040a', '#050912', '#0a1320'],
+    background: DARK, fog: style==='choir' ? '#151d0e' : style==='storm' ? '#0c2432' : '#060b14', sky: ['#02040a', '#050912', '#0a1320'],
     hemi: ['#9fc4d6', '#2c3a2a', 1.05], sun: ['#d4e6ff', 1.9], fill: ['#3d7a8a', 0.5],
     beyond: '#0a1210', hills: false, clouds: false, cloudShadows: 0,
     // effects: wet peat and marsh water (fx3d's own fen set is kept for what is left out here)
