@@ -100,6 +100,19 @@ window.SLOPWARE = {
     }
    ]
   },
+  "giantfall": {
+   "visits": 0,
+   "prompts": null,
+   "tokens": null,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-11T19:03:31-07:00",
+     "note": "bring down a 1,250-foot sequoia from bare fists to an eight-wheel logging harvester"
+    }
+   ]
+  },
   "bonsai": {
    "visits": 78,
    "prompts": 11,
