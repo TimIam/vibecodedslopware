@@ -92,6 +92,11 @@ window.SLOPWARE = {
      "n": 7,
      "date": "2026-11-20T05:02:24-07:00",
      "note": "Add contact-point grappling, shaped armor impacts and a replayable practice yard"
+    },
+    {
+     "n": 8,
+     "date": "2026-12-11T18:30:26-07:00",
+     "note": "quicker swings, directional impacts, reactive rivals and slow-motion replays"
     }
    ]
   },
