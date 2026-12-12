@@ -2441,6 +2441,13 @@ window.SLOPWARE = {
      "note": "choose Classic, Storybook, Moonrise or Ashen Crown in Graphics and switch mid-run",
      "prompts": 0,
      "tokens": 0
+    },
+    {
+     "n": 40,
+     "date": "2026-12-11T20:10:20-07:00",
+     "note": "add Sugarbell pony graphics, style the phenotypes and remove armor for Cow Skin",
+     "prompts": 0,
+     "tokens": 0
     }
    ]
   },
@@ -2491,6 +2498,13 @@ window.SLOPWARE = {
      "note": "choose Classic, Storybook, Moonrise or Ashen Crown in Graphics and switch mid-run",
      "prompts": 4,
      "tokens": 490578
+    },
+    {
+     "n": 7,
+     "date": "2026-12-11T20:10:20-07:00",
+     "note": "add Sugarbell pony graphics, style the phenotypes and remove armor for Cow Skin",
+     "prompts": 0,
+     "tokens": 0
     }
    ]
   },
