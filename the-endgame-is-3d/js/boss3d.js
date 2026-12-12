@@ -34,12 +34,12 @@
 // replaced). BOSS_CLIP maps an ability to its clip; BOSS_HIT says where in that clip the blow lands.
 
 import * as THREE from 'three';
-import { moonrise, style as artStyle } from './style3d.js';
+import { sugar, moonrise, style as artStyle } from './style3d.js';
 import { lightPortrait } from './woodcut.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PAL, coatRamp, bossKey } from '/the-endgame-is-me/js/art.js';
 import { sigilGlow, mouthAt } from '/the-endgame-is-me/js/world.js';
-import { addOutline, instantiate, models, SHARED } from './assets3d.js';
+import { patchWorld, addOutline, instantiate, models, SHARED } from './assets3d.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -185,11 +185,18 @@ function hiddenParts(scene, look) {
 // Cow Skin (art.js): a white coat with patches of the picked fur colour, or near black over the natural brown
 const COW_PATCH = '#46352a';   // (art.js COW_DARK's light end; COLOR_0 shades it down to near black)
 function coatTint(look) {
-  if (look?.cow) return { fur: coatRamp(look)[4], fur_spot: look.fur ? coatRamp({ fur: look.fur })[4] : COW_PATCH };
-  // Custom coats take precedence over the print's vermilion.
-  if (look?.fur) { const c = coatRamp(look)[4]; return { fur: c, fur_spot: c }; }
-  if (!moonrise) return null;
-  return { fur: '#ff562b', fur_spot: '#fdb849', skin: '#d97a50', nose: '#271627', horn: '#ffe3a1', claw: '#ffddb2' };
+  // Give each variant the same material language as its default body.
+  const trim = moonrise ? {
+    skin:'#d97a50', nose:'#271627', horn:'#ffe3a1', claw:'#ffddb2',
+    plate:'#216274', plate_light:'#ffd17b', shell:'#196678', shell_seam:'#ffd16b',
+    cap:'#ee432a', cap_dot:'#ffe791', stem:'#eac38c', wing:'#17395b', wing_bone:'#eab367',
+    beak:'#ef7338', beak_yellow:'#ffcc64', hoof:'#2e1c33', talon:'#ffba64', tentacle:'#bf3742',
+    frill:'#b82d2a', frill_stripe:'#ffba55', club:'#272139', sting:'#ffa73e', tail_tip:'#ffc05b',
+    leather:'#47263a', metal:'#ffb94e', spike:'#ffe4b0', sclera:'#ffebbc', eye:'#09baba',
+  } : {};
+  if (look?.cow) return { ...trim, fur: coatRamp(look)[4], fur_spot: look.fur ? coatRamp({ fur: look.fur })[4] : COW_PATCH };
+  if (look?.fur) { const c = coatRamp(look)[4]; return { ...trim, fur: c, fur_spot: c }; }
+  return moonrise ? { ...trim, fur:'#ff562b', fur_spot:'#fdb849' } : null;
 }
 
 // What is known about one set of parts of one boss model, made once: the top of what shows in the bind pose on a
@@ -236,9 +243,11 @@ function infoOf(rec, look, scene) {
 // moved for the Long neck, what is left is folded into one skinned mesh per material on one skeleton (13 draws for
 // the default look instead of 26), the coat is tinted, and the hull outline is put on. null if there is no model.
 function buildBoss(look = {}, { outline = 0.3 } = {}) {
-  const rec = models.boss;
+  const bare = look.cow && models.bareBoss;
+  const rec = bare || models.boss;
   if (!rec) return null;
   const inst = instantiate(rec, { outline: 0, tint: coatTint(look) });
+  if (bare) for (const mat of inst.mats) patchWorld(mat, { key: '-bare', fur: true });
   const scene = inst.scene;
   for (const o of hiddenParts(scene, look)) o.parent?.remove(o);
   // (boss-rig.md 1.2: no clip moves the head bone, so once is enough)
@@ -269,7 +278,7 @@ function buildBoss(look = {}, { outline = 0.3 } = {}) {
       mesh.castShadow = true; mesh.receiveShadow = true;
       mesh.frustumCulled = false;                             // (the bind-pose bounds do not follow a rear or a fall)
       // (the sprout's thin leaves and the eye glints get a heavy rim from the hull outline: they go without)
-      if (/^(leaf|glint)/.test(mat.userData.role || mat.name || '')) mesh.userData.noOutline = true;
+      if (/^(leaf|glint)/.test(mat.userData.role || mat.name || '') || (sugar && /^(ink|eye|mint|blush|honey|cherry)$/.test(mat.userData.role))) mesh.userData.noOutline = true;
       for (const o of parts) o.parent?.remove(o);
       home.add(mesh);                                         // (on the armature, where the parts hung)
     }
@@ -281,6 +290,14 @@ function buildBoss(look = {}, { outline = 0.3 } = {}) {
   const root = new THREE.Group(); root.add(scene);
   // which mouth: mouth_<head>, the tip of the head it wears (boss-rig.md 1.3)
   const mouthTip = scene.getObjectByName('mouth_' + (look.head | 0)) || inst.mouth;
+  if (sugar && mouthTip) {
+    // The pony carries her muzzle a little higher. Translate the attachment
+    // in bind space so breath, beams and carried units follow the new jaw.
+    scene.updateMatrixWorld(true);
+    const tip = mouthTip.getWorldPosition(new THREE.Vector3());
+    tip.y += 2;
+    mouthTip.position.copy(mouthTip.parent.worldToLocal(tip));
+  }
   const bone = n => scene.getObjectByName(n) || null;
   return { root, inst, mats: inst.mats, mouthTip, k: BOSS_K, info, bones: { body: bone('body'), spine: bone('spine'), neck: bone('neck'), head: bone('head') } };
 }

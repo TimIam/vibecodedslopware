@@ -1,5 +1,5 @@
 import { forged, pave } from './ash3d.js';
-import { ashen, moonrise, onStyleChange } from './style3d.js';
+import { style, sugar, ashen, moonrise, onStyleChange } from './style3d.js';
 // The Endgame is 3D: models, materials and the model registry.
 //
 // Every entity type has a slot in `models`. A slot is null until a GLB fills it; render3d.js draws a placeholder made
@@ -56,14 +56,16 @@ export const PET_KINDS = ['pet', 'voidwalker', 'imp'];
 // ------------------------------------------------------------------------------------------------ the registry
 
 const library = path => ({ path, loaded: new Set(), failed: new Set(), pending: new Map(), models: {
-  boss: null, heroBase: null, hero: {}, rider: null, horse: null, pet: {}, env: {}, props: {}, critter: {}, add: {}, extra: {},
+  boss: null, bareBoss: null, heroBase: null, hero: {}, rider: null, horse: null, pet: {}, env: {}, props: {}, critter: {}, add: {}, extra: {},
 } });
 const standard = library(BASE), crown = library(BASE + 'ashen/');
-let active = ashen ? crown : standard;
+const candy = library(BASE + 'sugar/');
+const bankFor = name => name === 'sugar' ? candy : name === 'ashen' ? crown : standard;
+let active = bankFor(style);
 export const models = { ...active.models };
 export const registry = { epoch: 0, loaded: active.loaded, failed: active.failed };
 onStyleChange(() => {
-  active = ashen ? crown : standard;
+  active = bankFor(style);
   Object.assign(models, active.models);
   registry.loaded = active.loaded;
   registry.failed = active.failed;
@@ -72,7 +74,7 @@ onStyleChange(() => {
 // Warm the replacement library without dropping the current scene. Include
 // levels that finished loading while the user's switch was in progress.
 export async function prepareStyle(name) {
-  const target = name === 'ashen' ? crown : standard;
+  const target = bankFor(name);
   if (target === active) return;
   for (;;) {
     const files = [...active.loaded, ...active.pending.keys()].filter(f => !target.loaded.has(f));
@@ -104,6 +106,7 @@ iron.wrapS = iron.wrapT = THREE.MirroredRepeatWrapping;
 export const SHARED = {
   uIron: { value: iron },
   uMoonrise: { value: moonrise },
+  uSugar: { value: sugar },
   uAshen: { value: ashen },
   uTime: { value: 0 },
   uWind: { value: new THREE.Vector2(6, -3) },   // world px a second (the map's wind, see render3d)
@@ -120,7 +123,7 @@ export function gradientMap() {
   return gradient;
 }
 function updateGradient() {
-  const steps = ashen ? [22, 78, 164, 255] : moonrise ? [24, 65, 139, 255] : [96, 158, 212, 255];
+  const steps = sugar ? [95, 144, 229, 255] : ashen ? [22, 78, 164, 255] : moonrise ? [24, 65, 139, 255] : [96, 158, 212, 255];
   steps.forEach((v, i) => gradient.image.data.set([v, v, v, 255], i * 4));
   gradient.minFilter = gradient.magFilter = ashen ? THREE.LinearFilter : THREE.NearestFilter;
   gradient.needsUpdate = true;
@@ -134,7 +137,7 @@ float eg_noise(vec2 p) {
   return mix(mix(eg_hash(i), eg_hash(i + vec2(1, 0)), u.x), mix(eg_hash(i + vec2(0, 1)), eg_hash(i + vec2(1, 1)), u.x), u.y);
 }
 float eg_fbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 4; i++) { s += a * eg_noise(p); p = p * 2.03 + 7.1; a *= 0.5; } return s; }
-uniform float uTime; uniform vec2 uWind; uniform float uCloud; uniform bool uMoonrise; uniform bool uAshen; uniform sampler2D uIron;
+uniform float uTime; uniform vec2 uWind; uniform float uCloud; uniform bool uMoonrise; uniform bool uAshen; uniform bool uSugar; uniform sampler2D uIron;
 uniform sampler2D uBasalt; uniform float uPaving;
 // a few big, soft cumulus shadows sliding over the meadow: two broad octaves, a wide soft edge, and a cool tint
 // rather than plain darkening, so the sunlit meadow stays bright and even between them
@@ -166,6 +169,7 @@ export function patchWorld(m, extra = {}) {
   const print = extra.ground ? groundPrint : m.isMeshToonMaterial ? figurePrint : '';
   m.customProgramCacheKey = () => key;
   m.onBeforeCompile = sh => {
+    sh.uniforms.uSugar = SHARED.uSugar;
     sh.uniforms.uAshen = SHARED.uAshen;
     sh.uniforms.uIron = SHARED.uIron;
     if (extra.ground) {
@@ -189,7 +193,10 @@ export function patchWorld(m, extra = {}) {
       .replace('#include <color_fragment>', `#include <color_fragment>\n${extra.color || ''}`)
       .replace('#include <opaque_fragment>', `outgoingLight *= eg_cloud(vEgWorld.xz);\n${extra.light || ''}
         ${sh.skinning ? '#define EG_ACTOR' : ''}
-        if (uAshen) {
+        if (uSugar) {
+          // Keep the cel colours bright and tint only the shadows violet.
+          outgoingLight = mix(outgoingLight, diffuseColor.rgb, .36) + vec3(.016,.004,.035) * (1. - clamp(outgoingLight.g,0.,1.));
+        } else if (uAshen && ${extra.fur ? 'false' : 'true'}) {
           ${extra.ground ? pave : m.isMeshToonMaterial ? forged : ''}
         } else if (uMoonrise) {
           ${print}
@@ -229,6 +236,7 @@ function outlineMaterial(color, thick) {
 // meshes get a skinned copy bound to the same skeleton, so the outline follows the animation.
 export function addOutline(root, thick = 0.22, color = moonrise ? '#090b1d' : '#1c1410') {
   if (ashen) return root;
+  if (sugar) { thick *= .51; color = '#45204f'; }
   const meshes = [];
   root.traverse(o => { if (o.isMesh && !o.userData.outline && !o.userData.noOutline) meshes.push(o); });
   for (const o of meshes) {
@@ -250,6 +258,7 @@ export function addOutline(root, thick = 0.22, color = moonrise ? '#090b1d' : '#
 const toonByName = new Map();
 const inks = new Map();
 onStyleChange(() => {
+  SHARED.uSugar.value = sugar;
   SHARED.uAshen.value = ashen;
   SHARED.uMoonrise.value = moonrise;
   if (gradient) updateGradient();
@@ -432,6 +441,12 @@ function loadOne(f, bank = active) {
   if (p) return p;
   p = (async () => {
     try {
+      // Ashen Crown's armour is built into its geometry. Keep the bare
+      // rig ready so Cow Skin can remove it immediately, even mid-preview.
+      if (bank === crown && f === 'boss.glb') {
+        if (!standard.models.boss && !await loadOne(f, standard)) throw Error('Missing bare boss');
+        bank.models.bareBoss = standard.models.boss;
+      }
       const gltf = await loader.loadAsync(bank.path + f);
       const name = f.replace(/\.glb$/i, '');
       // (before the toon conversion, so the merge bakes each part's own glTF colour)

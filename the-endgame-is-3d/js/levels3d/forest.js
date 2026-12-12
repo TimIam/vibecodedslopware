@@ -1,3 +1,4 @@
+import { sugarSky } from '../sugar3d.js';
 import { ashSky } from '../ash3d.js';
 // The Endgame is 3D, Level 2: The Low Wood. A dim old wood that scrolls sideways: the forest floor with its two deer
 // trails (the 2D ground's own formula), sunlit glades wherever the rules left the trees out, the border wood that
@@ -24,6 +25,7 @@ const FLOOR = {
   storybook: ['#243a25', '#2d4729', '#37562f', '#436536', '#54482d', '#568238', '#557f3d', '#739c4a', '#75603f', '#8e7752', '#8a7140', '#a68a4c', '#6e5a34', '#b89c58', '#78a444'],
   moonrise: ['#0c172d', '#10213c', '#163451', '#1b5160', '#4b2438', '#296d6a', '#277278', '#479686', '#864335', '#c8793b', '#9a3334', '#f38744', '#9d5437', '#ffb552', '#57b297'],
   ashen: ['#10151e', '#212433', '#3c3945', '#65535a', '#522924', '#465052', '#555056', '#866453', '#693b2c', '#ca8661', '#932217', '#c94d28', '#6f3942', '#d99c52', '#9d7741'],
+  sugar: ['#407d76', '#40a88f', '#52c693', '#73d687', '#945f87', '#5bca92', '#47b797', '#91dd78', '#c5818e', '#f2aa9e', '#e79b7d', '#ffc180', '#c17e9b', '#ffda88', '#d2ef85'],
 };
 
 // the openness mask: one texel every CELL px over the map; r = px to the nearest trunk / OPEN_MAX
@@ -156,6 +158,7 @@ function bakeGlades(g, ctx) {
 // ---------------------------------------------------------------------------------------------- the module
 
 const lighting = {
+  sugar: sugarSky,
   ashen: { ...ashSky, fog: '#37303c' },
   storybook: {
     background: '#3f5f4c', fog: '#5f8a76', sky: ['#4f8a9a', '#7fb0a4', '#b9d2b0'],

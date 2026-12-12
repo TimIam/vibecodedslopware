@@ -1,4 +1,4 @@
-import { ashen } from './style3d.js';
+import { ashen, sugar } from './style3d.js';
 // The four stamps on the cover land on the original musical cues.
 // After the cover, alternate with the live attract fights and their raid chat.
 import { W, H } from '/the-endgame-is-me/js/world.js';
@@ -11,6 +11,7 @@ function artwork(path) {
   return img;
 }
 const night = [artwork('../moonrise.webp'), artwork('../crest.svg')];
+const candy = [artwork('../assets/sugar/cover.webp'), artwork('../assets/sugar/seal.svg')];
 const crown = [artwork('../assets/ashen/cover.webp'), artwork('../assets/ashen/seal.svg')];
 const ready = img => img.complete && img.naturalWidth > 0;
 const clamp = n => Math.max(0, Math.min(1, n));
@@ -36,7 +37,7 @@ const CHAT = [
 const CHAT_ROWS = 5;
 
 export function createTitle({ instant = false, onThud = () => {} } = {}) {
-  const [poster, crest] = ashen ? crown : night;
+  const [poster, crest] = sugar ? candy : ashen ? crown : night;
   const landed = { THE: instant, IS: instant, ENDGAME: instant, ME: instant };
   let order = shuffled(), next = 0, lines = [], chatT = 0;
   function shuffled() { return CHAT.map(l => [Math.random(), l]).sort((a, b) => a[0] - b[0]).map(p => p[1]); }
@@ -84,7 +85,7 @@ export function createTitle({ instant = false, onThud = () => {} } = {}) {
       // Keep the live game visible at the right of the menu between prints.
       if (cover < 1) {
         const shade = c.createLinearGradient(0, 0, W, 0);
-        const ink = ashen ? '#110d0f' : '#060e1d';
+        const ink = sugar ? '#b9eeff' : ashen ? '#110d0f' : '#060e1d';
         shade.addColorStop(0, ink+'fc'); shade.addColorStop(.33, ink+'db'); shade.addColorStop(.75, ink+'29');
         c.fillStyle = shade; c.fillRect(0, 0, W, H);
         drawChat(c, 1 - cover);

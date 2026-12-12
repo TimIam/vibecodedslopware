@@ -1,8 +1,9 @@
+import { sugarSky } from '../sugar3d.js';
 import { ashSky, shrineLight } from '../ash3d.js';
 // The Endgame is 3D, Level 1: The Clearing. The henge round the leash, the ring of trees and the forest beyond, the
 // gilded path, the fireflies and the camera that keeps the whole henge in frame.
 
-import { style, ashen, moonrise, onStyleChange } from '../style3d.js';
+import { style, sugar, ashen, moonrise, onStyleChange } from '../style3d.js';
 import * as THREE from 'three';
 import { hash } from '/the-endgame-is-me/js/art.js';
 import { W, H, LEASH } from '/the-endgame-is-me/js/world.js';
@@ -31,12 +32,12 @@ export function leashRing(m, leash, step) {
 // under each one
 let stoneOl = null, footM = null, footG = null;
 onStyleChange(() => {
-  if (stoneOl) stoneOl.color.set((moonrise || ashen) ? '#0a0c23' : '#2d3a2e');
+  if (stoneOl) stoneOl.color.set(sugar ? '#774597' : (moonrise || ashen) ? '#0a0c23' : '#2d3a2e');
   if (footM) footM.color.set(moonrise ? '#0a0b21' : '#24361f');
 });
 function stoneOutline() {
   if (stoneOl) return stoneOl;
-  stoneOl = new THREE.MeshBasicMaterial({ color: col((moonrise || ashen) ? '#0a0c23' : '#2d3a2e'), side: THREE.BackSide });
+  stoneOl = new THREE.MeshBasicMaterial({ color: col(sugar ? '#774597' : (moonrise || ashen) ? '#0a0c23' : '#2d3a2e'), side: THREE.BackSide });
   stoneOl.customProgramCacheKey = () => 'eg-stone-outline';
   stoneOl.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
 transformed += normalize(normal) * 0.14;`); };
@@ -108,6 +109,7 @@ function fitCamera(m, aspect, fov, out) {
 // ------------------------------------------------------------------------------------------------ the module
 
 const lighting = {
+  sugar: sugarSky,
   ashen: { ...ashSky, fog: '#543734' },
   storybook: { beyond: MEADOW_COLS.storybook[8] },
   moonrise: { beyond: MEADOW_COLS.moonrise[8], leaves: ['#ff6f32', '#b6292c', '#e99c44', '#592737', '#f64924'] },
@@ -167,6 +169,13 @@ export default {
       float onPath = 1.0 - smoothstep(w - 0.4, w + 0.6, d);
       float speck = smoothstep(0.55, 0.7, eg_noise(p * 0.8 + 3.0)) * (1.0 - smoothstep(w, w + 2.0, d));
       c = mix(c, uGC[4], speck * 0.6);
+      if (uSugar && uPath > .5) {
+        float band = (p.y - uA.y) / w;
+        vec3 stripe = band < -.61 ? vec3(1.,.26,.52) : band < -.2 ? vec3(1.,.58,.23) :
+          band < .2 ? vec3(1.,.92,.32) : band < .6 ? vec3(.12,.9,.73) : vec3(.47,.39,1.);
+        dirt = mix(dirt, stripe, .8);
+        dirt += .4 * smoothstep(.84,.99,d/w);
+      }
       c = mix(c, dirt, onPath);
       // A double line of gilt follows the worn lane. A second pair of
       // weathered incisions links the boundary stones exactly at the leash.
@@ -229,7 +238,7 @@ export default {
       group: 'henge', outline: stoneOutline(),
       material: src => {
         const mt = ctx.cloneMat(src), stone = /stone|lichen/.test(mt.name || '');
-        if (stone && mt.color) mt.color.lerp(col(ashen ? '#772d1c' : moonrise ? '#69b5bd' : '#e6dcc0'), 0.35);
+        if (stone && mt.color) mt.color.lerp(col(sugar ? '#f1bbff' : ashen ? '#772d1c' : moonrise ? '#69b5bd' : '#e6dcc0'), 0.35);
         mt.userData.henge0 = mt.emissive ? mt.emissive.clone().add(col(stone ? (moonrise ? '#123244' : '#2a2418') : '#000000')) : null;
         return mt;
       },
@@ -316,7 +325,7 @@ export default {
 
   // Fireflies above the standing stones. Use the existing additive batch.
   over(g, ctx) {
-    if ((!moonrise && !ashen) || !ctx.glow || g.map.plain || g.map.mode !== 'patrol') return;
+    if ((!moonrise && !ashen && !sugar) || !ctx.glow || g.map.plain || g.map.mode !== 'patrol') return;
     const t = ctx.clock;
     if (ashen) {
       for (const {x,y} of [g.map.A,g.map.B]) {
@@ -339,8 +348,8 @@ export default {
       if (pulse < .18) return;
       const offset = hash(i, 45) * 38 - 19 + Math.sin(t * .37 + phase) * 4;
       const h = 5 + 3 * Math.sin(t * .71 + phase) + hash(i, 29) * 7;
-      ctx.glow.add(x + nx * offset, h, y + ny * offset, '#ff9134', .27 * pulse, 5.5);
-      ctx.glow.add(x + nx * offset, h, y + ny * offset, '#ffe6a0', pulse, 1.7);
+      ctx.glow.add(x + nx * offset, h, y + ny * offset, sugar ? '#ff9aca' : '#ff9134', .27 * pulse, 5.5);
+      ctx.glow.add(x + nx * offset, h, y + ny * offset, sugar ? '#ffffff' : '#ffe6a0', pulse, 1.7);
     });
   },
 

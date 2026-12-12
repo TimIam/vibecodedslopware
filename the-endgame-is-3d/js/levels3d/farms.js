@@ -1,3 +1,4 @@
+import { sugarSky } from '../sugar3d.js';
 import { ashSky } from '../ash3d.js';
 // The Endgame is 3D, Level 3: The Farms. Eight small holdings strung along a rutted cart track: tilled fields of
 // wheat and cabbages, a timber barn and a round mud farmhouse in a trodden yard on every farm, haystacks, a pen with
@@ -29,6 +30,7 @@ const FARM_GREENS = {
   storybook: ['#547d2e', '#6c9840', '#86b354', '#b2cc5e', '#8a6a44', '#a88456', '#c4a06a', '#d8bb84', '#35543a', '#f4ecd2', '#f0dc6a', '#eeaac4'],
   moonrise: ['#121c3a', '#143f51', '#236e76', '#6b927a', '#692f36', '#964737', '#db8349', '#ffc55b', '#14203a', '#fff0a7', '#ffb25a', '#f6613f'],
   ashen: ['#2b2934', '#423c42', '#645959', '#82756a', '#382327', '#8e5334', '#ab8052', '#f8bb71', '#25212a', '#ffcda2', '#fb9134', '#c74229'],
+  sugar: ['#57b582', '#79cf78', '#9bdd7b', '#ccee86', '#e59aac', '#f7bfa2', '#ffd6ae', '#ffe8c9', '#64bb9e', '#ffffff', '#ffe850', '#ff80bc'],
 };
 // yard earth (dark, mid, pale); field soil (furrow, ridge, a third brown); stubble (wheat straw, cabbage leaf);
 // track (worn earth dark, light, rut); the far country
@@ -36,6 +38,7 @@ const FARM_EARTH = {
   storybook: ['#a88a5c', '#c2a676', '#d8c090', '#5f4229', '#8f6a44', '#7a583a', '#cdb060', '#5f8a3c', '#9c7e52', '#bea072', '#5e4630', '#6f9a58'],
   moonrise: ['#885042', '#bc7742', '#f2a852', '#321e30', '#6a3835', '#552937', '#d5833a', '#23645e', '#763331', '#c96c38', '#421e29', '#347068'],
   ashen: ['#683625', '#955839', '#b58c55', '#45252d', '#63332e', '#51252a', '#ad6537', '#573a36', '#582722', '#a54822', '#311d27', '#483231'],
+  sugar: ['#e5a390', '#f7b18e', '#ffdc96', '#a45876', '#c87e84', '#bb6c70', '#ffd357', '#79cc85', '#ef987e', '#ffc276', '#936090', '#89d98b'],
 };
 const PERIOD = 3.5;                 // furrows: one every 3.5 px, so a ridge runs under every crop row (rows are 7 apart)
 
@@ -292,6 +295,7 @@ function hutFace(p, g) {
 // ------------------------------------------------------------------------------------------------ the module
 
 const lighting = {
+  sugar: sugarSky,
   ashen: { ...ashSky, fog: '#733a25' },
   storybook: {
     background: '#dfe6d2', fog: '#e6e8cf', sky: ['#6fa8d6', '#a9cfe0', '#f1eed8'],

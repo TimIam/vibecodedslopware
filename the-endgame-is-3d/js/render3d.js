@@ -14,8 +14,9 @@
 // clip from the entity's state; asset agents can replace a hook (import { hooks } and assign) if their clips need it.
 
 import * as THREE from 'three';
+import { sugarSky } from './sugar3d.js';
 import { ashSky } from './ash3d.js';
-import { style as artStyle, moonrise, ashen } from './style3d.js';
+import { style as artStyle, moonrise, ashen, sugar } from './style3d.js';
 import { moonlight, daylight } from './woodcut.js';
 import { PAL, hash } from '/the-endgame-is-me/js/art.js';
 import { W, H, CLASS, zoneFace, beamEnd, destRock, pathNearest } from '/the-endgame-is-me/js/world.js';
@@ -475,7 +476,7 @@ function sway(mat, height = 2.6) {
 }
 function grassGeo() {
   const blades = [];
-  const c0 = col(ashen ? '#2d1d23' : moonrise ? '#112440' : '#3f6a2a'), c1 = col(ashen ? '#ac6846' : moonrise ? '#54aba3' : '#a7c957');
+  const c0 = col(sugar ? '#59bd89' : ashen ? '#2d1d23' : moonrise ? '#112440' : '#3f6a2a'), c1 = col(sugar ? '#e5fa8d' : ashen ? '#ac6846' : moonrise ? '#54aba3' : '#a7c957');
   for (let i = 0; i < 5; i++) {
     const a = i / 5 * TAU + 0.4, r = 0.35, h = 1.8 + (i % 3) * 0.5;
     const bx = Math.cos(a) * r, bz = Math.sin(a) * r, tx = bx + Math.cos(a) * 0.6, tz = bz + Math.sin(a) * 0.6;
@@ -828,7 +829,7 @@ export function createRenderer3D(canvas, opts = {}) {
   const GRASS_BUILT = quality === 'low' ? 0.5 : 1;
 
   const scene = new THREE.Scene();
-  const PALETTE0 = ashen ? ashSky : moonrise ? NIGHT : DAY;
+  const PALETTE0 = sugar ? sugarSky : ashen ? ashSky : moonrise ? NIGHT : DAY;
   scene.background = col(PALETTE0.background);
   scene.fog = new THREE.Fog(col(PALETTE0.fog), 380, 1500);
 
@@ -870,12 +871,12 @@ export function createRenderer3D(canvas, opts = {}) {
   function applyPalette(p) {
     if (palNow === p && lastStyle === artStyle) return;
     if (lastStyle !== artStyle) {
-      const cols = ashen ? ['#38282b','#3c2527','#472b26','#654039'] : moonrise ? nightHills : dayHills;
+      const cols = sugar ? ['#7db5de','#9698e7','#c19fe6','#80d7a1'] : ashen ? ['#38282b','#3c2527','#472b26','#654039'] : moonrise ? nightHills : dayHills;
       hills.children.forEach((hill, i) => hill.material.color.set(cols[(i * 3 + 1) % 4]));
       lastStyle = artStyle;
     }
     palNow = p;
-    const P = { ...(ashen ? ashSky : moonrise ? NIGHT : DAY), ...(p || {}) };
+    const P = { ...(sugar ? sugarSky : ashen ? ashSky : moonrise ? NIGHT : DAY), ...(p || {}) };
     scene.background.set(P.background); scene.fog.color.set(P.fog);
     const su = sky.material.uniforms; su.top.value.set(P.sky[0]); su.mid.value.set(P.sky[1]); su.hor.value.set(P.sky[2]);
     hemi.color.set(P.hemi[0]); hemi.groundColor.set(P.hemi[1]); hemi.intensity = P.hemi[2];
@@ -904,7 +905,7 @@ export function createRenderer3D(canvas, opts = {}) {
   const levelsG = new THREE.Group(); scene.add(levelsG);
   const levelCache = new Map(), mapIds = new WeakMap();
   let mapSeq = 0, useTick = 0;
-  const swayByStyle = { ashen: new Map(), moonrise: new Map(), storybook: new Map() };      // a model's material → its copy that bends in the wind
+  const swayByStyle = { sugar: new Map(), ashen: new Map(), moonrise: new Map(), storybook: new Map() };      // a model's material → its copy that bends in the wind
   const tuftGeo = {};
   let tuftMat = null;
   const levelKey = (m, L3) => {
@@ -978,7 +979,7 @@ export function createRenderer3D(canvas, opts = {}) {
     splitList(sorted.slice(0, h), tris, out); splitList(sorted.slice(h), tris, out);
     return out;
   }
-  const bakedByStyle = { ashen: new WeakMap(), moonrise: new WeakMap(), storybook: new WeakMap() }, bakedMats = new Map();
+  const bakedByStyle = { sugar: new WeakMap(), ashen: new WeakMap(), moonrise: new WeakMap(), storybook: new WeakMap() }, bakedMats = new Map();
   const _m4 = new THREE.Matrix4(), _n3 = new THREE.Matrix3(), _v3 = new THREE.Vector3();
   function bakedScenery(root) {
     const bakedOf = bakedByStyle[artStyle];
@@ -1121,7 +1122,7 @@ export function createRenderer3D(canvas, opts = {}) {
       let mat;
       if (spec?.isMaterial) mat = spec;
       else {
-        const P = { ...(ashen ? ashSky : moonrise ? NIGHT : DAY), ...(L3.palette || {}) };
+        const P = { ...(sugar ? sugarSky : ashen ? ashSky : moonrise ? NIGHT : DAY), ...(L3.palette || {}) };
         mat = toon({ color: col('#ffffff') });
         patchWorld(mat, {
           ground: true,

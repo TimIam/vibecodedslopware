@@ -1,3 +1,4 @@
+import { sugarSky } from '../sugar3d.js';
 import { ashSky } from '../ash3d.js';
 // The Endgame is 3D, Level 7: THE CASTLE. The 2D level (the-endgame-is-me/js/levels/castle.js) rebuilt from the same
 // state: the curtain wall and the keep as 220 blocks whose sides are chosen by the same edge rule as the 2D sprites,
@@ -349,16 +350,19 @@ const GRASS = {
   storybook: ['#476f2c', '#5d8a3c', '#77a85f', '#9cc057', '#806442', '#a07c52', '#bd9a66', '#d2b680', '#34503a', '#f1e6c4', '#efe09a', '#e9b9c4'],
   moonrise: ['#111932', '#183350', '#245669', '#43867e', '#773635', '#a7482f', '#d88a41', '#ffd772', '#131f34', '#ffd082', '#ffaf3a', '#f66736'],
   ashen: ['#2b2934', '#423c42', '#645959', '#82756a', '#382327', '#8e5334', '#ab8052', '#f8bb71', '#25212a', '#ffcda2', '#fb9134', '#c74229'],
+  sugar: ['#57b582', '#79cf78', '#9bdd7b', '#ccee86', '#e59aac', '#f7bfa2', '#ffd6ae', '#ffe8c9', '#64bb9e', '#ffffff', '#ffe850', '#ff80bc'],
 };
 const FLAGS = {
   storybook: ['#6f6a5e', '#9a9484', '#aea792', '#c2b9a0'],
   moonrise: ['#242239', '#475876', '#61708a', '#8995a3'],
   ashen: ['#322832', '#595357', '#7f756c', '#a9917a'],
+  sugar: ['#956eac', '#b599d6', '#d6b9e6', '#f6daef'],
 };      // mortar-dark, slabs dark → sunlit
 const COBBLE = {
   storybook: ['#5c564b', '#857d6c', '#9b917c', '#b1a68d'],
   moonrise: ['#1b182f', '#364260', '#465878', '#66758a'],
   ashen: ['#1d1921', '#403d48', '#594e58', '#796b67'],
+  sugar: ['#6d5898', '#997bc2', '#b49cdb', '#d1baef'],
 };
 const WATER = { shallow: '#5c9aa8', deep: '#2d6079', foam: '#e2f2ee' };
 
@@ -477,6 +481,7 @@ function grassy(x, y) {
 // ------------------------------------------------------------------------------------------------ the module
 
 const lighting = {
+  sugar: sugarSky,
   ashen: { ...ashSky, fog: '#642622' },
   storybook: {
     background: '#e9dfc9', fog: '#e6dcc4', sky: ['#6f9fcb', '#b4cfdc', '#f4e7c6'],

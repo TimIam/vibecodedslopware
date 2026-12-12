@@ -1,3 +1,4 @@
+import { sugarSky } from '../sugar3d.js';
 import { ashSky } from '../ash3d.js';
 // The Endgame is 3D, Level 5: The City Wall. The outskirts under a great round city: the wall along the north with the
 // city's roofs behind it, the moat, the muddy bank, the trodden town ground with its cobbled high street, the two paved
@@ -63,6 +64,7 @@ const WC = {
   storybook: ['#8d7852', '#a58f66', '#bda67a', '#6c6455', '#8c8677', '#b2ab98', '#625c50', '#d0c9b3', '#6b5033', '#98744a', '#65543a', '#2b4047', '#5d564a', '#cfb260', '#7fa3b0', '#dcc478'],
   moonrise: ['#593542', '#794648', '#a36854', '#39253a', '#445775', '#71809a', '#202038', '#9a99ae', '#471f2e', '#8b483a', '#4b2f37', '#13253c', '#2e2743', '#d76c31', '#538ea3', '#e4953b'],
   ashen: ['#4d3333', '#664846', '#934f39', '#412733', '#525361', '#6a6566', '#292932', '#857978', '#4a1d28', '#703837', '#3d2729', '#2d2533', '#4b2828', '#db4b1b', '#644655', '#f49b3f'],
+  sugar: ['#e39487', '#ffa893', '#ffda83', '#9270b4', '#b18fd4', '#e0caed', '#8d6db2', '#eccfed', '#984583', '#b46f96', '#784278', '#40527c', '#a16a96', '#fcb655', '#9edfff', '#ffe17b'],
 };
 
 const GROUND_HEAD = /* glsl */`
@@ -606,6 +608,7 @@ function hidesSomeone(p, g) {
 }
 
 const lighting = {
+  sugar: sugarSky,
   ashen: { ...ashSky, fog: '#4c3641' },
   storybook: {
     background: '#e8dcc0', fog: '#e4d6b6', sky: ['#78aad2', '#b4cfdc', '#f4e5c0'],

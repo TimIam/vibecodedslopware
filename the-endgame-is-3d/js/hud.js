@@ -1,4 +1,4 @@
-import { ashen } from './style3d.js';
+import { ashen, sugar } from './style3d.js';
 import * as crown from './ashenHud.js';
 // The 3D overlay uses the rules' 320 × 180 coordinate system at display resolution.
 import { PAL as original, textWidth, hash } from '/the-endgame-is-me/js/art.js';
@@ -25,12 +25,12 @@ function drawText(ctx, s, x, y, col, { shadow = true, alpha = 1, scale = 1, alig
   ctx.translate(x, y + 2.5 * scale);
   ctx.scale(scale / 4, scale / 4);
   ctx.globalAlpha = alpha;
-  ctx.font = serif || scale > 1 ? 'bold 25px Georgia, serif' : 'bold 21px "Segoe UI", sans-serif';
+  ctx.font = sugar ? '900 23px "Trebuchet MS", sans-serif' : serif || scale > 1 ? 'bold 25px Georgia, serif' : 'bold 21px "Segoe UI", sans-serif';
   ctx.textBaseline = 'middle';
   ctx.textAlign = align;
   const str = String(s).toUpperCase(), w = 16 * str.length;
   if (shadow) {
-    ctx.lineJoin = 'round'; ctx.lineWidth = 3.2; ctx.strokeStyle = PAL.ink;
+    ctx.lineJoin = 'round'; ctx.lineWidth = sugar ? 5 : 3.2; ctx.strokeStyle = sugar ? '#442063' : PAL.ink;
     ctx.strokeText(str, 0, 0, w);
   }
   const ink = PAL[col] || col || PAL.cream;
@@ -40,7 +40,10 @@ function drawText(ctx, s, x, y, col, { shadow = true, alpha = 1, scale = 1, alig
 }
 
 function backing(ctx, x, y, w, h, a = .62) {
-  ctx.fillStyle = PAL.ink; ctx.globalAlpha = a; ctx.fillRect(x, y, w, h); ctx.globalAlpha = 1;
+  ctx.fillStyle = sugar ? '#532576' : PAL.ink; ctx.globalAlpha = a;
+  if (sugar) { ctx.beginPath(); ctx.roundRect(x,y,w,h,4); ctx.fill(); }
+  else ctx.fillRect(x,y,w,h);
+  ctx.globalAlpha = 1;
 }
 
 function diamond(ctx, x, y, r, colour) {
@@ -70,6 +73,15 @@ const slot = new Path2D('M2 0H12L14 2V12L12 14H2L0 12V2Z');
 function drawSlot(ctx, x, y, k, ready, active) {
   if (ashen) return crown.ability(ctx, x, y, k, ready, active);
   ctx.save(); ctx.translate(x, y);
+  if (sugar) {
+    ctx.beginPath(); ctx.roundRect(0,0,14,14,5);
+    ctx.fillStyle = active ? '#ffda41' : !ready ? '#613985' : k === 'breath' ? '#ef397f' : k === 'roar' ? '#397bb8' : '#9950c9';
+    ctx.fill(); ctx.lineWidth = .72; ctx.strokeStyle = ready ? '#fff' : '#eaacf5'; ctx.stroke();
+    ctx.translate(2.5, 2.5); ctx.scale(9 / 24, 9 / 24);
+    ctx.fillStyle = active ? '#792461' : ready ? '#fff' : '#ebaee1';
+    ctx.fill(cuts.get(k) || cuts.get('empty'), 'evenodd');
+    ctx.restore(); return;
+  }
   ctx.fillStyle = active ? '#b33b23' : ready ? '#102333' : '#081223cf';
   ctx.fill(slot);
   ctx.strokeStyle = active ? PAL.cream : ready ? '#e6ab60' : PAL.rock1;
@@ -106,7 +118,7 @@ export function drawHud(ctx, g, view) {
   if (ashen) crown.frame(ctx);
   // A wash over the treetops anchors both readouts.
   const wash = ctx.createLinearGradient(0, 0, 0, 41);
-  wash.addColorStop(0, ashen ? '#0e080adc' : '#030a1ac9'); wash.addColorStop(1, '#030a1a00');
+  wash.addColorStop(0, sugar ? '#5922778a' : ashen ? '#0e080adc' : '#030a1ac9'); wash.addColorStop(1, '#030a1a00');
   ctx.fillStyle = wash; ctx.fillRect(0, 0, W, 41);
   // (the banner's backing goes down first: a long banner, LEVEL 5: THE UDDERLY SECRET LEVEL, reaches over the Hoard
   // line, and its backing must not grey that out; the banner's own text is still drawn last, as in 2D)
@@ -149,6 +161,24 @@ export function drawHud(ctx, g, view) {
   drawText(ctx, `HOARD ${fmt(g.points)}`, 4, 29, PAL.gold);
 
   if (ashen) crown.life(ctx, b, drawText);
+  else if (sugar) {
+    drawText(ctx, b.name, W - 4, 3, '#ffffff', { align:'right' });
+    const frac = Math.max(0, Math.min(1,b.hp/b.maxhp));
+    ctx.save(); ctx.translate(W-91,9);
+    ctx.beginPath(); ctx.roundRect(0,0,86,7,4);
+    ctx.fillStyle = '#581c64'; ctx.fill(); ctx.lineWidth = .8; ctx.strokeStyle = '#fff'; ctx.stroke();
+    ctx.save(); ctx.clip();
+    ctx.fillStyle = b.ward > 0 ? '#34aef0' : frac < .25 ? '#e83045' : '#ff438d';
+    ctx.fillRect(0,0,86*frac,7);
+    ctx.fillStyle = '#ffffff80'; ctx.fillRect(0,1,86*frac,1.6);
+    if (b.flash > 0) { ctx.fillStyle = 'white'; ctx.fillRect(86*frac-1,0,1,7); }
+    if (b.ward > 0) { ctx.fillStyle = '#8afff9'; ctx.fillRect(86,5,-86*b.ward/b.maxhp,2); }
+    ctx.restore();
+    ctx.beginPath(); ctx.moveTo(1,9); ctx.bezierCurveTo(-11,2,-3,-5,1,0); ctx.bezierCurveTo(5,-5,13,2,1,9);
+    ctx.fillStyle = '#f62178'; ctx.fill(); ctx.stroke(); ctx.restore();
+    drawText(ctx, Math.ceil(b.hp)+' / '+b.maxhp, W-4, 17, '#fff', {align:'right'});
+    if (b.ward > 0) drawText(ctx, 'WARD '+Math.ceil(b.ward), W-91, 17, '#8afff9');
+  }
   else {
     // the target frame, as the adventurers see it
     drawText(ctx, b.name, W - 4, 3, PAL.cream, { align: 'right', serif: true });
@@ -198,7 +228,7 @@ export function drawHud(ctx, g, view) {
   const n = 6, bs = 14, gap = 3, x0 = Math.round(W / 2 - (n * bs + (n - 1) * gap) / 2), y0 = 158;
   const rail = n * bs + (n - 1) * gap;
   if (!ashen) backing(ctx, x0 - 3, y0 - 2, rail + 6, 24, .75);
-  ctx.fillStyle = '#ba8f5d'; ctx.fillRect(x0 - 3, y0 - 2, rail + 6, .32);
+  ctx.fillStyle = sugar ? '#fff0fc' : '#ba8f5d'; ctx.fillRect(x0 - 3, y0 - 2, rail + 6, .32);
   for (const x of [x0 - 3, x0 + rail + 3]) diamond(ctx, x, y0 - 1.84, 1.34, PAL.gold);
   [...g.slots.slice(0, 5).map(k => k === 'roar' ? null : k), spaceKey(g)].forEach((k, i) => {
     const x = x0 + i * (bs + gap), key = i < 5 ? SLOT_KEYS[i] : KEY_HINT.space;

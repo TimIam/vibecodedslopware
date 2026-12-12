@@ -1,10 +1,12 @@
 // Build the Ashen Crown edition from the game's own rigged GLBs. Run with
-// node tools/forge.mjs. The source files and their animation clips stay intact.
+// node tools/forge.mjs, or add --sugar to build Sugarbell. The source files and their animation clips stay intact.
+import { candy, pony, garden } from './sugar.mjs';
 import fs from 'node:fs';
 import { Vector3 as V, Color, BufferGeometry, Float32BufferAttribute } from '../vendor/three/build/three.module.js';
 
 const base = new URL('../assets/', import.meta.url);
-const dest = new URL('ashen/', base);
+const sugar = process.argv.includes('--sugar');
+const dest = new URL(sugar ? 'sugar/' : 'ashen/', base);
 fs.mkdirSync(dest, { recursive: true });
 const pi = Math.PI, tau = 2 * pi, sides = [-1, 1];
 let seed, rig, model, piece, surfaces;
@@ -28,7 +30,17 @@ const metals = {
 const pigments = { warrior:'a32e26', paladin:'eaca92', priest:'e5ddc2', king:'ab1726',
   mage:'3689cb', rogue:'655487', warlock:'964bce', hunter:'438377', druid:'94994f', berserker:'ca5724' };
 function colour(role, old) {
-  let hex = metals[role];
+  if (sugar) {
+    if (candy[role]) return new Color('#'+candy[role]).toArray();
+    return new Color().fromArray(old || [1,1,1]).lerp(new Color('#ffddee'), .105).toArray();
+  }
+  const beast = {
+    plate:'383441', plate_light:'cc8845', shell:'3d3744', shell_seam:'d99336', cap_dot:'ffb85b',
+    stem:'bea57d', wing_bone:'d08646', beak:'c27730', beak_yellow:'ffbb54', talon:'f1ba73',
+    tentacle:'953c45', frill:'891a24', frill_stripe:'ffab31', club:'484451', sting:'ffab2e',
+    tail_tip:'ae4e26', spike:'db9851', muzzle:'e39a88', pupil:'130a0e', glint:'ffeaaf',
+  };
+  let hex = (model==='boss' && beast[role]) || metals[role];
   if (role === 'cloth_main' || role === 'cape') hex = pigments[model.slice(5)] || '8c2123';
   if (model === 'boss' && role === 'fur') hex = '433949';
   if (model === 'boss' && role === 'fur_spot') hex = 'ab4721';
@@ -44,6 +56,7 @@ function surface(name) {
 }
 function point(s, p, bone, brightness = 1) {
   s.p.push(...p);
+  if (sugar) brightness=.92+.08*brightness;
   s.c.push(brightness, brightness, brightness);
   if (rig.length) {
     const j = rig.indexOf(bone);
@@ -291,7 +304,7 @@ function buildMesh(source, materials, read) {
   surfaces=new Map();
   const env=model.startsWith('env'), boss=model==='boss';
   const replace=env ? /^(rock[AB]|stone_tall|stone_short|cairn|(oak|pine)_(far_)?\d+|(flowers|bush|grass_tuft)_\d+)$/.test(piece)
-    : boss && /^(head_0_snout|horns_0_bull|back_0_shag)$/.test(piece);
+    : boss && (sugar || /^(head_0_snout|horns_0_bull|back_0_shag)$/.test(piece));
   const hi=new V(-Infinity,-Infinity,-Infinity), lo=hi.clone().negate();
   const max=hi.clone(),min=lo.clone();
   for(const p of source.primitives){
@@ -313,7 +326,10 @@ function buildMesh(source, materials, read) {
       const t=(y-lo.y)/(size.y||1), head=joints && rig[joints[i*4]]==='head';
       const flute=Math.cos(6*Math.atan2(z,x));
       const bevel=1+flute*.035*(.6+t);
-      if(env) {
+      if(sugar){
+        if(env && /roof|thatch/.test(role)) y+=Math.max(0,t-.63)**2*size.y*1.33;
+        if(!env && head && rig.includes('chest')){ x*=1.1; z*=1.12; }
+      } else if(env) {
         if (/roof|thatch/.test(role)) {
           y+=Math.max(0,t-.64)**2*size.y*1.35;
           x*=1.02; z*=1.02;
@@ -339,10 +355,14 @@ function buildMesh(source, materials, read) {
         s.weights.push(...weights.subarray(i*4,i*4+4));
       }
       const wash=(.66+.34*t)*(.82+.18*rand());
-      for(let c=0;c<3;c++) s.c.push(wash*(col ? .31+.69*col[i*(col.length/(pos.length/3))+c] : 1));
+      for(let c=0;c<3;c++) s.c.push(sugar ? .86+.14*t : wash*(col ? .31+.69*col[i*(col.length/(pos.length/3))+c] : 1));
     }
   }
-  if(boss) forgeBeast();
+  if(sugar){
+    const kit={sweep,lump,pointy,surface,pillar,rand,point};
+    if(boss) pony(piece,kit);
+    else if(replace) garden(piece,size.x*.5,h,size.z*.5,kit);
+  } else if(boss) forgeBeast();
   else if(env) realm(size.x*.5,h,size.z*.5);
   else if (rig.length) regalia(h,Number.isFinite(max.x)?{min,max}:null);
   if (!surfaces.size) throw Error(piece);
@@ -427,7 +447,7 @@ function compile(file) {
       return {attributes,indices,material:material(s.name)};
     });
   }
-  doc.asset.generator='The Endgame is 3D / Ashen Crown';
+  doc.asset.generator='The Endgame is 3D / '+(sugar?'Sugarbell':'Ashen Crown');
   doc.buffers=[{byteLength:offset}];
   let json=Buffer.from(JSON.stringify(doc));
   json=Buffer.concat([json,Buffer.alloc((-json.length)&3,32)]);
@@ -439,4 +459,4 @@ function compile(file) {
 
 const files=JSON.parse(fs.readFileSync(new URL('manifest.json',base)));
 const count=files.reduce((total,file)=>total+compile(file),0);
-console.log('Ashen Crown:',files.length,'GLBs,',count,'triangles across all parts and variations.');
+console.log(sugar?'Sugarbell:':'Ashen Crown:',files.length,'GLBs,',count,'triangles across all parts and variations.');

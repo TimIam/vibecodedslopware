@@ -1,3 +1,4 @@
+import { sugarSky } from '../sugar3d.js';
 import { ashSky } from '../ash3d.js';
 // The Endgame is 3D, Level 4: The Villages. A dirt road through five crossroads villages: cobbled squares with a
 // well, thatched cottages, an inn, market stalls, cabbage gardens, carts and loose horses that bolt, villagers who
@@ -35,11 +36,13 @@ const YARD_COLS = {
   storybook: ['#b39466', '#d6bd8c', '#8c7250', '#b9b070', '#8a8272', '#6e675a', '#6a4c2e', '#4a3420', '#d3b458', '#a5a08e', '#a98f5e', '#567a36'],
   moonrise: ['#9f5441', '#d3924f', '#60353d', '#937451', '#525270', '#31314b', '#5a323f', '#281d35', '#e99349', '#696483', '#a05845', '#235966'],
   ashen: ['#a7522e', '#a2714b', '#563738', '#7c5a45', '#5a4a4d', '#352c37', '#663334', '#271d24', '#e67633', '#584650', '#784543', '#393037'],
+  sugar: ['#f4a599', '#ffd7a1', '#cd8a9c', '#badd80', '#d3b4dc', '#9277c4', '#994e78', '#703d70', '#ffda5b', '#e1badf', '#f3978c', '#76cd8b'],
 };
 const VILLAGE_COLS = {
   storybook: ['#4d742f', '#66903f', '#82b062', '#aec95a', '#8a6a44', '#a88456', '#c4a06a', '#d8bb84', '#3f6638', '#efe2bc', '#ece3a6', '#eab6be'],
   moonrise: ['#111d36', '#173b54', '#265e76', '#459384', '#642c37', '#9c523b', '#db893d', '#ffc567', '#111f32', '#ffe299', '#ffb44e', '#ff5939'],
   ashen: ['#2b2934', '#423c42', '#645959', '#82756a', '#382327', '#8e5334', '#ab8052', '#f8bb71', '#25212a', '#ffcda2', '#fb9134', '#c74229'],
+  sugar: ['#57b582', '#79cf78', '#9bdd7b', '#ccee86', '#e59aac', '#f7bfa2', '#ffd6ae', '#ffe8c9', '#64bb9e', '#ffffff', '#ffe850', '#ff80bc'],
 };
 
 // how near a point is to a road (negative: on it). The main road is 13 wide, a lane 11.
@@ -373,6 +376,7 @@ function roofFire(g, ctx, t) {
 // ------------------------------------------------------------------------------------------------ the module
 
 const lighting = {
+  sugar: sugarSky,
   ashen: { ...ashSky, fog: '#673325' },
   storybook: {
     background: '#dbe6dc', fog: '#e2e8d2', sky: ['#6ea8d8', '#a8cde0', '#f3ecd2'],

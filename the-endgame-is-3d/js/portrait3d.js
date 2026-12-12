@@ -382,7 +382,7 @@ function draw(S, n, turn) {
   const out = document.createElement('canvas');
   out.width = out.height = n;
   const c2 = out.getContext('2d');
-  c2.fillStyle = artStyle === 'ashen' ? '#473135' : moonrise ? '#20435b' : PAL.grass1; c2.fillRect(0, 0, n, n);
+  c2.fillStyle = artStyle === 'sugar' ? '#ace982' : artStyle === 'ashen' ? '#473135' : moonrise ? '#20435b' : PAL.grass1; c2.fillRect(0, 0, n, n);
   c2.drawImage(S.canvas, 0, 0, n, n);
   return out;
 }

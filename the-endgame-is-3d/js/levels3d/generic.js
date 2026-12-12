@@ -1,3 +1,4 @@
+import { sugarSky } from '../sugar3d.js';
 import { ashSky } from '../ash3d.js';
 import { style } from '../style3d.js';
 // The Endgame is 3D: the level module used for any level that has none of its own yet. A moonlit meadow the size
@@ -10,6 +11,7 @@ export const MEADOW_COLS = {
   storybook: ['#4f772d', '#66903f', '#7fb069', '#a7c957', '#8a6a44', '#a88456', '#c4a06a', '#d8bb84', '#2d4a3e', '#efe2bc', '#ece3a6', '#eab6be'],
   moonrise: ['#101a37', '#16314b', '#246074', '#448984', '#582634', '#9a4934', '#da833f', '#ffc566', '#111c31', '#ffcb72', '#ffe8ab', '#ff5935'],
   ashen: ['#2b2934', '#423c42', '#645959', '#82756a', '#382327', '#8e5334', '#ab8052', '#f8bb71', '#25212a', '#ffcda2', '#fb9134', '#c74229'],
+  sugar: ['#57b582', '#79cf78', '#9bdd7b', '#ccee86', '#e59aac', '#f7bfa2', '#ffd6ae', '#ffe8c9', '#64bb9e', '#ffffff', '#ffe850', '#ff80bc'],
 };
 
 // GLSL for a ground `color` block: paints the meadow into `c` at world position `p` (needs uniform vec3 uGC[12] and
@@ -36,6 +38,7 @@ export const MEADOW_GLSL = /* glsl */`
   }`;
 
 const lighting = {
+  sugar: sugarSky,
   ashen: { ...ashSky, fog: '#543734' },
   storybook: { beyond: MEADOW_COLS.storybook[8] },
   moonrise: { beyond: MEADOW_COLS.moonrise[8] },

@@ -627,6 +627,33 @@ html,body,#soundGate {background:#0d0b0d;color:#edddc8}
 .card .slot .ico.ashenIcon {width:20px;height:20px}
 #navCursor {border-color:#d8a161}
 </style>
+<style id="sugarCss" media="not all">
+body {background:#281943}
+.cover {background-image:url(./assets/sugar/cover.webp)}
+#soundGate p,#menuHint,.titleSide .note,#best {color:#482369;font-family:"Trebuchet MS",sans-serif;font-weight:bold;text-shadow:0 .07em .1em white}
+.mi,#soundGo {color:#53216f;text-shadow:0 .05em white;font-family:"Trebuchet MS",sans-serif;font-weight:900;letter-spacing:.065em}
+.mi::before,#soundGo::before {inset:4% 3%;opacity:1;clip-path:none;border-radius:3em;background:linear-gradient(#fff,#fbeaff);border:.085em solid #a752c3;box-shadow:0 .09em #9839ad,inset 0 0 0 .08em white}
+.mi:focus::before,#soundGo::before {background:linear-gradient(#ff589e,#d81374);border-color:#fff;box-shadow:0 .1em #ab2670,0 0 0 .11em #f44293}
+#titleStyle {color:#53216f}
+#titleStyle:focus,.mi:focus,#soundGo {color:white;text-shadow:0 .07em #982078}
+.mi::after,#soundGo::after {clip-path:none;content:'✦';width:auto;height:auto;left:10%;top:23%;background:none;color:#fff393}
+.mi:disabled {color:#966d9f;opacity:.82}
+.overlay {background:linear-gradient(#3f137377,#b94b99aa)}
+.card {font-family:"Trebuchet MS",sans-serif;background:linear-gradient(150deg,#60338b,#3c235b);border:3px solid #fff;border-radius:22px;box-shadow:0 0 0 4px #ee8ed3,0 12px 50px #48105599;scrollbar-color:#ee8ed3 #351b56}
+.card h1,.card h2,.card h3 {font-family:"Trebuchet MS",sans-serif;letter-spacing:.06em;color:#fff3af!important;text-shadow:0 2px #ac328a}
+.card h2::before,.card h2::after {color:#ff86c8;content:'✦'}
+.card button,.card .quiet,.card select,.card kbd {background:linear-gradient(#8454ba,#673198);color:white;border:1px solid #ffb9e2;box-shadow:0 2px #311c54;border-radius:15px;font-family:"Trebuchet MS",sans-serif}
+.card button:enabled:hover,.card button:focus-visible,.card button.on,.card button.sel,.card #resume,.card .tabs button[aria-selected=true] {background:linear-gradient(#fe549e,#c1197a);color:white;border-color:white}
+.card .note,.card .hint,.card .desc,.card .how,.card .dim,.card .lbl small,.card dl,.card p,.card .radio,.card .chk {color:#f4e6ff}
+.card .detail,.card .row,.card .slot,.card .setRow,.card .bind,.card .info,.card .look,.card .ctlMode {border-color:#9461bf;background-color:#341e54;border-radius:10px}
+.card .radio input,.card .chk input {background:#35194a;box-shadow:0 0 0 2px #dda2fa}
+.card .radio input:checked,.card .chk input:checked {background:#7ffbe0;box-shadow:0 0 0 2px #7ffbe0,inset 0 0 0 2px #452262}
+.card .radio input:checked+span,.card .nameRow label,.card fieldset.part legend {color:#96ffe5;font-weight:bold}
+#preview3d {background:radial-gradient(ellipse at 50% 85%,#b6f7ae 0 14%,#dcf8fc 16%,#88daff 64%,#d7b1ff);border-radius:16px;box-shadow:0 0 0 2px #ffc3e8}
+#furSwatch:has(+ #furNatural.on) {background:#ffad79!important}
+#furPick,.card .pickList,.card input[type=text] {background:#361e59;color:#fff1fa;border-radius:8px}
+#navCursor {border-color:#fff281}
+</style>
 <script src="/splash.js" data-manual></script>
 <script type="importmap">
 { "imports": {

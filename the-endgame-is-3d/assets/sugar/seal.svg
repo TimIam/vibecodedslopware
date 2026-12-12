@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="540" viewBox="0 0 600 270">
+ <defs>
+  <linearGradient id="ruby" x2="0" y2="1">
+   <stop stop-color="#ffb9db"/><stop offset=".45" stop-color="#ff5caf"/><stop offset=".5" stop-color="#ff3889"/><stop offset="1" stop-color="#e72999"/>
+  </linearGradient>
+  <linearGradient id="sky" x2="0" y2="1">
+   <stop stop-color="#9bffe6"/><stop offset=".45" stop-color="#5ff5e7"/><stop offset=".5" stop-color="#00d3ed"/><stop offset="1" stop-color="#4bb3ff"/>
+  </linearGradient>
+  <path id="spark" d="M0-20Q2-2 15 0Q2 1 0 20Q-2 2-15 0Q-3-1 0-20Z" fill="#fff591" stroke="#f38733" stroke-width="2"/>
+  <g id="type" font-family="Arial Rounded MT Bold,Arial Black,Arial,sans-serif" font-weight="1000" text-anchor="middle">
+   <text x="298" y="40" font-size="44" textLength="121" lengthAdjust="spacingAndGlyphs">THE</text>
+   <text x="298" y="147" font-size="112" textLength="564" lengthAdjust="spacingAndGlyphs">ENDGAME</text>
+   <text x="212" y="243" font-size="71" textLength="76" lengthAdjust="spacingAndGlyphs">IS</text>
+   <text x="341" y="251" font-size="85" textLength="115" lengthAdjust="spacingAndGlyphs" fill="url(#sky)">3D</text>
+  </g>
+ </defs>
+ <path d="M125 119Q160 224 314 201T470 119" fill="none" stroke="#fff" stroke-width="32"/>
+ <path d="M125 119Q160 222 314 199T470 119" fill="none" stroke="#ff7eb1" stroke-width="21"/>
+ <path d="M135 119Q170 218 314 195T460 119" fill="none" stroke="#fff189" stroke-width="13"/>
+ <path d="M135 119Q170 212 314 189T460 119" fill="none" stroke="#83edce" stroke-width="8"/>
+ <g stroke-linejoin="round">
+  <use xlink:href="#type" stroke="#fff" stroke-width="23" y="3"/>
+  <use xlink:href="#type" stroke="#7b318f" stroke-width="16" y="4"/>
+  <use xlink:href="#type" stroke="#592376" stroke-width="14"/>
+  <use xlink:href="#type" stroke="white" stroke-width="6"/>
+  <use xlink:href="#type" stroke="url(#ruby)" stroke-width="2" fill="url(#ruby)"/>
+ </g>
+ <use xlink:href="#spark" x="207" y="30"/><use xlink:href="#spark" x="392" y="30"/>
+ <use xlink:href="#spark" x="135" y="213"/><use xlink:href="#spark" x="450" y="219"/>
+</svg>

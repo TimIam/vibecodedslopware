@@ -7,7 +7,7 @@
 //   PORT=3155 node tools/dev.mjs                          (from the worktree root, in another terminal)
 //   node the-endgame-is-3d/tools/looks.mjs --out <dir> [--port 3155] [--only slots,random,acts,rider,portrait,timing,play]
 //        [--look head=2,horns=1,cow=1,fur=#7a3b2e]   the look the acts sheet wears besides the default
-//        [--seed 7]                                  the random combinations
+//        [--seed 7] [--style sugar]                  random combinations and graphics style
 //        [--pick tail,leap]                          acts: only the moments whose name holds one of these, drawn large
 //        [--eval file.js]                            run a snippet in the page (L = the helpers, B = __bh3), print its result
 //
@@ -23,6 +23,7 @@ import path from 'node:path';
 const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf('--' + k); return i < 0 ? d : (args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : true); };
 const port = opt('port', process.env.PORT || 3155);
+const style = opt('style', 'ashen');
 const out = opt('out', '.');
 const only = opt('only', null)?.split(',');
 const seed = Number(opt('seed', 7));
@@ -40,8 +41,9 @@ try {
   const page = await (await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 })).newPage();
   page.on('pageerror', e => errors.push(String(e.message || e).slice(0, 400)));
   page.on('console', m => { if (/GPU stall/.test(m.text())) return; if (m.type() === 'error') errors.push('error: ' + m.text().slice(0, 300)); else if (m.type() === 'warning') warnings.add(m.text().slice(0, 200)); });
-  await page.goto(`http://localhost:${port}/the-endgame-is-3d/`, { waitUntil: 'load', timeout: 60000 });
+  await page.goto(`http://localhost:${port}/the-endgame-is-3d/?graphics=${encodeURIComponent(style)}`, { waitUntil: 'load', timeout: 60000 });
   await page.waitForFunction(() => window.__bh3?.booted, null, { timeout: 30000 });
+  if (await page.locator('html').getAttribute('data-style') !== style) throw Error('Unknown style ' + style);
   await page.evaluate(() => window.__bh3.assetsReady);
   await page.exposeFunction('__save', (name, url) => { fs.writeFileSync(path.join(out, name + '.png'), Buffer.from(url.split(',')[1], 'base64')); });
 
@@ -54,6 +56,17 @@ try {
     const L = window.L = { B, Wd, T, DEF, mixed, LOOKS: Wd.LOOKS };
     L.g = () => B.g;
     L.look = l => { B.g.look = { ...DEF, marker: 0, ...l }; };
+    // A cow must be a spotted, unarmoured model on every toggle.
+    if (document.documentElement.dataset.style === 'ashen') {
+      for (const cow of [true, false, true, false]) {
+        L.look({ cow }); B.shot();
+        const roles = new Set();
+        B.R.bossView().root.traverse(o => { if (o.isSkinnedMesh) roles.add(o.material.userData.role); });
+        if (roles.has('blackiron') === cow || (cow && (!roles.has('fur_spot') || roles.has('slag')))) {
+          throw Error('Unexpected armour for Cow Skin = ' + cow);
+        }
+      }
+    }
     // the boss back at the middle of the field, at rest, facing `face`
     L.fresh = (face = 0) => {
       const g = B.g, b = g.boss;

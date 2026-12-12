@@ -4,6 +4,7 @@ const options = {
   pixel: ['Classic', '2D pixel art'],
   storybook: ['Storybook', '3D daylight'],
   moonrise: ['Moonrise', '3D woodcut'],
+  sugar: ['Sugarbell', '3D pony cartoon'],
   ashen: ['Ashen Crown', '3D dark fantasy'],
 };
 const images = '/the-endgame-is-me/graphics/';
@@ -45,7 +46,7 @@ export function createGraphics({ current, apply, saveNow }, audio) {
     paused = fromPause;
     const selected = current();
     for (const el of choices) el.setAttribute('aria-pressed', String(el.dataset.graphics === selected));
-    status.textContent = paused ? 'Switch graphics and stay paused.' : 'All four looks share your save.';
+    status.textContent = paused ? 'Switch graphics and stay paused.' : 'All five looks share your save.';
     dialog.showModal();
     choices.find(el => el.dataset.graphics === selected).focus({ preventScroll: true });
   }

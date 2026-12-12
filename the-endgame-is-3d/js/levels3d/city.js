@@ -1,3 +1,4 @@
+import { sugarSky } from '../sugar3d.js';
 import { ashSky } from '../ash3d.js';
 // The Endgame is 3D, Level 6: INSIDE THE WALLS (`city`). A tall walled town in moonlight, with
 // cobbled streets cut into bands by six sunken canals, a market square under the castle's outer wall at the north
@@ -270,6 +271,7 @@ const GROUND_COLS = {
   storybook: ['#857c6d', '#958b79', '#a69b86', '#5e574b', '#a2987f', '#bcb096', '#4d453a', '#b9b19b', '#615a50', '#e2bd86', '#a98a5c', '#7f8f56'],
   moonrise: ['#384363', '#425479', '#546786', '#222139', '#665e77', '#877b86', '#201b32', '#959cb2', '#261e36', '#b5715c', '#995441', '#226168'],
   ashen: ['#3b363f', '#514d53', '#645459', '#211d28', '#5d5051', '#947c72', '#271d27', '#9c8e84', '#301e2d', '#a97c5a', '#a04d41', '#45303d'],
+  sugar: ['#b58fd2', '#c3a7dc', '#e3c5df', '#845aab', '#cba1db', '#eac4ed', '#735397', '#e4c8e8', '#925c87', '#ffce92', '#f9af99', '#8ed277'],
 };
 
 const GROUND_HEAD = /* glsl */`
@@ -480,6 +482,7 @@ function grass(m, ctx) {
 // ------------------------------------------------------------------------------------------------ the module
 
 const lighting = {
+  sugar: sugarSky,
   ashen: { ...ashSky, fog: '#5c3f39' },
   storybook: {
     background: '#e6d3bd', fog: '#e9d6c0', sky: ['#6f95c8', '#bfc9dc', '#f6dcb8'],

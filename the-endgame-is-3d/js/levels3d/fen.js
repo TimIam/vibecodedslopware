@@ -388,18 +388,23 @@ const LAND = {
   storybook: ['#232c1a', '#33421f', '#465a28', '#5f7634'],
   moonrise: ['#13122a', '#262644', '#37455c', '#667c6d'],
   ashen: ['#211926', '#41283a', '#653142', '#935748'],
+  sugar: ['#464179', '#555591', '#6974a6', '#8b98bd'],
 };       // peat-dark moss up to pale sedge
 const WATER = {
   storybook: ['#0c2831', '#143c47', '#1f5560', '#33777c'],
   moonrise: ['#091635', '#112952', '#125769', '#278f86'],
   ashen: ['#140f21', '#351d38', '#7b2230', '#c04729'],
+  sugar: ['#27225f', '#483179', '#7161b8', '#3fbfce'],
 };      // deep to shallow
 const N_WISP = 40;
 
 export default {
   id: 'fen',
   assets: ['env_fen.glb', 'critter_fen_steer.glb', 'critter_fen_mino.glb'],
-  palette: {
+  get palette() { return style === 'sugar' ? {
+    background:'#312456', fog:'#543d83', sky:['#212555','#653d95','#ff8fbc'], hills:false, clouds:false, cloudShadows:0,
+    hemi:['#ddd7ff','#9886d1',1.37], sun:['#fadaff',2.1], fill:['#77c1fd',.73], beyond:'#382751',
+  } : {
     // night: a cold moon for a sun, almost no sky; the boss stands in a pool of light, everything else sinks into
     // the dark (the sheet in darkMesh). No hills, no clouds: none could be seen
     background: DARK, fog: '#060b14', sky: ['#02040a', '#050912', '#0a1320'],
@@ -408,7 +413,7 @@ export default {
     // effects: wet peat and marsh water (fx3d's own fen set is kept for what is left out here)
     dust: ['#3a3426', '#5c5a40', '#8a8c6c'], foot: '#8fa894', clod: '#3a2a1a', crack: ['#1c1a12', '#3a3424'],
     leaves: ['#5a7a3a', '#7a8a4a', '#3d5f2a', '#86a548', '#9aa86a'],
-  },
+  }; },
   // (world3d draws the craters' mud rims from crater_1/2; the pools that seep in are drawn here)
 
   cacheKey(m) { return m.marsh ? `fen|${m.seed}|${fields(m).sum}` : undefined; },

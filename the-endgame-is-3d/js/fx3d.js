@@ -24,10 +24,19 @@
 
 import { PAL, hash, coatRamp, drawText } from '/the-endgame-is-me/js/art.js';
 import { LEASH, zoneFace, beamEnd, destRock, pathNearest, pathDist, BALL, SCENE, WARD_MAX } from '/the-endgame-is-me/js/world.js';
+import { style as artStyle } from './style3d.js';
 import { models } from './assets3d.js';
 import { view3d } from './hud.js';
 import { level3dFor } from './levels3d/index.js';
 
+// Marker families and loose fur follow the selected edition. A custom
+// coat or the spotted skin still supplies its own colours.
+const accents = {
+  sugar: { light:'#ff59ad', halo:'#80f3ed', arrow:'#ef2a91', wood:'#995998', fur:['#eb8567','#ffbc8e'] },
+  moonrise: { light:'#ff9e53', halo:'#2fcccc', arrow:'#4bded9', wood:'#774557', fur:['#db4521','#ff813e'] },
+  ashen: { light:'#ff8e21', halo:'#d23417', arrow:'#f55020', wood:'#54312c', fur:['#302531','#674c52'] },
+  storybook: { light:PAL.gold, halo:PAL.purple, arrow:'#3a7bff', wood:PAL.horse },
+};
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const sat = v => v < 0 ? 0 : v > 1 ? 1 : v;
@@ -742,6 +751,7 @@ export function createFx(scene, helpers) {
 
   // the two markers that are things, not lights: the victim on a cross (3) and the disco ball (4). Built on first use.
   const mkMat = hex => helpers.toon ? helpers.toon({ color: C(hex).clone() }) : new THREE.MeshLambertMaterial({ color: C(hex).clone() });
+  const accent = accents[artStyle], classic = artStyle === 'storybook';
   let crossV = null, discoV = null, arrowV = null;
   function arrowModel() {
     if (arrowV) return arrowV;
@@ -749,7 +759,7 @@ export function createFx(scene, helpers) {
     const flat = hex => new THREE.MeshBasicMaterial({ color: C(hex).clone(), side: THREE.DoubleSide });
     const tri = (w, h, hex, y, z) => { const sh = new THREE.Shape(); sh.moveTo(-w / 2, 0); sh.lineTo(w / 2, 0); sh.lineTo(0, -h); sh.closePath(); const m = new THREE.Mesh(new THREE.ShapeGeometry(sh), flat(hex)); m.position.set(0, y, z); g3.add(m); };
     // (2D: 7 px wide and 4 tall, point down, a white rim round a blue fill, an ink bar 9 wide over it; a fifth bigger here)
-    tri(8.6, 5.2, '#ffffff', 0, 0); tri(5.4, 3.1, '#3a7bff', -0.95, 0.06);
+    tri(8.6, 5.2, '#ffffff', 0, 0); tri(5.4, 3.1, accent.arrow, -0.95, 0.06);
     const bar = new THREE.Mesh(new THREE.PlaneGeometry(10.8, 1.2), flat(PAL.ink)); bar.position.set(0, 0.6, 0.03); g3.add(bar);
     g3.renderOrder = 9;
     root.add(g3);
@@ -760,8 +770,8 @@ export function createFx(scene, helpers) {
     const g3 = new THREE.Group();
     const box = (w, h, d, hex, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mkMat(hex)); m.position.set(x, y, z); m.castShadow = true; g3.add(m); return m; };
     // (2D: a cross 15 tall and 9 wide whose top is 22 px above the rock; the figure is a head, white rags, two hands, a foot)
-    box(1.3, 16, 1.3, PAL.horse, 0, 14, 0);                       // the post, footed in the rock
-    box(9.6, 1.3, 1.3, PAL.horse, 0, 18.4, 0);                    // the bar
+    box(1.3, 16, 1.3, accent.wood, 0, 14, 0);                       // the post, footed in the rock
+    box(9.6, 1.3, 1.3, accent.wood, 0, 18.4, 0);                    // the bar
     box(1.6, 1.0, 1.6, '#3a281b', 0, 22.3, 0);                    // a cap
     const body = new THREE.Group(); body.position.set(0, 18.4, 0.9); g3.add(body);
     const part = (geo, hex, x, y, z) => { const m = new THREE.Mesh(geo, mkMat(hex)); m.position.set(x, y, z); m.castShadow = true; body.add(m); return m; };
@@ -1138,7 +1148,8 @@ export function createFx(scene, helpers) {
   const SPIT = '#9ae03a';   // world.js SPIT_COL
   function doParts(g, T) {
     const b = g.boss, coat = coatRamp(g.look || {});
-    const furC = C(coat[2] || PAL.fur), furL = C(coat[3] || PAL.fur);
+    const fur = !g.look?.cow && !g.look?.fur && accent.fur;
+    const furC = C(fur ? fur[0] : coat[2] || PAL.fur), furL = C(fur ? fur[1] : coat[3] || PAL.fur);
     const m = b.act?.kind === 'breath' ? helpers.mouth(g) : null;
     const scn = g.scene ? (g.scene.kind === 'cow' ? '#3a5aff' : '#b04aff') : null;
     for (const p of g.parts) {
@@ -1365,17 +1376,17 @@ export function createFx(scene, helpers) {
       NORM.add(x, hy, y, C('#14100c'), 0.42, 22, SOFT);
       for (let i = 0; i < 28; i++) {
         const a = T * (2.4 - (i % 3) * 0.4) + i * 0.7, rr = 5.5 + (i % 3) * 1.4;
-        if (Math.sin(a) < 0) ADD.add(x + Math.cos(a) * rr, hy + Math.sin(a) * rr * 0.18, y + Math.sin(a) * rr, i % 4 === 0 ? C('#ffffff') : i % 2 ? C(PAL.orange) : C(PAL.purple), 1, 1.3, i % 4 === 0 ? STAR : DOT, a);
+        if (Math.sin(a) < 0) ADD.add(x + Math.cos(a) * rr, hy + Math.sin(a) * rr * 0.18, y + Math.sin(a) * rr, i % 4 === 0 ? C('#ffffff') : i % 2 ? C(PAL.orange) : C(accent.halo), 1, 1.3, i % 4 === 0 ? STAR : DOT, a);
       }
       NORM.add(x, hy, y, C('#000000'), 1, 6.6, DOT);
       NORM.add(x, hy, y, C('#000000'), 1, 5.2, DOT);
-      ADD.add(x, hy, y, C(PAL.purple), 0.6, 10.5, RING);
+      ADD.add(x, hy, y, C(accent.halo), 0.6, 10.5, RING);
       for (let i = 0; i < 28; i++) {
         const a = T * (2.4 - (i % 3) * 0.4) + i * 0.7, rr = 5.5 + (i % 3) * 1.4;
-        if (Math.sin(a) >= 0) ADD.add(x + Math.cos(a) * rr, hy + Math.sin(a) * rr * 0.18, y + Math.sin(a) * rr, i % 4 === 0 ? C('#ffffff') : i % 2 ? C(PAL.orange) : C(PAL.purple), 1, 1.3, i % 4 === 0 ? STAR : DOT, a);
+        if (Math.sin(a) >= 0) ADD.add(x + Math.cos(a) * rr, hy + Math.sin(a) * rr * 0.18, y + Math.sin(a) * rr, i % 4 === 0 ? C('#ffffff') : i % 2 ? C(PAL.orange) : C(accent.halo), 1, 1.3, i % 4 === 0 ? STAR : DOT, a);
       }
       // motes off the rock, pulled up into it
-      for (let i = 0; i < 5; i++) { const q = fract(T * 0.6 + i / 5), a = i * 2.4; ADD.add(x + Math.cos(a) * 5 * (1 - q), 4 + q * (hy - 5), y + Math.sin(a) * 5 * (1 - q), C(PAL.purple), Math.sin(q * Math.PI) * 0.7, 0.8, DOT); }
+      for (let i = 0; i < 5; i++) { const q = fract(T * 0.6 + i / 5), a = i * 2.4; ADD.add(x + Math.cos(a) * 5 * (1 - q), 4 + q * (hy - 5), y + Math.sin(a) * 5 * (1 - q), C(accent.halo), Math.sin(q * Math.PI) * 0.7, 0.8, DOT); }
       return;
     }
     if (style === 2) {
@@ -1383,8 +1394,8 @@ export function createFx(scene, helpers) {
       // 16 px up, and hud.js writes the distance left along the path over it (view3d.markerLabel)
       const by = 19 + Math.sin(T * 4) * 1.5, v = arrowModel();
       v.root.visible = true; v.root.position.set(x, by, y); v.root.quaternion.copy(camera.quaternion);
-      ADD.add(x, by - 2, y, C('#3a7bff'), 0.3, 13, SOFT);
-      DECA.add(x, y, 9, D_RING, 2, 0.3 + 0.15 * Math.sin(T * 4), 6.5, 1, 0, 0, C('#3a7bff'), C('#3a7bff'));
+      ADD.add(x, by - 2, y, C(accent.arrow), 0.3, 13, SOFT);
+      DECA.add(x, y, 9, D_RING, 2, 0.3 + 0.15 * Math.sin(T * 4), 6.5, 1, 0, 0, C(accent.arrow), C(accent.arrow));
       const b = g.boss, here = pathNearest(m, b.x, b.y), left = Math.max(0, Math.round(R === m.B ? m.len - here.s : here.s));
       view3d.markerLabel = { x, y, s: left < 20 ? 'ARRIVE' : `${left} M` };
       return;
@@ -1400,14 +1411,14 @@ export function createFx(scene, helpers) {
     if (style === 4) {
       // a mirror ball on a string 18 px up, its facets catching the light 8 times a second, and 14 spots of coloured
       // light sweeping round the rock at 1.3 rad/s
-      const cols = [PAL.pink, PAL.blue, PAL.gold, PAL.green, PAL.purple];
+      const cols = classic ? [PAL.pink, PAL.blue, PAL.gold, PAL.green, PAL.purple] : [PAL.pink, accent.arrow, accent.light, PAL.green, accent.halo];
       const v = discoModel();
       v.root.visible = true; v.root.position.set(x, 0, y);
       v.ball.rotation.y = T * 1.3;
       const fr = Math.floor(T * 8);
       if (fr !== v.fr) {
         v.fr = fr;
-        const ca = v.ball.geometry.attributes.color, hiC = C('#ffffff'), a = C(PAL.rock3), d = C(PAL.rock2);
+        const ca = v.ball.geometry.attributes.color, hiC = C('#ffffff'), a = C(classic ? PAL.rock3 : accent.light), d = C(classic ? PAL.rock2 : accent.halo);
         for (let f = 0; f < v.faces; f++) { const c = (f + fr) % 3 === 0 ? hiC : f & 1 ? a : d; for (let k = 0; k < 3; k++) ca.setXYZ(f * 3 + k, c.r, c.g, c.b); }
         ca.needsUpdate = true;
       }
@@ -1427,11 +1438,11 @@ export function createFx(scene, helpers) {
       const a = T * 0.8 + i * TAU / 6, rr = 9 + Math.sin(T * 2 + i) * 2;
       const tw = (Math.sin(T * 6 + i * 1.7) + 1) / 2;
       const sx = x + Math.cos(a) * rr, sz = y + Math.sin(a) * rr, sh = 5 + Math.sin(T * 2.3 + i) * 1.5;
-      ADD.add(sx, sh, sz, tw > 0.7 ? C('#ffffff') : C(PAL.gold), 0.4 + tw * 0.6, tw > 0.45 ? 2.2 + tw * 2.4 : 1.3, tw > 0.45 ? STAR : DOT, tw * 0.6);
-      ADD.add(sx, sh, sz, C(PAL.gold), 0.12 + tw * 0.12, 3.2, SOFT);
+      ADD.add(sx, sh, sz, tw > 0.7 ? C('#ffffff') : C(accent.light), 0.4 + tw * 0.6, tw > 0.45 ? 2.2 + tw * 2.4 : 1.3, tw > 0.45 ? STAR : DOT, tw * 0.6);
+      ADD.add(sx, sh, sz, C(accent.light), 0.12 + tw * 0.12, 3.2, SOFT);
     }
     const pulse = 0.35 + 0.25 * Math.sin(T * 3);
-    DECA.add(x, y, 9, D_RING, 2, pulse, 7, 1.0, 0, 0, C(PAL.gold), C(PAL.gold));
+    DECA.add(x, y, 9, D_RING, 2, pulse, 7, 1.0, 0, 0, C(accent.light), C(accent.light));
     for (let i = 0; i < 6; i++) {
       const s = fract(T * 0.35 + i / 6), a = i * 2.3 + 1;
       ADD.add(x + Math.cos(a) * (3 + i % 3 * 2), 2 + s * 14, y + Math.sin(a) * (3 + i % 3 * 2), C('#fff1a8'), Math.sin(s * Math.PI) * 0.8, 0.6, DOT);
