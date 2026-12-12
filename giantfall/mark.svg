@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 52 48">
+<defs><path id="p" d="M0 0l-9 16 4-1-7 11 6-1-9 12 13-2v7h4v-7l13 2-9-12 6 1-7-11 4 1z"/></defs>
+<g fill="#ffab4a"><use href="#p" transform="translate(10 14) scale(.68)"/><use href="#p" transform="translate(42 14) scale(.68)"/><use href="#p" stroke="#121815" stroke-width="2" transform="translate(26 0) scale(1.07)"/></g>
+</svg>

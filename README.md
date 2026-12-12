@@ -7,6 +7,7 @@ Plain static site, no build step. Each project lives in its own folder and gets 
 | Path | What |
 |---|---|
 | `index.html` | Home page: the card list |
+| `giantfall/` | Giantfall, an incremental tree-cutting game. Punch or hold Space to start. Buy tools and hire loggers to cut through nine layers. Three.js r187 and the GLTF loader are bundled locally. The axe, chainsaw and harvester come from Timberline's Blender models. See `docs/giantfall.md` for art and renderer details. The browser save key is `giantfall.v1`. Run `node --test tools/giantfall-test.mjs` to check the economy and offline progress. |
 | `mostly-sword/` | Mostly Sword, a mouse-steered medieval physics arena. The Abyss is a five-bout solo run. Online rooms use the existing public Supabase Realtime project, with one browser simulating both fighters. The editable Blender scene, generation script and demo research are in `mostly-sword/source/`. |
 | `bonsai/` | Desk Bonsai |
 | `bonsai-idle/` | Bonsai Idle |
