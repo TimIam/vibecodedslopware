@@ -100,6 +100,19 @@ window.SLOPWARE = {
     }
    ]
   },
+  "taiwan-simulator": {
+   "visits": 0,
+   "prompts": null,
+   "tokens": null,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-12T03:10:19-07:00",
+     "note": "manage eight cities through sixteen quarters and face re-election"
+    }
+   ]
+  },
   "giantfall": {
    "visits": 0,
    "prompts": null,
