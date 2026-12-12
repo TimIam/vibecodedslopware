@@ -12,7 +12,6 @@ import { loadArt } from './sprites.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
-ctx.imageSmoothingEnabled = false;
 
 // --- audio and backdrops load as optional modules -------------------------------------------------------------
 let A = { initAudio() {}, sfx() {}, playMusic() {}, stopMusic() {}, duckMusic() {}, setMuted() {}, isMuted: () => false, setPaused() {} };
@@ -234,7 +233,7 @@ function updatePause() {
 
 // --- draw -----------------------------------------------------------------------------------------------------------
 function draw() {
-  ctx.imageSmoothingEnabled = false;
+  ctx.imageSmoothingEnabled = true;
   switch (st.mode) {
     case 'title': SCR.drawTitle(ctx, st.t, { hint: controlsHint() }); break;
     case 'map': SCR.drawMap(ctx, st.map, WORLDS[st.wsel], levelsOf(st.wsel), firstOf(st.wsel), save, st.t); break;
@@ -269,8 +268,13 @@ function frame(now) {
 function fit() {
   const wrap = document.getElementById('wrap');
   const r = wrap.getBoundingClientRect();
-  let k = Math.min(r.width / W, r.height / H);
-  if (k >= 1) k = Math.floor(k);
+  const k = Math.min(r.width / W, r.height / H);
+  const scale = Math.max(1, Math.min(4, Math.ceil(k * window.devicePixelRatio)));
+  if (canvas.width !== W * scale) {
+    canvas.width = W * scale;
+    canvas.height = H * scale;
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  }
   canvas.style.width = Math.round(W * k) + 'px';
   canvas.style.height = Math.round(H * k) + 'px';
 }

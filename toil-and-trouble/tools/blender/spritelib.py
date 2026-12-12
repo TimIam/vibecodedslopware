@@ -1,9 +1,8 @@
 """spritelib.py: shared Blender pipeline that renders Toil & Trouble's pre-rendered sprites.
 
 Characters are real 3D models, lit and rendered in Cycles with an orthographic side camera. Each frame is rendered
-at SS times the game resolution, then averaged down to 1x in numpy with a hard alpha edge, the way 90s
-pre-rendered sprites were squeezed onto a 16-bit screen. Frames are packed one animation per row into
-art/<name>.png, with art/<name>.json describing them for js/sprites.js.
+at SS times the logical game resolution. Only builder contact sheets use 1x thumbnails. Frames are packed one animation per row into
+art/<name>.webp, with art/<name>.json describing them for js/sprites.js.
 
 Scale: 1 game pixel = PX metres (0.05), so a 36 px witch is 1.8 m tall. The origin (feet centre) sits at world
 (0, 0, 0); the character faces +X (game right) and the camera looks along +Y from -Y. World Z is up.
@@ -22,7 +21,7 @@ import numpy as np
 PX = 0.05          # metres per game pixel
 SS = 4             # supersampling factor
 HERE = os.path.dirname(os.path.abspath(__file__))
-ART = os.path.normpath(os.path.join(HERE, '..', '..', 'art'))
+ART = os.environ.get("TT_ART_DIR") or os.path.normpath(os.path.join(HERE, '..', '..', 'art'))
 
 
 def setup_scene(samples=48):
@@ -34,12 +33,14 @@ def setup_scene(samples=48):
         try:
             prefs.compute_device_type = dt
             prefs.get_devices()
-            for d in prefs.devices: d.use = True
+            if not any(d.type == dt for d in prefs.devices): continue
+            for d in prefs.devices: d.use = d.type == dt
             sc.cycles.device = 'GPU'
             break
         except Exception:
             continue
-    sc.cycles.samples = samples
+    sc.render.use_persistent_data = True
+    sc.cycles.samples = min(24, samples)
     sc.cycles.use_denoising = True
     sc.cycles.max_bounces = 4
     sc.render.film_transparent = True
@@ -79,6 +80,25 @@ def mat(name, color, rough=0.6, metal=0.0, sss=0.0, spec=0.5, emit=None, coat=0.
     b.inputs['Base Color'].default_value = (*lin, 1)
     b.inputs['Roughness'].default_value = rough
     b.inputs['Metallic'].default_value = metal
+    # Keep grain attached to moving meshes. Hammered brass catches a sharper
+    # highlight than the dyed fabric under the same moonlight.
+    if not emit and not sss and (metal >= 0.35 or rough >= 0.5):
+        nodes, link = m.node_tree.nodes, m.node_tree.links.new
+        noise = nodes.new('ShaderNodeTexNoise')
+        noise.inputs['Scale'].default_value = 14 if metal else 24
+        noise.inputs['Detail'].default_value = 3
+        dye = nodes.new('ShaderNodeValToRGB')
+        low, high = dye.color_ramp.elements
+        low.position, high.position = 0.27, 0.73
+        low.color = (*[v * k for v, k in zip(lin, (0.52, 0.55, 0.66))], 1)
+        high.color = (*[v * k for v, k in zip(lin, (1.55, 1.46, 1.35))], 1)
+        bump = nodes.new('ShaderNodeBump')
+        bump.inputs['Strength'].default_value = 0.28 if metal else 0.19
+        bump.inputs['Distance'].default_value = 0.006
+        link(noise.outputs['Fac'], dye.inputs['Fac'])
+        link(noise.outputs['Fac'], bump.inputs['Height'])
+        link(dye.outputs['Color'], b.inputs['Base Color'])
+        link(bump.outputs['Normal'], b.inputs['Normal'])
     if 'Specular IOR Level' in b.inputs: b.inputs['Specular IOR Level'].default_value = spec
     if sss > 0:
         b.inputs['Subsurface Weight'].default_value = sss
@@ -91,10 +111,10 @@ def mat(name, color, rough=0.6, metal=0.0, sss=0.0, spec=0.5, emit=None, coat=0.
     return m
 
 
-def frame_camera(w, h, ox, oy):
+def frame_camera(w, h, ox, oy, scale=SS):
     """Point the ortho camera so the w x h pixel frame has the origin (feet centre) at pixel (ox, oy)."""
     sc = bpy.context.scene
-    sc.render.resolution_x = w * SS; sc.render.resolution_y = h * SS; sc.render.resolution_percentage = 100
+    sc.render.resolution_x = w * scale; sc.render.resolution_y = h * scale; sc.render.resolution_percentage = 100
     cam = sc.camera
     cam.data.ortho_scale = max(w, h) * PX
     # frame centre in world units relative to the origin
@@ -105,16 +125,20 @@ def frame_camera(w, h, ox, oy):
     cam.data.sensor_fit = 'HORIZONTAL' if w >= h else 'VERTICAL'
 
 
-def render_frame(w, h, rim=0.5):
+def render_frame(w, h, rim=0.5, full_frames=None, scale=SS):
     """Render the scene and return an h x w x 4 uint8 array at 1x."""
     sc = bpy.context.scene
     path = os.path.join(bpy.app.tempdir or os.environ.get('TEMP', '.'), '_frame.png')
     sc.render.filepath = path
     bpy.ops.render.render(write_still=True)
     img = bpy.data.images.load(path)
-    px = np.array(img.pixels[:], dtype=np.float32).reshape(h * SS, w * SS, 4)[::-1]
+    rgba = np.empty(w * h * scale * scale * 4, dtype=np.float32)
+    img.pixels.foreach_get(rgba)
+    px = rgba.reshape(h * scale, w * scale, 4)[::-1]
+    if full_frames is not None:
+        full_frames.append((px * 255 + 0.5).astype(np.uint8))
     bpy.data.images.remove(img)
-    blk = px.reshape(h, SS, w, SS, 4)
+    blk = px.reshape(h, scale, w, scale, 4)
     a = blk[..., 3]
     cov = a.mean(axis=(1, 3))
     wsum = a.sum(axis=(1, 3)) + 1e-6
@@ -131,16 +155,18 @@ def render_frame(w, h, rim=0.5):
 
 
 class Sheet:
-    """Collects frames into one row per animation and writes art/<name>.png + .json."""
+    """Collects frames into one row per animation and writes art/<name>.webp + .json."""
 
-    def __init__(self, name, w, h, ox, oy, rim=0.5):
+    def __init__(self, name, w, h, ox, oy, rim=0.5, scale=SS):
         self.name, self.w, self.h, self.ox, self.oy, self.rim = name, w, h, ox, oy, rim
+        self.scale = scale
+        self.hires = {}
         self.anims = {}   # anim -> list of frames (arrays)
-        frame_camera(w, h, ox, oy)
+        frame_camera(w, h, ox, oy, scale)
 
-    def add(self, anim, frame=None):
-        frame_camera(self.w, self.h, self.ox, self.oy)
-        f = frame if frame is not None else render_frame(self.w, self.h, self.rim)
+    def add(self, anim):
+        frame_camera(self.w, self.h, self.ox, self.oy, self.scale)
+        f = render_frame(self.w, self.h, self.rim, self.hires.setdefault(anim, []), self.scale)
         self.anims.setdefault(anim, []).append(f)
         return f
 
@@ -150,18 +176,23 @@ class Sheet:
         cols = max(len(v) for v in self.anims.values())
         H, Wd = self.h * len(names), self.w * cols
         big = np.zeros((H, Wd, 4), dtype=np.uint8)
-        meta = {'w': self.w, 'h': self.h, 'ox': self.ox, 'oy': self.oy, 'anims': {}}
+        scale = self.scale
+        atlas = np.zeros((H * scale, Wd * scale, 4), dtype=np.uint8)
+        h, w = self.h * scale, self.w * scale
+        meta = {'scale': scale, 'w': self.w, 'h': self.h, 'ox': self.ox, 'oy': self.oy, 'anims': {}}
         for r, n in enumerate(names):
             for c, f in enumerate(self.anims[n]):
+                atlas[r*h:(r+1)*h, c*w:(c+1)*w] = self.hires[n][c]
                 big[r * self.h:(r + 1) * self.h, c * self.w:(c + 1) * self.w] = f
             meta['anims'][n] = {'row': r, 'frames': len(self.anims[n])}
-        img = bpy.data.images.new(self.name, Wd, H, alpha=True)
-        img.pixels[:] = (big[::-1].astype(np.float32) / 255).ravel()
-        img.filepath_raw = os.path.join(ART, self.name + '.png'); img.file_format = 'PNG'
-        img.save()
+        img = bpy.data.images.new(self.name, Wd * scale, H * scale, alpha=True)
+        img.pixels.foreach_set((atlas[::-1].astype(np.float32) / 255).ravel())
+        img.filepath_raw = os.path.join(ART, self.name + '.webp'); img.file_format = 'WEBP'
+        img.save(quality=95)
+        bpy.data.images.remove(img)
         with open(os.path.join(ART, self.name + '.json'), 'w') as fh:
             json.dump(meta, fh, indent=1)
-        print('wrote', self.name, Wd, 'x', H, {k: len(v) for k, v in self.anims.items()})
+        print('wrote', self.name, Wd * scale, 'x', H * scale, {k: len(v) for k, v in self.anims.items()})
         self._big = big
 
     def preview(self, path, scale=4, bg=(52, 42, 66)):

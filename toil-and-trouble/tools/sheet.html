@@ -32,7 +32,7 @@ let y = pad;
 for (const r of rows) {
   let xx = pad;
   const h = Math.max(...r.map((c) => c.height));
-  for (const c of r) { x.fillStyle = '#3a3048'; x.fillRect(xx, y, c.width, c.height); x.drawImage(c, xx, y); xx += c.width + pad; }
+  for (const c of r) { x.fillStyle = '#3a3048'; x.fillRect(xx, y, c.width, c.height); S.blit(x, c, xx, y); xx += c.width + pad; }
   y += h + pad;
 }
 </script>

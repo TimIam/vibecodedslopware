@@ -3,7 +3,7 @@ import { W, H } from './world.js';
 import { Painter, ramp, hex, css, drawText, textWidth, fbm, hash2, vnoise, BAYER4 } from './pix.js';
 import * as S from './sprites.js';
 import * as S_ from './sprites.js';
-import { spr, titleBackdrop } from './render.js';
+import { spr, titleBackdrop, glint } from './render.js';
 import { label } from './input.js';
 
 const R = (h, n = 6) => ramp(h, n);
@@ -37,51 +37,72 @@ function paintTitleBg() {
   return P.toCanvas();
 }
 
-// A two-tier sign, painted once at native resolution. The cut corners and
-// sharp serifs are too small to survive resampling the HUD typeface.
+// Hand-lettered sign. Each glyph is a closed outline, including its counters.
+// Paint the shadow, bevel, enamel and gold leaf once at the atlas resolution.
 const LETTERS = {
-  T: ['1111111','1101101','1001101','0001100','0001100','0001100','0001100','0001100','0011110'],
-  O: ['0111110','1100011','1100011','1100011','1100011','1100011','1100011','1100011','0111110'],
-  I: ['1111','0110','0110','0110','0110','0110','0110','0110','1111'],
-  L: ['1110000','1100000','1100000','1100000','1100000','1100001','1100001','1100011','1111111'],
-  '&': ['0111000','1101100','1101100','0111000','0110011','1101110','1100110','1100110','0111011'],
-  R: ['1111110','0110011','0110011','0110011','0111110','0111100','0110110','0110011','1110011'],
-  U: ['1110111','1100011','1100011','1100011','1100011','1100011','1100011','1100011','0111110'],
-  B: ['1111110','0110011','0110011','0110011','0111110','0110011','0110011','0110011','1111110'],
-  E: ['1111111','0110011','0110001','0110100','0111100','0110100','0110001','0110011','1111111'],
+  T: [38, 'M0 16 L2 -2 Q19 2 36 -2 L38 16 Q32 7 24 7 L25 37 L31 43 Q19 41 7 44 L13 37 L14 7 Q6 7 0 16Z'],
+  O: [35, 'M17 -1 C42 -3 40 42 18 44 C-6 46 -6 1 17 -1Z M16 6 C6 7 11 40 19 37 C29 34 24 5 16 6Z'],
+  I: [22, 'M0 0 Q11 2 22 -1 L16 6 L17 37 L22 43 Q10 41 0 44 L6 37 L6 7Z'],
+  L: [31, 'M0 1 L22 -1 L15 6 L16 36 Q27 35 31 24 L29 44 Q10 41 0 44 L5 37 L5 7Z'],
+  '&': [40, 'M35 43 Q30 43 26 39 C5 55 -10 29 7 20 C-5 1 25 -9 26 7 Q27 14 18 20 L26 29 Q29 24 24 21 L40 17 L34 25 L30 33 Q35 37 40 34 Z M14 16 C27 4 6 0 14 16Z M11 25 Q6 36 15 37 L21 35Z'],
+  R: [34, 'M0 1 C9 2 31 -7 32 11 Q33 21 23 24 C28 28 29 42 36 42 Q23 50 18 34 L14 26 L14 37 L19 42 L0 44 L5 37 L5 7Z M14 6 L14 20 C26 18 25 3 14 6Z'],
+  U: [36, 'M0 -1 L19 1 L14 6 L14 29 C14 40 26 38 25 29 L24 7 L20 1 L36 -1 L32 6 L32 28 C33 49 4 49 4 29 L4 6Z'],
+  B: [34, 'M0 0 C11 2 31 -7 31 10 Q31 16 24 20 C40 24 35 45 17 43 L0 44 L5 37 L5 7Z M14 6 L14 18 C25 18 25 4 14 6Z M14 24 L14 37 C27 39 27 22 14 24Z'],
+  E: [32, 'M0 0 Q12 2 30 -1 L32 14 Q25 5 14 7 L14 18 L26 14 L24 28 L14 24 L14 37 Q26 37 32 26 L30 44 Q15 42 0 44 L5 37 L5 6Z']
 };
+
 function paintSign() {
-  const sign = document.createElement('canvas'); sign.width = W; sign.height = 127;
+  const sign = document.createElement('canvas'); sign.width = W * 4; sign.height = 127 * 4;
   const ctx = sign.getContext('2d');
-  const gold = ['#fffed1','#ffe777','#ffb83a','#fb7842','#a53639'];
-  const mint = ['#fcffd2','#daff77','#81f96c','#3ada8d','#06837c'];
-  function line(word, top, scale, colors) {
-    const widths = [...word].map(ch => (LETTERS[ch][0].length + 1) * scale + (ch === 'L' && word.endsWith('&') ? 8 : 0));
-    let x = Math.round((W - widths.reduce((a, b) => a + b) + scale) / 2);
-    for (const [i, ch] of [...word].entries()) {
-      const glyph = LETTERS[ch], y = top + Math.round(Math.pow((x + widths[i] / 2 - W / 2) / 54, 2));
-      const ink = ch === '&' ? ['#fff5ff','#ffc6fc','#fa83de','#c245c3','#6c2783'] : colors;
-      const fill = (dx, dy, pad, color) => {
-        ctx.fillStyle = color;
-        glyph.forEach((row, r) => {
-          for (let j = 0; j < row.length; j++) if (row[j] === '1')
-            ctx.fillRect(x + dx + j * scale - pad, y + dy + r * scale - pad, scale + pad * 2, scale + pad * 2);
-        });
-      };
-      fill(0, 5, 3, '#10091f'); fill(0, 0, 3, '#10091f');
-      fill(0, 4, 1, '#582152'); fill(0, 2, 1, '#210f30');
-      fill(0, 2, 0, ink[4]); fill(0, 0, 0, ink[0]);
-      glyph.forEach((row, r) => {
-        for (let j = 0; j < row.length; j++) if (row[j] === '1') {
-          const left = +(row[j - 1] !== '1'), up = +(glyph[r - 1]?.[j] !== '1');
-          ctx.fillStyle = ink[r < 2 ? 1 : r < 5 ? 2 : 3];
-          ctx.fillRect(x + j * scale + left, y + r * scale + up, scale - left, scale - up);
-        }
-      });
-      x += widths[i];
+  ctx.scale(4, 4); ctx.lineJoin = 'round';
+  const cx = W / 2;
+  for (const side of [-1, 1]) {
+    ctx.save(); ctx.translate(cx + side*111, 38); ctx.scale(side,1);
+    const scroll = new Path2D('M1 9 C16 -4 41 17 53 1 C65 -17 39 -19 43 -6 Q46 0 49 -6 M20 6 Q34 8 40 19 M30 7 Q34 2 34 -3');
+    ctx.strokeStyle = '#220e2c'; ctx.lineWidth = 3.5; ctx.stroke(scroll);
+    ctx.strokeStyle = '#efac51'; ctx.lineWidth = 1.1; ctx.stroke(scroll);
+    glint(ctx, 18, -9, 6, '#ffdb80');
+    glint(ctx, 29, -17, 2.2, '#fff2d8');
+    glint(ctx, 62, 9, 2.7, '#92fee1');
+    ctx.restore();
+  }
+  const gold = ['#fffac8','#ffe276','#ffbc33','#fa6e22','#ab3828'];
+  const mint = ['#faffcc','#c1f77e','#68e997','#1db7a4','#0a506e'];
+  const rose = ['#fff2ff','#ffb8ea','#fa6eb7','#b838a6','#6c277c'];
+  function line(word, top, size, palette) {
+    const glyphs = [...word].map(ch => LETTERS[ch]);
+    let x = -glyphs.reduce((a,[w]) => a + w + 4, -4) / 2;
+    const letters = glyphs.map(([w,d],i) => {
+      const center = (x + w/2) * size;
+      const y = top + center*center*0.00046 + (i%2 ? 0.55 : 0);
+      const shape = new Path2D(d);
+      const matrix = new DOMMatrix().translate(cx + center, y).rotate(center * 0.045).scale(size,1).translate(-w/2,0);
+      const path = new Path2D(); path.addPath(shape, matrix);
+      x += w+4;
+      return {path, y, colors: word[i] === '&' ? rose : palette};
+    });
+    for (const [dy,width,ink] of [[4,7,'#150921'], [0,7,'#150921'], [2.6,5,'#652249'], [0,4,'#3d1937']]) {
+      ctx.save(); ctx.translate(0,dy);
+      ctx.lineWidth = width; ctx.fillStyle = ctx.strokeStyle = ink;
+      for (const {path} of letters) { ctx.stroke(path); ctx.fill(path, 'evenodd'); }
+      ctx.restore();
+    }
+    for (const {path,y,colors} of letters) {
+      const grad = ctx.createLinearGradient(0,y,0,y+44);
+      colors.forEach((c,i) => grad.addColorStop([0,0.24,0.53,0.89,1][i],c));
+      ctx.save(); ctx.translate(0,1.85);
+      ctx.strokeStyle = ctx.fillStyle = colors[4]; ctx.lineWidth = 1.4;
+      ctx.stroke(path); ctx.fill(path,'evenodd'); ctx.restore();
+      ctx.strokeStyle = colors[0]; ctx.lineWidth = 1.25; ctx.stroke(path);
+      ctx.fillStyle = grad; ctx.fill(path,'evenodd');
+      ctx.save(); ctx.clip(path,'evenodd');
+      ctx.strokeStyle = '#fffad147'; ctx.lineWidth = 2.8; ctx.stroke(path);
+      ctx.fillStyle = '#fffecc33';
+      ctx.beginPath(); ctx.ellipse(cx,y+5,166,13,0,0,Math.PI*2); ctx.fill();
+      ctx.restore();
     }
   }
-  line('TOIL&', 8, 5, gold); line('TROUBLE', 61, 5, mint);
+  line('TOIL&', 7, 1.18, gold); line('TROUBLE', 59, 1.08, mint);
   return sign;
 }
 
@@ -99,26 +120,31 @@ export function drawTitle(ctx, t, opts = {}) {
   spr(ctx, S.goalSprite(Math.floor(t * 8)), cx, 174, 24, 38);
   for (let i = 0; i < 16; i++) {
     const f = (i / 16 + t * 0.6) % 1;
-    ctx.fillStyle = i % 2 ? '#e2ff8a' : '#5bfcc1';
-    ctx.fillRect(Math.round(cx + Math.cos(i + t) * (6 + f * 13)), Math.round(151 - f * 43), 2, 2);
+    glint(ctx, cx + Math.cos(i + t) * (6 + f * 13), 151 - f * 43, 2.3 - f, i % 2 ? '#e2ff8a' : '#5bfcc1');
   }
   for (const side of [-1, 1]) {
     ctx.save();
-    ctx.translate(Math.round(cx + side * (110 + 14 * Math.sin(t))), Math.round(177 + 6 * Math.sin(t * 2) * side));
-    ctx.scale(-side * 2, 2);
-    spr(ctx, S.witchSprite(side < 0 ? 'mags' : 'pip', 'ride', Math.floor(t * 8)), 0, 0, 28, 50);
+    ctx.translate(cx + side * (116 + 13 * Math.sin(t)), 178 + 4 * Math.sin(t * 2) * side);
+    ctx.scale(-side * 1.77, 1.77);
+    const kind = side < 0 ? 'mags' : 'pip', frame = Math.floor(t * 8);
+    const closeup = S.artFrame(kind + '_title', 'ride', frame);
+    spr(ctx, closeup || S.witchSprite(kind, 'ride', frame), 0, 0, 28, 50);
     ctx.restore();
   }
-  ctx.drawImage(sign ||= paintSign(), 0, Math.round(Math.sin(t * 2) * 1.5));
+  ctx.drawImage(sign ||= paintSign(), 0, Math.sin(t * 2) * 1.2, W, 127);
   for (let i = 0; i < 15; i++) {
     const size = Math.round(Math.max(0, Math.sin(t * 3 + i * 13.7) - 0.65) * 10);
     if (!size) continue;
     const x = Math.floor(37 + hash2(i, 7) * 310), y = Math.floor(5 + hash2(i, 3) * 110);
-    ctx.fillStyle = '#fffac1'; ctx.fillRect(x - size, y, size * 2 + 1, 1); ctx.fillRect(x, y - size, 1, size * 2 + 1);
+    glint(ctx, x, y, size*1.45, '#fffed4');
   }
   ctx.fillStyle = '#150a20'; ctx.fillRect(0, 199, W, 17);
-  ctx.fillStyle = '#ffc962'; ctx.fillRect(cx - 51, 179, 102, 15);
-  ctx.fillStyle = '#321434'; ctx.fillRect(cx - 53, 180, 106, 13);
+  const foil = ctx.createLinearGradient(0,178,0,196);
+  foil.addColorStop(0,'#fff8bd'); foil.addColorStop(0.5,'#f9b64b'); foil.addColorStop(1,'#973939');
+  ctx.beginPath(); ctx.roundRect(cx-59,178,118,17,8.5);
+  ctx.fillStyle = '#351031'; ctx.fill();
+  ctx.lineWidth = 1.2; ctx.strokeStyle = foil; ctx.stroke();
+  for (const side of [-1,1]) glint(ctx, cx+side*52, 186.5, 3.3+Math.cos(t*3)*0.6, '#ffe681');
   drawText(ctx, 'PRESS ' + label('ok') + ' TO PLAY', cx, 183, '#fff2ac', { align: 'center' });
   drawText(ctx, opts.hint || '', cx, 204, '#dfc5f6', { align: 'center', shadow: null });
 }
@@ -253,10 +279,17 @@ export function drawWorlds(ctx, sel, worlds, levels, save, t) {
     const done = wl.filter((l) => save.cleared[l.id]).length;
     const x = 30 + i * 54, y = 92 + (i === sel ? -6 + Math.sin(t * 4) * 1.5 : 0);
     const S = WSTYLE[w.id];
-    ctx.fillStyle = i === sel ? '#fff6c8' : '#2a1c34'; ctx.fillRect(x - 21, y - 21, 42, 42);
-    ctx.fillStyle = open ? S.land : '#3a3044'; ctx.fillRect(x - 19, y - 19, 38, 38);
-    ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(x - 19, y + 9, 38, 10);
-    if (open) icon(ctx, S.icon, x, y - 2, 2);
+    const window = ctx.createLinearGradient(0,y-21,0,y+21);
+    window.addColorStop(0, open ? S.sea : '#241b33');
+    window.addColorStop(1, open ? S.land : '#4c3751');
+    ctx.beginPath(); ctx.roundRect(x-21,y-22,42,42,[19,19,5,5]);
+    ctx.fillStyle = window; ctx.fill();
+    ctx.lineWidth = i === sel ? 1.6 : 0.85;
+    ctx.strokeStyle = i === sel ? '#ffe095' : '#795774'; ctx.stroke();
+    if (i === sel) glint(ctx,x,y-22,4,'#fff4cf');
+    const badge = S_.artFrame('scenery', w.id, 0);
+    if (open && badge) spr(ctx, badge, x, y + 11, 24, 31);
+    else if (open) icon(ctx, S.icon, x, y - 2, 2);
     else drawText(ctx, '?', x, y - 8, '#8a7a9a', { align: 'center', scale: 2 });
     drawText(ctx, `${done}/${wl.length}`, x, y + 24, done === wl.length ? '#8cf05a' : '#b8a8d0', { align: 'center', shadow: null });
     first += wl.length;

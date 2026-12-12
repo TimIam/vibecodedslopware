@@ -1,5 +1,4 @@
-// sprites.js — every character and object is a little puppet of lit ellipses, capsules and polygons, rasterised
-// once per animation frame by pix.js and cached. All sprites face right; the renderer mirrors them.
+// sprites.js — Blender atlas regions and procedurally painted sprites share logical game dimensions.
 import { Painter, ramp, hex, mix, shadeCol } from './pix.js';
 
 const cache = new Map();
@@ -11,12 +10,12 @@ function cached(key, make) {
 const R = (h, n = 5, s = 1) => ramp(h, n, s);
 
 // ---------------------------------------------------------------------------------------------------------------
-// Pre-rendered sheets from Blender (tools/blender/build_*.py write art/<name>.png + .json). When a sheet is present
+// Pre-rendered sheets from Blender (tools/blender/build_*.py write art/<name>.webp + .json). When a sheet is present
 // its frames replace the code-drawn puppets below, which stay as the fallback (and for ?art=0).
 const ART = {};
-const ART_NAMES = ['mags', 'pip', 'friar', 'deacon', 'bishop', 'acolyte', 'hedgehog', 'slug', 'crow', 'wasp', 'rider', 'finder', 'boss', 'boss_arm',
+const ART_NAMES = ['mags', 'pip', 'mags_title', 'pip_title', 'friar', 'deacon', 'bishop', 'acolyte', 'hedgehog', 'slug', 'crow', 'wasp', 'rider', 'finder', 'boss', 'boss_arm',
   'pots', 'cannon', 'check', 'goal', 'rack', 'cart', 'cards', 'deck', 'broom',
-  'bigcannon', 'ridepot', 'splash', 'mounts', 'obstacles', 'beams', 'bell', 'gate',
+  'scenery', 'bigcannon', 'ridepot', 'splash', 'mounts', 'obstacles', 'beams', 'bell', 'gate',
   'boss_gourd', 'boss_kaboom', 'boss_goldgrip', 'boss_egg', 'boss_cupid', 'boss_gobble', 'boss_sleigh'];
 export async function loadArt(base = new URL('../art/', import.meta.url).href) {
   if (typeof location !== 'undefined' && new URLSearchParams(location.search).get('art') === '0') return;
@@ -25,7 +24,7 @@ export async function loadArt(base = new URL('../art/', import.meta.url).href) {
       const r = await fetch(base + n + '.json');
       if (!r.ok) return;
       const meta = await r.json();
-      const img = new Image(); img.src = base + n + '.png'; await img.decode();
+      const img = new Image(); img.src = base + n + '.webp'; await img.decode();
       ART[n] = { meta, img };
     } catch { /* missing sheet: keep the drawn sprite */ }
   }));
@@ -38,37 +37,18 @@ export function artFrame(name, anim, i) {
   if (!an) return null;
   i = ((Math.floor(i) % an.frames) + an.frames) % an.frames;
   return cached(`art:${name}:${anim}:${i}`, () => {
-    const c = document.createElement('canvas'); c.width = a.meta.w; c.height = a.meta.h;
-    c.getContext('2d').drawImage(a.img, i * a.meta.w, an.row * a.meta.h, a.meta.w, a.meta.h, 0, 0, a.meta.w, a.meta.h);
-    if (/^(mags|pip|bigcannon|ridepot|boss_|friar|deacon|bishop|hedgehog|slug|acolyte|crow|wasp|rider)/.test(name))
-      lightSprite(c, name === 'mags' || name === 'pip');
-    return c;
+    const { w, h, scale = 1 } = a.meta;
+    return { atlas: a.img, sx: i * w * scale, sy: an.row * h * scale, width: w, height: h, scale };
   });
 }
 
-// Bake a one-pixel ink silhouette and a warm key light into each cached frame.
-// Work from the original alpha so the edge never grows on successive passes.
-function lightSprite(canvas, witch) {
-  const { width: w, height: h } = canvas, ctx = canvas.getContext('2d');
-  const frame = ctx.getImageData(0, 0, w, h), pixels = frame.data;
-  const alpha = new Uint8Array(w * h);
-  for (let i = 0; i < alpha.length; i++) alpha[i] = pixels[i * 4 + 3];
-  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
-    const i = y * w + x, k = i * 4;
-    if (alpha[i] < 60) {
-      if (Math.max(alpha[i - w], alpha[i + w], alpha[i - 1], alpha[i + 1]) > 160)
-        pixels.set([24, 10, 38, 220], k);
-      continue;
-    }
-    const edge = alpha[i - w] < 90 || alpha[i - 1] < 90;
-    const rim = edge ? (witch ? 0.48 : 0.25) : 0;
-    const gain = (witch ? 1.23 : 1.08) * (1 - rim);
-    pixels[k] = pixels[k] * gain + rim * 255;
-    pixels[k + 1] = pixels[k + 1] * gain + rim * 220;
-    pixels[k + 2] = pixels[k + 2] * gain + rim * 151;
-  }
-  ctx.putImageData(frame, 0, 0);
+// Keep a single decoded copy of each sheet. All positioning, including HUD
+// portrait crops, uses the original game coordinates regardless of resolution.
+export function blit(ctx, sprite, x, y, u = 0, v = 0, w = sprite.width, h = sprite.height) {
+  const { atlas, sx = 0, sy = 0, scale = 1 } = sprite;
+  ctx.drawImage(atlas || sprite, sx + u * scale, sy + v * scale, w * scale, h * scale, x, y, w, h);
 }
+
 export function artMeta(n) { return ART[n] ? ART[n].meta : null; }
 const SS = 4; // supersampling for the rendered look
 const cloth = (h) => Object.assign(R(h), { spec: 0.1, shin: 7 });
@@ -623,17 +603,19 @@ export function bossSprite(fi, st = {}) {
     const ai = Math.max(0, Math.min(8, Math.round((st.arm || 0) * 4)));
     return cached(`artboss:${fi % 8}:${ai}:${st.hurt ? 1 : 0}:${st.laugh ? 1 : 0}`, () => {
       const m = ART.boss.meta, am = ART.boss_arm.meta;
-      const c = document.createElement('canvas'); c.width = m.w; c.height = m.h;
+      const scale = m.scale || 1;
+      const c = document.createElement('canvas'); c.width = m.w * scale; c.height = m.h * scale;
       const x = c.getContext('2d');
+      x.scale(scale, scale);
       const piv = m.armPivot || m.pivot || [84, 56];
-      x.drawImage(artFrame('boss_arm', 'arm', ai), piv[0] - am.ox, piv[1] - am.oy);
-      x.drawImage(artFrame('boss', st.laugh && m.anims.laugh ? 'laugh' : 'body', fi), 0, 0);
+      blit(x, artFrame('boss_arm', 'arm', ai), piv[0] - am.ox, piv[1] - am.oy);
+      blit(x, artFrame('boss', st.laugh && m.anims.laugh ? 'laugh' : 'body', fi), 0, 0);
       if (st.hurt) {
-        const d = x.getImageData(0, 0, m.w, m.h);
+        const d = x.getImageData(0, 0, c.width, c.height);
         for (let i = 0; i < d.data.length; i += 4) if (d.data[i + 3]) { d.data[i] = Math.min(255, d.data[i] * 0.5 + 140); d.data[i + 1] *= 0.6; d.data[i + 2] *= 0.6; }
         x.putImageData(d, 0, 0);
       }
-      return c;
+      return { atlas: c, width: m.w, height: m.h, scale };
     });
   }
   const key = `boss:${fi}:${st.arm ? Math.round(st.arm * 4) : 0}:${st.hurt ? 1 : 0}:${st.laugh ? 1 : 0}`;

@@ -2,6 +2,7 @@
 // particles, glows, foreground atmosphere and the HUD. Reads the world, never changes it.
 import { T, W, H, WATER, STATS, groundY, solidPx } from './world.js';
 import { buildTileLayer, repaint, themeColors } from './tiles.js';
+import { groundDetails, paintDetails } from './scenery.js';
 import * as S from './sprites.js';
 import { label } from './input.js';
 import { drawText, ramp, hex, css, BAYER4 } from './pix.js';
@@ -17,7 +18,7 @@ const WATER_COL = {
 const DROP_COL = { gravy: '#9a6a3a', brew: '#8cf05a', pink: '#ff9ac8', holy: '#a8e8ff', wood: '#9ad0e0', bog: '#9ac870', mine: '#ffb040', belfry: '#a0b8f0', village: '#b0d0ff', keep: '#8aa8e0', bonus: '#d0b0ff' };
 
 export function createView(g) {
-  const v = { layer: buildTileLayer(g), bg: null, t0: g.frame, glow: {} };
+  const v = { layer: buildTileLayer(g), details: groundDetails(g), bg: null, t0: g.frame, glow: {} };
   if (bgFactory) {
     try { v.bg = bgFactory(g.def.theme, { W, H, levelW: g.map.wpx, levelH: g.map.hpx, seed: g.def.id.length * 7 + 3 }); } catch (e) { console.error(e); v.bg = null; }
   }
@@ -46,14 +47,15 @@ function glowSprite(v, col, r) {
 
 function spr(ctx, c, x, y, ox, oy, face = 1, alpha = 1) {
   if (!c) return;
-  x = Math.round(x); y = Math.round(y);
+  const scale = c.scale || 1;
+  x = Math.round(x * scale) / scale; y = Math.round(y * scale) / scale;
   if (alpha < 1) ctx.globalAlpha = alpha;
-  if (face < 0) { ctx.save(); ctx.translate(x, y); ctx.scale(-1, 1); ctx.drawImage(c, -ox, -oy); ctx.restore(); }
-  else ctx.drawImage(c, x - ox, y - oy);
+  if (face < 0) { ctx.save(); ctx.translate(x, y); ctx.scale(-1, 1); S.blit(ctx, c, -ox, -oy); ctx.restore(); }
+  else S.blit(ctx, c, x - ox, y - oy);
   if (alpha < 1) ctx.globalAlpha = 1;
 }
 function sprRot(ctx, c, x, y, ox, oy, a, face = 1) {
-  ctx.save(); ctx.translate(Math.round(x), Math.round(y)); ctx.rotate(a); if (face < 0) ctx.scale(-1, 1); ctx.drawImage(c, -ox, -oy); ctx.restore();
+  ctx.save(); ctx.translate(Math.round(x), Math.round(y)); ctx.rotate(a); if (face < 0) ctx.scale(-1, 1); S.blit(ctx, c, -ox, -oy); ctx.restore();
 }
 
 export function drawWorld(ctx, g, v, opts = {}) {
@@ -66,10 +68,12 @@ export function drawWorld(ctx, g, v, opts = {}) {
   if (v.bg) v.bg.drawBack(ctx, Math.max(0, cx), Math.max(0, cy), t);
   else fallbackBack(ctx, g.def.theme, cx, cy);
   // tiles
+  ctx.imageSmoothingEnabled = true;
   ctx.drawImage(v.layer.canvas, cx, cy, W, H, 0, 0, W, H);
 
   ctx.save();
   ctx.translate(-cx, -cy);
+  paintDetails(ctx, v.details, cx, cy);
   const vis = (e, m = 48) => e.x + e.w > cx - m && e.x < cx + W + m && e.y + e.h > cy - m && e.y < cy + H + m;
   const glows = [];
   for (const e of g.ents) if (e.type === 'cannon' && e.speed && vis(e, 180)) drawRoute(ctx, g, e);
@@ -168,15 +172,26 @@ export function drawWorld(ctx, g, v, opts = {}) {
 
 // Broken rotating rings mark live launchers. Follow actual targets, including
 // the alternate lane and pots swinging away from their original tile.
-function rune(ctx, x, y, radius, frame, color) {
+export function glint(ctx, x, y, r, color) {
   ctx.fillStyle = color;
-  for (let i = 0; i < 72; i++) {
-    if (i % 12 > 6) continue;
-    const a = i * Math.PI / 36 + frame * 0.025;
-    const dx = Math.round(x + Math.cos(a) * radius), dy = Math.round(y + Math.sin(a) * radius);
-    ctx.fillRect(dx, dy, 1, 1);
-    if (i % 12 === 3) { ctx.fillRect(dx - 2, dy, 5, 1); ctx.fillRect(dx, dy - 2, 1, 5); }
+  ctx.beginPath();
+  ctx.moveTo(x, y - r);
+  for (const [dx, dy] of [[1, 0], [0, 1], [-1, 0], [0, -1]])
+    ctx.quadraticCurveTo(x + (dx + dy) * r * 0.12, y + (dy - dx) * r * 0.12, x + dx * r, y + dy * r);
+  ctx.fill();
+}
+
+function rune(ctx, x, y, radius, frame, color) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(frame * 0.025);
+  ctx.strokeStyle = color; ctx.lineWidth = 0.55;
+  for (let i = 0; i < 6; i++) {
+    ctx.rotate(Math.PI / 3);
+    ctx.beginPath(); ctx.arc(0, 0, radius, -0.37, 0.37); ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 0, radius + 1.25, -0.2, 0.2); ctx.stroke();
+    glint(ctx, radius, 0, 3.8, color);
+    glint(ctx, radius, 0, 1.8, '#fffce6');
   }
+  ctx.restore();
 }
 function drawRoute(ctx, g, c) {
   if (c.cool || g.boss?.dying) return;
@@ -188,18 +203,16 @@ function drawRoute(ctx, g, c) {
     const col = gold ? '#ffe576' : '#83ffed';
     const pulse = (g.frame % 24) / 24;
     ctx.globalAlpha = g.boss ? 0.5 : 0.84;
-    for (let k = 32 + Math.round(pulse * 11); k < d - 24; k += 11) {
-      ctx.fillStyle = '#26113c'; ctx.fillRect(k - 1, -1, 4, 3);
-      ctx.fillStyle = col; ctx.fillRect(k, 0, 2, 1);
+    for (let k = 32 + pulse * 11; k < d - 24; k += 11) {
+      glint(ctx, k, 0, 2.45, '#291331');
+      glint(ctx, k, 0, 1.68, col);
     }
     ctx.globalAlpha = 1;
-    const a = 27 + Math.round(pulse * 5);
-    for (let i = -4; i <= 4; i++) {
-      ctx.fillStyle = '#281535'; ctx.fillRect(a + 3 - Math.abs(i), i - 1, 5, 3);
-    }
-    for (let i = -4; i <= 4; i++) {
-      ctx.fillStyle = col; ctx.fillRect(a + 4 - Math.abs(i), i, 3, 1);
-    }
+    const a = 27 + pulse * 5;
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(a, -4); ctx.lineTo(a+5, 0); ctx.lineTo(a, 4);
+    ctx.strokeStyle = '#251332'; ctx.lineWidth = 3.8; ctx.stroke();
+    ctx.strokeStyle = col; ctx.lineWidth = 1.9; ctx.stroke();
     ctx.restore();
   }
   if (c.link) lane(c.link.x + 20, c.link.y + 20, false);
@@ -435,8 +448,7 @@ function drawParty(ctx, g, glows) {
     glows.push(['#e48cff', cx - p.face * 13, by - 5, 17]);
     for (let i = 0; i < 3; i++) {
       const tail = 5 + (g.frame + i * 5) % 11;
-      ctx.fillStyle = ['#9f66e8', '#ffe6a0', '#fcbfff'][i];
-      ctx.fillRect(Math.round(cx - p.face * (17 + tail)), Math.round(by - 8 + i * 2 + bob), 4, 1);
+      glint(ctx, cx - p.face * (17 + tail), by - 8 + i * 2 + bob, 2.7 - tail * 0.1, ['#9f66e8', '#ffe6a0', '#fcbfff'][i]);
     }
     spr(ctx, S.witchSprite('mags', 'ride', Math.floor(g.frame / 7)), cx, by + bob, 28, 50, p.face);
     return;
@@ -453,13 +465,14 @@ function drawParty(ctx, g, glows) {
 // soft contact shadow on the floor (it lies in the floor's top face, so it reads as depth)
 function shadow(ctx, x, y, w) {
   if (y == null) return;
-  x = Math.round(x); y = Math.round(y);
-  const hw = Math.round(w / 2);
-  ctx.fillStyle = 'rgba(8,4,16,0.32)';
-  ctx.fillRect(x - hw + 2, y - 1, hw * 2 - 4, 3);
-  ctx.fillRect(x - hw, y, hw * 2, 1);
-  ctx.fillStyle = 'rgba(8,4,16,0.18)';
-  ctx.fillRect(x - hw - 1, y - 1, hw * 2 + 2, 3);
+  ctx.save();
+  ctx.translate(x, y+0.6);
+  ctx.scale(w*0.75, 2.9);
+  const shade = ctx.createRadialGradient(0,0,0,0,0,1);
+  shade.addColorStop(0, 'rgba(12,4,21,.8)');
+  shade.addColorStop(1, 'rgba(12,4,21,0)');
+  ctx.fillStyle = shade; ctx.fillRect(-1,-1,2,2);
+  ctx.restore();
 }
 // floor height under a body, if any within 64 px (shadows shrink with height)
 function groundBelow(g, b) {
@@ -521,18 +534,24 @@ function drawFx(ctx, g, glows) {
       }
       case 'trail': {
         ctx.save(); ctx.translate(x, y); ctx.rotate(f.a);
-        const r = Math.round(6 * (1 - k)) + 1;
-        ctx.globalAlpha = (1 - k) * 0.82;
-        ctx.fillStyle = f.c === 'gold' ? '#ff5159' : '#8a50ed'; ctx.fillRect(-6, -r, 14, r * 2);
-        ctx.fillStyle = f.c === 'gold' ? '#ffcb28' : '#46ffd2'; ctx.fillRect(-6, 1 - r, 14, r * 2 - 2);
-        ctx.fillStyle = '#fff8bf'; ctx.fillRect(-6, -1, 14, 2);
-        ctx.fillRect(-5, (f.t % 2 ? -1 : 1) * (r + 4), 6, 1);
+        const r = 7 * (1 - k) + 0.5;
+        ctx.globalAlpha = (1-k) * 0.87;
+        const streak = ctx.createLinearGradient(0,-r,0,r);
+        const hot = f.c === 'gold';
+        streak.addColorStop(0,hot ? '#ff515900' : '#8a50ed00');
+        streak.addColorStop(0.25,hot ? '#ff9834' : '#47e8f8');
+        streak.addColorStop(0.5,'#fffedd');
+        streak.addColorStop(0.75,hot ? '#ff9834' : '#47e8f8');
+        streak.addColorStop(1,hot ? '#ff515900' : '#8a50ed00');
+        ctx.fillStyle = streak;
+        ctx.beginPath(); ctx.ellipse(0,0,14,r,0,0,Math.PI*2); ctx.fill();
+        glint(ctx, -5, (f.t % 2 ? -1 : 1) * (r + 3), 2.4 * (1 - k), '#fffdda');
         ctx.restore(); break;
       }
       case 'text': drawText(ctx, f.txt, x, y, '#fff6c8', { align: 'center' }); break;
       case 'corpse': {
         const c = S.enemySprite(f.kind, 0, {});
-        ctx.save(); ctx.translate(x, y - 10); ctx.rotate(Math.PI + f.a); if (f.face < 0) ctx.scale(-1, 1); ctx.drawImage(c, -24, -38); ctx.restore();
+        ctx.save(); ctx.translate(x, y - 10); ctx.rotate(Math.PI + f.a); if (f.face < 0) ctx.scale(-1, 1); S.blit(ctx, c, -24, -38); ctx.restore();
         break;
       }
       case 'flee': {
@@ -588,12 +607,13 @@ function fallbackBack(ctx, theme, cx, cy) {
 // ---------------------------------------------------------------------------------------------------------------
 // HUD
 function hudTrim(ctx, x, w, edge) {
-  ctx.fillStyle = '#130a21';
-  ctx.fillRect(x + 2, 4, w - 4, 19); ctx.fillRect(x, 6, w, 15);
-  ctx.fillStyle = edge;
-  ctx.fillRect(x + 2, 5, w - 4, 1); ctx.fillRect(x + 2, 21, w - 4, 1);
-  ctx.fillRect(x + 1, 7, 1, 13); ctx.fillRect(x + w - 2, 7, 1, 13);
-  ctx.fillStyle = '#281636'; ctx.fillRect(x + 3, 7, w - 6, 6);
+  const bg = ctx.createLinearGradient(0, 4, 0, 23);
+  bg.addColorStop(0, '#50234e'); bg.addColorStop(0.48, '#301838'); bg.addColorStop(1, '#11091e');
+  ctx.beginPath(); ctx.roundRect(x, 4.5, w, 18, 5);
+  ctx.fillStyle = bg; ctx.fill();
+  ctx.lineWidth = 1.8; ctx.strokeStyle = '#190d22'; ctx.stroke();
+  ctx.lineWidth = 0.7; ctx.strokeStyle = edge; ctx.stroke();
+  glint(ctx, x, 13.5, 1.9, edge); glint(ctx, x + w, 13.5, 1.9, edge);
 }
 export function drawHud(ctx, g, opts = {}) {
   const { run, p } = g;
@@ -615,7 +635,11 @@ export function drawHud(ctx, g, opts = {}) {
   for (const [i, kind] of [p.kind, g.partner].entries()) {
     if (!kind) continue;
     const portrait = S.witchSprite(kind, 'idle', 0);
-    ctx.drawImage(portrait, 21, kind === 'mags' ? 21 : 27, 15, 15, W - 58 + i * 13, 6, 15, 15);
+    const left = W - 58 + i * 13;
+    ctx.save(); ctx.beginPath(); ctx.arc(left+7.5,13.5,7.5,0,Math.PI*2); ctx.clip();
+    ctx.fillStyle = kind === 'mags' ? '#653583' : '#2b626a'; ctx.fillRect(left,6,15,15);
+    S.blit(ctx, portrait, left, 6, 21, kind === 'mags' ? 21 : 27, 15, 15);
+    ctx.restore(); ctx.strokeStyle = '#e2ab7e'; ctx.lineWidth = 0.42; ctx.stroke();
   }
   drawText(ctx, 'x' + run.lives, W - 10, 10, '#ffefbb', { align: 'right' });
   if (course && (p.linked || p.cannon?.speed || p.landingGrace > 0) && p.shots >= 2) {
@@ -673,7 +697,7 @@ function grade(ctx, theme) {
   const L = gradeLayers(theme);
   ctx.save();
   ctx.globalAlpha = 0.5; ctx.globalCompositeOperation = 'soft-light'; ctx.drawImage(L.tint, 0, 0);
-  ctx.globalAlpha = 0.52; ctx.globalCompositeOperation = 'multiply'; ctx.drawImage(L.vig, 0, 0);
+  ctx.globalAlpha = 0.33; ctx.globalCompositeOperation = 'multiply'; ctx.drawImage(L.vig, 0, 0);
   ctx.restore();
 }
 

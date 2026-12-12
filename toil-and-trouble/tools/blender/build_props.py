@@ -4,7 +4,7 @@ Run headless (all sheets, or name some):
     "C:/Program Files/Blender Foundation/Blender 5.1/blender.exe" --background --factory-startup \
         --python tools/blender/build_props.py -- [bigcannon ridepot splash mounts obstacles beams bell gate] [--prev DIR]
 
-Sheets (art/<name>.png + .json through spritelib.Sheet):
+Sheets (art/<name>.webp + .json through spritelib.Sheet):
     bigcannon 56x56 (28,28)  d0..d15 x4   black-iron goo cauldron cannon; d<i> points the mouth i*22.5 deg clockwise
     ridepot   52x44 (26,42)  slide 4, air 2   the overflowing cauldron ridden on cauldron-ride levels
     splash    56x48 (28,44)  pop 8            luminous goo burst (crown + droplets)
@@ -207,6 +207,20 @@ def build_bigcannon():
     gold = gold_mat('#e0ae3c')
     prof, inner = cauldron_profile(**BC)
     lathe('pot', prof, [iron, dark], inner_from=inner, parent=body_o, seg=64)
+    O.compass(body_o, gold, BC['R'], BC['zc'], 6.05)
+    # Two interlaced gilt tendrils hugging the curved iron belly.
+    for side in (-1, 1):
+        for sign in (-1, 1):
+            vine = []
+            for i in range(49):
+                t = i / 48
+                a = side*(0.29 + t*1.41)
+                z = 16.0 + sign*4.3*math.sin(t*math.pi*3)
+                r = 18.15*math.sqrt(1-((z-16)/16)**2)
+                vine.append((r*math.sin(a),-r*math.cos(a),z))
+            tube('vine', vine, 0.29, [gold], parent=body_o)
+            for i in (8,24,40):
+                sph('trefoil', gold, vine[i], 0.64, body_o, scale=(1.72,1,1))
     for z in (9.0, 23.5):
         sn = (z - BC['zc']) / BC['rz']
         torus('band%d' % z, gold, (0, 0, z), BC['R'] * math.sqrt(1 - sn * sn) + 0.2, 0.85, parent=body_o)
@@ -304,6 +318,11 @@ def build_ridepot():
     prof, ii = cauldron_profile(**RP)
     lathe('body', prof, [iron, inner], inner_from=ii, parent=pot, seg=64)
     brass = gold_mat('#c89838', 'brass')
+    O.compass(pot, brass, RP['R'], 10.75, 3.87)
+    for i in range(-5, 6):
+        if not i: continue
+        a = i * 0.3
+        sph('gilt', brass, (18.6*math.sin(a), -18.6*math.cos(a),10),0.61,pot,scale=(1,1,1.58))
     for z in (6.0,):
         sn = (z - RP['zc']) / RP['rz']
         torus('band', brass, (0, 0, z), RP['R'] * math.sqrt(1 - sn * sn) + 0.15, 0.7, parent=pot)
@@ -1050,7 +1069,134 @@ def build_gate():
     sheet.save(); O.preview(sheet, 'gate'); frames_preview(sheet, 'gate_f', cols=5, scale=5)
 
 
-SHEETS = {'bigcannon': build_bigcannon, 'ridepot': build_ridepot, 'splash': build_splash, 'mounts': build_mounts,
+# Small dioramas placed behind the walking line. Unlike obstacles they have no
+# collision, so their base is broken up with grass, stones or a pile of books.
+def build_scenery():
+    sheet = L.Sheet('scenery', 48, 34, 24, 31)
+    colors = {'hallo': ('#ef6517','#ffc456','#738333'), 'july': ('#df253a','#feeedb','#3b7669'),
+              'pat': ('#41cc70','#ffce56','#128448'), 'easter': ('#ff8da9','#89e9fa','#62a648'),
+              'val': ('#df124e','#ff98ae','#166350'), 'thanks': ('#bb3914','#ffc654','#ac7221'),
+              'xmas': ('#dc2648','#faffff','#176752')}
+    for world, (red, light, leaf) in colors.items():
+        for variant in range(3):
+            new_scene(32, rim=5.5, world=0.8)
+            root = empty('garden')
+            def paint(color):
+                return mat('paint', color, rough=0.58, coat=0.16)
+            fruit, pale, green, gold = paint(red), paint(light), paint(leaf), gold_mat()
+            wood, ink = paint('#734021'), iron_mat(c='#34273b')
+            amber = potion_mat('candlelight', '#ffab3c', strength=2.7)
+            def orb(m, x, y, z, w, h, angle=0):
+                o = sph('petal', m, (x,y,z), w, root, scale=(1,0.74,h/w), seg=14, rings=9)
+                o.rotation_euler.y = angle
+            def branch(m, points, widths):
+                tube('twig', points, widths, m, parent=root, seg=8)
+            def flower(x, z, color, r):
+                branch(green, [(x+1,0,0), (x-1,0,z*0.6), (x,0,z)], [0.48,0.37,0.24])
+                for i in range(6):
+                    a = i*TAU/6
+                    orb(color,x+r*math.sin(a),-1,z+r*math.cos(a),r*0.57,r,a)
+                orb(gold,x,-2,z,r*0.66,r*0.66)
+            if variant == 2:
+                # Riveted lantern, leather-bound folios, wax tapers.
+                for i, m in enumerate([green,fruit,wood]):
+                    x, z = 6+i, 1.42+i*2.72
+                    box('pages',pale,(12,7,2.38),(x,0,z),parent=root)
+                    for offset in (-1.17,1.17):
+                        box('cover',m,(13,7.6,0.44),(x,0,z+offset),parent=root,bevel=0.12)
+                    box('spine',m,(1.1,8,2.78),(x+6,0,z),parent=root)
+                for x,h in [(5,6),(10,3)]:
+                    cyl('wax',pale,(x,0,8.2+h/2),1.34,h,parent=root)
+                    orb(amber,x,0,10+h,0.85,1.95,0.13)
+                post = empty('lantern',(-6,0,0),root)
+                lathe('bronze',[(0,0),(6,0.1),(6,1),(4,2.4),(4,3.5),(0,3.5)],ink,parent=post)
+                cyl('glass', amber,(0,0,8),3.65,9,parent=post,verts=8)
+                for k in range(6):
+                    a = TAU*k/6
+                    cyl('stile',ink,(3.92*math.cos(a),3.92*math.sin(a),8),0.42,10,parent=post)
+                lathe('hood',[(0,12.7),(5.8,12.7),(5.8,13.3),(3,15.3),(1.3,17.7),(0,17.7)],ink,parent=post)
+                for z in [3.4,12.5]:
+                    torus('collar',gold,(0,0,z),4.38,0.42,parent=post)
+                torus('loop',gold,(0,0,19),1.7,0.39,rot=(math.pi/2,0,0),parent=post)
+            else:
+                snow = world == 'xmas'
+                stone = pale if snow else paint('#665360')
+                for i in range(13):
+                    x = -17+i*2.8
+                    orb(stone,x,2,1,2.3+math.sin(i*3.6),1.52+0.71*math.cos(i*4.2))
+                    for s in (-1,1):
+                        h = 3.1+1.55*math.cos(i*17+s)
+                        orb(green,x,-3,2,0.93,h,0.87*s)
+                if variant == 1:
+                    if world in ('hallo','thanks','pat'):
+                        for x,z,r in [(-6,9,5.8),(2,6,4.4),(10,4,3)]:
+                            orb(pale,x,0,z*0.48,1.16,z*0.52)
+                            orb(fruit,x,0,z,r,r*0.62,x*0.025)
+                            for a in [-0.65,0.08,0.62]:
+                                orb(pale,x+r*a,-r*0.61,z+1-2*a*a,0.58,0.57)
+                    else:
+                        for x,z,r in [(-10,6,1.5),(-4,10,2.4),(3,7,1.6),(10,8,1.9)]:
+                            flower(x,z,pale if x<0 else fruit,r)
+                elif world in ('hallo','thanks'):
+                    for i,(x,z,r) in enumerate([(-4,8.2,9.7),(7,5.7,6.2),(13,3.3,3.8)]):
+                        pumpkin('gourd',fruit if i != 1 else pale,r,z,(x,0,z),root,ribs=10,groove=0.19)
+                        stem('stem',root,(x,0,z*1.87),green,h=3,lean=-1.7)
+                    if world == 'hallo':
+                        for s in (-1,1):
+                            orb(amber,-4+3.24*s,-8.45,10.4,1.05,1.94,0.68*s)
+                        grin = [(-4+0.95*i,-9.12+0.1*i*i,5.66+0.14*i*i) for i in range(-4,5)]
+                        branch(amber,grin,[0.12,0.57,0.84,0.4,0.88,0.86,0.42,0.53,0.12])
+                    else:
+                        for i in range(5):
+                            x = -12-i
+                            branch(pale,[(x,0,0),(x-i,0,16+i)],[0.44,0.22])
+                            for j in range(7):
+                                orb(pale,x-i,0,12+i+j,0.65,1.58,(-1)**j*0.63)
+                elif world == 'xmas':
+                    for i in range(3):
+                        r,z = 9.7-i*2.1,2+i*5.4
+                        lathe('pine',[(0,0),(r,0),(r*0.7,3),(0,10)],green,parent=root,loc=(-4,0,z))
+                        lathe('snow',[(0,0),(r*0.79,0),(r*0.68,1.3),(0,8.8)],pale,parent=root,loc=(-4,0,z+2.6))
+                        for j in (-1,1):
+                            orb(fruit if j<0 else gold,-4+r*j*0.53,-r*0.86,z+0.96,1,1.1)
+                    orb(gold,-4,0,25,1.9,1.9)
+                    for i in range(13):
+                        orb(fruit if i%2 else pale,10+max(0,i-7),0,2+i*1.48-max(0,i-9)**2,1.43,1.46)
+                elif world == 'easter':
+                    for i,(x,z) in enumerate([(-6,9),(4,6)]):
+                        m = egg_mat('sugar',[red,light,'#fdf0a1'],'dots' if i else 'waves',band=1.5)
+                        egg('egg',m,z*1.44,z*2,(x,0,z),(0,0.34 if i else -0.24,0),root)
+                    flower(12,8,pale,1.92)
+                elif world == 'pat':
+                    for x,z,r in [(-8,11,3),(0,15,3.67),(10,9,2.33)]:
+                        branch(green,[(x-3,1,0),(x,0,z)],0.35)
+                        for i in range(4):
+                            a = i*math.pi/2+0.28
+                            orb(fruit,x+r*math.sin(a),0,z+r*math.cos(a),r*0.81,r,a)
+                        orb(gold,x,-1, z,1.2,1.2)
+                elif world == 'july':
+                    blue = paint('#2959a6')
+                    for x,z,r in [(-6,15,8),(8,10,5.4)]:
+                        branch(wood,[(x,0,0),(x,0,z)],0.59)
+                        for i in range(6):
+                            a = i*TAU/6
+                            pts = [(x,0,z),(x+r*math.sin(a),0,z+r*math.cos(a)),
+                                   (x+0.79*r*math.sin(a+0.86),-1,z+0.79*r*math.cos(a+0.86))]
+                            mesh_obj('pinwheel',pts,[(0,1,2)],(fruit,pale,blue)[i%3],root)
+                        orb(gold,x,-1,z,1.32,1.32)
+                else:
+                    for i,(x,z) in enumerate([(-10,9),(-1,14),(8,10)]):
+                        branch(green,[(x,0,0),(x-1,0,z/2),(x,0,z)],0.58)
+                        for j in range(12):
+                            a = j*2.4
+                            orb(fruit if j%3 else pale,x+0.28*j*math.sin(a),-3+j*0.23,z+0.28*j*math.cos(a),
+                                1+j*0.13,1.25,a)
+                        orb(green,x+2,0,z*0.39,1.45,3,1.1)
+            sheet.add(world)
+    sheet.save()
+
+
+SHEETS = {'scenery': build_scenery, 'bigcannon': build_bigcannon, 'ridepot': build_ridepot, 'splash': build_splash, 'mounts': build_mounts,
           'obstacles': build_obstacles, 'beams': build_beams, 'bell': build_bell, 'gate': build_gate}
 
 if __name__ == '__main__':

@@ -491,13 +491,11 @@ export function makeBackground(theme, { W = 384, H = 216, levelW = 4000, levelH 
     fog: T.fog,
     drawBack(ctx, camX, camY, t = 0) {
       ctx.save();
-      ctx.imageSmoothingEnabled = false;
       T.back(ctx, Math.max(0, Math.floor(camX || 0)), cl(camY, maxCamY), t || 0);
       ctx.restore();
     },
     drawFront(ctx, camX, camY, t = 0) {
       ctx.save();
-      ctx.imageSmoothingEnabled = false;
       T.front(ctx, Math.max(0, Math.floor(camX || 0)), cl(camY, maxCamY), t || 0);
       ctx.restore();
     },

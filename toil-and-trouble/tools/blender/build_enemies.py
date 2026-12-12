@@ -8,7 +8,7 @@ pivot lands on an exact pixel.
 Run headless (all characters, or name some):
     "C:/Program Files/Blender Foundation/Blender 5.1/blender.exe" --background --factory-startup \
         --python build_enemies.py -- [friar deacon bishop acolyte hedgehog slug crow wasp rider finder boss]
-Writes art/<name>.png + .json through spritelib.Sheet, and 4x previews (dark over bright background) into
+Writes art/<name>.webp + .json through spritelib.Sheet, and 4x previews (dark over bright background) into
 PREVIEW_DIR (env TT_PREVIEW_DIR overrides).
 """
 import bpy, sys, os, math, time, json
@@ -349,16 +349,16 @@ def add_sun(name, travel, energy, color, angle=10):
     return o
 
 
-def new_scene(samples=48, rim=16.0, rim_color=(0.5, 0.78, 1.0)):
+def new_scene(samples=48, rim=10.0, rim_color=(0.5, 0.78, 1.0)):
     BASE.clear(); _MATS.clear()
     sc = L.setup_scene(samples)
     # More contrast than the shared rig (small sprites need it): less ambient and fill, a firmer key. spritelib's
     # 'rim' sun actually travels +X+Y-Z (it lights from the front-left, a second key), so it is toned down and a
     # true back rim is added: from behind the sprite and to its right, it edges the right/top silhouette in blue.
-    sc.world.node_tree.nodes['Background'].inputs[1].default_value = 0.32
+    sc.world.node_tree.nodes['Background'].inputs[1].default_value = 0.49
     ob = bpy.data.objects
     ob['key'].data.energy = 4.0
-    ob['fill'].data.energy = 0.45
+    ob['fill'].data.energy = 0.82
     ob['rim'].data.energy = 1.4
     add_sun('backrim', (-0.72, -0.5, -0.42), rim, rim_color, 4)
     add_sun('toprim', (0.3, -0.55, -0.75), rim * 0.22, (0.9, 0.72, 1.0), 6)
@@ -415,6 +415,13 @@ def add_feet(rt, prefix, m, size=(2.1, 1.25, 0.75), spread=2.3, base_x=1.5, toe=
     for k, side in enumerate((-1, 1)):
         ft = grp(f'{prefix}_foot{k}', rt, loc=(base_x, side * spread, 0))
         ell(f'{prefix}_shoe{k}', m, size, loc=(0.6, 0, size[2] * 0.85), parent=ft)
+        # Arched brass straps and amber studs follow the feet through each stride.
+        brass = M('shoe_brass', '#f3ab44', rough=0.31, metal=0.65)
+        sx, sy, sz = size
+        strap = [(0.6 + sx * 0.14, sy * math.cos(t), sz * (0.85 + math.sin(t)))
+                 for t in np.linspace(0, math.pi, 12)]
+        tube(prefix + '_strap', brass, strap, 0.17, parent=ft)
+        ell(prefix + '_stud', brass, (0.36, 0.22, 0.31), loc=strap[-2], parent=ft)
         if toe is not None:
             ell(f'{prefix}_toe{k}', toe, (size[0] * 0.75, size[1] * 0.8, size[2] * 1.1), loc=(0.9, 0, size[2] * 1.5), parent=ft)
         feet.append(ft)
