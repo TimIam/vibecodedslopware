@@ -1554,6 +1554,11 @@ window.SLOPWARE = {
      "n": 3,
      "date": "2026-12-11T18:08:36-07:00",
      "note": "record the five themes with sampled guitars, bass and drums in 320 kbps stereo"
+    },
+    {
+     "n": 4,
+     "date": "2026-12-11T18:49:16-07:00",
+     "note": "play all five Summer Shutdown games in 3D from the title screen or season"
     }
    ]
   },
