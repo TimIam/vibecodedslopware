@@ -200,7 +200,7 @@ function updatePlay() {
 }
 function handleEvent(g, e) {
   switch (e.k) {
-    case 'sfx': A.sfx(e.n, e.o || {}); if (e.n === 'explosion') rumble(0.9, 0.7, 260); else if (e.n === 'blastFire') rumble(0.5, 0.3, 120); else if (e.n === 'bossHit') rumble(0.7, 0.5, 180); break;
+    case 'sfx': A.sfx(e.n, e.o || {}); if (e.n === 'explosion') rumble(0.9, 0.7, 260); else if (e.n === 'blastFire') rumble(0.4, 0.22, 65); else if (e.n === 'bossHit') rumble(0.7, 0.5, 180); break;
     case 'lost': case 'dismount': rumble(0.8, 0.6, 240); break;
     case 'dying': music('death'); rumble(1, 1, 450); break;
     case 'dead': fadeTo(() => restartFromDeath(), 0.06); break;

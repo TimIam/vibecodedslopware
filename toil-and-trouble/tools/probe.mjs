@@ -2,8 +2,9 @@
 //   node toil-and-trouble/tools/probe.mjs <level> <col> <row> '<json script: [[frames,{input}],...]>'
 import { createWorld, step } from '../js/world.js';
 import { LEVELS } from '../js/levels.js';
+import { allLevels } from '../js/worlds.js';
 const [id, c, r, script] = process.argv.slice(2);
-const L = LEVELS.find((l) => l.id === id);
+const L = allLevels().find(l => l.id === id) || LEVELS.find((l) => l.id === id);
 const g = createWorld(L, { lives: 5, cards: 0, letters: {} }, { nofx: true });
 g.p.x = +c * 16 + 8 - g.p.w / 2; g.p.y = (+r + 1) * 16 - g.p.h;
 let f = 0;

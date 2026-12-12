@@ -3,7 +3,7 @@ import { W, H } from './world.js';
 import { Painter, ramp, hex, css, drawText, textWidth, fbm, hash2, vnoise, BAYER4 } from './pix.js';
 import * as S from './sprites.js';
 import * as S_ from './sprites.js';
-import { spr } from './render.js';
+import { spr, titleBackdrop } from './render.js';
 import { label } from './input.js';
 
 const R = (h, n = 6) => ramp(h, n);
@@ -37,54 +37,90 @@ function paintTitleBg() {
   return P.toCanvas();
 }
 
-export function drawTitle(ctx, t, opts = {}) {
-  if (!titleBg) titleBg = paintTitleBg();
-  ctx.drawImage(titleBg, 0, 0);
-  // twinkles
-  for (let i = 0; i < 12; i++) { if (((t * 3 + i * 7) | 0) % 9 === 0) { ctx.fillStyle = '#fff6d0'; ctx.fillRect(Math.floor(hash2(i, 11) * W), Math.floor(hash2(i, 12) * 100), 1, 1); } }
-  // cauldron + fire
-  const cx = W / 2, cy = 192;
-  for (let i = 0; i < 14; i++) {
-    const h = 6 + ((i * 7 + Math.floor(t * 12)) % 7);
-    for (let k = 0; k < h; k++) { ctx.fillStyle = k < 2 ? '#c8301a' : k < h - 3 ? '#ff7a2a' : '#ffd060'; ctx.fillRect(cx - 14 + i * 2, cy - k, 2, 1); }
+// A two-tier sign, painted once at native resolution. The cut corners and
+// sharp serifs are too small to survive resampling the HUD typeface.
+const LETTERS = {
+  T: ['1111111','1101101','1001101','0001100','0001100','0001100','0001100','0001100','0011110'],
+  O: ['0111110','1100011','1100011','1100011','1100011','1100011','1100011','1100011','0111110'],
+  I: ['1111','0110','0110','0110','0110','0110','0110','0110','1111'],
+  L: ['1110000','1100000','1100000','1100000','1100000','1100001','1100001','1100011','1111111'],
+  '&': ['0111000','1101100','1101100','0111000','0110011','1101110','1100110','1100110','0111011'],
+  R: ['1111110','0110011','0110011','0110011','0111110','0111100','0110110','0110011','1110011'],
+  U: ['1110111','1100011','1100011','1100011','1100011','1100011','1100011','1100011','0111110'],
+  B: ['1111110','0110011','0110011','0110011','0111110','0110011','0110011','0110011','1111110'],
+  E: ['1111111','0110011','0110001','0110100','0111100','0110100','0110001','0110011','1111111'],
+};
+function paintSign() {
+  const sign = document.createElement('canvas'); sign.width = W; sign.height = 127;
+  const ctx = sign.getContext('2d');
+  const gold = ['#fffed1','#ffe777','#ffb83a','#fb7842','#a53639'];
+  const mint = ['#fcffd2','#daff77','#81f96c','#3ada8d','#06837c'];
+  function line(word, top, scale, colors) {
+    const widths = [...word].map(ch => (LETTERS[ch][0].length + 1) * scale + (ch === 'L' && word.endsWith('&') ? 8 : 0));
+    let x = Math.round((W - widths.reduce((a, b) => a + b) + scale) / 2);
+    for (const [i, ch] of [...word].entries()) {
+      const glyph = LETTERS[ch], y = top + Math.round(Math.pow((x + widths[i] / 2 - W / 2) / 54, 2));
+      const ink = ch === '&' ? ['#fff5ff','#ffc6fc','#fa83de','#c245c3','#6c2783'] : colors;
+      const fill = (dx, dy, pad, color) => {
+        ctx.fillStyle = color;
+        glyph.forEach((row, r) => {
+          for (let j = 0; j < row.length; j++) if (row[j] === '1')
+            ctx.fillRect(x + dx + j * scale - pad, y + dy + r * scale - pad, scale + pad * 2, scale + pad * 2);
+        });
+      };
+      fill(0, 5, 3, '#10091f'); fill(0, 0, 3, '#10091f');
+      fill(0, 4, 1, '#582152'); fill(0, 2, 1, '#210f30');
+      fill(0, 2, 0, ink[4]); fill(0, 0, 0, ink[0]);
+      glyph.forEach((row, r) => {
+        for (let j = 0; j < row.length; j++) if (row[j] === '1') {
+          const left = +(row[j - 1] !== '1'), up = +(glyph[r - 1]?.[j] !== '1');
+          ctx.fillStyle = ink[r < 2 ? 1 : r < 5 ? 2 : 3];
+          ctx.fillRect(x + j * scale + left, y + r * scale + up, scale - left, scale - up);
+        }
+      });
+      x += widths[i];
+    }
   }
-  spr(ctx, S.goalSprite(Math.floor(t * 8)), cx, cy - 2, 24, 38);
-  ctx.globalCompositeOperation = 'lighter';
-  const gr = ctx.createRadialGradient(cx, cy - 10, 2, cx, cy - 10, 70);
-  gr.addColorStop(0, 'rgba(255,140,60,0.35)'); gr.addColorStop(1, 'rgba(255,140,60,0)');
-  ctx.fillStyle = gr; ctx.fillRect(cx - 70, cy - 80, 140, 100);
-  ctx.globalCompositeOperation = 'source-over';
-  // steam
-  for (let i = 0; i < 8; i++) {
-    const k = ((t * 0.4 + i / 8) % 1);
-    const x = cx - 10 + Math.sin(i * 2 + t) * 8 + i * 2.5, y = cy - 28 - k * 60;
-    ctx.fillStyle = `rgba(200,240,190,${0.35 * (1 - k)})`;
-    const r = 2 + k * 6; ctx.fillRect(Math.round(x - r / 2), Math.round(y - r / 2), Math.round(r), Math.round(r));
-  }
-  // the coven
-  spr(ctx, S.witchSprite('mags', Math.floor(t * 2) % 4 === 0 ? 'victory' : 'idle', Math.floor(t * 3)), cx - 40, cy, 28, 50, 1);
-  spr(ctx, S.witchSprite('pip', Math.floor(t * 2 + 1) % 4 === 0 ? 'victory' : 'idle', Math.floor(t * 3)), cx + 38, cy, 28, 50, -1);
-  // logo
-  const drop = Math.min(1, t / 1.2);
-  const ly = Math.round(-40 + drop * 74 + (drop >= 1 ? Math.sin(t * 2) * 1.5 : 0));
-  logo(ctx, W / 2, ly, t);
-  drawText(ctx, 'A WITCHES AND CAULDRONS PLATFORMER', W / 2, ly + 40, '#d8c8f0', { align: 'center', outline: true });
-  if (t > 1.3 && Math.floor(t * 2) % 2 === 0) drawText(ctx, opts.prompt || 'PRESS START', W / 2, 150, '#fff6c8', { align: 'center', outline: true });
-  if (opts.hint) drawText(ctx, opts.hint, W / 2, 206, '#8a7aa8', { align: 'center', shadow: null });
+  line('TOIL&', 8, 5, gold); line('TROUBLE', 61, 5, mint);
+  return sign;
 }
-function logo(ctx, x, y, t) {
-  const s = 'TOIL & TROUBLE', scale = 4;
-  const w = textWidth(s, scale);
-  // dripping ooze under letters
-  const x0 = Math.round(x - w / 2);
-  drawText(ctx, s, x, y + 2, '#0c0610', { align: 'center', scale, shadow: null });
-  drawText(ctx, s, x, y, '#8cf05a', { align: 'center', scale, outline: true, grad: ['#e8ff9a', '#8cf05a', '#3a9a3a'] });
-  for (let i = 0; i < 9; i++) {
-    const dx = x0 + Math.floor(hash2(i, 5) * w);
-    const len = 2 + ((Math.floor(t * 3) + i * 3) % 7);
-    ctx.fillStyle = '#3a9a3a'; ctx.fillRect(dx, y + 28, 2, len);
-    ctx.fillStyle = '#8cf05a'; ctx.fillRect(dx, y + 28 + len, 2, 2);
+
+let titleScene, sign;
+export function drawTitle(ctx, t, opts = {}) {
+  titleScene ||= titleBackdrop();
+  const scroll = Math.round(90 + Math.sin(t * 0.16) * 70);
+  if (titleScene) titleScene.drawBack(ctx, scroll, 0, t);
+  else ctx.drawImage(titleBg ||= paintTitleBg(), 0, 0);
+  const cx = W / 2;
+  // Animated cauldron light, with witches circling in opposite phases.
+  const aura = ctx.createRadialGradient(cx, 148, 2, cx, 148, 72);
+  aura.addColorStop(0, 'rgba(127,255,158,.56)'); aura.addColorStop(1, 'rgba(58,230,121,0)');
+  ctx.fillStyle = aura; ctx.fillRect(cx - 72, 76, 144, 130);
+  spr(ctx, S.goalSprite(Math.floor(t * 8)), cx, 174, 24, 38);
+  for (let i = 0; i < 16; i++) {
+    const f = (i / 16 + t * 0.6) % 1;
+    ctx.fillStyle = i % 2 ? '#e2ff8a' : '#5bfcc1';
+    ctx.fillRect(Math.round(cx + Math.cos(i + t) * (6 + f * 13)), Math.round(151 - f * 43), 2, 2);
   }
+  for (const side of [-1, 1]) {
+    ctx.save();
+    ctx.translate(Math.round(cx + side * (110 + 14 * Math.sin(t))), Math.round(177 + 6 * Math.sin(t * 2) * side));
+    ctx.scale(-side * 2, 2);
+    spr(ctx, S.witchSprite(side < 0 ? 'mags' : 'pip', 'ride', Math.floor(t * 8)), 0, 0, 28, 50);
+    ctx.restore();
+  }
+  ctx.drawImage(sign ||= paintSign(), 0, Math.round(Math.sin(t * 2) * 1.5));
+  for (let i = 0; i < 15; i++) {
+    const size = Math.round(Math.max(0, Math.sin(t * 3 + i * 13.7) - 0.65) * 10);
+    if (!size) continue;
+    const x = Math.floor(37 + hash2(i, 7) * 310), y = Math.floor(5 + hash2(i, 3) * 110);
+    ctx.fillStyle = '#fffac1'; ctx.fillRect(x - size, y, size * 2 + 1, 1); ctx.fillRect(x, y - size, 1, size * 2 + 1);
+  }
+  ctx.fillStyle = '#150a20'; ctx.fillRect(0, 199, W, 17);
+  ctx.fillStyle = '#ffc962'; ctx.fillRect(cx - 51, 179, 102, 15);
+  ctx.fillStyle = '#321434'; ctx.fillRect(cx - 53, 180, 106, 13);
+  drawText(ctx, 'PRESS ' + label('ok') + ' TO PLAY', cx, 183, '#fff2ac', { align: 'center' });
+  drawText(ctx, opts.hint || '', cx, 204, '#dfc5f6', { align: 'center', shadow: null });
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -250,6 +286,9 @@ export function drawCard(ctx, L, k) {
 }
 export function drawPause(ctx, sel, items) {
   ctx.fillStyle = 'rgba(8,4,14,0.6)'; ctx.fillRect(0, 0, W, H);
+  drawText(ctx, 'MAGS   HOLD ' + label('jump') + ' TO GLIDE', W / 2, 158, '#b1ffca', { align: 'center', outline: true });
+  drawText(ctx, 'GOLD FORK   HOLD ' + label('jump') + ' FOR THE HIGH ROUTE', W / 2, 171, '#ffe48c', { align: 'center', outline: true });
+  drawText(ctx, 'HOLD ' + label('act') + ' IN CAULDRONS TO BOOST', W / 2, 184, '#bfdfff', { align: 'center', outline: true });
   const h = 22 + items.length * 14;
   const y0 = Math.round(H / 2 - h / 2);
   ctx.fillStyle = 'rgba(18,8,24,0.92)'; ctx.fillRect(W / 2 - 70, y0, 140, h);

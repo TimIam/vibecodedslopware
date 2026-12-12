@@ -1,15 +1,14 @@
-// worlds.js — the seven holiday worlds, in play order. Each level is either a hand-made one from levels.js (by id)
-// or a recipe for gen.js. Blast cauldrons (cannons) are only required in Easter, Valentine's and Thanksgiving.
-import { buildLevel } from './gen.js';
+// Seven holiday worlds in play order. Stage IDs also select the routes and key the save file.
+import { buildLevel, addHandRoutes } from './gen.js';
 import { BY_ID } from './levels.js';
 
 const W = (id, name, holiday, music, out, inn, foes, boss, bossName, levels, extra = {}) => ({ id, name, holiday, music, out, inn, foes, boss, bossName, levels, ...extra });
 
 export const WORLDS = [
   W('hallo', 'Gourd Almighty', 'Halloween', 'halloween', 'hallo_out', 'hallo_in', 'yhkds', 'gourd', 'The Gourdfather', [
-    { name: 'Pumpkin Patch Panic', kind: 'walk', where: 'out', blurb: 'Every one of them is watching.' },
-    { name: 'Creaky Manor', kind: 'walk', where: 'in', blurb: 'The floorboards tell on you.' },
-    { name: 'Hayride to Heck', kind: 'ride', where: 'out', blurb: 'Hold on to your hat.' },
+    { name: 'Pumpkin Patch Panic', kind: 'walk', where: 'out', blurb: 'Hold jump to glide on Mags\' broom.' },
+    { name: 'Creaky Manor', kind: 'walk', where: 'in', blurb: 'Hold run in a cauldron to boost.' },
+    { name: 'Hayride to Heck', kind: 'ride', where: 'out', blurb: 'Hold jump at a fork to take the high road.' },
     { name: 'Cobweb Cellars', kind: 'walk', where: 'in', blurb: 'Mind the dust sheets.' },
     { hand: 'mine', name: 'Cinder Mine', blurb: 'One cauldron, no brakes, plenty of lava.' },
   ]),
@@ -28,26 +27,26 @@ export const WORLDS = [
     { name: 'Copper Kettle Mint', kind: 'walk', where: 'in', blurb: 'Fresh coins, still warm.' },
   ]),
   W('easter', 'Hare-Raising Heights', 'Easter', 'easter', 'easter_out', 'easter_in', 'yhwdb', 'egg', 'The Eggsecutioner', [
-    { name: 'Egg Hunt Havoc', kind: 'walk', where: 'out', cannons: true, blurb: 'They hid them in the cauldrons.' },
-    { name: 'Choc Block Factory', kind: 'walk', where: 'in', cannons: true, blurb: 'Hollow on the inside. Like the guards.' },
+    { name: 'Egg Hunt Havoc', kind: 'walk', where: 'out', blurb: 'They hid them in the cauldrons.' },
+    { name: 'Choc Block Factory', kind: 'walk', where: 'in', blurb: 'Hollow on the inside. Like the guards.' },
     { name: 'Conveyor Calamity', kind: 'ride', where: 'in', blurb: 'Quality control is a cliff.' },
-    { name: 'Blossom Barrage', kind: 'walk', where: 'out', cannons: true, blurb: 'Petals everywhere. Bishops too.' },
-    { name: 'Bunny Hill Hop', kind: 'walk', where: 'out', cannons: true, blurb: 'The hills are alive with hopping.' },
-    { name: 'Basket Case', kind: 'walk', where: 'in', cannons: true, blurb: 'Wicker, wicker everywhere.' },
+    { name: 'Blossom Barrage', kind: 'walk', where: 'out', blurb: 'Petals everywhere. Bishops too.' },
+    { name: 'Bunny Hill Hop', kind: 'walk', where: 'out', blurb: 'The hills are alive with hopping.' },
+    { name: 'Basket Case', kind: 'walk', where: 'in', blurb: 'Wicker, wicker everywhere.' },
   ]),
   W('val', 'Heartburn Boulevard', "Valentine's Day", 'valentine', 'val_out', 'val_in', 'dtkwb', 'cupid', 'Cupidity', [
-    { name: 'Rose Garden Rumble', kind: 'walk', where: 'out', cannons: true, blurb: 'Every rose has its deacon.' },
-    { name: 'Bonbon Mansion', kind: 'walk', where: 'in', cannons: true, blurb: 'Soft centres, hard landings.' },
+    { name: 'Rose Garden Rumble', kind: 'walk', where: 'out', blurb: 'Every rose has its deacon.' },
+    { name: 'Bonbon Mansion', kind: 'walk', where: 'in', blurb: 'Soft centres, hard landings.' },
     { name: 'Love Tunnel Luge', kind: 'ride', where: 'in', blurb: 'Dim lights. Sharp turns.' },
-    { name: "Cupid's Shooting Gallery", kind: 'walk', where: 'out', cannons: true, blurb: 'Hearts on target. Witches too.' },
-    { name: 'Chocolate Box Attic', kind: 'walk', where: 'in', cannons: true, blurb: 'Nobody ever eats the coconut ones.' },
+    { name: "Cupid's Shooting Gallery", kind: 'walk', where: 'out', blurb: 'Hearts on target. Witches too.' },
+    { name: 'Chocolate Box Attic', kind: 'walk', where: 'in', blurb: 'Nobody ever eats the coconut ones.' },
   ]),
   W('thanks', 'The Gravy Train', 'Thanksgiving', 'thanks', 'thanks_out', 'thanks_in', 'ybkht', 'gobble', 'Gobblezilla', [
-    { name: 'Cornfield Chaos', kind: 'walk', where: 'out', cannons: true, blurb: 'Lost in the maize. Literally.' },
+    { name: 'Cornfield Chaos', kind: 'walk', where: 'out', blurb: 'Lost in the maize. Literally.' },
     { name: 'All Aboard the Gravy', kind: 'ride', where: 'in', blurb: 'Next stop: seconds.' },
-    { name: 'Feast Hall Fiasco', kind: 'walk', where: 'in', cannons: true, blurb: 'Elbows off the table.' },
-    { name: 'Haystack Hop', kind: 'walk', where: 'out', cannons: true, blurb: 'Needles optional.' },
-    { name: 'Pie Hard', kind: 'walk', where: 'in', cannons: true, blurb: 'Crust in show.' },
+    { name: 'Feast Hall Fiasco', kind: 'walk', where: 'in', blurb: 'Elbows off the table.' },
+    { name: 'Haystack Hop', kind: 'walk', where: 'out', blurb: 'Needles optional.' },
+    { name: 'Pie Hard', kind: 'walk', where: 'in', blurb: 'Crust in show.' },
     { name: 'Leftover Line', kind: 'ride', where: 'out', blurb: 'Nobody wanted the sprouts.' },
   ]),
   W('xmas', 'Yule Be Sorry', 'Christmas', 'christmas', 'xmas_out', 'xmas_in', 'dbtkw', 'sleigh', "The Witchfinder's Naughty Sleigh", [
@@ -55,7 +54,7 @@ export const WORLDS = [
     { name: 'Toy Workshop Tantrum', kind: 'walk', where: 'in', blurb: 'Some assembly required.' },
     { hand: 'village', name: 'Lantern Lane', blurb: 'Every window is watching. So are the torches.' },
     { name: 'Sleigh Ride Slide', kind: 'ride', where: 'out', blurb: 'Bells, ice, and no reins.' },
-    { name: 'Wrapping Room Rampage', kind: 'walk', where: 'in', blurb: 'Tape everywhere. Mostly on you.' },
+    { name: 'Wrapping Room Rampage', kind: 'walk', where: 'in', blurb: 'Two checkpoints. One last wild ride.' },
   ]),
 ];
 
@@ -68,20 +67,19 @@ export function allLevels() {
     w.levels.forEach((L, li) => {
       const id = `${w.id}${li + 1}`;
       let def;
-      if (L.hand) def = { ...BY_ID[L.hand], name: L.name, blurb: L.blurb };
+      if (L.hand) def = { ...addHandRoutes(BY_ID[L.hand]), name: L.name, blurb: L.blurb };
       else {
         const theme = L.theme || (L.where === 'in' ? w.inn : w.out);
         def = buildLevel({
           id, name: L.name, blurb: L.blurb, theme, kind: L.kind, seed: L.seed || (wi * 97 + li * 13 + 5),
-          len: L.len || (L.kind === 'ride' ? 300 + wi * 10 : 260 + wi * 14), diff: Math.min(1, 0.15 + wi * 0.13 + li * 0.03),
-          cannons: !!L.cannons, indoor: L.where === 'in', foes: w.foes, world: w.id, music: L.kind === 'ride' ? (wi % 2 ? 'ride' : 'mine') : w.music,
-          bonusRoom: L.kind === 'walk',
+          diff: Math.min(1, 0.15 + wi * 0.13 + li * 0.03),
+          indoor: L.where === 'in', foes: w.foes, world: w.id, music: L.kind === 'ride' ? (wi % 2 ? 'ride' : 'mine') : w.music,
         });
       }
       def.id = id; def.wi = wi; def.li = li; def.worldName = w.name;
       built.push(def);
     });
-    const boss = buildLevel({ id: w.id + 'B', name: w.bossName, blurb: 'Boss of ' + w.name + '.', theme: w.boss === 'sleigh' || w.boss === 'cupid' || w.boss === 'gobble' ? w.inn : w.out, kind: 'boss', seed: wi, boss: w.boss, world: w.id, music: wi % 2 ? 'boss2' : 'boss' });
+    const boss = buildLevel({ id: w.id + 'B', name: w.bossName, theme: w.boss === 'sleigh' || w.boss === 'cupid' || w.boss === 'gobble' ? w.inn : w.out, kind: 'boss', seed: wi, boss: w.boss, world: w.id, music: wi % 2 ? 'boss2' : 'boss' });
     boss.id = w.id + 'B'; boss.wi = wi; boss.li = w.levels.length; boss.isBoss = true; boss.worldName = w.name;
     built.push(boss);
   });

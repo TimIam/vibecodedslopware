@@ -40,8 +40,34 @@ export function artFrame(name, anim, i) {
   return cached(`art:${name}:${anim}:${i}`, () => {
     const c = document.createElement('canvas'); c.width = a.meta.w; c.height = a.meta.h;
     c.getContext('2d').drawImage(a.img, i * a.meta.w, an.row * a.meta.h, a.meta.w, a.meta.h, 0, 0, a.meta.w, a.meta.h);
+    if (/^(mags|pip|bigcannon|ridepot|boss_|friar|deacon|bishop|hedgehog|slug|acolyte|crow|wasp|rider)/.test(name))
+      lightSprite(c, name === 'mags' || name === 'pip');
     return c;
   });
+}
+
+// Bake a one-pixel ink silhouette and a warm key light into each cached frame.
+// Work from the original alpha so the edge never grows on successive passes.
+function lightSprite(canvas, witch) {
+  const { width: w, height: h } = canvas, ctx = canvas.getContext('2d');
+  const frame = ctx.getImageData(0, 0, w, h), pixels = frame.data;
+  const alpha = new Uint8Array(w * h);
+  for (let i = 0; i < alpha.length; i++) alpha[i] = pixels[i * 4 + 3];
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const i = y * w + x, k = i * 4;
+    if (alpha[i] < 60) {
+      if (Math.max(alpha[i - w], alpha[i + w], alpha[i - 1], alpha[i + 1]) > 160)
+        pixels.set([24, 10, 38, 220], k);
+      continue;
+    }
+    const edge = alpha[i - w] < 90 || alpha[i - 1] < 90;
+    const rim = edge ? (witch ? 0.48 : 0.25) : 0;
+    const gain = (witch ? 1.23 : 1.08) * (1 - rim);
+    pixels[k] = pixels[k] * gain + rim * 255;
+    pixels[k + 1] = pixels[k + 1] * gain + rim * 220;
+    pixels[k + 2] = pixels[k + 2] * gain + rim * 151;
+  }
+  ctx.putImageData(frame, 0, 0);
 }
 export function artMeta(n) { return ART[n] ? ART[n].meta : null; }
 const SS = 4; // supersampling for the rendered look

@@ -3,10 +3,12 @@
 import { T, W, H, WATER, STATS, groundY, solidPx } from './world.js';
 import { buildTileLayer, repaint, themeColors } from './tiles.js';
 import * as S from './sprites.js';
+import { label } from './input.js';
 import { drawText, ramp, hex, css, BAYER4 } from './pix.js';
 
 let bgFactory = null;
 export function setBackgroundFactory(f) { bgFactory = f; }
+export function titleBackdrop() { return bgFactory?.('hallo_out', { W, H, levelW: 1200, levelH: H, seed: 17 }); }
 
 const WATER_COL = {
   wood: ['#3a6a7a', '#7ac0d0'], bog: ['#2e4a2a', '#8ab860'], mine: ['#c8401a', '#ffd060'], belfry: ['#2a3a6a', '#8aa8e0'],
@@ -70,6 +72,7 @@ export function drawWorld(ctx, g, v, opts = {}) {
   ctx.translate(-cx, -cy);
   const vis = (e, m = 48) => e.x + e.w > cx - m && e.x < cx + W + m && e.y + e.h > cy - m && e.y < cy + H + m;
   const glows = [];
+  for (const e of g.ents) if (e.type === 'cannon' && e.speed && vis(e, 180)) drawRoute(ctx, g, e);
   // back-to-front groups
   for (const e of g.ents) if (e.type === 'plat' && vis(e)) drawPlat(ctx, g, e);
   for (const e of g.ents) if (vis(e)) {
@@ -83,10 +86,22 @@ export function drawWorld(ctx, g, v, opts = {}) {
         const k = e.kick > 0 ? Math.sin(e.kick) * 1.5 : 0;
         const ccx = e.x + e.w / 2, ccy = e.y + e.h / 2;
         drawMount(ctx, g, e, ccx, ccy);
+        if (e.speed && !e.cool && !g.boss?.dying) {
+          const lit = g.p.cannon === e || g.p.target === e;
+          const color = e.high ? '#ffbf48' : lit ? '#fffba3' : '#53fbd0';
+          const ring = glowSprite(v, color, lit ? 49 : 36);
+          spr(ctx, ring, ccx, ccy, ring.width / 2, ring.height / 2);
+          rune(ctx, ccx, ccy, 25 + (lit ? 2 : 0), g.frame, color);
+        }
+        if (e.speed && (e.cool || g.boss?.dying)) ctx.globalAlpha = 0.46;
         const big = e.room === null ? S.artFrame('bigcannon', 'd' + n, Math.floor(g.frame / 6)) : null;
         if (big) spr(ctx, big, ccx - Math.cos(e.ang) * k, ccy - Math.sin(e.ang) * k, 28, 28);
         else spr(ctx, S.cannonSprite(n, e.room !== null ? 'bonus' : 'cannon'), ccx - Math.cos(e.ang) * k, ccy - Math.sin(e.ang) * k, 18, 18);
-        if (e.room === null) glows.push(['#7aff6a', ccx, ccy, 18]);
+        ctx.globalAlpha = 1;
+        if (e.room === null && !e.cool && !g.boss?.dying) {
+          glows.push(['#7aff6a', ccx + 15 * Math.cos(e.ang), ccy + 15 * Math.sin(e.ang), 24]);
+          if (e.high) drawText(ctx, 'HOLD ' + label('jump') + ' FOR HIGH ROUTE', ccx, ccy - 39, '#ffed86', { align: 'center', outline: true });
+        }
         if (e.magic || e.mount === 'magic') { glows.push(['#b060ff', ccx, ccy, 26]); if (g.frame % 2 === 0) magic(g, e); }
         if (e.room !== null) { glows.push(['#c080ff', e.x + e.w / 2, e.y + e.h / 2, 20]); if (g.frame % 8 === 0) sparkle(g, e); }
         if (g.p.cannon === e && g.p.state === 'cannon' && !e.auto && e.room === null) {
@@ -149,6 +164,47 @@ export function drawWorld(ctx, g, v, opts = {}) {
   if (!g.def.rail) foreground(ctx, g.def.theme, cx, cy, g.map.hpx);
   if (!opts.noGrade) grade(ctx, g.def.theme);
   if (!opts.noHud) drawHud(ctx, g, opts);
+}
+
+// Broken rotating rings mark live launchers. Follow actual targets, including
+// the alternate lane and pots swinging away from their original tile.
+function rune(ctx, x, y, radius, frame, color) {
+  ctx.fillStyle = color;
+  for (let i = 0; i < 72; i++) {
+    if (i % 12 > 6) continue;
+    const a = i * Math.PI / 36 + frame * 0.025;
+    const dx = Math.round(x + Math.cos(a) * radius), dy = Math.round(y + Math.sin(a) * radius);
+    ctx.fillRect(dx, dy, 1, 1);
+    if (i % 12 === 3) { ctx.fillRect(dx - 2, dy, 5, 1); ctx.fillRect(dx, dy - 2, 1, 5); }
+  }
+}
+function drawRoute(ctx, g, c) {
+  if (c.cool || g.boss?.dying) return;
+  const x = c.x + 20, y = c.y + 20;
+  function lane(tx, ty, gold) {
+    const d = Math.hypot(tx - x, ty - y);
+    if (d < 56) return;
+    ctx.save(); ctx.translate(Math.round(x), Math.round(y)); ctx.rotate(Math.atan2(ty - y, tx - x));
+    const col = gold ? '#ffe576' : '#83ffed';
+    const pulse = (g.frame % 24) / 24;
+    ctx.globalAlpha = g.boss ? 0.5 : 0.84;
+    for (let k = 32 + Math.round(pulse * 11); k < d - 24; k += 11) {
+      ctx.fillStyle = '#26113c'; ctx.fillRect(k - 1, -1, 4, 3);
+      ctx.fillStyle = col; ctx.fillRect(k, 0, 2, 1);
+    }
+    ctx.globalAlpha = 1;
+    const a = 27 + Math.round(pulse * 5);
+    for (let i = -4; i <= 4; i++) {
+      ctx.fillStyle = '#281535'; ctx.fillRect(a + 3 - Math.abs(i), i - 1, 5, 3);
+    }
+    for (let i = -4; i <= 4; i++) {
+      ctx.fillStyle = col; ctx.fillRect(a + 4 - Math.abs(i), i, 3, 1);
+    }
+    ctx.restore();
+  }
+  if (c.link) lane(c.link.x + 20, c.link.y + 20, false);
+  else if (c.exit) lane(...c.aim, false);
+  if (c.high) lane(c.high.x + 20, c.high.y + 20, true);
 }
 
 function fire(ctx, x, y, f) {
@@ -288,6 +344,17 @@ function drawShot(ctx, g, e, glows) {
 }
 
 function drawBoss(ctx, g, b) {
+  if (!b.dying && ((b.mode === 'slam' && !b.slammed) || b.mode === 'hop' || (b.mode === 'smash' && b.modeT < 36))) {
+    const impact = b.mode === 'slam' ? 56 : 48, x = b.x + b.w / 2;
+    const y = groundY(g, x, b.y + b.h - 8, g.map.hpx, false, 8);
+    const color = (g.frame >> 2) % 2 ? '#ff603e' : '#ffdd72';
+    if (isFinite(y)) {
+      ctx.fillStyle = 'rgba(255,64,38,0.24)'; ctx.fillRect(Math.round(x - impact), Math.round(y) - 4, impact * 2, 5);
+      ctx.fillStyle = color;
+      for (let i = -impact; i < impact; i += 6) ctx.fillRect(Math.round(x + i), Math.round(y) - 3, 3, 2);
+    }
+    drawText(ctx, '!', x, b.y - 22, color, { align: 'center', scale: 2, outline: true });
+  }
   const sheet = b.kind && b.kind !== 'engine' ? 'boss_' + b.kind : null;
   if (sheet && S.artMeta(sheet)) {
     const moving = ['roll', 'swoop', 'hit'].includes(b.mode) || (b.mode === 'hop' && b.onGround);
@@ -329,7 +396,7 @@ function drawParty(ctx, g, glows) {
     if (p.onGround && g.frame % 2 === 0) g.fx.push({ k: 'goo', x: cx - 14 + Math.random() * 6, y: by - 2, vx: -1.2 - Math.random(), vy: -0.6 - Math.random() * 0.8, t: 0, life: 22, g: 0.15, a: 0, spin: 0 });
     return;
   }
-  if (p.mount && p.state !== 'dead') {
+  if (p.mount && p.state !== 'dead' && p.state !== 'blast') {
     const bob = Math.sin(g.frame / 9) * 1.2;
     shadow(ctx, cx, groundBelow(g, p), 22);
     if (p.invuln > 0 && (g.frame >> 1) % 3 === 0) return;
@@ -350,7 +417,7 @@ function drawParty(ctx, g, glows) {
       if (pose === 'roll' || pose === 'slap') pose = 'run';
       if (pose.startsWith('carry')) pose = pose === 'carryIdle' ? 'idle' : pose === 'carryJump' ? 'jump' : 'walk';
       if (pose === 'throw' || pose === 'skid') pose = 'idle';
-      if (pose === 'float' && g.partner !== 'pip') pose = 'fall';
+      if (pose === 'float' && g.partner === 'mags') pose = 'ride';
       if (Math.abs(fx - lead.x) < 15 && pose === 'walk' && Math.abs(p.vx) < 0.2) pose = 'idle';
       const spd = Math.abs(p.vx);
       if (e.ground) shadow(ctx, fx, e.y, 16);
@@ -363,8 +430,20 @@ function drawParty(ctx, g, glows) {
   let pose = p.pose;
   if (pose === 'hidden') return;
   const fi = S.witchFrame(pose, p.poseT, p.animSpd || 0);
+  if (p.floating && p.kind === 'mags' && pose === 'float') {
+    const bob = Math.sin(g.frame / 6);
+    glows.push(['#e48cff', cx - p.face * 13, by - 5, 17]);
+    for (let i = 0; i < 3; i++) {
+      const tail = 5 + (g.frame + i * 5) % 11;
+      ctx.fillStyle = ['#9f66e8', '#ffe6a0', '#fcbfff'][i];
+      ctx.fillRect(Math.round(cx - p.face * (17 + tail)), Math.round(by - 8 + i * 2 + bob), 4, 1);
+    }
+    spr(ctx, S.witchSprite('mags', 'ride', Math.floor(g.frame / 7)), cx, by + bob, 28, 50, p.face);
+    return;
+  }
   if (pose === 'blast') {
-    sprRot(ctx, S.witchSprite(p.kind, 'roll', Math.floor(g.frame / 2)), cx, p.y + p.h / 2, 28, p.kind === 'mags' ? 40 : 43, 0, p.face);
+    glows.push(['#8cffe1', cx, p.y + p.h / 2, 20]);
+    sprRot(ctx, S.witchSprite(p.kind, 'blast', Math.floor(g.frame / 2)), cx, p.y + p.h / 2, 28, p.kind === 'mags' ? 40 : 43, 0, p.face);
     return;
   }
   if (p.carry && p.kind === 'pip') { spr(ctx, S.witchSprite(p.kind, pose, fi), cx, by, 28, 50, p.face); drawCarried(ctx, g, p); return; }
@@ -435,7 +514,21 @@ function drawFx(ctx, g, glows) {
       case 'fire': { const r = 1 + Math.round((1 - k) * 2); ctx.fillStyle = k < 0.3 ? '#fff0b0' : k < 0.6 ? '#ffb040' : '#c8401a'; ctx.fillRect(x - r, y - r, r * 2, r * 2); if (k < 0.4) glows.push(['#ff8a3a', x, y, 10]); break; }
       case 'ember': ctx.fillStyle = (f.t >> 1) % 2 ? '#ffb040' : '#ff6a2a'; ctx.fillRect(x, y, 1, 1); break;
       case 'bubble': { ctx.fillStyle = '#b8ff8a'; ctx.fillRect(x - 1, y, 1, 1); ctx.fillRect(x + 1, y, 1, 1); ctx.fillRect(x, y - 1, 1, 1); ctx.fillRect(x, y + 1, 1, 1); break; }
-      case 'trail': { ctx.fillStyle = `rgba(255,240,200,${0.35 * (1 - k)})`; const r = 4 * (1 - k) + 1; ctx.fillRect(Math.round(x - r), Math.round(y - r), Math.round(r * 2), Math.round(r * 2)); break; }
+      case 'shock': {
+        ctx.globalAlpha = 1 - k;
+        rune(ctx, x, y, 18 + 23 * k, f.t * 3, '#fffdd2');
+        ctx.globalAlpha = 1; break;
+      }
+      case 'trail': {
+        ctx.save(); ctx.translate(x, y); ctx.rotate(f.a);
+        const r = Math.round(6 * (1 - k)) + 1;
+        ctx.globalAlpha = (1 - k) * 0.82;
+        ctx.fillStyle = f.c === 'gold' ? '#ff5159' : '#8a50ed'; ctx.fillRect(-6, -r, 14, r * 2);
+        ctx.fillStyle = f.c === 'gold' ? '#ffcb28' : '#46ffd2'; ctx.fillRect(-6, 1 - r, 14, r * 2 - 2);
+        ctx.fillStyle = '#fff8bf'; ctx.fillRect(-6, -1, 14, 2);
+        ctx.fillRect(-5, (f.t % 2 ? -1 : 1) * (r + 4), 6, 1);
+        ctx.restore(); break;
+      }
       case 'text': drawText(ctx, f.txt, x, y, '#fff6c8', { align: 'center' }); break;
       case 'corpse': {
         const c = S.enemySprite(f.kind, 0, {});
@@ -494,33 +587,40 @@ function fallbackBack(ctx, theme, cx, cy) {
 
 // ---------------------------------------------------------------------------------------------------------------
 // HUD
+function hudTrim(ctx, x, w, edge) {
+  ctx.fillStyle = '#130a21';
+  ctx.fillRect(x + 2, 4, w - 4, 19); ctx.fillRect(x, 6, w, 15);
+  ctx.fillStyle = edge;
+  ctx.fillRect(x + 2, 5, w - 4, 1); ctx.fillRect(x + 2, 21, w - 4, 1);
+  ctx.fillRect(x + 1, 7, 1, 13); ctx.fillRect(x + w - 2, 7, 1, 13);
+  ctx.fillStyle = '#281636'; ctx.fillRect(x + 3, 7, w - 6, 6);
+}
 export function drawHud(ctx, g, opts = {}) {
-  const show = opts.paused;
-  const run = g.run;
-  // tarot cards
-  const wa = show ? 1 : Math.min(1, g.hud.cards / 20);
-  if (wa > 0) {
-    const y = Math.round(-14 + wa * 22);
-    spr(ctx, S.cardSprite(0, 0), 13, y + 13, 8, 18);
-    drawText(ctx, String(run.cards), 24, y + 2, '#fff0c0', { scale: 1, outline: true });
-  }
-  // lives (portrait of the leader, partner behind)
-  const la = show ? 1 : Math.min(1, g.hud.lives / 20);
-  if (la > 0) {
-    const x = Math.round(W + 40 - la * 80);
-    if (g.partner) spr(ctx, S.witchSprite(g.partner, 'idle', 0), x - 6, 36, 28, 50, 1);
-    spr(ctx, S.witchSprite(g.p.kind, 'idle', 0), x + 4, 38, 28, 50, 1);
-    drawText(ctx, 'x' + run.lives, x + 16, 22, '#fff6c8', { outline: true });
-  }
-  // letters
-  const lta = show ? 1 : Math.min(1, g.hud.letters / 20);
-  if (lta > 0 && !g.bonus) {
-    const y = Math.round(-14 + lta * 22);
-    for (let i = 0; i < 4; i++) {
-      const x = W / 2 - 30 + i * 16;
-      if (g.letters[i]) spr(ctx, S.letterSprite(i, 0), x + 6, y + 15, 10, 18);
-      else { ctx.fillStyle = 'rgba(20,10,30,0.6)'; ctx.fillRect(x, y + 1, 12, 13); ctx.fillStyle = 'rgba(240,192,64,0.35)'; ctx.fillRect(x + 1, y + 2, 10, 11); }
+  const { run, p } = g;
+  const course = !g.bonus && !g.def.boss;
+  if (course || g.bonus || opts.paused) {
+    hudTrim(ctx, 5, course ? 94 : 39, g.hud.cards > 95 ? '#ffe796' : '#a87c56');
+    spr(ctx, S.cardSprite(0, 0), 15, 21, 8, 18);
+    drawText(ctx, String(run.cards).padStart(2, '0'), 24, 10, '#ffedb6');
+    if (course) {
+      ctx.fillStyle = '#875470'; ctx.fillRect(41, 9, 1, 9);
+      for (let i = 0; i < 4; i++) {
+        const x = 51 + i * 13;
+        if (g.letters[i]) spr(ctx, S.letterSprite(i, Math.floor(g.frame / 6)), x, 21, 10, 18);
+        else drawText(ctx, 'BREW'[i], x, 10, '#95758f', { align: 'center' });
+      }
     }
+  }
+  hudTrim(ctx, W - 61, 56, g.hud.lives > 125 ? '#faff9c' : '#ae7fbb');
+  for (const [i, kind] of [p.kind, g.partner].entries()) {
+    if (!kind) continue;
+    const portrait = S.witchSprite(kind, 'idle', 0);
+    ctx.drawImage(portrait, 21, kind === 'mags' ? 21 : 27, 15, 15, W - 58 + i * 13, 6, 15, 15);
+  }
+  drawText(ctx, 'x' + run.lives, W - 10, 10, '#ffefbb', { align: 'right' });
+  if (course && (p.linked || p.cannon?.speed || p.landingGrace > 0) && p.shots >= 2) {
+    drawText(ctx, (p.boost ? 'BOOST ' : 'BLAST ') + 'x' + p.shots, W / 2, 10,
+      p.boost ? '#ffdf6c' : '#8dffe5', { align: 'center', outline: true });
   }
   // bonus timer
   if (g.bonus && !g.bonus.done) {
@@ -573,7 +673,7 @@ function grade(ctx, theme) {
   const L = gradeLayers(theme);
   ctx.save();
   ctx.globalAlpha = 0.5; ctx.globalCompositeOperation = 'soft-light'; ctx.drawImage(L.tint, 0, 0);
-  ctx.globalAlpha = 0.85; ctx.globalCompositeOperation = 'multiply'; ctx.drawImage(L.vig, 0, 0);
+  ctx.globalAlpha = 0.52; ctx.globalCompositeOperation = 'multiply'; ctx.drawImage(L.vig, 0, 0);
   ctx.restore();
 }
 

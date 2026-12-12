@@ -1,10 +1,5 @@
-// gen.js — builds levels from a short recipe: a seeded run of set pieces (rolling runs, pits, subtle ledges,
-// plateaus, cauldron fights, bounce caps, moving and crumbling ledges, cannon chasms, cracked-wall bonus alcoves,
-// broom racks...) written into the same ASCII the hand-made levels use, so world.js, tiles.js and the bots treat
-// them alike. Distances stay inside what the witches can jump; tools/bot.mjs checks every generated level.
-//
-// spec: { id, name, theme, kind: 'walk'|'ride'|'climb'|'boss', seed, len, diff (0..1), cannons (bool),
-//         indoor (bool), foes: 'ydhskKtbwW...', world: 'hallo'|..., boss: kind, music }
+// Stage routes use the same tile alphabet as the hand-built maps in levels.js.
+import { ROUTES, isChain, chasm, launchLine } from './routes.js';
 
 function rng(seed) {
   let a = (seed * 2654435761) >>> 0 || 1;
@@ -12,10 +7,14 @@ function rng(seed) {
 }
 
 class Grid {
-  constructor(w, h) { this.w = w; this.h = h; this.g = Array.from({ length: h }, () => new Array(w).fill('.')); }
+  constructor(w, h) { this.cannons = []; this.w = w; this.h = h; this.g = Array.from({ length: h }, () => new Array(w).fill('.')); }
   set(c, r, ch) { if (c >= 0 && r >= 0 && c < this.w && r < this.h) this.g[r][c] = ch; }
   get(c, r) { return c >= 0 && r >= 0 && c < this.w && r < this.h ? this.g[r][c] : '#'; }
   ground(c, s, to = this.h) { for (let r = s; r < to; r++) this.set(c, r, '#'); }
+  // Option arrays follow the same order as parseLevel, including backwards shots.
+  launches(vertical = false) {
+    return this.cannons.sort((a, b) => vertical ? b.r - a.r || a.c - b.c : a.c - b.c || a.r - b.r);
+  }
   rows() { return this.g.map((r) => r.join('')); }
 }
 
@@ -27,13 +26,39 @@ export function buildLevel(spec) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// Keep the original mine rails and village rooftops. Fit launchers to their gaps
+// and move any pickups that would otherwise end up underneath a flight.
+export function addHandRoutes(def) {
+  const G = new Grid(def.rows[0].length, def.rows.length);
+  G.g = def.rows.map(row => [...row]);
+  if (def.id === 'mine') {
+    for (const [x, y] of [[74, 8], [97, 5], [97, 3], [254, 7], [255, 3], [341, 4]]) G.set(x, y, '.');
+    launchLine(G, [[54, 9], [64, 6], [73, 5], [83, 6], [92, 7], [99, 4]], [106, 9], { speed: 12 });
+    G.set(96, 5, '1');
+    launchLine(G, [[160, 9], [168, 5], [177, 9], [185, 5]], [196, 9], { speed: 13 });
+    launchLine(G, [[244, 9], [253, 4], [262, 7]], [268, 9]);
+    G.set(249, 6, 'p'); G.set(325, 6, '4'); G.set(234, 10, '*');
+  } else if (def.id === 'village') {
+    for (const [x, y] of [[45, 7], [264, 8], [53, 5], [72, 11], [270, 7]]) G.set(x, y, '.');
+    launchLine(G, [[34, 10], [43, 5], [52, 8], [62, 4], [69, 8]], [76, 10], { speed: 12 });
+    G.set(57, 6, '1');
+    launchLine(G, [[236, 10], [245, 8], [254, 6], [262, 5]], [272, 6], { fork: [245, 3] });
+    G.set(226, 11, '*');
+    // Extend the last rooftop so walking off the exit doesn't drop straight into water.
+    for (let x = 275; x <= 280; x++) G.set(x, 8, '=');
+    // Stepping stones below the two tall house fronts for Pip.
+    for (const x of [16, 17, 131, 132]) G.set(x, 10, '=');
+  }
+  return { ...def, rows: G.rows(), cannons: G.launches() };
+}
+
 function buildWalk(spec) {
   const R = rng(spec.seed), pick = (a) => a[Math.floor(R() * a.length)], chance = (p) => R() < p;
-  const W = spec.len || 300, H = 15, d = spec.diff ?? 0.3;
-  const G = new Grid(W + 140, H);
+  const route = ROUTES[spec.id].split(' '), d = spec.diff ?? 0.3;
+  const G = new Grid(route.length * 56 + 32, 15);
   const foes = (spec.foes || 'yhk').split('');
   const walkers = foes.filter((f) => 'ydhsbt'.includes(f)), fliers = foes.filter((f) => 'kKwW'.includes(f));
-  const out = { cannons: [], movers: [], bonus: [], rooms: [] };
+  const out = { movers: [], bonus: [], rooms: [] };
   let c = 0, s = 12;
   const top = spec.indoor ? 2 : 0;
   const minS = spec.indoor ? 8 : 7, maxS = 13;
@@ -47,30 +72,83 @@ function buildWalk(spec) {
       G.ground(c, s); c++;
     }
   };
-  // letters and specials spread through the level
-  const marks = { 1: 0.16, 2: 0.4, 3: 0.64, 4: 0.86 };
-  const placed = new Set();
-  const due = () => { for (const k of Object.keys(marks)) if (!placed.has(k) && c >= marks[k] * W) return k; return null; };
-
-  // start
   flat(7); G.set(2, s - 1, 'S');
-  let checkpoint = false, bonusDone = !spec.bonusRoom, catDone = false, broomDone = !chance(0.55);
-  const sections = ['run', 'pit', 'ledges', 'run', 'plateau', 'pots', 'pit', 'shroom', 'hogs', 'movers', 'run', 'fallers', 'valley', 'flyers', 'spikes'];
-  if (spec.cannons) sections.push('cannons', 'cannons', 'cannonhop');
-  while (c < W - 24) {
-    const L = due();
-    if (!checkpoint && c > W * 0.48) { flat(3); G.set(c - 2, s - 1, '*'); flat(3); checkpoint = true; continue; }
-    if (!bonusDone && c > W * 0.25 && chance(0.25)) { bonusAlcove(); continue; }
-    if (!broomDone && c > W * 0.3 && chance(0.2)) { flat(2); G.set(c, s - 1, 'B'); flat(4); broomDone = true; continue; }
-    let kind = pick(sections);
-    if (spec.cannons && c > W * 0.2 && !out.cannonsUsed && c > W * 0.35) kind = 'cannons';
+  let catDone = false;
+  for (const kind of route) {
+    if (isChain(kind)) {
+      while (s < 11) { s++; flat(2); }
+      flat(4);
+      const start = c;
+      const { end, landing } = chasm(G, kind, start, s);
+      // A high shortcut over a ground encounter. The other entries catch a running witch.
+      if (kind === 'vault') {
+        flat(end - start);
+        G.set(start + 1, s - 1, 'i');
+        foe(start + 7, s - 1); foe(start + 13, s - 1);
+      } else { flat(2); c = end; }
+      s = landing; flat(10);
+      continue;
+    }
     switch (kind) {
+      case '*': flat(4); G.set(c - 1, s - 1, '*'); flat(3); G.set(c - 1, s - 1, '+'); flat(2); break;
+      case 'bonus': bonusAlcove(); break;
+      case 'rack': flat(3); G.set(c - 1, s - 1, 'B'); flat(3); break;
+      case 'stairs': case 'steps': {
+        // Staircase with a second path of one-way shelves over the steps.
+        const n = kind === 'stairs' ? 4 : 3;
+        flat(3);
+        for (let i = 0; i < n; i++) {
+          s = Math.max(minS, Math.min(maxS, s + (i < 2 ? -2 : 2)));
+          const x = c; flat(4);
+          if (i % 2) { G.set(x, s - 3, '='); G.set(x + 1, s - 3, '='); }
+          cards(x, s - (i % 2 ? 4 : 2), 2, false);
+        }
+        break;
+      }
+      case 'salvo': {
+        const x = c; flat(22);
+        G.set(x + 2, s - 1, 'i');
+        for (let i = 0; i < 3; i++) { foe(x + 8 + i * 5, s - 1); cards(x + 7 + i * 5, s - 4, 2, false); }
+        break;
+      }
+      case 'skip': case 'spikeWalk': {
+        flat(4);
+        for (let i = 0; i < 3; i++) {
+          const y = s - (i === 1 ? 3 : kind === 'skip' ? 0 : 2);
+          for (let j = 0; j < 5; j++) {
+            if (kind === 'spikeWalk') { G.ground(c, s + 1); G.set(c, s, '^'); }
+            if (j >= 1) G.set(c, y, '=');
+            if (j === 2) G.set(c, y - 1, 'o');
+            c++;
+          }
+        }
+        flat(4); break;
+      }
+      case 'bounce': {
+        flat(4);
+        for (let i = 0; i < 3; i++) {
+          G.set(c, s - 1, 'm');
+          cards(c + 1, Math.max(top + 2, s - 6), 3, false);
+          flat(7);
+        }
+        break;
+      }
+      case 'glide': {
+        // High deck trail, with a descending bridge to catch shorter jumps.
+        flat(3); s = Math.max(8, s - 3); flat(5);
+        for (let i = 0; i < 3; i++) {
+          for (let j = 0; j < 4; j++) G.set(c + j + 1, s + i, i === 1 ? 'f' : '=');
+          cards(c + 1, Math.max(top + 1, s - 5 + i), 2, false);
+          c += 5;
+        }
+        G.set(c, s - 2, '%'); s = Math.min(maxS, s + 3); flat(6);
+        break;
+      }
       case 'run': {
         const n = 8 + Math.floor(R() * 8);
         const c0 = c; flat(n, 3 + Math.floor(R() * 3));
         cards(c0 + 2, s - 3, Math.min(4, (n - 2) >> 1));
         if (chance(0.7)) foe(c0 + n - 3, s - 1);
-        if (L) { G.set(c0 + (n >> 1), s - 4, L); placed.add(L); }
         break;
       }
       case 'pit': {
@@ -81,7 +159,6 @@ function buildWalk(spec) {
           G.set(c + 2, edge - 2, '='); G.set(c + 3, edge - 2, '=');
         }
         cards(c, edge - 4, Math.max(2, wdt >> 1));
-        if (L) { G.set(c + (wdt >> 1), edge - 5, L); placed.add(L); }
         c += wdt;
         s = Math.max(minS, Math.min(maxS, s + pick([-1, 0, 0, 1])));
         flat(3);
@@ -92,8 +169,7 @@ function buildWalk(spec) {
         const lr = s - 3, lc = c0 + 3 + Math.floor(R() * 3), lw = 2 + Math.floor(R() * 2);
         for (let i = 0; i < lw; i++) G.set(lc + i, lr, '=');
         cards(lc, lr - 1, lw, false);
-        if (chance(0.5) && lr - 3 > top + 1) { const l2 = lc + lw + 1; for (let i = 0; i < 2; i++) G.set(l2 + i, lr - 3, '='); G.set(l2, lr - 4, L || (catDone ? 'o' : '@')); if (L) placed.add(L); else catDone = true; }
-        else if (L) { G.set(lc, lr - 2, L); placed.add(L); }
+        if (chance(0.5) && lr - 3 > top + 1) { const l2 = lc + lw + 1; for (let i = 0; i < 2; i++) G.set(l2 + i, lr - 3, '='); G.set(l2, lr - 4, (catDone ? 'o' : '@')); catDone = true; }
         foe(c0 + 9, s - 1);
         break;
       }
@@ -105,7 +181,6 @@ function buildWalk(spec) {
         s = ns; const c0 = c; flat(8 + Math.floor(R() * 6), 4);
         cards(c0 + 1, s - 2, 3, false);
         foe(c0 + 5, s - 1);
-        if (L) { G.set(c0 + 4, s - 4, L); placed.add(L); }
         // step back down
         s = Math.min(maxS, s + 2); flat(2);
         break;
@@ -133,7 +208,7 @@ function buildWalk(spec) {
         G.set(c0 + 3, s - 1, 'm');
         const hr = Math.max(top + 1, s - 8);
         for (let i = 0; i < 3; i++) G.set(c0 + 5 + i, hr + 1, '=');
-        G.set(c0 + 6, hr, L || (catDone ? '%' : '@')); if (L) placed.add(L); else catDone = true;
+        G.set(c0 + 6, hr, (catDone ? '%' : '@')); catDone = true;
         cards(c0 + 3, s - 5, 3, false);
         break;
       }
@@ -143,7 +218,6 @@ function buildWalk(spec) {
         G.set(c + 1, s - 1, 'M'); G.set(c + 2, s - 1, 'M'); G.set(c + 3, s - 1, 'M');
         out.movers.push({ dx: span - 4, period: 3.6 + R() * 1.2 });
         cards(c + 2, s - 4, (span >> 1) - 1);
-        if (L) { G.set(c + (span >> 1), s - 4, L); placed.add(L); }
         c += span; flat(4);
         break;
       }
@@ -171,50 +245,12 @@ function buildWalk(spec) {
         cards(c0 + 3, s - 3, 4);
         break;
       }
-      case 'cannons': case 'cannonhop': {
-        if (!spec.cannons) { flat(6); break; }
-        cannonChasm(kind === 'cannonhop');
-        out.cannonsUsed = true;
-        break;
-      }
+      default: throw new Error('Unknown walk piece ' + kind);
     }
   }
-  // any letters not yet placed go on the last stretch
-  for (const k of ['1', '2', '3', '4']) if (!placed.has(k)) { flat(4); G.set(c - 2, s - 4, k); placed.add(k); }
-  // goal
-  flat(4); G.set(c + 3, s - 1, 'G'); flat(14);
-  // pad
-  while (c < G.w) { G.ground(c, s); c++; }
-  return { ...meta(spec), rows: G.rows().map((r) => r.slice(0, c)), ...out };
+  flat(6); G.set(c, s - 1, 'G'); flat(14);
+  return { ...meta(spec), ...out, ...finishCourse(G, c) };
 
-  function cannonChasm(short) {
-    flat(4);
-    const lane = s - 3;
-    const n = short ? 2 : 3 + (chance(d) ? 1 : 0);
-    const gap = 8 + Math.floor(R() * 3);
-    const c0 = c + 2;
-    for (let k = 0; k < n; k++) {
-      const cc = c0 + k * gap;
-      const rr = k === 0 ? lane : lane - (k % 2 ? 2 : 0);
-      G.set(cc, rr, 'O');
-      const style = k === 0 ? 'first' : pick(['auto', 'spin', 'sweep', 'move', 'auto']);
-      const nx = c0 + (k + 1) * gap, nr = k + 1 < n ? lane - ((k + 1) % 2 ? 2 : 0) : lane;
-      const dir = Math.round((Math.atan2((nr - rr) * 16, (nx - cc) * 16) * 180) / Math.PI);
-      const last = k === n - 1;
-      const o = { dir: last ? 0 : dir, mount: k === 0 ? 'post' : pick(['chains', 'magic', 'chains']) };
-      if (style === 'auto' || last) o.auto = true;
-      else if (style === 'spin') o.spin = 100 + Math.floor(R() * 60);
-      else if (style === 'sweep') o.sweep = [dir - 45, dir + 45, 2.2];
-      else if (style === 'move') { o.move = { dx: 0, dy: -2, period: 2.4 }; o.mount = 'magic'; o.aim = [nx, nr]; }
-      out.cannons.push(o);
-      if (k + 1 < n) for (let i = 2; i < gap - 1; i += 2) G.set(cc + i, rr + Math.round(((nr - rr) * i) / gap), 'o');
-    }
-    // the chasm itself (empty), then landing ground well past the last cannon's reach
-    const endC = c0 + (n - 1) * gap + 4;
-    for (let x = c; x < endC; x++) { /* chasm */ }
-    if (chance(0.5)) G.set(c0 + gap + 2, lane - 4, '%');
-    c = endC; flat(26, 6);
-  }
   function bonusAlcove() {
     // a raised hut with a cracked wall hiding a bonus cauldron; a cauldron to throw sits in front
     flat(2);
@@ -228,8 +264,20 @@ function buildWalk(spec) {
     out.bonus.push({ room: out.rooms.length, ret: [c + 1, s - 1] });
     out.rooms.push(bonusRoom(spec, R, out.rooms.length));
     flat(4);
-    bonusDone = true;
   }
+}
+
+// Space the four letters along actual pickup trails, including mid-flight.
+function finishCourse(G, cols) {
+  const cards = [];
+  for (let c = 0; c < cols; c++) for (let r = 0; r < G.h; r++) if (G.get(c, r) === 'o') cards.push([c, r]);
+  [0.14, 0.38, 0.63, 0.86].forEach((f, i) => {
+    const d = ([x]) => Math.abs(x - f * (cols - 14));
+    const pt = cards.reduce((best, p) => d(p) < d(best) ? p : best);
+    G.set(...pt, String(i + 1));
+    cards.splice(cards.indexOf(pt), 1);
+  });
+  return { rows: G.rows().map(row => row.slice(0, cols)), cannons: G.launches() };
 }
 
 function bonusRoom(spec, R, i) {
@@ -255,25 +303,28 @@ function meta(spec) {
 // cauldron ride: the overflowing cauldron slides along rolling ground on its own spill. Gaps to jump, piles that
 // stop you cold, low beams you must NOT jump into, bells that open the gates further on, riders coming the other way.
 function buildRide(spec) {
-  const R = rng(spec.seed), pick = (a) => a[Math.floor(R() * a.length)], chance = (p) => R() < p;
-  const W = spec.len || 320, H = 15, d = spec.diff ?? 0.3;
-  const G = new Grid(W + 140, H);
+  const R = rng(spec.seed), pick = (a) => a[Math.floor(R() * a.length)];
+  const route = ROUTES[spec.id].split(' '), d = spec.diff ?? 0.3;
+  const G = new Grid(route.length * 56 + 40, 15);
   const indoor = spec.indoor;
   if (indoor) for (let x = 0; x < G.w; x++) { G.set(x, 0, '#'); G.set(x, 1, '#'); }
   let c = 0, s = 12;
   const flat = (n, roll = 0) => { for (let i = 0; i < n; i++) { if (roll && i && i % roll === 0 && i < n - 3) s = Math.max(10, Math.min(12, s + pick([-1, 1]))); G.ground(c, s); c++; } };
   flat(10); G.set(2, s - 1, 'S');
-  const letters = ['1', '2', '3', '4']; let li = 0, check = false;
-  while (c < W - 20) {
-    if (!check && c > W / 2) { flat(4); G.set(c - 2, s - 1, '*'); flat(6); check = true; continue; }
-    const k = pick(['gap', 'gap', 'block', 'beam', 'gate', 'rider', 'run', 'gap2']);
+  for (const k of route) {
+    if (k === '*') { flat(4); G.set(c - 2, s - 1, '*'); flat(7); continue; }
+    if (isChain(k)) {
+      flat(5);
+      const { end, landing } = chasm(G, k, c, s);
+      flat(2); c = end; s = landing; flat(11);
+      continue;
+    }
     switch (k) {
       case 'run': { const c0 = c; flat(10, 4); for (let i = 0; i < 4; i++) G.set(c0 + 2 + i * 2, s - 2, 'o'); break; }
       case 'gap': case 'gap2': {
         flat(4);
         const w = k === 'gap2' ? 5 + Math.floor(R() * 2) : 3 + Math.floor(R() * (2 + d));
         for (let i = 0; i < w; i += 1) G.set(c + i, s - 3 - Math.round(Math.sin((i / Math.max(1, w - 1)) * Math.PI) * 2), i % 2 ? '.' : 'o');
-        if (li < 4 && chance(0.35)) { G.set(c + (w >> 1), s - 6, letters[li++]); }
         c += w; s = Math.max(10, Math.min(12, s + pick([-1, 0, 1]))); flat(4);
         break;
       }
@@ -285,91 +336,57 @@ function buildRide(spec) {
         break;
       }
       case 'rider': flat(6); G.set(c + 8, s - 1, 'u'); flat(14); break;
+      default: throw new Error('Unknown ride piece ' + k);
     }
   }
-  while (li < 4) { flat(6); G.set(c - 3, s - 5, letters[li++]); }
-  flat(6); G.set(c, s - 1, 'G'); flat(20);
-  while (c < G.w) { G.ground(c, s); c++; }
-  return { ...meta(spec), rows: G.rows().map((r) => r.slice(0, c)), cannons: [], movers: [], bonus: [], rooms: [] };
+  flat(6); G.set(c, s - 1, 'G'); flat(16);
+  return { ...meta(spec), ...finishCourse(G, c), movers: [], bonus: [], rooms: [] };
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// the rocket climb: a vertical level up a firework rocket's launch gantry. Zig-zag ledges, launch-pad bounces,
-// lifts, and the wind.
+// The launch gantry alternates switchbacks on foot with two vertical firework rides.
 function buildClimb(spec) {
-  const R = rng(spec.seed), pick = (a) => a[Math.floor(R() * a.length)], chance = (p) => R() < p;
-  const Wc = 26, Hr = spec.rows || 72;
-  const G = new Grid(Wc, Hr);
-  for (let r = 0; r < Hr; r++) { G.set(0, r, '#'); G.set(Wc - 1, r, '#'); }
-  for (let x = 0; x < Wc; x++) { G.set(x, 0, '#'); G.set(x, Hr - 1, '#'); }
-  G.set(3, Hr - 2, 'S');
-  const movers = [];
-  let r = Hr - 2, x = 6, dir = 1, li = 0, check = false;
-  const letters = ['1', '2', '3', '4'];
-  while (r > 16) {
-    if (!check && r < Hr / 2) { const w = 8; const c0 = 9; r -= 3; for (let i = 0; i < w; i++) G.set(c0 + i, r, '='); G.set(c0 + 3, r - 1, '*'); check = true; x = c0 + w - 2; continue; }
-    const k = pick(['ledge', 'ledge', 'ledge', 'pad', 'lift', 'foe']);
-    if (k === 'pad') {
-      // a launch pad (bounce cap) on a ledge, and a ledge high above it
-      r -= 3;
-      const c0 = Math.max(2, Math.min(Wc - 6, x + dir * 3));
-      for (let i = 0; i < 3; i++) G.set(c0 + i, r, '=');
-      G.set(c0 + 1, r - 1, 'm');
-      const hr = r - 7, lc = Math.max(2, Math.min(Wc - 8, c0 - 1 + (c0 > Wc / 2 ? -1 : 1)));
-      for (let i = 0; i < 5; i++) G.set(lc + i, hr, '=');
-      for (let i = 0; i < 3; i++) G.set(c0 + 1, r - 3 - i * 2, 'o');
-      r = hr; x = lc + 1;
-      continue;
-    }
-    if (k === 'lift' && r > 14) {
-      const c0 = dir > 0 ? Math.min(Wc - 6, x + 3) : Math.max(2, x - 6);
-      r -= 3;
-      for (let i = 0; i < 3; i++) G.set(c0 + i, r, 'M');
-      movers.push({ dy: -5, period: 4.2 });
-      r -= 5;
-      const lc = Math.max(2, Math.min(Wc - 6, c0 + pick([-3, 3])));
-      for (let i = 0; i < 4; i++) G.set(lc + i, r, '=');
-      x = lc + 1; dir = -dir;
-      continue;
-    }
-    r -= 3;
-    const w = 3 + Math.floor(R() * 3);
-    let c0 = x + dir * (3 + Math.floor(R() * 3));
-    if (c0 < 2) { c0 = 2; dir = 1; } if (c0 + w > Wc - 2) { c0 = Wc - 2 - w; dir = -1; }
-    for (let i = 0; i < w; i++) G.set(c0 + i, r, '=');
-    G.set(c0 + (w >> 1), r - 1, 'o');
-    if (k === 'foe') G.set(Math.min(Wc - 3, c0 + w + 2), r - 2, pick(['k', 'w', 'K']));
-    if (li < 4 && chance(0.25)) G.set(c0, r - 2, letters[li++]);
-    x = c0 + (dir > 0 ? w - 1 : 0);
+  const G = new Grid(26, 76);
+  for (let r = 0; r < G.h; r++) { G.set(0, r, '#'); G.set(25, r, '#'); }
+  function shelf(c, r, w, item, tile = '=') {
+    for (let x = c; x < c + w; x++) G.set(x, r, tile);
+    if (item) G.set(c + (w >> 1), r - 1, item);
   }
-  // top platform and the goal
-  r -= 3; for (let i = Math.max(2, x - 3); i < Math.min(Wc - 2, x + 4); i++) G.set(i, r, '=');
-  r -= 3; for (let i = 6; i < 20; i++) G.set(i, r, '#'); G.set(12, r - 1, 'G');
-  while (li < 4) G.set(7 + li * 3, r - 2, letters[li++]);
-  const rows = G.rows().slice(Math.max(0, r - 6));
-  rows[0] = '#'.repeat(Wc);
-  return { ...meta(spec), rows, cannons: [], movers, bonus: [], rooms: [], order: 'y' };
+  shelf(0, 75, 26, null, '#'); G.set(3, 74, 'S');
+  shelf(5, 72, 5, 'o'); shelf(11, 69, 5, '1'); shelf(16, 66, 7);
+  launchLine(G, [[20, 64], [14, 58], [20, 52]], [13, 47]);
+  shelf(8, 49, 11, '*'); shelf(4, 46, 5, '2'); shelf(2, 43, 4, 'm');
+  shelf(7, 40, 5, 'o'); shelf(3, 37, 6, 'o'); shelf(8, 34, 7, '3'); shelf(14, 31, 10);
+  launchLine(G, [[20, 29], [12, 26], [5, 21], [14, 16]], [8, 12], { speed: 12 });
+  shelf(3, 14, 10, '4'); shelf(12, 11, 5, 'o'); shelf(16, 8, 8, 'G');
+  return { ...meta(spec), rows: G.rows(), cannons: G.launches(true), movers: [], bonus: [], rooms: [] };
 }
 
-// ---------------------------------------------------------------------------------------------------------------
 function buildBoss(spec) {
-  const fly = spec.boss === 'cupid';
-  const rows = [
-    '########################',
-    '#......................#',
-    '#........D....D........#',
-    '#......................#',
-    '#......................#',
-    '#......................#',
-    fly ? '#...O............O.....#' : '#......................#',
-    '#......................#',
-    '#..====..........====..#',
-    '#......................#',
-    '#......................#',
-    '#.S..c...........X.....#',
-    '########################',
-    '########################',
-  ];
-  const cannons = fly ? [{ dir: -60, spin: 90, mount: 'magic' }, { dir: -120, spin: -90, mount: 'magic' }] : [];
-  return { ...meta(spec), rows, cannons, movers: [], bonus: [], rooms: [], rolling: 0.4 };
+  const G = new Grid(24, 14);
+  for (let r = 0; r < G.h; r++) {
+    G.set(0, r, '#'); G.set(23, r, '#');
+  }
+  for (let x = 0; x < G.w; x++) { G.set(x, 0, '#'); G.ground(x, 12); }
+  G.set(9, 2, 'D'); G.set(14, 2, 'D');
+  G.set(2, 11, 'S'); G.set(5, 11, 'c'); G.set(17, 11, 'X');
+
+  // Climb either flank, then rebound off a ceiling launcher into the boss.
+  // Keep the centre aisle clear for players who prefer throwing pots.
+  const cross = ['goldgrip', 'cupid', 'sleigh'].includes(spec.boss);
+  const moving = ['kaboom', 'egg', 'gobble'].includes(spec.boss);
+  const move = moving ? { dx: spec.boss === 'egg' ? -4 : 4, period: spec.boss === 'gobble' ? 2 : 3 } : null;
+  const targets = cross ? [[7, 3], [16, 3]] : [[spec.boss === 'egg' ? 14 : moving ? 9 : 11, 3]];
+  for (const [c, r] of targets) {
+    G.set(c, r, 'O');
+    G.cannons.push({ c, r, dir: 90, track: true, speed: 12, auto: true, delay: 9, move, mount: moving ? 'magic' : 'chains' });
+  }
+  for (const side of [-1, 1]) {
+    const c = side < 0 ? 3 : 20, r = 6;
+    const aim = targets[cross && side < 0 ? 1 : 0];
+    for (let i = -1; i <= 2; i++) G.set(c - side * i, r + 2, '=');
+    G.set(c, r, 'O');
+    G.cannons.push({ c, r, dir: side < 0 ? -20 : -160, aim, speed: cross ? 13 : 11, mount: 'magic', auto: true, delay: 5 });
+  }
+  return { ...meta(spec), blurb: 'Throw pots or jump into a glowing side cannon.',
+    rows: G.rows(), cannons: G.launches(), movers: [], bonus: [], rooms: [], rolling: 0.4 };
 }

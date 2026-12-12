@@ -13,6 +13,7 @@ const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf('--' + k); return i < 0 ? d : args[i + 1]; };
 const ids = args.filter((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--')));
 const BUDGET = +opt('budget', 60000);
+const witch = opt('witch', 'mags');
 const verbose = args.includes('--verbose');
 const WAIT = args.includes('--wait');
 const from = opt('from', null);
@@ -43,15 +44,16 @@ function run(g, a) {
 function solve(L) {
   const vertical = L.order === 'y';
   const runState = { lives: 5, cards: 0, letters: {} };
-  const g0 = createWorld(L, runState, { nofx: true });
+  const g0 = createWorld(L, runState, { nofx: true, party: witch === 'pip' ? ['pip', 'mags'] : ['mags', 'pip'] });
   if (from) { const [x, y] = from.split(',').map(Number); g0.p.x = x * 16; g0.p.y = y * 16 - g0.p.h; }
   const boss = (g) => g.ents.find((e) => e.type === 'boss');
+  const goal = g0.ents.find(e => e.type === 'goal');
   const score = L.boss
     ? (g) => { const b = boss(g); return (b ? (b.maxHp - b.hp) * 4000 : 30000 + g.p.x) + (g.partner ? 600 : 0) + (g.p.carry ? 150 : 0) + g.frame * 0.4; }
-    : (g) => (vertical ? (g.map.hpx - g.p.y - g.p.h) * 1.0 : g.p.x) + (g.partner ? 40 : 0) - g.frame * 0.02;
+    : (g) => (vertical ? (g.map.hpx - g.p.y - g.p.h) + (g.p.onGround ? 12 : 0) : goal.x - Math.abs(g.p.x - goal.x) - Math.max(0, g.p.y + g.p.h - (g.map.hpx - 24)) * 2) + (g.partner ? 40 : 0) - g.frame * 0.02;
   const key = (g) => {
     const p = g.p, b = L.boss && boss(g);
-    return [Math.floor((p.x + p.w / 2) / 12), Math.floor((p.y + p.h) / 12), p.state === 'cannon' ? 'c' + Math.round((p.cannon?.ang || 0) * 4) : p.state, p.onGround ? 1 : 0, Math.round(p.vx / 1.4), p.carry ? 1 : 0,
+    return [Math.floor((p.x + p.w / 2) / 12), Math.floor((p.y + p.h) / 12), p.state === 'cannon' ? `c${Math.round(p.cannon.ang * 4)}:${p.cannon.fireT}` : p.state, p.onGround ? 1 : 0, Math.round(p.vx / 1.4), Math.round(p.vy / 2), g.inp.jump ? 1 : 0, p.mount ? (p.airJump ? 2 : 1) : 0, p.carry ? 1 : 0,
       WAIT || L.boss ? Math.floor(g.frame / 20) % 15 : 0, b ? b.hp + ':' + Math.floor(b.x / 24) + b.mode[0] : '', L.boss ? (g.partner ? 1 : 0) : ''].join(',');
   };
   const seen = new Set([key(g0)]);
@@ -65,6 +67,7 @@ function solve(L) {
     open[bi] = open[open.length - 1]; open.pop();
     for (const a of ACTIONS) {
       if (cur.g.p.state === 'cannon' && a !== ACTIONS[8] && a !== ACTIONS[9]) continue;
+      if (cur.g.p.state === 'blast' && a !== ACTIONS[0] && a !== ACTIONS[2]) continue;
       const g = clone(cur.g);
       run(g, a);
       n++;
