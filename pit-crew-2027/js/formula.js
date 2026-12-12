@@ -1,4 +1,4 @@
-import { v, pi, loft, black, rubber, steel, white, gold } from './stage.js';
+import { v, pi, ease, loft, black, rubber, steel, white, gold } from './stage.js';
 
 loft('tub', [
   [-2.32, 0.28, 0, 0.09, 0.07],
@@ -9,6 +9,9 @@ loft('tub', [
   [0.42, 0.39, 0, 0.28, 0.38],
   [0.82, 0.4, 0, 0.23, 0.33],
   [1.38, 0.41, 0, 0.16, 0.23],
+  [1.91, 0.35, 0, 0.121, 0.17],
+]);
+loft('nose', [
   [1.91, 0.35, 0, 0.121, 0.17],
   [2.44, 0.259, 0, 0.095, 0.13],
   [2.56, 0.24, 0, 0.08, 0.11],
@@ -64,7 +67,18 @@ export function wheel(G, x, y, z, sign, color, width, spin = 0, simple = false) 
     G.part('disk', sign > 0 ? '#ec3a31' : '#2281ff', 0, 0, a + 0.042 * sign, 0.108, 0.025, 0.108, pi / 2);
     G.part('disk', black, 0, 0, a + 0.058 * sign, 0.061, 0.012, 0.061, pi / 2);
     for (const k of [-1, 1])
-      G.text('APEX', color, 0, k * 0.278, a + 0.009 * sign, 0.19, 0.044, 0, sign > 0 ? 0 : pi, k < 0 ? pi : 0);
+      G.text(
+        'APEX',
+        color,
+        0,
+        k * 0.278,
+        a + 0.009 * sign,
+        0.19,
+        0.044,
+        0,
+        sign > 0 ? 0 : pi,
+        k < 0 ? pi : 0,
+      );
   });
 }
 export function chassis(G, team, number, damage = 0, simple = false) {
@@ -113,34 +127,76 @@ export function chassis(G, team, number, damage = 0, simple = false) {
       G.link(v(-1.75, 0.719, 0.04 * s), v(-0.513, 1.137, 0.129 * s), 0.033, a);
       for (let i = 0; i < 6; i++)
         G.box(b, -0.6 + i * 0.064, 0.634 + i * 0.003, 0.507 * s, 0.032, 0.024, 0.267, 0, s * 0.32, 0.054);
-      G.link(v(0.58, 0.546, 0.293 * s), v(2.56, 0.249, 0.098 * s), 0.041, a);
+      G.link(v(0.58, 0.546, 0.293 * s), v(1.91, 0.346, 0.162 * s), 0.041, a);
       G.text('PULSE', black, 1.234, 0.426, 0.268 * s, 0.41, 0.086, 0, s < 0 ? pi : 0, -s * 0.07);
     }
   }
   G.text(String(number), white, 1.742, 0.511, 0, 0.276, 0.29, -pi / 2, 0, -pi / 2);
   G.text(team.short, white, -2.291, 0.976, 0, 0.939, 0.23, -pi / 2, 0, -pi / 2);
-  // Front wing elements separate while the replacement nose is on its way in.
-  G.local(2.405 + Math.max(0, damage - 1) * 0.83, 0, 0, damage === 1 ? 0.12 : 0, 0, () => {
-    for (let i = 0; i < 4; i++) {
-      G.box(
-        i === 0 ? a : i === 3 ? c : black,
-        0.197 - i * 0.139,
-        0.12 + i * 0.048,
-        0,
-        0.173,
-        0.046,
-        1.903,
-        0,
-        0,
-        -0.2,
-      );
+  // The broken cone and its flaps are one removable assembly.
+  const variant = damage && damage.st !== 'done' ? damage.variant || 1 : 0;
+  if (damage?.st === 'fit') {
+    const q = damage.t / 0.45;
+    G.soft(steel, 1.91, 0.35, 0, 0.044, 0.191, 0.271);
+    for (const s of [-1, 1]) G.box(black, 1.95, 0.34, s * 0.085, 0.095, 0.086, 0.061);
+    if (q < 0.48) {
+      const u = ease(q / 0.48);
+      G.local(0.28 * u, 0.6 * u, -2.34 * u * u, 0.22 * u, 0, () => nose(G, team, variant, simple));
     }
+    if (q > 0.36) {
+      const u = 1 - ease((q - 0.36) / 0.64);
+      G.local(0.32 * u, 0.61 * u, 2.46 * u * u, -0.17 * u, 0, () => nose(G, team, 0, simple));
+    }
+  } else nose(G, team, variant, simple);
+}
+
+function nose(G, team, variant, simple) {
+  const { c1: c, c2: a } = team;
+  // With both mounts sheared only the fractured bulkhead remains.
+  if (variant === 3) {
+    G.soft(black, 2.004, 0.342, 0, 0.231, 0.225, 0.309, 0, 0, -0.12);
+    G.box(steel, 2.122, 0.325, 0, 0.026, 0.164, 0.224);
     for (const s of [-1, 1]) {
-      if (s === 1 && damage === 1) continue;
-      G.soft(black, -0.028, 0.207, s * 0.949, 0.686, 0.282, 0.046);
-      G.box(a, -0.056, 0.293, s * 0.975, 0.55, 0.064, 0.022);
-      G.box(c, -0.087, 0.175, s * 0.976, 0.49, 0.119, 0.022);
-      if (!simple) G.text('VCS', white, -0.064, 0.176, s * 0.991, 0.273, 0.105, 0, s < 0 ? pi : 0);
+      G.link(v(2.09, 0.353, 0.118 * s), v(2.31, 0.22 + 0.13 * s, 0.181 * s), 0.083, c, 'paint', 'block');
+      G.box('#fc4820', 2.145, 0.32, s * 0.066, 0.044, 0.102, 0.029);
     }
-  });
+    return;
+  }
+  G.part('nose', c, 0, 0, 0, 1, 1, 1, 0, 0, 0, 'paint');
+  for (const s of [-1, 1]) {
+    if (!simple) G.link(v(1.91, 0.346, 0.162 * s), v(2.56, 0.249, 0.098 * s), 0.041, a);
+    const torn = variant === 1 && s === 1;
+    const buckled = variant === 2 && s === -1;
+    for (let i = 0; i < 4; i++) {
+      const x = 2.602 - i * 0.139,
+        y = 0.12 + i * 0.048;
+      const span = torn ? [0.21, 0.31, 0.15, 0.25][i] : buckled ? 0.39 : 0.951;
+      const paint = i === 0 ? a : i === 3 ? c : black;
+      G.box(paint, x, y, (s * span) / 2, 0.173, 0.046, span, 0, 0, -0.2);
+      if (torn) {
+        G.box(steel, x, y, s * span, 0.153, 0.059, 0.051, 0.39, 0.22, -0.19);
+        G.box(black, x + 0.032, y + 0.032, s * (span - 0.07), 0.065, 0.025, 0.16, 0, 0.4, -0.23);
+      } else if (buckled) {
+        // Delaminated outer carbon sheets fold upwards at different angles.
+        const rake = 0.76 + i * 0.17,
+          run = 0.55 * Math.cos(rake),
+          rise = 0.55 * Math.sin(rake);
+        G.link(
+          v(x, y, s * span),
+          v(x - 0.083, y + rise, s * (span + run)),
+          0.121,
+          i === 0 ? a : '#353847',
+          'satin',
+          'block',
+          0.039,
+        );
+        G.box(steel, x - 0.083, y + rise, s * (span + run), 0.127, 0.061, 0.042, 0, 0.27, -0.2);
+      }
+    }
+    if (torn || buckled) continue;
+    G.soft(black, 2.377, 0.207, s * 0.949, 0.686, 0.282, 0.046);
+    G.box(a, 2.349, 0.293, s * 0.975, 0.55, 0.064, 0.022);
+    G.box(c, 2.318, 0.175, s * 0.976, 0.49, 0.119, 0.022);
+    if (!simple) G.text('VCS', white, 2.341, 0.176, s * 0.991, 0.273, 0.105, 0, s < 0 ? pi : 0);
+  }
 }

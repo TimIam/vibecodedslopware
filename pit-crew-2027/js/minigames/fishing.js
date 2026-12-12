@@ -467,7 +467,7 @@ export default function make(ctx) {
     drawCard(T) {
       const c = card, x = 112, y = 48, w = 288, h = 144;
       panel(g, x, y, w, h, { fill: '#1a2238' });
-      g.drawImage(portrait(me), x + 12, y + 12);
+      g.drawImage(portrait(me), x + 12, y + 12, 32, 32);
       text(g, c.name, x + 54, y + 13, '#ffd23a', { scale: 2 });
       text(g, c.sp.junk ? 'NOT, STRICTLY, A FISH' : `${c.size.toFixed(1)} INCHES`, x + 54, y + 33, '#ffffff');
       if (c.isBest && (T * 4 % 1) < 0.65) text(g, 'NEW BEST', x + w - 12, y + 33, '#7dff9a', { align: 'right' });

@@ -1,5 +1,7 @@
 import { T, canvas, tex, v, pi, white, black, steel, gold } from './stage.js';
 
+import { TEAMS } from './data.js';
+
 function noise(seed = 27) {
   return () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
 }
@@ -78,7 +80,11 @@ function stand() {
   g.fillRect(0, 162, 1024, 30);
   g.font = 'italic 900 27px Arial';
   g.fillStyle = white;
-  g.fillText('VCS   MOTORSPORT      / / /     GRAND  PRIX     / / /      PIT  CREW     / / /     2027', 12, 187);
+  g.fillText(
+    'VCS   MOTORSPORT      / / /     GRAND  PRIX     / / /      PIT  CREW     / / /     2027',
+    12,
+    187,
+  );
   return tex(g);
 }
 function skyline() {
@@ -125,7 +131,10 @@ export function paddock(scene, renderer) {
   stadium.position.set(0, 3.8, -14);
   stadium.rotation.x = -0.37;
   scene.add(stadium);
-  const sky = new T.Mesh(new T.PlaneGeometry(145, 35), new T.MeshBasicMaterial({ map: skyline(), fog: false }));
+  const sky = new T.Mesh(
+    new T.PlaneGeometry(145, 35),
+    new T.MeshBasicMaterial({ map: skyline(), fog: false }),
+  );
   sky.position.set(0, 14, -37);
   scene.add(sky);
   scene.fog = new T.FogExp2(0xa3c5ff, 0.017);
@@ -185,7 +194,19 @@ export function paddock(scene, renderer) {
         G.box(black, x, 10, -16, 2.8, 1.17, 0.197);
         for (let j = 0; j < 2; j++)
           for (let k = 0; k < 5; k++)
-            G.box('#fff9cf', x + k * 0.55 - 1.1, 9.745 + j * 0.51, -15.88, 0.45, 0.393, 0.092, 0, 0, 0, 'glow');
+            G.box(
+              '#fff9cf',
+              x + k * 0.55 - 1.1,
+              9.745 + j * 0.51,
+              -15.88,
+              0.45,
+              0.393,
+              0.092,
+              0,
+              0,
+              0,
+              'glow',
+            );
       }
     }
     for (let j = 0; j < 4; j++) G.box(steel, 0, 1.09 + j * 0.32, -7.45, 60, 0.015, 0.02);
@@ -220,6 +241,33 @@ export function paddock(scene, renderer) {
               0.045,
             );
           G.box('#d4eaff', desk, 3.846, 5.61, 1.679, 0.088, 0.462, 0, 0, 0, 'glow');
+        }
+      }
+    }
+    if (cinematic === 'entry') {
+      // Open garage doors along the left side of the down-lane shot.
+      for (const [i, n] of [
+        [0, 0],
+        [2, -1],
+        [3, -2],
+        [4, -3],
+      ]) {
+        const { c1, c2, short } = TEAMS[i],
+          x = (n * 160) / 14;
+        G.box('#1c2635', x, 1.63, 6.11, 11.41, 3.36, 0.17);
+        G.box('#273248', x, 3.43, 5.26, 11.41, 0.12, 1.62);
+        G.box(c1, x, 3.56, 4.58, 11.43, 0.78, 0.26);
+        G.box(c2, x, 3.15, 4.53, 11.43, 0.064, 0.29);
+        for (const d of [-5.4, 0, 5.4]) {
+          G.box('#e9e8df', x + d, 1.57, 5.38, 0.32, 3.17, 1.29);
+          G.box(c1, x + d, 0.87, 4.69, 0.35, 1.74, 0.21);
+        }
+        for (const d of [-2.69, 2.69]) {
+          G.text(short, white, x + d, 3.57, 4.43, 3.87, 0.41, 0, pi);
+          G.box(white, x + d, 3.09, 4.84, 4.11, 0.043, 0.16, 0, 0, 0, 'glow');
+          G.box(c1, x + d, 0.55, 5.57, 3.78, 1.09, 0.79);
+          G.box(black, x + d, 1.13, 5.57, 3.93, 0.092, 0.82);
+          for (const h of [0, 0.34, 0.68]) G.box(steel, x + d, 0.25 + h, 5.14, 3.66, 0.048, 0.064);
         }
       }
     }

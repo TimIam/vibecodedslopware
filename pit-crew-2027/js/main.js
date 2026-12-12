@@ -251,13 +251,17 @@ function wetOverlay(wet, T) {
   g.globalAlpha = 1;
 }
 
-function cockpitLabel(st){
-  const message=st?.working && reaction(st.driver);
+function cockpitLabel(st,incident){
+  const driver=st?.working && reaction(st.driver);
+  const repair=st?.working && st.repair && st.repair.st!=='done';
+  const message=driver || (incident || repair ? (st?.repair?.st==='fit'?'NEW NOSE':'WING DAMAGE') : '');
+  if(message && incident) {g.save();g.translate(84,0);}
   if(!message)return;
   g.strokeStyle='#e1efff';g.lineWidth=1;g.strokeRect(7.5,15.5,137,67);
   rect(g,8,73,136,10,'#061435');
-  text(g,'CAR '+st.car.num,12,74,'#9fcaff',{italic:true});
-  text(g,message,140,74,st.driver.st==='gone'?'#ff8764':'#ffd445',{align:'right',italic:true});
+  text(g,'CAR '+(incident||st.car).num,12,74,'#9fcaff',{italic:true});
+  text(g,message,140,74,st?.driver.st==='gone'?'#ff8764':'#ffd445',{align:'right',italic:true});
+  if(incident)g.restore();
 }
 function topBar(left, mid, right) {
   const band=g.createLinearGradient(0,0,0,12);
@@ -285,7 +289,7 @@ function dialogue(x, y, w, h, line, T) {
   const talking = shown < line.text.length;
   const mouth = talking && (Math.floor(T * 10) % 2);
   const blink = (Math.floor(T * 1.3 + line.who.length) % 7) === 0 && (T * 1.3 % 1) < 0.15;
-  g.drawImage(portrait(p, mouth, blink), x + 5, y + 6);
+  g.drawImage(portrait(p, mouth, blink), x + 5, y + 6, 32, 32);
   text(g, p.name, x + 42, y + 6, hot ? '#5a1a00' : '#ffd23a');
   text(g, p.role.toUpperCase(), x + 42 + measure(p.name) + 6, y + 6, hot ? '#7a5a20' : '#a7bded');
   const lines = wrap(line.text, w - 50);
@@ -542,7 +546,7 @@ const briefingScene = {
     const ql = wrap(line, 420);
     const py = Math.max(184, y + 4), ph = Math.max(44, 22 + ql.length * 10);
     panel(g, 20, py, 472, ph);
-    g.drawImage(portrait(person, Math.floor(this.t * 8) % 2 && this.t < 1.6 ? 1 : 0), 26, py + 6);
+    g.drawImage(portrait(person, Math.floor(this.t * 8) % 2 && this.t < 1.6 ? 1 : 0), 26, py + 6, 32, 32);
     text(g, person.name, 64, py + 8, '#ffd23a');
     ql.forEach((l, i) => text(g, l, 64, py + 20 + i * 10, '#e8e6dc'));
     const by = Math.max(240, py + ph + 8);
@@ -595,7 +599,7 @@ function strategyScene(track, round) {
   function carPanel(k, y) {
     const d = DRIVERS[k], p = pick[k], on = r => ROWS[sel] === r;
     panel(g, 6, y, 500, 68);
-    g.drawImage(portrait(PEOPLE[k ? 'sanna' : 'nico']), 12, y + 6);
+    g.drawImage(portrait(PEOPLE[k ? 'sanna' : 'nico']), 12, y + 6, 32, 32);
     text(g, `CAR ${d.num}`, 12, y + 42, '#ff8a1e');
     text(g, d.name.split(' ')[1].toUpperCase(), 12, y + 52, '#ffffff');
     // fuel
@@ -630,7 +634,7 @@ function strategyScene(track, round) {
   }
   function thought(who, x, y, w, said) {
     const p = PEOPLE[who];
-    g.drawImage(portrait(p, t < 1.2 && Math.floor(t * 8) % 2 ? 1 : 0), x, y + 4);
+    g.drawImage(portrait(p, t < 1.2 && Math.floor(t * 8) % 2 ? 1 : 0), x, y + 4, 32, 32);
     text(g, p.name, x + 38, y + 4, '#ffd23a');
     text(g, p.role.toUpperCase(), x + 44 + measure(p.name), y + 4, '#a7bded');
     wrap(said, w).slice(0, 7).forEach((l, i) => text(g, l, x + 38, y + 15 + i * 9, '#e8e6dc'));
@@ -767,7 +771,7 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
         case 'queue': dir.sayFrom(LINES.EVENTS.queue, vars(c), 3); break;
         case 'rain': dir.sayFrom(LINES.EVENTS.rain, {}, 3); toast('RAIN!', '#9ad8ff'); break;
         case 'dry': dir.sayFrom(LINES.EVENTS.dry, {}, 2); toast('TRACK DRYING', '#ffd23a'); break;
-        case 'damage': if (c.player) { dir.sayFrom(LINES.EVENTS.damage, vars(c), 3); A.sfx('radio'); } break;
+        case 'damage': if (c.player) { S.incident={car:c,until:race.time+3.4}; dir.sayFrom(LINES.EVENTS.damage, vars(c), 3); A.sfx('radio'); } break;
         case 'puncture': if (c.player) dir.sayFrom(LINES.EVENTS.puncture, vars(c), 3); break;
         case 'fuelOut': if (c.player) dir.sayFrom(LINES.EVENTS.fuelOut, vars(c), 3); break;
         case 'gain': if (r() < 0.45) dir.sayFrom(LINES.EVENTS.gain, vars(c), 1); break;
@@ -909,7 +913,7 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
     rect(g, x + 3, y + 3, 3, 10, '#ff8a1e');
     text(g, `#${c.num} ${c.d.name.split(' ')[1].toUpperCase()}`, x + 10, y + 5, '#ffffff');
     text(g, c.finish != null ? `P${c.pos}` : `P${c.pos}`, x + w - 6, y + 5, '#ffd23a', { align: 'right' });
-    g.drawImage(portrait(PEOPLE[drvKey(c)], 0, false), x + 5, y + 16);
+    g.drawImage(portrait(PEOPLE[drvKey(c)], 0, false), x + 5, y + 16, 32, 32);
     const bx = x + 42;
     tyreIcon(g, bx + 4, y + 20, c.compound, 3);
     text(g, COMPOUNDS[c.compound].name, bx + 11, y + 17, '#c8ccd4');
@@ -1063,7 +1067,7 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
       }
       if (S.leaving) { S.leaving.update(dt); if (S.leaving.done) S.leaving = null; }
       if (S.stop && S.stop.fuel.st === 'fill') A.fuelPitch(S.stop.fuel.level / (TANK + 1));
-      S.formation.update(dt,S.stop,S.leaving,race.cars.filter(c=>c.player));
+      S.formation.update(dt,S.stop,S.leaving,race.cars.filter(c=>c.player),false,race.laps,race.cars);
       if (!S.stop && S.pickers.length) S.formation.compound = S.pickers[0].choice;
       setLapsDone(Math.floor(race.order[0].dist));
       dir.update(dt, !!S.stop && S.stop.phase !== 'arrive', S.go ? idlePool : null);
@@ -1076,8 +1080,9 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
       if (broadcast) {
         g.clearRect(0,0,W,H);
         const current=S.stop||S.leaving;
-        broadcast(track,S.formation.time,current,{race,wet:race.wet,lane:laneCars(),form:S.formation,leaving:S.leaving});
-        cockpitLabel(current);
+        const incident = !current && !S.pickers.length && S.incident?.until > race.time ? S.incident.car : null;
+        broadcast(track,S.formation.time,current,{race,incident,wet:race.wet,lane:laneCars(),form:S.formation,leaving:S.leaving});
+        cockpitLabel(current,incident);
         drawStraight();
         current?.drawOverlay(g,T);
       } else {
@@ -1105,7 +1110,7 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
       else dialogue(150, Y.panel, 212, 72, dir.cur, T);
       if (S.pickers.length) drawPicker();
       if (!S.go) drawLights();
-      if (S.toast && !(broadcast && (S.stop?.working || reaction(S.leaving?.driver)))) {
+      if (S.toast && !(broadcast && (S.incident?.until>race.time || S.stop?.working || reaction(S.leaving?.driver)))) {
         const a = S.toast.t < 1.8 ? 1 : 1 - (S.toast.t - 1.8) / 0.4;
         g.globalAlpha = Math.max(0, a);
         // small, under the picker, when a double stack has the picker up top
@@ -1248,7 +1253,7 @@ function resultsScene(track, race, log, pts, round) {
       text(g, fulls.length ? `FASTEST FULL STOP ${Math.min(...fulls.map(l => l.tv)).toFixed(2)}s` : 'NO FULL STOPS', 498, 172, fulls.length ? '#7cff8a' : '#a7bded', { align: 'right' });
       // boss
       panel(g, 8, 190, 496, 60);
-      g.drawImage(portrait(PEOPLE.boss, t < 2 && Math.floor(t * 9) % 2 ? 1 : 0), 14, 198);
+      g.drawImage(portrait(PEOPLE.boss, t < 2 && Math.floor(t * 9) % 2 ? 1 : 0), 14, 198, 32, 32);
       text(g, PEOPLE.boss.name, 52, 199, '#ffd23a');
       text(g, `TEAM: +${pts[0] + pts[1]} PTS`, 496, 199, '#7cff8a', { align: 'right' });
       const ql = wrap(quote, 440).slice(0, 2);
@@ -1370,9 +1375,9 @@ const setupScene = (() => {
       crew(g, cx - 18, cy + 34, 0, tm, { tool: 'gun', reach: 0.6 + Math.sin(t * 30) * 0.2 });
       crew(g, cx + 22, cy + 34, 0, tm, { tool: 'tyre', reach: 0.3, toolColor: '#e8342c' });
       }
-      g.drawImage(portrait(PEOPLE.nico), 400, 149);
-      g.drawImage(portrait(PEOPLE.sanna), 434, 149);
-      g.drawImage(portrait(PEOPLE.mags), 468, 149);
+      g.drawImage(portrait(PEOPLE.nico), 400, 149, 32, 32);
+      g.drawImage(portrait(PEOPLE.sanna), 434, 149, 32, 32);
+      g.drawImage(portrait(PEOPLE.mags), 468, 149, 32, 32);
       rect(g, 400, 186, 100, 22, tm.c1); rect(g, 400, 186, 100, 2, tm.c2);
       text(g, tm.short, 450, 194, tm.c1 === '#14161c' || tm.c1 === '#3a3e48' || tm.c1 === '#8e44ad' ? '#ffffff' : '#0a0a10', { align: 'center' });
       // buttons
@@ -1597,7 +1602,7 @@ const practiceScene = (() => {
     bg = bgFor(track);
     const mods = MODS.filter(() => r() < 0.3);
     const tr = { ...track, mods };
-    const car = { num: 7, i: 0, compound: r() < 0.5 ? 'medium' : 'hard', wear: 0.6 + r() * 0.3, damage: mods.includes('walls') || r() < 0.3 ? 1 : 0, fuel: 1 };
+    const car = { num: 7, i: 0, compound: r() < 0.5 ? 'medium' : 'hard', wear: 0.6 + r() * 0.3, wingVariant:1+(n-1)%3, damage: mods.includes('walls') || r() < 0.3 ? 1 : 0, fuel: 1 };
     st = new PitStop({ car, track: tr, compound: 'soft', fuelNow: 0.6, fuelNeed: Math.round((2.5 + r() * 2.5) * 10) / 10, rng: r, sfx: (a, b) => A.sfx(a, b), hints: n <= 2 });
     st.mods = new Set(mods);
     idle = st;

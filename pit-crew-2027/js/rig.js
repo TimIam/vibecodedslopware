@@ -14,17 +14,14 @@ function chain(root, goal, pole, upper, lower) {
   return { root, joint, end, flex: clamp(high / upper) };
 }
 
-export function skeleton(
-  t,
-  bend,
-  grip,
-  height,
-  span,
-  step,
-  { walk = 0, relax = 0, hands = null, stride = 0, sideStep = 0 } = {},
-) {
-  const phase = stride || t * 10.6;
-  const hip = 0.914 - 0.436 * bend + 0.009 * Math.sin(t * 3.1) - 0.033 * walk * Math.abs(Math.sin(phase));
+export function skeleton(t, bend, grip, height, span, step, { gait, relax = 0, hands = null } = {}) {
+  let hip = 0.914 - 0.436 * bend + 0.009 * Math.sin(t * 3.1) - (gait?.bob || 0);
+  // Lower the pelvis when a long step would pull a planted heel clear.
+  if (gait)
+    for (const side of [-1, 1]) {
+      const f = gait.feet[side];
+      hip = Math.min(hip, f.y + Math.sqrt(Math.max(0, 0.913 ** 2 - f.x ** 2 - (f.z - 0.116 * side) ** 2)));
+    }
   const angle = 0.18 + 0.57 * bend - 0.12 * relax;
   const spine = v(Math.sin(angle), Math.cos(angle), 0);
   const pelvis = v(0, hip, 0);
@@ -32,13 +29,11 @@ export function skeleton(
   const neck = pelvis.clone().addScaledVector(spine, 0.65);
   const limbs = [];
   for (const side of [-1, 1]) {
-    const strideX = side * walk * Math.sin(phase);
-    const lift = walk * Math.max(0, side * Math.cos(phase));
-    const foot = v(
-      0.058 + side * (0.125 + 0.136 * bend + step) * (1 - walk) + 0.243 * strideX * (1 - Math.abs(sideStep)),
-      0.106 + 0.102 * lift,
-      0.181 * side + 0.11 * strideX * sideStep,
-    );
+    const strideX = side * (gait?.swing || 0);
+    const target = gait?.feet[side];
+    const foot = target
+      ? v(target.x, target.y, target.z)
+      : v(0.058 + side * (0.125 + 0.136 * bend + step), 0.106, 0.181 * side);
     const leg = chain(v(0, hip, 0.116 * side), foot, v(1, -0.15, side * 0.41), 0.457, 0.458);
     // A raised knee must not pass through a bent elbow or the ground.
     if (leg.joint.y < 0.123) leg.joint.y = 0.123;

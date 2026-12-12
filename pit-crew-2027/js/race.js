@@ -340,6 +340,7 @@ export class Race {
     if (c.bonus > 0) c.bonus--;
     if (this.track.damage && lap >= 1 && lap < this.laps && !c.damage && this.r() < this.track.damage) {
       c.damage = 1;
+      c.wingVariant = 1 + (lap + c.i + this.track.map.length) % 3;
       this.emit('damage', c);
     }
     if (lap >= this.laps) {
@@ -413,7 +414,7 @@ export class Race {
     if (tyres) { c.compound = compound; c.tw = [0, 0, 0, 0]; c.wear = 0; c.puncture = false; }
     c.fuel = Math.max(c.fuel, 0) + fuel;
     c.outOfFuel = c.fuel <= 0.05;
-    if (repaired) c.damage = 0;
+    if (repaired) { c.damage = 0; c.wingVariant = 0; }
     c.cold = cold ? 1 : 0;
     c.bonus = bonus ? 1 : 0;
     if (penalty) c.penalty += penalty;

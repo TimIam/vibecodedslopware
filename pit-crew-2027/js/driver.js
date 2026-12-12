@@ -1,6 +1,6 @@
 import { v, pi, ease, white } from './stage.js';
 import { person } from './mechanics.js';
-import { mix } from './motion.js';
+import { walk as travel } from './footwork.js';
 
 export function driverVisit(G, team, t, st, form) {
   const d = st?.driver;
@@ -11,8 +11,14 @@ export function driverVisit(G, team, t, st, form) {
   const reach = react ? ease(after / 0.19) * (1 - ease((after - 0.34) / 0.3)) : 0;
   const lift = ((st?.lift[0] || 0) + (st?.lift[1] || 0)) * 0.097;
   const h = lift + 0.843;
-  const forward = ease(form.deploy);
-  const z = mix(-3.14 + 0.27 * forward, -1.067, walk);
+  const standby = [0.07, 1.86, 2.61],
+    ready = [0, -2.87, -pi / 2];
+  const gait = form.pack
+    ? travel(standby, [0.05, 2.66, pi], form.pack * 2)
+    : walk
+      ? travel(ready, [0, -1.067, -pi / 2], walk)
+      : travel(standby, ready, form.deploy || 0);
+  const { x, z, yaw } = gait;
   const bend = 0.06 + 0.65 * walk;
   const bump = d?.kind === 'FIST BUMP',
     water = d?.kind === 'DRINK';
@@ -29,15 +35,15 @@ export function driverVisit(G, team, t, st, form) {
     hand.y += 0.191 * Math.sin(pi * reach);
   }
   const k = t * 0.93;
-  const local = v(hand.z - z, hand.y, -hand.x);
+  const local = v(hand.z - z, hand.y, x - hand.x);
   const rest = 1 - walk;
-  const gait = 4 * walk * rest;
+
   const arms = { [-1]: local, 1: v(0.28 + 0.22 * walk, 0.89 + 0.145 * walk, 0.271) };
-  G.local(0, 0, z, -pi / 2, 0, () =>
+  G.local(x, 0, z, yaw, 0, () =>
     person(G, team, k, bend, 0.24, 0.88, 0.31, 0, 'DRIVER', rest * 0.43 * Math.sin(t), {
-      hands: arms,
-      walk: gait,
-      stride: (d?.after > 0.54 ? -1 : 1) * walk * 11,
+      hands: walk ? arms : null,
+      gait,
+      relax: rest,
     }),
   );
   if (!d || walk < 0.012) return;
@@ -78,7 +84,8 @@ export function driverVisit(G, team, t, st, form) {
     G.link(elbow, to, 0.102, team.c2);
     G.soft(white, to.x, to.y, to.z, 0.129, 0.13, 0.121);
     if (late && bump) {
-      for (let i = 0; i < 4; i++) G.soft(white, to.x - 0.055 + 0.034 * i, to.y + 0.094, to.z, 0.029, 0.146, 0.044);
+      for (let i = 0; i < 4; i++)
+        G.soft(white, to.x - 0.055 + 0.034 * i, to.y + 0.094, to.z, 0.029, 0.146, 0.044);
       G.soft(white, to.x + 0.089, to.y + 0.02, to.z, 0.082, 0.037, 0.051, 0, 0, 0.47);
     }
   }

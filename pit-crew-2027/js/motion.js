@@ -17,7 +17,9 @@ export function advanceStop(st, dt) {
     st.fuel.pose || 0,
     close &&
       st.phase === 'work' &&
-      (st.fuel.st === 'ready' || st.fuel.st === 'fill' || (st.fuel.st === 'idle' && st.fuel.level < st.fuel.lo)),
+      (st.fuel.st === 'ready' ||
+        st.fuel.st === 'fill' ||
+        (st.fuel.st === 'idle' && st.fuel.level < st.fuel.lo)),
     dt,
     0.22,
   );
@@ -35,7 +37,10 @@ export class Formation {
   turnaround = 1;
   previous = null;
   close = 0;
-  update(dt, st, leaving, players, practice = false) {
+  idleTime = 0;
+  pack = 0;
+  neighbors = {};
+  update(dt, st, leaving, players, practice = false, laps = Infinity, cars = []) {
     this.time += dt;
     const called = players.some((c) => c.state === 'run' && c.box && !c.dnf && c.finish == null);
     const inLane = players.some((c) => ['in', 'wait'].includes(c.state));
@@ -43,8 +48,24 @@ export class Formation {
     const out = leaving || (!active && st);
     const hold = out && out.release.t < 0.33;
     const staging = active || inLane || hold;
-    this.deploy = approach(this.deploy, staging || called || practice, dt, practice ? 0.34 : 0.91);
-    this.ready = approach(this.ready, staging && this.deploy > 0.72, dt, 0.38);
+    const final =
+      players.length === 2 &&
+      players.every((c) => c.dnf || c.finish != null || Math.floor(c.dist) >= laps - 1);
+    const send = staging || (called && !final) || practice;
+    this.deploy = approach(this.deploy, send, dt, practice ? 0.34 : staging ? 1.72 : 2.65);
+    this.pack = approach(this.pack, final && !send && !out && !this.deploy, dt, send ? 0.42 : 5.9);
+    if (!this.deploy && !this.pack) this.idleTime += dt;
+    for (const c of cars) {
+      if (c.player) continue;
+      const id = c.team.id ?? c.team.name;
+      const near = (this.neighbors[id] ||= { deploy: 0, idleTime: 0 });
+      if (near.tick === this.time) continue;
+      near.tick = this.time;
+      const busy = cars.some((r) => r.team === c.team && (r.box || ['in', 'box', 'wait'].includes(r.state)));
+      near.deploy = approach(near.deploy, busy, dt, 2.1);
+      if (!near.deploy) near.idleTime += dt;
+    }
+    this.ready = approach(this.ready, staging && this.deploy > 0.79, dt, 0.38);
     this.zoom = approach(this.zoom, active || hold, dt, active ? 0.84 : 0.93);
     this.close = approach(this.close, this.time > 1.35 || staging || called, dt, 1.85);
     if (out && this.previous !== out) {
@@ -53,13 +74,25 @@ export class Formation {
     }
     if (!hold) this.turnaround = approach(this.turnaround, true, dt, 0.85);
     if (this.turnaround === 1 && !out) this.previous = null;
-    this.compound = (active && st.compound) || players.find((c) => c.box || c.state === 'in')?.compound || 'soft';
+    this.compound =
+      (active && st.compound) || players.find((c) => c.box || c.state === 'in')?.compound || 'soft';
   }
   snapshot() {
     const { time, deploy, ready, zoom, turnaround, compound } = this;
     const previous = this.previous
       ? { keepTyres: this.previous.keepTyres, oldCompound: this.previous.oldCompound }
       : null;
-    return { time, deploy, ready, zoom, turnaround, compound, previous, close: 1 };
+    return {
+      idleTime: this.idleTime,
+      pack: this.pack,
+      time,
+      deploy,
+      ready,
+      zoom,
+      turnaround,
+      compound,
+      previous,
+      close: 1,
+    };
   }
 }

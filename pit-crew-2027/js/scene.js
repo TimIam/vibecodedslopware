@@ -1,5 +1,6 @@
 // The pit-lane set, baked per track: scenery, grandstand, main straight, pit wall, lane, boxes, garages.
 import { canvas, rect, ellipse, poly, ditherRect, dith, shade, mix, outline, W } from './gfx.js';
+import { PIT_IN, PIT_OUT, IN_T, OUT_T } from './race.js';
 import { TEAMS } from './data.js';
 import { text } from './font.js';
 
@@ -282,7 +283,11 @@ export function trackPath(points, samples = 240) {
 // High-density race monitor. Use the same distance parameter as the lap sim.
 // Pit traffic follows a parallel service road from 93% to 5% of a lap.
 export function bakeMap(track,w,h){
-  const [c,g]=canvas(w*3,h*3),P=trackPath(track.map,960);
+  const [c,g]=canvas(w*3,h*3),curve=trackPath(track.map,2400);
+  // All six loops begin at the last bend. Move timing zero onto the straight.
+  let offset=0;
+  while(offset<.21 && curve(offset)[0]<.48) offset+=1/2400;
+  const P=t=>curve(t+offset);
   const big=w>110;
   const colors={
     harbour:['#153e6b','#40edee'],forest:['#124b44','#90ef85'],desert:['#65372e','#ffae42'],
@@ -292,10 +297,14 @@ export function bakeMap(track,w,h){
   g.scale(3,3);
   const map=([x,y])=>[5+(x+.041*(.5-y))*(w-10),4+y*(h-12)];
   const point=t=>map(P(t));
-  const start=point(0),end=point(.05),entry=point(.93);
+  const start=point(0),end=point(PIT_OUT),entry=point(PIT_IN);
+  const dx=end[0]-entry[0],dy=end[1]-entry[1],length=Math.hypot(dx,dy);
   const pit=t=>{
-    const u=t<.5?t*2:(t-.5)*2, a=t<.5?entry:start,b=t<.5?start:end;
-    return [a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u+Math.sin(Math.PI*t)*(big?8:5)];
+    const fraction=t<.5?(PIT_IN-1)*(1-2*t):PIT_OUT*(2*t-1);
+    const [x,y]=point(fraction);
+    const ramp=Math.min(1,3.55*t,3.55*(1-t));
+    const shift=ramp*ramp*(3-2*ramp)*(big?10.5:6.65)/length;
+    return [x+dy*shift,y-dx*shift];
   };
   const sky=g.createLinearGradient(0,0,w,h);
   sky.addColorStop(0,land);sky.addColorStop(1,'#030c28');
@@ -319,6 +328,9 @@ export function bakeMap(track,w,h){
   }
   path(pit,30,0,1,blackMap,2.6*scale);
   path(pit,30,0,1,'#ffbc28',1.04*scale);
+  const [bayX,bayY]=pit(.5);
+  g.fillStyle=blackMap;g.fillRect(bayX-2*scale,bayY-2*scale,4*scale,4*scale);
+  g.fillStyle='#ffce3b';g.fillRect(bayX-scale,bayY-scale,2*scale,2*scale);
   for(const t of [1/3,2/3]){
     const [x,y]=point(t),[a,b]=point(t+.007);
     g.save();g.translate(x,y);g.rotate(Math.atan2(b-y,a-x));g.fillStyle=accent;
@@ -332,11 +344,11 @@ export function bakeMap(track,w,h){
   g.fillStyle=accent;g.fillRect(0,h-1,w,1);
   g.fillStyle='#bee6ff';g.font='italic 900 '+(big?6:4.25)+'px Arial';
   g.textAlign='right';g.fillText(track.id.toUpperCase()+'  /  '+(track.time||'GP').toUpperCase(),w-3,h-2.5);
-  function position(car){
+  function position(car,queued=false){
     const d=car.dist-Math.floor(car.dist);
     if(car.state==='box'||car.state==='wait')return pit(car.state==='wait'?.32:.5);
-    if(car.state==='in')return pit(Math.min(.5,car.stateT/4.8));
-    if(car.state==='out')return pit(.5+Math.min(.5,car.stateT/4));
+    if(car.state==='in')return pit((queued?.32:.5)*Math.min(1,car.stateT/IN_T));
+    if(car.state==='out')return pit(.5+.5*Math.min(1,car.stateT/OUT_T));
     return point(d);
   }
   function draw(ctx,x,y,cars=[],t=0){
@@ -349,11 +361,12 @@ export function bakeMap(track,w,h){
       disc(ax,ay,1.96,blackMap);disc(ax,ay,1.32,car.team.c1);
     }
     for(const car of cars.filter(q=>q.player&&!q.dnf)){
-      const [ax,ay]=position(car);
+      const [ax,ay]=position(car,cars.some(r=>r!==car&&r.player&&r.state==='box'));
       const k=car.i===0?'#ffe23c':'#62fff3';
       disc(ax,ay,3.22+.42*Math.sin(7*t),'#030821');disc(ax,ay,2.26,k);
       const above=car.i===0?ay>11:ay>h-12;
-      const by=ay+(above?-7:7),bx=Math.max(6,Math.min(w-6,ax));
+      const nearLane=Math.abs(ax-bayX)<length*.65 && ay>=bayY-3;
+      const by=nearLane && above?bayY-7:ay+(above?-7:7),bx=Math.max(6,Math.min(w-6,ax));
       ctx.fillStyle=blackMap;ctx.fillRect(bx-4.7,by-3.18,9.4,6.36);
       ctx.font='italic 900 5.4px Arial';ctx.textAlign='center';ctx.fillStyle=k;
       ctx.fillText(car.num,bx,by+1.94);

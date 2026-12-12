@@ -59,7 +59,7 @@ export class PitStop {
     if (!this.fuel.need) this.fuel.st = 'skip';
     // Leaving the tyres on: no wheel work, and the car only goes up at the front for a new nose.
     if (keepTyres) { this.jacks.a.st = 'down'; if (!car.damage) this.jacks.d.st = 'down'; }
-    this.repair = car.damage ? { st: 'wait', seq: Array.from({ length: this.mods.has('walls') ? 5 : 4 }, () => ARROWS[Math.floor(rng() * 4)]), idx: 0, lock: 0, t: 0, shake: 0 } : null;
+    this.repair = car.damage ? { variant:car.wingVariant || 1, st: 'wait', seq: Array.from({ length: this.mods.has('walls') ? 5 : 4 }, () => ARROWS[Math.floor(rng() * 4)]), idx: 0, lock: 0, t: 0, shake: 0 } : null;
     this.intake = this.mods.has('sand') ? { st: 'wait', n: 0, need: 10 } : null;
     this.fire = null;
     this.driver = { st: 'wait', at: 0.9 + rng() * 1.8, kind: this.mods.has('rain') || this.mods.has('sand') ? 'VISOR' : rng() < 0.5 ? 'DRINK' : 'FIST BUMP', t: 0 };

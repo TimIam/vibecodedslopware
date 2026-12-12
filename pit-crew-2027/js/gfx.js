@@ -1,5 +1,5 @@
 // Pixel art made in code: sprites are rasterised once into small canvases with hard edges.
-import { COMPOUNDS, TEAMS } from './data.js';
+import { COMPOUNDS, TEAMS, PEOPLE } from './data.js';
 
 export const W = 512, H = 288;
 
@@ -220,103 +220,41 @@ const portCache = new Map();
 // Cached sprites bake in team colours, so a livery change starts them over.
 export function clearCaches() { carCache.clear(); noseCache.clear(); portCache.clear(); }
 
+// Radio atlas cells are keyed by character, independent of custom names.
+const order = ['mags','toby','lou','dev','pip','nico','sanna','boss'];
+const mouths = [[62,50],[53,53],[60,46],[57,51],[58,48],null,null,[60,48]];
+const atlas = typeof Image === 'undefined' ? null : new Image();
+if (atlas) atlas.src = new URL('../crew.png', import.meta.url).href;
 export function portrait(p, mouth = 0, blink = false) {
-  const key = p.name + p.bg + mouth + (blink ? 'b' : '');
-  const tm = TEAMS[0];
-  if (portCache.has(key)) return portCache.get(key);
-  const [c, g] = canvas(32, 32);
-  // panel
-  rect(g, 0, 0, 32, 32, p.bg);
-  for (let y = 0; y < 32; y += 2) ditherRect(g, 0, y, 32, 1, shade(p.bg, 0.12), 0.25);
-  const skin = p.skin, sd = shade(skin, -0.22), sl = shade(skin, 0.15);
-  if (p.helmet) {
-    const tc = tm.c1, t2 = tm.c2, hl = tm.helmet;
-    // shoulders / suit
-    rect(g, 4, 26, 24, 6, tc); rect(g, 4, 26, 24, 1, shade(tc, 0.3)); rect(g, 14, 26, 4, 6, t2);
-    // helmet shell
-    ellipse(g, 16, 15, 12, 12.5, hl);
-    ellipse(g, 16, 13, 10, 9, shade(hl, 0.25));
-    rect(g, 4, 18, 24, 3, t2);
-    rect(g, 5, 21, 22, 4, hl);
-    // open visor shows eyes and skin
-    rect(g, 7, 11, 18, 8, '#0b0b10');
-    rect(g, 8, 12, 16, 6, skin);
-    rect(g, 8, 12, 16, 1, sd);
-    const ey = 14;
-    if (blink) { rect(g, 10, ey + 1, 4, 1, '#1a1010'); rect(g, 18, ey + 1, 4, 1, '#1a1010'); }
-    else { rect(g, 10, ey, 4, 2, '#f8f8f8'); rect(g, 18, ey, 4, 2, '#f8f8f8'); rect(g, 11, ey, 2, 2, p.eyes); rect(g, 19, ey, 2, 2, p.eyes); }
-    rect(g, 9, 13, 5, 1, shade(skin, -0.45)); rect(g, 18, 13, 5, 1, shade(skin, -0.45));
-    rect(g, 6, 9, 20, 2, '#2a3440'); // visor edge raised
-    rect(g, 7, 8, 18, 1, '#5a6a7a');
-    // chin bar with mouth vent
-    rect(g, 12, 21, 8, 2, '#0b0b10');
-    if (mouth) rect(g, 13, 21, 6, 2, '#7a2020');
-    // number
-    rect(g, 22, 3, 7, 6, '#0b0b10');
-    rect(g, 23, 4, 5, 4, '#fff');
-    if (p.num === 7) { rect(g, 23, 4, 5, 1, '#111'); rect(g, 26, 5, 1, 1, '#111'); rect(g, 25, 6, 1, 2, '#111'); }
-    else { rect(g, 24, 4, 1, 4, '#111'); rect(g, 26, 4, 1, 4, '#111'); }
-    outlineInner(c);
-    portCache.set(key, c);
+  const index = order.findIndex(id => PEOPLE[id] === p);
+  const key = index*4 + (mouth?2:0) + (blink?1:0);
+  if(portCache.has(key)) return portCache.get(key);
+  const [c,g]=canvas(96,96);
+  if(!atlas?.naturalWidth || index<0) {
+    rect(g,0,0,96,96,p.bg);
+    g.fillStyle='#ffffff';g.textAlign='center';g.font='bold 20px Arial';
+    g.fillText(p.name.slice(0,6),48,54);
     return c;
   }
-  // body
-  const shirt = p.suit ? '#24242c' : p.fireproof ? '#d8d8d8' : tm.c1;
-  rect(g, 3, 25, 26, 7, shirt);
-  rect(g, 3, 25, 26, 1, shade(shirt, 0.25));
-  if (p.suit) { rect(g, 13, 25, 6, 7, '#e8e8e8'); rect(g, 15, 26, 2, 6, '#b02020'); }
-  else if (p.fireproof) { rect(g, 3, 28, 26, 2, tm.c2); }
-  else { rect(g, 3, 28, 26, 1, tm.c2); rect(g, 14, 25, 4, 3, sd); }
-  // neck
-  rect(g, 13, 21, 6, 5, sd);
-  // head
-  ellipse(g, 16, 14, 8, 9.5, skin);
-  ellipse(g, 14, 12, 5, 6, sl);
-  rect(g, 8, 13, 1, 4, sd); rect(g, 23, 13, 1, 4, sd);
-  // ears
-  rect(g, 7, 13, 2, 4, sd); rect(g, 23, 13, 2, 4, sd);
-  // hair
-  const hc = p.hair, hd = shade(hc, -0.3);
-  if (p.hairStyle === 'crop') { ellipse(g, 16, 7, 8, 4, hc); rect(g, 8, 6, 16, 3, hc); rect(g, 9, 9, 2, 3, hc); rect(g, 21, 9, 2, 3, hc); }
-  if (p.hairStyle === 'mop') { ellipse(g, 16, 6, 10, 5.5, hc); rect(g, 7, 6, 4, 7, hc); rect(g, 21, 6, 4, 7, hc); rect(g, 10, 8, 12, 2, hc); rect(g, 12, 10, 3, 1, hc); rect(g, 17, 10, 4, 1, hd); }
-  if (p.hairStyle === 'bald') { rect(g, 12, 5, 8, 1, sl); rect(g, 7, 10, 2, 4, hc); rect(g, 23, 10, 2, 4, hc); }
-  if (p.hairStyle === 'neat') { ellipse(g, 16, 6.5, 8.5, 4.5, hc); rect(g, 8, 6, 3, 6, hc); rect(g, 21, 6, 3, 5, hc); rect(g, 11, 8, 8, 1, hd); }
-  if (p.hairStyle === 'bob') { ellipse(g, 16, 7, 9.5, 5.5, hc); rect(g, 6, 7, 4, 12, hc); rect(g, 22, 7, 4, 12, hc); rect(g, 10, 9, 13, 2, hc); }
-  if (p.hairStyle === 'slick') { ellipse(g, 16, 6.5, 8.5, 4, hc); rect(g, 8, 6, 2, 6, hc); rect(g, 22, 6, 2, 6, hc); rect(g, 10, 6, 12, 1, shade(hc, 0.3)); }
-  // eyes
-  const ey = 14;
-  if (p.shades) { rect(g, 9, ey - 1, 14, 4, '#0b0b10'); rect(g, 10, ey - 1, 4, 1, '#4a5a7a'); rect(g, 18, ey - 1, 4, 1, '#4a5a7a'); }
-  else {
-    if (blink) { rect(g, 10, ey + 1, 4, 1, '#2a1a10'); rect(g, 18, ey + 1, 4, 1, '#2a1a10'); }
-    else { rect(g, 10, ey, 4, 2, '#f4f4f4'); rect(g, 18, ey, 4, 2, '#f4f4f4'); rect(g, 11, ey, 2, 2, '#22160e'); rect(g, 19, ey, 2, 2, '#22160e'); }
-    rect(g, 10, ey - 2, 4, 1, shade(hc || '#333', -0.2)); rect(g, 18, ey - 2, 4, 1, shade(hc || '#333', -0.2));
-    if (p.glasses === 'round') { g.fillStyle = '#1a1a1a'; for (const ox of [9, 17]) { g.fillRect(ox, ey - 1, 6, 1); g.fillRect(ox, ey + 2, 6, 1); g.fillRect(ox, ey - 1, 1, 4); g.fillRect(ox + 5, ey - 1, 1, 4); } g.fillRect(15, ey, 2, 1); }
-    if (p.glasses === 'safety') { rect(g, 9, ey - 1, 14, 4, 'rgba(160,220,255,0.45)'); rect(g, 9, ey - 1, 14, 1, '#7ab0d0'); }
+  const w=atlas.naturalWidth/4,h=atlas.naturalHeight/2;
+  g.imageSmoothingEnabled=true;
+  g.imageSmoothingQuality='high';
+  g.drawImage(atlas,(index%4)*w,Math.floor(index/4)*h,w,h,0,0,96,96);
+  if(mouth && mouths[index]) {
+    const [x,y]=mouths[index];
+    g.save();g.translate(x,y);g.rotate(index===2||index===7?-.07:.19);
+    ellipse(g,0,0,6,2.5,'#361623');
+    rect(g,-4,-1.9,8,1.15,'#f0d2ba');
+    g.restore();
   }
-  // nose
-  rect(g, 15, 16, 2, 2, sd);
-  if (p.freckles) for (const [fx, fy] of [[11, 17], [13, 18], [19, 18], [21, 17], [12, 19], [20, 19]]) rect(g, fx, fy, 1, 1, '#c07a50');
-  // mouth / moustache
-  if (p.moustache) { rect(g, 11, 18, 10, 2, hc); rect(g, 10, 19, 2, 2, hc); rect(g, 20, 19, 2, 2, hc); }
-  if (mouth) { rect(g, 13, 20, 6, 2, '#5a1a1a'); rect(g, 14, 20, 4, 1, '#f0f0f0'); }
-  else rect(g, 13, 20, 6, 1, shade(skin, -0.45));
-  // headset
-  if (p.headset) {
-    rect(g, 7, 4, 18, 1, '#222'); rect(g, 6, 5, 1, 7, '#222'); rect(g, 25, 5, 1, 7, '#222');
-    rect(g, 5, 11, 4, 6, tm.c1); rect(g, 23, 11, 4, 6, tm.c1); rect(g, 5, 11, 4, 1, shade(tm.c1, 0.45)); rect(g, 23, 11, 4, 1, shade(tm.c1, 0.45));
-    if (p.mic) { rect(g, 8, 17, 1, 3, '#222'); rect(g, 9, 20, 4, 1, '#222'); rect(g, 12, 19, 2, 2, '#444'); }
+  if(mouth||blink) for(let i=0;i<5;i++){
+    const level=mouth?[5,11,8,14,6][i]:3;
+    rect(g,6+i*5,89-level,3,level,'#53ffde');
   }
-  outlineInner(c);
-  portCache.set(key, c);
+  portCache.set(key,c);
   return c;
 }
-function outlineInner(c) {
-  const g = c.getContext('2d');
-  g.fillStyle = '#0a0a10';
-  g.fillRect(0, 0, 32, 1); g.fillRect(0, 31, 32, 1); g.fillRect(0, 0, 1, 32); g.fillRect(31, 0, 1, 32);
-}
 
-// ---------------------------------------------------------------- icons
 export function tyreIcon(g, x, y, compound, r = 4) {
   const col = COMPOUNDS[compound].color;
   ellipse(g, x, y, r + 1, r + 1, '#0a0a10');
