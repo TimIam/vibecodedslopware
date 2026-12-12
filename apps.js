@@ -52,6 +52,19 @@ window.SLOPWARE = {
     }
    ]
   },
+  "late-stage-capitalism": {
+   "visits": 0,
+   "prompts": null,
+   "tokens": null,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-12T14:50:29-07:00",
+     "note": "Add Late Stage Capitalism, a thirty-day worker survival simulator"
+    }
+   ]
+  },
   "mostly-sword": {
    "visits": 0,
    "prompts": null,
