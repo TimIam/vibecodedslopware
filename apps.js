@@ -110,6 +110,11 @@ window.SLOPWARE = {
      "n": 1,
      "date": "2026-12-11T19:03:31-07:00",
      "note": "bring down a 1,250-foot sequoia from bare fists to an eight-wheel logging harvester"
+    },
+    {
+     "n": 2,
+     "date": "2026-12-11T20:47:49-07:00",
+     "note": "swing the axe in an arc, alternate punches and time chips and sound to contact"
     }
    ]
   },
