@@ -52,6 +52,19 @@ window.SLOPWARE = {
     }
    ]
   },
+  "blue": {
+   "visits": 0,
+   "prompts": null,
+   "tokens": null,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-12T08:24:44-07:00",
+     "note": "Call pitches and catches from behind home plate"
+    }
+   ]
+  },
   "mostly-sword": {
    "visits": 0,
    "prompts": null,
