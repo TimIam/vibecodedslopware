@@ -1544,6 +1544,11 @@ window.SLOPWARE = {
      "n": 2,
      "date": "2026-12-11T17:56:24-07:00",
      "note": "rig the crew, stage double stops, remaster five themes and redraw all six maps"
+    },
+    {
+     "n": 3,
+     "date": "2026-12-11T18:08:36-07:00",
+     "note": "record the five themes with sampled guitars, bass and drums in 320 kbps stereo"
     }
    ]
   },
