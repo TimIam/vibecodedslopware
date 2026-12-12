@@ -109,6 +109,16 @@ export function paddock(scene, renderer) {
   floor.position.z = -1.5;
   floor.receiveShadow = true;
   scene.add(floor);
+  // Repeat a box every 160 logical pixels, matching the race simulation.
+  const step = 160 / 14;
+  floor.geometry = new T.PlaneGeometry(step, 12.8);
+  floor.material.map.repeat.x = step / 25.6;
+  floor.material.map.offset.x = (1 - step / 25.6) / 2;
+  for (const i of [-2, -1, 1, 2]) {
+    const strip = floor.clone();
+    strip.position.x = step * i;
+    scene.add(strip);
+  }
   const stadium = new T.Mesh(new T.PlaneGeometry(70, 6.4), new T.MeshLambertMaterial({ map: stand() }));
   stadium.material.map.wrapS = T.RepeatWrapping;
   stadium.material.map.repeat.x = 3;
@@ -139,6 +149,20 @@ export function paddock(scene, renderer) {
     scene.background = scene.fog.color;
     scene.fog.color.set(night ? 0x182251 : late ? 0xea9671 : 0xb3ccef);
     sun.color.set(night ? 0x99b8ff : late ? 0xffb16b : 0xfff4e2);
+    scene.fog.density = cinematic === 'wide' ? 0.006 : 0.015;
+    const span = cinematic === 'wide' ? 19 : 6.4;
+    if (sun.shadow.camera.right !== span) {
+      Object.assign(sun.shadow.camera, {
+        left: -span,
+        right: span,
+        bottom: -span * 0.78,
+        top: span * 0.78,
+        near: 0.1,
+        far: 49,
+      });
+      sun.position.set(4, 8, -4).multiplyScalar(span > 7 ? 2.25 : 1);
+      sun.shadow.camera.updateProjectionMatrix();
+    }
     sun.intensity = night ? 1.86 : 2.41 - wet * 1.05;
     fill.intensity = night ? 1.28 : 1.89;
     floor.material.specular.setScalar(0.009 + wet * 0.36);
@@ -196,6 +220,16 @@ export function paddock(scene, renderer) {
               0.045,
             );
           G.box('#d4eaff', desk, 3.846, 5.61, 1.679, 0.088, 0.462, 0, 0, 0, 'glow');
+        }
+      }
+    }
+    if (cinematic === 'wide') {
+      for (const x of [-160 / 14, 0, 160 / 14]) {
+        G.box('#1f2739', x, 0.038, 5.135, 11.41, 0.082, 2.13);
+        for (const s of [-1, 1]) {
+          G.box(steel, x + 4.22 * s, 1.34, 4.28, 0.092, 2.68, 0.092);
+          G.link(v(x + 4.22 * s, 2.68, 4.28), v(x + 4.22 * s, 2.68, 1.37), 0.112, black);
+          G.link(v(x + 4.22 * s, 2.68, 1.37), v(x + 4.22 * s, 1.24, 1.37), 0.032, black);
         }
       }
     }

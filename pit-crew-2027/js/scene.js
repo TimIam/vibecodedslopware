@@ -279,17 +279,90 @@ export function trackPath(points, samples = 240) {
   return t => out[Math.floor(((t % 1) + 1) % 1 * samples) % samples];
 }
 
-export function bakeMap(track, w, h) {
-  const [c, g] = canvas(w, h);
-  const P = trackPath(track.map);
-  const pts = [];
-  for (let i = 0; i < 240; i++) pts.push(P(i / 240));
-  const map = ([x, y]) => [4 + x * (w - 8), 4 + y * (h - 8)];
-  for (const [col, r] of [['#05060a', 2.5], ['#6a7090', 1.5], ['#c8cce0', 0.6]]) {
-    for (const p of pts) { const [x, y] = map(p); ellipse(g, x, y, r, r, col); }
+// High-density race monitor. Use the same distance parameter as the lap sim.
+// Pit traffic follows a parallel service road from 93% to 5% of a lap.
+export function bakeMap(track,w,h){
+  const [c,g]=canvas(w*3,h*3),P=trackPath(track.map,960);
+  const big=w>110;
+  const colors={
+    harbour:['#153e6b','#40edee'],forest:['#124b44','#90ef85'],desert:['#65372e','#ffae42'],
+    alpine:['#315578','#96e6ff'],neon:['#341067','#fd64ef'],sunset:['#6a2546','#ff8567']
+  };
+  const [land,accent]=colors[track.theme];
+  g.scale(3,3);
+  const map=([x,y])=>[5+(x+.041*(.5-y))*(w-10),4+y*(h-12)];
+  const point=t=>map(P(t));
+  const start=point(0),end=point(.05),entry=point(.93);
+  const pit=t=>{
+    const u=t<.5?t*2:(t-.5)*2, a=t<.5?entry:start,b=t<.5?start:end;
+    return [a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u+Math.sin(Math.PI*t)*(big?8:5)];
+  };
+  const sky=g.createLinearGradient(0,0,w,h);
+  sky.addColorStop(0,land);sky.addColorStop(1,'#030c28');
+  g.fillStyle=sky;g.fillRect(0,0,w,h);
+  g.lineJoin=g.lineCap='round';
+  function path(fn,n,a,b,col,width,dy=0){
+    g.beginPath();
+    for(let i=0;i<=n;i++){
+      const [x,y]=fn(a+(b-a)*i/n);
+      g.lineTo(x,y+dy);
+    }
+    g.lineWidth=width;g.strokeStyle=col;g.stroke();
   }
-  // start line marker
-  const [sx, sy] = map(P(0));
-  rect(g, sx - 1, sy - 3, 2, 6, '#ffffff');
-  return { c, P, map };
+  // Topographic lines pick up the contour of each circuit.
+  for(let k=.33;k<3;k+=.095){
+    path(t=>{const [x,y]=point(t);return [w*.5+(x-w*.5)*k,h*.47+(y-h*.47)*k]},128,0,1,'#ffffff18',.37);
+  }
+  const scale=big?1.45:1;
+  for(const [width,col,dy] of [[6,'#03091a',1.8],[5.1,'#041532',0],[4,accent,0],[3.1,'#122348',0],[1.28,'#fffafa',0]]){
+    path(point,480,0,1,col,width*scale,dy*scale);
+  }
+  path(pit,30,0,1,blackMap,2.6*scale);
+  path(pit,30,0,1,'#ffbc28',1.04*scale);
+  for(const t of [1/3,2/3]){
+    const [x,y]=point(t),[a,b]=point(t+.007);
+    g.save();g.translate(x,y);g.rotate(Math.atan2(b-y,a-x));g.fillStyle=accent;
+    g.fillRect(-.6,-3*scale,1.2,6*scale);g.restore();
+  }
+  g.save();g.translate(...start);g.rotate(Math.atan2(end[1]-start[1],end[0]-start[0]));
+  for(let i=0;i<3;i++)for(let j=0;j<6;j++){
+    g.fillStyle=(i+j)%2?'#03102a':'#ffffff';g.fillRect((i-1.5)*scale,(j-3)*scale,scale+.105,scale+.105);
+  }
+  g.restore();
+  g.fillStyle=accent;g.fillRect(0,h-1,w,1);
+  g.fillStyle='#bee6ff';g.font='italic 900 '+(big?6:4.25)+'px Arial';
+  g.textAlign='right';g.fillText(track.id.toUpperCase()+'  /  '+(track.time||'GP').toUpperCase(),w-3,h-2.5);
+  function position(car){
+    const d=car.dist-Math.floor(car.dist);
+    if(car.state==='box'||car.state==='wait')return pit(car.state==='wait'?.32:.5);
+    if(car.state==='in')return pit(Math.min(.5,car.stateT/4.8));
+    if(car.state==='out')return pit(.5+Math.min(.5,car.stateT/4));
+    return point(d);
+  }
+  function draw(ctx,x,y,cars=[],t=0){
+    ctx.save();ctx.translate(x,y);
+    ctx.drawImage(c,0,0,w,h);
+    const disc=(a,b,r,color)=>{ctx.beginPath();ctx.arc(a,b,r,0,Math.PI*2);ctx.fillStyle=color;ctx.fill()};
+    for(const car of cars){
+      if(car.dnf||car.player)continue;
+      const [ax,ay]=position(car);
+      disc(ax,ay,1.96,blackMap);disc(ax,ay,1.32,car.team.c1);
+    }
+    for(const car of cars.filter(q=>q.player&&!q.dnf)){
+      const [ax,ay]=position(car);
+      const k=car.i===0?'#ffe23c':'#62fff3';
+      disc(ax,ay,3.22+.42*Math.sin(7*t),'#030821');disc(ax,ay,2.26,k);
+      const above=car.i===0?ay>11:ay>h-12;
+      const by=ay+(above?-7:7),bx=Math.max(6,Math.min(w-6,ax));
+      ctx.fillStyle=blackMap;ctx.fillRect(bx-4.7,by-3.18,9.4,6.36);
+      ctx.font='italic 900 5.4px Arial';ctx.textAlign='center';ctx.fillStyle=k;
+      ctx.fillText(car.num,bx,by+1.94);
+    }
+    if(!cars.length){
+      for(let i=8;i>=0;i--){const [ax,ay]=point(t*.12-i*.005);disc(ax,ay,(9-i)*.33,i?'#ff962b':'#fff067')}
+    }
+    ctx.restore();
+  }
+  return {c,P,map,draw,position};
 }
+const blackMap='#03091c';

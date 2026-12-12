@@ -1,6 +1,8 @@
 import { T, Stage, v, pi, ease, black, white } from './stage.js';
 import { chassis, wheel } from './formula.js';
-import { jack, corner, fueler } from './mechanics.js';
+import { driverVisit, reaction } from './driver.js';
+import { mix } from './motion.js';
+import { jack, corner, fueler, neighbors } from './mechanics.js';
 import { paddock } from './paddock.js';
 import { TEAMS, COMPOUNDS } from './data.js';
 import { WHEELS } from './gfx.js';
@@ -17,6 +19,12 @@ export function makeBroadcast(canvas) {
   renderer.setSize(width, height, false);
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(34, 16 / 9, 0.15, 88);
+  const cockpit = new T.PerspectiveCamera(38, 136 / 75, 0.055, 10);
+  function closeUp(cam, st) {
+    const h = 0.953 + 0.097 * (st.lift[0] + st.lift[1]);
+    cam.position.set(1.21, h + 0.929, -0.297);
+    cam.lookAt(0.058, h - 0.069, -0.412);
+  }
   const G = new Stage(scene),
     scenery = paddock(scene, renderer);
   // 15-bit colour and ordered dithering on the 3D picture only.
@@ -52,7 +60,12 @@ export function makeBroadcast(canvas) {
       h = (l + r) * 0.097,
       tilt = ((r - l) * 0.194) / 4.64;
     const damage = st?.repair;
-    const yaw = st?.phase === 'arrive' ? -0.12 * ease(-x / 4) : st?.phase === 'leave' ? 0.19 * ease(x / 5) : 0;
+    const yaw =
+      st?.phase === 'arrive'
+        ? -0.449 * Math.sin(pi * ease((-x - 3.68) / 6.5))
+        : st?.phase === 'leave'
+          ? 0.42 * Math.sin(pi * ease((x - 4.5) / 5.35))
+          : 0;
     G.local(x, 0, z, yaw, 0, () => {
       G.ao(0, 0, 6.36, 2.32);
       G.local(0, h, 0, 0, tilt, () => {
@@ -101,42 +114,88 @@ export function makeBroadcast(canvas) {
     track,
     t,
     st,
-    { show = false, garage = false, wet = 0, lane = [], race = null, angle = 0 } = {},
+    { show = false, garage = false, wet = 0, lane = [], race = null, angle = 0, form = {}, leaving = null } = {},
   ) {
     const team = TEAMS[0],
       idle = !st && !show;
+    const zoom = ease(form.zoom || 0),
+      over = ease(form.close || 0);
+    const wide = !show && !angle && zoom < 0.98;
     if (garage) shot(3 + 1.8 * Math.sin(t * 0.66), 2.7, 6.83, 0, 0.454, 0, 29);
-    else if (angle === 1) shot(5.68, 1.68, -2.72, 3.37, 0.724, 0.32, 40);
+    else if (angle === 4) {
+      shot(0, 1, 2, 0, 1, 0, 39);
+      closeUp(camera, st);
+    } else if (angle === 1) shot(5.68, 1.68, -2.72, 3.37, 0.724, 0.32, 40);
     else if (angle === 2) shot(-5.6, 1.69, 2.79, -3.21, 0.68, 0, 39);
     else if (angle === 3) shot(5.98, 3.771, 6.67, 0, 0.41, 0, 39);
     else if (show) {
       const a = 1.008 + Math.sin(t * 0.24) * 0.082;
       shot(8.62 * Math.sin(a), 1.67 + 0.297 * Math.cos(t * 0.33), 8.62 * Math.cos(a), -0.258, 0.658, 0.432, 31);
-    } else if (idle) {
-      shot(5.9 * Math.sin(0.21 * t), 3.08, 7.43, 0, 0.56, -1.62, 42, 0.089);
-    } else shot(0.35, 8.24, 8.86, 0, 0.411, 0, 31, 0.105);
-    scenery(G, track, wet, angle === 1 ? 'garage' : show || angle);
-    if (show) car(team, 0, 0, t, null, true);
-    if (st && !st.done) {
-      const departure = st.phase === 'leave';
-      // The operator has a fraction of a second to pull the cradle out.
-      const q = ease((st.release.t - 0.16) / 0.89);
-      const x = departure ? 21 * q : (st.carX - 256) / 14;
-      if (Math.abs(x) < 12) car(team, x, departure ? -4.5 * ease((x - 5) / 10) : -4.5 * ease((-x - 6) / 9), t, st);
+    } else {
+      // Wide pit wall shot spans 30.5 m. The '26 board covered 36.6 m.
+      const x = mix(5.9, 0, over),
+        y = mix(3.23, 18.95, over),
+        z = mix(8.38, 14.23, over);
+      shot(
+        mix(x, 0.35, zoom),
+        mix(y, 8.24, zoom),
+        mix(z, 8.86, zoom),
+        0,
+        mix(0.26, 0.411, zoom),
+        mix(-1.16, 0, zoom),
+        mix(mix(42, 38, over), 31, zoom),
+        mix(0.104, 0.105, zoom),
+      );
     }
+    scenery(G, track, wet, angle === 1 || angle === 4 ? 'garage' : wide && over > 0.7 ? 'wide' : show || angle);
+    if (show) car(team, 0, 0, t, null, true);
+    function player(stop) {
+      if (!stop || stop.done) return;
+      const exit = stop.phase === 'leave';
+      const q = ease((stop.release.t - 0.16) / 0.89);
+
+      const raw = (stop.carX - 256) / 14;
+      const x = exit ? 21 * q : raw < 0 ? raw * 0.412 : raw;
+      const z = exit ? -4.81 * ease((x - 4.5) / 5.35) : -4.81 * ease((-x - 3.68) / 6.5);
+      if (Math.abs(x) < 21) car(team, x, z, t, stop);
+    }
+    player(st);
+    if (leaving !== st) player(leaving);
     for (const f of [...lane, ...(st?.traffic || [])]) {
       const x = (f.x - 256) / 14;
-      if (Math.abs(x) < 10.2) car(f.team || f.c.team, x, ((f.y || 96) - 142) * 0.106, t, null, false, true);
+      if (Math.abs(x) < (wide ? 22 : 11.4)) {
+        const depth = ((f.y || 96) - 142) * 0.106;
+        car(f.team || f.c.team, x, depth, t, null, false, true);
+      }
     }
-    if (race && idle)
+    if (race) {
       for (const c of race.cars) {
         const x = (c.dist - Math.round(c.dist)) * 510;
-        if (Math.abs(x) < 13 && c.state === 'run' && race.started)
+        if (wide && Math.abs(x) < 20 && c.state === 'run' && race.started)
           car(c.team, x, -9 - (c.i % 3) * 1.23, t, null, false, true);
+        if (c.player && c.state === 'in') {
+          const p = c.stateT / 2.4;
+          const start = -10.18;
+          car(team, mix(-27, start, p), -4.81, t, null, false, true);
+        }
       }
-    if (!garage) for (const w of st?.wheels || WHEELS) corner(G, team, t, w, st, show);
-    if (!show) fueler(G, team, t, st);
-    if (!garage) for (const front of [false, true]) jack(G, team, t, front, st, show);
+    }
+    if (wide) {
+      for (const [i, dx] of [
+        [2, -160 / 14],
+        [1, 160 / 14],
+      ]) {
+        const rival = race?.cars.find((c) => c.team === TEAMS[i] && ['box', 'in'].includes(c.state));
+        G.local(dx, 0, 0, 0, 0, () => neighbors(G, TEAMS[i], t + i, rival));
+      }
+    }
+    if (!garage) for (const w of st?.wheels || WHEELS) corner(G, team, t, w, st, show, form);
+    if (!show) {
+      fueler(G, team, t, st, form);
+      driverVisit(G, team, t, st, form);
+    }
+    const jackStop = leaving && leaving.release.t < 0.32 ? leaving : st;
+    if (!garage) for (const front of [false, true]) jack(G, team, t, front, jackStop, show, form);
     if (!show) {
       const d = st?.phase === 'release' ? st.danger() : st?.phase === 'leave' ? 0 : 2;
       G.box(black, 4.62, 0.98, -2.35, 0.087, 1.965, 0.087);
@@ -160,6 +219,18 @@ export function makeBroadcast(canvas) {
     G.finish();
     renderer.setRenderTarget(rt);
     renderer.render(scene, camera);
+    if (!angle && st?.working && reaction(st.driver)) {
+      closeUp(cockpit, st);
+      rt.viewport.set(12, 308, 204, 100);
+      rt.scissor.copy(rt.viewport);
+      rt.scissorTest = true;
+      renderer.setRenderTarget(rt);
+      renderer.shadowMap.autoUpdate = false;
+      renderer.render(scene, cockpit);
+      renderer.shadowMap.autoUpdate = true;
+      rt.scissorTest = false;
+      rt.viewport.set(0, 0, width, height);
+    }
     renderer.setRenderTarget(null);
     renderer.render(pass, ortho);
   };

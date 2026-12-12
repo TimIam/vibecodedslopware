@@ -139,7 +139,7 @@ export class Stage {
     const key = id + m;
     let b = this.batches.get(key);
     if (!b) {
-      const mesh = new T.InstancedMesh(shapes[id], mat[m], id === 'label' ? 80 : 512);
+      const mesh = new T.InstancedMesh(shapes[id], mat[m], id === 'label' ? 96 : 768);
       mesh.frustumCulled = false;
       mesh.castShadow = id !== 'label' && m !== 'glow';
       mesh.receiveShadow = mesh.castShadow;

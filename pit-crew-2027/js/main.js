@@ -1,3 +1,5 @@
+import { Formation } from './motion.js';
+import { reaction } from './driver.js';
 import { Replay } from './replay.js';
 import { makeBroadcast } from './broadcast.js';
 import { menu as drawMenu } from './menu.js';
@@ -249,6 +251,14 @@ function wetOverlay(wet, T) {
   g.globalAlpha = 1;
 }
 
+function cockpitLabel(st){
+  const message=st?.working && reaction(st.driver);
+  if(!message)return;
+  g.strokeStyle='#e1efff';g.lineWidth=1;g.strokeRect(7.5,15.5,137,67);
+  rect(g,8,73,136,10,'#061435');
+  text(g,'CAR '+st.car.num,12,74,'#9fcaff',{italic:true});
+  text(g,message,140,74,st.driver.st==='gone'?'#ff8764':'#ffd445',{align:'right',italic:true});
+}
 function topBar(left, mid, right) {
   const band=g.createLinearGradient(0,0,0,12);
   band.addColorStop(0,'#2e508b');band.addColorStop(.5,'#0b2050');band.addColorStop(1,'#020722');
@@ -497,10 +507,7 @@ const briefingScene = {
     text(g, tr.name.toUpperCase(), 20, 24, '#ffffff', { scale: 3, shadow: '#13398b' });
     wrap(tr.blurb, 300).forEach((l, i) => text(g, l, 20, 50 + i * 10, '#c8ccd4'));
     panel(g, 340, 22, 160, 120);
-    g.drawImage(this.map.c, 345, 27);
-    // a dot running around the map
-    const [mx, my] = this.map.map(this.map.P(this.t * 0.12));
-    ellipse(g, 345 + mx, 27 + my, 2, 2, '#ff8a1e');
+    this.map.draw(g,345,27,[],this.t);
     let y = 86;
     text(g, 'CONDITIONS', 20, y, '#ffd23a'); y += 12;
     for (const m of tr.mods) {
@@ -659,7 +666,7 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
   const own = (track.shutdown ? LINES.SHUTDOWN.TRACK_IDLE : LINES.TRACK_IDLE[track.id] || []).concat(dryLines(track, 'idle'));
   const idlePool = LINES.IDLE.concat(own, own);
   const S = {
-    race, track, stop: null, leaving: null, pickers: [], pepT: 0, lightsT: 0, lights: 0, go: false, paused: false, pauseSel: 0,
+    race, track, formation:new Formation(), stop: null, leaving: null, pickers: [], pepT: 0, lightsT: 0, lights: 0, go: false, paused: false, pauseSel: 0,
     log: [], toast: null, overT: 0, passX: {}, idle: new PitStop({ car: { compound: 'medium', wear: 0, damage: 0 }, track, compound: 'medium', fuelNow: 0, fuelNeed: 0, rng: r }),
     lastPass: 0, holdT: 0.6 + r() * 0.8,
   };
@@ -679,6 +686,7 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
       sfx: (n, p) => A.sfx(n, p), hints: track.hints || round === 0, synthetic: false,
       external: () => laneCars().filter(o => o.moving).map(o => o.x),
     });
+
     A.duck(true);
   }
 
@@ -711,7 +719,7 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
     for (const c of race.cars) {
       const bx = BOXES[c.team.id];
       if (c.player) {
-        if (c.state === 'wait') out.push({ c, x: -18, y: Y.laneMid, moving: false });
+        if (c.state === 'wait') out.push({ c, x: broadcast?113.5:-18, y: Y.laneMid, moving: false });
         continue;
       }
       if (c.state === 'in') {
@@ -875,18 +883,8 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
   function drawMap() {
     const x0 = 412, y0 = 14;
     g.globalAlpha = 0.86; rect(g, x0, y0, 98, 62, '#05060a'); g.globalAlpha = 1;
-    g.drawImage(map.c, x0 + 1, y0 + 1);
-    for (const c of race.order.slice().reverse()) {
-      const [mx, my] = map.map(map.P(c.dist));
-      if (c.player) {
-        ellipse(g, x0 + 1 + mx, y0 + 1 + my, 3, 3, '#05060a');
-        ellipse(g, x0 + 1 + mx, y0 + 1 + my, 2.2, 2.2, (T * 3 % 1) < 0.7 ? '#ffd23a' : '#16b3a3');
-      } else {
-        rect(g, x0 + mx - 1, y0 + my - 1, 3, 3, '#05060a');
-        rect(g, x0 + mx, y0 + my, 2, 2, c.team.c1);
-      }
-    }
-    if (race.wet > 0.05) text(g, 'WET', x0 + 94, y0 + 54, '#9ad8ff', { align: 'right' });
+    map.draw(g,x0+1,y0+1,race.order,T);
+    if (race.wet > 0.05) text(g, 'WET', x0 + 94, y0 + 2, '#9ad8ff', { align: 'right' });
   }
 
   function carCard(c, x) {
@@ -951,7 +949,7 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
     panel(g, x, y, w, h, { fill: '#0a0c14', edge: '#ff8a1e', hi: '#ffd08a', lo: '#3a1e08' });
     const t = (st.release.time ?? st.clock) * TV;
     text(g, `CAR ${st.car.num}`, x + 8, y + 6, '#ff8a1e');
-    text(g, st.phase === 'arrive' ? 'INCOMING' : t.toFixed(2), x + 8, y + 18, st.phase === 'arrive' ? '#ffd23a' : '#ffffff', { scale: 3 });
+    text(g, st.phase === 'arrive' ? 'INCOMING' : t.toFixed(2), x + 8, y + 18, st.phase === 'arrive' ? '#ffd23a' : '#ffffff', { scale: st.phase === 'arrive' ? 2 : 3 });
     text(g, `PAR ${(track.par * TV).toFixed(2)}`, x + 8, y + 46, '#a7bded');
     const best = save.best[track.id];
     if (best) text(g, `BEST ${best.toFixed(2)}`, x + 8, y + 56, '#a7bded');
@@ -977,6 +975,24 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
 
   function drawPicker() {
     const p = S.pickers[0], nextUp = S.pickers[1];
+    // Keep the lane and all active QTEs visible, even with a second car queued.
+    if (broadcast) {
+      const left = p.car.i === 0 ? 0 : W - 150, top = Y.panel;
+      panel(g, left, top, 150, 72, { fill:'#07132d', edge:'#ff8a1e' });
+      text(g, 'CAR ' + p.car.num + '  /  TYRES', left+6, top+6, '#ffd23a');
+      text(g, nextUp ? 'NEXT ' + nextUp.car.num : 'DEV ' + PICK_NAME[p.rec], left+144, top+6, '#7cff8a', {align:'right'});
+      PICKS.forEach((k,i) => {
+        const x=left+3+i*29, y=top+17, off=!pickable(p,k), selected=p.choice===k;
+        rect(g,x,y,27,51,selected?'#ffd23a':'#172849');
+        rect(g,x+1,y+1,25,49,off?'#101218':selected?'#234395':'#101c34');
+        keycap(x+8,y+4,O.label(PICK_ACTS[i]),off);
+        if (k!=='none') tyreIcon(g,x+13,y+26,k,6);
+        else text(g,'-',x+13,y+23,'#9aa8c8',{align:'center'});
+        text(g,PICK_NAME[k],x+13,y+37,off?'#5b6070':'#fff',{align:'center'});
+        if (!off) ui.push({x,y,w:28,h:51,fn:()=>{p.choice=k;}});
+      });
+      return;
+    }
     // over the garage normally; up over the straight when a stop is already on (double stack)
     const x = 126, y = S.stop ? 14 : 168, w = 260, h = 46;
     panel(g, x, y, w, h, { fill: '#10141f', edge: '#ff8a1e', hi: '#ffd08a', lo: '#3a1e08' });
@@ -1032,6 +1048,8 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
       }
       if (S.leaving) { S.leaving.update(dt); if (S.leaving.done) S.leaving = null; }
       if (S.stop && S.stop.fuel.st === 'fill') A.fuelPitch(S.stop.fuel.level / (TANK + 1));
+      S.formation.update(dt,S.stop,S.leaving,race.cars.filter(c=>c.player));
+      if (!S.stop && S.pickers.length) S.formation.compound = S.pickers[0].choice;
       setLapsDone(Math.floor(race.order[0].dist));
       dir.update(dt, !!S.stop && S.stop.phase !== 'arrive', S.go ? idlePool : null);
       A.setRain(race.wet);
@@ -1043,7 +1061,8 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
       if (broadcast) {
         g.clearRect(0,0,W,H);
         const current=S.stop||S.leaving;
-        broadcast(track,T,current,{race,wet:race.wet,lane:laneCars()});
+        broadcast(track,S.formation.time,current,{race,wet:race.wet,lane:laneCars(),form:S.formation,leaving:S.leaving});
+        cockpitLabel(current);
         drawStraight();
         current?.drawOverlay(g,T);
       } else {
@@ -1071,7 +1090,7 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
       else dialogue(150, Y.panel, 212, 72, dir.cur, T);
       if (S.pickers.length) drawPicker();
       if (!S.go) drawLights();
-      if (S.toast && !(broadcast && S.stop?.working)) {
+      if (S.toast && !(broadcast && (S.stop?.working || reaction(S.leaving?.driver)))) {
         const a = S.toast.t < 1.8 ? 1 : 1 - (S.toast.t - 1.8) / 0.4;
         g.globalAlpha = Math.max(0, a);
         // small, under the picker, when a double stack has the picker up top
@@ -1535,7 +1554,7 @@ const seasonScene = {
 
 // ===== practice: endless stops on a quiet lane
 const practiceScene = (() => {
-  let replay;
+  let replay,formation;
   function viewReplay() {
     if (!broadcast || !replay.last.length) return;
     if (st) for (const k of [...st.held]) st.releaseKey(k);
@@ -1545,7 +1564,7 @@ const practiceScene = (() => {
   function drawReplay(){
     const f=replay.current;
     g.clearRect(0,0,W,H);
-    broadcast(f.track,f.t,f,{angle:replay.angle});
+    broadcast(f.track,f.time,f,{angle:replay.angle,form:f.form});
     topBar('PIT REPLAY',replay.name,'1/2 SPEED');
     text(g,(f.clock*TV).toFixed(2)+' s',500,21,'#ffffff',{scale:2,align:'right',outline:'#030822'});
     rect(g,0,255,W,33,'#040a22');
@@ -1570,13 +1589,14 @@ const practiceScene = (() => {
   }
   return {
     get stop() { return st; },
-    enter() { replay=new Replay(); r = rng(Date.now() & 0xffff); n = 0; times = []; wait = 0; last = null; paused = false; next(); A.music('race'); A.setCrowd(0.3); A.duck(true); particles.length = 0; },
+    enter() { formation=new Formation();replay=new Replay(); r = rng(Date.now() & 0xffff); n = 0; times = []; wait = 0; last = null; paused = false; next(); A.music('race'); A.setCrowd(0.3); A.duck(true); particles.length = 0; },
     update(dt) {
       if (replay.active) {replay.update(dt);return;}
       if (paused) return;
       if (st) {
         st.update(dt);
-        if(broadcast)replay.record(st,T,track);
+        formation.update(dt,st,null,[],true);
+        if(broadcast)replay.record(st,T,track,formation);
         if (DEV && window.__pc.bot) autoplay(st, dt, 1);
         if (st.phase === 'leave' && !st._logged) {
           st._logged = true;
@@ -1585,13 +1605,14 @@ const practiceScene = (() => {
           if (res.tyres && res.fuelled && (!save.practiceBest || res.tv < save.practiceBest)) { save.practiceBest = res.tv; persist(); A.sfx('cheer'); }
         }
         if (st.done) { st = null; wait = 1.2; }
-      } else { wait -= dt; if (wait <= 0) next(); }
+      } else { formation.update(dt,null,null,[],true);wait -= dt; if (wait <= 0) next(); }
     },
     draw() {
       if(replay.active)return drawReplay();
       if (broadcast) {
         g.clearRect(0,0,W,H);
-        broadcast(track,T,st);
+        broadcast(track,formation.time,st,{form:formation});
+        cockpitLabel(st);
         st?.drawOverlay(g,T);
       } else {
         g.drawImage(bg, 0, 0);

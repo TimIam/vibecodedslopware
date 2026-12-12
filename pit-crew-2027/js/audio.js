@@ -1,8 +1,9 @@
-// All sound is synthesised: Web Audio noise and oscillators, plus a tiny chiptune tracker.
+// Procedural race sounds and a stereo score rendered by tools/pit-crew-score.mjs.
 let ac = null, master = null, musicBus = null, sfxBus = null, noiseBuf = null;
 let muted = false;
 let fuelNode = null, crowdGain = null, rainGain = null;
-let song = null, step = 0, nextT = 0, timer = null;
+let song = null;
+const records = new Map();
 
 // Levels from the options screen; music dips during stops unless the player turned that off.
 const lv = { music: 0.8, sfx: 0.9, duckOn: true, ducked: false };
@@ -33,7 +34,7 @@ export function init() {
   loopNoise('lowpass', 700, crowdGain);
   rainGain = ac.createGain(); rainGain.gain.value = 0;
   loopNoise('highpass', 2500, rainGain);
-  timer = setInterval(schedule, 40);
+
   if (wanted) { const w = wanted; wanted = null; music(w); }
 }
 
@@ -166,85 +167,42 @@ function stopFuel() {
 export function fuelPitch(p) { if (fuelNode) fuelNode.fl.frequency.setTargetAtTime(400 + p * 700, ac.currentTime, 0.05); }
 
 // ------------------------------------------------------------ music
-const NOTE = { C: 0, 'C#': 1, D: 2, 'D#': 3, E: 4, F: 5, 'F#': 6, G: 7, 'G#': 8, A: 9, 'A#': 10, B: 11 };
-const freq = n => { const m = n.match(/^([A-G]#?)(\d)$/); return 440 * Math.pow(2, (NOTE[m[1]] + (+m[2] + 1) * 12 - 69) / 12); };
-const bars = s => s.trim().split(/\s+/);
 
-const SONGS = {
-  title: {
-    bpm: 148,
-    lead: bars(`A4 . C5 . E5 . A5 . G5 . E5 . C5 . D5 .  F5 . . . E5 . C5 . A4 . . . C5 . . .  E5 . G5 . C6 . G5 . E5 . G5 . A5 . G5 .  D5 . . . B4 . D5 . G5 . . . F5 . E5 D5
-                A4 . C5 . E5 . A5 . B5 . A5 . G5 . E5 .  F5 . A5 . C6 . A5 . G5 . F5 . E5 . C5 .  E5 . . . G5 . . . C6 . . . B5 . A5 .  G5 . F5 . E5 . D5 . B4 . . . . . . .`),
-    bass: bars(`A2 A3 A2 A3 A2 A3 A2 A3 A2 A3 A2 A3 A2 A3 A2 A3  F2 F3 F2 F3 F2 F3 F2 F3 F2 F3 F2 F3 F2 F3 F2 F3  C3 C4 C3 C4 C3 C4 C3 C4 C3 C4 C3 C4 C3 C4 C3 C4  G2 G3 G2 G3 G2 G3 G2 G3 G2 G3 G2 G3 G2 G3 G2 G3`),
-    drums: 'k.h.s.h.k.k.s.hh',
-  },
-  race: {
-    bpm: 132,
-    lead: bars(`E4 . G4 . B4 . G4 . E5 . B4 . G4 . B4 .  C5 . G4 . E4 . G4 . C5 . E5 . D5 . C5 .  D5 . A4 . F#4 . A4 . D5 . F#5 . E5 . D5 .  B4 . F#4 . D#5 . F#5 . B5 . . . A5 . F#5 .`),
-    bass: bars(`E2 . E2 E3 . E2 E2 . E2 . E2 E3 . E2 D2 D#2  C2 . C2 C3 . C2 C2 . C2 . C2 C3 . C2 C2 . D2 . D2 D3 . D2 D2 . D2 . D2 D3 . D2 D2 .  B1 . B1 B2 . B1 B1 . B1 . B1 B2 . A1 A#1 B1`),
-    drums: 'k.h.s.hkk.h.s.h.',
-    leadVol: 0.5,
-  },
-  break: {
-    bpm: 92,
-    lead: bars(`E5 . . G5 . . A5 . G5 . E5 . . . D5 .  C5 . . E5 . . G5 . E5 . C5 . . . A4 .  D5 . . F5 . . A5 . F5 . D5 . . . C5 .  B4 . . D5 . . G5 . . . . . . . . .`),
-    bass: bars(`C3 . . . G3 . . . C3 . . . G3 . . .  A2 . . . E3 . . . A2 . . . E3 . . .  D3 . . . A3 . . . D3 . . . A3 . . .  G2 . . . D3 . . . G2 . . . D3 . . .`),
-    drums: 'k.....h.s.....h.',
-    leadVol: 0.45,
-  },
-  // a slow one for an empty office
-  laurels: {
-    bpm: 56,
-    lead: bars(`E4 . . . G4 . . . B4 . . . A4 . . .  G4 . . . E4 . . . D4 . . . . . . .  C4 . . . E4 . . . G4 . . . F#4 . . .  E4 . . . . . . . . . . . . . . .`),
-    bass: bars(`E2 . . . . . . . B2 . . . . . . .  C3 . . . . . . . G2 . . . . . . .  A2 . . . . . . . D3 . . . . . . .  E2 . . . . . . . B1 . . . . . . .`),
-    drums: '................',
-    leadVol: 0.3,
-  },
-  results: {
-    bpm: 120,
-    lead: bars(`C5 E5 G5 C6 . . G5 . C6 . . . . . . .  A5 . G5 . F5 . E5 . D5 . E5 . C5 . . .`),
-    bass: bars(`C3 . . . C3 . . . C3 . G2 . C3 . . .  F2 . . . G2 . . . G2 . G2 . C3 . . .`),
-    drums: 'k...s...k.k.s...',
-  },
-};
-
-export function music(name) {
-  if (!ac) { wanted = name; return; }
-  if (song && song.name === name) return;
-  song = name ? { name, ...SONGS[name] } : null;
-  step = 0;
-  nextT = ac.currentTime + 0.08;
-}
-
-function schedule() {
-  if (!ac || !song || muted) { if (ac) nextT = ac.currentTime + 0.05; return; }
-  const dur = 60 / song.bpm / 4;
-  while (nextT < ac.currentTime + 0.2) {
-    const li = step % song.lead.length, bi = step % song.bass.length;
-    const L = song.lead[li], B = song.bass[bi];
-    if (L !== '.') {
-      let len = 1; while (song.lead[(li + len) % song.lead.length] === '.' && len < 4) len++;
-      pulse(nextT, dur * len * 0.9, freq(L), 0.09 * (song.leadVol || 1), 'square');
-      pulse(nextT + dur * 0.5, dur * len * 0.5, freq(L) * 1.003, 0.025 * (song.leadVol || 1), 'square'); // echo
-    }
-    if (B !== '.') pulse(nextT, dur * 0.9, freq(B), 0.2, 'triangle');
-    const D = song.drums[step % 16];
-    if (D === 'k') { tone(nextT, 0.12, 'sine', 150, 0.5, 45, musicBus); }
-    if (D === 's') { noise(nextT, 0.1, 'bandpass', 1800, 0.8, 0.35, musicBus); tone(nextT, 0.06, 'triangle', 220, 0.2, 140, musicBus); }
-    if (D === 'h') noise(nextT, 0.03, 'highpass', 7000, 1, 0.12, musicBus);
-    nextT += dur;
-    step++;
-    if (song.name === 'results' && step >= song.lead.length) { song = null; break; }
+function record(name){
+  if(!records.has(name)){
+    const url=new URL('../music/'+name+'.mp3',import.meta.url);
+    records.set(name,fetch(url).then(r=>{
+      if(!r.ok)throw new Error(r.statusText);
+      return r.arrayBuffer();
+    }).then(bytes=>ac.decodeAudioData(bytes)).catch(error=>{
+      records.delete(name);
+      throw error;
+    }));
   }
+  return records.get(name);
 }
-
-function pulse(t, dur, f, peak, type) {
-  const o = ac.createOscillator(); o.type = type; o.frequency.value = f;
-  const g = ac.createGain();
-  g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime(peak, t + 0.005);
-  g.gain.setValueAtTime(peak, t + dur * 0.6);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  o.connect(g); g.connect(musicBus);
-  o.start(t); o.stop(t + dur + 0.02);
+export function music(name){
+  if(!ac){wanted=name;return}
+  if(song?.name===name)return;
+  if(song?.node){
+    const t=ac.currentTime;
+    song.level.gain.cancelScheduledValues(t);
+    song.level.gain.setTargetAtTime(.0001,t,.048);
+    song.node.stop(t+.27);
+  }
+  const cue=song=name?{name}:null;
+  if(!cue)return;
+  record(name).then(buffer=>{
+    if(song!==cue)return;
+    const node=cue.node=ac.createBufferSource(),level=cue.level=ac.createGain();
+    node.buffer=buffer;node.loop=name!=='results';
+    node.connect(level);level.connect(musicBus);
+    level.gain.value=.001;
+    level.gain.setTargetAtTime(1,ac.currentTime,.016);
+    node.onended=()=>{node.disconnect();level.disconnect();if(song===cue)song=null};
+    node.start();
+  }).catch(error=>{
+    if(song===cue)song=null;
+    console.warn('Music unavailable',name,error);
+  });
 }

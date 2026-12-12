@@ -1,3 +1,4 @@
+import {advanceStop} from './motion.js';
 // One pit stop as a set of overlapping quicktime events. The keyboard is a map of the car:
 //   Q E  wheel guns (rear-left, front-left)      A D  rear / front jack (lift, later drop)
 //   Z C  wheel guns (rear-right, front-right)    S    fuel (hold, release in the band)
@@ -309,6 +310,7 @@ export class PitStop {
   // ------------------------------------------------------------ update
   update(dt) {
     this.t += dt;
+    advanceStop(this,dt);
     if (this.shake > 0) this.shake -= dt;
     for (const p of this.pops) p.t += dt;
     this.pops = this.pops.filter(p => p.t < 1.1);
@@ -714,8 +716,8 @@ export class PitStop {
     // driver
     const d = this.driver;
     if (d.st === 'show') {
-      this.bubble(g, cx + 2, cy - 1, 'w', { label: d.kind, urgent: true, T, color: '#9ad8ff', always: true });
-      bar(g, cx - 8, cy + 8, 20, 3, 1 - d.t / 1.3, '#9ad8ff');
+      this.bubble(g, cx + 2, cy + (this.hd?14:-1), 'w', { label: d.kind, urgent: true, T, color: '#9ad8ff', always: true });
+      bar(g, cx - 8, cy + (this.hd?32:8), 20, 3, 1 - d.t / 1.3, '#9ad8ff');
     }
     // release
     if (this.phase === 'release') {

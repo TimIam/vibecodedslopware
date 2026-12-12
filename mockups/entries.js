@@ -17,7 +17,35 @@ const PROMPT_2026_12_08 = `when i said i wanted mockups of playstation controlle
 
 Also, go with Rezoned to Rubble for Level 6`;
 
+function pitConcepts(el) {
+  const root='./pit-crew-2027/';
+  const shots=[
+    ['crew','Brightwater Racing','Top row, from left • Mags, Toby, Big Lou and Dev. Bottom row • Pip, Nico (#7), Sanna (#11) and Hargreaves.'],
+    ['river','01  /  Fly fishing','Follow the arc of Mags’s line to the trout. The bend in the rod echoes the casting meter.'],
+    ['arcade','02  /  The arcade','Watch Toby, Big Lou and Pip through the glass as the claw closes on a tiny Brightwater.'],
+    ['snooker','03  /  Snooker','Get down to table height with Hargreaves for the final aim.'],
+    ['jetski','04  /  Jet skis','Chase Sanna through the buoys with the camera just above Nico’s wake.'],
+    ['hike','05  /  Hiking','Look past Dev’s shoulder to pick out the path down to the loch.']
+  ];
+  el.innerHTML = '<p class="lede">Portrait and Summer Shutdown concepts. Select a still for the full-size image.</p>';
+  for(const [key,title,caption] of shots){
+    const box=document.createElement('div');
+    box.className='pair';
+    box.innerHTML='<h3>'+title+'</h3><figure><a href="'+root+key+'.png"><img loading="lazy" src="'+root+key+'.png" alt="'+caption+'"></a><figcaption>'+caption+'</figcaption></figure>';
+    el.append(box);
+  }
+  const link=document.createElement('a');link.href=root+'prompts.txt';link.textContent='Image generation prompts';el.append(link);
+}
+
 const ENTRIES = [
+  {
+    id:'pit-crew-2027',title:'Pit Crew 2027 · Faces and days off',
+    created:'2026-12-11 17:48',zone:'MST (Mountain Standard Time, UTC−7)',
+    projects:'Pit Crew 2027 · Website',version:'v1, before the crew animation update',
+    prompt:"Design a contact sheet for 3d avatars in the new style, based on the avatars of Pit Crew '26.",
+    full:"Design a contact sheet for 3d avatars in the new style, based on the avatars of Pit Crew '26. Make some static images for midseason vacation minigame visual replacement ideas. Put these in vibecodedslopware.com/mockups",
+    body:pitConcepts,
+  },
   {
     id: 'endgame-ps-labels',
     title: 'The Endgame is Me: PlayStation button labels, in the game',

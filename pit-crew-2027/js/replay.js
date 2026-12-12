@@ -34,8 +34,12 @@ export class Replay {
     this.active = false;
     this.camera = 0;
   }
-  record(st, t, track) {
+  record(st, t, track, formation) {
     const snap = capture(st, t, track);
+    snap.form = formation.snapshot();
+    snap.driver = { ...st.driver };
+    snap.t = st.t;
+    snap.time = t;
     const light = st.phase === 'release' ? st.danger() : 2;
     snap.danger = () => light;
     this.tape[this.recorded++ % capacity] = snap;
@@ -70,6 +74,7 @@ export class Replay {
   get angle() {
     if (this.camera) return this.camera;
     const s = this.current;
+    if (s.driver.walk > 0.72 && s.phase !== 'leave') return 4;
     if (s.phase === 'arrive') return 3;
     if (s.phase === 'leave' || s.jacks.d.st === 'drop' || s.jacks.d.st === 'down') return 1;
     if (s.jacks.a.st === 'drop' || s.clock < 1.48) return 2;
