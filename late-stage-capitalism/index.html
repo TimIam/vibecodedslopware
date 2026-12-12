@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#10111e">
+<title>Late Stage Capitalism — A survival simulator</title>
+<meta name="description" content="Survive 30 days of wage theft, rent hikes and predatory loans. Organize your coworkers or sell them out in this pixel art satire.">
+<link rel="icon" href="mark.svg">
+<link rel="stylesheet" href="/site-nav.css">
+<link rel="stylesheet" href="style.css">
+<script src="/site-nav.js" defer></script>
+</head>
+<body>
+<header class="site-topbar">
+<a class="site-home" href="/" aria-label="All games">←<span class="site-long"> All games</span></a>
+<h1><i data-icon="coin"></i><span>Late Stage <b>Capitalism</b></span></h1>
+<nav>
+<button id="sound" title="Turn sound on" aria-label="Turn sound on"><i data-icon="mute"></i></button>
+<button id="help" aria-label="How to play"><i data-icon="help"></i><span>How to play</span></button>
+<button id="restart" title="Restart game" aria-label="Restart game"><i data-icon="restart"></i></button>
+</nav>
+<a class="site-coffee" href="https://buymeacoffee.com/twilliamja0" target="_blank" rel="noopener" aria-label="Buy Me a Coffee">☕<span class="site-long"> Support</span></a>
+</header>
+<main>
+<div class="layout">
+<section class="panel street">
+<div class="scene">
+<canvas id="city" aria-label="A tired worker carrying a briefcase under a billboard that reads You are replaceable, between a payday lender and a 24-hour mart at sunset."></canvas>
+<div class="day"><i data-icon="sun"></i><span id="day"></span><small>/ 30</small></div>
+</div>
+<div class="ticker"><strong><i data-icon="news"></i> NEWS</strong><div class="tape"><div id="headlines"></div></div></div>
+</section>
+<section class="panel stats">
+<h2><i data-icon="chart"></i>Player stats</h2>
+<div class="values" id="values"></div>
+<div class="rent"><i data-icon="calendar"></i><span id="rentdate"></span><strong id="rent"></strong></div>
+</section>
+<section class="panel event" id="event" aria-live="polite"></section>
+<section class="panel log">
+<h2><i data-icon="term"></i>Activity log<button id="expand" aria-label="View full activity log" title="View full activity log"><i data-icon="expand"></i></button></h2>
+<div id="history" aria-live="polite"></div>
+</section>
+</div>
+<footer><span>LSC SIMULATOR &nbsp; v1.0</span><span id="save">Progress saves automatically</span></footer>
+</main>
+<dialog id="modal"><div id="modalBody"></div><button id="close" aria-label="Close"><i data-icon="close"></i></button></dialog>
+<script src="icons.js"></script>
+<script src="city.js"></script>
+<script src="simulation.js"></script>
+<script src="game.js"></script>
+</body></html>

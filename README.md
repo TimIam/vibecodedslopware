@@ -7,6 +7,7 @@ Plain static site, no build step. Each project lives in its own folder and gets 
 | Path | What |
 |---|---|
 | `index.html` | Home page: the card list |
+| `late-stage-capitalism/` | Late Stage Capitalism, a 30-day worker survival game with nine endings. The rules and events are in `simulation.js`, the animated street is in `city.js`, and progress saves locally under `lsc-save-1`. |
 | `mostly-sword/` | Mostly Sword, a mouse-steered medieval physics arena. The Abyss is a five-bout solo run. Online rooms use the existing public Supabase Realtime project, with one browser simulating both fighters. The editable Blender scene, generation script and demo research are in `mostly-sword/source/`. |
 | `bonsai/` | Desk Bonsai |
 | `bonsai-idle/` | Bonsai Idle |
