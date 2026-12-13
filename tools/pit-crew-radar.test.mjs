@@ -22,7 +22,7 @@ try {
     const check = (v, m) => {
       if (!v) throw Error(m);
     };
-    const { catchBand } = await import('./js/stop.js');
+    const { catchBand, PitStop } = await import('./js/stop.js');
     const { Race } = await import('./js/race.js');
     const { calendar } = await import('./js/season.js');
     const { makeRadar } = await import('./js/radar.js');
@@ -66,6 +66,32 @@ try {
         fronts++;
       }
     }
+    const desert = calendar('long').find((t) => t.theme === 'desert' && t.weather.length);
+    const race = new Race(desert, { flagChance: 0 });
+    race.start();
+    const [a, b] = race.cars;
+    const stop = (car) =>
+      new PitStop({ car, track: desert, rng: race.r, compound: 'wet', fuelNow: 1, fuelNeed: 2 });
+    const service = (car) => race.service(car, { tyres: false, fuel: 2 });
+    const setLap = (lap) => {
+      for (const c of race.cars) c.dist = lap;
+      race.time += 1;
+      race.update(1 / 60);
+    };
+    const rainLap = desert.weather[0].lap;
+    setLap(rainLap);
+    check(race.wetTarget > 0 && race.sandBlowing, 'sand stopped with first drops');
+    service(a);
+    setLap(rainLap + 0.99);
+    check(race.sandBlowing && stop(a).intake, 'sand exposure before cutoff');
+    b.state = 'box';
+    service(b);
+    setLap(rainLap + 1);
+    check(!race.sandBlowing && !stop(b).intake && stop(a).intake, 'sand carried by exposed car only');
+    service(a);
+    setLap(rainLap + 1.5);
+    check(!stop(a).intake && !stop(a).mods.has('sand') && stop(a).mods.has('heat'), 'one final clean');
+    check(desert.mods.includes('sand'), 'calendar mutated');
     const { portrait } = await import('./js/gfx.js'),
       { PEOPLE } = await import('./js/data.js'),
       custom = await import('./js/custom.js');
@@ -85,6 +111,23 @@ try {
     __pc.step(1);
     check(S.pickers.length === 2 && S.pickers[0].car.i === 1, 'picker priority');
     scene.actions(['pick_hard']);
+    scene.actions(['pick_soft']);
+    const canvas = document.querySelector('#game');
+    let flashes = 0,
+      last = false;
+    for (let i = 0; i < 18; i++) {
+      __pc.step(i ? 1 : 0);
+      check(S.pickers.length === 2 && S.pickers[0].choice === 'hard', 'locked confirmation');
+      const lit =
+        canvas
+          .getContext('2d')
+          .getImageData(((512 - 150 + 61.5) * canvas.width) / 512, (232.5 * canvas.height) / 288, 1, 1).data[0] ===
+        255;
+      if (lit && !last) flashes++;
+      last = lit;
+    }
+    check(flashes === 4, 'tyre confirmation pulses');
+    __pc.step(1);
     check(S.pickers.length === 1 && S.pickers[0].car.i === 0, 'manual dismissal');
     return fronts;
   });

@@ -10,7 +10,7 @@ import { text, wrap, measure } from './font.js';
 import { TEAMS, DRIVERS, TRACKS, COMPOUNDS, COMPOUND_ORDER, PEOPLE, POINTS, MOD_INFO, TV } from './data.js';
 import { Race, rng, PIT_IN, PIT_OUT, IN_T, OUT_T, TANK, startPlan, tyreLaps } from './race.js';
 import { PitStop } from './stop.js';
-import { bake, bakeMap, Y, BOX_X, theme, straightCar } from './scene.js';
+import { bake, bakeMap, Y, BOX_X, RIVAL_BOXES, TRACK_WIDTH, theme, straightCar } from './scene.js';
 import { Director, LINES, rename, pepTalk, pickFresh, saveHeard, setConditions, setLapsDone } from './banter.js';
 import { calendar, MODES, TIME_NAME } from './season.js';
 import * as C from './custom.js';
@@ -228,11 +228,11 @@ function crowdShimmer(T) {
 }
 
 const particles = [];
-function weather(T, dt, kind, wet) {
-  const n = kind === 'snow' ? 40 : kind === 'sand' ? 16 : Math.round(wet * 140);
-  while (particles.length < n) particles.push({ x: Math.random() * W, y: Math.random() * Y.panel, v: 0.5 + Math.random() });
-  particles.length = Math.min(particles.length, n);
-  for (const p of particles) {
+function weather(T, dt, kind, wet, pool = particles) {
+  const n = kind === 'snow' ? 40 : kind === 'sand' ? Math.ceil(16 * (1-wet)) : Math.round(wet * 140);
+  while (pool.length < n) pool.push({ x: Math.random() * W, y: Math.random() * Y.panel, v: 0.5 + Math.random() });
+  pool.length = Math.min(pool.length, n);
+  for (const p of pool) {
     if (kind === 'snow') { p.y += 14 * p.v * dt; p.x += Math.sin(T + p.v * 9) * 8 * dt; rect(g, p.x, p.y, 1, 1, '#ffffff'); }
     else if (kind === 'sand') { p.x += 120 * p.v * dt; p.y += 6 * dt; rect(g, p.x, p.y, 2, 1, '#f0c890'); }
     else { p.y += 260 * p.v * dt; p.x -= 50 * p.v * dt; g.fillStyle = 'rgba(190,215,255,0.55)'; g.fillRect(Math.round(p.x), Math.round(p.y), 1, 4); }
@@ -675,7 +675,7 @@ function strategyScene(track, round) {
 }
 
 // ===== race
-const BOXES = { brw: BOX_X, ros: 96, krn: 416, azv: -64, grh: 576 };
+const BOXES = Object.fromEntries(RIVAL_BOXES.map(({team,x})=>[TEAMS[team].id,x]));
 const firstName = c => c.d.name.split(' ')[0];
 const drvKey = c => c.i === 0 ? 'nico' : 'sanna';
 
@@ -691,7 +691,8 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
   function swapMap(){if(clearLane()){showRadar=!showRadar;A.sfx('tick')}}
   const dir = new Director(PEOPLE, r);
   const th = theme(track);
-  const wkind = track.weather.some(w => w.wet) ? 'rain' : track.theme === 'alpine' ? 'snow' : track.theme === 'desert' ? 'sand' : 'rain';
+  const dust = [];
+  const snow = track.theme === 'alpine' && !track.weather.some(w=>w.wet);
   const own = (track.shutdown ? LINES.SHUTDOWN.TRACK_IDLE : LINES.TRACK_IDLE[track.id] || []).concat(dryLines(track, 'idle'));
   const idlePool = LINES.IDLE.concat(own, own);
   const S = {
@@ -705,6 +706,7 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
   function toast(msg, color = '#ffd23a') { S.toast = { msg, color, t: 0 }; }
 
   const choices=new Map();
+  const confirmationTime = 0.3;
   function requestTyres(car){
     if(!car.player || car.driveThrough || choices.has(car) || S.pickers.some(p=>p.car===car))return;
     const rec=race.recommend(car);
@@ -716,7 +718,7 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
   }
   function cancelPick(){
     const car=S.pickers[0]?.car;
-    if(!car)return;
+    if(!car || car.state==='box')return;
     if(car.state==='run'){
       if(car.puncture || car.outOfFuel)car.box=false;
       else race.toggleBox(car);
@@ -733,7 +735,9 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
     // each car keeps its own tyre call, so a double stack can't mix them up
     const pi = S.pickers.findIndex(p => p.car === c);
     let pick = choices.get(c) ?? (pi >= 0 ? S.pickers[pi].choice : race.recommend(c));
-    forget(c);
+    // A last-second choice may still be flashing as the car reaches its box.
+    if (S.pickers[pi]?.flash != null) choices.delete(c);
+    else forget(c);
     if (pick === 'none' && c.puncture) pick = race.recommend(c);
     S.stop = new PitStop({
       car: c, track, compound: pick === 'none' ? c.compound : pick, keepTyres: pick === 'none', fuelNow: Math.max(0, c.fuel), fuelNeed: race.fuelNeed(c), rng: r,
@@ -768,7 +772,15 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
   }
 
   // Cars in the pit lane other than the one in our box: x along the fast lane, y, sprite info.
-  const gateX=d=>BOX_X+(map.P(d)[0]-map.P(0)[0])*223*14;
+  const gateX=d=>BOX_X+(map.P(d)[0]-map.P(0)[0])*TRACK_WIDTH*14;
+  // Turn into a bay over the last ten metres, clearing the adjacent crew.
+  function bayTurn(c, x, progress, entering) {
+    const u = Math.min(1, Math.max(0, progress));
+    const shift = u * u * (3 - 2 * u);
+    const y = Y.laneMid + (Y.box - Y.laneMid) * shift;
+    const yaw = Math.atan((entering ? -1 : 1) * 6 * u * (1-u) * (Y.box-Y.laneMid) * 0.106 / 10);
+    return { c, x, y, yaw, moving: shift < 0.3 };
+  }
   function laneCars() {
     const out = [];
     for (const c of race.cars) {
@@ -780,15 +792,13 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
       if (c.state === 'in') {
         const p = Math.min(1, c.stateT / IN_T);
         const x = gateX(PIT_IN)*(1-p)+bx*p;
-        const turn = Math.max(0,(p-.8)/.2);
-        out.push({ c, x, y: Y.laneMid + (Y.box - Y.laneMid) * turn * turn, moving: turn < 0.3 });
+        out.push(bayTurn(c, x, 1 - (bx-x)/(10*14), true));
       } else if (c.state === 'box') {
         out.push({ c, x: bx, y: Y.box, moving: false, boxed: true });
       } else if (c.state === 'out') {
         const p = Math.min(1, c.stateT / OUT_T);
         const x = bx+(gateX(PIT_OUT)-bx)*p;
-        const lift = Math.min(1, p * 4);
-        out.push({ c, x, y: Y.box+(Y.laneMid-Y.box)*lift, moving: lift > 0.6 });
+        out.push(bayTurn(c, x, 1 - (x-bx)/(10*14), false));
       }
     }
     return out;
@@ -805,6 +815,7 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
           break;
         case 'arrive': startStop(c); break;
         case 'queue': dir.sayFrom(LINES.EVENTS.queue, vars(c), 3); break;
+        case 'sandSettled': toast('SAND SETTLED', '#9ad8ff'); break;
         case 'rain': dir.sayFrom(LINES.EVENTS.rain, {}, 3); toast('RAIN!', '#9ad8ff'); break;
         case 'dry': dir.sayFrom(LINES.EVENTS.dry, {}, 2); toast('TRACK DRYING', '#ffd23a'); break;
         case 'damage': if (c.player) { S.incident={car:c,until:race.time+3.4}; dir.sayFrom(LINES.EVENTS.damage, vars(c), 3); A.sfx('radio'); } break;
@@ -862,11 +873,13 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
   function pickerKey(k) {
     const p0 = S.pickers[0];
     if (!p0) return false;
+    if (p0.flash != null) return true;
     const i = PICK_ACTS.indexOf(k);
     if (i < 0) return false;
     if (!pickable(p0, PICKS[i])) { A.sfx('buzz'); return true; }
-    choices.set(p0.car,PICKS[i]);
-    S.pickers.shift();
+    p0.choice = PICKS[i];
+    p0.flash = 0;
+    choices.set(p0.car,p0.choice);
     A.sfx('select');
     return true;
   }
@@ -1048,7 +1061,10 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
       text(g,'DEV '+PICK_NAME[p.rec],left+144,top+5,'#7cff8a',{align:'right'});
       PICKS.forEach((k,i)=>{
         const x=left+3+i*29,y=top+15,off=!pickable(p,k),selected=p.choice===k;
-        rect(g,x,y,27,40,selected?'#ffd23a':'#344569');
+        const flashing = selected && p.flash != null;
+        const lit = selected && (!flashing || Math.floor(p.flash * 8 / confirmationTime) % 2 === 0);
+        if (flashing && lit) rect(g,x-1,y-1,29,42,'#ffd23a');
+        rect(g,x,y,27,40,lit?'#ffd23a':'#344569');
         rect(g,x+1,y+1,25,38,off?'#101218':selected?'#234395':'#101c34');
         keycap(x+8,y+3,O.label(PICK_ACTS[i]),off);
         if(k!=='none')tyreIcon(g,x+13,y+21,k,5);
@@ -1064,6 +1080,8 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
         g.beginPath();g.moveTo(-43,-5);for(const [x,y] of [[20,-5],[20,-14],[45,0],[20,14],[20,5],[-43,5]])g.lineTo(x,y);
         g.closePath();g.fill();g.restore();
         text(g,'CHOOSE FOR CAR '+S.pickers[0].car.num,left+75,top+56,'#fff',{align:'center'});
+      }else if(p.flash != null && p.car.state==='box'){
+        text(g,'CONFIRMED',left+75,top+60,'#ffd23a',{align:'center'});
       }else button(left+4,top+56,142,14,'[TAB] CANCEL PIT',cancelPick,{color:'#943425'});
     });
   }
@@ -1091,6 +1109,11 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
         const n = Math.min(5, Math.floor(S.lightsT / 0.75));
         if (n > S.lights) { S.lights = n; A.sfx('light'); }
         if (S.lights === 5 && S.lightsT > 5 * 0.75 + S.holdT) { S.go = true; race.start(); A.sfx('go'); A.sfx('cheer'); toast('LIGHTS OUT!', '#7cff8a'); }
+      }
+      const confirming = S.pickers[0];
+      if (confirming?.flash != null) {
+        confirming.flash += dt;
+        if (confirming.flash >= confirmationTime - 1e-9) S.pickers.shift();
       }
       race.update(dt);
       handleEvents();
@@ -1136,8 +1159,12 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
         else if (!S.leaving || S.leaving.phase === 'done') S.idle.drawIdle(g, T);
         if (S.leaving) S.leaving.draw(g, T);
       }
-      if (wkind === 'rain') { if (race.wetTarget > 0) weather(T, 1 / 60, 'rain', Math.max(race.wet, race.wetTarget * 0.3)); }
-      else weather(T, 1 / 60, wkind, 0);
+      if (race.wetTarget > 0) weather(T, 1 / 60, 'rain', Math.max(race.wet, race.wetTarget * 0.3));
+      else if (snow) weather(T, 1 / 60, 'snow', 0);
+      if (race.sandBlowing) {
+        const remaining = Math.min(1, Math.max(0, race.sandUntil - race.order[0].dist));
+        weather(T, 1 / 60, 'sand', 1 - remaining, dust);
+      }
       drawTower();
       if (!broadcast || !S.stop) drawMap();
       const lapN = Math.max(1, Math.min(race.laps, Math.floor(race.order[0].dist) + 1));
@@ -1650,12 +1677,15 @@ const practiceScene = (() => {
     button(390,264,114,17,'BACK TO PRACTICE',()=>replay.active=false,{hot:true});
   }
   let st = null, track = null, wait = 0, times = [], n = 0, r = rng(1), bg = null, idle = null, last = null, paused = false;
-  const MODS = ['tightLane', 'slick', 'sand', 'heat', 'cold', 'walls'];
+  const MODS = ['tightLane', 'slick', 'sand', 'walls'];
   function next() {
     n++;
     track = TRACKS[(Math.floor((n - 1) / 3)) % TRACKS.length];
     bg = bgFor(track);
     const mods = MODS.filter(() => r() < 0.3);
+    const temperature = r();
+    if (temperature < 0.3) mods.push('heat');
+    else if (temperature < 0.6) mods.push('cold');
     const tr = { ...track, mods };
     const car = { num: 7, i: 0, compound: r() < 0.5 ? 'medium' : 'hard', wear: 0.6 + r() * 0.3, wingVariant:1+(n-1)%3, damage: mods.includes('walls') || r() < 0.3 ? 1 : 0, fuel: 1 };
     st = new PitStop({ car, track: tr, compound: 'soft', fuelNow: 0.6, fuelNeed: Math.round((2.5 + r() * 2.5) * 10) / 10, rng: r, sfx: (a, b) => A.sfx(a, b), hints: n <= 2 });

@@ -6,6 +6,7 @@ import { jack, corner, fueler, neighbors } from './mechanics.js';
 import { paddock } from './paddock.js';
 import { TEAMS, COMPOUNDS } from './data.js';
 import { PIT_IN, PIT_OUT, IN_T, OUT_T } from './race.js';
+import { BAY, WALL_END } from './scene.js';
 import { WHEELS } from './gfx.js';
 
 export function makeBroadcast(canvas) {
@@ -172,46 +173,38 @@ export function makeBroadcast(canvas) {
     else if (angle === 3) shot(5.98, 3.771, 6.67, 0, 0.41, 0, 39);
     else if (show) {
       const a = 1.008 + Math.sin(t * 0.24) * 0.082;
-      shot(
-        8.62 * Math.sin(a),
-        1.67 + 0.297 * Math.cos(t * 0.33),
-        8.62 * Math.cos(a),
-        -0.258,
-        0.658,
-        0.432,
-        31,
-      );
+      shot(8.62 * Math.sin(a), 1.67 + 0.297 * Math.cos(t * 0.33), 8.62 * Math.cos(a), -0.258, 0.658, 0.432, 31);
     } else {
-      // Wide pit wall shot spans 30.5 m. The '26 board covered 36.6 m.
-      const x = mix(9.2, 3.1, over),
-        y = mix(3.15, 9.4, over),
-        z = mix(2.37, 22.5, over);
+      // Square to the pit straight, with a gentle push towards the team.
+      const x = 0,
+        y = mix(11.8, 9.7, over),
+        z = mix(25, 21, over);
       shot(
         mix(x, 0.35, zoom),
         mix(y, 8.24, zoom),
         mix(z, 8.86, zoom),
         0,
         mix(0.26, 0.411, zoom),
-        mix(mix(-0.41, -10, over), 0, zoom),
-        mix(mix(42, 56, over), 31, zoom),
-        mix(mix(0.104, 0.014, over), 0.105, zoom),
+        mix(mix(-10, -11.8, over), 0, zoom),
+        mix(mix(46, 42.5, over), 31, zoom),
+        mix(mix(0.04, 0.008, over), 0.105, zoom),
       );
     }
     const course = scenery(
       G,
       track,
       wet,
-      angle === 1 || angle === 4 ? 'garage' : wide ? (over > 0.26 ? 'wide' : 'entry') : show || angle,
+      angle === 1 || angle === 4 ? 'garage' : wide ? 'wide' : show || angle,
       race?.scan.cover || 0,
     );
     if (show) car(team, 0, 0, t, null, true);
     // Connect the fast lane to the actual spline at the simulated split and merge.
-    function laneCar(c, x, z) {
+    function laneCar(c, x, z, turn = 0) {
       const [gateX, gateZ] = course.pose(x < 0 ? PIT_IN : PIT_OUT, ((c.i % 3) - 1) * 2.42);
-      const u = (Math.abs(x) - 18.5) / Math.max(1, Math.abs(gateX) - 18.5);
+      const u = (Math.abs(x) - WALL_END) / Math.max(1, Math.abs(gateX) - WALL_END);
       const a = ease(u),
-        yaw = Math.atan2((z - gateZ) * 6 * Math.max(0, u * (1 - u)), gateX - Math.sign(x) * 18.5);
-      G.local(x, 0.024, mix(z, gateZ, a), a > 0 && a < 1 ? (x < 0 ? yaw - pi : yaw) : 0, 0, () =>
+        yaw = Math.atan2((z - gateZ) * 6 * Math.max(0, u * (1 - u)), gateX - Math.sign(x) * WALL_END);
+      G.local(x, 0.024, mix(z, gateZ, a), a > 0 && a < 1 ? (x < 0 ? yaw - pi : yaw) : turn, 0, () =>
         car(c.team, 0, 0, t, null, false, true, c),
       );
     }
@@ -231,7 +224,7 @@ export function makeBroadcast(canvas) {
     for (const f of [...lane, ...(st?.traffic || [])]) {
       const x = (f.x - 256) / 14;
       if (race && f.c) {
-        laneCar(f.c, x, ((f.y || 96) - 142) * 0.106);
+        laneCar(f.c, x, ((f.y || 96) - 142) * 0.106, f.yaw);
         continue;
       }
       if (Math.abs(x) < (wide ? 22 : 11.4)) {
@@ -241,7 +234,7 @@ export function makeBroadcast(canvas) {
     }
     if (race) {
       for (const c of race.cars) {
-        if (wide && c.state === 'run' && c.finish == null && !c.dnf) {
+        if (wide && c.state === 'run' && !c.dnf) {
           const [x, z, yaw] = course.pose(c.dist, ((c.i % 3) - 1) * 2.42);
           if (Math.abs(x) < (18 - z) * 1.09 + 5) {
             G.local(x, 0.024, z, yaw, 0, () => car(c.team, 0, 0, t, null, false, true, c));
@@ -259,7 +252,10 @@ export function makeBroadcast(canvas) {
       }
     }
     if (wide) {
-      for (const [i, dx] of [...(over < 0.61 ? [[3, -320 / 14]] : []), [2, -160 / 14], [1, 160 / 14]]) {
+      for (const [i, dx] of [
+        [2, -BAY],
+        [1, BAY],
+      ]) {
         const rival = race?.cars.find((c) => c.team === TEAMS[i] && ['box', 'in'].includes(c.state));
         G.local(dx, 0, 0, 0, 0, () => neighbors(G, TEAMS[i], t + i, rival, form.neighbors?.[TEAMS[i].id]));
       }

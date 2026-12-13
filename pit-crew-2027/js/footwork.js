@@ -4,7 +4,7 @@ import { mix } from './motion.js';
 const delta = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 // A stride is defined by two successive contacts, not elapsed render time.
 // Reversing a call retraces the same footprints. Only the free boot travels.
-export function walk(from, to, progress, stride = 0.41) {
+export function walk(from, to, progress, stride = 0.41, casual = false) {
   const [x, z, yaw] = from;
   const dx = to[0] - x,
     dz = to[1] - z;
@@ -17,7 +17,7 @@ export function walk(from, to, progress, stride = 0.41) {
   const weight = Math.sin(pi * u),
     phase = clamp((u - 0.09) / 0.82);
   const swing = 0.5 - 0.5 * Math.cos(pi * phase);
-  const lift = Math.sin(pi * phase) ** 1.35 * (0.068 + 0.048 * clamp(Math.hypot(dx, dz) / 0.7));
+  const lift = Math.sin(pi * phase) ** 1.35 * (casual ? 0.042 : 0.068 + 0.048 * clamp(Math.hypot(dx, dz) / 0.7));
   const step = (j) => clamp(j / (count - 1));
   const footprint = (j, s) => {
     const q = step(j),
@@ -37,8 +37,9 @@ export function walk(from, to, progress, stride = 0.41) {
   const turn = yaw + angle * q,
     c = Math.cos(turn),
     s = Math.sin(turn);
-  const X = x + dx * q + weight * (support[0] - x - dx * q - 0.045 * c) * 0.78;
-  const Z = z + dz * q + weight * (support[1] - z - dz * q + 0.045 * s) * 0.78;
+  const shift = casual ? 0.55 : 0.78;
+  const X = x + dx * q + weight * (support[0] - x - dx * q - 0.045 * c) * shift;
+  const Z = z + dz * q + weight * (support[1] - z - dz * q + 0.045 * s) * shift;
   const feet = {};
   for (const sign of [-1, 1]) {
     const [fx, fz, fa] = sign === side ? support : free;
@@ -65,25 +66,25 @@ const hash = (n) => {
   return x - Math.floor(x);
 };
 // Step around to face the path before moving. No sideways or reverse shuffle.
-export function stroll(a, b, t, stride = 0.32) {
+export function stroll(a, b, t, stride = 0.32, casual = false) {
   const yaw = Math.atan2(a[1] - b[1], b[0] - a[0]);
   const start = [a[0], a[1], yaw],
     end = [b[0], b[1], yaw];
   const distance = Math.hypot(b[0] - a[0], b[1] - a[1]);
-  if (distance < 0.09) return walk(a, b, t, stride);
+  if (distance < 0.09) return walk(a, b, t, stride, casual);
   const turn1 = 0.13 + Math.abs(delta(yaw - a[2])) * 0.19;
   const turn2 = 0.13 + Math.abs(delta(yaw - b[2])) * 0.19;
   const duration = 0.34 + distance / 0.95,
     elapsed = t * (turn1 + duration + turn2);
-  if (elapsed < turn1) return walk(a, start, elapsed / turn1);
-  if (elapsed < turn1 + duration) return walk(start, end, (elapsed - turn1) / duration, stride);
-  return walk(end, b, (elapsed - duration - turn1) / turn2);
+  if (elapsed < turn1) return walk(a, start, elapsed / turn1, stride, casual);
+  if (elapsed < turn1 + duration) return walk(start, end, (elapsed - turn1) / duration, stride, casual);
+  return walk(end, b, (elapsed - duration - turn1) / turn2, stride, casual);
 }
 export function wander(form, home, radius = 0.39, convert = (...a) => a) {
   const [x, z] = home,
     seed = (form.seed || 0) + x * 19.72 + z * 11.06;
   const time = form.idleTime || 0;
-  const period = 5.2 + 4.1 * hash(seed),
+  const period = 13 + 10 * hash(seed),
     beat = time / period + hash(seed + 11);
   const i = Math.floor(beat);
   function mark(j) {
@@ -117,7 +118,11 @@ export function wander(form, home, radius = 0.39, convert = (...a) => a) {
     }
     return goal;
   }
-  const pose = stroll(mark(i), mark(i + 1), clamp(((beat - i) * period) / 2.16), 0.235);
+  // Let the crew settle between short walks. Fold arms only once both feet are down.
+  const elapsed = (beat - i) * period;
+  const travel = 4.6 + hash(seed + 19) * 1.4;
+  const pose = stroll(mark(i), mark(i + 1), clamp(elapsed / travel), 0.235, true);
+  pose.fold = ease((elapsed - travel) / 0.94) * ease((period - elapsed) / 0.94);
   // Look up pit road when an arrival is imminent, leaving the boots planted.
   const target = convert(x, z, 2.95)[2];
   pose.look = (form.expect || 0) * Math.max(-1.12, Math.min(1.12, delta(target - pose.yaw)));

@@ -2,7 +2,8 @@ import { T, canvas, tex, v, pi, white, black, steel, gold } from './stage.js';
 
 import { buildCircuit } from './circuit.js';
 import { shutter } from './shutter.js';
-import { TEAMS } from './data.js';
+import { BAY, WALL_END } from './scene.js';
+import { PIT_IN, PIT_OUT } from './race.js';
 
 function noise(seed = 27) {
   return () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
@@ -38,7 +39,7 @@ function trackSurface() {
       line(1.4 + r() * 0.3, y, 8 * r(), 0.01 + r() * 0.03, 'rgba(12,14,25,.056)');
     }
   }
-  for (let x of [-5.82, 4.96]) {
+  for (let x of [-BAY / 2, BAY / 2 - 0.87]) {
     line(x, -2.64, 0.87, 5.47, '#293041');
     for (let y = -2.59; y < 2.6; y += 0.31) {
       g.save();
@@ -82,11 +83,7 @@ function stand() {
   g.fillRect(0, 162, 1024, 30);
   g.font = 'italic 900 27px Arial';
   g.fillStyle = white;
-  g.fillText(
-    'VCS   MOTORSPORT      / / /     GRAND  PRIX     / / /      PIT  CREW     / / /     ’27',
-    12,
-    187,
-  );
+  g.fillText('VCS   MOTORSPORT      / / /     GRAND  PRIX     / / /      PIT  CREW     / / /     ’27', 12, 187);
   return tex(g);
 }
 function skyline() {
@@ -110,16 +107,14 @@ function skyline() {
 }
 export function paddock(scene, renderer) {
   const floor = new T.Mesh(
-    new T.PlaneGeometry(25.6, 12.8),
+    new T.PlaneGeometry(BAY, 12.8),
     new T.MeshPhongMaterial({ map: trackSurface(), shininess: 29, specular: 0x171922 }),
   );
   floor.rotation.x = -pi / 2;
   floor.position.z = -1.5;
   floor.receiveShadow = true;
   scene.add(floor);
-  // Repeat a box every 160 logical pixels, matching the race simulation.
-  const step = 160 / 14;
-  floor.geometry = new T.PlaneGeometry(step, 12.8);
+  const step = BAY;
   floor.material.map.repeat.x = step / 25.6;
   floor.material.map.offset.x = (1 - step / 25.6) / 2;
   for (const i of [-2, -1, 1, 2]) {
@@ -133,10 +128,7 @@ export function paddock(scene, renderer) {
   stadium.position.set(0, 3.8, -14);
   stadium.rotation.x = -0.37;
   scene.add(stadium);
-  const sky = new T.Mesh(
-    new T.PlaneGeometry(145, 35),
-    new T.MeshBasicMaterial({ map: skyline(), fog: false }),
-  );
+  const sky = new T.Mesh(new T.PlaneGeometry(145, 35), new T.MeshBasicMaterial({ map: skyline(), fog: false }));
   sky.position.set(0, 14, -37);
   scene.add(sky);
   scene.fog = new T.FogExp2(0xa3c5ff, 0.017);
@@ -188,12 +180,12 @@ export function paddock(scene, renderer) {
     const tint = night ? 0x15204b : late ? 0xffac82 : wet > 0.1 ? 0x93a0b3 : 0xffffff;
     sky.material.color.set(tint).lerp(new T.Color('#60718b'), cloud * 0.94);
     scene.fog.color.set(night ? 0x182251 : late ? 0xea9671 : 0xb3ccef);
-    scene.fog.color.lerp(new T.Color(night?'#263853':'#8798ae'),cloud*.84);
+    scene.fog.color.lerp(new T.Color(night ? '#263853' : '#8798ae'), cloud * 0.84);
     fill.color.set(night ? '#c1d4ff' : '#f4faff').lerp(new T.Color('#9eacbe'), cloud);
     scene.background = scene.fog.color;
-    sun.color.set(night ? 0x99b8ff : late ? 0xffb16b : 0xfff4e2).lerp(new T.Color('#adbed5'),cloud*.76);
+    sun.color.set(night ? 0x99b8ff : late ? 0xffb16b : 0xfff4e2).lerp(new T.Color('#adbed5'), cloud * 0.76);
     scene.fog.density = cinematic === 'wide' ? 0.0036 + cloud * 0.0038 : 0.01;
-    const span = cinematic === 'wide' ? 19 : 6.4;
+    const span = cinematic === 'wide' ? 22 : 6.4;
     if (sun.shadow.camera.right !== span) {
       Object.assign(sun.shadow.camera, {
         left: -span,
@@ -210,22 +202,25 @@ export function paddock(scene, renderer) {
     fill.intensity = night ? 1.75 : 1.89;
     floor.material.specular.setScalar(0.009 + wet * 0.36);
     floor.material.color.setScalar(1 - wet * 0.43);
-    G.box('#30374a', 0, -0.095, -0.5, 80, 0.17, 16);
+    const entry = course.pose(PIT_IN)[0],
+      exit = course.pose(PIT_OUT)[0];
+    G.box('#30374a', 0, -0.095, -0.5, 2 * WALL_END, 0.17, 16);
+    G.box('#545a66', (entry + exit) / 2, -0.088, -6.14, exit - entry, 0.17, 6.2);
     for (const s of [-1, 1]) {
-      const join = course.pose(s === -1 ? 0.93 : 0.05);
-      const edge = s * 18.4;
-      G.link(v(edge, 0.04, -6.86), v(join[0], 0.04, -9.85), 0.09, white, 'satin', 'block');
-      G.link(v(edge, 0.04, -3.04), v(join[0], 0.04, -8.46), 0.12, gold, 'satin', 'block');
+      const join = s === -1 ? entry : exit;
+      const edge = s * WALL_END;
+      G.link(v(edge, 0.04, -6.86), v(join, 0.04, -9.85), 0.09, white, 'satin', 'block');
+      G.link(v(edge, 0.04, -3.04), v(join, 0.04, -8.46), 0.12, gold, 'satin', 'block');
     }
-    G.box('#c2c6d8', 0, 0.488, -7.47, 37, 1, 0.33);
-    G.box('#142483', 0, 0.55, -7.28, 37, 0.747, 0.08);
-    G.box('#f64421', 0, 0.931, -7.28, 37, 0.062, 0.11);
-    for (let i = -4; i <= 4; i++) {
+    G.box('#c2c6d8', 0, 0.488, -7.47, WALL_END * 2, 1, 0.33);
+    G.box('#142483', 0, 0.55, -7.28, WALL_END * 2, 0.747, 0.08);
+    G.box('#f64421', 0, 0.931, -7.28, WALL_END * 2, 0.062, 0.11);
+    for (let i = -9; i <= 9; i++) {
       const x = i * 4.23;
       G.text(i % 2 ? 'VCS   RACING' : track.name.toUpperCase(), white, x, 0.54, -7.222, 3.5, 0.469);
       G.box(steel, x, 1.47, -7.45, 0.046, 1.36, 0.049);
     }
-    for (let j = 0; j < 4; j++) G.box(steel, 0, 1.09 + j * 0.32, -7.45, 37, 0.015, 0.02);
+    for (let j = 0; j < 4; j++) G.box(steel, 0, 1.09 + j * 0.32, -7.45, WALL_END * 2, 0.015, 0.02);
     bays.count = 0;
     // The reverse camera looks into the row of pit garages.
     if (cinematic === 'garage') {
@@ -243,35 +238,10 @@ export function paddock(scene, renderer) {
         closeBay(x - 0.22, 4.79, 5.62, 3.04);
       }
     }
-    if (cinematic === 'entry') {
-      // Down-lane view of the same shuttered bays.
-      for (const [i, n] of [
-        [0, 0],
-        [2, -1],
-        [3, -2],
-        [4, -3],
-      ]) {
-        const { c1, c2, short } = TEAMS[i],
-          x = (n * 160) / 14;
-        G.box('#1c2635', x, 1.63, 6.11, 11.41, 3.36, 0.17);
-        G.box('#273248', x, 3.43, 5.26, 11.41, 0.12, 1.62);
-        G.box(c1, x, 3.56, 4.58, 11.43, 0.78, 0.26);
-        G.box(c2, x, 3.15, 4.53, 11.43, 0.064, 0.29);
-        for (const d of [-5.4, 0, 5.4]) {
-          G.box('#e9e8df', x + d, 1.57, 5.38, 0.32, 3.17, 1.29);
-          G.box(c1, x + d, 0.87, 4.69, 0.35, 1.74, 0.21);
-        }
-        for (const d of [-2.69, 2.69]) {
-          G.text(short, white, x + d, 3.57, 4.43, 3.87, 0.41, 0, pi);
-          G.box(white, x + d, 3.09, 4.84, 4.11, 0.043, 0.16, 0, 0, 0, 'glow');
-          closeBay(x + d, 4.97, 5.12, 3.13);
-        }
-      }
-    }
     if (bays.count) bays.instanceMatrix.needsUpdate = true;
     if (cinematic === 'wide') {
-      for (const x of [-160 / 14, 0, 160 / 14]) {
-        G.box('#1f2739', x, 0.038, 5.135, 11.41, 0.082, 2.13);
+      for (const x of [-BAY, 0, BAY]) {
+        G.box('#1f2739', x, 0.038, 5.135, BAY, 0.082, 2.13);
         for (const s of [-1, 1]) {
           G.box(steel, x + 4.22 * s, 1.34, 4.28, 0.092, 2.68, 0.092);
           G.link(v(x + 4.22 * s, 2.68, 4.28), v(x + 4.22 * s, 2.68, 1.37), 0.112, black);

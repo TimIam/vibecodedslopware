@@ -14,11 +14,12 @@ try {
   await p.waitForFunction(() => window.__pc?.scene);
   const result = await p.evaluate(async () => {
     __pc.speed = 0;
-    const { walk } = await import('./js/footwork.js');
+    const { walk, wander } = await import('./js/footwork.js');
     const { skeleton } = await import('./js/rig.js');
     const { Formation } = await import('./js/motion.js');
-    const { bakeMap } = await import('./js/scene.js');
-    const { PIT_IN, PIT_OUT, IN_T, OUT_T } = await import('./js/race.js');
+    const { buildCircuit } = await import('./js/circuit.js');
+    const { bakeMap, BAY, WALL_END } = await import('./js/scene.js');
+    const { Race, PIT_IN, PIT_OUT, IN_T, OUT_T } = await import('./js/race.js');
     const { TRACKS, PEOPLE } = await import('./js/data.js');
     const { portrait } = await import('./js/gfx.js');
     function check(ok, message) {
@@ -61,7 +62,27 @@ try {
         check(support > 0, 'both feet in air');
       }
     }
+    let folded = 0;
+    for (let idleTime = 0; idleTime < 40; idleTime += 0.1) {
+      const gait = wander({ seed: 12, idleTime }, [1.08, 1.34]);
+      if (gait.fold === 1) {
+        folded++;
+        const { limbs } = skeleton(idleTime, 0.058, 0.44, 0.8, 0.25, 0, { gait, relax: 1, fold: 1 });
+        for (const { side, arm } of limbs) check(side * arm.end.z < 0 && arm.end.x > 0.27, 'folded glove');
+        check(gait.feet[1].y < 0.107 && gait.feet[-1].y < 0.107, 'folding while walking');
+      }
+    }
+    check(folded > 100, 'insufficient rest time');
     for (const track of TRACKS) {
+      const circuit = buildCircuit(track);
+      check(
+        WALL_END > 2 * BAY + 5 &&
+          circuit.pose(PIT_IN)[0] < -WALL_END - 12 &&
+          circuit.pose(PIT_OUT)[0] > WALL_END + 12,
+        'pit gate clearance',
+      );
+      circuit.mesh.geometry.dispose();
+      circuit.mesh.material.dispose();
       const m = bakeMap(track, 104, 66);
       const at = (state, stateT, dist = 0) => m.position({ state, stateT, dist });
       check(near(at('in', 0), at('run', 0, PIT_IN)), 'entry');
@@ -71,6 +92,26 @@ try {
       check(at('wait', 0)[0] < at('box', 0)[0], 'queue order');
       check(at('box', 0)[1] > at('run', 0)[1] + 5, 'garage-side lane clearance');
     }
+    const race = new Race(TRACKS[0], { flagChance: 0 });
+    race.start();
+    for (const c of race.cars) c.dist = race.laps - 0.0001;
+    race.cars[1].dist -= 0.01;
+    race.update(1 / 60);
+    const winner = race.cars[0],
+      finish = winner.finish,
+      fuel = winner.fuel,
+      dist = winner.dist;
+    check(finish != null && !race.over, 'leader crossed');
+    race.update(1 / 60);
+    check(winner.dist > dist && winner.dist - dist < 1 / (winner.base * 60), 'slower cooldown');
+    for (let i = 0; i < 60; i++) race.update(1 / 60);
+    const after = winner.dist,
+      time = race.time;
+    race.update(1 / 60);
+    check(
+      race.over && winner.dist > after && race.time === time && winner.finish === finish && winner.fuel === fuel,
+      'motion after classification',
+    );
     const f = new Formation(),
       cars = [
         { dist: 10, state: 'run' },
@@ -92,6 +133,17 @@ try {
     check(f.pack === 1 && f.deploy === 0, 'final lap');
     const sprites = Object.values(PEOPLE).map((p) => portrait(p, 1).toDataURL());
     check(new Set(sprites).size === 8 && sprites.every((s) => s.length > 5000), 'portrait sheet');
+    const now = Date.now;
+    try {
+      for (let seed = 1; seed <= 100; seed++) {
+        Date.now = () => seed;
+        __pc.go('practice');
+        const mods = __pc.scene.stop.mods;
+        check(!mods.has('heat') || !mods.has('cold'), 'incompatible practice temperatures');
+      }
+    } finally {
+      Date.now = now;
+    }
     __pc.go('practice');
     __pc.step(102);
     const st = __pc.scene.stop;

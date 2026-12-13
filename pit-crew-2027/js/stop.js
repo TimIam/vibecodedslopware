@@ -38,6 +38,7 @@ export class PitStop {
     this.team = TEAMS[0];
     this.track = track;
     this.mods = new Set(track.mods);
+    if (car.sandy === false) this.mods.delete('sand');
     this.keepTyres = keepTyres;
     this.compound = keepTyres ? car.compound : compound;
     this.oldCompound = car.compound;

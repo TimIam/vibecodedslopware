@@ -1,5 +1,5 @@
 import { T, pi, v, white, black, steel, ease } from './stage.js';
-import { racingLine } from './scene.js';
+import { racingLine, TRACK_WIDTH } from './scene.js';
 import { TEAMS } from './data.js';
 
 // Extrude the minimap spline into a road, with the timing point in front
@@ -10,7 +10,7 @@ export function buildCircuit(track) {
   const sample = (t) => {
     const [x, y] = P(t);
     const flat = ease((Math.abs(t - Math.round(t)) - 0.073) / 0.043);
-    return [(x - cx) * 223, -13 + Math.min(0, y - cy) * 118 * flat];
+    return [(x - cx) * TRACK_WIDTH, -13 + Math.min(0, y - cy) * 118 * flat];
   };
   const N = 512;
   const nodes = Array.from({ length: N }, (_, i) => sample(i / N));
@@ -62,8 +62,7 @@ export function buildCircuit(track) {
   const mesh = new T.Mesh(geo, new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }));
   mesh.receiveShadow = true;
   const far = Math.min(...nodes.map((p) => p[1])) - 10;
-  const safe = (x, z, w, h) =>
-    nodes.every(([a, b]) => Math.abs(a - x) > w / 2 + 6 || Math.abs(b - z) > h / 2 + 6);
+  const safe = (x, z, w, h) => nodes.every(([a, b]) => Math.abs(a - x) > w / 2 + 6 || Math.abs(b - z) > h / 2 + 6);
   const structures = [];
   for (let i = -5; i <= 5; i++) {
     const x = 17 * i;
@@ -79,20 +78,12 @@ export function buildCircuit(track) {
       neon: '#34415c',
       sunset: '#76884a',
     }[track.theme];
-    G.box(turf, 0, -0.17, -69, 315, 0.28, 123);
+    G.box(turf, 0, -0.17, -69, TRACK_WIDTH + 100, 0.28, 123);
     for (const side of [-1, 1]) {
       G.link(v(0, 0.037, -13 + side * 4.17), v(0, 0.037, -13 + side * 0.1), 0.094, white, 'satin', 'block');
       for (let j = 0; j < 2; j++)
         for (let k = 0; k < 11; k++)
-          G.box(
-            (j + k) % 2 ? black : white,
-            j * 0.39,
-            0.045,
-            -13 + side * (k + 0.5) * 0.38,
-            0.39,
-            0.026,
-            0.38,
-          );
+          G.box((j + k) % 2 ? black : white, j * 0.39, 0.045, -13 + side * (k + 0.5) * 0.38, 0.39, 0.026, 0.38);
     }
     for (const [x, z, i] of structures) {
       const color = TEAMS[Math.abs(i) % 5].c1,

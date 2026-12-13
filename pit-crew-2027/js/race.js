@@ -129,6 +129,8 @@ export class Race {
     this.wet = 0;
     this.wetTarget = 0;
     this.weatherIdx = 0;
+    this.sandBlowing = track.mods.includes('sand');
+    this.sandUntil = Infinity;
     this.scan=scanWeather(track,0,0);
     this.events = [];
     this.chequered = false;
@@ -158,7 +160,7 @@ export class Race {
       }
       const slot = grid.indexOf(i);
       return {
-        i, d, team, player,
+        i, d, team, player, sandy: this.sandBlowing,
         code: d.code, num: d.num,
         base: team.pace * (1 + d.skill * 0.01) + (player ? -round * 0.03 : 0),
         dist: -slot * 0.012,
@@ -199,7 +201,12 @@ export class Race {
   boxFree() { return !this.boxBusy; }
 
   update(dt) {
-    if (!this.started || this.over) return;
+    if (!this.started) return;
+    // Radio sign-off still shows the circuit. Classification and race time stay frozen.
+    if (this.over) {
+      for (const c of this.cars) if (c.finish != null && !c.dnf) this.coolDown(c, dt);
+      return;
+    }
     this.time += dt;
     const r = this.r;
     const leader = this.order[0];
@@ -208,10 +215,15 @@ export class Race {
     const w = this.track.weather[this.weatherIdx];
     if (w && this.scan.lap >= w.lap) {
       this.wetTarget = w.wet;
+      if (w.wet && this.sandBlowing && !Number.isFinite(this.sandUntil)) this.sandUntil = leader.dist + 1;
       this.weatherIdx++;
       this.emit(w.wet ? 'rain' : 'dry');
     }
     this.wet += Math.sign(this.wetTarget - this.wet) * Math.min(Math.abs(this.wetTarget - this.wet), dt / 9);
+    if (this.sandBlowing && leader.dist >= this.sandUntil) {
+      this.sandBlowing = false;
+      this.emit('sandSettled');
+    }
     this.flags(leader, r);
 
     for (const c of this.cars) this.step(c, dt, r);
@@ -268,13 +280,18 @@ export class Race {
     }
   }
 
+  coolDown(c, dt) {
+    c.dist += dt / (c.base * FLAG_SLOW);
+  }
+
   step(c, dt, r) {
     if (c.dnf) return;
     // home: a cool-down lap at white-flag pace
-    if (c.finish != null) { c.dist += dt / (c.base * FLAG_SLOW); return; }
+    if (c.finish != null) return this.coolDown(c, dt);
     c.stateT += dt;
     const laps = this.laps;
     if (c.state === 'run') {
+      if (this.sandBlowing) c.sandy = true;
       const before = c.dist;
       const v = 1 / this.lapTime(c);
       c.dist += v * dt;
@@ -422,6 +439,8 @@ export class Race {
     c.cold = cold ? 1 : 0;
     c.bonus = bonus ? 1 : 0;
     if (penalty) c.penalty += penalty;
+    // A drive-through skips service and leaves the sidepods dirty.
+    c.sandy = false;
     c.stops++;
     c.dmgRoll = 0;
     // An unplanned stop (rain, damage, the white flag) re-spaces the stops still to come.

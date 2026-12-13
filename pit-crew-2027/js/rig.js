@@ -14,7 +14,7 @@ function chain(root, goal, pole, upper, lower) {
   return { root, joint, end, flex: clamp(high / upper) };
 }
 
-export function skeleton(t, bend, grip, height, span, step, { gait, relax = 0, hands = null } = {}) {
+export function skeleton(t, bend, grip, height, span, step, { gait, relax = 0, fold = 0, hands = null } = {}) {
   let hip = 0.914 - 0.436 * bend + 0.009 * Math.sin(t * 3.1) - (gait?.bob || 0);
   // Lower the pelvis when a long step would pull a planted heel clear.
   if (gait)
@@ -42,7 +42,14 @@ export function skeleton(t, bend, grip, height, span, step, { gait, relax = 0, h
     if (relax && !hands) {
       hand.lerp(v(0.112 - 0.223 * strideX, 0.846 + 0.057 * Math.cos(t + side), side * 0.315), relax);
     }
-    const arm = chain(shoulder, hand, v(-0.69, -0.91, side * 1.14), 0.358, 0.36);
+    const pole = v(-0.69, -0.91, side * 1.14);
+    if (fold && !hands) {
+      // Stack the forearms in front of the suit, with each glove on the opposite bicep.
+      hand.lerp(v(chest.x + 0.3, chest.y - 0.143 + side * 0.108, -side * 0.096), fold);
+      hand.x += 0.138 * Math.sin(Math.PI * fold);
+      pole.lerp(v(0.72, -0.82 + side * 0.36, side * 0.42), fold);
+    }
+    const arm = chain(shoulder, hand, pole, 0.358, 0.36);
     limbs.push({ side, arm, leg });
   }
   return { pelvis, chest, neck, angle, limbs };

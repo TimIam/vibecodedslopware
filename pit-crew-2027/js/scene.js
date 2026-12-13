@@ -11,7 +11,13 @@ export const Y = {
   lane: 82, laneMid: 96, work: 110, box: 142, garage: 172, panel: 216,
 };
 export const BOX_X = 256;      // centre of our box
-export const RIVAL_BOXES = [{ x: 96, team: 2 }, { x: 416, team: 1 }];
+// World metres, with 14 logical pixels per metre on the lane simulation.
+export const BAY = 3 * 5.4;
+export const WALL_END = 2.5 * BAY;
+export const TRACK_WIDTH = 415;
+export const RIVAL_BOXES = [-1, 1, -2, 2].map((n,i)=>({
+  x: BOX_X + n * BAY * 14, team: [2,1,3,4][i]
+}));
 
 const THEMES = {
   harbour: { asphalt: '#4a4e58', lane: '#5a5f6a', grass: '#3f8a46', scen: 'harbour', tint: null, crowd: 1 },

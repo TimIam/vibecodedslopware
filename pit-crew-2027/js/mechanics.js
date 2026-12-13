@@ -5,6 +5,9 @@ import { COMPOUNDS } from './data.js';
 import { skeleton, muscle } from './rig.js';
 import { walk, wander, stroll } from './footwork.js';
 import { mix } from './motion.js';
+// Slow breathing, head turns and gestures only during idle time. Preserve
+// the accumulated phase when a call interrupts a resting pose.
+const crewTime = (t, form) => t - 0.58 * (form.idleTime || 0);
 export function person(G, team, t, bend, grip, height, span, step = 0, role = '', twist = 0, motion = {}) {
   const { c1: c, c2: a } = team;
   const rig = skeleton(t, bend, grip, height, span, step, motion);
@@ -162,14 +165,14 @@ export function jack(G, team, t, front, st, show, form) {
         person(
           G,
           team,
-          t + (front ? 1 : 2),
+          crewTime(t, form) + (front ? 1 : 2),
           bend,
           reach,
           y,
           0.202,
           0.062 * lift,
           front ? 'FRONT' : 'REAR',
-          (1 - deploy) * (front ? 0.07 : 1.18) + 0.13 * Math.sin(t),
+          (1 - deploy) * (front ? 0.07 : 1.18) + 0.13 * Math.sin(crewTime(t, form)),
           { gait: pose, relax: ease((park - 0.79) / 0.21) },
         ),
       );
@@ -191,7 +194,7 @@ export function corner(G, team, t, w, st, show, form) {
   const x = rear ? -1.68 : 1.62,
     z = 0.822 * s,
     width = rear ? 0.405 : 0.33;
-  const phase = t + x * 1.8 + s,
+  const phase = crewTime(t, form) + x * 1.8 + s,
     seed = (rear ? 1 : 0) + (s > 0 ? 2 : 0);
   const deploy = show ? 1 : clamp(((form.deploy || 0) - 0.041 * seed) / 0.867);
   const pack = form.pack || 0;
@@ -405,6 +408,7 @@ export function corner(G, team, t, w, st, show, form) {
           idle * 0.24 * Math.sin(a),
           {
             hands: (carry && (grip || crouch)) || atHub ? hands : null,
+            fold: old && !carry && !atHub ? stand.fold * (1 - ease(prep / 0.22)) : 0,
             relax: carry ? 1 - Math.max(grip, crouch) : idle,
             gait: pose,
           },
@@ -447,7 +451,7 @@ export function fueler(G, team, t, st, form) {
   const grip = 0.456 + 0.184 * ready;
   place(G, pose, () => {
     if (pack < 1)
-      person(G, team, t, 0.047 + 0.523 * ready, grip, h, 0.116, 0, 'FUEL', 0.44 * (1 - deploy), {
+      person(G, team, crewTime(t, form), 0.047 + 0.523 * ready, grip, h, 0.116, 0, 'FUEL', 0.44 * (1 - deploy), {
         gait: pose,
         relax: ease((pack - 0.78) / 0.22),
       });
@@ -483,7 +487,7 @@ export function neighbors(G, team, t, car, state = {}) {
   const bent = ease((deploy - 0.72) / 0.28) * (car?.state === 'box' ? 1 : 0.55);
   for (const s of [-1, 1])
     for (const x of [-3, -1.92, -0.89, 0.66, 1.62, 2.68]) {
-      const k = t + x * 3 + s,
+      const k = crewTime(t, state) + x * 3 + s,
         rest = 1 - bent;
       const row = s > 0 ? 3.22 : 1.5;
       const home = [x, row + 0.17 * Math.sin(x * 7 + s), 2.71 + 0.15 * Math.cos(x)];
@@ -493,6 +497,7 @@ export function neighbors(G, team, t, car, state = {}) {
         : idle;
       place(G, pose, () => {
         const { pelvis, limbs, neck, chest } = skeleton(k, bent * 0.81, 0.62, 0.59, 0.16, 0, {
+          fold: Math.abs(x) < 2 ? idle.fold * (1 - ease(deploy / 0.23)) : 0,
           relax: rest,
           gait: pose,
         });
@@ -518,7 +523,7 @@ export function neighbors(G, team, t, car, state = {}) {
   for (let s of [-1, 1]) {
     const pose = walk([s * 4.37, 2.02, 2.65], [3.69 * s, 0, s < 0 ? 0 : pi], deploy);
     place(G, pose, () => {
-      person(G, team, t + s, 0.1 + 0.63 * bent, 0.595, 1.094 - 0.417 * bent, 0.18, 0, '', 0, { gait: pose });
+      person(G, team, crewTime(t, state) + s, 0.1 + 0.63 * bent, 0.595, 1.094 - 0.417 * bent, 0.18, 0, '', 0, { gait: pose });
       G.link(v(0.595, 1.094 - 0.417 * bent, 0), v(0.93, 0.124, 0), 0.077, gold);
       G.box(gold, 1.16, 0.093, 0, 0.68, 0.085, 0.31);
     });
