@@ -92,7 +92,7 @@ export function makeBreak({ g, button, mouse, onContinue, only, splash = true, l
     held.clear(); pressed.clear();m.down=m.clicked=m.released=false;
     const id = list[idx][0];
     wait=0;
-    plate=['laurels','arcade','bar','hiking'].includes(id)?null:scenery(({fishing:'river'})[id]||id);
+    plate=['laurels','arcade','bar','hiking'].includes(id)?null:scenery(({fishing:'river',jetski:'lagoon'})[id]||id);
     if (!made[id]) { cur = null; return; }
     cur = made[id]({ g, W, H, A, done: () => { finished = true; }, data: typeof data === 'function' ? data() : data });
     cur.enter();

@@ -7,23 +7,11 @@ import { text } from '../font.js';
 import { PEOPLE, TEAMS } from '../data.js';
 import { rename } from '../banter.js';
 
-const WW = 3600, S0 = 2680, WH = S0 + 124, RAMP = 1800, DAY = 180, TAU = Math.PI * 2, DIRS = 24;
+import {scale,WW,WH,S0,RAMP,shoreN,shoreS,shoreE,shoreW,ISLANDS,isR,JETTY,jettyY,fleet,clearance,keepClear,yieldCourse,hulls} from './lagoon.js';
+const DAY = 180, TAU = Math.PI * 2, DIRS = 24;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const hash = n => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 const wrap = a => { while (a > Math.PI) a -= TAU; while (a < -Math.PI) a += TAU; return a; };
-
-// The lake's edge: wobbling shores on all four sides, dead straight at the boat ramp.
-const wob = (v, a, b, c) => Math.sin(v * 0.0031 + a) * 38 + Math.sin(v * 0.0083 + b) * 17 + Math.sin(v * 0.021 + c) * 6;
-const shoreS = x => { const d = clamp(Math.abs(x - RAMP) / 420, 0, 1); return S0 + wob(x, 1.2, 0.4, 2) * d * d; };
-const shoreN = x => 120 + wob(x, 2.1, 1.4, 0.3);
-const shoreW = y => 120 + wob(y, 0.7, 2.7, 1.1);
-const shoreE = y => WW - 120 + wob(y, 4.1, 0.2, 2.2);
-
-const ISLANDS = [[900, 720, 170, 120], [2620, 540, 210, 140], [1720, 1100, 120, 90], [3000, 1500, 180, 130], [640, 1720, 150, 170], [1380, 1960, 95, 70], [2420, 2030, 140, 100]]
-  .map(([x, y, rx, ry], i) => ({ x, y, rx, ry, a: hash(i) * 6, b: hash(i + 9) * 6, c: hash(i + 17) * 6, i }));
-const isR = (s, th) => 1 + 0.14 * Math.sin(th * 3 + s.a) + 0.08 * Math.sin(th * 5 + s.b) + 0.05 * Math.sin(th * 9 + s.c);
-const JETTY = { x: RAMP + 520, stem: [10, 220], head: [46, 26] };
-const jettyY = () => shoreS(JETTY.x) + 16;
 
 // Colours of the day: [time, water, trough, crest, glitter, foam, land tint, tint strength]
 const KEYS = [
@@ -43,14 +31,14 @@ function colours(d) {
 }
 
 const SHOUTS = [
-  'SANNA: Water is lovely. Shame about the garage.',
-  "SANNA: Try and keep up, Nico!",
-  "SANNA: Mags says if you sink it, you carry it.",
-  "SANNA: Look at that light. No tyres in sight.",
-  "SANNA: I'm jumping your wake, hold still.",
-  "SANNA: Big Lou would sink one of these.",
-  "SANNA: No pit window out here, Nico.",
-  "SANNA: Dev can't radio you on this thing. I checked.",
+  'Water is lovely. Shame about the garage.',
+  "Try and keep up, {driver}!",
+  "Mags says if you sink it, you carry it.",
+  "Look at that light. No tyres in sight.",
+  "I'm jumping your wake, hold still.",
+  "Big Lou would sink one of these.",
+  "No pit window out here, {driver}.",
+  "Dev can't radio you on this thing. I checked.",
 ];
 
 function skiSprites(hull, stripe, hair, jacket, skin) {
@@ -189,12 +177,12 @@ function bakeJetty() {
 }
 
 export default function make(ctx) {
-  const view=locationArt('jetski');
+  const view=locationArt('lagoon');
   const { g, A, W, H } = ctx;
   let objC, o, skiA, skiB, boatC, sailC, pines, isSpr, shal, rampC, jettyC, trees, buoys, boats, sails;
   let waterA, waterB, glow, step = -1, col = colours(0);
   const newSki = (x, y, a, sprites, ph) => ({ x, y, a, vx: 0, vy: 0, z: 0, vz: 0, sprites, ph, wake: [], dist: 0, hopT: 0, airLast: false });
-  let p, f, spray = [], day = 0, ended = false, doneSent = false, hint = 11, cam = { x: 0, y: 0 }, t = 0;
+  let p, f, traffic, spray = [], day = 0, ended = false, doneSent = false, hint = 11, cam = { x: 0, y: 0 }, t = 0;
   let mode = 'circle', modeT = 6, orb = 0, side = 1, goal = { x: RAMP, y: 2000 }, shout = null, shoutT = 16, bumpT = 0;
 
   function bakeWater(d) {
@@ -213,7 +201,9 @@ export default function make(ctx) {
       const nx = (x - s.x) / (s.rx + pad), ny = (y - s.y) / (s.ry + pad);
       if (nx * nx + ny * ny < 1.5 && Math.hypot(nx, ny) < isR(s, Math.atan2(ny, nx))) return true;
     }
-    return false;
+    if (Math.abs(x-JETTY.x)<29+pad && y>jettyY()-JETTY.stem[1]-22-pad)return true;
+    if(traffic.some(b=>clearance(x,y,b).gap<pad))return true;
+    return buoys.some(b=>Math.hypot(b.x-x,b.y-y)<7+pad);
   }
   function bounce(s, nx, ny, strength = 0.35) {
     const vn = s.vx * nx + s.vy * ny;
@@ -240,8 +230,16 @@ export default function make(ctx) {
       const dl = s.x - (x0 - 7), dr = x1 + 7 - s.x, du = s.y - (y0 - 7), dd = y1 + 7 - s.y, m = Math.min(dl, dr, du, dd);
       if (m === dl) { s.x = x0 - 7; bounce(s, -1, 0); } else if (m === dr) { s.x = x1 + 7; bounce(s, 1, 0); } else if (m === du) { s.y = y0 - 7; bounce(s, 0, -1); } else { s.y = y1 + 7; bounce(s, 0, 1); }
     }
-    for (const b of [...buoys.map(q => ({ x: q.x, y: q.y, r: 7 })), ...boats.map(q => ({ x: q.x, y: q.y, r: 24 })), ...sails.map(q => ({ x: q.x, y: q.y, r: 22 }))]) {
-      const dx = s.x - b.x, dy = s.y - b.y, d = Math.hypot(dx, dy), r = b.r + 8;
+    for(const b of traffic){
+      const {gap,nx,ny}=clearance(s.x,s.y,b);
+      const buffer=10+9*Math.abs(nx*Math.cos(s.a)+ny*Math.sin(s.a));
+      if(gap<buffer){
+        s.x+=nx*(buffer-gap);s.y+=ny*(buffer-gap);
+        bounce(s,nx,ny,.42);
+      }
+    }
+    for (const b of buoys) {
+      const dx = s.x - b.x, dy = s.y - b.y, d = Math.hypot(dx, dy), r = 7 + 8;
       if (d >= r || d === 0) continue;
       s.x = b.x + dx / d * r; s.y = b.y + dy / d * r;
       bounce(s, dx / d, dy / d, 0.5);
@@ -311,23 +309,25 @@ export default function make(ctx) {
       else { mode = 'circle'; modeT = 5; }
     }
     let tx, ty, want = 170;
-    if (mode === 'circle') { orb += dt * (0.7 + psp / 220); const r = 62 + Math.sin(t * 0.6) * 16; tx = p.x + Math.cos(orb) * r + p.vx * 0.35; ty = p.y + Math.sin(orb) * r + p.vy * 0.35; want = psp + 70; }
+    if (mode === 'circle') { orb += dt * (0.7 + psp / 220); const r = 172 + Math.sin(t * 0.6) * 28; tx = p.x + Math.cos(orb) * r + p.vx * 0.35; ty = p.y + Math.sin(orb) * r + p.vy * 0.35; want = psp + 70; }
     else if (mode === 'lead') { tx = goal.x; ty = goal.y; want = far > 420 ? 70 : 215; if (Math.hypot(goal.x - f.x, goal.y - f.y) < 60) modeT = 0; }
-    else { const fx = Math.cos(p.a), fy = Math.sin(p.a), nx = -fy, ny = fx; tx = p.x - fx * 70 + nx * side * 40; ty = p.y - fy * 70 + ny * side * 40; want = 230; if (Math.hypot(tx - f.x, ty - f.y) < 30) side = -side; }
+    else { const fx = Math.cos(p.a), fy = Math.sin(p.a), nx = -fy, ny = fx; tx = p.x - fx * 165 + nx * side * 87; ty = p.y - fy * 165 + ny * side * 87; want = 230; if (Math.hypot(tx - f.x, ty - f.y) < 30) side = -side; }
     if(t<6){
-      tx=p.x+55+Math.sin(t*1.6)*24;ty=p.y-145;
+      tx=p.x+105+Math.sin(t*1.6)*24;ty=p.y-170;
       want=Math.max(0,psp+(f.y-ty)*.63);
     }
-    if (far > 520) want = 260;
+    if (far > 520){tx=p.x;ty=p.y;want=260;}
     // steer, looking ahead for land and easing off round it
     let d = Math.atan2(ty - f.y, tx - f.x);
-    const probe = ang => solidAt(f.x + Math.cos(ang) * 90, f.y + Math.sin(ang) * 90, 18);
+    ({heading:d,want}=yieldCourse(p,f,d,want));
+    const probe = ang => [60,137].some(d=>solidAt(f.x+Math.cos(ang)*d,f.y+Math.sin(ang)*d,24));
     if (probe(d)) for (const off of [0.6, -0.6, 1.2, -1.2, 1.9, -1.9]) if (!probe(d + off)) { d += off; break; }
     const da = wrap(d - f.a);
     const fv = Math.hypot(f.vx, f.vy);
     const turn = clamp(da * 2.4, -1, 1);
-    const thr = ended ? 0 : (fv < want && Math.abs(da) < 1.6 ? (far > 620 ? 1.5 : 1) : 0);
+    const thr = ended ? 0 : (fv < want && Math.abs(da) < 1.6 ? (want>275 ? 1.73 : far > 620 ? 1.5 : 1) : 0);
     drive(f, thr, turn, !ended && fv > want + 40, dt);
+    keepClear(p,f,solidAt);
   }
 
   // Where the low sun would sit: the glitter rides with the camera and sinks across the view.
@@ -338,7 +338,8 @@ export default function make(ctx) {
 
   return {
     enter() {
-      const tm = TEAMS[0];
+      const tm = TEAMS[0], swap=Math.random()<.5;
+      if(!view){
       [objC, o] = canvas(512, 288);
       skiA = skiSprites(tm.c1, tm.c2, '#1a1410', '#ffb020', PEOPLE.nico.skin);
       skiB = skiSprites(tm.c2, tm.c1, '#e8cc7a', '#e03070', PEOPLE.sanna.skin);
@@ -360,22 +361,25 @@ export default function make(ctx) {
         else { y = u * WH; x = shoreE(y) + inset; }
         trees.push({ x, y, s: pines[hash(i * 7.3) > 0.72 ? 1 : 0] });
       }
+      }
       buoys = [];
       for (let i = 0; i < 16; i++) buoys.push({ x: 1200 + i * 90 + Math.sin(i) * 50, y: 2320 + Math.cos(i * 1.7) * 60, c: i % 2 ? '#e8342c' : '#f2c218', ph: i });
       for (let i = 0; i < 8; i++) buoys.push({ x: 2600 + Math.sin(i * 2.1) * 170, y: 1100 + i * 70, c: '#ff8a1e', ph: i * 1.3 });
-      boats = [{ cx: 1800, cy: 1700, rx: 500, ry: 240, u: 0.7, w: 0.05 }, { cx: 2800, cy: 2200, rx: 240, ry: 180, u: 2.6, w: -0.07 }, { cx: 900, cy: 1300, rx: 220, ry: 280, u: 4.4, w: 0.06 }].map(b => ({ ...b, x: 0, y: 0, a: 0, wake: [], d: 0 }));
-      sails = [{ x: 2240, y: 2440, k: 0, ph: 0 }, { x: 1120, y: 2150, k: 1, ph: 2 }, { x: 3120, y: 2060, k: 0, ph: 4 }];
-      for (const b of boats) { b.x = b.cx + Math.cos(b.u) * b.rx; b.y = b.cy + Math.sin(b.u) * b.ry; }
-      p = newSki(RAMP - 14, S0 - 34, -Math.PI / 2, skiA, 0);
-      f = newSki(RAMP + 34, S0 - 98, -Math.PI / 2 + 0.1, skiB, 2);
+      for(const q of buoys){q.x*=scale;q.y*=scale;}
+      ({boats,sails}=fleet());
+      traffic=[...sails,...boats];
+      p = newSki(RAMP - 14, S0 - 156, -Math.PI / 2, swap?skiB:skiA, 0);
+      f = newSki(RAMP + 77, S0 - 295, -Math.PI / 2 + 0.1, swap?skiA:skiB, 2);
+      p.driver=swap?'sanna':'nico';
+      f.driver=swap?'nico':'sanna';
       cam.x = p.x; cam.y = p.y;
-      step = 0; bakeWater(0);
+      step = 0; if(!view)bakeWater(0);
     },
     update(dt, io) {
       t += dt; bumpT -= dt;
       day = Math.min(1, day + dt / DAY);
       const s2 = Math.floor(day * 72);
-      if (s2 !== step) { step = s2; bakeWater(day); }
+      if (!view && s2 !== step) { step = s2; bakeWater(day); }
       if (hint > 0) hint -= dt;
       if (day >= 1 && !ended) { ended = true; }
       if (ended && !doneSent) { doneSent = true; ctx.done(); A.sfx('ding'); }
@@ -383,9 +387,6 @@ export default function make(ctx) {
       const thr = ended?0:io.held('KeyW')||io.held('ArrowUp')?1:Math.max(0,drag);
       const brake = io.held('KeyS') || io.held('ArrowDown') || drag<-.22;
       const turn = (io.held('KeyD') || io.held('ArrowRight') ? 1 : 0) - (io.held('KeyA') || io.held('ArrowLeft') ? 1 : 0) || io.axis?.(1,0) || 0;
-      drive(p, thr, turn, brake, dt);
-      friend(dt);
-      hop(p, f); hop(f, p);
       for (const b of boats) {
         b.u += b.w * dt;
         const x = b.cx + Math.cos(b.u) * b.rx, y = b.cy + Math.sin(b.u) * b.ry;
@@ -393,20 +394,23 @@ export default function make(ctx) {
         if (dx || dy) b.a = Math.atan2(dy, dx);
         b.x = x; b.y = y;
         b.d += Math.hypot(dx, dy);
-        if (b.d > 12) { b.d = 0; b.wake.push({ x: b.x - Math.cos(b.a) * 24, y: b.y - Math.sin(b.a) * 24, nx: -Math.sin(b.a), ny: Math.cos(b.a), age: 0, sp: 90 }); if (b.wake.length > 120) b.wake.shift(); }
+        if (b.d > 12) { b.d = 0; b.wake.push({ x: b.x - Math.cos(b.a) * hulls.launch.length*.49, y: b.y - Math.sin(b.a) * hulls.launch.length*.49, nx: -Math.sin(b.a), ny: Math.cos(b.a), age: 0, sp: 90 }); if (b.wake.length > 120) b.wake.shift(); }
         for (const w of b.wake) w.age += dt;
         while (b.wake.length && b.wake[0].age > 7) b.wake.shift();
       }
+      drive(p, thr, turn, brake, dt);
+      friend(dt);
+      hop(p, f); hop(f, p);
       for (const s of spray) { s.t += dt; s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt; s.vz -= 300 * dt; }
       spray = spray.filter(s => s.z > 0 && s.t < 1);
       shoutT -= dt;
       if (shout) { shout.t -= dt; if (shout.t <= 0) shout = null; }
-      if (shoutT <= 0 && !ended) { shout = { s: rename(SHOUTS[Math.floor(Math.random() * SHOUTS.length)]), t: 4.5 }; shoutT = 22 + Math.random() * 22; }
+      if (shoutT <= 0 && !ended) { shout = { s: rename(f.driver.toUpperCase()+': '+SHOUTS[Math.floor(Math.random()*SHOUTS.length)].replace('{driver}',p.driver==='nico'?'Nico':'Sanna')), t: 4.5 }; shoutT = 22 + Math.random() * 22; }
       const tx = clamp(p.x + p.vx * 0.5, W / 2, WW - W / 2), ty = clamp(p.y + p.vy * 0.5, H / 2, WH - H / 2);
       cam.x += (tx - cam.x) * Math.min(1, dt * 3); cam.y += (ty - cam.y) * Math.min(1, dt * 3);
     },
     draw() {
-      if(view?.ready){
+      if(view){
         bay(view,g,{p,f,t,day,buoys,sails,boats,spray,islands:ISLANDS,isR,edges:[shoreN,shoreS,shoreW,shoreE]});
       }else{
       const T = t; // our own clock: the host's draw() is called with no time argument
@@ -463,8 +467,13 @@ export default function make(ctx) {
       o.drawImage(rampC, RAMP - 60 - L, S0 - 50 - Tp);
       o.drawImage(jettyC, JETTY.x - 32 - L, Math.round(jettyY() - JETTY.stem[1] - 22 - Tp));
       for (const b of buoys) { const x = b.x - L, y = b.y - Tp; if (x < -10 || y < -10 || x > W + 10 || y > H + 10) continue; const bob = Math.round(Math.sin(T * 2 + b.ph)); ellipse(o, x + 1, y + 3, 6, 3, 'rgba(0,0,0,0.3)'); ellipse(o, x, y + bob, 5, 6, '#0a0a14'); ellipse(o, x, y + bob, 4, 5, b.c); rect(o, x - 2, y - 3 + bob, 2, 2, '#ffffff'); }
-      for (const s of sails) { const x = s.x - L - 26, y = s.y - Tp - 56; if (x < -60 || y < -70 || x > W || y > H) continue; const bob = Math.round(Math.sin(T * 1.2 + s.ph)); ellipse(o, s.x - L, s.y - Tp + 4, 24, 7, 'rgba(0,0,0,0.28)'); o.drawImage(sailC[s.k], x, y + bob); }
-      for (const b of boats) { const x = b.x - L, y = b.y - Tp; if (x < -40 || y < -40 || x > W + 40 || y > H + 40) continue; ellipse(o, x + 2, y + 4, 26, 11, 'rgba(0,0,0,0.26)'); o.drawImage(boatC[((Math.round(b.a / TAU * DIRS) % DIRS) + DIRS) % DIRS], Math.round(x - 30), Math.round(y - 30)); }
+      for (const b of traffic){
+        const x=b.x-L,y=b.y-Tp;
+        if(x< -125||y< -125||x>W+125||y>H+200)continue;
+        const sail=b.kind==='sail',sprite=sail?sailC[b.k]:boatC[(Math.round(b.a/TAU*DIRS)+DIRS)%DIRS];
+        ellipse(o,x+2,y+6,sail?66:77,sail?19:30,'rgba(0,0,0,0.3)');
+        o.drawImage(sprite,Math.round(x-sprite.width*scale/2),Math.round(y-(sail?58:30)*scale),sprite.width*scale,sprite.height*scale);
+      }
       for (const s of [f, p]) {
         const x = s.x - L, y = s.y - Tp, sp = Math.hypot(s.vx, s.vy);
         const bob = s.z > 0 ? 0 : Math.round(Math.sin(T * 7 + s.ph) * (0.6 + sp / 220));
@@ -491,6 +500,7 @@ export default function make(ctx) {
       }
       if (hint > 0) {
         g.globalAlpha = Math.min(1, hint / 2);
+        text(g,rename(p.driver.toUpperCase()+'   /   '+(p.driver==='nico'?'07':'11')),10,23,'#ffda63',{outline:'#0a1a2a'});
         text(g, 'W THROTTLE   A/D STEER   S BRAKE    OR DRAG TO DRIVE', 10, 8, '#ffffff', { outline: '#0a1a2a' });
         g.globalAlpha = 1;
       }
@@ -501,6 +511,7 @@ export default function make(ctx) {
         text(g, msg, W / 2, 215, '#ffe8b0', { align: 'center' });
       }
     },
+    get ride(){return {p,f,boats,sails};},
     get day() { return day; }, set day(v) { day = clamp(v, 0, 1); },
   };
 }

@@ -27,7 +27,7 @@ try {
     await page.waitForFunction(() => __pc.scene.scene);
     await page.evaluate(async (id) => {
       const { scenery } = await import('./js/minigames/holiday.js');
-      await scenery(id).decode();
+      await scenery(id === 'jetski' ? 'lagoon' : id).decode();
     }, id);
     await step(35);
     if (id === 'river') {
@@ -216,10 +216,46 @@ try {
       assert.equal((await hike()).mode, 'end');
       await button('Enter', 3);
       assert.equal((await hike()).zone, 0, 'replay at trailhead');
-    } else {
-      await button('w', 110);
-      await button('d', 47);
-      await step(18);
+    } else if (id === 'jetski') {
+      await page.keyboard.down('w');
+      await step(110);
+      await button('d', 26);
+      const bank = () => page.evaluate(async () => {
+        const {bankAngle} = await import('./js/minigames/lagoon.js');
+        return bankAngle(__pc.scene.scene.ride.p);
+      });
+      assert.ok(await bank() > .2, 'lean right');
+      await button('a', 80);
+      assert.ok(await bank() < -.2, 'lean left');
+      await page.keyboard.up('w');
+      const stats = await page.evaluate(async () => {
+        const {default:make} = await import('./js/minigames/jetski.js');
+        const {hulls, WW, S0} = await import('./js/minigames/lagoon.js');
+        const drivers = [];
+        const random = Math.random;
+        let min = Infinity;
+        for (const seed of [.1,.9]) {
+          const ride = make({A:{sfx(){}}, W:512, H:288, done(){}});
+          try {
+            Math.random = () => seed;
+            ride.enter();
+          } finally {
+            Math.random = random;
+          }
+          const {p,f} = ride.ride;
+          drivers.push([p.driver,f.driver]);
+          for (let i=0;i<7200;i++) {
+            const chase = Math.atan2(f.y-p.y,f.x-p.x)-p.a;
+            const steer = i<3600 ? Math.sign(Math.sin(chase)) : Math.sin(i/117);
+            ride.update(1/60,{held:k=>k==='KeyW',axis:x=>x*steer});
+            min = Math.min(min,Math.hypot(p.x-f.x,p.y-f.y));
+          }
+        }
+        return {drivers,min,dimensions:[WW,S0,hulls.sail.length,hulls.launch.length]};
+      });
+      assert.deepEqual(stats.dimensions,[10800,8040,132,153]);
+      assert.deepEqual(stats.drivers,[['sanna','nico'],['nico','sanna']]);
+      assert.ok(stats.min > 57.9, 'companion yields to pursuit and swerves');
     }
     await tap(445, 12);
     await page.waitForFunction(() => !__pc.scene.scene);
