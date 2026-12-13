@@ -6,7 +6,7 @@ const summer = [
   ['arcade', 'Bring home a prize for the crew.', 'A / D   MOVE      SPACE   DROP      ESC   EXPLORE'],
   ['snooker', 'Play a frame or order at the bar.', 'T   TABLE      B   BAR      ARROWS   SPIN      HOLD SPACE   SHOOT'],
   ['jetski', 'Follow the wake through the bay.', 'W   THROTTLE      A / D   STEER      S   BRAKE'],
-  ['hike', 'Take the long way to the loch.', 'WASD OR ARROWS   /   WALK'],
+  ['hike', 'Walk the ridge to Lochview Point.', 'WASD   WALK      SPACE   FOLLOW      C   CAMERA      J   JOURNAL'],
 ];
 export function menu(g, items, selection, mouse, ui, season, caption, t, vacation = false, progress = 0) {
   const grad = (y, h, ...cols) => {

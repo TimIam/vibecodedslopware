@@ -92,7 +92,7 @@ export function makeBreak({ g, button, mouse, onContinue, only, splash = true, l
     held.clear(); pressed.clear();m.down=m.clicked=m.released=false;
     const id = list[idx][0];
     wait=0;
-    plate=['laurels','arcade','bar'].includes(id)?null:scenery(({fishing:'river',hiking:'hike'})[id]||id);
+    plate=['laurels','arcade','bar','hiking'].includes(id)?null:scenery(({fishing:'river'})[id]||id);
     if (!made[id]) { cur = null; return; }
     cur = made[id]({ g, W, H, A, done: () => { finished = true; }, data: typeof data === 'function' ? data() : data });
     cur.enter();
@@ -111,6 +111,7 @@ export function makeBreak({ g, button, mouse, onContinue, only, splash = true, l
       if (down) { if (!e.repeat) { pressed.add(e.code); held.add(e.code); } if (phase === 'splash' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) begin(); }
       else held.delete(e.code);
       if (list[idx][0] === 'bar' && (e.code === 'KeyM' || (e.code === 'Escape' && cur?.area !== 'lounge'))) return true;
+      if (list[idx][0] === 'hiking' && e.code === 'Escape' && !cur?.inRoom) return true;
       return reserved.includes(e.code);
     },
     pointer(x, y) {
@@ -148,7 +149,7 @@ export function makeBreak({ g, button, mouse, onContinue, only, splash = true, l
         text(g,'LOADING'+'.'.repeat(1+Math.floor(t*4)%3),256,155,'#ffc830',{align:'center'});
       }else if (cur) cur.draw(T, io);
       else { rect(g, 0, 0, W, H, '#0a0c14'); }
-      if(m.down&&['jetski','hiking'].includes(list[idx][0])){
+      if(m.down&&cur?.joystick!==false&&['jetski','hiking'].includes(list[idx][0])){
         const x=io.axis(1,0),y=io.axis(0,1);
         g.save();
         for(const [a,b,r] of [[m.startX,m.startY,26],[m.startX+x*20,m.startY+y*20,10]]){
