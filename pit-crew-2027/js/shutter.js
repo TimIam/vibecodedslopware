@@ -24,24 +24,5 @@ export function shutter(g, x, y, width, height, stripe) {
     box('#9aa7ba', end + 4, 105, 6, 6);
     box('#9aa7ba', end + 19, 119, 6, 6);
   }
-  // Shackle passes behind the hasp. The warm brass stays legible at game resolution.
-  g.translate(160, 113);
-  g.scale(.78, .78);
-  g.translate(-160, -120);
-  box('#111827', 126, 88, 68, 75);
-  for (const [color, weight] of [['#0a1123', 17], ['#eff6fe', 8]]) {
-    g.strokeStyle = color;
-    g.lineWidth = weight;
-    g.beginPath();
-    g.moveTo(142, 120);
-    g.arc(160, 98, 18, Math.PI, 2 * Math.PI);
-    g.lineTo(178, 120);
-    g.stroke();
-  }
-  box('#bd6414', 132, 115, 56, 42);
-  box('#ffbf26', 132, 115, 56, 36);
-  box('#fff39d', 132, 115, 56, 5);
-  box('#201927', 152, 126, 16, 12);
-  box('#201927', 156, 137, 8, 9);
   g.restore();
 }
