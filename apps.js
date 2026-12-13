@@ -1694,6 +1694,11 @@ window.SLOPWARE = {
      "n": 15,
      "date": "2026-12-13T16:16:12-07:00",
      "note": "ride a larger lagoon with new boats, a wraparound sunset and an evasive companion"
+    },
+    {
+     "n": 16,
+     "date": "2026-12-13T16:32:57-07:00",
+     "note": "bank shot previews, precision aim, English and drinks at The Paddock"
     }
    ]
   },
