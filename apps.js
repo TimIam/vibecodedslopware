@@ -1669,6 +1669,11 @@ window.SLOPWARE = {
      "n": 10,
      "date": "2026-12-13T10:24:57-07:00",
      "note": "open the neon pier arcade, zoom into live cabinets and aim the claw in 3D"
+    },
+    {
+     "n": 11,
+     "date": "2026-12-13T10:44:39-07:00",
+     "note": "restore the two-row arcade, Diet Apricot and character banter on the player side of the claw"
     }
    ]
   },
