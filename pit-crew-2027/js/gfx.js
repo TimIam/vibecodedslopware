@@ -221,6 +221,31 @@ const portCache = new Map();
 export function clearCaches() { carCache.clear(); noseCache.clear(); portCache.clear(); }
 
 // Radio atlas cells are keyed by character, independent of custom names.
+// Re-key material colours at sprite bake time. Restrict warm hues to
+// the helmet shell and shoulder piping to keep faces and hair intact.
+export function livery(ctx,index=-1){
+  const t=TEAMS[0];
+  if(t.c1==='#16b3a3' && t.c2==='#ff8a1e' && t.helmet==='#ffd23a')return;
+  const colors=[t.c1,t.c2,t.helmet].map(c=>c.match(/\w\w/g).map(x=>parseInt(x,16)));
+  const {width:w,height:h}=ctx.canvas;
+  const im=ctx.getImageData(0,0,w,h),p=im.data;
+  for(let i=0;i<p.length;i+=4){
+    const x=i/4%w/w,y=Math.floor(i/4/w)/h;
+    const [r,g,b]=[p[i],p[i+1],p[i+2]];
+    const helmet=index===5||index===6;
+    const suit=(index===-2 ? y>.34&&y<.71 : index<0) || (y>.66 && index!==7);
+    let channel=-1, shade;
+    if(suit && g>r*1.5 && b>r*1.45 && b<g*1.45 && b>g*.69){
+      channel=0;shade=(g+b)/267;
+    } else if(helmet && y<.86 && r>g && g>r*.57 && b<g*.43 && x>.08 && (y<.38 || y>.59 || x<.32 || x>.88)){
+      channel=2;shade=r/231;
+    } else if(r>g*1.6 && g>r*.225 && b<g*.49 && ((index===-2&&suit)||(suit && y>.78 && (x<.34||x>.77)) || (helmet&&y>.58&&y<.86))){
+      channel=1;shade=r/239;
+    }
+    if(channel>=0)for(let k=0;k<3;k++)p[i+k]=colors[channel][k]*shade+Math.max(0,shade-1)*38;
+  }
+  ctx.putImageData(im,0,0);
+}
 const order = ['mags','toby','lou','dev','pip','nico','sanna','boss'];
 const mouths = [[62,50],[53,53],[60,46],[57,51],[58,48],null,null,[60,48]];
 const atlas = typeof Image === 'undefined' ? null : new Image();
@@ -240,6 +265,7 @@ export function portrait(p, mouth = 0, blink = false) {
   g.imageSmoothingEnabled=true;
   g.imageSmoothingQuality='high';
   g.drawImage(atlas,(index%4)*w,Math.floor(index/4)*h,w,h,0,0,96,96);
+  livery(g,index);
   if(mouth && mouths[index]) {
     const [x,y]=mouths[index];
     g.save();g.translate(x,y);g.rotate(index===2||index===7?-.07:.19);

@@ -3,7 +3,7 @@ import { wheel } from './formula.js';
 import { COMPOUNDS } from './data.js';
 
 import { skeleton, muscle } from './rig.js';
-import { walk, patrol } from './footwork.js';
+import { walk, wander, stroll } from './footwork.js';
 import { mix } from './motion.js';
 export function person(G, team, t, bend, grip, height, span, step = 0, role = '', twist = 0, motion = {}) {
   const { c1: c, c2: a } = team;
@@ -24,7 +24,7 @@ export function person(G, team, t, bend, grip, height, span, step = 0, role = ''
     rig.neck.x,
     rig.neck.y,
     0,
-    0.12 * Math.sin(t * 1.8) + twist,
+    0.12 * Math.sin(t * 1.8) + twist + (motion.gait?.look || 0),
     -0.21 - 0.31 * bend + 0.035 * Math.sin(t * 4),
     () => {
       G.ball(c, 0, 0.05, 0, 0.401, 0.408, 0.374, 0, 0, 0, 'paint');
@@ -47,7 +47,7 @@ export function person(G, team, t, bend, grip, height, span, step = 0, role = ''
     G.ball(black, knee.x, knee.y, knee.z, 0.214, 0.229, 0.195);
     G.link(knee, foot, 0.166, black, 'cloth', 'round', 0.148);
     G.link(foot, foot.clone().lerp(knee, 0.22), 0.176, c);
-    G.local(foot.x, foot.y, foot.z, motion.gait?.feet[s].yaw || 0, 0, () => {
+    G.local(foot.x, foot.y, foot.z, motion.gait?.feet[s].yaw || 0, motion.gait?.feet[s].pitch || 0, () => {
       G.soft(black, 0.061, -0.037, 0, 0.322, 0.129, 0.16);
       G.soft('#555f70', 0.071, -0.084, 0, 0.317, 0.043, 0.16);
     });
@@ -104,15 +104,27 @@ export function jack(G, team, t, front, st, show, form) {
       facing,
     ];
   };
+  const off = !show && form.deploy < 1 ? wander(form, [dir * 4.89, 2.35], 0.24) : null;
   const standby = [dir * 4.85, 2.35, front ? 2.92 : 0.23];
   const park = clamp((form.pack || 0) / 0.4);
+  const collect = park ? park : deploy;
   const pose = park
-    ? walk(standby, [dir * 4.89, 3.27, -pi / 2], park)
+    ? walk(standby, [dir * 4.89, 3.27, -pi / 2], clamp((park - 0.17) / 0.83))
     : deploy < 1
-      ? walk(standby, dock(front ? 0 : 1, 0, 0), deploy)
+      ? walk(standby, dock(front ? 0 : 1, 0, 0), clamp((deploy - 0.17) / 0.83))
       : side
         ? walk(dock(0, 0, turned), dock(1, 0, turned), side)
         : walk(dock(0, 0, turned - lift), dock(0, 1, turned - lift + 1), lift);
+  if (park === 1) {
+    const back = stroll(
+      [dir * 4.89, 3.27, -pi / 2],
+      [dir * 5.59, 12.8, -pi / 2],
+      clamp((form.pack - 0.4) / 0.6),
+    );
+    returningCrew(G, team, t, back);
+  } else if (collect < 0.17 && off) {
+    returningCrew(G, team, t, collect ? stroll([off.x, off.z, off.yaw], standby, collect / 0.17) : off);
+  }
   // Handle and hands follow one transform during the roll to and from the wall.
   G.local(
     pose.x + length * Math.cos(pose.yaw),
@@ -145,6 +157,7 @@ export function jack(G, team, t, front, st, show, form) {
       G.link(v(0.526, 0.128, 0), v(x, y, 0), 0.045, black);
       const bend = 0.25 * ready + 0.628 * lift,
         reach = 0.631 + 0.12 * lift;
+      if (collect < 0.17 || park === 1) return;
       G.local(x + reach, 0, 0, pi, 0, () =>
         person(
           G,
@@ -164,6 +177,9 @@ export function jack(G, team, t, front, st, show, form) {
   );
 }
 
+function returningCrew(G, team, t, pose) {
+  place(G, pose, () => person(G, team, t, 0.03, 0.22, 0.89, 0.22, 0, 'CREW', 0, { gait: pose, relax: 1 }));
+}
 const moving = (x) => 4 * x * (1 - x);
 function place(G, pose, fn) {
   G.local(pose.x, 0, pose.z, pose.yaw, 0, fn);
@@ -183,7 +199,7 @@ export function corner(G, team, t, w, st, show, form) {
   const mark = (X, Z, Y) => [0.822 - s * Z, s * (X - x), Y - (s * pi) / 2];
   const row = s > 0 ? 3.14 : 1.46;
   const facing = 2.63 + seed * 0.075;
-  const clock = form.idleTime || 0;
+
   const ready = show ? 1 : ease(form.ready),
     idle = 1 - deploy;
   const engage = ease(w.pose || 0),
@@ -211,7 +227,8 @@ export function corner(G, team, t, w, st, show, form) {
     const muzzle = 0.226 + gap;
     const rack = ease((pack - 0.32) / 0.14);
     const stationX = rear ? -2.35 : 2.16;
-    const gunHome = mark(stationX, row + 0.12, facing);
+    const idleGun = wander(form, [stationX, row + 0.12], 0.34, mark);
+    const gunHome = [idleGun.x, idleGun.z, idleGun.yaw];
     const hook = mark(stationX + (s < 0 ? (rear ? -0.77 : 0.77) : 0), 3.56, -pi / 2);
     // The far row crosses the empty box facing forward, then turns in
     // place on the lane side. Keep loaded wheels clear of the gun operators.
@@ -223,29 +240,38 @@ export function corner(G, team, t, w, st, show, form) {
       if (q < 0.76) return walk(face, across, (q - 0.14) / 0.62);
       return walk(across, to, (q - 0.76) / 0.24);
     };
-    const gun = pack
-      ? walk(gunHome, hook, clamp(pack / 0.34))
-      : back
-        ? walk([-muzzle - 0.915 + back * 0.45, 0, 0], [-muzzle - 1.365 + back * 0.45, 0, 0], back)
-        : engage
-          ? walk([-1.531, 0, 0], [-1.151, 0, 0], engage)
-          : cross(gunHome, [-muzzle - 0.915, 0, 0], deploy);
+    const gun =
+      !pack && !deploy
+        ? idleGun
+        : pack
+          ? walk(gunHome, hook, clamp(pack / 0.34))
+          : back
+            ? walk([-muzzle - 0.915 + back * 0.45, 0, 0], [-muzzle - 1.365 + back * 0.45, 0, 0], back)
+            : engage
+              ? walk([-1.531, 0, 0], [-1.151, 0, 0], engage)
+              : cross(gunHome, [-muzzle - 0.915, 0, 0], deploy);
     const h = mix(mix(1.025, 0.668, ready) + engage * (0.362 + lift - 0.668) + 0.255 * back, 0.84, rack);
     const lean = mix(0.046, 0.685, ready) + 0.249 * engage - 0.24 * back;
+    if (rack === 1) {
+      const X = stationX + (s < 0 ? (rear ? -0.77 : 0.77) : 0);
+      const back = stroll(hook, mark(X + (rear ? 0.47 : -0.47), 12.8, -pi / 2), clamp((pack - 0.46) / 0.54));
+      returningCrew(G, team, t, back);
+    }
     place(G, gun, () => {
-      person(
-        G,
-        team,
-        phase,
-        lean,
-        0.709 - 0.195 * (1 - ready),
-        h,
-        0.093,
-        0,
-        'GUN',
-        idle * 0.22 * Math.sin(phase),
-        { gait: gun, relax: rack },
-      );
+      if (rack < 1)
+        person(
+          G,
+          team,
+          phase,
+          lean,
+          0.709 - 0.195 * (1 - ready),
+          h,
+          0.093,
+          0,
+          'GUN',
+          idle * 0.22 * Math.sin(phase),
+          { gait: gun, relax: rack },
+        );
       const a = 0.915 - 0.195 * (1 - ready) + recoil;
       G.link(v(a, h, 0), v(a - 0.352, h, 0), 0.115, steel);
       G.soft(gold, a - 0.228, h, 0, 0.237, 0.179, 0.145);
@@ -302,21 +328,20 @@ export function corner(G, team, t, w, st, show, form) {
       const work = [bx + 0.28 * atHub, bodyZ - sign * 0.214 * atHub, yaw];
       const aisle = rear ? -1.14 : 3.63;
       const offX = rear ? -3.83 : 1.08;
-      const home = mark(old ? offX : aisle, row + (rear ? 0.04 : -0.12), facing);
+      const stand = wander(form, [old ? offX : aisle, row + (rear ? 0.04 : -0.12)], old ? 0.42 : 0.25, mark);
+      const home = [stand.x, stand.z, stand.yaw];
       const prep = pack ? clamp((pack - (s < 0 ? 0.21 : 0)) / 0.41) : deploy;
       const grip = old || !allow ? 1 : ease((prep - 0.22) / 0.18);
       const crouch = old || !allow ? 0 : ease(prep / 0.21) * (1 - grip);
       const collect = mark(aisle - 0.09, row - 0.18, 2.04);
       let pose;
-      if (old) {
-        const pace = rear && s < 0 ? 0 : patrol(clock, seed * 3.39);
-        const backMark = mark(offX - 0.08, row + 0.88, 1.78);
-        pose =
-          prep < 0.21
-            ? walk(home, backMark, pace * (1 - prep / 0.21))
-            : cross(home, pack ? mark(offX, s > 0 ? 3.57 : 2.67, -pi / 2) : work, (prep - 0.21) / 0.79);
+      if (!prep) pose = stand;
+      else if (old) {
+        pose = pack
+          ? stroll(home, mark(offX, 12.8, -pi / 2), clamp((pack - (s < 0 ? 0.22 : 0.03)) / 0.74))
+          : cross(home, work, prep);
       } else if (pack || allow) {
-        const exit = mark(aisle, 9.8, -pi / 2);
+        const exit = mark(aisle, 12.8, -pi / 2);
         const travel = pack ? clamp((pack - (s < 0 ? 0.38 : 0.17)) / 0.59) : clamp((deploy - 0.4) / 0.6);
         pose =
           prep < 0.4
@@ -379,8 +404,8 @@ export function corner(G, team, t, w, st, show, form) {
           old ? 'OFF' : 'ON',
           idle * 0.24 * Math.sin(a),
           {
-            hands: carry || atHub ? hands : null,
-            relax: carry ? 0 : idle,
+            hands: (carry && (grip || crouch)) || atHub ? hands : null,
+            relax: carry ? 1 - Math.max(grip, crouch) : idle,
             gait: pose,
           },
         ),
@@ -407,20 +432,25 @@ export function fueler(G, team, t, st, form) {
     ready = ease(form.ready || 0);
   const on = ease(st?.fuel.pose || 0);
   const pack = clamp((form.pack || 0) / 0.41);
-  const start = [0.01, 3.56, 2.55],
+  const waiting = wander(form, [0.01, 3.56], 0.27);
+  const start = [waiting.x, waiting.z, waiting.yaw],
     end = [-0.062, 2.66, pi / 2];
-  const pose = pack
-    ? walk(start, [0.01, 3.56, -pi / 2], pack)
-    : on
-      ? walk(end, [-0.14, 1.588, pi / 2], on)
-      : walk(start, end, deploy);
+  const pose =
+    !pack && !deploy
+      ? waiting
+      : pack
+        ? walk(start, [0.01, 3.56, -pi / 2], pack)
+        : on
+          ? walk(end, [-0.14, 1.588, pi / 2], on)
+          : walk(start, end, deploy);
   const h = 1.028 - 0.238 * ready;
   const grip = 0.456 + 0.184 * ready;
   place(G, pose, () => {
-    person(G, team, t, 0.047 + 0.523 * ready, grip, h, 0.116, 0, 'FUEL', 0.44 * (1 - deploy), {
-      gait: pose,
-      relax: ease((pack - 0.78) / 0.22),
-    });
+    if (pack < 1)
+      person(G, team, t, 0.047 + 0.523 * ready, grip, h, 0.116, 0, 'FUEL', 0.44 * (1 - deploy), {
+        gait: pose,
+        relax: ease((pack - 0.78) / 0.22),
+      });
     G.link(v(grip - 0.11, h, 0), v(grip + 0.307, h - 0.113, 0), 0.126, steel);
     G.soft(gold, grip - 0.042, h, 0, 0.237, 0.206, 0.268);
   });
@@ -437,6 +467,13 @@ export function fueler(G, team, t, st, form) {
     G.link(prev, p, 0.079, i % 5 === 0 ? gold : black);
     prev = p;
   }
+  if (pack === 1)
+    returningCrew(
+      G,
+      team,
+      t,
+      stroll([0.01, 3.56, -pi / 2], [0.56, 12.8, -pi / 2], clamp((form.pack - 0.41) / 0.59)),
+    );
   if (pack === 1) G.box(steel, 0.01, 0.46, 4.01, 0.22, 0.918, 0.21);
 }
 
@@ -450,11 +487,10 @@ export function neighbors(G, team, t, car, state = {}) {
         rest = 1 - bent;
       const row = s > 0 ? 3.22 : 1.5;
       const home = [x, row + 0.17 * Math.sin(x * 7 + s), 2.71 + 0.15 * Math.cos(x)];
-      const pace = x === -3 || x === 2.68 ? patrol(state.idleTime || 0, x + 6 + s) : 0;
-      const pose =
-        deploy < 0.19
-          ? walk(home, [x - 0.51, row + 0.53, 3.47], pace * (1 - deploy / 0.19))
-          : walk(home, [x * 0.92, s * 2.04, (s * pi) / 2], (deploy - 0.19) / 0.81);
+      const idle = wander(state, home, 0.37);
+      const pose = deploy
+        ? stroll([idle.x, idle.z, idle.yaw], [x * 0.92, s * 2.04, (s * pi) / 2], deploy)
+        : idle;
       place(G, pose, () => {
         const { pelvis, limbs, neck, chest } = skeleton(k, bent * 0.81, 0.62, 0.59, 0.16, 0, {
           relax: rest,

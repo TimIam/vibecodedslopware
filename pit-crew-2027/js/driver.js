@@ -1,6 +1,6 @@
 import { v, pi, ease, white } from './stage.js';
 import { person } from './mechanics.js';
-import { walk as travel } from './footwork.js';
+import { walk as travel, wander, stroll } from './footwork.js';
 
 export function driverVisit(G, team, t, st, form) {
   const d = st?.driver;
@@ -11,13 +11,17 @@ export function driverVisit(G, team, t, st, form) {
   const reach = react ? ease(after / 0.19) * (1 - ease((after - 0.34) / 0.3)) : 0;
   const lift = ((st?.lift[0] || 0) + (st?.lift[1] || 0)) * 0.097;
   const h = lift + 0.843;
-  const standby = [0.07, 1.86, 2.61],
+  const waiting = wander(form, [0.07, 1.86], 0.38);
+  const standby = [waiting.x, waiting.z, waiting.yaw],
     ready = [0, -2.87, -pi / 2];
-  const gait = form.pack
-    ? travel(standby, [0.05, 2.66, pi], form.pack * 2)
-    : walk
-      ? travel(ready, [0, -1.067, -pi / 2], walk)
-      : travel(standby, ready, form.deploy || 0);
+  const gait =
+    !form.pack && !form.deploy
+      ? waiting
+      : form.pack
+        ? stroll(standby, [-0.47, 12.8, -pi / 2], Math.min(1, form.pack * 1.23))
+        : walk
+          ? travel(ready, [0, -1.067, -pi / 2], walk)
+          : stroll(standby, ready, form.deploy || 0);
   const { x, z, yaw } = gait;
   const bend = 0.06 + 0.65 * walk;
   const bump = d?.kind === 'FIST BUMP',

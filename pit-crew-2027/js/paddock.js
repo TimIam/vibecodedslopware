@@ -1,5 +1,6 @@
 import { T, canvas, tex, v, pi, white, black, steel, gold } from './stage.js';
 
+import { buildCircuit } from './circuit.js';
 import { TEAMS } from './data.js';
 
 function noise(seed = 27) {
@@ -81,7 +82,7 @@ function stand() {
   g.font = 'italic 900 27px Arial';
   g.fillStyle = white;
   g.fillText(
-    'VCS   MOTORSPORT      / / /     GRAND  PRIX     / / /      PIT  CREW     / / /     2027',
+    'VCS   MOTORSPORT      / / /     GRAND  PRIX     / / /      PIT  CREW     / / /     ’27',
     12,
     187,
   );
@@ -149,16 +150,36 @@ export function paddock(scene, renderer) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFShadowMap;
   scene.add(sun, fill);
-  return function scenery(G, track, wet, cinematic) {
+  let course, active;
+  sky.scale.set(5.8, 2.5, 1);
+  sky.position.set(0, 31, -154);
+  stadium.scale.set(3.35, 1.56, 1);
+  stadium.material.map.repeat.x = 6;
+  return function scenery(G, track, wet, cinematic, cloud = 0) {
+    if (active !== track.map) {
+      if (course) {
+        scene.remove(course.mesh);
+        course.mesh.geometry.dispose();
+        course.mesh.material.dispose();
+      }
+      active = track.map;
+      course = buildCircuit(track);
+      scene.add(course.mesh);
+      stadium.position.set(0, 5, course.far);
+    }
+
     const time = track.time || { sunset: 'sunset', neon: 'night', desert: 'dusk' }[track.theme] || 'day';
     const night = time === 'night',
       late = time === 'sunset' || time === 'dusk';
+    course.infield(G, night);
     const tint = night ? 0x15204b : late ? 0xffac82 : wet > 0.1 ? 0x93a0b3 : 0xffffff;
-    sky.material.color.set(tint);
-    scene.background = scene.fog.color;
+    sky.material.color.set(tint).lerp(new T.Color('#60718b'), cloud * 0.94);
     scene.fog.color.set(night ? 0x182251 : late ? 0xea9671 : 0xb3ccef);
-    sun.color.set(night ? 0x99b8ff : late ? 0xffb16b : 0xfff4e2);
-    scene.fog.density = cinematic === 'wide' ? 0.006 : 0.015;
+    scene.fog.color.lerp(new T.Color(night?'#263853':'#8798ae'),cloud*.84);
+    fill.color.set(night ? '#c1d4ff' : '#f4faff').lerp(new T.Color('#9eacbe'), cloud);
+    scene.background = scene.fog.color;
+    sun.color.set(night ? 0x99b8ff : late ? 0xffb16b : 0xfff4e2).lerp(new T.Color('#adbed5'),cloud*.76);
+    scene.fog.density = cinematic === 'wide' ? 0.0036 + cloud * 0.0038 : 0.01;
     const span = cinematic === 'wide' ? 19 : 6.4;
     if (sun.shadow.camera.right !== span) {
       Object.assign(sun.shadow.camera, {
@@ -172,44 +193,26 @@ export function paddock(scene, renderer) {
       sun.position.set(4, 8, -4).multiplyScalar(span > 7 ? 2.25 : 1);
       sun.shadow.camera.updateProjectionMatrix();
     }
-    sun.intensity = night ? 1.86 : 2.41 - wet * 1.05;
-    fill.intensity = night ? 1.28 : 1.89;
+    sun.intensity = night ? 2.22 : 2.41 - wet * 1.05;
+    fill.intensity = night ? 1.75 : 1.89;
     floor.material.specular.setScalar(0.009 + wet * 0.36);
     floor.material.color.setScalar(1 - wet * 0.43);
-    G.box('#30374a', 0, -0.095, -9, 80, 0.17, 30);
-    G.box('#c2c6d8', 0, 0.488, -7.47, 58, 1, 0.33);
-    G.box('#142483', 0, 0.55, -7.28, 58, 0.747, 0.08);
-    G.box('#f64421', 0, 0.931, -7.28, 58, 0.062, 0.11);
-    G.box(black, 0, 7.21, -14.3, 68, 0.29, 5.2, 0.07);
-    G.box(white, 0, 7.43, -11.71, 68, 0.27, 0.12);
-    for (let i = -6; i <= 6; i++) {
+    G.box('#30374a', 0, -0.095, -0.5, 80, 0.17, 16);
+    for (const s of [-1, 1]) {
+      const join = course.pose(s === -1 ? 0.93 : 0.05);
+      const edge = s * 18.4;
+      G.link(v(edge, 0.04, -6.86), v(join[0], 0.04, -9.85), 0.09, white, 'satin', 'block');
+      G.link(v(edge, 0.04, -3.04), v(join[0], 0.04, -8.46), 0.12, gold, 'satin', 'block');
+    }
+    G.box('#c2c6d8', 0, 0.488, -7.47, 37, 1, 0.33);
+    G.box('#142483', 0, 0.55, -7.28, 37, 0.747, 0.08);
+    G.box('#f64421', 0, 0.931, -7.28, 37, 0.062, 0.11);
+    for (let i = -4; i <= 4; i++) {
       const x = i * 4.23;
       G.text(i % 2 ? 'VCS   RACING' : track.name.toUpperCase(), white, x, 0.54, -7.222, 3.5, 0.469);
       G.box(steel, x, 1.47, -7.45, 0.046, 1.36, 0.049);
-      G.box(steel, x, 4, -13.49, 0.087, 6.8, 0.113);
-      G.link(v(x, 5.6, -13.49), v(x, 7.02, -11.98), 0.074, steel);
-      G.box(night ? '#a4e4ff' : white, x, 6.94, -11.99, 3.69, 0.13, 0.13, 0, 0, 0, 'glow');
-      if (i % 2 === 0) {
-        G.box(steel, x, 5, -16, 0.135, 10, 0.135);
-        G.box(black, x, 10, -16, 2.8, 1.17, 0.197);
-        for (let j = 0; j < 2; j++)
-          for (let k = 0; k < 5; k++)
-            G.box(
-              '#fff9cf',
-              x + k * 0.55 - 1.1,
-              9.745 + j * 0.51,
-              -15.88,
-              0.45,
-              0.393,
-              0.092,
-              0,
-              0,
-              0,
-              'glow',
-            );
-      }
     }
-    for (let j = 0; j < 4; j++) G.box(steel, 0, 1.09 + j * 0.32, -7.45, 60, 0.015, 0.02);
+    for (let j = 0; j < 4; j++) G.box(steel, 0, 1.09 + j * 0.32, -7.45, 37, 0.015, 0.02);
     // The reverse camera looks into the row of pit garages.
     if (cinematic === 'garage') {
       G.box('#373d4b', 0, -0.127, 9, 80, 0.22, 15);
@@ -221,7 +224,7 @@ export function paddock(scene, renderer) {
         G.box(steel, x + 2.78, 1.97, 6.6, 0.41, 4, 3.74);
         G.box('#204aba', x + 2.78, 0.84, 4.68, 0.51, 1.7, 0.2);
         G.box('#203470', x, 3.44, 4.62, 5.62, 0.83, 0.18);
-        G.text(j === 0 ? 'VCS   MOTORSPORT' : 'PIT CREW   2027', white, x, 3.46, 4.5, 4.48, 0.57, 0, pi);
+        G.text(j === 0 ? 'VCS   MOTORSPORT' : 'PIT CREW   ’27', white, x, 3.46, 4.5, 4.48, 0.57, 0, pi);
         G.box('#ffe64a', x, 3.01, 4.52, 5.58, 0.069, 0.24);
         for (let k = 0; k < 9; k++) G.box('#606983', x, 2.96 - k * 0.174, 7.83, 5.53, 0.156, 0.121);
         G.box('#222e57', x, 0.66, 7.77, 5.58, 1.36, 0.25);
@@ -289,5 +292,6 @@ export function paddock(scene, renderer) {
         for (let j = 0; j < 5; j++) G.box(steel, s * 4.24, 0.24 + j * 0.153, 2.986, 0.929, 0.042, 0.032);
         G.ao(s * 4.24, 3.287, 1.9, 1);
       }
+    return course;
   };
 }

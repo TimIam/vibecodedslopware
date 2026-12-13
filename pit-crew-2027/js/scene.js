@@ -282,12 +282,15 @@ export function trackPath(points, samples = 240) {
 
 // High-density race monitor. Use the same distance parameter as the lap sim.
 // Pit traffic follows a parallel service road from 93% to 5% of a lap.
-export function bakeMap(track,w,h){
-  const [c,g]=canvas(w*3,h*3),curve=trackPath(track.map,2400);
+export function racingLine(track){
+  const curve=trackPath(track.map,10000);
   // All six loops begin at the last bend. Move timing zero onto the straight.
   let offset=0;
   while(offset<.21 && curve(offset)[0]<.48) offset+=1/2400;
-  const P=t=>curve(t+offset);
+  return t=>curve(t+offset);
+}
+export function bakeMap(track,w,h){
+  const [c,g]=canvas(w*3,h*3),P=racingLine(track);
   const big=w>110;
   const colors={
     harbour:['#153e6b','#40edee'],forest:['#124b44','#90ef85'],desert:['#65372e','#ffae42'],
@@ -295,7 +298,7 @@ export function bakeMap(track,w,h){
   };
   const [land,accent]=colors[track.theme];
   g.scale(3,3);
-  const map=([x,y])=>[5+(x+.041*(.5-y))*(w-10),4+y*(h-12)];
+  const map=([x,y])=>[5+(x+.041*(.5-y))*(w-10),3+y*(h-(big?18:14))];
   const point=t=>map(P(t));
   const start=point(0),end=point(PIT_OUT),entry=point(PIT_IN);
   const dx=end[0]-entry[0],dy=end[1]-entry[1],length=Math.hypot(dx,dy);
@@ -304,7 +307,7 @@ export function bakeMap(track,w,h){
     const [x,y]=point(fraction);
     const ramp=Math.min(1,3.55*t,3.55*(1-t));
     const shift=ramp*ramp*(3-2*ramp)*(big?10.5:6.65)/length;
-    return [x+dy*shift,y-dx*shift];
+    return [x-dy*shift,y+dx*shift];
   };
   const sky=g.createLinearGradient(0,0,w,h);
   sky.addColorStop(0,land);sky.addColorStop(1,'#030c28');
@@ -365,8 +368,8 @@ export function bakeMap(track,w,h){
       const k=car.i===0?'#ffe23c':'#62fff3';
       disc(ax,ay,3.22+.42*Math.sin(7*t),'#030821');disc(ax,ay,2.26,k);
       const above=car.i===0?ay>11:ay>h-12;
-      const nearLane=Math.abs(ax-bayX)<length*.65 && ay>=bayY-3;
-      const by=nearLane && above?bayY-7:ay+(above?-7:7),bx=Math.max(6,Math.min(w-6,ax));
+      const nearLane=Math.abs(ax-bayX)<length*.65 && ay>=start[1]-4;
+      const by=nearLane?(car.i===0?start[1]-8:Math.min(h-4,bayY+6)):ay+(above?-7:7),bx=Math.max(6,Math.min(w-6,ax));
       ctx.fillStyle=blackMap;ctx.fillRect(bx-4.7,by-3.18,9.4,6.36);
       ctx.font='italic 900 5.4px Arial';ctx.textAlign='center';ctx.fillStyle=k;
       ctx.fillText(car.num,bx,by+1.94);

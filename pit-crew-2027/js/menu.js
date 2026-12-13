@@ -8,7 +8,7 @@ const summer = [
   ['jetski', 'Follow the wake through the bay.', 'W   THROTTLE      A / D   STEER      S   BRAKE'],
   ['hike', 'Take the long way to the loch.', 'WASD OR ARROWS   /   WALK'],
 ];
-export function menu(g, items, selection, mouse, ui, season, caption, t, vacation = false) {
+export function menu(g, items, selection, mouse, ui, season, caption, t, vacation = false, progress = 0) {
   const grad = (y, h, ...cols) => {
     const f = g.createLinearGradient(0, y, 0, y + h);
     cols.forEach((c, i) => f.addColorStop(i / (cols.length - 1), c));
@@ -58,7 +58,18 @@ export function menu(g, items, selection, mouse, ui, season, caption, t, vacatio
   box(0, 0, 512, 288, shade);
   box(0, 0, 512, 12, grad(0, 12, '#020615', '#122049', '#070818'));
   box(0, 12, 512, 1, '#9cabd7');
-  for (let i = 0; i < 13; i++) panel(6 + i * 5, 2, 7, 8, i < 3 ? '#fc3022' : '#5c699a');
+  for (let i = 0; i < 12; i++) {
+    g.save();
+    g.transform(1, 0, -0.35, 1, 0, 0);
+    box(
+      8 + i * 5.3,
+      2,
+      4,
+      8,
+      i < progress ? ['#ff3516', '#ff9112', '#fbda24', '#3cde78'][Math.floor(i / 3)] : '#617195',
+    );
+    g.restore();
+  }
   type('VCS   /   MOTORSPORT', 79, 9, 7, '#dee9ff');
   type(vacation ? 'FREE PLAY' : 'MAIN MENU', 445, 9, 7, '#f1f6ff');
   g.save();
@@ -76,12 +87,14 @@ export function menu(g, items, selection, mouse, ui, season, caption, t, vacatio
   g.fillText('PIT CREW', 0, 34);
   panel(2, 38, 170, 4, '#eb120d');
   panel(0, 43, 127, 1.2, '#ffae07');
-  type('2027', 122, 53, 22, '#010516');
-  type('2027', 121, 52, 22, '#ffbc18');
+  type("'27", 142, 53, 22, '#010516');
+  type("'27", 141, 52, 22, '#ffbc18');
   type('P I T   S T O P   R A C I N G', 7, 53, 7, '#e2ecff');
   g.restore();
   const over = hover;
   items.forEach(([label, fn], i) => {
+    g.save();
+    if (label === 'SUMMER SHUTDOWN') g.globalAlpha = Math.min(1, (t - 5) / 1.2);
     const y = 99 + i * 23,
       hot = i === selection,
       lit = hot || i === over;
@@ -95,16 +108,20 @@ export function menu(g, items, selection, mouse, ui, season, caption, t, vacatio
       grad(
         y + 1,
         18,
-        ...(lit ? ['#fff4a7', '#ffbf00', '#fa8100', '#ffbd08'] : ['#4273c9', '#163990', '#0b2262', '#1a3584']),
+        ...(lit
+          ? ['#fff4a7', '#ffbf00', '#fa8100', '#ffbd08']
+          : ['#4273c9', '#163990', '#0b2262', '#1a3584']),
       ),
     );
     panel(28, y + 2, 15, 16, lit ? '#6f2209' : '#030e35');
     type('0' + (i + 1), 31, y + 12.5, 7, lit ? '#ffdc4b' : '#86b6ff');
     type(label, 48, y + 14, 10.7, lit ? '#110b12' : '#ffffff', 900, true, label.length > 13 ? 0.76 : 0.89);
     if (hot) type('▶', 12 + Math.sin(t * 6) * 1.4, y + 14, 11, '#ffd71d', 900, false);
+    g.restore();
     ui.push({ x: 22, y, w: 138, h: 21, fn });
   });
-  if (season || caption) type(season ? 'SHORT  6 RACES     LONG  12 RACES' : caption, 24, 249, 7.2, '#ffdb50');
+  if (season || caption)
+    type(season ? 'SHORT  6 RACES     LONG  12 RACES' : caption, 24, 249, 7.2, '#ffdb50');
   box(0, 253, 512, 35, grad(253, 35, '#03092000', '#020719cc', '#03071b'));
   box(0, 266, 512, 0.75, '#879be1');
   box(0, 267, 512, 21, '#030a24e8');

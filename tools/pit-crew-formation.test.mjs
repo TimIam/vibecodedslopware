@@ -69,7 +69,7 @@ try {
       check(near(at('box', 0), at('out', 0)), 'exit from stall');
       check(near(at('out', OUT_T), at('run', 0, PIT_OUT)), 'merge');
       check(at('wait', 0)[0] < at('box', 0)[0], 'queue order');
-      check(at('box', 0)[1] < at('run', 0)[1] - 5, 'lane clearance');
+      check(at('box', 0)[1] > at('run', 0)[1] + 5, 'garage-side lane clearance');
     }
     const f = new Formation(),
       cars = [

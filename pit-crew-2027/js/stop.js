@@ -12,11 +12,17 @@ import { TANK } from './race.js';
 import { label as keyLabel } from './options.js';
 
 const ARRIVE_D = 1.7;
+// Real seconds, measured from the centre of the stop target.
+export const CATCH={early:.26+.10,late:.26,perfect:.10};
+export function catchBand(err){
+  if(Math.abs(err)<=CATCH.perfect+1e-8)return 'perfect';
+  return err>=-CATCH.early-1e-8 && err<=CATCH.late+1e-8?'good':'miss';
+}
 const ON_D = 0.55;
 const WARM_P = 0.9;
 const PATH_LEN = BOX_X + 90;
 const ARROWS = ['up', 'down', 'left', 'right'];
-const ARROW_CH = { up: '↑', down: '↓', left: '←', right: '→' };
+
 
 export const KEYMAP = {
   KeyQ: 'q', KeyE: 'e', KeyZ: 'z', KeyC: 'c', KeyA: 'a', KeyD: 'd', KeyS: 's', KeyW: 'w', KeyX: 'x',
@@ -129,10 +135,10 @@ export class PitStop {
   catchCar() {
     const p = this.t / ARRIVE_D;
     if (p < 0.5) return;
-    const err = (p - 1) * ARRIVE_D * 0.5;
-    const g = this.grade(err, 0.05, 0.13);
+    const g=catchBand(this.t-ARRIVE_D);
+    this[{perfect:'perfects',good:'goods',miss:'misses'}[g]]++;
     this.catchGrade = g;
-    this.stopCar(p);
+    this.stopCar(g==="miss"?p:1);
     this.pop(g === 'perfect' ? 'PERFECT STOP' : g === 'good' ? 'GOOD STOP' : p < 1 ? 'SHORT!' : 'OVERSHOT!', BOX_X - 112, Y.box - 4, g === 'miss' ? '#ff6a5a' : g === 'perfect' ? '#7cff8a' : '#ffe27a');
     this.sfx(g === 'miss' ? 'miss' : g);
   }
@@ -218,7 +224,7 @@ export class PitStop {
 
   douse() {
     const fi = this.fire;
-    fi.n++;
+    fi.n++;fi.spray=.46;
     this.sfx('ext');
     for (let i = 0; i < 6; i++) this.fx.push({ x: this.carX - 4 + (this.r() - 0.5) * 20, y: this.carY + 6, vx: (this.r() - 0.5) * 60, vy: -30 - this.r() * 40, life: 0.6, c: '#f0f4ff', sz: 2 });
     if (fi.n >= fi.need) { fi.st = 'out'; this.pop('FIRE OUT', this.carX, this.carY - 30, '#9ad8ff'); this.sfx('good'); }
@@ -387,6 +393,7 @@ export class PitStop {
       }
     }
     if (this.extraTime > 0) this.extraTime -= dt;
+    if(this.fire?.spray)this.fire.spray=Math.max(0,this.fire.spray-dt);
     if (this.fire && this.fire.st === 'on') {
       this.fire.t += dt;
       if (Math.random() < 0.9) this.fx.push({ x: this.carX - 10 + (Math.random() - 0.5) * 22, y: this.carY + 4, vx: (Math.random() - 0.5) * 20, vy: -30 - Math.random() * 30, life: 0.45, c: Math.random() < 0.5 ? '#ff7a2a' : '#ffd23a', sz: 2 });
@@ -634,9 +641,20 @@ export class PitStop {
     if (this.phase === 'arrive') {
       const p = this.t / ARRIVE_D;
       if (p > 0.25) {
-        const q = Math.min(1.2, p);
-        this.ringDraw(g, BOX_X + (this.hd?101:44), cy, Math.min(1, q), Math.abs(p - 1) < 0.06, p > 1 ? '#ff6a5a' : '#ffe27a');
-        this.bubble(g, BOX_X + (this.hd?101:44), cy - 36, 'space', { label: 'STOP ON THE RING', urgent: p > 0.8, T, up: true, always: true });
+        const x=BOX_X+(this.hd?101:44);
+        const err=this.t-ARRIVE_D;
+        const radius=e=>19-e*24;
+        const band=(inner,outer,c)=>{
+          g.strokeStyle=c;g.lineWidth=outer-inner;g.beginPath();g.arc(x,cy,(inner+outer)*.5,0,2*Math.PI);g.stroke();
+        };
+        g.save();
+        band(0,31,'#010b21a6');
+        band(radius(CATCH.late),radius(-CATCH.early),'#2bc788b9');
+        band(radius(CATCH.perfect),radius(-CATCH.perfect),'#ffd433');
+        const r=radius(err);
+        band(r-1.8,r+1.8,'#091531');band(r-.98,r+.98,err>CATCH.late?'#ff5136':'#fff');
+        g.restore();
+        this.bubble(g, BOX_X + (this.hd?101:44), cy - 36, 'space', { label: 'STOP ON GREEN', urgent: p > 0.8, T, up: true, always: true });
       }
       return;
     }
@@ -707,8 +725,14 @@ export class PitStop {
         const x = sx + i * 13, y = sy;
         rect(g, x - 1, y - 1, 12, 12, '#05060a');
         rect(g, x, y, 10, 10, done ? '#3ab04a' : i === r.idx ? (r.lock > 0 ? '#ff6a5a' : '#ffe27a') : '#c8ccd4');
-        const lab = keyLabel(k);
-        text(g, measure(lab) <= 8 ? lab : ARROW_CH[k], x + 5, y + 2, '#0a0a10', { align: 'center' });
+        const lab=keyLabel(k);
+        if(lab.length===1 && /[a-z0-9]/i.test(lab))text(g,lab,x+5,y+1,'#07132d',{align:'center'});
+        else {
+          g.save();g.translate(x+5,y+5);g.rotate({up:0,right:1,down:2,left:-1}[k]*Math.PI/2);
+          g.fillStyle='#081327';g.beginPath();g.moveTo(0,-4.25);
+          for(const [a,b] of [[4.2,.3],[1.45,.3],[1.45,4],[-1.45,4],[-1.45,.3],[-4.2,.3]])g.lineTo(a,b);
+          g.closePath();g.fill();g.restore();
+        }
         if (i === r.idx) this.bubbles.push({ x: x - 2, y: y - 2, w: 14, h: 14, key: k });
       });
       if (r.st === 'combo') text(g, 'NOSE SWAP: ARROWS', cx + (this.hd?157:60), sy - 10, '#ffffff', { align: 'center', outline: '#0a0a10' });

@@ -1,5 +1,6 @@
 // The race simulation: ten cars lapping a loop, wearing tyres, burning fuel, pitting.
 // Distance is measured in laps. Time is real seconds. No DOM.
+import { scanWeather } from './weather.js';
 import { TEAMS, DRIVERS, COMPOUNDS } from './data.js';
 
 export const PIT_IN = 0.93;  // lap fraction where the pit lane splits off
@@ -128,6 +129,7 @@ export class Race {
     this.wet = 0;
     this.wetTarget = 0;
     this.weatherIdx = 0;
+    this.scan=scanWeather(track,0,0);
     this.events = [];
     this.chequered = false;
     this.over = false;
@@ -202,8 +204,9 @@ export class Race {
     const r = this.r;
     const leader = this.order[0];
     // Weather
+    if(Math.floor(this.time*3)!==this.scan.tick)this.scan=scanWeather(this.track,leader.dist,this.time);
     const w = this.track.weather[this.weatherIdx];
-    if (w && leader.dist >= w.lap) {
+    if (w && this.scan.lap >= w.lap) {
       this.wetTarget = w.wet;
       this.weatherIdx++;
       this.emit(w.wet ? 'rain' : 'dry');
@@ -308,6 +311,7 @@ export class Race {
         c.dist = Math.ceil(c.inFrom);
         this.crossLine(c, Math.round(c.dist));
         if (c.finish != null) return;
+        if(c.driveThrough){this.release(c);return}
         if (c.player) {
           if (this.boxFree()) { c.state = 'box'; c.stateT = 0; this.boxBusy = c; this.emit('arrive', c); }
           else { c.state = 'wait'; c.stateT = 0; this.emit('queue', c); }
@@ -330,7 +334,7 @@ export class Race {
     } else if (c.state === 'out') {
       const p = Math.min(1, c.stateT / OUT_T);
       c.dist = c.outFrom + PIT_OUT * p;
-      if (p >= 1) { c.state = 'run'; c.stateT = 0; }
+      if (p >= 1) { c.state = 'run'; c.stateT = 0; c.bypass=false; }
     }
   }
 
@@ -427,13 +431,15 @@ export class Race {
   }
 
   release(c) {
+    c.bypass=!!c.driveThrough;
+    c.driveThrough=false;
     c.state = 'out'; c.stateT = 0; c.outFrom = c.dist;
     if (this.boxBusy === c) this.boxBusy = null;
   }
 
   toggleBox(c) {
     if (c.state !== 'run' || c.finish != null || c.dnf) return false;
-    if (c.outOfFuel || c.puncture) return c.box;
+    if (c.outOfFuel || c.puncture) { c.box=true; return true; }
     c.box = !c.box;
     const next = this.nextPlan(c);
     if (c.box) c.called = next ?? -1;

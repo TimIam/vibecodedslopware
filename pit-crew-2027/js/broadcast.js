@@ -5,6 +5,7 @@ import { mix } from './motion.js';
 import { jack, corner, fueler, neighbors } from './mechanics.js';
 import { paddock } from './paddock.js';
 import { TEAMS, COMPOUNDS } from './data.js';
+import { PIT_IN, PIT_OUT, IN_T, OUT_T } from './race.js';
 import { WHEELS } from './gfx.js';
 
 export function makeBroadcast(canvas) {
@@ -18,7 +19,7 @@ export function makeBroadcast(canvas) {
     height = 432;
   renderer.setSize(width, height, false);
   const scene = new T.Scene(),
-    camera = new T.PerspectiveCamera(34, 16 / 9, 0.15, 88);
+    camera = new T.PerspectiveCamera(34, 16 / 9, 0.15, 245);
   const cockpit = new T.PerspectiveCamera(38, 136 / 75, 0.055, 10);
   function closeUp(cam, st) {
     const h = 0.953 + 0.097 * (st.lift[0] + st.lift[1]);
@@ -90,23 +91,56 @@ export function makeBroadcast(canvas) {
         }
       });
       for (const s of [-1, 1]) for (const a of [-1, 1]) G.ao(1.66 * a, 0.822 * s, 1.1, 0.709);
-      if (st?.fire?.st === 'on')
-        for (let i = 0; i < 10; i++) {
-          const k = (t * 2.2 + i * 0.1) % 1;
-          G.ball(
-            i % 2 ? '#ff6121' : '#ffcc23',
-            -0.471 + Math.sin(i * 17) * 0.194,
-            0.648 + k * 0.924,
-            0.614,
-            0.24 * (1 - k),
-            0.45 * (1 - k),
-            0.22,
-            0,
-            0,
-            0,
-            'glow',
-          );
+      if (st?.fire && (st.fire.st === 'on' || st.fire.spray > 0)) {
+        const fire = st.fire;
+        const heat = fire.st === 'out' ? 0 : 1 - (0.77 * fire.n) / fire.need;
+        const foam = fire.spray || 0;
+        for (let i = 0; i < 32; i++) {
+          const u = (i * 0.618 + t * (1.1 + 0.12 * (i % 6))) % 1;
+          const x = -0.49 + Math.sin(i * 5 + t * 8) * 0.22 - u * u * 0.32,
+            z = 0.55 + 0.16 * Math.sin(i * 17);
+          const radius = (1 - u) * (0.15 + 0.16 * Math.sin(i) ** 2) * heat;
+          if (heat)
+            G.ball(
+              u < 0.22 ? '#fff4a2' : u < 0.62 ? '#ff9816' : '#ff3710',
+              x,
+              0.63 + u * 1.36 * heat,
+              z,
+              radius,
+              0.41 * heat * (1 - u) + 0.08,
+              radius,
+              0,
+              0,
+              0.19,
+              'glow',
+            );
+          if (i < 10 && heat)
+            G.ball(
+              u < 0.5 ? '#343647' : '#5b6174',
+              x - 0.51 * u,
+              1.01 + 1.25 * u * heat,
+              z,
+              0.42 * heat * (1 - u),
+              0.56 * heat * (1 - u),
+              0.31 * heat * (1 - u),
+            );
+          if (foam) {
+            const q = Math.min(1, (0.46 - foam) * 7),
+              m = u * q;
+            const w = (0.05 + 0.28 * m) * Math.min(1, foam * 7);
+            G.ball(
+              i % 3 ? '#f7fffe' : '#adcee5',
+              -1.52 + m * (1.1 + 0.3 * Math.sin(i)),
+              0.99 - 0.36 * m + 0.16 * Math.sin(m * pi) + 0.11 * m * Math.cos(i),
+              2.19 - 1.56 * m + 0.24 * m * Math.cos(i * 7),
+              w,
+              w * 0.86,
+              w * 1.6,
+            );
+          }
         }
+        if (foam) G.link(v(-1.72, 0.99, 2.48), v(-1.5, 0.99, 2.16), 0.15, '#b3291c');
+      }
     });
   }
   return function render(
@@ -149,27 +183,38 @@ export function makeBroadcast(canvas) {
       );
     } else {
       // Wide pit wall shot spans 30.5 m. The '26 board covered 36.6 m.
-      const x = mix(9.2, 0, over),
-        y = mix(3.15, 18.95, over),
-        z = mix(2.37, 14.23, over);
+      const x = mix(9.2, 3.1, over),
+        y = mix(3.15, 9.4, over),
+        z = mix(2.37, 22.5, over);
       shot(
         mix(x, 0.35, zoom),
         mix(y, 8.24, zoom),
         mix(z, 8.86, zoom),
         0,
         mix(0.26, 0.411, zoom),
-        mix(mix(-0.41, -0.54, over), 0, zoom),
-        mix(mix(42, 38, over), 31, zoom),
-        mix(0.104, 0.105, zoom),
+        mix(mix(-0.41, -10, over), 0, zoom),
+        mix(mix(42, 56, over), 31, zoom),
+        mix(mix(0.104, 0.014, over), 0.105, zoom),
       );
     }
-    scenery(
+    const course = scenery(
       G,
       track,
       wet,
       angle === 1 || angle === 4 ? 'garage' : wide ? (over > 0.26 ? 'wide' : 'entry') : show || angle,
+      race?.scan.cover || 0,
     );
     if (show) car(team, 0, 0, t, null, true);
+    // Connect the fast lane to the actual spline at the simulated split and merge.
+    function laneCar(c, x, z) {
+      const [gateX, gateZ] = course.pose(x < 0 ? PIT_IN : PIT_OUT, ((c.i % 3) - 1) * 2.42);
+      const u = (Math.abs(x) - 18.5) / Math.max(1, Math.abs(gateX) - 18.5);
+      const a = ease(u),
+        yaw = Math.atan2((z - gateZ) * 6 * Math.max(0, u * (1 - u)), gateX - Math.sign(x) * 18.5);
+      G.local(x, 0.024, mix(z, gateZ, a), a > 0 && a < 1 ? (x < 0 ? yaw - pi : yaw) : 0, 0, () =>
+        car(c.team, 0, 0, t, null, false, true, c),
+      );
+    }
     function player(stop) {
       if (!stop || stop.done) return;
       const exit = stop.phase === 'leave';
@@ -178,12 +223,17 @@ export function makeBroadcast(canvas) {
       const raw = (stop.carX - 256) / 14;
       const x = exit ? 21 * q : raw < 0 ? raw * 0.412 : raw;
       const z = exit ? -4.81 * ease((x - 4.5) / 5.35) : -4.81 * ease((-x - 3.68) / 6.5);
+      if (exit && race && stop.release.t >= 0.858) return;
       if (Math.abs(x) < 21) car(team, x, z, t, stop);
     }
     player(st);
     if (leaving !== st) player(leaving);
     for (const f of [...lane, ...(st?.traffic || [])]) {
       const x = (f.x - 256) / 14;
+      if (race && f.c) {
+        laneCar(f.c, x, ((f.y || 96) - 142) * 0.106);
+        continue;
+      }
       if (Math.abs(x) < (wide ? 22 : 11.4)) {
         const depth = ((f.y || 96) - 142) * 0.106;
         car(f.team || f.c.team, x, depth, t, null, false, true, f.c);
@@ -191,13 +241,20 @@ export function makeBroadcast(canvas) {
     }
     if (race) {
       for (const c of race.cars) {
-        const x = (c.dist - Math.round(c.dist)) * 510;
-        if (wide && Math.abs(x) < 20 && c.state === 'run' && race.started)
-          car(c.team, x, -9 - (c.i % 3) * 1.23, t, null, false, true, c);
+        if (wide && c.state === 'run' && c.finish == null && !c.dnf) {
+          const [x, z, yaw] = course.pose(c.dist, ((c.i % 3) - 1) * 2.42);
+          if (Math.abs(x) < (18 - z) * 1.09 + 5) {
+            G.local(x, 0.024, z, yaw, 0, () => car(c.team, 0, 0, t, null, false, true, c));
+          }
+        }
         if (c.player && c.state === 'in') {
-          const p = c.stateT / 2.4;
-          const start = -10.18;
-          car(team, mix(-27, start, p), -4.81, t, null, false, true, c);
+          const p = c.stateT / IN_T;
+          laneCar(c, mix(course.pose(PIT_IN)[0], -10.18, p), -4.81);
+        } else if (c.player && c.state === 'out') {
+          const p = c.stateT;
+          const end = course.pose(PIT_OUT)[0];
+          if (c.bypass) laneCar(c, mix(-10.18, end, p / OUT_T), -4.81);
+          else if (p >= 0.858) laneCar(c, mix(18.5, end, (p - 0.858) / (OUT_T - 0.858)), -4.81);
         }
       }
     }

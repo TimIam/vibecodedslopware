@@ -1,13 +1,14 @@
+import { makeRadar } from './radar.js';
 import { Formation } from './motion.js';
 import { reaction } from './driver.js';
 import { Replay } from './replay.js';
 import { makeBroadcast } from './broadcast.js';
 import { menu as drawMenu } from './menu.js';
-// Pit Crew 2027: screens, race loop, HUD, input. The pit stop itself lives in stop.js.
+// Pit Crew '27: screens, race loop, HUD, input. The pit stop itself lives in stop.js.
 import { W, H, canvas as mkCanvas, rect, ellipse, panel, bar, tyreIcon, portrait, carSprite, wheelSprite, crew, shade, WHEELS } from './gfx.js';
 import { text, wrap, measure } from './font.js';
 import { TEAMS, DRIVERS, TRACKS, COMPOUNDS, COMPOUND_ORDER, PEOPLE, POINTS, MOD_INFO, TV } from './data.js';
-import { Race, rng, IN_T, OUT_T, TANK, startPlan, tyreLaps } from './race.js';
+import { Race, rng, PIT_IN, PIT_OUT, IN_T, OUT_T, TANK, startPlan, tyreLaps } from './race.js';
 import { PitStop } from './stop.js';
 import { bake, bakeMap, Y, BOX_X, theme, straightCar } from './scene.js';
 import { Director, LINES, rename, pepTalk, pickFresh, saveHeard, setConditions, setLapsDone } from './banter.js';
@@ -37,6 +38,8 @@ function freshSave(mode = 'short') { return { mode, round: 0, team: {}, drv: {},
 let save = freshSave();
 try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); if (s && typeof s.round === 'number') save = { ...save, ...s }; } catch (e) {}
 function persist() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {} }
+if(save.mode==='long'&&save.round>=12){save.summer=true;persist()}
+const progress=()=>Math.min(12, save.round*(save.mode==='long'?1:2));
 const cal = () => calendar(save.mode || 'short');
 // Kesselwald and Isla Grande come back dry in a long season, with lines of their own.
 const dryLines = (track, kind) => (track.dryNow && LINES.DRY_VISIT[track.id]?.[kind]) || [];
@@ -45,7 +48,7 @@ const dueBreak = () => save.mode === 'long' && save.round === 6 && !save.breakDo
 const afterRace = () => go(save.round >= cal().length ? seasonScene : dueBreak() ? breakScene : calendarScene);
 const nextRace = () => go(save.round >= cal().length ? seasonScene : dueBreak() ? breakScene : briefingScene);
 function newSeason(mode) {
-  const keep = { muted: save.muted, best: save.best, practiceBest: save.practiceBest };
+  const keep = { summer:save.summer, muted: save.muted, best: save.best, practiceBest: save.practiceBest };
   save = { ...freshSave(mode), ...keep };
   persist();
   go(calendarScene);
@@ -124,6 +127,7 @@ function toggleDebug() {
 }
 
 addEventListener('keydown', e => {
+  if(!scene) return;
   if (e.code === 'Comma' || e.code === 'Period') {
     chord.add(e.code);
     if (e.ctrlKey && e.shiftKey) {
@@ -151,6 +155,7 @@ addEventListener('keydown', e => {
   if (nav && scene.key) scene.key(nav);
 });
 addEventListener('keyup', e => {
+  if(!scene) return;
   chord.delete(e.code);
   if (scene.raw) scene.raw(e, false);
   const acts = O.actionsFor(e.code);
@@ -268,8 +273,8 @@ function topBar(left, mid, right) {
   band.addColorStop(0,'#2e508b');band.addColorStop(.5,'#0b2050');band.addColorStop(1,'#020722');
   rect(g,0,0,W,12,band);
   rect(g,0,11,W,1,'#8eabd9');
-  for(let i=0;i<3;i++){g.fillStyle=['#ff3516','#f69d12','#fbda24'][i];g.save();g.transform(1,0,-.35,1,0,0);g.fillRect(5+i*4,2,3,7);g.restore()}
-  text(g,left,20,2,'#ffffff',{italic:true});
+  for(let i=0;i<12;i++){g.fillStyle=i<progress()?['#ff3516','#ff9112','#fbda24','#3cde78'][Math.floor(i/3)]:'#617195';g.save();g.transform(1,0,-.35,1,0,0);g.fillRect(5+i*3.6,2,2.65,7);g.restore()}
+  text(g,left,49,2,'#ffffff',{italic:true});
   if (mid) text(g, mid, W / 2, 3, '#ffffff', { align: 'center' });
   if (right) text(g, right, W - 4, 3, '#9aa8c8', { align: 'right' });
 }
@@ -325,7 +330,7 @@ const titleScene = (() => {
   const track = TRACKS[0];
   const idle = () => new PitStop({ car: { compound: 'medium', wear: 0, damage: 0 }, track, compound: 'soft', fuelNow: 0, fuelNeed: 0, rng: rng(5) });
   let demo = null;
-  const open = m => { menu = m; sel = 0; };
+  const open = m => { menu = m; sel = 0; t=0; };
   const openSummer=()=>{mouse={x:-1,y:-1};open('vacation')};
   const items = () => menu==='vacation' ? [
     ...outings.map(([id,name])=>[name,()=>freePlay(id)]),['BACK',()=>open('main')]
@@ -337,10 +342,10 @@ const titleScene = (() => {
   ].filter(Boolean) : [
     ['SEASON', () => open('season')],
     ['PIT PRACTICE', () => go(practiceScene)],
-    ['SUMMER SHUTDOWN', openSummer],
     ['TEAM SETUP', () => go(setupScene)],
     ['OPTIONS', () => openOptions(titleScene)],
     ['HOW TO PLAY', () => go(howScene)],
+    ...(save.summer && t>=5 ? [['SUMMER SHUTDOWN',openSummer]] : []),
   ];
   return {
     vacation(id){open('vacation');mouse={x:-1,y:-1};sel=Math.max(0,outings.findIndex(o=>o[0]===id));},
@@ -364,7 +369,7 @@ const titleScene = (() => {
       const its=items();
       sel=Math.min(sel,its.length-1);
       const caption=menu==='vacation'?'SUMMER SHUTDOWN   /   FREE PLAY':save.round>0 && save.round<cal().length ? 'ROUND '+(save.round+1)+' / '+cal().length : '';
-      frontEnd=()=>drawMenu(out,its,sel,mouse,ui,menu==='season',caption,t,menu==='vacation');
+      frontEnd=()=>drawMenu(out,its,sel,mouse,ui,menu==='season',caption,t,menu==='vacation',progress());
     },
     key(k) {
       const its = items();
@@ -423,7 +428,7 @@ const howScene = {
     keyCap(cx - 58, cy, O.label('a'), '#9ad8ff'); keyCap(cx + 58, cy, O.label('d'), '#9ad8ff');
     keyCap(cx - 2, cy + 32, O.label('s'), '#7cff8a'); keyCap(cx - 2, cy - 32, O.label('w'), '#9ad8ff'); keyCap(cx - 2, cy + 54, O.label('x'), '#ff9a7a');
     const rows = [
-      [O.label('space'), 'Stop the car on the ring as it slides in'],
+      [O.label('space'), 'Stop on green. Gold is perfect'],
       [`${O.label('a')}  ${O.label('d')}`, 'Lift rear / front jack. Again to drop'],
       [['q', 'e', 'z', 'c'].map(O.label).join(' '), 'Guns: mash to loosen, tap on the ring'],
       [O.label('s'), 'Hold to fuel, let go in the green'],
@@ -434,9 +439,9 @@ const howScene = {
     ];
     rows.forEach(([k, d], i) => { text(g, k, 222, 44 + i * 13, '#ffd23a'); text(g, d, 272, 44 + i * 13, '#e8e6dc'); });
     const tips = [
-      'Between stops, the race runs on its own. Dev calls the cars in when the plan says so.',
+      'Dev calls cars on schedule. With the pit lane clear, press W or tap the map to switch to weather radar.',
       `Press ${O.label('box7')} or ${O.label('box11')} (or tap BOX) to bring ${DRIVERS[0].name.split(' ')[0]} (car 7) or ${DRIVERS[1].name.split(' ')[0]} (car 11) in early, or to wave off a call.`,
-      `When a car turns into the pit lane, pick its tyres with ${['pick_soft', 'pick_medium', 'pick_hard', 'pick_wet'].map(O.label).join(' ')}, or ${O.label('pick_none')} to leave them on. Dev's pick is underlined in green.`,
+      `On a box call, pick tyres with ${['pick_soft', 'pick_medium', 'pick_hard', 'pick_wet'].map(O.label).join(' ')}, or ${O.label('pick_none')} to leave them on. TAB cancels the stop.`,
       'Everything overlaps: fuel while you gun the wheels. Faster stops gain places. Mistakes cost seconds.',
       'Tap the prompts to play by touch. Hold the fuel prompt to fill the tank.',
       ...(broadcast?['After a practice stop, select LAST REPLAY. Use the left and right arrows to change cameras.']:[]),
@@ -458,7 +463,7 @@ const calendarScene = {
   draw() {
     rect(g, 0, 0, W, H, '#0a0c14');
     for (let y = 12; y < H; y += 4) rect(g, 0, y, W, 1, '#0d1018');
-    topBar("PIT CREW 2027", `${MODES[save.mode || 'short'].name}: ${cal().length} RACES`, 'ENTER: NEXT RACE  ESC: TITLE');
+    topBar("PIT CREW '27", `${MODES[save.mode || 'short'].name}: ${cal().length} RACES`, 'ENTER: NEXT RACE  ESC: TITLE');
     text(g, TEAMS[0].name.toUpperCase(), 16, 22, TEAMS[0].c1, { scale: 2, shadow: '#05060a' });
     const races = cal(), long = races.length > 6;
     races.forEach((tr, i) => {
@@ -668,7 +673,7 @@ function strategyScene(track, round) {
 }
 
 // ===== race
-const BOXES = { brw: BOX_X, ros: 96, krn: 416, azv: 640, grh: 760 };
+const BOXES = { brw: BOX_X, ros: 96, krn: 416, azv: -64, grh: 576 };
 const firstName = c => c.d.name.split(' ')[0];
 const drvKey = c => c.i === 0 ? 'nico' : 'sanna';
 
@@ -679,6 +684,9 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
   const race = new Race(track, { seed, round, flagChance: practice ? 0 : 1.5 / cal().length, start });
   const bg = bgFor(track);
   const map = bakeMap(track, 96, 60);
+  let radar,showRadar=false;
+  const clearLane=()=>!S.stop&&!S.leaving&&!race.cars.some(c=>['in','box','wait','out'].includes(c.state));
+  function swapMap(){if(clearLane()){showRadar=!showRadar;A.sfx('tick')}}
   const dir = new Director(PEOPLE, r);
   const th = theme(track);
   const wkind = track.weather.some(w => w.wet) ? 'rain' : track.theme === 'alpine' ? 'snow' : track.theme === 'desert' ? 'sand' : 'rain';
@@ -694,11 +702,36 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
 
   function toast(msg, color = '#ffd23a') { S.toast = { msg, color, t: 0 }; }
 
+  const choices=new Map();
+  function requestTyres(car){
+    if(!car.player || car.driveThrough || choices.has(car) || S.pickers.some(p=>p.car===car))return;
+    const rec=race.recommend(car);
+    S.pickers.push({car,rec,choice:rec});
+  }
+  function forget(car){
+    choices.delete(car);
+    S.pickers=S.pickers.filter(p=>p.car!==car);
+  }
+  function cancelPick(){
+    const car=S.pickers[0]?.car;
+    if(!car)return;
+    if(car.state==='run'){
+      if(car.puncture || car.outOfFuel)car.box=false;
+      else race.toggleBox(car);
+    }else if(car.state==='in' || car.state==='wait'){
+      // After crossing pit entry, drive through without service.
+      car.driveThrough=true;
+      if(car.state==='wait')race.release(car);
+    }
+    forget(car);
+    toast('CAR '+car.num+' / STOP CANCELLED','#9ad8ff');
+    A.sfx('radio');
+  }
   function startStop(c) {
     // each car keeps its own tyre call, so a double stack can't mix them up
     const pi = S.pickers.findIndex(p => p.car === c);
-    let pick = pi >= 0 ? S.pickers[pi].choice : race.recommend(c);
-    if (pi >= 0) S.pickers.splice(pi, 1);
+    let pick = choices.get(c) ?? (pi >= 0 ? S.pickers[pi].choice : race.recommend(c));
+    forget(c);
     if (pick === 'none' && c.puncture) pick = race.recommend(c);
     S.stop = new PitStop({
       car: c, track, compound: pick === 'none' ? c.compound : pick, keepTyres: pick === 'none', fuelNow: Math.max(0, c.fuel), fuelNeed: race.fuelNeed(c), rng: r,
@@ -733,6 +766,7 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
   }
 
   // Cars in the pit lane other than the one in our box: x along the fast lane, y, sprite info.
+  const gateX=d=>BOX_X+(map.P(d)[0]-map.P(0)[0])*223*14;
   function laneCars() {
     const out = [];
     for (const c of race.cars) {
@@ -743,16 +777,16 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
       }
       if (c.state === 'in') {
         const p = Math.min(1, c.stateT / IN_T);
-        const x = -90 + (bx + 90) * p;
-        const turn = bx < 500 ? Math.max(0, (p - 0.8) / 0.2) : 0;
+        const x = gateX(PIT_IN)*(1-p)+bx*p;
+        const turn = Math.max(0,(p-.8)/.2);
         out.push({ c, x, y: Y.laneMid + (Y.box - Y.laneMid) * turn * turn, moving: turn < 0.3 });
       } else if (c.state === 'box') {
-        if (bx < 500) out.push({ c, x: bx, y: Y.box, moving: false, boxed: true });
+        out.push({ c, x: bx, y: Y.box, moving: false, boxed: true });
       } else if (c.state === 'out') {
         const p = Math.min(1, c.stateT / OUT_T);
-        const x = bx + (720 - bx) * p;
+        const x = bx+(gateX(PIT_OUT)-bx)*p;
         const lift = Math.min(1, p * 4);
-        out.push({ c, x, y: bx < 500 ? Y.box + (Y.laneMid - Y.box) * lift : Y.laneMid, moving: lift > 0.6 });
+        out.push({ c, x, y: Y.box+(Y.laneMid-Y.box)*lift, moving: lift > 0.6 });
       }
     }
     return out;
@@ -763,9 +797,9 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
       const c = e.car;
       switch (e.type) {
         case 'start': { const own = (track.shutdown ? LINES.SHUTDOWN.TRACK_START : LINES.TRACK_START[track.id] || []).concat(dryLines(track, 'start')); dir.sayFrom(own.length ? own : LINES.START, { x: track.name }, 2); break; }
-        case 'boxCall': dir.sayFrom(LINES.BOXCALL, vars(c), 3); A.sfx('radio'); toast(`BOX BOX: CAR ${c.num}`, '#ff8a1e'); break;
+        case 'boxCall': requestTyres(c);dir.sayFrom(LINES.BOXCALL, vars(c), 3); A.sfx('radio'); toast(`BOX BOX: CAR ${c.num}`, '#ff8a1e'); break;
         case 'pitEntry':
-          if (c.player) { S.pickers = S.pickers.filter(p => p.car !== c); S.pickers.push({ car: c, choice: race.recommend(c), rec: race.recommend(c) }); A.sfx('radio'); }
+          if(c.player){requestTyres(c);A.sfx('radio')}
           break;
         case 'arrive': startStop(c); break;
         case 'queue': dir.sayFrom(LINES.EVENTS.queue, vars(c), 3); break;
@@ -817,6 +851,7 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
       // every car's finish, kept per round for the debug tables
       (save.log = save.log || [])[round] = res.map((c, k) => ({ i: c.i, t: c.team.id, pos: k + 1, pts: pts[c.i], dnf: !!c.dnf }));
       save.round = round + 1;
+      if(save.mode==="long" && save.round>=12)save.summer=true;
       persist();
     }
     go(resultsScene(track, race, S.log, pts, round));
@@ -828,7 +863,8 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
     const i = PICK_ACTS.indexOf(k);
     if (i < 0) return false;
     if (!pickable(p0, PICKS[i])) { A.sfx('buzz'); return true; }
-    p0.choice = PICKS[i];
+    choices.set(p0.car,PICKS[i]);
+    S.pickers.shift();
     A.sfx('select');
     return true;
   }
@@ -867,9 +903,12 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
   }
 
   function whiteFlag() {
-    const x = 352, y = Y.wall - 2, wave = Math.sin(T * 12);
-    rect(g, x, y - 18, 1, 20, '#c8ccd4');
-    for (let i = 0; i < 12; i++) rect(g, x + 1 + i, y - 18 + Math.round(Math.sin(T * 12 + i * 0.6) * 1.5), 1, 8, i % 4 === 0 && wave > 0 ? '#d8dce4' : '#ffffff');
+    const x=391,y=2;
+    rect(g,x-6,y,1,10,'#c9d6e2');
+    for(let i=0;i<13;i++){
+      const dy=Math.sin(T*10-i*.51)*i*.16;
+      rect(g,x-5+i,y+1+dy,1.08,8,i%5<2?'#d0dbed':'#fff');
+    }
   }
 
   function drawTower() {
@@ -901,6 +940,12 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
 
   function drawMap() {
     const x0 = 412, y0 = 14;
+    if(clearLane()){
+      ui.push({x:showRadar?348:x0,y:y0,w:showRadar?162:98,h:showRadar?93:74,fn:swapMap});
+      if(showRadar){(radar ||= makeRadar(track))(g,race.scan,race.wetTarget);return}
+      rect(g,x0,76,98,11,'#071933');
+      text(g,'[W] WEATHER RADAR',461,78,'#ffda53',{align:'center'});
+    }
     g.globalAlpha = 0.86; rect(g, x0, y0, 98, 62, '#05060a'); g.globalAlpha = 1;
     map.draw(g,x0+1,y0+1,race.order,T);
     if (race.wet > 0.05) text(g, 'WET', x0 + 94, y0 + 2, '#9ad8ff', { align: 'right' });
@@ -956,8 +1001,9 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
   }
 
   function toggle(c) {
-    if (!race.started) return;
+    if (!race.started || c.state!=='run' || c.finish!=null || (!c.box && Math.floor(c.dist)>=race.laps-1)) return;
     const on = race.toggleBox(c);
+    if(on)requestTyres(c);else forget(c);
     A.sfx('radio');
     if (on) { dir.sayFrom(LINES.BOXCALL, vars(c), 3); toast(`BOX BOX: CAR ${c.num}`, '#ff8a1e'); }
     else { dir.say([['dev', `Stay out, ${firstName(c)}. Stay out.`]], {}, 3); toast(`CAR ${c.num}: STAY OUT`, '#9ad8ff'); }
@@ -993,44 +1039,30 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
   }
 
   function drawPicker() {
-    const p = S.pickers[0], nextUp = S.pickers[1];
-    // Keep the lane and all active QTEs visible, even with a second car queued.
-    if (broadcast) {
-      const left = p.car.i === 0 ? 0 : W - 150, top = Y.panel;
-      panel(g, left, top, 150, 72, { fill:'#07132d', edge:'#ff8a1e' });
-      text(g, 'CAR ' + p.car.num + '  /  TYRES', left+6, top+6, '#ffd23a');
-      text(g, nextUp ? 'NEXT ' + nextUp.car.num : 'DEV ' + PICK_NAME[p.rec], left+144, top+6, '#7cff8a', {align:'right'});
-      PICKS.forEach((k,i) => {
-        const x=left+3+i*29, y=top+17, off=!pickable(p,k), selected=p.choice===k;
-        rect(g,x,y,27,51,selected?'#ffd23a':'#172849');
-        rect(g,x+1,y+1,25,49,off?'#101218':selected?'#234395':'#101c34');
-        keycap(x+8,y+4,O.label(PICK_ACTS[i]),off);
-        if (k!=='none') tyreIcon(g,x+13,y+26,k,6);
-        else text(g,'-',x+13,y+23,'#9aa8c8',{align:'center'});
-        text(g,PICK_NAME[k],x+13,y+37,off?'#5b6070':'#fff',{align:'center'});
-        if (!off) ui.push({x,y,w:28,h:51,fn:()=>{p.choice=k;}});
+    S.pickers.forEach((p,index)=>{
+      const left=p.car.i===0?0:W-150,top=Y.panel;
+      panel(g,left,top,150,72,{fill:'#07132d',edge:index?'#54677e':'#ff8a1e'});
+      text(g,'CAR '+p.car.num+' / TYRES',left+6,top+5,'#ffd23a');
+      text(g,'DEV '+PICK_NAME[p.rec],left+144,top+5,'#7cff8a',{align:'right'});
+      PICKS.forEach((k,i)=>{
+        const x=left+3+i*29,y=top+15,off=!pickable(p,k),selected=p.choice===k;
+        rect(g,x,y,27,40,selected?'#ffd23a':'#344569');
+        rect(g,x+1,y+1,25,38,off?'#101218':selected?'#234395':'#101c34');
+        keycap(x+8,y+3,O.label(PICK_ACTS[i]),off);
+        if(k!=='none')tyreIcon(g,x+13,y+21,k,5);
+        else text(g,'-',x+13,y+18,'#9aa8c8',{align:'center'});
+        text(g,PICK_NAME[k],x+13,y+29,off?'#5b6070':'#fff',{align:'center'});
+        if(!off&&!index)ui.push({x,y,w:28,h:40,fn:()=>pickerKey(PICK_ACTS[i])});
       });
-      return;
-    }
-    // over the garage normally; up over the straight when a stop is already on (double stack)
-    const x = 126, y = S.stop ? 14 : 168, w = 260, h = 46;
-    panel(g, x, y, w, h, { fill: '#10141f', edge: '#ff8a1e', hi: '#ffd08a', lo: '#3a1e08' });
-    text(g, `CAR ${p.car.num} IN THE PIT LANE. TYRES?`, x + 6, y + 6, '#ffd23a');
-    text(g, nextUp ? `THEN CAR ${nextUp.car.num}` : `DEV: ${COMPOUNDS[p.rec].name}`, x + w - 6, y + 6, nextUp ? '#ff8a1e' : '#7cff8a', { align: 'right' });
-    PICKS.forEach((k, i) => {
-      const bx = x + 6 + i * 50, by = y + 16;
-      const on = p.choice === k, off = !pickable(p, k);
-      rect(g, bx, by, 48, 26, '#05060a');
-      rect(g, bx + 1, by + 1, 46, 24, off ? '#14161c' : on ? '#2a3a5a' : '#161a26');
-      if (on) { rect(g, bx + 1, by + 1, 46, 1, '#ffd23a'); rect(g, bx + 1, by + 24, 46, 1, '#ffd23a'); }
-      if (p.rec === k) rect(g, bx + 1, by + 24, 46, 1, '#7cff8a');
-      keycap(bx + 3, by + 3, O.label(PICK_ACTS[i]), off);
-      if (k === 'none') {
-        ellipse(g, bx + 37, by + 8, 5, 5, '#0a0a10'); ellipse(g, bx + 37, by + 8, 4, 4, '#5a5e68'); ellipse(g, bx + 37, by + 8, 2.5, 2.5, '#1a1a1f');
-        for (let d = -4; d <= 4; d++) rect(g, bx + 37 + d, by + 8 - d, 1, 1, '#ff5a4a');
-      } else tyreIcon(g, bx + 37, by + 8, k, 4);
-      text(g, PICK_NAME[k], bx + 24, by + 16, off ? '#4a4e58' : on ? '#ffffff' : '#9aa8c8', { align: 'center' });
-      if (!off) ui.push({ x: bx, y: by, w: 48, h: 26, fn: () => { p.choice = k; } });
+      if(index){
+        rect(g,left+2,top+2,146,68,'#30363cdb');
+        text(g,'CAR '+p.car.num+'   /   WAITING',left+75,top+7,'#ddd',{align:'center'});
+        g.save();g.translate(left+75,top+35);g.scale(left?-1:1,1);
+        g.fillStyle=Math.floor(T*4)%2?'#ffde35':'#ff3930';
+        g.beginPath();g.moveTo(-43,-5);for(const [x,y] of [[20,-5],[20,-14],[45,0],[20,14],[20,5],[-43,5]])g.lineTo(x,y);
+        g.closePath();g.fill();g.restore();
+        text(g,'CHOOSE FOR CAR '+S.pickers[0].car.num,left+75,top+56,'#fff',{align:'center'});
+      }else button(left+4,top+56,142,14,'[TAB] CANCEL PIT',cancelPick,{color:'#943425'});
     });
   }
 
@@ -1060,6 +1092,10 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
       }
       race.update(dt);
       handleEvents();
+      for(const car of race.cars.slice(0,2)){
+        if(car.finish!=null || (car.state==='run'&&!car.box))forget(car);
+        else if(car.box)requestTyres(car);
+      }
       if (S.stop) {
         S.stop.update(dt);
         if (DEV && window.__pc.bot) autoplay(S.stop, dt, 1);
@@ -1068,7 +1104,10 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
       if (S.leaving) { S.leaving.update(dt); if (S.leaving.done) S.leaving = null; }
       if (S.stop && S.stop.fuel.st === 'fill') A.fuelPitch(S.stop.fuel.level / (TANK + 1));
       S.formation.update(dt,S.stop,S.leaving,race.cars.filter(c=>c.player),false,race.laps,race.cars);
-      if (!S.stop && S.pickers.length) S.formation.compound = S.pickers[0].choice;
+      if(!S.stop){
+        const pending=race.cars.slice(0,2).find(c=>c.state==='in'&&!c.driveThrough) || S.pickers[0]?.car || race.cars.find(c=>choices.has(c));
+        if(pending)S.formation.compound=choices.get(pending) || S.pickers.find(p=>p.car===pending)?.choice || race.recommend(pending);
+      }
       setLapsDone(Math.floor(race.order[0].dist));
       dir.update(dt, !!S.stop && S.stop.phase !== 'arrive', S.go ? idlePool : null);
       A.setRain(race.wet);
@@ -1095,13 +1134,13 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
         else if (!S.leaving || S.leaving.phase === 'done') S.idle.drawIdle(g, T);
         if (S.leaving) S.leaving.draw(g, T);
       }
-      if (wkind === 'rain') { if (race.wet > 0.02 || race.wetTarget > 0) weather(T, 1 / 60, 'rain', Math.max(race.wet, race.wetTarget * 0.3)); }
+      if (wkind === 'rain') { if (race.wetTarget > 0) weather(T, 1 / 60, 'rain', Math.max(race.wet, race.wetTarget * 0.3)); }
       else weather(T, 1 / 60, wkind, 0);
       drawTower();
       if (!broadcast || !S.stop) drawMap();
       const lapN = Math.max(1, Math.min(race.laps, Math.floor(race.order[0].dist) + 1));
-      topBar(track.name.toUpperCase(), race.started ? `LAP ${lapN} / ${race.laps}` : S.lights ? 'LIGHTS' : 'FORMATION: ENTER TO SKIP', race.flag ? ((T * 2 % 1) < 0.6 ? 'WHITE FLAG' : '') : race.wet > 0.3 ? 'WET' : race.wetTarget > 0 ? 'RAIN COMING' : 'DRY');
-      if (race.flag) whiteFlag();
+      topBar(track.name.toUpperCase(), race.started ? `LAP ${lapN} / ${race.laps}` : S.lights ? 'LIGHTS' : 'FORMATION: ENTER TO SKIP', race.flag ? ((T * 2 % 1) < 0.6 ? 'WHITE FLAG' : '') : race.wetTarget>0 ? 'RAIN' : race.wet>.02 ? 'DRYING' : race.scan.cover>.18?'RAIN COMING':'DRY');
+      if(race.flag) whiteFlag();
       // bottom panel
       rect(g, 0, Y.panel, W, H - Y.panel, '#05060a');
       carCard(race.cars[0], 0);
@@ -1122,10 +1161,15 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
       if (S.paused) pauseMenu();
     },
     // gameplay keys (as bound in Options); menus and the pause screen use key() below
+    raw(e,down){
+      if(!S.paused && down && !e.repeat && e.code==='KeyW' && clearLane() && !O.actionsFor(e.code).length){swapMap();return true}
+      if(!S.paused && down && !e.repeat && e.code==='Tab' && S.pickers.length){cancelPick();return true}
+    },
     actions(acts) {
       if (S.paused) return false;
       const pick = acts.find(a => a.startsWith('pick_'));
       if (S.pickers.length && pick) { pickerKey(pick); return true; }
+      if(acts.includes('w') && clearLane()){swapMap();return true}
       if (acts.includes('box7')) { toggle(race.cars[0]); return true; }
       if (acts.includes('box11')) { toggle(race.cars[1]); return true; }
       const sk = stopActs(acts);
@@ -1526,29 +1570,38 @@ const optionsScene = (() => {
 })();
 
 // ===== season end
+const endings=new Image();
+endings.src=new URL('../season.png',import.meta.url).href;
+import { livery } from './gfx.js';
 const LAUREL_T = 10;
 function openLaurels() { laurelsBack = seasonScene; go(laurelsScene); }
 const seasonScene = {
-  enter() { A.music('title'); this.t = 0; this.sel = 2; const s = standings(); this.champ = s[0].i === 0; this.pos = s.findIndex(x => x.i === 0) + 1; if (this.champ) A.sfx('cheer'); },
+  enter() { A.music('title'); this.t = 0; this.sel = 2; const s = standings(); this.champ = s[0].i === 0; this.pos = s.findIndex(x => x.i === 0) + 1; this.photo=null; if (this.champ) A.sfx('cheer'); },
   update(dt) { this.t += dt; },
   draw() {
     rect(g, 0, 0, W, H, '#0a0c14');
-    topBar("PIT CREW 2027", 'SEASON REVIEW', '');
-    if (this.champ) {
-      text(g, 'CONSTRUCTORS CHAMPIONS', W / 2, 24, '#ffd23a', { align: 'center', scale: 2, shadow: '#7a3a08' });
-      // trophy
-      const tx = W / 2, ty = 70;
-      ellipse(g, tx, ty, 18, 14, '#ffd23a'); ellipse(g, tx - 5, ty - 4, 6, 5, '#fff0a0');
-      rect(g, tx - 4, ty + 12, 8, 10, '#d8a020'); rect(g, tx - 12, ty + 22, 24, 6, '#a87818');
-      rect(g, tx - 24, ty - 6, 6, 12, '#d8a020'); rect(g, tx + 18, ty - 6, 6, 12, '#d8a020');
-      for (let i = 0; i < 20; i++) { const a = this.t * 0.6 + i; rect(g, tx + Math.cos(a * 1.7) * 120, 40 + ((this.t * 40 + i * 23) % 200), 2, 2, ['#ff8a1e', '#16b3a3', '#ffffff', '#ffd23a'][i % 4]); }
-    } else text(g, `${TEAMS[0].short} FINISH P${this.pos} IN THE CONSTRUCTORS`, W / 2, 30, '#ffffff', { align: 'center', scale: 2 });
-    panel(g, W / 2 - 120, 108, 240, 112);
-    standings().forEach((s, k) => {
-      const y = 118 + k * 18;
-      rect(g, W / 2 - 108, y, 4, 12, s.t.c1);
-      text(g, `${k + 1}  ${s.t.name}`, W / 2 - 98, y + 3, s.i === 0 ? '#ffffff' : '#9aa8c8');
-      text(g, String(s.pts), W / 2 + 108, y + 3, '#ffd23a', { align: 'right' });
+    topBar("PIT CREW '27", 'SEASON REVIEW', '');
+    const rank=Math.min(4,this.pos)-1;
+    const medal=['#ffce3f','#d8eeff','#ffa565','#91bbe9'][rank];
+    if(!this.photo && endings.naturalWidth){
+      const w=endings.naturalWidth/2,h=endings.naturalHeight/2;
+      const [photo,b]=mkCanvas(792,494);
+      b.drawImage(endings,(rank%2)*w+2,Math.floor(rank/2)*h+2,w-4,h-4,0,0,792,494);
+      livery(b);this.photo=photo;
+    }
+    rect(g,4,24,313,196,medal);
+    if(this.photo)g.drawImage(this.photo,5,25,311,194);
+    const x0=322;
+    panel(g,x0,24,186,196,{edge:medal,fill:'#081631'});
+    text(g,['CHAMPIONS','RUNNERS UP','THIRD PLACE','NEXT YEAR'][rank],415,36,medal,{align:'center',scale:2});
+    text(g,'P'+this.pos+'   /   '+TEAMS[0].short,415,58,'#fff',{align:'center'});
+    standings().forEach((s,k)=>{
+      const y=82+k*26;
+      rect(g,327,y,176,21,s.i===0?'#224277':'#0c2148');
+      rect(g,327,y,4,21,s.t.c1);
+      text(g,String(k+1),336,y+7,'#8eaed7');
+      text(g,s.t.name.slice(0,20),348,y+7,s.i===0?'#fff':'#c1d7f0');
+      text(g,String(s.pts),498,y+7,medal,{align:'right'});
     });
     const q = rename(this.champ ? 'Mags: "Brake dust. It is just brake dust, Toby."' : 'Mags: "Next year. Gloves on, same as always."');
     text(g, q, W / 2, 230, '#9ad8ff', { align: 'center' });
@@ -1789,7 +1842,7 @@ if (DEV) {
     get scene() { return scene; },
     breakScene, brk: id => { go(breakScene); return breakScene.jump(id); },
     debugScene, toggleDebug, laurelsScene, debugBreak, trophies,
-    go: name => go({ setup: setupScene, title: titleScene, calendar: calendarScene, briefing: briefingScene, practice: practiceScene, how: howScene, season: seasonScene }[name]),
+    go: name => go({ shutdown:breakScene,setup: setupScene, title: titleScene, calendar: calendarScene, briefing: briefingScene, practice: practiceScene, how: howScene, season: seasonScene }[name]),
     race: (i, mode) => go(raceScene(calendar(mode || save.mode || 'short')[i] || TRACKS[i], i)),
     step(n = 1) { for (let i = 0; i < n; i++) { scene.update(STEP); T += STEP; } ui.length = 0; scene.draw(); present(); },
     key: k => scene.key && scene.key(k),
@@ -1800,10 +1853,15 @@ if (DEV) {
 
 // the studio splash first, then the title from its beginning
 (async () => {
-  await window.SlopwareSplash?.ready;
+  const gate=document.getElementById('gate');
+  if(new URLSearchParams(location.search).get('splash')!=='0'){
+    await new Promise(done=>{document.getElementById('enter').onclick=()=>{A.init();done()};});
+  }
+  gate.remove();
+  await window.SlopwareSplash?.start();
   if (navigator.userActivation?.hasBeenActive) A.init();   // a click that skipped the splash already allows sound
   last = performance.now();
   go(titleScene);
-  if(location.hash==='#summer')titleScene.vacation();
+  if(DEV && location.hash==='#summer')titleScene.vacation();
   requestAnimationFrame(frame);
 })();

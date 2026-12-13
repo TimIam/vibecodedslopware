@@ -1,0 +1,149 @@
+// Run with tools/dev.mjs on localhost. Isolated Chrome profile.
+import { chromium } from 'playwright-core';
+import assert from 'node:assert/strict';
+const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader'] });
+try {
+  const page = await browser.newPage({ viewport: { width: 1152, height: 700 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => {
+    if (/GL_INVALID|Using sprite renderer/.test(m.text())) errors.push(m.text());
+  });
+  const root = 'http://localhost:' + (process.env.PORT || 3187) + '/pit-crew-2027/';
+  await page.goto(root + '?splash=1');
+  assert.equal(await page.title(), "Pit Crew '27");
+  assert.equal(await page.evaluate(() => SlopwareSplash.playing), false);
+  await page.locator('#enter').click();
+  await page.waitForFunction(() => SlopwareSplash.playing);
+  await page.keyboard.press('Space');
+  await page.waitForFunction(() => window.__pc?.scene);
+  await page.evaluate(() => (__pc.speed = 0));
+  const result = await page.evaluate(async () => {
+    const check = (v, m) => {
+      if (!v) throw Error(m);
+    };
+    const { catchBand } = await import('./js/stop.js');
+    const { Race } = await import('./js/race.js');
+    const { calendar } = await import('./js/season.js');
+    const { makeRadar } = await import('./js/radar.js');
+    for (const [err, grade] of [
+      [-0.361, 'miss'],
+      [-0.36, 'good'],
+      [-0.1, 'perfect'],
+      [0, 'perfect'],
+      [0.26, 'good'],
+      [0.261, 'miss'],
+    ]) {
+      check(catchBand(err) === grade, 'stop margin ' + err);
+    }
+    const target = document.createElement('canvas');
+    target.width = 512;
+    target.height = 288;
+    let fronts = 0;
+    for (const track of calendar('long')) {
+      const race = new Race(track, { seed: 13, flagChance: 0 });
+      race.start();
+      const radar = makeRadar(track);
+      for (const w of track.weather) {
+        for (const c of race.cars) {
+          c.dist = w.lap - 0.02;
+          c.plans = [];
+          c.fuel = 4;
+          c.box = false;
+          c.state = 'run';
+        }
+        race.time = 1;
+        race.update(1 / 60);
+        check(race.wetTarget !== w.wet, 'premature front');
+        const scan = race.scan;
+        for (const c of race.cars) c.dist = w.lap + 0.001;
+        for (let i = 0; i < 17; i++) race.update(1 / 60);
+        check(scan === race.scan, 'scan changed early');
+        radar(target.getContext('2d'), race.scan, race.wetTarget);
+        for (let i = 0; i < 4; i++) race.update(1 / 60);
+        check(race.scan !== scan && race.wetTarget === w.wet, 'scan / rain disagreement');
+        radar(target.getContext('2d'), race.scan, race.wetTarget);
+        fronts++;
+      }
+    }
+    const { portrait } = await import('./js/gfx.js'),
+      { PEOPLE } = await import('./js/data.js'),
+      custom = await import('./js/custom.js');
+    const sprite = () => portrait(PEOPLE.nico).toDataURL();
+    const before = sprite();
+    custom.set('helmet', '#2457d6');
+    custom.apply();
+    check(before !== sprite(), 'helmet keying');
+    custom.reset();
+    __pc.race(0);
+    __pc.key('enter');
+    __pc.step(500);
+    const scene = __pc.scene,
+      S = scene.S;
+    scene.actions(['box11']);
+    scene.actions(['box7']);
+    __pc.step(1);
+    check(S.pickers.length === 2 && S.pickers[0].car.i === 1, 'picker priority');
+    scene.actions(['pick_hard']);
+    check(S.pickers.length === 1 && S.pickers[0].car.i === 0, 'manual dismissal');
+    return fronts;
+  });
+  await page.keyboard.press('Tab');
+  assert.equal(
+    await page.evaluate(() => {
+      const S = __pc.scene.S;
+      const [a, b] = S.race.cars;
+      if (a.box || S.pickers.length || !b.box) return false;
+      b.dist = 0.9299;
+      b.lapsDone = 0;
+      __pc.step(5);
+      if (S.pickers.length) return false;
+      __pc.step(145);
+      return S.stop?.compound === 'hard';
+    }),
+    true,
+  );
+  await page.evaluate(() => {
+    const save = __pc.save();
+    save.mode = 'long';
+    save.round = 12;
+    save.team.brw = 234;
+    save.results = [
+      { a: 1, b: 2 },
+      { a: 3, b: 9 },
+    ];
+    localStorage.setItem('pitcrew27.v1', JSON.stringify(save));
+  });
+  await page.goto(root + '?splash=0');
+  await page.waitForFunction(() => window.__pc?.scene);
+  await page.evaluate(() => {
+    __pc.speed = 0;
+    __pc.go('title');
+    __pc.step(313);
+    __pc.key('up');
+    __pc.key('enter');
+    __pc.key('enter');
+  });
+  await page.waitForFunction(() => __pc.scene.scene);
+  await page.evaluate(() => {
+    __pc.go('season');
+    __pc.step(610);
+    __pc.key('right');
+    __pc.key('enter');
+  });
+  await page.waitForFunction(() => __pc.scene === __pc.laurelsScene && __pc.scene.scene);
+  await page.mouse.move(540, 568);
+  await page.keyboard.press('l');
+  await page.evaluate(() => {
+    __pc.step(32);
+    __pc.step(78);
+  });
+  assert.deepEqual(errors, []);
+  console.log(
+    'Passed launch, ' +
+      result +
+      ' weather transitions, timing, radio livery, double call, TAB, free play and trophy room.',
+  );
+} finally {
+  await browser.close();
+}
