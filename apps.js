@@ -1679,6 +1679,11 @@ window.SLOPWARE = {
      "n": 12,
      "date": "2026-12-13T11:04:41-07:00",
      "note": "explore the 3D lounge, order a drink and play snooker with spin"
+    },
+    {
+     "n": 13,
+     "date": "2026-12-13T11:47:00-07:00",
+     "note": "hike the Lochview trail, photograph wildlife and watch the sunset"
     }
    ]
   },
