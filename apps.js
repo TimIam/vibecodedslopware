@@ -1699,6 +1699,11 @@ window.SLOPWARE = {
      "n": 16,
      "date": "2026-12-13T16:32:57-07:00",
      "note": "bank shot previews, precision aim, English and drinks at The Paddock"
+    },
+    {
+     "n": 17,
+     "date": "2026-12-13T16:59:02-07:00",
+     "note": "relax idle crews, widen pit lanes and keep cooldown laps on camera"
     }
    ]
   },
