@@ -4,7 +4,7 @@ import { scenery } from './minigames/holiday.js';
 const summer = [
   ['river', 'Cast into the rings. Strike on green.', 'SPACE OR CLICK   /   CAST'],
   ['arcade', 'Bring home a prize for the crew.', 'A / D   MOVE      SPACE   DROP      ESC   EXPLORE'],
-  ['snooker', 'Build a break one red at a time.', 'MOUSE   AIM      HOLD & RELEASE   SHOOT      V   VIEW'],
+  ['snooker', 'Play a frame or order at the bar.', 'T   TABLE      B   BAR      ARROWS   SPIN      HOLD SPACE   SHOOT'],
   ['jetski', 'Follow the wake through the bay.', 'W   THROTTLE      A / D   STEER      S   BRAKE'],
   ['hike', 'Take the long way to the loch.', 'WASD OR ARROWS   /   WALK'],
 ];

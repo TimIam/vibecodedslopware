@@ -92,7 +92,7 @@ export function makeBreak({ g, button, mouse, onContinue, only, splash = true, l
     held.clear(); pressed.clear();m.down=m.clicked=m.released=false;
     const id = list[idx][0];
     wait=0;
-    plate=id==='laurels'||id==='arcade'?null:scenery(({fishing:'river',hiking:'hike',bar:'snooker'})[id]||id);
+    plate=['laurels','arcade','bar'].includes(id)?null:scenery(({fishing:'river',hiking:'hike'})[id]||id);
     if (!made[id]) { cur = null; return; }
     cur = made[id]({ g, W, H, A, done: () => { finished = true; }, data: typeof data === 'function' ? data() : data });
     cur.enter();
@@ -110,6 +110,7 @@ export function makeBreak({ g, button, mouse, onContinue, only, splash = true, l
       if (step) { if (down && phase === 'game' && !e.repeat) show(idx + step); return true; }
       if (down) { if (!e.repeat) { pressed.add(e.code); held.add(e.code); } if (phase === 'splash' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) begin(); }
       else held.delete(e.code);
+      if (list[idx][0] === 'bar' && (e.code === 'KeyM' || (e.code === 'Escape' && cur?.area !== 'lounge'))) return true;
       return reserved.includes(e.code);
     },
     pointer(x, y) {
