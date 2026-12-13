@@ -1684,6 +1684,11 @@ window.SLOPWARE = {
      "n": 13,
      "date": "2026-12-13T11:47:00-07:00",
      "note": "hike the Lochview trail, photograph wildlife and watch the sunset"
+    },
+    {
+     "n": 14,
+     "date": "2026-12-13T14:26:31-07:00",
+     "note": "mouse aim, stronger breaks and longer rolls in snooker"
     }
    ]
   },
