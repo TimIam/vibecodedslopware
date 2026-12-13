@@ -3,6 +3,7 @@ import { rect } from '../gfx.js';
 import { locationArt, disc, stroke, pi } from './holiday.js';
 import { lounge, cloth, tableX, tableZ, barX, barZ } from './baize.js';
 import { X, Y, W, H, E, S, CX, CY, BAULK, D, R, colors, advance, strike, guide, limit } from './billiards.js';
+import { readyAt, sipTime } from './paddock.js';
 import { frame } from './frame.js';
 import { rename } from '../banter.js';
 
@@ -38,7 +39,11 @@ export default function make({ g, A }) {
     bed = cloth(),
     club = view && lounge(view, bed);
   const hero = { x: -215, z: 160, yaw: 2.3, walk: 0 };
-  const s = { hero, frame: frame(), sinks: [], zoom: 0, area: 'table', order: null, service: 0 };
+  const s = { hero, frame: frame(), sinks: [], zoom: 0, area: 'table', order: null, service: 0, sip: 0 };
+  const rounds = [0, 0];
+  const count = () => rounds[s.frame.player];
+  const status = () =>
+    count() >= 4 ? 'NO GUIDE' : count() === 0 ? 'FULL GUIDE' : 'GUIDE ' + (4 - count()) + '/4';
   const tip = { x: 0, y: 0 };
   let active = false,
     t = 0,
@@ -95,7 +100,13 @@ export default function make({ g, A }) {
     hero.walk = 0;
     sound('whoosh');
   }
+  function clearGlass() {
+    s.order = null;
+    s.sip = 0;
+    s.service = 0;
+  }
   function exit() {
+    if (s.sip) clearGlass();
     active = false;
     cancelCharge();
     sound('move');
@@ -178,20 +189,30 @@ export default function make({ g, A }) {
     if ((barPoint.x < 20 && barPoint.z < -85) || (sign.x < 0 && sign.z < -180)) return open('bar');
   }
   function order(io) {
-    if (s.order && s.service < 2.65) return;
     const m = io.mouse;
+    const confirm =
+      io.pressed('Enter') ||
+      io.pressed('Space') ||
+      (m.clicked && m.x >= 339 && m.x < 498 && m.y >= 208 && m.y < 237);
+    if (s.order) {
+      if (
+        s.service >= readyAt &&
+        !s.sip &&
+        (confirm || (m.clicked && m.x > 134 && m.x < 259 && m.y > 128 && m.y < 224))
+      ) {
+        rounds[s.frame.player]++;
+        s.sip = 0.001;
+        sound('select');
+      }
+      return;
+    }
     if (io.pressed('KeyW') || io.pressed('ArrowUp')) selection = (selection + 2) % 3;
     if (io.pressed('KeyS') || io.pressed('ArrowDown')) selection = (selection + 1) % 3;
     const i = Math.floor((m.y - 76) / 43);
     const tapped = m.clicked && m.x >= 335 && i >= 0 && i < 3;
     if (tapped) selection = i;
-    if (
-      tapped ||
-      io.pressed('Enter') ||
-      io.pressed('Space') ||
-      (m.clicked && m.x >= 335 && m.y >= 207 && m.y < 243)
-    ) {
-      s.order = drinks[selection];
+    if (tapped || confirm) {
+      s.order = { ...drinks[selection], recipe: selection };
       s.service = 0;
       sound('select');
     }
@@ -226,9 +247,11 @@ export default function make({ g, A }) {
         aim = Math.atan2(m.y - w.y, m.x - w.x);
       freshAim = false;
       if (io.pressed('KeyQ')) toggleAim();
-      aim += axis(io, 'KeyD', 'KeyA') * dt * (io.held('ShiftLeft') ? 0.18 : 1.15);
-      const x = axis(io, 'ArrowRight', 'ArrowLeft'),
-        y = axis(io, 'ArrowDown', 'ArrowUp');
+      const horizontal = axis(io, 'KeyD', 'KeyA');
+      // A single tick moves the far end of a diagonal by 0.085 logical pixels.
+      if (locked) aim += horizontal * dt * 0.012;
+      const x = limit(axis(io, 'ArrowRight', 'ArrowLeft') + (locked ? 0 : horizontal), -1, 1);
+      const y = limit(axis(io, 'ArrowDown', 'ArrowUp') + axis(io, 'KeyS', 'KeyW'), -1, 1);
       if (x || y) contact(tip.x + dt * x * 1.67, tip.y + dt * y * 1.67);
       if (io.pressed('KeyC') || (m.clicked && m.x >= 424 && m.y >= 120 && m.y < 145)) contact(0, 0);
       if (m.clicked && overTip) hold = 'tip';
@@ -260,7 +283,7 @@ export default function make({ g, A }) {
   function drawAim() {
     const f = s.frame,
       w = f.white,
-      hit = guide(f.balls, aim);
+      hit = count() < 4 ? guide(f.balls, aim, tip, power, count()) : null;
     const dx = Math.cos(aim),
       dy = Math.sin(aim);
     const cue = (d) => [w.x - d * dx - dy * tip.x * R * 0.5, w.y - d * dy + dx * tip.x * R * 0.5];
@@ -276,18 +299,29 @@ export default function make({ g, A }) {
     g.beginPath();
     g.rect(X - 4, Y - 4, W + 8, H + 8);
     g.clip();
-    g.setLineDash([2.2, 3]);
-    stroke(g, '#fff7dbcf', 0.85, [w.x + dx * 5, w.y + dy * 5], [hit.x, hit.y]);
-    g.setLineDash([]);
-    g.strokeStyle = paper;
-    g.beginPath();
-    g.arc(hit.x, hit.y, R, 0, pi * 2);
-    g.stroke();
-    if (hit.hit) {
-      const b = hit.hit,
-        nx = (b.x - hit.x) / (2 * R),
-        ny = (b.y - hit.y) / (2 * R);
-      stroke(g, '#fff1bc', 1, [b.x + nx * R, b.y + ny * R], [b.x + nx * 32, b.y + ny * 32]);
+    if (hit) {
+      const ray = (path, color, dash, offset = 0) => {
+        if (!path || path.dist < 0.01) return;
+        const pts = path.points.map((p) => [...p]);
+        const len = Math.hypot(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]);
+        if (len > offset) {
+          pts[0][0] += ((pts[1][0] - pts[0][0]) * offset) / len;
+          pts[0][1] += ((pts[1][1] - pts[0][1]) * offset) / len;
+        }
+        g.setLineDash(dash);
+        stroke(g, color, 0.86, ...pts);
+        g.setLineDash([]);
+        for (const point of path.cushions) disc(g, ...point, 1.57, color);
+      };
+      ray(hit, '#fffdebe8', [2.5, 2], R);
+      ray(hit.rebound, '#83f4e6da', [4, 2], R);
+      ray(hit.object, gold, [], R);
+      if (hit.hit) {
+        g.strokeStyle = paper;
+        g.beginPath();
+        g.arc(hit.x, hit.y, R, 0, pi * 2);
+        g.stroke();
+      }
     }
     if (f.hand) {
       g.strokeStyle = '#fcda7c';
@@ -348,7 +382,8 @@ export default function make({ g, A }) {
     rect(g, 428, 164, 76, 10, '#040b11');
     rect(g, 429, 165, 74 * power, 8, power > 0.85 ? '#f96b47' : mint);
     button(427, 184, 77, 33, shot ? 'IN PLAY' : 'SHOOT', !shot);
-    mid(f.balls.filter((b) => b.on && b.k === 'red').length + ' REDS', 465, 233, paper);
+    mid(f.balls.filter((b) => b.on && b.k === 'red').length + ' REDS', 465, 225, paper);
+    mid(status(), 465, 239, count() ? gold : mint, 0.88);
     rect(g, 0, 255, 512, 33, ink);
     button(5, 260, 87, 23, 'ESC  LOUNGE');
     mid(
@@ -359,8 +394,8 @@ export default function make({ g, A }) {
           : touch
             ? 'TAP TO AIM     /     DRAG CUE TIP FOR SPIN'
             : locked
-              ? 'AIM LOCKED    /    Q OR RIGHT CLICK   UNLOCK'
-              : 'MOUSE AIM    Q / RMB LOCK    A / D TRIM    ARROWS SPIN',
+              ? 'A / D   FINE AIM     W / S   SPIN     Q / RMB   UNLOCK'
+              : 'MOUSE   AIM     Q / RMB   LOCK     WASD / ARROWS   SPIN',
       297,
       260,
       messageT > 0 ? gold : paper,
@@ -386,7 +421,18 @@ export default function make({ g, A }) {
     rect(g, 331, 29, 175, 216, '#0d1019ef');
     rect(g, 331, 29, 175, 2, brass);
     mid('THE PADDOCK', 418, 42, gold, 1.52);
-    mid('HOUSE SPECIALS', 418, 61, paper);
+    mid(
+      (s.frame.versus ? 'P' + (s.frame.player + 1) + '   ' : '') +
+        count() +
+        ' DRINK' +
+        (count() === 1 ? '' : 'S') +
+        '  /  ' +
+        status(),
+      418,
+      61,
+      paper,
+      0.87,
+    );
     drinks.forEach((d, i) => {
       const y = 76 + i * 43;
       rect(g, 338, y, 161, 39, i === selection ? '#3c3027' : '#151e26');
@@ -394,11 +440,26 @@ export default function make({ g, A }) {
       label(d.name, 346, y + 6, i === selection ? gold : paper, 1.08);
       label(d.note, 346, y + 23, '#d0c3b6', 0.83);
     });
-    const busy = s.order && s.service < 2.65;
-    button(339, 208, 159, 28, busy ? 'PREPARING...' : 'ENTER   ORDER', !busy);
+    const busy = s.order && s.service < readyAt;
+    const phase =
+      s.service > 3.45
+        ? 'SERVING...'
+        : selection === 0 && s.service < 1.3
+          ? 'SHAKING...'
+          : selection === 1 && s.service > 1.88
+            ? 'STIRRING...'
+            : 'POURING...';
+    const action = s.sip ? 'CHEERS!' : busy ? phase : s.order ? 'ENTER   DRINK' : 'ENTER   ORDER';
+    button(339, 208, 159, 28, action, !busy && !s.sip);
     rect(g, 0, 253, 512, 35, ink);
     button(5, 259, 88, 23, 'ESC  LOUNGE');
-    const msg = s.order && !busy ? rename(s.order.line) : 'W / S   CHOOSE A DRINK      ENTER   ORDER';
+    const msg = s.sip
+      ? status()
+      : busy
+        ? 'THE PADDOCK   /   ' + s.order.name
+        : s.order
+          ? rename(s.order.line)
+          : 'W / S   SELECT      ENTER   ORDER      DRINKS REDUCE SHOT GUIDES';
     const lines = wrap(msg, 390);
     lines.forEach((l, i) => mid(l, 299, lines.length > 1 ? 259 + i * 13 : 266, paper));
   }
@@ -414,6 +475,12 @@ export default function make({ g, A }) {
     },
     get cue() {
       return { aim, power, locked, tip: { ...tip }, moving: !!shot };
+    },
+    get drinks() {
+      return count();
+    },
+    get ready() {
+      return !!s.order && s.service >= readyAt && !s.sip;
     },
     get order() {
       return s.order?.name;
@@ -435,8 +502,12 @@ export default function make({ g, A }) {
       thud -= dt;
       messageT -= dt;
       if (s.order) {
-        if (s.service < 2.65 && s.service + dt >= 2.65) sound('ding');
+        if (s.service < readyAt && s.service + dt >= readyAt) sound('ding');
         s.service += dt;
+        if (s.sip) {
+          s.sip += dt;
+          if (s.sip >= sipTime) clearGlass();
+        }
       }
       for (const b of s.sinks) b.age += dt;
       s.sinks = s.sinks.filter((b) => b.age < 0.24);

@@ -1,12 +1,12 @@
+import { service as barService } from './paddock.js';
 import { canvas } from '../gfx.js';
-import { pi, sin, cos, hash, T, v, gem, cone, white, black, lerp, ease } from './holiday.js';
+import { pi, sin, cos, hash, T, v, gem, white, black, lerp, ease } from './holiday.js';
 import { X, Y, W, H, E, S, CX, CY, BAULK, D, R, colors, spots, pockets, cushions } from './billiards.js';
 
 const brass = '#c4944e',
   oak = '#5d231c',
   ebony = '#24171e',
-  ivory = '#fff1ca',
-  green = '#07554c';
+  ivory = '#fff1ca';
 export const tableX = 32,
   tableZ = 68,
   barX = -206,
@@ -182,7 +182,7 @@ function crest(g) {
   g.fillText('M O T O R   C L U B     /     M O N T E   C A R L O', 480, 120);
   for (const x of [83, 877]) for (let i = 0; i < 3; i++) g.fillRect(x - 35 + i * 9, 49 + i * 11, 70 - i * 18, 4);
 }
-function person(G, x, z, yaw, id, t, walk = 0, serve = 0) {
+function person(G, x, z, yaw, id, t, walk = 0, hands = null) {
   const skin = ['#e7b289', '#9c5c40', '#c88352', '#8f523d'][id],
     hair = ['#b4a49c', '#281925', '#36201b', '#141629'][id];
   const coat = ['#17202e', '#f8f1dd', '#354354', '#6e2230'][id];
@@ -192,15 +192,22 @@ function person(G, x, z, yaw, id, t, walk = 0, serve = 0) {
       G.link(v(11 * d, 68, 0), v(13 * d, 7, walk * d * 18), 17, '#14121f', 'cloth', 'block');
       G.soft(black, 13 * d, 6, 5 + walk * d * 18, 18, 11, 30);
     }
-    G.local(0, 68 + sin(t * 2 + id) * 0.9, 0, 0, 0, () => {
+    const waist = 68 + sin(t * 2 + id) * 0.9;
+    G.local(0, waist, 0, 0, 0, () => {
       G.box(coat, 0, 25, 0, 43, 55, 27);
       gem(G, coat, 0, 44, 0, 60, 40, 36);
       G.box(white, 0, 40, 15, 13, 29, 2);
       for (const d of [-1, 1]) {
         G.box(id === 1 ? ebony : coat, d * 10, 42, 16, 9, 36, 4, 0, 0, -d * 0.31);
         G.box(id === 1 ? '#6b1010' : brass, d * 4, 54, 18, 8, 6, 3, 0, 0, d * 0.2);
-        const elbow = v(d * 29, 26, walk * d * 10 + 5);
-        const hand = v(d * 26, 6 + serve * (d > 0 ? 49 : 20), walk * d * 19 + 9 + serve * 31);
+        const hand = hands ? hands[d].clone().sub(v(x, waist, z)) : v(d * 26, 6, walk * d * 19 + 9);
+        const elbow = hands
+          ? v(
+              d * (34 + Math.abs(hand.x) * 0.13),
+              Math.max(114 - waist, hand.y * 0.47 + 10),
+              Math.min(23, hand.z * 0.55),
+            )
+          : v(d * 29, 26, walk * d * 10 + 5);
         G.link(v(21 * d, 51, 0), elbow, 15, coat, 'facet');
         G.link(elbow, hand, 13, coat, 'facet');
         gem(G, skin, hand.x, hand.y, hand.z, 13, 15, 13);
@@ -271,7 +278,7 @@ export function lounge(view, surface) {
     }
   }
   function room(s, t) {
-    const { hero, order, service } = s;
+    const { hero } = s;
     G.box(ebony, -494, 162, 175, 16, 335, 1207);
     G.box(oak, 258, 42, -345, 1540, 84, 20);
     for (let x = -478; x <= 1030; x += 102) {
@@ -321,17 +328,8 @@ export function lounge(view, surface) {
         brassRod(x, 57, -112, 43, 3);
       }
       for (const x of [-155, 148]) drink(x, 104, -207, '#993926');
-      const pour = Math.max(0, Math.min(1, (service - 0.55) / 1.05));
-      const reach = order ? Math.min(1, service * 2.8, Math.max(0, (2.3 - service) * 2.4)) : 0;
-      person(G, 0, -262, 0, 1, t, 0, reach);
-      if (reach > 0) {
-        G.local(26, 120 + reach * 14, -218, 0, -reach * 1.02, () => {
-          G.part('rod', '#cdd4ce', 0, 15, 0, 16, 31, 16, 0, 0, 0, 'paint');
-          brassRod(0, 0, 0, 15, 3);
-        });
-        if (pour > 0 && pour < 1) G.link(v(26, 134, -218), v(26, 115 + pour * 12, -218), 1.8, order.color, 'glow');
-      }
-      if (order) drink(26 - 26 * ease(service - 1.65), 104, -218 + 45 * ease(service - 1.65), order.color, pour);
+      const hands = barService(G, s);
+      person(G, 0, -262, 0, 1, t, 0, hands);
     });
     for (const x of [125, 323, 563, 761]) {
       G.box('#40151e', x, 29, -233, 166, 53, 87);
@@ -352,16 +350,7 @@ export function lounge(view, surface) {
     person(G, 610, -109, -1.27, 2, t);
     person(G, 18, -136, 0.68, 2, t);
     person(G, 393, -110, -1.03, 3, t);
-    person(G, hero.x, hero.z, hero.yaw, 0, t, hero.walk);
-    // Overhead billiard light and brass suspension.
-    if (s.zoom < 0.36) {
-      G.local(0, 190 * ease(s.zoom / 0.36), 0, 0, 0, () => {
-        for (const x of [-99, 99]) brassRod(tableX + x, 272, tableZ, 3, 127);
-        G.box(green, tableX, 215, tableZ, 266, 18, 56);
-        G.box(brass, tableX, 206, tableZ, 273, 4, 62);
-        light('#fff6c2', tableX, 203, tableZ, 269, 4, 59);
-      });
-    }
+    if (s.area !== 'bar' || s.zoom < 0.82) person(G, hero.x, hero.z, hero.yaw, 0, t, hero.walk);
   }
   function table(s) {
     G.local(tableX, 0, tableZ, 0, 0, () => {

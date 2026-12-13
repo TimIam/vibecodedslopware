@@ -114,8 +114,8 @@ try {
       await button('m', 1);
       assert.ok(await page.evaluate(() => __pc.scene.scene.frame.versus));
       const start = await cue();
-      await button('ArrowRight', 16);
-      await button('ArrowDown', 12);
+      await button('d', 16);
+      await button('s', 12);
       const spin = await cue();
       assert.equal(spin.aim, start.aim);
       assert.ok(spin.tip.x > .3 && spin.tip.y > .2);
@@ -135,10 +135,21 @@ try {
       await page.mouse.click(box.x + 332 * box.width / 512, box.y + 98 * box.height / 288, {button:'right'});
       await hover(290, 195);
       assert.equal((await cue()).aim, upper.aim, 'right-click locks the direction');
+      await button('a', 1);
+      const delta = upper.aim - (await cue()).aim;
+      assert.ok(delta>0 && delta*Math.hypot(380,190)<.25, 'subpixel trim while locked');
+      assert.equal((await cue()).tip.x,0);
+      await button('d',1);
+      assert.equal((await cue()).aim,upper.aim);
       await button('q', 1);
       await hover(300, 203);
       assert.ok((await cue()).aim > 0.2);
+      const lower = await cue();
       await button('a', 2);
+      await button('w', 3);
+      assert.ok((await cue()).tip.x<0 && (await cue()).tip.y<0);
+      assert.equal((await cue()).aim,lower.aim);
+      await button('c', 1);
       const trim = (await cue()).aim;
       await page.keyboard.down('Space');
       await step(34);
@@ -174,11 +185,31 @@ try {
       await tap(390, 125);
       await step(180);
       assert.equal(await page.evaluate(() => __pc.scene.scene.order), 'The Chicane');
+      const drinks = () => page.evaluate(() => __pc.scene.scene.drinks);
+      await button('Enter',1);
+      assert.equal(await drinks(),0,'cannot drink while preparing');
+      await step(86);
+      assert.ok(await page.evaluate(()=>__pc.scene.scene.ready));
+      assert.equal(await drinks(),0,'ordering alone does not shorten the guide');
+      await tap(409,219);
+      await step(85);
+      assert.equal(await drinks(),1);
+      for(let i=2;i<=4;i++){
+        await button('ArrowDown',1);
+        await button('Enter',265);
+        assert.equal(await drinks(),i-1);
+        await button('Enter',82);
+        assert.equal(await drinks(),i);
+      }
       await tap(50, 274);
       await step(40);
       await button('t', 40);
       assert.equal(await area(), 'table');
       assert.equal(await page.evaluate(() => __pc.scene.scene.frame.shots), 1);
+      assert.equal(await drinks(),4);
+      await button('Space',10);
+      await step(640);
+      assert.equal(await drinks(),0,'the incoming player retains their own guide');
     } else if (id === 'hike') {
       const hike = () => page.evaluate(() => __pc.scene.scene.hiking);
       assert.equal((await hike()).zone, 0);

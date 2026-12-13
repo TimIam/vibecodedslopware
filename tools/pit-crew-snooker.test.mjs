@@ -3,6 +3,7 @@ import {
   ball,
   layout,
   guide,
+  diagonal,
   advance,
   strike,
   CX,
@@ -15,6 +16,29 @@ import {
   pockets,
 } from '../pit-crew-2027/js/minigames/billiards.js';
 import { frame } from '../pit-crew-2027/js/minigames/frame.js';
+
+const cue = ball('white', 89, 110),
+  red = ball('red', 145, 110);
+const centre = { x: 0, y: 0 };
+const guides = [0, 1, 2, 3, 4].map((n) => guide([cue, red], 0, centre, 1, n));
+assert.equal(guides[0].hit, red);
+assert.ok(Math.abs(guides[0].object.dist - diagonal) < 1e-6);
+assert.ok(guides[0].object.cushions.length);
+assert.ok(guides[0].rebound && !guides[1].rebound);
+assert.ok(guides[1].object.dist < diagonal && guides[1].object.dist > guides[2].object.dist);
+assert.ok(!guides[3].object && guides[3].dist > 0);
+assert.equal(guides[4].dist, 0);
+const banks = [0, 1, 2, 3, 4].map((n) => guide([cue], Math.PI / 2, centre, 1, n));
+assert.ok(Math.abs(banks[0].dist - diagonal) < 1e-6);
+assert.equal(banks[0].cushions.length, 2);
+assert.equal(banks[1].cushions.length, 0);
+assert.ok(Math.abs(banks[1].y - (S - R)) < 1e-6);
+const lengths = [0, 1, 2, 3, 4].map((n) => guide([cue], 0, centre, 1, n).dist);
+for (let i = 1; i < lengths.length; i++) assert.ok(lengths[i] < lengths[i - 1]);
+assert.ok(guide([ball('white', CX, CY)], Math.PI / 2).pot);
+const blocker = ball('blue', 190, 110);
+assert.equal(guide([cue, red, blocker], 0).object.hit, blocker);
+assert.deepEqual([cue, red], [ball('white', 89, 110), ball('red', 145, 110)], 'preview is non-destructive');
 
 // Compare launch speed and rolling distance independently against v13.
 const white = ball('white', 65, 112);
