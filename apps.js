@@ -1664,6 +1664,11 @@ window.SLOPWARE = {
      "n": 9,
      "date": "2026-12-13T09:16:25-07:00",
      "note": "slow fly fishing meters, animate the cast and redraw all five fish"
+    },
+    {
+     "n": 10,
+     "date": "2026-12-13T10:24:57-07:00",
+     "note": "open the neon pier arcade, zoom into live cabinets and aim the claw in 3D"
     }
    ]
   },
