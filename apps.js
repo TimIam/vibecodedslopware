@@ -1674,6 +1674,11 @@ window.SLOPWARE = {
      "n": 11,
      "date": "2026-12-13T10:44:39-07:00",
      "note": "restore the two-row arcade, Diet Apricot and character banter on the player side of the claw"
+    },
+    {
+     "n": 12,
+     "date": "2026-12-13T11:04:41-07:00",
+     "note": "explore the 3D lounge, order a drink and play snooker with spin"
     }
    ]
   },
