@@ -1654,6 +1654,11 @@ window.SLOPWARE = {
      "n": 7,
      "date": "2026-12-13T06:20:34-07:00",
      "note": "close and padlock the factory and pit garages"
+    },
+    {
+     "n": 8,
+     "date": "2026-12-13T08:13:23-07:00",
+     "note": "remove the padlock symbol from the garage shutters"
     }
    ]
   },
