@@ -1,0 +1,329 @@
+import {
+  T,
+  v,
+  pi,
+  white,
+  black,
+  gold,
+  gem,
+  cone,
+  reach,
+  sin,
+  cos,
+  stroke,
+  disc,
+  clamp,
+  hash,
+  ease,
+} from './holiday.js';
+import { text } from '../font.js';
+const orange = '#ff5c05',
+  teal = '#00c9bd',
+  ink = '#111831';
+let terrain;
+function coast({ islands, isR, edges }) {
+  const sea = new T.Group(),
+    pos = [],
+    colors = [];
+  function face(a, b, c, col) {
+    pos.push(...a, ...b, ...c);
+    const rgb = new T.Color(col).multiplyScalar(0.78 + 0.3 * hash(pos.length)).toArray();
+    colors.push(...rgb, ...rgb, ...rgb);
+  }
+  function strip(points) {
+    let prev;
+    for (const row of points) {
+      if (prev)
+        for (let i = 1; i < row.length; i++) {
+          const c = ['', '#ffe29e', '#86ae36', '#428742', '#644150'][i];
+          face(prev[i - 1], prev[i], row[i], c);
+          face(prev[i - 1], row[i], row[i - 1], c);
+        }
+      prev = row;
+    }
+  }
+  for (const s of islands) {
+    const rows = [];
+    for (let j = 0; j <= 64; j++) {
+      const a = (j * pi) / 32,
+        r = isR(s, a),
+        h = 30 + 23 * sin(3 * a) + 12 * cos(7 * a);
+      rows.push(
+        [1, 0.87, 0.68, 0.39, 0].map((k, i) => [
+          s.x + s.rx * k * r * cos(a),
+          [-0.23, 5, 15, 33 + 0.43 * h, 58][i],
+          s.y + s.ry * k * r * sin(a),
+        ]),
+      );
+    }
+    strip(rows);
+  }
+  edges.forEach((bank, i) => {
+    const rows = [];
+    for (let j = -10; j <= 190; j++) {
+      const d = j * 20,
+        b = bank(d);
+      rows.push(
+        [0, 27, 49, 88, 146].map((offset, k) => {
+          const side = b + offset * (i % 2 ? 1 : -1);
+          const y = [-0.27, 5, 9, 14 + hash(j) * 20, 41 + hash(j + 29) * 38][k];
+          return i < 2 ? [d, y, side] : [side, y, d];
+        }),
+      );
+    }
+    strip(rows);
+  });
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+  sea.add(new T.Mesh(geo, new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide })));
+  const mat = new T.ShaderMaterial({
+    uniforms: { clock: { value: 0 }, offset: { value: 0 } },
+    vertexShader: `
+   varying vec3 water;
+   void main(){water=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(water,1.);}`,
+    fragmentShader: `
+   uniform float clock,offset;
+   varying vec3 water;
+   float rand(vec2 p){return fract(sin(dot(p,vec2(34.247,111.57)))*1437.87);}
+   void main(){
+    vec2 p=water.xz;
+    float d=distance(p,cameraPosition.xz);
+    vec2 q=floor(p*vec2(.29,.71)+vec2(.51*sin(p.y+.8*clock),1.8*sin(.31*p.x+clock)));
+    q.y+=sin(clock*1.7+p.x*.29);
+    float a=rand(floor(q+sin(p)*.2));
+    float l=sin(q.y*1.9+.31*q.x+clock*3.)*.21+.3*sin(p.y*.49+clock+p.x*.08)+.42*a;
+    float horizon=smoothstep(55.,470.,d);
+    float stripe=abs(gl_FragCoord.x/896.+offset-1.013+.055*l);
+    float sun=1.-smoothstep(.01,.06+a*.135,stripe);
+    vec3 c=mix(vec3(.005,.24,.38),vec3(.02,.83,.77),clamp(l+.28,0.,1.));
+    c=mix(c,vec3(.21,.33,.64),horizon*.84);
+    c+=vec3(.58,.61,.7)*smoothstep(.71,.94,l);
+    c=mix(c,vec3(1.,.38+.57*a,.28),sun*clamp(l+.26+horizon*.42,0.,1.));
+    gl_FragColor=vec4(c,1.-smoothstep(550.,1080.,d));
+   }`,
+    transparent: true,
+    depthWrite: false,
+  });
+  const sheet = new T.Mesh(new T.PlaneGeometry(5600, 5600), mat);
+  sheet.position.set(1800, 0, 1400);
+  sheet.rotation.x = -pi / 2;
+  sheet.renderOrder = -1;
+  sea.add(sheet);
+  return { sea, mat };
+}
+function palm(G, x, y, z, h, k) {
+  const tip = v(x + h * 0.18 * sin(k), y + h, z + 5 * cos(k));
+  G.link(v(x, y, z), tip, 3.6, '#974633', 'facet');
+  for (let j = 0; j < 7; j++) {
+    const a = j * 0.9 + k;
+    const mid = tip.clone().add(v(9 * cos(a), 4, 9 * sin(a)));
+    const end = tip.clone().add(v(19 * cos(a), -4 + 4 * sin(j), 19 * sin(a)));
+    G.link(tip, mid, 5, j % 2 ? '#5fa025' : '#abca24', 'facet', 'shard', 5);
+    G.link(mid, end, 4, j % 2 ? '#237130' : '#418936', 'facet', 'shard', 6);
+  }
+}
+function rider(G, s, friend, t) {
+  const accent = friend ? orange : teal,
+    skin = friend ? '#efa166' : '#854126',
+    coat = friend ? '#fb2272' : orange;
+  const side = -s.vx * sin(s.a) + s.vy * cos(s.a);
+  const speed = clamp(Math.hypot(s.vx, s.vy) / 190);
+  const bank = Math.max(-0.55, Math.min(0.55, side * 0.007 - (s.lean || 0) * speed * 0.43));
+  G.local(s.x, s.z + 0.44 + 0.36 * sin(t * 4 + s.ph), s.y, -s.a, 0, () => {
+    // Run the hull along local X and bank the rider with the ski.
+    const parent = G.base;
+    G.base = parent.clone().multiply(new T.Matrix4().makeRotationX(bank));
+    G.local(0, 0, 0, 0, 0.084 * speed + 0.03 * sin(t * 7 + s.ph), () => {
+      gem(G, ink, -1, 1, 0, 39, 5.4, 15);
+      G.soft(white, -4, 1.56, 0, 27, 1.4, 14);
+      gem(G, accent, 0, 3.05, 0, 38, 5, 14.4);
+      G.soft(accent, -10, 3, 0, 15, 2, 12.5);
+      G.soft('#2c2140', -3, 5, 0, 17, 4.7, 7);
+      G.soft('#645374', -7, 6, 0, 8, 2.4, 6);
+      G.soft(accent, 9, 5, 0, 12, 7, 11, 0, 0, -0.1);
+      G.soft('#191334', 10, 8, 0, 7, 2.1, 8);
+      for (const q of [-1, 1]) {
+        G.box(gold, -14, 4.18, 2.63 * q, 2.8, 0.29, 6, 0, q * 0.63, 0, 'glow');
+        G.box(white, -10, 4.16, 4.83 * q, 8.8, 0.25, 1.16, 0, 0.17 * q);
+      }
+      G.link(v(8, 6, 0), v(6, 10, 0), 1.24, black);
+      G.link(v(6, 10, -5), v(6, 10, 5), 0.68, ink);
+      const lean = 0.31 + speed * 0.46,
+        body = -3.6 + 4.55 * lean,
+        head = body + 2.93 * lean;
+      gem(G, '#57208f', -3, 8.4, 0, 6, 4, 7.5);
+      for (const q of [-1, 1]) {
+        G.link(v(-3, 8, 2.3 * q), v(1, 6, 4.7 * q), 3.41, friend ? '#f3620e' : '#561390', 'facet');
+        G.link(v(1, 6, 4.7 * q), v(-4, 3.5, 5.3 * q), 2.12, skin);
+        reach(G, v(body + lean, 14, 3.3 * q), v(6, 10, 4.3 * q), v(-0.8, -0.32, q), 4.6, 1.6, ink, skin);
+      }
+      G.soft(coat, body, 12, 0, 5.05, 7.83, 8.1, 0, 0, -lean);
+      for (let i = 0; i < 2; i++)
+        G.soft(ink, body + lean * (i * 2 - 2), 10 + i * 2, 0, 5.24, 0.85, 8.24, 0, 0, -lean);
+      G.box(gold, body - 2.28, 13.5, 0, 0.36, 2.1, 1.12, 0, 0, -lean);
+      gem(G, skin, head, 16.5, 0, 4, 5, 4.36);
+      const hair = friend ? '#ffbf23' : '#1a1120';
+      gem(G, hair, head - 0.67, 17.74, 0, 5.1, 4.58, 5.27);
+      if (friend) G.link(v(head - 2, 18, 0), v(head - 7, 17 + sin(t * 12), 1.4), 2.3, hair, 'facet', 'gem');
+      else
+        for (let i = 0; i < 8; i++)
+          gem(G, hair, head + 1.85 * cos(i * 3), 18.56 + 0.68 * hash(i), 2 * sin(i * 3), 2, 2.63, 2);
+    });
+    G.base = parent;
+  });
+  // The spray follows ballistic arcs in the moving stern frame.
+  if (s.z < 1 && speed > 0.035)
+    G.local(s.x, 0, s.y, -s.a, 0, () => {
+      for (let k = 0; k < 96; k++) {
+        const a = (t * (1.63 + hash(k) * 0.76) + hash(k + 43)) % 1,
+          side = k % 2 ? 1 : -1;
+        const f = 0.91 + hash(k + 2) * 1.92;
+        G.part(
+          'shard',
+          k % 3 ? '#eeffff' : '#a7defc',
+          4 - a * 39,
+          0.6 + 4 * a * (1 - a) * speed * (1 + hash(k + 68) * 6),
+          side * (6 + a * (4 + 8 * hash(k - 2))),
+          f * 1.9,
+          f * speed,
+          f * 0.87,
+          0,
+          0.31 * side,
+          1 - a * 2,
+          'glow',
+        );
+      }
+    });
+}
+
+const haze = new T.Fog(0xeeb0a6, 410, 2350);
+export function bay(view, g, s) {
+  const { G, cam, scene } = view,
+    { p, f, t, day, buoys, sails, boats, spray, islands, edges } = s;
+  terrain ??= coast(s);
+  terrain.mat.uniforms.clock.value = t;
+  view.start(g, view.im, { fog: haze, warm: true });
+  // Distant backdrop pans more slowly than the islands and the moving water.
+  const offset = 0.1 + 0.098 * cos(p.a);
+  terrain.mat.uniforms.offset.value = offset;
+  g.drawImage(view.im, -512 * offset, -20, 512 * 1.2, 288 * 1.2);
+  scene.add(terrain.sea);
+  const speed = Math.hypot(p.vx, p.vy),
+    pace = clamp(speed / 210);
+  const ax = cos(p.a),
+    az = sin(p.a),
+    behind = 55 + 6 * pace;
+  cam.fov = 45 + 3 * pace;
+  cam.far = 1420;
+  cam.updateProjectionMatrix();
+  cam.position.set(p.x - ax * behind, 19.9 + p.z * 0.59 + 0.2 * sin(t * 3), p.y - az * behind);
+  cam.lookAt(p.x, cam.position.y - 6.3, p.y);
+  const near = (x, z, d = 790) => Math.hypot(x - p.x, z - p.y) < d && (x - p.x) * ax + (z - p.y) * az > -18;
+  for (const i of islands)
+    if (near(i.x, i.y, 780)) {
+      for (let j = 0; j < 7; j++) {
+        const a = j * 0.9 + i.i;
+        palm(G, i.x + cos(a) * i.rx * 0.67, 11, i.y + sin(a) * i.ry * 0.66, 26 + hash(j + i.i) * 39, a);
+      }
+    }
+  for (let i = 0; i < 4; i++)
+    for (let j = 0; j < 46; j++) {
+      const u = j * 80,
+        w = edges[i](u) + (i % 2 ? 34 : -34);
+      const x = i < 2 ? u : w,
+        z = i < 2 ? w : u;
+      if (near(x, z, 470)) palm(G, x, 4, z, 31 + hash(j) * 38, j);
+    }
+  G.box('#7f4227', 2320, 2, 2586, 20, 5, 220);
+  G.box('#a86845', 2320, 2, 2467, 56, 5, 26);
+  for (const b of buoys) {
+    const y = 1 + 0.74 * sin(t * 4 + b.ph);
+    G.local(b.x, y, b.y, 0, 0.109 * sin(t * 3 + b.ph), () => {
+      cone(G, '#fa1a27', 0, 6, 0, 14, 16, 14);
+      G.part('rod', white, 0, 2, 0, 11, 2.4, 11);
+      G.part('rod', white, 0, 7, 0, 6.5, 2, 6.5);
+      G.part('rod', ink, 0, 14, 0, 0.74, 9, 0.74);
+      G.box(b.c, 2, 17, 0, 4, 3, 1);
+    });
+  }
+  for (const b of sails) {
+    gem(G, white, b.x, 1, b.y, 44, 9, 17);
+    G.part('rod', ink, b.x, 26, b.y, 0.9, 52, 0.9);
+    cone(G, white, b.x + 6, 30, b.y, 24, 44, 2, -0.24);
+    G.box(b.k ? '#2544bc' : '#ea173a', b.x + 6, 24, b.y, 16, 6, 3, 0, 0, 0.15);
+  }
+  for (const b of boats)
+    G.local(b.x, 1, b.y, -b.a, 0, () => {
+      gem(G, white, 0, 0, 0, 51, 11, 21);
+      G.soft('#f53530', 0, 4, 0, 33, 3, 16);
+      G.soft('#1c254a', 2, 7, 0, 15, 8, 14);
+    });
+  for (const boat of [p, f, ...boats]) {
+    for (let i = 0; i < boat.wake.length; i += 2) {
+      const w = boat.wake[i];
+      if (!near(w.x, w.y, 360)) continue;
+      const spread = 5 + w.age * 16;
+      for (const side of [-1, 1]) {
+        G.part(
+          'shard',
+          w.age < 0.7 ? '#ffffff' : '#90dedc',
+          w.x + w.nx * spread * side,
+          0.32,
+          w.y + w.ny * spread * side,
+          4 + w.age * 2,
+          0.48,
+          9,
+          0,
+          Math.atan2(w.nx, w.ny),
+          0,
+          'glow',
+        );
+      }
+    }
+  }
+  for (const m of spray) G.part('shard', white, m.x, m.z, m.y, 1, 2, 1, 0, 0, m.t, 'glow');
+  rider(G, p, false, t);
+  rider(G, f, true, t);
+  view.end(g, cam);
+  scene.remove(terrain.sea);
+  g.save();
+  g.fillStyle = 'rgba(30,13,72,' + 0.67 * ease((day - 0.42) / 0.58) + ')';
+  g.fillRect(0, 0, 512, 288);
+  // Plan view of hazards and companion, with north always up.
+  g.translate(49, 242);
+  disc(g, 0, 0, 34, '#e1f4f8');
+  disc(g, 0, 0, 33, '#052539ca');
+  g.save();
+  g.beginPath();
+  g.arc(0, 0, 32, 0, pi * 2);
+  g.clip();
+  for (const i of islands) disc(g, (i.x - p.x) * 0.047, (i.y - p.y) * 0.047, i.rx * 0.047, '#a3bf56', i.ry / i.rx);
+  for (const b of buoys) disc(g, (b.x - p.x) * 0.047, (b.y - p.y) * 0.047, 0.86, '#ffa25b');
+  for (let i = 0; i < 4; i++) {
+    const line = [];
+    for (let j = -700; j <= 700; j += 30) {
+      const u = (i < 2 ? p.x : p.y) + j,
+        d = edges[i](u) - (i < 2 ? p.y : p.x);
+      line.push(i < 2 ? [j * 0.047, d * 0.047] : [d * 0.047, j * 0.047]);
+    }
+    stroke(g, '#ffe6b3', 1.64, ...line);
+  }
+  for (const b of [...sails, ...boats]) disc(g, (b.x - p.x) * 0.047, (b.y - p.y) * 0.047, 1.8, white);
+  const fd = Math.max(1, Math.hypot(f.x - p.x, f.y - p.y) / 625);
+  disc(g, ((f.x - p.x) * 0.047) / fd, ((f.y - p.y) * 0.047) / fd, 2.89, orange);
+  g.rotate(p.a);
+  stroke(g, '#42ffeb', 2, [-3, -3], [4, 0], [-3, 3]);
+  g.restore();
+  g.translate(418, 0);
+  disc(g, 0, 0, 36, black);
+  disc(g, 0, 0, 34, '#c7cde3');
+  disc(g, 0, 0, 32, '#081027');
+  const point = (n, d) => [cos(pi * (0.78 + 1.44 * n)) * d, sin(pi * (0.78 + 1.44 * n)) * d];
+  for (let i = 0; i <= 24; i++)
+    stroke(g, i > 19 ? orange : white, i % 4 ? 0.89 : 2, point(i / 24, 30), point(i / 24, i % 4 ? 27 : 23));
+  stroke(g, '#ff5723', 2, [0, 0], point(pace, 25));
+  disc(g, 0, 0, 3.4, gold);
+  text(g, Math.round(speed * 0.53) + ' KM/H', 0, 12, white, { align: 'center', italic: true });
+  g.restore();
+}

@@ -1689,6 +1689,11 @@ window.SLOPWARE = {
      "n": 14,
      "date": "2026-12-13T14:26:31-07:00",
      "note": "mouse aim, stronger breaks and longer rolls in snooker"
+    },
+    {
+     "n": 15,
+     "date": "2026-12-13T16:16:12-07:00",
+     "note": "ride a larger lagoon with new boats, a wraparound sunset and an evasive companion"
     }
    ]
   },
