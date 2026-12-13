@@ -1,5 +1,7 @@
-import {locationArt} from './holiday.js';
+import { locationArt, ease } from './holiday.js';
 import {river} from './river.js';
+import { fish, rise, hookedFish } from './fish.js';
+import { line } from './fly.js';
 // Fly fishing on a mountain river. Three presses cast (start, power, accuracy) like a golf swing;
 // a fly landing near a rise gets a take, then a strike and a short tussle on the same bar.
 // Fish rise along the foam seam, so power says how far along it and accuracy says how far off it.
@@ -8,6 +10,7 @@ import { text, wrap, measure } from '../font.js';
 import { PEOPLE, TEAMS } from '../data.js';
 import { rename } from '../banter.js';
 
+const METER_SPEED = 0.5;
 const INK = '#05060a';
 const AX = 88, AY = 222;                   // the angler's waterline
 const TOP = 138, XN = 150, XF = 476;       // top of the river; nearest and farthest cast
@@ -147,27 +150,7 @@ function drawFish(g, x, y, L, sp) {
     for (let i = 0; i < 4; i++) rect(g, x - 4, y - 12 + i * 5, 8, 1, '#d8c8a0');
     return;
   }
-  const h = Math.max(3, L * 0.135);
-  poly(g, [[x + L * 0.4, y], [x + L * 0.57, y - h * 1.15], [x + L * 0.53, y], [x + L * 0.57, y + h * 1.15]], INK);
-  poly(g, [[x + L * 0.41, y], [x + L * 0.55, y - h * 0.95], [x + L * 0.51, y], [x + L * 0.55, y + h * 0.95]], shade(sp.back, 0.12));
-  const dx = -L * 0.02, dh = sp.sail ? h * 2 : h * 1.45;
-  poly(g, [[x + dx - L * 0.1, y - h + 1], [x + dx - L * 0.06, y - dh], [x + dx + L * (sp.sail ? 0.2 : 0.08), y - h + 1]], sp.sail ? '#6a3a62' : shade(sp.back, -0.2));
-  ellipse(g, x, y, L / 2 + 1, h + 1, INK);
-  ellipse(g, x, y, L / 2, h, sp.back);
-  ellipse(g, x, y + h * 0.22, L / 2 - 1, h * 0.72, sp.side);
-  ellipse(g, x, y + h * 0.62, L / 2 - L * 0.06, h * 0.36, sp.belly);
-  if (sp.band) rect(g, x - L * 0.34, y - 1, L * 0.7, Math.max(2, h * 0.3), sp.band);
-  const r = rng(L * 10 | 0);
-  for (let i = 0; i < L * 0.32; i++) {
-    const px = x - L * 0.3 + r() * L * 0.68, py = y - h * 0.7 + r() * h * 0.95;
-    if (Math.abs(px - x) / (L / 2) > 0.92) continue;
-    rect(g, px, py, L > 120 ? 2 : 1, L > 120 ? 2 : 1, sp.spot);
-  }
-  ellipse(g, x - L * 0.42, y - 1, h * 0.55, h * 0.62, shade(sp.back, 0.08));
-  if (sp.slash) rect(g, x - L * 0.42, y + h * 0.45, L * 0.09, 2, '#d8321e');
-  rect(g, x - L * 0.47, y + h * 0.15, L * 0.08, 1, INK);
-  rect(g, x - L * 0.42, y - h * 0.32, 3, 3, '#f4f0d8'); rect(g, x - L * 0.42 + 1, y - h * 0.32 + 1, 2, 2, INK);
-  poly(g, [[x - L * 0.2, y + h * 0.6], [x - L * 0.12, y + h * 1.2], [x - L * 0.08, y + h * 0.6]], shade(sp.belly, -0.2));
+  fish(g, sp, x, y, L);
 }
 
 function ring(g, x, y, r, c) {
@@ -188,6 +171,7 @@ export default function make(ctx) {
   const { g, W, H, A } = ctx;
   const view=locationArt('river');
   const me = PEOPLE.mags; // the Crew Chief's river
+  let meterClock = 0;
   let art = null, phase = 'ready', pt = 0, clock = 0;
   let u = 0, pow = 0, acc = 0, lx = 0, ly = 0, fx = 0, fy = 0, flightDur = 1, rodA = 0.7, snag = false;
   let take = null, takeAt = 0, nearMiss = false, spawnIn = 0.3, hook = null, hx = 0, hy = 0;
@@ -211,7 +195,7 @@ export default function make(ctx) {
       const pool = SPECIES.filter(s => !s.far || big > 0.45);
       let w = pool.reduce((a, s) => a + s.w, 0) * Math.random(), sp = pool[0];
       for (const s of pool) { w -= s.w; if (w <= 0) { sp = s; break; } }
-      rises.push({ x, y, age: 0, life: 8 + Math.random() * 7, next: 0, rings: [], nose: 0, big, sp });
+      rises.push({ x, y, age: 0, life: 8 + Math.random() * 7, next: 0, rings: [], big, sp });
       return;
     }
   }
@@ -262,7 +246,10 @@ export default function make(ctx) {
       for (let i = 0; i < 14; i++) flies.push({ x: 170 + Math.random() * 320, y: 150 + Math.random() * 60, p: Math.random() * 6.28 });
     },
     update(dt, io) {
-      clock += dt; pt += dt; msgT -= dt;
+      // All bar mechanics share this clock, including inertia, target
+      // changes and timeouts. The river, flight and input run in real time.
+      const step = dt * METER_SPEED;
+      clock += dt; meterClock += step; pt += phase === 'strike' ? step : dt; msgT -= dt;
       const press = io.pressed('Space') || io.mouse.clicked;
       const hold = io.held('Space') || io.mouse.down;
       // the river
@@ -274,26 +261,30 @@ export default function make(ctx) {
       if (spawnIn <= 0 && rises.length < 3) { spawnRise(); spawnIn = 1.2 + Math.random() * 2.6; }
       for (let i = rises.length - 1; i >= 0; i--) {
         const q = rises[i];
-        q.age += dt; q.next -= dt; q.nose -= dt;
-        if (q.next <= 0 && q.age < q.life - 1) { q.rings.push(0); q.next = 0.9 + Math.random() * 0.8; q.nose = 0.28; splash(q.x, q.y, 2 + q.big * 3 | 0, 18); }
+        q.age += dt; q.next -= dt;
+        if (q.next <= 0 && q.age < q.life - 1) { q.rings.push(0); q.next = 0.9 + Math.random() * 0.8; splash(q.x, q.y, 2 + q.big * 3 | 0, 18); }
         q.rings = q.rings.map(a => a + dt).filter(a => a < 1.5);
         if (q.age > q.life && q !== take) rises.splice(i, 1);
       }
-      // the rod follows the cast
-      let want = 0.72;
-      if (phase === 'power') want = lerp(0.4, -0.95, u);
-      if (phase === 'accuracy') want = lerp(0.72, -0.95, clamp(u, 0, 1));
-      if (phase === 'strike' || phase === 'fight') want = -0.12;
-      rodA += (want - rodA) * Math.min(1, dt * 14);
-      const [tx, ty] = tipOf(rodA);
+      // Lift into the backcast, pause, then make the forward stroke on release.
+      let want = .7;
+      if (phase === 'power') want = lerp(.7,-.49,ease(u * 2.3));
+      if (phase === 'accuracy') want = -.49;
+      if (phase === 'flight' || phase === 'drift') {
+        const reach = ease((lx - 150) / 170);
+        const stop = .2 + reach*.52;
+        want = phase === 'drift' ? stop+.55 : lerp(-.49,stop,ease(pt/flightDur*4.6)) + .55*ease((pt/flightDur-.65)/.35);
+      }
+      if (phase === 'strike' || phase === 'fight') want = .26;
+      rodA += (want - rodA) * Math.min(1, dt * (phase === 'flight' ? 34 : 14));
 
       if (phase === 'ready') {
         if (press) { u = 0; A.sfx('select'); set('power'); }
       } else if (phase === 'power') {
-        u += dt / 1.55;
+        u += step / 1.55;
         if (press || u >= 1) { pow = clamp(u, 0.04, 1); u = pow; A.sfx('tick', pow); set('accuracy'); }
       } else if (phase === 'accuracy') {
-        u -= dt / 0.9;
+        u -= step / 0.9;
         const over = u <= UMIN;
         if (press || over) {
           acc = over ? -0.62 : u;
@@ -304,7 +295,7 @@ export default function make(ctx) {
           if (e < 0.04) { A.sfx('perfect'); say('PERFECT CAST', '#7dff9a', 1.3); }
           else if (e < 0.14) A.sfx('good');
           else { A.sfx('clunk'); say(over ? 'LATE. VERY LATE.' : acc > 0 ? 'SLICED IT LONG' : 'HOOKED IT SHORT', '#ffb060', 1.4); }
-          A.sfx('whoosh'); fx = tx; fy = ty; flightDur = 0.55 + pow * 0.5; set('flight');
+          A.sfx('whoosh'); flightDur = 0.75 + pow * 0.5; set('flight');
         }
       } else if (phase === 'flight') {
         if (pt >= flightDur) landFly();
@@ -314,31 +305,30 @@ export default function make(ctx) {
         else if (press) { A.sfx('move'); set('retrieve'); }
         else if (pt > 2.6) { if (!take) say(pick(nearMiss ? NOPE_NEAR : NOPE_FAR), '#d8e8f0'); set('retrieve'); }
       } else if (phase === 'retrieve') {
-        if (pt > 0) { const f = Math.min(1, dt * 14); fx += (tx - fx) * f; fy += (ty - fy) * f; }
-        if (pt > 0.45) set('ready');
+        if (pt >= .49) set('ready');
       } else if (phase === 'strike') {
-        mk += mv * dt;
+        mk += mv * step;
         if (mk > 1) { mk = 2 - mk; mv = -mv; } if (mk < 0) { mk = -mk; mv = -mv; }
-        zone = clamp(zone + Math.sin(clock * 3.1) * dt * 0.5, 0.14, 0.86);
+        zone = clamp(zone + Math.sin(meterClock * 3.1) * step * 0.5, 0.14, 0.86);
         if (press) {
           const solid = Math.abs(mk - zone) <= 0.13;
           A.sfx(solid ? 'perfect' : 'thud'); splash(fx, fy, 10, 50); startFight(solid);
         } else if (pt > 2.4) { A.sfx('miss'); say(pick(SPAT), '#ffb060'); hook = null; set('retrieve'); }
       } else if (phase === 'fight') {
-        mv += (hold ? 3.3 : -2.7) * dt;
-        mv *= Math.pow(0.12, dt);
-        mk += mv * dt;
+        mv += (hold ? 3.3 : -2.7) * step;
+        mv *= Math.pow(0.12, step);
+        mk += mv * step;
         if (mk < 0) { mk = 0; mv = Math.max(0, -mv * 0.3); }
         if (mk > 1) { mk = 1; mv = Math.min(0, -mv * 0.3); }
-        zoneIn -= dt;
+        zoneIn -= step;
         if (zoneIn <= 0) { zoneTo = 0.12 + Math.random() * 0.76; zoneIn = 0.6 + Math.random() * 1.1 - hook.frac * 0.2; if (Math.random() < 0.25 + hook.frac * 0.3) splash(fx, fy, 12, 55); }
-        zone += clamp(zoneTo - zone, -dt * (0.42 + hook.frac * 0.3), dt * (0.42 + hook.frac * 0.3));
+        zone += clamp(zoneTo - zone, -step * (0.42 + hook.frac * 0.3), step * (0.42 + hook.frac * 0.3));
         const inZone = Math.abs(mk - zone) <= zoneW / 2;
         if (inZone) {
-          landed += dt / dur; holdLeft = Math.min(1, holdLeft + dt * 0.1);
-          tickIn -= dt;
+          landed += step / dur; holdLeft = Math.min(1, holdLeft + step * 0.1);
+          tickIn -= step;
           if (tickIn <= 0) { A.sfx('tick', landed); tickIn = 0.3; }
-        } else { holdLeft -= dt / 2.1; landed = Math.max(0, landed - dt * 0.04); }
+        } else { holdLeft -= step / 2.1; landed = Math.max(0, landed - step * 0.04); }
         const t = Math.min(0.85, landed);
         fx = lerp(hx, AX + 48, t) + (zone - 0.5) * 56 * (1 - t * 0.6);
         fy = Math.max(TOP + 8, lerp(hy, AY + 3, t) + Math.sin(clock * 5) * 3 * (1 - t));
@@ -346,15 +336,18 @@ export default function make(ctx) {
         if (landed >= 1) land();
         else if (holdLeft <= 0) { A.sfx('miss'); say(pick(LOST), '#ffb060', 3); splash(fx, fy, 14, 40); hook = null; set('retrieve'); }
       } else if (phase === 'caught') {
-        fx = tx; fy = ty;
         if ((press && pt > 0.5) || pt > 14) { card = null; hook = null; A.sfx('select'); set('ready'); }
       }
     },
     draw() {
       const T = clock; // our own clock: the host calls draw without a time
       if (!art) return;
+      const spray = () => {
+        for (const p of fx2) rect(g, p.x, p.y, 1, 1, p.t > 0.25 ? '#ffffff' : '#c8ecf0');
+      };
+      const state = {t:T, spray, phase, rises, rodA, fx, fy, pt, lx, ly, flightDur, hook, snag};
       if(view?.ready){
-        river(view,g,{t:T,phase,rises,rodA,fx,fy,pt,pow,lx,ly,flightDur,hook});
+        river(view,g,state);
       }else{
       g.drawImage(art.sky, 0, 0);
       for (const c of clouds) g.drawImage(art.clouds[c.i], Math.round(c.x), c.y);
@@ -367,26 +360,16 @@ export default function make(ctx) {
       // the rises
       for (const q of rises) {
         for (const a of q.rings) ring(g, q.x, q.y, 3 + a * (7 + q.big * 8), a < 0.7 ? '#f4fffa' : '#a8dcd8');
-        if (q.nose > 0) { rect(g, q.x - 2, q.y - 3, 4, 3, shade(q.sp.back, -0.15)); rect(g, q.x + 2, q.y - 2, 2, 1, q.sp.side); }
+        rise(g, q);
       }
       for (const m of flies) { const x = m.x + Math.sin(T * 0.8 + m.p) * 16, y = m.y + Math.sin(T * 2.1 + m.p) * 6; rect(g, x, y, 1, 1, '#fff6cc'); }
+      spray();
       // rod and line
       const [tx, ty] = tipOf(rodA), hx0 = AX + 11, hy0 = AY - 22, flex = phase === 'fight' ? 7 : 0;
       const tip = [tx + flex * 1.4, ty + flex];
-      const line = '#f6f2d8';
-      if (phase === 'ready' || phase === 'caught') { const sway = Math.sin(T * 1.5) * 3; curve(g, tip[0], tip[1], tip[0] + 2, tip[1] + 22, tip[0] + 8 + sway, tip[1] + 30, line); rect(g, tip[0] + 8 + sway, tip[1] + 30, 2, 2, '#ff5a2a'); }
-      else if (phase === 'power' || phase === 'accuracy') { const back = 44 * clamp(u, 0, 1) + 8; curve(g, tip[0], tip[1], tip[0] - back * 0.4, tip[1] - 18, tip[0] - back, tip[1] + 6, line); }
-      else if (phase === 'flight') {
-        const f = pt / flightDur, x = lerp(tip[0], lx, f), y = lerp(tip[1], ly, f) - Math.sin(f * 3.14) * (22 + pow * 26);
-        curve(g, tip[0], tip[1], lerp(tip[0], x, 0.45), Math.min(tip[1], y) - 12, x, y, line);
-        rect(g, x - 1, y - 1, 2, 2, '#ff5a2a');
-      } else if (phase === 'fight' || phase === 'strike') { const j = Math.sin(T * 60) * (phase === 'fight' ? 0.7 : 0); curve(g, tip[0], tip[1], (tip[0] + fx) / 2, (tip[1] + fy) / 2 + 1 + j, fx, fy, line); }
-      else { curve(g, tip[0], tip[1], (tip[0] + fx) / 2, Math.max(tip[1], fy) + 6, fx, fy, line); rect(g, fx - 1, fy - 1, 3, 2, '#ff5a2a'); }
-      if (phase === 'fight') {
-        const sp = hook.sp, s = 0.5 + Math.sin(T * 9) * 0.5;
-        if (!sp.junk) { rect(g, fx - 5, fy - 2, 10, 3, shade(sp.back, -0.1)); rect(g, fx + 5, fy - 3 - s * 2, 3, 4, sp.side); }
-        ring(g, fx, fy + 1, 5 + s * 3, '#f4fffa');
-      }
+      hookedFish(g,state);
+      line(g,tip[0],tip[1],state);
+      if (phase === 'fight') ring(g, fx, fy + 1, 7 + Math.sin(T * 9) * 2, '#f4fffa');
       if (phase === 'drift' && take && pt > takeAt - 0.25) ring(g, fx, fy, 4 + (pt % 0.3) * 20, '#ffffff');
       if (phase === 'strike') { const b = (T * 6 % 1) < 0.5; ring(g, fx, fy, 6, '#ffffff'); if (b) text(g, '!', fx - 1, fy - 22, '#ffd23a', { scale: 2, outline: INK }); }
       curve(g, hx0, hy0, hx0 + Math.sin(rodA) * 30, hy0 - Math.cos(rodA) * 30 + flex * 0.2, tip[0], tip[1], '#3a2412', 2);
@@ -413,26 +396,16 @@ export default function make(ctx) {
       }
 
       if(view?.ready&&phase==='strike')text(g,'!',fx,fy-24,'#ffd23a',{scale:2,outline:INK});
-      for (const p of fx2) rect(g, p.x, p.y, 1, 1, p.t > 0.25 ? '#ffffff' : '#c8ecf0');
       // the scoreboard
       const name = rename(me.name);
       const sc = log.n ? `${name}   CAUGHT ${log.n}   BEST ${log.best.toFixed(1)} IN ${log.bestName}` : `${name}   NOTHING YET`;
       panel(g, 4, 4, Math.min(386, measure(sc) + 14), 15);
       text(g, sc, 11, 8, '#ffe9a8');
-      if (msgT > 0) text(g, msg, 256, 236, msgC, { align: 'center', outline: INK });
-      if (phase !== 'caught') this.drawBar(T);
+      if (msgT > 0 && phase !== 'caught') text(g, msg, 256, 236, msgC, { align: 'center', outline: INK });
+      if (phase !== 'caught') this.drawBar(meterClock);
       if (phase === 'caught' && card) this.drawCard(T);
     },
     drawBar(T) {
-      if(view?.ready){
-        const angle=a=>Math.PI*(1.22+.56*clamp(a,0,1));
-        const arc=(a,b,w,c)=>{g.beginPath();g.arc(59,305,65,angle(a),angle(b));g.strokeStyle=c;g.lineWidth=w;g.stroke()};
-        g.save();arc(0,1,15,INK);arc(0,1,12,'#ece7d0');
-        for(let i=0;i<16;i++)arc(i/16,(i+.91)/16,9,['#285fff','#11bbcb','#4cde3b','#e9de13','#fc6512','#ec2122'][Math.floor(i/16*6)]);
-        let p=phase==='ready'?.62:phase==='strike'||phase==='fight'?mk:phase==='power'||phase==='accuracy'?u:pow;
-        const d=angle(p);
-        g.translate(59,305);g.rotate(d);g.beginPath();g.moveTo(60,0);g.lineTo(80,-6);g.lineTo(80,6);g.closePath();g.lineWidth=2;g.strokeStyle=INK;g.stroke();g.fillStyle='#ffef1a';g.fill();g.restore()
-      }
       panel(g, 118, 249, 276, 36);
       const label = (s, h, c = '#ffffff') => { text(g, s, BX, 253, c); text(g, h, BX + BW, 253, '#9aa8c8', { align: 'right' }); };
       rect(g, BX, BY, BW, BH, INK);
@@ -465,16 +438,26 @@ export default function make(ctx) {
       text(g, 'ORANGE TICKS ARE FISH', 256, 274, '#9aa8c8', { align: 'center' });
     },
     drawCard(T) {
-      const c = card, x = 112, y = 48, w = 288, h = 144;
+      const c = card, x = 112, y = 43, w = 288, h = 188;
       panel(g, x, y, w, h, { fill: '#1a2238' });
       g.drawImage(portrait(me), x + 12, y + 12, 32, 32);
       text(g, c.name, x + 54, y + 13, '#ffd23a', { scale: 2 });
       text(g, c.sp.junk ? 'NOT, STRICTLY, A FISH' : `${c.size.toFixed(1)} INCHES`, x + 54, y + 33, '#ffffff');
       if (c.isBest && (T * 4 % 1) < 0.65) text(g, 'NEW BEST', x + w - 12, y + 33, '#7dff9a', { align: 'right' });
-      drawFish(g, x + w / 2, y + 80, c.sp.junk ? 0 : clamp(c.size * 8.5, 60, 236), c.sp);
+      const well = g.createLinearGradient(0,y+49,0,y+147);
+      well.addColorStop(0,'#112039');well.addColorStop(.6,'#275164');well.addColorStop(1,'#0d2539');
+      rect(g,x+8,y+49,w-16,98,well);
+      const length = c.size * 10.4;
+      if (!c.sp.junk) {
+        // One-inch scale under the catch, using the same pixels/inch as the fish.
+        const origin=x+w/2-length/2;
+        for (let i=0; i<c.size; i++) rect(g,origin+i*10.4,y+145,i%5?1:2,i%5?-3:-6,'#91b5be');
+        rect(g,origin+length,y+145,2,-7,'#ffd23a');
+      }
+      drawFish(g, x + w / 2, y + 98, length, c.sp);
       const lines = wrap(c.cap, w - 28);
-      lines.slice(0, 2).forEach((s, i) => text(g, s, x + w / 2, y + 112 + i * 10, '#e8ecf8', { align: 'center' }));
-      if ((T * 2 % 1) < 0.7) text(g, 'SPACE OR CLICK', x + w / 2, y + 133, '#9aa8c8', { align: 'center' });
+      lines.slice(0, 2).forEach((s, i) => text(g, s, x + w / 2, y + 154 + i * 10, '#e8ecf8', { align: 'center' }));
+      if ((T * 2 % 1) < 0.7) text(g, 'SPACE OR CLICK', x + w / 2, y + 175, '#9aa8c8', { align: 'center' });
     },
     leave() {},
   };

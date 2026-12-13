@@ -31,8 +31,22 @@ try {
     }, id);
     await step(35);
     if (id === 'river') {
-      await button('Space', 64);
-      await button('Space', 38);
+      // Halfway out after 93 ticks, halfway back after another 27.
+      // Read the yellow pointer in logical pixels, independent of display scale.
+      const pointer = () => page.locator('#game').evaluate((canvas) => {
+        const { width, height } = canvas;
+        const pixels = canvas.getContext('2d').getImageData(0, Math.floor(262.5*height/288), width, 1).data;
+        for (let x = Math.floor(width/4); x < width*3/4; x++) {
+          const [r,g,b] = pixels.subarray(4*x, 4*x+3);
+          if (r > 210 && g > 175 && b < 175) return x*512/width;
+        }
+        return -1;
+      });
+      await button('Space', 93);
+      assert.ok(Math.abs(await pointer() - 270) < 3, 'half-speed power');
+      await button('Space', 27);
+      assert.ok(Math.abs(await pointer() - 214) < 3, 'half-speed accuracy');
+      await step(26);
       await button('Space', 19);
       await step(95);
     } else if (id === 'arcade') {
