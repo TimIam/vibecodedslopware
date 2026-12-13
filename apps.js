@@ -1644,6 +1644,11 @@ window.SLOPWARE = {
      "n": 5,
      "date": "2026-12-11T19:03:28-07:00",
      "note": "plant crew footsteps, stage tyre collection and stand-down, show three broken wings, wire radio portraits and realign pit roads"
+    },
+    {
+     "n": 6,
+     "date": "2026-12-13T05:32:50-07:00",
+     "note": "watch the full circuit and approaching rain, call tyres early, and celebrate with the team in the trophy room"
     }
    ]
   },
