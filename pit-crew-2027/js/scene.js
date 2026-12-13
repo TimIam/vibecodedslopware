@@ -1,6 +1,7 @@
 // The pit-lane set, baked per track: scenery, grandstand, main straight, pit wall, lane, boxes, garages.
 import { canvas, rect, ellipse, poly, ditherRect, dith, shade, mix, outline, W } from './gfx.js';
 import { PIT_IN, PIT_OUT, IN_T, OUT_T } from './race.js';
+import { shutter } from './shutter.js';
 import { TEAMS } from './data.js';
 import { text } from './font.js';
 
@@ -204,17 +205,7 @@ export function bake(track) {
     rect(g, x0 + 4, Y.panel - 12, 120, 10, team.c1);
     rect(g, x0 + 4, Y.panel - 12, 120, 2, team.c2);
     text(g, team.short, bx, Y.panel - 9, team.c3 === '#5c636e' ? '#1a1c22' : '#ffffff', { align: 'center' });
-    // tyre stacks
-    for (let s = 0; s < 3; s++) for (let k = 0; k < 3; k++) {
-      const tx = x0 + 6 + s * 12, ty = gy + 6 + k * 7;
-      rect(g, tx, ty, 10, 6, '#0a0a10'); rect(g, tx + 1, ty + 1, 8, 4, '#1c1c22');
-      rect(g, tx + 2, ty + 1, 6, 1, ['#e8342c', '#f2c218', '#f4f4f0'][s]);
-    }
-    // tool chests
-    rect(g, x0 + 92, gy + 6, 30, 18, '#0a0a10'); rect(g, x0 + 93, gy + 7, 28, 16, '#c8302a');
-    for (let k = 0; k < 4; k++) rect(g, x0 + 94, gy + 9 + k * 4, 26, 1, '#7a1a16');
-    // fuel rig
-    rect(g, x0 + 56, gy + 4, 16, 20, '#0a0a10'); rect(g, x0 + 57, gy + 5, 14, 18, '#d8a020'); rect(g, x0 + 59, gy + 8, 10, 3, '#222');
+    for (const offset of [2, 64]) shutter(g, x0 + offset, gy + 3, 62, 28, team.c1);
     // side walls between garages
     rect(g, x0 - 1, gy, 2, Y.panel - gy, '#4a4e58'); rect(g, x0 + 127, gy, 2, Y.panel - gy, '#4a4e58');
   }

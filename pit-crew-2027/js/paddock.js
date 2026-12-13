@@ -1,6 +1,7 @@
 import { T, canvas, tex, v, pi, white, black, steel, gold } from './stage.js';
 
 import { buildCircuit } from './circuit.js';
+import { shutter } from './shutter.js';
 import { TEAMS } from './data.js';
 
 function noise(seed = 27) {
@@ -150,6 +151,18 @@ export function paddock(scene, renderer) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFShadowMap;
   scene.add(sun, fill);
+  // Both camera angles share one material and one instanced row of shutters.
+  const door = canvas(320, 192);
+  shutter(door, 0, 0, 320, 192, '#213960');
+  const bays = new T.InstancedMesh(new T.PlaneGeometry(), new T.MeshLambertMaterial({ map: tex(door) }), 11);
+  bays.receiveShadow = true;
+  bays.frustumCulled = false;
+  scene.add(bays);
+  const transform = new T.Matrix4();
+  function closeBay(x, z, w, h) {
+    transform.makeScale(-w, h, -1).setPosition(x, h / 2, z);
+    bays.setMatrixAt(bays.count++, transform);
+  }
   let course, active;
   sky.scale.set(5.8, 2.5, 1);
   sky.position.set(0, 31, -154);
@@ -213,6 +226,7 @@ export function paddock(scene, renderer) {
       G.box(steel, x, 1.47, -7.45, 0.046, 1.36, 0.049);
     }
     for (let j = 0; j < 4; j++) G.box(steel, 0, 1.09 + j * 0.32, -7.45, 37, 0.015, 0.02);
+    bays.count = 0;
     // The reverse camera looks into the row of pit garages.
     if (cinematic === 'garage') {
       G.box('#373d4b', 0, -0.127, 9, 80, 0.22, 15);
@@ -226,29 +240,11 @@ export function paddock(scene, renderer) {
         G.box('#203470', x, 3.44, 4.62, 5.62, 0.83, 0.18);
         G.text(j === 0 ? 'VCS   MOTORSPORT' : 'PIT CREW   ’27', white, x, 3.46, 4.5, 4.48, 0.57, 0, pi);
         G.box('#ffe64a', x, 3.01, 4.52, 5.58, 0.069, 0.24);
-        for (let k = 0; k < 9; k++) G.box('#606983', x, 2.96 - k * 0.174, 7.83, 5.53, 0.156, 0.121);
-        G.box('#222e57', x, 0.66, 7.77, 5.58, 1.36, 0.25);
-        G.box('#f25017', x, 1.18, 7.41, 5.6, 0.077, 0.23);
-        for (let k = 0; k < 2; k++) {
-          const desk = x + 1.91 * k - 0.87;
-          G.box(black, desk, 0.87, 6.75, 1.52, 1.731, 0.591);
-          G.box('#2b5f95', desk, 1.24, 6.43, 1.312, 0.747, 0.073);
-          for (let l = 0; l < 5; l++)
-            G.box(
-              [white, '#49ffe5', gold][l % 3],
-              desk - 0.127,
-              1.52 - l * 0.132,
-              6.38,
-              0.51 + l * 0.104,
-              0.042,
-              0.045,
-            );
-          G.box('#d4eaff', desk, 3.846, 5.61, 1.679, 0.088, 0.462, 0, 0, 0, 'glow');
-        }
+        closeBay(x - 0.22, 4.79, 5.62, 3.04);
       }
     }
     if (cinematic === 'entry') {
-      // Open garage doors along the left side of the down-lane shot.
+      // Down-lane view of the same shuttered bays.
       for (const [i, n] of [
         [0, 0],
         [2, -1],
@@ -268,12 +264,11 @@ export function paddock(scene, renderer) {
         for (const d of [-2.69, 2.69]) {
           G.text(short, white, x + d, 3.57, 4.43, 3.87, 0.41, 0, pi);
           G.box(white, x + d, 3.09, 4.84, 4.11, 0.043, 0.16, 0, 0, 0, 'glow');
-          G.box(c1, x + d, 0.55, 5.57, 3.78, 1.09, 0.79);
-          G.box(black, x + d, 1.13, 5.57, 3.93, 0.092, 0.82);
-          for (const h of [0, 0.34, 0.68]) G.box(steel, x + d, 0.25 + h, 5.14, 3.66, 0.048, 0.064);
+          closeBay(x + d, 4.97, 5.12, 3.13);
         }
       }
     }
+    if (bays.count) bays.instanceMatrix.needsUpdate = true;
     if (cinematic === 'wide') {
       for (const x of [-160 / 14, 0, 160 / 14]) {
         G.box('#1f2739', x, 0.038, 5.135, 11.41, 0.082, 2.13);

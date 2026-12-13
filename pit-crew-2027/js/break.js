@@ -14,6 +14,7 @@
 import { W, H, rect, ellipse, poly, canvas, mix, dith } from './gfx.js';
 import { text } from './font.js';
 import { scenery } from './minigames/holiday.js';
+import { shutter } from './shutter.js';
 import { TEAMS } from './data.js';
 import { rename } from './banter.js';
 import * as A from './audio.js';
@@ -37,8 +38,17 @@ function bakeSplash(){
   const [c,b]=canvas(W*3,H*3);
   b.drawImage(works,0,0,c.width,c.height);
   livery(b,-2);
-  b.scale(3,3);
   const tm=TEAMS[0];
+  // Draw the doors in factory coordinates, behind the parked cars and rear wings.
+  b.save();
+  b.scale(c.width/1672,c.height/941);
+  const cutout=new Path2D('M650 510H1220V599H1208V603H1182L1147 606L1123 626H924L910 610L886 606L859 605L851 600H782V612H790V629H650Z');
+  b.clip(cutout);
+  shutter(b,671,526,175,101,tm.c1);
+  shutter(b,883,528,154,99,tm.c1);
+  shutter(b,1070,531,146,96,tm.c1);
+  b.restore();
+  b.scale(3,3);
   function sign(label,x,y,width,angle){
     b.save();b.translate(x,y);b.rotate(angle);b.transform(1,0,-.14,1,0,0);
     b.textAlign='center';b.font='italic 1000 15px Arial';b.lineWidth=1.1;
