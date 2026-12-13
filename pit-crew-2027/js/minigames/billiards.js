@@ -96,8 +96,14 @@ export function layout() {
       balls.push(ball('red', spots.pink[0] + gap * (1 + row * Math.sqrt(0.75)) + 0.25, CY + (j - row / 2) * gap));
   return balls;
 }
+// Equal balls have the same mass ratio on contact. Just over twice the rolling
+// inertia halves the deceleration from the same cloth resistance.
+const INERTIA = 2.05;
+const MAX_SPEED = 1052;
 export function strike(b, angle, power, tip) {
-  const speed = (21 + 505 * power ** 1.36) / (1 + 0.14 * (tip.x ** 2 + tip.y ** 2));
+  // Reserve most of the extra speed for breaks, keeping short shots controllable.
+  const speed =
+    (21 + 505 * power ** 1.36 + (MAX_SPEED - 526) * power ** 3.5) / (1 + 0.14 * (tip.x ** 2 + tip.y ** 2));
   b.vx = Math.cos(angle) * speed;
   b.vy = Math.sin(angle) * speed;
   // A solid sphere has I = 2mr²/5. Limit the tip to half a radius.
@@ -118,11 +124,11 @@ function cloth(b, h) {
     b.rollY += 2.5 * sy * f;
   } else {
     const speed = Math.hypot(b.vx, b.vy),
-      f = speed ? Math.max(0, 1 - ((19 + 0.039 * speed) * h) / speed) : 0;
+      f = speed ? Math.max(0, 1 - ((19 + 0.039 * speed) * h) / INERTIA / speed) : 0;
     b.rollX = b.vx *= f;
     b.rollY = b.vy *= f;
   }
-  b.side = Math.sign(b.side) * Math.max(0, Math.abs(b.side) - h * (16 + 0.21 * Math.abs(b.side)));
+  b.side = Math.sign(b.side) * Math.max(0, Math.abs(b.side) - (h * (16 + 0.21 * Math.abs(b.side))) / INERTIA);
 }
 function collide(a, b) {
   const dx = b.x - a.x,

@@ -114,7 +114,12 @@ export function makeBreak({ g, button, mouse, onContinue, only, splash = true, l
       if (list[idx][0] === 'hiking' && e.code === 'Escape' && !cur?.inRoom) return true;
       return reserved.includes(e.code);
     },
-    pointer(x, y) {
+    cursor(p) { return cur?.cursor?.(p); },
+    pointer(x, y, button) {
+      if (button > 0 && cur?.toggleAim) {
+        if (button === 2) cur.toggleAim();
+        return null;
+      }
       if (phase === 'splash') { begin(); return null; }
       if (inButton(x, y)) return null;
       m.startX=x;m.startY=y;m.down = true; m.clicked = true;
@@ -124,6 +129,8 @@ export function makeBreak({ g, button, mouse, onContinue, only, splash = true, l
     update(dt) {
       t += dt;
       const p = mouse();
+      m.moved = m.x !== p.x || m.y !== p.y;
+      m.type = p.type;
       m.x = p.x; m.y = p.y;
       wait+=dt;
       if (phase === 'game' && cur && !loading()) cur.update(dt, io);
@@ -160,7 +167,7 @@ export function makeBreak({ g, button, mouse, onContinue, only, splash = true, l
       const pulse = finished && (T * 2.5 % 1) < 0.5;
       button(CONTINUE.x, CONTINUE.y, CONTINUE.w, CONTINUE.h, label, onContinue, { hot: pulse, color: finished ? '#ff8a1e' : '#16b3a3' });
     },
-    blur(){held.clear();pressed.clear();m.down=m.released=m.clicked=false},
+    blur(){cur?.blur?.();held.clear();pressed.clear();m.down=m.released=m.clicked=false},
     exitBreak(){phase='off';cur?.leave?.();cur=null;},
     // dev hooks
     get scene() { return cur; },

@@ -68,24 +68,36 @@ export default function make({ g, A }) {
     g.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
     mid(title, x + w / 2, y + h / 2 - 4, hot ? ink : paper);
   }
+  let locked = false,
+    touch = false,
+    freshAim = true;
+  const overBed = (m) => m.x > X - 14 && m.x < E + 14 && m.y >= Y - 14 && m.y <= S + 14;
+  function toggleAim() {
+    if (active && s.area === 'table' && s.zoom === 1 && !shot && !hold && !s.frame.finished) locked = !locked;
+  }
+  function cancelCharge() {
+    power = 0;
+    hold = '';
+  }
   function homeAim() {
+    locked = false;
+    freshAim = true;
     const w = s.frame.white;
     const goal = s.frame.balls.filter((b) => b.on && b.k === s.frame.on).sort((a, b) => b.y - a.y)[0];
     aim = goal ? Math.atan2(goal.y - w.y, goal.x - w.x) : 0;
-    power = 0;
-    hold = '';
+    cancelCharge();
     tip.x = tip.y = 0;
   }
   function open(area) {
     s.area = area;
+    freshAim = true;
     active = true;
     hero.walk = 0;
     sound('whoosh');
   }
   function exit() {
     active = false;
-    power = 0;
-    hold = '';
+    cancelCharge();
     sound('move');
   }
   function reset() {
@@ -205,15 +217,23 @@ export default function make({ g, A }) {
       return;
     }
     const overTip = Math.hypot(m.x - TIP.x, m.y - TIP.y) < TIP.r + 5;
+    const onBed = overBed(m);
+    const placing = f.hand && Math.hypot(m.x - w.x, m.y - w.y) < 9;
     if (!hold) {
+      // After the initial line, a stationary pointer leaves keyboard
+      // adjustments and ball-in-hand placement alone.
+      if (!touch && !locked && (freshAim || m.moved) && onBed && !placing && Math.hypot(m.x - w.x, m.y - w.y) > 1)
+        aim = Math.atan2(m.y - w.y, m.x - w.x);
+      freshAim = false;
+      if (io.pressed('KeyQ')) toggleAim();
       aim += axis(io, 'KeyD', 'KeyA') * dt * (io.held('ShiftLeft') ? 0.18 : 1.15);
       const x = axis(io, 'ArrowRight', 'ArrowLeft'),
         y = axis(io, 'ArrowDown', 'ArrowUp');
       if (x || y) contact(tip.x + dt * x * 1.67, tip.y + dt * y * 1.67);
       if (io.pressed('KeyC') || (m.clicked && m.x >= 424 && m.y >= 120 && m.y < 145)) contact(0, 0);
       if (m.clicked && overTip) hold = 'tip';
-      else if (m.clicked && f.hand && Math.hypot(m.x - w.x, m.y - w.y) < 9) hold = 'place';
-      else if (m.clicked && m.x > X - 14 && m.x < E + 14 && m.y >= Y - 14 && m.y <= S + 14) hold = 'cloth';
+      else if (m.clicked && placing) hold = 'place';
+      else if (m.clicked && onBed) hold = 'cloth';
       else if (m.clicked && m.x >= 424 && m.y >= 153 && m.y < 226) hold = 'button';
       else if (io.pressed('Space')) hold = 'key';
       if (['cloth', 'button', 'key'].includes(hold)) sound('move');
@@ -227,7 +247,8 @@ export default function make({ g, A }) {
         k = D / Math.max(D, Math.hypot(x, y));
       f.place(BAULK + x * k, CY + y * k);
     } else {
-      if (hold === 'cloth' && Math.hypot(m.x - w.x, m.y - w.y) > 1) aim = Math.atan2(m.y - w.y, m.x - w.x);
+      if (touch && hold === 'cloth' && Math.hypot(m.x - w.x, m.y - w.y) > 1)
+        aim = Math.atan2(m.y - w.y, m.x - w.x);
       power = Math.min(1, power + dt / 1.25);
       if (released) {
         if (power > 0.075) shoot();
@@ -323,7 +344,7 @@ export default function make({ g, A }) {
       .join(' ');
     mid(spin || 'CENTRE', 464, 121, mint);
     mid('C   RESET', 464, 134, paper, 0.9);
-    mid('POWER', 464, 151, gold);
+    mid(power ? 'POWER  ' + Math.round(power * 100) + '%' : 'POWER', 464, 151, gold);
     rect(g, 428, 164, 76, 10, '#040b11');
     rect(g, 429, 165, 74 * power, 8, power > 0.85 ? '#f96b47' : mint);
     button(427, 184, 77, 33, shot ? 'IN PLAY' : 'SHOOT', !shot);
@@ -331,15 +352,26 @@ export default function make({ g, A }) {
     rect(g, 0, 255, 512, 33, ink);
     button(5, 260, 87, 23, 'ESC  LOUNGE');
     mid(
-      messageT > 0 ? message : 'A / D   AIM      ARROWS   SPIN      HOLD SPACE TO SHOOT',
+      messageT > 0
+        ? message
+        : shot
+          ? 'HOLD SPACE TO SPEED UP PLAY'
+          : touch
+            ? 'TAP TO AIM     /     DRAG CUE TIP FOR SPIN'
+            : locked
+              ? 'AIM LOCKED    /    Q OR RIGHT CLICK   UNLOCK'
+              : 'MOUSE AIM    Q / RMB LOCK    A / D TRIM    ARROWS SPIN',
       297,
       260,
       messageT > 0 ? gold : paper,
     );
     mid(
-      f.hand
-        ? 'DRAG WHITE IN THE D    /    TAP TO AIM, HOLD TO SHOOT'
-        : 'TAP TO AIM    /    HOLD AND RELEASE TO SHOOT',
+      shot
+        ? 'BALLS IN MOTION'
+        : power
+          ? 'RELEASE TO SHOOT      ESC   CANCEL'
+          : (f.hand ? 'DRAG WHITE IN D    /    ' : '') +
+            (touch ? 'HOLD AND RELEASE TO SHOOT' : 'HOLD CLICK OR SPACE TO SHOOT'),
       297,
       275,
       mint,
@@ -381,12 +413,23 @@ export default function make({ g, A }) {
       return s.frame;
     },
     get cue() {
-      return { aim, power, tip: { ...tip }, moving: !!shot };
+      return { aim, power, locked, tip: { ...tip }, moving: !!shot };
     },
     get order() {
       return s.order?.name;
     },
+    cursor(m) {
+      if (!active || s.area !== 'table' || s.zoom < 1 || shot || s.frame.finished) return '';
+      if (hold === 'place') return 'grabbing';
+      if (s.frame.hand && Math.hypot(m.x - s.frame.white.x, m.y - s.frame.white.y) < 9) return 'grab';
+      if (Math.hypot(m.x - TIP.x, m.y - TIP.y) < TIP.r + 5) return 'crosshair';
+      if (overBed(m) && !locked && !hold) return 'crosshair';
+    },
+    toggleAim,
+    blur: cancelCharge,
     update(dt, io) {
+      touch = io.mouse.type === 'touch';
+      if (touch) locked = false;
       t += dt;
       tick -= dt;
       thud -= dt;
@@ -397,7 +440,13 @@ export default function make({ g, A }) {
       }
       for (const b of s.sinks) b.age += dt;
       s.sinks = s.sinks.filter((b) => b.age < 0.24);
-      if (shot) play(dt);
+      const rolling = !!shot;
+      const fast = active && s.area === 'table' && io.held('Space');
+      for (let i = 0; shot && i < (fast ? 4 : 1); i++) play(dt);
+      if (hold && io.pressed('Escape')) {
+        cancelCharge();
+        return;
+      }
       s.zoom = limit(s.zoom + dt * (active ? 1.95 : -1.95), 0, 1);
       if (active && (io.pressed('Escape') || (io.mouse.clicked && io.mouse.y > 253 && io.mouse.x < 95))) {
         exit();
@@ -406,7 +455,7 @@ export default function make({ g, A }) {
       if (!s.zoom && !active) walk(dt, io);
       else if (active && s.zoom === 1) {
         if (s.area === 'bar') order(io);
-        else table(dt, io);
+        else if (!rolling) table(dt, io);
       }
     },
     draw() {

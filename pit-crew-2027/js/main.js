@@ -77,6 +77,8 @@ function fit() {
   cv.height = Math.round(ch * dpr);
 }
 function present() {
+  const cursor = scene.cursor?.(mouse) || '';
+  if (cv.style.cursor !== cursor) cv.style.cursor = cursor;
   out.clearRect(0,0,cv.width,cv.height);
   out.imageSmoothingEnabled=true;
   out.imageSmoothingQuality='medium';
@@ -107,7 +109,7 @@ const pointerKeys = new Map();
 
 function toLocal(e) {
   const r = cv.getBoundingClientRect();
-  return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H };
+  return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H, type: e.pointerType };
 }
 
 // Hidden text box for typing names: keeps the canvas UI, and brings up phone keyboards.
@@ -180,7 +182,7 @@ cv.addEventListener('pointerdown', e => {
   mouse = p;
   cv.setPointerCapture?.(e.pointerId);
   if (scene.pointer) {
-    const k = scene.pointer(p.x, p.y);
+    const k = scene.pointer(p.x, p.y, e.button);
     if (k) { pointerKeys.set(e.pointerId, k); return; }
   }
   for (let i = ui.length - 1; i >= 0; i--) {

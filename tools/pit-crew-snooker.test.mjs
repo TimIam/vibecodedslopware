@@ -16,6 +16,20 @@ import {
 } from '../pit-crew-2027/js/minigames/billiards.js';
 import { frame } from '../pit-crew-2027/js/minigames/frame.js';
 
+// Compare launch speed and rolling distance independently against v13.
+const white = ball('white', 65, 112);
+strike(white, 0, 1, { x: 0, y: 0 });
+assert.ok(white.vx >= 526 * 2);
+for (const k of ['white', 'red']) {
+  const roller = ball(k, 65, 112);
+  roller.vx = roller.rollX = 45;
+  const shot = { pots: [] };
+  let frames = 0;
+  while (advance([roller], 1 / 60, shot)) assert.ok(++frames < 600);
+  assert.ok(roller.x - 65 >= 2 * 50.31, k + ' coast distance');
+  assert.ok(frames >= 270, k + ' coast time');
+}
+
 function play(balls, angle, tip, power, frames = 1500) {
   const shot = { first: null, pots: [] };
   strike(balls[0], angle, power, tip);
