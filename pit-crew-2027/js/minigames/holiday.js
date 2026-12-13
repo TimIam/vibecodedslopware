@@ -43,7 +43,7 @@ function create() {
       }
       g.save();
       g.imageSmoothingEnabled = true;
-      g.drawImage(im, 0, 0, 512, 288);
+      if (im) g.drawImage(im, 0, 0, 512, 288);
     },
     end(g, camera = ortho) {
       G.finish();
@@ -63,7 +63,7 @@ export function scenery(id) {
   return skies.get(id);
 }
 export function locationArt(id) {
-  const im = scenery(id);
+  const im = id ? scenery(id) : null;
   if (shared === undefined)
     try {
       shared = create();
@@ -76,7 +76,7 @@ export function locationArt(id) {
     im,
     ...shared,
     get ready() {
-      return im.complete && im.naturalWidth > 0;
+      return !im || (im.complete && im.naturalWidth > 0);
     },
   };
 }

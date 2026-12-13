@@ -50,15 +50,44 @@ try {
       await button('Space', 19);
       await step(95);
     } else if (id === 'arcade') {
-      await tap(256, 132);
+      const room = () => page.evaluate(() => __pc.scene.scene.inRoom);
+      const select = () => page.evaluate(() => __pc.scene.scene.selection);
+      const tokens = () => page.evaluate(async () => (await import('./js/minigames/arcade.js')).__session.tokens);
+      assert.ok(await room(), 'start in the arcade');
+      for (const [x, name] of [[96,'WALL BANGER'],[155,'NUT RUN'],[214,'CONE ATTACK'],[274,'SHRAPNEL'],[330,'SCAFFOLD']]) {
+        await tap(x,145);
+        await step(42);
+        assert.equal(await select(),name);
+        assert.ok(!await room());
+        await button('Space',6);
+        await button('ArrowLeft',25);
+        await button('Escape',42);
+        assert.ok(await room());
+      }
+      assert.equal(await tokens(),5);
+      await button('ArrowRight',1);
+      await button('Enter',40);
+      assert.equal(await select(),'CLAW & ORDER');
+      await button('v',24);
+      await button('w',12);
+      await button('d',16);
+      await tap(206,124);
+      await step(5);
+      assert.equal(await tokens(),5,'aiming is free');
+      await tap(450,244);
       await step(78);
       assert.equal(
         await page.evaluate(async () => (await import('./js/minigames/arcade.js')).__session.tokens),
         4,
       );
       await step(260);
-      await button('Escape', 22);
-      assert.ok(await page.evaluate(() => __pc.scene.scene.inRoom));
+      await button('Escape', 42);
+      assert.ok(await room());
+      await tap(38,152);
+      await step(1);
+      await tap(38,152);
+      await step(1);
+      assert.equal(await tokens(),10,'change refills six tokens');
     } else if (id === 'snooker') {
       await button('v', 3);
       await button('Space', 62);

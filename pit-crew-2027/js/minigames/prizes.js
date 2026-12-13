@@ -1,18 +1,21 @@
-import { pi, v, gem, cone, sin, cos, white, black, gold, stroke, sparkle } from './holiday.js';
-import { text } from '../font.js';
+import { pi, v, gem, cone, sin, cos, white, black, gold } from './holiday.js';
+import { FLOOR, CHUTE } from './crane.js';
 
 const steel = '#b5bfd4',
   pink = '#ff7799';
-function prize(G, d, x, y, z, angle) {
-  G.local(x, y, z, 0.28 * sin(x), angle, () => {
+export function prize(G, p, x = p.x, y = p.y, z = p.z, scale = 0.445) {
+  const { d, color, yaw, roll } = p;
+  G.local(x, y, z, yaw, roll, () => {
+    G.base.scale(v(scale, scale, scale));
     if (d === 2) {
       G.soft('#039b96', 0, -2, 0, 44, 18, 27);
-      G.soft('#006370', 0, 7, -2, 32, 18, 22);
-      G.soft('#8bbbd9', -1, 7, 0, 30, 14, 22);
+      G.soft('#006370', 0, 7, -2, 32, 18, 21);
+      G.soft('#8bbbd9', -1, 7, 1, 30, 14, 23);
       G.box(white, -15, 7, 3, 13, 1, 6);
       G.box(white, -22, 0, 3, 1, 13, 6);
-      G.box('#0a4548', 1, 8, 11, 2, 12, 1);
+      G.box('#0a4548', 1, 8, 12.8, 2, 12, 1);
       for (const s of [-1, 1]) {
+        G.part('disk', black, 13 * s, -8, -11, 14, 7, 14, pi / 2);
         G.part('disk', black, 13 * s, -8, 11, 14, 7, 14, pi / 2);
         G.part('disk', steel, 13 * s, -8, 15, 7, 2, 7, pi / 2);
       }
@@ -24,7 +27,7 @@ function prize(G, d, x, y, z, angle) {
       G.part('disk', d ? '#743410' : steel, 0, 0, 7.6, 19, 2, 19, pi / 2);
       G.part('disk', black, 0, 0, 9, 10, 2, 10, pi / 2);
     } else if (d === 8) {
-      const c = ['#fc2151', '#393bfa', '#ffae17'][Math.abs(Math.floor(x)) % 3];
+      const c = ['#fc2151', '#393bfa', '#ffae17'][color];
       gem(G, c, 0, 0, 0, 44, 39, 40);
       G.soft(c, 0, -9, 6, 39, 15, 33);
       G.soft('#101731', 0, 1, 10, 41, 14, 27);
@@ -36,7 +39,7 @@ function prize(G, d, x, y, z, angle) {
         frog = d === 3,
         star = d === 6;
       const c = cat
-        ? ['#d456eb', '#fb7027', '#ffbccc'][Math.floor(x) % 3]
+        ? ['#d456eb', '#fb7027', '#ffbccc'][color]
         : duck || star
           ? '#ffce10'
           : frog
@@ -66,48 +69,74 @@ function prize(G, d, x, y, z, angle) {
     }
   });
 }
-export function machine(view, g, C, session, t) {
-  const { G } = view;
-  view.start(g, view.im, { warm: true });
-  const X = (x) => 3 + 4.73 * x,
-    Y = (y) => 284 - y * 3.48;
-  const x = X(C.x + C.sway + (C.shake ? sin(t * 71) : 0)),
-    y = Y(C.y),
-    gap = Math.max(C.open, C.held ? 0.56 : 0);
-  for (const p of session.heap)
-    prize(G, p.d, X(p.x), Y(p.y), -30 + 0.85 * p.y, 0.25 * cos(p.y + p.x) + p.vx * 0.008);
-  if (C.held) prize(G, C.held.d, X(C.held.x), Y(C.held.y), 40, 0.09 * sin(t * 7) - C.sway * 0.08);
-  G.link(v(X(C.x), 310, 43), v(x, y, 43), 9, black);
-  for (let k = 0; k < 12; k++) G.part('disk', k % 2 ? steel : black, x, y + 13 + k * 3, 43, 13, 3, 13);
-  G.part('rod', steel, x, y + 5, 43, 27, 28, 27, 0, 0, 0, 'paint');
-  G.part('rod', '#503556', x, y, 43, 28, 4, 28);
-  G.ball(pink, x, y + 7, 57, 6, 6, 5, 0, 0, 0, 'glow');
-  for (const i of [-1, 1]) {
-    const j = v(x + i * (17 + 17 * gap), y - 15, 53),
-      end = v(x + i * (7 + 23 * gap), y - 46, 53);
-    G.link(v(x + 7 * i, y - 5, 52), j, 7, steel, 'paint', 'block');
-    G.link(j, end, 6, steel, 'paint', 'block');
-    G.link(end, v(end.x - 6 * i, end.y - 4, 49), 4, black);
-    G.ball(white, j.x, j.y, 53, 8, 8, 8);
+
+export function machine(G, c, session, cutaway) {
+  const light = (col, ...args) => G.box(col, ...args, 0, 0, 0, 'glow');
+  const violet = '#4c1a84',
+    neon = '#ff4cac',
+    cyan = '#54eaff';
+  G.box(violet, 0, 20, 0, 147, 40, 88);
+  G.box('#321a56', -17, FLOOR - 1, 0, 107, 2, 85);
+  G.box('#131235', CHUTE, FLOOR - 3, 0, 33, 2, 83);
+  G.box('#9755c9', 36, FLOOR + 9, 0, 2, 19, 85);
+  light(cyan, 36, FLOOR + 19, 0, 2, 1, 85);
+  G.box('#0a0823', 49, 19, 44, 36, 19, 3);
+  G.text('PRIZE', gold, 49, 20, 46, 25, 8);
+  if (!cutaway)
+    for (let i = 0; i < 3; i++)
+      for (const d of [-1, 1]) G.box(gold, 53 + d * 3, 56 + i * 9, -40, 8, 2, 2, 0, 0, d * 0.5, 'glow');
+  G.text('DROP', gold, 53, FLOOR + 0.1, 0, 26, 10, -pi / 2);
+  for (const s of [-1, 1]) {
+    G.box('#321244', s * 72, 96, 0, 4, 114, 87);
+    for (const side of [-1, 1]) {
+      G.box('#cc83d6', s * 72, 96, side * 43, 5, 114, 5);
+      light(side > 0 ? neon : cyan, s * 72, 96, side * 46, 2, 114, 1);
+    }
+    light(neon, 0, 40, s * 44, 148, 3, 2);
+    light(cyan, 0, 5, s * 44, 148, 2, 2);
   }
-  view.end(g);
-  g.save();
-  g.fillStyle = '#231041aa';
-  g.fillRect(396, 149, 98, 127);
-  stroke(g, '#b7cafe', 2, [396, 151], [396, 268]);
-  for (let i = 0; i < 3; i++) {
-    const y = 164 + ((t * 22) % 9) + 9 * i;
-    stroke(g, '#ffcd33', 2, [438, y], [446, y + 5], [454, y]);
+  if (!cutaway) {
+    G.box(violet, 0, 163, 0, 150, 23, 90);
+    light(neon, 0, 174, 46, 149, 2, 2);
+    light(cyan, 0, 151, 46, 149, 2, 2);
+    G.text('CLAW & ORDER', white, 0, 163, 46, 117, 15);
+    G.text('CLAW & ORDER', pink, -22, 20, 45, 77, 12);
+    G.box('#341550', -20, 34, 48, 95, 7, 16);
+    G.ball('#ff2144', -42, 41, 50, 7, 7, 7);
+    G.part('disk', gold, 9, 38.5, 50, 11, 3, 11);
+    G.box(steel, 0, 146, c.z, 138, 3, 4);
+    G.box('#563e86', c.x, 146, c.z, 12, 7, 9);
   }
-  text(g, 'PRIZE', 446, 204, '#ffe055', { align: 'center', italic: true, outline: black });
-  for (let i = 0; i < 6; i++)
-    sparkle(g, x + sin(15 * i) * 12, 288 - y + cos(15 * i) * 14, Math.max(0, 3 * sin(t * 4 + i)));
-  g.fillStyle = '#0c0935ec';
-  g.fillRect(0, 256, 512, 32);
-  text(g, 'TOKENS  ' + session.tokens, 10, 266, '#ffd32c', { italic: true, scale: 1.48 });
-  text(g, 'WON  ' + session.won.length, 111, 268, '#ff95e1');
-  text(g, 'A / D   MOVE      SPACE   DROP      ESC   ARCADE', 492, 268, white, { align: 'right' });
-  text(g, 'CLAW & ORDER', 12, 7, '#fff68c', { italic: true, outline: black, scale: 1.4 });
-  if (C.msgT > 0) text(g, C.msg, 256, 237, '#ffe636', { align: 'center', scale: 1.38, outline: black });
-  g.restore();
+  for (const p of session.heap) {
+    if (p.y < FLOOR + 12) G.part('label', white, p.x, FLOOR + 0.14, p.z, 25, 25, 1, -pi / 2, 0, 0, 'shadow');
+    prize(G, p);
+  }
+  if (c.held) prize(G, c.held);
+  const { x, y, z, open } = c;
+  const head = y + 19;
+  if (!cutaway) {
+    G.link(v(x, 146, z), v(x, head, z), 2.4, black);
+    for (let i = 0; i < 9; i++)
+      G.part('rod', i % 2 ? steel : black, x, head + (146 - head) * (i / 9), z, 3.8, 1.3, 3.8);
+    G.part('rod', steel, x, head, z, 12, 10, 12, 0, 0, 0, 'paint');
+    G.part('rod', '#362251', x, head - 3, z, 13, 2, 13);
+    G.ball(neon, x, head + 1, z + 6, 2, 2, 2, 0, 0, 0, 'glow');
+  }
+  if (!cutaway || c.phase !== 'aim') {
+    for (let i = 0; i < 3; i++) {
+      const a = (2 * pi * i) / 3 + 0.28;
+      const joint = (r, h) => v(x + cos(a) * r, y + h, z + sin(a) * r);
+      const elbow = joint(10 + open * 7, 7),
+        tip = joint(8 + open * 7, -4);
+      G.link(joint(3, 15), elbow, 3, steel, 'paint', 'block');
+      G.link(elbow, tip, 2.5, steel, 'paint', 'block');
+      G.link(tip, joint(4 + open * 9, -6), 2, black, 'satin', 'block');
+      G.ball(white, elbow.x, elbow.y, elbow.z, 3.5, 3.5, 3.5);
+    }
+  }
+  if (c.phase === 'aim') {
+    const h = FLOOR + 31;
+
+    if (!cutaway) G.link(v(x, y - 9, z), v(x, h, z), 0.43, '#ff7282', 'glow');
+  }
 }
