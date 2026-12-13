@@ -1,12 +1,15 @@
 import { canvas, rect, ellipse } from '../gfx.js';
-import { text } from '../font.js';
+import { text, wrap } from '../font.js';
 import { locationArt } from './holiday.js';
 import { CABINETS } from './micro.js';
 import { crane } from './crane.js';
-import { pier, locations, inks } from './pier.js';
+import { pier } from './pier.js';
+import { stations, inks, names, patrons, conversation, blocked, CHANGE, SODA, BROKEN, CLAW } from './floorplan.js';
+import { rename } from '../banter.js';
+const clawX = stations[CLAW].x;
 
 export const __session = { hi: {}, won: [], tokens: 5, change: 0, heap: null };
-const titles = ['CHANGE', ...CABINETS.map((c) => c.title), 'CLAW & ORDER'];
+const titles = ['CHANGE', ...CABINETS.map((c) => c.title), 'CLAW & ORDER', 'DIET APRICOT', 'OUT OF ORDER'];
 const hints = [
   '',
   'MOVE   /   LAUNCH',
@@ -33,48 +36,93 @@ export default function make({ g, A }) {
   const view = locationArt();
   const world = view && pier(view, games);
   const claw = crane(session, sound);
-  const hero = { x: 0, z: 86, dir: 0, walk: 0 };
-  const state = { hero, focus: 4, zoom: 0, top: 0, crane: claw, session };
+  const hero = { id: Math.floor(Math.random() * 3), x: 0, z: 325, yaw: Math.PI, walk: 0 };
+  const npcs = patrons(hero.id);
+  const state = {
+    hero,
+    npcs,
+    soda: 0,
+    focus: -1,
+    zoom: 0,
+    top: 0,
+    crane: claw,
+    session,
+    partner: -1,
+    talking: -1,
+  };
   let active = false,
     age = 0,
-    wait = 0,
-    speech = '',
-    speechTime = 0,
     newHi = false,
     dragging = false;
+  let lines = [],
+    lineTime = 0,
+    nearby = -1;
   const center = (s, x, y, c = white, scale = 1) =>
     text(g, s, x, y, c, { align: 'center', scale, outline: '#100d32' });
-  const say = (msg) => {
-    speech = msg;
-    speechTime = 2.4;
-  };
-  function select(i) {
-    state.focus = Math.max(0, Math.min(i, 6));
-    speechTime = 0;
-    sound('tick', 0.23);
+  const name = (id) => rename(names[id]);
+  function speak(dialogue, partner = -1) {
+    state.partner = partner;
+    lines = dialogue;
+    nextLine();
   }
-  function use() {
-    if (!state.focus) {
+  function nextLine() {
+    const line = lines[0];
+    if (!line) {
+      state.partner = state.talking = -1;
+      lineTime = 0;
+      return;
+    }
+    state.talking = line[0];
+    lineTime = 1.75 + line[1].length * 0.031;
+    sound('tick', 0.22);
+  }
+  function talk(n) {
+    hero.yaw = Math.atan2(n.x - hero.x, n.z - hero.z);
+    speak(conversation(hero.id, n.id), n.id);
+  }
+  function use(i) {
+    const station = stations[i];
+    if (!station) return;
+    state.focus = i;
+    hero.walk = 0;
+    hero.x = station.x + (i === CLAW ? -74 : 0);
+    hero.z = station.z + station.front + 24;
+    hero.yaw = i === CLAW ? 2.5 : Math.PI;
+    const say = (msg) => speak([[hero.id, msg]]);
+    if (i === SODA) {
+      state.soda = 2.3;
+      sound('clunk');
+      say("It only ever has Diet Apricot. It's always Diet Apricot.");
+      return;
+    }
+    if (i === BROKEN) {
+      sound('clunk');
+      say('Out of order. Still holding my high score, though.');
+      return;
+    }
+    if (i === CHANGE) {
       if (!session.change) {
         session.change = 1;
         sound('clunk');
-        say('STUCK AGAIN.  GIVE IT A THUMP!');
+        say('It took the fiver. Maybe give it a thump.');
       } else {
         session.change = 0;
         session.tokens += 6;
         sound('good');
-        say('SIX TOKENS!  WORTH THE BRUISE.');
+        say('A light thump. Six tokens. Worth the bruise.');
       }
       return;
     }
+    speak([]);
+    nearby = -1;
     active = true;
     newHi = false;
     dragging = false;
     sound('whoosh');
   }
   function back() {
-    if (state.focus === 6) claw.reset();
-    else if (state.focus) {
+    if (state.focus === CLAW) claw.reset();
+    else {
       const slot = games[state.focus - 1];
       slot.game = slot.make();
     }
@@ -83,54 +131,73 @@ export default function make({ g, A }) {
     sound('whoosh');
   }
   function room(dt, io) {
-    const m = io.mouse;
-    const dx = xAxis(io),
+    const m = io.mouse,
+      dx = xAxis(io),
       dz = zAxis(io);
-    wait -= dt;
-    speechTime -= dt;
-    if (dx && (wait <= 0 || ['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD'].some((k) => io.pressed(k)))) {
-      select(state.focus + dx);
-      wait = 0.25;
+    state.soda = Math.max(0, state.soda - dt);
+    if (lines.length && (lineTime -= dt) <= 0) {
+      lines.shift();
+      nextLine();
     }
-    if (!dx) wait = 0;
-    hero.z = Math.max(81, Math.min(108, hero.z + dz * 95 * dt));
-    const dist = locations[state.focus] - hero.x;
-    hero.dir = Math.sign(dist) * Math.min(1, Math.abs(dist) / 10);
-    hero.x = approach(hero.x, locations[state.focus], 195 * dt);
-    hero.walk = Math.abs(dist) > 1 || dz ? Math.sin(age * 14) : 0;
-    if (m.clicked) {
-      if (m.y >= 252) {
-        if (m.x < 140) select(state.focus - 1);
-        else if (m.x > 372) select(state.focus + 1);
-        else use();
-        return;
+    const stride = (dt * 179) / (Math.hypot(dx, dz) || 1);
+    const ox = hero.x,
+      oz = hero.z;
+    if (dx || dz) hero.yaw = Math.atan2(dx, dz);
+    if (dx && !blocked(hero.x + dx * stride, hero.z, npcs)) hero.x += dx * stride;
+    if (dz && !blocked(hero.x, hero.z + dz * stride, npcs)) hero.z += dz * stride;
+    hero.walk = ox !== hero.x || oz !== hero.z ? Math.sin(age * 15) : 0;
+    let distance = Infinity;
+    state.focus = -1;
+    stations.forEach((s, i) => {
+      const x = Math.abs(hero.x - s.x),
+        z = hero.z - s.z - s.front;
+      if (z < 0 || z > 63 || x > s.half + 9) return;
+      const d = Math.hypot(x, z);
+      if (d < distance) {
+        distance = d;
+        state.focus = i;
       }
-      if (m.y < 22) return;
-      const lou = project(-246, 48, 78),
-        pip = project(259, 48, 84);
-      if (m.y > 182 && Math.abs(m.x - lou.x) < 14) {
-        say('LOU: TWO WEEKS OFF. MORE HEAVY LIFTING.');
-        return;
-      }
-      if (m.y > 182 && Math.abs(m.x - pip.x) < 14) {
-        say('PIP: IF MAGS ASKS, I WAS AT THE GYM.');
-        return;
-      }
-      let nearest = -1,
-        best = Infinity;
-      for (let i = 0; i < locations.length; i++) {
-        const p = project(locations[i], 80, i === 6 ? 44 : 25);
-        const dx = Math.abs(m.x - p.x);
-        if (dx < (i === 6 ? 70 : 32) && m.y > p.y - (i === 6 ? 86 : 72) && m.y < p.y + 72 && dx < best) {
-          nearest = i;
-          best = dx;
+    });
+    const close = npcs.find((n) => Math.hypot(n.x - hero.x, n.z - hero.z) < 64);
+    // A passer-by can leave a conversation without dismissing every line.
+    if (dx || dz) {
+      const friend = npcs.find((n) => n.id === state.partner);
+      if (friend && Math.hypot(hero.x - friend.x, hero.z - friend.z) > 95) speak([]);
+      if (close && nearby !== close.id) talk(close);
+    }
+    nearby = close?.id ?? -1;
+    if (m.clicked && m.y >= 22 && m.y < 251) {
+      for (const n of npcs) {
+        const head = project(n.x, 97 * n.scale, n.z),
+          foot = project(n.x, 0, n.z);
+        if (Math.abs(m.x - (head.x + foot.x) / 2) < 14 && m.y > head.y - 5 && m.y < foot.y + 3) {
+          talk(n);
+          return;
         }
       }
-      if (nearest >= 0) {
-        select(nearest);
-        use();
+      // Hit test the front and top of the actual cabinets, nearest row first.
+      for (const i of [4, 5, SODA, 1, 2, 3, BROKEN, CHANGE, CLAW]) {
+        const s = stations[i],
+          top = project(s.x, s.height, s.z - 26),
+          base = project(s.x, 0, s.z + s.front);
+        const edge = project(s.x + s.half, s.height, s.z + s.front);
+        const mid = project(s.x, s.height, s.z + s.front);
+        if (
+          m.y >= top.y &&
+          m.y <= base.y &&
+          Math.abs(m.x - (mid.x + base.x) / 2) <= Math.abs(edge.x - mid.x) + 2
+        ) {
+          use(i);
+          return;
+        }
       }
-    } else if (io.pressed('Space') || io.pressed('Enter')) use();
+    } else if (io.pressed('Space') || io.pressed('Enter') || (m.clicked && m.y >= 251)) {
+      if (state.focus >= 0) use(state.focus);
+      else if (lines.length) {
+        lines.shift();
+        nextLine();
+      } else if (close) talk(close);
+    }
   }
   function cabinet(dt, io) {
     const game = games[state.focus - 1],
@@ -173,7 +240,7 @@ export default function make({ g, A }) {
           let best = Infinity,
             pick = null;
           for (const p of session.heap) {
-            const b = project(locations[6] + p.x, p.y, p.z);
+            const b = project(clawX + p.x, p.y, p.z);
             const d = Math.hypot(b.x - m.x, b.y - m.y);
             if (d < best) {
               pick = p;
@@ -191,7 +258,9 @@ export default function make({ g, A }) {
   }
   function project(x, y, z) {
     if (world) return world.project(x, y, z);
-    return state.zoom ? { x: 230 + (x - 210) * 2.2, y: 142 + z * 2.6 } : { x: 256 + x * 0.77, y: 133 };
+    return state.zoom === 1
+      ? { x: 230 + (x - clawX) * 2.2, y: 142 + z * 2.6 }
+      : { x: 256 + x * 0.5, y: 102 + z * 0.413 - y * 0.35 };
   }
   function chip(x, y, w, h, label, c = white) {
     rect(g, x, y, w, h, navy);
@@ -200,13 +269,33 @@ export default function make({ g, A }) {
   }
   function roomUI() {
     const i = state.focus,
-      c = inks[i];
+      c = inks[i] || gold;
     rect(g, 0, 251, 512, 37, navy);
     rect(g, 0, 251, 512, 2, c);
-    center('<   A', 36, 262, gold, 1.4);
-    center('D   >', 476, 262, gold, 1.4);
-    center(speechTime > 0 ? speech : titles[i], 256, 256, speechTime > 0 ? gold : c, speechTime > 0 ? 1.13 : 1.6);
-    center('A / D   BROWSE     SPACE   ' + (i ? 'PLAY' : 'USE') + '     OR TAP A MACHINE', 256, 276);
+    if (lines.length) {
+      const [id, msg] = lines[0];
+      const who = id === hero.id ? hero : npcs.find((n) => n.id === id);
+      const h = project(who.x, 104 * (who.scale || 0.91), who.z);
+      center(
+        name(id),
+        Math.max(36, Math.min(476, h.x)),
+        Math.max(28, h.y - 10),
+        id === hero.id ? gold : '#66ecff',
+      );
+      text(g, name(id), 10, 264, id === hero.id ? gold : '#66ecff');
+      const rows = wrap(rename(msg), 394);
+      rows.slice(0, 2).forEach((row, k) => text(g, row, 100, rows.length > 1 ? 258 + k * 13 : 264, white));
+    } else {
+      center(i >= 0 ? titles[i] : 'PLAYING AS ' + name(hero.id), 256, 256, c, 1.32);
+      if (i >= 0) text(g, name(hero.id), 12, 258, gold);
+      center(
+        'WASD / ARROWS   WALK     SPACE   ' +
+          (i > 0 && i <= CLAW ? 'PLAY' : 'USE') +
+          '     TAP A MACHINE OR A FRIEND',
+        256,
+        276,
+      );
+    }
   }
   function cabUI(t) {
     const i = state.focus,
@@ -229,7 +318,7 @@ export default function make({ g, A }) {
   function clawUI() {
     // Project the targeting reticle over the pile so adjacent toys cannot bury it.
     if (world) {
-      const p = project(210 + claw.x, claw.phase === 'aim' ? 74 : claw.y, claw.z);
+      const p = project(clawX + claw.x, claw.phase === 'aim' ? 74 : claw.y, claw.z);
       if (claw.phase === 'aim' || claw.overhead) {
         g.save();
         g.translate(p.x, p.y);
@@ -261,29 +350,35 @@ export default function make({ g, A }) {
     rect(g, 0, 0, 512, 288, '#241438');
     if (state.zoom === 1 && state.focus === 6) {
       for (const p of [...session.heap, claw.held].filter(Boolean)) {
-        const b = project(210 + p.x, p.y, p.z);
+        const b = project(clawX + p.x, p.y, p.z);
         ellipse(g, b.x, b.y, 19, 19, inks[p.d % 7]);
         center(['TYRE', 'NUT', 'CAR', 'FROG', 'DUCK', 'BEAR', 'STAR', 'CAT', 'HELM'][p.d], b.x, b.y - 3);
       }
-      const c = project(210 + claw.x, 0, claw.z);
+      const c = project(clawX + claw.x, 0, claw.z);
       center('+', c.x, c.y - 11, white, 3);
     } else if (state.zoom === 1) {
       const slot = games[state.focus - 1];
       slot.game.draw(slot.ctx);
       g.drawImage(slot.im, 96, 24, 320, 240);
     } else {
-      center('TOKEN GESTURE', 256, 38, gold, 2);
-      locations.forEach((x, i) => {
-        const b = project(x, 80, 25);
-        rect(g, b.x - 26, 85, 52, 115, inks[i]);
+      center('TOKEN GESTURE', 256, 26, gold, 1.5);
+      stations.forEach((s, i) => {
+        const top = project(s.x, s.height, s.z - 26),
+          base = project(s.x, 0, s.z + s.front);
+        const w = s.half - 2;
+        rect(g, base.x - w / 2, top.y, w, base.y - top.y, inks[i]);
         if (i > 0 && i < 6) {
           const slot = games[i - 1];
           slot.game.draw(slot.ctx);
-          g.drawImage(slot.im, b.x - 24, 100, 48, 36);
+          g.drawImage(slot.im, base.x - 15, top.y + 10, 30, 24);
         }
-        center(i === 0 ? 'CHANGE' : i === 6 ? 'CLAW' : String(i), b.x, 160);
-        if (i === state.focus) center('V', b.x, 67, gold);
+        center(['COINS', '1', '2', '3', '4', '5', 'CLAW', 'SODA', 'OFF'][i], base.x, base.y - 15);
       });
+      for (const n of [...npcs, hero]) {
+        const p = project(n.x, 0, n.z);
+        ellipse(g, p.x, p.y - 11, 8, 11, n === hero ? gold : '#8caaff');
+        center(n.id === 3 ? 'KID' : name(n.id), p.x, p.y - 32);
+      }
     }
   }
   return {
@@ -291,7 +386,13 @@ export default function make({ g, A }) {
       return !active;
     },
     get selection() {
-      return titles[state.focus];
+      return titles[state.focus] || null;
+    },
+    get player() {
+      return name(hero.id);
+    },
+    get speaker() {
+      return lines.length ? name(lines[0][0]) : null;
     },
     enter() {
       state.zoom = 0;

@@ -54,8 +54,24 @@ try {
       const select = () => page.evaluate(() => __pc.scene.scene.selection);
       const tokens = () => page.evaluate(async () => (await import('./js/minigames/arcade.js')).__session.tokens);
       assert.ok(await room(), 'start in the arcade');
-      for (const [x, name] of [[96,'WALL BANGER'],[155,'NUT RUN'],[214,'CONE ATTACK'],[274,'SHRAPNEL'],[330,'SCAFFOLD']]) {
-        await tap(x,145);
+      const speaker = () => page.evaluate(() => __pc.scene.scene.speaker);
+      const player = await page.evaluate(() => __pc.scene.scene.player);
+      assert.ok(['TOBY','BIG LOU','PIP'].includes(player));
+      await button('d',98);
+      await button('w',50);
+      assert.equal(await speaker(),'LOCAL KID','approaching the kid starts the conversation');
+      await step(183);
+      assert.equal(await speaker(),player,'the selected mechanic answers');
+      await tap(51,95);
+      await step(3);
+      assert.equal(await select(),'DIET APRICOT');
+      assert.equal(await speaker(),player);
+      await tap(221,91);
+      await step(3);
+      assert.equal(await select(),'OUT OF ORDER');
+      assert.ok(await room());
+      for (const [x,y,name] of [[102,91,'WALL BANGER'],[140,91,'NUT RUN'],[179,91,'CONE ATTACK'],[211,177,'SHRAPNEL'],[255,177,'SCAFFOLD']]) {
+        await tap(x,y);
         await step(42);
         assert.equal(await select(),name);
         assert.ok(!await room());
@@ -65,8 +81,8 @@ try {
         assert.ok(await room());
       }
       assert.equal(await tokens(),5);
-      await button('ArrowRight',1);
-      await button('Enter',40);
+      await tap(330,90);
+      await step(42);
       assert.equal(await select(),'CLAW & ORDER');
       await button('v',24);
       await button('w',12);
@@ -83,9 +99,9 @@ try {
       await step(260);
       await button('Escape', 42);
       assert.ok(await room());
-      await tap(38,152);
+      await tap(262,100);
       await step(1);
-      await tap(38,152);
+      await tap(262,100);
       await step(1);
       assert.equal(await tokens(),10,'change refills six tokens');
     } else if (id === 'snooker') {

@@ -2,8 +2,8 @@ import { T, v, pi, sin, cos, hash, white, black, gold, gem, cone, ease, lerp } f
 import { canvas, mix } from '../gfx.js';
 import { machine, prize } from './prizes.js';
 
-export const locations = [-277, -201, -128, -55, 18, 91, 210];
-export const inks = ['#ffd352', '#ff419e', '#27edff', '#ff8933', '#a67dff', '#60fca8', '#ff60cb'];
+import { stations, inks, SODA, CHANGE, BROKEN, CLAW } from './floorplan.js';
+const clawX = stations[CLAW].x;
 const glow = (g, c, x, y, r) => {
   const f = g.createRadialGradient(x, y, 0, x, y, r);
   f.addColorStop(0, c);
@@ -106,18 +106,28 @@ function skyline(g) {
   g.restore();
 }
 function floor(g) {
-  g.fillStyle = '#221539';
+  g.fillStyle = '#20183d';
   g.fillRect(0, 0, 1536, 1024);
-  for (let i = 0; i < 24; i++)
-    for (let j = 0; j < 16; j++) {
-      g.fillStyle = (i + j) % 2 ? '#483260' : '#241c48';
-      g.fillRect(64 * i, 64 * j, 63, 63);
-    }
+  for (let i = 0; i < 1600; i++) {
+    const x = hash(i) * 1536,
+      y = hash(i + 34) * 1024;
+    g.strokeStyle = ['#542559', '#204777', '#604348', '#432969', '#255454'][i % 5];
+    g.lineWidth = 2;
+    g.beginPath();
+    if (i % 3 === 0) g.arc(x, y, 4, 0, 2 * pi);
+    else if (i % 3 === 1) {
+      g.moveTo(x - 6, y);
+      g.lineTo(x, y - 7);
+      g.lineTo(x + 6, y + 2);
+      g.closePath();
+    } else for (let k = 0; k < 6; k++) g.lineTo(x + 3 * k, y + sin(k * 1.7) * 3);
+    g.stroke();
+  }
   g.save();
   g.globalCompositeOperation = 'lighter';
-  for (let i = 0; i < locations.length; i++) {
+  for (let i = 0; i < stations.length; i++) {
     g.save();
-    g.translate(768 + locations[i] * 2, 488);
+    g.translate(768 + stations[i].x * 1.5, 512 + (stations[i].z + 40 - 140) * 1.5);
     g.scale(0.39, 1.35);
     g.globalAlpha = 0.43;
     glow(g, inks[i], 0, 0, 187);
@@ -146,17 +156,24 @@ function sign(g) {
   g.fillStyle = '#70faff';
   g.fillText('★    S U N S E T     P I E R    /    A R C A D E    ★', 524, 177);
 }
-function crew(G, id, x, z, yaw, t, walk, scale = 1) {
-  const skin = ['#ef995a', '#b96338', '#c56d40'][id],
-    shirt = ['#fff4ce', '#157249', '#d32b4c'][id];
-  const hair = ['#ae4017', '#4c251d', '#1b162e'][id],
+function crew(G, id, x, z, yaw, t, walk, scale = 1, talking = false) {
+  const skin = ['#ef995a', '#b96338', '#c56d40', '#e0a777'][id],
+    shirt = ['#fff4ce', '#157249', '#d32b4c', '#ffb410'][id];
+  const hair = ['#ae4017', '#4c251d', '#1b162e', '#632e19'][id],
     b = sin(t * 2 + id) * 0.58;
   G.local(x, 0, z, yaw, 0, () => {
     G.base.scale(v(scale, scale, scale));
     G.ao(0, 0, 62, 39);
     for (const d of [-1, 1]) {
       const f = d * walk;
-      G.link(v(d * 6, 38, 0), v(d * 7, 5 + Math.abs(f) * 3, f * 11), 11, '#282955', 'facet', 'block');
+      G.link(
+        v(d * 6, 38, 0),
+        v(d * 7, 5 + Math.abs(f) * 3, f * 11),
+        11,
+        id === 3 ? '#6e4430' : '#282955',
+        'facet',
+        'block',
+      );
       G.soft(white, d * 7, 4 + Math.abs(f) * 3, 3 + f * 11, 12, 7, 17);
     }
     G.local(0, 38 + b, 0, 0, 0, () => {
@@ -166,8 +183,10 @@ function crew(G, id, x, z, yaw, t, walk, scale = 1) {
       for (const d of [-1, 1]) {
         const elbow = v(d * (w * 0.55 + 2), 16, walk * 9 * d + 2);
         G.link(v(d * 11, 30, 0), elbow, 11, shirt, 'facet');
-        G.link(elbow, v(d * 15, 6, walk * 13 * d + 9), 7.5, skin, 'facet');
-        gem(G, skin, d * 15, 6, walk * 13 * d + 9, 9, 10, 9);
+        const gesturing = talking && d === 1;
+        const hand = v(d * 15, gesturing ? 23 + sin(t * 7) * 4 : 6, gesturing ? 17 : walk * 13 * d + 9);
+        G.link(elbow, hand, 7.5, skin, 'facet');
+        gem(G, skin, hand.x, hand.y, hand.z, 9, 10, 9);
       }
       if (id === 0) {
         G.box('#c9233c', 0, 20, 0, w, 3, 24);
@@ -183,6 +202,11 @@ function crew(G, id, x, z, yaw, t, walk, scale = 1) {
         if (id === 0)
           for (let j = 0; j < 8; j++)
             cone(G, hair, sin(j * 2) * 10, 14 + sin(j) * 3, cos(j * 2) * 9, 15, 14, 13, -0.48);
+        if (id === 3) {
+          gem(G, '#2355ed', 0, 9, -1, 33, 18, 33);
+          G.soft('#1435bb', 0, 7, 12, 31, 3, 19);
+          G.box(white, 0, 12, 13, 6, 5, 2);
+        }
         if (id === 1) {
           gem(G, skin, 0, 9, 1, 28, 21, 25);
           G.box(hair, 0, -4, 12.6, 15, 3.3, 4);
@@ -200,7 +224,7 @@ function crew(G, id, x, z, yaw, t, walk, scale = 1) {
           if (id === 2) G.part('hoop', gold, d * 13, -5, 2, 6, 10, 7);
         }
         gem(G, skin, 0, -1, 13, 5, 5, 5);
-        gem(G, '#541428', 0, -8, 10, 10, 6, 5);
+        gem(G, '#541428', 0, -8, 10, 10, talking ? 5 + sin(t * 20) * 2 : 3, 5);
         G.box(white, 0, -6.7, 12, 7, 1.4, 0.8);
         G.box('#ff6765', 0, -9.4, 11.8, 5, 1, 0.8);
       });
@@ -235,9 +259,9 @@ export function pier(view, games) {
     draw(g);
     return surface(im, ...args);
   }
-  art(2048, 768, skyline, 0, 150, -213, 1080, 418);
-  art(1536, 1024, floor, 0, -0.3, 50, 768, 512, { ground: true });
-  art(1048, 208, sign, 0, 223, -74, 315, 63, { cut: true });
+  art(2048, 768, skyline, 0, 4, -213, 1480, 373);
+  art(1536, 1024, floor, 0, -0.3, 140, 1024, 683, { ground: true });
+  art(1048, 208, sign, 0, 179, -54, 295, 55, { cut: true });
   // Neon spill is baked onto transparent strips, not extra lights per cabinet.
   function halo(x, y, z, w, h, c) {
     art(
@@ -276,7 +300,7 @@ export function pier(view, games) {
         g.fillRect(x + 35, 0, 4, 540);
       }
     },
-    210,
+    clawX,
     96,
     44,
     140,
@@ -285,18 +309,18 @@ export function pier(view, games) {
   );
   const glassPanel = set.children.at(-1);
   const screens = games.map((game, i) => {
-    const x = locations[i + 1];
-    art(640, 144, (g) => banner(g, game.title, inks[i + 1]), x, 145, 30, 64, 17);
-    halo(x, 149, 32, 107, 57, inks[i + 1]);
-    halo(x, 64, 40, 83, 12, inks[i + 1]);
-    return surface(game.im, x, 98, 21, 48, 36, { pixel: true });
+    const { x, z } = stations[i + 1];
+    art(640, 144, (g) => banner(g, game.title, inks[i + 1]), x, 145, z + 30, 64, 17);
+    halo(x, 149, z + 32, 107, 57, inks[i + 1]);
+    halo(x, 64, z + 40, 83, 12, inks[i + 1]);
+    return surface(game.im, x, 98, z + 21, 48, 36, { pixel: true });
   });
   const light = (color, x, y, z, w, h, d) => G.box(color, x, y, z, w, h, d, 0, 0, 0, 'glow');
   function cabinet(i) {
-    const x = locations[i],
+    const { x, z } = stations[i],
       c = inks[i],
       body = mix('#151236', c, 0.24);
-    G.local(x, 0, 0, 0, 0, () => {
+    G.local(x, 0, z, 0, 0, () => {
       G.ao(0, 22, 105, 85);
       G.box('#150d30', 0, 70, -7, 66, 140, 46);
       G.box(body, 0, 31, 5, 66, 62, 54);
@@ -320,6 +344,13 @@ export function pier(view, games) {
       G.ball('#ff2141', -17, 73, 29, 7, 7, 7);
       for (let j = 0; j < 3; j++)
         G.part('disk', [gold, c, '#ff3051'][j], 5 + j * 7, 68, 32 - (j % 2) * 5, 5, 2, 5);
+      if (i === BROKEN) {
+        G.box('#160f22', 0, 99, 22, 50, 38, 1);
+        G.box('#ffce36', 0, 99, 23, 60, 14, 1, 0, 0, 0.14, 'glow');
+        G.text('OUT OF ORDER', black, 0, 99, 24, 52, 8, 0, 0, 0.14);
+        G.text('PIT STOP', white, 0, 144, 30, 56, 11);
+        return;
+      }
       // Match the cabinet badge to the game on the CRT.
       G.local(0, 19, 34, 0, 0, () => {
         if (i === 1 || i === 2) {
@@ -358,7 +389,28 @@ export function pier(view, games) {
       G.link(v(x - 16, y + 3, -94), v(x + 16, 267 - 18 * cos((x + 31) * 0.019), -94), 1.8, '#42204e');
     }
     for (let i = 1; i <= 5; i++) cabinet(i);
-    G.local(locations[0], 0, 0, 0, 0, () => {
+    cabinet(BROKEN);
+    G.local(stations[SODA].x, 0, 0, 0, 0, () => {
+      G.box('#cc3622', 0, 70, 0, 72, 140, 62);
+      G.box('#711324', 0, 37, 32, 55, 26, 2);
+      G.box('#24152b', 0, 36, 34, 48, 15, 2);
+      if (state.soda > 0) {
+        const f = ease((2.3 - state.soda) * 3);
+        const y = 42 - 8 * f;
+        G.part('disk', '#ff8e22', 0, y, 36, 10, 14, 10, 0, 0, pi / 2);
+        for (const end of [-1, 1]) G.part('disk', white, end * 7, y, 36, 10, 1, 10, 0, 0, pi / 2);
+        G.text('A', white, 0, y, 42, 5, 6);
+      }
+      G.box('#ff8e22', 0, 99, 32, 63, 76, 2, 0, 0, 0, 'glow');
+      G.part('disk', '#ffb732', -9, 89, 34, 36, 3, 36, pi / 2);
+      gem(G, '#5a9c1c', -1, 107, 36, 19, 9, 5, 0.45);
+      G.text('DIET', white, 0, 125, 36, 37, 12);
+      G.text('APRICOT', '#541626', 0, 91, 37, 59, 14);
+      G.text('APRICOT', white, 0, 93, 38, 59, 14);
+      for (const d of [-1, 1]) light('#ffe294', d * 33, 99, 34, 3, 75, 2);
+      for (let j = 0; j < 4; j++) light(white, -21 + j * 14, 67, 35, 10, 5, 1);
+    });
+    G.local(stations[CHANGE].x, 0, 0, 0, 0, () => {
       G.box('#203262', 0, 61, 0, 63, 122, 53);
       light(gold, 0, 119, 27, 63, 4, 1);
       G.text('CHANGE', gold, 0, 101, 28, 54, 14);
@@ -370,26 +422,26 @@ export function pier(view, games) {
       G.text('6 TOKENS', white, 0, 28, 28, 45, 10);
     });
     if (state.zoom !== 1 || state.focus === 6)
-      G.local(locations[6], 0, 0, 0, 0, () => machine(G, state.crane, state.session, state.top > 0.07));
-    // Prize shelf above the changer.
-    G.box('#211532', -267, 156, -2, 94, 4, 28);
-    light('#ff64cc', -267, 156, 13, 94, 2, 1);
-    G.box('#251746', -267, 185, -7, 75, 17, 2);
-    G.text('PRIZES', gold, -267, 185, -4, 59, 11);
-    state.session.won.slice(-6).forEach((p, i) => prize(G, p, -304 + i * 15, 165, 5, 0.34));
-    if (state.zoom > 0.45 && state.focus === 6 && state.top < 0.75) {
-      for (let j = 0; j < 3; j++) {
-        const x = 210 + (j - 1) * 48;
-        const follow = Math.atan2(210 + state.crane.x - x, 90);
-        crew(G, j, x, -75, follow, t + j * 1.4, state.crane.held ? 0.65 : 0, j === 1 ? 1.31 : 1.19);
-      }
+      G.local(clawX, 0, 0, 0, 0, () => machine(G, state.crane, state.session, state.top > 0.07));
+    // Rear right alcove, across the open aisle from the claw.
+    G.box('#371e4f', 367, 68, 0, 162, 135, 35);
+    for (const y of [12, 50, 88]) {
+      G.box('#734069', 367, y, 24, 170, 5, 32);
+      light('#ff64cc', 367, y, 41, 170, 2, 1);
     }
-    if (state.zoom < 0.42) {
-      const { x, z, walk, dir } = state.hero;
-      crew(G, 0, x, z, pi - dir * 0.84, t, walk, 0.86);
-      crew(G, 1, state.focus === 0 ? -215 : -246, 78, 0.9, t, 0, 0.82);
-      crew(G, 2, 259, 84, -1.08, t, 0, 0.88);
+    G.text('CREW PRIZES', gold, 367, 116, 20, 136, 15);
+    if (!state.session.won.length) G.text('NOTHING YET', '#efe5ff', 367, 68, 43, 100, 11);
+    state.session.won.forEach((p, i) =>
+      prize(G, p, 295 + (i % 11) * 14.3, 22 + Math.floor(i / 11) * 38, 27, 0.32),
+    );
+    // Patrons stay on the floor even when the camera moves into a cabinet.
+    const { hero, npcs, talking } = state;
+    for (const n of npcs) {
+      const a = state.partner === n.id ? Math.atan2(hero.x - n.x, hero.z - n.z) : n.yaw;
+      crew(G, n.id, n.x, n.z, a, t, 0, n.scale, talking === n.id);
     }
+    if (state.zoom < 0.59 || (state.focus === CLAW && state.top < 0.45))
+      crew(G, hero.id, hero.x, hero.z, hero.yaw, t, hero.walk, 0.91, talking === hero.id);
   }
   const project = (x, y, z) => {
     const p = v(x, y, z).project(cam);
@@ -400,11 +452,13 @@ export function pier(view, games) {
       u = ease(zoom),
       machine = focus === 6;
     glassPanel.visible = top < 0.07;
-    const cx = locations[focus],
-      look = 98;
-    const pos = machine ? v(cx, lerp(166, 256, top), lerp(222, 0.05, top)) : v(cx, look, 95);
-    cam.position.copy(v(-77 + state.hero.x * 0.2, 203, 607)).lerp(pos, u);
-    cam.lookAt(v(0, 105, 0).lerp(v(cx, machine ? lerp(82, 51, top) : 98, machine ? 0 : 21), u));
+    const { x: cx, z: cz } = stations[focus] || stations[1];
+    const pos = machine ? v(cx, lerp(166, 256, top), lerp(222, 0.05, top)) : v(cx, 98, cz + 95);
+    cam.fov = lerp(34, 36, u);
+    cam.updateProjectionMatrix();
+    const roomEye = v(0, 797, 720);
+    cam.position.copy(roomEye).lerp(pos, u);
+    cam.lookAt(v(0, 60, 143).lerp(v(cx, machine ? lerp(82, 51, top) : 98, machine ? 0 : cz + 21), u));
     cam.updateMatrixWorld();
     for (let i = 0; i < screens.length; i++) {
       if (zoom === 1 && focus !== i + 1) continue;
@@ -418,10 +472,9 @@ export function pier(view, games) {
     scene.add(set);
     room(t, state);
     if (!zoom) {
-      const x = locations[focus];
-      const y = focus === 6 ? 192 : focus ? 172 : 142;
-      G.part('cone', gold, x, y + sin(t * 4) * 3, 57, 16, 13, 9, 0, 0, pi, 'glow');
-      G.part('hoop', gold, x, 0.4, 58, 51, 51, 51, pi / 2, 0, 0, 'glow');
+      G.part('hoop', gold, state.hero.x, 0.8, state.hero.z, 54, 54, 54, pi / 2, 0, 0, 'glow');
+      const s = stations[focus];
+      if (s) G.part('cone', gold, s.x, s.height + 14 + sin(t * 4) * 3, s.z + s.front, 14, 11, 8, 0, 0, pi, 'glow');
     }
     view.end(g, cam);
     scene.remove(set);
