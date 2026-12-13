@@ -1649,6 +1649,11 @@ window.SLOPWARE = {
      "n": 6,
      "date": "2026-12-13T05:32:50-07:00",
      "note": "watch the full circuit and approaching rain, call tyres early, and celebrate with the team in the trophy room"
+    },
+    {
+     "n": 7,
+     "date": "2026-12-13T06:20:34-07:00",
+     "note": "close and padlock the factory and pit garages"
     }
    ]
   },
