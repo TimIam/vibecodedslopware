@@ -52,6 +52,32 @@ window.SLOPWARE = {
     }
    ]
   },
+  "gilded-cue": {
+   "visits": 0,
+   "prompts": null,
+   "tokens": null,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-14T08:34:58-07:00",
+     "note": "play snooker online with up to three friends on a 20-second shot clock"
+    }
+   ]
+  },
+  "late-stage-capitalism": {
+   "visits": 0,
+   "prompts": null,
+   "tokens": null,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-12T14:50:29-07:00",
+     "note": "Add Late Stage Capitalism, a thirty-day worker survival simulator"
+    }
+   ]
+  },
   "blue": {
    "visits": 0,
    "prompts": null,
@@ -1792,6 +1818,24 @@ window.SLOPWARE = {
     }
    ]
   },
+  "par-for-the-curse-v2": {
+   "visits": 0,
+   "prompts": null,
+   "tokens": null,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-14T07:08:09-07:00",
+     "note": "Launch Par for the Curse 2 - Full Swing with nine uphill golf and driving puzzles"
+    },
+    {
+     "n": 2,
+     "date": "2026-12-14T07:38:59-07:00",
+     "note": "Replace the gutter with playable grass and keep long downhill rolls"
+    }
+   ]
+  },
   "par-for-the-curse": {
    "visits": 31,
    "prompts": 33,
@@ -2112,24 +2156,6 @@ window.SLOPWARE = {
      "note": "refuse near-zero road spacing in dotted edits, cap road points",
      "prompts": 0,
      "tokens": 0
-    }
-   ]
-  },
-  "par-for-the-curse-v2": {
-   "visits": 0,
-   "prompts": null,
-   "tokens": null,
-   "sharedWith": null,
-   "versions": [
-    {
-     "n": 1,
-     "date": "2026-12-14T07:08:09-07:00",
-     "note": "Launch Par for the Curse 2 - Full Swing with nine uphill golf and driving puzzles"
-    },
-    {
-     "n": 2,
-     "date": "2026-12-14T07:38:59-07:00",
-     "note": "Replace the gutter with playable grass and keep long downhill rolls"
     }
    ]
   },
