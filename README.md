@@ -7,6 +7,7 @@ Plain static site, no build step. Each project lives in its own folder and gets 
 | Path | What |
 |---|---|
 | `index.html` | Home page: the card list |
+| `gilded-cue/` | Gilded Cue, an online snooker club for up to four players. This folder is the exported browser client only. The source, LAN server and tests are kept outside this repository, and online play runs on the separate `gilded-cue-club` Vercel project. |
 | `late-stage-capitalism/` | Late Stage Capitalism, a 30-day worker survival game with nine endings. The rules and events are in `simulation.js`, the animated street is in `city.js`, and progress saves locally under `lsc-save-1`. |
 | `taiwan-simulator/` | Taiwan Simulator, a four-year island management game. Run `node --test tools/taiwan-test.mjs` for rules and balance checks, or `node tools/build-taiwan.mjs` to make a portable offline HTML file. The game saves under `taiwan-simulator.v1`. |
 | `giantfall/` | Giantfall, an incremental tree-cutting game. Punch or hold Space to start. Buy tools and hire loggers to cut through nine layers. Three.js r187 and the GLTF loader are bundled locally. The axe, chainsaw and harvester come from Timberline's Blender models. See `docs/giantfall.md` for art and renderer details. The browser save key is `giantfall.v1`. Run `node --test tools/giantfall-test.mjs` to check the economy and offline progress. |
