@@ -1,19 +1,18 @@
 // The front nine share one ridge. Coordinates are [uphill, elevation, across] in metres,
-// with a level terrace at every cup. The right-hand trough is one unbroken slide to the foot.
+// with a level terrace at every cup.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { BALL_R, Collider } from './physics.js';
 import { toon, addOutline } from './assets.js';
 
 export const CLIMB = 18, RUN = 80;
-const LIP = 5.65, DRAIN = 7.33, BOTTOM = -3.45;
 const blend = THREE.MathUtils.lerp;
 const coral = 0xfc5147, golden = 0xffc343, pine = 0x0a4d48, snow = 0xfffae5;
 
 // Each landing gives the start and end of its shelf, height, line of play and size
 // of the soft catch. Shorter clubs can play either side. A clean iron can skip a shelf.
 const runs = [
-  ['First Light', 5, 'Land on the gold rings. The red gutter runs all the way down.',
+  ['First Light', 5, 'Aim for the gold rings. Bank wide shots off the curved walls.',
     [[21, 34, 5, 0, 3.5], [46, 57, 11, -1, 3.2]], [77, -1]],
   ['The Orchard', 5, 'Split the pines. Leave room to turn on the upper shelf.',
     [[22, 32, 6, -4.4, 2.5], [47, 56, 12, 1.7, 2.5]], [77, -3]],
@@ -103,65 +102,6 @@ function halfpipe(C, H, track, s) {
   trim([3.94, 4.32], [3.96, 4.64], goldMat);
   trim([3.88, 3.15], [3.9, 3.3], whiteMat);
   trim([2.67, 1.08], [2.86, 1.27], whiteMat);
-}
-
-// This runs at a constant grade through every terrace. The deep part follows a fixed
-// cross-section so a rolling ball never hits a seam when the fairway changes slope.
-function flume(C, H, track) {
-  const floor = x => BOTTOM + Math.max(x, 0) * CLIMB / RUN;
-  const section = (x, y) => {
-    const b = floor(x);
-    return [[LIP, y, 0x9c2940], [LIP + 0.24, y - 0.07, coral], [6.05, b + 0.62, 0x1b6c83],
-      [6.38, b + 0.21, 0x3cbfcb], [6.86, b, 0x75edec], [7.8, b, 0x75edec],
-      [8.26, b + 0.21, 0x3cbfcb], [8.6, b + 0.62, 0x1b6c83], [8.78, y - 0.07, coral], [9, y, 0x9c2940]];
-  };
-  ribbon(C, H, track.filter(([x]) => x >= 0), section, bankMat, 'chute', 'chute');
-  // A spring under the first tee returns the ball to a playable lie at the foot.
-  if (H.i === 1) {
-    const col = ribbon(C, H, [[-9, 0], [0, 0]], section, bankMat, 'chute', 'sand');
-    col.relay = H.frame.w(2, BALL_R, 3.4);
-    col.relayRise = 6;
-    C.wall(H, -8.8, LIP, -8.8, 9, BOTTOM, { h: 7, surf: 'sand', mat: redMat });
-  }
-  const line = (z, w, m) => ribbon(C, H, track, (x, y) =>
-    [[z, y + 0.025], [z + w, y + 0.025]], m);
-  line(LIP - 0.22, 0.1, whiteMat);
-  line(LIP - 0.12, 0.26, redMat);
-
-  // Chevron paint faces downhill. The fairway-side edging stays visible over the lip.
-  const pos = [];
-  for (let i = 1; i < track.length; ++i) {
-    const [a, y0] = track[i - 1], [b, y1] = track[i];
-    const count = Math.round((b - a) / 3.5);
-    for (let j = 0; j < count; j++) {
-      const center = a + (j + 0.5) * (b - a) / count;
-      for (const side of [-1, 1]) {
-        const p = (dx, dz) => [center + dx, blend(y0, y1, (center + dx - a) / (b - a)) + 0.03, LIP - .68 + side * dz];
-        pos.push(...p(-.48, 0), ...p(.1, .34), ...p(.44, .34), ...p(-.48, 0), ...p(.44, .34), ...p(-.14, 0));
-      }
-    }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  const arrows = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: coral, side: THREE.DoubleSide }));
-  H.group.add(arrows);
-  arrows.raycast = () => {};
-
-  // Short paired marks on the slide floor give a sense of speed even down in
-  // the trough. Three close together mark the boundary between holes.
-  const marks = [];
-  for (const x of [1, 2, 3, 10, 20, 30, 40, 50, 60, 70]) {
-    for (const dir of [-1, 1]) {
-      const at = (dx, dz) => [x + dx, floor(x + dx) + .009, DRAIN + dir * dz];
-      const a = at(-.34, .04), b = at(.15, .43), c = at(.42, .43), d = at(-.07, .04);
-      marks.push(...a, ...b, ...c, ...a, ...c, ...d);
-    }
-  }
-  const paint = new THREE.BufferGeometry();
-  paint.setAttribute('position', new THREE.Float32BufferAttribute(marks, 3));
-  const ticks = new THREE.Mesh(paint, new THREE.MeshBasicMaterial({ color: 0xe9fcf4, side: THREE.DoubleSide }));
-  ticks.raycast = () => {};
-  H.group.add(ticks);
 }
 
 // Soft turf rings reward accurate wedges by bleeding off roll. The pennant is on
@@ -264,7 +204,7 @@ function obstacles(C, H) {
       break;
     case 6: {
       const gust = { v: .9, range: [.65, 1.45], local() { return this.v; } };
-      C.winds.push({ hole: H.i, gust, frame: H.frame, x0: 12, x1: 70, z0: -9, z1: LIP,
+      C.winds.push({ hole: H.i, gust, frame: H.frame, x0: 12, x1: 70, z0: -9, z1: 9,
         y0: -1, y1: 34, f: () => gust.local() });
       C.windsock(H, 8, -5.1, gust); C.windsock(H, 44, -7, gust); C.windsock(H, 68, 3.7, gust);
       fir(29, 2, 1.28); fir(50, -5, .94);
@@ -383,8 +323,7 @@ function puttAndTee(C, H) {
   if (H.i === 1) {
     C.block(H, -7, 6, -18.2, -8.6, 0, 0, { thick: .5, noRock: true, mat: toon(0xcfc8b8), radius: .06 });
     C.cartSpots.push({ p: H.frame.w(-3, 0, -15.6), yaw: H.frame.yaw });
-    C.wall(H, -8.7, -9, -8.7, LIP, 0, { wood: true, h: 3 });
-    C.sign(H, .2, 4, 0, ['BALL RETURN', '↓  ALL THE WAY  ↓'], -1.92);
+    C.wall(H, -8.7, -9, -8.7, 9, 0, { wood: true, h: 3 });
     C.prop(H, 'parasol_bench', -5, 1.8, { y: 0, rot: 1.02, scale: 1.2 });
     C.prop(H, 'tee_clock', -.8, -6.5, { y: 0, rot: .85, scale: 1.1 });
   }
@@ -408,13 +347,16 @@ export function buildAscentHole(C, H, roughMat) {
     const top = { outline: false, noRock: true, radius: 0, thick: .8 };
     if (ice) Object.assign(top, { surf: 'metal', mat: iceMat });
     const rough = a >= 9 && b <= 71;
-    C.block(H, a, b, rough ? -7.4 : -9, LIP, from, to, { ...top, mown: true });
-    if (rough) C.block(H, a, b, -9, -7.4, from, to, { ...top, mat: roughMat, surf: 'rough' });
+    C.block(H, a, b, rough ? -7.4 : -9, rough ? 7.4 : 9, from, to, { surf: 'alpine', ...top, mown: true });
+    if (rough) {
+      const edge = { ...top, mat: roughMat, surf: 'rough' };
+      C.block(H, a, b, -9, -7.4, from, to, edge);
+      C.block(H, a, b, 7.4, 9, from, to, edge);
+    }
   }
   const track = [...profile, [13, cutY(profile, 13)], [67, cutY(profile, 67)]].sort((a, b) => a[0] - b[0]);
   halfpipe(C, H, track, -1);
   halfpipe(C, H, track, 1);
-  flume(C, H, track);
   ridge(C, H, track);
   puttAndTee(C, H);
   trailhead(C, H, profile);
@@ -423,7 +365,6 @@ export function buildAscentHole(C, H, roughMat) {
 }
 
 // The shared pad belongs to the player approaching the flag until the next tee.
-// Recovering a ball from the flume at the foot must still register as hole one.
 export function ascentHoleAt(p, current) {
   const uphill = -p.z;
   const index = THREE.MathUtils.clamp(Math.floor(uphill / RUN) + 1, 1, runs.length);
@@ -431,9 +372,4 @@ export function ascentHoleAt(p, current) {
   if (current && current === index - 1 && x < 8.5) return current;
   if (current && current === index + 1 && x > RUN - 8.5) return current;
   return index;
-}
-
-export function inFlume(p) {
-  const z = p.x;
-  return z > LIP && z < 9 && p.y < BOTTOM + Math.max(0, -p.z) * CLIMB / RUN + 1.5;
 }

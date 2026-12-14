@@ -69,7 +69,7 @@ export function checkAscent({ course, world, THREE }) {
   const prior = course.winds.map(w => w.gust.v);
   try {
     for (const c of world.cols) {
-      if (c.tag !== 'bank' && c.tag !== 'chute') continue;
+      if (c.tag !== 'bank') continue;
       const a = V(), b = V(), d = V();
       for (let i = 0; i < c.tris.length; i += 9) {
         a.fromArray(c.tris, i);
@@ -89,6 +89,14 @@ export function checkAscent({ course, world, THREE }) {
         const p = f.w(x, 30, 0);
         const g = world.groundAt(p.x, p.y, p.z);
         ok(g && g.y >= f.o.y - .01, 'Gap at ' + h.i + '/' + x);
+        // Sample inside each segment, away from exact shared triangle edges.
+        const right = f.w(x + .01, 30, 6.05);
+        const turf = world.groundAt(right.x, right.y, right.z);
+        for (const side of [7.3, 8.7]) {
+          const edge = f.w(x + .01, 30, side);
+          const floor = world.groundAt(edge.x, edge.y, edge.z);
+          ok(turf && floor && Math.abs(floor.y - turf.y) < .02, 'Missing right turf at ' + h.i + '/' + x);
+        }
       }
       const base = h.aims.map(([x, z, y]) => f.w(x, y + R, z));
       const cup = h.cup.clone().add(V(0, R, 0));
@@ -105,11 +113,16 @@ export function checkAscent({ course, world, THREE }) {
       lines.push({ hole: h.i, shots: shots.join(' / ') });
     }
     // An 18 m/s shank should ride up to the rim and come back onto the turf.
-    const bank = launch(frame.w(26, 5 + R, 0), frame.w(0, 0, -18), 0, 10);
-    ok(bank.p.x > -9 && bank.p.x < 5.65 && Math.abs(bank.p.y - 5) < .1, 'Left bank failed');
-    const run = launch(frame.w(708, 162, 7.3), V(), 0, 40);
-    ok(run.time < 40 && run.p.distanceTo(course.holes[1].tee) < 5 &&
-      course.holeAt(run.p, 9) === 1, 'Return chute failed');
+    for (const side of [-1, 1]) {
+      const bank = launch(frame.w(26, 5 + R, 0), V(side * 18, 0, 0), 0, 10);
+      ok(Math.abs(bank.p.x) < 9 && Math.abs(bank.p.y - 5) < .1, 'Bank failed on side ' + side);
+    }
+    const lie = frame.w(26, 5 + R, 7.3);
+    ok(launch(lie, V(), 0, 3).p.distanceTo(lie) < .01, 'Level grass should hold the ball');
+    // A hard, downhill drive straight across the shelves can still reach the foot.
+    const run = launch(frame.w(711, 162 + R, 6.2), V(0, 0, 28), 0, 60);
+    ok(run.time < 60 && Math.abs(run.p.y - R) < .02 && !run.wet &&
+      course.holeAt(run.p, 9) === 1, 'Full downhill roll failed');
     return { lines, fullFallSeconds: +run.time.toFixed(2) };
   } finally {
     course.winds.forEach((w, i) => { w.gust.v = prior[i]; });

@@ -8,10 +8,17 @@ export const ACTOR = 0.62;      // size of the golfer, ball and cart relative to
 export const POWER = 1;         // full-shot ball speed scale
 export const BALL_R = 0.09 * ACTOR;
 
+// Hard downhill rolls can skip across the terraces. Short shots, climbs and
+// turf near the flags still have their usual stopping distance.
+function turf(surface, downhill) {
+  if (surface === 'alpine' && downhill < 10) return SURF.fairway;
+  return SURF[surface] || SURF.fairway;
+}
+
 // roll: rolling resistance as a fraction of g. e: restitution. slide: Coulomb friction on impact.
 export const SURF = {
+  alpine: { roll: 0.07, e: 0.24, slide: 0.06 },
   fairway: { roll: 0.24, e: 0.36, slide: 0.32 },
-  chute: { roll: 0.035, e: 0.05, slide: 0.04 }, // Polished runout down the full mountain.
   tee: { roll: 0.24, e: 0.36, slide: 0.32 },
   green: { roll: 0.1, e: 0.2, slide: 0.32 },
   rough: { roll: 0.65, e: 0.16, slide: 0.6 },
@@ -197,7 +204,7 @@ export class Collider {
   ray(o, d, maxT = 1e9) {
     // Only the playable terrain meshes support feet and wheels. Scenic meshes (trees,
     // rocks and the underside of the mountain) must not become landing surfaces.
-    if (this.kind === 'mesh' && (this.tag === 'bank' || this.tag === 'chute')) {
+    if (this.kind === 'mesh' && this.tag === 'bank') {
       _ray.set(o, d).applyMatrix4(this.inv);
       let best = Infinity;
       for (let i = 0; i < this.tris.length; i += 9) {
@@ -322,7 +329,7 @@ export class World {
         c.pointVel(_c, _vc);
         _v.subVectors(ball.v, _vc);
         const vn = _v.dot(_n);
-        const s = SURF[c.surf] || SURF.fairway;
+        const s = turf(c.surf, ball.v.z);
         if (vn < 0) {
           let target; // new normal speed (positive, away from surface)
           if (s.launch && _n.y > 0.5) target = Math.max(-vn * s.e, s.launch);
@@ -355,7 +362,7 @@ export class World {
       ball.airT = 0;
       // Rolling resistance relative to the surface under the ball (so lifts and belts carry it).
       const surf = ball.surfOverride || gCol.surf;
-      const s = SURF[surf] || SURF.fairway;
+      const s = turf(surf, ball.v.z);
       _v.subVectors(ball.v, ball.gVel);
       const vn = _v.dot(gN);
       _t.copy(_v).addScaledVector(gN, -vn);

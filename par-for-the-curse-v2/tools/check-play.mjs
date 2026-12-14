@@ -17,7 +17,7 @@ try {
   await page.waitForFunction(() => window.__g?.S.mode === 'title');
   const ascent = await page.evaluate(async () => (await import('./tools/ascent-check.mjs')).checkAscent(window.__g));
   assert.equal(ascent.lines.length, 9);
-  console.log('All greens reachable. Slide to base in', ascent.fullFallSeconds, 's.');
+  console.log('All greens reachable. Roll to base in', ascent.fullFallSeconds, 's.');
   await page.locator('#play').click();
   const opening = await page.evaluate(() => {
     const g = window.__g, { S, tick, keys } = g;
@@ -90,18 +90,20 @@ try {
   const fall = await page.evaluate(() => {
     const g = window.__g, { S, tick } = g;
     g.teleport(9); g.leaveAddress();
-    S.shotY = 158; S.shotHole = 9;
-    g.put(7.25, 155, -695);
-    tick(200);
-    if (!S.chuting) throw Error('Missed slide');
+    for (const w of g.course.winds) w.gust.v = 1;
+    S.shotY = 162 + g.course.holes[1].tee.y; S.shotHole = 9;
+    g.put(6.2, S.shotY, -711);
+    g.ball.v.z = 28;
+    tick(120);
+    if (!S.rollingBack) throw Error('Missed downhill roll');
     g.resetBall();
-    if (!S.ballLive) throw Error('Reset cancelled a slide');
-    for (let i = 0; S.ballLive && i < 2500; i++) tick(1);
+    if (!S.ballLive) throw Error('Reset cancelled a downhill roll');
+    for (let i = 0; S.ballLive && i < 3600; i++) tick(1);
     g.resetBall();
     return [S.hole, S.falls, S.best, Math.round(g.ball.p.y), S.ballLive];
   });
   assert.deepEqual(fall, [1, 1, 8, 0, false]);
-  console.log('V1 isolation, resume and full slide recovery passed.');
+  console.log('V1 isolation, resume and downhill recovery passed.');
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

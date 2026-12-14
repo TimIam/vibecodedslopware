@@ -1,6 +1,6 @@
 // Two nines share the same local coordinates and physics. The front climbs a straight
 // ridge. The back winds around a central spire. Local x runs uphill, z across the lane.
-import { buildAscentHole, ascentHoleAt, inFlume, CLIMB, RUN } from './ascent.js';
+import { buildAscentHole, ascentHoleAt, CLIMB, RUN } from './ascent.js';
 import { buildAscentRoad } from './ascent-road.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -978,7 +978,6 @@ export class Course {
     for (const [x, z, y = 0] of H.aims || []) if (x > l.x + 6) return H.frame.w(x, y, z);
     return H.cup;
   }
-  chuteAt(p) { return !backNine && inFlume(p); }
   holeAt(p, current) {
     if (!backNine) return ascentHoleAt(p, current);
     const found = [];

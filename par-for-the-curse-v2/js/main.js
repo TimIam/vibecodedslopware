@@ -876,7 +876,7 @@ function proximity(p) { if (!p) return 1; const d = camera.position.distanceTo(p
 
 function placeOnTee(h) {
   const H = course.holes[h];
-  S.chuting = S.trackShot = false;
+  S.rollingBack = S.trackShot = false;
   S.hasLie = false;
   S.leaveAt = 0;
   ball.p.copy(H.tee); ball.v.set(0, 0, 0); ball.spin = 0; ball.frozen = false; S.ballLive = false; ball.airT = 0;
@@ -1478,7 +1478,7 @@ function launch(r) {
   S.shotInfo = r;
   S.trackShot = S.mode === 'address' && ball.v.length() > 5;
   S.trackDir = f.clone();
-  S.chuting = false;
+  S.rollingBack = false;
   S.ballLive = true;
   if (S.mode === 'address') S.leaveAt = S.t + 0.56;      // finish the swing, then you are on foot again
   trail.clear();
@@ -1504,8 +1504,8 @@ const nextCup = () => Math.min(NHOLES, (S.best || 0) + 1);
 function ballRested() {
   // Called once the ball has settled. Decide what happened. The golfer is left alone throughout.
   S.ballLive = false;
-  const slid = S.chuting;
-  S.chuting = S.trackShot = false;
+  const slid = S.rollingBack;
+  S.rollingBack = S.trackShot = false;
   if (ball.grounded && ball.lastGround && ball.lastGround.offCourse) return penalty('stuck');
   const landed = course.holeAt(ball.p, S.hole) ?? S.hole;
   const h = backNine ? landed : Math.min(landed, nextCup());
@@ -1533,7 +1533,7 @@ function ballRested() {
   updateHud(); save();
 }
 function penalty(kind) {
-  S.chuting = S.trackShot = S.ballLive = false;
+  S.rollingBack = S.trackShot = S.ballLive = false;
   ball.frozen = true;
   S.strokes++; S.holeStrokes++;
   addRage(kind === 'sea' ? 20 : 12);
@@ -1548,7 +1548,7 @@ function penalty(kind) {
 }
 function holed(h) {
   S.ballLive = false; ball.frozen = true;
-  S.sinkHole = h; S.trackShot = S.chuting = S.hasLie = false;
+  S.sinkHole = h; S.trackShot = S.rollingBack = S.hasLie = false;
   const H = course.holes[h], n = S.holeStrokes, par = H.par, diff = n - par;
   const name = n === 1 ? 'ace' : diff <= -3 ? 'albatross' : diff === -2 ? 'eagle' : diff === -1 ? 'birdie' : diff === 0 ? 'par' : diff === 1 ? 'bogey' : diff === 2 ? 'double' : 'worse';
   const label = { ace: 'HOLE IN ONE!', albatross: 'ALBATROSS!', eagle: 'EAGLE!', birdie: 'BIRDIE!', par: 'PAR', bogey: 'BOGEY', double: 'DOUBLE BOGEY', worse: `+${diff}` }[name];
@@ -1819,8 +1819,8 @@ function flight(dt) {
   S.flightT += dt;
   const sp = ball.v.length();
   trail.push(ball.p, sp > 3);
-  if (!S.chuting && course.chuteAt(ball.p) && ball.v.z > 1) {
-    S.chuting = true;
+  if (!backNine && !S.rollingBack && S.shotY - ball.p.y > 7 && ball.v.z > 1) {
+    S.rollingBack = true;
     if (S.mode === 'walk' || S.mode === 'address') S.trackShot = true;
     S.trackDir = V(0, 0, 1);
     A.play('whistle', 0.85);
@@ -1872,7 +1872,7 @@ function flight(dt) {
   // Rest.
   const rel = _a.subVectors(ball.v, ball.gVel).length();
   if (ball.grounded && rel < 0.1) S.restT += dt; else S.restT = 0;
-  if (S.restT > 0.58 || (S.flightT > 50 && !S.chuting && sp < 0.5) || ball.p.y < SEA_Y - 20) { trail.clear(); ballRested(); }
+  if (S.restT > 0.58 || (S.flightT > 50 && sp < 0.5) || ball.p.y < SEA_Y - 20) { trail.clear(); ballRested(); }
 }
 // The cannon: the ball drops in, the barrel swings side to side, and you fire when it passes through
 // the red. In the red it locks onto the pin; outside it the lob goes off-line by however far you missed.
@@ -2065,8 +2065,8 @@ function updateCamera(dt) {
     k = S.modeT < 0.1 ? 1000 : 4;
   } else if (tracking) {
     const dir = S.trackDir;
-    const sliding = S.chuting;
-    // As the slide speeds up, rise above the rim for a view of the lost holes.
+    const sliding = S.rollingBack;
+    // Pull back to show the terraces passing on a fast downhill roll.
     const high = sliding ? THREE.MathUtils.smoothstep(ball.v.z, 11, 22) : 0;
     const lift = sliding ? 2.6 + 7.4 * high : 1.55 + Math.min(2, ball.v.length() * 0.07);
     const lead = ball.v.clone().multiplyScalar(0.12);
@@ -2552,7 +2552,7 @@ function flagMarker() {
   const driving = S.mode === 'drive', retrieve = S.awaitPark && !driving && !carts[0].gone;
   const bay = course.bays[S.awaitPark || nextCup()];
   const target = retrieve ? carts[0].pos : driving && bay ? bay.p : H?.cup;
-  const show = ['address', 'walk', 'drive'].includes(S.mode) && target && !S.intro && !S.chuting;
+  const show = ['address', 'walk', 'drive'].includes(S.mode) && target && !S.intro && !S.rollingBack;
   el.hidden = !show; if (!show) return;
   const top = target.clone().add(V(0, retrieve ? 1.7 : driving ? 2.5 : 1.65, 0)), c = top.clone().applyMatrix4(camera.matrixWorldInverse), p = top.project(camera);
   const behind = c.z > 0;
@@ -2623,10 +2623,10 @@ function promptText() {
 }
 function updateHudLive() {
   flagMarker(); ballMarker(); meterHud();
-  $('descent').hidden = !S.chuting;
-  if (S.chuting) {
+  $('descent').hidden = !S.rollingBack;
+  if (S.rollingBack) {
     const lost = Math.max(0, Math.round(S.shotY - ball.p.y));
-    $('descent').textContent = '▼ ' + (lost > 0 ? lost + ' m lost' : 'Ball return') + ' · ' + Math.round(ball.v.length() * 3.6) + ' km/h';
+    $('descent').textContent = '▼ ' + (lost > 0 ? lost + ' m lost' : 'Rolling downhill') + ' · ' + Math.round(ball.v.length() * 3.6) + ' km/h';
   }
   countdownTick(); voteTick();
   const clock = fmtTime(raceMs(), S.finished);

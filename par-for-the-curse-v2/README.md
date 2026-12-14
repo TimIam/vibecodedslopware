@@ -26,4 +26,4 @@ node tools/check-driving.mjs
 node tools/check-play.mjs
 ```
 
-The Chrome check uses a disposable profile with public rooms blocked. It tests every green, the downhill slide, a full first hole through the next tee, save isolation, and resuming the climb.
+The Chrome check uses a disposable profile with public rooms blocked. It tests every green, both halfpipes, the widened fairway, a full downhill roll, a full first hole through the next tee, save isolation, and resuming the climb.
