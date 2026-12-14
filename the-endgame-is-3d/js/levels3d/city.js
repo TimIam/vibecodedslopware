@@ -21,6 +21,7 @@ import { style } from '../style3d.js';
 import * as THREE from 'three';
 import { hash } from '/the-endgame-is-me/js/art.js';
 import { MEADOW_COLS, MEADOW_HEAD, MEADOW_GLSL } from './generic.js';
+import { REAL } from '../look3d.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -391,7 +392,8 @@ function decorate(m, ctx) {
   const canals = m.canals || CANAL_Y.map(y => ({ y0: y, y1: y + CANAL_H, bridges: [] }));
   const noShadow = { shadows: false };
   // (a puddle is wet stone with a little sky in it, not a pool)
-  const puddle = { shadows: false, material: src => { const mt = ctx.cloneMat(src); if (mt.color) mt.color.set('#6d8590'); return mt; } };
+  // (the real look: the pane of water is glossy and mirrors the sky by itself, so it is only a dark wet patch)
+  const puddle = { shadows: false, material: src => { const mt = ctx.cloneMat(src); if (mt.color) mt.color.set(REAL ? '#4c4f4d' : '#6d8590'); return mt; } };
 
   // the canals: quay walls, kerb stones and bed across the town, and on out under the side walls as far as anyone
   // can see; their water outside the walls (inside it is the engine's sheet, on the rules' grid)
@@ -434,6 +436,8 @@ function decorate(m, ctx) {
   // (few kinds, and only the row nearest the wall casts shadows: every kind × chunk × shadow pass is a draw call)
   // (an oak is 3k triangles, a pine 0.8k, a bush 0.7k: mostly pines, and the big chunks draw half of them at once)
   const tree = (k, row) => row < 1 ? (hash(k, 40) < 0.14 ? 'oak_1' : 'pine_1') : hash(k, 30) < 0.5 ? 'pine_2' : 'pine_3';
+  // (the real look's trees are four times the triangles: the row at the wall stands as it is, the rows behind it thin out)
+  const thin = (k, row) => REAL && row >= 1 && hash(k, 77) < (row >= 2 ? 0.66 : 0.5);
   const low = k => hash(k, 8) < 0.3 ? 'bush_1' : hash(k, 8) < 0.5 ? 'bush_2' : 'flowers_1';
   let n = 0;
   for (const side of [-1, 1]) {
@@ -445,6 +449,7 @@ function decorate(m, ctx) {
         if (inCanal(yy, 13)) continue;
         if (yy < 92 && yy > 24 && d < 150) continue;                        // (the castle's wall runs through here)
         if (yy <= 24 && d < 118) continue;                                  // (and its yard)
+        if (thin(n, k)) continue;
         ctx.place(tree(n, k), { x, y: yy, rot: hash(n, 4) * TAU, s: 0.85 + hash(n, 5) * 0.35 + k * 0.04 }, k >= 1 ? noShadow : undefined);
       }
       for (let k = 0; k < 2; k++) {
@@ -461,13 +466,14 @@ function decorate(m, ctx) {
       n++;
       const xx = x + hash(n, 2) * 10, y = 1360 + k * 17 + hash(n, 3) * 12;
       if (Math.abs(xx - 160) < 30 || hash(n, 1) < 0.35) continue;
-      if (k >= 2) ctx.place(tree(n, k), { x: xx, y: y + 6, rot: hash(n, 4) * TAU, s: 0.85 + hash(n, 5) * 0.3 }, noShadow);
+      if (k >= 2) { if (!thin(n, k - 1)) ctx.place(tree(n, k), { x: xx, y: y + 6, rot: hash(n, 4) * TAU, s: 0.85 + hash(n, 5) * 0.3 }, noShadow); }
       else ctx.place(low(n), { x: xx, y, rot: hash(n, 10) * TAU, s: 1 + hash(n, 11) * 0.8 }, noShadow);
     }
   }
   // behind the keep
   for (let x = -100; x < MW + 100; x += 19) for (let k = 0; k < 2; k++) {
     n++;
+    if (thin(n, 1)) continue;
     ctx.place(tree(n, 1 + k), { x: x + hash(n, 2) * 10, y: -150 - k * 16 - hash(n, 3) * 10, rot: hash(n, 4) * TAU, s: 1 + hash(n, 5) * 0.4 }, noShadow);
   }
 }
@@ -480,7 +486,7 @@ function grass(m, ctx) {
     if (x > -5 && x < MW + 5) return 0;
     if (y < 96 && x > -140 && x < MW + 140) return 0;
     return 1;
-  }, { rate: 0.024 });
+  }, { rate: REAL ? 0.012 : 0.024 });   // (the real look plants four tufts for each of these)
 }
 
 // ------------------------------------------------------------------------------------------------ the module
@@ -506,6 +512,12 @@ const lighting = {
   },
 };
 
+// The real look (js/look3d.js) is drawn on the Storybook style: its light for this level, over that style's.
+// the real look: the sun stands behind the rows as the camera sees them, so every street front is in shade.
+// What lights them is the sky and the glow of the sunlit cobbles opposite: more sky, and the fill light (which
+// comes from the south-east, low) turned into that warm bounce
+const realLight = REAL ? { ...lighting.storybook, ...{ env: 0.9, hemiReal: 0.6, sunReal: 1.25, exposure: 1.0, fill: ['#f3dfc2', 3.2] } } : null;
+
 export default {
   id: 'city',
   // one chunk for the whole map: with two (960) the middle third of the town drew both, 50 draw calls more than the
@@ -513,7 +525,7 @@ export default {
   chunk: 4096,
   // (env_farms.glb: the hens' rigid and dead models; env.glb with the trees loads at boot)
   assets: ['env_city.glb', 'critter_city_folk.glb', 'critter_rat.glb', 'critter_chicken.glb', 'env_farms.glb'],
-  get palette() { return lighting[style]; },
+  get palette() { return realLight || lighting[style]; },
 
   ground(m, ctx) {
     const T = ctx.THREE;
@@ -540,7 +552,8 @@ export default {
   // a canal counts as water too so the sheet runs in under the quay walls, and the cells under a bridge are water
   // (the rules call them filled: that is the bridge, which is its own model)
   water: {
-    h: WATER_H, shallow: '#5f9aa6', deep: '#356a7c', foam: '#d9ece4',
+    // (the real look: a town canal, green and still, not a mountain stream)
+    h: WATER_H, ...(REAL ? { shallow: '#4f7f7c', deep: '#2b5257', foam: '#c9d6c6' } : { shallow: '#5f9aa6', deep: '#356a7c', foam: '#d9ece4' }),
     cell(g, i, j, v) {
       const cs = g.water.cs, y = (j + 0.5) * cs, x = (i + 0.5) * cs;
       for (const c of g.map.canals || []) {

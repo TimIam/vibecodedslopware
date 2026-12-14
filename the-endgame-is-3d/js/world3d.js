@@ -30,7 +30,8 @@ import * as THREE from 'three';
 import { PAL, coatRamp, hash } from '/the-endgame-is-me/js/art.js';
 import { KINDS, CRITTERS } from '/the-endgame-is-me/js/props.js';
 import { CLASS } from '/the-endgame-is-me/js/world.js';
-import { addOutline, patchWorld, gradientMap, registry, loadFiles } from './assets3d.js';
+import { addOutline, patchWorld, baseMat, registry, loadFiles } from './assets3d.js';
+import { REAL, SURF } from './look3d.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -145,22 +146,47 @@ function wrapHeroHook(hooks) {
 
 // the material of every prop batch: white, vertex colours (the model's own colours are baked into them), per-instance
 // colour, and a per-instance dither fade (iFade 1 = solid; below that a screen-door of that many pixels is kept)
-let PROP_MAT = null;
-function propMaterial() {
-  if (PROP_MAT) return PROP_MAT;
-  const m = new THREE.MeshToonMaterial({ color: '#ffffff', vertexColors: true, side: THREE.DoubleSide, gradientMap: gradientMap() });
-  PROP_MAT = patchWorld(m, {
-    key: '-world-prop',
-    vertexHead: 'attribute float iFade; varying float vWFade;',
-    vertexBegin: 'vWFade = iFade;',
-    fragmentHead: 'varying float vWFade;',
-    color: `if (vWFade < 0.995) {
+// A model with cut-out cards (the real look's leaf cards: a material with a texture and an alpha test) keeps them when
+// it is baked: its geometry carries the cards' UVs and a per-vertex flag, aCard, and its batch is drawn with a copy of
+// the prop material that samples the cards' texture where the flag is set (one copy per texture), and a depth
+// material that cuts the same holes into its shadow.
+const PROP_MATS = new Map(), PROP_DEPTH = new Map();
+function propMaterial(map = null) {
+  const key = map ? map.uuid : '';
+  let mat = PROP_MATS.get(key);
+  if (mat) return mat;
+  const m = baseMat({ color: '#ffffff', vertexColors: true, side: THREE.DoubleSide }, { vsurf: true });   // (real look: each vertex's own surface, aSurf)
+  mat = patchWorld(m, {
+    key: '-world-prop' + (map ? '-card' : ''),
+    uniforms: map ? { uCardMap: { value: map } } : null,
+    vertexHead: 'attribute float iFade; varying float vWFade;' + (map ? ' attribute float aCard; varying float vCard; varying vec2 vCardUv;' : ''),
+    vertexBegin: 'vWFade = iFade;' + (map ? ' vCard = aCard; vCardUv = uv;' : ''),
+    fragmentHead: 'varying float vWFade;' + (map ? ' uniform sampler2D uCardMap; varying float vCard; varying vec2 vCardUv;' : ''),
+    color: `${map ? 'if (vCard > 0.5) { vec4 ct = texture2D(uCardMap, vCardUv); if (ct.a < 0.4) discard; diffuseColor.rgb *= ct.rgb; }' : ''}
+    if (vWFade < 0.995) {
       vec2 dp = floor(gl_FragCoord.xy);
       float dth = fract(dp.x * 0.7548776662 + dp.y * 0.56984029);
       if (dth >= vWFade) discard;
     }`,
   });
-  return PROP_MAT;
+  PROP_MATS.set(key, mat);
+  return mat;
+}
+function propDepthMaterial(map) {
+  let d = PROP_DEPTH.get(map.uuid);
+  if (d) return d;
+  d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map, alphaTest: 0.4, side: THREE.DoubleSide });
+  d.customProgramCacheKey = () => 'eg-prop-card-depth';
+  d.onBeforeCompile = sh => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aCard; varying float vCard;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCard = aCard;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vCard;')
+      .replace('#include <alphatest_fragment>', 'if (vCard > 0.5) {\n#include <alphatest_fragment>\n}');
+  };
+  PROP_DEPTH.set(map.uuid, d);
+  return d;
 }
 
 // a soft ragged blotch, for scorches, pools, shadows under shots, puddles
@@ -190,11 +216,11 @@ function bakeRecord(rec) {
   const scene = rec.scene;
   scene.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(scene.matrixWorld).invert(), local = new THREE.Matrix4();
-  const pos = [], nor = [], colr = [], idx = [];
-  let emissive = false;
+  const pos = [], nor = [], colr = [], idx = [], surf = [], uvs = [], card = [];
+  let emissive = false, cardMap = null;
   scene.traverse(o => {
     if (!o.isMesh || o.userData.outline) return;
-    const ge = o.geometry, P = ge.attributes.position, N = ge.attributes.normal, C = ge.attributes.color;
+    const ge = o.geometry, P = ge.attributes.position, N = ge.attributes.normal, C = ge.attributes.color, U = ge.attributes.uv;
     if (!P) return;
     local.multiplyMatrices(inv, o.matrixWorld); _nm.getNormalMatrix(local);
     const base = pos.length / 3, mats = Array.isArray(o.material) ? o.material : [o.material];
@@ -215,6 +241,11 @@ function bakeRecord(rec) {
       if (m?.emissive && m.emissive.getHex()) { _c.lerp(m.emissive, 0.6); emissive = true; }
       if (C) { _c.r *= C.getX(i); _c.g *= C.getY(i); _c.b *= C.getZ(i); }
       colr.push(_c.r, _c.g, _c.b);
+      surf.push(m?.userData?.surf | 0);
+      // (a cut-out card: its texture and UVs come along; one texture per model)
+      const isCard = !!(m?.map && m.alphaTest > 0 && U && (!cardMap || cardMap === m.map || cardMap.source === m.map.source));
+      if (isCard && !cardMap) cardMap = m.map;
+      card.push(isCard ? 1 : 0); uvs.push(isCard ? U.getX(i) : 0, isCard ? U.getY(i) : 0);
     }
     if (ge.index) for (let i = 0; i < ge.index.count; i++) idx.push(base + ge.index.getX(i));
     else for (let i = 0; i < P.count; i++) idx.push(base + i);
@@ -224,6 +255,8 @@ function bakeRecord(rec) {
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(colr, 3));
+  if (REAL) geo.setAttribute('aSurf', new THREE.Float32BufferAttribute(surf, 1));
+  if (cardMap) { geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)); geo.setAttribute('aCard', new THREE.Float32BufferAttribute(card, 1)); geo.userData.cardMap = cardMap; }
   geo.setIndex(pos.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(idx, 1) : new THREE.Uint16BufferAttribute(idx, 1));
   geo.computeBoundingBox();
   const bb = geo.boundingBox;
@@ -242,6 +275,7 @@ function boxGeo() {
   if (BOX_GEO) return BOX_GEO;
   const g = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
   g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3));
+  if (REAL) g.setAttribute('aSurf', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count), 1));
   return BOX_GEO = g;
 }
 
@@ -277,10 +311,12 @@ export function createWorld3D(ctx) {
     const build = cap => {
       const old = B.mesh;
       const g = new THREE.BufferGeometry();
-      g.setIndex(geo.index); for (const k of ['position', 'normal', 'color']) g.setAttribute(k, geo.attributes[k]);
+      g.setIndex(geo.index); for (const k of ['position', 'normal', 'color', 'aSurf', 'uv', 'aCard']) if (geo.attributes[k]) g.setAttribute(k, geo.attributes[k]);
+      const cardMap = geo.userData?.cardMap || null;
       const fade = new THREE.InstancedBufferAttribute(new Float32Array(cap).fill(1), 1); fade.setUsage(THREE.DynamicDrawUsage);
       g.setAttribute('iFade', fade);
-      const mesh = new THREE.InstancedMesh(g, propMaterial(), cap);
+      const mesh = new THREE.InstancedMesh(g, propMaterial(cardMap), cap);
+      if (cardMap) mesh.customDepthMaterial = propDepthMaterial(cardMap);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3);
       mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
@@ -941,7 +977,11 @@ export function createWorld3D(ctx) {
         }
         if (a.swing > 0 && v.tipO) { v.tipO.getWorldPosition(_wp); glow.add(_wp.x, _wp.y, _wp.z, PAL.heal, 0.95, 3.2); }
       }
-      if ((a.kind === 'skel_caster' || a.kind === 'skel_healer') && a.swing > 0) glow.add(a.x + Math.cos(yaw) * 1.5, 5.6, a.y + Math.sin(yaw) * 1.5, a.kind === 'skel_healer' ? PAL.heal : '#ffffff', 0.9, 2.4);
+      if ((a.kind === 'skel_caster' || a.kind === 'skel_healer') && a.swing > 0) {
+        // (the real look's skeletons are taller and their `tip` socket sits on the staff's light: the flash goes there)
+        if (REAL && v.tipO) { v.tipO.getWorldPosition(_wp); glow.add(_wp.x, _wp.y, _wp.z, a.kind === 'skel_healer' ? PAL.heal : '#ffffff', 0.9, 2.4); }
+        else glow.add(a.x + Math.cos(yaw) * 1.5, 5.6, a.y + Math.sin(yaw) * 1.5, a.kind === 'skel_healer' ? PAL.heal : '#ffffff', 0.9, 2.4);
+      }
     }
     // one that was here a frame ago and is not now has died: a copy plays its death where it stood
     if (!cut) for (const a of lastAdds) if (!now.has(a)) {
@@ -967,7 +1007,7 @@ export function createWorld3D(ctx) {
 
   // blocks of ice: one instanced translucent box each
   const ICE_CAP = 96;
-  const iceMat = new THREE.MeshToonMaterial({ color: PAL.ice1, gradientMap: gradientMap(), transparent: true, opacity: 0.56, depthWrite: false, emissive: new THREE.Color(PAL.ice2), emissiveIntensity: 0.35 });
+  const iceMat = baseMat({ color: PAL.ice1, transparent: true, opacity: 0.56, depthWrite: false, emissive: new THREE.Color(PAL.ice2), emissiveIntensity: 0.35 }, { surf: SURF.gloss });
   const iceGeo = (() => {
     // a block with a chipped top: a box whose upper corners are pulled in
     const g2 = new THREE.BoxGeometry(1, 1, 1, 1, 2, 1).translate(0, 0.5, 0), P = g2.attributes.position;

@@ -11,6 +11,7 @@ import { style } from '../style3d.js';
 import * as THREE from 'three';
 import { hash } from '/the-endgame-is-me/js/art.js';
 import { kinds as RULES } from '/the-endgame-is-me/js/levels/forest.js';   // read only: burn times
+import { REAL } from '../look3d.js';   // (the stylized-realism look: everything it changes here stands behind this)
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -23,7 +24,10 @@ const offTrail = (x, y) => Math.min(Math.abs(y - trailY(x, 0)), Math.abs(y - tra
 // ground colours: [0-3] the floor's four greens, [4] needle litter under the crowns, [5] moss, [6-7] glade grass,
 // [8-9] the trails, [10-13] fallen leaves, [14] a moss fleck (the 2D palette, lifted for the 3D light)
 const FLOOR = {
-  storybook: ['#243a25', '#2d4729', '#37562f', '#436536', '#54482d', '#568238', '#557f3d', '#739c4a', '#75603f', '#8e7752', '#8a7140', '#a68a4c', '#6e5a34', '#b89c58', '#78a444'],
+  // (the real look: its sun and sky light the floor themselves and its trees throw real shade on it, so the paint is
+  // lighter and less saturated: moss and leaf mould, not poster green)
+  storybook: REAL ? ['#34482c', '#3f5633', '#4b663a', '#587642', '#6b5c3e', '#62853f', '#63874a', '#86a558', '#86714e', '#a08a64', '#8a7140', '#a68a4c', '#6e5a34', '#b89c58', '#78a444']
+    : ['#243a25', '#2d4729', '#37562f', '#436536', '#54482d', '#568238', '#557f3d', '#739c4a', '#75603f', '#8e7752', '#8a7140', '#a68a4c', '#6e5a34', '#b89c58', '#78a444'],
   moonrise: ['#0c172d', '#10213c', '#163451', '#1b5160', '#4b2438', '#296d6a', '#277278', '#479686', '#864335', '#c8793b', '#9a3334', '#f38744', '#9d5437', '#ffb552', '#57b297'],
   ashen: ['#10151e', '#212433', '#3c3945', '#65535a', '#522924', '#465052', '#555056', '#866453', '#693b2c', '#ca8661', '#932217', '#c94d28', '#6f3942', '#d99c52', '#9d7741'],
   sugar: ['#407d76', '#40a88f', '#52c693', '#73d687', '#945f87', '#5bca92', '#47b797', '#91dd78', '#c5818e', '#f2aa9e', '#e79b7d', '#ffc180', '#c17e9b', '#ffda88', '#d2ef85'],
@@ -62,9 +66,11 @@ const bushScale = (p, g) => standing(p, g) ? (1.3 + H1(p.seed, 5) * 0.15) * sink
 const upName = (p, g, api) => { const n = p.kind + '_' + (p.seed % 4 + 1); return api?.has?.(n) ? n : undefined; };
 // an older, deeper wood than the Clearing: each tree a little different, pines cool and dark, oaks olive and gold
 const tints = list => { const cs = list.map(col); return p => p.state === 'gone' ? null : cs[Math.floor(H1(p.seed, 11) * cs.length) % cs.length]; };   // (the burnt stump keeps its own greys)
-const PINE_TINT = tints(['#a4c2b2', '#b4ccb6', '#98b8aa', '#c0d0b4', '#8fb0a6']);
-const OAK_TINT = tints(['#c6d4a2', '#d8da9c', '#b4ca98', '#e2d898', '#c0c890', '#eed9a0']);
-const BUSH_TINT = tints(['#c4d6ac', '#d6dca4', '#b2cca4', '#dcd6a8']);
+// (the real look's leaves carry their own colours, in their texture: the tints only set one tree a shade apart from
+// the next, and stay near white so the wood is not dimmed twice)
+const PINE_TINT = tints(REAL ? ['#eef6f0', '#ffffff', '#e6f0ea', '#f6f6e6', '#dfece6'] : ['#a4c2b2', '#b4ccb6', '#98b8aa', '#c0d0b4', '#8fb0a6']);
+const OAK_TINT = tints(REAL ? ['#f4f8e2', '#fffbe0', '#e8f2de', '#fff4d2', '#f0f2d6', '#fff0d0'] : ['#c6d4a2', '#d8da9c', '#b4ca98', '#e2d898', '#c0c890', '#eed9a0']);
+const BUSH_TINT = tints(REAL ? ['#f2f8e8', '#fbfae2', '#e8f2e4', '#f8f4e0'] : ['#c4d6ac', '#d6dca4', '#b2cca4', '#dcd6a8']);
 const fallYaw = p => -(p.fallA || 0);
 
 // ---------------------------------------------------------------------------------------------- crown fire
@@ -180,11 +186,16 @@ const lighting = {
   },
 };
 
+// The real look (js/look3d.js) is drawn on the Storybook style: its light for this level, over that style's.
+// (real look only: more of the sky and of the bounce off the floor than the Clearing's defaults, since this wood
+// is mostly shade; see docs/real-look.md)
+const realLight = REAL ? { ...lighting.storybook, ...{ env: 1.0, hemiReal: 0.66, sunReal: 1.3, exposure: 1.06 } } : null;
+
 export default {
   id: 'forest',
   assets: ['env_forest.glb'],
   chunk: 512,
-  get palette() { return lighting[style]; },
+  get palette() { return realLight || lighting[style]; },
 
   ground(m, ctx) {
     const st = ctx.state;
@@ -250,14 +261,14 @@ export default {
           float fa = eg_hash(cell + 29.0) * 6.283;
           vec2 q = fract(p / 2.6) - 0.5 - (vec2(eg_hash(cell + 3.0), eg_hash(cell + 5.0)) - 0.5) * 0.5;
           q = vec2(q.x * cos(fa) - q.y * sin(fa), q.x * sin(fa) + q.y * cos(fa));
-          float r = length(q * vec2(1.0, 1.9));
+          float r = length(q * vec2(1.0, ${REAL ? '2.7' : '1.9'}));
           vec3 lc = fh > 0.98 ? uFC[14] : uFC[10 + int(mod(floor(fh * 977.0), 4.0))];
-          c = mix(c, lc, (1.0 - smoothstep(0.17, 0.25, r)) * 0.78);
+          c = mix(c, lc, ${REAL ? '(1.0 - smoothstep(0.1, 0.17, r)) * 0.6' : '(1.0 - smoothstep(0.17, 0.25, r)) * 0.78'});
         }
       }
       // the wood closes in round the strip: cool shade under the border trees and in the near foreground
       float edge = max(max(1.0 - smoothstep(0.0, 24.0, p.y), smoothstep(150.0, 186.0, p.y) * 0.85), max(1.0 - smoothstep(-26.0, 16.0, p.x + fray), smoothstep(uEgMap.x - 16.0, uEgMap.x + 26.0, p.x + fray)));
-      c = mix(c, c * vec3(0.56, 0.68, 0.72), edge * 0.7);`,
+      c = mix(c, c * vec3(0.56, 0.68, 0.72), edge * ${REAL ? '0.4' : '0.7'});`,
     };
   },
 
@@ -270,7 +281,8 @@ export default {
     // (each row of the border wood has its own materials: cooler and paler with depth, as distance paints them)
     const rowMat = (k, deep) => src => {
       const mt = ctx.cloneMat(src);
-      if (mt.color) mt.color.multiply(col('#ffffff').lerp(col('#6f9a98'), deep * 0.6)).multiplyScalar(0.9 - deep * 0.3);
+      // (real look: the fog does the distance; the rows only cool a little toward the back)
+      if (mt.color) { if (REAL) mt.color.multiply(col('#ffffff').lerp(col('#a9c6c2'), deep * 0.5)); else mt.color.multiply(col('#ffffff').lerp(col('#6f9a98'), deep * 0.6)).multiplyScalar(0.9 - deep * 0.3); }
       return mt;
     };
     const farTree = (x, y, i, row, s, opts) => {
@@ -302,9 +314,9 @@ export default {
     }
 
     // underfoot. Ferns sway, lit flat like grass; nothing here casts a shadow or looks solid inside the arena
-    const fern = { group: 'fern', shadows: false, material: src => { const mt = ctx.sway(ctx.cloneMat(src), 1.7); mt.color?.multiply(col('#b8cfae')); return mt; } };
+    const fern = { group: 'fern', shadows: false, material: src => { const mt = ctx.sway(ctx.cloneMat(src), 1.7); if (!REAL) mt.color?.multiply(col('#b8cfae')); return mt; } };
     const low = { shadows: false };
-    const dead = { group: 'deadwood', shadows: false, material: src => { const mt = ctx.cloneMat(src); mt.color?.multiply(col('#a39c84')); return mt; } };
+    const dead = { group: 'deadwood', shadows: false, material: src => { const mt = ctx.cloneMat(src); mt.color?.multiply(col(REAL ? '#d6d0bc' : '#a39c84')); return mt; } };
     const fernAt = (x, y, k, s = 1) => ctx.place('fern_' + (1 + Math.floor(hash(k, 61) * 3)), { x, y, rot: hash(k, 62) * TAU, s: s * (0.8 + hash(k, 63) * 0.5) }, fern);
     const litterAt = (x, y, k) => ctx.place('litter_' + (1 + (k & 1)), { x, y, h: 0.02, rot: hash(k, 64) * TAU, s: 1 + hash(k, 65) * 0.6 }, low);
     const shroomAt = (x, y, k) => ctx.place('mushrooms_' + (1 + (k & 1)), { x, y, rot: hash(k, 66) * TAU, s: 1 + hash(k, 67) * 0.5 }, low);
@@ -316,6 +328,8 @@ export default {
       if (y > m.h - 18 || offTrail(x, y) < 5) continue;
       const h = hash(k, 70);
       if (h < 0.46) fernAt(x, y, k); else if (h < 0.58) shroomAt(x, y, k); else if (h < 0.84) litterAt(x, y, k);
+      // (real look: the painted leaf dabs are smaller there; fallen leaves lie in their place)
+      else if (REAL) litterAt(x + (hash(k, 91) - 0.5) * 8, y + (hash(k, 92) - 0.5) * 8, k + 1);
     }
     // ...and thicker along the edges of the trails
     for (let t = 0; t < 2; t++) for (let x = 4; x < m.w; x += 9 + hash(k, 71) * 12, k++) {

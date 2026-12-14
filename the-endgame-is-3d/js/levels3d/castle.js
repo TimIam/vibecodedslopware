@@ -11,6 +11,7 @@ import { style } from '../style3d.js';
 import * as THREE from 'three';
 import { hash } from '/the-endgame-is-me/js/art.js';
 import { MEADOW_HEAD, MEADOW_GLSL } from './generic.js';
+import { REAL } from '../look3d.js';
 
 const TAU = Math.PI * 2, PI = Math.PI;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -142,6 +143,7 @@ const bannerOf = new WeakMap();   // topple → was it a gate tower (it had a ba
 const WHITE = new THREE.Color(1, 1, 1), FLASH = new THREE.Color(1.9, 1.9, 1.9);
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _ax = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 const NOSHADOW = { shadow: false };
+const XAX = new THREE.Vector3(1, 0, 0), BANNER_POLE = [29.3, 15.75];   // (real look: the banner pole's height, and how far south of the tower's middle)
 
 // does the sight line from the camera to (tx, th, ty) pass through the box x0..x1, 0..top, z0..z1? (world3d's test)
 function blocks(cam, tx, th, ty, x0, x1, top, z0, z1) {
@@ -199,6 +201,60 @@ const hitC = p => p.hitT > 0 ? FLASH : WHITE;
 const YARD_PROPS = { ...OWN_CITY_PROPS, ...(CITY_PROPS || {}) };
 for (const k of ['city_house', 'city_shop', 'city_pub', 'city_inn', 'city_chapel']) if (YARD_PROPS[k]) YARD_PROPS[k] = { ...YARD_PROPS[k], fadeFor: yardFade };
 
+// ------------------------------------------------------------------------------------------------ the real look
+// (js/look3d.js; assets-real/README-castle.md.) Everything in this section, and every other line that reads REAL, is
+// the stylized-realism look only: the toon look does not come here.
+
+// Where the real models' torches and candlelit windows are, in each model's own frame: [x east, y south, height,
+// 1 for a torch | 0 for a window].
+// Printed by blender-real/env_castle.py (the line that starts LIGHTS); paste it here after a rebuild.
+const LIGHTS = REAL ? /*LIGHTS*/{"castle_wall_face_1__stage1":[[1.2,4.0,6.2,1]],"castle_wall_face_1__stage2":[[1.2,4.0,6.2,1]],"castle_wall_face_2__stage1":[[-1.8,4.0,7.0,1]],"castle_wall_face_2__stage2":[[-1.8,4.0,7.0,1]],"castle_wall_face_3__stage1":[[2.2,4.0,6.4,1]],"castle_wall_face_3__stage2":[[2.2,4.0,6.4,1]],"castle_wall_face_4__stage1":[[-0.6,4.0,5.7,1]],"castle_wall_face_4__stage2":[[-0.6,4.0,5.7,1]],"castle_wall_broken_1":[[2.2,3.2,5.1,1]],"castle_wall_broken_2":[[-2.2,3.2,5.2,1]],"castle_wall_broken_3":[[2.3,3.2,4.5,1]],"castle_wall_broken_4":[[0.0,3.2,1.8,1]],"castle_keep_face_1__stage1":[[-1.4,4.0,9.8,1]],"castle_keep_face_1__stage2":[[-1.4,4.0,9.8,1]],"castle_keep_face_2":[[0.0,5.3,13.6,0]],"castle_keep_face_2__stage1":[[0.0,5.3,13.6,0],[-0.6,4.0,6.2,1]],"castle_keep_face_2__stage2":[[0.0,5.3,13.6,0],[-0.6,4.0,6.2,1]],"castle_keep_face_3__stage1":[[1.1,4.0,7.9,1]],"castle_keep_face_3__stage2":[[1.1,4.0,7.9,1]],"castle_keep_face_4__stage1":[[1.0,4.0,6.5,1]],"castle_keep_face_4__stage2":[[1.0,4.0,6.5,1]],"castle_keep_broken_1":[[2.2,3.2,5.1,1],[-2.2,3.2,15.7,1]],"castle_keep_broken_2":[[-2.2,3.2,5.2,1],[2.3,3.2,15.0,1]],"castle_keep_broken_3":[[2.3,3.2,4.5,1],[0.0,3.2,12.3,1]],"castle_keep_broken_4":[[0.0,3.2,1.8,1],[2.2,3.2,15.6,1]],"castle_gate":[[-9.0,10.9,8.3,1],[9.0,10.9,8.3,1]],"castle_gate__stage1":[[-9.0,10.9,8.3,1],[9.0,10.9,8.3,1]],"castle_gate__stage2":[[-9.0,10.9,8.3,1],[9.0,10.9,8.3,1]],"castle_tower_flat__stage2":[[-6.4,12.3,6.0,1]],"castle_tower_flat40__stage2":[[-9.3,16.4,6.0,1]],"castle_tower_cone__stage2":[[-6.4,12.3,6.0,1]],"castle_tower_banner":[[11.7,8.9,18.1,0],[-11.7,8.9,18.1,0]],"castle_tower_banner__stage1":[[11.7,8.9,18.1,0],[-11.7,8.9,18.1,0]],"castle_tower_banner__stage2":[[11.7,8.9,18.1,0],[-11.7,8.9,18.1,0],[-6.4,12.3,6.0,1]],"castle_tower_donjon":[[0.0,14.2,7.2,0],[10.7,9.4,7.2,0],[-10.7,9.4,7.2,0]],"castle_tower_donjon__stage1":[[0.0,14.2,7.2,0],[10.7,9.4,7.2,0],[-10.7,9.4,7.2,0]],"castle_tower_donjon__stage2":[[0.0,14.2,7.2,0],[10.7,9.4,7.2,0],[-6.2,11.9,6.0,1]],"castle_base_plinth":[[-15.0,20.2,12.1,0],[15.0,20.2,12.1,0]],"castle_base_wedge_0":[[7.7,-0.5,30.1,1]],"castle_base_wedge_2":[[2.5,7.3,30.1,1]],"castle_base_wedge_3":[[3.4,6.9,30.1,1]],"castle_base_wedge_5":[[-5.8,5.1,30.1,1]],"castle_base_wedge_6":[[-5.1,5.8,30.1,1]],"castle_base_wedge_8":[[-6.9,-3.4,30.1,1]],"castle_base_wedge_9":[[-7.3,-2.5,30.1,1]],"castle_base_wedge_11":[[0.5,-7.7,30.1,1]],"castle_base_wedge_12":[[-0.5,-7.7,30.1,1]],"castle_base_wedge_14":[[7.3,-2.5,30.1,1]],"castle_base_wedge_15":[[6.9,-3.4,30.1,1]],"castle_base":[[-15.0,20.2,12.1,0],[15.0,20.2,12.1,0]],"castle_plinth":[[-15.0,20.2,12.1,0],[15.0,20.2,12.1,0]],"castle_keep_door":[[-6.8,1.0,8.3,1],[6.8,1.0,8.3,1]]}/*LIGHTS*/ : {};
+// a block part authored on the south side, turned to side N, E, S, W: its own [x, y south] in the world
+const SIDE_XY = [(x, y) => [-x, -y], (x, y) => [y, -x], (x, y) => [x, y], (x, y) => [-y, x]];
+// a torch (a small bright heart in a wide soft halo, guttering) or a lit window (a steady warm haze on the glass)
+function lightAt(x, h, y, seed, window) {
+  const glow = cur?.ctx?.glow;
+  if (!glow) return;
+  if (window) { glow.add(x, h, y, '#ffc468', 0.3, 5.2); return; }
+  const t = cur.t || 0, fl = 0.78 + 0.22 * Math.sin(t * 9.1 + seed) * Math.sin(t * 5.3 + seed * 0.7);
+  glow.add(x, h, y, '#ff9c3c', 0.34 * fl, 7.5);
+  glow.add(x, h + 0.15 * fl, y, '#ffe0a0', 0.9, 1.5 + 0.3 * fl);
+}
+// the lights of a model standing at x, y (height h), turned to a side (0..3) or not at all (-1)
+function lightsOf(name, x, y, h, side, seed) {
+  const L = LIGHTS[name];
+  if (!L) return;
+  for (let i = 0; i < L.length; i++) {
+    const q = side >= 0 ? SIDE_XY[side](L[i][0], L[i][1]) : L[i];
+    lightAt(x + q[0], h + L[i][2], y + q[1], seed + i * 2.3, L[i][3] !== 1);
+  }
+}
+// a block from parts, so that no stone is drawn on a side that stands against another block: the walk (or the lead
+// roof) on its dark body, and for every side that is an edge its masonry and its battlements, or the wall in section
+// where the neighbour fell. The south side's face is the toon block's variant (seed % 4: the loop, the lit window).
+function drawBlockReal(p, g, api, base, st, x, color, fade) {
+  const keep = base === 'castle_keep', sfx = SFX[st], v = p.seed % 4;
+  api.put(first(api, `${base}_cap_${v % 2 + 1}${sfx}`, `${base}_cap_1`), { x, y: p.y, color, fade });
+  const cs = g.cs, grid = cs?.cell && p.gc != null, room = grid ? ((p.gc * 3 + p.gr * 5) % 8) % 4 + 1 : 1;
+  for (let i = 0; i < 4; i++) {
+    const e = grid ? edge(cs, p.gc, p.gr, NEIGH[i][0], NEIGH[i][1]) : 1;
+    if (e === 0) continue;
+    const t = { x, y: p.y, rot: SIDE_ROT[i], color, fade };
+    if (e === 2 && i !== 0) {
+      const name = first(api, `${base}_broken_${room}`, `${base}_broken_1`);
+      if (name) { api.put(name, t, NOSHADOW); lightsOf(name, x, p.y, 0, i, p.seed + i); }
+      continue;
+    }
+    // (a torn north side is never seen from the south: plain masonry closes it)
+    const fv = e === 2 ? (keep ? 0 : 1) : i === 2 ? v : ((p.seed >> 2) + i) % 4;
+    const face = first(api, `${base}_face_${fv + 1}${e === 2 ? '' : sfx}`, `${base}_face_${fv + 1}`);
+    if (face) { api.put(face, t, NOSHADOW); lightsOf(face, x, p.y, 0, i, p.seed); }
+    // (the battlements cast their shadows on the walk in this look)
+    if (e === 1) api.put(first(api, `${base}_merlons${st === 2 ? '__stage2' : ''}`, `${base}_merlons`), t);
+  }
+  return true;
+}
+
 // ------------------------------------------------------------------------------------------------ blocks
 
 const standing = (cs, c, r) => { const p = c >= 0 && r >= 0 && c < COLS && r < ROWS ? cs.cell[r * COLS + c] : null; return p && p.state === 'up' ? p : null; };
@@ -217,6 +273,7 @@ function drawBlock(p, g, api) {
   const core = first(api, `${base}_${p.seed % 4 + 1}${SFX[st]}`, `${base}_${p.seed % 4 + 1}`, `${base}_1`);
   if (!core) return false;                                     // (no models: the engine's box)
   const x = hitX(p), color = hitC(p), fade = fadeOf(p, p.w || C, p.h || C, keep ? KEEP_TOP : WALL_TOP);
+  if (REAL && api.has(base + '_cap_1') && api.has(base + '_face_1')) return drawBlockReal(p, g, api, base, st, x, color, fade);
   api.put(core, { x, y: p.y, color, fade });
   const cs = g.cs;
   if (!cs?.cell || p.gc == null) return true;
@@ -245,7 +302,17 @@ function drawTower(p, g, api) {
   const w = p.donjon ? 30 : p.w || 30;
   const x = hitX(p), color = hitC(p), fade = fadeOf(p, w, w, top);
   api.put(name, { x, y: p.y, h, color, fade });
-  if (p.banner) api.put('castle_banner', { x, y: p.y, color, fade }, NOSHADOW);
+  if (REAL) {
+    // candlelight in the loops (the gate towers', the keep tower's) and the torch in a tower's breach
+    lightsOf(name, x, p.y, h, -1, p.x);
+    // the banner stirs: the whole cloth swings a little about its pole
+    if (p.banner) {
+      const t = cur?.t || 0, a = Math.sin(t * 1.3 + p.x) * 0.034 - 0.008 + Math.sin(t * 2.9 + p.x * 0.7) * 0.011;
+      _q2.setFromAxisAngle(XAX, a);
+      _ax.set(0, BANNER_POLE[0], BANNER_POLE[1]).applyQuaternion(_q2);
+      api.put('castle_banner', { x, y: p.y + BANNER_POLE[1] - _ax.z, h: BANNER_POLE[0] - _ax.y, q: _q2, color, fade }, NOSHADOW);
+    }
+  } else if (p.banner) api.put('castle_banner', { x, y: p.y, color, fade }, NOSHADOW);
   // a ballista on every flat top, turned on the boss; it kicks back when its bolt leaves
   if (!p.donjon && p.roof !== 'cone' && api.has('castle_ballista')) {
     const b = g.boss, a = Math.atan2(b.y - p.y, b.x - p.x);
@@ -263,13 +330,18 @@ function drawBase(p, g, api) {
   if (p.state !== 'up') return true;
   const x = hitX(p), color = hitC(p), fade = fadeOf(p, 40, 40, 37.2), cuts = p.cuts;
   const whole = !cuts || !cuts.some(v => v <= 0);
+  if (REAL) lightsOf('castle_base_plinth', x, p.y, 0, -1, 3);
   if ((whole || !api.has('castle_base_plinth')) && api.has('castle_base')) { api.put('castle_base', { x, y: p.y, color, fade }); return true; }
   if (!api.has('castle_base_plinth')) return false;
   api.put('castle_base_plinth', { x, y: p.y, color, fade });
+  if (REAL && api.has('castle_base_core')) api.put('castle_base_core', { x, y: p.y, color, fade });   // (what the keep tower stands on once wedges are out)
   // (wedge k spans k/16 .. (k+1)/16 of a turn; the models are authored in place)
   for (let k = 0; k < SECT; k++) {
-    if (cuts[k] > 0) api.put(`castle_base_wedge_${k}`, { x, y: p.y, color, fade });
-    else api.put(`castle_base_debris_${k}`, { x, y: p.y, color, fade }, NOSHADOW);
+    if (cuts[k] > 0) {
+      api.put(`castle_base_wedge_${k}`, { x, y: p.y, color, fade });
+      // (real look: the torch on a wedge's cut face, where the wedge next to it is gone)
+      if (REAL && (!(cuts[(k + 1) % SECT] > 0) || !(cuts[(k + SECT - 1) % SECT] > 0))) lightsOf(`castle_base_wedge_${k}`, x, p.y, 0, -1, k);
+    } else api.put(`castle_base_debris_${k}`, { x, y: p.y, color, fade }, NOSHADOW);
   }
   return true;
 }
@@ -278,6 +350,7 @@ function drawPlinth(p, g, api) {
   const name = first(api, 'castle_plinth' + SFX[stageOf(p)], 'castle_plinth');
   if (!name) return false;
   api.put(name, { x: hitX(p), y: p.y, color: hitC(p), fade: fadeOf(p, 40, 40, 30.7) });
+  if (REAL) lightsOf(name, p.x, p.y, 0, -1, 3);
   return true;
 }
 // (old saves: the drum left standing with the stub of the tower's wall on it)
@@ -287,6 +360,7 @@ function drawStump(p, g, api) {
   if ((!cuts || !cuts.some(v => v <= 0) || !api.has('castle_base_plinth')) && api.has('castle_stump')) { api.put('castle_stump', { x, y: p.y, color, fade }); return true; }
   if (!api.has('castle_base_plinth')) return false;
   api.put('castle_base_plinth', { x, y: p.y, color, fade });
+  if (REAL && api.has('castle_base_core')) api.put('castle_base_core', { x, y: p.y, color, fade });
   for (let k = 0; k < SECT; k++) api.put(cuts[k] > 0 ? `castle_base_wedge_${k}` : `castle_base_debris_${k}`, { x, y: p.y, color, fade }, NOSHADOW);
   api.put('castle_stump_ring', { x, y: p.y, color, fade }, NOSHADOW);
   return true;
@@ -391,7 +465,7 @@ const GROUND_GLSL = /* glsl */`
       vec2 q = fract(p / 3.4) - 0.5 - (vec2(eg_hash(cell + 3.0), eg_hash(cell + 5.0)) - 0.5) * 0.35;
       float r = length(q);
       vec3 fc = uGC[9 + int(mod(floor(fh * 997.0), 3.0))];
-      c = mix(c, mix(fc, fc * vec3(0.86, 0.84, 0.8), smoothstep(0.1, 0.28, r)), 1.0 - smoothstep(0.25, 0.3, r));
+      c = mix(c, mix(fc, fc * vec3(0.86, 0.84, 0.8), smoothstep(0.1, 0.28, r)), ${REAL ? '(1.0 - smoothstep(0.05, 0.09, r)) * 0.85' : '1.0 - smoothstep(0.25, 0.3, r)'});   // (the real look: a speck, as on Level 1)
     }
   }
   // ---- the worn track beside the road, south of the moat: bare earth in the middle, thinning into the grass
@@ -509,13 +583,18 @@ const lighting = {
   },
 };
 
+// The real look (js/look3d.js) is drawn on the Storybook style: its light for this level, over that style's.
+// the real look (docs/real-look.md): the same hour, later in its light. A lower, more golden sun and a little
+// less sky in the shade, so the walls' long shadows are deep enough for the torches and the lit windows to show
+const realLight = REAL ? { ...lighting.storybook, ...{ sun: ['#ffd6a0', 2.8], sunReal: 1.3, hemiReal: 0.38, env: 0.6, exposure: 0.93 } } : null;
+
 export default {
   id: 'castle',
   assets: ['env_castle.glb', 'env_city.glb', 'env_forest.glb', 'critter_city_folk.glb', 'critter_rat.glb'],
   // (one chunk: the scenery is a few hundred instances of a dozen models, and every chunk costs each batch again)
   chunk: 1000,
   // Pale battlements against an indigo horizon.
-  get palette() { return lighting[style]; },
+  get palette() { return realLight || lighting[style]; },
   // the scenery is the same for every game on this level (what differs is drawn from g every frame)
   cacheKey: () => 'castle',
 
@@ -665,9 +744,12 @@ export default {
     if (cs?.cell && api.has('castle_keep_door') && standing(cs, 11, KEEP.r1) && standing(cs, 12, KEEP.r1)) {
       const a = cs.cell[KEEP.r1 * COLS + 11], b = cs.cell[KEEP.r1 * COLS + 12];
       api.put('castle_keep_door', { x: 160, y: Y0 + (KEEP.r1 + 1) * C, fade: Math.min(fades.get(a) ?? 1, fades.get(b) ?? 1) }, NOSHADOW);
+      if (REAL && api.seenBox(160, Y0 + (KEEP.r1 + 1) * C, 30)) lightsOf('castle_keep_door', 160, Y0 + (KEEP.r1 + 1) * C, 0, -1, 7);
     }
     const L = api.layers;
     for (const p of g.props) {
+      // (real look: the two cressets by the gate's arch, while it stands and is not itself on fire)
+      if (REAL && p.kind === 'castle_gate' && p.state === 'up' && !p.burning && api.seenBox(p.x, p.y, 30)) lightsOf('castle_gate', p.x, p.y, 0, -1, 5);
       // a gate knocked flat can still burn: flames on the empty plot (2D drawFlames)
       if (p.kind === 'castle_gate' && p.state === 'down' && p.burning && api.seenBox(p.x, p.y, 40)) {
         for (let i = 0; i < 5; i++) api.flame(p.x + (hash(i, 3) - 0.5) * 16, p.y + (hash(i, 5) - 0.5) * 12, 0.3, (4 + hash(i, 7) * 4) * (0.8 + 0.25 * Math.sin(t * (7 + i) + i * 2.1)), 2.4 + hash(i, 9) * 2, hash(i, 11));

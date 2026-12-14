@@ -13,6 +13,7 @@ import { style } from '../style3d.js';
 import * as THREE from 'three';
 import { hash } from '/the-endgame-is-me/js/art.js';
 import { MEADOW_HEAD, MEADOW_GLSL } from './generic.js';
+import { REAL } from '../look3d.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -207,7 +208,7 @@ export function planFor(m) {
   }
   // flowers: clumps in drifts on the open grass, on the map (the 2D meadow's specks) and round it
   for (let k = 0; k < 46; k++) {
-    const cx = X0 + 20 + r() * (X1 - X0 - 40), cy = -48 + r() * (h + 60), many = 3 + Math.floor(r() * 5);
+    const cx = X0 + 20 + r() * (X1 - X0 - 40), cy = -48 + r() * (h + 60), many = (3 + Math.floor(r() * 5)) * (REAL ? 3 : 1);   // (the real look has no painted dabs: more clumps)
     for (let i = 0; i < many; i++) {
       const a = r() * TAU, q = Math.sqrt(r()) * 12, x = cx + Math.cos(a) * q, y = cy + Math.sin(a) * q * 0.7, n = 1 + Math.floor(r() * 3), rot = r() * TAU, sc = r();
       if (P.open(x, y, 3)) put('flowers_' + n, { x, y, rot, s: 0.8 + sc * 0.6 }, NOSHADOW);
@@ -226,7 +227,8 @@ const TINTS = Array.from({ length: 9 }, (_, i) => col('#ffffff').multiplyScalar(
 const cropTint = p => TINTS[(p.seed || 0) % 9];
 // Every third cow is the white one with black patches (the 2D COW_PAL2): a tint by role, which the engine paints
 // into a copy of the merged body's vertex colours (assets3d.js tintedGeometry).
-const COW_WHITE = { fur: '#ece6d6', fur_head: '#2a2420', fur_spot: '#2a2420', fur_dark: '#2a2420' };
+// (the real look: the white coat is taken down, or the sun burns it out)
+const COW_WHITE = { fur: REAL ? '#cfc7b3' : '#ece6d6', fur_head: '#2a2420', fur_spot: '#2a2420', fur_dark: '#2a2420' };
 const isWhite = c => (c.seed || 0) % 3 === 0;
 
 // Standing wheat bends in the wind. world3d's prop batches share one rigid material, so the wheat that is simply
@@ -320,12 +322,17 @@ const lighting = {
   },
 };
 
+// The real look (js/look3d.js) is drawn on the Storybook style: its light for this level, over that style's.
+// (the real look: the camera looks at the shaded side of every barn and farmhouse, so the sky and the ground's
+// bounce (ripe fields and pale yards, not grass) carry more of the light here than in the Clearing)
+const realLight = REAL ? { ...lighting.storybook, ...{ hemi: ['#dce8f2', '#b3a27a', 1.16], env: 1.0, hemiReal: 0.74, sunReal: 1.22, exposure: 1.0 } } : null;
+
 export default {
   id: 'farms',
   // (the hedgerow's oaks and bushes fall and burn with the Low Wood's models; the bone cow and bone pig load at boot)
   assets: ['env_farms.glb', 'env_forest.glb', 'critter_cow.glb', 'critter_pig.glb', 'critter_chicken.glb'],
   chunk: 256,
-  get palette() { return lighting[style]; },
+  get palette() { return realLight || lighting[style]; },
 
   // The ground is this module's own material (not the engine's wrapper, whose fade to one flat colour past the map
   // would wash out the fields beyond it): the summer meadow, then yards, tilled fields, the cart track and the spurs.
@@ -377,7 +384,9 @@ export default {
         soil = mix(soil, uFC[5], eg_noise(p / 11.0 + 2.0) * 0.45);
         soil *= 0.93 + 0.12 * eg_noise(vec2(p.x * 0.07, p.y * 0.5) + 31.0);
         float fleck = smoothstep(0.7, 0.8, eg_noise(p * vec2(0.8, 1.7) + 7.0)) * fur;
-        soil = mix(soil, mix(uFC[7], uFC[6], wheat), fleck * 0.55);
+        soil = mix(soil, mix(uFC[7], uFC[6], wheat), fleck * 0.55);${REAL ? `
+        // (the real look's wheat is thin straws, not painted bands: chaff and stubble lie between its rows)
+        soil = mix(soil, uFC[6] * vec3(0.9, 0.86, 0.8), wheat * (0.2 + 0.24 * eg_noise(p * vec2(0.5, 1.3) + 23.0)));` : ''}
         float head = smoothstep(0.02, 0.5, fc), inner = smoothstep(0.4, 0.92, fc);
         c = mix(c, mix(mix(grass, soil, 0.55) * 0.94, soil, inner), head);
 
@@ -402,7 +411,7 @@ export default {
           vec2 q = fract(p / 3.4) - 0.5 - (vec2(eg_hash(cell + 3.0), eg_hash(cell + 5.0)) - 0.5) * 0.35;
           float fr = length(q);
           vec3 flc = uGC[9 + int(mod(floor(fh * 997.0), 3.0))];
-          c = mix(c, mix(flc, flc * vec3(0.86, 0.84, 0.8), smoothstep(0.1, 0.28, fr)), 1.0 - smoothstep(0.25, 0.3, fr));
+          c = mix(c, mix(flc, flc * vec3(0.86, 0.84, 0.8), smoothstep(0.1, 0.28, fr)), ${REAL ? '(1.0 - smoothstep(0.05, 0.09, fr)) * 0.85' : '1.0 - smoothstep(0.25, 0.3, fr)'});   // (the real look: a speck; the modelled clumps are its flowers)
         }
         // far from the map the country cools and flattens into haze
         float egOut = max(max(-p.x, p.x - uFmMap.x), max(-p.y, p.y - uFmMap.y));

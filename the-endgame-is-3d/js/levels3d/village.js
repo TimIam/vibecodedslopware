@@ -13,6 +13,7 @@ import { style } from '../style3d.js';
 import * as THREE from 'three';
 import { hash } from '/the-endgame-is-me/js/art.js';
 import { MEADOW_HEAD, MEADOW_GLSL } from './generic.js';
+import { REAL } from '../look3d.js';   // (the stylized-realism look: everything it changes here stands behind this)
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -401,6 +402,12 @@ const lighting = {
   },
 };
 
+// The real look (js/look3d.js) is drawn on the Storybook style: its light for this level, over that style's.
+// (real look only: the sun stands behind the houses as the camera sees them, so their fronts and the south
+// slopes of their roofs are lit by the sky alone: more of it, and a soft fill from the camera's side, or
+// thatch and timber in natural colours go to mud. See docs/real-look.md)
+const realLight = REAL ? { ...lighting.storybook, ...{ env: 0.8, hemiReal: 0.5, sunReal: 1.22, exposure: 0.96, fill: ['#efe6d2', 3.4] } } : null;
+
 export default {
   id: 'village',
   // (env_farms: cabbage, fence, hay and the field rows; env_forest: the fourth tree looks, the fallen and burnt
@@ -408,7 +415,7 @@ export default {
   assets: ['env_village.glb', 'env_farms.glb', 'env_forest.glb', 'critter_villager.glb', 'critter_cart.glb', 'critter_chicken.glb'],
   chunk: 512,
   // The light of the fires stands out against the indigo haze.
-  get palette() { return lighting[style]; },
+  get palette() { return realLight || lighting[style]; },
 
   ground(m, ctx) {
     const sq = m.squares || [], gd = m.gardens || [];
@@ -518,7 +525,8 @@ export default {
           vec2 q = fract(p / 3.4) - 0.5 - (vec2(eg_hash(cell + 3.0), eg_hash(cell + 5.0)) - 0.5) * 0.35;
           float r = length(q);
           vec3 fc = uGC[9 + int(mod(floor(fh * 997.0), 3.0))];
-          c = mix(c, mix(fc, fc * vec3(0.86, 0.84, 0.8), smoothstep(0.1, 0.28, r)), 1.0 - smoothstep(0.25, 0.3, r));
+          // (the real look: a speck; the modelled clumps are its flowers)
+          c = mix(c, mix(fc, fc * vec3(0.86, 0.84, 0.8), smoothstep(0.1, 0.28, r)), ${REAL ? '(1.0 - smoothstep(0.05, 0.09, r)) * 0.85' : '1.0 - smoothstep(0.25, 0.3, r)'});
         }
       }`,
     };
@@ -547,7 +555,7 @@ export default {
     let fs = 4177;
     const fr = () => (fs = (fs * 16807) % 2147483647) / 2147483647;
     for (let k = 0; k < 46; k++) {
-      const cx = 12 + fr() * (W - 24), cy = 20 + fr() * (H - 36), many = 3 + Math.floor(fr() * 5);
+      const cx = 12 + fr() * (W - 24), cy = 20 + fr() * (H - 36), many = (3 + Math.floor(fr() * 5)) * (REAL ? 3 : 1);   // (real look: the clumps stand in for the painted dabs)
       for (let i = 0; i < many; i++) {
         const a = fr() * TAU, r = Math.sqrt(fr()) * 12, x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r * 0.7;
         const nm = fr() < 0.5 ? 1 : 3, rot = fr() * TAU, s = 0.9 + fr() * 0.6;

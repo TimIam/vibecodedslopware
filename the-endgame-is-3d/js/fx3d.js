@@ -28,6 +28,7 @@ import { style as artStyle } from './style3d.js';
 import { models } from './assets3d.js';
 import { view3d } from './hud.js';
 import { level3dFor } from './levels3d/index.js';
+import { REAL } from './look3d.js';
 
 // Marker families and loose fur follow the selected edition. A custom
 // coat or the spotted skin still supplies its own colours.
@@ -77,6 +78,15 @@ function makeAtlas(THREE) {
   cell(SOFT, x => { x.fillStyle = rad(x, 64, 64, 62, [[0, 'rgba(255,255,255,1)'], [0.3, 'rgba(255,255,255,0.65)'], [0.7, 'rgba(255,255,255,0.18)'], [1, 'rgba(255,255,255,0)']]); x.fillRect(0, 0, S, S); });
   // a cumulus puff, lit from the upper left, darker underneath: reads as a soft painted volume
   cell(PUFF, x => {
+    if (REAL) {   // (the real look: smoke and dust are a soft lit cloud with no drawn lobes)
+      let sd = 7; const r = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+      for (let i = 0; i < 40; i++) {
+        const a = r() * TAU, d = Math.sqrt(r()) * 29, bx = 64 + Math.cos(a) * d, by = 66 + Math.sin(a) * d * 0.85, rr = 14 + r() * 18;
+        const v = Math.round(150 + 105 * sat(0.5 + (66 - by + (64 - bx) * 0.5) / 70));
+        x.fillStyle = rad(x, bx, by, rr, [[0, `rgba(${v},${v},${v},0.32)`], [0.6, `rgba(${v},${v},${v},0.13)`], [1, `rgba(${v},${v},${v},0)`]]); x.fillRect(0, 0, S, S);
+      }
+      return;
+    }
     x.filter = 'blur(3px)';
     for (const [bx, by, r] of [[64, 74, 30], [42, 66, 22], [86, 64, 24], [62, 46, 24], [40, 84, 15], [90, 84, 17], [78, 40, 14]]) {
       x.fillStyle = rad(x, bx - r * 0.4, by - r * 0.45, r * 1.45, [[0, '#ffffff'], [0.55, '#f2f2f2'], [1, '#a8a8a8']]);
@@ -84,6 +94,11 @@ function makeAtlas(THREE) {
     }
   });
   cell(FLAME, x => {
+    if (REAL) {   // (a soft tongue: bright at the root, thinning out)
+      for (let i = 0; i < 16; i++) { const t = i / 15, cy = 98 - t * 84, rr = 30 * Math.pow(1 - t, 0.75) + 5, al = 0.5 * (1 - t * 0.6);
+        x.fillStyle = rad(x, 64 + Math.sin(t * 6) * 5 * t, cy, rr, [[0, `rgba(255,255,255,${al})`], [0.55, `rgba(240,240,240,${al * 0.4})`], [1, 'rgba(230,230,230,0)']]); x.fillRect(0, 0, S, S); }
+      return;
+    }
     x.filter = 'blur(2.5px)';
     x.beginPath(); x.moveTo(64, 6); x.bezierCurveTo(76, 38, 100, 60, 98, 86); x.arc(64, 86, 34, 0, Math.PI); x.bezierCurveTo(28, 60, 52, 38, 64, 6); x.closePath();
     x.fillStyle = rad(x, 64, 90, 64, [[0, '#ffffff'], [0.5, '#f4f4f4'], [1, '#c8c8c8']]); x.fill();
@@ -193,7 +208,7 @@ export function createFx(scene, helpers) {
           if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) discard;
           float a = t.a * vC.a;
           if (a < 0.004) discard;
-          gl_FragColor = vec4(vC.rgb * t.rgb, a);
+          gl_FragColor = vec4(vC.rgb * t.rgb${additive && REAL ? ' * 0.62' : ''}, a);   // (the real look blooms: additive light is turned down so fire keeps its colour)
           #include <colorspace_fragment>
         }`,
     });
@@ -418,8 +433,9 @@ export function createFx(scene, helpers) {
           float cut = fx_n(vec2(x * 3.5 + s, y * 3.0 - uTime * 4.5));
           if (e > 1.0 || y > 0.5 + cut * 0.55) discard;
           float core = e * 0.85 + y * 0.95 + (0.5 - cut) * 0.35;
-          vec3 c = core < 0.5 ? f3 : core < 0.88 ? f2 : core < 1.25 ? f1 : f0;
-          float a = vS.y * smoothstep(1.0, 0.82, e);
+          ${REAL ? `vec3 c = mix(mix(f3, f2, smoothstep(0.3, 0.75, core)), mix(f1, f0, smoothstep(1.05, 1.45, core)), smoothstep(0.7, 1.1, core));
+          float a = vS.y * smoothstep(1.0, 0.55, e) * smoothstep(0.5 + cut * 0.55, 0.3 + cut * 0.45, y);` : `vec3 c = core < 0.5 ? f3 : core < 0.88 ? f2 : core < 1.25 ? f1 : f0;
+          float a = vS.y * smoothstep(1.0, 0.82, e);`}
           gl_FragColor = vec4(c, a);
           #include <colorspace_fragment>
         }`,

@@ -20,7 +20,10 @@ import { style as artStyle, realm, moonrise, ashen, sugar } from './style3d.js';
 import { moonlight, daylight } from './woodcut.js';
 import { PAL, hash } from '/the-endgame-is-me/js/art.js';
 import { W, H, CLASS, zoneFace, beamEnd, destRock, pathNearest } from '/the-endgame-is-me/js/world.js';
-import { models, toon, patchWorld, addOutline, instantiate, instanceModel, SHARED, cloneMat, HERO_CLASSES, registry, loadFiles, filesReady } from './assets3d.js';
+import { models, toon, patchWorld, addOutline, instantiate, instanceModel, SHARED, cloneMat, HERO_CLASSES, registry, loadFiles, filesReady, isPlainWorldMat } from './assets3d.js';
+import { REAL, SURF } from './look3d.js';
+import { createReal } from './real3d.js';
+import { setShellDetail } from './fur3d.js';
 import { createFx } from './fx3d.js';
 import { view3d } from './hud.js';
 import { createBoss3D, bossHook, BOSS_HIT, bossPortrait } from './boss3d.js';
@@ -54,7 +57,8 @@ export const HIT = {
 };
 // the pace each walk cycle was made for (world px a second at timeScale 1); faster units play their clips faster, up
 // to a limit past which legs blur (the game moves people far faster than their legs would carry them)
-const PACE = { hero: 3.4, run: 5, rider: 6, horse: 15, pet: 6, imp: 4, voidwalker: 6 };
+// (the real look's heroes have knees and a longer stride: their walk covers about 6 px a cycle)
+const PACE = { hero: REAL ? 6 : 3.4, run: 5, rider: 6, horse: 15, pet: 6, imp: 4, voidwalker: 6 };
 const paced = (pace, nat, lo = 0.8, hi = 2.5) => clamp((pace || nat) / nat, lo, hi);
 
 export const hooks = {
@@ -453,7 +457,7 @@ function envPlaceholder(name) {
 // ------------------------------------------------------------------------------------------------ grass, sky
 
 // swaying grass tufts: an instanced clump of blades, bent by the map's wind (the tips move, the roots stay)
-function grassMaterial() { return sway(toon({ color: col('#ffffff'), vertexColors: true, side: THREE.DoubleSide }), 2.6); }
+function grassMaterial() { return sway(toon({ color: col('#ffffff'), vertexColors: true, side: THREE.DoubleSide, surf: SURF.leaf }), 2.6); }
 // patches a material so its tips bend with the wind (height: where the bend is full)
 function sway(mat, height = 2.6) {
   patchWorld(mat, {
@@ -472,6 +476,7 @@ function sway(mat, height = 2.6) {
       transformed.x += wd.x * sway; transformed.z += wd.y * sway;
     }`,
   });
+  mat.userData.swayed = true;
   return mat;
 }
 function grassGeo() {
@@ -670,6 +675,7 @@ const NIGHT = {
   beyond: '#0e1830', hills: true, clouds: false, cloudShadows: 1,
 };
 const PITCH = 52 * Math.PI / 180, FOV = 30;
+const REAL_GRASS = 4;   // (real look: how many tufts stand where a level placed one)
 // where the 2D window must sit on the screen (NDC): under the HUD's top lines, over its ability bar
 const BAND_PLAY = { key: 'play', top: 0.70, bot: -0.76, side: 0.99, head: 8 };
 const BAND_CROP = { key: 'crop', top: 1, bot: -1, side: 1, head: 0 };
@@ -866,6 +872,11 @@ export function createRenderer3D(canvas, opts = {}) {
   const fill = new THREE.DirectionalLight(...PALETTE0.fill);
   fill.position.set(400, 120, 300);
   scene.add(fill);
+  // the real look (look3d.js): the sky as an environment map, softer and finer shadows, and the post chain
+  const real = REAL ? createReal(renderer, scene, { hemi, sun, fill }) : null;
+  if (real) { sun.shadow.radius = 4.5; sun.shadow.normalBias = 0.35; }
+  const shadowSide = n => real ? Math.min(4096, n * 2) : n;
+  SHADOW = shadowSide(SHADOW); sun.shadow.mapSize.set(SHADOW, SHADOW);
 
   // the sky, the clouds and the far hills ride with the camera's anchor (made round the Level 1 field, 160, 98)
   const backdrop = new THREE.Group(); scene.add(backdrop);
@@ -899,6 +910,7 @@ export function createRenderer3D(canvas, opts = {}) {
     hemi.color.set(P.hemi[0]); hemi.groundColor.set(P.hemi[1]); hemi.intensity = P.hemi[2];
     sun.color.set(P.sun[0]); sun.intensity = P.sun[1];
     fill.color.set(P.fill[0]); fill.intensity = P.fill[1];
+    if (real) real.applyPalette(P, SUN_OFF);
     hills.visible = P.hills !== false; cloudsG.visible = P.clouds !== false;
     SHARED.uCloud.value = P.cloudShadows ?? 1;
   }
@@ -922,6 +934,7 @@ export function createRenderer3D(canvas, opts = {}) {
   const levelsG = new THREE.Group(); scene.add(levelsG);
   const levelCache = new Map(), mapIds = new WeakMap();
   let mapSeq = 0, useTick = 0;
+  const tallOf = new WeakMap(), cardSway = new Map();   // (real look: leaf-card materials → their swaying copies)
   const swayByStyle = { dust: new Map(), storm: new Map(), choir: new Map(), sugar: new Map(), ashen: new Map(), moonrise: new Map(), storybook: new Map() };      // a model's material → its copy that bends in the wind
   const tuftGeo = {};
   let tuftMat = null;
@@ -1012,8 +1025,8 @@ export function createRenderer3D(canvas, opts = {}) {
         if (!o.isMesh || o.userData.outline) return;
         total++;
         const m = o.material, ga = o.geometry?.attributes;
-        const ok = m && !Array.isArray(m) && m.isMeshToonMaterial && !m.map && !m.transparent && !m.alphaTest && m.opacity >= 1 && !(m.emissive && m.emissive.getHex())
-          && m.customProgramCacheKey?.() === 'eg-world' && ga?.position && ga.normal && !o.isSkinnedMesh && !o.isInstancedMesh && !o.morphTargetInfluences?.length;
+        const ok = m && !Array.isArray(m) && isPlainWorldMat(m) && !m.map && !m.transparent && !m.alphaTest && m.opacity >= 1 && !(m.emissive && m.emissive.getHex())
+          && ga?.position && ga.normal && !o.isSkinnedMesh && !o.isInstancedMesh && !o.morphTargetInfluences?.length;
         if (!ok) { rest.push(o); return; }
         let l = plain.get(m.side); if (!l) plain.set(m.side, l = []); l.push(o);
       });
@@ -1039,6 +1052,7 @@ export function createRenderer3D(canvas, opts = {}) {
             g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
             g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
             g.setAttribute('color', new THREE.BufferAttribute(colr, 3));
+            if (REAL) g.setAttribute('aSurf', new THREE.BufferAttribute(new Float32Array(n).fill(o.material.userData.surf | 0), 1));
             const idx = src.index ? Array.from(src.index.array) : Array.from({ length: n }, (_, i) => i);
             g.setIndex(idx);
             return g;
@@ -1047,7 +1061,7 @@ export function createRenderer3D(canvas, opts = {}) {
           if (!geo) throw new Error('merge failed');
           for (const g of geos) g.dispose();
           let mat = bakedMats.get(side);
-          if (!mat) bakedMats.set(side, mat = toon({ color: col('#ffffff'), vertexColors: true, side }));
+          if (!mat) bakedMats.set(side, mat = toon({ color: col('#ffffff'), vertexColors: true, side, vsurf: true }));
           const mesh = new THREE.Mesh(geo, mat); mesh.name = (root.name || 'model') + ':baked';
           out.add(mesh);
         }
@@ -1140,7 +1154,7 @@ export function createRenderer3D(canvas, opts = {}) {
       if (spec?.isMaterial) mat = spec;
       else {
         const P = { ...(realm ? realm.sky : sugar ? sugarSky : ashen ? ashSky : moonrise ? NIGHT : DAY), ...(L3.palette || {}) };
-        mat = toon({ color: col('#ffffff') });
+        mat = toon({ color: col('#ffffff'), surf: SURF.ground });
         patchWorld(mat, {
           ground: true,
           // (programKey: for a shader text shared by several levels, so it is compiled once for all of them)
@@ -1169,6 +1183,19 @@ export function createRenderer3D(canvas, opts = {}) {
 
     safe(L3, 'decorate', m, ctx);
     safe(L3, 'grass', m, ctx);
+    // the real look's sward: each tuft a level asked for becomes a small stand of them (thinner, closer, of uneven
+    // height), so the ground reads as grass and not as tufts on paint
+    if (REAL && tufts.length) {
+      const more = [];
+      for (let i = 0; i < tufts.length; i++) {
+        const t = tufts[i];
+        for (let k = 1; k < REAL_GRASS; k++) {
+          const a = hash(i * 7 + k, 13) * TAU, r = 0.8 + hash(i * 3 + k, 29) * 2.6;
+          more.push({ x: t.x + Math.cos(a) * r, y: t.y + Math.sin(a) * r, rot: hash(i + k * 11, 5) * TAU, s: (t.s ?? 1) * (0.55 + hash(i * 5 + k, 41) * 0.55) });
+        }
+      }
+      for (const t of more) tufts.push(t);
+    }
 
     // ---- flush: every placement into an InstancedMesh per chunk and per mesh of its model, each with its own
     // bounds, so the renderer's frustum test drops whole chunks that are off screen (and out of the shadow box)
@@ -1220,7 +1247,16 @@ export function createRenderer3D(canvas, opts = {}) {
         const ims = [...g3.children];
         for (const im of ims) {
           if (b.o.material) im.material = Array.isArray(im.material) ? im.material.map(mapMat) : mapMat(im.material);
-          if (b.o.outline) {
+          // (the real look: crowns built of leaf cards move in the wind in every level, the top of the tree the most)
+          if (REAL && !Array.isArray(im.material) && !im.material.userData?.swayed && /^leaf_card/.test(im.material.userData?.role || im.material.name || '')) {
+            let top = tallOf.get(root);
+            if (top === undefined) { _box.setFromObject(root); tallOf.set(root, top = _box.isEmpty() ? 4 : _box.max.y); }
+            const hgt = Math.max(4, Math.round(top / 4) * 4), key = im.material.uuid + ':' + hgt;
+            let sm = cardSway.get(key);
+            if (!sm) cardSway.set(key, sm = sway(cloneMat(im.material), hgt));
+            im.material = sm;
+          }
+          if (b.o.outline && !REAL) {
             const ol = new THREE.InstancedMesh(im.geometry, b.o.outline, im.count);
             ol.instanceMatrix = im.instanceMatrix; ol.boundingSphere = im.boundingSphere;
             ol.userData.outline = true; ol.castShadow = false; ol.receiveShadow = false;
@@ -2234,6 +2270,7 @@ export function createRenderer3D(canvas, opts = {}) {
     e.ctx.g = g; e.ctx.view = view; e.ctx.clock = S.clock;
     safe(e.L3, 'camera', g, cam, e.ctx);
     scene.fog.near = cam.fogNear ?? cam.dist * 1.04; scene.fog.far = cam.fogFar ?? cam.dist * 4.1;
+    if (REAL) scene.fog.far *= 1.6;   // (clearer air: the haze is for the distance, not the field)
     let { x, z, dist, pitch, lookH, yaw } = cam;
     // (tests: R.debugCam = { x, y, dist, pitch, h, yaw } puts the camera anywhere; yaw swings it round its target:
     // 0 looks from the south, as the game does)
@@ -2341,11 +2378,20 @@ export function createRenderer3D(canvas, opts = {}) {
       if (vp || Q.shadowDirty || ++Q.shadowTick % Q.T.shadowEvery === 0) renderer.shadowMap.needsUpdate = true;
       Q.shadowDirty = !!vp;
     }
+    // (the real look's main picture goes through its post chain; a picture for another canvas and the two lowest
+    // tiers are drawn straight, with the same light and the renderer's own tone mapping)
+    if (real) {
+      renderer.info.reset();
+      // the boss's coat: every layer at the top tier, every other one below it, none at the two lowest
+      const bv = S.boss.view(), step = Q.tier >= 4 ? 1 : Q.tier >= 2 ? 2 : 0;
+      if (bv?.shells?.length && bv.shellStep !== step) { setShellDetail(bv.shells, step); bv.shellStep = step; }
+    }
+    const draw = () => { if (real && !vp && Q.tier >= 2 && api.post !== false) real.render(S.camera); else renderer.render(scene, S.camera); };
     const hidden = !api.debugCam && view.perspective?.first && S.boss.object();
     if (hidden?.visible) {
       hidden.visible = false;
-      try { renderer.render(scene, S.camera); } finally { hidden.visible = true; }
-    } else renderer.render(scene, S.camera);
+      try { draw(); } finally { hidden.visible = true; }
+    } else draw();
     // (tests: where this frame's time went, in ms: before the sync, the sync of g into views, the draw)
     const t3 = performance.now();
     S.ms = [Math.round(t1 - now), Math.round(t2 - t1), Math.round(t3 - t2)];
@@ -2370,8 +2416,8 @@ export function createRenderer3D(canvas, opts = {}) {
   function applyTier() {
     const T = Q.T;
     if (Q.size) { const pr = Math.min(Q.size.dpr || 1, T.pr); if (renderer.getPixelRatio() !== pr) renderer.setPixelRatio(pr); }
-    if (SHADOW !== T.shadow) {
-      SHADOW = T.shadow;
+    if (SHADOW !== shadowSide(T.shadow)) {
+      SHADOW = shadowSide(T.shadow);
       sun.shadow.mapSize.set(SHADOW, SHADOW);
       if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
     }
@@ -2437,6 +2483,7 @@ export function createRenderer3D(canvas, opts = {}) {
   const api = {
     debugCam: null,
     prof: null,
+    look: REAL ? 'real' : 'toon', real, post: true,   // (post = false: the real look without its post chain, for tests)
     renderer, scene, quality, glInfo,
     get camera() { return (mainS || slots[0])?.camera || null; },
     get fx() { return (mainS || slots[0])?.fx || null; },

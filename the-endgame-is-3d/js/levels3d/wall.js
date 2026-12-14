@@ -27,6 +27,8 @@ import { style } from '../style3d.js';
 import * as THREE from 'three';
 import { hash } from '/the-endgame-is-me/js/art.js';
 import { MEADOW_COLS, MEADOW_HEAD, MEADOW_GLSL } from './generic.js';
+import { REAL } from '../look3d.js';
+// (the real look, docs/SPEC-REAL.md "Round 2": everything it changes here stands behind REAL; the toon look is as it was)
 
 const TAU = Math.PI * 2;
 const WW = 1284, WH = 180;
@@ -130,8 +132,8 @@ const GROUND_COLOR = /* glsl */`{
       c = mix(c, uWC[15], (1.0 - smoothstep(0.6, 1.2, r)) * town * 0.7);
     }
   }
-  // wildflowers in the fringe, in drifts (the Level 1 dabs)
-  {
+  // wildflowers in the fringe, in drifts (the Level 1 dabs; the real look stands modelled clumps there instead)
+  ${REAL ? '' : `{
     float drift = smoothstep(0.62, 0.84, eg_noise(p / 26.0 + uSeed * 1.7 + 5.0)) * smoothstep(0.9, 1.0, gk) * step(144.0, p.y);
     vec2 cell = floor(p / 3.4);
     float fh = eg_hash(cell + 11.0);
@@ -141,7 +143,7 @@ const GROUND_COLOR = /* glsl */`{
       vec3 fc = uGC[9 + int(mod(floor(fh * 997.0), 3.0))];
       c = mix(c, mix(fc, fc * vec3(0.86, 0.84, 0.8), smoothstep(0.1, 0.28, r)), 1.0 - smoothstep(0.25, 0.3, r));
     }
-  }
+  }`}
   // the three ploughed plots: furrows three px apart, running east-west
   for (int i = 0; i < 3; i++) {
     vec4 pl = uPlots[i];
@@ -300,8 +302,9 @@ function decorate(m, ctx) {
   add('chain_post', 847, 72); add('chain_post', 874, 72);
 
   // ---- the fringe: flower clumps in drifts (low: nothing here stands in anyone's way)
-  for (let k = 0; k < 26; k++) {
-    const cx = (k + r(k, 21)) * (WW / 26), cy = 150 + r(k, 22) * 30, many = 3 + Math.floor(r(k, 23) * 4);
+  // (the real look has no painted dabs on the ground: three times the clumps)
+  for (let k = 0, nk = REAL ? 78 : 26; k < nk; k++) {
+    const cx = (k + r(k, 21)) * (WW / nk), cy = 150 + r(k, 22) * 30, many = 3 + Math.floor(r(k, 23) * 4);
     for (let i = 0; i < many; i++) {
       const a = r(k * 9 + i, 24) * TAU, d = Math.sqrt(r(k * 9 + i, 25)) * 11, x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d * 0.6;
       if (y < 147 || Math.abs(y - roadY0(mod(x, WW))) < 10 || grassAt(st, m, x, y) < 0.9) continue;
@@ -390,7 +393,10 @@ function drawWall(g, api, dt, t, S, x0, x1, ref) {
       // standing (or on its way down: the last standing look sinks into its own dust)
       const look = st < 4 ? st : ss.from, e2 = k * k;
       const flash = st < 4 && p.hitT > 0 ? sat(p.hitT / 0.12) : 0;
-      _c.setRGB(1, 1, 1); if (flash > 0) _c.multiplyScalar(1 + flash * 0.9);
+      _c.setRGB(1, 1, 1);
+      // (real look: the 28 curtains are one model; each section a shade warmer or cooler, lighter or darker)
+      if (REAL) _c.setRGB(0.9 + 0.12 * hash(s.i, 91), 0.9 + 0.1 * hash(s.i, 91) + 0.02 * hash(s.i, 92), 0.88 + 0.08 * hash(s.i, 91) + 0.05 * hash(s.i, 93));
+      if (flash > 0) _c.multiplyScalar(1 + flash * 0.9);
       const jit = falling ? Math.sin(t * 61 + s.i) * 0.5 * (1 - k) : 0;
       api.put(stageName(base, look), { x: X + jit, y: 21, sx, sy: falling ? Math.max(0.04, 1 - e2 * 0.97) : 1, sz: 1, color: _c });
       if (falling && L) {
@@ -455,6 +461,13 @@ function worldSync(g, api, dt, t) {
       if (o.city && br.length && o.row !== undefined && o.row < 5) {
         for (let i = 0; i < br.length; i += 3) if (o.x + (o.hw || 0) > br[i] && o.x - (o.hw || 0) < br[i + 1]) { sy = o.s * (1 - br[i + 2]); break; }
         if (sy < 0.02) continue;
+      }
+      if (REAL && o.city) {
+        // (real look: three house models stand a hundred and more times: each its own shade)
+        const k1 = hash(Math.round(o.x * 8), Math.round(o.y * 8) + 7), k2 = hash(Math.round(o.x * 8) + 3, Math.round(o.y * 8));
+        _c.setRGB(0.84 + 0.2 * k1, 0.84 + 0.18 * k1 + 0.03 * k2, 0.82 + 0.15 * k1 + 0.08 * k2);
+        api.put(o.name, { x: o.x + off, y: o.y, h: o.h || 0, rot: o.rot, sx: o.s, sy, sz: o.s, color: _c });
+        continue;
       }
       api.put(o.name, { x: o.x + off, y: o.y, h: o.h || 0, rot: o.rot, sx: o.s, sy, sz: o.s }, o.shadow === false ? NOSHADOW : undefined);
     }
@@ -630,13 +643,18 @@ const lighting = {
   },
 };
 
+// The real look (js/look3d.js) is drawn on the Storybook style: its light for this level, over that style's.
+// (real look: the wall's face, the side the camera sees, stands in its own shade all day; more of the sky's
+// light on it, a little less sun, so the stone keeps its colour and the roofs do not burn out)
+const realLight = REAL ? { ...lighting.storybook, ...{ env: 1.0, hemiReal: 0.62, sunReal: 1.08, exposure: 0.95 } } : null;
+
 export default {
   id: 'wall',
   // (env_farms: the hens' rigid and dead models, the hay, wheat and scarecrow of the far fields; the trees are env.glb)
   assets: ['env_wall.glb', 'critter_evil_cow.glb', 'critter_chicken.glb', 'env_farms.glb'],
   chunk: 642,
   // Pale stone and slate roofs in moonlight.
-  get palette() { return lighting[style]; },
+  get palette() { return realLight || lighting[style]; },
   cacheKey: m => 'wall:' + (m.key ?? ''),
 
   ground(m, ctx) {
@@ -685,7 +703,8 @@ export default {
     evil_cow: { yaw: 'fx', yawRate: 4, stride: 4 },
   },
   // the moat: deep and cold under the wall
-  water: { shallow: '#5c97a6', deep: '#2c5c74', foam: '#dcece6' },
+  // (real look: still, green-brown town water, not the toon's blue)
+  water: REAL ? { shallow: '#56736a', deep: '#2a4444', foam: '#b6c8be' } : { shallow: '#5c97a6', deep: '#2c5c74', foam: '#dcece6' },
 
   worldSync,
   dispose(ctx) { ctx.state.maskTex?.dispose(); },

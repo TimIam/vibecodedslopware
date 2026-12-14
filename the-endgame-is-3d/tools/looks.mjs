@@ -9,6 +9,7 @@
 //        [--look head=2,horns=1,cow=1,fur=#7a3b2e]   the look the acts sheet wears besides the default
 //        [--seed 7] [--style storm]                  random combinations and graphics style
 //        [--pick tail,leap]                          acts: only the moments whose name holds one of these, drawn large
+//        [--real]                                    the stylized-realism look (js/look3d.js)
 //        [--eval file.js]                            run a snippet in the page (L = the helpers, B = __bh3), print its result
 //
 // Sheets: slot-<slot>.png (each option of a slot on the default body, front and rear), coats.png, random.png (10
@@ -41,9 +42,11 @@ try {
   const page = await (await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 })).newPage();
   page.on('pageerror', e => errors.push(String(e.message || e).slice(0, 400)));
   page.on('console', m => { if (/GPU stall/.test(m.text())) return; if (m.type() === 'error') errors.push('error: ' + m.text().slice(0, 300)); else if (m.type() === 'warning') warnings.add(m.text().slice(0, 200)); });
-  await page.goto(`http://localhost:${port}/the-endgame-is-3d/?graphics=${encodeURIComponent(style)}`, { waitUntil: 'load', timeout: 60000 });
+  // (--real: the stylized-realism look, which is drawn on the Storybook style)
+  await page.goto(`http://localhost:${port}/the-endgame-is-3d/${opt('real', false) ? '?look=real' : '?graphics=' + encodeURIComponent(style)}`, { waitUntil: 'load', timeout: 60000 });
   await page.waitForFunction(() => window.__bh3?.booted, null, { timeout: 30000 });
-  if (await page.locator('html').getAttribute('data-style') !== style) throw Error('Unknown style ' + style);
+  const wantStyle = opt('real', false) ? 'storybook' : style;   // (the real look is drawn on Storybook)
+  if (await page.locator('html').getAttribute('data-style') !== wantStyle) throw Error('Unknown style ' + wantStyle);
   await page.evaluate(() => window.__bh3.assetsReady);
   await page.exposeFunction('__save', (name, url) => { fs.writeFileSync(path.join(out, name + '.png'), Buffer.from(url.split(',')[1], 'base64')); });
 

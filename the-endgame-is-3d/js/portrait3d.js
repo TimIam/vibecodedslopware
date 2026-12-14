@@ -29,6 +29,8 @@ import { models, registry, SHARED, loadFiles, filesReady } from './assets3d.js';
 import { actorKit, hooks } from './render3d.js';
 import { createWorld3D } from './world3d.js';
 import { LEVELS3D, LEVEL_IDS, levelsReady } from './levels3d/index.js';
+import { REAL } from './look3d.js';
+import { realStudio } from './real3d.js';
 
 // ------------------------------------------------------------------------------------------------ what lives where
 
@@ -114,6 +116,7 @@ function getStage() {
     const fill = new THREE.DirectionalLight();
     lightPortrait(hemi, sun, fill);
     scene.add(fill, fill.target);
+    if (REAL) realStudio(renderer, scene);
     // the backdrop is the frame's flat blue (painted on the 2D canvas); this only catches the thing's shadow
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ color: '#080c21', opacity: 0.34 }));
     ground.receiveShadow = true;

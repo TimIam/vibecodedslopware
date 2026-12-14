@@ -12,7 +12,8 @@ import { PAL, drawText } from '/the-endgame-is-me/js/art.js';
 import { createAudio } from '/the-endgame-is-me/js/audio.js';
 import { setScene } from '/the-endgame-is-me/js/music.js';
 import { ponyParts } from './sugar3d.js';
-import { realm, sugar, ashen, style, styles, nextStyle, setStyle } from './style3d.js';
+import { realm, sugar, ashen, style, styles, nextStyle, setStyle, graphics, graphicsNames } from './style3d.js';
+import { REAL } from './look3d.js';
 import { createTitle as moonTitle } from './title3d.js';
 import { createTitle as storyTitle } from './storybookTitle.js';
 import { createMenu } from '/the-endgame-is-me/js/menu.js';
@@ -182,7 +183,7 @@ const appearance = createAppearance({
 const menu = createMenu({
   audio, appearance, title: () => title,
   actions: {
-    graphics: { current: () => style, apply: applyStyle, saveNow, camera },
+    graphics: { current: graphics, apply: applyStyle, saveNow, camera },
     newGame: () => newRun(),
     plus: () => newRun(plusData()),
     cont: () => { const s = readSave(); if (s) resumeFrom(s); else menu.refreshTitle(); },
@@ -220,10 +221,10 @@ function showStyle() {
   $('ashenCss').media = ashen ? 'all' : 'not all';
   document.querySelector('.cover img').src = realm ? './assets/'+style+'/seal.svg' : sugar ? './assets/sugar/seal.svg' : ashen ? './assets/ashen/seal.svg' : './crest.svg';
   document.querySelector('meta[name="theme-color"]').content = realm ? realm.shade : sugar ? '#96e0fb' : ashen ? '#100d10' : style === 'moonrise' ? '#070e1a' : '#141a12';
-  const label = cycleOnly ? 'Style · ' + styles[style] : 'Graphics';
+  const label = cycleOnly ? 'Style · ' + graphicsNames[graphics()] : 'Graphics';
   $('titleStyle').firstElementChild.textContent = $('pauseStyle').textContent = label;
   for (const id of ['titleStyle', 'pauseStyle']) {
-    $(id).title = cycleOnly ? 'Switch to ' + styles[nextStyle()] : 'Current graphics · ' + styles[style];
+    $(id).title = cycleOnly ? 'Switch to ' + styles[nextStyle()] : 'Current graphics · ' + graphicsNames[graphics()];
     $(id).setAttribute('aria-label', label + '. ' + $(id).title);
   }
   $('furCow').nextElementSibling.textContent = ashen || realm ? 'Cow Skin (no armor)' : 'Cow Skin';
@@ -233,6 +234,13 @@ function showStyle() {
 showStyle();
 
 async function applyStyle(name) {
+  // (to or from the real look the page loads again: the chooser does that itself, and this is for the one-button
+  // cycle of an older launcher. A run in progress is saved and resumed, as when crossing to the 2D game)
+  if (REAL || name === 'real') {
+    const running = mode !== 'title' && saveNow();
+    location.replace(location.pathname + '?graphics=' + encodeURIComponent(name) + (running ? '&resume=1' : ''));
+    return new Promise(() => {});
+  }
   await prepareStyle(name);
   setStyle(name);
   art = style === 'storybook' ? storyHud : moonHud;

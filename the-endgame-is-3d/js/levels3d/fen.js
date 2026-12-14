@@ -8,6 +8,7 @@
 import { style } from '../style3d.js';
 import * as THREE from 'three';
 import { hash } from '/the-endgame-is-me/js/art.js';
+import { REAL } from '../look3d.js';   // (the stylized-realism look: everything it changes here stands behind this)
 
 const TAU = Math.PI * 2, MW = 720, MH = 480, CS = 4;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -136,7 +137,7 @@ const BAKES = new WeakMap();
 function bakeModel(root) {
   let b = BAKES.get(root);
   if (b !== undefined) return b;
-  const pos = [], nor = [], colr = [], idx = [];
+  const pos = [], nor = [], colr = [], idx = [], surf = [];   // (surf: real look only, each vertex's own surface)
   const v = new THREE.Vector3(), n = new THREE.Vector3(), nm = new THREE.Matrix3(), c = new THREE.Color();
   root.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), local = new THREE.Matrix4();
@@ -154,10 +155,12 @@ function bakeModel(root) {
       c.copy((mats[vm[i]] || mats[0])?.color || WHITE);
       if (C) { c.r *= C.getX(i); c.g *= C.getY(i); c.b *= C.getZ(i); }
       colr.push(c.r, c.g, c.b);
+      if (REAL) surf.push((mats[vm[i]] || mats[0])?.userData?.surf | 0);
     }
     if (ge.index) for (let i = 0; i < ge.index.count; i++) idx.push(base + ge.index.getX(i)); else for (let i = 0; i < P.count; i++) idx.push(base + i);
   });
   b = pos.length ? { pos: new Float32Array(pos), nor: new Float32Array(nor), col: new Float32Array(colr), idx: new Uint32Array(idx), nv: pos.length / 3 } : null;
+  if (b && REAL) b.surf = new Float32Array(surf);
   BAKES.set(root, b);
   return b;
 }
@@ -168,6 +171,7 @@ function mergeGeo(list) {
   for (const t of list) { nv += t.b.nv; ni += t.b.idx.length; }
   const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), colr = new Float32Array(nv * 3), idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
   const base = new Float32Array(nv * 2);                           // where each vertex's plant stands (see CRATER_GLSL)
+  const surf = REAL ? new Float32Array(nv) : null;
   let v0 = 0, i0 = 0;
   for (const t of list) {
     const b = t.b, c = Math.cos(t.rot), s = Math.sin(t.rot), k = t.s, P = b.pos, N = b.nor, n3 = b.nv * 3, o = v0 * 3;
@@ -178,6 +182,7 @@ function mergeGeo(list) {
       nor[o + i] = nx * c + nz * s; nor[o + i + 1] = N[i + 1]; nor[o + i + 2] = -nx * s + nz * c;
     }
     colr.set(b.col, o);
+    if (surf && b.surf) surf.set(b.surf, v0);
     for (let i = 0, e = b.nv * 2, o2 = v0 * 2; i < e; i += 2) { base[o2 + i] = t.x; base[o2 + i + 1] = t.y; }
     const I = b.idx;
     for (let i = 0; i < I.length; i++) idx[i0 + i] = I[i] + v0;
@@ -188,6 +193,7 @@ function mergeGeo(list) {
   g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   g.setAttribute('color', new THREE.BufferAttribute(colr, 3));
   g.setAttribute('aBase', new THREE.BufferAttribute(base, 2));
+  if (surf) g.setAttribute('aSurf', new THREE.BufferAttribute(surf, 1));
   g.setIndex(new THREE.BufferAttribute(idx, 1));
   g.computeBoundingSphere();
   return g;
@@ -206,8 +212,11 @@ const CRATER_GLSL = /* glsl */`if (uCrN > 0) {
     }`;
 // the plants' two materials, one pair per built level (dropped with it)
 function scatterMats(ctx) {
-  const still = ctx.toon({ color: col('#ffffff'), vertexColors: true, side: THREE.DoubleSide });
-  const sway = ctx.toon({ color: col('#ffffff'), vertexColors: true, side: THREE.DoubleSide });
+  // (real look: the real models carry both faces of every blade with one normal for the two, as Level 1's grass does,
+  // and each vertex its material's surface: wet pads, straw reeds, bark)
+  const O = REAL ? { color: col('#ffffff'), vertexColors: true, side: THREE.FrontSide, vsurf: true } : { color: col('#ffffff'), vertexColors: true, side: THREE.DoubleSide };
+  const still = ctx.toon({ ...O });
+  const sway = ctx.toon({ ...O });
   const craters = { uCr: { value: Array.from({ length: N_CR }, () => new THREE.Vector3()) }, uCrN: { value: 0 } };
   ctx.patchWorld(still, { key: 'fen-still', uniforms: craters, vertexHead: CRATER_HEAD, vertexBegin: `{ ${CRATER_GLSL} }` });
   // (as the engine's grass bends, with the phase taken from where the plant stands in the tile)
@@ -402,7 +411,39 @@ const WATER = {
   choir: ['#142014', '#223718', '#365816', '#5f7b31'],
   dust: ['#152714', '#3c561e', '#658c25', '#add733'],
 };      // deep to shallow
+const REAL_LIGHT = { env: 1.0, hemiReal: 0.8, sunReal: 1.5, exposure: 1.2 };
 const N_WISP = 40;
+// Real look: the water is the ground's own plane (the rules' grid is its mask), so its wetness is added by hand after
+// the ground has been lit as earth: the diffuse is taken down, the night sky is mirrored in it (more at a grazing
+// angle) and the moon glitters on small wind ripples, which fade into a sheen where they are smaller than a pixel.
+const WATER_LIGHT = /* glsl */`
+      if (gFenWet > 0.01) {
+        vec2 fq = vEgWorld.xz;
+        vec2 f1 = fq * vec2(0.5, 1.0) + vec2(uTime * 0.33, uTime * 0.21);
+        vec2 f2 = fq * vec2(2.1, 1.3) - vec2(uTime * 0.27, -uTime * 0.3);
+        float fe = 0.14;
+        float fh0 = eg_noise(f1) * 0.62 + eg_noise(f2) * 0.38;
+        float fhx = eg_noise(f1 + vec2(fe * 0.5, 0.0)) * 0.62 + eg_noise(f2 + vec2(fe * 2.1, 0.0)) * 0.38;
+        float fhz = eg_noise(f1 + vec2(0.0, fe)) * 0.62 + eg_noise(f2 + vec2(0.0, fe * 1.3)) * 0.38;
+        vec3 fnW = normalize(vec3(-(fhx - fh0) / fe * 0.42, 1.0, -(fhz - fh0) / fe * 0.42));
+        vec3 fnV = normalize((viewMatrix * vec4(fnW, 0.0)).xyz);
+        vec3 fV = normalize(vViewPosition);
+        float fres = 0.03 + 0.97 * pow(1.0 - max(dot(fnV, fV), 0.0), 5.0);
+        vec3 fadd = vec3(0.0);
+        #ifdef USE_ENVMAP
+          fadd += min(getIBLRadiance(fV, fnV, 0.3), vec3(0.6)) * fres;
+        #endif
+        #if NUM_DIR_LIGHTS > 0
+        {
+          float fnear = 1.0 - smoothstep(0.5, 1.7, length(fwidth(fq)));
+          // (it comes in patches, where a breath of wind roughens the water, and is lost in the dark with everything else)
+          fnear *= smoothstep(0.38, 0.66, eg_noise(fq / 21.0 + vec2(uTime * 0.045, 7.0))) * (1.0 - smoothstep(50.0, 220.0, distance(fq, uFenBoss)));
+          float fsp = pow(max(dot(fnV, normalize(directionalLights[0].direction + fV)), 0.0), 520.0);
+          fadd += directionalLights[0].color * (min(fsp, 1.0) * fnear * 0.5 + 0.004 * (1.0 - fnear));
+        }
+        #endif
+        outgoingLight = outgoingLight * (1.0 - 0.38 * gFenWet) + fadd * gFenWet;
+      }`;
 
 export default {
   id: 'fen',
@@ -415,6 +456,9 @@ export default {
     // the dark (the sheet in darkMesh). No hills, no clouds: none could be seen
     background: DARK, fog: style==='dust' ? '#342f14' : style==='choir' ? '#151d0e' : style==='storm' ? '#0c2432' : '#060b14', sky: ['#02040a', '#050912', '#0a1320'],
     hemi: ['#9fc4d6', '#2c3a2a', 1.05], sun: ['#d4e6ff', 1.9], fill: ['#3d7a8a', 0.5],
+    // (real look only: the night sky gives its environment map almost nothing, so the moon and the sky light carry
+    // the marsh; see docs/real-look.md)
+    ...(REAL ? REAL_LIGHT : {}),
     beyond: '#0a1210', hills: false, clouds: false, cloudShadows: 0,
     // effects: wet peat and marsh water (fx3d's own fen set is kept for what is left out here)
     dust: ['#3a3426', '#5c5a40', '#8a8c6c'], foot: '#8fa894', clod: '#3a2a1a', crack: ['#1c1a12', '#3a3424'],
@@ -440,9 +484,11 @@ export default {
         uMask: { value: mask }, uSeed: { value: ((m.seed || 0) % 1000) / 37 },
         uLand: { value: LAND[style].map(col) }, uWat: { value: WATER[style].map(col) },
         uMud: { value: col('#2e2417') }, uPeat: { value: col('#15120c') }, uGlint: { value: col('#a9e6e0') },
+        ...(REAL ? { uFenBoss: (ctx.state.uBoss = { value: new THREE.Vector2(1e5, 1e5) }) } : {}),
       },
       fragmentHead: /* glsl */`uniform sampler2D uMask; uniform float uSeed; uniform vec3 uLand[4]; uniform vec3 uWat[4];
-        uniform vec3 uMud; uniform vec3 uPeat; uniform vec3 uGlint;`,
+        uniform vec3 uMud; uniform vec3 uPeat; uniform vec3 uGlint;${REAL ? '\n        uniform vec2 uFenBoss; float gFenWet = 0.0;' : ''}`,
+      light: REAL ? WATER_LIGHT : undefined,
       color: /* glsl */`
       vec2 uv = p / uEgMap.xy;
       vec4 mk = texture2D(uMask, uv);
@@ -486,7 +532,7 @@ export default {
       water *= 0.88 + 0.24 * eg_fbm(p / 55.0 + uTime * 0.015 + 4.0);
       vec2 rp = vec2(p.x * 0.13 + uTime * 0.11, p.y * 0.46 - uTime * 0.07);
       float rip = eg_noise(rp) * 0.65 + eg_noise(rp * 2.3 + 5.0) * 0.35;
-      water += uGlint * smoothstep(0.66, 0.74, rip) * (1.0 - smoothstep(0.74, 0.8, rip)) * (0.1 + 0.16 * deep);
+      ${REAL ? '// (real look: the glints are the moon on the ripples, see WATER_LIGHT)' : 'water += uGlint * smoothstep(0.66, 0.74, rip) * (1.0 - smoothstep(0.74, 0.8, rip)) * (0.1 + 0.16 * deep);'}
       // weed and duckweed in the stillest shallows
       float weed = smoothstep(0.6, 0.78, eg_noise(p / 7.0 + 71.0)) * (1.0 - smoothstep(0.1, 0.5, deep));
       water = mix(water, uLand[1] * 0.9, weed * 0.35);
@@ -495,7 +541,7 @@ export default {
       water = mix(water, uWat[3] * 1.35, rim * (0.25 + 0.3 * max(faceL, 0.0)));
       water *= 1.0 - (1.0 - smoothstep(0.54, 0.9, sh)) * max(-faceL, 0.0) * 0.45;
 
-      c = mix(land, water, wet);`,
+      c = mix(land, water, wet);${REAL ? '\n      gFenWet = wet;' : ''}`,
     };
   },
 
@@ -587,6 +633,7 @@ export default {
       // Shallow sightlines meet the ground far beyond the local pool of moonlight.
       st.dark.material.uniforms.uK.value = ctx.view?.perspective ? .62 : 1;
     }
+    if (REAL && st.uBoss) st.uBoss.value.set(b.x, b.y);
     const cx = g.cam.x + 160, cy = g.cam.y + 90;
     const lit = (x, y) => 1 - darkAt(Math.hypot(x - b.x, y - b.y));
 

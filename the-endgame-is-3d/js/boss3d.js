@@ -40,6 +40,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PAL, coatRamp, bossKey } from '/the-endgame-is-me/js/art.js';
 import { sigilGlow, mouthAt } from '/the-endgame-is-me/js/world.js';
 import { patchWorld, addOutline, instantiate, models, SHARED } from './assets3d.js';
+import { REAL } from './look3d.js';
+import { addShells, ensureFurUv } from './fur3d.js';
+import { realStudio } from './real3d.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -269,13 +272,18 @@ function buildBoss(look = {}, { outline = 0.3 } = {}) {
   scene.traverse(o => { if (o.isSkinnedMesh && !Array.isArray(o.material)) { const l = byMat.get(o.material) || []; l.push(o); byMat.set(o.material, l); } });
   const all = [...byMat.values()].flat(), first = all[0];
   const same = first && all.every(o => o.bindMatrix.equals(first.bindMatrix) && o.matrixWorld.equals(first.matrixWorld) && o.skeleton.bones.length === first.skeleton.bones.length);
+  const shells = [];
+  let coat = 0;   // (how far the shell fur stands off the back: what rides the back is lifted by it)
   if (same) {
     const home = scene.getObjectByName('Boss') || scene;
     let i = 0;
+    const merged = [];
     for (const [mat, parts] of byMat) {
       const gk = (mat.name || 'mat') + '#' + i++;
       let geo = info.geo.get(gk);
       if (!geo) {
+        // (real look: a part with no UV map joins the furred ones bare, so they still fold into one mesh)
+        if (REAL && parts.some(o => o.geometry.attributes.uv) && !parts.every(o => o.geometry.attributes.uv)) for (const o of parts) ensureFurUv(o.geometry);
         geo = parts.length > 1 ? mergeGeometries(parts.map(o => o.geometry), false) : parts[0].geometry;
         if (!geo) continue;                                   // (parts that do not fit together stay as they are)
         info.geo.set(gk, geo);
@@ -289,7 +297,10 @@ function buildBoss(look = {}, { outline = 0.3 } = {}) {
       if (/^(leaf|glint)/.test(mat.userData.role || mat.name || '') || (sugar && /^(ink|eye|mint|blush|honey|cherry)$/.test(mat.userData.role))) mesh.userData.noOutline = true;
       for (const o of parts) o.parent?.remove(o);
       home.add(mesh);                                         // (on the armature, where the parts hung)
+      merged.push(mesh);
     }
+    // the real look's coat: shell fur on every mesh whose material asks for it (fur3d.js)
+    if (REAL) for (const mesh of merged) { const got = addShells(mesh, inst); if (got.length) coat = Math.max(coat, (+got[0].material.userData.uniforms.uFurLen.value || 0) * 0.35); shells.push(...got); }
   }
   if (outline) addOutline(scene, outline);
   // the twins of the clips that strike twice in one cast (see bossHook)
@@ -307,7 +318,7 @@ function buildBoss(look = {}, { outline = 0.3 } = {}) {
     mouthTip.position.copy(mouthTip.parent.worldToLocal(tip));
   }
   const bone = n => scene.getObjectByName(n) || null;
-  return { root, inst, mats: inst.mats, mouthTip, k: BOSS_K, info, bones: { body: bone('body'), spine: bone('spine'), neck: bone('neck'), head: bone('head') } };
+  return { root, inst, mats: inst.mats, mouthTip, k: BOSS_K, info, shells, coat, bones: { body: bone('body'), spine: bone('spine'), neck: bone('neck'), head: bone('head') } };
 }
 
 // what a view is keyed on: the 2D game's own key for a look (every part, the fur colour, cow skin)
@@ -501,7 +512,7 @@ export function createBoss3D(ctx) {
     }
     b0.updateMatrixWorld(true);
     const { sk, body, spine } = bb;
-    _p.set(lx, backHeight(lx, ly) - sink, ly);
+    _p.set(lx, backHeight(lx, ly) - sink + (bossV.coat || 0), ly);
     _mA.multiplyMatrices(sk.bones[body].matrixWorld, sk.boneInverses[body]);
     _mB.multiplyMatrices(sk.bones[spine].matrixWorld, sk.boneInverses[spine]);
     const k = clamp((lx + 3) / 7, 0, 1);   // behind the haunches it rides the body bone, toward the shoulders the spine
@@ -539,6 +550,7 @@ function portraitStage() {
     lightPortrait(hemi, sun, fill); fill.position.set(80, 40, -30); scene.add(fill);
     const camera = new THREE.PerspectiveCamera(22, 1, 1, 2000);
     const turn = new THREE.Group(); scene.add(turn);
+    if (REAL) realStudio(renderer, scene);
     stage = { canvas, renderer, scene, camera, turn, view: null, key: '', last: 0, w: 0, h: 0 };
   } catch (e) { stageBroken = true; console.warn('[endgame3d] bossPortrait: no WebGL for it', e); }
   return stage;

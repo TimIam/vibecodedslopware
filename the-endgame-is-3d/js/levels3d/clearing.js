@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { hash } from '/the-endgame-is-me/js/art.js';
 import { W, H, LEASH } from '/the-endgame-is-me/js/world.js';
 import { MEADOW_COLS } from './generic.js';
+import { REAL } from '../look3d.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -224,7 +225,7 @@ export default {
         vec2 q = fract(p / 3.4) - 0.5 - (vec2(eg_hash(cell + 3.0), eg_hash(cell + 5.0)) - 0.5) * 0.35;
         float r = length(q);
         vec3 fc = uGC[9 + int(mod(floor(fh * 997.0), 3.0))];
-        c = mix(c, mix(fc, fc * vec3(0.86, 0.84, 0.8), smoothstep(0.1, 0.28, r)), 1.0 - smoothstep(0.25, 0.3, r));
+        c = mix(c, mix(fc, fc * vec3(0.86, 0.84, 0.8), smoothstep(0.1, 0.28, r)), ${REAL ? '(1.0 - smoothstep(0.05, 0.09, r)) * 0.85' : '1.0 - smoothstep(0.25, 0.3, r)'});   // (the real look: a speck; the modelled clumps are its flowers)
       }
       // (past the clearing the meadow sinks into forest floor: the engine's fade beyond the map, palette.beyond)`,
     };
@@ -258,7 +259,7 @@ export default {
       group: 'henge', outline: stoneOutline(),
       material: src => {
         const mt = ctx.cloneMat(src), stone = /stone|lichen/.test(mt.name || '');
-        if (stone && mt.color) mt.color.lerp(col(realm ? realm.shade : sugar ? '#f1bbff' : ashen ? '#772d1c' : moonrise ? '#69b5bd' : '#e6dcc0'), 0.35);
+        if (stone && mt.color) mt.color.lerp(col(realm ? realm.shade : sugar ? '#f1bbff' : ashen ? '#772d1c' : moonrise ? '#69b5bd' : '#e6dcc0'), REAL ? 0.08 : 0.35);   // (the real look's stones are weathered grey: its shadows do the reading)
         mt.userData.henge0 = mt.emissive ? mt.emissive.clone().add(col(stone ? (moonrise ? '#123244' : '#2a2418') : '#000000')) : null;
         return mt;
       },
@@ -330,7 +331,7 @@ export default {
       if (i % 5 === 0 && d > 66) tree(`bush_${n}`, { x, y, rot, s: 0.7 + s * 0.5 });
     }
     for (let k = 0; k < 7; k++) {
-      const cx = 10 + fr() * (W - 20), cy = 10 + fr() * (H - 20), many = 4 + Math.floor(fr() * 5);
+      const cx = 10 + fr() * (W - 20), cy = 10 + fr() * (H - 20), many = (4 + Math.floor(fr() * 5)) * (REAL ? 3 : 1);
       for (let i = 0; i < many; i++) {
         const a = fr() * TAU, r = Math.sqrt(fr()) * 13, x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r * 0.7;
         const n = 1 + Math.floor(fr() * 3), rot = fr() * TAU, s = fr();
@@ -340,7 +341,7 @@ export default {
     }
     // (the outer rows are mostly hidden behind the inner ones, and are most of the triangles drawn: every other one of
     // their trees is left out, which the title shot and the game camera don't show)
-    for (const name in far) far[name].forEach((t, i) => { if (i % 2 === 0) ctx.place(name, t, { shadows: false }); });
+    for (const name in far) far[name].forEach((t, i) => { if (i % (REAL ? (ctx.quality === 'low' ? 5 : 3) : 2) === 0) ctx.place(name, t, { shadows: false }); });   // (the real look's trees are four times the triangles)
   },
 
   // Fireflies above the standing stones. Use the existing additive batch.

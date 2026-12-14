@@ -49,8 +49,11 @@ import { sceneryInk, paper, groundPrint, figurePrint } from './woodcut.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { REAL, surfaceOf, SURF, SURF_PBR } from './look3d.js';
 
 export const BASE = '/the-endgame-is-3d/assets/';
+// the real look's own models (look3d.js): a file here wins over the one of the same name in assets/
+export const BASE_REAL = '/the-endgame-is-3d/assets-real/';
 export const HERO_CLASSES = ['warrior', 'priest', 'druid', 'rogue', 'berserker', 'paladin', 'mage', 'warlock', 'hunter'];
 export const PET_KINDS = ['pet', 'voidwalker', 'imp'];
 
@@ -168,8 +171,110 @@ vec3 eg_cloud(vec2 xz) {
 }
 `;
 
+// The real look's surfaces (look3d.js SURF): per surface id, how rough and how metallic it is and the grain it
+// carries: a 3D noise in the model's own space (so it sticks to a skinned or moving thing), stretched along the
+// grain, that varies the colour and the roughness a little and bends the normal. The grain fades out as it gets
+// smaller than a pixel, so the far view stays calm and a close shot has something to look at.
+export const GLSL_SURFACE = /* glsl */`
+float eg_h3(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+float eg_n3(vec3 p) {
+  vec3 i = floor(p), f = fract(p); vec3 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(eg_h3(i), eg_h3(i + vec3(1, 0, 0)), u.x), mix(eg_h3(i + vec3(0, 1, 0)), eg_h3(i + vec3(1, 1, 0)), u.x), u.y),
+             mix(mix(eg_h3(i + vec3(0, 0, 1)), eg_h3(i + vec3(1, 0, 1)), u.x), mix(eg_h3(i + vec3(0, 1, 1)), eg_h3(i + vec3(1, 1, 1)), u.x), u.y), u.z);
+}
+float eg_fbm3(vec3 p) { return eg_n3(p) * 0.55 + eg_n3(p * 2.17 + 3.1) * 0.3 + eg_n3(p * 4.7 + 9.2) * 0.15; }
+// id → roughness, metalness, bump strength, grain frequency (per axis: y is up the model), colour variation
+void eg_surf(float id, out float r, out float m, out float b, out vec3 fq, out float av) {
+  r = 0.8; m = 0.0; b = 0.25; fq = vec3(0.7); av = 0.1;
+  if (id < 0.5) {}
+  else if (id < 1.5) { r = 0.92; b = 0.95; fq = vec3(0.42); av = 0.24; }                 // stone
+  else if (id < 2.5) { r = 0.86; b = 0.85; fq = vec3(1.7, 0.2, 1.7); av = 0.22; }        // wood, bark
+  else if (id < 3.5) { r = 0.6; b = 0.0; fq = vec3(0.6); av = 0.16; }                    // leaf
+  else if (id < 4.5) { r = 0.96; b = 0.3; fq = vec3(2.6); av = 0.1; }                    // cloth
+  else if (id < 5.5) { r = 0.38; m = 0.9; b = 0.12; fq = vec3(1.4); av = 0.12; }         // metal
+  else if (id < 6.5) { r = 0.3; m = 0.95; b = 0.08; fq = vec3(1.4); av = 0.08; }         // gold
+  else if (id < 7.5) { r = 0.58; b = 0.06; fq = vec3(1.2); av = 0.05; }                  // skin
+  else if (id < 8.5) { r = 0.9; b = 0.9; fq = vec3(2.4, 0.45, 2.4); av = 0.24; }         // fur
+  else if (id < 9.5) { r = 0.42; b = 0.3; fq = vec3(0.5, 2.2, 0.5); av = 0.14; }         // bone, horn
+  else if (id < 10.5) { r = 0.95; b = 1.0; fq = vec3(2.2, 0.3, 2.2); av = 0.26; }        // thatch, straw
+  else if (id < 11.5) { r = 0.9; b = 0.35; fq = vec3(0.33); av = 0.14; }                 // plaster
+  else if (id < 12.5) { r = 0.8; b = 0.6; fq = vec3(0.8, 1.5, 0.8); av = 0.2; }          // roof
+  else if (id < 13.5) { r = 0.62; b = 0.3; fq = vec3(1.4); av = 0.14; }                  // leather
+  else if (id < 14.5) { r = 0.1; b = 0.0; av = 0.0; }                                    // gloss: eyes, gems, wet
+  else if (id < 15.5) { r = 0.96; b = 0.55; fq = vec3(0.24); av = 0.0; }                 // ground
+  else { r = 0.8; b = 0.0; av = 0.0; }                                                   // glow
+}
+// bends normal N by the screen-space slope of height h (world units)
+vec3 eg_bump(vec3 N, vec3 vp, float h) {
+  vec3 dpdx = dFdx(vp), dpdy = dFdy(vp);
+  float dhdx = dFdx(h), dhdy = dFdy(h);
+  vec3 r1 = cross(dpdy, N), r2 = cross(N, dpdx);
+  float det = dot(dpdx, r1);
+  vec3 g = sign(det) * (dhdx * r1 + dhdy * r2);
+  return normalize(abs(det) * N - g);
+}
+`;
+
+// the real look's patch: the same hooks as the toon one (extra.color, light, vertexBegin …), on a MeshStandardMaterial
+function patchReal(m, extra = {}) {
+  const key = 'eg-real' + (extra.key || '');
+  m.userData.real = true;
+  // (`this`: a clone made with cloneMat carries these functions and its own userData.surf)
+  m.customProgramCacheKey = function () { return key + '|' + (this.userData.surf | 0) + (this.userData.vsurf ? 'v' : ''); };
+  m.onBeforeCompile = function (sh) {
+    const sid = this.userData.surf | 0, vs = !!this.userData.vsurf;
+    sh.uniforms.uTime = SHARED.uTime; sh.uniforms.uWind = SHARED.uWind; sh.uniforms.uCloud = SHARED.uCloud;
+    Object.assign(sh.uniforms, extra.uniforms || {}, this.userData.uniforms || {});   // (userData.uniforms: this copy's own values)
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vEgWorld; varying vec3 vEgObj;\n${vs ? 'attribute float aSurf; varying float vEgSurf;' : ''}\n${extra.vertexHead || ''}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvEgObj = position;\n${vs ? 'vEgSurf = aSurf;' : ''}\n${extra.vertexBegin || ''}`)
+      .replace('#include <project_vertex>', `#include <project_vertex>
+        { vec4 egw = vec4(transformed, 1.0);
+          #ifdef USE_INSTANCING
+            egw = instanceMatrix * egw;
+          #endif
+          vEgWorld = (modelMatrix * egw).xyz; }`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vEgWorld; varying vec3 vEgObj;\n${vs ? 'varying float vEgSurf;\n#define EG_SID vEgSurf' : '#define EG_SID ' + sid.toFixed(1)}\n${GLSL_NOISE}\n${GLSL_SURFACE}\n${extra.fragmentHead || ''}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float egSid = EG_SID, egR, egM, egB, egAv; vec3 egF;
+        eg_surf(egSid, egR, egM, egB, egF, egAv);
+        vec3 egP = vEgObj * egF;
+        float egK = 1.0 - smoothstep(0.3, 1.1, length(fwidth(egP)));
+        float egN = egK > 0.01 ? eg_fbm3(egP) : 0.5;
+        diffuseColor.rgb *= 1.0 + (egN - 0.5) * 2.0 * egAv * egK;
+        ${extra.color || ''}
+        // the ground, whatever a level painted on it: broad uneven patches, and a fine speckle of blades, grit and
+        // litter that only shows from near
+        if (egSid > 14.5 && egSid < 15.5) {
+          float egG = eg_fbm(vEgWorld.xz * 0.11 + 3.7), egGf = eg_noise(vEgWorld.xz * 5.3) * 0.6 + eg_noise(vEgWorld.xz * 13.1 + 9.0) * 0.4;
+          diffuseColor.rgb *= 0.8 + 0.36 * egG + (egGf - 0.5) * 0.3 * (1.0 - smoothstep(0.06, 0.4, length(fwidth(vEgWorld.xz))));
+        }`)
+      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+        roughnessFactor = clamp(egR + (egN - 0.5) * 0.3 * egK, 0.05, 1.0); metalnessFactor = egM;`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        if (egB * egK > 0.01) normal = eg_bump(normal, -vViewPosition, egN * egB * egK * 0.55 / max(egF.x, max(egF.y, egF.z)));`)
+      .replace('#include <opaque_fragment>', `
+        #if NUM_DIR_LIGHTS > 0
+        {
+          vec3 egL = directionalLights[0].direction, egV = normalize(vViewPosition);
+          // leaves and blades let the sun through; fur and cloth catch it on their fuzz at grazing angles
+          if (egSid > 2.5 && egSid < 3.5) outgoingLight += diffuseColor.rgb * directionalLights[0].color * (max(dot(-normal, egL), 0.0) * 0.16 + 0.03) * vec3(1.05, 1.15, 0.6);
+          float egFz = pow(1.0 - max(dot(normal, egV), 0.0), 3.0);
+          if (egSid > 7.5 && egSid < 8.5) outgoingLight += diffuseColor.rgb * egFz * 0.5;
+          else if (egSid > 3.5 && egSid < 4.5) outgoingLight += diffuseColor.rgb * egFz * 0.22;
+        }
+        #endif
+        outgoingLight *= eg_cloud(vEgWorld.xz);
+        ${vs ? '// (a folded mesh has no emission of its own: a vertex of a glowing material, a lit window, a torch, shines its colour)\n        if (egSid > 15.5 && egSid < 16.5) outgoingLight += diffuseColor.rgb * 1.7;' : ''}\n${extra.light || ''}
+        #include <opaque_fragment>`);
+  };
+  return m;
+}
+
 // patches a material so it darkens under the drifting clouds (and can take more code, via extra)
 export function patchWorld(m, extra = {}) {
+  if (REAL && m.isMeshStandardMaterial) return patchReal(m, extra);
   const key = 'eg-world' + (extra.key || '');
   const print = extra.ground ? groundPrint : m.isMeshToonMaterial ? figurePrint : '';
   m.customProgramCacheKey = () => key;
@@ -216,9 +321,25 @@ export function patchWorld(m, extra = {}) {
   return m;
 }
 
+// THE material of the game. In the toon look a MeshToonMaterial on the shared gradient; in the real look a
+// MeshStandardMaterial whose surface comes from opts.role (a material's role name: look3d.js surfaceOf), or
+// opts.surf (a SURF id), or, with opts.vsurf, from the geometry's per-vertex `aSurf` attribute.
 export function toon(opts = {}) {
-  return patchWorld(new THREE.MeshToonMaterial({ gradientMap: gradientMap(), ...opts }));
+  const { role, surf, vsurf, ...o } = opts;
+  return patchWorld(baseMat(o, { role, surf, vsurf }));
 }
+// (the same material, not patched: for code that brings its own patchWorld extras)
+export function baseMat(o = {}, { role, surf, vsurf } = {}) {
+  if (!REAL) return new THREE.MeshToonMaterial({ gradientMap: gradientMap(), ...o });
+  const id = surf ?? surfaceOf(role), pbr = SURF_PBR[id] || SURF_PBR[0];
+  const m = new THREE.MeshStandardMaterial({ roughness: pbr[0], metalness: pbr[1], ...o });
+  m.userData.surf = id; m.userData.real = true;
+  if (vsurf) m.userData.vsurf = true;
+  return m;
+}
+// is this one of the plain shared materials (no extras patched in)? (render3d folds scenery that only uses those)
+export const isPlainWorldMat = m => !!m && (m.isMeshToonMaterial || m.userData?.real === true) && /^eg-(world$|real\|)/.test(m.customProgramCacheKey?.() || '');
+export { REAL, SURF, surfaceOf };
 
 // ------------------------------------------------------------------------------------------------ outlines
 
@@ -243,7 +364,7 @@ function outlineMaterial(color, thick) {
 // Inverted hull: a black-ish copy of each mesh, pushed out along its normals and drawn back faces only. Skinned
 // meshes get a skinned copy bound to the same skeleton, so the outline follows the animation.
 export function addOutline(root, thick = 0.22, color = moonrise ? '#090b1d' : '#1c1410') {
-  if (ashen || realm) return root;
+  if (REAL || ashen || realm) return root;   // (the real look has no ink)
   if (sugar) { thick *= .51; color = '#45204f'; }
   const meshes = [];
   root.traverse(o => { if (o.isMesh && !o.userData.outline && !o.userData.noOutline) meshes.push(o); });
@@ -277,9 +398,10 @@ function toToon(m, hasVColor, scenery) {
   const name = (m.name || 'mat').toLowerCase();
   const ink = scenery && sceneryInk(baseRole(name));
   // (keyed by colour too: the boss's, the horse's and the pet's `fur` are different browns, and the imp's `skin` red)
-  const key = name + '|' + (ink || '') + '|' + (m.color?.getHexString() || '') + '|' + (m.emissive?.getHexString() || '') + (hasVColor ? '|vc' : '') + (m.map ? '|' + m.map.uuid : '');
+  const key = name + '|' + (ink || '') + '|' + (m.color?.getHexString() || '') + '|' + (m.emissive?.getHexString() || '') + (hasVColor ? '|vc' : '') + (m.map ? '|' + m.map.uuid : '') + (m.userData?.vsurf ? '|vs' : '') + (m.userData?.fur_len ? '|f' + m.userData.fur_len : '');
   if (toonByName.has(key)) return toonByName.get(key);
   const t = toon({
+    role: baseRole(name), vsurf: !!m.userData?.vsurf,
     color: (moonrise && ink) || m.color || '#ffffff',
     map: m.map || null,
     vertexColors: hasVColor,
@@ -289,7 +411,11 @@ function toToon(m, hasVColor, scenery) {
   });
   if (m.emissive && m.emissive.getHex()) { t.emissive = m.emissive.clone(); t.emissiveIntensity = m.emissiveIntensity ?? 1; }
   t.name = m.name;
+  // (real look: a cut-out card, leaves, gets soft edges from the MSAA samples instead of a hard stair-step)
+  if (REAL && t.alphaTest > 0 && t.map) t.alphaToCoverage = true;
   t.userData.role = baseRole(name);
+  // (glTF material extras the real look reads: shell fur, see fur3d.js)
+  if (m.userData?.fur_len) { t.userData.furLen = +m.userData.fur_len; if (m.userData.fur_density) t.userData.furDensity = +m.userData.fur_density; }
   if (ink) inks.set(t, { night: ink, day: m.color?.clone() || 0xffffff });
   toonByName.set(key, t);
   return t;
@@ -332,6 +458,8 @@ export function mergeSkinnedParts(root, { keep = [] } = {}) {
       g.setAttribute('position', src.attributes.position.clone());
       g.setAttribute('normal', src.attributes.normal.clone());
       const si = new Uint16Array(n * 4), sw = new Float32Array(n * 4), col = new Float32Array(n * 3);
+      // (the real look: which surface each vertex is, since the parts' materials are folded into one)
+      if (REAL) g.setAttribute('aSurf', new THREE.BufferAttribute(new Float32Array(n).fill(surfaceOf(baseRole(p.material.name || ''))), 1));
       for (let i = 0; i < n; i++) {
         for (let k = 0; k < 4; k++) { si[i * 4 + k] = src.attributes.skinIndex.getComponent(i, k); sw[i * 4 + k] = src.attributes.skinWeight.getComponent(i, k); }
         const r = c ? c.getX(i) : 1, gg = c ? c.getY(i) : 1, b = c ? c.getZ(i) : 1;
@@ -353,7 +481,7 @@ export function mergeSkinnedParts(root, { keep = [] } = {}) {
     for (const p of own) note(p, false);
     if (plain.length) {
       geos.push(mergeGeometries(plain.map(p => prep(p, true)), false));
-      mats.push(new THREE.MeshStandardMaterial({ name: 'body', color: 0xffffff, vertexColors: true }));
+      { const bm = new THREE.MeshStandardMaterial({ name: 'body', color: 0xffffff, vertexColors: true }); bm.userData.vsurf = true; mats.push(bm); }
     }
     for (const p of own) {
       geos.push(prep(p, false));
@@ -410,16 +538,23 @@ function split(gltf, into, file, prefixClips) {
 
 // the list of GLBs that exist (assets/manifest.json), fetched once
 let manifestP = null, manifestSet = null;
+const realSet = new Set();   // the files the real look has its own model for (assets-real/manifest.json)
 export function manifest() {
   return manifestP ||= (async () => {
-    let files = [];
-    try {
-      const r = await fetch(BASE + 'manifest.json', { cache: 'no-cache' });
-      if (r.ok) { const j = await r.json(); files = Array.isArray(j) ? j : j.files || []; }
-    } catch {}
-    return (manifestSet = new Set(files.filter(f => /\.glb$/i.test(f))));
+    const list = async base => {
+      try {
+        const r = await fetch(base + 'manifest.json', { cache: 'no-cache' });
+        if (r.ok) { const j = await r.json(); return (Array.isArray(j) ? j : j.files || []).filter(f => /\.glb$/i.test(f)); }
+      } catch {}
+      return [];
+    };
+    const [files, real] = await Promise.all([list(BASE), REAL ? list(BASE_REAL) : []]);
+    for (const f of real) realSet.add(f);
+    return (manifestSet = new Set([...files, ...real]));
   })();
 }
+// where a file is fetched from in the look in force
+export const assetUrl = f => (REAL && realSet.has(f) ? BASE_REAL : BASE) + f;
 
 // the characters that come in numbers are one draw each instead of one per material
 const MERGED = /^(hero(_\w+)?|rider|horse|pet|voidwalker|imp|critter_\w+|add_\w+)$/;
@@ -456,7 +591,7 @@ function loadOne(f, bank = active) {
         if (!standard.models.boss && !await loadOne(f, standard)) throw Error('Missing bare boss');
         bank.models.bareBoss = standard.models.boss;
       }
-      const gltf = await loader.loadAsync(bank.path + f);
+      const gltf = await loader.loadAsync(bank === standard ? assetUrl(f) : bank.path + f)   // (assetUrl: the real look's own file where there is one);
       const name = f.replace(/\.glb$/i, '');
       // (before the toon conversion, so the merge bakes each part's own glTF colour)
       if (MERGED.test(name)) mergeSkinnedParts(gltf.scene, { keep: ['flame'] });
@@ -579,6 +714,7 @@ export function instantiate(rec, { outline = 0, tint = null, bakedTint = false, 
 // (onBeforeCompile is not copied by Material.clone)
 export function cloneMat(m) {
   const c = m.clone();
+  if (m.defines) c.defines = { ...m.defines };
   c.onBeforeCompile = m.onBeforeCompile;
   c.customProgramCacheKey = m.customProgramCacheKey;
   c.userData = { ...m.userData };

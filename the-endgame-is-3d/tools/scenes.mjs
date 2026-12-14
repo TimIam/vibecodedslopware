@@ -21,6 +21,9 @@ const out = opt('out', '.');
 const only = opt('only', null)?.split(',');
 const W = Number(opt('w', 1280)), H = Number(opt('h', 720));
 const q = opt('q', null);
+const graphics = opt('graphics', null);   // --graphics storybook: one of the toon styles (js/style3d.js); the page's own default otherwise
+const look = opt('look', null);   // --look real: the stylized-realism look (js/look3d.js)
+const gpu = opt('gpu', false);    // --gpu: the machine's own GPU instead of software GL (fast; pictures may differ a little)
 fs.mkdirSync(out, { recursive: true });
 
 // each scene runs in the page; B = window.__bh3, T = world.js TEST helpers. Return an object to print, if any.
@@ -122,16 +125,19 @@ SCENES.attract = `const Wd = await B.world(), out = [];
     return { out, debug: B.R.debug() };`;
 
 const browser = await chromium.launch({ channel: 'chrome', headless: true,
-  args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--mute-audio'] });
+  args: gpu ? ['--use-gl=angle', '--use-angle=d3d11', '--ignore-gpu-blocklist', '--mute-audio'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--mute-audio'] });
+// --run <file.js>: one more scene, 'custom', whose code is that file (B, T and S as in the scenes above); runs alone
+const runFile = opt('run', null);
+if (runFile) SCENES.custom = fs.readFileSync(runFile, 'utf8');
 const report = {};
 try {
   for (const [name, code] of Object.entries(SCENES)) {
-    if (only && !only.includes(name)) continue;
+    if (runFile ? name !== 'custom' : only && !only.includes(name)) continue;
     const page = await (await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1 })).newPage();
     const errors = [];
     page.on('pageerror', e => errors.push(String(e.message || e).slice(0, 400)));
     page.on('console', m => { if (/GPU stall/.test(m.text())) return; if (m.type() === 'error' || m.type() === 'warning') errors.push(m.type() + ': ' + m.text().slice(0, 300)); });
-    await page.goto(`http://localhost:${port}/the-endgame-is-3d/${q ? '?q=' + q : ''}`, { waitUntil: 'load', timeout: 60000 });
+    await page.goto(`http://localhost:${port}/the-endgame-is-3d/?${[q ? 'q=' + q : '', look ? 'look=' + look : graphics ? 'graphics=' + graphics : ''].filter(Boolean).join('&')}`, { waitUntil: 'load', timeout: 60000 });
     await page.waitForFunction(() => window.__bh3?.booted, null, { timeout: 30000 });
     await page.evaluate(() => window.__bh3.assetsReady);
     // (a scene can save extra pictures on the way: await S('name'))
