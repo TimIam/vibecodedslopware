@@ -2115,6 +2115,19 @@ window.SLOPWARE = {
     }
    ]
   },
+  "par-for-the-curse-v2": {
+   "visits": 0,
+   "prompts": null,
+   "tokens": null,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-14T07:08:09-07:00",
+     "note": "Launch Par for the Curse 2 - Full Swing with nine uphill golf and driving puzzles"
+    }
+   ]
+  },
   "puck-around": {
    "visits": 0,
    "prompts": 8,
