@@ -5,7 +5,7 @@
 //
 // Everything is in memory: restarting the dev server forgets channels, keys and streams.
 import { makeDb } from "../storefront/pgdb.mjs";
-import { sfuEnv, unwrap } from "../../lib/stream/core.js";
+import { sfuEnv, TERMS_VERSION, unwrap } from "../../lib/stream/core.js";
 import { sfuClient } from "../../lib/stream/sfu.js";
 
 export const DEV_USERS = {
@@ -24,21 +24,26 @@ export async function makeStreamDb() {
 }
 
 let ready = null;
+// Tests swap in a pretend relay with setDevSfu(); otherwise the real one is used when its env is set.
+let devSfu;
+export const setDevSfu = (client) => { devSfu = client; };
 
 export async function devBackend() {
   ready ??= (async () => {
     const s = await makeStreamDb();
     for (const u of Object.values(DEV_USERS)) await s.db.addUser({ id: u.id });
     // The streamer fixture is ready to go live; the new account shows the approval wait.
-    await s.call("channel_save", { user_id: DEV_USERS["dev.streamer.fixture"].id, handle: "slopsmith", display_name: "Slopsmith", bio: "Fixture streamer.", auto_approve: true });
+    for (const who of ["dev.owner.fixture", "dev.streamer.fixture"]) await s.call("accept_terms", { user_id: DEV_USERS[who].id, terms: TERMS_VERSION });
+    await s.call("channel_save", { user_id: DEV_USERS["dev.streamer.fixture"].id, terms: TERMS_VERSION, handle: "slopsmith", display_name: "Slopsmith", bio: "Fixture streamer.", auto_approve: true });
     return s;
   })();
   const s = await ready;
   return {
     mode: "dev",
     call: s.call,
+    db: s.db,          // for tests that need to move the clock
     hashSecret: "dev-only-hash-secret",
-    sfu: sfuEnv() ? sfuClient(sfuEnv()) : null,
+    sfu: devSfu !== undefined ? devSfu : sfuEnv() ? sfuClient(sfuEnv()) : null,
     open: process.env.STREAM_OPEN_SIGNUP === "1",
     devUsers: Object.entries(DEV_USERS).map(([token, u]) => ({ token, label: u.label })),
     async getUser(token) {

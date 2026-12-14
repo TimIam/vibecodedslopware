@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Privacy Policy · Slop TV</title>
+<meta name="description" content="What Slop TV collects, why, who handles it and how to have it deleted.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📺</text></svg>">
+<link rel="stylesheet" href="/site-nav.css">
+<link rel="stylesheet" href="/live/live.css">
+</head>
+<body>
+<nav class="site-topbar" aria-label="Site">
+  <a class="site-home" href="/live/" aria-label="Slop TV: everyone who is live">← Slop TV</a>
+</nav>
+<script src="/site-nav.js"></script>
+<main class="narrow doc">
+<h1>Privacy Policy</h1>
+<p class="updated">Version of December 14, 2026.</p>
+<p>This policy covers Slop TV, the live streaming part of vibecodedslopware.com (the pages under /live/). It says what we collect, why, and what you can do about it.</p>
+
+<h2>What we collect</h2>
+<h3>If you only watch</h3>
+<ul>
+<li><b>A random viewer number</b> kept in your browser tab, used to count viewers. It is not linked to you and is forgotten when you close the tab. The server keeps it for about a minute after you leave.</li>
+<li><b>Your network address</b>, as every website receives it. We do not store it for Slop TV. We store a keyed scramble (an HMAC) of it for up to two hours to limit abuse, and with any report you file so that we can spot one person filing many.</li>
+<li><b>Connection details needed to deliver video.</b> Video travels over WebRTC. Normally it passes through a relay run by Cloudflare, so the streamer and viewers do not see each other's addresses. If the relay is unavailable, a small stream may connect the streamer's browser directly to each viewer's, and in that case each side's network address is visible to the other's browser.</li>
+</ul>
+<h3>If you create an account</h3>
+<ul>
+<li><b>Your email address and password.</b> Sign-in is handled by Supabase; the password is stored only as a salted hash that we cannot read.</li>
+<li><b>Your profile</b>: handle, display name and "about" text. These are public.</li>
+<li><b>Your agreement to the terms</b>: which version, when, and a keyed scramble of the address it came from.</li>
+<li><b>Chat messages</b> you send, shown publicly with your handle and deleted after about a day. Messages removed by a moderator are hidden at once.</li>
+</ul>
+<h3>If you stream</h3>
+<ul>
+<li><b>The stream itself</b> is delivered live to viewers and is not recorded by us.</li>
+<li><b>Stream details</b>: title, monitor names, start and end times, and a small snapshot of the picture refreshed about every 20 seconds while you are live (deleted when the stream ends).</li>
+<li><b>Your stream key</b>, stored only as a hash, with the time it was last used.</li>
+<li><b>Moderation records</b>: approval, strikes, suspensions and reports about your channel.</li>
+</ul>
+<h3>In your browser</h3>
+<p>Your sign-in session is kept in the tab's session storage and ends when the tab closes. Slop TV sets no advertising or tracking cookies and has no third-party analytics.</p>
+
+<h2>Why we use it</h2>
+<p>To run the Service (sign you in, deliver streams and chat, count viewers), to keep it safe (rate limits, moderation, enforcing the terms), to comply with the law, and to keep a record that you agreed to the terms. Where the law asks for a legal basis, these are performance of our agreement with you, our legitimate interest in running a safe service, and legal obligation. We do not sell personal information and we do not use it for advertising.</p>
+
+<h2>Who else handles it</h2>
+<ul>
+<li><b>Supabase</b>: accounts and the database.</li>
+<li><b>Vercel</b>: hosting; its systems process requests and keep short-lived technical logs.</li>
+<li><b>Cloudflare</b>: relaying video and helping browsers connect.</li>
+</ul>
+<p>These companies process data on our behalf, and may do so in the United States and other countries. We also disclose information when the law requires it, to report illegal content (including to the National Center for Missing &amp; Exploited Children), or to protect people or the Service. Accounts are held in a project shared with another of the operator's sites, so the same email and password may sign in to both.</p>
+
+<h2>How long we keep it</h2>
+<ul>
+<li>Chat: about one day. Snapshots: until the stream ends. Abuse-limit records: two hours.</li>
+<li>Account, profile, stream history and moderation records: until you ask us to delete the account, and afterwards only what the law requires or what we need to keep a banned person from returning.</li>
+<li>The record of your agreement to the terms: for as long as the account exists and for a reasonable time afterwards, in case of a dispute.</li>
+</ul>
+
+<h2>Your choices</h2>
+<p>You can change your profile in the studio. To see, correct or delete your information, or to close your account, write to <a href="mailto:legal@vibecodedslopware.com?subject=Slop%20TV%20privacy%20request">legal@vibecodedslopware.com</a> from the email address on the account. Depending on where you live you may have further rights (for example under the GDPR or U.S. state privacy laws), including to object, to receive a copy of your data, and to complain to your data protection authority. We will not treat you differently for using them.</p>
+
+<h2>Children</h2>
+<p>Slop TV is for adults. Accounts are for people 18 and older, and we do not knowingly collect information from children. If you believe a child has made an account, tell us and we will remove it.</p>
+
+<h2>Security</h2>
+<p>The database is reachable only by our server, stream keys and passwords are stored as hashes, and connections are encrypted. No service can promise perfect security; tell us at once if you think your account or key has been misused.</p>
+
+<h2>Changes</h2>
+<p>We will update this page when what we do changes, and change the version date at the top.</p>
+
+<h2>Contact</h2>
+<p><a href="mailto:legal@vibecodedslopware.com?subject=Slop%20TV%20privacy">legal@vibecodedslopware.com</a></p>
+</main>
+<footer class="legal">
+  <a href="/live/legal/terms/">Terms</a><a href="/live/legal/guidelines/">Community guidelines</a><a href="/live/legal/privacy/">Privacy</a><a href="/live/legal/dmca/">Copyright</a>
+</footer>
+</body>
+</html>

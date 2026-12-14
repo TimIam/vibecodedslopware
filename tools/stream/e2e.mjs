@@ -86,6 +86,48 @@ try {
   check("watch: picture in picture", sizes[1] > sizes[0] * 2 && sizes[0] > 0, sizes.join(" / "));
   await shot(v.page, "watch-pip");
 
+  // ---- chat ----
+  check("chat: a signed-out viewer is asked to sign in", (await v.page.locator("#chat .chat-note a").textContent()) === "Sign in to chat");
+  const chatIn = b.page.locator("#mychat-box .chat-form input");
+  await b.page.waitForFunction(() => { const i = document.querySelector("#mychat-box .chat-form input"); return i && !i.disabled; }, null, { timeout: 20000 }).catch(() => {});
+  await chatIn.fill("hello <i>chat</i>");
+  await chatIn.press("Enter");
+  await v.page.locator("#chat .chat-line").first().waitFor({ timeout: 15000 }).catch(() => {});
+  check("chat: the viewer sees the streamer's message, as text", (await v.page.locator("#chat .chat-line span").first().textContent().catch(() => "")) === "hello <i>chat</i>" && (await v.page.locator("#chat .chat-line i").count()) === 0);
+  check("chat: the streamer is marked", (await v.page.locator("#chat .chat-line b.owner").count()) === 1);
+  await shot(v.page, "watch-chat");
+
+  // ---- a new account must agree to the terms before anything else ----
+  const n = await profile();
+  await n.page.goto(`${BASE}/live/studio/?next=${encodeURIComponent("/live/watch/?c=slopsmith")}`);
+  await n.page.getByRole("button", { name: "New account" }).click();
+  await n.page.locator("#terms").waitFor();
+  check("terms: a new account sees the agreement and nothing else", !(await n.page.locator("#channel").isVisible()) && !(await n.page.locator("#stage").isVisible()));
+  await shot(n.page, "studio-terms");
+  await n.page.locator("#terms-adult").check();
+  await n.page.locator("#terms-agree").check();
+  await n.page.locator("#terms-form button").click();
+  await n.page.locator("#channel").waitFor();
+  check("terms: agreeing opens the studio", await n.page.locator("#channel").isVisible());
+  await n.page.locator("#handle").fill("chatty_newbie");
+  await n.page.locator("#display").fill("Chatty");
+  await n.page.locator("#channel-form button").click();
+  await n.page.locator("#back").waitFor();
+  await n.page.locator("#back-link").click();
+  const nIn = n.page.locator("#chat .chat-form input");
+  await n.page.waitForFunction(() => { const i = document.querySelector("#chat .chat-form input"); return i && !i.disabled; }, null, { timeout: 20000 }).catch(() => {});
+  await nIn.fill("first!");
+  await nIn.press("Enter");
+  await b.page.locator("#mychat-box .chat-line", { hasText: "first!" }).waitFor({ timeout: 15000 }).catch(() => {});
+  check("chat: a viewer with a handle chats, and the streamer sees it with tools", (await b.page.locator("#mychat-box .chat-line", { hasText: "first!" }).locator(".chat-tools button").count()) === 3);
+  await b.page.locator("#mychat-box .chat-line", { hasText: "first!" }).locator(".chat-tools button").first().click();
+  await v.page.waitForFunction(() => ![...document.querySelectorAll("#chat .chat-line")].some((l) => l.textContent.includes("first!")), null, { timeout: 15000 }).catch(() => {});
+  check("chat: a removed message disappears for viewers", (await v.page.locator("#chat .chat-line", { hasText: "first!" }).count()) === 0);
+  check("obs: the studio shows the server address", (await b.page.locator("#obs-url").textContent()) === `${BASE}/api/whip`);
+  await n.page.goto(`${BASE}/live/legal/terms/`);
+  check("legal: the terms page is there", (await n.page.locator("h1").textContent()) === "Terms of Service" && (await n.page.locator("footer.legal a").count()) === 4);
+  check("new account: no console errors", n.errors.length === 0, n.errors.slice(0, 3).join(" | "));
+
   // The studio hears about the viewer on its next heartbeat or two.
   await b.page.waitForFunction(() => /1 watching/.test(document.getElementById("live-info").textContent), null, { timeout: 15000 }).catch(() => {});
   check("studio: counts the viewer", /1 watching/.test(await b.page.locator("#live-info").textContent()));

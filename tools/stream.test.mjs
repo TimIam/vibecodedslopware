@@ -10,7 +10,7 @@ process.env.STREAM_P2P_VIEWERS = "2";
 
 const { GET, POST } = await import("../api/stream.js");
 const { makeStreamDb } = await import("./stream/dev-backend.mjs");
-const { cleanThumb, cleanHandle, newKey, hashKey, KEY_RE } = await import("../lib/stream/core.js");
+const { cleanThumb, cleanHandle, newKey, hashKey, KEY_RE, TERMS_VERSION } = await import("../lib/stream/core.js");
 
 const ORIGIN = "http://localhost:3131";
 const OWNER = "dev.owner.fixture", STREAMER = "dev.streamer.fixture", NEWBIE = "dev.newbie.fixture";
@@ -62,11 +62,23 @@ test("only a JPEG is accepted as a snapshot", () => {
   assert.equal(cleanThumb("x".repeat(90000)), null);
 });
 
+test("nothing happens before the terms are agreed to, and agreeing is recorded", async () => {
+  let r = await get("view=me", NEWBIE);
+  assert.equal(r.body.terms, false);
+  assert.equal((await post({ action: "channel-save", handle: "fresh_slop", display_name: "Fresh" }, NEWBIE)).status, 403);
+  assert.equal((await post({ action: "accept-terms", version: TERMS_VERSION, agree: true }, NEWBIE)).status, 400);            // no age statement
+  assert.equal((await post({ action: "accept-terms", version: "2020-01-01", agree: true, adult: true }, NEWBIE)).status, 400); // an old version
+  assert.equal((await post({ action: "accept-terms", version: TERMS_VERSION, agree: true, adult: true })).status, 401);
+  assert.equal((await post({ action: "accept-terms", version: TERMS_VERSION, agree: true, adult: true }, NEWBIE)).status, 200);
+  assert.equal((await get("view=me", NEWBIE)).body.terms, true);
+  assert.equal((await get("view=config")).body.terms, TERMS_VERSION);
+});
+
 test("a new channel waits for approval, then streams", async () => {
   let r = await post({ action: "channel-save", handle: "Fresh_Slop", display_name: "Fresh  Slop‮", bio: "hi" }, NEWBIE);
   assert.equal(r.status, 200);
   r = await get("view=me", NEWBIE);
-  assert.deepEqual(r.body.channel, { handle: "fresh_slop", display_name: "Fresh Slop", bio: "hi", approved: false, banned: false });
+  assert.deepEqual(r.body.channel, { handle: "fresh_slop", display_name: "Fresh Slop", bio: "hi", obs_title: "", approved: false, banned: false });
   assert.equal(r.body.moderator, false);
 
   r = await post({ action: "channel-save", handle: "slopsmith", display_name: "Thief" }, NEWBIE);
@@ -182,6 +194,64 @@ test("reports reach moderators; a ban ends the stream and kills the key", async 
   await post({ action: "admin-set", handle: "slopsmith", banned: false }, OWNER);
 });
 
+test("chat: signed-in people talk while the stream is live; the streamer moderates", async () => {
+  const say = (body, token, handle = "slopsmith") => post({ action: "chat-send", handle, body }, token);
+  assert.equal((await say("hello", NEWBIE)).status, 409);                    // not live yet
+  await post({ action: "go-live", title: "Chatty", mode: "single", monitors: [{}] }, STREAMER);
+  assert.equal((await say("hello")).status, 401);                             // signed out
+  assert.equal((await say("hello", OWNER)).status, 403);                      // no handle yet
+  assert.equal((await say("   ", NEWBIE)).status, 400);
+
+  let r = await say("  <img src=x onerror=alert(1)>  hi\u202e ", NEWBIE);
+  assert.equal(r.status, 200);
+  assert.equal(r.body.handle, "fresh_slop");
+  assert.equal(r.body.body, "<img src=x onerror=alert(1)> hi");               // kept as text; pages use textContent
+  const first = r.body.id;
+  r = await say("welcome", STREAMER);
+  assert.equal(r.body.owner, true);
+
+  r = await get("view=chat&handle=slopsmith&after=0");
+  assert.deepEqual(r.body.messages.map((m) => m.handle), ["fresh_slop", "slopsmith"]);
+  assert.equal(r.body.live, true);
+  assert.equal((await get(`view=chat&handle=slopsmith&after=${first}`)).body.messages.length, 1);
+  assert.equal((await get("view=chat&handle=slopsmith&after=x")).status, 404);
+
+  // Only the streamer (or a site moderator) removes messages.
+  assert.equal((await post({ action: "chat-mod", handle: "slopsmith", id: r.body.messages[1].id, do: "delete" }, NEWBIE)).status, 403);
+  assert.equal((await post({ action: "chat-mod", handle: "slopsmith", id: first, do: "timeout" }, STREAMER)).status, 200);
+  r = await get("view=chat&handle=slopsmith&after=0");
+  assert.deepEqual(r.body.messages.map((m) => m.handle), ["slopsmith"]);
+  assert.deepEqual(r.body.gone, [first]);
+  assert.equal((await say("still here?", NEWBIE)).status, 403);
+  assert.deepEqual((await get("view=chat-bans", STREAMER)).body.bans.map((b) => b.handle), ["fresh_slop"]);
+  assert.equal((await post({ action: "chat-unban", target: "fresh_slop" }, STREAMER)).body.ok, true);
+  r = await say("back", NEWBIE);
+  assert.equal(r.status, 200);
+  assert.equal((await post({ action: "chat-mod", handle: "slopsmith", id: r.body.id, do: "delete" }, OWNER)).status, 200);   // site moderator
+
+  // Five messages in ten seconds, then wait.
+  const burst = [];
+  for (let i = 0; i < 6; i++) burst.push((await say(`spam ${i}`, STREAMER)).status);
+  assert.ok(burst.includes(429));
+  await post({ action: "end" }, STREAMER);
+});
+
+test("three copyright strikes suspend a channel", async () => {
+  const strike = () => post({ action: "admin-set", handle: "fresh_slop", strike: true }, OWNER);
+  assert.equal((await post({ action: "admin-set", handle: "fresh_slop", strike: true }, STREAMER)).status, 403);
+  await post({ action: "go-live", title: "Borrowed film", mode: "single", monitors: [{}] }, NEWBIE);
+  await strike();
+  let me = (await get("view=me", NEWBIE)).body;
+  assert.equal(me.live, null);                 // a strike ends the stream
+  assert.equal(me.channel.banned, false);
+  await strike(); await strike();
+  me = (await get("view=me", NEWBIE)).body;
+  assert.equal(me.channel.banned, true);
+  assert.equal((await get("view=admin", OWNER)).body.channels.find((c) => c.handle === "fresh_slop").strikes, 3);
+  await post({ action: "admin-set", handle: "fresh_slop", banned: false }, OWNER);
+  assert.equal((await get("view=admin", OWNER)).body.channels.find((c) => c.handle === "fresh_slop").strikes, 0);
+});
+
 test("the database refuses everyone but the server", async () => {
   const { db, call } = await makeStreamDb();
   const as = (role, sql) => db.as(role, { role, sub: "00000000-0000-4000-8000-0000000000b1" }, (tx) => tx.query(sql));
@@ -197,8 +267,9 @@ test("a stream with no heartbeat is closed", async () => {
   const { db, call } = await makeStreamDb();
   const id = "00000000-0000-4000-8000-0000000000c1";
   await db.addUser({ id });
-  await call("channel_save", { user_id: id, handle: "ghost", display_name: "Ghost", auto_approve: true });
-  const { live_id } = await call("go_live", { user_id: id, title: "boo", mode: "single", monitors: [{ id: 1, label: "M" }], transport: "p2p" });
+  await call("accept_terms", { user_id: id, terms: TERMS_VERSION });
+  await call("channel_save", { user_id: id, handle: "ghost", display_name: "Ghost", auto_approve: true, terms: TERMS_VERSION });
+  const { live_id } = await call("go_live", { user_id: id, title: "boo", mode: "single", monitors: [{ id: 1, label: "M" }], transport: "p2p", terms: TERMS_VERSION });
   assert.equal((await call("live_list")).live.length, 1);
   await db.pg.query("update stream.lives set last_beat_at = now() - interval '2 minutes' where id = $1", [live_id]);
   assert.equal((await call("live_list")).live.length, 0);

@@ -11,9 +11,13 @@
 //   POST {action:"sfu-answer", session, answer}
 //   POST {action:"ping", live_id, viewer}                still watching; counts viewers
 //   POST {action:"report", handle, reason}
+//   GET  ?view=chat&handle=h&after=<id>     a channel's chat since that message
 // Signed in (Authorization: Bearer <Supabase access token>, confirmed email):
 //   GET  ?view=me        GET ?view=admin (storefront owner/admin only)
-//   POST {action:"channel-save", handle, display_name, bio}
+//   POST {action:"accept-terms", version, agree:true, adult:true}   recorded; needed before anything below
+//   POST {action:"channel-save", handle, display_name, bio, obs_title?}
+//   POST {action:"chat-send", handle, body}      POST {action:"chat-mod", handle, id, do:"delete"|"timeout"|"ban"}
+//   GET  ?view=chat-bans     POST {action:"chat-unban", target}     (your own channel's chat)
 //   POST {action:"key-rotate"}  → the new stream key, shown this once     POST {action:"key-revoke"}
 //   POST {action:"admin-set", handle, approved?, banned?, end?}   (storefront owner/admin only)
 // Broadcasting (Bearer <Supabase access token> OR Bearer <stream key>):
@@ -22,103 +26,15 @@
 //   POST {action:"answer", signal_id, answer}
 //   POST {action:"sfu-publish", live_id, offer, tracks:[{mid, monitor, kind}]}
 //   POST {action:"end"}
+// OBS and other WHIP encoders broadcast through api/whip.js.
 //
 // The database (supabase/migrations/…_stream.sql) is reachable only with the server's secret key.
 // This file decides who the caller is; nothing a browser sends is trusted to say so.
-import { bearer as jwtBearer, supabaseBackend } from "../lib/storefront/auth.js";
-import { userDb } from "../lib/storefront/db.js";
 import {
-  ApiError, cleanHandle, cleanMonitors, cleanSdp, cleanText, cleanThumb, hashKey, ipHash, isUuid, isViewerId,
-  KEY_RE, newKey, p2pCap, rpcDb, sfuEnv, streamEnv,
+  ApiError, cleanHandle, cleanMonitors, cleanSdp, cleanText, cleanThumb, ipHash, isUuid, isViewerId,
+  newKey, p2pCap, TERMS_VERSION,
 } from "../lib/stream/core.js";
-import { sfuClient } from "../lib/stream/sfu.js";
-
-const HEADERS = {
-  "content-type": "application/json; charset=utf-8",
-  "cache-control": "no-store",
-  "x-content-type-options": "nosniff",
-  "referrer-policy": "no-referrer",
-};
-const json = (body, status = 200, extra = {}) => new Response(JSON.stringify(body), { status, headers: { ...HEADERS, ...extra } });
-
-// Local development: PGlite and fixture accounts instead of Supabase. Never on Vercel, never for a
-// request that is not to localhost, and only when asked for (STREAM_DEV=pglite).
-function devMode(request, env = process.env) {
-  if (env.STREAM_DEV !== "pglite" || env.VERCEL || env.VERCEL_ENV) return false;
-  const host = new URL(request.url).hostname;
-  return host === "localhost" || host === "127.0.0.1" || host === "[::1]";
-}
-
-async function backend(request) {
-  if (devMode(request)) {
-    // tools/ is never deployed; building the path at runtime keeps the bundler from following it.
-    const mod = await import(new URL(["..", "tools", "stream", "dev-backend.mjs"].join("/"), import.meta.url).href);
-    return mod.devBackend();
-  }
-  const cfg = streamEnv();
-  if (!cfg) return null;
-  const auth = supabaseBackend(cfg);
-  return {
-    mode: "supabase", cfg, call: rpcDb(cfg), getUser: auth.getUser, hashSecret: cfg.secret,
-    sfu: sfuEnv() ? sfuClient(sfuEnv()) : null,
-    open: process.env.STREAM_OPEN_SIGNUP === "1",
-    // Moderators are the storefront dashboard's members; Postgres answers as that user.
-    async roleOf(token) {
-      try { const r = await userDb(cfg, token).rpc("member_role"); return r === "owner" || r === "admin" ? r : null; } catch { return null; }
-    },
-  };
-}
-
-function fail(err) {
-  if (err instanceof ApiError) return json({ error: err.message }, err.status);
-  if (err?.status && err?.name === "AuthError") return json({ error: err.message }, err.status);
-  console.error("stream: request failed", err?.name, err?.message);
-  return json({ error: "request failed" }, 500);
-}
-
-const clientIp = (request) => (request.headers.get("x-forwarded-for") || request.headers.get("x-real-ip") || "local").split(",")[0].trim().slice(0, 64);
-
-async function limit(be, request, name, max, secs) {
-  const ok = await be.call("rate", { bucket: `${name}:${ipHash(be.hashSecret, clientIp(request))}`, limit: max, secs });
-  if (!ok) throw new ApiError(429, "slow down a little");
-}
-
-// A browser on another site must not be able to drive this API with a visitor's connection.
-function sameOrigin(request) {
-  const origin = request.headers.get("origin");
-  const site = request.headers.get("sec-fetch-site");
-  if (origin) return origin === new URL(request.url).origin;
-  return !site || site === "same-origin" || site === "none";
-}
-
-async function account(be, request) {
-  const token = jwtBearer(request);
-  if (!token) throw new ApiError(401, "sign in required");
-  const user = await be.getUser(token);
-  if (!user?.id || user.is_anonymous || !(user.email_confirmed_at || user.phone_confirmed_at)) throw new ApiError(401, "sign in required");
-  return { userId: user.id, token };
-}
-
-// A broadcaster proves who they are with their session or with their stream key.
-async function broadcaster(be, request) {
-  const m = (request.headers.get("authorization") || "").match(/^Bearer (\S{1,8192})$/);
-  if (m && KEY_RE.test(m[1])) {
-    const who = await be.call("key_auth", { key_hash: hashKey(m[1]) });
-    if (!who?.user_id) {
-      await limit(be, request, "keyfail", 10, 60);   // wrong keys are counted; right ones are not
-      throw new ApiError(401, "that stream key is not valid");
-    }
-    return { userId: who.user_id };
-  }
-  return account(be, request);
-}
-
-async function moderator(be, request) {
-  const who = await account(be, request);
-  const role = await be.roleOf(who.token);
-  if (!role) throw new ApiError(403, "not authorized");
-  return who;
-}
+import { account, backend, broadcaster, clientIp, fail, json, limit, moderator, sameOrigin, tend } from "../lib/stream/server.js";
 
 // ---------------------------------------------------------------------------------------------
 export async function GET(request) {
@@ -127,18 +43,20 @@ export async function GET(request) {
     const be = await backend(request);
     if (view === "config") {
       if (!be) return json({ mode: "unconfigured" });
-      const base = { relay: !!be.sfu, open: !!be.open };
+      const base = { relay: !!be.sfu, open: !!be.open, terms: TERMS_VERSION };
       return json(be.mode === "dev" ? { mode: "dev", users: be.devUsers, ...base } : { mode: "supabase", supabaseUrl: be.cfg.url, publishableKey: be.cfg.publishable, ...base });
     }
     if (!be) return view === "live" ? json({ live: [], configured: false }) : json({ error: "not configured" }, 503);
 
     if (view === "live") {
       // The home page asks this on every load, so the CDN answers most of them.
+      await tend(be);
       return json(await be.call("live_list"), 200, { "cache-control": "public, max-age=0, s-maxage=5, stale-while-revalidate=20" });
     }
     if (view === "channel") {
       const handle = String(url.searchParams.get("handle") || "").toLowerCase();
       if (!/^[a-z0-9_]{3,24}$/.test(handle)) throw new ApiError(404, "no such channel");
+      await tend(be);
       const out = await be.call("channel_view", { handle });
       if (out.live?.transport === "p2p") out.live.cap = p2pCap();
       return json(out, 200, { "cache-control": "public, max-age=0, s-maxage=3, stale-while-revalidate=10" });
@@ -158,8 +76,20 @@ export async function GET(request) {
     }
     if (view === "me") {
       const who = await account(be, request);
-      const me = await be.call("me", { user_id: who.userId });
+      await tend(be);
+      const me = await be.call("me", { user_id: who.userId, terms: TERMS_VERSION });
       return json({ ...me, moderator: !!(await be.roleOf(who.token)) });
+    }
+    if (view === "chat") {
+      const handle = String(url.searchParams.get("handle") || "");
+      const after = url.searchParams.get("after") || "0";
+      if (!/^[a-z0-9_]{3,24}$/.test(handle) || !/^\d{1,15}$/.test(after)) throw new ApiError(404, "no such channel");
+      // Everyone in a room asks for the same thing every couple of seconds, so the CDN answers most of them.
+      return json(await be.call("chat_list", { handle, after: Number(after) }), 200, { "cache-control": "public, max-age=0, s-maxage=2" });
+    }
+    if (view === "chat-bans") {
+      const who = await account(be, request);
+      return json(await be.call("chat_bans", { user_id: who.userId }));
     }
     if (view === "admin") {
       await moderator(be, request);
@@ -211,6 +141,7 @@ export async function POST(request) {
       case "ping": {
         if (!isUuid(b.live_id) || !isViewerId(b.viewer)) throw new ApiError(400, "bad request");
         await limit(be, request, "ping", 30, 60);
+        await tend(be);
         return json(await be.call("viewer_ping", { live_id: b.live_id, viewer: b.viewer }));
       }
       case "report": {
@@ -221,18 +152,50 @@ export async function POST(request) {
       }
 
       // ---- signed in ----
+      case "accept-terms": {
+        const who = await account(be, request);
+        // The box has to have been ticked: agreement and the age statement are both part of the request.
+        if (b.agree !== true || b.adult !== true || b.version !== TERMS_VERSION) throw new ApiError(400, "tick both boxes to continue");
+        await limit(be, request, "terms", 10, 3600);
+        return json(await be.call("accept_terms", { user_id: who.userId, terms: TERMS_VERSION, who: ipHash(be.hashSecret, clientIp(request)) }));
+      }
+      case "chat-send": {
+        const who = await account(be, request);
+        const body = cleanText(b.body, 300);
+        if (!body || typeof b.handle !== "string" || !/^[a-z0-9_]{3,24}$/.test(b.handle)) throw new ApiError(400, "say something");
+        await limit(be, request, "chat", 40, 60);
+        return json(await be.call("chat_send", { user_id: who.userId, handle: b.handle, body, terms: TERMS_VERSION }));
+      }
+      case "chat-mod": {
+        const who = await account(be, request);
+        if (typeof b.handle !== "string" || !Number.isSafeInteger(b.id) || !["delete", "timeout", "ban"].includes(b.do)) throw new ApiError(400, "bad request");
+        const a = { user_id: who.userId, handle: b.handle, id: b.id, do: b.do };
+        try { return json(await be.call("chat_mod", a)); }
+        catch (err) {
+          // Not their room: a site moderator may still tidy it.
+          if (err.status !== 403 || !(await be.roleOf(who.token))) throw err;
+          return json(await be.call("chat_mod", { ...a, site_mod: true }));
+        }
+      }
+      case "chat-unban": {
+        const who = await account(be, request);
+        if (typeof b.target !== "string") throw new ApiError(400, "bad request");
+        return json(await be.call("chat_unban", { user_id: who.userId, target: b.target }));
+      }
       case "channel-save": {
         const who = await account(be, request);
         await limit(be, request, "channel", 20, 3600);
         const display = cleanText(b.display_name, 40);
         if (!display) throw new ApiError(400, "pick a display name");
-        return json(await be.call("channel_save", { user_id: who.userId, handle: cleanHandle(b.handle), display_name: display, bio: cleanText(b.bio, 300), auto_approve: !!be.open }));
+        const a = { user_id: who.userId, handle: cleanHandle(b.handle), display_name: display, bio: cleanText(b.bio, 300), auto_approve: !!be.open, terms: TERMS_VERSION };
+        if (typeof b.obs_title === "string") a.obs_title = cleanText(b.obs_title, 100);
+        return json(await be.call("channel_save", a));
       }
       case "key-rotate": {
         const who = await account(be, request);
         await limit(be, request, "rotate", 10, 3600);
         const k = newKey();
-        await be.call("key_rotate", { user_id: who.userId, key_hash: k.hash, hint: k.hint });
+        await be.call("key_rotate", { user_id: who.userId, key_hash: k.hash, hint: k.hint, terms: TERMS_VERSION });
         return json({ key: k.key, hint: k.hint });
       }
       case "key-revoke": {
@@ -243,7 +206,7 @@ export async function POST(request) {
         await moderator(be, request);
         if (typeof b.handle !== "string") throw new ApiError(400, "bad request");
         const a = { handle: b.handle };
-        for (const k of ["approved", "banned", "end"]) if (typeof b[k] === "boolean") a[k] = b[k];
+        for (const k of ["approved", "banned", "end", "strike"]) if (typeof b[k] === "boolean") a[k] = b[k];
         return json(await be.call("admin_set", a));
       }
 
@@ -255,7 +218,7 @@ export async function POST(request) {
         if (!title) throw new ApiError(400, "give the stream a title");
         const mode = b.mode, monitors = cleanMonitors(mode, b.monitors);
         const transport = be.sfu ? "sfu" : "p2p";
-        const out = await be.call("go_live", { user_id: who.userId, title, mode, monitors, audio: b.audio === true, transport });
+        const out = await be.call("go_live", { user_id: who.userId, title, mode, monitors, audio: b.audio === true, transport, terms: TERMS_VERSION });
         return json({ ...out, transport, monitors, cap: transport === "p2p" ? p2pCap() : null });
       }
       case "beat": {

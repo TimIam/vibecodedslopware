@@ -16,6 +16,8 @@
 </nav>
 <script src="/site-nav.js"></script>
 <main>
+<div class="watch">
+<div>
   <div id="stage" class="stage one">
     <div id="curtain" class="curtain"><div><p id="curtain-text">Tuning in…</p><button id="curtain-btn" type="button" hidden></button></div></div>
   </div>
@@ -45,11 +47,18 @@
         <label for="reason">What is wrong?</label>
         <textarea id="reason" maxlength="500" required></textarea>
         <button type="submit" class="danger">Send report</button>
+        <p class="small dim">Is it your copyrighted work? Use the <a href="/live/legal/dmca/">copyright page</a> instead.</p>
         <p id="report-msg" class="msg" role="status"></p>
       </form>
     </details>
   </div>
+</div>
+<aside id="chat" class="chat" aria-label="Chat"></aside>
+</div>
 </main>
+<footer class="legal">
+  <a href="/live/legal/terms/">Terms</a><a href="/live/legal/guidelines/">Community guidelines</a><a href="/live/legal/privacy/">Privacy</a><a href="/live/legal/dmca/">Copyright</a>
+</footer>
 <script type="module" src="/live/watch.js"></script>
 </body>
 </html>

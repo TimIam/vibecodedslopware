@@ -21,6 +21,7 @@
   <h1>Slop TV <span>Studio</span></h1>
   <p class="lede">Stream your vibe coding straight from this browser tab. Share one monitor, or up to four that viewers can switch between.</p>
   <p id="top-msg" class="msg" role="status"></p>
+  <p id="back" hidden><a class="btn" id="back-link" href="/live/">← Back to the stream</a></p>
 
   <!-- Signed out -->
   <section id="signin" class="panel" hidden>
@@ -32,7 +33,7 @@
     <form id="account-form">
       <div class="field"><label for="email">Email</label><input id="email" type="email" autocomplete="email" required></div>
       <div class="field"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" minlength="8" required></div>
-      <p id="up-note" class="dim small" hidden>You will get an email with a link to confirm the address. New channels are checked by a person before their first stream.</p>
+      <p id="up-note" class="dim small" hidden>You will get an email with a link to confirm the address. New channels are checked by a person before their first stream. Slop TV is for people 18 and older; after you sign in you will be asked to agree to the <a href="/live/legal/terms/" target="_blank" rel="noopener">Terms of Service</a>, the <a href="/live/legal/guidelines/" target="_blank" rel="noopener">Community Guidelines</a>, the <a href="/live/legal/privacy/" target="_blank" rel="noopener">Privacy Policy</a> and the <a href="/live/legal/dmca/" target="_blank" rel="noopener">Copyright Policy</a>.</p>
       <div class="row">
         <button type="submit" class="primary" id="account-go">Sign in</button>
         <button type="button" class="quiet" id="forgot">Forgot password?</button>
@@ -57,6 +58,17 @@
   </section>
 
   <!-- Signed in -->
+  <section id="terms" class="panel agree" hidden>
+    <h2>Before you go on</h2>
+    <p>To pick a handle, chat or stream on Slop TV you need to agree to the rules. They are short, and they are what lets us keep this place open.</p>
+    <form id="terms-form">
+      <label class="check"><input type="checkbox" id="terms-adult" required> <span>I am 18 or older.</span></label>
+      <label class="check"><input type="checkbox" id="terms-agree" required> <span>I have read and agree to the <a href="/live/legal/terms/" target="_blank" rel="noopener">Terms of Service</a>, the <a href="/live/legal/guidelines/" target="_blank" rel="noopener">Community Guidelines</a>, the <a href="/live/legal/privacy/" target="_blank" rel="noopener">Privacy Policy</a> and the <a href="/live/legal/dmca/" target="_blank" rel="noopener">Copyright Policy</a>. I am responsible for everything I stream and say here, including whatever is on my screen.</span></label>
+      <button type="submit" class="primary">Agree and continue</button>
+      <p id="terms-msg" class="msg" role="status"></p>
+    </form>
+  </section>
+
   <section id="channel" class="panel" hidden>
     <div class="row spread"><h2>Your channel</h2><span id="chan-state" class="small"></span></div>
     <form id="channel-form">
@@ -84,6 +96,27 @@
       <button type="button" id="key-revoke" class="danger" hidden>Revoke key</button>
     </div>
     <p id="key-msg" class="msg" role="status"></p>
+  </section>
+
+  <section id="obs" class="panel" hidden>
+    <div class="row spread"><h2>Stream from OBS</h2><span id="obs-state" class="badge" hidden>Live from OBS</span></div>
+    <p id="obs-off" class="note" hidden>Streaming from OBS needs the media relay, which is not switched on for this site yet. Streaming from this browser tab (below) works now.</p>
+    <p class="dim small">Prefer OBS? It can send straight to Slop TV. Viewers see whatever scene OBS sends, as one picture; to show several monitors, arrange them in the scene or stream from this page instead.</p>
+    <ol class="steps">
+      <li>In OBS open Settings, then Stream, and choose the service <b>WHIP</b>.</li>
+      <li>Server:<div class="copybox"><div class="keybox" id="obs-url" tabindex="0" aria-label="Server address for OBS"></div><button type="button" id="obs-copy">Copy</button></div></li>
+      <li>Bearer Token: your stream key, from the panel above.</li>
+      <li>Press Start Streaming in OBS. Stop it there to end the stream.</li>
+    </ol>
+    <form id="obs-form">
+      <div class="field"><label for="obs-title">Title for streams from OBS</label><input id="obs-title" type="text" maxlength="100" placeholder="Vibe coding a game about…"></div>
+      <div class="row">
+        <button type="submit">Save title</button>
+        <button type="button" id="obs-check" class="quiet">Check status</button>
+        <button type="button" id="obs-end" class="danger" hidden>End the OBS stream</button>
+      </div>
+      <p id="obs-msg" class="msg" role="status"></p>
+    </form>
   </section>
 
   <section id="stage" class="panel" hidden>
@@ -114,6 +147,14 @@
     <p id="stage-msg" class="msg" role="status"></p>
   </section>
 
+  <section id="mychat" hidden>
+    <div id="mychat-box" class="chat"></div>
+    <details id="bans-box" class="panel">
+      <summary class="dim small">People muted or banned from your chat</summary>
+      <table><tbody id="bans"></tbody></table>
+    </details>
+  </section>
+
   <section id="mod" class="panel" hidden>
     <div class="row spread"><h2>Moderation</h2><button type="button" id="mod-refresh" class="quiet">Refresh</button></div>
     <table><thead><tr><th>Channel</th><th>State</th><th></th></tr></thead><tbody id="mod-channels"></tbody></table>
@@ -124,6 +165,9 @@
 
   <p id="unconfigured" class="note" hidden>Slop TV is not switched on for this deployment yet.</p>
 </main>
+<footer class="legal">
+  <a href="/live/legal/terms/">Terms</a><a href="/live/legal/guidelines/">Community guidelines</a><a href="/live/legal/privacy/">Privacy</a><a href="/live/legal/dmca/">Copyright</a>
+</footer>
 <script type="module" src="/live/studio.js"></script>
 </body>
 </html>

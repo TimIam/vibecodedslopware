@@ -3,11 +3,15 @@
 // who you are, whether the channel may stream, and what a title may contain.
 import { $, api, config, devSignIn, el, post, recover, say, session, setPassword, signIn, signOut, signUp, streamKey, takeFragment, token, viewers } from "./common.js";
 import { Broadcast } from "./rtc.js";
+import { mountChat } from "./chat.js";
 
 const MAX_MONITORS = 4;
 // Headless tests have no screen to share: on localhost, ?fake draws moving test cards instead.
 const FAKE = ["localhost", "127.0.0.1"].includes(location.hostname) && new URLSearchParams(location.search).has("fake");
 
+// Arrived from a stream's chat ("sign in to chat")? Offer the way back once the account is ready.
+const NEXT = (() => { const n = new URLSearchParams(location.search).get("next") || ""; return /^\/live\/watch\/\?c=[a-z0-9_]{3,24}$/.test(n) ? n : null; })();
+let chatFor = null;
 let cfg = null, me = null, mode = "single", broadcast = null, audioCtx = null, micStream = null, liveToken = null;
 const slots = [];   // { id, label, stream, track, video, node, labelInput, status }
 
@@ -83,7 +87,63 @@ function showChannel() {
   $("keys").hidden = !c || c.banned;
   showKey();
   showGate();
+  showObs();
+  $("back").hidden = !(NEXT && c && !c.banned);
+  if (NEXT) $("back-link").href = NEXT;
+  // Your own chat, with the tools to tidy it.
+  $("mychat").hidden = !c || c.banned;
+  if (c && !c.banned && chatFor !== c.handle) { chatFor = c.handle; mountChat($("mychat-box"), { handle: c.handle }); }
 }
+
+function showObs() {
+  const c = me.channel, onObs = me.live?.ingest === "whip";
+  $("obs").hidden = !c || c.banned;
+  $("obs-off").hidden = !!cfg.relay;
+  $("obs-url").textContent = `${location.origin}/api/whip`;
+  if (document.activeElement !== $("obs-title")) $("obs-title").value = c?.obs_title ?? "";
+  $("obs-state").hidden = !onObs;
+  $("obs-end").hidden = !onObs;
+}
+
+$("terms-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try {
+    await post({ action: "accept-terms", version: cfg.terms, agree: $("terms-agree").checked, adult: $("terms-adult").checked }, "account");
+    await start();
+  } catch (err) { say($("terms-msg"), err.message.replace(/^./, (ch) => ch.toUpperCase()) + ".", "bad"); }
+});
+
+$("obs-copy").addEventListener("click", async () => {
+  try { await navigator.clipboard.writeText($("obs-url").textContent); say($("obs-msg"), "Copied.", "good"); }
+  catch { say($("obs-msg"), "Could not copy. Select the address and copy it by hand.", "bad"); }
+});
+$("obs-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const c = me.channel;
+  try {
+    await post({ action: "channel-save", handle: c.handle, display_name: c.display_name, bio: c.bio, obs_title: $("obs-title").value }, "account");
+    await loadMe();
+    say($("obs-msg"), "Saved. The next stream from OBS uses it.", "good");
+  } catch (err) { say($("obs-msg"), err.message, "bad"); }
+});
+$("obs-check").addEventListener("click", async () => {
+  try { await loadMe(); say($("obs-msg"), me.live?.ingest === "whip" ? `Live from OBS: ${viewers(me.live.viewers)}.` : me.live ? "Live from a browser, not OBS." : "Not live.", ""); }
+  catch (err) { say($("obs-msg"), err.message, "bad"); }
+});
+$("obs-end").addEventListener("click", async () => {
+  if (!confirm("End the stream? OBS will keep trying until you stop it there too.")) return;
+  try { await post({ action: "end" }, "account"); await loadMe(); say($("obs-msg"), "Stream ended.", "good"); }
+  catch (err) { say($("obs-msg"), err.message, "bad"); }
+});
+
+$("bans-box").addEventListener("toggle", async () => {
+  if (!$("bans-box").open) return;
+  try {
+    const { bans } = await api("GET", "?view=chat-bans", null, "account");
+    const lift = (b) => el("button", { type: "button", text: "Let back in", onclick: async () => { await post({ action: "chat-unban", target: b.handle }, "account").catch(() => {}); $("bans-box").open = false; $("bans-box").open = true; } });
+    $("bans").replaceChildren(...(bans.length ? bans.map((b) => el("tr", {}, el("td", { text: b.handle }), el("td", { class: "dim small", text: b.until ? `muted until ${new Date(b.until).toLocaleTimeString()}` : "banned" }), el("td", {}, lift(b)))) : [el("tr", {}, el("td", { class: "dim", text: "Nobody." }))]));
+  } catch { /* shown empty */ }
+});
 
 function showKey(fresh = null) {
   const k = me.key;
@@ -308,10 +368,11 @@ async function loadMod() {
     } });
     $("mod-channels").replaceChildren(...d.channels.map((c) => el("tr", {},
       el("td", {}, el("a", { href: `/live/watch/?c=${c.handle}`, text: c.display_name }), el("span", { class: "dim small", text: ` @${c.handle}` })),
-      el("td", { text: c.banned ? "Suspended" : c.live ? "Live" : c.approved ? "Approved" : "Waiting" }),
+      el("td", { text: (c.banned ? "Suspended" : c.live ? "Live" : c.approved ? "Approved" : "Waiting") + (c.strikes ? ` · ${c.strikes} strike${c.strikes > 1 ? "s" : ""}` : "") }),
       el("td", {}, el("div", { class: "row" },
         c.approved || c.banned ? null : act(c.handle, { approved: true }, "Approve", "primary"),
         c.live ? act(c.handle, { end: true }, "End stream") : null,
+        c.banned ? null : act(c.handle, { strike: true }, "Copyright strike"),
         c.banned ? act(c.handle, { banned: false }, "Lift suspension") : act(c.handle, { banned: true }, "Suspend", "danger"))))));
     if (!d.channels.length) $("mod-channels").replaceChildren(el("tr", {}, el("td", { colspan: 3, class: "dim", text: "No channels yet." })));
     $("mod-reports-h").hidden = !d.reports.length;
@@ -328,7 +389,7 @@ async function loadMe() {
 }
 
 async function start() {
-  for (const id of ["signin", "newpass", "channel", "keys", "stage", "mod", "who", "signout"]) $(id).hidden = true;
+  for (const id of ["signin", "newpass", "terms", "channel", "keys", "obs", "stage", "mychat", "back", "mod", "who", "signout"]) $(id).hidden = true;
   const signedIn = !!(await token());
   if (!signedIn && !streamKey.get()) {
     $("signin").hidden = false;
@@ -345,9 +406,15 @@ async function start() {
       say($("top-msg"), err.message, "bad"); return;
     }
     $("who").textContent = session.get()?.email ?? "";
-    $("channel").hidden = false;
-    if (me.live) say($("top-msg"), "Your channel is live from another tab or machine. Going live here takes over.");
     if (me.moderator) { $("mod").hidden = false; loadMod(); }
+    if (!me.terms) {
+      // Nothing else until the rules are agreed to; the server refuses it all anyway.
+      for (const id of ["keys", "obs", "mychat", "back"]) $(id).hidden = true;
+      $("terms").hidden = false;
+      return;
+    }
+    $("channel").hidden = false;
+    if (me.live) say($("top-msg"), me.live.ingest === "whip" ? "You are live from OBS. Going live here takes over." : "Your channel is live from another tab or machine. Going live here takes over.");
   } else {
     me = null;
     $("who").textContent = "Broadcasting with a stream key";

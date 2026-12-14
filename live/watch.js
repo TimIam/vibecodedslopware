@@ -2,6 +2,7 @@
 // picks one, shows them all at once, or keeps one big with the rest as small pictures in the corner.
 import { $, ago, api, el, post, say, viewerId, viewers } from "./common.js";
 import { watch } from "./rtc.js";
+import { mountChat } from "./chat.js";
 
 const handle = (new URLSearchParams(location.search).get("c") || "").toLowerCase();
 const me = viewerId();
@@ -157,6 +158,7 @@ $("report").addEventListener("submit", async (e) => {
 
 if (!/^[a-z0-9_]{3,24}$/.test(handle)) location.replace("/live/");
 else {
+  mountChat($("chat"), { handle });
   let ok = await refresh();
   let tick = 0;
   setInterval(async () => {
