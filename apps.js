@@ -2377,7 +2377,7 @@ window.SLOPWARE = {
   "the-endgame-is-3d": {
    "visits": 0,
    "prompts": 14,
-   "tokens": 31206669,
+   "tokens": 31213019,
    "sharedWith": null,
    "versions": [
     {
@@ -2413,7 +2413,7 @@ window.SLOPWARE = {
      "date": "2026-12-08T05:17:17-07:00",
      "note": "the Humanstiary's portraits are the 3D models",
      "prompts": 5,
-     "tokens": 1202678
+     "tokens": 1209028
     }
    ]
   },
@@ -2510,6 +2510,19 @@ window.SLOPWARE = {
      "note": "realism pass across people, town, vehicles, interiors and gear",
      "prompts": 6,
      "tokens": 6591981
+    }
+   ]
+  },
+  "live": {
+   "visits": 0,
+   "prompts": null,
+   "tokens": null,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-14T06:26:03-07:00",
+     "note": "live streaming with multi-monitor streams and a home page window"
     }
    ]
   }
