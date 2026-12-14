@@ -9,7 +9,10 @@ const options = {
   storm: ['Stormvale', '3D high fantasy'],
   choir: ['Iron Choir', '3D grimdark'],
   dust: ['Dustwave', '3D wasteland'],
+  real: ['Realism', '3D stylized realism'],
 };
+// Classic and Realism are not styles of one renderer: going to or from either loads its page.
+const reloads = id => id === 'pixel' || id === 'real';
 const images = window.slopDesktop ? '/the-endgame-is-3d/graphics/' : '/the-endgame-is-me/graphics/';
 
 export function createGraphics({ current, apply, saveNow, camera }, audio) {
@@ -70,7 +73,7 @@ export function createGraphics({ current, apply, saveNow, camera }, audio) {
     paused = fromPause;
     const selected = current();
     for (const el of choices) el.setAttribute('aria-pressed', String(el.dataset.graphics === selected));
-    status.textContent = paused ? 'Switch graphics and stay paused.' : 'All eight looks share your save. Choose a 3D style for camera controls.';
+    status.textContent = paused ? 'Switch graphics and stay paused.' : 'All nine looks share your save. Choose a 3D style for camera controls.';
     showCamera();
     dialog.showModal();
     choices.find(el => el.dataset.graphics === selected).focus({ preventScroll: true });
@@ -86,7 +89,7 @@ export function createGraphics({ current, apply, saveNow, camera }, audio) {
     if (!target || busy) return;
     if (target === current()) { close(); return; }
     audio.play('menuGo');
-    if (target === 'pixel' || current() === 'pixel') {
+    if (reloads(target) || reloads(current())) {
       if (paused && !saveNow()) {
         status.textContent = 'Could not save. Your game is still paused here.';
         return;

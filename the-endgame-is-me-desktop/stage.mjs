@@ -46,6 +46,8 @@ for (const d of ['js', 'vendor']) fs.cpSync(path.join(src3, d), path.join(out3, 
 fs.cpSync(path.join(src, 'graphics'), path.join(out3, 'graphics'), { recursive: true });
 for (const f of ['crest.svg', 'moonrise.webp', 'playControls.css']) fs.copyFileSync(path.join(src3, f), path.join(out3, f));
 fs.cpSync(path.join(src3, 'assets'), path.join(out3, 'assets'), { recursive: true, filter: f => !f.endsWith('.md') });
+// (the Realism look's own models: js/look3d.js)
+fs.cpSync(path.join(src3, 'assets-real'), path.join(out3, 'assets-real'), { recursive: true, filter: f => !f.endsWith('.md') });
 html = fs.readFileSync(path.join(src3, 'index.html'), 'utf8');
 const fontFace3 = [400, 700].map(w => `@font-face{font-family:"Silkscreen";font-style:normal;font-weight:${w};font-display:block;src:url("/fonts/silkscreen-${w}.woff2") format("woff2")}`).join('');
 swap('<link rel="preconnect" href="https://fonts.googleapis.com">', '');

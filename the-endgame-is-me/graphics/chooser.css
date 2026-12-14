@@ -20,7 +20,7 @@ html[data-style=dust] #graphics {--accent:#9afa86;--rim:#638d60;--surface:#1f362
 #graphics::backdrop {background:#050507cd}
 #graphics h2 {color:var(--accent);font:700 clamp(20px,3.8vw,34px)/1.15 Georgia,serif;letter-spacing:.12em;text-transform:uppercase;text-shadow:0 2px #080709}
 #graphics h2::before,#graphics h2::after {content:'◆';font-size:.45em;vertical-align:middle;margin:0 1em;color:#bd6335}
-#graphics .styles {display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:clamp(8px,1.2vw,18px);margin:clamp(12px,2.2vw,26px) 0 0}
+#graphics .styles {display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:clamp(6px,1vw,14px);margin:clamp(12px,2.2vw,26px) 0 0}
 #graphics button {
   position:relative; margin:0; padding:0 0 12px; background:var(--inset);
   color:inherit; box-shadow:none; border:1px solid var(--rim); letter-spacing:normal;
@@ -40,7 +40,7 @@ html[data-style=dust] #graphics {--accent:#9afa86;--rim:#638d60;--surface:#1f362
 #graphics[aria-busy] button {cursor:wait}
 @media(max-width:1090px) and (min-height:511px), (max-height:620px) and (min-height:511px) {
   #graphics {width:min(940px,94vw);padding:18px}
-  #graphics .styles {grid-template-columns:repeat(8,minmax(0,1fr));gap:12px;margin-top:12px}
+  #graphics .styles {grid-template-columns:repeat(10,minmax(0,1fr));gap:12px;margin-top:12px}
   #graphics .styles button {grid-column:span 2;padding-bottom:7px}
   #graphics img {max-height:18dvh}
   #graphics strong {margin:6px 0 2px;font-size:17px}
@@ -49,7 +49,7 @@ html[data-style=dust] #graphics {--accent:#9afa86;--rim:#638d60;--surface:#1f362
 @media(max-width:680px) and (orientation:portrait) {
   #graphics .styles button {grid-column:auto}
   #graphics img {max-height:clamp(40px,calc(23dvh - 104px),105px)}
-  #graphics .styles {grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
+  #graphics .styles {grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
   #graphics {width:min(94vw,540px);max-height:96dvh;padding:13px}
   #graphics .styles button {padding-bottom:4px}
   #graphics .styles button strong {font-size:16px;margin:4px 0 0}
