@@ -1,3 +1,6 @@
+import { forged, pave } from './ash3d.js';
+import { painted, terrain } from './realms3d.js';
+import { realm, style, sugar, ashen, moonrise, onStyleChange } from './style3d.js';
 // The Endgame is 3D: models, materials and the model registry.
 //
 // Every entity type has a slot in `models`. A slot is null until a GLB fills it; render3d.js draws a placeholder made
@@ -42,6 +45,7 @@
 // Characters get inverted-hull outlines (addOutline).
 
 import * as THREE from 'three';
+import { sceneryInk, paper, groundPrint, figurePrint } from './woodcut.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -52,16 +56,63 @@ export const PET_KINDS = ['pet', 'voidwalker', 'imp'];
 
 // ------------------------------------------------------------------------------------------------ the registry
 
-export const models = {
-  boss: null, heroBase: null, hero: {}, rider: null, horse: null, pet: {}, env: {}, props: {}, critter: {}, add: {}, extra: {},
-};
-// what has been fetched: epoch counts the batches that have landed (render3d rebuilds from the registry on a change)
-export const registry = { epoch: 0, loaded: new Set(), failed: new Set() };
+const library = path => ({ path, loaded: new Set(), failed: new Set(), pending: new Map(), models: {
+  boss: null, bareBoss: null, heroBase: null, hero: {}, rider: null, horse: null, pet: {}, env: {}, props: {}, critter: {}, add: {}, extra: {},
+} });
+const standard = library(BASE), crown = library(BASE + 'ashen/');
+const candy = library(BASE + 'sugar/');
+const banks = { sugar:candy, ashen:crown, storm:library(BASE+'storm/'), dust:library(BASE+'dust/'), choir:library(BASE+'choir/') };
+const bankFor = name => banks[name] || standard;
+let active = bankFor(style);
+export const models = { ...active.models };
+export const registry = { epoch: 0, loaded: active.loaded, failed: active.failed };
+onStyleChange(() => {
+  active = bankFor(style);
+  Object.assign(models, active.models);
+  registry.loaded = active.loaded;
+  registry.failed = active.failed;
+});
+
+// Warm the replacement library without dropping the current scene. Include
+// levels that finished loading while the user's switch was in progress.
+export async function prepareStyle(name) {
+  const target = bankFor(name);
+  if (target === active) return;
+  for (;;) {
+    const files = [...active.loaded, ...active.pending.keys()].filter(f => !target.loaded.has(f));
+    if (!files.length) return;
+    if ((await Promise.all(files.map(f => loadOne(f, target)))).includes(false)) {
+      throw new Error('Could not load the new artwork.');
+    }
+  }
+}
 
 // ------------------------------------------------------------------------------------------------ shared uniforms
 
 // time and wind for everything that moves with the weather: cloud shadows, swaying grass
+let basalt;
+function paving() {
+  if (!ashen) return null;
+  if (!basalt) {
+    basalt = new THREE.TextureLoader().load(new URL('../assets/ashen/flagstone.webp', import.meta.url).href);
+    basalt.wrapS = basalt.wrapT = THREE.RepeatWrapping;
+    basalt.colorSpace = THREE.SRGBColorSpace;
+    basalt.anisotropy = 4;
+  }
+  return basalt;
+}
+
+// Project grain onto the bind pose so it follows the moving limbs.
+const iron = new THREE.TextureLoader().load(new URL('../assets/ashen/iron.webp',import.meta.url).href);
+iron.wrapS = iron.wrapT = THREE.MirroredRepeatWrapping;
 export const SHARED = {
+  uIron: { value: iron },
+  uMoonrise: { value: moonrise },
+  uStorm: { value: style==='storm' },
+  uDust: { value: style==='dust' },
+  uChoir: { value: style==='choir' },
+  uSugar: { value: sugar },
+  uAshen: { value: ashen },
   uTime: { value: 0 },
   uWind: { value: new THREE.Vector2(6, -3) },   // world px a second (the map's wind, see render3d)
   uCloud: { value: 1 },                         // 0 turns the cloud shadows off
@@ -70,14 +121,17 @@ export const SHARED = {
 let gradient = null;
 export function gradientMap() {
   if (gradient) return gradient;
-  const steps = [96, 158, 212, 255];   // 4 soft steps: shadow, half, lit, highlight
-  const data = new Uint8Array(steps.length * 4);
-  steps.forEach((v, i) => data.set([v, v, v, 255], i * 4));
-  gradient = new THREE.DataTexture(data, steps.length, 1, THREE.RGBAFormat);
+  gradient = new THREE.DataTexture(new Uint8Array(16), 4, 1, THREE.RGBAFormat);
   gradient.minFilter = gradient.magFilter = THREE.NearestFilter;
   gradient.generateMipmaps = false;
-  gradient.needsUpdate = true;
+  updateGradient();
   return gradient;
+}
+function updateGradient() {
+  const steps = realm ? [32, 81, 174, 255] : sugar ? [95, 144, 229, 255] : ashen ? [22, 78, 164, 255] : moonrise ? [24, 65, 139, 255] : [96, 158, 212, 255];
+  steps.forEach((v, i) => gradient.image.data.set([v, v, v, 255], i * 4));
+  gradient.minFilter = gradient.magFilter = ashen || realm ? THREE.LinearFilter : THREE.NearestFilter;
+  gradient.needsUpdate = true;
 }
 
 // a little value noise, for cloud shadows (shared by every toon material) and the ground
@@ -88,7 +142,8 @@ float eg_noise(vec2 p) {
   return mix(mix(eg_hash(i), eg_hash(i + vec2(1, 0)), u.x), mix(eg_hash(i + vec2(0, 1)), eg_hash(i + vec2(1, 1)), u.x), u.y);
 }
 float eg_fbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 4; i++) { s += a * eg_noise(p); p = p * 2.03 + 7.1; a *= 0.5; } return s; }
-uniform float uTime; uniform vec2 uWind; uniform float uCloud;
+uniform float uTime; uniform vec2 uWind; uniform float uCloud; uniform bool uMoonrise; uniform bool uAshen; uniform bool uSugar; uniform bool uStorm; uniform bool uChoir; uniform bool uDust; uniform sampler2D uIron;
+uniform sampler2D uBasalt; uniform float uPaving;
 // a few big, soft cumulus shadows sliding over the meadow: two broad octaves, a wide soft edge, and a cool tint
 // rather than plain darkening, so the sunlit meadow stays bright and even between them
 vec3 eg_cloud(vec2 xz) {
@@ -107,20 +162,32 @@ vec3 eg_cloud(vec2 xz) {
     k = max(k, 1.0 - smoothstep(0.45, 1.0, r));
   }
   k *= uCloud;
-  return mix(vec3(1.0), vec3(0.82, 0.88, 0.99) * 0.71, k);
+  if (uAshen) return mix(vec3(1.), vec3(.48,.52,.64), k);
+  if (!uMoonrise) return mix(vec3(1.0), vec3(0.82, 0.88, 0.99) * 0.71, k);
+  return mix(vec3(1.0), vec3(0.43, 0.62, 0.82), smoothstep(.12, .86, k));
 }
 `;
 
 // patches a material so it darkens under the drifting clouds (and can take more code, via extra)
 export function patchWorld(m, extra = {}) {
   const key = 'eg-world' + (extra.key || '');
+  const print = extra.ground ? groundPrint : m.isMeshToonMaterial ? figurePrint : '';
   m.customProgramCacheKey = () => key;
   m.onBeforeCompile = sh => {
+    sh.uniforms.uStorm = SHARED.uStorm; sh.uniforms.uDust = SHARED.uDust; sh.uniforms.uChoir = SHARED.uChoir;
+    sh.uniforms.uSugar = SHARED.uSugar;
+    sh.uniforms.uAshen = SHARED.uAshen;
+    sh.uniforms.uIron = SHARED.uIron;
+    if (extra.ground) {
+      sh.uniforms.uBasalt = { value: paving() };
+      sh.uniforms.uPaving = { value: extra.paving ?? .76 };
+    }
+    sh.uniforms.uMoonrise = SHARED.uMoonrise;
     sh.uniforms.uTime = SHARED.uTime; sh.uniforms.uWind = SHARED.uWind; sh.uniforms.uCloud = SHARED.uCloud;
     Object.assign(sh.uniforms, extra.uniforms || {});
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vEgWorld;\n${extra.vertexHead || ''}`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${extra.vertexBegin || ''}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vEgWorld; varying vec3 vHammer;\n${extra.vertexHead || ''}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n vHammer = position;\n${extra.vertexBegin || ''}`)
       .replace('#include <project_vertex>', `#include <project_vertex>
         { vec4 egw = vec4(transformed, 1.0);
           #ifdef USE_INSTANCING
@@ -128,11 +195,22 @@ export function patchWorld(m, extra = {}) {
           #endif
           vEgWorld = (modelMatrix * egw).xyz; }`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vEgWorld;\n${GLSL_NOISE}\n${extra.fragmentHead || ''}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vEgWorld; varying vec3 vHammer;\n${GLSL_NOISE}\n${paper}\n${extra.fragmentHead || ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${extra.color || ''}`)
-      // (then a gentle saturation lift, +10%, for the painted film look)
       .replace('#include <opaque_fragment>', `outgoingLight *= eg_cloud(vEgWorld.xz);\n${extra.light || ''}
-        outgoingLight = max(mix(vec3(dot(outgoingLight, vec3(0.299, 0.587, 0.114))), outgoingLight, 1.1), 0.0);
+        ${sh.skinning ? '#define EG_ACTOR' : ''}
+        if (uStorm || uChoir || uDust) {
+          ${extra.ground ? terrain : m.isMeshToonMaterial ? painted : ''}
+        } else if (uSugar) {
+          // Keep the cel colours bright and tint only the shadows violet.
+          outgoingLight = mix(outgoingLight, diffuseColor.rgb, .36) + vec3(.016,.004,.035) * (1. - clamp(outgoingLight.g,0.,1.));
+        } else if (uAshen && ${extra.fur ? 'false' : 'true'}) {
+          ${extra.ground ? pave : m.isMeshToonMaterial ? forged : ''}
+        } else if (uMoonrise) {
+          ${print}
+        } else {
+          outgoingLight = max(mix(vec3(dot(outgoingLight, vec3(0.299, 0.587, 0.114))), outgoingLight, 1.1), 0.0);
+        }
         #include <opaque_fragment>`);
   };
   return m;
@@ -164,7 +242,9 @@ function outlineMaterial(color, thick) {
 
 // Inverted hull: a black-ish copy of each mesh, pushed out along its normals and drawn back faces only. Skinned
 // meshes get a skinned copy bound to the same skeleton, so the outline follows the animation.
-export function addOutline(root, thick = 0.22, color = '#1c1410') {
+export function addOutline(root, thick = 0.22, color = moonrise ? '#090b1d' : '#1c1410') {
+  if (ashen || realm) return root;
+  if (sugar) { thick *= .51; color = '#45204f'; }
   const meshes = [];
   root.traverse(o => { if (o.isMesh && !o.userData.outline && !o.userData.noOutline) meshes.push(o); });
   for (const o of meshes) {
@@ -184,13 +264,23 @@ export function addOutline(root, thick = 0.22, color = '#1c1410') {
 // ------------------------------------------------------------------------------------------------ GLB → toon
 
 const toonByName = new Map();
-function toToon(m, hasVColor) {
+const inks = new Map();
+onStyleChange(() => {
+  SHARED.uStorm.value = style === 'storm'; SHARED.uDust.value = style === 'dust'; SHARED.uChoir.value = style === 'choir';
+  SHARED.uSugar.value = sugar;
+  SHARED.uAshen.value = ashen;
+  SHARED.uMoonrise.value = moonrise;
+  if (gradient) updateGradient();
+  for (const [mat, colours] of inks) mat.color.set(moonrise ? colours.night : colours.day);
+});
+function toToon(m, hasVColor, scenery) {
   const name = (m.name || 'mat').toLowerCase();
+  const ink = scenery && sceneryInk(baseRole(name));
   // (keyed by colour too: the boss's, the horse's and the pet's `fur` are different browns, and the imp's `skin` red)
-  const key = name + '|' + (m.color?.getHexString() || '') + '|' + (m.emissive?.getHexString() || '') + (hasVColor ? '|vc' : '') + (m.map ? '|' + m.map.uuid : '');
+  const key = name + '|' + (ink || '') + '|' + (m.color?.getHexString() || '') + '|' + (m.emissive?.getHexString() || '') + (hasVColor ? '|vc' : '') + (m.map ? '|' + m.map.uuid : '');
   if (toonByName.has(key)) return toonByName.get(key);
   const t = toon({
-    color: m.color ? m.color.clone() : new THREE.Color('#ffffff'),
+    color: (moonrise && ink) || m.color || '#ffffff',
     map: m.map || null,
     vertexColors: hasVColor,
     transparent: !!m.transparent, opacity: m.opacity ?? 1,
@@ -200,17 +290,18 @@ function toToon(m, hasVColor) {
   if (m.emissive && m.emissive.getHex()) { t.emissive = m.emissive.clone(); t.emissiveIntensity = m.emissiveIntensity ?? 1; }
   t.name = m.name;
   t.userData.role = baseRole(name);
+  if (ink) inks.set(t, { night: ink, day: m.color?.clone() || 0xffffff });
   toonByName.set(key, t);
   return t;
 }
 // "cloth_main.001" → "cloth_main"
 const baseRole = n => n.toLowerCase().replace(/\.\d+$/, '');
 
-function convert(root) {
+function convert(root, scenery) {
   root.traverse(o => {
     if (!o.isMesh) return;
     const vc = !!o.geometry.attributes.color;
-    o.material = Array.isArray(o.material) ? o.material.map(m => toToon(m, vc)) : toToon(o.material, vc);
+    o.material = Array.isArray(o.material) ? o.material.map(m => toToon(m, vc, scenery)) : toToon(o.material, vc, scenery);
     o.castShadow = true; o.receiveShadow = true;
   });
   return root;
@@ -337,7 +428,7 @@ const MERGED = /^(hero(_\w+)?|rider|horse|pet|voidwalker|imp|critter_\w+|add_\w+
 const LEVEL_FILE = /^((env|props|critter)_\w+|hero_king)\.glb$/i;
 
 // puts a loaded GLB in the registry, by its file name
-function route(name, gltf, f) {
+function route(name, gltf, f, models) {
   let m;
   if (name === 'boss') models.boss = record(gltf.scene, gltf.animations, f);
   else if (name === 'hero') models.heroBase = record(gltf.scene, gltf.animations, f);
@@ -353,23 +444,31 @@ function route(name, gltf, f) {
   else models.extra[name] = record(gltf.scene, gltf.animations, f);
 }
 
-const pending = new Map();   // file → promise of true (loaded) or false (failed)
-function loadOne(f) {
+function loadOne(f, bank = active) {
+  const { pending } = bank;
   let p = pending.get(f);
   if (p) return p;
   p = (async () => {
     try {
-      const gltf = await loader.loadAsync(BASE + f);
+      // Ashen Crown's armour is built into its geometry. Keep the bare
+      // rig ready so Cow Skin can remove it immediately, even mid-preview.
+      if (bank === crown && f === 'boss.glb') {
+        if (!standard.models.boss && !await loadOne(f, standard)) throw Error('Missing bare boss');
+        bank.models.bareBoss = standard.models.boss;
+      }
+      const gltf = await loader.loadAsync(bank.path + f);
       const name = f.replace(/\.glb$/i, '');
       // (before the toon conversion, so the merge bakes each part's own glTF colour)
       if (MERGED.test(name)) mergeSkinnedParts(gltf.scene, { keep: ['flame'] });
-      convert(gltf.scene);
-      route(name, gltf, f);
-      registry.loaded.add(f);
+      convert(gltf.scene, bank === standard && /^env($|_)/.test(name));
+      route(name, gltf, f, bank.models);
+      if (bank === active) Object.assign(models, bank.models);
+      bank.loaded.add(f);
+      bank.failed.delete(f);
       return true;
     } catch (e) {
       console.warn(`[endgame3d] could not load ${f}; using placeholders`, e?.message || e);
-      registry.failed.add(f);
+      bank.failed.add(f);
       return false;
     } finally { pending.delete(f); }
   })();

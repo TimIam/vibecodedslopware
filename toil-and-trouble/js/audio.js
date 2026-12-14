@@ -1769,7 +1769,15 @@ const SFX = {
     T(g, t, { type: 'tri', f: 240, d: 0.06, v: 0.14 });
     B(g, t + 0.02, { f: 180, ratio: 2.76, idx: 3, d: 0.4, v: 0.06 });
   },
-  blastFire(g, t) {
+  blastFire(g, t, { shot }) {
+    if (shot) {
+      // A short, rising pentatonic run. Long bass tails obscure the next launch.
+      const note = [60, 62, 64, 67, 69, 72, 74, 76][Math.min(7, shot - 1)];
+      T(g, t, { type: 'sine', f: 135, f2: 38, gl: 0.14, d: 0.2, v: 0.36 });
+      N(g, t, { lp: 2400, lp2: 240, sw: 0.15, d: 0.17, v: 0.26 });
+      B(g, t, { f: midiHz(note), ratio: 2, idx: 2, d: 0.24, v: 0.09 });
+      return;
+    }
     T(g, t, { type: 'sine', f: 110, f2: 30, gl: 0.5, a: 0.003, d: 0.55, v: 0.55 });
     N(g, t, { lp: 1600, lp2: 150, sw: 0.6, d: 0.55, v: 0.45 });
     N(g, t + 0.02, { bp: 2500, bp2: 600, sw: 0.5, bq: 0.8, a: 0.04, d: 0.4, v: 0.25, rev: 0.2 });

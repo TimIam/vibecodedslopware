@@ -1,3 +1,4 @@
+import { style as artStyle } from './style3d.js';
 // The Endgame is 3D: the dynamic world. Everything on a level that the rules move, break, burn or shoot, mirrored from
 // g every frame (nothing is written to g, nothing is hung on it):
 //
@@ -228,8 +229,13 @@ function bakeRecord(rec) {
   const bb = geo.boundingBox;
   return { geo, rec, h: bb.max.y, sx: bb.max.x - bb.min.x, sz: bb.max.z - bb.min.z, x0: bb.min.x, x1: bb.max.x, r: Math.max(bb.max.x, -bb.min.x, bb.max.z, -bb.min.z), tris: idx.length / 3, emissive };
 }
-const BAKED = new WeakMap();   // record → baked (shared by every game state)
-const bakeOf = rec => { let b = BAKED.get(rec); if (b === undefined) { b = bakeRecord(rec); BAKED.set(rec, b); } return b; };
+// The baked vertices include the scenery colours. Reuse them on return to a style.
+const bakedByStyle = { dust: new WeakMap(), storm: new WeakMap(), choir: new WeakMap(), sugar: new WeakMap(), ashen: new WeakMap(), moonrise: new WeakMap(), storybook: new WeakMap() };
+function bakeOf(rec) {
+  const cache = bakedByStyle[artStyle];
+  if (!cache.has(rec)) cache.set(rec, bakeRecord(rec));
+  return cache.get(rec);
+}
 
 let BOX_GEO = null;
 function boxGeo() {

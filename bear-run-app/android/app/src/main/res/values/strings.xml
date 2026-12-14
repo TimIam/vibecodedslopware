@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Bear Run</string>
+    <string name="title_activity_main">Bear Run</string>
+    <string name="package_name">com.vibecodedslopware.bearrun</string>
+    <string name="custom_url_scheme">com.vibecodedslopware.bearrun</string>
+</resources>

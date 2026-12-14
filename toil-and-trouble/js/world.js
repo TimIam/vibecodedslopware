@@ -12,11 +12,12 @@ const isSolid = (t) => t === SOLID || t === BREAK;
 const isTop = (t) => t === ONEWAY || t === RAIL;
 
 export const STATS = {
-  mags: { w: 14, h: 26, walk: 1.6, run: 2.9, jump: -6.15, acc: 0.17, roll: 3.7, rollT: 26, throwV: 5.0, name: 'MAGS' },
+  mags: { w: 14, h: 26, walk: 1.6, run: 2.9, jump: -7.35, acc: 0.17, roll: 3.7, rollT: 26, throwV: 5.0, name: 'MAGS' },
   pip: { w: 10, h: 19, walk: 1.85, run: 3.3, jump: -6.55, acc: 0.21, roll: 4.0, rollT: 24, throwV: 4.4, name: 'PIP' },
 };
 const G_HOLD = 0.3, G_RISE = 0.64, G_FALL = 0.42, MAXFALL = 6.2, FLOAT_FALL = 0.9, FLOAT_T = 70;
 const RAIL_SPEED = 3.3;
+const BROOM_FALL = 1.18; // Mags has a heavier, sustained glide. Pip can hover more slowly in bursts.
 
 export const ENEMY = {
   friar: { w: 12, h: 21, spd: 0.5, stomp: 1, roll: 1, slap: 1, hp: 1, walk: 1 },
@@ -123,6 +124,7 @@ export function createWorld(def, run, opts = {}) {
           mount: o.mount || (o.move ? 'magic' : 'post'), magic: !!(o.move || o.spin || o.sweep || o.step || o.mount === 'magic'),
           ang: ((o.dir ?? (isB ? -90 : 0)) * Math.PI) / 180, auto: !!o.auto, spin: o.spin || 0,
           sweep: o.sweep || null, move: o.move || null, room: isB ? (o.room ?? 0) : null, cool: 0, kick: 0,
+          speed: o.speed, entry: o.entry, exit: o.exit, track: o.track, fork: o.fork,
           step: o.step || 0, delay: o.delay ?? 14, aim: o.aim ? [o.aim[0] * T + 8, o.aim[1] * T + 8] : null,
         });
         break;
@@ -145,6 +147,13 @@ export function createWorld(def, run, opts = {}) {
   for (const e of g.ents) if (e.type === 'check' || e.type === 'goal' || e.type === 'shroom' || e.type === 'rack') {
     const gy = groundY(g, e.x + e.w / 2, e.y + e.h - 4, e.y + e.h + 12, true, 8);
     if (gy < Infinity) e.y = gy - e.h + (e.type === 'check' ? 0 : 0);
+  }
+  // Resolve links once. A moving cauldron remains the target throughout the shot.
+  const pots = g.ents.filter(e => e.type === 'cannon' && e.room === null);
+  const at = ([x, y]) => pots.find(e => e.x0 + 20 === x && e.y0 + 20 === y);
+  for (const c of pots) {
+    if (c.aim && !c.exit) c.link = at(c.aim);
+    if (c.fork) c.high = at([c.fork[0] * T + 8, c.fork[1] * T + 8]);
   }
   if (!start) start = { x: 40, y: map.hpx - 3 * T };
   const sp = opts.checkpoint || start;
@@ -421,9 +430,10 @@ function setKind(g, kind) {
 
 function updatePlayer(g, I, press, rel) {
   const p = g.p;
-  const S = STATS[p.kind];
+  let S = STATS[p.kind];
   p.stateT++; p.poseT++;
   if (p.invuln > 0) p.invuln--;
+  if (p.landingGrace > 0) p.landingGrace--;
   if (p.throwT > 0) p.throwT--;
   p.prevBottom = p.y + p.h;
 
@@ -446,7 +456,7 @@ function updatePlayer(g, I, press, rel) {
   if (press('tag') && g.partner && !p.carry && (p.state === 'normal' || p.state === 'roll')) {
     const old = p.kind;
     if (setKind(g, g.partner)) {
-      g.partner = old; sfx(g, 'tagSwap');
+      S = STATS[p.kind]; g.partner = old; sfx(g, 'tagSwap');
       burst(g, 'star', p.x + p.w / 2, p.y + p.h / 2, 8, 1.6, { life: 16 });
       if (p.state === 'roll') p.state = 'normal';
     }
@@ -506,15 +516,19 @@ function updatePlayer(g, I, press, rel) {
   if (p.vy < 0) grav = I.jump && p.jumping ? G_HOLD : G_RISE;
   else grav = G_FALL;
   p.vy += grav;
-  let maxFall = MAXFALL;
-  if (p.kind === 'pip' && I.jump && p.vy > 0 && !p.onGround && !p.carry && p.state === 'normal' && p.floatT < FLOAT_T) {
-    maxFall = FLOAT_FALL; p.floatT++; p.floating = true;
-  } else p.floating = false;
-  if (p.vy > maxFall) p.vy = maxFall;
+  const canGlide = I.jump && p.vy > 0 && !p.onGround && !p.carry && p.state === 'normal';
+  p.floating = !!canGlide && (p.kind === 'mags' || p.floatT < FLOAT_T);
+  if (p.floating) {
+    if (p.kind === 'pip') p.floatT++;
+    else if (g.frame % 3 === 0) fx(g, 'spark', p.x + p.w / 2 - p.face * 16, p.y + p.h - 6,
+      { vx: -p.face * 0.8, vy: 0.45, life: 15, c: 'card' });
+  }
+  p.vy = Math.min(p.vy, p.floating ? (p.kind === 'mags' ? BROOM_FALL : FLOAT_FALL) : MAXFALL);
   if (p.vy >= 0) p.jumping = false;
 
   const wasGround = p.onGround;
   moveBody(g, p);
+  if (p.onGround) p.floating = false;
   if (p.onGround && !wasGround && p.prevBottom < p.y + p.h - 0.5 + 6) {
     if (p.landT <= 0) { sfx(g, 'land'); for (let i = 0; i < 3; i++) fx(g, 'dust', p.x + p.w / 2 + (i - 1) * 4, p.y + p.h, { vx: (i - 1) * 0.6, vy: -0.25, life: 12 }); }
     p.landT = 8;
@@ -565,11 +579,12 @@ function updateRider(g, p, I, press) {
     } else { const fr = p.onGround ? 0.16 : 0.05; if (Math.abs(p.vx) <= fr) p.vx = 0; else p.vx -= Math.sign(p.vx) * fr; }
   }
   if (p.jumpBuf > 0) {
-    if (p.onGround || p.coyote > 0) { p.vy = BROOM.jump; p.jumping = true; p.onGround = false; p.coyote = 0; p.jumpBuf = 0; sfx(g, p.kind === 'pip' ? 'jumpPip' : 'jump'); }
+    if (p.onGround || p.coyote > 0) { p.vy = Math.min(BROOM.jump, STATS[p.kind].jump); p.jumping = true; p.onGround = false; p.coyote = 0; p.jumpBuf = 0; sfx(g, p.kind === 'pip' ? 'jumpPip' : 'jump'); }
     else if (!p.airJump) { p.vy = BROOM.air; p.jumping = true; p.airJump = true; p.jumpBuf = 0; sfx(g, 'bounce'); burst(g, 'star', p.x + p.w / 2, p.y + p.h, 8, 1.4, { life: 14 }); }
   }
   p.vy += p.vy < 0 ? (I.jump && p.jumping ? G_HOLD : G_RISE) : G_FALL * 0.85;
-  if (p.vy > BROOM.fall) p.vy = BROOM.fall;
+  p.floating = !!I.jump && p.kind === 'mags' && p.vy > 0 && !p.onGround;
+  p.vy = Math.min(p.vy, p.floating ? BROOM_FALL : BROOM.fall);
   if (p.vy >= 0) p.jumping = false;
   moveBody(g, p);
   if (p.hitWall) {
@@ -669,8 +684,8 @@ function slapShock(g) {
 
 export function hurt(g, why, src) {
   const p = g.p;
-  if (p.invuln > 0 || p.state === 'dead' || g.state !== 'play') return;
-  if (p.state === 'cannon' || p.state === 'warp') return;
+  if (p.invuln > 0 || p.landingGrace > 0 || p.state === 'dead' || g.state !== 'play') return;
+  if (p.state === 'cannon' || p.state === 'warp' || (p.state === 'blast' && p.linked)) return;
   if (p.mount) { if (why === 'spike') { p.vy = -5; } dismount(g, src); return; }
   if (p.carry) dropCarry(g);
   if (g.partner) {
@@ -707,11 +722,18 @@ function die(g, why) {
 function enterCannon(g, c, silent) {
   const p = g.p;
   if (p.carry) dropCarry(g);
-  if (p.mount) { p.mount = null; fx(g, 'flee', p.x + p.w / 2, p.y + p.h, { kind: 'broom', face: p.face, vx: -p.face * 1.5, vy: -3, g: 0.1, life: 90 }); }
+  if (p.mount && !c.speed) { p.mount = null; fx(g, 'flee', p.x + p.w / 2, p.y + p.h, { kind: 'broom', face: p.face, vx: -p.face * 1.5, vy: -3, g: 0.1, life: 90 }); }
+  p.ride = null; p.onGround = false; p.coyote = 0; p.jumpBuf = 0; p.floating = false;
+  p.shots = p.linked && p.shots ? p.shots + 1 : 1;
+  p.target = null; p.linked = false; p.pose = 'hidden';
   p.state = 'cannon'; p.cannon = c; p.vx = 0; p.vy = 0; p.stateT = 0;
   p.x = c.x + c.w / 2 - p.w / 2; p.y = c.y + c.h / 2 - p.h / 2;
   c.fireT = c.auto ? c.delay : -1; c.kick = 8;
-  if (!silent) { sfx(g, 'blastEnter'); sfx(g, 'splash'); fx(g, 'splash', c.x + c.w / 2, c.y + c.h / 2 + 6, { life: 32 }); burst(g, 'goo', c.x + c.w / 2, c.y + 8, 10, 2.2, { up: 1.5, g: 0.2, life: 30 }); }
+  if (!silent) {
+    if (p.shots === 1) { sfx(g, 'blastEnter'); sfx(g, 'splash'); }
+    fx(g, 'splash', c.x + 20, c.y + 26, { life: c.speed ? 17 : 32 });
+    burst(g, 'goo', c.x + 20, c.y + 8, 8, 2.2, { up: 1.5, g: 0.2, life: 22 });
+  }
   if (c.room !== null) c.warpT = 24;
 }
 function updateCannon(g, c, press) {
@@ -724,7 +746,9 @@ function updateCannon(g, c, press) {
     c.x = c.x0 + (c.move.dx || 0) * T * k; c.y = c.y0 + (c.move.dy || 0) * T * k;
   }
   if (c.spin) c.ang += (c.spin * Math.PI) / 180 / 60;
-  if (c.aim) c.ang = Math.atan2(c.aim[1] - (c.y + c.h / 2), c.aim[0] - (c.x + c.w / 2)); // magic keeps it swivelled on its target
+  const target = c.track ? g.boss : c.high && g.inp.jump ? c.high : c.link;
+  if (target) c.ang = Math.atan2(target.y + target.h / 2 - c.y - 20, target.x + target.w / 2 - c.x - 20);
+  else if (c.aim) c.ang = Math.atan2(c.aim[1] - c.y - 20, c.aim[0] - c.x - 20);
   if (c.sweep) {
     const [a0, a1, sec] = c.sweep;
     const k = (1 - Math.cos((g.frame / (sec * 60)) * Math.PI * 2)) / 2;
@@ -739,40 +763,61 @@ function updateCannon(g, c, press) {
     if (--c.warpT === 0) { p.state = 'warp'; g.ev.push({ k: 'bonus', room: c.room }); sfx(g, 'bonusEnter'); }
     return;
   }
+  // Holding Run shortens the fuse, except at forks where the player needs time to pick a lane.
+  if (c.speed && !c.high && !g.boss && g.inp.act) c.fireT = Math.min(c.fireT, 2);
   if (c.fireT > 0) { if (--c.fireT === 0) fire(g, c); }
   else if (!c.auto && press('jump')) fire(g, c);
 }
 function fire(g, c) {
   const p = g.p;
-  p.state = 'blast'; p.blastT = c.blast || 44; p.stateT = 0;
-  const v = 7.2;
+  p.boost = !!(c.speed && !g.boss && g.inp.act);
+  const v = p.boost ? 14 : c.speed || 7.2;
+  p.target = c.high && g.inp.jump ? c.high : c.link;
+  p.linked = !!c.speed;
+  p.state = 'blast'; p.pose = 'blast'; p.stateT = 0;
+  p.blastT = c.exit ? Math.max(1, Math.round((Math.hypot(c.aim[0] - c.x - 20, c.aim[1] - c.y - 20) - 18) / v)) : 44;
+  if (c.track) for (const e of g.ents) if (e.type === 'cannon') e.cool = 140;
   p.vx = Math.cos(c.ang) * v; p.vy = Math.sin(c.ang) * v;
   p.face = Math.cos(c.ang) < -0.1 ? -1 : Math.cos(c.ang) > 0.1 ? 1 : p.face;
   p.x = c.x + c.w / 2 - p.w / 2 + Math.cos(c.ang) * 18; p.y = c.y + c.h / 2 - p.h / 2 + Math.sin(c.ang) * 18;
-  c.cool = 24; c.kick = 10; p.cannon = null; p.jumping = false; p.floatT = 0;
-  sfx(g, 'blastFire'); g.shake = 4;
+  c.cool = Math.max(c.cool, 24); c.kick = 10; p.cannon = null; p.jumping = false; p.floatT = 0;
+  sfx(g, 'blastFire', { shot: c.speed ? p.shots : 0 }); g.shake = c.speed ? 2 : 4;
+  fx(g, 'shock', c.x + 20, c.y + 20, { life: 13, a: c.ang });
   burst(g, 'smoke', c.x + c.w / 2 + Math.cos(c.ang) * 20, c.y + c.h / 2 + Math.sin(c.ang) * 20, 8, 1.2, { life: 26 });
   fx(g, 'splash', c.x + c.w / 2 + Math.cos(c.ang) * 18, c.y + c.h / 2 + Math.sin(c.ang) * 18 + 10, { life: 32 });
   burst(g, 'goo', c.x + c.w / 2 + Math.cos(c.ang) * 18, c.y + c.h / 2 + Math.sin(c.ang) * 18, 12, 2.6, { g: 0.2, life: 30 });
-  sfx(g, 'splash');
+  if (!c.speed) sfx(g, 'splash');
 }
 export function fireCannonExternally(g, c) { fire(g, c); }
 function updateBlast(g, p) {
-  p.blastT--; p.pose = 'blast'; p.poseT++;
-  if (!g.nofx && p.stateT % 2 === 0) fx(g, 'trail', p.x + p.w / 2, p.y + p.h / 2, { life: 14 });
+  p.blastT--; p.pose = 'blast';
+  const target = p.target;
+  if (target?.move) {
+    const dx = target.x + 20 - p.x - p.w / 2, dy = target.y + 20 - p.y - p.h / 2;
+    const k = Math.hypot(p.vx, p.vy) / (Math.hypot(dx, dy) || 1);
+    p.vx = dx * k; p.vy = dy * k;
+  }
+  fx(g, 'trail', p.x + p.w / 2, p.y + p.h / 2, { life: 10, a: Math.atan2(p.vy, p.vx), c: p.boost ? 'gold' : 'mint' });
   const vx0 = p.vx, vy0 = p.vy;
-  moveBody(g, p, { noTop: p.vy < 0 });
-  // keep momentum if we only grazed a one-way top
+  moveBody(g, p, { noTop: p.linked || p.vy < 0, noPlat: p.linked });
   const hit = p.hitWall || p.hitCeil || (p.onGround && vy0 > 0.5);
-  if (p.onGround && vy0 >= -0.1 && Math.abs(vy0) < 0.5) { p.vy = vy0; p.onGround = false; }
-  p.stateT++;
-  // captured by another cannon
-  for (const e of g.ents) if (e.type === 'cannon' && e.cool <= 0 && overlap(p, e, 3)) { enterCannon(g, e); return; }
-  for (const e of g.ents) if (e.type === 'boss' && overlap(p, e, 2)) { touchBoss(g, e); if (p.state !== 'blast') return; }
+  if (p.onGround && Math.abs(vy0) < 0.5) { p.vy = vy0; p.onGround = false; }
+  if (target && overlap(p, target, 3)) { enterCannon(g, target); return; }
+  if (g.boss && !g.boss.dead && !target && overlap(p, g.boss, 2)) {
+    touchBoss(g, g.boss);
+    if (p.state !== 'blast') return;
+  }
   if (hit || p.blastT <= 0) {
-    p.state = 'normal';
-    if (!hit) { p.vx = vx0 * 0.55; p.vy = vy0 * 0.45; } else if (p.hitWall) p.vx = 0;
-    p.vx = Math.max(-STATS[p.kind].run, Math.min(STATS[p.kind].run, p.vx));
+    p.state = g.def.rail ? 'cart' : 'normal';
+    if (p.linked) {
+      p.landingGrace = 24;
+      p.vx = g.def.rail ? p.cartSpd : Math.sign(vx0) * STATS[p.kind].run;
+      p.vy = hit ? 0 : Math.max(-2, Math.min(2, vy0));
+      p.linked = false; p.target = null;
+    } else {
+      p.vx = p.hitWall ? 0 : clamp(vx0 * 0.55, -STATS[p.kind].run, STATS[p.kind].run);
+      if (!hit) p.vy = vy0 * 0.45;
+    }
   }
   hazards(g, p);
   if (p.y > g.map.hpx + 24) die(g, 'pit');
@@ -1037,10 +1082,22 @@ function interact(g, press) {
       }
       if (e.dead) continue;
     }
-    if (!alive) continue;
-    if (!overlap(p, e)) {
-      continue;
+    if (!alive || p.state === 'cannon' || p.state === 'dead') continue;
+    // Funnel an early jump down into the entry instead of stranding the rider over a pit.
+    if (e.type === 'cannon' && e.entry && !e.cool && p.state !== 'blast' && g.def.order !== 'y') {
+      const dx = e.x + 20 - p.x - p.w / 2, dy = e.y + 20 - p.y - p.h / 2;
+      if (dx >= 0 && dx < 24 && dy > 26 && dy < 110) {
+        if (p.carry) dropCarry(g);
+        p.state = 'blast'; p.shots = 0; p.boost = false; p.stateT = 0; p.blastT = 14; p.target = e; p.linked = true;
+        p.vx = dx * 10 / Math.hypot(dx, dy); p.vy = dy * 10 / Math.hypot(dx, dy);
+        p.ride = null; p.onGround = false; p.pose = 'blast';
+      }
     }
+    // Fast carts and broom glides can pass over the flag without touching its base.
+    const crossing = (e.type === 'check' || (e.type === 'goal' && g.def.rail)) &&
+      g.def.order !== 'y' && p.y + p.h <= e.y + e.h + 4 &&
+      p.x + p.w > e.x && p.x < e.x + e.w;
+    if (!crossing && !overlap(p, e)) continue;
     switch (e.type) {
       case 'card':
         e.dead = true; g.run.cards++; g.run.got = (g.run.got || 0) + 1; g.chain = Math.min(g.chain + 1, 20); g.chainT = 40; g.hud.cards = 120;
@@ -1118,7 +1175,8 @@ function interact(g, press) {
         }
         break;
       case 'cannon':
-        if (e.cool <= 0 && p.state !== 'cannon' && p.state !== 'cart' && overlap(p, e, 3)) enterCannon(g, e);
+        if (e.cool <= 0 && (!g.boss || (!g.boss.dying && !e.track)) &&
+            (!p.linked || p.target === e) && overlap(p, e, 3)) enterCannon(g, e);
         break;
       case 'pot':
         if (e.state === 'held') break;
@@ -1131,7 +1189,7 @@ function interact(g, press) {
       case 'shot':
         if (e.kind === 'torch' || e.kind === 'flask' || e.kind === 'arrow' || (e.kind === 'lob' && (!e.landed || e.art === 'gravy' || e.art === 'rocket'))) hurt(g, 'shot', e);
         break;
-      case 'boss': touchBoss(g, e); break;
+      case 'boss': if (!p.target) touchBoss(g, e); break;
       default: break;
     }
   }
@@ -1149,7 +1207,7 @@ function touchEnemy(g, e) {
   if (p.state === 'dash') { if (S.sting) { hurt(g, 'enemy', e); return; } kill(g, e, p.face, 'broom'); return; }
   if (p.mount && stomp) { if (S.sting) { hurt(g, 'enemy', e); return; } sfx(g, 'stomp'); kill(g, e, p.face, 'stomp'); bounce(); return; }
   if (p.state === 'blast') {
-    if (S.sting || S.heavy) { hurt(g, 'enemy'); return; }
+    if (!p.linked && (S.sting || S.heavy)) { hurt(g, 'enemy'); return; }
     kill(g, e, Math.sign(p.vx) || 1, 'blast'); return;
   }
   if (p.state === 'cart') {
@@ -1215,7 +1273,7 @@ export const BOSSES = {
   egg: { name: 'The Eggsecutioner', hp: 5, w: 42, h: 60, spd: 0.85, moves: ['hop', 'smash', 'eggs', 'slam'], shot: 'egg' },
   cupid: { name: 'Cupidity', hp: 5, w: 40, h: 40, spd: 1.0, fly: true, moves: ['swoop', 'arrows'], shot: 'arrow', blastHits: true },
   gobble: { name: 'Gobblezilla', hp: 6, w: 50, h: 62, spd: 0.9, moves: ['roll', 'gravy', 'hop', 'slam'], shot: 'gravy' },
-  sleigh: { name: "The Witchfinder's Naughty Sleigh", hp: 7, w: 56, h: 44, spd: 0.9, moves: ['roll', 'flask', 'hop', 'slam'], shot: 'flask' },
+  sleigh: { name: "The Witchfinder's Naughty Sleigh", hp: 5, w: 56, h: 44, spd: 0.9, moves: ['roll', 'flask', 'hop', 'slam'], shot: 'flask' },
 };
 function makeBoss(x, y, kind = 'engine') {
   const B = BOSSES[kind] || BOSSES.engine;
@@ -1252,6 +1310,7 @@ function bossThink(g, b) {
   const hurtK = (b.maxHp - b.hp) / b.maxHp;
   const spd = B.spd * (1 + hurtK * 0.9);
   const phase2 = b.hp <= Math.ceil(b.maxHp / 2);
+  const sleigh = b.kind === 'sleigh';
   const px = p.x + p.w / 2, bx = b.x + b.w / 2;
   if (B.fly) b.vy = 0; else { b.vy += 0.4; if (b.vy > 7) b.vy = 7; }
   if (b.dying) {
@@ -1275,7 +1334,7 @@ function bossThink(g, b) {
     b.atk++;
     setMode(b, m);
   };
-  const ground = () => { if (B.fly) { b.y += (b.homeY - 40 + Math.sin(g.frame / 30) * 10 - b.y) * 0.05; b.x += b.vx; b.x = Math.max(16, Math.min(g.map.wpx - 16 - b.w, b.x)); } else moveBody(g, b, { noPlat: true }); };
+  const ground = () => { if (B.fly) { b.y += (b.homeY - 40 + Math.sin(g.frame / 30) * 10 - b.y) * 0.05; b.x += b.vx; b.x = Math.max(16, Math.min(g.map.wpx - 16 - b.w, b.x)); } else moveBody(g, b, { noPlat: true, noTop: true }); };
   switch (b.mode) {
     case 'intro': b.vx = 0; ground(); if (b.modeT > 90) setMode(b, B.fly ? 'swoop' : B.moves[0] === 'hop' ? 'hop' : 'roll'); break;
     case 'roll':
@@ -1284,21 +1343,23 @@ function bossThink(g, b) {
       if (b.turnT > 0) { b.turnT--; b.vx = 0; }
       if (b.modeT > (phase2 ? 100 : 130)) next();
       break;
-    case 'hop':
+    case 'hop': {
       if (b.modeT === 1) { b.dir = px > bx ? 1 : -1; }
-      if (b.modeT === 16 && b.onGround) { b.vy = -7.5; b.vx = b.dir * Math.min(3.2, Math.abs(px - bx) / 38); sfx(g, 'jump'); }
-      if (b.modeT < 16) b.vx = 0;
+      const windup = sleigh ? 30 : 16;
+      if (b.modeT === windup && b.onGround) { b.vy = -7.5; b.vx = b.dir * Math.min(3.2, Math.abs(px - bx) / 38); sfx(g, 'jump'); }
+      if (b.modeT < windup) b.vx = 0;
       ground();
       if (b.hitWall) b.vx = 0;
-      if (b.modeT > 20 && b.onGround) {
+      if (b.modeT > windup + 4 && b.onGround) {
         b.vx = 0; g.shake = 10; sfx(g, 'stomp'); burst(g, 'dust', bx, b.y + b.h, 12, 2, { life: 22 });
         if (p.onGround && p.ride !== b && Math.abs(px - bx) < 48) hurt(g, 'boss', b);
         if (p.ride === b) { p.vy = -6; p.onGround = false; }
         if (b.atk % 2 === 0 || !B.moves.includes('slam')) dropPot(g, b);
         b.hops = (b.hops || 0) + 1;
-        if (b.hops >= (phase2 ? 3 : 2)) { b.hops = 0; next(); } else setMode(b, 'hop');
+        if (b.hops >= (sleigh ? 1 : phase2 ? 3 : 2)) { b.hops = 0; next(); } else setMode(b, 'hop');
       }
       break;
+    }
     case 'arm': {
       b.vx = 0; ground();
       b.dir = px > bx ? 1 : -1;
@@ -1314,8 +1375,8 @@ function bossThink(g, b) {
     case 'spit': case 'rockets': case 'coins': case 'eggs': case 'gravy': case 'flask': case 'arrows': {
       b.vx = 0; ground();
       b.dir = px > bx ? 1 : -1;
-      const n = (phase2 ? 5 : 3) + (b.mode === 'coins' ? 2 : 0);
-      const gap = b.mode === 'arrows' ? 26 : 16;
+      const n = (sleigh ? phase2 ? 3 : 2 : phase2 ? 5 : 3) + (b.mode === 'coins' ? 2 : 0);
+      const gap = b.mode === 'arrows' || sleigh ? 26 : 16;
       if (b.modeT % gap === 0 && b.modeT / gap <= n) {
         const k = b.modeT / gap;
         const spread = b.mode === 'rockets' ? 54 : 40;
@@ -1338,10 +1399,10 @@ function bossThink(g, b) {
     case 'swoop': {
       // fly to the far side high up, then dive across at the witch's height and climb back
       const k = b.modeT;
-      if (k === 1) { b.dir = px > bx ? 1 : -1; b.sy = b.y; }
+      if (k === 1) { b.dir = px > bx ? 1 : -1; b.diveY = Math.min(p.y, b.homeY) - 6; }
       const dive = Math.sin(Math.min(1, k / 110) * Math.PI);
       b.x += b.dir * spd * 2.2;
-      b.y = b.homeY - 52 + dive * (Math.min(p.y, b.homeY) - (b.homeY - 52) - 6);
+      b.y = b.homeY - 52 + dive * (b.diveY - (b.homeY - 52));
       if (b.x < 16 || b.x > g.map.wpx - 16 - b.w) { b.x = Math.max(16, Math.min(g.map.wpx - 16 - b.w, b.x)); b.dir = -b.dir; }
       if (k > 110) next();
       break;
@@ -1349,16 +1410,16 @@ function bossThink(g, b) {
     case 'slam': {
       b.vx = 0;
       if (B.fly) { setMode(b, 'swoop'); break; }
-      if (b.modeT === 20) b.vy = -5;
+      if (b.modeT === (sleigh ? 32 : 20)) b.vy = -5;
       ground();
-      if (b.modeT > 22 && b.onGround && !b.slammed) {
+      if (b.modeT > (sleigh ? 34 : 22) && b.onGround && !b.slammed) {
         b.slammed = true; g.shake = 16; sfx(g, 'bossHit');
         burst(g, 'dust', bx, b.y + b.h, 14, 2, { life: 24 });
         dropPot(g, b);
         if (p.ride === b) { p.vy = -6; p.onGround = false; p.vx = (px < bx ? -1 : 1) * 2.5; }
         else if (p.onGround && Math.abs(px - bx) < 56) hurt(g, 'boss', b);
       }
-      if (b.modeT > 70) { b.slammed = false; next(); }
+      if (b.modeT > (sleigh ? 104 : 70)) { b.slammed = false; next(); }
       break;
     }
     case 'hit':
@@ -1369,7 +1430,7 @@ function bossThink(g, b) {
   }
   if (B.fly && g.frame % 40 === 0 && g.ents.filter((e) => e.type === 'pot' && !e.dead).length === 0) dropPot(g, b);
 }
-function setMode(b, m) { b.mode = m; b.modeT = 0; b.arm = 0; }
+function setMode(b, m) { b.slammed = false; b.mode = m; b.modeT = 0; b.arm = 0; }
 function bossHit(g, b) {
   if (b.inv > 0 || b.dying) return;
   b.hp--; b.inv = 70; g.shake = 12;
@@ -1382,7 +1443,11 @@ function bossHit(g, b) {
 function touchBoss(g, b) {
   const p = g.p;
   if (b.dying) return;
-  if (p.state === 'blast' && b.B.blastHits) { bossHit(g, b); p.state = 'normal'; p.vx = -Math.sign(p.vx) * 2; p.vy = -3; return; }
+  if (p.state === 'blast' && (p.linked || b.B.blastHits)) {
+    bossHit(g, b);
+    p.state = 'normal'; p.linked = false; p.vx = p.x < b.x + b.w / 2 ? -2.5 : 2.5;
+    p.vy = -5; p.landingGrace = 55; p.pose = 'jump'; return;
+  }
   if (p.ride === b) return;
   if (p.invuln > 0) { p.x += Math.sign(p.x + p.w / 2 - b.x - b.w / 2 || 1) * 2.5; return; }
   const stomp = p.vy > 0.3 && p.prevBottom <= b.y + 10;
@@ -1399,11 +1464,11 @@ export function snapCam(g) {
 function updateCam(g) {
   const p = g.p, m = g.map, cam = g.cam;
   if (p.state === 'dead') return;
-  const rail = p.state === 'cart';
-  const lookT = rail ? 110 : p.state === 'blast' ? Math.sign(p.vx) * 70 : p.face * (Math.abs(p.vx) > 2 ? 56 : 36);
+  const rail = g.def.rail;
+  const lookT = rail ? 100 : (p.linked || p.cannon?.speed) ? (g.def.order === 'y' ? 0 : 76) : p.state === 'blast' ? Math.sign(p.vx) * 70 : p.face * (Math.abs(p.vx) > 2 ? 56 : 36);
   cam.look += (lookT - cam.look) * (rail ? 0.1 : 0.035);
   const tx = clamp(p.x + p.w / 2 - W / 2 + cam.look, 0, Math.max(0, m.wpx - W));
-  cam.x += (tx - cam.x) * (rail ? 0.5 : 0.2);
+  cam.x += (tx - cam.x) * (rail ? 0.4 : p.linked ? 0.3 : 0.2);
   if (Math.abs(tx - cam.x) > 140) cam.x = tx - Math.sign(tx - cam.x) * 140;
   // vertical: settle when grounded, chase when leaving the comfort band
   const by = p.y + p.h;

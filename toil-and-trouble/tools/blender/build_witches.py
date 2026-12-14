@@ -8,7 +8,7 @@ Each witch is a small rigid-part puppet: every mesh is modelled in "rest space" 
 feet centre at the origin, facing +X, Z up) and hangs off a joint. A pose is a dict of joint angles; apply()
 turns it into joint matrices (pelvis, torso, head, hat, arms, legs with 2-bone IK for planted feet) and writes
 each part's matrix_world. Tubes (hat crowns, braid) are re-swept per frame so hats can bend and trail.
-Writes art/mags.png/json and art/pip.png/json through spritelib.Sheet.
+Writes art/mags.webp/json and art/pip.webp/json through spritelib.Sheet.
 """
 import sys, os, math, time, random
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -222,8 +222,8 @@ MAGS = dict(
     sh=(0.5, 6.5, 15.4), La=3.8, Lf=3.4, armR=(1.6, 1.3), handR=1.6,
     head=(0.8, 0, 20.9), headR=(4.9, 4.7, 5.0), neck=(0.3, 0, 17.2), headYaw=-18,
     hatBase=(0.3, 0, 23.9), stride=1.0, seat=-1.8, ballC=10.0, bodyC=12.0,
-    col=dict(skin='#9ec777', skin2='#7aa85a', hair='#e3642c', dress='#6b3fa3', apron='#cdb68c', patch='#a8553e',
-             patch2='#6f86b8', band='#eba53e', hat='#40306a', hatpatch='#6a9a3e', sockA='#8a58c0', sockB='#2a1f36',
+    col=dict(skin='#9ec777', skin2='#7aa85a', hair='#e3642c', dress='#7135aa', apron='#e1b884', patch='#a8553e',
+             patch2='#6f86b8', band='#be5028', hat='#38205e', hatpatch='#337b60', sockA='#8a58c0', sockB='#2a1f36',
              boot='#5e3c27', brow='#4a2414', mouth='#3a1220'),
 )
 PIP = dict(
@@ -232,7 +232,7 @@ PIP = dict(
     sh=(0.3, 4.0, 9.4), La=2.3, Lf=2.1, armR=(1.1, 0.92), handR=1.12,
     head=(0.5, 0, 14.4), headR=(4.65, 4.45, 4.65), neck=(0.2, 0, 10.8), headYaw=-18,
     hatBase=(0.0, 0, 17.9), stride=0.75, seat=-0.3, ballC=7.0, bodyC=8.0,
-    col=dict(skin='#f3c49d', hair='#f3d46c', bow='#e8608e', dress='#2fa39a', collar='#f2e6c4', band='#d85c80',
+    col=dict(skin='#f3c49d', hair='#f3d46c', bow='#e8608e', dress='#148f90', collar='#f2e6c4', band='#d85c80',
              hat='#2e3c74', sockA='#f3d46c', sockB='#2c1e34', boot='#83402c', brow='#8a5a2a', mouth='#5a1e2a',
              freckle='#c87850', cheek='#f39a8c'),
 )
@@ -261,6 +261,10 @@ class Witch:
         mt['straw'] = straw_mat('straw')
         mt['tie'] = L.mat('tie', '#c0392e', rough=0.3, spec=0.6, coat=0.4)
         mt['under'] = L.mat('under', c.get('collar', '#f2e6c4'), rough=0.72, spec=0.35)
+        mt['gold'] = L.mat('filigree', '#ffbd54', rough=0.31, metal=0.53, coat=0.28)
+        mt['jewel'] = L.mat('moonstone', '#15eec3' if big else '#ff5289', rough=0.18, coat=0.7,
+                            emit=(0.09, 0.82, 0.69, 0.49) if big else (1, 0.2, 0.41, 0.49))
+        mt['plume'] = L.mat('plume', '#068572' if big else '#de2667', rough=0.56)
         self.mt = mt
         self.build_legs(); self.build_arms(); self.build_head(); self.build_hat(); self.build_broom()
         if big: self.build_mags_body()
@@ -295,6 +299,11 @@ class Witch:
                 mb.sphere(a + V(1.5, 0, -h + 0.95), (0.95, 0.95, 0.85))
                 mb.capsule(a + V(0, 0, 0.45), a + V(0.1, 0, -0.4), 1.12, 1.15)
             self.add(mb.obj('boot' + side, self.mt['boot']), 'foot' + side, tag='legs')
+            r = 1.68 if big else 1.12
+            buckle = MB().lathe([(r-0.1, 0.12), (r+0.13, 0.19), (r+0.13, 0.54), (r-0.1, 0.61)], M=T(a), closed=True)
+            buckle.box(a + V(0.35, -r, 0.28), (0.94, 0.37, 0.83), rot=Ry(12))
+            if big: buckle.sphere(a + V(5.18, 0, -h+2.5), 0.39)
+            self.add(buckle.obj('buckle' + side, self.mt['gold']), 'foot' + side, tag='legs')
             self.rest_leg = dict(hz=hz)
 
     def build_arms(self):
@@ -326,6 +335,12 @@ class Witch:
             mb.sphere(hc + V(1.4, 0, -2.3), (2.6, 3.2, 1.9))                 # round chin/cheeks
         self.add(mb.obj('head', self.mt['skin']), 'head')
         self.add(MB().sphere(hc + V(-0.2, 0, -4.0), (1.6, 1.6, 2.0)).obj('neck', self.mt['skin']), 'head')
+
+        # The gold hooks and drops swing with the head, just under the curls.
+        ear = hc + (V(0.15,-5.65,-1.46) if big else V(-0.12,-4.32,-1.15))
+        hook = MB().sphere(ear, 0.43).capsule(ear,ear+V(0,0,-1.1),0.13,0.16)
+        self.add(hook.obj('hook', self.mt['gold']), 'head')
+        self.add(MB().sphere(ear+V(0,0,-1.35), (0.53,0.51,0.68)).obj('pearl', self.mt['jewel']), 'head')
 
         # nose
         if big:
@@ -454,6 +469,35 @@ class Witch:
             band = MB().lathe([(3.55, 0.05), (3.95, 0.1), (3.75, 1.35), (3.3, 1.3)], seg=36, ysc=0.9, M=T(b), closed=True)
         self.add(brim.obj('brim', self.mt['hat']), 'hat')
         self.add(band.obj('band', self.mt['band']), 'hat')
+        # A bound brim, feather and brooch all ride on the hat joint when it pops off.
+        r, z, scale_y, band_r = (8.36, -0.5, 0.92, 5.0) if big else (8.13, -1.48, 0.9, 3.83)
+        trim = MB().lathe([(r-0.28,z), (r,z-0.21), (r+0.18,z), (r,z+0.21)],
+                          seg=56, ysc=scale_y, M=T(b), closed=True)
+        for h, edge in [(0.24, band_r+0.13), (1.72 if big else 1.31, band_r-0.08)]:
+            trim.lathe([(edge-0.2,h), (edge,h-0.14), (edge+0.13,h), (edge,h+0.14)],
+                       seg=48, ysc=scale_y, M=T(b), closed=True)
+        center = b + V(1.6, -band_r*scale_y, 1.26)
+        trim.sphere(center, (1.33, 0.5, 1.42))
+        for dx in (-1, 1):
+            trim.capsule(center + V(dx*0.46, -0.25, 0), center + V(dx*2.32, 0.32, 0.65), 0.56, 0.07)
+        trim.capsule(center + V(0,0,0.4), center + V(0,0.17,2.05), 0.56, 0.03)
+        stones = MB().sphere(center + V(0,-0.4,0), (0.83, 0.48, 0.96), seg=9, rings=6)
+        # Two-tone swept plume, with separate vanes along the quill.
+        plume = MB()
+        for j, length in enumerate([6.8, 4.85]):
+            base = center + V(-1.1,0.35+j*0.13,0.1)
+            axis = V(-0.87-j*0.25, 0.17, 0.96-j*0.31)
+            trim.capsule(base, base+axis*length, 0.20, 0.05)
+            for i in range(9):
+                t = i / 9
+                point = base+axis*(t*length)
+                spread = math.sin((t+0.07)*math.pi)**0.68
+                for side in (-1,1):
+                    tip = point + axis*1.23 + V(side*spread,0,side*spread)
+                    (stones if i % 4 == 1 else plume).capsule(point, tip, 0.45*spread, 0.065, seg=10, rings=6)
+        self.add(trim.obj('piping', self.mt['gold']), 'hat').visible_shadow = False
+        self.add(stones.obj('jewels', self.mt['jewel'], smooth=False), 'hat').visible_shadow = False
+        self.add(plume.obj('feathers', self.mt['plume']), 'hat').visible_shadow = False
         self.crown = Tube('crown', self.mt['hat'], rings=30, sides=28)
         self.add(self.crown.o, 'hat')
         if big:
@@ -521,6 +565,17 @@ class Witch:
         mb = MB()
         for i in range(3): mb.box((8.05 - i * 0.12, -1.7 - 0.95 + i * 0.95, 10.15), (0.4, 0.22, 0.45), rot=Rz(-28))
         self.add(mb.obj('stitches', st, smooth=False), 'torso')
+        trim = MB().lathe([(6.1,6.5), (6.45,6.6), (6.46,6.91), (6.1,7.05)], seg=48, ysc=0.9, closed=True)
+        for i in range(24):
+            a = 2 * math.pi * i / 24
+            trim.sphere((7.01*math.cos(a),6.31*math.sin(a),8.28), (0.23,0.23,0.38))
+        flask = V(-4.8,-5.68,10.66)
+        trim.capsule(flask+V(0,0,0.66), flask+V(0,0,2.17), 0.64, 0.55)
+        trim.sphere(flask+V(0,0,1.75), (0.86,0.86,0.30))
+        trim.capsule(flask+V(0,0,1.82), V(-3.8,-5.28,13.5), 0.16, 0.21)
+        self.add(trim.obj('girdle', self.mt['gold']), 'torso')
+        self.add(MB().sphere(flask, (1.27,1.23,1.43)).obj('potion', self.mt['jewel']), 'torso')
+        self.add(MB().sphere(flask+V(0,0,2.31), (0.52,0.52,0.45)).obj('cork', self.mt['wood']), 'torso')
         # apron waist tie + rope belt
         self.add(MB().lathe([(7.05, 13.0), (7.25, 13.4), (6.9, 13.85), (6.7, 13.45)], seg=40, ysc=0.9, closed=True).obj('belt', apron), 'torso')
 
@@ -532,6 +587,12 @@ class Witch:
         mb = MB().lathe([(1.6, 11.5), (3.3, 11.0), (4.15, 10.0), (3.9, 9.6), (2.4, 10.3), (1.4, 10.7)], seg=36, ysc=0.84, closed=True)
         mb.sphere((3.4, -0.6, 9.2), 0.55).sphere((3.5, 0.6, 9.2), 0.55)   # clasp buttons
         self.add(mb.obj('collar', col), 'torso')
+        clasp = MB().sphere((2.52,-2.97,9.86), (0.92,0.55,0.87))
+        for i in range(20):
+            a = 2 * math.pi * i / 20
+            clasp.sphere((4.79*math.cos(a),4.04*math.sin(a),5.8), (0.18,0.18,0.34))
+        self.add(clasp.obj('buttons', self.mt['gold']), 'torso')
+        self.add(MB().sphere((2.62,-3.32,9.89), 0.54).obj('ruby', self.mt['jewel']), 'torso')
         # cloak hem trim
         self.add(MB().lathe([(4.2, 3.95), (4.75, 4.3), (4.7, 4.9), (4.1, 4.5)], seg=36, ysc=0.84, closed=True).obj('trim', col), 'torso')
 
@@ -547,6 +608,21 @@ class Witch:
         self.add(mb.obj('bristles', self.mt['straw']), 'broom', tag='broom')
         mb = MB().lathe([(0.95 * k, 0), (1.25 * k, 0.15), (1.25 * k, 1.0 * k), (0.95 * k, 1.15 * k)], seg=20, M=T(-9.7 * k, 0, z) @ Ry(-90), closed=True)
         self.add(mb.obj('tie', self.mt['tie']), 'broom', tag='broom')
+        # Wild willow tips break up the round bundle silhouette.
+        reeds, brass = MB(), MB()
+        for i in range(24):
+            a = math.pi * i / 12
+            out = V(0,math.cos(a),math.sin(a)) * k
+            start = V(-11.4*k,0,z) + out*1.5
+            mid = V(-15.1*k,0,z) + out*3.0
+            tip = V(-(17.2+1.35*math.sin(i*9))*k,0,z+0.4) + out*(3.3+0.65*math.cos(i*13))
+            reeds.capsule(start,mid,0.2,0.25,seg=8,rings=6).capsule(mid,tip,0.25,0.055,seg=8,rings=6)
+        for x, radius in [(-11.67,2.12*k),(-10.82,1.48*k),(-9.84,1.34*k),(10.6,1.05),(12.1,1.16)]:
+            brass.lathe([(radius-0.32,0), (radius,0.09), (radius,0.44), (radius-0.32,0.53)],
+                        M=T(x*k,0,z+(0.51 if x > 0 else 0)) @ Ry(-90), closed=True)
+        self.add(reeds.obj('twigs', L.mat('willow', '#edaa48', rough=0.71)), 'broom', tag='broom')
+        self.add(brass.obj('bindings', self.mt['gold']), 'broom', tag='broom')
+        self.add(MB().sphere((12.95*k,0,z+0.6),1.08,seg=10,rings=6).obj('finial',self.mt['jewel']), 'broom', tag='broom')
 
     # -- posing
     def apply(self, p):
@@ -871,7 +947,15 @@ def build(C):
         sc.render.resolution_x = sc.render.resolution_y = 560
         sc.render.filepath = os.path.join(PREV, C['name'] + '_beauty.png')
         bpy.ops.render.render(write_still=True)
-    if not ONLY: sheet.save()
+    if not ONLY:
+        sheet.save()
+        # Close-ups on the title screen are drawn almost twice as large.
+        closeup = L.Sheet(C['name'] + '_title', 56, 56, 28, 50, scale=8)
+        n = dict(ANIMS)['ride']
+        for i in range(n):
+            w.apply(pose(C, 'ride', i, n))
+            closeup.add('ride')
+        closeup.save()
     else:
         sheet.save = None
         # assemble for preview only (do not overwrite the real sheet with a partial one)

@@ -3,7 +3,7 @@ import { W, H } from './world.js';
 import { Painter, ramp, hex, css, drawText, textWidth, fbm, hash2, vnoise, BAYER4 } from './pix.js';
 import * as S from './sprites.js';
 import * as S_ from './sprites.js';
-import { spr } from './render.js';
+import { spr, titleBackdrop, glint } from './render.js';
 import { label } from './input.js';
 
 const R = (h, n = 6) => ramp(h, n);
@@ -37,54 +37,116 @@ function paintTitleBg() {
   return P.toCanvas();
 }
 
-export function drawTitle(ctx, t, opts = {}) {
-  if (!titleBg) titleBg = paintTitleBg();
-  ctx.drawImage(titleBg, 0, 0);
-  // twinkles
-  for (let i = 0; i < 12; i++) { if (((t * 3 + i * 7) | 0) % 9 === 0) { ctx.fillStyle = '#fff6d0'; ctx.fillRect(Math.floor(hash2(i, 11) * W), Math.floor(hash2(i, 12) * 100), 1, 1); } }
-  // cauldron + fire
-  const cx = W / 2, cy = 192;
-  for (let i = 0; i < 14; i++) {
-    const h = 6 + ((i * 7 + Math.floor(t * 12)) % 7);
-    for (let k = 0; k < h; k++) { ctx.fillStyle = k < 2 ? '#c8301a' : k < h - 3 ? '#ff7a2a' : '#ffd060'; ctx.fillRect(cx - 14 + i * 2, cy - k, 2, 1); }
+// Hand-lettered sign. Each glyph is a closed outline, including its counters.
+// Paint the shadow, bevel, enamel and gold leaf once at the atlas resolution.
+const LETTERS = {
+  T: [38, 'M0 16 L2 -2 Q19 2 36 -2 L38 16 Q32 7 24 7 L25 37 L31 43 Q19 41 7 44 L13 37 L14 7 Q6 7 0 16Z'],
+  O: [35, 'M17 -1 C42 -3 40 42 18 44 C-6 46 -6 1 17 -1Z M16 6 C6 7 11 40 19 37 C29 34 24 5 16 6Z'],
+  I: [22, 'M0 0 Q11 2 22 -1 L16 6 L17 37 L22 43 Q10 41 0 44 L6 37 L6 7Z'],
+  L: [31, 'M0 1 L22 -1 L15 6 L16 36 Q27 35 31 24 L29 44 Q10 41 0 44 L5 37 L5 7Z'],
+  '&': [40, 'M35 43 Q30 43 26 39 C5 55 -10 29 7 20 C-5 1 25 -9 26 7 Q27 14 18 20 L26 29 Q29 24 24 21 L40 17 L34 25 L30 33 Q35 37 40 34 Z M14 16 C27 4 6 0 14 16Z M11 25 Q6 36 15 37 L21 35Z'],
+  R: [34, 'M0 1 C9 2 31 -7 32 11 Q33 21 23 24 C28 28 29 42 36 42 Q23 50 18 34 L14 26 L14 37 L19 42 L0 44 L5 37 L5 7Z M14 6 L14 20 C26 18 25 3 14 6Z'],
+  U: [36, 'M0 -1 L19 1 L14 6 L14 29 C14 40 26 38 25 29 L24 7 L20 1 L36 -1 L32 6 L32 28 C33 49 4 49 4 29 L4 6Z'],
+  B: [34, 'M0 0 C11 2 31 -7 31 10 Q31 16 24 20 C40 24 35 45 17 43 L0 44 L5 37 L5 7Z M14 6 L14 18 C25 18 25 4 14 6Z M14 24 L14 37 C27 39 27 22 14 24Z'],
+  E: [32, 'M0 0 Q12 2 30 -1 L32 14 Q25 5 14 7 L14 18 L26 14 L24 28 L14 24 L14 37 Q26 37 32 26 L30 44 Q15 42 0 44 L5 37 L5 6Z']
+};
+
+function paintSign() {
+  const sign = document.createElement('canvas'); sign.width = W * 4; sign.height = 127 * 4;
+  const ctx = sign.getContext('2d');
+  ctx.scale(4, 4); ctx.lineJoin = 'round';
+  const cx = W / 2;
+  for (const side of [-1, 1]) {
+    ctx.save(); ctx.translate(cx + side*111, 38); ctx.scale(side,1);
+    const scroll = new Path2D('M1 9 C16 -4 41 17 53 1 C65 -17 39 -19 43 -6 Q46 0 49 -6 M20 6 Q34 8 40 19 M30 7 Q34 2 34 -3');
+    ctx.strokeStyle = '#220e2c'; ctx.lineWidth = 3.5; ctx.stroke(scroll);
+    ctx.strokeStyle = '#efac51'; ctx.lineWidth = 1.1; ctx.stroke(scroll);
+    glint(ctx, 18, -9, 6, '#ffdb80');
+    glint(ctx, 29, -17, 2.2, '#fff2d8');
+    glint(ctx, 62, 9, 2.7, '#92fee1');
+    ctx.restore();
   }
-  spr(ctx, S.goalSprite(Math.floor(t * 8)), cx, cy - 2, 24, 38);
-  ctx.globalCompositeOperation = 'lighter';
-  const gr = ctx.createRadialGradient(cx, cy - 10, 2, cx, cy - 10, 70);
-  gr.addColorStop(0, 'rgba(255,140,60,0.35)'); gr.addColorStop(1, 'rgba(255,140,60,0)');
-  ctx.fillStyle = gr; ctx.fillRect(cx - 70, cy - 80, 140, 100);
-  ctx.globalCompositeOperation = 'source-over';
-  // steam
-  for (let i = 0; i < 8; i++) {
-    const k = ((t * 0.4 + i / 8) % 1);
-    const x = cx - 10 + Math.sin(i * 2 + t) * 8 + i * 2.5, y = cy - 28 - k * 60;
-    ctx.fillStyle = `rgba(200,240,190,${0.35 * (1 - k)})`;
-    const r = 2 + k * 6; ctx.fillRect(Math.round(x - r / 2), Math.round(y - r / 2), Math.round(r), Math.round(r));
+  const gold = ['#fffac8','#ffe276','#ffbc33','#fa6e22','#ab3828'];
+  const mint = ['#faffcc','#c1f77e','#68e997','#1db7a4','#0a506e'];
+  const rose = ['#fff2ff','#ffb8ea','#fa6eb7','#b838a6','#6c277c'];
+  function line(word, top, size, palette) {
+    const glyphs = [...word].map(ch => LETTERS[ch]);
+    let x = -glyphs.reduce((a,[w]) => a + w + 4, -4) / 2;
+    const letters = glyphs.map(([w,d],i) => {
+      const center = (x + w/2) * size;
+      const y = top + center*center*0.00046 + (i%2 ? 0.55 : 0);
+      const shape = new Path2D(d);
+      const matrix = new DOMMatrix().translate(cx + center, y).rotate(center * 0.045).scale(size,1).translate(-w/2,0);
+      const path = new Path2D(); path.addPath(shape, matrix);
+      x += w+4;
+      return {path, y, colors: word[i] === '&' ? rose : palette};
+    });
+    for (const [dy,width,ink] of [[4,7,'#150921'], [0,7,'#150921'], [2.6,5,'#652249'], [0,4,'#3d1937']]) {
+      ctx.save(); ctx.translate(0,dy);
+      ctx.lineWidth = width; ctx.fillStyle = ctx.strokeStyle = ink;
+      for (const {path} of letters) { ctx.stroke(path); ctx.fill(path, 'evenodd'); }
+      ctx.restore();
+    }
+    for (const {path,y,colors} of letters) {
+      const grad = ctx.createLinearGradient(0,y,0,y+44);
+      colors.forEach((c,i) => grad.addColorStop([0,0.24,0.53,0.89,1][i],c));
+      ctx.save(); ctx.translate(0,1.85);
+      ctx.strokeStyle = ctx.fillStyle = colors[4]; ctx.lineWidth = 1.4;
+      ctx.stroke(path); ctx.fill(path,'evenodd'); ctx.restore();
+      ctx.strokeStyle = colors[0]; ctx.lineWidth = 1.25; ctx.stroke(path);
+      ctx.fillStyle = grad; ctx.fill(path,'evenodd');
+      ctx.save(); ctx.clip(path,'evenodd');
+      ctx.strokeStyle = '#fffad147'; ctx.lineWidth = 2.8; ctx.stroke(path);
+      ctx.fillStyle = '#fffecc33';
+      ctx.beginPath(); ctx.ellipse(cx,y+5,166,13,0,0,Math.PI*2); ctx.fill();
+      ctx.restore();
+    }
   }
-  // the coven
-  spr(ctx, S.witchSprite('mags', Math.floor(t * 2) % 4 === 0 ? 'victory' : 'idle', Math.floor(t * 3)), cx - 40, cy, 28, 50, 1);
-  spr(ctx, S.witchSprite('pip', Math.floor(t * 2 + 1) % 4 === 0 ? 'victory' : 'idle', Math.floor(t * 3)), cx + 38, cy, 28, 50, -1);
-  // logo
-  const drop = Math.min(1, t / 1.2);
-  const ly = Math.round(-40 + drop * 74 + (drop >= 1 ? Math.sin(t * 2) * 1.5 : 0));
-  logo(ctx, W / 2, ly, t);
-  drawText(ctx, 'A WITCHES AND CAULDRONS PLATFORMER', W / 2, ly + 40, '#d8c8f0', { align: 'center', outline: true });
-  if (t > 1.3 && Math.floor(t * 2) % 2 === 0) drawText(ctx, opts.prompt || 'PRESS START', W / 2, 150, '#fff6c8', { align: 'center', outline: true });
-  if (opts.hint) drawText(ctx, opts.hint, W / 2, 206, '#8a7aa8', { align: 'center', shadow: null });
+  line('TOIL&', 7, 1.18, gold); line('TROUBLE', 59, 1.08, mint);
+  return sign;
 }
-function logo(ctx, x, y, t) {
-  const s = 'TOIL & TROUBLE', scale = 4;
-  const w = textWidth(s, scale);
-  // dripping ooze under letters
-  const x0 = Math.round(x - w / 2);
-  drawText(ctx, s, x, y + 2, '#0c0610', { align: 'center', scale, shadow: null });
-  drawText(ctx, s, x, y, '#8cf05a', { align: 'center', scale, outline: true, grad: ['#e8ff9a', '#8cf05a', '#3a9a3a'] });
-  for (let i = 0; i < 9; i++) {
-    const dx = x0 + Math.floor(hash2(i, 5) * w);
-    const len = 2 + ((Math.floor(t * 3) + i * 3) % 7);
-    ctx.fillStyle = '#3a9a3a'; ctx.fillRect(dx, y + 28, 2, len);
-    ctx.fillStyle = '#8cf05a'; ctx.fillRect(dx, y + 28 + len, 2, 2);
+
+let titleScene, sign;
+export function drawTitle(ctx, t, opts = {}) {
+  titleScene ||= titleBackdrop();
+  const scroll = Math.round(90 + Math.sin(t * 0.16) * 70);
+  if (titleScene) titleScene.drawBack(ctx, scroll, 0, t);
+  else ctx.drawImage(titleBg ||= paintTitleBg(), 0, 0);
+  const cx = W / 2;
+  // Animated cauldron light, with witches circling in opposite phases.
+  const aura = ctx.createRadialGradient(cx, 148, 2, cx, 148, 72);
+  aura.addColorStop(0, 'rgba(127,255,158,.56)'); aura.addColorStop(1, 'rgba(58,230,121,0)');
+  ctx.fillStyle = aura; ctx.fillRect(cx - 72, 76, 144, 130);
+  spr(ctx, S.goalSprite(Math.floor(t * 8)), cx, 174, 24, 38);
+  for (let i = 0; i < 16; i++) {
+    const f = (i / 16 + t * 0.6) % 1;
+    glint(ctx, cx + Math.cos(i + t) * (6 + f * 13), 151 - f * 43, 2.3 - f, i % 2 ? '#e2ff8a' : '#5bfcc1');
   }
+  for (const side of [-1, 1]) {
+    ctx.save();
+    ctx.translate(cx + side * (116 + 13 * Math.sin(t)), 178 + 4 * Math.sin(t * 2) * side);
+    ctx.scale(-side * 1.77, 1.77);
+    const kind = side < 0 ? 'mags' : 'pip', frame = Math.floor(t * 8);
+    const closeup = S.artFrame(kind + '_title', 'ride', frame);
+    spr(ctx, closeup || S.witchSprite(kind, 'ride', frame), 0, 0, 28, 50);
+    ctx.restore();
+  }
+  ctx.drawImage(sign ||= paintSign(), 0, Math.sin(t * 2) * 1.2, W, 127);
+  for (let i = 0; i < 15; i++) {
+    const size = Math.round(Math.max(0, Math.sin(t * 3 + i * 13.7) - 0.65) * 10);
+    if (!size) continue;
+    const x = Math.floor(37 + hash2(i, 7) * 310), y = Math.floor(5 + hash2(i, 3) * 110);
+    glint(ctx, x, y, size*1.45, '#fffed4');
+  }
+  ctx.fillStyle = '#150a20'; ctx.fillRect(0, 199, W, 17);
+  const foil = ctx.createLinearGradient(0,178,0,196);
+  foil.addColorStop(0,'#fff8bd'); foil.addColorStop(0.5,'#f9b64b'); foil.addColorStop(1,'#973939');
+  ctx.beginPath(); ctx.roundRect(cx-59,178,118,17,8.5);
+  ctx.fillStyle = '#351031'; ctx.fill();
+  ctx.lineWidth = 1.2; ctx.strokeStyle = foil; ctx.stroke();
+  for (const side of [-1,1]) glint(ctx, cx+side*52, 186.5, 3.3+Math.cos(t*3)*0.6, '#ffe681');
+  drawText(ctx, 'PRESS ' + label('ok') + ' TO PLAY', cx, 183, '#fff2ac', { align: 'center' });
+  drawText(ctx, opts.hint || '', cx, 204, '#dfc5f6', { align: 'center', shadow: null });
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -217,10 +279,17 @@ export function drawWorlds(ctx, sel, worlds, levels, save, t) {
     const done = wl.filter((l) => save.cleared[l.id]).length;
     const x = 30 + i * 54, y = 92 + (i === sel ? -6 + Math.sin(t * 4) * 1.5 : 0);
     const S = WSTYLE[w.id];
-    ctx.fillStyle = i === sel ? '#fff6c8' : '#2a1c34'; ctx.fillRect(x - 21, y - 21, 42, 42);
-    ctx.fillStyle = open ? S.land : '#3a3044'; ctx.fillRect(x - 19, y - 19, 38, 38);
-    ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(x - 19, y + 9, 38, 10);
-    if (open) icon(ctx, S.icon, x, y - 2, 2);
+    const window = ctx.createLinearGradient(0,y-21,0,y+21);
+    window.addColorStop(0, open ? S.sea : '#241b33');
+    window.addColorStop(1, open ? S.land : '#4c3751');
+    ctx.beginPath(); ctx.roundRect(x-21,y-22,42,42,[19,19,5,5]);
+    ctx.fillStyle = window; ctx.fill();
+    ctx.lineWidth = i === sel ? 1.6 : 0.85;
+    ctx.strokeStyle = i === sel ? '#ffe095' : '#795774'; ctx.stroke();
+    if (i === sel) glint(ctx,x,y-22,4,'#fff4cf');
+    const badge = S_.artFrame('scenery', w.id, 0);
+    if (open && badge) spr(ctx, badge, x, y + 11, 24, 31);
+    else if (open) icon(ctx, S.icon, x, y - 2, 2);
     else drawText(ctx, '?', x, y - 8, '#8a7a9a', { align: 'center', scale: 2 });
     drawText(ctx, `${done}/${wl.length}`, x, y + 24, done === wl.length ? '#8cf05a' : '#b8a8d0', { align: 'center', shadow: null });
     first += wl.length;
@@ -250,6 +319,9 @@ export function drawCard(ctx, L, k) {
 }
 export function drawPause(ctx, sel, items) {
   ctx.fillStyle = 'rgba(8,4,14,0.6)'; ctx.fillRect(0, 0, W, H);
+  drawText(ctx, 'MAGS   HOLD ' + label('jump') + ' TO GLIDE', W / 2, 158, '#b1ffca', { align: 'center', outline: true });
+  drawText(ctx, 'GOLD FORK   HOLD ' + label('jump') + ' FOR THE HIGH ROUTE', W / 2, 171, '#ffe48c', { align: 'center', outline: true });
+  drawText(ctx, 'HOLD ' + label('act') + ' IN CAULDRONS TO BOOST', W / 2, 184, '#bfdfff', { align: 'center', outline: true });
   const h = 22 + items.length * 14;
   const y0 = Math.round(H / 2 - h / 2);
   ctx.fillStyle = 'rgba(18,8,24,0.92)'; ctx.fillRect(W / 2 - 70, y0, 140, h);

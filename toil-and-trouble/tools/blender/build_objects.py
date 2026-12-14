@@ -4,7 +4,7 @@ Run headless (all sheets, or name some):
     "C:/Program Files/Blender Foundation/Blender 5.1/blender.exe" --background --factory-startup \
         --python tools/blender/build_objects.py -- [pots cannon check goal rack cart cards deck broom] [--prev DIR]
 
-Writes art/<sheet>.png + .json through spritelib.Sheet. Everything is modelled in game pixels (1 px = spritelib.PX m)
+Writes art/<sheet>.webp + .json through spritelib.Sheet. Everything is modelled in game pixels (1 px = spritelib.PX m)
 and converted by the helpers below. Objects that stand on the ground are tilted toward the camera (so you can see
 into the pots) and then re-grounded so their lowest point sits on the origin line.
 """
@@ -517,6 +517,25 @@ def star_rune_canvas():
     return c
 
 
+def compass(parent, metal, radius, z, size):
+    """Raised enamel compass. Its long point follows the launch direction."""
+    jewel = potion_mat('sea_glass', '#34efc7', strength=1.4)
+    enamel = mat('enamel', '#083248', rough=0.24, coat=0.7)
+    mount = empty('crest', (0, -radius, z), parent)
+    mount.scale = (size, size, size)
+    sph('enamel', enamel, (0, 0, 0), 1, mount, scale=(1,0.22,1), seg=36)
+    torus('bezel', metal, (0,-0.04,0), 0.94, 0.093, rot=(math.pi/2,0,0), parent=mount)
+    for i in range(8):
+        a = i * math.pi / 4
+        x, h = math.sin(a), math.cos(a)
+        r = 1.18 if i == 0 else 0.75 if i % 2 == 0 else 0.54
+        tube('ray', [(0,-0.21,0),(x*0.33,-0.23,h*0.33),(x*r,-0.24,h*r)], [0.16,0.13,0.012],
+             [metal if i%2 else jewel], parent=mount, seg=6)
+        sph('pin', metal, (0.81*math.sin(a+0.39),-0.15,0.81*math.cos(a+0.39)), 0.056, mount, seg=8, rings=5)
+    torus('setting', metal, (0,-0.29,0), 0.295, 0.065, rot=(math.pi/2,0,0), parent=mount)
+    sph('stone', jewel, (0,-0.3,0), 0.24, mount, seg=10, rings=6)
+
+
 def build_cannon():
     sheet = L.Sheet('cannon', 36, 36, 18, 18)
     for kind in ('cannon', 'bonus'):
@@ -534,6 +553,7 @@ def build_cannon():
         body_o = empty('body', (0, 0, -8.2), piv)
         prof, inner = cauldron_profile(R=7.8, zc=8.6, rz=8.6, neck_r=5.9, neck_z=15.4, lip=0.95, wall=0.6)
         lathe('pot', prof, [body, dark], inner_from=inner, parent=body_o)
+        if kind == 'cannon': compass(body_o, band, 7.8, 8.6, 2.7)
         sph('plug', dark, (0, 0, 9.0), 5.6, body_o)   # keeps the mouth properly black
         for z in (5.0, 12.2):
             sn = (z - 8.6) / 8.6
@@ -653,6 +673,13 @@ def build_goal():
     gold = gold_mat('#f0c048')
     prof, inner = cauldron_profile(R=16.0, zc=12.0, rz=10.5, neck_r=12.2, neck_z=20.0, lip=1.4, wall=0.8)
     lathe('body', prof, [body, inner_mat('inner', '#1a1c2a')], inner_from=inner, parent=root, seg=64)
+    torus('sash', gold, (0, 0, 5.4), 12.6, 0.36, parent=root)
+    for side in (-1, 1):
+        for i in range(5):
+            a = side*(0.52 + 0.22 * i)
+            h = 11.4 + 2.5*math.cos(i*math.pi/2)
+            r = 16.1 * math.sqrt(1 - ((h-12)/10.5)**2)
+            sph('constellation', gold, (r*math.sin(a), -r*math.cos(a), h), 0.61, root, scale=(1,1,1.62))
     torus('gband', gold, (0, 0, 19.2), 12.35, 0.6, parent=root)
     for k, a in enumerate((-150, -30, 90)):
         a = math.radians(a)

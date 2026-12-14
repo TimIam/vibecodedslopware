@@ -44,7 +44,7 @@ const arms = new Arms(scene, plaid);
 
 // Settings, remembered per browser.
 const SETTINGS_KEY = 'fellswoop.settings.v1';
-const settings = { sens: 1, music: 0.5, sfx: 1, view: 'first', full: true, grip: 'R' };
+const settings = { sens: 1, music: 0.5, sfx: 1, view: 'first', full: false, drag: true, grip: 'R' };
 try { Object.assign(settings, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); } catch { /* private mode */ }
 const saveSettings = () => { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch { /* ignore */ } };
 
@@ -194,26 +194,72 @@ function newClearing(seed) {
 
 // Input -------------------------------------------------------------------------
 addEventListener('keydown', e => {
+  if (e.target.matches('input') || (G.mode !== 'play' && e.code === 'Space')) return;
   keys[e.code] = true;
   if (e.code === 'KeyM') $('mute').textContent = sfx.toggleMute() ? 'sound off' : '';
   if ((e.code === 'KeyT' || e.code === 'KeyV') && G.mode === 'play') { setView(VIEWS[(VIEWS.indexOf(settings.view) + 1) % VIEWS.length]); popup(VIEW_NAMES[settings.view], 'meh'); }
   if (e.code === 'BracketLeft') nudgeSens(1 / 1.15);
   if (e.code === 'BracketRight') nudgeSens(1.15);
-  if (e.code === 'Escape' && input.soft && G.mode === 'play') setMode('paused');
+  if (e.code === 'Escape' && (input.soft || settings.drag) && G.mode === 'play') setMode('paused');
   if (e.code === 'KeyX' && G.mode === 'play') swapGrip();
-  if (e.code === 'Tab') { e.preventDefault(); if (G.mode === 'play' && !player.dead) cycleTarget(e.shiftKey ? -1 : 1); }
+  if (e.code === 'Tab' && G.mode === 'play') { e.preventDefault(); if (G.mode === 'play' && !player.dead) cycleTarget(e.shiftKey ? -1 : 1); }
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; input.lmb = false; });
+
+let dragPointer=null,releaseIn=0,assist=0;
+function endDrag(e) {
+ if(e.pointerId!==dragPointer)return;
+ dragPointer=null;releaseIn=.12;
+}
+canvas.addEventListener('pointerdown',e=>{
+ if(!settings.drag || e.button!==0 || !e.isPrimary || G.mode!=='play')return;
+ e.preventDefault();
+ canvas.setPointerCapture(e.pointerId);
+ dragPointer=e.pointerId;input.lmb=true; releaseIn=0;
+ if(axe.mode==='free')tryPickup();
+ aimDrag(e);
+});
+function aimDrag(e){
+ const r=canvas.getBoundingClientRect();
+ const scale=Math.min(r.width*.32,r.height*.62)/Math.sqrt(input.sens);
+ const y=(r.top+r.height*.5-e.clientY)/scale;
+ // A forgiving central lane without losing diagonal or overhead movement.
+ limitSwing((e.clientX-r.left-r.width*.5)/scale,.035+y*(.35+.6*smooth(.12,.65,Math.abs(y))),1,cursor);
+}
+canvas.addEventListener('pointermove',e=>{if(e.pointerId===dragPointer)aimDrag(e)});
+for(const k of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(k,endDrag);
+function guided(h){
+ if(G.mode!=='play'||player.dead)return;
+ if(settings.drag&&dragPointer===null&&releaseIn<=0&&axe.mode==='stuck'&&axe.stuck.t>.16&&!keys.Space)axe.release(1.2,true);
+ if(keys.Space&&axe.mode!=='free'&&dragPointer===null){
+   const u=assist%1.16;
+   if(axe.mode==='stuck'&&axe.stuck.t>.16)axe.release(1.6,true);
+   const drive=smooth(.27,.425,u)-smooth(.71,.98,u);
+   input.lmb=u>.24&&u<.67;
+   cursor.x=hand()*(1.18-1.98*drive);cursor.y=.12-.16*drive;
+   assist+=h;
+ }else if(assist>0||releaseIn>0){
+   if(assist>0){assist=0;releaseIn=.08}
+   releaseIn-=h;
+   if(releaseIn<=0&&dragPointer===null){
+     input.lmb=false;
+     if(axe.mode==='stuck')axe.release(1.2,true);
+     cursor.x=Math.sign(cursor.x||hand())*.74;cursor.y=.08;
+   }
+ }
+}
 canvas.addEventListener('mousedown', e => {
+  if(settings.drag)return;
   if (e.button !== 0) return;
   input.lmb = true;
   if (G.mode === 'play' && !input.locked) lock();
   if (G.mode === 'play' && axe.mode === 'free' && !player.dead) tryPickup();
 });
-addEventListener('mouseup', e => { if (e.button === 0) input.lmb = false; });
+addEventListener('mouseup', e => { if (!settings.drag && e.button === 0) input.lmb = false; });
 addEventListener('mousemove', e => {
+  if(settings.drag)return;
   if (G.mode !== 'play' || player.dead) return;
   if (input.locked) {
     // Chrome on Windows sometimes reports one huge jump under pointer lock, worst with high-DPI,
@@ -257,6 +303,7 @@ function setView(v) { settings.view = v; saveSettings(); syncSettingsUi(); }
 
 // Settings panel: lives in the title card and moves into the pause card.
 function syncSettingsUi() {
+  for(const b of document.querySelectorAll('[data-drag]'))b.classList.toggle('on',(b.dataset.drag==='1')===settings.drag);
   $('setSens').value = Math.round(settings.sens * 100); $('setSensV').textContent = `${Math.round(settings.sens * 100)}%`;
   $('setMusic').value = Math.round(settings.music * 100); $('setMusicV').textContent = `${Math.round(settings.music * 100)}%`;
   $('setSfx').value = Math.round(settings.sfx * 100); $('setSfxV').textContent = `${Math.round(settings.sfx * 100)}%`;
@@ -273,6 +320,7 @@ for (const b of document.querySelectorAll('[data-full]')) b.onclick = () => {
   settings.full = b.dataset.full === '1'; saveSettings(); syncSettingsUi();
   if (!settings.full && document.fullscreenElement) document.exitFullscreen().catch(() => {});
 };
+for(const b of document.querySelectorAll('[data-drag]'))b.onclick=()=>{settings.drag=b.dataset.drag==='1';saveSettings();syncSettingsUi()};
 sfx.sfxVol = settings.sfx; sfx.musicVol = settings.music;
 syncSettingsUi();
 
@@ -287,7 +335,7 @@ function grab() {
 // nowhere to escape to, onto another monitor or out of the window.
 function lock() {
   input.lockAt = performance.now(); input.mAvg = 0;
-  grab();
+  if(!settings.drag) grab();else input.soft=true;
   if (settings.full && !document.fullscreenElement && document.documentElement.requestFullscreen) {
     document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
   }
@@ -295,7 +343,7 @@ function lock() {
 }
 document.addEventListener('fullscreenchange', () => {
   // Some browsers drop the mouse while the screen changes size: take it back.
-  if (document.fullscreenElement && G.mode === 'play' && !input.locked) grab();
+  if (!settings.drag && document.fullscreenElement && G.mode === 'play' && !input.locked) grab();
 });
 document.addEventListener('pointerlockchange', () => {
   input.locked = document.pointerLockElement === canvas;
@@ -309,10 +357,11 @@ document.addEventListener('pointerlockchange', () => {
 
 function setMode(m) {
   G.mode = m;
+  if(m!=='play'){dragPointer=null;assist=releaseIn=0;input.lmb=false;for(const k in keys)keys[k]=false}
   $('title').hidden = m !== 'title'; $('paused').hidden = m !== 'paused'; $('over').hidden = m !== 'over';
   document.body.classList.toggle('playing', m === 'play');
   if (m === 'paused') $('pauseCard').insertBefore($('settings'), $('resume'));
-  if (m === 'title') $('titleCard').insertBefore($('settings'), $('start'));
+  if (m === 'title') $('titleCard').append($('settings'));
 }
 const startAudio = () => { sfx.init(); sfx.startMusic(); };
 $('start').onclick = () => { startAudio(); setMode('play'); lock(); };
@@ -474,6 +523,7 @@ function movePlayer(h) {
 }
 
 function physicsStep(h) {
+  guided(h);
   const a = 1 - Math.exp(-h / 0.016);
   cursor.sx += (cursor.x - cursor.sx) * a; cursor.sy += (cursor.y - cursor.sy) * a;
   movePlayer(h);
@@ -852,6 +902,7 @@ function updateHud(dt) {
   const soft = G.mode === 'play' && !input.locked && !player.dead;
   document.body.classList.toggle('soft', soft); $('softnote').hidden = !soft;
 
+  $('softnote').textContent=settings.drag?'Drag through the trunk · Release to pull free · Space to assist':'Move to aim · Click to capture mouse';
   hudT -= dt; if (hudT > 0) return; hudT = 0.08;
   $('felled').textContent = `${G.felled}/${G.trees.length}`;
   $('time').textContent = fmtTime(G.t);

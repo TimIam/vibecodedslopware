@@ -5,6 +5,7 @@
 // round the boss, will-o'-the-wisps, mist, the Suicide Steers, the Minotaur, the blasts and their flooding craters.
 // docs/level-fen.md is the manual.
 
+import { style } from '../style3d.js';
 import * as THREE from 'three';
 import { hash } from '/the-endgame-is-me/js/art.js';
 
@@ -383,23 +384,42 @@ function minoSync(c, g, api, dt, t) {
 
 // ------------------------------------------------------------------------------------------------ the module
 
-const LAND = ['#232c1a', '#33421f', '#465a28', '#5f7634'];       // peat-dark moss up to pale sedge
-const WATER = ['#0c2831', '#143c47', '#1f5560', '#33777c'];      // deep to shallow
+const LAND = {
+  storybook: ['#232c1a', '#33421f', '#465a28', '#5f7634'],
+  moonrise: ['#13122a', '#262644', '#37455c', '#667c6d'],
+  ashen: ['#211926', '#41283a', '#653142', '#935748'],
+  sugar: ['#464179', '#555591', '#6974a6', '#8b98bd'],
+  storm: ['#142b37', '#1e4241', '#225847', '#468254'],
+  choir: ['#19151d', '#242522', '#40412d', '#545539'],
+  dust: ['#241f19', '#30322a', '#4c4c31', '#62623e'],
+};       // peat-dark moss up to pale sedge
+const WATER = {
+  storybook: ['#0c2831', '#143c47', '#1f5560', '#33777c'],
+  moonrise: ['#091635', '#112952', '#125769', '#278f86'],
+  ashen: ['#140f21', '#351d38', '#7b2230', '#c04729'],
+  sugar: ['#27225f', '#483179', '#7161b8', '#3fbfce'],
+  storm: ['#0e2341', '#163969', '#1d7089', '#4c9f9f'],
+  choir: ['#142014', '#223718', '#365816', '#5f7b31'],
+  dust: ['#152714', '#3c561e', '#658c25', '#add733'],
+};      // deep to shallow
 const N_WISP = 40;
 
 export default {
   id: 'fen',
   assets: ['env_fen.glb', 'critter_fen_steer.glb', 'critter_fen_mino.glb'],
-  palette: {
+  get palette() { return style === 'sugar' ? {
+    background:'#312456', fog:'#543d83', sky:['#212555','#653d95','#ff8fbc'], hills:false, clouds:false, cloudShadows:0,
+    hemi:['#ddd7ff','#9886d1',1.37], sun:['#fadaff',2.1], fill:['#77c1fd',.73], beyond:'#382751',
+  } : {
     // night: a cold moon for a sun, almost no sky; the boss stands in a pool of light, everything else sinks into
     // the dark (the sheet in darkMesh). No hills, no clouds: none could be seen
-    background: DARK, fog: '#060b14', sky: ['#02040a', '#050912', '#0a1320'],
+    background: DARK, fog: style==='dust' ? '#342f14' : style==='choir' ? '#151d0e' : style==='storm' ? '#0c2432' : '#060b14', sky: ['#02040a', '#050912', '#0a1320'],
     hemi: ['#9fc4d6', '#2c3a2a', 1.05], sun: ['#d4e6ff', 1.9], fill: ['#3d7a8a', 0.5],
     beyond: '#0a1210', hills: false, clouds: false, cloudShadows: 0,
     // effects: wet peat and marsh water (fx3d's own fen set is kept for what is left out here)
     dust: ['#3a3426', '#5c5a40', '#8a8c6c'], foot: '#8fa894', clod: '#3a2a1a', crack: ['#1c1a12', '#3a3424'],
     leaves: ['#5a7a3a', '#7a8a4a', '#3d5f2a', '#86a548', '#9aa86a'],
-  },
+  }; },
   // (world3d draws the craters' mud rims from crater_1/2; the pools that seep in are drawn here)
 
   cacheKey(m) { return m.marsh ? `fen|${m.seed}|${fields(m).sum}` : undefined; },
@@ -418,7 +438,7 @@ export default {
       key: 'fen',
       uniforms: {
         uMask: { value: mask }, uSeed: { value: ((m.seed || 0) % 1000) / 37 },
-        uLand: { value: LAND.map(col) }, uWat: { value: WATER.map(col) },
+        uLand: { value: LAND[style].map(col) }, uWat: { value: WATER[style].map(col) },
         uMud: { value: col('#2e2417') }, uPeat: { value: col('#15120c') }, uGlint: { value: col('#a9e6e0') },
       },
       fragmentHead: /* glsl */`uniform sampler2D uMask; uniform float uSeed; uniform vec3 uLand[4]; uniform vec3 uWat[4];
@@ -562,7 +582,11 @@ export default {
   // ---- every frame, under the actors: the dark, the pools in the craters, the wisps, the mist, the wading rings
   under(g, ctx, dt, t) {
     const st = ctx.state, b = g.boss, m = g.map, L = ctx.fx, C = L?.C;
-    if (st.dark) st.dark.material.uniforms.uBoss.value.set(b.x, b.y);
+    if (st.dark) {
+      st.dark.material.uniforms.uBoss.value.set(b.x, b.y);
+      // Shallow sightlines meet the ground far beyond the local pool of moonlight.
+      st.dark.material.uniforms.uK.value = ctx.view?.perspective ? .62 : 1;
+    }
     const cx = g.cam.x + 160, cy = g.cam.y + 90;
     const lit = (x, y) => 1 - darkAt(Math.hypot(x - b.x, y - b.y));
 

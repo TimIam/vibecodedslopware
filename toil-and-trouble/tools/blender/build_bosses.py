@@ -11,7 +11,7 @@ wind up and frame 3 is the strike/release.
 Run headless (all bosses, or name some):
     "C:/Program Files/Blender Foundation/Blender 5.1/blender.exe" --background --factory-startup \
         --python build_bosses.py -- [gourd kaboom goldgrip egg cupid gobble sleigh]
-Writes art/boss_<name>.png + .json, and previews (dark | bright background, 2x, plus a 4x zoom of key frames)
+Writes art/boss_<name>.webp + .json, and previews (dark | bright background, 2x, plus a 4x zoom of key frames)
 into PREVIEW_DIR (env TT_PREVIEW_DIR overrides).
 """
 import bpy, sys, os, math, time, json
@@ -292,6 +292,15 @@ def make_gourd():
         v[:, 2] -= 2.8 * saw * np.clip(1 - (v[:, 2] - z0) / 4.0, 0, 1)
         return v
     deform(coat, tatter); BASE[coat.name] = np.array([vv.co[:] for vv in coat.data.vertices])
+    # A twisted chain and a carved amber cabochon on the scarecrow's coat.
+    gold = metal('gf_brass', '#e19a38', 0.32)
+    for j, a in enumerate(np.linspace(-1.15, 1.15, 19)):
+        height = 9.3 + 5 * a * a
+        _, rx, ry, cx = cp((height - z0) / (Hc - z0))
+        x, y = cx + (rx + 0.4) * math.sin(a), -(ry + 0.4) * math.cos(a)
+        ell('gf_link', gold, (0.69, 0.5, 0.52 if j % 2 else 0.72), loc=(x, y, height), parent=torso)
+    for material, radius, offset in [(gold, 1.95, -7.7), (C['iron'], 1.58, -8.1), (C['glow'], 1.04, -8.6)]:
+        ell('gf_pendant', material, (radius, 0.58, radius * 1.17), loc=(0, offset, 7.45), parent=torso)
     patch = robe_strip('gf_patch', C['patch'], cp, -78, -52, 0.3, 0.46, 0.18, torso, nu=4, na=3)
     P['coat'] = [coat, patch]; P['coat_z'] = (z0, Hc)
     zb, rxb, ryb, cxb = cp((0 - z0) / (Hc - z0))

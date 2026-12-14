@@ -52,7 +52,7 @@ window.SLOPWARE = {
     }
    ]
   },
-  "late-stage-capitalism": {
+  "blue": {
    "visits": 0,
    "prompts": null,
    "tokens": null,
@@ -60,8 +60,13 @@ window.SLOPWARE = {
    "versions": [
     {
      "n": 1,
-     "date": "2026-12-12T14:50:29-07:00",
-     "note": "Add Late Stage Capitalism, a thirty-day worker survival simulator"
+     "date": "2026-12-12T08:24:44-07:00",
+     "note": "Call pitches and catches from behind home plate"
+    },
+    {
+     "n": 2,
+     "date": "2026-12-12T15:12:25-07:00",
+     "note": "Work nine innings with faster pitching, swing misses, foul balls, manual counts and a clean view"
     }
    ]
   },
@@ -105,6 +110,52 @@ window.SLOPWARE = {
      "n": 7,
      "date": "2026-11-20T05:02:24-07:00",
      "note": "Add contact-point grappling, shaped armor impacts and a replayable practice yard"
+    },
+    {
+     "n": 8,
+     "date": "2026-12-11T18:30:26-07:00",
+     "note": "quicker swings, directional impacts, reactive rivals and slow-motion replays"
+    },
+    {
+     "n": 9,
+     "date": "2026-12-12T03:22:36-07:00",
+     "note": "choose armor, catch your footing and steer the roll back to guard"
+    },
+    {
+     "n": 10,
+     "date": "2026-12-12T07:19:24-07:00",
+     "note": "distinguish punctures, slashes and blunt impacts with organ damage, fractures and one-armed combat"
+    }
+   ]
+  },
+  "taiwan-simulator": {
+   "visits": 0,
+   "prompts": null,
+   "tokens": null,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-12T03:10:19-07:00",
+     "note": "manage eight cities through sixteen quarters and face re-election"
+    }
+   ]
+  },
+  "giantfall": {
+   "visits": 0,
+   "prompts": null,
+   "tokens": null,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-11T19:03:31-07:00",
+     "note": "bring down a 1,250-foot sequoia from bare fists to an eight-wheel logging harvester"
+    },
+    {
+     "n": 2,
+     "date": "2026-12-11T20:47:49-07:00",
+     "note": "swing the axe in an arc, alternate punches and time chips and sound to contact"
     }
    ]
   },
@@ -868,6 +919,31 @@ window.SLOPWARE = {
      "n": 15,
      "date": "2026-11-02T16:10:19Z",
      "note": "bear 10% faster"
+    },
+    {
+     "n": 16,
+     "date": "2026-12-11T12:30:47Z",
+     "note": "models made in Blender, a jointed rider, and a lighter frame for phones"
+    },
+    {
+     "n": 17,
+     "date": "2026-12-11T14:49:26Z",
+     "note": "bear and yeti rebuilt from skeletons, with fat, fur and a planted-foot gait"
+    },
+    {
+     "n": 18,
+     "date": "2026-12-11T19:34:20Z",
+     "note": "treetops give, gate poles are hinged, top-down puts you at the foot of the screen, and nobody stays stuck"
+    },
+    {
+     "n": 19,
+     "date": "2026-12-11T20:14:22Z",
+     "note": "an Android app, and the page laid out to run without the site's nav bar"
+    },
+    {
+     "n": 20,
+     "date": "2026-12-11T22:59:54Z",
+     "note": "offer the Android app on the start card"
     }
    ]
   },
@@ -1206,7 +1282,14 @@ window.SLOPWARE = {
      "date": "2026-11-04T09:18:27-07:00",
      "note": "X swaps which hand is on top of the axe",
      "prompts": 1,
-     "tokens": 189175
+     "tokens": 183678
+    },
+    {
+     "n": 10,
+     "date": "2026-12-11T21:00:37-07:00",
+     "note": "swing at a giant sequoia, upgrade from fists to harvesters and try drag controls in the six-pine clearing",
+     "prompts": 0,
+     "tokens": 5497
     }
    ]
   },
@@ -1432,7 +1515,21 @@ window.SLOPWARE = {
      "date": "2026-11-26T16:09:36-07:00",
      "note": "seven holiday worlds, rolling terrain, cauldron rides, controller support",
      "prompts": 2,
-     "tokens": 3312429
+     "tokens": 3306453
+    },
+    {
+     "n": 4,
+     "date": "2026-12-11T20:43:18-07:00",
+     "note": "Mags glides, 147 cauldron chains, new routes, brighter art and a fairer finale",
+     "prompts": 0,
+     "tokens": 5976
+    },
+    {
+     "n": 5,
+     "date": "2026-12-12T03:10:14-07:00",
+     "note": "detailed witch costumes, jeweled cauldrons, holiday scenery and a hand-lettered title",
+     "prompts": 0,
+     "tokens": 0
     }
    ]
   },
@@ -1514,6 +1611,99 @@ window.SLOPWARE = {
      "note": "generals play on a clock, insert or move helmets any time",
      "prompts": 3,
      "tokens": 118146
+    }
+   ]
+  },
+  "pit-crew-2027": {
+   "visits": 0,
+   "prompts": null,
+   "tokens": null,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-11T16:41:10-07:00",
+     "note": "Run the pit box in retro 3D, lift each end on working jacks and replay practice stops at half speed"
+    },
+    {
+     "n": 2,
+     "date": "2026-12-11T17:56:24-07:00",
+     "note": "rig the crew, stage double stops, remaster five themes and redraw all six maps"
+    },
+    {
+     "n": 3,
+     "date": "2026-12-11T18:08:36-07:00",
+     "note": "record the five themes with sampled guitars, bass and drums in 320 kbps stereo"
+    },
+    {
+     "n": 4,
+     "date": "2026-12-11T18:49:16-07:00",
+     "note": "play all five Summer Shutdown games in 3D from the title screen or season"
+    },
+    {
+     "n": 5,
+     "date": "2026-12-11T19:03:28-07:00",
+     "note": "plant crew footsteps, stage tyre collection and stand-down, show three broken wings, wire radio portraits and realign pit roads"
+    },
+    {
+     "n": 6,
+     "date": "2026-12-13T05:32:50-07:00",
+     "note": "watch the full circuit and approaching rain, call tyres early, and celebrate with the team in the trophy room"
+    },
+    {
+     "n": 7,
+     "date": "2026-12-13T06:20:34-07:00",
+     "note": "close and padlock the factory and pit garages"
+    },
+    {
+     "n": 8,
+     "date": "2026-12-13T08:13:23-07:00",
+     "note": "remove the padlock symbol from the garage shutters"
+    },
+    {
+     "n": 9,
+     "date": "2026-12-13T09:16:25-07:00",
+     "note": "slow fly fishing meters, animate the cast and redraw all five fish"
+    },
+    {
+     "n": 10,
+     "date": "2026-12-13T10:24:57-07:00",
+     "note": "open the neon pier arcade, zoom into live cabinets and aim the claw in 3D"
+    },
+    {
+     "n": 11,
+     "date": "2026-12-13T10:44:39-07:00",
+     "note": "restore the two-row arcade, Diet Apricot and character banter on the player side of the claw"
+    },
+    {
+     "n": 12,
+     "date": "2026-12-13T11:04:41-07:00",
+     "note": "explore the 3D lounge, order a drink and play snooker with spin"
+    },
+    {
+     "n": 13,
+     "date": "2026-12-13T11:47:00-07:00",
+     "note": "hike the Lochview trail, photograph wildlife and watch the sunset"
+    },
+    {
+     "n": 14,
+     "date": "2026-12-13T14:26:31-07:00",
+     "note": "mouse aim, stronger breaks and longer rolls in snooker"
+    },
+    {
+     "n": 15,
+     "date": "2026-12-13T16:16:12-07:00",
+     "note": "ride a larger lagoon with new boats, a wraparound sunset and an evasive companion"
+    },
+    {
+     "n": 16,
+     "date": "2026-12-13T16:32:57-07:00",
+     "note": "bank shot previews, precision aim, English and drinks at The Paddock"
+    },
+    {
+     "n": 17,
+     "date": "2026-12-13T16:59:02-07:00",
+     "note": "relax idle crews, widen pit lanes and keep cooldown laps on camera"
     }
    ]
   },
@@ -2371,13 +2561,55 @@ window.SLOPWARE = {
      "note": "a harder Level 7",
      "prompts": 0,
      "tokens": 0
+    },
+    {
+     "n": 39,
+     "date": "2026-12-11T19:33:29-07:00",
+     "note": "choose Classic, Storybook, Moonrise or Ashen Crown in Graphics and switch mid-run",
+     "prompts": 0,
+     "tokens": 0
+    },
+    {
+     "n": 40,
+     "date": "2026-12-11T20:10:20-07:00",
+     "note": "add Sugarbell pony graphics, style the phenotypes and remove armor for Cow Skin",
+     "prompts": 0,
+     "tokens": 0
+    },
+    {
+     "n": 41,
+     "date": "2026-12-12T07:21:06-07:00",
+     "note": "add Stormvale and Iron Choir graphics, bosses, landscapes and custom portraits",
+     "prompts": 0,
+     "tokens": 0
+    },
+    {
+     "n": 42,
+     "date": "2026-12-12T08:02:32-07:00",
+     "note": "add Dustwave and first-person and third-person cameras",
+     "prompts": 0,
+     "tokens": 0
+    },
+    {
+     "n": 43,
+     "date": "2026-12-12T08:27:42-07:00",
+     "note": "switch camera views with T or V",
+     "prompts": 0,
+     "tokens": 0
+    },
+    {
+     "n": 44,
+     "date": "2026-12-12T08:48:08-07:00",
+     "note": "show controls and hop while walking in 3D, with touch and gamepad support",
+     "prompts": 0,
+     "tokens": 0
     }
    ]
   },
   "the-endgame-is-3d": {
    "visits": 0,
    "prompts": 14,
-   "tokens": 31206669,
+   "tokens": 31213019,
    "sharedWith": null,
    "versions": [
     {
@@ -2412,8 +2644,50 @@ window.SLOPWARE = {
      "n": 5,
      "date": "2026-12-08T05:17:17-07:00",
      "note": "the Humanstiary's portraits are the 3D models",
-     "prompts": 5,
-     "tokens": 1202678
+     "prompts": 1,
+     "tokens": 718450
+    },
+    {
+     "n": 6,
+     "date": "2026-12-11T19:33:29-07:00",
+     "note": "choose Classic, Storybook, Moonrise or Ashen Crown in Graphics and switch mid-run",
+     "prompts": 4,
+     "tokens": 490578
+    },
+    {
+     "n": 7,
+     "date": "2026-12-11T20:10:20-07:00",
+     "note": "add Sugarbell pony graphics, style the phenotypes and remove armor for Cow Skin",
+     "prompts": 0,
+     "tokens": 0
+    },
+    {
+     "n": 8,
+     "date": "2026-12-12T07:21:06-07:00",
+     "note": "add Stormvale and Iron Choir graphics, bosses, landscapes and custom portraits",
+     "prompts": 0,
+     "tokens": 0
+    },
+    {
+     "n": 9,
+     "date": "2026-12-12T08:02:32-07:00",
+     "note": "add Dustwave and first-person and third-person cameras",
+     "prompts": 0,
+     "tokens": 0
+    },
+    {
+     "n": 10,
+     "date": "2026-12-12T08:27:42-07:00",
+     "note": "switch camera views with T or V",
+     "prompts": 0,
+     "tokens": 0
+    },
+    {
+     "n": 11,
+     "date": "2026-12-12T08:48:08-07:00",
+     "note": "show controls and hop while walking in 3D, with touch and gamepad support",
+     "prompts": 0,
+     "tokens": 0
     }
    ]
   },

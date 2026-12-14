@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Giantfall · Vibe Coded Slopware</title>
+  <meta name="description" content="Take down a 1,250-foot sequoia. Start with bare fists, hire loggers, and work your way up to a giant forestry harvester.">
+  <link rel="icon" href="mark.svg">
+  <link rel="preload" href="assets/forest.webp" as="image">
+  <link rel="preload" href="assets/arms.webp" as="image">
+  <link rel="stylesheet" href="/site-nav.css">
+  <link rel="stylesheet" href="style.css">
+  <script src="/site-nav.js" defer></script>
+</head>
+<body>
+<nav class="site-topbar" aria-label="Site">
+  <div id="brand"><img src="mark.svg" alt="">GIANT<span>FALL</span></div>
+  <a class="site-home" href="/" aria-label="Back to all games"><i data-icon="back"></i><span>All games</span></a>
+  <div class="spacer"></div>
+  <span id="saved"><i data-icon="saved"></i><span>Saved</span></span>
+  <button id="sound" aria-label="Mute sound" title="Mute sound"><i data-icon="sound"></i></button>
+  <button id="help" aria-label="Field guide and settings" title="Field guide and settings"><i data-icon="settings"></i></button>
+  <button id="full" aria-label="Full screen" title="Full screen"><i data-icon="expand"></i></button>
+  <a class="site-coffee" href="https://buymeacoffee.com/twilliamja0" target="_blank" rel="noopener" aria-label="Support via Buy Me a Coffee"><i data-icon="coffee"></i><span>Support</span></a>
+</nav>
+<main>
+  <section id="forest" aria-label="Cutting site">
+    <div id="world">
+      <div id="plate"></div>
+      <canvas id="notch"></canvas>
+      <canvas id="render"></canvas>
+      <div id="backup" hidden></div>
+      <canvas id="air"></canvas>
+    </div>
+    <div class="shade"></div>
+    <button id="strike" aria-label="Punch tree. Click, hold, or press Space."></button>
+    <div id="status">
+      <div id="species"><em></em><h1>Giant Sequoia</h1><em></em></div>
+      <div class="height"><i data-icon="tree"></i><span id="size">1,250 ft</span><b>•</b><span id="stage">Layer 1 of 9</span></div>
+      <div class="meter"><div id="fill"></div></div>
+      <div class="labels"><strong id="layer">Outer bark</strong><span id="count">0 / 100</span></div>
+    </div>
+    <div id="aim" aria-hidden="true">
+      <svg viewBox="0 0 96 96" fill="none" stroke="currentColor" stroke-width="2.5">
+        <circle cx="48" cy="48" r="34" stroke-dasharray="43.4 10" stroke-dashoffset="-5"/>
+        <circle cx="48" cy="48" r="27" stroke-width="1.2" opacity=".55"/>
+        <path d="M48 4v15m0 58v15M4 48h15m58 0h15" stroke="#ffb457" stroke-width="3.5"/>
+        <circle cx="48" cy="48" r="4" fill="#ffaf42" stroke="none"/>
+      </svg>
+      <div id="hint"><i data-icon="mouse"></i><span>Click or hold to <strong>punch</strong></span></div>
+    </div>
+    <div id="weak" hidden><i data-icon="target"></i><b>×3</b></div>
+    <div id="combo" hidden><strong id="factor"></strong><span>COMBO</span><div><b></b></div></div>
+    <div id="measure" hidden><span></span></div>
+    <button id="view"><i data-icon="view"></i><span>View full tree</span></button>
+    <output id="toast" role="status"></output>
+  </section>
+  <aside aria-label="Logging camp">
+    <header>
+      <div class="balance"><img src="assets/logs.webp" alt=""><div><span>Timber</span><strong id="bank">0</strong></div></div>
+      <div class="income">
+        <div><i data-icon="axe"></i><b id="power">1</b> per hit</div>
+        <div><i data-icon="clock"></i><b id="auto">0</b> per sec</div>
+      </div>
+    </header>
+    <div id="tabs">
+      <button id="equipment" aria-pressed="true"><i data-icon="axe"></i>Equipment</button>
+      <button id="upgrades" aria-pressed="false"><i data-icon="up"></i>Upgrades</button>
+    </div>
+    <div id="list" tabindex="0" aria-label="Equipment and upgrades"></div>
+  </aside>
+</main>
+<dialog id="guide">
+  <button class="close" aria-label="Close" autofocus><i data-icon="x"></i></button>
+  <h2>Field guide</h2>
+  <p>Cut through all nine layers of the sequoia. Press, tap or hold the tree, or use <kbd>Space</kbd>. Keep hitting to build a combo. Strike a golden target for triple timber.</p>
+  <p>Spend timber on the next tool. Upgrades stay with you when you switch tools. Hire loggers to work automatically for up to four hours away. You get the final hit.</p>
+  <p id="record"></p>
+  <label><input type="checkbox" id="motion"> Reduce motion</label>
+  <p id="storage"></p>
+  <button class="minor" id="reset">Restart this tree</button>
+  <button class="major" id="resume">Resume</button>
+</dialog>
+<dialog id="victory">
+  <img src="mark.svg" width="70" alt="">
+  <h2>Timber!</h2>
+  <p id="summary"></p>
+  <button class="major" id="next">Next giant</button>
+  <button class="minor" id="replay">Watch it fall again</button>
+</dialog>
+<script type="module" src="game.js"></script>
+</body>
+</html>

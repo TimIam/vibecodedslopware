@@ -68,6 +68,18 @@ input:focus-visible {
   pointer-events: none;
   background: linear-gradient(0deg, #10191544, transparent 19%, transparent 84%, #10191545);
 }
+.playing .shade::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at center, transparent 47%, #711708ad 84%, #450802 108%);
+  opacity: var(--hurt, 0);
+}
+@media (prefers-reduced-motion: reduce) {
+  .playing .shade::after {
+    display: none;
+  }
+}
 .menu .shade {
   background:
     linear-gradient(90deg, #141d19f7 2%, #17221ded 23%, #17221d99 43%, #151c1814 70%),
@@ -113,6 +125,66 @@ h1 em {
   max-width: 30ch;
   line-height: 1.55;
   margin: 1.65rem 0 1.5rem;
+}
+#kit {
+  margin: 0 0 1.1rem;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+#kit legend {
+  font-size: 0.73rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-weight: 650;
+  color: #d9d1ae;
+  padding: 0;
+  margin-bottom: 0.45rem;
+}
+.kit-options {
+  display: flex;
+  padding: 3px;
+  gap: 2px;
+  border: 1px solid #c3bf9c66;
+  border-radius: 7px;
+  background: #101915d9;
+}
+.kit-options label {
+  flex: 1;
+  position: relative;
+}
+.kit-options input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+.kit-options span {
+  display: block;
+  text-align: center;
+  border-radius: 4px;
+  padding: 0.55rem 0;
+  font-size: 0.87rem;
+  font-weight: 600;
+  color: #eee9da;
+}
+.kit-options label:hover span { background: #ebe0ad1f; }
+.kit-options input:checked + span { background: #d8cba3; color: #26291f; }
+.kit-options input:focus-visible + span { outline: 2px solid white; }
+#kitNote {
+  display: block;
+  font-size: 0.8rem;
+  margin-top: 0.4rem;
+  color: #dedbc9;
+}
+#kit:disabled .kit-options input { cursor: default; }
+@media (max-height: 735px) {
+  .brand-mark { display: none; }
+  .lead { margin: 1rem 0; }
+  h1 { font-size: 4.6rem; }
 }
 .choices,
 #roomForm {
@@ -161,6 +233,7 @@ h1 em {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+#notice:empty { display: none; }
 #notice {
   min-height: 1.4em;
   margin-top: 0.65rem;
@@ -180,7 +253,7 @@ h2 {
   display: flex;
   gap: 7px;
 }
-input {
+#code {
   min-width: 0;
   width: 100%;
   background: #171f1be8;
@@ -265,13 +338,14 @@ progress::-moz-progress-bar {
 .foe progress::-moz-progress-bar {
   background: #de9783;
 }
-#balance {
-  height: 3px;
-  width: 66%;
+#balance, #foeBalance, #stamina {
+  height: 4px;
 }
-#balance::-webkit-progress-value {
-  background: #e8ca89;
-}
+#balance::-webkit-progress-value, #foeBalance::-webkit-progress-value { background: #e8ca89; }
+#balance::-moz-progress-bar, #foeBalance::-moz-progress-bar { background: #e8ca89; }
+#stamina::-webkit-progress-value { background: #8fcddd; }
+#stamina::-moz-progress-bar { background: #8fcddd; }
+#opponentKit { font-weight: 500; color: #ece3c9; }
 #round {
   font-weight: 600;
   text-align: center;
@@ -463,6 +537,10 @@ dd {
   .lead {
     margin: 0.6rem 0;
   }
+  #intro:not(:has(#lobby:not([hidden]))) .lead { display: none; }
+  #kit { margin: 0.65rem 0; }
+  #kit legend { display: none; }
+  .kit-options span { padding: 0.38rem 0; }
   .choices {
     gap: 5px;
   }
@@ -481,6 +559,30 @@ dd {
     bottom: 77px;
   }
 }
+@media (max-height: 410px) {
+  #intro h1 { font-size: 3rem; line-height: 1; }
+  #intro h1 br { display: none; }
+  #intro:has(#lobby:not([hidden])) h1 { display: none; }
+  #lobby h2 { margin: 0.25rem 0; }
+  #kit { margin: 0.45rem 0; }
+}
+.sensitivity {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 1rem 0;
+  color: var(--green);
+}
+.sensitivity input {
+  flex: 1;
+  min-width: 40px;
+  accent-color: var(--green);
+}
+.sensitivity output {
+  min-width: 3.1rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
 .help-actions {
   display: flex;
   align-items: center;
@@ -488,26 +590,236 @@ dd {
   gap: 1rem;
 }
 #yardPanel {
-  position:absolute; top:85px; left:3vw; width:min(285px,92vw); max-height:calc(100% - 157px);
-  overflow:auto; color:var(--ink); background:#17221df2; border:1px solid var(--rule); border-radius:6px;
-  font-size:.83rem; box-shadow:0 4px 16px #10191542;
+  position: absolute;
+  top: 82px;
+  left: 3vw;
+  width: min(292px, 92vw);
+  max-height: calc(100% - 174px);
+  overflow: auto;
+  color: var(--ink);
+  background: linear-gradient(135deg, #222f28f7, #151f1bf7);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  font-size: 0.84rem;
+  box-shadow: 0 6px 24px #10191542;
 }
-#yardPanel summary { cursor:pointer; padding:.5rem .7rem; font-weight:650; }
-#yardClock {float:right;color:var(--green);font-size:.76rem;font-variant-numeric:tabular-nums}
-.bench {padding:0 .7rem .6rem; display:grid; gap:.48rem}
-.bench-kit,.bench-actions {display:flex;gap:.34rem;flex-wrap:wrap}
-.bench-kit label {flex:1;color:var(--dim);font-size:.75rem}
-.bench select,.bench button {font:inherit;color:var(--ink);background:#2a3630;border:1px solid var(--rule);border-radius:4px;padding:.28rem .42rem}
-.bench select {display:block;width:100%;margin-top:.15rem}
-.bench button:disabled {cursor:default;opacity:.42}
-#record {color:#ddedce;border-color:#93af85}
-#yardContact {color:#e5cf9c;min-height:1.3em}
-.bench table {width:100%;border-collapse:collapse;font-size:.75rem;font-variant-numeric:tabular-nums}
-.bench caption {text-align:left;color:var(--dim);margin-bottom:.2rem}
-.bench th,.bench td {text-align:right;padding:.1rem .2rem}
-.bench th:first-child {text-align:left}
-.bench thead {border-bottom:1px solid var(--rule)}
-@media(max-width:650px),(max-height:540px){#yardPanel{top:58px;width:min(255px,82vw);max-height:calc(100% - 145px)}}
+#yardPanel summary {
+  cursor: pointer;
+  padding: 0.7rem 0.9rem;
+  font-weight: 650;
+}
+#yardPanel summary::marker {
+  color: var(--green);
+}
+#yardClock {
+  float: right;
+  color: var(--green);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+.bench {
+  padding: 0 0.9rem 0.8rem;
+  display: grid;
+  gap: 0.65rem;
+}
+.bench-kit,
+.bench-actions,
+.bench-track {
+  display: flex;
+  gap: 0.42rem;
+  flex-wrap: wrap;
+}
+.gore-setting, .injury-drill {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+.injury-drill {
+  justify-content: space-between;
+  font-size: 0.8rem;
+  color: var(--dim);
+}
+.injury-drill select { min-width: 0; max-width: 68%; }
+.gore-setting { margin-top: 0.8rem; cursor: pointer; }
+.gore-setting input { accent-color: #c4dbb3; width: 1rem; height: 1rem; }
+.injuries {
+  font-size: clamp(0.7rem, 1.2vw, 0.84rem);
+  font-weight: 600;
+  line-height: 1.35;
+  color: #ffbaa0;
+  text-shadow: 0 1px 3px #130400, 0 0 6px #100;
+}
+.injuries:empty { display: none; }
+.training #condition { display: none; }
+.bench-kit label {
+  flex: 1;
+  color: var(--dim);
+  font-size: 0.78rem;
+}
+.bench select,
+.bench button {
+  font: inherit;
+  color: var(--ink);
+  background: #303f36;
+  border: 1px solid var(--rule);
+  border-radius: 5px;
+  padding: 0.38rem 0.4rem;
+  cursor: pointer;
+}
+.bench-kit select {
+  display: block;
+  width: 100%;
+  margin-top: 0.2rem;
+}
+.bench-actions button {
+  flex: 1 1 auto;
+}
+.drills {
+  align-items: center;
+  border-top: 1px solid var(--rule);
+  padding-top: 0.6rem;
+}
+.drills span {
+  padding-right: 0.25rem;
+  color: var(--dim);
+}
+.bench button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+.bench button:hover:enabled,
+.bench select:hover:enabled {
+  background: #425044;
+}
+.bench #record {
+  color: #18221a;
+  background: #bed6ac;
+  font-weight: 650;
+}
+.bench #record:hover {
+  background: #d2eac0;
+}
+.bench #record[data-live] {
+  color: #fee6cb;
+  background: #883f33;
+}
+.bench-track {
+  align-items: center;
+  justify-content: space-between;
+  color: var(--dim);
+  font-size: 0.78rem;
+}
+.bench-track select {
+  padding: 0.2rem;
+}
+.bench-track input {
+  accent-color: var(--green);
+  vertical-align: middle;
+}
+#timeline {
+  width: 100%;
+  margin: 0;
+  cursor: ew-resize;
+}
+#yardContact {
+  color: #efd59a;
+  min-height: 1.3em;
+  font-size: 0.8rem;
+}
+.bench table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.77rem;
+  font-variant-numeric: tabular-nums;
+}
+.bench caption {
+  text-align: left;
+  color: var(--dim);
+  margin-bottom: 0.28rem;
+}
+.bench th,
+.bench td {
+  text-align: right;
+  padding: 0.19rem 0.3rem;
+}
+.bench th:first-child {
+  text-align: left;
+}
+.bench thead {
+  border-bottom: 1px solid var(--rule);
+}
+.bench .selected {
+  background: #bacd9930;
+  color: #d3eabc;
+}
+.bench-track label {
+  display: flex;
+  gap: 0.28rem;
+  align-items: center;
+}
+.training #foeBalance,
+.training #opponentKit,
+.training #foeHp,
+.training #myHp {
+  display: none;
+}
+.training #yardPanel {
+  top: 71px;
+}
+@media (max-width: 760px), (max-height: 540px) {
+  .training #yardPanel {
+    top: 54px;
+    width: min(265px, 82vw);
+    max-height: calc(100% - 145px);
+  }
+  #yardPanel summary {
+    padding: 0.42rem 0.6rem;
+  }
+  #yardPanel {
+    z-index: 3;
+  }
+  #yardPanel[open]:not([data-state='recording']) ~ #touch,
+  #yardPanel[data-state='playing'] ~ #touch,
+  #yardPanel[data-state='paused'] ~ #touch,
+  #yardPanel[data-state='done'] ~ #touch {
+    display: none;
+  }
+  #yardPanel[data-state='playing'] .injury-drill,
+  #yardPanel[data-state='recording'] .injury-drill,
+  #yardPanel[data-state='playing'] .drills,
+  #yardPanel[data-state='recording'] .drills,
+  #yardPanel[data-state='recording'] .bench-kit,
+  #yardPanel[data-state='recording'] .bench-actions button:not(#record),
+  #yardPanel[data-state='recording'] #yardContact {
+    display: none;
+  }
+  #yardPanel[data-state='playing'] .bench-kit,
+  #yardPanel[data-state='playing'] #record,
+  #yardPanel[data-state='playing'] #yardResults,
+  #yardPanel[data-state='playing'] #yardHit,
+  #yardPanel[data-state='playing'] #yardStep {
+    display: none;
+  }
+  #yardPanel[data-state='playing'] .bench {
+    gap: 0.2rem;
+  }
+  .training .meters {
+    font-size: 0.74rem;
+  }
+  .touch-buttons button {
+    font-size: 0.8rem;
+    padding: 0.28rem 0.36rem;
+  }
+  #stick {
+    flex-shrink: 0;
+    width: 76px;
+    height: 76px;
+  }
+  .bench {
+    padding: 0 0.6rem 0.55rem;
+    gap: 0.35rem;
+  }
+}
 .help-actions a {
   color: var(--green);
 }
