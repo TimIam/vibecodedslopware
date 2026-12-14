@@ -614,7 +614,7 @@ a.card:hover~.star,.star:hover{transform:translateY(-2px)}
 
   const tip = el("div", "tip"); tip.hidden = true; document.body.append(tip);
   const showTip = (a, v) => {
-    tip.replaceChildren(el("b", "", "v" + v.n + " · " + when(v.date)), el("span", "", v.n === 1 ? "First release" : v.note));
+    tip.replaceChildren(el("b", "", a.textContent + " · " + when(v.date)), el("span", "", v.n === 1 ? "First release" : v.note));
     if (v.prompts != null) tip.append(el("span", "", plural(v.prompts, "prompt") + " · " + tok(v.tokens) + " tokens"));
     tip.hidden = false;
     const r = a.getBoundingClientRect(), t = tip.getBoundingClientRect();
@@ -637,13 +637,13 @@ a.card:hover~.star,.star:hover{transform:translateY(-2px)}
     else if (app.sharedWith) bits.push("prompts counted with " + nameOf(app.sharedWith));
     bits.push(plural(app.visits, "visit"));
     card.querySelector("h2").parentElement.append(el("p", "meta", bits.join(" · ")));
-    const edition = slug === "par-for-the-curse-v2" ? "v2." + (last.n - 1) : "v" + last.n;
-    card.append(el("span", "ver", edition + " · " + day(last.date)));
+    const edition = n => slug === "par-for-the-curse-v2" ? "2." + (n - 1) : n;
+    card.append(el("span", "ver", "v" + edition(last.n) + " · " + day(last.date)));
     // The newest 16 older versions are squares; anything older goes in a dropdown.
     const older = vs.slice(0, -1).reverse(), rest = older.slice(16);
-    const label = (v) => "Version " + v.n + " from " + day(v.date, true) + (v.n === 1 ? ", first release" : ": " + v.note);
+    const label = (v) => "Version " + edition(v.n) + " from " + day(v.date, true) + (v.n === 1 ? ", first release" : ": " + v.note);
     for (const v of older.slice(0, 16)) {
-      const a = el("a", "", "v" + v.n);
+      const a = el("a", "", "v" + edition(v.n));
       a.href = "/v/" + slug + "/" + v.n + "/";
       a.setAttribute("aria-label", label(v));
       a.addEventListener("mouseenter", () => showTip(a, v));
@@ -657,13 +657,13 @@ a.card:hover~.star,.star:hover{transform:translateY(-2px)}
       const arrow = el("span", "", "▾");
       arrow.setAttribute("aria-hidden", "true");
       sum.append(arrow);
-      sum.setAttribute("aria-label", "Older versions, v" + rest[0].n + " to v" + rest[rest.length - 1].n);
+      sum.setAttribute("aria-label", "Older versions, v" + edition(rest[0].n) + " to v" + edition(rest[rest.length - 1].n));
       for (const v of rest) {
         const a = el("a");
         a.href = "/v/" + slug + "/" + v.n + "/";
         a.setAttribute("aria-label", label(v));
         a.title = v.n === 1 ? "First release" : v.note;
-        a.append(el("b", "", "v" + v.n + " · " + day(v.date, true)), el("span", "", v.n === 1 ? "First release" : v.note));
+        a.append(el("b", "", "v" + edition(v.n) + " · " + day(v.date, true)), el("span", "", v.n === 1 ? "First release" : v.note));
         list.append(a);
       }
       more.append(sum, list);
