@@ -1,3 +1,5 @@
+import { validInjuries } from './injuries.js';
+import { CATCH } from './footwork.js';
 import { createClient } from '../vendor/realtime.js';
 import { packState, unpackState } from './packets.js';
 import { openPeerLink } from './peer.js';
@@ -22,7 +24,8 @@ function controls(data) {
   ]) {
     result[k] = Number.isFinite(data?.[k]) ? clamp(data[k], -limit, limit) : 0;
   }
-  for (const k of ['guard', 'short', 'offhand', 'thrust', 'run', 'crouch']) result[k] = data?.[k] === true;
+  for (const k of ['guard', 'paired', 'short', 'offhand', 'thrust', 'run', 'crouch'])
+    result[k] = data?.[k] === true;
   for (const k of ['leftId', 'rightId', 'swapId', 'boutId', 'clientTick'])
     result[k] = Number.isSafeInteger(data?.[k]) && data[k] > 0 ? data[k] : 0;
   result.jumpId = Number.isSafeInteger(data?.jumpId) && data.jumpId > 0 ? data.jumpId : 0;
@@ -72,13 +75,26 @@ function isState(s) {
       (p) =>
         p &&
         item(p.weapon) &&
+        validInjuries(p) &&
         [p.right, p.left].every((w) => w === -1 || item(w)) &&
-        [p.gripL, p.gripR, p.offhand].every((flag) => typeof flag === 'boolean') &&
+        [p.gripL, p.gripR, p.offhand, p.paired].every((flag) => typeof flag === 'boolean') &&
         ['L', 'R'].every((side) =>
           p['grip' + side] ? validGrip(p['grab' + side]) : p['grab' + side] === null
         ) &&
+        (p.reaction === null ||
+          (Number.isInteger(p.reaction?.region) &&
+            bounded(p.reaction.region, 0, 5) &&
+            bounded(p.reaction.age, 0, 0.7) &&
+            bounded(p.reaction.strength, 0, 1) &&
+            ['x', 'y', 'z', 'side', 'forward'].every((k) => bounded(p.reaction[k], -1.001, 1.001)))) &&
         Number.isInteger(p.armor) &&
         bounded(p.armor, 0, 2) &&
+        bounded(p.catchTime, 0, CATCH) &&
+        [-1, 1].includes(p.catchFoot) &&
+        bounded(p.catchX, -1, 1) &&
+        bounded(p.catchZ, -1, 1) &&
+        [0, 1].includes(p.rollIntent) &&
+        [-1, 1].includes(p.rollSide) &&
         Array.isArray(p.wounds) &&
         p.wounds.length === 6 &&
         p.wounds.every((w) => bounded(w, 0, 100)) &&
@@ -111,7 +127,6 @@ function isState(s) {
           'thrustTime',
           'fatigue',
           'cooldown',
-          'rollSide',
           'recovery',
           'height',
           'bend'
@@ -128,8 +143,12 @@ function isState(s) {
         (!['fall', 'hit'].includes(s.event.type) ||
           (Number.isInteger(s.event.region) &&
             bounded(s.event.region, 0, 5) &&
-            ['cut', 'impact'].includes(s.event.kind) &&
+            ['cut', 'impact', 'puncture'].includes(s.event.kind) &&
             ['plate', 'cloth'].includes(s.event.surface))) &&
+        (s.event.normal === undefined ||
+          (Array.isArray(s.event.normal) &&
+            s.event.normal.length === 3 &&
+            s.event.normal.every(Number.isFinite))) &&
         Array.isArray(s.event.pos) &&
         s.event.pos.length === 3 &&
         s.event.pos.every(Number.isFinite)))
@@ -152,10 +171,11 @@ export function leaveLobby() {
   warmClient?.realtime.disconnect();
   warmClient = null;
 }
-export function openRoom(code, host, callbacks) {
+export function openRoom(code, host, callbacks, armor = 1) {
+  const validArmor = (value) => ([0, 1, 2].includes(value) ? value : 1);
   const client = warmClient || roomClient();
   warmClient = null;
-  const channel = client.channel('mostly-sword:v7:' + code, { config: { broadcast: { self: false } } });
+  const channel = client.channel('mostly-sword:v10:' + code, { config: { broadcast: { self: false } } });
   const id = crypto.randomUUID();
   let peer = '',
     connected = false,
@@ -218,9 +238,9 @@ export function openRoom(code, host, callbacks) {
       const fresh = !peer;
       peer = m.id;
       lastSeen = performance.now();
-      send('seat', null);
+      send('seat', armor);
       if (fresh) {
-        callbacks.start();
+        callbacks.start(validArmor(m.value));
       }
       return;
     }
@@ -231,7 +251,7 @@ export function openRoom(code, host, callbacks) {
     if (!host && !peer && m.type === 'seat') {
       peer = m.id;
       lastSeen = performance.now();
-      callbacks.start();
+      callbacks.start(validArmor(m.value));
       // Some browsers start a networking process the first time WebRTC is
       // used. Let the relay deliver the first playable frame before doing so.
       requestAnimationFrame(() => requestAnimationFrame(startLink));
@@ -280,7 +300,7 @@ export function openRoom(code, host, callbacks) {
       since = performance.now();
       if (!peer) {
         callbacks.ready();
-        if (!host) send('knock', null, '');
+        if (!host) send('knock', armor, '');
       }
     } else if (['CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED'].includes(status)) {
       connected = false;
@@ -299,7 +319,7 @@ export function openRoom(code, host, callbacks) {
     } else if (!connected && now - since > 16000) fail('Could not reach the room server.');
     else if (!host && connected) {
       if (now - since > 9000) fail('No host answered that code. Check the code and try again.');
-      else send('knock', null, '');
+      else send('knock', armor, '');
     }
   }, 350);
   return {

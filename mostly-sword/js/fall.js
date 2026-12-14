@@ -1,3 +1,4 @@
+import { broken, segments } from './bones.js';
 import R from '../vendor/rapier-0.19.3.mjs';
 import { Vector3, Quaternion } from '../vendor/three.js';
 import { STEP, RECOVERY, clamp, weapons } from './arena.js';
@@ -15,20 +16,21 @@ export function startFall(rig, state, terminal) {
   world.createCollider(R.ColliderDesc.cuboid(18, 0.15, 18).setTranslation(0, -0.15, 0).setFriction(0.85));
   rig.root.updateWorldMatrix(true, true);
   const parts = [];
+  const hit = state.reaction;
+  const pushX = -Math.sin(state.face) * 1.05 + (hit ? hit.x * hit.strength * 1.45 : 0);
+  const pushZ = -Math.cos(state.face) * 1.05 + (hit ? hit.z * hit.strength * 1.45 : 0);
   function segment(node, endLocal, radius, mass, parent, hinge) {
     endLocal = endLocal.clone();
     const start = node.getWorldPosition(v());
     const initial = node.getWorldQuaternion(new Quaternion());
     const delta = node.localToWorld(endLocal.clone()).sub(start);
+    const index = segments.indexOf(node.name);
+    const weakened = broken(state, index);
     const body = world.createRigidBody(
       R.RigidBodyDesc.dynamic()
         .setTranslation(start.x, start.y, start.z)
-        .setLinvel(
-          state.vx * 0.3 - Math.sin(state.face) * start.y * 1.35,
-          0.05,
-          state.vz * 0.3 - Math.cos(state.face) * start.y * 1.35
-        )
-        .setAngularDamping(1.1)
+        .setLinvel(state.vx * 0.36 + pushX * start.y, 0.05, state.vz * 0.36 + pushZ * start.y)
+        .setAngularDamping(weakened ? 0.52 : 1.1)
         .setLinearDamping(0.28)
     );
     const center = delta.clone().multiplyScalar(0.5);
@@ -40,13 +42,19 @@ export function startFall(rig, state, terminal) {
     world.createCollider(shape, body);
     if (parent) {
       const pivot = start.clone().sub(parent.start);
-      const joint = hinge ? R.JointData.revolute(pivot, zero, hinge) : R.JointData.spherical(pivot, zero);
+      // A failed segment loses its hinge constraint. Keep the pivot
+      // connected, but allow the distal body to twist under inertia.
+      const joint =
+        hinge && !weakened && !parent.weakened
+          ? R.JointData.revolute(pivot, zero, hinge)
+          : R.JointData.spherical(pivot, zero);
       const connection = world.createImpulseJoint(joint, parent.body, body, true);
       connection.setContactsEnabled(false);
-      if (hinge) connection.setLimits(-1.65, 1.65);
+      if (hinge && !weakened && !parent.weakened) connection.setLimits(-1.65, 1.65);
     }
     const part = {
       node,
+      weakened,
       body,
       start,
       initial,
@@ -70,6 +78,7 @@ export function startFall(rig, state, terminal) {
       forearm = rig['Forearm' + side];
     const leg = segment(thigh, shin.position, 0.085, 4, hips);
     segment(shin, v(0, -0.39, 0.025), 0.075, 2.8, leg, lateral);
+    if (state['lost' + side]) continue;
     const shoulder = segment(arm, forearm.position, 0.07, 2.3, chest);
     const elbow = forearm.getWorldPosition(v());
     const elbowAxis = elbow
@@ -84,6 +93,12 @@ export function startFall(rig, state, terminal) {
       shoulder,
       elbowAxis.lengthSq() > 0.000001 ? elbowAxis.normalize() : lateral
     );
+  }
+  if (hit) {
+    const name = ['Head', 'Chest', 'ForearmL', 'ForearmR', 'ShinL', 'ShinR'][hit.region];
+    const struck = parts.find((part) => part.node === rig[name]) ?? chest;
+    const impulse = hit.strength * struck.mass * 1.8;
+    struck.body.applyImpulse(v(hit.x * impulse, hit.y * impulse, hit.z * impulse), true);
   }
   const gear = [];
   for (const side of ['L', 'R']) {
@@ -105,7 +120,13 @@ export function startFall(rig, state, terminal) {
         R.RigidBodyDesc.kinematicPositionBased().setTranslation(goal.x, goal.y, goal.z)
       );
       world.createImpulseJoint(
-        R.JointData.spring(0, p.mass * 115, p.mass * 14, p.delta, zero),
+        R.JointData.spring(
+          0,
+          p.mass * (p.weakened ? 23 : 115),
+          p.mass * (p.weakened ? 5 : 14),
+          p.delta,
+          zero
+        ),
         p.body,
         p.anchor,
         true
@@ -126,12 +147,20 @@ export function startFall(rig, state, terminal) {
         }
       }
       carry += clamp(dt, 0, 0.12);
+      // Feed the springs a continuous path even if one draw covers multiple
+      // physics steps. Jumping straight to the final goal kicks the limbs.
       while (carry >= STEP) {
-        for (const p of parts) if (p.anchor) p.anchor.setNextKinematicTranslation(p.goal);
+        const remaining = Math.floor(carry / STEP);
+        for (const p of parts)
+          if (p.anchor) {
+            const last = p.anchor.translation();
+            p.anchor.setNextKinematicTranslation(v(last.x, last.y, last.z).lerp(p.goal, 1 / remaining));
+          }
         world.step();
         carry -= STEP;
       }
-      const blend = terminal ? 0 : 1 - clamp(recovery / 0.48, 0, 1);
+      const rise = terminal ? 0 : 1 - clamp(recovery / 0.59, 0, 1);
+      const blend = rise * rise * (3 - 2 * rise);
       for (const p of parts) {
         const pos = v().copy(p.body.translation());
         const rot = new Quaternion().copy(p.body.rotation()).multiply(p.initial);

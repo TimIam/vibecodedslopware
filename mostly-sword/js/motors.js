@@ -30,7 +30,7 @@ function yawQ(angle) {
   return { x: 0, y: Math.sin(angle / 2), z: 0, w: Math.cos(angle / 2) };
 }
 function motor(joint, value, k) {
-  joint.configureMotorPosition(value, k, 1.65 * Math.sqrt(k));
+  joint.configureMotorPosition(value, k, 2.2 * Math.sqrt(k));
 }
 function wrap(a) {
   return Math.atan2(Math.sin(a), Math.cos(a));
@@ -52,8 +52,8 @@ export function driveArm(p, targetYaw, targetPitch, stiffness, dt) {
   shoulder.body.setAngvel({ x: 0, y: p.torsoSpeed, z: 0 }, true);
   yawJoint.body.setAngvel({ x: 0, y: wy, z: 0 }, true);
   pitchJoint.body.setAngvel({ x: Math.cos(yaw) * p.wp, y: wy, z: -Math.sin(yaw) * p.wp }, true);
-  const k = stiffness * 4.2;
-  motor(shoulder.joint, targetYaw * 0.34, 0.62 * k + 105);
+  const k = stiffness * 10.5;
+  motor(shoulder.joint, targetYaw * 0.34, 0.78 * k + 125);
   motor(yawJoint.joint, targetYaw * 0.66, k);
   motor(pitchJoint.joint, targetPitch, k);
   world.timestep = dt;

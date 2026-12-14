@@ -34,10 +34,12 @@
 // replaced). BOSS_CLIP maps an ability to its clip; BOSS_HIT says where in that clip the blow lands.
 
 import * as THREE from 'three';
+import { realm, sugar, moonrise, style as artStyle } from './style3d.js';
+import { lightPortrait } from './woodcut.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PAL, coatRamp, bossKey } from '/the-endgame-is-me/js/art.js';
 import { sigilGlow, mouthAt } from '/the-endgame-is-me/js/world.js';
-import { addOutline, instantiate, models, SHARED } from './assets3d.js';
+import { patchWorld, addOutline, instantiate, models, SHARED } from './assets3d.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -63,7 +65,7 @@ export function bossHook(b, g, st = {}) {
   if (b.dead) return { clip: 'death', loop: false, fade: 0.3 };
   const a = b.act;
   // dropping in from the sky, or pulled down a cutscene's vortex: paddling in the air
-  if (b.z > 0 || (b.scale ?? 1) < 0.999) return { clip: 'fall', loop: true, alt: ['idle'], fade: 0.1 };
+  if ((b.z > 0 && !(b.hopT && a)) || (b.scale ?? 1) < 0.999) return { clip: 'fall', loop: true, alt: ['idle'], fade: 0.1 };
   if (a) {
     const k = a.kind, d = g?.abil?.[k] || {};
     // (an upgraded ability with a shorter wind-up plays its clip faster, so the strike still lands on time)
@@ -183,10 +185,18 @@ function hiddenParts(scene, look) {
 // Cow Skin (art.js): a white coat with patches of the picked fur colour, or near black over the natural brown
 const COW_PATCH = '#46352a';   // (art.js COW_DARK's light end; COLOR_0 shades it down to near black)
 function coatTint(look) {
-  if (look?.cow) return { fur: coatRamp(look)[4], fur_spot: look.fur ? coatRamp({ fur: look.fur })[4] : COW_PATCH };
-  // (the GLB keeps its own brown unless a coat was picked; the coat's light end is the base, which COLOR_0 shades)
-  if (look?.fur) { const c = coatRamp(look)[4]; return { fur: c, fur_spot: c }; }
-  return null;
+  // Give each variant the same material language as its default body.
+  const trim = moonrise ? {
+    skin:'#d97a50', nose:'#271627', horn:'#ffe3a1', claw:'#ffddb2',
+    plate:'#216274', plate_light:'#ffd17b', shell:'#196678', shell_seam:'#ffd16b',
+    cap:'#ee432a', cap_dot:'#ffe791', stem:'#eac38c', wing:'#17395b', wing_bone:'#eab367',
+    beak:'#ef7338', beak_yellow:'#ffcc64', hoof:'#2e1c33', talon:'#ffba64', tentacle:'#bf3742',
+    frill:'#b82d2a', frill_stripe:'#ffba55', club:'#272139', sting:'#ffa73e', tail_tip:'#ffc05b',
+    leather:'#47263a', metal:'#ffb94e', spike:'#ffe4b0', sclera:'#ffebbc', eye:'#09baba',
+  } : {};
+  if (look?.cow) return { ...trim, fur: coatRamp(look)[4], fur_spot: look.fur ? coatRamp({ fur: look.fur })[4] : COW_PATCH };
+  if (look?.fur) { const c = coatRamp(look)[4]; return { ...trim, fur: c, fur_spot: c }; }
+  return moonrise ? { ...trim, fur:'#ff562b', fur_spot:'#fdb849' } : null;
 }
 
 // What is known about one set of parts of one boss model, made once: the top of what shows in the bind pose on a
@@ -198,11 +208,12 @@ const SEAT_MAX = 15.6;                // (model units: a plate's or a mushroom's
 function infoOf(rec, look, scene) {
   let byKey = infos.get(rec);
   if (!byKey) infos.set(rec, byKey = new Map());
-  const key = partsKey(look);
+  const key = partsKey(look) + (realm && look.cow ? '|bare' : '');
   let info = byKey.get(key);
   if (info) { byKey.delete(key); byKey.set(key, info); return info; }
   info = { key, grid: new Map(), reach: 0, top: 0, geo: new Map() };
   const p = new THREE.Vector3();
+  info.belfry = artStyle === 'choir' && !look.cow && !look.back;
   const longNeck = (look?.neck | 0) === 3;
   scene.traverse(o => {
     if (!o.isSkinnedMesh || o.userData.outline) return;
@@ -233,15 +244,24 @@ function infoOf(rec, look, scene) {
 // moved for the Long neck, what is left is folded into one skinned mesh per material on one skeleton (13 draws for
 // the default look instead of 26), the coat is tinted, and the hull outline is put on. null if there is no model.
 function buildBoss(look = {}, { outline = 0.3 } = {}) {
-  const rec = models.boss;
+  const bare = look.cow && models.bareBoss;
+  const rec = bare || models.boss;
   if (!rec) return null;
   const inst = instantiate(rec, { outline: 0, tint: coatTint(look) });
+  if (bare) for (const mat of inst.mats) patchWorld(mat, { key: '-bare', fur: true });
   const scene = inst.scene;
   for (const o of hiddenParts(scene, look)) o.parent?.remove(o);
   // (boss-rig.md 1.2: no clip moves the head bone, so once is enough)
   if ((look.neck | 0) === 3) {
     const head = scene.getObjectByName('head'), to = scene.getObjectByName('head_long');
     if (head && to) head.position.copy(to.position);
+  }
+  // Strip equipment before computing bounds and merging. Cow Skin keeps the
+  // selected head, horns, back, tail and limbs on the very same skeleton.
+  if (realm && look.cow) {
+    const gear = [];
+    scene.traverse(o => { if (o.material?.userData?.role?.startsWith('gear_')) gear.push(o); });
+    for (const o of gear) o.removeFromParent();
   }
   const info = infoOf(rec, look, scene);
   // fold the parts together, material by material
@@ -266,7 +286,7 @@ function buildBoss(look = {}, { outline = 0.3 } = {}) {
       mesh.castShadow = true; mesh.receiveShadow = true;
       mesh.frustumCulled = false;                             // (the bind-pose bounds do not follow a rear or a fall)
       // (the sprout's thin leaves and the eye glints get a heavy rim from the hull outline: they go without)
-      if (/^(leaf|glint)/.test(mat.userData.role || mat.name || '')) mesh.userData.noOutline = true;
+      if (/^(leaf|glint)/.test(mat.userData.role || mat.name || '') || (sugar && /^(ink|eye|mint|blush|honey|cherry)$/.test(mat.userData.role))) mesh.userData.noOutline = true;
       for (const o of parts) o.parent?.remove(o);
       home.add(mesh);                                         // (on the armature, where the parts hung)
     }
@@ -278,12 +298,20 @@ function buildBoss(look = {}, { outline = 0.3 } = {}) {
   const root = new THREE.Group(); root.add(scene);
   // which mouth: mouth_<head>, the tip of the head it wears (boss-rig.md 1.3)
   const mouthTip = scene.getObjectByName('mouth_' + (look.head | 0)) || inst.mouth;
+  if (sugar && mouthTip) {
+    // The pony carries her muzzle a little higher. Translate the attachment
+    // in bind space so breath, beams and carried units follow the new jaw.
+    scene.updateMatrixWorld(true);
+    const tip = mouthTip.getWorldPosition(new THREE.Vector3());
+    tip.y += 2;
+    mouthTip.position.copy(mouthTip.parent.worldToLocal(tip));
+  }
   const bone = n => scene.getObjectByName(n) || null;
   return { root, inst, mats: inst.mats, mouthTip, k: BOSS_K, info, bones: { body: bone('body'), spine: bone('spine'), neck: bone('neck'), head: bone('head') } };
 }
 
 // what a view is keyed on: the 2D game's own key for a look (every part, the fur colour, cow skin)
-const lookKey = look => bossKey(look || {}) + (models.boss ? '|glb' : '|ph');
+const lookKey = look => artStyle + '|' + bossKey(look || {}) + (models.boss ? '|glb' : '|ph');
 
 const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _ax = new THREE.Vector3();
 // Leans a bone by `ang` about the boss's own sideways axis (positive: nose down), on top of what the clip gave it.
@@ -438,7 +466,11 @@ export function createBoss3D(ctx) {
     const grid = bossV?.info?.grid;
     let h = 0;
     if (grid) for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) h = Math.max(h, grid.get(Math.round(lx) + dx + ',' + (Math.round(ly) + dz)) || 0);
-    return Math.min(h || 12.8, SEAT_MAX);
+    const coat = Math.min(h || 12.8, SEAT_MAX);
+    if (!bossV?.info?.belfry) return coat;
+    // Ease the rider up to the platform as he scrambles over the flank.
+    const d = Math.hypot(lx+3.2,ly);
+    return coat + (21.52-coat) * clamp((5.1-d)/2.6,0,1);
   }
   // how high the top of the boss's back is (where the horse guy clings and the sigil glows)
   const backTop = () => bossV && !bossV.placeholder ? backHeight(-4, 0) * BOSS_K : 17.6;
@@ -501,9 +533,10 @@ function portraitStage() {
     renderer.setClearColor(0x000000, 0);
     const scene = new THREE.Scene();
     // the game's light: warm key from the upper left, cool sky, a warm bounce from below
-    scene.add(new THREE.HemisphereLight(new THREE.Color('#cfe6f5'), new THREE.Color('#6f8f45'), 1.18));
-    const sun = new THREE.DirectionalLight(new THREE.Color('#fff0cc'), 2.72); sun.position.set(-60, 110, 70); scene.add(sun);
-    const fill = new THREE.DirectionalLight(new THREE.Color('#b8d4ff'), 0.45); fill.position.set(80, 40, -30); scene.add(fill);
+    const hemi = new THREE.HemisphereLight(); scene.add(hemi);
+    const sun = new THREE.DirectionalLight(); sun.position.set(-60, 110, 70); scene.add(sun);
+    const fill = new THREE.DirectionalLight();
+    lightPortrait(hemi, sun, fill); fill.position.set(80, 40, -30); scene.add(fill);
     const camera = new THREE.PerspectiveCamera(22, 1, 1, 2000);
     const turn = new THREE.Group(); scene.add(turn);
     stage = { canvas, renderer, scene, camera, turn, view: null, key: '', last: 0, w: 0, h: 0 };
@@ -538,8 +571,15 @@ export function bossPortrait(canvas2d, look = {}, yaw = 0, opts = {}) {
   const dist = r / Math.sin(Math.atan(Math.tan(half) * Math.min(1, aspect)));
   const cy = top * 0.46;
   cam.aspect = aspect;
-  cam.position.set(0, cy + Math.sin(PORTRAIT_PITCH) * dist, Math.cos(PORTRAIT_PITCH) * dist);
-  cam.lookAt(0, cy, 0);
+  if (opts.bust) {
+    const headX=(look.neck===3?13.6:10)*k, reach=(look.head===4?12.8:10.94)*k;
+    const x=headX*Math.cos(yaw), y=(look.neck===3?13:11)*k, z=headX*Math.sin(yaw);
+    cam.position.set(x,y+reach*.89,z+reach/Math.tan(half));
+    cam.lookAt(x,y,z);
+  } else {
+    cam.position.set(0, cy + Math.sin(PORTRAIT_PITCH) * dist, Math.cos(PORTRAIT_PITCH) * dist);
+    cam.lookAt(0, cy, 0);
+  }
   cam.updateProjectionMatrix();
   // (no cloud shadow slides over a portrait: the game's own value is put back at once)
   const cloud = SHARED.uCloud.value;

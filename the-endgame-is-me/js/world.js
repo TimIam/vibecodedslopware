@@ -291,7 +291,7 @@ export function createGame(seed = (Math.random() * 2 ** 32) >>> 0, look) {
       cd: Object.fromEntries(Object.keys(ABIL).map(k => [k, 0])), walk: 0, moving: false, evade: null, taunt: null,
       flash: 0, dead: false, deadT: 0, calmT: 99, haste: 0, name: BOSS_NAMES[Math.floor(rng() * BOSS_NAMES.length)],
       // arrows: stuck in the hide; pinned: a ballista bolt holding it down; stunT/slowT: the Minotaur's charge and roar;
-      // carry: a lump of rubble in its mouth; z: height off the ground (dropping into a level)
+      // carry: a lump of rubble in its mouth; z: height off the ground during a hop or a level entrance
       arrows: [], pinned: 0, stunT: 0, slowT: 0, carry: null, z: 0,
     },
     units: [], parties: [], corpses: [], ghosts: [], fires: [], ice: [], bolts: [], parts: [], texts: [], barks: [], rings: [], adds: [],
@@ -318,7 +318,7 @@ export function createGame(seed = (Math.random() * 2 ** 32) >>> 0, look) {
 function placeBoss(g) {
   const m = g.map;
   const p = m.mode === 'patrol' ? pathAt(m, Math.min(26, m.len * 0.15)) : m.start;
-  Object.assign(g.boss, { x: p.x, y: p.y, face: p.face || 0 });
+  Object.assign(g.boss, { x: p.x, y: p.y, face: p.face || 0, hopT: 0, z: 0 });
 }
 
 const ARRAYS = ['units', 'parties', 'corpses', 'ghosts', 'fires', 'ice', 'bolts', 'parts', 'texts', 'barks', 'rings', 'adds', 'balls', 'steam', 'props', 'critters', 'ashes', 'drains', 'shots', 'stuck', 'craters', 'loot'];
@@ -406,7 +406,7 @@ export function jumpToLevel(g, n) {
 
 // ---------------------------------------------------------------------------------------------- the step
 
-// input: { mx, my (aim, arena px), ax, ay (move, -1..1), press: {slot0..slot4, space, shake} (edges), hold: {slot0} }
+// input: { mx, my (aim, arena px), ax, ay (move, -1..1), press: {slot0..slot4, space, shake, hop} (edges), hold: {slot0} }
 // press.space is the Space key: Roar, or Shake while somebody is in your fur. press.shake is always a shake.
 export function step(g, inp, dt) {
   if (g.store) return;
@@ -414,6 +414,7 @@ export function step(g, inp, dt) {
   syncView(g);
   g.t += dt;
   g.shake = Math.max(0, g.shake - dt);
+  stepHop(g, inp.press?.hop, dt);
   if (g.scene) sceneStep(g, dt);
   else updateBoss(g, inp, dt);
   wrapWorld(g);
@@ -513,6 +514,29 @@ const LAPI = {
 
 // ---------------------------------------------------------------------------------------------- boss
 
+// Keep the feet off the ground for a short, steerable arc. Scripted drops own z separately.
+const HOP_TIME = .55, HOP_HEIGHT = 7.5;
+function stepHop(g, pressed, dt) {
+  const b = g.boss;
+  if (g.entering || (!pressed && !b.hopT)) return;
+  if (b.dead || b.evade || b.pinned > 0 || b.stunT > 0 || g.walkoff || g.scene || g.won) {
+    if (b.hopT) b.z = b.hopT = 0;
+    return;
+  }
+  if (!b.hopT && (b.act?.kind === 'charge' || b.act?.kind === 'stomp')) return;
+  b.hopT = (b.hopT || 0) + dt;
+  if (b.hopT + 1e-8 >= HOP_TIME) {
+    b.z = b.hopT = 0;
+    for (let i = 0; i < 8; i++) {
+      const a = i * Math.PI / 4, x = Math.cos(a), y = Math.sin(a);
+      part(g, b.x + x * 7, b.y + y * 5, x * 17, y * 12 - 3, .26, 'dust');
+    }
+  } else {
+    const t = b.hopT / HOP_TIME;
+    b.z = 4 * HOP_HEIGHT * t * (1 - t);
+  }
+}
+
 function updateBoss(g, inp, dt) {
   const b = g.boss, m = g.map;
   if (b.dead) return;
@@ -583,7 +607,7 @@ function updateBoss(g, inp, dt) {
   moveBoss(g, b.x + mx * sp * dt, b.y + my * sp * dt);
   if (g.props.length || g.water) mouth(g, inp);
   if (g.props.length || g.critters.length) P.bossTouch(g, ox, oy, dt);
-  trample(g, ox, oy);
+  if (!(b.z > 2)) trample(g, ox, oy);
   if (b.haste > 0 && (mx || my) && g.rng() < 0.5) part(g, b.x - mx * 10, b.y - my * 10 + 3, -mx * 20, -my * 20, 0.3, 'dust');
   if (b.act) advanceAct(g, dt);
   const moved = Math.hypot(b.x - ox, b.y - oy);
@@ -975,6 +999,7 @@ function tryCast(g, k) {
   const b = g.boss;
   // (once a level is cleared you can keep wrecking things until the Hoard opens; only a walk-off takes control away)
   if (b.act || b.evade || b.dead || b.cd[k] > 0 || g.walkoff || g.store || g.scene || (b.pinned > 0 && k !== 'roar') || b.stunT > 0 || g.entering) return false;
+  if (b.hopT && (k === 'charge' || k === 'stomp')) return false;
   if (k !== 'shake' && k !== 'roar' && !g.owned.has(k)) return false;
   const d = g.abil[k];
   // n counts the strikes of an ability that hits more than once; balls and ballT are the last Fire Breath's fireballs

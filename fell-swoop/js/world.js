@@ -95,7 +95,7 @@ function groundTexture(rng) {
   const t = tex(c); t.repeat.set(90, 90); return t;
 }
 
-function grassBladeTexture(rng) {
+export function grassBladeTexture(rng) {
   const W = 64, H = 64, c = canvas(W, H), g = c.getContext('2d');
   for (let i = 0; i < 16; i++) {
     const x = 6 + rng() * (W - 12), h = 26 + rng() * 36, lean = (rng() - 0.5) * 18, w = 1.6 + rng() * 2.4;

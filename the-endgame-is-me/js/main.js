@@ -83,14 +83,20 @@ function soundGate() {
     if (pads) (function watch() { if (pads()) go(); else raf = requestAnimationFrame(watch); })();
   });
 }
-(async () => {
-  if (await soundBlocked()) await soundGate();
-  await window.SlopwareSplash?.start();
+async function boot() {
+  if (!menu.graphicsLaunch) {
+    if (await soundBlocked()) await soundGate();
+    await window.SlopwareSplash?.start();
+  } else title.skip();
   poll();   // a button still held from skipping the splash is not a fresh press on the title
   booted = true;
   last = performance.now();
   audio.unlock();
-})();
+  if (menu.graphicsLaunch === 'resume') {
+    const saved = readSave();
+    if (saved) resumeFrom(saved);
+  }
+}
 
 let calm = false;
 try { calm = localStorage.getItem('bosshours.calm') === '1'; } catch {}
@@ -104,6 +110,7 @@ const appearance = createAppearance({
 const menu = createMenu({
   audio, appearance, title: () => title,
   actions: {
+    graphics: { current: () => 'pixel', saveNow },
     newGame: () => newRun(),
     plus: () => newRun(plusData()),
     cont: () => { const s = readSave(); if (s) resumeFrom(s); else menu.refreshTitle(); },
@@ -898,6 +905,8 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+
+boot();
 
 // leaving the page keeps your place
 addEventListener('pagehide', () => { if (mode === 'play' || mode === 'paused' || mode === 'store') saveNow(); });

@@ -2,11 +2,14 @@
 // particles, glows, foreground atmosphere and the HUD. Reads the world, never changes it.
 import { T, W, H, WATER, STATS, groundY, solidPx } from './world.js';
 import { buildTileLayer, repaint, themeColors } from './tiles.js';
+import { groundDetails, paintDetails } from './scenery.js';
 import * as S from './sprites.js';
+import { label } from './input.js';
 import { drawText, ramp, hex, css, BAYER4 } from './pix.js';
 
 let bgFactory = null;
 export function setBackgroundFactory(f) { bgFactory = f; }
+export function titleBackdrop() { return bgFactory?.('hallo_out', { W, H, levelW: 1200, levelH: H, seed: 17 }); }
 
 const WATER_COL = {
   wood: ['#3a6a7a', '#7ac0d0'], bog: ['#2e4a2a', '#8ab860'], mine: ['#c8401a', '#ffd060'], belfry: ['#2a3a6a', '#8aa8e0'],
@@ -15,7 +18,7 @@ const WATER_COL = {
 const DROP_COL = { gravy: '#9a6a3a', brew: '#8cf05a', pink: '#ff9ac8', holy: '#a8e8ff', wood: '#9ad0e0', bog: '#9ac870', mine: '#ffb040', belfry: '#a0b8f0', village: '#b0d0ff', keep: '#8aa8e0', bonus: '#d0b0ff' };
 
 export function createView(g) {
-  const v = { layer: buildTileLayer(g), bg: null, t0: g.frame, glow: {} };
+  const v = { layer: buildTileLayer(g), details: groundDetails(g), bg: null, t0: g.frame, glow: {} };
   if (bgFactory) {
     try { v.bg = bgFactory(g.def.theme, { W, H, levelW: g.map.wpx, levelH: g.map.hpx, seed: g.def.id.length * 7 + 3 }); } catch (e) { console.error(e); v.bg = null; }
   }
@@ -44,14 +47,15 @@ function glowSprite(v, col, r) {
 
 function spr(ctx, c, x, y, ox, oy, face = 1, alpha = 1) {
   if (!c) return;
-  x = Math.round(x); y = Math.round(y);
+  const scale = c.scale || 1;
+  x = Math.round(x * scale) / scale; y = Math.round(y * scale) / scale;
   if (alpha < 1) ctx.globalAlpha = alpha;
-  if (face < 0) { ctx.save(); ctx.translate(x, y); ctx.scale(-1, 1); ctx.drawImage(c, -ox, -oy); ctx.restore(); }
-  else ctx.drawImage(c, x - ox, y - oy);
+  if (face < 0) { ctx.save(); ctx.translate(x, y); ctx.scale(-1, 1); S.blit(ctx, c, -ox, -oy); ctx.restore(); }
+  else S.blit(ctx, c, x - ox, y - oy);
   if (alpha < 1) ctx.globalAlpha = 1;
 }
 function sprRot(ctx, c, x, y, ox, oy, a, face = 1) {
-  ctx.save(); ctx.translate(Math.round(x), Math.round(y)); ctx.rotate(a); if (face < 0) ctx.scale(-1, 1); ctx.drawImage(c, -ox, -oy); ctx.restore();
+  ctx.save(); ctx.translate(Math.round(x), Math.round(y)); ctx.rotate(a); if (face < 0) ctx.scale(-1, 1); S.blit(ctx, c, -ox, -oy); ctx.restore();
 }
 
 export function drawWorld(ctx, g, v, opts = {}) {
@@ -64,12 +68,15 @@ export function drawWorld(ctx, g, v, opts = {}) {
   if (v.bg) v.bg.drawBack(ctx, Math.max(0, cx), Math.max(0, cy), t);
   else fallbackBack(ctx, g.def.theme, cx, cy);
   // tiles
+  ctx.imageSmoothingEnabled = true;
   ctx.drawImage(v.layer.canvas, cx, cy, W, H, 0, 0, W, H);
 
   ctx.save();
   ctx.translate(-cx, -cy);
+  paintDetails(ctx, v.details, cx, cy);
   const vis = (e, m = 48) => e.x + e.w > cx - m && e.x < cx + W + m && e.y + e.h > cy - m && e.y < cy + H + m;
   const glows = [];
+  for (const e of g.ents) if (e.type === 'cannon' && e.speed && vis(e, 180)) drawRoute(ctx, g, e);
   // back-to-front groups
   for (const e of g.ents) if (e.type === 'plat' && vis(e)) drawPlat(ctx, g, e);
   for (const e of g.ents) if (vis(e)) {
@@ -83,10 +90,22 @@ export function drawWorld(ctx, g, v, opts = {}) {
         const k = e.kick > 0 ? Math.sin(e.kick) * 1.5 : 0;
         const ccx = e.x + e.w / 2, ccy = e.y + e.h / 2;
         drawMount(ctx, g, e, ccx, ccy);
+        if (e.speed && !e.cool && !g.boss?.dying) {
+          const lit = g.p.cannon === e || g.p.target === e;
+          const color = e.high ? '#ffbf48' : lit ? '#fffba3' : '#53fbd0';
+          const ring = glowSprite(v, color, lit ? 49 : 36);
+          spr(ctx, ring, ccx, ccy, ring.width / 2, ring.height / 2);
+          rune(ctx, ccx, ccy, 25 + (lit ? 2 : 0), g.frame, color);
+        }
+        if (e.speed && (e.cool || g.boss?.dying)) ctx.globalAlpha = 0.46;
         const big = e.room === null ? S.artFrame('bigcannon', 'd' + n, Math.floor(g.frame / 6)) : null;
         if (big) spr(ctx, big, ccx - Math.cos(e.ang) * k, ccy - Math.sin(e.ang) * k, 28, 28);
         else spr(ctx, S.cannonSprite(n, e.room !== null ? 'bonus' : 'cannon'), ccx - Math.cos(e.ang) * k, ccy - Math.sin(e.ang) * k, 18, 18);
-        if (e.room === null) glows.push(['#7aff6a', ccx, ccy, 18]);
+        ctx.globalAlpha = 1;
+        if (e.room === null && !e.cool && !g.boss?.dying) {
+          glows.push(['#7aff6a', ccx + 15 * Math.cos(e.ang), ccy + 15 * Math.sin(e.ang), 24]);
+          if (e.high) drawText(ctx, 'HOLD ' + label('jump') + ' FOR HIGH ROUTE', ccx, ccy - 39, '#ffed86', { align: 'center', outline: true });
+        }
         if (e.magic || e.mount === 'magic') { glows.push(['#b060ff', ccx, ccy, 26]); if (g.frame % 2 === 0) magic(g, e); }
         if (e.room !== null) { glows.push(['#c080ff', e.x + e.w / 2, e.y + e.h / 2, 20]); if (g.frame % 8 === 0) sparkle(g, e); }
         if (g.p.cannon === e && g.p.state === 'cannon' && !e.auto && e.room === null) {
@@ -149,6 +168,56 @@ export function drawWorld(ctx, g, v, opts = {}) {
   if (!g.def.rail) foreground(ctx, g.def.theme, cx, cy, g.map.hpx);
   if (!opts.noGrade) grade(ctx, g.def.theme);
   if (!opts.noHud) drawHud(ctx, g, opts);
+}
+
+// Broken rotating rings mark live launchers. Follow actual targets, including
+// the alternate lane and pots swinging away from their original tile.
+export function glint(ctx, x, y, r, color) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(x, y - r);
+  for (const [dx, dy] of [[1, 0], [0, 1], [-1, 0], [0, -1]])
+    ctx.quadraticCurveTo(x + (dx + dy) * r * 0.12, y + (dy - dx) * r * 0.12, x + dx * r, y + dy * r);
+  ctx.fill();
+}
+
+function rune(ctx, x, y, radius, frame, color) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(frame * 0.025);
+  ctx.strokeStyle = color; ctx.lineWidth = 0.55;
+  for (let i = 0; i < 6; i++) {
+    ctx.rotate(Math.PI / 3);
+    ctx.beginPath(); ctx.arc(0, 0, radius, -0.37, 0.37); ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 0, radius + 1.25, -0.2, 0.2); ctx.stroke();
+    glint(ctx, radius, 0, 3.8, color);
+    glint(ctx, radius, 0, 1.8, '#fffce6');
+  }
+  ctx.restore();
+}
+function drawRoute(ctx, g, c) {
+  if (c.cool || g.boss?.dying) return;
+  const x = c.x + 20, y = c.y + 20;
+  function lane(tx, ty, gold) {
+    const d = Math.hypot(tx - x, ty - y);
+    if (d < 56) return;
+    ctx.save(); ctx.translate(Math.round(x), Math.round(y)); ctx.rotate(Math.atan2(ty - y, tx - x));
+    const col = gold ? '#ffe576' : '#83ffed';
+    const pulse = (g.frame % 24) / 24;
+    ctx.globalAlpha = g.boss ? 0.5 : 0.84;
+    for (let k = 32 + pulse * 11; k < d - 24; k += 11) {
+      glint(ctx, k, 0, 2.45, '#291331');
+      glint(ctx, k, 0, 1.68, col);
+    }
+    ctx.globalAlpha = 1;
+    const a = 27 + pulse * 5;
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(a, -4); ctx.lineTo(a+5, 0); ctx.lineTo(a, 4);
+    ctx.strokeStyle = '#251332'; ctx.lineWidth = 3.8; ctx.stroke();
+    ctx.strokeStyle = col; ctx.lineWidth = 1.9; ctx.stroke();
+    ctx.restore();
+  }
+  if (c.link) lane(c.link.x + 20, c.link.y + 20, false);
+  else if (c.exit) lane(...c.aim, false);
+  if (c.high) lane(c.high.x + 20, c.high.y + 20, true);
 }
 
 function fire(ctx, x, y, f) {
@@ -288,6 +357,17 @@ function drawShot(ctx, g, e, glows) {
 }
 
 function drawBoss(ctx, g, b) {
+  if (!b.dying && ((b.mode === 'slam' && !b.slammed) || b.mode === 'hop' || (b.mode === 'smash' && b.modeT < 36))) {
+    const impact = b.mode === 'slam' ? 56 : 48, x = b.x + b.w / 2;
+    const y = groundY(g, x, b.y + b.h - 8, g.map.hpx, false, 8);
+    const color = (g.frame >> 2) % 2 ? '#ff603e' : '#ffdd72';
+    if (isFinite(y)) {
+      ctx.fillStyle = 'rgba(255,64,38,0.24)'; ctx.fillRect(Math.round(x - impact), Math.round(y) - 4, impact * 2, 5);
+      ctx.fillStyle = color;
+      for (let i = -impact; i < impact; i += 6) ctx.fillRect(Math.round(x + i), Math.round(y) - 3, 3, 2);
+    }
+    drawText(ctx, '!', x, b.y - 22, color, { align: 'center', scale: 2, outline: true });
+  }
   const sheet = b.kind && b.kind !== 'engine' ? 'boss_' + b.kind : null;
   if (sheet && S.artMeta(sheet)) {
     const moving = ['roll', 'swoop', 'hit'].includes(b.mode) || (b.mode === 'hop' && b.onGround);
@@ -329,7 +409,7 @@ function drawParty(ctx, g, glows) {
     if (p.onGround && g.frame % 2 === 0) g.fx.push({ k: 'goo', x: cx - 14 + Math.random() * 6, y: by - 2, vx: -1.2 - Math.random(), vy: -0.6 - Math.random() * 0.8, t: 0, life: 22, g: 0.15, a: 0, spin: 0 });
     return;
   }
-  if (p.mount && p.state !== 'dead') {
+  if (p.mount && p.state !== 'dead' && p.state !== 'blast') {
     const bob = Math.sin(g.frame / 9) * 1.2;
     shadow(ctx, cx, groundBelow(g, p), 22);
     if (p.invuln > 0 && (g.frame >> 1) % 3 === 0) return;
@@ -350,7 +430,7 @@ function drawParty(ctx, g, glows) {
       if (pose === 'roll' || pose === 'slap') pose = 'run';
       if (pose.startsWith('carry')) pose = pose === 'carryIdle' ? 'idle' : pose === 'carryJump' ? 'jump' : 'walk';
       if (pose === 'throw' || pose === 'skid') pose = 'idle';
-      if (pose === 'float' && g.partner !== 'pip') pose = 'fall';
+      if (pose === 'float' && g.partner === 'mags') pose = 'ride';
       if (Math.abs(fx - lead.x) < 15 && pose === 'walk' && Math.abs(p.vx) < 0.2) pose = 'idle';
       const spd = Math.abs(p.vx);
       if (e.ground) shadow(ctx, fx, e.y, 16);
@@ -363,8 +443,19 @@ function drawParty(ctx, g, glows) {
   let pose = p.pose;
   if (pose === 'hidden') return;
   const fi = S.witchFrame(pose, p.poseT, p.animSpd || 0);
+  if (p.floating && p.kind === 'mags' && pose === 'float') {
+    const bob = Math.sin(g.frame / 6);
+    glows.push(['#e48cff', cx - p.face * 13, by - 5, 17]);
+    for (let i = 0; i < 3; i++) {
+      const tail = 5 + (g.frame + i * 5) % 11;
+      glint(ctx, cx - p.face * (17 + tail), by - 8 + i * 2 + bob, 2.7 - tail * 0.1, ['#9f66e8', '#ffe6a0', '#fcbfff'][i]);
+    }
+    spr(ctx, S.witchSprite('mags', 'ride', Math.floor(g.frame / 7)), cx, by + bob, 28, 50, p.face);
+    return;
+  }
   if (pose === 'blast') {
-    sprRot(ctx, S.witchSprite(p.kind, 'roll', Math.floor(g.frame / 2)), cx, p.y + p.h / 2, 28, p.kind === 'mags' ? 40 : 43, 0, p.face);
+    glows.push(['#8cffe1', cx, p.y + p.h / 2, 20]);
+    sprRot(ctx, S.witchSprite(p.kind, 'blast', Math.floor(g.frame / 2)), cx, p.y + p.h / 2, 28, p.kind === 'mags' ? 40 : 43, 0, p.face);
     return;
   }
   if (p.carry && p.kind === 'pip') { spr(ctx, S.witchSprite(p.kind, pose, fi), cx, by, 28, 50, p.face); drawCarried(ctx, g, p); return; }
@@ -374,13 +465,14 @@ function drawParty(ctx, g, glows) {
 // soft contact shadow on the floor (it lies in the floor's top face, so it reads as depth)
 function shadow(ctx, x, y, w) {
   if (y == null) return;
-  x = Math.round(x); y = Math.round(y);
-  const hw = Math.round(w / 2);
-  ctx.fillStyle = 'rgba(8,4,16,0.32)';
-  ctx.fillRect(x - hw + 2, y - 1, hw * 2 - 4, 3);
-  ctx.fillRect(x - hw, y, hw * 2, 1);
-  ctx.fillStyle = 'rgba(8,4,16,0.18)';
-  ctx.fillRect(x - hw - 1, y - 1, hw * 2 + 2, 3);
+  ctx.save();
+  ctx.translate(x, y+0.6);
+  ctx.scale(w*0.75, 2.9);
+  const shade = ctx.createRadialGradient(0,0,0,0,0,1);
+  shade.addColorStop(0, 'rgba(12,4,21,.8)');
+  shade.addColorStop(1, 'rgba(12,4,21,0)');
+  ctx.fillStyle = shade; ctx.fillRect(-1,-1,2,2);
+  ctx.restore();
 }
 // floor height under a body, if any within 64 px (shadows shrink with height)
 function groundBelow(g, b) {
@@ -435,11 +527,31 @@ function drawFx(ctx, g, glows) {
       case 'fire': { const r = 1 + Math.round((1 - k) * 2); ctx.fillStyle = k < 0.3 ? '#fff0b0' : k < 0.6 ? '#ffb040' : '#c8401a'; ctx.fillRect(x - r, y - r, r * 2, r * 2); if (k < 0.4) glows.push(['#ff8a3a', x, y, 10]); break; }
       case 'ember': ctx.fillStyle = (f.t >> 1) % 2 ? '#ffb040' : '#ff6a2a'; ctx.fillRect(x, y, 1, 1); break;
       case 'bubble': { ctx.fillStyle = '#b8ff8a'; ctx.fillRect(x - 1, y, 1, 1); ctx.fillRect(x + 1, y, 1, 1); ctx.fillRect(x, y - 1, 1, 1); ctx.fillRect(x, y + 1, 1, 1); break; }
-      case 'trail': { ctx.fillStyle = `rgba(255,240,200,${0.35 * (1 - k)})`; const r = 4 * (1 - k) + 1; ctx.fillRect(Math.round(x - r), Math.round(y - r), Math.round(r * 2), Math.round(r * 2)); break; }
+      case 'shock': {
+        ctx.globalAlpha = 1 - k;
+        rune(ctx, x, y, 18 + 23 * k, f.t * 3, '#fffdd2');
+        ctx.globalAlpha = 1; break;
+      }
+      case 'trail': {
+        ctx.save(); ctx.translate(x, y); ctx.rotate(f.a);
+        const r = 7 * (1 - k) + 0.5;
+        ctx.globalAlpha = (1-k) * 0.87;
+        const streak = ctx.createLinearGradient(0,-r,0,r);
+        const hot = f.c === 'gold';
+        streak.addColorStop(0,hot ? '#ff515900' : '#8a50ed00');
+        streak.addColorStop(0.25,hot ? '#ff9834' : '#47e8f8');
+        streak.addColorStop(0.5,'#fffedd');
+        streak.addColorStop(0.75,hot ? '#ff9834' : '#47e8f8');
+        streak.addColorStop(1,hot ? '#ff515900' : '#8a50ed00');
+        ctx.fillStyle = streak;
+        ctx.beginPath(); ctx.ellipse(0,0,14,r,0,0,Math.PI*2); ctx.fill();
+        glint(ctx, -5, (f.t % 2 ? -1 : 1) * (r + 3), 2.4 * (1 - k), '#fffdda');
+        ctx.restore(); break;
+      }
       case 'text': drawText(ctx, f.txt, x, y, '#fff6c8', { align: 'center' }); break;
       case 'corpse': {
         const c = S.enemySprite(f.kind, 0, {});
-        ctx.save(); ctx.translate(x, y - 10); ctx.rotate(Math.PI + f.a); if (f.face < 0) ctx.scale(-1, 1); ctx.drawImage(c, -24, -38); ctx.restore();
+        ctx.save(); ctx.translate(x, y - 10); ctx.rotate(Math.PI + f.a); if (f.face < 0) ctx.scale(-1, 1); S.blit(ctx, c, -24, -38); ctx.restore();
         break;
       }
       case 'flee': {
@@ -494,33 +606,45 @@ function fallbackBack(ctx, theme, cx, cy) {
 
 // ---------------------------------------------------------------------------------------------------------------
 // HUD
+function hudTrim(ctx, x, w, edge) {
+  const bg = ctx.createLinearGradient(0, 4, 0, 23);
+  bg.addColorStop(0, '#50234e'); bg.addColorStop(0.48, '#301838'); bg.addColorStop(1, '#11091e');
+  ctx.beginPath(); ctx.roundRect(x, 4.5, w, 18, 5);
+  ctx.fillStyle = bg; ctx.fill();
+  ctx.lineWidth = 1.8; ctx.strokeStyle = '#190d22'; ctx.stroke();
+  ctx.lineWidth = 0.7; ctx.strokeStyle = edge; ctx.stroke();
+  glint(ctx, x, 13.5, 1.9, edge); glint(ctx, x + w, 13.5, 1.9, edge);
+}
 export function drawHud(ctx, g, opts = {}) {
-  const show = opts.paused;
-  const run = g.run;
-  // tarot cards
-  const wa = show ? 1 : Math.min(1, g.hud.cards / 20);
-  if (wa > 0) {
-    const y = Math.round(-14 + wa * 22);
-    spr(ctx, S.cardSprite(0, 0), 13, y + 13, 8, 18);
-    drawText(ctx, String(run.cards), 24, y + 2, '#fff0c0', { scale: 1, outline: true });
-  }
-  // lives (portrait of the leader, partner behind)
-  const la = show ? 1 : Math.min(1, g.hud.lives / 20);
-  if (la > 0) {
-    const x = Math.round(W + 40 - la * 80);
-    if (g.partner) spr(ctx, S.witchSprite(g.partner, 'idle', 0), x - 6, 36, 28, 50, 1);
-    spr(ctx, S.witchSprite(g.p.kind, 'idle', 0), x + 4, 38, 28, 50, 1);
-    drawText(ctx, 'x' + run.lives, x + 16, 22, '#fff6c8', { outline: true });
-  }
-  // letters
-  const lta = show ? 1 : Math.min(1, g.hud.letters / 20);
-  if (lta > 0 && !g.bonus) {
-    const y = Math.round(-14 + lta * 22);
-    for (let i = 0; i < 4; i++) {
-      const x = W / 2 - 30 + i * 16;
-      if (g.letters[i]) spr(ctx, S.letterSprite(i, 0), x + 6, y + 15, 10, 18);
-      else { ctx.fillStyle = 'rgba(20,10,30,0.6)'; ctx.fillRect(x, y + 1, 12, 13); ctx.fillStyle = 'rgba(240,192,64,0.35)'; ctx.fillRect(x + 1, y + 2, 10, 11); }
+  const { run, p } = g;
+  const course = !g.bonus && !g.def.boss;
+  if (course || g.bonus || opts.paused) {
+    hudTrim(ctx, 5, course ? 94 : 39, g.hud.cards > 95 ? '#ffe796' : '#a87c56');
+    spr(ctx, S.cardSprite(0, 0), 15, 21, 8, 18);
+    drawText(ctx, String(run.cards).padStart(2, '0'), 24, 10, '#ffedb6');
+    if (course) {
+      ctx.fillStyle = '#875470'; ctx.fillRect(41, 9, 1, 9);
+      for (let i = 0; i < 4; i++) {
+        const x = 51 + i * 13;
+        if (g.letters[i]) spr(ctx, S.letterSprite(i, Math.floor(g.frame / 6)), x, 21, 10, 18);
+        else drawText(ctx, 'BREW'[i], x, 10, '#95758f', { align: 'center' });
+      }
     }
+  }
+  hudTrim(ctx, W - 61, 56, g.hud.lives > 125 ? '#faff9c' : '#ae7fbb');
+  for (const [i, kind] of [p.kind, g.partner].entries()) {
+    if (!kind) continue;
+    const portrait = S.witchSprite(kind, 'idle', 0);
+    const left = W - 58 + i * 13;
+    ctx.save(); ctx.beginPath(); ctx.arc(left+7.5,13.5,7.5,0,Math.PI*2); ctx.clip();
+    ctx.fillStyle = kind === 'mags' ? '#653583' : '#2b626a'; ctx.fillRect(left,6,15,15);
+    S.blit(ctx, portrait, left, 6, 21, kind === 'mags' ? 21 : 27, 15, 15);
+    ctx.restore(); ctx.strokeStyle = '#e2ab7e'; ctx.lineWidth = 0.42; ctx.stroke();
+  }
+  drawText(ctx, 'x' + run.lives, W - 10, 10, '#ffefbb', { align: 'right' });
+  if (course && (p.linked || p.cannon?.speed || p.landingGrace > 0) && p.shots >= 2) {
+    drawText(ctx, (p.boost ? 'BOOST ' : 'BLAST ') + 'x' + p.shots, W / 2, 10,
+      p.boost ? '#ffdf6c' : '#8dffe5', { align: 'center', outline: true });
   }
   // bonus timer
   if (g.bonus && !g.bonus.done) {
@@ -573,7 +697,7 @@ function grade(ctx, theme) {
   const L = gradeLayers(theme);
   ctx.save();
   ctx.globalAlpha = 0.5; ctx.globalCompositeOperation = 'soft-light'; ctx.drawImage(L.tint, 0, 0);
-  ctx.globalAlpha = 0.85; ctx.globalCompositeOperation = 'multiply'; ctx.drawImage(L.vig, 0, 0);
+  ctx.globalAlpha = 0.33; ctx.globalCompositeOperation = 'multiply'; ctx.drawImage(L.vig, 0, 0);
   ctx.restore();
 }
 
