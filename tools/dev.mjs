@@ -81,7 +81,7 @@ function serveStatic(req, res, url) {
 // The editor sends x-level-base, a hash of the file as it read it ("none": there was none). If the file
 // changed on disk since (another editor tab saved, a git pull or merge), writing would drop that change
 // unseen: the answer is 409, and the editor asks before it sends the save again with force=1.
-const LEVELS = path.join(root, "par-for-the-curse", "levels");
+// The sequel has separate level files. Even an old dev server must never accept a V2 edit as V1.
 const sha256 = buf => crypto.createHash("sha256").update(buf).digest("hex");
 async function serveLevelSave(req, res, url) {
   const no = (code, msg) => { res.writeHead(code, { "content-type": "text/plain; charset=utf-8" }); res.end(msg); };
@@ -92,6 +92,7 @@ async function serveLevelSave(req, res, url) {
   if (!/^application\/json(\s*;|$)/i.test(String(req.headers["content-type"] || ""))) return no(415, "send application/json");
   const name = url.searchParams.get("name") || "";
   if (!/^(front|back)$/.test(name)) return no(400, "name must be front or back");
+  const LEVELS = path.join(root, url.pathname === "/__dev/pftc2-level" ? "par-for-the-curse-v2" : "par-for-the-curse", "levels");
   const file = path.resolve(LEVELS, `${name}.json`);
   if (path.dirname(file) !== path.resolve(LEVELS)) return no(400, "bad name");
   const chunks = []; let size = 0;
@@ -126,7 +127,7 @@ async function serveLevelSave(req, res, url) {
 http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
   try {
-    if (url.pathname === "/__dev/pftc-level") await serveLevelSave(req, res, url);
+    if (url.pathname === "/__dev/pftc-level" || url.pathname === "/__dev/pftc2-level") await serveLevelSave(req, res, url);
     else if (url.pathname.startsWith("/api/")) await serveFunction(req, res, url);
     else serveStatic(req, res, url);
   } catch (err) {
