@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Studio · Slop TV</title>
+<meta name="description" content="Go live on Slop TV: share one monitor or several, straight from your browser.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📺</text></svg>">
+<link rel="stylesheet" href="/site-nav.css">
+<link rel="stylesheet" href="/live/live.css">
+</head>
+<body>
+<nav class="site-topbar" aria-label="Site">
+  <a class="site-home" href="/live/" aria-label="Slop TV: everyone who is live">← Slop TV</a>
+  <span id="who" class="small" hidden></span>
+  <button type="button" id="signout" hidden>Sign out</button>
+</nav>
+<script src="/site-nav.js"></script>
+<main class="narrow">
+  <h1>Slop TV <span>Studio</span></h1>
+  <p class="lede">Stream your vibe coding straight from this browser tab. Share one monitor, or up to four that viewers can switch between.</p>
+  <p id="top-msg" class="msg" role="status"></p>
+  <p id="back" hidden><a class="btn" id="back-link" href="/live/">← Back to the stream</a></p>
+
+  <!-- Signed out -->
+  <section id="signin" class="panel" hidden>
+    <div class="tabs" role="group" aria-label="Sign in or create an account">
+      <button type="button" id="tab-in" aria-pressed="true">Sign in</button>
+      <button type="button" id="tab-up" aria-pressed="false">Create account</button>
+      <button type="button" id="tab-key" aria-pressed="false">Use a stream key</button>
+    </div>
+    <form id="account-form">
+      <div class="field"><label for="email">Email</label><input id="email" type="email" autocomplete="email" required></div>
+      <div class="field"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" minlength="8" required></div>
+      <p id="up-note" class="dim small" hidden>You will get an email with a link to confirm the address. New channels are checked by a person before their first stream. Slop TV is for people 18 and older; after you sign in you will be asked to agree to the <a href="/live/legal/terms/" target="_blank" rel="noopener">Terms of Service</a>, the <a href="/live/legal/guidelines/" target="_blank" rel="noopener">Community Guidelines</a>, the <a href="/live/legal/privacy/" target="_blank" rel="noopener">Privacy Policy</a> and the <a href="/live/legal/dmca/" target="_blank" rel="noopener">Copyright Policy</a>.</p>
+      <div class="row">
+        <button type="submit" class="primary" id="account-go">Sign in</button>
+        <button type="button" class="quiet" id="forgot">Forgot password?</button>
+      </div>
+    </form>
+    <form id="key-form" hidden>
+      <p class="dim small">Streaming from a machine where you would rather not sign in? Paste your stream key. It can start and stop your stream and nothing else.</p>
+      <div class="field"><label for="key-in">Stream key</label><input id="key-in" type="password" autocomplete="off" spellcheck="false" required></div>
+      <button type="submit" class="primary">Continue</button>
+    </form>
+    <div id="dev-users" hidden><p class="dim small">Local development: fixture accounts.</p><div class="row" id="dev-list"></div></div>
+    <p id="signin-msg" class="msg" role="status"></p>
+  </section>
+
+  <section id="newpass" class="panel" hidden>
+    <h2>Choose a new password</h2>
+    <form id="newpass-form">
+      <div class="field"><label for="newpass-in">New password</label><input id="newpass-in" type="password" autocomplete="new-password" minlength="8" required></div>
+      <button type="submit" class="primary">Save password</button>
+      <p id="newpass-msg" class="msg" role="status"></p>
+    </form>
+  </section>
+
+  <!-- Signed in -->
+  <section id="terms" class="panel agree" hidden>
+    <h2>Before you go on</h2>
+    <p>To pick a handle, chat or stream on Slop TV you need to agree to the rules. They are short, and they are what lets us keep this place open.</p>
+    <form id="terms-form">
+      <label class="check"><input type="checkbox" id="terms-adult" required> <span>I am 18 or older.</span></label>
+      <label class="check"><input type="checkbox" id="terms-agree" required> <span>I have read and agree to the <a href="/live/legal/terms/" target="_blank" rel="noopener">Terms of Service</a>, the <a href="/live/legal/guidelines/" target="_blank" rel="noopener">Community Guidelines</a>, the <a href="/live/legal/privacy/" target="_blank" rel="noopener">Privacy Policy</a> and the <a href="/live/legal/dmca/" target="_blank" rel="noopener">Copyright Policy</a>. I am responsible for everything I stream and say here, including whatever is on my screen.</span></label>
+      <button type="submit" class="primary">Agree and continue</button>
+      <p id="terms-msg" class="msg" role="status"></p>
+    </form>
+  </section>
+
+  <section id="channel" class="panel" hidden>
+    <div class="row spread"><h2>Your channel</h2><span id="chan-state" class="small"></span></div>
+    <form id="channel-form">
+      <div class="row">
+        <div class="field grow"><label for="handle">Handle</label><input id="handle" type="text" pattern="[A-Za-z0-9_]{3,24}" maxlength="24" autocomplete="off" spellcheck="false" required></div>
+        <div class="field grow"><label for="display">Display name</label><input id="display" type="text" maxlength="40" required></div>
+      </div>
+      <div class="field"><label for="bio">About</label><textarea id="bio" maxlength="300"></textarea></div>
+      <button type="submit">Save channel</button>
+      <p id="channel-msg" class="msg" role="status"></p>
+    </form>
+  </section>
+
+  <section id="keys" class="panel" hidden>
+    <h2>Stream key</h2>
+    <p class="dim small">The key lets a browser broadcast as you without signing in. Treat it like a password: anyone holding it can go live on your channel. It is shown once, when it is made.</p>
+    <p id="key-state"></p>
+    <div id="key-new" hidden>
+      <div class="keybox" id="key-text" tabindex="0" aria-label="Your new stream key"></div>
+      <p class="note">Copy it now. It will not be shown again; if you lose it, make a new one.</p>
+    </div>
+    <div class="row">
+      <button type="button" id="key-copy" hidden>Copy key</button>
+      <button type="button" id="key-rotate">Create key</button>
+      <button type="button" id="key-revoke" class="danger" hidden>Revoke key</button>
+    </div>
+    <p id="key-msg" class="msg" role="status"></p>
+  </section>
+
+  <section id="obs" class="panel" hidden>
+    <div class="row spread"><h2>Stream from OBS</h2><span id="obs-state" class="badge" hidden>Live from OBS</span></div>
+    <p id="obs-off" class="note" hidden>Streaming from OBS needs the media relay, which is not switched on for this site yet. Streaming from this browser tab (below) works now.</p>
+    <p class="dim small">Prefer OBS? It can send straight to Slop TV. Viewers see whatever scene OBS sends, as one picture; to show several monitors, arrange them in the scene or stream from this page instead.</p>
+    <ol class="steps">
+      <li>In OBS open Settings, then Stream, and choose the service <b>WHIP</b>.</li>
+      <li>Server:<div class="copybox"><div class="keybox" id="obs-url" tabindex="0" aria-label="Server address for OBS"></div><button type="button" id="obs-copy">Copy</button></div></li>
+      <li>Bearer Token: your stream key, from the panel above.</li>
+      <li>Press Start Streaming in OBS. Stop it there to end the stream.</li>
+    </ol>
+    <form id="obs-form">
+      <div class="field"><label for="obs-title">Title for streams from OBS</label><input id="obs-title" type="text" maxlength="100" placeholder="Vibe coding a game about…"></div>
+      <div class="row">
+        <button type="submit">Save title</button>
+        <button type="button" id="obs-check" class="quiet">Check status</button>
+        <button type="button" id="obs-end" class="danger" hidden>End the OBS stream</button>
+      </div>
+      <p id="obs-msg" class="msg" role="status"></p>
+    </form>
+  </section>
+
+  <section id="stage" class="panel" hidden>
+    <div class="row spread"><h2>Go live</h2><span id="live-badge" class="badge off">Off air</span></div>
+    <p id="gate" class="note" hidden></p>
+    <div id="setup">
+      <div class="field"><label for="title">Stream title</label><input id="title" type="text" maxlength="100" placeholder="Vibe coding a game about…"></div>
+      <div class="field">
+        <span class="row" role="group" aria-label="How many monitors">
+          <button type="button" id="mode-single" aria-pressed="true">Single monitor</button>
+          <button type="button" id="mode-multi" aria-pressed="false">Multi-monitor</button>
+        </span>
+        <p id="mode-note" class="dim small"></p>
+      </div>
+    </div>
+    <div id="monitors" class="monitors"></div>
+    <div id="setup2">
+      <div class="row field">
+        <button type="button" id="add-monitor" hidden>+ Add a monitor</button>
+        <label class="check"><input type="checkbox" id="mic"> Microphone</label>
+      </div>
+    </div>
+    <div class="row">
+      <button type="button" id="go" class="golive">Go live</button>
+      <button type="button" id="end" class="danger" hidden>End stream</button>
+      <span id="live-info" class="small" hidden></span>
+    </div>
+    <p id="stage-msg" class="msg" role="status"></p>
+  </section>
+
+  <section id="mychat" hidden>
+    <div id="mychat-box" class="chat"></div>
+    <details id="bans-box" class="panel">
+      <summary class="dim small">People muted or banned from your chat</summary>
+      <table><tbody id="bans"></tbody></table>
+    </details>
+  </section>
+
+  <section id="mod" class="panel" hidden>
+    <div class="row spread"><h2>Moderation</h2><button type="button" id="mod-refresh" class="quiet">Refresh</button></div>
+    <table><thead><tr><th>Channel</th><th>State</th><th></th></tr></thead><tbody id="mod-channels"></tbody></table>
+    <h2 id="mod-reports-h">Reports</h2>
+    <table><tbody id="mod-reports"></tbody></table>
+    <p id="mod-msg" class="msg" role="status"></p>
+  </section>
+
+  <p id="unconfigured" class="note" hidden>Slop TV is not switched on for this deployment yet.</p>
+</main>
+<footer class="legal">
+  <a href="/live/legal/terms/">Terms</a><a href="/live/legal/guidelines/">Community guidelines</a><a href="/live/legal/privacy/">Privacy</a><a href="/live/legal/dmca/">Copyright</a>
+</footer>
+<script type="module" src="/live/studio.js"></script>
+</body>
+</html>

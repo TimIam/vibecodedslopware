@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Slop TV · Vibe Coded Slopware</title>
+<meta name="description" content="Watch a live stream on Slop TV.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📺</text></svg>">
+<link rel="stylesheet" href="/site-nav.css">
+<link rel="stylesheet" href="/live/live.css">
+</head>
+<body>
+<nav class="site-topbar" aria-label="Site">
+  <a class="site-home" href="/live/" aria-label="Slop TV: everyone who is live">← Slop TV</a>
+  <a class="site-coffee" href="https://buymeacoffee.com/twilliamja0" target="_blank" rel="noopener" aria-label="Support my streams via Buy Me a Coffee (opens in a new tab)" title="Support my streams on Buy Me a Coffee"><span aria-hidden="true">☕</span> Support<span class="site-long"> my streams</span></a>
+</nav>
+<script src="/site-nav.js"></script>
+<main>
+<div class="watch">
+<div>
+  <div id="stage" class="stage one">
+    <div id="curtain" class="curtain"><div><p id="curtain-text">Tuning in…</p><button id="curtain-btn" type="button" hidden></button></div></div>
+  </div>
+  <audio id="sound" autoplay></audio>
+
+  <div class="row controls" id="controls" hidden>
+    <span class="row" id="switcher" role="group" aria-label="Which monitor to watch"></span>
+    <span class="sep" id="layout-sep" aria-hidden="true"></span>
+    <span class="row" id="layouts" role="group" aria-label="Layout">
+      <button type="button" id="lay-all" aria-pressed="false">All at once</button>
+      <button type="button" id="lay-pip" aria-pressed="false">Picture in picture</button>
+    </span>
+    <span class="grow"></span>
+    <button type="button" id="mute" aria-pressed="false" hidden>🔇 Unmute</button>
+    <button type="button" id="full">⛶ Full screen</button>
+  </div>
+
+  <div class="row spread" id="below">
+    <div class="grow">
+      <h1 id="title" class="sub">&nbsp;</h1>
+      <p class="dim"><span id="badge" class="badge off">Offline</span> <b id="who"></b> <span id="meta"></span></p>
+      <p id="bio" class="dim small"></p>
+    </div>
+    <details id="report-box">
+      <summary class="dim small">Report this stream</summary>
+      <form id="report" class="panel">
+        <label for="reason">What is wrong?</label>
+        <textarea id="reason" maxlength="500" required></textarea>
+        <button type="submit" class="danger">Send report</button>
+        <p class="small dim">Is it your copyrighted work? Use the <a href="/live/legal/dmca/">copyright page</a> instead.</p>
+        <p id="report-msg" class="msg" role="status"></p>
+      </form>
+    </details>
+  </div>
+</div>
+<aside id="chat" class="chat" aria-label="Chat"></aside>
+</div>
+</main>
+<footer class="legal">
+  <a href="/live/legal/terms/">Terms</a><a href="/live/legal/guidelines/">Community guidelines</a><a href="/live/legal/privacy/">Privacy</a><a href="/live/legal/dmca/">Copyright</a>
+</footer>
+<script type="module" src="/live/watch.js"></script>
+</body>
+</html>

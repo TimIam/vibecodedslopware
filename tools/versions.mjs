@@ -182,6 +182,15 @@ const ADMIN_HEADERS = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Cache-Control", value: "no-store" },
 ];
+// Slop TV (live/): pages that hold a sign-in and a stream key run only this site's own scripts,
+// may talk only to this site and Supabase Auth, cannot be framed, and may capture the screen.
+const LIVE_HEADERS = [
+  { key: "Content-Security-Policy", value: "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob: mediastream:; connect-src 'self' https://*.supabase.co; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'" },
+  { key: "Permissions-Policy", value: "display-capture=(self), microphone=(self), camera=(), geolocation=()" },
+  { key: "Referrer-Policy", value: "same-origin" },
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+];
 fs.writeFileSync(path.join(root, "vercel.json"), JSON.stringify({
   redirects: Object.entries(MOVED).flatMap(([to, from]) => [
     { source: `/${from}`, destination: `/${to}/`, permanent: true },
@@ -200,6 +209,7 @@ fs.writeFileSync(path.join(root, "vercel.json"), JSON.stringify({
   headers: [
     { source: "/admin/(.*)", headers: ADMIN_HEADERS },
     { source: "/(.*)", has: [{ type: "host", value: ADMIN_HOST }], headers: ADMIN_HEADERS },
+    { source: "/live/:path*", headers: LIVE_HEADERS },
     // /mockups is password-gated (only against crawlers): keep it and its audio out of search
     { source: "/mockups/(.*)", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" }] },
   ],
