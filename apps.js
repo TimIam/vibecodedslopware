@@ -2830,6 +2830,19 @@ window.SLOPWARE = {
      "tokens": 6591981
     }
    ]
+  },
+  "live": {
+   "visits": 0,
+   "prompts": null,
+   "tokens": null,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-14T06:26:03-07:00",
+     "note": "live streaming with multi-monitor streams and a home page window"
+    }
+   ]
   }
  }
 };
