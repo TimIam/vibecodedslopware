@@ -2647,13 +2647,20 @@ window.SLOPWARE = {
      "note": "show controls and hop while walking in 3D, with touch and gamepad support",
      "prompts": 0,
      "tokens": 0
+    },
+    {
+     "n": 45,
+     "date": "2026-12-14T11:25:00-07:00",
+     "note": "Realism in the Graphics chooser",
+     "prompts": 0,
+     "tokens": 0
     }
    ]
   },
   "the-endgame-is-3d": {
    "visits": 0,
-   "prompts": 14,
-   "tokens": 31213019,
+   "prompts": 22,
+   "tokens": 44740987,
    "sharedWith": null,
    "versions": [
     {
@@ -2732,6 +2739,13 @@ window.SLOPWARE = {
      "note": "show controls and hop while walking in 3D, with touch and gamepad support",
      "prompts": 0,
      "tokens": 0
+    },
+    {
+     "n": 12,
+     "date": "2026-12-14T11:24:59-07:00",
+     "note": "Realism, a stylized-realism look for the whole game",
+     "prompts": 8,
+     "tokens": 13527968
     }
    ]
   },
