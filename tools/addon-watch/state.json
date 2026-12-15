@@ -569,14 +569,5 @@
    ]
   }
  },
- "pendingCurseforge": [
-  {
-   "addon": "keepitreal",
-   "client": "forever",
-   "file": "KeepItReal-1.2.0.zip",
-   "gameVersion": "1.60.1",
-   "why": "released by hand: a checkbox to stop announcing pickups",
-   "changelog": "**1.2.0**\n\n- New checkbox, \"Announce the Reals I pick up in chat\", at the bottom of the window you open from the minimap coin. Untick it and neither you nor your party or raid gets a line when you pick up Reals. They are still counted.\n- The same checkbox is in the game's own settings: Options > AddOns > Keep It Real, or `/reals settings`.\n- On by default, so nothing changes unless you untick it."
-  }
- ]
+ "pendingCurseforge": []
 }
