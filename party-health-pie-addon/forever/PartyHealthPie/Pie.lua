@@ -1065,11 +1065,17 @@ function ns.SetHeal(slot, max, health, amount)
 	end
 end
 
--- alpha may be secret, so this passes it along and never looks at it.
+-- alpha may be secret, so this passes it along and never looks at it. The wedge's two sides run
+-- from the center through the health fill, so they only show when the fill is set to flash too.
 function ns.SetLowAlpha(slot, alpha)
 	slot.lowArc:SetAlpha(alpha)
-	slot.lowLeft:SetAlpha(alpha)
-	slot.lowRight:SetAlpha(alpha)
+	if ns.db.fillFlash then
+		slot.lowLeft:SetAlpha(alpha)
+		slot.lowRight:SetAlpha(alpha)
+	else
+		slot.lowLeft:SetAlpha(0)
+		slot.lowRight:SetAlpha(0)
+	end
 end
 
 function ns.TintLowOutlines(r, g, b)
