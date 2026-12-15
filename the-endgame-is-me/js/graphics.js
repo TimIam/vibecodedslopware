@@ -1,6 +1,6 @@
 // Both web games use the same picker. Only crossing the 2D/3D boundary
 // navigates to another page. A failed save must leave the paused run intact.
-const options = {
+const allOptions = {
   pixel: ['Classic', '2D pixel art'],
   storybook: ['Storybook', '3D daylight'],
   moonrise: ['Moonrise', '3D woodcut'],
@@ -16,6 +16,8 @@ const reloads = id => id === 'pixel' || id === 'real';
 const images = window.slopDesktop ? '/the-endgame-is-3d/graphics/' : '/the-endgame-is-me/graphics/';
 
 export function createGraphics({ current, apply, saveNow, camera }, audio) {
+  const options = window.slopDesktop?.hasRemastered === false
+    ? { storybook: allOptions.storybook, pixel: allOptions.pixel } : allOptions;
   const url = new URL(location.href);
   let launch;
   if (url.searchParams.get('graphics') === current()) {
@@ -73,7 +75,7 @@ export function createGraphics({ current, apply, saveNow, camera }, audio) {
     paused = fromPause;
     const selected = current();
     for (const el of choices) el.setAttribute('aria-pressed', String(el.dataset.graphics === selected));
-    status.textContent = paused ? 'Switch graphics and stay paused.' : 'All nine looks share your save. Choose a 3D style for camera controls.';
+    status.textContent = paused ? 'Switch graphics and stay paused.' : 'Both renderers share your save. Choose a 3D style for camera controls.';
     showCamera();
     dialog.showModal();
     choices.find(el => el.dataset.graphics === selected).focus({ preventScroll: true });
