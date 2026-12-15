@@ -61,3 +61,20 @@ swap('<a href="/the-endgame-is-me/">Play the 2D game</a>', '<a href="/index.html
 if (/https?:\/\/fonts|\/site-nav|buymeacoffee/.test(html)) throw new Error('stage.mjs: something from the website is still linked in the 3D page');
 fs.writeFileSync(path.join(out3, 'index.html'), html);
 console.log('staged', path.relative(here, out3));
+
+// Free Storybook data: shared renderer and common models, with no premium model directories or previews.
+const base3 = path.join(here, 'app', 'storybook');
+fs.rmSync(base3, { recursive: true, force: true });
+fs.mkdirSync(base3, { recursive: true });
+for (const f of ['js', 'vendor', 'crest.svg', 'playControls.css']) {
+  fs.cpSync(path.join(out3, f), path.join(base3, f), { recursive: true });
+}
+fs.writeFileSync(path.join(base3, 'index.html'), html.replace('<link rel="preload" href="./moonrise.webp" as="image">', ''));
+fs.mkdirSync(path.join(base3, 'assets'));
+for (const e of fs.readdirSync(path.join(out3, 'assets'), { withFileTypes: true })) {
+  if (e.isFile()) fs.copyFileSync(path.join(out3, 'assets', e.name), path.join(base3, 'assets', e.name));
+}
+fs.mkdirSync(path.join(base3, 'graphics'));
+for (const f of ['chooser.css', 'pixel.webp', 'storybook.webp']) {
+  fs.copyFileSync(path.join(out3, 'graphics', f), path.join(base3, 'graphics', f));
+}

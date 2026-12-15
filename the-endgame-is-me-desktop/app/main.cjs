@@ -42,6 +42,9 @@ function find3d() {
   return dir;
 }
 const DLC3D = process.argv.includes('--no-3d') ? null : find3d();
+const FREE3D = path.join(__dirname, 'storybook');
+const STORYBOOK = process.argv.includes('--no-3d') ? null :
+  DLC3D || (fs.existsSync(path.join(FREE3D, 'index.html')) ? FREE3D : null);
 const URL_2D = 'app://game/index.html', URL_3D = 'app://game/the-endgame-is-3d/index.html';
 const is3d = url => String(url).startsWith('app://game/the-endgame-is-3d/');
 // a file under one of the two roots, or null (never anything outside them)
@@ -49,7 +52,7 @@ const within = (root, rel) => { const f = path.normalize(path.join(root, rel)); 
 function fileFor(pathname) {
   let p = decodeURIComponent(pathname);
   if (p.endsWith('/')) p += 'index.html';
-  if (p.startsWith('/the-endgame-is-3d/')) return DLC3D ? within(DLC3D, p.slice('/the-endgame-is-3d'.length)) : null;
+  if (p.startsWith('/the-endgame-is-3d/')) return STORYBOOK ? within(STORYBOOK, p.slice('/the-endgame-is-3d'.length)) : null;
   if (p.startsWith('/the-endgame-is-me/')) p = p.slice('/the-endgame-is-me'.length);   // the 3D game imports the rules from here
   return within(GAME, p);
 }
@@ -84,8 +87,8 @@ function create() {
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('app://game/')) { e.preventDefault(); if (/^https?:/.test(url)) shell.openExternal(url); } });
   // which game is up is remembered (Remastered or Classic), so the next launch opens the same one
   win.webContents.on('did-navigate', (_e, url) => { if (!String(url).startsWith('app://game/')) return; const p = readPrefs(); const m = is3d(url) ? '3d' : '2d'; if (p.mode !== m) { p.mode = m; writePrefs(p); } });
-  const want = process.argv.includes('--2d') ? '2d' : process.argv.includes('--3d') ? '3d' : prefs.mode;
-  win.loadURL(DLC3D && want === '3d' ? URL_3D : URL_2D);
+  const want = process.argv.includes('--2d') ? '2d' : process.argv.includes('--3d') ? '3d' : prefs.mode ?? '3d';
+  win.loadURL(STORYBOOK && want === '3d' ? (prefs.mode == null ? URL_3D + '?graphics=storybook' : URL_3D) : URL_2D);
   win.on('closed', () => { win = null; });
 }
 
@@ -116,11 +119,12 @@ app.whenReady().then(() => {
   ipcMain.on('cloud-save-sync', (e, m) => { cloudWrite(m); e.returnValue = true; });
   ipcMain.on('quit', () => app.quit());
   // the Remastered add-on: is it installed, and the title menu's switch between the 3D and the 2D game
-  ipcMain.on('has3d', e => { e.returnValue = !!DLC3D; });
+  ipcMain.on('has3d', e => { e.returnValue = !!STORYBOOK; });
+  ipcMain.on('has-remastered', e => { e.returnValue = !!DLC3D; });
   ipcMain.on('mode', (_e, m) => {
     if (!win || win.isDestroyed()) return;
     const to3d = m === '3d' || m === '2d' ? m === '3d' : !is3d(win.webContents.getURL());
-    if (to3d && !DLC3D) return;
+    if (to3d && !STORYBOOK) return;
     win.loadURL(to3d ? URL_3D : URL_2D);
   });
   ipcMain.on('fullscreen', (_e, on) => win?.setFullScreen(on == null ? !win.isFullScreen() : !!on));

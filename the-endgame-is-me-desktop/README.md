@@ -65,10 +65,13 @@ set it live on the default branch (Steam asks for approval in the mobile app).
 
 ## The Remastered add-on (Steam DLC)
 
-The 3D game (`../the-endgame-is-3d/`) is sold as a DLC called Remastered. `stage.mjs` stages it in `dlc3d/`, outside
-the app; CI zips it as a fourth artifact (`endgame-dlc3d`); Steam installs it beside the game for owners; and the
-title menu then offers Remastered / Classic, with one shared save. How it works, the Steamworks steps, the store
-text and the pictures are in `steam/dlc/README.md`.
+The free desktop game includes Storybook 3D and Classic 2D. Fresh installs open Storybook by default;
+the Graphics selector switches between them with one shared save, and the last renderer is remembered.
+If WebGL is unavailable, the 3D page offers the Classic fallback.
+
+`stage.mjs` packs the free Storybook assets inside the launcher. The additional looks remain in the
+Remastered DLC, staged in `dlc3d/` outside the launcher and zipped separately as `endgame-dlc3d`.
+Steam installs that folder for owners. For the store and Steamworks steps, see `steam/dlc/README.md`.
 
 ## Other stores
 

@@ -17,6 +17,7 @@
 
 export const STYLE_KEY = 'bosshours.style3d';
 function pick() {
+  if (globalThis.slopDesktop?.hasRemastered === false) return 'toon';
   try {
     const q = new URLSearchParams(location.search);
     const look = q.get('look');

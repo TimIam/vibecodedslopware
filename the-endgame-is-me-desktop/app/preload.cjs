@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('slopDesktop', {
   // the Remastered add-on (the 3D game): installed or not, which game this page is, and the title menu's switch
   // (no argument: the other one)
   has3d: (() => { try { return !!ipcRenderer.sendSync('has3d'); } catch { return false; } })(),
+  hasRemastered: (() => { try { return !!ipcRenderer.sendSync('has-remastered'); } catch { return false; } })(),
   is3d: location.pathname.startsWith('/the-endgame-is-3d/'),
   mode: m => ipcRenderer.send('mode', m),
 });
