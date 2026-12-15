@@ -262,6 +262,30 @@ function build.alts(specs)
 end
 
 ---------------------------------------------------------------------------
+-- the "announce my pickups" checkbox: one in the window, one in the game's settings, always in step
+---------------------------------------------------------------------------
+local pickupBoxes = {}
+
+local function refreshPickups()
+  for _, box in ipairs(pickupBoxes) do box:SetChecked(ns.DB().opts.pickups) end
+end
+
+local function pickupBox(name, parent, size, font)
+  local box = CreateFrame("CheckButton", name, parent, "UICheckButtonTemplate")
+  box:SetSize(size, size)
+  box:SetScript("OnClick", function(self)
+    ns.DB().opts.pickups = self:GetChecked() and true or false
+    refreshPickups()
+  end)
+  local label = box:CreateFontString(nil, "ARTWORK", font)
+  label:SetPoint("LEFT", box, "RIGHT", 4, 0)
+  label:SetText("Announce the Reals I pick up in chat")
+  pickupBoxes[#pickupBoxes + 1] = box
+  refreshPickups()
+  return box
+end
+
+---------------------------------------------------------------------------
 -- the window
 ---------------------------------------------------------------------------
 local function header()
@@ -365,10 +389,19 @@ local function buildWindow()
 
   scroll = CreateFrame("ScrollFrame", "KeepItRealScroll", win, "UIPanelScrollFrameTemplate")
   scroll:SetPoint("TOPLEFT", 12, -102)
-  scroll:SetPoint("BOTTOMRIGHT", -32, 12)
+  scroll:SetPoint("BOTTOMRIGHT", -32, 36) -- the checkbox sits below it
   child = CreateFrame("Frame", nil, scroll)
   child:SetSize(W - 50, 10)
   scroll:SetScrollChild(child)
+  local box = pickupBox("KeepItRealWindowPickups", win, 22, "GameFontHighlightSmall")
+  box:SetPoint("BOTTOMLEFT", 10, 9)
+  box:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:SetText("Announce pickups")
+    GameTooltip:AddLine("Untick it and neither you nor your party or raid gets a line when you pick up Reals. They are still counted.", 1, 1, 1, true)
+    GameTooltip:Show()
+  end)
+  box:SetScript("OnLeave", function() GameTooltip:Hide() end)
   win:SetScript("OnShow", function() ns.Try(ns.Redraw) end)
 end
 
@@ -439,9 +472,37 @@ function ns.ShowMinimap()
   if ns.DB().opts.minimap then mini:Show() else mini:Hide() end
 end
 
+---------------------------------------------------------------------------
+-- the page in the game's own settings: Options > AddOns > Keep It Real
+---------------------------------------------------------------------------
+local category
+
+local function buildSettings()
+  if not (Settings and Settings.RegisterCanvasLayoutCategory) then return end
+  local panel = CreateFrame("Frame", "KeepItRealSettings")
+  panel.name = "Keep It Real"
+  local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+  title:SetPoint("TOPLEFT", 16, -16)
+  title:SetText("Keep It Real")
+  pickupBox("KeepItRealPickupsCheck", panel, 26, "GameFontHighlight"):SetPoint("TOPLEFT", 14, -46)
+  local note = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+  note:SetPoint("TOPLEFT", 46, -76)
+  note:SetJustifyH("LEFT")
+  note:SetText("Untick it and neither you nor your party or raid gets a line when you pick up Reals.\nThey are still counted.")
+  panel:SetScript("OnShow", refreshPickups)
+  category = Settings.RegisterCanvasLayoutCategory(panel, panel.name)
+  Settings.RegisterAddOnCategory(category)
+end
+
+function ns.OpenSettings()
+  if not category then return ns.Say("The settings page is not available in this client.") end
+  Settings.OpenToCategory(category:GetID())
+end
+
 function ns.BuildUI()
   if win then return end
   buildWindow()
+  ns.Try(buildSettings)
   ns.Try(buildMinimap)
   ns.ShowMinimap()
 end

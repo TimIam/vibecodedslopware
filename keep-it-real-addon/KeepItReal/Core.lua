@@ -52,7 +52,9 @@ ns.Where = where
 ---------------------------------------------------------------------------
 -- saved data
 ---------------------------------------------------------------------------
-local DEFAULTS = { mode = "daily", announce = true, group = true, minimap = true, minimapAngle = 215, keepDays = 35 }
+-- pickups: say what you just picked up, to you and to the group (the checkbox in the window and the game's settings).
+-- announce: all of the addon's own chat lines. group: the party or raid line.
+local DEFAULTS = { mode = "daily", pickups = true, announce = true, group = true, minimap = true, minimapAngle = 215, keepDays = 35 }
 
 local function initDB()
   KeepItRealDB = type(KeepItRealDB) == "table" and KeepItRealDB or {}
@@ -245,7 +247,7 @@ ns.GroupChannel = groupChannel
 
 local function tellGroup()
   if #tells == 0 then return end
-  local channel = db.opts.group and groupChannel()
+  local channel = db.opts.pickups and db.opts.group and groupChannel()
   if not channel then tells = {} return end
   if safe(InCombatLockdown) then return end -- chat from addons can be blocked in combat: PLAYER_REGEN_ENABLED retries
   local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
@@ -263,7 +265,7 @@ ns.TellGroup = tellGroup
 local function holdTell() tellToken = tellToken + 1 end
 
 local function queueTell(entry)
-  if not db.opts.group then return end
+  if not (db.opts.pickups and db.opts.group) then return end
   local have = false
   for _, e in ipairs(tells) do if e == entry then have = true end end
   if not have then tells[#tells + 1] = entry end
@@ -342,7 +344,7 @@ local function credit(g)
   lastCredit = { gt = g.gt, entry = entry }
 
   local have, max = ns.RefreshCurrency()
-  if db.opts.announce then
+  if db.opts.announce and db.opts.pickups then
     local where = entry.i and (" (" .. entry.i .. ")") or ""
     say(("+%d from %s%s."):format(entry.n, entry.b, where))
   end
@@ -571,6 +573,7 @@ local HELP = {
   "/reals mode daily|24h - lockout ends at the daily reset (default) or 24 hours after each loot",
   "/reals announce on|off - chat lines on login, entering a dungeon and each drop",
   "/reals group on|off - tell your party or raid each time you pick up Reals",
+  "/reals settings - the checkbox that stops it announcing what you pick up",
   "/reals minimap - show or hide the minimap button",
   "/reals forget <name> - drop a character you no longer play",
   "/reals errors - the last errors, if any",
@@ -601,7 +604,11 @@ SlashCmdList.KEEPITREAL = function(msg)
       elseif v == "off" then db.opts.group = false
       else db.opts.group = not db.opts.group end
       if not db.opts.group then tells = {} end
+      if db.opts.group and not db.opts.pickups then
+        return say("Pickup announcements are unticked (bottom of the /reals window), so your group hears nothing until you tick them.")
+      end
       say(db.opts.group and "Your party or raid hears each time you pick up Reals." or "No more Reals lines in party or raid chat.")
+    elseif cmd == "settings" or cmd == "options" or cmd == "config" then ns.OpenSettings()
     elseif cmd == "minimap" then
       db.opts.minimap = not db.opts.minimap
       ns.ShowMinimap()

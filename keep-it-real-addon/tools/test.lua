@@ -29,6 +29,8 @@ local function newObj()
       elseif k == "IsShown" then return self.shown
       elseif k == "SetText" then self.text = tostring((...) or "")
       elseif k == "GetText" then return self.text
+      elseif k == "SetChecked" then self.checked = (...) and true or false
+      elseif k == "GetChecked" then return self.checked
       elseif k == "GetWidth" then return 340
       elseif k == "GetCenter" then return 100, 100
       elseif k == "GetEffectiveScale" then return 1
@@ -63,6 +65,12 @@ SlashCmdList = {}
 function debugstack() return "" end
 function GetCVarBool() return false end
 function GetCursorPosition() return 150, 100 end
+local settings = {} -- the game's settings window: the page added to it, and the page last opened
+Settings = {
+  RegisterCanvasLayoutCategory = function(panel, name) return { panel = panel, name = name, GetID = function() return 77 end } end,
+  RegisterAddOnCategory = function(c) settings.added = c end,
+  OpenToCategory = function(id) settings.opened = id end,
+}
 
 -- a value the game is hiding from addons: any use of it throws, like the client
 local SECRET = setmetatable({}, { __tostring = function() error("secret used") end,
@@ -379,6 +387,58 @@ pay(1); advance(4)
 check(#sent == 0, "group lines off: nothing sent")
 SlashCmdList.KEEPITREAL("group on")
 check(KeepItRealDB.opts.group == true, "/reals group on")
+
+-- the checkbox in the game's settings: no pickup lines for you or the group, but the Reals still count
+local box = _G.KeepItRealPickupsCheck
+local function click() box:SetChecked(not box:GetChecked()); box.scripts.OnClick(box) end -- the client flips it first
+check(settings.added and settings.added.name == "Keep It Real", "a page in the game's AddOns settings")
+check(box:GetChecked() == true, "pickup checkbox ticked by default")
+SlashCmdList.KEEPITREAL("settings")
+check(settings.opened == 77, "/reals settings opens the page")
+enter("Stratholme", 329)
+clearChat()
+sent = {}
+click()
+check(KeepItRealDB.opts.pickups == false, "unticking it is saved")
+advance(200)
+kill("Maleki the Pallid", { { 10438, "Maleki the Pallid" } })
+local held = #log()
+pay(1); advance(4)
+check(#sent == 0 and #chat == 0, "unticked: nothing in your chat or the group's")
+check(#log() == held + 1 and last().b == "Maleki the Pallid", "unticked: the Real is still counted")
+SlashCmdList.KEEPITREAL("group on")
+check(said("Pickup announcements are unticked"), "unticked: /reals group on says why the group hears nothing")
+click()
+-- unticked while a line waits for combat to end: that line is dropped too
+inCombat = true
+advance(200)
+kill("Nerub'enkan", { { 10437, "Nerub'enkan" } })
+clearChat()
+pay(1); advance(4)
+check(said("%+1 from Nerub'enkan"), "ticked again: the pickup line is back")
+click()
+inCombat = false
+fire("PLAYER_REGEN_ENABLED")
+check(#sent == 0, "unticked in combat: the waiting group line is dropped")
+click()
+fire("PLAYER_REGEN_ENABLED")
+check(#sent == 0 and KeepItRealDB.opts.pickups == true, "ticked again: the dropped line does not come back")
+-- the same checkbox at the bottom of the window the minimap coin opens
+local wbox = _G.KeepItRealWindowPickups
+if _G.KeepItRealFrame:IsShown() then ns.Toggle() end
+_G.KeepItRealMinimapButton.scripts.OnClick(_G.KeepItRealMinimapButton, "LeftButton")
+check(_G.KeepItRealFrame:IsShown() and wbox:GetChecked() == true, "minimap click opens the window with its checkbox ticked")
+wbox:SetChecked(false); wbox.scripts.OnClick(wbox)
+check(KeepItRealDB.opts.pickups == false and box:GetChecked() == false, "unticking it in the window unticks the settings page too")
+clearChat()
+sent = {}
+advance(200)
+kill("Magistrate Barthilas", { { 10435, "Magistrate Barthilas" } })
+pay(1); advance(4)
+check(#sent == 0 and #chat == 0, "unticked in the window: nothing in your chat or the group's")
+click()
+check(KeepItRealDB.opts.pickups == true and wbox:GetChecked() == true, "ticking the settings page ticks the window too")
+ns.Toggle()
 group = nil
 
 -- the line for other kinds of gain, the 24h mode, and a very long name
