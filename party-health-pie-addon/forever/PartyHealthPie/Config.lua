@@ -21,6 +21,17 @@ ns.RANGE_ALPHA = 0.75
 ns.DISPEL_COLORS = { Hex("33A0FF"), Hex("B04DFF"), Hex("D9A441"), Hex("35C935") }
 ns.GLOW_MIN = 0.3 -- the halo's opacity as a debuff runs out
 
+-- The friendly dispels a click on a wedge can cast, by class. Each entry is one dispel, listed as the
+-- spells that fill that role, best first; the first one you know is used, cast by name so it takes your
+-- highest rank. Entries come in the order the dispel clicks take them, so the main click gets your first.
+ns.DISPEL_SPELLS = {
+	PRIEST = { { 527 }, { 552, 528 } }, -- Dispel Magic, then Abolish Disease or Cure Disease
+	PALADIN = { { 4987, 1152 } }, -- Cleanse, or Purify before it is learned
+	DRUID = { { 2782 }, { 2893, 8946 } }, -- Remove Curse, then Abolish Poison or Cure Poison
+	SHAMAN = { { 526 }, { 2870 } }, -- Cure Poison, then Cure Disease
+	MAGE = { { 475 } }, -- Remove Lesser Curse
+}
+
 ns.LOW_ENTER = 0.33
 ns.LOW_LEAVE = 0.50
 ns.FLASH_HZ = 3
@@ -66,6 +77,8 @@ local DEFAULTS = {
 	mendingIcon = true, -- marks the member your Prayer of Mending is on
 	roleIcons = true,
 	dispelGlow = true,
+	dispelClick = "RightButton", -- casts your main dispel on the wedge clicked; "OFF" for none
+	dispelClick2 = "SHIFT-RightButton", -- casts your second dispel, for classes with two
 	lowFill = Hex("770000"),
 	flashLow = Hex("330000"),
 	flashHigh = Hex("AA0000"),

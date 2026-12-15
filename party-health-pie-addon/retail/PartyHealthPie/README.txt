@@ -28,6 +28,7 @@ FIRST USE
 /php demo   previews a sample party; type it again to stop
 /php demo raid  previews a sample raid, laid out as your raid settings say
 /php debuffs  lists each member's debuffs and why one has no countdown
+/php dispel   lists your dispels and the click each one is on
 
 Drag the circle to move it. Hover a wedge to see that player's tooltip, and
 press a heal key to cast on them or their pet. Middle and side mouse buttons
@@ -57,6 +58,12 @@ group. Someone with no role set gets no symbol.
 When a player has a debuff you can dispel, the symbol takes the debuff's color
 and glows, the glow fades as it runs out, and a countdown shows the seconds
 left. If several qualify, it shows the one ending soonest.
+
+Right-click a wedge to cast your dispel on that player, or on their pet if you
+click the pet's part of the wedge. Classes with a second dispel (an Evoker's
+Cauterizing Flame, say) cast it with Shift + right click. Both clicks can be changed,
+or turned off, under Click to Dispel in the settings; changes there wait for
+combat to end. Plain left click always targets.
 
 In a raid you get a pie for each raid group, with your own group first, laid
 out in rows you can size. Or switch to one big pie with a wedge for everyone.
