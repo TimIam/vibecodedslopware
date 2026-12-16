@@ -52,6 +52,19 @@ window.SLOPWARE = {
     }
    ]
   },
+  "waverace-vcs": {
+   "visits": 0,
+   "prompts": null,
+   "tokens": null,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-16T05:04:21-07:00",
+     "note": "take the Pit Crew '27 summer break racing on ten 3D courses, solo or with up to three friends"
+    }
+   ]
+  },
   "gilded-cue": {
    "visits": 0,
    "prompts": null,
