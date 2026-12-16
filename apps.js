@@ -52,6 +52,24 @@ window.SLOPWARE = {
     }
    ]
   },
+  "waverace-vcs": {
+   "visits": 0,
+   "prompts": null,
+   "tokens": null,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-16T05:04:21-07:00",
+     "note": "take the Pit Crew '27 summer break racing on ten 3D courses, solo or with up to three friends"
+    },
+    {
+     "n": 2,
+     "date": "2026-12-16T05:54:34-07:00",
+     "note": "ride moving swells, spin off ramps and recover from wipeouts on shared Calm, Swell and Storm seas"
+    }
+   ]
+  },
   "gilded-cue": {
    "visits": 0,
    "prompts": null,
@@ -1730,6 +1748,16 @@ window.SLOPWARE = {
      "n": 17,
      "date": "2026-12-13T16:59:02-07:00",
      "note": "relax idle crews, widen pit lanes and keep cooldown laps on camera"
+    },
+    {
+     "n": 18,
+     "date": "2026-12-15T19:02:18-07:00",
+     "note": "race six new layouts, catch and correct stops, warm tyres and revisit five Summer Shutdown games"
+    },
+    {
+     "n": 19,
+     "date": "2026-12-16T03:48:12-07:00",
+     "note": "replay season stops, refresh race audio, ride dynamic wakes and reboot Claw & Order"
     }
    ]
   },

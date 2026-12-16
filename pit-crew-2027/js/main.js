@@ -8,10 +8,11 @@ import { menu as drawMenu } from './menu.js';
 import { W, H, canvas as mkCanvas, rect, ellipse, panel, bar, tyreIcon, portrait, carSprite, wheelSprite, crew, shade, WHEELS } from './gfx.js';
 import { text, wrap, measure } from './font.js';
 import { TEAMS, DRIVERS, TRACKS, COMPOUNDS, COMPOUND_ORDER, PEOPLE, POINTS, MOD_INFO, TV } from './data.js';
+import { courseFor, gridLane } from './track.js';
 import { Race, rng, PIT_IN, PIT_OUT, IN_T, OUT_T, TANK, startPlan, tyreLaps } from './race.js';
 import { PitStop } from './stop.js';
-import { bake, bakeMap, Y, BOX_X, RIVAL_BOXES, TRACK_WIDTH, theme, straightCar } from './scene.js';
-import { Director, LINES, rename, pepTalk, pickFresh, saveHeard, setConditions, setLapsDone } from './banter.js';
+import { bake, bakeMap, Y, BOX_X, RIVAL_BOXES, theme, straightCar } from './scene.js';
+import { Director, finishRadio, LINES, rename, pepTalk, pickFresh, saveHeard, setConditions, setLapsDone } from './banter.js';
 import { calendar, MODES, TIME_NAME } from './season.js';
 import * as C from './custom.js';
 import * as A from './audio.js';
@@ -301,8 +302,13 @@ function dialogue(x, y, w, h, line, T) {
   text(g, p.role.toUpperCase(), x + 42 + measure(p.name) + 6, y + 6, hot ? '#7a5a20' : '#a7bded');
   const lines = wrap(line.text, w - 50);
   const vis = line.text.slice(0, shown);
-  let used = 0;
-  lines.slice(0, 5).forEach((ln, i) => {
+  // Scroll the last row into view as it is spoken, leaving the replay strip clear.
+  const rows=h<60?4:5;
+  let used=0,first=0;
+  while(first+rows<lines.length && lines.slice(0,first+rows).join(' ').length<shown){
+    used+=lines[first++].length+1;
+  }
+  lines.slice(first,first+rows).forEach((ln, i) => {
     const part = vis.slice(used, used + ln.length);
     used += ln.length + 1;
     text(g, part, x + 42, y + 17 + i * 9, hot ? '#1a1408' : '#e8e6dc');
@@ -402,7 +408,6 @@ function autoplay(st, dt, skill = 1) {
   for (const w of st.wheels) {
     if (st.jacks[w.end].st !== 'up' || w.lock > 0) continue;
     if (w.st === 'wait' || w.st === 'off') return tap(w.key);
-    if (w.st === 'warm' && st.heat(w) > 0.85) return tap(w.key);
     if (w.st === 'on' && Math.abs(w.t - 0.55) < 0.03) return tap(w.key);
   }
   if (st.intake && st.intake.st === 'on') return tap('x');
@@ -445,8 +450,8 @@ const howScene = {
       `Press ${O.label('box7')} or ${O.label('box11')} (or tap BOX) to bring ${DRIVERS[0].name.split(' ')[0]} (car 7) or ${DRIVERS[1].name.split(' ')[0]} (car 11) in early, or to wave off a call.`,
       `On a box call, pick tyres with ${['pick_soft', 'pick_medium', 'pick_hard', 'pick_wet'].map(O.label).join(' ')}, or ${O.label('pick_none')} to leave them on. TAB cancels the stop.`,
       'Everything overlaps: fuel while you gun the wheels. Faster stops gain places. Mistakes cost seconds.',
-      'Tap the prompts to play by touch. Hold the fuel prompt to fill the tank.',
-      ...(broadcast?['After a practice stop, select LAST REPLAY. Use the left and right arrows to change cameras.']:[]),
+      'Hold fuel to fill. In the cold, tap each wheel gun eight times. The tyres are already warm.',
+      ...(broadcast?['Press R to replay a practice stop. In a race hold R for a second. Left and right switch cameras.']:[]),
     ];
     let ty = 155;
     tips.forEach((tp, i) => wrap(tp, 464).forEach(l => { text(g, l, 24, ty, i === 0 ? '#9ad8ff' : '#c8ccd4'); ty += 10; }));
@@ -569,7 +574,7 @@ const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
 function strategyScene(track, round) {
   const rec = [startPlan(track, 0), startPlan(track, 1)];
   const pick = rec.map(r => ({ fuel: r.fuel, compound: r.compound }));
-  const life = Object.fromEntries(START_TYRES.map(c => [c, tyreLaps(track, c)]));
+  const life = Object.fromEntries([...START_TYRES,'wet'].map(c => [c, tyreLaps(track, c)]));
   const ROWS = ['f0', 't0', 'f1', 't1', 'reset', 'go'];
   let sel = 5, t = 0;
   const firstStop = k => clampN(Math.floor(Math.min(pick[k].fuel - 0.1, life[pick[k].compound])), 1, track.laps - 1);
@@ -596,7 +601,7 @@ function strategyScene(track, round) {
     if (wet) out.push(`Rain due around lap ${Math.ceil(wet.lap)}. Whatever we start on comes off for wets then, so don't overbuy.`);
     if (has('doubleStack')) out.push(firstStop(0) === firstStop(1) ? `Both cars stop on lap ${firstStop(0)}. Double stack. We reset fast or we queue.` : 'Different first stops on a double-stack track. Nobody queues, for once.');
     if (has('heat') && cs.includes('soft')) out.push('Softs in this heat will go off quick. Watch the rears.');
-    if (has('cold') && cs.includes('hard')) out.push('Hards take an age to warm up up here. First lap will be a slide.');
+    if (has('cold') && cs.includes('hard')) out.push('Hards are warm and ready. Budget extra time for the guns.');
     if (cs[0] === 'soft' && cs[1] === 'soft') out.push("Softs on both. Quick and short-lived, like Toby's enthusiasm.");
     else if (cs[0] === 'hard' && cs[1] === 'hard') out.push('Hards on both. Long and dull. I like long and dull.');
     else if (cs[0] !== cs[1]) out.push("Split tyres. If one call's wrong, the other one's right.");
@@ -630,7 +635,11 @@ function strategyScene(track, round) {
       text(g, TNAME[c], bx + 15, ty + 5, chosen ? '#ffffff' : '#9aa8c8');
       ui.push({ x: bx, y: ty, w: 42, h: 16, fn: () => { sel = ROWS.indexOf('t' + k); p.compound = c; } });
     });
-    text(g, `LAST ABOUT ${life[p.compound].toFixed(1)} LAPS`, 242, ty + 4, '#ffffff');
+    text(g, 'LAPS', 242, ty+4, '#a7bded');
+    ['soft','medium','hard','wet'].forEach((c,i)=>{
+      const x=272+(i%2)*44, yy=ty+Math.floor(i/2)*9;
+      text(g, c[0].toUpperCase()+' '+life[c].toFixed(1),x,yy,p.compound===c?'#ffd23a':'#ffffff');
+    });
     if (on('t' + k)) rect(g, 54, ty + 18, 300, 1, '#ffd23a');
     // the plan that follows from it
     rect(g, 362, y + 6, 1, 56, '#2a3040');
@@ -683,12 +692,12 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
   setConditions(track);
   const seed = (Date.now() & 0xffff) + round * 7919;
   const r = rng(seed);
-  const race = new Race(track, { seed, round, flagChance: practice ? 0 : 1.5 / cal().length, start });
+  const race = new Race(track, { seed, round, flagChance: practice ? 0 : 2.25 / cal().length, start });
   const bg = bgFor(track);
   const map = bakeMap(track, 96, 60);
-  let radar,showRadar=false;
-  const clearLane=()=>!S.stop&&!S.leaving&&!race.cars.some(c=>['in','box','wait','out'].includes(c.state));
-  function swapMap(){if(clearLane()){showRadar=!showRadar;A.sfx('tick')}}
+  let radar;
+  const clearLane=()=>!S.stop&&!S.leaving&&!race.cars.some(c=>c.player && ['in','box','wait','out'].includes(c.state));
+  function swapMap(){if(clearLane()){S.showRadar=!S.showRadar;A.sfx('tick')}}
   const dir = new Director(PEOPLE, r);
   const th = theme(track);
   const dust = [];
@@ -696,7 +705,7 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
   const own = (track.shutdown ? LINES.SHUTDOWN.TRACK_IDLE : LINES.TRACK_IDLE[track.id] || []).concat(dryLines(track, 'idle'));
   const idlePool = LINES.IDLE.concat(own, own);
   const S = {
-    race, track, formation:new Formation(), stop: null, leaving: null, pickers: [], pepT: 0, lightsT: 0, lights: 0, go: false, paused: false, pauseSel: 0,
+    race, track, showRadar:false, replay:new Replay(), formation:new Formation(), stop: null, leaving: null, pickers: [], pepT: 0, lightsT: 0, lights: 0, go: false, paused: false, pauseSel: 0,
     log: [], toast: null, overT: 0, passX: {}, idle: new PitStop({ car: { compound: 'medium', wear: 0, damage: 0 }, track, compound: 'medium', fuelNow: 0, fuelNeed: 0, rng: r }),
     lastPass: 0, holdT: 0.6 + r() * 0.8,
   };
@@ -704,6 +713,18 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
   if (!practice) { dir.clear(); dir.say(pepTalk(track, r), {}, 2); saveHeard(); }
 
   function toast(msg, color = '#ffd23a') { S.toast = { msg, color, t: 0 }; }
+
+  const replay=S.replay;
+  const canReplay=()=>broadcast && replay.last.length && !S.stop && !S.paused && !replay.active;
+  let replayHeld='', progress=0;
+  function cancelReplayHold(){replayHeld='';progress=0;}
+  function replayButton(){
+    const x=156,y=Y.panel+53,w=200;
+    rect(g,x,y,w,16,'#779bd0');
+    rect(g,x+1,y+1,w-2,14,'#132d58');
+    rect(g,x+1,y+1,Math.round((w-2)*progress),14,'#226ee3');
+    text(g,O.actionsFor('KeyR').length?'HOLD  /  REPLAY':'HOLD R  /  REPLAY',256,y+5,'#fff',{align:'center'});
+  }
 
   const choices=new Map();
   const confirmationTime = 0.3;
@@ -753,7 +774,7 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
     const res = st.result();
     race.service(c, {
       compound: res.compound, tyres: res.tyres, fuel: Math.max(0, res.fuel - Math.max(0, c.fuel)), repaired: res.repaired,
-      cold: res.cold, bonus: res.bonus, penalty: res.penalty,
+      bonus: res.bonus, penalty: res.penalty,
     });
     race.release(c);
     const par = track.par * TV;
@@ -765,14 +786,14 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
     if (grade === 'lightning' || grade === 'great') A.sfx('cheer');
     const v = { ...vars(c), t: res.tv.toFixed(2) };
     let key = grade;
-    if (res.fire) key = 'fire'; else if (res.fuelShort) key = 'short'; else if (res.cold && grade !== 'lightning') key = 'cold'; else if (st.offset > 18 && grade !== 'unsafe') key = 'overshoot';
+    if (res.fire) key = 'fire'; else if (res.fuelShort) key = 'short'; else if (st.offset > 18 && grade !== 'unsafe') key = 'overshoot';
     if (grade === 'unsafe') key = 'unsafe';
     dir.sayFrom(LINES.REACT[key], v, 2);
     A.duck(false);
   }
 
   // Cars in the pit lane other than the one in our box: x along the fast lane, y, sprite info.
-  const gateX=d=>BOX_X+(map.P(d)[0]-map.P(0)[0])*TRACK_WIDTH*14;
+  const gateX=d=>BOX_X+courseFor(track).point(d)[0]*14;
   // Turn into a bay over the last ten metres, clearing the adjacent crew.
   function bayTurn(c, x, progress, entering) {
     const u = Math.min(1, Math.max(0, progress));
@@ -829,9 +850,11 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
         case 'chequered': toast('CHEQUERED FLAG', '#ffffff'); A.sfx('cheer'); break;
         case 'whiteFlag': {
           const fv = { r: c.team.name.split(' ')[0], c: c.d.name.split(' ').slice(1).join(' ') || c.d.name };
-          dir.sayFrom(LINES.FLAG.INCIDENT[e.kind] || LINES.FLAG.INCIDENT.crash, fv, 3);
-          dir.sayFrom(LINES.FLAG.BOX, {}, 3);
-          toast(e.kind === 'crash' ? `${fv.r.toUpperCase()} BINNED IT! WHITE FLAG` : 'WHITE FLAG', '#ffffff');
+          // One exchange so the urgent box advice cannot erase the cause.
+          const incident = pickFresh(LINES.FLAG.INCIDENT[e.kind],r);
+          dir.say([...incident,...pickFresh(LINES.FLAG.BOX,r)],fv,3);
+          const reason = {crash:'CRASH',stranded:'CAR STOPPED',debris:'DEBRIS',animal:'ANIMAL ON TRACK',oil:'OIL SPILL'};
+          toast('WHITE FLAG / '+reason[e.kind], '#ffffff');
           A.sfx('radio');
           break;
         }
@@ -841,9 +864,11 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
           const ours = race.cars.filter(q => q.player);
           if (S.postSaid || !ours.every(q => q.finish != null || q.dnf)) break;
           S.postSaid = true;
-          const fin = ours.filter(q => !q.dnf).sort((a, b) => a.pos - b.pos), top = fin[0], other = fin[1];
-          if (!top) break;
-          const pool = other && other.pos <= 3 ? 'DOUBLE' : top.pos === 1 ? 'WIN' : top.pos <= 3 ? 'PODIUM' : top.pos <= 7 ? 'MIDDLE' : 'POOR';
+          const {top, other, pool}=finishRadio(ours);
+          if (!top) {
+            if(ours.every(q=>q.penalty))dir.say([['mags','Both releases were unsafe. We need eyes on the fast lane.']],{},2);
+            break;
+          }
           dir.sayFrom(LINES.POST[pool], { ...vars(top), e: other ? firstName(other) : '', q: other ? other.pos : '' }, 2);
           break;
         }
@@ -889,9 +914,12 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
     for (const c of race.cars) {
       const f = c.dist - Math.round(c.dist);
       if (c.state !== 'run' && c.finish == null) continue;
-      if (Math.abs(f) > 0.04) continue;
-      const x = 300 + f / 0.035 * 300;
-      if(!broadcast) straightCar(g, carSprite(c.team), x, Y.straightMid + (c.i % 3 - 1) * 2, 1);
+      if (Math.abs(f) > .11) continue;
+      if(!broadcast) {
+        const x=300+courseFor(track).point(f)[0]*4;
+        const lane = c.dist<.03 ? Math.sign(gridLane(c.grid))*5 : (c.i%3-1)*2;
+        straightCar(g, carSprite(c.team), x, Y.straightMid+lane, race.started);
+      }
       const key = c.i;
       const lap = Math.round(c.dist);
       if (race.started && f > 0 && S.passX[key] !== lap) { S.passX[key] = lap; if (now - S.lastPass > 0.12) { A.pass(1, c.player ? 1.2 : 0.7); S.lastPass = now; } }
@@ -955,9 +983,18 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
 
   function drawMap() {
     const x0 = 412, y0 = 14;
+    if (S.showRadar) {
+      const size = S.stop || S.leaving ? .62 : 1;
+      g.save();
+      g.translate(509*(1-size),15*(1-size));
+      g.scale(size,size);
+      (radar ||= makeRadar(track))(g,race.scan,race.wetTarget,clearLane());
+      g.restore();
+      ui.push({x:509-161*size,y:y0,w:161*size,h:92*size,fn:swapMap});
+      return;
+    }
     if(clearLane()){
-      ui.push({x:showRadar?348:x0,y:y0,w:showRadar?162:98,h:showRadar?93:74,fn:swapMap});
-      if(showRadar){(radar ||= makeRadar(track))(g,race.scan,race.wetTarget);return}
+      ui.push({x:x0,y:y0,w:98,h:74,fn:swapMap});
       rect(g,x0,76,98,11,'#071933');
       text(g,'[W] WEATHER RADAR',461,78,'#ffda53',{align:'center'});
     }
@@ -995,7 +1032,6 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
     else if (c.damage) { st = 'WING DAMAGE'; col = '#ff8a1e'; }
     else if (c.compound !== 'wet' && race.wet > 0.4) { st = 'NEEDS WETS'; col = '#9ad8ff'; }
     else if (c.compound === 'wet' && race.wet < 0.2 && race.wetTarget === 0) { st = 'WETS OVERHEATING'; col = '#ffd23a'; }
-    else if (c.cold) { st = 'COLD TYRES'; col = '#9ad8ff'; }
     else if (race.flag && c.state === 'run' && !c.box) { st = 'WHITE FLAG: BOX?'; col = '#ffffff'; }
     else if (c.penalty) { st = '+5s PENALTY'; col = '#ff6a5a'; }
     else { const k = race.order.indexOf(c); const ahead = race.order[k - 1]; st = ahead ? `GAP AHEAD ${((ahead.dist - c.dist) * 18 * TV).toFixed(1)}s` : 'LEADING'; }
@@ -1055,7 +1091,7 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
 
   function drawPicker() {
     S.pickers.forEach((p,index)=>{
-      const left=p.car.i===0?0:W-150,top=Y.panel;
+      const left=p.car.i===0?0:W-150,top=Y.panel-73;
       panel(g,left,top,150,72,{fill:'#07132d',edge:index?'#54677e':'#ff8a1e'});
       text(g,'CAR '+p.car.num+' / TYRES',left+6,top+5,'#ffd23a');
       text(g,'DEV '+PICK_NAME[p.rec],left+144,top+5,'#7cff8a',{align:'right'});
@@ -1101,6 +1137,14 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
     S,
     enter() { A.music('race'); A.setCrowd(0.7); A.duck(false); particles.length = 0; },
     update(dt) {
+      if(replay.active){ replay.update(dt);return; }
+      if(!canReplay())cancelReplayHold();
+      if(replayHeld && (progress+=dt)>=1-1e-9){
+        cancelReplayHold();
+        replay.start();
+        A.sfx('select');
+        return;
+      }
       if (S.paused) return;
       if (S.toast) { S.toast.t += dt; if (S.toast.t > 2.2) S.toast = null; }
       if (!S.go && dir.talking && S.pepT < 45) S.pepT += dt; // the lights wait for Dev to finish
@@ -1126,9 +1170,14 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
         if (DEV && window.__pc.bot) autoplay(S.stop, dt, 1);
         if (S.stop.phase === 'leave') { finishStop(S.stop); S.leaving = S.stop; S.stop = null; }
       }
-      if (S.leaving) { S.leaving.update(dt); if (S.leaving.done) S.leaving = null; }
+      if (S.leaving) S.leaving.update(dt);
       if (S.stop && S.stop.fuel.st === 'fill') A.fuelPitch(S.stop.fuel.level / (TANK + 1));
       S.formation.update(dt,S.stop,S.leaving,race.cars.filter(c=>c.player),false,race.laps,race.cars);
+      if (broadcast) {
+        if(S.stop)replay.record(S.stop,S.formation.time,track,S.formation,laneCars());
+        if(S.leaving)replay.record(S.leaving,S.formation.time,track,S.formation,laneCars());
+      }
+      if(S.leaving?.done)S.leaving=null;
       if(!S.stop){
         const pending=race.cars.slice(0,2).find(c=>c.state==='in'&&!c.driveThrough) || S.pickers[0]?.car || race.cars.find(c=>choices.has(c));
         if(pending)S.formation.compound=choices.get(pending) || S.pickers.find(p=>p.car===pending)?.choice || race.recommend(pending);
@@ -1141,6 +1190,7 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
       if (DEV && window.__pc.bot) for (const c of race.cars) if (c.player && c.state === 'run' && !c.box && ((c.compound !== 'wet' && race.wet > 0.5) || (c.compound === 'wet' && race.wetTarget === 0 && race.wet < 0.4))) race.toggleBox(c);
     },
     draw() {
+      if (replay.active) return drawReplay(replay);
       if (broadcast) {
         g.clearRect(0,0,W,H);
         const current=S.stop||S.leaving;
@@ -1166,7 +1216,7 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
         weather(T, 1 / 60, 'sand', 1 - remaining, dust);
       }
       drawTower();
-      if (!broadcast || !S.stop) drawMap();
+      if (S.showRadar || !broadcast || !S.stop) drawMap();
       const lapN = Math.max(1, Math.min(race.laps, Math.floor(race.order[0].dist) + 1));
       topBar(track.name.toUpperCase(), race.started ? `LAP ${lapN} / ${race.laps}` : S.lights ? 'LIGHTS' : 'FORMATION: ENTER TO SKIP', race.flag ? ((T * 2 % 1) < 0.6 ? 'WHITE FLAG' : '') : race.wetTarget>0 ? 'RAIN' : race.wet>.02 ? 'DRYING' : race.scan.cover>.18?'RAIN COMING':'DRY');
       if(race.flag) whiteFlag();
@@ -1175,7 +1225,10 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
       carCard(race.cars[0], 0);
       carCard(race.cars[1], W - 150);
       if (S.stop) stopHud(S.stop);
-      else dialogue(150, Y.panel, 212, 72, dir.cur, T);
+      else {
+        dialogue(150, Y.panel, 212, canReplay()?53:72, dir.cur, T);
+        if(canReplay())replayButton();
+      }
       if (S.pickers.length) drawPicker();
       if (!S.go) drawLights();
       if (S.toast && !(broadcast && (S.incident?.until>race.time || S.stop?.working || reaction(S.leaving?.driver)))) {
@@ -1190,11 +1243,19 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
       if (S.paused) pauseMenu();
     },
     // gameplay keys (as bound in Options); menus and the pause screen use key() below
+    blur:cancelReplayHold,
     raw(e,down){
+      if(!down && e.code==='KeyR' && replayHeld==='key')cancelReplayHold();
+      if(replay.active)return down && replayInput(replay,e);
+      if(down && e.code==='KeyR' && !O.actionsFor('KeyR').length && canReplay()){
+        if(!e.repeat)replayHeld='key';
+        return true;
+      }
       if(!S.paused && down && !e.repeat && e.code==='KeyW' && clearLane() && !O.actionsFor(e.code).length){swapMap();return true}
       if(!S.paused && down && !e.repeat && e.code==='Tab' && S.pickers.length){cancelPick();return true}
     },
     actions(acts) {
+      if(replay.active)return true;
       if (S.paused) return false;
       const pick = acts.find(a => a.startsWith('pick_'));
       if (S.pickers.length && pick) { pickerKey(pick); return true; }
@@ -1205,7 +1266,7 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
       if (S.stop && sk.length) { sk.forEach(a => S.stop.press(a)); return true; }
       return false;
     },
-    actionsUp(acts) { if (S.stop) stopActs(acts).forEach(a => S.stop.releaseKey(a)); },
+    actionsUp(acts) { if(acts.includes('replay') && replayHeld==='pointer')cancelReplayHold(); if (S.stop) stopActs(acts).forEach(a => S.stop.releaseKey(a)); },
     key(k) {
       if (S.paused) {
         const n = 4;
@@ -1220,14 +1281,18 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
       if (k === 'enter' || k === 'space') dir.skip();
     },
     pointer(x, y) {
-      if (S.paused || !S.stop) return null;
+      if(canReplay() && x>=156 && x<356 && y>=Y.panel+53 && y<Y.panel+69){
+        replayHeld='pointer';
+        return 'replay';
+      }
+      if (S.paused || !S.stop || replay.active) return null;
       const k = S.stop.hit(x, y);
       if (k) { S.stop.press(k); return k; }
       const dk = dpadHit(x, y);
       if (dk) { S.stop.press(dk); return dk; }
       return null;
     },
-    click(x, y) { if (x > 150 && x < 362 && y > Y.panel) dir.skip(); },
+    click(x, y) { if (!replay.active && x > 150 && x < 362 && y > Y.panel) dir.skip(); },
   };
 
   function pauseMenu() {
@@ -1276,12 +1341,12 @@ function dpadHit(x, y) {
 // ===== results
 function resultsScene(track, race, log, pts, round) {
   const ours = race.cars.filter(c => c.player);
-  const bestPos = Math.min(...ours.map(c => c.final));
+  const bestPos=finishRadio(ours).top?.final ?? Infinity;
   const tier = bestPos === 1 ? 'win' : bestPos <= 3 ? 'podium' : bestPos <= 10 && pts[0] + pts[1] >= 8 ? 'points' : 'none';
   const bossTier = bestPos <= 3 ? 'great' : pts[0] + pts[1] >= 10 ? 'good' : 'bad';
   const r = rng(Date.now() & 0xffff);
-  const quote = rename(pickFresh(LINES.BOSS[bossTier], r));
-  const fin = pickFresh(LINES.FINISH[tier], r);
+  const quote = Number.isFinite(bestPos) ? rename(pickFresh(LINES.BOSS[bossTier], r)) : 'Crew debrief in the garage. We have work to do.';
+  const fin = Number.isFinite(bestPos) ? pickFresh(LINES.FINISH[tier], r) : [['mags','We go through every stop together before the next round.']];
   saveHeard();
   const lead = race.result[0];
   let t = 0;
@@ -1654,6 +1719,29 @@ const seasonScene = {
   },
 };
 
+function drawReplay(replay,practice=false){
+  const f=replay.current;
+  g.clearRect(0,0,W,H);
+  broadcast(f.track,f.time,f,{angle:replay.angle,form:f.form});
+  topBar('PIT REPLAY',replay.name,'1/2 SPEED');
+  text(g,(f.clock*TV).toFixed(2)+' s',500,21,'#ffffff',{scale:2,align:'right',outline:'#030822'});
+  rect(g,0,255,W,33,'#040a22');
+  bar(g,0,255,W,5,replay.frame/replay.last.length,'#ffd23a');
+  button(8,264,138,17,'CAMERA   '+replay.name,()=>replay.cycle(1));
+  button(167,264,88,17,replay.playing?'PAUSE':'PLAY',()=>replay.playing=!replay.playing);
+  text(g,'LEFT / RIGHT   VIEW',276,269,'#b7ceff');
+  button(390,264,114,17,practice?'BACK TO PRACTICE':'BACK TO RACE',()=>replay.active=false,{hot:true});
+}
+
+function replayInput(replay,e) {
+  if (!e.repeat) {
+    if(e.code==='ArrowLeft'||e.code==='ArrowRight')replay.cycle(e.code==='ArrowLeft'?-1:1);
+    if(e.code==='Space')replay.playing=!replay.playing;
+    if(['Escape','Enter','KeyR'].includes(e.code))replay.active=false;
+  }
+  return true;
+}
+
 // ===== practice: endless stops on a quiet lane
 const practiceScene = (() => {
   let replay,formation;
@@ -1662,19 +1750,6 @@ const practiceScene = (() => {
     if (st) for (const k of [...st.held]) st.releaseKey(k);
     A.sfx('fuel',0);
     replay.start();
-  }
-  function drawReplay(){
-    const f=replay.current;
-    g.clearRect(0,0,W,H);
-    broadcast(f.track,f.time,f,{angle:replay.angle,form:f.form});
-    topBar('PIT REPLAY',replay.name,'1/2 SPEED');
-    text(g,(f.clock*TV).toFixed(2)+' s',500,21,'#ffffff',{scale:2,align:'right',outline:'#030822'});
-    rect(g,0,255,W,33,'#040a22');
-    bar(g,0,255,W,5,replay.frame/replay.last.length,'#ffd23a');
-    button(8,264,138,17,'CAMERA   '+replay.name,()=>replay.cycle(1));
-    button(167,264,88,17,replay.playing?'PAUSE':'PLAY',()=>replay.playing=!replay.playing);
-    text(g,'LEFT / RIGHT   VIEW',276,269,'#b7ceff');
-    button(390,264,114,17,'BACK TO PRACTICE',()=>replay.active=false,{hot:true});
   }
   let st = null, track = null, wait = 0, times = [], n = 0, r = rng(1), bg = null, idle = null, last = null, paused = false;
   const MODS = ['tightLane', 'slick', 'sand', 'walls'];
@@ -1713,7 +1788,7 @@ const practiceScene = (() => {
       } else { formation.update(dt,null,null,[],true);wait -= dt; if (wait <= 0) next(); }
     },
     draw() {
-      if(replay.active)return drawReplay();
+      if(replay.active)return drawReplay(replay,true);
       if (broadcast) {
         g.clearRect(0,0,W,H);
         broadcast(track,formation.time,st,{form:formation});
@@ -1737,7 +1812,7 @@ const practiceScene = (() => {
         panel(g, x, y, 212, 72, { fill: '#0a0c14', edge: '#ff8a1e', hi: '#ffd08a', lo: '#3a1e08' });
         text(g, `STOP ${n}`, x + 8, y + 6, '#ff8a1e');
         text(g, st.phase === 'arrive' ? 'INCOMING' : (st.clock * TV).toFixed(2), x + 8, y + 18, '#ffffff', { scale: 3 });
-        text(g, `PRACTICE BEST ${save.practiceBest ? save.practiceBest.toFixed(2) : '-'}`, x + 8, y + 50, '#a7bded');
+        if(!replay.last.length) text(g, 'WATCH THE JACKS', x + 8, y + 50, '#a7bded');
       } else {
         panel(g, 150, Y.panel, 212, 72);
         if (last) {
@@ -1748,9 +1823,9 @@ const practiceScene = (() => {
       panel(g, 362, Y.panel, 150, 72);
       text(g, 'LAST STOPS', 370, Y.panel + 6, '#ffd23a');
       times.forEach((tv, i) => text(g, tv.toFixed(2), 370 + (i % 3) * 46, Y.panel + 20 + Math.floor(i / 3) * 12, i === 0 ? '#ffffff' : '#9aa8c8'));
-      if (save.practiceBest && !replay.last.length) text(g, `BEST ${save.practiceBest.toFixed(2)}`, 370, Y.panel + 50, '#7cff8a');
+      if (save.practiceBest) text(g, `BEST ${save.practiceBest.toFixed(2)}`, 370, Y.panel + 50, '#7cff8a');
       if(broadcast && replay.last.length){
-        if(!paused)button(367, Y.panel+49,140,17,O.actionsFor('KeyR').length?'LAST REPLAY':'[R] LAST REPLAY',viewReplay);
+        if(!paused)button(156, Y.panel+52,200,16,O.actionsFor('KeyR').length?'REPLAY':'[R] REPLAY',viewReplay);
       }
       if (st && st.repair && st.repair.st === 'combo' && touchMode) dpad();
       if (paused) {
@@ -1767,13 +1842,7 @@ const practiceScene = (() => {
         if(replay.active)replay.active=false;else viewReplay();
         return true;
       }
-      if(!replay.active)return false;
-      if(!e.repeat){
-        if(e.code==='ArrowLeft'||e.code==='ArrowRight')replay.cycle(e.code==='ArrowLeft'?-1:1);
-        if(e.code==='Space')replay.playing=!replay.playing;
-        if(e.code==='Escape'||e.code==='Enter')replay.active=false;
-      }
-      return ['Space','Escape','Enter','ArrowLeft','ArrowRight'].includes(e.code);
+      return replay.active && replayInput(replay,e);
     },
     actions(acts) {
       if(replay.active)return true;

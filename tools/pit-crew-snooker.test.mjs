@@ -63,6 +63,14 @@ function play(balls, angle, tip, power, frames = 1500) {
   assert.ok(frames < 1500, 'shot did not settle');
   return shot;
 }
+// Weak shots must run out of travel. A bank with english should finish at
+// the same spot as the real shot if it stays within the display distance.
+for(const tip of [{x:0,y:.35},{x:.75,y:-.25},{x:-.75,y:-.25}]) {
+  const w=ball('white',CX-50,CY);
+  const predicted=guide([w],-Math.PI/2,tip,.28);
+  play([w],-Math.PI/2,tip,.28);
+  assert.ok(predicted.dist<diagonal && Math.hypot(w.x-predicted.x,w.y-predicted.y)<.01);
+}
 function straight(x, y) {
   const w = ball('white', 130, 128),
     r = ball('red', 150, 128);

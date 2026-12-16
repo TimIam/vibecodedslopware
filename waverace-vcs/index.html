@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>WaveRace VCS · Vibe Coded Slopware</title>
+  <meta name="description" content="Take the Pit Crew ’27 summer break to sea. Race jet skis across ten courses, solo or with up to three friends online.">
+  <meta property="og:image" content="https://vibecodedslopware.com/waverace-vcs/cove.webp">
+  <link rel="icon" href="./wave.svg">
+  <link rel="preload" href="./cove.webp" as="image">
+  <link rel="stylesheet" href="/site-nav.css">
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="/site-nav.js"></script>
+</head>
+<body>
+<nav class="site-topbar" aria-label="Site navigation">
+ <a class="site-home" href="/">← <span class="site-long">vibe coded </span>slopware</a>
+ <div id="tools"><button id="sound">Sound</button><button id="music">Music</button><button id="full" aria-label="Fullscreen" title="Fullscreen"><svg viewBox="0 0 24 24"><path d="M9 3H3V9 M15 3H21V9 M3 15V21H9 M15 21H21V15"/></svg></button></div>
+ <a class="site-coffee" href="https://buymeacoffee.com/twilliamja0" target="_blank" rel="noopener">☕ Support<span class="site-long"> my streams</span></a>
+</nav>
+<main id="game">
+ <canvas id="world" aria-label="Jet ski race"></canvas>
+ <section id="home" class="screen art">
+  <div class="titleBlock">
+   <div class="kicker"><i></i>Pit Crew ’27 &nbsp; / &nbsp; Summer Break</div>
+   <h1 aria-label="WaveRace VCS"><span>WAVE</span><span>RACE<b>VCS</b></span></h1>
+   <div class="menu">
+    <button class="action hot" id="solo"><svg viewBox="0 0 24 24"><path d="M4 21V4M4 5Q8 1 13 4T21 4V14Q17 17 12 14T4 15"/></svg>Solo race<span>»</span></button>
+    <button class="action" id="online"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4" ry="9.5"/><path d="M2.5 12H21.5"/></svg>Online race<span>»</span></button>
+    <button id="help"><svg viewBox="0 0 24 24"><path d="M6 6H18Q21 6 22.5 17Q22 21 16 15H8Q2 21 1.5 17Q3 6 6 6ZM5 10.5H10M7.5 8V13M15 11H16M18 9H19"/></svg>How to play</button>
+   </div>
+  </div>
+ </section>
+ <section id="picker" class="screen panelScreen" hidden>
+  <div class="sheet">
+   <button class="back" id="backPick">← Back</button>
+   <div class="label" id="mode">Solo race</div>
+   <div class="row"><button class="arr" id="prev" aria-label="Previous course">‹</button><h2 id="course"></h2><button class="arr" id="next" aria-label="Next course">›</button></div>
+   <div class="chart"><canvas id="chart" width="480" height="300"></canvas><div id="stats"></div></div>
+   <div id="choices"></div>
+   <div id="seas" role="group" aria-label="Water conditions">
+    <button>Calm</button><button>Swell</button><button>Storm</button>
+   </div>
+   <div id="forecast"></div>
+   <div class="row" id="pb"></div>
+   <button class="action hot" id="launch">Start race<span>»</span></button>
+  </div>
+ </section>
+ <section id="room" class="screen art panelScreen" hidden>
+  <div class="sheet">
+   <button class="back" id="leave">← Main menu</button>
+   <div class="label">2–4 riders</div><h2>Online race</h2>
+   <div id="setup">
+    <label>Your name<input id="name" maxlength="14" autocomplete="nickname" placeholder="Nico"></label>
+    <button class="action hot" id="host">Create room<span>»</span></button>
+    <label>Or enter a room code<input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC123" maxlength="6"></label>
+    <button class="action" id="join">Join room<span>»</span></button>
+   </div>
+   <div id="lobby" hidden>
+    <div class="row"><strong id="pin"></strong><button id="copy">Copy invite</button></div>
+    <div id="roster"></div>
+    <button id="pick" class="action hot">Choose course<span>»</span></button>
+   </div>
+   <p id="status" role="status"></p>
+  </div>
+ </section>
+ <section id="race" class="screen" hidden>
+   <div id="hud">
+    <div id="place"></div><div id="lap"></div>
+    <div id="clock"></div><div id="seaState"></div>
+    <canvas id="map" width="360" height="320"></canvas>
+    <div id="speed"><b id="km">0</b> KM/H<div id="charge"><div id="tank"></div></div>BOOST</div>
+    <div id="target"><span></span><b></b></div>
+    <div id="names"></div><div id="count"></div><div id="notice"></div>
+    <div id="hint">↑ Throttle &nbsp; ← → Steer &nbsp; ↓ Brake &nbsp; Space Boost &nbsp; R Reset</div>
+   </div>
+   <button id="pause" aria-label="Race menu">Ⅱ</button>
+   <div id="touch">
+    <button data-key="ArrowLeft" aria-label="Left">◀</button><button data-key="ArrowRight" aria-label="Right">▶</button>
+    <button data-key="ArrowDown">Brake</button><button data-key="Space">Boost</button>
+   </div>
+ </section>
+ <section id="overlay" class="screen" hidden>
+  <div class="sheet"><div class="label" id="eyebrow"></div><h2 id="headline"></h2>
+   <div id="details"></div><div id="options"></div>
+  </div>
+ </section>
+ <div id="error" role="alert" hidden></div>
+</main>
+<script type="module" src="./game.js"></script>
+</body></html>

@@ -26,7 +26,7 @@ export function advanceStop(st, dt) {
   for (const w of st.wheels) {
     const active = close && !st.keepTyres && st.jacks[w.end].st !== 'wait' && w.st !== 'done';
     w.pose = approach(w.pose || 0, active, dt, 0.19);
-    w.clear = approach(w.clear || 0, w.st === 'swap' || w.st === 'warm', dt, 0.106);
+    w.clear = approach(w.clear || 0, w.st === 'swap', dt, 0.106);
   }
 }
 export class Formation {

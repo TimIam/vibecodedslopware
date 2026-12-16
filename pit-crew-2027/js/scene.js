@@ -4,6 +4,8 @@ import { PIT_IN, PIT_OUT, IN_T, OUT_T } from './race.js';
 import { shutter } from './shutter.js';
 import { TEAMS } from './data.js';
 import { text } from './font.js';
+import { racingLine, gridLane, gridX } from './track.js';
+export { racingLine, trackPath } from './track.js';
 
 // Vertical layout of the scene (screen y).
 export const Y = {
@@ -14,7 +16,6 @@ export const BOX_X = 256;      // centre of our box
 // World metres, with 14 logical pixels per metre on the lane simulation.
 export const BAY = 3 * 5.4;
 export const WALL_END = 2.5 * BAY;
-export const TRACK_WIDTH = 415;
 export const RIVAL_BOXES = [-1, 1, -2, 2].map((n,i)=>({
   x: BOX_X + n * BAY * 14, team: [2,1,3,4][i]
 }));
@@ -163,7 +164,12 @@ export function bake(track) {
   for (let y = Y.straight; y < Y.curb; y += 2) for (let x = 0; x < 4; x += 2) {
     rect(g, 300 + x + ((y / 2) % 2 ? 2 : 0), y, 2, 2, '#f0f0f0'); rect(g, 300 + x + ((y / 2) % 2 ? 0 : 2), y, 2, 2, '#101010');
   }
-  for (let k = 0; k < 4; k++) { rect(g, 360 + k * 36, Y.straight + 3, 1, 7, '#e8e8e8'); rect(g, 360 + k * 36 - 6, Y.straight + 3, 6, 1, '#e8e8e8'); rect(g, 342 + k * 36, Y.curb - 10, 1, 7, '#e8e8e8'); rect(g, 342 + k * 36 - 6, Y.curb - 4, 6, 1, '#e8e8e8'); }
+  for (let i=0;i<10;i++) {
+    const x=300+(gridX(i)+2.9)*4, y=Y.straightMid+Math.sign(gridLane(i))*5;
+    rect(g,x,y-3,1,7,'#e8e8e8');
+    rect(g,x-5,y-3,5,1,'#e8e8e8');
+    rect(g,x-5,y+3,5,1,'#e8e8e8');
+  }
   // curbs
   for (let x = 0; x < W; x += 8) { rect(g, x, Y.curb, 4, 2, '#e8342c'); rect(g, x + 4, Y.curb, 4, 2, '#f0f0f0'); }
   rect(g, 0, Y.curb + 2, W, 2, th.grass);
@@ -242,50 +248,12 @@ export function bake(track) {
 
 // Car on the main straight (smaller scale = further away), with motion streaks.
 export function straightCar(g, sprite, x, y, speed) {
-  const w = 54, h = 21;
+  const w = 22, h = 9;
   g.fillStyle = 'rgba(255,255,255,0.18)';
-  for (let k = 1; k <= 3; k++) g.fillRect(Math.round(x - k * 10 - 6), Math.round(y - 5 + k * 2), 10, 1);
+  if (speed) for (let k = 1; k <= 3; k++) g.fillRect(Math.round(x - k * 5 - 6), Math.round(y - 4 + k * 2), 5, 1);
   g.drawImage(sprite, Math.round(x - w / 2), Math.round(y - h / 2), w, h);
 }
 
-// Track map as a closed Catmull-Rom loop; returns sampler p(t) for t in [0,1).
-export function trackPath(points, samples = 240) {
-  const n = points.length;
-  const pts = [];
-  for (let i = 0; i < n; i++) {
-    const p0 = points[(i - 1 + n) % n], p1 = points[i], p2 = points[(i + 1) % n], p3 = points[(i + 2) % n];
-    for (let k = 0; k < 20; k++) {
-      const t = k / 20, t2 = t * t, t3 = t2 * t;
-      pts.push([
-        0.5 * (2 * p1[0] + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3),
-        0.5 * (2 * p1[1] + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3),
-      ]);
-    }
-  }
-  // arc-length table
-  const L = [0];
-  for (let i = 1; i <= pts.length; i++) { const a = pts[i - 1], b = pts[i % pts.length]; L.push(L[i - 1] + Math.hypot(b[0] - a[0], b[1] - a[1])); }
-  const total = L[L.length - 1];
-  const out = [];
-  let j = 0;
-  for (let s = 0; s < samples; s++) {
-    const d = s / samples * total;
-    while (L[j + 1] < d) j++;
-    const f = (d - L[j]) / (L[j + 1] - L[j] || 1), a = pts[j], b = pts[(j + 1) % pts.length];
-    out.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]);
-  }
-  return t => out[Math.floor(((t % 1) + 1) % 1 * samples) % samples];
-}
-
-// High-density race monitor. Use the same distance parameter as the lap sim.
-// Pit traffic follows a parallel service road from 93% to 5% of a lap.
-export function racingLine(track){
-  const curve=trackPath(track.map,10000);
-  // All six loops begin at the last bend. Move timing zero onto the straight.
-  let offset=0;
-  while(offset<.21 && curve(offset)[0]<.48) offset+=1/2400;
-  return t=>curve(t+offset);
-}
 export function bakeMap(track,w,h){
   const [c,g]=canvas(w*3,h*3),P=racingLine(track);
   const big=w>110;

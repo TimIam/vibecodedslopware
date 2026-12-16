@@ -11,11 +11,12 @@ function capture(st, t, track) {
     carX,
     carY,
     offset,
+    settle: st.settle, startOffset: st.startOffset, pushTime: st.pushTime,
     clock,
     compound,
     oldCompound,
     keepTyres,
-    car: { num: st.car.num },
+    car: { num: st.car.num, wingVariant: st.car.wingVariant },
     lift: [...st.lift],
     release: { ...st.release },
     fuel: { ...st.fuel },
@@ -28,26 +29,28 @@ function capture(st, t, track) {
 }
 export class Replay {
   constructor() {
-    this.tape = [];
-    this.recorded = 0;
+    this.tapes = new WeakMap();
     this.last = [];
     this.active = false;
     this.camera = 0;
   }
-  record(st, t, track, formation) {
+  record(st, t, track, formation, lane=[]) {
     const snap = capture(st, t, track);
+    for(const {x,y,yaw,c} of lane)snap.traffic.push({x,y,yaw,team:c.team});
     snap.form = formation.snapshot();
     snap.driver = { ...st.driver };
     snap.t = st.t;
     snap.time = t;
     const light = st.phase === 'release' ? st.danger() : 2;
     snap.danger = () => light;
-    this.tape[this.recorded++ % capacity] = snap;
+    // A second car can arrive while the first is still leaving.
+    if (!this.tapes.has(st)) this.tapes.set(st,{frames:[],count:0});
+    const tape = this.tapes.get(st);
+    tape.frames[tape.count++ % capacity] = snap;
     if (st.done) {
-      const start = this.recorded % capacity;
-      this.last = this.tape.slice(start).concat(this.tape.slice(0, start));
-      this.recorded = 0;
-      this.tape = [];
+      const start = tape.count % capacity;
+      this.last = tape.frames.slice(start).concat(tape.frames.slice(0, start));
+      this.tapes.delete(st);
     }
   }
   start() {

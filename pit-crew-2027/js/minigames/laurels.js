@@ -131,7 +131,8 @@ export default function make(ctx) {
     zs = [],
     lastMouse = { x: 200, y: 220 };
   const CHIP = { x: 6, y: 6, w: 92, h: 15 },
-    GLASS = { x: 356, y: 133, w: 25, h: 24 };
+    DECANTER = {x:380,y:116,w:19,h:36},
+    GLASS = { x: 356, y: 133, w: 24, h: 24 };
   const glassX = 369,
     glassY = 141;
   const inside = (m, r) => m.x >= r.x && m.y >= r.y && m.x < r.x + r.w && m.y < r.y + r.h;
@@ -297,6 +298,7 @@ export default function make(ctx) {
   }
 
   return {
+    get scotch(){return level},
     enter() {
       clock = 0;
     },
@@ -314,16 +316,15 @@ export default function make(ctx) {
       grumpy = Math.max(0, grumpy - dt);
 
       if (io.pressed('KeyL') || (m.clicked && inside(m, CHIP))) toggleLaser();
-      if (m.clicked && inside(m, GLASS)) {
+      if(m.clicked && inside(m,DECANTER)){
+        if(level<1){level=1;sfx('clunk');note('Hargreaves pours another. The board abstains.')}
+        else note('Already full.');
+      }else if (m.clicked && inside(m, GLASS)) {
         if (level > 0.05) {
           level = Math.max(0, level - 0.25);
           sfx('blip', 200);
           if (level === 0) note('The glass is empty. The decanter is not.');
-        } else {
-          level = 1;
-          sfx('clunk');
-          note('Hargreaves pours another. The board abstains.');
-        }
+        } else note('Click the decanter to refill.');
       } else if (m.clicked && !laser && !inside(m, CHIP)) {
         // kittens come up in the hand, the cat gets stroked
         const kit = kids.filter((c) => inside(m, hitbox(c))).sort((a, b) => b.y - a.y)[0];
@@ -453,29 +454,71 @@ export default function make(ctx) {
       const T = clock;
       if (room.naturalWidth) g.drawImage(room, 0, 0, W, H);
       else rect(g, 0, 0, W, H, '#170e19');
-      // Food and water crocks on the rug.
-      for (const bowl of [FOOD, WATER]) {
-        const { x, y } = bowl;
-        ellipse(g, x + 2, y + 1, 12, 2.45, '#0008');
-        for (let i = 0; i < 6; i++)
-          ellipse(g, x, y - i, 10 - 0.22 * i, 2.8, i === 5 ? '#ffe4b7' : i === 2 ? '#fdb760' : '#853837');
-        ellipse(g, x, y - 5, 7.4, 2.18, bowl === FOOD ? '#70401f' : '#91c1d9');
-      }
-      const box = g.createLinearGradient(0, 186, 0, 209);
-      box.addColorStop(0, '#bb7545');
-      box.addColorStop(1, '#66331c');
-      g.fillStyle = box;
-      g.fillRect(88, 188, 40, 19);
-      ellipse(g, 108, 193, 17, 4, '#350f0c');
-      g.fillStyle = '#deb484';
-      g.font = 'italic 900 5px Arial';
-      g.fillText('THE BOARD', 92, 204);
-      for (const cat of cats)
-        if (cat.s === 'inbox') {
-          ellipse(g, 105, 192, 6, 2.8, cat.pal.o);
-          ellipse(g, 102, 192, 1, 0.7, '#fbf5bd');
-          ellipse(g, 108, 192, 1, 0.7, '#fbf5bd');
+      const gloss=(x,w,colors)=>{
+        const grad=g.createLinearGradient(x,0,x+w,0);
+        colors.forEach((color,i)=>grad.addColorStop(i/(colors.length-1),color));return grad;
+      };
+      const facet=(col,...pts)=>{
+        g.beginPath();for(const p of pts)g.lineTo(...p);g.closePath();g.fillStyle=col;g.fill();
+      };
+      const brass=['#5e3016','#cc7628','#fff1ac','#a76321','#f9b349','#67311b'];
+      for(const bowl of [FOOD,WATER]){
+        const {x,y}=bowl;
+        const enamel=gloss(x-14,28,['#130e23','#335282','#7597be','#253456','#12162f','#422536']);
+        ellipse(g,x+3,y+1,16,4,'#100611ac');
+        for(let j=0;j<9;j++)ellipse(g,x,y-j,14-j*.35,3.65,j===1||j===8?gloss(x-12,24,brass):enamel);
+        ellipse(g,x,y-8,9.6,2.94,'#140e19');
+        if(bowl===FOOD){
+          for(let i=0;i<32;i++)ellipse(g,x+8*Math.sin(i*13)*Math.sqrt(i/32),y-9+2*Math.cos(i*13),1.45,1.15,['#a4511e','#e79748','#66311b'][i%3]);
+        }else{
+          ellipse(g,x,y-7.7,9,2.42,gloss(x-9,18,['#38629a','#9dddf8','#376389']));
+          ellipse(g,x+3*Math.sin(T),y-8,3,.49,'#fffce7');
         }
+        ellipse(g,x,y-2.4,1.4,1,'#ffd576');
+        for(let k=-1;k<2;k++)ellipse(g,x+k*1.4,y-4.3+Math.abs(k)*.5,.5,.6,'#ffd576');
+      }
+      // Panelled walnut litter tray with a rolled brass edge and granular fill.
+      ellipse(g,110,208,28,5,'#0c0308ab');
+      facet('#301122',[81,193],[89,185],[126,185],[133,193],[131,208],[84,208]);
+      facet(gloss(81,52,brass),[81,194],[88,184],[127,184],[133,194]);
+      facet('#422021',[84,193],[89,185],[126,185],[130,193]);
+      facet('#b77e4c',[84,194],[91,188],[125,188],[130,194]);
+      for(let i=0;i<82;i++)rect(g,90+i*17%36,188.6+i*11%5,1.45,.76,['#633721','#e4af77','#87512d'][i%3]);
+      rect(g,84,194,47,13,gloss(84,47,['#4f1820','#a3451d','#652219','#34111c']));
+      rect(g,82,193,51,2,gloss(82,51,brass));
+      for(const x of [85,128])rect(g,x,195,2,13,gloss(x,2,brass));
+      rect(g,91,197,33,8,'#361721');
+      g.fillStyle='#ffc971';g.font='bold 5px Arial';g.fillText('THE BOARD',92,203);
+      // A walnut canopy with brass beading and a shadowed opening.
+      facet('#26101a',[82,175],[132,175],[130,193],[84,193]);
+      facet('#100911',[88,179],[126,179],[125,191],[89,191]);
+      for(const x of [82,127]){
+        rect(g,x,174,5,20,gloss(x,5,['#38101b','#bc6933','#5b2214']));
+        rect(g,x,191,5,2,gloss(x,5,brass));
+      }
+      facet('#481c19',[78,176],[106,162],[136,176]);
+      facet(gloss(78,58,['#592521','#9b4528','#702819','#391416']),[78,175],[88,164],[126,164],[136,175]);
+      for(let i=-3;i<=3;i++)facet('#39131883',[107+5*i,165],[108+5*i,165],[108+7*i,175],[107+7*i,175]);
+      rect(g,78,175,58,2,gloss(78,58,brass));
+      rect(g,87,163,40,1.2,gloss(87,40,brass));
+      const hidden=cats.filter(cat=>cat.s==='inbox');
+      hidden.slice(0,3).forEach((cat,i)=>{
+        const x=107+14*(i-(Math.min(3,hidden.length)-1)/2),y=186+.48*Math.sin(T*3+i);
+        const blink=Math.min(1,Math.abs((T+i*1.7)%4-2)*11);
+        g.save();g.translate(x,y);
+        facet(cat.pal.o,[-6,3],[-6,-6],[-2,-3],[2,-3],[6,-6],[6,3]);
+        for(const side of [-1,1]){
+          g.save();g.translate(2.88*side,0);g.scale(1,Math.max(.05,blink));
+          const iris=g.createRadialGradient(0,-.45,.18,0,0,2.33);
+          iris.addColorStop(0,'#fffec7');iris.addColorStop(.56,'#deb957');iris.addColorStop(1,'#427449');
+          g.beginPath();g.moveTo(-2.45,0);g.bezierCurveTo(-1,-2.42,1.4,-2.56,2.45,-.22);
+          g.bezierCurveTo(1.8,2.05,-1.6,2.35,-2.45,0);g.fillStyle=iris;g.fill();
+          g.beginPath();g.ellipse(.5*Math.sin(T*1.9),0,.86,1.57,0,0,2*Math.PI);g.fillStyle='#130917';g.fill();
+          g.beginPath();g.arc(-.56,-.7,.46,0,2*Math.PI);g.fillStyle='#fffdeb';g.fill();
+          g.restore();
+        }
+        g.restore();
+      });
       drawBoard(g, slots, cats, held, T, laser ? lastMouse : null);
       // trophies catch the light now and then
       sparkles.forEach(([x, y], i) => {
@@ -486,19 +529,22 @@ export default function make(ctx) {
           rect(g, x, y - s, 1, s * 2 + 1, '#ffffff');
         }
       });
-      const glass = g.createLinearGradient(glassX - 6, 0, glassX + 6, 0);
-      ['#ffd89f', '#ffffff4d', '#769ce666', '#fbfbfebd', '#402743'].forEach((c, i) =>
-        glass.addColorStop(i / 4, c),
-      );
-      g.fillStyle = glass;
-      g.fillRect(glassX - 6, glassY, 12, 11);
-      ellipse(g, glassX, glassY, 6, 1.37, '#fff7d9a3');
-      ellipse(g, glassX, glassY + 11, 6, 1.38, '#fff7d9c4');
-      if (level) {
-        rect(g, glassX - 5, glassY + 10 - level * 8, 10, level * 8, '#aa4712d4');
-        ellipse(g, glassX, glassY + 10 - level * 8, 5, 1.08, '#ffc666');
+      g.save();g.translate(glassX,glassY);
+      const crystal=gloss(-8,16,['#fff2bbba','#80534755','#ffe1b37f','#7a85955c','#36192391','#fff5cdcc']);
+      ellipse(g,0,11,9,2.25,'#170811c4');
+      facet(crystal,[-8,-3],[8,-3],[6.4,10],[-6.4,10]);
+      ellipse(g,0,10,6.5,1.74,crystal);
+      if(level){
+        const h=8-level*9;
+        facet(gloss(-7,14,['#5e2012','#e47709','#ffa729','#822510']),[-7,h],[7,h],[6,8],[-6,8]);
+        ellipse(g,0,h,7,1.38,'#ffb63d');ellipse(g,0,8,6,1.32,'#ab4708');
       }
-      rect(g, glassX - 4, glassY + 1, 1, 8, '#fff6e3a0');
+      for(let i=-6;i<6;i+=3){
+        facet('#fffdd859',[i,9],[i+1.5,4],[i+3,9],[i+1.5,7]);
+        facet('#fffada5c',[i,4],[i-1,-2],[i+1,2]);
+      }
+      ellipse(g,0,-3,8,1.8,'#f7d6ad');ellipse(g,0,-3,7,1.1,'#541d228f');
+      rect(g,-6,-2,1,6,'#fff5d0');g.restore();
       for (const z of zs) {
         g.globalAlpha = Math.max(0, 1 - z.t / 1.8);
         text(g, 'z', z.x + z.t * 8, z.y - z.t * 16, '#c8d4f0');
@@ -550,7 +596,7 @@ export default function make(ctx) {
         g.globalAlpha = 1;
       } else if (hint > 0) {
         g.globalAlpha = hint;
-        text(g, 'HOLD CLICK: PET THE CAT, LIFT A KITTEN.   CLICK THE GLASS: SIP.', 200, 276, '#b8a890', {
+        text(g, 'HOLD TO PET OR LIFT   /   GLASS TO SIP   /   DECANTER TO REFILL', 200, 276, '#b8a890', {
           align: 'center',
           outline: INK,
         });

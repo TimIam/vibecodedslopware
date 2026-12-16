@@ -51,7 +51,7 @@ export default function make({ g, A }) {
     selection = 0,
     shot = null,
     aim = 0,
-    power = 0,
+    power = 0, preset = false, preview, previewKey,
     hold = '',
     mode = 'solo';
   let message = '',
@@ -81,7 +81,7 @@ export default function make({ g, A }) {
     if (active && s.area === 'table' && s.zoom === 1 && !shot && !hold && !s.frame.finished) locked = !locked;
   }
   function cancelCharge() {
-    power = 0;
+    power = 0; preset = false;
     hold = '';
   }
   function homeAim() {
@@ -130,7 +130,7 @@ export default function make({ g, A }) {
     };
     f.hand = false;
     f.shots++;
-    power = 0;
+    power = 0; preset = false;
     messageT = 0;
     sound('thud');
   }
@@ -257,13 +257,17 @@ export default function make({ g, A }) {
       if (m.clicked && overTip) hold = 'tip';
       else if (m.clicked && placing) hold = 'place';
       else if (m.clicked && onBed) hold = 'cloth';
-      else if (m.clicked && m.x >= 424 && m.y >= 153 && m.y < 226) hold = 'button';
+      else if (m.clicked && m.x >= 424 && m.y >= 148 && m.y < 181) hold = 'meter';
+      else if (m.clicked && m.x >= 424 && m.y >= 181 && m.y < 226) hold = 'button';
       else if (io.pressed('Space')) hold = 'key';
       if (['cloth', 'button', 'key'].includes(hold)) sound('move');
     }
     if (!hold) return;
     const released = hold === 'key' ? !io.held('Space') : m.released || !m.down;
-    if (hold === 'tip') contact((m.x - TIP.x) / TIP.r, (m.y - TIP.y) / TIP.r);
+    if (hold === 'meter') {
+      power=limit((m.x-429)/74,0,1);
+      preset=power>0;
+    } else if (hold === 'tip') contact((m.x - TIP.x) / TIP.r, (m.y - TIP.y) / TIP.r);
     else if (hold === 'place') {
       const x = Math.min(0, m.x - BAULK),
         y = m.y - CY,
@@ -272,9 +276,9 @@ export default function make({ g, A }) {
     } else {
       if (touch && hold === 'cloth' && Math.hypot(m.x - w.x, m.y - w.y) > 1)
         aim = Math.atan2(m.y - w.y, m.x - w.x);
-      power = Math.min(1, power + dt / 1.25);
+      if(!preset)power = Math.min(1, power + dt / 1.25);
       if (released) {
-        if (power > 0.075) shoot();
+        if (preset || power > 0.075) shoot();
         else power = 0;
       }
     }
@@ -283,7 +287,9 @@ export default function make({ g, A }) {
   function drawAim() {
     const f = s.frame,
       w = f.white,
-      hit = count() < 4 ? guide(f.balls, aim, tip, power, count()) : null;
+      key=[aim,tip.x,tip.y,power,count(),...f.balls.flatMap(b=>[b.x,b.y,b.on])].join(',');
+    if(key!==previewKey){previewKey=key;preview=count()<4?guide(f.balls,aim,tip,power||1,count()):null}
+    const hit=preview;
     const dx = Math.cos(aim),
       dy = Math.sin(aim);
     const cue = (d) => [w.x - d * dx - dy * tip.x * R * 0.5, w.y - d * dy + dx * tip.x * R * 0.5];
@@ -303,6 +309,10 @@ export default function make({ g, A }) {
       const ray = (path, color, dash, offset = 0) => {
         if (!path || path.dist < 0.01) return;
         const pts = path.points.map((p) => [...p]);
+        while(pts.length>1&&Math.hypot(pts[1][0]-pts[0][0],pts[1][1]-pts[0][1])<offset){
+          offset-=Math.hypot(pts[1][0]-pts[0][0],pts[1][1]-pts[0][1]); pts.shift();
+        }
+        if(pts.length<2)return;
         const len = Math.hypot(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]);
         if (len > offset) {
           pts[0][0] += ((pts[1][0] - pts[0][0]) * offset) / len;
@@ -378,7 +388,7 @@ export default function make({ g, A }) {
       .join(' ');
     mid(spin || 'CENTRE', 464, 121, mint);
     mid('C   RESET', 464, 134, paper, 0.9);
-    mid(power ? 'POWER  ' + Math.round(power * 100) + '%' : 'POWER', 464, 151, gold);
+    mid(power ? 'POWER  ' + Math.round(power * 100) + '%' : 'DRAG POWER', 464, 151, gold);
     rect(g, 428, 164, 76, 10, '#040b11');
     rect(g, 429, 165, 74 * power, 8, power > 0.85 ? '#f96b47' : mint);
     button(427, 184, 77, 33, shot ? 'IN PLAY' : 'SHOOT', !shot);
@@ -403,7 +413,7 @@ export default function make({ g, A }) {
     mid(
       shot
         ? 'BALLS IN MOTION'
-        : power
+        : preset ? 'POWER SET    /    SHOOT OR SPACE    /    ESC RESET' : power
           ? 'RELEASE TO SHOOT      ESC   CANCEL'
           : (f.hand ? 'DRAG WHITE IN D    /    ' : '') +
             (touch ? 'HOLD AND RELEASE TO SHOOT' : 'HOLD CLICK OR SPACE TO SHOOT'),
@@ -487,6 +497,7 @@ export default function make({ g, A }) {
     },
     cursor(m) {
       if (!active || s.area !== 'table' || s.zoom < 1 || shot || s.frame.finished) return '';
+      if (hold==='meter'||(m.x>=424&&m.y>=148&&m.y<181))return 'ew-resize';
       if (hold === 'place') return 'grabbing';
       if (s.frame.hand && Math.hypot(m.x - s.frame.white.x, m.y - s.frame.white.y) < 9) return 'grab';
       if (Math.hypot(m.x - TIP.x, m.y - TIP.y) < TIP.r + 5) return 'crosshair';
@@ -514,7 +525,7 @@ export default function make({ g, A }) {
       const rolling = !!shot;
       const fast = active && s.area === 'table' && io.held('Space');
       for (let i = 0; shot && i < (fast ? 4 : 1); i++) play(dt);
-      if (hold && io.pressed('Escape')) {
+      if ((hold||preset) && io.pressed('Escape')) {
         cancelCharge();
         return;
       }

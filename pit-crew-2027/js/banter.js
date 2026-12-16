@@ -112,9 +112,6 @@ const REACT = {
     [['dev', 'Fuel is short. {d}, you will need to save fuel.'], ['{drv}', 'Save fuel? In a race?']],
     [['pip', 'I may have been a bit stingy with the fuel.'], ['dev', 'The car may stop. Fingers crossed.']],
   ],
-  cold: [
-    [['{drv}', 'The tyres are freezing. No grip at all for a lap.'], ['mags', 'Blankets off at the peak, people!']],
-  ],
   overshoot: [
     [['lou', 'Ow. My toes.'], ['mags', 'Catch the car on the mark, not on Lou.']],
   ],
@@ -279,7 +276,7 @@ export function pickFresh(list, r = Math.random) {
 }
 
 // Plays one conversation at a time. Every line of a conversation finishes before the
-// next conversation starts; urgent ones jump the queue but never cut in mid-chat
+// next conversation starts; a new urgent call replaces any earlier order
 // (only prio 3, a real emergency, does that). Small talk that has waited too long
 // goes stale and is dropped.
 export class Director {
@@ -304,16 +301,10 @@ export class Director {
     });
     const item = { lines, prio, age: 0 };
     if (prio >= 3) {
-      // Urgent radio (box calls, rain, damage, a white flag) breaks into whatever chat is on,
-      // shows on the yellow panel, and queues behind any other urgent call already going.
+      // An urgent instruction supersedes the previous exchange, including replies.
       lines.forEach(l => { l.urgent = true; });
-      if (this.cur && !this.cur.urgent) {
-        lines[0].text = 'BREAKER! ' + lines[0].text;
-        this.cur = null; this.conv = null; this.gap = 0;
-      }
-      const i = this.queue.findIndex(q => q.prio < 3);
-      this.queue.splice(i < 0 ? this.queue.length : i, 0, item);
-      this.queue = this.queue.filter(q => q.prio >= 2).slice(0, 5);
+      this.cur = null; this.conv = null; this.gap = 0;
+      this.queue = [item, ...this.queue.filter(q => q.prio === 2).slice(0, 3)];
     }
     else if (prio === 2) {
       // behind urgent calls and other important ones, ahead of small talk
@@ -394,4 +385,14 @@ export function pepTalk(track, r = Math.random) {
   lines.push(say(PEP.CLOSE));
   if (r() < 0.6) lines.push(pickFresh(PEP.REPLY, r));
   return lines;
+}
+
+// Unsafe releases invalidate trophy banter, never the actual classification.
+export function finishRadio(ours) {
+  const position=c=>c.final ?? c.pos;
+  const [top,other]=ours.filter(c=>!c.dnf && !c.penalty).sort((a,b)=>position(a)-position(b));
+  if(!top)return {};
+  const p=position(top);
+  const pool=other && position(other)<=3 ? 'DOUBLE' : p===1 ? 'WIN' : p<=3 ? 'PODIUM' : p<=7 ? 'MIDDLE' : 'POOR';
+  return {top,other,pool};
 }

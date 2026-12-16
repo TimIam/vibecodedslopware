@@ -1,7 +1,7 @@
 import { text } from '../font.js';
 import { canvas, rect } from '../gfx.js';
 import { locationArt, clamp, hash, ease, sin, cos, abs, disc, stroke, pi } from './holiday.js';
-import { trail, ford, summit, places, region } from './highlands.js';
+import { trail, ford, summit, places, region, land } from './highlands.js';
 import woodland from './woodland.js';
 import { glen } from './glen.js';
 
@@ -100,20 +100,19 @@ export default function make(ctx) {
     let p = Math.max(0, Math.min(summit, oldP + (dp * speed) / n));
     const x = oldX + (dx * speed) / n;
 
-    // Walking straight ahead follows the winding track. Free steering
-    // preserves the current lateral offset until the player turns back.
-
-    const side = x + (trail(p) - trail(oldP)) * ease((57 - abs(oldX - trail(oldP))) / 26);
-    const offset = side - trail(p);
-    const limit = 11 + 112 * ease((abs(p - ford) - 96) / 65);
-    const edge = Math.min(limit, 102);
-    s.x = trail(p) + Math.max(-edge, Math.min(edge, offset));
-    s.x = Math.max(
-      s.x,
-      trail(p) - edge + (trail(2440) - 41 - trail(p) + edge) * ease((183 - abs(p - 2440)) / 111),
-    );
-    if (abs(s.x - trail(p)) > 12 && !auto) {
-      [s.x, p] = renderer.avoid(s.x, p);
+    // Manual steering is in world coordinates. Only auto-walk follows the path.
+    // Keep the loch, the river banks and the actual stone keep solid.
+    const legal = (a,b) => {
+      if(Math.abs(a)>495 || Math.hypot(a-trail(2440)+100,b-2440)<71)return false;
+      if(abs(b-ford)<94 && abs(a-trail(ford))>11)return false;
+      return land(a,b)>-73 && abs(land(a,b)-land(oldX,oldP))<5;
+    };
+    s.x=auto ? x+trail(p)-trail(oldP) : x;
+    if(!auto || abs(s.x-trail(p))>20)[s.x,p]=renderer.avoid(s.x,p);
+    if(!legal(s.x,p)){
+      if(legal(oldX,p))s.x=oldX;
+      else if(legal(s.x,oldP))p=oldP;
+      else {s.x=oldX;p=oldP}
     }
     s.p = Math.max(0, Math.min(summit, p));
     if (s.p >= summit) auto = false;

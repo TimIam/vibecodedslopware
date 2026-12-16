@@ -78,7 +78,7 @@ export function jack(G, team, t, front, st, show, form) {
   const away = !st || st.done || j.st === 'down',
     withdraw = away ? (!st || st.done || st.keepTyres ? 1 : ease(elapsed / 0.31)) : 0;
   const approach = st?.working
-    ? ease(st.clock / 0.24) * ease(1 - Math.abs(st.offset) / 13)
+    ? ease(st.clock / 0.24) * (st.offset < 0 ? 1 : ease(1 - st.offset / 13))
     : st?.phase === 'leave'
       ? 1
       : 0;
@@ -94,7 +94,10 @@ export function jack(G, team, t, front, st, show, form) {
     front && (j?.st === 'drop' || j?.st === 'down') ? 1 - ease((st.release.t - 0.02) / 0.29) : lift;
 
   const base = front ? 2.408 : 2.22;
-  const offset = st && front && st.carX > 256 && st.phase !== 'leave' && !st.done ? (st.carX - 256) / 14 : 0;
+  // Use the same approach scale as the broadcast car. Only the pushing end travels.
+  const pushing = st?.settle > 0 && dir * st.offset > 0;
+  const offset = front && st && st.carX>256 && st.phase!=='leave' && !st.done
+    ? (st.carX-256)/14 : pushing ? st.offset*.412/14 : 0;
   const handle = (q) => 0.526 + 1.029 * Math.cos(1.313 - 0.78 * q) + 0.631 + 0.12 * q;
   const length = handle(lift);
   const dock = (away, up, turn) => {
@@ -102,7 +105,7 @@ export function jack(G, team, t, front, st, show, form) {
     const out = show ? 0.16 : away * 0.48 + (1 - up) * 0.065;
     const facing = (front ? pi : 0) - pivot;
     return [
-      dir * (base + out) + offset - handle(up) * Math.cos(facing),
+      dir * (base + out) + offset*(1-away) - handle(up) * Math.cos(facing),
       away * (front ? 1.62 : 1.67) + handle(up) * Math.sin(facing),
       facing,
     ];
@@ -118,6 +121,14 @@ export function jack(G, team, t, front, st, show, form) {
       : side
         ? walk(dock(0, 0, turned), dock(1, 0, turned), side)
         : walk(dock(0, 0, turned - lift), dock(0, 1, turned - lift + 1), lift);
+  if (pushing && !side && Math.abs(st.startOffset)>4) {
+    const from = dock(0,0,0), to = [...from];
+    to[0] -= offset;
+    from[0] = to[0] + st.startOffset*(front?1:.412)/14;
+    const gait = walk(from,to,1-st.offset/st.startOffset);
+    pose.feet=gait.feet;
+    pose.bob=gait.bob;
+  }
   if (park === 1) {
     const back = stroll(
       [dir * 4.89, 3.27, -pi / 2],
@@ -158,7 +169,7 @@ export function jack(G, team, t, front, st, show, form) {
       }
       G.link(v(x, y, -0.31), v(x, y, 0.31), 0.04, steel);
       G.link(v(0.526, 0.128, 0), v(x, y, 0), 0.045, black);
-      const bend = 0.25 * ready + 0.628 * lift,
+      const bend = 0.25 * ready + 0.628 * lift + (pushing ? .16*Math.sin(pi*clamp(st.settle/st.pushTime)) : 0),
         reach = 0.631 + 0.12 * lift;
       if (collect < 0.17 || park === 1) return;
       G.local(x + reach, 0, 0, pi, 0, () =>
@@ -218,7 +229,7 @@ export function corner(G, team, t, w, st, show, form) {
       ? 0
       : w.st === 'swap'
         ? ease(w.t / 0.32)
-        : ['on', 'warm', 'done'].includes(w.st)
+        : ['on', 'done'].includes(w.st)
           ? 1
           : 0;
   const returning = turnover ? ease(form.turnaround) : 0;
@@ -324,7 +335,7 @@ export function corner(G, team, t, w, st, show, form) {
             : 0
         : w.st === 'swap'
           ? 1 - transfer
-          : w.st === 'on' || w.st === 'warm'
+          : w.st === 'on'
             ? 1 - ease(w.t / 0.19)
             : 0;
       const yaw = sign * (0.14 + 0.22 * ready + 0.39 * atHub);

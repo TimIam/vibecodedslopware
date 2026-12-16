@@ -6,6 +6,7 @@ import { jack, corner, fueler, neighbors } from './mechanics.js';
 import { paddock } from './paddock.js';
 import { TEAMS, COMPOUNDS } from './data.js';
 import { PIT_IN, PIT_OUT, IN_T, OUT_T } from './race.js';
+import { gridLane } from './track.js';
 import { BAY, WALL_END } from './scene.js';
 import { WHEELS } from './gfx.js';
 
@@ -163,6 +164,7 @@ export function makeBroadcast(canvas) {
     const team = TEAMS[0];
     const zoom = ease(form.zoom || 0),
       over = ease(form.close || 0);
+    const grid = race ? 1-ease(race.time / 1.8) : 0;
     const wide = !show && !angle && zoom < 0.98;
     if (garage) shot(3 + 1.8 * Math.sin(t * 0.66), 2.7, 6.83, 0, 0.454, 0, 29);
     else if (angle === 4) {
@@ -176,16 +178,16 @@ export function makeBroadcast(canvas) {
       shot(8.62 * Math.sin(a), 1.67 + 0.297 * Math.cos(t * 0.33), 8.62 * Math.cos(a), -0.258, 0.658, 0.432, 31);
     } else {
       // Square to the pit straight, with a gentle push towards the team.
-      const x = 0,
-        y = mix(11.8, 9.7, over),
+      const x = -33*grid,
+        y = mix(mix(11.8, 9.7, over),51,grid),
         z = mix(25, 21, over);
       shot(
         mix(x, 0.35, zoom),
         mix(y, 8.24, zoom),
         mix(z, 8.86, zoom),
-        0,
+        x,
         mix(0.26, 0.411, zoom),
-        mix(mix(-10, -11.8, over), 0, zoom),
+        mix(mix(mix(-10, -11.8, over), -13, grid), 0, zoom),
         mix(mix(46, 42.5, over), 31, zoom),
         mix(mix(0.04, 0.008, over), 0.105, zoom),
       );
@@ -235,8 +237,9 @@ export function makeBroadcast(canvas) {
     if (race) {
       for (const c of race.cars) {
         if (wide && c.state === 'run' && !c.dnf) {
-          const [x, z, yaw] = course.pose(c.dist, ((c.i % 3) - 1) * 2.42);
-          if (Math.abs(x) < (18 - z) * 1.09 + 5) {
+          const lane = mix(gridLane(c.grid), ((c.i % 3) - 1) * 2.42, ease((c.dist-.025)/.08));
+          const [x, z, yaw] = course.pose(c.dist, lane);
+          if (Math.abs(x + 33*grid) < 44*grid + (18 - z) * 1.09 + 5) {
             G.local(x, 0.024, z, yaw, 0, () => car(c.team, 0, 0, t, null, false, true, c));
           }
         }

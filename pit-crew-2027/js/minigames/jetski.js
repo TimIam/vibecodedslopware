@@ -7,7 +7,7 @@ import { text } from '../font.js';
 import { PEOPLE, TEAMS } from '../data.js';
 import { rename } from '../banter.js';
 
-import {scale,WW,WH,S0,RAMP,shoreN,shoreS,shoreE,shoreW,ISLANDS,isR,JETTY,jettyY,fleet,clearance,keepClear,yieldCourse,hulls} from './lagoon.js';
+import {wakeAt,crest,scale,WW,WH,S0,RAMP,shoreN,shoreS,shoreE,shoreW,ISLANDS,isR,JETTY,jettyY,fleet,clearance,keepClear,yieldCourse,hulls} from './lagoon.js';
 const DAY = 180, TAU = Math.PI * 2, DIRS = 24;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const hash = n => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
@@ -270,7 +270,7 @@ export default function make(ctx) {
     }
     collide(s);
     s.hopT -= dt;
-    // Foam: a pair of points every few pixels, spreading out as they age.
+    // Record stern positions while the ski is in contact with the lake.
     const sp = Math.hypot(s.vx, s.vy);
     s.dist += sp * dt;
     if (s.dist > 4 && s.z <= 0) {
@@ -285,16 +285,11 @@ export default function make(ctx) {
     while (s.wake.length && s.wake[0].age > 5.5) s.wake.shift();
   }
   function hop(s, other) {
-    const sp = Math.hypot(s.vx, s.vy);
-    if (s.hopT > 0 || s.z > 0 || sp < 120) return;
-    for (const pool of [other.wake, s.wake]) for (let i = 0; i < pool.length; i++) {
-      const w = pool[i], minAge = pool === s.wake ? 1.5 : 0.35;
-      if (w.age < minAge || w.age > 3.2) continue;
-      const dx = s.x - w.x, dy = s.y - w.y;
-      if (dx * dx + dy * dy > 100) continue;
-      s.vz = 70 + sp * 0.3; s.z = 0.5; s.hopT = 1.1;
-      if (s === p) A.sfx('whoosh');
-      return;
+    const {height,lift}=wakeAt(s,[other,s,...traffic]);
+    s.swell=s.z>0?0:height;
+    if(s.hopT<=0 && !s.z && lift>29){
+      s.vz=lift; s.z=height; s.swell=0; s.hopT=.55;
+      if(s===p)A.sfx('whoosh');
     }
   }
 
@@ -387,14 +382,19 @@ export default function make(ctx) {
       const thr = ended?0:io.held('KeyW')||io.held('ArrowUp')?1:Math.max(0,drag);
       const brake = io.held('KeyS') || io.held('ArrowDown') || drag<-.22;
       const turn = (io.held('KeyD') || io.held('ArrowRight') ? 1 : 0) - (io.held('KeyA') || io.held('ArrowLeft') ? 1 : 0) || io.axis?.(1,0) || 0;
-      for (const b of boats) {
+      for (const b of traffic) {
         b.u += b.w * dt;
         const x = b.cx + Math.cos(b.u) * b.rx, y = b.cy + Math.sin(b.u) * b.ry;
         const dx = x - b.x, dy = y - b.y;
         if (dx || dy) b.a = Math.atan2(dy, dx);
         b.x = x; b.y = y;
         b.d += Math.hypot(dx, dy);
-        if (b.d > 12) { b.d = 0; b.wake.push({ x: b.x - Math.cos(b.a) * hulls.launch.length*.49, y: b.y - Math.sin(b.a) * hulls.launch.length*.49, nx: -Math.sin(b.a), ny: Math.cos(b.a), age: 0, sp: 90 }); if (b.wake.length > 120) b.wake.shift(); }
+        if (b.d > 6) {
+          b.d=0;
+          const stern=hulls[b.kind].length*.47;
+          b.wake.push({x:b.x-Math.cos(b.a)*stern,y:b.y-Math.sin(b.a)*stern,
+            nx:-Math.sin(b.a),ny:Math.cos(b.a),age:0,sp:Math.hypot(dx,dy)/dt});
+        }
         for (const w of b.wake) w.age += dt;
         while (b.wake.length && b.wake[0].age > 7) b.wake.shift();
       }
@@ -438,14 +438,14 @@ export default function make(ctx) {
         for (const w of s.wake) {
           const v = w.age / life;
           if (v >= 1) continue;
-          const spread = 2 + w.age * 8, x = w.x - L, y = w.y - Tp;
+          const {spread}=crest(w,s.kind), x = w.x - L, y = w.y - Tp;
           if (x < -40 || y < -40 || x > W + 40 || y > H + 40) continue;
           const c = mix(col.foam, col.water, Math.floor(v * 4) / 4);
           for (const d of [-1, 1]) rect(g, x + w.nx * d * spread, y + w.ny * d * spread, v < 0.5 ? 3 : 2, v < 0.3 ? 2 : 1, c);
           if (w.age < 0.7) { rect(g, x + (hash(w.x) - 0.5) * 5, y + (hash(w.y) - 0.5) * 5, 2, 2, col.foam); rect(g, x, y, 1, 1, col.foam); }
         }
       };
-      drawWake(p, 5.5); drawWake(f, 5.5); boats.forEach(b => drawWake(b, 7));
+      drawWake(p, 5.5); drawWake(f, 5.5); traffic.forEach(b => drawWake(b, 7));
       // Everything solid goes on its own layer so the evening tint can land on it alone.
       o.clearRect(0, 0, W, H);
       const land = (x, y, w, h) => rect(o, x, y, w, h, '#4f9a3a');

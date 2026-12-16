@@ -1,12 +1,12 @@
 import { canvas } from './gfx.js';
 import { racingLine } from './scene.js';
 const regions = {
-  porto: ['#425843', '#728566', 0.33, 'coast'],
-  kessel: ['#254e44', '#508768', -0.35, 'river'],
-  qasr: ['#806643', '#bc9e74', -0.19, 'sand'],
-  givre: ['#495f78', '#a9bfd2', 0.57, 'lake'],
-  neon: ['#424662', '#687492', 0.18, 'bay'],
-  isla: ['#335e42', '#829850', -0.49, 'island'],
+  porto: ['#a6c691','#e2e2bf', .33,'coast','Borgo','Marina'],
+  kessel: ['#82b994','#c3d9ab',-.35,'river','Ostwald','Kessel'],
+  qasr: ['#efcc9d','#f7e6cc',-.19,'sand','Al Mina','Jabal'],
+  givre: ['#b0c6bd','#eff1e9',.57,'lake','Mont Val','Les Pins'],
+  neon: ['#a2bfb1','#e0e4da',.18,'bay','Kitahama','Minato'],
+  isla: ['#91bd81','#d6e4ae',-.49,'island','Las Flores','Bahía'],
 };
 const colors = ['#17b7ff', '#0bc789', '#54ec43', '#e7e331', '#ff9720', '#f94319', '#d31859', '#e494fa'];
 const mix = (a, b, t) => a + (b - a) * t;
@@ -22,7 +22,7 @@ function noise(x, y) {
   return mix(mix(hash(i, j), hash(i + 1, j), a), mix(hash(i, j + 1), hash(i + 1, j + 1), a), b);
 }
 export function makeRadar(track) {
-  const [dark, pale, angle, region] = regions[track.id],
+  const [dark, pale, angle, region, west, east] = regions[track.id],
     d = Math.cos(angle),
     s = Math.sin(angle);
   const [base, g] = canvas(320, 180),
@@ -43,6 +43,7 @@ export function makeRadar(track) {
     ctx.stroke();
   }
   // Relief, water, arterial roads and populated areas form a static surface map.
+  const waterMask = new Path2D();
   g.fillStyle = dark;
   g.fillRect(0, 0, 320, 180);
   for (let x = 0; x < 320; x += 2)
@@ -52,37 +53,67 @@ export function makeRadar(track) {
       const shore = 12 * Math.sin(x * 0.06) + 20 * (relief - 0.5);
       const water =
         region === 'river'
-          ? Math.abs(y - 75 - 30 * Math.cos(x / 45) - shore * 0.4) < 3
+          ? Math.abs(y - 62 - 30 * Math.cos(x / 45) - shore * 0.4) < 3
           : region === 'bay'
-            ? y > 144 - x * 0.16 + shore
+            ? y > 170 - x * 0.19 + shore
             : region === 'lake'
-              ? Math.hypot((x - 232) * 0.55, y - 51) < 24 + shore * 0.54
+              ? Math.hypot((x - 253) * 0.55, y - 51) < 24 + shore * 0.54
               : region === 'island'
                 ? Math.hypot((x - 161) * 0.56, y - 91) > 74 + shore
                 : region === 'coast'
                   ? y > 122 + shore + x * 0.07
                   : false;
-      g.fillStyle = water ? '#124468' : pale;
+      if (water) waterMask.rect(x,y,2,2);
+      g.fillStyle = pale;
       g.globalAlpha = water ? 0.96 : Math.floor(relief * 9) / 10;
       g.fillRect(x, y, 2, 2);
     }
   g.globalAlpha = 1;
-  for (let i = 0; i < 9; i++) {
-    const townX = 20 + 280 * hash(i, angle),
-      townY = 17 + 146 * hash(i, angle + 1);
-    for (let k = 0; k < 55; k++) {
-      g.fillStyle = '#dde1da42';
-      g.fillRect(townX + hash(i, k) * 27 - 13, townY + hash(k, i) * 16 - 8, 3, 1.6);
+  // Linked street grids on either side of a loop road around the circuit.
+  const bend = angle * 36;
+  g.lineJoin='round';
+  function road(pts, width, color='#fffdf5', edge='#b3afa3') {
+    path(g,pts,edge,width+1);
+    path(g,pts,color,width);
+  }
+  for (const [i,x,y] of [[0,60,94+bend],[1,259,91-bend],[2,163,30-bend*.5],[3,156,150+bend*.4]]) {
+    g.save();
+    g.translate(x,y);
+    g.rotate(angle*(i%2?-.7:.55));
+    for(let u=-6;u<6;u++) for(let v=-6;v<6;v++) {
+      if(Math.hypot(u+.5,v+.5)>5.7+hash(u,v+angle)*2) continue;
+      g.fillStyle = hash(u,v+i)>.9 ? '#accc9d':'#e7e2d8';
+      g.fillRect(u*10,v*7,10,7);
+      g.fillStyle='#d7d0c6';
+      g.fillRect(u*10+1,v*7+1,6,3);
+      path(g,[[u*10,v*7+7],[u*10,v*7],[u*10+10,v*7]],'#fffef7',1.15);
     }
-    const road = Array.from({ length: 70 }, (_, j) => [
-      j * 5,
-      townY + Math.sin((j * 5 - townX) / 36) * 16 + (j * 5 - townX) * angle * Math.cos(i),
-    ]);
-    path(g, road, '#06122389', 2);
-    path(g, road, i % 4 ? '#c1c7b579' : '#f5ca76b0', 0.9);
+    for(const k of [-30,0,30]) road([[k,-43],[k,43]],1.65);
+    for(const k of [-21,0,21]) road([[-67,k],[67,k]],1.55);
+    g.restore();
+  }
+  const belt = [[103,92],[115,56+bend*.33],[161,47],[204,54],[219,85],[205,123],[162,132],[117,125],[103,92]];
+  road(belt,2.5);
+  road([[-5,137-bend],[48,97+bend],[103,92]],2.6);
+  road([[219,85],[258,98-bend],[331,72+bend]],2.6);
+  road([[161,47],[160+bend,-2]],2);
+  road([[162,132],[169-bend,184]],2);
+  g.fillStyle='#83c4e3';
+  g.fill(waterMask);
+  const motorway=[[-5,50+bend],[37,51+bend],[69,62+bend],[108,37],[158,29],[207,38],[236,65-bend],[265,71-bend],[330,18]];
+  road(motorway,3.4,'#ffd875','#cd9350');
+  path(g,motorway,'#fff5bc',.82);
+  g.font='bold 12px Arial';
+  g.textAlign='center';
+  for(const [name,x,y] of [[west,58,98+bend],[east,262,95-bend]]) {
+    g.lineWidth=3;
+    g.strokeStyle='#fffef0';
+    g.strokeText(name,x,y);
+    g.fillStyle='#484445';
+    g.fillText(name,x,y);
   }
   for (let R = 40; R < 160; R += 40) {
-    g.strokeStyle = '#e2f7ff59';
+    g.strokeStyle = '#53617f47';
     g.beginPath();
     g.arc(160, 90, R, 0, Math.PI * 2);
     g.stroke();
@@ -106,7 +137,7 @@ export function makeRadar(track) {
     1,
   );
   let last = -1;
-  return function draw(ctx, scan, wet) {
+  return function draw(ctx, scan, wet, canSwap=true) {
     if (last !== scan.tick) {
       last = scan.tick;
       f.drawImage(base, 0, 0);
@@ -152,9 +183,12 @@ export function makeRadar(track) {
         f.fillStyle = c;
         f.fillRect(26 + i * 17, 165, 17, 10);
       });
-      f.fillStyle = '#ffdc59';
-      f.fillText('[W] TRACK', 248, 174);
+
     }
+    f.fillStyle='#071933';
+    f.fillRect(241,159,79,21);
+    f.fillStyle='#ffdc59';
+    f.fillText(canSwap?'[W] TRACK':'RADAR',248,174);
     ctx.drawImage(frame, 348, 15, 161, 91);
   };
 }

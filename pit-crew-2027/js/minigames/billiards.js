@@ -195,7 +195,7 @@ function bounds(b, shot) {
   }
   for (const s of rails) {
     const hit = rail(b.x, b.y, s);
-    if (hit) shot.rail = Math.max(shot.rail, bounce(b, hit));
+    if (hit) { const impact=bounce(b, hit); if(impact>0) shot.bank?.(b); shot.rail = Math.max(shot.rail, impact); }
   }
 }
 export function motion(b) {
@@ -224,18 +224,19 @@ export function advance(balls, dt, shot) {
           const impulse = collide(a, b);
           if (impulse > 0) {
             if (!shot.first && a.k === 'white') shot.first = b;
+            shot.contact?.(a,b);
             shot.impact = Math.max(shot.impact, impulse);
           }
         }
         bounds(a, shot);
       }
+    shot.sample?.();
   }
   if (balls.some(motion)) return true;
   for (const b of balls) stop(b);
   return false;
 }
-// A guide is a direction preview, not a stopping-distance meter. Each ball
-// gets up to one table diagonal, including the distance to each cushion.
+// Preview on cloned balls, running the same fixed ticks and substeps as play.
 export const diagonal = Math.hypot(W, H);
 const epsilon = 1e-6;
 const levels = [
@@ -246,131 +247,54 @@ const levels = [
   { white: 0, object: 0, banks: false },
 ];
 
-function nextContact(b, dx, dy, remaining, balls) {
-  let distance = remaining,
-    hit = null,
-    normal = null,
-    pot = false;
-  // Ray vs circle, also used for the rounded ends of the cushion jaws.
-  function circle(x, y, r) {
-    const u = x - b.x,
-      v = y - b.y,
-      along = u * dx + v * dy,
-      q = r * r - (u * dy - v * dx) ** 2;
-    if (along <= 0 || q <= 0) return Infinity;
-    return Math.max(0, along - Math.sqrt(q));
+export function guide(balls, angle, tip = {x:0,y:0}, power=1, drinks=0) {
+  const level=levels[limit(drinks,0,4)];
+  const copy=balls.map(b=>({...b})), cue=copy[0];
+  const paths=new Map();
+  function start(b, length,banks){
+    const path={x:b.x,y:b.y,points:[[b.x,b.y]],dist:0,cushions:[],hit:null,pot:false};
+    if(length>epsilon) paths.set(b,{path,length,banks});
+    return path;
   }
-  for (const a of balls) {
-    if (!a.on) continue;
-    const d = circle(a.x, a.y, 2 * R);
-    if (d < distance) {
-      distance = d;
-      hit = a;
-    }
+  const path=start(cue,diagonal*level.white,level.banks);
+  function sample(b, force=false){
+    const entry=paths.get(b);
+    if(!entry)return;
+    const {path:p,length}=entry,dx=b.x-p.x,dy=b.y-p.y;
+    const d=Math.hypot(dx,dy),u=Math.min(1,(length-p.dist)/(d||1));
+    p.dist+=u*d;p.x+=u*dx;p.y+=u*dy;
+    const prev=p.points.at(-1);
+    if(force||u<1||Math.hypot(p.x-prev[0],p.y-prev[1])>3)p.points.push([p.x,p.y]);
+    if(p.dist>=length-epsilon)paths.delete(b);
   }
-  for (const s of rails) {
-    const len = Math.sqrt(s.len);
-    let nx = -s.dy / len,
-      ny = s.dx / len;
-    if (nx * dx + ny * dy > 0) {
-      nx = -nx;
-      ny = -ny;
-    }
-    const closing = -(nx * dx + ny * dy);
-    if (closing > epsilon) {
-      const gap = (b.x - s.ax) * nx + (b.y - s.ay) * ny - R;
-      const d = Math.max(0, gap / closing);
-      const u = (b.x + d * dx - s.ax) * s.dx + (b.y + d * dy - s.ay) * s.dy;
-      if (gap >= -epsilon && d < distance && u >= 0 && u <= s.len) {
-        distance = d;
-        normal = { nx, ny, depth: 0 };
-        hit = null;
+  function end(b){
+    const p=paths.get(b)?.path;
+    sample(b,true); paths.delete(b);return p;
+  }
+  const shot={
+    pots:[],
+    sample(){for(const b of paths.keys())sample(b)},
+    bank(b){
+      const e=paths.get(b);if(!e)return;
+      if(!e.banks){end(b);return}
+      sample(b,true);e.path.cushions.push([b.x,b.y]);
+    },
+    sink(b){const p=end(b);if(p)p.pot=true},
+    contact(a,b){
+      const one=end(a),two=end(b);
+      if(one)one.hit=balls[copy.indexOf(b)];
+      if(two)two.hit=balls[copy.indexOf(a)];
+      if(one===path && level.object){
+        path.object=start(b,diagonal*level.object,true);
+        if(level.banks)path.rebound=start(cue,diagonal-path.dist,true);
       }
     }
-    for (const k of [0, 1]) {
-      const x = s.ax + k * s.dx,
-        y = s.ay + k * s.dy,
-        d = circle(x, y, R);
-      if (d < distance) {
-        distance = d;
-        normal = { nx: (b.x + d * dx - x) / R, ny: (b.y + d * dy - y) / R, depth: 0 };
-        hit = null;
-      }
-    }
+  };
+  strike(cue,angle,power,tip);
+  for(let i=0;i<1500 && paths.size;i++){
+    if(!advance(copy,1/60,shot))break;
+    for(const b of paths.keys())if(!motion(b))end(b);
   }
-  for (const [x, y, r] of pockets) {
-    const d = circle(x, y, r);
-    if (d < distance) {
-      distance = d;
-      pot = true;
-      normal = hit = null;
-    }
-  }
-  return { distance, hit, normal, pot };
-}
-
-// Trace isolated copies. Reuse live friction and impact response for spin,
-// cut shots and banks. Extend the last rolling direction on a soft shot.
-function trace(b, others, length, banks) {
-  const points = [[b.x, b.y]],
-    cushions = [];
-  let dist = 0,
-    hit = null,
-    pot = false;
-  for (let i = 0; i < 360 && length - dist > epsilon; i++) {
-    const speed = Math.hypot(b.vx, b.vy);
-    if (speed < epsilon) break;
-    const dx = b.vx / speed,
-      dy = b.vy / speed;
-    // After a bank or a cut, sliding friction bends the path until the
-    // ball rolls. Trace short chords only during this part of the shot.
-    const slipping = Math.abs(b.rollX * dy - b.rollY * dx) > 0.001 || b.rollX * dx + b.rollY * dy < 0;
-    const step = slipping ? Math.min(6, speed / 60) : length - dist;
-    const event = nextContact(b, dx, dy, Math.min(step, length - dist), others);
-    const d = event.distance;
-    b.x += dx * d;
-    b.y += dy * d;
-    dist += d;
-    points.push([b.x, b.y]);
-    let travel = d;
-    while (travel > epsilon) {
-      const v = Math.hypot(b.vx, b.vy);
-      if (v < 2 && !slipping) break;
-      const h = Math.min(1 / 240, travel / Math.max(v, 0.001));
-      cloth(b, h);
-      travel -= v * h;
-      if (v < 0.001) break;
-    }
-    hit = event.hit;
-    pot = event.pot;
-    if (hit || pot) break;
-    if (event.normal) {
-      if (!banks || cushions.length >= 10) break;
-      cushions.push([b.x, b.y]);
-      bounce(b, event.normal);
-    }
-  }
-  return { points, cushions, dist, hit, pot, x: b.x, y: b.y };
-}
-export function guide(balls, angle, tip = { x: 0, y: 0 }, power = 1, drinks = 0) {
-  const level = levels[limit(drinks, 0, 4)];
-  const cue = { ...balls[0] },
-    others = balls.slice(1);
-  strike(cue, angle, power || 1, tip);
-  const path = trace(cue, others, diagonal * level.white, level.banks);
-  if (!path.hit || !level.object) return path;
-  const target = { ...path.hit },
-    rest = others.filter((o) => o !== path.hit);
-  // Put the cloned pair infinitesimally into contact for the same impulse
-  // solver used when the two balls actually meet.
-  const nx = (target.x - cue.x) / (2 * R),
-    ny = (target.y - cue.y) / (2 * R);
-  cue.x += nx * epsilon;
-  cue.y += ny * epsilon;
-  if (!collide(cue, target)) return path;
-  path.object = trace(target, rest, diagonal * level.object, true);
-  if (level.banks) {
-    if (Math.hypot(cue.vx, cue.vy) > 2) path.rebound = trace(cue, rest, diagonal - path.dist, true);
-  }
+  for(const b of paths.keys())end(b);
   return path;
 }

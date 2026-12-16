@@ -20,7 +20,7 @@ import { text } from '../font.js';
 const orange = '#ff5c05',
   teal = '#00c9bd',
   ink = '#111831';
-import { WW, WH, JETTY, jettyY, scale, bankAngle } from './lagoon.js';
+import { WW, WH, JETTY, jettyY, scale, bankAngle, crest } from './lagoon.js';
 import { vessel } from './vessels.js';
 let terrain, sky;
 // A direction-only sky, sampled by world azimuth. The north-facing view
@@ -39,16 +39,25 @@ function skyDome(im) {
       side: T.BackSide,
       depthWrite: false,
       fog: false,
-      uniforms: { painting: { value: tex }, north: { value: north } },
+      uniforms: { day:{value:0}, painting: { value: tex }, north: { value: north } },
       vertexShader: `varying vec3 ray;
    void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
       fragmentShader: `uniform sampler2D painting;
-   uniform float north;varying vec3 ray;
+   uniform float north,day;varying vec3 ray;
    void main(){
      vec3 r=normalize(ray);
      float u=fract(north+.25+atan(r.z,r.x)/6.2831853);
      float v=.503+asin(r.y)*.53;
      vec3 c=texture2D(painting,vec2(u,v)).rgb;
+     // In sky coordinates the sun moves down behind the actual painted cloud bands.
+     float altitude=mix(.205,-.106,day);
+     float radius=length(vec2((u-.552)*6.2831853,asin(r.y)-altitude));
+     float disk=1.-smoothstep(.077,.081,radius);
+     float horizon=smoothstep(.001,.007,r.y);
+     float cloud=1.-smoothstep(.24,.51,c.g+.11*(1.-c.b));
+     float veil=1.-.92*cloud;
+     c+=vec3(.24,.16,.015)*exp(-radius*9.)*veil*horizon;
+     c=mix(c,vec3(1.,.94-.25*day,.39),disk*horizon*veil*smoothstep(.72,.95,c.r));
      float fade=1.-smoothstep(0.,.014,min(u,1.-u));
      gl_FragColor=vec4(mix(c,texture2D(painting,vec2(1.-u,v)).rgb,.5*fade),1.);
    }`,
@@ -114,18 +123,36 @@ function coast({ islands, isR, edges }) {
   geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
   geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
   sea.add(new T.Mesh(geo, new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide })));
+  const surface=waterField();
   const mat = new T.ShaderMaterial({
     uniforms: {
+      wakeMap:{value:surface.texture}, origin:{value:surface.origin},
       hulls: { value: Array.from({ length: 4 }, () => new T.Vector4()) },
-      clock: { value: 0 },
+      day:{value:0}, clock: { value: 0 },
       sunDir: { value: new T.Vector2(cos(sunBearing), sin(sunBearing)) },
     },
     vertexShader: `
+   uniform float clock;
+   uniform vec2 origin;
+   uniform sampler2D wakeMap;
    varying vec3 water;
-   void main(){water=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(water,1.);}`,
+   varying vec2 fieldUV;
+   void main(){
+     // Fine grid under the skis, stretching smoothly out to the horizon.
+     vec2 q=position.xy;
+     vec2 local=q*(310.+7200.*pow(abs(q),vec2(5.)));
+     vec2 p=origin+local;
+     fieldUV=.5+local/1280.;
+     float wake=texture2D(wakeMap,fieldUV).r;
+     float swell=.21*sin(.058*p.x+.034*p.y+1.52*clock)+.16*cos(.073*p.y-.026*p.x-clock);
+     water=vec3(p.x,swell+wake*6.4,p.y);
+     gl_Position=projectionMatrix*viewMatrix*vec4(water,1.);
+   }`,
     fragmentShader: `
-   uniform float clock;uniform vec2 sunDir;uniform vec4 hulls[4];
+   uniform float clock,day;uniform vec2 sunDir;uniform vec4 hulls[4];
    varying vec3 water;
+   uniform sampler2D wakeMap;
+   varying vec2 fieldUV;
    float rand(vec2 p){return fract(sin(dot(p,vec2(34.247,111.57)))*1437.87);}
    void main(){
     vec2 p=water.xz;
@@ -136,13 +163,16 @@ function coast({ islands, isR, edges }) {
     float wave=sin(p.y*.49+clock+p.x*.08+1.7*sin(.092*p.x+clock)+.37*sin(.47*p.x-clock));
     float l=.17*sin(q.y*1.9+.31*q.x+clock*3.)+.19*wave+.45*a+
        .12*sin(.28*p.x+.15*p.y+.81*cos(.08*p.y-clock)-clock);
+    float crest=texture2D(wakeMap,fieldUV).r;
+    vec3 normal=normalize(cross(dFdx(water),dFdy(water)));
+    l+=clamp(dot(normal.xz,vec2(-.46,.68)),-.26,.26);
     float horizon=smoothstep(80.,950.,d);
     float stripe=length(normalize(p-cameraPosition.xz)-sunDir)+.095*l;
     float sun=1.-smoothstep(.01,.06+a*.135,stripe);
     vec3 c=mix(vec3(.005,.24,.38),vec3(.02,.83,.77),clamp(l+.28,0.,1.));
     c=mix(c,vec3(.21,.33,.64),horizon*.84);
     c+=vec3(.58,.61,.7)*smoothstep(.71,.94,l);
-    c=mix(c,vec3(1.,.38+.57*a,.28),sun*clamp(l+.26+horizon*.42,0.,1.));
+    c=mix(c,vec3(1.,.38+.57*a,.28),(1.-smoothstep(.60,.92,day))*sun*clamp(l+.26+horizon*.42,0.,1.));
     for(int i=0;i<4;i++){
       vec4 boat=hulls[i];
       vec2 offset=p-boat.xy;
@@ -153,17 +183,19 @@ function coast({ islands, isR, edges }) {
       c*=.57+.43*smoothstep(.76,1.6,ripple);
       c+=vec3(.58,.66,.71)*(1.-smoothstep(.0,.11,abs(ripple-.93)))*smoothstep(.42,.87,a);
     }
+    float foam=smoothstep(.12,.74,crest*(.72+.68*a)+.05*wave);
+    c=mix(c,vec3(.85,.99,1.),foam*.91);
     gl_FragColor=vec4(c,1.-smoothstep(1750.,5250.,d));
    }`,
     transparent: true,
-    depthWrite: false,
+    side:T.DoubleSide,
+    depthWrite: true,
   });
-  const sheet = new T.Mesh(new T.PlaneGeometry(WW + 800, WH + 800), mat);
-  sheet.position.set(WW / 2, 0, WH / 2);
-  sheet.rotation.x = -pi / 2;
+  const sheet = new T.Mesh(new T.PlaneGeometry(2,2,256,256), mat);
+  sheet.frustumCulled=false;
   sheet.renderOrder = -1;
   sea.add(sheet);
-  return { sea, mat };
+  return { sea, mat, surface };
 }
 function palm(G, x, y, z, h, k) {
   const tip = v(x + h * 0.18 * sin(k), y + h, z + 5 * cos(k));
@@ -184,7 +216,7 @@ function rider(G, s, t) {
 
   const speed = clamp(Math.hypot(s.vx, s.vy) / 190);
   const bank = bankAngle(s);
-  G.local(s.x, s.z + 0.44 + 0.36 * sin(t * 4 + s.ph), s.y, -s.a, 0, () => {
+  G.local(s.x, s.z + (s.swell||0) + 0.44 + 0.36 * sin(t * 4 + s.ph), s.y, -s.a, 0, () => {
     // Run the hull along local X and bank the rider with the ski.
     const parent = G.base;
     G.base = parent.clone().multiply(new T.Matrix4().makeRotationX(bank));
@@ -224,9 +256,11 @@ function rider(G, s, t) {
         G.link(v(head - 2, 18, 0), tail, 2.4, hair, 'facet', 'gem');
         G.link(tail, v(head - 8, 15.3 + speed * 2.1, tail.z + 1), 2.3, hair, 'facet', 'gem');
         gem(G, ink, head - 2.68, 18, 0, 1.2, 2.6, 2.6);
-      } else
-        for (let i = 0; i < 8; i++)
-          gem(G, hair, head + 1.85 * cos(i * 3), 18.56 + 0.68 * hash(i), 2 * sin(i * 3), 2, 2.63, 2);
+      } else {
+        G.ball(hair,head-.23,18.12,0,5.24,4.65,5.52);
+        G.ball('#302234',head+.45,19.08,0,4.21,2.86,4.73);
+        G.ball(hair,head-1.47,17.25,0,2.54,4.85,4.87);
+      }
     });
     G.base = parent;
   });
@@ -260,7 +294,7 @@ export function bay(view, g, s) {
   const { G, cam, scene } = view,
     { p, f, t, day, buoys, sails, boats, spray, islands, isR, edges } = s;
   terrain ??= coast(s);
-  terrain.mat.uniforms.clock.value = t;
+  terrain.mat.uniforms.clock.value = t;terrain.mat.uniforms.day.value=day;
   const fleet = [...sails, ...boats];
   const distance = (b) => (b.x - p.x) ** 2 + (b.y - p.y) ** 2;
   fleet.sort((a, b) => distance(a) - distance(b));
@@ -287,7 +321,7 @@ export function bay(view, g, s) {
   cam.position.set(p.x - ax * behind, 27.5 + p.z * 0.59 + 0.2 * sin(t * 3), p.y - az * behind);
   cam.lookAt(p.x, cam.position.y - 10.5, p.y);
   if (sky) {
-    sky.position.copy(cam.position);
+    sky.material.uniforms.day.value=day;sky.position.copy(cam.position);
     scene.add(sky);
   }
   const near = (x, z, d = 2600) => Math.hypot(x - p.x, z - p.y) < d && (x - p.x) * ax + (z - p.y) * az > -18;
@@ -324,29 +358,7 @@ export function bay(view, g, s) {
     if (!near(b.x, b.y, 4550)) continue;
     models.push(vessel(G, b, t, scene));
   }
-  for (const boat of [p, f, ...boats]) {
-    for (let i = 0; i < boat.wake.length; i += 2) {
-      const w = boat.wake[i];
-      if (!near(w.x, w.y, 1200)) continue;
-      const spread = (boat.kind ? 21 : 5) + w.age * 16;
-      for (const side of [-1, 1]) {
-        G.part(
-          'shard',
-          w.age < 0.7 ? '#ffffff' : '#90dedc',
-          w.x + w.nx * spread * side,
-          0.32,
-          w.y + w.ny * spread * side,
-          4 + w.age * 2,
-          0.48,
-          9,
-          0,
-          Math.atan2(w.nx, w.ny),
-          0,
-          'glow',
-        );
-      }
-    }
-  }
+  terrain.surface.update(p,[p,f,...fleet]);
   for (const m of spray) G.part('shard', white, m.x, m.z, m.y, 1, 2, 1, 0, 0, m.t, 'glow');
   rider(G, p, t);
   rider(G, f, t);
@@ -401,4 +413,42 @@ export function bay(view, g, s) {
   disc(g, 0, 0, 3.4, gold);
   text(g, Math.round(speed * 0.53) + ' KM/H', 0, 12, white, { align: 'center', italic: true });
   g.restore();
+}
+
+// Rasterise spreading port and starboard crests into a world-aligned height
+// texture. Nothing is drawn over the lake. The water itself carries the wake.
+function waterField(){
+  const n=512, cell=2.5, origin=new T.Vector2();
+  const data=new Uint8Array(n*n);
+  const texture=new T.DataTexture(data,n,n,T.RedFormat);
+  texture.minFilter=texture.magFilter=T.LinearFilter;
+  function update(player,craft){
+    origin.set(Math.round(player.x/cell)*cell,Math.round(player.y/cell)*cell);
+    data.fill(0);
+    for(const b of craft)for(const w of b.wake){
+      const x=(w.x-origin.x)/cell+n/2-.5, y=(w.y-origin.y)/cell+n/2-.5;
+      if(x< -64||y< -64||x>n+64||y>n+64)continue;
+      const {height,spread,width}=crest(w,b.kind);
+      const depth=b.kind?8:5;
+      const radius=Math.ceil(Math.max(width,depth)/cell);
+      for(const side of [-1,1]){
+        const cx=x+side*w.nx*spread/cell,cy=y+side*w.ny*spread/cell;
+        const ix=Math.round(cx),iy=Math.round(cy);
+        const fade=Math.min(1,Math.min(ix,iy,n-1-ix,n-1-iy)/32);
+        if(fade<=0)continue;
+        for(let j=Math.max(1,iy-radius);j<=Math.min(n-2,iy+radius);j++){
+          for(let i=Math.max(1,ix-radius);i<=Math.min(n-2,ix+radius);i++){
+            const dx=(i-cx)*cell,dy=(j-cy)*cell;
+            const across=(dx*w.nx+dy*w.ny)/width, along=(dy*w.nx-dx*w.ny)/depth;
+            const h=1-across*across-along**4;
+            if(h<=0)continue;
+            const k=j*n+i;
+            data[k]=Math.max(data[k],Math.round(fade*height*h*h*255/6.4));
+          }
+        }
+      }
+    }
+    texture.needsUpdate=true;
+  }
+  return {texture,origin,update};
 }
