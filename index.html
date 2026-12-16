@@ -133,9 +133,9 @@ a.card:hover~.star,.star:hover{transform:translateY(-2px)}
     <ol class="favs-list"></ol>
   </aside>
   <div class="grid">
-    <a class="card" href="/waverace-vcs/" data-cats="games action multiplayer">
-      <div class="icon"><img src="/waverace-vcs/wave.svg" width="40" height="40" alt=""></div>
-      <div><h2>WaveRace VCS</h2><p>Pit Crew ’27 goes on summer break. Jump wakes, hit ramps and race jet skis on ten courses against the crew or up to three friends online.</p></div>
+    <a class="card" href="/wake-race/" data-cats="games action multiplayer">
+      <div class="icon"><img src="/wake-race/wave.svg" width="40" height="40" alt=""></div>
+      <div><h2>Wake Race</h2><p>Pit Crew ’27 goes on summer break. Jump wakes, hit ramps and race jet skis on ten courses against the crew or up to three friends online.</p></div>
       <span class="tag">jet skis · multiplayer · 3D</span>
     </a>
     <a class="card" href="/gilded-cue/" data-cats="games sim multiplayer">
@@ -775,7 +775,7 @@ a.card:hover~.star,.star:hover{transform:translateY(-2px)}
   const bySlug = new Map(apps.filter((a) => a.slug).map((a) => [a.slug, a]));
   let favs = null;
   try { favs = JSON.parse(localStorage.getItem("slopware.favorites")); } catch {}
-  favs = Array.isArray(favs) ? [...new Set(favs)].filter((s) => bySlug.has(s)) : [];
+  favs = Array.isArray(favs) ? [...new Set(favs.map((s) => s === "waverace-vcs" ? "wake-race" : s))].filter((s) => bySlug.has(s)) : [];
   const saveFavs = () => { try { localStorage.setItem("slopware.favorites", JSON.stringify(favs)); } catch {} };
   const rows = () => [...favList.children];
   const readOrder = () => { favs = rows().map((li) => li.dataset.slug); saveFavs(); };

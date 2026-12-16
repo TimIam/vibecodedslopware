@@ -14,6 +14,21 @@
       "source": "/v/boss-hours/(.*)",
       "destination": "/v/the-endgame-is-me/$1",
       "permanent": true
+    },
+    {
+      "source": "/waverace-vcs",
+      "destination": "/wake-race/",
+      "permanent": true
+    },
+    {
+      "source": "/waverace-vcs/(.*)",
+      "destination": "/wake-race/$1",
+      "permanent": true
+    },
+    {
+      "source": "/v/waverace-vcs/(.*)",
+      "destination": "/v/wake-race/$1",
+      "permanent": true
     }
   ],
   "rewrites": [

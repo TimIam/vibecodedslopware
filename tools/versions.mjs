@@ -37,7 +37,7 @@ const SESSIONS = {
 // Built in the same session as another game: its prompts and tokens are counted there.
 // Games whose folder was renamed: new name -> old name. History before the move is read from the old folder, and
 // the old addresses redirect to the new ones.
-const MOVED = { "the-endgame-is-me": "boss-hours" };
+const MOVED = { "the-endgame-is-me": "boss-hours", "wake-race": "waverace-vcs" };
 const SHARED = { "bonsai-idle": "bonsai", terrarium: "snowglobe", rainwindow: "snowglobe", koipond: "snowglobe", aurora: "snowglobe" };
 
 const html = fs.readFileSync(path.join(root, "index.html"), "utf8");

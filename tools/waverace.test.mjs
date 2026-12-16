@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {conditions, surface, modes} from '../waverace-vcs/waves.js';
-import {tracks, spawn, step, ai} from '../waverace-vcs/race.js';
+import {conditions, surface, modes} from '../wake-race/waves.js';
+import {tracks, spawn, step, ai} from '../wake-race/race.js';
 
 test('shared water, fresh chop and repeatable large sets',()=>{
   tracks.forEach((base,i)=>{

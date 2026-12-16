@@ -52,7 +52,7 @@ window.SLOPWARE = {
     }
    ]
   },
-  "waverace-vcs": {
+  "wake-race": {
    "visits": 0,
    "prompts": null,
    "tokens": null,
@@ -67,6 +67,11 @@ window.SLOPWARE = {
      "n": 2,
      "date": "2026-12-16T05:54:34-07:00",
      "note": "ride moving swells, spin off ramps and recover from wipeouts on shared Calm, Swell and Storm seas"
+    },
+    {
+     "n": 3,
+     "date": "2026-12-16T06:48:50-07:00",
+     "note": "new name, title screen and finish banner"
     }
    ]
   },
