@@ -2,11 +2,10 @@ import { controls, hit, keyAction, keyName, onChange, padName, setMode, spaceLab
 import { spaceKey } from '/the-endgame-is-me/js/world.js';
 
 // Extra shortcuts never displace the player's saved ability or movement bindings.
-const hopKeys = ['ShiftLeft', 'ShiftRight', 'KeyH'];
 const viewKeys = ['KeyT', 'KeyV'];
 const free = code => !keyAction(code);
 
-export function createPlayControls(canvas, camera, press, pause) {
+export function createPlayControls(canvas, camera, pause) {
   const panel = document.createElement('aside');
   panel.id = 'playControls';
   panel.hidden = true;
@@ -16,7 +15,6 @@ export function createPlayControls(canvas, camera, press, pause) {
     <div class="touchGuide">
       <div class="walkPad" aria-label="Drag to walk"><i></i><span>Walk</span></div>
       <div class="actions3d">
-        <button type="button" data-action="hop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M12 16V4m-6 6 6-6 6 6"/></svg>Hop</button>
         <button type="button" data-action="view">View</button>
         <button type="button" data-action="pause" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14m8-14v14"/></svg></button>
       </div>
@@ -25,10 +23,9 @@ export function createPlayControls(canvas, camera, press, pause) {
   const guide = panel.querySelector('.keyGuide'), pad = panel.querySelector('.walkPad');
   const stick = pad.querySelector('i');
   const motion = { x:0, y:0 };
-  let finger = null, padHop, padView, last, touch = matchMedia('(pointer:coarse)').matches;
+  let finger = null, padView, last, touch = matchMedia('(pointer:coarse)').matches;
   function bindings() {
-    const available = [0,3,1,2].filter(i => !Object.values(controls.pad).includes(i));
-    [padHop,padView] = available;
+    padView = [3,0,1,2].find(i => !Object.values(controls.pad).includes(i));
     last = '';
   }
   bindings();
@@ -65,7 +62,6 @@ export function createPlayControls(canvas, camera, press, pause) {
     const action = e.target.closest('button')?.dataset.action;
     if (!action) return;
     e.preventDefault();
-    if (action === 'hop') press.hop = true;
     if (action === 'view') camera.cycle();
     if (action === 'pause') pause();
   });
@@ -77,17 +73,14 @@ export function createPlayControls(canvas, camera, press, pause) {
   addEventListener('keydown', () => { touch = false; });
   function key(e) {
     if (!free(e.code) || e.metaKey || e.ctrlKey || e.altKey) return false;
-    const hop = hopKeys.includes(e.code);
-    if (!hop && !viewKeys.includes(e.code)) return false;
+    if (!viewKeys.includes(e.code)) return false;
     if (!e.repeat) {
       setMode('keyboard');
-      if (hop) press.hop = true;
-      else camera.cycle();
+      camera.cycle();
     }
     return true;
   }
   function gamepad() {
-    if (padHop != null && hit(padHop)) press.hop = true;
     if (padView != null && hit(padView)) camera.cycle();
   }
   function row(action, label, binding) {
@@ -113,19 +106,15 @@ export function createPlayControls(canvas, camera, press, pause) {
         guide.replaceChildren();
         const movement = ['up','left','down','right'].map(a => keyName(controls.kb[a]));
         const walk = movement.every(n => n.length===1) ? movement.join('') : movement.join(' ');
-        const shift = hopKeys.filter(free);
-        const hop = shift.includes('ShiftLeft') && shift.includes('ShiftRight') ? 'Shift' : shift.length ? keyName(shift[0]) : '';
         const view = viewKeys.filter(free).map(keyName).join(' / ');
         const stickFor = role => controls.sticks.left === role ? 'L stick' : controls.sticks.right === role ? 'R stick' : '';
         row('walk','Walk', gamepad ? stickFor('move') || 'D-pad' : walk);
-        row('hop','Hop', gamepad && padHop != null ? padName(padHop) : hop);
         row('aim',close ? 'Look' : 'Aim', gamepad ? stickFor('aim') || stickFor('tank') : close && !document.pointerLockElement ? 'Click + drag' : 'Mouse');
         row('space',shake ? 'Shake' : 'Roar', spaceLabel(true));
         row('view','View', gamepad && padView != null ? padName(padView) : view);
         row('pause','Pause', gamepad ? padName(controls.pad.pause) : 'P / Esc');
       }
     }
-    panel.classList.toggle('jumping',!!g.boss.hopT);
     panel.classList.toggle('walking',!!g.boss.moving);
   }
   return { motion, reset, key, gamepad, update, get touch() { return touch && controls.mode !== 'pad'; } };

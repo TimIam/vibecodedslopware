@@ -180,11 +180,9 @@ export function solidPush(g, e, r) {
 // the boss has just moved from (ox, oy): trample, bash, shove. Returns true if something solid stopped it.
 export function bossTouch(g, ox, oy, dt) {
   const b = g.boss, mx = b.x - ox, my = b.y - oy, ml = Math.hypot(mx, my);
-  const airborne = b.z > 2;
   let blocked = false;
   for (const p of near(g, b.x, b.y, b.r + 14)) {
     const d = KINDS[p.kind];
-    if (airborne && !(p.state === 'up' && d.solid)) continue;
     if (!touches(p, b.x, b.y, b.r - 1)) continue;
     if (p.state === 'up' && d.solid) {
       // push back out, and bash it if you were walking into it
@@ -206,7 +204,6 @@ export function bossTouch(g, ox, oy, dt) {
       p.vy = (my / (ml || 1)) * Math.max(40, sp * 2.2) + dy / dd * 25;
     }
   }
-  if (airborne) return blocked;
   for (const c of g.critters) {
     if (c.dead || Math.hypot(c.x - b.x, c.y - b.y) > b.r + c.r) continue;
     if (CRITTERS[c.kind].trample) hurtCritter(g, c, 999, 'melee');

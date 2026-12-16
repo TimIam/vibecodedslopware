@@ -313,7 +313,7 @@ function refreshAim() {
   if (p) aim = p;
 }
 const press = {};
-const playControls = createPlayControls(canvas, camera, press, pause);
+const playControls = createPlayControls(canvas, camera, pause);
 // which key does what lives in controls.js (rebindable); 'space' roars, or shakes while somebody is in the fur (world.js decides)
 const WALK = new Set(['up', 'down', 'left', 'right']);
 

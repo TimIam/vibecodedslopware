@@ -2316,9 +2316,8 @@ export function createRenderer3D(canvas, opts = {}) {
       cam.fov = pv.first ? 72 : 62;
       scene.fog.near = 95; scene.fog.far = 325;
       const offset = pv.first ? 6 : -54;
-      const rise = b.hopT ? b.z * (pv.first ? (view.calm ? .35 : .88) : .24) : b.z || 0;
-      const lift = rise + (b.act?.kind === 'charge' ? b.act.z || 0 : 0);
-      const bob = !view.calm && b.moving && !b.hopT ? .18 * Math.sin(b.walk * 2) : 0;
+      const lift = (b.z || 0) + (b.act?.kind === 'charge' ? b.act.z || 0 : 0);
+      const bob = !view.calm && b.moving ? .18 * Math.sin(b.walk * 2) : 0;
       const height = pv.first ? 10.5 + bob : 21 + 54 * Math.tan(pv.pitch);
       const pos = camera.position.set(x + offset * dx, height + lift, z + offset * dz);
       camera.lookAt(pos.x + dx, pos.y - Math.tan(pv.pitch), pos.z + dz);
