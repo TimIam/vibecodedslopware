@@ -1,5 +1,5 @@
 import {surface} from './waves.js';
-// WaveRace VCS • metres, seconds, yaw clockwise from -Z.
+// Wake Race • metres, seconds, yaw clockwise from -Z.
 // Each row of chart coordinates describes a buoy gate. Jump locations are
 // [preceding gate, offset to starboard, fraction of straight].
 const charts = [

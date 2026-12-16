@@ -28,7 +28,6 @@ svg{display:inline-block;width:1.1em;height:1.1em;fill:none;stroke:currentColor;
 h1{font:1em/.73 Racing,Impact,sans-serif;letter-spacing:-.05em;transform:rotate(-6deg) skew(-5deg);transform-origin:left center;margin:.34em 0 .36em;filter:drop-shadow(0 .05em 0 #031538) drop-shadow(-.02em .03em 0 #021f56)}
 h1 span{display:block;width:max-content;paint-order:stroke fill;-webkit-text-stroke:.066em #04163e;text-shadow:0 .028em #96e6ff}
 h1 span+span{margin-left:-.12em;color:#22efff;text-shadow:0 .035em #009fe1}
-h1 b{display:inline-block;vertical-align:bottom;font:normal .36em/.96 Racing,sans-serif;color:white;background:#ff4523;letter-spacing:-.045em;text-shadow:0 .05em #a42912;-webkit-text-stroke:0;box-shadow:0 0 0 .085em var(--ink);transform:skew(-10deg);padding:0 .17em .04em .12em;margin:0 0 .14em .19em}
 .menu{width:2.33em;min-width:225px;display:grid;gap:.09em;margin-left:.08em}
 .action{display:flex;align-items:center;gap:.58em;background:#051e4af5;border:2px solid #b4efff;transform:skew(-10deg);color:#fff;width:100%;padding:.48em .82em;font:26px Cond,sans-serif;letter-spacing:.035em;text-transform:uppercase;box-shadow:0 5px 0 #031532}
 .menu .action{font-size:clamp(20px,.2em,36px)}

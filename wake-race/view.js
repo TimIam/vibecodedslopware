@@ -26,7 +26,7 @@ function course(scene,track) {
       b.fillStyle=(x/40+j)%2?'white':'#092950';b.fillRect(x,j*40,40,40)
     }
     b.font='128px Racing, sans-serif';b.textAlign='center';b.fillStyle='white';
-    b.fillText('WAVERACE',880,123);b.fillStyle='#ffdf16';b.fillText('VCS',1340,123);
+    b.fillText('WAKE',w/2-178,123);b.fillStyle='#22efff';b.fillText('RACE',w/2+178,123);
   });
   const ramp=paint(512,512,b=>{
     b.fillStyle='#163164';b.fillRect(0,0,512,512);
