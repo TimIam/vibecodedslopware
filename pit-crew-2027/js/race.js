@@ -1,5 +1,6 @@
 // The race simulation: ten cars lapping a loop, wearing tyres, burning fuel, pitting.
 // Distance is measured in laps. Time is real seconds. No DOM.
+import { racingLine, courseFor } from './track.js';
 import { scanWeather } from './weather.js';
 import { TEAMS, DRIVERS, COMPOUNDS } from './data.js';
 
@@ -34,26 +35,9 @@ export function rng(seed) {
 // multiplier is scaled so that a lap averages 1 across all four, which keeps total wear
 // the same on every track; only where it lands changes.
 const SAMPLES = 240;
-function curveTable(points) {
-  const n = points.length, pts = [];
-  for (let i = 0; i < n; i++) {
-    const p0 = points[(i - 1 + n) % n], p1 = points[i], p2 = points[(i + 1) % n], p3 = points[(i + 2) % n];
-    for (let k = 0; k < 20; k++) {
-      const t = k / 20, t2 = t * t, t3 = t2 * t;
-      const c = j => 0.5 * (2 * p1[j] + (-p0[j] + p2[j]) * t + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t2 + (-p0[j] + 3 * p1[j] - 3 * p2[j] + p3[j]) * t3);
-      pts.push([c(0), c(1)]);
-    }
-  }
-  const L = [0];
-  for (let i = 1; i <= pts.length; i++) { const a = pts[i - 1], b = pts[i % pts.length]; L.push(L[i - 1] + Math.hypot(b[0] - a[0], b[1] - a[1])); }
-  const total = L[L.length - 1], at = [];
-  let j = 0;
-  for (let s = 0; s < SAMPLES; s++) {
-    const d = s / SAMPLES * total;
-    while (L[j + 1] < d) j++;
-    const f = (d - L[j]) / (L[j + 1] - L[j] || 1), a = pts[j], b = pts[(j + 1) % pts.length];
-    at.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]);
-  }
+function curveTable(track) {
+  const point = racingLine(track);
+  const at = Array.from({length:SAMPLES}, (_,i)=>point(i/SAMPLES));
   // heading change per sample (screen y is down, so a positive turn is clockwise = right)
   const turn = at.map((p, i) => {
     const a = at[(i - 2 + SAMPLES) % SAMPLES], b = at[(i + 2) % SAMPLES];
@@ -70,7 +54,9 @@ function curveTable(points) {
   let sum = 0;
   for (const s of curv) for (let i = 0; i < 4; i++) sum += raw(s, i);
   const norm = sum / (SAMPLES * 4);
-  return { curv, mult: (dist, i) => raw(curv[Math.floor((((dist % 1) + 1) % 1) * SAMPLES) % SAMPLES], i) / norm };
+  const loads = curv.map(s => TYRES.map((_,i)=>raw(s,i)/norm));
+  const worst = Math.max(...TYRES.map((_,i)=>loads.reduce((sum,m)=>sum+m[i],0)/SAMPLES));
+  return { curv, worst, mult: (dist, i) => loads[Math.floor((((dist % 1) + 1) % 1) * SAMPLES) % SAMPLES][i] };
 }
 
 // Evenly spaced stops for the laps left, at least two in a race.
@@ -89,23 +75,24 @@ function basePlan(track, i, player) {
   if (legs.some(l => l > STINT + 0.2 || l < 1)) plans = base.slice();
   return plans;
 }
-const stintCompound = s => s > 5.5 ? 'hard' : s > 4 ? 'medium' : 'soft';
-
-// How many laps a set of tyres lasts here before Dev wants it off (the worst tyre at 95%),
-// on a dry track at racing speed.
-const curveCache = new Map();
+// Keep a reserve on the most heavily loaded corner for a late pit call.
+function stintCompound(track, laps) {
+  return ['soft','medium'].find(c => tyreLaps(track,c) >= laps + .4) || 'hard';
+}
+const curveCache = new WeakMap();
+function loadsFor(track) {
+  if (!curveCache.has(track.map)) curveCache.set(track.map,curveTable(track));
+  return curveCache.get(track.map);
+}
+// Estimated life to 95% wear in the compound's intended conditions.
 export function tyreLaps(track, compound) {
-  if (!curveCache.has(track.id)) curveCache.set(track.id, curveTable(track.map));
-  const cv = curveCache.get(track.id);
-  let worst = 0;
-  for (let i = 0; i < 4; i++) { let m = 0; for (let s = 0; s < SAMPLES; s++) m += cv.mult(s / SAMPLES, i); worst = Math.max(worst, m / SAMPLES); }
-  return 0.95 / (COMPOUNDS[compound].wear * worst);
+  return .95 / (COMPOUNDS[compound].wear * loadsFor(track).worst);
 }
 
 // What Dev would start a player car on (i: 0 for car 7, 1 for car 11): fuel in laps, and a compound.
 export function startPlan(track, i) {
   const first = basePlan(track, i, true)[0];
-  return { fuel: Math.min(TANK, Math.round((first + START_FUEL_MARGIN) * 2) / 2), compound: stintCompound(first), firstStop: first };
+  return { fuel: Math.min(TANK, Math.round((first + START_FUEL_MARGIN) * 2) / 2), compound: stintCompound(track, first), firstStop: first };
 }
 // The first stop that a chosen fuel load and compound allow, then even stints after it.
 export function plansFrom(track, fuel, compound) {
@@ -137,7 +124,7 @@ export class Race {
     this.over = false;
     this.overT = 0;
     this.boxBusy = null; // player car currently in our box
-    this.curve = curveTable(track.map);
+    this.curve = loadsFor(track);
     this.flag = null;
     const r = this.r;
     this.flagPlan = r() < flagChance ? { lap: this.laps * (0.25 + r() * 0.5), kind: INCIDENTS[Math.floor(r() * INCIDENTS.length)] } : null;
@@ -163,8 +150,8 @@ export class Race {
         i, d, team, player, sandy: this.sandBlowing,
         code: d.code, num: d.num,
         base: team.pace * (1 + d.skill * 0.01) + (player ? -round * 0.03 : 0),
-        dist: -slot * 0.012,
-        compound: own ? own.compound : 'medium', tw: [0, 0, 0, 0], wear: 0, fuel: own ? Math.min(TANK, own.fuel) : Math.min(TANK, plans[0] + START_FUEL_MARGIN + (player ? 0 : 0.3)),
+        grid: slot, dist: courseFor(track).slotDistance(slot),
+        compound: own ? own.compound : stintCompound(track, plans[0]), tw: [0, 0, 0, 0], wear: 0, fuel: own ? Math.min(TANK, own.fuel) : Math.min(TANK, plans[0] + START_FUEL_MARGIN + (player ? 0 : 0.3)),
         damage: 0, puncture: false, state: 'run', stateT: 0, box: false, plans, called: -1,
         stops: 0, penalty: 0, finish: null, dnf: false, cold: 0, bonus: 0, outOfFuel: false,
         aiStop: 0, react: r() * 1.3, noise: r() * 100, pos: slot + 1, lapsDone: 0, dmgRoll: 0,
@@ -419,8 +406,7 @@ export class Race {
   aiCompound(c) {
     // follow the forecast, not the puddles: once it is drying, slicks go on
     if (this.wetTarget > 0.5) return 'wet';
-    const s = this.stintLaps(c);
-    return s > 5.5 ? 'hard' : s > 4 ? 'medium' : 'soft';
+    return stintCompound(this.track, this.stintLaps(c));
   }
 
   // Dev's recommendation for a player car in the lane.
@@ -431,8 +417,8 @@ export class Race {
     return Math.max(0, Math.min(TANK, this.stintLaps(c) + 0.4));
   }
 
-  service(c, { compound, tyres = true, fuel, repaired, cold, bonus, penalty }) {
-    if (tyres) { c.compound = compound; c.tw = [0, 0, 0, 0]; c.wear = 0; c.puncture = false; }
+  service(c, { compound, tyres = true, initialWear = [0,0,0,0], fuel, repaired, cold, bonus, penalty }) {
+    if (tyres) { c.compound = compound; c.tw = initialWear.slice(); c.wear = Math.max(...c.tw); c.puncture = false; }
     c.fuel = Math.max(c.fuel, 0) + fuel;
     c.outOfFuel = c.fuel <= 0.05;
     if (repaired) { c.damage = 0; c.wingVariant = 0; }

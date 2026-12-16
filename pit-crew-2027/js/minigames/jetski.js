@@ -7,7 +7,7 @@ import { text } from '../font.js';
 import { PEOPLE, TEAMS } from '../data.js';
 import { rename } from '../banter.js';
 
-import {scale,WW,WH,S0,RAMP,shoreN,shoreS,shoreE,shoreW,ISLANDS,isR,JETTY,jettyY,fleet,clearance,keepClear,yieldCourse,hulls} from './lagoon.js';
+import {wakeAt,scale,WW,WH,S0,RAMP,shoreN,shoreS,shoreE,shoreW,ISLANDS,isR,JETTY,jettyY,fleet,clearance,keepClear,yieldCourse,hulls} from './lagoon.js';
 const DAY = 180, TAU = Math.PI * 2, DIRS = 24;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const hash = n => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
@@ -285,16 +285,11 @@ export default function make(ctx) {
     while (s.wake.length && s.wake[0].age > 5.5) s.wake.shift();
   }
   function hop(s, other) {
-    const sp = Math.hypot(s.vx, s.vy);
-    if (s.hopT > 0 || s.z > 0 || sp < 120) return;
-    for (const pool of [other.wake, s.wake]) for (let i = 0; i < pool.length; i++) {
-      const w = pool[i], minAge = pool === s.wake ? 1.5 : 0.35;
-      if (w.age < minAge || w.age > 3.2) continue;
-      const dx = s.x - w.x, dy = s.y - w.y;
-      if (dx * dx + dy * dy > 100) continue;
-      s.vz = 70 + sp * 0.3; s.z = 0.5; s.hopT = 1.1;
-      if (s === p) A.sfx('whoosh');
-      return;
+    const {height,lift}=wakeAt(s,[other,s,...boats]);
+    s.swell=s.z>0?0:height;
+    if(s.hopT<=0 && !s.z && lift>29){
+      s.vz=lift; s.z=height; s.swell=0; s.hopT=.55;
+      if(s===p)A.sfx('whoosh');
     }
   }
 

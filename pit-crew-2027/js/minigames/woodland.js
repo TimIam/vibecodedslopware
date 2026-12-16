@@ -241,10 +241,8 @@ function bake() {
   { const bun = pixelSprite(BUNNY), squ = pixelSprite(SQUIRREL); SPR.bunny = [bun, mirrored(bun)]; SPR.squirrel = [squ, mirrored(squ)]; }
   const [bench, bb] = canvas(30, 14);
   rect(bb, 2, 2, 26, 4, '#8a6238'); rect(bb, 2, 2, 26, 1, '#b08a58'); rect(bb, 2, 7, 26, 4, '#a07448'); rect(bb, 2, 7, 26, 1, '#c09a64'); rect(bb, 4, 10, 3, 4, '#5e4226'); rect(bb, 23, 10, 3, 4, '#5e4226'); outline(bench);
-  const [sign, sb] = canvas(16, 26);
-  rect(sb, 7, 8, 3, 18, '#5e4226'); rect(sb, 1, 2, 14, 9, '#a07448'); rect(sb, 1, 2, 14, 1, '#c09a64'); rect(sb, 3, 5, 10, 1, '#3a2412'); rect(sb, 3, 7, 7, 1, '#3a2412'); outline(sign);
   SPR.bench = { c: bench, ax: 15, ay: 13, w: 30, h: 14, r: 12, rock: true };
-  SPR.sign = { c: sign, ax: 8, ay: 25, w: 16, h: 26, r: 3, rock: true };
+
 
   // what stands on the floor, sorted by depth
   const things = [];
@@ -262,7 +260,7 @@ function bake() {
   }
   for (const [x, y] of [[VIEW[0] - 62, edgeY(VIEW[0] - 62) + 15], [VIEW[0] + 64, edgeY(VIEW[0] + 64) + 18], [VIEW[0] + 88, edgeY(VIEW[0] + 88) + 26]]) { const s = SPR.rock[1 + (x & 1)]; things.push({ x, y, s, ph: 0, r: s.r, solid: true }); }
   things.push({ x: VIEW[0] + 22, y: edgeY(VIEW[0] + 22) + 22, s: SPR.bench, ph: 0, r: 12, solid: true });
-  things.push({ x: START[0] + 26, y: START[1] - 18, s: SPR.sign, ph: 0, r: 3, solid: true });
+
   things.sort((a, q) => a.y - q.y);
   const grid = new Map();
   for (const t of things) { const k = (t.x >> 6) + (t.y >> 6) * 4096; if (!grid.has(k)) grid.set(k, []); grid.get(k).push(t); }

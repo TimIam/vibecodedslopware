@@ -279,7 +279,7 @@ export function pickFresh(list, r = Math.random) {
 }
 
 // Plays one conversation at a time. Every line of a conversation finishes before the
-// next conversation starts; urgent ones jump the queue but never cut in mid-chat
+// next conversation starts; a new urgent call replaces any earlier order
 // (only prio 3, a real emergency, does that). Small talk that has waited too long
 // goes stale and is dropped.
 export class Director {
@@ -304,16 +304,10 @@ export class Director {
     });
     const item = { lines, prio, age: 0 };
     if (prio >= 3) {
-      // Urgent radio (box calls, rain, damage, a white flag) breaks into whatever chat is on,
-      // shows on the yellow panel, and queues behind any other urgent call already going.
+      // An urgent instruction supersedes the previous exchange, including replies.
       lines.forEach(l => { l.urgent = true; });
-      if (this.cur && !this.cur.urgent) {
-        lines[0].text = 'BREAKER! ' + lines[0].text;
-        this.cur = null; this.conv = null; this.gap = 0;
-      }
-      const i = this.queue.findIndex(q => q.prio < 3);
-      this.queue.splice(i < 0 ? this.queue.length : i, 0, item);
-      this.queue = this.queue.filter(q => q.prio >= 2).slice(0, 5);
+      this.cur = null; this.conv = null; this.gap = 0;
+      this.queue = [item, ...this.queue.filter(q => q.prio === 2).slice(0, 3)];
     }
     else if (prio === 2) {
       // behind urgent calls and other important ones, ahead of small talk

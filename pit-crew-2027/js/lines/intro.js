@@ -175,7 +175,7 @@ export const BRIEF = {
   ],
   givre: [
     ['mags', "The nuts are frozen tight. Hold the gun on until it bites. Do not rush it."],
-    ['dev', "Pull the tyre blanket at peak heat. Cold tyres give no grip for a lap."],
+    ['dev', "Hold each tyre key to warm it. Release on green. Too hot and the rubber wears early."],
     ['toby', "Blankets off at the peak, not before. I learnt this the hard way. Twice."],
     ['lou', "Cold jack, cold hands. Warm up your grip before the car arrives."],
     ['dev', "Thin air up here. Engines are down on power, so stop time matters more."],

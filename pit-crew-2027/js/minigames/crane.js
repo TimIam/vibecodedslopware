@@ -73,9 +73,12 @@ function settle(list, dt) {
   }
 }
 
+// Bits run top to bottom, left before right. Used on the cabinet and its zoomed controls.
+export const segments = digit => [119,36,93,109,46,107,123,37,127,111][digit];
+
 export function crane(session, sound, random = Math.random) {
   const pile = (session.heap ||= makeHeap());
-  const c = { x: -17, y: HOVER, z: 0, open: 1, phase: 'aim', held: null, overhead: false, msg: '', timer: 0 };
+  const c = { x: -17, y: HOVER, z: 0, open: 1, phase: 'aim', seconds: 9, held: null, overhead: false, msg: '', timer: 0 };
   let time = 0,
     wake = 0,
     target,
@@ -84,6 +87,7 @@ export function crane(session, sound, random = Math.random) {
     offsetZ;
   function phase(name) {
     c.phase = name;
+    if(name==='aim')c.seconds=9;
     time = 0;
   }
   function note(msg) {
@@ -106,7 +110,7 @@ export function crane(session, sound, random = Math.random) {
       note('CLEARED THE MACHINE!');
       return;
     }
-    session.tokens--;
+    c.seconds=0; session.tokens--;
     c.timer = 0;
     target = null;
     let highest = -Infinity;
@@ -170,6 +174,12 @@ export function crane(session, sound, random = Math.random) {
       wake -= dt;
     }
     switch (c.phase) {
+      case 'aim':
+        if(session.tokens && pile.length){
+          c.seconds=Math.max(0,c.seconds-dt);
+          if(c.seconds<1e-8) drop();
+        }
+        break;
       case 'lower': {
         const y = target?.y ?? FLOOR + R;
         c.y = approach(c.y, y, 73 * dt);
@@ -214,8 +224,9 @@ export function crane(session, sound, random = Math.random) {
         break;
       case 'return':
         c.open = Math.min(1, c.open + dt * 4);
-        c.x = approach(c.x, Math.min(c.x, 21), 65 * dt);
-        if (c.x <= 21 && c.open === 1) phase('aim');
+        c.x = approach(c.x, -17, 65 * dt);
+        c.z = approach(c.z, 0, 65 * dt);
+        if (c.x === -17 && c.z === 0 && c.open === 1) phase('aim');
         break;
     }
     if (c.held && c.phase !== 'pay') {

@@ -1,27 +1,11 @@
-import { T, pi, v, white, black, steel, ease } from './stage.js';
-import { racingLine, TRACK_WIDTH } from './scene.js';
+import { T, pi, v, white, black, steel } from './stage.js';
+import { courseFor, gridLane, gridX, TRACK_WIDTH } from './track.js';
 import { TEAMS } from './data.js';
 
 // Extrude the minimap spline into a road, with the timing point in front
 // of garage zero. The whole field uses this same lap coordinate.
 export function buildCircuit(track) {
-  const P = racingLine(track),
-    [cx, cy] = P(0);
-  const sample = (t) => {
-    const [x, y] = P(t);
-    const flat = ease((Math.abs(t - Math.round(t)) - 0.073) / 0.043);
-    return [(x - cx) * TRACK_WIDTH, -13 + Math.min(0, y - cy) * 118 * flat];
-  };
-  const N = 512;
-  const nodes = Array.from({ length: N }, (_, i) => sample(i / N));
-  const point = (t) => {
-    const k = (t - Math.floor(t)) * N,
-      i = Math.floor(k) % N,
-      p = nodes[i],
-      q = nodes[(i + 1) % N],
-      f = k - Math.floor(k);
-    return [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f];
-  };
+  const {nodes,point} = courseFor(track), N = nodes.length;
   function pose(t, offset = 0) {
     const [x, z] = point(t),
       a = point(t - 0.002),
@@ -78,12 +62,17 @@ export function buildCircuit(track) {
       neon: '#34415c',
       sunset: '#76884a',
     }[track.theme];
-    G.box(turf, 0, -0.17, -69, TRACK_WIDTH + 100, 0.28, 123);
+    G.box(turf, 0, -0.23, -52, TRACK_WIDTH + 100, 0.28, 174);
     for (const side of [-1, 1]) {
       G.link(v(0, 0.037, -13 + side * 4.17), v(0, 0.037, -13 + side * 0.1), 0.094, white, 'satin', 'block');
       for (let j = 0; j < 2; j++)
         for (let k = 0; k < 11; k++)
           G.box((j + k) % 2 ? black : white, j * 0.39, 0.045, -13 + side * (k + 0.5) * 0.38, 0.39, 0.026, 0.38);
+    }
+    for (let i=0; i<10; i++) {
+      const x=gridX(i)+2.85, z=-13+gridLane(i);
+      G.box(white,x,0.039,z,0.13,0.026,2.8);
+      for (const side of [-1,1]) G.box(white,x-.65,0.039,z+side*1.35,1.4,0.025,.1);
     }
     for (const [x, z, i] of structures) {
       const color = TEAMS[Math.abs(i) % 5].c1,

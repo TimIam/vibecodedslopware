@@ -13,13 +13,13 @@ import { label as keyLabel } from './options.js';
 
 const ARRIVE_D = 1.7;
 // Real seconds, measured from the centre of the stop target.
-export const CATCH={early:.26+.10,late:.26,perfect:.10};
+export const CATCH={early:.26,late:.26,perfect:.10};
 export function catchBand(err){
   if(Math.abs(err)<=CATCH.perfect+1e-8)return 'perfect';
   return err>=-CATCH.early-1e-8 && err<=CATCH.late+1e-8?'good':'miss';
 }
 const ON_D = 0.55;
-const WARM_P = 0.9;
+const WARM_MIN = .55, WARM_MAX = .95;
 const PATH_LEN = BOX_X + 90;
 const ARROWS = ['up', 'down', 'left', 'right'];
 
@@ -128,6 +128,8 @@ export class PitStop {
 
   releaseKey(k) {
     this.held.delete(k);
+    const wheel = this.wheels.find(w => w.key === k && w.st === 'warm');
+    if (wheel?.heating) this.finishHeat(wheel);
     if (k === 's' && this.fuel.st === 'fill') this.fuelUp();
   }
 
@@ -139,7 +141,7 @@ export class PitStop {
     const g=catchBand(this.t-ARRIVE_D);
     this[{perfect:'perfects',good:'goods',miss:'misses'}[g]]++;
     this.catchGrade = g;
-    this.stopCar(g==="miss"?p:1);
+    this.stopCar(p);
     this.pop(g === 'perfect' ? 'PERFECT STOP' : g === 'good' ? 'GOOD STOP' : p < 1 ? 'SHORT!' : 'OVERSHOT!', BOX_X - 112, Y.box - 4, g === 'miss' ? '#ff6a5a' : g === 'perfect' ? '#7cff8a' : '#ffe27a');
     this.sfx(g === 'miss' ? 'miss' : g);
   }
@@ -150,8 +152,13 @@ export class PitStop {
     this.sfx('brake');
     this.offset = (s(p) - 1) * PATH_LEN;
     const a = Math.abs(this.offset);
-    this.settle = a > 3 ? 0.25 + a / 70 : 0;
-    if (this.settle) this.notes.push(this.offset < 0 ? 'stopped short' : 'overshot the mark');
+    this.startOffset = this.offset;
+    // On a short stop the rear jack must come in from the side first.
+    this.gather = this.offset < -4 ? .24 : 0;
+    this.pushTime = a > .001 ? .12 + a / 62 : 0;
+    this.settle = this.gather + this.pushTime;
+    this.placeCar(s(p));
+    if (this.catchGrade !== "perfect") this.notes.push(this.offset < 0 ? 'stopped short' : 'overshot the mark');
     if (this.offset > 18) { this.pop('OOF! LOU GOT BUMPED', BOX_X + 60, Y.box + 40, '#ffb070'); this.shake = 0.3; }
     this.clock = 0;
   }
@@ -179,12 +186,7 @@ export class PitStop {
       return;
     }
     if (w.st === 'warm') {
-      const heat = this.heat(w);
-      w.warm = heat > 0.8;
-      this.pop(w.warm ? 'WARM' : 'COLD', ...this.wheelPos(w), w.warm ? '#ffb05a' : '#8ac8ff');
-      this.sfx(w.warm ? 'good' : 'miss');
-      if (!w.warm) this.misses++;
-      w.st = 'on'; w.t = 0;
+      w.heating = true;
       return;
     }
     if (w.st === 'on') {
@@ -205,7 +207,16 @@ export class PitStop {
     }
   }
 
-  heat(w) { return 0.5 - 0.5 * Math.cos(w.t / WARM_P * Math.PI * 2); }
+  heat(w) { return Math.min(1, (w.heated || 0) / WARM_MAX); }
+  finishHeat(w) {
+    w.heating = false;
+    w.hot = (w.heated || 0) >= WARM_MAX;
+    w.warm = w.hot || w.heated >= WARM_MIN;
+    if (!w.warm || w.hot) this.misses++;
+    this.pop(w.hot ? 'HOT +15% WEAR' : w.warm ? 'WARM' : 'COLD', ...this.wheelPos(w), w.hot ? '#ff6848' : w.warm ? '#83ff9f' : '#8ac8ff');
+    this.sfx(w.warm && !w.hot ? 'good' : 'miss');
+    w.st='on'; w.t=0;
+  }
 
   fuelDown() {
     const f = this.fuel;
@@ -351,12 +362,10 @@ export class PitStop {
 
     // push the car back to the mark
     if (this.settle > 0) {
-      this.settle -= dt;
-      this.offset *= Math.pow(0.02, dt);
-      if (this.settle <= 0) this.offset = 0;
+      this.settle = Math.max(0, this.settle - dt);
+      this.offset = this.startOffset * smooth(Math.min(1,this.settle / this.pushTime));
     }
-    this.carX = BOX_X + this.offset;
-    this.carY = Y.box;
+    this.placeCar(1 + this.offset / PATH_LEN);
     const settled = this.settle <= 0;
 
     for (const k of ['a', 'd']) {
@@ -373,7 +382,10 @@ export class PitStop {
       w.t += dt;
       if (w.lock > 0) w.lock -= dt;
       if (w.st === 'swap' && w.t > 0.32) { w.st = this.mods.has('cold') ? 'warm' : 'on'; w.t = 0; }
-      if (w.st === 'warm' && w.t > 2.4) { w.warm = false; this.misses++; w.st = 'on'; w.t = 0; this.pop('COLD', ...this.wheelPos(w), '#8ac8ff'); }
+      if (w.st === 'warm') {
+        if (w.heating) w.heated = (w.heated || 0) + dt;
+        if (w.heated >= WARM_MAX || (!w.heating && w.t > 3)) this.finishHeat(w);
+      }
       if (w.st === 'on' && w.t > ON_D + 0.12 * this.slick + 0.05) { w.t = 0; w.misses++; this.misses++; this.sfx('miss'); this.pop('MISSED', ...this.wheelPos(w), '#ff6a5a'); }
     }
 
@@ -443,6 +455,7 @@ export class PitStop {
       fuel: this.fuel.level, fuelShort: this.fuel.need && this.fuel.level < this.fuel.lo - 0.05,
       spilled: this.fuel.spilled, fire: !!this.fire,
       cold: coldTyres >= 2,
+      initialWear: ['RL','FL','RR','FR'].map(id => this.wheels.some(w=>w.id===id && w.hot) ? .15 : 0),
       repaired: !this.repair || this.repair.st === 'done',
       bonus: !!this.bonus,
       unsafe: this.release.unsafe,
@@ -587,7 +600,8 @@ export class PitStop {
     for(const [j,sign,i] of [[ja,-1,0],[jd,1,1]]){
       const clear=j.st==='down'?smooth((j.t+this.release.t)/.31)
         :sign<0?(this.phase==='arrive'?1:1-smooth(this.clock/.24)):0;
-      const x=BOX_X+sign*(55+this.lift[i]*5+clear*8);
+      const shift = this.settle>0 && sign*this.offset>0 ? this.offset*(1-clear) : 0;
+      const x=BOX_X+shift+sign*(55+this.lift[i]*5+clear*8);
       crew(g,x,Y.box+sign*clear*23,sign<0?1:3,team,{tool:'jack',reach:.4+this.lift[i]*.56});
     }
     // lollipop / release man
@@ -644,16 +658,16 @@ export class PitStop {
       if (p > 0.25) {
         const x=BOX_X+(this.hd?101:44);
         const err=this.t-ARRIVE_D;
-        const radius=e=>19-e*24;
+        const radius=e=>9.5-e*12;
         const band=(inner,outer,c)=>{
           g.strokeStyle=c;g.lineWidth=outer-inner;g.beginPath();g.arc(x,cy,(inner+outer)*.5,0,2*Math.PI);g.stroke();
         };
         g.save();
-        band(0,31,'#010b21a6');
-        band(radius(CATCH.late),radius(-CATCH.early),'#2bc788b9');
-        band(radius(CATCH.perfect),radius(-CATCH.perfect),'#ffd433');
+        band(0,15.5,'#010b21a6');
+        band(radius(CATCH.late),radius(-CATCH.early),'#ffcf29');
+        band(radius(CATCH.perfect),radius(-CATCH.perfect),'#20ec79');
         const r=radius(err);
-        band(r-1.8,r+1.8,'#091531');band(r-.98,r+.98,err>CATCH.late?'#ff5136':'#fff');
+        band(r-.95,r+.95,'#091531');band(r-.54,r+.54,err>CATCH.late?'#ff5136':'#fff');
         g.restore();
         this.bubble(g, BOX_X + (this.hd?101:44), cy - 36, 'space', { label: 'STOP ON GREEN', urgent: p > 0.8, T, up: true, always: true });
       }
@@ -661,7 +675,7 @@ export class PitStop {
     }
     if (this.phase !== 'work' && this.phase !== 'release') return;
     const settled = this.settle <= 0;
-    if (!settled) { text(g, 'PUSHING BACK...', cx, cy - 50, '#ffb070', { align: 'center', outline: '#0a0a10' }); return; }
+    if (!settled) { text(g, this.offset < 0 ? 'PUSH FORWARD  >>' : '<<  PUSH BACK', cx, cy - 50, '#ffb070', { align: 'center', outline: '#0a0a10' }); return; }
     // jacks
     for (const k of ['a', 'd']) {
       const j = this.jacks[k];
@@ -681,11 +695,11 @@ export class PitStop {
       if (w.st === 'off') this.bubble(g, bx, by, w.key, { prog: w.mash / w.need, label: 'MASH', held: this.held.has(w.key), T, up: top });
       if (w.st === 'warm') {
         const h = this.heat(w);
-        this.bubble(g, bx, by, w.key, { label: 'PEAK', T, color: h > 0.8 ? '#ffb05a' : '#ffffff', up: top });
+        this.bubble(g, bx, by, w.key, { label: !w.heating ? 'HOLD' : w.heated >= WARM_MIN ? 'LET GO' : 'HEAT', T, color: w.heated >= WARM_MIN ? '#84ff9a' : '#fff', up: top });
         const mx = bx + (w.id[0] === 'R' ? -12 : 9);
         bar(g, mx, by - 6, 4, 13, 1, '#000');
-        rect(g, mx + 1, by - 5 + Math.round(11 * (1 - h)), 2, Math.round(11 * h), h > 0.8 ? '#ff5a2a' : '#ffb05a');
-        rect(g, mx - 1, by - 5 + 2, 6, 1, '#ffffff');
+        rect(g, mx + 1, by - 5 + Math.round(11 * (1 - h)), 2, Math.round(11 * h), w.heated >= WARM_MIN ? '#53e985' : '#ffb05a');
+        rect(g, mx - 1, by - 5 + 5, 6, 1, '#ffffff');
       }
       if (w.st === 'swap' || w.st === 'warm' || w.st === 'on') {
         rect(g, bx - 1, by + (top ? 8 : -10), 3, 3, COMPOUNDS[this.compound].color);

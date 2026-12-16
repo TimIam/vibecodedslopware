@@ -2,7 +2,7 @@ import { canvas, rect, ellipse } from '../gfx.js';
 import { text, wrap } from '../font.js';
 import { locationArt } from './holiday.js';
 import { CABINETS } from './micro.js';
-import { crane } from './crane.js';
+import { crane, segments } from './crane.js';
 import { pier } from './pier.js';
 import { stations, inks, names, patrons, conversation, blocked, CHANGE, SODA, BROKEN, CLAW } from './floorplan.js';
 import { rename } from '../banter.js';
@@ -342,6 +342,19 @@ export default function make({ g, A }) {
     rect(g, 0, 253, 512, 35, navy);
     center('WASD / ARROWS   AIM    /    V   VIEW', 246, 259);
     center('TAP A PRIZE     /     SPACE TO DROP', 246, 273, '#acb5e8');
+    // The zoom view crops out the actual control shelf. Repeat its LED above DROP.
+    if (claw.phase==='aim' && session.tokens) {
+      const digit=Math.ceil(claw.seconds), color=digit<=3?'#ff674b':'#64fff1';
+      rect(g,410,188,96,37,navy);
+      rect(g,410,188,96,1,color);
+      center('AUTO',444,198,white);
+      center('DROP',444,209,white);
+      rect(g,468,192,29,30,'#130c24');
+      for (let i=0;i<7;i++) {
+        const x=[0,-6,6][i%3], y=[-11,-5,-5,0,5,5,11][i];
+        rect(g,482+x-(x?1:5),207+y-(x?4:1),x?3:11,x?9:3,segments(digit)&(1<<i)?color:'#351a37');
+      }
+    }
     chip(410, 225, 96, 52, claw.phase === 'aim' ? 'DROP' : claw.phase.toUpperCase(), gold);
     if (claw.timer > 0) chip(136, 225, 240, 23, claw.msg, gold);
   }

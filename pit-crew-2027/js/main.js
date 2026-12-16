@@ -8,9 +8,10 @@ import { menu as drawMenu } from './menu.js';
 import { W, H, canvas as mkCanvas, rect, ellipse, panel, bar, tyreIcon, portrait, carSprite, wheelSprite, crew, shade, WHEELS } from './gfx.js';
 import { text, wrap, measure } from './font.js';
 import { TEAMS, DRIVERS, TRACKS, COMPOUNDS, COMPOUND_ORDER, PEOPLE, POINTS, MOD_INFO, TV } from './data.js';
+import { courseFor, gridLane } from './track.js';
 import { Race, rng, PIT_IN, PIT_OUT, IN_T, OUT_T, TANK, startPlan, tyreLaps } from './race.js';
 import { PitStop } from './stop.js';
-import { bake, bakeMap, Y, BOX_X, RIVAL_BOXES, TRACK_WIDTH, theme, straightCar } from './scene.js';
+import { bake, bakeMap, Y, BOX_X, RIVAL_BOXES, theme, straightCar } from './scene.js';
 import { Director, LINES, rename, pepTalk, pickFresh, saveHeard, setConditions, setLapsDone } from './banter.js';
 import { calendar, MODES, TIME_NAME } from './season.js';
 import * as C from './custom.js';
@@ -402,7 +403,10 @@ function autoplay(st, dt, skill = 1) {
   for (const w of st.wheels) {
     if (st.jacks[w.end].st !== 'up' || w.lock > 0) continue;
     if (w.st === 'wait' || w.st === 'off') return tap(w.key);
-    if (w.st === 'warm' && st.heat(w) > 0.85) return tap(w.key);
+    if (w.st === 'warm') {
+      if (!w.heating) st.press(w.key);
+      else if (st.heat(w) > .68) st.releaseKey(w.key);
+    }
     if (w.st === 'on' && Math.abs(w.t - 0.55) < 0.03) return tap(w.key);
   }
   if (st.intake && st.intake.st === 'on') return tap('x');
@@ -445,7 +449,7 @@ const howScene = {
       `Press ${O.label('box7')} or ${O.label('box11')} (or tap BOX) to bring ${DRIVERS[0].name.split(' ')[0]} (car 7) or ${DRIVERS[1].name.split(' ')[0]} (car 11) in early, or to wave off a call.`,
       `On a box call, pick tyres with ${['pick_soft', 'pick_medium', 'pick_hard', 'pick_wet'].map(O.label).join(' ')}, or ${O.label('pick_none')} to leave them on. TAB cancels the stop.`,
       'Everything overlaps: fuel while you gun the wheels. Faster stops gain places. Mistakes cost seconds.',
-      'Tap the prompts to play by touch. Hold the fuel prompt to fill the tank.',
+      'Hold fuel to fill. In the cold, hold each tyre key and release on green. Overheating costs 15% wear.',
       ...(broadcast?['After a practice stop, select LAST REPLAY. Use the left and right arrows to change cameras.']:[]),
     ];
     let ty = 155;
@@ -569,7 +573,7 @@ const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
 function strategyScene(track, round) {
   const rec = [startPlan(track, 0), startPlan(track, 1)];
   const pick = rec.map(r => ({ fuel: r.fuel, compound: r.compound }));
-  const life = Object.fromEntries(START_TYRES.map(c => [c, tyreLaps(track, c)]));
+  const life = Object.fromEntries([...START_TYRES,'wet'].map(c => [c, tyreLaps(track, c)]));
   const ROWS = ['f0', 't0', 'f1', 't1', 'reset', 'go'];
   let sel = 5, t = 0;
   const firstStop = k => clampN(Math.floor(Math.min(pick[k].fuel - 0.1, life[pick[k].compound])), 1, track.laps - 1);
@@ -630,7 +634,11 @@ function strategyScene(track, round) {
       text(g, TNAME[c], bx + 15, ty + 5, chosen ? '#ffffff' : '#9aa8c8');
       ui.push({ x: bx, y: ty, w: 42, h: 16, fn: () => { sel = ROWS.indexOf('t' + k); p.compound = c; } });
     });
-    text(g, `LAST ABOUT ${life[p.compound].toFixed(1)} LAPS`, 242, ty + 4, '#ffffff');
+    text(g, 'LAPS', 242, ty+4, '#a7bded');
+    ['soft','medium','hard','wet'].forEach((c,i)=>{
+      const x=272+(i%2)*44, yy=ty+Math.floor(i/2)*9;
+      text(g, c[0].toUpperCase()+' '+life[c].toFixed(1),x,yy,p.compound===c?'#ffd23a':'#ffffff');
+    });
     if (on('t' + k)) rect(g, 54, ty + 18, 300, 1, '#ffd23a');
     // the plan that follows from it
     rect(g, 362, y + 6, 1, 56, '#2a3040');
@@ -753,7 +761,7 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
     const res = st.result();
     race.service(c, {
       compound: res.compound, tyres: res.tyres, fuel: Math.max(0, res.fuel - Math.max(0, c.fuel)), repaired: res.repaired,
-      cold: res.cold, bonus: res.bonus, penalty: res.penalty,
+      initialWear: res.initialWear, cold: res.cold, bonus: res.bonus, penalty: res.penalty,
     });
     race.release(c);
     const par = track.par * TV;
@@ -772,7 +780,7 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
   }
 
   // Cars in the pit lane other than the one in our box: x along the fast lane, y, sprite info.
-  const gateX=d=>BOX_X+(map.P(d)[0]-map.P(0)[0])*TRACK_WIDTH*14;
+  const gateX=d=>BOX_X+courseFor(track).point(d)[0]*14;
   // Turn into a bay over the last ten metres, clearing the adjacent crew.
   function bayTurn(c, x, progress, entering) {
     const u = Math.min(1, Math.max(0, progress));
@@ -889,9 +897,12 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
     for (const c of race.cars) {
       const f = c.dist - Math.round(c.dist);
       if (c.state !== 'run' && c.finish == null) continue;
-      if (Math.abs(f) > 0.04) continue;
-      const x = 300 + f / 0.035 * 300;
-      if(!broadcast) straightCar(g, carSprite(c.team), x, Y.straightMid + (c.i % 3 - 1) * 2, 1);
+      if (Math.abs(f) > .11) continue;
+      if(!broadcast) {
+        const x=300+courseFor(track).point(f)[0]*4;
+        const lane = c.dist<.03 ? Math.sign(gridLane(c.grid))*5 : (c.i%3-1)*2;
+        straightCar(g, carSprite(c.team), x, Y.straightMid+lane, race.started);
+      }
       const key = c.i;
       const lap = Math.round(c.dist);
       if (race.started && f > 0 && S.passX[key] !== lap) { S.passX[key] = lap; if (now - S.lastPass > 0.12) { A.pass(1, c.player ? 1.2 : 0.7); S.lastPass = now; } }
@@ -955,9 +966,18 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
 
   function drawMap() {
     const x0 = 412, y0 = 14;
+    if (showRadar) {
+      const size = S.stop || S.leaving ? .62 : 1;
+      g.save();
+      g.translate(509*(1-size),15*(1-size));
+      g.scale(size,size);
+      (radar ||= makeRadar(track))(g,race.scan,race.wetTarget,clearLane());
+      g.restore();
+      ui.push({x:509-161*size,y:y0,w:161*size,h:92*size,fn:()=>{showRadar=false}});
+      return;
+    }
     if(clearLane()){
-      ui.push({x:showRadar?348:x0,y:y0,w:showRadar?162:98,h:showRadar?93:74,fn:swapMap});
-      if(showRadar){(radar ||= makeRadar(track))(g,race.scan,race.wetTarget);return}
+      ui.push({x:x0,y:y0,w:98,h:74,fn:swapMap});
       rect(g,x0,76,98,11,'#071933');
       text(g,'[W] WEATHER RADAR',461,78,'#ffda53',{align:'center'});
     }
@@ -1166,7 +1186,7 @@ function raceScene(track, round, { practice = false, start = null } = {}) {
         weather(T, 1 / 60, 'sand', 1 - remaining, dust);
       }
       drawTower();
-      if (!broadcast || !S.stop) drawMap();
+      if (showRadar || !broadcast || !S.stop) drawMap();
       const lapN = Math.max(1, Math.min(race.laps, Math.floor(race.order[0].dist) + 1));
       topBar(track.name.toUpperCase(), race.started ? `LAP ${lapN} / ${race.laps}` : S.lights ? 'LIGHTS' : 'FORMATION: ENTER TO SKIP', race.flag ? ((T * 2 % 1) < 0.6 ? 'WHITE FLAG' : '') : race.wetTarget>0 ? 'RAIN' : race.wet>.02 ? 'DRYING' : race.scan.cover>.18?'RAIN COMING':'DRY');
       if(race.flag) whiteFlag();

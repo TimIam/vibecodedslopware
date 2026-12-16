@@ -3,6 +3,17 @@ import assert from 'node:assert/strict';
 import { crane, makeHeap } from '../pit-crew-2027/js/minigames/crane.js';
 
 const session = () => ({ tokens: 1, won: [], heap: makeHeap() });
+{
+  const s=session(), c=crane(s,()=>{},()=>.97);
+  c.aim(20,-15);
+  for(let i=0;i<539;i++)c.update(1/60);
+  assert.equal(s.tokens,1);
+  c.update(1/60);
+  assert.equal(c.phase,'lower');
+  assert.equal(s.tokens,0);
+  for(let i=0;i<400;i++)c.update(1/60);
+  assert.deepEqual([c.phase,c.x,c.z,c.seconds],['aim',-17,0,9]);
+}
 function attempt(s, random, x, z, cancel) {
   const c = crane(s, () => {}, random);
   const colors = s.heap.map((p) => p.color);

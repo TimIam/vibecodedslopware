@@ -1,5 +1,5 @@
 import { pi, v, gem, cone, sin, cos, white, black, gold } from './holiday.js';
-import { FLOOR, CHUTE } from './crane.js';
+import { FLOOR, CHUTE, segments } from './crane.js';
 
 const steel = '#b5bfd4',
   pink = '#ff7799';
@@ -102,6 +102,15 @@ export function machine(G, c, session, cutaway) {
     G.text('CLAW & ORDER', white, 0, 163, 46, 117, 15);
     G.text('CLAW & ORDER', pink, -22, 20, 45, 77, 12);
     G.box('#341550', -20, 34, 48, 95, 7, 16);
+    // Recessed LED countdown between joystick and drop button.
+    G.box('#120a22',-17,39,55,15,17,2);
+    const digit=Math.ceil(c.seconds);
+    const bars=segments(digit);
+    for(let i=0;i<7;i++){
+      const x=i%3===1?-4:i%3===2?4:0;
+      const y=[6,3,3,0,-3,-3,-6][i];
+      light(bars&(1<<i)?(digit<4?'#ff5732':cyan):'#351a37',-17+x,39+y,56.2,x?1.35:7,x?5:1.3,.4);
+    }
     G.ball('#ff2144', -42, 41, 50, 7, 7, 7);
     G.part('disk', gold, 9, 38.5, 50, 11, 3, 11);
     G.box(steel, 0, 146, c.z, 138, 3, 4);

@@ -150,6 +150,16 @@ try {
       assert.ok((await cue()).tip.x<0 && (await cue()).tip.y<0);
       assert.equal((await cue()).aim,lower.aim);
       await button('c', 1);
+      await hover(435,169);
+      await page.mouse.down();
+      await step(2);
+      await hover(466,169);
+      await page.mouse.up();
+      await step(2);
+      const preset=await cue();
+      assert.ok(!preset.moving && Math.abs(preset.power-.5)<.025,'drag sets power without shooting');
+      await button('Escape',1);
+      assert.equal((await cue()).power,0);
       const trim = (await cue()).aim;
       await page.keyboard.down('Space');
       await step(34);
@@ -213,6 +223,10 @@ try {
     } else if (id === 'hike') {
       const hike = () => page.evaluate(() => __pc.scene.scene.hiking);
       assert.equal((await hike()).zone, 0);
+      await button('w', 65); // clear the rocks at the trailhead
+      await button('a', 175);
+      assert.ok((await hike()).x < -110, 'hike beyond former trail boundary');
+      await button('d', 175);
       await button('d', 38);
       await tap(68, 270);
       await step(1210);
@@ -261,6 +275,9 @@ try {
       await page.keyboard.up('w');
       const stats = await page.evaluate(async () => {
         const {default:make} = await import('./js/minigames/jetski.js');
+        const {wakeAt}=await import('./js/minigames/lagoon.js');
+        const jump=sp=>wakeAt({x:21,y:0,vx:180,vy:0},[{wake:[{x:0,y:0,nx:1,ny:0,age:1,sp}]}]);
+        if(!(jump(160).lift>jump(60).lift && jump(60).height>0 && jump(0).lift===0))throw Error('wake lift');
         const {hulls, WW, S0} = await import('./js/minigames/lagoon.js');
         const drivers = [];
         const random = Math.random;

@@ -152,3 +152,25 @@ export function keepClear(p, f, blocked) {
     return;
   }
 }
+
+// Both the 3D mesh and the skis sample the same outward-travelling crest.
+export function crest(w, launch){
+  const height=(launch?6.4:4.6)*Math.min(1,w.sp/(launch?90:185))*Math.min(1,w.age*3.3)*Math.exp(-w.age*.49);
+  return {height,spread:(launch?21:5)+w.age*16,width:6+w.age*2};
+}
+export function wakeAt(s, sources) {
+  let height=0,lift=0;
+  for (const boat of sources) for(const w of boat.wake){
+    if(w.age<(s===boat?1.5:.18))continue;
+    const dx=s.x-w.x,dy=s.y-w.y;
+    if(Math.abs(dx)>152||Math.abs(dy)>152||Math.abs(dx*w.ny-dy*w.nx)>(boat.kind?8:4))continue;
+    const {height:h,spread,width}=crest(w,boat.kind),side=dx*w.nx+dy*w.ny;
+    const u=Math.abs(Math.abs(side)-spread)/width;
+    if(u>=1)continue;
+    const y=h*(1-u);
+    height=Math.max(height,y);
+    const crossing=Math.abs((s.vx*w.nx+s.vy*w.ny)*Math.sign(side)-16);
+    if(u<.47 && crossing>55)lift=Math.max(lift,Math.sqrt(2*460*h)*Math.min(2.45,crossing/84));
+  }
+  return {height,lift};
+}
