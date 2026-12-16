@@ -37,7 +37,13 @@ $("account-form").addEventListener("submit", async (e) => {
   const email = $("email").value.trim(), password = $("password").value;
   try {
     if (tab === "up") {
-      if (!(await signUp(email, password))) { say($("signin-msg"), "Almost there. Check your email for the link that confirms your address, then sign in here.", "good"); return; }
+      const made = await signUp(email, password);
+      if (made === "exists") {
+        showTab("in");
+        say($("signin-msg"), "That email already has an account (it may be from another vibecodedslopware or phenology site). Sign in with that password, or use \"Forgot password\" to get a reset link.", "bad");
+        return;
+      }
+      if (made === "sent") { say($("signin-msg"), "Almost there. Check your email (and spam) for the link that confirms your address, then sign in here.", "good"); return; }
     } else await signIn(email, password);
     $("password").value = "";
     await start();
@@ -218,6 +224,7 @@ async function choose(slot) {
     slot.status.textContent = broadcast ? "Sharing stopped: viewers see a frozen picture. Choose a screen to carry on." : "Sharing stopped";
     slot.track = null;
   });
+  syncMode();
   if (broadcast) await broadcast.replace(slot.id, slot.track);
   say($("stage-msg"), "");
 }
@@ -230,16 +237,41 @@ function addSlot() {
   const status = el("span", { class: "small dim", text: "No screen chosen" });
   const slot = { id, stream: null, track: null, video, labelInput, status };
   slot.pick = el("button", { type: "button", text: "Choose screen", onclick: () => choose(slot) });
-  slot.node = el("div", { class: "mon" }, video, el("div", { class: "field" }, labelInput), el("div", { class: "row" }, slot.pick, status));
+  slot.drop = el("button", { type: "button", class: "danger", onclick: () => dropSlot(slot) });
+  slot.node = el("div", { class: "mon" }, video, el("div", { class: "field" }, labelInput), el("div", { class: "row" }, slot.pick, slot.drop, status));
   slots.push(slot);
   $("monitors").append(slot.node);
   syncMode();
 }
 
-function removeSlot() {
-  const s = slots.pop();
+function removeSlot(s = slots[slots.length - 1]) {
+  slots.splice(slots.indexOf(s), 1);
   s.stream?.getTracks().forEach((t) => t.stop());
   s.node.remove();
+  // Keep ids 1..n in order; rename monitors that still carry their default name.
+  slots.forEach((x, i) => {
+    const id = i + 1;
+    if (x.labelInput.value === `Monitor ${x.id}` || x.labelInput.value === "Main") x.labelInput.value = id === 1 ? "Main" : `Monitor ${id}`;
+    x.id = id;
+    x.video.setAttribute("aria-label", `Preview of monitor ${id}`);
+    x.labelInput.setAttribute("aria-label", `Name of monitor ${id}`);
+  });
+}
+
+// Before going live: in multi-monitor mode take the monitor out (down to one, which is single
+// mode); with one screen, stop sharing it and leave the empty slot to choose again.
+function dropSlot(slot) {
+  if (broadcast) return;
+  if (mode === "multi") {
+    removeSlot(slot);
+    if (slots.length === 1) { mode = "single"; }
+  } else {
+    slot.stream?.getTracks().forEach((t) => t.stop());
+    slot.stream = null; slot.track = null; slot.video.srcObject = null;
+    slot.status.textContent = "No screen chosen";
+    slot.pick.textContent = "Choose screen";
+  }
+  syncMode();
 }
 
 function syncMode() {
@@ -247,7 +279,11 @@ function syncMode() {
   $("mode-multi").setAttribute("aria-pressed", String(mode === "multi"));
   $("mode-note").textContent = mode === "single" ? "One screen. The simplest stream." : "Two to four screens. Viewers switch between them, or watch them all at once.";
   $("add-monitor").hidden = mode !== "multi" || slots.length >= MAX_MONITORS || !!broadcast;
-  for (const s of slots) s.labelInput.hidden = mode === "single";
+  for (const s of slots) {
+    s.labelInput.hidden = mode === "single";
+    s.drop.textContent = mode === "multi" ? "Remove monitor" : "Remove screen";
+    s.drop.hidden = !!broadcast || (mode === "single" && !s.stream);
+  }
 }
 
 function setMode(next) {
