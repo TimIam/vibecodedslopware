@@ -2682,13 +2682,20 @@ window.SLOPWARE = {
      "note": "Realism in the Graphics chooser",
      "prompts": 0,
      "tokens": 0
+    },
+    {
+     "n": 46,
+     "date": "2026-12-16T06:46:05-07:00",
+     "note": "Brasswick, a steampunk look with a boiler-backed mammoth",
+     "prompts": 0,
+     "tokens": 0
     }
    ]
   },
   "the-endgame-is-3d": {
    "visits": 0,
-   "prompts": 22,
-   "tokens": 44740987,
+   "prompts": 28,
+   "tokens": 45538930,
    "sharedWith": null,
    "versions": [
     {
@@ -2773,7 +2780,14 @@ window.SLOPWARE = {
      "date": "2026-12-14T11:24:59-07:00",
      "note": "Realism, a stylized-realism look for the whole game",
      "prompts": 8,
-     "tokens": 13527968
+     "tokens": 13502748
+    },
+    {
+     "n": 13,
+     "date": "2026-12-16T06:46:05-07:00",
+     "note": "Brasswick, a steampunk look with a boiler-backed mammoth",
+     "prompts": 6,
+     "tokens": 823163
     }
    ]
   },

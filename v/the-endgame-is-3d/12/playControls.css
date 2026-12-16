@@ -1,0 +1,74 @@
+/* A small key guide sits between the health bar and the clock. */
+#playControls {
+  --key:#ffdc83; --glass:#101726dd; --edge:#ba955694;
+  position:absolute; z-index:3; inset:0; pointer-events:none;
+  font:600 clamp(10px,calc(var(--u)*3.55px),19px)/1.14 system-ui,sans-serif;
+  color:#fff8e6; text-shadow:0 1px 2px #0009;
+}
+#playControls[hidden],#playControls.touch .keyGuide,#playControls:not(.touch) .touchGuide {display:none}
+html[data-style=dust] #playControls {--key:#abff92;--glass:#06190edb;--edge:#9ef18575}
+html[data-style=sugar] #playControls {--key:#ffdbfa;--glass:#402063db;--edge:#ff99d5}
+html[data-style=storm] #playControls {--key:#87ebff;--glass:#092043db;--edge:#ecc97a}
+html[data-style=choir] #playControls {--key:#d4ff84;--glass:#171a13de;--edge:#b59a6f}
+html[data-style=ashen] #playControls {--key:#f4ba81;--glass:#201212db;--edge:#bc6e49}
+html[data-style=storybook] #playControls {--glass:#211a12d9}
+#playControls .keyGuide {
+  position:absolute; right:1.5%; bottom:11.5%; display:grid; gap:.36em;
+  padding:.65em .8em; background:var(--glass); border:1px solid var(--edge);
+  border-radius:.55em; box-shadow:0 3px 9px #0003;
+}
+#playControls .keyGuide div {display:flex;gap:1.25em;align-items:center;justify-content:space-between}
+#playControls kbd {
+  font:700 .97em/1.12 Consolas,monospace; color:var(--key);
+  max-width:9em; text-align:center; overflow-wrap:anywhere;
+  padding:.21em .5em; background:#ffffff0a; border:1px solid var(--edge);
+  border-bottom-width:2px; border-radius:.33em;
+}
+#playControls.jumping [data-action=hop] {color:var(--key)}
+#playControls.walking [data-action=walk] kbd,
+#playControls.jumping [data-action=hop] kbd,
+#playControls.jumping button[data-action=hop] {background:var(--key);color:var(--glass);text-shadow:none}
+#playControls .walkPad,#playControls button {
+  pointer-events:auto; touch-action:none; user-select:none;
+  box-sizing:border-box; border:1px solid var(--edge); background:var(--glass);
+  color:var(--key); box-shadow:0 2px 7px #0005;
+}
+#playControls .walkPad {
+  position:absolute; bottom:11%; left:3%; display:grid; place-items:center;
+  width:clamp(74px,16%,150px); aspect-ratio:1; border-radius:50%;
+  background:radial-gradient(circle,#0005 38%,var(--glass) 39%,#10131cad 70%);
+}
+#playControls .walkPad i {
+  width:36%; aspect-ratio:1; border-radius:50%; background:var(--key);
+  border:2px solid #fff6; box-shadow:0 3px 9px #0006;
+}
+#playControls .walkPad span {position:absolute;bottom:6%;text-transform:uppercase;letter-spacing:.1em}
+#playControls .walkPad.moving span {display:none}
+#playControls .actions3d {
+  position:absolute;right:2.2%;bottom:11%;display:grid;
+  grid-template-columns:1fr 1fr;gap:.48em;width:clamp(84px,16%,156px);
+}
+#playControls button {
+  padding:0; margin:0; border-radius:.7em; display:flex; justify-content:center;
+  align-items:center; height:clamp(36px,calc(var(--u)*17px),60px);
+  font:700 1.06em system-ui,sans-serif; text-transform:uppercase;
+}
+#playControls button svg {width:1.8em;height:1.8em;stroke:currentColor;stroke-width:2.6;fill:none;stroke-linecap:round;stroke-linejoin:round}
+#playControls button[data-action=hop] {grid-column:span 2;gap:.35em;font-size:1.35em;letter-spacing:.06em}
+#playControls button:active {background:var(--key);color:var(--glass)}
+@media(max-width:600px),(max-height:410px){
+  #playControls .keyGuide {gap:.21em;padding:.45em .55em}
+  #playControls .keyGuide div {gap:.6em}
+  #playControls kbd {padding:.1em .3em}
+}
+
+/* Tall phones have room below the landscape playfield for both thumbs. */
+@media (max-aspect-ratio: 3/4) and (min-height: 530px) {
+  #playControls .touchGuide {
+    position:fixed; top:calc(50% + var(--ch)/2 + 44px); left:4vw; right:4vw;
+    height:clamp(92px,26vw,150px); font-size:clamp(12px,3vw,17px);
+  }
+  #playControls .walkPad {width:auto;height:100%;bottom:0}
+  #playControls .actions3d {width:clamp(108px,30vw,164px);bottom:0;height:100%;grid-template-rows:1fr 1fr}
+  #playControls button {height:100%}
+}
