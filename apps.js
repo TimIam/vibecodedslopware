@@ -1735,6 +1735,11 @@ window.SLOPWARE = {
      "n": 18,
      "date": "2026-12-15T19:02:18-07:00",
      "note": "race six new layouts, catch and correct stops, warm tyres and revisit five Summer Shutdown games"
+    },
+    {
+     "n": 19,
+     "date": "2026-12-16T03:48:12-07:00",
+     "note": "replay season stops, refresh race audio, ride dynamic wakes and reboot Claw & Order"
     }
    ]
   },
