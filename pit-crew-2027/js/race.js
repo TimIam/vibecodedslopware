@@ -107,7 +107,7 @@ const RETIRES = { crash: true, stranded: true };
 export class Race {
   // flagChance: odds of one white-flag incident this race
   // start: { 0: { fuel, compound }, 1: {...} } for our two cars, set before the race.
-  constructor(track, { seed = 1, round = 0, flagChance = 0.25, start = null } = {}) {
+  constructor(track, { seed = 1, round = 0, flagChance = 0.375, start = null } = {}) {
     this.track = track;
     this.laps = track.laps;
     this.r = rng(seed);
@@ -153,7 +153,7 @@ export class Race {
         grid: slot, dist: courseFor(track).slotDistance(slot),
         compound: own ? own.compound : stintCompound(track, plans[0]), tw: [0, 0, 0, 0], wear: 0, fuel: own ? Math.min(TANK, own.fuel) : Math.min(TANK, plans[0] + START_FUEL_MARGIN + (player ? 0 : 0.3)),
         damage: 0, puncture: false, state: 'run', stateT: 0, box: false, plans, called: -1,
-        stops: 0, penalty: 0, finish: null, dnf: false, cold: 0, bonus: 0, outOfFuel: false,
+        stops: 0, penalty: 0, finish: null, dnf: false, bonus: 0, outOfFuel: false,
         aiStop: 0, react: r() * 1.3, noise: r() * 100, pos: slot + 1, lapsDone: 0, dmgRoll: 0,
       };
     });
@@ -172,7 +172,6 @@ export class Race {
     f += Math.max(0, c.fuel) * 0.0025;
     f += c.damage * 0.035;
     f += c.compound === 'wet' ? (1 - this.wet) * 0.07 : this.wet * 0.17;
-    if (c.cold > 0) f += 0.035;
     if (c.bonus > 0) f -= 0.006;
     f += Math.sin(this.time * 0.37 + c.noise) * 0.004 + Math.sin(this.time * 1.13 + c.noise * 2) * 0.002;
     let t = c.base * f;
@@ -331,7 +330,6 @@ export class Race {
       if (!c.player && c.stateT >= c.aiStop) {
         this.service(c, {
           compound: this.aiCompound(c), fuel: Math.max(0, this.fuelNeed(c) + 0.3 - Math.max(0, c.fuel)), repaired: true,
-          cold: this.track.mods.includes('cold') && r() < 0.3,
         });
         this.release(c);
       }
@@ -344,7 +342,6 @@ export class Race {
 
   crossLine(c, lap) {
     c.lapsDone = lap;
-    if (c.cold > 0) c.cold--;
     if (c.bonus > 0) c.bonus--;
     if (this.track.damage && lap >= 1 && lap < this.laps && !c.damage && this.r() < this.track.damage) {
       c.damage = 1;
@@ -417,12 +414,11 @@ export class Race {
     return Math.max(0, Math.min(TANK, this.stintLaps(c) + 0.4));
   }
 
-  service(c, { compound, tyres = true, initialWear = [0,0,0,0], fuel, repaired, cold, bonus, penalty }) {
-    if (tyres) { c.compound = compound; c.tw = initialWear.slice(); c.wear = Math.max(...c.tw); c.puncture = false; }
+  service(c, { compound, tyres = true, fuel, repaired, bonus, penalty }) {
+    if (tyres) { c.compound = compound; c.tw = [0,0,0,0]; c.wear = 0; c.puncture = false; }
     c.fuel = Math.max(c.fuel, 0) + fuel;
     c.outOfFuel = c.fuel <= 0.05;
     if (repaired) { c.damage = 0; c.wingVariant = 0; }
-    c.cold = cold ? 1 : 0;
     c.bonus = bonus ? 1 : 0;
     if (penalty) c.penalty += penalty;
     // A drive-through skips service and leaves the sidepods dirty.

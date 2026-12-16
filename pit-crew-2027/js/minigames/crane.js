@@ -78,8 +78,8 @@ export const segments = digit => [119,36,93,109,46,107,123,37,127,111][digit];
 
 export function crane(session, sound, random = Math.random) {
   const pile = (session.heap ||= makeHeap());
-  const c = { x: -17, y: HOVER, z: 0, open: 1, phase: 'aim', seconds: 9, held: null, overhead: false, msg: '', timer: 0 };
-  let time = 0,
+  const c = { x: CHUTE, y: HOVER, z: 0, open: 1, phase: 'idle', seconds: 9, held: null, overhead: false, msg: '', timer: 0 };
+  let assisted=false, time = 0,
     wake = 0,
     target,
     slipAt,
@@ -93,6 +93,16 @@ export function crane(session, sound, random = Math.random) {
   function note(msg) {
     c.msg = msg;
     c.timer = 2.3;
+  }
+  function start(){
+    if(c.phase!=='idle')return;
+    if(!session.tokens || !pile.length){
+      note(!session.tokens?'OUT OF TOKENS   /   VISIT CHANGE':'CLEARED THE MACHINE!');
+      sound('miss');return;
+    }
+    c.timer=0;
+    phase('start');
+    sound('select');
   }
   function aim(x, z) {
     if (c.phase !== 'aim') return;
@@ -123,8 +133,15 @@ export function crane(session, sound, random = Math.random) {
         target = p;
       }
     }
+    // On a successful reboot-assisted grab, the carriage self-centres over
+    // the closest prize even if the player stopped between toys.
+    assisted = session.rebooted && random()<.75;
+    if(assisted && !target){
+      const distance=p=>Math.hypot(c.x-p.x,c.z-p.z);
+      target=pile.reduce((a,b)=>distance(a)<distance(b)?a:b);
+    }
     sound('select');
-    phase('lower');
+    phase(assisted?'align':'lower');
   }
   function grip() {
     if (!target) {
@@ -139,7 +156,8 @@ export function crane(session, sound, random = Math.random) {
     const quality = 1 - Math.hypot(offsetX, offsetZ) / 14;
     // The original delivered 84.5% of aimed drops, including late slips.
     // Retain one quarter of that rate, still rewarding a centred grip.
-    slipAt = random() < 0.25 * (0.73 + 0.27 * quality) ? Infinity : 0.15 + random() * 0.68;
+    const secure=session.rebooted ? assisted : random()<.25*(.73+.27*quality);
+    slipAt=secure ? Infinity : .14+random()*.4;
     wake = 1.4;
     sound('clunk');
   }
@@ -163,8 +181,8 @@ export function crane(session, sound, random = Math.random) {
     c.open = 1;
     c.overhead = false;
     c.timer = 0;
-    phase('aim');
-    aim(c.x, c.z);
+    c.x=CHUTE;c.z=0;c.seconds=9;
+    phase('idle');
   }
   function update(dt) {
     time += dt;
@@ -174,6 +192,15 @@ export function crane(session, sound, random = Math.random) {
       wake -= dt;
     }
     switch (c.phase) {
+      case 'start':
+        c.x=approach(c.x,-17,145*dt);
+        if(c.x===-17)phase('aim');
+        break;
+      case 'align':
+        c.x=approach(c.x,target.x,95*dt);
+        c.z=approach(c.z,target.z,95*dt);
+        if(c.x===target.x && c.z===target.z)phase('lower');
+        break;
       case 'aim':
         if(session.tokens && pile.length){
           c.seconds=Math.max(0,c.seconds-dt);
@@ -200,11 +227,11 @@ export function crane(session, sound, random = Math.random) {
         c.y = approach(c.y, HOVER, 60 * dt);
         if (c.held && time >= slipAt) {
           release();
-          c.open = 0.82;
+          c.open = 0.45;
           sound('miss');
           note('SO CLOSE!');
         }
-        if (c.y === HOVER) phase(c.held ? 'carry' : 'return');
+        if (c.y === HOVER) phase('carry');
         break;
       case 'carry':
         c.x = approach(c.x, CHUTE, 64 * dt);
@@ -213,20 +240,19 @@ export function crane(session, sound, random = Math.random) {
         break;
       case 'pay':
         c.open = Math.min(1, c.open + dt * 4);
-        c.held.y -= 290 * time * dt;
-        if (c.held.y < FLOOR - 6) {
-          session.won.push(c.held);
-          note('WON THE ' + names[c.held.d] + '!');
-          c.held = null;
-          sound('perfect');
-          phase('return');
+        if (c.held && time>.09) {
+          c.held.y -= 410 * (time-.09) * dt;
+          if (c.held.y < FLOOR - 6) {
+            session.won.push(c.held);
+            note('WON THE ' + names[c.held.d] + '!');
+            c.held = null;
+            sound('perfect');
+          }
         }
-        break;
-      case 'return':
-        c.open = Math.min(1, c.open + dt * 4);
-        c.x = approach(c.x, -17, 65 * dt);
-        c.z = approach(c.z, 0, 65 * dt);
-        if (c.x === -17 && c.z === 0 && c.open === 1) phase('aim');
+        if(!c.held && c.open===1 && time>.4){
+          c.seconds=9;
+          phase('idle');
+        }
         break;
     }
     if (c.held && c.phase !== 'pay') {
@@ -236,5 +262,5 @@ export function crane(session, sound, random = Math.random) {
       c.held.y = c.y;
     }
   }
-  return Object.assign(c, { aim, drop, update, reset });
+  return Object.assign(c, { start, aim, drop, update, reset });
 }

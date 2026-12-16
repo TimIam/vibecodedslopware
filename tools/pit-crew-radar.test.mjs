@@ -44,6 +44,10 @@ try {
       radio.update(1/60,false);
     }
     check(radio.cur.text==='box again' && !radio.queue.length,'latest order only');
+    const { finishRadio } = await import('./js/banter.js');
+    for (const [a,b,want] of [[0,0,'DOUBLE'],[1,0,'PODIUM'],[0,1,'WIN'],[1,1,undefined]]) {
+      check(finishRadio([{pos:1,penalty:a},{pos:2,penalty:b}]).pool === want, 'penalty-aware radio');
+    }
     const target = document.createElement('canvas');
     target.width = 512;
     target.height = 288;
@@ -101,20 +105,19 @@ try {
       st.update(st.pushTime/2);
       check(st.offset===0,'correction complete');
     }
-    const warm=stop(a);
-    warm.stopCar(1);
-    for(const [id,n] of [['RL',42],['FR',65]]){
-      const w=warm.wheels.find(w=>w.id===id);
-      warm.jacks[w.end].st='up';
-      w.st='warm';
-      warm.press(w.key);
-      for(let i=0;i<n;i++)warm.update(1/60);
-      warm.releaseKey(w.key);
-      check(w.st==='on' && w.warm,'heat release');
+    for (const n of [5,8]){
+      const track={...desert, mods:n===5?[]:['cold']};
+      const st=new PitStop({car:a,track,rng:race.r,compound:'wet',fuelNow:1,fuelNeed:2});
+      st.stopCar(1);
+      const w=st.wheels[0];
+      st.jacks[w.end].st='up';
+      for(let i=0;i<n;i++){
+        st.press(w.key);st.releaseKey(w.key);
+        check(w.st===(i===n-1?'swap':'off'),'wheel gun taps');
+      }
+      st.update(.34);
+      check(w.st==='on' && !('initialWear' in st.result()),'pre-warmed tyre');
     }
-    const fresh=new Race(desert);
-    fresh.service(fresh.cars[0],warm.result());
-    check(fresh.cars[0].tw.join(',')==='0,0,0,0.15','only overheated tyre wears');
     const service = (car) => race.service(car, { tyres: false, fuel: 2 });
     const setLap = (lap) => {
       for (const c of race.cars) c.dist = lap;
@@ -149,6 +152,13 @@ try {
     __pc.step(500);
     const scene = __pc.scene,
       S = scene.S;
+    const rival = S.race.cars[2], oldState = rival.state;
+    rival.state = 'box';
+    scene.actions(['w']);
+    check(S.showRadar, 'rival stop should allow radar');
+    rival.state = oldState;
+    scene.actions(['w']);
+    check(!S.showRadar, 'toggle back to map');
     scene.actions(['box11']);
     scene.actions(['box7']);
     __pc.step(1);
@@ -164,7 +174,7 @@ try {
       const lit =
         canvas
           .getContext('2d')
-          .getImageData(((512 - 150 + 61.5) * canvas.width) / 512, (232.5 * canvas.height) / 288, 1, 1).data[0] ===
+          .getImageData(((512 - 150 + 61.5) * canvas.width) / 512, (159.5 * canvas.height) / 288, 1, 1).data[0] ===
         255;
       if (lit && !last) flashes++;
       last = lit;
@@ -185,10 +195,41 @@ try {
       __pc.step(5);
       if (S.pickers.length) return false;
       __pc.step(145);
-      return S.stop?.compound === 'hard';
+      __pc.scene.actions(['w']);
+      return !S.showRadar && S.stop?.compound === 'hard';
     }),
     true,
   );
+  await page.evaluate(() => {
+    __pc.bot = true;
+    __pc.step(860);
+    __pc.bot = false;
+  });
+  const active = () => page.evaluate(() => __pc.scene.S.replay.active);
+  const holdReplay = async () => {
+    await page.evaluate(() => __pc.step(59));
+    assert.equal(await active(), false);
+    await page.evaluate(() => __pc.step(1));
+    assert.equal(await active(), true);
+  };
+  await page.keyboard.down('r');
+  await holdReplay();
+  await page.keyboard.up('r');
+  const clock = await page.evaluate(() => __pc.scene.S.race.time);
+  await page.keyboard.press('ArrowRight');
+  await page.evaluate(() => __pc.step(240));
+  assert.equal(await page.evaluate(() => __pc.scene.S.race.time), clock);
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => __pc.step(2));
+  const canvas = await page.locator('#game').boundingBox();
+  await page.mouse.move(canvas.x + canvas.width / 2, canvas.y + canvas.height * 277 / 288);
+  await page.mouse.down();
+  await page.evaluate(() => __pc.step(45));
+  await page.mouse.up();
+  await page.mouse.down();
+  await holdReplay();
+  await page.mouse.up();
+  await page.keyboard.press('Escape');
   await page.evaluate(() => {
     const save = __pc.save();
     save.mode = 'long';

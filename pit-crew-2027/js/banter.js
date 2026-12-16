@@ -112,9 +112,6 @@ const REACT = {
     [['dev', 'Fuel is short. {d}, you will need to save fuel.'], ['{drv}', 'Save fuel? In a race?']],
     [['pip', 'I may have been a bit stingy with the fuel.'], ['dev', 'The car may stop. Fingers crossed.']],
   ],
-  cold: [
-    [['{drv}', 'The tyres are freezing. No grip at all for a lap.'], ['mags', 'Blankets off at the peak, people!']],
-  ],
   overshoot: [
     [['lou', 'Ow. My toes.'], ['mags', 'Catch the car on the mark, not on Lou.']],
   ],
@@ -388,4 +385,14 @@ export function pepTalk(track, r = Math.random) {
   lines.push(say(PEP.CLOSE));
   if (r() < 0.6) lines.push(pickFresh(PEP.REPLY, r));
   return lines;
+}
+
+// Unsafe releases invalidate trophy banter, never the actual classification.
+export function finishRadio(ours) {
+  const position=c=>c.final ?? c.pos;
+  const [top,other]=ours.filter(c=>!c.dnf && !c.penalty).sort((a,b)=>position(a)-position(b));
+  if(!top)return {};
+  const p=position(top);
+  const pool=other && position(other)<=3 ? 'DOUBLE' : p===1 ? 'WIN' : p<=3 ? 'PODIUM' : p<=7 ? 'MIDDLE' : 'POOR';
+  return {top,other,pool};
 }

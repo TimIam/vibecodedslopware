@@ -75,7 +75,7 @@ export const TRACKS = [
   {
     id: 'givre', name: 'Col du Givre', gp: 'Alpine Grand Prix', laps: 9, theme: 'alpine', par: 8.7,
     mods: ['cold', 'slick'], weather: [], damage: 0.025,
-    blurb: 'Two thousand metres up. Wheel nuts freeze. Hold each tyre key to warm the rubber and release on green.',
+    blurb: 'Two thousand metres up. Wheel nuts freeze. The crew has the tyres warm and ready. Give each gun eight taps.',
     length: 980.879,
     map: [[0.17,0.82],[0.31,0.82],[0.49,0.82],[0.67,0.82],[0.82,0.82],[0.91,0.7],[0.84,0.55],[0.72,0.51],[0.73,0.41],[0.85,0.34],[0.93,0.16],[0.87,0.09],[0.67,0.2],[0.59,0.34],[0.52,0.33],[0.4,0.14],[0.23,0.08],[0.24,0.2],[0.42,0.41],[0.53,0.53],[0.52,0.62],[0.42,0.64],[0.23,0.43],[0.12,0.44],[0.06,0.61],[0.08,0.68],[0.17,0.73]],
   },
@@ -103,7 +103,7 @@ export const MOD_INFO = {
   slick: ['SLIPPERY GUNS', 'Less forgiving timing ring on the guns.', 'SLIPPERY'],
   sand: ['SAND', 'Mash X to blow out the sidepods.', 'SAND'],
   heat: ['HEAT', 'Narrow fuel band. Overfill means fire.', 'HEAT'],
-  cold: ['COLD', 'Hold to warm. Release on green or add wear.', 'COLD'],
+  cold: ['COLD', 'Frozen nuts take eight wheel gun taps.', 'COLD'],
   walls: ['WALLS', 'Wing damage likely. Learn the arrows.', 'WALLS'],
   night: ['NIGHT RACE', 'Racing under the floodlights.', 'NIGHT'],
   doubleStack: ['DOUBLE STACK', 'Both cars pit on the same lap.', 'DOUBLE STACK'],

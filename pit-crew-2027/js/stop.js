@@ -19,7 +19,6 @@ export function catchBand(err){
   return err>=-CATCH.early-1e-8 && err<=CATCH.late+1e-8?'good':'miss';
 }
 const ON_D = 0.55;
-const WARM_MIN = .55, WARM_MAX = .95;
 const PATH_LEN = BOX_X + 90;
 const ARROWS = ['up', 'down', 'left', 'right'];
 
@@ -60,7 +59,7 @@ export class PitStop {
     this.slick = this.mods.has('slick') || (this.mods.has('rain') && compound === 'wet') ? 0.7 : 1;
     const cold = this.mods.has('cold');
     this.jacks = { a: { st: 'wait', t: 0 }, d: { st: 'wait', t: 0 } };
-    this.wheels = WHEELS.map(w => ({ ...w, end: w.id[0] === 'R' ? 'a' : 'd', st: keepTyres ? 'done' : 'wait', mash: 0, need: cold ? 8 : 5, t: 0, misses: 0, perfect: false, warm: null, lock: 0, spin: 0 }));
+    this.wheels = WHEELS.map(w => ({ ...w, end: w.id[0] === 'R' ? 'a' : 'd', st: keepTyres ? 'done' : 'wait', mash: 0, need: cold ? 8 : 5, t: 0, misses: 0, perfect: false, lock: 0, spin: 0 }));
     const band = this.mods.has('heat') ? 0.5 : 0.8;
     this.fuel = { st: 'wait', level: Math.max(0, fuelNow), lo: fuelNeed, hi: fuelNeed + band, max: TANK + 1, rate: 1.6, spilled: false, t: 0, need: fuelNeed > fuelNow + 0.05 };
     if (!this.fuel.need) this.fuel.st = 'skip';
@@ -128,8 +127,6 @@ export class PitStop {
 
   releaseKey(k) {
     this.held.delete(k);
-    const wheel = this.wheels.find(w => w.key === k && w.st === 'warm');
-    if (wheel?.heating) this.finishHeat(wheel);
     if (k === 's' && this.fuel.st === 'fill') this.fuelUp();
   }
 
@@ -185,10 +182,6 @@ export class PitStop {
       if (w.mash >= w.need) { w.st = 'swap'; w.t = 0; this.sfx('whoosh'); }
       return;
     }
-    if (w.st === 'warm') {
-      w.heating = true;
-      return;
-    }
     if (w.st === 'on') {
       const err = (w.t / ON_D - 1) * ON_D;
       const g = this.grade(err, 0.05 * this.slick, 0.12 * this.slick);
@@ -205,17 +198,6 @@ export class PitStop {
         this.sfx(g);
       }
     }
-  }
-
-  heat(w) { return Math.min(1, (w.heated || 0) / WARM_MAX); }
-  finishHeat(w) {
-    w.heating = false;
-    w.hot = (w.heated || 0) >= WARM_MAX;
-    w.warm = w.hot || w.heated >= WARM_MIN;
-    if (!w.warm || w.hot) this.misses++;
-    this.pop(w.hot ? 'HOT +15% WEAR' : w.warm ? 'WARM' : 'COLD', ...this.wheelPos(w), w.hot ? '#ff6848' : w.warm ? '#83ff9f' : '#8ac8ff');
-    this.sfx(w.warm && !w.hot ? 'good' : 'miss');
-    w.st='on'; w.t=0;
   }
 
   fuelDown() {
@@ -381,11 +363,7 @@ export class PitStop {
     for (const w of this.wheels) {
       w.t += dt;
       if (w.lock > 0) w.lock -= dt;
-      if (w.st === 'swap' && w.t > 0.32) { w.st = this.mods.has('cold') ? 'warm' : 'on'; w.t = 0; }
-      if (w.st === 'warm') {
-        if (w.heating) w.heated = (w.heated || 0) + dt;
-        if (w.heated >= WARM_MAX || (!w.heating && w.t > 3)) this.finishHeat(w);
-      }
+      if (w.st === 'swap' && w.t > 0.32) { w.st = 'on'; w.t = 0; }
       if (w.st === 'on' && w.t > ON_D + 0.12 * this.slick + 0.05) { w.t = 0; w.misses++; this.misses++; this.sfx('miss'); this.pop('MISSED', ...this.wheelPos(w), '#ff6a5a'); }
     }
 
@@ -446,7 +424,6 @@ export class PitStop {
   }
 
   result() {
-    const coldTyres = this.wheels.filter(w => w.warm === false).length;
     return {
       time: this.release.time ?? this.clock,
       tv: (this.release.time ?? this.clock) * TV,
@@ -454,8 +431,6 @@ export class PitStop {
       perfects: this.perfects, misses: this.misses,
       fuel: this.fuel.level, fuelShort: this.fuel.need && this.fuel.level < this.fuel.lo - 0.05,
       spilled: this.fuel.spilled, fire: !!this.fire,
-      cold: coldTyres >= 2,
-      initialWear: ['RL','FL','RR','FR'].map(id => this.wheels.some(w=>w.id===id && w.hot) ? .15 : 0),
       repaired: !this.repair || this.repair.st === 'done',
       bonus: !!this.bonus,
       unsafe: this.release.unsafe,
@@ -537,13 +512,6 @@ export class PitStop {
         g.drawImage(wheelSprite(this.compound, 0), Math.round(wx + 8 * (1 - q)), Math.round(wy + out * 12 * (1 - q)));
         continue;
       }
-      if (w.st === 'warm') {
-        g.drawImage(wheelSprite(this.compound, 0), Math.round(wx + 4), Math.round(wy + out * 8));
-        // blanket wrapped over the tyre
-        rect(g, wx + 3, wy + out * 8, 16, 9, '#0a0a10');
-        rect(g, wx + 4, wy + out * 8 + 1, 14, 7, mixHeat(this.heat(w)));
-        continue;
-      }
       if (on) g.drawImage(wheelSprite(comp, moving ? (T * 40 | 0) % 3 : (w.spin | 0) % 3, worn), Math.round(wx), Math.round(wy));
     }
     g.drawImage(spr, Math.round(x0 - 1), Math.round(y0 - 1 - lift));
@@ -577,7 +545,7 @@ export class PitStop {
       crew(g, gx, gy, dir, team, { tool: 'gun', reach, bob: bob(k) });
       // tyre carriers
       const offX = gx - 13, onX = gx + 13, cy2 = top ? gy - 4 : gy + 4;
-      const hasOld = w.st === 'swap' || w.st === 'warm' || w.st === 'on' || w.st === 'done';
+      const hasOld = w.st === 'swap' || w.st === 'on' || w.st === 'done';
       crew(g, offX, cy2, dir, team, { tool: hasOld && w.st !== 'swap' ? 'tyre' : null, reach: 0.3, bob: bob(k + 2), toolColor: COMPOUNDS[this.oldCompound].color });
       const hasNew = w.st === 'wait' || w.st === 'off';
       crew(g, onX, cy2, dir, team, { tool: hasNew ? 'tyre' : null, reach: 0.3, bob: bob(k + 4), toolColor: COMPOUNDS[this.compound].color });
@@ -693,15 +661,7 @@ export class PitStop {
       if (this.jacks[w.end].st !== 'up') continue;
       if (w.st === 'wait') this.bubble(g, bx, by, w.key, { label: 'GUN', T, up: top });
       if (w.st === 'off') this.bubble(g, bx, by, w.key, { prog: w.mash / w.need, label: 'MASH', held: this.held.has(w.key), T, up: top });
-      if (w.st === 'warm') {
-        const h = this.heat(w);
-        this.bubble(g, bx, by, w.key, { label: !w.heating ? 'HOLD' : w.heated >= WARM_MIN ? 'LET GO' : 'HEAT', T, color: w.heated >= WARM_MIN ? '#84ff9a' : '#fff', up: top });
-        const mx = bx + (w.id[0] === 'R' ? -12 : 9);
-        bar(g, mx, by - 6, 4, 13, 1, '#000');
-        rect(g, mx + 1, by - 5 + Math.round(11 * (1 - h)), 2, Math.round(11 * h), w.heated >= WARM_MIN ? '#53e985' : '#ffb05a');
-        rect(g, mx - 1, by - 5 + 5, 6, 1, '#ffffff');
-      }
-      if (w.st === 'swap' || w.st === 'warm' || w.st === 'on') {
+      if (w.st === 'swap' || w.st === 'on') {
         rect(g, bx - 1, by + (top ? 8 : -10), 3, 3, COMPOUNDS[this.compound].color);
       }
       if (w.st === 'on') {
@@ -730,11 +690,11 @@ export class PitStop {
     // intake / fire on X
     if (this.fire && this.fire.st === 'on') this.bubble(g, cx - 2, cy - (this.hd?57:46), 'x', { prog: this.fire.n / this.fire.need, label: 'FIRE! MASH', urgent: true, T, color: '#ff9a7a', up: true, always: true });
     else if (this.intake && this.intake.st === 'on') this.bubble(g, cx - 2, cy - (this.hd?57:46), 'x', { prog: this.intake.n / this.intake.need, label: 'BLOW', T, up: true });
-    // nose combo, shown over the pit wall ahead of the car
+    // nose combo, keep the next input just above the front wing
     const r = this.repair;
     if (r && r.st !== 'done' && r.st !== 'fit') {
-      const sx = cx + (this.hd?157:60) - (r.seq.length * 13) / 2 + (r.shake > 0 ? Math.round(Math.sin(T * 80) * 2) : 0), sy = this.hd?35:cy-70;
-      if (r.st === 'wait') text(g, 'NOSE: LIFT THE FRONT', cx + (this.hd?157:60), sy + 2, '#ffb070', { align: 'center', outline: '#0a0a10' });
+      const sx = cx + (this.hd?129:60) - (r.seq.length * 13) / 2 + (r.shake > 0 ? Math.round(Math.sin(T * 80) * 2) : 0), sy = this.hd?96:cy-29;
+      if (r.st === 'wait') text(g, 'NOSE: LIFT THE FRONT', cx + (this.hd?129:60), sy + 2, '#ffb070', { align: 'center', outline: '#0a0a10' });
       else r.seq.forEach((k, i) => {
         const done = i < r.idx;
         const x = sx + i * 13, y = sy;
@@ -750,7 +710,7 @@ export class PitStop {
         }
         if (i === r.idx) this.bubbles.push({ x: x - 2, y: y - 2, w: 14, h: 14, key: k });
       });
-      if (r.st === 'combo') text(g, 'NOSE SWAP: ARROWS', cx + (this.hd?157:60), sy - 10, '#ffffff', { align: 'center', outline: '#0a0a10' });
+      if (r.st === 'combo') text(g, 'NOSE SWAP: ARROWS', cx + (this.hd?129:60), sy - 10, '#ffffff', { align: 'center', outline: '#0a0a10' });
     }
     // driver
     const d = this.driver;
@@ -783,9 +743,4 @@ function circle(g, cx, cy, r, color) {
     if (k !== last) g.fillRect(x, y, 1, 1);
     last = k;
   }
-}
-
-function mixHeat(h) {
-  const r = Math.round(120 + 135 * h), gg = Math.round(40 + 60 * h), b = Math.round(160 - 120 * h);
-  return `rgb(${r},${gg},${b})`;
 }

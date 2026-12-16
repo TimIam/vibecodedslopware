@@ -132,15 +132,6 @@ export const REACT = {
     [['lou', "Short on fuel. The car is on a diet."], ['toby', "Cars should not diet."], ['lou', "Nobody should, Toby."]],
     [['{drv}', "Fuel light is on already. Already!"], ['pip', "That light is very dramatic. Ignore it a bit."], ['dev', "Do not ignore it, {d}."]],
   ],
-  cold: [
-    [['{drv}', "Tyres are like ice. I am skating out here."], ['toby', "Sorry! The blankets came off way too early!"]],
-    [['mags', "Who pulled those blankets early? Those tyres are stone cold."], ['toby', "They looked warm."], ['mags', "They looked like fridges."]],
-    [['{drv}', "No grip! Zero grip! Is this a car or a shopping trolley?"], ['dev', "Give it a lap, they will come in."]],
-    [['lou', "Cold tyres. Like my heart after a slow stop."], ['mags', "Your heart is fine, Lou. Their grip is not."]],
-    [['dev', "Tyre temps are way below the window. Easy on the first lap."], ['{drv}', "Easy is not a word I like."]],
-    [['toby', "The blankets were plugged in, right?"], ['mags', "Into what, Toby?"], ['toby', "Oh no."]],
-    [['{drv}', "Front tyres feel frozen. Did you keep them in a freezer?"], ['pip', "Not on purpose."]],
-  ],
   overshoot: [
     [['lou', "The car stopped. Then it stopped on me."], ['mags', "Hit your mark, people!"]],
     [['{drv}', "Sorry! Did I hit something?"], ['lou', "Only me. And Barbara. Barbara is upset."]],

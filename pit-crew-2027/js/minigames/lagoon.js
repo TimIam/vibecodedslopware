@@ -80,7 +80,11 @@ export function fleet() {
     [2730, 850, 0.47],
     [1550, 580, -0.21],
     [538, 2280, 0.05],
-  ].map(([x, y, a], i) => ({ x: x * scale, y: y * scale, a, k: i % 2, ph: 2 * i, kind: 'sail' }));
+  ].map(([x, y, a], i) => ({
+    x:x*scale, y:y*scale, a, k:i%2, ph:2*i, kind:'sail', wake:[], d:0,
+    cx:x*scale-120*Math.sin(a), cy:y*scale+120*Math.cos(a),
+    rx:120, ry:120, u:a-Math.PI/2, w:.099
+  }));
   return { boats, sails };
 }
 // Nearest point on an oriented centreline, with a rounded stern and bow.
@@ -153,10 +157,12 @@ export function keepClear(p, f, blocked) {
   }
 }
 
-// Both the 3D mesh and the skis sample the same outward-travelling crest.
+// Hull trails feed the displaced water surface and the ski suspension.
 export function crest(w, launch){
-  const height=(launch?6.4:4.6)*Math.min(1,w.sp/(launch?90:185))*Math.min(1,w.age*3.3)*Math.exp(-w.age*.49);
-  return {height,spread:(launch?21:5)+w.age*16,width:6+w.age*2};
+  const sail=launch==='sail';
+  const height=(sail?1.7:launch?6.4:4.6)*Math.min(1,w.sp/(sail?14:launch?62:185))*Math.min(1,w.age*3.3)*Math.exp(-w.age*.49);
+  const speed=sail?5:16;
+  return {height,spread:(sail?17:launch?21:5)+w.age*speed,width:6+w.age*2,speed};
 }
 export function wakeAt(s, sources) {
   let height=0,lift=0;
@@ -164,13 +170,13 @@ export function wakeAt(s, sources) {
     if(w.age<(s===boat?1.5:.18))continue;
     const dx=s.x-w.x,dy=s.y-w.y;
     if(Math.abs(dx)>152||Math.abs(dy)>152||Math.abs(dx*w.ny-dy*w.nx)>(boat.kind?8:4))continue;
-    const {height:h,spread,width}=crest(w,boat.kind),side=dx*w.nx+dy*w.ny;
+    const {height:h,spread,width,speed}=crest(w,boat.kind),side=dx*w.nx+dy*w.ny;
     const u=Math.abs(Math.abs(side)-spread)/width;
     if(u>=1)continue;
-    const y=h*(1-u);
+    const y=h*(1-u*u)*(1-u*u);
     height=Math.max(height,y);
-    const crossing=Math.abs((s.vx*w.nx+s.vy*w.ny)*Math.sign(side)-16);
-    if(u<.47 && crossing>55)lift=Math.max(lift,Math.sqrt(2*460*h)*Math.min(2.45,crossing/84));
+    const crossing=Math.abs((s.vx*w.nx+s.vy*w.ny)*Math.sign(side)-speed);
+    if(u<.47 && crossing>55)lift=Math.max(lift,Math.sqrt(2*460*y)*Math.min(2.45,crossing/84));
   }
   return {height,lift};
 }

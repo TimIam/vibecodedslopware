@@ -35,10 +35,10 @@ export const INCIDENT = {
   ],
   oil: [
     [['dev', 'Oil down at turn three. Someone has left half their engine on the track. White flag.'], ['pip', 'Not fuel. Oil. Different department.']],
-    [['nico', 'The track is shiny at the chicane. Shiny is bad, right?'], ['dev', 'Shiny is bad. Oil spill. White flag while they dust it.']],
+    [['nico', 'Oil at the chicane! The whole racing line is shiny.'], ['dev', 'Shiny is bad. Oil spill. White flag while they dust it.']],
     [['dev', 'White flag. A {r} has sprayed oil all the way through the final sector.'], ['mags', 'Messy. Everybody stay off the shiny bits.']],
     [['sanna', 'Oil. Very slippery. I almost had a moment.'], ['dev', 'Copy. White flag is out for the clean-up.']],
-    [['dev', 'Fluid on the racing line at turn nine. White flag, marshals with brooms.'], ['toby', 'I would love a turn with the broom.']],
+    [['dev', 'Oil on the racing line at turn nine. White flag, marshals with brooms.'], ['toby', 'I would love a turn with the broom.']],
   ],
 };
 

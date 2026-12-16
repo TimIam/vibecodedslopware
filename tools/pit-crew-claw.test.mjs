@@ -5,6 +5,10 @@ import { crane, makeHeap } from '../pit-crew-2027/js/minigames/crane.js';
 const session = () => ({ tokens: 1, won: [], heap: makeHeap() });
 {
   const s=session(), c=crane(s,()=>{},()=>.97);
+  for(let i=0;i<620;i++)c.update(1/60);
+  assert.equal(s.tokens,1);
+  c.start();
+  while(c.phase==='start')c.update(1/60);
   c.aim(20,-15);
   for(let i=0;i<539;i++)c.update(1/60);
   assert.equal(s.tokens,1);
@@ -12,23 +16,26 @@ const session = () => ({ tokens: 1, won: [], heap: makeHeap() });
   assert.equal(c.phase,'lower');
   assert.equal(s.tokens,0);
   for(let i=0;i<400;i++)c.update(1/60);
-  assert.deepEqual([c.phase,c.x,c.z,c.seconds],['aim',-17,0,9]);
+  assert.deepEqual([c.phase,c.x,c.z,c.seconds],['idle',53,0,9]);
 }
 function attempt(s, random, x, z, cancel) {
   const c = crane(s, () => {}, random);
   const colors = s.heap.map((p) => p.color);
+  c.start();
+  while(c.phase==='start')c.update(1/60);
   c.aim(x, z);
   c.drop();
-  for (let i = 0; i < 400 && c.phase !== 'aim'; i++) {
+  for (let i = 0; i < 500 && c.phase !== 'idle'; i++) {
     c.update(1 / 60);
     if (c.held && cancel) c.reset();
     if (c.held) assert.equal(c.held.color, colors[c.held.id]);
   }
-  assert.equal(c.phase, 'aim');
+  assert.equal(c.phase, 'idle');
   assert.equal(s.tokens, 0);
+  assert.equal(c.x,53);assert.equal(c.z,0);assert.equal(c.open,1);
   assert.equal(new Set([...s.heap, ...s.won].map((p) => p.id)).size, colors.length);
   c.drop();
-  assert.equal(c.phase, 'aim', 'no play without tokens');
+  assert.equal(c.phase, 'idle', 'no play without tokens');
 }
 for (const index of [20, 24, 28]) {
   const s = session(),
@@ -54,3 +61,12 @@ for (let i = 0; i < n; i++) {
 }
 assert.ok(Math.abs(wins / n - (0.25 * 1267) / 1500) < 0.01);
 console.log(wins, 'deliveries in', n, 'attempts');
+
+let assisted=0;
+for(let i=0;i<3000;i++){
+  const s={...session(),rebooted:true};
+  attempt(s,random,-60+random()*86,-31+random()*62);
+  assisted+=s.won.length;
+}
+assert.ok(Math.abs(assisted/3000-.75)<.025);
+console.log(assisted,'deliveries after reboot in 3000 attempts');

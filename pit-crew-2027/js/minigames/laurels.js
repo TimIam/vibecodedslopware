@@ -489,12 +489,36 @@ export default function make(ctx) {
       for(const x of [85,128])rect(g,x,195,2,13,gloss(x,2,brass));
       rect(g,91,197,33,8,'#361721');
       g.fillStyle='#ffc971';g.font='bold 5px Arial';g.fillText('THE BOARD',92,203);
-      for (const cat of cats)
-        if (cat.s === 'inbox') {
-          ellipse(g, 105, 192, 6, 2.8, cat.pal.o);
-          ellipse(g, 102, 192, 1, 0.7, '#fbf5bd');
-          ellipse(g, 108, 192, 1, 0.7, '#fbf5bd');
+      // A walnut canopy with brass beading and a shadowed opening.
+      facet('#26101a',[82,175],[132,175],[130,193],[84,193]);
+      facet('#100911',[88,179],[126,179],[125,191],[89,191]);
+      for(const x of [82,127]){
+        rect(g,x,174,5,20,gloss(x,5,['#38101b','#bc6933','#5b2214']));
+        rect(g,x,191,5,2,gloss(x,5,brass));
+      }
+      facet('#481c19',[78,176],[106,162],[136,176]);
+      facet(gloss(78,58,['#592521','#9b4528','#702819','#391416']),[78,175],[88,164],[126,164],[136,175]);
+      for(let i=-3;i<=3;i++)facet('#39131883',[107+5*i,165],[108+5*i,165],[108+7*i,175],[107+7*i,175]);
+      rect(g,78,175,58,2,gloss(78,58,brass));
+      rect(g,87,163,40,1.2,gloss(87,40,brass));
+      const hidden=cats.filter(cat=>cat.s==='inbox');
+      hidden.slice(0,3).forEach((cat,i)=>{
+        const x=107+14*(i-(Math.min(3,hidden.length)-1)/2),y=186+.48*Math.sin(T*3+i);
+        const blink=Math.min(1,Math.abs((T+i*1.7)%4-2)*11);
+        g.save();g.translate(x,y);
+        facet(cat.pal.o,[-6,3],[-6,-6],[-2,-3],[2,-3],[6,-6],[6,3]);
+        for(const side of [-1,1]){
+          g.save();g.translate(2.88*side,0);g.scale(1,Math.max(.05,blink));
+          const iris=g.createRadialGradient(0,-.45,.18,0,0,2.33);
+          iris.addColorStop(0,'#fffec7');iris.addColorStop(.56,'#deb957');iris.addColorStop(1,'#427449');
+          g.beginPath();g.moveTo(-2.45,0);g.bezierCurveTo(-1,-2.42,1.4,-2.56,2.45,-.22);
+          g.bezierCurveTo(1.8,2.05,-1.6,2.35,-2.45,0);g.fillStyle=iris;g.fill();
+          g.beginPath();g.ellipse(.5*Math.sin(T*1.9),0,.86,1.57,0,0,2*Math.PI);g.fillStyle='#130917';g.fill();
+          g.beginPath();g.arc(-.56,-.7,.46,0,2*Math.PI);g.fillStyle='#fffdeb';g.fill();
+          g.restore();
         }
+        g.restore();
+      });
       drawBoard(g, slots, cats, held, T, laser ? lastMouse : null);
       // trophies catch the light now and then
       sparkles.forEach(([x, y], i) => {

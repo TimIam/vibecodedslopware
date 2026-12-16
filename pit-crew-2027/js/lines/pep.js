@@ -75,8 +75,8 @@ export const COND = {
   ],
   cold: [
     "Freezing out there. The wheel nuts will be stiff, so hold the gun on until it bites.",
-    "Cold day. Pull the tyre blankets at the peak. Too early and the car has no grip for a lap.",
-    "Near zero today. Keep your hands warm and the blankets on until the meter peaks.",
+    "Cold day. The tyres are ready. Eight taps per wheel to break the nuts loose.",
+    "Near zero today. The tyres are warm but those wheel nuts will fight you.",
     "Cold enough to see your breath. Frozen nuts take patience. Do not rush them.",
     "Icy one today. Gloves under gloves, and trust the rhythm when the nuts fight back.",
     "Bitter cold. I did a whole season like this once and lost the feeling in two toes. Worth it.",

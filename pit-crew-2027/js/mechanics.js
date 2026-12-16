@@ -229,7 +229,7 @@ export function corner(G, team, t, w, st, show, form) {
       ? 0
       : w.st === 'swap'
         ? ease(w.t / 0.32)
-        : ['on', 'warm', 'done'].includes(w.st)
+        : ['on', 'done'].includes(w.st)
           ? 1
           : 0;
   const returning = turnover ? ease(form.turnaround) : 0;
@@ -335,7 +335,7 @@ export function corner(G, team, t, w, st, show, form) {
             : 0
         : w.st === 'swap'
           ? 1 - transfer
-          : w.st === 'on' || w.st === 'warm'
+          : w.st === 'on'
             ? 1 - ease(w.t / 0.19)
             : 0;
       const yaw = sign * (0.14 + 0.22 * ready + 0.39 * atHub);

@@ -2,13 +2,13 @@ import { canvas, rect, ellipse } from '../gfx.js';
 import { text, wrap } from '../font.js';
 import { locationArt } from './holiday.js';
 import { CABINETS } from './micro.js';
-import { crane, segments } from './crane.js';
+import { crane } from './crane.js';
 import { pier } from './pier.js';
-import { stations, inks, names, patrons, conversation, blocked, CHANGE, SODA, BROKEN, CLAW } from './floorplan.js';
+import { stations, inks, names, patrons, switchLines, conversation, blocked, CHANGE, SODA, BROKEN, CLAW } from './floorplan.js';
 import { rename } from '../banter.js';
 const clawX = stations[CLAW].x;
 
-export const __session = { hi: {}, won: [], tokens: 5, change: 0, heap: null };
+export const __session = { hi: {}, won: [], tokens: 5, change: 0, heap: null, rebooted: false };
 const titles = ['CHANGE', ...CABINETS.map((c) => c.title), 'CLAW & ORDER', 'DIET APRICOT', 'OUT OF ORDER'];
 const hints = [
   '',
@@ -47,7 +47,7 @@ export default function make({ g, A }) {
     top: 0,
     crane: claw,
     session,
-    partner: -1,
+    atSwitch:false, blackout:0, partner: -1,
     talking: -1,
   };
   let active = false,
@@ -80,7 +80,17 @@ export default function make({ g, A }) {
     hero.yaw = Math.atan2(n.x - hero.x, n.z - hero.z);
     speak(conversation(hero.id, n.id), n.id);
   }
+  function cyclePower(){
+    if(state.blackout)return;
+    hero.x=249;hero.z=-24;hero.walk=0;hero.yaw=-Math.PI/2;
+    state.focus=-1;state.atSwitch=true;
+    state.blackout=1.55;
+    claw.powerOff=true;
+    sound('clunk');
+    speak([[hero.id,switchLines[hero.id]]]);
+  }
   function use(i) {
+    if(state.blackout)return;
     const station = stations[i];
     if (!station) return;
     state.focus = i;
@@ -121,7 +131,7 @@ export default function make({ g, A }) {
     sound('whoosh');
   }
   function back() {
-    if (state.focus === CLAW) claw.reset();
+    if (state.focus === CLAW) claw.overhead = false;
     else {
       const slot = games[state.focus - 1];
       slot.game = slot.make();
@@ -158,6 +168,8 @@ export default function make({ g, A }) {
         state.focus = i;
       }
     });
+    state.atSwitch=hero.x>=238 && hero.x<=264 && hero.z<10;
+    if(state.atSwitch)state.focus=-1;
     const close = npcs.find((n) => Math.hypot(n.x - hero.x, n.z - hero.z) < 64);
     // A passer-by can leave a conversation without dismissing every line.
     if (dx || dz) {
@@ -167,6 +179,8 @@ export default function make({ g, A }) {
     }
     nearby = close?.id ?? -1;
     if (m.clicked && m.y >= 22 && m.y < 251) {
+      const sw=project(clawX+76,85,-28);
+      if(Math.hypot(m.x-sw.x,m.y-sw.y)<13){cyclePower();return;}
       for (const n of npcs) {
         const head = project(n.x, 97 * n.scale, n.z),
           foot = project(n.x, 0, n.z);
@@ -192,7 +206,8 @@ export default function make({ g, A }) {
         }
       }
     } else if (io.pressed('Space') || io.pressed('Enter') || (m.clicked && m.y >= 251)) {
-      if (state.focus >= 0) use(state.focus);
+      if(state.atSwitch)cyclePower();
+      else if (state.focus >= 0) use(state.focus);
       else if (lines.length) {
         lines.shift();
         nextLine();
@@ -229,8 +244,13 @@ export default function make({ g, A }) {
       sound('tick');
       return;
     }
-    if (claw.phase === 'aim') {
-      if (io.pressed('Space') || io.pressed('Enter') || (m.clicked && m.x >= 408 && m.y >= 218)) {
+    const button=project(clawX+10,39,59);
+    const pressed=io.pressed('Space')||io.pressed('Enter')||
+      (m.clicked && ((m.x>=408 && m.y>=218)||Math.hypot(m.x-button.x,m.y-button.y)<16));
+    if(claw.phase==='idle'){
+      if(pressed || m.clicked || ['KeyA','KeyD','KeyW','KeyS','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].some(k=>io.pressed(k))) claw.start();
+    }else if (claw.phase === 'aim') {
+      if (pressed) {
         dragging = false;
         claw.drop();
       } else {
@@ -286,7 +306,7 @@ export default function make({ g, A }) {
       const rows = wrap(rename(msg), 394);
       rows.slice(0, 2).forEach((row, k) => text(g, row, 100, rows.length > 1 ? 258 + k * 13 : 264, white));
     } else {
-      center(i >= 0 ? titles[i] : 'PLAYING AS ' + name(hero.id), 256, 256, c, 1.32);
+      center(state.atSwitch?'CLAW & ORDER   /   POWER SWITCH':i >= 0 ? titles[i] : 'PLAYING AS ' + name(hero.id), 256, 256, c, 1.32);
       if (i >= 0) text(g, name(hero.id), 12, 258, gold);
       center(
         'WASD / ARROWS   WALK     SPACE   ' +
@@ -319,7 +339,7 @@ export default function make({ g, A }) {
     // Project the targeting reticle over the pile so adjacent toys cannot bury it.
     if (world) {
       const p = project(clawX + claw.x, claw.phase === 'aim' ? 74 : claw.y, claw.z);
-      if (claw.phase === 'aim' || claw.overhead) {
+      if (claw.phase === 'aim') {
         g.save();
         g.translate(p.x, p.y);
         g.scale(1, 0.53 + state.top * 0.47);
@@ -341,21 +361,9 @@ export default function make({ g, A }) {
     if (world) chip(5, 31, 89, 25, claw.overhead ? 'V  FRONT' : 'V  TOP VIEW', '#6affec');
     rect(g, 0, 253, 512, 35, navy);
     center('WASD / ARROWS   AIM    /    V   VIEW', 246, 259);
-    center('TAP A PRIZE     /     SPACE TO DROP', 246, 273, '#acb5e8');
-    // The zoom view crops out the actual control shelf. Repeat its LED above DROP.
-    if (claw.phase==='aim' && session.tokens) {
-      const digit=Math.ceil(claw.seconds), color=digit<=3?'#ff674b':'#64fff1';
-      rect(g,410,188,96,37,navy);
-      rect(g,410,188,96,1,color);
-      center('AUTO',444,198,white);
-      center('DROP',444,209,white);
-      rect(g,468,192,29,30,'#130c24');
-      for (let i=0;i<7;i++) {
-        const x=[0,-6,6][i%3], y=[-11,-5,-5,0,5,5,11][i];
-        rect(g,482+x-(x?1:5),207+y-(x?4:1),x?3:11,x?9:3,segments(digit)&(1<<i)?color:'#351a37');
-      }
-    }
-    chip(410, 225, 96, 52, claw.phase === 'aim' ? 'DROP' : claw.phase.toUpperCase(), gold);
+    const idle=claw.phase==='idle';
+    center(idle?'SPACE OR TAP TO START':'TAP A PRIZE     /     SPACE TO DROP',246,273,'#acb5e8');
+    chip(410,225,96,52,idle?'START':claw.phase==='aim'?'DROP':claw.phase.toUpperCase(),gold);
     if (claw.timer > 0) chip(136, 225, 240, 23, claw.msg, gold);
   }
   // A playable plan view for devices with WebGL disabled.
@@ -395,11 +403,12 @@ export default function make({ g, A }) {
     }
   }
   return {
+    get crane(){return claw},
     get inRoom() {
       return !active;
     },
     get selection() {
-      return titles[state.focus] || null;
+      return state.atSwitch ? 'POWER SWITCH' : titles[state.focus] || null;
     },
     get player() {
       return name(hero.id);
@@ -413,6 +422,14 @@ export default function make({ g, A }) {
     },
     update(dt, io) {
       age += dt;
+      if(state.blackout>0){
+        state.blackout=Math.max(0,state.blackout-dt);
+        if(!state.blackout){
+          claw.powerOff=false;
+          session.rebooted=true;
+          sound('go');
+        }
+      }
       state.zoom = approach(state.zoom, active ? 1 : 0, dt * 1.68);
       state.top = approach(state.top, claw.overhead ? 1 : 0, dt * 3.3);
       games.forEach((slot, i) => {
@@ -432,6 +449,8 @@ export default function make({ g, A }) {
         back();
         return;
       }
+      // An attempt plays out at the cabinet even if the player walks away.
+      if (!state.blackout && !(active && state.zoom === 1 && state.focus === CLAW)) claw.update(dt);
       if (state.zoom === 0) room(dt, io);
       else if (active && state.zoom === 1) {
         if (state.focus === 6) controlCrane(dt, io);

@@ -451,14 +451,16 @@ export function pier(view, games) {
     const { focus, zoom, top } = state,
       u = ease(zoom),
       machine = focus === 6;
-    glassPanel.visible = top < 0.07;
+    glassPanel.visible = top < 0.07 && !state.blackout;
     const { x: cx, z: cz } = stations[focus] || stations[1];
-    const pos = machine ? v(cx, lerp(166, 256, top), lerp(222, 0.05, top)) : v(cx, 98, cz + 95);
+    const pos = machine ? v(cx, lerp(158, 302, top), lerp(364, 21, top)) : v(cx, 98, cz + 95);
     cam.fov = lerp(34, 36, u);
     cam.updateProjectionMatrix();
-    const roomEye = v(0, 797, 720);
+    // Ease around the end of the cabinet as the player enters the service aisle.
+    const side=ease((96-state.hero.z)/95)*ease((state.hero.x-220)/17)*ease((282-state.hero.x)/17);
+    const roomEye = v(0,797,720).lerp(v(489,425,462),side);
     cam.position.copy(roomEye).lerp(pos, u);
-    cam.lookAt(v(0, 60, 143).lerp(v(cx, machine ? lerp(82, 51, top) : 98, machine ? 0 : cz + 21), u));
+    cam.lookAt(v(0,60,143).lerp(v(212,65,16),side).lerp(v(cx, machine ? lerp(86, 51, top) : 98, machine ? 13 * top : cz + 21), u));
     cam.updateMatrixWorld();
     for (let i = 0; i < screens.length; i++) {
       if (zoom === 1 && focus !== i + 1) continue;
@@ -473,6 +475,7 @@ export function pier(view, games) {
     room(t, state);
     if (!zoom) {
       G.part('hoop', gold, state.hero.x, 0.8, state.hero.z, 54, 54, 54, pi / 2, 0, 0, 'glow');
+      if(state.atSwitch) G.part('cone',gold,clawX+81,124+sin(t*4)*3,-27,12,12,12,0,0,pi,'glow');
       const s = stations[focus];
       if (s) G.part('cone', gold, s.x, s.height + 14 + sin(t * 4) * 3, s.z + s.front, 14, 11, 8, 0, 0, pi, 'glow');
     }

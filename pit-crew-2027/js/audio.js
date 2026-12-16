@@ -82,19 +82,35 @@ export function sfx(name, p = 0) {
   if (!ac || muted) { if (name === 'fuel' && !p) stopFuel(); return; }
   const t = ac.currentTime;
   switch (name) {
-    case 'gun': {
-      // rattling impact wrench: AM'd band of noise
-      const g = noise(t, 0.09, 'bandpass', 1800 + p * 1600, 3, 0.55);
-      const lfo = ac.createOscillator(); lfo.type = 'square'; lfo.frequency.value = 70;
-      const lg = ac.createGain(); lg.gain.value = 0.25; lfo.connect(lg); lg.connect(g.gain);
-      lfo.start(t); lfo.stop(t + 0.12);
-      tone(t, 0.05, 'square', 420 + p * 200, 0.06);
+    case 'gun':
+    case 'gunTight': {
+      const tight = name==='gunTight', pitch = (tight?1.3:1+p*.32)*(.96+Math.random()*.08);
+      // Air turbine, socket chatter and the final torque click.
+      noise(t,.16,'bandpass',2900,1,.19,sfxBus,6800);
+      tone(t,.13,'triangle',780*pitch,.074,1720*pitch);
+      for(let i=0;i<(tight?5:3);i++){
+        const a=t+i*.021/pitch;
+        noise(a,.039,'bandpass',1800*pitch,1.8,.32);
+        tone(a,.045,'sine',360*pitch,.17,115);
+      }
+      if(tight)tone(t+.098,.16,'sine',2460,.063,2190);
       break;
     }
-    case 'gunTight': noise(t, 0.16, 'bandpass', 3200, 4, 0.5); tone(t + 0.1, 0.06, 'square', 900, 0.08, 500); break;
-    case 'jack': noise(t, 0.14, 'lowpass', 500, 1, 0.5); tone(t, 0.12, 'sine', 120, 0.4, 60); break;
-    case 'drop': noise(t, 0.08, 'highpass', 2000, 1, 0.2); break;
-    case 'thud': tone(t, 0.16, 'sine', 140, 0.6, 40); noise(t, 0.08, 'lowpass', 300, 1, 0.4); break;
+    case 'jack':
+      noise(t,.22,'bandpass',800,1,.29,sfxBus,3600);
+      tone(t,.19,'triangle',210,.16,470);
+      noise(t+.126,.08,'lowpass',1550,1,.5);
+      tone(t+.13,.17,'sine',138,.44,62);
+      break;
+    case 'drop':
+      noise(t,.16,'highpass',1900,1,.18,sfxBus,4800);
+      tone(t,.12,'triangle',386,.12,110);
+      break;
+    case 'thud':
+      tone(t,.26,'sine',132,.57,47);
+      noise(t,.13,'lowpass',940,1,.62);
+      tone(t+.044,.14,'triangle',162,.14,70);
+      break;
     case 'fuel': p ? startFuel() : stopFuel(); break;
     case 'good': tone(t, 0.06, 'square', 880, 0.1); tone(t + 0.06, 0.09, 'square', 1320, 0.1); break;
     case 'perfect': [1046, 1318, 1568, 2093].forEach((f, i) => tone(t + i * 0.045, 0.08, 'square', f, 0.09)); break;
@@ -104,17 +120,17 @@ export function sfx(name, p = 0) {
     case 'ext': noise(t, 0.12, 'highpass', 1800, 1, 0.35); break;
     case 'blow': noise(t, 0.1, 'bandpass', 1300, 2, 0.4); break;
     case 'whoosh': noise(t, 0.26, 'bandpass', 400, 2, 0.35, sfxBus, 2400); break;
-    case 'release': {
-      const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(70, t); o.frequency.exponentialRampToValueAtTime(320, t + 0.9);
-      const o2 = ac.createOscillator(); o2.type = 'square'; o2.frequency.setValueAtTime(140, t); o2.frequency.exponentialRampToValueAtTime(640, t + 0.9);
-      const fl = ac.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = 1400;
-      const g = ac.createGain(); env(g, t, 0.03, 0.22, 1.0);
-      o.connect(fl); o2.connect(fl); fl.connect(g); g.connect(sfxBus);
-      o.start(t); o2.start(t); o.stop(t + 1.1); o2.stop(t + 1.1);
+    case 'release':
+      motor(t,1,.85,true);
+      noise(t,.4,'bandpass',1500,2,.35,sfxBus,3800);
       break;
-    }
     case 'crash': noise(t, 0.35, 'lowpass', 1600, 1, 0.8); tone(t, 0.2, 'square', 110, 0.2, 50); break;
-    case 'brake': tone(t, 0.22, 'sine', 1900, 0.06, 1500); noise(t, 0.2, 'highpass', 3000, 1, 0.15); break;
+    case 'brake':
+      noise(t,.38,'bandpass',3500,1,.25,sfxBus,620);
+      tone(t,.31,'sine',1920,.074,1160);
+      tone(t+.012,.28,'sine',1957,.049,1150);
+      tone(t,.36,'triangle',230,.19,72);
+      break;
     case 'clunk': tone(t, 0.07, 'square', 320, 0.12, 160); break;
     case 'mew': { const f = p || 720; tone(t, 0.16, 'triangle', f, 0.12, f * 1.4); tone(t + 0.12, 0.2, 'triangle', f * 1.35, 0.1, f * 0.75); break; }
     case 'purr': noise(t, 0.1, 'lowpass', 190, 1, 1.1); tone(t, 0.09, 'sawtooth', 46, 0.16); tone(t, 0.09, 'triangle', 92, 0.08); break;
@@ -125,29 +141,43 @@ export function sfx(name, p = 0) {
     case 'go': tone(t, 0.4, 'square', 880, 0.14); break;
     case 'select': tone(t, 0.05, 'square', 660, 0.08); tone(t + 0.05, 0.05, 'square', 990, 0.08); break;
     case 'move': tone(t, 0.03, 'square', 440, 0.06); break;
-    case 'radio': noise(t, 0.08, 'bandpass', 2500, 2, 0.18); tone(t + 0.02, 0.05, 'square', 1500, 0.04); break;
+    case 'radio': noise(t,.18,'bandpass',3200,1.1,.26,sfxBus,1400); tone(t+.035,.08,'sine',1370,.085); tone(t+.09,.07,'sine',1760,.061); break;
     case 'cheer': if (crowdGain) { crowdGain.gain.setTargetAtTime(0.35, t, 0.05); crowdGain.gain.setTargetAtTime(0.1, t + 0.6, 0.6); } break;
   }
 }
 
-// An engine screaming past on the main straight, panned across the stereo field.
-export function pass(dir = 1, vol = 1) {
-  if (!ac || muted) return;
-  const t = ac.currentTime, d = 0.55;
-  const o = ac.createOscillator(); o.type = 'sawtooth';
-  o.frequency.setValueAtTime(520, t); o.frequency.linearRampToValueAtTime(560, t + d * 0.45); o.frequency.exponentialRampToValueAtTime(300, t + d);
-  const o2 = ac.createOscillator(); o2.type = 'square'; o2.frequency.setValueAtTime(1040, t); o2.frequency.exponentialRampToValueAtTime(600, t + d);
-  const fl = ac.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = 1800;
-  const g = ac.createGain();
-  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.09 * vol, t + d * 0.45); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
-  const pan = ac.createStereoPanner ? ac.createStereoPanner() : null;
-  o.connect(fl); o2.connect(fl); fl.connect(g);
-  if (pan) { pan.pan.setValueAtTime(-0.9 * dir, t); pan.pan.linearRampToValueAtTime(0.9 * dir, t + d); g.connect(pan); pan.connect(sfxBus); } else g.connect(sfxBus);
-  o.start(t); o2.start(t); o.stop(t + d + 0.05); o2.stop(t + d + 0.05);
+// Layer the engine orders with an intake rasp, tyre wash and stereo Doppler sweep.
+function motor(t,dir,vol,launch) {
+  const d=launch?1.65:1.06, pitch=.96+Math.random()*.09;
+  const bus=ac.createGain(), pan=ac.createStereoPanner?.();
+  if(pan){
+    pan.pan.setValueAtTime(launch?0:-.92*dir,t);
+    pan.pan.linearRampToValueAtTime(.92*dir,t+d*.8);
+    bus.connect(pan);pan.connect(sfxBus);
+  }else bus.connect(sfxBus);
+  const curve=launch
+    ? [[0,114,.04],[.08,183,.95],[.32,299,.75],[.35,228,.52],[.63,342,.31],[.67,251,.15],[1,307,.001]]
+    : [[0,282,.001],[.22,301,.17],[.44,309,.82],[.5,277,1],[.59,213,.57],[.82,196,.12],[1,187,.001]];
+  for(const [u,,level] of curve)bus.gain.linearRampToValueAtTime(vol*level,t+u*d);
+  for(const [order,amp] of [[.5,.068],[1,.109],[2,.076],[3,.037],[4.02,.034],[6,.017]]){
+    const o=ac.createOscillator(), gain=ac.createGain();
+    o.type=order===1?'triangle':'sine';
+    for(const [u,f] of curve)o.frequency.linearRampToValueAtTime(f*order*pitch,t+u*d);
+    gain.gain.value=amp;o.connect(gain);gain.connect(bus);o.start(t);o.stop(t+d);
+  }
+  const src=ac.createBufferSource(),fl=ac.createBiquadFilter(),air=ac.createGain();
+  src.buffer=noiseBuf;fl.type='bandpass';fl.Q.value=.76;
+  fl.frequency.setValueAtTime(launch?450:2300,t);
+  fl.frequency.exponentialRampToValueAtTime(launch?1900:540,t+d);
+  air.gain.value=.25;src.connect(fl);fl.connect(air);air.connect(bus);src.start(t,Math.random()*.25);src.stop(t+d);
+}
+export function pass(dir=1,vol=1) {
+  if(ac && !muted)motor(ac.currentTime,dir,vol,false);
 }
 
 function startFuel() {
   if (fuelNode) return;
+  noise(ac.currentTime,.25,'highpass',1700,1,.15);
   const src = ac.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
   const fl = ac.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = 500; fl.Q.value = 6;
   const lfo = ac.createOscillator(); lfo.frequency.value = 9;
