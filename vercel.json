@@ -131,7 +131,7 @@
         },
         {
           "key": "Permissions-Policy",
-          "value": "display-capture=(self), microphone=(self), camera=(), geolocation=()"
+          "value": "display-capture=(self), microphone=(self), camera=(self), geolocation=()"
         },
         {
           "key": "Referrer-Policy",

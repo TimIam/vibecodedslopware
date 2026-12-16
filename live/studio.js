@@ -214,20 +214,180 @@ async function choose(slot) {
   }
   slot.stream?.getTracks().forEach((t) => t.stop());
   slot.stream = stream;
-  slot.track = stream.getVideoTracks()[0];
-  slot.track.contentHint = "detail";
+  slot.screen = stream.getVideoTracks()[0];
+  slot.screen.contentHint = "detail";
   slot.video.srcObject = stream;
   slot.status.textContent = "Ready";
   slot.pick.textContent = "Change screen";
-  slot.track.addEventListener("ended", () => {
+  slot.screen.addEventListener("ended", () => {
     if (slot.stream !== stream) return;
     slot.status.textContent = broadcast ? "Sharing stopped: viewers see a frozen picture. Choose a screen to carry on." : "Sharing stopped";
-    slot.track = null;
+    slot.screen = null;
+    route(slot);
   });
+  slot.video.addEventListener("loadedmetadata", () => fitScreen(slot), { once: true });
   syncMode();
-  if (broadcast) await broadcast.replace(slot.id, slot.track);
+  await route(slot);
   say($("stage-msg"), "");
 }
+
+// What a monitor sends: its screen, or the screen with the camera drawn on it when the camera sits
+// on that monitor. Swapped live for everyone watching when it changes.
+async function route(slot) {
+  const want = cam.slot === slot && cam.track ? cam.track : slot.screen;
+  if (slot.track === want) return;
+  slot.track = want;
+  if (broadcast && want) await broadcast.replace(slot.id, want);
+}
+
+// The preview takes the shape of the shared screen, so the camera box sits where viewers will see it.
+function fitScreen(slot) {
+  const v = slot.video;
+  slot.frame.style.aspectRatio = v.videoWidth && v.videoHeight && slot.screen ? `${v.videoWidth} / ${v.videoHeight}` : "16 / 9";
+  if (cam.slot === slot) placeBox();
+}
+
+// ---------------------------------------------------------------------------------------------
+// Camera: a webcam box drawn on top of one monitor, moved and resized by dragging it in the
+// preview, as in OBS. It can be added, moved and taken away while live.
+const CAM_KEY = "sloptv-cam-rect";
+const cam = {
+  stream: null, track: null, slot: null, canvas: null, g: null, clock: null,
+  rect: (() => { try { const r = JSON.parse(localStorage.getItem(CAM_KEY)); if (r && [r.x, r.y, r.w].every(Number.isFinite)) return r; } catch {} return { x: 0.74, y: 0.66, w: 0.24 }; })(),
+  video: Object.assign(el("video", { autoplay: true, playsinline: true, "aria-hidden": "true" }), { muted: true }),
+  box: el("div", { class: "cam-box", title: "Drag to move. Drag the corner to resize." }),
+  handle: el("div", { class: "cam-grip", "aria-hidden": "true" }),
+};
+cam.box.append(cam.video, cam.handle);
+
+function fakeCamera() {
+  const cv = el("canvas", { width: 640, height: 480 }), g = cv.getContext("2d");
+  let f = 0;
+  setInterval(() => {
+    f++;
+    g.fillStyle = "#2a3550"; g.fillRect(0, 0, 640, 480);
+    g.fillStyle = "#f1c27d"; g.beginPath(); g.arc(320 + Math.sin(f / 8) * 40, 220, 120, 0, 7); g.fill();
+    g.fillStyle = "#fff"; g.font = "bold 64px sans-serif"; g.textAlign = "center"; g.fillText("CAM", 320, 440);
+  }, 66);
+  return cv.captureStream(15);
+}
+
+function camAspect() {
+  const v = cam.video;
+  return v.videoWidth && v.videoHeight ? v.videoHeight / v.videoWidth : 0.75;
+}
+
+// Keep the box inside the screen; heights follow the camera's own shape.
+function clampRect() {
+  const f = cam.slot?.frame, fr = f?.getBoundingClientRect();
+  const hOverW = fr && fr.width ? (fr.width / fr.height) * camAspect() : (16 / 9) * camAspect();
+  const r = cam.rect;
+  r.w = Math.min(Math.max(r.w, 0.08), 1, 1 / hOverW);
+  r.x = Math.min(Math.max(r.x, 0), 1 - r.w);
+  r.y = Math.min(Math.max(r.y, 0), 1 - r.w * hOverW);
+}
+
+function placeBox() {
+  clampRect();
+  Object.assign(cam.box.style, { left: `${cam.rect.x * 100}%`, top: `${cam.rect.y * 100}%`, width: `${cam.rect.w * 100}%` });
+  cam.box.style.aspectRatio = `${1 / camAspect()}`;
+}
+
+function draw() {
+  const slot = cam.slot, v = slot?.video, c = cam.video, cv = cam.canvas, g = cam.g;
+  if (!cv) return;
+  const W = slot?.screen && v.videoWidth ? Math.min(v.videoWidth, 1920) : 1280;
+  const H = slot?.screen && v.videoWidth ? Math.round(v.videoHeight * (W / v.videoWidth)) : 720;
+  if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+  if (slot?.screen && v.videoWidth) g.drawImage(v, 0, 0, W, H);
+  else { g.fillStyle = "#0c0e10"; g.fillRect(0, 0, W, H); }
+  if (!c.videoWidth) return;
+  clampRect();
+  const x = cam.rect.x * W, y = cam.rect.y * H, w = cam.rect.w * W, h = w * camAspect(), rad = Math.min(w, h) * 0.06;
+  g.save();
+  g.beginPath(); g.roundRect(x, y, w, h, rad); g.clip();
+  g.drawImage(c, x, y, w, h);
+  g.restore();
+}
+
+async function addCamera() {
+  if (cam.stream) return;
+  let stream;
+  try { stream = FAKE ? fakeCamera() : await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } } }); }
+  catch (err) { say($("stage-msg"), err.name === "NotAllowedError" ? "The browser was not allowed to use the camera. Allow it from the camera icon in the address bar." : "Could not start the camera.", "bad"); return; }
+  cam.stream = stream;
+  cam.video.srcObject = stream;
+  stream.getVideoTracks()[0].addEventListener("ended", () => { if (cam.stream === stream) removeCamera(); });
+  cam.canvas = el("canvas", { width: 1280, height: 720 });
+  cam.g = cam.canvas.getContext("2d");
+  cam.track = cam.canvas.captureStream(30).getVideoTracks()[0];
+  cam.track.contentHint = "detail";
+  cam.clock = new Worker("/live/tick.js");
+  cam.clock.onmessage = draw;
+  cam.clock.postMessage(33);
+  cam.video.addEventListener("loadedmetadata", placeBox);
+  await moveCamera(cam.slot && slots.includes(cam.slot) ? cam.slot : slots[0]);
+  say($("stage-msg"), "");
+}
+
+async function moveCamera(slot) {
+  const was = cam.slot;
+  cam.slot = slot;
+  slot.frame.append(cam.box);
+  placeBox();
+  syncCam();
+  if (was && was !== slot) await route(was);
+  await route(slot);
+}
+
+async function removeCamera() {
+  const slot = cam.slot;
+  cam.clock?.terminate();
+  cam.stream?.getTracks().forEach((t) => t.stop());
+  cam.track?.stop();
+  cam.video.srcObject = null;
+  cam.box.remove();
+  Object.assign(cam, { stream: null, track: null, canvas: null, g: null, clock: null, slot: null });
+  syncCam();
+  if (slot) { if (slot.screen) await route(slot); else slot.track = null; }
+}
+
+function syncCam() {
+  const on = !!cam.stream;
+  $("cam-add").hidden = on;
+  $("cam-remove").hidden = !on;
+  $("cam-where").hidden = !on || slots.length < 2;
+  $("cam-where").replaceChildren(...slots.map((s) => el("option", { value: String(s.id), text: `Camera on ${s.labelInput.value || `monitor ${s.id}`}`, selected: s === cam.slot })));
+}
+
+$("cam-add").addEventListener("click", addCamera);
+$("cam-remove").addEventListener("click", removeCamera);
+$("cam-where").addEventListener("change", (e) => { const s = slots.find((x) => String(x.id) === e.target.value); if (s) moveCamera(s); });
+
+// Dragging: the box moves; the corner grip resizes. Positions are fractions of the screen, so they
+// mean the same in the small preview and in the full-size picture viewers get.
+cam.box.addEventListener("pointerdown", (e) => {
+  e.preventDefault();
+  const fr = cam.slot.frame.getBoundingClientRect(), start = { ...cam.rect }, sx = e.clientX, sy = e.clientY;
+  const resize = e.target === cam.handle;
+  cam.box.setPointerCapture(e.pointerId);
+  cam.box.classList.add("dragging");
+  const move = (ev) => {
+    const dx = (ev.clientX - sx) / fr.width, dy = (ev.clientY - sy) / fr.height;
+    if (resize) cam.rect.w = start.w + dx;
+    else { cam.rect.x = start.x + dx; cam.rect.y = start.y + dy; }
+    placeBox();
+  };
+  const up = () => {
+    cam.box.removeEventListener("pointermove", move);
+    cam.box.classList.remove("dragging");
+    try { localStorage.setItem(CAM_KEY, JSON.stringify(cam.rect)); } catch {}
+  };
+  cam.box.addEventListener("pointermove", move);
+  cam.box.addEventListener("pointerup", up, { once: true });
+  cam.box.addEventListener("pointercancel", up, { once: true });
+});
+addEventListener("resize", () => { if (cam.stream) placeBox(); });
 
 function addSlot() {
   const id = slots.length + 1;
@@ -235,10 +395,12 @@ function addSlot() {
   video.muted = true;
   const labelInput = el("input", { type: "text", maxlength: 30, value: id === 1 ? "Main" : `Monitor ${id}`, "aria-label": `Name of monitor ${id}` });
   const status = el("span", { class: "small dim", text: "No screen chosen" });
-  const slot = { id, stream: null, track: null, video, labelInput, status };
+  const slot = { id, stream: null, screen: null, track: null, video, labelInput, status };
+  slot.frame = el("div", { class: "screen" }, video);
   slot.pick = el("button", { type: "button", text: "Choose screen", onclick: () => choose(slot) });
   slot.drop = el("button", { type: "button", class: "danger", onclick: () => dropSlot(slot) });
-  slot.node = el("div", { class: "mon" }, video, el("div", { class: "field" }, labelInput), el("div", { class: "row" }, slot.pick, slot.drop, status));
+  labelInput.addEventListener("input", syncCam);
+  slot.node = el("div", { class: "mon" }, slot.frame, el("div", { class: "field" }, labelInput), el("div", { class: "row" }, slot.pick, slot.drop, status));
   slots.push(slot);
   $("monitors").append(slot.node);
   syncMode();
@@ -248,6 +410,7 @@ function removeSlot(s = slots[slots.length - 1]) {
   slots.splice(slots.indexOf(s), 1);
   s.stream?.getTracks().forEach((t) => t.stop());
   s.node.remove();
+  if (cam.slot === s) { cam.slot = null; if (slots[0]) moveCamera(slots[0]); }
   // Keep ids 1..n in order; rename monitors that still carry their default name.
   slots.forEach((x, i) => {
     const id = i + 1;
@@ -267,9 +430,11 @@ function dropSlot(slot) {
     if (slots.length === 1) { mode = "single"; }
   } else {
     slot.stream?.getTracks().forEach((t) => t.stop());
-    slot.stream = null; slot.track = null; slot.video.srcObject = null;
+    slot.stream = null; slot.screen = null; slot.video.srcObject = null;
     slot.status.textContent = "No screen chosen";
     slot.pick.textContent = "Choose screen";
+    fitScreen(slot);
+    route(slot);
   }
   syncMode();
 }
@@ -284,6 +449,7 @@ function syncMode() {
     s.drop.textContent = mode === "multi" ? "Remove monitor" : "Remove screen";
     s.drop.hidden = !!broadcast || (mode === "single" && !s.stream);
   }
+  syncCam();
 }
 
 function setMode(next) {
@@ -322,10 +488,11 @@ async function mixAudio() {
 }
 
 function snapshot() {
-  const v = slots[0]?.video;
-  if (!v || !v.videoWidth) return null;
+  const v = cam.slot === slots[0] && cam.canvas ? cam.canvas : slots[0]?.video;
+  const vw = v?.videoWidth ?? v?.width, vh = v?.videoHeight ?? v?.height;
+  if (!v || !vw) return null;
   const cv = el("canvas", { width: 320, height: 180 }), g = cv.getContext("2d");
-  const k = Math.min(320 / v.videoWidth, 180 / v.videoHeight), w = v.videoWidth * k, h = v.videoHeight * k;
+  const k = Math.min(320 / vw, 180 / vh), w = vw * k, h = vh * k;
   g.fillStyle = "#000"; g.fillRect(0, 0, 320, 180);
   g.drawImage(v, (320 - w) / 2, (180 - h) / 2, w, h);
   return cv.toDataURL("image/jpeg", 0.6).split(",")[1];
@@ -347,7 +514,7 @@ function showLive(on, info = "") {
 $("go").addEventListener("click", async () => {
   const title = $("title").value.trim();
   if (!title) { say($("stage-msg"), "Give the stream a title.", "bad"); $("title").focus(); return; }
-  if (slots.some((s) => !s.track)) { say($("stage-msg"), mode === "single" ? "Choose the screen to share first." : "Choose a screen for every monitor, or switch to single monitor.", "bad"); return; }
+  if (slots.some((s) => !s.track)) { say($("stage-msg"), mode === "single" ? "Choose the screen to share (or add a camera) first." : "Choose a screen for every monitor, or switch to single monitor.", "bad"); return; }
   $("go").disabled = true;
   say($("stage-msg"), "Starting…");
   try {
