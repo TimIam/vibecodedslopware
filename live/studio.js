@@ -37,7 +37,13 @@ $("account-form").addEventListener("submit", async (e) => {
   const email = $("email").value.trim(), password = $("password").value;
   try {
     if (tab === "up") {
-      if (!(await signUp(email, password))) { say($("signin-msg"), "Almost there. Check your email for the link that confirms your address, then sign in here.", "good"); return; }
+      const made = await signUp(email, password);
+      if (made === "exists") {
+        showTab("in");
+        say($("signin-msg"), "That email already has an account (it may be from another vibecodedslopware or phenology site). Sign in with that password, or use \"Forgot password\" to get a reset link.", "bad");
+        return;
+      }
+      if (made === "sent") { say($("signin-msg"), "Almost there. Check your email (and spam) for the link that confirms your address, then sign in here.", "good"); return; }
     } else await signIn(email, password);
     $("password").value = "";
     await start();
