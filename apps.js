@@ -1730,6 +1730,11 @@ window.SLOPWARE = {
      "n": 17,
      "date": "2026-12-13T16:59:02-07:00",
      "note": "relax idle crews, widen pit lanes and keep cooldown laps on camera"
+    },
+    {
+     "n": 18,
+     "date": "2026-12-15T19:02:18-07:00",
+     "note": "race six new layouts, catch and correct stops, warm tyres and revisit five Summer Shutdown games"
     }
    ]
   },
