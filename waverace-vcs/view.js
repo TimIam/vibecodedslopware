@@ -1,7 +1,8 @@
 import * as T from './three.module.js';
 import {makeSki, makeIsland, makeSailboat} from './art.js';
 import {crest} from './race.js';
-import {ocean,swell} from './sea.js';
+import {surface} from './waves.js';
+import {ocean} from './sea.js';
 
 const {sin,cos,abs,min,max,PI}=Math;
 export const colors=['#ff481c','#00deff','#ffca12','#d955ff'];
@@ -42,11 +43,13 @@ function course(scene,track) {
   function part(g,geo,mat,x,y,z,w,h,d=1) {
     const obj=new T.Mesh(geo,mat);obj.position.set(x,y,z);obj.scale.set(w,h,d);g.add(obj);return obj;
   }
+  const floats=[];
   for (const [i,gate] of track.gates.entries()){
     const row=group(scene,gate.x,0,gate.z,gate.a);
     for (const side of [-1,1]){
       const tower=group(row,gate.w*side,0,0);
       if(side>0)tower.rotation.y=PI;
+      if(i)floats.push({obj:tower,x:gate.x+side*gate.w*cos(gate.a),z:gate.z+side*gate.w*sin(gate.a),offset:0});
       part(tower,round,dark,0,.18,0,1.65,1.4,1.65);
       part(tower,round,white,0,1.1,0,1.24,.6,1.24);
       part(tower,round,orange,0,1.91,0,1.05,1.25,1.05);
@@ -57,6 +60,7 @@ function course(scene,track) {
   }
   for(const r of track.ramps){
     const base=group(scene,r.x,.59,r.z,r.a);base.rotation.order='YXZ';base.rotation.x=.143;
+    floats.push({obj:base,x:r.x,z:r.z,offset:.59});
     part(base,plane,ramp,0,.04,0,r.w*2,8.1).rotation.x=-PI/2;
     part(base,box,dark,0,-.45,0,r.w*2,.95,8.1);
     for(const side of [-1,1])part(base,box,orange,r.w*side,0,0,.28,.34,8.1);
@@ -101,7 +105,8 @@ function course(scene,track) {
   ridge.setAttribute('position',new T.Float32BufferAttribute(positions,3));
   ridge.setAttribute('color',new T.Float32BufferAttribute(shades,3));ridge.computeVertexNormals();
   scene.add(new T.Mesh(ridge,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})));
-  return boats;
+  for(const obj of boats)floats.push({obj,x:obj.position.x,z:obj.position.z,offset:0});
+  return floats;
 }
 
 function spray(scene){
@@ -115,12 +120,12 @@ function spray(scene){
   const rand=Math.random;
   return (dt,riders)=>{
     for (const r of riders){
-      if(r.out||r.finished||r.v<3||r.y>.25)continue;
-      const speed=min(1,r.v/32), c=cos(r.a), s=sin(r.a);
+      if(r.out||r.finished||(r.v<3&&!r.wipe)||r.y>.25)continue;
+      const speed=r.wipe>1.32?1:min(1,r.v/32), c=cos(r.a), s=sin(r.a);
       for(let j=0;j<dt*1100*speed;j++){
         const side=rand()<.5?-1:1, lateral=side*(1+rand()*6)*speed, aft=rand()*6, u=rand();
         const d=drops[head];head=(head+1)%count;
-        Object.assign(d,{x:r.x+side*c*.54-u*s*1.4,y:.07,z:r.z+side*s*.54+u*c*1.4,
+        Object.assign(d,{x:r.x+side*c*.54-u*s*1.4,y:r.water+.09,z:r.z+side*s*.54+u*c*1.4,
           vx:c*lateral-s*aft,vy:rand()*(4+2*abs(r.lean))*speed,vz:s*lateral+c*aft,
           radius:.035+rand()*.19,life:.24+rand()*.42});
       }
@@ -134,7 +139,7 @@ function spray(scene){
   };
 }
 
-function trail(scene) {
+function trail(scene,waves) {
   const rows=46, geo=new T.PlaneGeometry(1,1,2,rows-1),pos=geo.attributes.position;
   const mat=paint(256,512,(b,w,h)=>{
     for(let j=0;j<3400;j++){
@@ -154,7 +159,7 @@ function trail(scene) {
       const p=i===0?r:path[min(i,path.length-1)],s=sin(p.a),c=cos(p.a);
       for(let j=-1;j<=1;j++){
         const w=j*(i?crest(p):.66),x=p.x+c*w-s,z=p.z+s*w+c;
-        pos.setXYZ(i*3+j+1,x,p.y>.45?-.65:swell(x,z,t)+.105,z);
+        pos.setXYZ(i*3+j+1,x,surface(waves,x,z,t)+(p.y>.45?-.72:.11),z);
       }
     }
     pos.needsUpdate=true;
@@ -163,18 +168,18 @@ function trail(scene) {
 export function createView(canvas){
   const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
   const cam=new T.PerspectiveCamera(62,1,.12,1600),v=new T.Vector3();
-  let scene,water,boats,models,wakes,fx,yaw=0,zoom=0;
+  let scene,water,floats,models,wakes,fx,waves,bob=0,yaw=0,zoom=0;
   let quality=Math.min(1.45,devicePixelRatio),frames=0,elapsed=0;
   function build(track,riders){
     if(scene){
       water.dispose();
       scene.traverse(o=>{o.geometry?.dispose();o.material?.map?.dispose();o.material?.dispose()});
     }
-    scene=new T.Scene();water=ocean(scene,track);boats=course(scene,track);
+    scene=new T.Scene();water=ocean(scene,track);floats=course(scene,track);waves=track.waves;bob=0;
     models=riders.map((r,i)=>{
       const model=makeSki(colors[i],[27,16,8,45][i]);scene.add(model);return model;
     });
-    wakes=riders.map(()=>trail(scene));fx=spray(scene);yaw=zoom=0;
+    wakes=riders.map(()=>trail(scene,waves));fx=spray(scene);yaw=zoom=0;
   }
   function draw(riders,me,t,dt,preview=false) {
     const w=canvas.clientWidth,h=canvas.clientHeight;
@@ -191,19 +196,20 @@ export function createView(canvas){
     for(let i=0;i<4;i++){
       const r=riders[i];water.shadows[i].set(r?.x||0,r?.z||0,r?.a||0,r&&!r.out?1/(1+r.y*.8):0);
     }
-    for(const boat of boats)boat.position.y=swell(boat.position.x,boat.position.z,t);
+    for(const f of floats)f.obj.position.y=surface(waves,f.x,f.z,t)+f.offset;
     riders.forEach((r,i)=>{
       const model=models[i];model.visible=!r.out;
-      const y=swell(r.x,r.z,t),speed=min(1,r.v/35);
-      model.position.set(r.x,r.y+y*max(0,1-r.y),r.z);
-      const pitch=r.y>0?Math.atan2(r.vy||0,max(14,r.v)):.056*speed+.045*sin(t*3+r.x*.4+r.z*.42);
-      model.rotation.set(pitch,-r.a,-r.lean*.32-.027*cos(t*3),'YXZ');
-      model.userData.pose(r.lean,t,speed);wakes[i](r,t);
+      const y=surface(waves,r.x,r.z,t),speed=min(1,r.v/35);
+      model.position.set(r.x,r.y+y+r.wash,r.z);
+      const pitch=(r.pitch||0)+.06*speed+.018*sin(t*3+r.x*.4+r.z*.42);
+      const twist=r.spin*r.spin*(3-2*r.spin)*PI*2;
+      model.rotation.set(pitch,twist-r.a,r.bank-r.lean*.32-.02*cos(t*3),'YXZ');
+      model.userData.pose(r.lean,t,speed,r.wipe);wakes[i](r,t);
     });
     fx(dt,riders);
     if(preview){
       cam.position.set(4.3+sin(t*.24)*.85,2.25+sin(t*.4)*.22,-13.5);
-      cam.lookAt(0,.8,-10);cam.fov=42;
+      cam.lookAt(0,.8+models[0].position.y*.78,-10);cam.fov=42;
       if(cam.aspect>1){
         cam.fov=max(42,67/cam.aspect);
         cam.setViewOffset(w,h,-w*.212,0,w,h);
@@ -219,12 +225,15 @@ export function createView(canvas){
       yaw+=Math.atan2(sin(diff),cos(diff))*(1-Math.exp(-12*dt));
       zoom+=((me.boosting?1:0)-zoom)*(1-Math.exp(-6*dt));
       const d=7.65+max(0,1-cam.aspect)*1.15+min(1,me.v/36)*1.1;
-      cam.position.set(me.x-sin(yaw)*d,3.85+me.y*.73+sin(t*3)*.055,me.z+cos(yaw)*d);
-      cam.lookAt(me.x+sin(yaw)*6,1.6+me.y*.82,me.z-cos(yaw)*6);
+      bob+=((me.water+me.y)*.72-bob)*(1-Math.exp(-7*dt));
+      cam.position.set(me.x-sin(yaw)*d,3.85+bob+sin(t*3)*.055,me.z+cos(yaw)*d);
+      cam.lookAt(me.x+sin(yaw)*6,1.6+bob*.73+me.y*.20,me.z-cos(yaw)*6);
       cam.rotateZ(me.lean*.045);
       cam.fov=58+min(1,me.v/36)*8+zoom*8+max(0,1-cam.aspect)*18;
     }
-    cam.updateProjectionMatrix();renderer.render(scene,cam);
+    cam.updateProjectionMatrix();
+    water.reflect(renderer,cam,quality>=.81);
+    renderer.render(scene,cam);
   }
   return {build,draw,project(x,y,z){
     v.set(x,y,z).project(cam);return {x:(1+v.x)/2,y:(1-v.y)/2,behind:v.z>1};

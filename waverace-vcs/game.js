@@ -1,3 +1,4 @@
+import {conditions,modes,surface} from './waves.js';
 import {tracks,spawn,step,ai,recover,recordWake} from './race.js';
 import {createView,colors} from './view.js';
 import {connect} from './net.js';
@@ -11,6 +12,9 @@ function read(k){try{return localStorage.getItem('wvcs.'+k)}catch{return null}}
 function save(k,v){try{localStorage.setItem('wvcs.'+k,v)}catch{}}
 const keys=new Set();
 let sound=read('sound')!=='false',music=read('music')==='true',touch=matchMedia('(pointer:coarse)').matches;
+let mode=modes.indexOf(read('water'));
+if(mode<0)mode=1;
+const bestKey=()=> 'water2.'+index+'.'+track.mode;
 let view,screen='home',index=0,track,me,riders=[],preview=[],room,players=[],ticket=0;
 let startAt,prevTime,pausedAt,ended,sim,sendAt,lastCount,flash='',flashUntil=0;
 let animating=false,record=false;
@@ -44,10 +48,10 @@ function closeDialog(){
 }
 function controls(){
   dialog('Pit Crew ’27  /  Summer Break','How to play',
-    '<p>Race two laps. Pass between each pair of orange buoys. Aim for the middle to refill more boost. Hit striped ramps and cross rival wakes for air.</p>'+
+    '<p>Race two laps. Pass between each pair of orange buoys. Aim for the middle to refill more boost. Cross foamy crests for air. Brake to stay planted. Straighten up before landing or risk a wipeout.</p>'+
     (touch?'<p>Throttle is automatic. Hold the arrows to steer, brake for tight turns and hold boost on straights.</p>':
     '<div class="row">Throttle / brake<strong>W S &nbsp; or &nbsp; ↑ ↓</strong></div><div class="row">Steer<strong>A D &nbsp; or &nbsp; ← →</strong></div><div class="row">Boost<strong>Space</strong></div><div class="row">Reset / race menu<strong>R / Esc</strong></div>')+
-    '<p>Miss a gate and you’ll restart on its approach. Online races keep running in the menu.</p>',[['Got it',closeDialog]]);
+    '<p>Hold boost off a striped ramp for a 360° and extra charge. Calm disables wipeouts. Online races keep running in the menu.</p>',[['Got it',closeDialog]]);
 }
 function menu(){
   if(ended)return;
@@ -74,7 +78,7 @@ $('online').onclick=()=>online();
 $('solo').onclick=()=>pick(index);
 $('backPick').onclick=()=>room?lobby():goHome();
 $('prev').onclick=()=>pick(index-1);$('next').onclick=()=>pick(index+1);
-$('launch').onclick=()=>room?(room.start(index)||lobby()):begin();
+$('launch').onclick=()=>room?(room.start(index,mode)||lobby()):begin();
 $('pick').onclick=()=>pick(index);
 $('leave').onclick=goHome;
 $('host').onclick=()=>join('');
@@ -90,14 +94,20 @@ function ensureView(){
   }
   return true;
 }
+Array.from($('seas').children).forEach((b,i)=>b.onclick=()=>{
+  mode=i;save('water',modes[i]);pick(index);
+});
 function pick(i){
   if(!ensureView())return;
-  index=(i+tracks.length)%tracks.length;track=tracks[index];preview=[spawn(track,0)];
+  index=(i+tracks.length)%tracks.length;track=conditions(tracks[index],index,mode,542);
+  Array.from($('seas').children).forEach((b,i)=>b.setAttribute('aria-pressed',String(i===mode)));
+  $('forecast').textContent=['Gentle water. No wipeouts.','Rolling crests. Brake to stay planted.','Heavy surf. Land straight to avoid a spill.'][mode];
+  preview=[spawn(track,0)];
   show('picker');view.build(track,preview);
   $('mode').textContent=(room?'Online':'Solo')+' race   /   '+pad(index+1)+' of '+tracks.length;
   $('course').textContent=track.name;
   $('stats').innerHTML='<b>'+['','Rookie','Club','Sport','Pro','Expert'][track.difficulty]+'</b><br>'+track.laps+' laps<br>'+(track.length/1000).toFixed(2)+' km / lap<br>'+track.ramps.length+' ramps';
-  const best=Number(read('best'+index));
+  const best=Number(read(bestKey()));
   $('pb').innerHTML='Personal best <span>'+(best?clock(best):'—')+'</span>';
   for(const [j,button] of Array.from($('choices').children).entries())button.classList.toggle('active',j===index);
   chart($('chart'),false);
@@ -170,9 +180,10 @@ async function join(code){
 }
 function receive(id,s){
   const r=riders.find(p=>p.id===id);
-  if(!r||r.out||r.finished||!Array.isArray(s)||s.length!==11||!s.every(n=>Number.isFinite(n)&&abs(n)<1e7))return;
-  const [x,z,a,v,y,vy,lean,boosting,progress,time,lap]=s;
-  if(abs(x)>900||abs(z)>900||abs(a)>3.15||v<0||v>70||abs(y)>15||abs(lean)>1.1||time<0)return;
+  if(!r||r.out||r.finished||!Array.isArray(s)||s.length!==16||!s.every(n=>Number.isFinite(n)&&abs(n)<1e7))return;
+  const [x,z,a,v,y,vy,lean,boosting,progress,time,lap,pitch,bank,wipe,spin,wash]=s;
+  if(abs(x)>900||abs(z)>900||abs(a)>3.15||v<0||v>70||abs(y)>15||abs(lean)>1.1||time<0||abs(pitch)>2||abs(bank)>2||wipe<0||wipe>2||spin<0||spin>1||abs(wash)>1)return;
+  Object.assign(r,{pitch,bank,wipe,spin,wash});
   r.sample={x,z,a,v,y,vy,at:now()};r.lean=lean;r.boosting=!!boosting;r.progress=progress;r.lap=lap;
   if(time>0){r.finished=true;r.time=time;r.v=0}
 }
@@ -185,7 +196,8 @@ function smooth(r,dt,t){
 
 function begin(data){
   const t=now();
-  index=data?.trackIndex??index;track=tracks[index];
+  index=data?.trackIndex??index;
+  track=conditions(tracks[index],index,data?.mode??mode,data?.seed??crypto.getRandomValues(new Uint32Array(1))[0]);
   const grid=data?.players||['Nico','Sanna','Mags','Big Lou'].map((name,id)=>({name,id}));
   riders=grid.map((p,i)=>Object.assign(spawn(track,i),p,{time:0}));
   me=riders.find(p=>p.id===(room?.id??0));
@@ -204,7 +216,7 @@ function standings(){
 }
 function results(){
   const place=standings().indexOf(me)+1;
-  dialog(track.name+'   /   '+(room?'Online':'Solo'),place===1?'Victory!':'Finish  /  P'+place,
+  dialog(track.name+'   /   '+modes[track.mode]+'   /   '+(room?'Online':'Solo'),place===1?'Victory!':'Finish  /  P'+place,
    '<div id="results"></div>'+(record?'<p class="mine">New personal best!</p>':''),
    room?[...(room.isHost?[['Choose course',()=>pick(index)]]:[]),['Leave room',goHome]]:
    [['Next course',()=>pick(index+1)],['Race again',()=>begin()],['Main menu',goHome]]);
@@ -232,8 +244,9 @@ function race(dt,t){
   const gas=touch||keys.has('ArrowUp')||keys.has('KeyW');
   const right=keys.has('ArrowRight')||keys.has('KeyD'),left=keys.has('ArrowLeft')||keys.has('KeyA');
   const controls={turn:Number(right)-Number(left),gas:gas?1:0,brake:keys.has('ArrowDown')||keys.has('KeyS'),boost:keys.has('Space')};
+  const lastSpin=me.spins,lastWipe=me.wipe,lastJump=me.waveJump;
   const last=me.next,wasAir=me.y>.35,miss=me.missed,bump=me.bump;
-  if(room)for(const r of riders)if(r!==me&&!r.out){smooth(r,dt,t);recordWake(r,dt)}
+  if(room)for(const r of riders)if(r!==me&&!r.out){smooth(r,dt,t);r.water=surface(track.waves,r.x,r.z,seconds);recordWake(r,dt)}
   // Cap catch-up after a background tab so inputs cannot simulate a whole race unseen.
   sim=max(sim,seconds-.24);
   while(sim+1/120<=seconds){
@@ -241,29 +254,34 @@ function race(dt,t){
     riders.forEach((r,i)=>{
       if(r.finished||r.out||room&&r!==me)return;
       const buttons=r===me?controls:ai(track,r,i);
-      buttons.rivals=riders;step(track,r,buttons,1/120);
+      buttons.clock=sim;buttons.rivals=riders;step(track,r,buttons,1/120);
       if(r.finished){r.time=sim*1000;r.v=0}
     });
   }
   if(me.finished&&!ended){
     ended=true;cue('finish');
-    const best=Number(read('best'+index));record=!best||me.time<best;
-    if(record)save('best'+index,me.time);
+    const best=Number(read(bestKey()));record=!best||me.time<best;
+    if(record)save(bestKey(),me.time);
     results();
   }
   if(room&&t>=sendAt&&(!ended||ms-me.time<8000||!race.done)){
-    room.send([me.x,me.z,me.a,me.v,me.y,me.vy,me.lean,+me.boosting,me.progress,me.time,me.lap]);
+    room.send([me.x,me.z,me.a,me.v,me.y,me.vy,me.lean,+me.boosting,me.progress,me.time,me.lap,me.pitch,me.bank,me.wipe,me.spin,me.wash]);
     sendAt=t+(ended?500:100);
   }
   if(ended){
     if(!race.done&&t-(race.updated||0)>300){updateResults();race.updated=t;race.done=riders.every(p=>p.finished||p.out)}
     drive(0,false,false,false);return;
   }
+  if(!lastWipe&&me.wipe)cue('miss');
+  if(me.spins>lastSpin){cue('gate');notify('360°  +35% boost')}
+  if(me.waveJump>lastJump)notify('Crest jump');
   if(me.missed>miss||me.bump>bump){cue('miss');notify(me.missed?'Missed gate':'Shore hit')}
   if(me.next!==last){cue('gate');if(last===0)notify('Final lap')}
   if(wasAir!==(me.y>.35))cue(wasAir?'land':'jump');
   drive(min(1,me.v/41),me.boosting,me.y>.35,ms>=0);
-  view.draw(riders,me,t/1000,dt);
+  view.draw(riders,me,ms<0?ms/1000:sim,dt);
+  const zone=track.zones.find(z=>z.gate===me.next);
+  $('seaState').textContent=modes[track.mode]+(zone&&track.mode?'  /  '+zone.name:'');
   $('place').innerHTML='<b>'+(standings().indexOf(me)+1)+'</b> / '+riders.filter(r=>!r.out).length;
   $('lap').textContent='Lap '+me.lap+' / '+track.laps;
   $('clock').textContent=clock(max(0,ms));
@@ -271,10 +289,10 @@ function race(dt,t){
   $('tank').style.transform='scaleX('+me.boost+')';
   $('count').textContent=n>3?'':n>0?n:ms<770?'GO!':'';
   $('hint').hidden=ms>4000;
-  $('notice').textContent=t<flashUntil?flash:ms<0?(touch?'Auto throttle  •  Steer with arrows':track.name):me.boosting?'Boost!':'';
+  $('notice').textContent=me.wipe?'Wipeout!':me.spin?'360°':t<flashUntil?flash:ms<0?(touch?'Auto throttle  •  Steer with arrows':track.name):me.boosting?'Boost!':'';
   chart($('map'),true);
   const gate=track.gates[me.next],dx=gate.x-me.x,dz=gate.z-me.z;
-  const p=view.project(gate.x,6.4,gate.z),el=$('target'),dist=Math.hypot(dx,dz);
+  const p=view.project(gate.x,6.4+surface(track.waves,gate.x,gate.z,sim),gate.z),el=$('target'),dist=Math.hypot(dx,dz);
   const sign=dx*cos(me.a)+dz*sin(me.a)>0?1:-1;
   const off=p.behind||p.x<.10||p.x>.90;
   el.hidden=ms<680||(!off&&dist<10);
@@ -283,14 +301,14 @@ function race(dt,t){
   el.firstElementChild.textContent=(me.next===0?(me.lap===track.laps?'Finish':'Lap'):'Gate '+me.next)+' · '+round(dist)+' m';
   el.lastElementChild.style.transform='rotate('+(off?-90*sign:0)+'deg)';
   for(const r of riders){
-    const q=view.project(r.x,r.y+2.35,r.z);
+    const q=view.project(r.x,r.water+r.y+2.35,r.z);
     r.tag.hidden=r===me||r.out||q.behind||q.y<.14||Math.hypot(r.x-me.x,r.z-me.z)>77;
     if(!r.tag.hidden){r.tag.style.left=100*q.x+'%';r.tag.style.top=100*q.y+'%'}
   }
 }
 function frame(t){
   const dt=min(.16,max(.001,(t-prevTime)/1000));prevTime=t;
-  if(screen==='picker')view.draw(preview,preview[0],t/1000,dt,true);
+  if(screen==='picker')view.draw(preview,preview[0],(t/1000)%1800,dt,true);
   else if(screen==='race')race(dt,t);
   else{animating=false;return}
   requestAnimationFrame(frame);

@@ -1,10 +1,5 @@
 import * as T from './three.module.js';
 
-// A height field shared between the surface shader, hulls and spray.
-export function swell(x,z,t) {
-  return .17*Math.sin(.34*x+.51*z-t*2.5)+.09*Math.sin(.84*z-.48*x+t*3.1)+.05*Math.sin(1.4*x+.83*z-t*3.7);
-}
-
 function noiseTexture() {
   const data=new Uint8Array(256*256*4);
   let s=17;
@@ -44,11 +39,16 @@ float noise(vec2 p) { return texture2D(grain,p/256.).r; }
 export function ocean(scene,track) {
   const palette=light[track.sky], time={value:0};
   const shadows=Array.from({length:4},()=>new T.Vector4());
-  const uniforms={t:time,riders:{value:shadows},grain:{value:noiseTexture()},depthMap:{value:bathymetry(track.islands)},
+  const trains=track.waves.map(w=>new T.Vector4(w.kx,w.kz,w.omega,w.amplitude));
+  const envelopes=track.waves.map(w=>new T.Vector4(w.x,w.z,w.falloff,w.phase));
+  const uniforms={t:time,trains:{value:trains},envelopes:{value:envelopes},strength:{value:track.power},riders:{value:shadows},grain:{value:noiseTexture()},depthMap:{value:bathymetry(track.islands)},
     sun:{value:new T.Vector3(.46,palette[7],-1).normalize()}};
   ['highSky','haze','deep','lightSea','lagoon','gold','cloud'].forEach((key,i)=>{
     uniforms[key]={value:new T.Color(palette[i]).convertLinearToSRGB()};
   });
+  // Location-specific water colours even on tracks with the same sky.
+  const tint={alpine:0x458dc9,volcanic:0x554cbc,port:0x12afc9,tropical:0x14eed1}[track.theme];
+  uniforms.lightSea.value.lerp(new T.Color(tint).convertLinearToSRGB(),.26);
   const sky=new T.Mesh(new T.SphereGeometry(1100,36,24),new T.ShaderMaterial({
     uniforms,side:T.BackSide,depthWrite:false,
     vertexShader:`varying vec3 world;void main(){
@@ -71,22 +71,38 @@ export function ocean(scene,track) {
   sky.frustumCulled=false;sky.renderOrder=-5;scene.add(sky);
   // Denser tessellation near the camera.
   const grid=new T.PlaneGeometry(2,2,224,224); grid.rotateX(-Math.PI/2);
+  const mirror=new T.PerspectiveCamera(),viewProjection=new T.Matrix4();
+  const target=new T.WebGLRenderTarget(448,256,{depthBuffer:true});
+  const up=new T.Vector3(),forward=new T.Vector3(),plane=new T.Plane(new T.Vector3(0,1,0),.04);
+  uniforms.mirrorVP={value:viewProjection};
+  uniforms.reflections={value:target.texture};
+  uniforms.reflectance={value:0};
   const sea=new T.Mesh(grid,new T.ShaderMaterial({uniforms,
     vertexShader:shaderHead+`
+    uniform vec4 trains[7], envelopes[7];
     varying vec2 slope;
     void main(){
       vec2 p=position.xz*(50.+420.*position.xz*position.xz*position.xz*position.xz)+floor(cameraPosition.xz*2.)*.5;
-      vec3 a=vec3(dot(p,vec2(.34,.51)),dot(p,vec2(-.48,.84)),dot(p,vec2(1.4,.83)))+t*vec3(-2.5,3.1,-3.7);
-      vec3 h=vec3(.17,.09,.05);
-      float y=dot(sin(a),h);
-      vec3 c=cos(a)*h;
-      slope=vec2(dot(c,vec3(.34,-.48,1.4)),dot(c,vec3(.51,.84,.83)));
+      float y=0.;
+      slope=vec2(0.);
+      for(int i=0;i<7;i++){
+        vec4 w=trains[i],e=envelopes[i];
+        vec2 d=p-e.xy;
+        float f=max(0.,1.-dot(d,d)*e.z);
+        float a=dot(w.xy,p)+w.z*t+e.w;
+        float h=sin(a)*w.w*f;
+        y+=h*f;
+        slope+=w.xy*cos(a)*w.w*f*f-4.*d*e.z*h;
+      }
       world=vec3(p.x,y,p.y);
       gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
     }`,
     fragmentShader:shaderHead+`
-    uniform sampler2D depthMap;
+    uniform sampler2D depthMap, reflections;
+    uniform mat4 mirrorVP;
+    uniform float reflectance;
     uniform vec4 riders[4];
+    uniform float strength;
     varying vec2 slope;
     void main(){
       vec2 p=world.xz;
@@ -94,16 +110,27 @@ export function ocean(scene,track) {
       float dist=length(eye);eye/=dist;
       vec2 a=texture2D(grain,(p*vec2(1.4,2.4)+t*.7)/256.).rg;
       vec2 b=texture2D(grain,(p*vec2(4.,8.)-t*1.9+a*.8)/256.).rg;
-      vec2 chop=(a-.5)*.19+(b-.5)*.14;
+      vec2 chop=((a-.5)*.19+(b-.5)*.14)*min(1.25,strength+.19);
       vec3 normal=normalize(vec3(-slope.x+chop.x,1.,-slope.y+chop.y));
       vec3 refl=reflect(-eye,normal);
       float glint=max(dot(refl,sun),0.);
       float shore=texture2D(depthMap,(p+chop*14.)/1280.+.5).r;
-      float surf=.43+.68*world.y+.8*slope.y+.18*noise(p*.25+t*.06)+.1*a.r;
+      float surf=.43+.4*world.y+.64*slope.y+.18*noise(p*.25+t*.06)+.1*a.r;
       vec3 water=mix(deep,lightSea,clamp(surf-.0016*dist,0.,1.));
       water=mix(water,lagoon,shore);
       water=mix(water,haze,.38*pow(1.-max(0.,dot(eye,normal)),3.));
-      float foam=smoothstep(.81,.95,surf+.16*b.g)*smoothstep(.13,.33,world.y);
+      if(reflectance>0.){
+        vec4 projected=mirrorVP*vec4(world.x,0.,world.z,1.);
+        vec2 uv=projected.xy/projected.w*.5+.5;
+        float edge=clamp(10.*min(min(uv.x,uv.y),min(1.-uv.x,1.-uv.y)),0.,1.);
+        uv+=(slope+chop)*vec2(.077,.19);
+        vec3 image=texture2D(reflections,uv).rgb;
+        float fresnel=.18+.36*pow(1.-max(0.,dot(eye,normal)),3.);
+        water=mix(water,image,edge*reflectance*fresnel*(1.-.68*shore));
+      }
+      float foam=smoothstep(.81,1.04,surf+.22*b.g)*smoothstep(.20,.76,world.y);
+      foam*=.38+.62*smoothstep(.16,.68,a.r*.7+b.r*.3);
+      foam+=smoothstep(.86,1.28,world.y+.21*b.g)*.55;
       foam+=smoothstep(.72,.86,shore+chop.x*.7+.19*sin(shore*39.-t*3.));
       water=mix(water,cloud,clamp(foam,0.,1.)*.88);
       water+=gold*(.33*pow(glint,22.)+.58*pow(glint,145.)+1.25*pow(glint,620.));
@@ -123,5 +150,25 @@ export function ocean(scene,track) {
   const sun=new T.DirectionalLight(palette[5],track.sky==='day'?2.18:1.75);
   sun.position.set(60,85,36);
   scene.add(sun,new T.HemisphereLight(track.sky==='dusk'?0xbdbaff:0xffffff,0xa5c6ed,track.sky==='day'?1.85:1.48));
-  return {time,shadows,dispose(){uniforms.grain.value.dispose();uniforms.depthMap.value.dispose()}};
+  function reflect(renderer,camera,enabled){
+    uniforms.reflectance.value=enabled?1:0;
+    if(!enabled)return;
+    // Project scenery from below the mean waterline. Surface slopes break up the image.
+    mirror.copy(camera);
+    mirror.position.y=-camera.position.y;
+    forward.set(0,0,-1).applyQuaternion(camera.quaternion); forward.y*=-1;
+    up.set(0,1,0).applyQuaternion(camera.quaternion); up.y*=-1;
+    mirror.up.copy(up);mirror.lookAt(forward.add(mirror.position));
+    mirror.updateMatrixWorld();
+    viewProjection.multiplyMatrices(mirror.projectionMatrix,mirror.matrixWorldInverse);
+    const planes=renderer.clippingPlanes;
+    sea.visible=false;
+    renderer.clippingPlanes=[plane];
+    renderer.setRenderTarget(target);
+    renderer.render(scene,mirror);
+    renderer.setRenderTarget(null);
+    renderer.clippingPlanes=planes;
+    sea.visible=true;
+  }
+  return {time,shadows,reflect,dispose(){target.dispose();uniforms.grain.value.dispose();uniforms.depthMap.value.dispose()}};
 }

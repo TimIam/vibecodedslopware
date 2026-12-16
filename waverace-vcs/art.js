@@ -154,21 +154,22 @@ function hull(p,team,number) {
 
 export function makeSki(color='#ff4714', number=27) {
   const group = new THREE.Group();
-  const body = new Paint(), rider = new Paint();
+  const body = new Paint(), rider = new Paint(), legs = new Paint();
+  const pilot = new THREE.Group();
   hull(body,color,number);
   const arms = [], hip = new THREE.Vector3(0,.883,.384);
   for (const s of [-1,1]) {
     const thigh = [s*.174,.875,.372], knee = [s*.35,.726,-.045], foot = [s*.421,.466,.36];
-    body.tube(thigh,knee,.14,.103,navy,10);
-    body.tube(mix(thigh,knee,.37),mix(thigh,knee,.57),.136,.129,color);
-    body.tube(mix(thigh,knee,.57),mix(thigh,knee,.64),.131,.124,white);
-    body.tube(knee,foot,.104,.066,black);
-    body.tube(knee,mix(knee,foot,.33),.109,.105,metal);
-    body.box(s*.416,.422,.244,.163,.106,.317,black);
-    body.box(s*.416,.388,.244,.17,.044,.326,color);
+    legs.tube(thigh,knee,.14,.103,navy,10);
+    legs.tube(mix(thigh,knee,.37),mix(thigh,knee,.57),.136,.129,color);
+    legs.tube(mix(thigh,knee,.57),mix(thigh,knee,.64),.131,.124,white);
+    legs.tube(knee,foot,.104,.066,black);
+    legs.tube(knee,mix(knee,foot,.33),.109,.105,metal);
+    legs.box(s*.416,.422,.244,.163,.106,.317,black);
+    legs.box(s*.416,.388,.244,.17,.044,.326,color);
     const hand = new THREE.Vector3(s*.388,1.125,-.412);
-    body.tube(hand.toArray(),[s*.388,1.146,-.338],.077,.065,navy);
-    body.box(s*.387,1.184,-.409,.121,.039,.113,color);
+    legs.tube(hand.toArray(),[s*.388,1.146,-.338],.077,.065,navy);
+    legs.box(s*.387,1.184,-.409,.121,.039,.113,color);
     // Upper arms pivot with the torso. Lower sleeves are rigged elbow to hand.
     const shoulder = [s*.214,.464,-.237], elbow = [s*.365,.243,-.406];
     rider.tube(shoulder,elbow,.104,.08,black,10);
@@ -181,7 +182,7 @@ export function makeSki(color='#ff4714', number=27) {
     sleeve.tube([0,.71,0],[0,.81,0],.077,.073,white,9);
     const mesh = sleeve.mesh();
     mesh.position.copy(hand);
-    group.add(mesh);
+    pilot.add(mesh);
     arms.push({mesh,elbow:new THREE.Vector3(...elbow)});
   }
   rider.profile([[-.083,.198,.146,.004],[.029,.215,.166,-.011],
@@ -216,9 +217,16 @@ export function makeSki(color='#ff4714', number=27) {
   }
   const torsoMesh = rider.mesh();
   torsoMesh.position.copy(hip);
-  group.add(body.mesh(),torsoMesh);
+  pilot.add(legs.mesh(),torsoMesh);
+  group.add(body.mesh(),pilot);
   const delta = new THREE.Vector3(), up = new THREE.Vector3(0,1,0);
-  group.userData.pose = (lean=0,t=0,speed=0) => {
+  group.userData.pose = (lean=0,t=0,speed=0,wipe=0) => {
+    // The rider slides off to the side, bobs, then climbs over the saddle.
+    const fall=Math.min(1,(1.65-wipe)*2.9), climb=Math.min(1,wipe*1.65);
+    const away=fall*climb;
+    pilot.position.set(1.5*away,-1.14*away+.42*Math.sin(Math.PI*away),.66*away);
+    pilot.rotation.set(-.24*away,-.35*away,-.35*away);
+    pilot.position.y+=Math.sin(t*7)*.075*away;
     torsoMesh.position.y = hip.y+.011*Math.sin(t*5)+.015*speed*Math.sin(t*13);
     torsoMesh.position.x = .078*lean;
     torsoMesh.rotation.set(.07-.258*speed,-.263*lean,-.415*lean,'ZXY');
@@ -386,7 +394,7 @@ export function makeIsland(seed,radius,theme='tropical') {
   const ring = (w,y,rough=0) => circle(sides,(a,i)=>[
     Math.sin(a)*shape[i]*r*w,y+rough*rand(),Math.cos(a)*shape[i]*r*w
   ]);
-  p.loft([ring(1.02,-1.514),ring(1,.176),ring(.918,.476,.234),
+  p.loft([ring(1.02,-3.5),ring(1,.176),ring(.918,.476,.234),
     ring(.789,top*.834,.108),ring(.711,top)],
     hot ? ['#382938',rock,'#67414a','#50364b','#5f3941'] :
     port ? ['#485269',rock,metal,'#788da1','#8798ac'] :
@@ -408,7 +416,7 @@ export function makeIsland(seed,radius,theme='tropical') {
     const basin=ring(.159,top+height*.856);
     const rim=ring(.21,top+height*.947,.096*height);
     const slope=ring(.468,top+.334*height,.18*height);
-    const base=ring(.766,top*.755,.177*height);
+    const base=ring(.766,top*.6,top*.15);
     p.loft([base,slope,rim,basin],['#814145','#582b3f','#ff5b0c','#ffcc1a']);
     for (let i=0;i<sides;i++) {
       p.tri(rim[i],rim[(i+1)%sides],mix(rim[i],slope[i],rand()*.697),'#ff5327');

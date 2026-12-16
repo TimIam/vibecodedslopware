@@ -38,6 +38,10 @@
    <div class="row"><button class="arr" id="prev" aria-label="Previous course">‹</button><h2 id="course"></h2><button class="arr" id="next" aria-label="Next course">›</button></div>
    <div class="chart"><canvas id="chart" width="480" height="300"></canvas><div id="stats"></div></div>
    <div id="choices"></div>
+   <div id="seas" role="group" aria-label="Water conditions">
+    <button>Calm</button><button>Swell</button><button>Storm</button>
+   </div>
+   <div id="forecast"></div>
    <div class="row" id="pb"></div>
    <button class="action hot" id="launch">Start race<span>»</span></button>
   </div>
@@ -63,7 +67,7 @@
  <section id="race" class="screen" hidden>
    <div id="hud">
     <div id="place"></div><div id="lap"></div>
-    <div id="clock"></div>
+    <div id="clock"></div><div id="seaState"></div>
     <canvas id="map" width="360" height="320"></canvas>
     <div id="speed"><b id="km">0</b> KM/H<div id="charge"><div id="tank"></div></div>BOOST</div>
     <div id="target"><span></span><b></b></div>

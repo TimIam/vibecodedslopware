@@ -22,7 +22,7 @@ export async function connect({ code = '', name, onLobby, onStart, onState, onCl
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     realtime: { params: { eventsPerSecond: 35 } }
   });
-  const channel = client.channel('waverace:v1:' + code, { config: { broadcast: { self: false } } });
+  const channel = client.channel('waverace:v2:' + code, { config: { broadcast: { self: false } } });
   const id = token(12);
   let players = isHost ? [{ id, name: clean(name) }] : [];
   let closed = false, online = false, ready = false, since = now(), pingAt = 0, latency = 0;
@@ -50,18 +50,19 @@ export async function connect({ code = '', name, onLobby, onStart, onState, onCl
   }
   function hide() { leave('Room closed.'); }
 
-  function launch(trackIndex, delay) {
+  function launch(trackIndex, delay, mode, seed) {
     racing = true;
     received.clear();
-    onStart?.({ players: roster(), trackIndex, delay });
+    onStart?.({ players: roster(), trackIndex, delay, mode, seed });
   }
 
   const room = {
     code, id, isHost,
-    start(trackIndex) {
+    start(trackIndex, mode=1) {
       if (closed || !isHost || players.length < 2 || !track(trackIndex)) return false;
-      post('start', { heat: ++heat, trackIndex });
-      launch(trackIndex, 3500);
+      const seed=crypto.getRandomValues(new Uint32Array(1))[0];
+      post('start', { heat: ++heat, trackIndex, mode, seed });
+      launch(trackIndex, 3500, mode, seed);
       return true;
     },
     send(state) {
@@ -127,9 +128,9 @@ export async function connect({ code = '', name, onLobby, onStart, onState, onCl
       // Half the round trip approximates the start packet's transit time.
       // Both clocks remain monotonic even when players' wall clocks disagree.
       if (m.type === 'pong' && m.sent === pingAt) latency = (time - pingAt) / 2;
-      if (m.type === 'start' && Number.isSafeInteger(m.heat) && m.heat > heat && track(m.trackIndex)) {
+      if (m.type === 'start' && Number.isSafeInteger(m.heat) && m.heat > heat && track(m.trackIndex) && [0,1,2].includes(m.mode) && Number.isInteger(m.seed)) {
         heat = m.heat;
-        return launch(m.trackIndex, 3500 - Math.min(500, latency));
+        return launch(m.trackIndex, 3500 - Math.min(500, latency), m.mode, m.seed);
       }
     }
     if (m.type === 'frame' && racing && m.heat === heat && Number.isSafeInteger(m.seq) &&

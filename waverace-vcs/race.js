@@ -1,3 +1,4 @@
+import {surface} from './waves.js';
 // WaveRace VCS • metres, seconds, yaw clockwise from -Z.
 // Each row of chart coordinates describes a buoy gate. Jump locations are
 // [preceding gate, offset to starboard, fraction of straight].
@@ -135,7 +136,8 @@ export function spawn(track, index = 0) {
   return {
     ...grid, z: grid.z - lead, v: 0, vx: 0, vz: 0, y: 0, vy: 0, lean: 0,
     boost: 1, boosting: false, lap: 1, next: 1, finished: false, progress: lead,
-    wake: [], bump: 0, missed: 0, hopT: 0, ramp: false, steer: 0,
+    clock:0, dx:0, dz:0, velocity:0, water:0, peak:0, bank:0, pitch:0, wash:0,
+    wipe:0, spins:0, spin:0, flying:0, waveJump:0, wake: [], bump: 0, missed: 0, hopT: 0, ramp: false, steer: 0,
   };
 }
 
@@ -150,7 +152,7 @@ function progress(track, s, prev, gate) {
 // A reset never awards a gate. A miss costs a run-up, but avoids making a
 // new racer circle back against traffic. Manual recovery cannot skip ahead.
 export function recover(track, s) {
-  if (s.finished) return;
+  if (s.finished || s.wipe>0) return;
   const { gates } = track, prev = gates.at(s.next - 1), gate = gates[s.next];
   const a = heading(prev, gate), d = distance(prev, gate);
   const ahead = (s.x - prev.x) * Math.sin(a) - (s.z - prev.z) * Math.cos(a);
@@ -159,7 +161,7 @@ export function recover(track, s) {
   Object.assign(s, {
     x: prev.x + Math.sin(a) * spot, z: prev.z - Math.cos(a) * spot, a,
     v, vx: Math.sin(a) * v, vz: -Math.cos(a) * v, y: 0, vy: 0, lean: 0,
-    steer: 0, boosting: false, ramp: false, hopT: .6, wake: [],
+    steer: 0, boosting: false, ramp: false, hopT: .6, wake: [], spin:0, trickReady:false, wash:0, flying:0, peak:0,
   });
   progress(track, s, prev, gate);
 }
@@ -204,14 +206,20 @@ function drive(s, { gas = 0, brake, turn = 0, boost }, dt) {
   const forward = s.vx * fx + s.vz * fz;
   const lateral = -s.vx * fz + s.vz * fx;
   const yawRate = (1.05 + .50 * Math.min(1, s.v / 15)) * (brake ? 1.36 : 1);
-  const yaw = s.steer * dt * yawRate * (airborne ? .52 : 1);
+  const acrossFace=s.dx*Math.cos(s.a)+s.dz*Math.sin(s.a);
+  const uphill=s.dx*fx+s.dz*fz;
+  const load=clamp(s.v/32,0,1.25);
+  // A steep face takes purchase away from the jet. Backing off restores grip.
+  const skid=airborne?0:Math.min(.46,Math.abs(acrossFace)*1.6)*load*(brake?.25:1);
+  const yaw=s.steer*dt*yawRate*(airborne?.46:1-skid)
+    -(airborne?0:acrossFace*dt*load*(brake?.35:1.35));
   s.a = wrap(s.a + yaw);
   if (!airborne) {
     if (s.boosting) s.boost = Math.max(0, s.boost - .38 * dt);
     const thrust = brake ? -24 : gas * (s.boosting ? 37 : 21);
     const drag = .34 + .009 * Math.abs(forward) + .08 * Math.abs(s.steer);
-    const vF = Math.max(0, forward + (thrust - drag * forward) * dt);
-    const vL = (lateral - vF * yaw * .62) * Math.exp(-3.8 * dt);
+    const vF = Math.max(0, forward + (thrust - drag * forward - 30*uphill*load) * dt);
+    const vL = (lateral - vF * yaw * .62 - 36*acrossFace*load*dt) * Math.exp((-3.8+4.5*skid) * dt);
     s.vx = Math.sin(s.a) * vF + Math.cos(s.a) * vL;
     s.vz = -Math.cos(s.a) * vF + Math.sin(s.a) * vL;
   }
@@ -256,8 +264,9 @@ export function crest(p) {
   return .66 + p.age * 6.8;
 }
 
-function hop(s, rivals) {
-  if (!rivals || s.hopT > 0 || s.v < 18) return;
+function hop(s, rivals, dt) {
+  s.wash*=Math.exp(-dt*7);
+  if (!rivals) return;
   let lift = 0;
   for (const other of rivals) {
     if (other.out) continue;
@@ -272,7 +281,8 @@ function hop(s, rivals) {
       if (u>=.65) continue;
       const height=.46 * Math.min(1,p.v/29) * Math.exp(-p.age*.49) * (1-u*u)**2;
       const crossing=Math.abs((s.vx*c+s.vz*q)*Math.sign(side)-6.8);
-      if (crossing>5) lift=Math.max(lift,Math.sqrt(40*height)*Math.min(1.28,crossing/10));
+      s.wash=Math.max(s.wash,height*.68);
+      if (crossing>5 && s.hopT<=0 && s.v>=18) lift=Math.max(lift,Math.sqrt(40*height)*Math.min(1.28,crossing/10));
     }
   }
   if (lift>1.85) {
@@ -282,44 +292,87 @@ function hop(s, rivals) {
   }
 }
 
-function jump(track, s, rivals, dt) {
-  if (s.y > 0 && !s.ramp) {
-    s.y += s.vy * dt - 10 * dt * dt;
-    s.vy -= 20 * dt;
-    if (s.y <= 0) s.y = s.vy = 0;
+function jump(track,s,controls,dt,previousWater){
+  const rise=s.velocity+s.dx*s.vx+s.dz*s.vz;
+  const slope=s.dx*Math.sin(s.a)-s.dz*Math.cos(s.a);
+  const sideways=s.dx*Math.cos(s.a)+s.dz*Math.sin(s.a);
+  const face=Math.atan(slope), bank=Math.atan(sideways);
+  if(s.y>0||s.hopT>0||controls.brake||rise<0)s.peak=0;
+  else s.peak=Math.max(s.peak,rise);
+  s.bank+=((s.y>0?0:bank)-s.bank)*(1-Math.exp(-dt*12));
+  s.pitch+=((s.y>0?Math.atan2(s.vy,Math.max(14,s.v)):face)-s.pitch)*(1-Math.exp(-dt*14));
+  if(s.y>0&&!s.ramp){
+    // Ballistic height relative to the *moving* landing surface.
+    s.y+=previousWater-s.water+s.vy*dt-10*dt*dt;
+    s.vy-=20*dt;
+    s.flying+=dt;
+    if(controls.boost&&s.trickReady&&s.vy>6.8&&!s.spin)s.spin=.001;
+    if(s.spin)s.spin=Math.min(1,s.spin+dt/.63);
+    if(s.y<=0){
+      const impact=rise-s.vy;
+      const crooked=Math.abs(s.steer)*.7+Math.abs(sideways)*2;
+      const badSpin=s.spin>0&&s.spin<.92;
+      if(track.mode!==0&&((impact>12&&crooked>.76&&s.v>28&&!controls.brake)||badSpin)){
+        s.wipe=1.65;s.boosting=false;s.boost*=.55;
+        s.v=s.vx=s.vz=0;s.lean=0;s.steer=0;
+      }else if(s.spin>=.92){
+        s.spins++;s.boost=Math.min(1,s.boost+.35);
+      }
+      s.y=s.vy=s.flying=s.spin=0;s.trickReady=false;
+      s.hopT=Math.max(.24,s.hopT);
+    }
     return;
   }
   for (const ramp of track.ramps) {
     const u = along(s, ramp);
     if (u < -4 || u > 4 || Math.abs(across(s, ramp)) > ramp.w) continue;
     if (!s.ramp && (u > -2 || Math.cos(s.a - ramp.a) < .55)) continue;
-    s.y = (u + 4) * 1.15 / 8;
+    const deck=surface(track.waves||[],ramp.x,ramp.z,s.clock)+(u+4)*1.15/8;
+    s.y=Math.max(.001,deck-s.water);
     s.vy = s.v * 1.15 / 8;
     s.ramp = true;
+    s.rampRun=(u+4)/8;
     return;
   }
   if (s.ramp) {
     s.ramp = false;
-    if (s.y > .94 && s.v > 12) {
+    if (s.rampRun > .82 && s.v > 12) {
       s.vy = 5.4 + s.v * .17;
+      s.trickReady=true;
       s.boost = Math.min(1, s.boost + .30);
       s.hopT = 1.7;
     } else s.vy = 0;
-  } else hop(s, rivals);
+  }else{
+    hop(s,controls.rivals,dt);
+    // Take off on the shoulder of a substantial crest. There is no dice roll.
+    if(s.hopT<=0&&s.v>19&&s.water>.5&&s.peak>(track.mode===2?7.1:5.4)&&rise<3.9&&slope>.032&&!controls.brake){
+      s.y=.045;s.vy=Math.min(8.1,2.5+s.peak*.53);
+      s.waveJump++;s.hopT=.72;
+    }
+  }
 }
 
 // Integrate with a fixed step of 1/60 second or smaller.
 export function step(track, s, controls, dt) {
   if (s.finished) return;
+  s.clock=controls.clock??(s.clock+dt);
+  if(s.wipe>0){
+    s.wipe=Math.max(0,s.wipe-dt);s.pitch*=.91;s.bank*=.91;
+    s.water=surface(track.waves||[],s.x,s.z,s.clock,s);
+    recordWake(s,dt);
+    return;
+  }
+  const previousWater=s.water;
   s.hopT = Math.max(0, s.hopT - dt);
   s.missed = Math.max(0, s.missed - dt);
   s.bump = Math.max(0, s.bump - dt);
   drive(s, controls, dt);
   collide(track, s);
   s.v = Math.hypot(s.vx, s.vz);
-  jump(track, s, controls.rivals, dt);
+  s.water=surface(track.waves||[],s.x,s.z,s.clock,s);
+  jump(track,s,controls,dt,previousWater);
   recordWake(s,dt);
-  advance(track, s);
+  if(!s.wipe)advance(track,s);
 }
 
 // Follow a line that extends through the gate and bends into the next leg.
@@ -335,9 +388,10 @@ export function ai(track, s, index = 1) {
   target.x += Math.sin(h) * look;
   target.z -= Math.cos(h) * look;
   const da = wrap(heading(s, target) - s.a);
-  const turn = clamp(da * 3.8, -1, 1);
+  const cross=s.dx*Math.cos(s.a)+s.dz*Math.sin(s.a);
+  const turn=clamp(da*3.8+cross*(.45+difficulty*.12),-1,1);
   const pace = 28.5 + difficulty * .9 - (index % 5) * .9;
-  const want = pace - Math.min(9, Math.abs(da) * 7);
+  const want = pace - Math.abs(cross)*7 - Math.min(9, Math.abs(da) * 7);
   const boost = difficulty >= 3 && Math.abs(da) < .10 && distance(g, s) > 45 && s.boost > .15;
   const gas = boost ? 1 : clamp((want * (.34 + .009 * want) / 21) + (want - s.v) * .23, 0, 1);
   return { turn, gas, brake: Math.abs(da) > 1 || s.v > want + 6, boost };
