@@ -1,5 +1,5 @@
 // Build the Ashen Crown edition from the game's own rigged GLBs. Run with
-// node tools/forge.mjs, optionally with --sugar, --storm or --choir. The source files and their animation clips stay intact.
+// node tools/forge.mjs, optionally with --sugar, --storm, --choir, --dust or --brass. The source files and their animation clips stay intact.
 import { candy, pony, garden } from './sugar.mjs';
 import { realms } from './realms.mjs';
 import fs from 'node:fs';
@@ -382,7 +382,7 @@ function buildMesh(source, materials, read) {
     const kit={sweep,lump,pointy,surface,pillar,rand,point};
     if(boss) realmArt.beast(piece,kit);
     else if(env) realmArt.world(piece,size.x*.5,h,size.z*.5,kit,replace);
-    else if(Number.isFinite(max.x)) realmArt.raider(model,min,max,kit);
+    else if(Number.isFinite(max.x)) realmArt.raider(model,min,max,kit,h);
   } else if(sugar){
     const kit={sweep,lump,pointy,surface,pillar,rand,point};
     if(boss) pony(piece,kit);

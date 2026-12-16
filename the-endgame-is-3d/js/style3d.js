@@ -2,7 +2,7 @@
 import { realms } from './realms3d.js';
 import { REAL } from './look3d.js';
 const key = 'bosshours.style3d';
-export const styles = { ashen: 'Ashen Crown', moonrise: 'Moonrise', storybook: 'Storybook', sugar: 'Sugarbell', storm: realms.storm.name, choir: realms.choir.name, dust: realms.dust.name };
+export const styles = { ashen: 'Ashen Crown', moonrise: 'Moonrise', storybook: 'Storybook', sugar: 'Sugarbell', storm: realms.storm.name, choir: realms.choir.name, dust: realms.dust.name, brass: realms.brass.name };
 const names = Object.keys(styles);
 // The stylized-realism look (js/look3d.js) is one more choice in the Graphics chooser, `real`. It is not a style: it
 // swaps the models and the whole render chain, so it is fixed for a page load, and while it is on the style stays

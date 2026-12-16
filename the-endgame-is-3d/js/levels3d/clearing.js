@@ -1,4 +1,4 @@
-import { stormSky, choirSky, dustSky } from '../realms3d.js';
+import { stormSky, choirSky, dustSky, brassSky } from '../realms3d.js';
 import { sugarSky } from '../sugar3d.js';
 import { ashSky, shrineLight } from '../ash3d.js';
 // The Endgame is 3D, Level 1: The Clearing. The henge round the leash, the ring of trees and the forest beyond, the
@@ -111,7 +111,7 @@ function fitCamera(m, aspect, fov, out) {
 // ------------------------------------------------------------------------------------------------ the module
 
 const lighting = {
-  storm: stormSky, choir: choirSky, dust: dustSky,
+  storm: stormSky, choir: choirSky, dust: dustSky, brass: brassSky,
   sugar: sugarSky,
   ashen: { ...ashSky, fog: '#543734' },
   storybook: { beyond: MEADOW_COLS.storybook[8] },
@@ -278,7 +278,7 @@ export default {
     }
     // trees just outside the stones, where 2D has room for them (pine and oak, 2:1)
     const tree = (name, t) => {
-      if ((ashen || style==='choir' || style==='dust') && /^(flowers|grass_tuft|bush)/.test(name)) {
+      if ((ashen || style==='choir' || style==='dust' || style==='brass') && /^(flowers|grass_tuft|bush)/.test(name)) {
         if (hash(t.x,t.y) < .57) return;
         t = { ...t, s: (t.s || 1) * .68 };
       }
@@ -357,6 +357,15 @@ export default {
         }
       }
     }
+    if (style === 'brass') {
+      // Brasswick's ring is every fourth stone a gas lamp (decorate() picks the same ones)
+      const lamps = ctx.state.lamps ||= leashRing(g.map, LEASH, 9).filter((p, i) => i % 4 === 0);
+      lamps.forEach(({ x, y }, i) => {
+        const gas = .9 + .1 * Math.sin(t * 11 + i * 2.3) * Math.sin(t * 3.1 + i);
+        ctx.glow.add(x, 7.4, y, '#ffab45', .5 * gas, 17);
+        ctx.glow.add(x, 7.4, y, '#ffe0a0', .75 * gas, 4.5);
+      });
+    }
     if (ashen) {
       for (const {x,y} of [g.map.A,g.map.B]) {
         const beat = .68 + .13*Math.sin(t*7+x);
@@ -387,13 +396,13 @@ export default {
   grass(m, ctx) {
     if (m.mode !== 'patrol' || m.plain) { ctx.scatterGrass(() => 1); return; }
     const { A, B } = m;
-    const n = style==='dust' ? 380 : style==='choir' ? 110 : ashen ? 260 : ctx.quality === 'low' ? 1400 : 2800;
+    const n = style==='dust' ? 380 : style==='brass' ? 150 : style==='choir' ? 110 : ashen ? 260 : ctx.quality === 'low' ? 1400 : 2800;
     let gs = 7 + m.n * 101, made = 0;
     const gr = () => (gs = (gs * 16807) % 2147483647) / 2147483647;
     for (let i = 0; i < n * 3 && made < n; i++) {
       const x = -30 + gr() * (W + 60), y = -10 + gr() * (H + 20);
       const d = m.df ? m.df[clamp(Math.round(y), 0, H - 1) * W + clamp(Math.round(x), 0, W - 1)] : 99;
-      if ((ashen || style==='choir' || style==='dust') && d < 45) continue;
+      if ((ashen || style==='choir' || style==='dust' || style==='brass') && d < 45) continue;
       if (d < 9 && x > 0 && x < W && y > 0 && y < H) continue;
       if (Math.hypot(x - A.x, y - A.y) < 8 || Math.hypot(x - B.x, y - B.y) < 8) continue;
       ctx.tuft({ x, y, rot: gr() * TAU, s: 0.7 + gr() * 0.7 });

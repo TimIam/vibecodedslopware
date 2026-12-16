@@ -33,6 +33,7 @@ import { REAL } from './look3d.js';
 // Marker families and loose fur follow the selected edition. A custom
 // coat or the spotted skin still supplies its own colours.
 const accents = {
+  brass: { light:'#ffb648', halo:'#58d3c2', arrow:'#ffd27a', wood:'#6f4630', fur:['#6d3c2a','#a8694a'] },
   dust: { light:'#c4ff37', halo:'#ffb337', arrow:'#f3dc89', wood:'#715032', fur:['#513126','#a87b47'] },
   storm: { light:'#58d4ff', halo:'#ffd440', arrow:'#0eb8fb', wood:'#844122', fur:['#274389','#5073cc'] },
   choir: { light:'#bdff59', halo:'#ff2a29', arrow:'#c6ff5f', wood:'#48392a', fur:['#a79980','#eedfc1'] },
@@ -889,6 +890,7 @@ export function createFx(scene, helpers) {
     run(doUnits, g, T);
     run(doLoot, g, T);
     run(doBursts, g, T);
+    if (artStyle === 'brass') run(doStacks, g, T, dtg);
     run(doFeet, g, T, dtg);
     run(doLeash, g, T);
 
@@ -1524,6 +1526,25 @@ export function createFx(scene, helpers) {
   function puff(x, y, s0, s1, life, a0, c, vx = 0, vy = 0) {
     if (local.length > (hi ? 320 : 160)) return;
     local.push({ x, y, h: 0.5, vx, vy, vh: 1.6, t: 0, life, s0, s1, a0, c, rot: Math.random() * TAU });
+  }
+  // Brasswick: the boiler on the boss's back chuffs out of its two stacks, harder when it runs or acts, and burns
+  // dirtier the worse it is hurt
+  let chuff = 0, chuffs = 0;
+  function doStacks(g, T, dtg) {
+    const b = g.boss;
+    if (!b || b.dead || dtg <= 0) return;
+    const tops = helpers.stacks?.();
+    if (!tops) return;
+    const work = b.evade || b.haste > 0 ? 3 : b.act ? 2.4 : b.moving ? 1.5 : 0.8;
+    chuff += dtg * work * (hi ? 5 : 3);
+    while (chuff >= 1) {
+      chuff -= 1;
+      const p = tops[chuffs++ & 1], hurt = 1 - sat(b.hp / b.maxhp), n = chuffs;
+      if (local.length > (hi ? 260 : 120)) continue;
+      const c = C('#e4ddd0').clone().lerp(C('#3a3430'), sat(0.18 + hurt * 0.8 + 0.2 * H1(n, 3)));
+      local.push({ x: p.x, y: p.z, h: p.y, vx: -Math.cos(b.face) * 3 * work + (H1(n, 1) - 0.5) * 3, vy: -Math.sin(b.face) * 3 * work + (H1(n, 2) - 0.5) * 3, vh: 9 + 4 * H1(n, 4), t: 0, life: 0.9 + 0.5 * H1(n, 5), s0: 1.6, s1: 6.5, a0: 0.5, c, rot: H1(n, 6) * TAU });
+    }
+    cnt('stacks');
   }
   function doFeet(g, T, dtg) {
     const b = g.boss;

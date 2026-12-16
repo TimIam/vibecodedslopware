@@ -9,6 +9,7 @@ const options = {
   storm: ['Stormvale', '3D high fantasy'],
   choir: ['Iron Choir', '3D grimdark'],
   dust: ['Dustwave', '3D wasteland'],
+  brass: ['Brasswick', '3D steampunk'],
   real: ['Realism', '3D stylized realism'],
 };
 // Classic and Realism are not styles of one renderer: going to or from either loads its page.
@@ -73,7 +74,7 @@ export function createGraphics({ current, apply, saveNow, camera }, audio) {
     paused = fromPause;
     const selected = current();
     for (const el of choices) el.setAttribute('aria-pressed', String(el.dataset.graphics === selected));
-    status.textContent = paused ? 'Switch graphics and stay paused.' : 'All nine looks share your save. Choose a 3D style for camera controls.';
+    status.textContent = paused ? 'Switch graphics and stay paused.' : 'All ten looks share your save. Choose a 3D style for camera controls.';
     showCamera();
     dialog.showModal();
     choices.find(el => el.dataset.graphics === selected).focus({ preventScroll: true });

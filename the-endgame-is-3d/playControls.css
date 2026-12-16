@@ -7,6 +7,7 @@
 }
 #playControls[hidden],#playControls.touch .keyGuide,#playControls:not(.touch) .touchGuide {display:none}
 html[data-style=dust] #playControls {--key:#abff92;--glass:#06190edb;--edge:#9ef18575}
+html[data-style=brass] #playControls {--key:#ffcd78;--glass:#22130ddb;--edge:#c98d45}
 html[data-style=sugar] #playControls {--key:#ffdbfa;--glass:#402063db;--edge:#ff99d5}
 html[data-style=storm] #playControls {--key:#87ebff;--glass:#092043db;--edge:#ecc97a}
 html[data-style=choir] #playControls {--key:#d4ff84;--glass:#171a13de;--edge:#b59a6f}

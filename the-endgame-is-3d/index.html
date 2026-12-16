@@ -655,6 +655,12 @@ body {background:#281943}
 #navCursor {border-color:#fff281}
 </style>
 <style id="realmCss" media="not all">
+html[data-style=brass]{--card:#3a2318;--well:#150d0a;--trim:#d39a45;--spark:#ffb648;--vellum:#ffe6b3;--focus:#74172a;--frame:#6b4325;--coat:#824c34;--poster:url(./assets/brass/cover.webp);--shine:#6b3f26;--cut:5px}
+html[data-style=brass] :is(.mi,#soundGo)::before{background:radial-gradient(circle at .62em 50%,#ffe9ac 0 .07em,#5b3013 .08em .13em,transparent .14em),radial-gradient(circle at calc(100% - .62em) 50%,#ffe9ac 0 .07em,#5b3013 .08em .13em,transparent .14em),linear-gradient(#8a5a35,#4a2a1a 34%,#22130d 72%,#3d2316)}
+html[data-style=brass] :is(.mi:focus,#soundGo)::before{background:radial-gradient(circle at .62em 50%,#fff6d0 0 .1em,#ffb03a .11em .2em,transparent .21em),radial-gradient(circle at calc(100% - .62em) 50%,#fff6d0 0 .1em,#ffb03a .11em .2em,transparent .21em),linear-gradient(#e0984a,#9c4f22 32%,#5b1f12 78%,#8c4420);box-shadow:0 0 .5em #ff9a3a8c,inset 0 0 .16em #ffd08a}
+html[data-style=brass] :is(.mi,#soundGo)::after{display:none}
+html[data-style=brass] .card{background:radial-gradient(circle at 14px 14px,#ffdf9a 0 2px,#5a3216 2.5px 4px,transparent 4.5px),radial-gradient(circle at calc(100% - 14px) 14px,#ffdf9a 0 2px,#5a3216 2.5px 4px,transparent 4.5px),radial-gradient(circle at 14px calc(100% - 14px),#ffdf9a 0 2px,#5a3216 2.5px 4px,transparent 4.5px),radial-gradient(circle at calc(100% - 14px) calc(100% - 14px),#ffdf9a 0 2px,#5a3216 2.5px 4px,transparent 4.5px),linear-gradient(158deg,var(--card),var(--well) 67%)}
+html[data-style=brass] .card :is(h2,h1)::before,html[data-style=brass] .card :is(h2,h1)::after{content:'⚙\FE0E'}
 html[data-style=dust]{--card:#192d20;--well:#08150c;--trim:#96b470;--spark:#94ff72;--vellum:#baf8a1;--focus:#2c6534;--frame:#3c513b;--coat:#684030;--poster:url(./assets/dust/cover.webp);--shine:#35432c;--cut:2px}
 html[data-style=dust] :is(.mi,#titleStyle,#soundGo,#menuHint,#paused button,.panelBody h3){font-family:Consolas,'Courier New',monospace;letter-spacing:.035em}
 html[data-style=dust] :is(.mi,#soundGo)::before{border:1px solid #6c975f;background:repeating-linear-gradient(0deg,#0e1c0eed 0 2px,#172818ed 2px 4px)}
