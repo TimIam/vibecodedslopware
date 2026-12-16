@@ -2694,13 +2694,20 @@ window.SLOPWARE = {
      "note": "Brasswick, a steampunk look with a boiler-backed mammoth",
      "prompts": 0,
      "tokens": 0
+    },
+    {
+     "n": 47,
+     "date": "2026-12-16T13:38:09-07:00",
+     "note": "take out the hop",
+     "prompts": 0,
+     "tokens": 0
     }
    ]
   },
   "the-endgame-is-3d": {
    "visits": 0,
-   "prompts": 28,
-   "tokens": 45538930,
+   "prompts": 30,
+   "tokens": 46219093,
    "sharedWith": null,
    "versions": [
     {
@@ -2792,7 +2799,14 @@ window.SLOPWARE = {
      "date": "2026-12-16T06:46:05-07:00",
      "note": "Brasswick, a steampunk look with a boiler-backed mammoth",
      "prompts": 6,
-     "tokens": 823163
+     "tokens": 814542
+    },
+    {
+     "n": 14,
+     "date": "2026-12-16T13:38:09-07:00",
+     "note": "take out the hop",
+     "prompts": 2,
+     "tokens": 688784
     }
    ]
   },
@@ -2902,6 +2916,16 @@ window.SLOPWARE = {
      "n": 1,
      "date": "2026-12-14T06:26:03-07:00",
      "note": "live streaming with multi-monitor streams and a home page window"
+    },
+    {
+     "n": 2,
+     "date": "2026-12-16T13:05:42-07:00",
+     "note": "say when an email already has an account"
+    },
+    {
+     "n": 3,
+     "date": "2026-12-16T13:30:03-07:00",
+     "note": "remove a monitor or screen before going live"
     }
    ]
   }
