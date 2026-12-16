@@ -62,6 +62,11 @@ window.SLOPWARE = {
      "n": 1,
      "date": "2026-12-16T05:04:21-07:00",
      "note": "take the Pit Crew '27 summer break racing on ten 3D courses, solo or with up to three friends"
+    },
+    {
+     "n": 2,
+     "date": "2026-12-16T05:54:34-07:00",
+     "note": "ride moving swells, spin off ramps and recover from wipeouts on shared Calm, Swell and Storm seas"
     }
    ]
   },
