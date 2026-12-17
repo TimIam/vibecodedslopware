@@ -54,16 +54,16 @@ window.SLOPWARE = {
   },
   "flight-risk": {
    "visits": 0,
-   "prompts": 1,
-   "tokens": 485440,
+   "prompts": 2,
+   "tokens": 597925,
    "sharedWith": null,
    "versions": [
     {
      "n": 1,
      "date": "2026-12-16T20:59:58-07:00",
      "note": "a budget flight academy",
-     "prompts": 1,
-     "tokens": 485440
+     "prompts": 2,
+     "tokens": 597925
     }
    ]
   },
@@ -2716,13 +2716,20 @@ window.SLOPWARE = {
      "note": "take out the hop",
      "prompts": 0,
      "tokens": 0
+    },
+    {
+     "n": 48,
+     "date": "2026-12-17T07:12:39-07:00",
+     "note": "Homecoming, with an illustrated ending for every look",
+     "prompts": 0,
+     "tokens": 0
     }
    ]
   },
   "the-endgame-is-3d": {
    "visits": 0,
-   "prompts": 30,
-   "tokens": 46328793,
+   "prompts": 31,
+   "tokens": 47131576,
    "sharedWith": null,
    "versions": [
     {
@@ -2821,7 +2828,14 @@ window.SLOPWARE = {
      "date": "2026-12-16T13:38:09-07:00",
      "note": "take out the hop",
      "prompts": 2,
-     "tokens": 798484
+     "tokens": 688784
+    },
+    {
+     "n": 15,
+     "date": "2026-12-17T07:12:39-07:00",
+     "note": "Homecoming, with an illustrated ending for every look",
+     "prompts": 1,
+     "tokens": 912483
     }
    ]
   },
