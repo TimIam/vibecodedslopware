@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Crowd Slop: pitch the next thing, ladle slop on the best</title>
+<meta name="description" content="Pitch a game or toy for vibecodedslopware.com and vote on everyone else's. The fullest bucket gets built.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💡</text></svg>">
+<link rel="stylesheet" href="/site-nav.css">
+<link rel="stylesheet" href="crowd.css">
+</head>
+<body>
+<nav class="site-topbar" aria-label="Site">
+  <a class="site-home" href="/" aria-label="Vibe Coded Slopware home">← <span class="site-long">vibe coded </span>slopware</a>
+  <a class="site-coffee" href="https://buymeacoffee.com/twilliamja0" target="_blank" rel="noopener" aria-label="Support my streams via Buy Me a Coffee (opens in a new tab)" title="Support my streams on Buy Me a Coffee"><span aria-hidden="true">☕</span> Support<span class="site-long"> my streams</span></a>
+</nav>
+<script src="/site-nav.js"></script>
+<div class="marquee" aria-hidden="true"><span id="mq"></span></div>
+<div class="wrap">
+  <section class="hero">
+    <canvas id="hero" aria-hidden="true"></canvas>
+    <div><h1><small>High slop scores</small>Crowd Slop</h1>
+      <p class="lede">Pitch a game, then ladle slop on the ones you want. The fullest bucket wins. Tim approves, Claude cooks, the site gets a new thing nobody asked for except you.</p></div>
+    <div class="who" id="who" aria-live="polite"></div>
+  </section>
+  <form class="compose" id="compose" hidden>
+    <label class="sr" for="c-title">Your idea in one line</label>
+    <input id="c-title" maxlength="80" minlength="3" required placeholder="ENTER YOUR IDEA (80 CHARACTERS)" autocomplete="off">
+    <label class="sr" for="c-body">More about it</label>
+    <textarea id="c-body" maxlength="1000" placeholder="What do you do in it? What's the joke? (up to 1000 characters)"></textarea>
+    <div class="crow"><span>Posting as <b id="asname"></b> · <span id="count">0 / 1000</span></span>
+      <span class="crow-btns"><button class="btn ghost" type="button" id="c-cancel">Cancel</button><button class="btn" type="submit">Insert idea</button></span></div>
+  </form>
+  <p class="msg" id="msg" role="status" hidden></p>
+  <div class="pipe" id="pipe"></div>
+  <div class="tabs" id="tabs" role="toolbar" aria-label="Which ideas"></div>
+  <div class="colhead" aria-hidden="true"><span>RANK</span><span>LADLE</span><span>IDEA</span><span>SLOP-O-METER</span></div>
+  <main id="list"><p class="empty">Warming up the cabinet…</p></main>
+  <section class="banned" id="banned" hidden><h2>Banned from the cabinet</h2><ul id="banned-list"></ul></section>
+  <p class="rules">One ladle per player per idea. Take it back any time. You can't ladle your own. Mean, spammy or salesy ideas go down the drain and their Google account gets banned from the cabinet. Ideas are public; your email never is.</p>
+</div>
+<footer>Approved ideas are built by Claude and checked by Tim before they go live. No warranty. No roadmap. Some assembly required.</footer>
+<script type="module" src="app.js"></script>
+</body>
+</html>

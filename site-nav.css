@@ -21,3 +21,8 @@ body.embed .site-topbar{display:none}
   .site-topbar .site-coffee{padding:0 8px}
   .site-topbar .spooky{padding-left:6px;padding-right:6px;font-size:12px}
 }
+/* Crowd Slop tab (added by site-nav.js) sits just left of Support. */
+.site-topbar .site-crowd{margin-left:auto;padding:0 10px;border:1px solid #8c9b80;border-radius:999px;background:#2b3326;font-weight:600}
+.site-topbar .site-crowd + .site-coffee{margin-left:0}
+.site-topbar .site-crowd[aria-current="page"]{background:#ffe397;color:#19221e;border-color:#ffe397}
+@media(max-width:600px){.site-topbar .site-crowd{padding:0 8px}}

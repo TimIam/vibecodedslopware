@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Crowd Slop (mockup B: high slop scores)</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💡</text></svg>">
+<link rel="stylesheet" href="/site-nav.css">
+<style>
+:root{--bg:#041a13;--panel:#06281e;--ink:#100728;--g1:#0e5238;--g2:#1c8a3c;--g3:#44c23a;--g4:#8cec48;--g5:#d8ff86;--g6:#f4ffd0;--amber:#ffd45a;--pink:#ff6b9a;--sky:#6fd3ff;--lilac:#c9a2ff;--dim:#7fae86}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--g6);font:15px/1.45 Consolas,"Cascadia Mono","Courier New",monospace}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:40;background:repeating-linear-gradient(0deg,rgba(0,0,0,.18) 0 1px,transparent 1px 3px)}
+.site-topbar .site-tab{margin-left:10px;padding:0 12px;min-height:34px;border-radius:999px;background:var(--g4);color:var(--ink);font-weight:800}
+.site-topbar .site-tab:hover{color:var(--ink)}
+.wrap{max-width:1040px;margin:0 auto;padding:0 18px}
+.marquee{overflow:hidden;white-space:nowrap;border-bottom:2px solid var(--g2);background:#020f0b;color:var(--g4);font-weight:700;letter-spacing:.08em;font-size:13px}
+.marquee span{display:inline-block;padding:6px 0;animation:mq 28s linear infinite}
+@keyframes mq{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+.marquee i{font-style:normal;color:var(--amber)}
+.hero{display:grid;grid-template-columns:auto 1fr auto;gap:18px;align-items:center;padding:24px 0 14px}
+.hero canvas{width:168px;height:156px;image-rendering:pixelated}
+h1{margin:0;font:900 clamp(30px,6vw,58px)/.95 Consolas,"Courier New",monospace;letter-spacing:-1px;text-transform:uppercase;color:var(--g4);text-shadow:3px 3px 0 var(--ink),0 0 18px rgba(140,236,72,.45)}
+h1 small{display:block;font-size:.36em;letter-spacing:.3em;color:var(--amber);text-shadow:2px 2px 0 var(--ink)}
+.lede{margin:10px 0 0;color:var(--dim);max-width:560px}
+.btn{font:inherit;font-weight:800;text-transform:uppercase;letter-spacing:.05em;border:2px solid var(--ink);background:var(--g4);color:var(--ink);border-radius:4px;padding:9px 14px;cursor:pointer;display:inline-flex;gap:8px;align-items:center;min-height:42px;box-shadow:4px 4px 0 var(--ink),0 0 0 2px var(--g3)}
+.btn.g{background:#fff}
+.g-logo{width:18px;height:18px;border-radius:50%;background:conic-gradient(#ea4335 0 25%,#fbbc05 0 50%,#34a853 0 75%,#4285f4 0)}
+.who{display:grid;gap:8px;justify-items:end;text-align:right;font-size:13px;color:var(--dim)}
+.who b{color:var(--g5)}
+.compose{margin:0 0 16px;padding:14px;border:2px solid var(--g3);background:var(--panel);display:grid;gap:8px}
+.compose input,.compose textarea{font:inherit;padding:9px 11px;border:2px solid var(--g2);background:#020f0b;color:var(--g6);width:100%}
+.compose textarea{min-height:70px}
+.compose .crow{display:flex;justify-content:space-between;align-items:center;color:var(--dim);font-size:12.5px;gap:10px}
+/* pipeline counters */
+.pipe{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0 0 18px}
+.stat{display:flex;align-items:center;gap:6px;padding:6px 10px 6px 4px;border:2px solid var(--c);background:var(--panel);box-shadow:4px 4px 0 var(--ink)}
+.stat,.stat>div{min-width:0}.stat canvas{width:56px;height:52px;image-rendering:pixelated;flex:none}
+.stat b{display:block;font-size:26px;line-height:1;color:var(--c)}
+.stat span{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--g6)}
+.stat small{display:block;color:var(--dim);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:150px}
+/* tabs */
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}
+.tabs button{font:inherit;font-weight:700;text-transform:uppercase;letter-spacing:.06em;font-size:13px;border:2px solid var(--g2);background:transparent;color:var(--g5);padding:5px 12px;cursor:pointer}
+.tabs button[aria-pressed=true]{background:var(--g3);color:var(--ink);border-color:var(--g3)}
+.colhead{display:grid;grid-template-columns:62px 92px 1fr 190px;gap:12px;padding:0 12px 6px;color:var(--amber);font-size:12px;letter-spacing:.18em}
+/* rows */
+.row{position:relative;display:grid;grid-template-columns:62px 92px 1fr 190px;gap:12px;align-items:center;padding:12px;margin:0 0 8px;background:var(--panel);border:2px solid var(--g1);border-left:6px solid var(--c)}
+.row.mine{border-color:var(--g3);border-left-color:var(--c)}
+.rank{font:900 30px/1 Consolas,monospace;color:var(--amber);text-shadow:2px 2px 0 var(--ink);text-align:center}
+.rank small{display:block;font-size:11px;letter-spacing:.1em;color:var(--dim);text-shadow:none;margin-top:3px}
+.r1 .rank{color:#ffe066}.r2 .rank{color:#d6dde8}.r3 .rank{color:#e39a5b}
+.vote{display:grid;justify-items:center;gap:0;padding:2px 2px 4px;border:2px solid var(--g3);background:#020f0b;color:var(--g6);font:inherit;cursor:pointer}
+.vote canvas{width:56px;height:52px;image-rendering:pixelated}
+.vote b{font-size:12px;letter-spacing:.06em}
+.vote.on{background:var(--g3);color:var(--ink);border-color:var(--g4)}
+.vote:disabled{cursor:not-allowed;border-color:var(--g1)}
+.lock{display:grid;justify-items:center;gap:2px;font-size:11px;letter-spacing:.08em;color:var(--c);text-align:center;text-transform:uppercase;font-weight:700}
+.lock canvas{width:56px;height:52px;image-rendering:pixelated}
+.info h3{margin:0;font:700 16.5px/1.25 "Segoe UI",system-ui,sans-serif;color:#fff}
+.info p{margin:3px 0 5px;color:#b8d8bd;font:13.5px/1.45 "Segoe UI",system-ui,sans-serif}
+.meta{font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:.04em}
+.meta a{color:var(--c);font-weight:800}
+.badge{display:inline-block;padding:0 6px;margin-right:6px;font-size:11px;font-weight:800;letter-spacing:.08em;color:var(--ink);background:var(--c)}
+/* slop-o-meter */
+.meter{display:grid;gap:3px}
+.meter .lbl{display:flex;justify-content:space-between;font-size:11px;color:var(--dim);letter-spacing:.06em}
+.meter .lbl b{color:var(--g5);font-size:15px}
+.tube{position:relative;height:18px;border:2px solid var(--ink);background:#020f0b;box-shadow:0 0 0 2px var(--g1)}
+.tube i{position:absolute;inset:0 auto 0 0;width:var(--w);background:linear-gradient(var(--g5),var(--g4) 25%,var(--g3) 55%,var(--g2));}
+.tube i::before{content:"";position:absolute;inset:0;background:repeating-conic-gradient(rgba(16,7,40,.22) 0 25%,transparent 0 50%) 0 0/4px 4px}
+.tube i::after{content:"";position:absolute;right:-3px;top:100%;width:6px;height:12px;background:var(--g3);border:2px solid var(--ink);border-top:0;border-radius:0 0 4px 4px;animation:drip 2.4s ease-in infinite}
+@keyframes drip{0%{height:4px}70%{height:14px}100%{height:4px}}
+.admin{display:none;grid-column:1/-1;gap:6px;flex-wrap:wrap;padding-top:8px;border-top:2px dashed var(--g1)}
+body.as-admin .admin{display:flex}
+.admin button{font:inherit;font-size:12px;font-weight:800;text-transform:uppercase;padding:4px 10px;border:2px solid var(--ink);background:var(--g6);color:var(--ink);cursor:pointer;box-shadow:2px 2px 0 var(--ink)}
+.admin .ok{background:var(--g4)}
+.admin .no{background:var(--amber)}
+.admin .ban{background:var(--pink)}
+.why{color:var(--pink);font-style:italic}
+.rules{color:var(--dim);font-size:12.5px;margin:14px 0 0}
+footer{padding:20px 18px 90px;color:var(--dim);font-size:12.5px;text-align:center}
+.mock{position:fixed;right:12px;bottom:12px;z-index:50;display:flex;gap:4px;align-items:center;padding:6px;border-radius:999px;background:#19221e;color:#f6f3e9;font:12px "Segoe UI",sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.4)}
+.mock b{padding:0 6px}
+.mock button{font:inherit;color:inherit;background:none;border:0;border-radius:999px;padding:5px 10px;cursor:pointer}
+.mock button[aria-pressed=true]{background:var(--g4);color:var(--ink);font-weight:700}
+@media (max-width:760px){
+  .hero{grid-template-columns:auto 1fr;gap:10px}
+  .hero canvas{width:112px;height:104px}
+  .who{grid-column:1/-1;justify-items:start;text-align:left}
+  .pipe{grid-template-columns:repeat(2,minmax(0,1fr))}.stat small{max-width:none}.stat canvas{width:42px;height:39px}
+  .colhead{display:none}
+  .row{grid-template-columns:auto 1fr;gap:8px 10px;padding:10px}
+  .rank{grid-column:1;grid-row:1;font-size:22px;text-align:left}
+  .rank small{display:inline;margin-left:6px}
+  .row .vote,.row .lock{grid-column:1;grid-row:2 / span 2;align-self:start}
+  .info{grid-column:2;grid-row:1 / span 2}
+  .meter{grid-column:2;grid-row:3}
+  .mock b{display:none}
+}
+</style>
+</head>
+<body class="as-in">
+<nav class="site-topbar" aria-label="Site">
+  <a class="site-home" href="/" aria-label="Vibe Coded Slopware home">← <span class="site-long">vibe coded </span>slopware</a>
+  <a class="site-tab" href="/crowd/" aria-current="page">💡 Crowd Slop</a>
+  <a class="site-coffee" href="https://buymeacoffee.com/twilliamja0" target="_blank" rel="noopener"><span aria-hidden="true">☕</span> Support<span class="site-long"> my streams</span></a>
+</nav>
+<div class="marquee" aria-hidden="true"><span id="mq"></span></div>
+<div class="wrap">
+  <section class="hero">
+    <canvas id="hero" aria-hidden="true"></canvas>
+    <div><h1><small>High slop scores</small>Crowd Slop</h1>
+      <p class="lede">Pitch a game, then ladle slop on the ones you want. The fullest bucket wins. Tim approves, Claude cooks, the site gets a new thing nobody asked for except you.</p></div>
+    <div class="who" id="who"></div>
+  </section>
+  <div class="compose" id="compose" hidden>
+    <input maxlength="80" placeholder="ENTER YOUR IDEA (80 CHARACTERS)">
+    <textarea maxlength="1000" placeholder="What do you do in it? What's the joke? (up to 1000 characters)"></textarea>
+    <div class="crow"><span>Posting as <b id="asname">Sam Rivera</b> · 0 / 1000</span><button class="btn" type="button">Insert idea</button></div>
+  </div>
+  <div class="pipe" id="pipe"></div>
+  <div class="tabs" id="tabs"></div>
+  <div class="colhead" aria-hidden="true"><span>RANK</span><span>LADLE</span><span>IDEA</span><span>SLOP-O-METER</span></div>
+  <main id="list"></main>
+  <p class="rules">One ladle per player per idea. Take it back any time. Mean, spammy or salesy ideas go down the drain and their Google account gets banned from the cabinet.</p>
+</div>
+<footer>Mockup B of 3: high slop scores. Fake ideas, fake players, fake slop. Nothing here is saved.</footer>
+<div class="mock" role="group" aria-label="Mockup preview"><b>Preview as</b>
+  <button data-as="out">Signed out</button><button data-as="in" aria-pressed="true">Signed in</button><button data-as="admin">Admin</button>
+</div>
+<script>
+// The Slop Bucket from the home page (index.html, canvas#slop-bucket), turned into a stamp: Slop.add(canvas, {level, eye, flies}).
+// level 0..1 is how full it is, so a bucket can be a vote count. 56x52 pixels, scale it up with CSS (image-rendering:pixelated).
+const Slop = (() => {
+  const W = 56, H = 52, CX = 28;
+  const GOO = ["#06281e", "#0e5238", "#1c8a3c", "#44c23a", "#8cec48", "#d8ff86", "#f4ffd0", "#ffffff"];
+  const TIN = ["#3a3d4a", "#5d6272", "#8b91a3", "#c3c8d6"], OUT = "#100728", RUST = "#8a4a2a", BONE = "#efe6c8", RED = "#c8324a";
+  const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+  const dith = (x, y) => BAYER[(y & 3) << 2 | x & 3] / 16 - 0.5;
+  const RIM = 23, FLOOR = 46;
+  const half = y => Math.round(17 - 5 * (y - RIM) / (FLOOR - RIM));
+  const RUNS = [{ x: -14, len: 9, w: 3, ph: 0.3, per: 2.3 }, { x: -6, len: 15, w: 2, ph: 2.1, per: 3.1 }, { x: 3, len: 7, w: 3, ph: 4.0, per: 2.7 }, { x: 11, len: 12, w: 2, ph: 1.2, per: 3.7 }];
+  const BUBBLES = [{ x: -9, per: 2.9, off: 0.1 }, { x: 6, per: 3.7, off: 0.55 }, { x: 13, per: 2.3, off: 0.8 }];
+  const list = [];
+  function draw(g, t, o) {
+    const lv = o.level == null ? 0.8 : Math.max(0, Math.min(1, o.level));
+    const px = (x, y, c) => { g.fillStyle = c; g.fillRect(x | 0, y | 0, 1, 1); };
+    const row = (x, y, w, c) => { if (w > 0) { g.fillStyle = c; g.fillRect(x | 0, y | 0, w | 0, 1); } };
+    const heap = 1 + 11 * lv;
+    const top = (x, t) => RIM - 1 - (heap * Math.sqrt(Math.max(0, 1 - x * x / 380)) + (0.4 + lv) * Math.sin(x * 0.6 + t * 2.2) + 0.6 * Math.sin(x * 1.3 - t * 3.1));
+    g.clearRect(0, 0, W, H);
+    for (let r = -2; r <= 2; r++) {
+      const hw = Math.round((10 + 14 * lv) * Math.sqrt(1 - r * r / 6.5));
+      row(CX - hw - 1, 48 + r, hw * 2 + 3, OUT);
+      for (let x = -hw; x <= hw; x++) px(CX + x, 48 + r, GOO[dith(x, r) + 0.15 * Math.sin(x * 0.5 + t * 2) > 0.1 ? 3 : 2]);
+    }
+    for (let y = RIM; y <= FLOOR; y++) {
+      const hw = half(y);
+      row(CX - hw - 1, y, hw * 2 + 3, OUT);
+      const band = y === RIM + 4 || y === FLOOR - 5;
+      for (let x = -hw; x <= hw; x++) {
+        const n = x / hw + dith(x, y) * 0.3;
+        px(CX + x, y, band ? TIN[n < -0.3 ? 1 : 0] : TIN[n < -0.6 ? 2 : n < -0.15 ? 3 : n < 0.45 ? 2 : n < 0.8 ? 1 : 0]);
+      }
+    }
+    row(CX - half(FLOOR), FLOOR + 1, half(FLOOR) * 2 + 1, OUT);
+    for (const [x, y] of [[9, 33], [10, 34], [10, 35], [-11, 43], [-10, 44], [5, 39], [12, 30]]) px(CX + x, y, RUST);
+    for (let x = -16; x <= 16; x++) {
+      const y = RIM + 2 + Math.round(12 * Math.sqrt(1 - x * x / 272));
+      px(CX + x, y, TIN[3]); px(CX + x, y + 1, OUT);
+    }
+    for (let x = -18; x <= 18; x++) {
+      const y0 = Math.round(top(x, t));
+      px(CX + x, y0 - 1, OUT);
+      for (let y = y0; y <= RIM; y++) {
+        const v = (RIM - y) / 10;
+        const level = Math.max(1, Math.min(5, (7 * (0.42 - x / 18 * 0.2 + v * 0.34) + dith(x, y) * 0.9) | 0));
+        px(CX + x, y, GOO[level]);
+      }
+    }
+    px(CX - 19, RIM, OUT); px(CX + 19, RIM, OUT); px(CX - 19, RIM - 1, OUT); px(CX + 19, RIM - 1, OUT);
+    if (lv > 0.45) {
+      const by = Math.round(top(-2, t)) - 5;
+      for (let i = 0; i < 9; i++) px(CX - 4 + (i >> 1), by + i - 1, BONE);
+      for (const i of [1, 3, 5]) { row(CX - 6 + (i >> 1), by + i, 2, BONE); row(CX - 2 + (i >> 1), by + i - 1, 2, BONE); }
+      px(CX - 5, by - 2, BONE); px(CX - 3, by - 2, BONE); px(CX - 4, by - 3, BONE);
+    }
+    if (o.eye !== false) {
+      const ex = CX + 9, ey = Math.round(top(9, t)) - 2 + Math.round(Math.sin(t * 1.7));
+      for (let y = -3; y <= 3; y++) { const hw = y === -3 || y === 3 ? 1 : Math.abs(y) === 2 ? 2 : 3; row(ex - hw - 1, ey + y, hw * 2 + 3, OUT); }
+      for (let y = -2; y <= 2; y++) { const hw = Math.abs(y) === 2 ? 1 : 2; row(ex - hw - 1, ey + y, hw * 2 + 3, "#f4ffd0"); }
+      px(ex - 3, ey + 1, RED); px(ex + 3, ey - 1, RED); px(ex + 2, ey + 2, RED);
+      const lx = Math.round(Math.sin(t * 0.9) * 1.6), ly = Math.round(Math.cos(t * 1.3) * 0.9);
+      row(ex + lx - 1, ey + ly - 1, 2, OUT); row(ex + lx - 1, ey + ly, 2, OUT);
+    }
+    for (const b of BUBBLES) {
+      const f = (t / b.per + b.off) % 1, y = Math.round(top(b.x, t));
+      if (f < 0.8) {
+        const r = 1 + (f / 0.8 * 2.4 | 0);
+        for (let a = 0; a < 12; a++) px(CX + b.x + Math.round(r * Math.cos(a * Math.PI / 6)), y - r + Math.round(r * Math.sin(a * Math.PI / 6)), GOO[5]);
+        px(CX + b.x - 1, y - r - 1, GOO[7]);
+      } else if (f < 0.9) {
+        const k = (f - 0.8) * 40;
+        for (const [dx, dy] of [[-1, -1], [1, -1], [-1.4, 0.2], [1.4, 0.2], [0, -1.5]]) px(CX + b.x + dx * (2 + k), y - 3 + dy * (2 + k), GOO[6]);
+      }
+    }
+    const runs = RUNS.slice(0, Math.round(lv * 4));
+    for (const r of runs) {
+      const len = Math.round(r.len * (0.4 + 0.6 * lv) + 2 * Math.sin(t * 1.1 + r.ph));
+      for (let y = 0; y <= len; y++) {
+        const yy = RIM + y, w = y > len - 2 ? Math.max(1, r.w - 1) : r.w;
+        row(CX + r.x - 1, yy, w + 2, OUT);
+        row(CX + r.x, yy, w, GOO[y < 2 ? 3 : 4]);
+        if (y > 1 && y < len - 1) px(CX + r.x, yy, GOO[5]);
+      }
+      row(CX + r.x, RIM + len + 1, Math.max(1, r.w - 1), OUT);
+      const f = (t / r.per + r.ph) % 1;
+      if (f > 0.5) {
+        const k = (f - 0.5) / 0.5, y0 = RIM + len + 2, y = y0 + k * k * (47 - y0);
+        if (y < 46) { row(CX + r.x - 1, y, 3, OUT); row(CX + r.x - 1, y + 1, 3, OUT); px(CX + r.x, y - 1, OUT); px(CX + r.x, y, GOO[5]); px(CX + r.x, y + 1, GOO[4]); }
+        else for (const d of [-3, 3]) px(CX + r.x + d * (0.5 + k), 46 - (1 - k) * 12, GOO[5]);
+      }
+    }
+    if (o.flies !== false && lv > 0.25) {
+      for (const [sx, ph] of [[-15, 0], [0, 2], [16, 4]]) for (let i = 0; i < 9; i++) {
+        const y = 9 - i + ((t * 5 + ph * 3) % 4 | 0) - 2;
+        if (y > 0 && y < 10 && (i + (t * 5 | 0)) % 3) px(CX + sx + Math.round(1.6 * Math.sin(i * 0.9 + t * 2 + ph)), y, GOO[2]);
+      }
+      const flies = [[1.9, 2.7, 0], [2.3, 1.7, 2.4], [1.3, 3.1, 4.4]].slice(0, 1 + Math.round(lv * 2));
+      for (const [a, b, ph] of flies) {
+        const x = CX + Math.round(22 * Math.sin(t * a + ph)), y = 9 + Math.round(7 * Math.sin(t * b + ph * 2));
+        row(x, y, 2, OUT);
+        if ((t * 24 + ph | 0) & 1) { px(x - 1, y - 1, "#c9d2e6"); px(x + 2, y - 1, "#c9d2e6"); } else { px(x, y - 1, "#c9d2e6"); px(x + 1, y - 1, "#c9d2e6"); }
+      }
+    }
+  }
+  function add(cv, o = {}) { cv.width = W; cv.height = H; const e = { g: cv.getContext("2d"), o, ph: Math.random() * 7 }; list.push(e); draw(e.g, e.ph, o); return e; }
+  function clear() { list.length = 0; }
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let last = -1;
+  if (!still) (function tick(ms) {
+    const f = ms / 1000 * 12 | 0;
+    if (f !== last) { last = f; for (const e of list) if (e.g.canvas.isConnected) draw(e.g, f / 12 + e.ph, e.o); }
+    requestAnimationFrame(tick);
+  })(0);
+  return { add, clear, GOO };
+})();
+
+</script>
+<script>
+// Fake ideas for the mockup. Same in all three options.
+const IDEAS=[
+ {id:1,stage:'open',t:'Reverse Tetris: you are the well',d:'The blocks fall normally, but you control the floor. Shift your own jagged bottom around so the pieces fit. Clearing a line hurts a little.',who:'Priya',age:'2 h',v:41,me:true,col:'#c2410c'},
+ {id:2,stage:'open',t:'A goose that does your taxes (badly)',d:'Untitled-goose energy, but it is April 14th. Honk at receipts, steal the W-2, eat the calculator. Your score is your refund, usually negative.',who:'Marcus',age:'5 h',v:33,col:'#0f766e'},
+ {id:3,stage:'open',t:'Parallel parking, but the car is a horse',d:'The horse has opinions about the gap. You have a carrot and a stick of celery. The meter maid is also a horse.',who:'Dana',age:'1 d',v:27,me:true,col:'#7c3aed'},
+ {id:4,stage:'open',t:'Speedrun the DMV',d:'Any% route through take-a-number, the eye test and the photo. Glitches include standing in the wrong line on purpose.',who:'Theo',age:'3 h',v:12,col:'#be185d'},
+ {id:5,stage:'open',t:'Lighthouse idle game where every ship is already on fire',d:'You cannot save them. You can only make the light prettier. Upgrades: more lens, sadder foghorn.',who:'Ines',age:'20 min',v:1,col:'#1d4ed8'},
+ {id:6,stage:'appr',t:'Roguelike where you are the dungeon HOA',d:'Fine the adventurers for unapproved torch colours. Every floor has a bylaw. The boss is a man named Gary with a clipboard.',who:'Gus',age:'2 d',v:58,col:'#a16207',q:'1st in line'},
+ {id:7,stage:'appr',t:'Typing tutor where every key is a cat',d:'Press a key, a cat moves. Type the sentence before the cats lie down on the keyboard.',who:'Mei',age:'3 d',v:44,col:'#15803d',q:'2nd in line'},
+ {id:8,stage:'build',t:'Sandwich physics: stack it till it falls',d:'A deli counter, a wobbly table, and an order for a 40-layer club. Mustard is a lubricant.',who:'Ollie',age:'4 d',v:71,col:'#b45309',s:'Claude picked it up 40 min ago'},
+ {id:9,stage:'ship',t:'Pigeon air-traffic control',d:'Land 200 pigeons on one statue. They do not listen.',who:'Rosa',age:'1 wk',v:96,col:'#475569',url:'/pigeon-atc/',when:'shipped 2 d ago'},
+ {id:10,stage:'ship',t:'Microwave Simulator: 30 more seconds',d:'The plate is lava, the middle is frozen. Beat your own reheat.',who:'Jamal',age:'2 wk',v:64,col:'#9f1239',url:'/microwave/',when:'shipped 9 d ago'},
+ {id:11,stage:'rej',t:'Crypto tycoon, but you invest for real',d:'Real money, real coins, real game.',who:'Brett',age:'2 d',v:3,col:'#52525b',why:'No real money on this site, ever.'},
+];
+
+const ST={open:['OPEN','var(--g4)'],appr:['QUEUED','var(--amber)'],build:['BUBBLING','var(--sky)'],ship:['SERVED','var(--lilac)'],rej:['DRAINED','var(--pink)']};
+const TABS=[['hot','Hot slop',i=>i.stage==='open'],['new','Fresh',i=>i.stage==='open'],['queue','In the pot',i=>i.stage==='appr'||i.stage==='build'],['ship','Served',i=>i.stage==='ship'],['rej','Drain',i=>i.stage==='rej']];
+let as='in',tab='hot';
+const $=s=>document.querySelector(s);
+const MAX=Math.max(...IDEAS.map(i=>i.v));
+const ORD=['1ST','2ND','3RD'];
+const mins=a=>{const [n,u]=a.split(' ');return n*({min:1,h:60,d:1440,wk:10080}[u])};
+function row(i,k){
+  const [lab,c]=ST[i.stage];
+  const lv=i.v/MAX;
+  const left=i.stage==='open'?`<button class="vote${i.me&&as!=='out'?' on':''}" data-id="${i.id}" ${as==='out'?'disabled title="Sign in with Google to vote"':''} aria-pressed="${!!i.me}"><canvas data-lv="${lv}"></canvas><b>${as==='out'?'SIGN IN':i.me?'LADLED':'+1 LADLE'}</b></button>`
+    :`<div class="lock"><canvas data-lv="${lv}" data-st="${i.stage}"></canvas>${lab}</div>`;
+  let line='';
+  if(i.stage==='appr') line=` · <span style="color:${c}">${i.q} for Claude</span>`;
+  if(i.stage==='build') line=` · <span style="color:${c}">${i.s}</span>`;
+  if(i.stage==='ship') line=` · <a href="${i.url}">Play it →</a>`;
+  const adm=i.stage==='open'?`<button class="ok">Approve</button><button class="no">Reject</button><button class="ban">Ban ${i.who}</button>`:
+    i.stage==='appr'?`<button class="no">Un-approve</button><button>Move up the queue</button>`:i.stage==='rej'?`<button>Restore</button><button class="ban">Ban ${i.who}</button>`:`<button>Edit link</button>`;
+  return `<article class="row r${k+1}${i.me&&as!=='out'?' mine':''}" style="--c:${c}">
+    <div class="rank">${k<3?ORD[k]:(k+1)+'TH'}</div>${left}
+    <div class="info"><h3>${i.t}</h3><p>${i.d}</p><div class="meta"><span class="badge">${lab}</span>${i.who} · ${i.age} ago${line}${i.why?`<div class="why">“${i.why}”</div>`:''}</div></div>
+    <div class="meter"><div class="lbl"><span>LITRES OF SLOP</span><b>${i.v}</b></div><div class="tube"><i style="--w:${Math.max(3,lv*100)}%"></i></div></div>
+    <div class="admin">${adm}</div></article>`;
+}
+function render(){
+  document.body.className='as-'+as;
+  $('#who').innerHTML=as==='out'?`<button class="btn g"><span class="g-logo"></span>Sign in with Google</button><span>to post ideas and ladle slop</span>`:
+    `<span>PLAYER 1: <b>${as==='admin'?'TIM (ADMIN)':'SAM RIVERA'}</b></span><button class="btn" id="pitch">Insert idea</button>`;
+  $('#asname').textContent=as==='admin'?'Tim':'Sam Rivera';
+  if(as==='out') $('#compose').hidden=true;
+  const p=$('#pitch'); if(p) p.onclick=()=>{$('#compose').hidden=!$('#compose').hidden};
+  const n=s=>IDEAS.filter(i=>i.stage===s);
+  const b=n('build')[0], sh=n('ship')[0], q=n('appr')[0];
+  $('#pipe').innerHTML=[['open','Open for ladling',n('open').length,'top: '+n('open').sort((a,b)=>b.v-a.v)[0].t,.7],['appr','Queued for Claude',n('appr').length,'next: '+q.t,.85],['build','Bubbling now',n('build').length,b.t,1],['ship','Served',n('ship').length,sh.t,.4]]
+    .map(([s,l,c,sm,lv])=>`<div class="stat" style="--c:${ST[s][1]}"><canvas data-lv="${lv}" data-st="${s}"></canvas><div><b>${c}</b><span>${l}</span><small>${sm}</small></div></div>`).join('');
+  $('#tabs').innerHTML=TABS.map(([k,l,f])=>`<button data-tab="${k}" aria-pressed="${k===tab}">${l} ${IDEAS.filter(f).length}</button>`).join('');
+  const [, , f]=TABS.find(t=>t[0]===tab);
+  const list=IDEAS.filter(f).sort(tab==='new'?(a,b)=>mins(a.age)-mins(b.age):(a,b)=>b.v-a.v);
+  $('#list').innerHTML=list.map(row).join('');
+  const msg=`★ NOW BUBBLING: ${b.t.toUpperCase()} <i>(${b.s.toUpperCase()})</i> ★ JUST SERVED: ${sh.t.toUpperCase()} ★ NEXT IN THE POT: ${q.t.toUpperCase()} ★ INSERT IDEA TO CONTINUE ★ NO WARRANTY ★ `;
+  $('#mq').innerHTML=msg+msg+msg+msg;
+  Slop.clear(); Slop.add($('#hero'),{level:1});
+  const HUE={appr:'hue-rotate(-70deg) saturate(1.3)',build:'hue-rotate(95deg)',ship:'hue-rotate(160deg)',rej:'grayscale(1)'};
+  document.querySelectorAll('#pipe canvas,#list canvas').forEach(c=>{if(HUE[c.dataset.st])c.style.filter=HUE[c.dataset.st];Slop.add(c,{level:+c.dataset.lv,flies:+c.dataset.lv>.6})});
+}
+document.addEventListener('click',e=>{
+  const m=e.target.closest('.mock button'); if(m){as=m.dataset.as;document.querySelectorAll('.mock button').forEach(x=>x.setAttribute('aria-pressed',x===m));render();return}
+  const t=e.target.closest('[data-tab]'); if(t){tab=t.dataset.tab;render();return}
+  const v=e.target.closest('.vote'); if(v&&!v.disabled){const i=IDEAS.find(x=>x.id==v.dataset.id);i.me=!i.me;i.v+=i.me?1:-1;render()}
+});
+render();
+</script>
+</body>
+</html>
