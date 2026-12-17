@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 548 311" fill-rule="evenodd" stroke-linejoin="round">
+ <title>Flight Risk</title>
+ <defs>
+  <linearGradient id="sun" x2="0" y2="1">
+   <stop stop-color="#fff48b"/><stop offset=".46" stop-color="#ffdc31"/><stop offset="1" stop-color="#ffac0b"/>
+  </linearGradient>
+  <linearGradient id="ice" x2="0" y2="1">
+   <stop stop-color="#fffdf0"/><stop offset=".62" stop-color="#fffdf0"/><stop offset="1" stop-color="#b3e5ff"/>
+  </linearGradient>
+  <path id="flight" d="M0 0H78V26H34V45H70V70H34V111H0Z
+   M85 0H119V84H157V111H85Z M164 0H198V111H164Z
+   M230 0H279L297 17V38H264V26H241V85H264V69H251V47H297V94L279 111H225L207 94V19Z
+   M306 0H340V41H365V0H399V111H365V68H340V111H306Z
+   M406 0H495V27H468V111H433V27H406Z"/>
+  <path id="risk" d="M0 0H83L103 19V65L84 80L107 132H65L46 86H40V132H0Z M40 29V58H63V29Z
+   M115 0H155V132H115Z
+   M185 0H246L266 19V42H227V29H203V47L250 61L267 78V113L247 132H183L164 113V90H204V103H228V86L181 72L164 55V20Z
+   M277 0H317V49L347 0H391L348 62L388 132H342L317 82V132H277Z"/>
+  <g id="type"><use xlink:href="#flight"/><use xlink:href="#risk" x="51" y="118"/></g>
+ </defs>
+ <g transform="translate(51 43) rotate(-4) skewX(-12)">
+  <g stroke="#061e40" fill="#061e40">
+   <use xlink:href="#type" y="11" stroke-width="15"/>
+   <use xlink:href="#type" stroke-width="15"/>
+  </g>
+  <use xlink:href="#type" fill="#ef412d" stroke="#061e40" stroke-width="5" y="8"/>
+  <use xlink:href="#type" stroke="#061e40" stroke-width="7"/>
+  <use xlink:href="#flight" fill="url(#ice)"/>
+  <use xlink:href="#risk" x="51" y="118" fill="url(#sun)"/>
+  <g fill="#fff8dd" stroke="#061e40" stroke-width="5" paint-order="stroke">
+   <path d="M-25 132H39V151H-5ZM-10 161H39V178H8ZM6 188H39V202H20Z"/>
+   <path d="M445 132H522L500 151H432ZM426 161H491L471 178H415ZM411 188H460L444 202H419Z"/>
+  </g>
+ </g>
+</svg>

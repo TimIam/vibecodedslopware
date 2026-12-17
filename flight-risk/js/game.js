@@ -1,10 +1,12 @@
-import { T, buildWorld, makeProps, makeCraftModel, tickThermal, makeJumpPlane, markFlat } from './world.js';
+import { T, buildWorld, makeProps, tickThermal, markFlat } from './world.js';
+import { wingTrails } from './trails.js';
+import { makeCraftModel, makeJumpPlane } from './models.js';
 import { MISSIONS, LICENSES, FREE, rate } from './missions.js';
 import { Run, DT, fmtTime } from './sim.js';
 import { SPECS } from './craft.js';
 import { autopilot } from './auto.js';
 import * as A from './audio.js';
-import { terrain, RUNWAY, SIZE, HALF } from './terrain.js';
+import { RUNWAY, SIZE, HALF } from './terrain.js';
 
 const $ = s => document.querySelector(s);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -21,16 +23,14 @@ const licenseOpen = i => i === 0 || licenseDone(i - 1);
 // ── Renderer & world ───────────────────────────────────────────
 for (const m of MISSIONS) if (m.target?.x !== undefined) markFlat(m.target.x, m.target.z, m.target.r);
 for (const m of MISSIONS) if (m.start.agl === 0) markFlat(m.start.x, m.start.z, 10);
-const canvas = $('#view');
+const canvas = $('#view'), title = $('#title');
 const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = T.PCFSoftShadowMap;
 renderer.outputColorSpace = T.SRGBColorSpace;
-renderer.toneMapping = T.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
 const camera = new T.PerspectiveCamera(62, 1, .4, 12000);
-const { scene, sun, sky, clouds } = buildWorld(renderer);
+const { scene, sun, sky, sea, terrainGrid } = buildWorld();
 const SUN_DIR = new T.Vector3(.45, .6, -.65).normalize();
 
 function resize() {
@@ -43,16 +43,6 @@ function resize() {
 new ResizeObserver(resize).observe(canvas);
 resize();
 
-// Next-objective arrow.
-const arrow = new T.Group();
-{
-  const m = new T.MeshLambertMaterial({ color: '#ff7a1f', emissive: '#c2410c', emissiveIntensity: .5 });
-  const head = new T.Mesh(new T.ConeGeometry(.7, 1.6, 12), m); head.rotation.x = -Math.PI / 2; head.position.z = -1;
-  const shaft = new T.Mesh(new T.CylinderGeometry(.22, .22, 1.6, 8), m); shaft.rotation.x = -Math.PI / 2; shaft.position.z = .5;
-  arrow.add(head, shaft);
-  scene.add(arrow);
-}
-
 // ── State ──────────────────────────────────────────────────────
 let mode = 'title';        // title | brief | fly | result | free | issued
 let run = null, mission = null, props = null, model = null, jump = null;
@@ -61,10 +51,14 @@ let acc = 0, ended = 0, lastInp = { roll: 0, pitch: 0, thrust: 0, ease: 0, actio
 let pendingIssue = -1, warned = 0, flashT = 0;
 const camPos = new T.Vector3(), camLook = new T.Vector3();
 
+// Only per-run resources are discarded. Texture maps stay shared.
+function release(group) {
+  scene.remove(group);
+  group.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); });
+}
+
 function clearRun() {
-  if (props) scene.remove(props.group);
-  if (model) scene.remove(model);
-  if (jump) scene.remove(jump);
+  for (const group of [props?.group,model,jump]) if (group) release(group);
   props = model = jump = null;
 }
 
@@ -72,6 +66,7 @@ function startRun(m, opts = {}) {
   clearRun();
   mission = m; attract = !!opts.attract; run = new Run(m);
   props = makeProps(run); scene.add(props.group);
+  props.trails = wingTrails(props.group, run);
   model = makeCraftModel(m.craft); model.rotation.order = 'YXZ'; scene.add(model);
   if (m.craft === 'skydiver') {
     jump = makeJumpPlane(); jump.rotation.order = 'YXZ';
@@ -134,9 +129,10 @@ const coarse = matchMedia('(pointer: coarse)').matches;
   stick.addEventListener('pointerdown', e => { id = e.pointerId; const r = stick.getBoundingClientRect(); cx = r.left + r.width / 2; cy = r.top + r.height / 2; stick.setPointerCapture(id); move(e); A.init(); });
   const move = e => {
     if (e.pointerId !== id) return;
-    const dx = clamp((e.clientX - cx) / 60, -1, 1), dy = clamp((e.clientY - cy) / 60, -1, 1);
+    const radius = stick.clientWidth * .4;
+    const dx = clamp((e.clientX - cx) / radius, -1, 1), dy = clamp((e.clientY - cy) / radius, -1, 1);
     touch.x = dx; touch.y = dy;
-    knob.style.transform = `translate(${dx * 42}px,${dy * 42}px)`;
+    knob.style.transform = `translate(${dx * radius * .7}px,${dy * radius * .7}px)`;
   };
   stick.addEventListener('pointermove', move);
   const up = e => { if (e.pointerId !== id) return; id = null; touch.x = touch.y = 0; knob.style.transform = ''; };
@@ -157,6 +153,15 @@ function show(name) {
   const flying = name === null;
   $('#hud').hidden = !flying;
   $('#touch').hidden = !(flying && coarse);
+  if (flying && coarse) {
+    const labels = { glider: [], plane: ['POWER +', 'POWER −'], jetpack: ['BURN','EASE'], skydiver: ['CHUTE'] };
+    const [burn,ease] = labels[mission.craft];
+    $('#tBurn').hidden = !burn;
+    $('#tEase').hidden = !ease;
+    $('#tBurn').textContent = burn || '';
+    $('#tEase').textContent = ease || '';
+  }
+  if (name === 'title') A.update({quiet:true});
   A.menuMusic(!flying && name !== 'pause');
   if (flying) document.activeElement?.blur?.();
   else setTimeout(() => { const el = $('#' + name); (el?.querySelector('.big.hot') || el?.querySelector('.big'))?.focus({ preventScroll: true }); }, 30);
@@ -173,12 +178,7 @@ $('#goHelp').onclick = () => { A.sfx('click'); show('help'); };
 $('#invert').checked = save.invert;
 $('#invert').onchange = e => { save.invert = e.target.checked; persist(); };
 
-const ICONS = {
-  glider: '<svg viewBox="0 0 40 40"><path d="M2 26L20 8L38 26L33 27L20 19L7 27Z" fill="#ffd21f" stroke="#13233a" stroke-width="1.5" stroke-linejoin="round"/><circle cx="20" cy="31" r="3" fill="#2d6fd2"/><path d="M20 19V28" stroke="#13233a" stroke-width="1.5"/></svg>',
-  jetpack: '<svg viewBox="0 0 40 40"><circle cx="20" cy="8" r="4" fill="#f0c9a2" stroke="#13233a" stroke-width="1.5"/><rect x="15" y="13" width="10" height="13" rx="4" fill="#d63a3a" stroke="#13233a" stroke-width="1.5"/><path d="M15 27L13 37M25 27L27 37" stroke="#ffb23d" stroke-width="4" stroke-linecap="round"/></svg>',
-  plane: '<svg viewBox="0 0 40 40"><path d="M20 3C22 3 22 6 22 9V15L37 20V23L22 21V31L27 34V36L20 35L13 36V34L18 31V21L3 23V20L18 15V9C18 6 18 3 20 3Z" fill="#fff" stroke="#13233a" stroke-width="1.5" stroke-linejoin="round"/><path d="M3 20L8 18.5V22.4L3 23Z M37 20L32 18.5V22.4L37 23Z" fill="#f26a1b"/></svg>',
-  skydiver: '<svg viewBox="0 0 40 40"><path d="M4 17Q20 1 36 17L30 18Q20 12 10 18Z" fill="#ff5a1f" stroke="#13233a" stroke-width="1.5" stroke-linejoin="round"/><path d="M8 17L19 31M32 17L21 31" stroke="#13233a" stroke-width="1"/><circle cx="20" cy="33" r="3.5" fill="#7b3fd1" stroke="#13233a" stroke-width="1.2"/></svg>',
-};
+const preview = kind => `<i class="model ${kind}" aria-hidden="true"></i>`;
 const wings = n => `<span class="wings">${[1, 2, 3].map(i => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</span>`;
 
 function renderBoard() {
@@ -194,7 +194,7 @@ function renderBoard() {
       const b = document.createElement('button');
       b.className = 'test';
       const best = save.best[m.id];
-      b.innerHTML = `<span class="craft">${ICONS[m.craft]}${SPECS[m.craft].name}</span><b>${m.title}</b>
+      b.innerHTML = `<span class="craft">${SPECS[m.craft].name}</span>${preview(m.craft)}<b>${m.title}</b>
         <span class="score">${best === undefined ? '<span>Not flown</span>' : `<span>${best}</span>${wings(rate(best)[2])}`}</span>`;
       b.disabled = !open;
       b.onclick = () => openBrief(m);
@@ -209,7 +209,7 @@ function renderFree() {
   box.innerHTML = '';
   for (const kind of ['glider', 'jetpack', 'plane', 'skydiver']) {
     const b = document.createElement('button');
-    b.innerHTML = `${ICONS[kind]}${SPECS[kind].name}`;
+    b.innerHTML = `${preview(kind)}${SPECS[kind].name}`;
     b.onclick = () => { A.sfx('click'); startFree(kind); };
     box.append(b);
   }
@@ -233,7 +233,7 @@ function openBrief(m) {
   mode = 'brief';
   $('#bLic').textContent = `${LICENSES[m.lic].name} · Test ${MISSIONS.filter(q => q.lic === m.lic).indexOf(m) + 1} of 4`;
   $('#bTitle').textContent = m.title;
-  $('#bCraft').innerHTML = `${ICONS[m.craft]}${SPECS[m.craft].name}${m.wind?.some(v => v) ? ' · wind ' + Math.hypot(...m.wind).toFixed(1) + ' m/s' : ''}`;
+  $('#bCraft').innerHTML = `${preview(m.craft)}${SPECS[m.craft].name}${m.wind?.some(v => v) ? ' · wind ' + Math.hypot(...m.wind).toFixed(1) + ' m/s' : ''}`;
   $('#bText').textContent = m.brief;
   $('#bKeys').innerHTML = keyList(m.craft).map(([a, b]) => `<span>${a.split(' · ').map(x => `<kbd>${x}</kbd>`).join(' ')}</span><span>${b}</span>`).join('') + '<span><kbd>C</kbd> <kbd>R</kbd> <kbd>Esc</kbd></span><span>Camera · retry · pause</span>';
   const best = save.best[m.id];
@@ -342,7 +342,7 @@ function startAttract() {
 }
 
 // ── HUD ────────────────────────────────────────────────────────
-const hud = { title: $('#hTitle'), craft: $('#hCraft'), time: $('#hTime'), goal: $('#hGoal'), msg: $('#hMsg'), warn: $('#hWarn'),
+const hud = { title: $('#hTitle'), craft: $('#hCraft'), time: $('#hTime'), goal: $('#hGoal'), objective: $('#objective'), bearing: $('#bearing'), distance: $('#distance'), msg: $('#hMsg'), warn: $('#hWarn'),
   alt: $('#gAlt'), spd: $('#gSpd'), vs: $('#gVs'), barBox: $('#gBarBox'), bar: $('#gBar'), barLabel: $('#gBarLabel'), keys: $('#hKeys') };
 function hudSetup() {
   hud.title.textContent = mission.free ? 'Free flight' : mission.title;
@@ -351,7 +351,8 @@ function hudSetup() {
   hud.keys.innerHTML = keyList(mission.craft).map(([a, b]) => `${a.split(' · ').map(x => `<kbd>${x}</kbd>`).join(' ')} ${b}`).join('<br>');
   hud.barBox.hidden = mission.craft === 'skydiver' || (mission.craft === 'glider' && !mission.thermals?.length);
   hud.barLabel.textContent = { glider: 'LIFT', jetpack: 'FUEL', plane: 'THROTTLE', skydiver: '' }[mission.craft];
-  setTimeout(() => { if (hud.keys) hud.keys.style.opacity = '0'; }, 9000);
+  clearTimeout(hud.keyTimer);
+  hud.keyTimer = setTimeout(() => { hud.keys.style.opacity = '0'; }, 9000);
   hud.keys.style.opacity = '';
   hud.msg.classList.remove('on');
 }
@@ -372,7 +373,15 @@ function updateHud(dt) {
   else if (padsLeft) goal = `Rooftops ${run.pads.length - padsLeft}/${run.pads.length}`;
   else if (run.target) goal = run.target.kind === 'runway' ? 'Land on the runway' : run.target.kind === 'deck' ? 'Land on the ferry' : 'Land on the target';
   hud.goal.textContent = goal;
-  hud.goal.hidden = !goal;
+  const next = run.next;
+  hud.objective.hidden = !goal || !next;
+  if (goal && next) {
+    const dx = next.x - c.x, dz = next.z - c.z, dy = next.y - c.y;
+    const angle = Math.atan2(dx, -dz) + c.yaw;
+    hud.bearing.style.transform = `rotate(${angle}rad)`;
+    hud.distance.textContent = Math.round(Math.hypot(dx, dy, dz)) + ' m' +
+      (Math.abs(dy) > 4 ? (dy > 0 ? ' • ↑ ' : ' • ↓ ') + Math.round(Math.abs(dy)) + ' m' : '');
+  }
   const agl = Math.max(0, c.y - run.groundAt(c.x, c.z)[0]);
   hud.alt.textContent = agl < 100 ? agl.toFixed(1) : Math.round(agl);
   hud.spd.textContent = Math.round(Math.hypot(c.vx, c.vy, c.vz) * 3.6);
@@ -402,17 +411,19 @@ function updateHud(dt) {
 
 // Minimap: the island painted once, then a moving window around the craft.
 const mini = $('#mini'), mctx = mini.getContext('2d');
-const MAP = document.createElement('canvas'), MAPN = 600, MPP = SIZE / MAPN;
+const MAP = document.createElement('canvas'), MAPN = terrainGrid.parameters.widthSegments + 1, MPP = SIZE / (MAPN - 1);
 {
   MAP.width = MAP.height = MAPN;
   const g = MAP.getContext('2d'), img = g.createImageData(MAPN, MAPN);
   for (let j = 0; j < MAPN; j++) for (let i = 0; i < MAPN; i++) {
-    const h = terrain(-HALF + i * MPP, -HALF + j * MPP), o = (j * MAPN + i) * 4;
+    const index = j * MAPN + i, o = index * 4;
+    const h = terrainGrid.attributes.position.getY(index);
     let r, gg, b;
-    if (h < 0) { const d = clamp(-h / 40, 0, 1); r = 40 - d * 20; gg = 120 - d * 40; b = 170 - d * 30; }
+    if (h < 0) { const d = clamp(-h / 40, 0, 1); r = 44 - d * 39; gg = 225 - d * 126; b = 221 - d * 48; }
     else if (h < 5) { r = 230; gg = 214; b = 160; }
-    else { const t = clamp(h / 560, 0, 1); r = 120 + t * 70 + (t > .8 ? (t - .8) * 300 : 0); gg = 175 - t * 45 + (t > .8 ? (t - .8) * 450 : 0); b = 85 + t * 25 + (t > .8 ? (t - .8) * 600 : 0); }
-    img.data.set([r, gg, b, 255], o);
+    else { const t = clamp(h / 560, 0, 1); r = 103 + t * 118; gg = 193 - t * 56; b = 100 + t * 23; }
+    const light = h < 5 ? 1 : 1 + terrainGrid.attributes.normal.getX(index)*.32;
+    img.data[o] = r*light; img.data[o+1] = gg*light; img.data[o+2] = b*light; img.data[o+3] = 255;
   }
   g.putImageData(img, 0, 0);
   g.strokeStyle = '#333'; g.lineWidth = 3;
@@ -421,18 +432,26 @@ const MAP = document.createElement('canvas'), MAPN = 600, MPP = SIZE / MAPN;
 function drawMini() {
   const c = run.craft, W = mini.width, R = W / 2, view = 900, s = R / view;
   mctx.save();
-  mctx.clearRect(0, 0, W, W);
+  mctx.fillStyle = '#0563ad'; mctx.fillRect(0,0,W,W);
   mctx.beginPath(); mctx.arc(R, R, R, 0, 7); mctx.clip();
   const sx = (c.x + HALF) / MPP - view / MPP, sz = (c.z + HALF) / MPP - view / MPP;
   mctx.drawImage(MAP, sx, sz, view * 2 / MPP, view * 2 / MPP, 0, 0, W, W);
+  mctx.strokeStyle = '#fff7'; mctx.lineWidth = 1.1;
+  mctx.beginPath(); mctx.arc(R,R,R*.52,0,Math.PI*2); mctx.stroke();
+  for(let i=0;i<36;i++) {
+    mctx.save(); mctx.translate(R,R); mctx.rotate(i*Math.PI/18);
+    mctx.fillStyle = i%9 ? '#fffc' : '#082144';
+    mctx.fillRect(-1,-R,2,i%9 ? 6 : 12); mctx.restore();
+  }
   const P = (x, z) => [R + (x - c.x) * s, R + (z - c.z) * s];
   for (const th of run.thermals) { const [x, y] = P(th.x, th.z); mctx.fillStyle = 'rgba(255,240,170,.45)'; mctx.beginPath(); mctx.arc(x, y, th.r * s, 0, 7); mctx.fill(); }
   const nxt = run.next;
   for (const r of run.rings) {
     if (r.done) continue;
     const [x, y] = P(r.x, r.z);
-    mctx.fillStyle = r === nxt ? '#ff7a1f' : '#fff';
-    mctx.beginPath(); mctx.arc(x, y, r === nxt ? 5 : 3.5, 0, 7); mctx.fill();
+    mctx.fillStyle = r === nxt ? '#ff5510' : '#fff';
+    mctx.beginPath(); mctx.arc(x, y, r === nxt ? 6 : 4, 0, 7);
+    mctx.strokeStyle='#072953'; mctx.lineWidth=1.8; mctx.fill(); mctx.stroke();
   }
   for (const p of run.pads) { if (p.done) continue; const [x, y] = P(p.x, p.z); mctx.fillStyle = '#ffd21f'; mctx.fillRect(x - 4, y - 4, 8, 8); }
   const t = run.target;
@@ -446,7 +465,8 @@ function drawMini() {
   mctx.beginPath(); mctx.moveTo(0, -9); mctx.lineTo(6, 7); mctx.lineTo(0, 3); mctx.lineTo(-6, 7); mctx.closePath(); mctx.fill(); mctx.stroke();
   mctx.restore();
   // North tick.
-  mctx.fillStyle = '#fff'; mctx.font = 'bold 12px Barlow, sans-serif'; mctx.textAlign = 'center'; mctx.fillText('N', R, 13);
+  mctx.fillStyle='#082144'; mctx.beginPath(); mctx.arc(R,11,12,0,7); mctx.fill();
+  mctx.fillStyle = '#fff'; mctx.font = 'bold 12px Barlow, sans-serif'; mctx.textAlign = 'center'; mctx.fillText('N', R, 16);
 }
 
 // ── Simulation step & events ───────────────────────────────────
@@ -494,6 +514,7 @@ function placeModel() {
   const c = run.craft;
   model.position.set(c.x, c.y, c.z);
   model.rotation.set(c.pitch, c.yaw, -c.bank);
+  props.trails?.(model);
   const u = model.userData;
   if (u.prop) u.prop.rotation.z += .6 + c.throttle * 1.2;
   if (u.flames) {
@@ -505,8 +526,6 @@ function placeModel() {
     const open = c.phase !== 'freefall';
     u.canopy.visible = open;
     if (open) { const s = c.phase === 'deploy' ? clamp(c.phaseT / 1.6, .15, 1) : 1; u.canopy.scale.set(s, s, s); }
-    // Under canopy the diver hangs upright; the root still carries yaw and bank.
-    u.diver.rotation.x = open ? 0 : 0;
   }
 }
 
@@ -527,8 +546,8 @@ function updateVisuals(dt) {
     if (m.material) {
       const hot = r === nxt;
       const pulse = hot ? .5 + .5 * Math.sin(clock * 6) : 0;
-      m.material.color.set(hot ? '#ff8a2a' : '#ffffff');
-      m.material.emissive.setRGB(hot ? .55 + pulse * .3 : .12, hot ? .2 + pulse * .1 : .12, hot ? 0 : .14);
+      m.material.color.set(hot ? '#ff470c' : '#0687ee');
+      m.material.emissive.setRGB(hot ? .64 + pulse * .32 : .02, hot ? .075 + pulse * .08 : .29, hot ? .005 : .7);
     } else if (m.userData.ball) m.position.y = r.y + Math.sin(clock * 1.3 + i) * .6;
   });
   run.pads.forEach((p, i) => { if (p.done) props.pads[i].material.color.set('#7be09a'); });
@@ -538,21 +557,9 @@ function updateVisuals(dt) {
     jump.position.x += -Math.sin(jump.rotation.y) * 45 * dt;
     jump.position.z += -Math.cos(jump.rotation.y) * 45 * dt;
     jump.position.y += 2 * dt;
-    if (run.t > 10) { scene.remove(jump); jump = null; }
+    if (run.t > 10) { release(jump); jump = null; }
   }
-  // Objective arrow above the craft.
-  const goal = run.state === 'fly' && !mission.free ? nxt : null;
-  if (goal) {
-    const gy = goal.y ?? run.target?.y ?? 0;
-    const d = Math.hypot(goal.x - c.x, gy - c.y, goal.z - c.z);
-    arrow.visible = d > 25 && !attract;
-    const up = { glider: 4.2, plane: 5.2, jetpack: 3.2, skydiver: c.phase === 'freefall' ? 3 : 10.5 }[c.kind];
-    arrow.position.set(c.x, c.y + up, c.z);
-    arrow.lookAt(goal.x, gy, goal.z);
-    arrow.rotateY(Math.PI);
-    arrow.scale.setScalar(c.kind === 'plane' ? 1.4 : 1);
-  } else arrow.visible = false;
-  clouds.position.x = (clock * 3) % 400;
+  sea.material.uniforms.time.value = clock;
   // Shadows follow the craft.
   sun.position.set(c.x + SUN_DIR.x * 800, c.y + SUN_DIR.y * 800, c.z + SUN_DIR.z * 800);
   sun.target.position.set(c.x, c.y, c.z);
@@ -568,13 +575,17 @@ function updateVisuals(dt) {
   });
 }
 
-const CAM = { glider: [11, 3.4], plane: [21, 6], jetpack: [9, 3.6], skydiver: [10, 5] };
+// Chase distance, camera height and look-ahead height, in metres.
+const CAM = { glider: [12, 7.4, 2.3], plane: [16.5, 6.3, 2.4], jetpack: [7.6, 3.6, 1.2], skydiver: [19, 5.5, 3.5] };
 function cameraTarget(out, look) {
   const c = run.craft;
   const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw);
   let [dist, hgt] = CAM[c.kind];
-  if (c.kind === 'skydiver' && c.phase !== 'freefall') { dist = 19; hgt = 5.5; }
   if (c.kind === 'skydiver' && c.phase === 'freefall') { dist = 8; hgt = 7; }
+  if (camera.aspect < 1 && (c.kind === 'glider' || c.kind === 'plane' || c.phase === 'canopy')) {
+    dist *= Math.max(1,.74/camera.aspect);
+    hgt *= Math.max(1,.68/camera.aspect);
+  }
   if (camMode === 1) { dist *= 2.3; hgt *= 2; }
   if (attract || run.state === 'done' || run.state === 'crash') {
     // Slow cinematic orbit.
@@ -583,7 +594,8 @@ function cameraTarget(out, look) {
     look.set(c.x, c.y + 1.5, c.z);
   } else {
     out.set(c.x - fx * dist, c.y + hgt, c.z - fz * dist);
-    const ly = c.kind === 'skydiver' ? (c.phase === 'freefall' ? -6 : 3.5) : 1.2;
+    let ly = CAM[c.kind][2];
+    if (c.kind === 'skydiver' && c.phase === 'freefall') ly = -6;
     look.set(c.x + fx * 8, c.y + ly, c.z + fz * 8);
   }
   const floor = run.groundAt(out.x, out.z)[0] + 1.5;
@@ -597,7 +609,7 @@ function updateCamera(dt) {
   if (camMode === 2 && !attract && (c.kind === 'plane' || c.kind === 'glider') && (run.state === 'fly' || run.state === 'rollout')) {
     // Pilot's eye.
     model.updateMatrixWorld();
-    camera.position.copy(new T.Vector3(0, c.kind === 'plane' ? 2.5 : 1.9, c.kind === 'plane' ? -1.2 : .2).applyMatrix4(model.matrixWorld));
+    camera.position.copy(new T.Vector3(0, c.kind === 'plane' ? 2.5 : 1.51, c.kind === 'plane' ? -1.2 : -.79).applyMatrix4(model.matrixWorld));
     camera.quaternion.copy(model.quaternion);
     model.visible = c.kind === 'glider';
     sky.position.copy(camera.position);
@@ -618,6 +630,10 @@ let last = performance.now();
 function frame(now) {
   const dt = Math.min(.1, (now - last) / 1000);
   last = now;
+  if (!title.hidden) {
+    requestAnimationFrame(frame);
+    return;
+  }
   simulate(dt);
   updateVisuals(dt);
   updateCamera(dt);

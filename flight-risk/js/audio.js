@@ -47,7 +47,7 @@ export function update({ air = 0, throttle = -1, rpm = 0, rocket = 0, quiet = fa
   ease(engineGain.gain, throttle < 0 || quiet ? 0 : .05 + throttle * .09, .1);
   const f = 38 + rpm * 70;
   engine.forEach((o, i) => ease(o.frequency, f * (1 + i * .012), .12));
-  ease(engineEq.frequency, 300 + throttle * 1600, .1);
+  ease(engineEq.frequency, 300 + Math.max(0, throttle) * 1600, .1);
   ease(jetGain.gain, quiet ? 0 : rocket * .55, .05);
   ease(jetEq.frequency, 500 + rocket * 1800, .05);
 }
