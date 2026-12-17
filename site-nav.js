@@ -25,3 +25,28 @@ for (const bar of document.querySelectorAll('.site-topbar')) {
   const coffee = bar.querySelector('.site-coffee');
   if (coffee) coffee.before(a); else bar.append(a);
 }
+
+// Training & consulting tab: emails Tim. Sits left of Crowd Slop on every page's top bar.
+for (const bar of document.querySelectorAll('.site-topbar')) {
+  if (bar.querySelector('.site-hire') || document.body.classList.contains('embed')) continue;
+  const a = document.createElement('a');
+  a.className = 'site-hire';
+  a.href = 'mailto:twilliamjansen@gmail.com?subject=' + encodeURIComponent('Vibe coding training / consultation');
+  a.title = 'Email me about vibe coding training and consultation';
+  a.innerHTML = '<span aria-hidden="true">✉️</span><span class="site-hire-text">&nbsp;Training<span class="site-long">&nbsp;&amp;&nbsp;consulting</span></span>';
+  a.setAttribute('aria-label', 'Email me about training and consulting');
+  const next = bar.querySelector('.site-crowd') || bar.querySelector('.site-coffee');
+  if (next) next.before(a); else bar.append(a);
+  // Never push a page's own controls off a narrow bar: drop the label first, then the tab.
+  const fit = () => {
+    const over = () => bar.scrollWidth > bar.clientWidth + 1;
+    a.hidden = false;
+    a.classList.remove('compact');
+    if (over()) a.classList.add('compact');
+    if (over() && innerWidth <= 600) a.hidden = true;
+  };
+  fit();
+  addEventListener('resize', fit);
+  addEventListener('load', fit);
+  new MutationObserver(fit).observe(bar, { childList: true });
+}
