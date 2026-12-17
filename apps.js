@@ -85,6 +85,13 @@ window.SLOPWARE = {
      "note": "Cannon ES flight physics, skydiver control and mouse free-look",
      "prompts": 0,
      "tokens": 0
+    },
+    {
+     "n": 5,
+     "date": "2026-12-17T09:58:51-07:00",
+     "note": "hold four-way freefall tilt and glide with the wind",
+     "prompts": 0,
+     "tokens": 0
     }
    ]
   },
