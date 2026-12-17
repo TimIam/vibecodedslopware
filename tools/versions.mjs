@@ -187,7 +187,7 @@ const ADMIN_HEADERS = [
 // may talk only to this site and Supabase Auth, cannot be framed, and may capture the screen.
 const LIVE_HEADERS = [
   { key: "Content-Security-Policy", value: "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob: mediastream:; connect-src 'self' https://*.supabase.co; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'" },
-  { key: "Permissions-Policy", value: "display-capture=(self), microphone=(self), camera=(), geolocation=()" },
+  { key: "Permissions-Policy", value: "display-capture=(self), microphone=(self), camera=(self), geolocation=()" },
   { key: "Referrer-Policy", value: "same-origin" },
   { key: "X-Frame-Options", value: "DENY" },
   { key: "X-Content-Type-Options", value: "nosniff" },

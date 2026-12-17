@@ -52,6 +52,21 @@ window.SLOPWARE = {
     }
    ]
   },
+  "flight-risk": {
+   "visits": 0,
+   "prompts": 1,
+   "tokens": 485440,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-16T20:59:58-07:00",
+     "note": "a budget flight academy",
+     "prompts": 1,
+     "tokens": 485440
+    }
+   ]
+  },
   "wake-race": {
    "visits": 0,
    "prompts": null,
@@ -2707,7 +2722,7 @@ window.SLOPWARE = {
   "the-endgame-is-3d": {
    "visits": 0,
    "prompts": 30,
-   "tokens": 46219093,
+   "tokens": 46328793,
    "sharedWith": null,
    "versions": [
     {
@@ -2806,7 +2821,7 @@ window.SLOPWARE = {
      "date": "2026-12-16T13:38:09-07:00",
      "note": "take out the hop",
      "prompts": 2,
-     "tokens": 688784
+     "tokens": 798484
     }
    ]
   },
@@ -2926,6 +2941,11 @@ window.SLOPWARE = {
      "n": 3,
      "date": "2026-12-16T13:30:03-07:00",
      "note": "remove a monitor or screen before going live"
+    },
+    {
+     "n": 4,
+     "date": "2026-12-16T13:43:25-07:00",
+     "note": "OBS-style camera overlay"
     }
    ]
   }
