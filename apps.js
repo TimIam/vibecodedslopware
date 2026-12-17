@@ -64,6 +64,13 @@ window.SLOPWARE = {
      "note": "a budget flight academy",
      "prompts": 2,
      "tokens": 597925
+    },
+    {
+     "n": 2,
+     "date": "2026-12-17T09:16:55-07:00",
+     "note": "new aircraft, painted skies, island scenery and flight instruments",
+     "prompts": 0,
+     "tokens": 0
     }
    ]
   },
