@@ -292,3 +292,40 @@ blockquote::before{content:"Marv: ";font-style:normal;font-weight:700}
  .keys{gap:6px;font-size:14px}
  kbd{padding-inline:4px}
 }
+
+/* Gull FM */
+#flightRadio:empty,#flightRadio:has([hidden]){display:none}
+#radio {
+  display:flex;align-items:center;gap:3px;padding:4px 7px;
+  pointer-events:auto;touch-action:manipulation;color:white;
+  border:2px solid #fff9;border-radius:12px;background:#041e40ed;
+  box-shadow:0 4px 0 #02162c45,0 5px 16px #0021441c;
+}
+#radio button {
+  display:grid;place-items:center;border:none;background:none;color:#fff;
+  border-radius:8px;padding:0;width:42px;height:44px;
+}
+#radio button:is(:hover,:focus-visible){background:#225480}
+#radio button:active{background:#3879a7}
+#radio svg{width:22px;height:22px;fill:currentColor;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#radio #radioPower{color:#97acbe}
+#radio #radioPower[aria-pressed=true]{color:var(--sun)}
+#radioPower svg{fill:none}
+.tuner{flex:1;text-align:left;padding:0 12px 0 4px;min-width:130px}
+.tuner small{display:block;font:700 11px Barlow;letter-spacing:.13em;color:var(--sun);text-transform:uppercase}
+.tuner span{margin-left:.4em;color:#ace1ff;letter-spacing:.06em}
+.tuner b{display:block;font:700 21px/1.13 Cond;letter-spacing:.02em}
+#pickerRadio #radio,#pauseRadio #radio{border-color:var(--deep);margin-bottom:16px}
+@media(max-width:700px),(max-height:520px) {
+ #radio{padding:2px;gap:0}
+ #radio button{width:35px;height:40px}
+ #radio svg{width:18px;height:18px}
+ .tuner{min-width:100px;padding-inline:3px}
+ .tuner small{font-size:9px;letter-spacing:.08em}
+ .tuner b{font-size:17px}
+}
+@media(max-width:350px) {
+ #flightRadio #radio button{width:30px}
+ #flightRadio .tuner{min-width:90px}
+ #flightRadio .tuner b{font-size:15px}
+}

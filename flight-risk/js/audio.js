@@ -1,8 +1,11 @@
+import { createRadio } from './radio.js';
+
 // Everything is synthesized: wind, a four-cylinder engine, rocket roar, chimes, pops,
 // and a breezy little menu tune scheduled on the audio clock.
-let ctx, master, sfxBus, musicBus, noiseBuf;
+let ctx, master, sfxBus, musicBus, menuBus, noiseBuf, radio;
+let station = null;
 let wind, windEq, engine, engineEq, engineGain, jet, jetGain, jetEq;
-let soundOn = true, musicOn = true, musicTimer = 0, nextBar = 0, bar = 0, playingMusic = false;
+let soundOn = true, musicOn = true, nextBar = 0, bar = 0, playingMusic = false;
 
 export function init() {
   if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
@@ -10,6 +13,7 @@ export function init() {
   master = ctx.createGain(); master.gain.value = soundOn ? .8 : 0; master.connect(ctx.destination);
   sfxBus = gain(master, 1);
   musicBus = gain(master, musicOn ? .32 : 0);
+  menuBus = gain(musicBus, playingMusic ? 1 : 0);
   noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
   const d = noiseBuf.getChannelData(0);
   for (let i = 0, b = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; b = .97 * b + .03 * w; d[i] = w * .4 + b * 2.2; }
@@ -28,7 +32,8 @@ export function init() {
   jetGain = gain(sfxBus, 0);
   const jsrc = ctx.createBufferSource(); jsrc.buffer = noiseBuf; jsrc.loop = true; jsrc.playbackRate.value = .7;
   jsrc.connect(jetEq).connect(jetGain); jsrc.start(0, .5);
-  musicTimer = setInterval(scheduleMusic, 120);
+  syncRadio();
+  setInterval(scheduleMusic, 120);
 }
 
 function gain(out, v) { const g = ctx.createGain(); g.gain.value = v; g.connect(out); return g; }
@@ -36,19 +41,38 @@ const ease = (p, v, t = .08) => p.setTargetAtTime(v, ctx.currentTime, t);
 
 export function setSound(on) { soundOn = on; if (ctx) ease(master.gain, on ? .8 : 0, .05); }
 export function setMusic(on) { musicOn = on; if (ctx) ease(musicBus.gain, on ? .32 : 0, .2); }
-export function menuMusic(on) { playingMusic = on; if (ctx && on) nextBar = Math.max(nextBar, ctx.currentTime + .1); }
+// A separate menu fader cuts the tail of the scheduled menu bar on takeoff.
+export function menuMusic(on) {
+  if (on === playingMusic) return;
+  playingMusic = on;
+  if (!ctx) return;
+  ease(menuBus.gain, on ? 1 : 0, .06);
+  if (on) nextBar = Math.max(nextBar, ctx.currentTime + .1);
+}
+
+function syncRadio() {
+  if (!ctx) return;
+  if (station !== null) radio ??= createRadio(ctx, musicBus);
+  radio?.tune(station);
+}
+export function flightMusic(index) {
+  station = index;
+  syncRadio();
+}
 
 // Per-frame mix: airspeed (m/s), engine throttle 0..1 (or -1 off), rocket 0..1.
 export function update({ air = 0, throttle = -1, rpm = 0, rocket = 0, quiet = false }) {
   if (!ctx) return;
+  // Keep the wind and motor under the music, with warnings at full volume.
+  const mix = station !== null && musicOn ? .35 : 1;
   const w = quiet ? 0 : Math.min(1, air / 45);
-  ease(wind.gain, w * w * .5 + (air > 1 && !quiet ? .02 : 0), .15);
+  ease(wind.gain, mix * (w * w * .5 + (air > 1 && !quiet ? .02 : 0)), .15);
   ease(windEq.frequency, 250 + w * 1100, .2);
-  ease(engineGain.gain, throttle < 0 || quiet ? 0 : .05 + throttle * .09, .1);
+  ease(engineGain.gain, throttle < 0 || quiet ? 0 : mix * (.05 + throttle * .09), .1);
   const f = 38 + rpm * 70;
   engine.forEach((o, i) => ease(o.frequency, f * (1 + i * .012), .12));
   ease(engineEq.frequency, 300 + Math.max(0, throttle) * 1600, .1);
-  ease(jetGain.gain, quiet ? 0 : rocket * .55, .05);
+  ease(jetGain.gain, quiet ? 0 : mix * rocket * .55, .05);
   ease(jetEq.frequency, 500 + rocket * 1800, .05);
 }
 
@@ -90,16 +114,18 @@ const CHORDS = [[62, 66, 69], [59, 62, 66], [55, 59, 62], [57, 61, 64]];
 const MELODY = [[74, 0], [76, 1], [78, 2], [81, 3.5], [78, 5], [76, 6], [74, 7], [71, 9], [74, 10], [73, 12], [71, 13], [69, 14],
   [74, 16], [76, 17], [78, 18], [81, 19.5], [83, 21], [81, 22], [78, 23], [76, 25], [78, 26], [76, 28], [73, 29], [74, 30]];
 function scheduleMusic() {
-  if (!ctx || !playingMusic) return;
+  radio?.schedule();
+  if (!playingMusic) return;
+  if (nextBar < ctx.currentTime) nextBar = ctx.currentTime+.02;
   const beat = 60 / 112;
   while (nextBar < ctx.currentTime + .5) {
     const t0 = nextBar, ch = CHORDS[bar % 4];
-    tone(hz(ch[0] - 24), t0, beat * 1.8, 'triangle', .22, musicBus);
-    tone(hz(ch[0] - 24), t0 + beat * 2, beat * 1.8, 'triangle', .18, musicBus);
-    ch.forEach(n => tone(hz(n), t0, beat * 3.8, 'sine', .05, musicBus));
-    for (let i = 0; i < 8; i++) tone(hz(ch[i % 3] + 12), t0 + i * beat / 2, beat * .45, 'triangle', .035, musicBus);
+    tone(hz(ch[0] - 24), t0, beat * 1.8, 'triangle', .22, menuBus);
+    tone(hz(ch[0] - 24), t0 + beat * 2, beat * 1.8, 'triangle', .18, menuBus);
+    ch.forEach(n => tone(hz(n), t0, beat * 3.8, 'sine', .05, menuBus));
+    for (let i = 0; i < 8; i++) tone(hz(ch[i % 3] + 12), t0 + i * beat / 2, beat * .45, 'triangle', .035, menuBus);
     const half = (bar % 8) * 4;
-    for (const [n, at] of MELODY) if (at >= half && at < half + 4) tone(hz(n), t0 + (at - half) * beat, beat * .9, 'square', .025, musicBus);
+    for (const [n, at] of MELODY) if (at >= half && at < half + 4) tone(hz(n), t0 + (at - half) * beat, beat * .9, 'square', .025, menuBus);
     nextBar += beat * 4; bar++;
   }
 }

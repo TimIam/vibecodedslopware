@@ -30,6 +30,7 @@
     <svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="16"/><path id="bearing" d="M18 5 28 28 18 23 8 28Z"/></svg>
     <div><b id="hGoal"></b><span id="distance"></span></div>
    </div>
+   <div id="flightRadio"></div>
   </div>
   <div id="hMsg" aria-live="polite"></div>
   <div id="hWarn"></div>
@@ -127,6 +128,19 @@
    <button class="back" data-go="title">← Main menu</button>
    <h2>Free flight</h2>
    <p>No rings, no clock, no Marv. Helmets sold separately. Pick a craft and go look at the island. Press R to respawn.</p>
+   <div id="pickerRadio">
+    <div id="radio" role="group" aria-label="Gull FM, Free Flight radio" hidden>
+     <button id="radioPower" aria-label="Music" aria-pressed="true" title="Toggle music">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9M6.4 6.5a8 8 0 1 0 11.2 0"/></svg>
+     </button>
+     <div class="tuner">
+      <small>Gull FM <span id="tuning"></span></small>
+      <b id="track" aria-live="polite"></b>
+     </div>
+     <button id="previousTrack" aria-label="Previous track" aria-keyshortcuts="[" title="Previous track ["><svg viewBox="0 0 24 24"><path d="M6 5v14m12-14L8 12l10 7Z"/></svg></button>
+     <button id="nextTrack" aria-label="Next track" aria-keyshortcuts="]" title="Next track ]"><svg viewBox="0 0 24 24"><path d="M18 5v14M6 5l10 7-10 7Z"/></svg></button>
+    </div>
+   </div>
    <div class="crafts" id="freeCrafts"></div>
   </div>
  </section>
@@ -142,6 +156,7 @@
     <dt>Rocket belt</dt><dd>Space burns hard, Shift burns gently (a slow sink), nothing at all means falling. Lean with Up/Down. Touch down softly.</dd>
     <dt>Gull 150</dt><dd>Space opens the throttle, Shift closes it. Line up with the runway, idle the engine, hold the nose up gently as the wheels arrive.</dd>
     <dt>Parachute</dt><dd>Push forward to track across the sky, pull back to slow your fall. Space opens the chute. Under canopy, Down is brakes: flare a moment before your feet touch.</dd>
+    <dt>Gull FM</dt><dd>Use [ and ] or the radio arrows to switch tracks in Free Flight. Your choice is saved on this device.</dd>
     <dt>Other keys</dt><dd>C changes the camera. R retries. Esc pauses. Gamepads work too (left stick, A burns, B eases).</dd>
     <dt>Scoring</dt><dd>Rings, landing accuracy, a soft touchdown and time, out of 100. 55 passes, 75 is solid, 90 is an Ace. Crashing scores nothing, but Marv will still invoice you.</dd>
    </dl>
@@ -151,6 +166,7 @@
  <section id="pause" class="screen panel" hidden>
   <div class="sheet narrow">
    <h2>Paused</h2>
+   <div id="pauseRadio"></div>
    <button class="big hot" id="pResume">Resume <span>»</span></button>
    <button class="big" id="pRetry">Retry</button>
    <button class="big" id="pQuit">Quit to board</button>

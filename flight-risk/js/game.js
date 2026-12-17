@@ -6,6 +6,7 @@ import { Run, DT, fmtTime } from './sim.js';
 import { SPECS } from './craft.js';
 import { autopilot } from './auto.js';
 import * as A from './audio.js';
+import { tracks } from './radio.js';
 import { RUNWAY, SIZE, HALF } from './terrain.js';
 
 const $ = s => document.querySelector(s);
@@ -13,8 +14,9 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 // ── Save ───────────────────────────────────────────────────────
 const SAVE_KEY = 'flightrisk.v1';
-const save = { best: {}, invert: false, sound: true, music: true };
+const save = { best: {}, invert: false, sound: true, music: true, track: 0 };
 try { Object.assign(save, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch { /* fresh start */ }
+if (!Number.isInteger(save.track) || !tracks[save.track]) save.track = 0;
 const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* private mode */ } };
 const passed = id => (save.best[id] ?? -1) >= 55;
 const licenseDone = i => MISSIONS.filter(m => m.lic === i).every(m => passed(m.id));
@@ -87,6 +89,12 @@ addEventListener('keydown', e => {
   if (e.repeat) return;
   keys.add(e.code);
   A.init();
+  if (!radio.hidden && !e.altKey && !e.ctrlKey && !e.metaKey &&
+      (e.code === 'BracketLeft' || e.code === 'BracketRight')) {
+    e.preventDefault();
+    switchTrack(e.code === 'BracketLeft' ? -1 : 1);
+    return;
+  }
   if (mode === 'fly' || mode === 'free') {
     if (e.code === 'Escape' || e.code === 'KeyP') togglePause();
     else if (e.code === 'KeyC') camMode = (camMode + 1) % 3;
@@ -146,6 +154,26 @@ const coarse = matchMedia('(pointer: coarse)').matches;
   $('#tPause').addEventListener('click', togglePause);
 }
 
+// One player moves between the hangar, HUD and pause menu without
+// restarting the arrangement. The course missions keep their original mix.
+const radio = $('#radio');
+function renderRadio() {
+  const track = tracks[save.track];
+  $('#track').textContent = track.name;
+  $('#tuning').textContent = !save.sound ? 'Muted' : !save.music ? 'Off' :
+    String(save.track + 1).padStart(2, '0') + ' / ' + String(tracks.length).padStart(2, '0');
+  $('#radioPower').setAttribute('aria-pressed', save.music);
+}
+function switchTrack(delta) {
+  A.init();
+  save.track = (save.track + delta + tracks.length) % tracks.length;
+  persist();
+  renderRadio();
+  A.flightMusic(save.track);
+}
+$('#previousTrack').onclick = () => switchTrack(-1);
+$('#nextTrack').onclick = () => switchTrack(1);
+
 // ── Screens ────────────────────────────────────────────────────
 const SCREENS = ['title', 'board', 'brief', 'result', 'issued', 'free', 'help', 'pause'];
 function show(name) {
@@ -162,7 +190,14 @@ function show(name) {
     $('#tEase').textContent = ease || '';
   }
   if (name === 'title') A.update({quiet:true});
-  A.menuMusic(!flying && name !== 'pause');
+  const host = name === 'free' ? $('#pickerRadio') :
+    mode === 'free' && flying ? $('#flightRadio') :
+    mode === 'free' && name === 'pause' ? $('#pauseRadio') : null;
+  radio.hidden = !host;
+  if (host) host.append(radio);
+  A.menuMusic(!host && !flying && name !== 'pause');
+  A.flightMusic(host ? save.track : null);
+  if (name === 'pause') $('#pQuit').textContent = mission.free ? 'Main menu' : 'Quit to board';
   if (flying) document.activeElement?.blur?.();
   else setTimeout(() => { const el = $('#' + name); (el?.querySelector('.big.hot') || el?.querySelector('.big'))?.focus({ preventScroll: true }); }, 30);
 }
@@ -513,7 +548,9 @@ let clock = 0;
 function placeModel() {
   const c = run.craft;
   model.position.set(c.x, c.y, c.z);
-  model.rotation.set(c.pitch, c.yaw, -c.bank);
+  // Positive jetpack pitch accelerates toward local -Z. The upright pilot
+  // needs a negative X rotation to lean in that direction.
+  model.rotation.set(c.kind === 'jetpack' ? -c.pitch : c.pitch, c.yaw, -c.bank);
   props.trails?.(model);
   const u = model.userData;
   if (u.prop) u.prop.rotation.z += .6 + c.throttle * 1.2;
@@ -644,9 +681,10 @@ function frame(now) {
 
 // Top bar tools.
 const soundBtn = $('#sound'), musicBtn = $('#music');
-const syncTools = () => { soundBtn.setAttribute('aria-pressed', save.sound); musicBtn.setAttribute('aria-pressed', save.music); A.setSound(save.sound); A.setMusic(save.music); };
+const syncTools = () => { soundBtn.setAttribute('aria-pressed', save.sound); musicBtn.setAttribute('aria-pressed', save.music); A.setSound(save.sound); A.setMusic(save.music); renderRadio(); };
 soundBtn.onclick = () => { A.init(); save.sound = !save.sound; persist(); syncTools(); };
 musicBtn.onclick = () => { A.init(); save.music = !save.music; persist(); syncTools(); };
+$('#radioPower').onclick = musicBtn.onclick;
 $('#full').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.());
 syncTools();
 addEventListener('pointerdown', () => A.init(), { once: true });
