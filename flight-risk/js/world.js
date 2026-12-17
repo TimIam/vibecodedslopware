@@ -4,6 +4,7 @@ import * as T from '../three.module.js';
 import { SIZE, HALF, terrain, fbm, smooth, BUILDINGS, RUNWAY, TOWN, LIGHTHOUSE, ground } from './terrain.js';
 
 import { skyDome, lagoon } from './lagoon.js';
+import { BOAT } from './sim.js';
 
 const rand = (() => { let s = 12345; return () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296; })();
 
@@ -341,16 +342,16 @@ function beacon() {
 
 function makeBoat(t) {
   const g = new T.Group();
-  const hull = new T.Mesh(new T.BoxGeometry(36, 5, 12), new T.MeshLambertMaterial({ color: '#2b3d63' }));
+  const hull = new T.Mesh(new T.BoxGeometry(BOAT.len, 5, BOAT.beam), new T.MeshLambertMaterial({ color: '#2b3d63' }));
   hull.position.y = .5;
-  const deck = new T.Mesh(new T.BoxGeometry(36, .4, 12), new T.MeshLambertMaterial({ color: '#c8b18a' }));
+  const deck = new T.Mesh(new T.BoxGeometry(BOAT.len, .4, BOAT.beam), new T.MeshLambertMaterial({ color: '#c8b18a' }));
   deck.position.y = t.deck - .2;
-  const cabin = new T.Mesh(new T.BoxGeometry(8, 5, 9), new T.MeshLambertMaterial({ color: '#f2f2ec' }));
-  cabin.position.set(-12, t.deck + 2.5, 0);
+  const cabin = new T.Mesh(new T.BoxGeometry(8, 5, 13), new T.MeshLambertMaterial({ color: '#f2f2ec' }));
+  cabin.position.set(-15, t.deck + 2.5, 0);
   const stack = new T.Mesh(new T.CylinderGeometry(1.2, 1.4, 4), new T.MeshLambertMaterial({ color: '#f26a1b' }));
-  stack.position.set(-12, t.deck + 7, 0);
+  stack.position.set(-15, t.deck + 7, 0);
   const tgt = pad(t.r);
-  tgt.position.set(4, t.deck + .05, 0);
+  tgt.position.set(BOAT.aft, t.deck + .05, 0);
   g.add(hull, deck, cabin, stack, tgt);
   g.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
   return g;

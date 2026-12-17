@@ -4,11 +4,15 @@ import { makeCraft, stepCraft } from './craft.js';
 import { ground, RUNWAY, bounds } from './terrain.js';
 
 export const DT = 1 / 60;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const clamp01 = v => Math.max(0, Math.min(1, v));
 const RING_R = { glider: 11, plane: 15, jetpack: 7, skydiver: 20 };
-// Touchdown sink rates (m/s): [feather, broken].
+// Touchdown speeds into the surface (m/s): [feather, broken].
 const SOFT = { glider: [1, 4.6], plane: [.9, 3.8], jetpack: [1, 6.5], skydiver: [1.6, 7.2] };
-const BOAT = { len: 36, beam: 12 };
+// The painted target is 18 m across, so the ferry's deck is too.
+export const BOAT = { len: 44, beam: 18, aft: 4 }; // aft: middle of the hull behind the target
+// How far short of a ledge you can arrive and still scramble up onto it.
+const LIP = { glider: .6, plane: .6, jetpack: 1, skydiver: 1.5 };
 
 export class Run {
   constructor(m) {
@@ -37,8 +41,16 @@ export class Run {
   // Ground under a point, including the moving ferry deck.
   groundAt(x, z) {
     const t = this.target;
-    if (t?.kind === 'deck' && Math.abs(x - t.x) < BOAT.len / 2 && Math.abs(z - t.z) < BOAT.beam / 2) return [t.deck, 'deck'];
+    if (t?.kind === 'deck' && Math.abs(x - t.x + BOAT.aft) < BOAT.len / 2 && Math.abs(z - t.z) < BOAT.beam / 2) return [t.deck, 'deck'];
     return ground(x, z);
+  }
+
+  // How steeply the ground climbs along x and z. Roofs, decks and the edges of things are flat.
+  slopeAt(x, z) {
+    const [h, kind] = this.groundAt(x, z), e = 1.5;
+    if (kind !== 'land') return [0, 0];
+    const at = (i, j) => { const [g, k] = this.groundAt(x + i, z + j); return k === kind ? g : h; };
+    return [(at(e, 0) - at(-e, 0)) / (2*e), (at(0, e) - at(0, -e)) / (2*e)];
   }
 
   lift(x, y, z) {
@@ -50,7 +62,9 @@ export class Run {
     return w;
   }
 
-  get next() { return this.rings.find(r => !r.done) || this.pads.find(p => !p.done) || this.target; }
+  // A hoop you have fallen past is gone; nobody falls back up.
+  get ring() { return this.rings.find(r => !r.done && !(r.kind === 'flat' && this.craft.y < r.y - 1)); }
+  get next() { return this.ring || this.pads.find(p => !p.done) || this.target; }
 
   step(inp) {
     if (this.state !== 'fly' && this.state !== 'rollout') return;
@@ -58,16 +72,22 @@ export class Run {
     this.t += DT;
     const t = this.target;
     if (t?.kind === 'deck') { t.x += t.vx * DT; t.z += t.vz * DT; }
+    if (this.slide) return this.runOut();
     const p0 = [c.x, c.y, c.z];
     const [gh0] = this.groundAt(c.x, c.z);
     // Standing on a deck carries you with it.
     if (this.contacting && t?.kind === 'deck' && gh0 === t.deck) { c.x += t.vx * DT; c.z += t.vz * DT; }
-    stepCraft(c, inp, { wind: this.wind, lift: (x, y, z) => this.lift(x, y, z), groundY: gh0 }, DT);
+    let grade = 0;
+    if (c.onGround) { const [sx, sz] = this.slopeAt(c.x, c.z); grade = -sx * Math.sin(c.yaw) - sz * Math.cos(c.yaw); }
+    stepCraft(c, inp, { wind: this.wind, lift: (x, y, z) => this.lift(x, y, z), groundY: gh0, grade }, DT);
     this.checkRings(p0);
     const [gh, kind] = this.groundAt(c.x, c.z);
-    if (c.y <= gh) this.contact(gh, kind);
+    if (c.onGround) this.wheels(gh, gh0, kind, grade);
+    // Ground that jumps up faster than any hill is the side of something.
+    else if (c.y < gh - LIP[c.kind] && gh - gh0 > 1 + 3 * Math.hypot(c.x - p0[0], c.z - p0[2])) this.wall(p0, kind);
+    else if (c.y <= gh) this.contact(gh, kind);
     else this.contacting = false;
-    if (this.state === 'rollout' && c.v < .8) this.finish();
+    if (this.state === 'rollout' && c.onGround && c.v < .8) this.finish();
     if (this.state !== 'fly' && this.state !== 'rollout') return;
     if (!this.free && this.t > this.m.limit) this.fail('Out of time. Marv has gone home.');
     if (!bounds(c.x, c.z) || c.y > 3000) this.fail('You left the training area.');
@@ -97,7 +117,9 @@ export class Run {
   contact(h, kind) {
     const c = this.craft, first = !this.contacting;
     this.contacting = true;
-    const sink = Math.max(0, -c.vy), hs = Math.hypot(c.vx, c.vz);
+    // What hurts is speed into the surface, so a hillside counts for more than a field.
+    const [sx, sz] = this.slopeAt(c.x, c.z), hs = Math.hypot(c.vx, c.vz);
+    const sink = Math.max(0, (c.vx * sx - c.vy + c.vz * sz) / Math.hypot(sx, 1, sz));
     c.y = h;
     if (kind === 'water') return this.fail(c.kind === 'skydiver' ? 'You landed in the sea. The ferry did not stop.' : 'Splashdown. That is not a landing.');
     if (c.kind === 'plane') return this.planeContact(kind, sink, hs, first);
@@ -105,23 +127,43 @@ export class Run {
     if (c.kind === 'skydiver') {
       if (c.phase === 'freefall') return this.fail('You forgot the parachute. It was the one thing.');
       if (c.phase === 'deploy') return this.fail('The chute was still opening. Open it higher.');
-      if (sink > SOFT.skydiver[1]) return this.fail('Hard landing. Both ankles filed a complaint.');
+      if (sink > SOFT.skydiver[1]) return this.fail(sink > 1.6 * -c.vy ? 'You flew your parachute into a hillside.' : 'Hard landing. Both ankles filed a complaint.');
       return this.land(sink, hs, kind);
     }
     // Glider.
     if (hs > 16) return this.fail('You flew into the ground at speed. Flare before touchdown.');
-    if (sink > SOFT.glider[1]) return this.fail('Belly flop. Flare (pull back) just before touchdown.');
+    if (sink > SOFT.glider[1]) return this.fail(sink > 1.6 * -c.vy ? 'You flew into the hillside. It was there before you.' : 'Belly flop. Flare (pull back) just before touchdown.');
     this.land(sink, hs, kind);
+  }
+
+  // The side of a building, a cliff or the ferry's hull.
+  wall(p0, kind) {
+    const c = this.craft, hs = Math.hypot(c.vx, c.vz);
+    if (c.kind !== 'jetpack' || hs > 8) return this.fail(kind === 'roof' ? 'You flew into the side of a building.' : kind === 'deck' ? 'You hit the ferry. The ferry did not notice.' : 'You flew into a cliff.');
+    c.x = p0[0]; c.z = p0[2];
+    c.vx *= -.25; c.vz *= -.25;
+    this.events.push({ type: 'touch' });
+  }
+
+  // Rolling. The wheels follow the ground until it falls away faster than the plane does.
+  wheels(gh, gh0, kind, grade) {
+    const c = this.craft, drop = c.y - gh;
+    this.contacting = true;
+    if (kind === 'water') return this.fail('You taxied into the sea.');
+    if (gh - gh0 > 1 || (grade > .4 && c.v > 6)) return this.fail('You drove into a hill. The hill is fine.');
+    if (drop > .35) { c.onGround = this.contacting = false; return; }
+    c.y = gh;
+    c.vy = grade * c.v;
   }
 
   planeContact(kind, sink, hs, first) {
     const c = this.craft;
-    if (c.onGround) { c.y = this.groundAt(c.x, c.z)[0]; c.vy = 0; return; }
-    if (sink > SOFT.plane[1] || Math.abs(c.bank) > .35 || c.gamma < -.25) return this.fail(sink > SOFT.plane[1] ? 'You arrived. The landing gear did not.' : 'Wingtip strike. Wings level for landing.');
+    const strike = Math.abs(c.bank) > .35 ? 'Wingtip strike. Wings level for landing.' : c.pitch < -.14 ? 'Nosewheel first. It folded. Flare before touchdown.' : '';
+    if (sink > SOFT.plane[1] || strike) return this.fail(sink > 1.6 * -c.vy ? 'You flew into the hillside. It was there before you.' : sink > SOFT.plane[1] ? 'You arrived. The landing gear did not.' : strike);
     if (kind !== 'runway' && (hs > 30 || kind === 'roof')) return this.fail('That field was not a runway.');
-    c.onGround = true; c.gamma = 0; c.vy = 0;
+    c.onGround = true; c.rotation = clamp(c.alpha, 0, .2); c.gamma = 0; c.vy = 0;
     if (!this.free) c.throttle = 0;
-    if (first && !this.touch) this.touch = { x: c.x, z: c.z, sink, hs, kind, dir: Math.sign(c.vx) };
+    if (first && !this.touch) this.touch = { t: this.t, x: c.x, z: c.z, sink, hs, kind, dir: Math.sign(c.vx) };
     this.events.push({ type: 'touch' });
     if (this.state === 'fly') this.state = 'rollout';
   }
@@ -143,9 +185,27 @@ export class Run {
 
   land(sink, hs, kind) {
     const c = this.craft;
-    this.touch = { x: c.x, z: c.z, sink, hs, kind };
-    c.vx = c.vy = c.vz = 0; c.v = 0;
-    this.finish();
+    this.touch = { t: this.t, x: c.x, z: c.z, sink, hs, kind };
+    if (c.kind === 'jetpack') { c.vx = c.vy = c.vz = c.v = 0; return this.finish(); }
+    // Run it out on foot. The score is already decided.
+    if (this.target?.kind === 'deck' && kind === 'deck') { c.vx -= this.target.vx; c.vz -= this.target.vz; }
+    c.vy = 0;
+    this.slide = true; this.state = 'rollout';
+    this.events.push({ type: 'touch' });
+  }
+
+  runOut() {
+    const c = this.craft, t = this.target, v = Math.hypot(c.vx, c.vz), next = Math.max(0, v - 7.5 * DT);
+    c.vx *= next / (v || 1); c.vz *= next / (v || 1); c.v = next;
+    const ride = t?.kind === 'deck' && this.touch.kind === 'deck' ? t : null;
+    const x = c.x + (c.vx + (ride ? ride.vx : 0)) * DT, z = c.z + (c.vz + (ride ? ride.vz : 0)) * DT;
+    const [h, kind] = this.groundAt(x, z);
+    // Stop short of an edge, a wall or the water.
+    if (Math.abs(h - c.y) > .6 || kind === 'water') c.v = c.vx = c.vz = 0;
+    else { c.x = x; c.z = z; c.y = h; }
+    const k = Math.exp(-DT / .25);
+    c.pitch *= k; c.bank *= k; c.brake *= k;
+    if (c.v < .5) this.finish();
   }
 
   fail(reason) {
@@ -176,10 +236,11 @@ export class Run {
     const [soft, hard] = SOFT[m.craft];
     const sv = clamp01((hard - tp.sink) / (hard - soft));
     parts.push(['Touchdown', `${tp.sink.toFixed(1)} m/s`, w.soft * sv, w.soft]);
-    const tv = clamp01((m.par * 1.6 - this.t) / (m.par * .6)) * (onTarget ? 1 : .5);
-    parts.push(['Time', fmtTime(this.t), w.time * tv, w.time]);
+    const time = t.kind === 'runway' ? this.t : tp.t ?? this.t;
+    const tv = clamp01((m.par * 1.6 - time) / (m.par * .6)) * (onTarget ? 1 : .5);
+    parts.push(['Time', fmtTime(time), w.time * tv, w.time]);
     const total = Math.round(parts.reduce((s, p) => s + p[2], 0));
-    this.result = { total, parts: parts.map(([a, b, c, d]) => [a, b, Math.round(c), d]), onTarget, dist, time: this.t };
+    this.result = { total, parts: parts.map(([a, b, c, d]) => [a, b, Math.round(c), d]), onTarget, dist, time };
   }
 }
 

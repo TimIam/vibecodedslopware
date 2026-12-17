@@ -2,8 +2,8 @@ import { T, buildWorld, makeProps, tickThermal, markFlat } from './world.js';
 import { wingTrails } from './trails.js';
 import { makeCraftModel, makeJumpPlane } from './models.js';
 import { MISSIONS, LICENSES, FREE, rate } from './missions.js';
-import { Run, DT, fmtTime } from './sim.js';
-import { SPECS, MAX_TILT } from './craft.js';
+import { Run, DT, BOAT, fmtTime } from './sim.js';
+import { SPECS, MAX_TILT, JUMP_SPEED } from './craft.js';
 import { autopilot } from './auto.js';
 import * as A from './audio.js';
 import { tracks } from './radio.js';
@@ -51,7 +51,6 @@ let run = null, mission = null, props = null, model = null, jump = null;
 let attract = false, paused = false, botOn = false, camMode = 0;
 let acc = 0, ended = 0, lastInp = { roll: 0, pitch: 0, thrust: 0, ease: 0, action: false };
 let pendingIssue = -1, warned = 0, flashT = 0;
-const camPos = new T.Vector3(), camLook = new T.Vector3();
 
 // Only per-run resources are discarded. Texture maps stay shared.
 function release(group) {
@@ -77,6 +76,8 @@ function startRun(m, opts = {}) {
     scene.add(jump);
   }
   acc = 0; ended = 0; warned = 0; paused = false; camMode = attract ? 0 : camMode;
+  pull = 0;
+  remember(); pose();
   placeModel();
   snapCamera();
 }
@@ -142,10 +143,17 @@ addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
 const k = (...codes) => codes.some(c => keys.has(c)) ? 1 : 0;
 
+// A key is all or nothing, and a stick isn't. Ease the keyboard's elevator in so a
+// tap is a nudge and a flare can be judged.
+let pull = 0;
 function readInput() {
   let roll = k('ArrowRight', 'KeyD') - k('ArrowLeft', 'KeyA');
   let pitch = k('ArrowDown', 'KeyS') - k('ArrowUp', 'KeyW');
   let thrust = k('Space', 'KeyE'), ease = k('ShiftLeft', 'ShiftRight', 'KeyQ');
+  if (run.craft.kind === 'glider' || run.craft.kind === 'plane') {
+    const rate = pitch && pitch * pull >= 0 ? 4 : 9;
+    pitch = pull += clamp(pitch - pull, -rate*DT, rate*DT);
+  }
   for (const pad of navigator.getGamepads?.() || []) {
     if (!pad) continue;
     const dz = v => Math.abs(v) < .15 ? 0 : v;
@@ -289,9 +297,9 @@ function renderFree() {
 
 const KEYS = {
   glider: [['← →', 'Bank and turn'], ['↑', 'Nose down: speed up'], ['↓', 'Nose up: slow down, flare to land']],
-  jetpack: [['Space', 'Full burn: climb'], ['Shift', 'Gentle burn: slow sink'], ['← →', 'Turn'], ['↑ ↓', 'Lean forward / back']],
+  jetpack: [['Space', 'Full burn: climb'], ['Shift', 'Gentle burn: slow sink'], ['← →', 'Turn'], ['↑ ↓', 'Lean forward / back · let go to brake']],
   plane: [['Space · Shift', 'Throttle up · down'], ['← →', 'Bank and turn'], ['↑ ↓', 'Nose down · nose up']],
-  skydiver: [['W S · ↑ ↓', 'Tip forward or back'], ['A D · ← →', 'Tip left or right'], ['Release', 'Hold tilt · glide near 35°'], ['Space', 'Open chute · S to flare'], ['Left drag', 'Look around']],
+  skydiver: [['W S · ↑ ↓', 'Tip forward or back'], ['A D · ← →', 'Tip left or right'], ['Release', 'Hold tilt · glide near 35°'], ['Space', 'Open chute · then W dives, S flares'], ['Left drag', 'Look around']],
 };
 function keyList(kind) {
   const list = KEYS[kind].map(([a, b]) => [a, b]);
@@ -441,7 +449,7 @@ function updateHud(dt) {
   const rings = run.rings.length, done = run.rings.filter(r => r.done).length;
   const padsLeft = run.pads.filter(p => !p.done).length;
   let goal = '';
-  if (rings && done < rings) goal = `${run.rings[0].kind === 'balloon' ? 'Balloons' : 'Rings'} ${done}/${rings}`;
+  if (run.ring) goal = `${run.rings[0].kind === 'balloon' ? 'Balloons' : 'Rings'} ${done}/${rings}`;
   else if (padsLeft) goal = `Rooftops ${run.pads.length - padsLeft}/${run.pads.length}`;
   else if (run.target) goal = run.target.kind === 'runway' ? 'Land on the runway' : run.target.kind === 'deck' ? 'Land on the ferry' : 'Land on the target';
   hud.goal.textContent = goal;
@@ -487,7 +495,7 @@ function updateHud(dt) {
     else if ((c.kind === 'glider' || c.kind === 'plane') && c.stall > .4 && !c.onGround) warn = 'Stall';
     else if (c.kind === 'jetpack' && c.fuel <= 0) warn = 'Out of fuel';
     else if (c.kind === 'jetpack' && low) warn = 'Low fuel';
-    else if (mission.lic === 0 && !mission.free && agl < 7 && agl > .5 && (c.kind === 'glider' || (c.kind === 'skydiver' && c.phase === 'canopy')) && lastInp.pitch <= 0) warn = 'Flare ↓';
+    else if (mission.lic === 0 && !mission.free && agl < (c.kind === 'plane' ? 5 : 3.6) && agl > .5 && (c.kind === 'glider' || c.phase === 'canopy' || (c.kind === 'plane' && run.next === run.target)) && lastInp.pitch <= 0) warn = 'Flare ↓';
   }
   if (warn !== hud.warn.textContent) {
     hud.warn.textContent = warn;
@@ -568,6 +576,7 @@ function simulate(dt) {
     while (acc >= DT && (run.state === 'fly' || run.state === 'rollout')) {
       const inp = attract || botOn ? autopilot(run) : readInput();
       lastInp = inp;
+      remember();
       run.step(inp);
       acc -= DT;
     }
@@ -598,13 +607,22 @@ function handleEvents() {
 
 // ── Visuals ────────────────────────────────────────────────────
 let clock = 0;
+// The sim ticks at 60 Hz and the screen rarely does. Draw the craft part way between
+// its last two ticks, or it judders against a smooth camera.
+const was = {}, at = {};
+const POSE = ['x','y','z','vx','vy','vz','yaw','pitch','bank','tiltForward','tiltRight','brake','surge'];
+function remember() { for (const key of POSE) was[key] = run.craft[key] ?? 0; }
+function pose() {
+  const c = run.craft, live = run.state === 'fly' || run.state === 'rollout', k = live ? acc / DT : 1;
+  for (const key of POSE) at[key] = was[key] + ((c[key] ?? 0) - was[key]) * k;
+}
 const tiltAxis = new T.Vector3(), pivotOffset = new T.Vector3();
 function placeModel() {
   const c = run.craft;
-  model.position.set(c.x, c.y, c.z);
+  model.position.set(at.x, at.y, at.z);
   // Positive jetpack pitch accelerates toward local -Z. The upright pilot
   // needs a negative X rotation to lean in that direction.
-  model.rotation.set(c.kind === 'jetpack' ? -c.pitch : c.pitch, c.yaw, -c.bank);
+  model.rotation.set(c.kind === 'jetpack' ? -at.pitch : at.pitch, at.yaw, -at.bank);
   props.trails?.(model);
   const u = model.userData;
   if (u.prop) u.prop.rotation.z += .6 + c.throttle * 1.2;
@@ -619,15 +637,15 @@ function placeModel() {
     const fill = c.phase === 'deploy' ? clamp(c.phaseT / 2, 0, 1) : open ? 1 : 0;
     // In the belly-down pose local +Y points forward. Tip around the
     // jumper's centre, with the low side matching the glide vector.
-    const tilt = Math.hypot(c.tiltForward,c.tiltRight);
+    const tilt = Math.hypot(at.tiltForward,at.tiltRight);
     const lean = tilt*Math.max(0,1-3*fill);
-    tiltAxis.set(-c.tiltForward,c.tiltRight,0).normalize();
+    tiltAxis.set(-at.tiltForward,at.tiltRight,0).normalize();
     u.jumper.quaternion.setFromAxisAngle(tiltAxis,lean);
     const height = 1.06*(1-fill);
     model.position.y += height;
     model.position.sub(pivotOffset.set(0,height,0)
       .applyQuaternion(u.jumper.quaternion).applyQuaternion(model.quaternion));
-    const sweep = (.18 + 1.45*Math.sin(lean)**2)*(1-fill) - .52*fill + .3*c.brake;
+    const sweep = (.18 + 1.45*Math.sin(lean)**2)*(1-fill) - .52*fill + .3*at.brake;
     for (const arm of u.arms) {
       arm.rotation.z = -Math.sign(arm.position.x)*sweep;
     }
@@ -635,7 +653,8 @@ function placeModel() {
       const rise = .1 + .9*Math.sqrt(fill);
       u.canopy.scale.set(.12+.88*fill, rise, .16+.84*fill);
       u.canopy.position.y = 1.42*(1-rise);
-      u.canopy.rotation.x = -c.pitch*.7;
+      // Lines stay taut along the pull; brakes rock the canopy back a little.
+      u.canopy.rotation.x = .16*at.brake - .05;
     }
   }
 }
@@ -643,6 +662,7 @@ function placeModel() {
 function updateVisuals(dt) {
   clock += dt;
   if (!run) return;
+  pose();
   placeModel();
   const c = run.craft;
   // Rings: next one glows, passed ones swell and fade out.
@@ -662,11 +682,12 @@ function updateVisuals(dt) {
     } else if (m.userData.ball) m.position.y = r.y + Math.sin(clock * 1.3 + i) * .6;
   });
   run.pads.forEach((p, i) => { if (p.done) props.pads[i].material.color.set('#7be09a'); });
-  if (props.boat) { props.boat.position.set(run.target.x - 4, 0, run.target.z); }
+  if (props.boat) { const behind = run.state === 'fly' || run.state === 'rollout' ? DT - acc : 0;
+    props.boat.position.set(run.target.x - BOAT.aft - run.target.vx*behind, 0, run.target.z - run.target.vz*behind); }
   for (const th of props.thermals) tickThermal(th, dt);
   if (jump) {
-    jump.position.x += -Math.sin(jump.rotation.y) * 45 * dt;
-    jump.position.z += -Math.cos(jump.rotation.y) * 45 * dt;
+    jump.position.x += -Math.sin(jump.rotation.y) * JUMP_SPEED * dt;
+    jump.position.z += -Math.cos(jump.rotation.y) * JUMP_SPEED * dt;
     jump.position.y += 2 * dt;
     if (run.t > 10) { release(jump); jump = null; }
   }
@@ -686,94 +707,135 @@ function updateVisuals(dt) {
   });
 }
 
-// Chase distance, camera height and look-ahead height, in metres.
-const CAM = { glider: [12, 7.4, 2.3], plane: [16.5, 6.3, 2.4], jetpack: [7.6, 3.6, 1.2], skydiver: [19, 5.5, 3.5] };
-function cameraTarget(out, look) {
-  const c = run.craft;
-  const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw);
-  let [dist, hgt] = CAM[c.kind];
-  const falling = c.kind === 'skydiver' && c.phase === 'freefall';
-  if (falling) { dist = 3.45; hgt = 10.8; }
-  if (camera.aspect < 1 && (c.kind === 'glider' || c.kind === 'plane' || c.phase === 'canopy')) {
-    dist *= Math.max(1,.74/camera.aspect);
-    hgt *= Math.max(1,.68/camera.aspect);
+// The chase camera sits behind the craft along its path, not along its nose, and looks
+// the same way it is moving. So the middle of the screen is where you are going: up in
+// a climb, down in a dive, at the landing spot under a canopy, at the earth in freefall.
+// back and up: metres from a point `mid` above the craft's feet. settle: seconds to
+// swing round to a new direction. lean: how much of the bank the horizon shows.
+const CAM = {
+  glider: { back: 13, up: 2.9, mid: 2, settle: .3, lean: .3 },
+  plane: { back: 17.5, up: 3.6, mid: 1.8, settle: .26, lean: .35 },
+  jetpack: { back: 8, up: 2.6, mid: 1.3, settle: .2, lean: .15 },
+  canopy: { back: 20, up: 0, mid: 4.3, settle: .4, lean: .12 },
+  fall: { back: 11, up: 1.8, mid: .6, settle: .35, lean: 0 },
+};
+const rig = { yaw: 0, down: 0, side: 0, roll: 0, back: 10, up: 3, mid: 1, raise: 0 };
+const wrap = v => Math.atan2(Math.sin(v), Math.cos(v));
+const turnX = new T.Quaternion(), turnY = new T.Quaternion(), X = new T.Vector3(1,0,0), Y = new T.Vector3(0,1,0), Z = new T.Vector3(0,0,1);
+const camPos = new T.Vector3(), camTurn = new T.Quaternion(), ray = new T.Vector3(), from = new T.Vector3(), fromTurn = new T.Quaternion();
+let shot = '', shotT = 1;
+
+// Where the camera wants to look, from the way the craft is really moving over the ground.
+function heading(c) {
+  const sin = Math.sin(at.yaw), cos = Math.cos(at.yaw);
+  const ahead = -at.vx*sin - at.vz*cos, side = at.vx*cos - at.vz*sin, flat = Math.hypot(at.vx, at.vz);
+  if (c.phase === 'freefall' || (c.phase === 'deploy' && c.phaseT < .8)) {
+    // Out of the door the path is level, then it bends over until the earth is straight
+    // ahead. Never quite plumb, so the top of the screen stays the way the jumper faces.
+    const fall = Math.max(4, -at.vy);
+    return { yaw: at.yaw, down: Math.min(1.4, Math.atan2(fall, Math.max(ahead, .1))), side: clamp(Math.atan2(side, fall)*.55, -.45, .45), kind: 'fall' };
   }
-  if (camMode === 1) { dist *= 2.3; hgt *= 2; }
-  if (attract || run.state === 'done' || run.state === 'crash') {
-    // Slow cinematic orbit.
-    const a = clock * .18 + (attract ? 0 : 1.2), d = (attract ? 30 : 20) * (c.kind === 'plane' ? 1.5 : 1);
-    out.set(c.x + Math.sin(a) * d, c.y + d * .35, c.z + Math.cos(a) * d);
-    look.set(c.x, c.y + 1.5, c.z);
-  } else {
-    out.set(c.x - fx * dist, c.y + hgt, c.z - fz * dist);
-    const ahead = falling ? 2.2 : 8;
-    const ly = falling ? -4.2 : CAM[c.kind][2];
-    look.set(c.x + fx * ahead, c.y + ly, c.z + fz * ahead);
+  if (c.kind === 'jetpack') {
+    // The belt goes any way it likes, so face the pilot's way and tip with the climb or drop.
+    return { yaw: at.yaw, down: .14 + clamp(Math.atan2(-at.vy, Math.max(8, flat))*.8, -.5, .85), side: 0, kind: 'jetpack' };
   }
-  const floor = run.groundAt(out.x, out.z)[0] + 1.5;
-  if (out.y < floor) out.y = floor;
+  // With speed over the ground follow the track, drift and all; without it, the nose.
+  const trust = clamp((flat - 3)/5, 0, 1);
+  return {
+    yaw: at.yaw + wrap(Math.atan2(-at.vx, -at.vz) - at.yaw)*trust,
+    down: clamp(Math.atan2(-at.vy, Math.max(flat, 4)), -1, 1.1)*(c.onGround ? .4 : 1), side: 0, kind: c.kind === 'skydiver' ? 'canopy' : c.kind,
+  };
 }
-function snapCamera() { cameraTarget(camPos, camLook); camera.position.copy(camPos); camera.lookAt(camLook); }
-const tmpP = new T.Vector3(), tmpL = new T.Vector3();
-const orbit = new T.Spherical(), pivot = new T.Vector3(), aim = new T.Vector3();
-function lookAround(dt) {
-  if (!canLook()) {
-    if (drag.id !== null || drag.yaw || drag.elevation) stopLook(true);
-    return;
-  }
-  if (drag.id === null) {
-    const decay = Math.exp(-dt * 8);
-    drag.yaw *= decay;
-    drag.elevation *= decay;
-    if (Math.abs(drag.yaw) + Math.abs(drag.elevation) < .001) {
-      drag.yaw = drag.elevation = 0;
-      return;
-    }
-  }
-  // Orbit the pilot after chase smoothing, preserving the normal camera path.
-  // A spherical return keeps the camera outside the canopy even at 180°.
-  const c = run.craft;
-  const open = c.phase === 'deploy' ? clamp(c.phaseT / 2,0,1) : c.phase === 'canopy' ? 1 : 0;
-  pivot.set(c.x, c.y + .6 + 3.5*open, c.z);
-  orbit.setFromVector3(camera.position.sub(pivot));
-  orbit.theta += drag.yaw;
-  orbit.phi = clamp(orbit.phi - drag.elevation, .12, Math.PI - .12);
-  camera.position.setFromSpherical(orbit).add(pivot);
-  const floor = run.groundAt(camera.position.x, camera.position.z)[0] + 1.5;
-  camera.position.y = Math.max(camera.position.y, floor);
-  const blend = Math.min(1, 3 * Math.hypot(drag.yaw, drag.elevation));
-  camera.lookAt(aim.lerpVectors(camLook, pivot, blend));
+
+function followRig(dt, snap) {
+  const c = run.craft, want = heading(c), K = CAM[want.kind];
+  const k = tau => snap ? 1 : 1 - Math.exp(-dt/tau);
+  let { back, up } = K;
+  if (camera.aspect < 1) { const wide = Math.max(1, .74/camera.aspect); back *= wide; up *= wide; }
+  if (camMode === 1) { back *= 2.3; up *= 2; }
+  // Power pushes the craft away from the camera a little; braking brings it back.
+  if (want.kind === 'plane') back += clamp(at.surge*.5, -1.5, 1.5);
+  // Smoothing trails a steady turn, so aim ahead by just as much as it trails.
+  const lead = want.kind === 'fall' ? 0 : (c.yawRate || 0)*K.settle;
+  rig.yaw += wrap(want.yaw - lead - rig.yaw)*k(K.settle);
+  rig.down += (want.down - rig.down)*k(K.settle);
+  rig.side += (want.side - rig.side)*k(.5);
+  rig.roll += ((c.kind === 'skydiver' && want.kind === 'fall' ? 0 : at.bank*K.lean) - rig.roll)*k(.2);
+  rig.back += (back - rig.back)*k(.6); rig.up += (up - rig.up)*k(.6); rig.mid += (K.mid - rig.mid)*k(.6);
+
+  // Free-look swings the camera round the jumper without touching the controls.
+  const free = Math.min(1, 3*Math.hypot(drag.yaw, drag.elevation));
+  const yaw = rig.yaw + drag.yaw, down = clamp(rig.down + drag.elevation, -1.45, 1.45);
+  camTurn.setFromAxisAngle(Y, yaw).multiply(turnX.setFromAxisAngle(X, -down)).multiply(turnY.setFromAxisAngle(Y, -rig.side*(1-free)));
+  camPos.set(at.x, at.y + rig.mid, at.z)
+    .addScaledVector(ray.set(0,0,-1).applyQuaternion(camTurn), -rig.back)
+    .addScaledVector(ray.set(0,1,0).applyQuaternion(camTurn), rig.up);
+  // Keep out of the hillside, and tip down to keep the craft in shot when pushed up by it.
+  const low = Math.max(0, run.groundAt(camPos.x, camPos.z)[0] + 1.5 - camPos.y);
+  rig.raise = Math.max(low, rig.raise + (low - rig.raise)*k(.5));
+  camPos.y += rig.raise;
+  camTurn.multiply(turnX.setFromAxisAngle(X, -Math.atan2(rig.raise, rig.back)*.8));
+  camTurn.multiply(turnY.setFromAxisAngle(Z, -rig.roll));
 }
+
+function orbitShot() {
+  const c = run.craft, a = clock*.18 + (attract ? 0 : 1.2), d = (attract ? 30 : 20)*(c.kind === 'plane' ? 1.5 : 1);
+  const tall = c.kind === 'skydiver' && c.phase !== 'freefall' ? 4 : 1.5;
+  camPos.set(at.x + Math.sin(a)*d, at.y + d*.35, at.z + Math.cos(a)*d);
+  camPos.y = Math.max(camPos.y, run.groundAt(camPos.x, camPos.z)[0] + 1.5);
+  // Camera look-at: a camera looks down its own -Z.
+  const dx = at.x - camPos.x, dy = at.y + tall - camPos.y, dz = at.z - camPos.z;
+  camTurn.setFromAxisAngle(Y, Math.atan2(-dx, -dz)).multiply(turnX.setFromAxisAngle(X, Math.atan2(dy, Math.hypot(dx, dz))));
+}
+
+// Through the pilot's own eyes. The nose points where it points; the world slides past
+// in the direction of travel, so a slow wing looks up and a crosswind looks sideways.
+const EYES = { plane: [0,2.5,-1.2], glider: [0,1.51,-.79], jetpack: [0,1.85,-.1], skydiver: [0,1.75,-.1] };
+function eyeShot(dt) {
+  const c = run.craft;
+  followRig(dt);
+  model.updateMatrixWorld();
+  camPos.set(...EYES[c.kind]).applyMatrix4(model.matrixWorld);
+  if (c.kind === 'plane' || c.kind === 'glider') { camTurn.copy(model.quaternion); return; }
+  if (c.kind === 'skydiver') camPos.set(at.x, at.y + (c.phase === 'freefall' ? .6 : 1.75), at.z);
+  camTurn.setFromAxisAngle(Y, (c.kind === 'jetpack' ? at.yaw : rig.yaw) + drag.yaw)
+    .multiply(turnX.setFromAxisAngle(X, -clamp(rig.down + drag.elevation, -1.45, 1.45)))
+    .multiply(turnY.setFromAxisAngle(Y, -rig.side))
+    .multiply(turnY.setFromAxisAngle(Z, -at.bank*.6));
+}
+
+function snapCamera() { shot = ''; updateCamera(0); }
 function updateCamera(dt) {
   if (!run) return;
-  const c = run.craft;
-  if (camMode === 2 && !attract && (c.kind === 'plane' || c.kind === 'glider') && (run.state === 'fly' || run.state === 'rollout')) {
-    // Pilot's eye.
-    model.updateMatrixWorld();
-    camera.position.copy(new T.Vector3(0, c.kind === 'plane' ? 2.5 : 1.51, c.kind === 'plane' ? -1.2 : -.79).applyMatrix4(model.matrixWorld));
-    camera.quaternion.copy(model.quaternion);
-    model.visible = c.kind === 'glider';
-    sky.position.copy(camera.position);
-    return;
+  if (!canLook() && (drag.id !== null || drag.yaw || drag.elevation)) stopLook(true);
+  if (drag.id === null) {
+    const decay = Math.exp(-dt*8);
+    drag.yaw *= decay; drag.elevation *= decay;
+    if (Math.abs(drag.yaw) + Math.abs(drag.elevation) < .001) drag.yaw = drag.elevation = 0;
   }
-  model.visible = true;
-  cameraTarget(tmpP, tmpL);
-  // Follow the descent itself immediately. Only smooth changes in view angle,
-  // so the camera doesn't get left 10 metres above a fast-moving jumper.
-  if (c.kind === 'skydiver' && !paused && run.state === 'fly' && !attract) {
-    camPos.y += c.vy*dt;
-    camLook.y += c.vy*dt;
-    if (c.phase === 'freefall') {
-      camPos.x += c.vx*dt; camPos.z += c.vz*dt;
-      camLook.x += c.vx*dt; camLook.z += c.vz*dt;
-    }
+  const live = run.state === 'fly' || run.state === 'rollout';
+  const next = attract || !live ? 'orbit' : camMode === 2 ? 'eye' : 'follow';
+  if (next !== shot) {
+    // Glide between shots rather than cutting, except at the start of a flight.
+    from.copy(camera.position).sub(ray.set(at.x, at.y, at.z)); fromTurn.copy(camera.quaternion);
+    shotT = shot && next !== 'eye' && shot !== 'eye' ? 0 : 1;
+    if (!shot) followRig(0, true);
+    shot = next;
   }
-  const k = 1 - Math.exp(-dt * (c.kind === 'plane' ? 4 : 5));
-  camPos.lerp(tmpP, k); camLook.lerp(tmpL, 1 - Math.exp(-dt * 9));
-  if (camPos.distanceTo(tmpP) > 400) { camPos.copy(tmpP); camLook.copy(tmpL); }
-  camera.position.copy(camPos);
-  camera.lookAt(camLook);
-  lookAround(dt);
+  if (shot === 'orbit') orbitShot(); else if (shot === 'eye') eyeShot(dt); else followRig(dt);
+  const eye = shot === 'eye', kind = run.craft.kind;
+  model.visible = !eye || kind === 'glider';
+  if (shotT < 1) {
+    shotT = Math.min(1, shotT + dt/1.4);
+    const k = shotT*shotT*(3 - 2*shotT);
+    camera.position.copy(from).add(ray.set(at.x, at.y, at.z)).lerp(camPos, k);
+    camera.quaternion.slerpQuaternions(fromTurn, camTurn, k);
+    const floor = run.groundAt(camera.position.x, camera.position.z)[0] + 1.5;
+    camera.position.y = Math.max(camera.position.y, floor);
+  } else {
+    camera.position.copy(camPos);
+    camera.quaternion.copy(camTurn);
+  }
   sky.position.copy(camera.position);
 }
 
@@ -814,7 +876,9 @@ window.__fr = {
   start(id) { openBrief(MISSIONS.find(m => m.id === id)); },
   fly, free: startFree, retry, board: () => go('board'),
   set bot(v) { botOn = v; }, get bot() { return botOn; },
-  step(n = 60) { for (let i = 0; i < n; i++) simulate(DT); updateVisuals(DT); updateCamera(DT); if (mode === 'fly' || mode === 'free') updateHud(DT); renderer.render(scene, camera); },
+  tick(n = 1) { for (let i = 0; i < n; i++) { simulate(DT); updateVisuals(DT); updateCamera(DT); } },
+  step(n = 60) { for (let i = 0; i < n; i++) { simulate(DT); updateVisuals(DT); updateCamera(DT); } if (mode === 'fly' || mode === 'free') updateHud(DT); renderer.render(scene, camera); },
   cam(m) { camMode = m; },
+  get view() { return { rig, at, camera }; },
   unlockAll() { for (const m of MISSIONS) save.best[m.id] = Math.max(save.best[m.id] ?? 0, 60); persist(); renderBoard(); },
 };

@@ -75,6 +75,8 @@ export const LIGHTHOUSE = { x: -2060, z: -760, r: 9, top: 0 };
 const flats = [];
 function addFlat(f) { f.h = f.h ?? raw(f.x, f.z); flats.push(f); return f; }
 RUNWAY.h = addFlat({ x: RUNWAY.x, z: RUNWAY.z, w: RUNWAY.len + 160, l: 150, m: 120, h: 14 }).h;
+// Graded ground under the last of the glide slope, west of the threshold.
+addFlat({ x: RUNWAY.x - 740, z: RUNWAY.z, w: 440, l: 110, m: 150, h: 13 });
 TOWN.h = addFlat({ x: TOWN.x, z: TOWN.z, w: TOWN.w, l: TOWN.l, m: 90, h: 7 }).h;
 addFlat({ x: LIGHTHOUSE.x, z: LIGHTHOUSE.z, r: 34, m: 30 });
 LIGHTHOUSE.top = raw(LIGHTHOUSE.x, LIGHTHOUSE.z) + 34;

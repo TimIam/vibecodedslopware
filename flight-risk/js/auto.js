@@ -5,7 +5,12 @@ import { RUNWAY } from './terrain.js';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const bearing = (c, x, z) => Math.atan2(-(x - c.x), -(z - c.z));
-const steer = (c, x, z, k = 2) => clamp(-wrap(bearing(c, x, z) - c.yaw) * k, -1, 1);
+// Roll toward a heading, and start rolling out before getting there.
+const LEAD = { glider: .7, plane: .5, skydiver: .5, jetpack: .25 };
+const turnTo = (c, yaw, k) => clamp((-wrap(yaw - c.yaw) - c.yawRate * LEAD[c.kind]) * k, -1, 1);
+const steer = (c, x, z, k = 2) => turnTo(c, bearing(c, x, z), k);
+// Swing the nose to put the path on a slope; the path trails the nose, so lead that too.
+const slope = (c, want, k) => clamp((want - c.gamma - c.pitchRate * .5) * k, -1, 1);
 const none = () => ({ roll: 0, pitch: 0, thrust: 0, ease: 0, action: false });
 
 export function autopilot(run) {
@@ -19,7 +24,7 @@ function agl(run, c) { return c.y - run.groundAt(c.x, c.z)[0]; }
 // ── Hang glider ─────────────────────────────────────────────
 function glider(run, c) {
   const inp = none(), n = run.next;
-  const ring = run.rings.find(r => !r.done);
+  const ring = run.ring;
   const h = agl(run, c);
   const tx = n.x, tz = n.z, ty = ring ? ring.y : run.target.y;
   const dist = Math.hypot(tx - c.x, tz - c.z);
@@ -39,17 +44,24 @@ function glider(run, c) {
   let gDes = Math.atan2(ty - c.y, dist);
   if (!ring) {
     // Final approach: lose surplus height in circles away from the target, then glide in and flare.
-    const surplus = (c.y - ty) - dist * .14;
-    if (surplus > 12 && dist < 260 && run.lift(c.x, c.y, c.z) < .3) { inp.roll = .9; inp.pitch = clamp((-.1 - c.gamma) * 3, -1, 1); return inp; }
-    if (h < 2.6) { inp.pitch = clamp((-.05 - c.gamma) * 5, -1, 1); inp.roll = steer(c, tx, tz, 1); return inp; }
-    gDes = Math.atan2(ty - c.y + 1, Math.max(1, dist - 18));
+    if (h < 2.2) { inp.pitch = slope(c, (dist > 8 ? -.05 : -.12), 5); inp.roll = steer(c, tx, tz, 1); return inp; }
+    // Trimmed, it glides about 1 in 8.5 and then skims a while. If that reaches too
+    // far, fly a longer way there: circles when very high, S-turns when a little high.
+    const reach = (c.y - ty - 1.5) * 8.3 + 24, calm = !n.tight && run.lift(c.x, c.y, c.z) < .3;
+    if (calm && reach > dist + 190) { inp.roll = .9; return inp; }
+    weave(c, n, calm ? reach : 0, dist, ap, inp, 1.8);
+    if (reach < dist - 15) inp.pitch = 0;
+    else if (dist < (n.tight ? 140 : 60) && reach > dist + 12) inp.pitch = clamp((-.2 - c.gamma) * 3, -1, 0);
+    return inp;
   } else if (gDes < -.32 && dist > 120 && run.lift(c.x, c.y, c.z) < .3) {
-    inp.roll = .9; inp.pitch = clamp((-.1 - c.gamma) * 3, -1, 1); return inp;
+    inp.roll = .9; return inp;
   }
-  inp.roll = steer(c, tx, tz, 1.8);
+  // Aim through the hoop, not at its middle, so the last few metres stay straight.
+  const past = ring && dist < 25 ? 25 : 0;
+  inp.roll = steer(c, tx - Math.sin(ring?.yaw || 0) * past, tz - Math.cos(ring?.yaw || 0) * past, 1.8);
   if (h < 12 && ring) gDes = Math.max(gDes, 0);
-  inp.pitch = clamp((clamp(gDes, ring ? -.38 : -.2, .05) - c.gamma) * 3.5, -1, 1);
-  if (c.v < 9.4 && inp.pitch > 0) inp.pitch = -.3;
+  inp.pitch = slope(c, clamp(gDes, ring ? -.38 : -.2, .05), 3.5);
+  if (c.v < 9.6 && inp.pitch > 0) inp.pitch = 0;
   return inp;
 }
 
@@ -59,13 +71,13 @@ function orbit(c, th, R, inp, gamma) {
   const k = Math.max(-1, Math.min(1, (d - R) / R)) * 1.2;
   const ux = -dz / d - dx / d * k, uz = dx / d - dz / d * k;
   inp.roll = steer(c, c.x + ux * 30, c.z + uz * 30, 2.2);
-  inp.pitch = clamp((gamma - c.gamma) * 3, -1, 1);
+  inp.pitch = slope(c, gamma, 3);
   return inp;
 }
 
 // ── Light plane ─────────────────────────────────────────────
 function plane(run, c) {
-  const inp = none(), ring = run.rings.find(r => !r.done);
+  const inp = none(), ring = run.ring;
   if (c.onGround) return inp;
   let tx, tz, ty, vWant = 36;
   if (ring) {
@@ -89,10 +101,10 @@ function plane(run, c) {
       vWant = 29;
       const h = agl(run, c);
       const carrot = Math.max(along - 350, -300);
-      inp.roll = clamp(-wrap(bearing(c, aim + s * carrot, RUNWAY.z) - c.yaw) * 3 - c.bank * .4, -1, 1);
-      const slopeY = RUNWAY.h + Math.max(0, along) * .087;
+      inp.roll = steer(c, aim + s * carrot, RUNWAY.z, 2.5);
+      const slopeY = RUNWAY.h + Math.max(0, along - 100) * .087;
       const gDes = h < 6 ? -.03 : clamp(-.087 + (slopeY - c.y) * .01, -.2, .05);
-      inp.pitch = clamp((gDes - c.gamma) * 4, -1, 1);
+      inp.pitch = slope(c, gDes, 4);
       if (h < 6 || c.v > vWant + 2) inp.ease = 1; else if (c.v < vWant - 1) inp.thrust = 1;
       return inp;
     }
@@ -102,7 +114,7 @@ function plane(run, c) {
   const h = agl(run, c);
   let gDes = clamp(Math.atan2(ty - c.y, d), -.3, .25);
   if (h < 25) gDes = Math.max(gDes, .12);
-  inp.pitch = clamp((gDes - c.gamma) * 3, -1, 1);
+  inp.pitch = slope(c, gDes, 3);
   if (c.v < vWant - 2) inp.thrust = 1; else if (c.v > vWant + 3) inp.ease = 1;
   return inp;
 }
@@ -110,7 +122,7 @@ function plane(run, c) {
 // ── Rocket belt ─────────────────────────────────────────────
 function jet(run, c) {
   const inp = none();
-  const ring = run.rings.find(r => !r.done), pad = run.pads.find(p => !p.done);
+  const ring = run.ring, pad = run.pads.find(p => !p.done);
   const goal = ring || pad || run.target;
   const landing = !ring;
   const dx = goal.x - c.x, dz = goal.z - c.z, dist = Math.hypot(dx, dz);
@@ -137,20 +149,26 @@ function jet(run, c) {
 
 // ── Skydive ─────────────────────────────────────────────────
 function sky(run, c) {
-  const inp = none(), ring = run.rings.find(r => !r.done), t = run.target;
+  const inp = none(), ring = run.ring, t = run.target;
   const h = agl(run, c);
   if (c.phase === 'freefall') {
     const open = !ring ? h < 520 : h < 260;
     if (open) { inp.action = true; return inp; }
-    const g = ring || t;
-    const time = Math.max(.6,(ring ? c.y-ring.y : h-500)/Math.max(10,-c.vy));
-    // Aim for the velocity needed along each axis, correcting for drift.
+    let g = ring || t;
+    const until = y => Math.max(2,(c.y - y)/(.5*(54 - c.vy)));
+    // Nearly through this hoop and on line for it: start moving toward the next one.
+    const eta = ring ? (c.y - ring.y)/Math.max(10,-c.vy) : 0;
+    const after = ring && run.rings[run.rings.indexOf(ring) + 1];
+    if (ring && eta < 1.8 && Math.hypot(c.x + c.vx*eta - ring.x, c.z + c.vz*eta - ring.z) < ring.r*.55) g = after || t;
+    const time = until(g === t ? t.y + 430 : g.y);
+    // Speed builds toward what a tilt gives over a few seconds. Solve for the tilt
+    // whose drift, with the speed already carried, covers the distance in time.
     const sin = Math.sin(c.yaw), cos = Math.cos(c.yaw);
     const control = (dx,dz,tilt) => {
-      const need = ((g.x-c.x)*dx + (g.z-c.z)*dz)/time;
       const wind = run.wind[0]*dx + run.wind[1]*dz;
-      const speed = c.vx*dx + c.vz*dz;
-      const target = clamp((need-wind)/125 + (need-speed)*.034,-.55,.55);
+      const need = (g.x-c.x)*dx + (g.z-c.z)*dz - wind*time, speed = c.vx*dx + c.vz*dz - wind;
+      const carry = 3.2*(1 - Math.exp(-time/3.2));
+      const target = clamp((need - speed*carry)/(time - carry)/115,-.55,.55);
       return clamp((target-tilt)*5,-1,1);
     };
     inp.pitch = -control(-sin,-cos,c.tiltForward);
@@ -158,21 +176,50 @@ function sky(run, c) {
     return inp;
   }
   if (c.phase === 'deploy') return inp;
-  // Canopy: circle the target (where it will be) until the height left matches the way in.
-  const hT = c.y - t.y;
-  const lead = t.kind === 'deck' ? Math.min(hT / 4.6, 40) : 0;
-  const tx = t.x + (t.vx || 0) * lead, tz = t.z + (t.vz || 0) * lead;
-  const [wx, wz] = run.wind;
-  const dist = Math.hypot(tx - c.x, tz - c.z);
-  if (h < 3.6) { inp.pitch = 1; return inp; }
-  const reach = hT * 10 / 4.6;
+  // Canopy: work in the moving air. By touchdown the wind will have carried us, and
+  // the ferry itself, this far, so aim for where the target will be in that frame.
+  const hT = c.y - t.y, left = hT / 4.05, [wx, wz] = run.wind;
+  const goal = { x: t.x + ((t.vx || 0) - wx) * left, z: t.z + ((t.vz || 0) - wz) * left };
+  const dist = Math.hypot(goal.x - c.x, goal.z - c.z), need = heightHome(c, goal);
+  // Flare for the roof or the deck coming up, not for whatever is still underneath.
+  if (h < 2.1 || (hT < 2.1 && hT > -1 && dist < 14)) { inp.pitch = 1; return inp; }
   const ap = run.ap || (run.ap = {});
-  if (!ap.final && reach > dist + 25) { orbit(c, { x: tx, z: tz }, 55, inp, 0); inp.pitch = 0; return inp; }
-  ap.final = true;
-  // Crab: aim upwind of the target by the drift still to come.
-  const tl = Math.min(hT / 4.6, dist / 9);
-  inp.roll = steer(c, tx - wx * tl, tz - wz * tl, 1.6);
-  if (reach < dist * .9) inp.pitch = -.7;
-  else if (reach > dist * 1.25 && dist > 8) inp.pitch = .5;
+  // Hold over a point short of the target, on the side we first came from, and leave
+  // it when the glide just reaches, allowing for height the turn in will cost.
+  if (!ap.final) {
+    // The ferry is long and thin, so come up it from astern.
+    const from = ap.from ??= t.kind === 'deck' ? -Math.PI/2 * Math.sign(t.vx) : Math.atan2(c.x - goal.x, c.z - goal.z);
+    if (hT < need + 11) ap.final = true;
+    else { orbit(c, { x: goal.x + Math.sin(from)*75, z: goal.z + Math.cos(from)*75 }, 28, inp, 0); inp.pitch = 0; return inp; }
+  }
+  // Come in a little high and pull down the front risers to steepen onto the spot.
+  // Too high for that, take a longer way.
+  const spare = hT - need, facing = Math.abs(wrap(bearing(c, goal.x, goal.z) - c.yaw)) < .5;
+  weave(c, goal, spare > dist*.2 + 4 ? dist * (hT - dist*.12) / Math.max(need, 1) : 0, dist, ap, inp, 1.6);
+  if (facing && spare > 1 && h > 4) inp.pitch = -clamp(spare / 5, 0, 1);
   return inp;
+}
+
+// Height a canopy needs to turn toward a point and glide straight to it. Turns are
+// dear: banked over it sinks faster and covers no ground toward the target.
+function heightHome(c, goal) {
+  const RATE = .62, RADIUS = 17, f = [-Math.sin(c.yaw), -Math.cos(c.yaw)], side = [Math.cos(c.yaw), -Math.sin(c.yaw)];
+  let x = c.x, z = c.z, turn = 0;
+  for (let i = 0; i < 3; i++) {
+    const want = -wrap(Math.atan2(-(goal.x - x), -(goal.z - z)) - c.yaw);
+    turn = Math.abs(want);
+    const ahead = RADIUS * Math.sin(turn), over = Math.sign(want) * RADIUS * (1 - Math.cos(turn));
+    x = c.x + f[0] * ahead + side[0] * over; z = c.z + f[1] * ahead + side[1] * over;
+  }
+  return 5.2 * turn / RATE + Math.max(0, Math.hypot(goal.x - x, goal.z - z) - 4) / 2.55;
+}
+
+// Reach a point exactly with a craft that can only glide: if the glide would carry
+// past it, fly a longer way there in S-turns.
+function weave(c, goal, reach, dist, ap, inp, k) {
+  const here = Math.atan2(-(c.x - goal.x), -(c.z - goal.z));
+  const swing = dist > 12 ? Math.acos(clamp(dist / Math.max(reach, 1), .45, 1)) : 0;
+  const off = wrap(here - (ap.line ??= here));
+  if (Math.abs(off) > .12 + 8 / dist) ap.side = Math.sign(off);
+  inp.roll = clamp(turnTo(c, bearing(c, goal.x, goal.z) + (ap.side || 1) * swing, k), -.8, .8);
 }
