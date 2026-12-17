@@ -54,23 +54,23 @@ window.SLOPWARE = {
   },
   "flight-risk": {
    "visits": 0,
-   "prompts": 2,
-   "tokens": 597925,
+   "prompts": 4,
+   "tokens": 1328175,
    "sharedWith": null,
    "versions": [
     {
      "n": 1,
      "date": "2026-12-16T20:59:58-07:00",
      "note": "a budget flight academy",
-     "prompts": 2,
-     "tokens": 597925
+     "prompts": 1,
+     "tokens": 479908
     },
     {
      "n": 2,
      "date": "2026-12-17T09:16:55-07:00",
      "note": "new aircraft, painted skies, island scenery and flight instruments",
-     "prompts": 0,
-     "tokens": 0
+     "prompts": 1,
+     "tokens": 118017
     },
     {
      "n": 3,
@@ -92,6 +92,13 @@ window.SLOPWARE = {
      "note": "hold four-way freefall tilt and glide with the wind",
      "prompts": 0,
      "tokens": 0
+    },
+    {
+     "n": 6,
+     "date": "2026-12-17T14:57:00-07:00",
+     "note": "angle-of-attack flight physics and a camera that follows the path",
+     "prompts": 2,
+     "tokens": 730250
     }
    ]
   },
@@ -2756,8 +2763,8 @@ window.SLOPWARE = {
   },
   "the-endgame-is-3d": {
    "visits": 0,
-   "prompts": 31,
-   "tokens": 47131576,
+   "prompts": 32,
+   "tokens": 47919323,
    "sharedWith": null,
    "versions": [
     {
@@ -2862,8 +2869,8 @@ window.SLOPWARE = {
      "n": 15,
      "date": "2026-12-17T07:12:39-07:00",
      "note": "Homecoming, with an illustrated ending for every look",
-     "prompts": 1,
-     "tokens": 912483
+     "prompts": 2,
+     "tokens": 1700230
     }
    ]
   },
