@@ -21,7 +21,7 @@ export class Run {
     if (this.target?.kind === 'runway') Object.assign(this.target, { x: RUNWAY.x, z: RUNWAY.z, y: RUNWAY.h });
     if (this.target?.kind === 'deck') this.target.y = this.target.deck;
     const s = m.start, gy = this.groundAt(s.x, s.z)[0];
-    this.craft = makeCraft(m.craft, { ...s, y: s.y ?? gy + (s.agl || 0) });
+    this.craft = makeCraft(m.craft, { ...s, y: s.y ?? gy + (s.agl || 0) }, this.wind);
     this.contacting = this.craft.y <= gy + .01;
     let px = s.x, pz = s.z;
     this.rings = (m.rings || []).map(r => {

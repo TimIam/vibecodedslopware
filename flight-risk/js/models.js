@@ -101,6 +101,7 @@ function pilot(g,kind) {
   oval(p,cream,0,1.8,0,.33,.35,.33);
   oval(p,red,0,1.82,0,.072,.35,.34);
   oval(p,ink,0,1.81,-.123,.336,.218,.273);
+  if(jump) p.userData.arms = [];
   if(jump) oval(p,'#ff641d',0,1.16,.21,.32,.4,.21);
   if(glide) {p.rotation.x=-1.38; p.position.set(0,1.15,1.12)}
   for(const s of [-1,1]) {
@@ -109,9 +110,15 @@ function pilot(g,kind) {
     oval(p,ink,boot.x,.14,0,.139,.14,.225);
     const elbow=V(s*(jump ? .65 : .47),jump?1.45:1.12,glide?-.24:0);
     const glove=glide?V(s*.63,1.52,-.37):jump?V(s*.85,1.84,-.23):V(s*.5,1.24,-.39);
-    rod(p,suit,.128,V(.23*s,1.4,0),elbow);
-    rod(p,suit,.109,elbow,glove);
-    oval(p,ink,...glove.toArray(),.135,.13,.135);
+    const shoulder = V(.23*s,1.4,0);
+    const arm = new T.Group();
+    arm.position.copy(shoulder);
+    p.add(arm);
+    if (jump) p.userData.arms.push(arm);
+    elbow.sub(shoulder); glove.sub(shoulder);
+    rod(arm,suit,.128,V(0,0,0),elbow);
+    rod(arm,suit,.109,elbow,glove);
+    oval(arm,ink,...glove.toArray(),.135,.13,.135);
     rod(p,gold,.04,V(s*.2,.87,.195),V(s*.19,1.5,.14));
   }
   return p;
@@ -178,7 +185,8 @@ export function makeCraftModel(kind) {
   root.add(g);
   if(kind==='plane') gull(g,root.userData);
   else {
-    pilot(g,kind);
+    const person = pilot(g,kind);
+    if (kind === 'skydiver') root.userData.arms = person.userData.arms;
     if(kind==='glider') delta(g);
     else if(kind==='jetpack') rockets(g,root.userData);
     else parachute(root);

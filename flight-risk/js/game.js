@@ -60,6 +60,7 @@ function release(group) {
 }
 
 function clearRun() {
+  stopLook(true);
   for (const group of [props?.group,model,jump]) if (group) release(group);
   props = model = jump = null;
 }
@@ -81,6 +82,41 @@ function startRun(m, opts = {}) {
 }
 
 // ── Input ──────────────────────────────────────────────────────
+// Parachute free-look is a camera offset, never a steering input.
+const drag = { id:null, x:0, y:0, yaw:0, elevation:0 };
+function canLook() {
+  return !paused && !attract && (mode === 'fly' || mode === 'free') &&
+    run?.state === 'fly' && run.craft.kind === 'skydiver';
+}
+function stopLook(reset = false) {
+  const id = drag.id;
+  drag.id = null;
+  if (id !== null && canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+  canvas.style.cursor = '';
+  // Return by the shorter arc even if the player has turned all the way around.
+  drag.yaw = Math.atan2(Math.sin(drag.yaw), Math.cos(drag.yaw));
+  if (reset) drag.yaw = drag.elevation = 0;
+}
+canvas.addEventListener('pointerdown', e => {
+  if (e.pointerType !== 'mouse' || e.button !== 0 || !canLook()) return;
+  canvas.setPointerCapture(e.pointerId);
+  drag.id = e.pointerId;
+  drag.x = e.clientX; drag.y = e.clientY;
+  canvas.style.cursor = 'grabbing';
+});
+canvas.addEventListener('pointermove', e => {
+  if (drag.id !== e.pointerId) return;
+  if (!(e.buttons & 1)) return stopLook();
+  const speed = Math.PI / Math.min(520, canvas.clientWidth * .46);
+  drag.yaw -= (e.clientX - drag.x) * speed;
+  drag.elevation = clamp(drag.elevation + (e.clientY - drag.y) * speed, -2.5, 1.6);
+  drag.x = e.clientX; drag.y = e.clientY;
+});
+for (const event of ['pointerup','pointercancel','lostpointercapture']) {
+  canvas.addEventListener(event, e => { if (drag.id === e.pointerId) stopLook(); });
+}
+addEventListener('blur', () => stopLook());
+
 const keys = new Set();
 const touch = { x: 0, y: 0, burn: false, ease: false };
 let actionLatch = false;
@@ -179,6 +215,7 @@ const SCREENS = ['title', 'board', 'brief', 'result', 'issued', 'free', 'help', 
 function show(name) {
   for (const s of SCREENS) $('#' + s).hidden = s !== name;
   const flying = name === null;
+  if (!flying) stopLook(true);
   $('#hud').hidden = !flying;
   $('#touch').hidden = !(flying && coarse);
   if (flying && coarse) {
@@ -254,7 +291,7 @@ const KEYS = {
   glider: [['← →', 'Bank and turn'], ['↑', 'Nose down: speed up'], ['↓', 'Nose up: slow down, flare to land']],
   jetpack: [['Space', 'Full burn: climb'], ['Shift', 'Gentle burn: slow sink'], ['← →', 'Turn'], ['↑ ↓', 'Lean forward / back']],
   plane: [['Space · Shift', 'Throttle up · down'], ['← →', 'Bank and turn'], ['↑ ↓', 'Nose down · nose up']],
-  skydiver: [['↑', 'Track forward'], ['↓', 'Slow your fall · brakes under canopy'], ['← →', 'Turn'], ['Space', 'Open the chute']],
+  skydiver: [['W · ↑', 'Lean forward and track'], ['S · ↓', 'Brake or flare'], ['A D · ← →', 'Bank and turn'], ['Space', 'Open the chute'], ['Left drag', 'Look around']],
 };
 function keyList(kind) {
   const list = KEYS[kind].map(([a, b]) => [a, b]);
@@ -562,7 +599,19 @@ function placeModel() {
   if (u.canopy) {
     const open = c.phase !== 'freefall';
     u.canopy.visible = open;
-    if (open) { const s = c.phase === 'deploy' ? clamp(c.phaseT / 1.6, .15, 1) : 1; u.canopy.scale.set(s, s, s); }
+    const fill = c.phase === 'deploy' ? clamp(c.phaseT / 2, 0, 1) : open ? 1 : 0;
+    const tracking = open ? 0 : clamp((-1.46-c.pitch)/.48,-1,1);
+    for (const arm of u.arms) {
+      // Sweep the arms aft in a dive and reach up for the risers on opening.
+      const sweep = open ? -.52*fill+.3*c.brake : tracking > 0 ? 1.63*tracking : -.6*tracking;
+      arm.rotation.z = -Math.sign(arm.position.x)*sweep;
+    }
+    if (open) {
+      const rise = .1 + .9*Math.sqrt(fill);
+      u.canopy.scale.set(.12+.88*fill, rise, .16+.84*fill);
+      u.canopy.position.y = 1.42*(1-rise);
+      u.canopy.rotation.x = -c.pitch*.7;
+    }
   }
 }
 
@@ -618,7 +667,8 @@ function cameraTarget(out, look) {
   const c = run.craft;
   const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw);
   let [dist, hgt] = CAM[c.kind];
-  if (c.kind === 'skydiver' && c.phase === 'freefall') { dist = 8; hgt = 7; }
+  const falling = c.kind === 'skydiver' && c.phase === 'freefall';
+  if (falling) { dist = 3.45; hgt = 10.8; }
   if (camera.aspect < 1 && (c.kind === 'glider' || c.kind === 'plane' || c.phase === 'canopy')) {
     dist *= Math.max(1,.74/camera.aspect);
     hgt *= Math.max(1,.68/camera.aspect);
@@ -631,15 +681,44 @@ function cameraTarget(out, look) {
     look.set(c.x, c.y + 1.5, c.z);
   } else {
     out.set(c.x - fx * dist, c.y + hgt, c.z - fz * dist);
-    let ly = CAM[c.kind][2];
-    if (c.kind === 'skydiver' && c.phase === 'freefall') ly = -6;
-    look.set(c.x + fx * 8, c.y + ly, c.z + fz * 8);
+    const ahead = falling ? 2.2 : 8;
+    const ly = falling ? -4.2 : CAM[c.kind][2];
+    look.set(c.x + fx * ahead, c.y + ly, c.z + fz * ahead);
   }
   const floor = run.groundAt(out.x, out.z)[0] + 1.5;
   if (out.y < floor) out.y = floor;
 }
 function snapCamera() { cameraTarget(camPos, camLook); camera.position.copy(camPos); camera.lookAt(camLook); }
 const tmpP = new T.Vector3(), tmpL = new T.Vector3();
+const orbit = new T.Spherical(), pivot = new T.Vector3(), aim = new T.Vector3();
+function lookAround(dt) {
+  if (!canLook()) {
+    if (drag.id !== null || drag.yaw || drag.elevation) stopLook(true);
+    return;
+  }
+  if (drag.id === null) {
+    const decay = Math.exp(-dt * 8);
+    drag.yaw *= decay;
+    drag.elevation *= decay;
+    if (Math.abs(drag.yaw) + Math.abs(drag.elevation) < .001) {
+      drag.yaw = drag.elevation = 0;
+      return;
+    }
+  }
+  // Orbit the pilot after chase smoothing, preserving the normal camera path.
+  // A spherical return keeps the camera outside the canopy even at 180°.
+  const c = run.craft;
+  const open = c.phase === 'deploy' ? clamp(c.phaseT / 2,0,1) : c.phase === 'canopy' ? 1 : 0;
+  pivot.set(c.x, c.y + .6 + 3.5*open, c.z);
+  orbit.setFromVector3(camera.position.sub(pivot));
+  orbit.theta += drag.yaw;
+  orbit.phi = clamp(orbit.phi - drag.elevation, .12, Math.PI - .12);
+  camera.position.setFromSpherical(orbit).add(pivot);
+  const floor = run.groundAt(camera.position.x, camera.position.z)[0] + 1.5;
+  camera.position.y = Math.max(camera.position.y, floor);
+  const blend = Math.min(1, 3 * Math.hypot(drag.yaw, drag.elevation));
+  camera.lookAt(aim.lerpVectors(camLook, pivot, blend));
+}
 function updateCamera(dt) {
   if (!run) return;
   const c = run.craft;
@@ -654,11 +733,22 @@ function updateCamera(dt) {
   }
   model.visible = true;
   cameraTarget(tmpP, tmpL);
+  // Follow the descent itself immediately. Only smooth changes in view angle,
+  // so the camera doesn't get left 10 metres above a fast-moving jumper.
+  if (c.kind === 'skydiver' && !paused && run.state === 'fly' && !attract) {
+    camPos.y += c.vy*dt;
+    camLook.y += c.vy*dt;
+    if (c.phase === 'freefall') {
+      camPos.x += c.vx*dt; camPos.z += c.vz*dt;
+      camLook.x += c.vx*dt; camLook.z += c.vz*dt;
+    }
+  }
   const k = 1 - Math.exp(-dt * (c.kind === 'plane' ? 4 : 5));
   camPos.lerp(tmpP, k); camLook.lerp(tmpL, 1 - Math.exp(-dt * 9));
   if (camPos.distanceTo(tmpP) > 400) { camPos.copy(tmpP); camLook.copy(tmpL); }
   camera.position.copy(camPos);
   camera.lookAt(camLook);
+  lookAround(dt);
   sky.position.copy(camera.position);
 }
 
