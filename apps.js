@@ -71,6 +71,13 @@ window.SLOPWARE = {
      "note": "new aircraft, painted skies, island scenery and flight instruments",
      "prompts": 0,
      "tokens": 0
+    },
+    {
+     "n": 3,
+     "date": "2026-12-17T09:24:20-07:00",
+     "note": "Gull FM with three lo-fi tracks for Free Flight and corrected rocket belt lean",
+     "prompts": 0,
+     "tokens": 0
     }
    ]
   },
