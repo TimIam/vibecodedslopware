@@ -186,7 +186,10 @@ export function makeCraftModel(kind) {
   if(kind==='plane') gull(g,root.userData);
   else {
     const person = pilot(g,kind);
-    if (kind === 'skydiver') root.userData.arms = person.userData.arms;
+    if (kind === 'skydiver') {
+      root.userData.arms = person.userData.arms;
+      root.userData.jumper = g;
+    }
     if(kind==='glider') delta(g);
     else if(kind==='jetpack') rockets(g,root.userData);
     else parachute(root);

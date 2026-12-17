@@ -143,11 +143,18 @@ function sky(run, c) {
     const open = !ring ? h < 520 : h < 260;
     if (open) { inp.action = true; return inp; }
     const g = ring || t;
-    const dist = Math.hypot(g.x - c.x, g.z - c.z);
-    const time = ring ? Math.max(.5, (c.y - ring.y) / Math.max(10, -c.vy)) : Math.max(1, (h - 500) / Math.max(10, -c.vy));
-    const need = dist / time;
-    inp.roll = steer(c, g.x, g.z, 2);
-    inp.pitch = need > 6 ? -clamp((need - 6) / 26, 0, 1) : .6;
+    const time = Math.max(.6,(ring ? c.y-ring.y : h-500)/Math.max(10,-c.vy));
+    // Aim for the velocity needed along each axis, correcting for drift.
+    const sin = Math.sin(c.yaw), cos = Math.cos(c.yaw);
+    const control = (dx,dz,tilt) => {
+      const need = ((g.x-c.x)*dx + (g.z-c.z)*dz)/time;
+      const wind = run.wind[0]*dx + run.wind[1]*dz;
+      const speed = c.vx*dx + c.vz*dz;
+      const target = clamp((need-wind)/125 + (need-speed)*.034,-.55,.55);
+      return clamp((target-tilt)*5,-1,1);
+    };
+    inp.pitch = -control(-sin,-cos,c.tiltForward);
+    inp.roll = control(cos,-sin,c.tiltRight);
     return inp;
   }
   if (c.phase === 'deploy') return inp;

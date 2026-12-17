@@ -219,6 +219,10 @@ blockquote::before{content:"Marv: ";font-style:normal;font-weight:700}
 .gauge b{font-size:34px;line-height:1.08;font-variant-numeric:tabular-nums}
 .gauge i{font:normal 12px Barlow;opacity:.6}
 .gauge.bar{min-width:130px}
+#tilt{align-items:center;border:0}
+#tilt svg{width:50px}
+#degrees{letter-spacing:0;color:#fff}
+@media(max-width:700px),(max-height:520px){#tilt svg{width:36px}#tilt small{letter-spacing:0}}
 .meter{height:16px;margin-top:14px;mask:repeating-linear-gradient(90deg,black 0 8%,transparent 8% 10%);background:rgba(255,255,255,.18);border-radius:6px;overflow:hidden}
 #gBar{height:100%;width:50%;background:var(--sun);transition:width .1s}
 #gBar.low{background:#ff4b3a}

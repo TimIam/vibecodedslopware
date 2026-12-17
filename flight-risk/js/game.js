@@ -3,7 +3,7 @@ import { wingTrails } from './trails.js';
 import { makeCraftModel, makeJumpPlane } from './models.js';
 import { MISSIONS, LICENSES, FREE, rate } from './missions.js';
 import { Run, DT, fmtTime } from './sim.js';
-import { SPECS } from './craft.js';
+import { SPECS, MAX_TILT } from './craft.js';
 import { autopilot } from './auto.js';
 import * as A from './audio.js';
 import { tracks } from './radio.js';
@@ -291,7 +291,7 @@ const KEYS = {
   glider: [['← →', 'Bank and turn'], ['↑', 'Nose down: speed up'], ['↓', 'Nose up: slow down, flare to land']],
   jetpack: [['Space', 'Full burn: climb'], ['Shift', 'Gentle burn: slow sink'], ['← →', 'Turn'], ['↑ ↓', 'Lean forward / back']],
   plane: [['Space · Shift', 'Throttle up · down'], ['← →', 'Bank and turn'], ['↑ ↓', 'Nose down · nose up']],
-  skydiver: [['W · ↑', 'Lean forward and track'], ['S · ↓', 'Brake or flare'], ['A D · ← →', 'Bank and turn'], ['Space', 'Open the chute'], ['Left drag', 'Look around']],
+  skydiver: [['W S · ↑ ↓', 'Tip forward or back'], ['A D · ← →', 'Tip left or right'], ['Release', 'Hold tilt · glide near 35°'], ['Space', 'Open chute · S to flare'], ['Left drag', 'Look around']],
 };
 function keyList(kind) {
   const list = KEYS[kind].map(([a, b]) => [a, b]);
@@ -323,7 +323,7 @@ function fly() {
 }
 
 function startFree(kind) {
-  const m = { id: 'free-' + kind, free: true, craft: kind, start: FREE[kind], wind: [0, 0], rings: [], limit: 1e9 };
+  const m = { id: 'free-' + kind, free: true, craft: kind, start: FREE[kind], wind: kind === 'skydiver' ? [2, 0] : [0, 0], rings: [], limit: 1e9 };
   startRun(m);
   mode = 'free';
   show(null);
@@ -414,7 +414,7 @@ function startAttract() {
 }
 
 // ── HUD ────────────────────────────────────────────────────────
-const hud = { title: $('#hTitle'), craft: $('#hCraft'), time: $('#hTime'), goal: $('#hGoal'), objective: $('#objective'), bearing: $('#bearing'), distance: $('#distance'), msg: $('#hMsg'), warn: $('#hWarn'),
+const hud = { tilt: $('#tilt'), degrees: $('#degrees'), dot: $('#tiltDot'), title: $('#hTitle'), craft: $('#hCraft'), time: $('#hTime'), goal: $('#hGoal'), objective: $('#objective'), bearing: $('#bearing'), distance: $('#distance'), msg: $('#hMsg'), warn: $('#hWarn'),
   alt: $('#gAlt'), spd: $('#gSpd'), vs: $('#gVs'), barBox: $('#gBarBox'), bar: $('#gBar'), barLabel: $('#gBarLabel'), keys: $('#hKeys') };
 function hudSetup() {
   hud.title.textContent = mission.free ? 'Free flight' : mission.title;
@@ -458,6 +458,22 @@ function updateHud(dt) {
   hud.alt.textContent = agl < 100 ? agl.toFixed(1) : Math.round(agl);
   hud.spd.textContent = Math.round(Math.hypot(c.vx, c.vy, c.vz) * 3.6);
   hud.vs.textContent = (c.vy >= 0 ? '+' : '') + c.vy.toFixed(1);
+  hud.tilt.hidden = c.phase !== 'freefall';
+  if (c.kind === 'skydiver') {
+    const [wx,wz] = run.wind;
+    const speed = Math.hypot(wx,wz);
+    const bearing = Math.atan2(wx,-wz) + c.yaw;
+    const arrow = '↑↗→↘↓↙←↖'[Math.round(bearing*4/Math.PI) & 7];
+    hud.craft.textContent = !hud.tilt.hidden && speed
+      ? `Wind ${arrow} ${speed} m/s` : SPECS.skydiver.name;
+  }
+  if (!hud.tilt.hidden) {
+    const degrees = Math.round(Math.hypot(c.tiltRight,c.tiltForward)*180/Math.PI);
+    hud.degrees.textContent = degrees + '°';
+    hud.dot.setAttribute('cx', 26 + 21*c.tiltRight/MAX_TILT);
+    hud.dot.setAttribute('cy', 26 - 21*c.tiltForward/MAX_TILT);
+    hud.dot.setAttribute('fill', degrees >= 28 && degrees <= 42 ? '#75ffbf' : '#fff');
+  }
   let w = 0, low = false;
   if (c.kind === 'jetpack') { w = c.fuel / (mission.start.fuel || 100); low = w < .2; }
   else if (c.kind === 'plane') w = c.throttle;
@@ -582,6 +598,7 @@ function handleEvents() {
 
 // ── Visuals ────────────────────────────────────────────────────
 let clock = 0;
+const tiltAxis = new T.Vector3(), pivotOffset = new T.Vector3();
 function placeModel() {
   const c = run.craft;
   model.position.set(c.x, c.y, c.z);
@@ -600,10 +617,18 @@ function placeModel() {
     const open = c.phase !== 'freefall';
     u.canopy.visible = open;
     const fill = c.phase === 'deploy' ? clamp(c.phaseT / 2, 0, 1) : open ? 1 : 0;
-    const tracking = open ? 0 : clamp((-1.46-c.pitch)/.48,-1,1);
+    // In the belly-down pose local +Y points forward. Tip around the
+    // jumper's centre, with the low side matching the glide vector.
+    const tilt = Math.hypot(c.tiltForward,c.tiltRight);
+    const lean = tilt*Math.max(0,1-3*fill);
+    tiltAxis.set(-c.tiltForward,c.tiltRight,0).normalize();
+    u.jumper.quaternion.setFromAxisAngle(tiltAxis,lean);
+    const height = 1.06*(1-fill);
+    model.position.y += height;
+    model.position.sub(pivotOffset.set(0,height,0)
+      .applyQuaternion(u.jumper.quaternion).applyQuaternion(model.quaternion));
+    const sweep = (.18 + 1.45*Math.sin(lean)**2)*(1-fill) - .52*fill + .3*c.brake;
     for (const arm of u.arms) {
-      // Sweep the arms aft in a dive and reach up for the risers on opening.
-      const sweep = open ? -.52*fill+.3*c.brake : tracking > 0 ? 1.63*tracking : -.6*tracking;
       arm.rotation.z = -Math.sign(arm.position.x)*sweep;
     }
     if (open) {

@@ -44,7 +44,7 @@ export const MISSIONS = [
   },
   {
     id: 'l1-sky', lic: 0, craft: 'skydiver', title: 'Leap of Faith',
-    brief: 'Fall through the three hoops (push forward to track, pull back to slow), pop the chute with Space, and steer onto the target. Pull back just before landing to flare.',
+    brief: 'Tip with WASD and release to hold your angle. Glide through three hoops, then open the chute with Space. Steer with A and D. Hold S just before landing to flare.',
     start: { x: -100, z: -260, y: 1400, yaw: PI },
     wind: [0, 0],
     rings: [{ x: -100, z: -150, y: 1130, kind: 'flat', r: 22 }, { x: -70, z: -20, y: 880, kind: 'flat', r: 22 }, { x: -110, z: 110, y: 630, kind: 'flat', r: 22 }],

@@ -5,6 +5,7 @@
 import { World, Body, Vec3 } from '../cannon.module.js';
 
 export const G = 9.81;
+export const MAX_TILT = 82*Math.PI/180;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const approach = (v, t, rate, dt) => v + clamp(t - v, -rate * dt, rate * dt);
 
@@ -28,7 +29,8 @@ export function makeCraft(kind, s, wind = [0,0]) {
     c.vx = s.vx ?? -Math.sin(c.yaw)*12;
     c.vz = s.vz ?? -Math.cos(c.yaw)*12;
     c.vy = s.vy ?? -4;
-    c.pitch = -1.46;
+    c.pitch = -Math.PI/2; // belly to earth
+    c.tiltForward = c.tiltRight = 0;
   }
   if (kind === 'glider' || kind === 'plane') syncVel(c);
   if (!c.onGround && kind !== 'jetpack') { c.vx += wind[0]; c.vz += wind[1]; }
@@ -158,21 +160,32 @@ function sky(c, input, dt, a, x, y, z) {
   }
   const track = Math.max(0,-input.pitch), brake = Math.max(0,input.pitch);
   if (c.phase === 'freefall') {
-    // Spread out to brake, pitch head-down and narrow the body to track.
-    // Projected area sets terminal speed. Drag always opposes relative flow.
-    const terminal = 52 + 4*track - 10*brake;
-    const pressure = clamp((x*x+y*y+z*z)/1200,.12,1);
-    c.bank = approach(c.bank,input.roll*.62,3.6,dt);
-    c.yaw -= input.roll*2.05*dt;
-    c.pitch = approach(c.pitch,-1.46-.48*track+.46*brake,3.3,dt);
-    // Deflect the airflow by changing body shape. Lateral input produces
-    // side force immediately, before the heading catches up.
-    const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw);
-    const push = (2.7 + 9.5*track - 6*brake)*pressure;
-    const side = input.roll*6.8*pressure;
-    const damping = .26 + .0038*Math.hypot(x,z) + .28*brake;
-    a.set(fx*push - fz*side - damping*x, -G*y*Math.abs(y)/(terminal*terminal),
-          fz*push + fx*side - damping*z);
+    // Tilt is a two-axis angle from belly-down in the jumper's frame.
+    // A centred stick holds the pose. The circular limit also applies to diagonals.
+    const rate = (Math.PI/2)*dt/Math.max(1,Math.hypot(input.pitch,input.roll));
+    const f = c.tiltForward - input.pitch*rate;
+    const r = c.tiltRight + input.roll*rate;
+    const angle = Math.hypot(f,r);
+    const tilt = Math.min(angle, MAX_TILT);
+    if (input.pitch || input.roll) {
+      c.tiltForward = angle ? f*(tilt/angle) : 0;
+      c.tiltRight = angle ? r*(tilt/angle) : 0;
+    }
+
+    // Rotate the downhill direction into world space without turning the camera.
+    const sin = Math.sin(c.yaw), cos = Math.cos(c.yaw);
+    const dx = (r*cos - f*sin)/(angle || 1);
+    const dz = (-r*sin - f*cos)/(angle || 1);
+    const along = x*dx + z*dz;
+    const vertical = Math.sin(tilt)**2;
+    const area = 1 - .72*vertical;
+    // A shallow tilt glides. Near vertical, the suit cuts through the air.
+    // Drag opposes the full relative wind. Lift exchanges downward speed for
+    // travel along the tilt, perpendicular to the airflow even in a crosswind.
+    const ratio = Math.sin(2*tilt)*(1.64 - .96*vertical);
+    const drag = G*area*Math.hypot(x,y,z)/(43**2*Math.hypot(1,ratio));
+    const lift = drag*ratio;
+    a.set(-drag*x - lift*y*dx, lift*along - drag*y, -drag*z - lift*y*dz);
     return;
   }
 
@@ -187,12 +200,19 @@ function sky(c, input, dt, a, x, y, z) {
   const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw);
   const forward = x*fx+z*fz, side = -x*fz+z*fx;
   const cruise = 10-6.5*c.brake+4*track;
-  const drive = clamp(.095*(cruise**2-forward*Math.abs(forward)),-6,3);
-  const turn = -side*3.8 + input.roll*forward*1.08;
+  let drive = clamp(.095*(cruise**2-forward*Math.abs(forward)),-6,3);
+  let turn = -side*3.8 + input.roll*forward*1.08;
+  if (opening) {
+    // The inflating canopy catches a sideways or backward glide as well
+    // as a forward one. Ramp up line tension and limit the combined pull.
+    const pull = Math.min(.15 + 3*fill, 2.5*G/Math.max(1,Math.hypot(cruise-forward,side)));
+    drive = (cruise-forward)*pull;
+    turn = -side*pull;
+  }
   const sink = 4.6 + 1.6*c.brake + 1.45*track;
   const area = (1-fill**3)/52**2 + fill**3/sink**2;
   const drag = clamp(-G*area*y*Math.abs(y),-4*G,4*G);
-  const flare = c.brake*clamp(-drive,0,6)*1.84;
+  const flare = fill*c.brake*clamp(-drive,0,6)*1.84;
   a.set(fx*drive - fz*turn,drag+flare,fz*drive + fx*turn);
-  if (opening && c.phaseT >= 2) c.phase = 'canopy';
+  if (opening && c.phaseT >= 2-1e-9) c.phase = 'canopy';
 }

@@ -38,6 +38,15 @@
    <div class="gauge"><small>ALT</small><b id="gAlt">0</b><i>m</i></div>
    <div class="gauge"><small>SPD</small><b id="gSpd">0</b><i>km/h</i></div>
    <div class="gauge"><small>V/S</small><b id="gVs">0</b><i>m/s</i></div>
+   <div class="gauge" id="tilt" hidden>
+    <small>TILT <strong id="degrees">0°</strong></small>
+    <svg viewBox="0 0 52 52" aria-label="Tilt direction and glide ring">
+     <circle cx="26" cy="26" r="22" fill="#051931" stroke="#86c9ff"/>
+     <path d="M26 5v42M5 26h42" stroke="#86c9ff" opacity=".4"/>
+     <circle cx="26" cy="26" r="9" fill="none" stroke="#75ffbf" stroke-width="3"/>
+     <circle id="tiltDot" cx="26" cy="26" r="4" fill="white" stroke="#041e40"/>
+    </svg>
+   </div>
    <div class="gauge bar" id="gBarBox"><small id="gBarLabel">FUEL</small><div class="meter"><div id="gBar"></div></div></div>
   </div>
   <canvas id="mini" width="200" height="200" aria-label="Map"></canvas>
@@ -155,7 +164,7 @@
     <dt>Hang glider</dt><dd>No engine. Dive to go faster, pull to slow down. Circle inside a shimmering thermal to climb. Just before touchdown, pull back to flare.</dd>
     <dt>Rocket belt</dt><dd>Space burns hard, Shift burns gently (a slow sink), nothing at all means falling. Lean with Up/Down. Touch down softly.</dd>
     <dt>Gull 150</dt><dd>Space opens the throttle, Shift closes it. Line up with the runway, idle the engine, hold the nose up gently as the wheels arrive.</dd>
-    <dt>Parachute</dt><dd>Hold W to lean into a dive. A and D bank and turn. S spreads your arms to slow your fall. Space opens the chute. Hold the left mouse button and drag to look around. Release to return to the chase view. Under canopy, Down is brakes: flare a moment before your feet touch.</dd>
+    <dt>Parachute</dt><dd>WASD tips your body in any direction. Release to hold the angle. Aim for the green ring near 35° for a long glide. Tip farther to dive. Drag with the left mouse button to look around. Space opens the chute. Then A and D turn, W drives forward and S flares for landing.</dd>
     <dt>Gull FM</dt><dd>Use [ and ] or the radio arrows to switch tracks in Free Flight. Your choice is saved on this device.</dd>
     <dt>Other keys</dt><dd>C changes the camera. R retries. Esc pauses. Gamepads work too (left stick, A burns, B eases).</dd>
     <dt>Scoring</dt><dd>Rings, landing accuracy, a soft touchdown and time, out of 100. 55 passes, 75 is solid, 90 is an Ace. Crashing scores nothing, but Marv will still invoice you.</dd>
