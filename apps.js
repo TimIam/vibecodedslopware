@@ -78,6 +78,13 @@ window.SLOPWARE = {
      "note": "Gull FM with three lo-fi tracks for Free Flight and corrected rocket belt lean",
      "prompts": 0,
      "tokens": 0
+    },
+    {
+     "n": 4,
+     "date": "2026-12-17T09:29:57-07:00",
+     "note": "Cannon ES flight physics, skydiver control and mouse free-look",
+     "prompts": 0,
+     "tokens": 0
     }
    ]
   },
