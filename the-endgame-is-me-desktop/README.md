@@ -11,20 +11,21 @@ gate, links opening in the player's browser, one instance at a time. Saves are t
 kept in the app's user data folder (`%APPDATA%\The Endgame is Me`, `~/Library/Application Support/The Endgame is Me`,
 `~/.config/The Endgame is Me`).
 
-## Controls (v17)
+## Controls
 
 The game itself (`../the-endgame-is-me/js/controls.js` and `js/nav.js`) handles keyboard and controller, so the
 desktop build needs nothing extra. The title menu has a **Controls** panel (next to **Phenotype**, the old Settings)
-with a Keyboard / Controller toggle and remappable slots, saved in localStorage under `bosshours.controls`.
+with a Keyboard / Controller toggle and remappable slots after the fixed Swipe slot, saved in localStorage under `bosshours.controls`.
 
 | Action | Keyboard | Controller |
 | --- | --- | --- |
 | Walk | WASD / arrows | Left stick or d-pad: orthogonal movement |
 | Turn and walk | | Right stick: tank turn, forward/back |
-| Slot 1 (swipe) | J | L3 |
-| Slot 2 (stomp) | K | R3 |
-| Slots 3, 4, 5 | Q, E, R | RB, LB, RT |
-| Roar | Space | A |
+| Slot 1 (Swipe, locked) | J or left click | LT |
+| Slot 2 | K or right click | RT |
+| Slots 3, 4, 5 | Q, E, R | LB, RB, R3 |
+| Roar | Space | L3 |
+| Change camera in 3D | T or V | |
 | Pause | Esc | Start |
 | Fullscreen | F11 / Alt+Enter | Select |
 
@@ -65,15 +66,13 @@ set it live on the default branch (Steam asks for approval in the mobile app).
 
 ## The Remastered add-on (Steam DLC)
 
-The 3D game (`../the-endgame-is-3d/`) is sold as a DLC called Remastered. `stage.mjs` stages it in `dlc3d/`, outside
-the app; CI zips it as a fourth artifact (`endgame-dlc3d`); Steam installs it beside the game for owners; and the
-title menu then offers Remastered / Classic, with one shared save. How it works, the Steamworks steps, the store
-text and the pictures are in `steam/dlc/README.md`.
+Storybook 3D opens on first launch. Storybook and Classic 2D are part of the base app.
+Remastered adds eight graphics packs to the same game. See [the depot guide](steam/dlc/README.md).
 
 ## Other stores
 
 - itch.io (`vibecodedslopware/the-endgame-is-me`): `butler push` the CI zips to the `windows`, `mac` and `linux`
-  channels and a zip of `app/game/` to `html5`, with `--userversion <game version>`.
+  channels and the output of `node itch.mjs` after staging to `html5`, with `--userversion <game version>`.
 - Epic Games Store: upload the Windows zip's contents with BuildPatchTool to the product's artifact, then make the new
   binary active for Windows in the Developer Portal. macOS waits on notarization.
 

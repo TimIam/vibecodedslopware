@@ -19,27 +19,28 @@ if (process.platform === 'linux') app.commandLine.appendSwitch('no-sandbox');
 // own save and handed over the next time Steam is there.
 const STEAM_APP = 5629950;
 let steam = null;
-if (process.env.SteamGameId || process.env.SteamAppId || process.argv.includes('--steam')) {
+const steamLaunch = !!(process.env.SteamGameId || process.env.SteamAppId || process.argv.includes('--steam'));
+if (steamLaunch) {
   try {
     const sw = require('steamworks.js');
     steam = sw.init(STEAM_APP);
     sw.electronEnableSteamOverlay();
   } catch (e) { console.warn('Steam not available:', e.message); steam = null; }
 }
-// The Remastered add-on (the 3D game, a Steam DLC). It is not inside this app: Steam installs its folder, dlc3d/, next
-// to the game for people who own it (see stage.mjs and the README). When the folder is there the title menu gains a
-// Remastered / Classic item, and the game starts in whichever was played last. Both are served from app://game/, so
-// they share one save. DLC3D_APP is the DLC's Steam app id: when Steam is running the game and the id is set, Steam
-// is also asked whether the DLC is owned, so a copied folder is not enough.
+// Steam supplies eight art packs. Never take executable code from the depot.
 const DLC3D_APP = 5866470;
 function find3d() {
   const exe = path.dirname(process.execPath);
-  // packaged: beside the executable (on a Mac, beside the .app); from source: beside app/
   const root = !app.isPackaged ? path.join(__dirname, '..') : process.platform === 'darwin' ? path.resolve(exe, '..', '..', '..') : exe;
   const dir = path.join(root, 'dlc3d');
-  try { if (!fs.existsSync(path.join(dir, 'index.html'))) return null; } catch { return null; }
-  if (steam && DLC3D_APP) { try { if (!steam.apps.isDlcInstalled(DLC3D_APP)) return null; } catch (e) { console.warn('DLC check:', e.message); } }
-  return dir;
+  try {
+    if (steamLaunch && !steam?.apps.isDlcInstalled(DLC3D_APP)) return null;
+    if (!fs.existsSync(path.join(dir, 'assets-real', 'boss.glb')) || !fs.existsSync(path.join(dir, 'moonrise.webp'))) return null;
+    for (const pack of ['sugar','ashen','storm','choir','dust','brass']) {
+      if (!fs.existsSync(path.join(dir, 'assets', pack, 'boss.glb'))) return null;
+    }
+    return dir;
+  } catch (e) { console.warn('DLC unavailable:', e.message); return null; }
 }
 const DLC3D = process.argv.includes('--no-3d') ? null : find3d();
 const URL_2D = 'app://game/index.html', URL_3D = 'app://game/the-endgame-is-3d/index.html';
@@ -49,7 +50,12 @@ const within = (root, rel) => { const f = path.normalize(path.join(root, rel)); 
 function fileFor(pathname) {
   let p = decodeURIComponent(pathname);
   if (p.endsWith('/')) p += 'index.html';
-  if (p.startsWith('/the-endgame-is-3d/')) return DLC3D ? within(DLC3D, p.slice('/the-endgame-is-3d'.length)) : null;
+  if (p.startsWith('/the-endgame-is-3d/')) {
+    const rel = p.slice('/the-endgame-is-3d/'.length);
+    if (rel === 'moonrise.webp' || rel.startsWith('assets-real/') || /^assets\/(sugar|ashen|storm|choir|dust|brass)\//.test(rel)) {
+      return DLC3D && !/[\\:]|\.\./.test(rel) && /\.(?:glb|json|webp|svg)$/.test(rel) ? within(DLC3D, rel) : null;
+    }
+  }
   if (p.startsWith('/the-endgame-is-me/')) p = p.slice('/the-endgame-is-me'.length);   // the 3D game imports the rules from here
   return within(GAME, p);
 }
@@ -82,10 +88,11 @@ function create() {
   // links (the credits, say) open in the player's browser, never inside the game window
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('app://game/')) { e.preventDefault(); if (/^https?:/.test(url)) shell.openExternal(url); } });
-  // which game is up is remembered (Remastered or Classic), so the next launch opens the same one
-  win.webContents.on('did-navigate', (_e, url) => { if (!String(url).startsWith('app://game/')) return; const p = readPrefs(); const m = is3d(url) ? '3d' : '2d'; if (p.mode !== m) { p.mode = m; writePrefs(p); } });
-  const want = process.argv.includes('--2d') ? '2d' : process.argv.includes('--3d') ? '3d' : prefs.mode;
-  win.loadURL(DLC3D && want === '3d' ? URL_3D : URL_2D);
+  // Remember an explicit choice of 2D or 3D after the Storybook upgrade.
+  const edition = 2;
+  win.webContents.on('did-navigate', (_e, url) => { if (!String(url).startsWith('app://game/')) return; const p = readPrefs(); const m = is3d(url) ? '3d' : '2d'; if (p.mode !== m || p.edition !== edition) { p.edition = edition; p.mode = m; writePrefs(p); } });
+  const want = process.argv.includes('--2d') ? '2d' : process.argv.includes('--3d') ? '3d' : prefs.edition === edition ? prefs.mode : '3d';
+  win.loadURL(want === '2d' ? URL_2D : URL_3D);
   win.on('closed', () => { win = null; });
 }
 
@@ -115,12 +122,10 @@ app.whenReady().then(() => {
   ipcMain.on('cloud-save', (_e, m) => cloudWrite(m));
   ipcMain.on('cloud-save-sync', (e, m) => { cloudWrite(m); e.returnValue = true; });
   ipcMain.on('quit', () => app.quit());
-  // the Remastered add-on: is it installed, and the title menu's switch between the 3D and the 2D game
-  ipcMain.on('has3d', e => { e.returnValue = !!DLC3D; });
+  ipcMain.on('remastered', e => { e.returnValue = !!DLC3D; });
   ipcMain.on('mode', (_e, m) => {
     if (!win || win.isDestroyed()) return;
     const to3d = m === '3d' || m === '2d' ? m === '3d' : !is3d(win.webContents.getURL());
-    if (to3d && !DLC3D) return;
     win.loadURL(to3d ? URL_3D : URL_2D);
   });
   ipcMain.on('fullscreen', (_e, on) => win?.setFullScreen(on == null ? !win.isFullScreen() : !!on));
