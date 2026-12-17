@@ -96,6 +96,19 @@ function ns.CurrentWindow()
   return ns.Window(db.opts.mode, time(), ns.SecondsToReset())
 end
 
+-- the start of today by the daily reset, whatever the mode (records count by it)
+function ns.Today()
+  return ns.Window("daily", time(), ns.SecondsToReset()).from
+end
+
+-- this character's records, made from its log the first time
+function ns.Records(key)
+  local c = db.chars[key or me]
+  if not c then return nil end
+  if not c.rec then c.rec = ns.NewRecords(c.log, ns.Today(), time()) end
+  return c.rec
+end
+
 ---------------------------------------------------------------------------
 -- the currency
 ---------------------------------------------------------------------------
@@ -274,6 +287,15 @@ local function queueTell(entry)
   C_Timer.After(3.5, function() if mine == tellToken then ns.Try(tellGroup) end end)
 end
 
+-- count a gain in the records; a new best day gets a line in chat
+local function record(entry, n, new)
+  local rec = db.chars[me].rec
+  if not rec then return ns.Records() end -- made from the log, which already holds this gain
+  if ns.AddRecord(rec, entry, n, ns.Today(), new) and db.opts.announce and db.opts.pickups then
+    say(("New best day: %s! /reals stats for your records."):format(ns.Plural(rec.best.n, "Real")))
+  end
+end
+
 -- Write down a gain of g.n Reals, made at g.gt, with whatever explains it best
 local function credit(g)
   local log = ns.MyLog()
@@ -285,6 +307,7 @@ local function credit(g)
   if lastCredit and g.gt - lastCredit.gt < 5 and lastCredit.entry.kind ~= "other" and not newKill
     and not (lastLoot and lastLoot.gt > lastCredit.gt) then
     lastCredit.entry.n = lastCredit.entry.n + g.n
+    record(lastCredit.entry, g.n, false)
     lastCredit.gt = g.gt
     queueTell(lastCredit.entry)
     ns.Redraw()
@@ -340,6 +363,7 @@ local function credit(g)
     end
   end
   log[#log + 1] = entry
+  record(entry, entry.n, true)
   if enc then enc.entry = entry end
   lastCredit = { gt = g.gt, entry = entry }
 
@@ -421,6 +445,16 @@ function ns.SayDay(which)
   say(("%s: %s from %s. %s"):format(label, ns.Plural(total, "Real"), ns.Plural(bosses, "boss", "bosses"), trailLine(places)))
 end
 
+function ns.SayRecords()
+  local rec, today = ns.Records(), ns.Today()
+  if rec.reals == 0 then return say("No Reals yet, so no records yet.") end
+  local top = ns.TopPlaces(rec, 1)[1]
+  say(("Since %s: %s from %s over %s. Best day %d (%s). Streak %s, best %s.%s"):format(ns.DayName(rec.since),
+    ns.Plural(rec.reals, "Real"), ns.Plural(rec.bosses, "boss", "bosses"), ns.Plural(rec.days, "day"), rec.best.n,
+    ns.DayName(rec.best.from), ns.Plural(ns.Streak(rec, today), "day"), ns.Plural(rec.bestStreak, "day"),
+    top and (" Favourite: " .. top.name .. " (" .. top.reals .. ").") or ""))
+end
+
 local function sayLogin()
   if not db.opts.announce then return end
   local c, log, w = db.chars[me], ns.MyLog(), ns.CurrentWindow()
@@ -500,6 +534,7 @@ on.PLAYER_LOGIN = function()
   local _, class = safe(UnitClass, "player")
   c.class, c.level = class, safe(UnitLevel, "player")
   c.seen = time()
+  ns.Records() -- before pruning, so a first build sees all of the log
   ns.Prune(c.log, time(), db.opts.keepDays)
   ns.RefreshCurrency()
   lastQty = c.reals
@@ -569,6 +604,7 @@ end
 local HELP = {
   "/reals - open or close the window",
   "/reals today, /reals yesterday - where your Reals came from",
+  "/reals stats - your records: best day, streak, favourite dungeons",
   "/reals here - what is looted in the dungeon you are in",
   "/reals mode daily|24h - lockout ends at the daily reset (default) or 24 hours after each loot",
   "/reals announce on|off - chat lines on login, entering a dungeon and each drop",
@@ -587,6 +623,7 @@ SlashCmdList.KEEPITREAL = function(msg)
     if cmd == "" or cmd == "show" then ns.Toggle()
     elseif cmd == "today" or cmd == "yesterday" then ns.SayDay(cmd)
     elseif cmd == "here" then ns.SayHere()
+    elseif cmd == "stats" or cmd == "records" then ns.SayRecords()
     elseif cmd == "mode" then
       local m = rest:lower()
       if m == "24h" or m == "rolling" then db.opts.mode = "rolling"

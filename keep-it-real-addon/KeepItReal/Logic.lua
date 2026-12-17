@@ -216,6 +216,69 @@ function ns.Prune(log, now, keepDays)
 end
 
 ---------------------------------------------------------------------------
+-- personal records: kept apart from the log, so they outlive the 35 days the log keeps
+---------------------------------------------------------------------------
+-- Records always count by the daily reset (even in 24h mode), so a "day" means the same thing everywhere.
+-- rec = { since, reals, bosses, days, places = { [dungeon] = Reals }, best = { n, from }, lastDay, dayTotal,
+--   streak, bestStreak, told (the last day a new best was reported) }
+
+-- the start of the reset-to-reset day holding t, given the start of today's
+function ns.DayOf(t, today)
+  return today + math.floor((t - today) / DAY) * DAY
+end
+
+local function counts(e) return e.kind ~= "manual" and (e.n or 0) > 0 end
+
+-- one gain of n Reals in entry e, on the day starting today. new: e is a new entry (false: more of one already
+-- counted, a payment in pieces). Returns true the first time in a day it sets a new best day (not on day one).
+function ns.AddRecord(rec, e, n, today, new)
+  if e.kind == "manual" or (n or 0) <= 0 then return false end
+  rec.reals = rec.reals + n
+  if new and e.kind == "boss" then rec.bosses = rec.bosses + 1 end
+  if e.kind == "boss" and e.i then rec.places[e.i] = (rec.places[e.i] or 0) + n end
+  if rec.lastDay ~= today then
+    rec.streak = (rec.lastDay == today - DAY) and rec.streak + 1 or 1
+    rec.bestStreak = math.max(rec.bestStreak, rec.streak)
+    rec.days = rec.days + 1
+    rec.lastDay, rec.dayTotal = today, 0
+  end
+  rec.dayTotal = rec.dayTotal + n
+  if rec.dayTotal > rec.best.n then
+    local was, told = rec.best.n, rec.told
+    rec.best = { n = rec.dayTotal, from = today }
+    rec.told = today
+    return was > 0 and told ~= today
+  end
+  return false
+end
+
+-- records rebuilt from a log (oldest first), for a character that has none yet
+function ns.NewRecords(log, today, now)
+  local rec = { since = now, reals = 0, bosses = 0, days = 0, places = {}, best = { n = 0 }, dayTotal = 0, streak = 0, bestStreak = 0 }
+  for _, e in ipairs(log or {}) do
+    if counts(e) then
+      if e.t < rec.since then rec.since = e.t end
+      ns.AddRecord(rec, e, e.n, ns.DayOf(e.t, today), true)
+    end
+  end
+  return rec
+end
+
+-- The days in a row with Reals, still running (today or yesterday counts), and the dungeons by Reals, most first
+function ns.Streak(rec, today)
+  if rec.lastDay and rec.lastDay >= today - DAY then return rec.streak end
+  return 0
+end
+
+function ns.TopPlaces(rec, n)
+  local out = {}
+  for name, reals in pairs(rec.places) do out[#out + 1] = { name = name, reals = reals } end
+  table.sort(out, function(a, b) if a.reals ~= b.reals then return a.reals > b.reals end return a.name < b.name end)
+  for i = #out, (n or #out) + 1, -1 do out[i] = nil end
+  return out
+end
+
+---------------------------------------------------------------------------
 -- text
 ---------------------------------------------------------------------------
 function ns.Duration(s)

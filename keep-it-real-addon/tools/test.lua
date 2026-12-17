@@ -587,11 +587,61 @@ pay(1)
 ns.FindBoss = oldFind
 check(said("error.*boom") and KeepItRealDB.errors[1]:find("boom"), "errors are shown and saved")
 
+---------------------------------------------------------------------------
+-- personal records
+---------------------------------------------------------------------------
+local D = ns.DAY
+local T0 = 1000 * D
+local r = ns.NewRecords({
+  { t = T0 + 10, n = 2, kind = "boss", b = "A", i = "Scholomance" }, { t = T0 + 99, n = 1, kind = "boss", b = "B", i = "Stratholme" },
+  { t = T0 + 50, n = 0, kind = "manual", b = "C", i = "Stratholme" },
+  { t = T0 + D + 5, n = 3, kind = "boss", b = "D", i = "Stratholme" }, { t = T0 + D + 9, n = 2, kind = "quest", b = "Q" },
+  { t = T0 + 3 * D + 1, n = 2, kind = "boss", b = "E", i = "Scholomance" } }, T0 + 3 * D, T0 + 4 * D)
+check(r.reals == 10 and r.bosses == 4 and r.days == 3 and r.since == T0 + 10, "records from a log: Reals, bosses, days, since (marks and quests are not bosses)")
+check(r.best.n == 5 and r.best.from == T0 + D, "records: best day is the biggest reset-to-reset day")
+check(ns.Streak(r, T0 + 3 * D) == 1 and r.bestStreak == 2 and ns.Streak(r, T0 + 5 * D) == 0, "records: streak runs today or yesterday, best streak kept")
+local top = ns.TopPlaces(r)
+check(#top == 2 and top[1].name == "Scholomance" and top[2].name == "Stratholme" and top[2].reals == 4, "records: favourite dungeons by Reals, ties by name")
+check(not ns.AddRecord(r, { kind = "boss", i = "X" }, 3, T0 + 3 * D, true) and ns.AddRecord(r, { kind = "boss", i = "X" }, 1, T0 + 3 * D, true)
+  and not ns.AddRecord(r, { kind = "boss", i = "X" }, 1, T0 + 3 * D, true), "a new best day is reported once, when it is passed")
+
+-- kept as Reals come in, they match the log they came from
+local mine = ns.Records()
+local again = ns.NewRecords(log(), ns.Today(), wall)
+check(mine.reals > 20 and mine.reals == again.reals and mine.bosses == again.bosses and mine.days == again.days
+  and mine.best.n == again.best.n and mine.places.Scholomance == again.places.Scholomance,
+  ("records kept on the way match the log (%d Reals, %d bosses, %d days)"):format(mine.reals, mine.bosses, mine.days))
+-- beat the best day: one line, once
+mine.best = { n = mine.dayTotal, from = ns.Today() }
+advance(200)
+clearChat()
+kill("Baroness Anastari", { { 10436, "Baroness Anastari" } })
+pay(1)
+check(said("New best day: %d+ Reals!"), "beating the best day says so")
+advance(200)
+clearChat()
+kill("Archivist Galford", { { 10811, "Archivist Galford" } })
+pay(1)
+check(not said("New best day") and mine.best.n == mine.dayTotal, "only once a day, but the record keeps climbing")
+-- the tab, an alt with no records yet, the chat line
+KeepItRealDB.chars["Altie - Doomhowl"] = { name = "Altie", class = "WARRIOR", seen = wall,
+  log = { { t = ns.Today() + 60, n = 99, k = "lbrs:9", b = "Overlord Wyrmthalak", i = "Lower Blackrock Spire", kind = "boss" } } }
+ns.Show("stats")
+text = rowsText()
+check(text:find("Best day") and text:find("Streak") and text:find("Favourite dungeons") and text:find("Scholomance"), "Records tab")
+check(text:find("All characters") and text:find("Best day: .*Altie") and KeepItRealDB.chars["Altie - Doomhowl"].rec.reals == 99,
+  "Records tab: every character together, and who holds the best day")
+KeepItRealDB.chars["Altie - Doomhowl"] = nil
+clearChat()
+SlashCmdList.KEEPITREAL("stats")
+check(said("Since .*Reals from .*Best day %d+") and said("Favourite: "), "/reals stats")
+local kept = mine.reals
 -- prune on next login drops old days
 local n0 = #log()
 log()[1].t = wall - 40 * 86400
 fire("PLAYER_LOGIN")
 check(#log() == n0 - 1, "entries older than 35 days are pruned at login")
+check(ns.Records().reals == kept, "records outlive pruning")
 
 print(("\n%d passed, %d failed"):format(passes, failures))
 os.exit(failures == 0 and 0 or 1)
