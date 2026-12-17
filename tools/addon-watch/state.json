@@ -569,14 +569,5 @@
    ]
   }
  },
- "pendingCurseforge": [
-  {
-   "addon": "keepitreal",
-   "client": "forever",
-   "file": "KeepItReal-1.3.0.zip",
-   "gameVersion": "1.60.1",
-   "why": "released by hand: personal records",
-   "changelog": "**1.3.0**\n\n- New **Records** tab in the window: Reals and bosses since you started, days out, your average day, your best day, your streak of days in a row (and best streak), your top 5 dungeons, and the best day across all your characters.\n- Records are kept for good, not just the 35 days of history, and are built from the history you already have the first time you log in.\n- Beat your best day and it says so in chat, once a day.\n- `/reals stats` puts your records in chat."
-  }
- ]
+ "pendingCurseforge": []
 }
