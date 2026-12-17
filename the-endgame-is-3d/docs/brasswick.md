@@ -17,6 +17,8 @@ The steampunk style: option `brass` in the **Graphics** chooser of both web game
 | HUD: steam pipes, gauges, the cog portrait | the `brass` branches of `js/realmHud.js` |
 | Menus | `html[data-style=brass]` in `index.html`, `playControls.css`, `the-endgame-is-me/graphics/chooser.css` |
 | Cover, 4 × 4 ability atlas, lettering | `assets/brass/cover.webp`, `skills.webp`, `seal.svg` |
+| The illustrated ending | `plates.brass`, `names.brass` and the `brass` branches (cogs, airship, chimneys, monocle, gauge) in `the-endgame-is-me/js/homecoming.js`. **Every look needs an entry there, or winning the game in it throws** |
+| Free or paid on Steam | `the-endgame-is-me/js/edition.js`, and the pack lists in `the-endgame-is-me-desktop/app/main.cjs`: a pack missing from the depot hides all the paid looks, so launcher and depot ship together |
 
 ## Things to know before changing it
 

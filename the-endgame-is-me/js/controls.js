@@ -31,6 +31,18 @@ const DEAD = 0.2;
 
 // mode is only which one was used last (for the labels and for where the boss looks): both always work
 const state = { mode: 'keyboard', kb: { ...KB_DEFAULT }, pad: { ...PAD_DEFAULT }, sticks: { ...STICK_DEFAULT } };
+// Swipe always shares the first slot with LMB. Swap an old owner's key back
+// to the previous Swipe key so unrelated custom bindings survive the change.
+function pinSwipe(map, defaults) {
+  const old = map.slot0;
+  map.slot0 = defaults.slot0;
+  let repaired = old !== map.slot0;
+  for (const a in map) if (a !== 'slot0' && map[a] === map.slot0) {
+    map[a] = [old, ...Object.values(defaults)].find(k => !Object.values(map).includes(k));
+    repaired = true;
+  }
+  return repaired;
+}
 try {
   const s = JSON.parse(localStorage.getItem(KEY) || '{}');
   if (s.mode === 'pad' || s.mode === 'keyboard') state.mode = s.mode;
@@ -41,6 +53,8 @@ try {
   const oldSticks = old && (!s.sticks || (s.sticks.left === 'move' && s.sticks.right === 'tank'));
   if (!oldSticks) for (const k in STICK_DEFAULT) if (STICK_ROLES[s.sticks?.[k]]) state.sticks[k] = s.sticks[k];
   if (state.sticks.left === state.sticks.right) state.sticks = { ...STICK_DEFAULT };
+  const fixedKeys = pinSwipe(state.kb, KB_DEFAULT), fixedPad = pinSwipe(state.pad, PAD_DEFAULT);
+  if (fixedKeys || fixedPad || oldPad) localStorage.setItem(KEY, JSON.stringify({ v: 3, ...state }));
 } catch {}
 
 const listeners = new Set();
@@ -102,7 +116,7 @@ export const keyAction = code => codeToAction[code];
 
 // binding a key that is already taken swaps the two, so nothing is ever left unbound by accident
 export function bindKey(action, code) {
-  if (KB_RESERVED.test(code)) return false;
+  if (action === 'slot0' || code === KB_DEFAULT.slot0 || KB_RESERVED.test(code)) return false;
   const other = Object.keys(state.kb).find(a => state.kb[a] === code);
   if (other && other !== action) state.kb[other] = state.kb[action];
   state.kb[action] = code;
@@ -110,7 +124,7 @@ export function bindKey(action, code) {
   return true;
 }
 export function bindPad(action, button) {
-  if (button === PAD_SELECT || button === 16) return false;
+  if (action === 'slot0' || button === PAD_DEFAULT.slot0 || button === PAD_SELECT || button === 16) return false;
   const other = Object.keys(state.pad).find(a => state.pad[a] === button);
   if (other && other !== action) state.pad[other] = state.pad[action];
   state.pad[action] = button;

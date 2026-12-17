@@ -76,3 +76,9 @@ html[data-style=dust] #graphics {--accent:#9afa86;--rim:#638d60;--surface:#1f362
   #graphics .styles strong {font-size:clamp(11px,12.8cqi,21px)}
   #graphics .styles small {font-size:clamp(10px,11.3cqi,14px)}
 }
+
+#graphics [aria-disabled=true] {opacity:1}
+#graphics [aria-disabled=true] img {filter:saturate(.72) brightness(.72)}
+#graphics [aria-disabled=true] small {display:block;color:var(--accent);font:600 clamp(9px,10.4cqi,13px)/1.55 system-ui,sans-serif}
+#graphics .keyhole {display:inline-block;position:relative;vertical-align:baseline;background:currentColor;border-radius:2px;width:.82em;height:.65em;margin-right:.35em}
+#graphics .keyhole::before {content:'';position:absolute;left:14%;bottom:85%;width:72%;height:85%;border:.13em solid currentColor;border-bottom:0;border-radius:1em 1em 0 0;box-sizing:border-box}

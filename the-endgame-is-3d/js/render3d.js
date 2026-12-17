@@ -65,6 +65,7 @@ export const hooks = {
   boss: bossHook,        // (boss3d.js; add and critter hooks may be put here by world3d.js)
   hero(u, g, st = {}) {
     if (u.dead) return { clip: 'death', loop: false };
+    if (u.wallEntry) return { clip: 'walk', loop: true, alt: ['run'], speed: 1.55 };
     if (u.stun > 0 || u.root > 0 || u.zapT > (g?.t ?? 0)) return { clip: 'stunned', loop: true, alt: ['idle'] };
     if (u.burn || u.fear > 0 || u.state === 'flee') return { clip: 'run', loop: true, alt: ['walk'], speed: paced(st.pace, PACE.run, 1, 2.2) };
     if (u.dance) return { clip: 'heal', loop: true, alt: ['idle'], speed: 1.6 };   // the boss is down: they cheer
@@ -1600,10 +1601,11 @@ export function createRenderer3D(canvas, opts = {}) {
         const shade = !((crowd > LOD_BIG || tight) && far > LOD_FAR * post) && dist <= castR;
         lod(v, T.outline > 0 && far < LOD_NEAR * post && dist <= inkR, shade);
         if (!shade && nBlob < BLOB_CAP && !v.placeholder && !u.dead) { const r = pet ? 1.7 : 2.3; blobs.setMatrixAt(nBlob++, _bm.makeScale(r, 1, r).setPosition(u.x + 0.5, 0.07, u.y + 0.4)); }
-        const yaw = heading(v, u.x, u.y, b.x, b.y, dt);
+        const entry = u.wallEntry;
+        const yaw = entry ? (entry.dir > 0 ? 0 : Math.PI) : heading(v, u.x, u.y, b.x, b.y, dt);
         const hop = u.dance ? Math.abs(Math.sin(u.dance * 22)) * 1.2 : 0;
-        v.root.position.set(u.x, hop, u.y);
-        v.root.rotation.set(0, -yaw, 0);
+        v.root.position.set(u.x, entry?.z ?? hop, u.y);
+        v.root.rotation.set(0, -yaw, entry?.z > 0 ? -0.14 : 0);
         const st = v.st;
         if (v.placeholder) {
           const ph = (u.walk || 0) * 1.6, mv = u.moving ? 1 : 0, fast = u.fear > 0 || u.state === 'flee' ? 1.5 : 1;
@@ -1617,7 +1619,20 @@ export function createRenderer3D(canvas, opts = {}) {
           if (u.stun > 0) v.body.rotation.x = Math.sin(t * 8) * 0.12;
         } else {
           const st = track(v, u.x, u.y, g, u.role === 'ranged' || u.role === 'healer' ? -u.cast : u.atk);
+          // Restore the last unmodified mixer pose even on a paused frame.
+          if (v.grip) for (const hand of v.grip) hand.arm.quaternion.copy(hand.base);
           animate(v, (pet ? hooks.pet : hooks.hero)(u, g, st), dt);
+          if (!pet && entry?.t > 0 && entry.t < 1.24) {
+            // Alternate hands up the stonework while the legs keep stepping.
+            v.grip ||= ['arm_L', 'arm_R'].map(name => v.inst.scene.getObjectByName(name)).filter(Boolean)
+              .map(arm => ({ arm, base: arm.quaternion.clone(), turn: new THREE.Quaternion() }));
+            const reach = Math.min(1, entry.t * 6, (1.24 - entry.t) / 0.4);
+            for (const [i, hand] of v.grip.entries()) {
+              hand.base.copy(hand.arm.quaternion);
+              const angle = reach * (1.45 + 0.54 * Math.cos(entry.t * TAU / 0.42 + i * Math.PI));
+              hand.arm.quaternion.premultiply(hand.turn.set(0, 0, Math.sin(angle / 2), Math.cos(angle / 2)));
+            }
+          } else v.grip = null;
         }
         const ch = u.burn ? Math.min(1, u.burn.t / 3.2) * 0.9 : 0;
         tintView(v, { flash: u.hit > 0 && !ch ? 0.4 : 0, char: ch });
@@ -1653,7 +1668,7 @@ export function createRenderer3D(canvas, opts = {}) {
       st.state = u.state;
       let h = 0, yaw, pitch = 0, roll = 0, x = u.x, y = u.y, placed = false;
       if (u.mounted) {
-        yaw = u.horse.face; h = real ? 4.81 : 5.6;
+        yaw = u.horse.face; h = (real ? 4.81 : 5.6) + (u.wallEntry?.z || 0);
         // (the real horse has a seat empty on its saddle: he sits in it and rides its bob and pitch)
         const seat = hv?.inst?.scene.getObjectByName('seat');
         if (real && seat) {
@@ -1703,7 +1718,7 @@ export function createRenderer3D(canvas, opts = {}) {
       const st = track(v, x, y, curG);
       const moving = st.pace > 3;
       st.speed = paced(st.pace, PACE.horse, 0.8, 2.5);
-      v.root.position.set(x, 0, y);
+      v.root.position.set(x, owner?.wallEntry?.z || 0, y);
       v.root.rotation.set(0, -face, 0);
       if (v.placeholder) {
         const ph = (walk || 0) / 1.6 * (TAU / 4);

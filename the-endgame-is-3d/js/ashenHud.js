@@ -1,6 +1,7 @@
 // All dimensions are in the game's logical 320 x 180 frame.
+import { remastered } from '/the-endgame-is-me/js/edition.js';
 const icons = new Image();
-icons.src = new URL('../assets/ashen/skills.webp', import.meta.url).href;
+if (remastered) icons.src = new URL('../assets/ashen/skills.webp', import.meta.url).href;
 const ids = ['swipe','breath','stomp','roar','shake','tail','charge','summon','beam','ice','haste','fur'];
 
 export function hoardIcon(id) {

@@ -1,3 +1,4 @@
+import { canPlay, remastered } from '/the-endgame-is-me/js/edition.js';
 import { forged, pave } from './ash3d.js';
 import { painted, terrain } from './realms3d.js';
 import { realm, style, sugar, ashen, moonrise, onStyleChange } from './style3d.js';
@@ -79,6 +80,7 @@ onStyleChange(() => {
 // Warm the replacement library without dropping the current scene. Include
 // levels that finished loading while the user's switch was in progress.
 export async function prepareStyle(name) {
+  if (!canPlay(name)) throw new Error('Remastered DLC required');
   const target = bankFor(name);
   if (target === active) return;
   for (;;) {
@@ -106,7 +108,7 @@ function paving() {
 }
 
 // Project grain onto the bind pose so it follows the moving limbs.
-const iron = new THREE.TextureLoader().load(new URL('../assets/ashen/iron.webp',import.meta.url).href);
+const iron = remastered ? new THREE.TextureLoader().load(new URL('../assets/ashen/iron.webp',import.meta.url).href) : new THREE.Texture();
 iron.wrapS = iron.wrapT = THREE.MirroredRepeatWrapping;
 export const SHARED = {
   uIron: { value: iron },

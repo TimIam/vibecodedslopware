@@ -336,6 +336,14 @@ export function migrate(g) {
   if (g.steps) delete g.steps;
   g.owned.add('roar');
   for (let i = 0; i < g.slots.length; i++) if (g.slots[i] === 'roar') g.slots[i] = null;
+  // Old saves may have moved or unequipped Swipe. Keep the displaced ability
+  // on the bar when possible, without counting migration as a loadout edit.
+  g.owned.add('swipe');
+  const displaced = g.slots[0], former = g.slots.indexOf('swipe', 1);
+  g.slots[0] = 'swipe';
+  const spare = former >= 0 ? former : g.slots.indexOf(null);
+  if (spare >= 0 && displaced && displaced !== 'swipe') g.slots[spare] = displaced;
+  for (let i = 1; i < g.slots.length; i++) if (g.slots[i] === 'swipe') g.slots[i] = null;
   if (g.boss.cd.roar == null) g.boss.cd.roar = 0;
   if (g.abil && g.abil.swipe.hits == null) applyLevels(g);   // numbers from before the last levels did anything new
   return g;
@@ -1142,7 +1150,7 @@ function fire0(g, k) {
     g.shake = 0.25;
     g.rings.push({ x: b.x, y: b.y, r: 6, max: d.range, t: 0, col: 'roar' });
     for (const u of g.units) {
-      if (u.role === 'rider' && u.state === 'climb') continue;
+      if (!hittable(u)) continue;
       if (Math.hypot(u.x - b.x, u.y - b.y) > d.range) continue;
       u.fear = d.fear * (0.8 + g.rng() * 0.4);
       u.cast = 0;
@@ -1608,6 +1616,7 @@ function spawnDungeon(g, quiet) {
   });
   const afk = alive(p).filter(u => (u.role === 'ranged' || u.role === 'melee') && !isPet(u));
   if (g.rng() < 0.55) { const u = pick(g, afk); u.state = 'afk'; u.afk = 7 + g.rng() * 6; }
+  g.map.level.enterParty?.(g, p, e);
   if (!quiet) banner(g, 'A 5-MAN HAS ZONED IN', 'TANK, HEALER, THREE DPS. ONE IS AFK.');
   g.events.push('horn');
 }
@@ -1642,6 +1651,7 @@ function spawnRaid(g, size, final) {
     if (cls === 'warlock') { const pet = spawnPet(g, p, u, base); pet.stage = { x: u.stage.x + 2, y: u.stage.y + 1 }; }
   });
   p.leader = p.units[0];
+  g.map.level.enterParty?.(g, p, e);
   if (final) banner(g, 'A 40-MAN RAID HAS ENTERED', 'THE BIG ONE. NOTHING ELSE IS COMING.', 4);
   else banner(g, `A ${size}-MAN RAID HAS ENTERED`, 'THEY HAVE WATCHED A GUIDE.');
   g.events.push('raidhorn');
@@ -1653,6 +1663,7 @@ function spawnRider(g) {
   const u = mkUnit(g, p, 'rider', e.x, e.y);
   u.state = 'arrive'; u.mounted = true; u.grip = 100; u.hface = 0;
   u.horse = { x: e.x, y: e.y, face: 0, walk: 0 };
+  g.map.level.enterParty?.(g, p, e);
   p.engaged = true;
   banner(g, 'A QUIET MAN ON A HORSE', 'HE WANTS TO CLIMB YOUR FUR.');
   g.events.push('neigh');
@@ -1755,7 +1766,7 @@ function updateParty(g, p, dt) {
   }
   if (!p.engaged && !g.clear) {
     // anyone wandering too close, or a pet with ideas, starts the fight
-    const near = live.find(u => u.state !== 'afk' && Math.hypot(u.x - b.x, u.y - b.y) < (p.type === 'raid' ? 52 : ENGAGE_R));
+    const near = live.find(u => !u.wallEntry && u.state !== 'afk' && Math.hypot(u.x - b.x, u.y - b.y) < (p.type === 'raid' ? 52 : ENGAGE_R));
     if (near) engage(g, p, near.role === 'pet' ? 'pet' : p.type === 'raid' ? 'early' : 'near');
     else if (p.type === 'raid') {
       const staged = (live.every(u => u.state === 'stage') && p.t > 5) || p.t > 10;
@@ -1912,7 +1923,7 @@ function clampArena(u) {
   u.x = clamp(u.x, AR.x0, AR.x1);
   u.y = clamp(u.y, AR.y0 - 6, AR.y1 + 8);
 }
-const hittable = u => !u.dead && !u.gone && !(u.role === 'rider' && u.state === 'climb');
+const hittable = u => !u.dead && !u.gone && !u.wallEntry && !(u.role === 'rider' && u.state === 'climb');
 
 function knock(u, b, kb) {
   const dx = u.x - b.x, dy = u.y - b.y, d = Math.hypot(dx, dy) || 1;
@@ -1957,6 +1968,7 @@ function fightSpot(g, u) {
 }
 
 function updateUnit(g, u, dt) {
+  if (u.wallEntry) return g.map.level.stepEntry(u, dt);
   const b = g.boss, p = u.party;
   u.hit = Math.max(0, u.hit - dt);
   u.x += u.kx * dt; u.y += u.ky * dt;
@@ -2488,10 +2500,10 @@ function separate(g) {
   const us = g.units;
   for (let i = 0; i < us.length; i++) {
     const a = us[i];
-    if (a.dead || (a.role === 'rider')) continue;
+    if (a.dead || a.wallEntry || a.role === 'rider') continue;
     for (let j = i + 1; j < us.length; j++) {
       const c = us[j];
-      if (c.dead || c.role === 'rider') continue;
+      if (c.dead || c.wallEntry || c.role === 'rider') continue;
       const dx = c.x - a.x, dy = c.y - a.y, d2 = dx * dx + dy * dy;
       if (d2 < 9 && d2 > 0.0001) { const d = Math.sqrt(d2), push = (3 - d) * 0.5; a.x -= dx / d * push; a.y -= dy / d * push; c.x += dx / d * push; c.y += dy / d * push; }
     }
@@ -2504,7 +2516,7 @@ function separate(g) {
     }
   }
   if (g.props.length || g.water) {
-    for (const u of us) if (!u.dead && !(u.role === 'rider' && u.state === 'climb')) P.solidPush(g, u, 2);
+    for (const u of us) if (hittable(u)) P.solidPush(g, u, 2);
     for (const m of g.adds) P.solidPush(g, m, m.r);
   }
   const b = g.boss;
@@ -2965,11 +2977,9 @@ export function unmutateAbility(g, id) {
   return true;
 }
 
-// puts an owned ability in slot i; if it was already in another slot, the two swap
-// a slot can be given something or swapped, never emptied: moving an ability onto an empty key only swaps the empty
-// slot round, so everything you own stays on a key
+// Only slots 2–5 are editable. Swipe stays on the first, Roar has Space.
 export function setSlot(g, i, id) {
-  if (!id || !g.owned.has(id) || id === 'roar') return;   // Roar has Space; it takes no slot
+  if (!Number.isInteger(i) || i < 1 || i >= g.slots.length || !id || !g.owned.has(id) || id === 'roar' || id === 'swipe') return;
   // moving an ability off another slot leaves that slot empty (it used to swap the two)
   const j = g.slots.indexOf(id);
   if (j >= 0 && j !== i) g.slots[j] = null;
