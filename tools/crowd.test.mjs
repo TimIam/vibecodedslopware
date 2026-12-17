@@ -48,7 +48,9 @@ test("post, vote, unvote", async () => {
   assert.equal(golf.author, "Brother Bear");
   assert.equal(golf.votes, 0);
   assert.equal(golf.mine, true);
-  assert.equal((await post({ action: "vote", id: golf.id }, FAN)).status, 400, "no voting for yourself");
+  const self = await post({ action: "vote", id: golf.id }, FAN);
+  assert.equal(self.body.votes, 1, "you may ladle your own idea");
+  assert.equal((await post({ action: "vote", id: golf.id, up: false }, FAN)).body.votes, 0);
   assert.equal((await post({ action: "submit", title: "a golf game where the ball fears holes" }, TIM)).status, 409, "duplicates refused");
 
   const v = await post({ action: "vote", id: golf.id, up: true }, TIM);
@@ -103,6 +105,17 @@ test("the pickup queue: waiting → approved → claimed once → shipped", asyn
   const shipped = await post({ action: "progress", id: golf.id, status: "shipped", url: "https://vibecodedslopware.com/golf/" }, DEV_PICKUP_SECRET, {});
   assert.equal(shipped.body.status, "shipped");
   assert.equal(shipped.body.url, "https://vibecodedslopware.com/golf/");
+});
+
+test("people can change their display name", async () => {
+  assert.equal((await post({ action: "rename", name: "Slop Lord" })).status, 401);
+  assert.equal((await post({ action: "rename", name: "x" }, FAN)).status, 400);
+  assert.equal((await post({ action: "rename", name: "tim" }, FAN)).status, 409, "names are unique, ignoring case");
+  const r = await post({ action: "rename", name: "  Slop   Lord <b> " }, FAN);
+  assert.equal(r.body.name, "Slop Lord b");
+  assert.equal((await get("view=board")).body.ideas.find((i) => i.id === golf.id).author, "Slop Lord b");
+  assert.equal((await get("view=me", FAN)).body.name, "Slop Lord b");
+  await post({ action: "rename", name: "Brother Bear" }, FAN);
 });
 
 test("the author can withdraw an open idea, nobody else can", async () => {

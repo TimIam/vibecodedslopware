@@ -80,12 +80,12 @@ function row(i, k, max) {
   const signedIn = !!state.me;
   let left;
   if (i.status === "open") {
-    const title = !signedIn ? "Sign in with Google to vote" : i.mine ? "You can't ladle your own idea" : state.me.banned ? "You can't vote here" : i.voted ? "Take your ladle back" : "Ladle slop on this idea";
+    const title = !signedIn ? "Sign in with Google to vote" : state.me.banned ? "You can't vote here" : i.voted ? "Take your ladle back" : "Ladle slop on this idea";
     left = el("button", {
       class: `vote${i.voted ? " on" : ""}`, type: "button", "aria-pressed": String(!!i.voted), title,
-      disabled: !signedIn || i.mine || state.me?.banned,
+      disabled: !signedIn || state.me?.banned,
       onclick: () => vote(i),
-    }, bucket(lv, i.status), el("b", { text: !signedIn ? "SIGN IN" : i.mine ? "YOURS" : i.voted ? "LADLED" : "+1 LADLE" }));
+    }, bucket(lv, i.status), el("b", { text: !signedIn ? "SIGN IN" : i.voted ? "LADLED" : "+1 LADLE" }));
   } else {
     left = el("div", { class: "lock" }, bucket(lv, i.status), lab);
   }
@@ -119,7 +119,8 @@ function who(cfg) {
   if (state.me) {
     const pitch = el("button", { class: "btn", type: "button", text: "Insert idea", disabled: state.me.banned, onclick: () => openCompose() });
     box.append(
-      el("span", {}, "PLAYER 1: ", el("b", { text: `${state.me.name}${state.me.moderator ? " (ADMIN)" : ""}`.toUpperCase() })),
+      el("span", {}, "PLAYER 1: ", el("b", { text: `${state.me.name}${state.me.moderator ? " (ADMIN)" : ""}`.toUpperCase() }), " ",
+        state.me.banned ? null : el("button", { class: "btn link", type: "button", text: "change name", onclick: () => rename() })),
       state.me.banned ? el("span", { class: "why", text: "You can no longer post or vote here." }) : pitch,
       el("button", { class: "btn link", type: "button", text: "sign out", onclick: async () => { await signOut(); await refresh(); } }));
     return;
@@ -221,6 +222,12 @@ async function vote(i) {
     render();
   } catch (e) { say(e.message); }
   finally { busy = false; }
+}
+
+async function rename() {
+  const name = prompt("The name shown on your ideas (2–40 characters). Everyone can see it; your email stays private.", state.me.name);
+  if (name == null || name.trim() === state.me.name) return;
+  await run(() => act({ action: "rename", name }), `You are now ${name.trim().replace(/\s+/g, " ")}.`);
 }
 
 async function withdraw(i) {

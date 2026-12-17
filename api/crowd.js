@@ -8,6 +8,7 @@
 //   POST {action:"submit", title, body}
 //   POST {action:"vote", id, up:true|false}
 //   POST {action:"withdraw", id}                     your own idea, while it is still open
+//   POST {action:"rename", name}                     the name shown on your cards (starts as your Google name)
 // Moderators (storefront owner or admin):
 //   GET  ?view=admin         every idea with its author's email, and the banned list
 //   POST {action:"set", id, status, note?, url?}     approve, reject, hide, reopen, mark shipped
@@ -81,6 +82,12 @@ export async function POST(request) {
     if (action === "vote") {
       const who = await account(be, request);
       return json(await be.call("vote", { user_id: who.userId, id: cleanId(body.id), up: body.up !== false }));
+    }
+    if (action === "rename") {
+      const who = await account(be, request);
+      const name = cleanText(body.name, 40, 2).replace(/[<>]/g, "").replace(/\s+/g, " ");
+      if (name.length < 2) throw new ApiError(400, "names are 2 to 40 characters");
+      return json(await be.call("rename", { user_id: who.userId, name }));
     }
     if (action === "withdraw") {
       const who = await account(be, request);

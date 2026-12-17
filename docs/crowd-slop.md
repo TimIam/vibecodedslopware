@@ -18,7 +18,7 @@ his own Claude Code (on his subscription, no API key) picks approved ideas up an
 
 `open` (voting) → `approved` (Tim clicked Approve) → `building` (a Claude session claimed it) →
 `shipped` (with a link). Also `rejected` (shown for 14 days) and `hidden` (moderators only; also what
-an author's "withdraw" does). Voting closes once an idea leaves `open`. Nobody can vote for their own idea.
+an author's "withdraw" does). Voting closes once an idea leaves `open`. You may ladle your own idea. Display names start as the Google name and can be changed (unique, 2–40 characters).
 
 **Threshold:** an open idea with at least `CROWD_THRESHOLD` upvotes (default 1) counts as "waiting for
 Tim" in the queue, which is what triggers a notification. Tim can approve anything regardless.
