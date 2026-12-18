@@ -35,7 +35,7 @@ export const MISSIONS = [
   },
   {
     id: 'l1-plane', lic: 0, craft: 'plane', title: 'Final Approach',
-    brief: 'The Gull 150 is already up. Follow the rings round onto the runway, cut the throttle (Shift), and flare just before the wheels touch.',
+    brief: 'The Gull 150 is already up. Follow the rings round onto the runway, cut the throttle (Shift), and flare just before the wheels touch. Wings level, main wheels first: drop it on and it bounces, and every bounce costs marks.',
     start: { x: -2050, z: -40, y: 152, yaw: PI, v: 36, throttle: .3 },
     wind: [0, 0],
     rings: [{ x: -2010, z: 220, y: 128 }, { x: -1880, z: 460, y: 100 }, { x: -1640, z: 560, y: 70 }, { x: -1380, z: 560, y: 43 }],
@@ -44,12 +44,12 @@ export const MISSIONS = [
   },
   {
     id: 'l1-sky', lic: 0, craft: 'skydiver', title: 'Leap of Faith',
-    brief: 'Tip with WASD and release to hold your angle. Glide through three hoops, then open the chute with Space. Steer with A and D. Hard turns cost height. Flare with S about two metres up: it works once, so too early is wasted.',
-    start: { x: -100, z: -362, y: 1580, yaw: PI },
-    wind: [0, 0],
-    rings: [{ x: -100, z: -160, y: 1250, kind: 'flat', r: 26 }, { x: -85, z: -75, y: 940, kind: 'flat', r: 26 }, { x: -105, z: 10, y: 630, kind: 'flat', r: 26 }],
+    brief: 'You jump from 3,000 m. Tip with WASD and release to hold your angle; tip back the other way and you stop at flat. A light breeze drifts you east. Glide through three hoops, then open the chute with Space. Steer with A and D. Hard turns cost height. Flare with S about two metres up: it works once, so too early is wasted.',
+    start: { x: -100, z: -362, y: 3000, yaw: PI },
+    wind: [1.5, 0],
+    rings: [{ x: -100, z: -150, y: 2450, kind: 'flat', r: 34 }, { x: -50, z: -40, y: 1900, kind: 'flat', r: 34 }, { x: -70, z: 90, y: 1350, kind: 'flat', r: 34 }],
     target: { kind: 'pad', x: -60, z: 260, r: 24 },
-    par: 110, limit: 300, weights: { rings: 40, land: 35, soft: 15, time: 10 },
+    par: 150, limit: 420, weights: { rings: 40, land: 35, soft: 15, time: 10 },
   },
   // ── Private License ────────────────────────────────────────────
   {
@@ -88,11 +88,11 @@ export const MISSIONS = [
   {
     id: 'l2-sky', lic: 1, craft: 'skydiver', title: 'Downtown Drop',
     brief: 'Jump over the harbour and land on the tallest roof in town. There is a breeze from the west. Anywhere else is a walk of shame (but not a fail).',
-    start: { x: 418, z: 645, y: 1720, yaw: -2.5 },
-    wind: [2.2, 0],
-    rings: [{ x: 560, z: 820, y: 1420, kind: 'flat', r: 22 }, { x: 640, z: 880, y: 1120, kind: 'flat', r: 22 }, { x: 680, z: 940, y: 820, kind: 'flat', r: 22 }, { x: 700, z: 960, y: 520, kind: 'flat', r: 22 }],
+    start: { x: 418, z: 645, y: 3200, yaw: -2.5 },
+    wind: [2.8, 0],
+    rings: [{ x: 560, z: 820, y: 2650, kind: 'flat', r: 30 }, { x: 640, z: 880, y: 2100, kind: 'flat', r: 30 }, { x: 680, z: 940, y: 1550, kind: 'flat', r: 30 }, { x: 700, z: 960, y: 1050, kind: 'flat', r: 30 }],
     target: { kind: 'pad', x: TOWER[0], z: TOWER[1], r: 11 },
-    par: 105, limit: 300, weights: { rings: 40, land: 35, soft: 15, time: 10 },
+    par: 150, limit: 420, weights: { rings: 40, land: 35, soft: 15, time: 10 },
   },
   // ── Ace Rating ─────────────────────────────────────────────────
   {
@@ -126,11 +126,11 @@ export const MISSIONS = [
   {
     id: 'l3-sky', lic: 2, craft: 'skydiver', title: 'Deck Landing',
     brief: 'The academy ferry is chugging across the bay. Fall through the rings and land on its deck. The water is cold and the ferry does not stop.',
-    start: { x: -55, z: 1350, y: 1460, yaw: PI / 2 },
-    wind: [0, 0],
-    rings: [{ x: -260, z: 1380, y: 1160, kind: 'flat', r: 20 }, { x: -300, z: 1440, y: 860, kind: 'flat', r: 20 }, { x: -280, z: 1500, y: 560, kind: 'flat', r: 20 }],
+    start: { x: -55, z: 1350, y: 3000, yaw: PI / 2 },
+    wind: [0, 2],
+    rings: [{ x: -260, z: 1380, y: 2450, kind: 'flat', r: 28 }, { x: -300, z: 1440, y: 1900, kind: 'flat', r: 28 }, { x: -280, z: 1500, y: 1350, kind: 'flat', r: 28 }],
     target: { kind: 'deck', x: -420, z: 1560, r: 9, vx: 2.4, vz: 0, deck: 3 },
-    par: 110, limit: 300, weights: { rings: 30, land: 45, soft: 15, time: 10 },
+    par: 150, limit: 420, weights: { rings: 30, land: 45, soft: 15, time: 10 },
   },
 ];
 

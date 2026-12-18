@@ -2,7 +2,7 @@
 // Flies each craft and checks it against what the real thing does.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { makeCraft, stepCraft, coefficients, MAX_TILT, SPECS } from '../js/craft.js';
+import { makeCraft, stepCraft, coefficients, MAX_TILT, SPECS, FLAT_HOLD } from '../js/craft.js';
 import { DT, Run } from '../js/sim.js';
 import { RUNWAY, TOWER } from '../js/terrain.js';
 
@@ -206,13 +206,31 @@ test('release holds all four tilts without yaw and each glides toward its low si
   near(diagonal.vy,w.vy,1e-6,'diagonal'); near(diagonal.vx,-diagonal.vz,1e-6,'diagonal');
 });
 
-test('a counter-tilt levels out, then reverses the glide', () => {
+test('a counter-tilt stops at flat, and only a fresh press or a held beat reverses the glide', () => {
   const c=drop({pitch:-1});
-  fly(c,23*DT,{pitch:1});
-  near(c.tiltForward,0,1e-6,'level');
+  fly(c,40*DT,{pitch:1});
+  near(c.tiltForward,0,1e-9,'stops at flat');
+  fly(c,DT);
   fly(c,23*DT,{pitch:1});
   fly(c,6);
   assert(c.vz>0);
+  const held=drop({pitch:-1});
+  fly(held,(23+FLAT_HOLD/DT+23)*DT,{pitch:1});
+  assert(held.tiltForward<-.3,'held through the detent');
+  // Flat, a jumper still carrying a track drifts on and slows, as drag allows.
+  const flat=drop({pitch:-1}), before=-flat.vz;
+  fly(flat,40*DT,{pitch:1}); fly(flat,5);
+  assert(-flat.vz<before*.6 && -flat.vz>0);
+});
+
+test('tilt glides gently at a few degrees and tracks near 1:1 around 40', () => {
+  const at = ticks => { const c=drop({pitch:-1},ticks); return flat(c)/-c.vy; };
+  within(at(6),.1,.3,'nine degrees'); within(at(27),.9,1.2,'forty degrees');
+});
+
+test('wind carries a falling jumper at its own speed', () => {
+  const still=drop({}), windy=drop({},23,0,[3,0]);
+  near(windy.vx-still.vx,3,.05,'drift with the wind');
 });
 
 test('the jumper leaves at the speed of the plane and is thrown forward', () => {
@@ -280,4 +298,50 @@ test('the plane rolls off an edge instead of floating, and can land and stop', (
   assert.equal(run.touch?.kind,'runway');
   assert(run.touch.sink < 2);
   assert(Math.abs(run.craft.x-run.touch.x) < 260 && run.craft.v < 1, 'stops on the runway');
+});
+
+// ── Landing gear ───────────────────────────────────────────────
+// Down the last few metres onto the runway at a set slope, with a set bank held till the wheels touch.
+function arrive({ gamma=-.05, flare=-.02, roll=0, v=28 }) {
+  const run = new Run({id:'t',craft:'plane',start:{x:RUNWAY.x-RUNWAY.len/2+80,z:RUNWAY.z,y:RUNWAY.h+5,yaw:-Math.PI/2,v,gamma,throttle:0},
+    wind:[0,0],rings:[],target:{kind:'runway',r:160},par:60,limit:200,weights:{land:25,soft:20,time:15}});
+  const c = run.craft, hits = [];
+  for (let i=0; i<60*40 && ['fly','rollout'].includes(run.state); i++) {
+    run.step({roll:run.touch ? 0 : roll,pitch:c.onGround ? 0 : hold((((c.y-RUNWAY.h<3) ? flare : gamma)-c.gamma)*5),thrust:0,ease:1,action:false});
+    for (const e of run.events.splice(0)) if (e.wheel) hits.push({id:e.wheel,bank:c.bank,yaw:c.yaw+Math.PI/2,t:run.t});
+  }
+  return { run, hits };
+}
+
+test('the mains take a gentle arrival and it settles onto the nosewheel', () => {
+  const { run, hits } = arrive({});
+  assert.equal(run.state,'done');
+  assert.deepEqual(hits.slice(0,2).map(h => h.id).sort(),['L','R']);
+  assert.equal(run.touch.bounces,0);
+});
+
+test('a firm arrival bounces, and a hard one takes the gear off', () => {
+  const firm = arrive({gamma:-.09,flare:-.09});
+  assert.equal(firm.run.state,'done');
+  assert(firm.run.touch.bounces >= 1, 'bounced');
+  const hard = arrive({gamma:-.2,flare:-.2});
+  assert.equal(hard.run.state,'crash');
+});
+
+test('one wheel first throws the other down and drags the nose its way', () => {
+  for (const side of [-1,1]) {
+    const { run, hits } = arrive({roll:.2*side});
+    assert.equal(run.state,'done');
+    const first = hits[0], other = hits.find(h => h.id === (side < 0 ? 'R' : 'L'));
+    assert.equal(first.id,side < 0 ? 'L' : 'R');
+    assert(Math.sign(first.bank) === side && Math.abs(first.bank) > .1, 'touched banked');
+    assert(other && other.t-first.t < .5 && Math.abs(other.bank) < .05, 'rolled onto the other wheel');
+    // Yaw grows to the left (+) when the left tyre drags.
+    assert((other.yaw-first.yaw)*-side > .005, 'dragged toward the first wheel');
+  }
+});
+
+test('a dropped wing on the runway is a wingtip strike', () => {
+  const { run } = arrive({roll:-1});
+  assert.equal(run.state,'crash');
 });
