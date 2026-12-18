@@ -10,68 +10,137 @@
 <script type="module" src="/admin/admin.js"></script>
 </head>
 <body>
-<header>
-  <h1>Storefront analytics</h1>
-  <div id="who" hidden><span id="who-role"></span> <button id="sign-out" type="button">Sign out</button></div>
+<header class="topbar">
+  <div class="brand"><span class="logo" aria-hidden="true">◆</span><h1>Slopware <b>Admin</b></h1></div>
+  <form id="window" class="range" hidden>
+    <select id="preset" aria-label="Date range">
+      <option value="7">Last 7 days</option>
+      <option value="30" selected>Last 30 days</option>
+      <option value="90">Last 90 days</option>
+      <option value="365">Last 12 months</option>
+      <option value="custom">Custom…</option>
+    </select>
+    <span id="custom-range" class="custom" hidden>
+      <input id="from" type="date" required aria-label="From">
+      <span class="dash">–</span>
+      <input id="to" type="date" required aria-label="To">
+      <button type="submit" class="btn">Show</button>
+    </span>
+  </form>
+  <span id="status" class="status" role="status"></span>
+  <div class="spacer"></div>
+  <div id="who" class="who" hidden>
+    <details class="menu" id="tools-menu">
+      <summary class="btn">Tools ▾</summary>
+      <div class="menu-pop">
+        <div class="menu-label">Par for the Curse level editor</div>
+        <div id="level-links">
+          <a class="menu-item" href="/par-for-the-curse/?edit">Edit Mount Bogey <small>front nine</small></a>
+          <a class="menu-item" href="/par-for-the-curse/?edit&amp;nine=back">Edit Lantern Links <small>back nine</small></a>
+        </div>
+        <p class="menu-note" id="level-note">Opens signed in as you. Publish reaches every player within about 15 seconds; earlier versions are kept.</p>
+        <div class="menu-label">Data</div>
+        <button type="button" class="menu-item" id="open-import">Import CSV <small>Epic or manual numbers</small></button>
+        <button type="button" class="menu-item" id="open-help">How to read this</button>
+      </div>
+    </details>
+    <span id="who-role" class="role" title="Your role"></span>
+    <button id="sign-out" type="button" class="btn ghost">Sign out</button>
+  </div>
 </header>
 <div id="banner" class="banner" hidden></div>
 
-<section id="signin" hidden>
-  <h2>Sign in</h2>
-  <p class="muted">Private. Only accounts added to the storefront member list can see anything here.</p>
-  <form id="email-form">
-    <label>Email <input id="email" type="email" autocomplete="email" required></label>
-    <button type="submit">Send sign-in code</button>
-  </form>
-  <form id="code-form" hidden>
-    <label>Code from the email <input id="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,10}" required></label>
-    <button type="submit">Sign in</button>
-  </form>
-  <div id="dev-users" hidden><p>Local fixture accounts:</p></div>
-  <p id="signin-msg" class="muted" role="status"></p>
+<section id="signin" class="signin" hidden>
+  <div class="card signin-card">
+    <span class="logo big" aria-hidden="true">◆</span>
+    <h2>Sign in</h2>
+    <p class="muted">Private. Only accounts on the storefront member list can see anything here.</p>
+    <form id="email-form">
+      <label>Email <input id="email" type="email" autocomplete="email" required></label>
+      <button type="submit" class="btn primary">Send sign-in code</button>
+    </form>
+    <form id="code-form" hidden>
+      <label>Code from the email <input id="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,10}" required></label>
+      <button type="submit" class="btn primary">Sign in</button>
+    </form>
+    <div id="dev-users" hidden><p class="muted">Local fixture accounts:</p></div>
+    <p id="signin-msg" class="muted" role="status"></p>
+  </div>
 </section>
 
-<main id="app" hidden>
-  <form id="window" class="row">
-    <label>From <input id="from" type="date" required></label>
-    <label>To <input id="to" type="date" required></label>
-    <button type="submit">Show</button>
-    <span id="status" class="muted" role="status"></span>
-  </form>
-  <details class="legend"><summary>How to read this</summary>
-    <ul>
-      <li><b>Numbers in the window</b> are totals over the chosen dates. <b>Lifetime</b> numbers (itch.io, CurseForge, GitHub) are the store's running total on the date shown, not limited to the window, because those stores publish no history.</li>
-      <li><b>Store clicks</b> count visitors who clicked through to a store. A click is not a purchase or a download.</li>
-      <li><b>unknown</b> means no data yet for something the store can report. <b>n/a</b> means the store has no official source for it. Neither is zero.</li>
-      <li><b>partial</b> means the window reaches past what the source has covered; hover for details.</li>
-      <li>Revenue is shown per currency and never converted or added across currencies.</li>
-    </ul>
-  </details>
-  <section id="level-editor">
-    <h2>Par for the Curse level editor</h2>
-    <p class="row" id="level-links">
-      <a href="/par-for-the-curse/?edit">Edit Mount Bogey (front nine)</a>
-      <a href="/par-for-the-curse/?edit&amp;nine=back">Edit Lantern Links (back nine)</a>
-    </p>
-    <p class="muted" id="level-note">Opens here, signed in as you. Move, change, delete or add obstacles, then Publish: every player gets the new course on their next load, within about 15 seconds. Earlier versions are kept.</p>
+<main id="app" class="app" hidden>
+  <section id="kpis" class="kpis" aria-label="Totals"></section>
+
+  <section class="card table-card">
+    <div class="card-head">
+      <div class="tabs" role="tablist" id="tabs"></div>
+      <div class="spacer"></div>
+      <label class="check"><input type="checkbox" id="active-only" checked> Hide empty rows</label>
+      <input id="search" type="search" placeholder="Filter games…" aria-label="Filter games">
+    </div>
+    <div class="table-wrap" id="table-wrap">
+      <table class="grid" id="games"><thead></thead><tbody></tbody></table>
+      <p class="empty" id="games-empty" hidden>No games match.</p>
+    </div>
+    <div class="card-foot">
+      <span id="page-info" class="muted"></span>
+      <div class="spacer"></div>
+      <button type="button" class="btn small" id="prev" aria-label="Previous page">‹ Prev</button>
+      <button type="button" class="btn small" id="next" aria-label="Next page">Next ›</button>
+    </div>
   </section>
-  <div id="games"></div>
-  <h2>Sources</h2>
-  <table id="sources" class="grid"><thead><tr><th>Source</th><th>Last successful refresh</th><th>Last attempt</th><th>Covered through</th><th>Last error</th><th>Docs</th></tr></thead><tbody></tbody></table>
-  <div id="owner-tools" hidden>
-    <h3>Refresh now (owner)</h3>
-    <div id="sync-buttons" class="row"></div>
-  </div>
-  <h2>Import (Epic Games Store or other manual numbers)</h2>
-  <form id="import-form" class="row">
-    <select id="import-source"><option value="epic_import">Epic Games Store</option><option value="manual_import">Other (manual)</option></select>
-    <input id="import-file" type="file" accept=".csv,text/csv" required>
-    <button type="submit">Import</button>
-  </form>
-  <p class="muted">Template header: <code>platform,external_id,date,basis,metric,currency,value</code>. See docs/storefront-analytics.md. A file is imported once; sending the same file again changes nothing.</p>
-  <pre id="import-result" hidden></pre>
-  <h2>Recent refreshes and imports</h2>
-  <table id="runs" class="grid"><thead><tr><th>When</th><th>Source</th><th>Status</th><th>Rows</th><th>Message</th></tr></thead><tbody></tbody></table>
+
+  <aside class="side">
+    <section class="card" id="top-card">
+      <div class="card-head"><h2>Top by site visits</h2></div>
+      <ol class="bars" id="top"></ol>
+    </section>
+    <section class="card">
+      <div class="card-head"><h2>Sources</h2></div>
+      <ul class="sources" id="sources"></ul>
+    </section>
+    <section class="card grow">
+      <div class="card-head"><h2>Recent refreshes &amp; imports</h2></div>
+      <ul class="runs" id="runs"></ul>
+    </section>
+  </aside>
 </main>
+
+<aside id="drawer" class="drawer" hidden aria-label="Game details">
+  <div class="drawer-head">
+    <h2 id="drawer-title"></h2>
+    <button type="button" class="btn ghost icon" id="drawer-close" aria-label="Close">✕</button>
+  </div>
+  <div id="drawer-body" class="drawer-body"></div>
+</aside>
+
+<dialog id="import-dialog" class="dialog">
+  <form id="import-form" method="dialog">
+    <h2>Import numbers</h2>
+    <label>Source
+      <select id="import-source"><option value="epic_import">Epic Games Store</option><option value="manual_import">Other (manual)</option></select>
+    </label>
+    <label>CSV file <input id="import-file" type="file" accept=".csv,text/csv" required></label>
+    <p class="muted small">Header: <code>platform,external_id,date,basis,metric,currency,value</code>. See docs/storefront-analytics.md. A file is imported once; sending the same file again changes nothing.</p>
+    <pre id="import-result" hidden></pre>
+    <div class="dialog-actions">
+      <button type="button" class="btn ghost" id="import-close">Close</button>
+      <button type="submit" class="btn primary" id="import-submit">Import</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="help-dialog" class="dialog">
+  <h2>How to read this</h2>
+  <ul class="help">
+    <li><b>Numbers in the window</b> are totals over the chosen dates. <span class="life">Lifetime</span> numbers (purple, dotted; itch.io, CurseForge, GitHub) are the store's running total on the date shown, not limited to the window, because those stores publish no history. The top tiles never add the two together.</li>
+    <li><b>Store clicks</b> count visitors who clicked through to a store. A click is not a purchase or a download.</li>
+    <li><b>unknown</b> means no data yet for something the store can report. <b>n/a</b> means the store has no official source for it. Neither is zero.</li>
+    <li><span class="dot partial"></span> <b>partial</b> means the window reaches past what the source has covered. Hover any number for details.</li>
+    <li>Revenue is shown per currency and never converted or added across currencies.</li>
+    <li>Click a row to see every number and listing id for that game.</li>
+  </ul>
+  <div class="dialog-actions"><button type="button" class="btn primary" id="help-close">Got it</button></div>
+</dialog>
 </body>
 </html>
