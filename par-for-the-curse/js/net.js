@@ -210,10 +210,12 @@ export async function joinRoom(room, pin, presence, PUBLIC = MOUNTAIN) {
     for (const [id, p] of peers) if (p.t && now - p.t > 15000) { peers.delete(id); emit('leave', p); }
     if (!connected || !inRoom) return;
     // The score: when it changes (at most every two seconds), and every eight seconds for newcomers.
-    const q = pickKeys(mine, IDENTITY, false), js = JSON.stringify(q);
-    if ((js !== sentScore || wantScore || now - lastScore > 8000) && now - lastScore > 1900) {
-      sentScore = js; lastScore = now; wantScore = false;
-      ch.send({ type: 'broadcast', event: 'sc', payload: { p: me, q } }).catch(() => {});
+    if (peers.size) {
+      const q = pickKeys(mine, IDENTITY, false), js = JSON.stringify(q);
+      if ((js !== sentScore || wantScore || now - lastScore > 8000) && now - lastScore > 1900) {
+        sentScore = js; lastScore = now; wantScore = false;
+        ch.send({ type: 'broadcast', event: 'sc', payload: { p: me, q } }).catch(() => {});
+      }
     }
     trackIdentity(false);
   }, 1000);
@@ -223,8 +225,8 @@ export async function joinRoom(room, pin, presence, PUBLIC = MOUNTAIN) {
     connected: () => connected,
     roster: () => Object.entries(ch.presenceState()).map(([k, m]) => ({ id: k, sl: m[m.length - 1]?.sl })),
     on(k, f) { cbs[k].push(f); },
-    state(s) { if (connected) ch.send({ type: 'broadcast', event: 'st', payload: { p: me, s } }).catch(() => {}); },
-    event(e) { if (connected) ch.send({ type: 'broadcast', event: 'ev', payload: { ...e, p: me } }).catch(() => {}); },
+    state(s) { if (connected && peers.size) ch.send({ type: 'broadcast', event: 'st', payload: { p: me, s } }).catch(() => {}); },
+    event(e) { if (connected && peers.size) ch.send({ type: 'broadcast', event: 'ev', payload: { ...e, p: me } }).catch(() => {}); },
     // Name and look reach presence (rationed); the rest is the score and goes out by broadcast.
     presence(patch) { Object.assign(mine, patch); },
   };

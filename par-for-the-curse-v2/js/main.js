@@ -2739,15 +2739,26 @@ function netTick(dt) {
   netAcc += dt; presAcc += dt;
   // Twelve poses a second with two or three in the room, easing to nine with five, and only two a second
   // from a golfer who is standing still, so a full room stays well inside what the service allows.
-  if (netAcc > Math.max(0.08, (net.peers.size + 1) / 45)) {
+  if (net.peers.size && netAcc > Math.max(0.08, (net.peers.size + 1) / 45)) {
     netAcc = 0;
     const r2 = n => Math.round(n * 100) / 100, r3 = n => Math.round(n * 1000) / 1000;
     const c = carts[0], driven = S.mode === 'drive' && S.cart === c;
-    const st = { b: ball.p.toArray().map(r2), g: [r2(S.golferG.x), r2(S.golferG.y), r2(S.golferG.z), r3(bodyYaw())], wk: S.mode === 'walk' && !S.grip ? (Math.hypot(W.v.x, W.v.z) > 0.2 ? 2 : 1) : 0, air: S.mode === 'walk' && !S.grip && !W.grounded ? 1 : 0, dr: driven ? 1 : 0, hl: S.awaitPark === NHOLES ? NHOLES + 1 : S.hole, h: swing.hand.toArray().map(r3), hd: swing.head.toArray().map(r3), ko: r2(S.ko || 0), hp: Math.round(S.hp), c: heldClub(), e: S.emote || 0, et: r2(S.emoteT), m: S.ballLive ? 1 : 0, rd: Math.round(me.redness * 10) / 10, bv: ballMesh.visible ? 1 : 0 };
+    const wk = S.mode === 'walk' && !S.grip ? (Math.hypot(W.v.x, W.v.z) > 0.2 ? 2 : 1) : 0;
+    const hp = Math.round(S.hp), ko = r2(S.ko || 0), rd = Math.round(me.redness * 10) / 10;
+    const st = { b: ball.p.toArray().map(r2), g: [r2(S.golferG.x), r2(S.golferG.y), r2(S.golferG.z), r3(bodyYaw())], hl: S.awaitPark === NHOLES ? NHOLES + 1 : S.hole, h: swing.hand.toArray().map(r3), hd: swing.head.toArray().map(r3), c: heldClub() };
+    if (wk) st.wk = wk;
+    if (S.mode === 'walk' && !S.grip && !W.grounded) st.air = 1;
+    if (driven) st.dr = 1;
+    if (ko) st.ko = ko;
+    if (hp !== 100) st.hp = hp;
+    if (S.emote) { st.e = S.emote; st.et = r2(S.emoteT); }
+    if (S.ballLive) st.m = 1;
+    if (rd) st.rd = rd;
+    if (!ballMesh.visible) st.bv = 0;
     if (S.kick != null) st.kk = r2(S.kick);
     if (S.punch) st.pu = [S.punch.k, S.punch.type, r2(S.punch.t)];
     if (S.guardT > 0 && S.noClub) st.gd = 1;
-    st.pb = S.bays | 0;      // the checkpoints I have touched, one bit each
+    if (S.bays) st.pb = S.bays | 0;      // the checkpoints I have touched, one bit each
     if (S.coop && S.coOwner === 'me') Object.assign(st, { own: 1, lh: S.coLast || '', sk: S.strokes, hs: S.holeStrokes, fa: S.falls, bs: S.best | 0 });
     // The cart is always somewhere, parked or not: every pose while it moves, once a second while it sits.
     const rolling = driven || Math.abs(c.speed) > 0.05 || !c.grounded || c.push.lengthSq() > 0.01 || c.pos.distanceToSquared(cartSent) > 0.0025;
@@ -2857,7 +2868,7 @@ function othersFor(p) {
     const tr = new Trail(scene, lk.shirt);
     const tag = document.createElement('div'); tag.className = 'tag'; tag.innerHTML = '<span></span><i class="hpb"><b></b></i>'; $('tags').appendChild(tag);
     const sw = new Swing();
-    o = { golfer, ball: b, trail: tr, tag, tagName: tag.firstChild, tagHp: tag.lastChild.firstChild, sw, G: V(), aim: 0, hand: V(), head: V(), bpos: V(), lastBall: V(), bvel: V(), emote: null, emoteT: 0, lk, hp: 100, down: false, cart: null, ct: null, ctAt: 0, cartVel: V() };
+    o = { golfer, ball: b, trail: tr, tag, tagName: tag.firstChild, tagHp: tag.lastChild.firstChild, sw, G: V(), aim: 0, hand: V(), head: V(), bpos: V(), lastBall: V(), bvel: V(), stAt: 0, nameRaw: null, emote: null, emoteT: 0, lk, hp: 100, down: false, cart: null, ct: null, ctAt: 0, cartVel: V() };
     others.set(p.id, o);
   }
   return o;
@@ -2874,11 +2885,21 @@ function updateOthers(dt) {
     const riding = s.dr === 1;
     o.riding = riding; o.ko = +s.ko || 0; o.wk = s.wk || 0;
     o.hp = Number.isFinite(+s.hp) ? clamp(+s.hp, 0, 100) : 100; o.down = s.ko > 0 && o.hp <= 0;
-    o.nameHtml = `<b style="color:${escapeHtml(o.lk.shirt)}">${escapeHtml(String(p.presence?.nm || 'Golfer').slice(0, 16))}</b>`;
+    const rawName = String(p.presence?.nm || 'Golfer').slice(0, 16);
+    if (o.nameRaw !== rawName) { o.nameRaw = rawName; o.nameHtml = `<b style="color:${escapeHtml(o.lk.shirt)}">${escapeHtml(rawName)}</b>`; }
     const k = 1 - Math.exp(-dt * 12);
     const bt = V().fromArray(s.b);
-    if (o.bpos.lengthSq() === 0 || o.bpos.distanceTo(bt) > 6) o.bpos.copy(bt);
-    o.bvel.subVectors(bt, o.lastBall).divideScalar(0.08); o.lastBall.copy(bt);
+    if (o.stAt !== p.t) {
+      const span = (p.t - o.stAt) / 1000;
+      if (o.stAt > 0 && span > 0.02 && span < 0.6) o.bvel.subVectors(bt, o.lastBall).divideScalar(clamp(span, 0.04, 0.5));
+      else o.bvel.set(0, 0, 0);
+      o.lastBall.copy(bt);
+      o.stAt = p.t;
+    } else if (performance.now() - p.t > 350) {
+      o.bvel.set(0, 0, 0);
+    }
+    if (s.m === 1 && o.bvel.lengthSq() > 0.01) bt.addScaledVector(o.bvel, clamp((performance.now() - p.t) / 1000, 0, 0.1));
+    if (o.bpos.lengthSq() === 0 || o.bpos.distanceTo(bt) > (s.m === 1 ? 14 : 6)) o.bpos.copy(bt);
     o.bpos.lerp(bt, k);
     o.ball.position.copy(o.bpos); o.ball.visible = s.bv !== 0 && !S.coop;
     o.trail.push(o.bpos, !S.coop && s.m === 1 && o.bvel.length() > 3); o.trail.update(camera);

@@ -9,7 +9,7 @@ document.querySelectorAll('[data-i]').forEach(i=>icon(i,i.dataset.i))
 const playback=motion()
 let resumeTable=sessionStorage.gildedTable
 const view={yaw:0,pitch:-.225,angle:-.09,power:.7,english:0,follow:0,table:false}
-let ws,id,state,offset=0,auto=false,locked=false,lastNotice,chatTimeout,chatLength=0,moveTime=0
+let ws,id,state,offset=0,auto=false,locked=false,lastNotice,chatTimeout,chatLength=0,moveTime=0,reconnectAttempt=0
 let switching=false,lastAim='',aimTime=0,listTimer
 const me=()=>state?.players.find(p=>p.id===id)
 const mine=()=>state?.turn===id
@@ -53,14 +53,15 @@ if(invite){
 
 function connect(){
  ws=new WebSocket('wss://gilded-cue-club.vercel.app/api/play')
- ws.onopen=()=>send('join',{name:localStorage.cueName,invite,token,resume,room:Number(sessionStorage.gildedRoom||localStorage[seatKey+':room'])||0})
+ ws.onopen=()=>{reconnectAttempt=0;send('join',{name:localStorage.cueName,invite,token,resume,room:Number(sessionStorage.gildedRoom||localStorage[seatKey+':room'])||0})}
  ws.onclose=event=>{
   show('scoreboard',false);panel(false)
   if(event.code===4011){resetControls();state=null;exit();$('status').textContent='Seat resumed in another window';return}
   if(event.code===4004){$('status').textContent='This lounge is full';return}
   if(event.code===4009){resume=false;token=newToken();sessionStorage.gildedSeat=token}
   if(view.table)resumeTable=id
-  resetControls();$('status').textContent=switching?'Changing lounge…':'Reconnecting…';state=null;exit();setTimeout(connect,switching?150:800)
+  const delay=switching?150:Math.min(10000,800*2**Math.min(reconnectAttempt++,4))+Math.random()*250
+  resetControls();$('status').textContent=switching?'Changing lounge…':'Reconnecting…';state=null;exit();setTimeout(connect,delay)
   switching=false
  }
  ws.onmessage=e=>{
@@ -172,7 +173,7 @@ function panel(open){
  show('scores',open);clearInterval(listTimer)
  $('scoreboard').setAttribute('aria-expanded',String(open))
  if(!open)return
- send('rooms');listTimer=setInterval(()=>{if($('scores').hidden)clearInterval(listTimer);else send('rooms')},2000)
+ send('rooms');listTimer=setInterval(()=>{if($('scores').hidden)clearInterval(listTimer);else if(!document.hidden)send('rooms')},2000)
 }
 $('timer').onclick=$('room').onclick=()=>panel($('scores').hidden)
 $('scoreboard').onclick=e=>e.target.closest('em')?editName():panel($('scores').hidden)
@@ -521,15 +522,18 @@ function loop(now){
     }
    }
   }
-  const current=[x,z,view.yaw,auto].join()
-  if((current!==last&&now-moveTime>35)||((x||z)&&now-moveTime>120)){
-   send('move',{x,z,yaw:view.yaw,auto});last=current;moveTime=now
+  const r3=n=>Math.round(n*1000)/1000
+  const rx=r3(x),rz=r3(z),ry=r3(view.yaw)
+  const current=[rx,rz,ry,auto].join()
+  if((current!==last&&now-moveTime>35)||((rx||rz)&&now-moveTime>120)){
+   send('move',{x:rx,z:rz,yaw:ry,auto});last=current;moveTime=now
   }
   // While lining up a shot, tell the lounge where the cue points.
   if(view.table&&mine()&&!state.rolling&&!state.over&&!state.waiting&&state.until){
-   const aim=[view.angle.toFixed(3),view.power,view.english.toFixed(2),view.follow.toFixed(2)].join()
+   const ra=r3(view.angle),re=Math.round(view.english*100)/100,rf=Math.round(view.follow*100)/100
+   const aim=[ra,view.power,re,rf].join()
    if((aim!==lastAim&&now-aimTime>70)||now-aimTime>1500){
-    send('aim',{angle:view.angle,power:view.power,english:view.english,follow:view.follow});lastAim=aim;aimTime=now
+    send('aim',{angle:ra,power:view.power,english:re,follow:rf});lastAim=aim;aimTime=now
    }
   }else if(lastAim&&!state.rolling){send('aim',{off:true});lastAim=''}
   const left=Math.max(0,Math.ceil(((state.waiting?.until??state.until)-serverTime())/1000))

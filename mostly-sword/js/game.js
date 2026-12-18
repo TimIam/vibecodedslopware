@@ -1074,6 +1074,15 @@ function frame(now) {
   view.draw(shown, mode === 'menu' ? 'menu' : 'play', local, dt, now / 1000, yardTrail(), gore.checked);
   requestAnimationFrame(frame);
 }
+// Keep the authoritative host simulation ticking if the host tab is backgrounded.
+try {
+  const hostTicker = new Worker(
+    URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 16)'], { type: 'text/javascript' }))
+  );
+  hostTicker.onmessage = () => {
+    if (document.hidden && mode === 'online' && host && !paused && room) runHost(performance.now());
+  };
+} catch {}
 try {
   if (validCode(validInvite)) warmLobby();
   view = await createView(canvas);

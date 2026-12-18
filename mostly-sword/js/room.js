@@ -191,9 +191,24 @@ export function openRoom(code, host, callbacks, armor = 1) {
     if (connected && !closed)
       channel.send({ type: 'broadcast', event: 'duel', payload: packet }).catch(() => {});
   }
+const round4 = (n) => Math.round(n * 10000) / 10000;
+function compactInput(data) {
+  if (!data || typeof data !== 'object') return data;
+  return {
+    ...data,
+    fwd: round4(data.fwd || 0),
+    side: round4(data.side || 0),
+    yaw: round4(data.yaw || 0),
+    offYaw: round4(data.offYaw || 0),
+    offPitch: round4(data.offPitch || 0),
+    pitch: round4(data.pitch || 0),
+    jumpPower: round4(data.jumpPower || 0)
+  };
+}
   function send(type, value, to = peer) {
     if (closed) return;
-    const packet = { id, to, type, value: type === 'state' ? packState(value) : value, seq: ++sequence };
+    const payload = type === 'state' ? packState(value) : type === 'input' ? compactInput(value) : value;
+    const packet = { id, to, type, value: payload, seq: ++sequence };
     if (
       peer &&
       ['input', 'state', 'ping', 'pong', 'bye'].includes(type) &&
@@ -221,9 +236,13 @@ export function openRoom(code, host, callbacks, armor = 1) {
     }
   }
   function startLink() {
-    if (closed || link) return;
+    if (closed || (link && !link.closed)) return;
     try {
-      link = openPeerLink(!host, (data) => send('rtc', data), receive);
+      link = openPeerLink(
+        !host,
+        (data) => send('rtc', data),
+        (packet) => receive({ ...packet, id: peer, to: id })
+      );
     } catch {
       link = null;
     }
