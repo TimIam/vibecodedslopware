@@ -55,7 +55,7 @@ window.SLOPWARE = {
   "flight-risk": {
    "visits": 0,
    "prompts": 4,
-   "tokens": 1328175,
+   "tokens": 1365073,
    "sharedWith": null,
    "versions": [
     {
@@ -98,7 +98,14 @@ window.SLOPWARE = {
      "date": "2026-12-17T14:57:00-07:00",
      "note": "angle-of-attack flight physics and a camera that follows the path",
      "prompts": 2,
-     "tokens": 730250
+     "tokens": 726291
+    },
+    {
+     "n": 7,
+     "date": "2026-12-18T06:45:28-07:00",
+     "note": "springy three-wheel landing gear and a skydive you can actually fly",
+     "prompts": 0,
+     "tokens": 40857
     }
    ]
   },
@@ -2763,8 +2770,8 @@ window.SLOPWARE = {
   },
   "the-endgame-is-3d": {
    "visits": 0,
-   "prompts": 32,
-   "tokens": 47919323,
+   "prompts": 34,
+   "tokens": 48747724,
    "sharedWith": null,
    "versions": [
     {
@@ -2869,8 +2876,8 @@ window.SLOPWARE = {
      "n": 15,
      "date": "2026-12-17T07:12:39-07:00",
      "note": "Homecoming, with an illustrated ending for every look",
-     "prompts": 2,
-     "tokens": 1700230
+     "prompts": 4,
+     "tokens": 2528631
     }
    ]
   },
