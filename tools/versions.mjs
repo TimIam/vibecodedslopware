@@ -216,3 +216,6 @@ fs.writeFileSync(path.join(root, "vercel.json"), JSON.stringify({
   ],
 }, null, 2) + "\n");
 console.log(`${Object.keys(apps).length} apps, ${Object.values(apps).reduce((a, x) => a + x.versions.length, 0)} versions; wrote ${written} files (${(bytes / 1e6).toFixed(1)} MB) under v/`);
+
+// Search-engine tags, share images, sitemap.xml and robots.txt follow the cards on index.html.
+await import("./seo.mjs");
