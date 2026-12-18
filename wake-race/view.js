@@ -1,6 +1,7 @@
 import * as T from './three.module.js';
 import {makeSki, makeIsland, makeSailboat} from './art.js';
-import {crest} from './race.js';
+import {crest,wakeAt} from './wake.js';
+import {flotsam} from './flotsam.js';
 import {surface} from './waves.js';
 import {ocean} from './sea.js';
 
@@ -118,10 +119,23 @@ function spray(scene){
   const points=new T.Points(geometry,mat);points.frustumCulled=false;scene.add(points);
   const drops=Array.from({length:count},()=>({life:0}));let head=0;
   const rand=Math.random;
-  return (dt,riders)=>{
-    for (const r of riders){
+  return (dt,riders,models)=>{
+    for (const [i,r] of riders.entries()){
+      if(r.wipe){
+        const {phase,riderPosition:p}=models[i].userData;
+        if(phase==='splash'||phase==='swim'||phase==='climb'){
+          const impact=phase==='splash',k=impact?1:.32;
+          for(let j=0;j<dt*(impact?1250:95);j++){
+            const d=drops[head];head=(head+1)%count;
+            const a=rand()*PI*2,v=(1+rand()*6)*k;
+            Object.assign(d,{x:p.x+.44*cos(a),z:p.z+.44*sin(a),y:p.y+.16,
+              vx:v*cos(a),vz:v*sin(a),vy:(2+rand()*6)*k,life:.26+rand()*.36,radius:.06+rand()*.16});
+          }
+        }
+        if(r.wipe<3.95)continue;
+      }
       if(r.out||r.finished||(r.v<3&&!r.wipe)||r.y>.25)continue;
-      const speed=r.wipe>1.32?1:min(1,r.v/32), c=cos(r.a), s=sin(r.a);
+      const speed=r.wipe?1:min(1,r.v/32+r.slam*.6), c=cos(r.a), s=sin(r.a);
       for(let j=0;j<dt*1100*speed;j++){
         const side=rand()<.5?-1:1, lateral=side*(1+rand()*6)*speed, aft=rand()*6, u=rand();
         const d=drops[head];head=(head+1)%count;
@@ -141,6 +155,7 @@ function spray(scene){
 
 function trail(scene,waves) {
   const rows=46, geo=new T.PlaneGeometry(1,1,2,rows-1),pos=geo.attributes.position;
+  const triangles=geo.index.array.slice();
   const mat=paint(256,512,(b,w,h)=>{
     for(let j=0;j<3400;j++){
       const f=Math.random(),v=Math.random();
@@ -150,32 +165,43 @@ function trail(scene,waves) {
     }
   });mat.transparent=true;mat.depthWrite=false;
   const obj=new T.Mesh(geo,mat);obj.frustumCulled=false;scene.add(obj);
-  return (r,t)=>{
+  return (r,t,riders,recovering)=>{
     const path=r.wake;
     if (!path.length) {obj.visible=false;return}
-    obj.visible=!r.out&&r.v>2&&!r.finished;mat.opacity=min(1,r.v/12);
+    obj.visible=!r.out&&r.v>2&&!r.finished;mat.opacity=min(1,r.v/12)*(recovering?.34:1);
     if(!obj.visible)return;
-    for(let i=0;i<rows;i++){
-      const p=i===0?r:path[min(i,path.length-1)],s=sin(p.a),c=cos(p.a);
+    let count=0;
+    const length=min(rows,path.length+1);
+    let prev;
+    for(let i=0;i<length;i++){
+      const p=i===0?r:path[i-1],s=sin(p.a),c=cos(p.a);
+      // Break the foam strip at airborne gaps, leaving the old wake behind.
+      if(i&&Math.hypot(prev.x-p.x,prev.z-p.z)<4.5&&!(i===1&&(r.ramp||r.y>.24))){
+        const start=(i-1)*12;
+        geo.index.array.set(triangles.subarray(start,start+12),count);
+        count+=12;
+      }
+      prev=p;
       for(let j=-1;j<=1;j++){
-        const w=j*(i?crest(p):.66),x=p.x+c*w-s,z=p.z+s*w+c;
-        pos.setXYZ(i*3+j+1,x,surface(waves,x,z,t)+(p.y>.45?-.72:.11),z);
+        const w=j*(i?crest(p):.66),x=p.x+c*w-(i?0:s),z=p.z+s*w+(i?0:c);
+        pos.setXYZ(i*3+j+1,x,surface(waves,x,z,t)+wakeAt(riders,x,z)+(p.y>.45?-.72:.105),z);
       }
     }
+    geo.setDrawRange(0,count);geo.index.needsUpdate=true;
     pos.needsUpdate=true;
   };
 }
 export function createView(canvas){
   const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
   const cam=new T.PerspectiveCamera(62,1,.12,1600),v=new T.Vector3();
-  let scene,water,floats,models,wakes,fx,waves,bob=0,yaw=0,zoom=0;
+  let scene,water,floats,models,wakes,fx,waves,salvage,follow=0,bob=0,yaw=0,zoom=0;
   let quality=Math.min(1.45,devicePixelRatio),frames=0,elapsed=0;
   function build(track,riders){
     if(scene){
       water.dispose();
-      scene.traverse(o=>{o.geometry?.dispose();o.material?.map?.dispose();o.material?.dispose()});
+      scene.traverse(o=>{o.skeleton?.dispose();if(o.isInstancedMesh)o.dispose();o.geometry?.dispose();o.material?.map?.dispose();o.material?.dispose()});
     }
-    scene=new T.Scene();water=ocean(scene,track);floats=course(scene,track);waves=track.waves;bob=0;
+    scene=new T.Scene();water=ocean(scene,track);floats=course(scene,track);waves=track.waves;bob=follow=0;salvage=flotsam(scene,track);
     models=riders.map((r,i)=>{
       const model=makeSki(colors[i],[27,16,8,45][i]);scene.add(model);return model;
     });
@@ -193,20 +219,34 @@ export function createView(canvas){
     if(canvas.width!==Math.floor(w*ratio)||canvas.height!==Math.floor(h*ratio))renderer.setSize(w*ratio,h*ratio,false);
     cam.aspect=w/h;
     water.time.value=t;
+    water.wake(riders,me);
+    salvage(t,riders);
+    const level=(x,z)=>surface(waves,x,z,t)+wakeAt(riders,x,z);
     for(let i=0;i<4;i++){
       const r=riders[i];water.shadows[i].set(r?.x||0,r?.z||0,r?.a||0,r&&!r.out?1/(1+r.y*.8):0);
     }
-    for(const f of floats)f.obj.position.y=surface(waves,f.x,f.z,t)+f.offset;
+    for(const f of floats)f.obj.position.y=level(f.x,f.z)+f.offset;
     riders.forEach((r,i)=>{
       const model=models[i];model.visible=!r.out;
-      const y=surface(waves,r.x,r.z,t),speed=min(1,r.v/35);
-      model.position.set(r.x,r.y+y+r.wash,r.z);
+      const y=level(r.x,r.z),speed=min(1,r.v/35);
+      model.position.set(r.x,r.y+y,r.z);
       const pitch=(r.pitch||0)+.06*speed+.018*sin(t*3+r.x*.4+r.z*.42);
       const twist=r.spin*r.spin*(3-2*r.spin)*PI*2;
-      model.rotation.set(pitch,twist-r.a,r.bank-r.lean*.32-.02*cos(t*3),'YXZ');
-      model.userData.pose(r.lean,t,speed,r.wipe);wakes[i](r,t);
+      const flip=r.trick==='up'?-twist:r.trick==='down'?twist:0;
+      const spin=r.trick==='left'?twist:r.trick==='right'?-twist:0;
+      model.rotation.set(pitch+flip,spin-r.a,r.bank-r.lean*.32-.02*cos(t*3),'YXZ');
+      // Rotate the airborne hull around its mass centre, above the keel.
+      if(flip){
+        model.position.y+=.83*(1-cos(flip));
+        model.position.x+=.83*sin(flip)*sin(r.a);
+        model.position.z-=.83*sin(flip)*cos(r.a);
+      }
+      const c=cos(r.a),b=sin(r.a);
+      model.userData.pose(r.lean,t,speed,r.wipe,r,dt,(x,z)=>
+        level(r.x+c*x-b*z,r.z+b*x+c*z)-model.position.y);
+      wakes[i](r,t,riders,me.wipe);
     });
-    fx(dt,riders);
+    fx(dt,riders,models);
     if(preview){
       cam.position.set(4.3+sin(t*.24)*.85,2.25+sin(t*.4)*.22,-13.5);
       cam.lookAt(0,.8+models[0].position.y*.78,-10);cam.fov=42;
@@ -224,10 +264,12 @@ export function createView(canvas){
       const diff=me.a-yaw;
       yaw+=Math.atan2(sin(diff),cos(diff))*(1-Math.exp(-12*dt));
       zoom+=((me.boosting?1:0)-zoom)*(1-Math.exp(-6*dt));
-      const d=7.65+max(0,1-cam.aspect)*1.15+min(1,me.v/36)*1.1;
+      follow+=((me.wipe?1:0)-follow)*(1-Math.exp(-dt*5));
+      const d=7.65+follow*2.35+max(0,1-cam.aspect)*1.15+min(1,me.v/36)*1.1;
       bob+=((me.water+me.y)*.72-bob)*(1-Math.exp(-7*dt));
-      cam.position.set(me.x-sin(yaw)*d,3.85+bob+sin(t*3)*.055,me.z+cos(yaw)*d);
-      cam.lookAt(me.x+sin(yaw)*6,1.6+bob*.73+me.y*.20,me.z-cos(yaw)*6);
+      cam.position.set(me.x-sin(yaw)*d,3.85+follow*1.3+bob+sin(t*3)*.055,me.z+cos(yaw)*d);
+      const focus=6-follow*8.55;
+      cam.lookAt(me.x+sin(yaw)*focus,1.6+bob*.73+me.y*.20-follow*.95,me.z-cos(yaw)*focus);
       cam.rotateZ(me.lean*.045);
       cam.fov=58+min(1,me.v/36)*8+zoom*8+max(0,1-cam.aspect)*18;
     }
