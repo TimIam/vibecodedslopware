@@ -1,5 +1,5 @@
 // Original low-poly race kit. Each static model is baked into one colored mesh.
-// The ski's body, rider and two forearms are separate so the grips stay planted.
+// A skinned rider keeps all the moving pieces in a single draw call.
 import * as THREE from './three.module.js';
 
 const TAU = 2 * Math.PI;
@@ -152,39 +152,103 @@ function hull(p,team,number) {
 }
 
 
+const V = THREE.Vector3;
+const up = new V(0,1,0);
+const ease = (x,a,b) => {
+  const u = Math.max(0,Math.min(1,(x-a)/(b-a)));
+  return u*u*(3-2*u);
+};
+const lerp = THREE.MathUtils.lerp;
+
+// A rigid weight on each panel keeps the graphics sharp. All the bones are
+// bound at the origin, since each piece is built in its own joint coordinates.
+class RiderRig {
+  paint = new Paint();
+  bones = [];
+  indices = [];
+  weights = [];
+  joint(name,part,parent) {
+    const bone = new THREE.Bone();
+    bone.name = name;
+    parent?.add(bone);
+    if (part) {
+      this.paint.positions.push(...part.positions);
+      this.paint.colors.push(...part.colors);
+      for(let i=0;i<part.positions.length;i+=3) {
+        this.indices.push(this.bones.length,0,0,0);
+        this.weights.push(1,0,0,0);
+      }
+    }
+    this.bones.push(bone);
+    return bone;
+  }
+  finish() {
+    const {geometry,material} = this.paint.mesh();
+    geometry.setAttribute('skinIndex',new THREE.Uint16BufferAttribute(this.indices,4));
+    geometry.setAttribute('skinWeight',new THREE.Float32BufferAttribute(this.weights,4));
+    const mesh = new THREE.SkinnedMesh(geometry,material);
+    mesh.add(this.bones[0]);
+    mesh.bind(new THREE.Skeleton(this.bones));
+    // Ejections take the swimmer outside the original bind-pose bounds.
+    mesh.frustumCulled = false;
+    return mesh;
+  }
+}
+
+// Solve a two-link chain from shoulder to grip or hip to boot. Projecting a
+// pole onto the plane of the joint circle controls where the elbow/knee bends.
+function limb(rig,parent,name,a,b,tip,l1,l2) {
+  const first=rig.joint(name+'Upper',a,parent), last=rig.joint(name+'Lower',b,parent);
+  const end=rig.joint(name+'End',tip,parent), axis=new V(), bend=new V(), delta=new V();
+  function span(bone,from,to) {
+    bone.position.copy(from);
+    bone.scale.y=delta.subVectors(to,from).length();
+    bone.quaternion.setFromUnitVectors(up,delta.normalize());
+  }
+  return (base,target,pole,pitch,roll=0) => {
+    const d=Math.max(.001,axis.subVectors(target,base).length());
+    axis.divideScalar(d);
+    const reach=Math.min(l1+l2-.003,d);
+    const along=(reach*reach+l1*l1-l2*l2)/(2*reach);
+    const height=Math.sqrt(Math.max(0,l1*l1-along*along));
+    bend.copy(pole).addScaledVector(axis,-axis.dot(pole)).normalize()
+      .multiplyScalar(height).addScaledVector(axis,along*d/reach).add(base);
+    span(first,base,bend);
+    span(last,bend,target);
+    end.position.copy(target);
+    end.rotation.set(pitch,0,roll);
+  };
+}
+
+function limbs(rig,root,s,color) {
+  const arm = new Paint(), sleeve = new Paint(), hand = new Paint();
+  const thigh = new Paint(), calf = new Paint(), foot = new Paint();
+  arm.profile([[-.21,.064,.064],[.03,.106,.106],[.47,.101,.101],[.59,.096,.096],
+    [.83,.089,.089],[.91,.087,.087],[1.11,.067,.067]],
+    [color,color,white,navy,neon,black,black],9);
+  sleeve.profile([[-.12,.065,.065],[.22,.082,.082],[.63,.073,.073],
+    [.79,.065,.065],[1.02,.055,.055]],[black,color,white,navy,navy],9);
+  hand.box(0,0,0,.122,.093,.14,navy);
+  hand.box(0,.041,0,.112,.03,.108,color);
+  hand.box(s*-.051,-.008,.023,.053,.055,.075,black);
+  thigh.profile([[-.12,.114,.114],[.14,.129,.129],[.37,.123,.123],[.57,.116,.116],
+    [.656,.113,.113],[1.11,.089,.089]],[navy,navy,color,white,navy,navy],10);
+  calf.profile([[-.146,.078,.078],[.049,.104,.104],[.29,.1,.1],
+    [.67,.084,.084],[1.05,.067,.067]],[metal,metal,navy,black,black],9);
+  foot.box(0,-.012,-.092,.149,.108,.292,black);
+  foot.box(0,-.053,-.092,.15,.037,.298,color);
+  foot.box(0,.044,-.12,.146,.023,.067,white);
+  return {
+    s,
+    arm:limb(rig,root,'arm'+s,arm,sleeve,hand,.349,.34),
+    leg:limb(rig,root,'leg'+s,thigh,calf,foot,.456,.45)
+  };
+}
+
 export function makeSki(color='#ff4714', number=27) {
   const group = new THREE.Group();
-  const body = new Paint(), rider = new Paint(), legs = new Paint();
-  const pilot = new THREE.Group();
+  const body = new Paint(), rider = new Paint(), helmet = new Paint();
   hull(body,color,number);
-  const arms = [], hip = new THREE.Vector3(0,.883,.384);
-  for (const s of [-1,1]) {
-    const thigh = [s*.174,.875,.372], knee = [s*.35,.726,-.045], foot = [s*.421,.466,.36];
-    legs.tube(thigh,knee,.14,.103,navy,10);
-    legs.tube(mix(thigh,knee,.37),mix(thigh,knee,.57),.136,.129,color);
-    legs.tube(mix(thigh,knee,.57),mix(thigh,knee,.64),.131,.124,white);
-    legs.tube(knee,foot,.104,.066,black);
-    legs.tube(knee,mix(knee,foot,.33),.109,.105,metal);
-    legs.box(s*.416,.422,.244,.163,.106,.317,black);
-    legs.box(s*.416,.388,.244,.17,.044,.326,color);
-    const hand = new THREE.Vector3(s*.388,1.125,-.412);
-    legs.tube(hand.toArray(),[s*.388,1.146,-.338],.077,.065,navy);
-    legs.box(s*.387,1.184,-.409,.121,.039,.113,color);
-    // Upper arms pivot with the torso. Lower sleeves are rigged elbow to hand.
-    const shoulder = [s*.214,.464,-.237], elbow = [s*.365,.243,-.406];
-    rider.tube(shoulder,elbow,.104,.08,black,10);
-    rider.tube(shoulder,mix(shoulder,elbow,.49),.112,.105,color,10);
-    rider.tube(mix(shoulder,elbow,.48),mix(shoulder,elbow,.64),.108,.103,white);
-    rider.tube(mix(shoulder,elbow,.74),mix(shoulder,elbow,.84),.099,.094,neon);
-    const sleeve = new Paint();
-    sleeve.tube([0,-.08,0],[0,1,0],.084,.059,navy,9);
-    sleeve.tube([0,.32,0],[0,.74,0],.086,.077,color,9);
-    sleeve.tube([0,.71,0],[0,.81,0],.077,.073,white,9);
-    const mesh = sleeve.mesh();
-    mesh.position.copy(hand);
-    pilot.add(mesh);
-    arms.push({mesh,elbow:new THREE.Vector3(...elbow)});
-  }
   rider.profile([[-.083,.198,.146,.004],[.029,.215,.166,-.011],
     [.183,.193,.123,-.079],[.479,.252,.156,-.241],[.548,.147,.102,-.267]],
     [black,navy,black,color,navy]);
@@ -203,40 +267,159 @@ export function makeSki(color='#ff4714', number=27) {
   }
   rider.tube([0,.486,-.27],[0,.681,-.311],.11,.104,black,10);
   // Full-face race helmet, tinted visor, chin guard, crown and spoiler.
-  rider.profile([[.582,.111,.129,-.342],[.621,.155,.191,-.353],[.681,.178,.214,-.344],
+  helmet.profile([[.582,.111,.129,-.342],[.621,.155,.191,-.353],[.681,.178,.214,-.344],
     [.755,.189,.221,-.329],[.818,.176,.189,-.306],[.875,.136,.138,-.303],
     [.903,.071,.093,-.303]],[black,color,white,navy,color,color,white],16);
-  rider.profile([[.665,.146,.114,-.467],[.705,.179,.142,-.448],[.777,.182,.135,-.423],
+  helmet.profile([[.665,.146,.114,-.467],[.705,.179,.142,-.448],[.777,.182,.135,-.423],
     [.809,.162,.114,-.418]],[black,'#02405b','#08bedd',black],12);
-  rider.box(0,.804,-.135,.268,.042,.076,black);
-  rider.box(0,.829,-.135,.254,.017,.072,neon);
-  rider.box(0,.728,-.11,.118,.041,.028,color);
+  helmet.box(0,.804,-.135,.268,.042,.076,black);
+  helmet.box(0,.829,-.135,.254,.017,.072,neon);
+  helmet.box(0,.728,-.11,.118,.041,.028,color);
   for (const s of [-1,1]) {
-    rider.tube([s*.173,.727,-.333],[s*.196,.727,-.333],.046,.043,black,10);
-    rider.tube([s*.193,.727,-.333],[s*.199,.727,-.333],.024,.022,neon,10);
+    helmet.tube([s*.173,.727,-.333],[s*.196,.727,-.333],.046,.043,black,10);
+    helmet.tube([s*.193,.727,-.333],[s*.199,.727,-.333],.024,.022,neon,10);
   }
-  const torsoMesh = rider.mesh();
-  torsoMesh.position.copy(hip);
-  pilot.add(legs.mesh(),torsoMesh);
-  group.add(body.mesh(),pilot);
-  const delta = new THREE.Vector3(), up = new THREE.Vector3(0,1,0);
-  group.userData.pose = (lean=0,t=0,speed=0,wipe=0) => {
-    // The rider slides off to the side, bobs, then climbs over the saddle.
-    const fall=Math.min(1,(1.65-wipe)*2.9), climb=Math.min(1,wipe*1.65);
-    const away=fall*climb;
-    pilot.position.set(1.5*away,-1.14*away+.42*Math.sin(Math.PI*away),.66*away);
-    pilot.rotation.set(-.24*away,-.35*away,-.35*away);
-    pilot.position.y+=Math.sin(t*7)*.075*away;
-    torsoMesh.position.y = hip.y+.011*Math.sin(t*5)+.015*speed*Math.sin(t*13);
-    torsoMesh.position.x = .078*lean;
-    torsoMesh.rotation.set(.07-.258*speed,-.263*lean,-.415*lean,'ZXY');
-    for (const {mesh,elbow} of arms) {
-      delta.copy(elbow).applyQuaternion(torsoMesh.quaternion).add(torsoMesh.position).sub(mesh.position);
-      mesh.scale.y = delta.length();
-      mesh.quaternion.setFromUnitVectors(up,delta.normalize());
+  const neck = new V(0,.591,-.302);
+  for(let i=0;i<helmet.positions.length;i+=3) {
+    helmet.positions[i+1]-=neck.y;
+    helmet.positions[i+2]-=neck.z;
+  }
+  const rig = new RiderRig();
+  const root=rig.joint('hips'), chest=rig.joint('vest',rider,root), head=rig.joint('helmet',helmet,chest);
+  const sides=[-1,1].map(s=>limbs(rig,root,s,color));
+  group.add(body.mesh(),rig.finish());
+  head.position.copy(neck);
+
+  // Poses are built in a frame at the pelvis. During a swim this frame follows
+  // the ocean, independently of the hull. Contact points stay in hull space.
+  const base=new V(), target=new V(), pole=new V(), contact=new V(), shoulder=new V();
+  const invRoot=new THREE.Quaternion(), free=new THREE.Quaternion();
+  const yawQuat=new THREE.Quaternion(), identity=new THREE.Quaternion(), axisX=new V(1,0,0);
+  const deck=new V(), mounted=new V(), swimmer=new V();
+  const {userData:data}=group;
+  data.riderPosition=new V();
+  const onDeck=(x,y,z)=>contact.set(x,y,z).sub(root.position).applyQuaternion(invRoot);
+  const side=number%2?1:-1;
+  let suspension=0, velocity=0, pitchLag=0, bankLag=0;
+  data.pose=(lean=0,t=0,speed=0,wipe=0,r={},dt=1/60,waterOffset=null)=>{
+    const {sin,cos,PI}=Math;
+    const elapsed=Math.max(0,4.2-wipe);
+    const phase=!wipe?'riding':elapsed<.78?'eject':elapsed<1.12?'splash':elapsed<2.95?'swim':'climb';
+    data.phase=phase;
+    const release=ease(elapsed,0,.22), flight=ease(elapsed,0,.67);
+    const plunge=ease(elapsed,.72,1.13), progress=ease(elapsed,1,3.03);
+    const stroke=(elapsed-1.12)*TAU*1.17;
+    const crawl=ease(elapsed,.92,1.25)*(1-ease(elapsed,2.65,3.02));
+    const reach=ease(elapsed,2.64,3.044);
+    const pull=ease(elapsed,3.12,3.59), step=ease(elapsed,3.46,3.91);
+    const seat=ease(elapsed,3.79,4.2), ride=1-release+seat;
+
+    // The knees extend on takeoff and compress against the saddle on impact.
+    const air=ease(r.y||0,0,.73), shock=r.slam||0;
+    const tuck=sin(PI*(r.spin||0));
+    const flip=r.trick==='up'||r.trick==='down';
+    const squat=shock*.108+(r.bump||0)*.089;
+    const lift=air*(.145+.05*ease(r.vy||0,-8,4))+.095*(r.wash||0)-squat;
+    const delta=Math.min(.045,Math.max(0,dt));
+    const damping=1-Math.exp(-11*delta);
+    pitchLag+=((r.pitch||0)-pitchLag)*damping;
+    bankLag+=((r.bank||0)-bankLag)*damping;
+    // Critically damped leg travel, stable across changes in frame rate.
+    const spring=(velocity+21*(suspension-lift))*delta, decay=Math.exp(-21*delta);
+    velocity=(velocity-21*spring)*decay;
+    suspension=lift+(suspension-lift+spring)*decay;
+    mounted.set(.043*lean,.891+.006*sin(t*5)+Math.max(-.029,suspension),
+      .384-.082*air-.021*lean*lean+.041*tuck);
+    const pitch=.045-.24*speed-.21*Math.abs(lean)-.119*air-.294*shock-.276*tuck*(flip?1:.46)
+      -.32*pitchLag-.45*((r.pitch||0)-pitchLag)+.017*velocity;
+    const leanAngle=-.338*lean-.241*bankLag-.302*((r.bank||0)-bankLag);
+    let swimPitch=0;
+
+    if(!wipe) {
+      root.quaternion.identity();
+      root.position.copy(mounted);
+    } else {
+      // Ballistic departure relative to the coasting hull. Drag arrests the
+      // swimmer on entry, then a curved crawl lines them up with the transom.
+      const f=Math.min(1,elapsed/.78), drift=ease(elapsed,.78,1.22);
+      const x=side*(2.35*f*(1.37-.37*f)+.15*drift)*(1-progress)*(1-.38*progress);
+      const z=.384+(3.016*f*(1.22-.22*f)+.75*drift)-1.7*progress+.05*reach;
+      const yaw=side*flight*(.847+.096*sin(progress*PI))*(1-ease(elapsed,2.09,2.966));
+      const surface=waterOffset?.(x,z)??0;
+      const ahead=waterOffset?.(x-.78*sin(yaw),z-.78*cos(yaw))??0;
+      swimPitch=Math.atan2(ahead-surface,.78)*plunge;
+      const y=lerp(.89,surface-.019+.112*crawl,f)+4.07*f*(1-f)
+        -.37*sin(PI*ease(elapsed,.76,1.12))+.043*sin(2*stroke)*crawl+.035*reach;
+      // Cancel hull pitch and roll until the arms start to lift body weight.
+      free.copy(group.quaternion).invert().multiply(
+        yawQuat.setFromAxisAngle(up,-(r.a||0)+yaw));
+      root.quaternion.copy(free).slerp(identity,1-release+reach);
+      // Preserve the actual takeoff point on a banked or nose-down ski.
+      deck.copy(mounted).applyQuaternion(group.quaternion).applyAxisAngle(up,r.a||0);
+      deck.y-=.89;
+      deck.z-=.384;
+      swimmer.set(x,y,z).addScaledVector(deck,1-release)
+        .applyAxisAngle(up,-yaw).applyQuaternion(free);
+      deck.set(.075*side*pull*(1-step),.02+.675*pull+.471*step,
+        2.472-.711*pull-.705*step).lerp(mounted,seat);
+      root.position.copy(swimmer).lerp(deck,reach);
+    }
+    invRoot.copy(root.quaternion).invert();
+    data.riderPosition.copy(root.position).applyQuaternion(group.quaternion).add(group.position);
+    // A shoulder-first entry, then roll the trunk with each stroke. The head
+    // stays lifted to sight the grab bar while the shoulders rotate underneath.
+    const flop=sin(PI*flight);
+    const swim=-1.035+swimPitch+.041*sin(stroke*2)*crawl;
+    const prone=lerp(-1.273,swim,plunge);
+    const roll=-side*(1.08*flop+.36*flight*(1-plunge))+.336*sin(stroke)*crawl;
+    chest.rotation.set(pitch*ride+prone*flight*(1-reach)-.62*reach*(1-seat)-.13*step*(1-seat),
+      -.227*lean*ride-.31*side*flop+.098*side*sin(step*PI),
+      leanAngle*ride+roll+.17*side*sin(step*PI),'YXZ');
+    head.rotation.set(-.51*pitch*ride+.73*plunge*(1-seat)+.068*sin(t*7)*shock,
+      -.262*lean*ride+.56*crawl*Math.max(0,sin(stroke))-.09*side*flop,
+      -.462*leanAngle*ride-.24*roll,'YXZ');
+
+    for (const {s,arm,leg} of sides) {
+      shoulder.set(s*.217,.461,-.237).applyQuaternion(chest.quaternion);
+      const angle=stroke+(s<0?PI:0);
+      const wave=sin(angle), over=cos(angle), kick=sin(2*stroke+s*PI/2);
+      const brace=ease(elapsed,.04,.35)*(1-ease(elapsed,.67,1.1));
+      // High elbow recovery, a long entry, then sweep back under water.
+      target.set(s*(.254+.078*wave-.15*brace),.392*over*crawl+(.11+.19*s*side)*brace,
+        -.559*wave*crawl-.253*(1-crawl)-(.143-.123*s*side)*brace).add(shoulder);
+      target.x+=s*(.212+.081*s*side)*brace;
+      const plant=ease(elapsed,2.747+(s+1)*.057,3.033+(s+1)*.057);
+      target.lerp(onDeck(s*.371,.428,1.519),plant);
+      const bar=ease(elapsed,3.167+(s+1)*.059,3.454+(s+1)*.059);
+      target.lerp(onDeck(s*.215,.653,1.214),bar);
+      const saddle=ease(elapsed,3.542+(s+1)*.041,3.877+(s+1)*.041);
+      target.lerp(onDeck(s*.258,.927,.468),saddle);
+      const grip=ease(elapsed,3.834+(s+1)*.028,4.171+(s+1)*.012);
+      target.lerp(onDeck(s*.381,1.125,-.412),1-ease(elapsed,0,.092)+grip);
+      target.y+=.112*sin(grip*PI)+.068*sin(saddle*PI)+.076*sin(bar*PI);
+      target.x+=s*.086*sin(saddle*PI);
+      pole.set(s*.97,-.407*ride+.76*Math.max(0,over)*crawl,.68-.47*brace);
+      arm(shoulder,target,pole,-.28*ride+.43*sin(angle)*crawl,.12*s*ride);
+
+      // Kicking from the hip. The first boot finds the platform while the
+      // second is still in the water. The knees pass outside the raised seat.
+      base.set(s*.155,-.006,-.004);
+      target.set(s*(.189+.238*brace),-.113+.181*kick*crawl-(.435+.136*s*side)*brace,
+        .841-(.266+.196*s*side)*brace-.076*kick*kick*crawl).applyAxisAngle(axisX,swimPitch);
+      const climb=ease(elapsed,3.117+(s+1)*.163,3.635+(s+1)*.117);
+      target.lerp(onDeck(s*.368,.518,1.549),climb);
+      target.y-=.358*sin(PI*climb);
+      target.x+=s*.192*sin(PI*climb);
+      const foot=ease(elapsed,3.69+(s+1)*.062,4.132+(s+1)*.022);
+      target.lerp(onDeck(s*.413,.462,.358),1-release+foot);
+      target.y+=.094*sin(PI*foot);
+      target.x+=s*.119*sin(PI*foot);
+      pole.set(s*(.324+.481*climb*(1-foot)+.245*brace),
+        .109*ride-.78*(1-climb)*plunge,-1+.86*plunge*(1-climb));
+      leg(base,target,pole,-1.62*release*(1-climb)+.25*kick*crawl);
     }
   };
-  group.userData.pose();
+  data.pose();
   return group;
 }
 

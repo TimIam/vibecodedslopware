@@ -129,6 +129,11 @@ window.SLOPWARE = {
      "n": 3,
      "date": "2026-12-16T06:48:50-07:00",
      "note": "new name, title screen and finish banner"
+    },
+    {
+     "n": 4,
+     "date": "2026-12-18T06:22:15-07:00",
+     "note": "ride crossing wakes, battle rivals and land stunts on ten rebuilt Storm courses, with controller support and solo practice"
     }
    ]
   },

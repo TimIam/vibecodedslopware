@@ -1,9 +1,6 @@
 // One set of wave parameters drives the vertex shader and the hull simulation.
 // [approach swell, crossing swell, following swell] are gate numbers, not RNG.
-const patterns = [
-  [3, 8, 12], [2, 7, 12], [5, 9, 14], [3, 11, 16], [4, 11, 17],
-  [3, 11, 15], [5, 12, 18], [4, 14, 19], [6, 10, 20], [5, 12, 22]
-];
+import {debrisFor} from './contact.js';
 export const modes=['Calm','Swell','Storm'];
 export const modeScale=[.22,1,1.45];
 const tau=Math.PI*2;
@@ -24,15 +21,15 @@ export function conditions(track, index, mode=1, seed=0){
       [.26,.16,.085,.037][i]*chop,random()*tau);
   }
   // The big sets keep their position, direction and phase on every retry.
-  const zones=patterns[index].map((gate,i)=>{
-    const p=track.gates[gate],q=track.gates[gate-1];
+  const zones=track.pattern.map((gate,i)=>{
+    const p=track.gates[gate],q=track.gates.at(gate-1);
     const center={x:(p.x+q.x)*.5,z:(p.z+q.z)*.5};
     const a=Math.atan2(p.x-q.x,q.z-p.z)+[Math.PI+.15,index%2?1.14:-1.14,.36][i];
     const height=[1.08,.91,.86][i]*(.79+.10*difficulty);
     add(a,[32,26,38][i],[7.1,5.2,9.8][i],height,index*1.25+i,center,60+4*difficulty);
     return {...center,gate,name:['Head seas','Cross swell','Following seas'][i]};
   });
-  return {...track,mode,seed,waves,zones,power};
+  return {...track,mode,seed,waves,zones,power,debris:debrisFor(track.gates,track.ramps,index,difficulty)};
 }
 
 // Spatial gradient and vertical velocity of the same surface at a given instant.

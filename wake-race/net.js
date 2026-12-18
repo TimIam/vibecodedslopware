@@ -22,7 +22,7 @@ export async function connect({ code = '', name, onLobby, onStart, onState, onCl
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     realtime: { params: { eventsPerSecond: 35 } }
   });
-  const channel = client.channel('waverace:v2:' + code, { config: { broadcast: { self: false } } });
+  const channel = client.channel('wakerace:v4:' + code, { config: { broadcast: { self: false } } });
   const id = token(12);
   let players = isHost ? [{ id, name: clean(name) }] : [];
   let closed = false, online = false, ready = false, since = now(), pingAt = 0, latency = 0;
@@ -58,7 +58,8 @@ export async function connect({ code = '', name, onLobby, onStart, onState, onCl
 
   const room = {
     code, id, isHost,
-    start(trackIndex, mode=1) {
+    start(trackIndex) {
+      const mode=2;
       if (closed || !isHost || players.length < 2 || !track(trackIndex)) return false;
       const seed=crypto.getRandomValues(new Uint32Array(1))[0];
       post('start', { heat: ++heat, trackIndex, mode, seed });
@@ -128,7 +129,7 @@ export async function connect({ code = '', name, onLobby, onStart, onState, onCl
       // Half the round trip approximates the start packet's transit time.
       // Both clocks remain monotonic even when players' wall clocks disagree.
       if (m.type === 'pong' && m.sent === pingAt) latency = (time - pingAt) / 2;
-      if (m.type === 'start' && Number.isSafeInteger(m.heat) && m.heat > heat && track(m.trackIndex) && [0,1,2].includes(m.mode) && Number.isInteger(m.seed)) {
+      if (m.type === 'start' && Number.isSafeInteger(m.heat) && m.heat > heat && track(m.trackIndex) && m.mode===2 && Number.isInteger(m.seed)) {
         heat = m.heat;
         return launch(m.trackIndex, 3500 - Math.min(500, latency), m.mode, m.seed);
       }

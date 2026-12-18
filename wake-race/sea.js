@@ -1,3 +1,4 @@
+import {makeField,fieldSize} from './wake.js';
 import * as T from './three.module.js';
 
 function noiseTexture() {
@@ -41,7 +42,17 @@ export function ocean(scene,track) {
   const shadows=Array.from({length:4},()=>new T.Vector4());
   const trains=track.waves.map(w=>new T.Vector4(w.kx,w.kz,w.omega,w.amplitude));
   const envelopes=track.waves.map(w=>new T.Vector4(w.x,w.z,w.falloff,w.phase));
-  const uniforms={t:time,trains:{value:trains},envelopes:{value:envelopes},strength:{value:track.power},riders:{value:shadows},grain:{value:noiseTexture()},depthMap:{value:bathymetry(track.islands)},
+  // Only modify geometry where a rider's wake is passing. Keep the
+  // original sky, water colour, reflections, foam and lighting intact.
+  const field=makeField(),origin=new T.Vector2();
+  const displacement=new T.DataTexture(field.bytes,fieldSize,fieldSize,T.RedFormat);
+  displacement.magFilter=displacement.minFilter=T.LinearFilter;
+  function wake(riders,me){
+    origin.set(Math.round(me.x*2)/2,Math.round(me.z*2)/2);
+    field.update(riders,origin.x,origin.y);
+    displacement.needsUpdate=true;
+  }
+  const uniforms={t:time,wakeField:{value:displacement},wakeCenter:{value:origin},trains:{value:trains},envelopes:{value:envelopes},strength:{value:track.power},riders:{value:shadows},grain:{value:noiseTexture()},depthMap:{value:bathymetry(track.islands)},
     sun:{value:new T.Vector3(.46,palette[7],-1).normalize()}};
   ['highSky','haze','deep','lightSea','lagoon','gold','cloud'].forEach((key,i)=>{
     uniforms[key]={value:new T.Color(palette[i]).convertLinearToSRGB()};
@@ -80,6 +91,11 @@ export function ocean(scene,track) {
   const sea=new T.Mesh(grid,new T.ShaderMaterial({uniforms,
     vertexShader:shaderHead+`
     uniform vec4 trains[7], envelopes[7];
+    uniform sampler2D wakeField;
+    uniform vec2 wakeCenter;
+    float lift(vec2 q){
+      return (texture2D(wakeField,q).r*255.-128.)*(.57/127.);
+    }
     varying vec2 slope;
     void main(){
       vec2 p=position.xz*(50.+420.*position.xz*position.xz*position.xz*position.xz)+floor(cameraPosition.xz*2.)*.5;
@@ -93,6 +109,15 @@ export function ocean(scene,track) {
         float h=sin(a)*w.w*f;
         y+=h*f;
         slope+=w.xy*cos(a)*w.w*f*f-4.*d*e.z*h;
+      }
+      vec2 local=p-wakeCenter;
+      float d=max(abs(local.x),abs(local.y));
+      if(d<56.){
+        vec2 q=local/112.+.5;
+        vec2 h=vec2(.5/112.,0.);
+        float weight=1.-smoothstep(47.,55.,d);
+        y+=lift(q)*weight;
+        slope+=weight*vec2(lift(q+h)-lift(q-h),lift(q+h.yx)-lift(q-h.yx));
       }
       world=vec3(p.x,y,p.y);
       gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
@@ -170,5 +195,5 @@ export function ocean(scene,track) {
     renderer.clippingPlanes=planes;
     sea.visible=true;
   }
-  return {time,shadows,reflect,dispose(){target.dispose();uniforms.grain.value.dispose();uniforms.depthMap.value.dispose()}};
+  return {time,shadows,reflect,wake,dispose(){displacement.dispose();target.dispose();uniforms.grain.value.dispose();uniforms.depthMap.value.dispose()}};
 }
