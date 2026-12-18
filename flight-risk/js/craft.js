@@ -15,6 +15,8 @@ import { World, Body, Vec3 } from '../cannon.module.js';
 export const G = 9.81;
 export const MAX_TILT = 82*Math.PI/180;
 export const JUMP_SPEED = 38;
+// How long tipping back holds at flat before it carries on into the other tilt.
+export const FLAT_HOLD = .4;
 const RHO = 1.2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const approach = (v, t, rate, dt) => v + clamp(t - v, -rate * dt, rate * dt);
@@ -100,7 +102,13 @@ export function stepCraft(c, input, env, dt) {
   // Forces act on air-relative velocity. Evaluate them halfway through the step:
   // sampling only at the start feeds energy into every turn and pull-up.
   const air = { x: c.vx - wx, y: c.vy - up, z: c.vz - wz };
-  const forceAt = model(c, input, dt, air, env);
+  // In the air the Gull's three tyres can still meet the ground, one at a time.
+  // Rolling, the tyres are already down and turning: lifting off is not a touchdown.
+  if (c.kind === 'plane' && c.onGround && !c.legs?.rolling) c.legs = Object.assign(GEAR.map(() => ({ h: null, spin: 1, on: true })), { rolling: true });
+  const legs = c.kind === 'plane' && !c.onGround ? gear(c, env, dt) : null;
+  c.gear = legs;
+  const flown = model(c, input, dt, air, env);
+  const forceAt = legs ? v => { const f = flown(v); return { x: f.x + legs.x, y: f.y + legs.y, z: f.z + legs.z }; } : flown;
   const a = forceAt(air), half = dt / 2;
   const f = forceAt({ x: air.x + a.x*half, y: air.y + (a.y - G)*half, z: air.z + a.z*half });
   body.force.set(f.x*body.mass, f.y*body.mass, f.z*body.mass);
@@ -182,7 +190,9 @@ function wing(c, input, dt, air, env) {
   // Roll: the stick asks for a bank, and the wing rolls toward it at a rate that needs airspeed.
   const bite = clamp(speed/(1.25*s.vs), .25, 1);
   const bankGoal = input.roll*s.maxBank*(1 - .5*c.stall);
-  c.bankRate = ease(c.bankRate, clamp((bankGoal - c.bank)*2.5, -s.bankRate, s.bankRate)*bite, s.bankLag, dt);
+  // Weight on the wheels hands the attitude over to the struts and tyres.
+  const legs = c.gear, load = legs?.load || 0;
+  c.bankRate = ease(c.bankRate, clamp((bankGoal - c.bank)*2.5, -s.bankRate, s.bankRate)*bite, s.bankLag*(1 + 6*load), dt) + (legs ? legs.roll*dt : 0);
   c.bank += c.bankRate*dt;
 
   // Pitch: the stick swings the nose. A slow wing has little authority, a fast one a g limit.
@@ -204,16 +214,68 @@ function wing(c, input, dt, air, env) {
   // And a pilot holding the nose up gives some back as the speed runs out of a zoom.
   if (input.pitch > 0) rate += input.pitch*Math.min(0, s.give*(c.surge/G + .12));
   rate = clamp(rate, (s.noseDown - c.pitch)*3, (s.noseUp - c.pitch)*3);
-  c.pitchRate = ease(c.pitchRate, rate, s.pitchLag, dt);
+  c.pitchRate = ease(c.pitchRate, rate, s.pitchLag*(1 + 1.5*load), dt) + (legs ? legs.pitch*dt : 0);
   c.pitch += c.pitchRate*dt;
 
   // Yaw: the fin keeps the nose in the airflow while the banked lift turns the path.
   const force = airfoil(c, s, frame, height)(air);
   const turn = (air.x*force.z - air.z*force.x)/(level*level);
   const slip = Math.atan2(dot(air, frame.right), Math.abs(dot(air, frame.nose)) + .01);
-  c.yawRate = ease(c.yawRate, turn + clamp(slip, -.6, .6)*2.4*bite, .08, dt);
+  c.yawRate = ease(c.yawRate, turn + clamp(slip, -.6, .6)*2.4*bite, .08*(1 + 10*load), dt) + (legs ? legs.yaw*dt : 0);
   c.yaw -= c.yawRate*dt;
   return airfoil(c, s, axes(c.yaw, c.pitch, c.bank), height);
+}
+
+// The Gull's undercarriage: spring-steel mains either side and a nosewheel on an oleo,
+// measured from the point on the ground line under the centre of mass. k and damp are
+// per kg of aeroplane: the mains settle about 4 cm under the weight and, lightly
+// damped, a firm arrival bounces. Inertias per kg (m²) are the c172x's, scaled.
+export const GEAR = [
+  { id: 'L', lat: -1.15, fwd: -.25, k: 100, damp: 1.9 },
+  { id: 'R', lat: 1.15, fwd: -.25, k: 100, damp: 1.9 },
+  { id: 'N', lat: 0, fwd: 1.65, k: 40, damp: 1.2 },
+];
+const INERTIA = { roll: 1.1, pitch: 1.6, yaw: 2.4 }, CG_HEIGHT = 1.1;
+const ROLLING = .03, SPIN_UP = .55, SIDE_GRIP = .75;
+
+// Spring, damper and tyre forces per kg on the airframe, and the turning they cause.
+// A wheel that meets the ground first drags back and sideways on its own side: land
+// on the left wheel and the nose swings left while the left strut throws the right
+// wheel down onto the runway.
+function gear(c, env, dt) {
+  const frame = axes(c.yaw, c.pitch, c.bank), floor = env.floor || (() => env.groundY ?? -1e9);
+  const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw), rx = Math.cos(c.yaw), rz = -Math.sin(c.yaw);
+  const prev = c.legs || (c.legs = GEAR.map(() => ({ h: null, spin: 0, on: false })));
+  prev.rolling = false;
+  const out = { x: 0, y: 0, z: 0, roll: 0, pitch: 0, yaw: 0, load: 0, hits: [], wheels: [] };
+  GEAR.forEach((w, i) => {
+    const p = prev[i];
+    const ox = frame.right.x*w.lat + frame.nose.x*w.fwd, oz = frame.right.z*w.lat + frame.nose.z*w.fwd;
+    const oy = frame.right.y*w.lat + frame.nose.y*w.fwd;
+    const h = c.y + oy - floor(c.x + ox, c.z + oz);
+    const rate = p.h === null ? 0 : (h - p.h)/dt;
+    p.h = h;
+    out.wheels.push(h);
+    if (h >= 0) { p.on = false; p.spin = 0; return; }
+    if (!p.on) out.hits.push({ id: w.id, speed: Math.max(0, -rate) });
+    p.on = true;
+    const n = Math.max(0, -h*w.k - rate*w.damp);
+    // A stopped tyre meeting a fast runway skids until it spins up.
+    p.spin = Math.min(1, p.spin + dt/.2);
+    const ahead = c.vx*fx + c.vz*fz;
+    const yawing = c.yawRate*w.fwd, sideways = c.vx*rx + c.vz*rz + yawing;
+    const back = Math.sign(ahead)*n*(ROLLING + SPIN_UP*(1 - p.spin));
+    const side = -n*SIDE_GRIP*Math.tanh(sideways/.6);
+    out.x += -fx*back + rx*side; out.z += -fz*back + rz*side; out.y += n;
+    out.load += n;
+    // Up-forces either side roll it; ahead of or behind the centre of mass they pitch it;
+    // tyre drag low down tips the nose forward; drag and side-grip swing the heading.
+    out.roll += -n*w.lat/INERTIA.roll;
+    out.pitch += (n*w.fwd - back*CG_HEIGHT)/INERTIA.pitch;
+    out.yaw += (back*w.lat + side*w.fwd)/INERTIA.yaw;
+  });
+  out.load = clamp(out.load/G, 0, 1);
+  return out;
 }
 
 // On the wheels: the same wing, with the tyres carrying whatever it doesn't.
@@ -277,9 +339,10 @@ function bodyForce(c) {
   const sin = Math.sin(c.yaw), cos = Math.cos(c.yaw), f = c.tiltForward, r = c.tiltRight;
   const angle = Math.hypot(f, r), tilt = Math.min(angle, MAX_TILT);
   const dx = (r*cos - f*sin)/(angle || 1), dz = (-r*sin - f*cos)/(angle || 1);
-  // A shallow tilt glides. Near vertical, the suit cuts through the air.
+  // A few degrees only drifts; about 35 to 45 degrees is a full track near 1:1.
+  // Near vertical, the suit cuts through the air and the glide goes again.
   const vertical = Math.sin(tilt)**2;
-  const area = 1 - .56*vertical, ratio = Math.sin(2*tilt)*(1.42 - .8*vertical);
+  const area = 1 - .56*vertical, ratio = 1.05*Math.sin(2*tilt)**1.5;
   const k = G*area/(SPECS.skydiver.belly**2*Math.hypot(1, ratio));
   return v => {
     // Drag opposes the full relative wind. Lift exchanges downward speed for
@@ -299,9 +362,20 @@ function fall(c, input, dt, air) {
   }
   // Tilt is a two-axis angle from belly-down in the jumper's frame.
   // A centred stick holds the pose. The circular limit also applies to diagonals.
+  // Tipping back the other way stops at flat, belly to earth, until that key is let
+  // go, or held on for a beat: levelling out is one press, not a guess at how long.
+  const lock = c.flatLock || (c.flatLock = { f: 0, r: 0 });
+  if (!input.pitch) lock.f = 0;
+  if (!input.roll) lock.r = 0;
   if (input.pitch || input.roll) {
     const rate = (Math.PI/2)*dt/Math.max(1, Math.hypot(input.pitch, input.roll));
-    const f = c.tiltForward - input.pitch*rate, r = c.tiltRight + input.roll*rate;
+    const detent = (v, d, axis) => {
+      if (lock[axis] > 0) { lock[axis] -= dt; return 0; }
+      const next = v + d;
+      if (v && Math.sign(next) !== Math.sign(v)) { lock[axis] = FLAT_HOLD; return 0; }
+      return next;
+    };
+    const f = detent(c.tiltForward, -input.pitch*rate, 'f'), r = detent(c.tiltRight, input.roll*rate, 'r');
     const angle = Math.hypot(f, r), fit = angle ? Math.min(angle, MAX_TILT)/angle : 0;
     c.tiltForward = f*fit;
     c.tiltRight = r*fit;

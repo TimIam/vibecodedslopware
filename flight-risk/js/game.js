@@ -299,7 +299,7 @@ const KEYS = {
   glider: [['← →', 'Bank and turn'], ['↑', 'Nose down: speed up'], ['↓', 'Nose up: slow down, flare to land']],
   jetpack: [['Space', 'Full burn: climb'], ['Shift', 'Gentle burn: slow sink'], ['← →', 'Turn'], ['↑ ↓', 'Lean forward / back · let go to brake']],
   plane: [['Space · Shift', 'Throttle up · down'], ['← →', 'Bank and turn'], ['↑ ↓', 'Nose down · nose up']],
-  skydiver: [['W S · ↑ ↓', 'Tip forward or back'], ['A D · ← →', 'Tip left or right'], ['Release', 'Hold tilt · glide near 35°'], ['Space', 'Open chute · then W dives, S flares'], ['Left drag', 'Look around']],
+  skydiver: [['W S · ↑ ↓', 'Tip forward or back'], ['A D · ← →', 'Tip left or right'], ['Release', 'Hold tilt · glide near 35°'], ['Tap back', 'Stops at flat · stop gliding'], ['Space', 'Open chute · then W dives, S flares'], ['Left drag', 'Look around']],
 };
 function keyList(kind) {
   const list = KEYS[kind].map(([a, b]) => [a, b]);
