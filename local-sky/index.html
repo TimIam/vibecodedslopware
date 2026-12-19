@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Local Sky · Vibe Coded Slopware</title>
+  <meta name="description" content="Hang-glide over a small island under a physically based sky that runs on your local time: the real sun, the real moon phase, the stars turning overhead.">
+  <meta property="og:title" content="Local Sky">
+  <meta property="og:description" content="A glider, an island, and the sky you would see outside right now.">
+  <link rel="icon" href="./mark.svg">
+  <link rel="stylesheet" href="/site-nav.css">
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="/site-nav.js"></script>
+</head>
+<body>
+<nav class="site-topbar" aria-label="Site navigation">
+ <a class="site-home" href="/">← <span class="site-long">vibe coded </span>slopware</a>
+ <div id="tools"><button id="showPanel">Sky panel</button></div>
+ <a class="site-coffee" href="https://buymeacoffee.com/twilliamja0" target="_blank" rel="noopener">☕ Support<span class="site-long"> my streams</span></a>
+</nav>
+<main id="game">
+ <canvas id="view" aria-label="Glider view"></canvas>
+
+ <aside id="panel" aria-label="Sky panel">
+  <button id="hidePanel" class="x" aria-label="Hide panel">×</button>
+  <div class="kicker">Local Sky</div>
+  <div id="mode" class="mode">LIVE</div>
+  <div class="clock"><b id="clockTime">--:--</b><span id="clockDate"></span></div>
+  <div id="where" class="where"></div>
+  <ul class="facts"><li id="sunInfo"></li><li id="moonInfo"></li></ul>
+  <label class="field">Shift the clock <small>(±12 h)</small>
+   <input id="scrub" type="range" min="-720" max="720" step="1" value="0"></label>
+  <div class="row">
+   <button data-rate="1" aria-pressed="true">×1</button>
+   <button data-rate="60" aria-pressed="false">×60</button>
+   <button data-rate="600" aria-pressed="false">×600</button>
+   <button data-rate="3600" aria-pressed="false">×3600</button>
+  </div>
+  <div class="row"><button id="live" class="hot">Back to live</button><button id="locate">Use my location</button></div>
+  <label class="field">Clouds <input id="cover" type="range" min="0" max="90" value="45"></label>
+  <button id="viewBtn" class="wide">Look up</button>
+  <p class="keys">Arrows or WASD fly · Space: updraft · R: relaunch · H: hide this</p>
+ </aside>
+
+ <div class="gauges">
+  <div><small>ALT</small><b id="alt">0</b><i>m</i></div>
+  <div><small>SPD</small><b id="spd">0</b><i>km/h</i></div>
+  <div><small>V/S</small><b id="vs">0</b><i>m/s</i></div>
+ </div>
+ <div id="msg" aria-live="polite"></div>
+</main>
+<script type="module" src="./js/main.js"></script>
+</body>
+</html>
