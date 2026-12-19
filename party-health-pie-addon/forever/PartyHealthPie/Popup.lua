@@ -15,12 +15,7 @@ local SECTIONS = {
 }
 
 -- The preview has nobody real to read, so it shows made-up auras like these.
-local DEMO_DEBUFFS = {
-	{ "Frost Nova", "Interface\\Icons\\Spell_Frost_FrostNova" },
-	{ "Curse of Tongues", "Interface\\Icons\\Spell_Shadow_CurseOfTounges" },
-	{ "Infected Wound", "Interface\\Icons\\Spell_Nature_NullifyDisease" },
-	{ "Deadly Poison", "Interface\\Icons\\Spell_Nature_NullifyPoison" },
-}
+local DEMO_DEBUFFS = ns.DEMO_DEBUFFS
 local DEMO_HOT = { "Renew", "Interface\\Icons\\Spell_Holy_Renew", 15 }
 
 local popup, hover

@@ -178,12 +178,17 @@ local function ApplyHeal(slot)
 	if slot.mode ~= "live" then return end
 	if slot.demo then
 		local d = slot.demo
-		ns.SetHeal(slot, PREVIEW_MAX_HEALTH, d.health * PREVIEW_MAX_HEALTH, d.heal * PREVIEW_MAX_HEALTH)
+		ns.SetHeal(slot, PREVIEW_MAX_HEALTH, d.health * PREVIEW_MAX_HEALTH, d.heal * PREVIEW_MAX_HEALTH, (1 - d.health) * PREVIEW_MAX_HEALTH)
 		return
 	end
 	local unit = slot.unit
+	local max = UnitHealthMax(unit)
+	-- The health that is missing, which only the game can work out from two secrets. Without the call
+	-- a heal is measured against all of the health, as it is when draining from the outside in.
+	local room = max
+	if UnitHealthMissing then room = UnitHealthMissing(unit, false) end
 	-- Nil when nothing is incoming. A secret number is always truthy, so this test is allowed.
-	ns.SetHeal(slot, UnitHealthMax(unit), UnitHealth(unit, false), UnitGetIncomingHeals(unit) or 0)
+	ns.SetHeal(slot, max, UnitHealth(unit, false), UnitGetIncomingHeals(unit) or 0, room)
 end
 
 -- Selecting a pet outlines only its slice, and a dead member can be selected for a resurrection.
@@ -252,7 +257,19 @@ end
 local function ReadDebuff(unit)
 	local id = ShownDebuffID(unit)
 	if not id then return end
-	return C_UnitAuras.GetAuraDispelTypeColor(unit, id, curves.dispel), C_UnitAuras.GetAuraDuration(unit, id)
+	return C_UnitAuras.GetAuraDispelTypeColor(unit, id, curves.dispel), C_UnitAuras.GetAuraDuration(unit, id), id
+end
+
+-- The icon of the debuff ShownDebuffID picked, asked for the same way so it comes back first. In
+-- combat the icon is hidden from Lua, but the texture still takes it. Where the aura's own ID is
+-- readable it must be the one picked; where it is hidden the order is trusted, as the pop-up does.
+local function DebuffIcon(unit, id)
+	local data = C_UnitAuras.GetUnitAuras(unit, "HARMFUL|RAID", 1, Enum.UnitAuraSortRule.ExpirationOnly)
+	local aura = type(data) == "table" and data[1] or nil
+	if type(aura) ~= "table" then return nil end
+	local own = Plain(aura.auraInstanceID)
+	if own and own ~= id then return nil end
+	return aura.icon
 end
 
 -- The countdown's four values, from a duration object or, in the preview, plain seconds.
@@ -290,19 +307,47 @@ local function ApplyDispel(slot)
 		end
 		local left = debuff.seconds - GetTime() % debuff.seconds
 		local c = ns.DISPEL_COLORS[debuff.type]
-		TintRole(slot, ROLE_TINTS[slot.demo.role], true)
+		local demo = ns.DEMO_DEBUFFS[debuff.type]
+		if ns.db.debuffIcon and demo then
+			ns.SetDebuffIcon(slot, demo[2], "demo" .. debuff.type)
+			ns.SetRoleTint(slot, nil, false)
+		else
+			ns.ClearDebuffIcon(slot)
+			TintRole(slot, ROLE_TINTS[slot.demo.role], true)
+		end
 		ns.SetDispel(slot, c[1], c[2], c[3], ns.GLOW_MIN + (1 - ns.GLOW_MIN) * left / debuff.seconds,
 			Countdown(FromSeconds, left))
 		return
 	end
 	-- An aura can vanish between these calls, and a stale ID must not take the meter down with it.
-	local ok, color, timer = pcall(ReadDebuff, slot.unit)
+	local ok, color, timer, id = pcall(ReadDebuff, slot.unit)
 	if not ok or not color or not timer then
 		ns.ClearDispel(slot)
 		return
 	end
-	local info = UnitFrameUtil.GetUnitRoleIconDisplayInfo(slot.unit, ROLE_TINT_OPTIONS)
-	TintRole(slot, info.roleIconTexture, info.showRoleIcon)
+	-- The icon covers the symbol, so the symbol's tint is left off; the halo and timer still show
+	-- the debuff's type and time. If the game gives no icon, the tinted symbol does the job alone.
+	-- IDs are only unique on one unit, and a wedge can change hands, so the unit is part of the key.
+	local key = tostring(slot.unit) .. "#" .. tostring(id)
+	local pictured = false
+	if ns.db.debuffIcon then
+		if slot.debuffID == key then
+			pictured = true
+		else
+			local okIcon, icon = pcall(DebuffIcon, slot.unit, id)
+			if okIcon and icon ~= nil then
+				pictured = pcall(ns.SetDebuffIcon, slot, icon, key)
+			end
+		end
+	end
+	if pictured then
+		ns.SetDebuffIcon(slot, nil, key) -- only shows it: the same key keeps the picture it has
+		ns.SetRoleTint(slot, nil, false)
+	else
+		ns.ClearDebuffIcon(slot)
+		local info = UnitFrameUtil.GetUnitRoleIconDisplayInfo(slot.unit, ROLE_TINT_OPTIONS)
+		TintRole(slot, info.roleIconTexture, info.showRoleIcon)
+	end
 	local r, g, b = color:GetRGB()
 	ns.SetDispel(slot, r, g, b, timer:EvaluateRemainingPercent(curves.glow), Countdown(FromDuration, timer))
 end
@@ -1078,6 +1123,7 @@ end
 
 ns.root:SetScript("OnUpdate", function(_, elapsed)
 	local now = GetTime()
+	ns.Twinkle(now)
 	-- The pulse needs every frame. A steady color only has to catch a changed setting or a new wedge.
 	sinceTint = sinceTint + elapsed
 	if ns.db.flash or sinceTint >= POLL_SECONDS then
