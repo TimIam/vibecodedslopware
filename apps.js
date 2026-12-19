@@ -52,6 +52,21 @@ window.SLOPWARE = {
     }
    ]
   },
+  "dreidel": {
+   "visits": 0,
+   "prompts": 1,
+   "tokens": 501648,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-18T17:02:27-07:00",
+     "note": "online dreidel with gelt, bots, a spin meter and a menorah shop",
+     "prompts": 1,
+     "tokens": 501648
+    }
+   ]
+  },
   "flight-risk": {
    "visits": 0,
    "prompts": 4,
@@ -2775,8 +2790,8 @@ window.SLOPWARE = {
   },
   "the-endgame-is-3d": {
    "visits": 0,
-   "prompts": 34,
-   "tokens": 48747724,
+   "prompts": 36,
+   "tokens": 49087494,
    "sharedWith": null,
    "versions": [
     {
@@ -2881,8 +2896,8 @@ window.SLOPWARE = {
      "n": 15,
      "date": "2026-12-17T07:12:39-07:00",
      "note": "Homecoming, with an illustrated ending for every look",
-     "prompts": 4,
-     "tokens": 2528631
+     "prompts": 6,
+     "tokens": 2868401
     }
    ]
   },
