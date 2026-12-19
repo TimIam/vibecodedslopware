@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en" data-mode="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>Slopcord</title>
+<meta name="description" content="Chat, voice and screen sharing on a server your friends own.">
+<meta name="theme-color" content="#1b1d17">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="manifest" href="/app.webmanifest">
+<link rel="preload" href="/fonts/atkinson.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main id="gate" hidden></main>
+
+<div id="app" hidden>
+  <div id="left">
+    <nav id="rail" aria-label="Servers"></nav>
+    <div id="side">
+      <div id="side-top"></div>
+      <nav id="channels" aria-label="Channels"></nav>
+      <div id="strip"></div>
+      <div id="me"></div>
+    </div>
+    <svg id="cord" aria-hidden="true"><path class="shadow"/><path class="wire"/><path class="shine"/><g id="plug"><rect x="-13" y="-4.500" width="9" height="9" rx="2"/><rect class="tip" x="-5" y="-2" width="7" height="4" rx="2"/></g></svg>
+  </div>
+  <div id="shade"></div>
+
+  <main id="home" hidden></main>
+
+  <div id="talk" hidden>
+    <header id="top"></header>
+    <div id="mid">
+      <section id="center">
+        <section id="stage" aria-label="Call" hidden>
+          <div id="tiles"></div>
+          <p id="stage-empty">Nobody's here yet.</p>
+          <div id="call-bar"></div>
+        </section>
+        <div id="scroll" tabindex="-1"><div id="list" role="log" aria-label="Messages"></div></div>
+        <button id="latest" type="button" hidden>You're looking at older messages. Jump to the latest</button>
+        <form id="composer">
+          <div id="suggest" hidden></div>
+          <div id="reply"></div>
+          <div id="tray"></div>
+          <div class="box-row">
+            <button class="ib" id="b-file" type="button" title="Attach files" aria-label="Attach files"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg></button>
+            <textarea id="box" rows="1" aria-label="Message" enterkeyhint="enter"></textarea>
+            <button class="ib" id="b-emoji" type="button" title="Emoji and stickers" aria-label="Emoji and stickers"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.800a7.200 7.200 0 1 0 0 14.400 7.200 7.200 0 0 0 0-14.400zM7.500 8v.6M12.500 8v.6M6.800 11.700a3.800 3.800 0 0 0 6.400 0"/></svg></button>
+            <button class="ib" id="b-send" title="Send" aria-label="Send"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10 17 3.500 12.500 17l-3-5.500zM9.500 11.500 17 3.500"/></svg></button>
+          </div>
+        </form>
+        <div id="typing" aria-live="polite"></div>
+      </section>
+      <aside id="panel" hidden></aside>
+      <aside id="members" aria-label="People"></aside>
+    </div>
+    <div id="drop" hidden><b>Drop to attach</b><span>Any size that fits on the server's disk</span></div>
+  </div>
+</div>
+
+<div id="offline" role="status" hidden>Lost the connection. Trying again…</div>
+<div id="toasts"></div>
+<noscript>Slopcord needs JavaScript.</noscript>
+<script type="module" src="/js/app.js"></script>
+</body>
+</html>

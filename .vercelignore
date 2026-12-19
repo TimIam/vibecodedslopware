@@ -34,6 +34,9 @@ whelp-addon/
 # Keep It Real WoW addon (source, test, zips, CurseForge logo); it is on CurseForge only, with no page on the site
 keep-it-real-addon/
 
+# Slopcord: a chat server people run on their own computer; not part of the public site
+slopcord/
+
 # Storefront analytics: database migrations and operator docs (the dashboard itself is admin/ + api/)
 supabase/
 docs/
