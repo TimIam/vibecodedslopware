@@ -197,9 +197,10 @@ async function join(p) {
     const { character: c, house } = state.data;
     if (c.name !== spec.name || c.class !== spec.cls || c.race !== spec.race || c.id !== house.owner_id ||
         G.server.id !== c.server_id || G.server.ruleset !== spec.ruleset) throw Error('Wrong character, server or store');
-    if (!field && G.mode !== 'town') G.enter('town');
+    if (!field && !online && G.mode !== 'town') G.enter('town');
     return { user: auth.id, id: c.id, server: c.server_id, house: house.id, gold: c.gold, sales: (house.sales || []).map(s => s.id) };
   }, { spec: p.spec, online: !!options.online, field: !!options.field });
+  if (!options.field && options.online) await travel(p, state.id, 'town');
   if (p.id) {
     for (const k of ['user', 'id', 'server', 'house']) assert.ok(state[k] === p[k], 'Changed ' + k + ' on reload');
   } else {
@@ -210,6 +211,30 @@ async function join(p) {
       else fs.writeFileSync(record, p.id, { flag: 'wx' });
     }
     if (sessions) console.log('Test character', p.spec.name, p.id, 'anonymous user', p.user);
+  }
+}
+
+// Shop fixtures use the in-game map route from the starting plaza. Wait for
+// each arrival to be persisted before requesting the next leg.
+async function travel(p, id, destination) {
+  const route = ['furrowfield', 'millbrook_downs', 'middling_wood', 'town'];
+  const from = await p.page.evaluate(() => {
+    const { G } = window.__ad;
+    return G.mode === 'town' ? 'town' : G.zoneId;
+  });
+  let index = route.indexOf(from);
+  const end = route.indexOf(destination);
+  assert.ok(index >= 0 && end >= 0, 'Unexpected shop test route');
+  while (index !== end) {
+    index += Math.sign(end - index);
+    const zone = route[index];
+    const result = await p.page.evaluate(to => window.__ad.G.travel(to), zone);
+    assert.ok(result.ok, result.reason || 'Map travel failed');
+    await p.page.waitForFunction(async ({ id, zone }) => {
+      const { G, net } = window.__ad;
+      const { character } = await net._net().loadCharacter(id);
+      return character.zone === zone && (G.mode === 'town' ? 'town' : G.zoneId) === zone;
+    }, { id, zone }, { timeout: 10000, polling: 250 });
   }
 }
 
@@ -520,6 +545,9 @@ async function clean(p) {
     const A = window.__ad, api = A?.net._net();
     if (!api) return [];
     A.freeze(true);
+    // Freeze pauses simulation only. Stop frame-driven movement samples
+    // before releasing this character's server seat.
+    A.G.mode = 'title';
     const failed = [];
     if (id) try {
       const save = await api.loadCharacter(id);
@@ -566,10 +594,11 @@ async function run() {
   if (options.recheck) {
     await see(a, b, await walk(b));
     mark('game', 'Mutual presence and reciprocal movement in town');
-    for (const p of players) await p.page.evaluate(() => { window.__ad.G.enter('field', { zone: 'furrowfield' }); });
+    for (const p of players) await travel(p, p.id, 'furrowfield');
     await see(a, b); await see(b, a);
     await see(b, a, await walk(a)); await see(a, b, await walk(b));
     mark('game', 'Mutual presence and reciprocal movement in Furrowfield');
+    for (const p of players) await travel(p, p.id, 'town');
     a.price = 4;
     await stock(a); await buy(b, a);
     await verifyBalance(a, null, true); await verifyBalance(b, a.offer);
