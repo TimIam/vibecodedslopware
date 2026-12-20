@@ -86,5 +86,12 @@ http.createServer((req, res) => {
   }
   res.writeHead(404).end('not found');
 }).listen(PORT, '127.0.0.1', () => {
+  if (process.platform === 'darwin' && process.argv.includes('--open-chrome')) {
+    const { spawn } = require('child_process');
+    const browser = spawn('/usr/bin/open', ['-a', 'Google Chrome', `http://localhost:${PORT}/`], { stdio: 'ignore' });
+    const manual = () => console.log(`Chrome did not open. Open http://localhost:${PORT}/ in Chrome manually.`);
+    browser.once('error', manual);
+    browser.once('exit', (code) => { if (code !== 0) manual(); });
+  }
   console.log(`Orbital Bear is up with ${Object.keys(MODELS).length} models.\n  Studio (open in Chrome):   http://localhost:${PORT}/\n  OBS Browser Source URL:    http://localhost:${PORT}/overlay`);
 });
