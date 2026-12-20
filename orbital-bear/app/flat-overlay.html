@@ -10,8 +10,8 @@
   import { createAvatar } from './avatar.js';
   const avatar = await createAvatar(document.getElementById('c'));
   let lastMsg = 0;
-  const es = new EventSource('/events');
+  const es = location.pathname.startsWith("/m/") ? new EventSource('/events') : {}; // the relay only exists in the downloaded app
   es.onmessage = (e) => { try { avatar.set(JSON.parse(e.data)); lastMsg = performance.now(); } catch {} };
   // if the studio goes quiet, fall back to the idle sway instead of freezing mid-word
-  setInterval(() => { if (performance.now() - lastMsg > 1500) avatar.set({ live: 0, mouth: 0, pucker: 0, smile: 0, brow: 0, gaze: 0, yaw: 0, pitch: 0, roll: 0, x: 0, y: 0, z: 0, blinkL: 0, blinkR: 0 }); }, 500);
+  setInterval(() => { if (performance.now() - lastMsg > 1500) avatar.set({ live: 0, mouth: 0, yaw: 0, pitch: 0, roll: 0, blinkL: 0, blinkR: 0 }); }, 500);
 </script>

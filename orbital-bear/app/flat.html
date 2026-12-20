@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Orbital Bear Studio (puppet)</title>
+<title>Orbital Bear Studio</title>
 <style>
   :root { --bg: #0a0d14; --panel: #121724; --line: #232b3d; --ink: #e8ecf5; --dim: #8b95ab; --go: #ffb347; }
   * { box-sizing: border-box; }
@@ -41,7 +41,7 @@
 </style>
 <main>
   <div>
-    <h1>Orbital Bear Studio <span style="color:var(--dim);font-weight:400">· puppet rig</span></h1>
+    <h1>Orbital Bear Studio</h1>
     <p class="sub">Keep this window open while streaming. It watches your face and drives the bear in OBS.</p>
     <div class="stage" id="stage">
       <canvas id="c"></canvas>
@@ -82,7 +82,7 @@
       <h2>OBS</h2>
       <ol>
         <li>Sources → + → Browser.</li>
-        <li>URL <code>http://localhost:4851/overlay</code></li>
+        <li>URL <code>http://localhost:4848/overlay</code></li>
         <li>Width 1280, height 972. Background is transparent.</li>
       </ol>
     </section>
@@ -176,11 +176,6 @@
     raw = {
       yaw: Math.atan2(m[8], m[10]), pitch: Math.asin(Math.max(-1, Math.min(1, -m[9]))), roll: Math.atan2(m[1], m[5]), tx: m[12], ty: m[13], tz: m[14],
       jaw: b.jawOpen || 0, blinkL: b.eyeBlinkLeft || 0, blinkR: b.eyeBlinkRight || 0,
-      pucker: Math.max(b.mouthPucker || 0, b.mouthFunnel || 0),
-      smile: ((b.mouthSmileLeft || 0) + (b.mouthSmileRight || 0)) / 2,
-      brow: Math.max(b.browInnerUp || 0, ((b.browOuterUpLeft || 0) + (b.browOuterUpRight || 0)) / 2),
-      // positive = the person looks toward their own left
-      look: ((b.eyeLookOutLeft || 0) + (b.eyeLookInRight || 0) - (b.eyeLookInLeft || 0) - (b.eyeLookOutRight || 0)) / 2,
     };
     lastFace = performance.now();
   }
@@ -226,7 +221,7 @@
   function tick() {
     track();
     const faceLive = camOn && raw && performance.now() - lastFace < 600;
-    const state = { yaw: 0, pitch: 0, roll: 0, x: 0, y: 0, z: 0, pucker: 0, smile: 0, brow: 0, gaze: 0, mouth: hearMic(), blinkL: 0, blinkR: 0, helmet, live: 0 };
+    const state = { yaw: 0, pitch: 0, roll: 0, x: 0, y: 0, z: 0, mouth: hearMic(), blinkL: 0, blinkR: 0, helmet, live: 0 };
     if (faceLive) {
       const k = +$('sHead').value;
       const fy = $('fYaw').checked ? 1 : -1, fr = $('fRoll').checked ? -1 : 1, fp = $('fPitch').checked ? -1 : 1;
@@ -239,9 +234,6 @@
       state.y = clamp((raw.ty - neutral.ty) * 0.004 * k, -0.04, 0.05);
       state.z = clamp((raw.tz - neutral.tz) * 0.006 * k, -0.03, 0.07);
       state.mouth = Math.max(state.mouth, clamp((raw.jaw - 0.04) * +$('sJaw').value, 0, 1));
-      state.pucker = step(raw.pucker, 0.25, 0.7); state.smile = step(raw.smile, 0.25, 0.7);
-      state.brow = step(raw.brow, 0.15, 0.55);
-      state.gaze = clamp(raw.look * 2.4 * fy, -1, 1);
       state.blinkL = step(raw.blinkL, 0.35, 0.6); state.blinkR = step(raw.blinkR, 0.35, 0.6);
       state.live = 1;
     }
@@ -249,7 +241,7 @@
     for (const key in state) state[key] = Math.round(state[key] * 1000) / 1000;
     avatar.set(state);
     $('mouthMeter').style.width = state.mouth * 100 + '%';
-    if (location.protocol.startsWith('http') && !sending) {
+    if (location.pathname.startsWith("/m/") && !sending) {
       sending = true;
       fetch('/state', { method: 'POST', body: JSON.stringify(state) }).catch(() => {}).finally(() => { sending = false; });
     }

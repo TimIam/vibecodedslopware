@@ -86,7 +86,7 @@
       <h2>OBS</h2>
       <ol>
         <li>Sources → + → Browser.</li>
-        <li>URL <code>http://localhost:4853/overlay</code></li>
+        <li>URL <code>http://localhost:4848/overlay</code></li>
         <li>Width 1200, height 1200. Background is transparent.</li>
       </ol>
     </section>
@@ -295,7 +295,7 @@
     for (const key in state) if (typeof state[key] === 'number') state[key] = Math.round(state[key] * 1000) / 1000;
     puppet.set(state);
     $('mouthMeter').style.width = state.mouth * 100 + '%';
-    if (location.protocol.startsWith('http') && !sending) {
+    if (location.pathname.startsWith("/m/") && !sending) {
       sending = true;
       fetch('/state', { method: 'POST', body: JSON.stringify(state) }).catch(() => {}).finally(() => { sending = false; });
     }

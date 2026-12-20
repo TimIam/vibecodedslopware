@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Orbital Bear Studio (Toon)</title>
+<title>Orbital Bear Studio</title>
 <style>
   :root { --bg: #0a0d14; --panel: #121724; --line: #232b3d; --ink: #e8ecf5; --dim: #8b95ab; --go: #ffb347; }
   * { box-sizing: border-box; }
@@ -14,7 +14,7 @@
     background: radial-gradient(ellipse at 50% 30%, #1b2440, #070910 75%); }
   .stage.check { background: repeating-conic-gradient(#2a2f3a 0 25%, #1c2029 0 50%) 0 0 / 28px 28px; }
   .stage.green { background: #00b140; }
-  #c { display: block; width: 100%; height: auto; }
+  #c { display: block; width: 100%; aspect-ratio: 4 / 3; }
   video { position: absolute; right: 10px; bottom: 10px; width: 150px; border-radius: 6px; border: 1px solid var(--line); transform: scaleX(-1); background: #000; }
   video[hidden] { display: none; }
   aside { display: flex; flex-direction: column; gap: 14px; }
@@ -41,7 +41,7 @@
 </style>
 <main>
   <div>
-    <h1>Orbital Bear Studio <small style="color:var(--go);font-size:13px;letter-spacing:.1em">TOON</small></h1>
+    <h1>Orbital Bear Studio</h1>
     <p class="sub">Keep this window open while streaming. It watches your face and drives the bear in OBS.</p>
     <div class="stage" id="stage">
       <canvas id="c"></canvas>
@@ -66,20 +66,8 @@
       <div class="row">
         <button id="helmet">Helmet <kbd>H</kbd></button>
         <button id="bgBtn">Backdrop <kbd>B</kbd></button>
-        <button id="afk">AFK visor <kbd>A</kbd></button>
+        <button id="frameBtn">Framing <kbd>F</kbd></button>
       </div>
-    </section>
-    <section>
-      <h2>Reactions</h2>
-      <div class="row" id="exprRow">
-        <button data-e="1">Happy <kbd>1</kbd></button>
-        <button data-e="2">Angry <kbd>2</kbd></button>
-        <button data-e="3">Shocked <kbd>3</kbd></button>
-        <button data-e="4">Sad <kbd>4</kbd></button>
-        <button data-e="5">Smug <kbd>5</kbd></button>
-      </div>
-      <label class="c"><input type="checkbox" id="autoExpr" checked> Read reactions from my face</label>
-      <div id="exprNote" style="color:var(--dim);font-size:13px;margin-top:6px">Press a number to hold a reaction, the same number or <kbd>0</kbd> to let go.</div>
     </section>
     <section>
       <h2>Tuning</h2>
@@ -95,14 +83,15 @@
       <h2>OBS</h2>
       <ol>
         <li>Sources → + → Browser.</li>
-        <li>URL <code>http://localhost:4852/overlay</code></li>
-        <li>Width 1280, height 972. Background is transparent.</li>
+        <li>URL <code>http://localhost:4848/overlay</code></li>
+        <li>Any size works; 1080 × 1080 suits waist-up. Background is transparent.</li>
       </ol>
     </section>
   </aside>
 </main>
+<script type="importmap">{"imports":{"three":"./vendor/three/build/three.module.js","three/addons/":"./vendor/three/examples/jsm/"}}</script>
 <script type="module">
-  import { createAvatar, EXPRESSIONS } from './avatar.js';
+  import { createAvatar } from './avatar3d.js';
   const $ = (id) => document.getElementById(id);
   const avatar = await createAvatar($('c'));
   const video = $('cam'), statusEl = $('status');
@@ -114,32 +103,29 @@
     if (store[id] != null) $(id).value = store[id];
     $(id).oninput = () => { store[id] = +$(id).value; save(); };
   }
-  for (const id of ['fYaw', 'fRoll', 'fPitch', 'showCam', 'autoExpr']) {
+  for (const id of ['fYaw', 'fRoll', 'fPitch', 'showCam']) {
     if (store[id] != null) $(id).checked = store[id];
     $(id).onchange = () => { store[id] = $(id).checked; save(); video.hidden = !(camOn && $('showCam').checked); };
   }
-  let helmet = store.helmet ? 1 : 0, bg = store.bg || 0, afk = 0, manualExpr = 0, autoExpr = 0, pendExpr = 0, pendSince = 0;
+  let helmet = store.helmet ? 1 : 0, bg = store.bg || 0, framing = store.framing ?? 1;
   const neutral = store.neutral || { yaw: 0, pitch: 0, roll: 0 };
   let needNeutral = neutral.tx == null;
   const paintLook = () => {
-    $('helmet').classList.toggle('on', !!helmet); $('afk').classList.toggle('on', !!afk);
-    for (const b of document.querySelectorAll('#exprRow button')) b.classList.toggle('on', +b.dataset.e === manualExpr);
+    $('helmet').classList.toggle('on', !!helmet);
     $('stage').className = 'stage' + ['', ' check', ' green'][bg];
   };
   const toggleHelmet = () => { helmet = helmet ? 0 : 1; store.helmet = helmet; save(); paintLook(); };
   $('helmet').onclick = toggleHelmet;
-  const toggleAfk = () => { afk = afk ? 0 : 1; paintLook(); };
-  const setExpr = (n) => { manualExpr = manualExpr === n ? 0 : n; paintLook(); };
-  $('afk').onclick = toggleAfk;
-  for (const b of document.querySelectorAll('#exprRow button')) b.onclick = () => setExpr(+b.dataset.e);
   $('bgBtn').onclick = () => { bg = (bg + 1) % 3; store.bg = bg; save(); paintLook(); };
+  const FRAME_NAMES = ['Full body', 'Waist up', 'Face'];
+  const paintFrame = () => { $('frameBtn').firstChild.textContent = FRAME_NAMES[framing] + ' '; };
+  $('frameBtn').onclick = () => { framing = (framing + 1) % 3; store.framing = framing; save(); paintFrame(); };
+  paintFrame();
   addEventListener('keydown', (e) => {
     if (e.target.matches('input, select')) return;
     if (e.key === 'h' || e.key === 'H') toggleHelmet();
     if (e.key === 'b' || e.key === 'B') $('bgBtn').click();
-    if (e.key === 'a' || e.key === 'A') toggleAfk();
-    if (e.key >= '1' && e.key <= '5') setExpr(+e.key);
-    if (e.key === '0' || e.key === 'Escape') { manualExpr = 0; paintLook(); }
+    if (e.key === 'f' || e.key === 'F') $('frameBtn').click();
   });
   paintLook();
 
@@ -158,6 +144,7 @@
   listDevices().catch(() => {});
 
   // camera + face tracking (MediaPipe, loaded only when asked for)
+  let poser = null, rawPose = null, lastPose = 0;
   let landmarker = null, camOn = false, camStream = null, raw = null, lastFace = 0;
   async function startCam() {
     try {
@@ -175,14 +162,23 @@
           runningMode: 'VIDEO', numFaces: 1, outputFaceBlendshapes: true, outputFacialTransformationMatrixes: true,
         });
       }
+      if (!poser) {
+        statusEl.textContent = 'Loading the body tracker…';
+        const mp = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
+        const files = await mp.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+        poser = await mp.PoseLandmarker.createFromOptions(files, {
+          baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task', delegate: 'GPU' },
+          runningMode: 'VIDEO', numPoses: 1,
+        });
+      }
       camOn = true; video.hidden = !$('showCam').checked;
       $('startCam').textContent = 'Stop camera'; $('startCam').classList.remove('go');
-      statusEl.textContent = 'Tracking your face. Look straight ahead and press “Set neutral pose”.';
+      statusEl.textContent = 'Tracking face and body. Sit back so your shoulders and arms are in view, look straight ahead and press “Set neutral pose”.';
       listDevices();
     } catch (err) { statusEl.textContent = 'Camera problem: ' + err.message; }
   }
   function stopCam() {
-    camStream?.getTracks().forEach((t) => t.stop()); camStream = null; camOn = false; raw = null; video.hidden = true;
+    camStream?.getTracks().forEach((t) => t.stop()); camStream = null; camOn = false; raw = null; rawPose = null; video.hidden = true;
     $('startCam').textContent = 'Start camera'; $('startCam').classList.add('go');
     statusEl.textContent = micOn ? 'Mic only: the mouth follows your voice.' : 'Not tracking.';
   }
@@ -190,28 +186,18 @@
 
   function track() {
     if (!camOn || !landmarker || video.readyState < 2) return;
+    if (poser) {
+      try { const pr = poser.detectForVideo(video, performance.now()); if (pr.worldLandmarks?.[0]) { rawPose = pr.worldLandmarks[0]; lastPose = performance.now(); } } catch {}
+    }
     let r; try { r = landmarker.detectForVideo(video, performance.now()); } catch { return; }
     const m = r.facialTransformationMatrixes?.[0]?.data, bs = r.faceBlendshapes?.[0]?.categories;
     if (!m || !bs) return;
     const b = {}; for (const c of bs) b[c.categoryName] = c.score;
     raw = {
       yaw: Math.atan2(m[8], m[10]), pitch: Math.asin(Math.max(-1, Math.min(1, -m[9]))), roll: Math.atan2(m[1], m[5]), tx: m[12], ty: m[13], tz: m[14],
-      jaw: b.jawOpen || 0, blinkL: b.eyeBlinkLeft || 0, blinkR: b.eyeBlinkRight || 0, cand: readFace(b),
+      jaw: b.jawOpen || 0, blinkL: b.eyeBlinkLeft || 0, blinkR: b.eyeBlinkRight || 0,
     };
     lastFace = performance.now();
-  }
-  // which reaction the face is making right now (0 = none); tick() debounces it
-  function readFace(b) {
-    const av = (l, r) => ((b[l] || 0) + (b[r] || 0)) / 2;
-    const smile = av('mouthSmileLeft', 'mouthSmileRight'), browDown = av('browDownLeft', 'browDownRight'), browUp = b.browInnerUp || 0;
-    const frown = av('mouthFrownLeft', 'mouthFrownRight'), wide = av('eyeWideLeft', 'eyeWideRight'), jaw = b.jawOpen || 0;
-    const smirk = Math.abs((b.mouthSmileLeft || 0) - (b.mouthSmileRight || 0));
-    if ((wide > 0.4 || browUp > 0.6) && jaw > 0.3) return 3;
-    if (smirk > 0.3 && smile > 0.25) return 5;
-    if (smile > 0.55) return 1;
-    if (browDown > 0.5 && smile < 0.3) return 2;
-    if (frown > 0.25 || (browUp > 0.55 && smile < 0.15 && jaw < 0.12)) return 4;
-    return 0;
   }
   $('center').onclick = () => {
     if (!raw) { statusEl.textContent = 'Start the camera first.'; return; }
@@ -255,7 +241,7 @@
   function tick() {
     track();
     const faceLive = camOn && raw && performance.now() - lastFace < 600;
-    const state = { yaw: 0, pitch: 0, roll: 0, x: 0, y: 0, z: 0, mouth: hearMic(), blinkL: 0, blinkR: 0, helmet, afk, expr: manualExpr, live: 0 };
+    const state = { yaw: 0, pitch: 0, roll: 0, x: 0, tRoll: 0, tYaw: 0, mouth: hearMic(), blinkL: 0, blinkR: 0, helmet, frame: framing, live: 0, limbs: null };
     if (faceLive) {
       const k = +$('sHead').value;
       const fy = $('fYaw').checked ? 1 : -1, fr = $('fRoll').checked ? -1 : 1, fp = $('fPitch').checked ? -1 : 1;
@@ -265,22 +251,31 @@
       // where the head sits in the camera frame moves the whole bear: side lean, rise, lean-in
       if (needNeutral) { Object.assign(neutral, { tx: raw.tx, ty: raw.ty, tz: raw.tz }); needNeutral = false; }
       state.x = clamp((raw.tx - neutral.tx) * 0.006 * k * fy, -0.12, 0.12);
-      state.y = clamp((raw.ty - neutral.ty) * 0.004 * k, -0.04, 0.05);
-      state.z = clamp((raw.tz - neutral.tz) * 0.006 * k, -0.03, 0.07);
       state.mouth = Math.max(state.mouth, clamp((raw.jaw - 0.04) * +$('sJaw').value, 0, 1));
       state.blinkL = step(raw.blinkL, 0.35, 0.6); state.blinkR = step(raw.blinkR, 0.35, 0.6);
       state.live = 1;
-      // a face has to hold a reaction for a moment before the bear takes it, and it lingers a beat after
-      const now = performance.now();
-      if (raw.cand !== pendExpr) { pendExpr = raw.cand; pendSince = now; }
-      if (now - pendSince > (pendExpr ? 160 : 450)) autoExpr = pendExpr;
-      if (!manualExpr && $('autoExpr').checked) state.expr = autoExpr;
+    }
+    // body: the user is mirrored, so their right arm drives the bear's left (screen-right) arm
+    if (camOn && rawPose && performance.now() - lastPose < 600) {
+      const P = rawPose, seen = (i) => (P[i].visibility ?? 0) > 0.55;
+      const dir = (a, b) => {
+        if (!seen(a) || !seen(b)) return null;
+        const v = [-(P[b].x - P[a].x), -(P[b].y - P[a].y), -(P[b].z - P[a].z)], n = Math.hypot(...v) || 1;
+        return v.map((c) => Math.round(c / n * 1000) / 1000);
+      };
+      state.limbs = { LeftArm: dir(12, 14), LeftForeArm: dir(14, 16), RightArm: dir(11, 13), RightForeArm: dir(13, 15),
+        LeftUpLeg: dir(24, 26), LeftLeg: dir(26, 28), RightUpLeg: dir(23, 25), RightLeg: dir(25, 27) };
+      if (seen(11) && seen(12)) {
+        const sx = -(P[12].x - P[11].x), sy = -(P[12].y - P[11].y), sz = -(P[12].z - P[11].z);
+        state.tRoll = clamp(Math.atan2(sy, sx), -0.6, 0.6); state.tYaw = clamp(Math.atan2(-sz, sx) * 0.7, -0.7, 0.7);
+      }
+      state.live = Math.max(state.live, 0.5);
     }
     if (demo) Object.assign(state, demo);
-    for (const key in state) state[key] = Math.round(state[key] * 1000) / 1000;
+    for (const key in state) if (typeof state[key] === 'number') state[key] = Math.round(state[key] * 1000) / 1000;
     avatar.set(state);
     $('mouthMeter').style.width = state.mouth * 100 + '%';
-    if (location.protocol.startsWith('http') && !sending) {
+    if (location.pathname.startsWith("/m/") && !sending) {
       sending = true;
       fetch('/state', { method: 'POST', body: JSON.stringify(state) }).catch(() => {}).finally(() => { sending = false; });
     }
@@ -290,6 +285,6 @@
   ticker.onmessage = tick;
 
   // test hooks
-  window.__ob = { avatar, pose: (s) => { demo = s; }, expr: (n) => { manualExpr = n | 0; paintLook(); }, toggleAfk, tick, get helmet() { return helmet; }, toggleHelmet, EXPRESSIONS };
+  window.__ob = { avatar, pose: (s) => { demo = s; }, tick, get helmet() { return helmet; }, toggleHelmet };
 </script>
 </html>

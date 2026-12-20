@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Orbital Bear overlay</title>
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+</style>
+<canvas id="c"></canvas>
+<script type="importmap">{"imports":{"three":"./vendor/three/build/three.module.js","three/addons/":"./vendor/three/examples/jsm/"}}</script>
+<script type="module">
+  import { createAvatar } from './avatar3d.js';
+  const avatar = await createAvatar(document.getElementById('c'));
+  window.__ob = { avatar };
+  let lastMsg = 0;
+  const es = location.pathname.startsWith("/m/") ? new EventSource('/events') : {}; // the relay only exists in the downloaded app
+  es.onmessage = (e) => { try { avatar.set(JSON.parse(e.data)); lastMsg = performance.now(); } catch {} };
+  // if the studio goes quiet, fall back to the idle sway instead of freezing mid-word
+  setInterval(() => { if (performance.now() - lastMsg > 1500) avatar.set({ live: 0, mouth: 0, yaw: 0, pitch: 0, roll: 0, blinkL: 0, blinkR: 0, x: 0, tRoll: 0, tYaw: 0, limbs: null }); }, 500);
+</script>

@@ -289,7 +289,7 @@ export async function createPuppet(canvas, { art = 'art/' } = {}) {
   const mats = new Float32Array(BONES.length * 9);
 
   function frame(now) {
-    const dt = Math.min(0.1, (now - last) / 1000); last = now; t += dt;
+    const dt = Math.max(0, Math.min(0.1, (now - last) / 1000)); last = now; t += dt;
     const idle = 1 - target.live, want = { ...target };
     want.roll += idle * 0.035 * Math.sin(t * 0.7); want.yaw += idle * 0.12 * Math.sin(t * 0.43); want.pitch += idle * 0.06 * Math.sin(t * 0.61 + 1);
     want.lean += idle * 1.2 * Math.sin(t * 0.5);

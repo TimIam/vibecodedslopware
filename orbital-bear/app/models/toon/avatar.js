@@ -270,7 +270,7 @@ export async function createAvatar(canvas, { art = 'art/' } = {}) {
   }
 
   function frame(now) {
-    const dt = Math.min(0.05, (now - last) / 1000); last = now; t += dt;
+    const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; t += dt;
     // idle life when nothing is driving the face: slow sway and automatic blinks
     const idle = 1 - target.live;
     const want = { ...target };

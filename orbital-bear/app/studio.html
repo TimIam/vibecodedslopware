@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orbital Bear Studio</title>
+<style>
+  :root { --bg: #0a0d14; --panel: #121724; --line: #232b3d; --ink: #e8ecf5; --dim: #8b95ab; --go: #ffb347; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.4 system-ui, "Segoe UI", sans-serif; display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; gap: 16px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--panel); flex-wrap: wrap; }
+  h1 { font-size: 16px; margin: 0; letter-spacing: .02em; white-space: nowrap; }
+  #models { display: flex; gap: 6px; flex-wrap: wrap; flex: 1; }
+  #models button { font: inherit; color: var(--ink); background: #1b2233; border: 1px solid var(--line); border-radius: 7px; padding: 7px 12px; cursor: pointer; }
+  #models button:hover { border-color: #3a4763; }
+  #models button[aria-pressed=true] { background: var(--go); border-color: var(--go); color: #201503; font-weight: 600; }
+  .obs { color: var(--dim); font-size: 13px; white-space: nowrap; }
+  code { background: #0b0e15; border: 1px solid var(--line); border-radius: 5px; padding: 2px 6px; font-size: 13px; color: var(--ink); user-select: all; }
+  #blurb { padding: 6px 16px; color: var(--dim); font-size: 13px; border-bottom: 1px solid var(--line); }
+  iframe { flex: 1; width: 100%; border: 0; background: var(--bg); }
+</style>
+<header>
+  <h1>Orbital Bear Studio</h1>
+  <div id="models" role="group" aria-label="Model"></div>
+  <div class="obs">OBS Browser source: <code id="obsUrl"></code></div>
+</header>
+<div id="blurb"></div>
+<iframe id="app" allow="camera; microphone; autoplay" title="Selected model"></iframe>
+<script>
+  // Picks which bear is live. The chosen model's own studio runs in the frame below (it owns the
+  // camera and mic), and the one OBS overlay URL follows the choice.
+  const box = document.getElementById('models'), app = document.getElementById('app'), blurb = document.getElementById('blurb');
+  document.getElementById('obsUrl').textContent = location.origin + '/overlay';
+  let models = [], current = null;
+  function show(id, tell) {
+    if (id === current) return;
+    current = id;
+    for (const b of box.children) b.setAttribute('aria-pressed', b.dataset.id === id);
+    blurb.textContent = models.find((m) => m.id === id)?.blurb || '';
+    app.src = '/m/' + id + '/';
+    if (tell) fetch('/select?id=' + encodeURIComponent(id), { method: 'POST' });
+  }
+  fetch('/models').then((r) => r.json()).then((d) => {
+    models = d.models;
+    models.forEach((m, i) => {
+      const b = document.createElement('button');
+      b.textContent = m.name; b.dataset.id = m.id; b.setAttribute('aria-label', m.name); b.title = m.blurb + ' (Alt+' + (i + 1) + ')';
+      b.onclick = () => show(m.id, true);
+      box.append(b);
+    });
+    show(d.selected, false);
+  });
+  addEventListener('keydown', (e) => { const m = e.altKey && models[+e.key - 1]; if (m) { e.preventDefault(); show(m.id, true); } });
+  window.__studio = { show: (id) => show(id, true), get current() { return current; } };
+</script>
+</html>
