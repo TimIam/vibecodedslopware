@@ -31,6 +31,7 @@ export const ACTIONS = [
   { id: 'help', label: 'Handbook', group: 'Windows', keys: ['h'] },
   { id: 'settings', label: 'Settings', group: 'Windows', keys: ['o'] },
   { id: 'rotate', label: 'Rotate a fixture', group: 'Your store', keys: ['r'] },
+  { id: 'mutemusic', label: 'Mute music', group: 'Sound', keys: ['n'] },
 ];
 // shown in the key list, not rebindable
 export const FIXED = [['Chat', ['Enter'], '/ starts a command'], ['Close windows, drop target', ['Esc'], 'then the game menu'], ['Walk, attack, use', ['Click'], ''], ['Zoom', ['Wheel'], '']];

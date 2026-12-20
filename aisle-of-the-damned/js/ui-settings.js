@@ -51,7 +51,7 @@ export function init(c) {
     if (a?.dataset.act === 'keys') { Keys.reset(); notice = { text: 'Every key is back where it started.' }; render(); }
   });
   box.addEventListener('input', ev => { const s = ev.target.closest('input[type=range]'); if (!s) return; const v = +s.value / 100; s.parentElement.querySelector('output').textContent = s.value + '%'; s.style.setProperty('--v', pct(s)); if (s.dataset.k !== 'uiScale') Prefs.set(s.dataset.k, v); });
-  box.addEventListener('change', ev => { const s = ev.target.closest('input[type=range]'); if (s) { s.blur(); Prefs.set(s.dataset.k, +s.value / 100); } });   // the UI scale applies on release, so the slider does not move under the pointer
+  box.addEventListener('change', ev => { const s = ev.target.closest('input[type=range]'); if (s) { s.blur(); Prefs.set(s.dataset.k, +s.value / 100); if (s.dataset.k === 'music' && Prefs.get('musicMute') === true) Prefs.set('musicMute', false); } });   // the UI scale applies on release, so the slider does not move under the pointer; moving the music slider unmutes it
   // rebinding: the next key pressed anywhere goes to the waiting button, and to nothing else
   addEventListener('keydown', ev => {
     if (!listen) return;
@@ -75,7 +75,9 @@ function flash(b, text) { const old = b.textContent; b.textContent = text; setTi
 const pct = s => ((+s.value - +s.min) / Math.max(1, +s.max - +s.min) * 100).toFixed(1) + '%';
 const seg = (key, list) => `<div class="seg">${list.map(([v, label, tip]) => `<button data-set="${key}=${v}" class="${String(Prefs.get(key)) === String(v) ? 'on' : ''}" title="${esc(tip)}">${esc(label)}</button>`).join('')}</div>`;
 const toggle = (key, label, hint, extra = '') => `<div class="srow"><div><b>${esc(label)}</b><small>${esc(hint)}</small></div><div class="sctl">${extra}<button class="tog ${Prefs.get(key) ? 'on' : ''}" data-set="${key}=${!Prefs.get(key)}" aria-pressed="${!!Prefs.get(key)}">${Prefs.get(key) ? 'On' : 'Off'}</button></div></div>`;
-const slider = (key, label, hint, min, max, step) => { const v = Math.round(Prefs.get(key) * 100); return `<div class="srow"><div><b>${esc(label)}</b><small>${esc(hint)}</small></div><label class="slide"><input type="range" data-k="${key}" min="${min}" max="${max}" step="${step}" value="${v}" style="--v:${((v - min) / Math.max(1, max - min) * 100).toFixed(1)}%" aria-label="${esc(label)}"><output>${v}%</output></label></div>`; };
+const slider = (key, label, hint, min, max, step, extra = '', cls = '') => { const v = Math.round(Prefs.get(key) * 100); return `<div class="srow"><div><b>${esc(label)}</b><small>${esc(hint)}</small></div><div class="sctl">${extra}<label class="slide${cls}"><input type="range" data-k="${key}" min="${min}" max="${max}" step="${step}" value="${v}" style="--v:${((v - min) / Math.max(1, max - min) * 100).toFixed(1)}%" aria-label="${esc(label)}"><output>${v}%</output></label></div></div>`; };
+// the music row's mute: the slider keeps its level, so unmuting brings the same volume back (also the N key in game)
+const muteBtn = () => { const m = Prefs.get('musicMute') === true; return `<button class="tog mute ${m ? 'on' : ''}" data-set="musicMute=${!m}" aria-pressed="${m}" title="${m ? 'Turn the music back on' : 'Silence the music only'} (N)">${m ? 'Muted' : 'Mute'}</button>`; };
 
 function general() {
   const q = ctx.env?.quality, gf = Prefs.get('gfx');
@@ -94,7 +96,7 @@ function general() {
 function soundPage() {
   return `<h4>Sound</h4>
     ${slider('volume', 'Master volume', 'Everything you hear.', 0, 100, 5)}
-    ${slider('music', 'Music', 'The store radio and the zone themes.', 0, 100, 5)}
+    ${slider('music', 'Music', 'The store radio and the zone themes.', 0, 100, 5, muteBtn(), Prefs.get('musicMute') === true ? ' muted' : '')}
     ${slider('sfx', 'Effects', 'Fights, footsteps, loot and the till.', 0, 100, 5)}
     ${slider('ambience', 'Ambience', 'Wind, birds, crickets, water, the hum of the shop.', 0, 100, 5)}
     ${slider('uiVol', 'Interface', 'Clicks, windows and alerts.', 0, 100, 5)}`;
