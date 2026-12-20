@@ -19,7 +19,7 @@ import * as Net from './online.js';
 import { connectField, exposed } from './field-session.js';
 import { PLAZA_R } from './zone.js';
 import { init as initPvP } from './pvp.js';
-import { KITS } from './field-kits.js';
+import { KITS, hasSight } from './field-kits.js';
 import { moveIcon, moveHint, moveStats } from './ui-pvp.js';
 import * as UI from './ui.js';
 import * as Env from './scenery.js';
@@ -490,11 +490,12 @@ function opponents() {
 }
 function showOpponents() {
   const peers = opponents();
-  const ids = peers.map(o => o.id).join(',');
+  const clear = peers.map(o => hasSight(G.zone, G.hero, o));
+  const ids = peers.map((o, i) => o.id + ':' + clear[i]).join(',');
   if (nearby.dataset.ids === ids) return;
   nearby.dataset.ids = ids;
   nearby.hidden = !peers.length;
-  nearby.innerHTML = peers.map(o => `<button data-attack="${esc(o.id)}" aria-label="Attack ${esc(o.name)}"><i>${UI.classCrest(o.cls)}</i><span>${esc(o.name)}</span><b>Attack</b></button>`).join('');
+  nearby.innerHTML = peers.map((o, i) => `<button data-attack="${esc(o.id)}" aria-label="Attack ${esc(o.name)}"${clear[i] ? '' : ' disabled title="Move around the obstacle to attack"'}><i>${UI.classCrest(o.cls)}</i><span>${esc(o.name)}</span><b>${clear[i] ? 'Attack' : 'Blocked'}</b></button>`).join('');
 }
 nearby.onclick = ev => {
   const id = ev.target.closest('[data-attack]')?.dataset.attack;

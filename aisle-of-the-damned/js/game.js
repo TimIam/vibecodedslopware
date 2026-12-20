@@ -7,7 +7,7 @@
 import * as Bag from './bag.js';
 import * as Shop from './shop.js';
 import { canStand, slide, findPath } from './dungeon.js';
-import { pathTo } from './nav.js';
+import { outdoorSurface, pathTo } from './nav.js';
 import * as F from './fight.js';
 import * as D from './data.js';
 import * as Net from './online.js';
@@ -37,6 +37,11 @@ export const TOWN = {
   ],
   houses: [[-22, 12], [22, 12], [-22, -18], [22, -18]],
 };
+const townFree = outdoorSurface([
+  ...TOWN.spots.filter(s => s.r > 1),
+  ...TOWN.houses.map(([x, z]) => ({ x, z, r: 3.6 })),
+  ...Z.TOWN_BLOCKERS,
+], ...TOWN.half);
 const SHOP_OFF = [Shop.SHOP_W / 2, Shop.SHOP_D / 2];
 export const shopToWorld = (x, z) => [x - SHOP_OFF[0], z - SHOP_OFF[1]];
 export const worldToShop = (x, z) => [x + SHOP_OFF[0], z + SHOP_OFF[1]];
@@ -254,13 +259,13 @@ export function createGame({ seed = 1 } = {}) {
       const from = opts.from || prev;
       const spot = from === 'shop' ? TOWN.spots[0] : from === 'field' ? TOWN.spots[1] : from === 'dungeon' ? TOWN.spots[5] : null;
       [x, z] = opts.at || (spot ? [spot.door[0], spot.door[1] + (spot.id === 'gate' ? -2 : 1.5)] : [0, 2]);
-      G.world.canStand = (px, pz) => townFree(px, pz);
+      G.world.canStand = townFree;
       G.zoneId = null;
     } else if (mode === 'field') {
       const zid = opts.zone || G.char.zone || W.RACE[G.char.race].startZone;
       G.zoneId = zid; G.zone = Z.buildZone(zid); G.char.zone = zid;
       [x, z] = opts.at || Z.arrivalPoint(G.zone, opts.from);
-      G.world.canStand = (px, pz) => Z.fieldFree(G.zone, px, pz);
+      G.world.canStand = outdoorSurface(G.zone.blockers, G.zone.half, G.zone.half, .4);
       for (const camp of G.zone.camps) for (const m of camp.members) spawnCampMonster(camp, m);
       if (G.zone.twoRocks) {
         G.enc = createTwoRocks(G.world, { rock: G.zone.twoRocks.rock, otherRock: G.zone.twoRocks.otherRock, hp: opts.grubbHp });
@@ -295,7 +300,8 @@ export function createGame({ seed = 1 } = {}) {
     } else if (mode === 'visit') {
       const n = G.neighbors.find(n => n.ownerId === opts.ownerId);
       const shop = n?.shop || Net.neighborShop(opts.ownerId) || Shop.makeNeighborShop(n?.name || 'Neighbour', 9);
-      G.visit = { ownerId: opts.ownerId, name: n?.name || 'Neighbour', shop, remote: !!n?.remote };
+      // A live shop refresh can change the neighbor list during a visit.
+      G.visit = { ownerId: opts.ownerId, name: n?.name || 'Neighbour', shop, remote: !!n?.remote, door: houseDoor(opts.ownerId) };
       const [dx, dz] = shopToWorld(shop.door + 0.5, shop.d - 1.6);
       x = dx; z = dz;
       G.world.canStand = (px, pz) => shopFree(shop, px, pz);
@@ -360,13 +366,6 @@ export function createGame({ seed = 1 } = {}) {
   // The legendary chains' Overtime dungeons open at level 25 once you hold the Spare Key.
   G.overtimeOpen = () => !!G.char && G.char.level >= W.MAX_LEVEL && !!G.char.quests.story.main_a5_spare_key?.done;
 
-  function townFree(x, z) {
-    if (Math.abs(x) > TOWN.half[0] || Math.abs(z) > TOWN.half[1]) return false;
-    for (const s of TOWN.spots) if (s.r > 1 && Math.hypot(x - s.x, z - s.z) < s.r) return false;
-    for (const [hx, hz] of TOWN.houses) if (Math.hypot(x - hx, z - hz) < 3.6) return false;
-    for (const b of Z.TOWN_BLOCKERS) if (Math.hypot(x - b.x, z - b.z) < b.r) return false;      // the well, stalls, lamp posts (zone.js TOWN_SCENERY)
-    return true;
-  }
   function shopFree(shop, x, z) {
     const [cx, cz] = worldToShop(x, z);
     if (cx < 0.3 || cx > shop.w - 0.3 || cz < 0.3) return false;
@@ -1128,7 +1127,7 @@ export function createGame({ seed = 1 } = {}) {
       case 'portal': case 'dexit': leaveDungeon(); break;
       case 'chest': G.openChest(it.chest); break;
       case 'exit-shop': {
-        if (G.mode === 'visit') { G.enter('town', { from: 'visit', at: houseDoor(G.visit.ownerId) }); break; }
+        if (G.mode === 'visit') { G.enter('town', { from: 'visit', at: G.visit.door }); break; }
         const rt = G.returnTo;
         if (rt?.mode === 'field') G.enter('field', { zone: rt.zone, at: rt.at });
         else G.enter('town', { from: 'shop' });
@@ -1162,7 +1161,31 @@ export function createGame({ seed = 1 } = {}) {
     if (ab.unlock > G.char.level) { if (!quiet) say(`${ab.name} is learned at level ${ab.unlock}.`, 'warn'); return { ok: false, reason: 'locked' }; }
     let tgt = G.target && G.target.alive ? G.target : null;
     if (ab.target === 'enemy' && (!tgt || tgt.team === h.team)) { tgt = autoTarget(); if (tgt) G.target = tgt; }
+    const { clearLine } = G.world.canStand || {};
+    const x = h.x, z = h.z;
+    if (clearLine && ab.dash && tgt && F.dist(h, tgt) <= ab.range) {
+      const k = Math.max(0, 1 - 1.5 / F.dist(h, tgt));
+      if (!clearLine(x, z, x + (tgt.x - x) * k, z + (tgt.z - z) * k)) {
+        if (!quiet) say('Move around the obstacle before charging.', 'warn');
+        return { ok: false, reason: 'blocked' };
+      }
+    }
     const r = F.cast(G.world, h, ab.id, ab.target === 'ally' ? (tgt && tgt.team === h.team ? tgt.id : h.id) : ab.target === 'deadAlly' ? G.target?.id : tgt?.id);
+    if (r.ok && clearLine && (ab.dash || ab.leapBack)) {
+      // PvE leaps are instantaneous. Stop at the first wall, even if the
+      // intended landing point beyond that wall is clear.
+      if (!clearLine(x, z, h.x, h.z)) {
+        const dx = h.x - x, dz = h.z - z;
+        let lo = 0, hi = 1;
+        for (let i = 0; i < 16; i++) {
+          const mid = (lo + hi) / 2;
+          if (clearLine(x, z, x + dx * mid, z + dz * mid)) lo = mid;
+          else hi = mid;
+        }
+        h.x = x + dx * lo; h.z = z + dz * lo;
+      }
+      G.fieldStep?.(h, h.x, h.z, ab.id);
+    }
     if (!r.ok && r.reason === 'range' && tgt && ab.target === 'enemy') { G.pending = { cast: i }; G.moveTo = { x: tgt.x, z: tgt.z, follow: tgt, range: r.needRange }; }
     else if (!r.ok && !quiet) { const msg = F.REASONS[r.reason]; if (msg) say(r.reason === 'resource' ? msg + (h.resName || 'resource') : msg, 'warn'); }
     if (r.ok && tgt && ab.target === 'enemy') h.autoTarget = tgt.id;
@@ -1188,6 +1211,11 @@ export function createGame({ seed = 1 } = {}) {
   const move = (e, dx, dz) => {
     if (F.ropeBlocks(G.world, e, dx, dz)) return;      // a Velvet Rope in the way (monsters stop; players cross, snared)
     if (G.floor && (G.mode === 'dungeon' || G.mode === 'duel')) { const [x, z] = slide(G.floor, e.x, e.z, dx, dz, 0.4); e.x = x; e.z = z; }
+    else if (e === G.hero && G.world.canStand?.step) {
+      const [x, z] = G.world.canStand.step(e.x, e.z, dx, dz);
+      if (G.fieldStep?.(e, x, z) === false) return false;
+      e.x = x; e.z = z;
+    }
     else if (G.world.canStand) { if (G.world.canStand(e.x + dx, e.z + dz)) { e.x += dx; e.z += dz; } else if (G.world.canStand(e.x + dx, e.z)) e.x += dx; else if (G.world.canStand(e.x, e.z + dz)) e.z += dz; }
     else { e.x += dx; e.z += dz; }
   };
@@ -1278,14 +1306,15 @@ export function createGame({ seed = 1 } = {}) {
           } else { const wl = Math.hypot(wx - h.x, wz - h.z) || 1; mx = (wx - h.x) / wl; mz = (wz - h.z) / wl; }
         }
       }
-      const l = Math.hypot(mx, mz), sp = F.moveSpeed(Wd, h);
+      const l = Math.hypot(mx, mz), speed = F.moveSpeed(Wd, h);
+      const sp = speed > 0 && l && G.pvp?.active ? speed + (G.pvp.chase?.(mx,mz) || 0) : speed;
       if (l > 0 && sp > 0 && !h.casting) {
         const x = h.x, z = h.z;
-        move(h, mx / l * sp * dt, mz / l * sp * dt);
+        const waiting = move(h, mx / l * sp * dt, mz / l * sp * dt) === false;
         h.face = Math.atan2(mx, mz); h.moving = true; h.move = { x: mx, y: mz };
         // A reachable grid cell can still leave an interaction beyond a solid wall.
         // Allow a fresh path search before giving up. Immobilized time never counts.
-        if (G.moveTo && !G.floor) {
+        if (G.moveTo && !G.floor && !waiting) {
           const m = G.moveTo;
           m.stuck = h.x === x && h.z === z ? (m.stuck || 0) + dt : 0;
           if (m.stuck > 0.8) {
@@ -1429,6 +1458,7 @@ export function createGame({ seed = 1 } = {}) {
     say(lost.length ? `${killer.name} killed you and took ${lost.length} stacks from your bag. Your ${bag.protected.length} protected slots stayed with you.` : `You died to ${killer?.name || 'something'}. ${pvp && !killerIsPlayer ? 'Monsters don\'t loot: you keep everything.' : 'PvE: you keep everything.'}`, 'warn');
     F.revive(G.hero, 1);
     if (G.mode === 'field') { const z = G.zoneId; G.enter('field', { zone: z, at: G.zone.city ? [0, 4] : Z.arrivalPoint(G.zone, null), fullHp: true }); }
+    else if (G.mode === 'dungeon' && G.fieldStep) leaveDungeon();
     else G.enter('town', { at: [0, 2], fullHp: true });
     G.hero.hp = G.hero.maxHp;
   }

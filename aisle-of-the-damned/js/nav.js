@@ -18,7 +18,44 @@
 const CELL = 1, MAX_NODES = 6000, REACH = 8, LOOK = 28;
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 
+// The field server tests whole segments against circles, including the
+// walker's radius. Use the same test for steering, A* and network bends.
+export function outdoorSurface(blockers, halfX, halfZ, radius = 0) {
+  const walls = blockers.map(({ x, z, r }) => ({ x, z, r: r + radius }));
+  const inside = (x, z) => Math.abs(x) <= halfX - radius && Math.abs(z) <= halfZ - radius;
+  const hit = (x, z, tx, tz) => {
+    const dx = tx - x, dz = tz - z, d2 = dx * dx + dz * dz;
+    for (const b of walls) {
+      const bx = b.x - x, bz = b.z - z;
+      const t = d2 ? Math.max(0, Math.min(1, (bx * dx + bz * dz) / d2)) : 0;
+      // An authoritative float32 starting point may already be within
+      // the server's tolerance. Reserve half for rounding the next point.
+      const slack = t === 0 ? .00001 : .000005;
+      if ((bx - t * dx) ** 2 + (bz - t * dz) ** 2 < (b.r - slack) ** 2) return b;
+    }
+  };
+  const free = (x, z) => inside(x, z) && !hit(x, z, x, z);
+  free.clearLine = (x, z, tx, tz) => inside(tx, tz) && !hit(x, z, tx, tz);
+  free.step = (x, z, dx, dz) => {
+    const tx = Math.max(radius - halfX, Math.min(halfX - radius, x + dx));
+    const tz = Math.max(radius - halfZ, Math.min(halfZ - radius, z + dz));
+    const b = hit(x, z, tx, tz);
+    if (!b) return [tx, tz];
+    // Remove the component into the wall. A glancing keypress continues
+    // around a round obstacle, even when the other input axis is zero.
+    const nx = x - b.x, nz = z - b.z;
+    const tangent = (nx * dz - nz * dx) / (nx * nx + nz * nz);
+    const sx = x - nz * tangent, sz = z + nx * tangent;
+    if (free.clearLine(x, z, sx, sz)) return [sx, sz];
+    if (dx && free.clearLine(x, z, tx, z)) return [tx, z];
+    if (dz && free.clearLine(x, z, x, tz)) return [x, tz];
+    return [x, z];
+  };
+  return free;
+}
+
 export function clearLine(canStand, x0, z0, x1, z1, step = 0.35) {
+  if (canStand.clearLine) return canStand.clearLine(x0, z0, x1, z1);
   const d = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(d / step));
   for (let i = 1; i <= n; i++) { const t = i / n; if (!canStand(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t)) return false; }
   return true;
@@ -64,7 +101,10 @@ export function pathTo(canStand, x0, z0, x1, z1, range = 0.15, cache = null) {
       if (!free(nx, nz)) continue;
       if (dx && dz && (!free(ix + dx, iz) || !free(ix, iz + dz) || !at(ix * 2 + dx, iz * 2 + dz))) continue;
       const c = gc + (dx && dz ? 1.4142 : 1), kk = key(nx, nz);
-      if (c < (g.get(kk) ?? 1e9)) { g.set(kk, c); prev.set(kk, [ix, iz]); push([c + h(nx, nz), nx, nz]); }
+      if (c >= (g.get(kk) ?? 1e9)) continue;
+      const start = ix === sx && iz === sz;
+      if (canStand.clearLine && !canStand.clearLine(start ? x0 : ix * CELL, start ? z0 : iz * CELL, nx * CELL, nz * CELL)) continue;
+      g.set(kk, c); prev.set(kk, [ix, iz]); push([c + h(nx, nz), nx, nz]);
     }
   }
   if (!found) return [];

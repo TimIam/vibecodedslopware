@@ -57,8 +57,8 @@ export async function fieldCombat(action, { target, id } = {}) {
   return snap;
 }
 export const takeFieldLoot = corpse => net.lootCorpse(charId, corpse);
-export function markField(zone, x, z, warned, move) {
-  return net.fieldHeartbeat(charId, zone, x, z, warned, move);
+export function markField(zone, x, z, warned, move, points) {
+  return net.fieldHeartbeat(charId, zone, x, z, warned, move, points);
 }
 
 export async function joinServer({ ruleset, name, cls, race }) {

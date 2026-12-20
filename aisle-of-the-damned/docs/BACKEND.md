@@ -70,9 +70,9 @@ after the block are gone: world.js has thirteen level-25 dailies.)
 
 ## Release configuration
 
-The original forageAI project already has the full base schema, fixes, guest isolation, defeat confirmation, price check, live duel, field combat, field classes and field movement migrations. SQL was applied directly without migration history entries. Do not replay these migrations on it. Guest sign-in is project-wide. Restrictive policies isolate the existing non-game tables. Keep future tables and functions isolated too.
+The original forageAI project already has the full base schema, fixes, guest isolation, defeat confirmation, price check, live duel, field combat, field classes, field movement, terrain and sight migrations. SQL was applied directly without migration history entries. Do not replay these migrations on it. Guest sign-in is project-wide. Restrictive policies isolate the existing non-game tables. Keep future tables and functions isolated too.
 
-For a fresh project, apply the nine aotd migrations in timestamp order. Keep the exposed schema list and the authenticator role's pgrst.db_schemas setting in sync (public, graphql_public, aotd). The production host supplies the public client configuration. Append ?offline to play locally without guest sign-in.
+For a fresh project, apply the eleven aotd migrations in timestamp order. Keep the exposed schema list and the authenticator role's pgrst.db_schemas setting in sync (public, graphql_public, aotd). The production host supplies the public client configuration. Append ?offline to play locally without guest sign-in.
 
 For online purchases use buy_at_price so the server checks the quoted price under lock. Only the server can authorize PvP deaths. The field combat migration supersedes the earlier duel API.
 
@@ -177,7 +177,7 @@ status = the `PTxxx` code (401 sign in, 402 gold, 403 not yours / wrong server, 
 | `place_fixture`, `remove_fixture` (half refund), `expand_house` | |
 | `list_item`, `reprice`, `unlist_item`, `buy_from_shop(p_buyer, p_listing)` | |
 | `hire_staff`, `fire_staff`, `settle_shop(p_character, p_listings)` | Staff are cashier, stocker, janitor, guard or barker. `settle_shop` returns `{sold: [{listing, paid, self_looted}], income, tips, wages, gold, budget}` |
-| field_heartbeat, field_move, field_combat, list_corpses, loot_corpse | Live PvP and post-fight inventory |
+| field_heartbeat, field_move, field_path, field_combat, list_corpses, loot_corpse | Live PvP and post-fight inventory |
 
 Moving your own fixtures is the one direct table write: `PATCH /rest/v1/fixtures?id=eq.<id>` with
 `{x, y, rot}` (net.js `moveFixture`). Only those columns are granted, RLS limits it to your house, and
@@ -337,7 +337,13 @@ killer a bounty of 10% of that stack's fair value (config `goods_slot_bounty`, j
 
 ## PvP
 
-On PvP servers, `field_heartbeat` and `field_move` check the selected character and validate movement. A normal seat heartbeat cannot move a PvP character. Brindlemarket, interiors and an 11 m radius around each of the five capital plazas and Middling Wood's central plaza are safe. Combat requires an entry warning and positions confirmed within 3 seconds.
+The shared PvP world uses the same solid circles in all 30 fields and Brindlemarket. Offensive abilities also require an unobstructed line between players. Shots use the obstacle radius without the extra 0.4 m clearance walkers need in the field. Players behind cover can use self skills. Melee players get 1.2 m/s extra while closing on a focused opponent more than 5 m away. The client applies that bonus within the server's movement allowance. The server validates outdoor positions and room entries and exits. Private room layouts, PvE servers and offline play still use local collision.
+
+Run `node tools/gen-field-terrain.mjs` to compare the map with the SQL seed and `node tools/terrain-check.mjs` for road, doorway, obstacle and movement checks. Ship map changes and any updated SQL geometry together in a new migration.
+
+Run `node tools/field-balance.mjs --field` for moving matchups on the actual terrain. Add `--kite` to give ranged classes a preference for staying 9–9.8 m away. Each run tests 10,800 fights with both opening orders. Win rates exclude disengagements and timeouts, reported as draws. `node tools/field-replay.mjs` replays an additional 90 seeded fights in disposable PostgreSQL with a controlled clock. It checks the movement, ability results and winner for each opening order. These tests complement live sessions and don't measure human player win rates.
+
+On PvP servers, `field_path` and its compatibility wrappers `field_heartbeat` and `field_move` check the selected character and validate movement. A normal seat heartbeat cannot move a PvP character. Brindlemarket, interiors and an 11 m radius around each of the five capital plazas and Middling Wood's central plaza are safe. Combat requires an entry warning and positions confirmed within 3 seconds.
 
 The server persists each outdoor anchor and distance allowance across reconnects. It allows 9.5 m/s including short buffs, with at most 8 m of stored credit. Repeated packets spend the same allowance. A rejected move returns the last accepted position. Fast travel uses adjacent routes and fixed arrivals. During combat, travel requires reaching the gate. Instance entries, class leaps, respawns and Pocket Rock jumps have separate checks. PvE death and class casts still originate in the browser. The server bounds their destinations or distance and limits repeated uses.
 
@@ -345,9 +351,9 @@ The server persists each outdoor anchor and distance allowance across reconnects
 
 Each class gets a basic attack and three PvP variants of signature abilities at every level. Keys 1–4 use the current bindings. A 1 s global cooldown applies to every action. Stuns stop actions but allow movement and cleanses. Each stun grants 4 seconds of stun immunity from its start. Different percentage modifiers multiply and matching effects refresh. The client catalogue is `js/field-kits.js`. PostgreSQL checks class, range, immunity and cooldowns against `aotd.field_moves`. Use `node tools/field-balance.mjs --sql` to generate values for a new migration.
 
-Combat occurs in the existing outdoor scene. The browser simulates collision and sends movement samples. The server validates movement limits and transitions, and clients use accepted positions for active opponents. Terrain collision and enemy AI still run locally. Local PvE AI pauses for the combatants. Damage, cooldowns, kill credit and the corpse transfer are computed by PostgreSQL. The client cannot execute report_kill, confirm_defeat or duel. Only the killer can loot the corpse for the first minute. Equipment, bank contents and protected bag slots stay with the victim. The winner collects as many stacks as fit. A corpse expires after 15 minutes.
+Combat occurs in the existing outdoor scene. The browser predicts movement and sends up to 32 bends. PostgreSQL sweeps the entire path including the player radius, charges for bends, and rolls back the movement and any side effects when blocked. Clients use accepted positions for active opponents. Enemy AI runs locally and pauses for combatants. Damage, cooldowns, kill credit and the corpse transfer are computed by PostgreSQL. The client cannot execute report_kill, confirm_defeat or duel. Only the killer can loot the corpse for the first minute. Equipment, bank contents and protected bag slots stay with the victim. The winner collects as many stacks as fit. A corpse expires after 15 minutes.
 
-Run `node tools/field-check.mjs` and `node tools/movement-check.mjs` with AOTD_PGLITE for authenticated database tests. Run `node tools/field-balance.mjs` for 18,000 seeded close-range bouts that alternate the opener and vary reaction times. The model excludes movement, terrain and focus fire. Use `node tools/multiplayer.mjs --simulate --field` for three browser sessions with disposable PostgreSQL and local Auth and Realtime stand-ins. Live tests create persistent guest characters.
+Run `node tools/field-check.mjs` and `node tools/movement-check.mjs` with AOTD_PGLITE for authenticated database tests. Run `node tools/field-balance.mjs` for 18,000 seeded close-range bouts that alternate the opener and vary reaction times. The model excludes movement, terrain and focus fire. Use `node tools/multiplayer.mjs --simulate --field --all-classes` for three browser sessions with disposable PostgreSQL and local Auth and Realtime stand-ins. Live tests create persistent guest characters.
 
 ## Realtime
 

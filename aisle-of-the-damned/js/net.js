@@ -347,8 +347,8 @@ async function onlineNet(cfg) {
     mode: 'online',
     supabase: sb,
     fieldCombat: (c, action, target = null, id = null) => call('field_combat', { p_character: c, p_action: action, p_target: target, p_id: id }),
-    fieldHeartbeat: (c, zone, x, z, warned, move) => call(move ? 'field_move' : 'field_heartbeat',
-      { p_character: c, p_zone: zone, p_x: x, p_z: z, p_warned: warned, ...(move ? { p_move: move } : {}) }),
+    fieldHeartbeat: (c, zone, x, z, warned, move, points = []) => call('field_path',
+      { p_character: c, p_zone: zone, p_x: x, p_z: z, p_warned: warned, p_move: move || null, p_points: points }),
     buyAtPrice: (buyer, listing, price) => call('buy_at_price', { p_buyer: buyer, p_listing: listing, p_price: price }),
     // The victim authorizes this particular killer before reportKill can transfer any loot.
     confirmDefeat: (victim, killer) => call('confirm_defeat', { p_victim: victim, p_killer: killer }),
