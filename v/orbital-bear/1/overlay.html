@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Orbital Bear overlay</title>
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; object-position: center bottom; }
+</style>
+<canvas id="c"></canvas>
+<script type="module">
+  import { createAvatar } from './avatar.js';
+  const avatar = await createAvatar(document.getElementById('c'));
+  let lastMsg = 0;
+  const es = (location.pathname.startsWith("/m/") ? new EventSource('/events') : {});
+  es.onmessage = (e) => { try { avatar.set(JSON.parse(e.data)); lastMsg = performance.now(); } catch {} };
+  // if the studio goes quiet, fall back to the idle sway instead of freezing mid-word
+  setInterval(() => { if (performance.now() - lastMsg > 1500) avatar.set({ live: 0, mouth: 0, yaw: 0, pitch: 0, roll: 0, blinkL: 0, blinkR: 0 }); }, 500);
+</script>

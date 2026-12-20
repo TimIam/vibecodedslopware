@@ -54,8 +54,8 @@ window.SLOPWARE = {
   },
   "dreidel": {
    "visits": 0,
-   "prompts": 1,
-   "tokens": 501648,
+   "prompts": 2,
+   "tokens": 872527,
    "sharedWith": null,
    "versions": [
     {
@@ -63,7 +63,14 @@ window.SLOPWARE = {
      "date": "2026-12-18T17:02:27-07:00",
      "note": "online dreidel with gelt, bots, a spin meter and a menorah shop",
      "prompts": 1,
-     "tokens": 501648
+     "tokens": 489116
+    },
+    {
+     "n": 2,
+     "date": "2026-12-19T12:55:30-07:00",
+     "note": "Versions, share card and SEO tags for Nun of Your Business",
+     "prompts": 1,
+     "tokens": 383411
     }
    ]
   },
@@ -360,6 +367,24 @@ window.SLOPWARE = {
      "note": "six 8-bit games, playable in a Pinecrest room in Strange Weather",
      "prompts": 0,
      "tokens": 4078
+    }
+   ]
+  },
+  "orbital-bear": {
+   "visits": 0,
+   "prompts": null,
+   "tokens": null,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-19T17:09:26-07:00",
+     "note": "webcam-tracked 2D VTuber avatar with OBS overlay"
+    },
+    {
+     "n": 2,
+     "date": "2026-12-19T17:41:29-07:00",
+     "note": "five VTuber models behind one selector, download page and zip"
     }
    ]
   },
@@ -2790,8 +2815,8 @@ window.SLOPWARE = {
   },
   "the-endgame-is-3d": {
    "visits": 0,
-   "prompts": 36,
-   "tokens": 49087494,
+   "prompts": 37,
+   "tokens": 49537372,
    "sharedWith": null,
    "versions": [
     {
@@ -2896,8 +2921,8 @@ window.SLOPWARE = {
      "n": 15,
      "date": "2026-12-17T07:12:39-07:00",
      "note": "Homecoming, with an illustrated ending for every look",
-     "prompts": 6,
-     "tokens": 2868401
+     "prompts": 7,
+     "tokens": 3318279
     }
    ]
   },
