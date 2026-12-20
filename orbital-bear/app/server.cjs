@@ -16,6 +16,8 @@ const MODELS = {
   'toon':     { name: 'Toon',             dir: path.join(HERE, 'models/toon'),     index: 'index.html', overlay: 'overlay.html', blurb: 'Cartoon bear with big reactions on keys 1 to 5 and an AFK visor.' },
   'cutout':   { name: 'Full-body cutout', dir: path.join(HERE, 'models/cutout'), index: 'index.html', overlay: 'overlay.html', blurb: 'Flat jointed puppet with arm and leg tracking.' },
   'photo':    { name: 'Photo bust',       dir: HERE,                                index: 'flat.html',  overlay: 'flat-overlay.html', blurb: 'The first version: painted bust that leans and talks.' },
+  'amanita':  { name: 'Amanita',         dir: path.join(HERE, 'models/amanita'),  index: 'index.html', overlay: 'overlay.html', blurb: 'A friendly red-capped mushroom with a tracked face.' },
+  'signal':   { name: 'Signal',           dir: path.join(HERE, 'models/signal'),   index: 'index.html', overlay: 'overlay.html', blurb: 'A tiny CRT robot with a glowing, expressive face.' },
 };
 for (const id of Object.keys(MODELS)) if (!fs.existsSync(path.join(MODELS[id].dir, MODELS[id].index))) delete MODELS[id];
 
@@ -71,6 +73,7 @@ http.createServer((req, res) => {
     sse(res); res.write(`data: ${selected}\n\n`); pickers.add(res); req.on('close', () => pickers.delete(res)); return;
   }
   if (p === '/') return sendFile(res, path.join(HERE, 'studio.html'), HERE);
+  if (p === '/shared/tracking-recovery.mjs') return sendFile(res, path.join(HERE, 'tracking-recovery.mjs'), HERE);
   if (p === '/overlay') return sendFile(res, path.join(HERE, 'overlay-shell.html'), HERE);
 
   const m = /^\/m\/([\w-]+)(\/.*)?$/.exec(p);
