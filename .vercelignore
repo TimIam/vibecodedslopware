@@ -57,3 +57,8 @@ par-for-the-curse-v2/tools/
 par-for-the-curse-v2/README.md
 v/par-for-the-curse-v2/*/tools/
 v/par-for-the-curse-v2/*/README.md
+
+# Aisle of the Damned publishes the client, worker, styles and game assets.
+aisle-of-the-damned/docs/
+aisle-of-the-damned/tools/
+aisle-of-the-damned/supabase/

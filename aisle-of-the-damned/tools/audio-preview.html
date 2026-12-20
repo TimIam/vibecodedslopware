@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aisle of the Damned: audio preview</title>
+<style>
+  :root { color-scheme: dark; --bg: #17151c; --card: #221f2a; --line: #3a3546; --ink: #ece6da; --dim: #9a93a6; --gold: #ffd36b; --on: #4f9a5a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 18px 22px 60px; background: var(--bg); color: var(--ink); font: 14px/1.45 system-ui, 'Segoe UI', sans-serif; }
+  h1 { font-size: 20px; margin: 0 0 4px; } h1 small { color: var(--dim); font-weight: 400; font-size: 13px; margin-left: 10px; }
+  h2 { font-size: 14px; letter-spacing: .08em; text-transform: uppercase; color: var(--gold); margin: 22px 0 8px; border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+  h3 { font-size: 12px; color: var(--dim); margin: 12px 0 4px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; }
+  p { color: var(--dim); margin: 4px 0 8px; max-width: 110ch; }
+  button { background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 5px; padding: 5px 9px; margin: 0 4px 5px 0; font: inherit; cursor: pointer; }
+  button:hover { border-color: var(--gold); } button.on { background: var(--on); border-color: #7fd08a; } button.big { padding: 9px 16px; font-weight: 600; border-color: var(--gold); }
+  button small { color: var(--dim); margin-left: 5px; }
+  .row { display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: center; }
+  label { display: inline-flex; align-items: center; gap: 7px; color: var(--dim); } label b { color: var(--ink); font-weight: 500; min-width: 62px; }
+  input[type=range] { width: 130px; } output { min-width: 3.2em; color: var(--ink); font-variant-numeric: tabular-nums; }
+  #meter { position: sticky; top: 0; z-index: 5; background: #100e14ee; border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; margin: 10px 0; display: flex; gap: 22px; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
+  #meter i { display: inline-block; width: 220px; height: 9px; background: #2c2836; border-radius: 4px; overflow: hidden; vertical-align: middle; margin: 0 8px; }
+  #meter i u { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #4f9a5a 70%, #d8b040 88%, #e05040 100%); }
+  .warn { color: #ff8a70; } code { color: var(--gold); }
+  table { border-collapse: collapse; margin-top: 6px; } td, th { padding: 3px 12px 3px 0; text-align: left; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; } th { color: var(--dim); font-weight: 500; }
+</style>
+</head>
+<body>
+<h1>Aisle of the Damned: audio preview <small>every cue, every theme, every ambience, through the game's own engine and mixer</small></h1>
+<p>Everything here is synthesized in the page by <code>js/audio-dsp.js</code>; no audio files are loaded. Press Start (browsers need a click before sound), then click anything.
+The same engine runs in the game: <code>window.__aud.state()</code> there shows what it is playing.</p>
+<div class="row"><button class="big" id="start">Start audio</button><button id="stopall">Silence everything</button><span id="status"></span></div>
+<div id="meter"><span>peak <i><u id="mpk"></u></i><b id="pk">-inf</b> dBFS (held <b id="hold">-inf</b>)</span><span>RMS <b id="rms">-inf</b> dBFS</span><span>voices <b id="vc">0</b> / 28</span><span>samples <b id="smp">0</b></span><span>music <b id="mst">-</b></span></div>
+
+<h2>Mixer (the settings window's sliders)</h2>
+<div class="row" id="mixer"></div>
+
+<h2>Music: themes</h2>
+<p>Themes cross-fade. The four sliders are what the game feeds the score: <b>combat</b> (aggro: drums, ostinato and stabs fade in, the calm lead steps back), <b>night</b> (the scenery clock), <b>tension</b> (a contested zone), <b>phase 2</b> (a boss under 35%, or Grubb's Repossessors). The shop's tape sags into the wrong scale for four bars of every twenty-four; the Endcap does it every eight.</p>
+<div id="themes"></div>
+<div class="row" id="mixrow"></div>
+<div class="row" style="margin-top:8px"><button id="mstop">Stop music</button><button id="duck">Duck (a big moment)</button><button id="mrender">Render 30 s of this theme to WAV</button><a id="dl"></a></div>
+
+<h2>Ambience: beds and scatter</h2>
+<div id="profiles"></div>
+<div class="row" id="ambrow"></div>
+
+<h2>Sound effects</h2>
+<div class="row"><label><b>Place</b><input type="range" id="px" min="-30" max="30" value="0" step="1"><output id="pxo">0 m</output></label><label><b>Distance</b><input type="range" id="pz" min="0" max="50" value="0" step="1"><output id="pzo">0 m</output></label><label><input type="checkbox" id="pos"> play at that place (pan and distance, like the game)</label>
+<button id="fight">Huge fight, 8 s (voice limiting)</button></div>
+<div id="cues"></div>
+
+<h2>Levels</h2>
+<p>Offline renders through the same mixer (limiter included). <code>node tools/audio-render.mjs</code> runs these in headless Chrome and writes the WAVs and <code>levels.json</code> to <code>docs/audio/</code>.</p>
+<div class="row"><button id="lv">Measure the standard set here</button></div>
+<table id="lvt"></table>
+
+<script type="module">
+import { createEngine } from '../js/audio-engine.js';
+import { createMusic, THEMES } from '../js/audio-music.js';
+import { createAmbience, PROFILES } from '../js/audio-ambience.js';
+import { CUES, CUE_IDS } from '../js/audio-sfx.js';
+
+const $ = s => document.querySelector(s), el = (t, h, c) => { const e = document.createElement(t); if (h != null) e.innerHTML = h; if (c) e.className = c; return e; };
+const dB = v => (v > 1e-7 ? (20 * Math.log10(v)).toFixed(1) : '-inf');
+const E = createEngine(), M = createMusic(E), A = createAmbience(E);
+const VOLS = { master: 0.8, music: 0.6, sfx: 0.8, amb: 0.7, ui: 0.7 }, amb = { night: 0, water: 0, crowd: 0 };
+let analyser = null, hold = 0, started = false, curTheme = null;
+window.__prev = { E, M, A };
+
+function start() {
+  if (!E.unlock()) { $('#status').innerHTML = '<span class="warn">No AudioContext in this browser.</span>'; return; }
+  E.setVolumes(VOLS);
+  if (!analyser) { analyser = E.ctx.createAnalyser(); analyser.fftSize = 2048; E.out.connect(analyser); }
+  if (!started) { started = true; E.prerender(CUE_IDS.filter(id => CUES[id].bus !== 'amb')); $('#start').classList.add('on'); $('#start').textContent = 'Audio on'; }
+}
+$('#start').onclick = start;
+$('#stopall').onclick = () => { M.set(null); A.set('none'); mark('#themes', null); mark('#profiles', null); curTheme = null; };
+const mark = (box, b) => { for (const x of document.querySelectorAll(box + ' button')) x.classList.toggle('on', x === b); };
+const slider = (box, name, obj, key, min, max, fn) => { const l = el('label', `<b>${name}</b><input type="range" min="${min}" max="${max}" value="${Math.round(obj[key] * 100)}"><output>${Math.round(obj[key] * 100)}%</output>`); l.querySelector('input').oninput = ev => { obj[key] = +ev.target.value / 100; l.querySelector('output').textContent = ev.target.value + '%'; fn && fn(); }; $(box).appendChild(l); };
+
+// mixer
+for (const [k, name] of [['master', 'Master'], ['music', 'Music'], ['sfx', 'Effects'], ['amb', 'Ambience'], ['ui', 'Interface']]) slider('#mixer', name, VOLS, k, 0, 100, () => E.setVolumes(VOLS));
+
+// music
+const groups = [['Places', id => !/^(dun:|cap:|boss|grubb|dungeon)/.test(id)], ['Capitals', id => id.startsWith('cap:')], ['Dungeons', id => id.startsWith('dun')], ['Bosses', id => id === 'boss' || id === 'grubb']];
+for (const [g, f] of groups) { $('#themes').appendChild(el('h3', g)); for (const id of Object.keys(THEMES).filter(f)) { const b = el('button', `${THEMES[id].name}<small>${id}</small>`); b.onclick = () => { start(); M.set(id, { fade: 2 }); curTheme = id; mark('#themes', b); }; $('#themes').appendChild(b); } }
+for (const k of ['combat', 'night', 'tension', 'p2']) slider('#mixrow', k === 'p2' ? 'phase 2' : k, M.target, k, 0, 100);
+$('#mstop').onclick = () => { M.set(null); mark('#themes', null); curTheme = null; };
+$('#duck').onclick = () => { E.duck(0.3, 1.5, 1.5); E.play('level_up'); };
+
+// ambience
+for (const key of Object.keys(PROFILES)) { const b = el('button', key); b.onclick = () => { start(); A.set(key); mark('#profiles', b); }; $('#profiles').appendChild(b); }
+slider('#ambrow', 'night', amb, 'night', 0, 100); slider('#ambrow', 'water near', amb, 'water', 0, 100); slider('#ambrow', 'market near', amb, 'crowd', 0, 100);
+
+// cues
+const SECT = [['Interface', /^(ui_|chat|coin|party_join|loot_pickup|quest_tick|heartbeat|sale_far|travel|portal|door$)/], ['Footsteps', /^step_/], ['Swings, throws, movement', /^(swing_|throw|dash|leap|pull|dodge)/], ['Impacts', /^(hit_|crit|hero_hurt|immune|interrupt)/],
+  ['Casting, spells, heals, buffs', /^(cast_|laser|heal|cleanse|resurrect|buff|taunt|guard|stealth|summon|pet_cmd|stomp|roar|spore|drain|mark|implode|spikes|tether|mat|vine|iceburst|fire_breath)/], ['Crowd control', /^cc_/],
+  ['Creature voices (aggro and attack)', /^voc_/], ['Creature deaths', /^die_|^hero_death/], ['The Two Rocks, bosses, PvP', /^(grubb_|lap|enrage|chain|phase2|rock_slide|evade|victory|pvp_|duel_start)/],
+  ['Loot, levels, quests', /^(loot_|chest_open|crate_break|level_up|quest_|story_chapter|discover)/], ['The shop', /^(sale|beep$|door_bell|shop_|place|remove|stock|price|hire|emote_)/], ['Crafting and gathering', /^(craft_|salvage|learn|gather_)/],
+  ['Songs and chants', /^(song_|hold_music|chant)/], ['Ambience loops', /^amb_/], ['Ambience one-shots', /./]];
+const left = new Set(CUE_IDS), vcount = {};
+for (const [name, re] of SECT) {
+  const ids = [...left].filter(id => re.test(id)); if (!ids.length) continue;
+  $('#cues').appendChild(el('h3', `${name} (${ids.length})`));
+  for (const id of ids) {
+    left.delete(id); const c = CUES[id], b = el('button', `${id}<small>${c.v > 1 ? '×' + c.v + ' ' : ''}${c.loop ? 'loop' : ''}</small>`);
+    let lp = null;
+    b.onclick = () => {
+      start();
+      if (c.loop) { if (lp) { lp.stop(0.6); lp = null; b.classList.remove('on'); } else { lp = E.loop(id); const t = setInterval(() => { if (!lp) return clearInterval(t); lp.set(0.5); }, 200); b.classList.add('on'); } return; }
+      const v = (vcount[id] = ((vcount[id] ?? -1) + 1) % c.v), o = { v, force: true };
+      if ($('#pos').checked) { o.x = +$('#px').value; o.z = -$('#pz').value; }
+      if (!E.play(id, o)) E.need('c', id, v, true).then(() => E.play(id, o));
+    };
+    $('#cues').appendChild(b);
+  }
+}
+$('#px').oninput = ev => { $('#pxo').textContent = ev.target.value + ' m'; }; $('#pz').oninput = ev => { $('#pzo').textContent = ev.target.value + ' m'; };
+// a fight far bigger than the game makes: a hundred-odd sounds a second for eight seconds
+$('#fight').onclick = () => {
+  start(); const pool = CUE_IDS.filter(id => /^(hit_|swing_|crit|voc_|die_|cast_magic|cast_fire|heal$|cc_|stomp|roar)/.test(id)); let n = 0;
+  const t = setInterval(() => { for (let k = 0; k < 6; k++) E.play(pool[Math.floor(Math.random() * pool.length)], { x: Math.random() * 30 - 15, z: Math.random() * 30 - 15 }); if (++n > 160) clearInterval(t); }, 50);
+};
+
+// the meter
+const data = new Float32Array(2048); let last = performance.now();
+function tick(now) {
+  const dt = Math.min(0.25, (now - last) / 1000); last = now;
+  M.tick(); if (started) A.frame(dt, { night: amb.night, water: { g: amb.water * 0.42, pan: -0.5 }, crowd: amb.crowd * 0.34 });
+  if (analyser) {
+    analyser.getFloatTimeDomainData(data); let p = 0, s = 0; for (const x of data) { const a = Math.abs(x); if (a > p) p = a; s += x * x; }
+    hold = Math.max(hold * 0.999, p); $('#pk').textContent = dB(p); $('#hold').textContent = dB(hold); $('#hold').className = hold >= 0.999 ? 'warn' : ''; $('#rms').textContent = dB(Math.sqrt(s / data.length)); $('#mpk').style.width = Math.min(100, p * 100) + '%';
+    const sm = E.samples(), ms = M.state(); $('#vc').textContent = E.voices(); $('#smp').textContent = `${sm.ready} ready, ${sm.waiting} rendering, ${(sm.bytes / 1e6).toFixed(1)} MB`;
+    $('#mst').textContent = ms.playing ? `${ms.name} · bar ${ms.bar} · combat ${ms.mix.combat} night ${ms.mix.night} tension ${ms.mix.tension} p2 ${ms.mix.p2}${ms.loading ? ' · loading ' + ms.loading : ''}` : ms.loading ? 'loading ' + ms.loading : '-';
+  }
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+
+// ---------------------------------------------------------------- offline renders (levels, WAV)
+// spec: { dur, music, timeline: [[t, { combat, night, tension, p2 }]], beds: { amb_wind: 0.4 }, cues: [[id, t, { v, x, z, gain }]], vols }
+async function render(spec) {
+  const sr = 48000, ctx = new OfflineAudioContext(2, Math.ceil(spec.dur * sr), sr), e = createEngine({ context: ctx }), m = createMusic(e);
+  e.setVolumes(spec.vols || { master: 0.8, music: 0.6, sfx: 0.8, amb: 0.7, ui: 0.7 });
+  const cues = spec.cues || [];
+  await Promise.all([...new Set(cues.map(c => c[0])), ...Object.keys(spec.beds || {})].map(id => e.prerender([id])));
+  if (spec.music) await m.offline(spec.music, spec.dur, spec.timeline || [], spec.solo ?? null);
+  for (const [id, g] of Object.entries(spec.beds || {})) e.loop(id).set(g, 0, 0.05);
+  for (const [id, t, o] of cues) e.play(id, { at: t, ...(o || {}) });
+  if (spec.duck) for (const t of spec.duck) { const p = e.buses.music.duck.gain; p.setTargetAtTime(0.3, t, 0.05); p.setTargetAtTime(1, t + 1.5, 0.5); }
+  const out = await ctx.startRendering(), L = out.getChannelData(0), R = out.getChannelData(1), n = L.length;
+  let pk = 0, sum = 0, clip = 0, win = 0, wmax = 0; const W = Math.round(0.3 * sr);
+  for (let i = 0; i < n; i++) { const a = Math.max(Math.abs(L[i]), Math.abs(R[i])), q = (L[i] * L[i] + R[i] * R[i]) / 2; if (a > pk) pk = a; if (a >= 0.999) clip++; sum += q; win += q; if (i % W === W - 1) { wmax = Math.max(wmax, win / W); win = 0; } }
+  // 24 kHz mono 16-bit for the file (the numbers above are from the full render)
+  const m2 = new Int16Array(n >> 1); for (let i = 0; i < m2.length; i++) m2[i] = Math.max(-32767, Math.min(32767, Math.round((L[2 * i] + L[2 * i + 1] + R[2 * i] + R[2 * i + 1]) * 0.25 * 32767)));
+  const wav = new Uint8Array(44 + m2.length * 2), dv = new DataView(wav.buffer), W4 = (o, s) => { for (let i = 0; i < 4; i++) wav[o + i] = s.charCodeAt(i); };
+  W4(0, 'RIFF'); dv.setUint32(4, 36 + m2.length * 2, true); W4(8, 'WAVE'); W4(12, 'fmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true); dv.setUint32(24, sr / 2, true); dv.setUint32(28, sr, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true); W4(36, 'data'); dv.setUint32(40, m2.length * 2, true);
+  new Uint8Array(wav.buffer, 44).set(new Uint8Array(m2.buffer));
+  return { dur: spec.dur, peak: pk, peakDb: +dB(pk), rms: Math.sqrt(sum / n), rmsDb: +dB(Math.sqrt(sum / n)), loudestDb: +dB(Math.sqrt(wmax)), clipped: clip, stats: { played: e.stats.played, dropped: e.stats.dropped, stolen: e.stats.stolen, missed: e.stats.missed, notes: m.stats.notes }, wav };
+}
+const fightCues = (t0, dur, perSec, seed = 7) => { let s = seed; const r = () => (s = (s * 16807) % 2147483647) / 2147483647, pool = CUE_IDS.filter(id => /^(hit_|swing_|crit|voc_|die_|cast_magic|cast_fire|heal$|cc_|stomp|roar)/.test(id)), out = []; for (let t = t0; t < t0 + dur; t += 1 / perSec) out.push([pool[Math.floor(r() * pool.length)], t, { x: r() * 30 - 15, z: r() * 30 - 15 }]); return out; };
+const seq = (ids, gap = 0.9, t0 = 0.1, o) => ids.map((id, i) => [id, t0 + i * gap, o]);
+// the standard set: what tools/audio-render.mjs writes to docs/audio/
+const SETS = {
+  'sfx-combat': { dur: 14, cues: [...seq(['swing_med', 'hit_slash', 'swing_heavy', 'hit_blunt', 'crit', 'cast_magic', 'hit_magic', 'cast_fire', 'hit_fire', 'heal', 'cc_stun', 'cc_mez', 'voc_beast', 'die_beast', 'roar'], 0.8), ['fire_breath', 12.1]] },
+  'sfx-footsteps': { dur: 12, cues: ['grass', 'dirt', 'stone', 'wood', 'snow', 'sand', 'wet', 'tile'].flatMap((s, i) => [0, 1, 2, 3].map(k => ['step_' + s, 0.1 + i * 1.45 + k * 0.33, { v: k }])) },
+  'sfx-rewards': { dur: 20, cues: [['loot_drop', 0.1], ['loot_uncommon', 0.6], ['loot_rare', 1.8], ['loot_epic', 3.4], ['loot_legendary', 5.6], ['quest_accept', 9], ['quest_complete', 10.4], ['level_up', 13], ['sale', 17], ['door_bell', 18.3], ['beep', 19.2], ['beep', 19.6]] },
+  'sfx-two-rocks': { dur: 16, cues: [['step_grubb', 0.2], ['step_grubb', 1], ['grubb_sniff', 1.8], ['grubb_swat', 3], ['grubb_tail', 4.4], ['grubb_roar', 6], ['lap', 9], ['phase2', 11], ['chain', 12], ['rock_slide', 13.6]] },
+  'music-title': { dur: 46, music: 'title' },
+  'music-vale-day-combat-night': { dur: 48, music: 'vale', timeline: [[0, { combat: 0 }], [16, { combat: 1 }], [30, { combat: 0 }], [36, { night: 1 }]] },
+  'music-cogspire': { dur: 34, music: 'cog' },
+  'music-shop-cursed-muzak': { dur: 64, music: 'shop' },
+  'music-endcap-cursed-store': { dur: 42, music: 'megastore', timeline: [[0, { tension: 1 }]] },
+  'music-grubb-two-rocks': { dur: 48, music: 'grubb', timeline: [[0, { combat: 0 }], [13, { combat: 1 }], [26, { p2: 1 }]] },
+  'music-boss': { dur: 30, music: 'boss', timeline: [[0, { combat: 1 }], [14, { p2: 1 }]] },
+  'music-dungeon-root-cellar': { dur: 40, music: 'dun:dun_root_cellar', timeline: [[0, {}], [20, { combat: 1 }]], beds: { amb_cave: 0.5 }, cues: [['drip', 3], ['drip', 9.5], ['pebbles', 14]] },
+  'mix-huge-fight': { dur: 14, music: 'boss', timeline: [[0, { combat: 1, p2: 1 }]], beds: { amb_cave: 0.5 }, cues: [...fightCues(1, 10, 60), ['level_up', 6], ['grubb_roar', 8.5]], duck: [6] },
+  'ambience-farm-day-then-night': { dur: 24, beds: { amb_wind: 0.3, amb_leaves: 0.25 }, cues: [['bird1', 1.5, { pan: -0.5 }], ['bird2', 4, { pan: 0.4 }], ['bird1', 6.5, { pan: 0.2, v: 2 }], ['bird3', 9, { pan: -0.3 }], ['gust', 10], ['owl', 16, { pan: 0.5 }], ['wolf', 19, { pan: -0.6, gain: 0.7 }]] },
+};
+window.audioSets = Object.keys(SETS);
+window.audioRender = async name => { const r = await render(SETS[name]); let bin = ''; for (let i = 0; i < r.wav.length; i += 0x8000) bin += String.fromCharCode.apply(null, r.wav.subarray(i, i + 0x8000)); return { ...r, wav: btoa(bin) }; };
+window.audioRenderSpec = render;
+$('#lv').onclick = async () => {
+  $('#lvt').innerHTML = '<tr><th>render</th><th>length</th><th>peak dBFS</th><th>RMS dBFS</th><th>loudest 0.3 s</th><th>clipped samples</th><th>voices played / dropped / stolen</th></tr>';
+  for (const name of Object.keys(SETS)) { const r = await render(SETS[name]); $('#lvt').appendChild(el('tr', `<td>${name}</td><td>${r.dur} s</td><td class="${r.clipped ? 'warn' : ''}">${r.peakDb}</td><td>${r.rmsDb}</td><td>${r.loudestDb}</td><td>${r.clipped}</td><td>${r.stats.played} / ${r.stats.dropped} / ${r.stats.stolen}</td>`)); }
+};
+$('#mrender').onclick = async () => { if (!curTheme) return; $('#dl').textContent = 'rendering...'; const r = await render({ dur: 30, music: curTheme, timeline: [[0, { ...M.target }]] }); const a = $('#dl'); a.href = URL.createObjectURL(new Blob([r.wav], { type: 'audio/wav' })); a.download = 'aotd-' + curTheme.replace(/[^a-z0-9]+/gi, '-') + '.wav'; a.textContent = `download ${a.download} (peak ${r.peakDb} dBFS, RMS ${r.rmsDb})`; };
+</script>
+</body>
+</html>

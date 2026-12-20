@@ -1,0 +1,22 @@
+"""Finished monster and boss models for Aisle of the Damned (replaces the mon_* and boss_* blockouts).
+
+  "C:\\Program Files\\Blender Foundation\\Blender 5.1\\blender.exe" --background --factory-startup \
+      --python aisle-of-the-damned/tools/art/monsters.py -- [name ...]
+
+No names = every model. Each model is one skinned GLB in assets/blockout/ with the clips
+idle, move, attack, hit, death (js/models.js plays them). The kit is tools/art/monlib.py; the model
+definitions live in the mon_*.py files next to this one. Contact sheet: tools/art/monsheet.py.
+"""
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import monlib
+import mon_critters      # noqa: F401  small beasts, bugs, birds, blobs
+for _mod in ('mon_folk', 'mon_beasts', 'mon_things', 'mon_bosses_a', 'mon_bosses_b', 'mon_bosses_c'):
+    try:
+        __import__(_mod)
+    except ModuleNotFoundError as e:
+        if e.name != _mod:
+            raise
+
+if __name__ == "__main__":
+    monlib.run()
