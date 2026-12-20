@@ -42,7 +42,6 @@ export function init() {
   IC.ensureDefs();
   applyScale();
   addEventListener('resize', applyScale);
-  document.querySelector('#title')?.insertAdjacentHTML('afterbegin', titleArt());
   document.querySelectorAll('[data-ico]').forEach(e => { e.innerHTML = IC.menuIcon(e.dataset.ico); });
   document.querySelectorAll('[data-emo]').forEach(e => { e.innerHTML = IC.emoteIcon(e.dataset.emo); });
   miniTips();
@@ -222,63 +221,4 @@ export const rarityClass = it => (it ? ` q-${it.rarity || 'common'}` : '');
 export function itemTile(it, meta) {
   if (!it) return '';
   return `<span class="ii">${IC.itemIcon(it, meta)}</span>${(it.qty || 1) > 1 ? `<span class="q">${it.qty}</span>` : ''}`;
-}
-
-// ---------------------------------------------------------------- title backdrop: the aisle, drawn in one-point perspective
-export function titleArt() {
-  const V = [640, 318], W = 1280, H = 800, J = 14;
-  let seed = 1337;
-  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const K = j => 1 / (1 + j * 0.42);
-  const pt = (nx, ny, k) => `${(V[0] + (nx - V[0]) * k).toFixed(1)} ${(V[1] + (ny - V[1]) * k).toFixed(1)}`;
-  const fog = [9, 8, 14];
-  const mix = (hex, t) => { const n = parseInt(hex.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255].map((v, i) => Math.round(v + (fog[i] - v) * t)); return `rgb(${c})`; };
-  const cols = ['#d8463a', '#f0b93a', '#4fc24a', '#3d8be6', '#9a4fe0', '#34c8b4', '#f08a2a', '#f078b0', '#e6dcc6', '#7bd64f', '#6ff0d8'];
-  const yT = -70, yB = H + 50, LEVELS = 5;
-  let s = '';
-  // ceiling and floor
-  s += `<path d="M${V} L-400 ${yT} L${W + 400} ${yT}Z" fill="#0b0910"/>`;
-  s += `<path d="M${V} L-500 ${yB} L${W + 500} ${yB}Z" fill="url(#ta-floor)"/>`;
-  for (let i = -9; i <= 9; i++) s += `<path d="M${V} L${640 + i * 190} ${yB}" stroke="#000" stroke-opacity=".4" stroke-width="1.4"/>`;
-  for (let j = 0; j < J; j += 0.5) { const y = V[1] + (yB - V[1]) * K(j); s += `<path d="M0 ${y.toFixed(1)}H${W}" stroke="#000" stroke-opacity="${(0.42 - j * 0.02).toFixed(2)}" stroke-width="${(2.4 * K(j) + 0.5).toFixed(1)}"/>`; }
-  // fluorescent tubes and their reflections
-  for (let j = 1; j < J; j += 2) {
-    const a = K(j), b = K(j + 0.9), o = Math.max(0.08, 1 - j / J);
-    s += `<path d="M${pt(575, yT, a)} L${pt(705, yT, a)} L${pt(705, yT, b)} L${pt(575, yT, b)}Z" fill="#eafff6" opacity="${o.toFixed(2)}" filter="url(#ta-glow)"/>`;
-    s += `<path d="M${pt(540, yB, a)} L${pt(740, yB, a)} L${pt(740, yB, b)} L${pt(540, yB, b)}Z" fill="#bff5e6" opacity="${(o * 0.2).toFixed(2)}"/>`;
-  }
-  // shelves, both sides
-  for (const side of [-1, 1]) {
-    const xn = side < 0 ? -110 : W + 110;
-    s += `<path d="M${pt(xn, yT, 1)} L${pt(xn, yT, K(J))} L${pt(xn, yB, K(J))} L${pt(xn, yB, 1)}Z" fill="#14100e"/>`;
-    for (let j = 0; j < J; j++) {
-      const fade = Math.min(0.94, 0.16 + (j / J) * 0.86);
-      for (let l = 0; l < LEVELS; l++) {
-        const v0 = 0.1 + l * 0.17, v1 = v0 + 0.17, n = 2 + (rnd() < 0.5 ? 1 : 0);
-        for (let m = 0; m < n; m++) {
-          const ka = K(j + m / n + 0.03), kb = K(j + (m + 1) / n - 0.03), h = 0.55 + rnd() * 0.38;
-          const ya = yT + (yB - yT) * (v1 - 0.022 - (v1 - v0 - 0.03) * h), yb = yT + (yB - yT) * (v1 - 0.022);
-          const col = mix(cols[Math.floor(rnd() * cols.length)], fade);
-          s += `<path d="M${pt(xn, ya, ka)} L${pt(xn, ya, kb)} L${pt(xn, yb, kb)} L${pt(xn, yb, ka)}Z" fill="${col}"/>`;
-          if (rnd() < 0.6) { const yl = ya + (yb - ya) * 0.36, ym = ya + (yb - ya) * 0.68; s += `<path d="M${pt(xn, yl, ka)} L${pt(xn, yl, kb)} L${pt(xn, ym, kb)} L${pt(xn, ym, ka)}Z" fill="${mix('#f4ecd6', Math.min(0.96, fade + 0.12))}"/>`; }
-        }
-      }
-      s += `<path d="M${pt(xn, yT, K(j))} L${pt(xn, yB, K(j))}" stroke="#07060a" stroke-width="${(7 * K(j) + 1).toFixed(1)}"/>`;
-    }
-    for (let l = 0; l <= LEVELS; l++) {
-      const y = yT + (yB - yT) * (0.1 + l * 0.17 - 0.012);
-      s += `<path d="M${pt(xn, y - 9, 1)} L${pt(xn, y - 9, K(J))} L${pt(xn, y + 9, K(J))} L${pt(xn, y + 9, 1)}Z" fill="${l === LEVELS ? '#1c1612' : '#3a2a1a'}"/>`;
-      // shelf-edge price strip
-      if (l && l < LEVELS) s += `<path d="M${pt(xn, y + 2, 1)} L${pt(xn, y + 2, K(J))}" stroke="#ffd84a" stroke-opacity=".5" stroke-width="1.2" stroke-dasharray="14 9"/>`;
-    }
-  }
-  // the far end: fog, and something looking back
-  const ex = 640, ey = V[1] + 6;
-  s += `<ellipse cx="${ex}" cy="${ey}" rx="150" ry="110" fill="url(#ta-fog)"/>`;
-  for (const [dx, dy, r, c] of [[-26, -4, 3.2, '#ff5a3a'], [-12, -4, 3.2, '#ff5a3a'], [20, 10, 2.4, '#ffe27a'], [30, 10, 2.4, '#ffe27a'], [-2, 22, 1.8, '#7aff8a'], [5, 22, 1.8, '#7aff8a']]) s += `<circle cx="${ex + dx}" cy="${ey + dy}" r="${r}" fill="${c}" filter="url(#ta-glow)"/>`;
-  return `<svg class="title-bg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs>
-    <linearGradient id="ta-floor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0a090e"/><stop offset=".5" stop-color="#1c2226"/><stop offset="1" stop-color="#39424a"/></linearGradient>
-    <radialGradient id="ta-fog"><stop offset="0" stop-color="#050408"/><stop offset=".55" stop-color="#07060a" stop-opacity=".92"/><stop offset="1" stop-color="#07060a" stop-opacity="0"/></radialGradient>
-    <filter id="ta-glow" x="-50%" y="-200%" width="200%" height="500%"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-  </defs>${s}</svg>`;
 }
