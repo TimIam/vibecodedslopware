@@ -3049,6 +3049,19 @@ window.SLOPWARE = {
      "note": "OBS-style camera overlay"
     }
    ]
+  },
+  "aisle-of-the-damned": {
+   "visits": 0,
+   "prompts": null,
+   "tokens": null,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-20T15:37:38-07:00",
+     "note": "Launch Aisle of the Damned with multiplayer shops and faster travel"
+    }
+   ]
   }
  }
 };
