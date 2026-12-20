@@ -53,6 +53,7 @@ const browser = await chromium.launch({ channel: 'chrome', headless: !opt('heade
 try {
   const viewport = opt('hd', false) ? { width: 1920, height: 1080 } : { width: 1280, height: 800 };
   const context = await browser.newContext({ viewport });
+  await context.addInitScript(() => Object.defineProperty(navigator, 'doNotTrack', { value: '1' }));
   const page = await context.newPage();
   page.on('pageerror', e => errors.push('pageerror: ' + String(e.stack || e.message || e).slice(0, 600)));
   page.on('console', m => { const s = m.text(); if (m.type() === 'error' && !/GPU stall|swiftshader|WebGL|404/i.test(s)) errors.push('console: ' + s.slice(0, 400)); });

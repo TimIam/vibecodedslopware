@@ -12,7 +12,7 @@
 // Automated runs (navigator.webdriver without ?fullflow) and ?nomenu skip straight to character creation, which
 // is where the smoke test, the playthrough bot and the art tools expect to land.
 import * as W from './world.js';
-import { classCrest, raceCrest, menuIcon, glyph } from './ui-icons.js';
+import { classCrest, raceCrest, menuIcon, glyph, glyphBare } from './ui-icons.js';
 import { num, gold } from './ui-format.js';
 import { emit, automated, flag } from './ui-events.js';
 
@@ -134,7 +134,8 @@ function paintTitle() {
   const box = root?.querySelector('.fe-title .fe-menu'); if (!box) return;
   const l = last(), c = l.name && saves()[l.name];
   box.innerHTML = `${c ? `<button class="primary fe-big" data-fe="continue">Continue<small>${esc(c.name)} &middot; ${esc(describe(c))} &middot; ${c.ruleset === 'pvp' ? 'PvP' : 'PvE'}</small></button><button data-fe="play">Characters and servers</button>` : '<button class="primary fe-big" data-fe="play">Play</button>'}
-    <button data-fe="settings">Settings</button><button data-fe="handbook">Handbook</button>`;
+    <button data-fe="settings"><i aria-hidden="true">${glyphBare('gear', 'gold')}</i>Settings</button>
+    <button data-fe="handbook"><i aria-hidden="true">${glyphBare('scroll')}</i>Handbook</button>`;
 }
 // the "server" step of the creation form, when the server was already chosen on the way in
 function paintChosen() {
@@ -241,9 +242,15 @@ export function init(c) {
   for (const e of root.querySelectorAll('.card-opt')) { e.setAttribute('role', 'button'); e.tabIndex = 0; }
   if (!flow) { root.dataset.screen = 'create'; screen = 'create'; return; }
   root.classList.add('flow');
-  const logo = root.querySelector('.title-card .logo')?.innerHTML || '';
   const fe = document.createElement('div'); fe.id = 'fe';
-  fe.innerHTML = `<section class="fe-screen fe-title"><header class="logo big">${logo}</header><div class="fe-menu"></div><footer class="fe-foot">Five races &middot; ten classes &middot; player shops &middot; guest saves on this device</footer></section>
+  fe.innerHTML = `<section class="fe-screen fe-title">
+      <h1 class="shop-mark" aria-label="Aisle of the Damned">
+        <span>Aisle</span> <em>of the</em> <span>Damned</span>
+      </h1>
+      <p class="shop-motto">Dungeon crawler by night. Shopkeeper by day.</p>
+      <div class="fe-menu"></div>
+      <footer class="fe-foot">Guest saves are tied to this browser</footer>
+    </section>
     <section class="fe-screen fe-servers"><h2 class="fe-h">Choose a server<small>You join the first server of its kind with room. When every one is full, a new one opens.</small></h2><div class="srv-grid"></div>
       <div class="fe-actions"><button data-fe="back">Back</button><span class="fe-live"></span><button class="primary" data-fe="pick">Continue</button></div></section>
     <section class="fe-screen fe-chars"></section>`;

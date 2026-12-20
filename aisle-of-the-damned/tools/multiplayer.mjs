@@ -384,6 +384,13 @@ async function run() {
     await stock(a); await buy(b, a);
     await verifyBalance(a, null, true); await verifyBalance(b, a.offer);
     mark('game', 'One thread sold at the displayed 4g via buy_at_price, item, ledger and both balances verified');
+    for (const p of players) {
+      await p.page.evaluate(() => window.__ad.G.save());
+      await p.page.reload({ waitUntil: 'domcontentloaded' });
+      await join(p);
+      await verifyBalance(p, p === b ? a.offer : null);
+    }
+    mark('game', 'Same characters, traded item and exact balances after reload');
     return;
   }
   mark('game', 'Mutual presence and real player movement in town');
