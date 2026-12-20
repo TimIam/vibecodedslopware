@@ -1,6 +1,6 @@
 # Aisle of the Damned: handoff (2026-12-20)
 
-For the next agent (Codex / Astra 6.3). Read this first, then `DESIGN.md` and `SHARED-IDS.md`.
+**Round 3 release.** See [Round 3 results](ROUND-3.md) for tests, performance measurements and limitations. For design context see DESIGN.md and SHARED-IDS.md.
 
 ## What the game is
 
@@ -10,9 +10,7 @@ The first boss, Grubb, Warden of Two Rocks, is borrowed from the owner's other g
 
 ## Where things are
 
-Everything lives in this worktree. It is all **uncommitted**, on branch `claude/competent-boyd-ea3fd3`:
-- the folder `aisle-of-the-damned/`;
-- the two migrations `supabase/migrations/20261218120000_aotd_mmo.sql` and `20261220120000_aotd_mmo_fixes.sql`.
+The client lives in aisle-of-the-damned/ and the five game migrations are in supabase/migrations/ at the repo root.
 
 The game is three.js ES modules with no build step. three comes from the repo's `/the-endgame-is-3d/vendor/three`, so serve the **repo root** with any static server and open `/aisle-of-the-damned/`.
 
@@ -94,18 +92,18 @@ All models come from Blender scripts in `tools/art/`. They export GLBs to `asset
 
 Rebuild everything in the right order with `node tools/art/build_all.mjs`. `tools/build_blockouts.py` now keeps finished GLBs. Blender 5.1.2 runs headless at `C:\Program Files\Blender Foundation\Blender 5.1\blender.exe`.
 
-## Checks (all green as of 2026-12-20)
+## Checks
 
 Run from `aisle-of-the-damned/`. Set `NODE_PATH=C:\Projects\vibecodedslopware\node_modules` for playwright-core; the worktree has no `node_modules` of its own.
 
 | Command | Result now |
 |---|---|
-| `node tools/logic.test.mjs` | 41/41 |
+| `node --test tools/*.test.mjs` | Includes game logic, movement, all 50 starting combinations and projectile timing |
 | `node tools/items-check.mjs`, `world-check.mjs`, `story-check.mjs` | pass |
 | `node tools/duel-sim.mjs --quiet` | all class and CC rules pass (tanks can't beat healers) |
 | `node tools/backend-check.mjs` | 951/951. Set `AOTD_PGLITE=<path to @electric-sql/pglite>` to really execute the SQL; without it the SQL runs dry. |
 | `node tools/smoke.mjs` | 0 errors; writes `docs/shots/` |
-| `node tools/playthrough.mjs` | bot plays level 1→25 through the whole story offline, no assists. Flags: `--legendary`, `--full-group`, `--race`, `--cls`, ... |
+| `node tools/playthrough.mjs --legendary --world-bosses --no-assist` | Level 25, 13 questlines and all six world bosses offline |
 
 Other tools:
 - `tools/leak-check.mjs`: GPU memory flat across zone hops.
@@ -129,7 +127,9 @@ Round 2 (finished):
 
 Screenshots are in `docs/art/r2-*.png`.
 
-### Round 3: stopped halfway (model usage limit). Each part is in the files and partly wired; finish and verify each.
+### Round 3 original brief (historical)
+
+The notes below describe the starting point. The [completion report](ROUND-3.md) supersedes the original task list and test status.
 
 1. **Audio** (`js/audio*.js`, `tools/audio-preview.html`, `tools/audio-render.mjs`, `tools/audio-check.mjs`).
    - Done: adaptive music per region, ambience, SFX, a mixer on the settings sliders. It is imported in `main.js`.
@@ -160,41 +160,24 @@ Screenshots are in `docs/art/r2-*.png`.
    GLBs may need a rebuild: `node tools/art/build_all.mjs`.
 6. **QA and performance** (`tools/qa-play.mjs`, `js/nav.js`). A real keyboard and mouse playtest with perf tables at high and low tier and with CPU throttle. It stopped while wiring click-to-move pathing (`nav.js`) into `game.js`. Run `qa-play.mjs`, fix what it finds, and measure load time and asset size (character GLBs alone are about 18 MB).
 
-Because several agents stopped mid-edit, start by running every check above plus the round-3 tools, then read `git diff`-sized areas file by file rather than trusting any half-written feature.
-
-### Known weaknesses (from the agents' own reports)
+### Remaining observations
 
 - **Ground:** the walkable ground is flat (entities are simulated at y = 0; `hero.y` is actually z). Relief is painted only.
 - **See-through:** it only follows the hero.
-- **Possible snags:** dungeon door jambs are now solid but untested by walking.
-- **Assets:** GLBs total roughly 40+ MB, uncompressed and not preloaded.
+- **Doors:** click movement through the Root Cellar passed. Other layouts can still differ.
+- **Assets:** all 211 GLBs total 56.67 MiB. The client prioritizes the selected hero and loads other variants as needed.
 - **Map:** terrain is decorative and doesn't match in-zone layout.
 - **Shop:** fridge stock is hard to read; `fix_endcap` can't be placed; no instancing for stock.
 - **Feel:** hitstop and shake were tuned by simulation, not by a person playing.
-- **Not checked on a real GPU or in motion:** much of the art was reviewed only under headless software GL.
+- **Coverage:** all 30 zones were reviewed at default zoom. See the report for the graphics tiers and browser timings.
 
 ## Backend / Supabase
 
 The game DB is the old, idle **forageAI** project, ref `rnvbhpuuefctidhzckzd`. The owner approved its use for the game. **Never touch `forageAIv2`**: it is busy production for other products.
 
-Applied so far:
-- Parts 1–7 of the original migration: tables, seed data, rule functions.
-- Verified identical to a local Postgres build by table hashes.
+The original schema is complete, including parts 8–10, the fixes and all three follow-up migrations. Keep the original migration unchanged. The project was updated by SQL query without recording Supabase migration history. Do not replay these scripts against it. See [backend operations](BACKEND.md#release-configuration).
 
-Pending, which the owner runs by hand in the Supabase SQL editor (the MCP's approval prompt for destructive SQL never reached him):
-1. `aisle-of-the-damned/docs/aotd-remaining-parts-8-10.sql`: the rest of the original migration (RPCs, shop, PvP corpses, crafting, quests, grants, RLS, realtime policies).
-2. Then `supabase/migrations/20261220120000_aotd_mmo_fixes.sql`. It is idempotent.
-
-Never edit `20261218120000_aotd_mmo.sql`: backend-check pins its hash, and its first half is live. Put server changes in the fixes migration or a newer one.
-
-After those run, finish setup:
-- revoke EXECUTE on the leftover `public.handle_new_user()` (callable by anon);
-- add `aotd` to the exposed API schemas;
-- enable anonymous sign-ins on that project only;
-- point the client at it (`window.AOTD_SUPABASE` / meta tags: project URL and publishable key; see `BACKEND.md`);
-- run an online smoke test with two browsers: join, see each other, buy from each other's shop, PvP corpse loot.
-
-The client's "server wins" online sync has never run against a live backend.
+Two guest accounts joined in separate browsers, saw one another move, traded in both directions and retained the correct balances after reloading. Corpse looting was verified directly against the database API. Duels use practice opponents and dungeon parties use AI.
 
 ## Owner preferences
 

@@ -647,6 +647,102 @@ test('game: a legendary chain is accepted, commissioned and paid out; Overtime a
   assert.ok(G.hasLegendary('leg_register_first_sale'));
   assert.ok(G.questLog().items.includes('The Register of First Sale'));
 });
+test('combat: The Final Cut triggers Markdown on the fifth direct hit and stops when unequipped', async () => {
+  const { LEGENDARIES } = await import('../js/story.js');
+  const blade = I.makeLegendary(rng(8), { id: 'leg_final_cut', ...LEGENDARIES.leg_final_cut }, { cls: 'butcher' });
+  const w = F.newWorld(8);
+  const hero = F.makeHero(w, 'butcher', { level: 25, equip: { main_hand: blade } });
+  const target = F.makeMonster(w, W.MONSTER.weevil_rat, { x: 1, level: 25, hp: 1e6 });
+  const hit = direct => C.dealDamage(w, hero, target, 10, { direct });
+  const mark = () => target.auras.find(a => a.key === 'markdown');
+  hit(false);
+  for (let i = 0; i < 4; i++) hit(true);
+  assert.equal(mark(), undefined);
+  hit(true);
+  assert.equal(mark().mods.armorMult, 0.85);
+  F.refreshHero(hero, 25, {});
+  target.auras = [];
+  for (let i = 0; i < 5; i++) hit(true);
+  assert.equal(mark(), undefined);
+});
+
+test('shop: a visitor buys a single tonic and the Register sells while the owner is away', () => {
+  const shop = Shop.newShop(3);
+  const shelf = Shop.placeFixture(shop, 'fix_shelf', 2, 2).fixture;
+  Shop.placeFixture(shop, 'fix_checkout', 7, 6);
+  const tonic = { type: 'consumable', id: 'healing_tonic', name: 'Restock Tonic', potency: 10, qty: 3 };
+  assert.ok(Shop.stockSlot(shop, shelf.id, 0, tonic, 2).ok);
+  const result = Shop.buyListing(shop, Shop.listings(shop)[0].listingId, 2);
+  assert.equal(result.item.qty, 1);
+  assert.equal(shelf.slots[0].item.qty, 2);
+  Shop.stockSlot(shop, shelf.id, 1, D.makeGood('bone_meal', 4), 1);
+  Shop.setOpen(shop, true);
+  for (let i = 0; i < 2400; i++) Shop.stepShop(shop, 0.1, { selfCheckout: true });
+  assert.ok(shop.sales.some(sale => sale.register && sale.wage === 0));
+});
+
+test('game: a save retains debt, returns and remaining potion cooldowns', async () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const storage = new Map();
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: k => storage.get(k), setItem: (k, v) => storage.set(k, v) } });
+  try {
+    const player = { name: 'Clerk', race: 'brassborn', cls: 'butcher', ruleset: 'pve' };
+    const G = createGame({ seed: 42 });
+    await G.start(player);
+    G.itemCd.potion = G.time + 12;
+    G.shop.earned = -31;
+    G.shop.returnable.push({ item: D.makeGood('bone_meal'), price: 9 });
+    await G.save();
+    const resumed = createGame({ seed: 42 });
+    await resumed.start(player);
+    assert.equal(resumed.quickSlots()[0].left, 12);
+    assert.equal(resumed.shop.earned, -31);
+    assert.equal(resumed.shop.returnable[0].price, 9);
+  } finally {
+    if (original) Object.defineProperty(globalThis, 'localStorage', original);
+    else delete globalThis.localStorage;
+  }
+});
+
+test('game: a tonic spends one dose only on success and cooldown survives travel', async () => {
+  const G = createGame({ seed: 43 });
+  await G.start({ name: 'Tonic', race: 'hearthfolk', cls: 'butcher', ruleset: 'pve' });
+  G.give({ type: 'consumable', id: 'healing_tonic', name: 'Restock Tonic', potency: 10, qty: 2 });
+  G.hero.hp = G.hero.maxHp;
+  assert.equal(G.useQuick(0).reason, 'full health');
+  assert.equal(G.quickSlots()[0].count, 2);
+  G.hero.hp -= 20;
+  assert.equal(G.useQuick(0).healed, 10);
+  assert.equal(G.quickSlots()[0].count, 1);
+  G.enter('town');
+  G.hero.hp -= 20;
+  assert.equal(G.useQuick(0).reason, 'cooldown');
+  assert.equal(G.quickSlots()[0].count, 1);
+  for (let i = 0; i < 46 * 30; i++) G.step(1 / 30);
+  G.hero.hp = G.hero.maxHp - 20;
+  assert.equal(G.useQuick(0).healed, 10);
+  assert.equal(G.quickSlots()[0].count, 0);
+});
+
+test('bag: the seventh lock protects goods and materials but drops a swapped-in potion', () => {
+  const b = Bag.upgradeToHoldingOn(Bag.newBag());
+  assert.equal(b.slots.length, 27);
+  for (let i = 0; i < 6; i++) assert.ok(Bag.toggleProtect(b, i).ok);
+  b.slots[26] = D.makeGood('bone_meal', 2);
+  assert.ok(Bag.toggleProtect(b, 26).goods);
+  assert.equal(Bag.isProtected(b, 26), true);
+  assert.deepEqual(Bag.splitOnDeath(b).kept.slots[26], b.slots[26]);
+  b.slots[26] = { type: 'mat', id: 'bone_dust', qty: 2 };
+  assert.deepEqual(Bag.splitOnDeath(b).insured, b.slots[26]);
+  b.slots[26] = { type: 'consumable', id: 'healing_tonic', qty: 2 };
+  assert.equal(Bag.isProtected(b, 26), false);
+  const death = Bag.splitOnDeath(b);
+  assert.deepEqual(death.dropped, [b.slots[26]]);
+  assert.equal(death.kept.slots[26], null);
+  assert.equal(death.kept.goodsSlot, 26);
+  assert.equal(Bag.isProtected(death.kept, 26), true);
+});
+
 test('game: a full bag keeps a story reward owed instead of losing it', async () => {
   const G = createGame({ seed: 4 });
   await G.start({ name: 'Owed', race: 'hearthfolk', cls: 'mender', ruleset: 'pve' });

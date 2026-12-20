@@ -2,11 +2,11 @@
 // else its own localStorage world with bot neighbours) when it loads; if net.js is missing or throws, the
 // game still runs on local fakes. The game only ever talks to this module.
 //
-// What goes through net.js today: joining a server (seat, population, PvE/PvP rollover), creating the
-// character record, the neighbours' houses and shops, buying from them, and the per-server position channel.
-// Still local in the client (see the report): your own bag/gold/shop state, dungeon loot, NPC customers.
+// Online, load_character owns the inventory, gold, shelves and sales ledger. Movement and
+// shop notifications use the shared channel. Combat, encounters and NPC customers run locally.
 import * as Shop from './shop.js';
-import { NEIGHBOR_NAMES, GOODS, makeGood, FIXTURES } from './data.js';
+import { NEIGHBOR_NAMES, GOODS, makeGood, FIXTURES, RACES } from './data.js';
+import { CLASSES } from './classes.js';
 import { hashStr } from './rng.js';
 
 export const SERVER_CAP = 128;
@@ -43,21 +43,47 @@ export function netMode() { return net ? net.mode : 'none'; }
 export function currentServer() { return server; }
 
 export async function joinServer({ ruleset, name, cls, race }) {
-  const r = await tryNet('joinServer', ruleset);
+  channel?.close();
+  channel = me = charId = netHouse = null;
+  beatAt = 0;
+  clearInterval(positionTimer);
+  lastPosition = null;
+  remote.clear(); roster.clear(); neighbors.clear();
+  const online = net?.mode === 'online';
+  const r = online ? await net.joinServer(ruleset) : await tryNet('joinServer', ruleset);
   if (r?.server) {
     mode = net.mode === 'online' ? 'online' : 'netoffline';
     const s = r.server;
     server = { id: s.id, name: s.name, ruleset: s.ruleset || ruleset, pop: s.population ?? 1, cap: s.capacity ?? SERVER_CAP, online: net.mode === 'online', backend: net.mode };
     const mine = (r.characters || []).find(c => c.name?.toLowerCase() === String(name).toLowerCase());
-    if (mine) charId = mine.id;
-    else { const made = await tryNet('createCharacter', s.id, name, race, cls); charId = made?.character?.id ?? null; }
-    me = { c: charId || 'guest-' + hashStr(name), n: name, cls, race, lvl: 1 };
+    if (online && mine && (mine.class !== cls || mine.race !== race)) throw new Error('That character already exists with a different race or class.');
+    const made = mine ? null : online ? await net.createCharacter(s.id, name, race, cls) : await tryNet('createCharacter', s.id, name, race, cls);
+    const character = mine || made?.character;
+    charId = character?.id ?? null;
+    if (online) {
+      if (!charId) throw new Error('The server did not return a character.');
+      // join_server reserves the user's seat. heartbeat selects the specific returning character.
+      await net.heartbeat(charId, character.pos || [0, 0, 0], null);
+      beatAt = Date.now();
+    }
+    me = { c: charId || 'guest-' + hashStr(name), n: name, cls, race, lvl: character?.level || 1 };
     try {
       channel = net.openServerChannel(s.id, me);
-      channel.on('pos', m => { if (m.c !== me.c) { const was = remote.get(m.c); remote.set(m.c, { ...was, ...m, look: m.l !== undefined ? (was && was.l === m.l ? was.look : decodeLook(m.l)) : was?.look, seen: Date.now() }); } });
+      channel.on('pos', m => {
+        if (!m || m.c === me.c || typeof m.c !== 'string' || !/^[\w-]{1,64}$/.test(m.c) || !Number.isFinite(m.x) || !Number.isFinite(m.z)) return;
+        const was = remote.get(m.c);
+        remote.set(m.c, { ...was, ...m, look: m.l !== undefined ? (was && was.l === m.l ? was.look : decodeLook(m.l)) : was?.look, seen: Date.now() });
+      });
+      channel.on('shop', m => { if (m?.c !== me.c && Number.isSafeInteger(m?.house)) for (const cb of shopListeners) cb(m.house); });
       channel.on('presence', st => { for (const [k, v] of Object.entries(st || {})) { const p = Array.isArray(v) ? v[0] : v; if (p && k !== me.c) roster.set(k, p); } });   // who is here: name, class, race (old clients never put them in pos)
       channel.on('chat', m => { if (m.c !== me.c) for (const cb of chatListeners) { try { cb({ from: m.n, text: m.m, chan: m.ch || 'say', zone: m.a ?? null }); } catch { } } });
     } catch (e) { channel = null; }
+    if (online) {
+      // Browser tabs may stop rendering while another window is focused.
+      positionTimer = setInterval(() => {
+        if (lastPosition && Date.now() - sentAt >= 1500) sendPosition(lastPosition);
+      }, 2000);
+    }
     return server;
   }
   mode = 'offline';
@@ -75,7 +101,7 @@ export async function loadCharacter(name) {
 }
 export async function saveCharacter(ch) {
   try { const all = JSON.parse(localStorage.getItem(SAVE_KEY) || '{}'); all[ch.name] = ch; localStorage.setItem(SAVE_KEY, JSON.stringify(all)); } catch { }
-  if (charId && ch.pos) tryNet('heartbeat', charId, [ch.pos.x, 0, ch.pos.z], ch.zone || null);
+  if (charId && ch.pos) await tryNet('heartbeat', charId, [ch.pos.x, 0, ch.pos.z], ch.zone || null);
 }
 
 // --- net.js shapes -> the client's ----------------------------------------------------------------
@@ -96,13 +122,23 @@ export function itemFromNet(i) {
   if (i.looted_by) it.lootedBy = i.looted_by === charId && me?.n ? me.n : i.looted_by;
   return Object.assign(it, { uid: 'n' + i.id, netId: i.id });
 }
+const SERVER_SLOTS = { shelf: 6, fridge: 4, endcap: 3, bin: 2, produce_stand: 4, armor_rack: 4, weapon_rack: 4, display_case: 3, checkout: 0 };
 function shopFromHouse(h) {
   const s = Shop.newShop(hashStr(String(h.id)), h.owner || h.name);
+  s.netId = h.id;
   const byFix = new Map();
   for (const f of h.fixtures || []) {
     const type = FIX_ALIAS[f.kind] || 'fix_shelf';
     const r = Shop.placeFixture(s, type, Math.min(f.x, s.w - 2), Math.min(f.y, s.d - 3), (f.rot || 0) / 90 % 2);
-    if (r.ok) byFix.set(f.id, r.fixture);
+    if (r.ok) {
+      if (isOnline()) {
+        r.fixture.id = f.id;
+        r.fixture.netId = f.id;
+        r.fixture.slots = r.fixture.slots.slice(0, SERVER_SLOTS[f.kind] ?? r.fixture.slots.length);
+        s.nextFix = Math.max(s.nextFix, f.id + 1);
+      }
+      byFix.set(f.id, r.fixture);
+    }
   }
   for (const l of h.listings || []) {
     const fx = byFix.get(l.fixture_id) || s.fixtures.find(f => FIXTURES[f.type].slots && f.slots.some(x => !x.item));
@@ -110,7 +146,8 @@ function shopFromHouse(h) {
     if (!fx || !it) continue;
     const slot = fx.slots[l.shelf_slot] && !fx.slots[l.shelf_slot].item ? l.shelf_slot : fx.slots.findIndex(x => !x.item);
     if (slot < 0) continue;
-    fx.slots[slot] = { item: it, price: l.price, netListing: l.id, listedDays: l.listed_days ?? 0 };   // how long it has stood on the shelf
+    it.netListing = l.id;
+    fx.slots[slot] = { item: it, price: l.price, netListing: l.id, listedDays: l.listed_days ?? 0 };
   }
   s.ownerLevel = h.owner_level ?? null;
   return s;
@@ -123,23 +160,35 @@ function localListingId(shop, netListing) {
 // Neighbours' houses and shops on this server.
 export async function listNeighbors() {
   const houses = server && await tryNet('listHouses', server.id);
+  if (isOnline() && Array.isArray(houses)) {
+    // Four shop doors in town. Place stocked stores first, preferring owners currently here.
+    const rank = h => (h.listings ? 2 : 0) + (h.online ? 1 : 0);
+    houses.sort((a, b) => rank(b) - rank(a) || b.id - a.id);
+  }
   if (Array.isArray(houses) && houses.length) {
     const out = [];
     for (const h of houses) {
       if (out.length >= 4) break;
+      if (isOnline() && h.id === netHouse?.id) continue;
       const full = await tryNet('listShop', h.id);
       if (!full || full.owner_id === charId) continue;
       const n = { ownerId: h.id, name: h.owner || h.name || 'Neighbour', shop: shopFromHouse(full), remote: true, online: h.online, ownerLevel: full.owner_level ?? h.owner_level ?? null };
       neighbors.set(n.ownerId, n);
       out.push({ ...n, listings: Shop.listings(n.shop) });
     }
-    if (out.length) return out;
+    if (out.length || isOnline()) return out;
   }
+  if (isOnline()) return [];
   if (!neighbors.size) NEIGHBOR_NAMES.forEach((n, i) => neighbors.set('npc' + i, { ownerId: 'npc' + i, name: n, shop: Shop.makeNeighborShop(n, hashStr(n) + i, { level: [14, 6, 22, 9][i % 4] }), remote: false }));   // the street's shopkeepers: one of them is new at it
   else for (const n of neighbors.values()) if (!n.remote) Shop.restockNeighbor(n.shop);   // the street restocks between visits
   return [...neighbors.values()].map(n => ({ ownerId: n.ownerId, name: n.name, listings: Shop.listings(n.shop), shop: n.shop, remote: n.remote, ownerLevel: n.ownerLevel ?? n.shop.ownerLevel ?? null }));
 }
 export function neighborShop(ownerId) { return neighbors.get(ownerId)?.shop || null; }
+const shopListeners = new Set();
+export function onShopChange(cb) { shopListeners.add(cb); return () => shopListeners.delete(cb); }
+export function announceShop(house = netHouse?.id) {
+  if (isOnline() && channel && house) channel.send('shop', { house });
+}
 // Against net.js's offline world the client is the truth, and that world's copy of the character drifts: its
 // purse only hears of loot claims, and its bag keeps rows the client sold, shelved or broke up without a server
 // id. Before the offline world is asked to move gold and an item (a purchase), give it the client's purse and
@@ -156,16 +205,19 @@ export function trustClient({ gold, netIds = [] } = {}) {
 
 // Buy one listing. Through net.js when the shop came from it (the database moves gold and the item),
 // then the local copy of the shelf is updated to match.
-export async function buyFromShop(ownerId, listingId, price) {
+export async function buyFromShop(ownerId, listingId, price, expectedListing) {
   const n = neighbors.get(ownerId);
   if (!n) return { ok: false, reason: 'shop closed' };
   const [fid, si] = String(listingId).split(':').map(Number);
   const slot = n.shop.fixtures.find(f => f.id === fid)?.slots[si];
+  if (isOnline() && (!n.remote || !slot?.item || !slot.netListing || slot.netListing !== expectedListing || slot.price !== price)) return { ok: false, reason: 'This listing has changed. Refresh the shop.' };
   if (n.remote && slot?.netListing != null && charId) {
     try {
-      const r = await net.buyFromShop(charId, slot.netListing);
+      // Check the displayed price under the same database lock as the transfer.
+      const r = isOnline() ? await net.buyAtPrice(charId, slot.netListing, price) : await net.buyFromShop(charId, slot.netListing);
       slot.item = null;
-      return { ok: true, item: itemFromNet(r.item), price: r.paid ?? price, remote: true };
+      announceShop(ownerId);
+      return { ok: true, item: itemFromNet(r.item), price: r.paid ?? price, remote: true, gold: r.gold, slot: r.item?.slot };
     } catch (e) { return { ok: false, reason: e?.message || 'could not buy' }; }
   }
   return Shop.buyListing(n.shop, listingId, price);
@@ -253,7 +305,8 @@ export async function syncCharacter() {
   }
   return { ...r, sync: { authoritative: mode === 'online', bag, equip, rows, gold: c.gold, protected: c.protected_slots || null,
     bagSlots: bag.length, goodsSlot: c.goods_slot ?? null, unlocks: d.unlocks || [], cooldowns: d.cooldowns || {},
-    professions: d.professions || [], level: c.level, xp: c.xp } };
+    professions: d.professions || [], level: c.level, xp: c.xp, zone: c.zone, pos: c.pos,
+    shop: mode === 'online' && d.house ? shopFromHouse(d.house) : null, sales: d.house?.sales || [] } };
 }
 // Pure: line the local bag up with the server's rows. Matches by netId first, then by the same item without a
 // netId (gear: name, base and level; stacks: same id), gives it the netId and swaps it into the server's slot.
@@ -294,6 +347,7 @@ export async function loadServerHouse() {
 export function serverFixtureFor(shop, fixtureId) {
   if (!netHouse?.fixtures) return null;
   const f = shop.fixtures.find(x => x.id === fixtureId); if (!f) return null;
+  if (isOnline()) return f.netId ?? null;
   const same = shop.fixtures.filter(x => x.type === f.type), k = same.indexOf(f);
   return netHouse.fixtures.filter(x => x.kind === NET_FIX[f.type])[k]?.id ?? null;
 }
@@ -307,6 +361,10 @@ export async function listItem(shop, fixtureId, slot, item, price) {
 }
 // NPC sales: report which server listings sold (the server caps the rate and the price).
 export const settleShop = listingIds => listingIds.length ? rpc('settleShop', listingIds) : note('settleShop', { ok: false, skipped: 'no server listings sold' });
+export const unlistItem = listing => rpc('unlistItem', listing);
+export const reprice = (listing, price) => rpc('reprice', listing, price);
+export const placeFixture = (type, x, z, rot) => rpc('placeFixture', NET_FIX[type], x, z, rot * 90);
+export const removeFixture = id => rpc('removeFixture', id);
 
 // Per-server position channel. When net.js is up, other players come from it; offline, a few wanderers.
 // Chat rides the same per-server channel (js/ui-chat.js). Returns false when there is no channel (offline: local echo only).
@@ -318,9 +376,15 @@ export function onChat(cb) { chatListeners.add(cb); return () => chatListeners.d
 // The seat on the server goes stale after net.js RULES.staleSecs (120 s) without a heartbeat, and a stale seat is
 // refused everything ("join the server first": loot claims, purchases). saveCharacter only beats on a zone change,
 // so two minutes in one zone used to drop the seat: beat from here too (game.js calls this once a second).
-let beatAt = 0;
+let beatAt = 0, sentAt = 0, positionTimer, lastPosition = null;
 export function sendPosition(p) {
-  if (charId && Date.now() - beatAt > 30000) { beatAt = Date.now(); tryNet('heartbeat', charId, [p.x, 0, p.z], /^[a-z_]+$/.test(p.zone || '') && !['shop', 'visit', 'dungeon', 'duel'].includes(p.zone) ? p.zone : null); }
+  lastPosition = p;
+  sentAt = Date.now();
+  if (charId && sentAt - beatAt > 30000) {
+    beatAt = sentAt;
+    const shared = /^[a-z_]+$/.test(p.zone || '') && !['shop', 'visit', 'dungeon', 'duel'].includes(p.zone);
+    tryNet('heartbeat', charId, shared ? [p.x, 0, p.z] : [null, null, null], shared ? p.zone : null);
+  }
   if (channel && me) { try { channel.sendPos({ x: p.x, y: 0, z: p.z, f: p.face, a: p.zone, n: me.n, cls: me.cls, race: me.race, l: encodeLook(lookSource ? lookSource() : null) || undefined }); } catch { } } }
 // ---- looks on the wire. A look is what chars.js needs of an equip map: { slot: { base, rarity } }.
 // Seven armour slots, one character each for the rarity ('-' = empty), then four weapon slots, two characters each:
@@ -342,7 +406,9 @@ export function decodeLook(s) {
   const look = {};
   LOOK_ARMOR.forEach((k, i) => { const r = LOOK_RARITY[s[i]]; if (r) look[k] = { base: 'armor', rarity: r }; });
   LOOK_WEAPON.forEach((k, i) => { const j = LOOK_ARMOR.length + i * 2, r = LOOK_RARITY[s[j]], t = LOOK_TYPE[s[j + 1]]; if (r && t) look[k] = { base: t, rarity: r }; });
-  return look;
+  // Reject unknown armour codes and half-present weapon pairs. An intentionally
+  // empty outfit is still a valid look and different from an old client.
+  return encodeLook(look) === s ? look : null;
 }
 let lookSource = null;
 export function setLookSource(fn) { lookSource = typeof fn === 'function' ? fn : null; }   // main.js: () => the hero's equip map
@@ -350,10 +416,19 @@ const roster = new Map();      // character id -> presence meta ({ n, cls, race,
 export function onPositions(cb) { posListeners.add(cb); return () => posListeners.delete(cb); }
 const FAKE = [{ id: 'f1', name: 'Pellwyn', cls: 'mender', race: 'glimmerfae', l: 'uuruucuumur----' }, { id: 'f2', name: 'Brakk', cls: 'butcher', race: 'tuskling', l: 'rrerurrrg------' },
   { id: 'f3', name: 'Ozzle', cls: 'hexer', race: 'mosskin', l: '-cucc-cut------' }].map(f => ({ ...f, look: decodeLook(f.l) }));   // race: which hero model, look: what they wear (chars.js)
-export function tickFake(dt) {
+export function tickFake(dt, zone = 'town') {
   fakeTimer += dt;
   const now = Date.now();
-  const real = [...remote.values()].filter(m => now - m.seen < 10000 && (m.a == null || m.a === 'town')).map(m => { const who = roster.get(m.c); return { id: m.c, name: m.n || who?.n || 'Player', cls: m.cls || who?.cls || 'bouncer', race: m.race || who?.race, look: m.look || null, x: m.x, z: m.z, face: m.f || 0, zone: 'town', real: true }; });
+  const real = [];
+  for (const [id, m] of remote) {
+    if (now - m.seen >= 10000) { remote.delete(id); continue; }
+    if (!zone || (m.a ?? 'town') !== zone) continue;
+    const who = roster.get(id);
+    const cls = m.cls || who?.cls, race = m.race || who?.race;
+    if (!Object.hasOwn(CLASSES, cls)) continue;
+    real.push({ id, name: String(m.n || who?.n || 'Player').slice(0, 16), cls, race: Object.hasOwn(RACES, race) ? race : undefined,
+      look: m.look || null, x: m.x, z: m.z, face: Number.isFinite(m.f) ? m.f : 0, zone, real: true });
+  }
   const fakes = real.length ? [] : FAKE.map((f, i) => {
     const a = fakeTimer * 0.15 + i * 2.1;
     return { ...f, x: Math.cos(a) * (9 + i * 3), z: 4 + Math.sin(a * 1.3) * (6 + i), face: a + Math.PI / 2, zone: 'town' };

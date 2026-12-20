@@ -9,7 +9,7 @@
 //
 //   node aisle-of-the-damned/tools/playthrough.mjs [--race hearthfolk] [--cls butcher] [--seed 7] [--full-group]
 //        [--level-assist] [--no-assist] [--over-level 6] [--until main_a2_stocktake] [--legendary] [--budget 1500]
-//        [--verbose] [--headed] [--json out.json]
+//        [--world-bosses] [--verbose] [--headed] [--json out.json]
 //
 //   --full-group    a full group of six (adds a tank and a third damage dealer, as on a busy server)
 //   --level-assist  set the character's level to what the next chapter asks for instead of grinding to it
@@ -21,6 +21,7 @@
 //                   wall shows up as an assist and the run still reaches the stalls behind it
 //   --until <line>  stop after that questline is done
 //   --legendary     after the Spare Key, also play the character's class legendary chain to its reward
+//   --world-bosses  after the story (and optional legendary), hunt every world boss at level 25
 //   --budget <s>    wall-clock seconds for the whole run (default 1500)
 //
 // What the bot does that a player cannot: it moves by teleport inside a zone (its group with it), and it
@@ -40,7 +41,7 @@ const opt = (k, d) => { const i = args.indexOf('--' + k); return i < 0 ? d : (ar
 const cfg = {
   race: opt('race', 'hearthfolk'), cls: opt('cls', 'butcher'), seed: Number(opt('seed', 7)), levelAssist: !!opt('level-assist', false), assist: !opt('no-assist', false),
   until: opt('until', null), legendary: !!opt('legendary', false), budget: Number(opt('budget', 1500)), name: opt('name', 'Botley'),
-  fullGroup: !!opt('full-group', false), overLevel: Number(opt('over-level', 6)),
+  fullGroup: !!opt('full-group', false), overLevel: Number(opt('over-level', 6)), worldBosses: !!opt('world-bosses', false),
 };
 
 async function loadPlaywright() {
@@ -395,8 +396,16 @@ async function installBot(cfg) {
       if (sellable(only) > 0 || stocked() > 0) {
         if (!enterShop()) return false;
         stockShelves(only);
+        if (step.returns && !G.shop.returnsDesk) G.setReturnsDesk(true);
+        if (step.noGuard && Shop.hasGuard(G.shop)) G.fire('guard');
         if (!G.shop.open) G.setOpen(true);
         if (!G.shop.cashier && G.char.gold >= 160) G.hire('pim');
+        if (step.minStaff && Shop.staffCount(G.shop) < step.minStaff) {
+          for (const role of ['barker', 'janitor', 'stocker']) {
+            if (!Shop.staffOf(G.shop, role)) G.hire(role);
+            if (Shop.staffCount(G.shop) >= step.minStaff) break;
+          }
+        }
         const co = Shop.checkouts(G.shop)[0], ac = co && Shop.accessCell(G.shop, co);
         if (ac) { const [x, z] = shopCell(ac[0], ac[1]); hero().x = x; hero().z = z; }
         const n0 = G.shop.sales.length;
@@ -439,6 +448,8 @@ async function installBot(cfg) {
         if (!use(o => o.kind === 'house' && o.ownerId === n.ownerId) || G.mode !== 'visit') continue;
         for (const l of Shop.listings(G.visit.shop)) {
           if (!same()) break;
+          if (step.sellerMaxLevel && (G.visit.shop.ownerLevel ?? n.ownerLevel ?? Infinity) > step.sellerMaxLevel) continue;
+          if (step.listedDays && !(G.visit.shop.fixtures.find(f => f.id === l.fixId)?.slots[l.slot]?.listedDays > step.listedDays)) continue;
           if (!fits(l.item) || (step.overFairPct && !(l.price >= D.fairPriceOf(l.item) * (l.item.type === 'gear' ? 1 : l.item.qty || 1) * step.overFairPct / 100))) continue;
           if (step.distinctSellers && seen.has(n.ownerId)) break;
           if (G.char.gold < l.price) { B.needGold = l.price; continue; }
@@ -454,6 +465,7 @@ async function installBot(cfg) {
       }
       if (B.outOfTime()) return false;
     }
+    if (same() && step.fallbackBoss) return worldBoss({ boss: step.fallbackBoss }, c);
     return !same();
   }
   // A fight with a goal. Two plain tries; if the group loses both, it levels once more and tries again (up to
@@ -520,11 +532,27 @@ async function installBot(cfg) {
       return r === 'died' ? 'wiped' : r;
     }, () => (G.enc?.wins || 0) > 0);
   }
+  const clearedBosses = [];
   function worldBoss(step, c) {
     if (step.boss === 'boss_grubb') return twoRocks();
-    const s0 = c.id + ':' + c.stepNo, same = () => { const x = cur(); return x && x.id + ':' + x.stepNo === s0; };
+    // Only a new on-kill respawn timer counts for a free hunt. A quest kill may still be cooling down.
+    const previous = G.wbDown[step.boss] || 0;
+    const same = () => {
+      if (!c) return (G.wbDown[step.boss] || 0) <= previous;
+      const x = cur();
+      return x && x.id === c.id && x.stepNo === c.stepNo;
+    };
     const zone = W.WORLD_BOSS_ZONES[step.boss];
     return attempt(W.WORLD_BOSS_MONSTERS[step.boss]?.name || step.boss, () => {
+      // A full story grind wears out the party leader's kit. Pay the normal smithing fee before the hunt.
+      if (G.char.wear >= 1 && G.char.gold >= G.repairCost() && go('town')) {
+        const vendor = G.interactables().find(o => o.kind === 'vendor');
+        if (vendor) {
+          standBy(vendor);
+          const repair = G.repair();
+          if (repair.ok) log('note', 'Gear repaired for ' + repair.cost + 'g');
+        }
+      }
       if (here() === zone) regroup(); else if (!go(zone)) return false;
       crew(); regroup();
       for (let k = 0; k < 8 && !G.world.ents.some(e => e.worldBoss === step.boss && e.alive); k++) { const p = Z.arrivalPoint(G.zone, null); moveGroup(p[0], p[1], 1); sim(40, () => fight()); regroup(); }
@@ -545,9 +573,16 @@ async function installBot(cfg) {
   // one step of the story. Returns false when the bot is stuck on it.
   async function advance() {
     if (!(G.others || []).length) sim(0.5);       // the wanderers looking for a group show up on the first frames
+    // XP can arrive on the last tick of a grind. The game opens the new chapter on the next tick.
+    if (G.char.level !== G.storyLevel) tick();
     muster(); tidy(); manageBag();
     const c = cur();
-    if (!c) return 'done';
+    if (!c) {
+      const goal = B.legendaryLine || cfg.until || 'main_a5_spare_key';
+      if (G.char.quests.story[goal]?.done) return 'done';
+      B.stuck = { line: goal, why: 'no active step before the requested questline finished' };
+      return 'stuck';
+    }
     const step = c.step, s0 = stepState();
     let ok = false;
     try {
@@ -590,12 +625,25 @@ async function installBot(cfg) {
           if (offer && talk(Q.offerNpc(offer)) !== false) { const npc = Q.offerNpc(offer); go(npcZone(npc)); const o = G.interactables().find(x => x.npc === npc); if (o) { standBy(o); G.talkTo(npc); } if (G.acceptStory(offer.id).ok) { B.legendaryLine = offer.id; log('line', `accepted ${offer.title}`); tidy(); continue; } }
           if (!B.legendaryLine) { B.stuck = { line: 'legendary', why: 'no legendary chain was offered' }; break; }
         }
+        if (cfg.worldBosses) {
+          const boss = Object.keys(W.WORLD_BOSS_MONSTERS).find(id => !clearedBosses.includes(id));
+          if (boss) {
+            if (G.char.level < W.MAX_LEVEL || !worldBoss({ boss })) {
+              if (B.outOfTime()) break;
+              B.stuck = { line: 'world_bosses', step: boss, type: 'world_boss', why: 'no confirmed kill' };
+              break;
+            }
+            clearedBosses.push(boss);
+            log('line', 'World boss defeated: ' + W.WORLD_BOSS_MONSTERS[boss].name);
+            continue;
+          }
+        }
         B.done = true;
       }
     }
     const c = cur();
     return { done: B.done, stuck: B.stuck, events: B.events, level: G.char.level, gold: G.char.gold, sim: Math.round(G.time), deaths: B.deaths, kills: G.char.kills, at: c ? `${c.id} ${c.stepNo}/${c.steps} ${c.step.type} ${c.count}/${c.n}` : 'story finished',
-      lines: B.lines, assists: B.assists, notes: B.notes, party: G.party.map(p => `${p.name} (${p.cls})`), stats: B.stats, legendaries: G.char.flags.legendaries || [], gearLegendary: Object.values(G.char.equip).concat(G.char.bag.slots).filter(x => x?.legendary).map(x => x.name), titles: G.char.titles || [] };
+      lines: B.lines, worldBosses: clearedBosses, assists: B.assists, notes: B.notes, party: G.party.map(p => `${p.name} (${p.cls})`), stats: B.stats, legendaries: G.char.flags.legendaries || [], gearLegendary: Object.values(G.char.equip).concat(G.char.bag.slots).filter(x => x?.legendary).map(x => x.name), titles: G.char.titles || [] };
   };
   return true;
 }

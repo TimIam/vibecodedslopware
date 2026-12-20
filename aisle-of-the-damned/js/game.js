@@ -110,26 +110,62 @@ export function createGame({ seed = 1 } = {}) {
   }
   G.give = item => addToBag(item);
 
+  let stopPositions, stopShop, refreshing;
+  G.refreshNeighbors = () => {
+    if (!refreshing) refreshing = Net.listNeighbors().then(list => {
+      G.neighbors = list;
+      const visiting = G.visit && list.find(n => n.ownerId === G.visit.ownerId);
+      if (visiting) Object.assign(G.visit.shop, visiting.shop);
+      return list;
+    }).finally(() => { refreshing = null; });
+    return refreshing;
+  };
   G.start = async ({ name, race, cls, ruleset }) => {
+    stopPositions?.(); stopShop?.();
     const saved = await Net.loadCharacter(name);
     G.char = saved && saved.cls === cls && saved.ruleset === ruleset && saved.quests ? reviveChar(saved) : newCharacter({ name, race, cls, ruleset }, G.r);
     G.server = await Net.joinServer({ ruleset, name, cls, race: G.char.race });
     G.shop = G.char.shop ? reviveShop(G.char.shop) : starterShop();
-    G.neighbors = await Net.listNeighbors();
+    // Offline cooldowns use simulation seconds, just like the buffs saved below.
+    G.itemCd = {};
+    for (const [category, left] of Object.entries(G.char.cooldowns || {})) {
+      if (Number.isFinite(left) && left > 0) G.itemCd[category] = G.time + left;
+    }
     G.party = [{ id: 'me', name: G.char.name, cls: G.char.cls, level: G.char.level, me: true }];
-    Net.onPositions(list => { G.others = list; });
+    stopPositions = Net.onPositions(list => { G.others = list; });
     if (!saved && !Net.isOnline()) { addToBag(D.makeGood('slime_jelly', 4)); addToBag(D.makeGood('mushroom_caps', 3)); addToBag(D.makeGood('bone_meal', 2)); }
-    if (Net.hasServerCharacter()) await G.syncServer({ flush: false });
+    if (Net.hasServerCharacter()) {
+      const loaded = await G.syncServer({ flush: false, initial: true });
+      if (Net.isOnline() && !loaded.ok) throw new Error(loaded.error || 'Unable to load the character from this server.');
+    }
+    G.neighbors = await Net.listNeighbors();
+    if (Net.isOnline()) {
+      // Broadcasts only invalidate cached views. Prices, purchases and gold always come from RPCs.
+      let pendingRefresh, ownerChanged = false;
+      const remove = Net.onShopChange(house => {
+        if (house !== G.shop.netId && G.mode !== 'town' && G.visit?.ownerId !== house) return;
+        if (house === G.shop.netId) ownerChanged = true;
+        if (pendingRefresh) return;
+        pendingRefresh = setTimeout(() => {
+          pendingRefresh = null;
+          if (ownerChanged) G.syncServer();
+          ownerChanged = false;
+          if (G.mode === 'town' || G.mode === 'visit') G.refreshNeighbors();
+        }, 600);
+      });
+      stopShop = () => { clearTimeout(pendingRefresh); remove(); };
+    }
     const started = refreshStory();
     G.enter(G.char.zone === 'town' ? 'town' : 'field', { zone: G.char.zone, at: G.char.pos ? [G.char.pos.x, G.char.pos.z] : undefined });
     say(`Joined ${G.server.name} (${G.server.pop}/${G.server.cap})${G.server.online ? '' : ' - offline mode'}.`);
-    if (ruleset === 'pvp') say('PvP server: outside town, other players can kill you and take everything outside your 6 protected bag slots.', 'warn');
+    if (ruleset === 'pvp') say('PvP realm. The Duel Post uses a practice rival. Only protected bag slots are safe in a duel.', 'warn');
     if (!G.char.flags.introSeen) {
       const intro = started.map(id => Z.storyChainFor(G.char.race).find(l => l.id === id)).find(l => l?.kind === 'race_intro');
       const R = W.RACE[G.char.race];
       G.popup = { title: intro ? `${R.name}: ${intro.title}` : R.name, text: `${R.lore}\n\n${intro ? intro.steps[0].text : ''}`, kind: 'story' };
       G.char.flags.introSeen = true;
     }
+    if (Net.isOnline()) await G.save();
     return G.char;
   };
   function reviveChar(c) {
@@ -156,13 +192,15 @@ export function createGame({ seed = 1 } = {}) {
     for (const f of saved.fixtures || []) { const r = Shop.placeFixture(s, f.type, f.x, f.z, f.rot || 0); if (r.ok) f.slots?.forEach((sl, i) => { if (sl?.item && r.fixture.slots[i]) r.fixture.slots[i] = { item: sl.item, price: sl.price }; }); }
     s.ledger = saved.ledger || {}; s.cashier = saved.cashier || null; s.open = !!saved.open;
     s.staff = (saved.staff || []).filter(x => Shop.STAFF.some(y => y.id === x.id)); s.returnsDesk = !!saved.returnsDesk;
-    for (const k of ['time', 'day', 'feesPaid', 'rentPaid', 'wagesPaid', 'tipsDay', 'tipsToday', 'tipsTotal', 'npcDay', 'npcSpent', 'caught', 'returned']) if (typeof saved[k] === 'number') s[k] = saved[k];
+    if (Array.isArray(saved.returnable)) s.returnable = saved.returnable.slice(-Shop.RETURNS.keep);
+    for (const k of ['time', 'day', 'earned', 'feesPaid', 'rentPaid', 'wagesPaid', 'tipsDay', 'tipsToday', 'tipsTotal', 'npcDay', 'npcSpent', 'caught', 'returned']) if (typeof saved[k] === 'number') s[k] = saved[k];
     return s;
   }
   G.snapshot = () => ({
     ...G.char, bag: Bag.cloneBag(G.char.bag), server: G.server?.name, buffs: liveBuffs().map(b => ({ item: b.item, left: Math.round(b.until - G.time) })),
     zone: G.mode === 'field' ? G.zoneId : G.mode === 'town' ? 'town' : G.char.zone, pos: G.hero && (G.mode === 'field' || G.mode === 'town') ? { x: G.hero.x, z: G.hero.z } : G.char.pos,
-    shop: { seed: G.shop.seed, open: G.shop.open, cashier: G.shop.cashier, ledger: G.shop.ledger, staff: G.shop.staff, returnsDesk: G.shop.returnsDesk, time: G.shop.time, day: G.shop.day, feesPaid: G.shop.feesPaid, rentPaid: G.shop.rentPaid,
+    cooldowns: Object.fromEntries(Object.entries(G.itemCd).filter(([, until]) => until > G.time).map(([category, until]) => [category, until - G.time])),
+    shop: { seed: G.shop.seed, open: G.shop.open, cashier: G.shop.cashier, ledger: G.shop.ledger, staff: G.shop.staff, returnsDesk: G.shop.returnsDesk, returnable: G.shop.returnable, earned: G.shop.earned, time: G.shop.time, day: G.shop.day, feesPaid: G.shop.feesPaid, rentPaid: G.shop.rentPaid,
       wagesPaid: G.shop.wagesPaid, tipsDay: G.shop.tipsDay, tipsToday: G.shop.tipsToday, tipsTotal: G.shop.tipsTotal, npcDay: G.shop.npcDay, npcSpent: G.shop.npcSpent, caught: G.shop.caught, returned: G.shop.returned, fixtures: G.shop.fixtures.map(f => ({ type: f.type, x: f.x, z: f.z, rot: f.rot, slots: f.slots })) },
   });
   G.save = () => Net.saveCharacter(G.snapshot());
@@ -286,7 +324,8 @@ export function createGame({ seed = 1 } = {}) {
     const h = spawnHero(x, z);
     if (opts.fullHp) h.hp = h.maxHp;
     if (mode === 'dungeon' || mode === 'field') G.party.filter(p => !p.me).forEach((p, i) => makeAlly(p, x + 1.2 + i * 0.6, z + 1.2));
-    if (mode === 'town') Net.listNeighbors().then(l => { if (l?.length) G.neighbors = l; }).catch(() => {});   // the street restocks while you are away
+    if (mode === 'town') G.refreshNeighbors().catch(() => {});
+    if (Net.isOnline()) Net.sendPosition({ x: h.x, z: h.z, face: h.face, zone: mode === 'field' ? G.zoneId : mode });
     if (G.char && prev !== 'title') G.save();
     return mode;
   };
@@ -391,22 +430,44 @@ export function createGame({ seed = 1 } = {}) {
   G.flushClaim = flushClaim;
   // load_character -> bag, worn gear, gold (online.js syncCharacter). Online the server wins; against the offline
   // world only the slots are aligned so move_item and friends name the same rows.
-  G.syncServer = async ({ flush = true } = {}) => {
+  let syncRevision = 0;
+  G.syncServer = async ({ flush = true, initial = false } = {}) => {
     if (!Net.hasServerCharacter() || !G.char) return { ok: false, skipped: 'no server character' };
     if (flush) await flushClaim();
+    const revision = ++syncRevision;
     const r = await Net.syncCharacter();
-    if (!r.ok || !r.sync) return r;
+    if (!r.ok || !r.sync || (Net.isOnline() && revision !== syncRevision)) return r;
     const s = r.sync, bag = G.char.bag;
     if (s.authoritative) {
+      if (s.shop) {
+        // Keep the shop object used by the current room, but rebuild shelves from the owner ledger.
+        Object.assign(G.shop, { netId: s.shop.netId, fixtures: s.shop.fixtures, nextFix: s.shop.nextFix });
+        G.shop.sales = s.sales.slice().reverse().map(row => ({ id: row.id, by: row.kind, name: row.item, qty: row.qty, price: row.price, paid: row.paid, t: row.at }));
+      }
+      if (initial) {
+        G.char.level = G.party[0].level = s.level;
+        G.char.xp = s.xp;
+        if ((s.zone === 'town' || W.ZONE[s.zone]) && Array.isArray(s.pos) && s.pos.every(Number.isFinite)) {
+          G.char.zone = s.zone;
+          G.char.pos = { x: s.pos[0], z: s.pos[2] };
+        }
+      }
       const pending = new Set(G.netPending.items.map(i => i.uid));
       const keep = bag.slots.filter(x => x && !x.netId && pending.has(x.uid));
       const dropped = bag.slots.filter(x => x && !x.netId && !pending.has(x.uid));
       bag.slots = s.bag.slice();
       if (bag.slots.length > Bag.BAG_SIZE) Bag.upgradeToHoldingOn(bag);
+      else delete bag.maxProtected;
+      G.char.flags.legendaries = s.unlocks.filter(id => LEGENDARIES[id] && !LEGENDARIES[id].base);
+      // Server timestamps are wall-clock instants. Keep any in-flight local use until the RPC settles.
+      for (const [category, readyAt] of Object.entries(s.cooldowns)) {
+        const left = (Date.parse(readyAt) - Date.now()) / 1000;
+        if (left > 0) G.itemCd[category] = Math.max(G.itemCd[category] || 0, G.time + left);
+      }
       if (s.goodsSlot !== undefined) { if (s.goodsSlot == null) delete bag.goodsSlot; else bag.goodsSlot = s.goodsSlot; }
       for (const it of keep) { const i = bag.slots.indexOf(null); if (i >= 0) bag.slots[i] = it; }
       G.char.equip = { ...s.equip };
-      if (s.gold != null) G.char.gold = s.gold;
+      if (s.gold != null) G.char.gold = s.gold + G.netPending.gold;
       if (s.protected?.length === Bag.MAX_PROTECTED) bag.protected = [...s.protected].sort((a, b) => a - b);
       const prim = s.professions.find(p => p.primary);
       if (prim) { G.char.prof.primary = prim.prof; G.char.prof.primarySkill = prim.skill; }
@@ -501,9 +562,28 @@ export function createGame({ seed = 1 } = {}) {
   G.moveBag = (from, to) => { const it = G.char.bag.slots[from]; Bag.moveSlot(G.char.bag, from, to); return Net.moveItem(from, to, it); };
 
   // ---------- your shop ----------
+  // The server moves the actual item and charges the actual price. Never create a local
+  // listing or remove a stack on a rejected request. Reload even after a conflict.
+  async function shopMutation(request) {
+    const result = await request;
+    if (!result.ok) {
+      const reason = result.error || result.skipped || 'The store could not be updated.';
+      say(reason, 'warn');
+      await G.syncServer();
+      return { ...result, reason };
+    }
+    await G.syncServer();
+    Net.announceShop();
+    return result;
+  }
   G.placeFixture = (type, x, z, rot = 0) => {
     const def = D.FIXTURES[type];
     if (!def) return { ok: false, reason: 'unknown fixture' };
+    if (Net.isOnline()) {
+      const place = Shop.canPlace(G.shop, type, x, z, rot);
+      if (!place.ok) return place;
+      return shopMutation(Net.placeFixture(type, x, z, rot)).then(r => ({ ...r, fixture: G.shop.fixtures.find(f => f.id === r.data?.id) }));
+    }
     if (G.char.gold < def.cost) return { ok: false, reason: `need ${def.cost}g` };
     const r = Shop.placeFixture(G.shop, type, x, z, rot);
     if (r.ok) { G.char.gold -= def.cost; say(`Placed a ${def.name} (-${def.cost}g).`); }
@@ -512,6 +592,7 @@ export function createGame({ seed = 1 } = {}) {
   G.removeFixture = id => {
     const fx = G.shop.fixtures.find(f => f.id === id);
     if (!fx) return false;
+    if (Net.isOnline()) return shopMutation(Net.removeFixture(fx.netId)).then(r => r.ok);
     const items = Shop.removeFixture(G.shop, id) || [];
     items.forEach(addToBag);
     const refund = Math.floor(D.FIXTURES[fx.type].cost / 2);
@@ -522,13 +603,39 @@ export function createGame({ seed = 1 } = {}) {
   G.stock = (fixId, slotIdx, bagIdx, price) => {
     const it = G.char.bag.slots[bagIdx];
     if (!it) return { ok: false, reason: 'empty bag slot' };
+    if (Net.isOnline()) {
+      const slot = G.shop.fixtures.find(f => f.id === fixId)?.slots[slotIdx];
+      if (!slot || slot.item) return { ok: false, reason: 'no free shelf slot' };
+      if (!it.netId) {
+        flushClaim();
+        say('Waiting for the server to confirm this item. Try again in a moment.', 'warn');
+        return { ok: false, reason: 'item pending' };
+      }
+      const amount = price ?? Shop.suggestPrice(G.shop, it) * (it.qty || 1);
+      return shopMutation(Net.listItem(G.shop, fixId, slotIdx, it, amount));
+    }
     const r = Shop.stockSlot(G.shop, fixId, slotIdx, it, price);
     if (r.ok) { G.char.bag.slots[bagIdx] = null; const sl = G.shop.fixtures.find(f => f.id === fixId)?.slots[slotIdx]; Net.listItem(G.shop, fixId, slotIdx, it, sl?.price || price || 1); }
     else say(r.reason, 'warn');
     return r;
   };
-  G.unstock = (fixId, slotIdx) => { const it = Shop.unstockSlot(G.shop, fixId, slotIdx); if (it && !addToBag(it)) Shop.stockSlot(G.shop, fixId, slotIdx, it); return it; };
-  G.setPrice = (fixId, slotIdx, p) => Shop.setPrice(G.shop, fixId, slotIdx, p);
+  G.unstock = (fixId, slotIdx) => {
+    const slot = G.shop.fixtures.find(f => f.id === fixId)?.slots[slotIdx];
+    if (Net.isOnline()) {
+      if (!slot?.netListing) return null;
+      if (!Bag.freeSlots(G.char.bag)) { say('Make room in your bag first.', 'warn'); return null; }
+      return shopMutation(Net.unlistItem(slot.netListing)).then(r => r.ok ? slot.item : null);
+    }
+    const it = Shop.unstockSlot(G.shop, fixId, slotIdx);
+    if (it && !addToBag(it)) Shop.stockSlot(G.shop, fixId, slotIdx, it);
+    return it;
+  };
+  G.setPrice = (fixId, slotIdx, p) => {
+    if (!Net.isOnline()) return Shop.setPrice(G.shop, fixId, slotIdx, p);
+    const slot = G.shop.fixtures.find(f => f.id === fixId)?.slots[slotIdx];
+    if (!slot?.netListing || !Number.isFinite(p)) return false;
+    return shopMutation(Net.reprice(slot.netListing, Math.max(1, Math.round(p)))).then(r => r.ok);
+  };
   G.setOpen = open => { Shop.setOpen(G.shop, open); say(open ? 'Doors open. Customers incoming.' : 'Doors closed.'); };
   G.hire = id => {
     if (Shop.STAFF.some(s => s.id === id || s.role === id)) {     // the rest of the job board: guard, barker, stocker, janitor
@@ -670,19 +777,27 @@ export function createGame({ seed = 1 } = {}) {
     const l = Shop.listings(G.visit.shop).find(x => x.listingId === listingId);
     if (!l) return { ok: false, reason: 'sold out' };
     if (G.char.gold < l.price) { say('Not enough gold.', 'warn'); return { ok: false, reason: 'gold' }; }
-    if (!Bag.freeSlots(G.char.bag) && !G.char.bag.slots.some(s => s && Bag.stacks(s) && s.id === l.item.id && s.qty < Bag.STACK)) { say('Bag is full.', 'warn'); return { ok: false, reason: 'bag full' }; }
+    if (!Bag.freeSlots(G.char.bag) && !G.char.bag.slots.some(s => s && Bag.stacks(s) && s.type === l.item.type && s.id === l.item.id && !s.lootedBy && s.qty < Bag.STACK)) { say('Bag is full.', 'warn'); return { ok: false, reason: 'bag full' }; }
     Net.trustClient({ gold: G.char.gold, netIds: G.char.bag.slots.filter(x => x?.netId).map(x => x.netId) });   // offline: the client's purse and bag are the truth
     // what the legendary chains ask about a purchase: how long it sat on that shelf, and how new its seller is
     const shelf = G.visit.shop.fixtures.find(f => f.id === l.fixId)?.slots[l.slot];
     const listedDays = shelf?.listedDays ?? 0, sellerLevel = G.visit.shop.ownerLevel ?? G.neighbors.find(n => n.ownerId === G.visit.ownerId)?.ownerLevel ?? null;
-    const r = await Net.buyFromShop(G.visit.ownerId, listingId, l.price);
+    const visit = G.visit;
+    const r = await Net.buyFromShop(visit.ownerId, listingId, l.price, shelf?.netListing);
     if (r.ok && r.item) {
       delete r.item.lootedBy;                           // bought, not looted
-      G.char.gold -= r.price; addToBag(r.item); say(`Bought ${r.item.name} for ${r.price}g from ${G.visit.name}.`, 'gold');
-      storyEvt({ type: 'buy', id: r.item.id, itemType: r.item.type, armorType: r.item.armorType, crafted: !!r.item.crafted, seller: G.visit.ownerId, price: r.price,
+      if (Net.isOnline()) {
+        // The server transfers a complete stack to its own slot. Merging it with another
+        // stack loses the row id needed for subsequent actions and relisting.
+        if (r.gold != null) G.char.gold = r.gold;
+        if (Number.isInteger(r.slot) && !G.char.bag.slots[r.slot]) G.char.bag.slots[r.slot] = r.item;
+        await G.syncServer();
+      } else { G.char.gold -= r.price; addToBag(r.item); }
+      say(`Bought ${r.item.name} for ${r.price}g from ${visit.name}.`, 'gold');
+      storyEvt({ type: 'buy', id: r.item.id, itemType: r.item.type, armorType: r.item.armorType, crafted: !!r.item.crafted, seller: visit.ownerId, price: r.price,
         fair: D.fairPriceOf(r.item) * (r.item.type === 'gear' ? 1 : r.item.qty || 1), qty: 1, listedDays, sellerLevel });
     }
-    else say(r.reason || 'could not buy', 'warn');
+    else { say(r.reason || 'could not buy', 'warn'); if (Net.isOnline()) await G.refreshNeighbors(); }
     return r;
   };
 
@@ -1044,9 +1159,14 @@ export function createGame({ seed = 1 } = {}) {
     for (const o of G.world.ents) { if (!o.alive || o.team === G.hero.team || !C.canSee(G.hero, o) || o.kind === 'npc') continue; const d = Math.hypot(o.x - G.hero.x, o.z - G.hero.z); if (d < bd) { bd = d; best = o; } }
     return best;
   }
+  G.selectTarget = ent => {
+    G.pending = null; G.moveTo = null;
+    G.target = ent;
+    G.hero.autoTarget = ent?.alive && ent.team !== G.hero.team ? ent.id : null;
+  };
   G.attack = ent => {
-    if (!ent || ent.team === G.hero.team) { G.target = ent; return; }
-    G.target = ent; G.hero.autoTarget = ent.id;
+    G.selectTarget(ent);
+    if (!ent?.alive || ent.team === G.hero.team) return;
     G.moveTo = { x: ent.x, z: ent.z, follow: ent, range: Math.max(1.2, (G.hero.basic?.range || 2.8) - 0.4) };
   };
 
@@ -1112,7 +1232,7 @@ export function createGame({ seed = 1 } = {}) {
       let mx = G.input.dx, mz = G.input.dz;
       if (mx || mz) { G.moveTo = null; G.pending = null; }
       else if (G.moveTo) {
-        if (G.moveTo.follow) { if (!G.moveTo.follow.alive) G.moveTo = null; else { G.moveTo.x = G.moveTo.follow.x; G.moveTo.z = G.moveTo.follow.z; } }
+        if (G.moveTo.follow) { if (!G.moveTo.follow.alive) { G.moveTo = null; G.pending = null; } else { G.moveTo.x = G.moveTo.follow.x; G.moveTo.z = G.moveTo.follow.z; } }
         if (G.moveTo) {
           const dx = G.moveTo.x - h.x, dz = G.moveTo.z - h.z, d = Math.hypot(dx, dz);
           let wx = G.moveTo.x, wz = G.moveTo.z;
@@ -1123,14 +1243,20 @@ export function createGame({ seed = 1 } = {}) {
           } else if (!G.floor && Wd.canStand && d > (G.moveTo.range ?? 0.15)) {   // fields, the town, shops: walk round what is in the way (js/nav.js)
             const m = G.moveTo;
             if ((m.repath = (m.repath ?? 0) - dt) <= 0) { m.repath = 0.5; m.path = pathTo(Wd.canStand, h.x, h.z, m.x, m.z, m.range ?? 0.15, G.mode === 'field' || G.mode === 'town' ? (Wd.navCache ||= new Map()) : null); }   // null: the straight line is clear
-            if (m.path) {
+            if (m.path?.length) {
               while (m.path.length > 1 && Math.hypot(m.path[0][0] - h.x, m.path[0][1] - h.z) < 0.35) m.path.shift();
               const [px, pz] = m.path[0];
-              // the last way point is the nearest standable cell to a spot that is inside something: from there, lean on it as before
-              if (!(m.path.length === 1 && (px !== m.x || pz !== m.z) && Math.hypot(px - h.x, pz - h.z) < 1)) { wx = px; wz = pz; }
+              // Stop a ground click at the nearest free cell. A pending action must still get into range.
+              const projected = m.path.length === 1 && (px !== m.x || pz !== m.z);
+              if (projected && Math.hypot(px - h.x, pz - h.z) < 0.25) {
+                if (!m.follow && !G.pending) m.path = [];
+              } else { wx = px; wz = pz; }
             }
           }
-          if (d <= (G.moveTo.range ?? 0.15)) {
+          if (!G.floor && G.moveTo.path?.length === 0 && d > (G.moveTo.range ?? 0.15)) {
+            if (G.pending || G.moveTo.follow) say('No path to that target.', 'warn');
+            G.moveTo = null; G.pending = null;
+          } else if (d <= (G.moveTo.range ?? 0.15)) {
             G.moveTo = null;
             if (G.pending?.cast != null) { const c = G.pending.cast; G.pending = null; G.cast(c); }
             else if (G.pending?.interact) { const id = G.pending.interact; G.pending = null; G.interact(id); return; }
@@ -1139,7 +1265,21 @@ export function createGame({ seed = 1 } = {}) {
         }
       }
       const l = Math.hypot(mx, mz), sp = F.moveSpeed(Wd, h);
-      if (l > 0 && sp > 0 && !h.casting) { move(h, mx / l * sp * dt, mz / l * sp * dt); h.face = Math.atan2(mx, mz); h.moving = true; h.move = { x: mx, y: mz }; }
+      if (l > 0 && sp > 0 && !h.casting) {
+        const x = h.x, z = h.z;
+        move(h, mx / l * sp * dt, mz / l * sp * dt);
+        h.face = Math.atan2(mx, mz); h.moving = true; h.move = { x: mx, y: mz };
+        // A reachable grid cell can still leave an interaction beyond a solid wall.
+        // Allow a fresh path search before giving up. Immobilized time never counts.
+        if (G.moveTo && !G.floor) {
+          const m = G.moveTo;
+          m.stuck = h.x === x && h.z === z ? (m.stuck || 0) + dt : 0;
+          if (m.stuck > 0.8) {
+            if (G.pending || m.follow) say('No path to that target.', 'warn');
+            G.moveTo = null; G.pending = null; h.moving = false; h.move = null;
+          }
+        }
+      }
       else if (l > 0 && h.casting) { C.cancelCast(Wd, h, 'moved'); h.move = null; h.moving = false; }
       else { h.moving = false; h.move = null; }
       if (G.target && (!G.target.alive || G.target.team === h.team)) { if (!G.target.alive) G.target = null; h.autoTarget = null; }
@@ -1206,8 +1346,8 @@ export function createGame({ seed = 1 } = {}) {
     G.netPending.t += dt;
     if (G.netPending.t > 10) { G.netPending.t = 0; flushClaim(); }
     if ((G.time % 30) < dt && G.soldListings.length) { const ids = G.soldListings.splice(0); Net.settleShop(ids); }
-    Net.tickFake(dt);
-    if ((G.time % 1) < dt) Net.sendPosition({ x: h.x, z: h.z, face: h.face, zone: G.mode === 'field' ? G.zoneId : G.mode, name: G.char.name, cls: G.char.cls });
+    Net.tickFake(dt, G.mode === 'field' ? G.zoneId : G.mode === 'town' ? 'town' : null);
+    if ((G.time % (Net.isOnline() ? 0.2 : 1)) < dt) Net.sendPosition({ x: h.x, z: h.z, face: h.face, zone: G.mode === 'field' ? G.zoneId : G.mode, name: G.char.name, cls: G.char.cls });
   };
   function onMonsterDeath(e, killerId, repo = false) {
     e.diedAt = G.world.t;

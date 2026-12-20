@@ -1,7 +1,9 @@
 // Ground for the outdoor scenes: a painted colour map for the whole field (soft patches, roads, shores, flecks),
 // a tiling detail and normal map on top, the terrain mesh (flat where you play, hills / cliffs / sea beyond),
 // water with a shore line, and crisp paving ribbons (cobbles, flagstones, asphalt, planks). No DOM beyond canvas.
-import * as THREE from 'three';
+// Module workers do not inherit the document's import map. Use the same module URL.
+import * as THREE from '../../the-endgame-is-3d/vendor/three/build/three.module.js';
+import { bakeTile, replaceTile } from './scenery-bake.js';
 import { rng } from './rng.js';
 import { groundMaterial, paveDetail } from './scenery-detail.js';
 
@@ -19,7 +21,7 @@ export function fbm(x, z, s = 0, oct = 4) { let a = 0, amp = 0.5, f = 1; for (le
 const smooth = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
 const hex = c => new THREE.Color(c);
 const rgba = (c, a) => { const k = hex(c); return `rgba(${Math.round(k.r * 255)},${Math.round(k.g * 255)},${Math.round(k.b * 255)},${a})`; };
-function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+function canvas(w, h) { if (typeof document === 'undefined') return new OffscreenCanvas(w, h); const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
 
 // ---------------------------------------------------------------- shared tiling textures (made once)
 let shared = null;
@@ -60,11 +62,12 @@ function normalFrom(c, strength = 2.2) {
   g.putImageData(img, 0, 0);
   return out;
 }
-function stonesTile(kind) {
+function stonesTile(kind, preview = false) {
   // cobble: small rounded stones; pave: big flagstones (some split in two, some cracked). Returns [albedo canvas, height canvas].
-  const S = 1024, c = canvas(S, S), g = c.getContext('2d'), h = canvas(S, S), hg = h.getContext('2d'), r = rng(kind === 'cobble' ? 77 : 99), cob = kind === 'cobble';
+  const S = 1024, res = preview ? 128 : S, c = canvas(res, res), g = c.getContext('2d'), h = canvas(res, res), hg = h.getContext('2d'), r = rng(kind === 'cobble' ? 77 : 99), cob = kind === 'cobble';
+  if (preview) { g.scale(res / S, res / S); hg.scale(res / S, res / S); }
   g.fillStyle = cob ? '#42382c' : '#463f35'; g.fillRect(0, 0, S, S); hg.fillStyle = '#181818'; hg.fillRect(0, 0, S, S);
-  for (let i = 0; i < 16000; i++) { const v = r() < 0.5 ? 255 : 0; g.fillStyle = `rgba(${v},${v},${v},${0.04 + r() * 0.08})`; g.fillRect(r() * S, r() * S, 1 + r() * 3, 1 + r() * 3); }   // grit in the joints
+  for (let i = 0; i < (preview ? 250 : 16000); i++) { const v = r() < 0.5 ? 255 : 0; g.fillStyle = `rgba(${v},${v},${v},${0.04 + r() * 0.08})`; g.fillRect(r() * S, r() * S, 1 + r() * 3, 1 + r() * 3); }   // grit in the joints
   const n = cob ? 11 : 5, cell = S / n;
   const cols = cob ? ['#948268', '#a08d70', '#84745c', '#8c7c66', '#a89274', '#786a56', '#8e775c', '#9a8a78', '#7e7466'] : ['#8a8170', '#958b78', '#7b7364', '#847c6c', '#8f8066', '#9a907e'];
   const rr = (ctx, x, y, w, hh, rad) => { ctx.beginPath(); ctx.moveTo(x + rad, y); ctx.arcTo(x + w, y, x + w, y + hh, rad); ctx.arcTo(x + w, y + hh, x, y + hh, rad); ctx.arcTo(x, y + hh, x, y, rad); ctx.arcTo(x, y, x + w, y, rad); ctx.closePath(); };
@@ -106,7 +109,7 @@ function stonesTile(kind) {
   }
   // moss and dirt gathered in the joints, fine grain over everything
   for (let i = 0; i < (cob ? 900 : 500); i++) { const x = r() * S, y = r() * S, rad = 3 + r() * 9; const gr = g.createRadialGradient(x, y, 0, x, y, rad); const moss = r() < 0.45; gr.addColorStop(0, moss ? 'rgba(86,110,58,0.3)' : 'rgba(40,30,20,0.26)'); gr.addColorStop(1, 'rgba(60,70,40,0)'); g.fillStyle = gr; g.fillRect(x - rad, y - rad, rad * 2, rad * 2); }
-  for (let i = 0; i < 9000; i++) { const x = r() * S, y = r() * S, v = r() < 0.5 ? 255 : 0; g.fillStyle = `rgba(${v},${v},${v},${0.03 + r() * 0.06})`; g.fillRect(x, y, 1 + r() * 2.5, 1 + r() * 2.5); }
+  for (let i = 0; i < (preview ? 140 : 9000); i++) { const x = r() * S, y = r() * S, v = r() < 0.5 ? 255 : 0; g.fillStyle = `rgba(${v},${v},${v},${0.03 + r() * 0.06})`; g.fillRect(x, y, 1 + r() * 2.5, 1 + r() * 2.5); }
   return [c, h];
 }
 function asphaltTile() {
@@ -128,12 +131,24 @@ function plankTile() {
   }
   return [c, h];
 }
+const strengths = { cobble: 3.4, pave: 3, asphalt: 1.4, plank: 2.4 };
+export function makePavingImages(kind, preview = false) {
+  const [color, height] = kind === 'asphalt' ? asphaltTile() : kind === 'plank' ? plankTile() : stonesTile(kind, preview);
+  return [color, normalFrom(height, strengths[kind])];
+}
 export function sharedTextures() {
   if (shared) return shared;
-  const made = {}, mk = ([a, h], s) => ({ map: tex(a), normal: tex(normalFrom(h, s), true, false) });
-  const lazy = (k, fn) => Object.defineProperty(made, k, { get() { const v = fn(); Object.defineProperty(made, k, { value: v }); return v; }, configurable: true });      // a tile is painted the first time a zone needs it
-  lazy('cobble', () => mk(stonesTile('cobble'), 3.4)); lazy('pave', () => mk(stonesTile('pave'), 3.0)); lazy('asphalt', () => mk(asphaltTile(), 1.4)); lazy('plank', () => mk(plankTile(), 2.4));
-  shared = made;
+  shared = {};
+  for (const kind of Object.keys(strengths)) {
+    Object.defineProperty(shared, kind, { configurable: true, get() {
+      const baking = (kind === 'cobble' || kind === 'pave') && bakeTile('paving', kind, 1024, images =>
+        replaceTile(shared[kind], images || makePavingImages(kind)));
+      const [color, normal] = makePavingImages(kind, baking);
+      const tile = { map: tex(color), normal: tex(normal, true, false) };
+      Object.defineProperty(shared, kind, { value: tile });
+      return tile;
+    } });
+  }
   return shared;
 }
 
@@ -151,7 +166,7 @@ export function makeRelief(spec) {
     let h = (fbm(x * 0.038, z * 0.038, seed, 3) - 0.5) * 2.4 + (fbm(x * 0.11, z * 0.11, seed + 9, 2) - 0.5) * 0.7;
     if (steps) { const t = (h * 0.5 + 0.5) * steps, f = t - Math.floor(t); h = ((Math.floor(t) + smooth((f - 0.9) / 0.1)) / steps - 0.5) * 2; }
     let k = 1 - smooth((Math.max(Math.abs(x), Math.abs(z)) - H) / 6);       // fades into the real hills past the edge
-    for (const f of flat) { const d = Math.hypot(x - f.x, z - f.z); if (d < f.r + 6) k *= smooth((d - f.r) / 6); }
+    for (const f of flat) { const dx = x - f.x, dz = z - f.z, d2 = dx * dx + dz * dz; if (d2 < (f.r + 6) ** 2) k *= smooth((Math.sqrt(d2) - f.r) / 6); }
     return h * amp * k;
   };
 }
@@ -159,8 +174,18 @@ export function makeRelief(spec) {
 // ---------------------------------------------------------------- the painted ground map
 // spec: { half, theme, seed, roads:[{pts,w,kind}], ponds:[{x,z,r,seed}], bays:[{x,z,r}], plaza:{x,z,r}|null, camps:[[x,z]], twoRocks, rows:[{x,z,w,d,rot}],
 //         patches:[{x,z,r,color,a}], rects:[{x,z,w,d,color}] }
-export function paintGround(spec) {
-  const S = spec.size || 2048, T = spec.theme, ext = spec.half + PAD, c = canvas(S, S), g = c.getContext('2d'), r = rng(spec.seed || 1);
+export function paintGround(spec, imageOnly = false) {
+  // Keep the road/mask layout available to the scatter pass immediately.
+  // Paint the full colour map, fine brush strokes and relief off-thread.
+  let alive = true;
+  const preview = !imageOnly && bakeTile('ground', spec, spec.size, images => {
+    if (!alive) { images?.[0]?.close(); return; }
+    const full = images?.[0] || paintGround(spec, true);
+    map.dispose();
+    map.image = full;
+    map.needsUpdate = true;
+  });
+  const S = preview ? 512 : spec.size || 2048, T = spec.theme, ext = spec.half + PAD, c = canvas(S, S), g = c.getContext('2d'), r = rng(spec.seed || 1);
   const P = v => (v + ext) / (2 * ext) * S, M = m => m / (2 * ext) * S;           // world -> px, metres -> px
   const blob = (x, z, rad, color, a) => { const px = P(x), py = P(z), pr = M(rad); const gr = g.createRadialGradient(px, py, 0, px, py, pr); gr.addColorStop(0, rgba(color, a)); gr.addColorStop(0.6, rgba(color, a * 0.6)); gr.addColorStop(1, rgba(color, 0)); g.fillStyle = gr; g.fillRect(px - pr, py - pr, pr * 2, pr * 2); };
   g.fillStyle = T.ground[0]; g.fillRect(0, 0, S, S);
@@ -178,7 +203,7 @@ export function paintGround(spec) {
   }
   for (const [color, n, r0, r1, a] of T.mottle || []) for (let i = 0; i < n; i++) blob((r() * 2 - 1) * ext, (r() * 2 - 1) * ext, r0 + r() * (r1 - r0), color, a * (0.6 + r() * 0.6));
   // the lie of the land (makeRelief): hollows a little darker and cooler, crests lighter, risers banked
-  if (spec.relief !== null && !spec.simple) {
+  if (!preview && spec.relief !== null && !spec.simple) {
     const RS = 320, oc = canvas(RS, RS), og = oc.getContext('2d'), img = og.createImageData(RS, RS), rel = makeRelief(spec), st = 2 * ext / RS, steps = spec.relief?.steps || 0;
     for (let j = 0; j < RS; j++) for (let i = 0; i < RS; i++) {
       const x = -ext + (i + 0.5) * st, z = -ext + (j + 0.5) * st, h = rel(x, z), k = (j * RS + i) * 4;
@@ -262,10 +287,11 @@ export function paintGround(spec) {
     for (const lot of spec.lots || []) { g.save(); g.translate(P(lot.x), P(lot.z)); g.rotate(lot.rot); for (let i = -lot.n / 2; i <= lot.n / 2; i++) { g.beginPath(); g.moveTo(M(i * 2.6), -M(2.6)); g.lineTo(M(i * 2.6), M(2.6)); g.stroke(); } g.beginPath(); g.moveTo(-M(lot.n * 1.3), 0); g.lineTo(M(lot.n * 1.3), 0); g.stroke(); g.restore(); }
   }
   // flecks: thousands of tiny strokes give the hand-painted grain
-  for (let i = 0; i < (S >= 2048 ? 26000 : 9000); i++) {
+  for (let i = 0; i < (preview ? 0 : S >= 1536 ? 26000 : 9000); i++) {
     const x = r() * S, y = r() * S, l = 1.5 + r() * 4, light = r() < 0.5;
     g.strokeStyle = rgba(T.fleck[light ? 0 : 1], 0.1 + r() * 0.22); g.lineWidth = 1 + r() * 1.2; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - 0.5) * l, y - l); g.stroke();
   }
+  if (imageOnly) return c;
   // a low-res copy to sample colours from (grass picks up the ground it grows on)
   const small = canvas(256, 256), sg = small.getContext('2d', { willReadFrequently: true }); sg.drawImage(c, 0, 0, 256, 256);
   const data = sg.getImageData(0, 0, 256, 256).data;
@@ -315,7 +341,13 @@ export function paintGround(spec) {
   }
   const splat = tex(sc, false, false);
   splat.wrapS = splat.wrapT = THREE.ClampToEdgeWrapping; splat.anisotropy = 1;
-  return { map, splat, colorAt, bareAt, ext };
+  function dispose() {
+    alive = false;
+    map.image.close?.();
+    map.dispose();
+    splat.dispose();
+  }
+  return { map, splat, colorAt, bareAt, ext, dispose };
 }
 
 // ---------------------------------------------------------------- terrain
@@ -347,7 +379,7 @@ export function makeHeight(spec) {
     for (const p of spec.bays || []) { const d = Math.hypot(x - p.x, z - p.z); if (d < p.r) h = Math.min(h, -1.7 * smooth((1 - d / p.r) * 2.2)); }
     if (spec.river) { const d = Math.min(x - spec.river.x0, spec.river.x1 - x); if (d > -3) h = Math.min(h, -1.5 * smooth((d + 3) / 5)); }
     // knolls: real bumps under things nobody can stand on (boulders, standing stones)
-    if (h >= 0) for (const k of spec.knolls || []) { const d = Math.hypot(x - k.x, z - k.z); if (d < k.r) { const t = smooth(1 - d / k.r); h += k.h * t * t; } }
+    if (h >= 0) for (const k of spec.knolls || []) { const dx = x - k.x, dz = z - k.z; if (dx * dx + dz * dz < k.r * k.r) { const d = Math.sqrt(dx * dx + dz * dz); const t = smooth(1 - d / k.r); h += k.h * t * t; } }
     return h;
   };
 }
@@ -435,22 +467,23 @@ export function waterMaterial(colors, frozen = false) {
         gl_FragColor = vec4(col, clamp(mix(a, a + 0.25, uFrozen), 0.0, 0.97));
       }`,
   });
-  waterMats.push(m);
   return m;
 }
 export function updateWater(t, light, sun) { for (const m of waterMats) { m.uniforms.uTime.value = t; m.uniforms.uLight.value.copy(light); m.uniforms.uSun.value.copy(sun); } }
+export function trackWater(material) { waterMats.push(material); }
 export function forgetWater() { waterMats.length = 0; }
 
 // ---------------------------------------------------------------- paving ribbons and discs (crisp cobbles with feathered edges)
 const paveMats = new Map();
 export const groundQuality = { simple: false };
 function paveMaterial(kind) {
-  if (paveMats.has(kind)) return paveMats.get(kind);
+  const key = groundQuality.simple ? 'simple:' + kind : kind;
+  if (paveMats.has(key)) return paveMats.get(key);
   const t = sharedTextures()[kind];
-  if (groundQuality.simple) { const m = new THREE.MeshLambertMaterial({ map: t.map, vertexColors: true, transparent: true, depthWrite: false }); paveMats.set(kind, m); return m; }
+  if (groundQuality.simple) { const m = new THREE.MeshLambertMaterial({ map: t.map, vertexColors: true, transparent: true, depthWrite: false }); paveMats.set(key, m); return m; }
   const m = paveDetail(new THREE.MeshStandardMaterial({ map: t.map, normalMap: t.normal, roughness: 0.86, metalness: 0, vertexColors: true, transparent: true, depthWrite: false }));
   m.normalScale = new THREE.Vector2(1.0, 1.0);
-  paveMats.set(kind, m);
+  paveMats.set(key, m);
   return m;
 }
 const TILE = { cobble: 3.4, pave: 4.2, asphalt: 5, plank: 2.4 };

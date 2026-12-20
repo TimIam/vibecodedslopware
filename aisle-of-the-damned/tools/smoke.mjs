@@ -41,8 +41,8 @@ const server = http.createServer((req, res) => {
   res.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream' });
   fs.createReadStream(f).pipe(res);
 });
-await new Promise(r => server.listen(Number(opt('port', 0)), r));
-const url = `http://localhost:${server.address().port}/aisle-of-the-damned/?seed=${Number(opt('seed', 20261)) || 20261}&frozen` + (opt('gfx', false) ? `&gfx=${opt('gfx')}` : '');   // --gfx high|medium|low|soft (scenery.js quality; software GL defaults to soft)
+await new Promise(r => server.listen(Number(opt('port', 0)), '127.0.0.1', r));
+const url = `http://127.0.0.1:${server.address().port}/aisle-of-the-damned/?seed=${Number(opt('seed', 20261)) || 20261}&frozen` + (opt('gfx', false) ? `&gfx=${opt('gfx')}` : '');   // --gfx high|medium|low|soft (scenery.js quality; software GL defaults to soft)
 
 const report = { url, errors: [], warnings: [], checks: [], shots: [] };
 const check = (name, ok, info) => { report.checks.push({ name, ok: !!ok, info }); if (!ok) console.log('FAIL', name, info ?? ''); else console.log('ok  ', name, info ?? ''); };
@@ -281,6 +281,76 @@ try {
   await ev(() => window.__ad.freeze(true));
 
   report.models = await ev(() => ({ loaded: window.__ad.models.loaded.length, missing: window.__ad.models.missing }));
+  // Start clean so the previous PvP death and its cooldowns cannot affect these interactions.
+  await page.reload();
+  await page.waitForFunction(() => window.__ad?.ready);
+  await ev(async () => {
+    const A = window.__ad;
+    await A.newChar({ name: 'ShopTest', cls: 'bouncer' });
+    A.closeModals(); A.give('gold', 1000); A.teleport('shop');
+  });
+  await settle();
+  await page.click('#btn-hire');
+  await page.click('#hire [data-id="marl"]');
+  await page.click('#hire [data-returns]');
+  check('the job board hires a guard and opens returns', await ev(() => {
+    const s = window.__ad.G.shop;
+    return s.returnsDesk && s.staff.some(x => x.role === 'guard');
+  }));
+  await shot('19-job-board');
+  await page.click('#hire [data-id="marl"]');
+  check('the job board dismisses the guard', await ev(() => !window.__ad.G.shop.staff.length));
+  await page.keyboard.press('Escape');
+  const cost = await ev(() => {
+    const A = window.__ad, G = A.G;
+    A.teleport('town');
+    const vendor = A.interactables().find(x => x.kind === 'vendor');
+    A.teleport({ x: vendor.x, z: vendor.z }); G.char.wear = 0.4; A.interact(vendor.id);
+    return G.char.gold - G.repairCost();
+  });
+  await settle();
+  await page.click('#vendor [data-repair]');
+  check('vendor repair charges the quoted price', await ev(gold => window.__ad.G.char.gold === gold && !window.__ad.G.char.wear, cost));
+  await page.keyboard.press('Escape');
+  const tonic = await ev(() => {
+    const G = window.__ad.G;
+    G.give({ type: 'consumable', id: 'healing_tonic', name: 'Restock Tonic', effect: 'heal', potency: 10, qty: 2 });
+    G.hero.hp -= 20;
+    return G.char.bag.slots.findIndex(x => x?.id === 'healing_tonic');
+  });
+  await page.keyboard.press('b');
+  await page.dragAndDrop('#bag [data-i="' + tonic + '"]', '#bag-quick [data-quick="1"]');
+  check('bag drag assigns a quick slot', await ev(() => window.__ad.G.quickSlots()[1].id === 'healing_tonic'));
+  await page.keyboard.press('7');
+  check('quick key spends one dose', await ev(() => window.__ad.G.quickSlots()[1].count === 1));
+  await settle();
+  await shot('20-quick-items');
+  await ev(async () => {
+    const A = window.__ad, bag = A.G.char.bag;
+    const Bag = await import('./js/bag.js');
+    // Grant the late-game unlock to both sides of this offline fixture.
+    const world = A.net._net()._world();
+    const owner = Object.values(world.chars).find(c => c.name === A.G.char.name);
+    ((world.unlocks ||= {})[owner.id] ||= []).push('leg_bag_holding_on');
+    (A.G.char.flags.legendaries ||= []).push('leg_bag_holding_on');
+    Bag.upgradeToHoldingOn(bag);
+    for (const i of [5, 6, 7, 8, 9, 10, 26]) Bag.toggleProtect(bag, i);
+    A.render();
+  });
+  await page.waitForSelector('#bag [data-i="26"].prot');
+  await page.dragAndDrop('#bag [data-i="' + tonic + '"]', '#bag [data-i="26"]');
+  check('the seventh lock warns when a potion would drop', await ev(() =>
+    document.querySelector('#panel-bag .hint').textContent.includes('Item at risk') &&
+    !document.querySelector('#bag [data-i="26"].prot') && document.querySelector('#bagnote').textContent.includes('6/7')));
+  await page.dragAndDrop('#bag [data-i="0"]', '#bag [data-i="26"]');
+  check('replacing the potion with goods restores the seventh lock', await ev(() =>
+    document.querySelector('#bag [data-i="26"].prot') && document.querySelector('#bagnote').textContent.includes('7/7')));
+  await shot('21-seventh-lock');
+  check('the offline server also moved the stack into the expanded bag', await ev(() => {
+    const A = window.__ad, item = A.G.char.bag.slots[26];
+    return A.net._net()._world().items[item.netId]?.slot === 26;
+  }));
+  report.models.missing.push(...await ev(() => window.__ad.models.missing));
   check('every requested model loaded', report.models.missing.length === 0, JSON.stringify(report.models));
 } catch (e) {
   report.errors.push('smoke: ' + (e.stack || e.message || e));

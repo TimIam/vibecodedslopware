@@ -106,11 +106,13 @@ try {
     for (const cls of Object.keys(A.G.classes)) { const ch = Gm.newCharacter({ name: 'New ' + cls, race: 'hearthfolk', cls, ruleset: 'pve' }), want = C.classLook(cls, 0); starters[cls] = Object.keys(want).filter(s => s !== 'chest' && ch.equip[s]?.base !== want[s].base).map(s => `${s}: ${ch.equip[s]?.base} not ${want[s].base}`); }
     let home = 0; const mix = {};
     for (let i = 0; i < 400; i++) { if (C.npcRace('npc:' + i, 'tuskling') === 'tuskling') home++; const r = C.npcRace('npc:' + i, null); mix[r] = (mix[r] || 0) + 1; }
-    return { code, same, bad: [Net.decodeLook(undefined), Net.decodeLook('xx'), Net.decodeLook(42)], empty: Net.encodeLook(null), starters, home: home / 400, mix,
+    return { code, same, bad: [undefined, 'xx', 42, '?'.repeat(15), '-------r-------', '--------s------'].map(Net.decodeLook), empty: Net.encodeLook(null),
+      emptyOutfit: Net.decodeLook('-'.repeat(15)), starters, home: home / 400, mix,
       files: [M.heroFile('staff_guard', 'tuskling'), M.heroFile('customer_villager', 'glimmerfae'), M.heroFile('customer_disguised', 'mosskin'), M.heroFile('hero_hexer', 'hearthfolk'), M.heroFile('mon_rat', 'mosskin')] };
   });
   check('a look goes over the wire in 15 characters and comes back the same', pure.code.length === 15 && pure.same, pure.code);
   check('no look, or a damaged one, decodes to nothing (the full class kit, as before)', pure.bad.every(x => x === null) && pure.empty === '', JSON.stringify(pure.bad));
+  check('an intentionally empty outfit stays empty', pure.emptyOutfit && !Object.keys(pure.emptyOutfit).length);
   check('every class starts with its signature weapon types', Object.values(pure.starters).every(x => !x.length), JSON.stringify(Object.fromEntries(Object.entries(pure.starters).filter(([, v]) => v.length))));
   check('townsfolk: about three in four are the home race in a capital, an even mix elsewhere', pure.home > 0.68 && pure.home < 0.88 && Object.keys(pure.mix).length === 5 && Object.values(pure.mix).every(n => n > 40 && n < 130), `home ${pure.home} mix ${JSON.stringify(pure.mix)}`);
   check('staff and customers have a model per race; the trench coat and monsters do not', pure.files.join() === 'staff_guard__tuskling,customer_villager__glimmerfae,customer_disguised,hero_hexer,mon_rat', pure.files.join());

@@ -21,6 +21,8 @@ export const ACTIONS = [
   { id: 'skill6', label: 'Skill 6', group: 'Combat', keys: ['6'] },
   { id: 'target', label: 'Next enemy', group: 'Combat', keys: ['tab'] },
   { id: 'interact', label: 'Use / talk / gather', group: 'Combat', keys: ['e'] },
+  { id: 'legendary', label: 'Legendary ability', group: 'Combat', keys: ['g'] },
+  ...['q', '7', '8', '9'].map((key, i) => ({ id: 'quick' + i, label: 'Quick item ' + (i + 1), group: 'Consumables', keys: [key] })),
   { id: 'bag', label: 'Bag', group: 'Windows', keys: ['b', 'i'] },
   { id: 'char', label: 'Character', group: 'Windows', keys: ['c'] },
   { id: 'quests', label: 'Quest log', group: 'Windows', keys: ['l'] },
@@ -41,7 +43,15 @@ function load() {
   const b = defaults();
   try {
     const saved = JSON.parse(globalThis.localStorage?.getItem(KEY) || 'null');
-    if (saved && typeof saved === 'object') for (const [id, ks] of Object.entries(saved)) if (b[id] && Array.isArray(ks)) b[id] = [ks[0] || null, ks[1] || null];
+    if (saved && typeof saved === 'object') {
+      // Older saves could assign G and the potion keys before these actions existed.
+      const claimed = new Set();
+      for (const [id, ks] of Object.entries(saved)) if (Object.hasOwn(b, id) && Array.isArray(ks)) {
+        b[id] = [ks[0] || null, ks[1] || null];
+        for (const k of b[id]) if (k) claimed.add(k);
+      }
+      for (const id of Object.keys(b)) if (!Object.hasOwn(saved, id)) b[id] = b[id].map(k => claimed.has(k) ? null : k);
+    }
   } catch { }
   return b;
 }

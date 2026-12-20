@@ -272,7 +272,7 @@ export function createMusic(E) {
   function begin(id) {
     const T = themeOf(id); if (!T) return;
     const mine = M.loading = id;
-    Promise.all(samplesOf(T).map(([inst, m]) => E.need('i', inst, m))).then(() => {
+    Promise.all(samplesOf(T).map(([inst, m]) => E.need('i', inst, m, true))).then(() => {
       if (M.loading !== mine) return;
       M.loading = null;
       if (M.want !== id || !E.running()) return;

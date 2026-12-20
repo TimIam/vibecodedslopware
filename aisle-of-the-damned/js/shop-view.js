@@ -3,7 +3,7 @@
 // main.js calls buildRoom() when the zone is built, update() every frame and framing() for the camera.
 // Models come from tools/art/shop.py (fix_*, good_*, shop_*); textures are drawn here on canvases.
 import * as THREE from 'three';
-import { spawn, preload, release, keep } from './models.js';   // release(): free what leaves the room; keep(): geometry shared by every tag
+import { spawn, preload, release, keep, heroFile } from './models.js';   // release(): free what leaves the room; keep(): geometry shared by every tag
 import { shopToWorld } from './game.js';
 import * as D from './data.js';
 import * as Shop from './shop.js';
@@ -24,7 +24,6 @@ const SCHEMES = [
 const GEN = { dry: ['good_gen_box', 'good_gen_sack', 'good_gen_can', 'good_gen_jar'], chilled: ['good_gen_bottle', 'good_gen_carton', 'good_gen_jar'], produce: ['good_gen_crate'] };
 const GOOD_TINT = [[/honey|cider|oil|nectar/, '#f0a418'], [/salt/, '#5fa0e0'], [/flour/, '#e8cf8a'], [/cream|ice/, '#8fe0f0'], [/egg/, '#f0d8b0'], [/gossamer/, '#d08af0'], [/candy/, '#f0509a'], [/coal|ember/, '#e8501c'], [/kelp|eel/, '#3fb088'], [/spore/, '#9a6ad0'], [/lint|fluff|dust/, '#a898d8'], [/grease|spring/, '#6f8fc0'], [/truffle|jerky/, '#9a5a30'], [/tail/, '#d07070']];
 const ARMOR_TINT = { cloth: '#8468c8', leather: '#a06c38', mail: '#8ea2bc', plate: '#d6dce6' };
-const GEAR_MODELS = ['helm', 'chest', 'bundle', 'boots', 'blade', 'staff', 'shield', 'bow', 'jewel', 'lute'].map(n => 'shop_gear_' + n);
 const DECOR_MODELS = ['shop_window', 'shop_sconce', 'shop_candles', 'shop_barrel', 'shop_crates', 'shop_sacks', 'shop_plant', 'shop_wallshelf', 'shop_baskets', 'shop_broom', 'shop_clock', 'shop_sandwich', 'shop_streetlamp', 'shop_cauldron', 'shop_cabinet', 'shop_gumball', 'fix_door', 'fix_cart'];
 
 // ---------------------------------------------------------------- canvas textures
@@ -198,9 +197,45 @@ function prop(parent, name, x, y, z, rot = 0, scale = 1) {
 // ---------------------------------------------------------------- state
 let S = null;       // the room in view
 
+// Compile the actual room light/material combinations while the player is outdoors.
+// The staging scene never receives a frame and never replaces the active shop.
+let prepared = false;
+export function prepareRoom({ renderer, camera, shop, race, owner, customerRace, target }) {
+  if (prepared || !shop || !renderer.compileAsync) return;
+  prepared = true;
+  const idle = fn => globalThis.requestIdleCallback ? requestIdleCallback(fn, { timeout: 500 }) : setTimeout(fn, 20);
+  const queue = [() => texPlanks(), () => texWall(0), () => texCobble(), () => texRug(0)];
+  const models = [...DECOR_MODELS, ...shop.fixtures.map(f => f.type), 'customer_disguised', 'customer_villager__glimmerfae'];
+  for (let i = 0; i < 4; i++) for (const base of ['customer_villager', 'customer_adventurer']) {
+    models.push(heroFile(base, customerRace(shop.nextCust + i)));
+  }
+  const ready = preload(models);
+  const next = () => {
+    if (queue.length) { queue.shift()(); idle(next); return; }
+    ready.then(async () => {
+      const scene = new THREE.Scene(), zone = new THREE.Group();
+      const hemi = new THREE.HemisphereLight(), sun = new THREE.DirectionalLight();
+      scene.add(zone, hemi, sun);
+      const previous = S;
+      try { buildRoom({ scene, zone, hemi, sun, renderer, shop, mine: true, owner, race }); }
+      finally { S = previous; }
+      // The double-sided wings use a different character shader from a regular
+      // shopper. Warm both variants before a customer reaches the door.
+      zone.add(spawn('customer_villager', { race: 'glimmerfae' }), spawn('customer_disguised'));
+      await Promise.resolve(); // allow models already in the GLB cache to attach
+      const old = renderer.getRenderTarget();
+      let compiled;
+      try { renderer.setRenderTarget(target()); compiled = renderer.compileAsync(scene, camera); }
+      finally { renderer.setRenderTarget(old); }
+      await compiled;
+      release(zone);
+    }).catch(e => console.warn('Shop shader warmup failed', e));
+  };
+  idle(next);
+}
+
 // ---------------------------------------------------------------- the room
 export function buildRoom({ scene, zone, hemi, sun, renderer, shop, mine, owner, race }) {
-  preload([...DECOR_MODELS, ...GEAR_MODELS, ...Object.keys(D.FIXTURES), ...new Set(Object.values(D.GOODS).map(g => g.model)), ...Object.values(GEN).flat()]);
   scene.background = new THREE.Color(BG);
   hemi.intensity = 0; sun.intensity = 0;            // the shop brings its own light (removed with the zone)
   const si = mine ? 0 : 1 + hashStr(String(owner || shop.owner || 'n')) % (SCHEMES.length - 1), sc = SCHEMES[si];

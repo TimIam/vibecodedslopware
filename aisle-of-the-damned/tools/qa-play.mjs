@@ -61,8 +61,8 @@ const server = http.createServer((req, res) => {
   res.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream', 'cache-control': 'no-cache' });
   fs.createReadStream(f).pipe(res);
 });
-await new Promise(r => server.listen(0, r));
-const BASE = `http://localhost:${server.address().port}/aisle-of-the-damned/`;
+await new Promise(r => server.listen(0, '127.0.0.1', r));
+const BASE = `http://127.0.0.1:${server.address().port}/aisle-of-the-damned/`;
 
 // ---------------------------------------------------------------- the report
 const report = { bugs: [], steps: [], perf: [], load: null, soak: null, shots: shotsDir };
@@ -178,6 +178,27 @@ class Player {
   }
   key(k, ms = 60) { return this.page.keyboard.press(k, { delay: ms }); }
   async hold(keys, ms) { for (const k of keys) await this.page.keyboard.down(k); await sleep(ms); for (const k of keys) await this.page.keyboard.up(k); }
+  // A hero against a wall can receive W correctly without moving. Check the
+  // input itself, then check displacement along an unobstructed direction.
+  async checkWalkAfter(where) {
+    const before = await this.st();
+    const key = await this.ev(() => {
+      const {hero, world} = window.__ad.G;
+      return [['w',1,1], ['s',-1,-1], ['a',-1,1], ['d',1,-1]].find(([,x,z]) =>
+        [0.2,0.4,0.6,0.8,1,1.2,1.4].every(t => !world.canStand || world.canStand(hero.x+x*t,hero.z+z*t)))?.[0];
+    });
+    if (!key) throw Error('No clear walking direction ' + where);
+    await this.page.keyboard.down(key);
+    let input;
+    try {
+      await sleep(500);
+      input = await this.ev(() => ({ ...window.__ad.G.input }));
+    } finally { await this.page.keyboard.up(key); }
+    const after = await this.st();
+    const distance = Math.hypot(after.hero.x-before.hero.x, after.hero.z-before.hero.z);
+    if (!Math.hypot(input.dx, input.dz) || distance < 1) bug('high', 'input', 'Cannot walk ' + where, JSON.stringify({ key, input, distance }));
+    await sleep(120);
+  }
   // screen position of a world point, and whether a click there reaches the 3D view (not a HUD block or window)
   async at(x, z, y = 0.6) {
     return this.ev(([x, y, z]) => { const [sx, sy] = window.__ad.project(x, y, z); const e = sx >= 0 && sy >= 0 && sx < innerWidth && sy < innerHeight ? document.elementFromPoint(sx, sy) : null; return { sx, sy, free: !!e && e.id === 'view' }; }, [x, y, z]);
@@ -304,20 +325,38 @@ class Player {
   }
   // fight whatever is nearest with real input: Tab, skill keys, and clicks on the monster
   async fight({ seconds = 25, until } = {}) {
-    const t0 = Date.now(); let casts = 0;
-    while (Date.now() - t0 < seconds * 1000) {
-      const s = await this.ev(() => { const A = window.__ad, G = A.G, h = G.hero; const ms = G.world.ents.filter(e => e.alive && e.team !== h.team && e.kind !== 'npc' && !e.grubb).map(e => ({ id: e.id, x: e.x, z: e.z, d: Math.hypot(e.x - h.x, e.z - h.z), scale: e.scale || 1 })).sort((a, b) => a.d - b.d); return { alive: h.alive, hp: h.hp / h.maxHp, target: G.target?.id ?? null, near: ms[0] || null, level: G.char.level, ground: G.ground.length, modal: !document.querySelector('#death').classList.contains('hidden') || !document.querySelector('#popup').classList.contains('hidden') }; });
-      if (s.modal) await this.closeModals();
-      if (!s.alive) return { died: true, casts };
+    const t0 = Date.now(); let casts = 0, next = 0;
+    for (;;) {
+      const s = await this.ev(() => {
+        const G = window.__ad.G, h = G.hero, t = G.world.t;
+        const ms = G.world.ents.filter(e => e.alive && e.team !== h.team && e.kind !== 'npc' && !e.grubb)
+          .map(e => ({ id: e.id, x: e.x, z: e.z, d: Math.hypot(e.x - h.x, e.z - h.z), scale: e.scale || 1 })).sort((a, b) => a.d - b.d);
+        const ready = G.abilityList().map((a, i) => a.unlock <= G.char.level && (h.cooldowns[a.id] || 0) <= t &&
+          (a.gcd === false || h.gcdUntil <= t) && (a.cost || 0) <= h.res.cur ? i : -1).filter(i => i >= 0);
+        return { level: G.char.level, xp: G.char.xp, target: ms.find(m => m.id === G.target?.id), near: ms[0],
+          ready, range: h.basic.range, busy: !!h.casting || !!G.moveTo?.follow, popup: !!G.popup || !!G.deathReport?.won,
+          died: !h.alive || !!(G.deathReport && !G.deathReport.won) };
+      });
+      // The death window persists after the hero has already respawned at full health.
+      if (s.died) return { died: true, casts };
       if (until && await until(s)) return { casts };
+      if (Date.now() - t0 >= seconds * 1000) return { casts, timeout: true };
+      if (s.popup) { await this.closeModals(); continue; }
       if (!s.near || s.near.d > 40) return { casts, clear: true };
-      if (s.target == null) { if (s.near.d < 22) await this.key('Tab'); if (!(await this.ev(() => window.__ad.G.target))) await this.clickWorld(s.near.x, s.near.z, { y: 0.9 * s.near.scale }); }
-      if (s.near.d > 14) { await this.walkTo(s.near.x, s.near.z, { range: 10, timeout: 12000, why: 'toward a monster' }); continue; }
-      for (const k of ['1', '2', '3', '4', '5', '6']) { await this.key(k, 30); casts++; await sleep(140); }
-      await this.clickWorld(s.near.x, s.near.z, { y: 0.9 * s.near.scale });   // keep swinging
-      await sleep(500);
+      if (s.busy) { await sleep(180); continue; }
+      if (!s.target && s.near.d < 25) { await this.key('Tab'); continue; }
+      // A click on a moving enemy's old position walks into the pack and interrupts a spell.
+      // Approach once, then let target lock maintain basic attacks between learned skills.
+      const m = s.target || s.near;
+      if (!s.target || m.d > s.range) {
+        if (!await this.clickWorld(m.x, m.z, { y: 0.9 * m.scale }))
+          await this.walkTo(m.x, m.z, { range: Math.min(20, s.range - 0.3), timeout: 12000, why: 'toward a monster' });
+      } else if (s.ready.length) {
+        const i = s.ready.find(i => i >= next) ?? s.ready[0];
+        await this.key(String(i + 1), 30); casts++; next = i + 1;
+      }
+      await sleep(250);
     }
-    return { casts, timeout: true };
   }
 }
 
@@ -583,8 +622,7 @@ async function segField(browser, gfx) {
     for (const f of ['loot', 'quest', 'warn', 'chat', 'all']) { await page.click(`#chat .tabs b[data-f="${f}"]`); await sleep(80); await P.audit('chat tab ' + f); }
     // walking while the chat box has focus: W must type, not walk; Esc gives the keys back
     await P.key('Enter'); await page.keyboard.down('w'); await sleep(300); await page.keyboard.up('w'); await P.key('Escape'); await sleep(100);
-    const b = await P.st(); await P.hold(['w'], 500); const c = await P.st();
-    if (Math.hypot(c.hero.x - b.hero.x, c.hero.z - b.hero.z) < 1) bug('high', 'input', 'W does not walk after leaving the chat box with Esc', `focus on ${await P.ev(() => document.activeElement?.id || document.activeElement?.tagName)}`);
+    await P.checkWalkAfter('after leaving chat with Esc');
     const moved = await P.ev(async () => { const h = window.__ad.G.hero, x = h.x, z = h.z; await new Promise(r => setTimeout(r, 300)); return Math.hypot(h.x - x, h.z - z); });
     if (moved > 0.05) bug('high', 'input', 'the hero walks by itself after chatting (a key stuck down)', `${moved.toFixed(2)} m`);
     return `log ends: ${logTxt.slice(-70)}`;
@@ -620,8 +658,7 @@ async function segField(browser, gfx) {
     await P.key('Escape'); await sleep(300);
     const open2 = await menu();
     if (open2) { bug('med', 'input', 'Esc does not close the game menu', ''); await page.click('[data-sys="resume"]').catch(() => { }); await P.closeWindows(); }
-    const c0 = await P.st(); await P.hold(['w'], 500); const c1 = await P.st();
-    if (Math.hypot(c1.hero.x - c0.hero.x, c1.hero.z - c0.hero.z) < 1) bug('high', 'input', 'cannot walk after closing the game menu', '');
+    await P.checkWalkAfter('after closing the game menu');
     return `menu ${open1} -> ${open2}${walked ? '; W walks the hero behind the open menu' : ''}`;
   });
 
@@ -899,7 +936,17 @@ async function segDungeon(browser, gfx) {
 
   await P.step('die to a monster: the death window, Continue, walk on', async () => {
     let s = await P.st();
-    if (!(await page.isVisible('#death'))) { await P.ev(() => { const h = window.__ad.G.hero; h.maxHp = 400; h.hp = 5; }); }   // CHEAT: 5 hp, the boss does the rest
+    if (!(await page.isVisible('#death'))) {
+      // Use a fresh boss and no party. The group can kill the previous boss
+      // or heal 5 HP to full before its next swing.
+      await P.ev(() => {
+        const A = window.__ad, G = A.G;
+        for (const ally of G.party.filter(p => !p.me)) G.leaveParty(ally.id);
+        A.teleport('dungeon', { dungeon: 'dun_root_cellar', seed: 5 });
+        A.teleport('boss');
+        G.hero.maxHp = 400; G.hero.hp = 5;
+      });
+    }
     const t0 = Date.now(); while (Date.now() - t0 < 40000 && !(await page.isVisible('#death'))) { await sleep(400); if ((await P.st()).mode !== 'dungeon') break; }
     if (!(await page.isVisible('#death'))) { bug('med', 'death', 'a 5 hp hero next to a dungeon boss was not killed in 40 s', JSON.stringify((await P.st()).hero)); return 'did not die'; }
     await P.audit('death window'); await P.frames('death', 3, 150);
@@ -911,8 +958,7 @@ async function segDungeon(browser, gfx) {
     if (await page.isVisible('#death')) throw new Error('the death window does not close');
     s = await P.st();
     if (!(s.hero.hp > 0)) bug('high', 'death', 'the hero is still dead after Continue', JSON.stringify(s.hero));
-    const b = await P.st(); await P.hold(['w'], 700); const c = await P.st();
-    if (Math.hypot(c.hero.x - b.hero.x, c.hero.z - b.hero.z) < 1) bug('high', 'death', 'cannot walk after waking up', `${s.mode}`);
+    await P.checkWalkAfter('after waking up');
     if (/in town/.test(body) && s.mode !== 'town') bug('low', 'death', 'the death window says town but you wake elsewhere', s.mode);
     return `${title}: ${body.slice(0, 70)} -> ${s.mode}/${s.zone || s.dungeon || ''} hp ${s.hero.hp}/${s.hero.maxHp}${behind ? '; hotkeys work behind the death window' : ''}`;
   });
@@ -1028,16 +1074,17 @@ async function segRoster(browser, gfx) {
     await P.closeModals();
     await P.step(`${race} ${cls}: first steps and first fight`, async () => {
       await P.hold(['w'], 500); await P.hold(['d'], 500);
-      const r = await P.fight({ seconds: 45, until: async () => (await P.st()).hero.xp > 0 });
+      const r = await P.fight({ seconds: 45, until: s => s.xp > 0 || s.level > 1 });
       await P.frames('fight', 4, 120); await P.audit('first fight');
       const s = await P.st();
       const model = await P.ev(() => { const o = window.__ad.heroObj(); return o ? { fallback: !!o.userData.fallback, name: o.name, kids: o.children[0]?.children.length } : null; });
       if (!model || model.fallback || !model.kids) bug('high', 'art', `the ${race} ${cls} hero has no model`, JSON.stringify(model));
       const missing = await P.ev(() => window.__ad.models.missing);
       if (missing.length) bug('high', 'art', 'models failed to load', missing.join(', '));
-      if (!r.died && s.hero.xp === 0 && s.hero.level === 1) bug('med', 'combat', `a level 1 ${cls} earned no XP in 45 s of real key presses`, `${r.casts} presses, hp ${s.hero.hp}/${s.hero.maxHp}, target ${s.target}`);
+      if (r.died || (s.hero.xp === 0 && s.hero.level === 1)) throw Error(`Level 1 ${cls} ${r.died ? 'died' : 'earned no XP'} in the first fight (${r.casts} presses, target ${s.target})`);
       return `${s.zone}: xp ${s.hero.xp}, hp ${s.hero.hp}/${s.hero.maxHp}, ${r.casts} presses${r.died ? ', died' : ''}`;
     });
+    if (opt('first-only', false)) { await P.ctx.close(); continue; }
     await P.step(`${race} ${cls}: all six skills at level 20 (real keys)`, async () => {
       await P.ev(() => { const A = window.__ad; A.closeModals(); A.setLevel(20); A.dress('rare', 20); A.heal(); });   // CHEAT: level 20
       await P.closeModals();
@@ -1074,8 +1121,11 @@ async function measureLoad(browser) {
     const tReady = Date.now() - t0;
     const nav = await page.evaluate(() => { const p = performance.getEntriesByType('paint').find(e => e.name === 'first-contentful-paint'); const n = performance.getEntriesByType('navigation')[0]; return { fcp: p ? Math.round(p.startTime) : null, dcl: Math.round(n.domContentLoadedEventEnd), load: Math.round(n.loadEventEnd), firstRaf: Math.round(window.__qa.firstRaf) }; });
     const titleBytes = served.reduce((a, s) => a + s.bytes, 0), titleGz = served.reduce((a, s) => a + s.gz, 0), titleReq = served.length;
-    const t1 = Date.now();
-    await page.evaluate(() => { window.__qa.t1 = performance.now(); });
+    await page.click('.fe-menu [data-fe="play"]');
+    await page.click('.srv.pve');
+    await page.click('.fe-servers [data-fe="pick"]');
+    await page.locator('.cslot.empty, #races .card-opt').filter({ visible: true }).first().waitFor();
+    if (await page.locator('.cslot.empty').first().isVisible()) await page.locator('.cslot.empty').first().click();
     await page.click('#races .card-opt:nth-child(1)'); await page.click('#classes .card-opt[data-cls="bouncer"]'); await page.fill('#cname', mode === 'cold' ? 'Loadcold' : 'Loadwarm');
     const tClick = Date.now();
     await page.click('#join');
@@ -1091,8 +1141,12 @@ async function measureLoad(browser) {
     const total = served.reduce((a, s) => a + s.bytes, 0), totalGz = served.reduce((a, s) => a + s.gz, 0);
     const by = {}; for (const s of served) { const k = path.extname(s.url) || 'html'; (by[k] ||= { n: 0, bytes: 0, gz: 0 }); by[k].n++; by[k].bytes += s.bytes; by[k].gz += s.gz; }
     const biggest = [...served].sort((a, b) => b.bytes - a.bytes).slice(0, 8).map(s => `${path.basename(s.url)} ${(s.bytes / 1024).toFixed(0)}K`);
+    // Paint timing can arrive after the title becomes interactive.
+    nav.fcp ??= await page.evaluate(() => {
+      const p = performance.getEntriesByName('first-contentful-paint', 'paint')[0];
+      return p ? Math.round(p.startTime) : null;
+    });
     out[mode] = { readyMs: tReady, ...nav, titleReq, titleKB: Math.round(titleBytes / 1024), titleGzKB: Math.round(titleGz / 1024), joinToWorldMs: tWorld, joinToHeroMs: tHero, joinToAllAssetsMs: Math.max(tHero, tAll), requests: served.length, totalKB: Math.round(total / 1024), totalGzKB: Math.round(totalGz / 1024), by, biggest };
-    void t1;
     await page.close();
   }
   await out.ctx.close(); delete out.ctx;
@@ -1116,7 +1170,7 @@ const SCENES = [
 async function measurePerf(browser, tiers) {
   for (const gfx of tiers) {
     for (const rate of [1, THROTTLE]) {
-      const P = new Player(await open(browser, { gfx, label: `perf ${gfx} x${rate}` }), `perf-${gfx}-x${rate}`);
+      const P = new Player(await open(browser, { gfx, query: '&nointro&notutorial', label: `perf ${gfx} x${rate}` }), `perf-${gfx}-x${rate}`);
       await P.cdp.send('Emulation.setCPUThrottlingRate', { rate });
       const ms = Math.max(2500, FRAMES / 60 * 1000) * (rate > 1 ? 1.5 : 1);
       for (const [name, setup] of SCENES) {
@@ -1141,7 +1195,7 @@ async function measurePerf(browser, tiers) {
 
 // zone-change hitch: how long the frame that builds a zone takes (the player sees it as a freeze)
 async function measureZoneBuild(browser, gfx) {
-  const P = new Player(await open(browser, { gfx, label: 'zone build' }), 'zonebuild');
+  const P = new Player(await open(browser, { gfx, query: '&nointro&notutorial', label: 'zone build' }), 'zonebuild');
   await P.ev(() => window.__ad.newChar({ name: 'Zoner', cls: 'bouncer' })); await P.ev(() => { window.__ad.closeModals(); window.__ad.setLevel(8); }); await sleep(2000);
   const out = [];
   for (const [label, where, o] of [['field (first visit)', 'field', { zone: 'middling_wood' }], ['town (first visit)', 'town', {}], ['dungeon (first visit)', 'dungeon', { dungeon: 'dun_root_cellar', seed: 5 }], ['shop (first visit)', 'shop', {}], ['field (again)', 'field', { zone: 'middling_wood' }], ['town (again)', 'town', {}], ['dungeon (again)', 'dungeon', { dungeon: 'dun_root_cellar', seed: 5 }]]) {

@@ -143,7 +143,7 @@ export function sync(box, w, e, { max = 12 } = {}) {
 }
 
 // ---------------------------------------------------------------- party frames (keyed, so their aura rows and portraits survive every update)
-export function partyFrames(box, members, { w, classes = {}, portrait } = {}) {
+export function partyFrames(box, members, { w, classes = {}, portrait, select, target } = {}) {
   const have = box._f || (box._f = new Map());
   const keep = new Set();
   let prev = null;
@@ -152,6 +152,13 @@ export function partyFrames(box, members, { w, classes = {}, portrait } = {}) {
     let f = have.get(e.id);
     if (!f) {
       f = document.createElement('div'); f.className = 'frame';
+      if (select) {
+        f.setAttribute('role', 'button'); f.tabIndex = 0;
+        f.onclick = () => select(f._member);
+        f.onkeydown = ev => {
+          if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); ev.stopPropagation(); f.click(); }
+        };
+      }
       f.innerHTML = `<i class="mini"></i><div class="fname"><span></span><span></span></div><div class="bar hp"><i></i></div><div class="auras sm"></div>`;
       f._q = s => f.querySelector(s);
       f._q('.mini').innerHTML = UI.mobIcon(e);
@@ -159,6 +166,11 @@ export function partyFrames(box, members, { w, classes = {}, portrait } = {}) {
     }
     const nm = e.name + (e.kind === 'pet' ? ' (pet)' : e.grubb ? ' (fighting beside you)' : ''), sub = e.kind === 'ally' ? (classes[e.classId]?.name || '') + ' L' + e.level : '';
     if (f._nm !== nm + sub) { f._nm = nm + sub; f._q('.fname').firstChild.textContent = nm; f._q('.fname').lastChild.textContent = sub; }
+    f._member = e;
+    if (select) {
+      f.setAttribute('aria-label', 'Target ' + nm);
+      f.setAttribute('aria-pressed', String(target === e));
+    }
     const hp = (100 * e.hp / e.maxHp).toFixed(0) + '%';
     if (f._hp !== hp) { f._hp = hp; f._q('.bar i').style.width = hp; f.classList.toggle('low', e.hp < e.maxHp * 0.3); }
     sync(f._q('.auras'), w, e, { max: 7 });

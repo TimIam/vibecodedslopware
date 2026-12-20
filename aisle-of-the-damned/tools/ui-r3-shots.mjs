@@ -10,7 +10,7 @@
 // that an automated run without ?fullflow still lands on character creation with none of this in the way.
 // Exit code 1 on any page error, console error or failed check.
 //
-//   node aisle-of-the-damned/tools/ui-r3-shots.mjs [--out <dir>] [--only <part,part>] [--headed] [--gpu]
+//   node aisle-of-the-damned/tools/ui-r3-shots.mjs [--out <dir>] [--only <part,part>] [--headed] [--gpu] [--hd]
 //   parts: flow, intro, tips, toasts, menu, settings, handbook, map, plates, windows, chars, auto, hd
 import http from 'node:http';
 import fs from 'node:fs';
@@ -43,15 +43,16 @@ const server = http.createServer((req, res) => {
   res.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream', 'cache-control': 'no-store' });
   fs.createReadStream(f).pipe(res);
 });
-await new Promise(r => server.listen(0, r));
-const base = `http://localhost:${server.address().port}/aisle-of-the-damned/`;
+await new Promise(r => server.listen(0, '127.0.0.1', r));
+const base = `http://127.0.0.1:${server.address().port}/aisle-of-the-damned/`;
 const FULL = base + '?fullflow&seed=11';
 const errors = [], shots = [], checks = [];
 const check = (name, ok, info) => { checks.push({ name, ok: !!ok }); console.log(ok ? 'ok  ' : 'FAIL', name, info ?? ''); if (!ok) errors.push('check: ' + name + ' ' + (info ?? '')); };
 const gl = opt('gpu', false) ? ['--use-angle=d3d11', '--ignore-gpu-blocklist'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
 const browser = await chromium.launch({ channel: 'chrome', headless: !opt('headed', false), args: [...gl, '--mute-audio'] });
 try {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const viewport = opt('hd', false) ? { width: 1920, height: 1080 } : { width: 1280, height: 800 };
+  const context = await browser.newContext({ viewport });
   const page = await context.newPage();
   page.on('pageerror', e => errors.push('pageerror: ' + String(e.stack || e.message || e).slice(0, 600)));
   page.on('console', m => { const s = m.text(); if (m.type() === 'error' && !/GPU stall|swiftshader|WebGL|404/i.test(s)) errors.push('console: ' + s.slice(0, 400)); });
@@ -323,7 +324,8 @@ try {
     check('the wheel zooms the map', v.k > 1.8, JSON.stringify(v));
     await page.mouse.move(cx, cy); await page.mouse.down(); await page.mouse.move(cx - 140, cy - 60, { steps: 6 }); await page.mouse.up(); await wait(300);
     const v2 = await ev(() => window.__ad.ui.UI.Map.view());
-    check('dragging pans it', Math.abs((v2.x - v.x) + 140) < 12 && Math.abs((v2.y - v.y) + 60) < 12 && v2.k === v.k, `${JSON.stringify(v)} -> ${JSON.stringify(v2)}`);
+    const mapScale = box.width / v.w;
+    check('dragging pans it', Math.abs((v2.x - v.x) * mapScale + 140) < 3 && Math.abs((v2.y - v.y) * mapScale + 60) < 3 && v2.k === v.k, `${JSON.stringify(v)} -> ${JSON.stringify(v2)}`);
     check('a drag is not a travel click (the map is still open)', await ev(() => 'map' in window.__ad.ui.windows()));
     await page.mouse.move(box.x + box.width - 60, box.y + box.height - 60); await wait(300);
     await shot('13-map-zoomed');
@@ -382,7 +384,7 @@ try {
     for (const [name, list] of sets) {
       await closeAll(); await ev(l => { for (const p of l) window.__ad.panel(p); }, list); await wait(450); await quiet();
       const w = await ev(() => window.__ad.ui.windows());
-      check(`${list.join(' + ')}: wholly on screen`, list.every(p => w[p] && w[p].x >= 0 && w[p].y >= 0 && w[p].x + w[p].w <= 1280 && w[p].y + w[p].h <= 800), JSON.stringify(w));
+      check(`${list.join(' + ')}: wholly on screen`, list.every(p => w[p] && w[p].x >= 0 && w[p].y >= 0 && w[p].x + w[p].w <= viewport.width && w[p].y + w[p].h <= viewport.height), JSON.stringify(w));
       await frames(6, 120); await shot('15-windows-' + name);
     }
     // closing: the class goes at once (the code sees it closed), the window fades
@@ -438,7 +440,7 @@ try {
     await closeAll(); await ev(() => window.__ad.panel('help')); await wait(400); await quiet(); await shot('16-hd-handbook');
     await closeAll(); await ev(() => { const A = window.__ad; A.panel('map'); }); await wait(900); await ev(() => window.__ad.ui.UI.Map.zoomTo(2, [0.35, 0.45])); await page.mouse.move(1800, 900); await wait(600);
     await shot('16-hd-map-zoomed');
-    await closeAll(); await ev(() => window.__ad.freeze(false)); await size(1280, 800); await wait(400);
+    await closeAll(); await ev(() => window.__ad.freeze(false)); await page.setViewportSize(viewport); await wait(400);
   }
 
   // ---------------------------------------------------------------- log out, the character list, a second character, delete
@@ -488,6 +490,8 @@ try {
     await wait(400); await quiet();
     check('the title offers to continue as the last character', /Continue/.test(await page.textContent('.fe-menu')) && /Marrow/.test(await page.textContent('.fe-menu')));
     await shot('18-title-continue');
+    const savedGold = await ev(() => JSON.parse(localStorage.getItem('aotd.save.v1')).Marrow.gold);
+    await ev(() => { window.__originalServerList = window.__ad.net._net().serverList; });
     // the server list with a live backend (mocked here: this machine runs the local world)
     await ev(() => { const net = window.__ad.net._net(); window.__mode = net.mode; net.mode = 'online'; net.serverList = async () => ({ servers: [{ name: 'PvE-1', ruleset: 'pve', num: 1, population: 128, capacity: 128 }, { name: 'PvE-2', ruleset: 'pve', num: 2, population: 97, capacity: 128 }, { name: 'PvE-3', ruleset: 'pve', num: 3, population: 14, capacity: 128 }, { name: 'PvP-1', ruleset: 'pvp', num: 1, population: 61, capacity: 128 }] }); window.__ad.ui.UI.Menu.go('servers'); });
     await page.waitForFunction(() => window.__ad.ui.menu().live, null, { timeout: 8000 }); await wait(700); await quiet();
@@ -497,12 +501,14 @@ try {
     await size(1920, 1080); await wait(500); await shot('18-hd-servers-live-mock');
     await ev(() => window.__ad.ui.UI.Menu.go('chars')); await wait(400); await quiet(); await shot('18-hd-characters');
     await ev(() => window.__ad.ui.UI.Menu.go('title')); await wait(400); await quiet(); await shot('18-hd-title');
-    await size(1280, 800);
+    await page.setViewportSize(viewport);
+    // Restore local authority before loading a real save.
+    await ev(() => { const net = window.__ad.net._net(); net.mode = window.__mode; net.serverList = window.__originalServerList; });
     // Continue enters the world with no opening and no story page (it has been there before)
     await page.click('.fe-menu [data-fe="continue"]');
     await page.waitForFunction(() => ['field', 'town'].includes(window.__ad.G.mode), null, { timeout: 20000 }); await wait(1500);
     const back = await ev(() => ({ s: window.__ad.state(), intro: window.__ad.ui.intro(), popup: !document.querySelector('#popup').classList.contains('hidden') }));
-    check('Continue puts the character back where it logged out, without the opening', back.s.mode === 'town' && back.s.hero.cls === 'bouncer' && back.s.gold > 1000 && !back.intro && !back.popup, JSON.stringify({ mode: back.s.mode, gold: back.s.gold, lvl: back.s.hero.level }));
+    check('Continue puts the character back where it logged out, without the opening', back.s.mode === 'town' && back.s.hero.cls === 'bouncer' && back.s.gold === savedGold && !back.intro && !back.popup, JSON.stringify({ mode: back.s.mode, gold: back.s.gold, savedGold, lvl: back.s.hero.level, intro: !!back.intro, popup: back.popup }));
   }
   console.log(JSON.stringify(await ev(() => ({ tips: window.__ad.ui.tips(), menu: window.__ad.ui.menu() }))));
 } catch (e) {

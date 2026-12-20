@@ -21,7 +21,7 @@ export function focus(el) { if (order.at(-1) === el) return; order = order.filte
 function place(el, x, y) {                       // x, y: viewport pixels of the window's top-left corner
   const r = rectOf(el), s = sc();
   x = Math.max(4, Math.min(innerWidth - r.w - 4, x));
-  y = Math.max(4, Math.min(innerHeight - Math.min(r.h, 60) - 4, y));
+  y = Math.max(4, Math.min(innerHeight - r.h - 4, y));
   el.style.left = (x / s).toFixed(1) + 'px'; el.style.top = (y / s).toFixed(1) + 'px';
   el.style.right = 'auto'; el.style.bottom = 'auto'; el.style.transform = 'none';
   return { x, y };
@@ -57,6 +57,19 @@ function opened(el, later) {
     el.style.animation = 'none';
     const spot = findSpot(el, later);
     if (spot) { place(el, spot[0], spot[1]); w.auto = true; }
+    else {
+      const r = rectOf(el);
+      if (r.l < 0 || r.t < 0 || r.r > innerWidth || r.b > innerHeight) { place(el, r.l, r.t); w.auto = true; }
+      // Large reference windows share the centre when the desktop is full.
+      // Retire only obscured auto-placed windows, leaving custom layouts alone.
+      const big = ['char', 'map', 'craft', 'settings', 'help'];
+      if (big.includes(w.id)) for (const other of order) {
+        const id = wins.get(other).id;
+        if (other === el || !isOpen(other) || !big.includes(id) || Prefs.winPos(id)) continue;
+        const a = rectOf(el), b = rectOf(other);
+        if (area(a, b) > 0.6 * Math.min(a.w * a.h, b.w * b.h)) other.classList.add('hidden');
+      }
+    }
     void el.offsetWidth; el.style.animation = '';
   }
   focus(el);

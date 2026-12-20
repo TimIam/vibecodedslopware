@@ -48,7 +48,7 @@ export function createSky(renderer) {
       key = k; last = time;
       U.uZenith.value.copy(p.zenith); U.uHorizon.value.copy(p.horizon); U.uGround.value.copy(p.ground); U.uSun.value.copy(p.sun); U.uSunDir.value.copy(p.sunDir).normalize(); U.uClouds.value = p.clouds; U.uSeed.value = Math.floor(time / 90) * 1.7;
       pmrem ||= new THREE.PMREMGenerator(renderer);
-      const next = pmrem.fromScene(scene, 0, 0.1, 50);
+      const next = pmrem.fromScene(scene, 0, 0.1, 50, { size: 64 });
       target.environment = next.texture;
       rt?.dispose(); rt = next;
       return true;

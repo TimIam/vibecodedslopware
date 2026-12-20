@@ -26,7 +26,9 @@ export function upgradeToHoldingOn(bag) {
   return bag;
 }
 
-export function isProtected(bag, i) { return bag.protected.includes(i) || bag.goodsSlot === i; }
+export function isProtected(bag, i) {
+  return bag.protected.includes(i) || (bag.goodsSlot === i && (!bag.slots[i] || stacks(bag.slots[i])));
+}
 // What the seventh lock is actually protecting right now: the stack in it if it is goods or materials, else null
 // (gear, a legendary or a potion parked there is not protected).
 export function goodsSlotHolds(bag) { const it = bag.goodsSlot != null ? bag.slots[bag.goodsSlot] : null; return stacks(it) ? it : null; }
@@ -79,11 +81,11 @@ export function addItem(bag, item) {
   return true;
 }
 
-// Take n of the item in slot i (goods), or the whole item (gear). Returns the taken item or null.
+// Potions can come in stacks but do not qualify for the goods-only lock or merge across potencies.
 export function takeFrom(bag, i, n = 1) {
   const s = bag.slots[i];
   if (!s) return null;
-  if (stacks(s) && s.qty > n) { s.qty -= n; return { ...s, qty: n }; }
+  if ((stacks(s) || s.type === 'consumable') && s.qty > n) { s.qty -= n; return { ...s, qty: n }; }
   bag.slots[i] = null;
   return s;
 }

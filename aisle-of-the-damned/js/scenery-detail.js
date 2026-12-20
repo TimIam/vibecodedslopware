@@ -9,10 +9,12 @@
 //     and keep off roads, water and paving through the splat map.
 //   - contactBlobs(): a soft dark blob under every tree, rock and prop, so things sit on the ground.
 // Nothing here knows about zones; scenery.js decides what a theme gets.
-import * as THREE from 'three';
+// Module workers do not inherit the document's import map. Use the same module URL.
+import * as THREE from '../../the-endgame-is-3d/vendor/three/build/three.module.js';
+import { bakeTile, replaceTile } from './scenery-bake.js';
 import { rng } from './rng.js';
 
-function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+function canvas(w, h) { if (typeof document === 'undefined') return new OffscreenCanvas(w, h); const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
 // draw fn at (x, y) and at its wrapped copies, so a texture tiles
 function wrapDraw(S, x, y, rad, fn) { for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) { if (x + ox + rad < 0 || x + ox - rad > S || y + oy + rad < 0 || y + oy - rad > S) continue; fn(x + ox, y + oy); } }
 function dataTex(c) {
@@ -135,9 +137,17 @@ function paintTile(kind, S) {
 }
 const tiles = new Map();
 const NRM_K = { grass: 2.0, meadow: 2.0, moss: 1.8, soil: 2.4, gravel: 3.4, snow: 1.6, sand: 2.0, earth: 2.8, asphalt: 1.8 };
+export function makeDetailImages(kind, size) {
+  const map = paintTile(kind, size);
+  return [map, normalFrom(map, NRM_K[kind] || 2)];
+}
 export function detailTile(kind, S = 1024) {
   const key = kind + S;
-  if (!tiles.has(key)) { const c = paintTile(kind, S); tiles.set(key, { map: dataTex(c), normal: dataTex(normalFrom(c, NRM_K[kind] || 2)), size: TILE_M[kind] || 4 }); }
+  if (!tiles.has(key)) {
+    const baking = bakeTile('detail', kind, S, images => replaceTile(tiles.get(key), images || makeDetailImages(kind, S)));
+    const [c, n] = makeDetailImages(kind, baking ? 128 : S);
+    tiles.set(key, { map: dataTex(c), normal: dataTex(n), size: TILE_M[kind] || 4 });
+  }
   return tiles.get(key);
 }
 
@@ -314,7 +324,7 @@ export function nearLayer(o) {
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n  { float na = aSeed.z * 6.2831853; objectNormal = vec3(objectNormal.x * cos(na) - objectNormal.z * sin(na), objectNormal.y, objectNormal.x * sin(na) + objectNormal.z * cos(na)); }');
     if (!flat) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'));
   };
-  mat.customProgramCacheKey = () => 'aotd-near-' + o.kind;
+  mat.customProgramCacheKey = () => flat ? 'aotd-near-flat' : 'aotd-near-plant';
   const mesh = new THREE.Mesh(g, mat);
   mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.castShadow = false; mesh.name = 'near:' + o.kind;
   mesh.userData.uniforms = U;

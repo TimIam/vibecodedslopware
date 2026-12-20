@@ -48,7 +48,16 @@ export const PROFILES = {
 
 export function createAmbience(E) {
   const A = { key: null, profile: PROFILES.none, loops: new Map(), next: 2, stats: { shots: 0, last: null } };
-  A.set = key => { if (key === A.key) return; A.key = key; A.profile = PROFILES[key] || PROFILES.none; A.next = Math.min(A.next, 1.5); };
+  A.set = key => {
+    if (key === A.key) return;
+    A.key = key; A.profile = PROFILES[key] || PROFILES.none; A.next = Math.min(A.next, 1.5);
+    // A loop can retry next frame. A birdcall or a drip only has one chance to sound.
+    // Preload this zone's one-shots before the first scatter event.
+    if (!E.silent) {
+      const cues = new Set([...A.profile.day, ...A.profile.night].filter((_, i) => i % 2 === 0));
+      E.prerender([...cues]);
+    }
+  };
   // every frame. c: { night 0..1, water: { g, pan } (a pond or river nearby), crowd 0..1 (a market's bustle), still: true to hold the scatter }
   A.frame = (dt, c = {}) => {
     const night = c.night || 0, want = new Map();

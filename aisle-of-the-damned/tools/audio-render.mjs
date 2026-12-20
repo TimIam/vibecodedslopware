@@ -33,8 +33,8 @@ const server = http.createServer((req, res) => {
   if (!fs.existsSync(f)) { res.writeHead(404); return res.end('nf'); }
   res.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(res);
 });
-await new Promise(r => server.listen(0, r));
-const base = `http://localhost:${server.address().port}/aisle-of-the-damned/`;
+await new Promise(r => server.listen(0, '127.0.0.1', r));
+const base = `http://127.0.0.1:${server.address().port}/aisle-of-the-damned/`;
 const browser = await chromium.launch({ channel: 'chrome', headless: !opt('headed', false), args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--mute-audio', '--autoplay-policy=no-user-gesture-required'] });
 const errors = [], fails = [];
 const check = (name, ok, info = '') => { console.log(ok ? 'ok  ' : 'FAIL', name, info); if (!ok) fails.push(name); };
@@ -61,8 +61,8 @@ try {
   await page.close();
 
   if (opt('live', false)) {
-    const p = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage(); watch(p);
-    await p.goto(base + '?seed=20261&audio');
+    const p = await (await browser.newContext({ viewport: { width: 800, height: 500 } })).newPage(); watch(p);
+    await p.goto(base + '?seed=20261&audio&gfx=soft');
     await p.waitForFunction(() => window.__ad && window.__ad.ready && window.__aud);
     const ev = (fn, a) => p.evaluate(fn, a), wait = ms => p.waitForTimeout(ms);
     const st = () => ev(() => { const s = window.__aud.state(); return { running: s.running, ctx: s.context, music: s.music.playing, want: s.music.want, mix: s.music.mix, amb: s.ambience.key, beds: Object.keys(s.ambience.beds), voices: s.voices, played: s.played, missed: s.missed, dead: s.dead, samples: s.samples, cues: s.cues }; });
@@ -72,15 +72,35 @@ try {
       const d = new Float32Array(2048); window.__peak = 0; window.__sum = 0; window.__n = 0;
       setInterval(() => { an.getFloatTimeDomainData(d); for (const x of d) { const a = Math.abs(x); if (a > window.__peak) window.__peak = a; window.__sum += x * x; window.__n++; } }, 20);
     });
-    await wait(2500);
+    // Sample generation can take several seconds on software GL. Wait for the
+    // requested theme and enough game frames to arm the loot and till listeners.
+    const theme = async id => {
+      await p.waitForFunction(id => window.__aud.state().music.playing?.startsWith(id), id, { timeout: 60000 });
+      await ev(() => new Promise(r => { let n = 0; const frame = () => ++n === 10 ? r() : requestAnimationFrame(frame); requestAnimationFrame(frame); }));
+      await wait(700);
+    };
+    await theme('title');
     let s = await st();
     check('live: the context runs and the title theme plays', s.running && s.music === 'title', JSON.stringify({ ctx: s.ctx, music: s.music, want: s.want }));
-    await ev(() => window.__ad.newChar({ name: 'Earwig', cls: 'butcher', race: 'hearthfolk' })); await wait(4500);
+    await ev(() => window.__ad.newChar({ name: 'Earwig', cls: 'butcher', race: 'hearthfolk' })); await theme('cap:crumbton');
+    s = await st(); check('live: Hearthfolk start in Crumbton', s.music === 'cap:crumbton' && s.amb === 'farm', JSON.stringify({ music: s.music, amb: s.amb }));
+    await ev(() => window.__ad.teleport('town')); await theme('town');
     s = await st(); check('live: Brindlemarket has its theme and its market air', s.music === 'town' && s.amb === 'town' && s.beds.includes('amb_market'), JSON.stringify({ music: s.music, amb: s.amb, beds: s.beds }));
-    await ev(() => { window.__ad.teleport('field', { zone: 'furrowfield' }); window.__ad.G.hero.x = 40; window.__ad.G.hero.z = 30; }); await wait(5000);
+    await ev(() => { window.__ad.teleport('field', { zone: 'furrowfield' }); window.__ad.G.hero.x = 40; window.__ad.G.hero.z = 30; }); await theme('vale');
     s = await st(); check('live: Furrowfield plays the Vale theme over farm ambience', s.music === 'vale' && s.amb === 'farm', JSON.stringify({ music: s.music, amb: s.amb, beds: s.beds }));
-    await ev(() => { window.__ad.G.hero.x = 2; window.__ad.G.hero.z = 3; }); await wait(4500);
+    await ev(() => { window.__ad.G.hero.x = 2; window.__ad.G.hero.z = 3; }); await theme('cap:crumbton');
     s = await st(); check('live: walking into the capital changes to its theme', s.music === 'cap:crumbton', JSON.stringify({ music: s.music, want: s.want }));
+    // Drive the real UI observer, drop scanner and pickup log with an offline item.
+    const baseline = s.cues;
+    await ev(async () => {
+      const a = window.__ad, { makeGood } = await import('./js/data.js');
+      a.panel('bag');
+      a.G.ground.push({ id: 'audio-test', item: makeGood('bone_meal'), x: a.G.hero.x + 2, z: a.G.hero.z });
+    });
+    await wait(650);
+    await ev(() => { const a = window.__ad; a.panel('bag', false); a.G.pickup('audio-test'); });
+    await wait(650); s = await st();
+    for (const id of ['ui_open', 'ui_close', 'loot_drop', 'loot_pickup']) check('live: ' + id, s.cues[id] > (baseline[id] || 0));
     // a fight: walk to the nearest monster and hit it until something dies
     const before = s.cues;
     await ev(() => { const A = window.__ad, G = A.G; A.setLevel(8); let e = null, bd = 1e9; for (const o of G.world.ents) if (o.kind === 'monster' && o.alive && !o.grubb) { const d = Math.hypot(o.x - G.hero.x, o.z - G.hero.z); if (d < bd) { bd = d; e = o; } } G.hero.x = e.x + 1.5; G.hero.z = e.z; G.attack(e); window.__foe = e.id; });
@@ -90,11 +110,20 @@ try {
     check('live: a fight makes swings, impacts and voices', hits > 3 && swings > 3 && Object.keys(s.cues).some(k => /^voc_|^die_/.test(k)), JSON.stringify({ hits, swings, voc: Object.keys(s.cues).filter(k => /^voc_|^die_/.test(k)) }));
     check('live: the combat layer came in', s.mix.combat > 0.5, JSON.stringify(s.mix));
     await ev(() => { const A = window.__ad; for (let i = 0; i < 40; i++) { A.G.hero.x += 0.5; A.G.hero.z += 0.2; } });
-    await ev(() => window.__ad.teleport('shop')); await wait(4500);
+    await ev(() => window.__ad.teleport('shop')); await theme('shop');
     s = await st(); check('live: the shop plays its muzak over the hum', s.music === 'shop' && s.amb === 'shop' && (s.cues.door || 0) > 0, JSON.stringify({ music: s.music, amb: s.amb, door: s.cues.door }));
-    await ev(() => window.__ad.teleport('dungeon')); await wait(5000);
+    const salesBefore = s.cues.sale || 0;
+    await ev(async () => {
+      const shop = window.__ad.G.shop, api = await import('./js/shop.js'), data = await import('./js/data.js');
+      const shelf = shop.fixtures.find(f => f.type === 'fix_shelf');
+      if (!api.listings(shop).length) api.stockSlot(shop, shelf.id, 0, data.makeGood('bone_meal'), 3);
+      const item = api.listings(shop)[0];
+      if (!item || !api.buyListing(shop, item.listingId, item.price).ok) throw Error('Offline test sale failed');
+    });
+    await wait(650); s = await st(); check('live: the till rings on a visitor purchase', s.cues.sale > salesBefore);
+    await ev(() => window.__ad.teleport('dungeon')); await theme('dun:');
     s = await st(); check('live: the dungeon has its own theme and cave air', /^dun:/.test(s.music || '') && s.amb === 'dungeon' && (s.cues.portal || 0) > 0, JSON.stringify({ music: s.music, amb: s.amb }));
-    await ev(() => window.__ad.teleport('rocks')); await wait(5000);
+    await ev(() => window.__ad.teleport('rocks')); await theme('grubb');
     s = await st(); check('live: Grubb has his theme at the Two Rocks', s.music === 'grubb', JSON.stringify({ music: s.music, want: s.want }));
     const lv = await ev(() => ({ peak: window.__peak, rms: Math.sqrt(window.__sum / Math.max(1, window.__n)) }));
     check('live: real-time output never reached full scale', lv.peak < 0.999 && lv.peak > 0.02, `peak ${(20 * Math.log10(lv.peak)).toFixed(1)} dBFS, RMS ${(20 * Math.log10(lv.rms)).toFixed(1)} dBFS`);

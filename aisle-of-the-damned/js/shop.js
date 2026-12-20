@@ -242,7 +242,7 @@ export function buyListing(shop, listingId, expectPrice) {
 }
 function takeOne(slot) {
   const it = slot.item;
-  if ((it.type === 'good' || it.type === 'mat') && (it.qty || 1) > 1) { it.qty -= 1; return { ...it, qty: 1 }; }
+  if ((it.type === 'good' || it.type === 'mat' || it.type === 'consumable') && (it.qty || 1) > 1) { it.qty -= 1; return { ...it, qty: 1 }; }
   slot.item = null; delete slot.listedDays;
   return { ...it, qty: it.type === 'gear' ? undefined : 1 };
 }

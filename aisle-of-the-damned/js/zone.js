@@ -47,6 +47,15 @@ function edgeToward(from, to) {
   return [dx / m * (HALF - 4), dz / m * (HALF - 4)];
 }
 
+// A lone first quest target outside each capital. The radial level roll can otherwise
+// leave a whole starter zone without a level-one enemy, or put a strong pack first.
+const STARTER_CAMPS = {
+  furrowfield: ['weevil_rat', 6, 16],
+  gillshade_glen: ['spore_tick', 9, 13],
+  tinker_terraces: ['rust_mite', -5, 13],
+  tuskgrass_plains: ['prairie_nibbler', 6, 14],
+  dewdrop_isle: ['wick_moth', 13, 12],
+};
 const zoneCache = new Map();
 export function buildZone(zoneId) {
   if (zoneCache.has(zoneId)) return zoneCache.get(zoneId);
@@ -127,6 +136,11 @@ export function buildZone(zoneId) {
     }
     if (!at) at = [HALF - 12, -(HALF - 12)];
     out.worldBosses.push({ id, x: at[0], z: at[1] });
+  }
+  // Append after all seeded placement so camps, resources, landmarks and bosses stay put.
+  if (STARTER_CAMPS[zoneId]) {
+    const [def, x, z] = STARTER_CAMPS[zoneId];
+    out.camps.push({ id: nCamps, x, z, members: [{ def, level: 1, x, z }] });
   }
   zoneCache.set(zoneId, out);
   return out;

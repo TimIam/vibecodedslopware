@@ -12,6 +12,7 @@
 // them last CC_RULES.pveMultiplier times longer. Pets are fighters with ownerId.
 import { CLASSES, CC_RULES, COMBAT, ARMOR, MAX_LEVEL } from './classes.js';
 import { rng as makeRng } from './rng.js';
+import { STATUS_SPEED, flightTime } from './projectiles.js';
 
 export { CLASSES, CC_RULES, COMBAT };
 
@@ -256,6 +257,9 @@ function applyHp(w, src, tgt, v, school) {
   if (tgt.hpFloor > 0 && tgt.hp - v < tgt.hpFloor) v = Math.max(0, tgt.hp - tgt.hpFloor);
   if (tgt.hp - v <= 0 && welcomeBack(w, tgt)) v = Math.max(0, tgt.hp - 1);
   tgt.hp -= v;
+  // Idle monsters must notice a hit from outside their proximity radius. Let the
+  // next AI tick validate the attacker and alert the camp, without stealing aggro.
+  if (v > 0 && tgt.isMonster && tgt.autoTarget == null && src.team !== tgt.team && !tgt.ai) tgt.provokedBy ??= src.id;
   src.stats.dmgDone += v; tgt.stats.dmgTaken += v;
   if (src.res.type === 'rage') src.res.cur = Math.min(src.res.max, src.res.cur + v * COMBAT.rageFromDealt);
   if (tgt.res.type === 'rage') tgt.res.cur = Math.min(tgt.res.max, tgt.res.cur + v * COMBAT.rageFromTaken);
@@ -348,7 +352,7 @@ export function canUse(w, f, id, targetId) {
   return { ok: true, ab, target };
 }
 
-/** Start using an ability. Instant skills resolve now; cast-time skills start a cast. */
+/** Start using an ability. Instant skills launch now; cast-time skills start a cast. */
 export function useAbility(w, f, id, targetId) {
   const r = canUse(w, f, id, targetId);
   if (!r.ok) return r;
@@ -375,7 +379,22 @@ export function cancelCast(w, f, why) {
 
 function resolve(w, f, ab, tgt) {
   if (!ab.stealth) f.stealthed = false;
-  emit(w, 'use', { src: f.id, ability: ab.id, tgt: tgt && tgt.id });
+  const speed = ab.target === 'enemy' && tgt && STATUS_SPEED[ab.id];
+  const flight = speed ? flightTime(dist(f, tgt), speed) : 0;
+  emit(w, 'use', { src: f.id, ability: ab.id, tgt: tgt && tgt.id, flight });
+  if (flight) {
+    // Pay once at launch. Damage, avoidance, immunity and DR resolve together on
+    // arrival. A moving target stays locked, a removed or friendly target does not.
+    w.timers.push({ at: w.t + flight, run(world) {
+      if (!f.alive || !tgt.alive || !isEnemy(f, tgt) || byId(world, f.id) !== f || byId(world, tgt.id) !== tgt) return;
+      deliver(world, f, ab, tgt);
+    } });
+    return;
+  }
+  deliver(w, f, ab, tgt);
+}
+
+function deliver(w, f, ab, tgt) {
   if (ab.dash && tgt) {
     const d = dist(f, tgt);
     if (d > 1.5) { const k = (d - 1.5) / d, nx = f.x + (tgt.x - f.x) * k, ny = f.y + (tgt.y - f.y) * k; if (!barrierStep(w, f, nx, ny).blocked) { f.x = nx; f.y = ny; } }
@@ -401,6 +420,7 @@ function resolve(w, f, ab, tgt) {
       for (const e of w.entities) {
         if (!isEnemy(e, f)) continue;
         if (e.autoTarget === f.id) e.autoTarget = null;
+        if (e.provokedBy === f.id) e.provokedBy = null;
         if (e.casting && e.casting.targetId === f.id) cancelCast(w, e, 'vanish');
       }
       f.lastCombatAt = -999;
@@ -568,7 +588,7 @@ export function step(w, dt) {
     const v = fleeDir(w, f);
     if (v) { f.move = v; f.fleeing = true; } else if (f.fleeing) { f.move = null; f.fleeing = false; }
   }
-  // Legendary powers on a clock (a pet coming back) and the ropes that have been taken down.
+  // Projectile impacts, delayed legendary powers and expired ropes.
   if (w.timers.length) {
     const due = w.timers.filter(x => x.at <= t);
     w.timers = w.timers.filter(x => x.at > t);

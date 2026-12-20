@@ -8,7 +8,7 @@
 // hero standing in the notch between a house's two blockers for 80 seconds with a rat targeted on the far side.
 //
 //   pathTo(canStand, x0, z0, x1, z1, range, cache)  ->  null when the straight line is clear (walk as before),
-//                                               else [[x, z], ...] way points around what is in the way.
+//                                               [] when unreachable, else [[x, z], ...] way points.
 //                                               The last one is the nearest standable spot to (x1, z1).
 // Pure. A search only runs when the straight line is blocked (game.js asks twice a second while walking), on a
 // 1 m grid, at most MAX_NODES cells, leaning hard on the heuristic (pulling the first leg straight tidies the
@@ -44,7 +44,7 @@ export function pathTo(canStand, x0, z0, x1, z1, range = 0.15, cache = null) {
       if (Math.max(Math.abs(ix - gx), Math.abs(iz - gz)) !== r || !free(ix, iz)) continue;
       const dd = Math.hypot(ix * CELL - x1, iz * CELL - z1); if (dd < bd) { bd = dd; best = [ix, iz]; }
     }
-    if (!best) return null;
+    if (!best) return [];
     [gx, gz] = best;
   }
   if (gx === sx && gz === sz) return [[gx * CELL, gz * CELL]];
@@ -67,7 +67,7 @@ export function pathTo(canStand, x0, z0, x1, z1, range = 0.15, cache = null) {
       if (c < (g.get(kk) ?? 1e9)) { g.set(kk, c); prev.set(kk, [ix, iz]); push([c + h(nx, nz), nx, nz]); }
     }
   }
-  if (!found) return null;
+  if (!found) return [];
   const cells = [];
   for (let c = [gx, gz]; c && !(c[0] === sx && c[1] === sz); c = prev.get(key(c[0], c[1]))) cells.unshift([c[0] * CELL, c[1] * CELL]);
   // the spot itself, when the last cell can see it

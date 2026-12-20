@@ -68,11 +68,15 @@ shows up as a failing check until the generator is rerun. The check also fails i
 questline or world.js quest id is missing from the seed. (The three placeholder dailies that used to sit
 after the block are gone: world.js has thirteen level-25 dailies.)
 
-## Setting it up (not done yet)
+## Release configuration
 
-1. Run the generator, then the check (with PGlite if you can), then apply the migrations in order, each
-   on its own: the rest of `20261218120000_aotd_mmo.sql` (parts 8 to 10 are still to apply), then
-   `20261220120000_aotd_mmo_fixes.sql` (the project applies migrations one at a time; never `supabase db push`).
+The original forageAI project already has the full base schema, fixes, guest isolation, defeat confirmation and price check migrations. SQL was applied directly without migration history entries. Do not replay these migrations on it. Guest sign-in is project-wide. Restrictive policies isolate the existing non-game tables. Keep future tables and functions isolated too.
+
+For a fresh project, apply the five aotd migrations in timestamp order. Keep the exposed schema list and the authenticator role's pgrst.db_schemas setting in sync (public, graphql_public, aotd). The production host supplies the public client configuration. Append ?offline to play locally without guest sign-in.
+
+For online purchases use buy_at_price so the server checks the quoted price under lock. The victim must call confirm_defeat within 30 seconds before the killer can claim a PvP kill.
+
+1. Verify the schema and grants.
 2. Dashboard, Project Settings, Data API: add `aotd` to **Exposed schemas**. The client calls
    PostgREST with `Content-Profile: aotd` / `Accept-Profile: aotd`; without this every call is a 406.
 3. Authentication, Providers: enable **Anonymous sign-ins**.

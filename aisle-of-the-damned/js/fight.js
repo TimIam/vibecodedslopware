@@ -7,6 +7,7 @@
 //   - combat.js events turned into floating-text events for the renderer
 // Grubb's encounter lives in js/grubb.js. Pure: no DOM, no three.
 import * as C from './combat.js';
+import { STATUS_SPEED } from './projectiles.js';
 import { CLASSES, CC_RULES, ARMOR, MAX_LEVEL } from './classes.js';
 import { ABILITIES as MON_ABILITIES, CC_RESIST_MULT } from './world.js';
 import { CONSUMABLES, consumableUse } from './items.js';
@@ -306,12 +307,15 @@ export function stepMonster(w, m, dt, move, hooks = {}) {
   }
   if (fleeStep(w, m, dt, move)) return;
   if (m.holdStill) { m.holdStill = false; return; }      // a world boss winding up (js/worldboss.js)
+  const attacker = m.provokedBy != null ? C.byId(w, m.provokedBy) : null;
+  m.provokedBy = null;
   let tgt = m.autoTarget != null ? C.byId(w, m.autoTarget) : null;
   if (m.tauntedUntil > w.t) { const by = C.byId(w, m.tauntedBy); if (by && by.alive) tgt = by; }     // it touched the Velvet Rope
   if (tgt && (!tgt.alive || !C.canSee(m, tgt) || tgt.team === m.team)) tgt = null;
   if (!tgt) {
+    if (attacker && attacker.team !== m.team && C.canSee(m, attacker)) tgt = attacker;
     let bd = m.aggroR || 9;
-    for (const o of w.entities) {
+    if (!tgt) for (const o of w.entities) {
       if (!o.alive || o.team === m.team || o.isPet && !o.alive || o.kind === 'npc') continue;
       if (o.calm) continue;
       const d = dist(o, m);
@@ -413,8 +417,28 @@ export function separateMonsters(w, dt, move, maxSpeed = 2.5) {
   }
 }
 
+// The stream takes a third of a second to reach the end of its cone. Aim once,
+// then test at impact so stepping sideways during the warning really dodges it.
+export function fireBreath(w, src, range, damage, burnSec = 0) {
+  const { x, z, face, team } = src, windup = 0.34;
+  const halfAngle = src.grubb ? Math.PI / 5 : Math.PI / 3;
+  w.fx.push({ type: 'arc', id: src.id, arc: 'front', range, x, z, face, fire: true, halfAngle, windup });
+  w.timers.push({ at: w.t + windup, run(world) {
+    if (!src.alive || src.team !== team || src.evading || src.state === 'evade' || world.byId(src.id) !== src) return;
+    for (const o of world.entities) {
+      if (!o.alive || o.team === team || (src.grubb && o.isMonster) || !C.canSee(src, o)) continue;
+      const dx = o.x - x, dz = o.z - z, d = Math.hypot(dx, dz);
+      if (d > range || dx * Math.sin(face) + dz * Math.cos(face) < d * Math.cos(halfAngle)) continue;
+      C.dealDamage(world, src, o, damage, { school: src.grubb ? 'magic' : 'physical', direct: true, ability: 'fire_breath' });
+    }
+    if (burnSec) world.hazards.push({ x: x + Math.sin(face) * 4.5, z: z + Math.cos(face) * 4.5, r: 2.6,
+      until: world.t + burnSec, dps: Math.round(damage * 0.4 / 1.4), src: src.id, label: 'burning path', tick: 0.5 });
+  } });
+}
+
 // Front/behind cone attacks (Cleave, Tail Sweep, Fire Breath).
 export function arcAttack(w, src, arc, range, damage, ability) {
+  if (ability === 'fire_breath') { fireBreath(w, src, range, damage); return 0; }
   let n = 0;
   for (const o of w.entities) {
     if (!o.alive || o.team === src.team || !C.canSee(src, o)) continue;
@@ -499,7 +523,11 @@ export function stepWorld(w, dt) {
     const p = at ? { x: at.x, z: at.y } : {};
     switch (ev.type) {
       case 'hit':
-        if (s && t) { s.face = Math.atan2(t.x - s.x, t.y - s.y); s.swing = Math.max(s.swing, 0.3); }
+        // Delayed attacks already played at launch. Their arrival must not turn
+        // the caster back toward the target or restart the attack clip.
+        if (s && t && ev.direct !== false && ev.ability !== 'fire_breath' && !STATUS_SPEED[ev.ability]) {
+          s.face = Math.atan2(t.x - s.x, t.y - s.y); s.swing = Math.max(s.swing, 0.3);
+        }
         w.fx.push({ type: 'dmg', id: ev.tgt, src: ev.src, amount: ev.amount, crit: ev.crit, ability: ev.ability, direct: ev.direct, ...p }); break;
       case 'heal': if (ev.amount >= 1) w.fx.push({ type: 'heal', id: ev.tgt, src: ev.src, amount: ev.amount, ...p }); break;
       case 'cc': w.fx.push({ type: 'cc', id: ev.tgt, src: ev.src, kind: ev.kind, dur: ev.dur, dr: ev.dr, ...p }); break;
@@ -508,7 +536,7 @@ export function stepWorld(w, dt) {
       case 'guard': w.fx.push({ type: 'text', id: ev.tgt, text: 'GUARDED', ...p }); break;
       case 'castStart': w.fx.push({ type: 'cast', id: ev.src, ability: ev.ability, ...p }); break;
       case 'castCancel': if (ev.why === 'interrupt' || ev.why === 'stun' || ev.why === 'mez' || ev.why === 'silence') w.fx.push({ type: 'text', id: ev.src, text: 'INTERRUPTED', ...p }); break;
-      case 'use': if (s) s.swing = Math.max(s.swing, 0.35); w.fx.push({ type: 'use', id: ev.src, tgt: ev.tgt, ability: ev.ability, ...p }); break;
+      case 'use': if (s) s.swing = Math.max(s.swing, 0.35); w.fx.push({ type: 'use', id: ev.src, tgt: ev.tgt, ability: ev.ability, flight: ev.flight, ...p }); break;
       // view-only events for js/vfx.js (no text of their own)
       case 'summon': w.fx.push({ type: 'summon', id: ev.pet, src: ev.src, ...p }); break;
       case 'resurrect': w.fx.push({ type: 'resurrect', id: ev.tgt, src: ev.src, ...p }); break;

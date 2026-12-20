@@ -13,7 +13,7 @@
 // Pure: no DOM. Runs on fight.js fighters.
 import * as C from './combat.js';
 import { TWO_ROCKS, MONSTER } from './world.js';
-import { makeMonster, TEAM, fleeStep } from './fight.js';
+import { makeMonster, TEAM, fleeStep, fireBreath } from './fight.js';
 
 export const GRUBB = {
   leash: TWO_ROCKS.leash.distance, walk: TWO_ROCKS.walkSpeed, sniff: TWO_ROCKS.sniffSec, perLap: TWO_ROCKS.lapEnrage.perLap,
@@ -267,9 +267,7 @@ export function stepTwoRocks(enc, w, dt, move, hooks = {}) {
   }
   if (enc.breathT <= 0) {
     enc.breathT = GRUBB.breathCd;
-    for (const o of ps) if (Math.hypot(o.x - g.x, o.z - g.z) < 8 && rel(o) < Math.PI / 5) C.dealDamage(w, g, o, dmgNow(enc) * 1.4, { school: 'magic', direct: true, ability: 'fire_breath' });
-    w.hazards.push({ x: g.x + Math.sin(g.face) * 4.5, z: g.z + Math.cos(g.face) * 4.5, r: 2.6, until: w.t + GRUBB.burnSec, dps: Math.round(dmgNow(enc) * 0.4), src: g.id, label: 'burning path', tick: 0.5 });
-    w.fx.push({ type: 'arc', id: g.id, arc: 'front', range: 8, x: g.x, z: g.z, face: g.face, fire: true });
+    fireBreath(w, g, 8, dmgNow(enc) * 1.4, GRUBB.burnSec);
     w.fx.push({ type: 'text', id: g.id, text: 'FIRE BREATH', x: g.x, z: g.z });
   }
   if (enc.roarT <= 0) {

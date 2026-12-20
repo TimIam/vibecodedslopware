@@ -11,10 +11,12 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { spawn, status as modelStatus } from './models.js';
 import { rng, hashStr } from './rng.js';
 import { TILE } from './dungeon.js';
-import { PLAZA_R, TOWN_SCENERY } from './zone.js';
+import { PLAZA_R, TOWN_SCENERY, buildZone } from './zone.js';
 import { THEMES, TOWN_THEME, DUNGEON_THEMES } from './scenery-themes.js';
+import { createSky } from './scenery-sky.js';
+import { groundMaterial, nearLayer, uNear, contactBlobs } from './scenery-detail.js';
 import { Post } from './scenery-post.js';
-import { PAD, paintGround, makeHeight, buildTerrain, paveRibbon, paveDisc, paveRect, groundQuality, updateWater, forgetWater, fbm, vnoise, WATER_Y } from './scenery-ground.js';
+import { PAD, paintGround, makeHeight, buildTerrain, paveRibbon, paveDisc, paveRect, groundQuality, updateWater, trackWater, forgetWater, fbm, vnoise, WATER_Y } from './scenery-ground.js';
 import { scatter, grassGeometry, MATS, particles, lightPools, cloudShadows, loadAtlas, glowMats, uTime, uWind, uFade, seeThrough } from './scenery-scatter.js';
 
 const C = c => new THREE.Color(c);
@@ -110,6 +112,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
   const cur = { exposure: 1, sat: 1.1, contrast: 1.04, vignette: 0.26, bloom: 0.5, tint: [1, 1, 1], threshold: 1.0 };
   const fog = new THREE.Fog(0x000000, 50, 120);
   const tmpC = new THREE.Color(), tmpC2 = new THREE.Color(), tmpV = new THREE.Vector3(), focus = new THREE.Vector3(), sunDir = new THREE.Vector3(), lr = new THREE.Vector3(), lu = new THREE.Vector3();
+  const sky = createSky(renderer), skySun = new THREE.Color(), bounce = new THREE.Color();
   const waterLight = new THREE.Color(), waterSun = new THREE.Color();
   const SHOP_LOOK = { sky: '#1a1820', fogTop: 0, fog: '#1a1820', hemi: ['#fff2dd', '#40304a', 1.5], sun: ['#ffffff', 1.2], sunEl: 62, exposure: 1.0, sat: 1.0, contrast: 1.0, tint: [1, 1, 1], vignette: 0.22, bloom: 0.3, aces: 0, tod: 0, night: 0, clouds: 0 };   // shops keep their own light: no tone map
 
@@ -126,11 +129,19 @@ export function init({ renderer, scene, camera, hemi, sun }) {
   // ------------------------------------------------------------ begin a scene
   function begin(mode, group) {
     // free what the last scene made for itself (shared atlas and kit geometry stays)
+    if (S.surface) {
+      // Detach before caching. Holding a child keeps its entire parent zone alive.
+      for (const mesh of S.surface.meshes) mesh.removeFromParent();
+      S.surface.grass?.removeFromParent();
+      S.surface = null;
+    }
     S.group?.traverse(o => { if (o.isInstancedMesh) o.dispose(); });
     for (const d of S.trash) d.dispose?.();
     S.trash = [];
     indoors = mode === 'shop' || mode === 'visit'; sun.castShadow = q().shadow > 0 && !indoors;
     S.mode = mode; S.group = group; S.torches = []; S.torchLights = []; S.pools = null; S.fx = null; S.fxNight = null; S.clouds = null; S.built++;
+    sky.off(scene); S.dressing = 0;
+    S.pending = null; S.exits = null;
     forgetWater(); S.fadeSeen = -1; S.tick = 0;
     setLook(SHOP_LOOK, false);
     sun.position.set(20, 40, 10); sun.target.position.set(0, 0, 0);
@@ -190,6 +201,35 @@ export function init({ renderer, scene, camera, hemi, sun }) {
         push(pickW(r, T.trees), { x, z, rot: r() * 6.28, s: lerp(T.treeS[0], T.treeS[1], r()), color: shade(treeTint) }); free.add(x, z, 1.1); i++;
       }
     }
+    // Keep the new landmarks off objectives, paths and water. A separate seed keeps
+    // the road dressing stable across quality tiers. Group animals around a shared spot.
+    if (T.dressing) {
+      const roll = rng(seed + 702), contacts = [];
+      const radii = { billboard: 2.5, fallen_tree: 2.4, tusk_arch: 2.6, scaffold: 2.2, wagon_wreck: 2, rowboat: 2, ribcage: 2, obelisk: 1.6 };
+      const animal = /^(sheep|chicken|crab|gull|snail)$/;
+      for (let pass = 0; pass < 5; pass++) for (const name of T.dressing) {
+        const herd = animal.test(name), radius = radii[name] || (herd ? 0.55 : 1.25);
+        if (pass >= 3 && radius >= 2) continue;
+        let anchor;
+        for (let tries = 0, n = herd ? 3 : 1; tries < 36 && n; tries++) {
+          const angle = roll() * 6.28, distance = 1.4 + roll() * 1.8;
+          const x = anchor ? anchor.x + Math.cos(angle) * distance : (roll() * 2 - 1) * (half - 4);
+          const z = anchor ? anchor.z + Math.sin(angle) * distance : (roll() * 2 - 1) * (half - 4);
+          if (!free(x, z, radius) || !vital(x, z, radius) || heightAt(x, z) < -0.015 || bareAt(x, z)) continue;
+          if (radius > 1 && !openView(x, z)) continue;
+          const s = 0.85 + roll() * 0.24;
+          push(name, { x, z, rot: roll() * 6.28, s });
+          free.add(x, z, radius);
+          contacts.push({ x, z, r: radius * s });
+          anchor ||= { x, z }; n--;
+        }
+      }
+      S.dressing = contacts.length;
+      if (contacts.length) {
+        const blobs = add(own(contactBlobs(contacts, q().shadow ? 0.28 : 0.45)));
+        S.trash.push(blobs.material);
+      }
+    }
     // bushes and plants, in drifts
     for (let i = 0, tries = 0; i < T.bushN && tries < T.bushN * 10; tries++) {
       const x = (r() * 2 - 1) * (half - 1.5), z = (r() * 2 - 1) * (half - 1.5);
@@ -230,6 +270,9 @@ export function init({ renderer, scene, camera, hemi, sun }) {
     // undergrowth along the border too
     for (let i = 0; i < 420 * q().border; i++) { const [x, z, e] = ringPoint(), h = heightAt(x, z); if (e > 26 || h < WATER_Y + 0.2 || !free(x, z, 0.7)) continue; push(pickW(r, T.bushes), { x, z, y: h - 0.05, rot: r() * 6.28, s: 0.8 + r() * 0.8, color: shade(null, 0.75, 1.05) }); }
     for (const [name, items] of bins) add(scatter(name, items, { cast: !/^(flowers|pebbles|lilypad|shells|glowshrooms|mushrooms|fern)$/.test(name) }));
+    // The static grass matrices are expensive to rebuild (up to 21,600
+    // height samples). They travel with the cached ground and near layers.
+    if (S.surface.grass) { add(S.surface.grass); return pools; }
     // grass: tufts tinted by the ground they stand on
     const gq = q().grass, area = (2 * half) ** 2, n = Math.round(area * T.grassN * 1.5 * gq), tufts = [], g0 = T.grass.map(C), gc = new THREE.Color();
     for (let i = 0, tries = 0; i < n && tries < n * 4; tries++) {
@@ -241,7 +284,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
       const pick = g0[Math.floor(r() * g0.length)], c = gc.clone().lerp(pick, T.grassOwn ?? 0.24).multiplyScalar(0.9 + r() * 0.13);     // close to the ground they grow from
       tufts.push({ x, z, y: h, rot: r() * 6.28, s: (1.0 + r() * 0.8) * (0.75 + 0.25 * T.grassH), sy: T.grassH * (0.75 + r() * 0.6), color: c }); i++;
     }
-    if (tufts.length) add(scatter('grass', tufts, { cast: false, geometry: grassGeometry(), material: MATS.grass, chunk: 24 }));
+    if (tufts.length) S.surface.grass = add(scatter('grass', tufts, { cast: false, geometry: grassGeometry(), material: MATS.grass, chunk: 24 }));
     return pools;
   }
 
@@ -254,11 +297,76 @@ export function init({ renderer, scene, camera, hemi, sun }) {
     uWind.value = T.wind ?? 1;
   }
 
+  // The detail layer wraps a camera-sized patch in world space. The paint and
+  // splat maps keep the tufts off paths and out of water without CPU scattering.
+  function nearMeshes(spec, paint, meshes) {
+    if (spec.simple) return;
+    const T = spec.theme, surface = T.surf?.[0] || 'grass';
+    const layer = (kind, count, opts) => {
+      const mesh = nearLayer({ kind, count: Math.round(count * q().grass), seed: spec.seed + count,
+        paint: paint.map, splat: paint.splat, ext: paint.ext, half: spec.half, uTime, uWind, ...opts });
+      meshes.push(mesh);
+    };
+    if (T.grassN && /^(grass|meadow|moss)$/.test(surface)) {
+      layer('grass', 4250, { colors: T.grass, size: [0.5, 1.1], height: T.grassH, density: 0.66, wind: 0.8 });
+      const flowers = T.litter.find(([k]) => k === 'flowers');
+      if (flowers) layer('flowers', 320, { colors: flowers[2], size: [0.67, 1.2], density: 0.27, wind: 0.65 });
+      else layer('leaves', 1100, { colors: T.fleck, size: [0.8, 1.8], own: 0.65, density: 0.45 });
+    }
+    layer('pebbles', 1120, { colors: T.cliffColor || T.ground, size: [0.65, 2.0], density: 0.57, dirt: [0.55, 1.1] });
+  }
+
+  // Zone maps and their terrain are deterministic. Reuse the last outdoor
+  // surfaces across shop visits instead of painting and uploading them again.
+  const surfaces = new Map();
+  // A single speculative surface at a time. Never evict the visible scene
+  // or commit work after the player has moved to a different world.
+  function prepareTerrain(id, townData) {
+    const key = quality + ':' + id;
+    if (!globalThis.requestIdleCallback || software || S.pending === key || surfaces.has(key)) return;
+    const current = live();
+    S.pending = key;
+    requestIdleCallback(deadline => {
+      if (!current() || S.pending !== key) return;
+      S.pending = null;
+      if (deadline.timeRemaining() < 5 || surfaces.has(key)) return;
+      const spec = id === 'town' ? town(townData, true) : field(buildZone(id), true);
+      const paint = paintGround(spec);
+      requestIdleCallback(() => {
+        if (!current() || key !== quality + ':' + id || surfaces.has(key)) { paint.dispose(); return; }
+        terrain(id, spec, paint);
+      }, { timeout: 500 });
+    });
+  }
+  function terrain(id, spec, prepared = null) {
+    const key = quality + ':' + id;
+    let entry = surfaces.get(key);
+    if (entry) surfaces.delete(key);
+    else {
+      const paint = prepared || paintGround(spec), heightAt = makeHeight(spec), terr = buildTerrain(spec, paint, heightAt);
+      const meshes = terr.water ? [terr.mesh, terr.water] : [terr.mesh];
+      nearMeshes(spec, paint, meshes);
+      entry = { paint, heightAt, meshes, water: terr.water };
+    }
+    surfaces.set(key, entry);
+    while (surfaces.size > (quality === 'high' ? 3 : 2)) {
+      const [oldKey, old] = [...surfaces].find(([, value]) => value !== S.surface);
+      surfaces.delete(oldKey);
+      old.grass?.traverse(o => { if (o.isInstancedMesh) o.dispose(); });
+      old.paint.dispose();
+      for (const mesh of old.meshes) { mesh.geometry.dispose(); mesh.material.dispose(); }
+    }
+    if (prepared) return;
+    S.surface = entry;
+    for (const mesh of entry.meshes) add(mesh);
+    if (entry.water) trackWater(entry.water.material);
+    return entry;
+  }
+
   // ------------------------------------------------------------ a zone field
-  function field(Zn) {
+  function field(Zn, planning = false) {
     const T = tuned(THEMES[Zn.theme] || THEMES.wood), half = Zn.half, seed = hashStr(Zn.id) % 100000, r = rng(seed + 5);
-    setLook(T, true);
-    S.clock = T.tod ? null : -1;
+    if (!planning) { setLook(T, true); S.clock = T.tod ? null : -1; S.exits = Zn.exits; }
     const keep = Zn.keep || [], free = occupancy(keep);
     // crop fields (farm themes) and parking lots: painted, so they go where nothing else is
     const rows = [], lots = [];
@@ -270,8 +378,8 @@ export function init({ renderer, scene, camera, hemi, sun }) {
     spec.bare = [];
     for (const l of Zn.landmarks) { spec.patches.push({ x: l.x, z: l.z, r: 8, color: T.path, a: 0.5 }); spec.bare.push({ x: l.x, z: l.z, r: 4.6 }); }
     spec.size = q().paint; spec.cells = q().cells; spec.simple = quality === 'soft';
-    const paint = paintGround(spec), heightAt = makeHeight(spec), terr = buildTerrain(spec, paint, heightAt);
-    S.trash.push(paint.map); add(own(terr.mesh)); if (terr.water) { add(own(terr.water)); S.trash.push(terr.water.material); }
+    if (planning) return spec;
+    const { paint, heightAt } = terrain(Zn.id, spec);
     // paving
     const props0 = [];
     const plazaKind = Zn.city ? T.plaza : (T.hubPlaza || 'dirt');          // a capital is paved; a wayside hub is trodden earth
@@ -307,9 +415,9 @@ export function init({ renderer, scene, camera, hemi, sun }) {
   }
 
   // ------------------------------------------------------------ Brindlemarket
-  function town(TOWN, pvp) {
+  function town(TOWN, planning = false) {
     const T = tuned(TOWN_THEME), half = 34, seed = 4711, r = rng(seed);
-    setLook(T, true); S.clock = null;
+    if (!planning) { setLook(T, true); S.clock = null; }
     const keep = [];
     for (const s of TOWN.spots) keep.push({ x: s.x, z: s.z, r: Math.max(s.r, 1.6) + 0.6 });
     for (const [hx, hz] of TOWN.houses) keep.push({ x: hx, z: hz, r: 5.4 });
@@ -327,8 +435,8 @@ export function init({ renderer, scene, camera, hemi, sun }) {
     for (let z = -70; z <= 70; z += 5) { spec.patches.push({ x: river.x0 - 1.5, z, r: 5, color: T.shore, a: 0.8 }); spec.patches.push({ x: (river.x0 + river.x1) / 2, z, r: 8, color: T.water[1], a: 0.9 }); spec.patches.push({ x: river.x1 + 1.5, z, r: 5, color: T.shore, a: 0.8 }); }
     for (const s of TOWN.spots) if (s.r > 1) spec.patches.push({ x: s.x, z: s.z, r: s.r + 2.5, color: T.path, a: 0.55 });
     spec.size = q().paint; spec.cells = q().cells; spec.simple = quality === 'soft';
-    const paint = paintGround(spec), heightAt = makeHeight(spec), terr = buildTerrain(spec, paint, heightAt);
-    S.trash.push(paint.map); add(own(terr.mesh)); if (terr.water) { add(own(terr.water)); S.trash.push(terr.water.material); }
+    if (planning) return spec;
+    const { paint, heightAt } = terrain('town', spec);
     for (const st of streets) add(own(paveRect('cobble', st.x, st.z, st.w, st.d, { feather: 1.0, tint: [0.96, 0.95, 0.94] })));
     add(own(paveDisc('cobble', 0, 2, 10.5, { y: 0.018, tint: [1.08, 1.03, 0.95], seed: 3 })));
     add(own(paveDisc('pave', 4.2, 3.6, 2.8, { y: 0.024, feather: 0.5, seed: 5 })));
@@ -482,6 +590,10 @@ export function init({ renderer, scene, camera, hemi, sun }) {
   }
   function update(dt, hero) {
     S.time += dt; uTime.value = S.time;
+    if (hero && S.exits && S.tick % 30 === 0 && !S.pending) {
+      const road = S.exits.find(e => e.to !== 'town' && Math.hypot(hero.x - e.x, hero.z - e.z) < 14);
+      if (road) prepareTerrain(road.to);
+    }
     if (S.tick++ < 8 || S.tick % 20 === 0) sweepFade();
     // the window round the hero: where the hero's chest is in view space
     uFade.value.w = hero && S.managed ? 1 : 0;
@@ -490,6 +602,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
     camera.getWorldDirection(tmpV);
     const t = tmpV.y < -1e-4 ? -camera.position.y / tmpV.y : 60;
     focus.copy(camera.position).addScaledVector(tmpV, t);
+    uNear.center.value.set(focus.x, focus.z);
     const viewH = camera.top - camera.bottom, viewW = camera.right - camera.left, T = S.look;
     if (!T) return;
     let day = FIXED_DAY;
@@ -504,6 +617,14 @@ export function init({ renderer, scene, camera, hemi, sun }) {
       hemi.color.set(T.hemi[0]); hemi.color.r *= day[5][0]; hemi.color.g *= day[5][1]; hemi.color.b *= day[5][2]; hemi.intensity = T.hemi[2] * day[6] * (T.key ? 1 : 1.6);      // outdoors the sky fills the shadows
       tmpC.set(T.sky || T.bg); tmpC.r *= day[7][0]; tmpC.g *= day[7][1]; tmpC.b *= day[7][2]; scene.background.copy(tmpC);
       tmpC.set(T.fog || T.sky); tmpC.r *= day[7][0]; tmpC.g *= day[7][1]; tmpC.b *= day[7][2]; fog.color.copy(tmpC);
+      if (!T.key && q().extras) {
+        skySun.copy(sun.color).multiplyScalar(sun.intensity * 0.36);
+        bounce.copy(hemi.groundColor).lerp(tmpC2.set(0.42, 0.38, 0.32), 0.4).multiplyScalar(day[6]);
+        sky.update(scene, { zenith: scene.background, horizon: fog.color, ground: bounce, sun: skySun,
+          sunDir, clouds: (T.clouds || 0) * (1 - night * 0.8) }, S.time, !scene.environment);
+        scene.environmentIntensity = 0.48;
+        hemi.intensity *= 0.8;
+      } else if (scene.environment) sky.off(scene);
       // glows burn brighter after dark, light pools come up
       for (const m of glowMats.values()) m.emissiveIntensity = m.userData.base * (0.75 + night * 0.9);
       if (S.pools && S.mode !== 'dungeon' && S.mode !== 'duel') S.pools.material.opacity = 0.05 + night * 0.19;
@@ -546,12 +667,45 @@ export function init({ renderer, scene, camera, hemi, sun }) {
     }
   }
 
+  // Submit the common outdoor shader variants from the title screen. compileAsync
+  // uses parallel shader compilation where available. No hidden frame is drawn.
+  function prepareOutdoors() {
+    if (S.built || !q().extras || !renderer.extensions.has('KHR_parallel_shader_compile')) return;
+    const stage = new THREE.Scene(), key = sun.clone();
+    stage.add(key, hemi.clone());
+    stage.fog = fog;
+    // Use the real filtered sky so the renderer compiles the same reflection
+    // variant the outdoor scenes will use, including the platform's mip count.
+    const T = THEMES.farm;
+    sky.update(stage, { zenith: C(T.sky), horizon: C(T.fog), ground: C(T.hemi[1]), sun: C(T.sun[0]),
+      sunDir: new THREE.Vector3(1, 1, 0), clouds: T.clouds }, -2);
+    const geom = grassGeometry(), tint = new THREE.Color();
+    for (const [name, mat] of Object.entries(MATS)) {
+      if (name === 'water') continue;
+      const mesh = new THREE.InstancedMesh(geom, mat, 1);
+      mesh.setColorAt(0, tint);
+      stage.add(mesh);
+    }
+    // Cover both tinted trees and untinted props.
+    for (const mat of [MATS.env, MATS.env_ds, MATS.plant]) stage.add(new THREE.InstancedMesh(geom, mat, 1));
+    const paint = new THREE.Texture(), ground = groundMaterial({ paint, splat: paint, surf: ['meadow','soil'], pathColor: '#c2a880' });
+    stage.add(new THREE.Mesh(new THREE.PlaneGeometry(), ground), paveDisc('cobble', 0, 0, 1));
+    for (const kind of ['grass','pebbles']) stage.add(nearLayer({ kind, count: 1, paint, splat: paint,
+      ext: 1, half: 1, size: [1,1], uTime, uWind }));
+    const old = renderer.getRenderTarget(), rt = new THREE.WebGLRenderTarget(1, 1);
+    try {
+      renderer.setRenderTarget(rt);
+      renderer.compileAsync(stage, camera).catch(e => console.warn('Outdoor shader warmup failed', e));
+    } finally { renderer.setRenderTarget(old); rt.dispose(); }
+  }
   loadAtlas();
+  if (globalThis.requestIdleCallback) requestIdleCallback(prepareOutdoors);
+  else setTimeout(prepareOutdoors, 0);
   return {
-    begin, field, town, dungeon, render,
+    begin, field, town, dungeon, render, prepareTerrain,
     get quality() { return quality; }, setQuality(q) { quality = q; applyQuality(); },
     // time of day: 0..1 (0.3 noon, 0.62 dusk, 0.8 night); null runs the clock
-    setClock(p) { S.clock = p; }, state: () => ({ mode: S.mode, night: +S.night.toFixed(2), quality, torches: S.torches.length, software }),
+    setClock(p) { S.clock = p; }, state: () => ({ mode: S.mode, night: +S.night.toFixed(2), quality, dressing: S.dressing, sky: !!scene.environment, torches: S.torches.length, software }),
     post, S,
   };
 }

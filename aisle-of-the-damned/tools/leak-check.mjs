@@ -44,7 +44,10 @@ try {
   };
   const route = [
     ['field A', 'field', { zone: 'gillshade_glen' }], ['field B', 'field', { zone: 'middling_wood' }], ['two rocks', 'rocks', {}], ['town', 'town', {}],
-    ['dungeon', 'dungeon', { dungeon: 'dun_root_cellar', seed: 5 }], ['shop', 'shop', {}], ['visit', 'visit', {}], ['duel', 'duel', {}], ['field C', 'field', { zone: 'puffcap_thicket' }],
+    ['dungeon', 'dungeon', { dungeon: 'dun_root_cellar', seed: 5 }], ['shop', 'shop', {}], ['visit', 'visit', {}],
+    // Kill XP changes the hero's level and therefore the default opponent class.
+    // Reuse one opponent so the shared GLB cache sees the same meshes every lap.
+    ['duel', 'duel', { botClass: 'butcher' }], ['field C', 'field', { zone: 'puffcap_thicket' }],
   ];
   const ends = [];
   for (let lap = 1; lap <= laps; lap++) {

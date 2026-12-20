@@ -1,6 +1,6 @@
 // Aisle of the Damned: nameplate declutter. main.js still decides what every world label says and where its
 // anchor is on screen; this pass runs after it each frame and decides how each one is shown:
-//   - your target, bosses and champions are always drawn in full, and are placed first
+//   - your target, bosses and champions get first choice of full-size positions
 //   - plates that would cover a more important one are lifted above it (a thin leader line marks the lift),
 //     then shrunk to a bare health bar, then dropped
 //   - trash far from you fades, loses its name, and disappears entirely while it is at full health
@@ -16,7 +16,7 @@ const stats = { shown: 0, lifted: 0, mini: 0, hidden: 0, overlaps: 0, dodged: 0 
 let lastT = 0;
 // the HUD's own boxes, in viewport pixels (re-read five times a second: frames come and go with targets and fights)
 const HUD = ['#me', '#me-auras', '#party', '#shopbar', '#targetframe', '#target-auras', '#encounter', '#toasts', '#zone', '.mapring', '#server', '#tracker', '#actionbar', '#menubar', '#chat', '#castbar', '#prompt', '#tipcard', '#levelcard'];
-let hudRects = [], hudAt = -1e9;
+let hudRects = [], hudAt = -1e9, hadTarget = false;
 function hudBoxes(now) {
   if (now - hudAt < 200) return hudRects;
   hudAt = now; hudRects = [];
@@ -64,6 +64,7 @@ export function layout(labels, ctx) {
     items.push(d);
   }
   items.sort((a, b) => b._imp - a._imp);
+  if (hadTarget !== !!ctx.target) { hadTarget = !!ctx.target; hudAt = -1e9; }
   const hud = hudBoxes(now), placed = hud.slice(), vh = innerHeight;
   stats.shown = stats.lifted = stats.mini = stats.hidden = stats.overlaps = stats.dodged = 0;
   for (const d of items) {
@@ -101,16 +102,37 @@ export function layout(labels, ctx) {
       };
       let f = fit(mini);
       if (!f && !mini && e && !vip) { mini = true; f = fit(true); }
-      if (!f) {
-        const w = d._w, h = d._hh, base = { l: d._x - w / 2, r: d._x + w / 2, t: d._y - h, b: d._y };
-        if ((vip || !e) && !hud.some(p => overlap(base, p))) { f = { r: base, up: 0 }; stats.overlaps++; }   // important plates may crowd each other, never the HUD
-        else hide = true;
+      // A tight stack can bounce between a label and the HUD. For a priority
+      // name, try the closest clear gap on either side before hiding anything.
+      if (!f && (vip || !e)) {
+        const l = d._x - d._w / 2, r = d._x + d._w / 2, h = d._hh;
+        for (const p of placed) {
+          if (l >= p.r + PAD || r <= p.l - PAD) continue;
+          for (const b of [p.t - PAD - 1, p.b + PAD + 1 + h]) {
+            const up = d._y - b;
+            if (b > vh - 2 || b - h < 2 || Math.abs(up) > MAX_LIFT * ui * 1.5 || (f && Math.abs(up) >= Math.abs(f.up))) continue;
+            const candidate = { l, r, t: b - h, b };
+            if (!placed.some(other => overlap(candidate, other))) f = { r: candidate, up };
+          }
+        }
       }
-      if (f) { lift = f.up; rect = f.r; placed.push(rect); }
+      if (!f) hide = true;
+      if (f) { lift = f.up; rect = f.r; }
     }
     // apply, easing the lift so plates slide instead of popping
     d._lift = d._lift == null ? lift : d._lift + (lift - d._lift) * (lift > d._lift ? kUp : kDown);
     if (Math.abs(d._lift - lift) < 0.5) d._lift = lift;
+    // Reserve the position actually rendered this frame. If sliding would
+    // cross a higher-priority label or the HUD, use the free position now.
+    if (rect) {
+      const dy = lift - Math.round(d._lift);
+      if (Math.abs(dy) > 0.5) {
+        const sliding = { ...rect, t: rect.t + dy, b: rect.b + dy };
+        if (placed.some(p => overlap(sliding, p))) d._lift = lift;
+        else rect = sliding;
+      }
+      placed.push(rect);
+    }
     const L = Math.round(d._lift);
     if (d._tl !== L) { d._tl = L; d.style.translate = L ? `0 ${-L}px` : ''; d.style.setProperty('--lift', L + 'px'); d.classList.toggle('lifted', L > 10); }
     if (d._mini !== mini) { d._mini = mini; d.classList.toggle('mini', mini); }

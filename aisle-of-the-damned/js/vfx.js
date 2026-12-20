@@ -25,6 +25,7 @@ import { Pool, cR, cG, cB } from './vfx-pool.js';
 import { SP, DC, SP_GRID, DC_GRID, paintSprites, paintDecals } from './vfx-atlas.js';
 import { ABILITY, BASIC, PET_TURRET, PET_MELEE, MON_MELEE, MON_RANGED, AURA, CC, COL, derive } from './vfx-styles.js';
 import { createFeel, FEEL } from './vfx-feel.js';
+import { flightTime } from './projectiles.js';
 
 const TAU = Math.PI * 2;
 const rnd = (a, b) => (b === undefined ? Math.random() * a : a + Math.random() * (b - a));
@@ -118,6 +119,9 @@ export function createVfx({ scene, camera, G, objOf }) {
   const shakeOff = new THREE.Vector3();
   let lastChar = null, lastLevel = 0, heroDied = false, lastReport = null, lastMove = null, stepT = 0, nodeTick = 0, lootFrame = 0;
   const recs = new Map();                       // entity id -> per-entity view state
+  // Key by effect instance so two incoming projectiles cannot reveal each other's debuffs.
+  const arrivals = new WeakMap();
+  const visibleEffect = effect => effect && effect.until > world.t && !(arrivals.get(effect) > now);
   const lootRec = new WeakMap(), lootLive = [], nodeRec = new WeakMap(), chestRec = new WeakMap(), origMat = new WeakMap();
   const Q = []; for (let i = 0; i < 96; i++) Q.push({ on: false, at: 0, ev: null });          // deferred events (projectile travel)
   const U = []; for (let i = 0; i < 32; i++) U.push({ src: -1, t: -1, ab: '', d: 0 }); let uN = 0;   // abilities used this step
@@ -445,13 +449,13 @@ export function createVfx({ scene, camera, G, objOf }) {
   function slot() {
     let p = PR[0];
     for (let i = 0; i < PR.length; i++) { if (!PR[i].on) { p = PR[i]; break; } if (PR[i].t / PR[i].dur > p.t / p.dur) p = PR[i]; }
-    p.on = true; p.t = 0; p.em = 0; p.rot = rnd(TAU); p.side = 0; p.homing = false; p.arc = 0;
+    p.on = true; p.start = now; p.t = 0; p.em = 0; p.rot = rnd(TAU); p.side = 0; p.homing = false; p.arc = 0;
     return p;
   }
   // throw st's projectile from src to tgt; returns the travel time (the hit lands then)
-  function launch(src, tgt, st, big = 1) {
+  function launch(src, tgt, st, big = 1, flight = 0) {
     const d = Math.hypot(tgt.x - src.x, tgt.z - src.z) || 1, p = slot();
-    p.st = st; p.big = big * (st.big || 1); p.tid = tgt.id; p.dur = clamp(d / (st.speed || 26), 0.09, 0.5);
+    p.st = st; p.big = big * (st.big || 1); p.tid = tgt.id; p.dur = flight || flightTime(d, st.speed || 26);
     p.x0 = src.x + (tgt.x - src.x) / d * 0.5; p.y0 = chestY(src) * 1.1; p.z0 = src.z + (tgt.z - src.z) / d * 0.5;
     p.tx = tgt.x; p.ty = chestY(tgt); p.tz = tgt.z; p.arc = (st.arc || 0) * Math.min(1, d / 9); p.side = st.wob ? 1 : 0;
     p.x = p.x0; p.y = p.y0; p.z = p.z0;
@@ -463,7 +467,7 @@ export function createVfx({ scene, camera, G, objOf }) {
       const p = PR[n]; if (!p.on) continue;
       const st = p.st, tg = ent(p.tid);
       if (tg) { p.tx = tg.x; p.ty = chestY(tg); p.tz = tg.z; }
-      p.t += dt;
+      p.t = now - p.start;   // same clock as deferred hit numbers and control effects, even on a slow frame
       const u0 = Math.min(1, p.t / p.dur), u = st.ease ? u0 * u0 : u0;
       const dx = p.tx - p.x0, dz = p.tz - p.z0, l = Math.hypot(dx, dz) || 1, bow = 4 * u0 * (1 - u0);
       let off = 0;
@@ -591,7 +595,16 @@ export function createVfx({ scene, camera, G, objOf }) {
   function onCC(ev, late) {
     const tgt = ent(ev.id);
     // thrown crowd control: the burst and the held look (statuses) both wait for the projectile to arrive
-    if (!late) { const d = useDelay(ev.src, ev.t, null); if (d > 0) { const R = recs.get(ev.id); if (R) { R.ccK = ev.kind; R.ccT = now + d; } defer(ev, d); return; } }
+    if (!late) {
+      const d = useDelay(ev.src, ev.t, null), effect = tgt?.cc?.[ev.kind];
+      if (d > 0) {
+        if (!effect || effect.src !== ev.src) return;
+        arrivals.set(effect, now + d);
+        defer({ ...ev, effect }, d);
+        return;
+      }
+    }
+    if (ev.effect && (tgt?.cc?.[ev.kind] !== ev.effect || ev.effect.until <= world.t)) return;
     if (!tgt || !nearHero(tgt.x, tgt.z)) return;
     const s = CC[ev.kind] || { c: 0xe9a0ff, label: String(ev.kind).toUpperCase() };
     num(`${s.label} ${ev.dur}s${ev.dr ? ` (DR ${['', '\u00bd', '\u00bc'][ev.dr] || ''})` : ''}`, 'cc', tgt.x, headY(tgt) + 0.45, tgt.z, 1.3, 40, 1.5, 1, '#' + s.c.toString(16).padStart(6, '0'));
@@ -677,7 +690,10 @@ export function createVfx({ scene, camera, G, objOf }) {
           iconPop(SP.horn, sx, headY(src) + 0.5, sz, c, 1, 0.8, 0, src.id); shake(0.15, sx, sz);
         }
         break;
-      case 'proj': if (tgt) delay = launch(src, tgt, st, 1); break;
+      case 'proj': if (tgt) {
+        const travel = launch(src, tgt, st, 1, ev.flight);
+        delay = ev.flight ? 0 : travel;  // simulation-timed hits already arrive on the impact beat
+      } break;
       case 'laser': if (tgt) { laserFx(src, tgt, c); delay = 0.03; } break;
       case 'tether': if (tgt) { tetherFx(src, tgt, st); delay = 0.06; } break;
       case 'vine': if (tgt) { line(SP.streak, sx, 0.3, sz, tgt.x, 0.3, tgt.z, 0.5, c, 0.4, 0.8); for (let k = 0; k < 5; k++) { const u = (k + 0.5) / 5, i = spr(SP.vine, sx + (tgt.x - sx) * u, 0.4, sz + (tgt.z - sz) * u, 0, 1, 0, 0.5, 0.3, 0.9, 0xa8f080, c, 1, 0); PS.age[i] = -u * 0.12; PS.grow[i] = 4; PS.drag[i] = 4; } delay = 0.12; } break;
@@ -814,6 +830,11 @@ export function createVfx({ scene, camera, G, objOf }) {
       default: break;
     }
     noteUse(ev.id, ev.t, ev.ability, delay);
+    if (delay > 0 && tgt && (ab?.debuff || ab?.dot)) {
+      for (const aura of tgt.auras || []) {
+        if (aura.src === src.id && (aura.key === ab.id || aura.key === ab.debuff?.key)) arrivals.set(aura, now + delay);
+      }
+    }
   }
   const RAGE_PET = { k: 'buff', c: 0xff4020, rage: 1, icon: SP.gear };
   function onSummon(ev) {
@@ -831,7 +852,7 @@ export function createVfx({ scene, camera, G, objOf }) {
     const f = (ev.face || 0) + (ev.arc === 'behind' ? Math.PI : 0), r = ev.range || 5, c = ev.fire ? 0xff6a18 : 0xffe8d0;
     if (ev.fire) {
       breath(ev);   // the flames themselves: stepBreath
-      const s = dec(DC.scorch, ev.x + Math.sin(f) * r * 0.55, ev.z + Math.cos(f) * r * 0.55, 4.5, r * 0.6, r * 1.3, 0x140a06, 0x140a06, 0.7, 0); PD.fout[s] = 0.4; PD.fin[s] = 0.12; PD.grow[s] = 3;
+      const s = dec(DC.scorch, ev.x + Math.sin(f) * r * 0.55, ev.z + Math.cos(f) * r * 0.55, 4.5, r * 0.6, r * 1.3, 0x140a06, 0x140a06, 0.7, 0); PD.fout[s] = 0.4; PD.fin[s] = 0.12; PD.grow[s] = 3; PD.age[s] = -(ev.windup || 0);
     } else {
       const i = dec(DC.cone, ev.x, ev.z, 0.45, r * 1.3, r * 2.05, 0xffffff, c, 0.85, 0.5); PD.rot[i] = f; PD.grow[i] = 3; PD.fin[i] = 0;
       const e = ent(ev.id), y = e ? chestY(e) * 0.7 : 1, d = r * 2 / 0.84;
@@ -874,7 +895,7 @@ export function createVfx({ scene, camera, G, objOf }) {
   }
 
   // ---------------------------------------------------------------- fire breath: a stream of flame, not a stamp
-  // Each breath is an emitter that follows the breather's mouth for most of a second. A puff is a soft tongue
+  // Each breath is an emitter along the cone chosen at release for most of a second. A puff is a soft tongue
   // that leaves hot and pale, swells as it slows and dies deep red, with a white-hot heart near the mouth,
   // embers thrown past the end and dark smoke rolling up off the far side: layers that cover each other, so
   // the cone has depth instead of being a flat fan.
@@ -883,13 +904,18 @@ export function createVfx({ scene, camera, G, objOf }) {
   function breath(ev) {
     let b = BR[0]; for (let i = 0; i < BR.length; i++) if (!BR[i].on) { b = BR[i]; break; }
     b.on = true; b.t = 0; b.id = ev.id; b.x = ev.x; b.z = ev.z; b.f = ev.face || 0; b.r = ev.range || 8; b.em = 0; b.n = 0;
-    for (let k = 0; k < 30; k++) flame(b, rnd(0.2, 0.8));   // the first lick is already out there when the damage lands
+    b.team = ent(ev.id)?.team;
+    b.spread = ev.halfAngle || 0.6;
+    // Launch the leading edge from the mouth. Invert the same drag used by the pool
+    // so the leading embers reach the edge of the cone on the impact beat.
+    b.travel = ev.windup ? (1 - Math.exp(-2.2 * ev.windup)) / 2.2 : FIRE_K;
+    for (let k = 0; k < 18; k++) flame(b);
   }
   // one puff; pre = how far through its flight it starts (0 = at the mouth)
   function flame(b, pre = 0) {
     const e = ent(b.id), br = e ? bodyR(e) : 2, h = e ? tall(e) : 4;
-    const a = b.f + rs(0.6) * rnd(0.35, 1), sn = Math.sin(a), cs = Math.cos(a);
-    const life = rnd(0.55, 0.75), reach = (b.r - br * 0.3) * rnd(0.5, 1.05), v0 = reach / FIRE_K, t0 = pre * life;
+    const a = b.f + rs(b.spread) * rnd(0.35, 1), sn = Math.sin(a), cs = Math.cos(a);
+    const life = rnd(0.55, 0.75), reach = (b.r - br * 0.9) * rnd(0.5, 1.05), v0 = reach / b.travel, t0 = pre * life;
     const my = h * 0.36, vy0 = (rnd(0.5, 1.5) - my) / FIRE_K;
     const adv = (1 - Math.exp(-2.2 * t0)) / 2.2, vk = Math.exp(-2.2 * t0);
     const x = b.x + Math.sin(b.f) * br * 0.9 + sn * v0 * adv, z = b.z + Math.cos(b.f) * br * 0.9 + cs * v0 * adv, y = my + vy0 * adv;
@@ -909,7 +935,9 @@ export function createVfx({ scene, camera, G, objOf }) {
     for (let k = 0; k < BR.length; k++) {
       const b = BR[k]; if (!b.on) continue;
       b.t += dt; if (b.t >= b.dur) { b.on = false; continue; }
-      const e = ent(b.id); if (e && e.alive) { b.x = e.x; b.z = e.z; b.f = e.face ?? b.f; } else if (e) { b.on = false; continue; }
+      const e = ent(b.id);
+      if (!e?.alive || e.team !== b.team || e.evading || e.state === 'evade') { b.on = false; continue; }
+      // A turn after release must not sweep the visible flame outside the aimed cone.
       const u = b.t / b.dur, env = Math.min(1, u / 0.08) * Math.min(1, (1 - u) / 0.22), fl = 0.85 + 0.15 * Math.sin(now * 37) * Math.sin(now * 23);
       b.em += dt * 170 * env; const n = Math.floor(b.em); b.em -= n;
       for (let q = 0; q < n; q++) flame(b, Math.random() * 0.06);
@@ -934,33 +962,33 @@ export function createVfx({ scene, camera, G, objOf }) {
       if (dxh * dxh + dzh * dzh < 44 * 44) {
         const x = e.x, z = e.z;
         if (e.alive) {
-          const h = tall(e), hy = h + 0.3, cy = h * 0.56, br = bodyR(e), cc = e.cc, hk = R.ccT > now ? R.ccK : '';   // hk: a kind still in flight toward it
+          const h = tall(e), hy = h + 0.3, cy = h * 0.56, br = bodyR(e), cc = e.cc;
           let sl = 0;
           if (cc) {
-            if (cc.stun && cc.stun.until > t && hk !== 'stun') {
+            if (visibleEffect(cc.stun)) {
               for (let k = 0; k < 3; k++) { const a = now * 5.5 + k * TAU / 3; PS.imm(SP.star, x + Math.cos(a) * (br * 0.7 + 0.15), hy + 0.1 + Math.sin(a * 2) * 0.04, z + Math.sin(a) * (br * 0.7 + 0.15), 0.42, 0.42, a, 0xffe14a, 1, 0); }
               PS.imm(SP.glow, x, hy, z, 1.5, 0.8, 0, 0xffe14a, 0.28, 1);
               const p = 0.07 + 0.05 * Math.sin(now * 14); tr += p; tg += p * 0.85; tb += p * 0.2;
             }
-            if (cc.mez && cc.mez.until > t && hk !== 'mez') {
+            if (visibleEffect(cc.mez)) {
               PS.imm(SP.spiral, x, hy + 0.4, z, 0.95, 0.95, -now * 4.5, 0xf08cff, 0.95, 0.25);
               PD.immFlat(DC.spiral, x, 0.06, z, br * 3.6, br * 3.6, now * 1.6, 0xd070ff, 0.5, 0.85);
               if (Math.random() < dt * 1.6) { const i = spr(SP.zzz, x + 0.3, hy + 0.5, z, 0.25, 0.7, 0, 1.2, 0.2, 0.55, 0xffffff, 0xf0a0ff, 1, 0); PS.fin[i] = 0.2; PS.fol[i] = e.id; }
               tr += 0.14; tg += 0.03; tb += 0.2; sl++;
             }
-            if (cc.root && cc.root.until > t && hk !== 'root') {
+            if (visibleEffect(cc.root)) {
               PD.immFlat(DC.vines, x, 0.065, z, br * 3.9, br * 3.9, 0.25 * Math.sin(now * 0.8) + e.id, 0x74d455, 0.95, 0.12);
               for (let k = 0; k < 4; k++) { const a = k * TAU / 4 + 0.6 + e.id, sw = Math.sin(now * 2.2 + k * 1.7) * 0.1, s = clamp(h * 0.42, 0.5, 1.4); PS.imm(SP.vine, x + Math.cos(a) * br * 0.85, s * 0.5, z + Math.sin(a) * br * 0.85, s * (k % 2 ? -1 : 1), s, sw, 0x7bdc5a, 1, 0); }
               tr += 0.02; tg += 0.12; tb += 0.02;
             }
-            if (cc.snare && cc.snare.until > t && hk !== 'snare') {
+            if (visibleEffect(cc.snare)) {
               PD.immFlat(DC.frost, x, 0.062, z, br * 3.5, br * 3.5, 0.4 + e.id, 0x9fe4ff, 0.85, 0.6);
               for (let k = 0; k < 3; k++) { const a = -now * 1.7 + k * TAU / 3; PS.imm(SP.flake, x + Math.cos(a) * (br + 0.2), 0.4 + 0.14 * Math.sin(now * 3 + k * 2), z + Math.sin(a) * (br + 0.2), 0.34, 0.34, now * 0.8 + k, 0xe4f8ff, 0.95, 0.6); }
               if (Math.random() < dt * 3) { const i = spr(SP.smoke, x + rs(br), 0.2, z + rs(br), 0, 0.4, 0, 0.9, 0.5, 1, 0xdff6ff, 0xdff6ff, 0.25, 0.5); PS.fin[i] = 0.3; }
               tr += 0.03; tg += 0.11; tb += 0.2;
             }
-            if (cc.silence && cc.silence.until > t && hk !== 'silence') { const o = SLOT[sl++ % 5]; PS.imm(SP.mute, x + rx * o, hy + 0.55 + 0.04 * Math.sin(now * 5), z + rz * o, 0.85, 0.85, 0, 0xffffff, 1, 0); }
-            if (cc.fear && cc.fear.until > t && hk !== 'fear') {
+            if (visibleEffect(cc.silence)) { const o = SLOT[sl++ % 5]; PS.imm(SP.mute, x + rx * o, hy + 0.55 + 0.04 * Math.sin(now * 5), z + rz * o, 0.85, 0.85, 0, 0xffffff, 1, 0); }
+            if (visibleEffect(cc.fear)) {
               const o = SLOT[sl++ % 5]; PS.imm(SP.fear, x + rx * o + rs(0.03), hy + 0.6 + rs(0.03), z + rz * o, 0.9, 0.9, Math.sin(now * 22) * 0.12, 0xd8c0ff, 1, 0);
               if (Math.random() < dt * 12) { const i = spr(SP.smoke, x + rs(0.3), rnd(0.3, cy * 1.5), z + rs(0.3), 0, 0.5, 0, 0.6, 0.6, 1.2, 0x3a2060, 0x3a2060, 0.45, 0); PS.rot[i] = rnd(TAU); }
               if (Math.random() < dt * 4) { const i = spr(SP.drop, x + rs(0.3), hy, z + rs(0.3), rs(1.5), 2.5, rs(1.5), 0.5, 0.18, 0.1, 0xb8e0ff, 0xb8e0ff, 1, 0.2); PS.grav[i] = -12; }
@@ -990,6 +1018,7 @@ export function createVfx({ scene, camera, G, objOf }) {
           const au = e.auras;
           if (au) for (let k = 0; k < au.length; k++) {
             const a = au[k], s = AURA[a.key];
+            if (arrivals.get(a) > now) continue;
             if (!s) { if (a.dot && Math.random() < dt * 4) { const i = spr(SP.drop, x + rs(br * 0.7), rnd(cy * 0.6, cy * 1.4), z + rs(br * 0.7), 0, -0.4, 0, 0.6, 0.2, 0.1, a.dot.school === 'magic' ? 0xb060ff : 0xe03040, 0xffffff, 1, 0.2); PS.grav[i] = -5; } continue; }
             const c = s.c;
             switch (s.k) {
@@ -1172,7 +1201,7 @@ export function createVfx({ scene, camera, G, objOf }) {
     for (const f of FT) if (f.on) { f.on = false; f.d.style.display = 'none'; }
     seenT = G.fx.length ? G.fx[G.fx.length - 1].t : seenT;
   }
-  function newRec(e) { return { lx: e.x, lz: e.z, px: e.x, pz: e.z, dx: 0, dz: 0, seen: 0, ccK: '', ccT: 0, obj: null, sig: -1, mats: null, h: 0, r: 0, fl: 0, fr: 1, fg: 1, fb: 1, tr: 0, tg: 0, tb: 0, lit: false, kx: 0, kz: 0, sqT: 1, sqD: 0.32, sqA: 0, off: false, swing: 1 }; }
+  function newRec(e) { return { lx: e.x, lz: e.z, px: e.x, pz: e.z, dx: 0, dz: 0, seen: 0, obj: null, sig: -1, mats: null, h: 0, r: 0, fl: 0, fr: 1, fg: 1, fb: 1, tr: 0, tg: 0, tb: 0, lit: false, kx: 0, kz: 0, sqT: 1, sqD: 0.32, sqA: 0, off: false, swing: 1 }; }
 
   const api = {
     manual: false, pools: { PS, PD },
@@ -1240,8 +1269,8 @@ export function createVfx({ scene, camera, G, objOf }) {
       ov.red.v = Math.max(0, ov.red.v - dt * 1.8); ov.green.v = Math.max(0, ov.green.v - dt * 1.6); ov.gold.v = Math.max(0, ov.gold.v - dt * 1.1);
       const low = hp < 0.35 ? (0.35 - hp) / 0.35 * (0.5 + 0.25 * Math.sin(now * 6.5)) : 0;
       setOv(ov.red, calm ? Math.max(low, ov.red.v * 0.4) : Math.max(low, ov.red.v)); setOv(ov.green, ov.green.v * 0.8); setOv(ov.gold, ov.gold.v * 0.8);
-      const hr = recs.get(hero.id), cc = hr && hr.ccT > now ? null : hero.cc, wt = world.t;
-      const kind = !hero.alive ? '' : cc && cc.fear && cc.fear.until > wt ? 'fear' : cc && cc.stun && cc.stun.until > wt ? 'stun' : cc && cc.mez && cc.mez.until > wt ? 'mez' : hero.stealthed ? 'stealth' : '';
+      const cc = hero.cc;
+      const kind = !hero.alive ? '' : visibleEffect(cc?.fear) ? 'fear' : visibleEffect(cc?.stun) ? 'stun' : visibleEffect(cc?.mez) ? 'mez' : hero.stealthed ? 'stealth' : '';
       if (kind && kind !== ov.cc.cls) { ov.cc.cls = kind; ov.cc.d.className = 'v-cc ' + kind; }
       ov.cc.v += ((kind ? 0.8 : 0) - ov.cc.v) * Math.min(1, dt * 8); setOv(ov.cc, ov.cc.v < 0.01 ? 0 : ov.cc.v);
     },

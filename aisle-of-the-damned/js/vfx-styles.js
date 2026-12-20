@@ -3,6 +3,7 @@
 // An ability with no entry gets a style derived from its combat data (derive() below), so a new skill in
 // classes.js or a new monster ability in world.js always shows something sensible.
 import { SP } from './vfx-atlas.js';
+import { STATUS_SPEED } from './projectiles.js';
 
 export const COL = {
   white: 0xffffff, gold: 0xffd24a, amber: 0xffa530, red: 0xff4030, blood: 0xe02038, pink: 0xff7ad0, purple: 0xb060ff, violet: 0x8a50f0,
@@ -45,7 +46,7 @@ export const ABILITY = {
   lost_in_the_crowd: { k: 'smoke', c: C.smoke, big: 1.7 },
   // ---- Stocker
   case_throw: { k: 'proj', head: SP.crate, c: 0xc89058, glow: 0, size: 0.8, spin: 9, arc: 1.3, speed: 26, imp: 'wood', trail: 0xe0d0b0, shake: 0.15 },
-  wet_floor: { k: 'proj', head: SP.sign, c: 0xffd820, glow: 0, size: 0.75, spin: 7, arc: 1.6, speed: 24, imp: 'splash', c2: 0x7ac8ff, trail: 0xffe890 },
+  wet_floor: { k: 'proj', head: SP.sign, c: 0xffd820, glow: 0, size: 0.75, spin: 7, arc: 1.6, speed: STATUS_SPEED.wet_floor, imp: 'splash', c2: 0x7ac8ff, trail: 0xffe890 },
   back_stock: { k: 'leap', c: C.dust },
   crate_turret: { k: 'none', c: C.wood },
   pallet_drop: { k: 'drop', c: C.wood, r: 4 },
@@ -66,7 +67,7 @@ export const ABILITY = {
   quarterly_review: { k: 'aoeT', c: 0xd070ff, r: 6 },
   // ---- Mender
   snack_break: { k: 'healcast', c: 0x80ff90 },
-  sticky_floor: { k: 'proj', head: SP.goo, c: C.honey, glow: 0, size: 0.62, arc: 2.2, speed: 20, imp: 'goo', trail: 0xf0b840 },
+  sticky_floor: { k: 'proj', head: SP.goo, c: C.honey, glow: 0, size: 0.62, arc: 2.2, speed: STATUS_SPEED.sticky_floor, imp: 'goo', trail: 0xf0b840 },
   quick_bite: { k: 'healcast', c: 0xa8ffb4 },
   second_shift: { k: 'none', c: 0xfff0b0 },
   sanitize: { k: 'cleanse', c: 0x70f0ff },
@@ -76,7 +77,7 @@ export const ABILITY = {
   song_free_samples: { k: 'song', c: 0x80ff80 },
   welcome_mat: { k: 'mat', c: 0xd06a38 },
   song_express_lane: { k: 'song', c: 0x60e8ff },
-  hold_music: { k: 'proj', head: SP.note, c: 0x78b0ff, glow: 0x4080ff, size: 0.62, speed: 18, wob: 1, imp: 'mez', trail: 0x90c0ff, notes: 1 },
+  hold_music: { k: 'proj', head: SP.note, c: 0x78b0ff, glow: 0x4080ff, size: 0.62, speed: STATUS_SPEED.hold_music, wob: 1, imp: 'mez', trail: 0x90c0ff, notes: 1 },
   store_credit: { k: 'cleanse', c: C.gold, coin: 1 },
   // ---- Wrangler
   call_the_cart: { k: 'none', c: 0xffb040 },
@@ -86,19 +87,19 @@ export const ABILITY = {
   buddy_system: { k: 'buff', c: 0xffb040, icon: SP.heart },
   cart_frenzy: { k: 'petbuff', c: 0xff4020 },
   // ---- monsters (world.js ABILITIES)
-  frostbolt: { k: 'proj', head: SP.flake, ha: 1, c: 0xc8f2ff, glow: 0x60b8ff, size: 0.62, spin: 8, speed: 24, imp: 'ice', trail: 0x90d8ff },
+  frostbolt: { k: 'proj', head: SP.flake, ha: 1, c: 0xc8f2ff, glow: 0x60b8ff, size: 0.62, spin: 8, speed: STATUS_SPEED.frostbolt, imp: 'ice', trail: 0x90d8ff },
   firebolt: { k: 'proj', head: SP.flame, ha: 1, c: 0xffb040, glow: 0xff5010, size: 0.75, speed: 24, imp: 'fire', trail: 0xff7020 },
   shadow_bolt: { k: 'proj', head: SP.dot, ha: 1, c: 0xb070ff, glow: 0x6020c0, size: 0.6, speed: 24, imp: 'magic', trail: 0x7a30d8 },
   poison_spit: { k: 'proj', head: SP.goo, c: C.poison, glow: 0, size: 0.5, arc: 1.2, speed: 22, imp: 'goo', trail: 0x9ae04a },
-  slow_spit: { k: 'proj', head: SP.goo, c: 0xd8d048, glow: 0, size: 0.5, arc: 1.2, speed: 22, imp: 'goo', trail: 0xe0d860 },
-  web: { k: 'proj', head: SP.web, c: 0xf4f4f4, glow: 0, size: 0.85, spin: 5, arc: 1.4, speed: 20, imp: 'web', trail: 0xffffff },
-  net_throw: { k: 'proj', head: SP.web, c: 0xe8dcc0, glow: 0, size: 0.9, spin: 5, arc: 1.6, speed: 20, imp: 'web', trail: 0xf0e8d0 },
+  slow_spit: { k: 'proj', head: SP.goo, c: 0xd8d048, glow: 0, size: 0.5, arc: 1.2, speed: STATUS_SPEED.slow_spit, imp: 'goo', trail: 0xe0d860 },
+  web: { k: 'proj', head: SP.web, c: 0xf4f4f4, glow: 0, size: 0.85, spin: 5, arc: 1.4, speed: STATUS_SPEED.web, imp: 'web', trail: 0xffffff },
+  net_throw: { k: 'proj', head: SP.web, c: 0xe8dcc0, glow: 0, size: 0.9, spin: 5, arc: 1.6, speed: STATUS_SPEED.net_throw, imp: 'web', trail: 0xf0e8d0 },
   chain_drag: { k: 'tether', c: 0xb8c0d0, cell: SP.chain, w: 0.22 },
   root_vine: { k: 'vine', c: 0x68c850 },
   fear_caw: { k: 'roar', c: 0x9060e0, r: 5, cone: 1 },
   roar: { k: 'roar', c: 0xa050e0, r: 10, shake: 0.35 },
   screech: { k: 'roar', c: 0xf0f0ff, r: 6 },
-  lullaby: { k: 'proj', head: SP.note, c: 0xffa0e0, glow: 0xe060c0, size: 0.6, speed: 16, wob: 1, imp: 'mez', trail: 0xffb8e8, notes: 1 },
+  lullaby: { k: 'proj', head: SP.note, c: 0xffa0e0, glow: 0xe060c0, size: 0.6, speed: STATUS_SPEED.lullaby, wob: 1, imp: 'mez', trail: 0xffb8e8, notes: 1 },
   count_off: { k: 'mez', c: 0xb8b8c8 },
   stomp: { k: 'stomp', c: C.dust, r: 6, shake: 0.5 },
   swoop: { k: 'dash', c: 0xffe8d0 }, gore: { k: 'dash', c: 0xffd0b0, shake: 0.25 },

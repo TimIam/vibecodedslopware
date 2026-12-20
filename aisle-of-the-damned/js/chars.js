@@ -450,7 +450,7 @@ const LOOK = {
   empty: [0.93, 0.86, null, 0, 0],
   poor: [0.9, 0.72, 0x8d8d92, 0.8, 0],
   common: [1, 1, null, 0, 0],
-  uncommon: [1.03, 1.08, 0x35e04a, 1, 0.1],
+  uncommon: [1.03, 1.08, 0x35e04a, 1, 0.15],   // still legible at the dimmest point of the glow pulse
   rare: [1.05, 1.12, 0x3d8cff, 1, 0.3],
   epic: [1.07, 1.18, 0xb858ff, 1, 0.5],
   legendary: [1.1, 1.22, 0xff8a1a, 1, 0.85],

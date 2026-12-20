@@ -303,7 +303,7 @@ async function onlineNet(cfg) {
     if (!token) { const { data } = await sb.auth.getSession(); token = data.session?.access_token || null; }
     const res = await fetch(`${cfg.url}/rest/v1/rpc/${fn}`, {
       method: 'POST',
-      headers: { apikey: cfg.key, authorization: `Bearer ${token || cfg.key}`, 'content-type': 'application/json',
+      headers: { apikey: cfg.key, ...(token ? { authorization: `Bearer ${token}` } : {}), 'content-type': 'application/json',
                  'content-profile': 'aotd', 'accept-profile': 'aotd', accept: 'application/json' },
       body: JSON.stringify(args),
     });
@@ -316,11 +316,25 @@ async function onlineNet(cfg) {
   function topicChannel(topic, me) {
     const ch = sb.channel(topic, { config: { private: true, broadcast: { self: false }, presence: { key: me.c } } });
     const anyFns = [];
+    let ready = false, latest = null;
+    const broadcast = (event, payload) => ch.send({ type: 'broadcast', event, payload }).catch(() => {});
     ch.on('broadcast', { event: '*' }, ({ event, payload }) => anyFns.forEach(f => f(event, payload)));
     ch.on('presence', { event: 'sync' }, () => anyFns.forEach(f => f('presence', ch.presenceState())));
-    ch.subscribe(status => { if (status === 'SUBSCRIBED') ch.track(me).catch(() => {}); });
+    ch.subscribe(status => {
+      ready = status === 'SUBSCRIBED';
+      if (ready) {
+        ch.track(me).catch(() => {});
+        if (latest) { broadcast('pos', latest); latest = null; }
+      } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+        console.warn('[aotd] Real-time connection unavailable:', status);
+      }
+    });
     return channelApi({
-      send: (event, payload) => ch.send({ type: 'broadcast', event, payload }).catch(() => {}),
+      send: (event, payload) => {
+        // Avoid the SDK's HTTP fallback on every simulation tick during a reconnect.
+        if (!ready && event === 'pos') { latest = payload; return; }
+        return broadcast(event, payload);
+      },
       onAny: f => anyFns.push(f),
       members: () => Object.values(ch.presenceState()).map(a => a[0]),
       close: () => sb.removeChannel(ch),
@@ -330,12 +344,20 @@ async function onlineNet(cfg) {
   return api(call, {
     mode: 'online',
     supabase: sb,
+    buyAtPrice: (buyer, listing, price) => call('buy_at_price', { p_buyer: buyer, p_listing: listing, p_price: price }),
+    // The victim authorizes this particular killer before reportKill can transfer any loot.
+    confirmDefeat: (victim, killer) => call('confirm_defeat', { p_victim: victim, p_killer: killer }),
     async signIn() {
       const { data } = await sb.auth.getSession();
-      if (data.session) { token = data.session.access_token; return data.session.user; }
+      if (data.session) {
+        token = data.session.access_token;
+        await sb.realtime.setAuth(token);
+        return data.session.user;
+      }
       const r = await sb.auth.signInAnonymously();
       if (r.error) throw new NetError(401, r.error.message);
       token = r.data.session.access_token;
+      await sb.realtime.setAuth(token);
       return r.data.user;
     },
     signOut: () => sb.auth.signOut(),

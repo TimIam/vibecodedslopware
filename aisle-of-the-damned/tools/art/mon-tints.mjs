@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Tint check for the monster families: many monsters share one model and differ by the `tint` in js/world.js.
-// For every model this recolours the GLB's vertex colours exactly as js/models.js tintGeo does (62% toward the
+// For every model this recolours the GLB's vertex colours exactly as js/models.js tintGeo does (74% toward the
 // tint at each vertex's own brightness, through the _TINT mask, near-white paint kept) and compares the looks:
 // the mean colour of the recoloured part, as a CIE Lab distance (dE) between every two looks of a model,
 // the plain model included. Under about 20 two variants are hard to tell apart at game distance.
@@ -10,6 +10,7 @@
 //       --strict  exit 1 when any pair is under --min
 //       --try "mon_wolf=#c89a58,#4a7a2a,..."   score a candidate set of tints for one model (with the plain look) and stop
 import fs from 'node:fs';
+import { BLOCKOUT_MODELS, clientModel } from '../../js/fight.js';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -45,7 +46,7 @@ function look(verts, tint) {
   const t = tint ? hex(tint) : null, s3 = [0, 0, 0]; let n = 0;
   for (const [r, g, b, mk] of verts) { if (mk < 0.5) continue;
     let c = [r, g, b];
-    if (t) { const k = Math.min(1.6, Math.max(0.25, (0.2126 * r + 0.7152 * g + 0.0722 * b) / 0.3)), w = Math.min(1, Math.max(0, (Math.min(r, g, b) - 0.5) / 0.3)), s = 0.62 * (1 - w * w * (3 - 2 * w)) * mk;
+    if (t) { const k = Math.min(1.6, Math.max(0.25, (0.2126 * r + 0.7152 * g + 0.0722 * b) / 0.3)), w = Math.min(1, Math.max(0, (Math.min(r, g, b) - 0.5) / 0.3)), s = 0.74 * (1 - w * w * (3 - 2 * w)) * mk;
       c = [r + (t[0] * k - r) * s, g + (t[1] * k - g) * s, b + (t[2] * k - b) * s]; }
     s3[0] += c[0]; s3[1] += c[1]; s3[2] += c[2]; n++; }
   return n ? s3.map(x => x / n) : [0, 0, 0];
@@ -58,7 +59,11 @@ if (opt('try', false)) {
   process.exit(0);
 }
 const fam = {};
-for (const m of [...W.MONSTERS, ...Object.values(W.WORLD_BOSS_MONSTERS || {})]) if (m.model) (fam[m.model] ||= []).push(m);
+for (const m of [...W.MONSTERS, ...Object.values(W.WORLD_BOSS_MONSTERS || {})]) if (m.model) {
+  // fight.js uses a dedicated GLB before falling back to a family model (e.g. the Root King).
+  const model = BLOCKOUT_MODELS.has(m.id) ? m.id : clientModel(m.model).model;
+  (fam[model] ||= []).push(m);
+}
 let bad = 0, fams = 0;
 for (const [model, list] of Object.entries(fam).sort()) {
   const tints = [...new Set(list.map(m => m.tint || ''))];
