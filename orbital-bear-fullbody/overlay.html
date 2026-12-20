@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Orbital Bear overlay</title>
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; object-position: center bottom; }
+</style>
+<canvas id="c"></canvas>
+<script type="module">
+  import { createPuppet } from './puppet.js';
+  const puppet = await createPuppet(document.getElementById('c'));
+  let lastMsg = 0;
+  const es = new EventSource('/events');
+  es.onmessage = (e) => { try { puppet.set(JSON.parse(e.data)); lastMsg = performance.now(); } catch {} };
+  // if the studio goes quiet, relax into the idle pose instead of freezing mid-wave
+  const REST = { live: 0, mouth: 0, yaw: 0, pitch: 0, roll: 0, blinkL: 0, blinkR: 0, lean: 0, x: 0, lu: null, lf: null, ru: null, rf: null, lt: null, ls: null, rt: null, rs: null };
+  setInterval(() => { if (performance.now() - lastMsg > 1500) puppet.set(REST); }, 500);
+</script>
