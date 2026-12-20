@@ -102,7 +102,7 @@ export function createGame({ seed = 1 } = {}) {
   const liveBuffs = () => (G.char.buffs || []).filter(b => b.until > G.time);
   const heroExtra = () => ({ wear: G.char.wear || 0, stats: liveBuffs().filter(b => b.item.effect === 'buff').reduce((s, b) => { s[b.item.stat] = (s[b.item.stat] || 0) + b.item.potency; return s; }, {}) });
   G.gearStats = () => F.gearBonuses(G.char.cls, G.char.level, G.char.equip, heroExtra()).stats;
-  G.rebuildHero = () => { if (G.hero) F.refreshHero(G.hero, G.char.level, G.char.equip, undefined, heroExtra()); return G.hero; };
+  G.rebuildHero = () => { if (G.hero && !G.pvp?.active) F.refreshHero(G.hero, G.char.level, G.char.equip, undefined, heroExtra()); return G.hero; };
   G.counts = () => Craft.bagCounts(G.char.bag);
   function addToBag(item) {
     if (!item.uid) item.uid = 'u' + Math.floor(G.r() * 1e9).toString(36) + (G.built++).toString(36);
@@ -158,7 +158,7 @@ export function createGame({ seed = 1 } = {}) {
     const started = refreshStory();
     G.enter(G.char.zone === 'town' ? 'town' : 'field', { zone: G.char.zone, at: G.char.pos ? [G.char.pos.x, G.char.pos.z] : undefined });
     say(`Joined ${G.server.name} (${G.server.pop}/${G.server.cap})${G.server.online ? '' : ' - offline mode'}.`);
-    if (ruleset === 'pvp') say('PvP realm. The Duel Post uses a practice rival. Only protected bag slots are safe in a duel.', 'warn');
+    if (ruleset === 'pvp') say((Net.isOnline() ? 'Players can attack outside safe towns. ' : '') + 'The Duel Post uses a practice rival. Only protected bag slots are safe in PvP.', 'warn');
     if (!G.char.flags.introSeen) {
       const intro = started.map(id => Z.storyChainFor(G.char.race).find(l => l.id === id)).find(l => l?.kind === 'race_intro');
       const R = W.RACE[G.char.race];
@@ -242,6 +242,7 @@ export function createGame({ seed = 1 } = {}) {
     return a;
   }
   G.enter = (mode, opts = {}) => {
+    if (G.pvp?.active) return G.mode;
     const prev = G.mode, prevZone = G.zoneId;
     if (G.char && G.hero && (prev === 'field' || prev === 'town')) { G.char.zone = prev === 'town' ? 'town' : prevZone; G.char.pos = { x: G.hero.x, z: G.hero.z }; }
     G.mode = mode; G.target = null; G.moveTo = null; G.pending = null; G.ground = []; G.chests = []; G.corpses = []; G.respawns = [];
@@ -381,11 +382,12 @@ export function createGame({ seed = 1 } = {}) {
     if (G.zoneId === 'middling_wood') out.push({ to: 'town', kind: 'road', label: 'Brindlemarket', levels: [1, 25] });
     return out;
   };
-  G.inCombat = () => !!G.hero && G.world.t - G.hero.lastCombatAt < 5;
+  G.inCombat = () => !!G.hero && (G.pvp?.active || G.world.t - G.hero.lastCombatAt < 5);
   // walk: you took the road at its exit (allowed in combat); otherwise it is the map's quick travel (not in combat).
   G.travel = (to, { walk = false } = {}) => {
     if (!G.travelOptions().some(o => o.to === to)) return { ok: false, reason: 'not a neighbouring zone' };
     if (!walk && G.inCombat()) return { ok: false, reason: 'You are in combat' };
+    if (walk && G.pvp?.active) G.pvp.update({ status: 'idle' });
     const from = G.mode === 'town' ? 'town' : G.zoneId;
     if (to === 'town') G.enter('town', { from: 'field' });
     else G.enter('field', { zone: to, from });
@@ -1096,7 +1098,7 @@ export function createGame({ seed = 1 } = {}) {
   }
   G.interact = id => {
     const it = G.interactables().find(o => o.id === id);
-    if (!it) return false;
+    if (!it || (G.pvp?.active && it.kind !== 'exit')) return false;
     switch (it.kind) {
       case 'store': G.enter('shop'); break;
       case 'gate': G.enter('field', { zone: 'middling_wood', from: 'town' }); break;
@@ -1141,6 +1143,7 @@ export function createGame({ seed = 1 } = {}) {
   // ---------- combat input ----------
   G.abilityList = () => CLASSES[G.char.cls].abilities;
   G.cast = (i, quiet = false) => {
+    if (G.pvp?.active) return G.pvp.cast(i);
     const h = G.hero;
     if (!h || h.dead) return { ok: false };
     const ab = G.abilityList()[i];
@@ -1221,7 +1224,7 @@ export function createGame({ seed = 1 } = {}) {
     if (G.hero !== h) return;                         // the path took you somewhere else
     if (G.char.buffs?.length && (G.time % 1) < dt && G.char.buffs.some(b => b.until <= G.time)) { G.char.buffs = liveBuffs(); G.rebuildHero(); }
     // the pocket rocks: standing still by either one mends you
-    if (h.alive && h.powers?.rocks && !h.moving && h.hp < h.maxHp && (nearRock(0) || nearRock(1))) h.hp = Math.min(h.maxHp, h.hp + h.maxHp * h.powers.rocks.regenPct * dt);
+    if (!G.pvp?.active && h.alive && h.powers?.rocks && !h.moving && h.hp < h.maxHp && (nearRock(0) || nearRock(1))) h.hp = Math.min(h.maxHp, h.hp + h.maxHp * h.powers.rocks.regenPct * dt);
     // ---- the hero: keys beat click-to-move; casting stops while you walk
     const fleeing = h.alive && C.fleeDir(Wd, h);
     if (fleeing) {   // feared: your keys do nothing, you run away from whoever scared you
@@ -1284,6 +1287,14 @@ export function createGame({ seed = 1 } = {}) {
       else { h.moving = false; h.move = null; }
       if (G.target && (!G.target.alive || G.target.team === h.team)) { if (!G.target.alive) G.target = null; h.autoTarget = null; }
       else if (G.target) h.autoTarget = G.target.id;
+    }
+    // PvP uses ordinary field movement and collision. Hold the local PvE
+    // simulation so only server damage can resolve a live player fight.
+    if (G.pvp?.active) {
+      Net.tickFake(dt, G.zoneId);
+      G.pvp.animate(dt);
+      if ((G.time % .2) < dt) Net.sendPosition(G.pvp.origin);
+      return;
     }
     // ---- AI
     const hostileNear = () => Wd.ents.filter(o => o.alive && o.kind === 'monster' && o.team !== h.team && o.autoTarget != null && Math.hypot(o.x - h.x, o.z - h.z) < 16).sort((a, b) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(b.x - h.x, b.z - h.z))[0];

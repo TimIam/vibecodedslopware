@@ -10,7 +10,7 @@ The first boss, Grubb, Warden of Two Rocks, is borrowed from the owner's other g
 
 ## Where things are
 
-The client lives in aisle-of-the-damned/ and the five game migrations are in supabase/migrations/ at the repo root.
+The client lives in aisle-of-the-damned/ and the seven game migrations are in supabase/migrations/ at the repo root.
 
 The game is three.js ES modules with no build step. three comes from the repo's `/the-endgame-is-3d/vendor/three`, so serve the **repo root** with any static server and open `/aisle-of-the-damned/`.
 
@@ -177,7 +177,7 @@ The game DB is the old, idle **forageAI** project, ref `rnvbhpuuefctidhzckzd`. T
 
 The original schema is complete, including parts 8–10, the fixes and all three follow-up migrations. Keep the original migration unchanged. The project was updated by SQL query without recording Supabase migration history. Do not replay these scripts against it. See [backend operations](BACKEND.md#release-configuration).
 
-Two guest accounts joined in separate browsers, saw one another move, traded in both directions and retained the correct balances after reloading. Corpse looting was verified directly against the database API. Duels use practice opponents and dungeon parties use AI.
+Two guest accounts joined in separate browsers, saw one another move, traded in both directions and retained the correct balances after reloading. Corpse looting was verified directly against the database API. Open-world PvP uses server damage and shared target HP. Three players verified the safe areas, escape, Guard, a two-on-one fight, town respawn and item transfer. The Duel Post remains a practice fight and dungeon companions still use AI.
 
 ## Owner preferences
 

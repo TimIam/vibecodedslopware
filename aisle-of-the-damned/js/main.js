@@ -16,6 +16,9 @@ import * as I from './items.js';
 import * as Craft from './crafting.js';
 import { TILE } from './dungeon.js';
 import * as Net from './online.js';
+import { connectField, exposed } from './field-session.js';
+import { PLAZA_R } from './zone.js';
+import { init as initPvP } from './pvp.js';
 import * as UI from './ui.js';
 import * as Env from './scenery.js';
 import { createPortraits } from './ui-portraits.js';   // live unit-frame portraits (render-to-texture head shots)
@@ -151,6 +154,13 @@ function buildTown() {
   for (const it of G.interactables()) if (it.model) { npcObjs.set(it.id, put(it.model, it.x, it.z, { race: folkRace(it.id) })); npcRing(it.x, it.z, it.kind === 'story' ? '#ffcf4a' : '#9ecbff'); }
 }
 function buildField(Zn) {
+  if (fieldSession && Zn.city) {
+    const line = new THREE.Mesh(new THREE.RingGeometry(PLAZA_R - .09, PLAZA_R + .09, 112), havenMaterial);
+    line.rotation.x = -Math.PI / 2;
+    line.position.y = .065;
+    line.userData.own = true;
+    zone.add(line);
+  }
   const sc = env.field(Zn);                        // terrain, roads, water, plants, landmarks, exits, light (scenery.js)
   for (const e of Zn.exits) npcRing(e.x, e.z, e.to === 'town' ? '#ffcf4a' : '#7aff6a');
   for (const d of Zn.dungeons) npcRing(d.x, d.z, '#ff9a40');
@@ -167,6 +177,7 @@ function buildShopRoom(shop, mine) { ShopView.buildRoom({ scene, zone, hemi, sun
 function fixtureSig(shop) { return shop.fixtures.map(f => `${f.id}:${f.x},${f.z},${f.rot}:${f.slots.map(s => s.item ? s.item.uid + (s.item.qty || 1) : '-').join('')}`).join('|') + (shop.cashier ? 'C' : ''); }
 function buildFixtures(shop) { fixGroup = ShopView.syncFixtures(shop); }
 
+const havenMaterial = new THREE.MeshBasicMaterial({ color: 0x71ffd4, transparent: true, opacity: .7, depthWrite: false });
 function ensureZone(entering = false) {
   const key = G.mode + ':' + (G.zoneId || '') + ':' + (G.floor?.seed ?? '') + ':' + (G.inst?.id || '') + ':' + (G.visit?.ownerId ?? '') + ':' + [...G.LATE_CAST].filter(G.storyNeeds).join();
   if (G.mode === zoneMode && G.world === ensureZone.world && key === zoneKey) {
@@ -202,7 +213,7 @@ function ensureZone(entering = false) {
 // ---------------------------------------------------------------- per-frame view sync
 const tmp = new THREE.Vector3();
 const chainMat = new THREE.LineBasicMaterial({ color: '#c0c0c8' });
-const visiblePeer = o => G.mode === 'town' || (G.mode === 'field' && o.real && o.zone === G.zoneId);
+const visiblePeer = o => G.mode === 'town' || (G.mode === 'field' && o.real && o.zone === G.zoneId && !G.pvp?.hasOpponent(o.id));
 function syncEntities(dt) {
   const seen = new Set();
   const list = [];
@@ -223,6 +234,7 @@ function syncEntities(dt) {
     o.userData.ent = e || null;   // chars.js reads the fighter (swing, casting, hp, dead) to pose heroes and townsfolk
     if (e && e === G.hero) o.userData.look = G.char.equip;   // ... and what you wear: weapons, helmet, shoulders, rarity trim
     else if (it.o) o.userData.look = it.o.look || null;      // another player: the look they sent (none from an old client = the class kit)
+    else if (e?.kind === 'rival') o.userData.look = e.look || null;
     else if (e && (e.kind === 'ally' || e.kind === 'bot')) o.userData.look = wornBy(e);   // a group member's real kit, the duel bot's for its level
     if (e) {
       const ghosty = !!e.stealthed;
@@ -350,7 +362,10 @@ function syncLabels() {
       label('p' + it.id, esc(it.label).replace(/\s*\[!\]/, '<b class="qm">!</b>'), it.x, it.kind === 'node' || it.kind === 'skin' || it.kind === 'chest' ? 1.4 : it.kind === 'store' && G.mode === 'town' ? 3.2 : topOf(npcObjs.get(it.id), 2.6, 0.5), it.z, 'place');
     }
   }
-  for (const o of G.others) if (visiblePeer(o)) label('o' + o.id, `<span style="color:#9ecbff">${esc(o.name)}</span>`, o.x, topOf(objs.get('o' + o.id), 2.3), o.z);
+  for (const o of G.others) if (visiblePeer(o)) {
+    const foe = fieldSession?.dangerous && exposed(G, o);
+    label('o' + o.id, `<span style="color:${foe ? '#ff8776' : '#9ecbff'}">${foe ? '⚔ ' : ''}${esc(o.name)}</span>`, o.x, topOf(objs.get('o' + o.id), 2.3), o.z);
+  }
   if (G.enc && G.zone?.twoRocks) { label('rockA', 'Rock', G.enc.rock.x, 3.2, G.enc.rock.z, 'place'); label('rockB', 'Other Rock', G.enc.other.x, 3, G.enc.other.z, 'place'); }
   if (G.mode === 'duel' && G.duel?.over) label('leave', 'Press E to leave', G.hero.x, 2.6, G.hero.z, 'place');
   const said = UI.Chat.saying(); if (said && G.hero) label('tsay', esc(said), G.hero.x, topOf(objs.get('e' + G.hero.id), 3.1, 1.1), G.hero.z, 'bubble');
@@ -395,7 +410,7 @@ function validate() {
   $('#join').disabled = !ok; $('#join-status').textContent = taken;
   return ok;
 }
-let joining = false;
+let joining = false, fieldSession;
 async function join(opts) {
   if (joining) return;
   joining = true;
@@ -411,6 +426,19 @@ async function join(opts) {
       throw new Error('The server is unavailable. Reload to retry or open ?offline for local play.');
     }
     await G.start(o);
+    fieldSession?.stop();
+    fieldSession = Net.isOnline() && G.char.ruleset === 'pvp'
+      ? connectField(G, Net, initPvP, {
+        ready: () => !UI.Intro.active() && $('#loading').classList.contains('hidden'),
+        warn: fieldWarning,
+        onFight: () => {
+          closePanels(); UI.hideTip(); UI.Menu.toggleSys(false); document.activeElement?.blur();
+          if (!$('#confirm').classList.contains('hidden')) $('#confirm-no').click();
+          // Show queued quest text again after the attack so the player can move.
+          $('#popup').classList.add('hidden');
+        },
+      })
+      : null;
   } catch (err) {
     UI.Loading.done(0);
     G.char = null;
@@ -436,6 +464,39 @@ async function join(opts) {
 
 // ---------------------------------------------------------------- HUD
 function abilityKind(a) { return a.heal ? 'heal' : a.cc ? a.cc.kind : a.type; }
+
+// Only list other players, never the decorative wanderers. Keep focused buttons
+// in place as position updates arrive and recheck range on click.
+const nearby = $('#pvp-nearby');
+const warning = $('#pvp-warning');
+function fieldWarning(danger, zone) {
+  warning.hidden = !zone && G.mode !== 'town';
+  warning.dataset.danger = String(danger);
+  const inTown = G.mode === 'town' || !exposed(G);
+  warning.innerHTML = danger
+    ? '<b>⚔ Open PvP</b><span>Anyone can attack. Unlocked items drop on death.</span>'
+    : inTown ? '<b>Safe town</b><span>Outside town, anyone can attack you.</span>' : '<b>Entering PvP territory</b>';
+  for (const animation of warning.getAnimations()) animation.currentTime = 0;
+  if (danger) G.say('Open PvP. Right-click a nearby player to attack. Death drops unlocked items.', 'warn');
+}
+function opponents() {
+  if (!fieldSession?.dangerous || !exposed(G) || !G.hero.alive || G.popup || G.deathReport) return [];
+  return G.others.filter(o => o.real && o.zone === G.zoneId && exposed(G, o) && Math.hypot(o.x - G.hero.x, o.z - G.hero.z) <= 8);
+}
+function showOpponents() {
+  const peers = opponents();
+  const ids = peers.map(o => o.id).join(',');
+  if (nearby.dataset.ids === ids) return;
+  nearby.dataset.ids = ids;
+  nearby.hidden = !peers.length;
+  nearby.innerHTML = peers.map(o => `<button data-attack="${esc(o.id)}" aria-label="Attack ${esc(o.name)}"><i>${UI.classCrest(o.cls)}</i><span>${esc(o.name)}</span><b>Attack</b></button>`).join('');
+}
+nearby.onclick = ev => {
+  const id = ev.target.closest('[data-attack]')?.dataset.attack;
+  const peer = opponents().find(o => o.id === id);
+  if (peer) G.pvp.attack(peer);
+  else G.say('Move within 8 m of the player outside town.', 'warn');
+};
 function abilityLines(a) {
   const ccTxt = a.cc ? `${a.cc.kind}: ${a.cc.duration}s on players, ${a.cc.duration * F.CC_PVE_MULT}s on monsters` : '';
   return [{ text: a.name, color: '#ffd36b' }, { text: `${a.type}${a.cast ? ` · ${a.cast}s cast` : ' · instant'}`, color: '#ccc' }, { text: a.description || '', cls: 'desc' }, ccTxt && { text: ccTxt, cls: 'gold' }, { rule: true },
@@ -464,6 +525,7 @@ function zoneTitle() {
   return '';
 }
 function renderHud(force) {
+  showOpponents();
   if (!G.hero || !G.char) return;
   const h = G.hero, c = G.char, w = G.world;
   if (c.level !== lastLevel) {
@@ -481,7 +543,7 @@ function renderHud(force) {
   setBar('#xpbar', c.xp, G.xpToNext(c.level));
   $('#gold').textContent = UI.fmtPurse(c.gold);
   const srv = G.server;
-  $('#server').innerHTML = `<span class="${c.ruleset}">${esc(srv?.name || '')}</span> &nbsp;${srv?.pop ?? '?'}/${srv?.cap ?? 128}<br><small>${c.ruleset === 'pvp' ? '<span class="pvp">PvP: flagged</span>' : '<span class="pve">PvE: safe</span>'}${srv?.online ? ' - online' : srv?.backend === 'offline' ? ' - local world' : ' - offline'}</small>`;
+  $('#server').innerHTML = `<span class="${c.ruleset}">${esc(srv?.name || '')}</span> &nbsp;${srv?.pop ?? '?'}/${srv?.cap ?? 128}<br><small>${c.ruleset === 'pvp' ? `<span class="pvp">${srv?.online ? (fieldSession?.dangerous ? 'Open PvP' : 'Protected') : 'Practice'}</span>` : '<span class="pve">PvE: safe</span>'}${srv?.online ? ' - online' : srv?.backend === 'offline' ? ' - local world' : ' - offline'}</small>`;
   const zt = zoneTitle(); $('#zone').textContent = zt;
   if (zt && zt !== lastZoneTitle) { lastZoneTitle = zt; UI.zoneBanner(zt); }
   // skills
@@ -562,7 +624,7 @@ function renderHud(force) {
   renderPanels(force);
   drawCompass();
   if (G.deathReport && $('#death').classList.contains('hidden')) showDeath(G.deathReport);
-  if (G.popup && $('#popup').classList.contains('hidden') && !UI.Intro.active()) showPopup(G.popup);
+  if (G.popup && !G.pvp?.active && $('#popup').classList.contains('hidden') && !UI.Intro.active()) showPopup(G.popup);
 }
 function hudPortrait(sel, key, make, lvl) {
   const p = $(sel + ' .portrait'); if (!p) return;
@@ -582,7 +644,7 @@ function drawCompass() {
   const arrow = (x, z, col, txt) => { const dx = x - G.hero.x, dz = z - G.hero.z; if (Math.hypot(dx, dz) < 3) return; const [sx, sy] = dirOf(dx, dz); cx.strokeStyle = col; cx.lineWidth = 3; cx.beginPath(); cx.moveTo(sx * 18, sy * 18); cx.lineTo(sx * (R - 20), sy * (R - 20)); cx.stroke(); cx.fillStyle = col; cx.font = '9px sans-serif'; cx.fillText(txt, sx * (R - 22), sy * (R - 22) - 4); };
   if (G.mode === 'town') { const s = TOWN.spots; arrow(s[1].x, s[1].z, '#7aff6a', 'wood'); arrow(s[0].x, s[0].z, '#ffd84a', 'store'); for (const o of G.others) dot(o.x, o.z, '#9ecbff'); }
   if (G.mode === 'field' && G.zone) {
-    for (const o of G.others) if (visiblePeer(o)) dot(o.x, o.z, '#9ecbff');
+    for (const o of G.others) if (o.real && o.zone === G.zoneId) dot(o.x, o.z, fieldSession && exposed(G, o) ? '#ff6961' : '#9ecbff');
     if (G.zone.twoRocks) arrow(G.zone.twoRocks.center[0], G.zone.twoRocks.center[1], '#ffb040', 'rocks');
     if (G.zone.city || G.zone.hub) arrow(0, 0, '#ffd84a', G.zone.city ? 'town' : 'hub');
     for (const e of G.world.ents) if (e.kind === 'monster' && e.alive) dot(e.x, e.z, e.grubb ? '#ffb040' : e.champion ? '#7ab0ff' : '#ff4a4a');
@@ -1003,6 +1065,18 @@ canvas.addEventListener('contextmenu', ev => ev.preventDefault());
 canvas.addEventListener('mousedown', async ev => {
   if (!G.hero || G.mode === 'title') return;
   const p = groundAt(ev.clientX, ev.clientY);
+  if (fieldSession?.dangerous && ev.button === 2) {
+    const foe = pickNear(opponents(), ev.clientX, ev.clientY, 36);
+    if (foe) { G.pvp.attack(foe); return; }
+  }
+  if (G.pvp?.active) {
+    if (p && ev.button === 0) {
+      const exit = pickNear(G.zone.exits, ev.clientX, ev.clientY);
+      G.moveTo = exit ? { x: exit.x, z: exit.z, range: 1.6 } : { x: p.x, z: p.z };
+      G.pending = exit ? { interact: exit.id } : null;
+    }
+    return;
+  }
   if (G.mode === 'shop' && build.type && p) {
     if (ev.button === 2) { build.type = null; ghost.visible = false; return; }
     const [cx, cz] = worldToShop(p.x, p.z), fp = Shop.footprint(build.type, build.rot);
@@ -1064,6 +1138,11 @@ addEventListener('keydown', ev => {
   if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
   const k = UI.Keys.norm(ev), act = UI.Keys.actionOf(k);   // which action this key is bound to (js/ui-keys.js; the settings window rebinds)
   keys.add(k);
+  if (G.pvp?.active) {
+    const exit = act === 'interact' && G.nearest();
+    if (exit?.kind === 'exit') G.interact(exit.id);
+    return;
+  }
   if (act && act.startsWith('skill')) G.cast(+act.slice(5) - 1);
   else if (act === 'interact') { const n = G.nearest(); if (n) G.interact(n.id); }
   else if (act && panels.includes(act)) togglePanel(act);   // bag, char, quests, map, craft, help, settings
@@ -1096,6 +1175,7 @@ function frame(now) {
   const real = Math.min(0.1, (now - last) / 1000); last = now;
   AUD.frame(real);                              // music, ambience and effects follow the game (the title screen has a theme too)
   if (G.mode !== 'title') {
+    fieldSession?.tick();
     readKeys();
     if (!frozen && !UI.Intro.active() && !FX.hitstop(real)) { acc += real; while (acc >= DT) { G.step(DT); acc -= DT; } }   // hitstop: the fight holds a few frames on a big hit
     render(real);
@@ -1117,6 +1197,7 @@ function render(dt) {
 buildTitle();
 // round 3: title -> servers -> characters -> create, the Esc menu, handbook tips, toasts (js/ui-menu.js, ui-tutorial.js, ui-toasts.js)
 UI.Menu.init({ G, Net, classes: G.classes, join: o => join(o), validate, confirm: confirmBox, openPanel, showSettings: t => UI.Settings.show(t), loading: (t, s) => UI.Loading.show(t, s),
+  stopField: () => fieldSession?.stop(),
   setRuleset: r => { const i = document.querySelector(`input[name=ruleset][value=${r}]`); if (i && !i.checked) { i.checked = true; i.dispatchEvent(new Event('change')); } } });
 UI.Tips.init({ G, canWear: it => D.canEquip(G.char.cls, it), openHandbook: () => openPanel('help') });
 UI.Toasts.init({ G });

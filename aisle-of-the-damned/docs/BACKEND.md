@@ -18,7 +18,7 @@ built; `js/world.js` owns the level curve (`XP_TO_LEVEL`, `levelForXp`); `docs/S
 The SQL is a port of them, and the numbers and tables it needs are not typed into the SQL by hand: they
 are generated.
 
-**Two migrations.** The first one is applied (parts of it are live), so it is never edited: a change to the
+**The two original migrations.** The first one is applied (parts of it are live), so it is never edited: a change to the
 backend goes into a new migration that runs after it. `20261220120000_aotd_mmo_fixes.sql` is that file. It
 only uses `create or replace function`, `add column if not exists` and `create table if not exists`, so it
 is safe to run twice (the one constraint it replaces is swapped inside a guarded `do` block), and it ends by
@@ -70,11 +70,11 @@ after the block are gone: world.js has thirteen level-25 dailies.)
 
 ## Release configuration
 
-The original forageAI project already has the full base schema, fixes, guest isolation, defeat confirmation and price check migrations. SQL was applied directly without migration history entries. Do not replay these migrations on it. Guest sign-in is project-wide. Restrictive policies isolate the existing non-game tables. Keep future tables and functions isolated too.
+The original forageAI project already has the full base schema, fixes, guest isolation, defeat confirmation, price check, live duel and field combat migrations. SQL was applied directly without migration history entries. Do not replay these migrations on it. Guest sign-in is project-wide. Restrictive policies isolate the existing non-game tables. Keep future tables and functions isolated too.
 
-For a fresh project, apply the five aotd migrations in timestamp order. Keep the exposed schema list and the authenticator role's pgrst.db_schemas setting in sync (public, graphql_public, aotd). The production host supplies the public client configuration. Append ?offline to play locally without guest sign-in.
+For a fresh project, apply the seven aotd migrations in timestamp order. Keep the exposed schema list and the authenticator role's pgrst.db_schemas setting in sync (public, graphql_public, aotd). The production host supplies the public client configuration. Append ?offline to play locally without guest sign-in.
 
-For online purchases use buy_at_price so the server checks the quoted price under lock. The victim must call confirm_defeat within 30 seconds before the killer can claim a PvP kill.
+For online purchases use buy_at_price so the server checks the quoted price under lock. Only the server can authorize PvP deaths. The field combat migration supersedes the earlier duel API.
 
 1. Verify the schema and grants.
 2. Dashboard, Project Settings, Data API: add `aotd` to **Exposed schemas**. The client calls
@@ -177,7 +177,7 @@ status = the `PTxxx` code (401 sign in, 402 gold, 403 not yours / wrong server, 
 | `place_fixture`, `remove_fixture` (half refund), `expand_house` | |
 | `list_item`, `reprice`, `unlist_item`, `buy_from_shop(p_buyer, p_listing)` | |
 | `hire_staff`, `fire_staff`, `settle_shop(p_character, p_listings)` | Staff are cashier, stocker, janitor, guard or barker. `settle_shop` returns `{sold: [{listing, paid, self_looted}], income, tips, wages, gold, budget}` |
-| `report_kill`, `list_corpses`, `loot_corpse` | PvP (below). `report_kill` returns the corpse plus `bounty` |
+| field_heartbeat, field_combat, list_corpses, loot_corpse | Live PvP and post-fight inventory |
 
 Moving your own fixtures is the one direct table write: `PATCH /rest/v1/fixtures?id=eq.<id>` with
 `{x, y, rot}` (net.js `moveFixture`). Only those columns are granted, RLS limits it to your house, and
@@ -337,21 +337,17 @@ killer a bounty of 10% of that stack's fair value (config `goods_slot_bounty`, j
 
 ## PvP
 
-PvP applies only on `pvp` servers; `report_kill` on PvE is 403. The killer's client reports a kill;
-the server checks both characters are on the same PvP server, present, different users (no feeding
-your alt), same zone and within 60 units by their last heartbeat, the victim not reported in the last
-30 s, the killer not more than once per 3 s. Then every **bag** item outside the victim's 6 protected
-slots moves into a corpse (the goods slot of a Bag of Holding On also keeps a stack of goods or
-materials, and pays the killer its bounty: see above). Equipped gear and the bank never drop. For 60 s only the killer may
-`loot_corpse`; after that anyone on that server. After 15 minutes the corpse and what is left vanish.
+On a PvP server, field_heartbeat reports the character position after the entry warning. Brindlemarket, interiors and a radius of 11 around each of the five capital plazas are safe. A normal heartbeat alone cannot make an older client attackable. A field heartbeat expires in five seconds.
 
-**Limitation:** the kill itself is the client's word. True kill validation needs an authoritative game
-server that runs combat (HP, damage, crowd control and its diminishing returns) and calls the drop
-itself with the service role; `report_kill`'s grant to `authenticated` would then be revoked.
+field_combat handles attack, strike, heavy, guard, poll and dismiss. Any nearby player can initiate an attack within 8 m, without a challenge. Attackers share a single 100 HP pool per character. Beyond 15 m, across a zone boundary or after 12 seconds without a damaging hit the fight ends. HP resets 12 seconds after the last damaging hit. Recovery from a PvP death protects both sides for 30 seconds.
+
+Combat occurs in the existing outdoor scene. Movement uses field collision and client-reported positions. Local PvE AI pauses for the combatants. Damage, cooldowns, kill credit and the corpse transfer are computed by PostgreSQL. The client cannot execute report_kill, confirm_defeat or duel. Only the killer can loot the corpse for the first minute. Equipment, bank contents and protected bag slots stay with the victim. The winner collects as many stacks as fit. A corpse expires after 15 minutes.
+
+Run node tools/field-check.mjs with AOTD_PGLITE for the database rules. Use node tools/multiplayer.mjs --simulate --field for a three-browser fight with disposable PostgreSQL and local Auth and Realtime stand-ins. Live tests create persistent guest characters.
 
 ## Realtime
 
-Movement and combat never touch the database. They go over Supabase Realtime **private** channels
+Movement broadcasts and combat refresh signals use Supabase Realtime **private** channels
 (`config: { private: true }`); the policies on `realtime.messages` let a user in only if
 `aotd.can_use_topic(topic)` says so.
 

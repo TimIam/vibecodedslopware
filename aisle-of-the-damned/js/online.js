@@ -3,7 +3,7 @@
 // game still runs on local fakes. The game only ever talks to this module.
 //
 // Online, load_character owns the inventory, gold, shelves and sales ledger. Movement and
-// shop notifications use the shared channel. Combat, encounters and NPC customers run locally.
+// shop notifications use the shared channel. Open-world PvP uses the field combat RPC.
 import * as Shop from './shop.js';
 import { NEIGHBOR_NAMES, GOODS, makeGood, FIXTURES, RACES } from './data.js';
 import { CLASSES } from './classes.js';
@@ -41,6 +41,25 @@ export async function init() {
 export function isOnline() { return mode === 'online'; }
 export function netMode() { return net ? net.mode : 'none'; }
 export function currentServer() { return server; }
+export const selfId = () => charId;
+
+// A broadcast only asks the other clients to fetch the authoritative snapshot.
+export function onCombatHint(fn) {
+  return channel?.on('field', m => { if (m?.to === charId && m.c !== charId) fn(); }) || (() => {});
+}
+export async function fieldCombat(action, { target, id } = {}) {
+  if (!isOnline() || !charId || server?.ruleset !== 'pvp') throw new Error('Join a PvP server first.');
+  const snap = await net.fieldCombat(charId, action, target, id);
+  if (action !== 'poll' && action !== 'dismiss' && snap?.id) {
+    const players = new Set([snap.a.id, snap.b.id, ...(snap.others || []).map(o => o.id)]);
+    for (const to of players) if (to !== charId) channel?.send('field', { to });
+  }
+  return snap;
+}
+export const takeFieldLoot = corpse => net.lootCorpse(charId, corpse);
+export function markField(zone, x, z, warned) {
+  return net.fieldHeartbeat(charId, zone, x, z, warned);
+}
 
 export async function joinServer({ ruleset, name, cls, race }) {
   channel?.close();
