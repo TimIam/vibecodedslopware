@@ -4,7 +4,7 @@ import * as F from './fight.js';
 import * as Keys from './ui-keys.js';
 import { classCrest } from './ui-icons.js';
 import { CLASSES } from './classes.js';
-import { KITS } from './field-kits.js';
+import { KITS, hasSight, pursuit } from './field-kits.js';
 import { EFFECTS, cleanses, moveIcon, moveHint, moveStats } from './ui-pvp.js';
 
 const secs = ms => Math.ceil(Math.max(0, ms) / 1000);
@@ -116,6 +116,12 @@ export function init(G, { send, selfId }) {
   const elapsed = () => performance.now() - sampledAt;
   const controller = G.pvp = {
     get range() { return moves[0].range; },
+    chase(mx,mz) {
+      if (!stage || !foe) return 0;
+      const dx = foe.x-G.hero.x, dz = foe.z-G.hero.z;
+      const gap = Math.hypot(dx,dz);
+      return pursuit(me.cls, gap, (mx*dx + mz*dz) / (gap*Math.hypot(mx,mz) || 1));
+    },
     get active() { return !!stage; },
     get locked() { return !!stage; },
     get state() { return state; },
@@ -240,16 +246,18 @@ export function init(G, { send, selfId }) {
     const dt = elapsed();
     const dist = F.dist(G.hero, foe);
     const range = $('.duel-range');
-    text(range, Math.ceil(dist) + ' m');
-    range.classList.toggle('far', dist > controller.range);
+    const clear = hasSight(G.zone, G.hero, foe);
+    text(range, clear ? Math.ceil(dist) + ' m' : 'Cover');
+    range.classList.toggle('far', !clear || dist > controller.range);
     effects(me, '.mine', dt);
     effects(foe, '.theirs', dt);
     for (const move of moves) {
       const b = $(`[data-pvp="${move.id}"]`), left = cd(me, move.id) - dt;
       const immune = move.effect === 'stun' && foe.effects?.some(f => f.kind === 'ward' && f.ms > dt);
-      b.disabled = busy || left > 0 || !!immune;
-      b.classList.toggle('far', move.range > 0 && dist > move.range);
-      text(b.querySelector('.duel-cooldown'), left > 0 ? (Math.ceil(left / 100) / 10).toFixed(1) : immune ? 'Ward' : '');
+      const blocked = move.range > 0 && !clear;
+      b.disabled = busy || left > 0 || !!immune || blocked;
+      b.classList.toggle('far', blocked || move.range > 0 && dist > move.range);
+      text(b.querySelector('.duel-cooldown'), left > 0 ? (Math.ceil(left / 100) / 10).toFixed(1) : blocked ? 'Cover' : immune ? 'Ward' : '');
     }
   }
   async function request(action, payload) {
@@ -271,6 +279,7 @@ export function init(G, { send, selfId }) {
     const id = peer?.peerId || (peer?.real && peer.id);
     if (!id || G.mode !== 'field' || G.char?.ruleset !== 'pvp' || id === selfId() || busy) return false;
     if (F.dist(G.hero, stage?.positions.get(id) || peer) > controller.range) { notice(`Move within ${controller.range} m to attack.`); return false; }
+    if (!hasSight(G.zone, G.hero, stage?.positions.get(id) || peer)) { notice('Move around cover for a clear shot.'); return false; }
     request('attack', { target: id });
     return true;
   }
@@ -284,6 +293,10 @@ export function init(G, { send, selfId }) {
     if (move.range && F.dist(G.hero, foe) > move.range) {
       notice(`Move within ${move.range} m to use ${move.title}.`);
       return { ok: false, reason: 'range' };
+    }
+    if (move.range && !hasSight(G.zone, G.hero, foe)) {
+      notice('Move around cover to hit this target.');
+      return { ok: false, reason: 'cover' };
     }
     request(move.id, { id: state.id, target: foe.id });
     return { ok: true };

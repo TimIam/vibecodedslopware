@@ -175,9 +175,9 @@ The notes below describe the starting point. The [completion report](ROUND-3.md)
 
 The game DB is the old, idle **forageAI** project, ref `rnvbhpuuefctidhzckzd`. The owner approved its use for the game. **Never touch `forageAIv2`**: it is busy production for other products.
 
-The original schema is complete, through the field classes and field movement migrations. Keep the original migration unchanged. The project was updated by SQL query without recording Supabase migration history. Do not replay these scripts against it. See [backend operations](BACKEND.md#release-configuration).
+The original schema is complete, through the terrain and sight migrations. Keep the original migration unchanged. The project was updated by SQL query without recording Supabase migration history. Do not replay these scripts against it. See [backend operations](BACKEND.md#release-configuration).
 
-Two guest accounts joined in separate browsers, saw one another move, traded in both directions and retained the correct balances after reloading. Corpse looting was verified directly against the database API. Open-world PvP uses 10 class loadouts, validated movement and shared target HP. The Handbook shows all 40 actions. Three players tested the town boundary, Hold the Line, Prime Cut and Final Notice in a two-on-one fight. See [the field rules and test commands](BACKEND.md#pvp). The Duel Post remains a practice fight and dungeon companions still use AI.
+Two guest accounts joined in separate browsers, saw one another move, traded in both directions and retained the correct balances after reloading. Corpse looting was verified directly against the database API. Open-world PvP uses 10 class loadouts, server-validated movement, cover and shared target HP. The Handbook shows all 40 actions. The three-player test rotates through all ten classes and checks the town boundary, movement rejection, class abilities and shared health. See [the field rules and test commands](BACKEND.md#pvp). The Duel Post remains a practice fight and dungeon companions still use AI.
 
 ## Owner preferences
 

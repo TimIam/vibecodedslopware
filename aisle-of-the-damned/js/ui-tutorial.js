@@ -221,6 +221,7 @@ export function renderCodex() {
     const mine = G?.char?.cls;
     body = `<div class="cx-rule"><b>Open PvP</b>
       <p>In a live PvP field, right-click another player or choose Attack to open with your basic attack. Use the four skills below as soon as combat starts. Each action starts a one-second cooldown on all four skills.</p>
+      <p>When you see <b>Cover</b>, move around the obstacle to land a hit. You can still heal or defend yourself behind cover. Bouncers, Butchers, Shift Leads and Shoplifters move 1.2 m/s faster while closing on a target more than 5 m away.</p>
       <p>Stuns stop actions but you can still move. A stun grants four seconds of Ward from the moment it hits. Wait for Ward to end before trying another stun.</p>
       <p>Escape by moving more than 15 m from every opponent, returning to a safe town or going 12 seconds without dealing or taking damage. A defeat costs you your unlocked items.</p></div>` +
       Object.entries(KITS).sort(([a], [b]) => Number(b === mine) - Number(a === mine)).map(([cls, moves]) => `

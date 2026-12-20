@@ -6,7 +6,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { KITS } from '../js/field-kits.js';
+import { KITS, hasSight } from '../js/field-kits.js';
+import { buildZone } from '../js/zone.js';
 
 const { PGlite } = await import(process.env.AOTD_PGLITE
   ? pathToFileURL(path.join(process.env.AOTD_PGLITE, 'dist', 'index.js')).href
@@ -30,11 +31,11 @@ const fixture = sql => db.exec('reset role; ' + sql + '; set role authenticated'
 const gcd = () => fixture('update aotd.field_players set ready_at=null');
 // Set the starting point before a test scene. Normal movement (including
 // rejection and correction) has its own tests in movement-check.mjs.
-async function place(i, x = 18, zone = 'furrowfield') {
-  assert.ok(/^[a-z_]+$/.test(zone) && Number.isFinite(x));
-  await fixture(`update aotd.characters set zone='${zone}',pos_x=${x},pos_z=0 where id='${chars[i]}';
+async function place(i, x = 18, zone = 'furrowfield', z = 0) {
+  assert.ok(/^[a-z_]+$/.test(zone) && Number.isFinite(x) && Number.isFinite(z));
+  await fixture(`update aotd.characters set zone='${zone}',pos_x=${x},pos_z=${z} where id='${chars[i]}';
     delete from aotd.field_motion where id='${chars[i]}'`);
-  return pos(i, x, zone);
+  return pos(i, x, zone, true, z);
 }
 
 try {
@@ -236,6 +237,21 @@ try {
   await gcd();
   assert.equal((await fight(0,'prime_cut',B)).last.damage,35);
   console.log('PASS ability range, stun combo, immunity, cleanse, wounds, damage boosts and reductions');
+  await scene('hexer','bouncer');
+  const zone = buildZone('furrowfield');
+  assert.equal(hasSight(zone, {x:14,z:7}, {x:20,z:7}), false);
+  assert.equal(hasSight(zone, {x:14,z:4}, {x:20,z:4}), true);
+  assert.equal((await place(0,14,'furrowfield',7)).eligible,true);
+  assert.equal((await place(1,20,'furrowfield',7)).eligible,true);
+  for (const act of ['attack','final_notice','price_gouge']) {
+    await assert.rejects(fight(0,act,B), {code:'PT409',message:/behind cover/});
+  }
+  await assert.rejects(fight(1,'shield_bash',A),{code:'PT409',message:/behind cover/});
+  assert.equal((await fight(1,'hold_the_line',A)).b.hp,50);
+  await fixture("update aotd.field_motion set at_time=now()-interval '1 second'");
+  for (const [i,x] of [[0,14],[1,20]]) assert.equal((await pos(i,x,'furrowfield',true,4)).eligible,true);
+  assert.equal((await fight(0,'final_notice',B)).last.damage,13);
+  console.log('PASS cover blocks openers, melee, spells and debuffs. Defenses work and attacks resume in the clear');
 } finally {
   await db.close();
 }

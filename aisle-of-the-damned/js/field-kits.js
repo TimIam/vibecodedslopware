@@ -4,7 +4,25 @@
 // to generate rows for a migration, and field-check.mjs to verify parity.
 import { CLASSES } from './classes.js';
 
+// A shot uses the visible obstacle radius. Walkers additionally need room
+// for their body. PostgreSQL checks the same segment at cast time.
+export function hasSight(zone, from, to) {
+  const dx = to.x - from.x, dz = to.z - from.z;
+  const d2 = dx * dx + dz * dz;
+  for (const b of zone?.blockers || []) {
+    const x = b.x - from.x, z = b.z - from.z;
+    const t = d2 ? Math.max(0, Math.min(1, (x * dx + z * dz) / d2)) : 0;
+    if ((x - t * dx) ** 2 + (z - t * dz) ** 2 < (b.r - .00001) ** 2) return false;
+  }
+  return true;
+}
+
 const basic = (damage, range = 8) => move('basic', damage, range, 0);
+// Close the last few metres against ranged opponents. The bonus only applies
+// to movement toward the focused enemy, never to retreat or strafing.
+export function pursuit(cls, gap, facing) {
+  return KITS[cls]?.[0].range === 8 && gap > 5 && facing > .65 ? 1.2 : 0;
+}
 function move(id, damage, range, cd, effect = null, power = 0, seconds = 0, heal = 0) {
   return { id, damage, range, cd, effect, power, seconds, heal };
 }
@@ -37,7 +55,7 @@ export const KITS = {
   stocker: [
     basic(12, 10),
     move('case_throw', 20, 12, 5),
-    move('pallet_drop', 23, 9, 7),
+    move('pallet_drop', 23, 11, 7),
     move('restock', 0, 0, 10, 'fury', 30, 5),
   ],
   hexer: [
@@ -49,13 +67,13 @@ export const KITS = {
   auditor: [
     basic(13, 10),
     move('itemized_bill', 22, 12, 6),
-    move('objection', 12, 11, 8, 'stun', 0, 1.32),
+    move('objection', 12, 11, 8, 'stun', 0, 1.3),
     move('glazed_over', 0, 11, 12, 'stun', 0, 2.2),
   ],
   mender: [
     basic(15, 10),
     heal('quick_bite', 16, 9),
-    heal('snack_break', 22, 14),
+    heal('snack_break', 21, 14),
     move('sanitize', 0, 0, 9, 'ward', 0, 4, 13),
   ],
   greeter: [

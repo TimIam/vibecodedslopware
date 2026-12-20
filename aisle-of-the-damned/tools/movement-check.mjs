@@ -20,7 +20,7 @@ async function as(i, call, ...args) {
   await one("select set_config('request.jwt.claim.sub',$1,false)", users[i]);
   return one('select aotd.' + call, ...args);
 }
-const move = (i, x, z = 4, zone = 'furrowfield', warned = true, ability = null) =>
+const move = (i, x, z = 1, zone = 'furrowfield', warned = true, ability = null) =>
   ability ? as(i, 'field_move($1,$2,$3,$4,$5,$6)', chars[i], zone, x, z, warned, ability)
     : as(i, 'field_heartbeat($1,$2,$3,$4,$5)', chars[i], zone, x, z, warned);
 const fixture = sql => db.exec('reset role; ' + sql + '; set role authenticated');
@@ -58,6 +58,8 @@ try {
   await assert.rejects(as(0, "seat_heartbeat($1,50,0,0,'furrowfield')", A), { code:'42501' });
   await assert.rejects(as(0, "register_field($1,'furrowfield',50,0,true)", A), { code:'42501' });
   await assert.rejects(as(0, "field_heartbeat($1,'furrowfield',50,0,true)", B), { code:'PT403' });
+  await assert.rejects(as(0, "field_path($1,'furrowfield',0,4,false,null,'[]')", B), { code:'PT403' });
+  assert.equal(await one("select has_function_privilege('anon','aotd.field_path(uuid,text,real,real,boolean,text,jsonb)','execute')"),false);
   await as(2, "heartbeat($1,50,0,0,'furrowfield')", C);
   assert.equal((await as(2,'load_character($1)',C)).character.pos[0],50);
   assert.equal((await move(2,42)).eligible,false);
@@ -69,6 +71,7 @@ try {
   assert.equal((await move(1,0)).eligible,false);
   assert.equal((await move(0,42,2,'the_endcap')).reason,'road');
   assert.equal((await move(0,70)).reason,'bounds');
+  await wait(.3);
   assert.equal((await move(0,2)).ok,true);
   assert.equal((await move(0,8)).ok,false);
   await wait(5000);
@@ -89,7 +92,7 @@ try {
   }
   assert.equal((await move(0,18)).eligible,true);
   assert.equal((await move(0,0,0,'town',false)).ok,false);
-  assert.equal((await move(0,18,4,'furrowfield',false)).ok,false);
+  assert.equal((await move(0,18,1,'furrowfield',false)).ok,false);
   await wait(4);
   await assert.rejects(hit(), {code:'PT409'});
   await move(0,18); await move(1,15);
@@ -102,7 +105,7 @@ try {
   await wait();
   assert.equal((await move(0,12)).eligible,true);
   await wait();
-  assert.equal((await move(0,9,4,'furrowfield',false)).eligible,false);
+  assert.equal((await move(0,9,1,'furrowfield',false)).eligible,false);
   await wait();
   assert.equal((await move(0,12)).eligible,true);
   assert.equal((await as(0,"field_combat($1,'poll')",A)).status,'idle');
@@ -113,10 +116,10 @@ try {
   assert.equal((await move(0,0,15.5,'town',false)).ok,true);
   assert.equal((await move(0,0,0,'furrowfield')).ok,false);
   assert.equal((await move(0,0,49,'middling_wood')).ok,true);
-  assert.equal((await move(1,33,4,'furrowfield',true,'bum_rush')).ok,false);
+  assert.equal((await move(1,33,1,'furrowfield',true,'bum_rush')).ok,false);
   await fixture(`update aotd.characters set level=15 where id='${B}'`);
-  assert.equal((await move(1,33,4,'furrowfield',true,'bum_rush')).ok,true);
-  assert.equal((await move(1,51,4,'furrowfield',true,'bum_rush')).ok,false);
+  assert.equal((await move(1,33,1,'furrowfield',true,'bum_rush')).ok,true);
+  assert.equal((await move(1,51,1,'furrowfield',true,'bum_rush')).ok,false);
   await fixture(`update aotd.characters set last_killed_at=now() where id='${B}'`);
   assert.equal((await move(1,0,2,'town',false)).ok,true);
   console.log('PASS legal running, fresh combat, escape restrictions, adjacent travel, class dash cooldown, death return');
@@ -126,6 +129,9 @@ try {
   await fixture(`insert into aotd.items(owner_id,kind,base,rarity,name,container)
     values ('${B}','gear','trinket','legendary','Pocket Rock, Other Pocket Rock','equip')`);
   assert.equal((await rock(0,'set0')).ok,true);
+  await wait(1);
+  assert.equal((await move(1,7,2,'town',false)).ok,true);
+  await wait(1);
   assert.equal((await rock(15,'set1')).ok,true);
   assert.equal((await rock(15,'start1')).ok,true);
   assert.equal((await rock(0,'jump')).ok,false);
