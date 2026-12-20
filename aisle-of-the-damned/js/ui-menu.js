@@ -1,0 +1,303 @@
+// Aisle of the Damned: the front end and the game menu.
+//
+//   title  ->  server select (PvE / PvP, live population)  ->  character list (4 per server type, delete with
+//   confirm)  ->  character creation (the form in index.html)  ->  the world
+//
+// and, in the world, the Esc menu: Resume, Settings, Key bindings, Handbook, Log out (back to the character list).
+//
+// Characters are the saves the client keeps in localStorage (js/online.js SAVE_KEY, one per name); the server
+// list comes from net.js serverList() when there is a backend and from the same local fallback online.js uses
+// when there is not. Joining still goes through main.js join() -> G.start(), unchanged.
+//
+// Automated runs (navigator.webdriver without ?fullflow) and ?nomenu skip straight to character creation, which
+// is where the smoke test, the playthrough bot and the art tools expect to land.
+import * as W from './world.js';
+import { classCrest, raceCrest, menuIcon, glyph } from './ui-icons.js';
+import { num, gold } from './ui-format.js';
+import { emit, automated, flag } from './ui-events.js';
+
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const SAVE_KEY = 'aotd.save.v1', LAST_KEY = 'aotd.last.v1', RESUME_KEY = 'aotd.resume';
+export const MAX_CHARS = 4;
+export const flow = !automated && !flag('nomenu');     // the whole menu flow, or straight to creation
+const $ = s => document.querySelector(s);
+let ctx = null, root = null, screen = 'create', ruleset = 'pve', selChar = null, servers = null, pollT = 0, polledAt = 0, kbd = false;
+
+// ---------------------------------------------------------------- saved characters
+const readJson = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || 'null') || d; } catch { return d; } };
+const saves = () => readJson(SAVE_KEY, {});
+const last = () => readJson(LAST_KEY, { played: {} });
+export function characters(rs) {
+  const played = last().played || {};
+  return Object.values(saves()).filter(c => c && c.name && c.cls && (!rs || (c.ruleset || 'pve') === rs)).sort((a, b) => (played[b.name] || 0) - (played[a.name] || 0) || a.name.localeCompare(b.name));
+}
+export function deleteCharacter(name) {
+  const all = saves(); if (!all[name]) return false;
+  delete all[name];
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(all)); } catch { return false; }
+  const l = last(); if (l.played) delete l.played[name]; if (l.name === name) { delete l.name; delete l.ruleset; }
+  try { localStorage.setItem(LAST_KEY, JSON.stringify(l)); } catch { }
+  return true;
+}
+// why this name cannot be used for a new character ('' when it can). Only the menu flow enforces it.
+export function nameError(name, rs = ruleset) {
+  if (!flow || !name) return '';
+  const all = Object.values(saves());
+  if (all.some(c => c?.name && c.name.toLowerCase() === name.toLowerCase())) return `You already have a character called ${name}.`;
+  if (characters(rs).length >= MAX_CHARS) return `${MAX_CHARS} characters is the most a ${rs === 'pvp' ? 'PvP' : 'PvE'} server holds.`;
+  return '';
+}
+// main.js calls this once a character is in the world
+export function entered(o) {
+  const l = last(); l.name = o.name; l.ruleset = o.ruleset; (l.played ||= {})[o.name] = Date.now();
+  try { localStorage.setItem(LAST_KEY, JSON.stringify(l)); } catch { }
+  clearInterval(pollT);
+  emit('screen', { id: 'world' });
+}
+const describe = c => `Level ${c.level || 1} ${W.RACE[c.race]?.name || c.race || ''} ${ctx.classes[c.cls]?.name || c.cls}`.replace(/\s+/g, ' ');
+const whereIs = c => (c.zone === 'town' ? 'Brindlemarket' : W.ZONE[c.zone]?.name || W.ZONE[W.RACE[c.race]?.startZone]?.name || '');
+
+// ---------------------------------------------------------------- servers
+// [{ name, ruleset, num, pop, cap }] plus whether the numbers come from a live backend
+async function fetchServers() {
+  let rows = null, mode = 'none';
+  try { const net = ctx.Net._net?.(); mode = net?.mode || 'none'; const r = await net?.serverList?.(); rows = r?.servers || (Array.isArray(r) ? r : null); } catch { rows = null; }
+  let list;
+  if (rows?.length) list = rows.map(s => ({ name: s.name, ruleset: s.ruleset, num: s.num ?? s.index ?? 1, pop: s.population ?? s.pop ?? 0, cap: s.capacity ?? s.cap ?? 128 }));
+  else list = [{ name: 'PvE-1', ruleset: 'pve', num: 1, pop: 12, cap: 128 }, { name: 'PvP-1', ruleset: 'pvp', num: 1, pop: 128, cap: 128 }, { name: 'PvP-2', ruleset: 'pvp', num: 2, pop: 23, cap: 128 }];   // what online.js falls back to with no net.js at all
+  for (const rs of ['pve', 'pvp']) if (!list.some(s => s.ruleset === rs)) list.push({ name: (rs === 'pvp' ? 'PvP-' : 'PvE-') + 1, ruleset: rs, num: 1, pop: 0, cap: 128 });
+  list.sort((a, b) => a.ruleset.localeCompare(b.ruleset) || a.num - b.num);
+  return { live: mode === 'online', mode, list };
+}
+// the server a new seat on this ruleset lands on: the first with room, else the next one to open
+function joinTarget(rs) {
+  const same = (servers?.list || []).filter(s => s.ruleset === rs);
+  return same.find(s => s.pop < s.cap) || { name: `${rs === 'pvp' ? 'PvP' : 'PvE'}-${(same.at(-1)?.num || 0) + 1}`, ruleset: rs, pop: 0, cap: 128, fresh: true };
+}
+async function poll() {
+  const s = await fetchServers();
+  servers = s; polledAt = Date.now();
+  if (screen === 'servers') paintServers();
+  if (screen === 'create') paintChosen();
+  if (screen === 'chars') { const h = root?.querySelector('.fe-chars .fe-h'); if (h) h.innerHTML = charsHead(); }
+}
+const load = s => (s.pop >= s.cap ? 'Full' : s.pop >= s.cap * 0.75 ? 'Busy' : s.pop >= s.cap * 0.3 ? 'Lively' : s.pop > 0 ? 'Quiet' : 'Empty');
+
+// ---------------------------------------------------------------- screens
+const RULES = {
+  pve: [['good', 'Players cannot attack you.'], ['good', 'Dying to a monster costs nothing: you wake up with everything.'], ['', 'The safe way to learn the game and run a store.']],
+  pvp: [['bad', 'Anyone can kill you outside town.'], ['bad', 'A player who kills you takes your 19 unlocked bag slots.'], ['good', 'About 30% more loot, and better odds of the next rarity up.']],
+};
+function paintServers() {
+  const box = root?.querySelector('.fe-servers .srv-grid'); if (!box) return;
+  const card = rs => {
+    const mine = characters(rs).length, target = joinTarget(rs), list = servers?.list.filter(s => s.ruleset === rs) || [];
+    return `<div class="srv ${rs}${ruleset === rs ? ' sel' : ''}" data-ruleset="${rs}" role="button" tabindex="0" aria-pressed="${ruleset === rs}">
+      <div class="srv-top"><i class="rico">${menuIcon(rs)}</i><div><h3>${rs === 'pvp' ? 'PvP' : 'PvE'}<small>${rs === 'pvp' ? 'open world, full loot' : 'safe servers'}</small></h3><span class="srv-mine">${mine ? `${mine} of ${MAX_CHARS} characters here` : 'No characters here yet'}</span></div></div>
+      <ul class="srv-rules">${RULES[rs].map(([k, t]) => `<li class="${k}">${esc(t)}</li>`).join('')}</ul>
+      <div class="srv-list">${list.map(s => `<div class="srv-row${s.name === target.name ? ' join' : ''}${s.pop >= s.cap ? ' full' : ''}" title="${servers.live ? `${esc(s.name)}: ${s.pop} of ${s.cap} players online` : `${esc(s.name)}: your own local world, with bot neighbours`}"><b>${esc(s.name)}</b><span class="popbar"><i style="width:${Math.max(s.pop ? 3 : 0, Math.min(100, 100 * s.pop / s.cap)).toFixed(1)}%"></i></span><em>${servers.live ? `${s.pop} / ${s.cap}` : 'local'}</em><u>${s.name === target.name ? 'You join here' : load(s)}</u></div>`).join('')}${target.fresh ? `<div class="srv-row join fresh"><b>${esc(target.name)}</b><span class="popbar"><i style="width:0"></i></span><em>0 / 128</em><u>Opens for you</u></div>` : ''}</div>
+    </div>`;
+  };
+  const had = document.activeElement?.closest?.('.srv')?.dataset.ruleset;      // a refresh must not take the keyboard off a card
+  box.innerHTML = card('pve') + card('pvp');
+  if (had) box.querySelector('.srv.' + had)?.focus({ preventScroll: true });
+  const live = root.querySelector('.fe-live');
+  if (live) live.innerHTML = servers ? (servers.live ? '<i class="on"></i>Live population, refreshed every few seconds' : `<i></i>${servers.mode === 'none' ? 'No connection' : 'Local world'}: you play offline with bot neighbours, and characters are kept in this browser`) : '<i></i>Asking for the server list';
+}
+const popText = t => (servers?.live ? `${t.pop} / ${t.cap} online` : 'local world');
+const charsHead = () => { const t = joinTarget(ruleset); return `${ruleset === 'pvp' ? 'PvP' : 'PvE'} characters<small>${esc(t.name)} &middot; ${popText(t)}</small>`; };
+function paintChars() {
+  const box = root?.querySelector('.fe-chars'); if (!box) return;
+  const list = characters(ruleset), played = last().played || {};
+  if (!list.some(c => c.name === selChar)) selChar = list[0]?.name || null;
+  const ago = t => { if (!t) return ''; const m = Math.round((Date.now() - t) / 60000); return m < 2 ? 'just now' : m < 90 ? `${m} minutes ago` : m < 2880 ? `${Math.round(m / 60)} hours ago` : `${Math.round(m / 1440)} days ago`; };
+  let slots = '';
+  for (let i = 0; i < MAX_CHARS; i++) {
+    const c = list[i];
+    slots += c ? `<div class="cslot has${c.name === selChar ? ' sel' : ''}" data-name="${esc(c.name)}" role="button" tabindex="0" aria-pressed="${c.name === selChar}">
+        <div class="cs-art"><i class="cs-cls">${classCrest(c.cls)}</i><i class="cs-race" title="${esc(W.RACE[c.race]?.name || '')}">${raceCrest(c.race)}</i><b class="cs-lvl">${c.level || 1}</b></div>
+        <b class="cs-name">${esc(c.name)}</b><span class="cs-what">${esc(describe(c))}</span>
+        <small>${esc(whereIs(c))}</small><small class="cs-gold"><span class="g" title="${num(c.gold || 0)} gold">${gold(c.gold || 0)}<i></i></span>${played[c.name] ? ` &middot; played ${ago(played[c.name])}` : ''}</small>
+        <button class="cdel" data-del="${esc(c.name)}" title="Delete ${esc(c.name)} for good">Delete</button></div>`
+      : `<div class="cslot empty" data-new="1" role="button" tabindex="0"><div class="cs-art"><i class="cs-plus">+</i></div><b class="cs-name">Create character</b><span class="cs-what">Slot ${i + 1} of ${MAX_CHARS}</span><small>Pick a race, a class and a name</small></div>`;
+  }
+  box.innerHTML = `<h2 class="fe-h">${charsHead()}</h2><div class="cslots">${slots}</div>
+    <div class="fe-actions"><button data-fe="servers">Change server</button><span class="fe-note">${list.length ? 'Double-click a character to enter the world.' : ''}</span><button class="primary" data-fe="enter" ${selChar ? '' : 'disabled'}>Enter world</button></div>`;
+}
+function paintTitle() {
+  const box = root?.querySelector('.fe-title .fe-menu'); if (!box) return;
+  const l = last(), c = l.name && saves()[l.name];
+  box.innerHTML = `${c ? `<button class="primary fe-big" data-fe="continue">Continue<small>${esc(c.name)} &middot; ${esc(describe(c))} &middot; ${c.ruleset === 'pvp' ? 'PvP' : 'PvE'}</small></button><button data-fe="play">Characters and servers</button>` : '<button class="primary fe-big" data-fe="play">Play</button>'}
+    <button data-fe="settings">Settings</button><button data-fe="handbook">Handbook</button>`;
+}
+// the "server" step of the creation form, when the server was already chosen on the way in
+function paintChosen() {
+  const box = $('#srv-chosen'); if (!box) return;
+  const t = joinTarget(ruleset);
+  box.innerHTML = `<i class="rico">${menuIcon(ruleset)}</i><div><b>${ruleset === 'pvp' ? 'PvP' : 'PvE'} <small>${ruleset === 'pvp' ? 'open world, full loot' : 'safe server'}</small></b><span>You will join <b>${esc(t.name)}</b> (${popText(t)}).</span></div><button type="button" data-fe="servers">Change</button>`;
+}
+
+// windows over the front end: main.js's openPanel redraws every window from the character, and there is none yet
+const open = id => { if (ctx.G.char) ctx.openPanel(id); else $('#panel-' + id)?.classList.remove('hidden'); };
+export function go(id) {
+  if (!root) return;
+  screen = id;
+  root.dataset.screen = id;
+  clearInterval(pollT);
+  if (id === 'title') paintTitle();
+  if (id === 'servers') { paintServers(); poll(); pollT = setInterval(poll, 4000); }
+  if (id === 'chars') { paintChars(); if (!servers) poll(); }
+  if (id === 'create') {
+    ctx.setRuleset(ruleset); paintChosen(); if (!servers) poll();
+    const back = $('#create-back'); if (back) back.textContent = 'Back';
+    ctx.validate?.();
+  }
+  emit('screen', { id });
+  root.scrollTop = 0;
+  const first = id === 'create' || !kbd ? null : root.querySelector(`.fe-${id} .primary:not(:disabled), .fe-${id} .sel`);   // the keyboard keeps its place; a mouse click leaves no ring behind
+  if (first) first.focus({ preventScroll: true }); else document.activeElement?.blur?.();
+}
+export const current = () => (root && !root.classList.contains('hidden') ? screen : 'world');
+function back() {
+  if (screen === 'servers') go('title');
+  else if (screen === 'chars') go('servers');
+  else if (screen === 'create') go(characters(ruleset).length ? 'chars' : 'servers');
+}
+function enter(name = selChar) {
+  const c = saves()[name]; if (!c) return;
+  ctx.join({ name: c.name, race: c.race, cls: c.cls, ruleset: c.ruleset || 'pve' });
+}
+function pickServer() { go(characters(ruleset).length ? 'chars' : 'create'); }
+function askDelete(name) {
+  const c = saves()[name]; if (!c) return;
+  ctx.confirm(`Delete ${c.name}?`, `${describe(c)}, with ${num(c.gold || 0)} gold, everything in the bag and the whole store. This cannot be undone.`, () => { deleteCharacter(name); if (selChar === name) selChar = null; if (characters(ruleset).length) paintChars(); else go('servers'); }, 'Delete');
+}
+
+function onClick(ev) {
+  const t = ev.target;
+  const del = t.closest('[data-del]'); if (del) { ev.stopPropagation(); askDelete(del.dataset.del); return; }
+  const fe = t.closest('[data-fe]');
+  if (fe) {
+    const a = fe.dataset.fe;
+    if (a === 'play') go('servers');
+    else if (a === 'continue') { const l = last(); ruleset = l.ruleset || 'pve'; enter(l.name); }
+    else if (a === 'settings') open('settings');
+    else if (a === 'handbook') open('help');
+    else if (a === 'back') back();
+    else if (a === 'servers') go('servers');
+    else if (a === 'pick') pickServer();
+    else if (a === 'enter') enter();
+    return;
+  }
+  const srv = t.closest('.srv'); if (srv) { if (ruleset !== srv.dataset.ruleset) { ruleset = srv.dataset.ruleset; paintServers(); root.querySelector(`.srv.${ruleset}`)?.focus({ preventScroll: true }); } return; }
+  const slot = t.closest('.cslot');
+  if (slot) { if (slot.dataset.new) go('create'); else if (selChar !== slot.dataset.name) { selChar = slot.dataset.name; paintChars(); root.querySelector('.cslot.sel')?.focus({ preventScroll: true }); } }
+}
+function onDbl(ev) {
+  if (ev.target.closest('[data-del]')) return;
+  if (ev.target.closest('.srv')) pickServer();
+  const slot = ev.target.closest('.cslot.has'); if (slot) enter(slot.dataset.name);
+}
+// arrows walk the focus through whatever the current screen offers; Enter and Space press it; Esc goes back
+function onKey(ev) {
+  if (!root || root.classList.contains('hidden')) return;
+  if (document.querySelector('.modal:not(.hidden)')) return;                 // a confirm box has the keyboard (ui.js modalKeys)
+  const panel = document.querySelector('.panel:not(.hidden)');
+  if (ev.key === 'Escape') { if (panel) { document.querySelectorAll('.panel').forEach(p => p.classList.add('hidden')); } else if (flow) back(); ev.preventDefault(); return; }
+  if (panel || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  const typing = ev.target.tagName === 'INPUT' && ev.target.type !== 'radio' && ev.target.type !== 'checkbox';
+  if (ev.key === 'Enter') {
+    if (typing) { const j = $('#join'); if (j && !j.disabled) j.click(); ev.preventDefault(); return; }
+    const a = document.activeElement;
+    if (!a || a === document.body) { root.querySelector(`.fe-${screen} .primary:not(:disabled)`)?.click(); ev.preventDefault(); }
+    else if (a.matches('.srv')) pickServer();                            // (the card itself was just pressed by ui.js: Enter on a card also moves on)
+    else if (a.matches('.cslot.has')) enter(a.dataset.name);
+    return;
+  }
+  if (typing) return;
+  const dir = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[ev.key];
+  if (!dir) return;
+  const scope = screen === 'create' ? root.querySelector('.title-card') : root.querySelector(`.fe-${screen}`);
+  const list = [...(scope?.querySelectorAll('button:not(:disabled), [tabindex="0"], input:not([type=radio]):not([type=checkbox])') || [])].filter(e => e.offsetParent !== null);
+  if (!list.length) return;
+  const i = list.indexOf(document.activeElement);
+  const next = list[(i < 0 ? (dir > 0 ? 0 : list.length - 1) : i + dir + list.length) % list.length];
+  next.focus(); ev.preventDefault();
+  if (next.matches('.srv') && ruleset !== next.dataset.ruleset) { ruleset = next.dataset.ruleset; paintServers(); root.querySelector(`.srv.${ruleset}`)?.focus(); }
+  if (next.matches('.cslot.has') && selChar !== next.dataset.name) { selChar = next.dataset.name; paintChars(); root.querySelector('.cslot.sel')?.focus(); }
+}
+
+export function init(c) {
+  ctx = c;
+  root = $('#title');
+  mountSys();
+  if (!root) return;
+  for (const e of root.querySelectorAll('.card-opt')) { e.setAttribute('role', 'button'); e.tabIndex = 0; }
+  if (!flow) { root.dataset.screen = 'create'; screen = 'create'; return; }
+  root.classList.add('flow');
+  const logo = root.querySelector('.title-card .logo')?.innerHTML || '';
+  const fe = document.createElement('div'); fe.id = 'fe';
+  fe.innerHTML = `<section class="fe-screen fe-title"><header class="logo big">${logo}</header><div class="fe-menu"></div><footer class="fe-foot">Servers of 128 &middot; five races &middot; ten classes &middot; every shop on the street belongs to a player</footer></section>
+    <section class="fe-screen fe-servers"><h2 class="fe-h">Choose a server<small>You join the first server of its kind with room. When every one is full, a new one opens.</small></h2><div class="srv-grid"></div>
+      <div class="fe-actions"><button data-fe="back">Back</button><span class="fe-live"></span><button class="primary" data-fe="pick">Continue</button></div></section>
+    <section class="fe-screen fe-chars"></section>`;
+  root.insertBefore(fe, root.querySelector('.title-card'));
+  // the creation form: a summary of the chosen server where the server-type step was, and a way back
+  const step = root.querySelector('.step[data-step="4"]');
+  if (step) { const h = step.querySelector('h2'); if (h?.lastChild) h.lastChild.textContent = 'Server'; const box = document.createElement('div'); box.id = 'srv-chosen'; step.insertBefore(box, step.querySelector('.rulesets')); }
+  const row = root.querySelector('.joinrow');
+  if (row) { const b = document.createElement('button'); b.id = 'create-back'; b.type = 'button'; b.dataset.fe = 'back'; b.textContent = 'Back'; row.insertBefore(b, row.firstChild); const j = row.querySelector('#join'); if (j) j.textContent = 'Enter world'; }
+  root.addEventListener('click', onClick);
+  addEventListener('keydown', () => { kbd = true; }, true); addEventListener('pointerdown', () => { kbd = false; }, true);
+  root.addEventListener('dblclick', onDbl);
+  addEventListener('keydown', onKey);
+  let resume = null; try { resume = sessionStorage.getItem(RESUME_KEY); sessionStorage.removeItem(RESUME_KEY); } catch { }
+  if (resume === 'pve' || resume === 'pvp') { ruleset = resume; go(characters(ruleset).length ? 'chars' : 'servers'); }
+  else { ruleset = last().ruleset === 'pvp' ? 'pvp' : 'pve'; go('title'); }
+}
+// tests: where the flow is and what it shows
+export const state = () => ({ flow, screen: current(), ruleset, selected: selChar, characters: characters(ruleset).map(c => c.name), servers: servers?.list || null, live: !!servers?.live, sys: sysOpen() });
+
+// ---------------------------------------------------------------- the game menu (Esc)
+let sys = null;
+function mountSys() {
+  if (sys) return;
+  sys = document.createElement('div'); sys.id = 'sysmenu'; sys.className = 'modal hidden';
+  sys.innerHTML = `<div class="card sys" role="dialog" aria-label="Game menu"><i class="mico">${glyph('gear', 'amber', 'gold')}</i><h2>Game Menu</h2><p class="sys-who"></p>
+    <div class="sys-btns"><button data-sys="resume" class="primary">Resume</button><button data-sys="settings">Settings</button><button data-sys="keys">Key bindings</button><button data-sys="help">Handbook</button><button data-sys="logout" class="danger">Log out</button></div>
+    <p class="sys-note">The world keeps turning while this is open.</p></div>`;
+  document.body.appendChild(sys);
+  sys.addEventListener('click', ev => {
+    if (ev.target === sys) { toggleSys(false); return; }
+    const b = ev.target.closest('[data-sys]'); if (!b) return;
+    const a = b.dataset.sys;
+    if (a === 'logout') { logout(); return; }
+    toggleSys(false);
+    if (a === 'settings') { ctx.showSettings?.('general'); ctx.openPanel('settings'); }
+    else if (a === 'keys') { ctx.showSettings?.('keys'); ctx.openPanel('settings'); }
+    else if (a === 'help') ctx.openPanel('help');
+  });
+}
+export const sysOpen = () => !!sys && !sys.classList.contains('hidden');
+export function toggleSys(on = !sysOpen()) {
+  if (!sys || on === sysOpen()) return;
+  if (on) {
+    const G = ctx.G, c = G.char;
+    sys.querySelector('.sys-who').innerHTML = c ? `<b>${esc(c.name)}</b> &middot; level ${c.level} ${esc(ctx.classes[c.cls]?.name || c.cls)} &middot; <span class="${c.ruleset}">${esc(G.server?.name || '')}</span>` : '';
+    sys.querySelector('.sys-note').textContent = c?.ruleset === 'pvp' ? 'The world keeps turning while this is open. You cannot log out in the middle of a fight.' : 'The world keeps turning while this is open.';
+  }
+  sys.classList.toggle('hidden', !on);
+  if (on) sys.querySelector('[data-sys="resume"]').focus({ preventScroll: true });
+  emit(on ? 'open' : 'close', { id: 'sysmenu', modal: true });
+}
+export function logout() {
+  const G = ctx.G;
+  if (!G.char) return false;
+  if (G.inCombat?.() && G.hero?.alive) { G.say('You cannot log out in the middle of a fight.', 'warn'); toggleSys(false); return false; }
+  try { G.save(); } catch (e) { console.warn('[aotd] save on log out:', e); }
+  try { sessionStorage.setItem(RESUME_KEY, G.char.ruleset); } catch { }
+  try { ctx.Net._net?.()?.leaveServer?.()?.catch?.(() => { }); } catch { }
+  ctx.loading?.('Logging out', G.char.name);
+  setTimeout(() => location.reload(), 420);
+  return true;
+}
