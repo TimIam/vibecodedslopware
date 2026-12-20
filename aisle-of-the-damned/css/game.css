@@ -1005,22 +1005,37 @@ body.cine #hud * { pointer-events: none !important; }
 .duel-feed, .duel-notice { font-size: 16px; text-shadow: 0 1px 2px #000,0 0 5px #000,0 0 10px #000; }
 .duel-feed:not(:empty), .duel-notice:not(:empty) { background: #0e0805c9; width: fit-content; margin: 4px auto; border-radius: 5px; padding: 3px 11px; }
 .duel-notice { color: #ffc39d; }
-.duel-moves { display: flex; justify-content: center; gap: 10px; margin: 9px auto; }
-.duel-moves button { padding: 11px 4px 11px 54px; position: relative; width: min(25%,152px); }
-.duel-moves i { position: absolute; left: 7px; top: 10px; width: 42px; height: 42px; }
-.duel-moves kbd { position: absolute; left: 4px; bottom: 4px; }
-.duel-moves b { font: 600 17px var(--f-title); color: #ffe498; }
-.duel-moves small { display: block; font: 600 12px var(--f-cond); margin-top: 1px; }
+.duel-effects { display: flex; flex-wrap: wrap; gap: 3px; }
+.theirs .duel-effects { justify-content: flex-end; }
+.duel-fighter small[data-effect] { padding: 1px 4px; border-radius: 4px; font-size: 12px; line-height: 1.2; letter-spacing: .15px; text-transform: none; white-space: nowrap; }
+.duel-fighter small.boon { color: #acf0ff; background: #19384d; }
+.duel-fighter small.harm { color: #ffc5a2; background: #63211a; }
+.duel-moves { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); width: min(97%,492px); gap: 6px; margin: 8px auto; }
+.duel-moves button { padding: 5px 2px 7px; position: relative; text-transform: none; letter-spacing: normal; }
+.duel-moves i { position: relative; display: block; margin: 0 auto 3px; width: 40px; height: 40px; }
+.duel-moves kbd { position: absolute; top: 6px; left: 5px; }
+.duel-moves em { position: absolute; top: 7px; right: 5px; color: #d2bc9a; font: 700 12px/1 var(--f-cond); }
+.duel-moves b { display: block; font: 700 15px/1.15 var(--f-cond); color: #ffe498; }
+.duel-moves [data-pvp="not_on_the_list"] b { font-size: 13px; letter-spacing: -.15px; }
+.duel-moves small { display: block; font: 600 12px/1.2 var(--f-cond); color: #fff1d5; margin-top: 2px; }
+.duel-moves .far em { background: #762c1a; color: #ffd1a2; padding: 2px; border-radius: 3px; }
 .duel-moves button:disabled { opacity: 1; filter: none; }
-.duel-moves button:disabled :is(i,b,small) { opacity: .65; }
-.duel-moves span:not(:empty) { position: absolute; left: 7px; top: 10px; width: 42px; height: 42px; display: grid; place-items: center; background: #0a0706c9; color: white; font-size: 20px; }
-
+.duel-moves button:disabled :is(b,small) { opacity: .72; }
+.duel-cooldown:not(:empty) { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 5px; background: #0a0706d6; color: white; font: 700 17px/1 var(--f-cond); }
+.duel-detail { display: none; position: absolute; left: 50%; bottom: calc(100% + 9px); translate: -50% 0; width: 225px; padding: 9px 12px; border-radius: 7px; color: #ebdfcf; font: 500 13px/1.35 var(--f-ui); text-align: left; background: #1a0f09fa; border: 1px solid #b98842; box-shadow: 0 2px 12px #000a; pointer-events: none; }
+.duel-detail strong { display: block; font: 700 14px/1.3 var(--f-cond); color: #ffdb88; margin-bottom: 3px; }
+.duel-moves button:is(:hover,:focus-visible) .duel-detail { display: block; bottom: calc(100% + 44px); }
+.duel-notice:not(:empty) + .duel-moves .duel-detail { bottom: calc(100% + 78px); }
+.cx-kit summary { font: 600 16px/1.4 var(--f-title); color: #ffe2a8; cursor: var(--cur-act); padding: 6px; }
+.cx-kit summary i { display: inline-block; width: 26px; height: 26px; margin: 0 7px; vertical-align: middle; }
+.cx-kit[open] summary, .cx-kit summary:hover { color: var(--gold); }
+.cx-kit .cx-tip div > b em { font-size: 11px; letter-spacing: .5px; vertical-align: 1px; white-space: nowrap; }
 @media (max-width: 680px), (max-height: 510px) {
   .duel-score { padding: 6px; gap: 8px; }
-  .duel-fighter i, .duel-moves i { display: none; }
+  .duel-fighter i { display: none; }
   .duel-fighter header, .duel-fighter header span, .duel-clock b, .duel-clock span, .duel-moves b { font-size: 14px; }
-  .duel-moves button { padding: 8px 3px; }
-  .duel-moves kbd { position: static; margin-right: 4px; }
-  .duel-moves small { font-size: 12px; }
-  .duel-moves span:not(:empty) { top: -12px; left: 50%; translate: -50% 0; width: auto; height: auto; padding: 2px 7px; border-radius: 6px; font-size: 14px; }
+  .duel-moves button { padding: 4px 2px; }
+  .duel-moves i { width: 32px; height: 32px; }
+  .duel-moves button:first-child .duel-detail { translate: -25% 0; }
+  .duel-moves button:last-child .duel-detail { translate: -75% 0; }
 }

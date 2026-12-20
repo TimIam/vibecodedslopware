@@ -732,9 +732,14 @@ export function createGame({ seed = 1 } = {}) {
     if (i !== 0 && i !== 1) return { ok: false, reason: 'two rocks: 0 or 1' };
     if (!hereKey()) { say('Not in here: the rocks want open sky.', 'warn'); return { ok: false, reason: 'not in the open world' }; }
     if (G.world.ents.some(e => e.alive && e.worldBoss && Math.hypot(e.x - G.hero.x, e.z - G.hero.z) < P.bossRange)) { say('Not this close to a world boss.', 'warn'); return { ok: false, reason: 'too close to a world boss' }; }
-    (G.char.rocks ||= [null, null])[i] = { zone: hereKey(), x: G.hero.x, z: G.hero.z };
-    say(i ? 'You set Other Pocket Rock down.' : 'You set Pocket Rock down.', 'loot');
-    return { ok: true };
+    const point = { zone: hereKey(), x: G.hero.x, z: G.hero.z };
+    const set = ok => {
+      if (!ok) { say('Cannot anchor here. Stand still and wait for combat to end.', 'warn'); return { ok: false }; }
+      (G.char.rocks ||= [null, null])[i] = point;
+      say(i ? 'You set Other Pocket Rock down.' : 'You set Pocket Rock down.', 'loot');
+      return { ok: true };
+    };
+    return G.fieldRock ? G.fieldRock('rock_set' + i, point).then(set) : set(true);
   };
   G.walkThePath = () => {
     const P = rocksPower();
@@ -743,17 +748,23 @@ export function createGame({ seed = 1 } = {}) {
     if (from < 0 || !to) { say('Stand by one of your pocket rocks, with the other set down somewhere.', 'warn'); return { ok: false, reason: 'stand by one rock with the other set' }; }
     if (G.rocksReadyAt > G.time) { say(`The path is not ready (${Math.ceil((G.rocksReadyAt - G.time) / 60)} min).`, 'warn'); return { ok: false, reason: 'cooldown', left: G.rocksReadyAt - G.time }; }
     if (G.time - G.lastPlayerDmg < P.pvpDamageLock) { say('Not while a player is on you.', 'warn'); return { ok: false, reason: 'player damage' }; }
-    G.channel = { kind: 'rocks', until: G.time + P.channel, taken: G.hero.stats.dmgTaken, to, x: G.hero.x, z: G.hero.z };
+    const point = { zone: hereKey(), x: G.hero.x, z: G.hero.z };
     G.moveTo = null;
-    say('You start down the path between the rocks...', 'info');
-    return { ok: true, channel: P.channel };
+    const start = ok => {
+      if (!ok) { say('Path unavailable. Check both rocks and wait for combat and cooldowns to end.', 'warn'); return { ok: false }; }
+      G.channel = { kind: 'rocks', until: G.time + P.channel, taken: G.hero.stats.dmgTaken, to, ...point };
+      say('You start down the path between the rocks...', 'info');
+      return { ok: true, channel: P.channel };
+    };
+    return G.fieldRock ? G.fieldRock('rock_start' + from, point).then(start) : start(true);
   };
   function stepChannel() {
     const ch = G.channel, h = G.hero;
     if (!ch) return;
-    if (!h.alive || h.stats.dmgTaken > ch.taken || Math.hypot(h.x - ch.x, h.z - ch.z) > 0.3 || C.isHardCC(G.world, h)) { G.channel = null; say('The path slips away.', 'warn'); return; }
+    if (!rocksPower() || !h.alive || h.stats.dmgTaken > ch.taken || Math.hypot(h.x - ch.x, h.z - ch.z) > 0.3 || C.isHardCC(G.world, h)) { G.channel = null; say('The path slips away.', 'warn'); return; }
     if (G.time < ch.until) return;
     G.channel = null; G.rocksReadyAt = G.time + rocksPower().cooldown;
+    if (G.fieldRock) G.rockLanding = ch.to;
     if (ch.to.zone === hereKey()) { h.x = ch.to.x; h.z = ch.to.z; }
     else if (ch.to.zone === 'town') G.enter('town', { at: [ch.to.x, ch.to.z] });
     else G.enter('field', { zone: ch.to.zone, at: [ch.to.x, ch.to.z] });
