@@ -353,8 +353,8 @@ export function createAudio({ G, camera, env, Prefs, shopToWorld } = {}) {
 
   // ---------------------------------------------------------------- volumes, the interface, unlocking
   const vol = (k, d) => { const v = Prefs?.get ? Prefs.get(k) : undefined; return typeof v === 'number' && isFinite(v) ? v : d; };
-  const volumes = () => E.setVolumes({ master: vol('volume', 0.8), music: vol('music', 0.6), sfx: vol('sfx', 0.8), amb: vol('ambience', 0.7), ui: vol('uiVol', 0.7) });
-  try { Prefs?.onChange?.(k => { if (k === 'volume' || k === 'music' || k === 'sfx' || k === 'ambience' || k === 'uiVol') volumes(); }); } catch { }
+  const volumes = () => E.setVolumes({ master: vol('volume', 0.8), music: Prefs?.get?.('musicMute') === true ? 0 : vol('music', 0.6), sfx: vol('sfx', 0.8), amb: vol('ambience', 0.7), ui: vol('uiVol', 0.7) });
+  try { Prefs?.onChange?.(k => { if (k === 'volume' || k === 'music' || k === 'musicMute' || k === 'sfx' || k === 'ambience' || k === 'uiVol') volumes(); }); } catch { }
   volumes();
   function hooks() {
     if (typeof document === 'undefined') return;

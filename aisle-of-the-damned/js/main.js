@@ -184,6 +184,9 @@ function ensureZone(entering = false) {
   const key = G.mode + ':' + (G.zoneId || '') + ':' + (G.floor?.seed ?? '') + ':' + (G.inst?.id || '') + ':' + (G.visit?.ownerId ?? '') + ':' + [...G.LATE_CAST].filter(G.storyNeeds).join();
   if (G.mode === zoneMode && G.world === ensureZone.world && key === zoneKey) {
     if (G.mode === 'town') syncHouses();
+    // Online, G.start awaits a save after entering the world, so the frame loop can build the zone before join()
+    // gets here. The zone is already up; still swap "Finding a server" for the zone title and fade it out.
+    if (entering) { UI.Loading.last = null; UI.Loading.zone(zoneTitle()); if (!UI.Prefs.get('fade')) UI.Loading.done(0); }
     return;
   }
   ensureZone.world = G.world;
@@ -1153,6 +1156,7 @@ addEventListener('keydown', ev => {
   else if (act === 'interact') { const n = G.nearest(); if (n) G.interact(n.id); }
   else if (act && panels.includes(act)) togglePanel(act);   // bag, char, quests, map, craft, help, settings
   else if (act === 'rotate' && build.type) build.rot = (build.rot + 1) % 2;
+  else if (act === 'mutemusic' && !ev.repeat) { const m = UI.Prefs.get('musicMute') !== true; UI.Prefs.set('musicMute', m); G.say(m ? 'Music muted. N turns it back on.' : 'Music on.'); }
   else if (act?.startsWith('quick') && !ev.repeat) G.useQuick(+act.slice(5));
   else if (act === 'legendary' && !ev.repeat) G.castLegendary();
   else if (act === 'target') { if (UI.focusInUi()) return; ev.preventDefault(); const e = ev.shiftKey ? null : pickTab(); if (e) G.selectTarget(e); else UI.focusFrontWindow(); }   // no enemy in reach (or Shift): Tab walks the front window instead
