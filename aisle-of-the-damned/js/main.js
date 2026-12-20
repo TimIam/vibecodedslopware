@@ -19,6 +19,8 @@ import * as Net from './online.js';
 import { connectField, exposed } from './field-session.js';
 import { PLAZA_R } from './zone.js';
 import { init as initPvP } from './pvp.js';
+import { KITS } from './field-kits.js';
+import { moveIcon, moveHint, moveStats } from './ui-pvp.js';
 import * as UI from './ui.js';
 import * as Env from './scenery.js';
 import { createPortraits } from './ui-portraits.js';   // live unit-frame portraits (render-to-texture head shots)
@@ -391,7 +393,7 @@ function buildTitle() {
     cl.appendChild(card);
   }
   $('#cname').oninput = validate;
-  document.querySelectorAll('input[name=ruleset]').forEach(r => r.onchange = () => { pick.ruleset = r.value; $('#pvp-confirm').classList.toggle('hidden', r.value !== 'pvp'); validate(); });
+  document.querySelectorAll('input[name=ruleset]').forEach(r => r.onchange = () => { pick.ruleset = r.value; $('#pvp-confirm').classList.toggle('hidden', r.value !== 'pvp'); validate(); showPick(); });
   $('#pvp-ok').onchange = validate;
   $('#join').onclick = () => join();
   showPick();
@@ -402,6 +404,9 @@ function showPick() {
   $('#pick-detail').innerHTML = c
     ? `<div class="pd-top"><b>${esc(r?.name || '')} ${esc(c.name)}</b><span class="pd-meta">${esc(c.armorType || '')} · ${esc(c.resource || '')}</span></div><p>${esc(c.desc || '')}</p><div class="pd-abil">${(c.abilities || []).map(a => `<span title="${esc(a.name)} (level ${a.unlock}): ${esc(a.description || '')}">${UI.abilityIcon(a, pick.cls)}</span>`).join('')}<em>six skills by level 20</em></div>`
     : `<div class="pd-top"><b>${esc(r?.name || '')}</b><span class="pd-meta">${esc(W.REGIONS.find(x => x.id === r?.region)?.name || '')}</span></div><p>${esc(r?.lore || '')}</p><div class="pd-abil"><em>Pick a class to see its skills.</em></div>`;
+  if (c && pick.ruleset === 'pvp' && Net.isOnline()) {
+    $('#pick-detail .pd-abil').innerHTML = KITS[pick.cls].map(m => `<span title="${esc(m.title + ' · ' + moveStats(m) + ' — ' + moveHint(m))}">${moveIcon(pick.cls, m)}</span>`).join('') + '<em>Field PvP skills · available immediately</em>';
+  }
 }
 function validate() {
   const name = $('#cname').value.trim();
@@ -477,11 +482,11 @@ function fieldWarning(danger, zone) {
     ? '<b>⚔ Open PvP</b><span>Anyone can attack. Unlocked items drop on death.</span>'
     : inTown ? '<b>Safe town</b><span>Outside town, anyone can attack you.</span>' : '<b>Entering PvP territory</b>';
   for (const animation of warning.getAnimations()) animation.currentTime = 0;
-  if (danger) G.say('Open PvP. Right-click a nearby player to attack. Death drops unlocked items.', 'warn');
+  if (danger) G.say(`Open PvP. Right-click a player within ${G.pvp.range} m to attack. Death drops unlocked items.`, 'warn');
 }
 function opponents() {
   if (!fieldSession?.dangerous || !exposed(G) || !G.hero.alive || G.popup || G.deathReport) return [];
-  return G.others.filter(o => o.real && o.zone === G.zoneId && exposed(G, o) && Math.hypot(o.x - G.hero.x, o.z - G.hero.z) <= 8);
+  return G.pvp.fieldPeers().filter(o => o.real && o.zone === G.zoneId && exposed(G, o) && Math.hypot(o.x - G.hero.x, o.z - G.hero.z) <= G.pvp.range);
 }
 function showOpponents() {
   const peers = opponents();
@@ -495,7 +500,7 @@ nearby.onclick = ev => {
   const id = ev.target.closest('[data-attack]')?.dataset.attack;
   const peer = opponents().find(o => o.id === id);
   if (peer) G.pvp.attack(peer);
-  else G.say('Move within 8 m of the player outside town.', 'warn');
+  else G.say(`Move within ${G.pvp.range} m of the player outside town.`, 'warn');
 };
 function abilityLines(a) {
   const ccTxt = a.cc ? `${a.cc.kind}: ${a.cc.duration}s on players, ${a.cc.duration * F.CC_PVE_MULT}s on monsters` : '';
@@ -644,7 +649,7 @@ function drawCompass() {
   const arrow = (x, z, col, txt) => { const dx = x - G.hero.x, dz = z - G.hero.z; if (Math.hypot(dx, dz) < 3) return; const [sx, sy] = dirOf(dx, dz); cx.strokeStyle = col; cx.lineWidth = 3; cx.beginPath(); cx.moveTo(sx * 18, sy * 18); cx.lineTo(sx * (R - 20), sy * (R - 20)); cx.stroke(); cx.fillStyle = col; cx.font = '9px sans-serif'; cx.fillText(txt, sx * (R - 22), sy * (R - 22) - 4); };
   if (G.mode === 'town') { const s = TOWN.spots; arrow(s[1].x, s[1].z, '#7aff6a', 'wood'); arrow(s[0].x, s[0].z, '#ffd84a', 'store'); for (const o of G.others) dot(o.x, o.z, '#9ecbff'); }
   if (G.mode === 'field' && G.zone) {
-    for (const o of G.others) if (o.real && o.zone === G.zoneId) dot(o.x, o.z, fieldSession && exposed(G, o) ? '#ff6961' : '#9ecbff');
+    for (const o of G.pvp?.fieldPeers() || G.others) if (o.real && o.zone === G.zoneId) dot(o.x, o.z, fieldSession && exposed(G, o) ? '#ff6961' : '#9ecbff');
     if (G.zone.twoRocks) arrow(G.zone.twoRocks.center[0], G.zone.twoRocks.center[1], '#ffb040', 'rocks');
     if (G.zone.city || G.zone.hub) arrow(0, 0, '#ffd84a', G.zone.city ? 'town' : 'hub');
     for (const e of G.world.ents) if (e.kind === 'monster' && e.alive) dot(e.x, e.z, e.grubb ? '#ffb040' : e.champion ? '#7ab0ff' : '#ff4a4a');

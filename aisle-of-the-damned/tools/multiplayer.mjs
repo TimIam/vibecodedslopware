@@ -2,6 +2,7 @@
 // node tools/multiplayer.mjs --preflight    local-only startup check (no multiplayer verdict)
 // node tools/multiplayer.mjs --simulate --field    isolated 3-player field PvP, simulated Auth + Realtime
 // node tools/multiplayer.mjs --online --field [--url <game-page>]   THREE guests, no shop trades
+// Add --disengage for a rehearsal that walks back to safety instead of finishing the fight.
 // node tools/multiplayer.mjs --online       local client with a configured backend
 // node tools/multiplayer.mjs --online --url https://<site>/aisle-of-the-damned/ [--json result.json]
 // Default --online creates TWO anonymous users and PvP characters and trades
@@ -27,7 +28,7 @@ const { values: options } = parseArgs({ options: {
   'session-dir': { type: 'string' },
   retain: { type: 'boolean' },
   recheck: { type: 'boolean' },
-  simulate: { type: 'boolean' }, field: { type: 'boolean' },
+  simulate: { type: 'boolean' }, field: { type: 'boolean' }, disengage: { type: 'boolean' },
 } });
 if (options.simulate) {
   assert.ok(!options.url && !options.online && !options.recheck && !options['session-dir'], 'Local simulation cannot use a deployment or retained sessions');
@@ -42,6 +43,7 @@ if (!!options.online === !!options.preflight || (options.preflight && options.ur
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const { chromium } = createRequire(import.meta.url)('playwright-core');
 if (options.field) assert.ok(options.online, 'Choose --simulate or --online for field tests');
+if (options.disengage) assert.ok(options.field, '--disengage requires --field');
 const report = { mode: options.simulate ? 'local SQL simulation' : options.recheck ? 'deployment recheck' : options.online ? 'online' : 'local preflight', steps: [], errors: [], cleanup: [] };
 const mark = (area, detail) => { report.steps.push({ area, detail }); console.log('[' + area + ']', detail); };
 const sessions = options['session-dir'];
@@ -72,8 +74,9 @@ function dpapi(value, decrypt = false) {
   if (r.status !== 0 || !r.stdout) throw Error('Windows session protection failed');
   return Buffer.from(r.stdout, 'base64');
 }
-const players = (options.field ? ['Dawn', 'Dusk', 'Noon'] : ['Dawn', 'Dusk']).map((name, i) => ({
-  spec: { name: name + tag, race: 'hearthfolk', cls: ['bouncer', 'hexer', 'mender'][i], ruleset: 'pvp' }, price: i ? 13 : 7,
+const classes = options.field ? ['butcher', 'bouncer', 'hexer'] : ['bouncer', 'hexer'];
+const players = classes.map((cls, i) => ({
+  spec: { name: ['Dawn', 'Dusk', 'Noon'][i] + tag, race: 'hearthfolk', cls, ruleset: 'pvp' }, price: i ? 13 : 7,
 }));
 let browser, server, sim;
 const timeout = 30000;
@@ -134,14 +137,16 @@ async function open(p, url) {
     if (options.recheck) await ctx.route('**/rest/v1/rpc/create_character*', route => route.abort());
   }
   const page = p.page = await ctx.newPage();
-  // The only permitted target is our own second guest. The defensive check in
-  // the test is independent of client targeting, including automatic switches.
+  // Only the second guest may take damage, and can only defend against the first.
+  // Keep this check independent of client targeting, including automatic switches.
   if (options.field) await ctx.route('**/rest/v1/rpc/field_combat*', route => {
     if (route.request().method() === 'POST') {
       const body = route.request().postDataJSON();
-      const attack = ['attack', 'strike', 'heavy'].includes(body.p_action);
-      const tested = body.p_target ? body.p_target === players[1].id : body.p_id && p.testFight === body.p_id;
-      if (attack && (p === players[1] || !players[1].id || !tested)) {
+      const active = !['poll', 'dismiss'].includes(body.p_action);
+      const defender = p === players[1];
+      const target = defender ? players[0].id : players[1].id;
+      const allow = defender ? ['hold_the_line'] : ['attack', 'basic', 'prime_cut', 'final_notice'];
+      if (active && (!target || body.p_target !== target || !allow.includes(body.p_action))) {
         report.errors.push('Refusing a shot outside the test group');
         return route.abort();
       }
@@ -178,7 +183,7 @@ async function join(p) {
     if (p.expectedUser) assert.ok(JSON.parse(entries[0][1]).user.id === p.expectedUser, 'Unexpected authentication session');
     fs.writeFileSync(p.session, dpapi(JSON.stringify(entries)));
   }
-  const state = await p.page.evaluate(async ({ spec, online }) => {
+  const state = await p.page.evaluate(async ({ spec, online, field }) => {
     const A = window.__ad, { G, net } = A;
     if (net.netMode() !== (online ? 'online' : 'offline')) throw Error('Unexpected backend mode: ' + net.netMode());
     const auth = await net._net().signIn();
@@ -192,9 +197,9 @@ async function join(p) {
     const { character: c, house } = state.data;
     if (c.name !== spec.name || c.class !== spec.cls || c.race !== spec.race || c.id !== house.owner_id ||
         G.server.id !== c.server_id || G.server.ruleset !== spec.ruleset) throw Error('Wrong character, server or store');
-    if (G.mode !== 'town') G.enter('town');
+    if (!field && G.mode !== 'town') G.enter('town');
     return { user: auth.id, id: c.id, server: c.server_id, house: house.id, gold: c.gold, sales: (house.sales || []).map(s => s.id) };
-  }, { spec: p.spec, online: !!options.online });
+  }, { spec: p.spec, online: !!options.online, field: !!options.field });
   if (p.id) {
     for (const k of ['user', 'id', 'server', 'house']) assert.ok(state[k] === p[k], 'Changed ' + k + ' on reload');
   } else {
@@ -310,8 +315,8 @@ async function verifyBalance(p, bought, expectBroadcast = false) {
   }, { gold, sold: p.offer, bought, prior: p.sales });
 }
 
-// Drive attacks exclusively through the HUD. Test-only hooks place our three
-// guests in a known safe plaza. Walking out of town and fleeing use real keys.
+// All three guests start in their race's plaza. Walk out and flee with real
+// keys. Attack exclusively via the HUD, with no position overrides.
 async function fieldCombat(a, b, c) {
   for (const key of ['user', 'id', 'house']) assert.equal(new Set(players.map(p => p[key])).size, 3);
   assert.equal(c.server, a.server);
@@ -323,7 +328,24 @@ async function fieldCombat(a, b, c) {
     return !G.pvp?.active && !document.querySelector('#pvp-warning[data-danger="true"]') &&
       !document.querySelector('#pvp-nearby [data-attack]');
   });
-  for (const p of players) assert.ok(await clear(p), 'Combat offered in town');
+  async function verifyPosition(p, safe) {
+    const { zone, pos, distance, kills, deaths } = await p.page.evaluate(async id => {
+      const { G, net } = window.__ad;
+      const ch = (await net._net().loadCharacter(id)).character;
+      return { zone: ch.zone, pos: ch.pos, kills: ch.kills, deaths: ch.deaths,
+        distance: Math.hypot(ch.pos[0] - G.hero.x, ch.pos[2] - G.hero.z) };
+    }, p.id);
+    assert.equal(zone, 'furrowfield');
+    assert.equal(Math.hypot(pos[0], pos[2]) <= 11, safe);
+    assert.ok(distance < .3, 'Client and saved position disagree for ' + p.spec.name);
+    return { kills, deaths };
+  }
+  for (const p of players) {
+    assert.ok(await p.page.evaluate(() => {
+      const { G } = window.__ad;
+      return G.mode === 'field' && G.zoneId === 'furrowfield' && Math.hypot(G.hero.x, G.hero.z) <= 11;
+    }), 'Expected protected Furrowfield spawn');
+  }
   const stake = await b.page.evaluate(async id => {
     const { G, net } = window.__ad;
     const api = net._net();
@@ -346,26 +368,57 @@ async function fieldCombat(a, b, c) {
   }, b.id);
   for (const p of players) p.kills = await p.page.evaluate(async id => (await window.__ad.net._net().loadCharacter(id)).character.kills, p.id);
 
-  await Promise.all(players.map(p => p.page.evaluate(() => { window.__ad.G.enter('field', { zone: 'furrowfield', at: [-6, 6] }); })));
   await Promise.all([see(a, b), see(b, a), see(c, b), see(b, c)]);
   for (const p of players) assert.ok(await clear(p), 'Combat offered inside protected plaza');
-  mark('field', 'Three players on one server, safe town and safe Furrowfield plaza. One unlocked thread at risk');
+  mark('field', 'Butcher, Bouncer and Hexer share a safe Furrowfield plaza. One unlocked thread at risk');
+  // Validate the authoritative speed limit on our stationary test character.
+  // Do not move the local hero, apply the reply or send any attack.
+  if (sim || options.recheck) {
+    await verifyPosition(a, true);
+    const { before, rejected, after } = await a.page.evaluate(async id => {
+      const api = window.__ad.net._net();
+      const position = async () => {
+        const { zone, pos } = (await api.loadCharacter(id)).character;
+        return { zone, x: pos[0], z: pos[2] };
+      };
+      const before = await position();
+      const rejected = await api.fieldHeartbeat(id, 'furrowfield', 48, 4, true);
+      return { before, rejected, after: await position() };
+    }, a.id);
+    assert.equal(rejected.ok, false);
+    assert.equal(rejected.reason, 'speed');
+    assert.equal(rejected.eligible, false);
+    assert.deepEqual({ zone: rejected.zone, x: rejected.x, z: rejected.z }, before);
+    assert.deepEqual(after, before);
+    assert.ok(await clear(a), 'Rejected position activated combat');
+    mark('field', 'Server rejected impossible speed, returned the safe coordinates and preserved the stored position');
+  }
 
   // The southwest road is clear of scenery and monsters for more than 30m.
   const attackButton = p => p.page.locator('#pvp-nearby [data-attack="' + b.id + '"]');
   for (const p of players) {
-    await walk(p, 'a', 6);
+    await walk(p, 'a', 12);
     await p.page.locator('#pvp-warning[data-danger="true"]').waitFor({ state: 'visible', timeout: 7000 });
     if (p === a) await snap(a, 'warning');
   }
   await Promise.all([attackButton(a).waitFor(), attackButton(c).waitFor()]);
   await b.page.waitForTimeout(1300);
-  mark('field', 'Warning on leaving safe plaza, nearby players attackable');
+  await Promise.all(players.map(p => verifyPosition(p, false)));
+  mark('field', 'Warning on leaving safe plaza, all three positions match the server, nearby players attackable');
 
   const click = async (p, action) => {
     await p.page.bringToFront();
     const button = action === 'attack' ? attackButton(p) : p.page.locator('#pvp-live [data-pvp="' + action + '"]');
-    await button.click({ timeout: 7000 });
+    const [response] = await Promise.all([
+      p.page.waitForResponse(r => new URL(r.url()).pathname === '/rest/v1/rpc/field_combat' &&
+        r.request().method() === 'POST' && r.request().postDataJSON().p_action === action, { timeout: 8000 }),
+      button.click({ timeout: 7000 }),
+    ]);
+    const result = await response.json();
+    assert.ok(response.ok(), action + ' rejected: ' + result.message);
+    assert.equal(result.last.action, action === 'attack' ? 'basic' : action);
+    assert.equal(result.last.by, p.id);
+    return result.last;
   };
   const damage = async (attacker, hp) => {
     await Promise.all([attacker, b].map(p => p.page.waitForFunction(({ victim, hp }) => {
@@ -384,12 +437,11 @@ async function fieldCombat(a, b, c) {
     })));
     const pair = await attacker.page.evaluate(() => window.__ad.G.pvp.state);
     assert.deepEqual([pair.a.id, pair.b.id].sort(), [attacker.id, b.id].sort());
-    attacker.testFight = pair.id;
   };
 
   if (sim) {
     await click(a, 'attack');
-    await damage(a, 85);
+    await damage(a, 86);
     const escaped = await walk(b, 'a', 16);
     await see(a, b, escaped);
     await Promise.all([a, b].map(p => p.page.waitForFunction(() => !window.__ad.G.pvp?.active, null, { timeout: 6000 })));
@@ -399,28 +451,47 @@ async function fieldCombat(a, b, c) {
     await b.page.waitForTimeout(12500);  // health resets after twelve peaceful seconds
   }
 
-  await click(a, 'attack');
-  await damage(a, 85);
-  await see(b, a, await walk(a));
-  mark('field', 'First hit left 85 HP on both screens. Defender saw the attacker move in combat');
-  await click(b, 'guard');
-  await b.page.waitForFunction(() => window.__ad.G.pvp.state?.last?.action === 'guard', null, { timeout: 4000, polling: 40 });
-  await click(c, 'attack');
-  await damage(c, 81);
-  await damage(a, 81);
+  assert.equal((await click(a, 'attack')).damage, 14);
+  await damage(a, 86);
+  await see(b, a, await walk(a, 'd'));
+  mark('field', 'Butcher hit for 14. Defender saw the attacker move in combat');
+  await click(b, 'hold_the_line');
+  const blocked = await click(c, 'attack');
+  assert.equal(blocked.damage, 6);
+  assert.ok(blocked.blocked, 'Hold the Line did not block damage');
+  await damage(c, 80);
+  await damage(a, 80);
   await b.page.waitForFunction(ids => ids.every(id => window.__ad.G.world.ents.some(e => e.kind === 'rival' && e.peerId === id)),
     [a.id, c.id], { timeout: 4000 });
   await snap(b, 'guard');
-  mark('field', 'Guard reduced the second attacker’s hit to 4. Both attackers see 81 HP on their shared target');
-  await b.page.waitForTimeout(2100);
-  for (const [p, move, hp] of [[a, 'heavy', 51], [c, 'heavy', 21], [a, 'strike', 6]]) {
-    await click(p, move);
-    await damage(p, hp);
-  }
+  mark('field', 'Bouncer used Hold the Line, reducing the Hexer hit from 12 to 6. Both attackers see 80 HP');
+  await b.page.waitForTimeout(3600);
+  assert.equal((await click(a, 'prime_cut')).damage, 24);
+  await damage(a, 56);
+  assert.equal((await click(c, 'final_notice')).damage, 25);
+  await damage(c, 31);
+  await damage(a, 31);
+  mark('field', 'Prime Cut and Final Notice landed for 24 and 25 with 31 HP remaining across all three HUDs');
   await snap(c, 'fight');
-  await click(c, 'strike');
+  if (options.disengage) {
+    for (const p of [b, c, a]) await walk(p, 'd', p === a ? 11 : 12);
+    await b.page.waitForTimeout(1600);
+    for (const p of players) {
+      assert.ok(await clear(p), 'Combat persisted in the safe plaza');
+      const saved = await verifyPosition(p, true);
+      assert.equal(saved.kills, p.kills);
+      if (p === b) assert.equal(saved.deaths, stake.deaths);
+    }
+    mark('field', 'All three walked back into safety without a kill');
+    return;
+  }
+  for (const hp of [19, 7]) {
+    assert.equal((await click(c, 'basic')).damage, 12);
+    await damage(c, hp);
+  }
+  assert.equal((await click(c, 'basic')).damage, 7);
   await b.page.waitForFunction(() => window.__ad.G.mode === 'town', null, { timeout: 12000 });
-  mark('field', 'Heavy and strike damage persisted. The second attacker landed the final blow, loser returned to town');
+  mark('field', 'Hexer landed the final blow, loser respawned in town');
   for (const p of [c, b, a]) {
     const winner = p === c, victim = p === b;
     await p.page.waitForFunction(({ stake, winner, victim }) => {
@@ -438,6 +509,7 @@ async function fieldCombat(a, b, c) {
         throw Error('Server kill/death count, protected stack or transferred loot mismatch');
     }, { id: p.id, winner, victim, stake, kills: p.kills });
   }
+  assert.ok(await clear(b), 'Combat offered in respawn town');
   mark('field', 'Exactly 1 kill and 1 death recorded. Only the final attacker received the thread, protected stack stayed with victim');
 }
 
@@ -489,8 +561,8 @@ async function run() {
   mark('game', a.spec.name + ' and ' + b.spec.name + ' joined PvP server ' + a.server);
   await see(a, b); mark('game', 'First client sees second');
   await see(b, a); mark('game', 'Second client sees first');
-  await see(b, a, await walk(a));
   if (options.field) return fieldCombat(...players);
+  await see(b, a, await walk(a));
   if (options.recheck) {
     await see(a, b, await walk(b));
     mark('game', 'Mutual presence and reciprocal movement in town');

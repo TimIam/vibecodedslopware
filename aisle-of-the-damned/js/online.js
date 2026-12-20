@@ -57,8 +57,8 @@ export async function fieldCombat(action, { target, id } = {}) {
   return snap;
 }
 export const takeFieldLoot = corpse => net.lootCorpse(charId, corpse);
-export function markField(zone, x, z, warned) {
-  return net.fieldHeartbeat(charId, zone, x, z, warned);
+export function markField(zone, x, z, warned, move) {
+  return net.fieldHeartbeat(charId, zone, x, z, warned, move);
 }
 
 export async function joinServer({ ruleset, name, cls, race }) {
@@ -120,7 +120,7 @@ export async function loadCharacter(name) {
 }
 export async function saveCharacter(ch) {
   try { const all = JSON.parse(localStorage.getItem(SAVE_KEY) || '{}'); all[ch.name] = ch; localStorage.setItem(SAVE_KEY, JSON.stringify(all)); } catch { }
-  if (charId && ch.pos) await tryNet('heartbeat', charId, [ch.pos.x, 0, ch.pos.z], ch.zone || null);
+  if (charId && ch.pos && !(isOnline() && server.ruleset === 'pvp')) await tryNet('heartbeat', charId, [ch.pos.x, 0, ch.pos.z], ch.zone || null);
 }
 
 // --- net.js shapes -> the client's ----------------------------------------------------------------

@@ -11,7 +11,10 @@
 // ?fullflow) and ?notutorial get none; the settings window has the switch for players.
 import * as Prefs from './ui-prefs.js';
 import * as Keys from './ui-keys.js';
-import { glyph, emoteIcon } from './ui-icons.js';
+import { glyph, emoteIcon, classCrest } from './ui-icons.js';
+import { CLASSES } from './classes.js';
+import { KITS } from './field-kits.js';
+import { moveIcon, moveHint, moveStats } from './ui-pvp.js';
 import { emit, on, automated, flag } from './ui-events.js';
 
 const KEY = 'aotd.tips.v1';
@@ -32,7 +35,7 @@ export const TOPICS = [
     body: () => 'Click the ground to walk there, or hold {move}. The mouse wheel zooms. A ring on the ground marks someone or something you can use: walk up and press {interact}.',
     when: c => c.mode === 'field' || c.mode === 'town', start: c => ({ x: c.h.x, z: c.h.z }), done: (c, s) => Math.hypot(c.h.x - s.x, c.h.z - s.z) > 6 },
   { id: 'pvp', cat: 'rules', title: 'This is a PvP server', icon: ['swords', 'blood'],
-    body: () => 'Outside safe towns, anyone can attack you. Right-click a player within 8 m or choose <b>Attack</b>. Lock your valuables first. You start with <b>6 locks</b>. In exchange you find about 30% more loot, and better loot.',
+    body: () => 'Outside safe towns, anyone can attack you. Right-click a nearby player or choose <b>Attack</b>. Your field skills appear when combat starts. See the PvP page in the Handbook {help}. Lock your valuables first. You start with <b>6 locks</b>. In exchange you find about 30% more loot, and better loot.',
     when: c => c.pvp && c.mode === 'field', hold: 26 },
   { id: 'quest', cat: 'basics', title: 'Work for hire', icon: ['scroll', 'amber'],
     body: () => 'Anyone with a gold <b class="qm">!</b> has a job for you. Walk up and press {interact}, or click them. Quests pay gold and goods for your shelves; killing monsters is how you level.',
@@ -198,7 +201,7 @@ const RULES = [
   ['Levels', 'Level 25 is the cap. Killing monsters is how you level; quests mostly pay gold and goods. Dungeons open at 5, 10, 15, 20 and 25 and want a group of six.'],
   ['Crowd control', 'Lasts 2.5 times as long on monsters as on players. Diminishing returns per kind: full, half, a quarter, then immune for 15 seconds.'],
   ['PvE servers', 'Players cannot attack each other. Dying sends you back with everything you carried.'],
-  ['PvP servers', 'Brindlemarket and the green circles around starting plazas are safe. Outside them, any player can attack within 8 m. Right-click a player or choose Attack. Strike and Heavy deal damage. Guard blocks most of a hit. Multiple enemies share your 100 PvP health. Escape beyond 15 m or return to safety. You drop unlocked items when killed. The Duel Post in town offers practice against a computer rival. Equipped gear stays with you. You start with 6 locks and 25 slots. The Bag of Holding On adds two slots and a seventh lock for goods or materials.'],
+  ['PvP servers', 'Brindlemarket and the green circles around starting plazas are safe. Outside them, any player can attack. Right-click a nearby player or choose Attack. See the PvP page for each class’s four field skills. You have 100 PvP health, even against several enemies. Escape beyond 15 m or return to safety. You drop unlocked items when killed. The Duel Post in town offers practice against a computer rival. Equipped gear stays with you. You start with 6 locks and 25 slots. The Bag of Holding On adds two slots and a seventh lock for goods or materials.'],
   ['Quick items', 'Double-click a consumable in your bag to use it. Drag it onto one of the four buttons under the bag to assign a shortcut. Change the keys in Settings.'],
   ['Repairs', 'Kills and deaths wear down your gear. Worn-out gear gives half its usual bonuses. Visit a vendor or smith to pay for repairs.'],
   ['Job board', 'Choose Hire inside your store to manage staff and the returns desk. Cashiers take a fee per sale. Other staff earn daily wages. The legendary Register can run the till on its own.'],
@@ -208,12 +211,24 @@ const RULES = [
 ];
 export function renderCodex() {
   if (!codex) return;
-  const tabs = [['tips', 'Tips'], ['keys', 'Keys'], ['rules', 'Rules']];
+  const tabs = [['tips', 'Tips'], ['keys', 'Keys'], ['rules', 'Rules'], ['pvp', 'PvP']];
   let body = '';
   if (tab === 'tips') {
     const c = G?.hero && G.char ? ctxOf() : null, n = TOPICS.filter(t => seen[t.id]).length;
     body = `<p class="cx-lead">${n} of ${TOPICS.length} tips seen. They appear once, when they matter; every one is here to read again.${enabled() ? '' : ' <b>Tips are switched off</b> (Settings, or this is an automated run).'} <button data-cxreset title="Forget which tips you have seen, so they appear again">Show them again</button></p>` +
       Object.entries(CATS).map(([cat, name]) => `<h4>${esc(name)}</h4>` + TOPICS.filter(t => t.cat === cat).map(t => { let txt = ''; try { txt = fill(t.body(c || { pvp: false, h: {} })); } catch { } return `<div class="cx-tip${seen[t.id] ? ' seen' : ''}"><i>${glyph(...t.icon)}</i><div><b>${esc(t.title)}${seen[t.id] ? '<em title="You have seen this tip">seen</em>' : ''}</b><p>${txt}</p></div></div>`; }).join('')).join('');
+  } else if (tab === 'pvp') {
+    const mine = G?.char?.cls;
+    body = `<div class="cx-rule"><b>Open PvP</b>
+      <p>In a live PvP field, right-click another player or choose Attack to open with your basic attack. Use the four skills below as soon as combat starts. Each action starts a one-second cooldown on all four skills.</p>
+      <p>Stuns stop actions but you can still move. A stun grants four seconds of Ward from the moment it hits. Wait for Ward to end before trying another stun.</p>
+      <p>Escape by moving more than 15 m from every opponent, returning to a safe town or going 12 seconds without dealing or taking damage. A defeat costs you your unlocked items.</p></div>` +
+      Object.entries(KITS).sort(([a], [b]) => Number(b === mine) - Number(a === mine)).map(([cls, moves]) => `
+        <details class="cx-kit"${cls === mine ? ' open' : ''}><summary><i>${classCrest(cls)}</i>${esc(CLASSES[cls].name)}</summary>
+          ${moves.map((m, i) => `<div class="cx-tip"><i>${moveIcon(cls, m)}</i>
+            <div><b>${kbd('skill' + (i + 1))} ${esc(m.title)} <em>${moveStats(m)}</em></b><p>${esc(moveHint(m))}</p></div>
+          </div>`).join('')}
+        </details>`).join('');
   } else if (tab === 'keys') {
     const groups = [...new Set(Keys.ACTIONS.map(a => a.group))];
     body = `<p class="cx-lead">Your keys right now. Change any of them in Settings, on the Keys page.</p><div class="cx-keys">${groups.map(gr => `<div><h4>${esc(gr)}</h4>${Keys.ACTIONS.filter(a => a.group === gr).map(a => `<div class="cx-key"><span>${esc(a.label)}</span><i>${Keys.keysOf(a.id).map(k => `<kbd>${esc(Keys.pretty(k))}</kbd>`).join('') || '<em>none</em>'}</i></div>`).join('')}</div>`).join('')}
