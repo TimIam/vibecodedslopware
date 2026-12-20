@@ -50,6 +50,8 @@ const browser = await chromium.launch({ channel: 'chrome', headless: !opt('heade
 let code = 0;
 try {
   const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
+  // Keep automated runs out of the shared site's visit counts.
+  await page.addInitScript(() => Object.defineProperty(navigator, 'doNotTrack', { value: '1' }));
   page.on('pageerror', e => report.errors.push('pageerror: ' + String(e.message || e).slice(0, 500)));
   page.on('console', m => { const t = m.type(), s = m.text(); if (/GPU stall|swiftshader|WebGL/i.test(s)) return; if (t === 'error') { if (/Failed to load resource: .*404/.test(s)) return; /* 404s are judged by the response handler */ report.errors.push('console: ' + s.slice(0, 500)); } else if (t === 'warning') report.warnings.push(s.slice(0, 300)); });
   // net.js and world.js are optional modules written by other work; until they exist the game runs without them
