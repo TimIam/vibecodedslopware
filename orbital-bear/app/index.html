@@ -59,6 +59,7 @@
       </div>
       <div class="row" style="margin-top:8px"><button id="center">Set neutral pose</button></div>
       <div class="meter" title="Mouth"><i id="mouthMeter"></i></div>
+      <div id="recovery" hidden><p id="recoveryNote" role="status"></p><button id="keepCenter" type="button">Keep center</button> <button id="retryCenter" type="button">Recenter</button></div>
       <div id="status">Not tracking. The bear idles on his own until you start the camera or mic.</div>
     </section>
     <section>
@@ -92,6 +93,7 @@
 <script type="importmap">{"imports":{"three":"./vendor/three/build/three.module.js","three/addons/":"./vendor/three/examples/jsm/"}}</script>
 <script type="module">
   import { createAvatar } from './avatar3d.js';
+  import { createRecovery } from './tracking-recovery.mjs';
   const $ = (id) => document.getElementById(id);
   const avatar = await createAvatar($('c'));
   const video = $('cam'), statusEl = $('status');
@@ -108,8 +110,8 @@
     $(id).onchange = () => { store[id] = $(id).checked; save(); video.hidden = !(camOn && $('showCam').checked); };
   }
   let helmet = store.helmet ? 1 : 0, bg = store.bg || 0, framing = store.framing ?? 1;
-  const neutral = store.neutral || { yaw: 0, pitch: 0, roll: 0 };
-  let needNeutral = neutral.tx == null;
+  const recovery = createRecovery(store.neutral);
+  let lastVideoTime = -1, lastNotice = '', recoveryDismissed = false;
   const paintLook = () => {
     $('helmet').classList.toggle('on', !!helmet);
     $('stage').className = 'stage' + ['', ' check', ' green'][bg];
@@ -145,11 +147,12 @@
 
   // camera + face tracking (MediaPipe, loaded only when asked for)
   let poser = null, rawPose = null, lastPose = 0;
-  let landmarker = null, camOn = false, camStream = null, raw = null, lastFace = 0;
+  let landmarker = null, camOn = false, camStream = null;
   async function startCam() {
     try {
       statusEl.textContent = 'Starting camera…';
       camStream?.getTracks().forEach((t) => t.stop());
+      recovery.reset(); lastVideoTime = -1; recoveryDismissed = false; lastNotice = ''; $('recovery').hidden = true;
       const id = $('camSel').value;
       camStream = await navigator.mediaDevices.getUserMedia({ video: { deviceId: id ? { exact: id } : undefined, width: 640, height: 480, frameRate: 30 } });
       video.srcObject = camStream; await video.play();
@@ -171,39 +174,56 @@
           runningMode: 'VIDEO', numPoses: 1,
         });
       }
-      camOn = true; video.hidden = !$('showCam').checked;
+      camOn = true; if (!recovery.neutral) recovery.begin(performance.now());
+      video.hidden = !$('showCam').checked;
       $('startCam').textContent = 'Stop camera'; $('startCam').classList.remove('go');
       statusEl.textContent = 'Tracking face and body. Sit back so your shoulders and arms are in view, look straight ahead and press “Set neutral pose”.';
       listDevices();
     } catch (err) { statusEl.textContent = 'Camera problem: ' + err.message; }
   }
   function stopCam() {
-    camStream?.getTracks().forEach((t) => t.stop()); camStream = null; camOn = false; raw = null; rawPose = null; video.hidden = true;
+    camStream?.getTracks().forEach((t) => t.stop()); camStream = null; camOn = false; rawPose = null; recovery.reset(); $('recovery').hidden = true; video.hidden = true;
     $('startCam').textContent = 'Start camera'; $('startCam').classList.add('go');
     statusEl.textContent = micOn ? 'Mic only: the mouth follows your voice.' : 'Not tracking.';
   }
   $('startCam').onclick = () => (camOn ? stopCam() : startCam());
 
-  function track() {
-    if (!camOn || !landmarker || video.readyState < 2) return;
+  function track(now) {
+    if (!camOn || !landmarker || video.readyState < 2 || video.currentTime === lastVideoTime) return recovery.tick(now, null, false);
+    lastVideoTime = video.currentTime;
     if (poser) {
-      try { const pr = poser.detectForVideo(video, performance.now()); if (pr.worldLandmarks?.[0]) { rawPose = pr.worldLandmarks[0]; lastPose = performance.now(); } } catch {}
+      try { const pr = poser.detectForVideo(video, now); if (pr.worldLandmarks?.[0]) { rawPose = pr.worldLandmarks[0]; lastPose = now; } } catch {}
     }
-    let r; try { r = landmarker.detectForVideo(video, performance.now()); } catch { return; }
+    let r; try { r = landmarker.detectForVideo(video, now); } catch { return recovery.tick(now, null); }
     const m = r.facialTransformationMatrixes?.[0]?.data, bs = r.faceBlendshapes?.[0]?.categories;
-    if (!m || !bs) return;
+    if (!m || !bs) return recovery.tick(now, null);
     const b = {}; for (const c of bs) b[c.categoryName] = c.score;
-    raw = {
+    return recovery.tick(now, {
       yaw: Math.atan2(m[8], m[10]), pitch: Math.asin(Math.max(-1, Math.min(1, -m[9]))), roll: Math.atan2(m[1], m[5]), tx: m[12], ty: m[13], tz: m[14],
       jaw: b.jawOpen || 0, blinkL: b.eyeBlinkLeft || 0, blinkR: b.eyeBlinkRight || 0,
-    };
-    lastFace = performance.now();
+    });
   }
-  $('center').onclick = () => {
-    if (!raw) { statusEl.textContent = 'Start the camera first.'; return; }
-    Object.assign(neutral, { yaw: raw.yaw, pitch: raw.pitch, roll: raw.roll, tx: raw.tx, ty: raw.ty, tz: raw.tz }); needNeutral = false; store.neutral = neutral; save();
-    statusEl.textContent = 'Neutral pose saved.';
+  $('center').onclick = $('retryCenter').onclick = () => {
+    if (!camOn) { statusEl.textContent = 'Start the camera first.'; return; }
+    recoveryDismissed = false; lastNotice = ''; recovery.begin(performance.now());
+    $('recovery').hidden = true;
+    statusEl.textContent = 'Look straight ahead with your eyes open for a moment.';
   };
+  $('keepCenter').onclick = () => { recoveryDismissed = true; recovery.dismiss(); $('recovery').hidden = true; };
+  function showRecovery(f) {
+    if (f.savedPose) { store.neutral = f.savedPose; save(); statusEl.textContent = 'Neutral pose saved.'; }
+    if (f.raw && !f.warning) recoveryDismissed = false;
+    const notice = f.warning || '';
+    if (notice === lastNotice) return;
+    lastNotice = notice;
+    $('recovery').hidden = !notice || recoveryDismissed;
+    if (!notice) return;
+    $('keepCenter').hidden = !f.neutral;
+    $('recoveryNote').textContent = notice === 'kept'
+      ? 'No steady pose detected. Your previous center is still saved.'
+      : notice === 'lost' ? 'Tracking paused. Come back into view to resume with your saved center.'
+      : 'No steady pose detected. Face forward and press Recenter.';
+  }
 
   // microphone loudness
   let micOn = false, micStream = null, actx = null, analyser = null, buf = null, micLevel = 0;
@@ -239,8 +259,10 @@
   const step = (v, a, b) => clamp((v - a) / (b - a), 0, 1);
   let demo = null, sending = false;
   function tick() {
-    track();
-    const faceLive = camOn && raw && performance.now() - lastFace < 600;
+    const tracked = camOn ? track(performance.now()) : {};
+    if (camOn) showRecovery(tracked);
+    const { raw, neutral } = tracked;
+    const faceLive = camOn && raw && neutral;
     const state = { yaw: 0, pitch: 0, roll: 0, x: 0, tRoll: 0, tYaw: 0, mouth: hearMic(), blinkL: 0, blinkR: 0, helmet, frame: framing, live: 0, limbs: null };
     if (faceLive) {
       const k = +$('sHead').value;
@@ -249,7 +271,6 @@
       state.roll = clamp((raw.roll - neutral.roll) * k * fr, -0.5, 0.5);
       state.pitch = clamp((raw.pitch - neutral.pitch) * k * fp, -0.7, 0.7);
       // where the head sits in the camera frame moves the whole bear: side lean, rise, lean-in
-      if (needNeutral) { Object.assign(neutral, { tx: raw.tx, ty: raw.ty, tz: raw.tz }); needNeutral = false; }
       state.x = clamp((raw.tx - neutral.tx) * 0.006 * k * fy, -0.12, 0.12);
       state.mouth = Math.max(state.mouth, clamp((raw.jaw - 0.04) * +$('sJaw').value, 0, 1));
       state.blinkL = step(raw.blinkL, 0.35, 0.6); state.blinkR = step(raw.blinkR, 0.35, 0.6);
