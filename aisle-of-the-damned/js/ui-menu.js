@@ -92,15 +92,15 @@ const load = s => (s.pop >= s.cap ? 'Full' : s.pop >= s.cap * 0.75 ? 'Busy' : s.
 // ---------------------------------------------------------------- screens
 const RULES = {
   pve: [['good', 'Players cannot attack you.'], ['good', 'Keep your items when you die. A smith can repair worn gear.'], ['', 'The safe way to learn the game and run a store.']],
-  pvp: [['bad', 'Fight practice rivals at the Duel Post.'], ['bad', 'Losing a duel puts unlocked items at risk.'], ['good', 'About 30% more loot, and better odds of the next rarity up.']],
+  pvp: [['bad', 'Anyone can attack outside safe towns.'], ['bad', 'On PvP death you drop unlocked bag items.'], ['good', 'About 30% more loot, and better odds of the next rarity up.']],
 };
 function paintServers() {
   const box = root?.querySelector('.fe-servers .srv-grid'); if (!box) return;
   const card = rs => {
     const mine = characters(rs).length, target = joinTarget(rs), list = servers?.list.filter(s => s.ruleset === rs) || [];
     return `<div class="srv ${rs}${ruleset === rs ? ' sel' : ''}" data-ruleset="${rs}" role="button" tabindex="0" aria-pressed="${ruleset === rs}">
-      <div class="srv-top"><i class="rico">${menuIcon(rs)}</i><div><h3>${rs === 'pvp' ? 'PvP' : 'PvE'}<small>${rs === 'pvp' ? 'practice duels' : 'safe servers'}</small></h3><span class="srv-mine">${mine ? `${mine} of ${MAX_CHARS} characters here` : 'No characters here yet'}</span></div></div>
-      <ul class="srv-rules">${RULES[rs].map(([k, t]) => `<li class="${k}">${esc(t)}</li>`).join('')}</ul>
+      <div class="srv-top"><i class="rico">${menuIcon(rs)}</i><div><h3>${rs === 'pvp' ? 'PvP' : 'PvE'}<small>${rs === 'pvp' ? (servers?.live ? 'open world' : 'practice duels') : 'safe servers'}</small></h3><span class="srv-mine">${mine ? `${mine} of ${MAX_CHARS} characters here` : 'No characters here yet'}</span></div></div>
+      <ul class="srv-rules">${RULES[rs].map(([k, t], i) => `<li class="${k}">${esc(rs === 'pvp' && !servers?.live && i === 0 ? 'Fight practice rivals at the Duel Post.' : t)}</li>`).join('')}</ul>
       <div class="srv-list">${list.map(s => `<div class="srv-row${s.name === target.name ? ' join' : ''}${s.pop >= s.cap ? ' full' : ''}" title="${servers.live ? `${esc(s.name)}: ${s.pop} of ${s.cap} players online` : `${esc(s.name)}: your own local world, with bot neighbours`}"><b>${esc(s.name)}</b><span class="popbar"><i style="width:${Math.max(s.pop ? 3 : 0, Math.min(100, 100 * s.pop / s.cap)).toFixed(1)}%"></i></span><em>${servers.live ? `${s.pop} / ${s.cap}` : 'local'}</em><u>${s.name === target.name ? 'You join here' : load(s)}</u></div>`).join('')}${target.fresh ? `<div class="srv-row join fresh"><b>${esc(target.name)}</b><span class="popbar"><i style="width:0"></i></span><em>0 / 128</em><u>Opens for you</u></div>` : ''}</div>
     </div>`;
   };
@@ -108,7 +108,7 @@ function paintServers() {
   box.innerHTML = card('pve') + card('pvp');
   if (had) box.querySelector('.srv.' + had)?.focus({ preventScroll: true });
   const live = root.querySelector('.fe-live');
-  if (live) live.innerHTML = servers ? (servers.live ? '<i class="on"></i>Live population · shared shops and movement · AI party members' : `<i></i>${servers.mode === 'none' ? 'No connection' : 'Local world'}: you play offline with bot neighbours, and characters are kept in this browser`) : '<i></i>Asking for the server list';
+  if (live) live.innerHTML = servers ? (servers.live ? '<i class="on"></i>Live population · field PvP and shops · AI party members' : `<i></i>${servers.mode === 'none' ? 'No connection' : 'Local world'}: you play offline with bot neighbours, and characters are kept in this browser`) : '<i></i>Asking for the server list';
 }
 const popText = t => (servers?.live ? `${t.pop} / ${t.cap} online` : 'local world');
 const charsHead = () => { const t = joinTarget(ruleset); return `${ruleset === 'pvp' ? 'PvP' : 'PvE'} characters<small>${esc(t.name)} &middot; ${popText(t)}</small>`; };
@@ -141,7 +141,7 @@ function paintTitle() {
 function paintChosen() {
   const box = $('#srv-chosen'); if (!box) return;
   const t = joinTarget(ruleset);
-  box.innerHTML = `<i class="rico">${menuIcon(ruleset)}</i><div><b>${ruleset === 'pvp' ? 'PvP' : 'PvE'} <small>${ruleset === 'pvp' ? 'practice duels' : 'safe server'}</small></b><span>You will join <b>${esc(t.name)}</b> (${popText(t)}).</span></div><button type="button" data-fe="servers">Change</button>`;
+  box.innerHTML = `<i class="rico">${menuIcon(ruleset)}</i><div><b>${ruleset === 'pvp' ? 'PvP' : 'PvE'} <small>${ruleset === 'pvp' ? (servers?.live ? 'open world' : 'practice duels') : 'safe server'}</small></b><span>You will join <b>${esc(t.name)}</b> (${popText(t)}).</span></div><button type="button" data-fe="servers">Change</button>`;
 }
 
 // windows over the front end: main.js's openPanel redraws every window from the character, and there is none yet
@@ -307,6 +307,7 @@ export function logout() {
   const G = ctx.G;
   if (!G.char) return false;
   if (G.inCombat?.() && G.hero?.alive) { G.say('You cannot log out in the middle of a fight.', 'warn'); toggleSys(false); return false; }
+  ctx.stopField?.();
   try { G.save(); } catch (e) { console.warn('[aotd] save on log out:', e); }
   try { sessionStorage.setItem(RESUME_KEY, G.char.ruleset); } catch { }
   try { ctx.Net._net?.()?.leaveServer?.()?.catch?.(() => { }); } catch { }

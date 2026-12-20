@@ -306,6 +306,8 @@ async function onlineNet(cfg) {
       headers: { apikey: cfg.key, ...(token ? { authorization: `Bearer ${token}` } : {}), 'content-type': 'application/json',
                  'content-profile': 'aotd', 'accept-profile': 'aotd', accept: 'application/json' },
       body: JSON.stringify(args),
+      // Never block combat updates indefinitely on a lost response.
+      ...(fn.startsWith('field_') && globalThis.AbortSignal?.timeout ? { signal: AbortSignal.timeout(3600) } : {}),
     });
     const text = await res.text();
     let body = null; try { body = text ? JSON.parse(text) : null; } catch { body = text; }
@@ -344,6 +346,8 @@ async function onlineNet(cfg) {
   return api(call, {
     mode: 'online',
     supabase: sb,
+    fieldCombat: (c, action, target = null, id = null) => call('field_combat', { p_character: c, p_action: action, p_target: target, p_id: id }),
+    fieldHeartbeat: (c, zone, x, z, warned) => call('field_heartbeat', { p_character: c, p_zone: zone, p_x: x, p_z: z, p_warned: warned }),
     buyAtPrice: (buyer, listing, price) => call('buy_at_price', { p_buyer: buyer, p_listing: listing, p_price: price }),
     // The victim authorizes this particular killer before reportKill can transfer any loot.
     confirmDefeat: (victim, killer) => call('confirm_defeat', { p_victim: victim, p_killer: killer }),

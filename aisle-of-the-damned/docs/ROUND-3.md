@@ -80,4 +80,4 @@ For the SQL run, set `AOTD_PGLITE` to the installed `@electric-sql/pglite` packa
 
 Chrome at 1280 × 800, High quality, GPU rendering. Synchronous work on first shop entry fell from 360 to 59 ms. First field visits fell from 226 to 94 ms in Middling Wood and 244 to 85 ms in Gillshade Glen. Repeat town visits took 12–14 ms, repeat field entry took 26 ms and customer arrivals took 2–3 ms. Initial character loading still had a 433 ms frame. Timings depend on hardware and cache state. Run node tools/art/transitions.mjs to measure travel.
 
-The original Supabase project passed a two-browser presence, movement, shop trade and reload check. Victim confirmation and corpse loot were tested through the RPCs. Duels and dungeon companions remain computer-controlled.
+The original Supabase project passed a two-browser presence, movement, shop trade and reload check. Victim confirmation and corpse loot were tested through the RPCs. The subsequent open-world PvP release adds live player combat outside safe towns. The Duel Post and dungeon companions still use AI.
