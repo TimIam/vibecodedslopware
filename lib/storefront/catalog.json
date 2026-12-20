@@ -747,10 +747,31 @@
    "title": "The Endgame is Me",
    "listings": [
     {
+     "platform": "steam",
+     "kind": "steam_app",
+     "id": "5629950",
+     "url": "https://store.steampowered.com/app/5629950/",
+     "label": "Steam base game",
+     "manual": true
+    },
+    {
      "platform": "site",
      "kind": "site_page",
      "id": "/the-endgame-is-me/",
      "label": "/the-endgame-is-me/"
+    }
+   ]
+  },
+  "the-endgame-is-me-remastered": {
+   "title": "The Endgame is ME – Remastered",
+   "listings": [
+    {
+     "platform": "steam",
+     "kind": "steam_app",
+     "id": "5866470",
+     "url": "https://store.steampowered.com/app/5866470/",
+     "label": "Steam Remastered DLC",
+     "manual": true
     }
    ]
   },

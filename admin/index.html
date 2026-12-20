@@ -69,8 +69,32 @@
 </section>
 
 <main id="app" class="app" hidden>
-  <section id="kpis" class="kpis" aria-label="Totals"></section>
-
+  <div class="workspace-head">
+    <div><p class="eyebrow">VIBE CODED SLOPWARE / STUDIO</p><h2>Studio Analytics</h2><p class="workspace-sub">Store performance, audience growth, and data health.</p></div>
+    <span class="private-tag"><i></i> Private workspace</span>
+  </div>
+  <nav class="workspace-tabs" aria-label="Dashboard sections">
+    <button type="button" aria-pressed="true" data-panel="overview">Overview</button>
+    <button type="button" aria-pressed="false" data-panel="steam">Steam</button>
+    <button type="button" aria-pressed="false" data-panel="mycology" id="mycology-tab" hidden>Mycology</button>
+    <button type="button" aria-pressed="false" data-panel="stores">All stores</button>
+    <button type="button" aria-pressed="false" data-panel="sources">Sources</button>
+  </nav>
+  <section id="panel-overview" class="workspace-panel" aria-labelledby="overview-title">
+    <div class="section-intro"><div><p class="eyebrow">AT A GLANCE</p><h2 id="overview-title">Performance snapshot</h2></div><p class="window-label"></p></div>
+    <div class="focus-grid" id="focus-overview"></div>
+    <details class="card overview-more"><summary>Cross-store totals and site traffic</summary><section id="kpis" class="kpis" aria-label="Totals"></section></details>
+  </section>
+  <section id="panel-steam" class="workspace-panel" aria-labelledby="steam-title" hidden>
+    <div class="section-intro"><div><p class="eyebrow">STEAMWORKS</p><h2 id="steam-title">Steam performance</h2></div><p class="window-label"></p></div>
+    <p class="workspace-sub">Paid units, free claims, and player installs are different metrics. No number is shown without a supporting source.</p>
+    <div class="focus-grid" id="focus-steam"></div>
+  </section>
+  <section id="panel-mycology" class="workspace-panel" aria-labelledby="mycology-title" hidden>
+    <div class="section-intro"><div><p class="eyebrow">OWNER ONLY · MYCOLOGY TECHNOLOGY</p><h2 id="mycology-title">Paid subscribers</h2></div><p class="window-label"></p></div>
+    <div class="focus-grid" id="focus-mycology" aria-live="polite"></div>
+  </section>
+  <section id="panel-stores" class="workspace-panel stores-panel" aria-label="All storefronts" hidden>
   <section class="card table-card">
     <div class="card-head">
       <div class="tabs" role="tablist" id="tabs"></div>
@@ -90,7 +114,10 @@
     </div>
   </section>
 
-  <aside class="side">
+  </section>
+  <section id="panel-sources" class="workspace-panel" aria-labelledby="sources-title" hidden>
+    <div class="section-intro"><div><p class="eyebrow">DATA HEALTH</p><h2 id="sources-title">Sources and coverage</h2></div><p class="window-label"></p></div>
+  <div class="source-grid">
     <section class="card" id="top-card">
       <div class="card-head"><h2>Top by site visits</h2></div>
       <ol class="bars" id="top"></ol>
@@ -99,11 +126,12 @@
       <div class="card-head"><h2>Sources</h2></div>
       <ul class="sources" id="sources"></ul>
     </section>
-    <section class="card grow">
-      <div class="card-head"><h2>Recent refreshes &amp; imports</h2></div>
+    <details class="card source-history">
+      <summary>Recent refreshes &amp; imports</summary>
       <ul class="runs" id="runs"></ul>
-    </section>
-  </aside>
+    </details>
+  </div>
+  </section>
 </main>
 
 <aside id="drawer" class="drawer" hidden aria-label="Game details">

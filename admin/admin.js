@@ -3,14 +3,16 @@
 // membership and the database applies RLS. Nothing here is trusted for access: it only decides
 // which screen to show. All data is rendered with textContent, never as HTML.
 //
-// Layout: one screen, no page scroll. Totals on top, one paged table of games (tabs pick the
-// columns), a side column with top games, source health and recent runs, and a drawer with every
-// number for one game. Rarely used things (import, level editor, legend) live in the Tools menu.
+// Layout: compact summary, focused sections, expandable metric cards, and the existing
+// storefront table and tools. Owner-only Mycology data stays in its own authenticated response.
 
 const $ = (id) => document.getElementById(id);
 const KEY = "storefront-session";
 let config = null;
 let data = null;
+let mycology = null;
+let loadVersion = 0;
+let workspace = "overview";
 const view = { tab: "traffic", sort: null, dir: -1, page: 0, query: "", hideEmpty: true, selected: null };
 
 const el = (tag, props = {}, ...kids) => {
@@ -75,6 +77,8 @@ async function api(method, query = "", body) {
 }
 
 function showSignIn(message = "") {
+  loadVersion++; data = null; mycology = null;
+  $("focus-overview").replaceChildren(); $("focus-mycology").replaceChildren();
   $("app").hidden = true; $("who").hidden = true; $("window").hidden = true; $("signin").hidden = false;
   $("drawer").hidden = true; $("status").textContent = "";
   $("signin-msg").textContent = message;
@@ -84,13 +88,18 @@ function showSignIn(message = "") {
 
 async function load() {
   const status = $("status");
+  const version = ++loadVersion;
   status.textContent = "Loading…";
   try {
     const d = await api("GET", `?from=${$("from").value}&to=${$("to").value}`);
+    if (version !== loadVersion) return;
+    mycology = null;
     render(d);
+    if (d.role === "owner") refreshMycology(d.window, version);
     status.textContent = `Updated ${new Date(d.generatedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
     status.title = new Date(d.generatedAt).toLocaleString();
   } catch (err) {
+    if (version !== loadVersion) return;
     if (err.status === 401) { session.clear(); return showSignIn("Please sign in."); }
     if (err.status === 403) { return showSignIn("This account is signed in but is not on the storefront member list."); }
     status.textContent = `Could not load: ${err.message}`;
@@ -167,8 +176,109 @@ function render(d) {
   const banner = $("banner");
   banner.hidden = !(config.mode === "dev" || d.fixture);
   banner.textContent = "Local development: every number here is fixture data, not real sales.";
+  $("mycology-tab").hidden = d.role !== "owner";
+  for (const label of document.querySelectorAll(".window-label")) label.textContent = `${d.window.from}  →  ${d.window.to}`;
+  renderFocus();
+  selectWorkspace(d.role !== "owner" && workspace === "mycology" ? "overview" : workspace);
   renderKpis(); renderTabs(); renderTable(); renderTop(); renderSources(); renderRuns();
   if (view.selected) openDrawer(view.selected);
+}
+
+const FINANCIAL_PORTAL = "https://partner.steamgames.com/doc/finance/payments_salesreporting";
+const STEAM_APPS = [
+  { id: "5629950", title: "The Endgame is ME", type: "Free base game" },
+  { id: "5866470", title: "Remastered", type: "Paid Endgame DLC" },
+  { id: null, title: "Tailwind", type: "App ID not verified" },
+];
+
+function selectWorkspace(next) {
+  workspace = next;
+  for (const button of document.querySelectorAll("[data-panel]")) {
+    const active = button.dataset.panel === next;
+    button.setAttribute("aria-pressed", String(active));
+    $(`panel-${button.dataset.panel}`).hidden = !active;
+  }
+  if (workspace === "stores") renderTable();
+}
+
+async function refreshMycology(window, version) {
+  let result;
+  try { result = await api("GET", `?view=mycology&from=${window.from}&to=${window.to}`); }
+  catch { result = { state: "pending", reason: "The private Stripe report could not be read." }; }
+  if (loadVersion !== version || data?.role !== "owner") return;
+  mycology = result;
+  renderFocus();
+}
+
+function detailCard({ label, title, value, muted = false, rows = [], note, link, linkLabel }) {
+  const box = el("details", { class: "focus-card", "data-card": title });
+  box.append(el("summary", {}, el("span", { class: "focus-kicker", text: label }), el("span", { class: "focus-title", text: title }),
+    el("span", { class: `focus-value${muted ? " muted" : ""}`, text: value })));
+  const detail = el("div", { class: "focus-detail" });
+  const list = el("dl");
+  for (const [label, text] of rows) list.append(el("dt", { text: label }), el("dd", { text }));
+  if (rows.length) detail.append(list);
+  if (note) detail.append(el("p", { text: note }));
+  if (link) detail.append(el("p", {}, el("a", { href: link, rel: "noopener noreferrer", target: "_blank", text: linkLabel })));
+  box.append(detail);
+  return box;
+}
+
+function steamCard(game) {
+  const platform = game.id && data.games.flatMap((g) => g.platforms)
+    .find((p) => p.platform === "steam" && p.listings.length === 1 && p.listings[0].external_id === game.id);
+  const source = data.sources.find((s) => s.source === "steam");
+  // A partner-level successful run is not evidence that a newly mapped app
+  // was in the backfill. Require an app-specific dated row even for zero.
+  const cell = platform?.cells?.sales_units;
+  const hasPaid = game.id && game.id !== "5629950" && isNumber(cell) && !!cell.asOf;
+  const linked = Boolean(game.id);
+  const status = hasPaid ? `${fmt(cell.value)} paid${cell.state === "partial" ? " · partial" : ""}` : "Not verified";
+  return detailCard({
+    label: `Steam · ${game.type}`, title: game.title, value: status, muted: !hasPaid,
+    rows: [
+      ["App ID", game.id ?? "Needs verification"],
+      ["Paid units", game.id === "5629950" ? "Free game" : hasPaid ? `${fmt(cell.value)}${cell.state === "partial" ? " · partial" : ""}` : "Not verified"],
+      ["Free claims", game.id === "5866470" ? "Paid DLC" : "Not reported by finance API"],
+      ["Unique installs", "Not reported by finance API"],
+      ["Last successful sync", linked && source?.lastSuccessAt ? when(source.lastSuccessAt) : "Not verified"],
+      ["Partner sync coverage", linked && source?.coveredTo ? `Through ${source.coveredTo} Pacific` : "Not verified"],
+    ],
+    note: !linked ? "Match the exact title to an app in the publisher account before counting anything."
+      : !data.steamSyncEnabled && !data.fixture ? "Steam financial sync is not enabled. Store clicks are not installs or sales."
+      : hasPaid ? "Paid package units as reported by Steam. Installs and license claims are not inferred."
+      : "No app-specific figures are available for this window. Store clicks are not installs or sales.",
+    link: FINANCIAL_PORTAL, linkLabel: "About Steam reporting",
+  });
+}
+
+function mycologyCard() {
+  const count = isNumber(mycology);
+  return detailCard({
+    label: "Mycology · owner only", title: "New paid web subscribers",
+    value: count ? `${fmt(mycology.value)}${mycology.state === "partial" ? " · partial day" : ""}` : mycology ? "Not verified" : "Checking…", muted: !count,
+    rows: [["Source", mycology?.source ?? "Stripe web"], ["Last verified", mycology?.asOf ? when(mycology.asOf) : "Not verified"],
+      ["App Store / Play paid starts", "Not connected"], ["Active paid across platforms", "Not verified"]],
+    note: mycology?.reason ?? "Checks first positive payment for eligible subscription plans, excluding free starts and renewals.",
+  });
+}
+
+function replaceCards(id, cards) {
+  const panel = $(id);
+  const open = new Set([...panel.querySelectorAll("details[open]")].map((v) => v.dataset.card));
+  for (const card of cards) card.open = open.has(card.dataset.card);
+  panel.replaceChildren(...cards);
+}
+
+function renderFocus() {
+  const owner = data.role === "owner";
+  const tailwind = data.games.find((g) => g.slug === "tailwind");
+  const verifiedListing = tailwind?.platforms.find((p) => p.platform === "steam")?.listings;
+  const games = STEAM_APPS.map((g) => g.id === null && verifiedListing?.length === 1
+    ? { id: verifiedListing[0].external_id, title: tailwind.title, type: "Steam app" } : g);
+  replaceCards("focus-overview", [...games.map(steamCard), ...(owner ? [mycologyCard()] : [])]);
+  replaceCards("focus-steam", games.map(steamCard));
+  replaceCards("focus-mycology", owner ? [mycologyCard()] : []);
 }
 
 function renderKpis() {
@@ -466,6 +576,7 @@ async function start() {
   });
   $("window").addEventListener("submit", (e) => { e.preventDefault(); load(); });
 
+  for (const b of document.querySelectorAll("[data-panel]")) b.addEventListener("click", () => { closeDrawer(); selectWorkspace(b.dataset.panel); });
   $("search").addEventListener("input", () => { view.query = $("search").value; view.page = 0; renderTable(); });
   $("active-only").addEventListener("change", () => { view.hideEmpty = $("active-only").checked; view.page = 0; renderTable(); });
   $("prev").addEventListener("click", () => { view.page--; renderTable(); });
