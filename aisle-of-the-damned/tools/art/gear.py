@@ -98,7 +98,8 @@ def tri_count(bm):
 def lighten(parts, budget):
     """Bring a look down to its triangle budget: every part gives up the same share of its smallest edges (tiny chamfers go first), small parts keep what they have."""
     n = [tri_count(p[3]) for p in parts]
-    size = lambda f: sum(max(min(t, 20), t * f) for t in n)
+    small = [t if t <= 30 else 20 for t in n]                  # a plain slab or bar is all outline: leave it whole
+    size = lambda f: sum(max(min(t, s), t * f) for t, s in zip(n, small))
     if size(1) <= budget:
         return [(a, b, c, bm.copy()) for a, b, c, bm in parts]
     lo, hi = 0.1, 1.0
@@ -106,8 +107,8 @@ def lighten(parts, budget):
         mid = (lo + hi) / 2
         lo, hi = (mid, hi) if size(mid) < budget else (lo, mid)
     out = []
-    for (part, mname, col, bm), t in zip(parts, n):
-        keep = max(min(t, 20), t * lo) / max(t, 1)
+    for (part, mname, col, bm), t, s in zip(parts, n, small):
+        keep = max(min(t, s), t * lo) / max(t, 1)
         if keep > 0.97:
             out.append((part, mname, col, bm.copy())); continue
         me = bpy.data.meshes.new("t"); tmp = bm.copy()
@@ -118,13 +119,16 @@ def lighten(parts, budget):
         nb = bmesh.new(); nb.from_mesh(got)
         bpy.data.objects.remove(o, do_unlink=True); bpy.data.meshes.remove(me)
         bmesh.ops.dissolve_limit(nb, angle_limit=math.radians(1.2), verts=nb.verts, edges=nb.edges)
+        box = lambda b: [max(v.co[i] for v in b.verts) - min(v.co[i] for v in b.verts) for i in range(3)]
+        if len(nb.faces) < 4 or any(x < 0.88 * y - 0.002 for x, y in zip(box(nb), box(bm))):
+            nb = bm.copy()                                          # it lost its shape: keep the full one
         out.append((part, mname, col, nb))
     return out
 
 
 def limit(groups, most=5):
     """At most five materials a look: a look over it gives its smallest groups to the nearest surface."""
-    for a, b in (("moss", "bark"), ("moss", "mushroom"), ("bark", "timber"), ("rubber", "iron"), ("paint", "leather"), ("paper", "cloth"), ("paper", "bone"), ("cloth", "leather"), ("paper", "mushroom"), ("timber", "leather"), ("stone", "bone"), ("wax", "bone")):
+    for a, b in (("glow_w", "glow_r"), ("moss", "bark"), ("moss", "mushroom"), ("bark", "timber"), ("rubber", "iron"), ("paint", "leather"), ("paper", "cloth"), ("paper", "bone"), ("cloth", "leather"), ("paper", "mushroom"), ("timber", "leather"), ("stone", "bone"), ("wax", "bone"), ("bark", "leather"), ("bone", "paper"), ("cloth", "timber"), ("paint", "iron"), ("ice", "iron")):
         if len(groups) <= most:
             break
         if a in groups and b in groups:
@@ -261,8 +265,12 @@ def paint(parts, seed=0, floor=None, tintable=False):
 
 
 def buried(tree, f):
-    """Is the middle of this face inside another part?"""
-    o = f.calc_center_median() + f.normal * 0.0005
+    """Is all of this face inside other parts? The middle and points between it and every corner must be."""
+    c = f.calc_center_median()
+    return all(within(tree, f, c.lerp(v.co, t) + f.normal * 0.0005) for v in f.verts for t in (0.0, 0.35, 0.7))
+
+
+def within(tree, f, o):
     for d in (f.normal, (f.normal + f.verts[0].normal * 0.7).normalized(), (f.normal * 0.6 + Vector((0.5, 0.3, 0.6))).normalized()):
         h = tree.ray_cast(o, d)
         if h[0] is None or h[1].dot(d) <= 0:
@@ -367,11 +375,14 @@ SHELF = {
     "sword": (0.50, None, (0, 0, 0), 1), "mace": (0.50, None, (0, 0, 0), 1), "dagger": (0.72, None, (0, 0, 0), 1), "wand": (0.72, None, (0, 0, 0), 1),
     "great_weapon": (0.46, -0.16, (0, 0, 0), 1), "staff": (0.44, -0.10, (0, 0, 0), 1), "bow": (0.36, None, (0, 0, 0), 1), "thrown": (0.66, None, (0, 0, 0), 0),
     "lute": (0.48, None, (-8, 0, 0), 2), "shield": (0.46, None, (-10, 0, 0), 2), "drum": (0.86, None, (0, 0, 0), 1), "horn": (0.72, None, (0, 0, 0), 4),
-    "tome": (0.80, None, (0, 0, 0), 5), "relic": (0.86, None, (0, 0, 0), 3),
+    "tome": (0.80, None, (0, 0, 180), 5), "relic": (0.86, None, (0, 0, 0), 3),
 }
 ACROSS = {"sword", "mace", "dagger", "wand", "great_weapon", "staff", "bow", "horn"}      # seen from the side of the blade
 ARMOUR = ["plate", "mail", "leather", "cloth"]        # looks 1-4 of helm, shoulders, chest, hands, waist, legs, boots
 WORN_ON = {"helm": 6, "shoulders": 8, "chest": 7, "hands": 10, "waist": 0, "legs": 0, "boots": 0, "neck": 11, "ring": 9, "trinket": 9}
+
+
+LARGER = {"neck": 1.2, "ring": 1.35, "trinket": 1.3}      # small things, shown larger (cushion and bust with them)
 
 
 def on_shelf(w, parts):
@@ -380,7 +391,7 @@ def on_shelf(w, parts):
     m = Matrix.Scale(size / SCALE.get(w, 1.0), 4)
     if w in ACROSS:
         m = Matrix.Rotation(math.radians(90 if w != "horn" else 62), 4, "Z") @ m
-    m = Matrix.Rotation(math.radians(turn[0]), 4, "X") @ m
+    m = Matrix.Rotation(math.radians(turn[0]), 4, "X") @ Matrix.Rotation(math.radians(turn[2]), 4, "Z") @ m
     out = []
     for part, mname, col, bm in parts:
         bm = bm.copy()
@@ -409,21 +420,25 @@ def on_shelf(w, parts):
     return out, stand
 
 
-def shelf_glb(name, parts, stand, stands, seed):
-    g = Glb()
-    every = lighten(parts, 540)
-    if stand:
-        every += [("stand_" + p, m, c, bm.copy()) for p, m, c, bm in stands["l%d" % stand]]
-    groups = paint(every, seed=seed, tintable=True, floor=0.0)
-    own = {k: r for k, r in groups.items() if not k.startswith("stand:")}
-    g.add(name, own, metres=True)
-    st = {k[6:]: r for k, r in groups.items() if k.startswith("stand:")}
-    if st:
-        g.add("stand", st, metres=True)
-    size = g.save(os.path.join(OUT, name + ".glb")) / 1024
+def shelf_glb(name, parts, stand, stands, seed, larger=1.0):
+    for budget in (480, 445, 410, 375, 340):          # a shelf piece may weigh 40 KB
+        g = Glb()
+        every = lighten(parts, budget)
+        if stand:
+            every += [("stand_" + p, m, c, bm.copy()) for p, m, c, bm in stands["l%d" % stand]]
+            for p in every[-len(stands["l%d" % stand]):]:
+                p[3].transform(Matrix.Scale(larger, 4))
+        groups = paint(every, seed=seed, tintable=True, floor=0.0)
+        g.add(name, limit({k: r for k, r in groups.items() if not k.startswith("stand:")}, 4), metres=True)
+        st = {k[6:]: r for k, r in groups.items() if k.startswith("stand:")}
+        if st:
+            g.add("stand", st, metres=True)
+        size = g.save(os.path.join(OUT, name + ".glb")) / 1024
+        if size <= 40:
+            break
     t = sum(a for a, _ in g.tris.values()); m = sum(b for _, b in g.tris.values())
     z = max(v.co.z for p in every for v in p[3].verts); x = max(abs(v.co.x) for p in every for v in p[3].verts)
-    print("SHOP %-28s %5d tris %d materials %5.1f KB  %.2f tall %.2f wide%s" % (name, t, m, size, z, 2 * x, "  OVER" if size > 40 or t > 900 or m > 6 else ""))
+    print("SHOP %-28s %5d tris %d materials %5.1f KB  %.2f tall %.2f wide%s" % (name, t, m, size, z, 2 * x, "  OVER" if size > 40 or t > 660 or m > 6 else ""))
     return t, size
 
 
@@ -455,8 +470,12 @@ def main():
         looks = sculta(w); jewel = w in ("neck", "ring", "trinket")
         for i in sorted(looks):
             k = int(i[1:]); tail = "" if k == 1 else "_%d" % k if jewel else "_" + (ARMOUR + ["bundle"])[k - 1]
+            if w in LARGER:
+                for p in looks[i]:
+                    p[3].transform(Matrix.Scale(LARGER[w], 4))
+            looks[i] = [("stand_form" if p[0] == "form" else p[0],) + p[1:] for p in looks[i]]      # the form a belt stands on
             name = "shop_gear_bundle" if tail == "_bundle" else "shop_gear_" + w + tail
-            shop.append(shelf_glb(name, looks[i], 0 if tail == "_bundle" else WORN_ON[w], stands, k * 5 + len(w)))
+            shop.append(shelf_glb(name, looks[i], 0 if tail == "_bundle" else WORN_ON[w], stands, k * 5 + len(w), LARGER.get(w, 1.0)))
     if shelf and not ONLY:             # the names the shop used before there was one for every type
         for old, new in (("blade", "sword"), ("jewel", "ring")):
             shutil.copyfile(os.path.join(OUT, "shop_gear_%s.glb" % new), os.path.join(OUT, "shop_gear_%s.glb" % old))

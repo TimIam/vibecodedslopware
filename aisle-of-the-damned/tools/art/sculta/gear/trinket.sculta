@@ -5,13 +5,13 @@ l1_o1 = ink(ring(0.013,0.005,8,4)|rot(90,0,0)|array(2,(0.052,0,-0.032))|move(-0.
 l1_o2 = ink(box(0.008,0.014,0.062)|rot(0,36,0)|move(0,-0.002,0.044)|rot(-18,0,8)|move(0,0,0.074))
 l1_cl = leafy(ball(0.018,6,4)|scale(1,0.5,1)|radial(4,r=0.017,axis=y)|rot(-18,0,8)|move(0.054,-0.024,0.150))
 # 2 Rubber Duck: it floats. Nothing else about it is reassuring
-l2_b = tape_yellow(ball(0.076,10,7)|scale(0.88,1.15,0.74)|move(0,0.012,0.116))
-l2_t = tape_yellow(cone(0.034,0.004,0.060,6)|rot(-50,0,0)|move(0,0.080,0.130))
-l2_h = tape_yellow(ball(0.050,10,7)|move(0,-0.044,0.200))
+l2_b = duck(ball(0.076,10,7)|scale(0.88,1.15,0.74)|move(0,0.012,0.116))
+l2_t = duck(cone(0.034,0.004,0.060,6)|rot(-50,0,0)|move(0,0.080,0.130))
+l2_h = duck(ball(0.050,10,7)|move(0,-0.044,0.200))
 l2_bk = ember_red(bar(0.040,0.046,0.016,0.006)|move(0,-0.100,0.194))
 l2_e = ink(ball(0.010,6,3)|array(2,(0.046,0,0))|move(-0.023,-0.084,0.214))
 l2_co = trim(ring(0.036,0.009,10,4)|rot(16,0,0)|move(0,-0.036,0.160))
-l2_w = tape_yellow(ball(0.040,7,5)|scale(0.4,1.1,0.7)|array(2,(0.130,0,0))|move(-0.065,0.020,0.124))
+l2_w = duck(ball(0.040,7,5)|scale(0.4,1.1,0.7)|array(2,(0.130,0,0))|move(-0.065,0.020,0.124))
 # 3 Bone Whistle: dogs come. Not from anywhere near here
 l3_b = bone(revolve([(0,-0.030),(0.044,-0.030),(0.050,-0.022),(0.050,0.022),(0.044,0.030),(0,0.030)],segs=12)|rot(0,90,0)|move(0,0.020,0.124))
 l3_m = bone(bar(0.052,0.110,0.036,0.009)|move(0,-0.050,0.148))
