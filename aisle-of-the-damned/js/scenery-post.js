@@ -70,7 +70,7 @@ void main(){
   #endif
   // cloud shadows drift over whatever is there: the roof and the square under it
   float cloud = 0.0;
-  if (uAmt.y > 0.0) { vec2 p = (W.xz - uSunDir.xz / max(0.3, uSunDir.y) * W.y) * 0.03 + vec2(uTime * 0.017, uTime * 0.010); cloud = smoothstep(0.47, 0.70, n(p) * 0.6 + n(p * 2.2 + 3.7) * 0.28 + n(p * 5.1 + 9.1) * 0.12) * uAmt.y; }
+  if (uAmt.y > 0.0) { vec2 p = (W.xz - uSunDir.xz / max(0.3, uSunDir.y) * W.y) * 0.03 + vec2(uTime * 0.017, uTime * 0.010); cloud = smoothstep(0.47, 0.70, n(p) * 0.65 + n(p * 2.7 + 3.7) * 0.35) * uAmt.y; }
   // mist: thickest on the ground, in slow banks; whatever stands up stands out of it
   float mist = 0.0;
   if (uAmt.w > 0.0) { vec2 p = W.xz * 0.085 + vec2(uTime * 0.03, -uTime * 0.02); float b = n(p) * 0.62 + n(p * 2.6 + vec2(uTime * 0.035, 5.0)) * 0.38; mist = exp(-max(0.0, W.y + 0.25) / uMistH) * (0.22 + 0.78 * smoothstep(0.30, 0.72, b)) * uAmt.w; }
@@ -102,7 +102,7 @@ void main(){
 
 const FINAL = /* glsl */`
 precision highp float; varying vec2 vUv; uniform sampler2D tScene; uniform sampler2D tBloom; uniform sampler2D tAir;
-uniform float uBloom, uExposure, uSat, uContrast, uVignette, uAspect, uFlash, uAces, uMood, uCurve, uSplit, uFloor, uGreen; uniform vec3 uTint, uShade, uGlow, uMist, uShaft, uCloud;
+uniform float uBloom, uExposure, uSat, uContrast, uVignette, uAspect, uFlash, uAces, uMood, uCurve, uSplit, uFloor, uGreen, uMoon; uniform vec3 uTint, uShade, uGlow, uMist, uShaft, uCloud;
 // a film curve with a straight middle (Uchimura): the painted colours come through as painted, only the ends bend
 vec3 film(vec3 x){
   const float m = 0.22, a = 1.04, l = 0.40, c = 1.18, l0 = (1.0 - m) * l / a, S0 = m + l0, S1 = m + a * l0, C2 = a / (1.0 - S1);
@@ -119,6 +119,7 @@ void main(){
   if (uMood > 0.5) {
     c *= mix(vec3(1.0), uCloud, air.g * smoothstep(0.02, 0.22, lit) * (1.0 - smoothstep(1.6, 3.0, lit)));
     c = mix(c, uMist * (0.75 + 0.25 * min(1.0, luma(c) * 2.0)), air.a * (1.0 - smoothstep(1.2, 2.4, lit)));
+    c = mix(c, luma(c) * vec3(0.60, 0.88, 1.55), uMoon * (1.0 - smoothstep(0.30, 1.1, lit)));   // by moonlight the eye sees blue and grey
     c += uShaft * air.b;
   }
   c += texture2D(tBloom, vUv).rgb * uBloom;
@@ -140,7 +141,7 @@ void main(){
     c = mix(vec3(l), c, uSat * mix(0.86, 1.0, smoothstep(0.02, 0.35, l)) * (1.0 - 0.36 * smoothstep(0.36, 0.90, ch)));   // pale colours gain, loud ones are held back
     c += (uCurve + (uContrast - 1.0) * 1.6) * (c - 0.44) * c * (1.0 - c) * 4.0;            // an S that never clips
     l = luma(clamp(c, 0.0, 1.0));
-    c += uShade * (1.0 - smoothstep(0.0, 0.55, l)) * uSplit + uGlow * smoothstep(0.40, 0.95, l) * uSplit;                // the mood: one colour in the shadows, one in the lights
+    c += uShade * smoothstep(-0.04, 0.16, l) * (1.0 - smoothstep(0.10, 0.55, l)) * uSplit + uGlow * smoothstep(0.40, 0.95, l) * uSplit;                // the mood: one colour in the shadows, one in the lights
     c = max(c, 0.0); c = (vec3(0.5) + uShade * 2.2) * uFloor + c * (1.0 - uFloor);          // blacks are a deep colour
     c *= 1.0 - v * uVignette * vec3(1.0, 0.97, 0.88);
     c += uFlash;
@@ -169,10 +170,10 @@ export class Post {
     this.up = mk(UP, { tMap: { value: null }, uTexel: { value: new THREE.Vector2() } }, { blending: THREE.AdditiveBlending, transparent: true });
     const air = { tDepth: { value: null }, uHalf: { value: new THREE.Vector2() }, uTexel: { value: new THREE.Vector2() }, uNear: { value: 0 }, uSpan: { value: 1 }, uTime: { value: 0 }, uMistH: { value: 1 }, uSeed: { value: 0 },
       uOrigin: V3(), uRight: V3(), uUp: V3(), uFwd: V3(), uSunDir: V3(), uAmt: { value: new THREE.Vector4() }, uReach: { value: 1 } };
-    this.air = {}; for (const taps of [0, 7, 10]) this.air[taps] = mk(AIR, air, { defines: { TAPS: taps } });
+    this.air = {}; for (const taps of [0, 6, 8]) this.air[taps] = mk(AIR, air, { defines: { TAPS: taps } });
     this.soften = mk(SOFTEN, { tMap: { value: null }, tDepth: { value: null }, uTexel: { value: new THREE.Vector2() }, uSpan: { value: 1 } });
     this.final = mk(FINAL, { tScene: { value: null }, tBloom: { value: null }, tAir: { value: null }, uBloom: { value: 0.6 }, uExposure: { value: 1 }, uSat: { value: 1.1 }, uContrast: { value: 1.04 },
-      uVignette: { value: 0.25 }, uAces: { value: 1 }, uAspect: { value: 1.6 }, uFlash: { value: 0 }, uMood: { value: 0 }, uCurve: { value: 0 }, uSplit: { value: 0 }, uFloor: { value: 0 }, uGreen: { value: 0 },
+      uVignette: { value: 0.25 }, uAces: { value: 1 }, uAspect: { value: 1.6 }, uFlash: { value: 0 }, uMood: { value: 0 }, uCurve: { value: 0 }, uSplit: { value: 0 }, uFloor: { value: 0 }, uGreen: { value: 0 }, uMoon: { value: 0 },
       uTint: { value: new THREE.Vector3(1, 1, 1) }, uShade: C3(), uGlow: C3(), uMist: C3(), uShaft: C3(), uCloud: C3() });
     const flat = (...px) => { const t = new THREE.DataTexture(new Uint8Array(px), 1, 1); t.needsUpdate = true; return t; };
     this.black = flat(0, 0, 0, 255); this.clear = flat(255, 0, 0, 0);
@@ -223,7 +224,7 @@ export class Post {
     const u = this.final.uniforms, hasSun = !!sun && sun.intensity > 0;
     u.tAir.value = this.clear;
     if (!soft) {
-      const taps = !full ? 0 : this.samples >= 4 ? 10 : 7, clouds = mood ? M('clouds') * (1 - night * 0.6) * L.clouds : 0, shafts = mood && hasSun ? M('shafts') * L.shafts * (1 - night * 0.5) : 0, mist = mood ? Math.min(L.mistMax, M('mist') * L.mist * (1 + night * 0.35)) : 0;
+      const taps = !full ? 0 : this.samples >= 4 ? 8 : 6, clouds = mood ? M('clouds') * (1 - night * 0.6) * L.clouds : 0, shafts = mood && hasSun ? M('shafts') * L.shafts * (1 - night * 0.5) : 0, mist = mood ? Math.min(L.mistMax, M('mist') * L.mist * (1 + night * 0.35)) : 0;
       if (taps || clouds || shafts || mist) {
         const m = this.air[taps], a = m.uniforms;
         a.tDepth.value = this.rt.depthTexture; a.uHalf.value.set(hw, hh); a.uTexel.value.set(1 / this.airA.width, 1 / this.airA.height); a.uNear.value = camera.near; a.uSpan.value = camera.far - camera.near; a.uTime.value = time;
@@ -262,7 +263,7 @@ export class Post {
     if (mood) {
       const dusk = p.dusk || 0;                                             // 0..1: the sun is going down or coming up (optional)
       u.uExposure.value *= (1 + night * (mood.night ? 0 : L.nightLift)) * (1 - this.weather.wet * 0.12); u.uSat.value *= 1 - this.weather.wet * 0.12;
-      u.uCurve.value = L.curve; u.uSplit.value = L.split; u.uFloor.value = L.floor; u.uGreen.value = L.green;
+      u.uCurve.value = L.curve; u.uSplit.value = L.split; u.uFloor.value = L.floor * (mood.hero ? 0.4 : 1); u.uMoon.value = L.moon * night; u.uGreen.value = L.green;
       tone(u.uShade.value, 'shade'); tone(u.uGlow.value, 'glow');
       if (dusk) { u.uShade.value.lerp(lean(cityCol, L.duskShade), dusk * 0.6); u.uGlow.value.lerp(lean(cityCol, L.duskGlow), dusk * 0.8); }
       if (night && !mood.night) { u.uShade.value.lerp(lean(cityCol, L.nightShade), night * 0.7); u.uGlow.value.lerp(lean(cityCol, L.nightGlow), night * 0.5); }

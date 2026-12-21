@@ -28,8 +28,8 @@ const KINDS = {
   snow: { size: 0.10, vel: [0.25, -0.85, 0.12], sway: 0.5, h: [0, 10], alpha: 0.9, twinkle: 0, shape: 1 },
   drift: { size: 0.075, vel: [3.2, -0.55, 1.4], sway: 0.3, h: [0, 4], alpha: 0.75, twinkle: 0.2, shape: 1 },      // snow the wind carries along the ground
   glints: { size: 0.17, vel: [0, 0, 0], sway: 0, h: [0.03, 0.09], alpha: 0.9, glow: 1.8, twinkle: 2, shape: 6 },      // frost, salt and glass winking
-  rain: { size: 0.62, vel: [1.1, -11, 0.4], h: [0, 11], alpha: 0.30, streak: true },
-  drizzle: { size: 0.34, vel: [0.7, -7, 0.25], h: [0, 9], alpha: 0.22, streak: true },
+  rain: { size: 1.25, vel: [1.1, -11, 0.4], h: [0, 11], alpha: 0.42, streak: true },
+  drizzle: { size: 0.75, vel: [0.7, -7, 0.25], h: [0, 9], alpha: 0.32, streak: true },
 };
 
 const WRAP = /* glsl */`
@@ -79,12 +79,12 @@ const DOT_FRAG = /* glsl */`
     if (gl_FragColor.a < 0.004) discard;
   }`;
 const RAIN_VERT = /* glsl */`${WRAP}
-  uniform float uSize, uPx; uniform vec2 uAspect; varying float vA; varying float vT;
+  uniform float uSize, uPx, uLong; uniform vec2 uAspect; varying float vA; varying float vT;
   void main(){
     vec3 p = place(); p.y += uBase;
     vec4 a = projectionMatrix * viewMatrix * vec4(p, 1.0), b = projectionMatrix * viewMatrix * vec4(p - normalize(uVel) * uSize * (0.6 + aSeed.w * 0.8), 1.0);
     vec2 dir = normalize((b.xy - a.xy) * uAspect), side = vec2(-dir.y, dir.x) / uAspect;
-    vT = position.y; gl_Position = mix(a, b, position.y); gl_Position.xy += side * position.x * max(0.013 * uPx, 1.1) * uAspect.y / uPx * 2.0 * WIDE;
+    vT = position.y; gl_Position = mix(a, b, position.y); gl_Position.xy += side * position.x * max(0.009 * uPx, 0.6) / uLong;            // uLong: half the longer side of the view, in pixels
     vA = clearOf(a, uAspect) * smoothstep(0.0, 0.6, p.y - uBase) * (0.5 + aSeed.w * 0.5);
   }`;
 const RAIN_FRAG = /* glsl */`precision highp float; uniform vec3 uColor; uniform float uAlpha; varying float vA, vT; void main(){ gl_FragColor = vec4(uColor, uAlpha * vA * (1.0 - vT) * smoothstep(0.0, 0.15, vT + 0.05)); }`;
@@ -104,11 +104,11 @@ function seeds(n) { let s = 7; const a = new Float32Array(n * 4); for (let i = 0
 function makeLayer(kind, color, count, when) {
   const K = KINDS[kind], max = Math.max(1, Math.ceil(count * 2)), parts = [];
   const shared = { uTime: { value: 0 }, uCenter: { value: new THREE.Vector3() }, uBox: { value: new THREE.Vector3(REF, K.h[1] - K.h[0], REF) }, uBase: { value: K.h[0] }, uVel: { value: new THREE.Vector3(...K.vel) }, uSway: { value: K.sway || 0 },
-    uSize: { value: K.size }, uPx: { value: 60 }, uTwinkle: { value: K.twinkle || 0 }, uAspect: { value: new THREE.Vector2(1, 1) }, uColor: { value: new THREE.Color() }, uAlpha: { value: K.alpha } };
+    uSize: { value: K.size }, uPx: { value: 60 }, uTwinkle: { value: K.twinkle || 0 }, uAspect: { value: new THREE.Vector2(1, 1) }, uLong: { value: 800 }, uColor: { value: new THREE.Color() }, uAlpha: { value: K.alpha } };
   const mat = (vertexShader, fragmentShader, defines) => new THREE.ShaderMaterial({ uniforms: shared, vertexShader, fragmentShader, defines, transparent: true, depthWrite: false, blending: K.glow ? THREE.AdditiveBlending : THREE.NormalBlending, side: THREE.DoubleSide });
   const quads = (n, pos, vs, fs, share) => {
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seeds(n), 4));
-    const m = new THREE.Mesh(g, mat(vs, fs, { WIDE: '0.5' })); m.userData.count = k => { g.instanceCount = Math.min(n, Math.round(k * share)); }; parts.push(m);
+    const m = new THREE.Mesh(g, mat(vs, fs)); m.userData.count = k => { g.instanceCount = Math.min(n, Math.round(k * share)); }; parts.push(m);
   };
   if (K.streak) {
     quads(max, [-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], RAIN_VERT, RAIN_FRAG, 1);
@@ -148,7 +148,7 @@ export function createWeather() {
         for (const m of l.parts) { m.visible = on; if (on) m.userData.count(l.count * room * v.thin * (v.still ? 0.35 : 1)); }
         if (!on) continue;
         u.uTime.value = v.still ? v.time * 0.12 : v.time; u.uCenter.value.copy(v.focus); u.uBox.value.x = u.uBox.value.z = span; u.uPx.value = v.px; u.uAlpha.value = K.alpha * g;
-        const s = Math.max(v.hw, v.hh); u.uAspect.value.set(v.hw / s, v.hh / s);
+        const s = Math.max(v.hw, v.hh); u.uAspect.value.set(v.hw / s, v.hh / s); u.uLong.value = s * v.px;
         u.uColor.value.copy(l.base).multiplyScalar(K.glow || 1); if (!K.glow) u.uColor.value.multiply(light);
       }
     },

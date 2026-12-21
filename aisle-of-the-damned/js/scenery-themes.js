@@ -17,7 +17,7 @@ export const LEVELS = {
   clouds: 1.0,         // drifting cloud shadows
   shafts: 0.42,        // sun through leaves
   shade: 1.0, shadeReach: 0.95,  // the dark where things meet, and how far it reaches (metres)
-  airLines: 560,       // the air pass is half the screen, and never taller than this many lines
+  airLines: 440,       // the air pass is half the screen, and never taller than this many lines
   // real lights
   glow: 1.0, glowFrom: 1.7,      // bloom, and how bright a thing must be to have any (sunlit white is about 1.4)
   // the grade
@@ -25,7 +25,8 @@ export const LEVELS = {
   split: 0.55,         // how far shadows and lights lean to the mood's two colours
   green: 0.34,         // leaf and grass greens are pulled this far toward olive (0 = as painted, and neon in the sun)
   floor: 0.035,        // how deep black goes (0 = black)
-  nightLift: 0.18,     // a little more light in the picture when the clock is at night
+  moon: 0.42,          // how far the clock's night turns unlit things to moonlight blue (lamps, fires and loot keep their colour)
+  nightLift: 0.22,     // a little more light in the picture when the clock is at night
   duskShade: '#5a4a9a', duskGlow: '#ff9a50', nightShade: '#2c3c8a', nightGlow: '#a8c4ff',
 };
 
@@ -285,7 +286,7 @@ export const MOODS = {
   megastore: { words: 'fluorescent, midnight, abandoned', key: ['#e8ecff', 0.78], el: 52, fill: ['#7c86bc', 0.95], bounce: '#4c4e60', back: '#1e2234', haze: ['#363e5c', 0.30], exposure: 1.4, sat: 0.8, bloom: 0.75, shade: '#28307c', glow: '#f0f4ff', mist: 0.18, mistH: 0.6, mistColor: '#606c94', clouds: 0, tod: 0, night: 0.95,
     weather: [['grit', '#e8f0ff', 50], ['drizzle', '#c8d4f0', 160, 'shower']] },
   // ---- Brindlemarket
-  town: { words: 'honest, sunny, market-day', key: ['#ffe4b0', 1.05], el: 46, fill: ['#98b8f0', 0.98], bounce: '#a09070', back: '#90c2ec', haze: ['#c4d4dc', 0.14], sat: 1.07, glow: '#ffd488', clouds: 0.5, mist: 0.02,
+  town: { words: 'honest, sunny, market-day', key: ['#ffeac4', 1.05], el: 46, fill: ['#98b8f0', 0.98], bounce: '#a09070', back: '#90c2ec', haze: ['#c4d4dc', 0.14], sat: 1.07, glow: '#ffd488', clouds: 0.5, mist: 0.02,
     weather: [['motes', '#fff0c8', 60, 'day'], ['petals', '#ffd8e4', 12]] },
 };
 // A mood as the fields scenery.js reads. The fourth entry of tint is the mood itself: scenery-post.js takes the shade,
@@ -327,22 +328,22 @@ const DEEP = {
 // goods, the enemies and the loot keep their own colours. floor, wall: the tint of the stone (white = as modelled);
 // torch, torchI: their colour and strength; hero: the lantern you carry; hemi, key: what little light the hall itself has;
 // bg, fog: the dark beyond. The other fields are a mood's (above).
-const DARK0 = { floor: '#e8e4e0', wall: '#ece8e4', rock: '#4c4854', torch: '#ffa040', torchI: 34, hero: ['#ffe4c0', 3.4], hemi: ['#8c92b8', '#4a4048', 1.25], key: ['#b4bce0', 1.1], bg: '#07060a', haze: ['#0b0a10', 0.75],
-  exposure: 1.42, sat: 1.0, contrast: 1.04, vignette: 0.34, bloom: 0.7, shade: '#2c3070', glow: '#ffc880', mist: 0, mistH: 0.5, mistColor: null, shafts: 0, clouds: 0, ao: 1.25, tod: 0, night: 1, weather: [['motes', '#ffd8a0', 60]] };
+const DARK0 = { floor: '#e8e4e0', wall: '#ece8e4', rock: '#201e23', torch: '#ffa040', torchI: 34, hero: ['#ffe4c0', 3.4], hemi: ['#8c92b8', '#4a4048', 1.25], key: ['#b4bce0', 1.1], bg: '#07060a', haze: ['#0b0a10', 0.75],
+  exposure: 1.42, sat: 1.0, contrast: 1.04, vignette: 0.34, bloom: 0.7, shade: '#36385e', glow: '#ffc880', mist: 0, mistH: 0.5, mistColor: null, shafts: 0, clouds: 0, ao: 1.25, tod: 0, night: 1, weather: [['motes', '#ffd8a0', 60]] };
 export const DUNGEON_MOODS = {
   default: { words: 'dark, cold, torch-lit' },
-  dun_root_cellar: { words: 'earthy, cosy, cobwebbed', floor: '#e6d6be', wall: '#ecdcc6', rock: '#5a4c40', torch: '#ffae58', hemi: ['#9c96a0', '#5c4a38', 1.3], key: ['#d0c4b8', 1.0], glow: '#ffcc88', shade: '#3c3460', weather: [['motes', '#ffe0a8', 90]] },
-  dun_fungal_deeps: { words: 'wet, luminous, spored', floor: '#c0d4c8', wall: '#c4d8cc', rock: '#2c4a44', torch: '#7af0c8', torchI: 28, hero: ['#fff0d0', 3.4], hemi: ['#6a98a4', '#2c443c', 1.25], key: ['#8cc8c0', 1.0], bg: '#050c0b', haze: ['#0a1614', 0.75], shade: '#14406c', glow: '#c0ffd8',
+  dun_root_cellar: { words: 'earthy, cosy, cobwebbed', floor: '#e6d6be', wall: '#ecdcc6', rock: '#26201b', torch: '#ffae58', hemi: ['#9c96a0', '#5c4a38', 1.3], key: ['#d0c4b8', 1.0], glow: '#ffcc88', shade: '#403b55', weather: [['motes', '#ffe0a8', 90]] },
+  dun_fungal_deeps: { words: 'wet, luminous, spored', floor: '#c0d4c8', wall: '#c4d8cc', rock: '#121f1d', torch: '#7af0c8', torchI: 28, hero: ['#fff0d0', 3.4], hemi: ['#6a98a4', '#2c443c', 1.25], key: ['#8cc8c0', 1.0], bg: '#050c0b', haze: ['#0a1614', 0.75], shade: '#26405a', glow: '#c0ffd8',
     mist: 0.30, mistH: 0.6, mistColor: '#2c6058', weather: [['spores', '#8affe0', 110], ['fireflies', '#c8ffb0', 10]] },
-  dun_bone_pantry: { words: 'pale, violet, picked-clean', floor: '#dcd6d8', wall: '#e0dadc', rock: '#48445a', torch: '#c4a0ff', torchI: 30, hero: ['#ffe8d0', 3.6], hemi: ['#8480ac', '#38323c', 1.25], key: ['#b4acd8', 1.0], bg: '#07060c', haze: ['#0c0a14', 0.75], shade: '#34247c', glow: '#f4e4ff',
+  dun_bone_pantry: { words: 'pale, violet, picked-clean', floor: '#dcd6d8', wall: '#e0dadc', rock: '#1e1d26', torch: '#c4a0ff', torchI: 30, hero: ['#ffe8d0', 3.6], hemi: ['#8480ac', '#38323c', 1.25], key: ['#b4acd8', 1.0], bg: '#07060c', haze: ['#0c0a14', 0.75], shade: '#3b3267', glow: '#f4e4ff',
     mist: 0.14, mistColor: '#5c5480', weather: [['motes', '#d8ccff', 70]] },
-  dun_ember_warehouse: { words: 'scorched, stacked, furnace-warm', floor: '#d8ccc4', wall: '#d4c4b8', rock: '#54382e', torch: '#ff7e34', torchI: 40, hero: ['#ffe8d0', 3.2], hemi: ['#8c84a0', '#6c3c28', 1.2], key: ['#e8b898', 0.9], bg: '#0a0504', haze: ['#140a08', 0.75], shade: '#3c2468', glow: '#ffa858',
+  dun_ember_warehouse: { words: 'scorched, stacked, furnace-warm', floor: '#d8ccc4', wall: '#d4c4b8', rock: '#231813', torch: '#ff7e34', torchI: 40, hero: ['#ffe8d0', 3.2], hemi: ['#8c84a0', '#6c3c28', 1.2], key: ['#e8b898', 0.9], bg: '#0a0504', haze: ['#140a08', 0.75], shade: '#3f3059', glow: '#ffa858',
     weather: [['embers', '#ff8a40', 60], ['ash', '#a09490', 50]] },
-  dun_freezer_aisle: { words: 'blue, brittle, humming', floor: '#d0dee8', wall: '#d4e4ee', rock: '#3c5068', torch: '#a4dcff', torchI: 30, hero: ['#fff0dc', 3.4], hemi: ['#7ca0d0', '#34445c', 1.3], key: ['#b8d4f4', 1.1], bg: '#060a10', haze: ['#0a1018', 0.75], shade: '#1c40a0', glow: '#f0faff',
+  dun_freezer_aisle: { words: 'blue, brittle, humming', floor: '#d0dee8', wall: '#d4e4ee', rock: '#19222c', torch: '#a4dcff', torchI: 30, hero: ['#fff0dc', 3.4], hemi: ['#7ca0d0', '#34445c', 1.3], key: ['#b8d4f4', 1.1], bg: '#060a10', haze: ['#0a1018', 0.75], shade: '#324882', glow: '#f0faff',
     mist: 0.26, mistH: 0.4, mistColor: '#6888ac', weather: [['snow', '#e8f4ff', 60], ['glints', '#d0f0ff', 60]] },
-  dun_lost_and_found: { words: 'mislaid, lilac, dreamlike', floor: '#dcd4e0', wall: '#e0d8e8', rock: '#4a4060', torch: '#e0a8ff', torchI: 30, hero: ['#ffe8d0', 3.4], hemi: ['#8c80b8', '#3c3044', 1.25], key: ['#c0b0e0', 1.0], bg: '#07050c', haze: ['#0c0914', 0.75], shade: '#40208c', glow: '#ffd8f4',
+  dun_lost_and_found: { words: 'mislaid, lilac, dreamlike', floor: '#dcd4e0', wall: '#e0d8e8', rock: '#1f1b28', torch: '#e0a8ff', torchI: 30, hero: ['#ffe8d0', 3.4], hemi: ['#8c80b8', '#3c3044', 1.25], key: ['#c0b0e0', 1.0], bg: '#07050c', haze: ['#0c0914', 0.75], shade: '#463373', glow: '#ffd8f4',
     mist: 0.16, mistColor: '#5c4880', weather: [['spores', '#d8b8ff', 70], ['petals', '#c8b8e0', 10]] },
-  raid_grand_closing: { words: 'stark, fluorescent, final', floor: '#e4e4e8', wall: '#e0e2e8', rock: '#484c5c', torch: '#f4f6ff', torchI: 34, hero: ['#fff0dc', 3.4], hemi: ['#949cc0', '#40424c', 1.3], key: ['#d8deff', 1.2], bg: '#07080c', haze: ['#0c0e16', 0.75], shade: '#24307c', glow: '#ffffff', sat: 1.02,
+  raid_grand_closing: { words: 'stark, fluorescent, final', floor: '#e4e4e8', wall: '#e0e2e8', rock: '#1e2027', torch: '#f4f6ff', torchI: 34, hero: ['#fff0dc', 3.4], hemi: ['#949cc0', '#40424c', 1.3], key: ['#d8deff', 1.2], bg: '#07080c', haze: ['#0c0e16', 0.75], shade: '#313966', glow: '#ffffff', sat: 1.02,
     mist: 0.08, mistColor: '#6c7490', weather: [['motes', '#ffffff', 60]] },
 };
 export const DUNGEON_THEMES = {};
