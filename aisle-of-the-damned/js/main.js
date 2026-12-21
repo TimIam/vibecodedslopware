@@ -152,7 +152,7 @@ function buildCity(city) {
   const y = (x, z) => env.heightAt?.(x, z) || 0;   // the ground under each building (scenery.js)
   for (const p of city.plots) { const o = put(houseModel(p, city), p.x, p.z, { rot: p.rot, y: y(p.x, p.z) }); o.scale.set(...p.mscale); o.userData.plot = p.id; }
   for (const cv of city.civic) if (cv.model && cv.w) { const o = put(cv.model, cv.x, cv.z, { rot: cv.rot, y: y(cv.x, cv.z) }); o.scale.set(...cv.mscale); }
-  dressCity(city, { zone, y, people: G.mode === 'field' ? G.zone.npcs : TOWN.spots.filter(s => !s.w), lots: id => G.props.get(id) });   // walls, gates, lamps, the plaza, the streets (js/scenery-city.js)
+  dressCity(city, { zone, y, people: [...(G.mode === 'field' ? G.zone.npcs : TOWN.spots.filter(s => !s.w)), ...G.interactables().filter(i => i.model)], lots: id => G.props.get(id) });   // walls, gates, lamps, the plaza, the streets (js/scenery-city.js)
 }
 function buildFountain() {}   // js/scenery-city.js draws it with the rest of the square
 // Kept for the tools that look for it: the neighbours' stores are city buildings now (buildCity).

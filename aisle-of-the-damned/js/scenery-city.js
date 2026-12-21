@@ -33,7 +33,8 @@ const SMALL = /^(flowers|grass|mushrooms|glowshrooms|shells|wheat|reeds|fern)/; 
 // js/zone.js go on naming the base; which look a building wears is chosen here, when it is drawn, by a hash of its id,
 // and never the one its nearest neighbours of the same kind already wear.
 const VARIANTS = {
-  bld_house_hearthfolk: 2, bld_store_hearthfolk: 1, bld_house_brassborn: 2, bld_store_brassborn: 1, town_store: 1,      // how many beside the base: _b, _c
+  bld_house_hearthfolk: 2, bld_store_hearthfolk: 1, bld_house_brassborn: 2, bld_store_brassborn: 1, town_store: 1,
+  bld_house_mosskin: 2, bld_store_mosskin: 1, bld_house_tuskling: 2, bld_store_tuskling: 1,      // how many beside the base: _b, _c
 };
 const looks = new WeakMap();
 function lookOf(list, idOf) {
@@ -420,7 +421,8 @@ const PUFFS = 7;
 const FLUE = {
   bld_house_hearthfolk: [2.38, 5.7, -0.1], bld_house_hearthfolk_b: [-1.15, 5.8, -0.85], bld_house_hearthfolk_c: [1.75, 5.7, -0.75], bld_store_hearthfolk: [-2.9, 7.7, -1.5], bld_store_hearthfolk_b: [-2.9, 7.7, -1.5],
   bld_house_brassborn_b: [0.95, 5.8, -0.95], bld_house_brassborn_c: [-1.95, 5.3, -0.95], town_store: [2.9, 7.1, -2], town_store_b: [2.9, 7.1, -2],
-  bld_house_tuskling: [0, 4.4, 0], bld_store_tuskling: [0, 5.4, 0],
+  bld_house_mosskin: [0.75, 6, -0.95], bld_house_mosskin_b: [-1.1, 5.75, -1.35], bld_house_mosskin_c: [0.95, 4.6, -0.55], bld_store_mosskin: [2.35, 5.85, -0.35], bld_store_mosskin_b: [0.6, 7.4, -0.75],
+  bld_house_tuskling: [0, 4, 0], bld_house_tuskling_b: [0, 4.4, 0], bld_store_tuskling: [0, 5.6, 0],
 };
 function smoke(me) {
   const at = [], v = new THREE.Vector3(), byPlot = new Map();

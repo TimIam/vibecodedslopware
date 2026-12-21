@@ -23,7 +23,7 @@ import { PLAZA_R, TOWN_SCENERY, buildZone } from './zone.js';
 import { CHUNK, CAPITAL_R } from './scale.js';
 import { createTiles } from './scenery-tiles.js';
 import { THEMES, TOWN_THEME, DUNGEON_THEMES } from './scenery-themes.js';
-import { createSky } from './scenery-sky.js';
+import { createSky, hallSky, dayAt, FIXED_DAY } from './scenery-sky.js';
 import { groundMaterial, nearLayer, nearTiles, uNear, contactBlobs, contactMaterial } from './scenery-detail.js';
 import { Post } from './scenery-post.js';
 import { PAD, makeHeight, paveRibbon, paveDisc, paveRect, roadPieces, halfXZ, waterMaterial, groundQuality, updateWater, trackWater, forgetWater, fbm, WATER_Y } from './scenery-ground.js';
@@ -48,28 +48,7 @@ function tuned(T) {
 }
 
 // ---------------------------------------------------------------- time of day
-// phase 0..1: morning, noon, afternoon, dusk, night, dawn. Each key: [phase, sun elevation factor, azimuth (deg),
-// sun tint, sun gain, sky tint, sky gain, fog/background tint, night amount]
-const DAY = [
-  [0.00, 0.62, -42, [1.0, 0.86, 0.68], 0.9, [1.0, 0.95, 0.9], 0.95, [1.0, 0.95, 0.9], 0],
-  [0.10, 0.85, -36, [1.0, 0.97, 0.9], 1.0, [1, 1, 1], 1.0, [1, 1, 1], 0],
-  [0.30, 1.00, -22, [1, 1, 1], 1.0, [1, 1, 1], 1.0, [1, 1, 1], 0],
-  [0.50, 0.80, -6, [1.0, 0.95, 0.84], 1.0, [1, 1, 1], 1.0, [1, 1, 1], 0],
-  [0.60, 0.48, 6, [1.0, 0.74, 0.5], 0.9, [1.0, 0.86, 0.8], 0.9, [1.0, 0.82, 0.7], 0.15],
-  [0.66, 0.26, 14, [1.0, 0.5, 0.34], 0.5, [0.8, 0.66, 0.84], 0.72, [0.72, 0.5, 0.56], 0.55],
-  [0.70, 0.9, -30, [0.5, 0.62, 1.0], 0.34, [0.42, 0.52, 0.92], 0.55, [0.2, 0.26, 0.44], 1],
-  [0.92, 0.9, -30, [0.5, 0.62, 1.0], 0.34, [0.42, 0.52, 0.92], 0.55, [0.2, 0.26, 0.44], 1],
-  [0.97, 0.3, -46, [1.0, 0.6, 0.44], 0.5, [0.8, 0.7, 0.8], 0.72, [0.8, 0.6, 0.6], 0.5],
-  [1.00, 0.62, -42, [1.0, 0.86, 0.68], 0.9, [1.0, 0.95, 0.9], 0.95, [1.0, 0.95, 0.9], 0],
-];
-const FIXED_DAY = [0, 1, -32, [1, 1, 1], 1, [1, 1, 1], 1, [1, 1, 1], 0];
-function dayAt(p) {
-  p = ((p % 1) + 1) % 1;
-  let i = 0; while (i < DAY.length - 2 && DAY[i + 1][0] <= p) i++;
-  const a = DAY[i], b = DAY[i + 1], t = (p - a[0]) / Math.max(1e-6, b[0] - a[0]), out = [p];
-  for (let k = 1; k < a.length; k++) out.push(Array.isArray(a[k]) ? a[k].map((v, j) => lerp(v, b[k][j], t)) : lerp(a[k], b[k], t));
-  return out;
-}
+// (what each hour does to the light: scenery-sky.js dayAt)
 export const DAY_LENGTH = 24 * 60;         // seconds for a full day and night
 const DAY_START = 0.16;
 
@@ -798,7 +777,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
     if (S.managed) {
       const phase = S.clock === -1 ? null : (S.clock ?? (DAY_START + S.time / DAY_LENGTH));
       if (phase != null && T.tod) day = dayAt(phase);
-      const night = Math.max(day[8], T.night || 0); S.night = night; S.dayNight = day[8];   // the clock alone, not a dark theme (js/townsfolk.js: who is out at night)
+      const night = Math.max(day[8], T.night || 0); S.night = night; S.dayNight = cur.night = day[8]; cur.dusk = day[9] || 0;   // the clock alone, not a dark theme (js/townsfolk.js: who is out at night)
       const el = (T.sunEl || 50) * day[1] * Math.PI / 180, az = day[2] * Math.PI / 180;
       sunDir.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
       const sc = T.sun || T.key;
@@ -813,11 +792,12 @@ export function init({ renderer, scene, camera, hemi, sun }) {
           sunDir, clouds: (T.clouds || 0) * (1 - night * 0.8) }, S.time, !scene.environment);
         scene.environmentIntensity = 0.48;
         hemi.intensity *= 0.8;
-      } else if (scene.environment) sky.off(scene);
+      } else if (T.key && q().extras) { sky.update(scene, hallSky(T), S.time, !scene.environment); scene.environmentIntensity = 0.48; }
+      else { if (scene.environment) sky.off(scene); hemi.intensity *= T.key ? 1.25 : 1.8; }      // no sky to mirror on the soft setting: the fill does its work
       // glows burn brighter after dark, light pools come up
       for (const m of glowMats.values()) m.emissiveIntensity = m.userData.base * (m.name === 'glow_warm' ? 0.4 + night * 1.25 : 0.75 + night * 0.9);      // lamps and candles are out of a job by day
       const pm = S.poolMat || S.pools?.material;
-      if (pm && S.mode !== 'dungeon' && S.mode !== 'duel') pm.opacity = 0.05 + night * 0.19;
+      if (pm && S.mode !== 'dungeon' && S.mode !== 'duel') pm.opacity = 0.04 + night * 0.30;
       if (S.clouds) S.clouds.material.uniforms.uAmt.value = 0.34 * (T.clouds || 0) * (1 - night * 0.7);
       waterLight.copy(hemi.color).lerp(tmpC2.set(1, 1, 1), 0.45).multiplyScalar(hemi.intensity * 0.3).add(tmpC2.copy(sun.color).multiplyScalar(sun.intensity * 0.16));
       waterSun.copy(sun.color).multiplyScalar(sun.intensity * 0.5);
