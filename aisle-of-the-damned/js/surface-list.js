@@ -51,3 +51,9 @@ export const SURFACES = {
   paint_worn:    { size: [1.4, 1.4], nrm: 1, metal: 0.1, drift: 0.4, under: ['#8d9196', 0.42, 0.7] },
   rubber:        { size: [0.8, 0.8], nrm: 1, drift: 0.4 },
 };
+// The ground (js/scenery-detail.js): tiles the terrain and the paving are laid with, not for models. Sizes in metres.
+export const GROUND = {
+  gnd_grass: { size: [3.6, 3.6] }, gnd_meadow: { size: [3.6, 3.6] }, gnd_moss: { size: [3.6, 3.6] }, gnd_soil: { size: [3.4, 3.4] }, gnd_earth: { size: [4.4, 4.4] }, gnd_gravel: { size: [3.2, 3.2] },
+  gnd_sand: { size: [4.2, 4.2] }, gnd_snow: { size: [5.0, 5.0] }, gnd_asphalt: { size: [4.4, 4.4] }, gnd_rock: { size: [5.2, 5.2] }, gnd_litter: { size: [5.4, 5.4] },
+  pave_cobble: { size: [4.0, 4.0] }, pave_flag: { size: [4.96, 4.96] }, pave_plank: { size: [4.0, 3.2] }, pave_band: { size: [2.4, 0.5] },
+};
