@@ -1,5 +1,5 @@
 // Node tests of the pure client modules (no browser): node --test aisle-of-the-damned/tools/logic.test.mjs
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import * as Bag from '../js/bag.js';
 import * as Shop from '../js/shop.js';
@@ -13,7 +13,8 @@ import * as Z from '../js/zone.js';
 import * as Craft from '../js/crafting.js';
 import { createTwoRocks, stepTwoRocks, noteEvents, repossessors, GRUBB, encounterStatus } from '../js/grubb.js';
 import { generateFloor, connected, findPath } from '../js/dungeon.js';
-import { pickServer } from '../js/online.js';
+import { pickServer, closeChannel } from '../js/online.js';
+after(() => closeChannel());   // the last game's server channel would keep node running
 import { createGame } from '../js/game.js';
 import { rng } from '../js/rng.js';
 
@@ -1882,8 +1883,11 @@ test('corpse run, PvE: a body waits, then goes to the Lost and Found; a second d
 });
 
 test('corpse run, PvP: a monster death leaves a body anyone may loot, and it rots away after 30 minutes', async () => {
+  const BC = globalThis.BroadcastChannel;     // a PvP world opens a channel, which would keep node running
+  globalThis.BroadcastChannel = undefined;
   const G = createGame({ seed: 62 });
   await G.start({ name: 'Racer', race: 'tuskling', cls: 'bouncer', ruleset: 'pvp' });
+  globalThis.BroadcastChannel = BC;
   G.char.bag.slots.fill(null);
   G.give(D.makeGood('mimic_teeth', 2));
   const mon = G.world.ents.find(e => e.kind === 'monster' && e.alive);
@@ -1974,4 +1978,115 @@ test('corpse run against the server (net.js offline world): the bag never loses 
   assert.equal(G.netPending.items.length, 0, 'a refusal is not');
   net.claimLoot = real;
   globalThis.BroadcastChannel = BC; globalThis.setInterval = SI;
+});
+
+// ------------------------------------------------------------------ townsfolk and gate guards (js/townsfolk.js)
+test('townsfolk: every city and hub has people on its streets, guards at every gate, nobody inside a building', async () => {
+  const T = await import('../js/townsfolk.js');
+  const City = await import('../js/city.js');
+  const places = [T.placeFor({ town: City.buildCity('brindlemarket') }), ...W.CITIES.filter(c => c.race).map(c => T.placeFor({ zone: Z.buildZone(c.zone) })),
+    T.placeFor({ zone: Z.buildZone('middling_wood') }), T.placeFor({ zone: Z.buildZone('millbrook_downs') })];
+  for (const p of places) {
+    const plan = T.buildPlan(p), sim = T.createFolk(p), c = p.city;
+    const solid = c ? [...c.boxes.map(b => ['box', b]), ...c.blockers.map(b => ['ring', b])] : [];
+    const inSolid = (x, z) => solid.some(([k, b]) => k === 'box' ? City.inBox(b, x, z, 0.2) : Math.hypot(x - b.x, z - b.z) < b.r + 0.2);
+    assert.ok(sim.walkers.length >= (p.kind === 'hub' ? 6 : 60), `${p.id}: ${sim.walkers.length} townsfolk`);
+    for (let i = 0; i < plan.nodes.length; i++) for (const j of plan.adj[i]) if (j > i) assert.ok(T.lineFree(p, plan.nodes[i].x, plan.nodes[i].z, plan.nodes[j].x, plan.nodes[j].z), `${p.id}: edge ${i}-${j} is clear`);
+    if (c) {
+      const onStreets = plan.nodes.filter(n => n.street).length;
+      assert.ok(onStreets > plan.nodes.length * 0.6, `${p.id}: the walk graph follows the streets`);
+      if (p.kind === 'capital') assert.equal(sim.walkers.filter(w => w.race === c.race).length > sim.walkers.length * 0.55, true, `${p.id}: mostly ${c.race}`);
+    }
+    // every gate: two guards just inside, facing out, on open ground
+    for (const g of p.gates) {
+      const at = sim.guards.filter(x => x.post?.gate === g.id);
+      assert.equal(at.length, 2, `${p.id} ${g.id}: two guards`);
+      for (const x of at) { assert.ok(p.free(x.x, x.z) && !inSolid(x.x, x.z), `${p.id}: guard post clear`); assert.ok(Math.hypot(x.x - g.door[0], x.z - g.door[1]) < 9); assert.ok(Math.cos(x.face - Math.atan2(...g.out)) > 0.99, 'facing out'); }
+    }
+    if (p.kind === 'capital') assert.equal(p.gates.length, 4);
+    if (c) assert.ok(sim.guards.some(g => g.patrol), `${p.id}: a patrol`);
+    for (const g of sim.guards) if (g.patrol) for (let k = 1; k < g.patrol.pts.length; k++) assert.ok(T.lineFree(p, ...g.patrol.pts[k - 1], ...g.patrol.pts[k]), `${p.id}: patrol leg clear`);
+    // ten minutes of day, a night and a morning: nobody ever stands where a building, wall or fountain is
+    const hero = { x: 0, z: 0, team: 1 };
+    for (let k = 0; k < 6000; k++) {
+      sim.night = k < 2000 ? 0 : k < 4000 ? 1 : 0;
+      sim.step(0.1, { hero });
+      if (k % 50 === 0) for (const w of sim.walkers) if (!w.hidden) assert.ok(p.free(w.x, w.z) && !inSolid(w.x, w.z), `${p.id}: ${w.id} at ${w.x.toFixed(1)}, ${w.z.toFixed(1)} is on open ground`);
+      if (k === 3900 && c) { const out = sim.walkers.filter(w => !w.hidden).length; assert.ok(out < sim.walkers.length * 0.6 && out > 0, `${p.id}: most go in at night (${out} out)`); }
+    }
+    assert.ok(sim.walkers.filter(w => !w.hidden).length > sim.walkers.length * 0.8, `${p.id}: back out in the morning`);
+  }
+  // decoration only: the city's server data is untouched
+  assert.ok(!('folk' in City.buildCity('mulch_halls')));
+});
+
+test('gate guards cut down a monster that follows you to the gate; it gives no XP or loot; they leave players alone', async () => {
+  const G = createGame({ seed: 41 });
+  await G.start({ name: 'Gatey', race: 'mosskin', cls: 'bouncer', ruleset: 'pve' });
+  assert.equal(G.mode, 'field'); assert.equal(G.zoneId, 'gillshade_glen');
+  G.step(1 / 60);
+  assert.equal(G.folk?.place.id, 'mulch_halls');
+  const gate = G.folk.place.gates[0];
+  G.hero.x = gate.door[0] - gate.out[0] * 8; G.hero.z = gate.door[1] - gate.out[1] * 8;
+  const m = F.makeMonster(G.world, W.MONSTER.weevil_rat, { x: gate.door[0] + gate.out[0] * 5, z: gate.door[1] + gate.out[1] * 5, level: 3 });
+  m.autoTarget = G.hero.id;
+  const xp = G.char.xp, gold = G.char.gold;
+  for (let k = 0; k < 60 * 30 && m.alive; k++) { G.step(1 / 60); G.hero.hp = G.hero.maxHp; }
+  assert.equal(m.alive, false, 'the guards killed it');
+  assert.ok(G.folk.kills >= 1 && G.folk.strikes >= 2);
+  assert.equal(G.char.xp, xp, 'no XP for the guards\' kill'); assert.equal(G.char.gold, gold, 'no coins');
+  assert.equal(G.hero.hp, G.hero.maxHp, 'the guards never touched you');
+  // walk away: they go back to their posts
+  for (let k = 0; k < 60 * 20; k++) G.step(1 / 60);
+  for (const g of G.folk.guards.filter(x => x.post?.gate === gate.id)) { assert.equal(g.state, 'post'); assert.ok(Math.hypot(g.x - g.post.x, g.z - g.post.z) < 0.01); }
+});
+
+test('guard share: a player who did 75% gets the full reward; guards at 30% or more take it all (GUARD_STEAL)', async () => {
+  const T = await import('../js/townsfolk.js');
+  assert.equal(T.GUARD_STEAL, 0.3);
+  const G = createGame({ seed: 43 });
+  await G.start({ name: 'Sharey', race: 'mosskin', cls: 'bouncer', ruleset: 'pve' });
+  G.step(1 / 60);
+  const kill = (playerShare) => {
+    const m = F.makeMonster(G.world, W.MONSTER.weevil_rat, { x: 420, z: 420, level: 3 });
+    const hp = m.hp;
+    C.dealDamage(G.world, G.hero, m, hp * playerShare, { fixed: true, direct: true });
+    G.guardHit(m, hp * 2, { x: m.x, z: m.z });       // the guard finishes it: its share is whatever was left
+    assert.equal(m.alive, false);
+    const b = m.dmgBy; return { m, share: b.guard / (b.guard + b.player) };
+  };
+  const before = () => ({ xp: G.char.xp, gold: G.char.gold, kills: G.char.kills, ground: G.ground.length });
+  // 75 / 25: full reward
+  let s0 = before(); const a = kill(0.75); G.step(1 / 60);
+  assert.ok(Math.abs(a.share - 0.25) < 0.01, `guard share ${a.share}`);
+  assert.ok(G.char.xp > s0.xp, 'XP paid'); assert.ok(G.char.gold > s0.gold, 'coins paid'); assert.equal(G.char.kills, s0.kills + 1);
+  // 69 / 31: nothing
+  s0 = before(); const b = kill(0.69); G.step(1 / 60);
+  assert.ok(b.share >= 0.3 && b.share < 0.32, `guard share ${b.share}`);
+  assert.equal(G.char.xp, s0.xp, 'no XP'); assert.equal(G.char.gold, s0.gold, 'no coins'); assert.equal(G.ground.length, s0.ground, 'no drops');
+  assert.equal(G.char.kills, s0.kills, 'no kill credit');
+  assert.ok(G.log.some(l => /guards took that one: no reward/.test(l.msg)), 'and it says so');
+  // exactly 30%: nothing either
+  s0 = before(); kill(0.7); G.step(1 / 60);
+  assert.equal(G.char.xp, s0.xp, '30% is the guards\'');
+});
+
+test('guards defend a zone round the town: they run out to a monster near the wall, not one further out, and come back', async () => {
+  const G = createGame({ seed: 47 });
+  await G.start({ name: 'Wally', race: 'mosskin', cls: 'bouncer', ruleset: 'pve' });
+  G.step(1 / 60);
+  const pl = G.folk.place, R = pl.wall, g0 = pl.gates[0], a0 = Math.atan2(g0.out[1], g0.out[0]) + 0.4;
+  const near = F.makeMonster(G.world, W.MONSTER.weevil_rat, { x: Math.cos(a0) * (R + 9), z: Math.sin(a0) * (R + 9), level: 3 });
+  const far = F.makeMonster(G.world, W.MONSTER.weevil_rat, { x: Math.cos(a0 + 0.6) * (R + 60), z: Math.sin(a0 + 0.6) * (R + 60), level: 3 });
+  G.hero.x = 0; G.hero.z = 4;
+  const xp = G.char.xp;
+  let most = 0;
+  for (let k = 0; k < 60 * 60 && near.alive; k++) { G.step(1 / 60); most = Math.max(most, G.folk.guards.filter(g => g.target === near.id).length); }
+  assert.equal(near.alive, false, 'the guards went out and killed it');
+  assert.ok(most <= 2, 'two guards at most on one monster');
+  assert.ok(far.alive && far.hp === far.maxHp, 'the one 60 m out is left alone');
+  assert.equal(G.char.xp, xp, 'nothing for you');
+  assert.ok(G.folk.guards.every(g => pl.edge(g.x, g.z) < 40.5), 'nobody past the leash');
+  for (let k = 0; k < 60 * 60; k++) G.step(1 / 60);
+  for (const g of G.folk.guards) if (g.post) assert.ok(g.state === 'post' && Math.hypot(g.x - g.post.x, g.z - g.post.z) < 0.01, `${g.id} back at its post`);
 });

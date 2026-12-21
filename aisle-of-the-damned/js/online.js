@@ -69,6 +69,8 @@ export function markField(zone, x, z, warned, move, points) {
   return net.fieldHeartbeat(charId, zone, x, z, warned, move, points, gate);
 }
 
+// tools: drop the server channel (an open BroadcastChannel keeps node from exiting after the tests)
+export function closeChannel() { channel?.close(); channel = null; clearInterval(positionTimer); }
 export async function joinServer({ ruleset, name, cls, race }) {
   channel?.close();
   channel = me = charId = netHouse = null;
