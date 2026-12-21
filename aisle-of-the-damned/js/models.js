@@ -92,7 +92,7 @@ function tintGeo(geo, tint) {
       const r = c.getX(i), gr = c.getY(i), b = c.getZ(i);
       const k = Math.min(1.6, Math.max(0.25, (0.2126 * r + 0.7152 * gr + 0.0722 * b) / 0.3));
       const w = Math.min(1, Math.max(0, (Math.min(r, gr, b) - 0.5) / 0.3)), s = 0.74 * (1 - w * w * (3 - 2 * w)) * (mk ? mk.getX(i) : 1);
-      c.setXYZ(i, r + (t.r * k - r) * s, gr + (t.g * k - gr) * s, b + (t.b * k - b) * s);
+      c.setXYZ(i, Math.min(1, r + (t.r * k - r) * s), Math.min(1, gr + (t.g * k - gr) * s), Math.min(1, b + (t.b * k - b) * s));   // 16-bit paint wraps round past 1
     }
     tinted.set(key, g);
   }
