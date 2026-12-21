@@ -1,9 +1,9 @@
 // Plays Dead Air from NEW GAME to every ending in headless Chrome, and checks that every person,
 // chest and exit on every map can be reached.
-//   PORT=3199 node tools/dev.mjs &   then   PORT=3199 node dead-air/tools/play.mjs [shotDir] [ending...]
+//   PORT=3199 node tools/dev.mjs &   then   PORT=3199 node dead-air-opus56/tools/play.mjs [shotDir] [ending...]
 import { chromium } from 'playwright-core';
 import path from 'node:path';
-const base = `http://localhost:${process.env.PORT || 3131}/dead-air/`, dir = process.argv[2] || null;
+const base = `http://localhost:${process.env.PORT || 3131}/dead-air-opus56/`, dir = process.argv[2] || null;
 const RUNS = { bus: {}, word: { air: [1, 1, 1], sign: true }, rerun: { air: [0, 0, 0] }, signoff: { air: [0, 1, 1] }, lowpressure: { air: [1, 1, 1], reels: true } };
 const want = process.argv.slice(3).length ? process.argv.slice(3) : Object.keys(RUNS);
 const browser = await chromium.launch({ channel: 'chrome', headless: true });

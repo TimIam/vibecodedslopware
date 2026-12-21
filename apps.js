@@ -1916,18 +1916,43 @@ window.SLOPWARE = {
     }
    ]
   },
-  "dead-air": {
+  "dead-air-astra": {
    "visits": 0,
-   "prompts": 4,
-   "tokens": 562667,
+   "prompts": null,
+   "tokens": null,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-21T14:01:12-07:00",
+     "note": "Dead Air Astra - a pirate radio JRPG with four endings and a playable final track"
+    },
+    {
+     "n": 2,
+     "date": "2026-12-21T14:03:39-07:00",
+     "note": "Register Astra version 1, metadata and share cards"
+    }
+   ]
+  },
+  "dead-air-opus56": {
+   "visits": 0,
+   "prompts": 5,
+   "tokens": 587804,
    "sharedWith": null,
    "versions": [
     {
      "n": 1,
      "date": "2026-12-21T13:17:56-07:00",
      "note": "an original 16-bit public access TV JRPG with five endings",
-     "prompts": 4,
-     "tokens": 562667
+     "prompts": 2,
+     "tokens": 542674
+    },
+    {
+     "n": 2,
+     "date": "2026-12-21T14:12:14-07:00",
+     "note": "Move Dead Air to /dead-air-opus56/",
+     "prompts": 3,
+     "tokens": 45130
     }
    ]
   },
@@ -3235,19 +3260,6 @@ window.SLOPWARE = {
      "n": 4,
      "date": "2026-12-16T13:43:25-07:00",
      "note": "OBS-style camera overlay"
-    }
-   ]
-  },
-  "dead-air-astra": {
-   "visits": 0,
-   "prompts": null,
-   "tokens": null,
-   "sharedWith": null,
-   "versions": [
-    {
-     "n": 1,
-     "date": "2026-12-21T14:01:12-07:00",
-     "note": "Dead Air Astra - a pirate radio JRPG with four endings and a playable final track"
     }
    ]
   }

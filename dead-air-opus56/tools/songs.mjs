@@ -1,5 +1,5 @@
 // Check the score: every line fills its bars, and every note parses.
-// Run: node dead-air/tools/songs.mjs
+// Run: node dead-air-opus56/tools/songs.mjs
 import { SONGS, getSong } from '../js/songs.js';
 let bad = 0; const no = s => { bad++; console.log(s); };
 for (const id in SONGS) {
