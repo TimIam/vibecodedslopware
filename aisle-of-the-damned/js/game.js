@@ -1789,17 +1789,18 @@ export function createGame({ seed = 1 } = {}) {
     if ((G.time % (Net.isOnline() ? 0.2 : 1)) < dt) Net.sendPosition({ x: h.x, z: h.z, face: h.face, zone: G.mode === 'field' ? G.zoneId : G.mode, name: G.char.name, cls: G.char.cls });
   };
   // ---- townsfolk and gate guards (js/townsfolk.js): one sim per city or hub, rebuilt when the place changes.
-  // Guards hit monsters that come to their gate through the normal damage path (fixed damage from a stand-in source
-  // that is not in the world, so nothing can target it); a monster the guards did most of the work on gives no XP or
-  // loot. No fighting in town (no monsters there) or while a PvP fight holds the field.
+  // Guards hit monsters that come near a town through the normal damage path (fixed damage from a stand-in source
+  // that is not in the world, so nothing can target it); a monster the guards did GUARD_STEAL or more of the damage to
+  // gives nothing (onMonsterDeath). No fighting in town (no monsters there) or while a PvP fight holds the field.
   const guardSrc = { id: -900, name: 'Town guard', kind: 'guard', team: null, alive: true, auras: [], cooldowns: {}, cc: {}, stats: { dmgDone: 0, dmgTaken: 0, healDone: 0 }, res: { type: 'none', cur: 0, max: 0 }, power: 1, x: 0, y: 0 };
   function guardStrike(m, dmg, g) {
     guardSrc.team = G.hero.team; guardSrc.x = g.x; guardSrc.y = g.z;
     const v = C.dealDamage(G.world, guardSrc, m, dmg, { fixed: true, direct: true, ability: 'guard_strike' });
-    m.guardDmg = (m.guardDmg || 0) + v;
-    if (m.guardDmg > m.maxHp * 0.5) m.noLoot = true;
     return v;
   }
+  G.guardHit = guardStrike;   // tests: a guard's blow
+  // Did the guards take this one? (Folk.GUARD_STEAL of the damage it took or more: combat.js counts e.dmgBy)
+  const guardTook = e => { const b = e.dmgBy; return !!b && b.guard > 0 && b.guard / (b.guard + b.player) >= Folk.GUARD_STEAL; };
   function stepFolk(dt, Wd, h) {
     const key = G.mode === 'town' ? 'town' : G.mode === 'field' && G.zone ? 'f:' + G.zoneId : null;
     if (G.folkKey !== key) {
@@ -1812,25 +1813,30 @@ export function createGame({ seed = 1 } = {}) {
   function onMonsterDeath(e, killerId, repo = false) {
     e.diedAt = G.world.t;
     if (G.target === e) G.target = null;
-    G.char.kills++;
+    // Tim: a monster the town guards did 30% or more of the damage to pays nothing: no XP, coins, drops, skin,
+    // quest or story kill credit. It still counts as dead for respawns, rares and world bosses.
+    const stolen = guardTook(e);
+    if (stolen) say('The guards took that one: no reward.', 'warn');
+    else G.char.kills++;
     const rank = e.boss ? 'boss' : e.champion ? 'champion' : 'normal';
     const group = 1 + G.world.ents.filter(o => o.kind === 'ally' && o.alive).length;
-    const xp = e.noLoot ? 0 : Math.round(W.xpForKill(e.level, G.char.level, { rank, groupSize: group, dungeon: !!e.dungeon }) * (e.rare ? RARE.xpMult : 1));
+    const nothing = e.noLoot || stolen;
+    const xp = nothing ? 0 : Math.round(W.xpForKill(e.level, G.char.level, { rank, groupSize: group, dungeon: !!e.dungeon }) * (e.rare ? RARE.xpMult : 1));
     if (xp) { gainXp(xp); G.fx.push({ type: 'text', id: G.hero.id, text: `+${xp} XP`, x: G.hero.x, z: G.hero.z, t: G.time }); }
-    const coins = e.noLoot ? 0 : Math.round((1 + e.level * 0.8) * (e.rare ? RARE.coinMult : rank === 'boss' ? 8 : rank === 'champion' ? 3 : 1) * (0.5 + G.r()));
+    const coins = nothing ? 0 : Math.round((1 + e.level * 0.8) * (e.rare ? RARE.coinMult : rank === 'boss' ? 8 : rank === 'champion' ? 3 : 1) * (0.5 + G.r()));
     if (coins) G.char.gold += coins;
-    queueClaim([], coins, xp);
-    if (!e.noLoot) dropAt(rollDrops(e), e.x, e.z);
-    for (const qid of Q.onKill(G.char.quests, e.monId)) { const p = Q.progress(G.char.quests, qid); say(`${Q.quest(qid).title}: ${p.have}/${p.n}`, 'quest'); }
-    if (!repo) storyEvt({ type: 'kill', id: e.monId });
-    if (e.def.skin && G.mode === 'field') G.corpses.push({ id: 'corpse:' + e.id, name: e.name, skin: e.def.skin, tier: I.MATERIALS[e.def.skin]?.tier || 1, x: e.x, z: e.z, until: G.time + 60 });
+    if (!stolen) queueClaim([], coins, xp);
+    if (!nothing) dropAt(rollDrops(e), e.x, e.z);
+    if (!stolen) for (const qid of Q.onKill(G.char.quests, e.monId)) { const p = Q.progress(G.char.quests, qid); say(`${Q.quest(qid).title}: ${p.have}/${p.n}`, 'quest'); }
+    if (!repo && !stolen) storyEvt({ type: 'kill', id: e.monId });
+    if (e.def.skin && G.mode === 'field' && !stolen) G.corpses.push({ id: 'corpse:' + e.id, name: e.name, skin: e.def.skin, tier: I.MATERIALS[e.def.skin]?.tier || 1, x: e.x, z: e.z, until: G.time + 60 });
     // on-death specials
     for (const s of e.specials || []) {
       if (s.special === 'onDeath' && s.id === 'burst') { for (const o of G.world.ents) if (o.alive && o.team !== e.team && Math.hypot(o.x - e.x, o.z - e.z) < (s.radius || 4)) C.dealDamage(G.world, e, o, e.hit * 1.5, { school: 'physical', direct: false, ability: 'burst' }); G.fx.push({ type: 'text', id: e.id, text: 'EXPIRED! (explodes)', x: e.x, z: e.z, t: G.time }); }
       if (s.special === 'onDeath' && s.id === 'split' && !e.isSplit) for (let k = 0; k < 2; k++) { const c = F.makeMonster(G.world, e.def, { x: e.x + (k ? 0.8 : -0.8), z: e.z, level: Math.max(1, e.level - 1), hp: Math.round(e.maxHp * 0.3), camp: e.camp }); c.isSplit = true; c.scale *= 0.6; c.noLoot = true; c.autoTarget = G.hero.id; }
     }
     if (G.mode === 'field' && e.spawn) G.respawns.push({ camp: e.spawn.camp, m: e.spawn.m, at: G.time + (e.champion ? 120 : 45) });
-    if (!e.noLoot) wearGear(ECON.repair.perKill);
+    if (!nothing) wearGear(ECON.repair.perKill);
     if (e.rare) {
       G.rareDown[e.rare] = G.time + RARE.downMin + G.r() * (RARE.downMax - RARE.downMin);
       say(`${e.name} is down. Rares come back, in their own time.`, 'loot');

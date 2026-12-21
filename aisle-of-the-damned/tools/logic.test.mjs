@@ -1858,3 +1858,53 @@ test('gate guards cut down a monster that follows you to the gate; it gives no X
   for (let k = 0; k < 60 * 20; k++) G.step(1 / 60);
   for (const g of G.folk.guards.filter(x => x.post?.gate === gate.id)) { assert.equal(g.state, 'post'); assert.ok(Math.hypot(g.x - g.post.x, g.z - g.post.z) < 0.01); }
 });
+
+test('guard share: a player who did 75% gets the full reward; guards at 30% or more take it all (GUARD_STEAL)', async () => {
+  const T = await import('../js/townsfolk.js');
+  assert.equal(T.GUARD_STEAL, 0.3);
+  const G = createGame({ seed: 43 });
+  await G.start({ name: 'Sharey', race: 'mosskin', cls: 'bouncer', ruleset: 'pve' });
+  G.step(1 / 60);
+  const kill = (playerShare) => {
+    const m = F.makeMonster(G.world, W.MONSTER.weevil_rat, { x: 420, z: 420, level: 3 });
+    const hp = m.hp;
+    C.dealDamage(G.world, G.hero, m, hp * playerShare, { fixed: true, direct: true });
+    G.guardHit(m, hp * 2, { x: m.x, z: m.z });       // the guard finishes it: its share is whatever was left
+    assert.equal(m.alive, false);
+    const b = m.dmgBy; return { m, share: b.guard / (b.guard + b.player) };
+  };
+  const before = () => ({ xp: G.char.xp, gold: G.char.gold, kills: G.char.kills, ground: G.ground.length });
+  // 75 / 25: full reward
+  let s0 = before(); const a = kill(0.75); G.step(1 / 60);
+  assert.ok(Math.abs(a.share - 0.25) < 0.01, `guard share ${a.share}`);
+  assert.ok(G.char.xp > s0.xp, 'XP paid'); assert.ok(G.char.gold > s0.gold, 'coins paid'); assert.equal(G.char.kills, s0.kills + 1);
+  // 69 / 31: nothing
+  s0 = before(); const b = kill(0.69); G.step(1 / 60);
+  assert.ok(b.share >= 0.3 && b.share < 0.32, `guard share ${b.share}`);
+  assert.equal(G.char.xp, s0.xp, 'no XP'); assert.equal(G.char.gold, s0.gold, 'no coins'); assert.equal(G.ground.length, s0.ground, 'no drops');
+  assert.equal(G.char.kills, s0.kills, 'no kill credit');
+  assert.ok(G.log.some(l => /guards took that one: no reward/.test(l.msg)), 'and it says so');
+  // exactly 30%: nothing either
+  s0 = before(); kill(0.7); G.step(1 / 60);
+  assert.equal(G.char.xp, s0.xp, '30% is the guards\'');
+});
+
+test('guards defend a zone round the town: they run out to a monster near the wall, not one further out, and come back', async () => {
+  const G = createGame({ seed: 47 });
+  await G.start({ name: 'Wally', race: 'mosskin', cls: 'bouncer', ruleset: 'pve' });
+  G.step(1 / 60);
+  const pl = G.folk.place, R = pl.wall, g0 = pl.gates[0], a0 = Math.atan2(g0.out[1], g0.out[0]) + 0.4;
+  const near = F.makeMonster(G.world, W.MONSTER.weevil_rat, { x: Math.cos(a0) * (R + 18), z: Math.sin(a0) * (R + 18), level: 3 });
+  const far = F.makeMonster(G.world, W.MONSTER.weevil_rat, { x: Math.cos(a0 + 0.6) * (R + 60), z: Math.sin(a0 + 0.6) * (R + 60), level: 3 });
+  G.hero.x = 0; G.hero.z = 4;
+  const xp = G.char.xp;
+  let most = 0;
+  for (let k = 0; k < 60 * 60 && near.alive; k++) { G.step(1 / 60); most = Math.max(most, G.folk.guards.filter(g => g.target === near.id).length); }
+  assert.equal(near.alive, false, 'the guards went out and killed it');
+  assert.ok(most <= 2, 'two guards at most on one monster');
+  assert.ok(far.alive && far.hp === far.maxHp, 'the one 60 m out is left alone');
+  assert.equal(G.char.xp, xp, 'nothing for you');
+  assert.ok(G.folk.guards.every(g => pl.edge(g.x, g.z) < 40.5), 'nobody past the leash');
+  for (let k = 0; k < 60 * 60; k++) G.step(1 / 60);
+  for (const g of G.folk.guards) if (g.post) assert.ok(g.state === 'post' && Math.hypot(g.x - g.post.x, g.z - g.post.z) < 0.01, `${g.id} back at its post`);
+});

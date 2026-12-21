@@ -34,8 +34,14 @@ export const FOLK = {
   pairs: 0.22, owls: 0.3,              // share walking in pairs, share still out at night
   nightOn: 0.55, nightOff: 0.4,        // env night amount at which most go in, and come back out
   barkEvery: [6, 13], barkR: 20, barkFor: 3.6,
-  guard: { engage: 16, leash: 28, reach: 1.6, speed: 4.6, every: 1.0, share: 0.12, min: 14, watch: 10, patrolSpeed: 1.25 },
+  // zone: a monster this close to the town's edge (outside a capital's wall, a hub's plaza, Brindlemarket's road gate)
+  // is fair game, chasing someone or not; leash: guards never follow one further than this past the edge;
+  // per: at most this many guards on one monster (the nearest that can get there).
+  guard: { zone: 25, leash: 40, per: 2, reach: 1.6, speed: 4.6, every: 1.0, share: 0.12, min: 14, watch: 10, patrolSpeed: 1.25 },
 };
+// Tim: a monster pays no XP, coins, drops or kill credit when the guards did this share of its damage or more
+// (game.js onMonsterDeath, from combat.js's per-monster dmgBy).
+export const GUARD_STEAL = 0.3;
 // Townsfolk models: the customers and the off-duty staff (the villager carries a basket, the stocker a box).
 const MODELS = [['customer_villager', 46], ['customer_adventurer', 18], ['staff_stocker', 12], ['staff_cashier', 10], ['staff_janitor', 7], ['staff_barker', 7]];
 const BARKS = [
@@ -71,19 +77,27 @@ export function placeFor({ zone, town, npcs = [] }) {
     const [hx, hz] = c.half;
     return { id: c.id, kind: 'trade', city: c, home: null, share: 0.4, npcs: spots, gates: c.gates.map(g => ({ id: g.id, x: g.x, z: g.z, door: g.door, out: [0, 1] })),
       free: outdoorSurface([...c.blockers, ...pad(spots)], hx, hz, { radius: FOLK.radius, boxes: c.boxes }),
-      inside: (x, z, m = 6) => Math.abs(x) < hx - m && Math.abs(z) < hz - m };
+      inside: (x, z, m = 6) => Math.abs(x) < hx - m && Math.abs(z) < hz - m,
+      edge: () => -1 };                                        // town mode has no monsters
   }
   const city = zone.cityLayout, spots = [...npcs, ...zone.npcs.map(n => [n.x, n.z])];
   const free = outdoorSurface([...zone.blockers, ...pad(spots)], zone.half, zone.half, { radius: FOLK.radius, boxes: zone.boxes });
   if (city) {
-    return { id: city.id, kind: 'capital', city, home: city.race, share: 0.72, npcs: spots, free,
-      gates: city.gates.map(g => { const l = Math.hypot(g.x, g.z) || 1; return { id: g.id, x: g.x, z: g.z, door: g.door, out: [g.x / l, g.z / l] }; }),
-      inside: (x, z, m = 6) => Math.hypot(x, z) < city.r - m };
+    const R = city.r;
+    return { id: city.id, kind: 'capital', city, home: city.race, share: 0.72, npcs: spots, free, wall: R,
+      gates: city.gates.map(g => { const l = Math.hypot(g.x, g.z) || 1, o = [g.x / l, g.z / l]; return { id: g.id, x: g.x, z: g.z, door: g.door, out: o, outer: [o[0] * (R + 7), o[1] * (R + 7)] }; }),
+      inside: (x, z, m = 6) => Math.hypot(x, z) < R - m,
+      edge: (x, z) => Math.hypot(x, z) - R };                     // metres outside the wall (negative: in town)
   }
-  // a hub (and the Middling Wood's own plaza, with Brindlemarket's road gate at the zone's edge)
-  const gates = zone.id === 'middling_wood' ? [{ id: 'brindle_road', x: BRINDLE_EXIT[0], z: BRINDLE_EXIT[1], door: [BRINDLE_EXIT[0], BRINDLE_EXIT[1] - 7], out: [0, -1], outside: true }] : [];
+  // a hub: two guards at the plaza's edge on the side of the first road out (and in the Middling Wood two more at
+  // Brindlemarket's road gate at the zone's edge)
+  const ex = zone.exits[0], ea = ex ? Math.atan2(ex.z, ex.x) : 0, eo = [Math.cos(ea), Math.sin(ea)];
+  const gates = [{ id: 'plaza', x: eo[0] * PLAZA_R, z: eo[1] * PLAZA_R, door: [eo[0] * (PLAZA_R - 1), eo[1] * (PLAZA_R - 1)], out: eo }];
+  const brindle = zone.id === 'middling_wood';
+  if (brindle) gates.push({ id: 'brindle_road', x: BRINDLE_EXIT[0], z: BRINDLE_EXIT[1], door: [BRINDLE_EXIT[0], BRINDLE_EXIT[1] - 7], out: [0, -1], outside: true });
   return { id: 'hub:' + zone.id, kind: 'hub', zoneId: zone.id, home: zone.homeRace || null, share: 0.4, npcs: spots, free, gates,
-    inside: (x, z, m = 1.5) => Math.hypot(x, z) < PLAZA_R - m };
+    inside: (x, z, m = 1.5) => Math.hypot(x, z) < PLAZA_R - m,
+    edge: (x, z) => Math.min(Math.hypot(x, z) - PLAZA_R, brindle ? Math.hypot(x - BRINDLE_EXIT[0], z - BRINDLE_EXIT[1]) - 6 : Infinity) };
 }
 
 // ------------------------------------------------------------------ the walk graph
@@ -267,7 +281,7 @@ export function createFolk(place, { seed = 0 } = {}) {
   plan.patrols.forEach((pr, k) => { const i = pr.start % pr.pts.length, [x, z] = pr.pts[i];
     guards.push({ id: 'p' + k, kind: 'guard', model: 'staff_guard', race: npcRace(`patrol:${place.id}:${k}`, place.home, place.home ? 0.9 : 0.4),
       x, z, face: 0, post: null, patrol: { ...pr, i, dir: 1, wait: 0 }, state: 'patrol', target: null, cd: 0, swing: 0, scan: r(), say: null, greeted: false }); });
-  const sim = { place, plan, walkers, guards, t: 0, night: 0, barkT: 4, kills: 0, strikes: 0 };
+  const sim = { place, plan, walkers, guards, t: 0, night: 0, barkT: 4, scanT: 0, kills: 0, strikes: 0 };
 
   // the next node: not straight back unless it is a dead end; drift home when far; at night look for a door
   function chooseNext(w) {
@@ -329,58 +343,92 @@ export function createFolk(place, { seed = 0 } = {}) {
   }
 
   // ---- guards
-  const G = FOLK.guard;
+  // Every few tenths of a second (assign) each monster within FOLK.guard.zone of the town's edge gets up to `per` guards,
+  // the nearest free ones that can get there: past a capital's wall only the gate guards go (out through a gate and
+  // round the outside of the wall), the patrols deal with anything that got inside. They chase it no further than
+  // `leash` past the edge, kill it and walk back to their posts and rounds.
+  const G = FOLK.guard, wall = place.wall || 0;
   const anchor = g => g.post ? [g.post.x, g.post.z] : g.patrol.pts[g.patrol.i];
+  const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
+  const segOrigin = (ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, l = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, -(ax * dx + az * dz) / l)); return Math.hypot(ax + dx * t, az + dz * t); };
+  // The next point on the way to (tx, tz): through a gate when the wall is between, round the outside of the wall
+  // when it is in the way, else straight. No path finding: a capital is a ring with four gaps.
+  function via(g, tx, tz) {
+    if (!wall) return [tx, tz];
+    const rg = Math.hypot(g.x, g.z), gin = rg < wall - 1.5, tin = Math.hypot(tx, tz) < wall - 1.5;
+    if (gin !== tin) {
+      if (!g.gate) {
+        let best = null, bc = Infinity;
+        for (const q of place.gates) { const c = Math.hypot(g.x - q.door[0], g.z - q.door[1]) + Math.hypot(q.outer[0] - tx, q.outer[1] - tz); if (c < bc) { bc = c; best = q; } }
+        g.gate = best;
+      }
+      // on the gate's line (within 2.5 m of it, between the door and the outer point): carry on along it
+      const [dx, dz] = g.gate.door, [ox, oz] = g.gate.outer, [ux, uz] = g.gate.out;
+      const onLine = Math.abs(g.x * uz - g.z * ux) < 2.5 && rg > wall - 10 && rg < wall + 8;
+      if (gin) return onLine ? [ox, oz] : [dx, dz];
+      if (onLine) return [dx, dz];
+      tx = ox; tz = oz;
+    } else g.gate = null;
+    if (gin || segOrigin(g.x, g.z, tx, tz) > wall + 2.5) return [tx, tz];
+    // outside, with the wall in the way: walk round it a few metres out
+    const rr = wall + 8, a = Math.atan2(g.z, g.x), da = wrapA(Math.atan2(tz, tx) - a), st = Math.sign(da) * Math.min(Math.abs(da), 9 / rr);
+    return [Math.cos(a + st) * rr, Math.sin(a + st) * rr];
+  }
   function moveGuard(g, tx, tz, speed, dt, canStand) {
     const dx = tx - g.x, dz = tz - g.z, d = Math.hypot(dx, dz);
     if (d < 0.05) return d;
     const s = Math.min(d, speed * dt), mx = dx / d * s, mz = dz / d * s;
     g.face = Math.atan2(dx, dz);
-    if (!canStand || canStand(g.x + mx, g.z + mz)) { g.x += mx; g.z += mz; }
+    if (!canStand || canStand(g.x + mx, g.z + mz)) { g.x += mx; g.z += mz; g.stuck = 0; }
     else if (canStand(g.x + mx, g.z)) g.x += mx;
     else if (canStand(g.x, g.z + mz)) g.z += mz;
     else g.stuck = (g.stuck || 0) + dt;
     return d - s;
   }
-  function hostile(e, hero, g) {
-    if (!e.alive || e.kind !== 'monster' || e.evading || e.ai || e.grubb || e.wb || e.worldBoss || e.isPet || (hero && e.team === hero.team)) return false;
-    const [ax, az] = anchor(g);
-    return Math.hypot(e.x - ax, e.z - az) < G.engage && Math.hypot(e.x - g.x, e.z - g.z) < G.engage + 6;
+  const hostile = (e, hero) => e.alive && e.kind === 'monster' && !e.evading && !e.ai && !e.grubb && !e.isPet && !(hero && e.team === hero.team);
+  // which guards may go after a monster here: past a capital's wall only the gate guards
+  const canGo = (g, m) => !(wall && !g.post && place.edge(m.x, m.z) > -2);
+  function assign(ctx) {
+    const { hero, ents } = ctx;
+    for (const g of guards) if (g.target != null) {
+      const t = ents.find(e => e.id === g.target);
+      if (!t || !hostile(t, hero) || place.edge(t.x, t.z) > G.leash || place.edge(g.x, g.z) > G.leash) { g.target = null; if (g.state === 'fight') g.state = 'return'; }
+    }
+    for (const m of ents) {
+      if (!hostile(m, hero) || place.edge(m.x, m.z) >= G.zone) continue;
+      let n = 0; for (const g of guards) if (g.target === m.id) n++;
+      if (n >= G.per) continue;
+      const free = guards.filter(g => g.target == null && canGo(g, m)).sort((a, b) => Math.hypot(a.x - m.x, a.z - m.z) - Math.hypot(b.x - m.x, b.z - m.z));
+      for (const g of free) {
+        if (n >= G.per) break;
+        g.target = m.id; g.state = 'fight'; g.stuck = 0; n++;
+        if (r() < 0.6) g.say = { text: GUARD_FIGHT[Math.floor(r() * GUARD_FIGHT.length)], until: sim.t + 2.5 };
+      }
+    }
   }
   function stepGuard(g, dt, ctx) {
     g.swing = Math.max(0, g.swing - dt * 2.5);
     const hero = ctx.hero, ents = ctx.ents, strike = ctx.strike;
-    // look for trouble a few times a second
-    if (strike && ents && (g.scan -= dt) <= 0) {
-      g.scan = 0.3;
-      const cur = g.target && ents.find(e => e.id === g.target);
-      if (!cur || !hostile(cur, hero, g)) {
-        let best = null, bd = Infinity;
-        for (const e of ents) if (hostile(e, hero, g)) { const d = Math.hypot(e.x - g.x, e.z - g.z); if (d < bd) { bd = d; best = e; } }
-        const had = g.target;
-        g.target = best ? best.id : null;
-        if (best && !had && r() < 0.6) g.say = { text: GUARD_FIGHT[Math.floor(r() * GUARD_FIGHT.length)], until: sim.t + 2.5 };
-      }
-    }
-    const tgt = g.target != null && ents ? ents.find(e => e.id === g.target) : null;
-    if (tgt && strike) {
+    const tgt = g.target != null && ents && strike ? ents.find(e => e.id === g.target) : null;
+    if (tgt && tgt.alive) {
       g.state = 'fight';
-      const [ax, az] = anchor(g);
-      if (Math.hypot(g.x - ax, g.z - az) > G.leash) { g.target = null; g.state = 'return'; return; }
       const reach = G.reach + (tgt.radius || 0.5), d = Math.hypot(tgt.x - g.x, tgt.z - g.z);
-      if (d > reach) moveGuard(g, tgt.x, tgt.z, G.speed, dt, ctx.canStand);
+      if (d > reach) moveGuard(g, ...via(g, tgt.x, tgt.z), G.speed, dt, ctx.canStand);
       else g.face = turnTo(g.x, g.z, tgt.x, tgt.z);
       if ((g.cd -= dt) <= 0 && d <= reach + 0.4) {
         g.cd = G.every; g.swing = 1; sim.strikes++;
         const dmg = Math.max(G.min, (tgt.maxHp || 100) * G.share);
         if (strike(tgt, dmg, g) && !tgt.alive) { sim.kills++; g.target = null; }
       }
+      if ((g.stuck || 0) > 3) { g.target = null; g.state = 'return'; }       // wedged: let it go
       return;
     }
-    if (g.target != null && !tgt) g.target = null;
+    if (g.target != null) { g.target = null; if (g.state === 'fight') g.state = 'return'; }
     if (g.state === 'fight' || g.state === 'return') {
       const [ax, az] = anchor(g);
-      if (moveGuard(g, ax, az, G.speed * 0.6, dt, ctx.canStand) < 0.1 || (g.stuck || 0) > 4) { g.x = ax; g.z = az; g.stuck = 0; g.state = g.post ? 'post' : 'patrol'; }
+      const [wx, wz] = via(g, ax, az);
+      moveGuard(g, wx, wz, G.speed * 0.6, dt, ctx.canStand);
+      if (Math.hypot(g.x - ax, g.z - az) < 0.1 || (g.stuck || 0) > 4) { g.x = ax; g.z = az; g.stuck = 0; g.gate = null; g.state = g.post ? 'post' : 'patrol'; }
       return;
     }
     if (g.post) {
@@ -405,6 +453,7 @@ export function createFolk(place, { seed = 0 } = {}) {
   sim.step = (dt, ctx = {}) => {
     sim.t += dt;
     for (const w of walkers) stepWalker(w, dt);
+    if (ctx.strike && ctx.ents && (sim.scanT -= dt) <= 0) { sim.scanT = 0.3; assign(ctx); }
     for (const g of guards) stepGuard(g, dt, ctx);
     // now and then someone near the hero says something
     for (const x of walkers) if (x.say && x.say.until < sim.t) x.say = null;

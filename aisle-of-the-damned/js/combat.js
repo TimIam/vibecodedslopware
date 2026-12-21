@@ -266,11 +266,15 @@ function applyHp(w, src, tgt, v, school) {
   // hpFloor: health cannot drop below it (phased encounters; Grubb never dies).
   if (tgt.hpFloor > 0 && tgt.hp - v < tgt.hpFloor) v = Math.max(0, tgt.hp - tgt.hpFloor);
   if (tgt.hp - v <= 0 && welcomeBack(w, tgt)) v = Math.max(0, tgt.hp - 1);
+  const took = Math.min(v, Math.max(0, tgt.hp));   // what it really lost (no overkill) for the guards' share below
   tgt.hp -= v;
   // Idle monsters must notice a hit from outside their proximity radius. Let the
   // next AI tick validate the attacker and alert the camp, without stealing aggro.
   if (v > 0 && tgt.isMonster && tgt.autoTarget == null && src.team !== tgt.team && !tgt.ai) tgt.provokedBy ??= src.id;
   src.stats.dmgDone += v; tgt.stats.dmgTaken += v;
+  // who hurt a monster: town guards (js/townsfolk.js) or players and their side. game.js pays no reward when the
+  // guards did a big enough share (GUARD_STEAL).
+  if (tgt.isMonster && v > 0) { const b = tgt.dmgBy ||= { player: 0, guard: 0 }; b[src.kind === 'guard' ? 'guard' : 'player'] += took; }
   if (src.res.type === 'rage') src.res.cur = Math.min(src.res.max, src.res.cur + v * COMBAT.rageFromDealt);
   if (tgt.res.type === 'rage') tgt.res.cur = Math.min(tgt.res.max, tgt.res.cur + v * COMBAT.rageFromTaken);
   if (tgt.hp <= 0) kill(w, tgt, src);
