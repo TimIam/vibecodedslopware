@@ -1,3 +1,6 @@
+// Direction: grain, seams, fur and folds that have one run up and down V on srf_ (Blender Z on srfw_): bark, bark_birch,
+// copper (standing seams), fur, feather, scales, cloth, thatch, shingles. timber and planks run along U.
+//
 // The surfaces a model can name (docs/ART-2.md): what js/surfaces.js needs to dress a material, and what
 // tools/art/surfaces.paint.js paints. No imports, so the painter, the game and any tool can read it.
 //   size   metres one tile covers [along U, along V]. V = 0 is always a course line, so a wall whose V starts at 0
@@ -15,6 +18,7 @@ export const SURFACES = {
   timber:        { size: [2.4, 1.2], nrm: 1, drift: 0.6 },
   planks:        { size: [2.4, 1.6], course: 0.2, nrm: 1, drift: 0.7 },
   bark:          { size: [1.2, 1.8], nrm: 1, drift: 0.7, under: ['#66783c', 0.95, 0] },
+  bark_birch:    { size: [1.2, 1.8], nrm: 1, drift: 0.6 },
   leaf:          { size: [1.4, 1.4], nrm: 1, drift: 0.9 },
   moss:          { size: [1.4, 1.4], nrm: 1, drift: 0.9 },
   thatch:        { size: [1.8, 1.8], course: 0.6, nrm: 1, drift: 1 },
@@ -46,4 +50,10 @@ export const SURFACES = {
   wax:           { size: [0.8, 0.8], nrm: 1, drift: 0.4 },
   paint_worn:    { size: [1.4, 1.4], nrm: 1, metal: 0.1, drift: 0.4, under: ['#8d9196', 0.42, 0.7] },
   rubber:        { size: [0.8, 0.8], nrm: 1, drift: 0.4 },
+};
+// The ground (js/scenery-detail.js): tiles the terrain and the paving are laid with, not for models. Sizes in metres.
+export const GROUND = {
+  gnd_grass: { size: [3.6, 3.6] }, gnd_meadow: { size: [3.6, 3.6] }, gnd_moss: { size: [3.6, 3.6] }, gnd_soil: { size: [3.4, 3.4] }, gnd_earth: { size: [4.4, 4.4] }, gnd_gravel: { size: [3.2, 3.2] },
+  gnd_sand: { size: [4.2, 4.2] }, gnd_snow: { size: [5.0, 5.0] }, gnd_asphalt: { size: [4.4, 4.4] }, gnd_rock: { size: [5.2, 5.2] }, gnd_litter: { size: [5.4, 5.4] },
+  pave_cobble: { size: [4.0, 4.0] }, pave_flag: { size: [4.96, 4.96] }, pave_plank: { size: [4.0, 3.2] }, pave_band: { size: [2.4, 0.5] },
 };

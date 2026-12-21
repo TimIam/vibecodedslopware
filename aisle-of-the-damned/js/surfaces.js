@@ -13,7 +13,8 @@
 // All tiles live in two texture arrays (colour + under-mask, normal + roughness + hollows). A surface takes a layer the
 // first time a material names it and its picture is fetched after the first frame; until it is in, the layer is flat
 // and the model shows its vertex colours. Low-end devices keep 256 px layers, the rest 512.
-import * as THREE from 'three';
+// The scenery worker imports this through scenery-detail.js, and module workers have no import map: same module, by URL.
+import * as THREE from '../../the-endgame-is-3d/vendor/three/build/three.module.js';
 import { SURFACES } from './surface-list.js';
 
 const BASE = new URL('../assets/tex/', import.meta.url).href;
@@ -39,12 +40,12 @@ function arrays(n) {
   // flat: colour 0.25 linear = 137 in sRGB, no under-colour; normal straight up, roughness 0.85, no hollows
   uC.value = colour = mk(true, 0x00898989, colour); uN.value = bumps = mk(false, 0xffd98080, bumps); cap = n;
 }
-function slot(name) {
+function slot(name, first = false) {
   let s = slots.get(name);
   if (!s) {
-    if (slots.size >= cap) arrays(cap + 12);
+    if (slots.size >= cap) arrays(cap ? cap + 12 : 24);
     slots.set(name, s = { name, layer: slots.size, state: 0, done: null }); s.ready = new Promise(res => { s.done = res; });
-    queue.push(s); kick();
+    s.first = first; if (first) queue.unshift(s); else queue.push(s); kick();
   }
   return s;
 }
@@ -54,7 +55,7 @@ const queue = []; let busy = false, started = false, canvas2d = null;
 const idle = fn => (globalThis.requestIdleCallback ? requestIdleCallback(fn, { timeout: 250 }) : setTimeout(fn, 30));
 function kick() { if (started) next(); else if (typeof requestAnimationFrame === 'function') { started = true; requestAnimationFrame(() => setTimeout(next, 0)); } }
 async function next() {
-  if (busy || !queue.length || uQ.value < 1) return;
+  if (busy || !queue.length || (uQ.value < 1 && !queue[0].first)) return;
   busy = true; const s = queue.shift();
   try {
     const r = await fetch(BASE + s.name.replace(/^_/, '') + '.webp'); if (!r.ok) throw Error('HTTP ' + r.status);
@@ -80,6 +81,10 @@ export function preloadSurfaces(names) {
   for (const n of names || []) { const s = surfaceOf(n)?.name || n; if (SURFACES[s]) slot(s); }
   return Promise.all([...slots.values()].map(s => s.ready));
 }
+// The ground (scenery-detail.js) lays its tiles from the same two arrays: its uniforms, and the layer of a tile, which
+// jumps the queue. A layer reads flat (multiplier 1) until its picture is in.
+export const groundUniforms = { uSrfC: uC, uSrfN: uN };
+export const groundLayer = name => typeof document === 'undefined' ? 0 : slot(name, true).layer;
 const LEVEL = { off: 0, low: 1, high: 2 };
 export function setSurfaceQuality(q) { const v = LEVEL[q] ?? 2; if (uQ.value === v) return; const wake = uQ.value < 1; uQ.value = v; if (wake && started) next(); }
 
@@ -89,6 +94,11 @@ export function setSurfaceQuality(q) { const v = LEVEL[q] ?? 2; if (uQ.value ===
 // their gradients are taken before the pick, so the seam where the pick changes never drops to a small mip.
 const COMMON = /* glsl */`
   uniform sampler2DArray uSrfC, uSrfN; uniform vec4 uSrfA, uSrfB; uniform vec3 uSrfU; uniform float uSrfQ, uSrfD;
+  #ifdef USE_ENVMAP
+    const float uSrfF = 0.45;
+  #else
+    const float uSrfF = 0.85;
+  #endif
   vec4 srfCol = vec4(1.0, 1.0, 1.0, 0.0), srfNrm = vec4(0.0, 0.0, 0.85, 1.0); vec2 srfUv1, srfUv2, srfN1 = vec2(0.0), srfN2 = vec2(0.0);
   vec4 srfTex(sampler2DArray t, vec2 uv, vec2 dx, vec2 dy) { return textureGrad(t, vec3(uv, uSrfA.x), dx, dy); }
   vec3 srfBump(vec3 n, vec2 uv, vec2 bump, float side) {              // lean n by the tile's slope, along the surface's own u and v
@@ -132,7 +142,9 @@ export const surfaceGLSL = {
   rough: 'roughnessFactor = clamp(mix(srfNrm.z, uSrfB.z, srfCol.a), 0.06, 1.0);',
   metal: 'metalnessFactor = mix(uSrfB.y, uSrfB.w, srfCol.a);',
   normal: projected => `if (uSrfQ > 1.5) normal = normalize(normal + (srfBump(normal, srfUv1, srfN1, 1.0)${projected ? ' + srfBump(normal, srfUv2, srfN2, 1.0)' : ''}) * uSrfA.w);`,
-  hollow: 'reflectedLight.indirectDiffuse *= srfNrm.w; reflectedLight.indirectSpecular *= srfNrm.w; reflectedLight.directSpecular *= srfNrm.w;',
+  // three gives a metal no diffuse at all, so without a bright sky to mirror its shadow side goes black: hand some of the
+  // ambient light back
+  hollow: 'reflectedLight.indirectDiffuse += diffuseColor.rgb * irradiance * RECIPROCAL_PI * metalnessFactor * uSrfF; reflectedLight.indirectDiffuse *= srfNrm.w; reflectedLight.indirectSpecular *= srfNrm.w; reflectedLight.directSpecular *= srfNrm.w;',
 };
 const after = (src, chunk, add) => src.replace(`#include <${chunk}>`, `#include <${chunk}>\n${add}`);
 function uniformsOf(name) {
