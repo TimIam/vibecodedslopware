@@ -1,0 +1,7 @@
+# the lower jaw of the lost-property box: 3.0 wide, 1.9 deep
+_in = box(2.66, 1.56, 1.2, z0=0.30) | bevel(vertical, 0.08)
+shell = box(3.0, 1.9, 0.62, z0=0.16) | bevel(vertical, 0.10, segs=2) | cut(_in) | mat("wood", color=(0.9,0.6,0.2))
+rail = box(3.10, 2.0, 0.12, z0=0.69) | bevel(vertical, 0.12, segs=2) | bevel(top_rim, 0.025) | cut(_in) | mat("trim", color=(0.6,0.3,0.1))
+skid = box(3.10, 2.0, 0.12, z0=0.14) | bevel(vertical, 0.12, segs=2) | bevel(bottom_rim, 0.03) | cut(box(2.7, 1.6, 0.4, z0=0.0)) | mat("rim", color=(1,0.8,0.4))
+_cor = box(0.36, 0.36, 0.44, z0=0.25) | bevel(vertical, 0.09, segs=2) | cut(box(0.60, 0.60, 1.0, z0=0), at=(-0.36, 0.36, 0))
+corners = _cor | move(1.36, -0.81, 0) | mirror(x) | mirror(y) | mat("brass", color=(0.9,0.7,0.2))
