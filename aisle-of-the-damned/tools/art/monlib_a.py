@@ -28,6 +28,7 @@ import numpy as np
 import monlib
 from monlib import *
 from monlib import _rotm, _align, _outward, _reset, _ground, _clip_frames
+rotm = _rotm
 
 # mat key -> (material name, roughness, metallic, needs UVs)
 SURF = {k: ('srfw_' + k, r, 0.0, False) for k, r in dict(

@@ -177,7 +177,7 @@ def mon_rat(m):
     def death(t):           # pops upright, holds it, goes over on its back like a dropped loaf; one foot has the last word
         up = pulse(t, 0.0, 0.14, 0.24, 0.42); a = seg(t, 0.26, 0.56); b = bump(t, 0.56, 0.63, 0.72); tw = bump(t, 0.76, 0.8, 0.85) + bump(t, 0.86, 0.89, 0.93)
         p = {'body': P(loc=(0.02 * a, 0.02 * up, 0.07 * up - 0.02 * a + 0.03 * b), rot=(-38 * up, 176 * a, 10 * a)), 'chest': P(rot=(-10 * up - 8 * a, 0, 0)), 'head': P(rot=(-10 * up - 16 * a, 0, 14 * a)),
-             'jaw': P(rot=(24 * up + 20 * a, 0, 0)), 'lids': P(rot=(80 * a, 0, 0)), 'earL': P(rot=(-20 * a, 0, 0)), 'earR': P(rot=(-20 * a, 0, 0)), 'sack': P(loc=(0.1 * a, 0.06 * a, -0.05 * a), rot=(0, 65 * a, 0), s=(1, 1, 1 - 0.3 * a)),
+             'jaw': P(rot=(24 * up + 20 * a, 0, 0)), 'lids': P(rot=(112 * a, 0, 0)), 'earL': P(rot=(-20 * a, 0, 0)), 'earR': P(rot=(-20 * a, 0, 0)), 'sack': P(loc=(0.1 * a, 0.06 * a, -0.05 * a), rot=(0, 65 * a, 0), s=(1, 1, 1 - 0.3 * a)),
              'tail1': P(rot=(-20 * up + 6 * a, 0, 20 * a)), 'tail2': P(rot=(0, 0, 25 * a)), 'tail3': P(rot=(0, 0, 25 * a))}
         for nm, sd, fr in (('legFL', 1, 1), ('legFR', -1, 1), ('legBL', 1, 0), ('legBR', -1, 0)):
             k = min(1.0, up + a)
@@ -340,78 +340,142 @@ def mon_slime(m):
 
 
 # ------------------------------------------------------------------ mon_mimic
-# Shipping crate that bites: slatted crate, toothy lid, long tongue, eyes in the dark gap, clawed feet.
+# A delivery nobody signed for. A pine crate with its shipping label, FRAGILE tape and THIS WAY UP all in order, and
+# gums. The straw is what is left of the last thing packed in it.
 
-@model('mon_mimic', tris=4200, size=0.9)
+@beast('mon_mimic', tris=8900, size=0.9)
 def mon_mimic(m):
-    WD = C('#a8773d'); WD2 = C('#7c5028'); IN = C('#2a0f14'); TNG = C('#d84a6a')
-    m.bone('body', (0, 0, 0.16))
-    m.bone('lid', (0, 0.3, 0.58), 'body')
-    m.bone('tongue1', (0, -0.1, 0.5), 'body'); m.bone('tongue2', (0, -0.42, 0.42), 'tongue1')
-    m.bone('eyes', (0, 0.02, 0.58), 'body')        # at the rim: squashing it flat tucks the eyes under a closed lid
-    for nm, x, y in (('legFL', 0.3, -0.22), ('legFR', -0.3, -0.22), ('legBL', 0.3, 0.24), ('legBR', -0.3, 0.24)):
-        m.bone(nm, (x, y, 0.2), 'body')
-    W, D, Hh = 0.84, 0.66, 0.42
-    z0 = 0.16
-    # lower box: panels + corner posts + slats
-    m.box((0, 0, z0 + Hh / 2), (W - 0.04, D - 0.04, Hh - 0.02), WD, 'body', bevel=0.012)
-    m.box((0, 0, z0 + Hh - 0.005), (W - 0.1, D - 0.1, 0.02), IN, 'body')
+    PINE = C('#b98347'); PINE2 = C('#a26f38'); PINED = C('#6e4526'); IRON_ = C('#5a5f68'); GUM = C('#b8405a'); GUMD = C('#6e1a34'); TONG = C('#d8587a'); FOOT = C('#7a4a5c'); LABEL = C('#f7f1df'); INK = C('#221c24'); TAPE = C('#d22a22')
+    m.keep_col(GUM, GUMD, TONG)
+    W, D, Z0, Z1 = 0.94, 0.7, 0.2, 0.6; hy = D / 2
+    m.bone('body', (0, 0, 0.2)); m.bone('lid', (0, hy, Z1 + 0.02), 'body'); m.bone('eyes', (0, 0.08, 0.55), 'body'); m.bone('lids', (0, 0.0, 0.66), 'eyes')
+    m.bone('tongue1', (0, -0.12, 0.5), 'body'); m.bone('tongue2', (0.02, -0.38, 0.57), 'tongue1'); m.bone('tongue3', (0.05, -0.5, 0.36), 'tongue2')
+    rnd = random.Random(11)
+    # ---- the box: three boards a side with daylight between them, posts, iron corners
+    for r in range(3):
+        z = Z0 + 0.066 + r * 0.134; c = (PINE, PINE2, light(PINE, 0.08))[r]
+        for s in (1, -1):
+            m.plank((0, s * hy, z), (W - 0.02, 0.036, 0.124), c, 'body', rot=(rnd.random() * 2 - 1, rnd.random() * 2.4 - 1.2, 0), bevel=0.01, cuts=2, rough=0.005)
+            m.plank((s * (W / 2 - 0.01), 0, z), (0.036, D - 0.03, 0.124), mix(c, PINED, 0.15), 'body', rot=(rnd.random() * 2.4 - 1.2, 0, 0), bevel=0.01, cuts=2, rough=0.005)
+    m.plank((0, 0, Z0 + 0.02), (W - 0.06, D - 0.06, 0.03), PINED, 'body', bevel=0.005, cuts=0)
     for sx in (1, -1):
         for sy in (1, -1):
-            m.box((sx * (W / 2 - 0.03), sy * (D / 2 - 0.03), z0 + Hh / 2), (0.09, 0.09, Hh + 0.02), WD2, 'body', bevel=0.012)
-    for k in range(3):
-        zz = z0 + 0.07 + k * 0.14
-        m.box((0, -D / 2 - 0.005, zz), (W - 0.1, 0.03, 0.1), light(WD, 0.08 + 0.05 * (k % 2)), 'body', bevel=0.008)
-        m.box((0, D / 2 + 0.005, zz), (W - 0.1, 0.03, 0.1), WD, 'body', bevel=0.008)
+            m.plank((sx * (W / 2 - 0.045), sy * (hy + 0.022), (Z0 + Z1) / 2), (0.085, 0.03, Z1 - Z0 + 0.03), light(PINE, 0.12), 'body', bevel=0.009, cuts=1, rough=0.004)
+            x, y = sx * (W / 2 + 0.004), sy * (hy + 0.034)
+            for (bz, h) in ((Z0 + 0.045, 0.1),):
+                m.box((x - sx * 0.05, y + sy * 0.006, bz), (0.13, 0.014, h), IRON_, 'body', bevel=0.004, mat='iron', taper=(0.86, 1)); m.box((x + sx * 0.012, y - sy * 0.065, bz), (0.014, 0.16, h), IRON_, 'body', bevel=0.004, mat='iron', taper=(1, 0.86))
+                m.ball((x - sx * 0.07, y + sy * 0.014, bz), 0.013, light(IRON_, 0.3), 'body', mat='iron', sub=1)
+        # rope handles, worn like ears
+        m.ctube([(sx * (W / 2 + 0.005), -0.13, 0.47), (sx * (W / 2 + 0.075), -0.1, 0.4), (sx * (W / 2 + 0.1), 0.0, 0.35), (sx * (W / 2 + 0.075), 0.1, 0.4), (sx * (W / 2 + 0.005), 0.13, 0.47)], 0.022, C('#c9a25e'), 'body', n=6, sub=3, mat='paper', ridge=lambda u: 1 + 0.13 * math.sin(u * 75), tint=0.0)
+        for sy in (1, -1):
+            m.ball((sx * (W / 2 + 0.02), sy * 0.13, 0.475), 0.034, C('#b48a48'), 'body', mat='paper', sub=1, )
+    # ---- lid: five boards on two battens, the middle one split
+    lz = Z1 + 0.035
+    for k in range(5):
+        y = -hy + 0.052 + k * (D + 0.06 - 0.1) / 4 - 0.012; c = (PINE, light(PINE, 0.1), PINE2, PINE, light(PINE2, 0.06))[k]
+        if k == 1:
+            m.plank((-0.17, y, lz), (0.66, 0.132, 0.04), c, 'lid', rot=(0, 0.8, 0.6), bevel=0.011, cuts=2, rough=0.006); m.plank((0.335, y, lz - 0.003), (0.32, 0.132, 0.04), c, 'lid', rot=(0, -2.5, -1.4), bevel=0.011, cuts=1, rough=0.008)
+        else:
+            m.plank((0, y, lz), (W + 0.05 + 0.02 * rnd.random(), 0.135, 0.04), c, 'lid', rot=(0, rnd.random() - 0.5, rnd.random() - 0.5), bevel=0.011, cuts=3, rough=0.006)
+    for sx in (1, -1):
+        m.plank((sx * 0.36, 0.0, lz + 0.034), (0.1, D + 0.05, 0.034), light(PINE, 0.18), 'lid', bevel=0.01, cuts=2, rough=0.005)
+        for sy in (-0.24, -0.08, 0.08, 0.24):
+            m.ball((sx * 0.36 + 0.02 * math.sin(sy * 40), sy, lz + 0.052), 0.013, IRON_, 'lid', mat='iron', sub=1)
+        m.box((sx * 0.3, hy + 0.03, Z1 + 0.02), (0.09, 0.03, 0.11), IRON_, 'lid', bevel=0.006, mat='iron'); m.cyl((sx * 0.3 - 0.055, hy + 0.045, Z1 + 0.0), (sx * 0.3 + 0.055, hy + 0.045, Z1 + 0.0), 0.017, IRON_, 'body', n=8, mat='iron')
+    with m.keep():
+        def quad(o, ex, ey, off, w, h, col, bone, u0=0.0, v0=0.0, tilt=0.0, mat='paper'):
+            o, ex, ey = V(o), V(ex), V(ey); n = ex.cross(ey); ca, sa = math.cos(math.radians(tilt)), math.sin(math.radians(tilt)); a, b = ex * ca + ey * sa, ey * ca - ex * sa
+            q = o + n * off + a * u0 + b * v0
+            m.mesh([q + a * (sx * w / 2) + b * (sy * h / 2) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))], [(0, 1, 2, 3)], [col, col, light(col, 0.05), dark(col, 0.93)], bone, mat, 30)
+        # ---- red tape down the middle of the lid and over the lip, with a pale stripe of print
+        X, Y, Zz = (1, 0, 0), (0, 1, 0), (0, 0, 1); top = (0, 0, lz + 0.021)
+        for (x, w, c, off) in ((-0.225, 0.1, TAPE, 0.004), (-0.225, 0.082, light(TAPE, 0.1), 0.006)):
+            quad(top, X, Y, off, w, D + 0.055, c, 'lid', x, -0.004, 1.5)
+        for k in range(5):
+            quad(top, X, Y, 0.009, 0.036, 0.075, C('#fff0c8'), 'lid', -0.225 + 0.003 * (k - 2), -0.28 + 0.138 * k, 1.5 + 45 * 0)
+        quad((-0.235, -hy - 0.036, lz - 0.055), X, Zz, 0.002, 0.1, 0.15, TAPE, 'lid', 0, 0, -3)
+        # ---- the shipping label: address, barcode, a red corner
+        quad(top, X, Y, 0.005, 0.36, 0.44, dark(LABEL, 0.5), 'lid', 0.06, -0.02, -5); quad(top, X, Y, 0.008, 0.345, 0.425, LABEL, 'lid', 0.06, -0.02, -5)
+        x = -0.145
+        for w, g in ((0.03, 0.012), (0.01, 0.012), (0.018, 0.018), (0.04, 0.012), (0.01, 0.01), (0.024, 0.016), (0.012, 0.012), (0.03, 0.0)):
+            quad(top, X, Y, 0.011, w, 0.15, INK, 'lid', 0.06 + x + w / 2, -0.13, -5); x += w + g
+        for (u, v_, w, h, c) in ((0.0, 0.03, 0.27, 0.02, INK), (-0.045, 0.075, 0.18, 0.02, C('#6a6470')), (-0.03, 0.115, 0.21, 0.02, C('#6a6470')), (0.09, 0.155, 0.09, 0.07, TAPE), (-0.08, 0.16, 0.11, 0.04, INK)):
+            quad(top, X, Y, 0.011, w, h, c, 'lid', 0.06 + u, v_, -5)
+        # ---- THIS WAY UP on the front, a wine glass on the side
+        fr = (0, -hy - 0.0195, 0.4)
         for sx in (1, -1):
-            m.box((sx * (W / 2 + 0.005), 0, zz), (0.03, D - 0.1, 0.1), WD, 'body', bevel=0.008)
-    m.box((0.18, -D / 2 - 0.022, z0 + 0.2), (0.2, 0.012, 0.13), C('#e8dcc0'), 'body', rot=(0, -8, 0))          # shipping label
-    m.box((0.18, -D / 2 - 0.03, z0 + 0.22), (0.14, 0.008, 0.03), C('#c8281e'), 'body', rot=(0, -8, 0))
-    # lid, propped open 33 degrees about its hinge (the eyes sit well forward, so the game camera, 44 degrees up, sees
-    # them under the lid's front edge at every point of the idle; at 28 degrees with the eyes mid-box the lid hid them)
-    hinge = V((0, D / 2, z0 + Hh)); ang = 33
+            o = V((0.2 + sx * 0.06, -hy - 0.021, 0.36)); m.mesh([o + V(p) for p in ((-0.014, 0, -0.08), (0.014, 0, -0.08), (0.014, 0, 0.02), (0.044, 0, 0.02), (0, -0.0, 0.085), (-0.044, 0, 0.02), (-0.014, 0, 0.02))], [(0, 1, 2, 6), (3, 4, 5), (6, 2, 3, 5)], INK, 'body', 'paper', 30)
+        quad((0.2, -hy - 0.021, 0.262), X, Zz, 0, 0.19, 0.02, INK, 'body')
+        for sx in (1, -1):
+            o = V((sx * (W / 2 + 0.0105), -0.0, 0.33)); e = V((0, sx, 0)); g = [(-0.05, 0.1), (0.05, 0.1), (0.045, 0.04), (0.012, 0.0), (0.01, -0.06), (0.04, -0.075), (-0.04, -0.075), (-0.01, -0.06), (-0.012, 0.0), (-0.045, 0.04)]
+            f = [(0, 9, 8, 3, 2, 1), (8, 7, 4, 3), (7, 6, 5, 4)]; m.mesh([o + e * a + V((0, 0, b)) for a, b in g], f, TAPE, 'body', 'paper', 30)
+    # ---- the mouth: gums round both rims, a wet dark floor
+    for (z, bn, sg, dy) in ((Z1 - 0.022, 'body', 1, 0.0), (Z1 + 0.012, 'lid', -1, 0.0)):
+        P_ = [(-0.4, 0.2), (-0.415, 0.0), (-0.41, -0.2), (-0.33, -0.285), (-0.15, -0.3), (0.0, -0.302), (0.15, -0.3), (0.33, -0.285), (0.41, -0.2), (0.415, 0.0), (0.4, 0.2)]
+        m.ctube([(x, y, z) for x, y in P_], [0.036, 0.042, 0.046, 0.05, 0.043, 0.046, 0.043, 0.05, 0.046, 0.042, 0.036], [GUM, GUM, light(GUM, 0.1), GUM, light(GUM, 0.15), GUM, light(GUM, 0.15), GUM, light(GUM, 0.1), GUM, GUM], bn, n=7, sub=2, mat='gloss', ridge=lambda u: 1 + 0.07 * math.sin(u * 120), tint=0.0)
+        n = 9 if sg > 0 else 10
+        for k in range(n):
+            x = lerp(-0.345, 0.345, k / (n - 1)); L = (0.105 if k % 2 else 0.07) * (1.25 if k in (1, n - 2) else 1); L *= 0.9 + 0.25 * rnd.random()
+            m.claw((x, -0.322 - 0.012 * (1 - (x / 0.4) ** 2), z + sg * 0.012), (0.12 * (rnd.random() - 0.5), -0.1, sg), L, 0.028 + 0.004 * rnd.random(), bn, curve=0.12, n=6, up=(0, 1, 0))
+        for sx in (1, -1):
+            for k in range(3):
+                m.claw((sx * 0.42, -0.18 + 0.13 * k, z + sg * 0.012), (sx * 0.1, 0, sg), 0.062 + 0.012 * (k % 2), 0.024, bn, curve=0.1, n=5, up=(-sx, 0, 0))
+    m.box((0, 0.0, Z1 + 0.013), (W - 0.06, D - 0.02, 0.012), dark(GUMD, 0.75), 'lid', bevel=0.003, mat='gloss')
+    m.ell((0, 0, 0.42), (0.43, 0.31, 0.12), GUMD, 'body', fuse=None, mat='gloss', sub=3); m.ell((0, 0.02, Z1 + 0.012), (0.42, 0.3, 0.018), dark(GUMD, 0.7), 'lid', fuse=None, mat='gloss', sub=2)
+    # ---- eyes: on short stalks inside the box, looking out over the teeth
+    for sx, r, dz in ((1, 0.108, 0.0), (-1, 0.086, -0.012)):
+        c = V((sx * 0.165, 0.0, 0.655 + dz)); m.ctube([(sx * 0.14, 0.1, 0.42), (sx * 0.16, 0.06, 0.55), c + V((0, 0.02, -0.04))], [0.06, 0.05, r * 0.8], [GUMD, GUM, GUM], 'eyes', n=8, sub=2, mat='gloss', tint=0.0)
+        m.orb(c, r, (sx * 0.12, -1, 0.3), 'eyes', iris='#ffc21e', white=C('#fbeecb'), pupil=0.5, iris_r=0.8, slit=0.62, glow=True, lid=GUM, lid_open=34 if sx > 0 else 48, lid_tilt=20, lidbone='lids', n=11, lid_mat='gloss')
+    # ---- tongue
+    TG = [(0, 0.02, 0.5), (0.0, -0.16, 0.545), (0.01, -0.34, 0.6), (0.03, -0.47, 0.53), (0.05, -0.52, 0.38), (0.07, -0.55, 0.24)]
+    m.ctube(TG, [0.08, 0.095, 0.1, 0.1, 0.088, 0.03], [GUMD, TONG, light(TONG, 0.1), light(TONG, 0.18), light(TONG, 0.12), TONG], bones=['tongue1', 'tongue1', 'tongue2', 'tongue2', 'tongue3', 'tongue3'], n=10, sub=3, squash=(1.0, 0.34), mat='gloss', tint=0.0)
+    m.ctube([V(p) + V((0, -0.0 if i < 3 else -0.034, 0.036 if i < 3 else 0.005)) for i, p in enumerate(TG[1:5], 1)], [0.012, 0.016, 0.014, 0.004], dark(TONG, 0.62), bones=['tongue1', 'tongue2', 'tongue2', 'tongue3'], n=4, sub=3, mat='gloss', tint=0.0)
+    with m.keep():          # packing straw and one bubble-wrapped regret
+        for k in range(15):
+            a = rnd.random() * math.tau; x, y = math.cos(a) * 0.35 * (0.6 + 0.4 * rnd.random()), math.sin(a) * 0.22 - 0.02; d = V((x * 1.4, y * 1.5 - 0.35, 0.5 * rnd.random() + 0.1))
+            m.shard((x, y, 0.53), d, (0, 0, 1), 0.2 + 0.12 * rnd.random(), 0.011, 0.006, 'quill', [C('#e8c25a'), C('#d8a83c'), C('#f2d684')][k % 3], 'body', mat='paper', curl=0.5, bend=0.5 * (rnd.random() - 0.5), closed=True)
+    # ---- feet: four paws that came with the box
+    for sx in (1, -1):
+        for nm, y, ay in (('leg' + ('FL' if sx > 0 else 'FR'), -0.23, -0.27), ('leg' + ('BL' if sx > 0 else 'BR'), 0.22, 0.2)):
+            x = sx * 0.33
+            m.leg(nm, (x, y, 0.23), (x + sx * 0.05, y + (0.06 if y > 0 else 0.03), 0.145), (x + sx * 0.02, ay, 0.07))
+            m.ctube([(x, y, 0.24), (x + sx * 0.05, y + 0.03, 0.15), (x + sx * 0.02, ay, 0.07)], [0.08, 0.075, 0.06], [FOOT, FOOT, light(FOOT, 0.1)], bones=[nm, nm + '2', nm + '3'], n=8, sub=2, mat='hide')
+            m.ell((x + sx * 0.02, ay - 0.035, 0.05), (0.09, 0.105, 0.05), FOOT, nm + '3', fuse=None, mat='hide', sub=2)
+            for k in (-1, 0, 1):
+                m.ell((x + sx * 0.02 + k * 0.052, ay - 0.105 + 0.014 * abs(k), 0.038), (0.032, 0.05, 0.036), light(FOOT, 0.12), nm + '3', fuse=None, mat='hide', sub=1); m.claw((x + sx * 0.02 + k * 0.054, ay - 0.14 + 0.014 * abs(k), 0.036), (k * 0.15, -1, 0.05), 0.066, 0.02, nm + '3', n=5, curve=0.5)
+    # ---------------------------------------------------------------- motion
+    m.spring('tongue2', (0.05, -0.5, 0.36), f=3.0, damp=0.25, limit=40); m.spring('tongue3', (0.07, -0.55, 0.2), f=2.6, damp=0.2, limit=50)
+    shut = lambda k: {'lid': P(rot=(-3 - 33 * (1 - k), 0, 0)), 'eyes': P(loc=(0, 0.02 * k, -0.11 * k), s=(1, 1, 1 - 0.42 * k)), 'tongue1': P(loc=(0, 0.2 * k, -0.05 * k), rot=(-8 * k, 0, 0), s=(1, 1 - 0.25 * k, 1 - 0.5 * k))}
 
-    def L(p):   # lid-local (y from hinge toward front, z up) -> world
-        y, z = -p[1], p[2]
-        a = math.radians(ang)
-        return (p[0], hinge.y + y * math.cos(a) + z * math.sin(a), hinge.z - y * math.sin(a) + z * math.cos(a))
-    m.box(L((0, D / 2, 0.06)), (W, D, 0.1), WD, 'lid', rot=(-ang, 0, 0), bevel=0.014)
-    m.box(L((0, D / 2, 0.0)), (W - 0.1, D - 0.1, 0.02), IN, 'lid', rot=(-ang, 0, 0))
-    for k in range(4):
-        m.box(L((-0.3 + 0.2 * k, D / 2, 0.12)), (0.16, D + 0.02, 0.03), light(WD, 0.06 + 0.05 * (k % 2)), 'lid', rot=(-ang, 0, 0), bevel=0.008)
-    for sx in (1, -1):
-        m.box(L((sx * (W / 2 - 0.02), D / 2, 0.06)), (0.07, D + 0.03, 0.13), WD2, 'lid', rot=(-ang, 0, 0), bevel=0.01)
-    m.box(L((0, D - 0.01, 0.06)), (W + 0.02, 0.06, 0.13), WD2, 'lid', rot=(-ang, 0, 0), bevel=0.01)
-    # teeth: lid row points down, box row points up
-    la = L((-W / 2 + 0.07, D - 0.03, 0.0)); lb = L((W / 2 - 0.07, D - 0.03, 0.0))
-    m.teeth(la, lb, 7, 0.13, 0.042, (0, 0.25, -1), bone='lid', jitter=0.35)
-    m.teeth((-W / 2 + 0.07, -D / 2 + 0.03, z0 + Hh), (W / 2 - 0.07, -D / 2 + 0.03, z0 + Hh), 6, 0.1, 0.04, (0, -0.15, 1), bone='body', jitter=0.35)
-    for sx in (1, -1):
-        m.teeth((sx * (W / 2 - 0.04), -D / 2 + 0.1, z0 + Hh), (sx * (W / 2 - 0.04), 0.1, z0 + Hh), 3, 0.07, 0.035, (0, 0, 1), bone='body', jitter=0.3)
-        m.eye((sx * 0.21, -0.11, z0 + Hh + 0.1), 0.078, (sx * 0.1, -1, 0.25), 'eyes', glow='#ffb020')
-    m.ell((0, 0.05, z0 + Hh + 0.02), (0.36, 0.26, 0.1), IN, 'eyes', fuse=None)
-    # tongue
-    m.tube([(0, 0.05, z0 + Hh + 0.02), (0, -0.2, z0 + Hh + 0.07), (0.03, -0.42, z0 + Hh - 0.02), (0.08, -0.6, z0 + 0.22), (0.1, -0.7, z0 + 0.2)],
-           [0.09, 0.1, 0.095, 0.08, 0.05], TNG, bones=['tongue1', 'tongue1', 'tongue2', 'tongue2'], fuse='t', mat='gloss')
-    # feet
-    for nm, x, y in (('legFL', 0.3, -0.22), ('legFR', -0.3, -0.22), ('legBL', 0.3, 0.24), ('legBR', -0.3, 0.24)):
-        m.cap((x, y, 0.2), (x * 1.15, y - 0.04, 0.06), 0.075, 0.07, WD2, nm, fuse='f')
-        m.ell((x * 1.15, y - 0.1, 0.045), (0.085, 0.12, 0.045), WD2, nm, fuse='f')
-        for k in (-1, 0, 1):
-            m.cone((x * 1.15 + k * 0.05, y - 0.18, 0.04), (x * 1.15 + k * 0.065, y - 0.27, 0.01), 0.022, 0, TOOTH, nm, n=4)
-    animate(m, 'quad', jaw=None, legs=[('legFL', 0), ('legFR', 0.5), ('legBL', 0.5), ('legBR', 0)], attack='lunge', death='fall',
-            stride=30, dur_move=0.5, fall_drop=0.0, bob=0.06)
-    chomp = lambda t: {'lid': P(rot=(-20 * (0.5 + 0.5 * sn(t * 2)), 0, 0))}
-    m.layer('idle', lambda t: {'lid': P(rot=(-6 * (0.5 + 0.5 * sn(t)), 0, 0)), 'tongue1': P(rot=(0, 0, 10 * sn(t))), 'tongue2': P(rot=(6 * sn(t, 0.2), 0, 14 * sn(t, 0.3)))})
-    m.layer('move', lambda t: merge(chomp(t), {'tongue1': P(rot=(8 * sn(t * 2), 0, 12 * sn(t))), 'tongue2': P(rot=(0, 0, 20 * sn(t, 0.3)))}))
-    duck = lambda k: {'eyes': P(loc=(0, 0, -0.03 * k), s=(1, 1, 1 - 0.93 * k))}     # k = 1: flat under the shut lid
-    m.layer('attack', lambda t: {'lid': P(rot=(-45 * bump(t, 0.0, 0.3, 0.5) + 31 * bump(t, 0.4, 0.5, 0.9), 0, 0)),
-                                 **duck(bump(t, 0.36, 0.46, 0.92)),
-                                 'tongue1': P(rot=(-25 * bump(t, 0.1, 0.4, 0.9), 0, 0), s=(1, 1 + 0.5 * bump(t, 0.25, 0.45, 0.8), 1))})
-    m.layer('hit', lambda t: {'lid': P(rot=(-30 * bump(t, 0, 0.3, 1), 0, 0))})
-    m.clip('death', 1.1, lambda t: {'body': P(loc=(0, 0, -0.1 * seg(t, 0.2, 0.5)), rot=(0, 0, 8 * seg(t, 0.1, 0.5)), s=(1, 1, 1 - 0.1 * bump(t, 0.4, 0.5, 0.7))),
-                                    'lid': P(rot=(-60 * bump(t, 0, 0.2, 0.5) + 32 * seg(t, 0.35, 0.55), 0, 0)),
-                                    **duck(seg(t, 0.3, 0.46)),               # the eyes go out and sink before the lid lands on them
-                                    'tongue1': P(rot=(18 * seg(t, 0.3, 0.7), 0, 25 * seg(t, 0.2, 0.7)), loc=(0, 0, -0.05 * seg(t, 0.3, 0.5)), s=(1, 1, 1 - 0.5 * seg(t, 0.3, 0.5))),
-                                    'tongue2': P(rot=(10 * seg(t, 0.3, 0.8), 0, 30 * seg(t, 0.3, 0.8))),
-                                    **{b: P(rot=(0, sd * 60 * seg(t, 0.2, 0.5), 0), loc=(0, 0, 0.06 * seg(t, 0.2, 0.5))) for b, sd in (('legFL', -1), ('legFR', 1), ('legBL', -1), ('legBR', 1))}}, False)
+    def idle(t):            # pretends to be furniture for a moment, then cannot help itself
+        k = pulse(t, 0.55, 0.62, 0.8, 0.86); lick = pulse(t, 0.12, 0.2, 0.42, 0.5); br = sn(t * 2); pk = bump(t, 0.68, 0.72, 0.78)
+        q = shut(0.62 * k - 0.12 * pk)
+        return merge(q, {'body': P(loc=(0, 0, 0.006 * br - 0.02 * k), rot=(0, 0, 2 * sn(t))), 'lid': P(rot=(-3 * br * (1 - k), 0, 0)), 'eyes': P(rot=(0, 0, 14 * sn(t * 2, 0.1) * (1 - k))), 'tongue2': P(rot=(4 * sn(t * 2), 0, 30 * lick * sn((t - 0.12) * 2.6))), 'tongue3': P(rot=(-26 * lick, 0, 26 * lick * sn((t - 0.16) * 2.6)))}, lids(t, 0.08, 0.5, 0.92, deg=88))
+    m.clip('idle', 2.4, idle, True)
+
+    def move(t):            # gallops like a coffee table
+        F, H = [('legFL', 0.0), ('legFR', 0.18)], [('legBL', 0.5), ('legBR', 0.66)]
+        g = merge(gait(t, F, 0.4, 0.34, 0.09, arm=(0.08, 0.05)), gait(t, H, 0.4, 0.34, 0.09, arm=(0.08, 0.05))); k = sn(t, 0.1); a = 0.5 + 0.5 * sn(t, 0.42)
+        return merge(g, shut(0.45 - 0.4 * a), {'body': P(loc=(0, 0, 0.035 + 0.045 * sn(t, 0.42)), rot=(-10 * k, 3 * sn(t), 0)), 'tongue2': P(rot=(-16 * a, 0, 8 * sn(t))), 'tongue3': P(rot=(-20 * a, 0, 0))})
+    m.clip('move', 0.5, move, True)
+
+    def attack(t):          # throws its head back, all of it, and slams
+        w = pulse(t, 0.0, 0.18, 0.24, 0.31); k = snap(t, 0.25, 0.34) * (1 - seg(t, 0.52, 1.0)); b2 = bump(t, 0.42, 0.48, 0.56)
+        return merge({'body': P(loc=(0, 0.1 * w - 0.26 * k, 0.05 * w), rot=(-20 * w + 15 * k, 0, 0)), 'lid': P(rot=(-36 - 42 * w + 32 * k - 12 * b2, 0, 0)), 'eyes': P(loc=(0, 0, 0.03 * w - 0.1 * k), s=(1 + 0.06 * w, 1, 1 + 0.12 * w - 0.4 * k)), 'tongue1': P(loc=(0, 0.02 * w + 0.12 * k, 0), rot=(-20 * w - 4 * k, 0, 0), s=(1, 1 + 0.2 * w - 0.2 * k, 1 - 0.4 * k)), 'tongue2': P(rot=(-24 * w, 0, 12 * w)), 'tongue3': P(rot=(-30 * w, 0, 0)), 'lids': P(rot=(-10 * w, 0, 0))},
+                     {'#legFL': P(loc=(0, 0.03 * w - 0.16 * k, 0.12 * w + 0.03 * bump(t, 0.2, 0.27, 0.34))), '#legFR': P(loc=(0, 0.03 * w - 0.13 * k, 0.09 * w + 0.03 * bump(t, 0.2, 0.27, 0.34)))})
+    m.clip('attack', 0.62, attack, False)
+
+    def hit(t):
+        k = snap(t, 0.0, 0.16) * (1 - seg(t, 0.3, 1.0)); r = math.sin(t * 30) * (1 - t) * 0.4
+        return merge(shut(0.85 * k), {'body': P(loc=(0.02 * k, 0.07 * k, -0.03 * k), rot=(-9 * k, 5 * k + 3 * r, 6 * k)), 'lid': P(rot=(-9 * r, 0, 0)), 'lids': P(rot=(86 * k, 0, 0))})
+    m.clip('hit', 0.36, hit, False)
+
+    def death(t):           # slams shut, coughs once, and goes back to being a crate with its tongue out
+        c = seg(t, 0.0, 0.14); co = bump(t, 0.3, 0.38, 0.5); dr = seg(t, 0.44, 0.58); b = bump(t, 0.57, 0.64, 0.74); fi = bump(t, 0.78, 0.84, 0.92)
+        k = c * (1 - 0.75 * co)
+        p = merge(shut(k), {'body': P(loc=(0, 0.02 * co, 0.02 * bump(t, 0.05, 0.14, 0.24) - 0.185 * dr + 0.03 * b), rot=(-6 * co + 2 * dr, 5 * bump(t, 0.1, 0.18, 0.28) + 3 * dr, 7 * dr)), 'lids': P(rot=(96 * dr, 0, 0))})
+        p['lid'] = P(rot=(-3 - 33 * (1 - k) * (1 - dr) - 15 * dr - 10 * b - 3 * fi, 0, 0)); p['tongue1'] = P(loc=(0, 0.2 * k * (1 - dr) + 0.03 * dr, -0.05 * k + 0.05 * dr), rot=(-4 * dr, 0, 0), s=(1, 1, 1 - 0.5 * k * (1 - dr) - 0.3 * dr)); p['tongue2'] = P(rot=(4 * dr, 0, 12 * dr)); p['tongue3'] = P(rot=(-60 * dr - 10 * fi, 0, 20 * dr))
+        for nm, sx, fr in (('legFL', 1, 1), ('legFR', -1, 1), ('legBL', 1, 0), ('legBR', -1, 0)):
+            q = seg(t, 0.4, 0.58); p['#' + nm] = P(loc=(sx * 0.17 * q, (-0.06 if fr else 0.07) * q, 0.0), rot=(0, 0, -sx * -28 * q))
+        return p
+    m.clip('death', 1.1, death, False)
