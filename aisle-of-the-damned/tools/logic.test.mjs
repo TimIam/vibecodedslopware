@@ -1260,14 +1260,14 @@ test('net.js offline backend: the property RPCs follow the contract (list, rent,
   await assert.rejects(net.leaveProperty(me), /no store to leave/);
 });
 
-test('game: a homeless start rents a stall, stocks it, buys a building and moves the store in; Auntie Brindle\'s stall', async () => {
+test('game: a new start\'s store is in its studio flat; it rents a stall, stocks it, buys a building and moves the store in; Auntie Brindle\'s stall', async () => {
   const Net = await import('../js/online.js');
   Net.resetLocalProperty();
   const G = createGame({ seed: 77 });
   await G.start({ name: 'Homeless', race: 'hearthfolk', cls: 'bouncer', ruleset: 'pve' });
-  assert.equal(G.store, null, 'no house at the start');
-  assert.ok(G.shop.packed);
-  G.enter('shop'); assert.notEqual(G.mode, 'shop', 'no store to enter');
+  assert.equal(G.store?.tier, 'studio', 'the store starts in the studio flat (js/home.js)');
+  assert.equal(G.home?.id, G.store.id);
+  assert.ok(!G.shop.packed && G.shop.w === 8 && G.shop.d === 8 && G.shop.maxFixtures === 8 && G.shop.fixtures.length === 2, 'an 8 x 8 floor, room for 8, the shelf and the till');
   G.enter('town', { from: 'field' });
   await G.loadProps('brindlemarket');
   assert.ok(G.world.canStand(G.hero.x, G.hero.z), 'arrived on open ground');
@@ -1276,6 +1276,8 @@ test('game: a homeless start rents a stall, stocks it, buys a building and moves
   let r = await G.property.rent(pick.id);
   assert.ok(r.ok, r.reason);
   assert.equal(G.store.id, pick.id); assert.deepEqual([G.shop.w, G.shop.d], pick.grid);
+  assert.equal(G.shop.maxFixtures, null, 'a stall has no studio cap');
+  assert.equal((await Net.myProperties()).home?.mode, 'empty', 'the studio stands empty, still theirs');
   assert.equal(G.char.gold, 200 - pick.rent);
   assert.equal(G.shop.fixtures.length, 2, 'the starter shelf and till fit the stall');
   G.enter('shop'); assert.equal(G.mode, 'shop');
@@ -1302,7 +1304,7 @@ test('game: a homeless start rents a stall, stocks it, buys a building and moves
   H.enter('town', { from: 'field' });
   const gold = H.char.gold;
   H.talkTo('npc_auntie_brindle');
-  for (let k = 0; k < 20 && !H.store; k++) await new Promise(res => setTimeout(res, 5));
+  for (let k = 0; k < 20 && H.store?.tier !== 'stall'; k++) await new Promise(res => setTimeout(res, 5));     // the store leaves the studio for the stall
   assert.ok(H.store && H.store.tier === 'stall', 'Auntie Brindle\'s stall');
   assert.equal(H.char.gold, gold, 'the first week is paid');
   assert.ok(H.store.next_day_at > Date.now() + 6.9 * 86400e3);
@@ -1796,4 +1798,125 @@ test('cart: the golem holds items, loot overflows into it, dismissing keeps them
   assert.deepEqual(fell.map(g => g.item.id).sort(), ['mimic_teeth', 'rat_tails'], 'everything fell on the ground');
   assert.ok(fell.every(g => Math.hypot(g.x - pet.x, g.z - pet.z) < 2), 'at the golem\'s body');
   assert.ok(G.log.some(l => /spilled on the ground/.test(l.msg)), 'and it says so');
+});
+
+// ---- the studio flat (js/home.js): every character's home, its 8-fixture shop and the bank chest upstairs ----
+test('home: studio ids, the studio plot, the loft and the bank chest\'s moves (js/home.js)', async () => {
+  const H = await import('../js/home.js');
+  const City = await import('../js/city.js');
+  const id = H.studioId('hearthfolk', '5061e92f-bc26-423d-97a6-228b0d5ad203');
+  assert.equal(id, 'home0_5061e92fbc26423d97a6228b0d5ad203', 'the server\'s aotd.home_id');
+  assert.ok(id.length <= 40 && H.isStudio(id) && !H.isStudio('brindle_017'), 'fits aotd.city_plots prop_id (40 chars)');
+  assert.deepEqual(['hearthfolk', 'mosskin', 'brassborn', 'tuskling', 'glimmerfae'].map(r => H.studioCity(H.studioId(r, 'ab12'))), ['crumbton', 'mulch_halls', 'gearhold', 'snoutfall', 'wickhaven'], 'each race lives in its own capital');
+  const p = City.plotById(id);
+  assert.deepEqual([p.tier, p.city, p.zone, p.grid, p.door], ['studio', 'crumbton', 'furrowfield', [8, 8], H.FLATS_DOOR]);
+  const cheapest = City.CITY_IDS.flatMap(c => City.buildCity(c).plots).reduce((a, b) => (a.price < b.price ? a : b));
+  assert.ok(p.grid[0] * p.grid[1] < cheapest.grid[0] * cheapest.grid[1] && p.grid[0] <= cheapest.grid[0] && p.grid[1] <= cheapest.grid[1], `smaller than the cheapest stall (${cheapest.grid})`);
+  assert.ok(!City.TIER_ORDER.includes('studio') && City.buildCity('crumbton').plots.every(q => q.tier !== 'studio'), 'never built along a street');
+  // the door stands on the plaza, clear of the store sign and inside the safe ring
+  assert.ok(Math.hypot(...H.FLATS_DOOR) < Z.PLAZA_R && Math.hypot(H.FLATS_DOOR[0], H.FLATS_DOOR[1] + Z.PLAZA_R * 0.8) < 9, 'within the store sign\'s room gate (9 m)');
+  // the bank chest: 28 slots of its own, swaps like the bag, overflow only gives
+  const bag = Bag.newBag(), bank = H.newBank();
+  assert.equal(bank.slots.length, 28);
+  bag.slots[0] = D.makeGood('bone_meal', 3); bag.slots[1] = D.makeGood('slime_jelly', 2);
+  assert.ok(H.bankMove(bag, bank, 'bag', 0, 'bank', 27).ok && bank.slots[27].id === 'bone_meal' && !bag.slots[0], 'into the 28th slot');
+  assert.equal(H.bankMove(bag, bank, 'bag', 1, 'bank', 28).reason, 'no such slot', 'no 29th');
+  assert.ok(H.bankMove(bag, bank, 'bag', 1, 'bank', 27).swapped && bank.slots[27].id === 'slime_jelly' && bag.slots[1].id === 'bone_meal', 'a swap');
+  const big = H.cloneBank({ slots: Object.assign(new Array(61).fill(null), { 60: D.makeGood('bat_wings', 1) }) });
+  assert.ok(big.slots.length === 61 && H.bankMove(bag, big, 'bank', 60, 'bag', 5).ok && bag.slots[5].id === 'bat_wings', 'what the server overflowed past 28 comes out');
+  assert.equal(H.bankFree(bank), 0); assert.equal(H.bankUsed(bank), 1);
+  // at home: by the Studio Flats door of your own capital
+  assert.ok(H.atHome('hearthfolk', { zone: 'furrowfield', x: 3, z: -18 }));
+  assert.ok(!H.atHome('hearthfolk', { zone: 'furrowfield', x: 40, z: 40 }) && !H.atHome('mosskin', { zone: 'furrowfield', x: 3, z: -18 }), 'not across town, not in someone else\'s capital');
+  // the loft: the stairs at the front are walkable, the bed and the chest are not
+  const blocked = H.loftBlocked();
+  assert.ok(blocked.has(H.LOFT.chest.join()) && blocked.has(H.LOFT.bed.join()) && !blocked.has(`${H.LOFT.door},${H.LOFT.d - 1}`));
+});
+
+test('home: the studio flat is given once, never sold, let or taxed, holds 8 fixtures and gives the store to Auntie Brindle\'s stall and back (js/property.js, net.js offline)', async () => {
+  const N = await import('../js/net.js');
+  const H = await import('../js/home.js');
+  const net = N.offlineNet({ getItem: () => null, setItem: () => {} });
+  await net.signIn();
+  const { server } = await net.joinServer('pve');
+  const me = (await net.createCharacter(server.id, 'Lodger', 'hearthfolk', 'bouncer')).character.id;
+  assert.equal((await net.loadCharacter(me)).home, null, 'born without one, as on the server');
+  let r = await net.claimHome(me);
+  const home = H.studioId('hearthfolk', me);
+  assert.deepEqual([r.granted, r.home.id, r.home.mode, r.store?.id, r.store?.grid], [true, home, 'owner', home, [8, 8]], 'the store opens in it');
+  const house = () => Object.values(net._world().houses).find(h => h.character_id === me), fx = () => Object.values(net._world().fixtures).filter(f => f.house_id === house().id);
+  assert.deepEqual([house().grid_w, house().grid_h, fx().length], [8, 8, 2], 'an 8 x 8 floor, the shelf and the till');
+  r = await net.claimHome(me);
+  assert.equal(r.granted, false, 'once');
+  assert.equal((await net.loadCharacter(me)).home.id, home);
+  assert.ok((await net.listProperties(server.id, 'crumbton')).properties.some(p => p.id === home), 'listed to its own character');
+  for (const f of [() => net.sellProperty(me, home), () => net.listPropertyForSale(me, home, 9), () => net.setPropertyMode(me, home, 'npc'), () => net.setPropertyMode(me, home, 'player_rent', 9)])
+    await assert.rejects(f(), /yours for good/);
+  const W = net._world(); W.chars[me].gold = 5000;
+  const s = await net.settleProperties(me, { p_now: Date.now() + 3 * 86400e3 });
+  assert.equal(s.tax, 0, 'no tax'); assert.equal(W.chars[me].gold, 5000);
+  for (const [x, y] of [[0, 0], [2, 0], [3, 0], [6, 0], [0, 2], [7, 2]]) await net.placeFixture(me, 'bin', x, y);
+  assert.equal(fx().length, 8);
+  await assert.rejects(net.placeFixture(me, 'bin', 7, 6), /room for 8 fixtures/);
+  // the corner stall takes the store; Move my store here brings it back with its till and oldest fixtures, 8 in all
+  r = await net.claimStarterStall(me);
+  assert.equal(r.store.tier, 'stall');
+  assert.equal((await net.loadCharacter(me)).home.mode, 'empty', 'the studio stands empty, still theirs');
+  await net.placeFixture(me, 'bin', house().grid_w - 1, 2);
+  assert.equal(fx().length, 9);
+  const g0 = W.chars[me].gold;
+  r = await net.setPropertyMode(me, home, 'owner');
+  assert.equal(r.store.id, home);
+  assert.deepEqual([house().grid_w, fx().length, fx().some(f => f.kind === 'checkout')], [8, 8, true], 'back in the studio, trimmed to 8, the till kept');
+  assert.ok(W.chars[me].gold > g0, 'what came down was refunded');
+});
+
+test('home: the bank chest opens only at home and keeps what it holds (net.js offline move_item, game.js)', async () => {
+  const N = await import('../js/net.js');
+  const H = await import('../js/home.js');
+  const net = N.offlineNet({ getItem: () => null, setItem: () => {} });
+  await net.signIn();
+  const { server } = await net.joinServer('pve');
+  const me = (await net.createCharacter(server.id, 'Saver', 'mosskin', 'bouncer')).character.id;
+  await net.claimHome(me);
+  const W = net._world();
+  const id = Object.values(W.items).find(i => i.owner_id === me && i.container === 'bag').id, it0 = { ...W.items[id] }, row = () => net._world().items[id];   // a refused call rolls the world back: look the row up again
+  await net.heartbeat(me, [200, 0, 200], 'gillshade_glen');
+  await assert.rejects(net.moveItem(me, 'bag', it0.slot, 'bank', 0), /bank chest is at home/, 'not out in the field');
+  await net.heartbeat(me, [H.FLATS_DOOR[0], 0, H.FLATS_DOOR[1] + 1], 'furrowfield');
+  await assert.rejects(net.moveItem(me, 'bag', it0.slot, 'bank', 0), /bank chest is at home/, 'not by another capital\'s door');
+  await net.heartbeat(me, [H.FLATS_DOOR[0], 0, H.FLATS_DOOR[1] + 1], 'gillshade_glen');
+  await net.moveItem(me, 'bag', it0.slot, 'bank', 27);
+  assert.deepEqual([row().container, row().slot], ['bank', 27]);
+  await assert.rejects(net.moveItem(me, 'bank', 27, 'bank', 28), /no such slot/, '28 slots');
+  assert.ok((await net.loadCharacter(me)).items.some(i => i.id === id && i.container === 'bank'), 'load_character brings the bank');
+  await net.moveItem(me, 'bank', 27, 'bag', 3);
+  assert.deepEqual([row().container, row().slot], ['bag', 3]);
+  // in the game (no backend): the plaza door, the shop, the stairs, the loft, the chest, the bed
+  const Net = await import('../js/online.js');
+  Net.resetLocalProperty();
+  const G = createGame({ seed: 81 });
+  await G.start({ name: 'Homebody', race: 'hearthfolk', cls: 'bouncer', ruleset: 'pve' });
+  assert.ok(G.home && G.store?.id === G.home.id, 'a studio, the store in it');
+  G.enter('field', { zone: 'furrowfield', at: [H.FLATS_DOOR[0], H.FLATS_DOOR[1] + 1] });
+  const door = G.interactables().find(o => o.kind === 'home');
+  assert.ok(door && Math.hypot(door.x - H.FLATS_DOOR[0], door.z - H.FLATS_DOOR[1]) < 0.01, 'the Studio Flats door on the plaza');
+  G.interact('home'); assert.equal(G.mode, 'shop', 'in through the door: the shop downstairs');
+  assert.equal(Shop.canPlace(G.shop, 'fix_bin', H.HOME.stairs[0], H.HOME.stairs[1]).reason, 'keep the stairs clear');
+  assert.ok(G.interactables().some(o => o.kind === 'stairs-up'));
+  G.interact('stairs-up'); assert.equal(G.mode, 'loft', 'up the stairs');
+  assert.ok(G.world.canStand(G.hero.x, G.hero.z), 'standing at the top of the stairs');
+  assert.ok(!G.bankOpen(), 'the chest opens when you are at it');
+  const chest = G.interactables().find(o => o.kind === 'homebank');
+  G.hero.x = chest.x; G.hero.z = chest.z + 1.2;
+  assert.ok(G.bankOpen());
+  G.give(D.makeGood('bone_meal', 4));
+  const bi = G.char.bag.slots.findIndex(x => x?.id === 'bone_meal');
+  assert.ok(G.toBank(bi).ok && !G.char.bag.slots[bi] && G.char.bank.slots[0].id === 'bone_meal', 'into the chest');
+  assert.equal(G.snapshot().bank.slots[0].id, 'bone_meal', 'saved with the character');
+  assert.ok(G.fromBank(0).ok && G.char.bag.slots.some(x => x?.id === 'bone_meal'), 'and out');
+  G.hero.hp = 1; G.interact('bed'); assert.equal(G.hero.hp, G.hero.maxHp, 'a rest in your own bed');
+  G.interact('stairs-down'); assert.equal(G.mode, 'shop');
+  assert.ok(!G.bankOpen() && !G.toBank(0).ok, 'downstairs the chest is shut');
+  G.interact('exit'); assert.equal(G.mode, 'field', 'back out on the plaza');
 });

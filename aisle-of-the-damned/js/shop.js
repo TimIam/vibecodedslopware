@@ -164,9 +164,11 @@ export function occupied(shop, ignoreId) {
 // The most fixtures one store holds (the server's place_fixture cap, migration 20261221100000). A grand house's
 // 48 x 34 floor takes about this many with walkable aisles.
 export const MAX_FIXTURES = 120;
+// A studio flat (js/home.js) holds HOME.maxFixtures: game.js sets shop.maxFixtures while the store is in one.
+export const fixtureCap = shop => Math.min(MAX_FIXTURES, shop.maxFixtures || MAX_FIXTURES);
 export function canPlace(shop, type, x, z, rot = 0) {
   if (!FIXTURES[type]) return { ok: false, reason: 'unknown fixture' };
-  if (shop.fixtures.length >= MAX_FIXTURES) return { ok: false, reason: 'the store is full of fixtures' };
+  if (shop.fixtures.length >= fixtureCap(shop)) return { ok: false, reason: shop.maxFixtures ? `your studio has room for ${shop.maxFixtures} fixtures` : 'the store is full of fixtures' };
   const { w, d } = footprint(type, rot);
   if (x < 0 || z < 0 || x + w > shop.w || z + d > shop.d) return { ok: false, reason: 'out of bounds' };
   const { blocked } = floorOf(shop);
@@ -174,6 +176,7 @@ export function canPlace(shop, type, x, z, rot = 0) {
     const cx = x + i, cz = z + j;
     if (blocked[cz * shop.w + cx]) return { ok: false, reason: 'something is in the way' };
     if (cx === shop.door && cz >= shop.d - 2) return { ok: false, reason: 'keep the door clear' };
+    if (shop.stairs && cx === shop.stairs[0] && cz === shop.stairs[1]) return { ok: false, reason: 'keep the stairs clear' };
   }
   // every fixture needs a free cell to be reached from, and the door must still reach the rest
   const test = { ...shop, fixtures: [...shop.fixtures, { id: -1, type, x, z, rot }] };

@@ -22,6 +22,7 @@
 //    played as users (quest rewards minted, stacks capped).
 // 7. Mycology (tools/backend-mycology.mjs): the mushroom migration against items.js and net.js, then its RPCs on PGlite.
 // 8. The Cart Golem's basket (tools/backend-cart.mjs): the cart container, move_item and spill_cart, offline and on PGlite.
+// 11. The studio flat (tools/backend-home.mjs): every character's home, its 8-fixture cap and its bank chest, on PGlite.
 // 6. The massive world (tools/backend-world.mjs): static checks on the two massive-world migrations, then every
 //    migration in order on PGlite and the property RPCs played as players, plus the one-time save conversion.
 //      npm i --prefix <scratch dir> @electric-sql/pglite
@@ -43,6 +44,7 @@ import { checkMycology } from './backend-mycology.mjs';
 import { checkXp } from './backend-xp.mjs';
 import { checkTradeOrders } from './backend-trade.mjs';
 import { checkCart } from './backend-cart.mjs';
+import { checkHome } from './backend-home.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const sql1 = fs.readFileSync(MIGRATION, 'utf8'), sql2 = fs.readFileSync(SEED_MIGRATION, 'utf8');
@@ -875,6 +877,13 @@ else {
   const before = pass + failed;
   await checkCart({ ok, eq, PGlite });
   console.log(`cart: ${pass + failed - before} checks${PGlite ? '' : ' (static only: no PGlite)'}`);
+}
+
+// ---- 11. the studio flat and its bank chest (tools/backend-home.mjs; all migrations in order) ----
+{
+  const before = pass + failed;
+  await checkHome({ ok, eq, PGlite });
+  console.log(`home: ${pass + failed - before} checks${PGlite ? '' : ' (static only: no PGlite)'}`);
 }
 
 console.log(`${pass} passed, ${failed} failed`);

@@ -124,7 +124,7 @@ export function connectField(G, net, init, { warn, onFight, ready }) {
     lastX = x; lastZ = z;
     if (replay) move = replay.move;
     retry = null;
-    const destination = zone || G.mode, warned = exposed(G, { x, z });
+    const destination = zone || (G.mode === 'loft' ? 'shop' : G.mode), warned = exposed(G, { x, z });
     async function transmit() {
       if (door) {
         const step = await net.markField(door.zone, ...door.points.at(-1), door.warned, door.skill, door.points.slice(1, -1));

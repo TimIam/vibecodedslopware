@@ -32,7 +32,9 @@ export async function checkCart({ ok, eq, PGlite }) {
   const world = fs.readFileSync(path.join(dir, '20261221090000_aotd_massive_world.sql'), 'utf8');
   const lc = s => s.match(/create or replace function aotd\.load_character\([\s\S]*?\$\$;/)[0];
   eq(lc(text).replace("'equip', 'cart')", "'equip')"), lc(world), 'load_character is the massive world\'s plus the cart');
-  const later = allFiles().filter(f => f > CART_MIGRATION && /load_character|move_item/.test(fs.readFileSync(path.join(dir, f), 'utf8')));
+  // a later migration may redefine them (20261221180000_aotd_starter_home.sql does, for the bank chest) only with the cart in
+  const redefs = f => [...fs.readFileSync(path.join(dir, f), 'utf8').matchAll(/create or replace function aotd\.(load_character|move_item)\([\s\S]*?\$\$;/g)].map(m => m[0]);
+  const later = allFiles().filter(f => f > CART_MIGRATION && redefs(f).some(d => !/'cart'/.test(d)));
   eq(later, [], 'no later migration redefines load_character or move_item without the cart');
   ok(typeof N.offlineNet({ getItem: () => null, setItem() {} }).spillCart === 'function', 'js/net.js offers spillCart');
   await offlinePlay({ ok, eq });

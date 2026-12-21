@@ -147,7 +147,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
     S.group?.traverse(o => { if (o.isInstancedMesh) o.dispose(); });
     for (const d of S.trash) d.dispose?.();
     S.trash = [];
-    indoors = mode === 'shop' || mode === 'visit'; sun.castShadow = q().shadow > 0 && !indoors;
+    indoors = mode === 'shop' || mode === 'visit' || mode === 'loft'; sun.castShadow = q().shadow > 0 && !indoors;
     S.mode = mode; S.group = group; S.torches = []; S.torchLights = []; S.pools = null; S.fx = null; S.fxNight = null; S.clouds = null; S.built++;
     sky.off(scene); S.dressing = 0;
     S.pending = null; S.exits = null;

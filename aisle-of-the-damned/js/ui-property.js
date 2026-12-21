@@ -8,6 +8,7 @@
 // Every action is G.property.* (game.js), which asks the server (online.js) and logs what happened.
 import * as City from './city.js';
 import * as Prop from './property.js';
+import * as Home from './home.js';
 import { PROPERTY, propertyTax } from './economy.js';
 
 let G = null, num = n => String(n), panel = null, page = null, current = null, busy = false, filter = { tier: 'all', want: 'any' };
@@ -85,16 +86,17 @@ function renderBuilding() {
   const v = view(current), body = panel.querySelector('.prop-body');
   if (!v) { body.innerHTML = '<p class="hint">Nothing here.</p>'; return; }
   panel.querySelector('h3').textContent = v.name;
-  const gold = G.char.gold, owner = v.mine === 'owner', home = G.store?.id === v.id, tenant = v.mine === 'tenant';
+  const gold = G.char.gold, owner = v.mine === 'owner', home = G.store?.id === v.id, tenant = v.mine === 'tenant', studio = v.tier === 'studio';
   const rows = [
     ['Where', `${esc(v.address)}, ${esc(DISTRICT[v.district] || v.district)}`],
     ['Building', `${esc(v.tierLabel)}`],
     ['Store floor', `${floorText(home ? [G.shop?.w || v.grid[0], G.shop?.d || v.grid[1]] : v.grid)}${home ? '' : floorVs(v)}`],
+    ...(studio ? [['Yours', `for good: no rent, no tax, never for sale. Room for ${Home.HOME.maxFixtures} fixtures; you live upstairs with a bank chest of ${Home.HOME.bankSlots} slots`]] : [
     ['Price', g(v.price) + (v.mode !== 'city' && v.for_sale ? ` (asking ${g(v.sale_price)})` : '')],
     ['City rent', `${g(v.cityRent)} a day`],
     ...(v.mode === 'player_rent' ? [['Owner\'s rent', `${g(v.rent)} a day`]] : []),
     ['Tax', `${g(v.tax)} a day (owners pay it)`],
-    ['NPC tenant pays', `${g(v.npcRent)} a day`],
+    ['NPC tenant pays', `${g(v.npcRent)} a day`]]),
     ...(v.mine && Prop.dueText(v) ? [['You', `${Prop.dueText(v)}${v.unpaid_days ? ` (${v.unpaid_days} day${v.unpaid_days > 1 ? 's' : ''} unpaid)` : ''}`]] : []),
   ];
   const acts = [];
@@ -104,7 +106,8 @@ function renderBuilding() {
   if (home) acts.push(btn('enter', v.id, 'Enter your store'));
   if (tenant) acts.push(btn('leave', v.id, 'Give up the tenancy', { title: 'Your store packs up until you rent or buy again (no refund)' }));
   let manage = '';
-  if (owner) {
+  if (owner && studio) manage = home ? '' : `<h4>Manage</h4><div class="prop-acts">${btn('owner', v.id, 'Move my store here', { title: `The store moves back into your studio: it keeps its till and oldest fixtures, ${Home.HOME.maxFixtures} in all; the rest come down (stock to your bag, cost refunded)` })}</div>`;
+  else if (owner) {
     const tenantPlayer = v.occupant === 'tenant';
     manage = `<h4>Manage</h4><div class="prop-acts">
       ${home ? '' : btn('owner', v.id, 'Move my store here', { disabled: tenantPlayer, title: 'Fixtures that do not fit come down: stock to your bag, cost refunded' })}
@@ -128,14 +131,14 @@ function renderPage() {
   const owned = (G.owned || []).map(pr => G.props.get(pr.id) || pr);
   let inc = 0, tax = 0;
   const ownedRows = owned.map(pr => {
-    const net = Prop.dailyNet(pr), t = propertyTax(pr.price);
+    const net = Prop.dailyNet(pr), t = pr.tier === 'studio' ? 0 : propertyTax(pr.price);     // a studio flat is free
     inc += net + t; tax += t;
     const what = { owner: 'your store', empty: 'empty', npc: `let to ${pr.npc_name || 'a merchant'}`, player_rent: pr.occupant ? `let to ${pr.occupant_name}` : `to let, ${pr.rent}g` }[pr.mode] || pr.mode;
     return `<tr><td>${esc(pr.name)}<br><small>${esc(City.plotById(pr.id)?.address || '')}</small></td><td>${esc(what)}${pr.for_sale ? ' · listed' : ''}</td><td class="${net >= 0 ? 'pos' : 'neg'}">${net >= 0 ? '+' : ''}${num(net)}</td><td>${btn('show', pr.id, 'Manage')}</td></tr>`;
   });
   const rent = me && me.mine === 'tenant' ? Prop.homeRent(me) : 0;
   const store = me ? `<p><b>${esc(me.name)}</b>, ${esc(City.plotById(me.id)?.address || '')} (${esc(City.TIERS[me.tier]?.label || me.tier)}, floor ${floorText([G.shop?.w || me.grid[0], G.shop?.d || me.grid[1]])}).<br>
-      ${me.mine === 'tenant' ? `You rent it: ${g(rent)} a day${me.owner_name ? ` to ${esc(me.owner_name)}` : ' to the city'}${Prop.dueText(me) ? `, ${Prop.dueText(me)}` : ''}.` : `You own it: no rent, only its tax${Prop.dueText(me) ? ` (${Prop.dueText(me)})` : ''}.`}</p>
+      ${me.tier === 'studio' ? `Your studio flat: free and yours for good, room for ${Home.HOME.maxFixtures} fixtures.` : me.mine === 'tenant' ? `You rent it: ${g(rent)} a day${me.owner_name ? ` to ${esc(me.owner_name)}` : ' to the city'}${Prop.dueText(me) ? `, ${Prop.dueText(me)}` : ''}.` : `You own it: no rent, only its tax${Prop.dueText(me) ? ` (${Prop.dueText(me)})` : ''}.`}</p>
       <div class="prop-acts">${btn('show', me.id, 'Building')}${me.mine === 'tenant' ? btn('leave', me.id, 'Give it up') : ''}</div>`
     : '<p class="hint">No store yet. Every building in a city can be rented or bought: rent a market stall (about 75g a day, paid once a real day) and stock it with what you loot, or buy one outright. Press E at any door, or browse below.</p>';
   // the market: buildings to let or for sale in the city you are in (Brindlemarket otherwise)

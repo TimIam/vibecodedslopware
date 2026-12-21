@@ -43,6 +43,9 @@ export const rowOf = (book, plot) => book.props[plot.id] || cityRow(plot);
 const put = (book, row) => { if (row.mode === 'city' && !row.occupant_id) delete book.props[row.id]; else book.props[row.id] = row; return row; };
 const emptied = row => ({ ...row, occupant_id: null, occupant_name: null, house_id: null, tenant_since: null, paid_until: null, owed: 0, notice_at: null, evict_at: null, npc_until: null });
 const no = reason => ({ ok: false, reason });
+// A studio flat (js/home.js) is its character's own for good: never sold, listed, let or given notice, free of tax.
+export const isStudioPlot = plot => plot?.tier === 'studio';
+const STUDIO_NO = 'your studio flat is yours for good: it is not for sale or to let';
 const homeOf = (book, whoId) => Object.values(book.props).find(r => r.occupant_id === whoId) || null;
 // The rent a real day: the city's, or the owner's asking rent.
 export const rentOf = (plot, row) => row.mode === 'city' ? cityRentPerDay(plot.rentDay) : row.mode === 'player_rent' ? row.asking_rent : null;
@@ -91,6 +94,7 @@ export function dueText(prop, now = Date.now()) {
 // Buy a vacant city building at its price (a city tenant may buy the one it rents and stays, now as owner).
 // If the buyer has no store it moves in (mode 'owner'), else the building is 'empty'. Tax is due a day later.
 export function buy(book, plot, who, now = Date.now(), houseId = null) {
+  if (isStudioPlot(plot)) return no(STUDIO_NO);
   const row = rowOf(book, plot);
   if (row.owner_id === who.id) return no('you already own that building');
   if (row.mode !== 'city' || (row.occupant_id && row.occupant_id !== who.id)) return no('that building is not for sale');
@@ -105,6 +109,7 @@ export function buy(book, plot, who, now = Date.now(), houseId = null) {
 // Buy from a player at their asking price (price must equal it). Tenants and NPC merchants stay; the seller's own
 // store closes; the buyer moves in if it has no store and the building is vacant.
 export function buyListed(book, plot, who, price, now = Date.now(), houseId = null) {
+  if (isStudioPlot(plot)) return no(STUDIO_NO);
   const row = rowOf(book, plot);
   if (row.owner_id === who.id) return no('you already own that building');
   if (row.mode === 'city' || row.asking_price == null) return no('that building is not for sale');
@@ -122,6 +127,7 @@ export function buyListed(book, plot, who, price, now = Date.now(), houseId = nu
 // Sell back to the city at sellBack of the price. A player tenant stays, now renting from the city; an NPC leaves;
 // the owner's own store closes.
 export function sellToCity(book, plot, who) {
+  if (isStudioPlot(plot)) return no(STUDIO_NO);
   const row = rowOf(book, plot);
   if (row.owner_id !== who.id) return no('you do not own that building');
   const tenant = row.occupant_id && row.occupant_id !== 'npc' && row.occupant_id !== who.id;
@@ -131,6 +137,7 @@ export function sellToCity(book, plot, who) {
 
 // Ask a price from players (null takes it off the market).
 export function listForSale(book, plot, who, price) {
+  if (isStudioPlot(plot)) return no(STUDIO_NO);
   const row = rowOf(book, plot);
   if (row.owner_id !== who.id) return no('you do not own that building');
   if (price != null && !(Number.isInteger(price) && price >= 1 && price <= 1e12)) return no('price must be 1 to 1,000,000,000,000');
@@ -143,6 +150,7 @@ export function listForSale(book, plot, who, price) {
 export function setMode(book, plot, who, mode, askingRent = null, now = Date.now(), houseId = null) {
   const row = rowOf(book, plot);
   if (!MODES.includes(mode) || mode === 'city') return no('unknown mode');
+  if (isStudioPlot(plot) && mode !== 'owner' && mode !== 'empty') return no(STUDIO_NO);
   if (row.owner_id !== who.id) return no('you do not own that building');
   const playerTenant = row.occupant_id && row.occupant_id !== 'npc' && row.occupant_id !== who.id;
   if (mode === 'owner') {
@@ -167,6 +175,7 @@ export function setMode(book, plot, who, mode, askingRent = null, now = Date.now
 // now (prepaidDays: more days already paid, at no cost: a quest's gift). Your store moves in; a building you rented
 // before is given up, one you own becomes empty.
 export function rent(book, plot, who, now = Date.now(), houseId = null, expect = null, prepaidDays = 0) {
+  if (isStudioPlot(plot)) return no(STUDIO_NO);
   const row = rowOf(book, plot);
   if (row.owner_id === who.id) return no('that is your own building: use set_property_mode');
   if (row.occupant_id === who.id) return no('your store is already here');
@@ -195,6 +204,7 @@ export function leave(book, who) {
 
 // Notice to a player tenant: out at the first boundary of their rent day at least 24 h from now.
 export function giveNotice(book, plot, who, now = Date.now()) {
+  if (isStudioPlot(plot)) return no(STUDIO_NO);
   const row = rowOf(book, plot);
   if (row.owner_id !== who.id) return no('you do not own that building');
   if (row.mode !== 'player_rent' || !row.occupant_id) return no('there is no tenant to give notice to');
@@ -224,6 +234,7 @@ export function settle(book, plotOf, who, now = Date.now(), { gold = who.gold ??
   if (book.credits[who.id]) { const c = book.credits[who.id]; take(c); rentIncome += c; lines.push(`Rent from your tenants: +${c}g`); delete book.credits[who.id]; }
   for (const row of Object.values(book.props)) {
     const plot = plotOf(row.id); if (!plot) continue;
+    if (isStudioPlot(plot)) continue;          // a studio flat costs nothing and nobody else is ever in it
     // notices first: a tenant under notice is out at evict_at (whoever's settlement gets there first)
     if (row.evict_at != null && now >= row.evict_at && row.occupant_id && row.occupant_id !== row.owner_id) {
       if (row.occupant_id === who.id) { evicted.push(plot.id); lines.push(`${plot.name}: your notice ran out, your store is packed up`); }
@@ -266,6 +277,18 @@ export function settle(book, plotOf, who, now = Date.now(), { gold = who.gold ??
   return { gold: delta, rentPaid, rentIncome, npcIncome, tax: taxPaid, lines, evicted, repossessed };
 }
 
+// Every character's studio flat (js/home.js), given once: owned by them, free. Their store opens in it when they have
+// none (mode 'owner'), else it stands empty until they move the store in (setMode 'owner'). Safe to call again.
+export function grantStudio(book, plot, who, now = Date.now(), houseId = null) {
+  if (!isStudioPlot(plot)) return no('that is not a studio flat');
+  const row = book.props[plot.id];
+  if (row) return row.owner_id === who.id ? { ok: true, row, granted: false, movedIn: false } : no('that studio flat belongs to someone else');
+  const moveIn = !who.home;
+  const next = { ...cityRow(plot), mode: moveIn ? 'owner' : 'empty', owner_id: who.id, owner_name: who.name, taxed_until: null, tax_owed: 0 };
+  if (moveIn) Object.assign(next, { occupant_id: who.id, occupant_name: who.name, tenant_since: now, house_id: houseId });
+  return { ok: true, row: put(book, next), granted: true, movedIn: moveIn };
+}
+
 // What a character owns and where their store is: for the Property page.
 export function holdings(book, plotOf, whoId) {
   const owned = [];
@@ -283,6 +306,7 @@ export const whoOf = (book, id, name, gold) => {
 };
 // A building's real day for its owner from a prop: + income, - tax.
 export function dailyNet(prop) {
+  if (prop.tier === 'studio') return 0;                      // a studio flat (js/home.js) costs nothing
   let n = -(prop.tax_per_day ?? propertyTax(prop.price));   // the server sends what it charges (rent_per_day, tax_per_day)
   if (prop.mode === 'npc') n += npcRentOf(prop.rent_day);
   if (prop.mode === 'player_rent' && prop.occupant) n += prop.rent || 0;
