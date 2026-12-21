@@ -15,8 +15,9 @@ card(5, 5, '#fff0d8', 6, -4, 5, 4); card(6, 4, '#a8c8ff', 2.2, 5, 1, 4); card(7,
 const env = new THREE.PMREMGenerator(renderer).fromScene(studio, 0.03).texture;
 const L = new GLTFLoader(), cache = new Map(), dress = async r => { surfaces?.dressScene(r); await surfaces?.preloadSurfaces(); return r; };
 const load = f => { if (!cache.has(f)) cache.set(f, L.loadAsync(dir + f + '.glb').then(g => dress(g.scene))); return cache.get(f); };
-window.names = async () => (await load('char_gear')).children.map(c => c.name);
-const piece = async name => { if (!name.startsWith('gear_')) return (await load(name)).clone(true); return (await load('char_gear')).children.find(c => c.name === name).clone(true); };
+const kitOf = name => { const k = /_(\d)$/.exec(name); return 'char_gear' + (k ? '_' + k[1] : ''); };      // one file for each item tier
+window.names = async () => (await Promise.allSettled(['', '_2', '_3', '_4', '_5'].map(k => load('char_gear' + k)))).filter(k => k.value).flatMap(k => k.value.children.map(c => c.name));
+const piece = async name => { if (!name.startsWith('gear_')) return (await load(name)).clone(true); return (await load(kitOf(name))).children.find(c => c.name === name).clone(true); };
 // a kit piece's trim (v = 0.25) in a rarity's colour, by the same sum as chars.js
 const rarity = (o, hex) => { const k = new THREE.Color(hex); o.traverse(m => { if (!m.isMesh) return; const g = m.geometry = m.geometry.clone(), u = g.attributes.uv, c = g.attributes.color, a = new Float32Array(c.count * 3); for (let i = 0; i < c.count; i++) { const v = [c.getX(i), c.getY(i), c.getZ(i)]; if (u.getY(i) < 0.5 && hex) { const l = Math.min(1.2, Math.max(0.58, (v[0] * 0.3 + v[1] * 0.59 + v[2] * 0.11) * 2 + 0.45)); v[0] = k.r * l; v[1] = k.g * l; v[2] = k.b * l; } a.set(v, i * 3); } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); }); };
 // how each type is held up to the lens: [yaw, roll, camera height]

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The gear in the real game: a hero with each look in hand at the default camera (and close), and gear on a shop's shelves.
 //   node tools/art/gear-shots.mjs [--out dir] [--glb <folder used instead of assets/blockout>] [--patch 1] [--only sword,mace,shop] [--rarity rare] [--night 1]
-// --patch serves js/chars.js and js/shop-view.js with the look-by-level lines from docs/GEAR.md, for as long as they are not in those files.
+// --patch serves js/shop-view.js with the lines that pick a display piece for each item, for as long as they are not in that file.
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module'; import { fileURLToPath } from 'node:url';
 const game = fileURLToPath(new URL('../../', import.meta.url)), { chromium } = createRequire(import.meta.url)('playwright-core');
 const argv = process.argv.slice(2), opt = (k, d) => { const i = argv.indexOf('--' + k); return i < 0 ? d : argv[i + 1]; };
@@ -10,13 +10,6 @@ const root = path.resolve(opt('root', path.resolve(game, '..')));
 const TY = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml' };
 const swap = (s, pairs) => { for (const [a, b] of pairs) { if (!s.includes(a)) console.log('PATCH: not found:', a.slice(0, 80)); s = s.replace(a, b); } return s; };
 const PATCH = {
-  'chars.js': s => swap(s, [
-    ["const TWO_HANDED =", "// which look of a kit weapon an item has: one for each item tier (levels 1-5, 6-10 ...), look 1 when the level is not known\nconst gearTier = it => Math.min(5, Math.max(1, Math.ceil((it?.level || 1) / 5)));\nconst KIT_LOOKS = new Set(['sword', 'mace', 'dagger', 'wand', 'tome', 'relic', 'bow', 'thrown', 'lute', 'drum']);\nconst TWO_HANDED ="],
-    ["const sig = !equip || (!hidden && type === cfg.sig);", "const sig = !equip || (!hidden && type === cfg.sig && !(gearTier(it) > 1 && KIT_LOOKS.has(type)));"],
-    ["if (cfg.hand && equip && !sig) st[cfg.hand] =", "if (cfg.hand && equip && !sig && (hidden || type !== cfg.sig)) st[cfg.hand] ="],
-    ["const src = kit['gear_' + type];", "const src = kit[`gear_${type}_${gearTier(it)}`] || kit['gear_' + type];"],
-    ["it.base + ':' + (it.rarity || '')", "it.base + ':' + (it.rarity || '') + ':' + gearTier(it)"],
-  ]),
   'shop-view.js': s => { const a = s.indexOf("    const s = item.slot || '', b ="), b = s.indexOf("    return { name: 'shop_gear_' + m, tint:"); if (a < 0 || b < 0) { console.log('PATCH: goodLook not found'); return s; }
     return swap(s.slice(0, a) + "    const m = gearModel(item);\n" + s.slice(b), [["function goodLook(item) {", `// The display piece of a piece of gear: armour by what it is made of, weapons and jewels by item tier (levels 1-5, 6-10 ...).
 const GEAR_PIECE = { head: 'helm', feet: 'boots', ring_1: 'ring', ring_2: 'ring' }, SHELF_PIECE = /^(helm|shoulders|chest|hands|waist|legs|boots|neck|ring|trinket|sword|mace|dagger|great_weapon|wand|staff|shield|tome|relic|bow|thrown|lute|horn|drum)$/;
@@ -46,7 +39,8 @@ try {
     for (const t of ts) for (let k = 1; k <= 5; k++) {
       const [, slot, main] = WHO[t];
       await p.evaluate(async ([t, k, slot, main, rarity]) => { const A = window.__ad, I = await import('./js/items.js'), G = A.G; const mk = (base, s) => { G.char.equip[s] = I.makeItem(G.r, { base, level: k * 5 - 1, rarity, profile: G.char.cls }); }; if (main) mk(main, 'main_hand'); mk(t, slot); A.closeModals(); A.heal(); A.heroObj().rotation.y = Math.PI * 0.25; A.heroObj().userData.face = Math.PI * 0.25; A.step(120); }, [t, k, slot, main, rarity]);
-      await p.waitForTimeout(k === 1 ? 900 : 250);
+      for (let n = 0; n < 40 && (n < 2 || await p.evaluate(async () => !!(await import('./js/chars.js')).kitState?.().waiting)); n++) await p.waitForTimeout(150);      // each tier's file loads on first use
+      await p.evaluate(() => window.__ad.step(10)); await p.waitForTimeout(k === 1 ? 900 : 300);
       const at = await p.evaluate(() => { const o = window.__ad.heroObj(); o.rotation.y = Math.PI * 0.25; window.__ad.render(); return window.__ad.project(o.position.x, 0.95, o.position.z); });
       const x = at.x ?? at[0], y = at.y ?? at[1];
       shots[`${t}_${k}`] = (await p.screenshot({ clip: { x: Math.round(x - 110), y: Math.round(y - 110), width: 220, height: 220 } })).toString('base64');
