@@ -80,6 +80,7 @@ class Model:
         self.name, self.verts, self.faces, self.fpart, self.fuv, self.fedge, self.parts, self.slots = name, [], [], [], [], [], [], []
         self.dirt = 0.0          # how much dirt gathers toward the floor (fixtures and decor)
         self.small = False       # goods: finer edges, shorter occlusion
+        self.facet = ""          # the kinds of part ("o", "t") in it that are cut stone: every face its own plane
         self.wear = 0.42         # how light the worn edges are
 
 
@@ -202,6 +203,18 @@ def _emit(bm, loc, rot, col, kind, grad):
     bm.free()
 
 
+def round_n(n, r):
+    """How many sides a round thing really gets: the counts in the models are the coarse ones they were sketched with.
+    A negative count is meant (a comb's cell, a cut stone); 3 and 4 are thread and thorns."""
+    if n < 0:
+        return -n
+    if n < 5:
+        return n
+    if C.m.small:
+        return max(10, min(24, round(n * 1.7))) if r > 0.016 else max(7, round(n * 1.2))
+    return max(10, min(28, round(n * 1.45))) if r > 0.045 else max(7, n)
+
+
 def box(size, loc, col, rot=None, bevel=0.012, kind="o", grad=None, taper=None):
     """taper: (kx, ky) scale of the top face."""
     bm = bmesh.new()
@@ -211,11 +224,12 @@ def box(size, loc, col, rot=None, bevel=0.012, kind="o", grad=None, taper=None):
         v.co = Vector((v.co.x * size[0] * k[0], v.co.y * size[1] * k[1], v.co.z * size[2]))
     b = min(bevel, 0.45 * min(size))
     if b > 0.001:
-        bmesh.ops.bevel(bm, geom=bm.edges[:], offset=b, segments=1, affect="EDGES", profile=0.5)
+        bmesh.ops.bevel(bm, geom=bm.edges[:], offset=b, segments=2 if C.m.small and b >= 0.01 else 1, affect="EDGES", profile=0.5)
     _emit(bm, loc, rot, col, kind, grad)
 
 
 def cyl(r, h, loc, col, rot=None, verts=12, r2=None, bevel=0.0, kind="o", grad=None):
+    verts = round_n(verts, max(r, r2 or 0))
     bm = bmesh.new()
     bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=verts, radius1=r, radius2=r if r2 is None else r2, depth=h)
     if bevel > 0.001:
@@ -229,6 +243,7 @@ def cone(r, h, loc, col, rot=None, verts=8, kind="o", grad=None):
 
 
 def ball(r, loc, col, scale=(1, 1, 1), seg=10, rot=None, kind="o", grad=None):
+    seg = round_n(seg, r)
     bm = bmesh.new()
     bmesh.ops.create_uvsphere(bm, u_segments=seg, v_segments=max(4, seg // 2 + 1), radius=r)
     bmesh.ops.scale(bm, vec=scale, verts=bm.verts[:])
@@ -236,6 +251,8 @@ def ball(r, loc, col, scale=(1, 1, 1), seg=10, rot=None, kind="o", grad=None):
 
 
 def ico(r, loc, col, scale=(1, 1, 1), sub=1, rot=None, kind="o", grad=None):
+    if not C.m.facet:
+        sub += 1
     bm = bmesh.new()
     bmesh.ops.create_icosphere(bm, subdivisions=sub, radius=r)
     bmesh.ops.scale(bm, vec=scale, verts=bm.verts[:])
@@ -244,6 +261,7 @@ def ico(r, loc, col, scale=(1, 1, 1), sub=1, rot=None, kind="o", grad=None):
 
 def lathe(profile, loc, col, verts=12, rot=None, kind="o", grad=None):
     """Revolve [(radius, z), ...] around Z, bottom to top. A radius of 0 closes to a point."""
+    verts = round_n(verts, max(p[0] for p in profile))
     bm = bmesh.new()
     rings = []
     for r, z in profile:
@@ -289,6 +307,14 @@ def tube(pts, radii, col, verts=6, loc=(0, 0, 0), rot=None, kind="o", grad=None)
     """A round tube through 3D points; radii is one number or one per point."""
     if not isinstance(radii, (list, tuple)):
         radii = [radii] * len(pts)
+    if len(pts) > 2 and verts > 4:                       # a bend, not a mitre: one more point between each two, on the curve
+        Q, q2, r2 = [Vector(p) for p in pts], [], []
+        for i in range(len(Q) - 1):
+            a, b, c, d = Q[max(i - 1, 0)], Q[i], Q[i + 1], Q[min(i + 2, len(Q) - 1)]
+            q2 += [b, (b + c) * 0.5625 - (a + d) * 0.0625]
+            r2 += [radii[i], (radii[i] + radii[i + 1]) / 2]
+        pts, radii = q2 + [Q[-1]], r2 + [radii[-1]]
+    verts = round_n(verts, max(radii))
     P = [Vector(p) for p in pts]
     bm = bmesh.new()
     rings = []
@@ -313,6 +339,7 @@ def tube(pts, radii, col, verts=6, loc=(0, 0, 0), rot=None, kind="o", grad=None)
 
 
 def torus(R, r, loc, col, rot=None, seg=14, verts=6, kind="o", grad=None, arc=360):
+    seg, verts = round_n(seg, R), round_n(verts, r)
     n = seg if arc >= 360 else seg + 1
     pts = [(R * math.cos(math.radians(arc) * i / seg), R * math.sin(math.radians(arc) * i / seg), 0) for i in range(n)]
     if arc >= 360:
@@ -531,8 +558,6 @@ def paint(mdl):
     mesh = bpy.data.meshes.new(mdl.name)
     mesh.from_pydata([tuple(v) for v in mdl.verts], [], mdl.faces)
     mesh.update()
-    mesh.polygons.foreach_set("use_smooth", [True] * len(mesh.polygons))
-    mesh.set_sharp_from_angle(angle=math.radians(38))
     solid = [f for f, pi in zip(mdl.faces, mdl.fpart) if mdl.parts[pi]["kind"][0] not in "eg"]
     tree = BVHTree.FromPolygons([tuple(v) for v in mdl.verts], solid, all_triangles=False, epsilon=0.0) if solid else None
     AO_R = 0.14 if mdl.small else 0.45
@@ -596,7 +621,7 @@ def paint(mdl):
                 q = mdl.wear * (0.75 + 0.5 * max(-0.2, m1)) * (1 if n.z > -0.3 else 0.25)
                 tgt = lum + 0.10 + 0.25 * lum
                 r, g, b = [x * (1 + 0.55 * q) + (tgt * w - x) * q * 0.45 for x, w in zip((r, g, b), (1.08, 0.98, 0.84))]
-            if mdl.dirt:
+            if mdl.dirt and co.z > -0.02:                                                 # (what hangs from a wall has no floor to get dirty on)
                 q = mdl.dirt * max(0.0, 1 - co.z / 0.32) ** 1.5 * (0.8 + 0.4 * m1)
                 r, g, b = r * (1 - 0.62 * q), g * (1 - 0.66 * q), b * (1 - 0.66 * q)
         a = min(1.0, occ * 1.3) ** 0.85
@@ -605,10 +630,32 @@ def paint(mdl):
     return mesh, cols
 
 
+def soft_normals(mdl, mesh):
+    """Weighted normals: a corner takes the big faces round it that turn less than 50 degrees away. So a sphere is round,
+    a chamfer rolls from one face into the next, and the faces of a box stay flat."""
+    soft, hard = math.cos(math.radians(50)), math.cos(math.radians(8))
+    at = {}
+    for p in mesh.polygons:
+        vs = p.vertices
+        for i, v in enumerate(vs):
+            a, b, c = mesh.vertices[vs[i - 1]].co, mesh.vertices[v].co, mesh.vertices[vs[(i + 1) % len(vs)]].co
+            at.setdefault(v, []).append((p.normal.copy(), p.area * max(0.05, (a - b).angle(c - b, 0.0))))
+    out = [None] * len(mesh.loops)
+    for p in mesh.polygons:
+        lim = hard if mdl.facet and mdl.parts[mdl.fpart[p.index]]["kind"][0] in mdl.facet else soft
+        for li in p.loop_indices:
+            n = Vector((0, 0, 0))
+            for q, w in at[mesh.loops[li].vertex_index]:
+                if q.dot(p.normal) >= lim:
+                    n += q * w
+            out[li] = tuple(n.normalized()) if n.length > 1e-12 else tuple(p.normal)
+    return out
+
+
 def write_glb(mdl, path):
     mesh, cols = paint(mdl)
     mesh.calc_loop_triangles()
-    nrm = [tuple(x.vector) for x in mesh.corner_normals]
+    nrm = soft_normals(mdl, mesh)
     uv = [None] * len(mesh.loops)
     for poly, row in zip(mesh.polygons, mdl.fuv):
         for li, q in zip(poly.loop_indices, row):
@@ -688,25 +735,25 @@ def write_glb(mdl, path):
 M = {}
 
 
-def model(name, dirt=None, wear=0.42):
+def model(name, dirt=None, wear=0.42, facet=""):
     def wrap(f):
-        M[name] = (f, dirt, wear)
+        M[name] = (f, dirt, wear, facet)
         return f
     return wrap
 
 
 def build(only=None, out=OUT, skip=()):
     os.makedirs(out, exist_ok=True)
-    for n, (f, dirt, wear) in M.items():
+    for n, (f, dirt, wear, facet) in M.items():
         if (only and n not in only) or (not only and n.startswith(tuple(skip) or ("\0",))):
             continue
         md = C.m = Model(n)
         md.small = n.startswith(("good_", "shop_gear_"))
         md.dirt = (0.0 if md.small else 0.8) if dirt is None else dirt
-        md.wear = wear
+        md.wear, md.facet = wear, facet
         XF[:] = [Matrix.Identity(4)]
         RNG.seed(sum(ord(c) * (i + 1) for i, c in enumerate(n)))
         f()
         tris, mats, size = write_glb(md, os.path.join(out, n + ".glb"))
-        over = " OVER" if tris > (640 if md.small else 4000) or size > (41000 if md.small else 205000) or mats > 6 else ""
+        over = " OVER" if tris > (1500 if md.small else 7000) or size > (71700 if md.small else 358000) or mats > 6 else ""
         print("MODEL %-24s tris %5d  mats %d  %4d KB  slots %d%s" % (n, tris, mats, size // 1024, len(md.slots), over), flush=True)

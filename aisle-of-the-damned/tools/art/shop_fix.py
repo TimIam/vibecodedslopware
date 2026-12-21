@@ -97,7 +97,7 @@ def _():
         sculta("fix_bin_crate")
         for qx in (-1, 1):                    # straw, a heap in each compartment, a few stalks over the edge
             for qy in (-1, 1):
-                drift(0.41, 0.39, 0.05, (qx * 0.22, qy * 0.21, 0.014), "#d8b050", n=8, seed=qx * 2 + qy, rough=1.1, fq=22)
+                drift(0.41, 0.39, 0.055, (qx * 0.22, qy * 0.21, 0.02), "#e8c468", n=8, seed=qx * 2 + qy, rough=1.1, fq=22)
                 for k in range(9):
                     a = r.uniform(0, 360)
                     x, y = qx * 0.22 + r.uniform(-0.15, 0.15), qy * 0.21 + r.uniform(-0.14, 0.14)

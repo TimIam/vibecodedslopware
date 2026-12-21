@@ -37,7 +37,7 @@ def carton(cell, w, d, h, side, top=None, mode="f"):
         box((w * 0.98, d * 0.3, 0.006), (0, 0, h + 0.002), top, bevel=0, grad=0)
 
 
-def patch(cell, r, z0, z1, arc=100, r2=None, n=6):
+def patch(cell, r, z0, z1, arc=100, r2=None, n=9):
     """A label stuck on the front of something round."""
     r2 = r if r2 is None else r2
     bm = bmesh.new()
@@ -54,7 +54,7 @@ def sack(cell, col, top, tie=None):
     """A stuffed sack: flat enough in front to carry its print, soft at the corners, rolled shut."""
     prof = [(0.86, 0.8, 0.0), (1.0, 1.0, 0.03), (1.04, 1.1, 0.1), (1.0, 1.02, 0.17), (0.9, 0.72, 0.215), (0.84, 0.36, 0.236)]
     bm = bmesh.new()
-    n = 16
+    n = 24
     def pt(kx, ky, z, i):
         a = 2 * math.pi * (i + 0.5) / n
         c, q = math.cos(a), math.sin(a)
@@ -219,9 +219,9 @@ def _():
         for r in range(4):
             for k in range(4 - r % 2):
                 x = -0.066 + k * 0.044 + (r % 2) * 0.022
-                cyl(0.021, 0.008, (x, -0.024, 0.036 + r * 0.043), "#a85a10" if (r + k) % 3 else "#ffcf50", rot=(90, 0, 0), verts=6, kind="s", grad=0)
+                cyl(0.021, 0.008, (x, -0.024, 0.036 + r * 0.043), "#a85a10" if (r + k) % 3 else "#ffcf50", rot=(90, 0, 0), verts=-6, kind="s", grad=0)
     for x, h in ((-0.07, 0.05), (0.02, 0.07), (0.07, 0.035)):
-        tube([(x, 0.0, h + 0.02), (x, -0.022, h * 0.6 + 0.02), (x, -0.045, 0.024)], [0.01, 0.012, 0.022], "#ffc030", verts=6, kind="s", grad=0)
+        tube([(x, 0.0, h + 0.02), (x, -0.022, h * 0.6 + 0.02), (x, -0.045, 0.024)], [0.012, 0.014, 0.013], "#ffc030", verts=6, kind="s", grad=0)
     box((0.13, 0.005, 0.045), (0.03, -0.074, 0.028), None, rot=(-14, 0, 0), bevel=0, kind=L("honeycomb"))
 
 
@@ -248,14 +248,14 @@ def _():
     box((0.19, 0.13, 0.13), (0, 0, 0.065), "#dcb868", bevel=0.004)
     box((0.184, 0.005, 0.124), (0, -0.067, 0.065), None, bevel=0, kind=L("clockwork_springs"))
     box((0.17, 0.11, 0.006), (0, 0, 0.131), "#4a3420", bevel=0, grad=0)
-    for x, y, h, lean, c, n in ((-0.045, 0.0, 0.13, -12, "#d8dee8", 4), (0.04, 0.01, 0.17, 14, "#ffb060", 5)):
+    for x, y, h, lean, c, n in ((-0.045, 0.0, 0.1, -4, "#e8eef8", 3), (0.045, 0.01, 0.14, 4, "#ffb060", 4)):
         pts = []
-        for k in range(n * 6 + 1):
-            a = k / 6 * 2 * math.pi
-            t = k / (n * 6)
-            pts.append((x + 0.03 * math.cos(a) + lean * 0.0035 * t * t * 3, y + 0.03 * math.sin(a), 0.13 + h * t))
-        tube(pts, 0.0065, c, verts=3, kind="s", grad=0)
-        ball(0.016, pts[-1], "#e04030", seg=5, grad=0)
+        for k in range(n * 9 + 1):
+            a = k / 9 * 2 * math.pi
+            t = k / (n * 9)
+            pts.append((x + 0.034 * math.cos(a) + lean * 0.0035 * t * t * 3, y + 0.034 * math.sin(a), 0.13 + h * t))
+        tube(pts, 0.009, c, verts=4, kind="s", grad=0)
+        ball(0.021, (x + lean * 0.0105, y, 0.15 + h), "#e04030", seg=5, grad=0)
 
 
 @model("good_truffles")
@@ -314,10 +314,10 @@ def _():
     for yy, z in body:
         w = 0.098 - 0.006 * math.sin(z / 0.245 * math.pi)
         d = max(yy, 0.003)
-        rows.append([bm.verts.new((x * w, math.sin((x + 1) / 2 * math.pi) * -d if s < 0 else math.sin((x + 1) / 2 * math.pi) * d, z)) for s, xs in ((-1, (-1, -0.5, 0, 0.5)), (1, (1, 0.5, 0, -0.5))) for x in xs])
+        rows.append([bm.verts.new((x * w, math.sin((x + 1) / 2 * math.pi) * -d if s < 0 else math.sin((x + 1) / 2 * math.pi) * d, z)) for s, xs in ((-1, (-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75)), (1, (1, 0.75, 0.5, 0.25, 0, -0.25, -0.5, -0.75))) for x in xs])
     for a, b in zip(rows, rows[1:]):
-        for i in range(8):
-            j = (i + 1) % 8
+        for i in range(16):
+            j = (i + 1) % 16
             bm.faces.new((a[i], a[j], b[j], b[i]))
     bm.faces.new(list(reversed(rows[0]))); bm.faces.new(rows[-1])
     shopkit._emit(bm, (0, 0, 0.014), None, None, L("kelp_crisps"), 0.08)
@@ -387,7 +387,7 @@ def _():
     plate([(-0.09, 0.2), (-0.085, 0.05), (-0.06, 0.012), (0, 0), (0.06, 0.012), (0.085, 0.05), (0.09, 0.2)], 0.075, (0, 0, 0), "#5a6a9a", axis="y", grad=0.25, bevel=0.012)
     box((0.186, 0.082, 0.022), (0, 0, 0.195), "#7a8ab8", bevel=0.005)
     for x, z, r in ((-0.045, 0.225, 0.045), (0.04, 0.23, 0.048), (0, 0.255, 0.042)):
-        ico(r, (x, 0, z), "#b8b4c4", sub=1, scale=(1, 0.8, 0.8), rot=(x * 800, 20, 0), grad=0.3)
+        ico(r, (x, 0, z), "#d0ccdc", sub=1, scale=(1, 0.8, 0.8), rot=(x * 800, 20, 0), grad=0.3)
     box((0.125, 0.004, 0.08), (0, -0.0395, 0.1), None, bevel=0, kind=L("grey_lint"))
 
 
@@ -433,7 +433,8 @@ def _():
     r = random.Random(9)
     for x, y, z in ((-0.05, 0, 0.036), (0.05, 0.01, 0.036), (0, -0.035, 0.034), (0, 0.045, 0.036), (-0.036, -0.012, 0.1), (0.04, -0.016, 0.1), (0.0, 0.035, 0.104), (-0.004, -0.01, 0.165), (0.05, 0.035, 0.16), (-0.052, 0.03, 0.158)):
         box((0.066, 0.066, 0.066), (x, y, z), ("#a8e4ff", "#d0f2ff", "#8ad4f8")[int(r.random() * 3)], rot=(r.uniform(-25, 25), r.uniform(-25, 25), r.uniform(0, 90)), bevel=0.009, kind="s", grad=0.1)
-    box((0.14, 0.006, 0.12), (0, -0.075, 0.085), None, bevel=0, kind=L("ice_cubes"))
+    lathe([(0.105, 0), (0.114, 0.13), (0.106, 0.132), (0, 0.03)], (0, 0, 0), "#3a86c8", verts=14, kind="s", grad=0.2)
+    patch("ice_cubes", 0.11, 0.012, 0.124, 82, 0.1165)
     lathe([(0.05, 0.19), (0.028, 0.212), (0.05, 0.25), (0.056, 0.262)], (0, 0, 0), "#e0f6ff", verts=9, kind="s", grad=0)
     torus(0.031, 0.009, (0, 0, 0.212), "#2a6ab0", seg=9, verts=4)
 
@@ -472,7 +473,7 @@ def _():
         box((0.012, 0.01, 0.009), (x, y, 0.233), "#c88a44", rot=(0, 0, x * 900), bevel=0, grad=0)
 
 
-@model("good_crater_glass")
+@model("good_crater_glass", facet="s")
 def _():
     # shards in a padded box
     box((0.2, 0.14, 0.09), (0, 0, 0.045), "#2c4c64", bevel=0.007)
@@ -480,7 +481,7 @@ def _():
     box((0.176, 0.116, 0.02), (0, 0, 0.092), "#f0e0c0", bevel=0.008)
     for x, y, h, w, lx, ly, c in ((-0.052, 0.01, 0.13, 0.026, 8, -16, "#38c8c0"), (0.0, 0.0, 0.19, 0.034, 3, 4, "#58f0e0"), (0.05, 0.012, 0.12, 0.028, 5, 20, "#2aa8b0"), (0.022, -0.034, 0.09, 0.022, 22, 10, "#88fff0")):
         with xf((x, y, 0.095), (lx, ly, x * 900)):
-            lathe([(w * 0.7, 0), (w, h * 0.35), (w * 0.62, h * 0.75), (0, h)], (0, 0, 0), c, verts=5, kind="s", grad=0.5)
+            lathe([(w * 0.7, 0), (w, h * 0.35), (w * 0.62, h * 0.75), (0, h)], (0, 0, 0), c, verts=-5, kind="s", grad=0.5)
 
 
 @model("good_golden_coupon")
@@ -590,7 +591,7 @@ def _():
         tube([(-0.1, y, 0.03), (-0.07, y, 0.11), (0, y, 0.155), (0.07, y, 0.11), (0.1, y, 0.03)], 0.007, "#e8cf98", verts=4, grad=0)
 
 
-@model("good_gen_ore")
+@model("good_gen_ore", facet="ot")
 def _():
     sculta("pk_crate")
     for i, (x, y, z, s) in enumerate(((-0.052, -0.03, 0.075, 0.05), (0.05, -0.032, 0.075, 0.048), (0.0, 0.04, 0.08, 0.054), (0.058, 0.04, 0.075, 0.042), (0.0, -0.01, 0.13, 0.05))):
@@ -607,10 +608,11 @@ def _():
             box((0.036, 0.07, 0.006), (0, 0, 0.024), "#fff4d8", bevel=0, grad=0)
 
 
-@model("good_gen_gem")
+@model("good_gen_gem", facet="t")
 def _():
     lathe([(0, 0), (0.09, 0), (0.095, 0.012), (0.075, 0.03), (0.07, 0.06), (0.09, 0.075), (0.082, 0.085), (0, 0.08)], (0, 0, 0), "#7a3058", verts=12, grad=0.2)
-    lathe([(0, 0), (0.055, 0.05), (0.062, 0.075), (0.036, 0.1), (0, 0.1)], (0, 0, 0.09), WHITE, verts=7, kind="t", grad=0.55)
+    for x, y, r, k in ((0, 0, 1.0, 0), (-0.05, -0.045, 0.5, 20), (0.055, -0.035, 0.42, 40)):
+        lathe([(0, 0), (0.05, 0.055), (0.062, 0.08), (0.04, 0.105), (0, 0.105)], (x, y, 0.08), WHITE, rot=(0, 0, k), verts=-6, kind="t", grad=0.6) if r == 1 else ico(0.05 * r, (x, y, 0.1), WHITE, kind="t", rot=(k, k, 0), grad=0.4)
     torus(0.084, 0.007, (0, 0, 0.08), "#f0c050", seg=12, verts=4)
 
 
@@ -639,7 +641,7 @@ def _():
 def _():
     # a paper cone of something that sparkles
     _tray()
-    drift(0.17, 0.12, 0.1, (0, 0, 0.02), WHITE, kind="t", n=7, seed=3, rough=0.4, fq=14, grad=0.35)
+    drift(0.17, 0.12, 0.1, (0, 0, 0.02), WHITE, kind="t", n=14, seed=3, rough=0.3, fq=14, grad=0.35)
     lathe([(0, 0), (0.018, 0.02), (0.03, 0.05), (0.02, 0.055), (0, 0.03)], (0.04, -0.03, 0.09), "#d8b060", verts=7, rot=(0, 50, 0))
     tube([(0.06, -0.03, 0.12), (0.1, -0.03, 0.17)], 0.007, "#d8b060", verts=4)
 
