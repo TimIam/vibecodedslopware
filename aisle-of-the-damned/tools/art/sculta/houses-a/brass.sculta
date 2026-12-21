@@ -1,0 +1,27 @@
+# Brassborn parts for tools/art/bld_a.py (metres, Z up). Gears lie flat, axis Z, outer radius 1: bld_a.py scales them.
+_tooth = extrude2d([(-0.02,-0.115),(0.17,-0.075),(0.2,-0.05),(0.2,0.05),(0.17,0.075),(-0.02,0.115)], -0.09, 0.09)
+_win5 = extrude2d([(0.28,-0.1),(0.6,-0.24),(0.6,0.24),(0.28,0.1)], -1, 1)
+gear12 = cyl(0.82, 0.18, segs=12) | add(_tooth | radial(12, r=0.8)) | cut(_win5 | radial(5, r=0)) | add(cyl(0.24, 0.3, segs=10)) | cut(cyl(0.1, 1, segs=8))
+_tooth2 = extrude2d([(-0.02,-0.08),(0.12,-0.05),(0.14,-0.03),(0.14,0.03),(0.12,0.05),(-0.02,0.08)], -0.09, 0.09)
+_win6 = extrude2d([(0.3,-0.09),(0.68,-0.27),(0.68,0.27),(0.3,0.09)], -1, 1)
+gear18 = cyl(0.88, 0.16, segs=18) | add(_tooth2 | radial(18, r=0.86)) | cut(_win6 | radial(6, r=0)) | add(cyl(0.26, 0.26, segs=8)) | cut(cyl(0.12, 1, segs=8))
+gear8 = cyl(0.76, 0.24, segs=16) | add(extrude2d([(-0.02,-0.16),(0.2,-0.1),(0.24,-0.07),(0.24,0.07),(0.2,0.1),(-0.02,0.16)], -0.12, 0.12) | radial(8, r=0.74)) | add(cyl(0.34, 0.34, segs=8)) | cut(cyl(0.14, 1, segs=8))
+# a pressure gauge, facing up: bezel, needle and ticks are parts of their own
+gauge = revolve([(0,0),(0.96,0),(1.04,0.06),(1.04,0.2),(0.94,0.26),(0.84,0.2),(0.84,0.1),(0,0.1)], segs=20)
+needle = extrude2d([(-0.06,-0.16),(0.06,-0.16),(0.02,0.7),(-0.02,0.7)], 0, 0.04) | add(cyl(0.11, 0.1, segs=8))
+valve = torus(0.42, 0.06) | add(box(0.8,0.07,0.06)) | add(box(0.07,0.8,0.06)) | add(cyl(0.1,0.16,segs=8)) | decimate(ratio=0.35)
+# the till: a round key, and price flags on stalks with text
+key = revolve([(0,0),(0.24,0),(0.26,0.05),(0.26,0.12),(0.2,0.16),(0,0.14)], segs=12)
+flag = box(0.95, 0.09, 0.62) | bevel(all, 0.03)
+# the tin can turret (radius 1.2, 3 high), ribbed, and its peeled lid with a ring pull
+can = revolve([(0,0),(1.2,0),(1.27,0.05),(1.27,0.14),(1.2,0.2),(1.2,0.8),(1.24,0.87),(1.2,0.94),(1.24,1.01),(1.2,1.08),(1.24,1.15),(1.2,1.22),(1.2,2.55),(1.27,2.62),(1.27,2.72),(1.18,2.76),(1.12,2.72),(1.12,2.5),(0,2.5)], segs=18)
+lid = revolve([(0,0),(0.5,0.02),(0.62,0.06),(0.74,0.02),(1.06,0.03),(1.18,0.1),(1.22,0.06),(1.18,0),(1.0,-0.05),(0,-0.05)], segs=18)
+ring = torus(0.26, 0.05) | scale(1.25,1,1) | decimate(ratio=0.3)
+# the kettle on the house roof
+kettle = revolve([(0,0),(0.8,0),(0.95,0.12),(1.0,0.4),(0.93,0.75),(0.7,1.05),(0.46,1.17),(0.46,1.24),(0.36,1.3),(0.18,1.38),(0,1.4)], segs=16)
+knob = revolve([(0,0),(0.07,0),(0.06,0.08),(0.13,0.15),(0.13,0.24),(0.06,0.3),(0,0.31)], segs=8)
+handle = tube(bezier([(0,-0.62,0),(0,-0.8,1.0),(0,0.8,1.0),(0,0.62,0)], segs=9), r=0.06)
+stackcap = revolve([(0,0),(0.3,0),(0.27,0.1),(0.27,0.55),(0.36,0.66),(0.36,0.76),(0.24,0.76),(0.22,0.5),(0,0.5)], segs=10)
+finial = revolve([(0,0),(0.2,0),(0.16,0.08),(0.08,0.14),(0.17,0.28),(0.17,0.38),(0.07,0.5),(0.03,0.85),(0,0.9)], segs=8)
+# a round-headed door surround of cut stone, 1.3 m wide inside, and its key
+port = pipe(1.0, 0.8, 0.16, segs=16)
