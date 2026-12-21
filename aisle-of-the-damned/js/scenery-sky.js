@@ -76,6 +76,17 @@ export function hallSky(T) {
   return halls.get(T.key[0] + T.torch);
 }
 
+// The light on the water (scenery-ground.js updateWater): as clear as a painted lake at noon whatever the sun and sky of the
+// zone are set to, and following the hour. light: what falls on it, sun: what glints off it.
+const wk = new THREE.Color(), wf = new THREE.Color(), white = new THREE.Color(1, 1, 1);
+export function waterLit(T, day, light, sun) {
+  const k = LEVELS.water, sharp = T.sun[1] / LEVELS.key, e = 1 / Math.max(0.5, T.exposure);            // the picture's own exposure is taken out again
+  wf.set(T.hemi[0]).lerp(white, 0.72); wk.set(T.sun[0]).lerp(white, 0.62);
+  wf.r *= day[5][0]; wf.g *= day[5][1]; wf.b *= day[5][2]; wk.r *= day[3][0]; wk.g *= day[3][1]; wk.b *= day[3][2];
+  sun.copy(wk).multiplyScalar(1.5 * k * sharp * day[4] * e);
+  light.copy(wf).multiplyScalar(0.58 * k * Math.min(1, 0.35 + 0.65 * sharp) * day[6] * e).add(wk.multiplyScalar(0.50 * k * sharp * day[4] * e));
+}
+
 export function createSky(renderer) {
   const scene = new THREE.Scene();
   const U = { uZenith: { value: new THREE.Color() }, uHorizon: { value: new THREE.Color() }, uGround: { value: new THREE.Color() }, uSun: { value: new THREE.Color() },

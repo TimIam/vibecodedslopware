@@ -102,7 +102,7 @@ void main(){
 
 const FINAL = /* glsl */`
 precision highp float; varying vec2 vUv; uniform sampler2D tScene; uniform sampler2D tBloom; uniform sampler2D tAir;
-uniform float uBloom, uExposure, uSat, uContrast, uVignette, uAspect, uFlash, uAces, uMood, uCurve, uSplit, uFloor, uGreen, uMoon; uniform vec3 uTint, uShade, uGlow, uMist, uShaft, uCloud;
+uniform float uBloom, uExposure, uSat, uContrast, uVignette, uAspect, uFlash, uAces, uMood, uCurve, uSplit, uFloor, uGreen, uMoon; uniform float uAmber; uniform vec3 uTint, uShade, uGlow, uMist, uShaft, uCloud;
 // a film curve with a straight middle (Uchimura): the painted colours come through as painted, only the ends bend
 vec3 film(vec3 x){
   const float m = 0.22, a = 1.04, l = 0.40, c = 1.18, l0 = (1.0 - m) * l / a, S0 = m + l0, S1 = m + a * l0, C2 = a / (1.0 - S1);
@@ -119,7 +119,10 @@ void main(){
   if (uMood > 0.5) {
     c *= mix(vec3(1.0), uCloud, air.g * smoothstep(0.02, 0.22, lit) * (1.0 - smoothstep(1.6, 3.0, lit)));
     c = mix(c, uMist * (0.75 + 0.25 * min(1.0, luma(c) * 2.0)), air.a * (1.0 - smoothstep(1.2, 2.4, lit)));
-    c = mix(c, luma(c) * vec3(0.60, 0.88, 1.55), uMoon * (1.0 - smoothstep(0.30, 1.1, lit)) * (1.0 - 0.85 * smoothstep(0.04, 0.22, c.r - c.b)));   // by moonlight the eye sees blue and grey, by lamplight it does not
+    // by moonlight the eye sees blue and grey, but cloth and tile still have a colour of their own; lamplight on blue stone is amber, not grey
+    float lamp = max(0.0, c.r - 0.85 * c.b);
+    c = mix(c, luma(c) * vec3(0.66, 0.90, 1.42), uMoon * (1.0 - smoothstep(0.30, 1.1, lit)) * (1.0 - smoothstep(0.03, 0.18, lamp)));
+    c = max(c + lamp * uAmber * vec3(0.34, -0.30, -0.80), c * vec3(1.0, 0.8, 0.4));
     c += uShaft * air.b;
   }
   c += texture2D(tBloom, vUv).rgb * uBloom;
@@ -136,7 +139,7 @@ void main(){
   else {
     // the grade works on what the eye sees (gamma space), so darks keep their detail
     c = pow(max(c, 0.0), vec3(1.0 / 2.2));
-    float leaf = max(0.0, c.g - max(c.r, c.b)); c += leaf * uGreen * vec3(0.42, -0.62, 0.20);     // sunlit grass is olive, not neon
+    float leaf = max(0.0, c.g - max(c.r, c.b)); c += leaf * uGreen * vec3(0.28, -0.55, 0.04);     // sunlit grass is a leaf green, not neon and not mustard
     float l = luma(c), hi = max(c.r, max(c.g, c.b)), lo = min(c.r, min(c.g, c.b)), ch = hi - lo;
     c = mix(vec3(l), c, uSat * mix(0.86, 1.0, smoothstep(0.02, 0.35, l)) * (1.0 - 0.36 * smoothstep(0.36, 0.90, ch)));   // pale colours gain, loud ones are held back
     c += (uCurve + (uContrast - 1.0) * 1.6) * (c - 0.44) * c * (1.0 - c) * 4.0;            // an S that never clips
@@ -173,7 +176,7 @@ export class Post {
     this.air = {}; for (const taps of [0, 6, 8]) this.air[taps] = mk(AIR, air, { defines: { TAPS: taps } });
     this.soften = mk(SOFTEN, { tMap: { value: null }, tDepth: { value: null }, uTexel: { value: new THREE.Vector2() }, uSpan: { value: 1 } });
     this.final = mk(FINAL, { tScene: { value: null }, tBloom: { value: null }, tAir: { value: null }, uBloom: { value: 0.6 }, uExposure: { value: 1 }, uSat: { value: 1.1 }, uContrast: { value: 1.04 },
-      uVignette: { value: 0.25 }, uAces: { value: 1 }, uAspect: { value: 1.6 }, uFlash: { value: 0 }, uMood: { value: 0 }, uCurve: { value: 0 }, uSplit: { value: 0 }, uFloor: { value: 0 }, uGreen: { value: 0 }, uMoon: { value: 0 },
+      uVignette: { value: 0.25 }, uAces: { value: 1 }, uAspect: { value: 1.6 }, uFlash: { value: 0 }, uMood: { value: 0 }, uCurve: { value: 0 }, uSplit: { value: 0 }, uFloor: { value: 0 }, uGreen: { value: 0 }, uMoon: { value: 0 }, uAmber: { value: 0 },
       uTint: { value: new THREE.Vector3(1, 1, 1) }, uShade: C3(), uGlow: C3(), uMist: C3(), uShaft: C3(), uCloud: C3() });
     const flat = (...px) => { const t = new THREE.DataTexture(new Uint8Array(px), 1, 1); t.needsUpdate = true; return t; };
     this.black = flat(0, 0, 0, 255); this.clear = flat(255, 0, 0, 0);
@@ -218,7 +221,10 @@ export class Post {
     const autoClear = r.autoClear;
     r.autoClear = true;
     r.setRenderTarget(this.rt);
+    // the haze starts well above the middle of the view (scenery.js measures it from below the middle)
+    const fog = scene.fog, near = fog?.near; if (mood && fog) fog.near = Math.min(near + (hh / Math.max(0.3, -v3.y)) * 0.724 * (0.25 + LEVELS.hazeFrom), near + (fog.far - near) * 0.8);
     r.render(scene, camera);
+    if (mood && fog) fog.near = near;
 
     // ---- the air
     const u = this.final.uniforms, hasSun = !!sun && sun.intensity > 0;
@@ -263,8 +269,13 @@ export class Post {
     if (mood) {
       const dusk = p.dusk || 0;                                             // 0..1: the sun is going down or coming up (optional)
       u.uExposure.value *= (1 + night * (mood.night ? 0 : L.nightLift + (mood.nightUp || 0))) * (1 + dusk * (mood.night ? 0 : L.duskLift)) * (1 - this.weather.wet * 0.12); u.uSat.value *= 1 - this.weather.wet * 0.12;
-      u.uCurve.value = L.curve; u.uSplit.value = L.split; u.uFloor.value = L.floor * (mood.hero ? 0.4 : 1); u.uMoon.value = L.moon * night; u.uGreen.value = L.green;
+      u.uCurve.value = L.curve; u.uSplit.value = L.split * M('split', 1) * (1 + Math.max(dusk, mood.night || 0)); u.uFloor.value = L.floor * (mood.hero ? 0.4 : 1); u.uMoon.value = L.moon * night; u.uAmber.value = L.amber * night; u.uGreen.value = L.green;
       tone(u.uShade.value, 'shade'); tone(u.uGlow.value, 'glow');
+      // the eye adapts to the sun: white cloth stays white, and the shade beside it goes a clean blue
+      if (mood.key && !mood.hero) {
+        const b = M('balance', L.balance) * (mood.night ? 0.4 : 1) * (1 - dusk * 0.6) * (1 - night), k = cityCol.set(mood.key[0]), g = lum(k), t = u.uTint.value;
+        t.set(t.x * (g / k.r) ** b, t.y * (g / k.g) ** b, t.z * (g / k.b) ** b);
+      }
       if (dusk) { u.uShade.value.lerp(lean(cityCol, L.duskShade), dusk * 0.6); u.uGlow.value.lerp(lean(cityCol, L.duskGlow), dusk * 0.8); }
       if (night && !mood.night) { u.uShade.value.lerp(lean(cityCol, L.nightShade), night * 0.7); u.uGlow.value.lerp(lean(cityCol, L.nightGlow), night * 0.5); }
       u.uCloud.value.setRGB(0.60, 0.66, 0.80);
