@@ -36,6 +36,8 @@ import { createRig } from './camrig.js';   // the camera rig: damped follow, loo
 import { createAudio } from './audio.js';
 import * as UIDebug from './ui-debug.js';     // F9 debug menu with ?debug: look sliders, teleports, cheats (js/ui-debug.js)
 import { createFolkView } from './townsfolk-view.js';   // townsfolk and gate guards near the camera (js/townsfolk.js)
+import * as UIFish from './ui-fishing.js';   // Fishing and Cooking: the panel, the eating bar, the craft window's pages (js/ui-fishing.js)
+import { createFishingView } from './fishing-view.js';   // the rod, the bobber, the camp fire (js/fishing-view.js)
 import * as UITravel from './ui-travel.js';   // the Loading Dock window and the trolley under the hero (js/ui-travel.js)   // sound: the adaptive score, ambience and every effect, all synthesized (js/audio*.js)
 
 const $ = s => document.querySelector(s);
@@ -85,6 +87,8 @@ const extras = new Map();    // ground loot, chests, nodes, corpses ...
 const FX = createVfx({ scene, camera, G, objOf: id => objs.get('e' + id) });   // js/vfx.js: every effect, floating text, shake, hitstop
 const PORT = createPortraits({ renderer, objOf: id => objs.get('e' + id), soft: !!env.state?.().software });
 const FOLKV = createFolkView({ scene, heightAt: (x, z) => env.heightAt?.(x, z) || 0 });
+const FISHV = createFishingView({ scene, G, camera, env, viewOf: () => VIEW / RIG.effective });
+const FISHUI = UIFish.init({ G, UI, project: toScreen, bobber: v => FISHV.bobber(v) });
 const AUD = createAudio({ G, camera, env, Prefs: UI.Prefs, shopToWorld });   // listens to G.fx, the log, the zone and the till (js/audio.js); window.__aud
 UI.Settings.init({ env, rescale: UI.applyScale, feel: o => FX.setFeel(o) });   // settings window: graphics tier, UI size, shake and hit-pause strength, nameplates, keys (js/ui-settings.js)
 UI.Chat.init({ G, Net, where: () => zoneTitle() });  // chat input and slash commands (js/ui-chat.js)
@@ -404,6 +408,7 @@ function syncLabels() {
   if (G.mode === 'town' || G.mode === 'field' || G.mode === 'dungeon') {
     for (const it of G.interactables()) {
       if (Math.hypot(it.x - G.hero.x, it.z - G.hero.z) > 30) continue;
+      if (it.kind === 'fish') { if (!G.fishing) label('p' + it.id, esc(it.label), it.x, 0.5, it.z, 'place'); continue; }      // on the water; the panel takes over once the line is in
       if (it.kind === 'plot' || (it.kind === 'store' && it.plot)) { label('p' + it.id, plotSign(it.plot), it.x, 4.2, it.z, 'place sign'); continue; }
       label('p' + it.id, esc(it.label).replace(/\s*\[!\]/, '<b class="qm">!</b>'), it.x, it.kind === 'node' || it.kind === 'skin' || it.kind === 'chest' ? 1.4 : it.kind === 'store' && G.mode === 'town' ? 3.2 : topOf(npcObjs.get(it.id), 2.6, 0.5), it.z, 'place');
     }
@@ -663,7 +668,7 @@ function renderHud(force) {
   // prompt
   const nr = G.nearest();
   const pr = $('#prompt');
-  pr.classList.toggle('hidden', !nr);
+  pr.classList.toggle('hidden', !nr); pr.classList.toggle('fish', nr?.kind === 'fish');
   if (nr) { const ph = `<kbd>${esc(UI.Keys.label('interact'))}</kbd>${esc(nr.label)}`; if (pr._h !== ph) { pr.innerHTML = ph; pr._h = ph; } }
   // shop bar
   const inShop = G.mode === 'shop';
@@ -680,6 +685,7 @@ function renderHud(force) {
   questArrow();
   drawCompass();
   if (G.deathReport && ($('#death').classList.contains('hidden') || $('#death')._sig !== deathSig(G.deathReport))) showDeath(G.deathReport);   // again when the server's body comes back
+  if (G.popup && UI.Cards.story(G.popup)) { G.popup = UI.Cards.reading(); if (!G.popup) $('#popup').classList.add('hidden'); }   // in a fight a story page waits as a card (js/ui-cards.js)
   if (G.popup && !G.pvp?.active && $('#popup').classList.contains('hidden') && !UI.Intro.active()) showPopup(G.popup);
 }
 // A body to run back to (js/corpse-run.js): a pale figure lying on a ring, under a tall beam seen from far off.
@@ -851,6 +857,7 @@ function itemLines(it) {
   let lines;
   if ((it.type === 'gear' && it.base) || it.type === 'consumable') { try { lines = I.itemTooltip(it).filter(l => !/^Fair price /.test(l.text)); } catch { lines = null; } }
   if (it.type === 'mat' && (I.isUnidentified(it) || I.isMushroom(it.id))) lines = mushroomLines(it);
+  if (it.type === 'mat' && I.isFish(it.id)) lines = UIFish.fishLines(it);
   if (!lines) {
     lines = [{ text: it.name + ((it.qty || 1) > 1 ? ` x${it.qty}` : ''), color: D.RARITY[it.rarity]?.color || '#fff' }];
     if (it.type === 'good') lines.push({ text: `Shop good · ${D.GOODS[it.id]?.kind || ''}`, color: '#ccc' });
@@ -862,7 +869,7 @@ function itemLines(it) {
   if (it.type === 'gear') lines.push(...UI.compareLines(it, G.char.equip, I.STAT_NAMES));   // green / red deltas against the equipped piece
   if (it.type === 'consumable') {
     const binding = G.quickSlots().find(q => q.id === it.id);
-    lines.push({ text: 'Double-click to use' + (binding ? ' · ' + UI.Keys.label('quick' + binding.slot) : ''), color: '#9eff9e' });
+    lines.push({ text: (I.isDish(it) ? 'Eat: click' : 'Double-click to use') + (binding ? ' · ' + UI.Keys.label('quick' + binding.slot) : ''), color: '#9eff9e' });
     lines.push({ text: 'Drag onto a quick slot to assign', cls: 'dim' });
   }
   const guess = Shop.ledgerGuess(G.shop?.ledger || {}, it);
@@ -893,7 +900,7 @@ function togglePanel(p) { const e = $('#panel-' + p); if (e.classList.contains('
 document.querySelectorAll('.panel .x').forEach(x => x.onclick = () => { x.closest('.panel').classList.add('hidden'); if (x.closest('#panel-fixture')) selFix = null; });
 document.querySelectorAll('#menubar button').forEach(b => b.onclick = () => togglePanel(b.dataset.panel));
 const isOpen = p => !$('#panel-' + p).classList.contains('hidden');
-let selFix = null, dragging = null, selRecipe = null, recipeFilter = 'all';
+let selFix = null, dragging = null, selRecipe = null, recipeFilter = 'all', craftPage = 'craft', ateAt = -1e9;      // craftPage: craft | cooking | fishing (js/ui-fishing.js)
 // Rebuilding the grid on drop can detach the drag source before dragend and
 // synthesize a fresh mouseenter over the item that just landed.
 let lastDrop = null;
@@ -913,7 +920,7 @@ function renderPanels(force) {
   UIProp.tick();
   if (G.ui === 'vendor') { G.ui = null; openPanel('vendor'); openPanel('bag'); }
   if (G.ui === 'party') { G.ui = null; openPanel('party'); }
-  if (G.ui === 'craft') { G.ui = null; openPanel('craft'); }
+  if (G.ui === 'craft') { G.ui = null; const w = G.waterNear?.(); if (w && G.nearest()?.kind === 'fish') craftPage = 'fishing'; openPanel('craft'); }
   if (G.ui === 'npc') { G.ui = null; openPanel('npc'); }
   if (G.ui === 'property') { G.ui = null; UIProp.openBuilding(G.propertyAt); }
   if (G.ui === 'properties') { G.ui = null; UIProp.openPage(); }
@@ -935,7 +942,7 @@ function renderPanels(force) {
     else if (force || panelSig.npc !== qSig + G.dialog.npc) { panelSig.npc = qSig + G.dialog.npc; renderNpc(); }
   }
   if (isOpen('map')) { const s = G.mode + G.zoneId + G.char.level + JSON.stringify(G.char.quests.active) + JSON.stringify(G.char.quests.story); if (force || panelSig.map !== s) { panelSig.map = s; renderMap(); } }
-  if (isOpen('craft')) { const s = JSON.stringify(G.char.prof) + bagSig + selRecipe + recipeFilter + (G.craftResult?.item?.uid || '') + G.char.gold; if (force || panelSig.craft !== s) { panelSig.craft = s; renderCraft(); } }
+  if (isOpen('craft')) { const s = JSON.stringify(G.char.prof) + bagSig + selRecipe + recipeFilter + (G.craftResult?.item?.uid || '') + G.char.gold + craftPage + (craftPage === 'fishing' ? JSON.stringify(((w) => w && [w.water, w.tier])(G.waterNear?.()) || 0) : ''); if (force || panelSig.craft !== s) { panelSig.craft = s; renderCraft(); } }
 }
 function renderBag() {
   const box = $('#bag'); box.innerHTML = '';
@@ -946,6 +953,7 @@ function renderBag() {
     ? 'Item at risk! Slot ' + (bag.goodsSlot + 1) + ' protects only goods and materials. Move this item to a regular lock.'
     : holding ? 'Right-click to set 6 locks. The seventh protects only goods and materials.'
     : 'Right-click a slot to lock it (6 max). Drag to a shelf to stock. Double-click gear to wear it.';
+  const eat = i => { if (performance.now() - ateAt < 600) return; ateAt = performance.now(); G.useConsumable(i); hideTip(); renderPanels(true); };      // the second half of a double-click is not a second helping
   G.char.bag.slots.forEach((it, i) => {
     const locked = Bag.isProtected(bag, i);
     const d = el('div', 'islot' + (locked ? ' prot' : '') + (it ? ' has' + UI.rarityClass(it) : ''), slotHtml(it) + (locked ? `<i class="lk">${UI.menuIcon('lock')}</i>` : ''));
@@ -955,8 +963,8 @@ function renderBag() {
       d.draggable = true;
       d.ondragstart = ev => { dragging = { bag: i }; ev.dataTransfer.setData('text/plain', 'bag:' + i); hideTip(); };
       d.ondragend = () => { dragging = null; hideTip(); renderPanels(true); };
-      d.ondblclick = () => { if (it.type === 'gear') { const r = G.equip(i); if (!r.ok) G.say(r.reason, 'warn'); renderPanels(true); } else if (it.type === 'consumable') { G.useConsumable(i); renderPanels(true); } else if (I.isUnidentified(it)) { Promise.resolve(G.identify(i)).then(() => { hideTip(); renderPanels(true); }); } };
-      d.onclick = ev => { if (isOpen('vendor') && ev.shiftKey) { G.sellToVendor(i); renderPanels(true); } else if (ev.altKey) { G.salvage(i); renderPanels(true); } else if ((ev.ctrlKey || ev.metaKey) && G.bankOpen()) { G.toBank(i); renderPanels(true); } else if ((ev.ctrlKey || ev.metaKey) && G.cartOpen()) { G.toCart(i); renderPanels(true); } };
+      d.ondblclick = () => { if (it.type === 'gear') { const r = G.equip(i); if (!r.ok) G.say(r.reason, 'warn'); renderPanels(true); } else if (I.isDish(it)) eat(i); else if (it.type === 'consumable') { G.useConsumable(i); renderPanels(true); } else if (I.isUnidentified(it)) { Promise.resolve(G.identify(i)).then(() => { hideTip(); renderPanels(true); }); } };
+      d.onclick = ev => { if (isOpen('vendor') && ev.shiftKey) { G.sellToVendor(i); renderPanels(true); } else if (ev.altKey) { G.salvage(i); renderPanels(true); } else if ((ev.ctrlKey || ev.metaKey) && G.bankOpen()) { G.toBank(i); renderPanels(true); } else if ((ev.ctrlKey || ev.metaKey) && G.cartOpen()) { G.toCart(i); renderPanels(true); } else if (I.isDish(it) && !(ev.shiftKey || ev.ctrlKey || ev.metaKey)) eat(i); };
       d.onmouseenter = ev => { if (!dragging) itemTip(ev, it); };
       d.onmousemove = ev => tip.classList.contains('hidden') ? itemTip(ev, it) : moveTip(ev);
       d.onmouseleave = hideTip;
@@ -1231,6 +1239,7 @@ function renderMap() {   // terrain, coast, regions, quests, dungeons: js/ui-map
 }
 function recipeIcon(r) {
   const o = r.output || {};
+  if (o.kind === 'dish') return UI.itemIcon({ type: 'consumable', id: o.id });
   if (o.kind === 'consumable') { const c = I.CONSUMABLES[o.id] || {}; return UI.itemIcon({ type: 'consumable', effect: c.effect, stat: c.stat, name: c.name }); }
   if (o.kind === 'trade') return UI.itemIcon({ type: 'mat', id: o.id }, { source: 'craft' });
   const b = I.BASE[o.base] || {};
@@ -1241,28 +1250,38 @@ function renderCraft() {
   const pb = (id, attr, on, extra = '') => `<button data-${attr}="${id}" class="${on ? 'on' : ''}" title="${esc(I.PROFESSIONS[id].makes || I.PROFESSIONS[id].gathers || '')}"><i>${UI.profIcon(id)}</i>${esc(I.PROFESSIONS[id].name)}${extra}</button>`;
   const prim = I.PRIMARY.map(id => pb(id, 'prim', p.primary === id)).join('');
   const sec = I.SECONDARY.map(id => pb(id, 'sec', p.known.includes(id), p.known.includes(id) ? ` <em>${p.secondary[id] || 0}</em>` : '')).join('');
-  let recipes = Craft.recipesFor(p);
-  if (recipeFilter === 'can') recipes = recipes.filter(r => p.primarySkill >= r.reqSkill);
+  const cooking = craftPage === 'cooking', prof = cooking ? 'cooking' : p.primary;      // the recipe list and its detail serve both
+  let recipes = Craft.recipesFor(p, prof);
+  if (cooking) recipes = [...recipes.filter(r => !r.trade), ...recipes.filter(r => r.trade)];      // dinner first, the errands under it
+  if (recipeFilter === 'can') recipes = recipes.filter(r => I.craftSkill(p, prof) >= r.reqSkill);
   const rows = recipes.map(r => { const st = Craft.recipeState(p, r, counts); return `<div class="recipe ${selRecipe === r.id ? 'sel' : ''} ${st.skillOk ? '' : 'dim'} ${st.matsOk && st.skillOk ? 'can' : ''}" data-r="${r.id}"><i>${recipeIcon(r)}</i><b>${esc(r.name)}</b><small>L${r.level} · skill ${r.reqSkill}</small></div>`; }).join('');
-  const sel = selRecipe && I.RECIPE[selRecipe] && Craft.recipeState(p, I.RECIPE[selRecipe], counts);
-  const res = G.craftResult?.ok ? G.craftResult : null;
+  const sel = selRecipe && I.RECIPE[selRecipe]?.profession === prof && Craft.recipeState(p, I.RECIPE[selRecipe], counts);
+  const res = G.craftResult?.ok && (!G.craftResult.recipe || G.craftResult.recipe.profession === prof) ? G.craftResult : null;
   const supplies = Craft.SUPPLIES.map(m => `<button data-buy="${m.id}"><i>${UI.itemIcon({ type: 'mat', id: m.id }, { source: 'vendor' })}</i>${esc(m.name)} ${UI.coins(m.fair)}</button>`).join('');
   const salv = p.known.includes('salvaging') ? G.char.bag.slots.map((it, i) => it && (it.type === 'gear' || (it.type === 'good' && I.GOOD_REAGENTS[it.id])) ? `<button data-salv="${i}" class="r-${it.rarity}"><i>${UI.itemIcon(it, itemMeta(it))}</i>${esc(it.name)}${(it.qty || 1) > 1 ? ' x' + it.qty : ''}</button>` : '').join('') : '<small>Learn Salvaging to break gear and monster goods into parts.</small>';
   const myco = p.known.includes('mycology') ? G.char.bag.slots.map((it, i) => I.isUnidentified(it) ? `<button data-ident="${i}"><i>${UI.itemIcon(it, itemMeta(it))}</i>Identify (slot ${i + 1})</button>` : '').join('') || '<small>No unidentified mushrooms in your bag. Anyone can pick them in the wild; Sporewood is full of them.</small>' : '<small>Learn Mycology to identify the mushrooms anyone picks, and to see what the ones on other shelves really are.</small>';
-  const top = sel ? Math.max(...Object.values(sel.odds), 0.0001) : 1;
+  const top = sel?.odds ? Math.max(...Object.values(sel.odds), 0.0001) : 1;      // cooking has no odds: a dish has no quality
   const detail = sel ? `<div class="rd-head"><i>${recipeIcon(sel.recipe)}</i><div><b>${esc(sel.recipe.name)}</b><small>item level ${sel.recipe.level} · needs skill ${sel.recipe.reqSkill}</small></div></div>
     <h4>Materials</h4><div class="mats">${sel.mats.map(m => `<div class="${m.have >= m.qty ? 'have' : 'miss'}"><i>${UI.itemIcon({ type: 'mat', id: m.id }, { source: I.MATERIALS[m.id]?.source })}</i><span>${esc(m.name)}${m.vendor ? ' <small>(supplies)</small>' : ''}</span><b>${m.have}/${m.qty}</b></div>`).join('')}</div>
-    ${sel.recipe.trade ? `<p class="trade-note">Trade Order: any vendor buys the crate back for <b>${I.MATERIALS[sel.recipe.output.id].fair}g</b>, ${I.tradeProfit(sel.recipe)}g more than its supplies cost. Buy the supplies from any supplier; each order takes ${I.TRADE.secs} s and pays ${W.xpForWork('craft', sel.recipe.level, G.char.level)} XP.</p>` : `<p class="trade-note">Pays ${W.xpForWork('craft', sel.recipe.level, G.char.level)} XP.</p>`}
-    <h4>Quality odds</h4><div class="odds">${Object.entries(sel.odds).map(([q, v]) => `<span style="color:${Craft.qualityColor(+q)}" title="quality ${q}"><em>${(v * 100).toFixed(v < 0.01 ? 1 : 0)}%</em><i style="height:${Math.max(3, 70 * v / top).toFixed(0)}%"></i><b>${q}</b></span>`).join('')}</div>
-    <button id="docraft" ${sel.matsOk && sel.skillOk ? '' : 'disabled'}>Craft</button>` : '<p>Pick a recipe.</p>';
-  const rolled = res ? `<div class="qroll ${res.masterwork ? 'mw' : ''}" style="color:${Craft.qualityColor(res.quality)}"><div class="itag has${UI.rarityClass(res.item)}">${slotHtml(res.item)}</div><div><b>Quality ${res.quality}${res.masterwork ? ' - MASTERWORK' : ''}</b><span class="r-${res.item.rarity}">${esc(res.item.name)}</span></div></div>` : '';
+    ${!sel.odds ? UIFish.dishDetail(sel.recipe, G, UI) : `${sel.recipe.trade ? `<p class="trade-note">Trade Order: any vendor buys the crate back for <b>${I.MATERIALS[sel.recipe.output.id].fair}g</b>, ${I.tradeProfit(sel.recipe)}g more than its supplies cost. Buy the supplies from any supplier; each order takes ${I.TRADE.secs} s and pays ${W.xpForWork('craft', sel.recipe.level, G.char.level)} XP.</p>` : `<p class="trade-note">Pays ${W.xpForWork('craft', sel.recipe.level, G.char.level)} XP.</p>`}
+    <h4>Quality odds</h4><div class="odds">${Object.entries(sel.odds).map(([q, v]) => `<span style="color:${Craft.qualityColor(+q)}" title="quality ${q}"><em>${(v * 100).toFixed(v < 0.01 ? 1 : 0)}%</em><i style="height:${Math.max(3, 70 * v / top).toFixed(0)}%"></i><b>${q}</b></span>`).join('')}</div>`}
+    <button id="docraft" ${sel.matsOk && sel.skillOk ? '' : 'disabled'}>${cooking ? 'Cook' : 'Craft'}</button>` : '<p>Pick a recipe.</p>';
+  const rolled = res && res.quality == null ? `<div class="qroll" style="color:#7dff6a"><div class="itag has">${slotHtml(res.item)}</div><div><b>${cooking ? 'Cooked' : 'Made'}</b><span>${esc(res.item.name)}</span></div></div>` : res ? `<div class="qroll ${res.masterwork ? 'mw' : ''}" style="color:${Craft.qualityColor(res.quality)}"><div class="itag has${UI.rarityClass(res.item)}">${slotHtml(res.item)}</div><div><b>Quality ${res.quality}${res.masterwork ? ' - MASTERWORK' : ''}</b><span class="r-${res.item.rarity}">${esc(res.item.name)}</span></div></div>` : '';
   const orders = G.craftOrders().map(o => `<div class="qline story"><b>${esc(o.title)}</b><small>Commission · ${esc(o.professionName)}, quality ${o.minQuality} or better</small><div class="obj">${esc(o.text)}</div><div class="pay"><span>${o.self ? 'By your own hands' : `${o.fee}g an attempt`} · ${(o.chance * 100).toFixed(0)}% each try</span><button data-order="${o.line}">${o.self ? 'Make it' : 'Commission'}</button></div></div>`).join('');
-  $('#craft').innerHTML = `${orders ? `<h4>Commissions</h4>${orders}` : ''}<h4>Primary craft ${p.primary ? '' : '- pick one'}</h4><div class="profs">${prim}</div>
+  const cols = `<div class="craftcols"><div><label><input type="checkbox" id="rf" ${recipeFilter === 'can' ? 'checked' : ''}> only what my skill allows</label><div class="recipes">${rows}</div></div>
+  <div class="rdetail">${detail}${rolled}</div></div>`;
+  const others = `<h4>Gathering, fishing and cooking (any number)</h4><div class="profs">${sec}</div>`, tabs = UIFish.tabsHtml(p, craftPage, UI);
+  const listAt = $('#craft .recipes')?.scrollTop || 0;
+  $('#craft').innerHTML = craftPage === 'fishing' ? tabs + UIFish.fishingPage(G, UI) + others
+    : cooking ? `${tabs}${Craft.knows(p, 'cooking') ? UIFish.skillBar('Cooking', p.secondary.cooking || 0) + cols : UIFish.cookingIntro(UI)}<h4>Supplies</h4><div class="supplies">${supplies}</div>${others}`
+    : `${tabs}${orders ? `<h4>Commissions</h4>${orders}` : ''}<h4>Primary craft ${p.primary ? '' : '- pick one'}</h4><div class="profs">${prim}</div>
   ${p.primary ? `<div class="skillline"><span>${esc(I.PROFESSIONS[p.primary].name)} skill</span><div class="bar"><i style="width:${(100 * p.primarySkill / I.MAX_CRAFT_SKILL).toFixed(1)}%"></i><span>${p.primarySkill} / ${I.MAX_CRAFT_SKILL}</span></div></div>` : ''}
-  <h4>Gathering (any number)</h4><div class="profs">${sec}</div>
-  ${p.primary ? `<div class="craftcols"><div><label><input type="checkbox" id="rf" ${recipeFilter === 'can' ? 'checked' : ''}> only what my skill allows</label><div class="recipes">${rows}</div></div>
-  <div class="rdetail">${detail}${rolled}</div></div>` : '<p>Primary crafts: armorsmith (plate, mail), weaponsmith, tailor (cloth), leatherworker, alchemist (potions, poisons), jeweler (rings, necks, trinkets, relics), luthier (instruments, bows, staves). Crafted gear rolls quality 94 to 101; 100 and 101 are yellow masterwork, and only a maxed crafter can roll 101.</p>'}
+  ${others}
+  ${p.primary ? cols : '<p>Primary crafts: armorsmith (plate, mail), weaponsmith, tailor (cloth), leatherworker, alchemist (potions, poisons), jeweler (rings, necks, trinkets, relics), luthier (instruments, bows, staves). Crafted gear rolls quality 94 to 101; 100 and 101 are yellow masterwork, and only a maxed crafter can roll 101.</p>'}
   <h4>Supplies</h4><div class="supplies">${supplies}</div><h4>Salvage</h4><div class="supplies">${salv}</div><h4>Mycology${p.known.includes('mycology') ? ` <em>${p.secondary.mycology || 0}</em>` : ''}</h4><div class="supplies">${myco}</div>`;
+  // the list stays where you scrolled it, and moves only if the recipe you picked would be out of sight
+  const list = $('#craft .recipes'), row = list?.querySelector('.sel');
+  if (list) { list.scrollTop = listAt; if (row) { const a = row.offsetTop - list.offsetTop, b = a + row.offsetHeight; if (a < list.scrollTop || b > list.scrollTop + list.clientHeight) list.scrollTop = a - list.clientHeight / 3; } }
   if (G.char.wear > 0 && G.nearSmith()) repairControl($('#craft'));
   $('#craft').querySelectorAll('[data-prim]').forEach(b => b.onclick = () => {
     const id = b.dataset.prim; if (p.primary === id) return;
@@ -1271,7 +1290,10 @@ function renderCraft() {
     if (p.primary) confirmBox(`Become a ${I.PROFESSIONS[id].name}?`, `You can only have one primary craft. Switching from ${I.PROFESSIONS[p.primary].name} throws away your ${lost} skill points in it. This cannot be undone.`, doIt);
     else doIt();
   });
-  $('#craft').querySelectorAll('[data-sec]').forEach(b => b.onclick = () => { G.learnSecondary(b.dataset.sec); renderPanels(true); });
+  // Fishing and Cooking have a page of their own: learning one opens it, and a click on a known one goes there
+  $('#craft').querySelectorAll('[data-sec]').forEach(b => b.onclick = () => { const id = b.dataset.sec; if (!Craft.knows(p, id)) G.learnSecondary(id); if (UIFish.PAGES.includes(id)) craftPage = id; renderPanels(true); });
+  $('#craft').querySelectorAll('[data-page]').forEach(b => b.onclick = () => { craftPage = b.dataset.page; renderPanels(true); });
+  $('#craft').querySelectorAll('[data-fish]').forEach(b => { b.onmouseenter = ev => itemTip(ev, { type: 'mat', id: b.dataset.fish, name: I.MATERIALS[b.dataset.fish].name, qty: 1, rarity: 'common', fair: I.MATERIALS[b.dataset.fish].fair }); b.onmousemove = moveTip; b.onmouseleave = hideTip; });
   $('#craft').querySelectorAll('[data-order]').forEach(b => b.onclick = () => { G.craftOrder(b.dataset.order); renderPanels(true); });
   $('#craft').querySelectorAll('[data-r]').forEach(b => b.onclick = () => { selRecipe = b.dataset.r; renderPanels(true); });
   $('#craft').querySelectorAll('[data-buy]').forEach(b => b.onclick = () => { G.buySupply(b.dataset.buy, 1); renderPanels(true); });
@@ -1377,6 +1399,7 @@ canvas.addEventListener('mousedown', async ev => {
   const g = pickNear(G.ground, ev.clientX, ev.clientY, 26);
   if (g) { G.pending = { pickup: g.id }; G.moveTo = { x: g.x, z: g.z, range: 0.9 }; return; }
   const it = pickNear(G.interactables(), ev.clientX, ev.clientY);
+  if (it?.kind === 'fish') { G.interact(it.id); return; }      // the spot is out on the water: cast or reel from here, do not walk to it
   if (it) { G.pending = { interact: it.id }; G.moveTo = { x: it.x, z: it.z, range: 1.6 }; return; }
   const ally = pickEntity(ev.clientX, ev.clientY, true);
   if (ally) { G.selectTarget(ally); return; }
@@ -1427,7 +1450,7 @@ addEventListener('keydown', ev => {
     return;
   }
   if (act && act.startsWith('skill')) G.cast(+act.slice(5) - 1);
-  else if (act === 'interact') { const n = G.nearest(); if (n) G.interact(n.id); }
+  else if (act === 'interact') { const n = G.nearest(); if (n && !(ev.repeat && n.kind === 'fish')) G.interact(n.id); }   // a held key must not cast and reel, cast and reel
   else if (act && panels.includes(act)) togglePanel(act);   // bag, char, quests, map, craft, help, settings
   else if (act === 'rotate' && build.type) build.rot = (build.rot + 1) % 2;
   else if (act === 'mutemusic' && !ev.repeat) { const m = UI.Prefs.get('musicMute') !== true; UI.Prefs.set('musicMute', m); G.say(m ? 'Music muted. N turns it back on.' : 'Music on.'); }
@@ -1436,8 +1459,8 @@ addEventListener('keydown', ev => {
   else if (act === 'mount' && !ev.repeat) G.mountUp();   // the Runaway Trolley (js/travel.js)
   else if (act === 'legendary' && !ev.repeat) G.castLegendary();
   else if (act?.startsWith('pet') && !ev.repeat) UI.Pet.action(act);   // the pet bar (js/ui-pet.js)
-  else if (act === 'target') { if (UI.focusInUi()) return; ev.preventDefault(); const e = ev.shiftKey ? null : pickTab(); if (e) G.selectTarget(e); else UI.focusFrontWindow(); }   // no enemy in reach (or Shift): Tab walks the front window instead
-  else if (k === 'escape') { const busy = panels.some(isOpen) || build.type || G.target; closePanels(); build.type = null; ghost.visible = false; G.selectTarget(null); UI.hideTip(); if (!busy) UI.Menu.toggleSys(true); }   // nothing left to close: the game menu
+  else if (act === 'target') { if (UI.focusInUi()) return; ev.preventDefault(); const e = ev.shiftKey ? null : pickTab(); if (e) G.selectTarget(e); else if (!UI.focusFrontWindow() && ev.shiftKey) UI.Cards.focus(); }   // no enemy in reach (or Shift): Tab walks the front window instead
+  else if (k === 'escape') { const busy = panels.some(isOpen) || build.type || G.target || G.fishing; if (G.fishing && !panels.some(isOpen)) G.stopFishing?.('stopped'); closePanels(); build.type = null; ghost.visible = false; G.selectTarget(null); UI.hideTip(); if (!busy) UI.Menu.toggleSys(true); }   // nothing left to close: the game menu
 });
 addEventListener('keyup', ev => keys.delete(UI.Keys.norm(ev)));
 addEventListener('blur', () => keys.clear());
@@ -1484,6 +1507,7 @@ function render(dt) {
   syncEntities(dt);
   if (G.folk && (render.nightT = (render.nightT || 0) - dt) <= 0) { render.nightT = 1; G.folk.night = env.S?.dayNight || 0; }   // most townsfolk go in at night
   FOLKV.sync(G.mode === 'town' || G.mode === 'field' ? G.folk : null, G.hero, dt);
+  FISHV.sync(G.hero && objs.get('e' + G.hero.id), dt);      // after the poses, before the picture
   const shk = UI.Prefs.get('shake');
   if (shk) FX.camPre(); camFollow(dt); FX.camPost(dt); if (!shk) FX.camPre();
   if (camOverride) applyCamOverride();          // tools/city-shots.mjs: a high view over a city (__ad.overview)   // camera shake rides on top of the follow (settings can switch it off: applied, then taken straight back out)
@@ -1491,7 +1515,7 @@ function render(dt) {
   env.render(dt, G.hero);                       // scene -> bloom -> tone map and grade (scenery.js)
   PORT.frame(dt);                               // at most one live portrait per frame (js/ui-portraits.js)
   TRAVEL.sync(G.hero && objs.get('e' + G.hero.id)); DEBUG?.tick();   // the dock window, the trolley; the debug menu's place list
-  syncLabels();
+  syncLabels(); FISHUI.frame();
   hudT -= dt; if (hudT <= 0) { hudT = 0.1; renderHud(); }
 }
 // a debug jump, not a level-up: no card (__ad.setLevel, the debug menu)
@@ -1505,6 +1529,7 @@ UI.Menu.init({ G, Net, classes: G.classes, join: o => join(o), validate, confirm
   setRuleset: r => { const i = document.querySelector(`input[name=ruleset][value=${r}]`); if (i && !i.checked) { i.checked = true; i.dispatchEvent(new Event('change')); } } });
 UI.Tips.init({ G, canWear: it => D.canEquip(G.char.cls, it), openHandbook: () => openPanel('help') });
 UI.Toasts.init({ G });
+UI.Cards.init({ G, openPanel, showPopup });   // popups that wait while you fight (js/ui-cards.js)
 UI.Pet.init({ G, showTip, hideTip, openCart: () => { openPanel('bag'); renderPanels(true); $('#bag-cart')?.classList.add('flash'); setTimeout(() => $('#bag-cart')?.classList.remove('flash'), 900); } });   // the pet bar over the action bar (js/ui-pet.js)
 UI.Keys.onChange(() => { if (G.char) buildSkillbar(); });
 requestAnimationFrame(frame);
@@ -1587,7 +1612,7 @@ if (navigator.webdriver || ['localhost', '127.0.0.1', '[::1]'].includes(location
   rating: () => G.storeRating(), setRock: i => G.setRock(i), walkThePath: () => G.walkThePath(),
   buy: id => G.buy(id), sell: i => G.sellToVendor(i), protect: i => G.toggleProtect(i), equip: (i, s) => G.equip(i, s), invite: o => G.invite(o || G.others[0]),
   panel(p, on = true) { if (on) openPanel(p); else closePanels([p]); if (p === 'fixture') { selFix = G.shop.fixtures.find(f => D.FIXTURES[f.type].slots)?.id; openPanel('fixture'); } renderPanels(true); },
-  selectRecipe(id) { selRecipe = id; renderPanels(true); },
+  selectRecipe(id) { selRecipe = id; craftPage = I.RECIPE[id]?.profession === 'cooking' ? 'cooking' : 'craft'; renderPanels(true); }, craftPage(id) { craftPage = id; renderPanels(true); }, fishView: () => FISHV.stats(),
   confirmYes() { $('#confirm-yes').click(); }, clickPrimary(id) { $(`#craft [data-prim="${id}"]`)?.click(); return !$('#confirm').classList.contains('hidden'); },
   setLevel: l => debugSetLevel(l),
   mount: () => G.mountUp(), mountState: () => G.mountState(), docks: () => G.dockList(), dock: () => G.dockHere(), ship: to => G.shipTo(to), debug: () => DEBUG,

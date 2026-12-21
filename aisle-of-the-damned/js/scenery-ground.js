@@ -597,42 +597,81 @@ export function windowTexture(image, srgb = true) {
 }
 
 const waterMats = [];
+// The camera is orthographic, so every point of the water is seen at the same angle: what makes it look like water is
+// how each wave tilts. Four sliding layers of noise give the slope, and the slope gives the sky's reflection, the sun
+// on the crests and the light on the bed.
 export function waterMaterial(colors, frozen = false) {
   const m = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false,
-    uniforms: { uTime: { value: 0 }, uShallow: { value: hex(colors[0]) }, uDeep: { value: hex(colors[1]) }, uFoam: { value: hex(colors[2]) }, uLight: { value: new THREE.Color(1, 1, 1) }, uSun: { value: new THREE.Color(1, 1, 1) }, uFrozen: { value: frozen ? 1 : 0 } },
+    uniforms: { uTime: { value: 0 }, uShallow: { value: hex(colors[0]) }, uDeep: { value: hex(colors[1]) }, uFoam: { value: hex(colors[2]) }, uLight: { value: new THREE.Color(1, 1, 1) }, uSun: { value: new THREE.Color(1, 1, 1) }, uSunDir: { value: new THREE.Vector3(0.4, 0.8, 0.3) }, uFrozen: { value: frozen ? 1 : 0 } },
     vertexShader: /* glsl */`attribute float aDepth; varying float vD; varying vec3 vW; void main(){ vD = aDepth; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: /* glsl */`
-      precision highp float; varying float vD; varying vec3 vW; uniform float uTime, uFrozen; uniform vec3 uShallow, uDeep, uFoam, uLight, uSun;
-      float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-      float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+      precision highp float; varying float vD; varying vec3 vW; uniform float uTime, uFrozen; uniform vec3 uShallow, uDeep, uFoam, uLight, uSun, uSunDir;
+      float h(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+      // noise with its slope: x the value, yz the derivatives
+      vec3 nd(vec2 p){
+        vec2 i = floor(p), f = p - i, u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0), du = 30.0 * f * f * (f * (f - 2.0) + 1.0);
+        float a = h(i), b = h(i + vec2(1, 0)), c = h(i + vec2(0, 1)), d = h(i + vec2(1, 1)), k = a - b - c + d;
+        return vec3(a + (b - a) * u.x + (c - a) * u.y + k * u.x * u.y, du * (vec2(b - a, c - a) + k * u.yx));
+      }
+      float n(vec2 p){ return nd(p).x; }
+      float fall(float a, float b, float x){ return 1.0 - smoothstep(a, b, x); }
+      const mat2 R1 = mat2(0.8, 0.6, -0.6, 0.8), R2 = mat2(0.28, -0.96, 0.96, 0.28);
       void main(){
         vec2 p = vW.xz; float t = uTime * (1.0 - uFrozen);
-        float w1 = n(p * 0.55 + vec2(t * 0.22, t * 0.13)), w2 = n(p * 1.7 - vec2(t * 0.31, -t * 0.2));
-        float wave = w1 * 0.65 + w2 * 0.35;
-        vec3 col = mix(uShallow, uDeep, smoothstep(0.0, 0.85, vD + (wave - 0.5) * 0.18));
-        col *= 0.92 + 0.16 * n(p * 0.13 + 7.0);                                              // slow drifts of lighter and darker water
-        // light dancing on the bed in the shallows: two sliding ridge patterns crossed
-        float c1 = abs(n(p * 1.9 + vec2(t * 0.35, -t * 0.22)) - 0.5), c2 = abs(n(p * 2.3 - vec2(t * 0.27, t * 0.31) + 4.0) - 0.5);
-        float caustic = smoothstep(0.07, 0.0, c1 * c2 * 6.0) * smoothstep(0.75, 0.08, vD) * (1.0 - uFrozen);
-        float glint = smoothstep(0.86, 0.9, n(p * 5.3 + vec2(t * 0.6, t * 0.4)) * 0.62 + n(p * 9.7 - vec2(t * 0.3, t * 0.5)) * 0.42) * smoothstep(0.12, 0.5, vD);
-        float foamLine = smoothstep(0.2, 0.0, vD) * step(0.0005, vD);
-        float lap = smoothstep(0.5, 0.9, sin(vD * 34.0 - t * 1.7 + wave * 5.0) * 0.5 + 0.5) * smoothstep(0.42, 0.06, vD) * (1.0 - uFrozen * 0.7);
-        float foam = clamp(foamLine * (0.55 + wave * 0.6) + lap * 0.55, 0.0, 1.0);
-        col = col * (0.6 + wave * 0.5) * uLight + uSun * (glint * 0.38 + caustic * 0.2);
+        vec3 A = nd(p * 0.42 + vec2(t * 0.20, t * 0.12));
+        vec2 pb = R1 * p * vec2(1.0, 1.5) * 0.95 - vec2(t * 0.34, t * 0.1); vec3 B = nd(pb);
+        vec2 pc = R2 * p * vec2(1.0, 1.7) * 2.1 + vec2(t * 0.42, -t * 0.3); vec3 C = nd(pc);
+        vec3 D = nd(p * 4.6 + A.x * 1.5 - vec2(t * 0.5, t * 0.75));
+        float wave = A.x * 0.5 + B.x * 0.32 + C.x * 0.18;
+        float calm = smoothstep(0.0, 0.35, vD);                                              // waves die against the bank
+        vec2 slope = (A.yz * 0.09 + (B.yz * vec2(1.0, 1.5)) * R1 * 0.095 + (C.yz * vec2(1.0, 1.7)) * R2 * 0.07 + D.yz * 0.036) * mix(0.45, 1.0, calm);
+        vec3 N = normalize(vec3(-slope.x, 1.0, -slope.y)), V = normalize(vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]));
+
+        // the water itself: colour drinks in with depth, and the backs of waves let light through
+        float drift = n(p * 0.09 + 7.0), deep = 1.0 - exp(-3.6 * max(0.0, vD + (wave - 0.5) * 0.14));
+        vec3 body = mix(uShallow, uDeep, deep * (0.8 + 0.2 * drift));
+        body += uShallow * (0.22 * smoothstep(0.45, 0.85, wave) * deep + 0.10 * (drift - 0.4));
+        vec3 col = body * (0.82 + 0.3 * wave) * uLight;
+
+        // the sky on it: pale low down, bluer overhead, with soft clouds sliding by
+        vec3 R = reflect(-V, N); float tilt = 1.0 - clamp(dot(N, V), 0.0, 1.0);
+        float cloud = smoothstep(0.42, 0.78, n(p * 0.06 + R.xz * 1.4 + vec2(uTime * 0.035, 0.0)) * 0.7 + 0.3 * n(p * 0.15 + R.xz * 2.2 - uTime * 0.03));
+        vec3 sky = mix(mix(uShallow, uFoam, 0.45), uFoam, clamp(1.15 - R.y, 0.0, 1.0) * 0.7 + cloud * 0.5) * uLight * clamp(0.3 + 2.2 * dot(uShallow, vec3(0.3, 0.6, 0.1)), 0.4, 1.0);   // murky water under a murky sky
+        float fres = clamp(0.02 + 1.55 * tilt * tilt + 0.12 * cloud, 0.0, 0.55) * mix(0.35, 1.0, calm);
+        col = mix(col, sky, fres);
+
+        // sun on the crests: a soft sheen, and sharp sparkles that wink as the ripples turn
+        vec3 H = normalize(normalize(V + normalize(uSunDir)) + vec3(0.0, 0.75, 0.0)); float nh = max(dot(N, H), 0.0);
+        float sheen = pow(nh, 90.0) * 0.11, spark = smoothstep(0.9965, 0.9995, nh) * smoothstep(0.46, 0.68, D.x) * smoothstep(0.35, 0.7, n(p * 0.21 - t * 0.05));
+        col += uSun * (sheen + spark * 1.1) * mix(0.3, 1.0, calm) * (1.0 - uFrozen);
+
+        // light dancing on the bed in the shallows: a net of bright threads
+        vec2 cp = p * 1.15 + slope * 0.9; float c1 = nd(cp + vec2(t * 0.24, -t * 0.17)).x, c2 = nd(R1 * cp * 1.35 - vec2(t * 0.2, t * 0.23) + 4.0).x;
+        float net = pow(1.0 - min(1.0, abs(c1 - c2) * 3.2), 5.0) * fall(0.12, 0.62, vD) * smoothstep(0.02, 0.16, vD) * (1.0 - uFrozen);
+        col += (uSun * 0.17 + uLight * uFoam * 0.09) * net;
+
+        // the edge: a wet bright lip, then soft lines that roll in and break up
+        float edge = vD + (B.x - 0.5) * 0.05 + (D.x - 0.5) * 0.035, froth = smoothstep(0.25, 0.7, C.x * 0.55 + D.x * 0.45);
+        float lip = fall(0.03, 0.10, edge) * (0.55 + 0.45 * froth);
+        float ph = edge * 4.6 + t * 0.16 + A.x * 0.8, fr = fract(ph), roll = smoothstep(0.0, 0.10, fr) * fall(0.10, 0.42, fr) * fall(0.12, 0.50, vD);
+        float foam = clamp(lip * 0.9 + roll * (0.12 + 0.55 * froth) * (1.0 - uFrozen), 0.0, 1.0);
+
         // ice: a pale sheet, dusted with snow, cracked
-        float crack = smoothstep(0.035, 0.0, abs(n(p * 0.9 + 3.0) - 0.5)) * 0.8 + smoothstep(0.03, 0.0, abs(n(p * 2.4 + 11.0) - 0.5)) * 0.45;
-        vec3 ice = mix(uShallow * 1.08, uFoam, 0.42 + 0.3 * n(p * 0.7 + 1.5)) * (uLight * 0.9 + 0.1);
-        ice = mix(ice, uDeep * uLight, clamp(crack, 0.0, 1.0) * 0.55) + uSun * glint * 0.2;
-        col = mix(col, ice, uFrozen);
+        float crack = fall(0.0, 0.035, abs(n(p * 0.9 + 3.0) - 0.5)) * 0.8 + fall(0.0, 0.03, abs(n(p * 2.4 + 11.0) - 0.5)) * 0.45;
+        if (uFrozen > 0.5) {
+          vec3 ice = mix(uShallow * 1.08, uFoam, 0.42 + 0.3 * n(p * 0.7 + 1.5)) * (uLight * 0.9 + 0.1);
+          ice = mix(ice, uDeep * uLight, clamp(crack, 0.0, 1.0) * 0.55) + uSun * (sheen * 0.8 + spark * 0.5);
+          col = mix(ice, uFoam * uLight, cloud * 0.25);
+        }
         col = mix(col, uFoam * (uLight * 0.9 + 0.1), foam * (1.0 - uFrozen * 0.4));
-        float a = smoothstep(0.0, 0.1, vD) * (0.72 + 0.2 * smoothstep(0.1, 0.8, vD)) + foam * 0.3;
-        gl_FragColor = vec4(col, clamp(mix(a, a + 0.25, uFrozen), 0.0, 0.97));
+        float al = smoothstep(0.0, 0.07, vD) * mix(0.52, 0.95, smoothstep(0.02, 0.62, vD)) + foam * 0.35 * smoothstep(0.0, 0.04, vD);
+        gl_FragColor = vec4(col, clamp(mix(al, al + 0.25, uFrozen), 0.0, 0.97));
       }`,
   });
   return m;
 }
-export function updateWater(t, light, sun) { for (const m of waterMats) { m.uniforms.uTime.value = t; m.uniforms.uLight.value.copy(light); m.uniforms.uSun.value.copy(sun); } }
+export function updateWater(t, light, sun, dir) { for (const m of waterMats) { const u = m.uniforms; u.uTime.value = t; u.uLight.value.copy(light); u.uSun.value.copy(sun); if (dir) u.uSunDir.value.copy(dir); } }
 export function trackWater(material) { waterMats.push(material); }
 export function forgetWater() { waterMats.length = 0; }
 

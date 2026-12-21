@@ -32,8 +32,10 @@ export async function checkTradeOrders({ ok, eq, PGlite }) {
 
   const db = new PGlite();
   await db.exec(STUB);
-  for (const f of allFiles()) await db.exec(fs.readFileSync(path.join(dir, f), 'utf8'));
-  await db.exec(text);     // safe to run again
+  for (const f of allFiles()) {
+    await db.exec(fs.readFileSync(path.join(dir, f), 'utf8'));
+    if (f === path.basename(TRADE_MIGRATION)) await db.exec(text);     // safe to run again (before Cooking widens the output_kind check)
+  }
   const one = async (q, p = []) => Object.values((await db.query(q, p)).rows[0] || {})[0];
   const U = 'e5555555-5555-5555-5555-555555555555';
   await db.query('insert into auth.users values ($1)', [U]);

@@ -1,0 +1,55 @@
+/* Aisle of the Damned: Fishing and Cooking (js/ui-fishing.js). The panel over the action bar, the button over the
+   bobber, the eating bar and the two extra pages of the craft window. Loaded after game.css and uses its variables. */
+#fishbox { position: absolute; left: 50%; bottom: 104px; width: 372px; max-width: calc(100vw / var(--ui) - 16px); box-sizing: border-box; transform: translateX(-50%); display: grid; grid-template-columns: 40px 1fr auto; gap: 2px 10px; align-items: center; padding: 8px 10px 9px;
+  border-radius: 10px; color: #fff3d0; background: linear-gradient(#1c2a30f2, #0d1317f2); box-shadow: 0 0 0 1px #000, inset 0 0 0 1px #5f9fb0, 0 4px 14px #000a; }
+#fishbox.hidden, #eatbar.hidden, #bobprompt.hidden { display: none; }
+#hud.haspet #fishbox { bottom: 154px; }
+.fb-ico { width: 40px; height: 40px; } .fb-ico svg { display: block; width: 100%; height: 100%; }
+.fb-t b { display: block; font: 600 15px/1.2 var(--f-title); color: #ffe2a8; }
+.fb-t small { display: block; margin-top: 2px; font: 600 12px/1.2 var(--f-ui); color: #b9d3da; }
+#fishbox button { min-width: 104px; min-height: 36px; padding: 6px 12px; font: 700 14px/1.1 var(--f-ui); white-space: nowrap; touch-action: manipulation; }
+#fishbox button kbd { margin-left: 4px; }
+.fb-bar { position: relative; grid-column: 1 / -1; height: 16px; margin-top: 5px; border-radius: 4px; overflow: hidden; background: #0008; box-shadow: inset 0 0 0 1px #0008; }
+.fb-bar i { position: absolute; inset: 0; transform-origin: 0 50%; transform: scaleX(0); background: linear-gradient(#ffe48a, #f0a92a 55%, #b9680f); }
+.fb-bar span { position: absolute; inset: 0; text-align: center; font: 600 11.5px/16px var(--f-ui); color: #cfe0e4; }
+#fishbox:not([data-phase="bite"]) .fb-bar { background: none; box-shadow: none; }
+#fishbox[data-phase="bite"] { background: linear-gradient(#4a2a10f7, #24120af7); box-shadow: 0 0 0 1px #000, inset 0 0 0 2px #ffcf4a, 0 0 22px #ffb02a88, 0 4px 14px #000a; animation: fishbite .16s ease-out; }
+#fishbox[data-phase="bite"] .fb-t b { color: #fff1a8; } #fishbox[data-phase="bite"] .fb-t small { color: #ffdcae; }
+#fishbox[data-phase="bite"] .fb-bar span { font: 700 13px/16px var(--f-cond); color: #fff; text-shadow: 0 1px 0 #000, 0 0 3px #000, 0 0 2px #000; }
+#fishbox[data-phase="bite"] .fb-ico svg { animation: fishtug .22s linear infinite; }
+#fishbox[data-phase="bite"] button { color: #2a1404; text-shadow: 0 1px 0 #fff6c888; background: linear-gradient(#fff1a8, #f0b93a 45%, #b9760f); box-shadow: inset 0 1px 0 #fff, 0 0 0 1px #3a2406, 0 0 14px #ffcf4a; }
+@keyframes fishbite { from { transform: translateX(-50%) scale(1.07); } }
+@keyframes fishtug { 0%, 100% { transform: rotate(-9deg) translateY(2px); } 50% { transform: rotate(9deg) translateY(5px); } }
+.fb-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#hud.isfishing #prompt.fish { display: none; }          /* the panel says it, and says it better */
+
+#bobprompt { position: fixed; left: 0; top: 0; z-index: 4; display: flex; align-items: center; gap: 6px; padding: 5px 11px 5px 6px; margin: 0; font: 700 calc(14px * var(--ui)) / 1.1 var(--f-ui); color: #2a1404; border-radius: 18px; border: 0; touch-action: manipulation;
+  background: linear-gradient(#fff1a8, #f0b93a 55%, #d08a18); box-shadow: 0 0 0 2px #2a1404, 0 0 16px #ffcf4acc, 0 4px 10px #000a; text-shadow: none; }
+#bobprompt b { display: grid; place-items: center; width: 1.5em; height: 1.5em; border-radius: 50%; font: 900 1.1em/1 Georgia, serif; color: #fff; background: #c8281c; box-shadow: 0 0 0 1.5px #2a1404; }
+
+#eatbar { position: absolute; left: 50%; bottom: 100px; width: 300px; max-width: calc(100vw / var(--ui) - 24px); transform: translateX(-50%); display: grid; grid-template-columns: 30px 1fr; gap: 8px; align-items: center; }
+#hud.haspet #eatbar { bottom: 150px; }
+#eatbar .eb-ico { width: 30px; height: 30px; border-radius: 5px; overflow: hidden; box-shadow: 0 0 0 1px #000, 0 0 0 2px #b98a3c; } #eatbar .eb-ico svg { display: block; width: 100%; height: 100%; }
+#eatbar .bar { height: 18px; margin: 0; box-shadow: 0 0 0 1px #000, 0 0 0 2px #b98a3c, 0 3px 10px #000c, inset 0 2px 4px #000; } #eatbar .bar i { background: linear-gradient(#c8f59a, #5fb83a 45%, #2a6a1c); } #eatbar .bar span { line-height: 18px; font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+
+/* the craft window: Craft | Cooking | Fishing */
+.ctabs { display: flex; gap: 4px; margin: 8px 0 8px; border-bottom: 1px solid #8a6534; }
+.ctabs button { display: flex; align-items: center; gap: 7px; padding: 4px 13px 4px 5px; border: 0; border-radius: 7px 7px 0 0; font: 700 13px/1 var(--f-ui); color: var(--dim); background: #17110dcc; box-shadow: inset 0 0 0 1px #3a2c1c; text-shadow: none; }
+.ctabs button.cur { color: var(--gold); background: linear-gradient(#5a3e22, #33230f); box-shadow: inset 0 0 0 1px #8a6534, inset 0 1px 0 #ffffff33; }
+.ctabs button > i { width: 26px; height: 26px; margin: 0; border-radius: 4px; overflow: hidden; box-shadow: 0 0 0 1px #000; }
+.ctabs button em { font-style: normal; color: #b6f58a; }
+.dishtext { margin: 4px 0 8px; font: 600 13px/1.4 var(--f-ui); color: #7dff6a; }
+.learnbox { display: grid; grid-template-columns: 56px 1fr; gap: 12px; align-items: center; margin: 6px 0; padding: 10px 12px; border-radius: 7px; background: #0b0806aa; box-shadow: inset 0 0 0 1px #3a2c1c; }
+.learnbox > i { width: 56px; height: 56px; border-radius: 7px; overflow: hidden; box-shadow: 0 0 0 1px #000, 0 0 0 2px #8a6534; } .learnbox p { margin: 0 0 8px; }
+.fishcols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 4px; }
+.fishhow { margin: 6px 0; padding-left: 20px; font: 500 13px/1.45 var(--f-ui); } .fishhow li { margin-bottom: 5px; } .fishhow li::marker { color: var(--gold); font-weight: 700; }
+.fishneed { margin: 4px 0; font: 700 13px/1.35 var(--f-ui); color: #ff9a8a; }
+.fishodds { display: grid; gap: 5px; margin: 6px 0; }
+.fishodds > div { display: grid; grid-template-columns: 34px 1fr 54px 44px; gap: 8px; align-items: center; }
+.fishodds > div > i { width: 34px; height: 34px; border-radius: 5px; overflow: hidden; box-shadow: 0 0 0 1px #000; }
+.fishodds b { display: block; font: 600 12.5px/1.2 var(--f-ui); color: #f0e4c8; } .fishodds small { font: 600 11.5px/1.2 var(--f-ui); color: var(--dim); }
+.fishodds u { height: 8px; border-radius: 4px; background: #0008; box-shadow: inset 0 0 0 1px #3a2c1c; overflow: hidden; } .fishodds s { display: block; height: 100%; background: linear-gradient(#aef7ea, #34a8c8); }
+.fishodds em { font: 700 13px/1 var(--f-cond); text-align: right; color: #ffe2a8; font-style: normal; }
+#craft .rdetail { min-width: 0; } #craft .ctabs + .skillline ~ .craftcols .recipes { max-height: 330px; }      /* Cooking has the longest list */
+@media (max-width: 680px) { #panel-craft { left: 4px; width: calc(100vw / var(--ui) - 8px); box-sizing: border-box; } .craftcols, .fishcols { grid-template-columns: minmax(0, 1fr); } #craft .craftcols .recipes { max-height: 190px !important; } .ctabs { flex-wrap: wrap; } .ctabs button { padding-right: 8px; } }
+@media (prefers-reduced-motion: reduce) { #fishbox, #fishbox .fb-ico svg { animation: none !important; } }

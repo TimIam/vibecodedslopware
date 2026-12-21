@@ -76,7 +76,8 @@ export async function generate() {
     ['q_low', P.Q_LOW], ['q_high', P.Q_HIGH], ['group_size', 6],
     ['xp_to_level', W.XP_TO_LEVEL], ['skill_up', I.SKILL_UP], ['stack_max', I.STACK_MAX], ['reward_prefix', I.REWARD_PREFIX], ['legendary_stat_mult', I.LEGENDARY_STAT_MULT],
     // round 3: consumable rules (items.js), the Bag of Holding On and the Register of First Sale (net.js RULES, from js/economy.js)
-    ['consumable_use', I.CONSUMABLE_USE], ['bag_slots_holding_on', N.RULES.bagSlotsHoldingOn], ['goods_slot_bounty', N.RULES.goodsSlotBounty],
+    // (its 'meal' came with Fishing and Cooking: tools/gen-fishing-cooking.mjs adds it beside these)
+    ['consumable_use', Object.fromEntries(Object.entries(I.CONSUMABLE_USE).filter(([k]) => k !== 'meal'))], ['bag_slots_holding_on', N.RULES.bagSlotsHoldingOn], ['goods_slot_bounty', N.RULES.goodsSlotBounty],
     ['register_tip', { pct: N.RULES.registerTipPct, capPerDay: N.RULES.registerTipCapPerDay }],
   ].map(([k, v]) => [q(k), js(v)])));
   out.push(rows('races', ['id', 'name', 'home'], Object.entries(S.RACES).map(([id, r]) => [q(id), q(r.name), q(r.region)])));

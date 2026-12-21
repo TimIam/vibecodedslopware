@@ -122,6 +122,9 @@ export function attachTravel(G, { say, online = () => false, townSpawn = () => [
     T.summon = { until: G.time + MOUNT.summon, x: h.x, z: h.z, taken: h.stats.dmgTaken };
     return { ok: true, summoning: true };
   };
+  // game.js: you sat down to eat or cast a line. Off the trolley, and one still on its way is sent back, or it would
+  // roll up mid-cast and end it.
+  G.leaveTrolley = () => { if (T.riding) G.mountUp(); else T.summon = null; };
   G.mountSpeed = base => (T.riding ? mountSpeed(base) : base);
   G.riding = () => T.riding;
   G.mountState = () => ({ riding: T.riding, summoning: !!T.summon, left: T.summon ? Math.max(0, T.summon.until - G.time) : 0 });

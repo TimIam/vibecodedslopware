@@ -93,7 +93,7 @@ export function list(w, e) {
     if (a.radius) lines.push(`Group ${a.group || 'aura'}: reaches allies within ${a.radius} m.`);
     const from = nameOf(a.src); if (from && a.src !== e.id) lines.push(`From ${from}.`);
     rows.push({ id: 'a:' + a.key + ':' + a.src, type: harmful ? 'debuff' : 'buff', name, left: perm ? Infinity : left, total: perm ? Infinity : total(a, left), lines,
-      icon: hit ? UI.abilityIcon(hit.ab, hit.cid) : null, glyph: sp?.glyph || (potion ? ['potion', 'heal', 'green'] : harmful ? ['skull', 'blood'] : ['heart', 'buff']), badge: a.stacks > 1 ? String(a.stacks) : '' });
+      icon: a.wellFed ? UI.itemIcon({ type: 'consumable', id: a.key }) : hit ? UI.abilityIcon(hit.ab, hit.cid) : null, glyph: sp?.glyph || (potion ? ['potion', 'heal', 'green'] : harmful ? ['skull', 'blood'] : ['heart', 'buff']), badge: a.stacks > 1 ? String(a.stacks) : '' });
   }
   if (e.stealthed) rows.push({ id: 'stealth', type: 'buff', name: SPECIAL.stealth.name, left: Infinity, total: Infinity, lines: [SPECIAL.stealth.text], glyph: SPECIAL.stealth.glyph, badge: '' });
   rows.sort((a, b) => (a.type === b.type ? 0 : a.type === 'debuff' ? -1 : 1) || a.left - b.left);

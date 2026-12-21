@@ -359,13 +359,15 @@ export function announceShop(house = netHouse?.id) {
 // purse only hears of loot claims, and its bag keeps rows the client sold, shelved or broke up without a server
 // id. Before the offline world is asked to move gold and an item (a purchase), give it the client's purse and
 // clear the bag rows the client no longer holds, so a stale copy can never refuse a real sale. Online: no-op.
-export function trustClient({ gold, netIds = [] } = {}) {
+// skills: { profession: skill } the client has reached (before the offline world is asked to fish or cook).
+export function trustClient({ gold, netIds = null, skills = null } = {}) {
   if (!net || net.mode !== 'offline' || !charId || typeof net._world !== 'function') return false;
   const Wd = net._world(), c = Wd.chars?.[charId];
   if (!c) return false;
   if (gold != null) c.gold = Math.max(0, Math.round(gold));
-  const keep = new Set(netIds);
-  for (const i of Object.values(Wd.items)) if (i.owner_id === charId && i.container === 'bag' && !keep.has(i.id)) delete Wd.items[i.id];
+  if (skills) Object.assign(((Wd.profs ||= {})[charId] ||= {}), skills);
+  const keep = netIds && new Set(netIds);
+  if (keep) for (const i of Object.values(Wd.items)) if (i.owner_id === charId && i.container === 'bag' && !keep.has(i.id)) delete Wd.items[i.id];
   return true;
 }
 
@@ -403,14 +405,35 @@ let netHouse = null;
 function note(fn, r) { syncLog.push({ fn, ok: r.ok, skipped: r.skipped || null, error: r.error || null, status: r.status || null, t: Date.now() }); if (syncLog.length > 50) syncLog.shift(); return r; }
 // PT404 'you have no store yet' from any store RPC: game.js says so and looks at its property again.
 const noStore = new Set();
+// What is being written on the server: n counts every write ever sent, open those not answered yet. A load_character
+// that ran beside one may show the bag from before it (game.js syncServer asks again).
+const READS = new Set(['loadCharacter', 'myBodies', 'inspectMushroom']);
+// A write with no answer for STUCK ms no longer holds a sync up (late() hears it if it comes back after all).
+const STUCK = 5000, openWrites = new Set();
+export const writes = { n: 0, late: null, get open() { const now = Date.now(); let k = 0; for (const w of openWrites) if (now - w.t < STUCK) k++; return k; } };
+let idle = [], moves = Promise.resolve();
+export const writesDone = (ms = STUCK) => (writes.open ? Promise.race([new Promise(res => idle.push(res)), new Promise(res => { setTimeout(res, ms); })]) : Promise.resolve());
 export const onNoStore = cb => { noStore.add(cb); return () => noStore.delete(cb); };
 async function rpc(fn, ...args) {
   if (!net || !charId) return note(fn, { ok: false, skipped: 'no server character' });
   if (typeof net[fn] !== 'function') return note(fn, { ok: false, skipped: 'net.js has no ' + fn });
-  try { return note(fn, { ok: true, data: await net[fn](charId, ...args) }); }
+  const w = READS.has(fn) ? null : { t: Date.now() };
+  if (w) { writes.n++; openWrites.add(w); }
+  try {
+    const send = () => net[fn](charId, ...args);
+    let sent;
+    if (fn === 'moveItem') { sent = moves.then(send); moves = sent.catch(() => {}); } else sent = send();      // moves name slots: one after another, in order
+    return note(fn, { ok: true, data: await sent });
+  }
   catch (e) {
     if (/no store yet|store is closed/i.test(e?.message || '')) { for (const cb of noStore) { try { cb(fn); } catch { } } return note(fn, { ok: false, error: `404 ${e.message}`, noStore: true }); }
     console.warn('[aotd] ' + fn + ' refused:', e?.status || '', e?.message || e); return note(fn, { ok: false, error: `${e?.status || ''} ${e?.message || e}`.trim(), status: e?.status || null });
+  } finally {
+    if (w) {
+      openWrites.delete(w);
+      if (!writes.open) { const wake = idle; idle = []; for (const f of wake) f(); }
+      if (Date.now() - w.t >= STUCK) writes.late?.(fn);
+    }
   }
 }
 export const hasServerCharacter = () => !!(net && charId);
@@ -428,16 +451,33 @@ export function itemToNet(it) {
   return null;
 }
 // Loot and gathering: the server clamps per time window and hands back item rows; their ids are written onto
-// the matching client items (same order, matched by name/def) so later calls can name them.
+// the matching client items (same order, matched by name/def) so later calls can name them. r.later: the items it
+// turned away only for now, because they came too fast (its budget grows by one drop every 5 s) or its copy of the
+// bag was full (a pot on the stove still holds its ingredients there): claim those again. Gear goes as it is:
+// net.js toDrop() sends the server its base, level and profile (itemToNet's shape has none, and every piece was refused).
+const FULL_TRIES = 20;
 export async function claimLoot(items, gold = 0, xp = 0) {
-  const drops = items.map(itemToNet).filter(Boolean);
+  const drops = items.map(i => (i?.type === 'gear' ? i : itemToNet(i))).filter(Boolean);
+  const sameGear = (i, d) => i.type === 'gear' && i.name === d.name && i.level === d.level && i.rarity === d.rarity;
   if (!drops.length && !gold && !xp) return { ok: false, skipped: 'nothing to claim' };
   const r = await rpc('claimLoot', drops, Math.round(gold), Math.round(xp));
   if (r.ok && Array.isArray(r.data?.items)) {
     const pool = items.filter(i => !i.netId);
     for (const row of r.data.items) {
-      const k = pool.findIndex(i => (row.kind === 'gear' ? i.type === 'gear' && i.name.replace(/[^A-Za-z0-9 '.,:-]/g, '').slice(0, 60) === row.name : i.id === row.def));
+      const k = pool.findIndex(i => (row.kind === 'gear' ? sameGear(i, row) : i.id === row.def));
       if (k >= 0) { pool[k].netId = row.id; pool.splice(k, 1); }
+    }
+  }
+  if (r.ok) {
+    // each drop comes back granted or refused, in the order sent, and once the budget is spent all the rest are
+    // refused: so the refusals are matched from the end
+    const left = items.filter(i => itemToNet(i)); r.later = [];
+    for (const { drop, why } of (r.data?.refused || []).slice().reverse()) {
+      const k = left.findLastIndex(i => { const d = itemToNet(i); return d.kind === drop?.kind && (d.kind === 'gear' ? sameGear(i, drop) : d.def === (drop.def || drop.id) && d.qty === (drop.qty || 1)); });
+      if (k < 0) continue;
+      const [it] = left.splice(k, 1);
+      if (/budget for this window/.test(why)) r.later.unshift(it);
+      else if (/bag is full/.test(why) && (it.fullTries = (it.fullTries || 0) + 1) <= FULL_TRIES) r.later.unshift(it);
     }
   }
   return r;
@@ -520,6 +560,13 @@ export const salvageItem = it => it?.netId ? rpc('salvageItem', it.netId) : note
 export async function pickMushroom(tier, local) {
   const r = await rpc('pickMushroom', tier);
   if (r.ok && r.data?.item && local) { local.netId = r.data.item.id; local.uid = 'n' + r.data.item.id; if (isOnline()) delete local.spore; }
+  return r;
+}
+// Fishing: one catch, rolled by the server and already in its bag. r.item is the whole stack it landed on (its
+// netId and quantity) and r.slot where that stack lies; data is { item, def, cls, skill, skill_up }.
+export async function catchFish(tier, water) {
+  const r = await rpc('catchFish', tier, water);
+  if (r.ok && r.data?.item) { r.item = itemFromNet(r.data.item); r.slot = r.data.item.slot; }
   return r;
 }
 export async function identifyMushroom(it) {

@@ -25,13 +25,15 @@ export function bagCounts(bag) {
   for (const s of bag.slots) if (s && (s.type === 'mat' || s.type === 'good')) c[s.id] = (c[s.id] || 0) + (s.qty || 1);
   return c;
 }
-// Take qty of item id out of the bag (across stacks). Returns how many were taken.
+// Take qty of item id out of the bag, the smallest stacks first and the first slot of equals (as the server's
+// take_stack does, so both bags are left with the same stacks). Returns how many were taken.
 export function takeFromBag(bag, id, qty) {
   let left = qty;
-  for (let i = 0; i < bag.slots.length && left > 0; i++) {
-    const s = bag.slots[i];
-    if (!s || s.id !== id || (s.type !== 'mat' && s.type !== 'good')) continue;
-    const n = Math.min(left, s.qty || 1);
+  const own = bag.slots.map((s, i) => i).filter(i => { const s = bag.slots[i]; return s && s.id === id && (s.type === 'mat' || s.type === 'good'); })
+    .sort((a, b) => (bag.slots[a].qty || 1) - (bag.slots[b].qty || 1) || a - b);
+  for (const i of own) {
+    if (left <= 0) break;
+    const s = bag.slots[i], n = Math.min(left, s.qty || 1);
     s.qty = (s.qty || 1) - n; left -= n;
     if (s.qty <= 0) bag.slots[i] = null;
   }

@@ -7,6 +7,7 @@
 //     o: { zoneId, half, innerR, roads (their points are straightened under a bridge), exits, pois, dungeons, npcs,
 //          twoRocks, gate, rng: k => a random stream }
 //   waterField({ rivers, lakes }) -> depth(x, z): metres inside the waterline (negative on land), -99 when no water is near
+//   fishingWater, castSpot: every water of a place and where a line lands in it (js/game.js Fishing)
 //   lakeRadius(lake, angle), bridgeEnds(bridge) -> [[x, z], [x, z]] on dry ground
 //
 // Every blocker here is `low`: a body cannot cross it, an arrow can.
@@ -65,6 +66,50 @@ export function waterSource(w, x, z) {
   for (const rv of w.rivers) for (const [px, pz, hw] of rv.pts) if (Math.abs(px - x) < 50 && Math.abs(pz - z) < 50) take(px, pz, Math.max(0, Math.hypot(px - x, pz - z) - hw));
   for (const l of w.lakes) take(l.x, l.z, Math.max(0, Math.hypot(l.x - x, l.z - z) - l.r));
   return best;
+}
+
+// ---------------------------------------------------------------- fishing (js/game.js G.waterNear)
+// Every water of a place as one question. Ponds, bays and a city's river are drawn by js/scenery-ground.js alone, so
+// their waterlines here are its height rules solved for the water level (WATER_Y): a pond reaches POND_LINE of its
+// wobbly radius, a bay BAY_LINE of its own; a city's river is the box nobody can walk into.
+//   fishingWater({ water, ponds, bays, basins }) -> { depth(x, z): metres inside the waterline (-99 far off), kind(x, z): 'river' | 'lake', bridges }
+//   castSpot(field, x, z, reach) -> { x, z, d, water } or null: the nearest water whose edge is within `reach` metres
+//     (d: 0 when you stand over it, on a bridge); (x, z) is where a bobber lands, CAST_IN metres in where it is that
+//     wide, else the middle, and never under a bridge.
+const POND_LINE = 0.92, BAY_LINE = 0.88, CAST_IN = 2;
+export function fishingWater({ water = null, ponds = [], bays = [], basins = [] } = {}) {
+  const rivers = water ? waterField({ rivers: water.rivers }) : () => -99, lakes = water ? waterField({ lakes: water.lakes }) : () => -99;
+  const river = (x, z) => {
+    let best = rivers(x, z);
+    for (const w of basins) { const dx = x - w.x, dz = z - w.z, c = Math.cos(w.rot || 0), s = Math.sin(w.rot || 0); best = Math.max(best, Math.min(w.hw - Math.abs(c * dx - s * dz), w.hd - Math.abs(s * dx + c * dz))); }
+    return best;
+  };
+  const still = (x, z) => {
+    let best = lakes(x, z);
+    for (const p of ponds) {
+      const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz);
+      if (d < p.r * 1.25 + 10) { const a = Math.atan2(dz, dx); best = Math.max(best, POND_LINE * p.r * (1 + 0.16 * Math.sin(a * 3 + p.seed) + 0.09 * Math.sin(a * 5 + p.seed * 2.3)) - d); }
+    }
+    for (const b of bays) best = Math.max(best, BAY_LINE * b.r - Math.hypot(x - b.x, z - b.z));
+    return best;
+  };
+  return { depth: (x, z) => Math.max(river(x, z), still(x, z)), kind: (x, z) => (river(x, z) >= still(x, z) ? 'river' : 'lake'), bridges: water?.bridges || [] };
+}
+export function castSpot(f, x, z, reach) {
+  const d = Math.max(0, -f.depth(x, z));
+  if (d > reach) return null;
+  let shallow = null;                  // the deepest place met, for a pond or a stream too small for CAST_IN
+  for (let r = 1.5; r <= d + 8; r += 0.75) {
+    let best = null;
+    for (let k = 0; k < 32; k++) {
+      const a = k / 32 * Math.PI * 2, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r, in_ = f.depth(px, pz);
+      if (in_ < 1 || f.bridges.some(b => deckDistance(b, px, pz) < 1)) continue;
+      if (in_ >= CAST_IN && (!best || in_ > best.in_)) best = { x: px, z: pz, in_ };
+      if (!shallow || in_ > shallow.in_ + 0.05) shallow = { x: px, z: pz, in_ };
+    }
+    if (best) { shallow = best; break; }
+  }
+  return shallow && { x: shallow.x, z: shallow.z, d, water: f.kind(shallow.x, shallow.z) };
 }
 
 const segDist = (px, pz, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2)); return Math.hypot(px - ax - dx * t, pz - az - dz * t); };

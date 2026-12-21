@@ -17,6 +17,7 @@ import { FIXTURES } from './data.js';
 import { KITS } from './field-kits.js';
 import { moveIcon, moveHint, moveStats } from './ui-pvp.js';
 import { emit, on, automated, flag } from './ui-events.js';
+import * as Cards from './ui-cards.js';   // in a fight a tip waits as a small card at the left
 
 const KEY = 'aotd.tips.v1';
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -62,6 +63,9 @@ export const TOPICS = [
   { id: 'gather', cat: 'craft', title: 'Herbs, ore and hides', icon: ['herb', 'forest'],
     body: () => 'That is a gathering node. Gathering skills are free and you can learn all of them: open Professions ({craft}) and pick Herbalism, Mining or Skinning. Then stand beside the node and press {interact}.',
     when: c => c.mode === 'field' && c.G.zone?.nodes.some(n => c.G.nodeReady(n) && c.dist(n) < 13), start: c => ({ n: gathered(c.ch) }), done: (c, s) => gathered(c.ch) > s.n, hold: 45 },
+  { id: 'fishing', cat: 'craft', title: 'Gone fishing', icon: ['fishing', 'teal'],
+    body: () => 'You can fish in any river or lake, and Fishing is free to learn: open Professions ({craft}) and pick it. Stand still by the water, press {interact} to cast, and press it again when the bobber goes under. Sell the catch, or learn Cooking (free too) and make a meal of it.',
+    when: c => c.mode === 'field' && !!c.G.waterNear?.(), done: c => !!c.ch.prof?.known?.includes('fishing'), hold: 45 },
   { id: 'craft', cat: 'craft', title: 'A trade of your own', icon: ['anvil', 'rust'],
     body: () => 'You may hold one primary craft at a time ({craft}). Crafted gear rolls a quality from 94 to 101, and 100 or better is yellow masterwork. Switching crafts throws the old skill away, so choose once.',
     when: c => panelOpen('craft') || (c.ch.prof.known.length > 0 && !c.ch.prof.primary), done: c => !!c.ch.prof.primary, hold: 45 },
@@ -126,6 +130,7 @@ export function init(c) {
       else if (ev.target.closest('.tc-all')) { dismiss(); c.openHandbook?.(); }
     });
   }
+  Cards.onFight(() => { if (cur && !small) { card.classList.add('hidden'); tuck(); } });
   mountCodex();
   on('open', e => { if (e.id === 'help') renderCodex(); });
   Keys.onChange(() => { renderCodex(); if (cur) paint(); });
@@ -140,17 +145,30 @@ function paint() {
   card.innerHTML = `<i class="tc-ic">${glyph(...cur.icon)}</i><div class="tc-main"><small>Handbook &middot; ${esc(CATS[cur.cat])}</small><b>${esc(cur.title)}</b><p>${fill(cur.body(c))}</p></div>
     <div class="tc-foot"><span class="tc-n">${n} of ${TOPICS.length}</span><button class="tc-all" title="Every tip, the key list and the rules">Handbook</button><button class="tc-ok primary">Got it</button></div><i class="tc-tick" aria-hidden="true"></i>`;
 }
+// small: the tip is a card in the column (js/ui-cards.js) and not on the big one; it still ticks itself off when you do it
+let small = false, lastTick = 0;
+function tuck() {
+  small = true;
+  const d = document.createElement('div'); d.innerHTML = fill(cur.body(ctxOf()));
+  Cards.push({ key: 'tip', kind: 'tip', title: 'Handbook tip', text: cur.title, sub: d.textContent, icon: glyph(...cur.icon), weight: 'tip', hint: 'Read the tip',
+    drop: dismiss, gone: () => { cur = null; st = null; small = false; }, open: () => { if (cur) { small = false; shownAt = performance.now(); reveal(); } } });
+}
 function show(t, c) {
   cur = t; st = t.start?.(c) || {}; shownAt = performance.now();
   clearTimeout(leaving);
+  if (Cards.holding()) { card.classList.add('hidden'); tuck(); } else reveal();
+  emit('tip', { id: t.id });
+}
+function reveal() {
+  small = false;
   paint();
   card.classList.remove('hidden', 'done', 'out');
   card.style.animation = 'none'; void card.offsetWidth; card.style.animation = '';
-  emit('tip', { id: t.id });
 }
 function hide(gap) {
   if (!cur) return;
   mark(cur.id); cur = null; st = null; gapUntil = performance.now() + gap * 1000;
+  if (small) { small = false; Cards.remove('tip'); return; }
   card.classList.add('out');
   clearTimeout(leaving); leaving = setTimeout(() => { if (!cur) card.classList.add('hidden'); card.classList.remove('out', 'done'); }, 260);
 }
@@ -158,6 +176,7 @@ export function dismiss() { hide(2.5); }
 function complete() {
   if (!cur) return;
   mark(cur.id); const was = cur; cur = null; st = null; gapUntil = performance.now() + 5000;
+  if (small) { small = false; Cards.remove('tip', true); emit('tip', { id: was.id, done: true }); return; }
   card.classList.add('done');
   clearTimeout(leaving); leaving = setTimeout(() => { if (cur) return; card.classList.add('out'); leaving = setTimeout(() => { if (!cur) card.classList.add('hidden'); card.classList.remove('out', 'done'); }, 260); }, 1300);
   emit('tip', { id: was.id, done: true });
@@ -169,8 +188,10 @@ const quiet = () => document.body.classList.contains('cine') || !!document.query
 export function tick() {
   if (!G?.hero || !G.char || !card) return;
   if (!G.hero.alive) died = true;
-  if (!enabled()) { if (cur) { cur = null; card.classList.add('hidden'); } return; }
+  if (!enabled()) { if (cur) { cur = null; small = false; Cards.remove('tip'); card.classList.add('hidden'); } return; }
   const now = performance.now();
+  if (small && Cards.holding()) shownAt += now - lastTick;      // its time on screen starts when the fight is over
+  lastTick = now;
   if (cur) {
     const c = ctxOf();
     let ok = false; try { ok = !!cur.done?.(c, st); } catch { }
@@ -212,6 +233,7 @@ const RULES = [
   ['Property', 'Every building in a city is for sale or to let. You start with no store: rent a building from the city or from a player, or buy one. Property money runs on real days: rent, an NPC tenant\'s rent and the tax are settled once every 24 hours, the first day up front, at most a week at once (Auntie Brindle\'s quest at level 5 gives you a corner stall with the first week paid). Your store is the one building you occupy. A pricier building has a bigger floor (the Property page and every door show it), from 10 x 9 for the cheapest stall to 48 x 34 for the dearest grand house. A new store comes with one shelf and a checkout by the door: every other fixture is bought. Moving takes the fixtures and stock along, the whole layout moved to the new door (what does not fit the new floor comes down: stock to your bag, the fixture refunded in full). Owners pay 0.6% of the price in tax a day per building, and can leave one empty, let it to an NPC merchant (70% of the city rent), let it to players at their own rent a day, give a tenant notice (out at their first rent day 24 hours later), list it for sale or sell it back to the city at 60%. Three unpaid days of rent evict; three unpaid days of tax and the city takes the building back. Your fixtures, staff and stock are never lost: they wait packed up for your next building. Press P for the Property page.'],
   ['Your store', `Customers judge every price: <i class="em">${emoteIcon('cheap')}</i> cheap, <i class="em">${emoteIcon('fair')}</i> fair, <i class="em">${emoteIcon('pricey')}</i> pricey, <i class="em">${emoteIcon('robbery')}</i> robbery. The pawnbroker pays 15%; your own shelf gets the rest. Staff keep it running while you are away.`],
   ['Crafting', 'One primary craft, every gathering skill. Crafted gear rolls quality 94 to 101, and only a maxed crafter can roll a 101.'],
+  ['During a fight', 'Popups wait as small cards under your portrait. Click one to read it, or its &times; to drop it. After the fight small news leaves by itself; level-ups and finished quests stay longer, and a story page waits for you. <kbd>Shift</kbd>+<kbd>Tab</kbd> reaches the cards from the keyboard.'],
   ['Windows', 'Drag a window by its title bar; it reopens where you left it. Double-click the bar to send it home. Esc closes them all.'],
 ];
 export function renderCodex() {

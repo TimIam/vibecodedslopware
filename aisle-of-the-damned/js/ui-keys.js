@@ -48,7 +48,7 @@ export const ACTIONS = [
   { id: 'mutemusic', label: 'Mute music', group: 'Sound', keys: ['n'] },
 ];
 // shown in the key list, not rebindable
-export const FIXED = [['Chat', ['Enter'], '/ starts a command'], ['Close windows, drop target', ['Esc'], 'then the game menu'], ['Walk, attack, use', ['Click'], ''], ['Zoom', ['Wheel'], '']];
+export const FIXED = [['Chat', ['Enter'], '/ starts a command'], ['Close windows, drop target', ['Esc'], 'then the game menu'], ['Walk, attack, use', ['Click'], ''], ['Zoom', ['Wheel'], ''], ['Cards held back in a fight', ['Shift+Tab'], 'arrows, Enter opens, Del dismisses']];
 const RESERVED = new Set(['escape', 'enter', '/', 'shift', 'control', 'alt', 'altgraph', 'meta', 'capslock', 'numlock', 'scrolllock', 'contextmenu', 'dead', 'unidentified', 'process', 'os', '']);
 const ACT = Object.fromEntries(ACTIONS.map(a => [a.id, a]));
 const NAMES = { space: 'Space', arrowup: '\u2191', arrowdown: '\u2193', arrowleft: '\u2190', arrowright: '\u2192', tab: 'Tab', backspace: 'Bksp', delete: 'Del', insert: 'Ins', pageup: 'PgUp', pagedown: 'PgDn', home: 'Home', end: 'End', '`': '`' };

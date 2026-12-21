@@ -828,7 +828,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
       if (S.clouds) S.clouds.material.uniforms.uAmt.value = 0.34 * (T.clouds || 0) * (1 - night * 0.7);
       waterLight.copy(hemi.color).lerp(tmpC2.set(1, 1, 1), 0.45).multiplyScalar(hemi.intensity * 0.3).add(tmpC2.copy(sun.color).multiplyScalar(sun.intensity * 0.16));
       waterSun.copy(sun.color).multiplyScalar(sun.intensity * 0.5);
-      updateWater(S.time, waterLight, waterSun);
+      updateWater(S.time, waterLight, waterSun, sunDir);
     } else sunDir.set(20, 40, 10).normalize();
     // the sun follows the view; its shadow box covers what the camera sees, snapped to shadow texels
     const R = Math.max(26, Math.max(viewW / 2, viewH / 2 / CAM_PITCH_SIN) * 1.12 + 7);

@@ -21,9 +21,10 @@ import * as Menu from './ui-menu.js';
 import * as Intro from './ui-intro.js';
 import * as Tips from './ui-tutorial.js';
 import * as Toasts from './ui-toasts.js';
+import * as Cards from './ui-cards.js';   // popups that wait while you fight
 import * as Settings_ from './ui-settings.js';
 import { num, short, gold, pair, purse } from './ui-format.js';
-export { Keys, Menu, Intro, Tips, Toasts, num, short, pair };
+export { Keys, Menu, Intro, Tips, Toasts, Cards, num, short, pair };
 export const fmtGold = gold, fmtPurse = purse;
 export const on = Ev.on, off = Ev.off, emit = Ev.emit, automated = Ev.automated;
 
@@ -103,7 +104,7 @@ export function focusFrontWindow() { const f = Win.top()?.querySelector('button:
 // once per HUD tick (main.js renderHud): toasts, tips, and the tooltips whose text changes
 let tipSig = '';
 export function hudTick(G, ql) {
-  Toasts.watch(ql); Tips.tick();
+  Cards.tick(); Toasts.watch(ql); Tips.tick();
   const c = G.char, h = G.hero, need = G.xpToNext(c.level), s = `${c.xp}|${c.level}|${c.gold}|${G.server?.pop}|${Math.round(h.res.max)}`;
   if (s === tipSig) return;
   tipSig = s;
@@ -127,6 +128,7 @@ export function banner(title, sub = '', cls = '') {
 export function zoneBanner(text) {
   const m = /^(.*?)\s*\((.*?)\)\s*(?:-\s*(.*))?$/.exec(text);
   if (!m) return banner(text);
+  if (Cards.hold({ key: 'place', kind: 'place', title: 'Now entering', text: m[1], sub: [m[2], m[3]].filter(Boolean).join(' · '), icon: IC.glyph('map', 'forest'), panel: 'map', hint: 'Open the map' })) return;
   const sub = [/^\d+-\d+$/.test(m[2]) ? 'Levels ' + m[2] : m[2], m[3]].filter(Boolean).join(' · ');
   banner(m[1], sub);
 }

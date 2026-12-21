@@ -797,7 +797,7 @@ export const FISH_CLASSES = {      // weight at the tier's own skill -> weight a
   river: { w: [60, 58], mult: 1, text: 'Runs in rivers and streams. Good in a pan.' },
   lake: { w: [60, 58], mult: 1, text: 'Sulks in still water. Good in a stew.' },
   prize: { w: [20, 29], mult: 2.5, text: 'A prize catch. Diners ask for it by name.' },
-  trophy: { w: [4, 7], mult: 12, text: 'A trophy. Mount it, sell it, or serve it at a feast.' },
+  trophy: { w: [4, 7], mult: 8, text: 'A trophy. Mount it, sell it, or serve it at a feast.' },
 };
 export const FISH_CLASS_IDS = Object.keys(FISH_CLASSES);
 const FISH_NAMES = [   // per tier: junk, river, lake, prize, trophy

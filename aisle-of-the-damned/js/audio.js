@@ -14,6 +14,7 @@ import { CUES, CUE_IDS } from './audio-sfx.js';
 import * as VS from './vfx-styles.js';       // which effect an ability shows decides what it sounds like
 import * as VA from './vfx-atlas.js';
 import { waterSource, deckDistance } from './water.js';
+import { MATERIALS } from './items.js';      // what was on the line
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const NONE = { k: 'none' }, SP = VA.SP || {};
@@ -153,6 +154,12 @@ export function createAudio({ G, camera, env, Prefs, shopToWorld } = {}) {
         S.aggro.delete(e.id);
         break;
       }
+      case 'fish': {
+        const o = ev.x != null ? at({ x: ev.x, z: ev.z }) : {}, cls = MATERIALS[ev.item?.id || ev.item]?.fish;
+        if (ev.phase === 'cast') play('fish_cast', o); else if (ev.phase === 'bite') play('fish_bite', o); else if (ev.phase === 'miss') play('fish_miss', o);
+        else if (ev.phase === 'catch') { play('fish_reel', o); if (cls === 'trophy') { play('fish_trophy', { delay: 0.55 }); E.duck(0.35, 1.8, 1.4); } else play(cls === 'junk' ? 'fish_miss' : 'fish_catch', { delay: 0.55 }); }
+        break;
+      }
       case 'summon': { const e = ent(ev.id); if (e) play('summon', at(e)); break; }
       case 'resurrect': { const e = ent(ev.id); if (e) play('resurrect', at(e)); E.duck(0.55, 1.2, 1.2); break; }
       default: break;
@@ -178,6 +185,8 @@ export function createAudio({ G, camera, env, Prefs, shopToWorld } = {}) {
     [/^Picked up /, 'loot_pickup'], [/treasure chest bursts/, 'chest_open'], [/crate splits/, 'crate_break'],
     [/pawnbroker paid|^Bought /, 'coin'], [/^Equipped /, 'ui_equip'], [/^Placed a /, 'place'], [/^Sold the .* back/, 'remove'],
     [/^Doors open/, 'shop_open'], [/^Doors closed/, 'shop_close'], [/^Hired /, 'hire'], [/joined your group/, 'party_join'],
+    [/^You cast your line|^A bite!|^Caught an? |^It got away|^You reel in an empty/, () => {}],     // heard from G.fx, where the bobber is (onEvent, 'fish')
+    [/^Cooked /, () => { play('cook_sizzle'); play('craft_done', { delay: 1.5, gain: 0.7 }); }], [/: eating\.\.\.$/, () => {}], [/^Well Fed/, 'buff'],
     [/^Crafted /, m => { play(CRAFT[G.char?.prof?.primary] || 'craft_hammer'); play(/MASTERWORK/.test(m) ? 'loot_masterwork' : 'craft_done', { delay: 1.1 }); }],
     [/works? the piece/, m => { play('craft_hammer'); play(/that will do/.test(m) ? 'craft_done' : 'ui_error', { delay: 1.1 }); }],
     [/^Salvaged |pick the grey lint/, 'salvage'], [/^Picked /, 'gather_herb'], [/^Mined /, 'gather_ore'], [/^Skinned /, 'gather_skin'], [/^Found \d+ .*\(story\)/, 'gather_herb'],
@@ -227,6 +236,7 @@ export function createAudio({ G, camera, env, Prefs, shopToWorld } = {}) {
   // ---------------------------------------------------------------- the world: aggro, loot, Grubb, the till
   function world(dt) {
     const h = G.hero, w = G.world;
+    if (G.eating) { if ((S.eatT = (S.eatT || 0) - dt) <= 0) { S.eatT = 2.3; play('eat'); } } else S.eatT = 0;
     for (const e of w.ents) {
       if (e.kind !== 'monster' || !e.alive) continue;
       const on = e.autoTarget != null && !e.grubb;

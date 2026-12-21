@@ -1,0 +1,51 @@
+/* Aisle of the Damned: the column of cards that wait while you fight (js/ui-cards.js). Loaded after game.css.
+   Sizes here and W_CARD / H_CARD / H_FOOT / SPACE in the script belong together. */
+#cards { position: absolute; width: 236px; pointer-events: none; }
+#cards[hidden], #cards [hidden] { display: none; }
+.cq-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.cq-list { list-style: none; margin: 0; padding: 0; }
+.cq { position: relative; display: flex; align-items: stretch; min-height: 42px; margin: 0 0 4px; overflow: hidden; border-radius: 7px; pointer-events: auto; --k: #c99a45;
+  background: linear-gradient(90deg, #1d1510f2, #120d0ae0); box-shadow: 0 0 0 1px #000, inset 0 0 0 1px #6b4d28, inset 3px 0 0 var(--k), 0 3px 8px #0008; animation: cardin .2s ease-out; }
+.cq.k-level { --k: #ffd84a; } .cq.k-questdone { --k: #ffe07a; } .cq.k-story { --k: #a87af0; } .cq.k-loot { --k: #6fd05c; } .cq.k-tip { --k: #6ab8e8; } .cq.k-place, .cq.k-info { --k: #a8987c; }
+.cq.w-keep, .cq.w-story { background: linear-gradient(90deg, #30230ff5, #171009e8); }
+@keyframes cardin { from { opacity: 0; translate: -10px 0; } }
+.cq.out { min-height: 0; height: 0; margin: 0; opacity: 0; transition: height .18s, margin .18s, opacity .12s; }
+.cq.bump { animation: cardbump .3s ease-out; }
+@keyframes cardbump { 40% { filter: brightness(1.45); } }
+/* the fight is over: what is worth reading glows once, and that is all that happens */
+#cards.calm .cq:is(.w-keep, .w-story) { animation: cardcalm 1.6s ease-in-out 1; }
+@keyframes cardcalm { 40% { box-shadow: 0 0 0 1px #000, inset 0 0 0 1px #ffd36b, inset 3px 0 0 var(--k), 0 0 14px #ffb02e88; } }
+#hud .cq button { margin: 0; border: 0; border-radius: 0; background: none; box-shadow: none; text-shadow: none; text-transform: none; letter-spacing: 0; }
+#hud .cq .cq-open { flex: 1; min-width: 0; display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 0 8px; align-content: center; align-items: center; padding: 6px 0 6px 9px; text-align: left; color: #ffe2a8; cursor: var(--cur-act); }
+.cq-ic { width: 28px; height: 28px; border-radius: 5px; overflow: hidden; box-shadow: 0 0 0 1px #000, 0 0 0 2px #7a5a2c; }
+.cq-ic svg { display: block; width: 100%; height: 100%; }
+.cq-t { min-width: 0; }
+.cq-t small, .cq-t b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cq-t small { font: 700 10px/1.2 var(--f-cond); letter-spacing: 1.1px; text-transform: uppercase; color: #d8b06a; }
+.cq-t small u { text-decoration: none; color: #fff3c0; letter-spacing: 0; }
+.cq-t b { margin-top: 1px; font: 600 13px/1.2 var(--f-ui); text-shadow: 0 1px 2px #000; }
+.cq.un .cq-t b { white-space: normal; }
+.cq-all { grid-column: 1 / -1; margin-top: 5px; padding-top: 5px; border-top: 1px solid #4a3826; font: 500 12px/1.35 var(--f-ui); color: #e8dcc0; white-space: pre-line; }
+.cq-all b, .cq-all em { display: block; font-style: normal; } .cq-all em { color: #cbbd9f; } .cq-all em + b { margin-top: 4px; }
+#hud .cq .cq-x { flex: none; width: 26px; padding: 0; font: 700 18px/1 var(--f-ui); color: #cdb98f; opacity: .85; cursor: var(--cur-act); }
+#hud .cq:hover { box-shadow: 0 0 0 1px #000, inset 0 0 0 1px #c99a45, inset 3px 0 0 var(--k), 0 3px 8px #0008; }
+#hud .cq .cq-x:hover, #hud .cq .cq-x:focus-visible { color: #fff; opacity: 1; }
+#hud #cards button:focus-visible { outline: 2px solid #ffda6c; outline-offset: -2px; }
+.cq.done::after { content: "\2713"; position: absolute; inset: 0; display: grid; place-items: center; background: #10200ee6; color: #7af07a; font: 700 20px/1 var(--f-ui); }
+.cq-foot { display: flex; gap: 6px; }
+#hud .cq-foot button { margin: 0; height: 20px; padding: 0 9px; border: 0; border-radius: 10px; font: 700 10.5px/20px var(--f-cond); letter-spacing: .8px; text-transform: uppercase; text-shadow: none; color: #d8b878; background: #120d0ad9; box-shadow: 0 0 0 1px #000, inset 0 0 0 1px #5a432c; cursor: var(--cur-act); }
+#hud .cq-foot button:hover { color: #ffe2a8; }
+.cq-foot .cq-clear { margin-left: auto; }
+/* everything, or an unfolded card: the list scrolls inside the room there is */
+#cards.all .cq-list, #cards:has(.un) .cq-list { margin: -3px -3px 0; padding: 3px 3px 0; max-height: var(--room); overflow-y: auto; pointer-events: auto; scrollbar-width: thin; scrollbar-color: #8a6534 #0000; }
+/* no room under the frames: a count beside them, and the list opens next to it */
+#cards.chip { width: 44px; }
+#hud #cards .cq-chip { display: flex; align-items: center; justify-content: center; gap: 3px; width: 44px; height: 28px; margin: 0; padding: 0; border: 0; border-radius: 7px; color: #ffe9a8; background: #1d1510f2; box-shadow: 0 0 0 1px #000, inset 0 0 0 1px #c99a45, 0 3px 8px #0008; cursor: var(--cur-act); }
+#hud #cards .cq-chip[hidden] { display: none; }
+.cq-chip i { width: 18px; height: 18px; border-radius: 4px; overflow: hidden; } .cq-chip svg { display: block; width: 100%; height: 100%; }
+.cq-chip b { font: 700 13px/1 var(--f-cond); }
+#cards.chip :is(.cq-list, .cq-foot) { width: 236px; margin-left: 48px; }
+#cards.chip.all .cq-list { margin: calc(var(--dy) - 31px) 0 0 45px; width: 242px; }
+@media (pointer: coarse) { #hud .cq .cq-x { width: 40px; } #hud .cq-foot button { height: 26px; line-height: 26px; } }
+@media (prefers-reduced-motion: reduce) { .cq, .cq.bump, #cards.calm .cq:is(.w-keep, .w-story) { animation: none; } .cq.out { transition: none; } }
+.cq-lv { display: block; font: 700 15px/28px var(--f-cond); text-align: center; color: #2a1606; background: radial-gradient(circle at 35% 25%, #fff1a8, #f0b93a 55%, #a8690f); }

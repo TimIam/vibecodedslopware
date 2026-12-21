@@ -138,7 +138,7 @@ console.log('\n== Crafting ==');
   let viol = 0, made = 0, sample = '';
   const cr = I.newCrafter('Checker');
   for (const rec of I.RECIPES) {
-    I.setPrimary(cr, rec.profession);
+    if (I.isCooking(rec)) cr.secondary.cooking = I.MAX_GATHER_SKILL; else I.setPrimary(cr, rec.profession);     // cooking is a secondary: no primary to switch
     for (const cls of rec.output.kind === 'gear' ? I.equippersOf(I.BASE[rec.output.base]) : [null]) {
       for (let k = 0; k < 6; k++) {
         cr.primarySkill = I.MAX_CRAFT_SKILL;
@@ -218,9 +218,42 @@ console.log('\n== Gathering and salvage feed every craft ==');
   }
   for (const id of Object.keys(I.GOOD_REAGENTS)) I.salvage({ type: 'good', id, qty: 3 }, { skill: I.MAX_GATHER_SKILL, rng: r }).mats.forEach(m => seen.add(m.id));
   for (let i = 0; i < 4000; i++) I.rollLoot({ monsterLevel: 1 + (i % 25), monsterRank: 'champion', ruleset: 'pve', rng: r }).mats.forEach(m => seen.add(m.id));
+  // the kitchen's: a line in every water, and mushrooms picked and identified
+  for (let t = 1; t <= 5; t++) for (let i = 0; i < 600; i++) {
+    const c = I.catchFish({ tier: t, water: i % 2 ? 'river' : 'lake', skill: I.gatherSkill(t), rng: r });
+    if (!c.ok) fail(`fish t${t}: ${c.reason}`); else seen.add(c.mat.id);
+    seen.add(I.rollMushroomKind(t, r));
+  }
+  ok(!I.catchFish({ tier: 5, skill: 10, rng: r }).ok, 'fishing above your skill fails');
   const need = new Set(I.RECIPES.flatMap(rc => rc.mats.map(m => m.id)));
   const missing = [...need].filter(id => !seen.has(id) && I.MATERIALS[id].source !== 'vendor');
-  ok(missing.length === 0, `every recipe material can be gathered, salvaged or looted${missing.length ? ' (missing ' + missing + ')' : ''}`);
+  ok(missing.length === 0, `every recipe material can be gathered, caught, picked, salvaged or looted${missing.length ? ' (missing ' + missing + ')' : ''}`);
+}
+
+// ---------------------------------------------------------------------------------------------
+console.log('\n== Fishing and Cooking ==');
+{
+  const r = rng(4242);
+  ok(I.FISH.length === 25 && I.FISH.every((id, k) => I.fishOf(1 + Math.floor(k / 5), I.FISH_CLASS_IDS[k % 5]) === id && I.isFish(id) && I.MATERIALS[id].tier === 1 + Math.floor(k / 5)), '25 fish: five catches a tier');
+  ok(new Set([...I.FISH, ...Object.keys(I.DISHES)]).size === 55 && new Set([...I.FISH.map(id => I.MATERIALS[id].name), ...Object.values(I.DISHES).map(d => d.name)]).size === 55, 'every fish and dish has its own id and name');
+  let odd = '';
+  for (let t = 1; t <= 5; t++) for (const water of ['river', 'lake']) {
+    const poor = I.fishOdds(t, water, I.gatherSkill(t)), good = I.fishOdds(t, water, I.gatherSkill(t) + 60), far = I.fishOdds(t, water, 300);
+    if (!(good.junk < poor.junk && good.prize > poor.prize && good.trophy > poor.trophy) || (water in poor) !== true || (water === 'river' ? 'lake' : 'river') in poor || far.trophy > I.FISH_CLASSES.trophy.w[1]) odd ||= `${water} t${t}`;
+    const n = {}, N = 8000, sum = Object.values(poor).reduce((a, b) => a + b, 0);
+    for (let i = 0; i < N; i++) { const c = I.catchFish({ tier: t, water, skill: I.gatherSkill(t), rng: r }); n[c.cls] = (n[c.cls] || 0) + 1; }
+    if (Object.entries(poor).some(([c, w]) => Math.abs((n[c] || 0) / N - w / sum) > 0.025)) odd ||= `${water} t${t} rolls ${JSON.stringify(n)}`;
+  }
+  ok(!odd, `skill means less junk and more prizes, each water has its own fish, and catches land at their odds ${odd}`);
+  const dishes = I.RECIPES.filter(x => x.output.kind === 'dish'), cook = I.newCrafter('Cook');
+  cook.secondary.cooking = I.MAX_GATHER_SKILL;
+  ok(dishes.length === 30 && dishes.every(x => x.reqSkill < I.MAX_GATHER_SKILL), '30 dishes, all within Cooking\'s 300');
+  ok(dishes.every(x => { const o = I.craft(x, cook, r); return o.ok && !o.quality && !o.item.quality && o.item.id === x.output.id && o.item.potency === I.DISHES[x.output.id].base && I.fairPrice(o.item) === I.DISHES[x.output.id].fair; }), 'a dish has no quality: every one is the same');
+  ok(cook.primary === null && cook.secondary.cooking === I.MAX_GATHER_SKILL, 'cooking takes no primary, and stops at 300');
+  const steps = dishes.map(x => x.reqSkill).concat(I.RECIPES.filter(x => x.trade && I.isCooking(x)).map(x => x.reqSkill)).sort((a, b) => a - b);
+  ok(steps[0] === 0 && steps.every((s, i) => !i || I.gatherSkillUpChance(s - 1, steps[i - 1]) > 0.2), 'a cook can always reach the next recipe (no dead zone)');
+  const cost = x => x.mats.reduce((n, m) => n + I.MATERIALS[m.id].fair * m.qty, 0);
+  ok(dishes.every(x => I.DISHES[x.output.id].fair > cost(x) && I.vendorPrice(I.makeDish(x.output.id)) < cost(x)), 'a dish is worth more than its ingredients, and a vendor pays less than they cost');
 }
 
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nall item checks passed');

@@ -644,7 +644,7 @@ export function makeNeighborShop(name, seed, opts = {}) {
 // tourists (over 150% of fair). Made by items.js (crafted at a journeyman's skill), put in free shelf slots.
 // Called when the shop is built and each time the street is looked at again.
 export const OLD_STOCK_DAYS = 7;
-export const NEIGHBOR_STOCK = { consumable: 4, cloth: 2, gear: 1, goods: 3, mushrooms: 2, level: 7, skill: 250 };
+export const NEIGHBOR_STOCK = { consumable: 4, cloth: 2, gear: 1, goods: 3, mushrooms: 2, fish: 2, dishes: 1, level: 7, skill: 250 };
 export function restockNeighbor(shop) {
   const r = shop.rs || rng(hashStr(shop.owner || 'n'));
   const all = () => shop.fixtures.flatMap(f => f.slots.map(sl => ({ f, sl })));
@@ -659,7 +659,7 @@ export function restockNeighbor(shop) {
     return out.ok ? out.item : null;
   };
   let made = 0;
-  for (let k = count(i => i.type === 'consumable'); k < NEIGHBOR_STOCK.consumable; k++) { const it = craft('alchemist', x => x.output.kind === 'consumable'); if (it && put({ ...it, qty: 1 })) made++; }
+  for (let k = count(i => i.type === 'consumable' && !I.isDish(i)); k < NEIGHBOR_STOCK.consumable; k++) { const it = craft('alchemist', x => x.output.kind === 'consumable'); if (it && put({ ...it, qty: 1 })) made++; }
   for (let k = count(i => i.type === 'gear' && i.crafted && i.armorType === 'cloth'); k < NEIGHBOR_STOCK.cloth; k++) { const it = craft('tailor', x => x.output.kind === 'gear' && x.output.base.startsWith('cloth_')); if (it && put(it)) made++; }
   for (let k = count(i => i.type === 'gear' && !(i.crafted && i.armorType === 'cloth')); k < NEIGHBOR_STOCK.gear; k++) { if (put(I.makeItem(r, { level: NEIGHBOR_STOCK.level, rarity: 'uncommon' }))) made++; }
   const ids = Object.keys(GOODS);
@@ -679,5 +679,10 @@ export function restockNeighbor(shop) {
     if (!x) break;
     x.sl.item = it; x.sl.price = Math.max(1, Math.round(fairPriceOf(it) * (1 + r() * 1.5))); delete x.sl.netListing; made++;
   }
+  // the catch of the day and a dish, from the same level band; into free slots only too
+  const tier = I.tierOf(shop.ownerLevel || NEIGHBOR_STOCK.level), dishes = Object.values(I.DISHES).filter(d => d.tier === tier);
+  const side = item => { const x = all().find(y => !y.sl.item && fixtureAccepts(y.f.type, item)); if (!x) return false; x.sl.item = item; x.sl.price = Math.max(1, Math.round(fairPriceOf(item) * (0.9 + r() * 0.4))); delete x.sl.netListing; made++; return true; };
+  for (let k = count(i => I.isFish(i.id)); k < NEIGHBOR_STOCK.fish; k++) if (!side(I.makeMat(I.fishOf(tier, k % 2 ? 'lake' : 'river'), 2))) break;
+  for (let k = count(i => I.isDish(i)); k < NEIGHBOR_STOCK.dishes; k++) if (!side(I.makeDish(dishes[Math.floor(r() * dishes.length)].id))) break;
   return made;
 }

@@ -24,6 +24,7 @@
 // 8. The Cart Golem's basket (tools/backend-cart.mjs): the cart container, move_item and spill_cart, offline and on PGlite.
 // 10. Corpse runs (tools/backend-corpse.mjs): report_death, owner-only PvE bodies, the Lost and Found, offline and on PGlite.
 // 11. The studio flat (tools/backend-home.mjs): every character's home, its 8-fixture cap and its bank chest, on PGlite.
+// 12. Fishing and Cooking (tools/backend-fishing.mjs): the data against items.js, catch_fish, cooking, dishes, and what a cheater would try, on PGlite.
 // 6. The massive world (tools/backend-world.mjs): static checks on the two massive-world migrations, then every
 //    migration in order on PGlite and the property RPCs played as players, plus the one-time save conversion.
 //      npm i --prefix <scratch dir> @electric-sql/pglite
@@ -47,6 +48,7 @@ import { checkTradeOrders } from './backend-trade.mjs';
 import { checkCart } from './backend-cart.mjs';
 import { checkCorpseRun, CORPSE_MIGRATION } from './backend-corpse.mjs';
 import { checkHome } from './backend-home.mjs';
+import { checkFishingCooking } from './backend-fishing.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const sql1 = fs.readFileSync(MIGRATION, 'utf8'), sql2 = fs.readFileSync(SEED_MIGRATION, 'utf8');
@@ -153,7 +155,8 @@ eq(current(sql2), await generate(), 'generated seed block is current (run tools/
   ok(I.craftSkillUpChance(I.MAX_CRAFT_SKILL - 1, I.recipeSkill(25)) > 0 && I.craftSkillUpChance(I.MAX_CRAFT_SKILL, 0) === 0 && I.gatherSkillUpChance(I.MAX_GATHER_SKILL, 0) === 0, 'skill 500 is reachable from the top recipes, and skill-ups stop at the caps');
   eq(cfg('reward_prefix'), I.REWARD_PREFIX, 'seed: reward names use items.js REWARD_PREFIX');
   eq(cfg('legendary_stat_mult'), I.LEGENDARY_STAT_MULT, 'seed: the legendary stat budget is items.js LEGENDARY_STAT_MULT');
-  eq(cfg('consumable_use'), I.CONSUMABLE_USE, 'seed: consumable rules are items.js CONSUMABLE_USE');
+  const { meal, ...rules } = I.CONSUMABLE_USE;     // meals came later: tools/backend-fishing.mjs checks theirs
+  eq(cfg('consumable_use'), rules, 'seed: consumable rules are items.js CONSUMABLE_USE');
   ok(Object.values(I.CONSUMABLES).every(c => I.CONSUMABLE_USE[c.effect]?.category), 'every consumable effect has a use rule');
   eq([cfg('bag_slots_holding_on'), cfg('goods_slot_bounty'), cfg('register_tip')], [N.RULES.bagSlotsHoldingOn, ECON.bounty, ECON.registerTip], 'seed: the Bag of Holding On and the Register use net.js RULES / economy.js numbers');
   eq([N.RULES.goodsSlotBounty, N.RULES.registerTipPct, N.RULES.registerTipCapPerDay], [ECON.bounty, ECON.registerTip.pct, ECON.registerTip.capPerDay], 'net.js RULES carry economy.js\'s bounty and tip');
@@ -353,7 +356,7 @@ eq([N.bagSlotsFor([]), N.bagSlotsFor(['leg_bag_holding_on']), N.bagSlotsFor(['le
   }
   const wings = (await net.loadCharacter(A)).items.find(i => i.def === 'bat_wings');
   const vend = await net.sellToVendor(A, wings.id);
-  eq(vend.paid, Math.round(N.fairValue(wings) * 0.15), 'offline: vendor pays 15% of fair');
+  eq(vend.paid, Math.round(Math.round(N.fairValue(wings) * 0.15) * 16 / 15), 'offline: vendor pays 15% of fair, and Born Haggler');
   { // levels are world.js's, stacks are items.js's, and a turn-in mints its rewards
     W.chars[A].loot_claimed_at -= 600000;
     await net.claimLoot(A, [0, 1, 2].map(() => ({ type: 'good', id: 'bone_meal', qty: 8 })));
@@ -727,7 +730,7 @@ else {
     await as(U[0], `select aotd.heartbeat($1, 0, 0, 0, 'hearthfolk')`, [A]); await as(U[1], `select aotd.heartbeat($1, 5, 0, 5, 'hearthfolk')`, [B]);
     await db.exec(`update aotd.characters set gold = 1000, last_killed_at = null, last_kill_at = null`);
     // consumables
-    for (const [eff, rule] of Object.entries(I.CONSUMABLE_USE)) eq(Object.entries(await one(`select value -> $1 from aotd.config where key = 'consumable_use'`, [eff])).sort(), Object.entries(rule).sort(), `pg: the ${eff} rule is items.js CONSUMABLE_USE`);
+    for (const [eff, rule] of Object.entries(I.CONSUMABLE_USE).filter(([k]) => k !== 'meal')) eq(Object.entries(await one(`select value -> $1 from aotd.config where key = 'consumable_use'`, [eff])).sort(), Object.entries(rule).sort(), `pg: the ${eff} rule is items.js CONSUMABLE_USE`);
     const tonic = await put(A, 0, { kind: 'consumable', def: 'healing_tonic', name: 'Restock Tonic', level: 7, qty: 2, quality: 96, potency: 170 });
     const elixir = await put(A, 1, { kind: 'consumable', def: 'vigor_elixir', name: 'Double-Shift Elixir', level: 7, qty: 2, quality: 96, potency: 11 });
     const u1 = await as(U[0], `select aotd.use_consumable($1, $2)`, [A, tonic]);
@@ -898,6 +901,13 @@ else {
   const before = pass + failed;
   await checkHome({ ok, eq, PGlite });
   console.log(`home: ${pass + failed - before} checks${PGlite ? '' : ' (static only: no PGlite)'}`);
+}
+
+// ---- 12. fishing and cooking (tools/backend-fishing.mjs; all migrations in order) ----
+{
+  const before = pass + failed;
+  await checkFishingCooking({ ok, eq, PGlite });
+  console.log(`fishing and cooking: ${pass + failed - before} checks${PGlite ? '' : ' (static only: no PGlite)'}`);
 }
 
 console.log(`${pass} passed, ${failed} failed`);

@@ -17,7 +17,7 @@ const dir = fileURLToPath(new URL('../../supabase/migrations/', import.meta.url)
 export const WORLD_MIGRATIONS = ['20261221090000_aotd_massive_world.sql', '20261221090100_aotd_world_data.sql', '20261221100000_aotd_bigger_interiors.sql',
   '20261221110000_aotd_price_floors_and_fixtures.sql', '20261221120000_aotd_shelf_slots.sql'];
 // Migrations after the massive world, each with its own checks (Mycology: tools/backend-mycology.mjs).
-export const LATER_MIGRATIONS = ['20261221130000_aotd_mycology.sql', '20261221140000_aotd_cart.sql', '20261221150000_aotd_xp_mult.sql', '20261221160000_aotd_trade_orders.sql', '20261221170000_aotd_corpse_run.sql', '20261221180000_aotd_starter_home.sql', '20261221190000_aotd_water.sql'];
+export const LATER_MIGRATIONS = ['20261221130000_aotd_mycology.sql', '20261221140000_aotd_cart.sql', '20261221150000_aotd_xp_mult.sql', '20261221160000_aotd_trade_orders.sql', '20261221170000_aotd_corpse_run.sql', '20261221180000_aotd_starter_home.sql', '20261221190000_aotd_water.sql', '20261221200000_aotd_fishing_cooking.sql'];
 // What the server's open_store / fit_layout should do to a layout on a floor of [w, h] (js/shop.js layoutShift):
 // the fixtures that stay (moved) and the ones that come down, with the gold they refund.
 const dimsOf = f => { const k = FIXTURE_KINDS[f.kind], t = f.rot === 90 || f.rot === 270; return [t ? k.h : k.w, t ? k.w : k.h]; };

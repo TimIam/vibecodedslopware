@@ -10,7 +10,7 @@ import * as C from './combat.js';
 import { STATUS_SPEED } from './projectiles.js';
 import { CLASSES, CC_RULES, ARMOR, MAX_LEVEL } from './classes.js';
 import { ABILITIES as MON_ABILITIES, CC_RESIST_MULT } from './world.js';
-import { CONSUMABLES, consumableUse } from './items.js';
+import { CONSUMABLES, consumableUse, STAT_NAMES } from './items.js';
 import { wearFactor } from './economy.js';
 import { steer, sees, navReset, STUCK_EVADE, STUCK_HOME } from './steer.js';
 
@@ -175,6 +175,8 @@ export function refreshHero(e, level, equip = {}, slots, extra) {
 // timer). item: an items.js consumable ({ id, effect, stat, potency, name }). opts.target: the flask's target.
 // Returns { ok, reason?, effect, category, cooldown, duration, stat?, potency, hit? }. Cooldowns are per fighter
 // and category (e.itemCd), so a second tonic waits its 45 s whichever stack it comes from.
+// A dish (effect 'meal') only starts here: eating takes rule.eatSecs of sitting still, which game.js runs (G.eating)
+// before it puts the Well Fed aura on with addConsumableAura.
 export const itemCooldownLeft = (w, e, category) => Math.max(0, ((e.itemCd || {})[category] || 0) - w.t);
 export function useConsumable(w, e, item, opts = {}) {
   const def = CONSUMABLES[item?.id], rule = consumableUse(item);
@@ -193,6 +195,10 @@ export function useConsumable(w, e, item, opts = {}) {
     w.fx.push({ type: 'heal', id: e.id, src: e.id, amount: Math.round(real), x: e.x, z: e.y });
   } else if (effect === 'buff' || effect === 'poison') {
     addConsumableAura(w, e, { ...item, effect, stat, potency, name }, rule.duration);
+  } else if (effect === 'meal') {
+    if (e.casting) return { ok: false, reason: 'casting' };
+    if (rule.peace && w.t - e.lastCombatAt < 5) return { ok: false, reason: 'combat' };      // game.js G.inCombat's 5 s
+    out.heal = def.heal; out.stats = { ...(item.stats || def.stats) }; out.eatSecs = rule.eatSecs;
   } else if (effect === 'damage') {
     const t = opts.target;
     if (!t || !t.alive || t.team === e.team) return { ok: false, reason: 'bad target' };
@@ -225,9 +231,16 @@ export function addConsumableAura(w, e, item, left) {
     a = { key: item.id, src: e.id, until: w.t + left, mods: {}, group: null, radius: 0, name, text: `Your blows poison: ${Math.round(potency * rule.tickShare)} damage every ${rule.tick} s for ${rule.dotSecs} s.`,
       onHit: { key: 'clearance_poison', name: 'Clearance Poison', dot: { damage: Math.max(1, Math.round(potency * rule.tickShare)), duration: rule.dotSecs, interval: rule.tick, school: 'physical' } } };
   }
+  else if (effect === 'meal') {       // one meal at a time, beside any elixirs
+    const stats = { ...(item.stats || def.stats) };
+    e.auras = e.auras.filter(x => !x.wellFed);
+    a = { key: item.id, src: e.id, until: w.t + left, mods: {}, group: null, radius: 0, wellFed: true, stats, name: 'Well Fed', text: `${mealText(stats)} from ${name}.` };
+  }
   if (a) e.auras.push(a);
   return a;
 }
+// A meal's stats in words: '+3 Stamina, +6 Composure' (items.js dishText says them the same way).
+export const mealText = stats => Object.entries(stats || {}).map(([s, v]) => `+${v} ${s === 'resist_cc' ? 'Composure' : STAT_NAMES[s] || s}`).join(', ');
 const STAT_LABEL = { sta: 'Stamina', int: 'Intellect', resist_cc: 'CC Resist', str: 'Strength', agi: 'Agility', wis: 'Wisdom', cha: 'Charisma' };
 // The stats a fighter's running elixirs add (for gearBonuses' extra.stats).
 export function elixirStats(w, e) {

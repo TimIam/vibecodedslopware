@@ -5,6 +5,7 @@
 //   profIcon(id)  fixtureIcon(type)  menuIcon(name)  glyph(name, palette)
 
 import { MATERIALS } from './items.js';
+import { foodArt, foodPicture } from './ui-icons-food.js';   // fish, dishes, the pantry and the Fishing and Cooking badges
 
 // ---------------------------------------------------------------- shared paint
 const FILLS = {
@@ -36,6 +37,7 @@ export function ensureDefs(doc = globalThis.document) {
   holder.innerHTML = `<svg id="ui-defs" width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true"><defs>
     ${Object.entries(FILLS).map(([k, v]) => lin(k, v)).join('')}${Object.entries(PALS).map(([k, v]) => rad(k, v)).join('')}
     <radialGradient id="ic-vig" cx=".5" cy=".5" r=".72"><stop offset=".62" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".62"/></radialGradient>
+    <radialGradient id="ic-pool"><stop offset="0" stop-color="#fff" stop-opacity=".3"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
     <linearGradient id="ic-gloss" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".28"/><stop offset="1" stop-color="#fff" stop-opacity=".02"/></linearGradient>
     <filter id="ic-sh" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="1.6" stdDeviation="1.1" flood-color="#000" flood-opacity=".7"/></filter>
   </defs></svg>`;
@@ -358,7 +360,16 @@ const HERB_PAL = { cellar_thyme: 'forest', sporecap_sage: 'plum', gravebloom: 'v
 // Mycology placeholders (drawn; Codex owns the final art): the unknown one is a plain cap with a question mark,
 // a known kind wears its class's cap colour. The ids come from items.js (myco_<name>), the class from the source/use.
 const MYCO_CAP = { dud: ['slate', 'bone'], food: ['crate', 'wood'], reagent: ['plum', 'purple'], poison: ['forest', 'green'], rare: ['buff', 'yellow'] };
+const FOOD = foodArt({ P, C, E, L, T, HL, SH, NS, at, txt, STAR5, INK, TIER_FILL });
+g.fishing = FOOD.prof.fishing[1]; g.cooking = FOOD.prof.cooking[1];      // for toasts and tips, by name
+// a fish or a dish: its portrait over the tile, a pool of light behind it so the dark ones read
+function foodTile(id, pal, star) {
+  const pic = foodPicture(id); if (!pic) return null;
+  return `<svg class="ic" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" fill="url(#bg-${pal})"/><rect width="48" height="48" fill="url(#ic-vig)"/><rect width="48" height="48" fill="url(#ic-pool)"/>${pic}${star ? `<g transform="translate(40 8) scale(.62)" stroke="${INK}" stroke-width="2" stroke-linejoin="round">${P('yellow', STAR5)}</g>` : ''}<path d="M0 0H48V15Q24 21 0 15Z" fill="url(#ic-gloss)" opacity=".55"/></svg>`;
+}
 function matIcon(id, source) {
+  const food = FOOD.fish(id) || FOOD.pantry[id] || (/^trade_cooking_/.test(id) ? FOOD.lunchbox(MATERIALS[id]?.tier) : null);
+  if (food) return foodTile(id, food[0], MATERIALS[id]?.fish === 'trophy') || tile(food[0], food[1]);
   if (id === 'unidentified_mushroom') return tile('dark', g.mushroom('wood') + txt('?', 0, 11, 13, '#fff'));
   if (MATERIALS[id]?.myco) { const [pal, cap] = MYCO_CAP[MATERIALS[id].myco]; return tile(pal, g.mushroom(cap)); }
   if (MAT[id]) return tile('slate', MAT[id]);
@@ -397,6 +408,8 @@ export function itemIcon(it, meta = {}) {
   }
   if (it.type === 'good') { const d = GOOD[it.id] || KIND_GOOD[meta.kind] || KIND_GOOD.dry; return tile(d[0], d[1]); }
   if (it.type === 'mat') return matIcon(it.id, meta.source);
+  const dish = it.type === 'consumable' && FOOD.dish(it.id);
+  if (dish) return foodTile(it.id, dish[0]) || tile(dish[0], dish[1]);
   if (it.type === 'consumable') return tile('dark', g.potion(/heal|health|hp/i.test(`${it.effect} ${it.stat}`) ? 'red' : /mana|res/i.test(`${it.effect} ${it.stat}`) ? 'blue' : /poison/i.test(`${it.effect} ${it.name}`) ? 'green' : 'purple'));
   return tile('slate', g.crate);
 }
@@ -408,6 +421,7 @@ const PROF = {
   armorsmith: ['slate', g.chest('steel')], weaponsmith: ['crimson', at(0, 0, 1, 45, g.sword)], tailor: ['plum', g.spool], leatherworker: ['crate', g.hide('tan')], alchemist: ['forest', g.potion('green')],
   jeweler: ['dark', g.ring], luthier: ['amber', at(0, 1, 0.95, 32, g.lute)], herbalism: ['forest', g.herb], mining: ['slate', at(0, 0, 1, 35, g.pick)], skinning: ['crate', at(-3, 2, 0.8, 0, g.hide('tan')) + at(7, -4, 0.8, 35, g.dagger)], salvaging: ['rust', g.gear('steel')],
   mycology: ['plum', at(-2, 1, 0.9, 0, g.mushroom('purple')) + txt('?', 9, -6, 12, '#fff')],
+  ...FOOD.prof,
 };
 export function profIcon(id) { const p = PROF[id] || ['slate', g.gear('gold')]; return tile(p[0], p[1]); }
 const FIX = { fix_shelf: ['crate', g.shelf], fix_fridge: ['frost', g.fridge], fix_bin: ['forest', g.bin], fix_armor_rack: ['slate', g.rack], fix_checkout: ['amber', g.register] };
