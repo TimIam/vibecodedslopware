@@ -1185,7 +1185,7 @@ def boss_freezerburn(m):
     CO = [V((-0.6, by + 0.05, TB.z + 0.42)), V((-0.85, 1.25, 0.45)), V((-0.85, 1.65, 0.07)), V((-0.35, 1.95, 0.05)), V((-0.10, 2.25, 0.05)), V((-0.45, 2.55, 0.06)), V((-0.85, 2.62, 0.14))]
     m.rope(CO, 0.045, GASK, w=chain([(CO[0], 'cord1'), (CO[2], 'cord2'), (CO[4], 'cord3'), (CO[6], 'cord3')]), mat='paint_worn', n=5, sub=3)
     m.slab(CO[6] + V((-0.14, 0.02, 0.0)), (0.24, 0.20, 0.20), GASK, 'cord3', bevel=0.04, sub=0, mat='paint_worn')
-    m.slab(CO[6] + V((-0.33, 0.02, 0.05)), (0.10, 0.44, 0.40), ENAM, 'cord3', rot=(0, 0, 4), bevel=0.02, sub=0, mat='paint_worn'); m.slab(CO[6] + V((-0.46, 0.04, 0.07)), (0.22, 0.62, 0.52), BURN, 'cord3', rot=(6, 4, 10), bevel=0.06, sub=0.2, mat='snow', warp=0.10)
+    m.slab(CO[6] + V((-0.33, 0.02, 0.12)), (0.10, 0.44, 0.40), ENAM, 'cord3', rot=(0, 0, 4), bevel=0.02, sub=0, mat='paint_worn'); m.slab(CO[6] + V((-0.46, 0.04, 0.155)), (0.22, 0.62, 0.52), BURN, 'cord3', rot=(6, 4, 10), bevel=0.06, sub=0.2, mat='snow', warp=0.10)
 
     # ---- the roast
     veins = lambda p: smooth(0.86, 0.985, 1 - abs(nz(p, 1.25, 11) + 0.45 * nz(p, 3.0, 23)))
@@ -1274,7 +1274,7 @@ def boss_freezerburn(m):
 
     # ---- legs through the bottom of the box
     for sx, nm in ((1, 'L'), (-1, 'R')):
-        g = [m.cap((sx * 0.66, 0.10, 0.70), (sx * 0.72, 0.04, 0.30), 0.40, 0.36, MEAT, 'leg' + nm, fuse='ft', mat='skin'), m.ell((sx * 0.74, -0.12, 0.20), (0.40, 0.50, 0.20), MEAT, 'foot' + nm, fuse='ft', mat='skin')]
+        g = [m.cap((sx * 0.66, 0.10, 0.70), (sx * 0.72, 0.04, 0.39), 0.40, 0.36, MEAT, 'leg' + nm, fuse='ft', mat='skin'), m.ell((sx * 0.74, -0.12, 0.20), (0.40, 0.50, 0.20), MEAT, 'foot' + nm, fuse='ft', mat='skin')]
         for j in range(4):
             fx = sx * 0.74 + (-0.27 + 0.18 * j); g.append(m.ell((fx, -0.56 + 0.05 * abs(j - 1.5), 0.135), (0.105, 0.14, 0.12), MEATL, 'foot' + nm, fuse='ft', mat='skin'))
             m.cone((fx, -0.60 + 0.05 * abs(j - 1.5), 0.15), (fx, -0.86 + 0.05 * abs(j - 1.5), 0.05), 0.06, 0, ICE, 'foot' + nm, n=5, mat='ice')

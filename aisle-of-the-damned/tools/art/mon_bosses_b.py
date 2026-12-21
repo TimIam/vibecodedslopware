@@ -312,7 +312,7 @@ def settle(m, targets):
 
 
 # ------------------------------------------------------------------ boss_lich
-@boss('boss_lich', tris=27500, size=4.8)
+@boss('boss_lich', tris=27000, size=4.8)
 def boss_lich(m):
     """Osric, last clerk of the First Market, ten thousand years into the late shift and still wearing the TRAINEE badge. He works from a
     swivel chair with the filing system grown onto it like wings, in bunny slippers, and the clock behind his head has stopped at one
@@ -407,7 +407,7 @@ def boss_lich(m):
             q = p - S.at(sx * 72, 18)[0]; d -= 0.05 * (1 - smooth(0.05, 0.25, q.length))
         q = p - noseP; d -= 0.12 * (1 - smooth(0.03, 0.11, math.sqrt((q.x * (1.3 + 3 * max(0, q.z + 0.05))) ** 2 + (q.z * 0.8) ** 2 + (q.y * 0.4) ** 2)))
         return d
-    m.disp('sk', carve); m.voxel.update({'sk': 0.024, 'a': 0.045, 'sl': 0.022, 'jw': 0.022}); m.share['sk'] = 2100
+    m.disp('sk', carve); m.voxel.update({'sk': 0.024, 'a': 0.045, 'sl': 0.022, 'jw': 0.022}); m.share['sk'] = 1950
     for sx in (1, -1):
         m.paint(S.at(sx * 25, 6, -0.08)[0], (0.28, 0.33, 0.26), (SOCK, 'sk'), 1.0, hard=0.66)
     m.paint(noseP, (0.09, 0.14, 0.12), (SOCK, 'sk'), 1.0, hard=0.6)
@@ -450,7 +450,7 @@ def boss_lich(m):
                m.cap(EL[sx].lerp(WR[sx], 0.55) + V((0, 0.02, -0.10)), EL[sx].lerp(WR[sx], 0.72) + V((sx * 0.02, 0.05, -0.52)), 0.26, 0.10, ROBE, 'fore' + nm, mat='cloth')]
     for sx in (1, -1):
         a_ += [m.tube([(sx * 0.26, 0.0, 1.42), (sx * 0.34, -0.55, 1.50), (sx * 0.35, -1.02, 1.42)], [0.27, 0.26, 0.22], ROBE, 'body', mat='cloth')]
-    m.shade(a_, cloth); m.disp('a', lambda p, n: 0.020 * math.sin(math.atan2(p.x, -(p.y - 0.1)) * 17 + 2 * nz(p, 1.4)) + 0.02 * nz(p, 3.5, 2)); m.share['a'] = 3000
+    m.shade(a_, cloth); m.disp('a', lambda p, n: 0.020 * math.sin(math.atan2(p.x, -(p.y - 0.1)) * 17 + 2 * nz(p, 1.4)) + 0.02 * nz(p, 3.5, 2)); m.share['a'] = 2900
     for sx, nm in ((1, 'L'), (-1, 'R')):                                          # gold cuffs, black inside
         q = EL[sx].lerp(WR[sx], 0.86); ax = (WR[sx] - EL[sx]).normalized(); m.lathe([(0.28, -0.02), (0.41, -0.05), (0.44, 0.03), (0.40, 0.09), (0.30, 0.04), (0.10, -0.06), (0, -0.06)], GOLDC, 'fore' + nm, base=q, axis=ax, n=14, thr=60, mat='cloth')
         m.lathe([(0.30, 0.055), (0.12, 0.0), (0, 0.0)], SOCK, 'fore' + nm, base=q, axis=ax, n=12, thr=60, mat='cloth')
@@ -500,7 +500,7 @@ def boss_lich(m):
     mq = topp + V((0.22, -0.16, 0.16)); m.rope([topp - sd * 0.03, topp + V((0.02, 0, 0.16)), topp + V((0.15, -0.09, 0.20)), mq], 0.04, CHROME, w='staff', mat='paint_worn', n=6, sub=3)
     MM = basis(V((0.45, -0.30, 0.75)).normalized(), V((1, 0, 0))); m.part('lich_mic', {'brass': (GOLDC, 'paint_worn'), 'dark': (DARKM, 'paint_worn'), 'chrome': (CHROME, 'paint_worn')}, 'staff', at=mq - MM @ V((0, 0, 0.06)), rot=MM, s=1.12, thr=40)
     cp = [foot + sd * 0.35, foot + V((-0.45, 0.35, 0.30)), V((-1.30, 0.55, 0.75)), V((-0.72, 0.72, 1.05))]; S_ = crpath(cp, 8); pts = []
-    for i in range(len(S_) * 3):
+    for i in range(len(S_) * 3 - 6):
         x = i / 3; j = min(len(S_) - 2, int(x)); c = S_[j].lerp(S_[j + 1], min(1, x - j)); a = i * math.tau / 5; pts.append(c + V((0.0, math.cos(a), math.sin(a))) * 0.075)
     m.skin(m._tube(pts, [0.022] * len(pts), INK, 'staff', None, 'paint_worn', 3, 1, 180), chain([(cp[0], 'staff'), (cp[1], 'staff'), (cp[3], 'chair')]))
     # the horn on the back of the chair
