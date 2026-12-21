@@ -358,9 +358,9 @@ def body(**kw):
             return k1 + k2 + k3 + 0.013 * F.bell(z, bt + 0.045, 0.04)
         with at((s * hx, 0, 0)):
             with reg("legs"):
-                pl = F.both(0.0, F.bump(leg, ph), lambda P: np.maximum(bt - 0.035 - P[:, 2], P[:, 2] - 0.885))
+                pl = F.both(0.0, F.bump(leg, ph), lambda P: np.maximum(bt - 0.035 - P[:, 2], P[:, 2] - (0.36 if o.robe else 0.885)))      # under a closed robe only the shins exist
                 clay(pl, (-A, -A, bt - 0.06), (A, A, 0.9), F.dye(o.pants, ph, 0.0075, mott=0.14, seed=9, z0=0.2, z1=0.7, low=0.74), w=lW, m=o.pants_m, h=0.0105, tris=int((280 if bt < 0.33 else 230) * (o.leg_k or 1)))
-            if o.legband:                                                 # a band above the knee (the legs slot's trim)
+            if o.legband and not o.robe:                                                 # a band above the knee (the legs slot's trim)
                 i_ = F.lathe(ltab).cub
                 rx_, ry_ = float(i_(np.array([0.555]), 1)[0]), float(i_(np.array([0.555]), 2)[0])
                 with reg("legs", True):
@@ -718,6 +718,8 @@ def tusk_face(B, brow, brow_c, mouth, tilt, iris, dens, box, open_):
              ["#c9a878", "#e2cfa6", "#f2e6c8", "#fbf4e2", "#fffaf0"], seg=8, m="gloss")
         # ragged leaf ears, out and up, with a notch in the left one
         base = Vector((s * 0.128, 0.03, 0.085)); d = Vector((s * 0.155, 0.02, 0.10)); side = Vector((-s * 0.5, 0.35, 0.72)).normalized()
+        if B.o.low_ears:                          # under a brim they lie out to the side and droop
+            base = Vector((s * 0.140, 0.03, 0.030)); d = Vector((s * 0.165, 0.03, -0.045)); side = Vector((s * 0.15, 0.45, 0.80)).normalized()
 
         def earf(u, v, base=base, d=d, side=side, s=s):
             nk = 0.7 if (s > 0 and 0.45 < v < 0.62 and u > 0.7) else 1.0
@@ -876,7 +878,7 @@ def glasses(B, c="black", lens=None, square=False):
 def shades(B, c="black"):
     if B.o.race == "brassborn":
         with at(B.headM, "head"):      # a tinted visor bar over the lenses instead
-            patch(lambda u, v: ((u * 2 - 1) * 0.14, -0.196 + 0.03 * (u * 2 - 1) ** 2, 0.032 + 0.042 * v), 8, 2, c, thick=0.012, m="gloss", crown=0.004)
+            patch(lambda u, v: ((u * 2 - 1) * 0.14, -0.212 + 0.05 * (u * 2 - 1) ** 2, -0.012 + 0.058 * v), 8, 2, c, thick=0.012, m="gloss", crown=0.004)
         return
     y = -0.172 - (0.02 if B.o.race == "tuskling" else 0)
     with at(B.headM, "head"):          # wrap-round shades: one bevelled lens a side, a glint, a brow bar
@@ -899,14 +901,14 @@ def ballcap(B, c, brim=None, logo=None, back=False, up=16):
     def h(P):                                  # six panels with a pressed seam between them, a slouch at the back
         a = np.arctan2(P[:, 0], P[:, 1]); r_ = np.hypot(P[:, 0], P[:, 1])
         return -0.0055 * np.exp(-((np.abs(((a / (pi / 3)) % 1.0) - 0.5) - 0.5) / 0.07) ** 2) * F.smooth(0.02, 0.07, r_) + 0.008 * (fbm(P, 9, 81, 2) - 0.5) + 0.003 * F.ridge(P[:, 2] * 150) * F.bell(P[:, 2], 0.07, 0.025)
-    with at(B.headM, "head"), part("hat"):
+    with at(B.headM, "head"), at(T((0, 0, 0)) if back else T((0, 0.012, 0.026), (-13, 0, 0))), part("hat"):      # pushed back: the eyes must show from the camera
         clay(F.both(0.004, F.bump(dome, h), lambda P: 0.052 - P[:, 2]), (-0.21, -0.22, 0.03), (0.21, 0.22, 0.25), F.dye(c, h, 0.006, mott=0.12, seed=12, z0=0.05, z1=0.12, low=0.75), h=0.009, tris=520)
         sg = 1 if back else -1
         y0 = 0.150 if back else -0.148
 
         def bill(u, v):                        # a curved peak
             a = (u * 2 - 1); wx = 0.132 * (1 - 0.10 * v ** 2)
-            ln = 0.135 * (1 - abs(a) ** 2.6 * 0.75)
+            ln = (0.135 if back else 0.112) * (1 - abs(a) ** 2.6 * 0.75)
             return (a * wx, y0 + 0.055 * (abs(a) ** 2) * -sg + sg * ln * v, 0.066 - 0.030 * a * a * (0.4 + 0.6 * v) - (0.022 if not back else 0.034) * v ** 1.6 + (0 if not back else 0.0))
         if back:
             patch(lambda u, v: bill(1 - u, v), 8, 4, lambda u, v: tone(bc, 1.15) if v > 0.9 else bc, thick=0.012, inner=tone(bc, 0.45))
@@ -928,11 +930,11 @@ def loft_disc(c, rx, rz, color, edge=None, t=0.008, m="cloth", seg=12, w=None, n
 
 
 def visor_hat(B, c="visor"):
-    with at(B.headM, "head"), part("hat"):
+    with at(B.headM, "head"), at(T((0, 0.010, 0.030), (-13, 0, 0))), part("hat"):
         loft([R(0.052, 0.166, 0.174, tone(c, 0.6), y=0.008), R(0.056, 0.180, 0.190, c, y=0.008), R(0.085, 0.183, 0.193, tone(c, 1.08), y=0.006), R(0.112, 0.178, 0.188, c, y=0.006), R(0.116, 0.162, 0.172, tone(c, 0.6), y=0.006)], seg=18, caps="ff")
 
         def bill(u, v):
-            a = (1 - u) * 2 - 1; ln = 0.145 * (1 - abs(a) ** 2.4 * 0.7)
+            a = (1 - u) * 2 - 1; ln = 0.112 * (1 - abs(a) ** 2.4 * 0.7)
             return (a * 0.142 * (1 - 0.08 * v), -0.150 + 0.05 * a * a - ln * v, 0.080 - 0.034 * a * a * (0.4 + 0.6 * v) - 0.018 * v ** 1.6)
         patch(bill, 9, 4, tone(c, 0.5), thick=0.010, inner=c)
         with at(T((0, -0.186, 0.085), (-4, 0, 0))):
@@ -1110,21 +1112,21 @@ def helm_mail(B, c="#93a0b8", c2="#6f7c96", kettle=False):
                 z = 0.05 - 0.27 * v; w_ = 0.186 + 0.004 * v - 0.012 * sin(v * pi)
                 return (w_ * r_ * cos(a), (w_ * 1.02) * r_ * sin(a) + 0.02 + 0.014 * v, z)
             patch(lambda u, v: coif(1 - u, v), 18, rows, lambda u, v: tone(c2, 1.25 if int(v * rows + 0.5) % 2 else 0.72), thick=0.012, back=False, m="metal", w=lambda p: {"head": 0.75, "neck": 0.25})
-            _dome([(0.03, 0.196, 0.207, 0.01), (0.09, 0.192, 0.203, 0.012), (0.145, 0.158, 0.172, 0.014), (0.19, 0.10, 0.11, 0.017), (0.216, 0.032, 0.036, 0.02)], c, lambda P: 0.008 * np.exp(-(P[:, 0] / 0.012) ** 2), tris=420)
+            _dome([(0.03, 0.200, 0.211, 0.01), (0.09, 0.201, 0.212, 0.012), (0.150, 0.176, 0.190, 0.014), (0.200, 0.118, 0.130, 0.017), (0.230, 0.036, 0.040, 0.02)], c, lambda P: 0.008 * np.exp(-(P[:, 0] / 0.012) ** 2), tris=420)
             loft([R(0.022, 0.186, 0.196, c2, y=0.01, t=True), R(0.027, 0.206, 0.217, c2, y=0.01, t=True), R(0.075, 0.206, 0.217, tone(c2, 1.2), y=0.01, t=True), R(0.082, 0.19, 0.2, c2, y=0.01, t=True)], seg=16, m="metal", caps="nn")
             _rivets(0.209, 0.220, 0.052, "gold_d", 6, -170, -10, y=0.01)
             with trim():
                 loft_disc((0, -0.206, 0.075), 0.040, 0.048, "red", "gold_d", t=0.022, m="gloss")
-                loft([R(0.205, 0.045, c=c2), R(0.222, 0.036, c=c), R(0.24, 0.018), R(0.27, 0.003)], seg=8, caps="fp", m="metal")
+                loft([R(0.219, 0.045, c=c2), R(0.236, 0.036, c=c), R(0.254, 0.018), R(0.284, 0.003)], seg=8, caps="fp", m="metal")
 
 
 def helm_leather(B, c="leather", c2="leather_d", goggles=True, feather=False, over_hood=False):
     if B.o.race == "mosskin":
         return _helm_moss(B, c, "leather")
-    k = 1.19 if over_hood else 1.0
+    k, kz = (1.27, 1.26) if over_hood else (1.0, 1.0)
     with at(B.headM, "head"), part("helm"), reg("head"):
         seams = lambda P: 0.007 * np.exp(-(P[:, 0] / 0.013) ** 2) - 0.005 * np.exp(-((np.abs(P[:, 0]) - 0.095) / 0.008) ** 2) + 0.007 * (fbm(P, 9, 18, 2) - 0.5)
-        _dome([(0.0, 0.192 * k, 0.203 * k, 0.012), (0.07, 0.196 * k, 0.207 * k, 0.012), (0.13, 0.174 * k, 0.188 * k, 0.014), (0.18, 0.124 * k, 0.136 * k, 0.018), (0.215, 0.05 * k, 0.056 * k, 0.02)], c, seams, m="leather", tris=360)
+        _dome([(0.0, 0.192 * k, 0.203 * k, 0.012), (0.07 * kz, 0.196 * k, 0.207 * k, 0.012), (0.13 * kz, 0.174 * k, 0.188 * k, 0.014), (0.18 * kz, 0.124 * k, 0.136 * k, 0.018), (0.215 * kz, 0.05 * k, 0.056 * k, 0.02)], c, seams, m="leather", tris=360)
         loft([R(0.006, 0.186 * k, 0.196 * k, c2, y=0.012, t=True), R(0.011, 0.205 * k, 0.215 * k, c2, y=0.012, t=True), R(0.066, 0.205 * k, 0.215 * k, tone(c2, 1.25), y=0.012, t=True), R(0.072, 0.19 * k, 0.2 * k, c2, y=0.012, t=True)], seg=16, caps="nn", m="leather")
         if not over_hood:
             for s in (1, -1):       # ear flaps with a hanging strap
@@ -1639,7 +1641,7 @@ def _():
 
 @model("hero_hexer")
 def _():
-    B = body(h=1.1, sw=0.86, bulk=0.9, limb=0.86, skin=HERO, shirt="purple", pants="purple_d", boots="purple_d", toe=1.3, neck=0.9, torso_tris=300, leg_k=0.4, cap=("purple", "gold"))
+    B = body(h=1.1, sw=0.86, bulk=0.9, limb=0.86, skin=HERO, shirt="purple", pants="purple_d", boots="purple_d", toe=1.3, neck=0.9, torso_tris=300, leg_k=0.3, robe=True, cap=("purple", "gold"))
     face(B, brow=-8, brow_c="purple_d", nose=0.95, cheek=0.85, gaunt=0.7, iris="#c89a20", mouth="line")
     coat(B, "purple", bot=0.1, flare=0.11, trim="gold", low_c="purple")
     garment(B, (0.17, 0.19, 0.24, 0.42, 0.62, 0.80, 0.90, 1.0, 1.12, 1.24), 270 - 19, 270 + 19, 0.036, lambda z: "gold" if z < 0.2 else "purple_d", seg=6, thick=0.010, fold=pleats(9, 0.016, 0.1, 0.97, 0.8),
@@ -1726,7 +1728,7 @@ def _():
 
 @model("hero_mender")
 def _():
-    B = body(h=0.95, sw=0.98, bulk=1.13, belly=0.045, hipw=1.12, torso_tris=360, leg_k=0.4, skin=HERO, shirt="red", pants="#8e9ab0", boots="brown", boot_top=0.2, head=1.05, cap=("red", "cream"))
+    B = body(h=0.95, sw=0.98, bulk=1.13, belly=0.045, hipw=1.12, torso_tris=360, leg_k=0.3, robe=True, skin=HERO, shirt="red", pants="#8e9ab0", boots="brown", boot_top=0.2, head=1.05, cap=("red", "cream"))
     face(B, brow=7, brow_c="hair_grey", mouth="smile", blush=True, nose=0.95, cheek=1.2, lip=0.8, iris="#4a6a9a", open_=0.95)
     hair(B, "bun", "hair_grey")
     glasses(B, "gold_d")
@@ -1904,7 +1906,7 @@ def _():
     with at(B.headM, "head"):   # the scarf over nose and mouth, folded, knotted behind
         def scarf(u, v):
             a = radians(-90 + (u - 0.5) * 232); q = 0.006 * sin(v * 15 + 2.2 * cos(a * 2))
-            rx = 0.150 - 0.030 * (1 - v) + q; ry = 0.178 - 0.030 * (1 - v) + q + 0.020 * max(0.0, -sin(a)) ** 6 * v
+            rx = 0.156 - 0.022 * (1 - v) + q; ry = 0.190 - 0.016 * (1 - v) + q + 0.024 * max(0.0, -sin(a)) ** 6 * v
             return (rx * cos(a), ry * sin(a) + 0.004, -0.178 + (0.150 + 0.022 * max(0.0, -sin(a)) ** 5) * v)
         patch(scarf, 14, 5, lambda u, v: tone("wine", (0.80 + 0.5 * v) * (1.0 + 0.16 * sin(v * 15))), thick=0.010, back=False)
     for s in (1, -1):           # drawstrings with metal tips
@@ -2028,7 +2030,7 @@ def _():
 
 @model("hero_greeter")
 def _():
-    B = body(h=1.0, sw=1.0, skin=HERO, shirt="blue", pants="khaki", boots="brown", boot_top=0.2, cap=("yellow", "red"), legband=True)
+    B = body(low_ears=True, h=1.0, sw=1.0, skin=HERO, shirt="blue", pants="khaki", boots="brown", boot_top=0.2, cap=("yellow", "red"), legband=True)
     face(B, brow=8, brow_c="hair_red", mouth="smile", blush=True, freckles=1.0, iris="#3a8a5a", cheek=1.15)
     hair(B, "curly", "hair_red", hat=True)
     with part("hat"):
@@ -2066,7 +2068,7 @@ def _():
 
 @model("hero_wrangler")
 def _():
-    B = body(h=1.03, sw=1.1, bulk=1.04, limb=1.05, skin=HERO, shirt="#b5533a", sleeve="coat", pants="denim", glove="leather", boots="leather_d", boot_top=0.36, torso_tris=460,
+    B = body(low_ears=True, h=1.03, sw=1.1, bulk=1.04, limb=1.05, skin=HERO, shirt="#b5533a", sleeve="coat", pants="denim", glove="leather", boots="leather_d", boot_top=0.36, torso_tris=460,
              cap=("brown", "cream"), legband=True)
     face(B, brow=-7, brow_c="hair_brown", mouth="line", stubble=0.7, iris="#5a7a8a", nose=1.1, cheek=1.05)
     beard(B, "hair_brown", chin=False, big=1.2)
@@ -2155,13 +2157,15 @@ def _():
         torus(0.035, 0.007, "gold", (0.2, -0.08, 0.9), rot=(0, 70, 0), seg=8, tseg=4, m="metal")
         rbox((0.015, 0.01, 0.06), (0.21, -0.08, 0.85), "gold", r=0.003, m="metal")
     with at(B.hold["R"], "hand_R"):   # mop
-        stick(-1.02, 0.8, 0.02, "wood_l")
-        loft([R(-1.0, 0.045, c="steel_d"), R(-0.95, 0.03)], seg=8, m="metal", caps="ff")
-        for i in range(9):
-            a = i * 2 * pi / 9
-            pipe([(cos(a) * 0.03, sin(a) * 0.03, -0.98), (cos(a) * 0.1, sin(a) * 0.1 - 0.02, -1.06), (cos(a) * 0.15, sin(a) * 0.15 - 0.03, -1.105)],
-                 [0.03, 0.036, 0.03], ["mop", "mop", "grey_l"], seg=5)
-        ell((0, -0.01, -1.05), (0.11, 0.11, 0.05), "mop", seg=8, rings=4)
+        up_ = 0.71 * (1 - RACES[B.o.race]["leg"])                      # shorter legs, a shorter handle
+        stick(-1.02 + up_, 0.8, 0.02, "wood_l")
+        with at(T((0, 0, up_))):
+            loft([R(-1.0, 0.045, c="steel_d"), R(-0.95, 0.03)], seg=8, m="metal", caps="ff")
+            for i in range(9):
+                a = i * 2 * pi / 9
+                pipe([(cos(a) * 0.03, sin(a) * 0.03, -0.98), (cos(a) * 0.1, sin(a) * 0.1 - 0.02, -1.06), (cos(a) * 0.15, sin(a) * 0.15 - 0.03, -1.105)],
+                     [0.03, 0.036, 0.03], ["mop", "mop", "grey_l"], seg=5)
+            ell((0, -0.01, -1.05), (0.11, 0.11, 0.05), "mop", seg=8, rings=4)
     return B
 
 
@@ -2226,13 +2230,23 @@ def _():
 def _():
     B = body(h=0.96, sw=0.9, bulk=0.95, limb=0.9, hipw=1.08, skin="skin", shirt="#5b86cc", pants="brown", boots="brown_d", boot_top=0.22, cap=("#5b86cc", "cream"))
     face(B, brow=6, mouth="smile", blush=True)
-    hair(B, "long", "hair_brown")
-    with at(B.headM, "head"), part("hat"):   # headscarf
-        ell((0, 0.03, 0.07), (0.178, 0.186, 0.14), "cream", c2="apron_d", seg=14)
-        ell((0, 0.2, 0.0), (0.05, 0.04, 0.05), "cream", seg=6, rings=4)
+    hair(B, "long", "hair_brown", hat=True)
+    with at(B.headM, "head"), part("hat"), reg("head"):   # a kerchief
+        edge = lambda P: 0.120 - 0.72 * (P[:, 1] + 0.15) - P[:, 2]                  # tied high on the brow, low at the nape
+        fold_ = lambda P: 0.005 * F.ridge(P[:, 1] * 60 + 14 * np.abs(P[:, 0])) * F.smooth(0.0, 0.12, P[:, 1]) + 0.004
+        a1, a2 = F.C("#d8533f"), F.C("#f3e3c2")
+
+        def kp(P, N):
+            hem_ = F.smooth(-0.030, -0.018, edge(P))[:, None]
+            return (a1 * (1 - hem_) + a2 * hem_) * (0.86 + 0.28 * fbm(P, 12, 33, 2))[:, None]
+        clay(F.both(0.006, F.bump(F.SE((0, 0.016, 0.045), (0.198, 0.208, 0.182)), fold_), edge), (-0.24, -0.25, -0.16), (0.24, 0.26, 0.26), kp, h=0.010, tris=420)
+        ell((0, 0.226, -0.075), (0.030, 0.026, 0.026), "#b8402f", seg=7, rings=5)                    # the knot and its two ends
+        for s in (1, -1):
+            ribbon([Vector((s * 0.01, 0.232, -0.08)), Vector((s * 0.05, 0.250, -0.13)), Vector((s * 0.062, 0.244, -0.20))], 0.026, "#c94a37", w=["head"] * 3, up=(0, 1, 0))
     coat(B, "#5b86cc", top=0.99, bot=0.56, flare=0.05, trim="#3f64a6", off=0.01)   # tunic skirt
     belt(B, "leather", z=0.97, h=0.045, buckle="brass", off=0.02)
-    apron(B, "cream", top=0.99, bot=0.6, hw=42, bib_hw=30, waist=1.0, pocket=False, strap="apron_d")
+    garment(B, (0.60, 0.622, 0.63, 0.74, 0.84, 0.91, 0.975), 270 - 40, 270 + 40, 0.034, lambda z: "apron_d" if z < 0.625 else "cream", seg=14, thick=0.010, fold=pleats(9, 0.010, 0.56, 0.97, 0.8),
+            flare=lambda z: 0.05 * max(0.0, (0.9 - z) / 0.34), front=lambda z: thigh_out(B) * max(0.0, min(1.0, (1.0 - z) / 0.16)), edge_c="apron_d")      # a half apron over the skirt
     collar(B, "#3f64a6", z=1.44, r=0.1, h=0.03, gap=80)
     for n in "LR":
         cuff(B, n, "#3f64a6", r=0.078, h=0.03)

@@ -78,7 +78,7 @@ const HOLD = {
   wand: [12, 17, 2, 66, 0, 0.3],
   dagger: [14, 15, 12, 62, 0, 0.5],
   hang: [2, 9, 0, 10, 0, 0.8],
-  hip: [-14, 34, -40, 96, 0, 0.3],
+  hip: [-20, 40, 58, 96, 0, 0.2],
   bow: [30, 16, 4, 52, 0, 0.12],
   lute: [8, 12, 6, 40, 0, 0.3],
   lantern: [30, 16, 0, 80, 0, 0.15],
@@ -88,7 +88,7 @@ const HOLD = {
 const LOCK = {
   weapon: [30, 10, 0, 0.85], staff: [5, 5, 0, 0.95], shield: [-6, 0, 30, 0.95], shoulder: [-58, 12, 0, 0.9],
   clipboard: [0, 0, -24, 0.9], megaphone: [-14, 0, -6, 0.9], basket: [0, 0, 0, 0.95], bell: [0, 0, 0, 0.5],
-  pen: [-24, 0, 0, 0.8], light: [10, 0, -10, 0.9], wand: [36, 30, 0, 0.85], dagger: [38, 12, 0, 0.8], bow: [8, 8, 20, 0.95], lute: [14, 12, 0, 0.9],
+  pen: [24, 34, 0, 0.8], light: [10, 0, -10, 0.9], wand: [36, 30, 0, 0.85], dagger: [38, 12, 0, 0.8], bow: [8, 8, 20, 0.95], lute: [14, 12, 0, 0.9],
   lantern: [0, 0, 0, 0.95],
 };
 // Per model: what each hand holds, how it attacks and casts, and its idle business.
@@ -493,6 +493,7 @@ function onCompile(sh) {
     { int gi = int( clamp( floor( uv.x * 16.0 ), 0.0, ${REGIONS.length - 1}.0 ) );
       vec4 ga = uGearA[ gi ]; vec4 gb = uGearB[ gi ];
       float gl = dot( vColor.rgb, vec3( 0.3, 0.59, 0.11 ) );
+      if ( gb.w != 0.0 ) vColor.rgb = max( vec3( 0.0 ), mix( vec3( dot( vColor.rgb, vec3( 0.3333 ) ) ), vColor.rgb, cos( gb.w ) ) + cross( vec3( 0.57735 ), vColor.rgb ) * sin( gb.w ) );      // dyed cloth (townsfolk)
       vColor.rgb = max( vec3( 0.0 ), mix( vec3( gl ), vColor.rgb, gb.y ) * gb.x );
       float gt = step( uv.y, 0.5 ) * ga.a;      // trim: v = 0.75 in Blender, 0.25 here (glTF flips v)
       vColor.rgb = mix( vColor.rgb, ga.rgb * clamp( gl * 2.0 + 0.45, 0.58, 1.2 ), gt );
@@ -513,7 +514,7 @@ function rim(mat) {
   if (rimmed.has(mat) || !mat.isMeshStandardMaterial) return mat;
   rimmed.add(mat);
   mat.onBeforeCompile = onCompile;
-  mat.customProgramCacheKey = () => 'aotd-char-rim5' + surfaceKey(mat.name, true) + '|' + mat.name;
+  mat.customProgramCacheKey = () => 'aotd-char-rim6' + surfaceKey(mat.name, true) + '|' + mat.name;
   return mat;
 }
 // A material of its own for one character (so it can carry that character's gear style, skin tint, stealth fade).
@@ -527,6 +528,22 @@ function styleSlot(uni, region, rarity) {
   const L = LOOK[rarity] || LOOK.common, a = uni.a.value[region], b = uni.b.value[region];
   if (L[2] != null) { _c.setHex(L[2]); a.set(_c.r, _c.g, _c.b, L[3]); } else a.set(1, 1, 1, 0);
   b.set(L[0], L[1], L[4], 0);
+}
+// Townsfolk: one model, many wardrobes. A few shared dye lots turn the hue of what is worn on the chest, legs and head
+// (cloth) and lighten, darken or grey the hair; who gets which follows from where they first stand, so the woman by the
+// well keeps her dress. [hue turn of the clothes (degrees), of the headgear, saturation, brightness; hair brightness, saturation]
+const DYES = [[0, 0, 1, 1, 1, 1], [-68, 170, 0.8, 0.9, 1.9, 1.1], [142, -140, 0.78, 0.95, 0.5, 0.8], [172, 40, 0.72, 1.05, 2.4, 0.1], [84, 100, 0.62, 0.8, 1.2, 1.5], [-30, -60, 0.45, 1.2, 0.75, 0.9]];
+const DYED = new Set(['customer_villager', 'customer_adventurer']), lots = new Map();
+function dyeLot(mat, i) {
+  const hair = /fur$/.test(mat.name);
+  if (!i || !(hair || /cloth$/.test(mat.name))) return mat;
+  const key = mat.uuid + i;
+  if (!lots.has(key)) {
+    const [w, hw, s, b, hb, hs] = DYES[i], uni = newUni();
+    REGIONS.forEach((r, k) => { if (hair) uni.b.value[k].set(hb, hs, 0, 0); else if (r === 'chest' || r === 'legs') uni.b.value[k].set(b, s, 0, w * D2R); else if (r === 'head') uni.b.value[k].set(0.86, 0.66, 0, hw * D2R); });
+    lots.set(key, ownMat(mat, uni));
+  }
+  return lots.get(key);
 }
 const skinOf = tint => new THREE.Color(tint || '#e0b080').lerp(new THREE.Color('#ffffff'), 0.22);
 
@@ -748,6 +765,7 @@ class Char {
     });
     // extra bones: the skirt pair, springs, wings, the wind-up key
     this.skirtF = inst.getObjectByName('skirt_F') || null; this.skirtB = inst.getObjectByName('skirt_B') || null;
+    this.skK = name === 'hero_mender' || name === 'hero_hexer' ? 0.92 : 0.66;             // a closed robe must go with the knee; an open coat or an apron lags
     this.wings = ['wing_L', 'wing_R'].map(n => inst.getObjectByName(n)).filter(Boolean);
     this.key = inst.getObjectByName('key') || null;
     this.springs = [];
@@ -854,6 +872,12 @@ class Char {
     const e = g.userData.ent || null;
     this.t += dt;
     const t = this.t;
+
+    if (DYED.has(this.name) && !this.dyed && t > this.seed + 0.12) {      // (once it stands where it belongs)
+      this.dyed = true;
+      const i = Math.abs(Math.round(g.position.x * 7) * 31 + Math.round(g.position.z * 7) * 17) % DYES.length;
+      this.inst.traverse(m => { if (m.isMesh) m.material = dyeLot(m.material, i); });
+    }
 
     // ---- what it wears (a hero only; the equip map is edited in place, so compare what is in it)
     if (this.cls) {
@@ -1087,7 +1111,7 @@ class Char {
       }
       // (the cloth gives way: it follows about two thirds of the leg, so a long stride shows a boot rather than a bell)
       const hang = P[IDX.hips] * 0.7, k = Math.min(1, dt * 16), drag = clamp(this.vF * 1.5, -5, 8) * alive;
-      this.skF += (clamp(F * 0.66 - hang - drag * 0.4 + Math.sin(t * 9.1) * 1.2 * run, -9, 30) * alive - this.skF) * k;
+      this.skF += (clamp(F * this.skK - hang - drag * 0.4 + Math.sin(t * 9.1) * 1.2 * run, -9, this.skK > 0.7 ? 46 : 30) * alive - this.skF) * k;
       this.skB += (clamp(B * 0.6 - hang - drag - Math.sin(t * 8.3) * 1.6 * run, -27, 9) * alive - this.skB) * k;
       const roll = -P[IDX.hips + 1] * 0.6 * D2R;
       _e.set(-this.skF * D2R, roll, 0); this.skirtF.quaternion.setFromEuler(_e);
