@@ -198,7 +198,7 @@ def mon_slime(m):
     FL = {'milk': (-0.17, 0.0, 0.5), 'egg': (0.2, -0.12, 0.4), 'carrot': (0.1, 0.13, 0.47), 'tin': (0.0, 0.24, 0.36), 'fish': (-0.27, -0.13, 0.27)}
     for k, p in FL.items():
         m.bone(k, p, 'root')
-    m.voxels = {'j': 0.022}; m.wsmooth = 12; m.noise = 0.05; m.ao = 0.12
+    m.voxels = {'j': 0.022}; m.wsmooth = 12; m.noise = 0.05; m.ao = 0.12; m.inner_floor = (0.1, 0.46, 'body')
     J = dict(mat='jelly', fuse='j')
     m.ell((0, 0.02, 0.3), (0.47, 0.45, 0.3), G, 'mid', sub=3, **J)
     m.ell((0, 0.04, 0.5), (0.335, 0.32, 0.27), G, 'top', sub=3, **J)
@@ -420,8 +420,8 @@ def mon_mimic(m):
         for sx in (1, -1):
             for k in range(3):
                 m.claw((sx * 0.42, -0.18 + 0.13 * k, z + sg * 0.012), (sx * 0.1, 0, sg), 0.062 + 0.012 * (k % 2), 0.024, bn, curve=0.1, n=5, up=(-sx, 0, 0))
-    m.box((0, 0.0, Z1 + 0.013), (W - 0.06, D - 0.02, 0.012), dark(GUMD, 0.75), 'lid', bevel=0.003, mat='gloss')
-    m.ell((0, 0, 0.42), (0.43, 0.31, 0.12), GUMD, 'body', fuse=None, mat='gloss', sub=3); m.ell((0, 0.02, Z1 + 0.012), (0.42, 0.3, 0.018), dark(GUMD, 0.7), 'lid', fuse=None, mat='gloss', sub=2)
+    m.box((0, 0.0, Z1 + 0.013), (W - 0.06, D - 0.02, 0.012), dark(GUMD, 0.75), 'lid', bevel=0.003, mat='hide')
+    m.ell((0, 0, 0.42), (0.43, 0.31, 0.12), GUMD, 'body', fuse=None, mat='gloss', sub=3); m.ell((0, 0.02, Z1 + 0.012), (0.42, 0.3, 0.018), dark(GUMD, 0.8), 'lid', fuse=None, mat='hide', sub=2)
     # ---- eyes: on short stalks inside the box, looking out over the teeth
     for sx, r, dz in ((1, 0.108, 0.0), (-1, 0.086, -0.012)):
         c = V((sx * 0.165, 0.0, 0.655 + dz)); m.ctube([(sx * 0.14, 0.1, 0.42), (sx * 0.16, 0.06, 0.55), c + V((0, 0.02, -0.04))], [0.06, 0.05, r * 0.8], [GUMD, GUM, GUM], 'eyes', n=8, sub=2, mat='gloss', tint=0.0)
@@ -432,8 +432,8 @@ def mon_mimic(m):
     m.ctube([V(p) + V((0, -0.0 if i < 3 else -0.034, 0.036 if i < 3 else 0.005)) for i, p in enumerate(TG[1:5], 1)], [0.012, 0.016, 0.014, 0.004], dark(TONG, 0.62), bones=['tongue1', 'tongue2', 'tongue2', 'tongue3'], n=4, sub=3, mat='gloss', tint=0.0)
     with m.keep():          # packing straw and one bubble-wrapped regret
         for k in range(15):
-            a = rnd.random() * math.tau; x, y = math.cos(a) * 0.35 * (0.6 + 0.4 * rnd.random()), math.sin(a) * 0.22 - 0.02; d = V((x * 1.4, y * 1.5 - 0.35, 0.5 * rnd.random() + 0.1))
-            m.shard((x, y, 0.53), d, (0, 0, 1), 0.2 + 0.12 * rnd.random(), 0.011, 0.006, 'quill', [C('#e8c25a'), C('#d8a83c'), C('#f2d684')][k % 3], 'body', mat='paper', curl=0.5, bend=0.5 * (rnd.random() - 0.5), closed=True)
+            a = rnd.random() * math.tau; x, y = math.cos(a) * 0.35 * (0.6 + 0.4 * rnd.random()), math.sin(a) * 0.2 + 0.02; d = V((-x * 0.8 + 0.4 * (rnd.random() - 0.5), -y * 0.7 - 0.08, 0.05 * rnd.random() + 0.01))
+            m.shard((x, y, 0.54), d, (0, 0, 1), 0.2 + 0.12 * rnd.random(), 0.011, 0.006, 'quill', [C('#e8c25a'), C('#d8a83c'), C('#f2d684')][k % 3], 'body', mat='paper', curl=0.5, bend=0.5 * (rnd.random() - 0.5), closed=True)
     # ---- feet: four paws that came with the box
     for sx in (1, -1):
         for nm, y, ay in (('leg' + ('FL' if sx > 0 else 'FR'), -0.23, -0.27), ('leg' + ('BL' if sx > 0 else 'BR'), 0.22, 0.2)):

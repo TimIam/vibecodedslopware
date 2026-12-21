@@ -281,6 +281,8 @@ class ModelA(Model):
         iris = C(iris) if isinstance(iris, str) else iris
         white = white or C('#f3ead6')
         s = d.cross(Vector((0, 0, 1))).normalized(); u = s.cross(d)
+        if lidbone in self.bones:        # the lid rolls about the middle of its eye, wherever the bone was put
+            self.bones[lidbone] = (Vector((0.0, c.y, c.z)), self.bones[lidbone][1])
         old, self.tint = self.tint, 0.0
 
         def ring(th, sl=0.0):
@@ -737,7 +739,11 @@ def build_a(m, out_dir):
             faces.append([i + o for i in f]); fmat.append((k, ps[0]['col'] if k in GLOW_PEAK else None)); fthr.append(180); fuv.append(None); fnb.append(None)
     for g, (shrink, mat, fn_) in getattr(m, 'inner', {}).items():      # the far wall of a see-through body: its skin, turned inside out
         V_, F_, C_, W_, N_, T_, FM = skins[g]
-        m.pieces.append(dict(v=[V_[i] - N_[i] * shrink for i in range(len(V_))], f=[list(reversed(q)) for q in F_], col=tuple(C_[0]), vc=[fn_(V_[i], N_[i], tuple(C_[i])) for i in range(len(V_))],
+        iv = [V_[i] - N_[i] * shrink for i in range(len(V_))]
+        if getattr(m, 'inner_floor', None):                                     # keep its floor off the real one when the body squashes flat
+            z0, r0, fb = m.inner_floor; low = [v.z < z0 and v.x * v.x + v.y * v.y < r0 * r0 for v in iv]
+            W_ = [{fb: 1.0} if q else w for q, w in zip(low, W_)]; iv = [Vector((v.x, v.y, z0)) if q else v for q, v in zip(low, iv)]
+        m.pieces.append(dict(v=iv, f=[list(reversed(q)) for q in F_], col=tuple(C_[0]), vc=[fn_(V_[i], N_[i], tuple(C_[i])) for i in range(len(V_))],
                              bone='body', mat=mat, fuse=None, thr=180, tint=None, vt=T_, w=W_, nb=None))
     for c in m.coats:
         if c['group'] in skins:
@@ -821,11 +827,21 @@ def build_a(m, out_dir):
             if loc is not None:
                 hit += 1 - dist / R
         a = 1 - (1 - m.ao) * min(1.0, hit / len(dirs) * 1.7)
+        af = getattr(m, 'ao_free', None)              # {bone: least light}: a folded wing is dark only while it is folded
+        if af:
+            a = max(a, sum(w * af.get(b, 0.0) for b, w in X['w'][i].items()))
         up = n.z * 0.5 + 0.5
         gd = 0.8 + 0.2 * min(1.0, (v.z - mnz) / (0.4 * H)) if mnz < 0.05 else 1.0
         k = (0.78 + 0.27 * up) * gd
         c = X['c'][i]
         X['c'][i] = [min(1.0, c[0] * a ** 1.12 * k * (0.97 + 0.05 * up)), min(1.0, c[1] * a ** 1.08 * k), min(1.0, c[2] * a ** 0.92 * k * (1.06 - 0.09 * up))]
+
+    # A pale tint multiplies bright paint past 1, and the game stores colours in 16 bits, so it would wrap round to blue
+    # and purple: where the paint is bright, keep more of its own colour instead.
+    for i, c in enumerate(X['c']):
+        k = min(1.6, (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) / 0.3); hi = max(c)
+        if k > 1 and not X['g'][i]:
+            X['t'][i] = min(X['t'][i], max(0.0, (0.995 - hi) / max(1e-3, k - hi)) / 0.74)
 
     tris = sum(len(f) - 2 for f in faces)
     stats = dict(name=m.name, tris=tris, bones=len(m.bones), mats=len(set(_matname(m, k, c or (0, 0, 0)) for k, c in fmat)), h=round(mxz, 2),

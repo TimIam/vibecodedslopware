@@ -443,7 +443,7 @@ def mon_boar(m):
 @beast('mon_crow', tris=8600, size=0.9)
 def mon_crow(m):
     INK = C('#3a4663'); DEEP = C('#1f2740'); SHEEN = C('#6a8bb8'); BEAK = C('#4a4038'); HORN = C('#8d7a5e'); LEG = C('#6b5a48'); GAPE = C('#b0404a')
-    m.keep_col(BEAK, HORN, LEG, GAPE)
+    m.keep_col(BEAK, HORN, LEG, GAPE); m.ao_free = dict.fromkeys(('wingL', 'wingR', 'wtipL', 'wtipR'), 0.82)
     m.bone('body', (0, 0.06, 0.4)); m.bone('chest', (0, -0.06, 0.48), 'body'); m.bone('head', (0, -0.14, 0.66), 'chest'); m.bone('jaw', (0, -0.29, 0.7), 'head'); m.bone('lids', (0, -0.27, 0.79), 'head')
     m.bone('wingL', (0.17, -0.09, 0.57), 'chest'); m.bone('wingR', (-0.17, -0.09, 0.57), 'chest')
     m.bone('wtipL', (0.23, 0.17, 0.46), 'wingL'); m.bone('wtipR', (-0.23, 0.17, 0.46), 'wingR')
@@ -1023,6 +1023,12 @@ def mon_crab(m):
     rnd = random.Random(4)
     for k in range(9):
         a = rnd.random() * math.tau; r = 0.1 + 0.22 * rnd.random(); m.paint((math.cos(a) * r * 1.2, 0.05 + math.sin(a) * r * 0.85, 0.6), (0.045 + 0.03 * rnd.random(), 0.045, 0.1), PALE, 0.7)
+    # ---- under the shell: the tail flap in four plates, breastplates either side (seen by everyone who wins)
+    for k in range(4):
+        m.ell((0, 0.27 - 0.1 * k, 0.215 - 0.012 * (k in (1, 2))), (0.17 - 0.032 * k, 0.062, 0.03), dark(PALE, (0.86, 0.95, 0.88, 0.98)[k]), 'body', fuse=None, mat='chitin', sub=2)
+    for sx in (1, -1):
+        for k in range(3):
+            m.ell((sx * (0.235 - 0.02 * k), 0.17 - 0.13 * k, 0.225), (0.1, 0.055, 0.03), dark(PALE, 0.9 - 0.08 * (k % 2)), 'body', rot=(0, sx * -14, sx * 18), fuse=None, mat='chitin', sub=1)
     # ---- rim: saw-toothed, bigger to the sides
     for sx in (1, -1):
         for k in range(7):
@@ -1256,7 +1262,7 @@ def mon_eel(m):
     def death(t):           # goes rigid, sways, and comes down like a felled lamp post; the lamp rolls to a stop
         st = pulse(t, 0.0, 0.1, 0.26, 0.36); a = seg(t, 0.24, 0.52); a = a * a; b = bump(t, 0.52, 0.59, 0.68); ro = sn((t - 0.6) * 3) * max(0, 1 - t) * (t > 0.6)
         return merge(coil(t, 0.03 * (1 - a), 3), {'up1': P(rot=(-12 * st + 34 * a, 30 * a, 0)), 'up2': P(rot=(-10 * st + 28 * a - 4 * b, 20 * a, 0)), 'up3': P(rot=(14 * a - 5 * b, 12 * a, 0)), 'neck': P(rot=(-8 * st + 6 * a, 4 * a, 0)), 'head': P(rot=(-14 * st - 34 * a - 6 * b, 24 * a, 0)), 'jaw': P(rot=(34 * st + 14 * a + 10 * b, 0, 0)),
-                                                    'lids': P(rot=(94 * a, 0, 0)), 'lure1': P(rot=(-20 * st + 14 * a, 0, 24 * a)), 'lamp': P(rot=(0, 26 * ro, 0))})
+                                                    'lids': P(rot=(108 * a, 0, 0)), 'lure1': P(rot=(-20 * st + 14 * a, 0, 24 * a)), 'lamp': P(rot=(0, 26 * ro, 0))})
     m.clip('death', 1.2, death, False)
 
 
@@ -1412,7 +1418,7 @@ def mon_drake(m):
     def death(t):           # one great breath in, nothing comes out, legs go to the four corners, chin last
         up = pulse(t, 0.0, 0.16, 0.26, 0.4); a = seg(t, 0.3, 0.54); b = bump(t, 0.54, 0.61, 0.7); n2 = seg(t, 0.42, 0.62); nb = bump(t, 0.62, 0.68, 0.76)
         p = {'body': P(loc=(0, 0.02 * up, 0.03 * up - 0.33 * a + 0.025 * b), rot=(-6 * up, 3 * a, 0)), 'chest': P(rot=(-9 * up, 0, 0), s=(1 + 0.1 * up + 0.05 * a, 1, 1 + 0.08 * up - 0.04 * a)), 'neck': P(rot=(-28 * up + 18 * n2 - 3 * nb, 0, 16 * n2)), 'head': P(rot=(-8 * up - 12 * n2 - 5 * nb, 13 * n2, 10 * n2)), 'jaw': P(rot=(26 * up + 9 * n2 + 6 * nb, 0, 0)),
-             'lids': P(rot=(88 * n2, 0, 0)), 'wingL': P(rot=(0, -40 * up + 34 * a, 0)), 'wingR': P(rot=(0, 40 * up - 34 * a, 0)), 'tail1': P(rot=(9 * up + 12 * a, 0, 6 * a)), 'tail2': P(rot=(7 * a, 0, 8 * a)), 'tail3': P(rot=(6 * a, 0, 12 * a)), 'mitt': P(rot=(0, -20 * nb, 0))}
+             'lids': P(rot=(104 * n2, 0, 0)), 'wingL': P(rot=(0, -40 * up + 34 * a, 0)), 'wingR': P(rot=(0, 40 * up - 34 * a, 0)), 'tail1': P(rot=(9 * up + 5 * a - 5 * b, 0, 6 * a)), 'tail2': P(rot=(4 * a - 3 * b, 0, 9 * a)), 'tail3': P(rot=(1 * a, 0, 14 * a)), 'tail4': P(rot=(3 * a, 0, 16 * a)), 'mitt': P(rot=(0, -20 * nb, 0))}
         for nm, sx, fr in (('legFL', 1, 1), ('legFR', -1, 1), ('legBL', 1, 0), ('legBR', -1, 0)):
             p['#' + nm] = P(loc=(sx * 0.2 * a, (-0.2 if fr else 0.16) * a, 0), rot=(0, 0, sx * 26 * a))
         return p
