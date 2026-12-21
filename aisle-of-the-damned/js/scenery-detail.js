@@ -206,7 +206,7 @@ export function paveSurface(mat, kind) {
         ${tar ? '' : `
         // the joints: moss where it is quiet, damp in the low places
         float quiet = clamp((own ? uTrim.w * 0.5 - 0.12 : 0.0) + rim * 0.8 + (d2.b - 1.0) * 2.4 + (d1.g - 1.0) * 1.2 - wear * 0.5 + 0.1, 0.0, 1.0);
-        if (own) col = mix(col, vec3(0.3, 0.225, 0.14) * (0.7 + 0.3 * c.rgb), smoothstep(0.1, 0.9, mk.b + (d1.g - 1.0) * 0.9) * (0.3 + shut * 0.45) * (1.0 - laid * 0.55));      // feet bring the road in with them
+        if (own) col = mix(col, vec3(0.3, 0.225, 0.14) * (0.7 + 0.3 * c.rgb), smoothstep(0.12, 0.7, mk.b + (d1.g - 1.0) * 0.9) * (0.46 + shut * 0.4) * (1.0 - laid * 0.55));      // feet bring the road in with them
         float mossy = (1.0 - soft) * quiet * smoothstep(0.35 + 0.4 * (1.0 - quiet), 0.95, shut + quiet * 0.35 + (d1.g - 1.0));
         col = mix(col, vec3(0.115, 0.15, 0.05) * (0.75 + 0.5 * c.g), mossy * ${wood ? '0.55' : '0.8'});`}
         float damp = smoothstep(0.16, 0.42, (1.0 - d1.r) + (1.0 - d2.b) * 0.7 + shut * 0.12) * (1.0 - wear * 0.6);
@@ -223,7 +223,7 @@ export function paveSurface(mat, kind) {
         if (own && uTrim.z > 0.0) { vec4 st = gC(uLL, vec2(wp.x * 0.34 + wp.y * 0.12, wp.y * 2.1 - wp.x * 0.7)); float sw = st.a * uTrim.z * smoothstep(0.5, 0.95, (d2.r - 1.0) * 2.6 + (d1.g - 1.0) * 2.4 + 0.42); col = mix(col, vec3(0.46, 0.32, 0.12) * st.rgb, sw * 0.9); }
         // the edge: stones go missing one by one and earth lies between the last of them; here and there one is gone further in
         float gone = edge + (id - 0.5) * 0.62 + (open - 0.6) * 0.34 + (d1.g - 1.0) * 0.6;
-        ${tar || wood ? '' : `float hole = (1.0 - max(laid, soft)) * smoothstep(0.03, 0.02, id) * smoothstep(1.06, 1.17, d2.g) * smoothstep(0.55, 0.7, n.w);
+        ${tar || wood ? '' : `float hole = (1.0 - max(laid, soft)) * step(0.004, id) * smoothstep(0.03, 0.02, id) * smoothstep(1.06, 1.17, d2.g) * smoothstep(0.55, 0.7, n.w);
         if (hole > 0.01) { vec3 so = gC(uLS, wp).rgb; col = mix(col, vec3(0.105, 0.07, 0.038) * so, hole); n = mix(n, vec4(0.0, 0.0, 0.95, 0.75), hole); }`}
         diffuseColor.rgb = col; diffuseColor.a *= smoothstep(0.4, 0.62, gone) * smoothstep(0.0, 0.08, edge);
         gBump = n;
