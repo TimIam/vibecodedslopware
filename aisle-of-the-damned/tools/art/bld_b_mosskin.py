@@ -95,8 +95,8 @@ STICK_R = P(M_CAP, '#d23a28', dirt=0, grad=(1, 1), jit=0)
 
 def price_sticker(b, r, k, txt=None):
     """A star-edged discount sticker, a little domed so it reads as stuck on."""
-    n = 14
-    b.lathe([(r, -0.02), (r, 0.035), (r * 0.9, 0.06), (0, 0.075)], STICK_Y, seg=n * 2, crease=30, mod=lambda a, q, z: (q * (1 if round(a / tau * n * 2) % 2 else 0.86), z))
+    n = 11
+    b.lathe([(r, -0.02), (r, 0.05), (0, 0.075)], STICK_Y, seg=n * 2, crease=30, mod=lambda a, q, z: (q * (1 if round(a / tau * n * 2) % 2 else 0.86), z))
     with b.at((0, 0, 0.075), rz=-45 + b.rnd.uniform(-14, 14), rot=(-90, 0, 0)):
         b.text(txt or ('½', '%', '2-4-1')[k % 3], r * (1.25 if not txt and k % 3 < 2 else 0.62), 0.02, STICK_R, bold=0.012 * r / 0.3)
 
@@ -216,12 +216,12 @@ def register(model):
         CHIP = P(M_WOOD, '#c9a468', alt='#a98248', hi='#d8b97e', n=0.7, f=1.6, jit=0.1)
         for sx in (-1, 1):                                                  # punnet sides lean out, two slats and a rim
             for k, (z0, z1) in enumerate(((0.02, 0.34), (0.42, 0.72))):
-                b.beam((sx * (W / 2 + z0 * 0.14), -D / 2 - z0 * .1, (z0 + z1) / 2), (sx * (W / 2 + z0 * 0.14), D / 2 + z0 * .1, (z0 + z1) / 2), 0.06, z1 - z0, CHIP, bev=0.015, seg=3, wob=0.03)
+                b.beam((sx * (W / 2 + z0 * 0.14), -D / 2 - z0 * .1, (z0 + z1) / 2), (sx * (W / 2 + z0 * 0.14), D / 2 + z0 * .1, (z0 + z1) / 2), 0.06, z1 - z0, CHIP, bev=0, seg=3, wob=0.03)
             b.beam((sx * (W / 2 + 0.12), -D / 2 - 0.16, H), (sx * (W / 2 + 0.12), D / 2 + 0.16, H), 0.16, 0.13, TIMBER, bev=0.03, seg=3, wob=0.03)
         for k, (z0, z1) in enumerate(((0.02, 0.34), (0.42, 0.72))):
-            b.beam((-W / 2 - z0 * .1, D / 2 + z0 * 0.14, (z0 + z1) / 2), (W / 2 + z0 * .1, D / 2 + z0 * 0.14, (z0 + z1) / 2), 0.06, z1 - z0, CHIP, bev=0.015, seg=3, wob=0.03)
+            b.beam((-W / 2 - z0 * .1, D / 2 + z0 * 0.14, (z0 + z1) / 2), (W / 2 + z0 * .1, D / 2 + z0 * 0.14, (z0 + z1) / 2), 0.06, z1 - z0, CHIP, bev=0, seg=3, wob=0.03)
             for x0, x1 in ((-W / 2, -0.62), (0.62, W / 2)):
-                b.beam((x0, -D / 2 - z0 * 0.14, (z0 + z1) / 2), (x1, -D / 2 - z0 * 0.14, (z0 + z1) / 2), 0.06, z1 - z0, CHIP, bev=0.015, seg=2, wob=0.03)
+                b.beam((x0, -D / 2 - z0 * 0.14, (z0 + z1) / 2), (x1, -D / 2 - z0 * 0.14, (z0 + z1) / 2), 0.06, z1 - z0, CHIP, bev=0, seg=2, wob=0.03)
         b.beam((-W / 2 - 0.16, D / 2 + 0.12, H), (W / 2 + 0.16, D / 2 + 0.12, H), 0.16, 0.13, TIMBER, bev=0.03, seg=3, wob=0.03)
         for x0, x1 in ((-W / 2 - 0.16, -0.62), (0.62, W / 2 + 0.16)):
             b.beam((x0, -D / 2 - 0.12, H), (x1, -D / 2 - 0.12, H), 0.16, 0.13, TIMBER, bev=0.03, seg=2, wob=0.03)
@@ -251,11 +251,11 @@ def register(model):
                 with on_wall(b, a, r * 0.98, 0):
                     round_window(b, 0.27 if r > .5 else 0.17, TIMBER_L, 'glow_warm', seg=10, t=0.09)
         with b.at((-0.35, 0.55, 3.0), rot=(8, 5, 0)):
-            with b.at((0.55, -1.25, 0.95), rz=24):
+            with b.at((0.75, -1.42, 0.95), rz=30):
                 b.lathe([(0.4, -0.5), (0.37, 0.0), (0.38, 0.36)], STALK.but(dirt=0), seg=11)
-                with b.at((0, -0.36, 0.08)):
-                    round_window(b, 0.22, TIMBER_L, 'glow_warm', seg=9, t=0.08)
-                cap(b, 0.62, 0.4, (0, 0, 0.38), OCHRE, seg=13, lip=0.1, warts=3, wr=0.12, wave=0.03, gills=False, rings=6)
+                with b.at((0, -0.42, -0.02)):
+                    round_window(b, 0.27, TIMBER_L, 'glow_warm', seg=9, t=0.08)
+                cap(b, 0.54, 0.4, (0, 0.06, 0.42), OCHRE, seg=13, lip=0.1, warts=3, wr=0.12, wave=0.03, gills=False, rings=6)
         tin_chimney(b, (-1.1, 1.35, 4.2), r=0.22, n=3)
         # the price stake
         b.beam((2.0, -1.78, 0.3), (2.05, -1.85, 1.75), 0.09, 0.05, TIMBER_L, bev=0.01)
@@ -291,7 +291,7 @@ def register(model):
             door(b, DOOR, TIMBER_L, IRONM, w=1.05, h=1.95, n=4, fr=0.17, window='glow_green')
         # bottle ends set in the bark
         BOT = P(M_WOOD, '#3f5a3a', dirt=0)
-        for a, z, n in ((36, 1.35, 7), (-38, 1.4, 7), (112, 2.4, 4), (178, 1.6, 7), (240, 1.5, 7)):
+        for a, z, n in ((36, 1.35, 7), (-38, 1.4, 7), (112, 2.4, 4), (178, 1.6, 4), (240, 1.5, 4)):
             with on_wall(b, a, 1.88 if z > .9 else 2.0, z, tilt=-3):
                 for k in range(n):
                     q = 0 if k == 0 else 1
@@ -330,9 +330,9 @@ def register(model):
 
     def ring_end(b, r, sx, glow='glow_warm'):
         """The sawn end of a log in the local x-z plane facing -y: rings, a split, a round window."""
-        rr = [1.0, 0.9, 0.78, 0.66, 0.54, 0.42]
+        rr = [1.0, 0.88, 0.7, 0.55, 0.4]
         cols = ('#8a5c34', '#d8ab6a', '#b98548', '#d3a462', '#a97640')
-        for i in range(5):
+        for i in range(4):
             b.surf(18, 1, lambda u, v: (lambda a, q: (math.cos(a) * q, -0.03 * i, math.sin(a) * q))(tau * u, r * (rr[i] + (rr[i + 1] - rr[i]) * v) * (1 + 0.02 * math.sin(3 * tau * u + 1))), HEART.but(c=cols[i], alt=None, jit=0.03), cu=True, out=(0, 5, 0), crease=80)
         with b.at((0, -0.16, 0)):
             round_window(b, r * 0.42, TIMBER_L, glow, seg=12, t=0.13, depth=0.2)
@@ -347,7 +347,7 @@ def register(model):
             with b.at((sx * 4.13, 0, ZC), rz=90 * sx):
                 ring_end(b, R * 0.98, sx)
         # moss and its garden along the back of the log
-        for x, y, r in ((-3.3, 0.2, 0.8), (-2.3, -0.4, 0.55), (-3.7, -0.7, 0.4), (2.6, 0.3, 0.75), (3.6, -0.2, 0.6), (3.0, -0.9, 0.4)):
+        for x, y, r in ((-3.3, 0.2, 0.8), (-2.3, -0.4, 0.55), (2.6, 0.3, 0.75), (3.4, -0.5, 0.6)):
             mound(b, r, (x, y, ZC + math.sqrt(R * R - y * y) - 0.05), MOSS, h=0.26, seg=11)
         toadstool(b, -3.6, 0.35, 1.7, PLUM, z=3.45, seg=16, warts=6, lean=(-3, -10)); toadstool(b, -2.8, 0.75, 1.1, PLUM, z=3.3, lean=(-12, 6)); toadstool(b, 3.7, 0.4, 1.35, RUSSET, z=3.4, seg=14, warts=5, lean=(0, 10)); toadstool(b, 3.0, 0.8, 0.8, RUSSET, z=3.3)
         tin_chimney(b, (2.35, 0.35, 3.45), r=0.27, n=4)
@@ -374,10 +374,10 @@ def register(model):
             b.box((2.3, 0.75, 0.12), (0, -0.38, -0.06), TIMBER_L, bev=0.03, axis='x')
             for sx in (-0.9, 0.9):
                 b.beam((sx, -0.62, -0.1), (sx, -0.2, -0.75), 0.11, 0.11, TIMBER, bev=0.02)
-            produce(b, [RUSSET, OCHRE, WART], 7, (-0.95, -0.6, -0.35, -0.25), r=0.12, z=0.02)
+            produce(b, [RUSSET, OCHRE, WART], 5, (-0.95, -0.6, -0.35, -0.25), r=0.12, z=0.02)
             produce(b, [P(M_CAP, '#7a9a3a', dirt=0)], 6, (-0.1, -0.6, 0.3, -0.25), r=0.12, z=0.02)
             with b.at((0.75, -0.42, 0)):
-                tin(b, 0.13, 0.26, P(M_WOOD, '#3f7fa0', dirt=0), TINM, seg=9)
+                tin(b, 0.13, 0.26, P(M_WOOD, '#3f7fa0', dirt=0), TINM, seg=6)
         with b.at((-2.95, 0, 0)):
             bracket(b, -90, 1.85, 2.72, 2.7, 1.25, 0.3, BR_OCHRE, seg=16)
         # right: the returns chute
@@ -393,7 +393,7 @@ def register(model):
         for i, (x, y, rr) in enumerate(((3.75, -2.75, 12), (2.25, -2.95, -18))):                      # what came back today
             with b.at((x, y, 0), rz=rr):
                 crate(b, TIMBER_L, 0.72, 0.56, 0.44, fill=P(M_MOSS, '#5d4a2e', dirt=0))
-                toadstool(b, 0.1, 0.05, 0.42, (OCHRE, RUSSET)[i], z=0.3, warts=0); toadstool(b, -0.18, -0.08, 0.3, (OCHRE, RUSSET)[i], z=0.3, warts=0)
+                toadstool(b, 0.0, 0.0, 0.5, (OCHRE, RUSSET)[i], z=0.28, warts=0, seg=7)
         for x, z, r in ((-2.4, 2.35, 0.34), (0, 2.55, 0.42), (2.4, 2.35, 0.34)):                 # windows over the bays
             with b.at((x, math.sqrt(R * R - (z - ZC) ** 2) - 0.02, z), rz=180, rot=(-14, 0, 0)):
                 round_window(b, r, TIMBER_L, 'glow_warm', seg=11, t=0.12)
@@ -403,7 +403,7 @@ def register(model):
         for i in range(4):
             x = -3.6 + i * 2.4
             for y in (2.2, 2.95, 3.7):
-                b.box((0.13, 0.13, 1.05), (x, y, 0.5), TIMBER, bev=0.02, axis='z', caps=(False, True))
+                b.box((0.13, 0.13, 1.05), (x, y, 0.5), TIMBER, bev=0, axis='z', caps=(False, True))
             for z in (0.24, 0.55, 0.86):
                 b.box((0.07, 1.7, 0.24), (x, 2.95, z), TIMBER_L, bev=0.0, axis='y')
         for i in range(3):
@@ -472,7 +472,7 @@ def register(model):
             fl = max(0, 1 - z / 2.2)
             rd = 0.045 * math.sin(15 * a + 2 * math.sin(z * 0.8)) + 0.028 * math.sin(27 * a + z) + 0.02 * math.sin(7 * a - z)
             return r * (1 + 0.24 * fl * fl * (0.5 + 0.5 * math.cos(6 * a + ph)) + rd * (1 - 0.3 * fl)), z + (0 if z < 5.4 else rim(a) * (z - 5.4) / 0.9)
-        S = 46
+        S = 40
         b.lathe([(3.2, -0.05), (2.95, 0.4), (2.72, 1.1), (2.6, 2.1), (2.55, 3.2), (2.58, 4.3), (2.66, 5.3), (2.72, 6.3)], BARK, seg=S, mod=bark, crease=62)
         b.lathe([(2.72, 6.3), (2.48, 6.32), (2.42, 5.6)], P(M_WOOD, '#d9b074', alt='#b98a50', dirt=0), seg=S, mod=lambda a, r, z: (bark(a, r, 3.1)[0], z + (rim(a) if r > 2.45 else 0)), crease=40, out='up')
         SO = P(M_MOSS, '#5d4a2e', alt='#6f7f36', n=0.9, f=1.1, dirt=0)
@@ -480,8 +480,8 @@ def register(model):
         # the pit in the middle, glowing with everything ever returned
         b.lathe([(0.98, 5.62), (0.98, 5.84), (0.8, 5.84), (0.78, 5.45)], TIMBER_L, seg=16, out='up', crease=30)
         b.lathe([(0.8, 5.5), (0.45, 5.62), (0, 5.68)], P('glow_green', '#fff'), seg=14, out='up')
-        for i in range(9):
-            a = i * 2.4; q = 0.12 + 0.07 * i
+        for i in range(6):
+            a = i * 2.4; q = 0.15 + 0.1 * i
             with b.at((math.cos(a) * q, math.sin(a) * q, 5.66), rot=(b.rnd.uniform(-40, 40), b.rnd.uniform(-40, 40), i * 50)):
                 tin(b, 0.09, 0.18, P(M_WOOD, LABELS[i % 5], dirt=0), TINM, seg=7) if i % 2 else b.box((0.2, 0.14, 0.12), (0, 0, 0), P(M_WOOD, LABELS[i % 5], dirt=0), bev=0)
         # terraces with rails, stepping round the trunk; small brackets are the stairs between them
@@ -495,9 +495,9 @@ def register(model):
                     b.beam((x, y, -0.1), (x, y, 0.5), 0.07, 0.07, TIMBER, bev=0.0)
                     pp.append((x, y, 0.46))
                 b.tube(pp, 0.03, TIMBER_L, seg=4)
-        terrace(-52, 2.95, 3.7, 1.45, BR_TEAL, 7); terrace(18, 4.55, 3.4, 1.35, BR_OCHRE, 6); terrace(-150, 3.7, 3.6, 1.4, BR_OCHRE, 7); terrace(110, 2.9, 3.7, 1.4, BR_TEAL, 7)
-        for i in range(6):
-            bracket(b, -26 + 9.5 * i, 2.56, 3.15 + 0.23 * i, 0.72, 0.62, 0.16, BR_OCHRE, seg=7)
+        terrace(-52, 2.95, 3.7, 1.45, BR_TEAL, 6); terrace(18, 4.55, 3.4, 1.35, BR_OCHRE, 5); terrace(-150, 3.7, 3.6, 1.4, BR_OCHRE, 5); terrace(110, 2.9, 3.7, 1.4, BR_TEAL, 6)
+        for i in range(5):
+            bracket(b, -26 + 11 * i, 2.56, 3.15 + 0.28 * i, 0.72, 0.62, 0.16, BR_OCHRE, seg=7)
         for i in range(5):
             bracket(b, -118 - 5 * i, 2.62, 1.0 + 0.5 * i, 0.8, 0.62, 0.16, BR_OCHRE, seg=7)
         # doors and windows on the terraces
@@ -507,7 +507,7 @@ def register(model):
             for da, dz in ((-24, 0.85), (24, 0.8)):
                 with on_wall(b, a + 90 + da, 2.6, z + dz):
                     round_window(b, 0.27, TIMBER_L, 'glow_warm', seg=10, t=0.1)
-        for a, z in ((36, 1.5), (-42, 1.55), (100, 1.4), (160, 1.6), (215, 1.5), (270, 1.6)):
+        for a, z in ((36, 1.5), (-42, 1.55), (110, 1.4), (190, 1.6)):
             with on_wall(b, a, 2.74, z, tilt=-4):
                 round_window(b, 0.36, TIMBER_L, 'glow_warm', seg=12, t=0.13)
         # the great door under two crossing roots
@@ -538,7 +538,7 @@ def register(model):
                 with on_wall(b, a, 0.55, z):
                     round_window(b, 0.2, TIMBER_L, 'glow_warm', seg=9, t=0.08)
         tin_chimney(b, (1.75, -0.75, 5.55), r=0.24, n=4)
-        for x, y, r in ((0.4, -1.8, 0.5), (1.9, 0.1, 0.4), (-1.0, -1.6, 0.4), (0.7, 1.9, 0.5)):
+        for x, y, r in ((0.4, -1.8, 0.5), (1.9, 0.1, 0.4), (-1.0, -1.6, 0.4)):
             mound(b, r, (x, y, 5.62), MOSS, h=0.24, seg=10)
         # strings of spore lamps, roots, moss
         for (a0, z0), (a1, z1) in (((-100, 5.4), (-20, 5.6)), ((-20, 5.6), (60, 5.7)), ((130, 5.6), (215, 5.5))):
@@ -552,4 +552,4 @@ def register(model):
             root(b, a, 2.7, r1, 1.5, w, bend=bd, seg=8)
         for a, r, q in ((-70, 3.5, 0.6), (30, 3.4, 0.65), (92, 3.3, 0.6), (150, 3.4, 0.6), (205, 3.3, 0.6)):
             q2 = math.radians(a); mound(b, q, (math.cos(q2) * r, math.sin(q2) * r, 0), MOSS, h=0.3, seg=11)
-        toadstool(b, 2.35, -2.75, 1.1, RUSSET, warts=5); toadstool(b, 2.85, -2.35, 0.65, RUSSET); toadstool(b, -2.6, -2.7, 0.9, PLUM, warts=5); toadstool(b, -3.3, 1.9, 1.0, OCHRE); toadstool(b, 3.1, 2.0, 0.9, PLUM)
+        toadstool(b, 2.35, -2.75, 1.1, RUSSET, warts=5); toadstool(b, -2.6, -2.7, 0.9, PLUM, warts=5); toadstool(b, -3.3, 1.9, 1.0, OCHRE); toadstool(b, 3.1, 2.0, 0.9, PLUM)

@@ -270,6 +270,10 @@ def register(model):
             b.tube(b.curve(L, 3), 0.055, tw, seg=5, caps=(False, False), t='v')
         L = [(math.cos(tau * i / 30) * 2.03, math.sin(tau * i / 30) * 2.03, zs(2.03) + 0.06) for i in range(31)]
         b.tube(L, 0.055, tw, seg=5, caps=(False, False), t='v')
+        for k in range(24):                                                        # felt diamonds sewn round the skirt of the roof
+            a0 = tau * (k + 0.5) / 24
+            q = lambda r, da: (math.cos(a0 + da) * r, math.sin(a0 + da) * r, zs(r) + 0.05 - 0.07 * (0.5 - 0.5 * math.cos(12 * (a0 + da))) * sstep(0.5, R + 0.42, r))
+            b.ngon([q(2.13, 0), q(2.36, 0.105), q(2.6, 0), q(2.36, -0.105)], (TEALC, RED)[k % 2], out=(0, 0, 1))
         with b.at((math.cos(-0.85) * 1.15, math.sin(-0.85) * 1.15, zs(1.15) + 0.2), rz=40, rot=(38, 0, 0)):
             for sx in (-1, 1):
                 b.tube(b.curve([(0, 0, 0), (sx * 0.4, 0.02, 0.22), (sx * 0.62, 0, 0.05), (sx * 0.36, -0.02, -0.08), (0, 0, 0)], 3), 0.065, tw, seg=5, caps=(False, False), t='v')
@@ -535,11 +539,11 @@ def register(model):
             for t in (0.3, 0.66):                                                 # sway poles hold the hay down, tied with string
                 for sy in (-1, 1):
                     L = [Vector(f(sy, t, i / 8)) + Vector((0, sy * 0.16, 0.24)) for i in range(9)]
-                    b.tube(L, 0.055, WOOD, seg=5)
-            for i, (u, sy) in enumerate(((0.12, -1), (0.5, -1), (0.88, -1), (0.2, 1), (0.6, 1), (0.9, 1))):       # rugs airing on the roof
+                    b.tube(L, 0.055, WOOD, seg=4)
+            for i, (u, sy) in enumerate(((0.12, -1), (0.5, -1), (0.88, -1), (0.3, 1), (0.7, 1))):       # rugs airing on the roof
                 q, q2 = ((TEALC, YEL), (RED, YEL), (HIDE, HIDE_D))[i % 3]
                 for (t0, t1, pp, lf) in ((0.36, 0.97, q, 0.3), (0.44, 0.56, q2, 0.33), (0.76, 0.86, q2, 0.33)):
-                    b.surf(3, 4 if lf < .32 else 1, lambda a, v: Vector(f(sy, t0 + (t1 - t0) * v, u + (a - .5) * 0.13)) + Vector((0, sy * lf * 0.55, lf * 0.8)), pp, out=(0, 0, 0), crease=80, thick=0.04 if lf < .32 else 0)
+                    b.surf(2, 3 if lf < .32 else 1, lambda a, v: Vector(f(sy, t0 + (t1 - t0) * v, u + (a - .5) * 0.13)) + Vector((0, sy * lf * 0.55, lf * 0.8)), pp, out=(0, 0, 0), crease=80, thick=0.04 if lf < .32 else 0)
             for sx in (-1, 1):                                                  # gable ends
                 n = 11
                 for i in range(n):
