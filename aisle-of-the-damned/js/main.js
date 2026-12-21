@@ -1205,8 +1205,9 @@ function readKeys() {
   if (UI.Keys.held('down', keys)) sy += 1;
   if (UI.Keys.held('left', keys)) sx -= 1;
   if (UI.Keys.held('right', keys)) sx += 1;
-  G.input.dx = (sx - sy) * Math.SQRT1_2 * (sx || sy ? 1 : 0);
-  G.input.dz = (-sx - sy) * Math.SQRT1_2 * (sx || sy ? 1 : 0);
+  // The camera sits on the +x +z side looking back (camrig.js dir (1, pitch, 1)): screen up is (-x, -z), screen right (+x, -z).
+  G.input.dx = (sx + sy) * Math.SQRT1_2 * (sx || sy ? 1 : 0);
+  G.input.dz = (-sx + sy) * Math.SQRT1_2 * (sx || sy ? 1 : 0);
 }
 
 // ---------------------------------------------------------------- loop
