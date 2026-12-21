@@ -1,0 +1,6 @@
+# one filing drawer and its case, 1.0 wide x 0.8 deep x 0.56 high, centred; the drawer pulls toward -y
+case = box(1.0, 0.80, 0.56) | bevel(all, 0.022) | cut(box(0.88, 0.80, 0.44), at=(0, -0.08, 0)) | mat("enamel", color=(0.3,0.5,0.4))
+front = box(0.93, 0.06, 0.49) | bevel(all, 0.018) | move(0, -0.41, 0) | mat("front", color=(0.3,0.5,0.4))
+tray = box(0.82, 0.66, 0.24) | cut(box(0.76, 0.60, 0.30), at=(0, 0, 0.06)) | move(0, -0.06, -0.09) | mat("dark", color=(0.15,0.15,0.15))
+handle = box(0.34, 0.07, 0.055) | bevel(all, 0.018) | move(0, -0.475, -0.10) | mat("brass", color=(0.8,0.6,0.2))
+card = box(0.42, 0.03, 0.17) | bevel(all, 0.008) | move(0, -0.445, 0.10) | mat("brass", color=(0.8,0.6,0.2))
