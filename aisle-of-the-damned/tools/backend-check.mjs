@@ -40,6 +40,7 @@ import { generate, current, privateTables, MIGRATION, SEED_MIGRATION } from './g
 import { checkWorld } from './backend-world.mjs';
 import { checkMycology } from './backend-mycology.mjs';
 import { checkXp } from './backend-xp.mjs';
+import { checkTradeOrders } from './backend-trade.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const sql1 = fs.readFileSync(MIGRATION, 'utf8'), sql2 = fs.readFileSync(SEED_MIGRATION, 'utf8');
@@ -858,6 +859,13 @@ else {
   const before = pass + failed;
   await checkXp({ ok, eq, PGlite });
   console.log(`xp: ${pass + failed - before} checks${PGlite ? '' : ' (static only: no PGlite)'}`);
+}
+
+// ---- 9. Trade Orders: vendor stock, crates, the order clock, crates sold at full price (tools/backend-trade.mjs) ----
+{
+  const before = pass + failed;
+  await checkTradeOrders({ ok, eq, PGlite });
+  console.log(`trade orders: ${pass + failed - before} checks${PGlite ? '' : ' (static only: no PGlite)'}`);
 }
 
 console.log(`${pass} passed, ${failed} failed`);

@@ -100,11 +100,12 @@ export async function generate() {
   for (const [id, g] of Object.entries(D.GOODS)) defs.push([q(id), q(g.name), q('goods'), g.fair, 'null', q('drop'), 'null', q(I.GOOD_REAGENTS[id] || null), 'null', 'null', 'null', 'null', I.STACK_MAX.good]);
   // mushrooms (source forage / mycology) came later: their rows are in 20261221130000_aotd_mycology.sql, checked by
   // tools/backend-world.mjs, so this applied seed block stays what it was
-  for (const m of Object.values(I.MATERIALS).filter(x => !['forage', 'mycology'].includes(x.source))) defs.push([q(m.id), q(m.name), q('material'), m.fair, m.tier, q(m.source), q(m.use), 'null', 'null', 'null', 'null', 'null', I.STACK_MAX.mat]);
+  // Trade Orders' stock and crates came later too: 20261221160000_aotd_trade_orders.sql, checked by tools/backend-trade.mjs
+  for (const m of Object.values(I.MATERIALS).filter(x => !['forage', 'mycology'].includes(x.source) && !['stock', 'trade'].includes(x.use))) defs.push([q(m.id), q(m.name), q('material'), m.fair, m.tier, q(m.source), q(m.use), 'null', 'null', 'null', 'null', 'null', I.STACK_MAX.mat]);
   for (const [id, c] of Object.entries(I.CONSUMABLES)) defs.push([q(id), q(c.name), q('consumable'), 1, 'null', q('craft'), 'null', 'null', q(c.effect), q(c.stat || null), c.base, c.per, I.STACK_MAX.consumable]);
   out.push(rows('item_defs', ['id', 'name', 'kind', 'fair', 'tier', 'source', 'use', 'reagent', 'effect', 'stat', 'potency_base', 'potency_per', 'max_qty'], defs));
   out.push(rows('recipes', ['id', 'profession', 'name', 'level', 'req_skill', 'output_kind', 'output_base', 'output_id', 'mats', 'yields', 'mat_cost'],
-    I.RECIPES.map(r => [q(r.id), q(r.profession), q(r.name), r.level, r.reqSkill, q(r.output.kind), q(r.output.base || null), q(r.output.id || null),
+    I.RECIPES.filter(r => !r.trade).map(r => [q(r.id), q(r.profession), q(r.name), r.level, r.reqSkill, q(r.output.kind), q(r.output.base || null), q(r.output.id || null),
       js(r.mats), r.yields || 1, r.mats.reduce((s, m) => s + I.MATERIALS[m.id].fair * m.qty, 0)])));
   out.push(rows('quests', ['id', 'title', 'line_kind', 'min_level', 'race', 'class', 'prereqs', 'prereqs_any', 'gold', 'xp', 'xp_pct', 'reward_items', 'reward_goods', 'reward_title', 'repeat', 'min_secs'],
     N.questRows(S, W).map(r => [q(r.id), q(r.title), q(r.line_kind), r.min_level, q(r.race), q(r.class), arr(r.prereqs), arr(r.prereqs_any), r.gold, r.xp, r.xp_pct,

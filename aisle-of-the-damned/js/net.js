@@ -48,6 +48,7 @@ export const RULES = Object.freeze({
   pvpDropBonus: Math.round((I.PVP.dropMult - 1) * 1000) / 1000, lootWindowSecs: 600, maxDropsPerClaim: 12,
   maxGearLevelOver: 3, maxMatsPerDrop: 4, maxGoodsPerDrop: 10,
   maxCharsPerServer: 4, maxStaff: 8, maxFixtures: MAX_FIXTURES, goldCap: 1e12,   // fixtures: shop.js MAX_FIXTURES (the SQL's place_fixture cap)
+  tradeSecs: I.TRADE.secs,                                  // Trade Orders (20261221160000_aotd_trade_orders.sql): one per TRADE.secs
   mycoPickSecs: 4, mycoRareExtra: I.MYCO_CLASSES.rare.extra,  // Mycology (20261221130000_aotd_mycology.sql): one pick per 4 s; rare kinds need more skill
 });
 // An unidentified mushroom never stacks (each hides its own kind); everything else stacks to items.js STACK_MAX.
@@ -193,7 +194,8 @@ export function fairValue(si) {
   const cost = r ? r.mats.reduce((s, m) => s + I.MATERIALS[m.id].fair * m.qty, 0) : 1;
   return qty * Math.max(2, Math.round(cost * 0.75 * (si.quality ? I.QUALITY[si.quality].mult : 1)));
 }
-export const vendorValue = si => Math.max(1, Math.round(fairValue(si) * RULES.vendorRate));
+// A Trade Order crate (items.js TRADE) sells at its full price; everything else at vendor_rate.
+export const vendorValue = si => Math.max(1, Math.round(fairValue(si) * (si.kind === 'material' && I.MATERIALS[si.def]?.use === 'trade' ? 1 : RULES.vendorRate)));
 
 // ---------------------------------------------------------------------------------------------------
 // The client.
@@ -738,13 +740,18 @@ export function offlineNet(storage) {
       const s = skill(c.id, r.profession);
       if (s == null) fail(409, `needs ${r.profession}`);
       if (s < r.reqSkill) fail(409, `needs skill ${r.reqSkill}`);
+      if (r.trade && now() - ((W.tradeAt ||= {})[c.id] || 0) < RULES.tradeSecs * 1000) fail(429, 'still filling the last order');
       for (const m of r.mats) takeStack(c.id, m.id, m.qty);
       const crafter = { name: c.name, primary: r.profession, primarySkill: s };
       const out = I.craft(r, crafter, Math.random, { forClass: p_for_class || undefined });
       if (!out.ok) fail(409, out.reason);
       W.profs[c.id][r.profession] = crafter.primarySkill;
       let made;
-      if (out.item.type === 'gear') {
+      if (r.trade) {
+        giveStack(c.id, r.output.id, r.yields || 1);
+        W.tradeAt[c.id] = now();
+        made = items().filter(i => i.owner_id === c.id && i.container === 'bag' && i.def === r.output.id).sort((a, b) => b.id - a.id)[0];
+      } else if (out.item.type === 'gear') {
         const d = toDrop(out.item);
         made = giveGear(c.id, { ...d, quality: out.quality, crafter: c.name.slice(0, 24) });
       } else {

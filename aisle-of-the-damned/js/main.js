@@ -1033,6 +1033,7 @@ function renderMap() {   // terrain, coast, regions, quests, dungeons: js/ui-map
 function recipeIcon(r) {
   const o = r.output || {};
   if (o.kind === 'consumable') { const c = I.CONSUMABLES[o.id] || {}; return UI.itemIcon({ type: 'consumable', effect: c.effect, stat: c.stat, name: c.name }); }
+  if (o.kind === 'trade') return UI.itemIcon({ type: 'mat', id: o.id }, { source: 'craft' });
   const b = I.BASE[o.base] || {};
   return UI.itemIcon({ type: 'gear', slot: b.slot, armorType: b.armorType, weaponType: b.weaponType, jewel: b.jewel });
 }
@@ -1052,6 +1053,7 @@ function renderCraft() {
   const top = sel ? Math.max(...Object.values(sel.odds), 0.0001) : 1;
   const detail = sel ? `<div class="rd-head"><i>${recipeIcon(sel.recipe)}</i><div><b>${esc(sel.recipe.name)}</b><small>item level ${sel.recipe.level} · needs skill ${sel.recipe.reqSkill}</small></div></div>
     <h4>Materials</h4><div class="mats">${sel.mats.map(m => `<div class="${m.have >= m.qty ? 'have' : 'miss'}"><i>${UI.itemIcon({ type: 'mat', id: m.id }, { source: I.MATERIALS[m.id]?.source })}</i><span>${esc(m.name)}${m.vendor ? ' <small>(supplies)</small>' : ''}</span><b>${m.have}/${m.qty}</b></div>`).join('')}</div>
+    ${sel.recipe.trade ? `<p class="trade-note">Trade Order: any vendor buys the crate back for <b>${I.MATERIALS[sel.recipe.output.id].fair}g</b>, ${I.tradeProfit(sel.recipe)}g more than its supplies cost. Buy the supplies from any supplier; each order takes ${I.TRADE.secs} s and pays ${W.xpForWork('craft', sel.recipe.level, G.char.level)} XP.</p>` : `<p class="trade-note">Pays ${W.xpForWork('craft', sel.recipe.level, G.char.level)} XP.</p>`}
     <h4>Quality odds</h4><div class="odds">${Object.entries(sel.odds).map(([q, v]) => `<span style="color:${Craft.qualityColor(+q)}" title="quality ${q}"><em>${(v * 100).toFixed(v < 0.01 ? 1 : 0)}%</em><i style="height:${Math.max(3, 70 * v / top).toFixed(0)}%"></i><b>${q}</b></span>`).join('')}</div>
     <button id="docraft" ${sel.matsOk && sel.skillOk ? '' : 'disabled'}>Craft</button>` : '<p>Pick a recipe.</p>';
   const rolled = res ? `<div class="qroll ${res.masterwork ? 'mw' : ''}" style="color:${Craft.qualityColor(res.quality)}"><div class="itag has${UI.rarityClass(res.item)}">${slotHtml(res.item)}</div><div><b>Quality ${res.quality}${res.masterwork ? ' - MASTERWORK' : ''}</b><span class="r-${res.item.rarity}">${esc(res.item.name)}</span></div></div>` : '';

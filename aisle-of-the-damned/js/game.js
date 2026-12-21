@@ -480,12 +480,31 @@ export function createGame({ seed = 1 } = {}) {
       G.ground.push({ id: 'g' + (G.built++), x: x + Math.cos(a) * d, z: z + Math.sin(a) * d, looted, item: { ...it, uid: it.uid || 'u' + (G.built++) + Math.floor(G.r() * 1e6) } });
     });
   }
+  // XP for work (world.js xpForWork: crafting, gathering, skinning, mushrooms), shown over your head and claimed.
+  function workXp(kind, level) {
+    const xp = W.xpForWork(kind, level, G.char.level);
+    if (!xp) return 0;
+    gainXp(xp); queueClaim([], 0, xp);
+    G.fx.push({ type: 'text', id: G.hero.id, text: `+${xp} XP`, x: G.hero.x, z: G.hero.z, t: G.time });
+    return xp;
+  }
+  // A PvP kill pays XP like a champion at the victim's level, once per victim every PVP_XP_SECS (no trading kills).
+  G.pvpXp = (victimId, level) => {
+    const k = String(victimId ?? '?'), last = (G.pvpXpAt ||= {})[k];
+    if (last != null && G.time - last < W.PVP_XP_SECS) return 0;
+    G.pvpXpAt[k] = G.time;
+    const xp = W.xpForKill(level || G.char.level, G.char.level, { rank: 'champion' });
+    if (xp) { gainXp(xp); queueClaim([], 0, xp); say(`+${xp} XP for the kill.`, 'loot'); }
+    return xp;
+  };
   function queueClaim(items = [], gold = 0, xp = 0) { G.netPending.items.push(...items); G.netPending.gold += gold; G.netPending.xp += xp; }
   async function flushClaim() {
     const p = G.netPending;
     if (!Net.hasServerCharacter() || (!p.items.length && !p.gold && !p.xp)) { p.items = []; p.gold = 0; p.xp = 0; return; }
     G.netPending = { items: [], gold: 0, xp: 0, t: 0 };
     const r = await Net.claimLoot(p.items, p.gold, p.xp);
+    // the server pays XP at most so fast (claim_loot's budget): what it held back goes with the next claim, not lost
+    if (r.ok && p.xp > 0 && Number.isFinite(r.data?.xp) && r.data.xp < p.xp) G.netPending.xp += p.xp - r.data.xp;
     if (r.ok && r.data?.items?.length) await G.syncServer({ flush: false });   // put the new rows' ids and slots on the bag
     return r;
   }
@@ -603,7 +622,7 @@ export function createGame({ seed = 1 } = {}) {
     return true;
   };
   G.nearVendor = () => (G.mode === 'town' && Math.hypot(G.hero.x - townSpot('vendor').x, G.hero.z - townSpot('vendor').z) < 4) || (G.mode === 'field' && G.zone?.npcs.some(n => n.kind === 'vendor' && Math.hypot(G.hero.x - n.x, G.hero.z - n.z) < 4));
-  G.vendorPrice = it => Math.max(1, Math.round(D.vendorPrice(it) * (G.char.race === 'hearthfolk' ? 16 / 15 : 1)));   // Born Haggler
+  G.vendorPrice = it => Math.max(1, Math.round(D.vendorPrice(it) * (G.char.race === 'hearthfolk' && !(it.trade || I.MATERIALS[it.id]?.use === 'trade') ? 16 / 15 : 1)));   // Born Haggler (not on Trade Order crates)
   G.sellToVendor = bagIdx => {
     const it = G.char.bag.slots[bagIdx];
     if (!it) return 0;
@@ -1052,6 +1071,8 @@ export function createGame({ seed = 1 } = {}) {
   };
   G.learnSecondary = prof => { const r = Craft.learnSecondary(G.char.prof, prof); if (r.ok) { say(`Learned ${I.PROFESSIONS[prof].name}.`, 'quest'); Net.learnProfession(prof); } return r; };
   G.craft = recipeId => {
+    const rec = I.RECIPE[recipeId];
+    if (rec?.trade && G.time < (G.tradeReady || 0)) { const r = { ok: false, reason: `still filling the last order (${Math.ceil(G.tradeReady - G.time)} s)` }; say(`Still filling the last order (${Math.ceil(G.tradeReady - G.time)} s).`, 'warn'); G.craftResult = r; return r; }
     const want = new Set((I.RECIPE[recipeId]?.mats || []).map(m => m.id));
     const netMats = G.char.bag.slots.filter(s => s && s.netId && want.has(s.id)).map(s => ({ netId: s.netId }));   // server ids of the stacks this uses
     const r = Craft.craftFromBag(G.char.prof, recipeId, G.char.bag, G.r, G.char.cls);
@@ -1061,6 +1082,8 @@ export function createGame({ seed = 1 } = {}) {
     G.craftResult = r;
     say(`Crafted ${r.item.name}: quality ${r.quality}${r.masterwork ? ' - MASTERWORK' : ''}${r.skillUp ? ` (skill ${G.char.prof.primarySkill})` : ''}.`, r.masterwork ? 'loot' : 'gold');
     storyEvt({ type: 'craft', id: r.recipe.id });
+    r.xp = workXp('craft', r.recipe.level);
+    if (r.recipe.trade) { G.tradeReady = G.time + I.TRADE.secs; say(`Trade order filled: any vendor pays ${G.vendorPrice(r.item)}g for it (${I.tradeProfit(r.recipe)}g over what went in).`, 'gold'); }
     // the server crafts too (from its copy of your materials) and its roll and skill win
     if (Net.hasServerCharacter()) r.server = Net.craftItem(recipeId, G.char.cls, netMats).then(res => {
       if (!res.ok || !res.item) return res;
@@ -1098,7 +1121,9 @@ export function createGame({ seed = 1 } = {}) {
     if (!addToBag(I.makeMat(matId, qty))) { say('Bag is full.', 'warn'); return { ok: false, reason: 'bag full' }; }
     G.char.gold -= cost;
     say(`Bought ${qty} ${m.name} for ${cost}g.`, 'gold');
-    return { ok: true };
+    // online the server sells it too (buy_supplies), so the stack has a server id when you craft with it
+    const server = Net.hasServerCharacter() ? Net.buySupplies(matId, qty).then(res => (res.ok ? G.syncServer({ flush: false }).then(() => res) : res)) : null;
+    return { ok: true, server };
   };
   G.nodeReady = n => (G.nodeCd[G.zoneId + n.id] || 0) <= G.time;
   G.gather = nodeId => {
@@ -1110,6 +1135,7 @@ export function createGame({ seed = 1 } = {}) {
     G.nodeCd[G.zoneId + n.id] = G.time + 60;
     for (const m of r.mats) { m.lootedBy = G.char.name; addToBag(m); storyEvt({ type: 'gather', id: m.id, qty: m.qty }); }
     queueClaim(r.mats);
+    workXp('gather', W.TIER_LEVEL(n.tier));
     storyFind(n.prof);
     say(`${n.prof === 'herbalism' ? 'Picked' : 'Mined'} ${r.mats.map(m => `${m.qty} ${m.name}`).join(', ')}${r.skillUp ? ` (${n.prof} ${G.char.prof.secondary[n.prof]})` : ''}.`, 'loot');
     return r;
@@ -1123,6 +1149,7 @@ export function createGame({ seed = 1 } = {}) {
     addToBag(it);
     G.nodeCd[G.zoneId + n.id] = G.time + 60;
     storyEvt({ type: 'gather', id: it.id, qty: 1 });
+    workXp('pick', W.TIER_LEVEL(n.tier));
     const server = Net.hasServerCharacter() ? Net.pickMushroom(n.tier, it) : null;
     say(`Picked an Unidentified Mushroom.${Craft.knows(G.char.prof, 'mycology') ? '' : ' Only a mycologist can tell what it is.'}`, 'loot');
     return { ok: true, mats: [it], item: it, server };
@@ -1161,6 +1188,7 @@ export function createGame({ seed = 1 } = {}) {
         if (r.item) addToBag(r.item);
         if (r.data?.skill != null) G.char.prof.secondary.mycology = r.data.skill;
         const m = I.MATERIALS[r.item?.id] || {};
+        workXp('identify', W.TIER_LEVEL(m.tier));
         say(`Identified: ${m.name || 'a mushroom'}${m.myco ? ` (${m.myco}, about ${m.fair}g)` : ''} (mycology ${G.char.prof.secondary.mycology}).`, m.myco === 'rare' ? 'gold' : 'loot');
         return { ok: true, mat: r.item, fromServer: true };
       });
@@ -1171,6 +1199,7 @@ export function createGame({ seed = 1 } = {}) {
     addToBag(r.mat);
     if (Net.hasServerCharacter() && it.netId) Net.identifyMushroom(it);     // the offline world follows along
     const m = I.MATERIALS[r.mat.id];
+    workXp('identify', W.TIER_LEVEL(m.tier));
     say(`Identified: ${m.name} (${m.myco}, about ${m.fair}g)${r.skillUp ? ` (mycology ${G.char.prof.secondary.mycology})` : ''}.`, m.myco === 'rare' ? 'gold' : 'loot');
     return { ...r, skillBefore: was };
   };
@@ -1182,6 +1211,7 @@ export function createGame({ seed = 1 } = {}) {
     G.corpses.splice(G.corpses.indexOf(c), 1);
     for (const m of r.mats) { m.lootedBy = G.char.name; addToBag(m); storyEvt({ type: 'gather', id: m.id, qty: m.qty }); }
     queueClaim(r.mats);
+    workXp('skin', W.TIER_LEVEL(c.tier));
     storyFind('skinning');
     say(`Skinned ${r.mats.map(m => `${m.qty} ${m.name}`).join(', ')}.`, 'loot');
     return r;
@@ -1754,6 +1784,7 @@ export function createGame({ seed = 1 } = {}) {
     if (bounty) { G.char.gold += bounty; say(`${bot.name} carried a Bag of Holding On: its seventh lock kept ${insured.name}. The insurer pays you a ${bounty}g bounty.`, 'gold'); }
     G.deathReport = { won: true, killer: G.char.name, victim: bot.name, lost, taken: got, bounty: bounty || 0 };
     if (G.char.ruleset === 'pvp') storyEvt({ type: 'pvp_kill', id: bot.id });
+    G.pvpXp('bot:' + bot.name, bot.level);
     say(`You beat ${bot.name} and took ${lost.length} stacks from their bag (their 2 protected slots stayed with them). Press E to leave.`, 'loot');
   }
   // Grubb and the encounter, for the HUD and tests.

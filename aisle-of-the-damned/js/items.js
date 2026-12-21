@@ -479,6 +479,9 @@ mat('thread', 'Spool of Thread', 0, 'vendor', 1, 'thread');
 mat('vial', 'Empty Vial', 0, 'vendor', 1, 'vial');
 mat('flux', 'Smithing Flux', 0, 'vendor', 2, 'flux');
 mat('varnish', 'Luthier Varnish', 0, 'vendor', 2, 'varnish');
+// Trade Stock (Trade Orders below): cheap goods every supplier sells, one grade a tier.
+export const TRADE_STOCK = [['bargain_stock', 'Bargain Stock', 2], ['bulk_stock', 'Bulk Stock', 5], ['wholesale_stock', 'Wholesale Stock', 9], ['premium_stock', 'Premium Stock', 15], ['import_stock', 'Import Stock', 24]];
+TRADE_STOCK.forEach(([id, n, f], i) => mat(id, n, i + 1, 'vendor', f, 'stock'));
 
 // ---------------------------------------------------------------------------------------------
 // Mycology (docs/ITEMS.md "Mycology"). Anyone can pick a mushroom, but what they get is an Unidentified
@@ -572,7 +575,7 @@ export function mushroomExpectedValue(tier) {
 export const matOf = (use, tier) => Object.values(MATERIALS).find(m => m.use === use && m.tier === tier).id;
 export function makeMat(id, qty = 1) {
   const m = MATERIALS[id];
-  return { type: 'mat', id, name: m.name, qty, rarity: 'common', fair: m.fair };
+  return { type: 'mat', id, name: m.name, qty, rarity: 'common', fair: m.fair, ...(m.use === 'trade' ? { trade: true } : {}) };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -747,6 +750,25 @@ for (const [cid, c] of Object.entries(CONSUMABLES)) for (const level of RECIPE_L
     level, reqSkill: recipeSkill(level), output: { kind: 'consumable', id: cid },
     mats: [{ id: matOf('herb', t), qty: c.herb }, { id: c.reagent, qty: 1 }, { id: 'vial', qty: 1 }], yields: 2 });
 }
+// Trade Orders (Tim, 2026-12-21: "buy goods from a vendor, craft something and vendor it back for more than the goods
+// are worth, so you can level and profit from crafting"). Every primary profession has one a recipe level: Trade
+// Stock from any supplier plus the profession's own supply make a crate that any vendor buys back at its full price
+// (vendorPrice: crates are not pawned at 15%), a little over what went in. An order takes TRADE.secs (the server
+// holds you to it), so the profit is a steady trickle (econ-sim check 5a) and the XP (world.js xpForWork 'craft')
+// a real way to level (check 5b). A crate sells to shop customers for the same price, so a shelf is no better.
+export const TRADE = { secs: 10, stockQty: 2, profit: L => Math.max(1, Math.round(0.2 * (1 + 0.8 * L))) };
+export const TRADE_GOODS = { armorsmith: ['flux', 'Display Breastplates'], weaponsmith: ['flux', 'Practice Blades'], tailor: ['thread', 'Bolt-End Aprons'],
+  leatherworker: ['thread', 'Stitched Belts'], alchemist: ['vial', 'Bottled Tonics'], jeweler: ['flux', 'Costume Rings'], luthier: ['varnish', 'Tin Whistles'] };
+const TRADE_GRADE = ['Flimsy', 'Plain', 'Sturdy', 'Decent', 'Fine', 'Choice', 'Superior', 'Deluxe', 'Masterly'];
+for (const [prof, [supply, noun]] of Object.entries(TRADE_GOODS)) RECIPE_LEVELS.forEach((level, k) => {
+  const t = tierOf(level), stock = TRADE_STOCK[t - 1][0], id = `trade_${prof}_${level}`;
+  const mats = [{ id: stock, qty: TRADE.stockQty }, { id: supply, qty: 1 }];
+  const cost = mats.reduce((s, m) => s + MATERIALS[m.id].fair * m.qty, 0);
+  mat(id, `Crate of ${TRADE_GRADE[k]} ${noun}`, t, 'craft', cost + TRADE.profit(level), 'trade');
+  RECIPES.push({ id: `${prof}:trade:${level}`, profession: prof, name: `Trade Order: ${TRADE_GRADE[k]} ${noun}`, level, reqSkill: recipeSkill(level),
+    output: { kind: 'trade', id }, mats, yields: 1, trade: true });
+});
+export const tradeProfit = recipe => MATERIALS[recipe.output.id].fair - recipe.mats.reduce((s, m) => s + MATERIALS[m.id].fair * m.qty, 0);
 export const RECIPE = Object.fromEntries(RECIPES.map(x => [x.id, x]));
 
 // Crafter state: one primary profession at a time, any number of secondaries.
@@ -802,7 +824,9 @@ export function craft(recipe, crafter, r, opts = {}) {
     crafter.primarySkill = Math.min(MAX_CRAFT_SKILL, crafter.primarySkill + 1); skillUp = true;
   }
   let item;
-  if (recipe.output.kind === 'gear') {
+  if (recipe.output.kind === 'trade') {
+    item = makeMat(recipe.output.id, recipe.yields || 1);
+  } else if (recipe.output.kind === 'gear') {
     item = makeItem(r, { base: recipe.output.base, level: recipe.level, rarity: QUALITY[quality].rarity,
       profile: opts.forClass, quality, crafter: crafter.name });
   } else {

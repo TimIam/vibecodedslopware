@@ -1592,3 +1592,33 @@ test('xp: kills and quests pay 20% more; groups and tougher monsters pay better;
   const q = Q.QUESTS ? Object.values(Q.QUESTS).find(x => x.rewards?.xp > 0) : null;
   if (q) assert.ok(W.questPay(q.rewards.xp) > q.rewards.xp);
 });
+
+// Tim, 2026-12-21: XP from crafting, gathering and PvP kills; Trade Orders: buy, craft, vendor back at a profit
+test('work XP and Trade Orders: crafting, gathering and PvP kills pay XP; an order makes a crate a vendor buys for more', async () => {
+  assert.ok(W.xpForWork('craft', 10, 10) > 0 && W.xpForWork('gather', W.TIER_LEVEL(2), 8) > 0 && W.xpForWork('craft', 1, 20) >= 1, 'work pays XP, a little even far below you');
+  assert.equal(W.xpForWork('craft', 25, 25), 0, 'nothing past the cap');
+  const G = createGame({ seed: 61 });
+  await G.start({ name: 'Smithy', race: 'tuskling', cls: 'bouncer', ruleset: 'pve' });
+  G.enter('town');
+  assert.ok(G.choosePrimary('weaponsmith').ok !== false);
+  G.char.gold = 500;
+  const rec = I.RECIPE['weaponsmith:trade:1'];
+  for (const m of rec.mats) assert.ok(G.buySupply(m.id, m.qty * 2).ok, 'suppliers sell ' + m.id);
+  const xp0 = G.char.xp + W.totalXpTo(G.char.level), gold0 = G.char.gold;
+  const c = G.craft(rec.id);
+  assert.ok(c.ok && c.item.trade && c.xp > 0, 'an order fills and pays XP');
+  assert.ok(G.char.xp + W.totalXpTo(G.char.level) > xp0);
+  assert.equal(G.craft(rec.id).ok, false, 'one order at a time');
+  for (let k = 0; k < 60 * I.TRADE.secs + 5; k++) G.step(1 / 60);
+  assert.ok(G.craft(rec.id).ok, 'the next order after TRADE.secs');
+  const slot = G.char.bag.slots.findIndex(s => s?.id === rec.output.id);
+  const pays = G.vendorPrice(G.char.bag.slots[slot]);
+  assert.equal(pays, I.MATERIALS[rec.output.id].fair * G.char.bag.slots[slot].qty, 'a vendor pays a crate its full price (no Born Haggler bonus on it)');
+  const cost = rec.mats.reduce((s, m) => s + I.MATERIALS[m.id].fair * m.qty, 0);
+  assert.ok(I.MATERIALS[rec.output.id].fair > cost, 'more than its supplies cost');
+  assert.ok(D.vendorPrice(I.makeMat('bargain_stock', 2)) < 2 * I.MATERIALS.bargain_stock.fair, 'stock itself pawns at 15%');
+  // PvP: XP once per victim per PVP_XP_SECS
+  const a = G.pvpXp('rival-1', G.char.level), b = G.pvpXp('rival-1', G.char.level), d = G.pvpXp('rival-2', G.char.level);
+  assert.ok(a > 0 && b === 0 && d > 0, `a kill pays, the same victim again does not (${a} ${b} ${d})`);
+  void gold0;
+});

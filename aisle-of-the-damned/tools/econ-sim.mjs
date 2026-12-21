@@ -387,7 +387,7 @@ export function simulate({ seed = 7, days = 7, players: N = 128, ruleset = 'pve'
   // A crafter's hour: the best recipe the skill allows, supplies from the NPC supplier (a sink), the other
   // materials from players' shelves (a transfer, less the market fee), the piece onto the crafter's own shelf.
   function craftSession(p, frac) {
-    const recs = I.RECIPES.filter(x => x.profession === p.crafter && x.reqSkill <= p.skill && x.level <= Math.max(1, p.level));
+    const recs = I.RECIPES.filter(x => !x.trade && x.profession === p.crafter && x.reqSkill <= p.skill && x.level <= Math.max(1, p.level));   // Trade Orders: checks 5a/5b
     if (!recs.length) return;
     const top = Math.max(...recs.map(x => x.level)), pool = recs.filter(x => x.level === top);
     const crafter = { name: 'p' + p.id, primary: p.crafter, primarySkill: p.skill };
@@ -557,6 +557,22 @@ function printFloors(fm) {
   console.log('tier     end        price    grid    fixtures  to furnish  crowd  town spend/shop day  sales/h  take/h');
   for (const f of fm) console.log(`${f.tier.padEnd(7)}  ${f.end.padEnd(8)} ${pad(g(f.price), 8)}  ${pad(f.grid.join('x'), 6)}  ${pad(f.fixtures, 8)}  ${pad(g(f.furnishCost), 10)}  ${pad(f.crowd, 5)}  ${pad(g(f.spendPerShopDay), 19)}  ${pad(g(f.salesPerHour), 7)}  ${pad(g(f.takePerHour), 6)}`);
 }
+// Trade Orders (items.js TRADE; Tim: "level and profit from crafting"): at every recipe level an hour of orders
+// pays a real but smaller wage than an hour of killing at that level (5a; from level 7: below that an order's
+// smallest profit, 1 gold, already beats the copper a level-1 monster drops), and levels you about as fast (5b; to 24).
+export const TRADE_CHECK = { goldMin: 0.15, goldMax: 0.7, xpMin: 0.5, xpMax: 1.0 };
+export function tradeChecks() {
+  const per = 3600 / I.TRADE.secs;
+  const rows = I.RECIPE_LEVELS.map(L => {
+    const rec = I.RECIPES.find(r => r.trade && r.level === L);
+    return { L, gold: per * I.tradeProfit(rec) / (KPH * (1 + L * 0.8)), xp: per * W.xpForWork('craft', L, L) / (KPH * W.xpForKill(L, L)) };
+  });
+  const show = k => rows.filter(r => k !== 'xp' || r.L < W.MAX_LEVEL).map(r => `L${r.L} ${r[k].toFixed(2)}`).join(', ');
+  return [
+    { id: '5a Trade Orders pay, less than fighting', ok: rows.filter(r => r.L >= 7).every(r => r.gold >= TRADE_CHECK.goldMin && r.gold <= TRADE_CHECK.goldMax), text: `an hour of Trade Orders (${per} orders) earns this share of an hour of same-level kills' coin: ${show('gold')} (${TRADE_CHECK.goldMin}-${TRADE_CHECK.goldMax})` },
+    { id: '5b crafting levels you', ok: rows.filter(r => r.L < W.MAX_LEVEL).every(r => r.xp >= TRADE_CHECK.xpMin && r.xp <= TRADE_CHECK.xpMax), text: `an hour of Trade Orders gives this share of an hour of same-level kills' XP: ${show('xp')} (${TRADE_CHECK.xpMin}-${TRADE_CHECK.xpMax})` },
+  ];
+}
 export function propertyChecks(pm) {
   const T = Object.fromEntries(pm.tiers.map(t => [t.tier, t]));
   const ten = Object.entries(pm.tenants);
@@ -640,6 +656,7 @@ if (isMain) {
     report.floors = floorModel();
     report.checks.push(...floorChecks(report.floors, report.mature));
     report.checks.push(...fixtureChecks(report.fresh, report.mature, report.floors));
+    report.checks.push(...tradeChecks());
     if (!CFG.quiet) { printProperty(report.property); printFloors(report.floors); }
     if (!CFG.quiet) { print(report.fresh, 'fresh week'); print(report.mature, 'mature week'); }
     console.log(`\nchecks (${CFG.ruleset}, seed ${CFG.seed}):`);

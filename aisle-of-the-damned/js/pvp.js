@@ -196,7 +196,7 @@ export function init(G, { send, selfId }) {
     }
     state = s;
     settled.add(s.id);
-    if (won) G.storyEvent({ type: 'pvp_kill', id: s.corpse?.victim_id });
+    if (won) { G.storyEvent({ type: 'pvp_kill', id: s.corpse?.victim_id }); G.pvpXp?.(s.corpse?.victim_id, (s.a.id === myId ? s.b : s.a).level); }
     if (lost) G.enter('town', { at: [0, 2], fullHp: true });
     G.say(summary, won ? 'loot' : 'warn');
     resultUntil = performance.now() + (eliminated ? 6000 : 2500);

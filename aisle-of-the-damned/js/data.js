@@ -140,6 +140,7 @@ export function canEquip(cls, item, slot) {
 }
 // The town vendor pays ~15% of fair; player shops are always better.
 export function vendorPrice(item) { if (ITEMS?.vendorPrice && item.base) { try { return ITEMS.vendorPrice(item); } catch { } }
+  if (item.trade || ITEMS?.MATERIALS?.[item.id]?.use === 'trade') return Math.max(1, fairPriceOf(item) * (item.qty || 1));   // a Trade Order crate sells at its full price (items.js TRADE)
   return Math.max(1, Math.floor(fairPriceOf(item) * VENDOR_RATE * (item.type === 'gear' ? 1 : item.qty || 1))); }   // a stack pawns for the whole stack (goods, materials, bottles)
 
 // Store fixtures: footprint in shop cells (1 m), slot count, what they accept.

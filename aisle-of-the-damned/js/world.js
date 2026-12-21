@@ -1155,14 +1155,31 @@ export const XP_GROUP = 0.5;                                // a group shares (1
 export const questPay = xp => Math.round((xp || 0) * XP_MULT);
 export const DUNGEON_XP_MULT = 2;   // dungeon trash is elite
 // XP one player gets for a kill. opts: rank, groupSize (XP is split with a group bonus), dungeon.
+// How a kill's (or a job's) level against yours scales its XP: +15% a level above you up to +75%, less below,
+// and far below (gray) still a little: 10% at the gray line, x0.8 a level past it, never under 5%.
+export function levelMod(level, playerLevel) {
+  const diff = level - playerLevel, gray = playerLevel <= 5 ? -4 : -5;
+  return diff <= gray ? Math.max(XP_GRAY.floor, XP_GRAY.at * XP_GRAY.step ** (gray - diff))
+    : diff > 0 ? 1 + XP_UP.perLevel * Math.min(diff, XP_UP.maxLevels) : 1 + 0.18 * diff;
+}
+// XP for work (Tim, 2026-12-21: "killing players and farming nodes and crafting things should give xp also, so people
+// should be able to level off of crafting"): a share of a same-level kill at the job's level, scaled like a kill.
+//   craft     any recipe, at the recipe's level (Trade Orders take items.js TRADE.secs each, so crafting levels
+//             about three quarters as fast as killing: econ-sim check 5b)
+//   gather    a herb, ore or wood node, at its tier's level (TIER_LEVEL); skin a corpse; pick a mushroom;
+//   identify  a mushroom, at its tier's level
+// PvP kills pay xpForKill at the victim's level as a champion (game.js pvpXp), once per victim per PVP_XP_SECS.
+export const XP_FROM = { craft: 0.25, gather: 0.5, skin: 0.3, pick: 0.25, identify: 0.35 };
+export const TIER_LEVEL = t => [3, 8, 13, 18, 23][Math.max(1, Math.min(5, t || 1)) - 1];
+export const PVP_XP_SECS = 600;
+export function xpForWork(kind, level, playerLevel) {
+  if (playerLevel >= MAX_LEVEL || !XP_FROM[kind]) return 0;
+  return Math.max(1, Math.round(killBase(level) * XP_FROM[kind] * levelMod(level, playerLevel) * XP_MULT));
+}
 export function xpForKill(monsterLevel, playerLevel, opts = {}) {
   const { rank = 'normal', groupSize = 1, dungeon = false } = opts;
   if (playerLevel >= MAX_LEVEL) return 0;
-  const diff = monsterLevel - playerLevel;
-  const gray = playerLevel <= 5 ? -4 : -5;
-  // gray (far below you) still pays, just much less: 10% at the gray line, x0.8 a level past it, never under 5%
-  const mod = diff <= gray ? Math.max(XP_GRAY.floor, XP_GRAY.at * XP_GRAY.step ** (gray - diff))
-    : diff > 0 ? 1 + XP_UP.perLevel * Math.min(diff, XP_UP.maxLevels) : 1 + 0.18 * diff;
+  const mod = levelMod(monsterLevel, playerLevel);
   const g = Math.max(1, Math.min(RAID_SIZE, groupSize));
   const groupBonus = 1 + XP_GROUP * (g - 1);
   const xp = killBase(monsterLevel) * mod * (RANK_XP[rank] || 1) * (dungeon ? DUNGEON_XP_MULT : 1) * groupBonus / g;
