@@ -193,7 +193,7 @@ def mon_rat(m):
 
 @beast('mon_slime', tris=8200, size=0.75)
 def mon_slime(m):
-    G = C('#5cb62e'); DEEPG = C('#2f8432'); PALEG = C('#9fdc62'); MOUTH = C('#4a1230')
+    G = C('#66ca35'); DEEPG = C('#49b246'); PALEG = C('#76c446'); MOUTH = C('#4a1230')
     m.bone('body', (0, 0, 0.0)); m.bone('mid', (0, 0, 0.22), 'body'); m.bone('top', (0, 0.02, 0.46), 'mid'); m.bone('jaw', (0, -0.36, 0.27), 'mid'); m.bone('lids', (0, -0.3, 0.66), 'top')
     FL = {'milk': (-0.17, 0.0, 0.5), 'egg': (0.2, -0.12, 0.4), 'carrot': (0.1, 0.13, 0.47), 'tin': (0.0, 0.24, 0.36), 'fish': (-0.27, -0.13, 0.27)}
     for k, p in FL.items():
@@ -215,12 +215,12 @@ def mon_slime(m):
     m.fuse_tris = {'j': 3000}
 
     def tone(p, n, c):
-        c = mix(dark(DEEPG, 0.8), c, smooth01((p.z + 0.02) / 0.34))
-        c = mix(c, PALEG, 0.75 * smooth01((n.z - 0.35) / 0.6) * smooth01((p.z - 0.25) / 0.4))
+        c = mix(DEEPG, c, smooth01((p.z + 0.02) / 0.34))
+        c = mix(c, PALEG, 0.6 * smooth01((n.z - 0.35) / 0.6) * smooth01((p.z - 0.25) / 0.4))
         return mix(c, PALEG, 0.5 * smooth01((0.045 - p.z) / 0.03))
     m.tones.append(tone)
     m.alpha = {'j': lambda p, n: 0.8 - 0.5 * smooth01((p.z - 0.04) / 0.3) + 0.2 * smooth01((p.z - 0.72) / 0.1)}
-    m.inner = {'j': (0.035, 'satin', lambda p, n, c: mix(dark(DEEPG, 0.8), mix(DEEPG, G, 0.5), smooth01((p.z - 0.05) / 0.6)))}
+    m.inner = {'j': (0.035, 'satin', lambda p, n, c: mix(DEEPG, mix(DEEPG, G, 0.7), smooth01((p.z - 0.05) / 0.6)))}
     # ---- glints that keep it wet even in the shade
     for (a, e, L, W, d) in ((-2.25, 0.95, 0.15, 0.026, (-0.6, 0.45, 0)), (-2.6, 0.62, 0.05, 0.02, (-0.3, 0.6, -0.3)), (-0.75, 0.9, 0.08, 0.018, (0.8, 0.5, 0))):
         nn = V((math.cos(a) * math.cos(e), math.sin(a) * math.cos(e), math.sin(e))); q = V((0, 0.04, 0.5)) + V((nn.x * 0.335, nn.y * 0.32, nn.z * 0.27))
@@ -392,7 +392,7 @@ def mon_mimic(m):
         for (x, w, c, off) in ((-0.225, 0.1, TAPE, 0.004), (-0.225, 0.082, light(TAPE, 0.1), 0.006)):
             quad(top, X, Y, off, w, D + 0.055, c, 'lid', x, -0.004, 1.5)
         for k in range(5):
-            quad(top, X, Y, 0.009, 0.036, 0.075, C('#fff0c8'), 'lid', -0.225 + 0.003 * (k - 2), -0.28 + 0.138 * k, 1.5 + 45 * 0)
+            quad(top, X, Y, 0.009, 0.036, 0.075, C('#fff0c8'), 'lid', -0.225 + 0.003 * (k - 2), -0.28 + 0.138 * k, 1.5)
         quad((-0.235, -hy - 0.036, lz - 0.055), X, Zz, 0.002, 0.1, 0.15, TAPE, 'lid', 0, 0, -3)
         # ---- the shipping label: address, barcode, a red corner
         quad(top, X, Y, 0.005, 0.36, 0.44, dark(LABEL, 0.5), 'lid', 0.06, -0.02, -5); quad(top, X, Y, 0.008, 0.345, 0.425, LABEL, 'lid', 0.06, -0.02, -5)

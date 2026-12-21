@@ -1203,8 +1203,6 @@ def mon_eel(m):
             m.ctube([o, o + d * L * 0.55, o + d * L * 1.06], [0.012, 0.009, 0.003], dark(FIN, 0.55), 'neck', n=4, sub=1, caps=False, mat='gloss')
             if k < n - 1:
                 f += [(k * 3, k * 3 + 1, k * 3 + 4, k * 3 + 3), (k * 3 + 1, k * 3 + 2, k * 3 + 5, k * 3 + 4)]
-        for k in range(n - 1):       # scalloped edge
-            v[k * 3 + 2] = v[k * 3 + 2]
         m.mesh(v, f, vc, 'neck', 'film', 180, va=va, vt=[0.25] * len(v))
         for k in range(3):
             m.shard((sx * (0.158 - 0.004 * k), 0.02 + 0.06 * k, 1.17 - 0.02 * k), (sx * 0.1, 0.25, -1), (sx, 0, 0), 0.13, 0.017, 0.012, 'quill', (MOUTH, FIN, MOUTH), 'neck', mat='gloss', closed=True, tint=0.0)
@@ -1215,7 +1213,7 @@ def mon_eel(m):
             a = math.radians(12 + 17 * k); x, y = math.sin(a) * 0.17, -0.34 - math.cos(a) * 0.17
             m.claw((sx * x, y, 1.215), (sx * 0.1, -0.12, -1), 0.1 if k % 2 == 0 else 0.065, 0.015, 'head', curve=-0.1, n=5, up=(0, -1, 0)); m.claw((sx * x * 0.95, y - 0.02, 1.13), (sx * 0.12, -0.2, 1), 0.13 if k % 2 else 0.075, 0.016, 'jaw', curve=-0.12, n=5, up=(0, 1, 0))
         m.ell((sx * 0.05, -0.525, 1.3), (0.014, 0.014, 0.01), DEEP, 'head', fuse=None, mat='gloss', sub=1)
-    m.ell((0, -0.3, 1.145), (0.15, 0.2, 0.03), MOUTH, 'jaw', fuse=None, mat='gloss', sub=2, tint=0.0) if False else m.ell((0, -0.3, 1.145), (0.15, 0.2, 0.03), MOUTH, 'jaw', fuse=None, mat='gloss', sub=2)
+    m.ell((0, -0.3, 1.145), (0.15, 0.2, 0.03), MOUTH, 'jaw', fuse=None, mat='gloss', sub=2)
     m.ell((0, -0.3, 1.19), (0.15, 0.18, 0.02), dark(MOUTH, 0.6), 'head', fuse=None, mat='gloss', sub=2)
     # ---- the rod and the lantern
     m.ctube([(0, -0.2, 1.4), (0.0, -0.29, 1.61), (0.05, -0.42, 1.75), (0.17, -0.58, 1.81), (0.27, -0.66, 1.74)], [0.036, 0.024, 0.017, 0.014, 0.012], [TEAL, DEEP, TEAL, FIN, FIN], bones=['lure1', 'lure1', 'lure2', 'lure2', 'lure2'], n=6, sub=2, mat='scales', ridge=lambda u: 1 + 0.12 * math.sin(u * 40))
