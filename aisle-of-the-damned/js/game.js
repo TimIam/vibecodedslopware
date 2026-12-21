@@ -28,6 +28,7 @@ import { ECON, repairCost, PROPERTY } from './economy.js';
 import * as City from './city.js';
 import * as Prop from './property.js';
 import { attachTravel } from './travel.js';
+import * as Folk from './townsfolk.js';   // townsfolk on the streets and guards at the gates (decoration with a sword arm)
 
 const C = F.C;
 // Brindlemarket is js/city.js's trade city: ~350 buildings on 17 streets in six districts, every one a property
@@ -1699,6 +1700,7 @@ export function createGame({ seed = 1 } = {}) {
       if (G.target && (!G.target.alive || G.target.team === h.team)) { if (!G.target.alive) G.target = null; h.autoTarget = null; }
       else if (G.target) h.autoTarget = G.target.id;
     }
+    stepFolk(dt, Wd, h);
     // PvP uses ordinary field movement and collision. Hold the local PvE
     // simulation so only server damage can resolve a live player fight.
     if (G.pvp?.active) {
@@ -1786,6 +1788,27 @@ export function createGame({ seed = 1 } = {}) {
     Net.tickFake(dt, G.mode === 'field' ? G.zoneId : G.mode === 'town' ? 'town' : null);
     if ((G.time % (Net.isOnline() ? 0.2 : 1)) < dt) Net.sendPosition({ x: h.x, z: h.z, face: h.face, zone: G.mode === 'field' ? G.zoneId : G.mode, name: G.char.name, cls: G.char.cls });
   };
+  // ---- townsfolk and gate guards (js/townsfolk.js): one sim per city or hub, rebuilt when the place changes.
+  // Guards hit monsters that come to their gate through the normal damage path (fixed damage from a stand-in source
+  // that is not in the world, so nothing can target it); a monster the guards did most of the work on gives no XP or
+  // loot. No fighting in town (no monsters there) or while a PvP fight holds the field.
+  const guardSrc = { id: -900, name: 'Town guard', kind: 'guard', team: null, alive: true, auras: [], cooldowns: {}, cc: {}, stats: { dmgDone: 0, dmgTaken: 0, healDone: 0 }, res: { type: 'none', cur: 0, max: 0 }, power: 1, x: 0, y: 0 };
+  function guardStrike(m, dmg, g) {
+    guardSrc.team = G.hero.team; guardSrc.x = g.x; guardSrc.y = g.z;
+    const v = C.dealDamage(G.world, guardSrc, m, dmg, { fixed: true, direct: true, ability: 'guard_strike' });
+    m.guardDmg = (m.guardDmg || 0) + v;
+    if (m.guardDmg > m.maxHp * 0.5) m.noLoot = true;
+    return v;
+  }
+  function stepFolk(dt, Wd, h) {
+    const key = G.mode === 'town' ? 'town' : G.mode === 'field' && G.zone ? 'f:' + G.zoneId : null;
+    if (G.folkKey !== key) {
+      G.folkKey = key;
+      const pl = key && Folk.placeOfGame(G.mode, G.zone, CITY, G.mode === 'town' ? townNpcs().map(n => [n.x, n.z]) : []);
+      G.folk = pl ? Folk.createFolk(pl) : null;
+    }
+    if (G.folk) G.folk.step(dt, { hero: h, ents: G.mode === 'field' ? Wd.ents : null, canStand: Wd.canStand, strike: G.mode === 'field' && !G.pvp?.active ? guardStrike : null });
+  }
   function onMonsterDeath(e, killerId, repo = false) {
     e.diedAt = G.world.t;
     if (G.target === e) G.target = null;

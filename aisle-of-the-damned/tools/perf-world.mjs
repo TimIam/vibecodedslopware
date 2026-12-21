@@ -141,3 +141,16 @@ function sim(streaming) {
 }
 sim(false);
 if (hasStream) sim(true);
+
+// ---------------------------------------------------------------- 4. townsfolk and gate guards (js/townsfolk.js)
+if (fs.existsSync(path.join(jsDir, 'townsfolk.js'))) {
+  const T = await imp('townsfolk.js'), Z = await imp('zone.js'), City = await imp('city.js');
+  console.log('4. townsfolk and gate guards, 60 Hz (every walker and guard of the place, drawn or not)');
+  for (const p of [T.placeFor({ zone: Z.buildZone('gillshade_glen') }), T.placeFor({ town: City.buildCity('brindlemarket') }), T.placeFor({ zone: Z.buildZone('millbrook_downs') })]) {
+    let t = performance.now(); T.buildPlan(p); const built = performance.now() - t;
+    const s = T.createFolk(p), hero = { x: 20, z: 20, team: 1 }, ticks = quick ? 1200 : 6000;
+    let ms = 0, worst = 0;
+    for (let i = 0; i < ticks; i++) { t = performance.now(); s.step(1 / 60, { hero }); const one = performance.now() - t; ms += one; if (i > 60) worst = Math.max(worst, one); }
+    console.log(`  ${p.id.padEnd(20)} ${(ms / ticks).toFixed(3).padStart(7)} ms/tick (worst ${worst.toFixed(2)} ms), ${s.walkers.length} walkers + ${s.guards.length} guards; walk graph ${T.buildPlan(p).nodes.length} nodes built in ${built.toFixed(1)} ms`);
+  }
+}

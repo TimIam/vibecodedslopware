@@ -1797,3 +1797,64 @@ test('cart: the golem holds items, loot overflows into it, dismissing keeps them
   assert.ok(fell.every(g => Math.hypot(g.x - pet.x, g.z - pet.z) < 2), 'at the golem\'s body');
   assert.ok(G.log.some(l => /spilled on the ground/.test(l.msg)), 'and it says so');
 });
+
+// ------------------------------------------------------------------ townsfolk and gate guards (js/townsfolk.js)
+test('townsfolk: every city and hub has people on its streets, guards at every gate, nobody inside a building', async () => {
+  const T = await import('../js/townsfolk.js');
+  const City = await import('../js/city.js');
+  const places = [T.placeFor({ town: City.buildCity('brindlemarket') }), ...W.CITIES.filter(c => c.race).map(c => T.placeFor({ zone: Z.buildZone(c.zone) })),
+    T.placeFor({ zone: Z.buildZone('middling_wood') }), T.placeFor({ zone: Z.buildZone('millbrook_downs') })];
+  for (const p of places) {
+    const plan = T.buildPlan(p), sim = T.createFolk(p), c = p.city;
+    const solid = c ? [...c.boxes.map(b => ['box', b]), ...c.blockers.map(b => ['ring', b])] : [];
+    const inSolid = (x, z) => solid.some(([k, b]) => k === 'box' ? City.inBox(b, x, z, 0.2) : Math.hypot(x - b.x, z - b.z) < b.r + 0.2);
+    assert.ok(sim.walkers.length >= (p.kind === 'hub' ? 6 : 60), `${p.id}: ${sim.walkers.length} townsfolk`);
+    for (let i = 0; i < plan.nodes.length; i++) for (const j of plan.adj[i]) if (j > i) assert.ok(T.lineFree(p, plan.nodes[i].x, plan.nodes[i].z, plan.nodes[j].x, plan.nodes[j].z), `${p.id}: edge ${i}-${j} is clear`);
+    if (c) {
+      const onStreets = plan.nodes.filter(n => n.street).length;
+      assert.ok(onStreets > plan.nodes.length * 0.6, `${p.id}: the walk graph follows the streets`);
+      if (p.kind === 'capital') assert.equal(sim.walkers.filter(w => w.race === c.race).length > sim.walkers.length * 0.55, true, `${p.id}: mostly ${c.race}`);
+    }
+    // every gate: two guards just inside, facing out, on open ground
+    for (const g of p.gates) {
+      const at = sim.guards.filter(x => x.post?.gate === g.id);
+      assert.equal(at.length, 2, `${p.id} ${g.id}: two guards`);
+      for (const x of at) { assert.ok(p.free(x.x, x.z) && !inSolid(x.x, x.z), `${p.id}: guard post clear`); assert.ok(Math.hypot(x.x - g.door[0], x.z - g.door[1]) < 9); assert.ok(Math.cos(x.face - Math.atan2(...g.out)) > 0.99, 'facing out'); }
+    }
+    if (p.kind === 'capital') assert.equal(p.gates.length, 4);
+    if (c) assert.ok(sim.guards.some(g => g.patrol), `${p.id}: a patrol`);
+    for (const g of sim.guards) if (g.patrol) for (let k = 1; k < g.patrol.pts.length; k++) assert.ok(T.lineFree(p, ...g.patrol.pts[k - 1], ...g.patrol.pts[k]), `${p.id}: patrol leg clear`);
+    // ten minutes of day, a night and a morning: nobody ever stands where a building, wall or fountain is
+    const hero = { x: 0, z: 0, team: 1 };
+    for (let k = 0; k < 6000; k++) {
+      sim.night = k < 2000 ? 0 : k < 4000 ? 1 : 0;
+      sim.step(0.1, { hero });
+      if (k % 50 === 0) for (const w of sim.walkers) if (!w.hidden) assert.ok(p.free(w.x, w.z) && !inSolid(w.x, w.z), `${p.id}: ${w.id} at ${w.x.toFixed(1)}, ${w.z.toFixed(1)} is on open ground`);
+      if (k === 3900 && c) { const out = sim.walkers.filter(w => !w.hidden).length; assert.ok(out < sim.walkers.length * 0.6 && out > 0, `${p.id}: most go in at night (${out} out)`); }
+    }
+    assert.ok(sim.walkers.filter(w => !w.hidden).length > sim.walkers.length * 0.8, `${p.id}: back out in the morning`);
+  }
+  // decoration only: the city's server data is untouched
+  assert.ok(!('folk' in City.buildCity('mulch_halls')));
+});
+
+test('gate guards cut down a monster that follows you to the gate; it gives no XP or loot; they leave players alone', async () => {
+  const G = createGame({ seed: 41 });
+  await G.start({ name: 'Gatey', race: 'mosskin', cls: 'bouncer', ruleset: 'pve' });
+  assert.equal(G.mode, 'field'); assert.equal(G.zoneId, 'gillshade_glen');
+  G.step(1 / 60);
+  assert.equal(G.folk?.place.id, 'mulch_halls');
+  const gate = G.folk.place.gates[0];
+  G.hero.x = gate.door[0] - gate.out[0] * 8; G.hero.z = gate.door[1] - gate.out[1] * 8;
+  const m = F.makeMonster(G.world, W.MONSTER.weevil_rat, { x: gate.door[0] + gate.out[0] * 5, z: gate.door[1] + gate.out[1] * 5, level: 3 });
+  m.autoTarget = G.hero.id;
+  const xp = G.char.xp, gold = G.char.gold;
+  for (let k = 0; k < 60 * 30 && m.alive; k++) { G.step(1 / 60); G.hero.hp = G.hero.maxHp; }
+  assert.equal(m.alive, false, 'the guards killed it');
+  assert.ok(G.folk.kills >= 1 && G.folk.strikes >= 2);
+  assert.equal(G.char.xp, xp, 'no XP for the guards\' kill'); assert.equal(G.char.gold, gold, 'no coins');
+  assert.equal(G.hero.hp, G.hero.maxHp, 'the guards never touched you');
+  // walk away: they go back to their posts
+  for (let k = 0; k < 60 * 20; k++) G.step(1 / 60);
+  for (const g of G.folk.guards.filter(x => x.post?.gate === gate.id)) { assert.equal(g.state, 'post'); assert.ok(Math.hypot(g.x - g.post.x, g.z - g.post.z) < 0.01); }
+});

@@ -790,7 +790,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
     if (S.managed) {
       const phase = S.clock === -1 ? null : (S.clock ?? (DAY_START + S.time / DAY_LENGTH));
       if (phase != null && T.tod) day = dayAt(phase);
-      const night = Math.max(day[8], T.night || 0); S.night = night;
+      const night = Math.max(day[8], T.night || 0); S.night = night; S.dayNight = day[8];   // the clock alone, not a dark theme (js/townsfolk.js: who is out at night)
       const el = (T.sunEl || 50) * day[1] * Math.PI / 180, az = day[2] * Math.PI / 180;
       sunDir.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
       const sc = T.sun || T.key;
