@@ -10,6 +10,7 @@ import * as City from './city.js';
 import * as Prop from './property.js';
 import * as Home from './home.js';
 import { PROPERTY, propertyTax } from './economy.js';
+import { menuIcon } from './ui-icons.js';
 
 let G = null, num = n => String(n), panel = null, page = null, current = null, busy = false, filter = { tier: 'all', want: 'any' };
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -44,8 +45,8 @@ export function init(opts) {
   const bar = document.querySelector('#menubar .micro');
   if (bar && !bar.querySelector('[data-prop]')) {
     const b = document.createElement('button');
-    b.dataset.prop = '1'; b.title = 'Property: your store, your buildings, what is for sale (P)'; b.innerHTML = '<i class="prop-ico">&#8962;</i><kbd>P</kbd>';
-    b.onclick = () => togglePage();
+    b.dataset.prop = '1'; b.title = 'Property: your store, your buildings, what is for sale (P)'; b.innerHTML = `<i>${menuIcon('property')}</i><kbd>P</kbd>`;
+    b.addEventListener('click', ev => { ev.stopImmediatePropagation(); togglePage(); });      // first in line: main.js gives every menu key an onclick for its own windows
     bar.insertBefore(b, bar.querySelector('[data-panel="help"]'));
   }
   addEventListener('keydown', ev => {

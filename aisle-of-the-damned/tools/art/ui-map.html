@@ -1,0 +1,4 @@
+<!doctype html><meta charset="utf-8"><title>ui-map</title><link rel="stylesheet" href="../../css/game.css">
+<script type="importmap">{ "imports": { "three": "/the-endgame-is-3d/vendor/three/build/three.module.js", "three/addons/": "/the-endgame-is-3d/vendor/three/examples/jsm/" } }</script>
+<body style="background:#222"><b style="font:600 20px var(--f-title)">A</b><b style="font:700 20px var(--f-cond)">A</b><b style="font:600 20px var(--f-cond)">A</b>
+<script type="module">import { paint } from './ui-map/paint.js'; await document.fonts.ready; window.paintMap = async (w, q) => (await paint(w)).toDataURL('image/webp', q); window.ready = 1;</script>

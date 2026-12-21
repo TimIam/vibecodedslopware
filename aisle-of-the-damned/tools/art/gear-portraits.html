@@ -1,0 +1,50 @@
+<!doctype html><meta charset="utf-8"><title>Gear portraits</title>
+<script type="importmap">{"imports":{"three":"/the-endgame-is-3d/vendor/three/build/three.module.js","three/addons/":"/the-endgame-is-3d/vendor/three/examples/jsm/"}}</script>
+<script type="module">
+// Renders every piece of gear on a clear ground: tools/art/gear-portraits.mjs drives it. window.shoot(name, size, opt) -> PNG data URL.
+// name: a piece of char_gear.glb (gear_sword_3) or a file of its own (shop_gear_helm). opt: { tint, yaw, roll, el }
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+const surfaces = await import('/aisle-of-the-damned/js/surfaces.js').catch(() => null);
+const dir = new URLSearchParams(location.search).get('dir') || '/aisle-of-the-damned/assets/blockout/';
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.3; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const studio = new THREE.Scene(); studio.background = new THREE.Color('#1a1c24');
+const card = (w, h, col, i, x, y, z) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(i), side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); studio.add(m); };
+card(5, 5, '#fff0d8', 6, -4, 5, 4); card(6, 4, '#a8c8ff', 2.2, 5, 1, 4); card(7, 1.4, '#ffffff', 8, 0, 4, -5); card(10, 10, '#4a3a3a', 1, 0, -5, 0); card(1.2, 5, '#ffd8a8', 4, -6, 0, 0);
+const env = new THREE.PMREMGenerator(renderer).fromScene(studio, 0.03).texture;
+const L = new GLTFLoader(), cache = new Map(), dress = async r => { surfaces?.dressScene(r); await surfaces?.preloadSurfaces(); return r; };
+const load = f => { if (!cache.has(f)) cache.set(f, L.loadAsync(dir + f + '.glb').then(g => dress(g.scene))); return cache.get(f); };
+window.names = async () => (await load('char_gear')).children.map(c => c.name);
+const piece = async name => { if (!name.startsWith('gear_')) return (await load(name)).clone(true); return (await load('char_gear')).children.find(c => c.name === name).clone(true); };
+// a kit piece's trim (v = 0.25) in a rarity's colour, by the same sum as chars.js
+const rarity = (o, hex) => { const k = new THREE.Color(hex); o.traverse(m => { if (!m.isMesh) return; const g = m.geometry = m.geometry.clone(), u = g.attributes.uv, c = g.attributes.color, a = new Float32Array(c.count * 3); for (let i = 0; i < c.count; i++) { const v = [c.getX(i), c.getY(i), c.getZ(i)]; if (u.getY(i) < 0.5 && hex) { const l = Math.min(1.2, Math.max(0.58, (v[0] * 0.3 + v[1] * 0.59 + v[2] * 0.11) * 2 + 0.45)); v[0] = k.r * l; v[1] = k.g * l; v[2] = k.b * l; } a.set(v, i * 3); } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); }); };
+// how each type is held up to the lens: [yaw, roll, camera height]
+const POSE = { tome: [Math.PI + 0.42, 0.06, 0.75], relic: [0.45, -0.1, 0.12], thrown: [0.5, -0.45, 0.2], lute: [0.4, -0.62, 0.12], drum: [0.95, 0.1, 0.42], shield: [0.42, -0.06, 0.12], horn: [-0.75, -0.12, 0.3], staff: [0.9, -0.7, 0.12] };
+// the four that are only on the shelf (they stand across the view there), and what is worn
+const SHELF = { great_weapon: [-0.42, -0.72, 0.12], staff: [-0.6, -0.72, 0.12], shield: [0.42, -0.06, 0.12], horn: [0.3, 0.12, 0.25] };
+window.shoot = async (name, size, opt = {}) => {
+  const type = name.replace(/^(shop_)?gear_|_\d$/g, ''), P = POSE[type], bare = name.startsWith('shop_') && opt.bare;
+  if (P && name.startsWith('gear_')) opt = { yaw: P[0], roll: P[1], el: P[2], ...opt };
+  if (bare && SHELF[type]) opt = { yaw: SHELF[type][0], roll: SHELF[type][1], el: SHELF[type][2], ...opt };
+  const scene = new THREE.Scene(); scene.environment = env; scene.environmentIntensity = 0.75;
+  const key = new THREE.DirectionalLight('#fff2de', 2.6); key.position.set(-2.4, 4, 3.4); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); Object.assign(key.shadow.camera, { left: -1.2, right: 1.2, top: 1.2, bottom: -1.2 }); key.shadow.bias = -0.0005; key.shadow.normalBias = 0.006; key.shadow.radius = 4; scene.add(key);
+  const rim = new THREE.DirectionalLight('#9fc8ff', 2.4); rim.position.set(3, 2, -3); scene.add(rim);
+  const o = await piece(name), kit = name.startsWith('gear_');
+  if (kit && opt.tint) rarity(o, opt.tint);
+  if (opt.bare) { const s = o.getObjectByName('stand'); s?.parent.remove(s); }
+  o.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; if (/^glow/.test(m.material.name)) m.material.emissiveIntensity = 0.45; if (!kit && /^tint2?$/.test(m.material.name)) { m.material = m.material.clone(); m.material.color.set(opt.tint || '#f0c060'); } } });
+  const box0 = new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()); o.position.sub(box0);
+  const turn = new THREE.Group(), piv = new THREE.Group(); turn.add(o); piv.add(turn); scene.add(piv);
+  turn.rotation.y = opt.yaw ?? (kit ? 1.15 : 0.4); piv.rotation.z = opt.roll ?? (kit ? -0.72 : 0);
+  piv.updateMatrixWorld(true);
+  const el = opt.el ?? (kit ? 0.12 : 0.36), dirv = new THREE.Vector3(0, Math.sin(el), Math.cos(el)), cam = new THREE.PerspectiveCamera(20, 1, 0.05, 50);
+  const low = opt.from ?? (/^gear_staff/.test(name) ? 0.12 : /^gear_great/.test(name) ? -0.12 : -9);                 // a long haft runs out of the picture: the head is what you know it by
+  const pts = [], v = new THREE.Vector3(); piv.traverse(m => { const p = m.isMesh && m.geometry.attributes.position; if (p) for (let i = 0; i < p.count; i++) if (p.getY(i) > low) pts.push(new THREE.Vector3().fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld)); });
+  const c = new THREE.Box3().setFromPoints(pts).getCenter(new THREE.Vector3()), right = new THREE.Vector3(1, 0, 0), up = new THREE.Vector3().crossVectors(dirv, right).normalize(); let D = 3;
+  for (let k = 0; k < 6; k++) { cam.position.copy(c).addScaledVector(dirv, D); cam.lookAt(c); cam.updateMatrixWorld(); const a = [9, -9, 9, -9]; for (const p of pts) { v.copy(p).project(cam); a[0] = Math.min(a[0], v.x); a[1] = Math.max(a[1], v.x); a[2] = Math.min(a[2], v.y); a[3] = Math.max(a[3], v.y); } const w = D * Math.tan(cam.fov * Math.PI / 360); c.addScaledVector(right, (a[0] + a[1]) / 2 * w).addScaledVector(up, (a[2] + a[3]) / 2 * w); D *= Math.max(a[1] - a[0], a[3] - a[2]) / 2 / 0.92; }
+  cam.position.copy(c).addScaledVector(dirv, D); cam.lookAt(c);
+  renderer.setSize(size, size); renderer.setClearColor(0, 0); renderer.render(scene, cam); return renderer.domElement.toDataURL('image/png');
+};
+window.ready = true;
+</script>
