@@ -260,7 +260,7 @@ def hose(m, pts, r, col, bone=None, n=6, sub=3, mat='srfw_rubber', bones=None, r
     """Rubber hose or bent tube through pts; bones: one per stretch, skinned across the joints. rings: clamp count."""
     pts = [V(p) for p in pts]
     if bones:
-        pc = m._tube(pts, [r] * len(pts), col, bones[0], None, mat, n, sub, 180)
+        pc = m._tube(pts, (list(r) if isinstance(r, (list, tuple)) else [r] * len(pts)), col, bones[0], None, mat, n, sub, 180)
         nv = n; per = sub
         w = []
         for k in range(len(pc['v'])):
@@ -275,7 +275,7 @@ def hose(m, pts, r, col, bone=None, n=6, sub=3, mat='srfw_rubber', bones=None, r
         # _outward/recalc keep vertex order, so ring weights line up
         pc['w'] = w
         return pc
-    return m._tube(pts, [r] * len(pts), col, bone, None, mat, n, sub, 180)
+    return m._tube(pts, (list(r) if isinstance(r, (list, tuple)) else [r] * len(pts)), col, bone, None, mat, n, sub, 180)
 
 
 _SC = {}
@@ -911,6 +911,7 @@ def build_d(m, out_dir=OUT):
             loopn[lp.index] = acc.normalized() if acc.length > 1e-9 else fn[f.index]
     vnorm = [vfix[v.index] if vfix[v.index] is not None else v.normal.copy() for v in bm.verts]
     bm.free()
+    loopn = [n if n is not None and n.length > 0.5 else Z.copy() for n in loopn]          # zero-area faces: a null custom normal crashes Blender
     bvh = BVHTree.FromPolygons([tuple(v) for v in verts], [f for i, f in enumerate(faces) if matkey[fmat[i]] not in gl])   # a glow casts no shade
     mnz = min(v.z for v in verts); mxz = max(v.z for v in verts); H = max(0.2, mxz - mnz)
     dirs = []
