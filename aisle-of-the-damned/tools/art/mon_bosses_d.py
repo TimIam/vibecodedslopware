@@ -233,13 +233,22 @@ def boss_loss_leader(m):
                                                                                  'armR': P(rot=(-12 * k, 14 * k, 0)), 'armL': P(rot=(-12 * k, -14 * k, 0)), 'eyes': P(s=1 - 0.5 * k)})
     m.clip('hit', 0.36, hit, False)
 
-    def enrage(t):
+    def rage(t):
         j = math.sin(math.tau * 10 * t); b = sn(2 * t)
         return merge(nof, tail(t, 1.8), spin(80 * t), fingers(lambda k: -10 + 16 * sn(2 * t, 0.1 * k)),
                      {'body': P(loc=(0.015 * j, 0, 0.12 + 0.06 * b), rot=(5 + 3 * b, 0, 0)), 'chest': P(rot=(4 + 3 * b, 0.6 * j, 7 * sn(t))), 'head': P(rot=(-4 + 5 * b, 2 * j, 8 * sn(t, 0.1))), 'jaw': P(loc=(0, 0, -0.05), rot=(34 + 8 * b, 0, 0)), 'maw': P(s=(1.1, 1.05, 1.7 + 0.15 * j)), 'eyes': P(s=1.12 + 0.04 * j),
                       'rod0': P(rot=(14 * sn(2 * t, 0.2), 10 * sn(t), 22 * sn(t, 0.1))), 'halo': P(rot=(0, 6 * b, 0), s=1.08 + 0.04 * b), 'armR': P(rot=(-16 + 6 * b, 20, -8 + 8 * b)), 'foreR': P(rot=(-24 + 8 * b, 0, 0)), 'armL': P(rot=(-16 - 6 * b, -20, 8 + 8 * b)), 'foreL': P(rot=(-20 - 8 * b, 0, 0)),
                       'orb0': P(loc=(0, 0, 0.25), rot=(0, 0, 144 * t)), 'orb1': P(loc=(0, 0, 0.3), rot=(0, 0, -144 * t))})
-    m.clip('enrage', 1.6, enrage, True)
+    m.clip('rage', 1.2, rage, True)
+
+    def cast(t):
+        """Look at the offer: the lure swings like a hypnotist's watch, the loose tags rise."""
+        b = sn(2 * t)
+        return merge(nof, tail(t, 1.2), spin(60 * t), fingers(lambda k: -18 + 14 * sn(2 * t, 0.12 * k)),
+                     {'body': P(loc=(0, 0.1, 0.16 + 0.05 * b), rot=(-4, 0, 0)), 'chest': P(rot=(-6 + 2 * b, 0, 0)), 'head': P(rot=(-3 + 2 * b, 6 * sn(t, 0.25), -5 * sn(t))), 'jaw': P(rot=(20 + 7 * b, 0, 0)), 'maw': P(s=(1.05, 1, 1.3 + 0.2 * b)), 'eyes': P(s=1.1 + 0.1 * b),
+                      'rod0': P(rot=(4, 24 * sn(t), 12 + 22 * sn(t))), 'halo': P(rot=(0, 4 * sn(t), 0), s=1.05 + 0.04 * b), 'armR': P(rot=(-34 + 6 * b, 34, -12)), 'foreR': P(rot=(-34 - 6 * b, 0, 0)), 'armL': P(rot=(-34 - 6 * b, -34, 12)), 'foreL': P(rot=(-34 + 6 * b, 0, 0)),
+                      'orb0': P(loc=(0, 0, 0.55 + 0.1 * b), rot=(0, 0, 144 * t)), 'orb1': P(loc=(0, 0, 0.7 - 0.1 * b), rot=(0, 0, -144 * t))})
+    m.clip('cast', 1.6, cast, True)
 
     # death: it cannot resist its own offer, bites the lure, and there is nothing under the cape
     tg = {'chest': ((0, 0.15, 0.62), (10, 0, 6), 0.42, 0.66, dict(hop=0.0)), 'halo': ((0.55, 1.1, 0.42), (-52, 0, 14), 0.44, 0.72, dict(arc=0.35, spin=(0, 0, 0), hop=0.12)),

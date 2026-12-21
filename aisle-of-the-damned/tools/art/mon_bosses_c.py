@@ -327,13 +327,20 @@ def boss_forklift_wyrm(m):
                      neck(-6 + 2 * sn(2 * t, 0.3), 6, 5 * sn(t)), tail(0, -1, t, 11), wings(-6 + 5 * sn(2 * t), -10, 16, 5 * sn(2 * t, 0.8)), gauge(lambda i: 0.5 + 0.7 * sn(2 * t, -0.2 * i)))
     m.clip('move', 0.9, move, True)
 
-    def enrage(t):
+    def rage(t):
         """Standing still once the fight is lost to it: furnace full, breath leaking, wings up."""
         j = math.sin(math.tau * 9 * t); f = 0.5 + 0.1 * math.sin(math.tau * 5 * t) + 0.05 * j
         return merge({'fire': P(s=(f * 1.2, f, f * 1.2)), 'eyes': P(s=1.3 + 0.08 * j), 'body': P(loc=(0, 0, 0.012 * j), rot=(-2 + 1.5 * sn(t), 0.5 * j, 0)), 'head': P(rot=(-6 + 7 * sn(t, 0.55), 2 * j, 14 * sn(t, 0.2))), 'jaw': P(rot=(26 + 7 * sn(2 * t), 0, 0)),
                       'hat': P(loc=(0, 0, 0.015 + 0.015 * j), rot=(0, 5 * j, 0))},
                      neck(8 + 3 * sn(t, 0.05), 4 * sn(t, 0.2), 9 * sn(t)), tail(0, 3 + 2 * sn(t, 0.4), t, 12), wings(20 + 7 * sn(2 * t, 0.85), -6, -4, 14 + 8 * sn(2 * t, 0.72)), gauge(lambda i: 0.95 + 0.1 * j))
-    m.clip('enrage', 1.6, enrage, True)
+    m.clip('rage', 1.2, rage, True)
+
+    def cast(t):
+        """Drawing breath: reared up, needles climbing, the furnace showing in its throat."""
+        b = sn(2 * t); j = math.sin(math.tau * 8 * t); f = 0.3 + 0.08 * b + 0.03 * j
+        return merge({'fire': P(s=(f * 1.2, f, f * 1.2)), 'eyes': P(s=1.2 + 0.1 * b), 'body': P(loc=(0, 0, 0.02 + 0.015 * b), rot=(-5 + 1.2 * b, 0, 0)), 'head': P(rot=(-12 + 4 * b, 1.2 * j, 4 * sn(t))), 'jaw': P(rot=(30 + 6 * b, 0, 0))},
+                     neck(13 + 2 * sn(2 * t, 0.1), 0, 3 * sn(t)), tail(0, 5 + 2 * b, t, 6), wings(32 + 6 * sn(2 * t, 0.9), -10, -8, 18 + 5 * sn(2 * t, 0.8)), gauge(lambda i: 0.8 + 0.25 * sn(2 * t, -0.15 * i)))
+    m.clip('cast', 1.6, cast, True)
 
     def attack(t):
         w = seg(t, 0.0, 0.26) * (1 - seg(t, 0.28, 0.40)); k = seg(t, 0.28, 0.40) * (1 - seg(t, 0.52, 0.98)); snap = bump(t, 0.40, 0.45, 0.62)
@@ -626,11 +633,18 @@ def boss_doorbuster(m):
                                                                     'armR': P(rot=(8 * k, 0, 0)), 'armL': P(rot=(-6 * k, -6 * k, 0)), 'eyes': P(s=1 - 0.6 * k)})
     m.clip('hit', 0.36, hit, False)
 
-    def enrage(t):
+    def rage(t):
         j = math.sin(math.tau * 11 * t); b = sn(3 * t)
         return merge(nofx, doors(0.85 + 0.15 * b, 0.015 * j), jost(1.0 * b), {'body': P(loc=(0.012 * j, 0, -0.08 + 0.05 * b), rot=(8 + 3 * b, 0, 5 * sn(t))), 'chest': P(rot=(7 + 3 * b, 0, -8 * sn(t))), 'head': P(rot=(-16 + 5 * b, 1.5 * j, 5 * sn(t))),
                                                                        'jaw': P(rot=(20 + 6 * j, 0, 0)), 'eyes': P(s=1.12 + 0.05 * j), 'armR': P(rot=(8 + 9 * b, 0, 0)), 'handR': P(rot=(-6 - 6 * b, 0, 0)), 'armL': P(rot=(4 * b, -5, 0))})
-    m.clip('enrage', 1.5, enrage, True)
+    m.clip('rage', 1.2, rage, True)
+
+    def cast(t):
+        """Doors wide, head back, the television held up for all to see: he is calling the others."""
+        b = sn(2 * t); j = math.sin(math.tau * 8 * t)
+        return merge(nofx, doors(0.95 + 0.05 * b, 0.01 * j), jost(0.8 * b), {'body': P(loc=(0, 0.05, 0.03 * b - 0.03), rot=(-6 + 2 * b, 0, 0)), 'chest': P(rot=(-9 + 2 * b, 0, 4 * sn(t))), 'head': P(rot=(-14 + 4 * b, 2 * j, 7 * sn(t, 0.1))), 'jaw': P(rot=(28 + 7 * j, 0, 0)), 'eyes': P(s=1.1 + 0.05 * b),
+                                                                       'armL': P(rot=(-74 + 7 * b, -20, 0)), 'foreL': P(rot=(-22, 0, 0)), 'armR': P(rot=(12 + 5 * b, 10, 0)), 'handR': P(rot=(-10 - 4 * b, 0, 0))})
+    m.clip('cast', 1.6, cast, True)
 
     # death: legs go, the loot leaves without him, and he hits the floor still holding the TV
     tg = {'body': ((0.0, 0.35, 0.82), (76, 0, 5), 0.4, 0.62, dict(hop=0.07)), 'ram': ((-1.75, -0.7, 0.24), (4, 0, -28), 0.24, 0.5, dict(hop=0.05)),
@@ -912,12 +926,20 @@ def boss_liquidator(m):
                                                                                     'armR': P(rot=(10 * k, 0, 0)), 'armL': P(rot=(-14 * k, -8 * k, 0)), 'eyes': P(s=(1, 1, 1 - 0.65 * k))})
     m.clip('hit', 0.36, hit, False)
 
-    def enrage(t):
+    def rage(t):
         j = math.sin(math.tau * 10 * t); b = sn(2 * t)
         return merge({'hitfx': P(s=0.02), 'coins': P(loc=(0, 0, 0.1 * b), s=0.5 + 0.12 * j, rot=(0, 0, 360 * t))}, draw(0.72 + 0.1 * j), flags(lambda i: 0.9 + 0.25 * math.sin(math.tau * (3 * t + 0.25 * i))),
                      {'body': P(loc=(0.04 * sn(t), 0, 0.025 * b), rot=(3, 3 * sn(t) + 0.5 * j, 0)), 'till': P(rot=(4 + 2 * b, 0.6 * j, 8 * sn(t))), 'head': P(rot=(3 * b, 1.5 * j, 6 * sn(t, 0.1))), 'hat': P(loc=(0, 0, 0.08 + 0.05 * b), rot=(0, 5 * j, 0)), 'crank': P(rot=(-1080 * t, 0, 0)),
                       'eyes': P(s=(1, 1, 1.12)), 'armR': P(rot=(-58 + 10 * b, 0, 0)), 'foreR': P(rot=(-10, 0, 0)), 'handR': P(rot=(44 - 18 * b, 0, 0)), 'armL': P(rot=(-34 - 12 * sn(2 * t, 0.2), -10, 0)), 'foreL': P(rot=(-22, 0, 14 * b)), 'spool': P(rot=(720 * t, 0, 0))})
-    m.clip('enrage', 1.6, enrage, True)
+    m.clip('rage', 1.2, rage, True)
+
+    def cast(t):
+        """Going once, going twice: gavel up, crank turning, the takings circling over the open drawer."""
+        b = sn(2 * t); j = math.sin(math.tau * 8 * t)
+        return merge({'hitfx': P(s=0.02), 'coins': P(loc=(0, -0.1, 0.12 + 0.1 * b), s=0.75 + 0.08 * b, rot=(0, 0, 360 * t))}, draw(0.55 + 0.12 * b), flags(lambda i: 0.45 + 0.65 * max(0, math.sin(math.tau * (t - 0.12 * i)))),
+                     {'body': P(loc=(0, 0.05, 0.02 * b), rot=(-4 + b, 0, 0)), 'till': P(rot=(-5 + 1.5 * b, 0.5 * j, -4 + 3 * sn(t))), 'head': P(rot=(-2 + 2 * b, j, 4 * sn(t, 0.1))), 'hat': P(loc=(0, 0, 0.05 + 0.04 * b), rot=(0, 3 * j, 0)), 'crank': P(rot=(-720 * t, 0, 0)), 'eyes': P(s=(1, 1, 1.05 + 0.06 * b)),
+                      'armR': P(rot=(-92 + 5 * b, 12, 0)), 'foreR': P(rot=(-20, 0, 0)), 'handR': P(rot=(24 + 9 * b, 0, 0)), 'armL': P(rot=(-30 + 8 * b, -24, 0)), 'foreL': P(rot=(-18, 0, 10 * sn(t))), 'spool': P(rot=(360 * t, 0, 0))})
+    m.clip('cast', 1.6, cast, True)
 
     # death: one last lot. The flags run up S, O, L, D; the crate leg gives; the till goes over and pays out
     tg = {'body': ((0.35, 0.25, 0.42), (-4, 24, 8), 0.44, 0.64, dict(hop=0.05)), 'hat': ((-1.35, -1.7, 0.02), (0, 0, 30), 0.55, 0.88, dict(arc=0.9, spin=(360, 0, 0), hop=0.1)),

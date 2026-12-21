@@ -376,7 +376,7 @@ def dangle(m, bones, end, freq=1.4, damp=0.22, hang=1.0, floor=None, drive=None,
         m.d['dangles'].append(dict(b=b, d0=pts[i + 1] - pts[i], f=freq * (1 + 0.12 * i), z=damp, hang=hang, floor=floor, drive=drive, lim=lim, hinge=V(hinge).normalized() if hinge else None))
 
 
-def plant_ik(m, thigh, shin, foot, bend=(0, -1, 0), clips=('idle', 'attack', 'hit'), move=None):
+def plant_ik(m, thigh, shin, foot, bend=(0, -1, 0), clips=('idle', 'attack', 'hit', 'cast', 'rage'), move=None):
     """Two-bone leg: in `clips` the foot bone stays exactly where it rests, whatever the body does. bend is the way the
     knee points. move(clip, t) -> (offset Vector, (rx, ry, rz)) or None gives a foot its own path in any clip."""
     m.d['post'].append(('ik', dict(a=thigh, b=shin, c=foot, bend=V(bend), clips=set(clips), move=move)))
