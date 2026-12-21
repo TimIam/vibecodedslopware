@@ -12,6 +12,7 @@ import { CLASSES, CC_RULES, ARMOR, MAX_LEVEL } from './classes.js';
 import { ABILITIES as MON_ABILITIES, CC_RESIST_MULT } from './world.js';
 import { CONSUMABLES, consumableUse } from './items.js';
 import { wearFactor } from './economy.js';
+import { steer, sees, navReset, STUCK_EVADE, STUCK_HOME } from './steer.js';
 
 export { C };
 export const CC_PVE_MULT = CC_RULES.pveMultiplier;
@@ -341,7 +342,9 @@ export function stepMonster(w, m, dt, move, hooks = {}) {
   if (m.evading) {
     const [hx, hz] = m.home, d = Math.hypot(hx - m.x, hz - m.z);
     if (d < 0.5) { m.evading = false; m.hp = m.maxHp; m.auras = m.auras.filter(a => a.key !== 'evade'); m.cdx = {}; m.fled = m.enraged = m.summoned = false; return; }
-    const s = Math.min(d, (m.speed || 4) * 2 * dt); move(m, (hx - m.x) / d * s, (hz - m.z) / d * s); m.face = Math.atan2(hx - m.x, hz - m.z);
+    // round whatever is in the way (js/steer.js); wedged for good: home anyway, the way a WoW evade warps
+    m.face = Math.atan2(hx - m.x, hz - m.z);
+    if (steer(w, m, hx, hz, Math.min(d, (m.speed || 4) * 2 * dt), move) > STUCK_HOME) { m.x = hx; m.z = hz; navReset(m); }
     return;
   }
   if (fleeStep(w, m, dt, move)) return;
@@ -367,17 +370,12 @@ export function stepMonster(w, m, dt, move, hooks = {}) {
   m.autoTarget = tgt ? tgt.id : null;
   if (!tgt) {
     const [hx, hz] = m.home, d = Math.hypot(hx - m.x, hz - m.z);
-    if (d > 1.5 && !m.dungeonBoss) { const s = Math.min(d, (m.speed || 4) * 0.6 * dt); move(m, (hx - m.x) / d * s, (hz - m.z) / d * s); }
+    if (d > 1.5 && !m.dungeonBoss && steer(w, m, hx, hz, Math.min(d, (m.speed || 4) * 0.6 * dt), move) > STUCK_HOME) { m.x = hx; m.z = hz; navReset(m); }
     if (w.t - m.lastCombatAt > 6) m.hp = Math.min(m.maxHp, m.hp + m.maxHp * 0.1 * dt);
     return;
   }
   // leash: too far from home and out of the fight for a while -> evade back at full health
-  if (!m.dungeon && Math.hypot(m.x - m.home[0], m.z - m.home[1]) > 38) {
-    m.evading = true; m.autoTarget = null; m.cc = {};
-    m.auras.push({ key: 'evade', src: m.id, until: Infinity, mods: { ccImmune: true, damageTaken: 0 }, group: null, radius: 0 });
-    w.fx.push({ type: 'text', id: m.id, text: 'EVADE', x: m.x, z: m.z });
-    return;
-  }
+  if (!m.dungeon && Math.hypot(m.x - m.home[0], m.z - m.home[1]) > 38) { evade(w, m); return; }
   const d = dist(tgt, m);
   if (C.isHardCC(w, m) || m.casting) return;
   m.face = Math.atan2(tgt.x - m.x, tgt.z - m.z);
@@ -410,7 +408,17 @@ export function stepMonster(w, m, dt, move, hooks = {}) {
     }
   }
   const want = m.ranged ? 12 : Math.max(1.2, m.basic.range - 0.4);
-  if (d > want) { const s = C.moveSpeed(w, m) * dt; move(m, (tgt.x - m.x) / d * s, (tgt.z - m.z) / d * s); }
+  // chase round what is in the way (js/steer.js); a ranged one in range closes in until it can see its target.
+  // No way through for STUCK_EVADE seconds: it gives up and goes home (an evade, as on a leash).
+  const blind = m.ranged && d <= want && !sees(w, m, tgt);
+  if ((d > want || blind) && steer(w, m, tgt.x, tgt.z, C.moveSpeed(w, m) * dt, move, blind ? 1 : want) > STUCK_EVADE && !m.dungeonBoss && !m.boss) evade(w, m);
+}
+// Drop the fight and walk home at full health, untouchable (the leash, and a chase that cannot get through).
+function evade(w, m) {
+  m.evading = true; m.autoTarget = null; m.cc = {};
+  m.auras.push({ key: 'evade', src: m.id, until: Infinity, mods: { ccImmune: true, damageTaken: 0 }, group: null, radius: 0 });
+  w.fx.push({ type: 'text', id: m.id, text: 'EVADE', x: m.x, z: m.z });
+  navReset(m);
 }
 
 // Monsters in a fight used to end up inside each other, all on the one spot nearest their target. This is a soft
@@ -523,7 +531,7 @@ export function stepCompanion(w, a, dt, move, { leader, target, follow = 3 } = {
   const d = dist(goal, a);
   const want = tgt ? Math.max(1.4, Math.min(a.basic?.range || 2.8, 14) - 0.5) : follow;
   if (tgt) a.face = Math.atan2(tgt.x - a.x, tgt.z - a.z);
-  if (d > want) { const s = Math.min(d - want, C.moveSpeed(w, a) * dt); move(a, (goal.x - a.x) / d * s, (goal.z - a.z) / d * s); a.face = Math.atan2(goal.x - a.x, goal.z - a.z); }
+  if (d > want) { a.face = Math.atan2(goal.x - a.x, goal.z - a.z); steer(w, a, goal.x, goal.z, Math.min(d - want, C.moveSpeed(w, a) * dt), move, want); }   // round obstacles (js/steer.js)
 }
 
 const PROC_TEXT = { markdown: 'MARKDOWN', welcome_back: 'WELCOME BACK', expired: 'EXPIRED', lift: 'LIFTED', override: 'OVERRIDE', guest_list: 'NOT ON THE LIST', pet_return: 'ROUND UP', returns: 'RETURNS', tagged_twice: 'PRICE CHECK' };

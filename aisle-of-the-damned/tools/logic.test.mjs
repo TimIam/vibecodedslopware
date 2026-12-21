@@ -807,6 +807,133 @@ test('fight: monsters on one target spread out instead of stacking, and every on
   assert.ok(on.stillMezzed && on.heldMoved === 0, 'a mezzed monster is never pushed (nor a stunned or rooted one): ' + on.heldMoved);
 });
 
+// ------------------------------------------------------------------ monsters path round obstacles (js/steer.js)
+// game.js's own movers: the field and the town slide on point tests; dungeons slide on the tile floor.
+const fieldMover = free => (e, dx, dz) => { if (free(e.x + dx, e.z + dz)) { e.x += dx; e.z += dz; } else if (free(e.x + dx, e.z)) e.x += dx; else if (free(e.x, e.z + dz)) e.z += dz; };
+// A monster at home, a hero it is after on the far side of something. Run until it is in reach, then the hero
+// drops (dead), and run until it is home again. Returns the seconds each took (Infinity: never).
+async function chaseAndHome({ free, move, home, at, def = W.MONSTER.weevil_rat, dungeon = false, limit = 20, kill = true }) {
+  const w = F.newWorld(3);
+  w.canStand = free;
+  const p = F.makeHero(w, 'bouncer', { x: at[0], z: at[1], level: 30 }); p.maxHp = p.hp = 1e9;
+  const m = F.makeMonster(w, def, { x: home[0], z: home[1], level: 3, dungeon });
+  m.autoTarget = p.id;
+  const dt = 1 / 60, want = m.ranged ? 12 : Math.max(1.2, m.basic.range - 0.4);
+  let reach = Infinity, back = Infinity, evaded = false, minD = 1e9;
+  for (let k = 0; k < limit * 60; k++) {
+    w.fx.length = 0;
+    F.stepMonster(w, m, dt, move);
+    F.stepWorld(w, dt);
+    if (m.evading) evaded = true;
+    const d = Math.hypot(m.x - p.x, m.z - p.z); minD = Math.min(minD, d);
+    assert.ok(free(m.x, m.z) || k < 2, `the monster never stands inside a wall (${m.x.toFixed(2)}, ${m.z.toFixed(2)})`);
+    if (reach === Infinity && d <= want + 0.3 && (!m.ranged || F.C && (w.canStand.clearLine ? w.canStand.clearLine(m.x, m.z, p.x, p.z) : true))) {
+      reach = w.t;
+      if (kill) { p.alive = false; p.hp = 0; }
+    }
+    if (reach !== Infinity && Math.hypot(m.x - m.home[0], m.z - m.home[1]) <= 1.6 && !m.evading) { back = w.t - reach; break; }
+  }
+  return { reach, back, evaded, minD, m, w };
+}
+
+test('steer: a monster goes round a pillar dead ahead to its target and comes back home', async () => {
+  const { outdoorSurface } = await import('../js/nav.js');
+  const free = outdoorSurface([{ x: 0, z: 0, r: 1.5 }], 60, 60, 0.4);
+  const r = await chaseAndHome({ free, move: fieldMover(free), home: [0, -6], at: [0, 6] });
+  assert.ok(r.reach < 5, `it reaches the hero behind the pillar (${r.reach.toFixed(2)} s; min distance ${r.minD.toFixed(2)})`);
+  assert.ok(r.back < 8, `and walks home round it again (${r.back.toFixed(2)} s)`);
+  assert.ok(!r.evaded, 'no evade was needed');
+});
+
+test('steer: out of a concave L of building boxes (one turned) and round the corner', async () => {
+  const { outdoorSurface } = await import('../js/nav.js');
+  // a long wall with a short one at its left end: the monster stands in the inside corner, the hero behind the long wall
+  const boxes = [{ x: 0, z: 0, hw: 6, hd: 0.5 }, { x: -5.5, z: -3.5, hw: 0.5, hd: 3.5 }, { x: 14, z: 3, hw: 2, hd: 2, rot: 0.6 }];
+  const free = outdoorSurface([], 60, 60, { radius: 0.4, boxes });
+  const r = await chaseAndHome({ free, move: fieldMover(free), home: [-3.5, -2], at: [-3.5, 4] });
+  assert.ok(r.reach < 8, `it gets out of the notch and round the end of the wall (${r.reach.toFixed(2)} s; min distance ${r.minD.toFixed(2)})`);
+  assert.ok(r.back < 12, `and back into its corner (${r.back.toFixed(2)} s)`);
+});
+
+test('steer: round both bends of a U of dungeon corridor (two L corners) and back', async () => {
+  const { canStand, slide, TILE } = await import('../js/dungeon.js');
+  // tiles (0,0) (1,0), up (1,1) (1,2), back (0,2): one tile (4 m) wide. The hero is straight ahead of the monster
+  // through solid rock, so sliding along the wall gets nowhere (the old straight-at-it chase stood there for good).
+  const floor = { tiles: new Set(['0,0', '1,0', '1,1', '1,2', '0,2']), solids: [{ x: 6, z: 6, r: 0.5 }] };
+  const free = (x, z) => canStand(floor, x, z);
+  const move = (e, dx, dz) => { const [x, z] = slide(floor, e.x, e.z, dx, dz, 0.4); e.x = x; e.z = z; };
+  const r = await chaseAndHome({ free, move, home: [TILE / 2, TILE / 2], at: [TILE / 2, 2.5 * TILE], dungeon: true });
+  assert.ok(r.reach < 8, `it comes round the bend (${r.reach.toFixed(2)} s; min distance ${r.minD.toFixed(2)})`);
+  assert.ok(r.back < 14, `and goes back to its room (${r.back.toFixed(2)} s)`);
+});
+
+test('steer: a ranged monster moves to see past a pillar instead of shooting into it', async () => {
+  const { outdoorSurface } = await import('../js/nav.js');
+  const free = outdoorSurface([{ x: 0, z: 0, r: 2 }], 60, 60, 0.4);
+  const def = W.MONSTERS.find(d => F.makeMonster(F.newWorld(1), d, { level: 5 }).ranged);
+  // 8 m apart, well in range (12), the pillar between
+  const r = await chaseAndHome({ free, move: fieldMover(free), home: [0, -4], at: [0, 4], def, kill: false, limit: 6 });
+  assert.ok(r.reach < 4, `it steps out to a clear line (${r.reach.toFixed(2)} s)`);
+  assert.ok(free.clearLine(r.m.x, r.m.z, 0, 4), 'and now sees the hero');
+});
+
+test('steer: a monster that cannot get through gives up (evades) and goes home instead of grinding on a wall', async () => {
+  const { outdoorSurface } = await import('../js/nav.js');
+  // a closed pen round the monster: nothing reaches the hero outside it
+  const boxes = [{ x: 0, z: 4, hw: 4.5, hd: 0.5 }, { x: 0, z: -4, hw: 4.5, hd: 0.5 }, { x: 4, z: 0, hw: 0.5, hd: 4.5 }, { x: -4, z: 0, hw: 0.5, hd: 4.5 }];
+  const free = outdoorSurface([], 60, 60, { radius: 0.4, boxes });
+  const w = F.newWorld(4); w.canStand = free;
+  const p = F.makeHero(w, 'bouncer', { x: 9, z: 0, level: 30 }); p.maxHp = p.hp = 1e9;
+  const m = F.makeMonster(w, W.MONSTER.weevil_rat, { x: -1.5, z: 1, level: 3 });
+  m.autoTarget = p.id;
+  const move = fieldMover(free);
+  let evadedAt = null;
+  for (let k = 0; k < 60 * 12; k++) {
+    w.fx.length = 0; F.stepMonster(w, m, 1 / 60, move); F.stepWorld(w, 1 / 60);
+    if (m.evading && evadedAt == null) evadedAt = w.t;
+    if (evadedAt != null && !m.evading) break;
+  }
+  assert.ok(evadedAt != null && evadedAt < 7, `it evades within a few seconds (${evadedAt})`);
+  assert.ok(!m.evading && m.autoTarget == null && m.hp === m.maxHp, 'and is home, reset');
+  assert.ok(Math.hypot(m.x + 1.5, m.z - 1) < 0.6, 'on its spot');
+});
+
+test('steer: a wedged walk home warps home (WoW evade), and a monster pushed into a rock walks out of it', async () => {
+  const { outdoorSurface } = await import('../js/nav.js');
+  const free = outdoorSurface([{ x: 0, z: 0, r: 1.5 }], 60, 60, 0.4);
+  const w = F.newWorld(5); w.canStand = free;
+  const m = F.makeMonster(w, W.MONSTER.weevil_rat, { x: 10, z: 0, level: 3 });
+  // a mover that refuses everything: the walk home can never make progress
+  m.x = 0; m.z = -5; m.evading = true;
+  for (let k = 0; k < 60 * 6 && m.evading; k++) { F.stepMonster(w, m, 1 / 60, () => {}); w.t += 1 / 60; }
+  assert.ok(!m.evading && Math.hypot(m.x - 10, m.z) < 0.5, `home after the stuck limit (${m.x.toFixed(1)}, ${m.z.toFixed(1)})`);
+  // inside the rock: it gets out
+  m.x = 0.6; m.z = 0.3; m.home = [0, -8];
+  for (let k = 0; k < 60 * 2; k++) { F.stepMonster(w, m, 1 / 60, fieldMover(free)); w.t += 1 / 60; }
+  assert.ok(free(m.x, m.z), 'out of the rock');
+});
+
+test('steer: the A* ration holds when a whole crowd is pulled round one building at once', async () => {
+  const { outdoorSurface } = await import('../js/nav.js');
+  const S = await import('../js/steer.js');
+  const free = outdoorSurface([], 80, 80, { radius: 0.4, boxes: [{ x: 0, z: 0, hw: 6, hd: 2 }] });
+  const w = F.newWorld(6); w.canStand = free;
+  const p = F.makeHero(w, 'bouncer', { x: 0, z: 8, level: 30 }); p.maxHp = p.hp = 1e9;
+  const ms = Array.from({ length: 40 }, (_, i) => { const m = F.makeMonster(w, W.MONSTER.weevil_rat, { x: -5 + (i % 10), z: -4 - Math.floor(i / 10), level: 3 }); m.autoTarget = p.id; return m; });
+  const move = fieldMover(free);
+  let worst = 0;
+  for (let k = 0; k < 60 * 10; k++) {
+    w.fx.length = 0;
+    for (const m of ms) F.stepMonster(w, m, 1 / 60, move);
+    F.separateMonsters(w, 1 / 60, move);
+    F.stepWorld(w, 1 / 60);
+    worst = Math.max(worst, w._navN || 0);
+  }
+  assert.ok(worst <= S.PLAN_PER_TICK, `never more than ${S.PLAN_PER_TICK} searches in a tick (${worst})`);
+  const near = ms.filter(m => Math.hypot(m.x - p.x, m.z - p.z) < 4).length;
+  assert.ok(near >= 36, `the crowd gets round to the hero (${near} of 40 within 4 m)`);
+});
+
 test('nav: click-to-move goes round a concave corner in a field (js/nav.js)', async () => {
   const { pathTo, clearLine } = await import('../js/nav.js');
   const Z = await import('../js/zone.js');

@@ -41,6 +41,8 @@
 // Near (under COARSE_MIN): A* on a 1 m grid, at most MAX_NODES cells, leaning hard on the heuristic.
 // Far: A* on a 4 m grid first (every edge checked with clearLine, so each leg is walkable), string-pulled; the
 // 1 m search takes over for the last stretch when the hero gets close. A 1 km click finds its way in a few ms.
+// maxNodes: the 1 m search's cell budget (default MAX_NODES; the coarse one gets twice that). Monsters pass a small
+// one (js/steer.js): a chase that needs more is not worth the frame.
 // cache: navCache() (below), or a Map, kept for as long as canStand answers the same (game.js keeps one per world);
 // leave it out where the floor changes (a shop's shelves). Keys work to +-1,000 km.
 //
@@ -231,7 +233,7 @@ function heap() {
   };
 }
 
-export function pathTo(canStand, x0, z0, x1, z1, range = 0.15, cache = null) {
+export function pathTo(canStand, x0, z0, x1, z1, range = 0.15, cache = null, maxNodes = MAX_NODES) {
   const d = Math.hypot(x1 - x0, z1 - z0);
   if (d <= range) return null;
   // straight there, as far as we mean to go (range short of the spot: a monster's reach, a door's step)
@@ -239,13 +241,13 @@ export function pathTo(canStand, x0, z0, x1, z1, range = 0.15, cache = null) {
   if (clearLine(canStand, x0, z0, x0 + (x1 - x0) * k, z0 + (z1 - z0) * k)) return null;
   const memo = cache || new Map();
   if (d > COARSE_MIN) {
-    const far = coarsePath(canStand, x0, z0, x1, z1, memo);
+    const far = coarsePath(canStand, x0, z0, x1, z1, memo, maxNodes * 2);
     if (far) return far;
   }
-  return finePath(canStand, x0, z0, x1, z1, memo);
+  return finePath(canStand, x0, z0, x1, z1, memo, maxNodes);
 }
 
-function finePath(canStand, x0, z0, x1, z1, memo) {
+function finePath(canStand, x0, z0, x1, z1, memo, maxNodes = MAX_NODES) {
   // cells are asked about on a half-cell lattice: whole cells, and the middle of a diagonal step
   const at = (hx, hz) => { const kk = key(hx, hz); let v = memo.get(kk); if (v === undefined) { v = !!canStand(hx * CELL / 2, hz * CELL / 2); memo.set(kk, v); } return v; };
   const free = (ix, iz) => at(ix * 2, iz * 2);
@@ -268,7 +270,7 @@ function finePath(canStand, x0, z0, x1, z1, memo) {
   const open = heap();
   open.push([h(sx, sz), sx, sz]);
   let found = false, n = 0;
-  while (open.length && n++ < MAX_NODES) {
+  while (open.length && n++ < maxNodes) {
     const [, ix, iz] = open.pop();
     if (ix === gx && iz === gz) { found = true; break; }
     const gc = g.get(key(ix, iz));
@@ -299,7 +301,7 @@ function finePath(canStand, x0, z0, x1, z1, memo) {
 // The far search: 4 m cells, an edge only where clearLine says the walk between the two cell centres is clear.
 // The start and the goal join the grid through the free cells they can see (within COARSE_REACH cells).
 // null: no coarse route (a gap narrower than the coarse grid, a hero in a notch): the caller falls back to 1 m.
-function coarsePath(canStand, x0, z0, x1, z1, memo) {
+function coarsePath(canStand, x0, z0, x1, z1, memo, maxNodes = COARSE_NODES) {
   const C = COARSE;
   const free = (ix, iz) => { const kk = coarseKey(ix, iz); let v = memo.get(kk); if (v === undefined) { v = !!canStand(ix * C, iz * C); memo.set(kk, v); } return v; };
   const near = (x, z, test) => {
@@ -324,7 +326,7 @@ function coarsePath(canStand, x0, z0, x1, z1, memo) {
   const open = heap();
   for (const [ix, iz, dd] of starts) { const kk = key(ix, iz); if (dd < (g.get(kk) ?? 1e9)) { g.set(kk, dd); prev.set(kk, null); open.push([dd + h(ix, iz), ix, iz]); } }
   let end = null, n = 0;
-  while (open.length && n++ < COARSE_NODES) {
+  while (open.length && n++ < maxNodes) {
     const [f, ix, iz] = open.pop();
     const kc = key(ix, iz), gc = g.get(kc);
     if (f - h(ix, iz) > gc + 1e-9) continue;     // a stale entry
