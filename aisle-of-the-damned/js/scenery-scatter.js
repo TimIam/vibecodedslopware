@@ -141,6 +141,29 @@ function useMaterial(mat, prop) {
   if (/^srfw?_/.test(name)) return surfaceMat(name, sway);
   return surfaceMat(name, sway === 'tree' ? sway : '');
 }
+// A prop's painted parts as one geometry with a group and a material each: the renderer walks and culls every object in
+// the scene twice a frame, and a wood is hundreds of chunks. Glows stay on their own (they take no instance colour).
+function joined(list) {
+  const solid = list.filter(p => !p.glow); if (solid.length < 2) return list;
+  const nv = solid.reduce((a, p) => a + p.geometry.attributes.position.count, 0), at = { position: 3, normal: 3, color: 3, uv: 2 }, g = new THREE.BufferGeometry(), idx = [];
+  for (const [k, size] of Object.entries(at)) {
+    const a = new Float32Array(nv * size).fill(k === 'color' ? 1 : 0); let o = 0;
+    for (const { geometry: { attributes } } of solid) {
+      const b = attributes[k], n = attributes.position.count;
+      if (b) for (let i = 0; i < n; i++) { a[(o + i) * size] = b.getX(i); a[(o + i) * size + 1] = b.getY(i); if (size > 2) a[(o + i) * size + 2] = b.getZ(i); }
+      o += n;
+    }
+    g.setAttribute(k, new THREE.BufferAttribute(a, size));
+  }
+  let base = 0;
+  solid.forEach(({ geometry: q }, m) => {
+    const n = q.attributes.position.count, start = idx.length;
+    if (q.index) for (let i = 0; i < q.index.count; i++) idx.push(q.index.getX(i) + base); else for (let i = 0; i < n; i++) idx.push(i + base);
+    g.addGroup(start, idx.length - start, m); base += n;
+  });
+  g.setIndex(idx); g.computeBoundingSphere();
+  return [{ geometry: g, material: solid.map(p => p.material), glow: false }, ...list.filter(p => p.glow)];
+}
 export function loadAtlas() {
   if (atlasP) return atlasP;
   const sheet = leafSheet(); for (const m of LEAFY) m.map = sheet;
@@ -153,7 +176,7 @@ export function loadAtlas() {
         if (!m.isMesh) return;
         for (const mat of Array.isArray(m.material) ? m.material : [m.material]) out.push({ geometry: m.geometry, material: useMaterial(mat, node.name), glow: !!mat.name?.startsWith('glow_') });
       });
-      parts.set(node.name, out);
+      parts.set(node.name, joined(out));
     }
     atlasDone = true;
     return parts;
@@ -168,7 +191,10 @@ const CHUNK = 44;
 const KNEE = { grass: [0.42, 0.46], grass_tall: [0.62, 0.55], wheat: [0.62, 0.58], fern: [0.5, 0.52], bush_dry: [0.62, 0.62], reeds: [1.1, 0.95], bush: [0.78, 0.8], bush_flower: [0.74, 0.8] };
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _e = new THREE.Euler(), _c = new THREE.Color();
 // A crown's shadow needs its cores (first in the index) and only some of its cards, which come in no order.
-const thin = (r, o, c, sc, g) => { g.setDrawRange(0, Math.floor(g.index.count / 3 * 0.35) * 3); }, whole = (r, o, c, sc, g) => { g.setDrawRange(0, Infinity); };
+const thin = (r, o, c, sc, g, dm, part) => {
+  if ((part ? o.material[part.materialIndex] : o.material) !== MATS.leaf) return;
+  const start = part ? part.start : 0, n = part ? part.count : g.index.count; g.setDrawRange(start, Math.floor(n / 3 * 0.35) * 3);
+}, whole = (r, o, c, sc, g) => { g.setDrawRange(0, Infinity); };
 // items: [{ x, y, z, rot, s, sy, color, tilt }]. Returns a Group (filled when the atlas has loaded).
 export function scatter(name, items, { cast = true, receive = true, chunk = CHUNK, geometry = null, material = null } = {}) {
   const group = new THREE.Group(); group.name = 'scatter:' + name;
@@ -195,8 +221,8 @@ export function scatter(name, items, { cast = true, receive = true, chunk = CHUN
       });
       im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
       im.castShadow = cast && !part.glow; im.receiveShadow = receive;
-      if (part.material === MATS.leaf) { im.customDepthMaterial = leafDepth; im.onBeforeShadow = thin; im.onAfterShadow = whole; }
-      im.computeBoundingSphere();
+      if ([].concat(part.material).includes(MATS.leaf)) { im.onBeforeShadow = thin; im.onAfterShadow = whole; if (part.material === MATS.leaf) im.customDepthMaterial = leafDepth; }
+      im.matrixAutoUpdate = false; im.computeBoundingSphere();         // it never moves
       group.add(im);
     }
   };
