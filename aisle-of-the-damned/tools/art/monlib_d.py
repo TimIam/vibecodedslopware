@@ -365,14 +365,15 @@ def _eul(R, near=None):
     return math.degrees(e.x), math.degrees(e.y), math.degrees(e.z)
 
 
-def dangle(m, bones, end, freq=1.4, damp=0.22, hang=1.0, floor=None, drive=None):
+def dangle(m, bones, end, freq=1.4, damp=0.22, hang=1.0, floor=None, drive=None, lim=None, hinge=None):
     """Hand a chain of bones (base first; end = rest position of the last one's tip) to the pendulum simulation.
     freq in Hz sets how stiffly it returns, damp 0..1, hang 1 = gravity decides where it rests, 0 = its parent does
     (a spring: an aerial, a tag on a wire). floor: tips never go under this height. drive(clip, t) -> Vector pushes it
-    (wind, a cough of the engine)."""
+    (wind, a cough of the engine). lim: most degrees a link may bend away from where its parent holds it. hinge: rest-space
+    axis of a rod it hangs from, so that it swings about that and never sideways."""
     pts = [m.bones[b][0] for b in bones] + [V(end)]
     for i, b in enumerate(bones):
-        m.d['dangles'].append(dict(b=b, d0=pts[i + 1] - pts[i], f=freq * (1 + 0.12 * i), z=damp, hang=hang, floor=floor, drive=drive))
+        m.d['dangles'].append(dict(b=b, d0=pts[i + 1] - pts[i], f=freq * (1 + 0.12 * i), z=damp, hang=hang, floor=floor, drive=drive, lim=lim, hinge=V(hinge).normalized() if hinge else None))
 
 
 def plant_ik(m, thigh, shin, foot, bend=(0, -1, 0), clips=('idle', 'attack', 'hit'), move=None):
@@ -478,6 +479,10 @@ def _bake_motion(m):
                                 s['v'] += acc * h
                                 x1 = s['x'] + s['v'] * h
                                 dd = (x1 - piv); dd = dd.normalized() * L if dd.length > 1e-6 else tgt
+                                if q['hinge']:
+                                    hx = Rp @ Rown @ q['hinge']; dd = dd - hx * (dd - d_spring).dot(hx); dd = dd.normalized() * L
+                                if q['lim'] and dd.angle(d_spring, 0.0) > rad(q['lim']):
+                                    dd = d_spring.normalized().slerp(dd.normalized(), rad(q['lim']) / dd.angle(d_spring)) * L
                                 x1 = piv + dd
                                 if q['floor'] is not None and x1.z < q['floor']:
                                     x1.z = q['floor']
@@ -759,6 +764,60 @@ def burst(m, f, r0, r1, n, col, bone, mat, th=0.03, jag=0.0, cx=None):
         a = math.pi * i / n; r = r1 * (1 + jag * math.sin(i * 7.3)) if i % 2 == 0 else r0
         pts.append((r * math.sin(a), r * math.cos(a)))
     return plate(m, f, pts, th, col, bone, min(0.012, th * 0.4), mat)
+
+
+def pinstripe(m, pts, radii, col, stripe, bones, k=9, sub=2, sq=1.0, x=(1, 0, 0), mat='srfw_cloth', thin=0.16, cap=True):
+    """Tailored tube through pts with thin stripes running along it (every k-th sector gets a narrow light strip).
+    sq squashes it front to back. bones: one name, or one per stretch, blended at the joints."""
+    p = Path_(pts, radii); n = 2 * k; vs, fs, fc, wl = [], [], [], []
+    N = (len(pts) - 1) * sub + 1; bl = bones if isinstance(bones, (list, tuple)) else [bones] * (len(pts) - 1)
+    ang = [math.tau * (i // 2 + (thin if i % 2 else 0.0)) / k for i in range(n)]
+    for i in range(N):
+        s = i / sub; o = p.pos(s); B = basis(p.tan(s), x); r = p.rad(s); j = min(len(bl) - 1, int(s)); u = s - j
+        w = {bl[j]: 1.0}
+        if u < 1e-6 and 0 < j and bl[j] != bl[j - 1]:
+            w = {bl[j]: 0.5, bl[j - 1]: 0.5}
+        for a in ang:
+            vs.append(o + B @ Vector((r * math.cos(a), r * sq * math.sin(a), 0))); wl.append(dict(w))
+    for i in range(N - 1):
+        for q in range(n):
+            q2 = (q + 1) % n; fs.append([i * n + q, i * n + q2, (i + 1) * n + q2, (i + 1) * n + q]); fc.append(stripe if q % 2 == 0 else None)
+    if cap:
+        fs.append(list(range(n))[::-1]); fs.append(list(range((N - 1) * n, N * n))); fc += [None, None]
+    return push(m, vs, fs, col, bl[0], mat, 80, None, fc, wl)
+
+
+class Path_:
+    """Catmull-Rom centreline with a radius (the curve m.tube sweeps)."""
+
+    def __init__(self, pts, radii):
+        self.p = [V(p).copy() for p in pts]; self.n = len(self.p); self.r = list(radii) if isinstance(radii, (list, tuple)) else [radii] * self.n
+
+    def _at(self, arr, s):
+        s = max(0.0, min(self.n - 1 - 1e-6, s)); i = int(s); t = s - i; g = lambda k: arr[max(0, min(self.n - 1, k))]
+        a, b, c, d = g(i - 1), g(i), g(i + 1), g(i + 2)
+        return 0.5 * ((2 * b) + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (-a + 3 * b - 3 * c + d) * t * t * t)
+
+    def pos(self, s):
+        return self._at(self.p, s)
+
+    def rad(self, s):
+        return max(0.01, self._at(self.r, s))
+
+    def tan(self, s):
+        return (self.pos(min(self.n - 1, s + 0.02)) - self.pos(max(0, s - 0.02))).normalized()
+
+
+def tag(m, name, parent, top, words, size=(0.34, 0.5), col=C('#f3ead2'), ink=C('#c42a20'), string=0.18, yaw=0, mat='srfw_paper', h=0.13, **k):
+    """A price tag on a string, on its own swinging bone. words: lines from the top."""
+    m.bone(name, top, parent); f = Fr(top, (0, 0, yaw)); w, L = size[0] / 2, size[1]; z = -string
+    m.cyl(f.o, f.p(0, 0, z - 0.03), 0.012, C('#3a2f28'), name, n=4, mat=mat)
+    plate(m, f, [(-w, z - L), (w, z - L), (w, z - w * 0.6), (w * 0.45, z), (-w * 0.45, z), (-w, z - w * 0.6)], 0.024, col, name, 0.008, mat=mat)
+    flat(m, f, [[(math.cos(a) * 0.035, z - 0.06 + math.sin(a) * 0.035) for a in [math.tau * i / 6 for i in range(6)]]], C('#3a2f28'), name, mat, 0.03)
+    n = len(words)
+    for i, s in enumerate(words):
+        txt(m, Fr(f.p(0, 0, z - w * 0.6 - (L - w * 0.6) * (i + 0.8) / n), f.R), s, h, ink, name, mat=mat, lift=0.03, w=size[0] * 0.8, th=h * 0.2)
+    dangle(m, [name], f.p(0, 0, z - L * 0.7), **{**dict(freq=1.3, damp=0.13, floor=0.05), **k})
 
 
 # ------------------------------------------------------------------ the build

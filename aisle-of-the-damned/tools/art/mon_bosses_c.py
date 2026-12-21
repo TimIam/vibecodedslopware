@@ -1,105 +1,20 @@
 """Machine bosses (see monsters.py): the Forklift Wyrm, the Doorbuster and the Liquidator.
 
-Built at real size (they are not scaled in game). Hard-surface parts are crisp bevelled boxes, the wyrm's
-neck, head and tail and the Liquidator's paws are fused skin. Metal is 'satin' with a metal-coloured paint,
-because the game has no environment map.
+Built at real size (they are not scaled in game) with the painted kit in monlib_d.py: every model picks its library
+surfaces with d_style, hard parts are bevelled boxes and turned profiles, the odd machine part comes from Sculta
+(tools/art/sculta/bosses/), and cloth, tags, chains and tape are simulated into the clips by dangle.
 """
 import math, random
 from monlib import *
 from monlib import _rotm, _align
 from monlib_d import *
-from mon_folk import Fr, basis, override, price_tag
-from mon_things import fall_apart, blade, orb, plant
-from mon_beasts import repose
+from mon_folk import override
 
 rad = math.radians
 X = Vector((1, 0, 0)); Y = Vector((0, 1, 0)); Z = Vector((0, 0, 1))
 
 
 # ------------------------------------------------------------------ helpers
-
-def bar(m, a, b, w, col, bone, d=None, side=(0, 0, 1), mat='satin', bevel=0.0, ext=0.0):
-    """Box-section bar from a to b: w across `side`, d the other way (default square)."""
-    a, b = V(a), V(b)
-    return m.box((a + b) / 2, (w, d or w, (b - a).length + ext), col, bone, rot=basis(b - a, side), bevel=bevel, mat=mat)
-
-
-def gem(m, c, r, col, bone, axis=(0, 0, 1), flat=1.0, mat='glow', n=5, long=0.7):
-    """Tiny faceted lozenge (10 triangles): ember between scales, rivets, studs."""
-    return m.lathe([(0, -r * long), (r, 0), (0, r * long)], col, bone, base=V(c), axis=axis, n=n, mat=mat, scale=(1, flat, 1), thr=30)
-
-
-FONT = {
-    'A': [(0, 0, .5, 1.5), (.5, 1.5, 1, 0), (.22, .55, .78, .55)],
-    'C': [(1, 1.5, 0, 1.5), (0, 1.5, 0, 0), (0, 0, 1, 0)],
-    'D': [(0, 0, 0, 1.5), (0, 1.5, .65, 1.5), (.65, 1.5, 1, 1.1), (1, 1.1, 1, .4), (1, .4, .65, 0), (.65, 0, 0, 0)],
-    'E': [(0, 0, 0, 1.5), (0, 1.5, 1, 1.5), (0, .75, .8, .75), (0, 0, 1, 0)],
-    'L': [(0, 1.5, 0, 0), (0, 0, 1, 0)],
-    'M': [(0, 0, 0, 1.5), (0, 1.5, .5, .7), (.5, .7, 1, 1.5), (1, 1.5, 1, 0)],
-    'N': [(0, 0, 0, 1.5), (0, 1.5, 1, 0), (1, 0, 1, 1.5)],
-    'O': [(0, 0, 0, 1.5), (0, 1.5, 1, 1.5), (1, 1.5, 1, 0), (1, 0, 0, 0)],
-    'P': [(0, 0, 0, 1.5), (0, 1.5, 1, 1.5), (1, 1.5, 1, .75), (1, .75, 0, .75)],
-    'S': [(1, 1.5, 0, 1.5), (0, 1.5, 0, .75), (0, .75, 1, .75), (1, .75, 1, 0), (1, 0, 0, 0)],
-    'U': [(0, 1.5, 0, 0), (0, 0, 1, 0), (1, 0, 1, 1.5)],
-    'V': [(0, 1.5, .5, 0), (.5, 0, 1, 1.5)],
-    'X': [(0, 0, 1, 1.5), (0, 1.5, 1, 0)],
-    '0': [(0, 0, 0, 1.5), (0, 1.5, 1, 1.5), (1, 1.5, 1, 0), (1, 0, 0, 0)],
-    '1': [(.5, 0, .5, 1.5), (.2, 1.2, .5, 1.5)],
-    '5': [(1, 1.5, 0, 1.5), (0, 1.5, 0, .8), (0, .8, 1, .8), (1, .8, 1, 0), (1, 0, 0, 0)],
-    '9': [(1, 0, 1, 1.5), (1, 1.5, 0, 1.5), (0, 1.5, 0, .75), (0, .75, 1, .75)],
-    '%': [(0, 0, 1, 1.5), (0, 1.5, .3, 1.2), (.7, .3, 1, 0)],
-    '$': [(1, 1.3, 0, 1.3), (0, 1.3, 0, .75), (0, .75, 1, .75), (1, .75, 1, .2), (1, .2, 0, .2), (.5, 0, .5, 1.5)],
-    '-': [(.1, .75, .9, .75)],
-    'I': [(.5, 0, .5, 1.5)],
-    'T': [(0, 1.5, 1, 1.5), (.5, 1.5, .5, 0)],
-    'W': [(0, 1.5, .25, 0), (.25, 0, .5, .8), (.5, .8, .75, 0), (.75, 0, 1, 1.5)],
-    'H': [(0, 0, 0, 1.5), (1, 0, 1, 1.5), (0, .75, 1, .75)],
-    'R': [(0, 0, 0, 1.5), (0, 1.5, 1, 1.5), (1, 1.5, 1, .75), (1, .75, 0, .75), (.4, .75, 1, 0)],
-}
-
-
-def text(m, f, s, h, col, bone, th=None, dp=0.02, gap=0.28, mat='matte'):
-    """Stroke letters centred in frame f: x = reading direction, z = up (baseline at 0), faces local -y."""
-    u = h / 1.5
-    th = th or h * 0.17
-    adv = (1 + gap) * u
-    x0 = -(len(s) * adv - gap * u) / 2
-    nrm = f.d(0, 1, 0)
-    for ch in s:
-        for (ax, az, bx, bz) in FONT.get(ch, ()):
-            a = f.p(x0 + ax * u, -dp / 2, az * u); b = f.p(x0 + bx * u, -dp / 2, bz * u)
-            m.box((a + b) / 2, (dp, th, (b - a).length + th), col, bone, rot=basis(b - a, nrm), mat=mat)
-        x0 += adv
-
-
-def _clipx(poly, x0, x1):
-    def cut(poly, k, sign):
-        out = []
-        for i in range(len(poly)):
-            a, b = poly[i], poly[(i + 1) % len(poly)]
-            ia = (a[0] - k) * sign >= 0; ib = (b[0] - k) * sign >= 0
-            if ia:
-                out.append(a)
-            if ia != ib:
-                t = (k - a[0]) / (b[0] - a[0]); out.append((k, a[1] + (b[1] - a[1]) * t))
-        return out
-    return cut(cut(poly, x0, 1), x1, -1)
-
-
-def hazard(m, f, w, h, bone, sw=None, a=None, b=None, th=0.016, base=True, slant=1.0, mat='satin'):
-    """Black and yellow hazard-striped panel centred in frame f: x across (w), z up (h), facing local -y."""
-    a = a or C('#f5b70a'); b = b or C('#17171b')
-    sw = sw or h * 0.55
-    if base:
-        m.box(f.p(0, 0, 0), (w, th, h), b, bone, rot=f.r(), mat=mat)
-    x = -w / 2 - h * slant - sw * 0.5
-    while x < w / 2:
-        poly = _clipx([(x, -h / 2), (x + sw, -h / 2), (x + sw + h * slant, h / 2), (x + h * slant, h / 2)], -w / 2, w / 2)
-        ar = abs(sum(poly[i][0] * poly[(i + 1) % len(poly)][1] - poly[(i + 1) % len(poly)][0] * poly[i][1] for i in range(len(poly)))) / 2 if len(poly) >= 3 else 0
-        if ar > 1e-4:
-            m.fin([f.p(px, -th * 0.8, pz) for px, pz in poly], th, a, bone, mat=mat)
-        x += 2 * sw
-
 
 def chain2(m, pts, link, r, col, bone=None, bones=None, mat='satin', n=6):
     """Low-poly chain along a polyline (36 triangles a link), in any material."""
@@ -152,83 +67,6 @@ class Path:
             if acc >= step:
                 out.append(s); acc = 0.0
         return out
-
-
-def aim(d0, d1, roll=0.0):
-    """World rotation that turns rest direction d0 onto d1 (then rolls round d1)."""
-    d0, d1 = V(d0).normalized(), V(d1).normalized()
-    R = d0.rotation_difference(d1).to_matrix()
-    return Matrix.Rotation(rad(roll), 3, d1) @ R if roll else R
-
-
-def chain_targets(m, bones, end, pts, delay=0.0, step=0.03, roll=0.0):
-    """fall_apart targets that lay a bone chain along a new polyline. bones: base first; end: rest position of
-    the chain's tip; pts: where each pivot and then the tip finish (len(bones) + 1 points)."""
-    rest = [m.bones[b][0] for b in bones] + [V(end)]
-    out = {}
-    for i, b in enumerate(bones):
-        out[b] = (V(pts[i]), aim(rest[i + 1] - rest[i], V(pts[i + 1]) - V(pts[i]), roll), delay + step * i)
-    return out
-
-
-def scatter(m, targets, dur=1.8, extra=None, hop=0.03):
-    """Death clip for big constructs, like mon_things.fall_apart (same targets: {bone: (world pivot position,
-    world rotation, delay)}) but every listed bone travels in WORLD space: a straight line with gravity on z
-    and the shortest turn. A part hanging off a toppling parent then cannot swing through the floor on the way."""
-    order = []
-
-    def visit(b):
-        if b in order:
-            return
-        if m.bones[b][1]:
-            visit(m.bones[b][1])
-        order.append(b)
-    for b in m.bones:
-        visit(b)
-    quat = {b: _rotm(rot).to_quaternion() for b, (pos, rot, d) in targets.items()}
-
-    def fn(t):
-        world = {}; p = {}
-        for b in order:
-            hd, par = m.bones[b]
-            if par is None:
-                world[b] = (hd.copy(), Matrix.Identity(3)); continue
-            pp, pr = world[par]
-            rest = hd - m.bones[par][0]
-            if b in targets:
-                pos, rot, d = targets[b]
-                a = seg(t, 0.1 + d, 0.55 + d)
-                h = bump(t, 0.56 + d, 0.64 + d, 0.76 + d) * hop * m.size
-                wp = Vector((hd.x + (pos[0] - hd.x) * a, hd.y + (pos[1] - hd.y) * a, hd.z + (pos[2] - hd.z) * a * a + h))
-                wr = Quaternion().slerp(quat[b], a).to_matrix()
-                loc = pr.inverted() @ (wp - pp) - rest
-                e = (pr.inverted() @ wr).to_euler('XYZ')
-                p[b] = P(loc=(loc.x, loc.y, loc.z), rot=(math.degrees(e.x), math.degrees(e.y), math.degrees(e.z)))
-                world[b] = (wp, wr)
-            else:
-                world[b] = (pp + pr @ rest, pr)
-        return merge(p, extra(t)) if extra else p
-    m.clip('death', dur, fn, False)
-
-
-def wheel(m, c, R, W, bone, sx, lugs=10, nuts=5, tyre=None, hub=None, steel=None):
-    """Chunky forklift tyre on axis X: cushion tyre with staggered tread lugs, dished hub, wheel nuts."""
-    tyre = tyre or C('#1d1d22'); hub = hub or C('#f5b70a'); steel = steel or C('#aeb6be')
-    c = V(c)
-    prof = [(0, 0), (R * 0.6, 0), (R * 0.88, W * 0.03), (R * 0.97, W * 0.16), (R * 0.97, W * 0.84), (R * 0.88, W * 0.97), (R * 0.6, W), (0, W)]
-    m.lathe(prof, tyre, bone, base=c - X * W / 2, axis=X, n=16, thr=40)
-    for k in range(lugs):
-        for half in (0, 1):
-            th = math.tau * (k + 0.5 * half) / lugs
-            p = c + V((sx * (half - 0.5) * W * 0.46 * -1, math.cos(th) * R * 0.985, math.sin(th) * R * 0.985))
-            m.box(p, (W * 0.44, R * 0.26, R * 0.09), dark(tyre, 0.75) if half else tyre, bone, rot=(math.degrees(th) - 90, 0, 0))
-    o = c + X * sx * W / 2
-    m.cyl(o - X * sx * 0.03, o + X * sx * 0.035, R * 0.56, hub, bone, n=12, mat='satin', bevel=0.02)
-    m.cyl(o, o + X * sx * 0.07, R * 0.2, steel, bone, n=8, mat='satin', bevel=0.012)
-    for k in range(nuts):
-        th = math.tau * (k + 0.5) / nuts
-        p = o + V((sx * 0.03, math.cos(th) * R * 0.38, math.sin(th) * R * 0.38))
-        m.cone(p, p + X * sx * 0.05, R * 0.075, R * 0.05, steel, bone, n=5, mat='satin')
 
 
 # ------------------------------------------------------------------ boss_forklift_wyrm
@@ -809,373 +647,287 @@ def boss_doorbuster(m):
 
 
 # ------------------------------------------------------------------ boss_liquidator
-# The Liquidator: an ornate burgundy-and-gold cash register the size of a house, walking on four cast-iron
-# paws. The display windows are its eyes, the keys its teeth, the cash drawer its jaw, and receipt tape
-# lashes out of the printer and both flanks.
+# The Liquidator: the auctioneer of the last sale on earth, a brass till in a pinstripe suit. Everything must go,
+# and he means it: he has sold his left hand (a roll of till paper took the job), his left leg (that is a crate,
+# marked SOLD) and there is a tag on the rest of him. The gavel is not for sale.
 
-def ribbon(m, pts, wdirs, W, T, col, bone, mat='matte'):
-    """Flat tape through pts; wdirs is the width direction at each point."""
-    bm = bmesh.new(); rings = []
-    for i, (p, w) in enumerate(zip(pts, wdirs)):
-        tan = (pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]).normalized()
-        n = tan.cross(w).normalized()
-        rings.append([bm.verts.new(p + w * W / 2 + n * T / 2), bm.verts.new(p - w * W / 2 + n * T / 2),
-                      bm.verts.new(p - w * W / 2 - n * T / 2), bm.verts.new(p + w * W / 2 - n * T / 2)])
-    for a, b in zip(rings, rings[1:]):
-        for k in range(4):
-            bm.faces.new((a[k], a[(k + 1) % 4], b[(k + 1) % 4], b[k]))
-    bm.faces.new(rings[0][::-1]); bm.faces.new(rings[-1])
-    return m._add(bm, col, bone, mat, None, 40)
-
-
-def tape_whip(m, name, ctrl, parent, W=0.42, T=0.03, nb=4, step=0.2, w0=(0, 1, 0), paper=None, red=None, ink=None):
-    """Receipt-tape whip along a Catmull-Rom path through ctrl, on nb bones name1..nameN. The tape is skinned
-    across the joints (each cross-section blends its bone with the neighbour it is nearer to, half and half at
-    the joint itself), so it bends in a smooth curve instead of kinking where two bones meet. Red edge stripes
-    and printed lines on both faces. Returns [(bone, pivot, direction to the next pivot, width axis)]."""
-    def wts_at(b, u, last):
-        """Weights for a cross-section u = 0..1 along bone b's stretch of tape."""
-        me = '%s%d' % (name, b + 1)
-        if u < 0.5 and b > 0:
-            k = 0.5 * (1 - ease(u / 0.5)); return {me: 1 - k, '%s%d' % (name, b): k}
-        if u > 0.5 and b < last:
-            k = 0.5 * ease((u - 0.5) / 0.5); return {me: 1 - k, '%s%d' % (name, b + 2): k}
-        return {me: 1.0}
-    paper = paper or C('#f6f3ea'); red = red or C('#d42a26'); ink = ink or C('#6f6f78')
-    path = Path(ctrl, [1] * len(ctrl))
-    P_ = [path.pos(s) for s in path.steps(0, len(ctrl) - 1 - 1e-3, step)]
-    w = V(w0).normalized(); Wd = []
-    for i, p in enumerate(P_):
-        tan = (P_[min(i + 1, len(P_) - 1)] - P_[max(i - 1, 0)]).normalized()
-        w = (w - tan * w.dot(tan)).normalized(); Wd.append(w.copy())
-    n = len(P_) - 1
-    per = int(math.ceil(n / nb))
-    last = int(math.ceil(n / per)) - 1
-    info = []
-    for b in range(nb):
-        i0 = b * per; i1 = min(n, (b + 1) * per)
-        if i0 >= n:
-            break
-        bone = '%s%d' % (name, b + 1)
-        m.bone(bone, P_[i0], parent if b == 0 else '%s%d' % (name, b))
-    for b in range(last + 1):
-        i0 = b * per; i1 = min(n, (b + 1) * per)
-        bone = '%s%d' % (name, b + 1)
-        ps, ws = P_[i0:i1 + 1], Wd[i0:i1 + 1]
-        ring_w = [wts_at(b, (i - i0) / max(1, i1 - i0), last) for i in range(i0, i1 + 1)]
-        pc = ribbon(m, ps, ws, W, T, paper, bone)
-        pc['w'] = [ring_w[k // 4] for k in range(len(pc['v']))]                   # ribbon(): four verts a ring, in order
-        for sg in (1, -1):
-            pc = ribbon(m, [p + w_ * sg * (W / 2 - 0.035) for p, w_ in zip(ps, ws)], ws, 0.05, T + 0.014, red, bone)
-            pc['w'] = [ring_w[k // 4] for k in range(len(pc['v']))]
-        for i in range(i0, i1):
-            mid = (P_[i] + P_[i + 1]) / 2; tan = (P_[i + 1] - P_[i]).normalized()
-            k = (i * 7) % 3
-            pc = m.box(mid + Wd[i] * (0.03 * (k - 1)), (W * (0.5, 0.34, 0.44)[k], T + 0.012, step * 0.22), ink, bone, rot=basis(tan, Wd[i]))
-            wm = wts_at(b, (i + 0.5 - i0) / max(1, i1 - i0), last)
-            pc['w'] = [wm for _ in pc['v']]                                         # a printed line rides the paper under it
-        info.append((bone, P_[i0].copy(), (P_[i1] - P_[i0]).normalized(), Wd[i0].copy(), (P_[i1] - P_[i0]).length))
-    return info
-
-
-def lay_tape(info, start, heading, bend=0.0, z=0.05, delay=0.0):
-    """fall_apart targets that drop a tape whip flat on the floor from `start`, heading along `heading` (deg,
-    0 = toward +X, 90 = +Y) and turning by `bend` degrees a bone."""
-    out = {}
-    q = V(start).copy()
-    a = heading
-    for i, (bone, p, d0, w0, L) in enumerate(info):
-        q.z = z[i] if isinstance(z, (tuple, list)) else z
-        d1 = Vector((math.cos(rad(a)), math.sin(rad(a)), 0))
-        w0 = (w0 - d0 * w0.dot(d0)).normalized()
-        M0 = Matrix((d0, w0, d0.cross(w0))).transposed()
-        w1 = Z.cross(d1)
-        if w1.dot(w0) < 0:
-            w1 = -w1
-        M1 = Matrix((d1, w1, d1.cross(w1))).transposed()
-        out[bone] = (q.copy(), M1 @ M0.inverted(), delay + 0.03 * i)
-        q = q + d1 * L; a += bend
-    return out
-
-
-def tape_pose(info, dirs):
-    """Local Euler angles (deg) that point each bone of a tape whip along dirs (base first), tape lying level.
-    The pieces stay joined, so a clip can blend toward the pose with rotations alone."""
-    out = {}; prev = Matrix.Identity(3)
-    for (bone, p, d0, w0, L), d1 in zip(info, dirs):
-        d1 = V(d1).normalized()
-        w0 = (w0 - d0 * w0.dot(d0)).normalized()
-        M0 = Matrix((d0, w0, d0.cross(w0))).transposed()
-        w1 = Z.cross(d1)
-        w1 = w1.normalized() if w1.length > 0.2 else X.copy()
-        if w1.dot(w0) < 0:
-            w1 = -w1                                         # never flip the tape over
-        M1 = Matrix((d1, w1, d1.cross(w1))).transposed()
-        Rw = M1 @ M0.inverted()
-        e = (prev.inverted() @ Rw).to_euler('XYZ')
-        out[bone] = (math.degrees(e.x), math.degrees(e.y), math.degrees(e.z))
-        prev = Rw
-    return out
-
-
-def scroll(m, f, bone, s, col, r=0.035, n=5, mat='satin'):
-    """Gold S-scroll (two spirals) in frame f's XZ plane, about 2 s tall, lying on the surface (facing -y)."""
-    low = []
-    for k in range(12):
-        u = k / 11
-        a = math.pi / 2 - 2.5 * math.pi * (1 - u); rr = s * (0.1 + 0.4 * u)
-        low.append((rr * math.cos(a), -0.5 * s + rr * math.sin(a)))
-    pts = low + [(-x, -z) for x, z in reversed(low)][1:]
-    radii = [r * (0.45 + 0.55 * math.sin(math.pi * i / (len(pts) - 1))) for i in range(len(pts))]
-    return m.tube([f.p(x, -r * 0.5, z) for x, z in pts], radii, col, bone, fuse=None, n=n, sub=1, mat=mat)
-
-
-@model('boss_liquidator', tris=24500, size=4.55)
+@model('boss_liquidator', tris=27500, size=4.55)
 def boss_liquidator(m):
-    BURG = C('#7d1626'); BURG2 = C('#9e2233'); GOLD = C('#f2c440'); GOLDD = C('#b8862a'); IVORY = C('#f3ebd4'); REDK = C('#d02a22')
-    IRON = C('#2c2e35'); INK = C('#140a0c'); PAPER = C('#f6f3ea'); AMB = C('#ffb020'); HOT = C('#ffe9a0'); RGLOW = C('#ff2a14'); WOOD = C('#5a3420')
-    KF = Fr((0, -1.075, 2.2), (-43.7, 0, 0))                 # the key bank: x across, z up the slope, -y out
-    FF = Fr((0, -0.63, 3.33), (-14, 0, 0))                   # the face
-    m.bone('body', (0, 0, 1.1))
-    LEGS = (('legFL', 1, -1), ('legFR', -1, -1), ('legBL', 1, 1), ('legBR', -1, 1))
-    for nm, sx, sy in LEGS:
-        m.bone(nm, (sx * 1.62, sy * 1.2, 0.72), 'body')
-    m.bone('drawer', (0, -1.6, 1.2), 'body'); m.bone('coinsA', (0.9, -1.25, 1.0), 'drawer'); m.bone('coinsB', (-0.9, -1.25, 1.0), 'drawer')
-    m.bone('crank', (-2.05, 0.6, 2.3), 'body'); m.bone('bell', (0, 0.75, 3.9), 'body')
-    m.bone('eyeL', FF.p(0.88, -0.1, 0), 'body'); m.bone('eyeR', FF.p(-0.88, -0.1, 0), 'body')
-    m.bone('flagA', (0, -0.15, 3.9), 'body'); m.bone('flagB', (0, -0.15, 3.9), 'body')
-    m.bone('keysA', KF.p(0, 0, 0), 'body'); m.bone('keysB', KF.p(0, 0, 0), 'body')
+    BUR = C('#8a1a2c'); BURD = C('#560f1e'); BRS = C('#e2a24c'); BRSD = C('#a2682a'); NAVY = C('#34405f'); NAVD = C('#222a42'); STRP = C('#a7b0c8')
+    IVO = C('#efe5cd'); BLK = C('#1b191d'); WOOD = C('#7a4524'); WOODD = C('#4f2b18'); CRATE = C('#d3a666'); CRATED = C('#a87a48'); PAPER = C('#f2ebda'); INK = C('#3b3440'); RED = C('#cf2a22'); YEL = C('#f7c52a')
+    SATN = C('#5d2233'); GLOW = C('#ffb52a'); DARK = C('#1c1012'); SHIRT = C('#ece6da')
+    d_style(m, {'matte': 'srfw_cloth', 'satin': 'srfw_brass'}, low=0.3)
+    m.voxel = 0.05; m.fuse_share = 1600
+    CL, PW, BR, PA, TI = 'srfw_cloth', 'srfw_paint_worn', 'srfw_brass', 'srfw_paper', 'srfw_timber'
 
-    # ---- cabinet
-    m.box((0, 0, 0.72), (4.3, 3.4, 0.3), BURG, 'body', bevel=0.07, mat='gloss')
-    m.box((0, 0, 0.6), (4.36, 3.46, 0.09), GOLD, 'body', bevel=0.03, mat='satin')
-    m.box((0, 0.04, 1.2), (4.1, 3.12, 0.72), BURG, 'body', bevel=0.08, mat='gloss')
-    m.box((0, -1.5, 1.2), (3.5, 0.1, 0.58), INK, 'body')
-    m.box((0, 0, 1.6), (4.34, 3.44, 0.12), GOLD, 'body', bevel=0.04, mat='satin')
-    m.box((0, 0.52, 2.25), (4.0, 2.16, 1.2), BURG, 'body', bevel=0.08, mat='gloss')
-    m.box(KF.p(0, 0.16, 0), (3.84, 0.3, 1.52), BURG2, 'body', rot=KF.R, bevel=0.04, mat='gloss')
-    m.box((0, 0.2, 3.33), (3.7, 1.62, 1.0), BURG, 'body', bevel=0.1, mat='gloss')
-    m.box((0, 0.2, 3.86), (3.86, 1.78, 0.11), GOLD, 'body', bevel=0.04, mat='satin')
-    m.box((0, 0.2, 2.86), (3.86, 1.78, 0.1), GOLD, 'body', bevel=0.04, mat='satin')
-    for sx in (1, -1):
-        m.fin([(sx * 1.96, -1.62, 1.66), (sx * 1.96, -0.52, 2.8), (sx * 1.96, -0.52, 1.66)], 0.16, BURG, 'body', mat='gloss')         # cheeks of the key bank
-        bar(m, (sx * 1.98, -1.66, 1.68), (sx * 1.98, -0.5, 2.86), 0.13, GOLD, 'body', bevel=0.03)
-        for sy in (1, -1):                                                                            # corner columns
-            m.cyl((sx * 2.02, sy * 1.56, 0.86), (sx * 2.02, sy * 1.56, 1.54), 0.11, GOLD, 'body', n=8, mat='satin', bevel=0.02)
-        m.cyl((sx * 1.98, 1.56, 1.68), (sx * 1.98, 1.56, 2.82), 0.09, GOLD, 'body', n=8, mat='satin', bevel=0.02)
-        # side panels: gold frame, scrollwork, the slot the tape comes out of
-        SF = Fr((sx * 2.005, 0.55, 2.25), (0, 0, sx * 90))
-        for (cx, cz, w_, h_) in ((0, 0.5, 1.9, 0.07), (0, -0.5, 1.9, 0.07), (0.95, 0, 0.07, 1.07), (-0.95, 0, 0.07, 1.07)):
-            m.box(SF.p(cx, -0.02, cz), (w_, 0.06, h_), GOLD, 'body', rot=SF.R, bevel=0.02, mat='satin')
-        scroll(m, Fr(SF.p(0.5 * sx, 0, 0), SF.R @ _rotm((0, 90, 0))), 'body', 0.4, GOLD)
-        scroll(m, Fr(SF.p(-0.45 * sx, 0, 0), SF.R @ _rotm((0, 90, 0))), 'body', 0.34, GOLD)
-        LF = Fr((sx * 2.055, 0.0, 1.2), (0, 0, sx * 90))
-        m.box(LF.p(0, 0, 0), (2.6, 0.03, 0.46), BURG2, 'body', rot=LF.R, bevel=0.012, mat='gloss')
-        scroll(m, Fr(LF.p(0.7, -0.02, 0), LF.R @ _rotm((0, 90, 0))), 'body', 0.26, GOLD, r=0.03)
-        scroll(m, Fr(LF.p(-0.7, -0.02, 0), LF.R @ _rotm((0, -90, 0))), 'body', 0.26, GOLD, r=0.03)
-        m.cyl(LF.p(0, -0.01, 0), LF.p(0, -0.06, 0), 0.17, GOLD, 'body', n=10, mat='satin', bevel=0.02)
-        m.box((sx * 2.0, -0.32, 2.36), (0.1, 0.74, 0.3), GOLD, 'body', rot=(0, 0, sx * -8), bevel=0.03, mat='satin')                  # tape slot
-        m.box((sx * 2.05, -0.32, 2.36), (0.04, 0.56, 0.07), INK, 'body', rot=(0, 0, sx * -8))
-    # back: service door and vents
-    m.box((0, 1.615, 2.25), (2.6, 0.04, 0.9), BURG2, 'body', bevel=0.012, mat='gloss')
-    for k in range(5):
-        m.box((0, 1.64, 1.95 + 0.15 * k), (1.8, 0.03, 0.06), INK, 'body')
-    scroll(m, Fr((0, 1.02, 3.33), (0, 90, 180)), 'body', 0.5, GOLD, r=0.045)
-    for sx in (1, -1):
-        scroll(m, Fr((sx * 1.2, 1.02, 3.33), (0, 0, 180)), 'body', 0.3, GOLD)
-    # ---- the face: two price windows for eyes, gold lids, a keyhole nose
-    m.box(FF.p(0, 0.03, 0), (3.56, 0.14, 0.9), BURG2, 'body', rot=FF.R, bevel=0.04, mat='gloss')
-    for z in (0.47, -0.47):
-        m.box(FF.p(0, -0.03, z), (3.6, 0.1, 0.08), GOLD, 'body', rot=FF.R, bevel=0.025, mat='satin')
-    for sx, eb in ((1, 'eyeL'), (-1, 'eyeR')):
-        m.box(FF.p(sx * 0.88, -0.04, 0), (1.42, 0.08, 0.7), INK, 'body', rot=FF.R, bevel=0.03)
-        m.box(FF.p(sx * 0.88, -0.09, 0), (1.24, 0.04, 0.52), AMB, eb, rot=FF.R, mat='glow', bevel=0.03)
-        text(m, Fr(FF.p(sx * 0.88 - sx * 0.14, -0.1, -0.2), FF.R), '$', 0.4, C('#5e0c08'), eb, dp=0.03, th=0.085)
-        m.fin([FF.p(sx * 0.1, -0.15, 0.43), FF.p(sx * 1.66, -0.15, 0.43), FF.p(sx * 1.66, -0.15, 0.27), FF.p(sx * 0.1, -0.15, -0.06)], 0.09, GOLD, 'body', mat='satin')    # angry lids
-        for (cx, cz, w_, h_) in ((0, -0.36, 1.5, 0.07), (0.73, 0, 0.07, 0.74), (-0.73, 0, 0.07, 0.74)):
-            m.box(FF.p(sx * 0.88 + cx, -0.1, cz), (w_, 0.08, h_), GOLD, 'body', rot=FF.R, bevel=0.02, mat='satin')
-        scroll(m, Fr(FF.p(sx * 1.72, 0.02, 0), FF.R), 'body', 0.2, GOLD, r=0.028)
-    m.cyl(FF.p(0, -0.04, -0.12), FF.p(0, -0.14, -0.12), 0.15, GOLD, 'body', n=10, mat='satin', bevel=0.025)
-    m.cyl(FF.p(0, -0.14, -0.08), FF.p(0, -0.16, -0.08), 0.05, INK, 'body', n=6)
-    m.box(FF.p(0, -0.15, -0.16), (0.045, 0.02, 0.12), INK, 'body', rot=FF.R)
-    # pop-up price flags: a crown that drops to a scowl in the middle
-    for k, (x, z, tx) in enumerate(((-1.5, 4.36, '5'), (-1.0, 4.26, '9'), (-0.5, 4.17, '%'), (0, 4.1, '0'), (0.5, 4.17, '$'), (1.0, 4.26, '9'), (1.5, 4.36, '5'))):
-        fb = 'flagA' if k % 2 == 0 else 'flagB'
-        m.box((x, -0.15, (3.9 + z) / 2 - 0.1), (0.05, 0.03, z - 3.9), GOLDD, fb, mat='satin')
-        TF = Fr((x, -0.17, z), (-10, 0, (x * -6)))
-        m.box(TF.p(0, 0, 0), (0.42, 0.035, 0.36), IVORY, fb, rot=TF.R, bevel=0.012)
-        m.box(TF.p(0, 0, 0.15), (0.42, 0.04, 0.05), REDK, fb, rot=TF.R)
-        text(m, Fr(TF.p(0, -0.02, -0.14), TF.R), tx, 0.22, REDK if k % 2 else INK, fb, dp=0.014, th=0.045)
-    m.box((0, 0.2, 3.925), (3.56, 1.5, 0.06), BURG, 'body', bevel=0.02, mat='gloss')                 # roof
-    m.box((0, -0.15, 3.94), (3.4, 0.16, 0.06), INK, 'body')
-    arch = [(1.25 * math.cos(math.pi * k / 12), 0.2, 3.95 + 0.62 * math.sin(math.pi * k / 12)) for k in range(13)]
-    m.fin(arch, 0.1, BURG2, 'body', mat='gloss')                                                     # arched crest behind the flags
-    m.tube([(x * 1.02, y, 3.95 + (z - 3.95) * 1.04) for x, y, z in arch], 0.055, GOLD, 'body', fuse=None, n=6, sub=1, mat='satin')
-    scroll(m, Fr((0, 0.14, 4.2), (0, 90, 0)), 'body', 0.3, GOLD, r=0.035)
-    scroll(m, Fr((0, 0.26, 4.2), (0, 90, 180)), 'body', 0.3, GOLD, r=0.035)
-    for sx in (1, -1):
-        scroll(m, Fr((sx * 1.3, 0.55, 3.96), (90, 0, 90)), 'body', 0.26, GOLD, r=0.03)
-    # ---- keys: three rows of them, like teeth, and a row of ivory pegs over the drawer
-    for row, z in enumerate((-0.5, -0.06, 0.38)):
-        kb = 'keysB' if row == 1 else 'keysA'
-        for col in range(8):
-            x = -1.54 + 0.44 * col + (0.1 if row == 1 else 0)
-            if row == 2 and col >= 6:
-                continue
-            kc = REDK if (row, col) in ((0, 7), (1, 0), (2, 3)) else INK if (row, col) in ((0, 0), (2, 5)) else IVORY
-            m.cyl(KF.p(x, 0.02, z), KF.p(x, -0.11, z), 0.055, GOLDD, kb, n=6, mat='satin')
-            m.cyl(KF.p(x, -0.085, z), KF.p(x, -0.115, z), 0.195, GOLD, kb, n=10, mat='satin')
-            m.cyl(KF.p(x, -0.1, z), KF.p(x, -0.18, z), 0.165, kc, kb, n=10, mat='gloss', bevel=0.03)
-    for k in range(9):
-        x = -1.52 + 0.38 * k
-        m.cone((x, -1.7, 1.66), (x, -1.76, 1.3 - 0.05 * (k % 2)), 0.125, 0.05, IVORY, 'body', n=6, mat='gloss')
-    # receipt printer on the top of the key bank
-    m.box(KF.p(1.36, -0.06, 0.52), (0.92, 0.3, 0.4), GOLD, 'body', rot=KF.R, bevel=0.05, mat='satin')
-    m.box(KF.p(1.36, -0.215, 0.52), (0.62, 0.02, 0.08), INK, 'body', rot=KF.R)
-    for k in range(7):
-        m.cone(KF.p(1.1 + 0.087 * k, -0.2, 0.44), KF.p(1.1 + 0.087 * k, -0.27, 0.44), 0.035, 0.0, IVORY, 'body', n=4)
+    # ---- bones
+    SR, ER, HR = V((-1.34, 0.08, 2.42)), V((-1.86, 0.1, 1.86)), V((-1.62, -0.55, 1.62))
+    SL, EL, HL = V((1.34, 0.08, 2.42)), V((1.86, 0.18, 1.84)), V((1.72, -0.42, 1.5))
+    m.bone('body', (0, 0.1, 1.2)); m.bone('till', (0, 0.15, 1.35), 'body'); m.bone('head', (0, 0.15, 2.35), 'till')
+    m.bone('drawer', (0, -0.3, 1.48), 'till'); m.bone('gold', (0, -0.62, 1.5), 'drawer'); m.bone('coins', (0, -0.75, 1.62), 'till'); m.bone('eyes', (0, -0.3, 2.78), 'head')
+    m.bone('crank', (1.08, 0.2, 2.15), 'till')
+    m.bone('armR', SR, 'till'); m.bone('foreR', ER, 'armR'); m.bone('handR', HR, 'foreR'); m.bone('gavel', HR, 'handR')
+    m.bone('armL', SL, 'till'); m.bone('foreL', EL, 'armL'); m.bone('spool', HL + V((0, -0.2, -0.05)), 'foreL')
+    m.bone('legR', (-0.5, 0.1, 1.16), 'body'); m.bone('shinR', (-0.56, -0.1, 0.7), 'legR'); m.bone('footR', (-0.56, 0.08, 0.24), 'shinR')
+    m.bone('legL', (0.5, 0.1, 1.16), 'body'); m.bone('shinL', (0.55, -0.06, 0.88), 'legL'); m.bone('footL', (0.56, 0.05, 0.6), 'shinL')
 
-    # ---- the cash drawer: its jaw. Tray of coins on a red glow, the Vane mark on the front
-    DY = -0.32                                               # how far it hangs open at rest
-    m.box((0, -1.83 + DY, 1.2), (3.6, 0.17, 0.68), BURG2, 'drawer', bevel=0.045, mat='gloss')
-    for (cx, cz, w_, h_) in ((0, 0.29, 3.5, 0.07), (0, -0.29, 3.5, 0.07), (1.72, 0, 0.07, 0.65), (-1.72, 0, 0.07, 0.65)):
-        m.box((cx, -1.925 + DY, 1.2 + cz), (w_, 0.06, h_), GOLD, 'drawer', bevel=0.02, mat='satin')
-    LG = Fr((0, -1.93 + DY, 1.2))
-    for a, b in (((-0.5, 0.06), (0, 0.27)), ((0, 0.27), (0.5, 0.06)), ((-0.3, 0.03), (0, -0.24)), ((0, -0.24), (0.3, 0.03))):       # the Vane mark: a roof over a V
-        bar(m, LG.p(a[0], -0.03, a[1]), LG.p(b[0], -0.03, b[1]), 0.085, GOLD, 'drawer', d=0.07, side=Y, bevel=0.02, ext=0.06)
-    for sx in (1, -1):
-        scroll(m, Fr(LG.p(sx * 1.12, -0.005, 0), _rotm((0, 90 * sx, 0))), 'drawer', 0.2, GOLD, r=0.03)
-        m.cyl(LG.p(sx * 0.72, -0.01, 0), LG.p(sx * 0.72, -0.1, 0), 0.085, GOLD, 'drawer', n=8, mat='satin', bevel=0.02)       # pulls
-    m.box((0, -1.02 + DY, 0.92), (3.4, 1.6, 0.06), INK, 'drawer')
-    for sx in (1, -1):
-        m.box((sx * 1.7, -1.02 + DY, 1.14), (0.07, 1.6, 0.5), BURG, 'drawer', bevel=0.02, mat='gloss')
-    m.box((0, -1.04 + DY, 0.965), (3.3, 1.5, 0.03), RGLOW, 'drawer', mat='glow')
+    # ---- the till
+    def B(c, size, col, bone='till', mat=PW, bevel=0.03, rot=None, **k):
+        return rbox(m, c, size, col, bone, rot=rot, bevel=bevel, mat=mat, **k)
+    B((0, 0.18, 1.86), (2.06, 1.2, 0.5), BUR, bevel=0.05, seg=0.35); B((0, 0.38, 1.42), (2.06, 0.8, 0.6), BUR, bevel=0.05, seg=0.35)
+    for s in (1, -1):
+        B((0.98 * s, -0.1, 1.44), (0.12, 0.72, 0.52), BUR, bevel=0.03)
+    B((0, 0.14, 1.13), (2.24, 1.34, 0.13), BRS, mat=BR, bevel=0.035); B((0, 0.14, 1.73), (2.16, 1.3, 0.08), BRS, mat=BR, bevel=0.03)
+    B((0, 0.2, 1.42), (1.8, 0.9, 0.46), DARK, bevel=0.02, mat=PA)
+    K = Fr((0, -0.2, 2.08), (-50, 0, 0))                                   # key deck: local -y is its face
+    rbox(m, K.p(0, 0.12, 0), (2.0, 0.42, 0.92), BUR, 'till', rot=K.R, bevel=0.04, mat=PW, seg=0.34)
+    for x, z, w, h in ((0, 0.47, 2.08, 0.07), (0, -0.47, 2.08, 0.07), (1.01, 0, 0.07, 0.96), (-1.01, 0, 0.07, 0.96)):
+        rbox(m, K.p(x, -0.1, z), (w, 0.08, h), BRS, 'till', rot=K.R, bevel=0.02, mat=BR)
+    for r in range(3):
+        for c in range(7):
+            x = -0.78 + 0.26 * c + (0.04 if r == 1 else -0.02); z = 0.27 - 0.27 * r; o = K.p(x, -0.08, z); a = K.d(0, -1, 0)
+            red = (r * 7 + c) in (4, 7, 15); blk = (r * 7 + c) in (12, 20)
+            if (r, c) == (1, 3):
+                continue                                                   # somebody bought this key
+            m.cyl(o, o + a * 0.12, 0.035, BRSD, 'till', n=5, mat=BR)
+            rings(m, o + a * 0.09, a, [(0.09, 0), (0.108, 0.02), (0.108, 0.045), (0.085, 0.055), (0.0, 0.045)], [BRS, BRS, BRS, RED if red else BLK if blk else IVO, RED if red else BLK if blk else IVO], BRS, 'till', n=10, mat=BR)
+    sk = Fr(K.p(0, -0.09, 0.0), K.R); plate(m, sk, [(-0.12, -0.07), (0.12, -0.07), (0.12, 0.07), (-0.12, 0.07)], 0.015, RED, 'till', 0.004, mat=PA); txt(m, Fr(sk.p(0, 0, -0.035), sk.R), 'SOLD', 0.07, PAPER, 'till', mat=PA, lift=0.02, w=0.19, th=0.014)
+    # upper housing: the head
+    B((0, 0.28, 2.72), (1.96, 0.82, 0.7), BUR, 'head', bevel=0.05, seg=0.35); B((0, 0.26, 3.08), (2.12, 0.96, 0.1), BRS, 'head', mat=BR, bevel=0.03); B((0, 0.26, 2.39), (2.08, 0.92, 0.09), BRS, 'head', mat=BR, bevel=0.03)
+    for s in (1, -1):
+        B((0.99 * s, 0.26, 2.73), (0.13, 0.9, 0.62), BRS, 'head', mat=BR, bevel=0.03); B((0, -0.16, 2.73), (0.12, 0.1, 0.6), BRS, 'head', mat=BR, bevel=0.025) if s > 0 else None
+        # eyes: the amount windows
+        w = Fr((0.49 * s, -0.135, 2.7), (-6, 0, 0))
+        rbox(m, w.p(0, 0.02, 0), (0.84, 0.06, 0.54), DARK, 'head', rot=w.R, bevel=0.01, mat=PA)
+        out = [(-0.37, -0.2), (0.37, -0.2), (0.37, 0.2 if s > 0 else 0.0), (-0.37, 0.0 if s > 0 else 0.2)]
+        plate(m, w, out, 0.05, GLOW, 'eyes', 0.012, mat='glow')
+        px = -0.1 * s
+        flat(m, w, [[(px - 0.05, -0.19), (px + 0.05, -0.19), (px + 0.05, 0.05), (px - 0.05, 0.05)]], DARK, 'eyes', PA, 0.058)       # slot pupils
+        rbox(m, w.p(0.02 * s, -0.09, 0.15), (0.98, 0.17, 0.13), BRS, 'head', rot=w.r((-10, -15 * s, 4 * s)), bevel=0.035, mat=BR, seg=0.25)      # brow
+        rbox(m, w.p(0, -0.04, -0.245), (0.86, 0.1, 0.05), BRS, 'head', rot=w.R, bevel=0.015, mat=BR)
+    # flags in the slot on top: they jump when the hammer falls
+    sculta(m, 'till_crest', Fr((0, 0.08, 3.1), (-8, 0, 0)), 'head', BRS, mat=BR, ew=0.03)
+    for i, ch in enumerate('SOLD'):
+        x = 0.0 + 0.29 * i; nm = 'fl%d' % i; m.bone(nm, (x, 0.3, 3.12), 'head'); f = Fr((x, 0.32, 3.12), (-8, 0, 0))
+        m.cyl(f.p(0, 0.02, -0.35), f.p(0, 0.02, 0.42), 0.02, BRSD, nm, n=5, mat=BR)
+        plate(m, Fr(f.p(0, 0, 0.36), f.R), [(-0.15, 0), (0.15, 0), (0.15, 0.36), (0.07, 0.42), (-0.07, 0.42), (-0.15, 0.36)], 0.035, PAPER, nm, 0.01, mat=PA)
+        txt(m, Fr(f.p(0, 0, 0.43), f.R), ch, 0.25, RED, nm, mat=PA, lift=0.042, th=0.05)
+    # hat: silk, worn at an angle, with its own price
+    hf = Fr((-0.6, 0.3, 3.1), (-6, -17, 0)); m.bone('hat', hf.o, 'head')
+    rings(m, hf.o, hf.d(0, 0, 1), [(0.3, 0.0), (0.56, 0.05), (0.57, 0.08), (0.37, 0.07), (0.365, 0.12), (0.365, 0.22), (0.36, 0.24), (0.4, 0.74), (0.37, 0.77), (0.0, 0.76)], [BLK, BLK, BLK, YEL, RED, YEL, BLK, BLK, BLK], BLK, 'hat', n=18, mat=CL, thr=60)
+    pf = Fr(hf.p(0.2, -0.34, 0.12), hf.r((-4, 14, 28))); plate(m, pf, [(-0.11, 0), (0.11, 0), (0.11, 0.36), (-0.11, 0.36)], 0.018, PAPER, 'hat', 0.005, mat=PA); txt(m, Fr(pf.p(0, 0, 0.2), pf.R), '$5', 0.12, INK, 'hat', mat=PA, lift=0.024, w=0.17, th=0.026)
+    # crank
+    sculta(m, 'till_crank', Fr((1.06, 0.2, 2.15)), 'crank', {'': BRS, 'grip': WOOD, 'wheel': BRSD}, mats={'': BR, 'grip': TI}, ew=0.03)
+
+    # ---- drawer: the mouth
+    rbox(m, (0, -0.6, 1.44), (1.78, 0.1, 0.44), C('#b5283d'), 'drawer', bevel=0.03, mat=PW, seg=0.35)
+    for x, z, w, h in ((0, 1.64, 1.84, 0.07), (0, 1.24, 1.84, 0.07), (0.89, 1.44, 0.07, 0.46), (-0.89, 1.44, 0.07, 0.46)):
+        B((x, -0.65, z), (w, 0.1, h), BRS, 'drawer', mat=BR, bevel=0.02)
+    B((0, -0.1, 1.27), (1.7, 0.95, 0.05), WOODD, 'drawer', mat=TI, bevel=0.01)
+    for x in (-0.84, 0.84):
+        B((x, -0.1, 1.39), (0.05, 0.95, 0.28), WOODD, 'drawer', mat=TI, bevel=0.01)
+    for x in (-0.42, 0, 0.42):
+        B((x, -0.1, 1.37), (0.04, 0.92, 0.2), WOODD, 'drawer', mat=TI, bevel=0.008)
+    m.box((0, -0.12, 1.36), (1.62, 0.86, 0.1), GLOW, 'gold', mat='glow')
+    rnd = random.Random(3)
+    for k in range(26):
+        c = V((rnd.uniform(-0.74, 0.74), rnd.uniform(-0.5, 0.28), 1.43 + 0.03 * rnd.random()))
+        m.cyl(c, c + V((rnd.uniform(-.02, .02), rnd.uniform(-.02, .02), 0.03)), 0.085, YEL if k % 3 else BRS, 'drawer', n=8, mat=BR)
+    lg = Fr((0, -0.655, 1.42))                                             # Vane Consolidated: everything under one roof
+    flat(m, lg, [[(-0.32, 0.03), (-0.26, 0.0), (0, 0.13), (0, 0.19)], [(0.32, 0.03), (0.26, 0.0), (0, 0.13), (0, 0.19)], [(-0.17, 0.01), (-0.09, 0.03), (0.02, -0.16), (-0.02, -0.16)], [(0.17, 0.01), (0.09, 0.03), (-0.02, -0.16), (0.02, -0.16)]], YEL, 'drawer', BR, 0.012)
+    for s in (1, -1):
+        rings(m, (0.58 * s, -0.65, 1.44), (0, -1, 0), [(0.1, 0), (0.1, 0.02), (0.05, 0.03), (0.05, 0.07), (0.09, 0.09), (0.07, 0.15), (0, 0.16)], None, BRS, 'drawer', n=10, mat=BR)
+    for k in range(9):                                                     # teeth: collar stays above, the drawer lip below
+        x = -0.72 + 0.18 * k
+        m.cone((x, -0.52, 1.72), (x, -0.56, 1.5 if k % 2 else 1.55), 0.075, 0.012, IVO, 'till', n=4, mat=PA)
+    for k in range(8):
+        x = -0.63 + 0.18 * k; m.cone((x, -0.62, 1.66), (x, -0.6, 1.8), 0.055, 0.01, BRS, 'drawer', n=4, mat=BR)
+    for k in range(16):                                                    # change flying out on the slam
+        a = k * 2.39996; r = 0.16 + 0.05 * k; c = V((0.8 * r * math.cos(a) * 1.3, -0.75 - 0.35 * r * math.sin(a), 1.62 + 0.42 * r + 0.1 * (k % 3)))
+        m.cyl(c, c + V((math.cos(a * 3), math.sin(a * 2), 0.8)).normalized() * 0.03, 0.08, YEL, 'coins', n=7, mat=BR)
+
+    # ---- the suit
+    ST = dict(k=10, sub=2)
+    for s, L, S0, E0, H0 in ((1, 'L', SL, EL, HL), (-1, 'R', SR, ER, HR)):
+        d2 = (H0 - E0).normalized()
+        pinstripe(m, [V((0.9 * s, 0.12, 2.3)), S0 + V((0.02 * s, 0, 0.02)), S0.lerp(E0, 0.6), E0, H0 - d2 * 0.12], [0.3, 0.46, 0.36, 0.3, 0.25], NAVY, STRP, ['arm' + L, 'arm' + L, 'arm' + L, 'fore' + L], k=11, sub=4)
+        rings(m, H0 - d2 * 0.2, d2, [(0.24, 0), (0.29, 0.02), (0.29, 0.15), (0.22, 0.17)], None, SHIRT, 'fore' + L, n=12, mat=CL)
+        o = H0 - d2 * 0.1 + V((0.28 * s, -0.03, 0.05)); rings(m, o, (s, -0.1, 0.2), [(0.09, 0), (0.09, 0.03), (0, 0.035)], None, YEL, 'fore' + L, n=8, mat=BR)       # a coin for a cufflink
+    # jacket: from one lapel round the back to the other, tails and all
+    pr = [(0.80, -0.56), (1.10, -0.42), (1.22, 0.1), (1.16, 0.62), (0.78, 0.98), (0.0, 1.08)]; pr = pr + [(-x, y) for x, y in pr[-2::-1]]
+    cu = Path_([V((x, y, 0)) for x, y in pr], 1.0); cols, us = [], []
+    for k in range(17):
+        a = 10 * k / 17; us += [a, a + 0.09]
+    us.append(10 - 1e-5); g = []
+    for u in us:
+        p = cu.pos(u); row = []; q = abs(u - 5) / 5                         # q: 0 at the back, 1 at the lapels
+        for z, sc in ((2.74 - 0.52 * min(1, max(0, (q - 0.55) / 0.3)), 0.86 + 0.14 * min(1, max(0, (q - 0.55) / 0.3))), (2.45 - 0.35 * max(0, (q - 0.6) / 0.4), 1.0), (1.95 - 0.1 * max(0, (q - 0.6) / 0.4), 1.03), (1.45, 1.05), (1.0, 1.1), (0.62 - 0.18 * (1 - q) + 0.22 * (q > 0.75), 1.2)):
+            row.append(V((p.x * sc, 0.12 + (p.y - 0.12) * sc, z + 0.03 * math.sin(u * 3))))
+        g.append(row)
+    sheet(m, g, 0.07, NAVY, 'till', mat=CL, colf=lambda i, j: STRP if i % 2 == 0 else NAVY, hem=NAVD, thr=80)
+    for s in (1, -1):                                                      # lapels and collar
+        lf = Fr((0.97 * s, -0.60, 1.62), basis((0.04 * s, -0.06, 1), (1, 0.6 * s, 0)))
+        pl = [(-0.1, -0.72), (0.02, -0.72), (0.2, 0.18), (0.34, 0.3), (0.18, 0.36), (0.3, 0.6), (-0.02, 0.66), (-0.12, 0.3)]
+        plate(m, lf, [(x * s, z) for x, z in pl], 0.07, SATN, 'till', 0.02, mat=CL)
+    for s in (1, -1):                                                      # collar wings under the tie
+        cf = Fr((0, -0.52, 1.88), (-20, 0, 0)); plate(m, cf, [(0.08 * s, 0.1), (0.5 * s, 0.13), (0.42 * s, -0.2), (0.12 * s, -0.04)], 0.05, SHIRT, 'till', 0.012, mat=CL)
+    # bow tie
+    tf = Fr((0, -0.6, 1.86), (-20, 0, 0))
+    for s in (1, -1):
+        plate(m, tf, [(0.04 * s, -0.05), (0.34 * s, -0.16), (0.37 * s, 0.15), (0.04 * s, 0.05)], 0.1, RED, 'till', 0.03, mat=CL)
+    rbox(m, tf.p(0, -0.07, 0), (0.13, 0.13, 0.14), RED, 'till', rot=tf.R, bevel=0.035, mat=CL)
+    # lapel star
+    sf = Fr((1.0, -0.72, 2.1), (-22, 0, 24)); burst(m, sf, 0.25, 0.35, 12, YEL, 'till', PA, 0.025); txt(m, Fr(sf.p(0, 0, 0.0), sf.R), 'BUY', 0.12, RED, 'till', mat=PA, lift=0.03, th=0.026); txt(m, Fr(sf.p(0, 0, -0.16), sf.R), 'ME', 0.12, RED, 'till', mat=PA, lift=0.03, th=0.026)
+
+    # ---- legs: one tailored, one sold
+    rbox(m, (0, 0.14, 1.04), (1.5, 0.9, 0.3), NAVY, 'body', bevel=0.09, mat=CL, seg=0.12, faces=lambda nm, c: STRP if nm in ('-y', '+y') and int(round(c.x / 0.12)) % 3 == 0 else None)
+    pinstripe(m, [(-0.5, 0.1, 1.2), (-0.56, -0.08, 0.7), (-0.56, 0.06, 0.2)], [0.38, 0.3, 0.33], NAVY, STRP, ['legR', 'shinR'], k=9, sub=3)
+    o = V((-0.58, -0.14, 0))
+    rbox(m, o + V((0, 0, 0.04)), (0.46, 0.96, 0.08), BLK, 'footR', bevel=0.03, mat=CL)
+    rbox(m, o + V((0, -0.02, 0.19)), (0.42, 0.9, 0.26), BLK, 'footR', bevel=0.08, mat=CL, seg=0.2, fn=lambda v: V((v.x * (1 - 0.25 * max(0, -v.y / 0.45)), v.y, v.z - 0.1 * max(0, -v.y / 0.45) * (v.z > 0))))
+    rbox(m, o + V((0, 0.16, 0.3)), (0.45, 0.5, 0.2), IVO, 'footR', bevel=0.05, mat=CL)
+    pinstripe(m, [(0.5, 0.1, 1.2), (0.55, -0.05, 0.9), (0.56, 0.05, 0.62)], [0.38, 0.33, 0.3], NAVY, STRP, ['legL', 'shinL'], k=9, sub=2)
+    rings(m, (0.56, 0.05, 0.64), Z, [(0.33, 0), (0.36, 0.02), (0.36, 0.07), (0.33, 0.09)], None, CRATED, 'shinL', n=10, mat=CL)
+    cf = Fr((0.57, -0.02, 0.31), (0, 0, 7))
+    rbox(m, cf.o, (0.7, 0.7, 0.54), CRATED, 'footL', rot=cf.R, bevel=0.015, mat=TI)
+    for s in (1, -1):
+        for z in (-0.21, 0.0, 0.21):
+            rbox(m, cf.p(0, 0.365 * s, z), (0.56, 0.04, 0.17), CRATE, 'footL', rot=cf.R, bevel=0.012, mat=TI, seg=0.14); rbox(m, cf.p(0.365 * s, 0, z), (0.04, 0.56, 0.17), CRATE, 'footL', rot=cf.R, bevel=0.012, mat=TI, seg=0.14)
+            rbox(m, cf.p(0.24 * z / 0.21, 0, 0.285), (0.2, 0.74, 0.04), CRATE, 'footL', rot=cf.R, bevel=0.012, mat=TI) if s > 0 else None
+        for t in (1, -1):
+            rbox(m, cf.p(0.35 * s, 0.35 * t, 0), (0.12, 0.12, 0.62), CRATED, 'footL', rot=cf.R, bevel=0.015, mat=TI)
+    st = Fr(cf.p(0, -0.39, 0.0), cf.r((0, -9, 0))); plate(m, st, [(-0.3, -0.12), (0.3, -0.12), (0.3, 0.13), (-0.3, 0.13)], 0.015, RED, 'footL', 0.004, mat=PA); txt(m, Fr(st.p(0, 0, -0.075), st.R), 'SOLD', 0.16, PAPER, 'footL', mat=PA, lift=0.022, th=0.034)
+
+    # ---- right hand and the gavel
+    d = (HR - ER).normalized()
+    m.ell(HR, (0.24, 0.26, 0.24), SHIRT, 'handR'); m.cap(HR - d * 0.12, HR, 0.2, 0.22, SHIRT, 'handR')
     for k in range(4):
-        m.box((-1.02 + 0.68 * k, -0.9 + DY, 1.08), (0.05, 1.3, 0.24), GOLDD, 'drawer', mat='satin')
-    rnd = random.Random(11)
-    for sx, cb in ((1, 'coinsA'), (-1, 'coinsB')):                                                    # coin stacks and loose coins
-        for k in range(5):
-            x = sx * (0.22 + 0.3 * k); h = 0.1 + 0.05 * ((k * 3) % 4)
-            m.cyl((x, -1.6 + DY, 0.98), (x, -1.6 + DY, 0.98 + h), 0.13, GOLD, cb, n=8, mat='satin', bevel=0.015)
-            m.cyl((x, -1.6 + DY, 0.98 + h), (x + 0.02, -1.59 + DY, 1.0 + h), 0.13, GOLDD, cb, n=8, mat='satin')
-        for k in range(16):
-            x = sx * rnd.uniform(0.12, 1.5); y = rnd.uniform(-1.42, -0.95) + DY; z = 1.0 + rnd.uniform(0, 0.05)
-            m.cyl((x, y, z), (x + rnd.uniform(-0.01, 0.01), y + rnd.uniform(-0.01, 0.01), z + 0.035), 0.125, GOLD if k % 3 else GOLDD, cb, n=8, mat='satin')
-    # ---- crank on its right, bell on top
-    m.cyl((-2.02, 0.6, 2.3), (-2.3, 0.6, 2.3), 0.15, GOLD, 'body', n=10, mat='satin', bevel=0.03)
-    m.cyl((-2.26, 0.6, 2.3), (-2.42, 0.6, 2.3), 0.11, GOLDD, 'crank', n=8, mat='satin')
-    bar(m, (-2.38, 0.6, 2.3), (-2.38, 0.26, 2.98), 0.14, GOLD, 'crank', d=0.07, side=X, bevel=0.025, ext=0.12)
-    m.cyl((-2.36, 0.26, 2.98), (-2.84, 0.26, 2.98), 0.1, WOOD, 'crank', n=8, mat='satin', bevel=0.03)
-    m.cyl((-2.84, 0.26, 2.98), (-2.88, 0.26, 2.98), 0.115, GOLD, 'crank', n=8, mat='satin')
-    m.cyl((0, 0.75, 3.9), (0, 0.75, 4.12), 0.07, GOLDD, 'body', n=6, mat='satin')
-    m.lathe([(0, 0.62), (0.1, 0.6), (0.26, 0.5), (0.36, 0.34), (0.42, 0.14), (0.47, 0.0), (0.4, 0.0), (0, 0.06)], GOLD, 'bell', base=(0, 0.75, 3.95), n=12, mat='satin', thr=60)
-    m.ball((0, 0.75, 4.6), 0.07, GOLD, 'bell', mat='satin', sub=1)
-    m.cyl((0.5, 0.75, 3.92), (0.56, 0.75, 4.2), 0.03, GOLDD, 'bell', n=5, mat='satin')
-    m.ball((0.53, 0.75, 4.22), 0.08, GOLDD, 'bell', mat='satin', sub=1)
+        z = 0.13 - 0.09 * k; m.cap(HR + V((-0.1, -0.2, z)), HR + V((0.14, -0.2, z - 0.01)), 0.075, 0.07, SHIRT, 'handR')
+    m.cap(HR + V((0.14, -0.02, 0.16)), HR + V((0.06, -0.22, 0.24)), 0.075, 0.07, SHIRT, 'handR')
+    ga = V((-0.1, -0.12, 1)).normalized(); GH = HR + ga * 1.5
+    rings(m, HR - ga * 0.42 + V((0, -0.06, 0)), ga, [(0.0, 0), (0.09, 0.02), (0.11, 0.08), (0.07, 0.15), (0.06, 0.4), (0.075, 0.9), (0.06, 1.5), (0.085, 1.7), (0.085, 1.95)], [BRS, BRS, BRS, None, None, None, None, None], WOOD, 'gavel', n=8, mat=TI)
+    gx = Y - ga * Y.dot(ga); gx.normalize()
+    hp = [(0.0, -0.66), (0.4, -0.66), (0.46, -0.61), (0.46, -0.47), (0.38, -0.44), (0.36, -0.36), (0.42, -0.33), (0.42, -0.26), (0.34, -0.22), (0.31, 0.0)]; hp = hp + [(r, -z) for r, z in hp[-2::-1]]
+    rings(m, GH, gx, hp, [WOODD, WOODD, WOOD, WOOD, BRSD, BRS, BRS, BRS, WOOD, WOOD, BRS, BRS, BRS, BRSD, WOOD, WOOD, WOODD, WOODD], WOOD, 'gavel', n=16, mat=TI)
+    m.bone('hitfx', GH - gx * 0.6, 'gavel')
+    for k in range(12):                                                    # the word SOLD, as light
+        a = math.tau * k / 12; q = basis(gx, ga); o = GH - gx * 0.62 + q @ V((0.44 * math.cos(a), 0.44 * math.sin(a), 0)); dd = (q @ V((math.cos(a), math.sin(a), 0.35))).normalized()
+        m.lathe([(0, 0), (0.07, 0.14), (0, 0.5 + 0.2 * (k % 3))], GLOW, 'hitfx', base=o, axis=dd, n=4, mat='glow')
 
-    # ---- four cast-iron paws
-    for nm, sx, sy in LEGS:
-        x, y = sx * 1.62, sy * 1.2
-        m.ell((x, y, 0.56), (0.46, 0.46, 0.34), IRON, nm, fuse='f', mat='satin')
-        m.ell((x + sx * 0.06, y - 0.2, 0.26), (0.5, 0.56, 0.26), IRON, nm, fuse='f', mat='satin')
-        for k in (-1, 0, 1):
-            tx = x + sx * 0.06 + k * 0.3; ty = y - 0.68 - 0.06 * (k == 0)
-            m.ell((tx, ty, 0.17), (0.17, 0.27, 0.17), IRON, nm, fuse='f', mat='satin')
-            m.cone((tx, ty - 0.2, 0.2), (tx + k * 0.04, ty - 0.52, 0.03), 0.085, 0.0, GOLD, nm, n=6, mat='satin')
-        m.torus((x, y, 0.62), 0.44, 0.06, GOLD, nm, n=12, m=5, mat='satin')
+    # ---- where the left hand was: till roll
+    sp = HL + V((0, -0.2, -0.05)); sx = V((1, 0.28, 0)).normalized()
+    m.cyl(sp - sx * 0.24, sp + sx * 0.24, 0.05, BRSD, 'foreL', n=6, mat=BR); bar_ = HL + V((0, 0.02, 0.02))
+    rings(m, sp - sx * 0.16, sx, [(0.0, 0), (0.29, 0), (0.29, 0.32), (0.0, 0.32)], [PAPER, PAPER, PAPER], PAPER, 'spool', n=16, mat=PA, thr=40)
+    for s in (1, -1):
+        rings(m, sp + sx * (0.17 * s) - sx * 0.02, sx, [(0.0, 0), (0.34, 0), (0.34, 0.04), (0.0, 0.04)], None, BRS, 'spool', n=16, mat=BR, ew=0.05); beam(m, bar_ + sx * 0.24 * s, sp + sx * 0.24 * s, 0.07, 0.05, BRSD, 'foreL', mat=BR)
+    # the tape: seven links of simulated paper
+    N = 7; tp = [sp + V((0, -0.29, 0.02)) + V((0.0, -0.05 - 0.02 * i, -0.33 * i)) if i < 5 else None for i in range(N + 1)]
+    tp = [sp + V((0, -0.3, 0))]; 
+    for i in range(N):
+        tp.append(tp[-1] + V((0.02, -0.04, -0.36)) if i < 3 else tp[-1] + V((0.10, -0.33, -0.05)) if i < 5 else tp[-1] + V((0.05, -0.34, 0.0)))
+    bs = []
+    for i in range(N):
+        m.bone('tape%d' % i, tp[i], 'foreL' if i == 0 else bs[-1]); bs.append('tape%d' % i)
+    g = []
+    for i in range(N):
+        for u in (0, 0.25, 0.5, 0.75) if i < N - 1 else (0, 0.25, 0.5, 0.75, 1.0):
+            c = tp[i].lerp(tp[i + 1], u); wv = 1.0; g.append([c - sx * 0.15, c - sx * 0.10, c + sx * 0.10, c + sx * 0.15])
 
-    # ---- receipt tape whips
-    wL = tape_whip(m, 'whipL', [(2.06, -0.32, 2.36), (2.75, -0.5, 2.95), (3.45, -0.95, 2.95), (3.9, -1.65, 2.35), (3.92, -2.3, 1.65), (3.72, -2.62, 1.22), (3.45, -2.55, 1.06), (3.4, -2.34, 1.22), (3.56, -2.3, 1.36)],
-                   'body', w0=(0, 1, 0.2))
-    wR = tape_whip(m, 'whipR', [(-2.06, -0.32, 2.36), (-2.8, -0.4, 3.05), (-3.5, -0.75, 3.2), (-3.98, -1.3, 2.8), (-4.0, -1.95, 2.2), (-3.75, -2.35, 1.8), (-3.45, -2.3, 1.62), (-3.4, -2.08, 1.78), (-3.56, -2.02, 1.92)],
-                   'body', w0=(0, 1, 0.2))
-    tp = KF.p(1.36, -0.24, 0.52)
-    wT = tape_whip(m, 'tongue', [tp, tp + V((0.05, -0.75, 0.35)), (1.5, -2.45, 2.7), (1.42, -3.15, 1.95), (1.25, -3.5, 1.2), (1.1, -3.62, 0.8), (0.95, -3.48, 0.62), (0.95, -3.3, 0.78)], 'body', W=0.5, w0=(1, 0, 0))
+    def tw(i, j):
+        k = min(N - 1, i // 4); return {bs[k]: 1.0} if i % 4 or k == 0 or i == 4 * N else {bs[k]: 0.5, bs[k - 1]: 0.5}
+    sheet(m, g, 0.018, PAPER, mat=PA, w=tw, colf=lambda i, j: RED if j != 1 and True and j in (0, 2) and False else INK if j == 1 and i % 2 else PAPER, hem=RED, thr=60)
+    dangle(m, bs, tp[-1], freq=0.95, damp=0.2, floor=0.05, drive=lambda c, t: (2.2 * sn(t, 0.1), -2.6 + 1.5 * sn(t, 0.4), 0))
 
-    # ---- animation
-    QL = [('legFL', 0), ('legFR', 0.5), ('legBL', 0.5), ('legBR', 0)]
-    animate(m, 'quad', body='body', legs=QL, attack='slam', death='collapse', stride=12, dur_move=1.2, bob=0.0)
-    plant(m, 12, 0.72, 1.0, 0.5, legs=QL)
-    KY = KF.d(0, 1, 0)                                         # the way a key goes down
-    DR = lambda a: {'drawer': P(loc=(0, a, 0))}                # a < 0 opens
+    # ---- the banner he flies: from the shoulders, down the back
+    rows = [(2.72, 1.0), (2.05, 1.2), (1.42, 1.36), (0.82, 1.52)]; W2 = 1.22; cb = []
+    for i in range(3):
+        m.bone('cape%d' % i, (0, rows[i][1], rows[i][0]), 'till' if i == 0 else cb[-1]); cb.append('cape%d' % i)
+    m.cyl((-1.32, 1.0, 2.74), (1.32, 1.0, 2.74), 0.05, BRS, 'till', n=8, mat=BR)
+    for s in (1, -1):
+        m.ball((1.36 * s, 1.0, 2.74), 0.1, BRS, 'till', mat=BR, sub=1)
+    nu = 13; g = []
+    for i in range(nu):
+        x = -W2 + 2 * W2 * i / (nu - 1); row = []
+        for j in range(7):
+            r = j // 2; z = rows[r][0] if j % 2 == 0 else (rows[r][0] + rows[r + 1][0]) / 2; y = rows[r][1] if j % 2 == 0 else (rows[r][1] + rows[r + 1][1]) / 2
+            row.append(V((x * (1 + 0.03 * j), y + 0.045 * math.sin(i * 1.6) * (0.4 + j * 0.2), z - (0.16 * (i % 2) if j == 6 else 0))))
+        g.append(row)
+    sheet(m, g, 0.045, RED, mat=CL, hem=YEL, colf=lambda i, j: YEL if j == 0 else RED, w=lambda i, j: {cb[min(2, j // 2)]: 1.0} if j % 2 or j in (0, 6) else {cb[j // 2]: 0.5, cb[j // 2 - 1]: 0.5})
+    dangle(m, cb, (0, 1.6, 0.4), freq=1.25, damp=0.34, hang=0.2, lim=38, hinge=(1, 0, 0), drive=lambda c, t: (0.5 * sn(t, 0.3), 1.0 + 0.9 * sn(2 * t), 0))
+    for i, (s, h, w) in enumerate((('EVERYTHING', 0.27, 2.1), ('MUST GO', 0.34, 1.9))):
+        a, b = V((0, rows[i][1], rows[i][0])), V((0, rows[i + 1][1], rows[i + 1][0])); up = (a - b).normalized()
+        f = Fr(a.lerp(b, 0.72) + V((0, 0.0, 0)), basis(up, (-1, 0, 0))); txt(m, f, s, h, YEL, cb[i], mat=PA, lift=0.085, w=w, th=0.055)
 
-    mir = lambda ds: [(-x, y, z) for x, y, z in ds]
-    lash = [(-0.1, -1, -0.25), (-0.16, -1, -0.36), (-0.1, -1, -0.3), (0.05, -1, -0.05)]              # thrown straight out at the target
-    rear = [(0.6, 0.15, 0.8), (0.3, 0.5, 0.8), (-0.1, 0.7, 0.5), (-0.3, 0.4, -0.3)]                  # drawn up and back over its shoulders
-    LASH = {**tape_pose(wL, lash), **tape_pose(wR, mir(lash)), **tape_pose(wT, [(-0.05, -1, 0.1), (-0.12, -1, -0.22), (-0.16, -1, -0.42), (-0.1, -1, -0.15)])}
-    REAR = {**tape_pose(wL, rear), **tape_pose(wR, mir(rear)), **tape_pose(wT, [(0, -0.35, 1), (0, 0.15, 1), (0, 0.6, 0.6), (0, 0.7, -0.2)])}
+    # ---- tags
+    tag(m, 'tagA', 'head', (1.0, -0.26, 3.02), ('-50%',), size=(0.36, 0.42), string=0.1, h=0.13)
+    tag(m, 'tagB', 'gavel', GH - ga * 0.26 + V((0.02, -0.12, 0)), ('NOT', 'FOR', 'SALE'), size=(0.4, 0.58), string=0.1, h=0.12, col=YEL, ink=BLK)
+    tag(m, 'tagC', 'armR', (-1.5, -0.38, 2.3), ('ARM', '$20'), size=(0.34, 0.46), string=0.1, h=0.13)
 
-    def stand(dy=0.0, dz=0.0, th=0.0):
-        """Body shifted by (dy, dz) and pitched th degrees with all four paws left where they are."""
-        p = {'body': P(loc=(0, dy, dz), rot=(th, 0, 0))}
-        for nm, sx, sy in LEGS:
-            p[nm] = P(loc=(0, -dy, -dz - sy * 1.2 * math.sin(rad(th))), rot=(-th, 0, 0))
-        return p
+    # ---- motion
+    for sd, bend in (('R', (0, -1, 0)), ('L', (0, -1, 0))):
+        def mv(c, t, sd=sd):
+            if c != 'move':
+                return None
+            u = (t + (0.0 if sd == 'R' else 0.5)) % 1.0; A, up_ = (0.36, 0.2) if sd == 'R' else (0.3, 0.12)
+            if u < 0.58:
+                return V((0, -A + 2 * A * u / 0.58, 0)), (0, 0, 0)
+            k = (u - 0.58) / 0.42; return V((0, A - 2 * A * ease(k), up_ * math.sin(math.pi * k))), (-14 * math.sin(math.tau * k) * (sd == 'R'), 0, 0)
+        plant_ik(m, 'leg' + sd, 'shin' + sd, 'foot' + sd, bend=bend, move=mv)
 
-    def whips(t, amp, f=1.0, w=0.0, k=0.0):
-        """amp: idle sway. w: reared back and up (wind-up). k: lashed forward and in (strike)."""
-        p = {}
-        for sg, info in ((1, wL), (-1, wR)):
-            for i, (b, *_r) in enumerate(info):
-                ew, ek = REAR[b], LASH[b]
-                p[b] = P(rot=(w * ew[0] + k * ek[0], w * ew[1] + k * ek[1] + sg * amp * 0.6 * sn(t * f, 0.2 - 0.17 * i), w * ew[2] + k * ek[2] + sg * amp * sn(t * f, -0.17 * i)))
-        for i, (b, *_r) in enumerate(wT):
-            ew, ek = REAR[b], LASH[b]
-            p[b] = P(rot=(w * ew[0] + k * ek[0] + amp * 0.7 * sn(t * f, 0.4 - 0.17 * i), w * ew[1] + k * ek[1], w * ew[2] + k * ek[2] + amp * sn(t * f, 0.1 - 0.17 * i)))
-        return p
+    def flags(u, t=0.0):
+        return {'fl%d' % i: P(loc=(0, 0, 0.30 * max(0.0, min(1.15, u(i))) - 0.22)) for i in range(4)}
 
-    def keys(t, a=0.07, f=4):
-        return {'keysA': P(loc=tuple(KY * a * max(0.0, sn(t * f)))), 'keysB': P(loc=tuple(KY * a * max(0.0, sn(t * f, 0.5))))}
-
-    def blink(k):
-        return {'eyeL': P(s=(1, 1, max(0.06, 1 - k))), 'eyeR': P(s=(1, 1, max(0.06, 1 - k)))}
+    def draw(o):
+        return {'drawer': P(loc=(0, -0.78 * o, -0.02 * o)), 'gold': P(s=(1, 1, max(0.03, min(1, 0.1 + 1.6 * o))))}
+    calm = {'coins': P(s=0.02), 'hitfx': P(s=0.02)}
 
     def idle(t):
-        return merge(stand(0, 0.035 * sn(t), 0.7 * sn(t, 0.2)), whips(t, 7), keys(t, 0.06, 3), DR(0.12 * (0.5 + 0.5 * sn(t))), blink(bump(t, 0.72, 0.76, 0.8)), {
-            'crank': P(rot=(360 * t, 0, 0)), 'bell': P(rot=(3 * sn(t * 2), 4 * sn(t), 0)),
-            'flagA': P(loc=(0, 0, 0.05 * sn(t, 0.1))), 'flagB': P(loc=(0, 0, 0.05 * sn(t, 0.6)))})
+        c = bump(t, 0.55, 0.68, 0.9)                                       # counts the takings once a cycle
+        return merge(calm, draw(0.05 + 0.07 * sn(t, 0.1) + 0.3 * c), flags(lambda i: 0.35 + 0.3 * sn(t, 0.12 * i) + 0.5 * c),
+                     {'body': P(loc=(0.05 * sn(t), 0, 0.02 * sn(2 * t)), rot=(1.0 * sn(2 * t, 0.1), 2.2 * sn(t), 0)), 'till': P(rot=(1.5 + 1.5 * sn(2 * t, 0.2), -1.2 * sn(t), 5 * sn(t, 0.1))), 'head': P(rot=(2 * sn(2 * t, 0.4), 2.5 * sn(t, 0.35), 5 * sn(t, 0.2))),
+                      'hat': P(loc=(0, 0, 0.015 + 0.015 * sn(2 * t, 0.6)), rot=(0, 3 * sn(t, 0.5), 0)), 'crank': P(rot=(-360 * seg(t, 0.5, 0.74), 0, 0)), 'armR': P(rot=(3 * sn(2 * t, 0.3), 3 * sn(t, 0.2), 0)), 'handR': P(rot=(7 * sn(2 * t, 0.5), 5 * sn(t, 0.4), 0)),
+                      'armL': P(rot=(-6 * sn(t, 0.1), -3 * sn(t), 0)), 'foreL': P(rot=(-8 - 7 * sn(t, 0.2), 0, 6 * sn(t, 0.4))), 'spool': P(rot=(20 * sn(t), 0, 0))})
     m.clip('idle', 2.8, idle, True)
-    override(m, 'move', lambda t: {'body': P(loc=(0, 0, 0.05 * abs(sn(t))), rot=(0, 1.2 * sn(t), 0))})
-    m.layer('move', lambda t: merge(whips(t, 13, 1, 0.15), keys(t, 0.06, 4), DR(0.14 * sn(t * 2)), {
-        **{nm: P(loc=(0, 0, -0.05 * abs(sn(t)))) for nm, sx, sy in LEGS},
-        'crank': P(rot=(360 * t, 0, 0)), 'bell': P(rot=(7 * sn(t * 2), 9 * sn(t), 0)),
-        'flagA': P(loc=(0, 0, 0.08 * sn(t * 2, 0.1))), 'flagB': P(loc=(0, 0, 0.08 * sn(t * 2, 0.6)))}))
+
+    def move(t):
+        b = sn(2 * t, 0.1)
+        return merge(calm, draw(0.1 + 0.09 * b), flags(lambda i: 0.35 + 0.3 * sn(2 * t, 0.12 * i)),
+                     {'body': P(loc=(0.1 * sn(t, 0.55), 0, 0.045 * b - 0.04), rot=(4, 6.5 * sn(t, 0.55), 4 * sn(t, 0.3))), 'till': P(rot=(3 + 2 * b, -3 * sn(t, 0.6), -7 * sn(t, 0.3))), 'head': P(rot=(-2 * b, -3 * sn(t, 0.7), 4 * sn(t, 0.3))), 'hat': P(loc=(0, 0, 0.03 + 0.03 * b), rot=(0, 5 * sn(t, 0.7), 0)),
+                      'armR': P(rot=(14 * sn(t, 0.3), 0, 0)), 'handR': P(rot=(-10 * sn(t, 0.35), 4 * sn(t), 0)), 'armL': P(rot=(-20 * sn(t, 0.3), 0, 0)), 'foreL': P(rot=(-10, 0, 0)), 'spool': P(rot=(360 * t, 0, 0))})
+    m.clip('move', 0.95, move, True)
 
     def attack(t):
-        w = bump(t, 0.0, 0.28, 0.45); k = bump(t, 0.3, 0.52, 1.0)
-        return merge(stand(0.12 * w - 0.3 * k, 0.07 * w - 0.04 * k, -5 * w + 5 * k), whips(t, 3, 2, w, k), keys(t, 0.07, 5), DR(0.3 * w - 1.25 * k), {
-            'eyeL': P(s=(1, 1, 1 - 0.5 * w + 0.35 * k)), 'eyeR': P(s=(1, 1, 1 - 0.5 * w + 0.35 * k)),
-            'flagA': P(loc=(0, 0, -0.15 * w + 0.3 * k)), 'flagB': P(loc=(0, 0, -0.15 * w + 0.22 * k)),
-            'crank': P(rot=(720 * seg(t, 0.05, 0.6), 0, 0)), 'bell': P(rot=(14 * sn(t * 5) * k, 10 * sn(t * 4) * k, 0)),
-            'coinsA': P(loc=(0, 0, 0.14 * bump(t, 0.4, 0.55, 0.8))), 'coinsB': P(loc=(0, 0, 0.1 * bump(t, 0.42, 0.58, 0.82)))})
+        w = seg(t, 0.0, 0.27) * (1 - seg(t, 0.28, 0.40)); k = seg(t, 0.29, 0.40) * (1 - seg(t, 0.58, 1.0)); im = bump(t, 0.385, 0.44, 0.7); sh = math.sin(t * 95) * bump(t, 0.40, 0.42, 0.6); op = seg(t, 0.38, 0.44) * (1 - seg(t, 0.7, 0.95))
+        return merge(draw(1.0 * op + 0.05), flags(lambda i: 0.2 + 1.0 * seg(t, 0.40 + 0.03 * i, 0.46 + 0.03 * i) * (1 - seg(t, 0.82, 1.0))),
+                     {'coins': P(loc=(0, -0.55 * im, 0.55 * im - 0.7 * seg(t, 0.5, 0.75)), s=max(0.02, 1.25 * im), rot=(0, 0, 90 * t)), 'hitfx': P(s=max(0.02, 1.1 * im)), 'eyes': P(s=(1, 1, 1 + 0.12 * (w + k))),
+                      'body': P(loc=(-0.05 * w + 0.03 * k, 0.16 * w - 0.2 * k, 0.05 * w - 0.17 * k + 0.02 * sh), rot=(-8 * w + 11 * k, -5 * w + 3 * k, -15 * w + 14 * k)), 'till': P(rot=(-7 * w + 9 * k + sh, 0, -10 * w + 12 * k)), 'head': P(rot=(-3 * w + 6 * k, 0, 12 * w - 14 * k)),
+                      'hat': P(loc=(0, 0, 0.22 * bump(t, 0.38, 0.52, 0.72)), rot=(0, -10 * bump(t, 0.38, 0.52, 0.76), 0)), 'crank': P(rot=(-360 * seg(t, 0.3, 0.6), 0, 0)),
+                      'armR': P(rot=(-88 * w - 34 * k, 10 * w, 14 * k)), 'foreR': P(rot=(-22 * w - 12 * k, 0, 0)), 'handR': P(rot=(28 * w + 128 * k, 0, 0)),
+                      'armL': P(rot=(26 * w - 40 * k, -14 * w - 8 * k, 0)), 'foreL': P(rot=(-10 * w - 24 * k, 0, 10 * w)), 'spool': P(rot=(-400 * seg(t, 0.3, 0.7), 0, 0))})
     m.clip('attack', 0.62, attack, False)
 
     def hit(t):
-        k = bump(t, 0.0, 0.25, 1.0)
-        return merge(stand(0.1 * k, 0, -3.5 * k), whips(t, 10 * k, 1, 0.3 * k), DR(-0.4 * k), blink(0.75 * k), {
-            'bell': P(rot=(16 * sn(t * 3) * k, 12 * k, 0)), 'flagA': P(loc=(0, 0, -0.2 * k)), 'flagB': P(loc=(0, 0, -0.14 * k)),
-            'keysA': P(loc=tuple(KY * 0.07 * k)), 'crank': P(rot=(-60 * k, 0, 0))})
+        k = bump(t, 0.0, 0.24, 1.0); j = math.sin(t * 44) * (1 - t) * k
+        return merge(calm, draw(0.35 * k), flags(lambda i: 0.35 + 0.6 * k * (i % 2) + 0.1 * j), {'body': P(loc=(0, 0.08 * k, 0), rot=(-5 * k, 0, 6 * k)), 'till': P(rot=(-6 * k, 3 * j, 7 * k)), 'head': P(rot=(-7 * k, 5 * j, -8 * k)), 'hat': P(loc=(0, 0, 0.14 * k), rot=(0, 12 * j, 0)),
+                                                                                    'armR': P(rot=(10 * k, 0, 0)), 'armL': P(rot=(-14 * k, -8 * k, 0)), 'eyes': P(s=(1, 1, 1 - 0.65 * k))})
     m.clip('hit', 0.36, hit, False)
 
-    # death: the drawer flies out and dumps its coins, the paws splay, the tape drops, the bell rolls off
-    tg = {
-        'body': ((0, 0.15, 0.74), (-3, 2.5, 0), 0.1),
-        'legFL': ((2.25, -1.55, 0.72), (0, 0, -38), 0.05), 'legFR': ((-2.25, -1.55, 0.72), (0, 0, 38), 0.07),
-        'legBL': ((2.3, 1.5, 0.72), (0, 0, 205), 0.09), 'legBR': ((-2.3, 1.5, 0.72), (0, 0, -205), 0.06),
-        'drawer': ((0.25, -3.0, 0.32), (0, 0, -9), 0.0),
-        'coinsA': ((1.3, -4.4, 0.02), (0, 0, 20), 0.06), 'coinsB': ((-0.9, -4.7, 0.02), (0, 0, -30), 0.09),
-        'bell': ((-1.4, 2.9, 0.47), (115, 0, 40), 0.12),
-        'crank': ((-3.2, 1.2, -0.2), (0, 90, 30), 0.1),
-        'flagA': ((0.3, -0.25, 3.3), (0, 0, 0), 0.12), 'flagB': ((-0.2, -0.2, 3.36), (0, 0, 0), 0.16),
-    }
-    tg.update(lay_tape(wL, (2.5, -0.9, 0), -35, -22, z=(0.06, 0.1, 0.14, 0.3), delay=0.05))
-    tg.update(lay_tape(wR, (-2.5, -0.9, 0), 215, 24, z=(0.06, 0.2, 0.14, 0.4), delay=0.08))
-    tg.update(lay_tape(wT, (1.9, -2.3, 0), -70, 20, z=(0.06, 0.1, 0.14, 0.3), delay=0.02))
+    def enrage(t):
+        j = math.sin(math.tau * 10 * t); b = sn(2 * t)
+        return merge({'hitfx': P(s=0.02), 'coins': P(loc=(0, 0, 0.1 * b), s=0.5 + 0.12 * j, rot=(0, 0, 360 * t))}, draw(0.72 + 0.1 * j), flags(lambda i: 0.9 + 0.25 * math.sin(math.tau * (3 * t + 0.25 * i))),
+                     {'body': P(loc=(0.04 * sn(t), 0, 0.025 * b), rot=(3, 3 * sn(t) + 0.5 * j, 0)), 'till': P(rot=(4 + 2 * b, 0.6 * j, 8 * sn(t))), 'head': P(rot=(3 * b, 1.5 * j, 6 * sn(t, 0.1))), 'hat': P(loc=(0, 0, 0.08 + 0.05 * b), rot=(0, 5 * j, 0)), 'crank': P(rot=(-1080 * t, 0, 0)),
+                      'eyes': P(s=(1, 1, 1.12)), 'armR': P(rot=(-58 + 10 * b, 0, 0)), 'foreR': P(rot=(-10, 0, 0)), 'handR': P(rot=(44 - 18 * b, 0, 0)), 'armL': P(rot=(-34 - 12 * sn(2 * t, 0.2), -10, 0)), 'foreL': P(rot=(-22, 0, 14 * b)), 'spool': P(rot=(720 * t, 0, 0))})
+    m.clip('enrage', 1.6, enrage, True)
 
-    def death_x(t):
-        r = bump(t, 0.0, 0.08, 0.2)
-        return merge(keys(t, 0.07 * (1 - seg(t, 0.2, 0.6)), 8), {
-            'eyeL': P(s=(1, 1, max(0.05, 1 + 0.3 * r - seg(t, 0.45, 0.8)))), 'eyeR': P(s=(1, 1, max(0.05, 1 + 0.3 * r - seg(t, 0.55, 0.95)))),
-            'bell': P(rot=(20 * sn(t * 6) * r, 0, 0)), 'crank': P(rot=(540 * seg(t, 0, 0.3), 0, 0)),
-            'coinsA': P(s=(1 + 0.35 * seg(t, 0.3, 0.7), 1 + 0.35 * seg(t, 0.3, 0.7), 1)), 'coinsB': P(s=(1 + 0.35 * seg(t, 0.3, 0.7), 1 + 0.35 * seg(t, 0.3, 0.7), 1))})
-    scatter(m, tg, dur=1.9, extra=death_x)
+    # death: one last lot. The flags run up S, O, L, D; the crate leg gives; the till goes over and pays out
+    tg = {'body': ((0.35, 0.25, 0.42), (-4, 24, 8), 0.44, 0.64, dict(hop=0.05)), 'hat': ((-1.35, -1.7, 0.02), (0, 0, 30), 0.55, 0.88, dict(arc=0.9, spin=(360, 0, 0), hop=0.1)),
+          'gavel': ((-1.9, -1.1, 0.42), (88, 0, -34), 0.34, 0.6, dict(arc=0.25, hop=0.09)), 'footL': ((1.85, -0.5, 0.6), (0, 0, 40), 0.4, 0.66, dict(arc=0.12, hop=0.05)), 'footR': ((-0.85, -0.55, 0.24), (0, 0, -20), 0.42, 0.6, dict(hop=0.0))}
+
+    def last(t):
+        r = seg(t, 0.02, 0.16); q = r * (1 - seg(t, 0.4, 0.52)); f = seg(t, 0.44, 0.64); sh = math.sin(t * 85) * q; pay = seg(t, 0.6, 0.66); dim = seg(t, 0.72, 0.92)
+        return merge(flags(lambda i: 0.2 + 1.0 * seg(t, 0.06 + 0.07 * i, 0.1 + 0.07 * i) - 0.3 * bump(t, 0.6, 0.64, 0.7)), {'drawer': P(loc=(0, -0.5 * r * (1 - 0.7 * seg(t, 0.3, 0.38)) - 0.55 * pay, 0)), 'gold': P(loc=(0, 0, -0.35 * dim), s=(1 - 0.95 * dim, 1 - 0.95 * dim, max(0.03, 1.0 * r * (1 - dim)))), 'hitfx': P(s=0.02),
+                      'coins': P(loc=(0.0, -0.55 * pay, -1.0 * seg(t, 0.66, 0.84) + 0.35 * bump(t, 0.6, 0.67, 0.8)), s=max(0.02, 1.5 * pay)), 'eyes': P(s=(1, 1, max(0.04, 1 + 0.12 * r - 1.1 * dim))),
+                      'body': P(loc=(0, 0.06 * r, 0), rot=(-6 * r, 2 * sh, 0)), 'till': P(rot=(-6 * q + 2 * f, 3 * sh, 0)), 'head': P(rot=(-6 * q, 3 * sh + 5 * f, 0)), 'crank': P(rot=(-1080 * seg(t, 0.05, 0.5) + 60 * f, 0, 0)),
+                      'armR': P(rot=(-60 * q + 6 * f, 30 * f, 0)), 'foreR': P(rot=(-26 * q - 30 * f, 0, 0)), 'armL': P(rot=(-70 * q - 20 * f, -8 * f, 0)), 'foreL': P(rot=(-20 * q - 30 * f, 0, 0)),
+                      'legR': P(rot=(-62 * f, 0, 10 * f)), 'shinR': P(rot=(30 * f, 0, 0)), 'legL': P(rot=(-50 * f, 0, -20 * f)), 'shinL': P(rot=(12 * f, 0, 0))})
+    scatter2(m, tg, 2.3, last, hop=0.05)
