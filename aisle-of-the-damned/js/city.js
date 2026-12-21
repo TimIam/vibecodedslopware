@@ -380,6 +380,15 @@ function capital(city) {
   return finish(c, r);
 }
 
+// Is (x, z) on a street's pavement (or within pad of its edge)?
+function onStreet(c, x, z, pad = 0) {
+  for (const st of c.streets) for (let i = 1; i < st.pts.length; i++) {
+    const [ax, az] = st.pts[i - 1], [bx, bz] = st.pts[i], dx = bx - ax, dz = bz - az, l = dx * dx + dz * dz || 1;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l));
+    if (Math.hypot(x - ax - t * dx, z - az - t * dz) < st.w / 2 + pad) return true;
+  }
+  return false;
+}
 function finish(c, r) {
   const name = makeNamer(rng(c.seed + 11));
   for (const p of c.plots) { finishPlot(c, p, r); p.name = name(p.tier, p.district); }
@@ -390,6 +399,7 @@ function finish(c, r) {
       const [ax, az] = st.pts[i - 1], [bx, bz] = st.pts[i], len = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / len, dz = (bz - az) / len;
       for (let t = carry; t < len; t += 26) {
         const off = st.w / 2 + 0.7, x = ax + dx * t - dz * side * off, z = az + dz * t + dx * side * off;
+        if (onStreet(c, x, z, 0.6)) continue;     // a lamp off one street can land in the middle of a street it crosses
         if (c.plots.some(p => inBox(plotBox(p), x, z, 0.6)) || c.civic.some(cv => cv.w && inBox({ x: cv.x, z: cv.z, hw: cv.w / 2, hd: cv.d / 2, rot: cv.rot }, x, z, 0.6))) continue;
         c.lamps.push([+x.toFixed(2), +z.toFixed(2), +Math.atan2(dx * side, -dz * side).toFixed(3)]); side = -side;
       }
