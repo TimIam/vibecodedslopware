@@ -20,6 +20,8 @@
 //    both migrations run on a real in-memory Postgres and the SQL is compared with items.js and world.js
 //    function by function (fair price, gear check, can-equip, quality odds, levels), then the RPCs are
 //    played as users (quest rewards minted, stacks capped).
+// 6. The massive world (tools/backend-world.mjs): static checks on the two massive-world migrations, then every
+//    migration in order on PGlite and the property RPCs played as players, plus the one-time save conversion.
 //      npm i --prefix <scratch dir> @electric-sql/pglite
 //      AOTD_PGLITE=<scratch dir>/node_modules/@electric-sql/pglite node aisle-of-the-damned/tools/backend-check.mjs
 import fs from 'node:fs';
@@ -34,6 +36,7 @@ import * as WQ from '../js/world.js';
 import { ECON } from '../js/economy.js';
 import { rng } from '../js/rng.js';
 import { generate, current, privateTables, MIGRATION, SEED_MIGRATION } from './gen-backend-seed.mjs';
+import { checkWorld } from './backend-world.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const sql1 = fs.readFileSync(MIGRATION, 'utf8'), sql2 = fs.readFileSync(SEED_MIGRATION, 'utf8');
@@ -822,6 +825,13 @@ else {
   await db.query(`update aotd.fixtures set x = 5 where id = ${shelf}`);
   await db.exec('reset role');
   eq(await one(`select x from aotd.fixtures where id = ${shelf}`), 2, "pg: cannot move another player's fixture");
+}
+
+// ---- 6. the massive world: sizes, terrain, property (tools/backend-world.mjs; all migrations in order) ----
+{
+  const before = pass + failed;
+  await checkWorld({ ok, eq, PGlite });
+  console.log(`massive world and property: ${pass + failed - before} checks${PGlite ? '' : ' (static only: no PGlite)'}`);
 }
 
 console.log(`${pass} passed, ${failed} failed`);

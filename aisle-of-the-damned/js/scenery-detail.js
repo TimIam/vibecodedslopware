@@ -1,12 +1,13 @@
 // Close-up detail for the outdoor ground (round 3: the camera sits much nearer, a hero is ~100 px tall).
 //   - tiling detail tiles painted in code (grass blades, soil, gravel, snow, sand, cracked earth, asphalt), each
 //     with a normal map, laid over the painted ground map by world position
-//   - groundMaterial(): the terrain material. A splat map (scenery-ground.js paintGround) says where the ground
+//   - groundMaterial(): the terrain material. A splat map (scenery-ground.js splatWindow) says where the ground
 //     is worn to dirt; the edge between the two is cut by the detail itself, so a road edge stays crisp however
 //     far the painted map is magnified. Steep ground (cliffs, risers) turns to banded rock, mapped from the side.
 //   - nearLayer(): thousands of blades / flowers / pebbles / fallen leaves that live in a box round the camera
 //     and wrap as it moves (one draw call each, no CPU per frame). They take their colour from the painted map
-//     and keep off roads, water and paving through the splat map.
+//     and keep off roads, water and paving through the splat map: the 2 x 2 block of ground tiles round the camera
+//     (nearTiles(), kept up to date by scenery-tiles.js; the 46 m box always fits inside it).
 //   - contactBlobs(): a soft dark blob under every tree, rock and prop, so things sit on the ground.
 // Nothing here knows about zones; scenery.js decides what a theme gets.
 // Module workers do not inherit the document's import map. Use the same module URL.
@@ -233,6 +234,13 @@ export function paveDetail(mat, res = 1024) {
 // ---------------------------------------------------------------- near-field layers
 // Shared uniforms: scenery.js moves uNear.center to where the camera looks on the ground.
 export const uNear = { center: { value: new THREE.Vector2() } };
+// The four tiles under the near box: block = (x, z of the block's corner, tile size), p0..p3 / s0..s3 the paint and
+// splat of tiles (0,0) (1,0) (0,1) (1,1) of the block, half = the playable half-size (x, z). One holder per zone.
+export function nearTiles(paint, splat, half = [60, 60], size = 128) {
+  const t = { block: { value: new THREE.Vector3(-size, -size, size) }, half: { value: new THREE.Vector2(half[0], half[1]) }, p: [], s: [] };
+  for (let i = 0; i < 4; i++) { t.p.push({ value: paint }); t.s.push({ value: splat }); }
+  return t;
+}
 const NEAR_BOX = 46;
 function seeds(n, seed) { const a = new Float32Array(n * 4), r = rng(seed); for (let i = 0; i < n * 4; i++) a[i] = r(); return a; }
 function baseGeometry(kind) {
@@ -273,7 +281,7 @@ function baseGeometry(kind) {
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('aHead', new THREE.Float32BufferAttribute(head, 1)); g.setIndex(idx);
   return g;
 }
-// o: { kind, count, seed, paint, splat, ext, half, colors: [c, c, c], own (0 = the ground's colour, 1 = its own), size: [min, max], height,
+// o: { kind, count, seed, tiles (nearTiles()), colors: [c, c, c], own (0 = the ground's colour, 1 = its own), size: [min, max], height,
 //      density (0..1), patch: [frequency, strength], dirt: [from, to] (splat values it fades over; from > to = likes dirt), wind, uTime, uWind, lift }
 export function nearLayer(o) {
   const g = baseGeometry(o.kind);
@@ -283,8 +291,9 @@ export function nearLayer(o) {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: o.kind === 'pebbles' ? 0.85 : 1, metalness: 0, side: flat ? THREE.FrontSide : THREE.DoubleSide });
   const cols = (o.colors || ['#ffffff']).map(c => new THREE.Color(c)); while (cols.length < 3) cols.push(cols[cols.length - 1]);
   const U = {
-    uNfCenter: uNear.center, uNfPaint: { value: o.paint }, uNfSplat: { value: o.splat },
-    uNfA: { value: new THREE.Vector4(NEAR_BOX, o.ext, o.half, o.own ?? 0.3) },
+    uNfCenter: uNear.center, uNfBlock: o.tiles.block, uNfHalf: o.tiles.half,
+    uNfP0: o.tiles.p[0], uNfP1: o.tiles.p[1], uNfP2: o.tiles.p[2], uNfP3: o.tiles.p[3], uNfS0: o.tiles.s[0], uNfS1: o.tiles.s[1], uNfS2: o.tiles.s[2], uNfS3: o.tiles.s[3],
+    uNfA: { value: new THREE.Vector4(NEAR_BOX, 0, 0, o.own ?? 0.3) },
     uNfB: { value: new THREE.Vector4(o.size[0], o.size[1], o.height ?? 1, o.density ?? 1) },
     uNfC: { value: new THREE.Vector4(o.patch?.[0] ?? 0.12, o.patch?.[1] ?? 0.8, o.dirt?.[0] ?? 0.3, o.dirt?.[1] ?? 0.5) },
     uNfD: { value: new THREE.Vector4(o.wind ?? 0, o.lift ?? 1.06, o.kind === 'flowers' ? 1 : 0, o.shore ? 1 : 0) },
@@ -294,20 +303,25 @@ export function nearLayer(o) {
     Object.assign(s.uniforms, U);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
       attribute vec4 aSeed; attribute float aHead;
-      uniform vec2 uNfCenter; uniform sampler2D uNfPaint, uNfSplat; uniform vec4 uNfA, uNfB, uNfC, uNfD; uniform vec3 uNfCol[3]; uniform float uTime, uWind;
+      uniform vec2 uNfCenter, uNfHalf; uniform vec3 uNfBlock; uniform sampler2D uNfP0, uNfP1, uNfP2, uNfP3, uNfS0, uNfS1, uNfS2, uNfS3; uniform vec4 uNfA, uNfB, uNfC, uNfD; uniform vec3 uNfCol[3]; uniform float uTime, uWind;
       float nfHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float nfNoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(nfHash(i), nfHash(i + vec2(1, 0)), f.x), mix(nfHash(i + vec2(0, 1)), nfHash(i + vec2(1, 1)), f.x), f.y); }`)
       .replace('#include <color_vertex>', `#include <color_vertex>
       vec2 nfO = uNfCenter - uNfA.x * 0.5;
       vec2 nfP = mod(aSeed.xy * uNfA.x - nfO, vec2(uNfA.x)) + nfO;                      // where this one stands: it wraps round the view
-      vec2 nfUv = (nfP + uNfA.y) / (2.0 * uNfA.y); nfUv.y = 1.0 - nfUv.y;
-      vec3 nfSp = texture2D(uNfSplat, nfUv).rgb, nfPa = texture2D(uNfPaint, nfUv).rgb;
+      vec2 nfL = nfP - uNfBlock.xy, nfQ = clamp(floor(nfL / uNfBlock.z), 0.0, 1.0);         // which tile of the block, and where in it
+      vec2 nfUv = (nfL - nfQ * uNfBlock.z) / uNfBlock.z; nfUv.y = 1.0 - nfUv.y;
+      vec3 nfSp, nfPa; float nfI = nfQ.x + nfQ.y * 2.0;
+      if (nfI < 0.5) { nfSp = texture2D(uNfS0, nfUv).rgb; nfPa = texture2D(uNfP0, nfUv).rgb; }
+      else if (nfI < 1.5) { nfSp = texture2D(uNfS1, nfUv).rgb; nfPa = texture2D(uNfP1, nfUv).rgb; }
+      else if (nfI < 2.5) { nfSp = texture2D(uNfS2, nfUv).rgb; nfPa = texture2D(uNfP2, nfUv).rgb; }
+      else { nfSp = texture2D(uNfS3, nfUv).rgb; nfPa = texture2D(uNfP3, nfUv).rgb; }
       float nfR = fract(aSeed.w * 17.31 + aSeed.z * 3.7), nfR2 = fract(aSeed.w * 71.7 + aSeed.x * 9.1);
       float nfN = nfNoise(nfP * uNfC.x) * 0.65 + nfNoise(nfP * uNfC.x * 2.7 + 5.3) * 0.35;
       float nfK = step(aSeed.w, uNfB.w + (nfN - 0.5) * uNfC.y * 2.0);
       nfK *= clamp((nfSp.r - uNfC.w) / (uNfC.z - uNfC.w), 0.0, 1.0);                       // roads, paving, trampled ground
       nfK *= 1.0 - smoothstep(0.1, 0.34, nfSp.g) * (1.0 - uNfD.w);                         // water and its shore (uNfD.w lets shore things through)
-      vec2 nfE = abs(nfP) - uNfA.z; nfK *= 1.0 - smoothstep(-0.5, 2.5, max(nfE.x, nfE.y)); // the playable square only
+      vec2 nfE = abs(nfP) - uNfHalf; nfK *= 1.0 - smoothstep(-0.5, 2.5, max(nfE.x, nfE.y)); // the playable square only
       vec2 nfF = abs(nfP - uNfCenter) / (uNfA.x * 0.5); nfK *= 1.0 - smoothstep(0.8, 1.0, max(nfF.x, nfF.y));
       float nfS = nfK * mix(uNfB.x, uNfB.y, nfR);
       vec3 nfOwn = nfR2 < 0.34 ? uNfCol[0] : nfR2 < 0.67 ? uNfCol[1] : uNfCol[2];
@@ -334,15 +348,21 @@ export function nearLayer(o) {
 // ---------------------------------------------------------------- contact blobs
 let blobTex = null;
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3();
-export function contactBlobs(list, opacity = 0.36) {           // [{ x, y, z, r }]
+function blobTexture() {
   if (!blobTex) {
     const c = canvas(128, 128), g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
     gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.45, 'rgba(255,255,255,0.62)'); gr.addColorStop(0.8, 'rgba(255,255,255,0.14)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = gr; g.fillRect(0, 0, 128, 128); blobTex = new THREE.CanvasTexture(c);
   }
+  return blobTex;
+}
+// one material many blob sets can share (a zone's tiles all use their zone's)
+export function contactMaterial(opacity = 0.36) {
+  return new THREE.MeshBasicMaterial({ map: blobTexture(), color: 0x0a0d12, transparent: true, depthWrite: false, opacity, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+}
+export function contactBlobs(list, opacity = 0.36, material = null) {           // [{ x, y, z, r }]
   const geo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-  const mat = new THREE.MeshBasicMaterial({ map: blobTex, color: 0x0a0d12, transparent: true, depthWrite: false, opacity, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
-  const im = new THREE.InstancedMesh(geo, mat, Math.max(1, list.length));
+  const im = new THREE.InstancedMesh(geo, material || contactMaterial(opacity), Math.max(1, list.length));
   list.forEach((l, i) => im.setMatrixAt(i, _m.compose(_p.set(l.x, (l.y || 0) + 0.03, l.z), _q.identity(), _s.set(l.r * 2, 1, l.r * 2))));
   im.count = list.length; im.renderOrder = 2; im.frustumCulled = false; im.name = 'contact';
   return im;

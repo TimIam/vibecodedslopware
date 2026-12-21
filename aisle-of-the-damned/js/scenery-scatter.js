@@ -67,7 +67,7 @@ for (const k of ['env', 'env_ds', 'tree', 'tree_ds']) seeThrough(MATS[k]);
 const SWAY_TREE = /^(tree_(?!crystal|burnt|dead)|cactus)/, SWAY_PLANT = /^(bush|fern|reeds|grass|wheat|flowers|hedge|lilypad|coral)/;
 
 // ---------------------------------------------------------------- atlas
-let atlasP = null;
+let atlasP = null, atlasDone = false;
 const parts = new Map();          // prop name -> [{ geometry, material, glow }]
 export const glowMats = new Map();   // glow material name -> material (scenery brightens them at night)
 export function loadAtlas() {
@@ -91,8 +91,8 @@ export function loadAtlas() {
         });
         parts.set(node.name, list);
       }
-      res(parts);
-    }, undefined, e => { console.warn('scenery: props atlas missing', e?.message || e); res(parts); });
+      atlasDone = true; res(parts);
+    }, undefined, e => { console.warn('scenery: props atlas missing', e?.message || e); atlasDone = true; res(parts); });
   });
   return atlasP;
 }
@@ -124,7 +124,8 @@ export function scatter(name, items, { cast = true, receive = true, chunk = CHUN
       group.add(im);
     }
   };
-  if (geometry) build([{ geometry, material }]); else loadAtlas().then(() => build(parts.get(name)));
+  // once the atlas is in, build now: the streamer times each call and must not have the work slip into a promise
+  if (geometry) build([{ geometry, material }]); else if (atlasDone) build(parts.get(name)); else loadAtlas().then(() => build(parts.get(name)));
   return group;
 }
 
@@ -197,15 +198,18 @@ export function particles(kind, color, count) {
 
 // ---------------------------------------------------------------- soft light pools on the ground (lamps, fires)
 let poolTex = null;
-export function lightPools(list) {          // [{ x, z, r, color }]
+// one material for a whole zone's pools (the night brightens them all at once)
+export function poolMaterial() {
   if (!poolTex) {
     const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
     gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,0.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
     poolTex = new THREE.CanvasTexture(c);
   }
+  return new THREE.MeshBasicMaterial({ map: poolTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.3 });
+}
+export function lightPools(list, material = null) {          // [{ x, z, r, color }]
   const geo = new THREE.PlaneGeometry(1, 1); geo.rotateX(-Math.PI / 2);
-  const mat = new THREE.MeshBasicMaterial({ map: poolTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.3 });
-  const im = new THREE.InstancedMesh(geo, mat, Math.max(1, list.length));
+  const im = new THREE.InstancedMesh(geo, material || poolMaterial(), Math.max(1, list.length));
   list.forEach((l, i) => { im.setMatrixAt(i, _m.compose(_p.set(l.x, l.y ?? 0.06, l.z), _q.identity(), _s.set(l.r * 2, 1, l.r * 2))); im.setColorAt(i, _c.set(l.color)); });
   im.count = list.length; im.renderOrder = 3; im.frustumCulled = false; im.name = 'pools';
   return im;

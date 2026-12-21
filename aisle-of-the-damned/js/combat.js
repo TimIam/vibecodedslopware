@@ -47,6 +47,7 @@ function baseEntity(w, o) {
   };
   e.res.cur = e.res.type === 'rage' ? 0 : e.res.max;
   w.entities.push(e);
+  (w._ix ||= new Map()).set(e.id, e);
   return e;
 }
 
@@ -78,7 +79,16 @@ export function spawnMonster(w, def, opts = {}) {
   return baseEntity(w, { ...def, team: opts.team ?? 9, x: opts.x, y: opts.y, isMonster: true, power: opts.power ?? 1 });
 }
 
-export const byId = (w, id) => w.entities.find(e => e.id === id) || null;
+// By id through an index (w._ix, filled when an entity is made). Whoever takes an entity out of w.entities deletes
+// it from w._ix too (fight.js prune does); an id the index does not know falls back to a search (a pet put back).
+export const byId = (w, id) => {
+  if (id == null) return null;
+  const e = w._ix?.get(id);
+  if (e) return e;
+  const f = w.entities.find(o => o.id === id) || null;
+  if (f) (w._ix ||= new Map()).set(id, f);
+  return f;
+};
 export const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 export const isEnemy = (a, b) => a.team !== b.team;
 

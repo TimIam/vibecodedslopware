@@ -34,6 +34,9 @@ try {
   const hop = async (label, where, opts) => {
     await page.evaluate(([w, o]) => { const A = window.__ad; A.closeModals(); A.heal(); A.teleport(w, o); }, [where, opts || {}]);
     await page.waitForTimeout(350);     // GLBs of this scene arrive (cached after the first lap)
+    // the ground streams in tiles (js/scenery-tiles.js): measure once the view's tiles are all built, so every lap
+    // ends on the same set of tiles
+    for (let t0 = Date.now(); Date.now() - t0 < 20000 && !(await page.evaluate(() => window.__ad.env.tiles?.idle() ?? true));) await page.waitForTimeout(100);
     return page.evaluate(label => {
       const A = window.__ad, G = A.G;
       for (let i = 0; i < 6; i++) { if (G.mode === 'field' || G.mode === 'dungeon') { A.attackNearest(); for (const m of G.world.ents.filter(e => e.alive && e.kind === 'monster' && !e.grubb).slice(0, 3)) A.hit(m.id, 1e6); } A.heal(); A.step(500); }

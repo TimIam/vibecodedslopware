@@ -9,12 +9,15 @@ import { dealDamage } from '../js/combat.js';
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 for (const { id: race, startZone } of RACES) {
-  test(`${race}: a solo level-one enemy is reachable by every starter class`, async () => {
+  test(`${race}: a solo level-one enemy waits just outside town for every starter class`, async () => {
     const zone = buildZone(startZone), [x, z] = arrivalPoint(zone);
+    const town = zone.cityR || PLAZA_R;
     const mobs = zone.camps.flatMap(c => c.members);
     const first = mobs.sort((a, b) => distance({ x, z }, a) - distance({ x, z }, b))[0];
     assert.equal(first.level, 1);
-    assert.ok(Math.hypot(first.x, first.z) > PLAZA_R);
+    assert.ok(zone.camps.find(c => c.members.includes(first))?.starter, 'the nearest monster is the starter camp');
+    assert.ok(Math.hypot(first.x, first.z) > town + 15, 'outside the town (Tim: enemies were too close to the town centres)');
+    assert.ok(mobs.every(m => Math.hypot(m.x, m.z) > town + 15), 'no monster inside or at the edge of town');
     assert.ok(fieldFree(zone, first.x, first.z, 1));
     assert.ok(mobs.slice(1).every(m => distance(first, m) > 12), 'outside other camps’ aggro radii');
     assert.ok(zone.npcs.every(n => distance(first, n) > 9), 'NPCs outside melee aggro');
@@ -23,16 +26,18 @@ for (const { id: race, startZone } of RACES) {
       await G.start({ name: 'Test' + race + cls, race, cls, ruleset: 'pve' });
       G.popup = null;
       const h = G.hero;
-      // Same half-second W, then D as the browser roster. No levels, party or gear cheats.
-      for (const sign of [1, -1]) {
-        G.input.dx = Math.SQRT1_2; G.input.dz = sign * Math.SQRT1_2;
-        for (let i = 0; i < 10; i++) G.step(0.05);
+      assert.ok(G.world.ents.every(e => e.kind !== 'monster' || distance(e, h) > e.aggroR + 20), 'safe arrival: nothing hostile near town');
+      // Walk out of town toward the starter camp (a ground click), as a new player would.
+      G.moveTo = { x: first.x, z: first.z, range: 13 };
+      let target = null;
+      for (let i = 0; i < 1600 && !target; i++) {
+        G.step(0.05);
+        target = G.world.ents.filter(e => e.kind === 'monster' && e.alive && distance(e, h) < 16).sort((a, b) => distance(a, h) - distance(b, h))[0] || null;
       }
-      G.input.dx = G.input.dz = 0;
-      const target = G.world.ents.filter(e => e.kind === 'monster').sort((a, b) => distance(a, h) - distance(b, h))[0];
+      assert.ok(target, cls + ' reaches the starter camp within 80 seconds');
+      G.moveTo = null;
       assert.equal(target.monId, first.def, cls);
       assert.equal(target.level, 1, cls);
-      assert.ok(distance({ x, z }, target) > target.aggroR, 'safe arrival');
       G.attack(target);
       const skill = G.abilityList()[0];
       for (let i = 0; i < 900 && !G.deathReport && G.char.xp === 0; i++) {

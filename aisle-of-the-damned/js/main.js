@@ -3,10 +3,12 @@
 import * as THREE from 'three';
 import { spawn, preload, heroFile, release, status as modelStatus } from './models.js';
 import { driveAnim } from './monanim.js';
-import { createGame, TOWN, shopToWorld, worldToShop } from './game.js';
+import { createGame, TOWN, CITY, shopToWorld, worldToShop } from './game.js';
+import * as City from './city.js';
+import * as UIProp from './ui-property.js';   // the property panel and the Property page (js/ui-property.js)
 import * as D from './data.js';
 import * as Shop from './shop.js';
-import { ECON, hireFee, rentPerDay, wagesPerDay } from './economy.js';
+import { ECON, hireFee, rentPerDay, wagesPerDay, PROPERTY } from './economy.js';
 import * as ShopView from './shop-view.js';
 import * as Bag from './bag.js';
 import * as F from './fight.js';
@@ -44,6 +46,7 @@ await Net.init();
 const URLP = new URLSearchParams(location.search);   // tests: ?seed=N fixes the game seed, ?frozen starts with the real-time sim held (see __ad.freeze)
 const G = createGame({ seed: Number(URLP.get('seed')) || (Date.now() % 100000) + 1 });
 G.ui = null;
+UIProp.init({ G, num: UI.num });
 
 // ---------------------------------------------------------------- three setup
 const canvas = $('#view');
@@ -128,32 +131,55 @@ function tree(x, z, s = 1) {
 }
 function npcRing(x, z, color) { const r = new THREE.Mesh(new THREE.RingGeometry(0.7, 0.9, 24), new THREE.MeshBasicMaterial({ color })); r.rotation.x = -Math.PI / 2; r.position.set(x, 0.03, z); r.userData.own = true; zone.add(r); }
 
-// Neighbour updates arrive independently of scene changes. Only swap storefronts
-// whose owner changed, so the outdoor scene and open panels stay on screen.
-function syncHouses() {
-  const houses = zone.userData.houses ||= [];
-  for (let i = 0; i < TOWN.houses.length; i++) {
-    const old = houses[i], neighbor = G.neighbors[i];
-    if (old && neighbor && old.userData.ownerId === neighbor.ownerId) continue;
-    if (old) { zone.remove(old); release(old); houses[i] = null; }
-    if (!neighbor) continue;
-    const [x, z] = TOWN.houses[i];
-    houses[i] = put('town_store', x, z, { rot: z > 0 ? Math.PI : 0, tint: ['#e8a0a0', '#a0c8e8', '#c8e8a0', '#e8d8a0'][i] });
-    houses[i].userData.ownerId = neighbor.ownerId;
+// A city's buildings (js/city.js): every plot a stand-in model chosen by its tier, stretched to its footprint
+// (Codex makes the real shells: docs/MASSIVE-WORLD.md section 8), the civic buildings, the walls and the fountain.
+// Signs (for sale, to let, whose store) are labels over the doors near you (the label loop below).
+const wallMat = mat('#8a7f70');
+function buildCity(city) {
+  const y = (x, z) => env.heightAt?.(x, z) || 0;   // the ground under each building (scenery.js)
+  for (const p of city.plots) { const o = put(p.model, p.x, p.z, { rot: p.rot, y: y(p.x, p.z) }); o.scale.set(...p.mscale); o.userData.plot = p.id; }
+  for (const cv of city.civic) if (cv.model && cv.w) { const o = put(cv.model, cv.x, cv.z, { rot: cv.rot, y: y(cv.x, cv.z) }); o.scale.set(...cv.mscale); }
+  for (const [x, z, rot] of city.lamps) put('shop_streetlamp', x, z, { rot, y: y(x, z) });   // scenery.js draws their pools of light
+  for (const w of city.walls) {
+    const len = Math.hypot(w.x1 - w.x0, w.z1 - w.z0), m = new THREE.Mesh(new THREE.BoxGeometry(len + 0.6, 2.4, 1.2), wallMat);
+    m.position.set((w.x0 + w.x1) / 2, 1.2, (w.z0 + w.z1) / 2); m.rotation.y = Math.atan2(-(w.z1 - w.z0), w.x1 - w.x0); m.userData.own = true; zone.add(m);
   }
+  for (const g of city.gates) { const o = put('town_gate', g.x, g.z, { rot: g.rot, y: y(g.x, g.z) }); o.userData.gate = g.id; }
 }
+function buildFountain(cv) {
+  const g = new THREE.Group(); g.userData.own = true; g.position.set(cv.x, 0, cv.z);
+  const basin = new THREE.Mesh(new THREE.CylinderGeometry(cv.r, cv.r + 0.3, 0.7, 28), mat('#a39684')); basin.position.y = 0.35; g.add(basin);
+  const water = new THREE.Mesh(new THREE.CylinderGeometry(cv.r - 0.35, cv.r - 0.35, 0.08, 28), new THREE.MeshStandardMaterial({ color: '#4f8fb8', roughness: 0.15, metalness: 0.1 })); water.position.y = 0.62; g.add(water);
+  const col = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.7, 2.6, 12), mat('#b5a892')); col.position.y = 1.3; g.add(col);
+  const bowl = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 0.6, 0.5, 18), mat('#b5a892')); bowl.position.y = 2.6; g.add(bowl);
+  zone.add(g);
+}
+// Kept for the tools that look for it: the neighbours' stores are city buildings now (buildCity).
+function syncHouses() { zone.userData.houses ||= []; }
 
 function buildTown() {
-  env.town(TOWN);                                 // ground, streets, river, trees, set dressing, light
+  env.town(TOWN, CITY);                           // ground, the city's streets, squares and river, trees, light (scenery.js)
+  buildCity(CITY);
   for (const s of TOWN.spots) {
     if (s.pvpOnly && G.char.ruleset !== 'pvp') continue;
-    const o = put(s.kind === 'cellar' ? 'bld_cellar_hatch' : s.model, s.x, s.z, { rot: s.kind === 'gate' ? Math.PI : 0, race: s.kind === 'vendor' ? folkRace(s.id) : undefined });
-    if (s.kind === 'vendor') { o.rotation.y = 0; npcObjs.set(s.id, o); }
+    if (s.kind === 'fountain') { buildFountain(CITY.civic.find(c => c.id === 'fountain')); continue; }
+    if (s.w || s.kind === 'gate') continue;       // buildings and the gate: buildCity
+    const o = put(s.kind === 'cellar' ? 'bld_cellar_hatch' : s.model, s.x, s.z, { rot: s.rot, race: s.kind === 'vendor' || s.kind === 'lettings' ? folkRace(s.id) : undefined });
+    if (s.kind === 'vendor' || s.kind === 'lettings') { o.rotation.y = 0; npcObjs.set(s.id, o); npcRing(s.x, s.z, '#9ecbff'); }
     if (s.kind === 'duel') { const r = new THREE.Mesh(new THREE.RingGeometry(2.6, 3, 32), new THREE.MeshBasicMaterial({ color: '#ff4a3a' })); r.rotation.x = -Math.PI / 2; r.position.set(s.x, 0.03, s.z - 1); r.userData.own = true; zone.add(r); }
     if (s.kind === 'cellar') npcRing(s.x, s.z, '#ff9a40');
   }
   syncHouses();
   for (const it of G.interactables()) if (it.model) { npcObjs.set(it.id, put(it.model, it.x, it.z, { race: folkRace(it.id) })); npcRing(it.x, it.z, it.kind === 'story' ? '#ffcf4a' : '#9ecbff'); }
+}
+// A building's sign over its door: what the street can see.
+function plotSign(id) {
+  const pr = G.props.get(id), pl = City.plotById(id);
+  if (G.store?.id === id) return `<b>Your store</b> ${esc(pl.name)}`;
+  if (!pr || (pr.mode === 'city' && !pr.occupant)) return `${esc(pl.name)}<br><small class="for-sale">For sale ${UI.num(pl.price)}g · to let ${pl.rentDay * PROPERTY.dayMult}g a day</small>`;
+  const who = pr.occupant === 'npc' ? pr.npc_name : pr.occupant_name;
+  const tag = pr.for_rent ? `<small class="for-rent">To let ${pr.rent_per_day ?? pr.rent}g a day</small>` : pr.for_sale ? `<small class="for-sale">For sale ${UI.num(pr.sale_price)}g</small>` : who ? `<small>${esc(who)}${pr.occupant === 'npc' ? ' (merchant)' : ''}</small>` : `<small>${esc(pr.owner_name || '')}'s, empty</small>`;
+  return `${esc(pl.name)}<br>${tag}`;
 }
 function buildField(Zn) {
   if (fieldSession && Zn.city) {
@@ -164,6 +190,7 @@ function buildField(Zn) {
     zone.add(line);
   }
   const sc = env.field(Zn);                        // terrain, roads, water, plants, landmarks, exits, light (scenery.js)
+  if (Zn.city) buildCity(City.buildCity(Zn.city.id));   // the race capital's buildings (js/city.js)
   for (const e of Zn.exits) npcRing(e.x, e.z, e.to === 'town' ? '#ffcf4a' : '#7aff6a');
   for (const d of Zn.dungeons) npcRing(d.x, d.z, '#ff9a40');
   for (const n of Zn.npcs) {
@@ -364,6 +391,7 @@ function syncLabels() {
   if (G.mode === 'town' || G.mode === 'field' || G.mode === 'dungeon') {
     for (const it of G.interactables()) {
       if (Math.hypot(it.x - G.hero.x, it.z - G.hero.z) > 30) continue;
+      if (it.kind === 'plot' || (it.kind === 'store' && it.plot)) { label('p' + it.id, plotSign(it.plot), it.x, 4.2, it.z, 'place sign'); continue; }
       label('p' + it.id, esc(it.label).replace(/\s*\[!\]/, '<b class="qm">!</b>'), it.x, it.kind === 'node' || it.kind === 'skin' || it.kind === 'chest' ? 1.4 : it.kind === 'store' && G.mode === 'town' ? 3.2 : topOf(npcObjs.get(it.id), 2.6, 0.5), it.z, 'place');
     }
   }
@@ -651,7 +679,7 @@ function drawCompass() {
   const scale = R / 30;
   const dot = (x, z, col, r = 2.5) => { const dx = x - G.hero.x, dz = z - G.hero.z; if (Math.hypot(dx, dz) > 30) return; const [sx, sy] = dirOf(dx, dz); const l = Math.hypot(dx, dz) * scale; cx.fillStyle = col; cx.beginPath(); cx.arc(sx * l, sy * l, r, 0, 7); cx.fill(); };
   const arrow = (x, z, col, txt) => { const dx = x - G.hero.x, dz = z - G.hero.z; if (Math.hypot(dx, dz) < 3) return; const [sx, sy] = dirOf(dx, dz); cx.strokeStyle = col; cx.lineWidth = 3; cx.beginPath(); cx.moveTo(sx * 18, sy * 18); cx.lineTo(sx * (R - 20), sy * (R - 20)); cx.stroke(); cx.fillStyle = col; cx.font = '9px sans-serif'; cx.fillText(txt, sx * (R - 22), sy * (R - 22) - 4); };
-  if (G.mode === 'town') { const s = TOWN.spots; arrow(s[1].x, s[1].z, '#7aff6a', 'wood'); arrow(s[0].x, s[0].z, '#ffd84a', 'store'); for (const o of G.others) dot(o.x, o.z, '#9ecbff'); }
+  if (G.mode === 'town') { const g = TOWN.spots.find(x => x.id === 'gate'); arrow(g.x, g.z, '#7aff6a', 'wood'); if (G.store?.city === 'brindlemarket') arrow(G.store.door[0], G.store.door[1], '#ffd84a', 'store'); else { const l = TOWN.spots[0]; arrow(l.x, l.z, '#ffd84a', 'lettings'); } for (const o of G.others) dot(o.x, o.z, '#9ecbff'); }
   if (G.mode === 'field' && G.zone) {
     for (const o of G.pvp?.fieldPeers() || G.others) if (o.real && o.zone === G.zoneId) dot(o.x, o.z, fieldSession && exposed(G, o) ? '#ff6961' : '#9ecbff');
     if (G.zone.twoRocks) arrow(G.zone.twoRocks.center[0], G.zone.twoRocks.center[1], '#ffb040', 'rocks');
@@ -729,10 +757,13 @@ document.addEventListener('mousemove', ev => {
 function slotHtml(it) { return it ? UI.itemTile(it, itemMeta(it)) : ''; }
 function renderPanels(force) {
   if (dragging && !force) return;
+  UIProp.tick();
   if (G.ui === 'vendor') { G.ui = null; openPanel('vendor'); openPanel('bag'); }
   if (G.ui === 'party') { G.ui = null; openPanel('party'); }
   if (G.ui === 'craft') { G.ui = null; openPanel('craft'); }
   if (G.ui === 'npc') { G.ui = null; openPanel('npc'); }
+  if (G.ui === 'property') { G.ui = null; UIProp.openBuilding(G.propertyAt); }
+  if (G.ui === 'properties') { G.ui = null; UIProp.openPage(); }
   const bagSig = JSON.stringify(G.char.bag) + G.mode;
   if (isOpen('bag') && (force || panelSig.bag !== bagSig)) { panelSig.bag = bagSig; renderBag(); }
   if (isOpen('char')) { const s = JSON.stringify(G.char.equip) + G.char.level + ':' + G.char.wear + ':' + !!(G.nearVendor() || G.nearSmith()); if (force || panelSig.char !== s) { panelSig.char = s; renderChar(); } }
@@ -930,7 +961,7 @@ function renderHire() {
   desk.dataset.returns = '';
   desk.setAttribute('aria-pressed', String(shop.returnsDesk));
   desk.onclick = () => { G.setReturnsDesk(!shop.returnsDesk); renderPanels(true); };
-  board.append(el('p', 'hint', `Daily rent ${rentPerDay(shop)}g · Daily wages ${wagesPerDay(shop.staff)}g · Rating ${G.storeRating().toFixed(1)}/5`),
+  board.append(el('p', 'hint', `Daily rent ${shop.rentDay ?? rentPerDay(shop)}g · Daily wages ${wagesPerDay(shop.staff)}g · Rating ${G.storeRating().toFixed(1)}/5`),
     desk, el('p', 'hint', 'Refunds improve your rating. Returns go back on the shelf when there’s space.'));
 }
 function renderLedger() {
@@ -1192,12 +1223,21 @@ function frame(now) {
   }
   requestAnimationFrame(frame);
 }
+// tests only: frame a span of metres around a point from high up (the same angle as the game camera), or null to stop.
+let camOverride = null;
+function applyCamOverride() {
+  const { x, z, span } = camOverride, a = innerWidth / innerHeight;
+  Object.assign(camera, { left: -span * a / 2, right: span * a / 2, top: span / 2, bottom: -span / 2, far: 4000 });
+  camera.position.set(x + CAM_DIR.x * 700, CAM_DIR.y * 700, z + CAM_DIR.z * 700); camera.lookAt(x, 0, z); camera.updateProjectionMatrix();
+  scene.fog = null;                             // the fog is tuned for the game camera's distance
+}
 function render(dt) {
   ensureZone();
   Chars.events(G.fx, id => objs.get('e' + id));   // which skill was used, which blow landed (before the models are posed)
   syncEntities(dt);
   const shk = UI.Prefs.get('shake');
-  if (shk) FX.camPre(); camFollow(dt); FX.camPost(dt); if (!shk) FX.camPre();   // camera shake rides on top of the follow (settings can switch it off: applied, then taken straight back out)
+  if (shk) FX.camPre(); camFollow(dt); FX.camPost(dt); if (!shk) FX.camPre();
+  if (camOverride) applyCamOverride();          // tools/city-shots.mjs: a high view over a city (__ad.overview)   // camera shake rides on top of the follow (settings can switch it off: applied, then taken straight back out)
   FX.frame(dt);                                 // effects, hit reactions on the models, floating text
   env.render(dt, G.hero);                       // scene -> bloom -> tone map and grade (scenery.js)
   PORT.frame(dt);                               // at most one live portrait per frame (js/ui-portraits.js)
@@ -1252,6 +1292,7 @@ if (navigator.webdriver || ['localhost', '127.0.0.1', '[::1]'].includes(location
     return { kind: f?.kind || null, boss: f?.boss || null, fightZoom: +RIG.fightZoom.toFixed(3), zoom: RIG.zoom, view: +(VIEW / RIG.effective).toFixed(2), points: pts, allOn: pts.every(p => p.on) };
   },
   render() { render(1 / 60); camFollow(0, true); render(0); renderHud(); },
+  overview(x, z, span) { camOverride = span ? { x, z, span } : null; if (!span) { camera.far = 400; RIG.project(); } },
   closeModals() { for (const id of ['popup', 'death', 'confirm']) $('#' + id).classList.add('hidden'); G.popup = null; G.deathReport = null; },
   teleport(where, opts = {}) {
     if (typeof where === 'object') { G.hero.x = where.x; G.hero.z = where.z; return this.state(); }

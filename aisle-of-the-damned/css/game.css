@@ -1039,3 +1039,33 @@ body.cine #hud * { pointer-events: none !important; }
   .duel-moves button:first-child .duel-detail { translate: -25% 0; }
   .duel-moves button:last-child .duel-detail { translate: -75% 0; }
 }
+
+/* ===== property (js/ui-property.js): the building panel, the Property page, the signs over doors ===== */
+.prop-panel { width: 440px; max-height: 76vh; overflow-y: auto; }
+#panel-property { left: calc(50% - 220px); top: 12vh; }
+#panel-properties { right: 18px; top: 9vh; width: 480px; }
+.prop-panel h4 { margin: 12px 0 6px; font-size: 13px; letter-spacing: .04em; text-transform: uppercase; opacity: .85; }
+.prop-panel select { font: inherit; font-size: 12px; background: rgba(0,0,0,.35); color: inherit; border: 1px solid rgba(255,255,255,.2); border-radius: 4px; text-transform: none; }
+.prop-status { margin: 4px 0 8px; font-weight: 600; }
+.prop-status.city { color: #ffe08a; } .prop-status.owner { color: #9fe0a0; } .prop-status.npc, .prop-status.player_rent { color: #9ecbff; } .prop-status.empty { color: #c8c0b0; }
+.prop-facts { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.prop-facts th { text-align: left; font-weight: normal; opacity: .7; padding: 2px 8px 2px 0; width: 38%; }
+.prop-facts td { padding: 2px 0; }
+.prop-acts, .prop-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; }
+.prop-panel button { font: inherit; font-size: 12.5px; padding: 5px 10px; border-radius: 5px; border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.08); color: inherit; cursor: pointer; }
+.prop-panel button:hover:not([disabled]) { background: rgba(255,255,255,.18); }
+.prop-panel button[disabled] { opacity: .4; cursor: default; }
+.prop-panel button.gold { border-color: #d8b048; color: #ffe08a; }
+.prop-panel button.warn { border-color: #c86a50; color: #ffb59a; }
+.prop-panel input[type=number] { width: 84px; font: inherit; font-size: 12.5px; background: rgba(0,0,0,.35); color: inherit; border: 1px solid rgba(255,255,255,.25); border-radius: 4px; padding: 3px 5px; }
+.prop-list { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.prop-list th { text-align: left; font-weight: normal; opacity: .65; }
+.prop-list td { padding: 4px 6px 4px 0; border-top: 1px solid rgba(255,255,255,.08); vertical-align: top; }
+.prop-list small { opacity: .65; }
+.prop-panel .pos { color: #9fe0a0; } .prop-panel .neg { color: #ff9a8a; }
+.prop-sum { font-size: 12.5px; }
+.prop-ico { font-style: normal; font-size: 17px; line-height: 1; }
+.lbl.place.sign { text-align: center; font-size: 11.5px; line-height: 1.25; }
+.lbl.place.sign small { font-size: 10.5px; opacity: .9; }
+.lbl.place.sign .for-sale { color: #ffe08a; } .lbl.place.sign .for-rent { color: #9ecbff; }
+/* ===== end property ===== */

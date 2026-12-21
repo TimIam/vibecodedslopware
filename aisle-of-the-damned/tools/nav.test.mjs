@@ -3,6 +3,17 @@ import assert from 'node:assert/strict';
 import { outdoorSurface, pathTo } from '../js/nav.js';
 import { createGame } from '../js/game.js';
 import { connectField } from '../js/field-session.js';
+import { toWorld, plotById } from '../js/city.js';
+
+// A new character has no store (docs/MASSIVE-WORLD.md section 5): rent a market stall on the square, facing +x.
+async function rentStall(G) {
+  G.enter('town');
+  await G.loadProps('brindlemarket');
+  G.char.gold = 500;
+  const pr = [...G.props.values()].find(p => p.city === 'brindlemarket' && p.tier === 'stall' && p.mode === 'city' && p.for_rent && Math.abs(plotById(p.id).rot - Math.PI / 2) < 0.01);
+  assert.ok((await G.property.rent(pr.id)).ok);
+  return plotById(pr.id);
+}
 
 const divided = (x, z) => Math.abs(x) <= 10 && Math.abs(z) <= 10 && Math.abs(x) >= 1;
 
@@ -23,8 +34,11 @@ test('outdoor sweeps catch thin crossings and glancing steps slide around a wall
 test('walking around the store preserves legal bends across a lost packet and a shop visit', async t => {
   const G = createGame({ seed: 17 });
   await G.start({ name: 'Walker', race: 'hearthfolk', cls: 'bouncer', ruleset: 'pvp' });
-  G.enter('town', { at: [-8, -16] });
+  const stall = await rentStall(G), box = { x: stall.x, z: stall.z, rot: stall.rot };
+  const behind = toWorld(box, 0, -(stall.d / 2 + 2.5)).map(v => +v.toFixed(3)), side = toWorld(box, stall.w / 2 + 2.5, -(stall.d / 2 + 2.5));
+  G.enter('town', { at: behind });
   const free = G.world.canStand;
+  assert.ok(free(...behind));
   const calls = [];
   let now = Date.now(), interrupt = false;
   t.mock.method(Date, 'now', () => now);
@@ -44,28 +58,28 @@ test('walking around the store preserves legal bends across a lost packet and a 
     await new Promise(resolve => setImmediate(resolve));
   }
   await tick();
-  G.input = { dx: 1, dz: 0 };
-  for (let i = 0; i < 175; i++) {
+  // walk along the back of the building, then round it to its door (a packet is lost on the way)
+  G.moveTo = { x: side[0], z: side[1] };
+  for (let i = 0; i < 300 && G.moveTo; i++) {
     G.step(1/60);
     if (i === 37) interrupt = true;
     if (!(i % 3)) await tick();
   }
-  assert.ok(G.hero.x > 3 && G.hero.z <= -19);
-  G.input = { dx: 0, dz: 0 };
-  G.moveTo = { x: 0, z: -8 };
+  const [sx, sz] = stall.step;
+  G.moveTo = { x: sx, z: sz };
   for (let i = 0; i < 600 && G.moveTo; i++) {
     G.step(1/60);
     if (!(i % 3)) await tick();
   }
-  assert.ok(Math.hypot(G.hero.x, G.hero.z + 8) < .16);
+  assert.ok(Math.hypot(G.hero.x - sx, G.hero.z - sz) < .16);
   G.enter('shop');
   await tick();
   G.enter('town', { from: 'shop' });
   await tick();
   assert.equal(calls.at(-2).zone, 'shop');
-  assert.deepEqual(calls.at(-1), { zone: 'town', x: 0, z: -8, bends: [] });
+  assert.deepEqual(calls.at(-1), { zone: 'town', x: stall.exit[0], z: stall.exit[1], bends: [] });
   assert.ok(calls.some(c => c.bends.length));
-  let prev = [-8, -16];
+  let prev = behind;
   for (const packet of calls.slice(0, -2)) {
     assert.ok(packet.bends.length <= 32);
     let walked = 0;
@@ -81,16 +95,17 @@ test('walking around the store preserves legal bends across a lost packet and a 
 test('return from a shop uses the original field or town door after a roster refresh', async () => {
   const G = createGame({ seed: 7 });
   await G.start({ name: 'Visitor', race: 'hearthfolk', cls: 'bouncer', ruleset: 'pvp' });
+  await rentStall(G);
   G.enter('field', { zone: 'middling_wood', at: [0, 4] });
   G.enter('shop');
   G.interact('exit');
   assert.deepEqual([G.mode, G.zoneId, G.hero.x, G.hero.z], ['field', 'middling_wood', 0, 4]);
-  G.enter('town', { at: [-22, 7] });
+  G.enter('town', { at: [10, 8] });
   G.neighbors = [{ ownerId: 'first', name: 'First', shop: G.shop }];
   G.enter('visit', { ownerId: 'first' });
   G.neighbors = [];
   G.interact('exit');
-  assert.deepEqual([G.mode, G.hero.x, G.hero.z], ['town', -22, 7]);
+  assert.deepEqual([G.mode, G.hero.x, G.hero.z], ['town', 10, 8]);
 });
 
 test('distinguishes straight paths, sealed rooms and clicks beyond the map', () => {

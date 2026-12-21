@@ -9,7 +9,7 @@
 //
 //   node aisle-of-the-damned/tools/playthrough.mjs [--race hearthfolk] [--cls butcher] [--seed 7] [--full-group]
 //        [--level-assist] [--no-assist] [--over-level 6] [--until main_a2_stocktake] [--legendary] [--budget 1500]
-//        [--world-bosses] [--verbose] [--headed] [--json out.json]
+//        [--world-bosses] [--buy-mid-story] [--verbose] [--headed] [--json out.json]
 //
 //   --full-group    a full group of six (adds a tank and a third damage dealer, as on a busy server)
 //   --level-assist  set the character's level to what the next chapter asks for instead of grinding to it
@@ -23,6 +23,7 @@
 //   --legendary     after the Spare Key, also play the character's class legendary chain to its reward
 //   --world-bosses  after the story (and optional legendary), hunt every world boss at level 25
 //   --budget <s>    wall-clock seconds for the whole run (default 1500)
+//   --buy-mid-story buy the small shop as soon as there is gold for it, not only after the Spare Key
 //
 // What the bot does that a player cannot: it moves by teleport inside a zone (its group with it), and it
 // travels with the map's quick travel (G.travel) hop by hop. Everything else goes through the game's own
@@ -41,7 +42,7 @@ const opt = (k, d) => { const i = args.indexOf('--' + k); return i < 0 ? d : (ar
 const cfg = {
   race: opt('race', 'hearthfolk'), cls: opt('cls', 'butcher'), seed: Number(opt('seed', 7)), levelAssist: !!opt('level-assist', false), assist: !opt('no-assist', false),
   until: opt('until', null), legendary: !!opt('legendary', false), budget: Number(opt('budget', 1500)), name: opt('name', 'Botley'),
-  fullGroup: !!opt('full-group', false), overLevel: Number(opt('over-level', 6)), worldBosses: !!opt('world-bosses', false),
+  fullGroup: !!opt('full-group', false), overLevel: Number(opt('over-level', 6)), worldBosses: !!opt('world-bosses', false), buyMidStory: !!opt('buy-mid-story', false),
 };
 
 async function loadPlaywright() {
@@ -238,11 +239,29 @@ async function installBot(cfg) {
     return all.sort((a, b) => fitness(a) - fitness(b) || (route(here() || 'town', a)?.length ?? 99) - (route(here() || 'town', b)?.length ?? 99))[0] || W.RACE[G.char.race].startZone;
   }
   const worthXp = e => !e.champion && !e.boss && !e.worldBoss && e.level - G.char.level > (G.char.level <= 5 ? -4 : -5) && e.level <= G.char.level + 2;
+  // Fields are 1.28 km and only the camps near a player are spawned (js/stream.js), with levels low by the plaza and
+  // the roads and rising into the wilds (zone.js), so the exit you arrive by is often ringed by the zone's top level.
+  // When nothing awake is worth fighting, walk over to the nearest sleeping camp that is (a camp is skipped for two
+  // minutes after a visit, so a cleared one waiting on its respawn timers is not visited again and again).
+  const campHops = new Map();
+  const asEnt = (cp, m) => ({ kind: 'monster', alive: true, monId: m.def, def: W.monsterById(m.def) || {}, level: m.level, champion: !!(cp.champion || m.champion) });
+  function hopToCamp(want) {
+    if (G.mode !== 'field' || !G.zone?.camps) return false;
+    const h = hero();
+    const cp = G.zone.camps.filter(c => (G.time - (campHops.get(c.id) ?? -1e9)) > 120 && !(G.stream?.isAwake(c)) && c.members.some(m => want(asEnt(c, m))))
+      .sort((a, b) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(b.x - h.x, b.z - h.z))[0];
+    if (!cp) return false;
+    campHops.set(cp.id, G.time);
+    const d = Math.hypot(cp.x - h.x, cp.z - h.z) || 1;     // stop short of the camp and let fight() pull it
+    moveGroup(cp.x + (h.x - cp.x) / d * 14, cp.z + (h.z - cp.z) / d * 14, 1);
+    return true;
+  }
   function grind(secs, until, want = worthXp) {
     const r = sim(secs, () => {
       const t = fight(want);
-      if (!t && (G.time % 3) < 0.25) { // nothing left that is worth it: wait for respawns away from the camps
+      if (!t && (G.time % 3) < 0.25) { // nothing left that is worth it here: go to a camp that is, or wait for respawns
         if (allies().some(a => !a.alive)) regroup();
+        else if (!G.world.ents.some(e => e.alive && e.kind === 'monster' && want(e))) hopToCamp(want);
       }
       loot();
     }, until);
@@ -271,7 +290,22 @@ async function installBot(cfg) {
   }
 
   // ---- the shop
-  function shopCell(cx, cz) { return [cx + 0.5 - Shop.SHOP_W / 2, cz + 0.5 - Shop.SHOP_D / 2]; }
+  function shopCell(cx, cz) { return [cx + 0.5 - G.shop.w / 2, cz + 0.5 - G.shop.d / 2]; }
+  // A new character has no store (docs/MASSIVE-WORLD.md section 5): rent the cheapest market stall in Brindlemarket
+  // once there is gold for a few days, and buy a small shop (moving the store in) once there is plenty.
+  async function ensureStore() {
+    if (G.store && G.store.tier !== 'stall') return true;
+    const props = async () => { await G.loadProps('brindlemarket'); return [...G.props.values()].filter(p => p.city === 'brindlemarket' && p.mode === 'city'); };
+    if (!G.store && G.char.gold >= 150) {
+      const stall = (await props()).filter(p => p.tier === 'stall' && p.for_rent).sort((a, b) => a.rent - b.rent)[0];
+      if (stall && (await G.property.rent(stall.id)).ok) B.stats.rented = stall.id;
+    }
+    if (G.store?.tier === 'stall' && G.char.gold >= 60000 && (cfg.buyMidStory || G.char.quests.story.main_a5_spare_key?.done)) {   // once the main story is done: the move changes the store's pacing, and the Act 5 fights are tight
+      const small = (await props()).filter(p => p.tier === 'small' && p.for_sale).sort((a, b) => a.sale_price - b.sale_price)[0];
+      if (small && G.char.gold >= small.sale_price * 3 && (await G.property.buy(small.id)).ok && (await G.property.moveHere(small.id)).ok) B.stats.bought_building = small.id;
+    }
+    return !!G.store;
+  }
   function enterShop() {
     outdoors();
     if (G.mode === 'field' && !G.zone.npcs.some(n => n.kind === 'store')) go('town');
@@ -329,7 +363,12 @@ async function installBot(cfg) {
     for (let round = 0; round < 40 && same(); round++) {
       const r = grind(120, () => !same(), e => e.monId === id);
       if (r === 'died') { if (!go(z)) return false; continue; }
-      if (same() && !G.world.ents.some(e => e.alive && e.monId === id)) { const p = Z.arrivalPoint(G.zone, null); moveGroup(p[0], p[1], 1); sim(50, () => { fight(); loot(); }); regroup(); }
+      if (same() && !G.world.ents.some(e => e.alive && e.monId === id)) {
+        // none awake: walk to a camp of them (fields are 1.28 km and only camps near a player are spawned), nearest first, a different one each round
+        const camps = G.zone.camps.filter(cp => cp.members.some(m => m.def === id)).sort((a, b) => Math.hypot(a.x - G.hero.x, a.z - G.hero.z) - Math.hypot(b.x - G.hero.x, b.z - G.hero.z));
+        const p = camps.length ? [camps[round % Math.min(3, camps.length)].x, camps[round % Math.min(3, camps.length)].z] : Z.arrivalPoint(G.zone, null);
+        moveGroup(p[0], p[1], 1); sim(50, () => { fight(); loot(); }); regroup();
+      }
       if (B.outOfTime()) return false;
     }
     return !same();
@@ -389,6 +428,21 @@ async function installBot(cfg) {
   function sell(step, c) {
     const s0 = c.id + ':' + c.stepNo, same = () => { const x = cur(); return x && x.id + ':' + x.stepNo === s0; };
     const only = step.item && !/any$/.test(step.item) ? it => it.id === step.item : it => it.type === 'good';
+    if (!G.store && step.orVendor) {   // the race intros: no store yet, so sell to the capital's pawnbroker (quests.js orVendor)
+      for (let round = 0; round < 12 && same(); round++) {
+        const sellable = () => G.char.bag.slots.map((it, i) => [it, i]).filter(([it, i]) => it && only(it) && !G.char.bag.protected.includes(i));
+        if (sellable().length) { outdoors(); go(W.RACE[G.char.race].startZone); if (use(o => o.kind === 'vendor') || G.nearVendor()) for (const [, i] of sellable()) { if (!same()) break; G.sellToVendor(i); } }
+        if (!same()) break;
+        if (!go(grindZone(G.char.level))) return false;
+        grind(240, () => sellable().length >= 5);
+      }
+      return !same();
+    }
+    if (!G.store) {   // no store yet (a new character starts with 60g and none): earn the stall's rent, ensureStore rents it next step
+      if (!go(grindZone(G.char.level))) return false;
+      grind(900, () => G.char.gold >= 150);
+      return G.char.gold >= 150;
+    }
     for (let round = 0; round < 60 && same(); round++) {
       const left = Q.stepCount(step) - (cur()?.count || 0);
       const have = sellable(only) + (step.gold ? 0 : stocked());
@@ -445,7 +499,7 @@ async function installBot(cfg) {
       const seen = new Set();
       for (const n of [...G.neighbors]) {
         if (!same()) break;
-        if (!use(o => o.kind === 'house' && o.ownerId === n.ownerId) || G.mode !== 'visit') continue;
+        if (!n.plotId || !(await G.property.visit(n.plotId)) || G.mode !== 'visit') continue;
         for (const l of Shop.listings(G.visit.shop)) {
           if (!same()) break;
           if (step.sellerMaxLevel && (G.visit.shop.ownerLevel ?? n.ownerLevel ?? Infinity) > step.sellerMaxLevel) continue;
@@ -478,11 +532,11 @@ async function installBot(cfg) {
       for (let k = 0; k < 2; k++) {
         const r = once(false, false);
         if (r === null) { if (G.char.level > l0) { B.notes.push(`${name}: lost at level ${l0}, won at ${G.char.level}`); log('note', `${name}: won at level ${G.char.level} (lost at ${l0})`); } return true; }
-        log('retry', `${name}: ${r} (level ${G.char.level}, group of ${G.party.length})`);
+        log('retry', `${name}: ${r} (level ${G.char.level}, group of ${G.party.length}, wear ${(G.char.wear || 0).toFixed(2)}, ${G.char.gold}g)`);
         if (B.outOfTime()) return false;
       }
       if (cfg.levelAssist || G.char.level >= W.MAX_LEVEL || over >= cfg.overLevel) break;
-      if (!levelTo(G.char.level + 1)) return false;
+      if (!levelTo(G.char.level + 1)) { log('note', `${name}: could not level to ${G.char.level + 1} (${G.mode} ${G.zoneId}, ${G.world?.ents.filter(e => e.alive && e.kind === 'monster').length} monsters awake: ${G.world?.ents.filter(e => e.alive && e.kind === 'monster').map(e => `${e.monId} L${e.level}${e.champion ? 'c' : ''} ${Math.round(dist(e, hero()))}m ${worthXp(e) ? 'xp' : '-'}`).join(', ')}; hero at ${Math.round(hero().x)},${Math.round(hero().z)})`); return false; }
     }
     if (!cfg.assist) return false;
     for (const [heal, lethal] of [[true, false], [true, true]]) {
@@ -492,11 +546,24 @@ async function installBot(cfg) {
     }
     return false;
   }
+  // Kills wear the leader's kit (200 to worn out, economy.js ECON.repair) and worn-out gear gives half its bonus:
+  // before a dungeon or a world boss, mend it at the town vendor once it is half worn (repairs cost by wear, so
+  // mending early costs nothing extra; the original world-boss mend waited for worn-out and a death could tip it over).
+  function mend() {
+    if (!(G.char.wear >= 0.5) || G.char.gold < G.repairCost() || !go('town')) return false;
+    const vendor = G.interactables().find(o => o.kind === 'vendor');
+    if (!vendor) return false;
+    standBy(vendor);
+    const repair = G.repair();
+    if (repair.ok) log('note', 'Gear repaired for ' + repair.cost + 'g');
+    return repair.ok;
+  }
   function dungeon(step, c) {
     const s0 = c.id + ':' + c.stepNo, same = () => { const x = cur(); return x && x.id + ':' + x.stepNo === s0; };
     const did = step.dungeon, overtime = step.mode === 'overtime';
     const zone = did === 'dun_root_cellar' ? 'town' : W.DUNGEON[did].entrances[0];
     return attempt(`${W.DUNGEON[did].name}${overtime ? ' (Overtime)' : ''}`, () => {
+      mend();
       if (!go(zone)) return false;
       crew();
       const ok = use(o => (overtime ? o.kind === 'overtime' && o.dungeon === did : (o.kind === 'dungeon' && o.dungeon === did) || (did === 'dun_root_cellar' && o.kind === 'cellar')));
@@ -544,20 +611,17 @@ async function installBot(cfg) {
     };
     const zone = W.WORLD_BOSS_ZONES[step.boss];
     return attempt(W.WORLD_BOSS_MONSTERS[step.boss]?.name || step.boss, () => {
-      // A full story grind wears out the party leader's kit. Pay the normal smithing fee before the hunt.
-      if (G.char.wear >= 1 && G.char.gold >= G.repairCost() && go('town')) {
-        const vendor = G.interactables().find(o => o.kind === 'vendor');
-        if (vendor) {
-          standBy(vendor);
-          const repair = G.repair();
-          if (repair.ok) log('note', 'Gear repaired for ' + repair.cost + 'g');
-        }
-      }
+      mend();
       if (here() === zone) regroup(); else if (!go(zone)) return false;
       crew(); regroup();
       for (let k = 0; k < 8 && !G.world.ents.some(e => e.worldBoss === step.boss && e.alive); k++) { const p = Z.arrivalPoint(G.zone, null); moveGroup(p[0], p[1], 1); sim(40, () => fight()); regroup(); }
       return G.world.ents.some(e => e.worldBoss === step.boss && e.alive);
-    }, () => { const r = sim(900, () => { fight(e => e.worldBoss === step.boss || e.summoned); loot(); }, () => !same()); return r === 'died' ? 'wiped' : r; }, () => !same());
+    }, () => {
+      const w = G.world, r = sim(900, () => { fight(e => e.worldBoss === step.boss || e.summoned); loot(); }, () => !same());
+      if (r !== 'died') return r;
+      const boss = w.ents.find(e => e.worldBoss === step.boss), adds = w.ents.filter(e => e.alive && e.kind === 'monster' && !e.worldBoss && e.autoTarget != null);
+      return `wiped${boss ? `, ${boss.name} at ${Math.round(100 * Math.max(0, boss.hp) / boss.maxHp)}%` : ''}${adds.length ? `, ${adds.length} other monsters in the fight (${[...new Set(adds.map(e => e.monId))].join(', ')})` : ''}`;
+    }, () => !same());
   }
   function craftOrder(step, c) {
     const s0 = c.id + ':' + c.stepNo, same = () => { const x = cur(); return x && x.id + ':' + x.stepNo === s0; };
@@ -584,6 +648,7 @@ async function installBot(cfg) {
       return 'stuck';
     }
     const step = c.step, s0 = stepState();
+    await ensureStore();
     let ok = false;
     try {
       switch (step.type) {
@@ -677,6 +742,7 @@ try {
   console.log(`group: ${res.party.join(', ')}`);
   if (res.notes.length) console.log(`fights that needed more levels: ${res.notes.join('; ')}`);
   if (res.titles.length) console.log(`titles: ${res.titles.join(', ')}`);
+  console.log(`property: ${res.stats.rented ? 'rented ' + res.stats.rented : 'never rented'}${res.stats.bought_building ? ', bought and moved into ' + res.stats.bought_building : ''}`);
   if (res.gearLegendary.length || res.legendaries.length) console.log(`legendaries: ${[...res.gearLegendary, ...res.legendaries].join(', ')}`);
   console.log(res.assists.length ? `assists (${res.assists.length}): ${res.assists.map(a => (a.what === 'level' ? `level ${a.from}->${a.to}` : `${a.what} at L${a.level} (${a.lethal ? 'heal + lethal' : 'heal'})`)).join('; ')}` : 'assists: none');
   if (res.stuck) { console.log('stuck at: ' + (res.stuck.line ? `${res.stuck.line} step ${res.stuck.step} (${res.stuck.type}) ${res.stuck.count || ''} - ${res.stuck.text || ''}` : res.at)); console.log('why: ' + res.stuck.why); if (res.stuck.log) console.log('game log: ' + res.stuck.log.join(' | ')); }

@@ -34,9 +34,12 @@ export const RETURNS = { chance: 0.12, keep: 20, stars: 0.25 };  // share of cus
 export const REGISTER = { maxQueue: 3, payTime: 1.1, stars: 0.25 };
 const WALK = 1.7;
 
-export function newShop(seed = 7, owner = 'you') {
+// grid: [w, d] cells, the building's (js/city.js TIERS: a stall is 8 x 8, a grand house 28 x 22); SHOP_W x SHOP_D
+// (a small shop) when it is not known.
+export function newShop(seed = 7, owner = 'you', grid = null) {
+  const [w, d] = grid || [SHOP_W, SHOP_D];
   return {
-    owner, w: SHOP_W, d: SHOP_D, door: Math.floor(SHOP_W / 2), fixtures: [], nextFix: 1,
+    owner, w, d, door: Math.floor(w / 2), fixtures: [], nextFix: 1,
     open: false, customers: [], nextCust: 1, cashier: null, staff: [], ledger: {}, sales: [], earned: 0, wagesPaid: 0,
     spawnT: 2, seed, rs: rng(seed), log: [], time: 0,
     // the books: what the market, the landlord and the staff took; what walked out of the door; the returns desk
@@ -270,7 +273,9 @@ function newDay(shop, ctx) {
   const day = Math.floor(shop.time / ECON.daySecs);
   if (day <= (shop.day || 0)) return;
   for (let d = (shop.day || 0) + 1; d <= day; d++) {
-    const rent = rentPerDay(shop), wages = wagesPerDay(shop.staff);
+    // in a building (js/property.js) the rent is the building's (0 in your own: you pay its tax); a packed store
+    // (no building) pays nothing and sells nothing
+    const rent = shop.packed ? 0 : shop.rentDay ?? rentPerDay(shop), wages = shop.packed ? 0 : wagesPerDay(shop.staff);
     shop.earned -= rent + wages; shop.rentPaid = (shop.rentPaid || 0) + rent; shop.wagesPaid += wages;
     ctx.onDay?.({ day: d, rent, wages });
   }
@@ -483,6 +488,31 @@ function leave(shop, c) {
   c.path = [...findPath(shop, [c.x, c.z], [dx, dz]), [dx + 0.5, shop.d + 0.8]];
 }
 
+// Put a fixture wherever it fits (scanning from the back wall), or nothing. Returns the placement or false.
+export function fitFixture(shop, type, rot = 0, slots = null) {
+  for (let z = 1; z < shop.d - 2; z++) for (let x = 1; x < shop.w - 1; x++) for (const r of [rot, 1 - rot]) {
+    if (!canPlace(shop, type, x, z, r).ok) continue;
+    const p = placeFixture(shop, type, x, z, r);
+    if (p.ok && slots) slots.forEach((sl, i) => { if (sl?.item && p.fixture.slots[i]) p.fixture.slots[i] = { ...sl }; });
+    return p.ok ? p : false;
+  }
+  return false;
+}
+// Move the store into a building with another grid: every fixture keeps its spot if it still fits there, else goes
+// wherever it fits; what fits nowhere comes back (with its stock) for the caller to refund and bag.
+// The customers walk out; staff, the till and the books come along.
+export function regrid(shop, grid) {
+  const [w, d] = grid, old = shop.fixtures;
+  Object.assign(shop, { w, d, door: Math.floor(w / 2), fixtures: [], customers: [] });
+  const out = [];
+  const keepSlots = (from, to) => { to.id = from.id; if (from.netId != null) to.netId = from.netId; from.slots.forEach((sl, i) => { if (sl?.item && to.slots[i]) to.slots[i] = { ...sl }; }); };
+  for (const f of old) {
+    if (canPlace(shop, f.type, f.x, f.z, f.rot).ok) { const p = placeFixture(shop, f.type, f.x, f.z, f.rot); if (p.ok) { keepSlots(f, p.fixture); continue; } }
+    const p = fitFixture(shop, f.type, f.rot);
+    if (p) keepSlots(f, p.fixture); else out.push(f);
+  }
+  return out;
+}
 // Take the money out of the till into your purse.
 export function collect(shop) { const g = Math.max(0, Math.floor(shop.earned)); shop.earned -= g; return g; }
 
@@ -490,13 +520,11 @@ export function collect(shop) { const g = Math.max(0, Math.floor(shop.earned)); 
 // opts.level: the owner's level (a legendary chain asks you to buy from a shopkeeper of level 10 or lower).
 export function makeNeighborShop(name, seed, opts = {}) {
   const r = rng(seed || hashStr(name));
-  const s = newShop(seed || hashStr(name), name);
+  const s = newShop(seed || hashStr(name), name, opts.grid);
   s.ownerLevel = opts.level ?? 3 + ((seed || hashStr(name)) % 20);
-  placeFixture(s, 'fix_shelf', 2, 2, 0);
-  placeFixture(s, 'fix_shelf', 7, 2, 0);
-  placeFixture(s, 'fix_fridge', 1, 5, 0);
-  placeFixture(s, 'fix_bin', 9, 5, 0);
-  placeFixture(s, 'fix_checkout', 3, 7, 0);
+  const fx = s.w / SHOP_W, fz = s.d / SHOP_D, at = (type, x, z) => placeFixture(s, type, Math.floor(x * fx), Math.floor(z * fz), 0).ok || fitFixture(s, type);
+  at('fix_shelf', 2, 2); at('fix_shelf', 7, 2); at('fix_fridge', 1, 5); at('fix_bin', 9, 5); at('fix_checkout', 3, 7);
+  if (s.w >= 16) { at('fix_shelf', 11, 2); at('fix_armor_rack', 10, 5); }
   const ids = Object.keys(GOODS);
   for (const f of s.fixtures) {
     f.slots.forEach((slot, i) => {

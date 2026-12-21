@@ -7,7 +7,9 @@
 import * as Bag from './bag.js';
 import * as Shop from './shop.js';
 import { canStand, slide, findPath } from './dungeon.js';
-import { outdoorSurface, pathTo } from './nav.js';
+import { outdoorSurface, pathTo, navCache } from './nav.js';
+import { createStream, streamPoints } from './stream.js';
+import { SLEEP_R } from './scale.js';
 import * as F from './fight.js';
 import * as D from './data.js';
 import * as Net from './online.js';
@@ -21,28 +23,30 @@ import { CLASSES } from './classes.js';
 import { LEGENDARIES } from './story.js';
 import { rng, hashStr } from './rng.js';
 import * as WBoss from './worldboss.js';
-import { ECON, repairCost } from './economy.js';
+import { ECON, repairCost, PROPERTY } from './economy.js';
+import * as City from './city.js';
+import * as Prop from './property.js';
 
 const C = F.C;
+// Brindlemarket is js/city.js's trade city: ~350 buildings on 17 streets in six districts, every one a property
+// (js/property.js). TOWN is the view of it other modules read: its size, the civic spots by id, the city itself.
+export const CITY = City.buildCity('brindlemarket');
+const civicSpot = (id, kind = id) => { const c = CITY.civic.find(x => x.id === id); return { id, kind, label: c.label, x: c.x, z: c.z, door: c.door, r: 0.8, model: c.model || c.npc, rot: c.rot || 0, w: c.w, d: c.d, pvpOnly: !!c.pvpOnly }; };
+const GATE = CITY.gates[0];
 export const TOWN = {
-  half: [30, 26],
+  half: CITY.half, city: CITY, houses: [], spawn: CITY.spawn, arrival: CITY.arrival,
   spots: [
-    { id: 'store', kind: 'store', label: 'Your Store', x: 0, z: -14, door: [0, -9.5], r: 5, model: 'town_store' },
-    { id: 'gate', kind: 'gate', label: 'Road to the Middling Wood (the Two Rocks)', x: 0, z: 21, door: [0, 17.5], r: 4, model: 'town_gate' },
-    { id: 'vendor', kind: 'vendor', label: 'Pawnbroker Quill (vendor)', x: -9, z: 3, door: [-9, 4.6], r: 0.8, model: 'staff_janitor' },
-    { id: 'smithy', kind: 'smithy', label: 'Smithy (professions, crafting, supplies)', x: -18, z: -6, door: [-18, -2], r: 5, model: 'town_smithy' },
-    { id: 'guild', kind: 'guild', label: 'Guild Hall (party board)', x: 18, z: -6, door: [18, -1.5], r: 5, model: 'town_guildhall' },
-    { id: 'cellar', kind: 'cellar', label: 'Founders\' Stall trapdoor: The Root Cellar (dungeon, level 5)', x: -13, z: 12, door: [-13, 13.5], r: 0.8, model: 'dun_stairs' },
-    { id: 'duel', kind: 'duel', label: 'Duel Post (PvP test fight)', x: 10, z: 9, door: [10, 10.5], r: 0.8, model: 'fix_sign_price', pvpOnly: true },
+    civicSpot('lettings'),
+    { id: 'gate', kind: 'gate', label: GATE.label, x: GATE.x, z: GATE.z, door: GATE.door, r: 0.8, model: 'town_gate', rot: GATE.rot },
+    civicSpot('vendor'), civicSpot('smithy'), civicSpot('guild'), civicSpot('cellar'), civicSpot('duel'),
+    civicSpot('bank'), civicSpot('inn'), civicSpot('auction'), civicSpot('fountain'),
   ],
-  houses: [[-22, 12], [22, 12], [-22, -18], [22, -18]],
 };
-const townFree = outdoorSurface([
-  ...TOWN.spots.filter(s => s.r > 1),
-  ...TOWN.houses.map(([x, z]) => ({ x, z, r: 3.6 })),
-  ...Z.TOWN_BLOCKERS,
-], ...TOWN.half);
-const SHOP_OFF = [Shop.SHOP_W / 2, Shop.SHOP_D / 2];
+const townSpot = id => TOWN.spots.find(s => s.id === id);
+const townFree = outdoorSurface(CITY.blockers, ...CITY.half, 0, { boxes: CITY.boxes });   // every building a box (js/nav.js)
+// The shop room is centred on the origin; its size is the building's grid (main.js and shop-view.js read these).
+let SHOP_OFF = [Shop.SHOP_W / 2, Shop.SHOP_D / 2];
+export const setShopRoom = shop => { SHOP_OFF = [shop.w / 2, shop.d / 2]; };
 export const shopToWorld = (x, z) => [x - SHOP_OFF[0], z - SHOP_OFF[1]];
 export const worldToShop = (x, z) => [x + SHOP_OFF[0], z + SHOP_OFF[1]];
 const DUNGEON_ZONE = Object.fromEntries(W.DUNGEONS.map(d => [d.id, d.entrances[0]]));
@@ -64,8 +68,8 @@ const STEP_HINT = {
 // The town's NPCs: Act 1 cast and Brindlemarket's quest givers.
 function townNpcs() {
   const out = [];
-  for (const [id, n] of Object.entries(Z.STORY_NPC_NAMES)) { const s = Z.storyNpcSpot(id); if (s && s[0] === 'town') out.push({ id, kind: 'story', name: n, x: s[1], z: s[2] }); }
-  Z.townQuestGivers().forEach((n, i) => out.push({ id: n.id, kind: 'giver', name: n.name, role: n.role, x: [-6, 6, 13][i] ?? i * 3, z: [8, 8, 2][i] ?? 6 }));
+  for (const [id, n] of Object.entries(Z.STORY_NPC_NAMES)) { const s = Z.storyNpcSpot(id); if (s && s[0] === 'town') { const at = CITY.npcSpots[id] || [s[1], s[2]]; out.push({ id, kind: 'story', name: n, x: at[0], z: at[1] }); } }
+  Z.townQuestGivers().forEach((n, i) => { const at = CITY.npcSpots['giver_' + i] || [i * 3 - 6, 6]; out.push({ id: n.id, kind: 'giver', name: n.name, role: n.role, x: at[0], z: at[1] }); });
   return out;
 }
 
@@ -144,6 +148,9 @@ export function createGame({ seed = 1 } = {}) {
       if (Net.isOnline() && !loaded.ok) throw new Error(loaded.error || 'Unable to load the character from this server.');
     }
     G.neighbors = await Net.listNeighbors();
+    await G.refreshProperty();
+    if (!G.store && saved?.shop?.fixtures?.length && !G.char.flags.cityNotice) say('Brindlemarket has grown into a city. Your store is packed up until it has a building: rent or buy one (press E at any door, or the Lettings office on the Market Square).', 'warn');
+    G.char.flags.cityNotice = true;
     if (Net.isOnline()) {
       // Broadcasts only invalidate cached views. Prices, purchases and gold always come from RPCs.
       let pendingRefresh, ownerChanged = false;
@@ -248,29 +255,35 @@ export function createGame({ seed = 1 } = {}) {
   }
   G.enter = (mode, opts = {}) => {
     if (G.pvp?.active) return G.mode;
+    if (mode === 'shop' && (!G.store || G.shop?.packed)) { say('You have no store yet: rent a stall or buy a building first (press E at any door in a city, or ask at the Lettings office on the Market Square).', 'warn'); G.ui = 'properties'; return G.mode; }
     const prev = G.mode, prevZone = G.zoneId;
     if (G.char && G.hero && (prev === 'field' || prev === 'town')) { G.char.zone = prev === 'town' ? 'town' : prevZone; G.char.pos = { x: G.hero.x, z: G.hero.z }; }
-    G.mode = mode; G.target = null; G.moveTo = null; G.pending = null; G.ground = []; G.chests = []; G.corpses = []; G.respawns = [];
+    G.mode = mode; G.target = null; G.moveTo = null; G.pending = null; G.ground = []; G.chests = []; G.corpses = []; G.respawns = []; G.stream = null;
     G.world = F.newWorld(G.seed + Math.floor(G.time * 10));
     G.floor = null; G.visit = null; G.duel = null; G.enc = null; G.inst = null; G.dungeonCleared = false;
     if (mode !== 'field') { G.zone = null; }
     let x = 0, z = 0;
     if (mode === 'town') {
       const from = opts.from || prev;
-      const spot = from === 'shop' ? TOWN.spots[0] : from === 'field' ? TOWN.spots[1] : from === 'dungeon' ? TOWN.spots[5] : null;
-      [x, z] = opts.at || (spot ? [spot.door[0], spot.door[1] + (spot.id === 'gate' ? -2 : 1.5)] : [0, 2]);
+      const home = from === 'shop' && G.store?.city === 'brindlemarket' ? City.plotById(G.store.id) : null;
+      const spot = home ? { id: 'home', door: home.exit } : from === 'field' ? { id: 'gate', door: [CITY.arrival[0], CITY.arrival[1] + 2] } : from === 'dungeon' ? townSpot('cellar') : null;
+      [x, z] = opts.at || (spot ? [spot.door[0], spot.door[1] + (spot.id === 'gate' ? -2 : spot.id === 'home' ? 0 : 1.5)] : [...CITY.spawn]);
       G.world.canStand = townFree;
+      if (!townFree(x, z)) [x, z] = CITY.spawn;      // a save from before the city grew, or a spot a building now stands on
       G.zoneId = null;
     } else if (mode === 'field') {
       const zid = opts.zone || G.char.zone || W.RACE[G.char.race].startZone;
       G.zoneId = zid; G.zone = Z.buildZone(zid); G.char.zone = zid;
       [x, z] = opts.at || Z.arrivalPoint(G.zone, opts.from);
-      G.world.canStand = outdoorSurface(G.zone.blockers, G.zone.half, G.zone.half, .4);
-      for (const camp of G.zone.camps) for (const m of camp.members) spawnCampMonster(camp, m);
+      G.world.canStand = outdoorSurface(G.zone.blockers, G.zone.half, G.zone.half, { radius: .4, boxes: G.zone.boxes });   // boxes: a capital's city buildings and walls (zone.js)
+      // camps stream in and out around the players (js/stream.js); a zone no bigger than SLEEP_R corner to corner spawns them all
+      const camps = [...G.zone.camps];
       if (G.zone.twoRocks) {
         G.enc = createTwoRocks(G.world, { rock: G.zone.twoRocks.rock, otherRock: G.zone.twoRocks.otherRock, hp: opts.grubbHp });
-        for (const camp of repoPatrols()) for (const m of camp.members) spawnCampMonster(camp, m);
+        camps.push(...repoPatrols());
       }
+      G.stream = fieldStream(camps);
+      if (G.zone.half * 2 * Math.SQRT2 <= SLEEP_R) G.stream.wakeAll(); else G.stream.update([[x, z]]);
       if (G.char.level >= W.MAX_LEVEL) for (const wb of G.zone.worldBosses || []) if (!(G.wbDown[wb.id] > G.time)) spawnWorldBoss(wb);
       const fresh = !G.char.quests.visited?.includes(zid);
       if (fresh) { (G.char.quests.visited ||= []).push(zid); say(`${G.zone.name} (levels ${G.zone.levels.join('-')})${G.zone.contested ? ' - contested' : ''}: ${G.zone.text}`); }
@@ -293,6 +306,7 @@ export function createGame({ seed = 1 } = {}) {
       say(`${D_.name}${G.inst.overtime ? ' - OVERTIME' : ''} (level ${G.inst.level}, built for ${D_.recommended.tank} tank, ${D_.recommended.healer} healer, ${D_.recommended.dps} DPS). ${D_.recommended.note}`, 'warn');
       if (G.inst.overtime) say('Overtime: everything here is level 25 and every boss has one more trick than you remember.', 'warn');
     } else if (mode === 'shop') {
+      setShopRoom(G.shop);
       if (prev === 'field' || prev === 'town') G.returnTo = { mode: prev, zone: prevZone, at: G.hero ? [G.hero.x, G.hero.z] : null };
       const [dx, dz] = shopToWorld(G.shop.door + 0.5, G.shop.d - 1.6);
       x = dx; z = dz;
@@ -301,7 +315,8 @@ export function createGame({ seed = 1 } = {}) {
       const n = G.neighbors.find(n => n.ownerId === opts.ownerId);
       const shop = n?.shop || Net.neighborShop(opts.ownerId) || Shop.makeNeighborShop(n?.name || 'Neighbour', 9);
       // A live shop refresh can change the neighbor list during a visit.
-      G.visit = { ownerId: opts.ownerId, name: n?.name || 'Neighbour', shop, remote: !!n?.remote, door: houseDoor(opts.ownerId) };
+      G.visit = { ownerId: opts.ownerId, name: n?.name || 'Neighbour', shop, remote: !!n?.remote, npc: !!n?.npc, plotId: n?.plotId || null, door: houseDoor(opts.ownerId) || (prev === 'town' && G.hero ? [G.hero.x, G.hero.z] : [...CITY.spawn]) };
+      setShopRoom(shop);
       const [dx, dz] = shopToWorld(shop.door + 0.5, shop.d - 1.6);
       x = dx; z = dz;
       G.world.canStand = (px, pz) => shopFree(shop, px, pz);
@@ -332,15 +347,35 @@ export function createGame({ seed = 1 } = {}) {
     if (opts.fullHp) h.hp = h.maxHp;
     if (mode === 'dungeon' || mode === 'field') G.party.filter(p => !p.me).forEach((p, i) => makeAlly(p, x + 1.2 + i * 0.6, z + 1.2));
     if (mode === 'town') G.refreshNeighbors().catch(() => {});
+    Net.setRoomGate?.(mode === 'shop' ? G.store?.id : mode === 'visit' ? G.visit?.plotId : mode === 'dungeon' ? (prev === 'town' ? 'cellar' : opts.dungeon) : mode === 'duel' ? 'duel' : null);
+    if (mode === 'town' || (mode === 'field' && G.zone?.city)) G.loadProps(mode === 'town' ? 'brindlemarket' : G.zone.city.id).catch(() => {});
     if (Net.isOnline()) Net.sendPosition({ x: h.x, z: h.z, face: h.face, zone: mode === 'field' ? G.zoneId : mode });
     if (G.char && prev !== 'title') G.save();
     return mode;
   };
   function spawnCampMonster(camp, m) {
     const def = W.MONSTER[m.def];
-    const e = F.makeMonster(G.world, def, { x: m.x, z: m.z, level: m.level, camp: camp.id, champion: def.rank === 'champion' });
+    const e = F.makeMonster(G.world, def, { x: m.x, z: m.z, level: m.level, camp: camp.id, champion: def.rank === 'champion' || !!m.champion });   // m.champion: an elite of a normal kind (zone.js)
     e.spawn = { camp, m };
+    G.stream?.track(camp, m, e);
     return e;
+  }
+  // The field's camp stream (js/stream.js): spawn near the players, put away far from all of them and out of a fight.
+  function fieldStream(camps) {
+    const Wd = G.world;
+    return createStream(camps, {
+      spawn: (camp, m) => spawnCampMonster(camp, m),
+      sleep: (camp, ents) => {
+        const gone = new Set(ents);
+        // its summoned adds and splits go with it, unless they are still fighting
+        for (const e of Wd.ents) if (e.alive && e.camp === camp.id && !e.spawn && (e.summoned || e.isSplit) && e.autoTarget == null) gone.add(e);
+        if (G.target && gone.has(G.target)) G.target = null;
+        for (const e of gone) { e.alive = false; e.despawn = true; }   // anything still holding one (a follow) lets go; no death, no loot
+        F.prune(Wd, e => !gone.has(e));
+      },
+      busy: e => e.autoTarget != null || e.evading || Wd.t - e.lastCombatAt < 6,
+      pending: (camp, m) => G.respawns.some(rs => rs.m === m),
+    });
   }
   // A world boss (world.js WORLD_BOSS_MONSTERS) at its spot in the zone. Level 25 characters only see them.
   function spawnWorldBoss(wb) {
@@ -355,7 +390,8 @@ export function createGame({ seed = 1 } = {}) {
   function repoPatrols() {
     if (!Q.storyActive(G.char.quests).some(s => s.step.type === 'kill' && s.step.target === 'mon_repossessor' && !s.step.phase)) return [];
     const out = [];
-    for (const [i, [cx, cz]] of [[36, 46], [-36, 46], [40, 26], [-40, 26]].entries()) {
+    const ring = (G.zone.cityR || Z.PLAZA_R) + 70;   // outside the town: 70 m past a capital's wall or the plaza
+    for (const [i, [cx, cz]] of [[36, 46], [-36, 46], [40, 26], [-40, 26]].map(([x, z]) => { const m = Math.hypot(x, z); return [x / m * ring, z / m * ring]; }).entries()) {
       let at = null;
       for (let k = 0; k < 40 && !at; k++) { const x = cx + (k % 5) * 1.5 - 3, z = cz + Math.floor(k / 5) * 1.5 - 4; if (Z.fieldFree(G.zone, x, z, 1.5)) at = [x, z]; }
       if (!at) continue;
@@ -540,7 +576,7 @@ export function createGame({ seed = 1 } = {}) {
     Net.unequipItem(slot);
     return true;
   };
-  G.nearVendor = () => (G.mode === 'town' && Math.hypot(G.hero.x - TOWN.spots[2].x, G.hero.z - TOWN.spots[2].z) < 4) || (G.mode === 'field' && G.zone?.npcs.some(n => n.kind === 'vendor' && Math.hypot(G.hero.x - n.x, G.hero.z - n.z) < 4));
+  G.nearVendor = () => (G.mode === 'town' && Math.hypot(G.hero.x - townSpot('vendor').x, G.hero.z - townSpot('vendor').z) < 4) || (G.mode === 'field' && G.zone?.npcs.some(n => n.kind === 'vendor' && Math.hypot(G.hero.x - n.x, G.hero.z - n.z) < 4));
   G.vendorPrice = it => Math.max(1, Math.round(D.vendorPrice(it) * (G.char.race === 'hearthfolk' ? 16 / 15 : 1)));   // Born Haggler
   G.sellToVendor = bagIdx => {
     const it = G.char.bag.slots[bagIdx];
@@ -550,6 +586,7 @@ export function createGame({ seed = 1 } = {}) {
     G.char.gold += p;
     Net.sellToVendor(it);
     say(`The pawnbroker paid ${p}g for ${it.name}. (A shop shelf would fetch about ${Math.round(D.fairPriceOf(it) * (it.type === 'gear' ? 1 : it.qty || 1))}g.)`, 'gold');
+    storyEvt({ type: 'vendor_sell', id: it.id, itemType: it.type, qty: it.qty || 1, price: p });   // the race intros' first sale (quests.js orVendor)
     return p;
   };
   G.toggleProtect = i => {
@@ -653,7 +690,7 @@ export function createGame({ seed = 1 } = {}) {
   G.storeRating = () => Shop.rating(G.shop, { selfCheckout: hasLegendary('leg_register_first_sale') });
   // ---------- repairs (economy.js): kills wear your gear a little, a death a lot; a vendor or smith mends it
   G.repairCost = () => repairCost(G.char.equip, G.char.wear, it => D.fairPriceOf(it));
-  G.nearSmith = () => (G.mode === 'town' && Math.hypot(G.hero.x - TOWN.spots[3].door[0], G.hero.z - TOWN.spots[3].door[1]) < 5) || (G.mode === 'field' && !!G.zone?.npcs.some(n => n.kind === 'supplies' && Math.hypot(G.hero.x - n.x, G.hero.z - n.z) < 4));
+  G.nearSmith = () => (G.mode === 'town' && Math.hypot(G.hero.x - townSpot('smithy').door[0], G.hero.z - townSpot('smithy').door[1]) < 5) || (G.mode === 'field' && !!G.zone?.npcs.some(n => n.kind === 'supplies' && Math.hypot(G.hero.x - n.x, G.hero.z - n.z) < 4));
   G.repair = () => {
     if (!(G.char.wear > 0)) return { ok: false, reason: 'nothing to mend' };
     if (!G.nearVendor() && !G.nearSmith()) { say('A vendor or a smith can mend your gear.', 'warn'); return { ok: false, reason: 'no one to mend it here' }; }
@@ -947,7 +984,9 @@ export function createGame({ seed = 1 } = {}) {
   G.describeQuest = q => Q.describe(q);
   G.npcBoard = npcId => Q.npcBoard(G.char.quests, npcId, G.char.level, G.counts());
   G.talkTo = npcId => {
+    const starter = Q.storyActive(G.char.quests).some(s => s.line.id === 'main_a1_root_cellar' && s.state.step === 0 && s.step.npc === npcId);
     const res = storyEvt({ type: 'talk', id: npcId });
+    if (starter && !Q.storyActive(G.char.quests).some(s => s.line.id === 'main_a1_root_cellar' && s.state.step === 0)) G.claimStarterStall().catch(() => {});   // Under the Floorboards: the corner stall
     G.dialog = { npc: npcId, story: res };
     return G.dialog;
   };
@@ -1065,8 +1104,8 @@ export function createGame({ seed = 1 } = {}) {
     const out = [];
     if (G.mode === 'town') {
       for (const s of TOWN.spots) if (!s.pvpOnly || G.char.ruleset === 'pvp') out.push({ id: s.id, kind: s.kind, label: s.label, x: s.door[0], z: s.door[1] });
-      if (G.overtimeOpen()) out.push({ id: 'overtime:dun_root_cellar', kind: 'overtime', dungeon: 'dun_root_cellar', label: 'The Root Cellar: Overtime (level 25)', x: TOWN.spots[5].door[0] + 2.8, z: TOWN.spots[5].door[1] });
-      G.neighbors.forEach((n, i) => { const h = TOWN.houses[i]; if (h) out.push({ id: 'house:' + n.ownerId, kind: 'house', ownerId: n.ownerId, label: `${n.name}'s house and shop`, x: h[0], z: h[1] + (h[1] > 0 ? -4.2 : 4.2) }); });
+      if (G.overtimeOpen()) out.push({ id: 'overtime:dun_root_cellar', kind: 'overtime', dungeon: 'dun_root_cellar', label: 'The Root Cellar: Overtime (level 25)', x: townSpot('cellar').door[0] + 2.8, z: townSpot('cellar').door[1] });
+      plotDoors(CITY, out);
       for (const n of townNpcs()) if (!(n.kind === 'story' && LATE_CAST.has(n.id) && !storyNeeds(n.id))) out.push({ id: 'npc:' + n.id, kind: n.kind, npc: n.id, label: n.name + questMark(n.id), x: n.x, z: n.z, model: n.kind === 'story' ? 'customer_adventurer' : 'customer_villager' });
     } else if (G.mode === 'field' && G.zone) {
       for (const e of G.zone.exits) out.push({ id: e.id, kind: 'exit', to: e.to, label: e.label, x: e.x, z: e.z });
@@ -1075,6 +1114,7 @@ export function createGame({ seed = 1 } = {}) {
         const l = Math.hypot(d.x, d.z) || 1;
         out.push({ id: 'overtime:' + d.dungeon, kind: 'overtime', dungeon: d.dungeon, label: `${W.DUNGEON[d.dungeon].name}: Overtime (level 25)`, x: d.x - d.z / l * 2.8, z: d.z + d.x / l * 2.8 });
       }
+      if (G.zone.city) plotDoors(City.buildCity(G.zone.city.id), out);
       for (const n of G.zone.npcs) {
         const kind = n.kind;
         if (kind === 'story' && LATE_CAST.has(n.id) && !storyNeeds(n.id)) continue;
@@ -1119,6 +1159,11 @@ export function createGame({ seed = 1 } = {}) {
       case 'giver': case 'story': G.talkTo(it.npc); G.ui = 'npc'; break;
       case 'duel': G.enter('duel'); break;
       case 'house': G.enter('visit', { ownerId: it.ownerId }); break;
+      case 'plot': G.propertyAt = it.plot; G.ui = 'property'; break;
+      case 'lettings': case 'auction': G.ui = 'properties'; break;
+      case 'bank': say('The Counting House: your gold is already counted, twice. (Buy a building to put it to work: the Property page lists what you own.)'); G.ui = 'properties'; break;
+      case 'inn': G.hero.hp = G.hero.maxHp; say('The Wandering Aisle: a bowl of stew and a sit by the fire. You feel rested.', 'loot'); break;
+      case 'fountain': say('You toss a copper into the Brindle Fountain. It sinks next to a great many receipts.'); break;
       case 'exit': G.travel(it.to, { walk: true }); break;
       case 'dungeon': G.enter('dungeon', { dungeon: it.dungeon }); break;
       case 'overtime': G.enter('dungeon', { dungeon: it.dungeon, overtime: true }); break;
@@ -1143,7 +1188,136 @@ export function createGame({ seed = 1 } = {}) {
     if (did === 'dun_root_cellar' || !z) G.enter('town', { from: 'dungeon' });
     else { const zone = Z.buildZone(z); const d = zone.dungeons.find(x => x.dungeon === did); G.enter('field', { zone: z, at: d ? [d.x + 2, d.z + 2] : undefined }); }
   }
-  function houseDoor(ownerId) { const i = G.neighbors.findIndex(n => n.ownerId === ownerId); const h = TOWN.houses[i] || [0, 0]; return [h[0], h[1] + (h[1] > 0 ? -5 : 5)]; }
+  // Where you stand when you come out of a neighbour's store: outside its building's door.
+  function houseDoor(ownerId) { const n = G.neighbors.find(n => n.ownerId === ownerId); const p = n?.plotId && City.plotById(n.plotId); return p ? [...p.exit] : null; }
+  // Every building door near the hero (the store you occupy is its own door: 'store').
+  function plotDoors(city, out, r = 36) {
+    const h = G.hero; if (!h) return;
+    for (const p of city.plots) {
+      const dx = p.door[0] - h.x, dz = p.door[1] - h.z;
+      if (dx * dx + dz * dz > r * r && G.store?.id !== p.id) continue;      // your own door is always listed (walk-to-store)
+      if (G.store?.id === p.id) { out.push({ id: 'store', kind: 'store', plot: p.id, label: `Your store: ${p.name}`, x: p.door[0], z: p.door[1] }); continue; }
+      out.push({ id: 'plot:' + p.id, kind: 'plot', plot: p.id, label: G.plotLabel(p), x: p.door[0], z: p.door[1] });
+    }
+  }
+  // ---------- property (js/property.js; the server's RPCs through online.js) ----------
+  // G.props: buildings seen (id -> the contract's prop). G.store: the one your store is in (null: homeless).
+  G.props = new Map(); G.store = null; G.owned = [];
+  G.prop = id => G.props.get(id) || (() => { const p = City.plotById(id); return p ? Prop.propJson(p, Prop.cityRow(p), Net.propertyMe()) : null; })();
+  G.plotLabel = p => {
+    const pr = G.props.get(p.id);
+    const who = pr?.occupant === 'npc' ? pr.npc_name : pr?.occupant_name;
+    const tag = !pr || pr.mode === 'city' ? (pr?.occupant ? `let to ${who}` : 'for sale or to let') : pr.for_rent ? `to let ${pr.rent}g a day` : pr.for_sale ? `for sale ${pr.sale_price}g` : who ? `${who}'s store` : `${pr.owner_name}'s`;
+    return `${p.name} (${City.TIERS[p.tier].label.toLowerCase()}, ${tag})`;
+  };
+  const mineOf = pr => pr && { ...pr, mine: pr.owner_id && pr.owner_id === Net.propertyMe() ? 'owner' : pr.occupant_id && pr.occupant_id === Net.propertyMe() ? 'tenant' : null };
+  G.loadProps = async city => {
+    const list = await Net.listProperties(city);
+    if (!list) return G.props;
+    for (const k of [...G.props.keys()]) if (G.props.get(k).city === city) G.props.delete(k);
+    for (const pr of list) G.props.set(pr.id, pr);
+    return G.props;
+  };
+  G.refreshProperty = async () => {
+    const m = await Net.myProperties();
+    G.owned = m.owned || [];
+    // the server closed your store while you were away (load_character.closed_store): say what happened, once
+    if (m.starter) G.char.flags.starterStall = true;     // load_character.starter_stall: Auntie Brindle has already given one
+    const cl = m.closed;
+    if (cl && G.char.flags.closedSeen !== JSON.stringify(cl)) {
+      G.char.flags.closedSeen = JSON.stringify(cl);
+      const where = cl.name || City.plotById(cl.property_id || cl.id || cl.property?.id)?.name || 'your building';
+      const why = { evicted: 'you were evicted (three days of rent unpaid)', repossessed: 'the city took the building back (three days of tax unpaid)', notice: 'your landlord\'s notice ran out', sold: 'the building was sold', left: 'you gave the building up or moved your store out' }[cl.reason] || cl.reason || 'it closed';
+      say(`Your store in ${where} has closed: ${why}. ${cl.message || 'Its fixtures, staff and stock are packed up, safe, until you rent or buy another building.'}`, 'warn');
+    }
+    for (const pr of G.owned) G.props.set(pr.id, pr);
+    G.setStore(m.store || null);
+    if (G.mode === 'town') await G.loadProps('brindlemarket');
+    else if (G.mode === 'field' && G.zone?.city) await G.loadProps(G.zone.city.id);
+    return m;
+  };
+  // Your store moves into a building (prop) or packs up (null): its grid becomes the building's; fixtures that fit
+  // nowhere come down (their stock to your bag, their full cost back); its rent becomes the building's.
+  G.setStore = prop => {
+    const was = G.store?.id, s = G.shop;
+    G.store = prop || null;
+    if (prop) G.props.set(prop.id, prop);
+    if (!s) return;
+    if (!prop) { s.packed = true; s.rentDay = 0; s.customers = []; if (s.open) Shop.setOpen(s, false); s.storeId = null; return; }
+    s.packed = false; s.rentDay = 0; s.storeId = prop.id;      // the building's rent is a real-day charge (G.settleProperty), not the shop day's
+    if (s.w !== prop.grid[0] || s.d !== prop.grid[1]) {
+      const out = Shop.regrid(s, prop.grid);
+      if (out.length && !Net.isOnline()) {
+        let refund = 0;
+        for (const f of out) { refund += D.FIXTURES[f.type]?.cost || 0; for (const sl of f.slots) if (sl.item && !addToBag(sl.item)) G.ground.push({ id: 'g' + (G.built++), item: sl.item, x: G.hero?.x || 0, z: G.hero?.z || 0 }); }
+        G.char.gold += refund;
+        say(`${out.length} fixture${out.length > 1 ? 's' : ''} did not fit the new building: taken down, stock to your bag, ${refund}g refunded.`, 'gold');
+      }
+    }
+    if (was && was !== prop.id) say(`Your store has moved to ${prop.name}.`, 'loot');
+  };
+  const propCtx = () => ({ gold: G.char.gold, name: G.char.name, now: Date.now() });
+  async function propDone(r, msg) {
+    if (!r?.ok) { say(r?.reason || 'The lettings office says no.', 'warn'); return r || { ok: false }; }
+    if (Number.isFinite(r.gold)) G.char.gold = r.gold;
+    if (r.property) G.props.set(r.property.id, mineOf(r.property));
+    if ('store' in r) G.setStore(mineOf(r.store) || null);
+    if (msg) say(typeof msg === 'function' ? msg(r) : msg, 'gold');
+    await G.refreshProperty().catch(() => {});
+    if (Net.isOnline()) G.syncServer?.();
+    G.save();
+    return r;
+  }
+  const P = id => G.prop(id);
+  G.property = {
+    view: id => { const p = City.plotById(id), pr = P(id); return p && pr ? Prop.describe(p, pr) : null; },
+    buy: id => { const pr = P(id); return Net.buyProperty(pr, propCtx()).then(r => propDone(r, x => `You bought ${pr.name} for ${x.paid ?? x.cost ?? pr.sale_price}g.${G.store?.id === id ? ' Your store has moved in.' : ''}`)); },
+    rent: id => { const pr = P(id); return Net.rentProperty(id, pr?.rent ?? null, propCtx()).then(r => propDone(r, () => `You rent ${pr.name} for ${pr.rent}g a shop day (the first day paid). Your store has moved in: press E at its door.`)); },
+    sell: id => { const name = P(id)?.name; return Net.sellProperty(id, propCtx()).then(r => propDone(r, x => `Sold ${name} back to the city for ${x.refund ?? x.gain}g.`)); },
+    listForSale: (id, price) => Net.listPropertyForSale(id, price == null ? null : Math.round(price), propCtx()).then(r => propDone(r, price == null ? 'Taken off the market.' : `Listed for sale at ${Math.round(price)}g.`)),
+    setMode: (id, mode, rent = null) => Net.setPropertyMode(id, mode, rent == null ? null : Math.round(rent), propCtx()).then(r => propDone(r, { owner: 'Your store has moved in.', empty: 'It stands empty now.', npc: 'A wandering merchant has moved in.', player_rent: `To let to players at ${rent ?? P(id)?.rent_day}g a day.` }[mode])),
+    moveHere: id => G.property.setMode(id, 'owner'),
+    giveNotice: id => Net.giveNotice(id, propCtx()).then(r => propDone(r, 'Notice given: your tenant is out after one shop day.')),
+    leave: () => Net.leaveProperty(propCtx()).then(r => propDone(r, 'You gave up the building. Your store is packed up until you rent or buy again.')),
+    visit: async id => {
+      let n = G.neighbors.find(x => x.plotId === id);
+      if (!n) { await G.refreshNeighbors(); n = G.neighbors.find(x => x.plotId === id); }
+      if (!n) { say('Nobody keeps a shop here.', 'warn'); return false; }
+      await Net.loadNeighborShop(n.ownerId);
+      G.enter('visit', { ownerId: n.ownerId });
+      return true;
+    },
+  };
+  // Your buildings up to now (property money runs on the real day: rent, tax, NPC rent, tenants, notices, eviction).
+  // The step asks once a minute; the Property page and tests ask too (now: a test's clock).
+  G.settleProperty = async (now = Date.now()) => {
+    const r = await Net.settleProperties({ gold: G.char.gold, name: G.char.name, now });
+    if (!r?.ok) return r;
+    if (Number.isFinite(r.delta)) G.char.gold = Math.max(0, G.char.gold + r.delta); else if (Number.isFinite(r.gold)) G.char.gold = r.gold;
+    for (const l of r.lines || []) say(l, 'gold');
+    if (G.store && (r.evicted || []).includes(G.store.id)) {
+      say(`You have lost ${G.store.name}: your store is packed up until you rent or buy again.`, 'warn');
+      G.shop.earned = Math.max(0, G.shop.earned);      // the debt went with the building
+      G.setStore(null);
+    }
+    if ((r.evicted || []).length || (r.repossessed || []).length) G.refreshProperty().catch(() => {});
+    return r;
+  };
+  // Under the Floorboards: Auntie Brindle rents you a corner stall on the Market Square, the first week paid.
+  G.claimStarterStall = async () => {
+    if (G.store || G.char.flags.starterStall) return { ok: false, reason: G.store ? 'you already have a store' : 'already given' };
+    const r = await Net.claimStarterStall(propCtx());
+    if (r?.ok) { G.char.flags.starterStall = true; return propDone(r, x => `Auntie Brindle's corner stall is yours to run: ${x.store?.name || 'a market stall'}, the first ${PROPERTY.starterDays} days of rent paid. Press E at its door on the Market Square.`); }
+    if (/already/.test(r?.reason || '')) G.char.flags.starterStall = true;
+    return r || { ok: false };
+  };
+  // A store RPC refused with "you have no store yet" (online.js): the server closed it (eviction, repossession,
+  // a sale) or it never had a building. Say so once and look again.
+  let noStoreSaid = -1e9;
+  Net.onNoStore?.(() => {
+    if (G.time - noStoreSaid > 20) { noStoreSaid = G.time; say('You have no store right now: rent or buy a building (press E at any door, or P for the Property page). Your fixtures and stock wait for it.', 'warn'); }
+    G.refreshProperty().catch(() => {});
+  });
   G.nearest = (maxD = 2.6) => {
     let best = null, bd = maxD;
     for (const o of G.interactables()) { const d = Math.hypot(o.x - G.hero.x, o.z - G.hero.z); if (d < bd) { bd = d; best = o; } }
@@ -1284,7 +1458,7 @@ export function createGame({ seed = 1 } = {}) {
             [wx, wz] = G.moveTo.path[0];
           } else if (!G.floor && Wd.canStand && d > (G.moveTo.range ?? 0.15)) {   // fields, the town, shops: walk round what is in the way (js/nav.js)
             const m = G.moveTo;
-            if ((m.repath = (m.repath ?? 0) - dt) <= 0) { m.repath = 0.5; m.path = pathTo(Wd.canStand, h.x, h.z, m.x, m.z, m.range ?? 0.15, G.mode === 'field' || G.mode === 'town' ? (Wd.navCache ||= new Map()) : null); }   // null: the straight line is clear
+            if ((m.repath = (m.repath ?? 0) - dt) <= 0) { m.repath = 0.5; m.path = pathTo(Wd.canStand, h.x, h.z, m.x, m.z, m.range ?? 0.15, G.mode === 'field' || G.mode === 'town' ? (Wd.navCache ||= navCache()) : null); }   // null: the straight line is clear
             if (m.path?.length) {
               while (m.path.length > 1 && Math.hypot(m.path[0][0] - h.x, m.path[0][1] - h.z) < 0.35) m.path.shift();
               const [px, pz] = m.path[0];
@@ -1366,9 +1540,11 @@ export function createGame({ seed = 1 } = {}) {
     if (G.fx.length > 240) G.fx.splice(0, G.fx.length - 240);
     // ---- cleanup and respawns
     F.prune(Wd, e => e === G.hero || e.alive || (!e.despawn && (e.kind === 'monster' && Wd.t - (e.diedAt ?? Wd.t) < 3)) || e.kind === 'ally' || e.kind === 'bot');
+    if (G.stream && (G.time % 0.25) < dt) G.stream.update(streamPoints(G));   // camps near the players wake, far ones sleep (js/stream.js)
     for (let i = G.respawns.length - 1; i >= 0; i--) {
       const rs = G.respawns[i];
       if (G.time < rs.at || Math.hypot(rs.m.x - h.x, rs.m.z - h.z) < 14) continue;
+      if (G.stream && !G.stream.isAwake(rs.camp)) continue;     // a camp put away keeps its timer until it wakes
       spawnCampMonster(rs.camp, rs.m); G.respawns.splice(i, 1);
     }
     G.corpses = G.corpses.filter(c => c.until > G.time);
@@ -1385,18 +1561,20 @@ export function createGame({ seed = 1 } = {}) {
         onTheft: it => say(`A shoplifter walked out with ${it.name}. (A guard stops them; so do you, standing in their way.)`, 'warn'),
         onCatch: (it, by) => say(by === 'you' ? `You caught a shoplifter: ${it.name} is back on the shelf.` : `${by} stopped a shoplifter: ${it.name} is back on the shelf.`, 'loot'),
         onReturn: (rt, shelved) => { say(`Returns desk: ${rt.name} came back (-${rt.refund}g)${shelved ? ', back on the shelf.' : '.'}`, 'gold'); if (!shelved && !addToBag(rt.item)) dropAt([rt.item], h.x, h.z, false); },
-        onDay: d => say(`Shop day ${d.day}: rent ${d.rent}g${d.wages ? `, wages ${d.wages}g` : ''}.`, 'gold'),
+        onDay: d => { if (!G.shop.packed && d.wages) say(`Shop day ${d.day}: wages ${d.wages}g.`, 'gold'); },
         onVisit: () => storyEvt({ type: 'customer', day: G.shop.day }) });
       const g = Shop.collect(G.shop);
       if (g) G.char.gold += g;
       // rent and wages the till could not cover come out of your purse; three days behind and the landlord shuts the doors
       if (G.shop.earned < 0 && G.char.gold > 0) { const pay = Math.min(G.char.gold, Math.ceil(-G.shop.earned)); G.char.gold -= pay; G.shop.earned += pay; }
-      if (G.shop.open && G.shop.earned < -3 * (ECON.rent.base + ECON.rent.perFixture * Math.max(0, G.shop.fixtures.length - 2))) { Shop.setOpen(G.shop, false); say('The landlord has shut your doors: the rent is three days behind. Pay it off to open again.', 'warn'); }
+      if (G.shop.open && G.shop.rentDay > 0 && G.shop.earned < -PROPERTY.evictDays * G.shop.rentDay) { Shop.setOpen(G.shop, false); say('The landlord has shut your doors: the rent is three days behind. Pay it off or be evicted at the end of the day.', 'warn'); }
+      if (G.shop.packed && G.shop.open) Shop.setOpen(G.shop, false);
     }
     // ---- the server: loot claims every 10 s, shop settles every 30 s
     G.netPending.t += dt;
+    if (G.char && (G.time % 60) < dt) G.settleProperty().catch(() => {});   // property money: real days (js/property.js)
     if (G.netPending.t > 10) { G.netPending.t = 0; flushClaim(); }
-    if ((G.time % 30) < dt && G.soldListings.length) { const ids = G.soldListings.splice(0); Net.settleShop(ids); }
+    if ((G.time % 30) < dt && G.soldListings.length) { const ids = G.soldListings.splice(0); Net.settleShop(ids, !!G.store); }
     Net.tickFake(dt, G.mode === 'field' ? G.zoneId : G.mode === 'town' ? 'town' : null);
     if ((G.time % (Net.isOnline() ? 0.2 : 1)) < dt) Net.sendPosition({ x: h.x, z: h.z, face: h.face, zone: G.mode === 'field' ? G.zoneId : G.mode, name: G.char.name, cls: G.char.cls });
   };
@@ -1459,7 +1637,7 @@ export function createGame({ seed = 1 } = {}) {
     F.revive(G.hero, 1);
     if (G.mode === 'field') { const z = G.zoneId; G.enter('field', { zone: z, at: G.zone.city ? [0, 4] : Z.arrivalPoint(G.zone, null), fullHp: true }); }
     else if (G.mode === 'dungeon' && G.fieldStep) leaveDungeon();
-    else G.enter('town', { at: [0, 2], fullHp: true });
+    else G.enter('town', { at: [...CITY.spawn], fullHp: true });
     G.hero.hp = G.hero.maxHp;
   }
   function onBotDeath() {

@@ -4,20 +4,30 @@
 //
 //   const env = Env.init({ renderer, scene, camera, hemi, sun });
 //   env.begin(mode, zoneGroup)            before a scene is built (resets light, fog, sky for that mode)
-//   env.town(G) / env.field(zone) / env.dungeon(floor, dungeonId)
+//   env.town(TOWN, city?) / env.field(zone) / env.dungeon(floor, dungeonId)
+//                                         city: a js/city.js buildCity() result (or TOWN.city): the town is then that
+//                                         city's size, its streets and squares painted and paved, its plots, civic
+//                                         buildings, walls and boxes kept clear, its river dipped, its lamps' pools lit.
+//                                         A field's zone.cityLayout (a race capital) is treated the same way.
 //   env.render(dt, hero)                  instead of renderer.render(scene, camera)
+//   env.heightAt(x, z)                    the ground height of the zone on screen, exact anywhere (built tiles or not)
+//   env.tiles                             the ground streamer (scenery-tiles.js): idle(), stats() for tools
+// The outdoor ground streams in CHUNK-metre tiles round the camera (scenery-tiles.js, scenery-ground.js); ?half=N
+// (tests only) makes a field's terrain N metres in half-size whatever zone.js says.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { spawn, status as modelStatus } from './models.js';
 import { rng, hashStr } from './rng.js';
 import { TILE } from './dungeon.js';
 import { PLAZA_R, TOWN_SCENERY, buildZone } from './zone.js';
+import { CHUNK, CAPITAL_R } from './scale.js';
+import { createTiles } from './scenery-tiles.js';
 import { THEMES, TOWN_THEME, DUNGEON_THEMES } from './scenery-themes.js';
 import { createSky } from './scenery-sky.js';
-import { groundMaterial, nearLayer, uNear, contactBlobs } from './scenery-detail.js';
+import { groundMaterial, nearLayer, nearTiles, uNear, contactBlobs, contactMaterial } from './scenery-detail.js';
 import { Post } from './scenery-post.js';
-import { PAD, paintGround, makeHeight, buildTerrain, paveRibbon, paveDisc, paveRect, groundQuality, updateWater, trackWater, forgetWater, fbm, vnoise, WATER_Y } from './scenery-ground.js';
-import { scatter, grassGeometry, MATS, particles, lightPools, cloudShadows, loadAtlas, glowMats, uTime, uWind, uFade, seeThrough } from './scenery-scatter.js';
+import { PAD, makeHeight, paveRibbon, paveDisc, paveRect, roadPieces, halfXZ, waterMaterial, groundQuality, updateWater, trackWater, forgetWater, fbm, WATER_Y } from './scenery-ground.js';
+import { scatter, grassGeometry, MATS, particles, lightPools, poolMaterial, cloudShadows, loadAtlas, glowMats, uTime, uWind, uFade, seeThrough } from './scenery-scatter.js';
 
 const C = c => new THREE.Color(c);
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -87,6 +97,8 @@ export function init({ renderer, scene, camera, hemi, sun }) {
     high: { dpr: 2, shadow: 2048, samples: 4, bloom: true, grass: 1, border: 1, fx: 1, extras: true, cells: 176, paint: 2048 },
   };
   const q = () => Q[quality] || Q.high;
+  const HALF_OVR = Math.max(0, Number(params.get('half')) || 0);
+  const tiles = createTiles({ renderer, quality: () => quality });
   const post = new Post(renderer);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -129,12 +141,9 @@ export function init({ renderer, scene, camera, hemi, sun }) {
   // ------------------------------------------------------------ begin a scene
   function begin(mode, group) {
     // free what the last scene made for itself (shared atlas and kit geometry stays)
-    if (S.surface) {
-      // Detach before caching. Holding a child keeps its entire parent zone alive.
-      for (const mesh of S.surface.meshes) mesh.removeFromParent();
-      S.surface.grass?.removeFromParent();
-      S.surface = null;
-    }
+    // Detach the streamed ground before the old group is swept: its tiles and near layer stay cached (scenery-tiles.js)
+    if (S.ctx) { for (const m of S.ctx.nearMeshes) m.removeFromParent(); S.ctx = null; S.ctxId = null; S.poolMat = null; }
+    tiles.deactivate();
     S.group?.traverse(o => { if (o.isInstancedMesh) o.dispose(); });
     for (const d of S.trash) d.dispose?.();
     S.trash = [];
@@ -173,123 +182,219 @@ export function init({ renderer, scene, camera, hemi, sun }) {
     lamp_post_moss: ['#8dff7a', 6.5], lamp_post_brass: ['#ffc070', 7], lamp_post_tusk: ['#ff9040', 6.5], stall_moss: ['#8dff7a', 4], stall_brass: ['#ffc070', 4], stall_tusk: ['#ff9040', 3.5], stall_fae: ['#70e8ff', 4],
     boiler: ['#ff7a30', 3.5], chimney_stack: ['#ff7a30', 4], freezer_chest: ['#a8e4ff', 3.5], frost_banner: ['#a8e4ff', 2.2] };
 
-  // Everything that grows or lies about: grass, plants, litter, extra trees, the wooded / rocky border.
-  function dress({ T, half, seed, free, heightAt, colorAt, bareAt, decor = [], props = [], near = [1, 1], inner = null, extraTrees = true, vital = null }) {
-    const r = rng(seed * 7 + 3), bins = new Map(), pools = [];
-    const push = (name, it) => { if (it.y === undefined) it.y = Math.max(0, heightAt(it.x, it.z)); let a = bins.get(name); if (!a) bins.set(name, a = []); a.push(it); const g = GLOW_OF[name]; if (g) pools.push({ x: it.x, z: it.z, y: (it.y || 0) + 0.07, r: g[1] * 0.72 * (it.s || 1), color: g[0] }); };
+  // ------------------------------------------------------------ streamed ground and its scatter
+  // A zone's layout becomes a context for the streamer (scenery-tiles.js): the ground spec, the height function,
+  // what must stay clear, the zone's own trees / rocks / props sorted by tile, the road pieces by tile, and two
+  // dressing passes a tile runs when it is built (big: trees, rocks, the border; small, near tiles only: plants,
+  // litter, set dressing, grass). Every count is a density (today's count over today's 120 m field), every random
+  // stream is the tile's own, so a tile is the same whenever and in whatever order it is built.
+  const tileKey = (x, z) => Math.floor(x / CHUNK) + ',' + Math.floor(z / CHUNK);
+  const byTile = list => { const m = new Map(); for (const it of list) { const k = tileKey(it.x, it.z); let a = m.get(k); if (!a) m.set(k, a = []); a.push(it); } return m; };
+  const REF = 60;                                         // the field size today's counts were tuned on
+  const tileSeed = (seed, pass, t) => (Math.imul(seed + pass * 7919, 73856093) ^ Math.imul(t.tx + 4096, 19349663) ^ Math.imul(t.tz + 4096, 83492791)) >>> 0;
+  const clipTo = (t, ax, az) => { const x0 = Math.max(t.x0, -ax), x1 = Math.min(t.x0 + CHUNK, ax), z0 = Math.max(t.z0, -az), z1 = Math.min(t.z0 + CHUNK, az); return x1 > x0 && z1 > z0 ? [x0, z0, x1, z1] : null; };
+  const areaOf = c => c ? (c[2] - c[0]) * (c[3] - c[1]) : 0;
+  const howMany = (r, n) => Math.floor(n) + (r() < n - Math.floor(n) ? 1 : 0);
+  const inTile = (t, x, z, m) => x - m >= t.x0 && x + m <= t.x0 + CHUNK && z - m >= t.z0 && z + m <= t.z0 + CHUNK;
+  const solidTex = (r, g, b, srgb) => { const t = new THREE.DataTexture(new Uint8Array([r, g, b, 255]), 1, 1); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; };
+  // o: { T, spec, seed, free (what must stay clear), vital, decor, props, roads to pave [{ kind, pts, w }], near, inner, extraTrees, wild (x, z) -> may a tree grow here, extra: {...} }
+  function makeCtx(o) {
+    const { T, spec, seed, free, vital } = o, [hx, hz] = halfXZ(spec), [ex, ez] = [hx + PAD, hz + PAD], heightAt = makeHeight(spec);
+    const near = o.near || [1, 1], inner = o.inner || null, Q = q();
+    const ground = C(T.ground[0]);
+    const fallback = { paint: solidTex(ground.r * 255, ground.g * 255, ground.b * 255, true), splat: solidTex(0, 0, 0, false), nearSplat: solidTex(0, 255, 0, false) };
+    const ctx = { spec, T, heightAt, fallback, extra: o.extra || {}, waterMat: waterMaterial(T.water, T.frozen && !spec.river),
+      poolMat: Q.extras ? poolMaterial() : null, blobMat: contactMaterial(Q.shadow ? 0.28 : 0.45) };
+    // the near layer: blades, flowers, pebbles in a box round the camera, fed the 2 x 2 tiles under it
+    ctx.near = nearTiles(fallback.paint, fallback.nearSplat, [hx, hz], CHUNK);
+    ctx.nearMeshes = [];
+    nearMeshes(spec, ctx.near, ctx.nearMeshes);
+    const shade = (r, base, lo = 0.84, hi = 1.12) => { const k = lo + r() * (hi - lo); const c = base ? base.clone() : new THREE.Color(1, 1, 1); c.multiplyScalar(k); c.r *= 0.96 + r() * 0.08; c.b *= 0.96 + r() * 0.08; return c; };
     const treeTint = T.treeTint ? C(T.treeTint) : null, rockTint = T.rockTint && T.rockTint !== '#ffffff' ? C(T.rockTint) : null;
-    const shade = (base, lo = 0.84, hi = 1.12) => { const k = lo + r() * (hi - lo); const c = base ? base.clone() : new THREE.Color(1, 1, 1); c.multiplyScalar(k); c.r *= 0.96 + r() * 0.08; c.b *= 0.96 + r() * 0.08; return c; };
     const openView = (x, z) => !vital || (vital(x - 2, z - 2, 1.2) && vital(x - 4.2, z - 4.2, 1.2) && vital(x - 6.4, z - 6.4, 1.0) && !(Math.hypot(x, z) < PLAZA_R + 9 && x + z > -6));
-    const inPlay = (x, z) => inner ? (Math.abs(x) <= inner[0] && Math.abs(z) <= inner[1]) : (Math.abs(x) <= half && Math.abs(z) <= half);
-    // the zone's own trees and rocks (rocks are blockers: they must be where zone.js says)
-    for (const d of decor) {
-      if (d.type === 'rock') { const name = r.pick(T.rocks), big = name === 'rock_l' ? 1.75 : name === 'rock_spire' ? 1.7 : 1.15; push(name, { x: d.x, z: d.z, rot: r() * 6.28, s: 1.1 * d.s / big * 1.15, color: shade(rockTint, 0.9, 1.08) }); free.add(d.x, d.z, 1.1 * d.s + 0.4); }
-      else { if (!free(d.x, d.z, 0.9) || !openView(d.x, d.z)) continue; push(pickW(r, T.trees), { x: d.x, z: d.z, rot: r() * 6.28, s: lerp(T.treeS[0], T.treeS[1], (d.s - 0.8) / 0.9), color: shade(treeTint) }); free.add(d.x, d.z, 0.9); }
-    }
-    for (const p of props) push(p.name, { x: p.x, z: p.z, rot: p.rot, s: p.s, y: p.y });
-    // more trees inside the field (they don't block: kept clear of camps, nodes, roads)
-    if (extraTrees) {
-      if (T.treeGrid) {          // orchard rows
-        for (let x = -half + 6; x < half - 4; x += T.treeGrid) for (let z = -half + 6; z < half - 4; z += T.treeGrid) {
-          const X = x + (r() - 0.5) * 1.6, Z = z + (r() - 0.5) * 1.6; if (r() < 0.2 || !free(X, Z, 1.6) || !openView(X, Z)) continue;
-          push(pickW(r, T.trees), { x: X, z: Z, rot: r() * 6.28, s: 0.9 + r() * 0.4, color: shade(treeTint) }); free.add(X, Z, 1.0);
-        }
-      } else for (let i = 0, tries = 0; i < T.treeN && tries < T.treeN * 30; tries++) {
-        // clumps: bias toward spots where a slow noise is high
-        const x = (r() * 2 - 1) * (half - 3), z = (r() * 2 - 1) * (half - 3);
-        if (fbm(x * 0.045, z * 0.045, seed + 9, 2) < 0.42 + r() * 0.2 || !free(x, z, 1.7) || !openView(x, z)) continue;
-        push(pickW(r, T.trees), { x, z, rot: r() * 6.28, s: lerp(T.treeS[0], T.treeS[1], r()), color: shade(treeTint) }); free.add(x, z, 1.1); i++;
+    // the zone's own trees and rocks: decided once for the whole zone (rocks are blockers: they must be where zone.js
+    // says; a tree that would stand in something is dropped), each with its own random look
+    const decor = [];
+    (o.decor || []).forEach((d, i) => {
+      const r = rng(seed * 7 + 3 + i * 7919);
+      if (d.type === 'rock') { const name = r.pick(T.rocks), big = name === 'rock_l' ? 1.75 : name === 'rock_spire' ? 1.7 : 1.15; decor.push({ name, x: d.x, z: d.z, rot: r() * 6.28, s: 1.1 * d.s / big * 1.15, color: shade(r, rockTint, 0.9, 1.08) }); free.add(d.x, d.z, 1.1 * d.s + 0.4); }
+      else { if (!free(d.x, d.z, 0.9) || !openView(d.x, d.z)) return; decor.push({ name: pickW(r, T.trees), x: d.x, z: d.z, rot: r() * 6.28, s: lerp(T.treeS[0], T.treeS[1], (d.s - 0.8) / 0.9), color: shade(r, treeTint) }); free.add(d.x, d.z, 0.9); }
+    });
+    const decorBy = byTile(decor), propsBy = byTile(o.props || []);
+    // paving: each road's run of points through each tile
+    const paveBy = new Map();
+    for (const rd of o.roads || []) for (const [k, runs] of roadPieces(rd.pts)) { let a = paveBy.get(k); if (!a) paveBy.set(k, a = []); for (const range of runs) a.push({ rd, range }); }
+    ctx.pave = t => {
+      for (const { rd, range } of paveBy.get(t.key) || []) { const m = paveRibbon(rd.kind, rd.pts, rd.w, { heightAt, range, tint: rd.tint || [1, 1, 1] }); t.root.add(m); t.own.push(m.geometry); }
+    };
+    // ---- a tile's scatter
+    const begin = t => { t.free ||= occupancy([]); t.pools ||= []; t.contacts ||= []; return { bins: new Map() }; };
+    const ok = (t, x, z, rad) => free(x, z, rad) && t.free(x, z, rad);
+    const push = (t, st, name, it) => {
+      if (it.y === undefined) it.y = Math.max(0, heightAt(it.x, it.z));
+      let a = st.bins.get(name); if (!a) st.bins.set(name, a = []); a.push(it);
+      const g = GLOW_OF[name]; if (g) t.pools.push({ x: it.x, z: it.z, y: (it.y || 0) + 0.07, r: g[1] * 0.72 * (it.s || 1), color: g[0] });
+    };
+    // instance what a pass placed (one call per prop name, the grass a 24 m column at a time) and refresh the tile's pools
+    function* finish(t, st) {
+      for (const [name, items] of st.bins) {
+        if (name === 'grass') {
+          const cols = new Map(); for (const it of items) { const k = Math.floor(it.x / 24); let a = cols.get(k); if (!a) cols.set(k, a = []); a.push(it); }
+          for (const list of cols.values()) { t.root.add(scatter('grass', list, { cast: false, geometry: grassGeometry(), material: MATS.grass, chunk: 24 })); yield; }
+        } else { t.root.add(scatter(name, items, { cast: !/^(flowers|pebbles|lilypad|shells|glowshrooms|mushrooms|fern)$/.test(name) })); yield; }
       }
-    }
-    // Keep the new landmarks off objectives, paths and water. A separate seed keeps
-    // the road dressing stable across quality tiers. Group animals around a shared spot.
-    if (T.dressing) {
-      const roll = rng(seed + 702), contacts = [];
-      const radii = { billboard: 2.5, fallen_tree: 2.4, tusk_arch: 2.6, scaffold: 2.2, wagon_wreck: 2, rowboat: 2, ribcage: 2, obelisk: 1.6 };
-      const animal = /^(sheep|chicken|crab|gull|snail)$/;
-      for (let pass = 0; pass < 5; pass++) for (const name of T.dressing) {
-        const herd = animal.test(name), radius = radii[name] || (herd ? 0.55 : 1.25);
-        if (pass >= 3 && radius >= 2) continue;
-        let anchor;
-        for (let tries = 0, n = herd ? 3 : 1; tries < 36 && n; tries++) {
-          const angle = roll() * 6.28, distance = 1.4 + roll() * 1.8;
-          const x = anchor ? anchor.x + Math.cos(angle) * distance : (roll() * 2 - 1) * (half - 4);
-          const z = anchor ? anchor.z + Math.sin(angle) * distance : (roll() * 2 - 1) * (half - 4);
-          if (!free(x, z, radius) || !vital(x, z, radius) || heightAt(x, z) < -0.015 || bareAt(x, z)) continue;
-          if (radius > 1 && !openView(x, z)) continue;
-          const s = 0.85 + roll() * 0.24;
-          push(name, { x, z, rot: roll() * 6.28, s });
-          free.add(x, z, radius);
-          contacts.push({ x, z, r: radius * s });
-          anchor ||= { x, z }; n--;
-        }
+      if (ctx.poolMat && t.pools.length) {
+        if (t.poolMesh) { t.poolMesh.removeFromParent(); t.poolMesh.geometry.dispose(); t.own.splice(t.own.indexOf(t.poolMesh.geometry), 1); t.poolMesh.dispose(); }
+        const pm = lightPools(t.pools, ctx.poolMat); pm.frustumCulled = true; pm.computeBoundingSphere(); t.poolMesh = pm; t.root.add(pm); t.own.push(pm.geometry);
       }
-      S.dressing = contacts.length;
-      if (contacts.length) {
-        const blobs = add(own(contactBlobs(contacts, q().shadow ? 0.28 : 0.45)));
-        S.trash.push(blobs.material);
-      }
-    }
-    // bushes and plants, in drifts
-    for (let i = 0, tries = 0; i < T.bushN && tries < T.bushN * 10; tries++) {
-      const x = (r() * 2 - 1) * (half - 1.5), z = (r() * 2 - 1) * (half - 1.5);
-      if (!inPlay(x, z) && inner) continue;
-      if (fbm(x * 0.07, z * 0.07, seed + 21, 2) < 0.4 + r() * 0.15 || !free(x, z, 0.9) || heightAt(x, z) < -0.03 || bareAt(x, z)) continue;
-      const name = pickW(r, T.bushes);
-      push(name, { x, z, rot: r() * 6.28, s: 0.75 + r() * 0.6, color: shade(null, 0.86, 1.1) }); i++;
-    }
-    // litter: flowers, pebbles, mushrooms
-    for (const [name, n, colors] of T.litter) for (let i = 0, tries = 0; i < n && tries < n * 8; tries++) {
-      const x = (r() * 2 - 1) * (half - 1), z = (r() * 2 - 1) * (half - 1);
-      if (inner && !inPlay(x, z)) continue;
-      if (!free(x, z, 0.5) || heightAt(x, z) < -0.03 || (bareAt(x, z) && !/pebbles|rock_s|rubble|shells/.test(name))) continue;
-      if (name === 'flowers' && fbm(x * 0.09, z * 0.09, seed + 33, 2) < 0.5) continue;
-      push(name, { x, z, rot: r() * 6.28, s: 0.8 + r() * 0.6, color: colors ? C(r.pick(colors)) : shade(name.startsWith('rock') || name === 'pebbles' ? rockTint : null, 0.88, 1.1) }); i++;
     }
     // the border: trees and rocks beyond the playable square (kept low on the two sides nearest the camera)
-    const B = T.border, ext = half + PAD, bt = T.borderTreesList || T.trees;
-    const ringPoint = () => { for (;;) { const x = (r() * 2 - 1) * (ext - 2), z = (r() * 2 - 1) * (ext - 2); const e = Math.hypot(Math.max(Math.abs(x) - half, 0), Math.max(Math.abs(z) - half, 0)); if (e > 0.8) return [x, z, e]; } };
-    const nearSide = (x, z) => (x > half && near[0]) || (z > half && near[1]);
-    const nT = Math.round(560 * (T.borderTrees || 0) * q().border), nR = Math.round(240 * (T.borderRocks || 0) * q().border);
-    for (let i = 0, tries = 0; i < nT && tries < nT * 8; tries++) {
-      const [x, z, e] = ringPoint(), h = heightAt(x, z);
-      if (h < WATER_Y + 0.25 || r() > 1.15 - e / (PAD * 0.9)) continue;
-      if (nearSide(x, z) && e < 9) continue;
-      if (!free(x, z, 1.2)) continue;
-      push(pickW(r, bt), { x, z, y: h - 0.15, rot: r() * 6.28, s: lerp(T.treeS[0], T.treeS[1], r()) * (1 + Math.min(0.35, e / 60)), color: shade(treeTint, 0.72, 1.05) }); free.add(x, z, 1.0); i++;
+    const ringE = (x, z) => Math.hypot(Math.max(Math.abs(x) - hx, 0), Math.max(Math.abs(z) - hz, 0));
+    const RING_REF = (2 * (REF + PAD - 2)) ** 2 - (2 * (REF + 0.8)) ** 2;
+    const ringArea = t => areaOf(clipTo(t, ex - 2, ez - 2)) - areaOf(clipTo(t, hx + 0.8, hz + 0.8));
+    const ringPoint = (t, r) => { const c = clipTo(t, ex - 2, ez - 2); if (!c) return null; for (let k = 0; k < 24; k++) { const x = c[0] + r() * (c[2] - c[0]), z = c[1] + r() * (c[3] - c[1]), e = ringE(x, z); if (e > 0.8) return [x, z, e]; } return null; };
+    const nearSide = (x, z) => (x > hx && near[0]) || (z > hz && near[1]);
+    function* big(t) {
+      const st = begin(t);
+      for (const d of decorBy.get(t.key) || []) { push(t, st, d.name, { ...d }); t.free.add(d.x, d.z, 0.9); }
+      for (const p of propsBy.get(t.key) || []) push(t, st, p.name, { x: p.x, z: p.z, rot: p.rot, s: p.s, y: p.y });
+      yield;
+      // more trees inside the field (they don't block: kept clear of camps, nodes, roads)
+      if (o.extraTrees !== false) {
+        const r = rng(tileSeed(seed, 1, t));
+        if (T.treeGrid) {          // orchard rows (a lattice point belongs to the tile it falls in)
+          const G = T.treeGrid, i0 = Math.ceil((Math.max(t.x0, -hx + 6) + hx - 6) / G), i1 = Math.floor((Math.min(t.x0 + CHUNK, hx - 4) - 1e-6 + hx - 6) / G);
+          const j0 = Math.ceil((Math.max(t.z0, -hz + 6) + hz - 6) / G), j1 = Math.floor((Math.min(t.z0 + CHUNK, hz - 4) - 1e-6 + hz - 6) / G);
+          for (let i = i0; i <= i1; i++) { for (let j = j0; j <= j1; j++) {
+            const X = -hx + 6 + i * G + (r() - 0.5) * 1.6, Z = -hz + 6 + j * G + (r() - 0.5) * 1.6; if (r() < 0.2 || !ok(t, X, Z, 1.6) || !openView(X, Z)) continue;
+            push(t, st, pickW(r, T.trees), { x: X, z: Z, rot: r() * 6.28, s: 0.9 + r() * 0.4, color: shade(r, treeTint) }); t.free.add(X, Z, 1.0);
+          } yield; }
+        } else {
+          const c = clipTo(t, hx - 3, hz - 3), n = howMany(r, T.treeN / (2 * (REF - 3)) ** 2 * areaOf(c));
+          for (let i = 0, tries = 0; c && i < n && tries < n * 30; tries++) {
+            if ((tries & 31) === 31) yield;
+            // clumps: bias toward spots where a slow noise is high
+            const x = c[0] + r() * (c[2] - c[0]), z = c[1] + r() * (c[3] - c[1]);
+            if (fbm(x * 0.045, z * 0.045, seed + 9, 2) < 0.42 + r() * 0.2 || !inTile(t, x, z, 1.1) || !ok(t, x, z, 1.7) || !openView(x, z) || (o.wild && !o.wild(x, z))) continue;
+            push(t, st, pickW(r, T.trees), { x, z, rot: r() * 6.28, s: lerp(T.treeS[0], T.treeS[1], r()), color: shade(r, treeTint) }); t.free.add(x, z, 1.1); i++;
+          }
+        }
+      }
+      const RA = ringArea(t);
+      if (RA > 0) {
+        const r = rng(tileSeed(seed, 2, t)), B = T.border, bt = T.borderTreesList || T.trees;
+        const nT = howMany(r, 560 * (T.borderTrees || 0) * Q.border / RING_REF * RA), nR = howMany(r, 240 * (T.borderRocks || 0) * Q.border / RING_REF * RA);
+        for (let i = 0, tries = 0; i < nT && tries < nT * 8; tries++) {
+          if ((tries & 31) === 31) yield;
+          const p = ringPoint(t, r); if (!p) break;
+          const [x, z, e] = p, h = heightAt(x, z);
+          if (h < WATER_Y + 0.25 || r() > 1.15 - e / (PAD * 0.9)) continue;
+          if (nearSide(x, z) && e < 9) continue;
+          if (!inTile(t, x, z, 1.0) || !ok(t, x, z, 1.2)) continue;
+          push(t, st, pickW(r, bt), { x, z, y: h - 0.15, rot: r() * 6.28, s: lerp(T.treeS[0], T.treeS[1], r()) * (1 + Math.min(0.35, e / 60)), color: shade(r, treeTint, 0.72, 1.05) }); t.free.add(x, z, 1.0); i++;
+        }
+        for (let i = 0, tries = 0; i < nR && tries < nR * 8; tries++) {
+          if ((tries & 31) === 31) yield;
+          const p = ringPoint(t, r); if (!p) break;
+          const [x, z, e] = p, h = heightAt(x, z);
+          if (h < WATER_Y - 0.9 || !ok(t, x, z, 1.6)) continue;
+          if (nearSide(x, z) && e < 6) { if (r() < 0.5) push(t, st, 'rock_s', { x, z, y: h - 0.05, rot: r() * 6.28, s: 0.8 + r(), color: shade(r, rockTint, 0.85, 1.05) }); i++; continue; }
+          const bigOne = (B === 'cliff' || B === 'ice') && e > 5 && r() < 0.4;
+          if (!inTile(t, x, z, bigOne ? 3.5 : 1.4)) continue;
+          const name = bigOne ? 'cliff' : B === 'ice' ? r.pick(['rock_snow', 'ice_chunk', 'ice_spike']) : r.pick(T.rocks.concat(['rock_l', 'rock_m']));
+          const cc = T.cliffColor ? C(r.pick(T.cliffColor)).multiplyScalar(1.5) : rockTint;
+          push(t, st, name, { x, z, y: h - (bigOne ? 1.0 : 0.2), rot: r() * 6.28, s: bigOne ? 0.8 + r() * 0.7 : 0.9 + r() * 1.1, color: shade(r, B === 'ice' && bigOne ? C('#c8e4f8') : cc, 0.8, 1.06) }); t.free.add(x, z, bigOne ? 3.5 : 1.4); i++;
+        }
+      }
+      yield* finish(t, st);
     }
-    for (let i = 0, tries = 0; i < nR && tries < nR * 8; tries++) {
-      const [x, z, e] = ringPoint(), h = heightAt(x, z);
-      if (h < WATER_Y - 0.9 || !free(x, z, 1.6)) continue;
-      if (nearSide(x, z) && e < 6) { if (r() < 0.5) push('rock_s', { x, z, y: h - 0.05, rot: r() * 6.28, s: 0.8 + r(), color: shade(rockTint, 0.85, 1.05) }); i++; continue; }
-      const big = (B === 'cliff' || B === 'ice') && e > 5 && r() < 0.4;
-      const name = big ? 'cliff' : B === 'ice' ? r.pick(['rock_snow', 'ice_chunk', 'ice_spike']) : r.pick(T.rocks.concat(['rock_l', 'rock_m']));
-      const cc = T.cliffColor ? C(r.pick(T.cliffColor)).multiplyScalar(1.5) : rockTint;
-      push(name, { x, z, y: h - (big ? 1.0 : 0.2), rot: r() * 6.28, s: big ? 0.8 + r() * 0.7 : 0.9 + r() * 1.1, color: shade(B === 'ice' && big ? C('#c8e4f8') : cc, 0.8, 1.06) }); free.add(x, z, big ? 3.5 : 1.4); i++;
+    function* small(t) {
+      const st = begin(t), { bareAt, colorAt } = t.masks;
+      const play = (ax, az) => inner ? clipTo(t, Math.min(ax, inner[0]), Math.min(az, inner[1])) : clipTo(t, ax, az);
+      // set dressing (landmarks, animals in herds): off objectives, paths and water
+      if (T.dressing?.length) {
+        const roll = rng(tileSeed(seed, 3, t)), c = clipTo(t, hx - 4, hz - 4), len = T.dressing.length;
+        const radii = { billboard: 2.5, fallen_tree: 2.4, tusk_arch: 2.6, scaffold: 2.2, wagon_wreck: 2, rowboat: 2, ribcage: 2, obelisk: 1.6 };
+        const animal = /^(sheep|chicken|crab|gull|snail)$/;
+        const total = howMany(roll, 5 * len / (2 * (REF - 4)) ** 2 * areaOf(c)), off = Math.floor(roll() * len);
+        for (let k = 0; c && k < total; k++) {
+          const name = T.dressing[(k + off) % len], herd = animal.test(name), radius = radii[name] || (herd ? 0.55 : 1.25);
+          if (5 * k / total >= 3 && radius >= 2) continue;
+          let anchor;
+          for (let tries = 0, n = herd ? 3 : 1; tries < 36 && n; tries++) {
+            const angle = roll() * 6.28, distance = 1.4 + roll() * 1.8;
+            const x = anchor ? anchor.x + Math.cos(angle) * distance : c[0] + roll() * (c[2] - c[0]);
+            const z = anchor ? anchor.z + Math.sin(angle) * distance : c[1] + roll() * (c[3] - c[1]);
+            if (!inTile(t, x, z, radius) || !ok(t, x, z, radius) || (vital && !vital(x, z, radius)) || heightAt(x, z) < -0.015 || bareAt(x, z)) continue;
+            if (radius > 1 && !openView(x, z)) continue;
+            const s = 0.85 + roll() * 0.24;
+            push(t, st, name, { x, z, rot: roll() * 6.28, s });
+            t.free.add(x, z, radius);
+            t.contacts.push({ x, z, r: radius * s });
+            anchor ||= { x, z }; n--;
+          }
+          yield;
+        }
+        t.dressN = t.contacts.length;
+        if (t.contacts.length) { const b = contactBlobs(t.contacts, 0, ctx.blobMat); t.root.add(b); t.own.push(b.geometry); }
+      }
+      // bushes and plants, in drifts
+      { const r = rng(tileSeed(seed, 4, t)), c = play(hx - 1.5, hz - 1.5), n = howMany(r, T.bushN / (2 * (REF - 1.5)) ** 2 * areaOf(c));
+        for (let i = 0, tries = 0; c && i < n && tries < n * 10; tries++) {
+          if ((tries & 63) === 63) yield;
+          const x = c[0] + r() * (c[2] - c[0]), z = c[1] + r() * (c[3] - c[1]);
+          if (fbm(x * 0.07, z * 0.07, seed + 21, 2) < 0.4 + r() * 0.15 || !ok(t, x, z, 0.9) || heightAt(x, z) < -0.03 || bareAt(x, z)) continue;
+          push(t, st, pickW(r, T.bushes), { x, z, rot: r() * 6.28, s: 0.75 + r() * 0.6, color: shade(r, null, 0.86, 1.1) }); i++;
+        } }
+      // litter: flowers, pebbles, mushrooms
+      T.litter.forEach(([name, cnt, colors], li) => {
+        const r = rng(tileSeed(seed, 10 + li, t)), c = play(hx - 1, hz - 1), n = howMany(r, cnt / (2 * (REF - 1)) ** 2 * areaOf(c));
+        for (let i = 0, tries = 0; c && i < n && tries < n * 8; tries++) {
+          const x = c[0] + r() * (c[2] - c[0]), z = c[1] + r() * (c[3] - c[1]);
+          if (!ok(t, x, z, 0.5) || heightAt(x, z) < -0.03 || (bareAt(x, z) && !/pebbles|rock_s|rubble|shells/.test(name))) continue;
+          if (name === 'flowers' && fbm(x * 0.09, z * 0.09, seed + 33, 2) < 0.5) continue;
+          push(t, st, name, { x, z, rot: r() * 6.28, s: 0.8 + r() * 0.6, color: colors ? C(r.pick(colors)) : shade(r, name.startsWith('rock') || name === 'pebbles' ? rockTint : null, 0.88, 1.1) }); i++;
+        }
+      });
+      yield;
+      // undergrowth along the border
+      { const RA = ringArea(t), r = rng(tileSeed(seed, 5, t)), n = RA > 0 ? howMany(r, 420 * Q.border / RING_REF * RA) : 0;
+        for (let i = 0; i < n; i++) { if ((i & 63) === 63) yield; const p = ringPoint(t, r); if (!p) break; const [x, z, e] = p, h = heightAt(x, z); if (e > 26 || h < WATER_Y + 0.2 || !ok(t, x, z, 0.7)) continue; push(t, st, pickW(r, T.bushes), { x, z, y: h - 0.05, rot: r() * 6.28, s: 0.8 + r() * 0.8, color: shade(r, null, 0.75, 1.05) }); } }
+      // grass: tufts tinted by the ground they stand on
+      if (T.grassN && Q.grass) {
+        const r = rng(tileSeed(seed, 6, t)), c = clipTo(t, hx + 14, hz + 14), g0 = T.grass.map(C), gc = new THREE.Color();
+        const n = howMany(r, (2 * REF) ** 2 * T.grassN * 1.5 * Q.grass / (2 * (REF + 14)) ** 2 * areaOf(c));
+        for (let i = 0, tries = 0; c && i < n && tries < n * 4; tries++) {
+          if ((tries & 127) === 127) yield;
+          const x = c[0] + r() * (c[2] - c[0]), z = c[1] + r() * (c[3] - c[1]);
+          if (fbm(x * 0.13, z * 0.13, seed + 41, 2) < 0.36 + r() * 0.16) continue;
+          const h = heightAt(x, z); if (h < -0.02 || h > 6) continue;
+          if (bareAt(x, z)) continue;
+          colorAt(x, z, gc);
+          const pick = g0[Math.floor(r() * g0.length)], col = gc.clone().lerp(pick, T.grassOwn ?? 0.24).multiplyScalar(0.9 + r() * 0.13);     // close to the ground they grow from
+          push(t, st, 'grass', { x, z, y: h, rot: r() * 6.28, s: (1.0 + r() * 0.8) * (0.75 + 0.25 * T.grassH), sy: T.grassH * (0.75 + r() * 0.6), color: col }); i++;
+        }
+      }
+      yield* finish(t, st);
     }
-    // undergrowth along the border too
-    for (let i = 0; i < 420 * q().border; i++) { const [x, z, e] = ringPoint(), h = heightAt(x, z); if (e > 26 || h < WATER_Y + 0.2 || !free(x, z, 0.7)) continue; push(pickW(r, T.bushes), { x, z, y: h - 0.05, rot: r() * 6.28, s: 0.8 + r() * 0.8, color: shade(null, 0.75, 1.05) }); }
-    for (const [name, items] of bins) add(scatter(name, items, { cast: !/^(flowers|pebbles|lilypad|shells|glowshrooms|mushrooms|fern)$/.test(name) }));
-    // The static grass matrices are expensive to rebuild (up to 21,600
-    // height samples). They travel with the cached ground and near layers.
-    if (S.surface.grass) { add(S.surface.grass); return pools; }
-    // grass: tufts tinted by the ground they stand on
-    const gq = q().grass, area = (2 * half) ** 2, n = Math.round(area * T.grassN * 1.5 * gq), tufts = [], g0 = T.grass.map(C), gc = new THREE.Color();
-    for (let i = 0, tries = 0; i < n && tries < n * 4; tries++) {
-      const x = (r() * 2 - 1) * (half + 14), z = (r() * 2 - 1) * (half + 14);
-      if (fbm(x * 0.13, z * 0.13, seed + 41, 2) < 0.36 + r() * 0.16) continue;
-      const h = heightAt(x, z); if (h < -0.02 || h > 6) continue;
-      if (bareAt(x, z)) continue;
-      colorAt(x, z, gc);
-      const pick = g0[Math.floor(r() * g0.length)], c = gc.clone().lerp(pick, T.grassOwn ?? 0.24).multiplyScalar(0.9 + r() * 0.13);     // close to the ground they grow from
-      tufts.push({ x, z, y: h, rot: r() * 6.28, s: (1.0 + r() * 0.8) * (0.75 + 0.25 * T.grassH), sy: T.grassH * (0.75 + r() * 0.6), color: c }); i++;
-    }
-    if (tufts.length) S.surface.grass = add(scatter('grass', tufts, { cast: false, geometry: grassGeometry(), material: MATS.grass, chunk: 24 }));
-    return pools;
+    ctx.dress = { big, small };
+    ctx.dispose = () => {
+      for (const m of ctx.nearMeshes) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); }
+      ctx.waterMat.dispose(); ctx.poolMat?.dispose(); ctx.blobMat.dispose();
+      for (const tex of Object.values(fallback)) tex.dispose();
+    };
+    return ctx;
+  }
+  // put a context on screen
+  function showCtx(ctx, id) {
+    tiles.activate(ctx, S.group);
+    S.ctx = ctx; S.ctxId = id; S.poolMat = ctx.poolMat;
+    for (const m of ctx.nearMeshes) add(m);
+    trackWater(ctx.waterMat);
   }
 
   function atmosphere(T, pools) {
-    if (pools.length && q().extras) { S.pools = lightPools(pools); add(own(S.pools)); S.trash.push(S.pools.material); }
+    if (pools.length && q().extras) { S.pools = lightPools(pools, S.poolMat || null); add(own(S.pools)); if (!S.poolMat) S.trash.push(S.pools.material); }
     if (T.fx && T.fxN) { S.fx = particles(T.fx, T.fxColor, T.fxN * q().fx); add(own(S.fx)); S.trash.push(S.fx.material); }
     // fireflies come out after dark wherever the clock runs (not over snow)
     if (T.tod && !T.snow && T.fx !== 'fireflies' && q().extras) { S.fxNight = particles('fireflies', '#f4ffa0', 44 * q().fx); S.fxNight.material.uniforms.uGain.value = 0; add(own(S.fxNight)); S.trash.push(S.fxNight.material); }
@@ -297,14 +402,13 @@ export function init({ renderer, scene, camera, hemi, sun }) {
     uWind.value = T.wind ?? 1;
   }
 
-  // The detail layer wraps a camera-sized patch in world space. The paint and
-  // splat maps keep the tufts off paths and out of water without CPU scattering.
-  function nearMeshes(spec, paint, meshes) {
+  // The detail layer wraps a camera-sized patch in world space. The paint and splat maps of the tiles under it keep
+  // the tufts off paths and out of water without CPU scattering.
+  function nearMeshes(spec, tilesU, meshes) {
     if (spec.simple) return;
     const T = spec.theme, surface = T.surf?.[0] || 'grass';
     const layer = (kind, count, opts) => {
-      const mesh = nearLayer({ kind, count: Math.round(count * q().grass), seed: spec.seed + count,
-        paint: paint.map, splat: paint.splat, ext: paint.ext, half: spec.half, uTime, uWind, ...opts });
+      const mesh = nearLayer({ kind, count: Math.round(count * q().grass), seed: spec.seed + count, tiles: tilesU, uTime, uWind, ...opts });
       meshes.push(mesh);
     };
     if (T.grassN && /^(grass|meadow|moss)$/.test(surface)) {
@@ -316,88 +420,83 @@ export function init({ renderer, scene, camera, hemi, sun }) {
     layer('pebbles', 1120, { colors: T.cliffColor || T.ground, size: [0.65, 2.0], density: 0.57, dirt: [0.55, 1.1] });
   }
 
-  // Zone maps and their terrain are deterministic. Reuse the last outdoor
-  // surfaces across shop visits instead of painting and uploading them again.
-  const surfaces = new Map();
-  // A single speculative surface at a time. Never evict the visible scene
-  // or commit work after the player has moved to a different world.
+  // Zone layouts and their ground are deterministic. The streamer keeps a few zones' contexts and a bounded number
+  // of tiles (scenery-tiles.js); the zone you walk toward gets its arrival tiles built in idle time.
+  const prepared = new Set();
   function prepareTerrain(id, townData) {
     const key = quality + ':' + id;
-    if (!globalThis.requestIdleCallback || software || S.pending === key || surfaces.has(key)) return;
-    const current = live();
+    if (!globalThis.requestIdleCallback || software || S.pending === key || prepared.has(key)) return;
+    const current = live(), from = S.ctxId;
     S.pending = key;
     requestIdleCallback(deadline => {
       if (!current() || S.pending !== key) return;
       S.pending = null;
-      if (deadline.timeRemaining() < 5 || surfaces.has(key)) return;
-      const spec = id === 'town' ? town(townData, true) : field(buildZone(id), true);
-      const paint = paintGround(spec);
-      requestIdleCallback(() => {
-        if (!current() || key !== quality + ':' + id || surfaces.has(key)) { paint.dispose(); return; }
-        terrain(id, spec, paint);
-      }, { timeout: 500 });
-    });
-  }
-  function terrain(id, spec, prepared = null) {
-    const key = quality + ':' + id;
-    let entry = surfaces.get(key);
-    if (entry) surfaces.delete(key);
-    else {
-      const paint = prepared || paintGround(spec), heightAt = makeHeight(spec), terr = buildTerrain(spec, paint, heightAt);
-      const meshes = terr.water ? [terr.mesh, terr.water] : [terr.mesh];
-      nearMeshes(spec, paint, meshes);
-      entry = { paint, heightAt, meshes, water: terr.water };
-    }
-    surfaces.set(key, entry);
-    while (surfaces.size > (quality === 'high' ? 3 : 2)) {
-      const [oldKey, old] = [...surfaces].find(([, value]) => value !== S.surface);
-      surfaces.delete(oldKey);
-      old.grass?.traverse(o => { if (o.isInstancedMesh) o.dispose(); });
-      old.paint.dispose();
-      for (const mesh of old.meshes) { mesh.geometry.dispose(); mesh.material.dispose(); }
-    }
-    if (prepared) return;
-    S.surface = entry;
-    for (const mesh of entry.meshes) add(mesh);
-    if (entry.water) trackWater(entry.water.material);
-    return entry;
+      if (deadline.timeRemaining() < 5) return;
+      let ctx, at = [0, 0];
+      if (id === 'town') { ctx = townCtx(townData, townData?.city || null); const g = (townData?.spots || []).find(s => s.kind === 'gate'); if (g) at = [g.x, g.z]; }
+      else { ctx = fieldCtx(id); const e = ctx.extra.zone?.exits.find(x => x.to === from); if (e) at = [e.x, e.z]; }
+      if (tiles.prepare(ctx, at[0], at[1]) >= 0) prepared.add(key);
+    }, { timeout: 2000 });
   }
 
   // ------------------------------------------------------------ a zone field
+  function fieldCtx(idOrZone) {
+    const id = typeof idOrZone === 'string' ? idOrZone : idOrZone.id;
+    return tiles.context(quality + ':' + id + ':' + HALF_OVR, () => {
+      const Zn = typeof idOrZone === 'string' ? buildZone(id) : idOrZone;
+      const T = tuned(THEMES[Zn.theme] || THEMES.wood), half = HALF_OVR ? Math.max(Zn.half, HALF_OVR) : Zn.half, seed = hashStr(Zn.id) % 100000, r = rng(seed + 5);
+      const keep = [...(Zn.keep || [])], city = Zn.cityLayout || null;
+      if (city) keep.push(...cityKeep(city));
+      keep.push(...cityKeep({ boxes: Zn.boxes || [], blockers: Zn.blockers || [] }));      // buildings and solids: nothing grows in them
+      const free = occupancy(keep);
+      // crop fields (farm themes) and parking lots: painted, so they go where nothing else is (as many per m² as before)
+      const rows = [], lots = [], k9 = Math.max(1, ((half - 12) / (REF - 12)) ** 2), k14 = Math.max(1, ((half - 10) / (REF - 10)) ** 2);
+      if (T.rows) for (let i = 0, tries = 0; i < 9 * k9 && tries < 200 * k9; tries++) { const w = 12 + r() * 10, d = 9 + r() * 8, x = (r() * 2 - 1) * (half - 12), z = (r() * 2 - 1) * (half - 12); if (!free(x, z, Math.max(w, d) * 0.42)) continue; rows.push({ x, z, w, d, rot: r() < 0.5 ? 0 : Math.PI / 2, alt: r() < 0.4 ? '#8fb04a' : null }); free.add(x, z, 2); i++; }
+      if (T.lot) for (let i = 0; i < 14 * k14; i++) lots.push({ x: (r() * 2 - 1) * (half - 10), z: (r() * 2 - 1) * (half - 10), rot: r() < 0.5 ? 0 : Math.PI / 2, n: 4 + Math.floor(r() * 5) });
+      const spec = { half, theme: T, seed, roads: Zn.roads, ponds: Zn.ponds, bays: Zn.bays, plaza: { x: 0, z: 0, r: PLAZA_R }, camps: Zn.camps.map(c => [c.x, c.z]), twoRocks: Zn.twoRocks, rows, lots,
+        sea: T.border === 'sea', border: T.border, patches: [], relief: T.relief, flat: Zn.landmarks.map(l => ({ x: l.x, z: l.z, r: 5 })),
+        knolls: Zn.decor.filter(d => d.type === 'rock').map(d => ({ x: d.x, z: d.z, r: 1.1 * d.s + 1.8, h: 0.34 * d.s })) };
+      spec.bare = [];
+      for (const l of Zn.landmarks) { spec.patches.push({ x: l.x, z: l.z, r: 8, color: T.path, a: 0.5 }); spec.bare.push({ x: l.x, z: l.z, r: 4.6 }); }
+      if (city) cityPaint(spec, T, city);
+      spec.size = q().paint; spec.cells = q().cells; spec.simple = quality === 'soft';
+      // props: the zone's own, the trodden-earth plaza's ring of stones, dungeon doors, what stands by each exit
+      const props = [...Zn.props];
+      const plazaKind = Zn.city ? T.plaza : (T.hubPlaza || 'dirt');
+      if (plazaKind === 'dirt' && Zn.city) for (let k = 0; k < 22; k++) { const a = k / 22 * Math.PI * 2 + 0.1; props.push({ name: k % 2 ? 'rock_s' : 'pebbles', x: Math.cos(a) * (PLAZA_R + 0.2), z: Math.sin(a) * (PLAZA_R + 0.2), rot: a * 3, s: k % 2 ? 0.5 + (k % 3) * 0.12 : 1 }); }      // a ring of stones marks a trodden-earth plaza
+      props.push(...Zn.landmarks.filter(l => l.model === 'dun_entrance' || l.model === 'crypt').map(l => ({ name: l.model, x: l.x, z: l.z, rot: l.rot, s: l.s })));
+      for (const e of Zn.exits) {
+        if (e.to === 'town') continue;                       // the Brindlemarket gate is a landmark
+        const [ox, oz] = e.out || [0, 1], rot = Math.atan2(ox, oz), sx = -oz, sz = ox;
+        if (e.kind === 'ferry') props.push({ name: 'crates', x: e.x + sx * 3.2, z: e.z + sz * 3.2, rot: rot + 0.4, s: 1 });
+        else if (e.kind === 'rail lift') { props.push({ name: 'mine_frame', x: e.x + ox * 4.5, z: e.z + oz * 4.5, rot: rot + Math.PI, s: 1.15 }); for (let k = -1; k < 2; k++) props.push({ name: 'rail', x: e.x + ox * (k * 2 + 0.5), z: e.z + oz * (k * 2 + 0.5), rot, s: 1 }); props.push({ name: 'minecart', x: e.x - ox * 2.4 + sx * 0.05, z: e.z - oz * 2.4 + sz * 0.05, rot, s: 1 }); }
+        else props.push({ name: 'gate_arch', x: e.x + ox * 1.6, z: e.z + oz * 1.6, rot, s: 1 });
+        props.push({ name: 'signpost', x: e.x - ox * 1.5 - sx * 3.1, z: e.z - oz * 1.5 - sz * 3.1, rot: rot + 0.6, s: 1 });
+      }
+      const vital = occupancy([...Zn.npcs.map(n => ({ x: n.x, z: n.z, r: 1.2 })), ...Zn.exits.map(e => ({ x: e.x, z: e.z, r: 2.2 })), ...Zn.dungeons.map(d => ({ x: d.x, z: d.z, r: 2.4 })), ...Zn.nodes.map(n => ({ x: n.x, z: n.z, r: 0.9 })),
+        ...Zn.camps.flatMap(c => c.members.map(m => ({ x: m.x, z: m.z, r: 1.4 })))]);
+      const roads = [...(T.road !== 'dirt' ? Zn.roads.map(rd => ({ kind: T.road, pts: rd.pts, w: rd.w - 0.5 })) : []), ...(city ? cityPave(city, T) : [])];
+      return makeCtx({ T, spec, seed, free, vital, decor: Zn.decor, props, roads, extra: { zone: Zn } });
+    });
+  }
   function field(Zn, planning = false) {
-    const T = tuned(THEMES[Zn.theme] || THEMES.wood), half = Zn.half, seed = hashStr(Zn.id) % 100000, r = rng(seed + 5);
-    if (!planning) { setLook(T, true); S.clock = T.tod ? null : -1; S.exits = Zn.exits; }
-    const keep = Zn.keep || [], free = occupancy(keep);
-    // crop fields (farm themes) and parking lots: painted, so they go where nothing else is
-    const rows = [], lots = [];
-    if (T.rows) for (let i = 0, tries = 0; i < 9 && tries < 200; tries++) { const w = 12 + r() * 10, d = 9 + r() * 8, x = (r() * 2 - 1) * (half - 12), z = (r() * 2 - 1) * (half - 12); if (!free(x, z, Math.max(w, d) * 0.42)) continue; rows.push({ x, z, w, d, rot: r() < 0.5 ? 0 : Math.PI / 2, alt: r() < 0.4 ? '#8fb04a' : null }); free.add(x, z, 2); i++; }
-    if (T.lot) for (let i = 0; i < 14; i++) lots.push({ x: (r() * 2 - 1) * (half - 10), z: (r() * 2 - 1) * (half - 10), rot: r() < 0.5 ? 0 : Math.PI / 2, n: 4 + Math.floor(r() * 5) });
-    const spec = { half, theme: T, seed, roads: Zn.roads, ponds: Zn.ponds, bays: Zn.bays, plaza: { x: 0, z: 0, r: PLAZA_R }, camps: Zn.camps.map(c => [c.x, c.z]), twoRocks: Zn.twoRocks, rows, lots,
-      sea: T.border === 'sea', border: T.border, patches: [], relief: T.relief, flat: Zn.landmarks.map(l => ({ x: l.x, z: l.z, r: 5 })),
-      knolls: Zn.decor.filter(d => d.type === 'rock').map(d => ({ x: d.x, z: d.z, r: 1.1 * d.s + 1.8, h: 0.34 * d.s })) };
-    spec.bare = [];
-    for (const l of Zn.landmarks) { spec.patches.push({ x: l.x, z: l.z, r: 8, color: T.path, a: 0.5 }); spec.bare.push({ x: l.x, z: l.z, r: 4.6 }); }
-    spec.size = q().paint; spec.cells = q().cells; spec.simple = quality === 'soft';
-    if (planning) return spec;
-    const { paint, heightAt } = terrain(Zn.id, spec);
-    // paving
-    const props0 = [];
+    const ctx = fieldCtx(Zn);
+    if (planning) return ctx;
+    const { T, spec } = ctx, seed = spec.seed;
+    setLook(T, true); S.clock = T.tod ? null : -1; S.exits = Zn.exits;
+    showCtx(ctx, Zn.id);
+    // paving: the plaza (the roads are paved tile by tile)
     const plazaKind = Zn.city ? T.plaza : (T.hubPlaza || 'dirt');          // a capital is paved; a wayside hub is trodden earth
     if (plazaKind !== 'dirt') add(own(paveDisc(plazaKind, 0, 0, PLAZA_R - 0.3, { seed, feather: 0.6, tint: T.paveTint || [1, 1, 1] })));
-    else if (Zn.city) for (let k = 0; k < 22; k++) { const a = k / 22 * Math.PI * 2 + 0.1; props0.push({ name: k % 2 ? 'rock_s' : 'pebbles', x: Math.cos(a) * (PLAZA_R + 0.2), z: Math.sin(a) * (PLAZA_R + 0.2), rot: a * 3, s: k % 2 ? 0.5 + (k % 3) * 0.12 : 1 }); }      // a ring of stones marks a trodden-earth plaza
-    if (T.road !== 'dirt') for (const rd of Zn.roads) add(own(paveRibbon(T.road, rd.pts, rd.w - 0.5, { heightAt })));
+    const city = Zn.cityLayout || null;
+    if (city) for (const m of citySquares(city, T)) add(own(m));
     // landmarks (single models) and the exits
     const pools = [];
     for (const l of Zn.landmarks) { if (l.model === 'dun_entrance' || l.model === 'crypt') continue; put(l.model, l.x, l.z, l.rot, l.s, 0); if (/capital|store|warehouse|house/.test(l.model)) pools.push({ x: l.x, z: l.z, r: /house/.test(l.model) ? 6 : 9, color: l.model.includes('mosskin') ? '#70ffb0' : l.model.includes('glimmer') ? '#70e8ff' : l.model.includes('tusk') ? '#ff9040' : '#ffc070' }); }
-    const props = [...Zn.props, ...props0, ...Zn.landmarks.filter(l => l.model === 'dun_entrance' || l.model === 'crypt').map(l => ({ name: l.model, x: l.x, z: l.z, rot: l.rot, s: l.s }))];
     for (const e of Zn.exits) {
-      if (e.to === 'town') continue;                       // the Brindlemarket gate is a landmark
-      const [ox, oz] = e.out || [0, 1], rot = Math.atan2(ox, oz), sx = -oz, sz = ox;
-      if (e.kind === 'ferry') { put('bld_ferry_dock', e.x + ox * 4.2, e.z + oz * 4.2, rot, 1, -0.4); pools.push({ x: e.x + ox * 6, z: e.z + oz * 6, r: 6, color: '#70e8ff' }); props.push({ name: 'crates', x: e.x + sx * 3.2, z: e.z + sz * 3.2, rot: rot + 0.4, s: 1 }); }
-      else if (e.kind === 'rail lift') { props.push({ name: 'mine_frame', x: e.x + ox * 4.5, z: e.z + oz * 4.5, rot: rot + Math.PI, s: 1.15 }); for (let k = -1; k < 2; k++) props.push({ name: 'rail', x: e.x + ox * (k * 2 + 0.5), z: e.z + oz * (k * 2 + 0.5), rot, s: 1 }); props.push({ name: 'minecart', x: e.x - ox * 2.4 + sx * 0.05, z: e.z - oz * 2.4 + sz * 0.05, rot, s: 1 }); }
-      else props.push({ name: 'gate_arch', x: e.x + ox * 1.6, z: e.z + oz * 1.6, rot, s: 1 });
-      props.push({ name: 'signpost', x: e.x - ox * 1.5 - sx * 3.1, z: e.z - oz * 1.5 - sz * 3.1, rot: rot + 0.6, s: 1 });
+      if (e.to !== 'town' && e.kind === 'ferry') { const [ox, oz] = e.out || [0, 1]; put('bld_ferry_dock', e.x + ox * 4.2, e.z + oz * 4.2, Math.atan2(ox, oz), 1, -0.4); pools.push({ x: e.x + ox * 6, z: e.z + oz * 6, r: 6, color: '#70e8ff' }); }
     }
+    if (city) pools.push(...cityPools(city));
     // the Two Rocks
     let otherRock = null;
     if (Zn.twoRocks) {
@@ -407,42 +506,103 @@ export function init({ renderer, scene, camera, hemi, sun }) {
       const dent = new THREE.Mesh(new THREE.RingGeometry(1.5, 2.5, 24), new THREE.MeshStandardMaterial({ color: '#3a2e20', roughness: 1, transparent: true, opacity: 0.55, depthWrite: false }));
       dent.rotation.x = -Math.PI / 2; dent.position.set(t.otherRock[0], 0.04, t.otherRock[1]); dent.receiveShadow = true; add(own(dent)); S.trash.push(dent.material);
     }
-    const vital = occupancy([...Zn.npcs.map(n => ({ x: n.x, z: n.z, r: 1.2 })), ...Zn.exits.map(e => ({ x: e.x, z: e.z, r: 2.2 })), ...Zn.dungeons.map(d => ({ x: d.x, z: d.z, r: 2.4 })), ...Zn.nodes.map(n => ({ x: n.x, z: n.z, r: 0.9 })),
-      ...Zn.camps.flatMap(c => c.members.map(m => ({ x: m.x, z: m.z, r: 1.4 })))]);
-    pools.push(...dress({ T, half, seed, free, heightAt, colorAt: paint.colorAt, bareAt: paint.bareAt, decor: Zn.decor, props, vital }));
     atmosphere(T, pools);
-    return { otherRock, heightAt };
+    return { otherRock, heightAt: ctx.heightAt };
   }
 
+  // ------------------------------------------------------------ cities (js/city.js buildCity): ground under D's buildings
+  // A city object paints and paves its streets and squares, keeps its plots, civic buildings, walls and boxes clear of
+  // trees and plants, dips its river, and lights its lamps' pools. The buildings themselves are placed by main.js.
+  const cityHalf = c => Array.isArray(c.half) ? c.half : [c.half ?? c.r ?? CAPITAL_R, c.half ?? c.r ?? CAPITAL_R];
+  function cityKeep(c) {
+    const keep = [];
+    const box = (x, z, hw, hd, rot = 0, pad = 0.6) => { const cs = Math.cos(rot), sn = Math.sin(rot), n = Math.max(1, Math.ceil(Math.max(hw, hd) * 2 / 3)); for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) { const lx = (i / n * 2 - 1) * hw, lz = (j / n * 2 - 1) * hd; keep.push({ x: x + lx * cs + lz * sn, z: z - lx * sn + lz * cs, r: Math.min(hw, hd, 1.6) + pad }); } };
+    for (const p of c.plots || []) box(p.x, p.z, p.w / 2, p.d / 2, p.rot || 0, 0.8);
+    for (const v of c.civic || []) if (v.w) box(v.x, v.z, v.w / 2, (v.d || v.w) / 2, v.rot || 0, 0.8); else keep.push({ x: v.x, z: v.z, r: 3 });
+    for (const b of c.boxes || []) box(b.x, b.z, b.hw, b.hd, b.rot || 0, 0.4);
+    for (const b of c.blockers || []) keep.push({ x: b.x, z: b.z, r: b.r + 0.4 });
+    for (const st of c.streets || []) { const w = (st.w || 6) / 2 + 0.6; for (let i = 1; i < st.pts.length; i++) { const [ax, az] = st.pts[i - 1], [bx, bz] = st.pts[i], L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(L / 2.5)); for (let k = 0; k <= n; k++) keep.push({ x: ax + (bx - ax) * k / n, z: az + (bz - az) * k / n, r: w }); } }
+    for (const s of c.squares || []) if (s.r) keep.push({ x: s.x, z: s.z, r: s.r + 1 }); else box(s.x, s.z, s.hw, s.hd, s.rot || 0, 0.6);
+    for (const wl of c.walls || []) { const L = Math.hypot(wl.x1 - wl.x0, wl.z1 - wl.z0), n = Math.max(1, Math.ceil(L / 2.5)); for (let k = 0; k <= n; k++) keep.push({ x: wl.x0 + (wl.x1 - wl.x0) * k / n, z: wl.z0 + (wl.z1 - wl.z0) * k / n, r: 1.6 }); }
+    return keep;
+  }
+  function cityPaint(spec, T, c) {
+    spec.roads = [...(spec.roads || []), ...(c.streets || []).map(st => ({ kind: st.kind === 'lane' ? 'path' : 'road', w: st.w || 6, pts: st.pts }))];
+    spec.rects ||= [];
+    for (const p of c.plots || []) spec.rects.push({ x: p.x, z: p.z, w: p.w + 1.2, d: p.d + 1.2, rot: -(p.rot || 0), color: T.path, a: 0.55 });
+    for (const v of c.civic || []) if (v.w) spec.rects.push({ x: v.x, z: v.z, w: v.w + 1.2, d: (v.d || v.w) + 1.2, rot: -(v.rot || 0), color: T.path, a: 0.55 });
+    for (const s of c.squares || []) if (s.r) spec.patches.push({ x: s.x, z: s.z, r: s.r * 1.15, color: T.path, a: 0.9 }); else spec.rects.push({ x: s.x, z: s.z, w: s.hw * 2 + 1.5, d: s.hd * 2 + 1.5, rot: -(s.rot || 0), color: T.path, a: 0.9 });
+    spec.waters = (c.water || []).map(w => ({ x: w.x, z: w.z, hw: w.hw, hd: w.hd, rot: w.rot || 0 }));
+    spec.flat = [...(spec.flat || []), ...(c.districts || []).map(d => ({ x: d.x, z: d.z, r: d.r }))];
+  }
+  function cityPave(c, T) {
+    const kindOf = st => st.kind === 'quay' ? 'plank' : st.kind === 'lane' ? 'pave' : (T.plaza && T.plaza !== 'dirt' ? T.plaza : 'cobble');
+    return (c.streets || []).filter(st => st.pts?.length > 1).map(st => ({ kind: kindOf(st), pts: st.pts, w: Math.max(1.5, (st.w || 6) - 0.8) }));
+  }
+  function citySquares(c, T) {
+    const kind = T.plaza && T.plaza !== 'dirt' ? T.plaza : 'cobble';
+    return (c.squares || []).map((s, i) => s.r ? paveDisc(kind, s.x, s.z, s.r, { seed: 3 + i, feather: 0.8, y: 0.018 }) : paveRect(kind, s.x, s.z, s.hw * 2, s.hd * 2, { rot: s.rot || 0, feather: 0.9, y: 0.018 }));
+  }
+  const cityPools = c => (c.lamps || []).map(([x, z]) => ({ x, z, r: GLOW_OF.lamp_post[1] * 0.72, color: GLOW_OF.lamp_post[0] }));
+
   // ------------------------------------------------------------ Brindlemarket
-  function town(TOWN, planning = false) {
+  // Old layout (game.js TOWN, half 34) unless a city is given: env.town(TOWN, buildCity('brindlemarket')), or
+  // TOWN.city set to one. With a city the town is the city's size and its streets, squares, plots and river.
+  function townCtx(TOWN, city) {
+    return tiles.context(quality + ':town' + (city ? ':' + (city.id || 'city') : ''), () => city ? cityTownCtx(TOWN, city) : oldTownCtx(TOWN));
+  }
+  // Outside the walls: a ring of countryside (CITY_RING m of farmland, copses and hedgerow trees) before the
+  // wooded hills of the border begin; the river runs on out of the map, and a dirt road leaves every gate.
+  const CITY_RING = 72;
+  function cityTownCtx(TOWN, c) {
+    const T = tuned(TOWN_THEME), seed = 4711, [hx, hz] = cityHalf(c), r = rng(seed + 5);
+    const HX = hx + CITY_RING, HZ = hz + CITY_RING, EX = HX + PAD, EZ = HZ + PAD;
+    const keep = cityKeep(c), free = occupancy(keep);
+    const inCity = (x, z, m = 0) => Math.abs(x) < hx + m && Math.abs(z) < hz + m;
+    const spec = { half: [HX, HZ], theme: { ...T, rows: ['#c8a84a', '#8a6a3c'] }, seed, roads: [], ponds: [], bays: [], plaza: null, camps: [], rows: [], border: 'hills', relief: { amp: 0.7 }, flat: [], patches: [], rects: [] };
+    cityPaint(spec, T, c);
+    // the river leaves the map at both ends (a box that stops at the town edge would end in a cliff of grass)
+    for (const w of spec.waters) if (!w.rot && (Math.abs(w.z) + w.hd >= hz - 1)) { const z0 = Math.max(w.z - w.hd, -hz) <= -hz + 1 ? -EZ - 10 : w.z - w.hd, z1 = Math.min(w.z + w.hd, hz) >= hz - 1 ? EZ + 10 : w.z + w.hd; w.z = (z0 + z1) / 2; w.hd = (z1 - z0) / 2; }
+    const wet = (x, z, m) => spec.waters.some(w => { const dx = x - w.x, dz = z - w.z, cs = Math.cos(w.rot || 0), sn = Math.sin(w.rot || 0); return Math.abs(cs * dx - sn * dz) < w.hw + m && Math.abs(sn * dx + cs * dz) < w.hd + m; });
+    // a dirt road out of every gate, straight to the edge of the map (cuts a pass through the hills)
+    for (const g of c.gates || []) {
+      const [ox, oz] = Math.abs(g.z) >= hz - 6 ? [0, Math.sign(g.z)] : [Math.sign(g.x) || 1, 0];
+      const pts = [[g.x, g.z], ox ? [ox * (EX + 20), g.z] : [g.x, oz * (EZ + 20)]];
+      spec.roads.push({ kind: 'road', w: 4, pts });
+      for (let k = 0; k <= 40; k++) keep.push({ x: pts[0][0] + (pts[1][0] - pts[0][0]) * k / 40, z: pts[0][1] + (pts[1][1] - pts[0][1]) * k / 40, r: 3.4 });
+    }
+    // farmland in the ring: striped crop fields between the walls and the hills
+    const ringFree = occupancy(keep);
+    for (let i = 0, tries = 0; i < 34 && tries < 900; tries++) {
+      const w = 14 + r() * 12, d = 10 + r() * 10, x = (r() * 2 - 1) * (HX - 10), z = (r() * 2 - 1) * (HZ - 10), rad = Math.max(w, d) * 0.6;
+      if (inCity(x, z, rad + 6) || wet(x, z, rad + 4) || !ringFree(x, z, rad)) continue;
+      spec.rows.push({ x, z, w, d, rot: r() < 0.5 ? 0 : Math.PI / 2, alt: r() < 0.4 ? '#8fb04a' : null }); ringFree.add(x, z, rad + 2); free.add(x, z, rad); i++;
+    }
+    spec.size = q().paint; spec.cells = q().cells; spec.simple = quality === 'soft';
+    return makeCtx({ T: { ...T, treeN: 40, trees: [['tree_oak', 4], ['tree_birch', 2]] }, spec, seed, free, vital: null, decor: [], props: [], roads: cityPave(c, T),
+      wild: (x, z) => !inCity(x, z, 4) && !wet(x, z, 3), extra: { city: c } });
+  }
+  function oldTownCtx(TOWN) {
     const T = tuned(TOWN_THEME), half = 34, seed = 4711, r = rng(seed);
-    if (!planning) { setLook(T, true); S.clock = null; }
     const keep = [];
     for (const s of TOWN.spots) keep.push({ x: s.x, z: s.z, r: Math.max(s.r, 1.6) + 0.6 });
     for (const [hx, hz] of TOWN.houses) keep.push({ x: hx, z: hz, r: 5.4 });
     for (const b of TOWN_SCENERY.blockers) keep.push({ x: b.x, z: b.z, r: b.r + 0.4 });
-    const streets = [{ x: 0, z: 0.5, w: 15, d: 46 }, { x: 0, z: 2, w: 56, d: 10 }];
-    for (const st of streets) for (let x = -st.w / 2; x <= st.w / 2; x += 2.5) for (let z = -st.d / 2; z <= st.d / 2; z += 2.5) keep.push({ x: st.x + x, z: st.z + z, r: 1.9 });
+    for (const st of TOWN_STREETS) for (let x = -st.w / 2; x <= st.w / 2; x += 2.5) for (let z = -st.d / 2; z <= st.d / 2; z += 2.5) keep.push({ x: st.x + x, z: st.z + z, r: 1.9 });
     const free = occupancy(keep);
-    const gateRoad = [[0, 21], [0, 34.5], [0, 90]], dock = TOWN_SCENERY.dock, river = TOWN_SCENERY.river;
+    const dock = TOWN_SCENERY.dock, river = TOWN_SCENERY.river;
     const roads = [{ kind: 'road', w: 4, pts: [[0, 21], [0, 34.5]] }, { kind: 'road', w: 4, pts: [[0, 34.5], [0, 34.5 + 60]] }, { kind: 'path', w: 2.4, pts: [[24, 4], [29, 8], [dock.x - 1, dock.z]] }];
     const rows = [{ x: -52, z: -18, w: 20, d: 16, rot: 0 }, { x: -50, z: 8, w: 16, d: 20, rot: Math.PI / 2, alt: '#8fb04a' }, { x: -20, z: -54, w: 22, d: 14, rot: 0 }, { x: 22, z: -56, w: 18, d: 14, rot: Math.PI / 2, alt: '#8fb04a' }];
     const TT = { ...T, rows: ['#c8a84a', '#8a6a3c'] };
     const spec = { half, theme: TT, seed, roads, ponds: [], bays: [], plaza: null, camps: [], rows, border: 'forest', river, relief: { amp: 0.7 }, flat: [{ x: 0, z: 2, r: 15 }, { x: 0, z: -14, r: 10 }, { x: 0, z: 20, r: 8 }, { x: -20, z: 2, r: 9 }, { x: 20, z: 2, r: 9 }],
-      rects: streets.map(st => ({ x: st.x, z: st.z, w: st.w + 1.5, d: st.d + 1.5, color: T.path, a: 0.9 })),
+      rects: TOWN_STREETS.map(st => ({ x: st.x, z: st.z, w: st.w + 1.5, d: st.d + 1.5, color: T.path, a: 0.9 })),
       patches: [{ x: 0, z: 2, r: 13, color: T.path, a: 0.9 }] };
     for (let z = -70; z <= 70; z += 5) { spec.patches.push({ x: river.x0 - 1.5, z, r: 5, color: T.shore, a: 0.8 }); spec.patches.push({ x: (river.x0 + river.x1) / 2, z, r: 8, color: T.water[1], a: 0.9 }); spec.patches.push({ x: river.x1 + 1.5, z, r: 5, color: T.shore, a: 0.8 }); }
     for (const s of TOWN.spots) if (s.r > 1) spec.patches.push({ x: s.x, z: s.z, r: s.r + 2.5, color: T.path, a: 0.55 });
     spec.size = q().paint; spec.cells = q().cells; spec.simple = quality === 'soft';
-    if (planning) return spec;
-    const { paint, heightAt } = terrain('town', spec);
-    for (const st of streets) add(own(paveRect('cobble', st.x, st.z, st.w, st.d, { feather: 1.0, tint: [0.96, 0.95, 0.94] })));
-    add(own(paveDisc('cobble', 0, 2, 10.5, { y: 0.018, tint: [1.08, 1.03, 0.95], seed: 3 })));
-    add(own(paveDisc('pave', 4.2, 3.6, 2.8, { y: 0.024, feather: 0.5, seed: 5 })));
-    // dressing from zone.js, the river landing, garden edges
+    const heightAt = makeHeight(spec);
+    // dressing from zone.js, the mill on the hill, garden edges
     const props = TOWN_SCENERY.props.map(p => ({ ...p }));
-    put('bld_ferry_dock', dock.x + 3.2, dock.z, dock.rot, 1, -0.4);
     props.push({ name: 'windmill', x: -50, z: -42, rot: 0.6, s: 1.2, y: heightAt(-50, -42) - 0.3 });      // a mill on the hill behind the town
     // low walls and hedges round the town (low on the camera's side, taller hedges at the back)
     const edge = (x, z, rot, name = 'fence_stone', s = 1) => { if (free(x, z, 0.8)) props.push({ name, x, z, rot, s }); };
@@ -453,11 +613,29 @@ export function init({ renderer, scene, camera, hemi, sun }) {
     for (const [x, z] of inTown) if (free(x, z, 1.2)) { props.push({ name: r.pick(['tree_oak', 'tree_birch', 'tree_oak']), x, z, rot: r() * 6.28, s: 0.85 + r() * 0.3 }); free.add(x, z, 1.4); }
     for (const s of TOWN.spots) if (s.r > 3) for (let k = 0; k < 7; k++) { const a = r() * 6.28, d = s.r - 0.9 + r() * 0.6, x = s.x + Math.cos(a) * d, z = s.z + Math.sin(a) * d; if (z > s.z + 1.5 || Math.abs(x) < 8.5) continue; props.push({ name: r.pick(['bush_flower', 'bush', 'barrel', 'bush_flower']), x, z, rot: r() * 6.28, s: 0.8 + r() * 0.4 }); }
     for (const [hx, hz] of TOWN.houses) for (const sx of [-1, 1]) props.push({ name: 'bush_flower', x: hx + sx * 4.6, z: hz + (hz > 0 ? -3.4 : 3.4), rot: r() * 6, s: 0.9 });
-    const pools = dress({ T, half, seed, free, heightAt, colorAt: paint.colorAt, bareAt: paint.bareAt, decor: [], props, inner: [31, 27], extraTrees: false });
-    for (const s of TOWN.spots) if (s.r > 3) pools.push({ x: s.door[0], z: s.door[1], r: 6, color: '#ffc070' });
-    for (const [hx, hz] of TOWN.houses) pools.push({ x: hx, z: hz + (hz > 0 ? -4 : 4), r: 5, color: '#ffc070' });
+    return makeCtx({ T, spec, seed, free, vital: null, decor: [], props, roads: [], inner: [31, 27], extraTrees: false, extra: { town: TOWN } });
+  }
+  const TOWN_STREETS = [{ x: 0, z: 0.5, w: 15, d: 46 }, { x: 0, z: 2, w: 56, d: 10 }];
+  function town(TOWN, city = null) {
+    city ||= TOWN.city || null;
+    const ctx = townCtx(TOWN, city), T = ctx.T;
+    setLook(T, true); S.clock = null; S.exits = null;
+    showCtx(ctx, 'town');
+    const pools = [];
+    if (city) {
+      for (const m of citySquares(city, T)) add(own(m));
+      pools.push(...cityPools(city));
+    } else {
+      for (const st of TOWN_STREETS) add(own(paveRect('cobble', st.x, st.z, st.w, st.d, { feather: 1.0, tint: [0.96, 0.95, 0.94] })));
+      add(own(paveDisc('cobble', 0, 2, 10.5, { y: 0.018, tint: [1.08, 1.03, 0.95], seed: 3 })));
+      add(own(paveDisc('pave', 4.2, 3.6, 2.8, { y: 0.024, feather: 0.5, seed: 5 })));
+      const dock = TOWN_SCENERY.dock;
+      put('bld_ferry_dock', dock.x + 3.2, dock.z, dock.rot, 1, -0.4);
+      for (const s of TOWN.spots) if (s.r > 3) pools.push({ x: s.door[0], z: s.door[1], r: 6, color: '#ffc070' });
+      for (const [hx, hz] of TOWN.houses) pools.push({ x: hx, z: hz + (hz > 0 ? -4 : 4), r: 5, color: '#ffc070' });
+    }
     atmosphere(T, pools);
-    return { heightAt };
+    return { heightAt: ctx.heightAt };
   }
 
   // ------------------------------------------------------------ a dungeon instance
@@ -603,6 +781,9 @@ export function init({ renderer, scene, camera, hemi, sun }) {
     const t = tmpV.y < -1e-4 ? -camera.position.y / tmpV.y : 60;
     focus.copy(camera.position).addScaledVector(tmpV, t);
     uNear.center.value.set(focus.x, focus.z);
+    // stream the ground round the view (time-sliced); a zoomed-out camera (an overview) widens the radius to what it sees
+    tiles.update(focus, hero, Math.max(camera.right - camera.left, (camera.top - camera.bottom) / CAM_PITCH_SIN) * 0.6);
+    if (S.tick % 10 === 0) S.dressing = tiles.dressing();
     const viewH = camera.top - camera.bottom, viewW = camera.right - camera.left, T = S.look;
     if (!T) return;
     let day = FIXED_DAY;
@@ -627,7 +808,8 @@ export function init({ renderer, scene, camera, hemi, sun }) {
       } else if (scene.environment) sky.off(scene);
       // glows burn brighter after dark, light pools come up
       for (const m of glowMats.values()) m.emissiveIntensity = m.userData.base * (0.75 + night * 0.9);
-      if (S.pools && S.mode !== 'dungeon' && S.mode !== 'duel') S.pools.material.opacity = 0.05 + night * 0.19;
+      const pm = S.poolMat || S.pools?.material;
+      if (pm && S.mode !== 'dungeon' && S.mode !== 'duel') pm.opacity = 0.05 + night * 0.19;
       if (S.clouds) S.clouds.material.uniforms.uAmt.value = 0.34 * (T.clouds || 0) * (1 - night * 0.7);
       waterLight.copy(hemi.color).lerp(tmpC2.set(1, 1, 1), 0.45).multiplyScalar(hemi.intensity * 0.3).add(tmpC2.copy(sun.color).multiplyScalar(sun.intensity * 0.16));
       waterSun.copy(sun.color).multiplyScalar(sun.intensity * 0.5);
@@ -690,8 +872,8 @@ export function init({ renderer, scene, camera, hemi, sun }) {
     for (const mat of [MATS.env, MATS.env_ds, MATS.plant]) stage.add(new THREE.InstancedMesh(geom, mat, 1));
     const paint = new THREE.Texture(), ground = groundMaterial({ paint, splat: paint, surf: ['meadow','soil'], pathColor: '#c2a880' });
     stage.add(new THREE.Mesh(new THREE.PlaneGeometry(), ground), paveDisc('cobble', 0, 0, 1));
-    for (const kind of ['grass','pebbles']) stage.add(nearLayer({ kind, count: 1, paint, splat: paint,
-      ext: 1, half: 1, size: [1,1], uTime, uWind }));
+    for (const kind of ['grass','pebbles']) stage.add(nearLayer({ kind, count: 1, tiles: nearTiles(paint, paint),
+      size: [1,1], uTime, uWind }));
     const old = renderer.getRenderTarget(), rt = new THREE.WebGLRenderTarget(1, 1);
     try {
       renderer.setRenderTarget(rt);
@@ -702,7 +884,8 @@ export function init({ renderer, scene, camera, hemi, sun }) {
   if (globalThis.requestIdleCallback) requestIdleCallback(prepareOutdoors);
   else setTimeout(prepareOutdoors, 0);
   return {
-    begin, field, town, dungeon, render, prepareTerrain,
+    begin, field, town, dungeon, render, prepareTerrain, tiles,
+    heightAt: (x, z) => tiles.heightAt(x, z),
     get quality() { return quality; }, setQuality(q) { quality = q; applyQuality(); },
     // time of day: 0..1 (0.3 noon, 0.62 dusk, 0.8 night); null runs the clock
     setClock(p) { S.clock = p; }, state: () => ({ mode: S.mode, night: +S.night.toFixed(2), quality, dressing: S.dressing, sky: !!scene.environment, torches: S.torches.length, software }),

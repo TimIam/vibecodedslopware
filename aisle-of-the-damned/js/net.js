@@ -25,7 +25,9 @@ import * as I from './items.js';
 import { GOODS } from './data.js';
 import * as WX from './world.js';
 import { LEGENDARIES } from './story.js';
-import { ECON } from './economy.js';
+import { ECON, PROPERTY } from './economy.js';
+import * as Prop from './property.js';
+import { buildCity, plotById, CITY_IDS } from './city.js';
 
 const LIBS = ['https://esm.sh/@supabase/supabase-js@2.45.4?bundle', 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm'];
 
@@ -261,6 +263,19 @@ function api(call, extra) {
     reportKill: (killer, victim) => call('report_kill', { p_killer: killer, p_victim: victim }),
     listCorpses: serverId => call('list_corpses', { p_server: serverId }),
     lootCorpse: (c, corpse, items = null) => call('loot_corpse', { p_character: c, p_corpse: corpse, p_items: items }),
+    // property (docs/MASSIVE-WORLD.md section 5): every city building, rented or bought
+    listProperties: (serverId, city) => call('list_properties', { p_server: serverId, p_city: city }),
+    buyProperty: (c, prop) => call('buy_property', { p_character: c, p_property: prop }),
+    buyListedProperty: (c, prop, price) => call('buy_listed_property', { p_character: c, p_property: prop, p_price: price }),
+    sellProperty: (c, prop) => call('sell_property', { p_character: c, p_property: prop }),
+    listPropertyForSale: (c, prop, price) => call('list_property_for_sale', { p_character: c, p_property: prop, p_price: price }),
+    setPropertyMode: (c, prop, mode, rent = null) => call('set_property_mode', { p_character: c, p_property: prop, p_mode: mode, p_rent: rent }),
+    rentProperty: (c, prop, rent = null) => call('rent_property', { p_character: c, p_property: prop, p_rent: rent }),
+    leaveProperty: c => call('leave_property', { p_character: c }),
+    // online: (c) only (the server keeps the time); offline the tests may pass { p_now }
+    settleProperties: (c, extra = {}) => call('settle_properties', { p_character: c, ...extra }),
+    claimStarterStall: c => call('claim_starter_stall', { p_character: c }),
+    giveNotice: (c, prop) => call('give_notice', { p_character: c, p_property: prop }),
     ...extra,
   };
 }
@@ -347,8 +362,9 @@ async function onlineNet(cfg) {
     mode: 'online',
     supabase: sb,
     fieldCombat: (c, action, target = null, id = null) => call('field_combat', { p_character: c, p_action: action, p_target: target, p_id: id }),
-    fieldHeartbeat: (c, zone, x, z, warned, move, points = []) => call('field_path',
-      { p_character: c, p_zone: zone, p_x: x, p_z: z, p_warned: warned, p_move: move || null, p_points: points }),
+    // gate: the property or civic id of the door walked through into a room (shop, visit, dungeon, duel)
+    fieldHeartbeat: (c, zone, x, z, warned, move, points = [], gate = null) => call('field_path',
+      { p_character: c, p_zone: zone, p_x: x, p_z: z, p_warned: warned, p_move: move || null, p_points: points, ...(gate ? { p_gate: gate } : {}) }),
     buyAtPrice: (buyer, listing, price) => call('buy_at_price', { p_buyer: buyer, p_listing: listing, p_price: price }),
     // The victim authorizes this particular killer before reportKill can transfer any loot.
     confirmDefeat: (victim, killer) => call('confirm_defeat', { p_victim: victim, p_killer: killer }),
@@ -416,6 +432,18 @@ export function offlineNet(storage) {
   const hasUnlock = (c, id) => unlocksOf(c).includes(id);
   const bagSize = c => bagSlotsFor(unlocksOf(c));
   const freeSlot = c => freeBagSlot(items(), c, bagSize(c));
+  // ---- property books, one per server (js/property.js rules; the contract in docs/MASSIVE-WORLD.md)
+  const starters = () => (W.starterStalls ||= {});   // characters Auntie Brindle has given a stall
+  const bookOf = server => { W.props ||= {}; return (W.props[server] ||= Prop.newBook()); };
+  const propNow = () => now();
+  const who = c => Prop.whoOf(bookOf(c.server_id), c.id, c.name, c.gold);
+  const houseOfChar = c => Object.values(W.houses).find(x => x.character_id === c.id) || null;
+  const propCtx = (cid, prop) => { const c = mine(cid); const plot = plotById(prop) || fail(404, 'no such building'); return { c, plot, book: bookOf(c.server_id) }; };
+  const propOut = (c, plot) => Prop.propJson(plot, Prop.rowOf(bookOf(c.server_id), plot), c.id);
+  const storeOf = c => { const id = who(c).home; return id ? propOut(c, plotById(id)) : null; };
+  const propFail = reason => fail(/not enough gold/.test(reason) ? 402 : /do not own/.test(reason) ? 403 : /unknown mode|must be/.test(reason) ? 400 : /no store/.test(reason) ? 404 : 409, reason);
+  const syncHouse = c => { const h = houseOfChar(c); if (h) h.property_id = who(c).home; };
+  const pay = (to, n) => { if (to && W.chars[to]) W.chars[to].gold = Math.min(W.chars[to].gold + n, RULES.goldCap); };
   let looter = null;      // set while claim_loot runs: what giveGear and giveStack make is that character's loot
   const charJson = c => ({ id: c.id, server_id: c.server_id, name: c.name, race: c.race, class: c.class, level: c.level, xp: c.xp, gold: c.gold,
     protected_slots: c.protected_slots, goods_slot: c.goods_slot ?? null, bag_slots: bagSize(c.id), pos: c.pos, zone: c.zone, kills: c.kills, deaths: c.deaths });
@@ -774,6 +802,79 @@ export function offlineNet(storage) {
         owner_level: W.chars[h.character_id]?.level ?? 1,
         listings: Object.values(W.listings).filter(l => l.house_id === h.id).length, online: present(h.character_id) }));
     },
+    // ---- property (the contract's RPCs; offline, settle_properties also takes p_now so tests can move the clock)
+    list_properties({ p_server, p_city = null }) {
+      ensureBots(p_server);
+      const c = Object.values(W.chars).find(x => x.user_id === W.user && x.server_id === p_server);
+      const cities = p_city ? [p_city] : CITY_IDS;
+      const book = bookOf(p_server);
+      return { server_id: p_server, city: p_city, rules: { ...PROPERTY, daySecs: ECON.daySecs },
+        properties: cities.flatMap(id => buildCity(id).plots.map(plot => Prop.propJson(plot, Prop.rowOf(book, plot), c?.id ?? null))) };
+    },
+    buy_property({ p_character, p_property }) {
+      const { c, plot, book } = propCtx(p_character, p_property);
+      const r = Prop.buy(book, plot, who(c), propNow(), houseOfChar(c)?.id ?? null); if (!r.ok) propFail(r.reason);
+      c.gold -= r.cost; syncHouse(c);
+      return { ok: true, property: propOut(c, plot), gold: c.gold, store: storeOf(c) };
+    },
+    buy_listed_property({ p_character, p_property, p_price }) {
+      const { c, plot, book } = propCtx(p_character, p_property);
+      const r = Prop.buyListed(book, plot, who(c), p_price, propNow(), houseOfChar(c)?.id ?? null); if (!r.ok) propFail(r.reason);
+      c.gold -= r.cost; pay(r.payTo, r.cost); syncHouse(c);
+      if (r.sellerOut) { const sh = Object.values(W.houses).find(x => x.character_id === r.sellerOut); if (sh) sh.property_id = null; }
+      return { ok: true, paid: r.cost, property: propOut(c, plot), gold: c.gold, store: storeOf(c) };
+    },
+    sell_property({ p_character, p_property }) {
+      const { c, plot, book } = propCtx(p_character, p_property);
+      const r = Prop.sellToCity(book, plot, who(c)); if (!r.ok) propFail(r.reason);
+      c.gold = Math.min(c.gold + r.gain, RULES.goldCap); syncHouse(c);
+      return { ok: true, refund: r.gain, property: propOut(c, plot), gold: c.gold, store: storeOf(c) };
+    },
+    list_property_for_sale({ p_character, p_property, p_price = null }) {
+      const { c, plot, book } = propCtx(p_character, p_property);
+      const r = Prop.listForSale(book, plot, who(c), p_price); if (!r.ok) propFail(r.reason);
+      return { ok: true, property: propOut(c, plot) };
+    },
+    set_property_mode({ p_character, p_property, p_mode, p_rent = null }) {
+      const { c, plot, book } = propCtx(p_character, p_property);
+      const r = Prop.setMode(book, plot, who(c), p_mode, p_rent, propNow(), houseOfChar(c)?.id ?? null); if (!r.ok) propFail(r.reason);
+      syncHouse(c);
+      return { ok: true, property: propOut(c, plot), gold: c.gold, store: storeOf(c) };
+    },
+    rent_property({ p_character, p_property, p_rent = null }) {
+      const { c, plot, book } = propCtx(p_character, p_property);
+      const r = Prop.rent(book, plot, who(c), propNow(), houseOfChar(c)?.id ?? null, p_rent); if (!r.ok) propFail(r.reason);
+      c.gold -= r.cost; pay(r.payTo, r.cost); syncHouse(c);
+      return { ok: true, paid: r.cost, property: propOut(c, plot), gold: c.gold, store: storeOf(c) };
+    },
+    leave_property({ p_character }) {
+      const c = mine(p_character), book = bookOf(c.server_id);
+      const r = Prop.leave(book, who(c)); if (!r.ok) propFail(r.reason);
+      syncHouse(c);
+      return { ok: true, property: propOut(c, plotById(r.row.id)), store: null };
+    },
+    give_notice({ p_character, p_property }) {
+      const { c, plot, book } = propCtx(p_character, p_property);
+      const r = Prop.giveNotice(book, plot, who(c), propNow()); if (!r.ok) propFail(r.reason);
+      return { ok: true, property: propOut(c, plot) };
+    },
+    settle_properties({ p_character, p_now = null }) {
+      const c = mine(p_character), book = bookOf(c.server_id);
+      const r = Prop.settle(book, plotById, who(c), p_now ?? propNow(), { gold: c.gold });
+      c.gold = Math.max(0, Math.min(c.gold + r.gold, RULES.goldCap)); syncHouse(c);
+      return { gold: c.gold, delta: r.gold, rent_paid: r.rentPaid, rent_income: r.rentIncome, npc_income: r.npcIncome, tax: r.tax, lines: r.lines, evicted: r.evicted, repossessed: r.repossessed, store: storeOf(c) };
+    },
+    // Under the Floorboards (docs/MASSIVE-WORLD.md, open server asks): Auntie Brindle rents a character with no store
+    // the cheapest vacant market stall, PROPERTY.starterDays real days of rent paid. Once per character.
+    claim_starter_stall({ p_character }) {
+      const c = mine(p_character), book = bookOf(c.server_id);
+      if (starters()[c.id]) fail(409, 'Auntie Brindle has already given you a stall');
+      if (who(c).home) fail(409, 'you already have a store');
+      const stall = buildCity('brindlemarket').plots.filter(p => p.tier === 'stall' && p.district === 'market' && !book.props[p.id]).sort((a, b) => a.rentDay - b.rentDay || a.id.localeCompare(b.id))[0] || fail(409, 'no market stall is free');
+      const r = Prop.rent(book, stall, who(c), propNow(), houseOfChar(c)?.id ?? null, null, PROPERTY.starterDays); if (!r.ok) propFail(r.reason);
+      starters()[c.id] = true; syncHouse(c);
+      return { ok: true, paid: 0, days: PROPERTY.starterDays, property: propOut(c, stall), gold: c.gold, store: storeOf(c) };
+    },
     list_shop({ p_house }) { const h = W.houses[p_house] || fail(404, 'no such house'); return houseJson(h, W.chars[h.character_id].user_id === W.user); },
     place_fixture({ p_character, p_kind, p_x, p_y, p_rot = 0 }) {
       const c = mine(p_character); const h = houseOf(c.id); const k = FIXTURE_KINDS[p_kind] || fail(400, 'unknown fixture');
@@ -933,6 +1034,23 @@ export function offlineNet(storage) {
   const BOTS = [['Grizelda', 'tuskling', 'butcher', 14], ['Pip', 'glimmerfae', 'greeter', 6], ['Cogsworth', 'brassborn', 'stocker', 22], ['Sella', 'mosskin', 'hexer', 9]];
   const OLD_STOCK_DAYS = 9;
   const BOT_STOCK = { goods: ['bat_wings', 'mushroom_caps', 'slime_jelly'], consumable: 4, cloth: 2, gear: 1, level: 7, skill: 250 };
+  // The bots' buildings in Brindlemarket: each keeps its store on Merchant Row; Grizelda also has a small shop
+  // listed for sale to players and Cogsworth a market stall to let (so both player-to-player deals exist offline).
+  const BOT_PLOTS = (() => {
+    const c = buildCity('brindlemarket');
+    const row = c.plots.filter(p => p.street === 'merchant_row' && (p.tier === 'small' || p.tier === 'medium'));
+    return { homes: row.slice(0, 4).map(p => p.id), let: c.plots.find(p => p.tier === 'stall' && p.district === 'market')?.id,
+      sale: c.plots.find(p => p.tier === 'small' && p.district === 'old_town')?.id };
+  })();
+  function botHome(server, c, h, i) {
+    const book = bookOf(server), id = BOT_PLOTS.homes[i];
+    if (!id || Object.values(book.props).some(r => r.occupant_id === c.id)) return;
+    const plot = plotById(id);
+    book.props[id] = { ...Prop.cityRow(plot), mode: 'owner', owner_id: c.id, owner_name: c.name, occupant_id: c.id, occupant_name: c.name, house_id: h.id, tenant_since: 0 };
+    h.property_id = id;
+    if (i === 2 && BOT_PLOTS.let) book.props[BOT_PLOTS.let] = { ...Prop.cityRow(plotById(BOT_PLOTS.let)), mode: 'player_rent', owner_id: c.id, owner_name: c.name, asking_rent: 66 };
+    if (i === 0 && BOT_PLOTS.sale) { const p = plotById(BOT_PLOTS.sale); book.props[p.id] = { ...Prop.cityRow(p), mode: 'empty', owner_id: c.id, owner_name: c.name, asking_price: Math.round(p.price * 1.15 / 50) * 50 }; }
+  }
   function ensureBots(server) {
     if (!ser(server)) return;
     for (const [name, race, cls, level] of BOTS) {
@@ -940,6 +1058,7 @@ export function offlineNet(storage) {
       if (!c) { c = makeChar('bot', server, name, race, cls, true); c.gold = 500; }
       c.level = level;
       const h = Object.values(W.houses).find(h => h.character_id === c.id);
+      botHome(server, c, h, BOTS.findIndex(b => b[0] === name));
       const fixtures = () => Object.values(W.fixtures).filter(f => f.house_id === h.id);
       for (const [kind, x, y] of [['shelf', 6, 2], ['armor_rack', 2, 5], ['endcap', 6, 5]]) {
         if (!fixtures().some(f => f.kind === kind && f.x === x && f.y === y)) { const f = { id: ++W.seq, house_id: h.id, kind, x, y, rot: 0 }; W.fixtures[f.id] = f; }

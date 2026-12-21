@@ -182,6 +182,8 @@ export function storyEvent(state, ev) {
           if (ev.day != null) s.day = ev.day;
           hit = ev.qty || 1; break;
         }
+        // orVendor (the race intros): a character with no store yet can sell to the pawnbroker instead
+        if (ev.type === 'vendor_sell') { hit = step.orVendor && itemMatches(step.item, ev) ? ev.qty || 1 : 0; break; }
         if (ev.type !== 'sell') break;
         if (step.noGuard && ev.guard) break;
         if (step.minStaff && !((ev.staff || 0) >= step.minStaff)) break;

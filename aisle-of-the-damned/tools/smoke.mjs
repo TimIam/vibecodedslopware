@@ -92,10 +92,11 @@ try {
   const qa = await ev(() => window.__ad.accept('q_ticks_in_the_nursery'));
   check('quest accepted', qa.ok);
   for (let round = 0; round < 6; round++) {
-    const done = await ev(() => { const A = window.__ad; for (const m of A.G.world.ents.filter(e => e.alive && e.monId === 'spore_tick')) A.hit(m.id, 1e6); A.step(300); return A.G.questLog().quests.find(q => q.quest.id === 'q_ticks_in_the_nursery')?.done; });
+    const done = await ev(round => { const A = window.__ad; const c = A.G.zone.camps.filter(c => c.members.some(m => m.def === 'spore_tick')).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[round % 3]; if (c) { A.teleport({ x: c.x + 9, z: c.z }); A.step(600); } for (const m of A.G.world.ents.filter(e => e.alive && e.monId === 'spore_tick')) A.hit(m.id, 1e6); A.step(300); return A.G.questLog().quests.find(q => q.quest.id === 'q_ticks_in_the_nursery')?.done; }, round);
     if (done) break;
-    await ev(() => { const A = window.__ad; A.teleport({ x: 50, z: -50 }); A.step(50000); A.teleport({ x: 0, z: 4 }); });
+    await ev(() => { const A = window.__ad; A.teleport({ x: 0, z: 4 }); A.step(50000); });
   }
+  await ev(() => window.__ad.teleport({ x: 0, z: 4 }));
   const g0 = (await ev(() => window.__ad.state())).gold;
   const ti = await ev(() => window.__ad.turnIn('q_ticks_in_the_nursery', 'nurse_chanterelle'));
   s = await ev(() => window.__ad.state());
@@ -105,7 +106,7 @@ try {
   check('server accepted the world quest (offline net.js)', !wq.has || wq.log.includes('ok'), JSON.stringify(wq));
 
   // field combat with real skills (one engine: combat.js)
-  await ev(() => { window.__ad.closeModals(); document.querySelectorAll('.panel').forEach(p => p.classList.add('hidden')); window.__ad.setLevel(6); });
+  await ev(() => { window.__ad.closeModals(); document.querySelectorAll('.panel').forEach(p => p.classList.add('hidden')); window.__ad.setLevel(6); const A = window.__ad, c = A.G.zone.camps.filter(c => !c.champion).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[0]; if (c) { A.teleport({ x: c.x + 9, z: c.z }); A.step(600); } });
   for (let i = 0; i < 24; i++) {
     await ev(() => { const A = window.__ad; if (!A.G.target || !A.G.target.alive) A.attackNearest(); for (let k = 0; k < 6; k++) A.cast(k); if (A.G.hero.hp < A.G.hero.maxHp * 0.4) A.heal(); A.step(500); });
   }
@@ -211,7 +212,7 @@ try {
   check('Brindlemarket is next door', s.mode === 'town');
   await settle(800);
   await shot('12-brindlemarket');
-  await ev(() => { const A = window.__ad; A.teleport({ x: -13, z: 13.5 }); A.interact('cellar'); });
+  await ev(() => { const A = window.__ad, c = A.G.interactables().find(o => o.id === 'cellar'); A.teleport({ x: c.x, z: c.z }); A.interact('cellar'); });
   s = await ev(() => window.__ad.state());
   check('Root Cellar ends with the Rotting Root King', s.mode === 'dungeon' && s.dungeon === 'dun_root_cellar' && s.monsters.some(m => m.name === 'The Rotting Root King') && !s.monsters.some(m => m.grubb), `${s.monsters.length} monsters`);
   for (let i = 0; i < 20; i++) {
@@ -227,6 +228,26 @@ try {
   check('camera frames the dungeon boss fight', cam.kind === 'dungeon_boss' && cam.allOn, JSON.stringify({ boss: cam.boss, z: cam.fightZoom, off: cam.points.filter(p => !p.on) }));
   await shot('14-root-king');
 
+  // property (docs/MASSIVE-WORLD.md section 5): a new character has no store; rent a market stall, then buy a
+  // small shop and move the store into it
+  const prop = await ev(async () => {
+    const A = window.__ad, G = A.G; A.teleport('town');
+    const homeless = !G.store && G.mode === 'town';
+    const refused = (G.enter('shop'), G.mode !== 'shop');
+    const stall = [...G.props.values()].find(p => p.tier === 'stall' && p.mode === 'city' && p.for_rent);
+    A.give('gold', 200);
+    const r1 = await G.property.rent(stall.id);
+    const inStall = G.store?.id === stall.id && G.shop.w === stall.grid[0];
+    const small = [...G.props.values()].find(p => p.tier === 'small' && p.mode === 'city' && p.for_sale);
+    A.give('gold', small.sale_price);
+    const r2 = await G.property.buy(small.id), r3 = await G.property.moveHere(small.id);
+    return { homeless, refused, rented: r1.ok && inStall, bought: r2.ok && r3.ok && G.store?.id === small.id && G.shop.w === small.grid[0], fixtures: G.shop.fixtures.length, store: G.store?.id };
+  });
+  check('a new character starts with no store and cannot enter one', prop.homeless && prop.refused, JSON.stringify(prop));
+  check('rents a market stall, then buys a small shop and moves the store in', prop.rented && prop.bought && prop.fixtures >= 2, JSON.stringify(prop));
+  await ev(() => { const A = window.__ad, d = A.G.interactables().find(o => o.id === 'store'); if (d) A.teleport({ x: d.x, z: d.z + 0 }); A.render(); });
+  await settle(400);
+  await shot('15a-your-store-door');
   // shop: build, stock, open, customers react, hire
   await ev(() => { window.__ad.heal(); window.__ad.teleport('shop'); });
   await ev(() => { const A = window.__ad; A.give('gold', 1000); A.place('fix_fridge', 1, 2, 0); A.place('fix_bin', 9, 2, 0); A.give('slime_jelly', 6); A.give('mushroom_caps', 5); A.give('ecto_soda', 4); A.give('bone_meal', 4); });
@@ -289,7 +310,10 @@ try {
   await ev(async () => {
     const A = window.__ad;
     await A.newChar({ name: 'ShopTest', cls: 'bouncer' });
-    A.closeModals(); A.give('gold', 1000); A.teleport('shop');
+    A.closeModals(); A.give('gold', 1000);
+    await A.G.loadProps('brindlemarket');      // a new character has no store: rent a stall first
+    await A.G.property.rent([...A.G.props.values()].find(p => p.city === 'brindlemarket' && p.tier === 'stall' && p.for_rent && p.mode === 'city').id);
+    A.teleport('shop');
   });
   await settle();
   await page.click('#btn-hire');

@@ -900,6 +900,230 @@ export const NPCS = [
 for (const n of NPCS) n.becomesCustomer = true;
 
 // ---------------------------------------------------------------------------------------------
+// Points of interest: the named places of each field zone (4-7 a zone). js/zone.js spreads them out from the
+// plaza into the wilds, joins them to the road network and builds each as a cluster of set pieces (by kind) with
+// its own camps. kind picks the set pieces (zone.js POI_KIT); mons are monster ids its camps favour (they live in
+// the zone); dungeon: this place holds that dungeon's entrance. Pure data, checked by world-check.
+const P = (id, name, kind, text, mons = [], o = {}) => ({ id, name, kind, text, mons, ...o });
+export const POI_KINDS = ['mill', 'farmstead', 'shrine', 'pond', 'camp', 'grove', 'barrow', 'spires', 'ruin', 'wreck', 'works', 'lot', 'mine',
+  'burnt', 'tollfort', 'pools', 'saltworks', 'market', 'graveyard', 'icefield', 'depot', 'warehouse', 'shadow', 'crystal'];
+export const ZONE_POIS = {
+  furrowfield: [
+    P('ff_lower_wheel', "Dunnet's Lower Wheel", 'mill', 'The old mill downstream of Crumbton. The flour sacks here empty overnight too.', ['flour_mite', 'weevil_rat']),
+    P('ff_rye_rows', 'The Rye Rows', 'farmstead', 'Hedged fields where the weevil-rats have dug a second, smaller farm under the first.', ['weevil_rat', 'greedy_crow']),
+    P('ff_crowtop', 'Crowtop Hill', 'shrine', 'A bald hill where the crows hold court around a harvest shrine nobody tends.', ['greedy_crow', 'sackcloth_scarecrow']),
+    P('ff_sackcloth_yard', 'Sackcloth Yard', 'farmstead', "A scarecrow maker's yard. Some of the stock got up and left.", ['sackcloth_scarecrow']),
+    P('ff_crumbpond', 'Crumbpond', 'pond', 'A mill pond gone thick and sweet with spilled flour. The slimes love it.', ['crumb_slime']),
+    P('ff_thin_camp', "The Thin Men's Camp", 'camp', 'Where the grey scavengers stack what they carry off from the mill.', ['shrunken_scavenger']),
+  ],
+  millbrook_downs: [
+    P('md_threewheel', 'Threewheel Mills', 'mill', 'Three water mills on one stream, and one miller still working them.', ['millpond_slime']),
+    P('md_grainthief_hollow', 'Grainthief Hollow', 'camp', 'A hollow full of stolen sacks and the bandits sleeping on them.', ['grainthief_bandit']),
+    P('md_hive_banks', 'The Hive Banks', 'grove', 'Stream banks honeycombed by brookside wasps. Bring something for the swelling.', ['brookside_wasp']),
+    P('md_coyote_downs', 'Coyote Downs', 'barrow', 'High grass and old stones where the coyotes den.', ['downs_coyote']),
+    P('md_great_millpond', 'The Great Millpond', 'pond', 'The biggest pond on the Downs. The slimes in it are the size of carts.', ['millpond_slime']),
+  ],
+  scarecrow_ridge: [
+    P('sr_harvest_moon', 'The Harvest Moon Shrine', 'shrine', "The cult's high shrine, where the harvest is asked to eat the farmers back.", ['harvest_cultist']),
+    P('sr_stuffing_sheds', 'The Stuffing Sheds', 'farmstead', 'Where scarecrows were made. The hollow ones still come back here to be refilled.', ['hollow_scarecrow']),
+    P('sr_murdercrow_roost', 'Murdercrow Roost', 'spires', 'Wind-cut rocks white with crows. They count you as you climb.', ['ridge_murdercrow']),
+    P('sr_reapers_camp', "The Reapers' Camp", 'camp', 'Tents of the harvest cult, sharpening scythes by the fire.', ['harvest_cultist']),
+    P('sr_straw_court', 'The Straw Court', 'ruin', 'A ring of fallen walls where the Straw Magistrate holds its trials.', ['hollow_scarecrow']),
+  ],
+  gillshade_glen: [
+    P('gg_unrotting_heaps', 'The Unrotting Heaps', 'grove', 'Compost that will not rot. The husks in it will not lie down either.', ['unrotting_husk', 'mulch_crawler']),
+    P('gg_tickmoss', 'Tickmoss Meadow', 'pond', 'A glowing meadow round a still pool, thick with spore ticks.', ['spore_tick']),
+    P('gg_old_ring', 'The Old Ring', 'shrine', 'A fairy ring of standing caps. The sporelings wander it in circles.', ['wandering_sporeling']),
+    P('gg_batroot', 'Batroot Hollow', 'grove', 'Hollow roots where the gillshade bats hang in rows.', ['gillshade_bat']),
+    P('gg_grey_gatherers', "Grey Gatherers' Camp", 'camp', 'The Shrunken scavengers have camped right under the Mulch Halls.', ['shrunken_scavenger']),
+  ],
+  puffcap_thicket: [
+    P('pt_pips_paths', "Pip's Paths", 'grove', "The runner's trails, kept open with a stick and a lot of sneezing.", ['puffcap_stalker']),
+    P('pt_weaver_nests', 'The Weaver Nests', 'grove', 'Webs strung between puffcaps, heavy with spores and worse.', ['thicket_weaver']),
+    P('pt_briarwolf_den', 'Briarwolf Den', 'barrow', 'A thorn den under a fallen cap. The wolves come out at the pop of a puffcap.', ['briar_wolf']),
+    P('pt_popping_ring', 'The Popping Ring', 'shrine', 'A clearing of standing stones where the stalkers wait to be stepped on.', ['puffcap_stalker']),
+    P('pt_rangers_camp', "Ranger's Old Camp", 'camp', "Warden Puffbottom's first camp, abandoned to the thicket.", ['briar_wolf', 'thicket_weaver']),
+  ],
+  mycelmere_bog: [
+    P('mb_deep_drain', 'The Deep Drain', 'ruin', "Where the bog drains down to Old Returns' desk. Nothing has come back up in a year.", ['rotcap_cultist'], { dungeon: 'dun_fungal_deeps' }),
+    P('mb_shambler_flats', 'Shambler Flats', 'pond', 'Black water and the things that walk out of it.', ['mire_shambler']),
+    P('mb_rotcap_chapel', 'The Rotcap Chapel', 'shrine', 'A cult chapel grown from one huge rotting cap.', ['rotcap_cultist']),
+    P('mb_sunk_barge', 'The Sunk Barge', 'wreck', 'A spore barge that sank where the fen bats roost.', ['fen_bat']),
+    P('mb_sludge_pool', "Sludgemother's Pool", 'pond', 'The thickest, warmest part of the bog. Something big lives in it.', ['mire_shambler']),
+  ],
+  tinker_terraces: [
+    P('tt_counting_floor', 'The Counting Floor', 'works', 'An open terrace of the Inventory Engine where the tally gremlins have got in.', ['tally_gremlin']),
+    P('tt_rust_yard', 'The Rust Yard', 'lot', 'Scrap left out in the rain. The rust mites eat it from the inside.', ['rust_mite', 'rust_slime']),
+    P('tt_boiler_row', 'Boiler Row', 'works', 'A terrace of boilers that no one is allowed to switch off.', ['spanner_imp']),
+    P('tt_bat_flues', 'The Bat Flues', 'works', 'Chimneys the cog bats moved into when the fires went out.', ['cog_bat']),
+    P('tt_scrap_tents', 'The Scrap Tents', 'camp', 'Grey scavengers carrying off Gearhold one bolt at a time.', ['shrunken_scavenger']),
+  ],
+  slagstep_pass: [
+    P('sp_long_switchback', 'The Long Switchback', 'mine', 'Rail switchbacks down the pass, crates stacked by the track.', ['crate_golem']),
+    P('sp_slag_fields', 'The Slag Fields', 'burnt', 'Heaps of foundry slag, still warm. The wolves sleep on them.', ['slagstep_wolf']),
+    P('sp_rustlers_hideout', "Rustlers' Hideout", 'camp', 'Ore rustlers waiting for the next cart down.', ['ore_rustler']),
+    P('sp_hornet_works', 'The Hornet Works', 'works', 'A brass workshop the hornets took over. They are made of the same stuff.', ['brass_hornet']),
+    P('sp_rockslide', 'The Rockslide', 'spires', 'Where half the mountain came down, and some of it still moves.', ['crate_golem']),
+  ],
+  whistling_shafts: [
+    P('ws_shaft_one', 'Shaft One', 'mine', 'The first shaft, and the loudest. The screechers nest in the whistle.', ['shaft_screecher']),
+    P('ws_digging_works', 'The Digging Works', 'works', 'Automatons still digging, never told to stop.', ['runaway_automaton']),
+    P('ws_gloom_galleries', 'The Gloom Galleries', 'mine', 'Dark galleries where the gloom imps play with the lamps.', ['gloom_imp']),
+    P('ws_webbed_shaft', 'Webbed Shaft', 'mine', 'A shaft strung shut with web.', ['shaft_weaver']),
+    P('ws_boilerheart_pit', 'The Boilerheart Pit', 'burnt', 'A pit round a boiler that grew a temper.', ['runaway_automaton']),
+  ],
+  foothill_lots: [
+    P('fl_lot_one', 'Lot 1: The Ember Warehouse', 'warehouse', "Vane Consolidated's first lot. Its warehouse is still burning inside.", ['vane_enforcer'], { dungeon: 'dun_ember_warehouse' }),
+    P('fl_kennels', 'Lot 4 Kennels', 'lot', "The guard hounds' lot, fenced twice.", ['lot_guard_hound']),
+    P('fl_forklift_yard', 'The Forklift Yard', 'lot', 'Forklifts with no drivers, still loading.', ['loose_forklift']),
+    P('fl_overstock_lot', 'Overstock Lot', 'warehouse', 'A lot buried in stock nobody ordered. Some of the heaps move.', ['overstock_heap']),
+    P('fl_picket_line', 'The Picket Line', 'camp', "The paved-over's picket camp, Union Rep Hobb's people.", ['vane_enforcer']),
+    P('fl_site_office', 'The Site Office', 'lot', "Site Foreman Grist's hut and the lot he will not let anyone leave.", ['vane_enforcer']),
+  ],
+  tuskgrass_plains: [
+    P('tg_nibbler_warrens', 'The Nibbler Warrens', 'barrow', 'Grass holes everywhere. Mind your ankles.', ['prairie_nibbler']),
+    P('tg_bramble_wallow', 'Bramble Wallow', 'pond', 'A muddy wallow the bramble boars will not share.', ['bramble_boar']),
+    P('tg_vulture_rocks', 'Vulture Rocks', 'spires', 'Red rocks the dust vultures circle all day.', ['dust_vulture']),
+    P('tg_thin_hunt', 'The Thin Hunt Camp', 'camp', 'A hunting camp with no meat on the racks.', ['steppe_jackal', 'shrunken_scavenger']),
+    P('tg_thistle_patch', 'The Thistle Patch', 'farmstead', 'A field of turnips that bite back.', ['thistle_turnip']),
+  ],
+  truffle_barrows: [
+    P('tb_first_barrow', 'The First Barrow', 'barrow', 'The oldest mound, with the best truffles and the worst neighbours.', ['barrow_shambler']),
+    P('tb_hog_copse', 'Hog Copse', 'grove', 'An oak copse rooted up by truffle hogs.', ['truffle_hog']),
+    P('tb_spider_mound', 'The Spider Mound', 'barrow', 'A barrow webbed shut from the inside.', ['barrow_spider']),
+    P('tb_poachers_hide', "Poachers' Hide", 'camp', "Truffle poachers who dig where they shouldn't.", ['truffle_poacher']),
+    P('tb_wardens_ring', "The Warden's Ring", 'shrine', 'Standing stones round the barrow the Warden guards.', ['barrow_shambler']),
+  ],
+  thornback_mesa: [
+    P('tm_gutgrins_toll', "Gutgrin's Toll", 'camp', "The renegade chief's toll camp across the caravan trail.", ['thornback_raider']),
+    P('tm_razorback_scrub', 'Razorback Scrub', 'spires', 'Thorn scrub and red spires where the razorhogs run.', ['thornback_razorhog']),
+    P('tm_shriekhen_nests', 'Shriekhen Nests', 'spires', 'Nests on every ledge. Earplugs recommended.', ['mesa_shriekhen']),
+    P('tm_red_bowl', 'The Red Bowl', 'burnt', 'A bowl of red dust that gets up and walks.', ['red_dustling']),
+    P('tm_raider_lookout', 'Raider Lookout', 'tollfort', 'A lookout tower over the trail to Brindlemarket.', ['thornback_raider']),
+  ],
+  dewdrop_isle: [
+    P('di_glass_tidepools', 'The Glass Tidepools', 'pools', 'Clear pools full of crabs that pinch candles out.', ['dewdrop_crab', 'tidepool_slime']),
+    P('di_mothlight', 'Mothlight Meadow', 'pond', 'A meadow pond where the wick moths gather at dusk.', ['wick_moth']),
+    P('di_reed_banks', 'The Reed Banks', 'grove', 'Tall reeds and the imps that hide in them.', ['reed_imp', 'bog_wisp']),
+    P('di_pinchleys_wreck', "Pinchley's Wreck", 'wreck', 'A wrecked lantern ship. A very large crab lives aboard.', ['dewdrop_crab']),
+    P('di_snuffers_camp', "The Snuffers' Camp", 'camp', "Grey scavengers carrying off the island's candles.", ['shrunken_scavenger']),
+  ],
+  moonpetal_isle: [
+    P('mi_night_meadow', 'The Night Meadow', 'pond', 'Flowers that open only at night, and moths that come to them.', ['moonpetal_moth']),
+    P('mi_wreck_cove', 'Wreck Cove', 'wreck', 'The wrecks of the ships that came for the flowers. The crews never left.', ['drowned_deckhand']),
+    P('mi_thorn_garden', 'The Thorn Garden', 'grove', 'A wild garden kept by thornsprites, who do not like visitors.', ['thornsprite']),
+    P('mi_gull_rocks', 'Gull Rocks', 'spires', 'Sea stacks loud with reef gulls.', ['reef_gull']),
+    P('mi_thistlewick_bower', "Lady Thistlewick's Bower", 'shrine', 'A ring of moon stones round a bower of thorns.', ['thornsprite']),
+  ],
+  tidewick_reef: [
+    P('tr_smugglers_cove', "Smugglers' Cove", 'wreck', 'Where the smugglers run the reef by dark of moon.', ['tidewick_smuggler']),
+    P('tr_barnacle_flats', 'Barnacle Flats', 'pools', 'Shallows crusted with barnacles, some of them very large.', ['barnacle_brute']),
+    P('tr_eel_lights', 'The Eel Lights', 'pools', 'Pools lit from below by lantern eels.', ['lantern_eel']),
+    P('tr_old_light', 'The Old Light', 'ruin', 'A fallen lighthouse, its lamp long out.', ['tidewick_smuggler']),
+    P('tr_brinewyrm_shoal', 'Brinewyrm Shoal', 'pools', 'Deep water where something young and very hungry swims.', ['lantern_eel']),
+  ],
+  middling_wood: [
+    P('mw_honey_oaks', 'The Honey Oaks', 'grove', 'Old oaks dripping with Middling honey, and the badgers who think it is theirs.', ['honey_badger']),
+    P('mw_grouse_glade', 'Grouse Glade', 'grove', 'A glade where the wood grouse drum all morning.', ['wood_grouse']),
+    P('mw_counting_post', 'The Counting Post', 'tollfort', 'A Shrunken checkpoint on the trade road, "counting" travellers.', ['shrunken_clerk']),
+    P('mw_woodwards_lodge', "Woodward's Lodge", 'farmstead', "Woodward Alder's lodge, where the wood roads are mapped and mended.", ['wood_grouse']),
+    P('mw_elder_stones', 'The Elder Stones', 'shrine', 'Standing stones older than Brindlemarket, younger than the Two Rocks.', ['honey_badger', 'shrunken_clerk']),
+  ],
+  greying_fields: [
+    P('gf_last_color', 'Last Color Dyeworks', 'farmstead', "Maud's dyeworks, the last place with color, under siege by grey.", ['grey_farmhand']),
+    P('gf_grey_barns', 'The Grey Barns', 'farmstead', 'Barns of grey wheat and grey cows that do not moo.', ['grey_farmhand']),
+    P('gf_hound_rows', 'The Hound Rows', 'ruin', 'Kennels of the Shrunken hounds, chained to nothing.', ['shrunken_hound']),
+    P('gf_marked_furrows', 'The Marked Furrows', 'graveyard', 'Fields of marked-down graves. The ghouls rise at a discount.', ['markdown_ghoul']),
+    P('gf_pickpockets_camp', "Pickpockets' Camp", 'camp', 'Brindle pickpockets resting between jobs.', ['brindle_pickpocket']),
+    P('gf_bailiffs_post', "The Bailiff's Post", 'tollfort', 'Where Bailiff Hollowcoat signs the repossession orders.', ['shrunken_hound']),
+  ],
+  the_tollroad: [
+    P('tl_fort_surcharge', 'Fort Surcharge Outworks', 'tollfort', "The first toll fort's outer works, bristling with Vane weapons.", ['tollroad_highwayman']),
+    P('tl_fort_levy', 'Fort Levy', 'tollfort', 'The second toll fort. It charges you for leaving, too.', ['tollroad_highwayman']),
+    P('tl_wolf_ditch', 'The Wolf Ditch', 'grove', 'A ditch by the road where the tollroad wolves wait for stragglers.', ['tollroad_wolf']),
+    P('tl_broken_caravans', 'The Broken Caravans', 'market', 'Abandoned caravans. Some of the crates have teeth.', ['caravan_mimic']),
+    P('tl_duchess_booth', "The Duchess's Booth", 'tollfort', "Duchess Overcharge's gilded toll booth.", ['tollroad_highwayman']),
+  ],
+  haggler_flats: [
+    P('hf_salt_pans', 'The Salt Pans', 'saltworks', 'White pans to the horizon, and scuttlers under the crust.', ['saltflat_scuttler']),
+    P('hf_bad_bargain', 'The Bad Bargain', 'ruin', 'A ruined trading post where the ghosts still try to talk you down.', ['haggling_ghoul']),
+    P('hf_dustling_basin', 'Dustling Basin', 'saltworks', 'A basin where the salt rises in whirling dustlings.', ['salt_dustling']),
+    P('hf_brine_wrecks', 'Brine Sound Wrecks', 'wreck', 'Hulks on the shore of the Brine Sound.', ['saltflat_scuttler']),
+    P('hf_lowballs_camp', "The Lowball's Camp", 'camp', 'Where the Lowball makes offers nobody can refuse.', ['haggling_ghoul']),
+  ],
+  wilted_orchard: [
+    P('wo_coreheart_crypt', 'The Coreheart Crypt', 'graveyard', "The orchard family's crypt. The Bone Pantry opens beneath it.", ['orchard_ghoul'], { dungeon: 'dun_bone_pantry' }),
+    P('wo_wilting_rows', 'The Wilting Rows', 'grove', 'Rows of dying trees, some of them walking.', ['wilted_treant']),
+    P('wo_cider_press', 'The Old Cider Press', 'mill', 'A press leaking hard cider that has gone very hard indeed.', ['hard_cider_slime']),
+    P('wo_fruit_barn', 'The Fruit Barn', 'farmstead', 'A barn of rotting apples and the bats that came for them.', ['orchard_fruitbat']),
+    P('wo_wormwood_hollow', "Wormwood's Hollow", 'grove', 'The oldest tree in the orchard, rotten through and very awake.', ['wilted_treant']),
+  ],
+  rimefrost_hollows: [
+    P('rh_thaw_springs', 'The Thaw Springs', 'pond', 'Warm springs in a frozen valley, crowded with frostlings budding off the ice.', ['rimefrost_frostling']),
+    P('rh_rimefang_pass', 'Rimefang Pass', 'icefield', 'A narrow pass where the wolves hunt in white.', ['rimefang_wolf']),
+    P('rh_ice_cutters', "The Ice Cutters' Camp", 'camp', "Iceman Ruddle's crews, cutting blocks for the Depot.", ['rimefrost_frostling']),
+    P('rh_hoarfrost_caves', 'The Hoarfrost Caves', 'icefield', 'Ice caves strung with frozen web.', ['hoarfrost_weaver']),
+    P('rh_glacius_tongue', "Glacius's Tongue", 'icefield', "The glacier's snout, where Glacius wakes.", ['rimefrost_frostling']),
+  ],
+  icebox_steppe: [
+    P('is_depot_yard', 'The Depot Yard', 'depot', 'Freezer chests stacked by the thousand, waiting to be "held for later".', ['coldchain_cultist']),
+    P('is_cold_chain_camp', 'The Cold Chain Camp', 'camp', 'The cult that guards the stock. They do not take returns.', ['coldchain_cultist']),
+    P('is_yeti_fields', 'Yeti Fields', 'icefield', 'Snowfields where the yetis graze on ice.', ['icebox_yeti']),
+    P('is_snowpack_lines', 'The Snowpack Lines', 'depot', 'Golems of packed snow standing in rows, guarding pallets.', ['snowpack_golem']),
+    P('is_brrrthas_store', "Brrrtha's Cold Store", 'depot', 'The coldest store on the steppe, and its keeper.', ['icebox_yeti']),
+  ],
+  coldstore_peaks: [
+    P('cp_walk_in', 'The Walk-In', 'icefield', 'The door of the Freezer Aisle, at the edge of the world.', ['frost_auditor'], { dungeon: 'dun_freezer_aisle' }),
+    P('cp_drag_marks', 'The Drag Marks', 'icefield', 'Frost auditors walk the drag marks up to the Walk-In.', ['frost_auditor']),
+    P('cp_drake_eyrie', 'Rime Drake Eyrie', 'spires', 'Peaks where the rime drakes nest.', ['rime_drake']),
+    P('cp_last_thaw_camp', 'Last Thaw Camp', 'camp', "Peak Guide Orr's high camp, the last warm fire.", ['peak_yeti']),
+    P('cp_sentinels_shelf', "The Sentinel's Shelf", 'depot', 'A shelf of ice the Cold Storage Sentinel guards.', ['permafrost_elemental']),
+  ],
+  dustmarket_ruins: [
+    P('dr_empty_shelves', 'The Empty Shelves', 'market', 'Street after street of empty market stalls.', ['ruined_shopkeep']),
+    P('dr_dust_warrens', 'The Dust Warrens', 'ruin', 'Where the dust bunnies grew up, and up.', ['dust_bunny_swarm']),
+    P('dr_clearance_camp', 'Clearance Camp', 'camp', 'Scavengers picking over what the Clearance left.', ['clearance_scavenger']),
+    P('dr_old_arcade', 'The Old Arcade', 'ruin', 'A colonnade of shopfronts, every door ajar.', ['ruined_shopkeep']),
+    P('dr_last_till', 'The Last Till', 'market', 'One stall still open, and its one customer.', ['dust_bunny_swarm']),
+  ],
+  markdown_mire: [
+    P('mm_sunken_bazaar', 'The Sunken Bazaar', 'market', 'Stalls up to their awnings in swamp water.', ['discount_ghoul']),
+    P('mm_eel_runs', 'The Eel Runs', 'pond', 'Channels thick with markdown eels.', ['markdown_eel']),
+    P('mm_clearance_lights', 'The Clearance Lights', 'ruin', 'Ecto wisps drifting over drowned columns.', ['ecto_wisp']),
+    P('mm_half_off_hollow', 'Half-Off Hollow', 'camp', 'A camp of ghouls haggling over the dead.', ['discount_ghoul']),
+    P('mm_hags_pool', "The Hag's Pool", 'pond', 'Where the Half-Off Hag stirs her pot.', ['markdown_eel']),
+  ],
+  ashen_outlet: [
+    P('ao_burning_rows', 'The Burning Rows', 'burnt', 'Warehouses that burned for a hundred years and are still warm.', ['outlet_imp']),
+    P('ao_drakeling_kilns', 'The Drakeling Kilns', 'burnt', 'Kilns where the ember drakelings hatch.', ['ember_drakeling']),
+    P('ao_slag_foundry', 'The Slag Foundry', 'works', 'A foundry the golems never left.', ['slagforged_golem']),
+    P('ao_warehouse_nine', 'Outlet Warehouse 9', 'warehouse', 'The last warehouse standing, smoking at the seams.', ['outlet_imp']),
+    P('ao_matrons_furnace', "The Matron's Furnace", 'burnt', 'The great furnace and its keeper.', ['slagforged_golem']),
+  ],
+  vanishing_quarter: [
+    P('vq_lost_and_found', 'The Lost & Found', 'shadow', 'Where the missing goods went. The counter is sometimes there.', ['unclaimed_mimic'], { dungeon: 'dun_lost_and_found' }),
+    P('vq_shade_streets', 'The Shade Streets', 'shadow', 'Streets that are only sometimes there, and their shades.', ['vanishing_shade']),
+    P('vq_shrinkage_row', 'Shrinkage Row', 'market', 'Where the shrinkage thieves fence what they took.', ['shrinkage_thief']),
+    P('vq_half_square', 'Half Square', 'ruin', 'A square with half its buildings missing.', ['vanishing_shade']),
+    P('vq_misplaced_corner', 'The Misplaced Corner', 'shadow', 'A corner of the city nobody can find twice.', ['unclaimed_mimic']),
+  ],
+  grimstock_crater: [
+    P('gc_glass_fields', 'The Glass Fields', 'crystal', 'Green glass to the crater wall, and golems made of it.', ['crater_glass_golem']),
+    P('gc_slag_nests', 'The Slag Nests', 'burnt', "Drakes nesting in the slag of the First Market's warehouse.", ['grimstock_drake']),
+    P('gc_ghoul_pit', 'The Ghoul Pit', 'graveyard', 'A pit where the warehouse staff were buried in a hurry.', ['grimstock_ghoul']),
+    P('gc_rim_camp', 'Rim Camp', 'camp', "A glassblowers' camp on the crater rim.", ['crater_glass_golem']),
+    P('gc_ashmaw_hollow', "Ashmaw's Hollow", 'crystal', "The crater's deepest point, and the oldest drake.", ['grimstock_drake']),
+  ],
+  the_endcap: [
+    P('ec_front_doors', 'The Front Doors', 'warehouse', "The flagship's doors, open all night. The Grand Closing begins inside.", ['endcap_sentinel'], { dungeon: 'raid_grand_closing' }),
+    P('ec_far_lots', 'The Far Lots', 'lot', 'Parking lots to the horizon, lit all night.', ['doorbuster_zealot']),
+    P('ec_returns_dock', 'The Returns Dock', 'lot', 'Where returns go to be refused.', ['grand_mimic']),
+    P('ec_the_queue', 'The Queue', 'camp', 'Doorbuster zealots camped out for the sale.', ['doorbuster_zealot']),
+    P('ec_garden_centre', 'The Garden Centre', 'lot', "The Floorwalker's own department.", ['endcap_sentinel']),
+  ],
+};
+
+// ---------------------------------------------------------------------------------------------
 // XP. Killing monsters is the leveling path; quests add a sliver of XP on top of their gold and goods.
 export const KILL_TARGET = n => Math.round(10 + 4 * (n - 1) + 0.1 * (n - 1) ** 2);   // same-level kills from n to n+1
 export const killBase = L => 10 + 5 * L;                                              // XP for a same-level normal kill

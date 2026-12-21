@@ -191,6 +191,21 @@ if (existsSync(itemsPath)) {
   for (const n of W.ALL_NODES) if (I.MATERIALS[n.id] && I.MATERIALS[n.id].tier !== n.tier) fail(`gather node ${n.id} tier ${n.tier} vs items.js ${I.MATERIALS[n.id].tier}`);
 } else warn('js/items.js not found: material cross-check skipped');
 
+// ---- points of interest (ZONE_POIS, placed by js/zone.js): 4-7 a field zone, known kinds, unique ids,
+// favoured monsters that live in the zone, dungeon entrances that open in the zone
+const poiIds = new Set();
+for (const z of W.ZONES) {
+  const ps = W.ZONE_POIS?.[z.id] || [];
+  if (ps.length < 4 || ps.length > 7) fail(`${z.id} has ${ps.length} points of interest (want 4-7)`);
+  for (const p of ps) {
+    if (poiIds.has(p.id)) fail(`point of interest id ${p.id} used twice`); poiIds.add(p.id);
+    if (!W.POI_KINDS.includes(p.kind)) fail(`${p.id}: unknown kind ${p.kind}`);
+    for (const m of p.mons) if (!W.MONSTER[m] || !(W.MONSTER[m].zone === z.id || (W.MONSTER[m].alsoIn || []).includes(z.id))) fail(`${p.id}: monster ${m} does not live in ${z.id}`);
+    if (p.dungeon && !z.dungeons.includes(p.dungeon)) fail(`${p.id}: ${p.dungeon} has no entrance in ${z.id}`);
+  }
+}
+for (const id of Object.keys(W.ZONE_POIS || {})) if (!W.ZONE[id]) fail(`ZONE_POIS: unknown zone ${id}`);
+
 // ---- report ----
 const pct = x => (x * 100).toFixed(1) + '%';
 console.log(`world-check: ${ZONES.length} zones (${ZONES.filter(z => z.contested).length} contested), ${MONSTERS.length} monsters, ${DUNGEONS.length} instances, ${QUESTS.length} quests (${QUESTS.filter(isRepeat).length} repeatable/daily), new models ${newModels.length}`);

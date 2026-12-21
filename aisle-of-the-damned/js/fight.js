@@ -56,7 +56,46 @@ export function newWorld(seed = 1) {
   return w;
 }
 // Remove entities in place (keeps the ents/entities alias).
-export function prune(w, keep) { for (let i = w.entities.length - 1; i >= 0; i--) if (!keep(w.entities[i])) w.entities.splice(i, 1); }
+// Also drops them from combat.js's id index and the spatial grid below.
+export function prune(w, keep) {
+  let out = 0;
+  for (let i = 0; i < w.entities.length; i++) {
+    const e = w.entities[i];
+    if (keep(e)) w.entities[out++] = e; else w._ix?.delete(e.id);
+  }
+  if (out !== w.entities.length) { w.entities.length = out; w._grid = null; }
+}
+
+// ------------------------------------------------------------------ the spatial grid
+//
+// Aggro, social aggro, separation and the companions' ally scan ask "who is near (x, z)" through an 8 m grid of the
+// world's entities instead of looking at every one. The grid is rebuilt lazily: on the first query after the clock
+// moves or the entity count changes (or after gridReset). Within one step positions move a little after the build,
+// so a query takes GRID_SLOP extra and the caller checks the real distance.
+const GRID = 8, GRID_SLOP = 2;
+const gkey = (ix, iz) => (ix + 0x8000) * 0x10000 + (iz + 0x8000);
+export function gridReset(w) { w._grid = null; }
+function grid(w) {
+  let g = w._grid;
+  if (g && g.t === w.t && g.n === w.entities.length) return g;
+  g = w._grid = { t: w.t, n: w.entities.length, cells: new Map(), camps: new Map() };
+  for (const e of w.entities) {
+    const k = gkey(Math.floor(e.x / GRID), Math.floor(e.y / GRID));
+    let a = g.cells.get(k); if (!a) g.cells.set(k, a = []); a.push(e);
+    if (e.camp != null) { let c = g.camps.get(e.camp); if (!c) g.camps.set(e.camp, c = []); c.push(e); }
+  }
+  return g;
+}
+// Entities that may be within r of (x, z) (a superset: check the distance). In entity order within a cell.
+export function nearby(w, x, z, r) {
+  const g = grid(w), R = r + GRID_SLOP, out = [];
+  const x0 = Math.floor((x - R) / GRID), x1 = Math.floor((x + R) / GRID), z0 = Math.floor((z - R) / GRID), z1 = Math.floor((z + R) / GRID);
+  if ((x1 - x0 + 1) * (z1 - z0 + 1) > g.cells.size) { for (const a of g.cells.values()) for (const e of a) out.push(e); return out; }
+  for (let ix = x0; ix <= x1; ix++) for (let iz = z0; iz <= z1; iz++) { const a = g.cells.get(gkey(ix, iz)); if (a) for (const e of a) out.push(e); }
+  return out;
+}
+// Every entity of a camp (a world.js camp id), wherever it has wandered.
+export const campMembers = (w, camp) => grid(w).camps.get(camp) || [];
 
 function decorate(e, extra = {}) {
   if (!Object.getOwnPropertyDescriptor(e, 'z')) {
@@ -315,14 +354,14 @@ export function stepMonster(w, m, dt, move, hooks = {}) {
   if (!tgt) {
     if (attacker && attacker.team !== m.team && C.canSee(m, attacker)) tgt = attacker;
     let bd = m.aggroR || 9;
-    if (!tgt) for (const o of w.entities) {
+    if (!tgt) for (const o of nearby(w, m.x, m.z, bd)) {      // the spatial grid: only what is near
       if (!o.alive || o.team === m.team || o.isPet && !o.alive || o.kind === 'npc') continue;
       if (o.calm) continue;
       const d = dist(o, m);
       if (d < bd && C.canSee(m, o)) { bd = d; tgt = o; }
     }
-    if (tgt) {   // social aggro: the camp comes too
-      for (const o of w.entities) if (o !== m && o.alive && o.kind === 'monster' && o.team === m.team && o.autoTarget == null && !o.ai && (m.camp != null ? o.camp === m.camp : dist(o, m) < 6)) o.autoTarget = tgt.id;
+    if (tgt) {   // social aggro: the camp comes too (wherever its members are), or whoever stands within 6
+      for (const o of m.camp != null ? campMembers(w, m.camp) : nearby(w, m.x, m.z, 6)) if (o !== m && o.alive && o.kind === 'monster' && o.team === m.team && o.autoTarget == null && !o.ai && (m.camp != null ? o.camp === m.camp : dist(o, m) < 6)) o.autoTarget = tgt.id;
     }
   }
   m.autoTarget = tgt ? tgt.id : null;
@@ -363,7 +402,7 @@ export function stepMonster(w, m, dt, move, hooks = {}) {
       if (ab.scripted) continue;          // cast by its encounter script, not by the AI
       let tid = tgt.id;
       if (ab.target === 'ally') {
-        const hurt = w.entities.filter(o => o.alive && o.team === m.team && o.hp < o.maxHp * 0.7 && dist(o, m) < (ab.range || 20)).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+        const hurt = nearby(w, m.x, m.z, ab.range || 20).filter(o => o.alive && o.team === m.team && o.hp < o.maxHp * 0.7 && dist(o, m) < (ab.range || 20)).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
         if (!hurt) continue; tid = hurt.id;
       }
       if (ab.target === 'self' && ab.radius && !ab.buff && d > ab.radius) continue;
@@ -393,8 +432,8 @@ export function separateMonsters(w, dt, move, maxSpeed = 2.5) {
     const tx = rl > 1e-3 ? -rz / rl : 0, tz = rl > 1e-3 ? rx / rl : 0;
     let px = 0, pz = 0, any = false;
     const rm = bodyR(m);
-    for (const o of all) {
-      if (o === m) continue;
+    for (const o of nearby(w, m.x, m.z, rm + 1.6)) {     // the biggest body is 1.6
+      if (o === m || !o.alive || o.kind !== 'monster') continue;
       const R = rm + bodyR(o);
       let dx = m.x - o.x, dz = m.z - o.z;
       if (Math.abs(dx) >= R || Math.abs(dz) >= R) continue;
@@ -459,7 +498,7 @@ export function stepCompanion(w, a, dt, move, { leader, target, follow = 3 } = {
   a.autoTarget = tgt ? tgt.id : null;
   if ((a.thinkT = (a.thinkT || 0) - dt) <= 0) {
     a.thinkT = 0.3 + w.rng() * 0.3;
-    const allies = w.entities.filter(o => o.alive && o.team === a.team && !o.isPet && dist(o, a) < 30);
+    const allies = nearby(w, a.x, a.z, 30).filter(o => o.alive && o.team === a.team && !o.isPet && dist(o, a) < 30);
     const hurt = allies.sort((x, y) => x.hp / x.maxHp - y.hp / y.maxHp)[0];
     for (const ab of a.abilities) {
       if (ab.stealth || ab.leapBack || ab.resurrect || ab.target === 'deadAlly' || ab.requires === 'outOfCombat') continue;

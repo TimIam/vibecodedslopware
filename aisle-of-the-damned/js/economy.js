@@ -59,3 +59,48 @@ export function repairCost(equip, wear, fairOf) {
 }
 // How much of its gear bonus a character still gets at this wear (1 = all of it; worn out = less).
 export const wearFactor = wear => ((wear || 0) >= ECON.repair.wornAt ? 1 - ECON.repair.wornPenalty : 1);
+
+// ---- Property (docs/MASSIVE-WORLD.md section 5; js/property.js plays these rules, the server mirrors them).
+// Every building in a city is a property: the city sells it at `price` and lets it; a new character owns nothing.
+// Property money runs on the REAL day (86,400 s, the lead's decision 2026-12-20, the server the same): city rent,
+// player rent, an NPC tenant's rent and the tax are charged once a real day at dayMult (3) times their shop-day
+// value (rentDay, price * tax); the first day is paid up front; at most maxCatchupDays are charged at once (time
+// beyond that is free); three unpaid days evict a tenant, three unpaid tax days return the building to the city;
+// notice evicts at the first day boundary at least 24 h after it was given. Shop sales, wages and tips stay on the
+// shop day (ECON.daySecs). tools/econ-sim.mjs (the property block, checks 3a-3e) tunes these:
+//   - price is about 90 shop-day rents (30 real-day rents): an owner-occupier saves rent less tax (82% of the
+//     rent) and is paid back in ~37 real days; an NPC merchant (70% of the rent) pays a building back in ~58;
+//   - letting to players at the city's rent earns the owner 82% of it a day (a transfer between players);
+//   - a market stall (75 a real day) is under a fifth of what a casual's (1 h a day) stall till takes in a day;
+//   - the big buildings rent and cost more steeply (medium 2x, large 3x, grand 9x a small shop's rent per floor cell
+//     and up), so a grand house is ~18 days of play for a level-25 regular (4 h a day): a long-term goal.
+// The shop-day tables before this: 1,200 / 6,000 / 20,000 / 60,000 / 180,000, then 8,500 / 20,000 / 50,000 / 125,000 /
+// 300,000 (tuned for 72 settled shop days a real day, which evicted casual players).
+//   price      what the city asks for the building (a district factor moves it, city.js DISTRICT_FACTOR)
+//   rentDay    the rent a shop day; a real day of rent is dayMult times it
+export const PROPERTY = {
+  tiers: {
+    stall: { price: 2250, rentDay: 25 },
+    small: { price: 5400, rentDay: 60 },
+    medium: { price: 27000, rentDay: 300 },
+    large: { price: 81000, rentDay: 900 },
+    grand: { price: 243000, rentDay: 2700 },
+  },
+  realDaySecs: 86400, // property money is settled per real day
+  dayMult: 3,         // a real day costs this many shop days of rent and tax
+  tax: 0.002,         // of the price, per shop-day unit (so 0.6% of the price a real day), for every building you own
+  npcRent: 0.7,       // a wandering NPC merchant pays this share of the rent to the owner
+  sellBack: 0.6,      // the city buys a building back instantly at this share of its price
+  evictDays: 3,       // a tenant this many real days behind on rent is evicted
+  repossessDays: 3,   // an owner this many real days behind on tax loses the building to the city
+  noticeDays: 1,      // notice: out at the first day boundary at least this many real days later
+  maxCatchupDays: 7,     // at most this many real days are charged at once
+  starterDays: 7,     // Auntie Brindle's corner stall (Under the Floorboards): this many real days of rent paid
+  maxOwned: 12,       // how many buildings one character can own
+};
+const DAY_MULT = PROPERTY.dayMult;
+// a real day of each (gold)
+export const cityRentPerDay = rentDay => rentDay * DAY_MULT;
+export const propertyTax = price => Math.max(1, Math.round(price * PROPERTY.tax * DAY_MULT));
+export const npcRentOf = rentDay => Math.round(rentDay * PROPERTY.npcRent * DAY_MULT);
+export const sellBackOf = price => Math.floor(price * PROPERTY.sellBack);

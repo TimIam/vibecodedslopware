@@ -258,7 +258,12 @@ test('every world.js zone builds a field: exits to every neighbour, its monsters
   }
   const mw = Z.buildZone('middling_wood');
   assert.ok(mw.exits.some(e => e.to === 'town'), 'Brindlemarket road');
-  assert.ok(Math.hypot(mw.twoRocks.center[0] - Z.BRINDLE_EXIT[0], mw.twoRocks.center[1] - Z.BRINDLE_EXIT[1]) < 30, 'the Two Rocks are beside Brindlemarket');
+  // the clearing lies on the way to the Brindlemarket gate (the field is 1.28 km now: within 160 m of the gate, with
+  // the town road passing beside the clearing and never through it)
+  const tr = mw.twoRocks, townRoad = mw.roads.find(rd => rd.to === 'exit:town' && rd.pts.length > 2);
+  assert.ok(Math.hypot(tr.center[0] - Z.BRINDLE_EXIT[0], tr.center[1] - Z.BRINDLE_EXIT[1]) < 160, 'the Two Rocks are beside Brindlemarket');
+  const pass = Math.min(...townRoad.pts.map(([x, z]) => Math.hypot(x - tr.center[0], z - tr.center[1])));
+  assert.ok(pass > tr.radius && pass < tr.radius + 40, 'the town road passes the clearing: ' + pass.toFixed(1));
   assert.equal(Math.hypot(mw.twoRocks.rock[0] - mw.twoRocks.otherRock[0], mw.twoRocks.rock[1] - mw.twoRocks.otherRock[1]), W.TWO_ROCKS.props.pathLength);
 });
 test('dungeons come from world.js: the Root Cellar ends with the Rotting Root King', () => {
@@ -430,8 +435,10 @@ test('game: starts in the race zone, travels to neighbours, vendor pays ~15%, Pv
   const i = G.char.bag.slots.findIndex(s => s?.id === 'mimic_teeth');
   assert.equal(G.sellToVendor(i), Math.floor(60 * 0.15) * 2);
   const n = G.char.bag.slots.filter(Boolean).length;
-  const mon = G.world.ents.find(e => e.kind === 'monster');
-  mon.x = G.hero.x + 1; mon.z = G.hero.z; G.hero.hp = 1; G.hero.mitigation = 0;
+  // the nearest monster, and the hero walks up to it (camps stand 50 m and more from the exits now: one dragged that
+  // far from home would leash back before it swung)
+  const mon = G.world.ents.filter(e => e.kind === 'monster').sort((a, b) => Math.hypot(a.x - G.hero.x, a.z - G.hero.z) - Math.hypot(b.x - G.hero.x, b.z - G.hero.z))[0];
+  G.hero.x = mon.x - 1; G.hero.z = mon.z; G.hero.hp = 1; G.hero.mitigation = 0;
   mon.autoTarget = G.hero.id;
   for (let k = 0; k < 900 && G.hero.hp > 0 && G.char.bag && !G.deathReport; k++) G.step(1 / 60);
   assert.ok(G.deathReport, 'died');
@@ -803,13 +810,16 @@ test('fight: monsters on one target spread out instead of stacking, and every on
 test('nav: click-to-move goes round a concave corner in a field (js/nav.js)', async () => {
   const { pathTo, clearLine } = await import('../js/nav.js');
   const Z = await import('../js/zone.js');
-  const zone = Z.buildZone('furrowfield');
+  const zone = Z.buildZone('foothill_lots');
   const free = (x, z) => Z.fieldFree(zone, x, z);
   // open ground: no path, walk straight
   assert.equal(pathTo(free, 0, 2, 4, 6), null);
-  // the stall house in Furrowfield is two blockers side by side with a notch between them: a hero south of it
-  // attacking something north of it used to walk into the notch and stay there
-  const from = [0.2, -10.4], to = [0.4, -21];
+  // a Vane warehouse is two blockers side by side with a notch between them on each long side: a hero on one side
+  // attacking something on the other used to walk into the notch and stay there. (This was Furrowfield's stall
+  // house until the capitals became cities of box-shaped buildings, js/city.js; the warehouses keep the notch.)
+  const at = (l, lx, lz) => [l.x + lx * Math.cos(l.rot) + lz * Math.sin(l.rot), l.z - lx * Math.sin(l.rot) + lz * Math.cos(l.rot)];
+  const wh = zone.landmarks.find(l => l.model === 'bld_vane_warehouse' && !clearLine(free, ...at(l, 0.2, -6.2), ...at(l, 0.4, 6.4)));
+  const from = at(wh, 0.2, -6.2), to = at(wh, 0.4, 6.4);
   assert.ok(free(...from) && free(...to) && !clearLine(free, ...from, ...to), 'the house stands between the two points');
   const path = pathTo(free, ...from, ...to);
   assert.ok(path && path.length >= 2, 'a path with way points');
@@ -818,7 +828,7 @@ test('nav: click-to-move goes round a concave corner in a field (js/nav.js)', as
   assert.ok(Math.hypot(cur[0] - to[0], cur[1] - to[1]) < 0.01, 'ends on the spot');
   assert.ok(len < 30, 'and is not a grand tour: ' + len.toFixed(1));
   // a spot inside a building: the path ends at the nearest place to stand
-  const inside = pathTo(free, ...from, 1.9, -15);
+  const inside = pathTo(free, ...from, ...at(wh, 1.9, 0));
   assert.ok(inside && free(...inside.at(-1)), 'ends somewhere standable');
   // walk it with game.js's own slide and make sure the hero arrives
   const move = (e, dx, dz) => { if (free(e.x + dx, e.z + dz)) { e.x += dx; e.z += dz; } else if (free(e.x + dx, e.z)) e.x += dx; else if (free(e.x, e.z + dz)) e.z += dz; };
@@ -830,4 +840,343 @@ test('nav: click-to-move goes round a concave corner in a field (js/nav.js)', as
     const l = Math.hypot(wx - h.x, wz - h.z) || 1; move(h, (wx - h.x) / l * 6 / 60, (wz - h.z) / l * 6 / 60);
   }
   assert.ok(Math.hypot(h.x - to[0], h.z - to[1]) <= 0.3, `the hero gets there (ended ${h.x.toFixed(1)}, ${h.z.toFixed(1)})`);
+});
+
+// ---------------------------------------------------------------- massive world: collision, paths, streaming (area A)
+test('nav: the spatial hash answers exactly what a scan of every circle does (js/nav.js)', async () => {
+  const { outdoorSurface } = await import('../js/nav.js');
+  const r = rng(99);
+  const circles = Array.from({ length: 300 }, () => ({ x: (r() * 2 - 1) * 38, z: (r() * 2 - 1) * 38, r: 0.3 + r() * 3 }));
+  for (const rad of [0, 0.4]) {
+    const free = outdoorSurface(circles, 40, 40, rad);
+    // the reference: the old linear test (exact within 42 m of the origin, where the slack is the old 1e-5)
+    const scan = (x, z, tx, tz) => {
+      const dx = tx - x, dz = tz - z, d2 = dx * dx + dz * dz;
+      for (const b of circles) {
+        const bx = b.x - x, bz = b.z - z, t = d2 ? Math.max(0, Math.min(1, (bx * dx + bz * dz) / d2)) : 0;
+        if ((bx - t * dx) ** 2 + (bz - t * dz) ** 2 < (b.r + rad - (t === 0 ? 1e-5 : 5e-6)) ** 2) return true;
+      }
+      return false;
+    };
+    const inb = (x, z) => Math.abs(x) <= 40 - rad && Math.abs(z) <= 40 - rad;
+    for (let i = 0; i < 4000; i++) {
+      const x = (r() * 2 - 1) * 40, z = (r() * 2 - 1) * 40, a = r() * 6.283, l = r() < 0.5 ? r() * 1.5 : r() * 40;
+      const tx = x + Math.cos(a) * l, tz = z + Math.sin(a) * l;
+      assert.equal(free(x, z), inb(x, z) && !scan(x, z, x, z));
+      assert.equal(free.clearLine(x, z, tx, tz), inb(tx, tz) && !scan(x, z, tx, tz), `${x},${z} -> ${tx},${tz}`);
+    }
+  }
+});
+
+test('nav: oriented boxes block, slide and turn like building footprints; the slack grows with distance', async () => {
+  const { outdoorSurface, slackAt } = await import('../js/nav.js');
+  // a 10 x 4 building turned a quarter: its long side runs along z
+  const house = { x: 20, z: 0, hw: 5, hd: 2, rot: Math.PI / 2 };
+  const free = outdoorSurface([{ x: -20, z: 0, r: 1 }], 60, 60, 0.4, { boxes: [house] });
+  assert.equal(free(20, 4.5), false, 'inside the long side (z +-5 once turned)');
+  assert.equal(free(22.3, 0), false, 'within the walker radius of the short side (x +-2)');
+  assert.equal(free(22.5, 0), true);
+  assert.equal(free(20, 5.5), true);
+  assert.equal(free.clearLine(15, 0, 25, 0), false, 'a walk straight through');
+  assert.equal(free.clearLine(15, 5.5, 25, 5.5), true, 'past its end');
+  assert.equal(free(-20, 1.2), false, 'circles still work alongside');
+  // boxes in the blocker list itself (a type by shape) answer the same
+  const mixed = outdoorSurface([{ x: -20, z: 0, r: 1 }, house], 60, 60, 0.4);
+  for (const [x, z] of [[20, 4.5], [22.3, 0], [22.5, 0], [-20, 1.2], [17.7, -3]]) assert.equal(mixed(x, z), free(x, z));
+  // shots (radius 0) are stopped by the box too
+  const shots = outdoorSurface([], 60, 60, 0, { boxes: [house] });
+  assert.equal(shots.clearLine(15, 1, 25, 1), false);
+  assert.equal(shots.clearLine(15, 5.2, 25, 5.2), true);
+  // walking diagonally into its side slides along it, never into it
+  let x = 17, z = -3;
+  for (let i = 0; i < 80; i++) { const [nx, nz] = free.step(x, z, 0.1, 0.1); assert.ok(free.clearLine(x, z, nx, nz)); x = nx; z = nz; }
+  assert.ok(z > 4 && x < 17.7, `slid up the west wall (${x.toFixed(2)}, ${z.toFixed(2)})`);
+  assert.equal(free.blockerAt(15, 0, 25, 0), house);
+  // tangency: the old 1e-5 near the origin, about 2.5 float32 steps far out
+  assert.equal(slackAt(1, 2), 1e-5);
+  assert.ok(slackAt(640, 0) > 1.2e-4 && slackAt(640, 0) < 2e-4);
+  const far = outdoorSurface([{ x: 630, z: 0, r: 2 }], 640, 640, 0.4);
+  assert.equal(far(Math.fround(630 + 2.4 - 9e-5), 0), true, 'a float32 position on the edge of a wall 630 m out stands');
+});
+
+test('nav: the path cache stays bounded, and a 1 km click in a crowded zone finds a walkable path fast', async () => {
+  const { outdoorSurface, pathTo, navCache } = await import('../js/nav.js');
+  const c = navCache(100);
+  for (let i = 0; i < 1000; i++) c.set(i, i % 2 === 0);
+  assert.ok(c.size <= 200, 'two generations of 100 at most: ' + c.size);
+  assert.equal(c.get(999), false);
+  assert.equal(c.get(3), undefined, 'long forgotten');
+  c.set(-1, true); for (let i = 0; i < 99; i++) { c.set(5000 + i, true); if (i % 10 === 0) c.get(-1); }
+  assert.equal(c.get(-1), true, 'what is used stays');
+  // a 1,280 m field: 6,000 trees and 120 buildings
+  const r = rng(5), circles = [], boxes = [];
+  while (boxes.length < 120) { const x = (r() * 2 - 1) * 600, z = (r() * 2 - 1) * 600; if (Math.hypot(x, z) > 40) boxes.push({ x, z, hw: 3 + r() * 10, hd: 3 + r() * 7, rot: r() * 3 }); }
+  while (circles.length < 6000) { const x = (r() * 2 - 1) * 638, z = (r() * 2 - 1) * 638; if (Math.hypot(x, z) > 30) circles.push({ x, z, r: 0.4 + r() * 2 }); }
+  const free = outdoorSurface(circles, 640, 640, 0.4, { boxes });
+  const cache = navCache();
+  let worst = 0, n = 0;
+  for (let k = 0; k < 6; k++) {
+    let a, b;
+    do { a = [(r() * 2 - 1) * 630, (r() * 2 - 1) * 630]; b = [(r() * 2 - 1) * 630, (r() * 2 - 1) * 630]; } while (!free(...a) || !free(...b) || Math.hypot(a[0] - b[0], a[1] - b[1]) < 700);
+    const t = performance.now();
+    const p = pathTo(free, ...a, ...b, 0.15, cache);
+    worst = Math.max(worst, performance.now() - t);
+    if (p === null) continue;
+    assert.ok(p.length > 0, 'found');
+    let cur = a;
+    for (const q of p) { assert.ok(free.clearLine(cur[0], cur[1], q[0], q[1]), 'every leg is walkable'); cur = q; }
+    assert.ok(Math.hypot(cur[0] - b[0], cur[1] - b[1]) < 0.01, 'and ends on the spot');
+    n++;
+  }
+  assert.ok(n >= 4, 'most of them needed a path: ' + n);
+  assert.ok(worst < 250, `long paths take a few ms (worst ${worst.toFixed(1)} ms; generous for slow machines)`);
+  // keys hold far out: a path 5 km and 50 km from the origin
+  for (const o of [5000, 50000]) {
+    const wall = outdoorSurface([{ x: o + 5, z: o, r: 2 }], o * 2, o * 2, 0.4);
+    const p = pathTo(wall, o, o, o + 10, o);
+    assert.ok(p && p.length && Math.hypot(p.at(-1)[0] - o - 10, p.at(-1)[1] - o) < 0.01, 'round the post at ' + o);
+  }
+});
+
+test('fight: the entity grid and the id index follow spawns, moves and prunes (js/fight.js, js/combat.js)', () => {
+  const w = F.newWorld(3);
+  const a = F.makeMonster(w, W.MONSTERS.find(m => m.rank === 'normal'), { x: 0, z: 0, camp: 7 });
+  const b = F.makeMonster(w, W.MONSTERS.find(m => m.rank === 'normal'), { x: 100, z: 0, camp: 7 });
+  const c = F.makeMonster(w, W.MONSTERS.find(m => m.rank === 'normal'), { x: 3, z: 1 });
+  assert.deepEqual(F.nearby(w, 0, 0, 5).filter(e => F.dist(e, { x: 0, z: 0 }) < 5), [a, c]);
+  assert.deepEqual(F.campMembers(w, 7), [a, b], 'a camp is a camp however far it walks');
+  c.x = 200; F.gridReset(w);
+  assert.ok(F.nearby(w, 200, 1, 3).includes(c), 'found where it went');
+  for (let i = 0; i < 30; i++) F.makeMonster(w, W.MONSTERS.find(m => m.rank === 'normal'), { x: -300 + i * 20, z: 400 });   // enough cells that a query is local
+  assert.ok(!F.nearby(w, 0, 0, 5).includes(c) && !F.nearby(w, 0, 0, 5).includes(b), 'a query only looks at the cells around it');
+  assert.equal(C.byId(w, b.id), b);
+  F.prune(w, e => e !== b);
+  assert.equal(C.byId(w, b.id), null, 'pruned from the index too');
+  assert.deepEqual(F.campMembers(w, 7), [a]);
+});
+
+test('stream: camps wake near a player, sleep far from all of them, keep their dead and their fights (js/stream.js)', async () => {
+  const { createStream, streamPoints } = await import('../js/stream.js');
+  const { ACTIVE_R, SLEEP_R } = await import('../js/scale.js');
+  const def = W.MONSTERS.find(m => m.rank === 'normal');
+  const w = F.newWorld(4);
+  const camps = [];
+  for (let i = 0; i < 40; i++) { const x = -600 + i * 30, z = (i % 3) * 20; camps.push({ id: i, x, z, members: [0, 1].map(k => ({ def: def.id, level: 3, x: x + k * 2, z })) }); }
+  const respawns = [];
+  const S = createStream(camps, {
+    spawn: (camp, m) => { const e = F.makeMonster(w, def, { x: m.x, z: m.z, level: m.level, camp: camp.id }); e.spawn = { camp, m }; return e; },
+    sleep: (camp, ents) => { const g = new Set(ents); F.prune(w, e => !g.has(e)); },
+    busy: e => e.autoTarget != null,
+    pending: (camp, m) => respawns.some(r => r.m === m),
+  });
+  const live = () => w.ents.filter(e => e.alive);
+  S.update([[-600, 0]]);
+  const near = camps.filter(c => Math.hypot(c.x + 600, c.z) <= ACTIVE_R);
+  assert.equal(S.stats().awake, near.length);
+  assert.equal(live().length, near.length * 2);
+  assert.ok(live().every(e => Math.hypot(e.x + 600, e.z) <= ACTIVE_R + 3));
+  // kill one member of the first camp: its respawn timer is pending
+  const first = camps[0], victim = live().find(e => e.spawn.camp === first);
+  victim.alive = false; respawns.push({ camp: first, m: victim.spawn.m, at: 999 });
+  // one member of camp 1 is in a fight
+  const fighter = live().find(e => e.spawn.camp === camps[1]); fighter.autoTarget = 12345;
+  // the player walks to the far end: everything near the start sleeps except the fight
+  for (let x = -600; x <= 600; x += 20) S.update([[x, 0]]);
+  assert.ok(S.isAwake(camps[1]), 'a camp in a fight stays out');
+  assert.ok(!S.isAwake(first), 'the cleared camp went to sleep');
+  assert.ok(live().every(e => e.spawn.camp === camps[1] || Math.hypot(e.x - 600, e.z) <= SLEEP_R + 3), 'nothing else is spawned far from the player');
+  assert.ok(S.stats().monsters <= 2 * Math.ceil(2 * SLEEP_R / 30 + 2), 'only the camps near the player exist: ' + S.stats().monsters);
+  // the fight ends, the player is far: it sleeps too
+  fighter.autoTarget = null; S.update([[600, 0]]);
+  assert.ok(!S.isAwake(camps[1]));
+  // back to the start: the cleared camp wakes with its survivor only, the dead one waits on its timer
+  S.update([[-600, 0]]);
+  assert.equal(live().filter(e => e.spawn.camp === first).length, 1, 'no instant refill');
+  respawns.length = 0; S.update([[600, 0]]); S.update([[-600, 0]]);
+  assert.equal(live().filter(e => e.spawn.camp === first).length, 2, 'after its timer the camp is whole again');
+  // another player (or a party member) keeps camps near them awake too
+  const pts = streamPoints({ hero: { x: 0, z: 0 }, world: { ents: [] }, zoneId: 'z', others: [{ real: true, zone: 'z', x: 500, z: 0 }, { real: true, zone: 'other', x: -500, z: 0 }] });
+  assert.deepEqual(pts, [[0, 0], [500, 0]]);
+});
+
+test('stream: game.js streams field camps; small (legacy-size) zones still spawn every camp and respawn as before', async () => {
+  const { SLEEP_R } = await import('../js/scale.js');
+  const G = createGame({ seed: 21 });
+  await G.start({ name: 'Streamer', race: 'hearthfolk', cls: 'bouncer', ruleset: 'pve' });
+  G.enter('field', { zone: 'middling_wood', at: [0, 4] });
+  assert.ok(G.stream, 'a field has a stream');
+  const zone = G.zone, total = zone.camps.reduce((s, c) => s + c.members.length, 0);
+  const st = G.stream.stats();
+  if (zone.half * 2 * Math.SQRT2 <= SLEEP_R) {
+    assert.ok(st.awake >= zone.camps.length, 'every camp is out in a small zone');
+    assert.ok(st.monsters >= total);
+  } else assert.ok(st.awake > 0 && st.awake < zone.camps.length, 'a big zone wakes only what is near');
+  // kill a camp monster: it is pending, and comes back when its timer is up
+  const m = G.world.ents.find(e => e.kind === 'monster' && e.spawn && !e.grubb);
+  G.hero.x = m.x + 40 > zone.half - 2 ? m.x - 40 : m.x + 40; G.hero.z = m.z;
+  C.dealDamage(G.world, G.hero, m, 1e9, { fixed: true });
+  for (let i = 0; i < 10; i++) G.step(1 / 60);
+  assert.ok(G.respawns.some(r => r.m === m.spawn.m), 'its respawn is queued');
+  const back = G.respawns.find(r => r.m === m.spawn.m); back.at = G.time;
+  for (let i = 0; i < 30; i++) G.step(1 / 60);
+  assert.ok(G.world.ents.some(e => e.alive && e.spawn?.m === m.spawn.m), 'and it respawned');
+  assert.ok(!G.enter('town') || G.stream === null, 'the town has no stream');
+});
+
+// ---- cities and property (docs/MASSIVE-WORLD.md sections 4-5; js/city.js, js/property.js, net.js offline backend)
+test('city: Brindlemarket and the five capitals are valid towns (no overlaps, doors on streets, every district built)', async () => {
+  const City = await import('../js/city.js');
+  for (const id of City.CITY_IDS) {
+    const c = City.buildCity(id);
+    assert.deepEqual(City.validateCity(c), [], id);
+    assert.ok(c.plots.length >= (c.kind === 'trade' ? 200 : 40), `${id}: ${c.plots.length} buildings`);
+    assert.equal(City.buildCity(id), c, 'cached');
+    for (const b of c.boxes) assert.ok(Math.hypot(b.hw, b.hd) <= 24, `${id}: box ${b.id} under the server's 24 m`);
+  }
+  const b = City.buildCity('brindlemarket');
+  assert.equal(b.plots[16].id, 'brindle_017', 'stable ids');
+  assert.ok(b.civic.some(c => c.kind === 'bank') && b.civic.some(c => c.kind === 'fountain') && b.water.length, 'a bank, a fountain, a river');
+  for (const t of City.TIER_ORDER) assert.ok(b.plots.some(p => p.tier === t), t);
+  // the doors can be walked to from the square (nav.js against the city's own collision)
+  const { outdoorSurface, pathTo } = await import('../js/nav.js');
+  const free = outdoorSurface(b.blockers, ...b.half, 0, { boxes: b.boxes });
+  assert.ok(free(...b.spawn) && free(...b.arrival), 'spawn and arrival are open');
+  for (const p of b.plots.filter((_, i) => i % 40 === 0)) assert.ok(free(...p.step), `${p.id} step is open`);
+});
+
+test('property: real days of rent, buy, NPC tenant, player tenant, notice, tax and repossession (js/property.js)', async () => {
+  const Prop = await import('../js/property.js');
+  const City = await import('../js/city.js');
+  const { PROPERTY, propertyTax, npcRentOf, cityRentPerDay } = await import('../js/economy.js');
+  const D_ = Prop.DAY_MS, T0 = 1e12;
+  const c = City.buildCity('brindlemarket'), plotOf = City.plotById;
+  const stall = c.plots.find(p => p.tier === 'stall'), shop = c.plots.find(p => p.tier === 'small'), big = c.plots.find(p => p.tier === 'large');
+  const book = Prop.newBook();
+  const who = (id, gold) => Prop.whoOf(book, id, id.toUpperCase(), gold);
+  const R = cityRentPerDay(stall.rentDay);
+  assert.equal(R, stall.rentDay * PROPERTY.dayMult);
+  assert.equal(Prop.rent(book, stall, who('a', 5), T0).ok, false, 'not enough gold');
+  let r = Prop.rent(book, stall, who('a', 1000), T0);
+  assert.ok(r.ok && r.cost === R && r.payTo === null, 'the first real day up front');
+  assert.equal(Prop.settle(book, plotOf, who('a', 1000), T0 + D_ - 1).gold, 0, 'nothing due inside the first day');
+  assert.equal(Prop.settle(book, plotOf, who('a', 1000), T0 + D_ + 5).gold, -R, 'one day later: one day');
+  assert.equal(Prop.settle(book, plotOf, who('a', 1e6), T0 + 30 * D_).gold, -R * PROPERTY.maxCatchupDays, 'at most a week is caught up');
+  // buy while renting: the new building comes empty; tax a day from a day later
+  r = Prop.buy(book, shop, who('a', 1e6), T0); assert.ok(r.ok && !r.movedIn && r.row.mode === 'empty');
+  assert.ok(Prop.setMode(book, shop, who('a', 0), 'npc', null, T0).ok);
+  const t0 = T0 + 31 * D_;   // the stall is paid to here
+  let s = Prop.settle(book, plotOf, who('a', 1e6), t0);
+  assert.equal(s.npcIncome, npcRentOf(shop.rentDay) * PROPERTY.maxCatchupDays);
+  assert.equal(s.tax, propertyTax(shop.price) * PROPERTY.maxCatchupDays);
+  // move in (the NPC leaves); the stall tenancy ends
+  assert.ok(Prop.setMode(book, shop, who('a', 0), 'owner', null, t0).ok);
+  assert.equal(Prop.rowOf(book, stall).occupant_id, null);
+  // a large building let to players: b pays a every real day; notice evicts at b's first rent day 24 h on
+  Prop.buy(book, big, who('a', 1e6), t0);
+  assert.ok(Prop.setMode(book, big, who('a', 0), 'player_rent', 300, t0).ok);
+  r = Prop.rent(book, big, who('b', 1000), t0, null, 300); assert.ok(r.ok && r.payTo === 'a' && r.cost === 300);
+  assert.equal(Prop.setMode(book, big, who('a', 0), 'empty', null, t0).reason, 'give your tenant notice first');
+  Prop.settle(book, plotOf, who('b', 1000), t0 + D_);
+  s = Prop.settle(book, plotOf, who('a', 1e6), t0 + D_);
+  assert.ok(s.rentIncome === 300 && s.lines.some(l => /tenants: \+300g/.test(l)), 'the tenant\'s rent reached the owner');
+  r = Prop.giveNotice(book, big, who('a', 0), t0 + D_ + 3600e3);
+  assert.equal(r.row.evict_at, t0 + 3 * D_, 'out at b\'s first rent day at least 24 h later');
+  assert.deepEqual(Prop.settle(book, plotOf, who('b', 1e6), t0 + 3 * D_ - 1).evicted, []);
+  assert.deepEqual(Prop.settle(book, plotOf, who('b', 1e6), t0 + 3 * D_).evicted, [big.id]);
+  r = Prop.sellToCity(book, big, who('a', 0)); assert.ok(r.ok && r.gain === Math.floor(big.price * 0.6));
+  // three real days of unpaid tax: the city takes it back (and a's store with it)
+  Prop.settle(book, plotOf, who('a', 0), t0 + 3 * D_);     // what b paid comes in (and pays some tax)
+  s = Prop.settle(book, plotOf, who('a', 0), t0 + 10 * D_);
+  assert.deepEqual(s.repossessed, [shop.id]); assert.deepEqual(s.evicted, [shop.id]);
+  // three real days of unpaid rent evict a tenant
+  Prop.rent(book, stall, who('b', 1000), t0);
+  assert.deepEqual(Prop.settle(book, plotOf, who('b', 0), t0 + 1.5 * D_).evicted, []);
+  assert.deepEqual(Prop.settle(book, plotOf, who('b', 0), t0 + 3.5 * D_).evicted, [stall.id]);
+  // a quest's prepaid week: free now, nothing due for seven days
+  r = Prop.rent(book, stall, who('c', 0), t0, null, null, PROPERTY.starterDays);
+  assert.ok(r.ok && r.cost === 0);
+  assert.equal(Prop.settle(book, plotOf, who('c', 0), t0 + 7 * D_ - 1).gold, 0);
+  assert.equal(Prop.settle(book, plotOf, who('c', 1000), t0 + 7 * D_).gold, -R);
+});
+
+test('net.js offline backend: the property RPCs follow the contract (list, rent, buy, listed sale, modes, settle, starter stall)', async () => {
+  const N = await import('../js/net.js');
+  await N.loadQuestDefs().catch(() => {});
+  const net = N.offlineNet({ getItem: () => null, setItem: () => {} });
+  await net.signIn();
+  const { server } = await net.joinServer('pve');
+  const me = (await net.createCharacter(server.id, 'Renta', 'hearthfolk', 'bouncer')).character.id;
+  const L = await net.listProperties(server.id, 'brindlemarket');
+  assert.ok(L.properties.length > 200 && L.rules.tax === 0.002 && L.rules.dayMult === 3);
+  // Auntie Brindle's corner stall: free, a week paid, once
+  let r = await net.claimStarterStall(me);
+  assert.equal(r.paid, 0); assert.equal(r.store.tier, 'stall'); assert.ok(r.store.next_day_at - Date.now() > 6.9 * 86400e3);
+  await assert.rejects(net.claimStarterStall(me), /already/);
+  await net.leaveProperty(me);
+  const stall = L.properties.find(p => p.tier === 'stall' && p.mode === 'city' && !p.occupant && p.id !== r.store.id);
+  const listed = L.properties.find(p => p.mode === 'empty' && p.for_sale), let_ = L.properties.find(p => p.mode === 'player_rent' && p.for_rent);
+  assert.ok(listed && let_ && L.properties.filter(p => p.occupant === 'owner').length === 4, 'the bots keep stores, sell one and let one');
+  net._world().chars[me].gold = 1000;
+  r = await net.rentProperty(me, stall.id, stall.rent);
+  assert.equal(r.store.id, stall.id); assert.equal(r.paid, stall.rent_day * 3);
+  await assert.rejects(net.rentProperty(me, let_.id, let_.rent + 1), /rent changed/);
+  net._world().chars[me].gold = 1e6;
+  await assert.rejects(net.buyListedProperty(me, listed.id, listed.sale_price - 1), /price changed/);
+  r = await net.buyListedProperty(me, listed.id, listed.sale_price);
+  assert.equal(r.property.mine, 'owner'); assert.equal(r.store.id, stall.id, 'still in the stall');
+  r = await net.setPropertyMode(me, listed.id, 'owner');
+  assert.equal(r.store.id, listed.id, 'moved in');
+  await assert.rejects(net.setPropertyMode(me, listed.id, 'npc'), /move your store out first/);
+  const s = await net.settleProperties(me, { p_now: Date.now() + 2 * 86400e3 });
+  assert.ok(s.tax > 0 && s.lines.some(l => /tax/.test(l)));
+  r = await net.leaveProperty(me); assert.equal(r.store, null);
+  await assert.rejects(net.leaveProperty(me), /no store to leave/);
+});
+
+test('game: a homeless start rents a stall, stocks it, buys a building and moves the store in; Auntie Brindle\'s stall', async () => {
+  const Net = await import('../js/online.js');
+  Net.resetLocalProperty();
+  const G = createGame({ seed: 77 });
+  await G.start({ name: 'Homeless', race: 'hearthfolk', cls: 'bouncer', ruleset: 'pve' });
+  assert.equal(G.store, null, 'no house at the start');
+  assert.ok(G.shop.packed);
+  G.enter('shop'); assert.notEqual(G.mode, 'shop', 'no store to enter');
+  G.enter('town', { from: 'field' });
+  await G.loadProps('brindlemarket');
+  assert.ok(G.world.canStand(G.hero.x, G.hero.z), 'arrived on open ground');
+  const pick = [...G.props.values()].find(p => p.tier === 'stall' && p.for_rent && p.mode === 'city');
+  G.char.gold = 200;
+  let r = await G.property.rent(pick.id);
+  assert.ok(r.ok, r.reason);
+  assert.equal(G.store.id, pick.id); assert.deepEqual([G.shop.w, G.shop.d], pick.grid);
+  assert.equal(G.char.gold, 200 - pick.rent);
+  assert.equal(G.shop.fixtures.length, 2, 'the starter shelf and till fit the stall');
+  G.enter('shop'); assert.equal(G.mode, 'shop');
+  G.give(D.makeGood('bone_meal', 3));
+  const bi = G.char.bag.slots.findIndex(s => s?.id === 'bone_meal'), shelf = G.shop.fixtures.find(f => f.type === 'fix_shelf');
+  assert.ok((await G.stock(shelf.id, 0, bi, 9))?.ok !== false);
+  // a real day later the rent comes out of the purse
+  const g0 = G.char.gold;
+  await G.settleProperty(Date.now() + 86400e3 + 1000);
+  assert.equal(G.char.gold, g0 - pick.rent);
+  // buy a small shop and move the store in: the shelves come along
+  const small = [...G.props.values()].find(p => p.tier === 'small' && p.mode === 'city' && p.for_sale);
+  G.char.gold = small.sale_price + 50;
+  r = await G.property.buy(small.id); assert.ok(r.ok, r.reason);
+  assert.equal(G.char.gold, 50); assert.equal(G.store.id, pick.id);
+  r = await G.property.moveHere(small.id); assert.ok(r.ok, r.reason);
+  assert.equal(G.store.id, small.id); assert.deepEqual([G.shop.w, G.shop.d], small.grid);
+  assert.ok(G.shop.fixtures.some(f => f.slots.some(s => s.item?.id === 'bone_meal')), 'the stock moved with the store');
+  // a homeless character at Under the Floorboards gets the corner stall, a week paid
+  Net.resetLocalProperty();
+  const H = createGame({ seed: 78 });
+  await H.start({ name: 'Brindled', race: 'hearthfolk', cls: 'bouncer', ruleset: 'pve' });
+  H.char.quests.story.main_a1_root_cellar = { step: 0, count: 0, done: false };
+  H.enter('town', { from: 'field' });
+  const gold = H.char.gold;
+  H.talkTo('npc_auntie_brindle');
+  for (let k = 0; k < 20 && !H.store; k++) await new Promise(res => setTimeout(res, 5));
+  assert.ok(H.store && H.store.tier === 'stall', 'Auntie Brindle\'s stall');
+  assert.equal(H.char.gold, gold, 'the first week is paid');
+  assert.ok(H.store.next_day_at > Date.now() + 6.9 * 86400e3);
 });

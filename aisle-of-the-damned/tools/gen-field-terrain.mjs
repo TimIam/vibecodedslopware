@@ -1,56 +1,200 @@
-// Run with --write to update only the generated block. Without it, check for drift.
+// Generates the server's copy of the world into supabase/migrations/20261221090100_aotd_world_data.sql:
+// terrain circles and oriented boxes, private-room doors (one per building), roads, spawns and city plots.
+// Sources: js/scale.js (sizes), js/zone.js buildZone (fields), js/city.js buildCity (cities and their plots;
+// until it exists, Brindlemarket falls back to game.js TOWN and its four house plots).
+//   node aisle-of-the-damned/tools/gen-field-terrain.mjs --write    regenerate the block
+//   node aisle-of-the-damned/tools/gen-field-terrain.mjs            check for drift (exit 1 if it differs)
+// The collision rule (docs/MASSIVE-WORLD.md "Collision shapes") is implemented here too, as the reference the
+// checks compare the SQL against (surface()).
 import fs from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { TOWN } from '../js/game.js';
-import { ZONE } from '../js/world.js';
-import { buildZone, TOWN_BLOCKERS } from '../js/zone.js';
+import { FIELD_HALF, TOWN_HALF, PLAZA_R } from '../js/scale.js';
+import { ZONE, CITIES } from '../js/world.js';
+import { buildZone, arrivalPoint } from '../js/zone.js';
+import { outdoorSurface } from '../js/nav.js';
 
-const migration = fileURLToPath(new URL('../../supabase/migrations/20261220233502_aotd_field_terrain.sql', import.meta.url));
+export const MIGRATION = fileURLToPath(new URL('../../supabase/migrations/20261221090100_aotd_world_data.sql', import.meta.url));
+export const CIRCLE_MAX = 12, BOX_MAX = 24, BODY_PAD = 0.4;
+export const bounds = zone => zone === 'town' ? TOWN_HALF : ZONE[zone] ? [FIELD_HALF, FIELD_HALF] : null;
+export const CITY_ZONE = Object.fromEntries(CITIES.map(c => [c.id, c.id === 'brindlemarket' ? 'town' : c.zone]));
+const TIERS = { stall: [8, 8], small: [12, 10], medium: [16, 12], large: [22, 16], grand: [28, 22] };
 
-export function terrainRows() {
-  const rocks = [], gates = [];
-  function obstacle(zone, x, z, r) {
-    if (![x,z,r].every(Number.isFinite) || r <= 0 || r > 6) throw Error('Invalid radius or position in ' + zone);
-    rocks.push([zone,x,z,r]);
-  }
-  for (const zone of Object.keys(ZONE)) {
-    const field = buildZone(zone);
-    for (const b of field.blockers) obstacle(zone,b.x,b.z,b.r);
-    for (const d of field.dungeons) gates.push([zone,'dungeon',d.x,d.z,d.x+2,d.z+2]);
-    for (const n of field.npcs.filter(n=>n.kind === 'store')) gates.push([zone,'shop',n.x,n.z,null,null]);
-  }
-  for (const b of TOWN_BLOCKERS) obstacle('town',b.x,b.z,b.r);
-  for (const b of TOWN.spots) if (b.r > 1) obstacle('town',b.x,b.z,b.r);
-  for (const [x,z] of TOWN.houses) {
-    obstacle('town',x,z,3.6);
-    const door = z + (z>0 ? -5 : 5);
-    gates.push(['town','visit',x,door,x,door]);
-  }
-  for (const [id,kind,dx,dz] of [['store','shop',0,1.5], ['cellar','dungeon',0,1.5], ['duel','duel',0,2]]) {
-    const [x,z] = TOWN.spots.find(s=>s.id===id).door;
-    gates.push(['town',kind,x,z,id==='duel' ? 0 : x,id==='duel' ? 2 : z+dz]);
-  }
-  return {rocks,gates};
+let cityMod = null;
+try { cityMod = await import('../js/city.js'); } catch (e) { if (e.code !== 'ERR_MODULE_NOT_FOUND') throw e; }
+
+// Brindlemarket before js/city.js: the old town, its four houses as plots.
+async function legacyTown() {
+  const { TOWN } = await import('../js/game.js');
+  const { TOWN_BLOCKERS } = await import('../js/zone.js');
+  const blockers = [...TOWN_BLOCKERS, ...TOWN.spots.filter(s => s.r > 1).map(({ x, z, r }) => ({ x, z, r })),
+    ...TOWN.houses.map(([x, z]) => ({ x, z, r: 3.6 }))];
+  const plots = TOWN.houses.map(([x, z], i) => ({ id: 'brindle_' + String(i + 1).padStart(3, '0'), name: 'Old Town Lot ' + (i + 1),
+    district: 'old_town', tier: 'small', price: 6000, rentDay: 60, grid: TIERS.small, x, z, door: [x, z + (z > 0 ? -5 : 5)] }));
+  const civic = [['store', 'shop'], ['cellar', 'dungeon'], ['duel', 'duel']].map(([id, kind]) => {
+    const s = TOWN.spots.find(t => t.id === id);
+    const exit = id === 'store' ? [s.door[0], s.door[1] + 1.5] : id === 'cellar' ? [s.door[0], s.door[1] + 1.5] : null;
+    return { id, kind, x: s.door[0], z: s.door[1], exit };
+  });
+  const gate = TOWN.spots.find(s => s.id === 'gate').door;
+  return { blockers, boxes: [], plots, civic, gates: [{ to: 'middling_wood', x: gate[0], z: gate[1] }], spawn: [0, 2] };
 }
 
-export function generateTerrain() {
-  const {rocks,gates} = terrainRows();
-  const values = rows => rows.map(row => '  (' + row.map(n=>n==null ? 'null' :
-    typeof n==='string' ? "'" + n.replaceAll("'","''") + "'" : +n.toFixed(8)).join(',') + ')').join(',\n') + ';';
-  return ['-- BEGIN GENERATED TERRAIN', 'insert into aotd.terrain values',values(rocks),
-    'insert into aotd.room_gates values',values(gates),'-- END GENERATED TERRAIN'].join('\n');
+const city = async id => {
+  if (cityMod?.buildCity) return cityMod.buildCity(id);
+  return id === 'brindlemarket' ? legacyTown() : null;
+};
+
+// Where a player stands after leaving a building: DOOR_OUT metres out of the door along the facing (sin rot, cos rot).
+export const DOOR_OUT = 1;
+export const doorExit = (door, rot = 0) => [+(door[0] + Math.sin(rot) * DOOR_OUT).toFixed(4), +(door[1] + Math.cos(rot) * DOOR_OUT).toFixed(4)];
+
+// Boxes longer than BOX_MAX (half-diagonal) are cut into equal pieces along their long axis.
+function splitBox(b) {
+  const out = [];
+  const long = b.hw >= b.hd ? 'hw' : 'hd';
+  const other = long === 'hw' ? b.hd : b.hw;
+  if (other > BOX_MAX * 0.99) throw Error(`box too thick to split at ${b.x},${b.z}`);
+  const maxHalf = Math.sqrt(BOX_MAX * BOX_MAX * 0.999 - other * other);
+  const n = Math.max(1, Math.ceil(b[long] / maxHalf));
+  const half = b[long] / n, c = Math.cos(b.rot || 0), s = Math.sin(b.rot || 0);
+  for (let i = 0; i < n; i++) {
+    const off = -b[long] + half * (2 * i + 1);
+    const [lx, lz] = long === 'hw' ? [off, 0] : [0, off];
+    out.push({ x: b.x + lx * c + lz * s, z: b.z - lx * s + lz * c, hw: long === 'hw' ? half : b.hw, hd: long === 'hd' ? half : b.hd, rot: b.rot || 0 });
+  }
+  return out;
 }
 
-export function checkTerrain(write = false) {
-  const source = fs.readFileSync(migration, 'utf8').replaceAll('\r\n','\n');
-  const match = /-- BEGIN GENERATED TERRAIN[\s\S]*?-- END GENERATED TERRAIN/;
-  if (!match.test(source)) throw Error('Terrain data block missing');
-  const next = source.replace(match,generateTerrain());
-  if (source === next) return;
-  if (!write) throw Error('Terrain differs from the game. Generate the revised geometry in a new migration for released worlds.');
-  fs.writeFileSync(migration,next);
+export async function worldRows() {
+  const rocks = [], boxes = [], gates = [], roads = [], spawns = [], plots = [];
+  const seen = new Set();
+  const circle = (zone, b) => {
+    if (![b.x, b.z, b.r].every(Number.isFinite) || b.r <= 0) throw Error('Invalid circle in ' + zone);
+    if (b.r > CIRCLE_MAX) throw Error(`Circle r ${b.r} > ${CIRCLE_MAX} in ${zone} at ${b.x},${b.z}: use a box`);
+    const key = [zone, b.x, b.z, b.r].join();
+    if (!seen.has(key)) { seen.add(key); rocks.push([zone, b.x, b.z, b.r]); }
+  };
+  const box = (zone, b) => {
+    if (![b.x, b.z, b.hw, b.hd].every(Number.isFinite) || b.hw <= 0 || b.hd <= 0) throw Error('Invalid box in ' + zone);
+    for (const p of (Math.hypot(b.hw, b.hd) > BOX_MAX ? splitBox(b) : [{ ...b, rot: b.rot || 0 }])) {
+      const key = [zone, p.x, p.z, p.hw, p.hd, p.rot].join();
+      if (!seen.has(key)) { seen.add(key); boxes.push([zone, p.x, p.z, p.hw, p.hd, p.rot]); }
+    }
+  };
+  const addCity = (cityId, zone, c) => {
+    for (const b of c.blockers || []) circle(zone, b);
+    for (const b of c.boxes || []) box(zone, b);
+    for (const p of c.plots || []) {
+      const [gw, gh] = p.grid || TIERS[p.tier];
+      plots.push([p.id, cityId, zone, p.name, p.district ?? null, p.tier, p.price, p.rentDay, gw, gh, p.x, p.z, p.door[0], p.door[1]]);
+      const [ex, ez] = p.exit || doorExit(p.door, p.rot);
+      gates.push([zone, 'building', p.id, p.door[0], p.door[1], ex, ez]);
+    }
+    for (const v of c.civic || []) {
+      const kind = v.kind === 'cellar' ? 'dungeon' : v.kind;
+      if (!['shop', 'dungeon', 'duel', 'visit'].includes(kind)) continue;
+      const door = v.door || [v.x, v.z];
+      const exit = v.exit || (kind === 'duel' ? (c.spawn || [0, 2]) : v.rot !== undefined && v.w ? doorExit(door, v.rot) : door);
+      gates.push([zone, kind, v.id, door[0], door[1], exit[0], exit[1]]);
+    }
+  };
+  const fields = Object.keys(ZONE);
+  const built = Object.fromEntries(fields.map(z => [z, buildZone(z)]));
+  const town = await city('brindlemarket');
+  const townGate = (town.gates || []).find(g => g.to === 'middling_wood');
+  if (!townGate) throw Error('Brindlemarket has no gate to the Middling Wood');
+  const townArrival = town.arrival || (() => { const l = Math.hypot(townGate.x, townGate.z) || 1; return [townGate.x - townGate.x / l * 2, townGate.z - townGate.z / l * 2]; })();
+  for (const zone of fields) {
+    const f = built[zone];
+    for (const b of f.blockers) circle(zone, b);
+    for (const b of f.boxes || []) box(zone, b);
+    for (const d of f.dungeons) gates.push([zone, 'dungeon', d.id, d.x, d.z, d.x + 2, d.z + 2]);
+    for (const n of f.npcs.filter(n => n.kind === 'store')) gates.push([zone, 'shop', n.id || zone + '_store', n.x, n.z, n.x, n.z]);
+    for (const e of f.exits) {
+      const [x, z] = e.to === 'town' ? townArrival : arrivalPoint(built[e.to], zone);
+      roads.push([zone, e.to, e.x, e.z, x, z]);
+    }
+    spawns.push([zone, ...(f.city ? [0, 4] : arrivalPoint(f, null))]);
+  }
+  addCity('brindlemarket', 'town', town);
+  roads.push(['town', 'middling_wood', townGate.x, townGate.z, ...arrivalPoint(built.middling_wood, 'town')]);
+  spawns.push(['town', ...(town.spawn || [0, 2])]);
+  for (const c of CITIES.filter(c => c.id !== 'brindlemarket')) {
+    const cc = await city(c.id);
+    if (cc) addCity(c.id, c.zone, cc);
+  }
+  for (const [a, b] of [[gates, 'door'], [plots, 'plot']]) {
+    const ids = new Set();
+    for (const r of a) { const k = b === 'door' ? r[0] + ':' + r[2] : r[0]; if (ids.has(k)) throw Error(`duplicate ${b} id ${k}`); ids.add(k); }
+  }
+  return { rocks, boxes, gates, roads, spawns, plots, townArrival };
 }
+
+// ---- the collision rule: js/nav.js outdoorSurface, which the server's segment_clear copies -----------
+// surface(rows, zone): { walk(x, z, tx, tz), shot(x, z, tx, tz) } for one zone of the generated rows.
+export function surface(rows, zone) {
+  const half = bounds(zone);
+  if (!half) return { walk: () => false, shot: () => false };
+  const circles = rows.rocks.filter(r => r[0] === zone).map(([, x, z, r]) => ({ x, z, r }));
+  const boxes = rows.boxes.filter(r => r[0] === zone).map(([, x, z, hw, hd, rot]) => ({ x, z, hw, hd, rot }));
+  const body = outdoorSurface(circles, half[0], half[1], zone === 'town' ? 0 : BODY_PAD, { boxes });
+  const bare = outdoorSurface(circles, half[0], half[1], 0, { boxes });
+  const line = f => (x, z, tx, tz) => f(x, z) && f.clearLine(x, z, tx, tz);
+  return { walk: line(body), shot: line(bare) };
+}
+
+// Every spawn, road arrival and door exit must be standable, or a player could be stuck there.
+export function checkRows(rows) {
+  const s = {}, at = zone => (s[zone] ||= surface(rows, zone));
+  const bad = [];
+  for (const [zone, x, z] of rows.spawns) if (!at(zone).walk(x, z, x, z)) bad.push(`spawn ${zone} ${x},${z}`);
+  for (const [, to, , , x, z] of rows.roads) if (!at(to).walk(x, z, x, z)) bad.push(`road arrival ${to} ${x},${z}`);
+  for (const [zone, kind, id, , , ex, ez] of rows.gates) if (!at(zone).walk(ex, ez, ex, ez)) bad.push(`${kind} door ${id} in ${zone} exits at ${ex},${ez}`);
+  return bad;
+}
+
+const num = n => n == null ? 'null' : typeof n === 'string' ? "'" + n.replaceAll("'", "''") + "'" : String(+(+n).toFixed(8));
+function inserts(head, rows, chunk = 4000) {
+  if (!rows.length) return [];
+  const out = [];
+  for (let i = 0; i < rows.length; i += chunk)
+    out.push(head + ' values\n' + rows.slice(i, i + chunk).map(r => '  (' + r.map(num).join(',') + ')').join(',\n') + ';');
+  return out;
+}
+
+export async function generateWorld() {
+  const rows = await worldRows();
+  return ['-- BEGIN GENERATED WORLD',
+    `-- ${rows.rocks.length} circles, ${rows.boxes.length} boxes, ${rows.gates.length} doors, ${rows.roads.length} roads, ${rows.plots.length} plots`,
+    'delete from aotd.terrain;', ...inserts('insert into aotd.terrain (zone,x,z,r)', rows.rocks),
+    'delete from aotd.terrain_box;', ...inserts('insert into aotd.terrain_box (zone,x,z,hw,hd,rot)', rows.boxes),
+    'delete from aotd.room_gates;', ...inserts('insert into aotd.room_gates (zone,kind,id,x,z,exit_x,exit_z)', rows.gates),
+    'delete from aotd.field_roads;', ...inserts('insert into aotd.field_roads (origin,destination,door_x,door_z,x,z)', rows.roads),
+    'delete from aotd.zone_spawns;', ...inserts('insert into aotd.zone_spawns (zone,x,z)', rows.spawns),
+    'create temp table plots_new (like aotd.city_plots);',
+    ...inserts('insert into pg_temp.plots_new (prop_id,city,zone,name,district,tier,price,rent_day,grid_w,grid_h,x,z,door_x,door_z)', rows.plots),
+    '-- END GENERATED WORLD'].join('\n');
+}
+
+export async function checkTerrain(write = false) {
+  const source = fs.readFileSync(MIGRATION, 'utf8').replaceAll('\r\n', '\n');
+  const match = /-- BEGIN GENERATED WORLD[\s\S]*?-- END GENERATED WORLD/;
+  if (!match.test(source)) throw Error('World data block missing');
+  const rows = await worldRows();
+  const bad = checkRows(rows);
+  if (bad.length) throw Error('Unstandable points:\n  ' + bad.slice(0, 20).join('\n  ') + (bad.length > 20 ? `\n  ... ${bad.length} in all` : ''));
+  const block = await generateWorld();
+  const next = source.replace(match, () => block);
+  if (source === next) return false;
+  if (!write) throw Error('The world differs from the game: run node aisle-of-the-damned/tools/gen-field-terrain.mjs --write (a new migration once released).');
+  fs.writeFileSync(MIGRATION, next);
+  return true;
+}
+// Old name, still imported by tools.
+export const terrainRows = worldRows;
+
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
-  checkTerrain(process.argv.includes('--write'));
-  console.log('Terrain matches zone.js and game.js');
+  const wrote = await checkTerrain(process.argv.includes('--write'));
+  const r = await worldRows();
+  console.log(`${wrote ? 'Wrote' : 'Matches'}: ${r.rocks.length} circles, ${r.boxes.length} boxes, ${r.gates.length} doors, ${r.roads.length} roads, ${r.spawns.length} spawns, ${r.plots.length} plots (city.js ${cityMod ? 'found' : 'missing: legacy town'}), plaza r ${PLAZA_R}`);
 }

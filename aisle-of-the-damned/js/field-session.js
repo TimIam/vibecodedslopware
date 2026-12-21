@@ -1,6 +1,6 @@
 // Movement travels on the existing position channel. Only the authenticated
 // server decides damage, protection, death, and whether a target is in range.
-import { PLAZA_R } from './zone.js';
+import { PLAZA_R } from './scale.js';
 
 export function exposed(G, player = G.hero) {
   return !!(G.mode === 'field' && G.zone && player &&

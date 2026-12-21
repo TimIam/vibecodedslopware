@@ -51,7 +51,7 @@ import * as W from '../js/world.js';
 import * as D from '../js/data.js';
 import * as S from '../js/story.js';
 import * as Shop from '../js/shop.js';
-import { ECON, marketFee, rentPerDay, wagesPerDay, hireFee, repairCost, wearFactor } from '../js/economy.js';
+import { ECON, marketFee, rentPerDay, wagesPerDay, hireFee, repairCost, wearFactor, PROPERTY, propertyTax, npcRentOf, cityRentPerDay } from '../js/economy.js';
 import { rng } from '../js/rng.js';
 
 D.setItemsModule(I);
@@ -461,6 +461,54 @@ export function craftedValue(seed = 7) {
 }
 
 // ---------------------------------------------------------------------------------------------------------
+// Property (docs/MASSIVE-WORLD.md section 5, economy.js PROPERTY): property money runs on the REAL day (rent, tax,
+// NPC rent once every 24 h at dayMult shop days' worth), shop sales on the shop day. Measured against two players
+// the lead named: a casual who plays 1 hour a day and a regular who plays 4, each with a market stall whose till
+// takes what the fresh week's low-level stalls take (lower quartile) while they play; and the level-25 gold kept
+// an hour (mature week) for what buildings cost to buy.
+export const PROP_CHECK = { npcPaybackMin: 45, ownerPaybackMax: 45, stallCover: 2, smallDaysMax: 2, grandDaysMax: 21, hours: { casual: 1, regular: 4 } };
+export function propertyModel(fresh, mature) {
+  const netHour = Math.max(1, mature.capped.netPerHour), tillShopDay = fresh.stall[0]?.q1 || 0;
+  const tiers = Object.entries(PROPERTY.tiers).map(([tier, { price, rentDay }]) => {
+    const rent = cityRentPerDay(rentDay), tax = propertyTax(price), npc = npcRentOf(rentDay) - tax, save = rent - tax;
+    return { tier, price, rent, tax, npcNet: npc, ownerSave: save, playerLetNet: rent - tax,
+      npcPaybackDays: npc > 0 ? price / npc : Infinity, ownerPaybackDays: save > 0 ? price / save : Infinity,
+      playDays: Object.fromEntries(Object.entries(PROP_CHECK.hours).map(([k, h]) => [k, price / (netHour * h)])) };
+  });
+  // a stall tenant over four weeks of real days: the till's take while they play, the rent once a day (the first
+  // week free: Auntie Brindle); evicted after three days they cannot pay
+  const stallRent = cityRentPerDay(PROPERTY.tiers.stall.rentDay);
+  const tenants = Object.fromEntries(Object.entries(PROP_CHECK.hours).map(([k, h]) => {
+    const take = tillShopDay * SHOP_DAYS_PER_HOUR * h;
+    let purse = 60, unpaid = 0, evicted = false;
+    for (let d = 0; d < 28 && !evicted; d++) {
+      purse += take;
+      if (d < PROPERTY.starterDays) continue;
+      if (purse >= stallRent) { purse -= stallRent; unpaid = 0; } else if (++unpaid >= PROPERTY.evictDays) evicted = true;
+    }
+    return [k, { hours: h, takePerDay: take, rentPerDay: stallRent, cover: take / stallRent, evicted, purse }];
+  }));
+  return { tiers, netHour, tillShopDay, tenants };
+}
+export function propertyChecks(pm) {
+  const T = Object.fromEntries(pm.tiers.map(t => [t.tier, t]));
+  const ten = Object.entries(pm.tenants);
+  return [
+    { id: '3a NPC letting is not a printing press', ok: pm.tiers.every(t => t.npcPaybackDays >= PROP_CHECK.npcPaybackMin), text: `letting to an NPC merchant pays a building back in ${pm.tiers.map(t => `${t.tier} ${isFinite(t.npcPaybackDays) ? Math.round(t.npcPaybackDays) : 'never'}`).join(', ')} real days (at least ${PROP_CHECK.npcPaybackMin})` },
+    { id: '3b buying your store pays', ok: pm.tiers.every(t => t.ownerPaybackDays <= PROP_CHECK.ownerPaybackMax), text: `an owner-occupier's saving (rent less tax) pays the price back in ${pm.tiers.map(t => `${t.tier} ${Math.round(t.ownerPaybackDays)}`).join(', ')} real days (at most ${PROP_CHECK.ownerPaybackMax})` },
+    { id: '3c a goal, not a wall', ok: T.small.playDays.regular <= PROP_CHECK.smallDaysMax && T.grand.playDays.regular <= PROP_CHECK.grandDaysMax, text: `a level-25 regular (${PROP_CHECK.hours.regular} h a day, +${Math.round(pm.netHour)} gold an hour kept) buys a small shop in ${T.small.playDays.regular.toFixed(1)} days (at most ${PROP_CHECK.smallDaysMax}) and a grand house in ${T.grand.playDays.regular.toFixed(1)} (at most ${PROP_CHECK.grandDaysMax})` },
+    { id: '3d stall tenants are not evicted by normal play', ok: ten.every(([, t]) => !t.evicted && t.cover >= PROP_CHECK.stallCover), text: ten.map(([k, t]) => `${k} (${t.hours} h a day): the stall till takes ${Math.round(t.takePerDay)} a day against ${t.rentPerDay} rent (${t.cover.toFixed(1)}x, need ${PROP_CHECK.stallCover}x), ${t.evicted ? 'EVICTED' : 'never evicted'} in 4 weeks`).join('; ') },
+    { id: '3e owners letting to players profit', ok: pm.tiers.every(t => t.playerLetNet > 0), text: `let at the city's rent, a building earns its owner ${pm.tiers.map(t => `${t.tier} +${t.playerLetNet}`).join(', ')} a real day after tax` },
+  ];
+}
+function printProperty(pm) {
+  console.log(`\nproperty (real days: rent and tax ${PROPERTY.dayMult}x a shop day's, tax ${PROPERTY.tax * PROPERTY.dayMult * 100}% of the price a day, NPC tenants ${PROPERTY.npcRent * 100}% of the rent, sell back ${PROPERTY.sellBack * 100}%):`);
+  console.log('tier      price   rent/day  tax/day  NPC net  NPC payback  owner saves  owner payback  let to players  days to buy: casual 1h / regular 4h');
+  for (const t of pm.tiers) console.log(`${t.tier.padEnd(7)} ${pad(g(t.price), 8)}  ${pad(t.rent, 8)}  ${pad(t.tax, 7)}  ${pad(t.npcNet, 7)}  ${pad(isFinite(t.npcPaybackDays) ? Math.round(t.npcPaybackDays) + ' d' : 'never', 11)}  ${pad(t.ownerSave, 11)}  ${pad(Math.round(t.ownerPaybackDays) + ' d', 13)}  ${pad('+' + t.playerLetNet, 14)}  ${Object.values(t.playDays).map(d => d.toFixed(1)).join(' / ')}`);
+  for (const [k, t] of Object.entries(pm.tenants)) console.log(`stall tenant, ${k} (${t.hours} h a day): till ${g(t.takePerDay)} a day, rent ${t.rentPerDay}, after 4 weeks ${t.evicted ? 'evicted' : `still there with ${g(t.purse)} gold`}`);
+}
+
+// ---------------------------------------------------------------------------------------------------------
 // The checks.
 // ---------------------------------------------------------------------------------------------------------
 export function runChecks(fresh, mature) {
@@ -519,6 +567,9 @@ if (isMain) {
   if (CFG.check) {
     report.fresh = simulate({ ...CFG, mature: false }); report.mature = simulate({ ...CFG, mature: true });
     report.checks = runChecks(report.fresh, report.mature);
+    report.property = propertyModel(report.fresh, report.mature);
+    report.checks.push(...propertyChecks(report.property));
+    if (!CFG.quiet) printProperty(report.property);
     if (!CFG.quiet) { print(report.fresh, 'fresh week'); print(report.mature, 'mature week'); }
     console.log(`\nchecks (${CFG.ruleset}, seed ${CFG.seed}):`);
     for (const c of report.checks) console.log(`  ${c.ok ? 'ok  ' : 'FAIL'} ${c.id}: ${c.text}`);

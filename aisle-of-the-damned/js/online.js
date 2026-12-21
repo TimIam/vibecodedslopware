@@ -8,6 +8,9 @@ import * as Shop from './shop.js';
 import { NEIGHBOR_NAMES, GOODS, makeGood, FIXTURES, RACES } from './data.js';
 import { CLASSES } from './classes.js';
 import { hashStr } from './rng.js';
+import * as Prop from './property.js';
+import { PROPERTY } from './economy.js';
+import { buildCity, plotById, CITY_IDS } from './city.js';
 
 export const SERVER_CAP = 128;
 const SAVE_KEY = 'aotd.save.v1';
@@ -57,13 +60,19 @@ export async function fieldCombat(action, { target, id } = {}) {
   return snap;
 }
 export const takeFieldLoot = corpse => net.lootCorpse(charId, corpse);
+// The door used into a room (a property id for a store or a visit, 'cellar', 'duel', a field dungeon id): game.js sets
+// it on entering, field_path gets it as p_gate (docs/MASSIVE-WORLD.md, RPC contract).
+let roomGate = null;
+export const setRoomGate = id => { roomGate = id || null; };
 export function markField(zone, x, z, warned, move, points) {
-  return net.fieldHeartbeat(charId, zone, x, z, warned, move, points);
+  const gate = ['shop', 'visit', 'dungeon', 'duel'].includes(zone) ? roomGate : null;
+  return net.fieldHeartbeat(charId, zone, x, z, warned, move, points, gate);
 }
 
 export async function joinServer({ ruleset, name, cls, race }) {
   channel?.close();
   channel = me = charId = netHouse = null;
+  localName = String(name || 'you');
   beatAt = 0;
   clearInterval(positionTimer);
   lastPosition = null;
@@ -142,8 +151,8 @@ export function itemFromNet(i) {
   return Object.assign(it, { uid: 'n' + i.id, netId: i.id });
 }
 const SERVER_SLOTS = { shelf: 6, fridge: 4, endcap: 3, bin: 2, produce_stand: 4, armor_rack: 4, weapon_rack: 4, display_case: 3, checkout: 0 };
-function shopFromHouse(h) {
-  const s = Shop.newShop(hashStr(String(h.id)), h.owner || h.name);
+function shopFromHouse(h, grid = null) {
+  const s = Shop.newShop(hashStr(String(h.id)), h.owner || h.name, grid || (Array.isArray(h.grid) && h.grid[0] ? h.grid : null));
   s.netId = h.id;
   const byFix = new Map();
   for (const f of h.fixtures || []) {
@@ -176,31 +185,156 @@ function localListingId(shop, netListing) {
   return null;
 }
 
-// Neighbours' houses and shops on this server.
-export async function listNeighbors() {
-  const houses = server && await tryNet('listHouses', server.id);
-  if (isOnline() && Array.isArray(houses)) {
-    // Four shop doors in town. Place stocked stores first, preferring owners currently here.
-    const rank = h => (h.listings ? 2 : 0) + (h.online ? 1 : 0);
-    houses.sort((a, b) => rank(b) - rank(a) || b.id - a.id);
+// ---------------------------------------------------------------- property (docs/MASSIVE-WORLD.md section 5)
+// Every city building is a property (js/city.js plots, js/property.js rules). With a backend (online, or net.js's
+// offline world) the RPCs of the contract run them; with none, the client keeps its own book here, with the
+// street's four shopkeepers (data.js NEIGHBOR_NAMES) in their stores on Merchant Row.
+let localBook = null;
+let localName = 'you';
+const meKey = () => charId || 'me:' + localName;
+const LOCAL_KEY = 'aotd.property.local.v1';
+const saveLocal = () => { try { localStorage.setItem(LOCAL_KEY, JSON.stringify(localBook)); } catch { } };
+function local() {
+  if (localBook) return localBook;
+  try { const saved = JSON.parse(localStorage.getItem(LOCAL_KEY) || 'null'); if (saved?.props) return (localBook = saved); } catch { }
+  localBook = Prop.newBook();
+  const c = buildCity('brindlemarket');
+  const row = c.plots.filter(p => p.street === 'merchant_row' && (p.tier === 'small' || p.tier === 'medium')).slice(0, NEIGHBOR_NAMES.length);
+  NEIGHBOR_NAMES.forEach((n, i) => { const p = row[i]; if (p) localBook.props[p.id] = { ...Prop.cityRow(p), mode: 'owner', owner_id: 'npc' + i, owner_name: n, occupant_id: 'npc' + i, occupant_name: n, house_id: 'npc' + i, tenant_since: 0 }; });
+  const stall = c.plots.find(p => p.tier === 'stall' && p.district === 'market'), small = c.plots.find(p => p.tier === 'small' && p.district === 'old_town');
+  if (stall) localBook.props[stall.id] = { ...Prop.cityRow(stall), mode: 'player_rent', owner_id: 'npc2', owner_name: NEIGHBOR_NAMES[2], asking_rent: 66 };
+  if (small) localBook.props[small.id] = { ...Prop.cityRow(small), mode: 'empty', owner_id: 'npc0', owner_name: NEIGHBOR_NAMES[0], asking_price: Math.round(small.price * 1.15 / 50) * 50 };
+  return localBook;
+}
+export const _localBook = () => local();     // tests
+export const resetLocalProperty = () => { localBook = null; };
+// Who "me" is in a prop (owner_id / occupant_id): the server character, or 'me' with no backend.
+export const propertyMe = () => meKey();
+const mineOf = p => ({ ...p, mine: p.owner_id && p.owner_id === meKey() ? 'owner' : p.occupant_id && p.occupant_id === meKey() ? 'tenant' : null });
+// Every building of a city (null: every city) as the contract's props; null when the server could not be asked.
+export async function listProperties(city = null) {
+  if (net && server && typeof net.listProperties === 'function') {
+    const r = await tryNet('listProperties', server.id, city);
+    if (Array.isArray(r?.properties)) return r.properties.map(mineOf);
+    if (isOnline()) return null;
   }
-  if (Array.isArray(houses) && houses.length) {
-    const out = [];
-    for (const h of houses) {
-      if (out.length >= 4) break;
-      if (isOnline() && h.id === netHouse?.id) continue;
-      const full = await tryNet('listShop', h.id);
-      if (!full || full.owner_id === charId) continue;
-      const n = { ownerId: h.id, name: h.owner || h.name || 'Neighbour', shop: shopFromHouse(full), remote: true, online: h.online, ownerLevel: full.owner_level ?? h.owner_level ?? null };
-      neighbors.set(n.ownerId, n);
-      out.push({ ...n, listings: Shop.listings(n.shop) });
-    }
-    if (out.length || isOnline()) return out;
+  const b = local();
+  return (city ? [city] : CITY_IDS).flatMap(id => buildCity(id).plots.map(pl => Prop.propJson(pl, Prop.rowOf(b, pl), meKey())));
+}
+// Your store's building and the buildings you own.
+export async function myProperties() {
+  if (isOnline()) {
+    const r = await rpc('loadCharacter');
+    if (r.ok) return { store: r.data?.property ? mineOf(r.data.property) : null, owned: (r.data?.properties || []).map(mineOf), closed: r.data?.closed_store || null, starter: r.data?.starter_stall || null };
   }
-  if (isOnline()) return [];
-  if (!neighbors.size) NEIGHBOR_NAMES.forEach((n, i) => neighbors.set('npc' + i, { ownerId: 'npc' + i, name: n, shop: Shop.makeNeighborShop(n, hashStr(n) + i, { level: [14, 6, 22, 9][i % 4] }), remote: false }));   // the street's shopkeepers: one of them is new at it
-  else for (const n of neighbors.values()) if (!n.remote) Shop.restockNeighbor(n.shop);   // the street restocks between visits
-  return [...neighbors.values()].map(n => ({ ownerId: n.ownerId, name: n.name, listings: Shop.listings(n.shop), shop: n.shop, remote: n.remote, ownerLevel: n.ownerLevel ?? n.shop.ownerLevel ?? null }));
+  const all = await listProperties(null) || [];
+  return { store: all.find(p => p.occupant_id && p.occupant_id === meKey()) || null, owned: all.filter(p => p.owner_id && p.owner_id === meKey()) };
+}
+// Against net.js's offline world the client's purse is the truth: give it the purse before it moves gold.
+function trustPurse(gold) {
+  if (!net || net.mode !== 'offline' || !charId || typeof net._world !== 'function' || gold == null) return;
+  const c = net._world().chars?.[charId]; if (c) c.gold = Math.max(0, Math.round(gold));
+}
+const cleanError = e => String(e || 'refused').replace(/^\d{3}\s*/, '');
+// One property RPC. ctx: { gold, name, day } (the purse and the shop day; offline only). localFn plays it on the
+// client's own book when there is no backend. Returns { ok, reason?, gold?, property?, store?, ... }.
+async function propCall(fn, args, ctx, localFn) {
+  if (net && charId && typeof net[fn] === 'function') {
+    trustPurse(ctx.gold);
+    const r = await rpc(fn, ...args);
+    return r.ok ? { ok: true, ...r.data } : { ok: false, reason: cleanError(r.error || r.skipped) };
+  }
+  const b = local(), who = Prop.whoOf(b, meKey(), ctx.name || 'You', ctx.gold ?? 0);
+  const r = localFn(b, who);
+  if (!r.ok) return r;
+  saveLocal();
+  const plot = r.row ? plotById(r.row.id) : null;
+  const store = Prop.whoOf(b, meKey()).home;
+  return { ...r, ok: true, gold: (ctx.gold ?? 0) - (r.cost || 0) + (r.gain || 0), property: plot ? Prop.propJson(plot, Prop.rowOf(b, plot), meKey()) : null,
+    store: store ? Prop.propJson(plotById(store), Prop.rowOf(b, plotById(store)), meKey()) : null };
+}
+const P = id => plotById(id);
+const noPlot = { ok: false, reason: 'no such building' };
+// prop: the building as last listed (buy picks the city's sale or a player's listing from it)
+export function buyProperty(prop, ctx = {}) {
+  const plot = P(prop.id); if (!plot) return noPlot;
+  if (prop.mode !== 'city') return propCall('buyListedProperty', [prop.id, prop.sale_price], ctx, (b, w) => Prop.buyListed(b, plot, w, prop.sale_price, ctx.now ?? Date.now(), meKey()));
+  return propCall('buyProperty', [prop.id], ctx, (b, w) => Prop.buy(b, plot, w, ctx.now ?? Date.now(), meKey()));
+}
+export function sellProperty(id, ctx = {}) { const plot = P(id); return plot ? propCall('sellProperty', [id], ctx, (b, w) => Prop.sellToCity(b, plot, w)) : noPlot; }
+export function listPropertyForSale(id, price, ctx = {}) { const plot = P(id); return plot ? propCall('listPropertyForSale', [id, price ?? null], ctx, (b, w) => Prop.listForSale(b, plot, w, price ?? null)) : noPlot; }
+export function setPropertyMode(id, mode, rent = null, ctx = {}) { const plot = P(id); return plot ? propCall('setPropertyMode', [id, mode, rent], ctx, (b, w) => Prop.setMode(b, plot, w, mode, rent, ctx.now ?? Date.now(), meKey())) : noPlot; }
+export function rentProperty(id, rent = null, ctx = {}) { const plot = P(id); return plot ? propCall('rentProperty', [id, rent], ctx, (b, w) => Prop.rent(b, plot, w, ctx.now ?? Date.now(), meKey(), rent)) : noPlot; }
+export function leaveProperty(ctx = {}) { return propCall('leaveProperty', [], ctx, (b, w) => Prop.leave(b, w)); }
+// Under the Floorboards: Auntie Brindle's corner stall, the first PROPERTY.starterDays real days paid.
+export function claimStarterStall(ctx = {}) {
+  return propCall('claimStarterStall', [], ctx, (b, w) => {
+    if (b.starter?.[meKey()]) return { ok: false, reason: 'Auntie Brindle has already given you a stall' };
+    if (w.home) return { ok: false, reason: 'you already have a store' };
+    const stall = buildCity('brindlemarket').plots.filter(p => p.tier === 'stall' && p.district === 'market' && !b.props[p.id]).sort((a, c) => a.rentDay - c.rentDay || a.id.localeCompare(c.id))[0];
+    if (!stall) return { ok: false, reason: 'no market stall is free' };
+    const r = Prop.rent(b, stall, w, ctx.now ?? Date.now(), meKey(), null, PROPERTY.starterDays);
+    if (r.ok) (b.starter ||= {})[meKey()] = true;
+    return r;
+  });
+}
+export function giveNotice(id, ctx = {}) { const plot = P(id); return plot ? propCall('giveNotice', [id], ctx, (b, w) => Prop.giveNotice(b, plot, w, ctx.now ?? Date.now())) : noPlot; }
+// Settle your buildings up to now (real days: rent, tax, NPC rent, tenants, notices). ctx: { gold, name, now }.
+// Online the server keeps the time (now is not sent).
+export async function settleProperties(ctx = {}) {
+  if (net && charId && typeof net.settleProperties === 'function') {
+    trustPurse(ctx.gold);
+    const r = await rpc('settleProperties', isOnline() || ctx.now == null ? {} : { p_now: ctx.now });
+    return r.ok ? { ok: true, ...r.data } : { ok: false, reason: cleanError(r.error || r.skipped) };
+  }
+  const b = local(), who = Prop.whoOf(b, meKey(), ctx.name || 'You', ctx.gold ?? 0);
+  const r = Prop.settle(b, plotById, who, ctx.now ?? Date.now(), { gold: ctx.gold ?? 0 });
+  saveLocal();
+  const home = Prop.whoOf(b, meKey()).home;
+  return { ok: true, gold: (ctx.gold ?? 0) + r.gold, delta: r.gold, lines: r.lines, evicted: r.evicted, repossessed: r.repossessed,
+    store: home ? Prop.propJson(plotById(home), Prop.rowOf(b, plotById(home)), meKey()) : null };
+}
+
+// Neighbours: every store in a city that is not yours, from one list_properties call (players' stores and the NPC
+// merchants players let their buildings to). A store's shelves load when you walk in (loadNeighborShop); against
+// the local backends they are cheap and come at once.
+export async function listNeighbors(city = 'brindlemarket') {
+  const props = await listProperties(city);
+  if (!props) return [...neighbors.values()];
+  const seen = new Set();
+  for (const p of props) {
+    if (!p.occupant || p.mine) continue;
+    const npc = p.occupant === 'npc', houseId = p.house_id;
+    const ownerId = npc ? 'npc:' + p.id : houseId ?? 'plot:' + p.id;
+    seen.add(ownerId);
+    const was = neighbors.get(ownerId);
+    const n = Object.assign(was || {}, { ownerId, name: npc ? p.npc_name : p.occupant_name, plotId: p.id, city: p.city, grid: p.grid, npc, houseId, door: p.door,
+      remote: !npc && !!net && !String(houseId).startsWith('npc') });
+    if (!was) neighbors.set(ownerId, n);
+  }
+  for (const k of [...neighbors.keys()]) if (!seen.has(k) && neighbors.get(k).city === city) neighbors.delete(k);
+  for (const n of neighbors.values()) {
+    if (n.city !== city) continue;
+    if (!n.remote && n.shop) Shop.restockNeighbor(n.shop);       // the street restocks between visits
+    else if (!n.shop && (!n.remote || !isOnline())) await loadNeighborShop(n.ownerId);   // local and cheap: load now
+  }
+  return [...neighbors.values()].filter(n => n.city === city);
+}
+// A neighbour's shelves (fetched for a remote store, made for an NPC merchant or a local shopkeeper).
+export async function loadNeighborShop(ownerId, force = false) {
+  const n = neighbors.get(ownerId);
+  if (!n) return null;
+  if (n.shop && !force) return n.shop;
+  if (n.npc) n.shop = Shop.makeNeighborShop(n.name, hashStr(n.plotId), { level: 4 + hashStr(n.plotId) % 18, grid: n.grid });
+  else if (n.remote) {
+    const full = await tryNet('listShop', n.houseId);
+    if (full && full.owner_id !== charId) { const s = shopFromHouse(full, n.grid); if (n.shop) Object.assign(n.shop, s); else n.shop = s; n.ownerLevel = full.owner_level ?? null; }
+  } else {
+    const i = NEIGHBOR_NAMES.indexOf(n.name);
+    n.shop = Shop.makeNeighborShop(n.name, hashStr(n.name) + Math.max(0, i), { level: [14, 6, 22, 9][Math.max(0, i) % 4], grid: n.grid });   // one of them is new at it
+  }
+  if (n.shop) n.ownerLevel ??= n.shop.ownerLevel ?? null;
+  return n.shop || null;
 }
 export function neighborShop(ownerId) { return neighbors.get(ownerId)?.shop || null; }
 const shopListeners = new Set();
@@ -226,7 +360,8 @@ export function trustClient({ gold, netIds = [] } = {}) {
 // then the local copy of the shelf is updated to match.
 export async function buyFromShop(ownerId, listingId, price, expectedListing) {
   const n = neighbors.get(ownerId);
-  if (!n) return { ok: false, reason: 'shop closed' };
+  if (!n || !n.shop) return { ok: false, reason: 'shop closed' };
+  if (n.npc && isOnline()) return { ok: false, reason: 'NPC merchants only sell to townsfolk on a live server: window shopping only.' };
   const [fid, si] = String(listingId).split(':').map(Number);
   const slot = n.shop.fixtures.find(f => f.id === fid)?.slots[si];
   if (isOnline() && (!n.remote || !slot?.item || !slot.netListing || slot.netListing !== expectedListing || slot.price !== price)) return { ok: false, reason: 'This listing has changed. Refresh the shop.' };
@@ -253,11 +388,17 @@ const NET_FIX = { fix_shelf: 'shelf', fix_fridge: 'fridge', fix_bin: 'bin', fix_
 export const syncLog = [];   // last RPC outcomes, for the HUD and the smoke test
 let netHouse = null;
 function note(fn, r) { syncLog.push({ fn, ok: r.ok, skipped: r.skipped || null, error: r.error || null, t: Date.now() }); if (syncLog.length > 50) syncLog.shift(); return r; }
+// PT404 'you have no store yet' from any store RPC: game.js says so and looks at its property again.
+const noStore = new Set();
+export const onNoStore = cb => { noStore.add(cb); return () => noStore.delete(cb); };
 async function rpc(fn, ...args) {
   if (!net || !charId) return note(fn, { ok: false, skipped: 'no server character' });
   if (typeof net[fn] !== 'function') return note(fn, { ok: false, skipped: 'net.js has no ' + fn });
   try { return note(fn, { ok: true, data: await net[fn](charId, ...args) }); }
-  catch (e) { console.warn('[aotd] ' + fn + ' refused:', e?.status || '', e?.message || e); return note(fn, { ok: false, error: `${e?.status || ''} ${e?.message || e}`.trim() }); }
+  catch (e) {
+    if (/no store yet|store is closed/i.test(e?.message || '')) { for (const cb of noStore) { try { cb(fn); } catch { } } return note(fn, { ok: false, error: `404 ${e.message}`, noStore: true }); }
+    console.warn('[aotd] ' + fn + ' refused:', e?.status || '', e?.message || e); return note(fn, { ok: false, error: `${e?.status || ''} ${e?.message || e}`.trim() });
+  }
 }
 export const hasServerCharacter = () => !!(net && charId);
 // A client item in net.js's item shape (BACKEND.md "Items").
@@ -379,7 +520,8 @@ export async function listItem(shop, fixtureId, slot, item, price) {
   return r;
 }
 // NPC sales: report which server listings sold (the server caps the rate and the price).
-export const settleShop = listingIds => listingIds.length ? rpc('settleShop', listingIds) : note('settleShop', { ok: false, skipped: 'no server listings sold' });
+// With no store the server refuses settle_shop (PT404): settle_properties settles your buildings instead.
+export const settleShop = (listingIds, hasStore = true) => !hasStore ? settleProperties({}) : listingIds.length ? rpc('settleShop', listingIds) : note('settleShop', { ok: false, skipped: 'no server listings sold' });
 export const unlistItem = listing => rpc('unlistItem', listing);
 export const reprice = (listing, price) => rpc('reprice', listing, price);
 export const placeFixture = (type, x, z, rot) => rpc('placeFixture', NET_FIX[type], x, z, rot * 90);
