@@ -421,7 +421,7 @@ test('professions: one primary (switching resets skill), quality 94-101, gather 
 
 // ------------------------------------------------------------------ the game
 
-test('game: starts in the race zone, travels to neighbours, vendor pays ~15%, PvE death keeps the bag', async () => {
+test('game: starts in the race zone, travels to neighbours, vendor pays ~15%, PvE death leaves a body to recover', async () => {
   const G = createGame({ seed: 5 });
   await G.start({ name: 'T', race: 'tuskling', cls: 'bouncer', ruleset: 'pve' });
   assert.equal(G.mode, 'field');
@@ -442,7 +442,17 @@ test('game: starts in the race zone, travels to neighbours, vendor pays ~15%, Pv
   mon.autoTarget = G.hero.id;
   for (let k = 0; k < 900 && G.hero.hp > 0 && G.char.bag && !G.deathReport; k++) G.step(1 / 60);
   assert.ok(G.deathReport, 'died');
-  assert.equal(G.char.bag.slots.filter(Boolean).length, n);
+  assert.equal(G.char.bag.slots.filter(Boolean).length, 0, 'nothing was protected: it all stayed in the body');
+  const body = G.bodies()[0];
+  assert.ok(body && body.zone === 'truffle_barrows' && body.items.length === n && G.deathReport.body === body, 'one body, where you fell, with the bag in it');
+  assert.ok(G.deathReport.dist > 0 && !G.deathReport.pvp, 'the card says how far it is');
+  G.hero.x = body.x; G.hero.z = body.z;
+  const spot = G.interactables().find(o => o.kind === 'body');
+  assert.match(spot.label, /^Recover your body \(\d+ stacks?, (29|30):\d\d left\)$/);
+  await G.interact(spot.id);
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(G.char.bag.slots.filter(Boolean).length, n, 'recovered everything');
+  assert.equal(G.bodies().length, 0);
 });
 test('game: quest turn-in, craft, gather and the Two Rocks win through the game loop', async () => {
   const G = createGame({ seed: 8 });
@@ -1796,4 +1806,172 @@ test('cart: the golem holds items, loot overflows into it, dismissing keeps them
   assert.deepEqual(fell.map(g => g.item.id).sort(), ['mimic_teeth', 'rat_tails'], 'everything fell on the ground');
   assert.ok(fell.every(g => Math.hypot(g.x - pet.x, g.z - pet.z) < 2), 'at the golem\'s body');
   assert.ok(G.log.some(l => /spilled on the ground/.test(l.msg)), 'and it says so');
+});
+
+// ------------------------------------------------------------------ corpse runs (js/corpse.js, js/corpse-run.js)
+test('corpse: what a death drops, who may loot it, and what happens when its time is up', async () => {
+  const Corpse = await import('../js/corpse.js');
+  const b = Bag.newBag();
+  for (let i = 0; i < 8; i++) Bag.addItem(b, D.makeGear(rng(i + 1), 3));
+  Bag.toggleProtect(b, 0); Bag.toggleProtect(b, 3);
+  const keep = [b.slots[0], b.slots[3]], first = b.slots[1];
+  const dropped = Bag.dropOnDeath(b);
+  assert.equal(dropped.length, 6);
+  assert.ok(dropped[0] === first, 'the same objects move (a claim id landing later is on the body too)');
+  assert.deepEqual(b.slots.filter(Boolean), keep, 'protected slots stay');
+  // the Bag of Holding On's goods slot keeps goods, not gear
+  const h = Bag.newBag(); Bag.upgradeToHoldingOn(h); h.slots[26] = D.makeGood('slime_jelly', 3); h.goodsSlot = 26; h.slots[2] = D.makeGear(rng(3), 2);
+  assert.equal(Bag.dropOnDeath(h).length, 1); assert.ok(h.slots[26]);
+  const t0 = 1e12;
+  const pve = Corpse.makeBody({ id: 1, owner: 'me', ownerName: 'Me', ruleset: 'pve', zone: 'furrowfield', x: 5, z: 6, items: dropped, at: t0 });
+  const pvp = Corpse.makeBody({ id: 2, owner: 'me', ownerName: 'Me', ruleset: 'pvp', zone: 'furrowfield', x: 5, z: 6, items: dropped.slice(0, 2), at: t0 });
+  assert.equal(Corpse.cannotLoot(pve, 'me', t0 + 1000), null);
+  assert.match(Corpse.cannotLoot(pve, 'rival', t0 + 1000), /only Me can recover/);
+  assert.equal(Corpse.cannotLoot(pvp, 'rival', t0 + 1000), null, 'PvP: anyone, at once (no killer head start)');
+  assert.equal(Corpse.cannotLoot(pvp, 'me', t0), null);
+  assert.match(Corpse.cannotLoot(pvp, 'me', t0 + 30 * 60 * 1000), /gone/);
+  assert.equal(Corpse.clock(pve, t0), '30:00');
+  // half a bag's room: the rest stays in the body
+  let room = 2; const got = Corpse.recover(pvp, () => room-- > 0);
+  assert.equal(got.length, 2); assert.equal(pvp.items.length, 0);
+  const late = Corpse.expire([pve, Corpse.makeBody({ id: 3, owner: 'me', ruleset: 'pvp', zone: 'x', x: 0, z: 0, items: [D.makeGood('bone_meal', 1)], at: t0 })], t0 + 31 * 60 * 1000);
+  assert.equal(late.live.length, 0);
+  assert.equal(late.toBank.length, 6, 'PvE: to the Lost and Found');
+  assert.equal(late.lost.length, 1, 'PvP: gone');
+  const older = Corpse.makeBody({ id: 4, owner: 'me', ruleset: 'pve', zone: 'a', x: 0, z: 0, items: [first], at: t0 });
+  const newer = Corpse.makeBody({ id: 5, owner: 'me', ruleset: 'pve', zone: 'b', x: 0, z: 0, items: [first], at: t0 + 5 });
+  assert.equal(Corpse.pointAt([older, newer], 'me', 'a'), older, 'the one in your zone first');
+  assert.equal(Corpse.pointAt([older, newer], 'me', 'c'), newer, 'else the newest');
+});
+
+test('corpse run, PvE: a body waits, then goes to the Lost and Found; a second death leaves a second body', async () => {
+  const G = createGame({ seed: 61 });
+  await G.start({ name: 'Runner', race: 'hearthfolk', cls: 'bouncer', ruleset: 'pve' });
+  G.char.bag.slots.fill(null);
+  G.give(D.makeGood('mimic_teeth', 2)); G.give(D.makeGood('bone_meal', 1)); G.give(D.makeGood('slime_jelly', 4));
+  Bag.toggleProtect(G.char.bag, 2);
+  const die = () => { const mon = G.world.ents.find(e => e.kind === 'monster' && e.alive); G.hero.hp = 1; G.hero.mitigation = 0; C.dealDamage(G.world, mon, G.hero, 1e6, { direct: false }); G.step(1 / 60); };
+  G.hero.x = 200; G.hero.z = -150;
+  die();
+  assert.ok(G.deathReport?.body, 'a body');
+  assert.equal(G.char.bag.slots.filter(Boolean).length, 1, 'the protected stack stays');
+  assert.equal(G.bodies()[0].items.length, 2);
+  assert.ok(Math.abs(G.bodies()[0].x - 200) < 1 && Math.abs(G.bodies()[0].z + 150) < 1, 'where you fell');
+  assert.ok(Math.hypot(G.hero.x, G.hero.z) < 30, 'you wake at the zone\'s town');
+  G.deathReport = null;
+  G.give(D.makeGood('mushroom_caps', 2));
+  G.hero.x = -120; G.hero.z = 90;
+  G.char.lastDeathAt = 0; die();
+  assert.equal(G.bodies().length, 2, 'a second body; the first keeps its items where it lies');
+  assert.equal(G.bodyHere(), G.bodies()[0]);
+  assert.ok(G.bodyHere().x < 0, 'the newest is the one pointed at');
+  // someone else cannot have a PvE body
+  assert.match((await G.recoverBody('nope')).reason, /gone/);
+  // half an hour later
+  G.bodyTick(Date.now() + 31 * 60 * 1000);
+  assert.equal(G.bodies().length, 0);
+  assert.equal(G.lostFound().length, 3, 'everything went to the Lost and Found');
+  assert.ok(G.log.some(l => /Lost and Found/.test(l.msg)));
+  G.enter('town');
+  const bank = G.interactables().find(o => o.kind === 'bank');
+  G.hero.x = bank.x; G.hero.z = bank.z;
+  G.interact(bank.id);
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(G.lostFound().length, 0);
+  assert.equal(G.char.bag.slots.filter(Boolean).length, 4, 'the Counting House hands it all back');
+});
+
+test('corpse run, PvP: a monster death leaves a body anyone may loot, and it rots away after 30 minutes', async () => {
+  const G = createGame({ seed: 62 });
+  await G.start({ name: 'Racer', race: 'tuskling', cls: 'bouncer', ruleset: 'pvp' });
+  G.char.bag.slots.fill(null);
+  G.give(D.makeGood('mimic_teeth', 2));
+  const mon = G.world.ents.find(e => e.kind === 'monster' && e.alive);
+  G.hero.x = 150; G.hero.z = 150; G.hero.hp = 1;
+  C.dealDamage(G.world, mon, G.hero, 1e6, { direct: false }); G.step(1 / 60);
+  const body = G.bodies()[0];
+  assert.ok(body && body.ruleset === 'pvp' && G.deathReport.pvp);
+  const Corpse = await import('../js/corpse.js');
+  assert.equal(Corpse.cannotLoot(body, 'someone else'), null, 'the race is on');
+  G.bodyTick(Date.now() + 31 * 60 * 1000);
+  assert.equal(G.bodies().length, 0);
+  assert.equal(G.lostFound().length, 0, 'PvP: gone, not banked');
+  assert.ok(G.log.some(l => /rotted away/.test(l.msg)));
+});
+
+test('corpse run: a death in a dungeon leaves the body at its door outside', async () => {
+  const G = createGame({ seed: 63 });
+  await G.start({ name: 'Delver', race: 'hearthfolk', cls: 'bouncer', ruleset: 'pve' });
+  G.char.bag.slots.fill(null); G.give(D.makeGood('mimic_teeth', 2));
+  const dun = W.DUNGEONS.find(x => x.id !== 'dun_root_cellar' && x.entrances?.length);
+  G.enter('field', { zone: dun.entrances[0] });
+  const d = G.zone.dungeons.find(x => x.dungeon === dun.id);
+  assert.ok(d, 'its door');
+  G.enter('dungeon', { dungeon: dun.id });
+  const mon = G.world.ents.find(e => e.kind === 'monster' && e.alive);
+  G.hero.hp = 1; C.dealDamage(G.world, mon, G.hero, 1e6, { direct: false }); G.step(1 / 60);
+  const body = G.bodies()[0];
+  assert.equal(body.zone, dun.entrances[0]);
+  assert.ok(Math.hypot(body.x - d.x, body.z - d.z) < 4, 'by the door');
+  assert.notEqual(G.mode, 'dungeon', 'you wake outside');
+});
+
+// Last in the file: it seats online.js on net.js's offline world, which the tests above must not see.
+test('corpse run against the server (net.js offline world): the bag never loses sync, a failed claim is retried', async () => {
+  const Net = await import('../js/online.js');
+  const BC = globalThis.BroadcastChannel, SI = globalThis.setInterval;     // an open channel and its beat would keep node running
+  globalThis.BroadcastChannel = undefined; globalThis.setInterval = (...a) => { const t = SI(...a); t.unref?.(); return t; };
+  await Net.init();
+  assert.equal(Net.netMode(), 'offline', 'net.js offline world');
+  const G = createGame({ seed: 64 });
+  await G.start({ name: 'Synced', race: 'hearthfolk', cls: 'bouncer', ruleset: 'pve' });
+  assert.ok(Net.hasServerCharacter());
+  const W = Net._net()._world(), me = Net.selfId();
+  W.chars[me].loot_claimed_at -= 600000;
+  // loot on the server, and one stack still waiting for its claim when you die
+  G.give(D.makeGood('mimic_teeth', 2)); G.give(D.makeGood('bone_meal', 1));
+  G.netPending.items.push(...G.char.bag.slots.filter(x => x && !x.netId));
+  await G.flushClaim();
+  G.give(D.makeGood('mushroom_caps', 2));
+  const pending = G.char.bag.slots.find(x => x?.id === 'mushroom_caps');
+  G.netPending.items.push(pending);
+  W.chars[me].protected_slots = [19, 20, 21, 22, 23, 24]; G.char.bag.protected = [19, 20, 21, 22, 23, 24];   // the same locks on both sides
+  G.char.bag.slots[19] = G.char.bag.slots[0]; G.char.bag.slots[0] = null;
+  Object.values(W.items).find(i => i.id === G.char.bag.slots[19].netId).slot = 19;
+  const say0 = G.log.length;
+  const mon = F.makeMonster(G.world, Object.values(D.MONSTERS)[0], { x: G.hero.x + 1, z: G.hero.z, level: 1 });
+  G.hero.hp = 1; G.hero.mitigation = 0; C.dealDamage(G.world, mon, G.hero, 1e6, { direct: false }); G.step(1 / 60);
+  assert.ok(G.deathBusy, 'the death is being reported');
+  await G.deathBusy;
+  const body = G.bodies()[0];
+  assert.ok(body && body.net && !body.pending, 'the server\'s body');
+  assert.ok(body.items.some(x => x.id === 'mushroom_caps'), 'loot still being claimed went into the body too');
+  assert.ok(Object.values(W.items).filter(i => i.corpse_id === body.id).length === body.items.length, 'the server holds the same');
+  const sync = await G.syncServer();
+  assert.ok(!G.log.slice(say0).some(l => /didn't have/.test(l.msg)), 'no "the server didn\'t have" after the death');
+  assert.equal(sync.dropped ?? 0, 0);
+  G.hero.x = body.x; G.hero.z = body.z;
+  const n = G.char.bag.slots.filter(Boolean).length, k = body.items.length;
+  const r = await G.recoverBody(body.id);
+  assert.ok(r.ok && r.taken === k, 'recovered');
+  assert.equal(G.char.bag.slots.filter(Boolean).length, n + k);
+  await G.syncServer();
+  assert.ok(!G.log.slice(say0).some(l => /didn't have/.test(l.msg)), 'nor after recovering it');
+  assert.equal(G.char.bag.slots.filter(Boolean).length, n + k, 'still all there after a sync');
+  // a claim the server never answers goes back in the queue whole
+  const net = Net._net(), real = net.claimLoot;
+  net.claimLoot = async () => { throw new TypeError('Failed to fetch'); };
+  G.give(D.makeGood('bone_meal', 1)); const it = G.char.bag.slots.find(x => x?.id === 'bone_meal' && !x.netId);
+  G.netPending.items.push(it); G.netPending.gold += 7; G.netPending.xp += 3;
+  const failed = await G.flushClaim();
+  assert.equal(failed.ok, false);
+  assert.ok(G.netPending.items.includes(it) && G.netPending.gold === 7 && G.netPending.xp === 3, 'items, gold and XP back for the retry');
+  net.claimLoot = async () => { const e = new Error('loot too fast'); e.status = 429; throw e; };
+  await G.flushClaim();
+  assert.ok(G.netPending.items.includes(it), '"slow down" is retried too');
+  net.claimLoot = async () => { const e = new Error('that is not loot'); e.status = 403; throw e; };
+  await G.flushClaim();
+  assert.equal(G.netPending.items.length, 0, 'a refusal is not');
+  net.claimLoot = real;
+  globalThis.BroadcastChannel = BC; globalThis.setInterval = SI;
 });

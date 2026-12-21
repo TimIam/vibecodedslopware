@@ -355,9 +355,22 @@ The server persists each outdoor anchor and distance allowance across reconnects
 
 Each class gets a basic attack and three PvP variants of signature abilities at every level. Keys 1–4 use the current bindings. A 1 s global cooldown applies to every action. Stuns stop actions but allow movement and cleanses. Each stun grants 4 seconds of stun immunity from its start. Different percentage modifiers multiply and matching effects refresh. The client catalogue is `js/field-kits.js`. PostgreSQL checks class, range, immunity and cooldowns against `aotd.field_moves`. Use `node tools/field-balance.mjs --sql` to generate values for a new migration.
 
-Combat occurs in the existing outdoor scene. The browser predicts movement and sends up to 32 bends. PostgreSQL sweeps the entire path including the player radius, charges for bends, and rolls back the movement and any side effects when blocked. Clients use accepted positions for active opponents. Enemy AI runs locally and pauses for combatants. Damage, cooldowns, kill credit and the corpse transfer are computed by PostgreSQL. The client cannot execute report_kill, confirm_defeat or duel. Only the killer can loot the corpse for the first minute. Equipment, bank contents and protected bag slots stay with the victim. The winner collects as many stacks as fit. A corpse expires after 15 minutes.
+Combat occurs in the existing outdoor scene. The browser predicts movement and sends up to 32 bends. PostgreSQL sweeps the entire path including the player radius, charges for bends, and rolls back the movement and any side effects when blocked. Clients use accepted positions for active opponents. Enemy AI runs locally and pauses for combatants. Damage, cooldowns, kill credit and the corpse transfer are computed by PostgreSQL. The client cannot execute report_kill, confirm_defeat or duel. Since the corpse runs (below) anyone can loot the corpse at once, the victim included; the winner's client collects as many stacks as fit straight away. Equipment, bank contents and protected bag slots stay with the victim. A corpse expires after 30 minutes.
 
 Run `node tools/field-check.mjs` and `node tools/movement-check.mjs` with AOTD_PGLITE for authenticated database tests. Run `node tools/field-balance.mjs` for 18,000 seeded close-range bouts that alternate the opener and vary reaction times. The model excludes movement, terrain and focus fire. Use `node tools/multiplayer.mjs --simulate --field --all-classes` for three browser sessions with disposable PostgreSQL and local Auth and Realtime stand-ins. Live tests create persistent guest characters.
+
+## Corpse runs
+
+`20261221170000_aotd_corpse_run.sql`, `js/corpse.js` (the rules) and `js/corpse-run.js` (the client). Any death leaves a body where you fell holding everything outside the protected slots and the Bag of Holding On's goods slot; you wake at the zone's town (its plaza or hub, or outside the dungeon you died in) and run back.
+
+- **report_death(character, zone, x, z)**: the client reports its own death (the server does not see monster fights). One a character every 10 s (`last_death_at`). PvE takes the reported spot when it is in the zone's bounds; PvP takes it only within 80 m of the server's own position in the same zone. Returns the body (corpse_json with `kind` 'death', `owner_only`, `created_at`) or `{ corpse: null }` when nothing dropped.
+- **loot_corpse**: a PvE death's body refuses everyone but its owner. PvP bodies, PvP kills and Cart Golem spills are open to everyone at once (`killer_only_until` defaults to now()).
+- **Lost and Found**: a PvE body waits 30 minutes, then `corpses_to_bank` moves what is in it to the owner's bank (oldest first; a full bank leaves the rest in the body until there is room). `sweep`, `report_death` and `my_bodies` run it. The Counting House in Brindlemarket hands bank items back (move_item bank to bag).
+- **my_bodies(character)**: your live bodies, the other bodies in your zone (PvP) and your bank, the Lost and Found.
+- PvP bodies last 30 minutes; `sweep` deletes them with what is in them. Every death is its own body with its own clock.
+- The client takes the dropped items out of the bag before it reports, holds every sync until the report answers (`G.deathBusy`), claims loot still in flight first so the body takes it too, and puts everything back if the report fails. A loot claim that gets no answer or a server error (not a refusal) goes back in the queue whole.
+
+Checks: `tools/backend-corpse.mjs` (section 10 of backend-check), and the corpse tests in `tools/logic.test.mjs`.
 
 ## Realtime
 

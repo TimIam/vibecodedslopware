@@ -91,8 +91,8 @@ const load = s => (s.pop >= s.cap ? 'Full' : s.pop >= s.cap * 0.75 ? 'Busy' : s.
 
 // ---------------------------------------------------------------- screens
 const RULES = {
-  pve: [['good', 'Players cannot attack you.'], ['good', 'Keep your items when you die. A smith can repair worn gear.'], ['', 'The safe way to learn the game and run a store.']],
-  pvp: [['bad', 'Anyone can attack outside safe towns.'], ['bad', 'On PvP death you drop unlocked bag items.'], ['good', 'About 30% more loot, and better odds of the next rarity up.']],
+  pve: [['good', 'Players cannot attack you.'], ['good', 'Die and your unlocked items wait in your body. Only you can loot it, and the bank keeps it if you are late.'], ['', 'The safe way to learn the game and run a store.']],
+  pvp: [['bad', 'Anyone can attack outside safe towns.'], ['bad', 'Die and your unlocked items lie in your body for anyone to loot.'], ['good', 'About 30% more loot, and better odds of the next rarity up.']],
 };
 function paintServers() {
   const box = root?.querySelector('.fe-servers .srv-grid'); if (!box) return;

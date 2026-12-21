@@ -217,6 +217,8 @@ function marks(G) {
   for (const s of ql.story) { const z = W.NPC[s.step?.npc]?.zone || W.NPC[s.step?.to]?.zone || s.step?.zone || (W.DUNGEON[s.step?.dungeon] && W.ZONES.find(x => x.dungeons?.includes(s.step.dungeon))?.id); if (W.ZONE[z]) at(z).story.push(s.title); }
   for (const z of W.ZONES) for (const d of z.dungeons || []) { const D = W.DUNGEON[d]; if (D) at(z.id).dungeons.push(D); }
   for (const [b, z] of Object.entries(W.WORLD_BOSS_ZONES || {})) if (W.ZONE[z]) at(z).bosses.push(b === 'boss_grubb' ? 'Grubb, at the Two Rocks' : pretty(b));
+  let bodies = []; try { bodies = G.bodies?.() || []; } catch { }
+  for (const b of bodies) { const z = b.zone === 'town' ? 'middling_wood' : b.zone; if (W.ZONE[z]) at(z).body = (at(z).body || 0) + 1; }   // corpse runs: where your bodies lie
   return m;
 }
 
@@ -227,6 +229,7 @@ const ICON = {
   quest: ch => `<circle r="6.6" fill="#ffd84a" stroke="#3a2406" stroke-width="1.3"/><text y="4.4" text-anchor="middle" font-size="12" font-weight="900" font-family="Georgia, serif" fill="#3a2406" stroke="none">${ch}</text>`,
   story: `<circle r="6.6" fill="#b070f0" stroke="#2a0c4a" stroke-width="1.3"/><path d="M0-4.4L1.3-1.3L4.4 0L1.3 1.3L0 4.4L-1.3 1.3L-4.4 0L-1.3-1.3Z" fill="#fff" stroke="none"/>`,
   capital: `<path d="M0-5L1.5-1.6L5-1.4L2.3.9L3.1 4.4L0 2.5L-3.1 4.4L-2.3.9L-5-1.4L-1.5-1.6Z" fill="#fff" stroke="none"/>`,
+  body: `<path d="M-4.6 6V-1.6Q-4.6-6.4 0-6.4Q4.6-6.4 4.6-1.6V6Z" fill="#c8e8ff" stroke="#1c2a3a" stroke-width="1.3"/><path d="M0-4V2.4M-2.2-1.6H2.2" stroke="#1c2a3a" stroke-width="1.3"/>`,
   you: `<path d="M-16 0L-27-8V8Z" fill="#ffd84a" stroke="#3a2406" stroke-width="1.6" stroke-linejoin="round"/>`,
 };
 
@@ -251,6 +254,7 @@ export function render(el, { G, onTravel }) {
       for (const d of mk.dungeons) put(ICON.dungeon, side * (17 + 13 * slot++), 6);
       if (mk.bosses.length) put(ICON.boss, side * (17 + 13 * slot++), 6);
       if (mk.quests.length) put(ICON.quest(mk.ready ? '?' : '!'), l.k === 'top' || l.k === 'bottom' ? 12 : side * -13, -10);
+      if (mk.body) put(`<circle class="pulse" r="9" fill="none" stroke="#c8e8ff" stroke-width="2"/>${ICON.body}`, l.k === 'top' || l.k === 'bottom' ? 0 : side * -13, l.k === 'top' ? 15 : -22);
       if (mk.story.length) put(ICON.story, l.k === 'top' || l.k === 'bottom' ? -12 : side * -13, mk.quests.length && l.k !== 'top' && l.k !== 'bottom' ? 6 : -10);
     }
     return `<g class="z ${st}${go.has(z.id) ? ' go' : ''}" data-z="${z.id}">${st === 'here' ? `<circle class="pulse" cx="${x}" cy="${y}" r="16"/><circle class="spin" cx="${x}" cy="${y}" r="20.5"/>` : ''}${go.has(z.id) ? `<circle class="halo" cx="${x}" cy="${y}" r="15"/>` : ''}
@@ -266,7 +270,7 @@ export function render(el, { G, onTravel }) {
   if (!el.querySelector('.mapwrap')) { el.innerHTML = `<div class="mapwrap"><div class="mapinner">${baseSvg()}<svg class="mp-top" viewBox="0 0 ${WD} ${HT}"></svg></div><div class="mapctl"><button class="mc-in" title="Zoom in (or scroll)">+</button><button class="mc-out" title="Zoom out">&minus;</button><button class="mc-home" title="Show the whole map">1:1</button></div><div class="mapzoom"></div></div><div class="legend"></div>`; wireView(el); }
   const topSvg = `${regions}${routes}${nodes}${town}`, fresh = el._top !== topSvg;
   if (fresh) { el._top = topSvg; UI.hideTip(); el.querySelector('.mp-top').innerHTML = topSvg; }
-  if (fresh) el.querySelector('.legend').innerHTML = `${lg(`<circle r="6" fill="#e8dcc0" stroke="${RING.here}" stroke-width="3"/>`, 'You are here')}${lg(`<circle r="6" fill="#e8dcc0" stroke="${RING.go}" stroke-width="3"/>`, 'Travel there now')}${lg(`<circle r="6" fill="#e8dcc0" stroke="${RING.danger}" stroke-width="3"/>`, `Too dangerous at level ${lv}`)}${lg(`<circle r="6.4" fill="#b8483a" stroke="#4a3420" stroke-width="2"/><path d="M-3-3L3 3M3-3L-3 3" stroke="#fff" stroke-width="1.8"/>`, 'Contested (open war on PvP)')}${lg(ICON.quest('!'), 'Quest')}${lg(ICON.story, 'Story')}${lg(ICON.dungeon, 'Dungeon')}${lg(ICON.boss, 'World boss')}${lg(`<circle r="7" fill="#7aa860" stroke="#4a3420" stroke-width="2"/>${ICON.capital}`, 'Capital')}`;
+  if (fresh) el.querySelector('.legend').innerHTML = `${lg(`<circle r="6" fill="#e8dcc0" stroke="${RING.here}" stroke-width="3"/>`, 'You are here')}${lg(`<circle r="6" fill="#e8dcc0" stroke="${RING.go}" stroke-width="3"/>`, 'Travel there now')}${lg(`<circle r="6" fill="#e8dcc0" stroke="${RING.danger}" stroke-width="3"/>`, `Too dangerous at level ${lv}`)}${lg(`<circle r="6.4" fill="#b8483a" stroke="#4a3420" stroke-width="2"/><path d="M-3-3L3 3M3-3L-3 3" stroke="#fff" stroke-width="1.8"/>`, 'Contested (open war on PvP)')}${lg(ICON.quest('!'), 'Quest')}${lg(ICON.story, 'Story')}${lg(ICON.dungeon, 'Dungeon')}${lg(ICON.boss, 'World boss')}${lg(ICON.body, 'Your body')}${lg(`<circle r="7" fill="#7aa860" stroke="#4a3420" stroke-width="2"/>${ICON.capital}`, 'Capital')}`;
   const tipFor = id => {
     if (id === 'town') return [{ text: 'Brindlemarket', color: '#ffd36b' }, { text: 'Neutral grand market · sanctuary', color: '#ccc' }, { text: 'The market town beside the Two Rocks. Your store is here, and nobody may be attacked inside the walls on any server.', cls: 'desc' }, { rule: true }, inTown ? { text: 'You are here.', cls: 'gold' } : tgo ? { text: 'Click to travel.', cls: 'ok' } : { text: 'Reached from the Middling Wood.', cls: 'fine' }];
     const z = W.ZONE[id], st = state(z), mk = M[id], reg = W.REGIONS.find(r => r.id === z.region);
@@ -274,6 +278,7 @@ export function render(el, { G, onTravel }) {
       { row: ['Land', z.biome] }, (z.city || z.hub) && { row: [z.city ? 'Capital' : 'Outpost', z.city ? W.CITIES.find(c => c.id === z.city)?.name || pretty(z.city) : z.hub] }];
     for (const d of mk?.dungeons || []) lines.push({ row: ['Dungeon', `${d.name} (${d.level})`] });
     for (const b of mk?.bosses || []) lines.push({ row: ['World boss', b] });
+    if (mk?.body) lines.push({ rule: true }, { text: mk.body > 1 ? `${mk.body} of your bodies lie here. Run back to recover them.` : 'Your body lies here. Run back to recover it.', color: '#c8e8ff' });
     if (mk?.story.length || mk?.quests.length) { lines.push({ rule: true }); for (const s of mk.story) lines.push({ text: 'Story: ' + s, cls: 'gold' }); for (const q of mk.quests) lines.push({ text: q, cls: /hand in/.test(q) ? 'ok' : '' }); }
     lines.push({ rule: true }, st === 'here' ? { text: 'You are here.', cls: 'gold' } : go.has(id) ? { text: G.inCombat?.() ? 'You are in combat.' : 'Click to travel.', cls: G.inCombat?.() ? 'bad' : 'ok' } : { text: st === 'danger' ? `Much too dangerous at level ${lv}.` : 'No road from where you stand.', cls: st === 'danger' ? 'bad' : 'fine' });
     return lines.filter(Boolean);
