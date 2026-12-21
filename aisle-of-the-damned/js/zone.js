@@ -29,7 +29,7 @@ import { buildCity } from './city.js';
 export { PLAZA_R, CAPITAL_R };
 export const HALF = FIELD_HALF;             // a field spans [-HALF, HALF] on x and z
 // How much of everything a field holds, per km² of field outside the plaza or city (champions: per zone).
-export const DENSITY = { camps: 110, nodes: 120, decor: 240, champions: 8 };
+export const DENSITY = { camps: 400, nodes: 120, decor: 240, champions: 8 };
 // Middling Wood: the Brindlemarket gate on the south edge, and the Two Rocks clearing beside the road to it. The
 // rocks stay pathLength apart (Grubb's laps are tuned on that walk); the clearing round them is wider than before.
 export const BRINDLE_EXIT = [0, HALF - 6];
@@ -384,10 +384,10 @@ export function buildZone(zoneId) {
   let cid = 0;
   // the places first: each holds its own pack of camps
   if (normals.length) for (const p of out.pois) {
-    const want = (p.kind === 'camp' ? 8 : 5) + Math.floor(rc() * 3), u = band(p.x, p.z);
-    for (let j = 0, k = 0; j < want && k < 80; k++) {
+    const want = (p.kind === 'camp' ? 11 : 7) + Math.floor(rc() * 4), u = band(p.x, p.z);
+    for (let j = 0, k = 0; j < want && k < 120; k++) {
       const a = rc() * Math.PI * 2, d = 8 + rc() * (p.r + 10), x = p.x + Math.cos(a) * d, zz = p.z + Math.sin(a) * d;
-      if (!campOk(x, zz, 9) || campGrid.nearest(x, zz, 16) < 16) continue;
+      if (!campOk(x, zz, 9) || campGrid.nearest(x, zz, 13) < 13) continue;
       const [def, lv] = pickDef(clamp01(u + (rc() - 0.5) * 0.12), p.mons, rc);
       addCamp(cid++, x, zz, pack(x, zz, def, lv, 1 + Math.floor(rc() * 3)), { poi: p.id }); j++;
     }
@@ -403,10 +403,10 @@ export function buildZone(zoneId) {
       const d = campGrid.nearest(x, zz, 160);
       if (d > bd) { bd = d; best = [x, zz]; }
     }
-    if (!best || bd < 26) break;
+    if (!best || bd < 16) break;
     const [x, zz] = best, u = band(x, zz);
     const [def, lv] = pickDef(u, null, rc);
-    addCamp(cid++, x, zz, pack(x, zz, def, lv, 1 + Math.floor(rc() * (2.4 + u))));
+    addCamp(cid++, x, zz, pack(x, zz, def, lv, 1 + Math.floor(rc() * (2.8 + 1.2 * u))));   // 1-3 by the easy way in, up to 4 in the far wilds
   }
   // champions: each named one in a lair at the far edge of the hardest place; elites (normals at the top of their
   // range, flagged champion) fill the rest of the zone's quota out in the far wilds
