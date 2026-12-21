@@ -10,7 +10,7 @@ PRODUCE = {   # what lies in a bin: (colour, radius, height, squash)
     'potato': ('potato', 0.066, 0.05), 'pump': ('pump', 0.14, 0.1), 'beet': ('beet', 0.066, 0.066), 'bun': ('bread', 0.085, 0.06), 'orange': ('orange', 0.066, 0.066), 'egg': ('cream', 0.045, 0.055)}
 
 
-def heap(p, kind, w, d, loc=(0, 0, 0), h=0.12, fill=0.95, seg=5, rows=1, up=1.0, base=True):
+def heap(p, kind, w, d, loc=(0, 0, 0), h=0.12, fill=0.95, seg=6, rows=2, up=1.0, base=True):
     """A mound of fruit filling w x d: the ones on top are drawn, the ones below are a dark bed."""
     c, r, rh = PRODUCE[kind]; x0, y0, z0 = loc; r *= 1.16; rh *= 1.16
     if base: p.dome(0.5, (x0, y0, z0), 'env', shade(c, 0.45), h=h * 0.8, seg=8, rows=1, sx=w * 1.02, sy=d * 1.02, skirt=0)
@@ -22,7 +22,7 @@ def heap(p, kind, w, d, loc=(0, 0, 0), h=0.12, fill=0.95, seg=5, rows=1, up=1.0,
             if p.rnd.random() > fill: continue
             x, y = x0 + u * (w / 2 - r * 0.4), y0 + v * (d / 2 - r * 0.4); z = z0 + h * q * up + p.rnd.uniform(-0.012, 0.012)
             k = p.rnd.uniform(0.9, 1.12); col = mix(shade(c, p.rnd.uniform(0.82, 1.16)), '#f0c040', p.rnd.uniform(0, 0.22) if kind in ('apple', 'pump', 'orange') else 0)
-            p.dome(r * k, (x, y, z), 'env', col, h=rh * k, seg=seg, rows=rows, skirt=0.5, o='nowear.nodirt')
+            p.dome(r * k, (x, y, z), 'env', col, h=rh * k, seg=seg, rows=rows, skirt=0.25, o='nowear.nodirt')
 
 
 def binful(p, kind, loc, rz=0.0, s=0.6, tilt=0.0, h=0.16, col=None, tag=True, fill=0.95):
@@ -423,7 +423,7 @@ def register(prop, kit):
     def _(p):
         # a cellar mouth in a hummock: dressed arch, steps down, a staff-only board somebody took seriously
         R = p.rnd; cols = ('dstone', 'dstone_l', 'stone_w')
-        i = len(p.p); p.blob(1.0, (0, 2.5, 0.0), 'env', '#68873c', (4.4, 3.05, 3.55), sub=3, amp=0.1, flat=-0.02, freq=1.2)
+        i = len(p.p); p.blob(1.0, (0, 2.5, 0.0), 'env', '#6f8f42', (4.4, 3.05, 3.55), sub=4, amp=0.13, flat=-0.02, freq=1.7)
         q = p.p[i]; q.v = [(x, max(y, -0.55) if abs(x) < 2.2 else y, z) for x, y, z in q.v]
         for sx in (-1, 1):
             with p.at((sx * 1.52, -1.25, 0)):
@@ -443,4 +443,8 @@ def register(prop, kit):
         for x, L in ((-1.0, 0.9), (-0.42, 0.55), (0.62, 1.15), (1.2, 0.7)):         # roots that have found their way over the lintel
             z = 2.92 + math.sqrt(max(0, 1.72 ** 2 - x * x)) * 0.86
             p.tube([(x * 0.9, -0.5, z + 0.12), (x, -1.5, z + 0.05), (x * 1.04, -1.84, z - 0.12), (x * 1.0 + 0.07, -1.82, z - L * 0.5), (x * 1.08, -1.86, z - L)], [0.08, 0.07, 0.05, 0.03, 0], 'env', 'wood_dd', seg=5, caps=False)
+        for a, t, s in ((0.3, 0.5, 0.62), (1.2, 0.75, 0.5), (2.2, 0.62, 0.7), (2.9, 0.4, 0.55), (4.2, 0.7, 0.45), (0.0, 0.85, 0.4), (3.3, 0.8, 0.42)):         # bedrock coming through the turf
+            c, h = math.cos(t * 1.57), math.sin(t * 1.57); p.stone(s * 1.7, s * 1.3, s * 0.9, (math.cos(a) * 4.3 * c, 2.5 + math.sin(a) * 2.95 * c, 3.5 * h), col=R.choice(('stone', 'stone_w', 'stone_c')), bev=s * 0.3, rot=(R.uniform(-20, 20), R.uniform(-20, 20), R.uniform(0, 90)), rough=0.06)
+        for k in range(34):                                                      # tussocks: short domes of lighter grass, thick at the crown
+            a = k * 2.4; t = 0.25 + 0.7 * ((k * 0.618) % 1); c, h = math.cos(t * 1.57), math.sin(t * 1.57); s = R.uniform(0.22, 0.5); p.dome(s, (math.cos(a) * 4.35 * c, 2.5 + math.sin(a) * 3.0 * c, 3.5 * h - 0.02), 'env', R.choice(('#7fa04a', '#87a850', '#5f7f38', '#94ac58')), h=s * 0.45, seg=8, rows=2, skirt=0.2, amp=0.12)
         for k in range(9): a = tau * k / 9; p.tuft((math.cos(a) * 3.2, 2.5 + math.sin(a) * 2.2, 2.05 if abs(math.cos(a)) < 0.9 else 1.6), 4, 0.5, '#86a24c', 0.4)

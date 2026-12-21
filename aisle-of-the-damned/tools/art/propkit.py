@@ -183,6 +183,13 @@ class Prop:
         s.ao_d, s.ao_k, s.ground = 0.9, 0.85, True
         s.fold = {}                                                   # material -> material (fewer draw calls)
         s.jit = 0.09
+        s.near = False                                                # players stand next to it: rounder still
+
+    def round(s, seg, r):
+        """Enough sides for a round thing of radius r (metres) to look round where it stands; four sides stay four."""
+        if seg <= 4: return seg
+        r = max(1e-3, r * abs(s.stack[-1].determinant()) ** (1 / 3)); e = 0.008 if s.near else 0.016
+        return max(seg, min(28, math.ceil(math.pi / math.acos(max(-0.5, 1 - e / r)))))
 
     # ---- placement
     def at(s, loc=(0, 0, 0), rz=0.0, scale=1.0, rot=None):
@@ -299,6 +306,8 @@ class Prop:
 
     def lathe(s, prof, seg, mat, col, loc=(0, 0, 0), rot=None, o='', phase=0.0, sx=1.0, sy=1.0, cols=None, ribs=0.0):
         """Turned shape from (radius, height) pairs, bottom to top; radius 0 closes an end."""
+        if not ribs and 'flat' not in o: seg = s.round(seg, max(r for r, _ in prof) * max(sx, sy))
+        if seg <= 6 and 'flat' not in o: o = (o + '.' if o else '') + 'round'
         v, f = [], []; rows = []
         for r, z in prof:
             if r <= 1e-6:
@@ -322,6 +331,8 @@ class Prop:
         """A round bar along points; r: one radius or one per point (0 = a point)."""
         P = [Vector(q) for q in pts]; n = len(P); r = list(r) if isinstance(r, (list, tuple)) else [r] * n
         ref = None; v, f, rows = [], [], []
+        if 'flat' not in o: seg = s.round(seg, max(r))
+        if 4 < seg <= 6 and 'flat' not in o: o = (o + '.' if o else '') + 'round'
         for i in range(n):
             d = (P[min(n - 1, i + 1)] - P[max(0, i - 1)]).normalized()
             if ref is None:
@@ -346,7 +357,9 @@ class Prop:
 
     def dome(s, r, loc, mat, col, h=None, seg=6, rows=2, sx=1.0, sy=1.0, rot=None, rz=0.0, o='', skirt=0.35, amp=0.0):
         """The part of a ball that shows: a fruit in a heap, a patch of moss, a stone half buried. skirt: how much of the lower half."""
-        h = h or r; prof = [(r * 0.8, -h * skirt)] if skirt > 0 else []
+        h = h or r
+        if 'flat' not in o: rows = max(rows, 1 if r < 0.035 else 2 if r < 0.3 or not s.near else 3)
+        prof = [(r * 0.8, -h * skirt)] if skirt > 0 else []
         for k in range(rows):
             a = math.pi / 2 * k / rows; prof.append((r * math.cos(a), h * math.sin(a)))
         prof.append((0, h))
@@ -358,6 +371,8 @@ class Prop:
 
     def blob(s, r, loc, mat, col, scale=(1, 1, 1), sub=1, amp=0.15, flat=None, o='', rot=None, rz=0.0, freq=1.6):
         import bmesh
+        if s.near and 'flat' not in o and r > 0.16: sub = max(sub, 2)
+        if 'flat' not in o: o = (o + '.' if o else '') + 'round'
         bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=sub, radius=1.0)
         off = Vector((s.rnd.random() * 99, s.rnd.random() * 99, s.rnd.random() * 99)); v = []
         for q in bm.verts:
@@ -647,7 +662,7 @@ def finish(s, sharp=58.0):
         at = {}
         for fi, f in enumerate(p.f):
             for i in f: at.setdefault(i, []).append(fi)
-        cs = math.cos(math.radians(22)) if 'flat' in p.o else cosS
+        cs = math.cos(math.radians(22)) if 'flat' in p.o else math.cos(math.radians(80)) if 'round' in p.o else cosS
         # which faces are worn edges: thin ones that lie between bigger faces turned another way
         big = max(fa) if fa else 0; worn = [False] * len(p.f)
         ext = max((max(q[k] for q in p.v) - min(q[k] for q in p.v)) for k in range(3)) if p.v else 0

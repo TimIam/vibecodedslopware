@@ -20,6 +20,12 @@ import propkit as K
 ATLAS, KIT = {}, {}
 
 
+# what players stand next to: the rounder budget (twice the guide's); everything else is scattered by the hundred
+NEAR = set('barrel barrels crate crates sacks campfire lamp_post lamp_post_fae lamp_post_shadow lamp_post_moss lamp_post_brass lamp_post_tusk signpost cart stall_a stall_b stall_c stall_moss stall_brass stall_tusk stall_fae '
+           'well bench gate_arch dun_entrance boiler workbench freezer_chest shrine crypt cow sheep ox snail cook_pot drum_fire snowman mine_frame '
+           'dun_door dun_torch dun_pillar dun_stairs loot_chest loot_crate d_brazier d_shelf d_pallet'.split())
+
+
 def prop(name, **kw):
     return lambda fn: ATLAS.__setitem__(name, (fn, kw)) or fn
 
@@ -29,7 +35,7 @@ def kit(name, **kw):
 
 
 def build(name, table):
-    fn, kw = table[name]; t0 = time.time(); p = K.Prop(name)
+    fn, kw = table[name]; t0 = time.time(); p = K.Prop(name); p.near = name in NEAR
     for k, v in kw.items(): setattr(p, k, v)
     fn(p); prims = K.finish(p)
     zs = [q[2] for x in p.p for q in x.v]; xs = [q[0] for x in p.p for q in x.v]; ys = [q[1] for x in p.p for q in x.v]

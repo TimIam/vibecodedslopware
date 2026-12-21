@@ -10,7 +10,7 @@ def register(prop, kit):
     MOSSY = dict(fold={'srfw_moss': 'env', 'srfw_iron': 'env'})
 
     def rubble(p, spots, cols=ST, mat=S):
-        for x, y, s in spots: p.blob(s, (x, y, s * 0.3), mat, p.rnd.choice(cols), (1.2, 1, 0.8), sub=1 if s > 0.2 else 0, amp=0.22, flat=-s * 0.35, rz=p.rnd.uniform(0, 90))
+        for x, y, s in spots: p.stone(s * 2.1, s * 1.7, s * 1.35, (x, y, s * 0.45), mat, p.rnd.choice(cols), bev=s * 0.42, rot=(p.rnd.uniform(-14, 14), p.rnd.uniform(-14, 14), p.rnd.uniform(0, 90)), rough=s * 0.16)
 
     def arch_stones(p, r, z, d, n=9, t=0.5, cols=ST, k0=0, k1=None, squash=1.0, key=True, mat=S):
         for k in range(k0, n if k1 is None else k1):
@@ -62,7 +62,7 @@ def register(prop, kit):
         ring = [(-0.44, -0.24), (-0.1, -0.31), (0.36, -0.27), (0.47, -0.05), (0.38, 0.22), (0.0, 0.31), (-0.38, 0.24), (-0.52, 0.0)]; n = 8; v = []
         for z, s, dx, dy in ((-0.05, 1.0, 0, 0), (0.55, 0.98, 0.0, 0), (1.35, 0.88, -0.02, 0), (2.05, 0.74, -0.04, 0.01), (2.42, 0.56, -0.08, 0.02)): v += [(x * s + dx, y * (s * 0.4 + 0.6) + dy, z + (0.22 * -x if z > 2.2 else 0.0)) for x, y in ring]
         v.append((-0.2, 0.02, 2.7)); f = [(r * n + k, r * n + (k + 1) % n, (r + 1) * n + (k + 1) % n, (r + 1) * n + k) for r in range(4) for k in range(n)] + [(4 * n + k, 4 * n + (k + 1) % n, 5 * n) for k in range(n)]
-        p.add(v, f, S, 'stone_c', 'flat')
+        p.add(v, f, S, 'stone_c', 'round')
         for f0 in (0, 180):
             with p.at((-0.03, 0, 0), rz=f0):
                 for q, z, a in ((0.36, 1.62, 45), (0.36, 1.62, -45)): p.box((q, 0.03, 0.06), (0, -0.285, z), 'glow_cyan', '#6af0ff', rot=(0, a, 0))
@@ -199,7 +199,7 @@ def register(prop, kit):
     @prop('minecart', fold={'srfw_paint_worn': 'srfw_iron'})
     def _(p):
         R = p.rnd; p.sc('mct'); p.dome(0.5, (0, 0, 1.0), 'env', '#3e3a40', h=0.22, seg=9, rows=2, sx=0.95, sy=1.45, amp=0.12, skirt=0)
-        for k in range(9): a = k * 2.4; q = 0.13 + 0.09 * (k % 4); x, y = math.cos(a) * q * 1.0, math.sin(a) * q * 1.7; p.blob(R.uniform(0.11, 0.17), (x, y, 1.19 - q * 0.2), 'env', ('gold', '#5a5660', 'copper', '#4a464e', 'stone_c')[k % 5], sub=0 if k % 2 else 1, amp=0.25, o='flat')
+        for k in range(9): a = k * 2.4; q = 0.13 + 0.09 * (k % 4); x, y = math.cos(a) * q * 1.0, math.sin(a) * q * 1.7; p.blob(R.uniform(0.11, 0.17), (x, y, 1.19 - q * 0.2), 'env', ('gold', '#5a5660', 'copper', '#4a464e', 'stone_c')[k % 5], sub=0 if k % 2 else 1, amp=0.25)
         p.tag((0.0, -0.66, 0.86), k=2.0, rx=9)
 
     @prop('mine_frame', ao_d=1.4, fold={'srfw_iron': 'env', 'srfw_moss': 'env'})
@@ -342,7 +342,7 @@ def register(prop, kit):
     @prop('tidepool', fold={'srfw_moss': 'env'})
     def _(p):
         R = p.rnd
-        for k in range(11): a = tau * k / 11 + R.uniform(-0.1, 0.1); s = R.uniform(0.26, 0.44); p.blob(s, (math.cos(a) * 1.28, math.sin(a) * 1.02, 0.05), S, R.choice(('stone', 'stone_w', 'stone_c')), (1.25, 0.95, 0.75), sub=1, amp=0.2, flat=-0.08, rz=math.degrees(a) + 90, o='flat')
+        for k in range(11): a = tau * k / 11 + R.uniform(-0.1, 0.1); s = R.uniform(0.26, 0.44); p.stone(s * 2.5, s * 1.8, s * 1.4, (math.cos(a) * 1.28, math.sin(a) * 1.02, 0.08), S, R.choice(('stone', 'stone_w', 'stone_c')), bev=s * 0.45, rot=(R.uniform(-10, 10), R.uniform(-10, 10), math.degrees(a) + 90 + R.uniform(-12, 12)), rough=s * 0.14)
         p.lathe([(1.14, 0.03), (0, 0.03)][::-1], 14, 'env', 'sand_d', sy=0.82); p.lathe([(1.2, 0.1), (0, 0.1)], 14, 'water', '#3fa8b8', sy=0.82)
         for x, y, c, s in ((0.35, 0.2, 'orange', 0.2), (-0.62, -0.55, 'violet', 0.16)):                       # starfish
             for k in range(5): a = tau * k / 5 + 0.3; p.tube([(x, y, 0.13), (x + math.cos(a) * s * 0.6, y + math.sin(a) * s * 0.6, 0.12), (x + math.cos(a) * s, y + math.sin(a) * s, 0.09)], [s * 0.3, s * 0.22, 0], 'env', c, seg=4, caps=False)
@@ -558,7 +558,7 @@ def register(prop, kit):
         R = p.rnd; i = len(p.p); p.dome(1.45, (0, 0, -0.05), 'env', '#5a5258', h=0.62, seg=12, rows=3, amp=0.16, sy=0.92, skirt=0.1)
         for k in range(17):
             a = k * 2.4; q = 1.3 * math.sqrt((k + 0.5) / 17); z = 0.6 * (1 - (q / 1.45) ** 2); s = R.uniform(0.17, 0.32) * (1.15 - 0.3 * q / 1.3); gold = k % 4 == 1
-            p.blob(s, (math.cos(a) * q, math.sin(a) * q * 0.92, z), 'env', 'gold' if k % 8 == 1 else 'copper' if gold else R.choice(('#6e6670', '#847a80', '#5c555e')), (1, 1, 0.85), sub=1 if s > 0.22 else 0, amp=0.28, o='flat')
+            p.stone(s * 1.9, s * 1.6, s * 1.5, (math.cos(a) * q, math.sin(a) * q * 0.92, z + s * 0.1), 'env', 'gold' if k % 8 == 1 else 'copper' if gold else R.choice(('#6e6670', '#847a80', '#5c555e')), bev=s * 0.4, rot=(R.uniform(-35, 35), R.uniform(-35, 35), R.uniform(0, 90)), rough=s * 0.14)
         p.beam((0.9, -1.2, 0.05), (0.35, -0.55, 0.88), 0.05, 0.05, 'env', 'wood_l', bev=0.01); p.box((0.26, 0.03, 0.32), (0.94, -1.26, 0.1), 'env', 'steel', rot=(-40, 0, 40), bev=0.0); p.tag((-0.35, -1.25, 0.28), rx=-20, k=2.4, rz=-10)
 
     @prop('scaffold', fold={'srfw_iron': 'env', 'srf_canvas': 'env', 'env_ds': 'env'})
@@ -588,7 +588,7 @@ def register(prop, kit):
     def _(p):
         M = 'srfw_paint_worn'; R = p.rnd; p.sc('dmp'); p.box((0.4, 0.02, 0.07), (0, -0.552, 0.77), M, 'green_d', o='tag'); p.box((0.28, 0.02, 0.06), (0, -0.552, 0.66), M, 'green_d', o='tag')
         p.box((0.82, 0.8, 0.05), (0.44, 0, 0.98), M, 'black')
-        for x, y, z, s, c, sub in ((0.25, -0.12, 1.08, 0.27, '#3a3a48', 1), (0.68, 0.12, 1.06, 0.24, '#44424e', 1), (1.2, -0.62, 0.22, 0.28, '#3a3a48', 1), (1.32, -0.2, 0.16, 0.2, '#50505c', 1)): p.blob(s, (x, y, z), M, c, (1, 1, 0.85), sub=sub, amp=0.2, flat=-0.22); p.tube([(x, y, z + s * 0.6), (x + 0.02, y, z + s * 1.15)], [0.05, 0.07], M, c, seg=5)
+        for x, y, z, s, c, sub in ((0.25, -0.12, 1.08, 0.27, '#3a3a48', 2), (0.68, 0.12, 1.06, 0.24, '#44424e', 2), (1.2, -0.62, 0.22, 0.28, '#3a3a48', 2), (1.32, -0.2, 0.16, 0.2, '#50505c', 1)): p.blob(s, (x, y, z), M, c, (1, 1, 0.85), sub=sub, amp=0.2, flat=-0.22); p.tube([(x, y, z + s * 0.6), (x + 0.02, y, z + s * 1.15)], [0.05, 0.07], M, c, seg=5)
         p.box((0.44, 0.34, 0.03), (0.42, -0.3, 1.2), M, '#c49a68', rot=(30, 10, 20)); p.dome(0.08, (0.95, -0.85, 0.04), M, 'cabb', seg=6, rows=1); p.tube([(1.45, -0.62, 0.05), (1.52, -0.66, 0.05)], 0.05, M, 'steel', seg=6)
 
     @prop('tire_stack', fold={'srfw_paint_worn': 'srfw_paint_worn'})

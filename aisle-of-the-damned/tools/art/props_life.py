@@ -8,6 +8,7 @@ def register(prop, kit):
     F = 'srfw_fur'; EYE = '#17131a'; HOOF = '#2c2622'
 
     def loft(p, path, rad, mat, col, seg=10, sub=2, o='', paint=None, cols=None, wob=0.0):
+        seg = p.round(seg, max(max(q) for q in rad)); o = (o + '.' if o else '') + 'round'
         """A body: elliptical rings (half width, half height) along a smooth path in the xz plane. paint(centre) -> True picks cols."""
         def cat(a, b, c, d, t): return tuple(0.5 * (2 * q1 + (q2 - q0) * t + (2 * q0 - 5 * q1 + 4 * q2 - q3) * t * t + (3 * q1 - q0 - 3 * q2 + q3) * t ** 3) for q0, q1, q2, q3 in zip(a, b, c, d))
         P = [Vector(q) for q in path]; pts, rr = [], []
@@ -64,7 +65,7 @@ def register(prop, kit):
         hide, spot, pink = '#f0e8d6', '#5a4036', '#e2a090'
         S = (((-0.52, 0.34, 1.2), 0.32), ((0.28, -0.36, 1.15), 0.34), ((0.05, 0.45, 0.8), 0.24), ((-0.8, -0.25, 1.0), 0.28), ((0.62, 0.26, 1.25), 0.24), ((-0.25, -0.45, 0.74), 0.22), ((-0.1, 0.1, 1.38), 0.22))
         with beast(p, 0.9):
-            loft(p, [(-0.95, 0, 1.02), (-0.74, 0, 1.0), (-0.3, 0, 0.93), (0.2, 0, 0.94), (0.58, 0, 1.02), (0.82, 0, 1.0)], [(0.13, 0.15), (0.36, 0.38), (0.43, 0.45), (0.41, 0.44), (0.34, 0.38), (0.2, 0.22)], F, hide, seg=12, sub=2, paint=lambda c: any((c - Vector(q)).length < r for q, r in S), cols=(hide, spot))
+            loft(p, [(-0.95, 0, 1.02), (-0.74, 0, 1.0), (-0.3, 0, 0.93), (0.2, 0, 0.94), (0.58, 0, 1.02), (0.82, 0, 1.0)], [(0.13, 0.15), (0.36, 0.38), (0.43, 0.45), (0.41, 0.44), (0.34, 0.38), (0.2, 0.22)], F, hide, seg=18, sub=4, paint=lambda c: any((c - Vector(q)).length < r for q, r in S), cols=(hide, spot))
             loft(p, [(0.62, 0, 1.12), (0.86, 0, 0.96), (1.04, 0, 0.68)], [(0.2, 0.26), (0.15, 0.2), (0.125, 0.15)], F, hide, seg=8)
             loft(p, [(0.98, 0, 0.8), (1.1, 0, 0.55), (1.19, 0, 0.3), (1.23, 0, 0.18)], [(0.12, 0.12), (0.135, 0.14), (0.1, 0.1), (0.09, 0.085)], F, spot, seg=8); p.blob(0.105, (1.225, 0, 0.17), 'env', pink, (0.9, 1.05, 0.85), sub=1, amp=0.03)
             for s in (-1, 1):
