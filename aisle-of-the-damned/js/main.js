@@ -150,7 +150,7 @@ function npcRing(x, z, color) { const r = new THREE.Mesh(new THREE.RingGeometry(
 // Signs (for sale, to let, whose store) are labels over the doors near you (the label loop below).
 function buildCity(city) {
   const y = (x, z) => env.heightAt?.(x, z) || 0;   // the ground under each building (scenery.js)
-  for (const p of city.plots) { const o = put(houseModel(p), p.x, p.z, { rot: p.rot, y: y(p.x, p.z) }); o.scale.set(...p.mscale); o.userData.plot = p.id; }
+  for (const p of city.plots) { const o = put(houseModel(p, city), p.x, p.z, { rot: p.rot, y: y(p.x, p.z) }); o.scale.set(...p.mscale); o.userData.plot = p.id; }
   for (const cv of city.civic) if (cv.model && cv.w) { const o = put(cv.model, cv.x, cv.z, { rot: cv.rot, y: y(cv.x, cv.z) }); o.scale.set(...cv.mscale); }
   dressCity(city, { zone, y, people: G.mode === 'field' ? G.zone.npcs : TOWN.spots.filter(s => !s.w), lots: id => G.props.get(id) });   // walls, gates, lamps, the plaza, the streets (js/scenery-city.js)
 }

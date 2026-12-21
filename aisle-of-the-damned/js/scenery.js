@@ -15,7 +15,7 @@
 // The outdoor ground streams in CHUNK-metre tiles round the camera (scenery-tiles.js, scenery-ground.js); ?half=N
 // (tests only) makes a field's terrain N metres in half-size whatever zone.js says.
 import * as THREE from 'three';
-import { cityQuality, tickCity } from './scenery-city.js';
+import { cityQuality, houseGlow, landmarkModel, tickCity } from './scenery-city.js';
 import { spawn, status as modelStatus } from './models.js';
 import { rng, hashStr } from './rng.js';
 import { TILE } from './dungeon.js';
@@ -496,7 +496,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
     if (city) for (const m of citySquares(city, T)) add(own(m));
     // landmarks (single models) and the exits
     const pools = [];
-    for (const l of Zn.landmarks) { if (l.model === 'dun_entrance' || l.model === 'crypt') continue; put(l.model, l.x, l.z, l.rot, l.s, 0); if (/capital|store|warehouse|house/.test(l.model)) pools.push({ x: l.x, z: l.z, r: /house/.test(l.model) ? 6 : 9, color: l.model.includes('mosskin') ? '#70ffb0' : l.model.includes('glimmer') ? '#70e8ff' : l.model.includes('tusk') ? '#ff9040' : '#ffc070' }); }
+    for (const l of Zn.landmarks) { if (l.model === 'dun_entrance' || l.model === 'crypt') continue; put(landmarkModel(l, Zn.landmarks), l.x, l.z, l.rot, l.s, 0); if (/capital|store|warehouse|house/.test(l.model)) pools.push({ x: l.x, z: l.z, r: /house/.test(l.model) ? 6 : 9, color: l.model.includes('mosskin') ? '#70ffb0' : l.model.includes('glimmer') ? '#70e8ff' : l.model.includes('tusk') ? '#ff9040' : '#ffc070' }); }
     for (const e of Zn.exits) {
       if (e.to !== 'town' && e.kind === 'ferry') { const [ox, oz] = e.out || [0, 1]; put('bld_ferry_dock', e.x + ox * 4.2, e.z + oz * 4.2, Math.atan2(ox, oz), 1, -0.4); pools.push({ x: e.x + ox * 6, z: e.z + oz * 6, r: 6, color: '#70e8ff' }); }
     }
@@ -772,7 +772,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
   function sweepFade() {
     if (!S.group || (modelStatus.loaded.length === S.fadeSeen && S.tick > 240)) return;
     S.fadeSeen = modelStatus.loaded.length;
-    for (const o of S.group.children) if (FADE_RX.test(o.userData.model || '')) o.traverse(m => { if (m.isMesh && !m.isSkinnedMesh) for (const mt of [].concat(m.material)) seeThrough(mt); });
+    for (const o of S.group.children) if (FADE_RX.test(o.userData.model || '')) o.traverse(m => { if (m.isMesh && !m.isSkinnedMesh) { for (const mt of [].concat(m.material)) seeThrough(mt); if (/^(town_|bld_)/.test(o.userData.model) && !Array.isArray(m.material)) houseGlow(m); } });
   }
   function update(dt, hero) {
     S.time += dt; uTime.value = S.time;
@@ -815,7 +815,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
         hemi.intensity *= 0.8;
       } else if (scene.environment) sky.off(scene);
       // glows burn brighter after dark, light pools come up
-      for (const m of glowMats.values()) m.emissiveIntensity = m.userData.base * (0.75 + night * 0.9);
+      for (const m of glowMats.values()) m.emissiveIntensity = m.userData.base * (m.name === 'glow_warm' ? 0.4 + night * 1.25 : 0.75 + night * 0.9);      // lamps and candles are out of a job by day
       const pm = S.poolMat || S.pools?.material;
       if (pm && S.mode !== 'dungeon' && S.mode !== 'duel') pm.opacity = 0.05 + night * 0.19;
       if (S.clouds) S.clouds.material.uniforms.uAmt.value = 0.34 * (T.clouds || 0) * (1 - night * 0.7);

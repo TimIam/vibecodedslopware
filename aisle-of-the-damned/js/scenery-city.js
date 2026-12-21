@@ -12,10 +12,9 @@
 //
 // Models: assets/blockout/cty_*.glb (tools/art/cty.py), plants and props by name from env_props.glb.
 import * as THREE from 'three';
-import { rng } from './rng.js';
+import { hashStr, rng } from './rng.js';
 import { batcher, loadParts, partMaterial, propParts } from './scenery-kit.js';
 import { uTime, lightPools, poolMaterial } from './scenery-scatter.js';
-import { MODEL_SIZE } from './city.js';
 
 const CHUNK = 90, TILT = 1.28;      // the camera's pitch: something h metres tall hides the ground for TILT * h behind it
 const LOOK = {
@@ -30,10 +29,56 @@ const GLOW = { lights_warm: '#ffb060', lights_green: '#8fe07a', lights_cyan: '#7
 let poolMat = null;
 
 const SMALL = /^(flowers|grass|mushrooms|glowshrooms|shells|wheat|reeds|fern)/;     // too low to be worth a shadow
-// More than one house to a race: the models that exist beside bld_<...>, by their base name. main.js asks houseModel()
-// which to put on a plot; the footprint is the base's (js/city.js MODEL_SIZE), so a variant must fill the same box.
-const VARIANTS = {};      // e.g. bld_house_hearthfolk: ['bld_house_hearthfolk_b', 'bld_house_hearthfolk_c']
-export function houseModel(p) { const v = VARIANTS[p.model]; return v ? [p.model, ...v][Math.abs(Math.round(p.x * 7 + p.z * 13)) % (v.length + 1)] : p.model; }
+// More than one look to a building: models with the base's footprint and door (docs/ART-2.md). js/city.js and
+// js/zone.js go on naming the base; which look a building wears is chosen here, when it is drawn, by a hash of its id,
+// and never the one its nearest neighbours of the same kind already wear.
+const VARIANTS = {
+  bld_house_hearthfolk: 2, bld_store_hearthfolk: 1, bld_house_brassborn: 2, bld_store_brassborn: 1, town_store: 1,      // how many beside the base: _b, _c
+};
+const looks = new WeakMap();
+function lookOf(list, idOf) {
+  const out = new Map(), done = [];
+  for (const p of list) {
+    const n = (VARIANTS[p.model] || 0) + 1; if (n < 2) continue;
+    const near = done.filter(q => q.p.model === p.model).map(q => ({ i: q.i, d: Math.hypot(q.p.x - p.x, q.p.z - p.z) })).filter(q => q.d < 45).sort((u, v) => u.d - v.d), h = hashStr(String(idOf(p))) % n;
+    const score = i => { const k = near.findIndex(q => q.i === i); return k < 0 ? 99 : k; };      // the look worn by the nearest is the last choice
+    let i = h; for (let t = 1; t < n; t++) { const c = (h + t) % n; if (score(c) > score(i) && score(i) < n - 1) i = c; }
+    done.push({ p, i }); out.set(p, p.model + ['', '_b', '_c'][i]);
+  }
+  return out;
+}
+export function houseModel(p, city) { if (!looks.has(city)) looks.set(city, lookOf(city.plots, q => q.id)); return looks.get(city).get(p) || p.model; }
+export function landmarkModel(l, all) { if (!looks.has(all)) looks.set(all, lookOf(all, q => Math.round(q.x) + ',' + Math.round(q.z))); return looks.get(all).get(l) || l.model; }
+
+// Lit windows. Every glow_ part of a building burns low by day and full at night, and one window in five is dark:
+// whoever lives there is out, or asleep, or behind on the candles. A window is an island of the glow mesh (panes within
+// half a metre are one window), numbered once per model; the building's place in the world does the rest.
+const uHouse = { value: 0.3 };
+function numberWindows(geo) {
+  if (geo.attributes.aWin) return;
+  const p = geo.attributes.position, n = p.count, up = Array.from({ length: n }, (_, i) => i), find = i => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; }, at = new Map();
+  for (let i = 0; i < n; i++) { const k = p.getX(i).toFixed(2) + p.getY(i).toFixed(2) + p.getZ(i).toFixed(2); if (at.has(k)) up[find(i)] = find(at.get(k)); else at.set(k, i); }
+  const ix = geo.index; if (ix) for (let i = 0; i < ix.count; i += 3) { up[find(ix.getX(i))] = find(ix.getX(i + 1)); up[find(ix.getX(i + 1))] = find(ix.getX(i + 2)); }
+  const sum = new Map(); for (let i = 0; i < n; i++) { const r = find(i), s = sum.get(r) || [0, 0, 0, 0]; s[0] += p.getX(i); s[1] += p.getY(i); s[2] += p.getZ(i); s[3]++; sum.set(r, s); }
+  const wins = [], id = new Map();
+  for (const [r, s] of sum) { const c = [s[0] / s[3], s[1] / s[3], s[2] / s[3]]; let w = wins.findIndex(q => Math.hypot(q[0] - c[0], q[1] - c[1], q[2] - c[2]) < 0.55); if (w < 0) w = wins.push(c) - 1; id.set(r, w); }
+  geo.setAttribute('aWin', new THREE.BufferAttribute(Float32Array.from({ length: n }, (_, i) => id.get(find(i)) + 1), 1));
+}
+export function houseGlow(mesh) {
+  const mat = mesh.material; if (!mat.name?.startsWith('glow_') || !mat.isMeshStandardMaterial) return;
+  numberWindows(mesh.geometry);
+  if (mat.userData.house) return; mat.userData.house = true;
+  const prev = mat.onBeforeCompile, key = mat.customProgramCacheKey;
+  mat.onBeforeCompile = function (s, r) {
+    prev?.call(this, s, r); s.uniforms.uHouse = uHouse;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aWin; varying float vLit;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vLit = step(0.2, fract(sin(dot(vec3(aWin, floor(modelMatrix[3].xz)), vec3(12.9898, 78.233, 37.719))) * 43758.5453));');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uHouse; varying float vLit;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= vLit > 0.5 ? uHouse : 0.05;');
+  };
+  mat.customProgramCacheKey = function () { return (key ? key.call(this) : '') + '|house'; };
+  mat.needsUpdate = true;
+}
 
 // 'soft' (software GL): the walls, the monuments, the pitches and the signs, without the planting and the clutter.
 let soft = false;
@@ -369,16 +414,21 @@ function stains(group, list, y) {
 }
 
 // ---------------------------------------------------------------- chimneys
-// Two dozen slow puffs a chimney, all in one draw. A building model says where with an empty (or part) named
-// 'chimney'; until its model has one, the smoke comes off the ridge.
+// A few slow puffs a chimney, all in one draw. Where the flue is, in the model's own metres (x, top, z); a model that is
+// not in the list has no smoke.
 const PUFFS = 7;
+const FLUE = {
+  bld_house_hearthfolk: [2.38, 5.7, -0.1], bld_house_hearthfolk_b: [-1.15, 5.8, -0.85], bld_house_hearthfolk_c: [1.75, 5.7, -0.75], bld_store_hearthfolk: [-2.9, 7.7, -1.5], bld_store_hearthfolk_b: [-2.9, 7.7, -1.5],
+  bld_house_brassborn_b: [0.95, 5.8, -0.95], bld_house_brassborn_c: [-1.95, 5.3, -0.95], town_store: [2.9, 7.1, -2], town_store_b: [2.9, 7.1, -2],
+  bld_house_tuskling: [0, 4.4, 0], bld_store_tuskling: [0, 5.4, 0],
+};
 function smoke(me) {
   const at = [], v = new THREE.Vector3(), byPlot = new Map();
   for (const o of me.zone.children) if (o.userData.plot) byPlot.set(o.userData.plot, o);
   for (const p of me.smokeAt) {
     const o = byPlot.get(p.id); if (!o) continue;
-    let c = null; o.traverse(n => { if (!c && /chimney/i.test(n.name)) c = n; });
-    if (c) { c.updateWorldMatrix(true, false); c.getWorldPosition(v); } else { const h = MODEL_SIZE[p.model]?.[2] || 6; v.set(p.w * 0.2, h * p.mscale[1] * 0.86, 0).applyAxisAngle(THREE.Object3D.DEFAULT_UP, p.rot).add(o.position); }
+    const f = FLUE[o.userData.model]; if (!f) continue;
+    v.set(f[0] * p.mscale[0], f[1] * p.mscale[1], f[2] * p.mscale[2]).applyAxisAngle(THREE.Object3D.DEFAULT_UP, p.rot).add(o.position);
     for (let i = 0; i < PUFFS; i++) at.push(v.x, v.y, v.z, i / PUFFS, (p.x * 0.37 + p.z * 0.11) % 1);
   }
   if (!at.length) return;
@@ -397,6 +447,7 @@ let smokeMat = null;
 // reaches r metres over the ground.
 const SLACK = 8;
 export function tickCity(time, night, pxPerMetre, { x, z }, r) {
+  uHouse.value = 0.3 + night * 1.0;
   const me = cur; if (!me) return;
   if (!me.group.parent || !me.zone.parent) { cur = null; return; }
   if (poolMat) poolMat.opacity = 0.03 + night * 0.2;
