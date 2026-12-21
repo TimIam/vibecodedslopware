@@ -536,10 +536,10 @@ def register(model):
                 for sy in (-1, 1):
                     L = [Vector(f(sy, t, i / 8)) + Vector((0, sy * 0.16, 0.24)) for i in range(9)]
                     b.tube(L, 0.055, WOOD, seg=4)
-            for i, (u, sy) in enumerate(((0.12, -1), (0.5, -1), (0.88, -1), (0.2, 1), (0.6, 1), (0.9, 1))):       # rugs airing on the roof
+            for i, (u, sy) in enumerate(((0.12, -1), (0.5, -1), (0.88, -1), (0.3, 1), (0.7, 1))):       # rugs airing on the roof
                 q, q2 = ((TEALC, YEL), (RED, YEL), (HIDE, HIDE_D))[i % 3]
                 for (t0, t1, pp, lf) in ((0.36, 0.97, q, 0.3), (0.44, 0.56, q2, 0.33), (0.76, 0.86, q2, 0.33)):
-                    b.surf(3, 4 if lf < .32 else 1, lambda a, v: Vector(f(sy, t0 + (t1 - t0) * v, u + (a - .5) * 0.13)) + Vector((0, sy * lf * 0.55, lf * 0.8)), pp, out=(0, 0, 0), crease=80, thick=0.04 if lf < .32 else 0)
+                    b.surf(2, 3 if lf < .32 else 1, lambda a, v: Vector(f(sy, t0 + (t1 - t0) * v, u + (a - .5) * 0.13)) + Vector((0, sy * lf * 0.55, lf * 0.8)), pp, out=(0, 0, 0), crease=80, thick=0.04 if lf < .32 else 0)
             for sx in (-1, 1):                                                  # gable ends
                 n = 11
                 for i in range(n):

@@ -132,7 +132,7 @@ def rail(b, pts, h=0.62, paint=DRIFT_D, rope_p=CORD, lamps=None):
     for p in pts:
         b.beam(p - Vector((0, 0, 0.05)), p + Vector((0, 0, h + 0.08)), 0.09, 0.09, paint, bev=0)
     for p, q in zip(pts, pts[1:]):
-        for k in (0.5, 0.95):
+        for k in ((0.5, 0.95) if h < 0.6 or len(pts) < 9 else (0.9,)):
             m = p.lerp(q, 0.5) + Vector((0, 0, h * k - 0.09))
             b.tube([p + Vector((0, 0, h * k)), m, q + Vector((0, 0, h * k))], 0.025, rope_p, seg=4, caps=(False, False))
 
@@ -583,9 +583,9 @@ def register(model):
                 q = math.radians(a0 + (a1 - a0) * i / m)
                 x, y = math.cos(q) * (r1 - 0.25), math.sin(q) * (r1 - 0.25)
                 b.tube([(x * 1.03, y * 1.03, -0.15), (x, y, z - 0.1)], 0.16, DRIFT_D, seg=6, caps=(False, False))
-        pier(1.55, 3.4, 5.75, -62, 242, 52)
-        pier(3.3, 2.6, 4.35, -20, 170, 30); pier(3.3, 2.6, 4.2, 196, 262, 12)
-        rail(b, circle_pts(5.6, -58, 238, 15, 1.55), h=0.6); rail(b, circle_pts(4.2, -18, 60, 5, 3.3), h=0.55); rail(b, circle_pts(4.2, 110, 168, 4, 3.3), h=0.55)
+        pier(1.55, 3.4, 5.75, -62, 242, 42)
+        pier(3.3, 2.6, 4.35, -20, 170, 23); pier(3.3, 2.6, 4.2, 196, 262, 9)
+        rail(b, circle_pts(5.6, -58, 238, 13, 1.55), h=0.6); rail(b, circle_pts(4.2, -18, 60, 5, 3.3), h=0.55); rail(b, circle_pts(4.2, 110, 168, 4, 3.3), h=0.55)
         # stairs to the great door
         for i in range(9):
             z = 0.12 + 0.31 * i; y = -5.55 + 0.32 * i
@@ -600,7 +600,7 @@ def register(model):
         b.box((2.4, 1.3, 0.16), (0, -2.45, 2.82), DRIFT_L, bev=0.0, axis='x')
         # the tower
         b.lathe([(2.5, 2.7), (2.4, 3.1), (2.25, 4.4), (2.28, 4.6), (2.1, 4.7)], P(G_WALL, '#a8b0a6', alt='#8a9690', dirt=0.4), seg=24, crease=40)
-        stripes_tower(b, 2.1, 1.42, 4.65, 10.3, 8, 2.5, (LIME, LIME_A), rows=13, per=3)
+        stripes_tower(b, 2.1, 1.42, 4.65, 10.3, 8, 2.5, (LIME, LIME_A), rows=11, per=3)
         with b.at((0, -2.4, 2.9)):
             for sx in (-1, 1):
                 b.box((0.3, 0.5, 2.3), (sx * 0.98, 0, 1.15), DRIFT, bev=0.06, axis='z')
@@ -636,7 +636,7 @@ def register(model):
                 arch_window(b, 0.55, 0.85, DRIFT_L, 'glow_warm', bars=(1, 1))
         # gallery and lamp
         b.lathe([(1.36, 9.8), (1.95, 10.2), (2.05, 10.24), (2.05, 10.42), (1.1, 10.42)], DRIFT_L, seg=22, crease=35, out=(0, 0, 10.0))
-        rail(b, circle_pts(1.93, 0, 360, 13, 10.4), h=0.5)
+        rail(b, circle_pts(1.93, 0, 360, 10, 10.4), h=0.5)
         b.lathe([(1.22, 10.4), (1.26, 10.72), (1.12, 10.76)], BRASS, seg=16, crease=35)
         b.lathe([(1.08, 10.7), (1.16, 11.2), (1.08, 11.95)], WARM, seg=16)
         for i in range(8):
@@ -682,8 +682,8 @@ def register(model):
             q = math.radians(a); x, y = math.cos(q) * r + (0.9 if a > -90 else -0.9), math.sin(q) * r
             b.lathe([(s * 1.35, 0.3), (s * 1.2, 0.52), (s, 0.5), (s * 0.95, 0.42)], ROCK, seg=11, loc=(x, y, 0), crease=40, mod=lambda a, r, z: (r * (1 + 0.08 * math.sin(3 * a)), z))
             b.disc(s, (x, y, 0.45), P('glow_cyan', '#fff'), seg=11)
-        for i in range(11):
-            a = tau * i / 11 + 0.2
+        for i in range(9):
+            a = tau * i / 9 + 0.2
             if abs(math.degrees(a) - 270) < 22:
                 continue
             q = b.rnd.uniform(0.35, 0.6)

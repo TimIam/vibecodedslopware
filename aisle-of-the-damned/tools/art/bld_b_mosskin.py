@@ -347,7 +347,7 @@ def register(model):
             with b.at((sx * 4.13, 0, ZC), rz=90 * sx):
                 ring_end(b, R * 0.98, sx)
         # moss and its garden along the back of the log
-        for x, y, r in ((-3.3, 0.2, 0.8), (-2.3, -0.4, 0.55), (-3.7, -0.7, 0.4), (2.6, 0.3, 0.75), (3.6, -0.2, 0.6), (3.0, -0.9, 0.4)):
+        for x, y, r in ((-3.3, 0.2, 0.8), (-2.3, -0.4, 0.55), (2.6, 0.3, 0.75), (3.4, -0.5, 0.6)):
             mound(b, r, (x, y, ZC + math.sqrt(R * R - y * y) - 0.05), MOSS, h=0.26, seg=11)
         toadstool(b, -3.6, 0.35, 1.7, PLUM, z=3.45, seg=16, warts=6, lean=(-3, -10)); toadstool(b, -2.8, 0.75, 1.1, PLUM, z=3.3, lean=(-12, 6)); toadstool(b, 3.7, 0.4, 1.35, RUSSET, z=3.4, seg=14, warts=5, lean=(0, 10)); toadstool(b, 3.0, 0.8, 0.8, RUSSET, z=3.3)
         tin_chimney(b, (2.35, 0.35, 3.45), r=0.27, n=4)
@@ -374,10 +374,10 @@ def register(model):
             b.box((2.3, 0.75, 0.12), (0, -0.38, -0.06), TIMBER_L, bev=0.03, axis='x')
             for sx in (-0.9, 0.9):
                 b.beam((sx, -0.62, -0.1), (sx, -0.2, -0.75), 0.11, 0.11, TIMBER, bev=0.02)
-            produce(b, [RUSSET, OCHRE, WART], 7, (-0.95, -0.6, -0.35, -0.25), r=0.12, z=0.02)
+            produce(b, [RUSSET, OCHRE, WART], 5, (-0.95, -0.6, -0.35, -0.25), r=0.12, z=0.02)
             produce(b, [P(M_CAP, '#7a9a3a', dirt=0)], 6, (-0.1, -0.6, 0.3, -0.25), r=0.12, z=0.02)
             with b.at((0.75, -0.42, 0)):
-                tin(b, 0.13, 0.26, P(M_WOOD, '#3f7fa0', dirt=0), TINM, seg=9)
+                tin(b, 0.13, 0.26, P(M_WOOD, '#3f7fa0', dirt=0), TINM, seg=6)
         with b.at((-2.95, 0, 0)):
             bracket(b, -90, 1.85, 2.72, 2.7, 1.25, 0.3, BR_OCHRE, seg=16)
         # right: the returns chute
@@ -393,7 +393,7 @@ def register(model):
         for i, (x, y, rr) in enumerate(((3.75, -2.75, 12), (2.25, -2.95, -18))):                      # what came back today
             with b.at((x, y, 0), rz=rr):
                 crate(b, TIMBER_L, 0.72, 0.56, 0.44, fill=P(M_MOSS, '#5d4a2e', dirt=0))
-                toadstool(b, 0.1, 0.05, 0.42, (OCHRE, RUSSET)[i], z=0.3, warts=0); toadstool(b, -0.18, -0.08, 0.3, (OCHRE, RUSSET)[i], z=0.3, warts=0)
+                toadstool(b, 0.0, 0.0, 0.5, (OCHRE, RUSSET)[i], z=0.28, warts=0, seg=7)
         for x, z, r in ((-2.4, 2.35, 0.34), (0, 2.55, 0.42), (2.4, 2.35, 0.34)):                 # windows over the bays
             with b.at((x, math.sqrt(R * R - (z - ZC) ** 2) - 0.02, z), rz=180, rot=(-14, 0, 0)):
                 round_window(b, r, TIMBER_L, 'glow_warm', seg=11, t=0.12)
@@ -472,7 +472,7 @@ def register(model):
             fl = max(0, 1 - z / 2.2)
             rd = 0.045 * math.sin(15 * a + 2 * math.sin(z * 0.8)) + 0.028 * math.sin(27 * a + z) + 0.02 * math.sin(7 * a - z)
             return r * (1 + 0.24 * fl * fl * (0.5 + 0.5 * math.cos(6 * a + ph)) + rd * (1 - 0.3 * fl)), z + (0 if z < 5.4 else rim(a) * (z - 5.4) / 0.9)
-        S = 46
+        S = 40
         b.lathe([(3.2, -0.05), (2.95, 0.4), (2.72, 1.1), (2.6, 2.1), (2.55, 3.2), (2.58, 4.3), (2.66, 5.3), (2.72, 6.3)], BARK, seg=S, mod=bark, crease=62)
         b.lathe([(2.72, 6.3), (2.48, 6.32), (2.42, 5.6)], P(M_WOOD, '#d9b074', alt='#b98a50', dirt=0), seg=S, mod=lambda a, r, z: (bark(a, r, 3.1)[0], z + (rim(a) if r > 2.45 else 0)), crease=40, out='up')
         SO = P(M_MOSS, '#5d4a2e', alt='#6f7f36', n=0.9, f=1.1, dirt=0)
@@ -496,8 +496,8 @@ def register(model):
                     pp.append((x, y, 0.46))
                 b.tube(pp, 0.03, TIMBER_L, seg=4)
         terrace(-52, 2.95, 3.7, 1.45, BR_TEAL, 6); terrace(18, 4.55, 3.4, 1.35, BR_OCHRE, 5); terrace(-150, 3.7, 3.6, 1.4, BR_OCHRE, 5); terrace(110, 2.9, 3.7, 1.4, BR_TEAL, 6)
-        for i in range(6):
-            bracket(b, -26 + 9.5 * i, 2.56, 3.15 + 0.23 * i, 0.72, 0.62, 0.16, BR_OCHRE, seg=7)
+        for i in range(5):
+            bracket(b, -26 + 11 * i, 2.56, 3.15 + 0.28 * i, 0.72, 0.62, 0.16, BR_OCHRE, seg=7)
         for i in range(5):
             bracket(b, -118 - 5 * i, 2.62, 1.0 + 0.5 * i, 0.8, 0.62, 0.16, BR_OCHRE, seg=7)
         # doors and windows on the terraces
@@ -507,7 +507,7 @@ def register(model):
             for da, dz in ((-24, 0.85), (24, 0.8)):
                 with on_wall(b, a + 90 + da, 2.6, z + dz):
                     round_window(b, 0.27, TIMBER_L, 'glow_warm', seg=10, t=0.1)
-        for a, z in ((36, 1.5), (-42, 1.55), (100, 1.4), (190, 1.6), (270, 1.6)):
+        for a, z in ((36, 1.5), (-42, 1.55), (110, 1.4), (190, 1.6)):
             with on_wall(b, a, 2.74, z, tilt=-4):
                 round_window(b, 0.36, TIMBER_L, 'glow_warm', seg=12, t=0.13)
         # the great door under two crossing roots
@@ -538,7 +538,7 @@ def register(model):
                 with on_wall(b, a, 0.55, z):
                     round_window(b, 0.2, TIMBER_L, 'glow_warm', seg=9, t=0.08)
         tin_chimney(b, (1.75, -0.75, 5.55), r=0.24, n=4)
-        for x, y, r in ((0.4, -1.8, 0.5), (1.9, 0.1, 0.4), (-1.0, -1.6, 0.4), (0.7, 1.9, 0.5)):
+        for x, y, r in ((0.4, -1.8, 0.5), (1.9, 0.1, 0.4), (-1.0, -1.6, 0.4)):
             mound(b, r, (x, y, 5.62), MOSS, h=0.24, seg=10)
         # strings of spore lamps, roots, moss
         for (a0, z0), (a1, z1) in (((-100, 5.4), (-20, 5.6)), ((-20, 5.6), (60, 5.7)), ((130, 5.6), (215, 5.5))):
@@ -552,4 +552,4 @@ def register(model):
             root(b, a, 2.7, r1, 1.5, w, bend=bd, seg=8)
         for a, r, q in ((-70, 3.5, 0.6), (30, 3.4, 0.65), (92, 3.3, 0.6), (150, 3.4, 0.6), (205, 3.3, 0.6)):
             q2 = math.radians(a); mound(b, q, (math.cos(q2) * r, math.sin(q2) * r, 0), MOSS, h=0.3, seg=11)
-        toadstool(b, 2.35, -2.75, 1.1, RUSSET, warts=5); toadstool(b, 2.85, -2.35, 0.65, RUSSET); toadstool(b, -2.6, -2.7, 0.9, PLUM, warts=5); toadstool(b, -3.3, 1.9, 1.0, OCHRE); toadstool(b, 3.1, 2.0, 0.9, PLUM)
+        toadstool(b, 2.35, -2.75, 1.1, RUSSET, warts=5); toadstool(b, -2.6, -2.7, 0.9, PLUM, warts=5); toadstool(b, -3.3, 1.9, 1.0, OCHRE); toadstool(b, 3.1, 2.0, 0.9, PLUM)

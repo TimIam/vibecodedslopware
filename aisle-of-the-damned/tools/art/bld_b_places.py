@@ -162,6 +162,99 @@ def register(model):
             b.tube([(x, -6.05, 0), (x, -6.05, 0.75)], 0.06, STEEL, seg=6); b.lathe([(0.2, 0), (0.18, 0.07), (0, 0.09)], TRIM, seg=9, loc=(x, -6.05, 0))
         b.tube([(3.25 + 2.75 * i / 5, -6.05, 0.68 - 0.24 * math.sin(math.pi * i / 5)) for i in range(6)], 0.04, VRED, seg=5)
 
+    @model('bld_vane_warehouse_b', dirt='#3a3428')
+    def _(b):
+        # the honest bonded store next door, same plot and doors as Vane's but no mark, no cameras: brick, oak trim,
+        # copper-green roof, warm windows, and a whole cheese on the hoist that nobody has signed for
+        BRICK, OAKB = 'srf_brick', 'srf_timber'
+        BR = P(BRICK, '#a4583e', alt='#874534', n=0.7, f=0.3, grad=(0.74, 1.06), dirt=0.35)
+        ROOFG = P('srf_copper', '#b98a6a', alt='#8fa08a', n=0.7, f=0.4, grad=(0.88, 1.08), dirt=0)
+        BEAMO = P(OAKB, '#8a6238', alt='#6e4a2a', grad=(0.9, 1.1), dirt=0.1)
+        DOORB = P(OAKB, '#3f6f74', alt='#335c62', grad=(0.88, 1.08), dirt=0.2)
+        SIGN = P(OAKB, '#f1e2bd', alt='#dfca9c', dirt=0.05, grad=(0.95, 1.03)); INKB = P(OAKB, '#4a2416', dirt=0, jit=0)
+        CHEESE, RIND = P(V_CONC, '#f0c65a', alt='#e0ac3e', dirt=0), P(V_CONC, '#c9542f', alt='#a8421f', dirt=0)
+        b.sculta('warehouse', {'clad_body': BR, 'clad_saw': ROOFG, 'conc_tower': BR.but(c='#b46a4a', alt='#964f38'), 'conc': CONC.but(c='#b3aa94', alt='#978e7a'), 'trim': BEAMO})
+        for k, x in enumerate((-2.94, -0.09, 2.76, 5.61)):
+            for i in range(4):
+                y0 = -3.3 + 1.72 * i
+                b.surf(1, 1, lambda u, v: (x + 0.012, y0 + 1.5 * u, 5.86 + 0.62 * v), WARM, out=(x - 5, 0, 6))
+            b.box((0.14, 7.3, 0.14), (x + 0.02, 0.1, 6.92), BEAMO, bev=0, axis='y')
+        for x in (-4.3, -1.45, 1.4, 4.25):
+            for i in range(5):
+                y = -3.1 + 1.6 * i
+                b.beam((x - 1.36, y, 5.68), (x + 1.28, y, 6.98), 0.08, 0.08, ROOFG, bev=0, caps=(False, False))
+        for sx in (-1, 1):
+            for y in (-3.4, -1.4, 0.6, 2.6):
+                b.box((0.2, 0.42, 4.8), (sx * 6.02, y, 2.75), BR.but(c='#8f4a35', alt='#743a2b'), bev=0, axis='z', caps=(False, False))
+            for y in (-2.4, -0.4, 1.6):
+                with b.at((sx * 6.02, y, 2.35), rz=90 * sx):
+                    b.box((1.05, 0.12, 1.3), (0, 0, 0.6), BEAMO, bev=0, axis='z'); b.box((0.8, 0.05, 1.05), (0, -0.07, 0.6), WARM, bev=0)
+                    b.box((0.09, 0.05, 1.05), (0, -0.1, 0.6), BEAMO, bev=0, axis='z'); b.box((0.8, 0.05, 0.09), (0, -0.1, 0.6), BEAMO, bev=0, axis='x')
+                    b.box((1.2, 0.26, 0.12), (0, -0.05, -0.08), CONC, bev=0.02)
+        for x in (-4.6, -2.3, 2.3, 4.6):
+            b.box((0.42, 0.2, 4.8), (x, 4.02, 2.75), BR.but(c='#8f4a35', alt='#743a2b'), bev=0, axis='z', caps=(False, False))
+        with b.at((0, 4.06, 3.0), rz=180):
+            b.box((3.7, 0.1, 1.0), (0, -0.03, 0), SIGN, bev=0.03, axis='x')
+            with b.at((0, -0.1, 0)):
+                b.text('THIS WAY UP', 0.55, 0.02, INKB, bold=0.01)
+        with b.at((0, 4.06, 0.35), rz=180):
+            door(b, DOORB, BEAMO, BEAMO.but(c='#4a4642'), w=1.0, h=1.7, n=4, fr=0.16, straps=False)
+        # the tower: loading door over the entrance, hoist beam, the cheese
+        with b.at((1.2, -5.62, 4.85)):
+            b.box((1.7, 0.12, 1.75), (0, 0, 0.87), BEAMO, bev=0.02, axis='z')
+            for sx in (-1, 1):
+                b.box((0.7, 0.08, 1.45), (sx * 0.37, -0.07, 0.87), DOORB, bev=0.02, axis='z')
+                b.beam((sx * 0.08, -0.13, 0.3), (sx * 0.66, -0.13, 1.45), 0.1, 0.05, BEAMO, bev=0)
+        b.box((0.24, 2.1, 0.28), (1.2, -5.65, 7.25), BEAMO, bev=0.03, axis='y'); b.beam((1.2, -5.55, 6.8), (1.2, -6.3, 7.2), 0.14, 0.14, BEAMO, bev=0)
+        A, T = [(-0.98, -5.98), (3.38, -5.98), (3.38, -3.02), (-0.98, -3.02)], [(0.55, -4.62), (1.85, -4.62), (1.85, -4.38), (0.55, -4.38)]
+        for i in range(4):                                                         # hipped copper cap on the tower, a course at a time
+            (ax, ay), (bx, by), (cx, cy), (dx, dy) = A[i], A[(i + 1) % 4], T[(i + 1) % 4], T[i]
+            mx, my = (ax + bx) / 2 - 1.2, (ay + by) / 2 + 4.5
+            for r in range(3):
+                q = lambda u, v: (lambda w, l: tuple(Vector((ax, ay, 7.95)).lerp(Vector((dx, dy, 9.05)), w).lerp(Vector((bx, by, 7.95)).lerp(Vector((cx, cy, 9.05)), w), u) + Vector((mx, my, 0)).normalized() * l * 0.09 + Vector((0, 0, 0.09 * l))))((r + v) / 3, 1 - v)
+                b.surf(1, 1, q, ROOFG, out=(1.2, -4.5, 6))
+                b.surf(1, 1, lambda u, v: tuple(Vector(q(u, 0)) - Vector((0, 0, 0.12 * v))), ROOFG.but(grad=(0.6, 0.6)), out=(1.2, -4.5, 8.2))
+            b.beam((ax, ay, 8.05), (dx, dy, 9.1), 0.12, 0.1, BEAMO, bev=0)
+        b.beam((0.45, -4.5, 9.1), (1.95, -4.5, 9.1), 0.16, 0.14, BEAMO, bev=0.02)
+        b.tube([(1.2, -6.5, 7.15), (1.2, -6.5, 6.55)], 0.04, CORD.but(mat=OAKB), seg=4)
+        for sx in (-1, 1):
+            b.tube([(1.2, -6.5, 6.6), (1.2 + sx * 0.6, -6.5, 6.05), (1.2 + sx * 0.6, -6.5, 5.6)], 0.035, CORD.but(mat=OAKB), seg=4)
+        with b.at((1.2, -6.5, 5.55)):
+            b.lathe([(0, 0), (0.52, 0.0), (0.58, 0.08), (0.58, 0.36), (0.52, 0.44), (0, 0.44)], RIND, seg=14, crease=40)
+            b.lathe([(0.44, 0.445), (0.42, 0.455), (0, 0.455)], CHEESE, seg=14)
+        # entrance
+        with b.at((1.2, -4.95, 0.35)):
+            door(b, DOORB, BEAMO, BEAMO.but(c='#4a4642'), w=1.6, h=2.4, n=6, fr=0.2, window='glow_warm', straps=False)
+        with b.at((1.2, -6.24, 4.1)):
+            b.box((3.9, 0.06, 0.44), (0, 0.02, 0), SIGN, bev=0.02, axis='x')
+            with b.at((0, -0.02, 0)):
+                b.text('BONDED STORE', 0.36, 0.02, INKB, bold=0.01)
+        b.box((2.6, 1.0, 0.18), (1.2, -5.75, 0.09), CONC, bev=0.03, axis='x')
+        for i, x in enumerate((-4.55, -1.95)):                                     # sliding plank doors
+            for k in range(6):
+                b.box((0.35, 0.1, 2.7), (x - 0.9 + 0.36 * k, -4.12, 2.3), DOORB.but(jit=0.12), bev=0, axis='z')
+            b.beam((x - 0.95, -4.2, 1.1), (x + 0.95, -4.2, 3.45), 0.16, 0.07, BEAMO, bev=0)
+            for z in (1.05, 3.5):
+                b.box((2.1, 0.08, 0.18), (x, -4.2, z), BEAMO, bev=0, axis='x')
+            for sx in (-1, 1):
+                b.box((0.2, 0.3, 2.9), (x + sx * 1.18, -4.42, 2.35), BEAMO, bev=0.03, axis='z')
+            b.box((2.56, 0.34, 0.26), (x, -4.44, 3.76), BEAMO, bev=0.04, axis='x')
+            b.lathe([(0, 0.28), (0.16, 0.2), (0.2, 0.02), (0, 0.0)], WARM, seg=8, loc=(x, -4.72, 3.72))
+        PROD = [P(V_CONC, c, alt=a, dirt=0) for c, a in (('#c8503a', '#a83e2c'), ('#e0a040', '#c48428'), ('#7f9a45', '#648038'))]
+        for x, y, rz, i in ((-5.4, -5.1, 6, 0), (-3.4, -5.15, -8, 1), (-2.5, -5.05, 10, 2)):
+            with b.at((x, y, 0.95), rz=rz):
+                crate(b, BEAMO.but(jit=0.1), 0.75, 0.6, 0.45, slats=2)
+                for k in range(5):
+                    b.blob(0.16, (-0.22 + 0.11 * k, 0.12 * (-1) ** k, 0.45), PROD[i], sub=1, amp=0)
+        for x, y in ((3.7, -4.95), (4.35, -4.85), (5.0, -4.95)):
+            with b.at((x, y, 0)):
+                barrel(b, BEAMO, BEAMO.but(c='#4a4642'), r=0.33, h=0.85, seg=10)
+        with b.at((4.6, -4.44, 2.6)):
+            b.box((2.3, 0.08, 1.1), (0, -0.02, 0), SIGN, bev=0.03, axis='x')
+            for q, z, s in (('KEEP COOL', 0.2, 0.36), ('KEEP DRY', -0.22, 0.36)):
+                with b.at((0, -0.07, z)):
+                    b.text(q, s, 0.02, INKB, bold=0.008)
+
     @model('bld_cellar_hatch', dirt='#3c3a28')
     def _(b):
         # the Root Cellar: the stock has been growing down there for some time and has started on the doors
