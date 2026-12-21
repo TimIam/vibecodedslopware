@@ -44,23 +44,6 @@ def basis(z, x=(1, 0, 0)):
     return Matrix((x, y, z)).transposed()
 
 
-def ceye(m, c, r, d=(0, -1, 0), bone=None, iris=BLACK, white=WHITE, pupil=0.58, lid=None, lid_ang=0, glow=None, core=False):
-    """Cheap eye (160 tris): white ball + pupil, or a glowing ball. lid adds an angry brow."""
-    c, d = V(c), V(d).normalized()
-    if glow is not None:
-        g = C(glow) if isinstance(glow, str) else glow
-        m.ball(c, r, g, bone, mat='glow', sub=1)
-        if core:            # a hotter centre (costs one more material, so off by default)
-            m.ball(c + d * r * 0.6, r * 0.5, light(g, 0.7), bone, mat='glow', sub=1)
-    else:
-        m.ball(c, r, white, bone, mat='gloss', sub=1)
-        m.ball(c + d * r * (1 - pupil * 0.5), r * pupil, iris, bone, mat='gloss', sub=1)
-    if lid is not None:
-        up = Vector((0, 0, 1))
-        R = Matrix.Rotation(rad(lid_ang), 3, d) @ basis(up - d * up.dot(d), d.cross(up))
-        m.box(c + up * r * 0.95 + d * r * 0.25, (r * 2.5, r * 1.5, r * 0.55), lid, bone, rot=R)
-
-
 def band(m, c, axis, rx, ry, h, col, bone, mat='matte', n=14):
     """Elliptical belt / collar / cuff round axis, centred on c."""
     axis = V(axis).normalized()
@@ -505,21 +488,6 @@ def mon_vane_enforcer(m):
 
 # ------------------------------------------------------------------ the Shrunken (shared bits)
 
-def shrunken_face(m, Hc, bone, pale, glow='#9aa3b8', eye=0.015):
-    """Hollow face: pale mask, two dark eye holes with a faint light far inside, a gaping mouth."""
-    m.paint(Hc + V((0, -0.15, -0.01)), (0.17, 0.12, 0.22), pale, 0.9)
-    for sx in (1, -1):
-        c = Hc + V((sx * 0.066, -0.138, 0.035))
-        m.ball(c, (0.052, 0.034, 0.064), BLACK, bone, sub=1, rot=(0, sx * 14, 0))
-        m.ball(c + V((0, -0.03, -0.005)), eye, C(glow), bone, mat='glow', sub=1)
-    m.ball(Hc + V((0, -0.148, -0.105)), (0.036, 0.026, 0.06), BLACK, bone, sub=1)
-
-
-def long_fingers(m, r, sx, col, n=4, L=0.2):
-    side = Vector((0, -1, 0)) if abs(r.d2[sx].y) < 0.7 else Vector((1, 0, 0))
-    claws(m, r.hc[sx], r.d2[sx], r.hb[sx], n=n, L=L, r=0.02, col=col, spread=0.32, side=side, curl=(0, -0.05, -0.1), off=0.03)
-
-
 # ------------------------------------------------------------------ mon_shrunken
 # A Shrunken: grey, hollow, hunched, arms to its knees, a sack of what it took over one shoulder. No colour at all.
 
@@ -554,13 +522,13 @@ def mon_shrunken(m):
         m.tube([F.p(0, -0.05, -0.02), F.p(-0.03, -0.085, 0.05), F.p(-0.045, -0.08, 0.1)], [0.022, 0.02, 0.015], PALE, 'fore' + nm, fuse=g, mat=M_, n=6, sub=2)
         m.ball(Hc + V((sx * 0.088, -0.142, 0.043)), 0.031, C('#cfe0ff'), 'head', mat='ember', sub=1)
     m.sculpt(g, s_groove([Hc + V((x, -0.23 + 2.2 * x * x, -0.135 - 3.2 * x * x)) for x in (-0.085, -0.045, 0, 0.045, 0.085)], 0.014, 0.022)); m.paint(Hc + V((0, -0.225, -0.14)), (0.1, 0.06, 0.03), C('#5c4e5a'), 0.8, group=g)
-    m.sculpt(g, s_wrinkle(Hc + V((0, -0.12, 0.22)), (0, 0.4, 1), 0.04, 0.007, 0.12, seed=4)); m.sculpt(g, s_lumps(7, 0.005))
+    m.sculpt(g, s_wrinkle(Hc + V((0, -0.17, 0.16)), (0, 0.4, 1), 0.045, 0.006, 0.085, seed=4)); m.sculpt(g, s_lumps(7, 0.005))
     m.paint(Hc + V((0, 0.02, 0.29)), (0.17, 0.17, 0.07), light(PALE, 0.35), 0.6, group=g); m.paint(Hc + V((0, 0.05, -0.12)), (0.26, 0.26, 0.09), dark(PALE, 0.65), 0.6, group=g)
-    # the last of the hair: a thin fringe from ear to ear, and three strands combed over the top
+    # the last of the hair: a thin fringe from ear to ear, and one that will not lie down
     HR = mix(C('#6d6a72'), PALE, 0.2)
     m.scatter('skin', 70, 0.075, 0.02, lambda p, n: V((n.x * 0.35, n.y * 0.35 - 0.1, -1)), region=lambda p, n: 1.0 if (p.y > Hc.y + 0.01 and -0.06 < p.z - Hc.z < 0.12 and n.z < 0.75 and p.z > Hc.z - 0.06) else 0.0, lift=0.22, bend=0.5, col=HR, tip=1.35, root=0.75, seed=6, spacing=0.032, mat='srfw_fur', bone='head')
-    for x, k in ((-0.06, 0.02), (0.005, 0.0), (0.07, 0.035)):
-        m.tube([Hc + V((x * 0.7, 0.16, 0.225)), Hc + V((x + 0.01, 0.03, 0.302 - abs(x) * 0.4)), Hc + V((x * 1.1 + 0.02, -0.09, 0.285 - abs(x) * 0.5)), Hc + V((x * 1.2 + 0.035, -0.17, 0.22 - k)), Hc + V((x * 1.2 + 0.05, -0.215, 0.15 - k))], [0.004, 0.0085, 0.0085, 0.007, 0.002], HR, 'head', fuse=None, mat='srfw_fur', n=4, sub=2)
+    m.tube([Hc + V((0.01, 0.0, 0.285)), Hc + V((0.02, -0.005, 0.37)), Hc + V((0.055, -0.03, 0.425)), Hc + V((0.105, -0.06, 0.41)), Hc + V((0.115, -0.07, 0.365))], [0.013, 0.012, 0.011, 0.009, 0.003], HR, 'head', fuse=None, mat='srfw_fur', n=4, sub=2)
+    m.tube([Hc + V((-0.02, 0.01, 0.285)), Hc + V((-0.035, 0.01, 0.335)), Hc + V((-0.07, 0.0, 0.355))], [0.011, 0.01, 0.003], HR, 'head', fuse=None, mat='srfw_fur', n=4, sub=2)
     # ---- uniform, three sizes too big now
     g = m.group('shirt', voxel=0.016, tris=1500)
     for sx in (1, -1):

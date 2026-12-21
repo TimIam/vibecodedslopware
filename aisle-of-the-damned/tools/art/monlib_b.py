@@ -1452,7 +1452,8 @@ def crate3(m, c, s, bone, rot=None, wood=C('#b98a52'), frame=C('#7a5230'), cours
         m.bx(F.p(rnd.uniform(-1, 1) * 0.006, rnd.uniform(-1, 1) * 0.006, -H / 2 + h / 2 + i * (h + gap)), (W - 0.022, D - 0.022, h), col, bone, rot=(F.R @ Euler((0, rad(rnd.uniform(-1.4, 1.4)), 0)).to_matrix()).to_4x4(), bevel=0.013, warp=0.005, seed=seed * 7 + i, soft=True)
     for x in (-1, 1):
         for y in (-1, 1):
-            m.bx(F.p(x * (W - post) / 2, y * (D - post) / 2, 0), (post + 0.012, post + 0.012, H + rnd.uniform(0.0, 0.03)), mix(frame, wood, rnd.uniform(0, 0.25)), bone, rot=RM, bevel=0.012, soft=not crisp)
+            with m.st(tint=0.3 if m.tint is None else m.tint):          # the frame takes only a wash of a tint: two tones, not a flood
+                m.bx(F.p(x * (W - post) / 2, y * (D - post) / 2, 0), (post + 0.012, post + 0.012, H + rnd.uniform(0.0, 0.03)), mix(frame, wood, rnd.uniform(0, 0.25)), bone, rot=RM, bevel=0.012, soft=not crisp)
             if nails and y < 0:
                 for z in (-1, 1):
                     rivet(m, F.p(x * (W - post) / 2, y * D / 2 - 0.006, z * (H / 2 - 0.05)), F.d(0, -1, 0), 0.011, C('#c9ccd2'), bone, k=4)

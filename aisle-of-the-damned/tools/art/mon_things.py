@@ -45,14 +45,6 @@ def blade(m, pts, widths, thick, col, bone=None, side=(1, 0, 0), mat='matte', th
     return m._add(bm, col, bone, mat, fuse, thr)
 
 
-def on_ell(c, r, u):
-    """Point and outward normal on an ellipsoid (centre c, radii r) along direction u."""
-    u = V(u).normalized()
-    p = Vector((c[0] + r[0] * u.x, c[1] + r[1] * u.y, c[2] + r[2] * u.z))
-    n = Vector((u.x / r[0], u.y / r[1], u.z / r[2])).normalized()
-    return p, n
-
-
 def sticker(m, p, n, r, col, col2, bone, th=0.012):
     """Round produce sticker lying on a surface (p, normal n) with a coloured centre."""
     p, n = V(p), V(n).normalized()
@@ -72,14 +64,6 @@ def orb(m, c, r, col, bone, mat='matte', n=8, squash=1.0):
     """Cheap smooth ball (64 triangles at n=8)."""
     prof = [(0, -r * squash)] + [(r * math.cos(math.radians(a)), r * squash * math.sin(math.radians(a))) for a in (-54, -18, 18, 54)] + [(0, r * squash)]
     return m.lathe(prof, col, bone, base=V(c), axis=(0, 0, 1), n=n, thr=180, mat=mat)
-
-
-def prof_r(prof, z):
-    """Radius of a lathe profile [(r, z), ...] at height z."""
-    for (r0, z0), (r1, z1) in zip(prof, prof[1:]):
-        if z1 > z0 and z0 <= z <= z1:
-            return r0 + (r1 - r0) * (z - z0) / (z1 - z0)
-    return prof[-1][0]
 
 
 def fall_apart(m, targets, dur=1.2, wobble=None, extra=None):
@@ -147,17 +131,6 @@ def plant(m, stride, depth, toe, heel=0.0, legs=(('legL', 0), ('legR', 0.5))):
             p[leg] = P(loc=(0, 0, max(dip(toe, th), dip(heel, -th) if heel else 0.0)))
         return p
     m.layer('move', fn)
-
-
-def slam_feet(m, legs=('legL', 'legR')):
-    """Keep the feet on the floor through the stock 'slam': undo its crouch and hold the legs upright."""
-    def fn(t):
-        w = bump(t, 0.0, 0.3, 0.45); k = bump(t, 0.3, 0.5, 1.0)
-        p = {'body': P(loc=(0, 0, 0.06 * m.size * k))}
-        for leg in legs:
-            p[leg] = P(rot=(14 * w - 24 * k, 0, 0))
-        return p
-    m.layer('attack', fn)
 
 
 # ------------------------------------------------------------------ mon_turnip
@@ -303,7 +276,7 @@ def mon_golem(m):
     # ---- arms
     crate3(m, (-0.77, 0.02, 1.52), (0.38, 0.44, 0.42), 'armR', rot=(0, 7, 0), wood=dark(WD, 0.95), courses=2, seed=41); Fo = crate3(m, (0.78, 0.02, 1.5), (0.42, 0.46, 0.36), 'armL', rot=(0, -7, 0), wood=WD, courses=2, seed=42, lid=False)
     for x, y, z in ((-0.1, -0.12, 0.17), (0.09, -0.12, 0.18), (-0.02, 0.03, 0.22), (0.12, 0.09, 0.17), (-0.12, 0.12, 0.17)):
-        o = Fo.p(x, y, z); m.ball(o, 0.098, mix(OR, C('#ffb03a'), abs(x) * 3), 'armL', mat='srfw_paper', sub=1); rivet(m, o + V((0.02, -0.02, 0.09)), (0.2, -0.2, 1), 0.014, C('#4a7a34'), 'armL', mat='srfw_paper', k=5)
+        with m.st(tint=0.0): o = Fo.p(x, y, z); m.ball(o, 0.098, mix(OR, C('#ffb03a'), abs(x) * 3), 'armL', mat='srfw_paper', sub=1); rivet(m, o + V((0.02, -0.02, 0.09)), (0.2, -0.2, 1), 0.014, C('#4a7a34'), 'armL', mat='srfw_paper', k=5)
     for sx, nm in ((1, 'L'), (-1, 'R')):
         m.cone((sx * 0.78, 0.0, 1.32), (sx * 0.81, -0.05, 1.08), 0.075, 0.085, STEEL, 'arm' + nm, n=8, mat='srfw_iron')
         for k in range(2):
@@ -416,12 +389,6 @@ def mon_sporeling(m):
 # ------------------------------------------------------------------ mon_treant
 # Wilted fruit tree that walks: thick twisted trunk with a groaning hollow face, heavy branch arms with
 # twig fingers, a bare crown with a few yellowed leaves and rotten apples (one still has its sticker).
-
-def apple(m, c, r, col, bone, n=9):
-    c = V(c)
-    return m.lathe([(0, -0.82 * r), (0.55 * r, -0.86 * r), (0.98 * r, -0.25 * r), (0.92 * r, 0.42 * r), (0.5 * r, 0.86 * r), (0, 0.66 * r)], col, bone,
-                   base=c, axis=(0, 0, 1), n=n, thr=180, mat='satin')
-
 
 @model('mon_treant', tris=9000, size=3.0)
 def mon_treant(m):
@@ -540,11 +507,11 @@ def mon_clockwork(m):
     for sx, nm in ((1, 'L'), (-1, 'R')):
         h_, k_, a_ = m.bones['leg' + nm][0], m.bones['shin' + nm][0], m.bones['foot' + nm][0]
         m.ball(h_, 0.068, IRN, 'leg' + nm, mat=I_, sub=1); m.cone(h_, k_, 0.05, 0.042, COP, 'leg' + nm, n=8, mat=B); m.cyl(k_ - V((0.05, 0, 0)), k_ + V((0.05, 0, 0)), 0.05, BR, 'shin' + nm, n=9, bevel=0.01, mat=B); m.cone(k_, a_, 0.04, 0.05, COP, 'shin' + nm, n=8, mat=B)
-        D = Matrix.Rotation(rad(sx * 14), 3, 'Z'); q = lambda x, y, z: V((sx * 0.175, 0.0, 0)) + D @ V((x, y, z)); m.bx(q(0, -0.05, 0.022), (0.175, 0.28, 0.044), IRN, 'foot' + nm, rot=(0, 0, sx * 14), mat=I_, bevel=0.014)
+        D = Matrix.Rotation(rad(sx * 14), 3, 'Z'); q = lambda x, y, z: V((sx * 0.175, 0.0, 0)) + D @ V((x, y, z)); m.bx(q(0, -0.05, 0.022), (0.175, 0.28, 0.044), IRN, 'foot' + nm, rot=(0, 0, sx * 14), mat=I_, bevel=0.014, soft=True)
         m.lathe([(0.08, 0.04), (0.084, 0.075), (0.066, 0.125), (0.035, 0.15), (0, 0.152)], BR, 'foot' + nm, base=q(0, -0.04, 0), n=10, mat=B, scale=(1, 1.5, 1), thr=70); rivet(m, q(0, -0.15, 0.085), D @ V((0, -1, 0.7)), 0.016, STL, 'foot' + nm, mat=I_)
     # ---- the till: drawer, key deck, dial eyes, crest
     W = 0.6
-    m.bx((0, 0.02, 0.915), (W * 0.5, 0.3, 0.05), IRN, 'head', mat=I_, bevel=0.012); m.bx((0, 0.03, 0.955), (W + 0.05, 0.5, 0.04), BR, 'head', mat=B, bevel=0.014)
+    m.bx((0, 0.02, 0.915), (W * 0.5, 0.3, 0.05), IRN, 'head', mat=I_, bevel=0.012, soft=True); m.bx((0, 0.03, 0.955), (W + 0.05, 0.5, 0.04), BR, 'head', mat=B, bevel=0.014, soft=True)
     m.bx((0, 0.12, 1.05), (W, 0.3, 0.17), COP, 'head', mat=B, bevel=0.012)
     m.bx((0, 0.02, 1.045), (W - 0.06, 0.4, 0.13), C('#241a18'), 'head', mat=I_, bevel=0.0)
     body_ = [(-0.23, 1.125), (-0.23, 1.165), (-0.075, 1.33), (-0.06, 1.375), (0.2, 1.375), (0.27, 1.3), (0.28, 1.125)]
@@ -552,7 +519,7 @@ def mon_clockwork(m):
     for sx in (1, -1):                                       # cast side plates
         m.fin([(sx * (W / 2 + 0.008), y * 1.03 + 0.0, z + (0.012 if z > 1.2 else -0.004)) for y, z in body_], 0.028, BR, 'head', mat=B, thr=30); m.lathe([(0.075, 0), (0.07, 0.014), (0.045, 0.016), (0.03, 0.03), (0, 0.032)], GLD, 'head', base=(sx * (W / 2 + 0.018), 0.1, 1.235), axis=(sx, 0, 0), n=10, mat=B, thr=40)
     sl = V((0, 0.155, 0.165)).normalized(); sn_ = V((0, -0.165, 0.155)).normalized(); RS = frame_zy(sn_, sl)
-    m.bx(V((0, -0.152, 1.2475)) + sn_ * 0.002, (W - 0.09, 0.2, 0.014), ENA, 'head', rot=RS.to_4x4(), mat='srfw_paper', bevel=0.004)
+    m.bx(V((0, -0.152, 1.2475)) + sn_ * 0.002, (W - 0.09, 0.2, 0.014), ENA, 'head', rot=RS.to_4x4(), mat='srfw_paper', bevel=0.004, soft=True)
     for row in range(3):
         for i in range(5):
             p = V((-0.18 + 0.09 * i + (0.012 if row % 2 else 0), -0.152, 1.2475)) + sl * (-0.066 + 0.066 * row) + sn_ * 0.008; red = (row, i) in ((0, 4), (2, 0)); m.lathe([(0.012, 0), (0.012, 0.02), (0.031, 0.022), (0.031, 0.034), (0.024, 0.04), (0, 0.037)], INK if red else CRE if (i + row) % 4 else IRN, 'head', base=p, axis=sn_, n=8, mat='srfw_paper', thr=50)
@@ -560,7 +527,7 @@ def mon_clockwork(m):
     for sx, rr in ((1, 0.098), (-1, 0.088)):                 # two dials for eyes, one a bit wide
         c = V((sx * 0.135, -0.05, 1.475)); d = V((sx * 0.06, -1, 0.16)).normalized(); m.lathe([(rr * 0.8, 0.0), (rr, 0.004), (rr * 1.05, 0.034), (rr * 0.94, 0.052), (rr * 0.8, 0.046)], BR, 'head', base=c, axis=d, n=14, mat=B, thr=40); m.lathe([(rr * 0.84, 0.03), (rr * 0.5, 0.036), (0, 0.038)], EYE, 'head', base=c, axis=d, n=12, mat='glow', thr=180)
         nd = V((-sx * 0.35, 0, -0.5)).normalized(); F = frame_zy(d, (0, 0, 1)); m.lathe([(0.03, 0.036), (0.026, 0.05), (0, 0.052)], C('#241a18'), 'head', base=c + F @ V((-sx * 0.008, -0.012, 0)), axis=d, n=8, mat=I_)
-        m.bx(c + d * 0.052 + V((sx * 0.004, 0, rr * 0.86)), (rr * 2.3, 0.05, 0.036), IRN, 'head', rot=(-10, sx * 17, sx * 5), mat=I_, bevel=0.01)
+        m.bx(c + d * 0.052 + V((sx * 0.004, 0, rr * 0.86)), (rr * 2.3, 0.05, 0.036), IRN, 'head', rot=(-10, sx * 17, sx * 5), mat=I_, bevel=0.01, soft=True)
     m.fin([(0.2 * math.cos(math.pi * k / 8), 0.09, 1.585 + 0.095 * math.sin(math.pi * k / 8) + (0.022 if k == 4 else 0)) for k in range(9)], 0.045, BR, 'head', mat=B, thr=50); m.lathe([(0.04, 0), (0.034, 0.014), (0, 0.018)], GLD, 'head', base=(0, 0.068, 1.625), axis=(0, -1, 0), n=8, mat=B)
     # drawer: bottom jaw, coins for teeth
     m.bx((0, -0.235, 1.045), (W - 0.03, 0.045, 0.135), BR, 'drawer', mat=B, bevel=0.014); m.bx((0, -0.02, 0.985), (W - 0.09, 0.42, 0.02), IRN, 'drawer', mat=I_, bevel=0.0)
@@ -573,12 +540,12 @@ def mon_clockwork(m):
     for i in range(8):
         m.lathe([(0.036, -0.006), (0.036, 0.006), (0, 0.007)], GLD if i % 4 else STL, 'drawer', base=(rnd.uniform(-0.2, 0.2), rnd.uniform(-0.12, 0.1), 1.01), axis=(rnd.uniform(-0.4, 0.4), rnd.uniform(-0.4, 0.4), 1), n=8, mat=B)
     # sale flag: hidden behind the crest until it loses its temper
-    m.bone('flagc', (0, 0.12, 1.5), 'head'); m.cone((0, 0.13, 1.36), (0, 0.13, 1.6), 0.013, 0.013, IRN, 'flag', n=5, mat=I_); m.bx((0, 0.13, 1.525), (0.36, 0.018, 0.13), CRE, 'flag', mat='srfw_paper', bevel=0.005)
+    m.bone('flagc', (0, 0.12, 1.5), 'head'); m.cone((0, 0.13, 1.36), (0, 0.13, 1.6), 0.013, 0.013, IRN, 'flag', n=5, mat=I_); m.bx((0, 0.13, 1.525), (0.36, 0.018, 0.13), CRE, 'flag', mat='srfw_paper', bevel=0.005, soft=True)
     for x, w in ((-0.1, 0.09), (0.04, 0.13)):
         m.bx((x, 0.118, 1.545), (w, 0.008, 0.03), INK, 'flag', mat='srfw_paper', bevel=0.0)
     m.bx((0, 0.118, 1.495), (0.27, 0.008, 0.022), INK, 'flag', mat='srfw_paper', bevel=0.0)
     # crank, chimney, key, tag
-    m.cyl((-0.31, 0.02, 1.2), (-0.37, 0.02, 1.2), 0.036, IRN, 'crank', n=8, bevel=0.008, mat=I_); m.bx((-0.375, -0.05, 1.2), (0.024, 0.17, 0.036), BR, 'crank', mat=B, bevel=0.008); m.cone((-0.375, -0.12, 1.2), (-0.47, -0.12, 1.2), 0.012, 0.012, IRN, 'crank', n=5, mat=I_); m.lathe([(0, 0), (0.026, 0.01), (0.03, 0.04), (0.02, 0.07), (0, 0.075)], INK, 'crank', base=(-0.4, -0.12, 1.2), axis=(-1, 0, 0), n=7, mat='srfw_paper')
+    m.cyl((-0.31, 0.02, 1.2), (-0.37, 0.02, 1.2), 0.036, IRN, 'crank', n=8, bevel=0.008, mat=I_); m.bx((-0.375, -0.05, 1.2), (0.024, 0.17, 0.036), BR, 'crank', mat=B, bevel=0.008, soft=True); m.cone((-0.375, -0.12, 1.2), (-0.47, -0.12, 1.2), 0.012, 0.012, IRN, 'crank', n=5, mat=I_); m.lathe([(0, 0), (0.026, 0.01), (0.03, 0.04), (0.02, 0.07), (0, 0.075)], INK, 'crank', base=(-0.4, -0.12, 1.2), axis=(-1, 0, 0), n=7, mat='srfw_paper')
     m.lathe([(0.042, 0), (0.038, 0.13), (0.055, 0.14), (0.055, 0.17), (0.036, 0.172), (0.032, 0.14)], IRN, 'head', base=(0.2, 0.19, 1.57), n=9, mat=I_, thr=40)
     for p, r_ in (((0.2, 0.19, 1.78), 0.045), ((0.225, 0.2, 1.86), 0.06), ((0.2, 0.22, 1.96), 0.048)):
         m.ball(p, r_, C('#e6e2da'), 'smoke', mat='srfw_paper', sub=1)
@@ -793,19 +760,6 @@ def mon_wisp(m):
 # Dust-and-lint elemental: a scruffy ball of dust bunnies that tumbles along. Two mismatched four-hole buttons
 # for eyes and a lost sock for a nightcap stay upright on a bone that cancels the roll; threads, a coin and tufts
 # go round with the ball; a till receipt streams out behind.
-
-def button(m, c, d, r, col, bone, thread=WHITE):
-    c, d = V(c), V(d).normalized()
-    Q = _align(d)
-    m.cyl(c - d * 0.014, c + d * 0.018, r, col, bone, n=12, mat='gloss', bevel=0.008)
-    m.torus(c + d * 0.018, r * 0.84, r * 0.14, light(col, 0.3), bone, rot=Q, mat='gloss', n=12, m=4)
-    u = Q @ V((1, 0, 0)); v = Q @ V((0, 1, 0))
-    for a, b in ((1, 1), (1, -1), (-1, 1), (-1, -1)):
-        h = c + (u * a + v * b) * r * 0.26
-        m.cyl(h + d * 0.012, h + d * 0.025, r * 0.14, dark(col, 0.3), bone, n=6)
-    for ang in (45, -45):
-        m.box(c + d * 0.029, (r * 0.95, r * 0.12, 0.012), thread, bone, rot=Q @ Matrix.Rotation(math.radians(ang), 3, 'Z'))
-
 
 @model('mon_dustling', tris=7600, size=0.8)
 def mon_dustling(m):
