@@ -17,7 +17,7 @@ const dir = fileURLToPath(new URL('../../supabase/migrations/', import.meta.url)
 export const WORLD_MIGRATIONS = ['20261221090000_aotd_massive_world.sql', '20261221090100_aotd_world_data.sql', '20261221100000_aotd_bigger_interiors.sql',
   '20261221110000_aotd_price_floors_and_fixtures.sql', '20261221120000_aotd_shelf_slots.sql'];
 // Migrations after the massive world, each with its own checks (Mycology: tools/backend-mycology.mjs).
-export const LATER_MIGRATIONS = ['20261221130000_aotd_mycology.sql'];
+export const LATER_MIGRATIONS = ['20261221130000_aotd_mycology.sql', '20261221140000_aotd_cart.sql'];
 // What the server's open_store / fit_layout should do to a layout on a floor of [w, h] (js/shop.js layoutShift):
 // the fixtures that stay (moved) and the ones that come down, with the gold they refund.
 const dimsOf = f => { const k = FIXTURE_KINDS[f.kind], t = f.rot === 90 || f.rot === 270; return [t ? k.h : k.w, t ? k.w : k.h]; };
@@ -501,7 +501,8 @@ export async function checkWorld({ ok, eq, PGlite }) {
   // ---- the one-time conversion of saves made at the old sizes ----------------------------------------
   const old = new PGlite();
   await old.exec(STUB);
-  for (const f of allFiles().filter(f => !WORLD_MIGRATIONS.includes(f))) await old.exec(fs.readFileSync(path.join(dir, f), 'utf8'));
+  // the server as it was before the massive world: neither its migrations nor the later ones (they build on it)
+  for (const f of allFiles().filter(f => !WORLD_MIGRATIONS.includes(f) && !LATER_MIGRATIONS.includes(f))) await old.exec(fs.readFileSync(path.join(dir, f), 'utf8'));
   const one2 = async (q, p = []) => Object.values((await old.query(q, p)).rows[0] || {})[0];
   for (const u of U.slice(0, 2)) await old.query('insert into auth.users values ($1)', [u]);
   const as2 = async (u, q, p = []) => { await old.query(`select set_config('request.jwt.claim.sub', $1, false)`, [u]); return one2(q, p); };
@@ -512,7 +513,7 @@ export async function checkWorld({ ok, eq, PGlite }) {
   const oldHouse = await one2('select id from aotd.houses where character_id = $1', [oA]);
   await old.query(`update aotd.characters set zone = 'furrowfield', pos_x = 30, pos_z = -21 where id = $1`, [oA]);
   await old.query(`update aotd.characters set zone = 'town', pos_x = 5, pos_z = 5 where id = $1`, [oB]);
-  for (const f of WORLD_MIGRATIONS) await old.exec(fs.readFileSync(path.join(dir, f), 'utf8'));
+  for (const f of [...WORLD_MIGRATIONS, ...LATER_MIGRATIONS]) await old.exec(fs.readFileSync(path.join(dir, f), 'utf8'));
   const k = FIELD_HALF / LEGACY.fieldHalf;
   const pa = (await old.query('select pos_x, pos_z, zone from aotd.characters where id = $1', [oA])).rows[0];
   const pb = (await old.query('select pos_x, pos_z from aotd.characters where id = $1', [oB])).rows[0];

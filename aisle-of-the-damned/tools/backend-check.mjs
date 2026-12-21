@@ -21,6 +21,7 @@
 //    function by function (fair price, gear check, can-equip, quality odds, levels), then the RPCs are
 //    played as users (quest rewards minted, stacks capped).
 // 7. Mycology (tools/backend-mycology.mjs): the mushroom migration against items.js and net.js, then its RPCs on PGlite.
+// 8. The Cart Golem's basket (tools/backend-cart.mjs): the cart container, move_item and spill_cart, offline and on PGlite.
 // 6. The massive world (tools/backend-world.mjs): static checks on the two massive-world migrations, then every
 //    migration in order on PGlite and the property RPCs played as players, plus the one-time save conversion.
 //      npm i --prefix <scratch dir> @electric-sql/pglite
@@ -39,6 +40,7 @@ import { rng } from '../js/rng.js';
 import { generate, current, privateTables, MIGRATION, SEED_MIGRATION } from './gen-backend-seed.mjs';
 import { checkWorld } from './backend-world.mjs';
 import { checkMycology } from './backend-mycology.mjs';
+import { checkCart } from './backend-cart.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const sql1 = fs.readFileSync(MIGRATION, 'utf8'), sql2 = fs.readFileSync(SEED_MIGRATION, 'utf8');
@@ -850,6 +852,13 @@ else {
   const before = pass + failed;
   await checkMycology({ ok, eq, PGlite });
   console.log(`mycology: ${pass + failed - before} checks${PGlite ? '' : ' (static only: no PGlite)'}`);
+}
+
+// ---- 8. the Cart Golem's basket (tools/backend-cart.mjs; all migrations in order) ----
+{
+  const before = pass + failed;
+  await checkCart({ ok, eq, PGlite });
+  console.log(`cart: ${pass + failed - before} checks${PGlite ? '' : ' (static only: no PGlite)'}`);
 }
 
 console.log(`${pass} passed, ${failed} failed`);

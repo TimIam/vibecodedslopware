@@ -306,6 +306,13 @@ unless switched off with a right-click. Stances: **Aggressive** (Shift+5, also a
 orders). A pet more than 40 m from you drops a fight it picked itself. The stance and autocast carry over to the
 next golem and between sessions. The Stocker's Crate Turret is a timed guardian, not a pet: no bar.
 
+**The cart** (js/cart.js): while the golem is out its basket is 8 extra bag slots (a Cart section under the bag;
+the Cart button on the pet bar opens it). Drag or Ctrl-click items in and out; when the bag is full, loot goes into the
+cart (offline; online the server claims loot into the bag only). When the golem **dies**, everything in the cart falls
+on the ground at its body: anyone may pick it up (online a corpse with no killer window, `spill_cart`). When it is
+**dismissed** (a zone change, logging out, the owner dying) nothing is lost: the items stay in the cart, closed until
+the next Call the Cart. A PvP death of the owner takes the bag only, never the cart.
+
 **Talents** (3 branches):
 
 - **Pack Leader:** *Good Boy* — Pet damage +8%. · *Fetch* — Sic 'Em cooldown -4 s. · *Pack Instinct* — Pet moves 10% faster. · *Alpha* — Pet attacks have a 5% chance to snare 20% for 3 s. · *Stampede* — Capstone: a second, smaller pet joins for 15 s every 60 s.

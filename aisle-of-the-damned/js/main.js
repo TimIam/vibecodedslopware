@@ -11,6 +11,7 @@ import * as Shop from './shop.js';
 import { ECON, hireFee, rentPerDay, wagesPerDay, PROPERTY } from './economy.js';
 import * as ShopView from './shop-view.js';
 import * as Bag from './bag.js';
+import * as Cart from './cart.js';
 import * as F from './fight.js';
 import { createVfx } from './vfx.js';
 import * as W from './world.js';
@@ -784,7 +785,7 @@ function renderPanels(force) {
   if (G.ui === 'npc') { G.ui = null; openPanel('npc'); }
   if (G.ui === 'property') { G.ui = null; UIProp.openBuilding(G.propertyAt); }
   if (G.ui === 'properties') { G.ui = null; UIProp.openPage(); }
-  const bagSig = JSON.stringify(G.char.bag) + G.mode;
+  const bagSig = JSON.stringify(G.char.bag) + G.mode + JSON.stringify(G.char.cart) + G.cartOpen();
   if (isOpen('bag') && (force || panelSig.bag !== bagSig)) { panelSig.bag = bagSig; renderBag(); }
   if (isOpen('char')) { const s = JSON.stringify(G.char.equip) + G.char.level + ':' + G.char.wear + ':' + !!(G.nearVendor() || G.nearSmith()); if (force || panelSig.char !== s) { panelSig.char = s; renderChar(); } }
   if (isOpen('vendor')) { if (!G.nearVendor()) $('#panel-vendor').classList.add('hidden'); else if (force || panelSig.vendor !== bagSig) { panelSig.vendor = bagSig; renderVendor(); } }
@@ -822,15 +823,16 @@ function renderBag() {
       d.ondragstart = ev => { dragging = { bag: i }; ev.dataTransfer.setData('text/plain', 'bag:' + i); hideTip(); };
       d.ondragend = () => { dragging = null; hideTip(); renderPanels(true); };
       d.ondblclick = () => { if (it.type === 'gear') { const r = G.equip(i); if (!r.ok) G.say(r.reason, 'warn'); renderPanels(true); } else if (it.type === 'consumable') { G.useConsumable(i); renderPanels(true); } else if (I.isUnidentified(it)) { Promise.resolve(G.identify(i)).then(() => { hideTip(); renderPanels(true); }); } };
-      d.onclick = ev => { if (isOpen('vendor') && ev.shiftKey) { G.sellToVendor(i); renderPanels(true); } else if (ev.altKey) { G.salvage(i); renderPanels(true); } };
+      d.onclick = ev => { if (isOpen('vendor') && ev.shiftKey) { G.sellToVendor(i); renderPanels(true); } else if (ev.altKey) { G.salvage(i); renderPanels(true); } else if ((ev.ctrlKey || ev.metaKey) && G.cartOpen()) { G.toCart(i); renderPanels(true); } };
       d.onmouseenter = ev => { if (!dragging) itemTip(ev, it); };
       d.onmousemove = ev => tip.classList.contains('hidden') ? itemTip(ev, it) : moveTip(ev);
       d.onmouseleave = hideTip;
     }
     d.ondragover = ev => { ev.preventDefault(); };
-    d.ondrop = ev => { ev.preventDefault(); const src = ev.dataTransfer.getData('text/plain'); if (src.startsWith('bag:')) { G.moveBag(+src.slice(4), i); renderPanels(true); } };
+    d.ondrop = ev => { ev.preventDefault(); const src = ev.dataTransfer.getData('text/plain'); if (src.startsWith('bag:')) { G.moveBag(+src.slice(4), i); renderPanels(true); } else if (src.startsWith('cart:')) { G.cartMove('cart', +src.slice(5), 'bag', i); renderPanels(true); } };
     box.appendChild(d);
   });
+  renderCart(box);
   const prot = bag.protected.length + (bag.goodsSlot != null && !inactive ? 1 : 0);
   const quick = el('div', 'bag-quick');
   for (const q of G.quickSlots()) {
@@ -850,8 +852,38 @@ function renderBag() {
   }
   $('#bag-quick')?.remove();
   quick.id = 'bag-quick';
-  box.after(quick);
+  ($('#bag-cart') || box).after(quick);
   $('#bagnote').innerHTML = `<div class="bn-top"><span><b>${Bag.freeSlots(bag)}</b> of ${bag.slots.length} free</span><span><b>${prot}/${holding ? Bag.MAX_PROTECTED + 1 : Bag.MAX_PROTECTED}</b> slots locked</span></div>${G.char.ruleset === 'pvp' ? '<span class="pvpwarn">PvP: a winning rival takes everything in your ' + (bag.slots.length - prot) + ' unlocked slots.</span>' : 'PvE: you never lose your bag.'} Alt-click salvages (needs Salvaging).`;
+}
+// The Cart Golem's basket (js/cart.js) under the bag: open while the golem is out, closed (but kept) otherwise.
+function renderCart(box) {
+  $('#bag-cart')?.remove();
+  const cart = G.char.cart; if (!cart) return;
+  const open = G.cartOpen(), n = cart.slots.filter(Boolean).length;
+  const wrap = el('div', 'bag-cart' + (open ? '' : ' closed'));
+  wrap.id = 'bag-cart';
+  wrap.innerHTML = `<div class="bc-head"><b>Cart</b><span>${open ? `${Cart.freeSlots(cart)} of ${cart.slots.length} free` : n ? `${n} stack${n > 1 ? 's' : ''} wait inside: Call the Cart to open it` : 'Call the Cart to open it'}</span></div>`;
+  const grid = el('div', 'bc-grid');
+  cart.slots.forEach((it, k) => {
+    const d = el('div', 'islot' + (it ? ' has' + UI.rarityClass(it) : ''), slotHtml(it));
+    d.dataset.cart = k;
+    if (it) {
+      d.draggable = open;
+      d.ondragstart = ev => { dragging = { cart: k }; ev.dataTransfer.setData('text/plain', 'cart:' + k); hideTip(); };
+      d.ondragend = () => { dragging = null; hideTip(); renderPanels(true); };
+      d.ondblclick = () => { G.fromCart(k); renderPanels(true); };
+      d.onclick = ev => { if (ev.ctrlKey || ev.metaKey) { G.fromCart(k); renderPanels(true); } };
+      d.onmouseenter = ev => { if (!dragging) itemTip(ev, it); };
+      d.onmousemove = ev => tip.classList.contains('hidden') ? itemTip(ev, it) : moveTip(ev);
+      d.onmouseleave = hideTip;
+    }
+    d.ondragover = ev => { ev.preventDefault(); };
+    d.ondrop = ev => { ev.preventDefault(); const src = ev.dataTransfer.getData('text/plain'); if (src.startsWith('bag:')) G.cartMove('bag', +src.slice(4), 'cart', k); else if (src.startsWith('cart:')) G.cartMove('cart', +src.slice(5), 'cart', k); renderPanels(true); };
+    grid.append(d);
+  });
+  wrap.append(grid);
+  wrap.title = 'Drag items in and out, or Ctrl-click. If the golem dies, everything in it falls on the ground.';
+  box.after(wrap);
 }
 function repairControl(panel) {
   const wear = G.char.wear || 0;
@@ -1288,7 +1320,7 @@ UI.Menu.init({ G, Net, classes: G.classes, join: o => join(o), validate, confirm
   setRuleset: r => { const i = document.querySelector(`input[name=ruleset][value=${r}]`); if (i && !i.checked) { i.checked = true; i.dispatchEvent(new Event('change')); } } });
 UI.Tips.init({ G, canWear: it => D.canEquip(G.char.cls, it), openHandbook: () => openPanel('help') });
 UI.Toasts.init({ G });
-UI.Pet.init({ G, showTip, hideTip });   // the pet bar over the action bar (js/ui-pet.js)
+UI.Pet.init({ G, showTip, hideTip, openCart: () => { openPanel('bag'); renderPanels(true); $('#bag-cart')?.classList.add('flash'); setTimeout(() => $('#bag-cart')?.classList.remove('flash'), 900); } });   // the pet bar over the action bar (js/ui-pet.js)
 UI.Keys.onChange(() => { if (G.char) buildSkillbar(); });
 requestAnimationFrame(frame);
 

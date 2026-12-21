@@ -1,6 +1,7 @@
 // Aisle of the Damned: the pet bar, WoW style. A small row over the action bar while the hero has a live,
 // controllable pet (the Wrangler's Cart Golem; combat.js petOf). Hidden otherwise.
-//   [pet frame: name + health]  Attack  Follow  Stay  | the pet's own skills |  Aggressive  Defensive  Passive
+//   [pet frame: name + health]  Attack  Follow  Stay  | the pet's own skills |  Aggressive  Defensive  Passive | Cart
+// Cart (the Wrangler's golem only, js/cart.js) opens the bag window at the golem's basket; its badge counts stacks.
 // Left-click gives the order or stance (or uses the skill); right-click on a pet skill switches its autocast,
 // shown as a turning ring. Keys: the 'pet*' actions of js/ui-keys.js (Shift+1..7 unless rebound).
 // The rules (what each stance and order does) are in combat.js (petCommand, petPick, stepPet).
@@ -22,13 +23,13 @@ export const STANCES = [
   { id: 'passive', key: 'petPassive', name: 'Passive', text: 'Your pet never attacks on its own. Only an order sends it in: Attack, or Sic \'Em.' },
 ];
 
-let G = null, tip = null, untip = null, bar = null, lastPet = null, lastSkills = '';
+let G = null, tip = null, untip = null, bar = null, lastPet = null, lastSkills = '', openCart = null;
 let saved = load();
 function load() { try { const v = JSON.parse(globalThis.localStorage?.getItem(SAVE) || 'null'); return v && typeof v === 'object' ? v : {}; } catch { return {}; } }
 function store() { try { globalThis.localStorage?.setItem(SAVE, JSON.stringify(saved)); } catch { } }
 
 export function init(o) {
-  ({ G } = o); tip = o.showTip; untip = o.hideTip;
+  ({ G } = o); tip = o.showTip; untip = o.hideTip; openCart = o.openCart;
   bar = document.createElement('div');
   bar.id = 'petbar'; bar.hidden = true;
   bar.innerHTML = `<div class="petframe" role="button" title="Your pet: click to target it"><div class="pname"></div><div class="bar hp"><i></i><span></span></div></div><div class="pslots"></div>`;
@@ -51,6 +52,7 @@ export function action(act) {
 }
 
 function press(id) {
+  if (id === 'cart') { openCart?.(); return { ok: true }; }
   if (!G.pet()) return G.petCommand(id);       // says "no pet"
   if (id.startsWith('skill:')) return G.petSkill(id.slice(6));
   const r = G.petCommand(id);
@@ -72,7 +74,9 @@ function slotHtml(id, icon, keyId) {
 function build(p) {
   const sk = p.petSkills.map((k, i) => slotHtml('skill:' + k.id, petIcon(k.id), i < 1 ? 'petSkill' + (i + 1) : null)).join('');
   bar.querySelector('.pslots').innerHTML = ORDERS.map(o => slotHtml(o.id, petIcon(o.id), o.key)).join('')
-    + (sk ? `<i class="sep"></i>${sk}<i class="sep"></i>` : '<i class="sep"></i>') + STANCES.map(s => slotHtml(s.id, petIcon(s.id), s.key)).join('');
+    + (sk ? `<i class="sep"></i>${sk}<i class="sep"></i>` : '<i class="sep"></i>') + STANCES.map(s => slotHtml(s.id, petIcon(s.id), s.key)).join('')
+    + (G.char?.cart ? `<i class="sep"></i>${slotHtml('cart', petIcon('cart'), 'bag')}` : '');
+  bar.querySelector('[data-pet="cart"]')?.insertAdjacentHTML('beforeend', '<b class="n"></b>');
   for (const b of bar.querySelectorAll('[data-pet]')) {
     b.onmouseenter = ev => tip?.(ev, lines(b.dataset.pet), { icon: b.querySelector('svg')?.outerHTML, foot: 'pet bar' });
     b.onmouseleave = () => untip?.();
@@ -80,6 +84,11 @@ function build(p) {
 }
 function lines(id) {
   const p = G.pet();
+  if (id === 'cart') {
+    const c = G.char.cart, n = c.slots.filter(Boolean).length;
+    return [{ text: 'Cart', color: '#ffd36b' }, { text: `${n} of ${c.slots.length} slots used`, color: '#ccc' },
+      { text: 'Extra bag space while the golem is out. Drag items in and out in the bag window, or Ctrl-click them. When the bag is full, loot goes in the cart. If the golem dies, everything in it falls on the ground; dismissed or left behind, it keeps it all.', cls: 'desc' }];
+  }
   if (id.startsWith('skill:')) {
     const k = p?.petSkills.find(x => x.id === id.slice(6)); if (!k) return [];
     return [{ text: k.name, color: '#ffd36b' }, { text: `pet skill · ${k.range} m`, color: '#ccc' }, { text: k.description || '', cls: 'desc' }, { rule: true },
@@ -119,6 +128,7 @@ export function sync() {
   for (const b of bar.querySelectorAll('[data-pet]')) {
     const id = b.dataset.pet;
     let on = false, cd = 0, total = 1, auto = false;
+    if (id === 'cart') { const n = G.char.cart.slots.filter(Boolean).length; b.querySelector('.n').textContent = n ? n : ''; continue; }
     if (id.startsWith('skill:')) {
       const k = p.petSkills.find(x => x.id === id.slice(6));
       auto = !!p.autocast[k.id];

@@ -29,6 +29,7 @@ import { ECON, PROPERTY } from './economy.js';
 import * as Prop from './property.js';
 import { buildCity, plotById, CITY_IDS } from './city.js';
 import { MAX_FIXTURES, starterLayout, layoutShift } from './shop.js';
+import { CART_SLOTS, CART_CLASSES } from './cart.js';
 
 const LIBS = ['https://esm.sh/@supabase/supabase-js@2.45.4?bundle', 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm'];
 
@@ -275,6 +276,8 @@ function api(call, extra) {
     reportKill: (killer, victim) => call('report_kill', { p_killer: killer, p_victim: victim }),
     listCorpses: serverId => call('list_corpses', { p_server: serverId }),
     lootCorpse: (c, corpse, items = null) => call('loot_corpse', { p_character: c, p_corpse: corpse, p_items: items }),
+    // the Cart Golem died: its basket (container 'cart') becomes a corpse anyone may loot (20261221140000_aotd_cart.sql)
+    spillCart: c => call('spill_cart', { p_character: c }),
     // property (docs/MASSIVE-WORLD.md section 5): every city building, rented or bought
     listProperties: (serverId, city) => call('list_properties', { p_server: serverId, p_city: city }),
     buyProperty: (c, prop) => call('buy_property', { p_character: c, p_property: prop }),
@@ -443,6 +446,7 @@ export function offlineNet(storage) {
   const unlocksOf = c => (W.unlocks || {})[c] || [];
   const hasUnlock = (c, id) => unlocksOf(c).includes(id);
   const bagSize = c => bagSlotsFor(unlocksOf(c));
+  const cartSize = c => (CART_CLASSES.includes(c.class) ? CART_SLOTS : 0);   // the Cart Golem's basket (js/cart.js)
   const freeSlot = c => freeBagSlot(items(), c, bagSize(c));
   // ---- property books, one per server (js/property.js rules; the contract in docs/MASSIVE-WORLD.md)
   const starters = () => (W.starterStalls ||= {});   // characters Auntie Brindle has given a stall
@@ -585,7 +589,7 @@ export function offlineNet(storage) {
     load_character({ p_character }) {
       const c = mine(p_character); const h = houseOf(c.id);
       const g = Object.values(W.groups).find(g => g.members.includes(c.id));
-      return { character: charJson(c), items: items().filter(i => i.owner_id === c.id && ['bag', 'bank', 'equip'].includes(i.container)).map(itemJson),
+      return { character: charJson(c), items: items().filter(i => i.owner_id === c.id && ['bag', 'bank', 'equip', 'cart'].includes(i.container)).map(itemJson),
         equipment: { ...(W.equip[c.id] || {}) }, professions: Object.entries(W.profs[c.id] || {}).map(([prof, s]) => ({ prof, primary: I.PRIMARY.includes(prof), skill: s })),
         quests: Object.entries(W.quests[c.id] || {}).map(([quest, q]) => ({ quest, ...q })), unlocks: [...unlocksOf(c.id)],
         cooldowns: Object.fromEntries(Object.entries(c.cooldowns || {}).filter(([, at]) => at > now())),
@@ -593,8 +597,8 @@ export function offlineNet(storage) {
     },
     move_item({ p_character, p_from, p_from_slot, p_to, p_to_slot }) {
       const c = mine(p_character);
-      if (![p_from, p_to].every(x => x === 'bag' || x === 'bank')) fail(400, 'items move between bag and bank (use equip_item for gear)');
-      if (!(p_to_slot >= 0 && p_to_slot < (p_to === 'bag' ? bagSize(c.id) : RULES.bankSlots))) fail(400, 'no such slot');
+      if (![p_from, p_to].every(x => x === 'bag' || x === 'bank' || x === 'cart')) fail(400, 'items move between bag, bank and cart (use equip_item for gear)');
+      if (!(p_to_slot >= 0 && p_to_slot < (p_to === 'bag' ? bagSize(c.id) : p_to === 'cart' ? cartSize(c) : RULES.bankSlots))) fail(400, 'no such slot');
       const a = items().find(i => i.owner_id === c.id && i.container === p_from && i.slot === p_from_slot) || fail(404, 'nothing in that slot');
       const b = items().find(i => i.owner_id === c.id && i.container === p_to && i.slot === p_to_slot);
       Object.assign(a, { container: p_to, slot: p_to_slot }); if (b && b !== a) Object.assign(b, { container: p_from, slot: p_from_slot });
@@ -1071,6 +1075,16 @@ export function offlineNet(storage) {
       const bounty = insured.reduce((s, i) => s + goodsSlotBounty(fairValue(i)), 0);
       v.last_killed_at = now(); v.deaths++; k.last_kill_at = now(); k.kills++; k.gold = Math.min(k.gold + bounty, RULES.goldCap);
       return { ...corpseJson(corpse), bounty };
+    },
+    spill_cart({ p_character }) {
+      const c = mine(p_character);
+      const inCart = items().filter(i => i.owner_id === c.id && i.container === 'cart');
+      if (!inCart.length) return null;
+      const corpse = { id: ++W.seq, server_id: c.server_id, victim_id: c.id, killer_id: null, victim: c.name, pos: [...c.pos], zone: c.zone,
+        created_at: now(), killer_only_until: now(), expires_at: now() + RULES.corpseSecs * 1000, cart: true };
+      W.corpses[corpse.id] = corpse;
+      for (const i of inCart) Object.assign(i, { container: 'corpse', slot: null, corpse_id: corpse.id });
+      return corpseJson(corpse);
     },
     list_corpses({ p_server }) { return Object.values(W.corpses).filter(c => c.server_id === p_server && c.expires_at > now() && items().some(i => i.corpse_id === c.id)).map(corpseJson); },
     loot_corpse({ p_character, p_corpse, p_items }) {

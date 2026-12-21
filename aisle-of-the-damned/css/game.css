@@ -1125,3 +1125,12 @@ body.cine #hud * { pointer-events: none !important; }
 #panel-debug .dbg-grp { margin: 3px 0 6px; }
 #panel-debug .dbg-grp > b { display: block; font-size: 11px; color: #c9b48a; margin-bottom: 2px; }
 #panel-debug .dbg-grp button { margin: 0 4px 4px 0; padding: 2px 7px; font-size: 11px; }
+
+/* the Cart Golem's basket (js/cart.js): under the bag grid, and its button on the pet bar */
+.bag-cart { margin-top: 8px; padding: 6px 8px 8px; border-radius: 7px; background: #1a120baa; box-shadow: inset 0 0 0 1px #6a5030, inset 0 2px 10px #000; transition: box-shadow .3s; }
+.bag-cart .bc-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 5px; font: 600 12px/1.2 var(--f-ui); color: #d8c8a8; }
+.bag-cart .bc-head b { font: 700 13px/1 var(--f-cond); letter-spacing: 1px; color: #ffd36b; text-transform: uppercase; }
+.bag-cart .bc-grid { display: grid; grid-template-columns: repeat(5, 56px); gap: 5px; justify-content: center; }
+.bag-cart.closed .bc-grid { opacity: .45; filter: grayscale(.6); pointer-events: none; }
+.bag-cart.flash { box-shadow: inset 0 0 0 2px #ffd84a, 0 0 14px #ffc83a; }
+#petbar .pslot .n { position: absolute; right: 2px; bottom: 1px; z-index: 3; font: 700 11px/1 var(--f-cond); color: #fff3c0; text-shadow: 0 0 2px #000, 0 1px 0 #000, 1px 0 0 #000, -1px 0 0 #000; }

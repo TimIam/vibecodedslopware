@@ -435,6 +435,7 @@ const PET_ICON = {
   aggressive: ['blood', at(0, 0, 1.45, 0, P('red', BURST)) + at(0, 1, 0.78, 45, g.sword)],
   defensive: ['navy', at(0, 0, 0.92, 0, g.shield)],
   passive: ['slate', txt('Z', -4, 9, 22, '#e8f2ff') + txt('z', 9, -3, 13, '#c8d8f0')],
+  cart: ['crate', at(0, 2, 1, 0, g.cart)],
   rattle: ['sand', at(-2, 3, 0.8, 0, g.cart) + T('M10-16Q15-12 10-8M13-19Q20-12 13-5', 1.8, '#fff3c0', 0.95)],
 };
 export function petIcon(id) { const p = PET_ICON[id] || ['slate', g.question]; return tile(p[0], p[1]); }

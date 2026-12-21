@@ -1519,3 +1519,64 @@ test('mycology: kinds, prices and identify tiers', () => {
   assert.equal(seen.size, 25, 'every kind turns up');
   assert.equal(I.mycoRead(I.pickMushroom(1, r), 300, { mycologist: false }).known, false);
 });
+
+// ---- the Cart Golem's basket (js/cart.js): extra bag space while the golem lives, spilled when it dies
+test('cart: 8 slots, stacks like the bag, moves and swaps between bag and cart, spills everything', async () => {
+  const Cart = await import('../js/cart.js');
+  const c = Cart.newCart();
+  assert.equal(c.slots.length, 8); assert.ok(Cart.hasCart('wrangler') && !Cart.hasCart('stocker'));
+  assert.ok(Cart.add(c, { ...D.makeGood('rat_tails', 3), uid: 'a' }));
+  assert.ok(Cart.add(c, { ...D.makeGood('rat_tails', 2), uid: 'b' }));
+  assert.equal(c.slots.filter(Boolean).length, 1, 'a stack tops up'); assert.equal(c.slots[0].qty, 5);
+  for (let k = 1; k < 8; k++) assert.ok(Cart.add(c, { ...D.makeGear(rng(k), 3), uid: 'g' + k }));
+  assert.equal(Cart.freeSlots(c), 0);
+  assert.equal(Cart.add(c, { ...D.makeGear(rng(99), 3), uid: 'x' }), false, 'the ninth does not fit');
+  const bag = Bag.newBag(); bag.slots[2] = { ...D.makeGood('mimic_teeth', 1), uid: 'm' };
+  assert.ok(Cart.move(bag, c, 'bag', 2, 'cart', 0).ok);
+  assert.equal(bag.slots[2].id, 'rat_tails', 'a taken slot swaps'); assert.equal(c.slots[0].id, 'mimic_teeth');
+  assert.equal(Cart.move(bag, c, 'bag', 3, 'cart', 1).reason, 'nothing in that slot');
+  assert.equal(Cart.move(bag, c, 'bag', 2, 'cart', 8).reason, 'no such slot');
+  const out = Cart.spill(c);
+  assert.equal(out.length, 8); assert.ok(Cart.isEmpty(c), 'nothing left behind');
+  assert.equal(Cart.cloneCart(null).slots.length, 8);
+});
+test('cart: the golem holds items, loot overflows into it, dismissing keeps them, its death drops them all', async () => {
+  const G = createGame({ seed: 31 });
+  await G.start({ name: 'Herder', race: 'hearthfolk', cls: 'wrangler', ruleset: 'pve' });
+  assert.equal(G.char.cart.slots.length, 8, 'a Wrangler starts with an empty cart');
+  G.give(D.makeGood('mimic_teeth', 2));
+  const i = G.char.bag.slots.findIndex(s => s?.id === 'mimic_teeth');
+  assert.equal(G.toCart(i).ok, false, 'closed while the golem is not out');
+  assert.equal(G.cartOpen(), false);
+  // Call the Cart
+  G.char.level = 5; G.rebuildHero();
+  assert.ok(G.cast(0).ok);
+  for (let k = 0; k < 150; k++) G.step(1 / 60);
+  assert.ok(G.pet(), 'the golem is out'); assert.ok(G.cartOpen());
+  assert.ok(G.toCart(i).ok); assert.equal(G.char.bag.slots[i], null); assert.equal(G.char.cart.slots[0].id, 'mimic_teeth');
+  assert.ok(G.fromCart(0).ok); assert.ok(G.toCart(G.char.bag.slots.findIndex(s => s?.id === 'mimic_teeth')).ok);
+  // the bag is full: loot from the ground goes into the cart
+  while (G.char.bag.slots.includes(null)) G.give({ ...D.makeGear(rng(G.char.bag.slots.filter(Boolean).length + 3), 3) });
+  G.ground.push({ id: 'gtest', x: G.hero.x, z: G.hero.z, looted: true, item: { ...D.makeGood('rat_tails', 4), uid: 'rt' } });
+  assert.ok(G.pickup('gtest'), 'a full bag sends loot to the cart');
+  assert.equal(G.char.cart.slots.filter(Boolean).length, 2);
+  // the save keeps the cart; a zone change (the golem left behind) keeps it too
+  const saved = JSON.parse(JSON.stringify(G.char));
+  assert.equal(saved.cart.slots.filter(Boolean).length, 2);
+  G.enter('town'); assert.equal(G.pet(), null, 'the golem stayed behind');
+  assert.equal(G.char.cart.slots.filter(Boolean).length, 2, 'changing zone (golem dismissed) loses nothing');
+  assert.equal(G.ground.filter(g => g.item.id === 'rat_tails' || g.item.id === 'mimic_teeth').length, 0, 'and nothing was dropped');
+  // summon again, then the golem dies
+  G.hero.cooldowns.call_the_cart = 0; G.hero.res.cur = G.hero.res.max;
+  assert.ok(G.cast(0).ok); for (let k = 0; k < 150; k++) G.step(1 / 60);
+  const pet = G.pet(); assert.ok(pet);
+  const before = G.ground.length;
+  C.dealDamage(G.world, pet, pet, 1e7, { school: 'physical', direct: true, ability: 'test' });
+  for (let k = 0; k < 3; k++) G.step(1 / 60);
+  assert.equal(G.pet(), null);
+  assert.equal(G.char.cart.slots.filter(Boolean).length, 0, 'the basket is empty');
+  const fell = G.ground.slice(before);
+  assert.deepEqual(fell.map(g => g.item.id).sort(), ['mimic_teeth', 'rat_tails'], 'everything fell on the ground');
+  assert.ok(fell.every(g => Math.hypot(g.x - pet.x, g.z - pet.z) < 2), 'at the golem\'s body');
+  assert.ok(G.log.some(l => /spilled on the ground/.test(l.msg)), 'and it says so');
+});
