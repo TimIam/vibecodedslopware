@@ -531,33 +531,8 @@ window.SLOPWARE = {
    "versions": [
     {
      "n": 1,
-     "date": "2026-12-19T17:09:26-07:00",
-     "note": "webcam-tracked 2D VTuber avatar with OBS overlay"
-    },
-    {
-     "n": 2,
-     "date": "2026-12-19T17:41:29-07:00",
-     "note": "five VTuber models behind one selector, download page and zip"
-    },
-    {
-     "n": 3,
-     "date": "2026-12-19T17:51:00-07:00",
-     "note": "Versions, share card and SEO tags for Orbital Bear"
-    },
-    {
-     "n": 4,
-     "date": "2026-12-20T04:15:30-07:00",
-     "note": "Steady Orbital Bear tracking without reducing head range"
-    },
-    {
-     "n": 5,
-     "date": "2026-12-20T04:22:58-07:00",
-     "note": "Ship Amanita and Signal in Orbital Bear Studio"
-    },
-    {
-     "n": 6,
-     "date": "2026-12-20T04:25:53-07:00",
-     "note": "Ship Orbital Bear Studio for macOS"
+     "date": "2026-12-21T14:08:12-07:00",
+     "note": "one studio, offline tracking, fur, real reactions"
     }
    ]
   },
@@ -1916,10 +1891,28 @@ window.SLOPWARE = {
     }
    ]
   },
+  "dead-air-astra": {
+   "visits": 0,
+   "prompts": null,
+   "tokens": null,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-21T14:01:12-07:00",
+     "note": "Dead Air Astra - a pirate radio JRPG with four endings and a playable final track"
+    },
+    {
+     "n": 2,
+     "date": "2026-12-21T14:03:39-07:00",
+     "note": "Register Astra version 1, metadata and share cards"
+    }
+   ]
+  },
   "dead-air": {
    "visits": 0,
    "prompts": 4,
-   "tokens": 562667,
+   "tokens": 577220,
    "sharedWith": null,
    "versions": [
     {
@@ -1927,7 +1920,7 @@ window.SLOPWARE = {
      "date": "2026-12-21T13:17:56-07:00",
      "note": "an original 16-bit public access TV JRPG with five endings",
      "prompts": 4,
-     "tokens": 562667
+     "tokens": 577220
     }
    ]
   },
@@ -3235,19 +3228,6 @@ window.SLOPWARE = {
      "n": 4,
      "date": "2026-12-16T13:43:25-07:00",
      "note": "OBS-style camera overlay"
-    }
-   ]
-  },
-  "dead-air-astra": {
-   "visits": 0,
-   "prompts": null,
-   "tokens": null,
-   "sharedWith": null,
-   "versions": [
-    {
-     "n": 1,
-     "date": "2026-12-21T14:01:12-07:00",
-     "note": "Dead Air Astra - a pirate radio JRPG with four endings and a playable final track"
     }
    ]
   }
