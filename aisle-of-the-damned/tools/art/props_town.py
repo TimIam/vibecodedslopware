@@ -423,7 +423,7 @@ def register(prop, kit):
     def _(p):
         # a cellar mouth in a hummock: dressed arch, steps down, a staff-only board somebody took seriously
         R = p.rnd; cols = ('dstone', 'dstone_l', 'stone_w')
-        i = len(p.p); p.blob(1.0, (0, 2.5, 0.0), 'env', '#6f8f42', (4.4, 3.05, 3.55), sub=4, amp=0.13, flat=-0.02, freq=1.7)
+        i = len(p.p); p.blob(1.0, (0, 2.5, 0.0), 'srfw_moss', '#66783f', (4.4, 3.05, 3.55), sub=4, amp=0.2, flat=-0.02, freq=2.3)
         q = p.p[i]; q.v = [(x, max(y, -0.55) if abs(x) < 2.2 else y, z) for x, y, z in q.v]
         for sx in (-1, 1):
             with p.at((sx * 1.52, -1.25, 0)):
@@ -445,6 +445,6 @@ def register(prop, kit):
             p.tube([(x * 0.9, -0.5, z + 0.12), (x, -1.5, z + 0.05), (x * 1.04, -1.84, z - 0.12), (x * 1.0 + 0.07, -1.82, z - L * 0.5), (x * 1.08, -1.86, z - L)], [0.08, 0.07, 0.05, 0.03, 0], 'env', 'wood_dd', seg=5, caps=False)
         for a, t, s in ((0.3, 0.5, 0.62), (1.2, 0.75, 0.5), (2.2, 0.62, 0.7), (2.9, 0.4, 0.55), (4.2, 0.7, 0.45), (0.0, 0.85, 0.4), (3.3, 0.8, 0.42)):         # bedrock coming through the turf
             c, h = math.cos(t * 1.57), math.sin(t * 1.57); p.stone(s * 1.7, s * 1.3, s * 0.9, (math.cos(a) * 4.3 * c, 2.5 + math.sin(a) * 2.95 * c, 3.5 * h), col=R.choice(('stone', 'stone_w', 'stone_c')), bev=s * 0.3, rot=(R.uniform(-20, 20), R.uniform(-20, 20), R.uniform(0, 90)), rough=0.06)
-        for k in range(34):                                                      # tussocks: short domes of lighter grass, thick at the crown
-            a = k * 2.4; t = 0.25 + 0.7 * ((k * 0.618) % 1); c, h = math.cos(t * 1.57), math.sin(t * 1.57); s = R.uniform(0.22, 0.5); p.dome(s, (math.cos(a) * 4.35 * c, 2.5 + math.sin(a) * 3.0 * c, 3.5 * h - 0.02), 'env', R.choice(('#7fa04a', '#87a850', '#5f7f38', '#94ac58')), h=s * 0.45, seg=8, rows=2, skirt=0.2, amp=0.12)
+        for k in range(20):                                                      # grass standing out of the turf, thickest at the crown
+            a = k * 2.4; t = 0.3 + 0.62 * ((k * 0.618) % 1); c, h = math.cos(t * 1.57), math.sin(t * 1.57); p.tuft((math.cos(a) * 4.3 * c, 2.5 + math.sin(a) * 2.95 * c, 3.45 * h - 0.04), 5, R.uniform(0.3, 0.5), R.choice(('#7d8c4a', '#8a9650', '#6b7a3c')), 0.28)
         for k in range(9): a = tau * k / 9; p.tuft((math.cos(a) * 3.2, 2.5 + math.sin(a) * 2.2, 2.05 if abs(math.cos(a)) < 0.9 else 1.6), 4, 0.5, '#86a24c', 0.4)
