@@ -119,7 +119,7 @@ void main(){
   if (uMood > 0.5) {
     c *= mix(vec3(1.0), uCloud, air.g * smoothstep(0.02, 0.22, lit) * (1.0 - smoothstep(1.6, 3.0, lit)));
     c = mix(c, uMist * (0.75 + 0.25 * min(1.0, luma(c) * 2.0)), air.a * (1.0 - smoothstep(1.2, 2.4, lit)));
-    c = mix(c, luma(c) * vec3(0.60, 0.88, 1.55), uMoon * (1.0 - smoothstep(0.30, 1.1, lit)));   // by moonlight the eye sees blue and grey
+    c = mix(c, luma(c) * vec3(0.60, 0.88, 1.55), uMoon * (1.0 - smoothstep(0.30, 1.1, lit)) * (1.0 - 0.85 * smoothstep(0.04, 0.22, c.r - c.b)));   // by moonlight the eye sees blue and grey, by lamplight it does not
     c += uShaft * air.b;
   }
   c += texture2D(tBloom, vUv).rgb * uBloom;

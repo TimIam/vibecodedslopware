@@ -22,7 +22,7 @@ export const LEVELS = {
   glow: 1.0, glowFrom: 1.7,      // bloom, and how bright a thing must be to have any (sunlit white is about 1.4)
   // the grade
   curve: 0.22,         // the S curve: depth in the middle tones
-  split: 0.55,         // how far shadows and lights lean to the mood's two colours
+  split: 0.42,         // how far shadows and lights lean to the mood's two colours
   green: 0.34,         // leaf and grass greens are pulled this far toward olive (0 = as painted, and neon in the sun)
   floor: 0.035,        // how deep black goes (0 = black)
   moon: 0.42,          // how far the clock's night turns unlit things to moonlight blue (lamps, fires and loot keep their colour)
@@ -286,7 +286,7 @@ export const MOODS = {
   megastore: { words: 'fluorescent, midnight, abandoned', key: ['#e8ecff', 0.78], el: 52, fill: ['#7c86bc', 0.95], bounce: '#4c4e60', back: '#1e2234', haze: ['#363e5c', 0.30], exposure: 1.4, sat: 0.8, bloom: 0.75, shade: '#28307c', glow: '#f0f4ff', mist: 0.18, mistH: 0.6, mistColor: '#606c94', clouds: 0, tod: 0, night: 0.95,
     weather: [['grit', '#e8f0ff', 50], ['drizzle', '#c8d4f0', 160, 'shower']] },
   // ---- Brindlemarket
-  town: { words: 'honest, sunny, market-day', key: ['#ffeac4', 1.05], el: 46, fill: ['#98b8f0', 0.98], bounce: '#a09070', back: '#90c2ec', haze: ['#c4d4dc', 0.14], sat: 1.07, glow: '#ffd488', clouds: 0.5, mist: 0.02,
+  town: { words: 'honest, sunny, market-day', key: ['#ffefd2', 1.05], el: 46, fill: ['#98b8f0', 0.98], bounce: '#a09070', back: '#90c2ec', haze: ['#c4d4dc', 0.14], sat: 1.07, glow: '#ffe0ac', clouds: 0.5, mist: 0.02,
     weather: [['motes', '#fff0c8', 60, 'day'], ['petals', '#ffd8e4', 12]] },
 };
 // A mood as the fields scenery.js reads. The fourth entry of tint is the mood itself: scenery-post.js takes the shade,

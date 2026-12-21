@@ -105,7 +105,7 @@ function makeLayer(kind, color, count, when) {
   const K = KINDS[kind], max = Math.max(1, Math.ceil(count * 2)), parts = [];
   const shared = { uTime: { value: 0 }, uCenter: { value: new THREE.Vector3() }, uBox: { value: new THREE.Vector3(REF, K.h[1] - K.h[0], REF) }, uBase: { value: K.h[0] }, uVel: { value: new THREE.Vector3(...K.vel) }, uSway: { value: K.sway || 0 },
     uSize: { value: K.size }, uPx: { value: 60 }, uTwinkle: { value: K.twinkle || 0 }, uAspect: { value: new THREE.Vector2(1, 1) }, uLong: { value: 800 }, uColor: { value: new THREE.Color() }, uAlpha: { value: K.alpha } };
-  const mat = (vertexShader, fragmentShader, defines) => new THREE.ShaderMaterial({ uniforms: shared, vertexShader, fragmentShader, defines, transparent: true, depthWrite: false, blending: K.glow ? THREE.AdditiveBlending : THREE.NormalBlending, side: THREE.DoubleSide });
+  const mat = (vertexShader, fragmentShader, defines = {}) => new THREE.ShaderMaterial({ uniforms: shared, vertexShader, fragmentShader, defines, transparent: true, depthWrite: false, blending: K.glow ? THREE.AdditiveBlending : THREE.NormalBlending, side: THREE.DoubleSide });
   const quads = (n, pos, vs, fs, share) => {
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seeds(n), 4));
     const m = new THREE.Mesh(g, mat(vs, fs)); m.userData.count = k => { g.instanceCount = Math.min(n, Math.round(k * share)); }; parts.push(m);
