@@ -1181,12 +1181,71 @@ test('game: a homeless start rents a stall, stocks it, buys a building and moves
   assert.ok(H.store.next_day_at > Date.now() + 6.9 * 86400e3);
 });
 
-test('bigger interiors: floors by tier, the fixture cap, furnished aisles, crowds and the cached floor (js/shop.js)', async () => {
+test('floors by price: every plot, every city; a pricier building never has a smaller floor (js/city.js floorFor)', async () => {
+  const City = await import('../js/city.js');
+  const { PROPERTY } = await import('../js/economy.js');
+  assert.deepEqual(City.TIER_ORDER.map(t => City.TIERS[t].grid), [[12, 10], [18, 14], [27, 19], [35, 25], [44, 31]], 'the list-price floors');
+  City.TIER_ORDER.forEach(t => assert.deepEqual(City.floorFor(t, PROPERTY.tiers[t].price), City.TIERS[t].grid, `${t}: at its list price, its list floor`));
+  const all = City.CITY_IDS.flatMap(id => City.buildCity(id).plots);
+  assert.ok(all.every(p => p.grid.join() === City.floorFor(p.tier, p.price).join()), 'every plot\'s floor is floorFor(tier, price)');
+  assert.ok(all.every(p => p.grid[0] >= 8 && p.grid[1] >= 8 && p.grid[0] <= 64 && p.grid[1] <= 64), 'every floor is within the server\'s checks (8..64)');
+  const byPrice = [...new Map(all.map(p => [p.price, p])).values()].sort((a, b) => a.price - b.price);
+  for (let i = 1; i < byPrice.length; i++) {
+    const a = byPrice[i - 1], b = byPrice[i];
+    assert.ok(b.grid[0] >= a.grid[0] && b.grid[1] >= a.grid[1] && b.grid[0] * b.grid[1] > a.grid[0] * a.grid[1], `${b.tier} at ${b.price} (${b.grid}) is bigger than ${a.tier} at ${a.price} (${a.grid})`);
+  }
+  assert.equal(new Set(all.filter(p => p.tier === 'stall').map(p => p.grid.join())).size, new Set(all.filter(p => p.tier === 'stall').map(p => p.price)).size, 'each stall price its own floor');
+  assert.deepEqual([byPrice[0].grid, byPrice.at(-1).grid], [[10, 9], [48, 34]], 'the cheapest stall 10 x 9, the dearest grand house 48 x 34');
+  const town = City.buildCity('brindlemarket').plots;
+  const of = (t, d) => town.find(p => p.tier === t && p.district === d).grid;
+  assert.deepEqual([of('stall', 'docks'), of('stall', 'market')], [[11, 9], [14, 11]], 'a docks stall is smaller than a Market Square stall');
+  for (const t of City.TIER_ORDER) {
+    const gs = all.filter(p => p.tier === t).map(p => p.grid), as = gs.map(g => g[0] / g[1]), a = City.TIERS[t].grid[0] / City.TIERS[t].grid[1];
+    assert.ok(as.every(x => Math.abs(x / a - 1) < 0.12), `${t}: every floor keeps the tier's shape (${a.toFixed(2)})`);
+  }
+});
+
+test('a new store: one shelf and the till by the door; a layout moves as one toward the door (js/shop.js)', async () => {
+  const City = await import('../js/city.js');
+  for (const g of [[10, 9], [11, 9], [14, 11], [20, 16], [48, 34]]) {
+    const s = Shop.newShop(3, 'n', g);
+    for (const f of Shop.starterLayout(g)) assert.ok(Shop.placeFixture(s, f.type, f.x, f.z, f.rot).ok, `${g}: ${f.type} goes down`);
+    assert.deepEqual(s.fixtures.map(f => f.type), ['fix_shelf', 'fix_checkout'], `${g}: a shelf and a till, nothing else`);
+    assert.ok(s.fixtures.every(f => Shop.accessCell(s, f)), `${g}: both reached from the door`);
+    assert.ok(s.fixtures.every(f => f.z >= g[1] - 4 && Math.abs(f.x + 1 - s.door) <= 4), `${g}: both by the door`);
+    assert.deepEqual(Shop.layoutShift(s.fixtures.map(f => ({ x: f.x, z: f.z, ...Shop.footprint(f.type, f.rot) })), g), [0, 0], `${g}: the starter is where the rule puts it`);
+  }
+  // a store with nothing but its starter stalls sells (the till is what NPC customers need)
+  const st = Shop.newShop(9, 'sell', [14, 11]);
+  for (const f of Shop.starterLayout([14, 11])) Shop.placeFixture(st, f.type, f.x, f.z, f.rot);
+  Shop.setOpen(st, true); let sold = 0;
+  for (let t = 0; t < 600; t += 0.25) { for (const f of st.fixtures) for (const sl of f.slots) if (!sl.item) { sl.item = D.makeGood('rat_tails', 5); sl.price = 1; } Shop.stepShop(st, 0.25, { playerAtTill: true, onSale: () => sold++ }); }
+  assert.ok(sold > 20, `the starter stall sells (${sold} in ten minutes)`);
+  const none = Shop.newShop(9, 'notill', [14, 11]); Shop.placeFixture(none, 'fix_shelf', 4, 7, 0); Shop.setOpen(none, true); let s2 = 0;
+  for (let t = 0; t < 300; t += 0.25) { for (const f of none.fixtures) for (const sl of f.slots) if (!sl.item) { sl.item = D.makeGood('rat_tails', 5); sl.price = 1; } Shop.stepShop(none, 0.25, { playerAtTill: true, onSale: () => s2++ }); }
+  assert.equal(s2, 0, 'without a till nobody buys: the starter needs its checkout');
+  // moving up: the corner layout comes to the door, every fixture keeps its place against the others
+  const m = Shop.newShop(4, 'm', City.TIERS.stall.grid);
+  Shop.placeFixture(m, 'fix_shelf', 1, 1, 0); Shop.placeFixture(m, 'fix_fridge', 4, 1, 0); Shop.placeFixture(m, 'fix_checkout', 1, 4, 0);
+  const rel = sh => sh.fixtures.map(f => [f.type, f.x - sh.fixtures[0].x, f.z - sh.fixtures[0].z]);
+  const before = rel(m);
+  assert.deepEqual(Shop.regrid(m, [48, 34]), [], 'moving up: nothing comes down');
+  assert.deepEqual(rel(m), before, 'moving up: the layout is the same');
+  const box = sh => { const b = sh.fixtures.map(f => ({ x: f.x, z: f.z, ...Shop.footprint(f.type, f.rot) })); return [Math.min(...b.map(q => q.x)), Math.max(...b.map(q => q.x + q.w)), Math.min(...b.map(q => q.z)), Math.max(...b.map(q => q.z + q.d))]; };
+  const [x0, x1, , z1] = box(m);
+  assert.ok(z1 === m.d - 2 && Math.abs((x0 + x1) / 2 - m.door) <= 1, `moving up: the layout stands by the door (${box(m)} on 48 x 34, door ${m.door})`);
+  assert.deepEqual(Shop.regrid(m, [48, 34]), [], 'regridding to the same floor again'); assert.deepEqual(box(m), [x0, x1, box(m)[2], z1], 'moves nothing more');
+  // moving down to a floor narrower than the layout: what lies outside comes back (the server takes the same down)
+  Shop.placeFixture(m, 'fix_bin', m.door + 14, m.d - 3, 0);
+  const out = Shop.regrid(m, [10, 9]);
+  assert.deepEqual(out.map(f => f.type), ['fix_bin'], 'moving down: the far bin comes back');
+  assert.ok(m.fixtures.every(f => { const fp = Shop.footprint(f.type, f.rot); return f.x >= 0 && f.z >= 0 && f.x + fp.w <= m.w && f.z + fp.d <= m.d; }), 'moving down: the rest stand inside');
+  assert.deepEqual(rel(m), before, 'moving down: the rest keep their places against each other');
+});
+
+test('bigger interiors: the fixture cap, furnished aisles, crowds and the cached floor (js/shop.js)', async () => {
   const City = await import('../js/city.js');
   const { townSpendPerDay } = await import('../js/economy.js');
-  assert.deepEqual(City.TIER_ORDER.map(t => City.TIERS[t].grid), [[12, 10], [20, 16], [28, 20], [36, 26], [48, 34]]);
-  const c = City.buildCity('brindlemarket');
-  assert.ok(c.plots.every(p => p.grid[0] === City.TIERS[p.tier].grid[0] && p.grid[1] === City.TIERS[p.tier].grid[1]), 'every plot has its tier\'s floor');
   let prevSpend = 0;
   for (const t of City.TIER_ORDER) {
     const s = Shop.newShop(5, 'x', City.TIERS[t].grid);
@@ -1213,7 +1272,7 @@ test('bigger interiors: floors by tier, the fixture cap, furnished aisles, crowd
   assert.ok(Shop.occupied(s).has('5,6') && !Shop.occupied(s, s.fixtures[1].id).has('5,6'));
   assert.ok(!Object.keys({ ...s }).some(k => /floor/.test(k)) && !JSON.stringify(s.fixtures).includes('blocked'), 'the cache is never copied or saved');
   // crowds: six in a stall, more on a bigger floor, at most sixteen; a grand house still sells
-  assert.deepEqual(City.TIER_ORDER.map(t => Shop.maxCustomers({ w: City.TIERS[t].grid[0], d: City.TIERS[t].grid[1] })), [6, 10, 13, 16, 16]);
+  assert.deepEqual(City.TIER_ORDER.map(t => Shop.maxCustomers({ w: City.TIERS[t].grid[0], d: City.TIERS[t].grid[1] })), [6, 9, 12, 16, 16]);
   Shop.hireCashier(g, 'dolores', 1e9); Shop.setOpen(g, true);
   let sales = 0;
   for (let t = 0; t < 600; t += 0.25) {
@@ -1222,13 +1281,4 @@ test('bigger interiors: floors by tier, the fixture cap, furnished aisles, crowd
     assert.ok(g.customers.length <= 16);
   }
   assert.ok(sales > 100, `a grand house sells (${sales} in ten minutes)`);
-  // a store moving up keeps every fixture on its cells; back down, what lies outside moves in or comes back
-  const m = Shop.newShop(4, 'm', City.TIERS.stall.grid);
-  Shop.placeFixture(m, 'fix_shelf', 2, 2, 0); Shop.placeFixture(m, 'fix_checkout', 8, 7, 0);
-  const at = m.fixtures.map(f => [f.type, f.x, f.z]);
-  assert.deepEqual(Shop.regrid(m, City.TIERS.grand.grid), []);
-  assert.deepEqual(m.fixtures.map(f => [f.type, f.x, f.z]), at, 'moving up: the same cells');
-  Shop.placeFixture(m, 'fix_fridge', 40, 30, 0);
-  const out = Shop.regrid(m, City.TIERS.stall.grid);
-  assert.ok(m.fixtures.length + out.length === 3 && m.fixtures.every(f => { const fp = Shop.footprint(f.type, f.rot); return f.x + fp.w <= m.w && f.z + fp.d <= m.d; }), 'moving down: the far fridge finds a spot inside or comes back');
 });

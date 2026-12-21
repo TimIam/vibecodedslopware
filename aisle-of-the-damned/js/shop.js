@@ -534,18 +534,39 @@ export function fitFixture(shop, type, rot = 0, slots = null) {
   }
   return false;
 }
-// Move the store into a building with another grid: every fixture keeps its spot if it still fits there, else goes
-// wherever it fits; what fits nowhere comes back (with its stock) for the caller to refund and bag.
-// The customers walk out; staff, the till and the books come along.
+// What a new store comes with (Tim, 2026-12-20: "the fixtures should have to be purchased so it starts empty or
+// with just 1 shelf"): one shelf and the checkout, by the door. The checkout stays because NPC customers will not
+// buy without a till (they leave with a "no till" face, stepShop); everything else is bought on the Build panel.
+// The server's open_store makes the same two on the same cells (20261221110000_aotd_price_floors_and_fixtures.sql):
+// the shelf just left of the door, three rows in; the till right of it, two rows in.
+export function starterLayout([w, d]) {
+  const door = Math.floor(w / 2);
+  return [{ type: 'fix_shelf', x: Math.max(1, door - 3), z: d - 4, rot: 0 }, { type: 'fix_checkout', x: Math.min(w - 3, door + 2), z: d - 3, rot: 0 }];
+}
+// Where a whole layout goes on another floor (the store moves, or its floor grows): it moves as one, every
+// fixture keeping its place against the others, so that it is centred on the door with its front two rows from
+// the front wall (the door's own cells and the entrance row stay clear), and never past a wall: a layout bigger
+// than the floor keeps its back-left corner. boxes: [{ x, z, w, d }] footprints. Returns [dx, dz].
+// The server moves stores by exactly this rule (aotd.layout_shift).
+export function layoutShift(boxes, [W, D]) {
+  if (!boxes.length) return [0, 0];
+  let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+  for (const b of boxes) { x0 = Math.min(x0, b.x); z0 = Math.min(z0, b.z); x1 = Math.max(x1, b.x + b.w); z1 = Math.max(z1, b.z + b.d); }
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  return [clamp(Math.floor(W / 2) - Math.floor((x0 + x1) / 2), -x0, W - x1), clamp(D - 2 - z1, -z0, D - z1)];
+}
+// Move the store into a building with another grid: the whole layout moves by layoutShift (toward the door); a
+// fixture that then lies outside the new floor comes back (with its stock) for the caller to refund in full and
+// bag, exactly as the server's open_store does. The customers walk out; staff, the till and the books come along.
 export function regrid(shop, grid) {
   const [w, d] = grid, old = shop.fixtures;
+  const [dx, dz] = layoutShift(old.map(f => ({ x: f.x, z: f.z, ...footprint(f.type, f.rot) })), grid);
   Object.assign(shop, { w, d, door: Math.floor(w / 2), fixtures: [], customers: [] });
   const out = [];
-  const keepSlots = (from, to) => { to.id = from.id; if (from.netId != null) to.netId = from.netId; from.slots.forEach((sl, i) => { if (sl?.item && to.slots[i]) to.slots[i] = { ...sl }; }); };
   for (const f of old) {
-    if (canPlace(shop, f.type, f.x, f.z, f.rot).ok) { const p = placeFixture(shop, f.type, f.x, f.z, f.rot); if (p.ok) { keepSlots(f, p.fixture); continue; } }
-    const p = fitFixture(shop, f.type, f.rot);
-    if (p) keepSlots(f, p.fixture); else out.push(f);
+    const fp = footprint(f.type, f.rot), x = f.x + dx, z = f.z + dz;
+    if (x < 0 || z < 0 || x + fp.w > w || z + fp.d > d) { out.push(f); continue; }
+    f.x = x; f.z = z; shop.fixtures.push(f);
   }
   return out;
 }

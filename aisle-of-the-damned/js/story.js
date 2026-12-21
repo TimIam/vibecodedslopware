@@ -239,7 +239,7 @@ export const QUESTLINES = [
   {
     id: 'main_a1_root_cellar', kind: 'main', act: 1, title: 'Under the Floorboards', level: [5, 6], prereqs: ['main_a1_two_rocks'],
     steps: [
-      S('s1', 'talk', 'Auntie Brindle rents you a corner stall on the Market Square, the first week paid (if you have no store yet), and tells you why Brindlemarket was built beside a beast: its path is the one road that never moved.', { npc: 'npc_auntie_brindle' }),
+      S('s1', 'talk', 'Auntie Brindle rents you a corner stall on the Market Square, the first week paid (if you have no store yet: it comes with one shelf and a till, the rest you buy), and tells you why Brindlemarket was built beside a beast: its path is the one road that never moved.', { npc: 'npc_auntie_brindle' }),
       S('s2', 'sell_in_shop', 'Open your shop for the first real day.', { item: 'goods_any', count: 10 }),
       S('s3', 'dungeon', 'Something is hollowing out the market from below. Take a group into the Root Cellar.', { dungeon: 'dun_root_cellar', boss: 'boss_root_king', mode: 'normal' }),
       S('s4', 'talk', 'The Root King was hollow inside, packed with the same grey nothing. Auntie Brindle sends you to the Guild of Counting.', { npc: 'npc_beadle_quill' }),

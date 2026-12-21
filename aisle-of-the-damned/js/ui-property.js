@@ -13,6 +13,14 @@ import { PROPERTY, propertyTax } from './economy.js';
 let G = null, num = n => String(n), panel = null, page = null, current = null, busy = false, filter = { tier: 'all', want: 'any' };
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const g = n => `${num(Math.round(n))}g`;
+// A floor as players compare them: cells and area (the price sets it, city.js floorFor).
+const floorText = g => `${g[0]} x ${g[1]} (${g[0] * g[1]} cells)`;
+// ... against the floor your store has now
+const floorVs = v => {
+  if (!G.store || !G.shop) return '';
+  const a = v.grid[0] * v.grid[1], b = G.shop.w * G.shop.d;
+  return a === b ? ', the same as yours' : `, ${Math.round(Math.abs(a / b - 1) * 100)}% ${a > b ? 'bigger' : 'smaller'} than yours`;
+};
 const DISTRICT = Object.fromEntries(City.CITY_IDS.flatMap(id => City.buildCity(id).districts.map(d => [d.id, d.name])));
 
 function makePanel(id, title) {
@@ -80,7 +88,8 @@ function renderBuilding() {
   const gold = G.char.gold, owner = v.mine === 'owner', home = G.store?.id === v.id, tenant = v.mine === 'tenant';
   const rows = [
     ['Where', `${esc(v.address)}, ${esc(DISTRICT[v.district] || v.district)}`],
-    ['Building', `${esc(v.tierLabel)} (store floor ${v.grid[0]} x ${v.grid[1]})`],
+    ['Building', `${esc(v.tierLabel)}`],
+    ['Store floor', `${floorText(home ? [G.shop?.w || v.grid[0], G.shop?.d || v.grid[1]] : v.grid)}${home ? '' : floorVs(v)}`],
     ['Price', g(v.price) + (v.mode !== 'city' && v.for_sale ? ` (asking ${g(v.sale_price)})` : '')],
     ['City rent', `${g(v.cityRent)} a day`],
     ...(v.mode === 'player_rent' ? [['Owner\'s rent', `${g(v.rent)} a day`]] : []),
@@ -125,7 +134,7 @@ function renderPage() {
     return `<tr><td>${esc(pr.name)}<br><small>${esc(City.plotById(pr.id)?.address || '')}</small></td><td>${esc(what)}${pr.for_sale ? ' · listed' : ''}</td><td class="${net >= 0 ? 'pos' : 'neg'}">${net >= 0 ? '+' : ''}${num(net)}</td><td>${btn('show', pr.id, 'Manage')}</td></tr>`;
   });
   const rent = me && me.mine === 'tenant' ? Prop.homeRent(me) : 0;
-  const store = me ? `<p><b>${esc(me.name)}</b>, ${esc(City.plotById(me.id)?.address || '')} (${esc(City.TIERS[me.tier]?.label || me.tier)}, floor ${me.grid[0]} x ${me.grid[1]}).<br>
+  const store = me ? `<p><b>${esc(me.name)}</b>, ${esc(City.plotById(me.id)?.address || '')} (${esc(City.TIERS[me.tier]?.label || me.tier)}, floor ${floorText([G.shop?.w || me.grid[0], G.shop?.d || me.grid[1]])}).<br>
       ${me.mine === 'tenant' ? `You rent it: ${g(rent)} a day${me.owner_name ? ` to ${esc(me.owner_name)}` : ' to the city'}${Prop.dueText(me) ? `, ${Prop.dueText(me)}` : ''}.` : `You own it: no rent, only its tax${Prop.dueText(me) ? ` (${Prop.dueText(me)})` : ''}.`}</p>
       <div class="prop-acts">${btn('show', me.id, 'Building')}${me.mine === 'tenant' ? btn('leave', me.id, 'Give it up') : ''}</div>`
     : '<p class="hint">No store yet. Every building in a city can be rented or bought: rent a market stall (about 75g a day, paid once a real day) and stock it with what you loot, or buy one outright. Press E at any door, or browse below.</p>';
@@ -142,7 +151,7 @@ function renderPage() {
     ${owned.length ? `<table class="prop-list"><tr><th>Building</th><th>Use</th><th>Day</th><th></th></tr>${ownedRows.join('')}</table>
       <p class="prop-sum">A day (property money runs on real days): income ${g(inc)}, tax ${g(tax)}, net <b class="${inc - tax >= 0 ? 'pos' : 'neg'}">${inc - tax >= 0 ? '+' : ''}${g(inc - tax)}</b>.</p>` : '<p class="hint">Nothing yet. A building you own can hold your store (no rent), or earn: let it to an NPC merchant or to other players.</p>'}
     <h4>${esc(City.buildCity(city).name)}: <select data-filter="tier">${tiers}</select> <select data-filter="want">${want}</select></h4>
-    <table class="prop-list">${list.map(pr => `<tr><td>${esc(pr.name)}<br><small>${esc(City.plotById(pr.id)?.address || '')} · ${esc(City.TIERS[pr.tier].label)}</small></td>
+    <table class="prop-list">${list.map(pr => `<tr><td>${esc(pr.name)}<br><small>${esc(City.plotById(pr.id)?.address || '')} · ${esc(City.TIERS[pr.tier].label)} · floor ${(pr.grid || City.plotById(pr.id)?.grid || []).join(' x ')}</small></td>
       <td>${pr.for_rent ? `let ${g(pr.rent)}/day` : ''}${pr.for_rent && pr.for_sale ? '<br>' : ''}${pr.for_sale ? `buy ${g(pr.sale_price)}` : ''}</td><td>${btn('show', pr.id, 'Show')}</td></tr>`).join('') || '<tr><td class="hint">Nothing matches.</td></tr>'}</table>`;
 }
 

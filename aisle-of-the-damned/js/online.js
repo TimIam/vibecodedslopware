@@ -328,7 +328,8 @@ export async function loadNeighborShop(ownerId, force = false) {
   if (n.npc) n.shop = Shop.makeNeighborShop(n.name, hashStr(n.plotId), { level: 4 + hashStr(n.plotId) % 18, grid: n.grid });
   else if (n.remote) {
     const full = await tryNet('listShop', n.houseId);
-    if (full && full.owner_id !== charId) { const s = shopFromHouse(full, n.grid); if (n.shop) Object.assign(n.shop, s); else n.shop = s; n.ownerLevel = full.owner_level ?? null; }
+    // the store's own floor (a store can keep a floor bigger than its building's: 20261221110000)
+    if (full && full.owner_id !== charId) { const s = shopFromHouse(full, Array.isArray(full.grid) && full.grid[0] ? full.grid : n.grid); if (n.shop) Object.assign(n.shop, s); else n.shop = s; n.ownerLevel = full.owner_level ?? null; }
   } else {
     const i = NEIGHBOR_NAMES.indexOf(n.name);
     n.shop = Shop.makeNeighborShop(n.name, hashStr(n.name) + Math.max(0, i), { level: [14, 6, 22, 9][Math.max(0, i) % 4], grid: n.grid });   // one of them is new at it

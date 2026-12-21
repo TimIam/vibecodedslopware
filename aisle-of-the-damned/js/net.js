@@ -22,13 +22,13 @@
 // sendPosition / onPositions for js/online.js, which imports this module and stays offline unless
 // they answer.
 import * as I from './items.js';
-import { GOODS } from './data.js';
+import { GOODS, FIXTURES } from './data.js';
 import * as WX from './world.js';
 import { LEGENDARIES } from './story.js';
 import { ECON, PROPERTY } from './economy.js';
 import * as Prop from './property.js';
 import { buildCity, plotById, CITY_IDS } from './city.js';
-import { MAX_FIXTURES } from './shop.js';
+import { MAX_FIXTURES, starterLayout, layoutShift } from './shop.js';
 
 const LIBS = ['https://esm.sh/@supabase/supabase-js@2.45.4?bundle', 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm'];
 
@@ -51,18 +51,22 @@ export const RULES = Object.freeze({
 });
 export const RACES = ['hearthfolk', 'mosskin', 'brassborn', 'tuskling', 'glimmerfae'];
 export const STAFF_WAGES = { cashier: 20, stocker: 15, janitor: 10, guard: 25, barker: 12 };
+// aotd.fixture_kinds. The five the client builds cost exactly what data.js FIXTURES says (the server's prices since
+// 20261221110000_aotd_price_floors_and_fixtures.sql; tools/backend-check.mjs holds all three together).
 export const FIXTURE_KINDS = {
-  shelf:         { name: 'Shelf',            cost: 40,  slots: 6, accepts: 'goods', w: 2, h: 1 },
-  fridge:        { name: 'Fridge',           cost: 120, slots: 4, accepts: 'goods', w: 1, h: 1 },
-  endcap:        { name: 'End-cap display',  cost: 60,  slots: 3, accepts: 'any',   w: 1, h: 1 },
-  bin:           { name: 'Bulk bin',         cost: 30,  slots: 2, accepts: 'goods', w: 1, h: 1 },
-  produce_stand: { name: 'Produce stand',    cost: 80,  slots: 4, accepts: 'goods', w: 2, h: 2 },
-  armor_rack:    { name: 'Armor rack',       cost: 90,  slots: 4, accepts: 'gear',  w: 1, h: 1 },
-  weapon_rack:   { name: 'Weapon rack',      cost: 90,  slots: 4, accepts: 'gear',  w: 1, h: 1 },
-  display_case:  { name: 'Display case',     cost: 200, slots: 3, accepts: 'any',   w: 2, h: 1 },
-  checkout:      { name: 'Checkout counter', cost: 150, slots: 0, accepts: 'none',  w: 2, h: 1 },
-  decor:         { name: 'Decor',            cost: 20,  slots: 0, accepts: 'none',  w: 1, h: 1 },
+  shelf:         { name: 'Shelf',            cost: FIXTURES.fix_shelf.cost,      slots: 6, accepts: 'goods', w: 2, h: 1 },
+  fridge:        { name: 'Fridge',           cost: FIXTURES.fix_fridge.cost,     slots: 4, accepts: 'goods', w: 1, h: 1 },
+  endcap:        { name: 'End-cap display',  cost: 180, slots: 3, accepts: 'any',   w: 1, h: 1 },
+  bin:           { name: 'Bulk bin',         cost: FIXTURES.fix_bin.cost,        slots: 2, accepts: 'goods', w: 1, h: 1 },
+  produce_stand: { name: 'Produce stand',    cost: 220, slots: 4, accepts: 'goods', w: 2, h: 2 },
+  armor_rack:    { name: 'Armor rack',       cost: FIXTURES.fix_armor_rack.cost, slots: 4, accepts: 'gear',  w: 1, h: 1 },
+  weapon_rack:   { name: 'Weapon rack',      cost: 200, slots: 4, accepts: 'gear',  w: 1, h: 1 },
+  display_case:  { name: 'Display case',     cost: 450, slots: 3, accepts: 'any',   w: 2, h: 1 },
+  checkout:      { name: 'Checkout counter', cost: FIXTURES.fix_checkout.cost,   slots: 0, accepts: 'none',  w: 2, h: 1 },
+  decor:         { name: 'Decor',            cost: 50,  slots: 0, accepts: 'none',  w: 1, h: 1 },
 };
+// the client's fixture types as the server's kinds (online.js NET_FIX)
+export const NET_KIND = { fix_shelf: 'shelf', fix_fridge: 'fridge', fix_bin: 'bin', fix_armor_rack: 'armor_rack', fix_checkout: 'checkout' };
 
 export const validProtected = s => Array.isArray(s) && s.length === RULES.protectedCount
   && new Set(s).size === RULES.protectedCount && s.every(x => Number.isInteger(x) && x >= 0 && x < RULES.bagSlots);
@@ -443,10 +447,29 @@ export function offlineNet(storage) {
   const propOut = (c, plot) => Prop.propJson(plot, Prop.rowOf(bookOf(c.server_id), plot), c.id);
   const storeOf = c => { const id = who(c).home; return id ? propOut(c, plotById(id)) : null; };
   const propFail = reason => fail(/not enough gold/.test(reason) ? 402 : /do not own/.test(reason) ? 403 : /unknown mode|must be/.test(reason) ? 400 : /no store/.test(reason) ? 404 : 409, reason);
-  const syncHouse = c => {      // the store takes its building's floor (the server's open_store)
+  // The store takes its building's floor (the server's open_store): the whole layout moves toward the door
+  // (shop.js layoutShift); a fixture that then lies outside the floor comes down, its stock to the bag (the bank when
+  // the bag is full) and its full cost refunded.
+  const footOf = f => { const k = FIXTURE_KINDS[f.kind], t = f.rot === 90 || f.rot === 270; return { x: f.x, z: f.y, w: t ? k.h : k.w, d: t ? k.w : k.h }; };
+  const syncHouse = c => {
     const h = houseOfChar(c); if (!h) return;
     h.property_id = who(c).home;
-    const g = h.property_id && plotById(h.property_id)?.grid; if (g) { h.grid_w = g[0]; h.grid_h = g[1]; }
+    const g = h.property_id && plotById(h.property_id)?.grid;
+    if (!g || (h.grid_w === g[0] && h.grid_h === g[1])) return;
+    const fx = Object.values(W.fixtures).filter(f => f.house_id === h.id).sort((a, b) => a.id - b.id);
+    const [dx, dz] = layoutShift(fx.map(footOf), g);
+    for (const f of fx) {
+      const b = footOf(f), x = f.x + dx, y = f.y + dz;
+      if (x >= 0 && y >= 0 && x + b.w <= g[0] && y + b.d <= g[1]) { f.x = x; f.y = y; continue; }
+      for (const l of Object.values(W.listings).filter(l => l.fixture_id === f.id).sort((a, b) => a.id - b.id)) {
+        let where = 'bag', slot = freeSlot(c.id);
+        if (slot == null) { where = 'bank'; const used = new Set(items().filter(i => i.owner_id === c.id && i.container === 'bank').map(i => i.slot)); for (let k = 0; k < RULES.bankSlots && slot == null; k++) if (!used.has(k)) slot = k; }
+        if (slot == null) fail(409, 'your bag and bank are too full to take down the fixtures that do not fit');
+        delete W.listings[l.id]; Object.assign(W.items[l.item_id], { container: where, slot });
+      }
+      delete W.fixtures[f.id]; c.gold = Math.min(c.gold + FIXTURE_KINDS[f.kind].cost, RULES.goldCap);
+    }
+    h.grid_w = g[0]; h.grid_h = g[1];
   };
   const pay = (to, n) => { if (to && W.chars[to]) W.chars[to].gold = Math.min(W.chars[to].gold + n, RULES.goldCap); };
   let looter = null;      // set while claim_loot runs: what giveGear and giveStack make is that character's loot
@@ -1018,7 +1041,7 @@ export function offlineNet(storage) {
     let plot = 1; while (plots.has(plot)) plot++;
     const h = { id: ++W.seq, server_id: server, character_id: c.id, plot, name: `${name}'s Mart`, owner_name: name, grid_w: 12, grid_h: 10, last_settled_at: now(), wages_paid_at: now() };
     W.houses[h.id] = h;
-    for (const [kind, x, y] of [['shelf', 2, 2], ['checkout', 8, 8]]) { const f = { id: ++W.seq, house_id: h.id, kind, x, y, rot: 0 }; W.fixtures[f.id] = f; }
+    for (const st of starterLayout([h.grid_w, h.grid_h])) { const f = { id: ++W.seq, house_id: h.id, kind: NET_KIND[st.type], x: st.x, y: st.z, rot: 0 }; W.fixtures[f.id] = f; }   // one shelf and the till (shop.js starterLayout)
     const g = I.CLASS_GEAR[cls]; const eq = W.equip[c.id] = {};
     const wt = g.main_hand[0];
     const w = giveGear(c.id, { base: wt, name: 'Worn ' + wt.replace('_', ' ').replace(/\b\w/g, m => m.toUpperCase()), level: 1, rarity: 'common', profile: cls, stats: {} });

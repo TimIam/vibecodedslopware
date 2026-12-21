@@ -52,7 +52,7 @@ import * as D from '../js/data.js';
 import * as S from '../js/story.js';
 import * as Shop from '../js/shop.js';
 import { ECON, marketFee, rentPerDay, wagesPerDay, hireFee, repairCost, wearFactor, PROPERTY, propertyTax, npcRentOf, cityRentPerDay, townSpendPerDay } from '../js/economy.js';
-import { TIERS, TIER_ORDER } from '../js/city.js';
+import { TIERS, TIER_ORDER, buildCity, CITY_IDS } from '../js/city.js';
 import { rng } from '../js/rng.js';
 
 D.setItemsModule(I);
@@ -231,6 +231,7 @@ export function simulate({ seed = 7, days = 7, players: N = 128, ruleset = 'pve'
 
   function playHour(p, frac) {
     const capped = p.level >= W.MAX_LEVEL;
+    p.gold0 = p.gold;
     const worn = wearFactor(p.wear) < 1;
     const kills = Math.round(KPH * p.fight * frac * (worn ? 1 - ECON.repair.wornPenalty * 0.5 : 1));   // worn-out gear: slower kills
     const loot = p.haul.splice(0);                                          // what a PvP kill brought in last hour
@@ -284,11 +285,15 @@ export function simulate({ seed = 7, days = 7, players: N = 128, ruleset = 'pve'
     }
     // ---- repairs: at the smithy once the gear is half worn (or worn out), if the purse allows
     if (p.wear >= 0.5) { const c = repairCost(p.equip, p.wear, fairOf); if (p.gold >= c) { sink(p, 'repairs', c); p.wear = 0; } }
-    // ---- spending on the shop
+    // ---- spending on the shop (the first time the purse could pay for a second shelf: check 4a)
+    // (within the hour: as if the hour's gold came in evenly)
+    const cost1 = D.FIXTURES.fix_shelf.cost, was = p.played || 0;
+    p.played = was + frac;
+    if (p.shelfAt == null && !p.vendorOnly && p.gold >= cost1) { p.shelfAt = was + frac * Math.max(0, Math.min(1, (cost1 - p.gold0) / Math.max(1, p.gold - p.gold0))); p.shelfDay = day.n; p.shelfLevel = p.level; }
     if (!p.vendorOnly) {
       if (!p.cashier && p.gold >= 160) { const c = Shop.CASHIERS[0]; sink(p, 'hire_fees', c.fee); p.cashier = c.id; }
       const maxFix = p.keeper ? MODEL.fixtures.keeper : MODEL.fixtures.other;
-      if (p.back.length > 6 && p.fixtures < maxFix && p.gold >= D.FIXTURES.fix_shelf.cost * 4) { sink(p, 'fixtures', D.FIXTURES.fix_shelf.cost); p.fixtures++; }
+      if (p.back.length > 6 && p.fixtures < maxFix && p.gold >= D.FIXTURES.fix_shelf.cost * 2) { sink(p, 'fixtures', D.FIXTURES.fix_shelf.cost); p.fixtures++; if (p.boughtAt == null) p.boughtAt = p.played; }
       if (p.keeper) for (const role of ['guard', 'barker']) if (!p.staff.some(s => s.role === role) && p.gold >= hireFee(role) + 40 * ECON.wages[role]) { sink(p, 'hire_fees', hireFee(role)); p.staff.push({ role }); }
     }
     buyGear(p);
@@ -447,6 +452,12 @@ export function simulate({ seed = 7, days = 7, players: N = 128, ruleset = 'pve'
     keepers: (() => { const a = pop.filter(p => p.keeper), b = pop.filter(p => !p.keeper && !p.vendorOnly), c = pop.filter(p => p.vendorOnly); const m = l => (l.length ? l.reduce((s, p) => s + p.income, 0) / l.length : 0); return { shopkeepers: m(a), others: m(b), vendorOnly: m(c) }; })(),
     priceIndex, pvp: pvp ? pvpFlow : null, legendaries: pop.reduce((s, p) => s + p.legendaries.length, 0), rentMissedEarly: daysOut.slice(0, 2).reduce((s, x) => s + x.rentMissed.casual, 0),
     stall: daysOut.map(x => x.stall).filter(Boolean),
+    // a new stall's second shelf: hours of play until the purse first holds a shelf's price, by archetype (shop owners)
+    shelf: Object.fromEntries(archList.map(([id]) => {
+      const ps = pop.filter(p => p.arch === id && !p.vendorOnly), at = ps.map(p => p.shelfAt ?? Infinity).sort((a, b) => a - b);
+      return [id, { n: ps.length, median: at[Math.floor(at.length / 2)], q3: at[Math.floor(at.length * 3 / 4)], max: at.at(-1), firstDay: ps.filter(p => p.shelfDay === 1).length / Math.max(1, ps.length),
+        bought: ps.filter(p => p.boughtAt != null).length, boughtMedian: ps.map(p => p.boughtAt ?? Infinity).sort((a, b) => a - b)[Math.floor(ps.length / 2)] }];
+    })),
   };
 }
 
@@ -491,17 +502,26 @@ export function propertyModel(fresh, mature) {
   }));
   return { tiers, netHour, tillShopDay, tenants };
 }
-// The floors (city.js TIERS grids, 2026-12-20: twelve by ten for a stall up to 48 by 34 for a grand house): each
-// floor furnished to its fullest (shop.js furnish, at most MAX_FIXTURES), every shelf restocked forever with the
-// dearest good customers can afford (mimic teeth) at its fair price, the fast cashier at the till, two hours of the
-// real shop. That is the most the town will hand one store (economy.js townSpend), the ceiling of any hoard of
-// loot. Check 3f: a grand house's ceiling is at most FLOOR_CHECK.maxOfPlay times what an hour of level-25 play
-// creates, and no floor takes less than the one below it.
+// The floors (city.js floorFor, 2026-12-20: by price, from 10 x 9 for the cheapest stall to 48 x 34 for the dearest
+// grand house): the cheapest and the dearest floor of every tier, each furnished to its fullest (shop.js furnish, at
+// most MAX_FIXTURES), every shelf restocked forever with the dearest good customers can afford (mimic teeth) at its
+// fair price, the fast cashier at the till, two hours of the real shop. That is the most the town will hand one store
+// (economy.js townSpend), the ceiling of any hoard of loot. Check 3f: the dearest grand house's ceiling is at most
+// FLOOR_CHECK.maxOfPlay times what an hour of level-25 play creates, and no bigger floor takes less than a smaller
+// one. What furnishing it costs (data.js FIXTURES; the starter shelf and till are free) is checks 4b and 4c.
 export const FLOOR_CHECK = { maxOfPlay: 1.5, good: 'mimic_teeth', secs: 7200, dt: 0.25 };   // two hours: one is noisy at the 3% level
+export const tierFloors = () => {
+  const all = CITY_IDS.flatMap(id => buildCity(id).plots);
+  return TIER_ORDER.flatMap(tier => {
+    const ps = all.filter(p => p.tier === tier).sort((a, b) => a.price - b.price);
+    return [{ tier, end: 'cheapest', price: ps[0].price, grid: ps[0].grid }, { tier, end: 'dearest', price: ps.at(-1).price, grid: ps.at(-1).grid }];
+  });
+};
 export function floorModel() {
-  return TIER_ORDER.map(tier => {
-    const s = Shop.newShop(31, 'calib', TIERS[tier].grid);
+  return tierFloors().map(({ tier, end, price, grid }) => {
+    const s = Shop.newShop(31, 'calib', grid);
     Shop.furnish(s, Shop.MAX_FIXTURES);
+    const furnishCost = s.fixtures.reduce((n, f) => n + D.FIXTURES[f.type].cost, 0) - D.FIXTURES.fix_shelf.cost - D.FIXTURES.fix_checkout.cost;
     Shop.hireCashier(s, 'dolores', 1e9);
     Shop.setOpen(s, true);
     let take = 0, sales = 0;
@@ -510,19 +530,32 @@ export function floorModel() {
       Shop.stepShop(s, FLOOR_CHECK.dt, { onSale: x => { take += x.price - x.fee - x.wage; sales++; } });
     }
     const hour = 3600 / FLOOR_CHECK.secs;
-    return { tier, grid: TIERS[tier].grid, fixtures: s.fixtures.length, crowd: Shop.maxCustomers(s), spendPerShopDay: townSpendPerDay(s), takePerHour: take * hour, salesPerHour: sales * hour };
+    return { tier, end, price, grid, fixtures: s.fixtures.length, furnishCost, crowd: Shop.maxCustomers(s), spendPerShopDay: townSpendPerDay(s), takePerHour: take * hour, salesPerHour: sales * hour };
   });
 }
+// Fixtures as a sink (data.js FIXTURES): a new stall's second shelf in its first session (4a), and furnishing a whole
+// floor costs real time at the cap without being a wall (4b: a dearest grand house between minHours and maxHours of
+// a level-25 player's kept gold; 4c: every floor's furnishing pays itself back at its ceiling within paybackHours).
+export const FIX_CHECK = { firstSessionShare: 0.75, grandMinHours: 2, grandMaxHours: 24, paybackHours: 3 };
+export function fixtureChecks(fresh, mature, fm) {
+  const c = fresh.shelf.casual, keep = Math.max(1, mature.capped.netPerHour), grand = fm.filter(f => f.tier === 'grand').at(-1);
+  return [
+    { id: '4a a new stall\'s second shelf', ok: c.firstDay >= FIX_CHECK.firstSessionShare && c.median <= 1, text: `fresh server: a casual stall keeper's purse first holds a shelf's ${D.FIXTURES.fix_shelf.cost} gold after ${c.median.toFixed(2)} h of play (median; ${c.q3.toFixed(2)} h for three in four), ${(c.firstDay * 100).toFixed(0)}% of them in their first day's session (need ${FIX_CHECK.firstSessionShare * 100}%)` },
+    { id: '4b furnishing is a goal at the cap', ok: grand.furnishCost >= keep * FIX_CHECK.grandMinHours && grand.furnishCost <= keep * FIX_CHECK.grandMaxHours, text: `furnishing the dearest grand house (${grand.fixtures} fixtures) costs ${g(grand.furnishCost)}: ${(grand.furnishCost / keep).toFixed(1)} h of a level-25 player's kept gold (+${g(keep)} an hour; ${FIX_CHECK.grandMinHours}-${FIX_CHECK.grandMaxHours} h); ${fm.map(f => `${f.tier} ${f.grid.join('x')} ${g(f.furnishCost)}`).join(', ')}` },
+    { id: '4c fixtures pay for themselves', ok: fm.every(f => f.furnishCost <= f.takePerHour * FIX_CHECK.paybackHours), text: `a fully furnished floor's fixtures are paid back by its ceiling take in ${fm.map(f => `${f.tier} ${(f.furnishCost / Math.max(1, f.takePerHour)).toFixed(1)} h`).join(', ')} (at most ${FIX_CHECK.paybackHours} h)` },
+  ];
+}
 export function floorChecks(fm, mature) {
-  const play = mature.capped.inPerHour, grand = fm.find(f => f.tier === 'grand');
-  const rising = fm.every((f, i) => !i || f.takePerHour >= fm[i - 1].takePerHour * 0.97);   // within the noise of one simulated hour
+  const play = mature.capped.inPerHour, grand = fm.filter(f => f.tier === 'grand').at(-1);
+  const bySize = [...fm].sort((a, b) => a.grid[0] * a.grid[1] - b.grid[0] * b.grid[1]);
+  const rising = bySize.every((f, i) => !i || f.takePerHour >= bySize[i - 1].takePerHour * 0.97);   // within the noise of two simulated hours
   return [{ id: '3f a grand house is not a gold printer', ok: grand.takePerHour <= play * FLOOR_CHECK.maxOfPlay && rising,
-    text: `a floor full of fixtures and endless stock takes at most ${fm.map(f => `${f.tier} ${g(f.takePerHour)}`).join(', ')} an hour (${fm.map(f => f.fixtures).join('/')} fixtures); the grand house is ${(grand.takePerHour / play).toFixed(2)}x an hour of level-25 play (${g(play)}; at most ${FLOOR_CHECK.maxOfPlay}x)${rising ? ', and no bigger floor takes less' : ', BUT a bigger floor takes less'}` }];
+    text: `a floor full of fixtures and endless stock takes at most ${fm.map(f => `${f.tier} ${f.grid.join('x')} ${g(f.takePerHour)}`).join(', ')} an hour (${fm.map(f => f.fixtures).join('/')} fixtures); the dearest grand house is ${(grand.takePerHour / play).toFixed(2)}x an hour of level-25 play (${g(play)}; at most ${FLOOR_CHECK.maxOfPlay}x)${rising ? ', and no bigger floor takes less' : ', BUT a bigger floor takes less'}` }];
 }
 function printFloors(fm) {
   console.log('\nfloors (full of fixtures, endless stock at fair, the fast cashier; two hours of the real shop, per hour):');
-  console.log('tier      grid    fixtures  crowd  town spend/shop day  sales/h  take/h');
-  for (const f of fm) console.log(`${f.tier.padEnd(7)} ${pad(f.grid.join('x'), 6)}  ${pad(f.fixtures, 8)}  ${pad(f.crowd, 5)}  ${pad(g(f.spendPerShopDay), 19)}  ${pad(g(f.salesPerHour), 7)}  ${pad(g(f.takePerHour), 6)}`);
+  console.log('tier     end        price    grid    fixtures  to furnish  crowd  town spend/shop day  sales/h  take/h');
+  for (const f of fm) console.log(`${f.tier.padEnd(7)}  ${f.end.padEnd(8)} ${pad(g(f.price), 8)}  ${pad(f.grid.join('x'), 6)}  ${pad(f.fixtures, 8)}  ${pad(g(f.furnishCost), 10)}  ${pad(f.crowd, 5)}  ${pad(g(f.spendPerShopDay), 19)}  ${pad(g(f.salesPerHour), 7)}  ${pad(g(f.takePerHour), 6)}`);
 }
 export function propertyChecks(pm) {
   const T = Object.fromEntries(pm.tiers.map(t => [t.tier, t]));
@@ -583,6 +616,7 @@ function print(res, title) {
   const chest = I.fairPrice(I.makeItem(rng(3), { base: 'plate_chest', level: medL, rarity: 'rare', profile: 'bouncer' }));
   console.log(`price index: a rare level-${medL} chest piece is ${g(chest)} at fair, ${g(chest * res.priceIndex)} in a player's shop (${res.priceIndex.toFixed(2)}x); gold a head buys ${(last.perCapita / (chest * res.priceIndex)).toFixed(1)} of them (day 1: ${(res.days[0].perCapita / Math.max(1, I.fairPrice(I.makeItem(rng(3), { base: 'plate_chest', level: Math.round(res.days[0].levels.mean), rarity: 'rare', profile: 'bouncer' })) * res.days[0].priceIndex)).toFixed(1)}). Goods sell to NPC customers at fair price whatever the purse (their budget is fixed).`);
   console.log(`gold against gear, last two days: net gold created ${g(res.tail.net)}, gear put up for sale worth ${g(res.tail.listedFair)} at fair (${(res.tail.net / Math.max(1, res.tail.listedFair) * 100).toFixed(0)}%); ${(res.days.at(-1).sellThrough * 100).toFixed(0)}% of the day's listings found a buyer`);
+  if (res.shelf) console.log(`a second shelf (${D.FIXTURES.fix_shelf.cost} gold): hours of play until the purse first holds it, shop owners: ${Object.entries(res.shelf).map(([k, x]) => `${k} median ${x.median.toFixed(2)} h, three in four by ${x.q3.toFixed(2)} h, ${(x.firstDay * 100).toFixed(0)}% on day 1, ${x.bought}/${x.n} bought one (median ${isFinite(x.boughtMedian) ? x.boughtMedian.toFixed(1) + ' h' : 'never'})`).join('; ')}`);
   if (res.stall[0]) console.log(`starter stalls (casual, under level 6), day 1: till takes ${g(res.stall[0].q1)} (lower quartile) to ${g(res.stall[0].median)} (median) gold a shop day after the fee and the cashier; rent is ${rentPerDay({ fixtures: { length: 2 } })}`);
   if (res.pvp) { const p = res.pvp; console.log(`PvP loot: ${p.kills} player kills, ${p.stacks} stacks dropped worth ${g(p.fairLost)} at fair: ${g(p.fairTaken)} carried home by the killers, ${g(p.fairDestroyed)} left to rot. ${Object.entries(p.byArch).map(([k, a]) => `${k} won ${g(a.won)} lost ${g(a.lost)}`).join('; ')}`); }
   if (res.totals.ledgerError) console.log(`LEDGER ERROR: ${res.totals.ledgerError} gold unaccounted for`);
@@ -605,6 +639,7 @@ if (isMain) {
     report.checks.push(...propertyChecks(report.property));
     report.floors = floorModel();
     report.checks.push(...floorChecks(report.floors, report.mature));
+    report.checks.push(...fixtureChecks(report.fresh, report.mature, report.floors));
     if (!CFG.quiet) { printProperty(report.property); printFloors(report.floors); }
     if (!CFG.quiet) { print(report.fresh, 'fresh week'); print(report.mature, 'mature week'); }
     console.log(`\nchecks (${CFG.ruleset}, seed ${CFG.seed}):`);

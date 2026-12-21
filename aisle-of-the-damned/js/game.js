@@ -194,9 +194,9 @@ export function createGame({ seed = 1 } = {}) {
     return ch;
   }
   function starterShop() {
+    // one shelf and the till by the door (shop.js starterLayout, as the server's open_store); the rest is bought
     const s = Shop.newShop(hashStr(G.char.name) || 7, G.char.name);
-    Shop.placeFixture(s, 'fix_shelf', 3, 3, 0);
-    Shop.placeFixture(s, 'fix_checkout', 7, 6, 0);
+    for (const f of Shop.starterLayout([s.w, s.d])) Shop.placeFixture(s, f.type, f.x, f.z, f.rot);
     return s;
   }
   function reviveShop(saved) {
@@ -482,7 +482,8 @@ export function createGame({ seed = 1 } = {}) {
     if (s.authoritative) {
       if (s.shop) {
         // Keep the shop object used by the current room, but rebuild shelves from the owner ledger.
-        Object.assign(G.shop, { netId: s.shop.netId, fixtures: s.shop.fixtures, nextFix: s.shop.nextFix });
+        // the floor too: the server's house grid is the store's (open_store moved the layout and took down what did not fit)
+        Object.assign(G.shop, { netId: s.shop.netId, fixtures: s.shop.fixtures, nextFix: s.shop.nextFix, w: s.shop.w, d: s.shop.d, door: s.shop.door });
         G.shop.sales = s.sales.slice().reverse().map(row => ({ id: row.id, by: row.kind, name: row.item, qty: row.qty, price: row.price, paid: row.paid, t: row.at }));
       }
       if (initial) {
@@ -1240,8 +1241,10 @@ export function createGame({ seed = 1 } = {}) {
     else if (G.mode === 'field' && G.zone?.city) await G.loadProps(G.zone.city.id);
     return m;
   };
-  // Your store moves into a building (prop) or packs up (null): its grid becomes the building's; fixtures that fit
-  // nowhere come down (their stock to your bag, their full cost back); its rent becomes the building's.
+  // Your store moves into a building (prop) or packs up (null): its grid becomes the building's and the whole layout
+  // moves toward the door (shop.js regrid); fixtures that then lie outside the floor come down (their stock to your
+  // bag, their full cost back). Online the server has done it (open_store) and G.syncServer brings the house's floor
+  // and fixtures, so only the offline store is moved here.
   G.setStore = prop => {
     const was = G.store?.id, s = G.shop;
     G.store = prop || null;
@@ -1249,9 +1252,9 @@ export function createGame({ seed = 1 } = {}) {
     if (!s) return;
     if (!prop) { s.packed = true; s.rentDay = 0; s.customers = []; if (s.open) Shop.setOpen(s, false); s.storeId = null; return; }
     s.packed = false; s.rentDay = 0; s.storeId = prop.id;      // the building's rent is a real-day charge (G.settleProperty), not the shop day's
-    if (s.w !== prop.grid[0] || s.d !== prop.grid[1]) {
+    if (!Net.isOnline() && (s.w !== prop.grid[0] || s.d !== prop.grid[1])) {
       const out = Shop.regrid(s, prop.grid);
-      if (out.length && !Net.isOnline()) {
+      if (out.length) {
         let refund = 0;
         for (const f of out) { refund += D.FIXTURES[f.type]?.cost || 0; for (const sl of f.slots) if (sl.item && !addToBag(sl.item)) G.ground.push({ id: 'g' + (G.built++), item: sl.item, x: G.hero?.x || 0, z: G.hero?.z || 0 }); }
         G.char.gold += refund;

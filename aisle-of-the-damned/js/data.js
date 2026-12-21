@@ -143,12 +143,17 @@ export function vendorPrice(item) { if (ITEMS?.vendorPrice && item.base) { try {
   return Math.max(1, Math.floor(fairPriceOf(item) * VENDOR_RATE * (item.type === 'gear' ? 1 : item.qty || 1))); }   // a stack pawns for the whole stack (goods, materials, bottles)
 
 // Store fixtures: footprint in shop cells (1 m), slot count, what they accept.
+// What fixtures cost (Tim, 2026-12-20: "the fixtures should have to be purchased so it starts empty or with just 1
+// shelf"): a new store has one shelf and the checkout (shop.js starterLayout) and buys the rest, so the prices are a
+// real sink on the bigger floors (city.js floorFor) and still one a new stall can pay for in its first session
+// (tools/econ-sim.mjs check 4a). The server charges the same (aotd.fixture_kinds; js/net.js FIXTURE_KINDS);
+// taking one down refunds half (a move that leaves it outside the new floor refunds all of it).
 export const FIXTURES = {
-  fix_shelf: { name: 'Shelf', cost: 50, w: 2, d: 1, slots: 8, accepts: ['dry', 'produce', 'chilled', 'gear'], color: '#b88b4a' },
-  fix_fridge: { name: 'Fridge', cost: 120, w: 1, d: 1, slots: 6, accepts: ['chilled'], color: '#9fd2e8' },
-  fix_bin: { name: 'Produce Bin', cost: 40, w: 1, d: 1, slots: 4, accepts: ['produce'], color: '#7a5a34' },
-  fix_armor_rack: { name: 'Armor Rack', cost: 70, w: 1, d: 1, slots: 4, accepts: ['gear'], color: '#6a6a72' },
-  fix_checkout: { name: 'Checkout', cost: 80, w: 2, d: 1, slots: 0, accepts: [], color: '#555c66' },
+  fix_shelf: { name: 'Shelf', cost: 150, w: 2, d: 1, slots: 8, accepts: ['dry', 'produce', 'chilled', 'gear'], color: '#b88b4a' },
+  fix_fridge: { name: 'Fridge', cost: 300, w: 1, d: 1, slots: 6, accepts: ['chilled'], color: '#9fd2e8' },
+  fix_bin: { name: 'Produce Bin', cost: 100, w: 1, d: 1, slots: 4, accepts: ['produce'], color: '#7a5a34' },
+  fix_armor_rack: { name: 'Armor Rack', cost: 200, w: 1, d: 1, slots: 4, accepts: ['gear'], color: '#6a6a72' },
+  fix_checkout: { name: 'Checkout', cost: 250, w: 2, d: 1, slots: 0, accepts: [], color: '#555c66' },
 };
 export function itemKind(item) { return item.type === 'gear' ? 'gear' : item.type === 'mat' ? 'dry' : GOODS[item.id]?.kind || 'dry'; }
 export function fixtureAccepts(fixType, item) { return !!FIXTURES[fixType]?.accepts.includes(itemKind(item)); }

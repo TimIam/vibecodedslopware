@@ -8,11 +8,23 @@ import { fileURLToPath } from 'node:url';
 import { FIELD_HALF, TOWN_HALF, PLAZA_R, LEGACY } from '../js/scale.js';
 import { PROPERTY, ECON } from '../js/economy.js';
 import { worldRows, checkTerrain } from './gen-field-terrain.mjs';
-import { TIERS, TIER_ORDER } from '../js/city.js';
-import { MAX_FIXTURES } from '../js/shop.js';
+import { TIERS, TIER_ORDER, floorFor, buildCity, CITY_IDS } from '../js/city.js';
+import { MAX_FIXTURES, starterLayout, layoutShift } from '../js/shop.js';
+import { FIXTURE_KINDS, NET_KIND } from '../js/net.js';
+import { FIXTURES } from '../js/data.js';
 
 const dir = fileURLToPath(new URL('../../supabase/migrations/', import.meta.url));
-export const WORLD_MIGRATIONS = ['20261221090000_aotd_massive_world.sql', '20261221090100_aotd_world_data.sql', '20261221100000_aotd_bigger_interiors.sql'];
+export const WORLD_MIGRATIONS = ['20261221090000_aotd_massive_world.sql', '20261221090100_aotd_world_data.sql', '20261221100000_aotd_bigger_interiors.sql',
+  '20261221110000_aotd_price_floors_and_fixtures.sql'];
+// What the server's open_store / fit_layout should do to a layout on a floor of [w, h] (js/shop.js layoutShift):
+// the fixtures that stay (moved) and the ones that come down, with the gold they refund.
+const dimsOf = f => { const k = FIXTURE_KINDS[f.kind], t = f.rot === 90 || f.rot === 270; return [t ? k.h : k.w, t ? k.w : k.h]; };
+export function expectFit(fixtures, [w, h]) {
+  const [dx, dy] = layoutShift(fixtures.map(f => { const [fw, fh] = dimsOf(f); return { x: f.x, z: f.y, w: fw, d: fh }; }), [w, h]);
+  const kept = [], out = [];
+  for (const f of fixtures) { const [fw, fh] = dimsOf(f), x = f.x + dx, y = f.y + dy; (x >= 0 && y >= 0 && x + fw <= w && y + fh <= h ? kept : out).push({ ...f, x, y }); }
+  return { kept, out, refund: out.reduce((n, f) => n + FIXTURE_KINDS[f.kind].cost, 0), shift: [dx, dy] };
+}
 const STUB = `create role anon; create role authenticated; create role service_role; create schema auth;
   create table auth.users (id uuid primary key);
   create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;`;
@@ -22,7 +34,7 @@ export async function checkWorld({ ok, eq, PGlite }) {
   // ---- static ----------------------------------------------------------------------------------------
   const text = WORLD_MIGRATIONS.map(f => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
   const code = fs.readFileSync(path.join(dir, WORLD_MIGRATIONS[0]), 'utf8').replace(/--[^\n]*/g, '');
-  ok(allFiles().slice(-WORLD_MIGRATIONS.length).join() === WORLD_MIGRATIONS.join(), 'the massive-world migrations are the newest three');
+  ok(allFiles().slice(-WORLD_MIGRATIONS.length).join() === WORLD_MIGRATIONS.join(), 'the massive-world migrations are the newest four');
   const fns = [...code.matchAll(/create (?:or replace )?function (aotd\.\w+)\(([^)]*)\)[\s\S]*?\$\$([\s\S]*?)\$\$;/g)]
     .map(m => ({ name: m[1], args: m[2], head: m[0].slice(0, m[0].indexOf('$$')), body: m[3] }));
   ok(fns.length > 50, `massive world: ${fns.length} functions`);
@@ -73,11 +85,29 @@ export async function checkWorld({ ok, eq, PGlite }) {
   ok(rows.plots.some(p => p[1] === 'brindlemarket' && p[4] === 'market' && p[5] === 'stall'), 'Brindlemarket has Market Square stalls');
   ok(rows.plots.every(p => { const t = PROPERTY.tiers[p[5]]; return t && p[6] > 0 && p[7] > 0; }), 'every plot has a known tier, a price and a rent');
   ok(text.includes('-- BEGIN GENERATED WORLD') && /select aotd\.massive_world_convert\(\);/.test(text), 'the data migration runs the one-time conversion after the plots');
-  // bigger interiors (20261221100000): grids from city.js TIERS, the fixture cap from shop.js
+  // bigger interiors (20261221100000): the fixture cap from shop.js (its floors by tier were replaced by 110000's)
   const bigger = fs.readFileSync(path.join(dir, WORLD_MIGRATIONS[2]), 'utf8');
-  const tierGrid = Object.fromEntries(TIER_ORDER.map(t => [t, TIERS[t].grid]));
-  eq(Object.fromEntries([...bigger.matchAll(/\('(stall|small|medium|large|grand)', (\d+), (\d+)\)/g)].map(m => [m[1], [+m[2], +m[3]]])), tierGrid, 'bigger interiors: the migration\'s floors are city.js TIERS');
-  ok(rows.plots.every(p => p[8] === TIERS[p[5]].grid[0] && p[9] === TIERS[p[5]].grid[1]), 'bigger interiors: every generated plot has its tier\'s floor');
+  // floors by price, the starter, fixture prices, layouts (20261221110000)
+  const priced = fs.readFileSync(path.join(dir, WORLD_MIGRATIONS[3]), 'utf8'), pricedCode = priced.replace(/--[^\n]*/g, '');
+  const floorList = [...pricedCode.matchAll(/\('(stall|small|medium|large|grand)', (\d+), (\d+), (\d+)\)/g)].map(m => ({ tier: m[1], price: +m[2], grid: [+m[3], +m[4]] }));
+  ok(floorList.length > 20 && floorList.every(f => f.grid.join() === floorFor(f.tier, f.price).join()), `price floors: the migration's ${floorList.length} floors are city.js floorFor`);
+  const allPlots = CITY_IDS.flatMap(id => buildCity(id).plots);
+  ok(allPlots.every(p => floorList.some(f => f.tier === p.tier && f.price === p.price)), 'price floors: the list covers every plot\'s tier and price');
+  ok(rows.plots.every(p => [p[8], p[9]].join() === floorFor(p[5], p[6]).join()), 'price floors: every generated plot (aotd.city_plots data) has floorFor(tier, price)');
+  const bySale = [...rows.plots].sort((a, b) => a[6] - b[6]);
+  ok(bySale.every((p, i) => !i || p[6] === bySale[i - 1][6] || (p[8] >= bySale[i - 1][8] && p[9] >= bySale[i - 1][9] && p[8] * p[9] > bySale[i - 1][8] * bySale[i - 1][9])), 'price floors: a pricier building always has a bigger floor, never a smaller side');
+  const kindCost = Object.fromEntries([...pricedCode.match(/update aotd\.fixture_kinds[\s\S]*?;/)[0].matchAll(/\('(\w+)', (\d+)\)/g)].map(m => [m[1], +m[2]]));
+  eq(kindCost, Object.fromEntries(Object.entries(FIXTURE_KINDS).map(([k, v]) => [k, v.cost])), 'fixture prices: the migration\'s are js/net.js FIXTURE_KINDS');
+  eq(Object.fromEntries(Object.entries(NET_KIND).map(([t, k]) => [t, kindCost[k]])), Object.fromEntries(Object.keys(NET_KIND).map(t => [t, FIXTURES[t].cost])), 'fixture prices: the server charges what js/data.js FIXTURES says (client == server)');
+  const starterSql = pricedCode.match(/values \(v_h\.id, 'shelf', greatest\(1, v_k\.grid_w \/ 2 - (\d+)\), v_k\.grid_h - (\d+), 0\),\s*\(v_h\.id, 'checkout', least\(v_k\.grid_w - (\d+), v_k\.grid_w \/ 2 \+ (\d+)\), v_k\.grid_h - (\d+), 0\);/);
+  ok(!!starterSql, 'starter: open_store makes exactly a shelf and a checkout');
+  if (starterSql) {
+    const [a, b, c, d, e] = starterSql.slice(1).map(Number);
+    const sqlStarter = ([w, h]) => [{ type: 'fix_shelf', x: Math.max(1, Math.floor(w / 2) - a), z: h - b, rot: 0 }, { type: 'fix_checkout', x: Math.min(w - c, Math.floor(w / 2) + d), z: h - e, rot: 0 }];
+    ok(allPlots.every(p => JSON.stringify(sqlStarter(p.grid)) === JSON.stringify(starterLayout(p.grid))), 'starter: the server puts them where js/shop.js starterLayout does, on every floor');
+  }
+  ok(/aotd\.fit_layout\(v_h\.id, v_w, v_d\)/.test(pricedCode) && /revoke all on function aotd\.fit_layout\(bigint, int, int\) from public, anon, authenticated;/.test(pricedCode), 'layouts: open_store moves layouts with fit_layout, which no player can call');
+  ok(!/create function /.test(pricedCode) && /set search_path = ''/.test(pricedCode.match(/function aotd\.fit_layout[\s\S]*?\$\$/)[0]), 'price floors: create or replace only (safe to run again), search_path pinned');
   eq(Number(bigger.match(/from aotd\.fixtures where house_id = v_h\.id\) >= (\d+) then/)?.[1]), MAX_FIXTURES, 'bigger interiors: place_fixture caps a store at shop.js MAX_FIXTURES');
   ok(/function aotd\.place_fixture[^$]*security definer set search_path = ''/.test(bigger) && /aotd\.my_house\(p_character\)/.test(bigger) && /aotd\.mine\(p_character, true\)/.test(bigger), 'bigger interiors: place_fixture still checks the caller and pins search_path');
   ok(/between 8 and 64/.test(code) && !/grid_[wh] between 8 and 32/.test(code), 'bigger interiors: a fresh install takes grids up to 64');
@@ -151,7 +181,7 @@ export async function checkWorld({ ok, eq, PGlite }) {
   eq((await as(U[0], 'select aotd.rent_property($1, $2, $3)', [A, P.id, P.rent + 1])).ERR, 'the rent changed', 'pg: a rent that changed is refused');
   const rent = await as(U[0], 'select aotd.rent_property($1, $2, $3)', [A, P.id, P.rent]);
   eq([rent.paid, rent.gold, rent.property.mine, rent.property.occupant, rent.store?.grid], [rd(P), G1 - rd(P), 'tenant', 'tenant', [P.gw, P.gh]], 'pg: rent from the city: the first real day (3 x rent_day) paid, the store opens at the building\'s grid');
-  eq(rent.store.fixtures.map(f => f.kind), ['shelf', 'checkout'], 'pg: a first store comes with a shelf and a checkout');
+  eq(rent.store.fixtures.map(f => [f.kind, f.x, f.y, f.rot]), starterLayout([P.gw, P.gh]).map(f => [NET_KIND[f.type], f.x, f.z, f.rot]), 'pg: a first store comes with one shelf and a checkout, by the door (shop.js starterLayout), nothing else');
   eq((await as(U[1], 'select aotd.rent_property($1, $2)', [B, P.id])).ERR, 'that building is not for rent', 'pg: a let building is not for rent');
   eq((await as(U[1], 'select aotd.buy_property($1, $2)', [B, P.id])).ERR, 'that building is not for sale', 'pg: nor for sale while a tenant is in');
   eq((await as(U[1], 'select aotd.buy_property($1, $2)', [A, P.id])).code, 'PT403', 'pg: nobody acts for another player\'s character');
@@ -252,13 +282,18 @@ export async function checkWorld({ ok, eq, PGlite }) {
   // moving a store into a smaller building: fixtures that do not fit come down, stock to the bag, cost refunded
   {
     const Lc = await as(U[2], 'select aotd.load_character($1)', [C]);
+    const gC = await gold(C);
     const fr = await as(U[2], `select aotd.place_fixture($1, 'fridge', $2, 1, 0)`, [C, P.gw - 1]);
+    eq(await gold(C), gC - FIXTURE_KINDS.fridge.cost, 'pg: a fridge costs what js/data.js FIXTURES says');
     const jelly = Lc.items.find(i => i.def === 'slime_jelly');
     await as(U[2], 'select aotd.list_item($1, $2, $3, 0, 9)', [C, jelly.id, fr.id]);
     await setGold(C, 1000);
+    const before = (await db.query('select id, kind, x, y, rot from aotd.fixtures where house_id = $1 order by id', [Lc.house.id])).rows;
+    const want = expectFit(before, [S.gw, S.gh]);
+    ok(want.out.some(f => f.kind === 'fridge') && want.kept.length, `pg: the test layout does not fit the stall whole (${want.out.map(f => f.kind)} come down)`);
     const mv = await as(U[2], 'select aotd.rent_property($1, $2)', [C, S.id]);
-    eq([mv.store?.grid, mv.store?.fixtures.map(f => f.kind), mv.store?.listings.length], [[S.gw, S.gh], ['shelf'], 0], 'pg: moving to a stall takes down what does not fit');
-    eq(mv.gold, 1000 - rd(S) + 120 + 150, 'pg: and refunds the fridge and checkout in full');
+    eq([mv.store?.grid, mv.store?.fixtures.map(f => [f.id, f.kind, f.x, f.y]), mv.store?.listings.length], [[S.gw, S.gh], want.kept.map(f => [f.id, f.kind, f.x, f.y]), 0], 'pg: moving to a smaller stall: the layout moves as one toward the door (shop.js layoutShift), what lies outside comes down');
+    eq(mv.gold, 1000 - rd(S) + want.refund, 'pg: and every fixture that came down is refunded in full');
     const Lc2 = await as(U[2], 'select aotd.load_character($1)', [C]);
     ok(Lc2.items.some(i => i.id === jelly.id && i.container === 'bag'), 'pg: the stock on it is back in the bag');
     eq([(await prop(U[2], P.id)).mode, Lc2.property.id, Lc2.properties.map(p => p.id)], ['empty', S.id, [P.id]], 'pg: the owned building is empty now; the store is in the stall');
@@ -279,8 +314,10 @@ export async function checkWorld({ ok, eq, PGlite }) {
     const gE = await gold(E);
     const st = await as(U[1], 'select aotd.claim_starter_stall($1)', [E]);
     const free = stalls.find(x => !Object.values(st).length || true);
+    const stallGrid = (() => { const r = rows.plots.find(p => p[0] === stalls[0].id); return [r[8], r[9]]; })();
     eq([st.ok, st.paid, st.days, st.gold, st.property?.tier, st.property?.district, st.property?.mine, st.store?.grid],
-      [true, 0, 7, gE, 'stall', 'market', 'tenant', TIERS.stall.grid], 'pg: starter stall: a Market Square stall, nothing paid, seven days');
+      [true, 0, 7, gE, 'stall', 'market', 'tenant', stallGrid], 'pg: starter stall: a Market Square stall, nothing paid, seven days');
+    eq(st.store?.fixtures.map(f => [f.kind, f.x, f.y]), starterLayout(stallGrid).map(f => [NET_KIND[f.type], f.x, f.z]), 'pg: starter stall: one shelf and the till by the door, nothing else');
     const vacantBefore = stalls.filter(x => x.id !== st.property.id);
     ok(stalls.findIndex(x => x.id === st.property.id) === 0 || vacantBefore.length, 'pg: starter stall: the cheapest free one (' + st.property.id + ')');
     void free;
@@ -308,52 +345,111 @@ export async function checkWorld({ ok, eq, PGlite }) {
     await db.query(`update aotd.properties set owner_id = null, mode = 'city' where owner_id = $1`, [D]);
     ok((await as(U[3], 'select aotd.claim_starter_stall($1)', [F])).ok, 'pg: starter stall: with a stall free again, a finished line still claims');
   }
-  // bigger interiors (20261221100000): floors by tier, moving between tiers, the fixture cap, live stores grown
+  // floors by price, moving between floors, the fixture cap (20261221100000, 20261221110000), then the live migration
   {
-    const grids = (await db.query('select tier, min(grid_w) w0, max(grid_w) w1, min(grid_h) h0, max(grid_h) h1, count(*)::int n from aotd.city_plots group by tier')).rows;
-    const byTier = rs => Object.fromEntries(TIER_ORDER.map(t => [t, rs[t]]));
-    eq(byTier(Object.fromEntries(grids.map(r => [r.tier, [r.w0, r.h0, r.w1, r.h1]]))), Object.fromEntries(TIER_ORDER.map(t => [t, [...TIERS[t].grid, ...TIERS[t].grid]])), 'pg: every building\'s floor is its tier\'s (stall 12 x 10 up to grand 48 x 34)');
+    const dbFloors = (await db.query('select prop_id, tier, price, grid_w, grid_h from aotd.city_plots order by price, prop_id')).rows;
+    ok(dbFloors.length === nPlots && dbFloors.every(r => [r.grid_w, r.grid_h].join() === floorFor(r.tier, Number(r.price)).join()), 'pg: every building\'s floor is floorFor(tier, price) after every migration');
+    ok(dbFloors.every((r, i) => !i || Number(r.price) === Number(dbFloors[i - 1].price) || (r.grid_w >= dbFloors[i - 1].grid_w && r.grid_h >= dbFloors[i - 1].grid_h && r.grid_w * r.grid_h > dbFloors[i - 1].grid_w * dbFloors[i - 1].grid_h)),
+      'pg: the floors rise with the price: a pricier building never has a smaller floor (both sides) and always more cells');
+    eq([[dbFloors[0].grid_w, dbFloors[0].grid_h], [dbFloors.at(-1).grid_w, dbFloors.at(-1).grid_h]], [[10, 9], [48, 34]], 'pg: from 10 x 9 (the cheapest stall) to 48 x 34 (the dearest grand house)');
+    const kindCosts = () => Object.fromEntries(Object.entries(FIXTURE_KINDS).sort(([x], [y]) => (x < y ? -1 : 1)).map(([k, v]) => [k, v.cost]));
+    eq(Object.fromEntries((await db.query('select id, cost from aotd.fixture_kinds order by id')).rows.map(r => [r.id, Number(r.cost)])), kindCosts(), 'pg: aotd.fixture_kinds costs are js/net.js FIXTURE_KINDS (= data.js FIXTURES)');
     eq((await db.query(`update aotd.city_plots set grid_w = 65 where prop_id = $1`, [P.id]).catch(e => e)).code, '23514', 'pg: a floor wider than 64 is refused');
     const fixOf = async h => (await db.query('select id, kind, x, y, rot from aotd.fixtures where house_id = $1 order by id', [h])).rows;
     const Lc = await as(U[2], 'select aotd.load_character($1)', [C]);
     const before = await fixOf(Lc.house.id);
-    const Gd = plots.filter(p => p.tier === 'grand').sort((a, b) => a.price - b.price)[0];
+    const Gd = plots.filter(p => p.tier === 'grand').sort((a, b) => b.price - a.price)[0];
     await setGold(C, 10 ** 7);
+    const gUp = await gold(C);
     const toGrand = await as(U[2], 'select aotd.rent_property($1, $2)', [C, Gd.id]);
-    eq([toGrand.store?.grid, await fixOf(Lc.house.id)], [TIERS.grand.grid, before], 'pg: moving up to a grand house: the 48 x 34 floor, every fixture on the same cells');
-    const far = await as(U[2], `select aotd.place_fixture($1, 'fridge', $2, $3, 0)`, [C, TIERS.grand.grid[0] - 2, TIERS.grand.grid[1] - 4]);
+    const up = expectFit(before, [Gd.gw, Gd.gh]);
+    eq([toGrand.store?.grid, await fixOf(Lc.house.id)], [[48, 34], up.kept], 'pg: moving up to the dearest grand house: 48 x 34, the whole layout moved toward the door (shop.js layoutShift)');
+    ok(up.out.length === 0 && toGrand.gold === gUp - Gd.rent * M, 'pg: moving up takes nothing down and refunds nothing');
+    const rel = fs_ => fs_.map(f => [f.kind, f.x - fs_[0].x, f.y - fs_[0].y]);
+    eq(rel(await fixOf(Lc.house.id)), rel(before), 'pg: every fixture keeps its place against the others');
+    eq(expectFit(await fixOf(Lc.house.id), [Gd.gw, Gd.gh]).shift, [0, 0], 'pg: the layout now stands where the rule puts it');
+    const far = await as(U[2], `select aotd.place_fixture($1, 'fridge', $2, $3, 0)`, [C, Gd.gw - 2, Gd.gh - 4]);
     ok(far.id > 0, 'pg: a fixture goes down at the far end of the grand floor');
-    // fill the floor to one short of the cap (1 x 1 bins in rows), then the cap
+    // fill the floor to one short of the cap (1 x 1 bins in rows, clear of what stands), then the cap
+    const taken = new Set((await fixOf(Lc.house.id)).flatMap(f => { const out = []; const k = FIXTURE_KINDS[f.kind]; for (let i = 0; i < k.w; i++) for (let j = 0; j < k.h; j++) out.push((f.x + i) + ',' + (f.y + j)); return out; }));
     const have = (await fixOf(Lc.house.id)).length, cells = [];
-    for (let y = 4; y < 30 && cells.length < MAX_FIXTURES - 1 - have; y += 2) for (let x = 3; x < 44 && cells.length < MAX_FIXTURES - 1 - have; x++) cells.push([x, y]);
+    for (let y = 2; y < 28 && cells.length < MAX_FIXTURES - 1 - have; y += 2) for (let x = 2; x < 44 && cells.length < MAX_FIXTURES - 1 - have; x++) if (!taken.has(x + ',' + y)) cells.push([x, y]);
     for (const [x, y] of cells) await db.query(`insert into aotd.fixtures (house_id, kind, x, y, rot) values ($1, 'bin', $2, $3, 0)`, [Lc.house.id, x, y]);
     eq((await fixOf(Lc.house.id)).length, MAX_FIXTURES - 1, `pg: the grand floor holds ${MAX_FIXTURES - 1} fixtures`);
     ok((await as(U[2], `select aotd.place_fixture($1, 'bin', 3, 31, 0)`, [C])).id > 0, `pg: the ${MAX_FIXTURES}th fixture goes down`);
     eq((await as(U[2], `select aotd.place_fixture($1, 'bin', 4, 31, 0)`, [C])).ERR, 'the store is full of fixtures', `pg: a store holds at most ${MAX_FIXTURES} fixtures (shop.js MAX_FIXTURES)`);
-    // and back down to a stall: what lies outside 12 x 10 comes down, its full cost refunded
-    const full = await fixOf(Lc.house.id), costs = Object.fromEntries((await db.query('select id, cost from aotd.fixture_kinds')).rows.map(r => [r.id, Number(r.cost)]));
-    const dims = Object.fromEntries((await db.query('select id, w, h from aotd.fixture_kinds')).rows.map(r => [r.id, [r.w, r.h]]));
-    const fits = f => f.x + dims[f.kind][0] <= TIERS.stall.grid[0] && f.y + dims[f.kind][1] <= TIERS.stall.grid[1];
+    // and back down to the cheapest stall: the whole layout moves (it is wider than the stall: its back-left corner
+    // stays), what lies outside comes down, its full cost refunded
+    const full = await fixOf(Lc.house.id);
     const st = await one(`select p.prop_id from aotd.properties p join aotd.city_plots k on k.prop_id = p.prop_id where p.server_id = $1 and k.tier = 'stall'
       and p.owner_id is null and p.occupant_id is null order by k.price, p.prop_id limit 1`, [srv]);
-    const stRent = rows.plots.find(p => p[0] === st)[7] * M;
+    const stRow = rows.plots.find(p => p[0] === st), stRent = stRow[7] * M, down0 = expectFit(full, [stRow[8], stRow[9]]);
     await setGold(C, 10 ** 6);
     const down = await as(U[2], 'select aotd.rent_property($1, $2)', [C, st]);
-    eq([down.store?.grid, (await fixOf(Lc.house.id)).map(f => f.id)], [TIERS.stall.grid, full.filter(fits).map(f => f.id)], 'pg: back down to a stall: the fixtures inside 12 x 10 stay, the rest come down');
-    eq(down.gold, 10 ** 6 - stRent + full.filter(f => !fits(f)).reduce((s, f) => s + costs[f.kind], 0), 'pg: and every one that came down is refunded in full');
-    // the live migration: stores made at the old floors grow to the new ones, fixtures untouched, and it runs twice
-    const OLD = { stall: [8, 8], small: [12, 10], medium: [16, 12], large: [22, 16], grand: [28, 22] };
+    eq([down.store?.grid, await fixOf(Lc.house.id)], [[stRow[8], stRow[9]], down0.kept], `pg: down to a ${stRow[8]} x ${stRow[9]} stall: the layout moves by the rule, the ${down0.kept.length} fixtures inside stay`);
+    eq(down.gold, 10 ** 6 - stRent + down0.refund, `pg: and the ${down0.out.length} that came down are refunded in full`);
+    // back into the very building it was closed in, a store keeps the larger floor
+    {
+      const h0 = (await db.query('select grid_w, grid_h, property_id from aotd.houses where id = $1', [Lc.house.id])).rows[0];
+      await db.query('update aotd.houses set grid_w = grid_w + 2, grid_h = grid_h + 1 where id = $1', [Lc.house.id]);
+      await as(U[2], 'select aotd.leave_property($1)', [C]);
+      await setGold(C, 10 ** 6);
+      const again = await as(U[2], 'select aotd.rent_property($1, $2)', [C, h0.property_id]);
+      eq(again.store?.grid, [h0.grid_w + 2, h0.grid_h + 1], 'pg: reopening in the building it was closed in keeps the larger floor');
+      await db.query('update aotd.houses set grid_w = $2, grid_h = $3 where id = $1', [Lc.house.id, h0.grid_w, h0.grid_h]);
+    }
+    // the live migration, as live is before it: city plots and stores at the tier floors of 20261221100000, layouts
+    // made in the back corner on the old small floors (fixtures kept their cells as the floors grew), a store whose
+    // building now shrinks, a closed one; then 100000 again and 110000 twice
+    const OLD = { stall: [12, 10], small: [20, 16], medium: [28, 20], large: [36, 26], grand: [48, 34] };
+    const OLD_COST = { shelf: 40, fridge: 120, endcap: 60, bin: 30, produce_stand: 80, armor_rack: 90, weapon_rack: 90, display_case: 200, checkout: 150, decor: 20 };
     for (const [t, [w, h]] of Object.entries(OLD)) await db.query('update aotd.city_plots set grid_w = $2, grid_h = $3 where tier = $1', [t, w, h]);
+    for (const [k, c] of Object.entries(OLD_COST)) await db.query('update aotd.fixture_kinds set cost = $2 where id = $1', [k, c]);
     await db.query(`update aotd.houses h set grid_w = k.grid_w, grid_h = k.grid_h from aotd.city_plots k where k.prop_id = coalesce(h.property_id, h.closed_property)`);
-    const stores = (await db.query(`select h.id, coalesce(h.property_id, h.closed_property) prop, k.tier, h.property_id is null closed from aotd.houses h join aotd.city_plots k on k.prop_id = coalesce(h.property_id, h.closed_property)`)).rows;
-    ok(stores.length >= 4 && stores.some(s => s.closed) && stores.some(s => !s.closed) && new Set(stores.map(s => s.tier)).size >= 2, `pg: old-floor stores to grow: ${stores.length} (${stores.filter(s => s.closed).length} closed) in ${[...new Set(stores.map(s => s.tier))].join(', ')}`);
+    // every store's layout back to a corner, as the old floors left them: fixtures at the old create_character cells
+    for (const h of (await db.query('select id from aotd.houses order by id')).rows) {
+      const fx = await fixOf(h.id);
+      const [dx, dy] = [-Math.min(...fx.map(f => f.x)) + 1, -Math.min(...fx.map(f => f.y)) + 1];
+      if (!fx.length) continue;
+      for (const f of [...fx].sort((p, q) => (dx > 0 ? q.x - p.x : p.x - q.x) || p.id - q.id)) await db.query('update aotd.fixtures set x = x + $2 where id = $1', [f.id, dx]);
+      for (const f of [...fx].sort((p, q) => (dy > 0 ? q.y - p.y : p.y - q.y) || p.id - q.id)) await db.query('update aotd.fixtures set y = y + $2 where id = $1', [f.id, dy]);
+    }
+    const stores = (await db.query(`select h.id, h.grid_w, h.grid_h, coalesce(h.property_id, h.closed_property) prop, k.tier, k.price, h.property_id is null closed
+      from aotd.houses h join aotd.city_plots k on k.prop_id = coalesce(h.property_id, h.closed_property) order by h.id`)).rows;
+    const shrinks = stores.filter(x => { const g = floorFor(x.tier, Number(x.price)); return g[0] < x.grid_w || g[1] < x.grid_h; });
+    ok(stores.length >= 4 && stores.some(x => x.closed) && stores.some(x => !x.closed) && new Set(stores.map(x => x.tier)).size >= 2 && shrinks.length > 0,
+      `pg: live-like stores: ${stores.length} (${stores.filter(x => x.closed).length} closed) in ${[...new Set(stores.map(x => x.tier))].join(', ')}, ${shrinks.length} in a building whose floor shrinks`);
     const fx0 = (await db.query('select id, house_id, kind, x, y, rot from aotd.fixtures order by id')).rows;
-    for (let run = 0; run < 2; run++) await db.exec(fs.readFileSync(path.join(dir, WORLD_MIGRATIONS[2]), 'utf8'));
-    const grown = (await db.query(`select h.id, h.grid_w, h.grid_h, k.tier from aotd.houses h join aotd.city_plots k on k.prop_id = coalesce(h.property_id, h.closed_property)`)).rows;
-    ok(grown.length === stores.length && grown.every(h => h.grid_w === TIERS[h.tier].grid[0] && h.grid_h === TIERS[h.tier].grid[1]), 'pg: the migration grows every store (open and closed) to its building\'s new floor');
-    eq((await db.query('select id, house_id, kind, x, y, rot from aotd.fixtures order by id')).rows, fx0, 'pg: and moves no fixture');
-    eq(byTier(Object.fromEntries((await db.query('select tier, min(grid_w) w, max(grid_h) h from aotd.city_plots group by tier')).rows.map(r => [r.tier, [r.w, r.h]]))), tierGrid, 'pg: every building takes its tier\'s new floor (run twice: the same)');
-    eq((await as(U[2], 'select aotd.load_character($1)', [C])).house?.grid, TIERS.stall.grid, 'pg: the store loads at its building\'s floor after the migration');
+    const lst0 = (await db.query('select id, fixture_id, item_id from aotd.listings order by id')).rows;
+    const gold0 = (await db.query('select id, gold from aotd.characters order by id')).rows;
+    await db.exec(fs.readFileSync(path.join(dir, WORLD_MIGRATIONS[2]), 'utf8'));
+    const snap = async () => ({ plots: (await db.query('select prop_id, grid_w, grid_h from aotd.city_plots order by prop_id')).rows, houses: (await db.query('select id, grid_w, grid_h from aotd.houses order by id')).rows,
+      fx: (await db.query('select id, house_id, kind, x, y, rot from aotd.fixtures order by id')).rows, kinds: (await db.query('select id, cost from aotd.fixture_kinds order by id')).rows });
+    await db.exec(fs.readFileSync(path.join(dir, WORLD_MIGRATIONS[3]), 'utf8'));
+    const run1 = await snap();
+    await db.exec(fs.readFileSync(path.join(dir, WORLD_MIGRATIONS[3]), 'utf8'));
+    eq(await snap(), run1, 'pg: the live migration run twice: the second run changes nothing');
+    const byPlot = Object.fromEntries(run1.plots.map(r => [r.prop_id, [r.grid_w, r.grid_h]]));
+    ok(dbFloors.every(r => byPlot[r.prop_id].join() === floorFor(r.tier, Number(r.price)).join()), 'pg: live: every building takes floorFor(tier, price)');
+    const hs = Object.fromEntries(run1.houses.map(r => [r.id, [r.grid_w, r.grid_h]]));
+    ok(stores.every(x => { const g = floorFor(x.tier, Number(x.price)), n = hs[x.id]; return n[0] === Math.max(x.grid_w, g[0]) && n[1] === Math.max(x.grid_h, g[1]); }),
+      'pg: live: every store keeps a floor at least as big as it had and grows to its building\'s (floors only grow)');
+    ok(shrinks.every(x => hs[x.id][0] >= x.grid_w && hs[x.id][1] >= x.grid_h), `pg: live: the ${shrinks.length} stores whose building shrank keep their floors`);
+    eq([run1.fx.map(f => f.id), (await db.query('select id, fixture_id, item_id from aotd.listings order by id')).rows, (await db.query('select id, gold from aotd.characters order by id')).rows],
+      [fx0.map(f => f.id), lst0, gold0], 'pg: live: no fixture comes down, no listing moves, no gold moves');
+    const byHouse = fs_ => Object.groupBy(fs_, f => f.house_id);
+    const h0 = byHouse(fx0), h1 = byHouse(run1.fx);
+    ok(Object.keys(h0).every(id => JSON.stringify(rel(h1[id])) === JSON.stringify(rel(h0[id]))), 'pg: live: every layout keeps its fixtures\' places against each other');
+    ok(Object.keys(h1).every(id => expectFit(h1[id], hs[id]).shift.join() === '0,0'), 'pg: live: every layout now stands by its door (shop.js layoutShift has nothing left to move)');
+    ok(Object.keys(h0).some(id => JSON.stringify(h0[id]) !== JSON.stringify(h1[id])), 'pg: live: the corner layouts moved');
+    eq(Object.fromEntries(run1.kinds.map(r => [r.id, Number(r.cost)])), kindCosts(), 'pg: live: the fixture prices are the new ones');
+    eq((await as(U[2], 'select aotd.load_character($1)', [C])).house?.grid, hs[Lc.house.id], 'pg: the store loads at its floor after the migration');
+    // a new store after the migration: only the starter
+    const nu = await mk(U[3], 'Newt');
+    await setGold(nu, 10 ** 5);
+    const nr = await as(U[3], 'select aotd.rent_property($1, $2)', [nu, Q.id]);
+    eq(nr.store?.fixtures.map(f => [f.kind, f.x, f.y]), starterLayout(floorFor('small', Q.price)).map(f => [NET_KIND[f.type], f.x, f.z]), 'pg: a store opened after the migration has only the shelf and the till');
+    await as(U[3], 'select aotd.leave_property($1)', [nu]);
   }
   // repossession after three days of unpaid tax
   await setGold(D, R.price);

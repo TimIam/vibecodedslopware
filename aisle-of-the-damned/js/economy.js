@@ -35,10 +35,10 @@ export const ECON = {
   // Without it the till was an open tap: 600-1,000 customer looks an hour against ~125 looted units (econ-sim).
   // Each fixture past the first two adds perFixture, the first `full` of them; every one after that adds only
   // `after`; and every floor cell adds perCell (a big store draws from further off). The bigger floors of
-  // 2026-12-20 (12 x 10 up to 48 x 34) hold up to 120 fixtures (shop.js MAX_FIXTURES), where the old flat 60 a
+  // 2026-12-20 (now by price, city.js floorFor: 10 x 9 up to 48 x 34) hold up to 120 fixtures (shop.js MAX_FIXTURES), where the old flat 60 a
   // fixture (and a floor of 0.1, which leaked: past the cap a crowd of looks still bought a tenth of the time)
   // would have let a large shop take ~27,000 an hour, 3.3x an hour of play. Tuned by tools/econ-sim.mjs check 3f: a floor filled
-  // to the cap and restocked forever takes stall 5,600 / small 8,700 / medium 9,700 / large 11,500 / grand 11,600
+  // to the cap and restocked forever takes 5,100 on the cheapest stall up to 11,600 on the dearest grand house
   // an hour, the grand house 1.44x an hour of level-25 play (at most 1.5x), never less on a bigger floor.
   townSpend: { base: 240, perFixture: 60, full: 20, after: 6, perCell: 0.4, over: 1.5, floor: 0.05 },
   bounty: 0.10,                 // the insurer's bounty on a Bag of Holding On owner's goods slot

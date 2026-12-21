@@ -63,7 +63,7 @@ main avenue of shops), Craftsmen's Quarter (smithy, workshops), the Docks (river
 
 Building tiers (prices tuned with tools/econ-sim.mjs against ~8,200 gold an hour at level 25):
 
-| tier | footprint | shop grid (was) | price | rentDay (shop-day unit) | city rent a real day (x3) | tax a real day |
+| tier | footprint | shop floor (2026-12-20 bigger interiors; now by price, below) | price | rentDay (shop-day unit) | city rent a real day (x3) | tax a real day |
 |---|---|---|---|---|---|---|
 | stall | 6 x 5 | 12 x 10 (8 x 8) | 2,250 | 25 | 75 | 14 |
 | small | 10 x 8 | 20 x 16 (12 x 10) | 5,400 | 60 | 180 | 32 |
@@ -87,6 +87,46 @@ much bigger than the building looks from the street. What came with it:
   is followed by the camera instead (kept inside the room);
 - migration 20261221100000_aotd_bigger_interiors.sql grows every live building and store to the new floors (fixtures
   keep their cells) and raises the fixture cap.
+
+Floors by price, stores that start nearly empty, layouts that move (Tim, 2026-12-20: "make the layouts better some
+should be smaller or bigger based on the cost of the space. higher level ones should be larger as you go up. and the
+fixures should have to be purchased so it starts empty or with just 1 shelf or something."):
+- **The floor follows the price** (city.js `floorFor(tier, price)`, the one rule; plots, the generated
+  `aotd.city_plots` data and the server's migration all take it from there). `TIERS[tier].grid` is the floor at the
+  tier's list price (stall 12 x 10, small 18 x 14, medium 27 x 19, large 35 x 25, grand 44 x 31); every 5% a building
+  costs above or below that price (district factors) adds or takes away `per` rows or columns (stall, small, medium 1;
+  large 1.5; grand 2), whichever keeps the tier's shape. A pricier building never has a smaller floor in either
+  direction and always has more cells, across every city (tools/logic.test.mjs, tools/backend-world.mjs):
+
+  | tier | cheapest (price, where) | dearest (price, where) |
+  |---|---|---|
+  | stall | 10 x 9 (1,900, a capital) | 14 x 12 (2,700, Lantern Hill); docks / Old Town 11 x 9 (2,050), Market Square 14 x 11 (2,600) |
+  | small | 16 x 13 (4,600, a capital) | 20 x 16 (6,500, Lantern Hill) |
+  | medium | 25 x 18 (22,950, a capital) | 29 x 21 (32,400, Lantern Hill) |
+  | large | 32 x 23 (68,850, a capital) | 38 x 28 (97,200, Lantern Hill) |
+  | grand | 40 x 28 (206,550, a capital) | 48 x 34 (291,600, Lantern Hill) |
+
+  The building panel and the Property page show each floor (cells, and how much bigger or smaller than yours).
+- **A new store has one shelf and the checkout**, by the door (shop.js `starterLayout`: the shelf just left of the door
+  three rows in, the till right of it two rows in; the server's `open_store` makes the same two). The till stays because
+  NPC customers will not buy without one. Everything else is bought on the Build panel, at new prices (data.js FIXTURES
+  = server `fixture_kinds`): shelf 150, fridge 300, produce bin 100, armor rack 200, checkout 250 (the server-only kinds:
+  end-cap 180, produce stand 220, weapon rack 200, display case 450, decor 50). Taking one down refunds half; a move
+  that leaves one outside the new floor refunds all of it. tools/econ-sim.mjs checks 4a-4c: a casual stall's purse
+  holds a second shelf within its first session; furnishing the dearest grand house (120 fixtures, 19,650 gold) is
+  ~6 hours of a level-25 player's kept gold; any full floor's fixtures pay themselves back at its ceiling in under 2 h.
+- **Layouts move with the store** (shop.js `layoutShift`, server `aotd.fit_layout`): moving to a building with another
+  floor shifts the whole layout as one (every fixture keeps its place against the others) so it is centred on the door
+  with its front two rows from the front wall, never past a wall (a layout bigger than the floor keeps its back-left
+  corner). What then lies outside the floor comes down: stock to the bag (bank when full), full cost refunded, the same
+  on the server, the offline client (game.js setStore) and the net.js stand-in. Reopening a closed store in the very
+  building it was closed in keeps the larger of the two floors. Online the client takes the floor from the server's
+  house (load_character), never from the building's grid.
+- migration 20261221110000_aotd_price_floors_and_fixtures.sql (live already has 090000, 090100 and 100000): sets every
+  `aotd.city_plots` floor from the list of every (tier, price) the cities have; **floors only grow for existing stores**
+  (a store whose building's floor shrank, a docks or capital stall at 11 x 9 or 10 x 9, keeps its 12 x 10 until it
+  moves); moves every store's layout toward its door on its own floor (nothing comes down, no gold moves); sets the
+  new fixture prices; replaces `open_store` (starter by the door, `fit_layout` on a move). Safe to run twice.
 
 As built (D, 2026-12-20, real-day settlement): property money is charged once a real day at 3x the shop-day unit
 (economy.js PROPERTY: realDaySecs 86400, dayMult 3, maxCatchupDays 7, starterDays 7). Prices are 90 rentDay units
@@ -216,7 +256,8 @@ is charged at **3 times** its shop-day value (`day_mult`):
 - Auntie Brindle's starter stall (`claim_starter_stall`): the next `starter_days` (7) real days rent-free, once per character.
 Shop NPC sales, wages and tips (`settle_store`, inside `settle_shop`) keep their shop-day timing.
 A character has at most one **store** (the building it occupies, as owner or tenant).
-Moving the store into another building takes its fixtures, stock and staff along; fixtures that do not fit the new grid
+Moving the store into another building takes its fixtures, stock and staff along; the whole layout moves toward the new
+door (`aotd.fit_layout`, js/shop.js layoutShift, since 20261221110000); fixtures that then lie outside the new floor
 are taken down, their stock goes to the bag (bank if full) and their full fixture cost is refunded. Leaving or losing a
 building closes the store: it keeps its fixtures, stock and staff (no wages, no sales) until the character rents or buys again.
 
@@ -266,6 +307,10 @@ Changed existing RPCs:
 - `place_fixture`: at most 120 fixtures a store (PT409 'the store is full of fixtures'; was 60), since
   `20261221100000_aotd_bigger_interiors.sql`, which also grew every `aotd.city_plots` grid to its tier's new floor and
   every store (open, or closed in a building) to its building's (fixtures keep their cells; grids allowed up to 64).
+- Since `20261221110000_aotd_price_floors_and_fixtures.sql`: a building's grid follows its price (city.js floorFor); a
+  first store (`open_store`, behind every rent / buy / move-in / claim_starter_stall) has one shelf and one checkout
+  by the door; `place_fixture` charges the new `fixture_kinds` prices (shelf 150, fridge 300, bin 100, armor rack 200,
+  checkout 250); a move shifts the layout toward the door and refunds what no longer fits in full.
 
 Common errors: PT404 'no such building', PT409 'that building is not for sale' / 'that building is not for rent' /
 'you already own that building', PT403 'you do not own that building', PT402 'not enough gold', PT400 'unknown mode',

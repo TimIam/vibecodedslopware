@@ -30,7 +30,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as N from '../js/net.js';
 import * as I from '../js/items.js';
-import { GOODS } from '../js/data.js';
+import { GOODS, FIXTURES } from '../js/data.js';
 import * as S from '../js/story.js';
 import * as WQ from '../js/world.js';
 import { ECON } from '../js/economy.js';
@@ -174,8 +174,12 @@ eq(num(/v_interval := ([\d.]+) \//), N.RULES.npcSaleSecs, 'NPC sale interval');
 eq(num(/v_max_items := least\((\d+),/), N.RULES.maxDropsPerClaim, 'drops per claim');
 eq(num(/least\(25, v_c\.level \+ (\d+)\)/), N.RULES.maxGearLevelOver, 'gear level over character');
 const fixBlock = noComments.match(/insert into aotd\.fixture_kinds[\s\S]*?;/)[0];
+// the prices as 20261221110000_aotd_price_floors_and_fixtures.sql set them (the rest of each kind as first made)
+const repriced = Object.fromEntries([...fs.readFileSync(path.join(path.dirname(MIGRATION), '20261221110000_aotd_price_floors_and_fixtures.sql'), 'utf8').replace(/--[^\n]*/g, '')
+  .match(/update aotd\.fixture_kinds[\s\S]*?;/)[0].matchAll(/\('(\w+)', (\d+)\)/g)].map(m => [m[1], +m[2]]));
 eq(Object.fromEntries([...fixBlock.matchAll(/\('(\w+)',\s*'([^']+)',\s*(\d+),\s*(\d+),\s*'(\w+)',\s*(\d+),\s*(\d+)\)/g)]
-  .map(m => [m[1], { name: m[2], cost: +m[3], slots: +m[4], accepts: m[5], w: +m[6], h: +m[7] }])), N.FIXTURE_KINDS, 'fixture kinds');
+  .map(m => [m[1], { name: m[2], cost: repriced[m[1]] ?? +m[3], slots: +m[4], accepts: m[5], w: +m[6], h: +m[7] }])), N.FIXTURE_KINDS, 'fixture kinds (prices as 20261221110000 set them)');
+eq(Object.fromEntries(Object.entries(N.NET_KIND).map(([t, k]) => [t, N.FIXTURE_KINDS[k].cost])), Object.fromEntries(Object.keys(N.NET_KIND).map(t => [t, FIXTURES[t].cost])), 'fixture prices: client (data.js FIXTURES) == server');
 const wageExpr = noComments.match(/v_wage := case p_role([\s\S]*?) end;/)[1];
 eq(Object.fromEntries([...wageExpr.matchAll(/when '(\w+)' then (\d+)/g)].map(m => [m[1], +m[2]])), N.STAFF_WAGES, 'staff wages');
 eq(Object.keys(S.RACES), N.RACES, 'races');

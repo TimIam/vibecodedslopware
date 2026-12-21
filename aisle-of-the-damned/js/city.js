@@ -31,17 +31,40 @@ import { PROPERTY } from './economy.js';
 import * as W from './world.js';
 import { rng, hashStr } from './rng.js';
 
-// Footprint (m) and shop grid (cells) of each tier. Price and rent come from economy.js PROPERTY.
+// Footprint (m) and shop floor (cells) of each tier. Price and rent come from economy.js PROPERTY.
 // The shop floor is a room of its own and is bigger than the building looks from the street (Tim, 2026-12-20:
-// "make the shop interiors bigger too"). The server keeps the same grids (aotd.city_plots; migration
-// 20261221100000_aotd_bigger_interiors.sql grew the live ones).
+// "make the shop interiors bigger too"), and it follows what the building costs (Tim, 2026-12-20: "some should be
+// smaller or bigger based on the cost of the space. higher level ones should be larger as you go up"): `grid` is
+// the floor of a building at its tier's list price (economy.js PROPERTY.tiers), and floorFor() adds or takes away
+// `per` rows or columns for every 5% the building costs above or below that price (the district factors,
+// DISTRICT_FACTOR), keeping the tier's shape. The tiers are spaced so that a pricier building never has a smaller
+// floor in either direction, anywhere: the cheapest stall (a capital's, 1,900 g) is 10 x 9, a docks stall 11 x 9,
+// a Market Square stall 14 x 11, the dearest grand house (Lantern Hill, 291,600 g) 48 x 34 (tools/logic.test.mjs
+// checks every plot). The server keeps the same grids (aotd.city_plots; migration
+// 20261221110000_aotd_price_floors_and_fixtures.sql set the live ones).
 export const TIERS = {
-  stall: { w: 6, d: 5, grid: [12, 10], label: 'Market stall' },
-  small: { w: 10, d: 8, grid: [20, 16], label: 'Small shop' },
-  medium: { w: 14, d: 11, grid: [28, 20], label: 'Shop' },
-  large: { w: 20, d: 14, grid: [36, 26], label: 'Large shop' },
-  grand: { w: 28, d: 20, grid: [48, 34], label: 'Grand house' },
+  stall: { w: 6, d: 5, grid: [12, 10], per: 1, label: 'Market stall' },
+  small: { w: 10, d: 8, grid: [18, 14], per: 1, label: 'Small shop' },
+  medium: { w: 14, d: 11, grid: [27, 19], per: 1, label: 'Shop' },
+  large: { w: 20, d: 14, grid: [35, 25], per: 1.5, label: 'Large shop' },
+  grand: { w: 28, d: 20, grid: [44, 31], per: 2, label: 'Grand house' },
 };
+export const FLOOR_STEP = 0.05;   // `per` rows or columns for every 5% of price off the tier's list price
+// One row or column more (up) or fewer: whichever keeps the floor nearer the tier's shape (a tie: a column).
+function floorStep([w, h], aspect, up) {
+  const a = up ? [w + 1, h] : [w - 1, h], b = up ? [w, h + 1] : [w, h - 1];
+  return Math.abs(Math.log(a[0] / a[1] / aspect)) <= Math.abs(Math.log(b[0] / b[1] / aspect)) ? a : b;
+}
+// How many steps a building of this tier at this price is off its tier's list-price floor.
+export const floorSteps = (tier, price) => Math.round(Math.log(price / PROPERTY.tiers[tier].price) / Math.log(1 + FLOOR_STEP) * TIERS[tier].per);
+// The shop floor [w, h] of a building of this tier at this price. Every plot's grid is this (finishPlot), and
+// tools/gen-field-terrain.mjs writes it to aotd.city_plots.
+export function floorFor(tier, price) {
+  const T = TIERS[tier], n = floorSteps(tier, price), aspect = T.grid[0] / T.grid[1];
+  let g = [...T.grid];
+  for (let i = 0; i < Math.abs(n); i++) g = floorStep(g, aspect, n > 0);
+  return g;
+}
 export const TIER_ORDER = ['stall', 'small', 'medium', 'large', 'grand'];
 
 // The stand-in models' own footprints (x width, z depth, y height; door on +z), measured from assets/blockout.
@@ -208,7 +231,7 @@ function finishPlot(c, p, r) {
   p.mscale = modelScale(p.model, p.w, p.d);
   p.price = Math.round(P.price * f / 50) * 50;
   p.rentDay = Math.max(1, Math.round(P.rentDay * f));
-  p.grid = [...T.grid];
+  p.grid = floorFor(p.tier, p.price);
   p.zone = c.kind === 'trade' ? 'town' : c.zone;
   p.step = toWorld({ x: p.x, z: p.z, rot: p.rot }, 0, p.d / 2 + 1.4).map(v => +v.toFixed(2));   // where you stand to use the door
   p.exit = toWorld({ x: p.x, z: p.z, rot: p.rot }, 0, p.d / 2 + 1).map(v => +v.toFixed(2));    // where you come out (the server's exit point)

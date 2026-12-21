@@ -322,8 +322,25 @@ async function installBot(cfg) {
     }
     return n;
   }
+  // Buy a fixture (data.js FIXTURES price) and put it down on the free spot nearest the door, keeping reserve gold.
+  function buyFixture(type, reserve = 0) {
+    const s = G.shop, cost = D.FIXTURES[type].cost;
+    if (G.char.gold < cost + reserve) return false;
+    const spots = [];
+    for (let z = 1; z < s.d - 2; z++) for (let x = 1; x < s.w - 1; x++) spots.push([x, z, Math.abs(x + 1 - s.door) + (s.d - z)]);
+    spots.sort((a, b) => a[2] - b[2]);
+    for (const [x, z] of spots) if (Shop.canPlace(s, type, x, z, 0).ok) { const r = G.placeFixture(type, x, z, 0); if (r?.ok) { B.stats.fixtures_bought = (B.stats.fixtures_bought || 0) + 1; return true; } return false; }
+    return false;
+  }
   const stocked = () => G.shop.fixtures.reduce((s, f) => s + f.slots.reduce((a, sl) => a + (sl.item ? sl.item.qty || 1 : 0), 0), 0);
   const sellable = only => G.char.bag.slots.filter(it => it && (it.type === 'good' || it.type === 'mat') && (!only || only(it))).reduce((s, it) => s + (it.qty || 1), 0);
+  // A store starts with one shelf and the till: buy a second shelf once there is gold, more as the stock outgrows
+  // them (up to four), by the door, and stock them.
+  function growShop(only) {
+    const freeSlots = () => G.shop.fixtures.reduce((n, f) => n + f.slots.filter(sl => !sl.item).length, 0);
+    const shelves = () => G.shop.fixtures.filter(f => f.type === 'fix_shelf').length;
+    while ((shelves() < 2 || freeSlots() < 4) && shelves() < 4 && buyFixture('fix_shelf', 250)) stockShelves(only);
+  }
   // drop by the shop when the bag is heavy with goods: restock, keep the doors open, hire a cashier when there is gold
   function keepShop(force = false) {
     const goods = G.char.bag.slots.filter(it => it?.type === 'good').length;
@@ -333,7 +350,7 @@ async function installBot(cfg) {
     stockShelves(it => it.type === 'good' && !keepMat(it.id));
     if (!G.shop.open) G.setOpen(true);
     if (!G.shop.cashier && G.char.gold >= 160) G.hire('pim');
-    if (G.shop.fixtures.filter(f => f.type === 'fix_shelf').length < 2 && G.char.gold >= 400) G.placeFixture('fix_shelf', 7, 3, 0);
+    growShop(it => it.type === 'good' && !keepMat(it.id));
     outdoors();
     if (back && back !== here()) go(back);
   }
@@ -454,6 +471,7 @@ async function installBot(cfg) {
         if (step.noGuard && Shop.hasGuard(G.shop)) G.fire('guard');
         if (!G.shop.open) G.setOpen(true);
         if (!G.shop.cashier && G.char.gold >= 160) G.hire('pim');
+        growShop(only);
         if (step.minStaff && Shop.staffCount(G.shop) < step.minStaff) {
           for (const role of ['barker', 'janitor', 'stocker']) {
             if (!Shop.staffOf(G.shop, role)) G.hire(role);
