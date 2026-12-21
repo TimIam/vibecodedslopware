@@ -30,7 +30,7 @@ import { KITS, hasSight } from './field-kits.js';
 import { moveIcon, moveHint, moveStats } from './ui-pvp.js';
 import * as UI from './ui.js';
 import * as Env from './scenery.js';
-import { dressCity } from './scenery-city.js';
+import { dressCity, houseModel } from './scenery-city.js';
 import { createPortraits } from './ui-portraits.js';   // live unit-frame portraits (render-to-texture head shots)
 import * as Chars from './chars.js';        // the fight's events pose the characters (which skill, which blow)
 import { createRig } from './camrig.js';   // the camera rig: damped follow, look-ahead, target lean, eased wheel zoom
@@ -150,7 +150,7 @@ function npcRing(x, z, color) { const r = new THREE.Mesh(new THREE.RingGeometry(
 // Signs (for sale, to let, whose store) are labels over the doors near you (the label loop below).
 function buildCity(city) {
   const y = (x, z) => env.heightAt?.(x, z) || 0;   // the ground under each building (scenery.js)
-  for (const p of city.plots) { const o = put(p.model, p.x, p.z, { rot: p.rot, y: y(p.x, p.z) }); o.scale.set(...p.mscale); o.userData.plot = p.id; }
+  for (const p of city.plots) { const o = put(houseModel(p), p.x, p.z, { rot: p.rot, y: y(p.x, p.z) }); o.scale.set(...p.mscale); o.userData.plot = p.id; }
   for (const cv of city.civic) if (cv.model && cv.w) { const o = put(cv.model, cv.x, cv.z, { rot: cv.rot, y: y(cv.x, cv.z) }); o.scale.set(...cv.mscale); }
   dressCity(city, { zone, y, people: G.mode === 'field' ? G.zone.npcs : TOWN.spots.filter(s => !s.w), lots: id => G.props.get(id) });   // walls, gates, lamps, the plaza, the streets (js/scenery-city.js)
 }

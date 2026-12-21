@@ -8,16 +8,16 @@
 // Nothing stands on a door, a person or a place you use, nor between one and the camera: clear() and hides().
 //
 //   dressCity(city, { zone, y, people, lots })    called by main.js buildCity
-//   tickCity(time)                                once a frame from scenery.js: lots change hands, chimneys smoke
+//   tickCity(...)                                 once a frame from scenery.js: what is near, whose lot is whose, smoke
 //
 // Models: assets/blockout/cty_*.glb (tools/art/cty.py), plants and props by name from env_props.glb.
 import * as THREE from 'three';
 import { rng } from './rng.js';
-import { loadParts, partMaterial } from './scenery-kit.js';
-import { scatter, seeThrough, uTime, lightPools, poolMaterial } from './scenery-scatter.js';
+import { batcher, loadParts, partMaterial, propParts } from './scenery-kit.js';
+import { uTime, lightPools, poolMaterial } from './scenery-scatter.js';
 import { MODEL_SIZE } from './city.js';
 
-const CHUNK = 48, TILT = 1.28;      // the camera's pitch: something h metres tall hides the ground for TILT * h behind it
+const CHUNK = 90, TILT = 1.28;      // the camera's pitch: something h metres tall hides the ground for TILT * h behind it
 const LOOK = {
   hearthfolk: { lamp: 'lamp_post', lights: 'lights_warm', tree: ['tree_apple', 'tree_birch'], low: ['bush_flower', 'flowers', 'wheat'], crop: ['wheat', 'bush_flower'], hedge: 'hedge', yard: ['hay_bale', 'wheat_sheaf', 'beehive'], beast: 'chicken', parasol: ['a', 'c'], band: ['srf_brick', '#a8623f'], stem: '#8d6b45' },
   mosskin: { lamp: 'lamp_post_moss', lights: 'lights_green', tree: ['tree_mush_teal', 'tree_mush_red', 'tree_mush_purple'], low: ['fern', 'mushrooms', 'glowshrooms'], crop: ['mushrooms', 'glowshrooms', 'fern'], hedge: 'fern', yard: ['log', 'spore_pod', 'stump'], beast: 'snail', parasol: ['b', 'd'], band: ['srf_planks', '#8a6a48'] },
@@ -28,6 +28,17 @@ const LOOK = {
 const RACES = Object.keys(LOOK);
 const GLOW = { lights_warm: '#ffb060', lights_green: '#8fe07a', lights_cyan: '#7fd8f0' };
 let poolMat = null;
+
+const SMALL = /^(flowers|grass|mushrooms|glowshrooms|shells|wheat|reeds|fern)/;     // too low to be worth a shadow
+// More than one house to a race: the models that exist beside bld_<...>, by their base name. main.js asks houseModel()
+// which to put on a plot; the footprint is the base's (js/city.js MODEL_SIZE), so a variant must fill the same box.
+const VARIANTS = {};      // e.g. bld_house_hearthfolk: ['bld_house_hearthfolk_b', 'bld_house_hearthfolk_c']
+export function houseModel(p) { const v = VARIANTS[p.model]; return v ? [p.model, ...v][Math.abs(Math.round(p.x * 7 + p.z * 13)) % (v.length + 1)] : p.model; }
+
+// 'soft' (software GL): the walls, the monuments, the pitches and the signs, without the planting and the clutter.
+let soft = false;
+export function cityQuality(q) { soft = q === 'soft'; }
+const EXTRA = /^cty_street\/(cat|baskets|crates|barrels|sacks|bench|planter|bed|trolley|drain|hatch|laundry|lights)/;
 
 let cur = null;
 const E = new THREE.Euler(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), Sc = new THREE.Vector3(), M = new THREE.Matrix4(), Co = new THREE.Color();
@@ -52,7 +63,7 @@ function place(group, parts, items, cast) {
 export function dressCity(city, { zone, y = () => 0, people = [], lots = null }) {
   const group = new THREE.Group(); group.name = 'city'; group.userData.own = true; zone.add(group);
   const race = city.race || null, L = LOOK[race || 'hearthfolk'], r = rng((city.seed || 77) + 5), trade = city.kind === 'trade';
-  const me = cur = { city, zone, group, lots, lotSig: null, lotGroup: null, smoke: null, next: 0, pools: [] };
+  const me = cur = { city, zone, group, propOf: lots, lots: null, smoke: null, next: 0, pools: [] };
   const alive = () => cur === me && group.parent;
 
   // ---- where things may go
@@ -187,16 +198,20 @@ export function dressCity(city, { zone, y = () => 0, people = [], lots = null })
     const x = gx + (r() - 0.5) * 2, z = gz + (r() - 0.5) * 2, w = r();
     if (out && Math.hypot(x, z) > out || trade && x > span[0] - 62 || street(x, z, 1.6) || square(x, z, 1.8) || inBuilding(x, z, 1.7) || near(doors, x, z, 3.2) || !free(x, z, 1.6)) continue;
     const k = race || RACES[Math.abs(Math.round(x / 60) + Math.round(z / 60) * 2) % 5], G2 = LOOK[k];
-    if (w < 0.34) {                                      // a kitchen garden: turned earth, rows, a scarecrow or a hive
-      const rot = Math.round(r() * 4) * Math.PI / 2 + 0.1; patches.push([x, z, rot]); const low = r.pick(G2.crop);
+    if (w < 0.17) {                                      // a kitchen garden: turned earth, rows, a scarecrow or a hive
+      const rot = (nearestRot(x, z) ?? 0) + Math.PI / 2 * Math.round(r()); patches.push([x, z, rot]); for (const q of [-0.9, 0.9]) plant('fence', x - 2 * Math.sin(rot) + q * Math.cos(rot), z - 2 * Math.cos(rot) - q * Math.sin(rot), { s: 0.55, rot }); const low = r.pick(G2.crop);
       for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) plant(low, x + (i * 1.05) * Math.cos(rot) + j * 0.95 * Math.sin(rot), z - i * 1.05 * Math.sin(rot) + j * 0.95 * Math.cos(rot), { s: 0.42 + r() * 0.14 });
       if (r() < 0.12 && !covers(doors, x, z, 2.4, 0.6)) plant('scarecrow', x + 1.7, z - 1.6, { s: 0.8 });
-    } else if (w < 0.7) { if (covers(doors, x, z, 5, 1.6)) continue; plant(r.pick(G2.tree), x, z, { s: 0.62 + r() * 0.3 }); for (let i = 0; i < 4; i++) plant(r.pick(G2.low), x + (r() - 0.5) * 3.4, z + (r() - 0.5) * 3.4, { s: 0.6 + r() * 0.4 }); }
+    } else if (w < 0.3) {                                // a hedged corner with a seat in it
+      const rot = nearestRot(x, z) ?? 0; for (let i = -1; i < 2; i++) { plant(G2.hedge, x + i * 1.35 * Math.cos(rot), z - i * 1.35 * Math.sin(rot), { s: 0.7, rot }); if (i) plant(r.pick(G2.low), x + i * 1.2, z + 1.4, { s: 0.7 }); }
+      add(S, 'bench', { x: x + 1.0 * Math.sin(rot), z: z + 1.0 * Math.cos(rot), rot });
+    } else if (w < 0.72) { if (covers(doors, x, z, 5, 1.6)) continue; plant(r.pick(G2.tree), x, z, { s: 0.62 + r() * 0.3 }); for (let i = 0; i < 4; i++) plant(r.pick(G2.low), x + (r() - 0.5) * 3.4, z + (r() - 0.5) * 3.4, { s: 0.6 + r() * 0.4 }); }
     else if (w < 0.86) { plant(r.pick(G2.yard), x, z, { s: 0.8 }); add(S, r.pick(['crates_a', 'barrels_a', 'sacks_a', 'baskets_a']), { x: x + 1.5, z: z + 0.6, rot: r() * 6 }); plant(G2.beast, x - 1.3, z + 1, { s: 0.9 }); }
     else for (let i = 0; i < 5; i++) plant(r.pick(G2.low), x + (r() - 0.5) * 4, z + (r() - 0.5) * 4, { s: 0.6 + r() * 0.5 });
     taken.push([x, z, 1.8]);
   }
 
+  function nearestRot(x, z) { let best = null, d = 22; for (const b of boxes) { const q = Math.hypot(b.x - x, b.z - z); if (q < d) { d = q; best = b.rot; } } return best; }      // lie square with the nearest house
   const wall = (x, z) => boxes.find(b => { const dx = x - b.x, dz = z - b.z, c = Math.cos(b.rot || 0), s = Math.sin(b.rot || 0); return Math.abs(dx * c - dz * s) < b.hw && Math.abs(dx * s + dz * c) < b.hd; });
   let n = 0; const decals = [];
   for (const { st, a, b, len } of segs) {
@@ -215,15 +230,21 @@ export function dressCity(city, { zone, y = () => 0, people = [], lots = null })
   if (trade) for (const s of city.squares) for (let i = 0; i < Math.min(60, s.hw * s.hd / 20); i++) decals.push([s.x + (r() * 2 - 1) * s.hw, s.z + (r() * 2 - 1) * s.hd, 1.5 + r() * 3, r() * 6.28]);
   else for (let i = 0; i < 26; i++) { const a = r() * 6.28, q = 3 + r() * 21; decals.push([Math.cos(a) * q, Math.sin(a) * q, 1.5 + r() * 3, r() * 6.28]); }
   group.add(pavements(segs, { square, y, pits, patches, water: city.water || [], other: (x, z, st, pad) => segs.some(o => o.st !== st && distSeg(x, z, o) < o.st.w / 2 + pad) }));
-  stains(group, decals, y);
 
   // ---- draw it all
+  if (soft) { plants.clear(); decals.length = 0; for (const k of [...kit.keys()]) if (EXTRA.test(k)) kit.delete(k); lotItems.splice(0, lotItems.length, ...lotItems.filter(l => l.sale)); }
+  if (decals.length) stains(group, decals, y);
   poolMat ||= poolMaterial(); me.pools.forEach(p => { p.y = y(p.x, p.z) + 0.1; }); group.add(lightPools(me.pools, poolMat));
-  for (const [name, items] of plants) group.add(scatter(name, items, { chunk: CHUNK }));
-  const files = [...new Set([...kit.keys()].map(k => k.split('/')[0]))], low = /^(drain|cat|baskets|wares|bunting|hatch|planter|bed)/;
-  for (const f of files) loadParts(f).then(m => { if (alive()) for (const [k, items] of kit) { const [file, name] = k.split('/'); if (file === f) place(group, m.get(name), items, !low.test(name)); } });
-  me.lotItems = lotItems; me.smokeAt = city.plots.filter((p, i) => (i * 7) % 5 < 2).map(p => p);
-  loadParts(S).then(m => { if (alive()) { me.parts = m; me.next = 0; } });
+  me.smokeAt = city.plots.filter((p, i) => (i * 7) % 5 < 2);
+  const files = [...new Set([S, ...[...kit.keys()].map(k => k.split('/')[0])])], low = /^(drain|cat|baskets|wares|bunting|lights|laundry|hatch|planter|bed|bollard)/;
+  Promise.all([propParts([...plants.keys()]), ...files.map(async f => [f, await loadParts(f)])]).then(([props, ...list]) => {
+    if (!alive()) return;
+    const parts = new Map(list), out = batcher(group);
+    for (const [k, items] of kit) { const [file, name] = k.split('/'), m = parts.get(file).get(name); for (const it of items) out.add(m, it, !low.test(name)); }
+    for (const [name, items] of plants) for (const { s = 1, ...it } of items) out.add(props.get(name), { ...it, sx: s, sy: s, sz: s }, !SMALL.test(name));
+    me.lots = lotItems.map(l => ({ ...l, on: true, part: out.add(parts.get(S).get(l.name), l.it, !low.test(l.name)) }));
+    out.build(); me.batch = out; me.next = 0;
+  });
 }
 
 // a thing 8 m long hung from a to b
@@ -290,7 +311,7 @@ const surface = (name, o = {}) => { if (!made.has(name)) made.set(name, partMate
 const WALK = 1.35;
 function pavements(segs, { square, other, y, pits, patches, water = [] }) {
   const out = new THREE.Group(), r = rng(311), sets = { flag: new Map(), soil: new Map() };
-  const cell = (set, x, z) => { const k = Math.floor(x / 64) + ',' + Math.floor(z / 64), m = sets[set]; return m.get(k) || m.set(k, { p: [], n: [], c: [], u: [], i: [] }).get(k); };
+  const cell = (set, x, z) => { const k = Math.floor(x / 96) + ',' + Math.floor(z / 96), m = sets[set]; return m.get(k) || m.set(k, { p: [], n: [], c: [], u: [], i: [] }).get(k); };
   const quad = (g, pts, n, v, tone, uv) => { const i = g.p.length / 3; pts.forEach((q, j) => { g.p.push(...q); g.n.push(...n); g.c.push(v * tone[0], v * tone[1], v * tone[2]); g.u.push(uv[j][0], uv[j][1] + 1); }); 
     const [A, B, C] = pts, ex = B[0] - A[0], ey = B[1] - A[1], ez = B[2] - A[2], fx = C[0] - A[0], fy = C[1] - A[1], fz = C[2] - A[2];      // wind it to face its normal
     if ((ey * fz - ez * fy) * n[0] + (ez * fx - ex * fz) * n[1] + (ex * fy - ey * fx) * n[2] > 0) g.i.push(i, i + 1, i + 2, i, i + 2, i + 3); else g.i.push(i, i + 2, i + 1, i, i + 3, i + 2); };
@@ -372,24 +393,20 @@ function smoke(me) {
 }
 let smokeMat = null;
 
-// Once a frame (scenery.js). pxPerMetre: how big a metre is on screen; night 0..1.
-export function tickCity(time, night, pxPerMetre) {
+// Once a frame (scenery.js). pxPerMetre: how big a metre is on screen; night 0..1; the view is centred on (x, z) and
+// reaches r metres over the ground.
+const SLACK = 8;
+export function tickCity(time, night, pxPerMetre, { x, z }, r) {
   const me = cur; if (!me) return;
   if (!me.group.parent || !me.zone.parent) { cur = null; return; }
   if (poolMat) poolMat.opacity = 0.03 + night * 0.2;
   if (smokeMat) { smokeMat.uniforms.uLit.value = 1 - night * 0.75; smokeMat.uniforms.uPx.value = pxPerMetre; }
+  if (me.batch && (!me.seen || Math.hypot(me.seen.x - x, me.seen.z - z) > SLACK || Math.abs(me.seen.r - r) > 1)) { me.seen = { x, z, r }; me.batch.look(x, z, r + SLACK + 9); }      // 9: what is tall shows, or throws its shadow, from outside the view
   if (time < me.next) return;
   me.next = time + 1.5;
   if (!me.smoke) smoke(me);
-  if (!me.parts) return;
+  if (!me.lots) return;
   // whose lot is whose: a sign outside the empty ones, stock outside the rest
-  const empty = id => { const p = me.lots?.(id); return !p || (p.mode === 'city' && !p.occupant) || !!p.for_sale; };
-  const sig = me.city.plots.map(p => empty(p.id) ? 1 : 0).join('');
-  if (sig === me.lotSig) return;
-  me.lotSig = sig;
-  if (me.lotGroup) { me.lotGroup.traverse(o => o.isInstancedMesh && o.dispose()); me.lotGroup.removeFromParent(); }
-  const g = me.lotGroup = new THREE.Group(), by = new Map(); g.name = 'lots';
-  for (const l of me.lotItems) if (l.sale ? empty(l.id) : l.bare || !empty(l.id)) (by.get(l.name) || by.set(l.name, []).get(l.name)).push(l.it);
-  for (const [name, items] of by) place(g, me.parts.get(name), items, true);
-  me.group.add(g);
+  const seen = new Map(), empty = id => { if (!seen.has(id)) { const p = me.propOf?.(id); seen.set(id, !p || (p.mode === 'city' && !p.occupant) || !!p.for_sale); } return seen.get(id); };
+  for (const l of me.lots) { const on = l.sale ? empty(l.id) : l.bare || !empty(l.id); if (on !== l.on) { l.on = on; l.part.show(on); } }
 }

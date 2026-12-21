@@ -225,7 +225,7 @@ def expand(text):
     # first: every inst() gets a prototype of its own.
     out, n = [], 0
     for line in text.split('\n'):
-        b = re.match(r'(\w+)=sphere\(([\d.]+),segs=[67],at=(\[.*?\]|\(.*?\))\)\|mat\("([^"]+)", (color=\([^)]*\))\)\|group\((.+?)\)$', line)
+        b = re.match(r'(\w+)=sphere\(([\d.]+),segs=[67],at=(\[.*?\]|\(.*?\))\)\|mat\("([^"]+)", (color=(?:\([^)]*\)|\w+))\)\|group\((.+?)\)$', line)
         if b:                                         # fruit, buds, studs: 24 triangles each, smooth
             r = float(b[2]); at = b[3] if b[3][0] == '[' else f'[{b[3]}]'
             line = f'{b[1]}=inst(revolve([(0,{-r}),({r * .92:.4f},{-r * .34:.4f}),({r * .84:.4f},{r * .46:.4f}),(0,{r})],segs=6)|mat("{b[4]}_sm", {b[5]}), at={at}, group={b[6]})'

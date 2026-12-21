@@ -15,7 +15,7 @@
 // The outdoor ground streams in CHUNK-metre tiles round the camera (scenery-tiles.js, scenery-ground.js); ?half=N
 // (tests only) makes a field's terrain N metres in half-size whatever zone.js says.
 import * as THREE from 'three';
-import { tickCity } from './scenery-city.js';
+import { cityQuality, tickCity } from './scenery-city.js';
 import { spawn, status as modelStatus } from './models.js';
 import { rng, hashStr } from './rng.js';
 import { TILE } from './dungeon.js';
@@ -136,8 +136,8 @@ export function init({ renderer, scene, camera, hemi, sun }) {
     // free what the last scene made for itself (shared atlas and kit geometry stays)
     // Detach the streamed ground before the old group is swept: its tiles and near layer stay cached (scenery-tiles.js)
     if (S.ctx) { for (const m of S.ctx.nearMeshes) m.removeFromParent(); S.ctx = null; S.ctxId = null; S.poolMat = null; }
-    tiles.deactivate();
-    S.group?.traverse(o => { if (o.isInstancedMesh) o.dispose(); });
+    tiles.deactivate(); cityQuality(quality);
+    S.group?.traverse(o => { if (o.isInstancedMesh || o.isBatchedMesh) o.dispose(); });
     for (const d of S.trash) d.dispose?.();
     S.trash = [];
     indoors = mode === 'shop' || mode === 'visit' || mode === 'loft'; sun.castShadow = q().shadow > 0 && !indoors;
@@ -835,7 +835,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
     if (S.fx) { const u = S.fx.material.uniforms; u.uCenter.value.copy(focus); const span = Math.max(46, viewW * 1.25); u.uBox.value.x = span; u.uBox.value.z = span; u.uScale.value = renderer.getPixelRatio() * Math.min(1.6, 24 / viewH) ; u.uGain.value = S.mode === 'dungeon' || S.mode === 'duel' ? 0.3 : 0.55 + S.night * 0.7; }
     if (S.fxNight) { const u = S.fxNight.material.uniforms; u.uCenter.value.copy(focus); const span = Math.max(46, viewW * 1.25); u.uBox.value.x = span; u.uBox.value.z = span; u.uScale.value = renderer.getPixelRatio() * Math.min(1.6, 24 / viewH); u.uGain.value = smooth((S.night - 0.3) / 0.6) * 1.2; S.fxNight.visible = S.night > 0.3; }
     if (S.clouds) S.clouds.position.set(focus.x, 0, focus.z);
-    tickCity(S.time, S.night, renderer.domElement.height / viewH);
+    tickCity(S.time, S.night, renderer.domElement.height / viewH, focus, Math.hypot(viewW, viewH / CAM_PITCH_SIN) / 2);
     // torches: the six nearest the hero burn as real lights, fading out with distance so they never pop
     if (S.torchLights.length) {
       const hx = hero ? hero.x : focus.x, hz = hero ? hero.z : focus.z;
