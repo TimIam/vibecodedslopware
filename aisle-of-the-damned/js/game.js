@@ -10,6 +10,7 @@ import * as Home from './home.js';
 import * as Shop from './shop.js';
 import { canStand, slide, findPath } from './dungeon.js';
 import { outdoorSurface, pathTo, navCache } from './nav.js';
+import { bridgeEnds } from './water.js';
 import { createStream, streamPoints } from './stream.js';
 import { SLEEP_R } from './scale.js';
 import * as F from './fight.js';
@@ -302,7 +303,7 @@ export function createGame({ seed = 1 } = {}) {
       const zid = opts.zone || G.char.zone || W.RACE[G.char.race].startZone;
       G.zoneId = zid; G.zone = Z.buildZone(zid); G.char.zone = zid;
       [x, z] = opts.at || Z.arrivalPoint(G.zone, opts.from);
-      G.world.canStand = outdoorSurface(G.zone.blockers, G.zone.half, G.zone.half, { radius: .4, boxes: G.zone.boxes });   // boxes: a capital's city buildings and walls (zone.js)
+      G.world.canStand = outdoorSurface(G.zone.blockers, G.zone.half, G.zone.half, { radius: .4, boxes: G.zone.boxes, portals: G.zone.water?.bridges.map(bridgeEnds) });   // boxes: a capital's city buildings and walls (zone.js)
       // camps stream in and out around the players (js/stream.js); a zone no bigger than SLEEP_R corner to corner spawns them all
       const camps = [...G.zone.camps];
       if (G.zone.twoRocks) {
@@ -1345,7 +1346,7 @@ export function createGame({ seed = 1 } = {}) {
         const l = Math.hypot(d.x, d.z) || 1;
         out.push({ id: 'overtime:' + d.dungeon, kind: 'overtime', dungeon: d.dungeon, label: `${W.DUNGEON[d.dungeon].name}: Overtime (level 25)`, x: d.x - d.z / l * 2.8, z: d.z + d.x / l * 2.8 });
       }
-      if (G.zone.city) plotDoors(City.buildCity(G.zone.city.id), out);
+      if (G.zone.cityLayout) plotDoors(G.zone.cityLayout, out);
       if (G.home && G.zone.city?.id === G.home.city) out.push({ id: 'home', kind: 'home', label: `${Home.FLATS_NAME}: your studio flat (${G.store?.id === G.home.id ? 'your store downstairs, ' : ''}your room and bank chest upstairs)`, x: Home.FLATS_DOOR[0], z: Home.FLATS_DOOR[1], model: 'fix_door' });
       for (const n of G.zone.npcs) {
         const kind = n.kind;

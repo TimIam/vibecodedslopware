@@ -47,8 +47,8 @@ try {
   assert.equal(Number(await one('select count(*) from aotd.terrain')), rows.rocks.length);
   assert.equal(Number(await one('select count(*) from aotd.terrain_box')), rows.boxes.length);
   assert.equal(Number(await one('select count(*) from aotd.room_gates')), rows.gates.length);
-  assert.equal(Number(await one('select count(*) from aotd.terrain where aotd.walk_clear(zone,x,z,x,z) or aotd.field_clear(zone,x,z,x,z)')), 0);
-  assert.equal(Number(await one('select count(*) from aotd.terrain_box where aotd.walk_clear(zone,x,z,x,z) or aotd.field_clear(zone,x,z,x,z)')), 0);
+  assert.equal(Number(await one('select count(*) from aotd.terrain where aotd.walk_clear(zone,x,z,x,z) or (not low and aotd.field_clear(zone,x,z,x,z))')), 0);
+  assert.equal(Number(await one('select count(*) from aotd.terrain_box where aotd.walk_clear(zone,x,z,x,z) or (not low and aotd.field_clear(zone,x,z,x,z))')), 0);
   assert.equal(await one("select aotd.walk_clear('unknown',0,0,1,1)"), false);
   assert.deepEqual((await one("select aotd.zone_bounds('town')")), TOWN_HALF);
   assert.deepEqual((await one("select aotd.zone_bounds('furrowfield')")), [FIELD_HALF, FIELD_HALF]);

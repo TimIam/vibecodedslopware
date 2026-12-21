@@ -13,6 +13,7 @@
 //   exits: [{ id, to, kind, x, z, label, out: [ox, oz] }], npcs, camps: [{ id, x, z, members, champion?, poi?, elite? }],
 //   nodes, dungeons: [{ id, dungeon, x, z, label, poi? }], decor, blockers: [{ x, z, r }], boxes: [{ x, z, hw, hd, rot }],
 //   twoRocks, worldBosses, roads: [{ kind, w, pts, to? }], ponds, props, landmarks, bays, keep, theme, race,
+//   water: { rivers, lakes, bridges, depth(x, z) } or null (js/water.js; its walls are in blockers and boxes, marked low),
 //   pois: [{ id, name, kind, text, x, z, r, level: [lo, hi], dungeon?, spot: [x, z] }],
 //   cityR (0 unless a capital), cityLayout (the js/city.js city, capitals only), cityGates: [{ id, x, z, rot, to: [zone ids] }] }
 // Boxes use the three.js rotation.y sense (js/nav.js, js/city.js): local (lx, lz) is at world
@@ -25,6 +26,7 @@ import { DUNGEON_THEMES } from './scenery-themes.js';
 import { rng, hashStr } from './rng.js';
 import { FIELD_HALF, PLAZA_R, CAPITAL_R } from './scale.js';
 import { buildCity } from './city.js';
+import { layoutWater, waterField, deckDistance } from './water.js';
 // Wild mushroom nodes as a share of a zone's herb and ore nodes (Mycology): Sporewood is thick with them.
 export const MUSHROOM_SHARE = { sporewood: 0.3, elsewhere: 0.08 };
 
@@ -331,6 +333,14 @@ export function buildZone(zoneId) {
     const pts = [...spline([[Math.cos(g.a) * (CAPITAL_R - 2), Math.sin(g.a) * (CAPITAL_R - 2)], l]), ...wander(l, end, rr, 16).slice(1)];
     out.roads.push({ kind: 'road', w: 3.6, pts, to: g.id }); g.used = true;
   }
+  // ---- lakes, rivers and their bridges (js/water.js), before anything stands on the land. `dry` keeps things off them.
+  const wtr = layoutWater({ zoneId, half: H, innerR, roads: out.roads, exits: out.exits, pois: out.pois, dungeons: out.dungeons, npcs: out.npcs.filter(n => Math.hypot(n.x, n.z) > innerR), twoRocks: TR, gate: zoneId === 'middling_wood' ? BRINDLE_EXIT : null, rng: sub });
+  out.water = null;
+  if (wtr) {
+    out.water = { rivers: wtr.rivers, lakes: wtr.lakes, bridges: wtr.bridges, tries: wtr.tries, depth: waterField(wtr) };
+    out.blockers.push(...wtr.blockers); out.boxes.push(...wtr.boxes);
+  }
+  const dry = (x, zz, pad) => !out.water || (out.water.depth(x, zz) < -pad && !out.water.bridges.some(b => deckDistance(b, x, zz, 7) < pad));
   const roads = roadIndex();
   for (const road of out.roads) if (road.pts.length > 2) roads.add(road);
   const roadDist = roadDistanceField(out.roads.filter(x => x.pts.length > 2));
@@ -376,7 +386,7 @@ export function buildZone(zoneId) {
   const campGrid = circleGrid(32), memberGrid = circleGrid(16);
   const campInner = innerR + (capital ? 60 : 70);   // monsters keep well clear of towns: 60 m past a capital's wall, 70 m from a plaza
   const campOk = (x, zz, roadPad = 14) => Math.abs(x) < H - 20 && Math.abs(zz) < H - 20 && Math.hypot(x, zz) >= campInner && !roads.on(x, zz, roadPad)
-    && !nearExit(x, zz, 50) && !out.dungeons.some(d => Math.hypot(d.x - x, d.z - zz) < 24) && !inRocks(x, zz, 45) && !nearGate(x, zz, 50);
+    && !nearExit(x, zz, 50) && !out.dungeons.some(d => Math.hypot(d.x - x, d.z - zz) < 24) && !inRocks(x, zz, 45) && !nearGate(x, zz, 50) && dry(x, zz, 4.5);
   const addCamp = (id, x, zz, members, extra = {}) => {
     const c = { id, x, z: zz, members, ...extra };
     out.camps.push(c); campGrid.add(x, zz, 0);
@@ -451,7 +461,7 @@ export function buildZone(zoneId) {
   const herbs = z.gather?.herbs || [], ore = z.gather?.ore || [];
   const nodeGrid = circleGrid(32);
   const nodeOk = (x, zz) => Math.abs(x) < H - 10 && Math.abs(zz) < H - 10 && Math.hypot(x, zz) >= innerR + 12 && !roads.on(x, zz, 2.2)
-    && memberGrid.nearest(x, zz, 7) >= 7 && !nearExit(x, zz, 10) && !out.dungeons.some(d => Math.hypot(d.x - x, d.z - zz) < 10) && !inRocks(x, zz, 4) && !nearGate(x, zz, 16);
+    && memberGrid.nearest(x, zz, 7) >= 7 && !nearExit(x, zz, 10) && !out.dungeons.some(d => Math.hypot(d.x - x, d.z - zz) < 10) && !inRocks(x, zz, 4) && !nearGate(x, zz, 16) && dry(x, zz, 1.6);
   const addNode = (kind, x, zz) => {
     const list = kind === 'herb' ? herbs : ore;
     if (!list.length) return false;
@@ -483,7 +493,7 @@ export function buildZone(zoneId) {
   const rt = sub('decor');
   const sparse = /glacier|frozen|salt|crater|megastore/.test(z.biome || '');
   const nDecor = Math.round(DENSITY.decor * area * (sparse ? 0.4 : 1));
-  const decorOk = (x, zz) => Math.hypot(x, zz) >= innerR + 3 && !nearExit(x, zz, 9) && !out.dungeons.some(d => Math.hypot(d.x - x, d.z - zz) < 9) && !inRocks(x, zz, 0) && !nearGate(x, zz, 14);
+  const decorOk = (x, zz) => Math.hypot(x, zz) >= innerR + 3 && !nearExit(x, zz, 9) && !out.dungeons.some(d => Math.hypot(d.x - x, d.z - zz) < 9) && !inRocks(x, zz, 0) && !nearGate(x, zz, 14) && dry(x, zz, 2.2);
   const groves = out.pois.filter(p => p.kind === 'grove');
   for (let i = 0, k = 0; i < nDecor && k < nDecor * 4; k++) {
     let x, zz;
@@ -705,6 +715,12 @@ function dress(out, zoneId, z, { roads, memberGrid, nodeGrid, city, capital, sub
   if (out.twoRocks) hold(out.twoRocks.center[0], out.twoRocks.center[1], out.twoRocks.radius + 1);
   const free = (x, zz, rad) => Math.abs(x) <= H - 3 - rad && Math.abs(zz) <= H - 3 - rad && !keepGrid.hit(x, zz, rad);
   const block = (x, zz, rad) => { if (rad > 0) { solid.push({ x, z: zz, r: rad }); } hold(x, zz, Math.max(rad, 0.6) + 0.4); };
+  // the water, its banks and the ways onto its bridges
+  if (out.water) {
+    for (const rv of out.water.rivers) for (const [x, zz, hw] of rv.pts) hold(x, zz, hw + 1.6);
+    for (const l of out.water.lakes) hold(l.x, l.z, l.r * 1.24 + 1);
+    for (const b of out.water.bridges) for (let t = -b.len / 2 - 7; t <= b.len / 2 + 7; t += 2) hold(b.x + b.ux * t, b.z + b.uz * t, b.w / 2 + 1);
+  }
   // roads: every point of every road is kept clear
   for (const rd of out.roads) for (const p of rd.pts) hold(p[0], p[1], rd.w / 2 + 0.5);
   for (const e of out.exits) if (e.kind === 'ferry') out.bays.push({ x: e.x + e.out[0] * 19, z: e.z + e.out[1] * 19, r: 17, exit: e.id });

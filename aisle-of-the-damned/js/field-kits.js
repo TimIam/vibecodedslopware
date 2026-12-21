@@ -10,6 +10,7 @@ export function hasSight(zone, from, to) {
   const dx = to.x - from.x, dz = to.z - from.z;
   const d2 = dx * dx + dz * dz;
   for (const b of zone?.blockers || []) {
+    if (b.low) continue;      // water: nothing to hide behind
     const x = b.x - from.x, z = b.z - from.z;
     const t = d2 ? Math.max(0, Math.min(1, (x * dx + z * dz) / d2)) : 0;
     if ((x - t * dx) ** 2 + (z - t * dz) ** 2 < (b.r - .00001) ** 2) return false;

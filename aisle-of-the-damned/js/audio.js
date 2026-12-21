@@ -13,6 +13,7 @@ import { createAmbience, PROFILES } from './audio-ambience.js';
 import { CUES, CUE_IDS } from './audio-sfx.js';
 import * as VS from './vfx-styles.js';       // which effect an ability shows decides what it sounds like
 import * as VA from './vfx-atlas.js';
+import { waterSource, deckDistance } from './water.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const NONE = { k: 'none' }, SP = VA.SP || {};
@@ -209,6 +210,7 @@ export function createAudio({ G, camera, env, Prefs, shopToWorld } = {}) {
     if (m === 'town') return Math.abs(h.x) > 27 || Math.abs(h.z) > 23 ? 'grass' : 'stone';
     const Z = G.zone; if (!Z) return 'grass';
     for (const p of Z.ponds || []) if (Math.hypot(h.x - p.x, h.z - p.z) < p.r * 0.9) return 'wet';
+    const br = Z.water?.bridges.find(b => deckDistance(b, h.x, h.z) < 0.1); if (br) return br.kind === 'road' ? 'stone' : 'wood';
     if (Math.hypot(h.x, h.z) < 11) return PAVED[Z.theme] || (Z.city ? 'stone' : 'dirt');
     for (const rd of Z.roads || []) { const w = (rd.w || 3) * 0.5, pts = rd.pts; for (let i = 1; i < pts.length; i++) { const ax = pts[i - 1][0], az = pts[i - 1][1], bx = pts[i][0] - ax, bz = pts[i][1] - az, l2 = bx * bx + bz * bz || 1, u = clamp(((h.x - ax) * bx + (h.z - az) * bz) / l2, 0, 1); if (Math.hypot(h.x - ax - bx * u, h.z - az - bz * u) < w) return PAVED[Z.theme] || 'dirt'; } }
     return GROUND[Z.theme] || 'grass';
@@ -344,6 +346,7 @@ export function createAudio({ G, camera, env, Prefs, shopToWorld } = {}) {
     else if (m === 'field' && G.zone && h) {
       const Z = G.zone; key = PROFILES[Z.theme] ? Z.theme : 'wood';
       let bd = 1e9, bp = null; for (const p of Z.ponds || []) { const d = Math.hypot(h.x - p.x, h.z - p.z) - p.r; if (d < bd) { bd = d; bp = p; } }
+      if (Z.water) { const w = waterSource(Z.water, h.x, h.z); if (w && w.d < bd) { bd = w.d; bp = w; } }
       if (bp) water = { g: 0.42 * clamp(1 - bd / 16, 0, 1), pan: clamp(((bp.x - h.x) * E.listener.rx + (bp.z - h.z) * E.listener.rz) / 14, -1, 1) * 0.7 };
       if (Z.city || Z.hub) crowd = (Z.city ? 0.34 : 0.14) * clamp(1 - (Math.hypot(h.x, h.z) - 8) / 22, 0, 1) * (1 - 0.6 * night);
     }
