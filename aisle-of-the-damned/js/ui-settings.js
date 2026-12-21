@@ -56,7 +56,7 @@ export function init(c) {
   addEventListener('keydown', ev => {
     if (!listen) return;
     ev.preventDefault(); ev.stopImmediatePropagation();
-    const k = Keys.norm(ev), { id, slot } = listen;
+    const k = Keys.chord(ev) || Keys.norm(ev), { id, slot } = listen;   // Shift+1 binds as a chord
     if (['shift', 'control', 'alt', 'altgraph', 'meta'].includes(k)) return;            // wait for the key itself
     if (k === 'escape') { listen = null; notice = null; render(); return; }
     if (k === 'backspace' || k === 'delete') { Keys.clear(id, slot); listen = null; notice = { text: `"${Keys.name(id)}" lost that key.`, warn: !Keys.keysOf(id).length }; render(); return; }

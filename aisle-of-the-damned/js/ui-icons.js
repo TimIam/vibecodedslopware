@@ -418,4 +418,16 @@ const EMOTE = {
   paid: g.coin,
 };
 export function emoteIcon(type) { return EMOTE[type] ? bare(EMOTE[type], 'emo') : ''; }
-export const ICON_NAMES = { glyphs: Object.keys(g), abilities: Object.keys(ABILITY), goods: Object.keys(GOOD), profs: Object.keys(PROF), fixtures: Object.keys(FIX), menu: Object.keys(MENU), families: Object.keys(FAMILY), races: Object.keys(RACE), classes: Object.keys(CLASS_GLYPH), weapons: Object.keys(WEAPON) };
+// the pet bar (js/ui-pet.js): orders, stances and the pet's own skills. Placeholder art, simple on purpose.
+const OCT = 'M-6-15H6L15-6V6L6 15H-6L-15 6V-6Z';
+const PET_ICON = {
+  attack: ['crimson', g.swords],
+  follow: ['forest', at(0, 0, 0.95, 0, g.uturn)],
+  stay: ['slate', P('red', OCT) + P('paper', 'M-9-2.4H9V2.4H-9Z', NS) + HL('M-6-15H6L11-10H-11Z', 0.3)],
+  aggressive: ['blood', at(0, 0, 1.45, 0, P('red', BURST)) + at(0, 1, 0.78, 45, g.sword)],
+  defensive: ['navy', at(0, 0, 0.92, 0, g.shield)],
+  passive: ['slate', txt('Z', -4, 9, 22, '#e8f2ff') + txt('z', 9, -3, 13, '#c8d8f0')],
+  rattle: ['sand', at(-2, 3, 0.8, 0, g.cart) + T('M10-16Q15-12 10-8M13-19Q20-12 13-5', 1.8, '#fff3c0', 0.95)],
+};
+export function petIcon(id) { const p = PET_ICON[id] || ['slate', g.question]; return tile(p[0], p[1]); }
+export const ICON_NAMES = { pet: Object.keys(PET_ICON),  glyphs: Object.keys(g), abilities: Object.keys(ABILITY), goods: Object.keys(GOOD), profs: Object.keys(PROF), fixtures: Object.keys(FIX), menu: Object.keys(MENU), families: Object.keys(FAMILY), races: Object.keys(RACE), classes: Object.keys(CLASS_GLYPH), weapons: Object.keys(WEAPON) };

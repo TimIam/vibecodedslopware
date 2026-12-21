@@ -594,6 +594,7 @@ function renderHud(force) {
     s.querySelector('.cdn').textContent = cd > 0.5 && !locked ? Math.ceil(cd) : '';
     s.classList.toggle('oom', !locked && h.res.cur < (a.cost || 0));
   });
+  UI.Pet.sync();
   // cast bar
   const cb = $('#castbar');
   cb.classList.toggle('hidden', !h.casting);
@@ -1175,9 +1176,10 @@ addEventListener('keydown', ev => {
   if (ev.target.tagName === 'INPUT') return;
   if (UI.modalKeys(ev)) return;            // a modal, the game menu, the opening or a key being rebound has the keyboard (js/ui.js)
   if (!G.hero) return;
-  if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
-  const k = UI.Keys.norm(ev), act = UI.Keys.actionOf(k);   // which action this key is bound to (js/ui-keys.js; the settings window rebinds)
-  keys.add(k);
+  const ch = UI.Keys.chord(ev), cact = ch ? UI.Keys.actionOf(ch) : null;   // a chord binding (Shift+1 ...) wins over the bare key
+  if (!cact && (ev.ctrlKey || ev.metaKey || ev.altKey)) return;
+  const k = UI.Keys.norm(ev), act = cact || UI.Keys.actionOf(k);   // which action this key is bound to (js/ui-keys.js; the settings window rebinds)
+  if (cact) ev.preventDefault(); else keys.add(k);
   if (G.pvp?.active) {
     const exit = act === 'interact' && G.nearest();
     if (exit?.kind === 'exit') G.interact(exit.id);
@@ -1190,6 +1192,7 @@ addEventListener('keydown', ev => {
   else if (act === 'mutemusic' && !ev.repeat) { const m = UI.Prefs.get('musicMute') !== true; UI.Prefs.set('musicMute', m); G.say(m ? 'Music muted. N turns it back on.' : 'Music on.'); }
   else if (act?.startsWith('quick') && !ev.repeat) G.useQuick(+act.slice(5));
   else if (act === 'legendary' && !ev.repeat) G.castLegendary();
+  else if (act?.startsWith('pet') && !ev.repeat) UI.Pet.action(act);   // the pet bar (js/ui-pet.js)
   else if (act === 'target') { if (UI.focusInUi()) return; ev.preventDefault(); const e = ev.shiftKey ? null : pickTab(); if (e) G.selectTarget(e); else UI.focusFrontWindow(); }   // no enemy in reach (or Shift): Tab walks the front window instead
   else if (k === 'escape') { const busy = panels.some(isOpen) || build.type || G.target; closePanels(); build.type = null; ghost.visible = false; G.selectTarget(null); UI.hideTip(); if (!busy) UI.Menu.toggleSys(true); }   // nothing left to close: the game menu
 });
@@ -1252,13 +1255,14 @@ UI.Menu.init({ G, Net, classes: G.classes, join: o => join(o), validate, confirm
   setRuleset: r => { const i = document.querySelector(`input[name=ruleset][value=${r}]`); if (i && !i.checked) { i.checked = true; i.dispatchEvent(new Event('change')); } } });
 UI.Tips.init({ G, canWear: it => D.canEquip(G.char.cls, it), openHandbook: () => openPanel('help') });
 UI.Toasts.init({ G });
+UI.Pet.init({ G, showTip, hideTip });   // the pet bar over the action bar (js/ui-pet.js)
 UI.Keys.onChange(() => { if (G.char) buildSkillbar(); });
 requestAnimationFrame(frame);
 
 // ---------------------------------------------------------------- test hooks
 if (navigator.webdriver || ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) window.__ad = {
   G, ready: true, env,
-  ui: { UI, PORT, labels, on: UI.on, menu: () => UI.Menu.state(), tips: () => UI.Tips.state(), toasts: () => UI.Toasts.state(), keys: () => UI.Keys.report(), intro: () => UI.Intro.state(), plates: () => UI.Plates.report(labels), windows: () => UI.Win.state(), chat: t => UI.Chat.run(t), auras: id => UI.Auras.list(G.world, id == null ? G.hero : G.world.byId(id)).map(a => ({ id: a.id, type: a.type, name: a.name, left: isFinite(a.left) ? +a.left.toFixed(1) : null, badge: a.badge })), portraits: () => PORT.stats(), map: () => UI.Map.labelReport(), prefs: UI.Prefs },
+  ui: { UI, PORT, labels, on: UI.on, menu: () => UI.Menu.state(), tips: () => UI.Tips.state(), toasts: () => UI.Toasts.state(), keys: () => UI.Keys.report(), intro: () => UI.Intro.state(), plates: () => UI.Plates.report(labels), windows: () => UI.Win.state(), chat: t => UI.Chat.run(t), auras: id => UI.Auras.list(G.world, id == null ? G.hero : G.world.byId(id)).map(a => ({ id: a.id, type: a.type, name: a.name, left: isFinite(a.left) ? +a.left.toFixed(1) : null, badge: a.badge })), portraits: () => PORT.stats(), pet: () => UI.Pet.state(), map: () => UI.Map.labelReport(), prefs: UI.Prefs },
   modules: { classes: true, items: true, world: true, combat: true, story: true, net: Net.netMode() },
   models: modelStatus, net: Net,
   async newChar(o = {}) { await join({ name: o.name || 'Tester', race: o.race || 'hearthfolk', cls: o.cls || 'bouncer', ruleset: o.ruleset || 'pve' }); return this.state(); },

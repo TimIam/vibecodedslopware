@@ -484,7 +484,7 @@ function deliver(w, f, ab, tgt) {
     if (pet && pet.alive) {
       const pc = ab.petCommand;
       if (pc.dash) { const d = dist(pet, tgt); if (d > 1.5) { const k = (d - 1.5) / d; pet.x += (tgt.x - pet.x) * k; pet.y += (tgt.y - pet.y) * k; } }
-      pet.autoTarget = tgt.id;
+      pet.autoTarget = tgt.id; pet.orderTarget = tgt.id;     // an order: even a passive pet sees it through
       w.avoided = false;
       if (pc.damage) dealDamage(w, pet, tgt, pc.damage, { school: 'physical', direct: true, ability: ab.id });
       if (pc.cc && tgt.alive && !w.avoided) applyCC(w, pet, tgt, pc.cc);
@@ -526,7 +526,14 @@ function summon(w, owner, def) {
     hp: Math.round(def.hp * levelScale(owner.level)), power: owner.power });
   p.autoTarget = owner.autoTarget;
   if (!def.stationary && owner.powers?.pet) { p.maxHp = Math.round(p.maxHp * owner.powers.pet.hp); p.hp = p.maxHp; }
-  if (!def.stationary) owner.petId = p.id;
+  if (!def.stationary) {
+    owner.petId = p.id;
+    // the pet bar (js/ui-pet.js): stance and autocast carry over from the last pet; orders start fresh
+    p.stance = PET_STANCES.includes(owner.petStance) ? owner.petStance : 'defensive';
+    p.order = 'follow'; p.orderTarget = null; p.stayAt = null; p.recallUntil = 0;
+    p.petSkills = def.petSkills || [];
+    p.autocast = Object.fromEntries(p.petSkills.map(k => [k.id, owner.petAutocast?.[k.id] ?? k.autocast !== false]));
+  }
   emit(w, 'summon', { src: owner.id, pet: p.id, name: def.name });
   return p;
 }
@@ -621,21 +628,14 @@ export function step(w, dt) {
     if (!p.alive || !p.isPet) continue;
     const owner = byId(w, p.ownerId);
     if (!owner || !owner.alive) { p.move = null; continue; }
+    if (!p.stationary) { stepPet(w, p, owner, dt); continue; }
     let tgt = byId(w, owner.autoTarget) || byId(w, p.autoTarget);
     if (tgt && (!tgt.alive || !canSee(p, tgt))) tgt = null;
-    if (p.stationary && owner.powers?.tag) {      // Tagwell's Price Gun: the turret shoots what its owner tagged
+    if (owner.powers?.tag) {      // Tagwell's Price Gun: the turret shoots what its owner tagged
       const tagged = w.entities.find(e => e.alive && isEnemy(p, e) && canSee(p, e) && dist(p, e) <= p.basic.range && e.auras.some(a => a.key === 'tagged' && a.src === owner.id));
       if (tagged && !(tgt && tgt.auras.some(a => a.key === 'tagged' && a.src === owner.id))) tgt = tagged;
     }
-    p.autoTarget = tgt ? tgt.id : null;
-    if (p.stationary) continue;
-    const goal = tgt || owner;
-    const d = dist(p, goal), want = tgt ? p.basic.range - 0.4 : 3;
-    p.move = null;
-    if (d > want && !isImmobile(w, p) && !hasCC(w, p, 'fear')) {
-      const s = Math.min(moveSpeed(w, p) * dt, d - want);
-      p.x += ((goal.x - p.x) / d) * s; p.y += ((goal.y - p.y) / d) * s;
-    }
+    p.autoTarget = tgt ? tgt.id : null;         // the crate turret: shoots its owner's target, never moves
   }
   // Basic attacks.
   for (const f of w.entities) {
@@ -649,6 +649,121 @@ export function step(w, dt) {
     const m = modsOf(w, f);
     f.swingAt = t + f.basic.interval / m.attackSpeed;
     dealDamage(w, f, tgt, f.basic.damage, { school: f.basic.school, direct: true, ability: 'basic' });
+  }
+}
+
+// ------------------------------------------------------------------ pet control
+//
+// The pet bar (js/ui-pet.js) drives a controllable pet (owner.petId; the Wrangler's Cart Golem). Timed, stationary
+// summons (the Stocker's Crate Turret) are not controllable and keep the old rule: shoot the owner's target.
+//   stance  aggressive: also goes for any hostile within PET.aggroR of itself
+//           defensive (default): what its owner attacks, and whatever is attacking its owner or itself
+//           passive: nothing on its own; only an order (Attack, Sic 'Em) sends it in
+//   orders  attack: the given target until it dies (whatever the stance)
+//           follow: drops the fight, comes back and picks no new fight for PET.recall s
+//           stay:   holds its spot; hits what its stance picks only if it is in reach, chases only an Attack order
+// Leash: a pet more than PET.leash m from its owner drops a fight it picked itself and comes back.
+export const PET_STANCES = ['aggressive', 'defensive', 'passive'];
+export const PET_ORDERS = ['attack', 'follow', 'stay'];
+export const PET = { aggroR: 12, helpR: 20, leash: 40, recall: 4, follow: 3 };
+
+/** The owner's live controllable pet, or null. */
+export function petOf(w, owner) {
+  const p = owner?.petId != null ? byId(w, owner.petId) : null;
+  return p && p.alive && !p.stationary ? p : null;
+}
+
+const petCanHit = (p, e) => e && e.alive && isEnemy(p, e) && canSee(p, e) && e.kind !== 'npc' && !e.calm && !e.evading;
+
+/** Give the pet a stance or an order. cmd: a PET_STANCES or PET_ORDERS id. targetId: for attack. */
+export function petCommand(w, owner, cmd, targetId = null) {
+  const p = petOf(w, owner);
+  if (!p) return { ok: false, reason: 'no pet' };
+  if (PET_STANCES.includes(cmd)) {
+    p.stance = owner.petStance = cmd;
+    if (cmd === 'passive' && p.orderTarget == null) p.autoTarget = null;
+  } else if (cmd === 'attack') {
+    const t = targetId != null ? byId(w, targetId) : null;
+    if (!petCanHit(p, t)) return { ok: false, reason: 'bad target' };
+    p.orderTarget = p.autoTarget = t.id; p.recallUntil = 0;
+  } else if (cmd === 'follow') {
+    p.order = 'follow'; p.orderTarget = p.autoTarget = null; p.stayAt = null; p.recallUntil = w.t + PET.recall;
+  } else if (cmd === 'stay') {
+    p.order = 'stay'; p.stayAt = { x: p.x, y: p.y };
+  } else return { ok: false, reason: 'unknown' };
+  emit(w, 'petCommand', { src: owner.id, pet: p.id, cmd });
+  return { ok: true, pet: p };
+}
+
+/** Switch a pet skill's autocast (right-click on the bar). Returns the new state. */
+export function petAutocast(w, owner, id, on) {
+  const p = petOf(w, owner), k = p?.petSkills.find(x => x.id === id);
+  if (!k) return null;
+  p.autocast[id] = on ?? !p.autocast[id];
+  (owner.petAutocast ||= {})[id] = p.autocast[id];
+  return p.autocast[id];
+}
+
+/** Use a pet skill now (a click on the bar): on the pet's target, else the owner's. */
+export function petSkill(w, owner, id) {
+  const p = petOf(w, owner), k = p?.petSkills.find(x => x.id === id);
+  if (!k) return { ok: false, reason: 'no pet' };
+  if (cooldownLeft(w, p, id) > 0) return { ok: false, reason: 'cooldown' };
+  if (isHardCC(w, p)) return { ok: false, reason: 'cc' };
+  const t = [byId(w, p.autoTarget), byId(w, owner.autoTarget)].find(e => petCanHit(p, e));
+  if (!t) return { ok: false, reason: 'bad target' };
+  if (dist(p, t) > k.range) return { ok: false, reason: 'range' };
+  resolvePetSkill(w, p, k, t);
+  return { ok: true };
+}
+
+function resolvePetSkill(w, p, k, t) {
+  p.cooldowns[k.id] = w.t + k.cooldown;
+  if (k.taunt && t.isMonster) { t.autoTarget = p.id; t.tauntedUntil = w.t + k.taunt; t.tauntedBy = p.id; }
+  if (k.damage) dealDamage(w, p, t, k.damage, { school: 'physical', direct: true, ability: k.id });
+  emit(w, 'petSkill', { src: p.id, tgt: t.id, ability: k.id, name: k.name });
+}
+
+/** What the pet goes for this tick, by order then stance. */
+export function petPick(w, p, owner) {
+  const ord = p.orderTarget != null ? byId(w, p.orderTarget) : null;
+  if (petCanHit(p, ord)) return ord;
+  p.orderTarget = null;
+  if (p.stance === 'passive' || w.t < (p.recallUntil || 0)) return null;
+  const ot = owner.autoTarget != null ? byId(w, owner.autoTarget) : null;
+  if (petCanHit(p, ot)) return ot;                                   // what its owner attacks
+  const cur = p.autoTarget != null ? byId(w, p.autoTarget) : null;
+  if (petCanHit(p, cur) && dist(cur, owner) < PET.leash) return cur;  // a fight it is already in
+  let best = null, bd = Infinity;
+  for (const e of w.entities) {
+    if (!petCanHit(p, e)) continue;
+    const d = dist(p, e), onUs = e.autoTarget === owner.id || e.autoTarget === p.id;
+    if (onUs ? d > PET.helpR : p.stance !== 'aggressive' || d > PET.aggroR) continue;
+    const score = d - (onUs ? 100 : 0);                                // whoever is on us first
+    if (score < bd) { bd = score; best = e; }
+  }
+  return best;
+}
+
+function stepPet(w, p, owner, dt) {
+  let tgt = petPick(w, p, owner);
+  if (tgt && p.orderTarget == null && dist(p, owner) > PET.leash && p.order !== 'stay') { tgt = null; p.recallUntil = w.t + PET.recall; }
+  p.autoTarget = tgt ? tgt.id : null;
+  if (tgt && !isHardCC(w, p)) for (const k of p.petSkills) {                          // autocast
+    if (!p.autocast[k.id] || cooldownLeft(w, p, k.id) > 0 || dist(p, tgt) > k.range) continue;
+    if (k.taunt && (!tgt.isMonster || tgt.autoTarget === p.id || tgt.autoTarget == null)) continue;   // taunt only what is on someone else
+    resolvePetSkill(w, p, k, tgt); break;
+  }
+  let goal = null, want = 0;
+  if (tgt && (p.order !== 'stay' || p.orderTarget != null)) { goal = tgt; want = p.basic.range - 0.4; }
+  else if (!tgt && p.order === 'stay' && p.stayAt) { goal = p.stayAt; want = 0.3; }
+  else if (!tgt) { goal = owner; want = PET.follow; }
+  p.move = null;
+  if (!goal) return;
+  const d = dist(p, goal);
+  if (d > want && !isImmobile(w, p) && !hasCC(w, p, 'fear')) {
+    const s = Math.min(moveSpeed(w, p) * dt, d - want);
+    p.x += ((goal.x - p.x) / d) * s; p.y += ((goal.y - p.y) / d) * s;
   }
 }
 

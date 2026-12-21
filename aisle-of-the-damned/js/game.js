@@ -1382,6 +1382,24 @@ export function createGame({ seed = 1 } = {}) {
     G.target = ent;
     G.hero.autoTarget = ent?.alive && ent.team !== G.hero.team ? ent.id : null;
   };
+  // the pet bar (js/ui-pet.js): stances, orders and the pet's own skills, on the rules in combat.js (petCommand)
+  G.pet = () => (G.hero && G.world && !G.pvp?.active ? C.petOf(G.world, G.hero) : null);
+  G.petCommand = (cmd, quiet = false) => {
+    const h = G.hero, p = G.pet();
+    if (!p) { if (!quiet) say('You have no pet out.', 'warn'); return { ok: false, reason: 'no pet' }; }
+    const t = G.target && G.target.alive && G.target.team !== h.team ? G.target : null;
+    if (cmd === 'attack' && !t) { if (!quiet) say('Pick a target for your pet first.', 'warn'); return { ok: false, reason: 'bad target' }; }
+    const r = C.petCommand(G.world, h, cmd, t?.id);
+    if (!r.ok && !quiet) say(F.REASONS[r.reason] || 'Your pet can\'t do that.', 'warn');
+    return r;
+  };
+  G.petSkill = (id, quiet = false) => {
+    if (!G.pet()) return { ok: false, reason: 'no pet' };
+    const r = C.petSkill(G.world, G.hero, id);
+    if (!r.ok && !quiet) { const m = r.reason === 'bad target' ? 'Your pet has nothing to use that on.' : F.REASONS[r.reason]; if (m) say(m, 'warn'); }
+    return r;
+  };
+  G.petAutocast = (id, on) => C.petAutocast(G.world, G.hero, id, on);
   G.attack = ent => {
     G.selectTarget(ent);
     if (!ent?.alive || ent.team === G.hero.team) return;
