@@ -1,11 +1,18 @@
-// Scatter for the scenery: the props atlas (assets/blockout/env_props.glb) instanced in chunks so whole
-// stretches of forest cull together, procedural grass, wind sway, ambient particles, light pools, cloud shadow.
+// Scatter for the scenery: the prop atlases (ATLASES: a later one replaces names of an earlier one) instanced in
+// chunks so whole stretches of forest cull together, grass, wind, ambient particles, light pools, cloud shadow.
+// Materials in an atlas: srf_* / srfw_* are dressed by js/surfaces.js; fol and fol_petal are leaf cards cut from the
+// sheet painted in js/scenery-foliage.js; glow_* and water as ever; anything else is plain vertex colour (MATS.env).
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { leafSheet, CELL } from './scenery-foliage.js';
 
-const ATLAS_URL = new URL('../assets/blockout/env_props.glb', import.meta.url).href;
+const ATLASES = ['env_props', 'env_nature'].map(n => new URL(`../assets/blockout/${n}.glb`, import.meta.url).href);
 export const uTime = { value: 0 };
 export const uWind = { value: 1 };
+// people who ask their system for less motion get a breath of wind instead of a breeze
+const calmMq = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
+const uCalm = { value: calmMq?.matches ? 0.12 : 1 };
+calmMq?.addEventListener?.('change', () => { uCalm.value = calmMq.matches ? 0.12 : 1; });
 
 // ---------------------------------------------------------------- see-through near the hero
 // Whatever stands between the camera and the hero (a tree, a roof, a wall) is cut away in a dithered window
@@ -37,62 +44,117 @@ export function seeThrough(mat) {
 }
 
 // ---------------------------------------------------------------- materials
-function windPatch(mat, a, b, upNormals = false) {
-  // sway in the instance's own space: a * height + b * height^2, phase from where the instance stands
-  mat.onBeforeCompile = s => {
-    s.uniforms.uTime = uTime; s.uniforms.uWind = uWind;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime; uniform float uWind;')
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-      #ifdef USE_INSTANCING
-        { vec3 ip = instanceMatrix[3].xyz; float hgt = max(0.0, transformed.y);
-          float sw = sin(uTime * 1.3 + ip.x * 0.31 + ip.z * 0.23) * 0.6 + sin(uTime * 2.7 + ip.x * 0.83 - ip.z * 0.57) * 0.3 + 0.25;
-          float amt = (${a.toFixed(4)} * hgt + ${b.toFixed(4)} * hgt * hgt) * uWind * sw;
-          transformed.x += amt; transformed.z += amt * 0.6; }
-      #endif`);
-    // leaves and blades are lit the same from both sides (no dark backs)
-    if (upNormals) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'));
-  };
-  mat.customProgramCacheKey = () => `wind-${a}-${b}-${upNormals}`;
+// Add a shader patch on top of whatever the material already does (a dressed surface, the fade window).
+function chain(mat, key, fn) {
+  const prev = mat.onBeforeCompile, k0 = mat.customProgramCacheKey;
+  mat.onBeforeCompile = (s, r) => { prev?.call(mat, s, r); fn(s); };
+  mat.customProgramCacheKey = () => (k0 ? k0.call(mat) : '') + '|' + key;
   return mat;
 }
+// The wind, in the instance's own space. The whole plant leans by a * height + b * height^2 with the gust that is
+// passing where it stands (a slow wave that crosses the field, so wheat ripples); mass: how far leaves drift in
+// slow clumps on top of that (metres); vGust: the wave, for the light that runs over a field with it.
+function windPatch(mat, a, b, mass = 0, sheen = 0) {
+  return chain(mat, `wind-${a}-${b}-${mass}-${sheen}`, s => {
+    s.uniforms.uTime = uTime; s.uniforms.uWind = uWind; s.uniforms.uCalm = uCalm;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime, uWind, uCalm;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+      #ifdef USE_INSTANCING
+        { vec3 ip = instanceMatrix[3].xyz; float hgt = max(0.0, transformed.y), w = uWind * uCalm;
+          float gust = sin(uTime * 1.05 - ip.x * 0.34 - ip.z * 0.21);
+          float sw = gust * 0.55 + sin(uTime * 2.3 + ip.x * 0.83 - ip.z * 0.57) * 0.22 + 0.25;
+          float amt = (${a.toFixed(4)} * hgt + ${b.toFixed(4)} * hgt * hgt) * w * sw;
+          transformed.x += amt; transformed.z += amt * 0.6;
+          ${mass ? `float mp = ip.x * 1.7 + ip.z * 2.3 + dot(position, vec3(0.9, 1.3, 1.1));
+          transformed += vec3(sin(uTime * 1.6 + mp), sin(uTime * 2.1 + mp * 1.3) * 0.5, cos(uTime * 1.3 + mp)) * (${mass.toFixed(3)} * min(1.0, hgt) * w);` : ''}
+          ${sheen ? `vColor.rgb *= 1.0 + (gust * 0.5 + 0.1) * ${sheen.toFixed(2)} * min(1.0, w) * smoothstep(0.1, 0.5, hgt);` : ''} }
+      #endif`);
+  });
+}
+// Leaf cards: paint x the sheet, alpha held up as the card gets small, the same light on both sides of a leaf and a
+// little sun through it. petal: only the pale parts (petals) take the instance colour, stems stay green.
+const LEAFY = [];
+function leafy(o, petal = false) {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0, side: THREE.DoubleSide, alphaTest: 0.42, alphaToCoverage: true, ...o });
+  LEAFY.push(m);
+  return chain(m, 'leaf' + petal, s => {
+    if (petal) s.vertexShader = s.vertexShader.replace('#include <color_vertex>', `#include <color_vertex>
+      #ifdef USE_INSTANCING_COLOR
+        { float hi = max(color.r, max(color.g, color.b)), sat = hi > 0.0 ? 1.0 - min(color.r, min(color.g, color.b)) / hi : 0.0; vColor.rgb = color.rgb * mix(instanceColor.rgb, vec3(1.0), smoothstep(0.15, 0.4, sat)); }
+      #endif`);
+    s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `#ifdef USE_MAP
+        { vec4 lf = texture2D(map, vMapUv); vec2 lx = dFdx(vMapUv) * 1024.0, ly = dFdy(vMapUv) * 1024.0;
+          float lod = max(0.0, 0.5 * log2(max(dot(lx, lx), dot(ly, ly)) + 1e-6));
+          diffuseColor.rgb *= lf.rgb * 2.0; diffuseColor.a *= lf.a * (1.0 + lod * 0.24); }
+      #endif`)
+      .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'))
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      #if NUM_DIR_LIGHTS > 0
+        { float thru = saturate(0.55 - 0.45 * dot(normal, directionalLights[0].direction)); reflectedLight.indirectDiffuse += BRDF_Lambert(diffuseColor.rgb) * directionalLights[0].color * vec3(1.0, 1.06, 0.62) * thru * 0.3; }
+      #endif`);
+  });
+}
 const std = o => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0, ...o });
+const TREE_BEND = [0.004, 0.0035], PLANT_BEND = [0.02, 0.1];
 export const MATS = {
   env: std({}), env_ds: std({ side: THREE.DoubleSide }),
-  tree: windPatch(std({}), 0.004, 0.0035), tree_ds: windPatch(std({ side: THREE.DoubleSide }), 0.004, 0.0035),
-  plant: windPatch(std({ side: THREE.DoubleSide }), 0.03, 0.12, true),
-  grass: windPatch(std({ side: THREE.DoubleSide, roughness: 1 }), 0.02, 0.5, true),
+  leaf: windPatch(leafy({}), ...TREE_BEND, 0.05), plant: windPatch(leafy({}), ...PLANT_BEND, 0.012), petal: windPatch(leafy({}, true), ...PLANT_BEND, 0.01),
+  grass: windPatch(leafy({ roughness: 1 }), 0.02, 0.5, 0, 0.22),
   water: new THREE.MeshStandardMaterial({ color: '#3f9ab0', roughness: 0.12, metalness: 0.1, transparent: true, opacity: 0.86 }),
 };
-for (const k of ['env', 'env_ds', 'tree', 'tree_ds']) seeThrough(MATS[k]);
-const SWAY_TREE = /^(tree_(?!crystal|burnt|dead)|cactus)/, SWAY_PLANT = /^(bush|fern|reeds|grass|wheat|flowers|hedge|lilypad|coral)/;
+for (const k of ['env', 'env_ds', 'leaf']) seeThrough(MATS[k]);
+// the shadow of a crown is cut from the same leaves and moves with them
+const leafDepth = windPatch(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }), ...TREE_BEND, 0.05);
+const SWAY_TREE = /^(tree_(?!crystal)|cactus)/, SWAY_PLANT = /^(bush|fern|reeds|grass|wheat|flowers|hedge|lilypad|coral)/, STILL = /^(rock_|cliff|log|stump|mound|lilypad)/;
+const BOTH_SIDES = /^srfw?_(cloth|canvas|leaf|thatch)/;
+
+// Surface materials (srf_*, srfw_*): js/surfaces.js dresses them by name. One material per name and kind of sway, for
+// every atlas and kit piece that asks. Without the library, or for a name it does not know, they are plain paint.
+let dress = null;
+const surf = new Map();
+function surfaceMat(mat, sway) {
+  const key = mat.name + '|' + sway;
+  if (surf.has(key)) return surf.get(key);
+  let m = null;
+  if (dress) { const c = std({ roughness: mat.roughness ?? 0.9, metalness: mat.metalness ?? 0 }); c.name = mat.name; try { m = dress(c, { instanced: true }); } catch (e) { console.warn('scenery: surface', mat.name, e?.message || e); } }
+  if (m) m.vertexColors = true; else if (!sway) { m = BOTH_SIDES.test(mat.name) ? MATS.env_ds : MATS.env; surf.set(key, m); return m; } else m = std({});
+  if (BOTH_SIDES.test(mat.name)) m.side = THREE.DoubleSide;
+  if (sway === 'tree') windPatch(m, ...TREE_BEND); else if (sway === 'plant') windPatch(m, ...PLANT_BEND);
+  seeThrough(m); surf.set(key, m);
+  return m;
+}
 
 // ---------------------------------------------------------------- atlas
 let atlasP = null, atlasDone = false;
 const parts = new Map();          // prop name -> [{ geometry, material, glow }]
 export const glowMats = new Map();   // glow material name -> material (scenery brightens them at night)
+function useMaterial(mat, prop) {
+  const name = mat.name || 'env', sway = SWAY_TREE.test(prop) ? 'tree' : SWAY_PLANT.test(prop) && !STILL.test(prop) ? 'plant' : '';
+  if (name.startsWith('glow_')) { if (!glowMats.has(name)) { mat.userData.base = mat.emissiveIntensity; glowMats.set(name, seeThrough(mat)); } return glowMats.get(name); }
+  if (name === 'water') return MATS.water;
+  if (name === 'fol') return sway === 'tree' || STILL.test(prop) ? MATS.leaf : MATS.plant;
+  if (name === 'fol_petal') return MATS.petal;
+  if (/^srfw?_/.test(name)) return surfaceMat(mat, sway);
+  if (sway === 'tree') return surfaceMat({ name: 'env' }, 'tree');
+  return name === 'env_ds' ? MATS.env_ds : MATS.env;
+}
 export function loadAtlas() {
   if (atlasP) return atlasP;
-  atlasP = new Promise(res => {
-    new GLTFLoader().load(ATLAS_URL, g => {
-      for (const node of g.scene.children) {
-        const list = [];
-        node.updateMatrixWorld(true);
-        node.traverse(m => {
-          if (!m.isMesh) return;
-          const mats = Array.isArray(m.material) ? m.material : [m.material];
-          for (const mat of mats) {
-            const name = mat.name || 'env';
-            let use;
-            if (name.startsWith('glow_')) { if (!glowMats.has(name)) { mat.userData.base = mat.emissiveIntensity; glowMats.set(name, seeThrough(mat)); } use = glowMats.get(name); }
-            else if (name === 'water') use = MATS.water;
-            else { const ds = name === 'env_ds'; use = SWAY_TREE.test(node.name) ? (ds ? MATS.tree_ds : MATS.tree) : SWAY_PLANT.test(node.name) ? MATS.plant : (ds ? MATS.env_ds : MATS.env); }
-            list.push({ geometry: m.geometry, material: use, glow: name.startsWith('glow_') });
-          }
-        });
-        parts.set(node.name, list);
-      }
-      atlasDone = true; res(parts);
-    }, undefined, e => { console.warn('scenery: props atlas missing', e?.message || e); atlasDone = true; res(parts); });
+  const sheet = leafSheet(); for (const m of LEAFY) m.map = sheet;
+  const lib = import('./surfaces.js').then(m => { dress = m.dress || null; }, () => { });
+  const files = ATLASES.map(url => new Promise(res => new GLTFLoader().load(url, res, undefined, e => { console.warn('scenery: atlas missing', url, e?.message || e); res(null); })));
+  atlasP = lib.then(() => Promise.all(files)).then(list => {
+    for (const g of list) for (const node of g?.scene.children || []) {
+      const out = [];
+      node.updateMatrixWorld(true);
+      node.traverse(m => {
+        if (!m.isMesh) return;
+        for (const mat of Array.isArray(m.material) ? m.material : [m.material]) out.push({ geometry: m.geometry, material: useMaterial(mat, node.name), glow: !!mat.name?.startsWith('glow_') });
+      });
+      parts.set(node.name, out);
+    }
+    atlasDone = true;
+    return parts;
   });
   return atlasP;
 }
@@ -100,11 +162,20 @@ export const hasProp = name => parts.has(name);
 
 // ---------------------------------------------------------------- instancing in chunks
 const CHUNK = 44;
+// Fields are full of monsters: nothing that grows in the open may stand taller than this. [its height at scale 1, the most it may be]
+const KNEE = { grass: [0.42, 0.46], grass_tall: [0.62, 0.55], wheat: [0.62, 0.58], fern: [0.5, 0.52], bush_dry: [0.62, 0.62], reeds: [1.1, 0.95], bush: [0.78, 0.8], bush_flower: [0.74, 0.8] };
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _e = new THREE.Euler(), _c = new THREE.Color();
 // items: [{ x, y, z, rot, s, sy, color, tilt }]. Returns a Group (filled when the atlas has loaded).
 export function scatter(name, items, { cast = true, receive = true, chunk = CHUNK, geometry = null, material = null } = {}) {
   const group = new THREE.Group(); group.name = 'scatter:' + name;
   if (!items.length) return group;
+  const cap = KNEE[name]; if (cap) for (const it of items) { const h = cap[0] * (it.s ?? 1) * (it.sy ?? 1); if (h > cap[1]) it.sy = (it.sy ?? 1) * cap[1] / h; }
+  if (name === 'grass' && geometry === tufts[0]) {           // a meadow is several plants: which one grows here comes in drifts
+    const kinds = [[], [], []];
+    for (const it of items) kinds[tuftOf(it.x, it.z)].push(it);
+    kinds.forEach((list, k) => { if (list.length) group.add(...scatter('tuft', list, { cast, receive, chunk: k ? chunk * 2 : chunk, geometry: tufts[k], material }).children); });
+    return group;
+  }
   const build = list => {
     if (!list || !list.length) return;
     const cells = new Map();
@@ -120,6 +191,7 @@ export function scatter(name, items, { cast = true, receive = true, chunk = CHUN
       });
       im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
       im.castShadow = cast && !part.glow; im.receiveShadow = receive;
+      if (part.material === MATS.leaf) im.customDepthMaterial = leafDepth;
       im.computeBoundingSphere();
       group.add(im);
     }
@@ -130,24 +202,35 @@ export function scatter(name, items, { cast = true, receive = true, chunk = CHUN
 }
 
 // ---------------------------------------------------------------- grass
-let grassGeo = null;
-export function grassGeometry() {
-  if (grassGeo) return grassGeo;
-  const pos = [], col = [], nor = [], idx = [];
-  const blades = 9;
-  for (let b = 0; b < blades; b++) {
-    const a = b / blades * Math.PI * 2 + (b % 2) * 0.6, r = 0.04 + (b % 3) * 0.07, h = 0.24 + ((b * 7) % 5) * 0.04, lean = 0.08 + (b % 3) * 0.06;
-    const bx = Math.cos(a) * r, bz = Math.sin(a) * r, dx = Math.cos(a), dz = Math.sin(a), px = -dz * 0.05, pz = dx * 0.05, k = pos.length / 3;
-    const add = (x, y, z, v) => { pos.push(x, y, z); col.push(v, v, v); nor.push(dx * 0.12, 1, dz * 0.12); };
-    add(bx - px, 0, bz - pz, 0.7); add(bx + px, 0, bz + pz, 0.7);
-    add(bx - px * 0.75 + dx * lean * 0.45, h * 0.55, bz - pz * 0.75 + dz * lean * 0.45, 0.88); add(bx + px * 0.75 + dx * lean * 0.45, h * 0.55, bz + pz * 0.75 + dz * lean * 0.45, 0.88);
-    add(bx + dx * lean, h, bz + dz * lean, 1.06);
-    idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2, k + 2, k + 3, k + 4);
+// Tufts of leaf cards: each card leans out from the middle and bends once. Paint is a grey ramp (dark at the root);
+// the instance colour is the ground it grows from. tufts: lush blades, seeding grass, a mat of clover.
+let tufts = [];
+const hash2 = (x, z) => { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); };
+function noise2(x, z) { const i = Math.floor(x), j = Math.floor(z), u = x - i, v = z - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v); return (hash2(i, j) * (1 - a) + hash2(i + 1, j) * a) * (1 - b) + (hash2(i, j + 1) * (1 - a) + hash2(i + 1, j + 1) * a) * b; }
+const tuftOf = (x, z) => { const n = noise2(x * 0.16 + 7, z * 0.16 - 3) * 0.7 + hash2(x * 3.1, z * 2.7) * 0.3; return n > 0.66 ? 1 : n < 0.3 ? 2 : 0; };
+function tuft(cards) {
+  const pos = [], col = [], nor = [], uv = [], idx = [];
+  for (const { cell, a, r, w, h, lean, y = 0, v = 1, flat = false } of cards) {
+    const dx = Math.cos(a), dz = Math.sin(a), px = -dz, pz = dx, cu = (cell % 4) / 4, cv = Math.floor(cell / 4) / 4, k0 = pos.length / 3, e = 0.004;
+    const add = (x, yy, z, u, t, c, ny) => { pos.push(x, yy, z); col.push(c * v, c * v, c * v); const l = Math.hypot(dx * 0.35, ny, dz * 0.35); nor.push(dx * 0.35 / l, ny / l, dz * 0.35 / l); uv.push(cu + e + u * (0.25 - 2 * e), cv + e + t * (0.25 - 2 * e)); };
+    if (flat) for (const [u, t] of [[0, 0], [1, 0], [0, 1], [1, 1]]) add(dx * r + (u - 0.5) * w * dx + (t - 0.5) * w * px, y + (u - 0.5) * lean, dz * r + (u - 0.5) * w * dz + (t - 0.5) * w * pz, u, t, 1, 2);
+    else for (const [t, out, c] of [[0, 0, 0.62], [0.5, 0.3, 0.9], [1, 1, 1.12]]) for (const u of [0, 1]) add(dx * (r + lean * out) + px * (u - 0.5) * w, h * t, dz * (r + lean * out) + pz * (u - 0.5) * w, u, 1 - t, c, 1);
+    const n = flat ? 1 : 2; for (let q = 0; q < n; q++) idx.push(k0 + q * 2, k0 + q * 2 + 1, k0 + q * 2 + 2, k0 + q * 2 + 1, k0 + q * 2 + 3, k0 + q * 2 + 2);
   }
-  grassGeo = new THREE.BufferGeometry();
-  grassGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); grassGeo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  grassGeo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); grassGeo.setIndex(idx);
-  return grassGeo;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+  return g;
+}
+export function grassGeometry() {
+  if (tufts.length) return tufts[0];
+  const ring = (n, a0, o) => Array.from({ length: n }, (_, i) => ({ a: a0 + i / n * Math.PI * 2, ...o(i) }));
+  tufts = [
+    tuft(ring(4, 0.3, i => ({ cell: CELL.grass, r: 0.02 + (i % 2) * 0.05, w: 0.46 + (i % 3) * 0.06, h: 0.42 - (i % 3) * 0.07, lean: 0.12 + (i % 2) * 0.07, v: 0.94 + (i % 2) * 0.1 }))),
+    tuft([...ring(2, 0.9, i => ({ cell: CELL.grass, r: 0.03, w: 0.42, h: 0.28, lean: 0.12 })), ...ring(2, 0.1, i => ({ cell: CELL.seed, r: 0.02, w: 0.44, h: 0.44 - i * 0.05, lean: 0.1, v: 1.08 }))]),
+    tuft([{ cell: CELL.clover, a: 0.4, r: 0.02, w: 0.5, lean: 0.02, y: 0.07, flat: true }, { cell: CELL.clover, a: 2.2, r: 0.2, w: 0.4, lean: 0.06, y: 0.11, v: 1.1, flat: true }, ...ring(2, 1.4, () => ({ cell: CELL.grass, r: 0.08, w: 0.3, h: 0.2, lean: 0.1 }))]),
+  ];
+  return tufts[0];
 }
 
 // ---------------------------------------------------------------- ambient particles
