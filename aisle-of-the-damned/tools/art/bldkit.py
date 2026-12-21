@@ -82,7 +82,7 @@ PARTS = {}
 
 
 GLYPHS = {
-    '0': '01110 10001 10011 10101 11001 10001 01110', '1': '00100 01100 00100 00100 00100 00100 01110', '2': '01110 10001 00001 00110 01000 10000 11111',
+    '0': '01110 10001 10001 10001 10001 10001 01110', '1': '00100 01100 00100 00100 00100 00100 01110', '2': '01110 10001 00001 00110 01000 10000 11111',
     '3': '11110 00001 00001 01110 00001 00001 11110', '4': '00010 00110 01010 10010 11111 00010 00010', '5': '11111 10000 11110 00001 00001 10001 01110',
     '7': '11111 00001 00010 00100 01000 01000 01000', '9': '01110 10001 10001 01111 00001 00010 01100', '-': '00000 00000 00000 11111 00000 00000 00000',
     '.': '00 00 00 00 00 11 11', 'O': '01110 10001 10001 10001 10001 10001 01110', 'P': '11110 10001 10001 11110 10000 10000 10000',
@@ -697,6 +697,14 @@ class B:
                     sec = [(ridge_r * 1.15, -ridge_r * 0.75), (ridge_r * 0.8, ridge_r * 0.35, 1), (0, ridge_r * 0.75, 1), (-ridge_r * 0.8, ridge_r * 0.35, 1), (-ridge_r * 1.15, -ridge_r * 0.75)]
                     self.sweep([p, q], sec, ridge, ridge_mat or mat, jit=0.1, scale=[1.0, 1.1], smooth=True)
 
+    def shuffle(self, start, key=0, w=0.6, size=1.8):
+        """Give every copper sheet between two seams its own piece of the tile, so its verdigris does not repeat."""
+        for f in range(start, len(self.U)):
+            k = math.floor(sum(u[0] for u in self.U[f]) / len(self.U[f]) / w)
+            r = random.Random(k * 7919 + key)
+            du, dv = r.randrange(3) * w, r.random() * size
+            self.U[f] = [(u + du, v + dv) for u, v in self.U[f]]
+
     def seamed(self, quad, col='#b4683a', dark='#7c4630', green='#5fae93', pale='#9ad6bd', mat='srf_copper', rib=0.6, rows=4, wet=0.5, bulge=0.0, ribs=True, seam=0.055, ribcol=None):
         """A copper slope of sheets with standing seams; verdigris gathers along the seams, runs down and pools at the
         eave. quad: bottom left, bottom right, top right, top left, seen from outside."""
@@ -719,7 +727,9 @@ class B:
             g = sm(0.62 - wet * 0.45, 1.0, 0.5 * ns((i // 2) * 3.1 + sd, v * 1.1, 0.7) + 0.5 * drip + 0.3 * (1 - v) ** 3 + wet * 0.3) * 0.75
             base = mix(col, dark, 0.5 * ns(u * w * 0.8 + sd, v * h * 0.5))
             return mul(mix(base, green, g), 0.95 + 0.12 * v)
+        at = len(self.U)
         self.sheet(P, nu, rows, n * 0.6, h, K, mat, smooth=True, uv0=(int(sd) * 0.6, 0))
+        self.shuffle(at, int(sd * 7))
         if ribs:
             for i in range(n + 1):
                 u = i / n

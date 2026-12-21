@@ -119,7 +119,7 @@ def shop(m, roof, trim, stripes, sign):
                     m.door(0, 0.13, 0.95, 1.95, col=trim, frame=OAK3, pane=False)
                     m.chips(3.3, 1.5, BRICK, mat='srf_brick', n=3)
         S = m.Slope(9.7, 6.4, 3.0, sag=0.26, puff=0.03, wave=0.06, seed=51)
-        m.slabs(S, (0, 0, Z), roof, 'srf_tile_clay', cv=0.8, courses=5, wid=0.6, ridge=roof[1], mossy=0.3, gone=0.012, slip=0.08, verge=OAK3)
+        m.slabs(S, (0, 0, Z), roof, 'srf_tile_clay', cv=0.8, courses=5, wid=0.6, ridge=roof[1], mossy=0.3, gone=0.003, slip=0.08, verge=OAK3)
     # the gable that looks at the street: bay window below, the grocer's bedroom above
     gx, gy, gw = -2.75, -2.55, 3.1
     for f, span, off in (('-y', gw, 0), ('+x', 1.0, gw / 2), ('-x', 1.0, gw / 2)):
@@ -215,13 +215,13 @@ def register(model):
     def _(m):
         """Clay tiles, a gable to the street, and the sign nobody can miss: a bag of shopping taller than the shopkeeper."""
         shop(m, CLAY, '#3f7a6a', ('#c8452f', CREAM), paper_bag)
-        hook_tag(m, -4.55, -3.05, 2.75, s=0.62)
+        hook_tag(m, -4.72, -3.35, 2.7, s=0.68)
 
     @model('town_store_b', **shopmap)
     def _(m):
         """The same street, the shop next door: plum tiles, blue shutters, milk and eggs."""
         shop(m, PLUM, '#3f6f96', ('#3f7fa0', CREAM), milk_and_eggs)
-        hook_tag(m, -4.55, -3.05, 2.75, s=0.62, col='#e9dfc6')
+        hook_tag(m, -4.72, -3.35, 2.7, s=0.68, col='#e9dfc6')
 
     # ============================================================ the guild hall (and the bank), 11 x 10.2 x 13.8
     @model('town_guildhall', remap={'srf_planks': 'srf_timber', 'srf_cloth': 'srf_stone_smooth', 'srf_plaster': 'srf_stone_smooth'}, dirt=0.35)
@@ -377,7 +377,7 @@ def register(model):
             for i in range(4):
                 j = (i + 1) % 4
                 P0, P1, Q1, Q0 = Vector((*p[i], za)), Vector((*p[j], za)), Vector((*q[j], zb)), Vector((*q[i], zb))
-                m.sheet(lambda u, v, P0=P0, P1=P1, Q0=Q0, Q1=Q1: P0.lerp(P1, u).lerp(Q0.lerp(Q1, u), v), 2, 2, 2 * a, zb - za, lambda u, v: mix(BRICK[0], '#5a3a34', 0.25 + 0.5 * ns(u * 3, v * 3 + za)), 'srf_stone_rubble', uv0=(0, za))
+                m.sheet(lambda u, v, P0=P0, P1=P1, Q0=Q0, Q1=Q1: P0.lerp(P1, u).lerp(Q0.lerp(Q1, u), v), 2, 2, 2 * a, zb - za, lambda u, v: mix(BRICK[2], BRICK[3], 0.8 * ns(u * 3, v * 3 + za)), 'srf_stone_rubble', uv0=(0, za))
             m.box((2 * b + 0.2, 2 * b + 0.2, 0.16), (cx + xb, cyy, zb), STONE[2] if zb < 7 else STONE[3], 'srf_stone_smooth', ch=0.05)
         for z, x, y in ((3.3, -0.4, -0.86), (4.6, 0.3, -0.76), (5.1, -0.2, -0.7), (6.3, 0.1, -0.6), (3.7, 0.5, -0.83)):
             m.boss(cx + x - 0.2, cx + x + 0.2, z, z + 0.18, 0.07, BRICK[2], 'srf_stone_smooth', y=cyy + y, ch=0.03)
