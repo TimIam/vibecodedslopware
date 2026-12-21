@@ -171,6 +171,9 @@ status = the `PTxxx` code (401 sign in, 402 gold, 403 not yours / wrong server, 
 | `learn_profession` / `unlearn_profession` | One primary; switching deletes the old primary's skill |
 | `craft_item(p_character, p_recipe, p_for_class?)` | Below |
 | `salvage_item(p_character, p_item)` | items.js `salvage`: goods give their reagent, gear gives its material by armor/weapon type plus dust, essence and crystals by rarity; needs salvaging at `gatherSkill(tier)` |
+| `pick_mushroom(p_character, p_tier)` | Mycology (20261221130000): anyone picks one Unidentified Mushroom. The server rolls its kind into `aotd.mushroom_secrets` (RLS, no policy, no grants). Tier clamped to `tier_of(level) + 1`, one pick per `myco_pick_secs` (4 s, PT429) |
+| `identify_mushroom(p_character, p_item)` | A mycologist at `identify_skill(kind)` turns it into the real mushroom (topping up a bag stack), skill-up as gathering; below that, PT409 "beyond your knowledge (needs mycology N)" |
+| `inspect_mushroom(p_character, p_item)` | A mycologist's eye on an unknown mushroom in their bag or bank or on any shelf of their server: `{known, def, name, fair, req}`, or `{known: false, req}` below the requirement. The kind never appears in `item_json`, `list_shop` or `load_character`. A guard trigger stops any other path (claim_loot, give_stack, a stack top-up) from minting a mushroom |
 | `invite_to_group`, `my_invites`, `accept_invite`, `leave_group` | Groups of 6 on one server |
 | `accept_quest`, `quest_progress_save`, `turn_in_quest` | Below |
 | `list_houses(p_server)`, `list_shop(p_house)` | The street (each house with `owner_level`), and one store's fixtures, listings (each with `listed_at` and whole `listed_days`), staff, `owner_level` and `register` (the Register of First Sale stands in it) |

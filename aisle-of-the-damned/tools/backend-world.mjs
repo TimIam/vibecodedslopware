@@ -16,6 +16,8 @@ import { FIXTURES } from '../js/data.js';
 const dir = fileURLToPath(new URL('../../supabase/migrations/', import.meta.url));
 export const WORLD_MIGRATIONS = ['20261221090000_aotd_massive_world.sql', '20261221090100_aotd_world_data.sql', '20261221100000_aotd_bigger_interiors.sql',
   '20261221110000_aotd_price_floors_and_fixtures.sql', '20261221120000_aotd_shelf_slots.sql'];
+// Migrations after the massive world, each with its own checks (Mycology: tools/backend-mycology.mjs).
+export const LATER_MIGRATIONS = ['20261221130000_aotd_mycology.sql'];
 // What the server's open_store / fit_layout should do to a layout on a floor of [w, h] (js/shop.js layoutShift):
 // the fixtures that stay (moved) and the ones that come down, with the gold they refund.
 const dimsOf = f => { const k = FIXTURE_KINDS[f.kind], t = f.rot === 90 || f.rot === 270; return [t ? k.h : k.w, t ? k.w : k.h]; };
@@ -34,7 +36,9 @@ export async function checkWorld({ ok, eq, PGlite }) {
   // ---- static ----------------------------------------------------------------------------------------
   const text = WORLD_MIGRATIONS.map(f => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
   const code = fs.readFileSync(path.join(dir, WORLD_MIGRATIONS[0]), 'utf8').replace(/--[^\n]*/g, '');
-  ok(allFiles().slice(-WORLD_MIGRATIONS.length).join() === WORLD_MIGRATIONS.join(), 'the massive-world migrations are the newest five');
+  const later = LATER_MIGRATIONS.length ? allFiles().slice(-LATER_MIGRATIONS.length) : [];
+  ok(allFiles().slice(-(WORLD_MIGRATIONS.length + LATER_MIGRATIONS.length), allFiles().length - LATER_MIGRATIONS.length).join() === WORLD_MIGRATIONS.join() && later.join() === LATER_MIGRATIONS.join(),
+    'the massive-world migrations are the five before the later ones (' + LATER_MIGRATIONS.join(', ') + ')');
   const fns = [...code.matchAll(/create (?:or replace )?function (aotd\.\w+)\(([^)]*)\)[\s\S]*?\$\$([\s\S]*?)\$\$;/g)]
     .map(m => ({ name: m[1], args: m[2], head: m[0].slice(0, m[0].indexOf('$$')), body: m[3] }));
   ok(fns.length > 50, `massive world: ${fns.length} functions`);

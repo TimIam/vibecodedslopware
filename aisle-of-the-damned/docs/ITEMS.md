@@ -173,7 +173,43 @@ level 10 need Glimmer Dust and from level 19 also Essence of Markdown, so high-e
 runs on salvaged loot. The check confirms every recipe material can be gathered, salvaged or
 looted.
 
-## Crafting quality (Dark Age of Camelot style)
+## Mycology
+
+Mycology is a secondary profession made of knowledge, not gathering. Anyone, with or without it, picks
+**Wild Mushrooms** (zone nodes, `kind: 'mushroom'`: about 30% as many as the herb and ore nodes in Sporewood,
+8% elsewhere). Every pick is one **Unidentified Mushroom** (`unidentified_mushroom`). It never stacks, and it looks
+the same to every player: one name, one text, one flat price (fair 5g, so a vendor pays 1g). What it really is was
+rolled when it was picked, by the tier of the ground it grew on (`rollMushroomKind`), and it stays sealed. Offline
+`item.spore` holds the kind as a salted index. Online the item carries nothing: the server's `aotd.mushroom_secrets`
+holds the kind, and no player can read that table.
+
+Each of the 5 tiers has one kind of each class, so there are 25 kinds (`myco_*` materials, source `mycology`):
+
+| Class | Weight | Value | Mycology to identify | Tier 1 … tier 5 |
+|---|---|---|---|---|
+| dud | 30% | 1g | 60 × (t − 1) | Soggy Bracket … Frostbitten Fluff |
+| food | 30% | 1.5 × tier fair | 60 × (t − 1) | Cellar Button … Snowcap Enoki |
+| reagent | 20% | 2.5 × tier fair | 60 × (t − 1) | Gillshade Glowcap … Lantern Gill |
+| poison | 14% | 1 × tier fair | 60 × (t − 1) | False Button … Frost Deathcap |
+| rare | 6% | 10 × tier fair | 60 × (t − 1) + 25 | Golden Chanterelle (30g) … Last-Aisle Morel (280g) |
+
+An unknown mushroom is worth about 5.6g on average in tier 1, then 10.4, 19.1, 30.7 and 47.6g in tiers 2 to 5
+(`mushroomExpectedValue`), but it always sells for its flat 5g. That gap is the gamble, and it is the
+mycologist's margin.
+
+- **Identify** (`identifyMushroom`, Crafting window → Mycology, or double-click it in the bag): a mycologist whose
+  skill reaches the kind's requirement turns it into the real mushroom and rolls a gathering skill-up against that
+  requirement (`SKILL_UP.gather`). Below the requirement it stays unknown and says only "needs Mycology N".
+  A brand-new mycologist (0) can identify tier-1 commons, but tier-1 rares need 25. Real mushrooms stack to 10 and
+  count as produce (a shelf or a produce bin takes them).
+- **The mycologist's eye** (`mycoRead`): on any unidentified mushroom (your bag, a trade, someone's shelf), a
+  mycologist at the requirement sees its kind and value. The shop list shows it as "your eye: Golden Chanterelle
+  ~30g"; everyone else sees only "Unidentified Mushroom". Below the requirement the eye reads only the skill it
+  needs. A non-mycologist sees "Only a mycologist can tell what it is."
+- Shops: NPC shoppers and vendors treat every unknown mushroom as the flat 5g. Neighbours' stores (`restockNeighbor`)
+  and the offline world's bot stores each keep two of them from their own level band, priced 1 to 2.5 times flat.
+
+
 
 Every crafted item rolls a quality from 94 to 101 (`qualityOdds(skill, reqSkill)` gives the
 exact odds). The lean is min(1, (skill − requirement) / 200): the further you are over a

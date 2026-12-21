@@ -98,7 +98,9 @@ export async function generate() {
       b.kind === 'armor' ? P.SLOT_WEIGHT[b.slot] : b.kind === 'jewel' ? P.SLOT_WEIGHT[b.jewel] : I.WEAPON_TYPES[b.weaponType].weight])));
   const defs = [];
   for (const [id, g] of Object.entries(D.GOODS)) defs.push([q(id), q(g.name), q('goods'), g.fair, 'null', q('drop'), 'null', q(I.GOOD_REAGENTS[id] || null), 'null', 'null', 'null', 'null', I.STACK_MAX.good]);
-  for (const m of Object.values(I.MATERIALS)) defs.push([q(m.id), q(m.name), q('material'), m.fair, m.tier, q(m.source), q(m.use), 'null', 'null', 'null', 'null', 'null', I.STACK_MAX.mat]);
+  // mushrooms (source forage / mycology) came later: their rows are in 20261221130000_aotd_mycology.sql, checked by
+  // tools/backend-world.mjs, so this applied seed block stays what it was
+  for (const m of Object.values(I.MATERIALS).filter(x => !['forage', 'mycology'].includes(x.source))) defs.push([q(m.id), q(m.name), q('material'), m.fair, m.tier, q(m.source), q(m.use), 'null', 'null', 'null', 'null', 'null', I.STACK_MAX.mat]);
   for (const [id, c] of Object.entries(I.CONSUMABLES)) defs.push([q(id), q(c.name), q('consumable'), 1, 'null', q('craft'), 'null', 'null', q(c.effect), q(c.stat || null), c.base, c.per, I.STACK_MAX.consumable]);
   out.push(rows('item_defs', ['id', 'name', 'kind', 'fair', 'tier', 'source', 'use', 'reagent', 'effect', 'stat', 'potency_base', 'potency_per', 'max_qty'], defs));
   out.push(rows('recipes', ['id', 'profession', 'name', 'level', 'req_skill', 'output_kind', 'output_base', 'output_id', 'mats', 'yields', 'mat_cost'],

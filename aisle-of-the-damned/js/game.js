@@ -1083,6 +1083,7 @@ export function createGame({ seed = 1 } = {}) {
   G.gather = nodeId => {
     const n = G.zone?.nodes.find(x => x.id === nodeId);
     if (!n || !G.nodeReady(n)) return { ok: false, reason: 'nothing to gather' };
+    if (n.kind === 'mushroom') return G.pickMushroom(n);
     const r = Craft.gatherWith(G.char.prof, n.prof, n.tier, G.r, { mat: n.mat, bonusChance: G.char.race === 'tuskling' && n.prof === 'herbalism' ? 0.03 : 0 });
     if (!r.ok) { say(r.reason, 'warn'); return r; }
     G.nodeCd[G.zoneId + n.id] = G.time + 60;
@@ -1091,6 +1092,66 @@ export function createGame({ seed = 1 } = {}) {
     storyFind(n.prof);
     say(`${n.prof === 'herbalism' ? 'Picked' : 'Mined'} ${r.mats.map(m => `${m.qty} ${m.name}`).join(', ')}${r.skillUp ? ` (${n.prof} ${G.char.prof.secondary[n.prof]})` : ''}.`, 'loot');
     return r;
+  };
+  // ---- Mycology (items.js): anyone picks an Unidentified Mushroom; a mycologist identifies it for skill, and can
+  // read one on anyone's shelf. Offline the kind is sealed on the item; online the server rolled it and keeps it.
+  G.pickMushroom = n => {
+    if (Bag.freeSlots(G.char.bag) < 1) { say('Bag is full.', 'warn'); return { ok: false, reason: 'bag full' }; }
+    const it = I.pickMushroom(n.tier, G.r);
+    it.lootedBy = G.char.name;
+    addToBag(it);
+    G.nodeCd[G.zoneId + n.id] = G.time + 60;
+    storyEvt({ type: 'gather', id: it.id, qty: 1 });
+    const server = Net.hasServerCharacter() ? Net.pickMushroom(n.tier, it) : null;
+    say(`Picked an Unidentified Mushroom.${Craft.knows(G.char.prof, 'mycology') ? '' : ' Only a mycologist can tell what it is.'}`, 'loot');
+    return { ok: true, mats: [it], item: it, server };
+  };
+  const mycoReads = new Map();     // online: listing item id -> the server's read of it (inspect_mushroom)
+  // What you can tell about an unidentified mushroom: { known, name?, fair?, req?, reason, pending? }.
+  G.mycoEye = it => {
+    if (!I.isUnidentified(it)) return null;
+    if (!Craft.knows(G.char.prof, 'mycology')) return { known: false, reason: 'learn Mycology to tell mushrooms apart' };
+    if (it.spore) return Craft.mycoEye(G.char.prof, it);
+    if (!it.netId || !Net.hasServerCharacter()) return { known: false, reason: 'you cannot make this one out' };
+    const key = it.netId + ':' + (G.char.prof.secondary.mycology || 0);
+    if (!mycoReads.has(key)) {
+      mycoReads.set(key, { known: false, pending: true, reason: 'looking closely...' });
+      Net.inspectMushroom(it).then(r => {
+        const d = r.data || {};
+        mycoReads.set(key, !r.ok ? { known: false, reason: 'you cannot make this one out' }
+          : d.known ? { known: true, id: d.def, name: d.name, fair: d.fair, req: d.req, cls: I.MATERIALS[d.def]?.myco }
+          : { known: false, req: d.req, reason: `beyond your knowledge (needs Mycology ${d.req})` });
+        G.mycoRevision = (G.mycoRevision || 0) + 1;
+      });
+    }
+    return mycoReads.get(key);
+  };
+  G.identify = bagIdx => {
+    const it = G.char.bag.slots[bagIdx];
+    if (!I.isUnidentified(it)) { say('That is not an unidentified mushroom.', 'warn'); return { ok: false, reason: 'not a mushroom' }; }
+    if (!Craft.knows(G.char.prof, 'mycology')) { say('Learn Mycology first.', 'warn'); return { ok: false, reason: 'learn Mycology first' }; }
+    // no seal on it (online, or bought from a store in net.js's offline world): only the server knows what it
+    // is, so ask it, then put its answer in the slot
+    if (!it.spore && it.netId && Net.hasServerCharacter()) {
+      return Net.identifyMushroom(it).then(r => {
+        if (!r.ok) { say(String(r.error || 'You cannot make this one out.').replace(/^\d+\s*/, ''), 'warn'); return r; }
+        const k = G.char.bag.slots.indexOf(it);
+        if (k >= 0) G.char.bag.slots[k] = null;
+        if (r.item) addToBag(r.item);
+        if (r.data?.skill != null) G.char.prof.secondary.mycology = r.data.skill;
+        const m = I.MATERIALS[r.item?.id] || {};
+        say(`Identified: ${m.name || 'a mushroom'}${m.myco ? ` (${m.myco}, about ${m.fair}g)` : ''} (mycology ${G.char.prof.secondary.mycology}).`, m.myco === 'rare' ? 'gold' : 'loot');
+        return { ok: true, mat: r.item, fromServer: true };
+      });
+    }
+    const was = G.char.prof.secondary.mycology || 0;
+    const r = Craft.identifySlot(G.char.prof, G.char.bag, bagIdx, G.r);
+    if (!r.ok) { say(r.reason[0].toUpperCase() + r.reason.slice(1) + '.', 'warn'); return r; }
+    addToBag(r.mat);
+    if (Net.hasServerCharacter() && it.netId) Net.identifyMushroom(it);     // the offline world follows along
+    const m = I.MATERIALS[r.mat.id];
+    say(`Identified: ${m.name} (${m.myco}, about ${m.fair}g)${r.skillUp ? ` (mycology ${G.char.prof.secondary.mycology})` : ''}.`, m.myco === 'rare' ? 'gold' : 'loot');
+    return { ...r, skillBefore: was };
   };
   G.skin = corpseId => {
     const c = G.corpses.find(x => x.id === corpseId);
@@ -1126,7 +1187,7 @@ export function createGame({ seed = 1 } = {}) {
         if (kind === 'story' && LATE_CAST.has(n.id) && !storyNeeds(n.id)) continue;
         out.push({ id: 'npc:' + n.id, kind, npc: n.id, label: n.name + (kind === 'giver' || kind === 'story' ? questMark(n.id) : ''), x: n.x, z: n.z, model: kind === 'store' ? 'fix_sign_price' : kind === 'vendor' ? 'staff_janitor' : kind === 'supplies' ? 'staff_stocker' : kind === 'story' ? 'customer_adventurer' : 'customer_villager' });
       }
-      for (const n of G.zone.nodes) if (G.nodeReady(n)) out.push({ id: n.id, kind: 'node', node: n.id, label: `${n.name} (${n.prof}${I.gatherSkill(n.tier) ? ' ' + I.gatherSkill(n.tier) : ''})`, x: n.x, z: n.z });
+      for (const n of G.zone.nodes) if (G.nodeReady(n)) out.push({ id: n.id, kind: 'node', node: n.id, label: n.kind === 'mushroom' ? `${n.name} (anyone can pick)` : `${n.name} (${n.prof}${I.gatherSkill(n.tier) ? ' ' + I.gatherSkill(n.tier) : ''})`, x: n.x, z: n.z });
       for (const c of G.corpses) out.push({ id: c.id, kind: 'skin', label: `Skin ${c.name} (${I.MATERIALS[c.skin]?.name || c.skin})`, x: c.x, z: c.z });
       // Grubb is a story NPC too (Other Rock): talk to it, or hand it Other Rock, while it walks its path
       const g = G.grubb();

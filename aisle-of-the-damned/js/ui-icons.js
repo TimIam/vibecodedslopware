@@ -4,6 +4,8 @@
 //   abilityIcon(ability, classId)  itemIcon(item)  slotIcon(slot)  classCrest(id)  raceCrest(id)  mobIcon(entity)
 //   profIcon(id)  fixtureIcon(type)  menuIcon(name)  glyph(name, palette)
 
+import { MATERIALS } from './items.js';
+
 // ---------------------------------------------------------------- shared paint
 const FILLS = {
   steel: ['#f4f8fc', '#aab6c4', '#5c6878'], iron: ['#8a8f9a', '#565b66', '#2c2f38'], gold: ['#fff1a8', '#f0b93a', '#a8690f'],
@@ -353,7 +355,12 @@ const ORE_FILL = { tin_scrap: 'steel', copper_coil: 'orange', iron_rebar: 'iron'
 const HIDE_FILL = { scrappy_hide: 'tan', spongy_hide: 'green', grave_hide: 'bone', scorched_hide: 'wood', frostfur_hide: 'glass' };
 const CLOTH_FILL = { burlap_scrap: 'tan', linen_scrap: 'paper', velvet_scrap: 'red', spidersilk: 'glass', moonweave: 'blue' };
 const HERB_PAL = { cellar_thyme: 'forest', sporecap_sage: 'plum', gravebloom: 'void', emberleaf: 'blood', frostmint: 'frost' };
+// Mycology placeholders (drawn; Codex owns the final art): the unknown one is a plain cap with a question mark,
+// a known kind wears its class's cap colour. The ids come from items.js (myco_<name>), the class from the source/use.
+const MYCO_CAP = { dud: ['slate', 'bone'], food: ['crate', 'wood'], reagent: ['plum', 'purple'], poison: ['forest', 'green'], rare: ['buff', 'yellow'] };
 function matIcon(id, source) {
+  if (id === 'unidentified_mushroom') return tile('dark', g.mushroom('wood') + txt('?', 0, 11, 13, '#fff'));
+  if (MATERIALS[id]?.myco) { const [pal, cap] = MYCO_CAP[MATERIALS[id].myco]; return tile(pal, g.mushroom(cap)); }
   if (MAT[id]) return tile('slate', MAT[id]);
   if (WOODS[id]) return tile(WOODS[id], g.log);
   if (GEMS.has(id)) return tile('dark', g.gem(GEM_FILL[id]));
@@ -400,6 +407,7 @@ export function slotIcon(slot) { const f = SLOT[slot] || SLOT.chest; return bare
 const PROF = {
   armorsmith: ['slate', g.chest('steel')], weaponsmith: ['crimson', at(0, 0, 1, 45, g.sword)], tailor: ['plum', g.spool], leatherworker: ['crate', g.hide('tan')], alchemist: ['forest', g.potion('green')],
   jeweler: ['dark', g.ring], luthier: ['amber', at(0, 1, 0.95, 32, g.lute)], herbalism: ['forest', g.herb], mining: ['slate', at(0, 0, 1, 35, g.pick)], skinning: ['crate', at(-3, 2, 0.8, 0, g.hide('tan')) + at(7, -4, 0.8, 35, g.dagger)], salvaging: ['rust', g.gear('steel')],
+  mycology: ['plum', at(-2, 1, 0.9, 0, g.mushroom('purple')) + txt('?', 9, -6, 12, '#fff')],
 };
 export function profIcon(id) { const p = PROF[id] || ['slate', g.gear('gold')]; return tile(p[0], p[1]); }
 const FIX = { fix_shelf: ['crate', g.shelf], fix_fridge: ['frost', g.fridge], fix_bin: ['forest', g.bin], fix_armor_rack: ['slate', g.rack], fix_checkout: ['amber', g.register] };

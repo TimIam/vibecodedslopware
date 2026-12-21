@@ -2,7 +2,7 @@
 // A protected slot keeps its item through a PvP death; everything else in the bag goes to the killer.
 // Equipped gear is never in the bag, so it is never looted.
 
-import { STACK_MAX, fairPrice } from './items.js';
+import { STACK_MAX, fairPrice, isUnidentified } from './items.js';
 import { ECON } from './economy.js';
 
 export const BAG_SIZE = 25;
@@ -57,8 +57,9 @@ export function toggleProtect(bag, i) {
 export function freeSlots(bag) { return bag.slots.filter(s => !s).length; }
 
 // Add an item: goods stack onto a slot of the same good first. Returns true if it all fit.
+// An unidentified mushroom never stacks: each one hides its own kind (items.js Mycology).
 export function addItem(bag, item) {
-  if (stacks(item)) {
+  if (stacks(item) && !isUnidentified(item)) {
     let left = item.qty || 1;
     for (const s of bag.slots) {
       if (left <= 0) break;

@@ -78,6 +78,19 @@ export function salvageSlot(p, bag, idx, r) {
   if (res.skillUp) p.secondary.salvaging = Math.min(I.MAX_GATHER_SKILL, (p.secondary.salvaging || 0) + 1);
   return { ...res, from: it };
 }
+// Mycology: identify the unidentified mushroom in one bag slot (the caller puts the real one back in the bag).
+export function identifySlot(p, bag, idx, r) {
+  if (!knows(p, 'mycology')) return { ok: false, reason: 'learn Mycology first' };
+  const it = bag.slots[idx];
+  if (!I.isUnidentified(it)) return { ok: false, reason: 'that is not an unidentified mushroom' };
+  const res = I.identifyMushroom(it, { skill: p.secondary.mycology || 0, rng: r });
+  if (!res.ok) return res;
+  bag.slots[idx] = null;
+  if (res.skillUp) p.secondary.mycology = Math.min(I.MAX_GATHER_SKILL, (p.secondary.mycology || 0) + 1);
+  return { ...res, from: it };
+}
+// What this character's eye makes of an unidentified mushroom (theirs, or on someone's shelf).
+export const mycoEye = (p, item) => I.mycoRead(item, p.secondary.mycology || 0, { mycologist: knows(p, 'mycology') });
 // Vendor materials (thread, vials, flux, varnish) at their fair price.
 export const SUPPLIES = Object.values(I.MATERIALS).filter(m => m.source === 'vendor');
 export function qualityColor(q) { return q >= 100 ? '#ffd100' : I.RARITY[I.QUALITY[q]?.rarity]?.color || '#1eff00'; }
