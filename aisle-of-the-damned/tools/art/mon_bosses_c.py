@@ -7,6 +7,7 @@ because the game has no environment map.
 import math, random
 from monlib import *
 from monlib import _rotm, _align
+from monlib_d import *
 from mon_folk import Fr, basis, override, price_tag
 from mon_things import fall_apart, blade, orb, plant
 from mon_beasts import repose
@@ -231,318 +232,301 @@ def wheel(m, c, R, W, bone, sx, lugs=10, nuts=5, tyre=None, hub=None, steel=None
 
 
 # ------------------------------------------------------------------ boss_forklift_wyrm
-# The Forklift Wyrm: a rust-red dragon-serpent grown through a battered safety-yellow warehouse forklift.
-# The neck bursts out of the cab through the roll cage and hangs its horned head over the mast; the fork
-# tines are its tusks; the tail has dragged the counterweight off the back for a club.
+# The Forklift Wyrm: a night shift's worth of forklifts that nobody signed out, grown together into a dragon.
+# The mast is its neck, fork tines are its tusks, exhaust stacks its horns, the overhead guard has split into
+# wings hung with hi-vis tarpaulin, and it has dragged off the counterweight for a tail club. It still wears
+# its hard hat. The board on its flank reads 0 DAYS SINCE LAST ACCIDENT.
 
-@model('boss_forklift_wyrm', tris=24000, size=3.5)
+@model('boss_forklift_wyrm', tris=27000, size=3.5)
 def boss_forklift_wyrm(m):
-    YEL = C('#f5b70a'); YEL2 = C('#c8900a'); BLK = C('#17171b'); IRON = C('#3b3e46'); STL = C('#aeb6be'); CHROME = C('#dde3e8')
-    RUST = C('#b8381e'); DEEP = C('#6c2016'); TAN = C('#e8b872'); CHAR = C('#2c2022'); HORN = C('#efe0b8'); EMB = C('#ff8a1e'); HOT = C('#ffd24a')
-    CAGE = C('#25272c'); OCHRE = C('#e3a248')
-    m.voxel = 0.05
-    WH = (('wFL', 1, -0.6, 0.52, 0.42, 0.82, 10, 5), ('wFR', -1, -0.6, 0.52, 0.42, 0.82, 10, 5),
-          ('wBL', 1, 0.88, 0.42, 0.36, 0.78, 12, 4), ('wBR', -1, 0.88, 0.42, 0.36, 0.78, 12, 4))
-    NP = [(0, 0.6, 1.0), (0, -0.05, 1.3), (0, 0.08, 2.06), (0, -0.12, 2.7), (0, -0.72, 3.02), (0, -1.28, 2.9)]
-    NR = [0.5, 0.52, 0.47, 0.43, 0.4, 0.4]
-    NB = ['body', 'neck1', 'neck2', 'neck3', 'neck3']
-    TP = [(0, 0.7, 1.15), (0, 1.45, 1.0), (0.1, 2.12, 0.58), (0.5, 2.78, 0.42), (0.8, 3.36, 0.37), (0.58, 3.95, 0.33), (0.0, 4.36, 0.3), (-0.3, 4.74, 0.3)]
-    TR = [0.5, 0.47, 0.43, 0.39, 0.35, 0.31, 0.27, 0.24]
-    TB = ['body', 'tail1', 'tail2', 'tail3', 'tail4', 'tail5', 'tail6']
-    H = Fr((0, -1.28, 2.9), (24, 0, 0))
-    PF = Fr((0.3, -1.475, 1.26), (0, -13, 0))               # the load plate, hanging by one bolt                      # head frame: -y is down the snout
-    JP = H.p(0, -0.3, -0.3)
+    YEL = C('#f0a90c'); YEL2 = C('#c97f08'); BLK = C('#1d1c21'); IRON = C('#4a4d56'); STL = C('#a9b0b8'); CHROME = C('#cfd6dc')
+    OX = C('#8e2f1c'); OX2 = C('#5a1c14'); BELLY = C('#c9743a'); RUB = C('#26252b'); TARP = C('#ff6a12'); TARP2 = C('#d9480c'); SILV = C('#e4e6df')
+    ORG = C('#d8680c'); GLOW = C('#ff7a18'); WHT = C('#efe9da'); RED = C('#c8281e'); CHAR = C('#2a1512'); TOOTH_ = C('#d9d3c0')
+    d_style(m, {'matte': 'srfw_scales'}, low=0.35)
+    m.voxel = 0.05; m.fuse_share = 5200
+    PW, FE, RB, SC, CV = 'srfw_paint_worn', 'srfw_iron', 'srfw_rubber', 'srfw_scales', 'srfw_canvas'
 
-    m.bone('body', (0, 0.1, 0.62))
-    for nm, sx, y, R, W, x, lg, nt in WH:
-        m.bone(nm, (sx * x, y, R), 'body')
-    m.bone('mast', (0, -1.12, 0.5), 'body'); m.bone('carriage', (0, -1.4, 0.6), 'mast'); m.bone('plate', PF.p(-0.34, 0, 0.22), 'carriage')
-    m.bone('cage', (0, -0.1, 1.1), 'body'); m.bone('beacon', (0.6, 0.5, 2.34), 'cage'); m.bone('smoke', (-0.5, 1.2, 2.55), 'body')
-    m.bone('neck1', NP[1], 'body'); m.bone('neck2', NP[2], 'neck1'); m.bone('neck3', NP[3], 'neck2')
-    m.bone('head', (0, -1.18, 2.92), 'neck3'); m.bone('jaw', JP, 'head'); m.bone('eyes', H.p(0, -0.78, 0.2), 'head')
-    m.bone('chain', (0.42, -0.42, 1.72), 'neck1')
-    for i in range(6):
-        m.bone('tail%d' % (i + 1), TP[i + 1], 'body' if i == 0 else 'tail%d' % i)
+    NP = [(0, -0.45, 1.1), (0, -0.82, 1.72), (0, -0.68, 2.34), (0, -0.78, 2.92), (0, -1.22, 3.3)]
+    NB = ['neck1', 'neck2', 'neck3', 'neck4']
+    TP = [(0, 0.95, 1.05), (0, 1.7, 0.82), (0.12, 2.4, 0.56), (0.55, 3.02, 0.55), (0.95, 3.45, 0.95), (1.0, 3.62, 1.6), (0.82, 3.5, 2.2)]
+    TR = [0.47, 0.45, 0.39, 0.33, 0.28, 0.24, 0.2]
+    TB = ['tail1', 'tail2', 'tail3', 'tail4', 'tail5', 'tail6']
+    H = Fr((0, -1.42, 3.28), (9, 0, 0))                                   # head: -y runs down the snout
+    WH = (('wFL', 1, -0.55, 0.52, 0.46, 0.9), ('wFR', -1, -0.55, 0.52, 0.46, 0.9), ('wBL', 1, 0.95, 0.42, 0.38, 0.84), ('wBR', -1, 0.95, 0.42, 0.38, 0.84))
 
-    # ---- forklift: chassis
-    m.box((0, 0.1, 0.74), (1.34, 2.3, 0.6), YEL, 'body', bevel=0.07, mat='satin')
-    m.box((0, 0.1, 0.4), (1.1, 2.0, 0.2), IRON, 'body', bevel=0.03, mat='satin')
-    m.box((0, -0.88, 1.22), (1.32, 0.34, 0.56), YEL, 'body', bevel=0.06, mat='satin')                 # cowl
-    m.box((0, 0.78, 1.24), (1.3, 0.96, 0.44), YEL, 'body', bevel=0.06, mat='satin')                   # engine cover
-    m.box((0, 1.4, 0.86), (1.42, 0.42, 0.8), IRON, 'body', bevel=0.1, mat='satin')                    # what is left of the counterweight
-    for sx in (1, -1):
-        m.box((sx * 0.84, -0.6, 1.1), (0.5, 1.16, 0.1), YEL, 'body', bevel=0.03, mat='satin')         # front fender
-        m.box((sx * 0.84, -1.16, 0.97), (0.5, 0.1, 0.34), YEL, 'body', rot=(-22, 0, 0), bevel=0.03, mat='satin')
-        m.box((sx * 0.84, -0.04, 0.99), (0.5, 0.1, 0.3), YEL, 'body', rot=(25, 0, 0), bevel=0.03, mat='satin')
-        m.box((sx * 0.8, 0.88, 0.9), (0.44, 0.98, 0.09), YEL, 'body', bevel=0.03, mat='satin')        # rear fender
-        m.box((sx * 0.8, 1.36, 0.8), (0.44, 0.09, 0.26), YEL, 'body', rot=(22, 0, 0), bevel=0.03, mat='satin')
-        m.box((sx * 0.62, -0.22, 1.0), (0.14, 0.84, 0.2), YEL2, 'body', bevel=0.03, mat='satin')      # cab sill
-        hazard(m, Fr((sx * 0.66, 0.78, 1.2), (0, 0, sx * 90)), 0.86, 0.26, 'body', a=YEL, b=BLK)
-        for k in range(3):                                                                            # hood vents
-            m.box((sx * 0.655, 0.52 + 0.2 * k, 1.39), (0.03, 0.13, 0.05), BLK, 'body')
-        m.box((sx * 0.84, -1.24, 1.02), (0.26, 0.08, 0.16), IRON, 'body', bevel=0.02, mat='satin')    # headlamp
-        m.box((sx * 0.84, -1.285, 1.02), (0.2, 0.02, 0.11), C('#fff0b0'), 'body', mat='glow')
-        m.box((sx * 0.56, 1.615, 1.1), (0.2, 0.03, 0.1), C('#ff3a20'), 'body', mat='glow')            # tail lamp
-        m.cyl((sx * 0.52, -0.92, 1.02), (sx * 0.5, -1.14, 1.32), 0.06, CHROME, 'body', n=8, mat='satin')   # mast tilt ram
-    hazard(m, Fr((0, 1.615, 0.62), (0, 0, 180)), 1.36, 0.24, 'body', a=YEL, b=BLK)
-    for nm, sx, y, R, W, x, lg, nt in WH:
-        wheel(m, (sx * x, y, R), R, W, nm, sx, lugs=lg, nuts=nt, hub=YEL, steel=STL)
-    # torn steel round the two holes the wyrm made
-    for i, (a, L, tw) in enumerate(((20, 0.34, 20), (70, 0.4, -15), (118, 0.3, 10), (165, 0.38, -20), (215, 0.3, 15), (262, 0.36, 0), (310, 0.4, 25), (350, 0.28, -10))):
-        ca, sa = math.cos(rad(a)), math.sin(rad(a))                                                   # rear: round the tail
-        b0 = V((ca * 0.52, 1.56, 1.0 + sa * 0.5))
-        tip = b0 + V((ca * L * 0.8, L * 0.75, sa * L * 0.8))
-        sd = V((-sa, 0, ca)) * 0.17
-        m.fin([b0 - sd, b0 + sd, tip + V((0, 0.05, 0)) + sd * 0.1 * tw / 10], 0.035, IRON if i % 2 else YEL, 'body', mat='satin')
-    for i, (a, L) in enumerate(((10, 0.3), (55, 0.36), (125, 0.34), (170, 0.3), (190, 0.3), (235, 0.36), (305, 0.34), (350, 0.3))):
-        ca, sa = math.cos(rad(a)), math.sin(rad(a))                                                   # hood: round the hump
-        b0 = V((ca * 0.5, 0.78 + sa * 0.44, 1.44))
-        tip = b0 + V((ca * L * 0.6, sa * L * 0.6, L * 0.85))
-        sd = V((-sa, ca, 0)) * 0.16
-        m.fin([b0 - sd, b0 + sd, tip], 0.03, YEL if i % 2 else YEL2, 'body', mat='satin')
-    # steering wheel knocked aside, exhaust stack
-    m.cyl((-0.42, -0.86, 1.46), (-0.56, -0.62, 1.7), 0.035, IRON, 'body', n=6, mat='satin')
-    m.torus((-0.57, -0.6, 1.72), 0.2, 0.035, BLK, 'body', rot=(55, -20, 0), n=12, m=5)
-    m.cyl((-0.5, 1.05, 1.42), (-0.5, 1.05, 2.36), 0.075, IRON, 'body', n=8, mat='satin')
-    m.cyl((-0.5, 1.05, 1.6), (-0.5, 1.05, 2.1), 0.105, C('#6a6f78'), 'body', n=8, mat='satin', bevel=0.02)
-    m.cone((-0.5, 1.05, 2.34), (-0.5, 1.2, 2.52), 0.078, 0.092, IRON, 'body', n=8, mat='satin')
-    for (dx, dy, dz, r) in ((0, 0.08, 0.1, 0.11), (0.06, 0.2, 0.24, 0.15), (-0.05, 0.3, 0.42, 0.12)):
-        orb(m, (-0.5 + dx, 1.2 + dy, 2.52 + dz), r, C('#4b464e'), 'smoke')
-
-    # ---- roll cage, split open by the neck
-    fp = {s: (V((s * 0.6, -0.62, 1.02)), V((s * 0.74, -0.72, 2.26))) for s in (1, -1)}
-    rp = {s: (V((s * 0.6, 0.42, 1.06)), V((s * 0.62, 0.5, 2.3))) for s in (1, -1)}
-    for sx in (1, -1):
-        bar(m, fp[sx][0], fp[sx][1], 0.1, CAGE, 'cage', bevel=0.02, ext=0.06)
-        bar(m, rp[sx][0], rp[sx][1], 0.1, CAGE, 'cage', bevel=0.02, ext=0.06)
-        bar(m, fp[sx][1], rp[sx][1], 0.1, CAGE, 'cage', bevel=0.02, ext=0.08)
-        bar(m, fp[sx][1], (sx * 0.44, -0.84, 2.56), 0.08, CAGE, 'cage')                               # snapped front beam
-        for k, (y, ex, ez) in enumerate(((-0.38, 0.47, 2.62), (-0.08, 0.5, 2.7), (0.22, 0.46, 2.58))):      # snapped roof slats
-            bar(m, (sx * 0.7, y, 2.28), (sx * ex, y + 0.05 * (k - 1), ez), 0.06, CAGE, 'cage')
-    bar(m, rp[1][1], rp[-1][1], 0.1, CAGE, 'cage', bevel=0.02)
-    for z in (1.5, 1.9):
-        bar(m, (0.61, 0.46, z), (-0.61, 0.46, z), 0.05, CAGE, 'cage')
-    # beacon
-    m.cyl((0.6, 0.5, 2.3), (0.6, 0.5, 2.4), 0.1, IRON, 'cage', n=10, mat='satin', bevel=0.015)
-    m.cyl((0.6, 0.5, 2.4), (0.6, 0.5, 2.62), 0.125, C('#ffa51e'), 'beacon', n=10, mat='glow', bevel=0.03)
-    m.cyl((0.6, 0.5, 2.62), (0.6, 0.5, 2.66), 0.13, IRON, 'beacon', n=10, mat='satin')
-
-    # ---- mast
-    for sx in (1, -1):
-        m.box((sx * 0.5, -1.2, 1.25), (0.16, 0.2, 2.0), IRON, 'mast', bevel=0.03, mat='satin')
-        m.box((sx * 0.37, -1.25, 1.28), (0.09, 0.13, 1.84), C('#6a6f78'), 'mast', bevel=0.02, mat='satin')
-        chain2(m, [(sx * 0.2, -1.31, 2.1), (sx * 0.2, -1.33, 1.0)], 0.085, 0.022, STL, 'mast')
-    m.box((0, -1.2, 0.42), (1.16, 0.18, 0.18), IRON, 'mast', bevel=0.03, mat='satin')
-    m.box((0, -1.2, 1.62), (1.1, 0.12, 0.12), IRON, 'mast', bevel=0.02, mat='satin')
-    m.box((0, -1.2, 2.2), (1.24, 0.22, 0.17), YEL, 'mast', bevel=0.03, mat='satin')
-    hazard(m, Fr((0, -1.315, 2.2)), 1.18, 0.13, 'mast', a=YEL, b=BLK)
-    m.cyl((0, -1.2, 0.3), (0, -1.2, 1.5), 0.1, IRON, 'mast', n=10, mat='satin', bevel=0.02)
-    m.cyl((0, -1.2, 1.5), (0, -1.2, 2.14), 0.055, CHROME, 'mast', n=8, mat='satin')
-
-    # ---- fork carriage: backrest, the two tines (its tusks), the torn load plate
-    for z in (0.42, 0.98):
-        m.box((0, -1.38, z), (1.6, 0.13, 0.19), IRON, 'carriage', bevel=0.035, mat='satin')
-    for sx in (1, -1):
-        m.box((sx * 0.72, -1.38, 0.7), (0.13, 0.12, 0.5), IRON, 'carriage', bevel=0.03, mat='satin')
-        m.box((sx * 0.42, -1.48, 0.62), (0.26, 0.12, 0.84), STL, 'carriage', bevel=0.03, mat='satin')          # shank
-        x = sx * 0.42
-        m.fin([(x, -1.43, 0.2), (x, -1.43, 0.37), (x, -2.02, 0.335), (x, -2.38, 0.36), (x, -2.66, 0.52), (x, -2.52, 0.27), (x, -2.1, 0.2)], 0.26, STL, 'carriage', mat='satin')
-        m.fin([(x, -2.34, 0.365), (x, -2.67, 0.535), (x, -2.5, 0.262)], 0.268, C('#ff5a12'), 'carriage', mat='glow')     # red-hot tips
-        m.box((x, -1.75, 0.375), (0.18, 0.4, 0.02), C('#7d858e'), 'carriage', rot=(3, 0, 0), mat='satin')       # wear plate
-    for k in range(5):
-        bar(m, (-0.7 + 0.35 * k, -1.38, 1.05), (-0.7 + 0.35 * k, -1.38, 1.62), 0.07, YEL, 'carriage', bevel=0.015)
-    m.box((0, -1.38, 1.64), (1.6, 0.11, 0.11), YEL, 'carriage', bevel=0.025, mat='satin')
-    hazard(m, Fr((0, -1.45, 0.98)), 1.56, 0.15, 'carriage', a=YEL, b=BLK)
-    m.fin([PF.p(-0.4, 0, 0.28), PF.p(0.4, 0, 0.28), PF.p(0.4, 0, -0.1), PF.p(0.28, 0, -0.16), PF.p(0.2, 0, -0.26), PF.p(0.05, 0, -0.2), PF.p(-0.4, 0, -0.28)], 0.025, C('#f1ead4'), 'plate')
-    m.box(PF.p(0, -0.016, 0.235), (0.74, 0.012, 0.06), C('#c8281e'), 'plate', rot=PF.r())
-    text(m, Fr(PF.p(0, -0.014, 0.04), PF.R), 'MAX', 0.13, BLK, 'plate', dp=0.014)
-    text(m, Fr(PF.p(-0.08, -0.014, -0.17), PF.R), 'LOAD', 0.13, BLK, 'plate', dp=0.014)
-    m.cyl(PF.p(-0.34, -0.03, 0.22), PF.p(-0.34, 0.03, 0.22), 0.03, STL, 'plate', n=6, mat='satin')
-
-    # ---- the wyrm: one body running through the truck
-    npath = Path(NP, NR); tpath = Path(TP, TR)
-    m.tube(NP, NR, RUST, bones=NB, mat='satin', n=10)
-    m.tube(TP, TR, RUST, bones=TB, mat='satin', n=10)
-    m.ell((0, 0.75, 1.4), (0.52, 0.62, 0.36), RUST, 'body', mat='satin')                              # back hump through the hood
-    # head
-    m.ell(H.p(0, -0.3, 0.04), (0.47, 0.52, 0.38), RUST, 'head', rot=H.R)
-    m.cap(H.p(0, -0.6, -0.02), H.p(0, -1.2, -0.1), 0.34, 0.27, RUST, 'head')
-    m.ell(H.p(0, -1.3, -0.06), (0.28, 0.2, 0.2), RUST, 'head', rot=H.R)
-    for sx in (1, -1):
-        m.ell(H.p(sx * 0.2, -0.5, 0.31), (0.16, 0.27, 0.1), DEEP, 'head', rot=H.r((0, 0, sx * 14)))          # brow ridge
-        m.ell(H.p(sx * 0.37, -0.3, -0.14), (0.17, 0.26, 0.2), RUST, 'head', rot=H.R)                           # cheek
-        m.ell(H.p(sx * 0.13, -1.4, 0.08), (0.075, 0.09, 0.06), DEEP, 'head', rot=H.R)                          # nostril
-    m.cap(H.p(0, -0.3, -0.4), H.p(0, -0.9, -0.47), 0.28, 0.24, TAN, 'jaw')
-    m.cap(H.p(0, -0.9, -0.47), H.p(0, -1.3, -0.44), 0.24, 0.17, TAN, 'jaw')
-    m.ell(H.p(0, -0.86, -0.17), (0.2, 0.48, 0.07), EMB, 'jaw', rot=H.R, fuse=None, sub=1, mat='glow')         # furnace
-    m.ell(H.p(0, -0.9, -0.335), (0.21, 0.46, 0.06), EMB, 'head', rot=H.R, fuse=None, sub=1, mat='glow')
-    m.ell(H.p(0, -0.5, -0.25), (0.2, 0.2, 0.15), HOT, 'jaw', rot=H.R, fuse=None, sub=1, mat='glow')
-    for sx in (1, -1):
-        m.teeth(H.p(sx * 0.3, -0.72, -0.27), H.p(sx * 0.2, -1.36, -0.27), 5, 0.17, 0.055, H.d(sx * 0.12, 0, -1), bone='head', jitter=0.3)
-        m.cone(H.p(sx * 0.15, -1.42, -0.2), H.p(sx * 0.17, -1.46, -0.52), 0.07, 0, TOOTH, 'head', n=6, mat='gloss')   # fangs
-        m.teeth(H.p(sx * 0.25, -0.78, -0.34), H.p(sx * 0.15, -1.36, -0.33), 4, 0.15, 0.05, H.d(sx * 0.1, 0, 1), bone='jaw', jitter=0.3)
-        m.cone(H.p(sx * 0.2, -1.2, -0.56), H.p(sx * 0.26, -1.34, -0.76), 0.055, 0, HORN, 'jaw', n=5)                  # chin spikes
-        m.cone(H.p(sx * 0.24, -0.9, -0.62), H.p(sx * 0.32, -0.98, -0.8), 0.05, 0, HORN, 'jaw', n=5)
-        # eyes
-        e = H.p(sx * 0.31, -0.84, 0.2); d = H.d(sx * 0.4, -0.55, 0.75).normalized()
-        m.ball(e - d * 0.02, (0.15, 0.18, 0.12), EMB, 'eyes', mat='glow', sub=2, rot=H.r((0, sx * -28, 0)))
-        m.ball(e + d * 0.05, 0.07, HOT, 'eyes', mat='glow', sub=1)
-        m.box(e + d * 0.105, (0.04, 0.2, 0.05), CHAR, 'eyes', rot=basis(d, H.d(1, 0, 0)))                      # slit pupil
-        bar(m, e + H.d(sx * 0.22, 0.3, 0.1), e + H.d(sx * -0.2, 0.1, 0.15), 0.1, dark(DEEP, 0.62), 'head', d=0.16, side=H.d(0, 0, 1), bevel=0.03, mat='matte')   # angry brow
-        m.ell(H.p(sx * 0.13, -1.43, 0.085), (0.04, 0.05, 0.03), EMB, 'head', rot=H.R, fuse=None, sub=1, mat='glow')   # smouldering nostril
-        # horns: a big swept pair, a lower pair, cheek spikes
-        m.tube([H.p(sx * 0.3, -0.12, 0.28), H.p(sx * 0.54, 0.3, 0.42), H.p(sx * 0.68, 0.72, 0.4), H.p(sx * 0.6, 1.08, 0.5)], [0.14, 0.115, 0.075, 0.012], HORN, 'head',
-               fuse=None, n=7, sub=3)
-        m.tube([H.p(sx * 0.42, -0.05, -0.02), H.p(sx * 0.72, 0.28, 0.02), H.p(sx * 0.86, 0.62, 0.2)], [0.1, 0.075, 0.012], HORN, 'head', fuse=None, n=6, sub=3)
-        m.cone(H.p(sx * 0.46, -0.42, -0.2), H.p(sx * 0.7, -0.3, -0.3), 0.07, 0, HORN, 'head', n=5)
-        m.cone(H.p(sx * 0.42, -0.62, -0.16), H.p(sx * 0.6, -0.58, -0.3), 0.055, 0, HORN, 'head', n=5)
-        # frill between the horns
-        m.fin([H.p(sx * 0.42, 0.0, 0.3), H.p(sx * 0.6, 0.5, 0.42), H.p(sx * 0.66, 0.84, 0.42), H.p(sx * 0.84, 0.56, 0.2), H.p(sx * 0.66, 0.22, 0.02), H.p(sx * 0.45, 0.0, 0.0)],
-              0.03, C('#e0661c'), 'head')
-    m.tube([H.p(0, -1.18, 0.14), H.p(0, -1.28, 0.34), H.p(0, -1.2, 0.52)], [0.085, 0.06, 0.01], HORN, 'head', fuse=None, n=6, sub=2)   # nose horn
-    repose(m, ('jaw',), JP, (20, 0, 0))                                                               # mouth hangs open on the furnace
-
-    # scales, plates and embers laid along the body
-    def dress(path, segb, s0, s1, neck, step=0.26):
-        for j, s in enumerate(path.steps(s0, s1, step)):
-            p = path.pos(s); tn = path.tan(s); r = path.rad(s); b = segb[path.seg(s)]
-            side = X.copy() if neck else tn.cross(Z).normalized()
-            dor = tn.cross(side) if neck else side.cross(tn)
-            back = -tn if neck else tn
-            h = (0.3 if neck else 0.26) * (0.75 + 0.5 * r)
-            base = p + dor * r * 0.78
-            blade(m, [base - back * 0.02, base + dor * h * 0.62 + back * h * 0.2, p + dor * (r + h) + back * h * 0.55], [0.15, 0.13, 0], 0.055, CHAR, b, side=back)
-            if j % 2 == 0:
-                for sg in (1, -1):
-                    gem(m, p + back * step * 0.5 + dor * r * 0.9 + side * sg * r * 0.36, 0.05, EMB, b, axis=dor * 0.9 + side * sg * 0.4, flat=0.6)
-            for sg in (1, -1):
-                for q, phi in enumerate((38, 76, 114) if neck else (40, 82)):
-                    a = rad(phi + (14 if j % 2 else -6))
-                    rd = dor * math.cos(a) + side * sg * math.sin(a)
-                    b0 = p + rd * r * 0.96
-                    col = dark(RUST, 0.7) if (j + q) % 2 else mix(RUST, C('#f0702a'), 0.55)
-                    blade(m, [b0 - back * 0.06, b0 + back * 0.08 + rd * 0.05, b0 + back * 0.25 + rd * 0.035], [0.075, 0.105, 0], 0.04, col, b, side=tn.cross(rd), mat='satin')
-            if neck:                                                                                  # belly scutes
-                m.box(p - dor * r * 0.9, (r * 1.25, 0.14, step * 1.0), OCHRE if j % 2 else dark(OCHRE, 0.84), b, rot=basis(tn, X) @ Matrix.Rotation(rad(-9), 3, 'X'), bevel=0.055)
-                m.box(p + tn * step * 0.5 - dor * r * 0.88, (r * 1.0, 0.09, 0.07), EMB, b, rot=basis(tn, X), mat='glow')       # the furnace showing between them
-            m.paint(p + dor * r * 0.7, r * 0.72, DEEP, 0.65)
-            if neck:
-                m.paint(p - dor * r * 0.8, r * 0.7, TAN, 0.8)
-    dress(npath, NB, 1.25, 4.75, True)
-    dress(tpath, TB, 1.1, 6.6, False, step=0.3)
-    for k, (y, z, h) in enumerate(((0.42, 1.72, 0.26), (0.74, 1.78, 0.34), (1.06, 1.7, 0.28))):          # plates on the hump
-        blade(m, [(0, y, z - 0.1), (0, y + 0.08, z + h * 0.6), (0, y + 0.2, z + h)], [0.16, 0.14, 0], 0.06, CHAR, 'body', side=Y)
-        for sg in (1, -1):
-            gem(m, (sg * 0.2, y + 0.16, z - 0.06), 0.055, EMB, 'body', axis=(sg * 0.5, 0, 1), flat=0.6)
-    for sg in (1, -1):                                                                                # skull crest
+    # ---- bones
+    m.bone('body', (0, 0.2, 0.6))
+    for nm, sx, y, R, W, x in WH:
+        m.bone(nm, (sx * x, y, R), 'root')
+    for i, b in enumerate(NB):
+        m.bone(b, NP[i], 'body' if i == 0 else NB[i - 1])
+    m.bone('head', (0, -1.24, 3.26), 'neck4'); m.bone('jaw', H.p(0, 0.0, -0.2), 'head'); m.bone('hat', H.p(0, 0.02, 0.32), 'head')
+    m.bone('eyes', H.p(0, -0.42, 0.14), 'head'); m.bone('fire', H.p(0, -0.35, -0.2), 'head')
+    np_ = Path(NP, [0.4] * 5)
+    for i in range(4):
+        m.bone('g%d' % (i + 1), np_.pos(i + 0.5), NB[i])
+    for i, b in enumerate(TB):
+        m.bone(b, TP[i], 'body' if i == 0 else TB[i - 1])
+    m.bone('club', TP[6], 'tail6')
+    S_, E_ = V((0.6, 0.3, 1.78)), V((1.32, 0.62, 2.82))
+    TIP = [V((2.95, 0.15, 3.95)), V((3.5, 0.75, 2.75)), V((2.75, 1.35, 1.5))]; TIE = V((0.66, 1.2, 1.32))
+    fx = lambda v, s: Vector((v.x * s, v.y, v.z))
+    for s, L in ((1, 'L'), (-1, 'R')):
+        m.bone('wing' + L, fx(S_, s), 'body')
         for k in range(3):
-            blade(m, [H.p(sg * 0.12, -0.1 - 0.2 * k, 0.36), H.p(sg * 0.13, 0.02 - 0.2 * k, 0.52), H.p(sg * 0.14, 0.14 - 0.2 * k, 0.6)], [0.08, 0.07, 0], 0.04, CHAR, 'head', side=H.d(0, 1, 0))
-    m.paint(H.p(0, -0.5, 0.36), (0.3, 0.75, 0.16), DEEP, 0.6)
-    m.paint(H.p(0, -1.0, -0.36), (0.3, 0.6, 0.2), TAN, 0.5)
+            m.bone('f%d%s' % (k + 1, L), fx(E_, s), 'wing' + L)
 
-    # ---- tail club: the counterweight, dragged off and chained on
-    cd = (V(TP[7]) - V(TP[6])).normalized()
-    CF = Fr(V(TP[7]) + cd * 0.42 + V((0, 0, 0.12)), basis(Z, cd.cross(Z)))                            # local y runs back along the tail
-    m.box(CF.p(0, 0, 0), (0.98, 0.8, 0.74), IRON, 'tail6', rot=CF.R, bevel=0.11, mat='satin')
-    m.box(CF.p(0, 0.02, 0.2), (1.02, 0.62, 0.1), YEL, 'tail6', rot=CF.R, bevel=0.03, mat='satin')
-    hazard(m, Fr(CF.p(0, 0.405, -0.08), CF.r((0, 0, 180))), 0.8, 0.3, 'tail6', a=YEL, b=BLK)
+    # ---- chassis: the oldest truck in the depot
+    slope = lambda v: Vector((v.x * (1 - 0.1 * max(0, v.z / 0.3)), v.y, v.z - 0.10 * max(0.0, v.y) * (v.z > 0)))
+    rbox(m, (0, 0.2, 0.5), (1.12, 2.3, 0.3), IRON, 'body', bevel=0.04, mat=FE)
+    rbox(m, (0, 0.22, 0.86), (1.34, 1.9, 0.5), YEL, 'body', bevel=0.06, seg=0.45)
+    rbox(m, (0, 0.88, 1.24), (1.24, 1.0, 0.5), ORG, 'body', bevel=0.07, seg=0.4, fn=slope)          # engine cover
+    rbox(m, (0, -0.72, 1.0), (1.3, 0.5, 0.62), YEL, 'body', bevel=0.09, seg=0.4, fn=lambda v: Vector((v.x * (1 - 0.12 * max(0, v.z)), v.y + 0.12 * max(0, v.z), v.z)))
+    haz(m, Fr((0, -0.985, 0.8)), 1.2, 0.2, 'body', YEL, BLK, bevel=0.015, th=0.05)                    # bumper
+    haz(m, Fr((0, 1.375, 0.62), (0, 0, 180)), 1.2, 0.24, 'body', YEL, BLK, th=0.05)
     for sx in (1, -1):
-        hazard(m, Fr(CF.p(sx * 0.495, 0, -0.08), CF.r((0, 0, sx * 90))), 0.6, 0.3, 'tail6', a=YEL, b=BLK)
-        m.cone(CF.p(sx * 0.3, 0.38, 0.1), CF.p(sx * 0.38, 0.62, 0.16), 0.07, 0, STL, 'tail6', n=5, mat='satin')
-        m.cone(CF.p(sx * 0.46, 0.1, 0.34), CF.p(sx * 0.64, 0.16, 0.5), 0.07, 0, STL, 'tail6', n=5, mat='satin')
-    m.torus(tpath.pos(6.55), 0.29, 0.045, STL, 'tail6', rot=_align(tpath.tan(6.55)), n=10, m=4, mat='satin')
-    chain2(m, [tpath.pos(6.55) + V((0, 0, 0.33)), CF.p(0.1, -0.36, 0.4), CF.p(0.2, 0.1, 0.42), CF.p(0.52, 0.2, 0.1)], 0.07, 0.022, STL, 'tail6')
-    # tow chain collar round the neck with a loose end and hook
-    m.torus(npath.pos(1.55), npath.rad(1.55) + 0.03, 0.045, STL, 'neck1', rot=_align(npath.tan(1.55)), n=12, m=4, mat='satin')
-    chain2(m, [(0.42, -0.42, 1.72), (0.56, -0.5, 1.4), (0.6, -0.56, 1.12)], 0.07, 0.022, STL, 'chain')
-    m.torus((0.6, -0.57, 0.98), 0.09, 0.03, IRON, 'chain', rot=(90, 0, 20), n=8, m=4, arc=0.7, mat='satin')
+        for y, r, w, x, a in ((-0.55, 0.62, 0.52, 0.9, 82), (0.95, 0.52, 0.44, 0.84, 78)):            # haunches: rolled steel arches
+            shell(m, (sx * x, y, r - 0.1), X * sx, Z, r, w, YEL if y < 0 else ORG, 'body', a0=-a, a1=a, n=10, th=0.05, flare=0.05, rows=3, faces=lambda i_, j, y=y: (BLK if j % 2 else YEL) if i_ == 2 and y < 0 else None)
+        rings(m, (sx * 0.44, -0.93, 1.12), (sx * 0.12, -1, 0.05), [(0.12, 0), (0.17, 0.05), (0.17, 0.13), (0.13, 0.14), (0, 0.09)], None, IRON, 'body', n=9, ew=0.025)
+        m.ball((sx * 0.45, -1.02, 1.125), (0.115, 0.05, 0.115), GLOW, 'body', mat='glow', sub=1)     # running lamps
+        F = Fr((sx * 0.7, 0.86, 1.36), (-34, 0, sx * 90))                                             # flank board
+        plate(m, F, [(-0.52, -0.3), (0.52, -0.3), (0.52, 0.3), (-0.52, 0.3)], 0.04, WHT, 'body', 0.012, mat=RB)
+        flat(m, F, [[(-0.49, 0.16), (0.49, 0.16), (0.49, 0.275), (-0.49, 0.275)]], C('#1f7a46'), 'body', RB, 0.046)
+        txt(m, Fr(F.p(0, 0, 0.185), F.R), 'SAFETY', 0.07, WHT, 'body', mat=RB, lift=0.052, gap=0.5)
+        txt(m, Fr(F.p(-0.3, 0, -0.24), F.R), '0', 0.34, RED, 'body', mat=RB, lift=0.048, th=0.075)
+        for k, s in enumerate(('DAYS SINCE', 'LAST', 'ACCIDENT')):
+            txt(m, Fr(F.p(0.16, 0, 0.03 - 0.125 * k), F.R), s, 0.085, BLK, 'body', mat=RB, lift=0.048, w=0.56, th=0.02)
+        # wing posts: what is left of the overhead guard
+        beam(m, (sx * 0.56, 0.3, 1.0), fx(S_, sx) + Vector((0, 0, 0.04)), 0.16, 0.16, YEL, 'body', bevel=0.03, mat=PW)
+        beam(m, (sx * 0.5, 0.72, 1.3), fx(S_, sx), 0.09, 0.09, IRON, 'body', bevel=0.02)
+        m.cyl((sx * 0.5, 0.1, 1.15), (sx * 0.62, 0.22, 1.66), 0.055, CHROME, 'body', n=8, mat=FE)     # wing ram
+        m.cyl((sx * 0.47, 0.06, 1.0), (sx * 0.545, 0.15, 1.36), 0.085, IRON, 'body', n=8, mat=FE, bevel=0.02)
+    for nm, sx, y, R, W, x in WH:
+        sculta(m, 'wyrm_wheel', Fr((sx * x, y, R)), nm, {'': RUB, 'rim': YEL, 'nuts': STL}, mats={'': RB, 'rim': PW, 'nuts': FE}, scale=(W / 0.4, 2 * R, 2 * R), flip=sx < 0, ew=0.035)
+    rnd = random.Random(7)                                                 # torn hood round the neck and the tail
+    for i in range(9):
+        a = math.tau * i / 9 + 0.2; ca, sa = math.cos(a), math.sin(a)
+        L = 0.3 + 0.16 * rnd.random(); o = V((ca * 0.46, -0.42 + sa * 0.3, 1.26)); out = V((ca * 0.75, sa * 0.75, 0.75)).normalized()
+        plate(m, Fr(o, basis(out, (-sa, ca, 0))), [(-0.17, -0.06), (0.17, -0.06), (0.1, L * 0.6), (0.02 + 0.08 * (rnd.random() - 0.5), L), (-0.11, L * 0.55)], 0.03, YEL if i % 3 else YEL2, 'body', 0.012, col2=IRON)
+    for i in range(8):
+        a = math.tau * i / 8 + 0.1; ca, sa = math.cos(a), math.sin(a); L = 0.3 + 0.18 * rnd.random()
+        plate(m, Fr((ca * 0.5, 1.36, 1.02 + sa * 0.42), basis(V((ca * 0.7, 0.8, sa * 0.7)), (-sa, 0, ca))), [(-0.17, -0.06), (0.17, -0.06), (0.09, L * 0.6), (0, L), (-0.1, L * 0.5)], 0.03, YEL if i % 2 else IRON, 'body', 0.012, col2=IRON)
 
-    # ---- animation
-    WR = [(nm, R) for nm, sx, y, R, W, x, lg, nt in WH]
-    TL = ['tail%d' % (i + 1) for i in range(6)]
+    # ---- neck: a mast that learned to bend
+    for i in range(4):                                                     # hide between the rails
+        m.cap(NP[i], NP[i + 1], 0.3 - 0.025 * i, 0.285 - 0.025 * i, OX, NB[i], n=12)
+    for k in range(8):
+        s = 0.27 + k * 0.5; i = min(3, int(s)); f = Fr(np_.pos(s), basis(np_.tan(s), X)); q = 1.0 - 0.018 * k
+        sculta(m, 'wyrm_mast', f, NB[i], {'': IRON, 'rail': YEL2 if k % 2 else YEL, 'roller': STL}, mats={'': FE, 'rail': PW}, scale=(q * 1.06, 1.15, 0.72), ew=0.05)
 
-    def roll(dist):
-        return {b: P(rot=(math.degrees(dist / R), 0, 0)) for b, R in WR}
+    def dorsal(t):
+        """Up side of a curve running along t: +y while it climbs, +z once it levels out."""
+        u = basis(t, X).col[1]
+        return Vector(u).normalized()
+    for k in range(6):                                                     # back plates, striped every other one
+        s = 0.42 + k * 0.62; i = min(3, int(s)); t = np_.tan(s); up = dorsal(t); r = 0.36 - 0.02 * k
+        shell(m, np_.pos(s) + up * 0.03, -t, up, r, 0.42, YEL, NB[i], a0=-78, a1=78, n=8, th=0.04, flare=0.34, oval=1.12, faces=(lambda i_, j: BLK if j % 2 else YEL) if k % 2 == 0 else None)
+        f = Fr(np_.pos(s) + up * (r + 0.1), basis(up * 0.8 - t * 0.6, t))
+        plate(m, f, [(-0.13, -0.08), (0.12, -0.08), (0.03, 0.34 - 0.02 * k), (-0.05, 0.3)], 0.06, BLK, NB[i], 0.018, mat=FE)      # fork-lug spines
+    for i in range(4):                                                     # throat: a furnace gauge that fills before it bites
+        s = i + 0.5; f = Fr(np_.pos(s), basis(np_.tan(s), X)); y0 = -(0.29 - 0.025 * i)
+        rbox(m, f.p(0, y0, 0), (0.42, 0.1, 0.36), IRON, NB[i], rot=f.R, bevel=0.03, mat=FE)
+        rbox(m, f.p(0, y0 - 0.035, 0), (0.34, 0.05, 0.27), CHAR, NB[i], rot=f.R, bevel=0.01, mat=FE)
+        for k in (-1, 0, 1):
+            rbox(m, f.p(0, y0 - 0.075, 0.09 * k), (0.32, 0.035, 0.055), GLOW, 'g%d' % (i + 1), rot=f.R, bevel=0.008, mat='glow')
+    for sx in (1, -1):                                                     # hydraulic lines
+        hose(m, [np_.pos(s) + V((sx * (0.4 + 0.05 * math.sin(s * 5)), 0.17, 0)) for s in (0, 1, 2, 3, 3.9)], 0.04, RUB, bones=NB, n=6, sub=3)
 
-    def snake(t, amp, f=1, ph=0.0, lag=0.17):
-        return {b: P(rot=(0, 0, amp * (0.55 + 0.13 * i) * sn(t * f, ph - i * lag))) for i, b in enumerate(TL)}
+    # ---- tail
+    m.tube([V(TP[0]) - V((0, 0.35, 0.2))] + [V(p) for p in TP], [0.3] + TR, OX, bones=['body'] + TB, n=12)
+    m.ell((0, 1.15, 0.95), (0.48, 0.45, 0.38), OX, 'body')
+    tp = Path(TP, TR)
+    for k, s in enumerate(tp.steps(0.42, 5.7, 0.43)):
+        t = tp.tan(s); i = tp.seg(s); r = tp.rad(s); up = Z - t * t.z
+        if up.length < 0.6:
+            up = up + (Y - t * t.y) * 0.7
+        up.normalize(); q = 1 - 0.05 * k
+        shell(m, tp.pos(s), t, up, r * 1.06, 0.5 - 0.02 * k, YEL if k % 2 else YEL2, TB[i], a0=-86, a1=86, n=8, th=0.035, flare=0.26, faces=(lambda i_, j: BLK if j % 2 else YEL) if k % 3 == 1 else None)
+        plate(m, Fr(tp.pos(s) + up * r * 1.2, basis(up * 0.75 + t * 0.65, t)), [(-0.12 * q, -0.08), (0.12 * q, -0.08), (0.05 * q, 0.3 * q), (-0.03 * q, 0.34 * q)], 0.06, BLK, TB[i], 0.018, mat=FE)
+    m.paint((0, 1.6, 0.42), (0.4, 1.6, 0.25), BELLY, 0.8)
+    t = tp.tan(5.98); cy = -t; cx = (X - cy * X.dot(cy)).normalized(); f = Fr(V(TP[6]) + t * 0.36, Matrix((cx, cy, cx.cross(cy))).transposed())
+    sculta(m, 'wyrm_club', f, 'club', {'': IRON, 'pin': STL, 'eye': STL}, mat=FE, scale=(1.0, 0.95, 1.0), ew=0.05)
+    for sx in (1, -1):
+        haz(m, Fr(f.p(sx * 0.49, 0, -0.05), f.r((0, 0, sx * 90))), 0.66, 0.26, 'club', YEL, BLK, th=0.03)
+    txt(m, Fr(f.p(0, -0.425, -0.12), f.R), '5 T', 0.24, YEL, 'club', lift=0.01, th=0.05)
+    for a in range(4):
+        q = rad(a * 90 + 45); o = f.p(0.36 * math.cos(q), -0.3, 0.3 * math.sin(q))
+        m.cone(o, o + f.d(0.3 * math.cos(q), -0.32, 0.3 * math.sin(q)), 0.085, 0.0, STL, 'club', n=6, mat=FE)
 
-    def engine(t, k=1.0):
-        return {'body': P(loc=(0, 0, 0.007 * k * sn(t * 9)), rot=(0.3 * k * sn(t * 9, 0.25), 0.35 * k * sn(t * 9), 0)),
-                'smoke': P(loc=(0, 0.04 * sn(t * 3), 0.05 * sn(t * 3, 0.2)), s=1 + 0.25 * sn(t * 3, 0.1)),
-                'beacon': P(rot=(0, 0, 360 * t), s=(1 + 0.22 * max(0.0, sn(t * 4)), 1 + 0.22 * max(0.0, sn(t * 4)), 1))}
+    # ---- wings
+    def panel(A0, A1, B0, B1, wa, wb, scal, sag, seed):
+        """Tarpaulin between two spars: scalloped, sagging, with a reflective strip."""
+        nu, nv = 9, 6; g = []
+        for i in range(nu):
+            u = i / (nu - 1); row = []
+            for j in range(nv):
+                v = j / (nv - 1); sc = 4 * v * (1 - v)
+                uu = 0.07 + u * (0.9 - scal * sc - 0.05 * math.sin(j * 5.3 + seed))
+                row.append(A0.lerp(A1, uu).lerp(B0.lerp(B1, uu), v) + Vector((0, 0, 0.03 * math.sin(i * 2.1 + j * 1.7 + seed) - sag * sc * (0.3 + 0.7 * u))))
+            g.append(row)
+        sheet(m, g, 0.025, TARP, mat=CV, hem=TARP2, colf=lambda i, j: SILV if i == 5 else (TARP2 if (i + j * 3 + seed) % 7 == 0 else TARP),
+              w=lambda i, j: {wa: 1 - j / (nv - 1), wb: j / (nv - 1)} if 0 < j < nv - 1 else {wa if j == 0 else wb: 1.0})
+    claw = [(-0.08, 0), (0.08, 0), (0.09, 0.22), (0.02, 0.5), (-0.2, 0.72), (-0.1, 0.45), (-0.09, 0.2)]     # a fork tip for a thumb claw
+    for s, L in ((1, 'L'), (-1, 'R')):
+        S1, E1 = fx(S_, s), fx(E_, s); T_ = [fx(p, s) for p in TIP]; W = 'wing' + L
+        beam(m, S1, E1, 0.17, 0.13, YEL, W, side=Y, bevel=0.025, mat=PW, seg=0.3)
+        beam(m, S1 + V((0, -0.11, 0)), S1.lerp(E1, 0.75) + V((0, -0.09, 0)), 0.07, 0.07, CHROME, W, side=Y, bevel=0.02)
+        rings(m, S1 - X * 0.13, X, [(0.13, 0), (0.16, 0.03), (0.16, 0.23), (0.13, 0.26)], None, IRON, W, n=9, ew=0.045)
+        rings(m, E1 - Y * 0.12, Y, [(0.1, 0), (0.13, 0.03), (0.13, 0.21), (0.1, 0.24)], None, IRON, W, n=9, ew=0.045)
+        plate(m, Fr(E1 + V((0, -0.03, 0.04)), basis((s * 0.25, -0.35, 1), (0, 1, 0))), claw, 0.09, STL, W, 0.02, mat=FE)
+        for k in range(3):
+            bn = 'f%d%s' % (k + 1, L); d = T_[k] - E1
+            beam(m, E1, E1 + d * 0.98, 0.11 - 0.012 * k, 0.09, YEL2 if k else YEL, bn, side=Z, bevel=0.018, mat=PW, w1=0.55, seg=0.22,
+                 faces=lambda nm, c, D=d.length: BLK if c.z / D > 0.1 and int(c.z / 0.22 + 9) % 2 else None)
+            beam(m, E1 + d * 0.97, E1 + d * 1.12, 0.055, 0.04, STL, bn, side=Z, w1=0.2, bevel=0.01)
+        panel(E1, T_[0], E1, T_[1], 'f1' + L, 'f2' + L, 0.2, 0.16, 1)
+        panel(E1, T_[1], E1, T_[2], 'f2' + L, 'f3' + L, 0.18, 0.16, 2)
+        panel(E1, T_[2], S1 + V((0, 0.05, 0.05)), fx(TIE, s), 'f3' + L, W, 0.16, 0.1, 3)
 
-    def level(th):
-        """Keep the tail flat on the floor while the truck pitches by th degrees."""
-        return {'tail1': P(loc=(0, 0, -1.35 * math.sin(rad(th))), rot=(-th, 0, 0))}
+    # ---- head
+    taper = lambda v: Vector((v.x * (1 + 0.32 * v.y / 0.7 - 0.12 * v.z / 0.5), v.y, v.z * (1 + 0.28 * v.y / 0.7) - 0.02 * (v.y < 0)))
+    rbox(m, H.p(0, -0.1, 0.04), (0.74, 0.72, 0.5), YEL, 'head', rot=H.R, bevel=0.08, seg=0.24, fn=taper)
+    snout = lambda v: Vector((v.x * (1 + 0.38 * v.y / 0.8), v.y, v.z * (1 + 0.2 * v.y / 0.8) - 0.1 * (0.4 - v.y) ** 2))
+    rbox(m, H.p(0, -0.78, 0.0), (0.56, 0.84, 0.3), YEL, 'head', rot=H.R, bevel=0.06, seg=0.2, fn=snout)
+    rbox(m, H.p(0, -0.72, -0.14), (0.6, 0.86, 0.1), IRON, 'head', rot=H.R, bevel=0.03, mat=FE, fn=snout)     # gum line
+    nose = [q for k in range(4) for z in (-0.3 + 0.17 * k,) for q in ([(0, z), (0.2 + 0.015 * k, z + 0.14), (0.2 + 0.015 * k, z + 0.22), (0, z + 0.08)], [(0, z), (-0.2 - 0.015 * k, z + 0.14), (-0.2 - 0.015 * k, z + 0.22), (0, z + 0.08)])]
+    flat(m, Fr(H.p(0, -0.72, 0.155), H.r((-83, 0, 0))), nose, BLK, 'head', PW, 0.02)                         # chevrons down the nose
+    for sx in (1, -1):
+        rings(m, H.p(sx * 0.11, -1.17, 0.04), H.d(sx * 0.25, -1, 0.25), [(0.05, 0), (0.075, 0.02), (0.075, 0.07), (0.05, 0.075), (0.0, 0.03)], [None, None, None, CHAR, CHAR], IRON, 'head', n=8, ew=0.03)
+        for k in range(5):                                                 # teeth: ground-down bolts
+            y = -1.1 + 0.17 * k; x = sx * (0.2 + 0.035 * k)
+            m.cone(H.p(x, y, -0.16), H.p(x * 1.02, y - 0.02, -0.33 + 0.02 * k), 0.05, 0.0, TOOTH_, 'head', n=5, mat=FE)
+        e = H.p(sx * 0.29, -0.47, 0.19); d = H.d(sx * 0.42, -0.78, 0.5).normalized()
+        rings(m, e - d * 0.06, d, [(0.15, 0), (0.185, 0.03), (0.185, 0.12), (0.14, 0.13), (0.0, 0.07)], [None, None, None, CHAR, CHAR], IRON, 'head', n=10, ew=0.035)
+        m.ball(e + d * 0.05, 0.13, GLOW, 'eyes', mat='glow', sub=2)
+        rbox(m, H.p(sx * 0.29, -0.4, 0.38), (0.5, 0.36, 0.1), YEL2, 'head', rot=H.r((14, -24 * sx, 16 * sx)), bevel=0.03, seg=0.125,
+             faces=lambda nm, c: BLK if nm in ('+z', '-y') and int(c.x / 0.125 + 8) % 2 else None, fn=lambda v: Vector((v.x, v.y * (1 - 0.5 * v.x * sx), v.z)))      # brow
+        for k, (a, L_) in enumerate(((22, 0.62), (-4, 0.72), (-30, 0.56))):                                    # cheek frill: guard bars bent back
+            ff = Fr(H.p(sx * 0.36, 0.06, 0.06 - 0.12 * k), basis(H.d(sx * 0.72, 0.78, math.sin(rad(a))), H.d(0, 0.2, 1)))
+            plate(m, ff, [(-0.1, -0.05), (0.1, -0.05), (0.075, L_ * 0.6), (0.0, L_), (-0.06, L_ * 0.55)], 0.05, YEL if k != 1 else YEL2, 'head', 0.016, col2=YEL2)
+        hp = [H.p(sx * 0.27, 0.12, 0.2), H.p(sx * 0.42, 0.38, 0.5), H.p(sx * 0.52, 0.78, 0.72), H.p(sx * 0.46, 1.14, 1.06)]      # horns: exhaust stacks
+        m.tube(hp, [0.105, 0.1, 0.09, 0.085], C('#8f979f'), 'head', fuse=None, mat=FE, n=9, sub=3)
+        dl = (hp[3] - hp[2]).normalized()
+        rings(m, hp[3] - dl * 0.03, dl, [(0.08, 0), (0.13, 0.12), (0.12, 0.13), (0.07, 0.03)], [None, None, CHAR, CHAR], IRON, 'head', n=9, ew=0.02, cap=False)
+        for q, k in ((0.35, 0), (0.68, 1)):
+            rings(m, hp[k].lerp(hp[k + 1], q), hp[k + 1] - hp[k], [(0.1, -0.04), (0.14, -0.03), (0.14, 0.03), (0.1, 0.04)], None, IRON, 'head', n=9, ew=0.03)
+    # hard hat, still on
+    hf = Fr(H.p(0.03, 0.14, 0.27), H.r((-14, 9, 0)))
+    rings(m, hf.o, hf.d(0, 0, 1), [(0.0, 0.32), (0.13, 0.3), (0.24, 0.22), (0.3, 0.09), (0.315, 0.02), (0.38, 0.0), (0.38, -0.02), (0.3, -0.02)], None, WHT, 'hat', n=14, mat=RB, x=H.d(1, 0, 0), sq=1.12, ew=0.025, thr=60)
+    m.tube([hf.p(0, 0.34 * math.cos(a), 0.32 * math.sin(a)) for a in (0.15, 0.6, 1.1, 1.57, 2.04, 2.54, 2.99)], 0.05, RED, 'hat', fuse=None, mat=RB, n=5, sub=2)
+    plate(m, Fr(hf.p(0, -0.42, 0.0), hf.r((-80, 0, 0))), [(-0.2, 0.0), (0.2, 0.0), (0.25, 0.14), (-0.25, 0.14)], 0.02, WHT, 'hat', 0.008, mat=RB)
+    # lower jaw: the fork carriage, with the tines for tusks
+    jt = lambda v: Vector((v.x * (1 + 0.35 * v.y), v.y, v.z))
+    rbox(m, H.p(0, -0.5, -0.36), (0.56, 0.98, 0.14), IRON, 'jaw', rot=H.R, bevel=0.035, mat=FE, fn=jt)
+    rbox(m, H.p(0, -0.42, -0.29), (0.38, 0.84, 0.05), OX2, 'jaw', rot=H.R, bevel=0.02, mat=SC, fn=jt)
+    R = Matrix((H.d(0, -1, 0), H.d(0, 0, 1).cross(H.d(0, -1, 0)), H.d(0, 0, 1))).transposed()              # side view: x forward, z up
+    tine = [(-0.03, 0.32), (0.12, 0.32), (0.14, 0.03), (0.78, 0.03), (1.08, 0.22), (1.3, 0.62), (1.3, 0.22), (1.1, -0.06), (0.8, -0.18), (0.02, -0.18)]
+    for sx in (1, -1):
+        for k in range(4):
+            m.cone(H.p(sx * (0.165 + 0.03 * k), -0.92 + 0.17 * k, -0.31), H.p(sx * (0.17 + 0.03 * k), -0.94 + 0.17 * k, -0.17), 0.045, 0.0, TOOTH_, 'jaw', n=5, mat=FE)
+        o = H.p(sx * 0.5, -0.05, -0.34)
+        plate(m, Fr(o + R @ V((0, 0.09, 0)), R), tine, 0.18, C('#c3c8cd'), 'jaw', 0.03)
+        plate(m, Fr(o + R @ V((0, 0.1, 0)), R), [(0.44, -0.195), (0.64, -0.195), (0.64, 0.045), (0.44, 0.045)], 0.2, ORG, 'jaw', 0.01)
+        rbox(m, H.p(sx * 0.37, -0.02, -0.3), (0.12, 0.26, 0.3), YEL2, 'jaw', rot=H.R, bevel=0.03)
+    # furnace breath: folded away until it bites
+    for ax, az, L_, r in ((0, -0.06, 2.0, 0.25), (0.24, 0.02, 1.55, 0.18), (-0.24, 0.02, 1.55, 0.18), (0.13, -0.24, 1.6, 0.17), (-0.13, -0.24, 1.6, 0.17), (0, 0.16, 1.3, 0.16)):
+        m.lathe([(0, 0), (r * 0.6, L_ * 0.12), (r, L_ * 0.4), (r * 0.55, L_ * 0.72), (0, L_)], GLOW, 'fire', base=H.p(0, -0.35, -0.2), axis=H.d(ax, -1, az).normalized(), n=6, mat='glow')
+
+    swell(m, ['head', 'jaw', 'hat', 'eyes', 'fire'], (0, -1.24, 3.2), 1.16)
+
+    # ---- things that swing
+    def hang(name, parent, top, links, tag=None, floor=0.05):
+        pts = [V(top) + V((0, 0, -0.2 * k)) for k in range(links + 1)]; bs = []
+        for k in range(links):
+            b = '%s%d' % (name, k); m.bone(b, pts[k], parent if k == 0 else bs[-1]); bs.append(b)
+        chain2(m, pts, 0.06, 0.02, STL, bones=bs, mat=FE, n=5)
+        if tag:
+            tag(pts[-1], bs[-1])
+        dangle(m, bs, pts[-1] + V((0, 0, -0.1)), freq=1.5, damp=0.16, floor=floor)
+
+    def load_plate(p, b):
+        f = Fr(p); plate(m, f, [(-0.17, -0.3), (0.17, -0.3), (0.17, -0.05), (0.08, 0.02), (-0.08, 0.02), (-0.17, -0.05)], 0.03, WHT, b, 0.01)
+        txt(m, Fr(f.p(0, 0, -0.17)), 'MAX', 0.08, RED, b, lift=0.036, th=0.02); txt(m, Fr(f.p(0, 0, -0.27)), 'LOAD', 0.07, BLK, b, lift=0.036, w=0.26, th=0.016)
+    hang('chA', 'wingL', V(E_) + V((-0.12, -0.2, -0.05)), 2, load_plate); hang('chB', 'neck2', V(NP[2]) + V((-0.42, -0.05, -0.1)), 3); hang('chC', 'body', (0.66, 0.0, 1.2), 2)
+
+    # ---- motion
+    gs = ['g1', 'g2', 'g3', 'g4']
+
+    def gauge(f):
+        return {b: P(s=max(0.02, min(1.0, f(i)))) for i, b in enumerate(gs)}
+
+    def neck(a, b=0, side=0, tw=0):
+        """a: rear back (+) / reach (-), degrees a segment; b: curl of the top half; side: sway."""
+        return {'neck1': P(rot=(-a * 0.7, tw, side * 0.5)), 'neck2': P(rot=(-a * 0.8, tw, side * 0.7)), 'neck3': P(rot=(-a * 0.5 + b, 0, side * 0.6)), 'neck4': P(rot=(b, 0, side * 0.4))}
+
+    def tail(side=0, up=0, t=0.0, amp=0.0):
+        return {b: P(rot=(up * (1 if i < 3 else 0.6), 0, side + amp * (0.5 + 0.18 * i) * math.sin(math.tau * (t - 0.13 * i)))) for i, b in enumerate(TB)}
+
+    def wings(lift=0, fwd=0, fold=0, flex=0):
+        """degrees: lift raises the arms, fwd swings them forward, fold closes the fan, flex opens it upward."""
+        o = {}
+        for s, L in ((1, 'L'), (-1, 'R')):
+            o['wing' + L] = P(rot=(0, -s * lift, -s * fwd))
+            for k in range(3):
+                o['f%d%s' % (k + 1, L)] = P(rot=(0, -s * flex * (1 - 0.25 * k), s * fold * (1 - 0.42 * k)))
+        return o
+    off = {'fire': P(s=0.02)}
 
     def idle(t):
-        return merge(engine(t), snake(t, 6), {
-            'neck1': P(rot=(3 * sn(t), 2.5 * sn(t, 0.3), 6 * sn(t, 0.1))), 'neck2': P(rot=(3 * sn(t, -0.15), -2 * sn(t, 0.3), 4 * sn(t, -0.1))),
-            'neck3': P(rot=(-4 * sn(t, -0.3), 0, 3 * sn(t, -0.25))), 'head': P(rot=(4 * sn(t, -0.4), 0, -7 * sn(t, -0.2))),
-            'jaw': P(rot=(5 * (0.5 + 0.5 * sn(t * 2)), 0, 0)), 'mast': P(rot=(1.5 * sn(t, 0.2), 0, 0)),
-            'carriage': P(loc=(0, 0, 0.07 * (0.5 + 0.5 * sn(t, 0.5)))), 'plate': P(rot=(0, 7 * sn(t * 2), 0)),
-            'chain': P(rot=(5 * sn(t * 2, 0.2), 7 * sn(t * 2), 0))})
+        return merge(off, {'body': P(loc=(0, 0, 0.012 * sn(t)), rot=(0.8 * sn(t, 0.1), 0, 0)), 'head': P(rot=(5 * sn(t, 0.55), 5 * sn(t, 0.3), 9 * sn(t, 0.2))), 'jaw': P(rot=(7 + 5 * sn(t, 0.6), 0, 0))},
+                     neck(2.5 * sn(t, 0.05), -2.5 * sn(t, 0.2), 6 * sn(t)), tail(0, 1.2 * sn(t, 0.4), t, 5), wings(5 * sn(t, 0.85), 0, 6 + 3 * sn(t, 0.7), 6 * sn(t, 0.72)),
+                     gauge(lambda i: 0.62 + 0.5 * sn(t, 0.25 - 0.16 * i) if i < 2 else 0.5 * max(0, sn(t, 0.25 - 0.16 * i))), {'club': P(rot=(4 * sn(t, 0.1), 0, 6 * sn(t, 0.9)))})
     m.clip('idle', 2.6, idle, True)
 
     def move(t):
-        return merge(engine(t, 1.6), snake(t, 15, 1, 0.1), {
-            'body': P(loc=(0, 0, 0.025 * abs(sn(t))), rot=(1.2 * sn(t * 2), 0, 0)), **level(1.2 * sn(t * 2)),
-            'wFL': P(rot=(360 * t, 0, 0)), 'wFR': P(rot=(360 * t, 0, 0)), 'wBL': P(rot=(450 * t, 0, 0)), 'wBR': P(rot=(450 * t, 0, 0)),
-            'neck1': P(rot=(9 + 3 * sn(t * 2), 0, 5 * sn(t))), 'neck2': P(rot=(7 + 3 * sn(t * 2, -0.15), 0, 4 * sn(t, -0.15))),
-            'neck3': P(rot=(-4, 0, 3 * sn(t, -0.3))), 'head': P(rot=(-8 + 3 * sn(t * 2, -0.3), 0, -8 * sn(t, -0.2))),
-            'jaw': P(rot=(6 * (0.5 + 0.5 * sn(t * 2)), 0, 0)), 'mast': P(rot=(-3 + 1.5 * sn(t * 2), 0, 0)),
-            'carriage': P(loc=(0, 0, 0.1 + 0.04 * sn(t * 2, 0.3))), 'plate': P(rot=(0, 16 * sn(t * 2), 0)),
-            'chain': P(rot=(14 + 8 * sn(t * 2, 0.2), 10 * sn(t * 2), 0)), 'cage': P(rot=(0, 0.8 * sn(t * 4), 0))})
+        return merge(off, {w[0]: P(rot=(360 * t, 0, 0)) for w in WH},
+                     {'body': P(loc=(0, 0, 0.018 * sn(2 * t)), rot=(1.2 * sn(2 * t, 0.2), 1.6 * sn(t), 0)), 'head': P(rot=(3 * sn(2 * t, 0.5), 0, -7 * sn(t, 0.1))), 'jaw': P(rot=(12 + 4 * sn(2 * t), 0, 0))},
+                     neck(-6 + 2 * sn(2 * t, 0.3), 6, 5 * sn(t)), tail(0, -1, t, 11), wings(-6 + 5 * sn(2 * t), -10, 16, 5 * sn(2 * t, 0.8)), gauge(lambda i: 0.5 + 0.7 * sn(2 * t, -0.2 * i)))
     m.clip('move', 0.9, move, True)
 
+    def enrage(t):
+        """Standing still once the fight is lost to it: furnace full, breath leaking, wings up."""
+        j = math.sin(math.tau * 9 * t); f = 0.5 + 0.1 * math.sin(math.tau * 5 * t) + 0.05 * j
+        return merge({'fire': P(s=(f * 1.2, f, f * 1.2)), 'eyes': P(s=1.3 + 0.08 * j), 'body': P(loc=(0, 0, 0.012 * j), rot=(-2 + 1.5 * sn(t), 0.5 * j, 0)), 'head': P(rot=(-6 + 7 * sn(t, 0.55), 2 * j, 14 * sn(t, 0.2))), 'jaw': P(rot=(26 + 7 * sn(2 * t), 0, 0)),
+                      'hat': P(loc=(0, 0, 0.015 + 0.015 * j), rot=(0, 5 * j, 0))},
+                     neck(8 + 3 * sn(t, 0.05), 4 * sn(t, 0.2), 9 * sn(t)), tail(0, 3 + 2 * sn(t, 0.4), t, 12), wings(20 + 7 * sn(2 * t, 0.85), -6, -4, 14 + 8 * sn(2 * t, 0.72)), gauge(lambda i: 0.95 + 0.1 * j))
+    m.clip('enrage', 1.6, enrage, True)
+
     def attack(t):
-        w = bump(t, 0.0, 0.28, 0.45); k = bump(t, 0.3, 0.52, 1.0)
-        dy = 0.22 * w - 0.75 * k
-        return merge(engine(t, 2.0), roll(-dy), snake(t, 10, 2), {
-            'body': P(loc=(0, dy, 0.05 * w + 0.07 * k + 0.007 * 2 * sn(t * 9)), rot=(-3 * w + 4.5 * k + 0.6 * sn(t * 9, 0.25), 0.7 * sn(t * 9), 0)),
-            **level(-3 * w + 4.5 * k),
-            'mast': P(rot=(-7 * w + 9 * k, 0, 0)), 'carriage': P(loc=(0, 0, -0.1 * w + 0.5 * k)),
-            'neck1': P(rot=(-12 * w + 18 * k, 0, 0)), 'neck2': P(rot=(-12 * w + 10 * k, 0, 0)), 'neck3': P(rot=(-8 * w - 20 * k, 0, 0)),
-            'head': P(rot=(-16 * w + 16 * k, 0, 0)),
-            'jaw': P(rot=(30 * bump(t, 0.04, 0.34, 0.52) - 13 * bump(t, 0.47, 0.54, 0.8), 0, 0)),
-            'plate': P(rot=(0, 30 * sn(t * 3) * k, 0)), 'chain': P(rot=(-30 * k + 20 * w, 0, 0)), 'eyes': P(s=1 + 0.35 * k)})
+        w = seg(t, 0.0, 0.26) * (1 - seg(t, 0.28, 0.40)); k = seg(t, 0.28, 0.40) * (1 - seg(t, 0.52, 0.98)); snap = bump(t, 0.40, 0.45, 0.62)
+        flame = seg(t, 0.30, 0.42) * (1 - seg(t, 0.55, 0.78)); fl = 0.85 + 0.3 * abs(math.sin(t * 61))
+        return merge({'body': P(loc=(0, 0.14 * w - 0.16 * k, 0), rot=(-5 * w + 5 * k, 0, 0)), 'head': P(rot=(-16 * w - 26 * k, 0, 0)), 'jaw': P(rot=(34 * w + 42 * k - 24 * snap, 0, 0)),
+                      'fire': P(s=(max(0.02, flame * fl), max(0.02, flame * (1.5 - 0.35 * fl)), max(0.02, flame * fl))),
+                      'eyes': P(s=1 + 0.35 * (w + k)), 'hat': P(loc=(0, 0.06 * snap, 0.1 * bump(t, 0.38, 0.5, 0.7)), rot=(-16 * bump(t, 0.38, 0.5, 0.75), 0, 0))},
+                     neck(24 * w - 21 * k, 12 * w + 2 * k), tail(-7 * w + 9 * k, 5 * w - 7 * k), wings(26 * w - 24 * k, -16 * w + 26 * k, -8 * w + 4 * k, 20 * w - 26 * k),
+                     gauge(lambda i: 1.2 * seg(t, 0.03 + 0.06 * i, 0.12 + 0.06 * i) * (1 - seg(t, 0.5 + 0.06 * i, 0.8 + 0.05 * i))))
     m.clip('attack', 0.62, attack, False)
 
     def hit(t):
-        k = bump(t, 0.0, 0.25, 1.0)
-        return merge(roll(-0.14 * k), snake(t, 14 * k, 1, 0.25), {
-            'body': P(loc=(0, 0.14 * k, 0.07 * k), rot=(-4 * k, 2 * sn(t * 4) * k, 2 * k)), **level(-4 * k),
-            'neck1': P(rot=(-10 * k, 6 * k, 0)), 'neck2': P(rot=(-9 * k, -8 * k, 0)), 'neck3': P(rot=(-6 * k, 0, 8 * k)),
-            'head': P(rot=(-14 * k, 0, 14 * k)), 'jaw': P(rot=(16 * k, 0, 0)), 'mast': P(rot=(-5 * k, 0, 0)),
-            'carriage': P(loc=(0, 0, 0.14 * k)), 'plate': P(rot=(0, 35 * k, 0)), 'cage': P(rot=(0, 3 * sn(t * 4) * k, 0)),
-            'chain': P(rot=(-25 * k, 15 * k, 0)), 'eyes': P(s=1 - 0.4 * k)})
+        k = bump(t, 0.0, 0.22, 1.0); j = math.sin(t * 40) * (1 - t) * k
+        return merge(off, {'body': P(loc=(0, 0.07 * k, 0), rot=(-3 * k, 2.4 * j, 0)), 'head': P(rot=(-16 * k, 10 * j, 14 * k)), 'jaw': P(rot=(22 * k, 0, 0)), 'hat': P(loc=(0, 0, 0.12 * k), rot=(0, 20 * j, 0)), 'eyes': P(s=1 - 0.6 * k)},
+                     neck(9 * k, -5 * k, 7 * k), tail(-6 * k, 3 * k), wings(-14 * k, 6 * k, 14 * k, -10 * k), gauge(lambda i: 0.02 + 0.5 * k))
     m.clip('hit', 0.36, hit, False)
 
-    # death: one last roar, the cage is thrown off, a wheel goes, and the neck comes down beside the forks
-    tg = {
-        'body': ((0, 0.1, 0.52), (2.5, 4, 0), 0.0),
-        'wFL': ((2.25, 0.3, 0.215), (0, -90, 25), 0.04), 'wFR': ((-0.82, -0.6, 0.55), (0, -9, 0), 0.0),
-        'wBL': ((0.78, 0.88, 0.42), (0, 0, 0), 0.0), 'wBR': ((-0.78, 0.88, 0.42), (0, 0, 0), 0.0),
-        'mast': ((0, -1.12, 0.44), (9, 0, 2), 0.05), 'carriage': ((0, -1.44, 0.42), (4, 0, 2), 0.1),
-        'plate': ((-0.5, -2.3, 0.03), (-90, 0, 25), 0.16),
-        'cage': ((-1.3, 0.25, 0.8), (0, -90, 14), 0.0),
-        'tail1': (TP[1], (0, 0, 0), 0.0),
-    }
-    tg.update(chain_targets(m, ['neck1', 'neck2', 'neck3', 'head'], H.p(0, -1.4, -0.1),
-                            [(0, -0.08, 1.14), (0.5, -0.5, 1.6), (1.05, -0.9, 1.4), (1.72, -1.42, 0.93), (2.7, -2.36, 0.78)], delay=0.06, step=0.035))
+    # death: the furnace runs away, one last roar, the mast drops like a bad load, two wheels leave the scene
+    tg = lay(m, NB, NP[4], [(0, -0.45, 1.05), (0.16, -0.95, 0.72), (0.32, -1.5, 0.42), (0.3, -2.05, 0.4), (0.1, -2.52, 0.42)], 0.42, 0.66, 0.018)
+    tg['head'] = ((0.02, -2.6, 0.42), (6, 26, -16), 0.47, 0.72); tg['hat'] = ((-1.15, -2.7, 0.03), (0, 0, 60), 0.62, 0.88, dict(arc=0.7, spin=(360, 0, 0), hop=0.12))
+    tg['wFL'] = ((2.0, -1.35, 0.26), (0, 90, 40), 0.46, 0.84, dict(arc=0.35, hop=0.08)); tg['wBR'] = ((-1.75, 1.35, 0.22), (0, -90, -30), 0.5, 0.86, dict(arc=0.3, hop=0.07))
+    tg.update(lay(m, TB, TP[6], [(0, 0.95, 0.95), (0.05, 1.7, 0.55), (0.3, 2.4, 0.42), (0.85, 2.95, 0.36), (1.45, 3.2, 0.34), (2.1, 3.3, 0.33), (2.7, 3.25, 0.36)], 0.42, 0.66, 0.02))
+    tg['club'] = ((2.72, 3.25, 0.44), (72, 12, 78), 0.5, 0.74, dict(hop=0.1))
 
-    def death_x(t):
-        r = bump(t, 0.0, 0.09, 0.22)
-        a = seg(t, 0.2, 0.6)
-        return merge(snake(t, 16 * (1 - a), 2, 0.2), {
-            'neck1': P(rot=(-14 * r, 0, 0)), 'neck2': P(rot=(-14 * r, 0, 0)), 'neck3': P(rot=(-10 * r, 0, 0)), 'head': P(rot=(-24 * r, 0, 0)),
-            'jaw': P(rot=(32 * r - 18 * seg(t, 0.3, 0.6), 0, 0)), 'body': P(rot=(-3 * r, 0, 2 * sn(t * 6) * r), loc=(0, 0, 0.04 * r)), **level(-3 * r), 'carriage': P(loc=(0, 0, 0.5 * r)),
-            'eyes': P(s=1 + 0.5 * r - 0.85 * seg(t, 0.55, 0.95)), 'beacon': P(s=1 - 0.6 * seg(t, 0.5, 0.9)),
-            'smoke': P(s=1 + 1.2 * bump(t, 0.1, 0.5, 1.0), loc=(0, 0, 0.4 * seg(t, 0.1, 0.9))),
-            'tail2': P(rot=(0, 0, 7 * a)), 'tail4': P(rot=(0, 0, -9 * a)), 'tail6': P(rot=(0, 0, 8 * a)),
-            'chain': P(rot=(40 * a, 0, 0))})
-    scatter(m, tg, dur=1.9, extra=death_x)
+    def last(t):
+        r = seg(t, 0.03, 0.26); q = 1 - seg(t, 0.36, 0.46); sh = math.sin(t * 95) * r * q; fl = bump(t, 0.1, 0.24, 0.42); c = seg(t, 0.44, 0.7)
+        return merge({'body': P(loc=(0, 0, -0.17 * seg(t, 0.52, 0.62)), rot=(-7 * r * q + 3 * seg(t, 0.5, 0.62), 2 * sh - 5 * seg(t, 0.52, 0.64), 0)), 'jaw': P(rot=(52 * r - 30 * seg(t, 0.6, 0.72), 0, 0)), 'head': P(rot=(-34 * r, 5 * sh, 0)),
+                      'fire': P(s=max(0.02, fl * (0.9 + 0.3 * abs(sh)))), 'eyes': P(s=max(0.03, 1 + 0.4 * r - 1.4 * seg(t, 0.68, 0.86) - 0.8 * bump(t, 0.6, 0.63, 0.67)))},
+                     neck(17 * r, 8 * r, 3 * sh), gauge(lambda i: 1.2 * r * (1 - seg(t, 0.46 + 0.05 * i, 0.6 + 0.05 * i))),
+                     wings(30 * r * (1 - c) - 38 * c, -12 * r * (1 - c) - 6 * c, -6 * r + 20 * c, 22 * r * (1 - c) - 24 * c))
+    scatter2(m, tg, 2.3, last, hop=0.06)
 
 
 # ------------------------------------------------------------------ boss_doorbuster
