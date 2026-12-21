@@ -3,7 +3,8 @@
 // G), then a few accents. finish() adds what a painter adds by habit: worn light edges, dirt in the hollows, a little
 // light from above, and flattens stray grain into brush planes.
 import { Tile, blur, planes, clamp, mix, ss, hash, rng } from './surfaces.kit.js';
-import { SURFACES } from '../../js/surface-list.js';
+import { SURFACES, GROUND } from '../../js/surface-list.js';
+import { groundRecipes } from './surfaces.ground.js';
 
 const S = 1024;
 const rint = (r, a, b) => a + Math.floor(r() * (b - a + 1));
@@ -475,10 +476,11 @@ P._drift = { depth: 0.01, edge: 0, cav: 0, r: 0.1, top: 0, k: 12, size: [9, 9], 
   t.scatter(240, (x, y, r) => t.dab(x, y, 0.5 + r() * 1.4, 0.2 + r() * 0.5, r() * 3.1, { v: (r() - 0.5) * 0.24, w: (r() - 0.5) * 0.05 }, (r() - 0.5) * 0.4, 0.6));
 } };
 
+Object.assign(P, groundRecipes({ courses, rrect }));
 export const NAMES = Object.keys(P);
 // Paint one surface. Returns 512 px planes: rgb (linear multipliers, mean 1), nx ny (slope, -1..1), rough, cav, mask.
 export function paintSurface(name) {
-  const p = P[name], size = SURFACES[name]?.size || p.size, t = new Tile(S, size, 1 + [...name].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 9973, 7));
+  const p = P[name], size = (SURFACES[name] || GROUND[name])?.size || p.size, t = new Tile(S, size, 1 + [...name].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 9973, 7));
   p.paint(t);
   let { H, V, W, G, R, M } = t;
   if (p.k) { const [v, w, g, r] = planes(V, [V, W, G, R], S, p.k), [h] = planes(H, [H], S, Math.max(1, p.k >> 1)); for (let i = 0; i < V.length; i++) { V[i] = mix(V[i], v[i], 0.8); W[i] = mix(W[i], w[i], 0.8); G[i] = mix(G[i], g[i], 0.8); R[i] = mix(R[i], r[i], 0.7); H[i] = mix(H[i], h[i], 0.7); } }
