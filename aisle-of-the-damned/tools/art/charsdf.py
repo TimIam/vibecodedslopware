@@ -252,7 +252,7 @@ def _decimate(V, F, target, dens):
         md = ob.modifiers.new("d", "DECIMATE"); md.ratio = target / len(tri); md.use_collapse_triangulate = True
         if dens is not None:
             vg = ob.vertex_groups.new(name="d")
-            w = np.clip(1.0 - dens(V), 0.0, 1.0)
+            w = np.clip(1.0 - dens(V), 0.1, 1.0)            # (a weight of 0 would never give up a triangle)
             for lv in np.unique(np.round(w, 1)):
                 vg.add(np.nonzero(np.abs(np.round(w, 1) - lv) < 0.01)[0].tolist(), float(lv), "REPLACE")
             md.vertex_group = "d"; md.vertex_group_factor = 1.0

@@ -499,8 +499,11 @@ function onCompile(sh) {
     varying vec3 vGearGlow;`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       { vec3 rimV = isOrthographic ? vec3( 0.0, 0.0, 1.0 ) : normalize( vViewPosition );
         float rimF = pow( 1.0 - clamp( dot( normal, rimV ), 0.0, 1.0 ), 2.6 ) * ( 0.3 + 0.7 * clamp( normal.y * 0.6 + 0.5, 0.0, 1.0 ) );
-        totalEmissiveRadiance += ( diffuseColor.rgb * 0.6 + vec3( 0.05, 0.06, 0.08 ) ) * rimF * 0.8 + vGearGlow
+        totalEmissiveRadiance += ( diffuseColor.rgb * 0.6 + vec3( 0.05, 0.06, 0.08 ) ) * rimF * ( 0.8 - 0.5 * metalnessFactor ) + vGearGlow
           + diffuseColor.rgb * vec3( 0.085, 0.075, 0.065 ); }      // a little warm fill: in tree shade or a dark cellar a character keeps its own colours`);
+  // skin: light goes a little way in and comes out red, so the shadow side stays warm and the cheeks and ears glow
+  if (/skin$/.test(this.name)) sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3( 0.12, 0.045, 0.025 ) * ( 0.6 + 0.8 * pow( 1.0 - clamp( dot( normal, geometryViewDir ), 0.0, 1.0 ), 1.5 ) );`);
   wearSurface(sh, this.name);
 }
 function rim(mat) {
@@ -523,6 +526,56 @@ function styleSlot(uni, region, rarity) {
   b.set(L[0], L[1], L[4], 0);
 }
 const skinOf = tint => new THREE.Color(tint || '#e0b080').lerp(new THREE.Color('#ffffff'), 0.22);
+
+// ---------------------------------------------------------------- life: what a body does by itself (art pass 2)
+// Kept apart from the poses above: small layers added to P. k = how much (0..1), x = how far through (0..1).
+// WEIGHT: how heavy somebody moves (1 = average): a big one bobs less often but deeper and leans later.
+const WEIGHT = { hero_bouncer: 1.5, hero_butcher: 1.55, hero_shift_lead: 1.25, hero_shoplifter: 0.6, hero_hexer: 0.85, hero_auditor: 0.9, hero_mender: 1.05, hero_greeter: 0.85, staff_guard: 1.3, customer_adventurer: 1.2 };
+const FIDGET = {
+  roll: { dur: 2.2, f(P, k, x) { const a = Math.sin(x * Math.PI * 2); add(P, 'head', 8 * k, 16 * a * k, 10 * a * k); add(P, 'chest', -5 * k, -4 * a * k); add(P, 'upperarm_L', 0, -5 * k); add(P, 'upperarm_R', 0, 5 * k); } },       // rolls the neck
+  heft: { dur: 1.5, f(P, k, x) { const b = Math.sin(x * Math.PI * 3) * k; add(P, 'upperarm_R', -9 * b); add(P, 'forearm_R', -7 * b); add(P, 'chest', -2 * b); add(P, 'head', 0, 0, -14 * k); P[DZ] -= 0.012 * k * Math.abs(b); } },        // bounces the weapon in the grip and looks at it
+  study: { dur: 2.6, f(P, k) { add(P, 'head', 12 * k, 0, -20 * k); add(P, 'neck', 4 * k); add(P, 'forearm_R', -14 * k); add(P, 'chest', 3 * k, 0, -6 * k); } },                       // reads what the staff says
+  glance: { dur: 1.7, f(P, k, x) { const s = x < 0.5 ? 1 : -1, q = Math.min(1, Math.abs(Math.sin(x * Math.PI * 2)) * 2.2); add(P, 'head', -2 * k, 0, 48 * s * q * k); add(P, 'chest', 5 * k, 0, 12 * s * q * k); P[DZ] -= 0.02 * k; } },   // over one shoulder, then the other
+  tick: { dur: 2.0, f(P, k, x) { add(P, 'head', 13 * k); add(P, 'forearm_R', Math.sin(x * 44) * 7 * k); add(P, 'hand_R', Math.sin(x * 44 + 1) * 14 * k); add(P, 'upperarm_R', -8 * k, 0, 16 * k); add(P, 'forearm_L', -10 * k); } },      // writes somebody up
+  wave: { dur: 1.9, f(P, k, x) { const w = Math.sin(x * 30); add(P, 'upperarm_L', -112 * k, 24 * k); add(P, 'forearm_L', (34 + 16 * w) * k, 0, 16 * w * k); add(P, 'head', -5 * k, -6 * k); add(P, 'chest', -3 * k, 4 * k); P[DZ] += 0.008 * k * Math.abs(w); } },
+  stretch: { dur: 2.2, f(P, k) { add(P, 'chest', -13 * k); add(P, 'spine', -6 * k); add(P, 'head', -7 * k); add(P, 'upperarm_L', 22 * k, -16 * k); add(P, 'upperarm_R', 10 * k, 12 * k); add(P, 'forearm_L', -24 * k); } },                // a hand to the small of the back
+  shrug: { dur: 1.3, f(P, k) { add(P, 'chest', -3 * k); add(P, 'head', 5 * k, 10 * k); add(P, 'upperarm_L', -8 * k, -18 * k); add(P, 'upperarm_R', -4 * k, 12 * k); add(P, 'forearm_L', -26 * k, 0, -20 * k); P[DZ] += 0.006 * k; } },
+};
+const FIDGETS = {
+  hero_bouncer: ['roll', 'heft'], hero_butcher: ['heft', 'roll'], hero_shift_lead: ['glance', 'heft'], hero_shoplifter: ['glance', 'glance', 'shrug'], hero_stocker: ['stretch', 'heft'],
+  hero_hexer: ['study', 'roll'], hero_auditor: ['tick', 'tick', 'glance'], hero_mender: ['heft', 'stretch'], hero_greeter: ['wave', 'shrug'], hero_wrangler: ['study', 'stretch'],
+  staff_guard: ['roll', 'glance'], staff_janitor: ['stretch'], customer_villager: ['shrug', 'wave'], customer_adventurer: ['stretch', 'roll'], customer_disguised: ['glance'],
+};
+// Standing: the weight goes over to one leg, the other knee gives; now and then a bit of business.
+function lifeIdle(c, P, dt, t, still, busy) {
+  const L = c.life ||= { next: 2 + (c.seed % 1) * 6, f: null, x: 0, i: Math.floor(c.seed * 7) }, w = c.weight;
+  const q = Math.sin(t * 0.31 + c.seed * 5), shift = Math.sign(q) * Math.min(1, Math.abs(q) * 2.4) * still, on = Math.max(0, shift), off = Math.max(0, -shift);
+  P[DX] += 0.020 * shift; P[DZ] -= 0.006 * Math.abs(shift);
+  add(P, 'hips', 0, 2.6 * shift, 3 * shift); add(P, 'spine', 0, -2.0 * shift); add(P, 'chest', 0, -1.4 * shift, -3 * shift); add(P, 'head', 0, 1.6 * shift);
+  add(P, 'thigh_L', -7 * on, -2.6 * shift); add(P, 'shin_L', 13 * on); add(P, 'foot_L', -6 * on); add(P, 'thigh_R', -7 * off, -2.6 * shift); add(P, 'shin_R', 13 * off); add(P, 'foot_R', -6 * off);
+  if (busy || still < 0.6) { L.f = null; L.next = Math.max(L.next, 1.5); return; }
+  if (!L.f) { if ((L.next -= dt) < 0) { const set_ = FIDGETS[c.name] || ['shrug', 'stretch']; L.f = FIDGET[set_[L.i++ % set_.length]]; L.x = 0; } return; }
+  L.x += dt / (L.f.dur * (0.85 + 0.15 * w));
+  if (L.x >= 1) { L.f = null; L.next = 6 + ((L.i * 0.618 + c.seed) % 1) * 8; return; }
+  L.f.f(P, sstep(0, 0.22, L.x) * (1 - sstep(0.72, 1, L.x)) * still, L.x);
+}
+// Moving: lean into a start, sit back into a stop, bank into a turn, and land each step with the weight one has.
+function lifeMove(c, P, dt, walk, run, ph) {
+  const w = c.weight, acc = clamp((c.vF - (c.vSlow ?? c.vF)) * 3.2, -13, 13);
+  c.vSlow = (c.vSlow ?? c.vF) + (c.vF - (c.vSlow ?? c.vF)) * Math.min(1, dt * (5.5 / Math.sqrt(w)));
+  c.bank = (c.bank || 0) + (clamp(c.yawV * 2.4, -12, 12) * run - (c.bank || 0)) * Math.min(1, dt * 8);
+  add(P, 'hips', acc * 0.55, -c.bank * 0.5); add(P, 'chest', acc * 0.45, -c.bank * 0.5); add(P, 'head', -acc * 0.6, c.bank * 0.6);
+  if (walk < 0.01) return;
+  const land = Math.pow(Math.max(0, -Math.cos(ph * 2 + 0.5)), 3) * walk * w;             // just after each foot comes down
+  P[DZ] -= (0.010 + 0.014 * run) * land; add(P, 'chest', 2.4 * land); add(P, 'head', -2.0 * land);
+  add(P, 'hips', 0, 2.2 * Math.sin(ph) * walk * w); add(P, 'spine', 0, -2.4 * Math.sin(ph) * walk * w);
+  add(P, 'upperarm_L', 0, -3 * run); add(P, 'upperarm_R', 0, 3 * run);
+}
+// The strike: a last dip back before it goes, a little too far when it lands, then it settles.
+function strikeCurve(x, at) {
+  const s = sstep(at - 0.08, at + 0.06, x);
+  return s - 0.10 * Math.exp(-(((x - at + 0.11) / 0.045) ** 2)) + (x > at + 0.02 ? 0.13 * Math.exp(-(x - at - 0.02) * 13) * Math.sin((x - at - 0.02) * 24 + 0.3) : 0);
+}
 
 // ---------------------------------------------------------------- the gear kit (plain weapons), loaded on first use
 let kit = null, kitWait = null;
@@ -645,7 +698,7 @@ class Char {
     this.tall = [0, 1, 2, 3, 4].reduce((a, i) => a + (this.bones[i]?.position.z || 0), 0) + 0.34 * this.h;   // floor to the top of the head
     this.Q = BONES.map(() => new THREE.Quaternion());
     this.P = new Float32Array(SIZE); this.A = new Float32Array(SIZE); this.B = new Float32Array(SIZE);
-    this.seed = Math.random() * 100; this.t = this.seed;
+    this.seed = Math.random() * 100; this.t = this.seed; this.weight = WEIGHT[name] || 1;
     this.phase = Math.random() * 6.28; this.speed = 0; this.walk = 0; this.run = 0;
     this.last = null; this.lastYaw = null; this.vF = 0; this.vS = 0; this.yawV = 0;
     this.atk = 1; this.atkAlt = 0; this.atkStyle = null; this.atkDur = 0.46; this.lastSwing = 0; this.useAt = -9;
@@ -857,6 +910,8 @@ class Char {
     const look = Math.sin(t * 0.37 + this.seed * 3) * Math.sin(t * 0.21 + this.seed);
     add(P, 'head', Math.sin(t * 0.9) * 1.5, 0, look * (st.idle === 'look' ? 38 : 16) * still); add(P, 'neck', 0, 0, look * 6 * still);
     this.idle(P, t, still, e);
+    lifeIdle(this, P, f?.speed != null || f?.atk != null ? 0 : dt, f && !f.life ? 0 : t, still * (1 - this.deadW), casting || this.atk < 1 || this.carried || g.userData.sv);
+    lifeMove(this, P, dt, walk, run, ph);
 
     // ---- walk / run
     if (walk > 0.01) {
@@ -903,7 +958,7 @@ class Char {
     let loose = 0;
     if (this.atk < 1) {
       const a = this.atkStyle || ATTACKS[st.attack] || ATTACKS.punch, x = this.atk, at = a.at || 0.34, hold = a.hold || 0.62;
-      const env = sstep(0, 0.14, x) * (1 - sstep(hold, 1, x)), s = sstep(at - 0.08, at + 0.08, x);
+      const env = sstep(0, 0.14, x) * (1 - sstep(hold, 1, x)), s = strikeCurve(x, at);
       const A = this.A, B = this.B;
       A.set(P); a.wind(A, this.atkAlt, x); B.set(P); a.strike(B, this.atkAlt, x);
       const spin = (1 - s) * A[SPIN] + s * B[SPIN];

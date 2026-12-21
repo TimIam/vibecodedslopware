@@ -302,8 +302,8 @@ def boot(B, n, s, x0, c, m, kind="work", f=1.0, top=0.3, rad=None, sole="sole", 
         if kind in ("work", "sneaker"):                       # tongue and laces
             F = lambda y: _top(g, y)
             for i, y in enumerate((-0.045, -0.07, -0.095)):
-                y *= f; z = F(y) + 0.004; ww = 0.03 * f
-                pipe([(-ww, y + 0.006, _top(g, y + 0.006, ww) + 0.003), (0, y - 0.004, z + 0.002), (ww, y + 0.006, _top(g, y + 0.006, ww) + 0.003)], 0.0055, lace, seg=4, w=fw)
+                y *= f; z = F(y) + 0.007; ww = 0.03 * f
+                pipe([(-ww, y + 0.006, _top(g, y + 0.006, ww) + 0.006), (0, y - 0.004, z + 0.003), (ww, y + 0.006, _top(g, y + 0.006, ww) + 0.006)], 0.0068, lace, seg=4, w=fw)
         if kind == "riding":
             y = -0.045 * f; r = 0.05 * q
             pipe([(-r * 1.05, y + 0.03, 0.045), (-r * 0.8, y, _top(g, y, r * 0.75) + 0.004), (0, y - 0.006, _top(g, y, 0) + 0.006), (r * 0.8, y, _top(g, y, r * 0.75) + 0.004), (r * 1.05, y + 0.03, 0.045)], 0.009, tone(c, 0.65), seg=5, w=fw, m="leather")

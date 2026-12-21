@@ -34,7 +34,7 @@ import charsdf as S
 PAL = {
     "skin": "#f2c9a4", "skin_hero": "#fff1e6", "skin_tan": "#d9a273", "skin_brown": "#9c6a45", "skin_dark": "#6f4a33",
     "skin_pale": "#f6dccb", "eye": "#1d1512", "white": "#f6f3ea", "black": "#16161b", "blush": "#e89a86",
-    "steel": "#aab4c0", "steel_d": "#6c7684", "iron": "#4a4f5a", "gold": "#f2c238", "gold_d": "#b98a1c", "brass": "#c99a3e",
+    "steel": "#8f9baa", "steel_d": "#5e6877", "iron": "#4a4f5a", "gold": "#f2c238", "gold_d": "#b98a1c", "brass": "#c99a3e",
     "wood": "#8f5d33", "wood_d": "#5f3c20", "wood_l": "#b98950", "leather": "#7d4f2c", "leather_d": "#553419",
     "apron": "#f2e7c9", "apron_d": "#d8c69c", "cream": "#f4ead2", "paper": "#d2ad72", "card": "#c69b5c", "card_d": "#a47c44",
     "uniform": "#1fa396", "uniform_d": "#157a72", "visor": "#fbc81e", "yellow": "#fbd42a", "orange": "#f58a1f",
@@ -379,9 +379,17 @@ def prism(pts, t, color, bevel=0.0, m="cloth", w=None, edge=None):
 
 
 # ------------------------------------------------------------------ sculpted forms (charsdf.py) and slabs
+TK = 1.0            # the share of its triangle target each sculpt gets (characters.py fits it to the budget)
+DRY = None          # a list: only note what would be sculpted (part, is it the head, triangles), make nothing
+
+
 def clay(f, lo, hi, c, w=None, m="cloth", h=0.008, tris=800, dens=None, t=None):
     """Sculpt the shape f (charsdf) inside the box lo..hi and add it: c a colour or fn(P, N) -> (n, 3) linear,
     w as everywhere, t None or fn(P) -> bools (trim). Normals come from the shape itself."""
+    head = G.bone == "head"
+    if DRY is not None:
+        DRY.append((G.parts[-1], head, tris)); return
+    tris = int(tris * ((1 + TK) / 2 if head else TK))
     P, N, F = S.sculpt(f, lo, hi, h, tris, dens)
     cs = np.asarray(c(P, N)) if callable(c) else np.tile(np.array(col(c)), (len(P), 1))
     ts = t(P) if callable(t) else [t] * len(P)
@@ -397,7 +405,7 @@ def clay(f, lo, hi, c, w=None, m="cloth", h=0.008, tris=800, dens=None, t=None):
 def patch(fn, nu, nv, c, thick=0.012, m="cloth", w=None, t=None, inner=None, wrap=False, crown=0.0, back=True):
     """A slab over a surface: fn(u, v) -> (x, y, z), u and v 0..1. c, w, t may be fn(u, v). Thickness grows along
     the surface normal; the rim is closed. crown: extra thickness in the middle (a cushioned plate). back=False
-    leaves out the side nobody sees."""
+    leaves out the side nobody sees (or back(v) -> bool, row by row)."""
     e = 1e-3
     val = lambda k, u, v: k(u, v) if callable(k) else k
     out, inn = [], []; f0 = len(G.f)
@@ -420,7 +428,7 @@ def patch(fn, nu, nv, c, thick=0.012, m="cloth", w=None, t=None, inner=None, wra
     for i in range(nv):
         for j in range(cols):
             G.face((out[i][j], out[i][J(j + 1)], out[i + 1][J(j + 1)], out[i + 1][j]), m)
-            if back:
+            if back(i / nv) if callable(back) else back:
                 G.face((inn[i][j], inn[i + 1][j], inn[i + 1][J(j + 1)], inn[i][J(j + 1)]), m)
     for j in range(cols):
         G.face((out[0][j], inn[0][j], inn[0][J(j + 1)], out[0][J(j + 1)]), m)
