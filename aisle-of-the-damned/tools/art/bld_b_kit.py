@@ -112,6 +112,7 @@ class B:
         s.uv = s.bm.loops.layers.uv.new('UVMap')
         s.noao = s.bm.faces.layers.int.new('noao')
         s.mats = []
+        s.alias = {}                                                        # material -> the one to use instead (six a model)
         s.stack = [Matrix.Identity(4)]
         s.seed = zlib.crc32(name.encode()) % 100000
         s.rnd = random.Random(s.seed)
@@ -140,6 +141,7 @@ class B:
 
     # ---- paint
     def _mi(s, name):
+        name = s.alias.get(name, name)
         if name not in s.mats:
             s.mats.append(name)
         return s.mats.index(name)
@@ -347,7 +349,7 @@ class B:
             out.append((x, y, t)); u = y
         return out
 
-    def sweep(s, prof, path, paint, scale=None, up=None, caps=(True, True), crease=48, twist=0.0, cappaint=None, wob=0.0):
+    def sweep(s, prof, path, paint, scale=None, up=None, caps=(True, True), crease=48, twist=0.0, cappaint=None, wob=0.0, t=None):
         """Sweep a closed profile [(x, y)] along a path. U runs along the path (the grain), V round it."""
         path = [Vector(p) for p in path]
         fr = s.frames(path, up)
@@ -367,7 +369,7 @@ class B:
             if wob:
                 q = q + noise.noise_vector(q * 2.1 + Vector((s.seed % 50, 0, 0))) * wob
             return q
-        vs, fs = s.surf(n, m - 1, lambda u, v: pt(round(u * n), round(v * (m - 1))), paint, cu=True, crease=crease, swap=True)
+        vs, fs = s.surf(n, m - 1, lambda u, v: pt(round(u * n), round(v * (m - 1))), paint, cu=True, crease=crease, swap=True, t=t)
         for e, on in ((0, caps[0]), (m - 1, caps[1])):
             if on and max(sc(e)) > 0.02:
                 ring = [pt(i, e) for i in range(n)]
@@ -399,12 +401,12 @@ class B:
                 return s.beam((0, -size[1] / 2, 0), (0, size[1] / 2, 0), size[0], size[2], paint, bev, up=(0, 0, 1), caps=caps, seg=seg, wob=wob, taper=taper)
             return s.beam((0, 0, -size[2] / 2), (0, 0, size[2] / 2), size[0], size[1], paint, bev, up=(0, 1, 0), caps=caps, seg=seg, wob=wob, taper=taper)
 
-    def tube(s, path, r, paint, seg=8, caps=(True, True), up=None, crease=60, wob=0.0, cappaint=None, flat=1.0, twist=0.0):
+    def tube(s, path, r, paint, seg=8, caps=(True, True), up=None, crease=60, wob=0.0, cappaint=None, flat=1.0, twist=0.0, t=None):
         """A round limb; r: a radius, a list per point, or a function of 0..1."""
         prof = [(math.cos(tau * i / seg), math.sin(tau * i / seg) * flat) for i in range(seg)]
         m = len(path)
         rr = (lambda t: r(t)) if callable(r) else (lambda t: r[round(t * (m - 1))]) if isinstance(r, (list, tuple)) else (lambda t: r)
-        return s.sweep(prof, path, paint, scale=rr, up=up, caps=caps, crease=crease, wob=wob, cappaint=cappaint, twist=twist)
+        return s.sweep(prof, path, paint, scale=rr, up=up, caps=caps, crease=crease, wob=wob, cappaint=cappaint, twist=twist, t=t)
 
     @staticmethod
     def arc(c, r, a0, a1, n, axis='z', rz=None):
