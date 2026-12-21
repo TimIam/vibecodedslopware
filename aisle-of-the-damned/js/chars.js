@@ -75,6 +75,7 @@ const HOLD = {
   bell: [28, 18, 0, 92, 0, 0.2],
   pen: [22, 7, 24, 96, 0, 0.2],
   light: [14, 9, 16, 70, 0, 0.3],
+  wand: [12, 17, 2, 66, 0, 0.3],
   dagger: [14, 15, 12, 62, 0, 0.5],
   hang: [2, 9, 0, 10, 0, 0.8],
   hip: [-14, 34, -40, 96, 0, 0.3],
@@ -87,7 +88,7 @@ const HOLD = {
 const LOCK = {
   weapon: [30, 10, 0, 0.85], staff: [5, 5, 0, 0.95], shield: [-6, 0, 30, 0.95], shoulder: [-58, 12, 0, 0.9],
   clipboard: [0, 0, -24, 0.9], megaphone: [-14, 0, -6, 0.9], basket: [0, 0, 0, 0.95], bell: [0, 0, 0, 0.5],
-  pen: [-24, 0, 0, 0.8], light: [10, 0, -10, 0.9], dagger: [38, 12, 0, 0.8], bow: [8, 8, 20, 0.95], lute: [14, 12, 0, 0.9],
+  pen: [-24, 0, 0, 0.8], light: [10, 0, -10, 0.9], wand: [36, 30, 0, 0.85], dagger: [38, 12, 0, 0.8], bow: [8, 8, 20, 0.95], lute: [14, 12, 0, 0.9],
   lantern: [0, 0, 0, 0.95],
 };
 // Per model: what each hand holds, how it attacks and casts, and its idle business.
@@ -432,14 +433,16 @@ const PART_OF = { main_hand: 'p_prop_main', off_hand: 'p_prop_off', ranged: 'p_p
 const OWN_SHOULDERS = new Set(['bouncer', 'butcher', 'shift_lead']);
 const TWO_HANDED = new Set(['great_weapon', 'staff', 'bow']);
 // How a hand holds a plain kit weapon, and the attack / cast that goes with it when it differs from the class's own.
-const KIT_HOLD = { sword: 'weapon', mace: 'weapon', dagger: 'dagger', wand: 'light', tome: 'clipboard', relic: 'lantern', bow: 'bow', thrown: 'weapon', lute: 'lute', drum: 'megaphone' };
+// (great_weapon has no entry: the butcher shoulders it and the wrangler leans on it, so the class's own hold stays.)
+const KIT_HOLD = { staff: 'staff', shield: 'shield', horn: 'megaphone', sword: 'weapon', mace: 'weapon', dagger: 'dagger', wand: 'wand', tome: 'clipboard', relic: 'lantern', bow: 'bow', thrown: 'weapon', lute: 'lute', drum: 'megaphone' };
 const KIT_ATTACK = { bow: 'shoot' };
 const KIT_CAST = { lute: 'strum', drum: 'drum' };
 // Where a weapon that is not in a hand hangs: bone, position (m, at scale 1, from the bone), attitude (degrees, X Y Z).
 const MOUNT = {
   hip: { bone: 'hips', pos: [0.235, 0.02, 0.0], rot: [-168, 0, 6],       // grip up at the belt, the blade down along the thigh
     by: { mace: { pos: [0.245, 0.02, -0.44], rot: [-10, 0, 6] } } },      // a mace hangs by its head from a belt loop, the haft down
-  back: { bone: 'chest', pos: [-0.02, 0.24, 0.0], rot: [0, 40, 90] },      // flat across the back, clear of the coat, its top below a hat brim
+  back: { bone: 'chest', pos: [-0.02, 0.24, 0.0], rot: [0, 40, 90],      // flat across the back, clear of the coat, its top below a hat brim
+    by: { thrown: { bone: 'hips', pos: [0.245, -0.03, -0.02], rot: [-168, 0, 8] } } },      // small things hang at the belt, where they show from the front
 };
 const REGIONS = ['none', 'chest', 'legs', 'feet', 'hands', 'waist', 'head', 'shoulders', 'main_hand', 'off_hand', 'ranged', 'instrument'];
 const SLOT_REGION = Object.fromEntries(REGIONS.map((r, i) => [r, i]));
@@ -578,19 +581,36 @@ function strikeCurve(x, at) {
 }
 
 // ---------------------------------------------------------------- the gear kit (plain weapons), loaded on first use
-let kit = null, kitWait = null;
+// Five looks per type, one per item tier: char_gear.glb holds tier 1 (gear_sword), char_gear_2.glb .. _5.glb the others
+// (gear_sword_2 ...). A tier's file is fetched when somebody first wears it; until it is here, or if it is missing,
+// the tier 1 look (or the class's signature piece) stands in.
+const kits = {}, kitFiles = {};                     // tier -> { type: [meshes] }, tier -> 'wait' | 'done'
+export const gearTier = it => Math.min(5, Math.max(1, Math.ceil((it?.level || 1) / 5)));
 const kitWaiters = new Set();
-function loadKit() {
-  if (kitWait) return kitWait;
-  kitWait = new Promise(res => new GLTFLoader().load(new URL('../assets/blockout/char_gear.glb', import.meta.url).href, g => {
-    kit = {};
-    g.scene.traverse(m => { if (m.isMesh) { m.castShadow = true; (kit[m.parent?.name?.startsWith('gear_') ? m.parent.name : m.name.replace(/_\d+$/, '')] ||= []).push(m); } });
-    for (const c of kitWaiters) c.lookSig = null;      // re-dress everyone who was waiting
-    kitWaiters.clear();
-    res(kit);
-  }, undefined, () => { kit = {}; res(kit); }));
-  return kitWait;
+function loadKit(tier) {
+  if (kitFiles[tier]) return;
+  kitFiles[tier] = 'wait';
+  const done = () => { kitFiles[tier] = 'done'; for (const c of kitWaiters) c.lookSig = null; kitWaiters.clear(); };      // re-dress everyone who was waiting
+  new GLTFLoader().load(new URL(`../assets/blockout/char_gear${tier > 1 ? '_' + tier : ''}.glb`, import.meta.url).href, g => {
+    g.scene.traverse(m => {
+      if (!m.isMesh) return;
+      const name = /^gear_/.test(m.parent?.name || '') ? m.parent.name : m.name, id = /^gear_([a-z_]+?)(?:_(\d))?$/.exec(name);
+      if (!id) return;
+      m.castShadow = true;
+      const set = kits[+id[2] || tier] ||= {}; (set[id[1]] ||= []).push(m);
+    });
+    done();
+  }, undefined, done);
 }
+// The meshes for a weapon type at a tier: { src } to draw now, wait: a better one is on its way.
+function kitLook(type, tier) {
+  const best = kits[tier]?.[type];
+  if (best) return { src: best, own: true, wait: false };
+  loadKit(tier);
+  if (tier > 1 && !kits[1]) loadKit(1);
+  return { src: kits[1]?.[type], own: false, wait: kitFiles[tier] === 'wait' || kitFiles[1] === 'wait' };
+}
+export const kitState = () => ({ ...kitFiles, waiting: Object.values(kitFiles).includes('wait') });
 
 // ---------------------------------------------------------------- spring bones
 // [stiffness, damping, drag (rad per m/s of travel), hang (0..1: stay vertical when the parent leans), pitch limits
@@ -767,12 +787,15 @@ class Char {
       if (!cfg) { show(part, !equip); continue; }
       const it = equip ? equip[slot] : null, type = it ? it.base : null;
       const hidden = equip && (!it || (slot === 'off_hand' && TWO_HANDED.has(main)));
-      const sig = !equip || (!hidden && type === cfg.sig);
+      // the signature piece is a new character's; from tier 2 on the kit's look for that tier takes its place
+      const tier = it ? gearTier(it) : 1, better = !hidden && it && tier > 1 && type === cfg.sig ? kitLook(type, tier) : null;
+      if (better?.wait) needKit = true;
+      const sig = !equip || (!hidden && type === cfg.sig && !better?.own);
       show(part, sig);
-      if (cfg.hand && equip && !sig) st[cfg.hand] = hidden ? 'free' : KIT_HOLD[type] || 'weapon';
+      if (cfg.hand && equip && !sig) st[cfg.hand] = hidden ? 'free' : KIT_HOLD[type] || (type === cfg.sig ? this.base[cfg.hand] : 'weapon');
       if (hidden || sig) continue;
-      if (!kit) { needKit = true; continue; }
-      const src = kit['gear_' + type];
+      const { src, wait } = better || kitLook(type, tier);
+      if (wait) needKit = true;
       if (!src) continue;
       const node = new THREE.Group(), ku = newUni();
       styleSlot(ku, SLOT_REGION.main_hand, it.rarity || 'common');      // the kit is all region "main_hand"
@@ -787,7 +810,7 @@ class Char {
       this.kitOn[slot] = { node, uni: ku, rarity: it.rarity };
       if (cfg.hand) { if (KIT_ATTACK[type]) st.attack = KIT_ATTACK[type]; if (KIT_CAST[type]) st.cast = KIT_CAST[type]; }
     }
-    if (needKit) { kitWaiters.add(this); loadKit(); }
+    if (needKit) kitWaiters.add(this);
     if (this.g.userData.ghost) this.g.userData.ghost = undefined;      // main.js re-applies the stealth fade to the new materials
     // slots whose trim glows (pulsed in update)
     this.glowSlots = [];
@@ -836,7 +859,7 @@ class Char {
     if (this.cls) {
       const look = f && f.look !== undefined ? f.look : g.userData.look || null;
       let sig = 'kit';
-      if (look) { sig = ''; for (const s of REGIONS) { const it = look[s]; sig += it ? it.base + ':' + (it.rarity || '') + ';' : ';'; } }
+      if (look) { sig = ''; for (const s of REGIONS) { const it = look[s]; sig += it ? it.base + ':' + (it.rarity || '') + ':' + gearTier(it) + ';' : ';'; } }
       if (sig !== this.lookSig) { this.lookSig = sig; this.dress(look); }
       if (this.glowSlots.length) { const p = 0.75 + 0.25 * Math.sin(t * 3.2); for (const [v, a] of this.glowSlots) v.z = a * p; }
     }

@@ -23,8 +23,7 @@ Round 2 (see docs/MODELS.md "Characters, round 2"):
             trim), so the shader restyles a slot by the rarity of what is equipped there.
   springs   extra bones chars.js simulates: skirt_F / skirt_B (coats, robes, aprons), sp_* (balloon, hair, packs,
             capes, tails, the mosskin cap), wing_L / wing_R (glimmerfae), key (the brassborn wind-up key).
-  kit       char_gear.glb: the plain weapons of every type (rigid, in the hold frame) for when the equipped type
-            is not the class's signature one.
+  kit       char_gear*.glb, the weapons of every type and tier, are GEAR's (gear.py, sculta/gear): not written here.
 
 Round 3 (docs/MODELS.md "Characters, round 3"):
   races     staff and customers are built once per race too (staff_guard__tuskling.glb ...; not customer_disguised).
