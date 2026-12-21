@@ -11,7 +11,7 @@ export const LEVELS = {
   sky: 1.35, skyPanel: 0.9,      // the sky dome: what metal and wet things mirror, and the rest of the shade's light; the pale panel opposite the sun
   exposure: 1.25,
   sat: 1.0,
-  water: 1.0,          // the light on lakes and rivers
+  water: 1.1,          // the light on lakes and rivers
   // the air
   haze: 1.0, hazeFrom: 0.5,      // distance haze: how much, and where it starts (0 = the middle of the view, 1 = its top edge)
   mist: 1.0, mistMax: 0.42,      // mist on the ground, and the most it may ever cover
@@ -30,6 +30,7 @@ export const LEVELS = {
   moon: 0.28,          // how far the clock's night turns unlit things to moonlight blue
   amber: 0.45,         // how far lamplight and windows are kept amber against that blue
   nightLift: 0.22, duskLift: 0.20,      // a little more light in the picture when the clock is at night or at dusk
+  duskCity: 1.0,       // how much of the evening orange is taken off again in the town and the capitals
   duskShade: '#5a4a9a', duskGlow: '#ff9a50', nightShade: '#2c3c8a', nightGlow: '#ffe6c8',
 };
 
@@ -291,7 +292,7 @@ export const MOODS = {
   megastore: { words: 'fluorescent, midnight, abandoned', key: ['#e8ecff', 0.78], el: 52, fill: ['#7c86bc', 0.95], bounce: '#4c4e60', back: '#1e2234', haze: ['#363e5c', 0.30], exposure: 1.4, sat: 0.8, bloom: 0.75, shade: '#28307c', glow: '#f0f4ff', mist: 0.18, mistH: 0.6, mistColor: '#606c94', clouds: 0, tod: 0, night: 0.95,
     weather: [['grit', '#e8f0ff', 50], ['drizzle', '#c8d4f0', 160, 'shower']] },
   // ---- Brindlemarket
-  town: { words: 'honest, sunny, market-day', balance: 0.75, exposure: 0.92, split: 0.5, key: ['#ffefd2', 1.05], el: 46, fill: ['#98b8f0', 0.98], bounce: '#a09070', back: '#90c2ec', haze: ['#c4d4dc', 0.14], sat: 1.07, glow: '#ffe0ac', clouds: 0.5, mist: 0.02,
+  town: { words: 'honest, sunny, market-day', city: { r: 500 }, balance: 0.75, exposure: 0.92, split: 0.5, key: ['#ffefd2', 1.05], el: 46, fill: ['#98b8f0', 0.98], bounce: '#a09070', back: '#90c2ec', haze: ['#c4d4dc', 0.14], sat: 1.07, glow: '#ffe0ac', clouds: 0.5, mist: 0.02,
     weather: [['motes', '#fff0c8', 60, 'day'], ['petals', '#ffd8e4', 12]] },
 };
 // A mood as the fields scenery.js reads. The fourth entry of tint is the mood itself: scenery-post.js takes the shade,

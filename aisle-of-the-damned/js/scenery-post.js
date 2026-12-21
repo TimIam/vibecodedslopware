@@ -269,13 +269,14 @@ export class Post {
     if (mood) {
       const dusk = p.dusk || 0;                                             // 0..1: the sun is going down or coming up (optional)
       u.uExposure.value *= (1 + night * (mood.night ? 0 : L.nightLift + (mood.nightUp || 0))) * (1 + dusk * (mood.night ? 0 : L.duskLift)) * (1 - this.weather.wet * 0.12); u.uSat.value *= 1 - this.weather.wet * 0.12;
-      u.uCurve.value = L.curve; u.uSplit.value = L.split * M('split', 1) * (1 + Math.max(dusk, mood.night || 0)); u.uFloor.value = L.floor * (mood.hero ? 0.4 : 1); u.uMoon.value = L.moon * night; u.uAmber.value = L.amber * night; u.uGreen.value = L.green;
+      u.uCurve.value = L.curve; u.uSplit.value = L.split * M('split', 1) * (1 + Math.max(dusk * (1 - city), mood.night || 0)); u.uFloor.value = L.floor * (mood.hero ? 0.4 : 1); u.uMoon.value = L.moon * night; u.uAmber.value = L.amber * night; u.uGreen.value = L.green;
       tone(u.uShade.value, 'shade'); tone(u.uGlow.value, 'glow');
       // the eye adapts to the sun: white cloth stays white, and the shade beside it goes a clean blue
       if (mood.key && !mood.hero) {
         const b = M('balance', L.balance) * (mood.night ? 0.4 : 1) * (1 - dusk * 0.6) * (1 - night), k = cityCol.set(mood.key[0]), g = lum(k), t = u.uTint.value;
         t.set(t.x * (g / k.r) ** b, t.y * (g / k.g) ** b, t.z * (g / k.b) ** b);
       }
+      if (dusk && city) { const t = u.uTint.value, k = dusk * city * LEVELS.duskCity; t.x *= 1 - 0.16 * k; t.z *= 1 + 0.55 * k; }    // a capital shows many materials: its evening is gold, not one orange
       if (dusk) { u.uShade.value.lerp(lean(cityCol, L.duskShade), dusk * 0.6); u.uGlow.value.lerp(lean(cityCol, L.duskGlow), dusk * 0.8); }
       if (night && !mood.night) { u.uShade.value.lerp(lean(cityCol, L.nightShade), night * 0.7); u.uGlow.value.lerp(lean(cityCol, L.nightGlow), night * 0.5); }
       u.uCloud.value.setRGB(0.60, 0.66, 0.80);
