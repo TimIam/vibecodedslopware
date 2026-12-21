@@ -1,7 +1,7 @@
 """Plants, elementals and constructs (see monsters.py): turnip, sporeling, treant, golem, clockwork,
 frostling, wisp, dustling. The game camera sits at (+X, -Y, up), so props go on the front and the model's left."""
 import math
-from monlib import *
+from monlib_b import *
 from monlib import _rotm, _align
 
 # ------------------------------------------------------------------ helpers
