@@ -98,7 +98,9 @@ def cdome(m, loc, r, h, seg=12, n=5, ribs=True, fin=True, sq=0.6, finial=0.6):
         a, q = u * TAU, v * math.pi / 2
         rr = r * max(0.0, math.cos(q)) ** sq * (1.0 if round(u * seg * 2) % 2 == 0 else math.cos(math.pi / seg / 2) * 0.985)
         return (loc[0] + math.cos(a) * rr, loc[1] + math.sin(a) * rr, loc[2] + h * math.sin(q))
+    at = len(m.U)
     m.sheet(P, seg * 2, n, seg * 0.6, h * 1.4, K, 'srf_copper')
+    m.shuffle(at, int(loc[0] * 10))
     if ribs:
         for i in range(seg):
             a = TAU * i / seg
@@ -305,14 +307,12 @@ def register(model):
         m.part('valve', (2.49, 1.2, 1.35), RED, 'srf_brass', rot=(0, 90, 0), s=0.48)
 
     # ============================================================ the emporium is a till, 9.6 x 7.3
-    @model('bld_store_brassborn', **brass)
-    def _(m):
-        """Gearhold's emporium, built as a cash register: keys you can walk past, a drawer for a counter, the price on top."""
+    def till(m, green=False, flags=(), door=TEAL):
         W, D, cy, H = 8.5, 5.6, 0.55, 2.95
         with m.at((0, cy, 0)):
             bricks(m, W, D, 0, H, foot=0.5, n=9, avoid={'-y': ((-4.2, 4.2, 0.5, 2.9),), '+x': ((-2, 2, 0.8, 2.6),), '-x': ((-2, 2, 0.8, 2.6),), '+y': ((-3.2, 3.2, 0.8, 2.6),)})
             with m.wall('-y', D / 2):
-                bdoor(m, 0, w=1.35, h=2.05, arch=0.24, z=0.16)
+                bdoor(m, 0, w=1.35, h=2.05, arch=0.24, z=0.16, col=door)
                 for s in (-1, 1):
                     m.window(s * 2.55, 1.72, 2.3, 1.45, frame=BRASS, mat='srf_brass', lintel=BRASS_L, sill=STONE[2], mull=(4, 2), bar=BRASS_D, curtain=None, fw=0.14)
                     for i in range(5):       # tins in the window
@@ -346,14 +346,19 @@ def register(model):
         def cu(k, v):
             def K(u, w):
                 i = round(u * 16)
-                g = sm(0.35, 1.0, 0.6 * ns((i // 2) * 2.7, k * 0.5 + w * 0.5, 2.0) + 0.4 * ns(u * 14, k * 0.9 + w, 2.0) + (0.2 if k > 6 else 0)) * (0.2 if k == 2 else 0.7)
+                g = sm(0.35, 1.0, 0.6 * ns((i // 2) * 2.7, k * 0.5 + w * 0.5, 2.0) + 0.4 * ns(u * 14, k * 0.9 + w, 2.0) + (0.2 if k > 6 else 0)) * (0.2 if k == 2 else 0.95 if green else 0.7) + (0.45 if green else 0)
                 return mix(mix(COPPER, COPPER_D, 0.5 * ns(u * 8, k + w, 5)), VERDI, g)
             return K
         for k in range(n - 1):
             a, b = prof[k], prof[k + 1]
             ln = math.hypot(b[0] - a[0], b[1] - a[1])
             col = cu(k, 0) if k not in (0, 1) else BRASS
+            if k == 2 and green:
+                col = '#e9dcbc'
+            at = len(m.U)
             m.sheet(lambda u, v: (-hw + 2 * hw * u, a[0] + (b[0] - a[0]) * v, a[1] + (b[1] - a[1]) * v), 16 if k > 1 else 4, 2 if ln > 1.2 else 1, 8.4, ln, col, 'srf_copper' if k > 2 else 'srf_brass', uv0=(0, sum(math.hypot(prof[q + 1][0] - prof[q][0], prof[q + 1][1] - prof[q][1]) for q in range(k))))
+            if k > 2:
+                m.shuffle(at, 3)
         for s in (-1, 1):      # the cheeks: brass plates that follow the curve, a rolled edge round them
             pts = [(s * (hw + 0.02), p[0], p[1]) for p in prof]
             c = Vector((s * (hw + 0.02), cyb - 0.4, z0 + 0.6))
@@ -379,7 +384,7 @@ def register(model):
             for i in range(9):
                 x = -3.2 + i * 0.8
                 p = k0 + e * (0.38 + j * 0.62) + nr * 0.03
-                c = TEAL if i == 0 else RED if i == 8 and j < 2 else '#ffc66e' if m.r.random() < 0.24 else CREAM
+                c = TEAL if i == 0 else RED if i == 8 and j < 2 else '#ffc66e' if m.r.random() < 0.24 else ('#3f4a52' if green else CREAM)
                 g = c == '#ffc66e'
                 with m.at((x, p.y, p.z), rot=(ang, 0, 0)):
                     m.lathe([(0.27, 0), (0.27, 0.13), (0.22, 0.17)], (0, 0, 0), BRASS_L, 'srf_brass', seg=8)
@@ -394,7 +399,7 @@ def register(model):
                 x = -3.4 + 6.8 * i / 8
                 m.boss(x - 0.06, x + 0.06, zc - 0.3, zc + 0.3, 0.14, BRASS_D, 'srf_brass', ch=0.02, grain='z')
         top = k1.z + 1.0 + 1.05
-        for x, t, w, tl, c, ink in ((-2.35, 't_sale', 1.6, -5, RED, CREAM), (0.0, 't_499', 1.55, 2, CREAM, RED), (2.35, 't_00', 1.55, 6, CREAM, '#3a2c20')):
+        for x, t, w, tl, c, ink in flags:
             m.boss(x - 0.95, x + 0.95, top - 0.12, top + 0.12, 0.42, BRASS, 'srf_brass', y=cyb + 0.21, ch=0.05, back=True)
             flagsign(m, x, cyb, top + 0.42, t, w, c, ink, tl, s=1.12)
         # the crank, on the right, where a till has it
@@ -415,6 +420,16 @@ def register(model):
         stack(m, 3.1, cyb + 0.9, z0 + 1.6, z0 + 4.9, r=0.3)
         pipe(m, [(-4.38, 2.9, 0), (-4.38, 2.9, 3.6), (-4.38, 2.2, 4.1)], 0.13)
         m.part('valve', (-4.56, 2.9, 1.5), RED, 'srf_brass', rot=(0, -90, 0), s=0.7)
+
+    @model('bld_store_brassborn', **brass)
+    def _(m):
+        """Gearhold's emporium, built as a cash register: keys you can walk past, a drawer for a counter, the price on top."""
+        till(m, flags=((-2.35, 't_sale', 1.6, -5, RED, CREAM), (0.0, 't_499', 1.55, 2, CREAM, RED), (2.35, 't_00', 1.55, 6, CREAM, '#3a2c20')))
+
+    @model('bld_store_brassborn_b', **brass)
+    def _(m):
+        """The older make: copper gone wholly green, an ivory keyboard with dark keys, one flag stuck half up."""
+        till(m, green=True, door='#8c3a2a', flags=((-1.6, 't_50', 1.5, 4, '#e8b83a', '#6a1c14'), (1.7, 't_sale', 1.6, -14, RED, CREAM)))
 
     # ============================================================ Gearhold: the counting engine, 10.3 x 6.6
     @model('bld_capital_brassborn', **brass)

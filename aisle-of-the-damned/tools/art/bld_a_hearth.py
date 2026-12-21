@@ -251,14 +251,14 @@ def register(model):
         m.crate(2.62, -1.25, 0, 0.55, 0.8, 0.4, fill=('#d9742c', '#e08a34'), n=(2, 3))
 
     # ============================================================ the farm shop, 10.4 x 7.6
-    @model('bld_store_hearthfolk', **hearth)
-    def _(m):
-        """Crumbton's farm shop. The scales on the ridge weigh a loaf against a hen: fair weight, in all winds."""
+    def farmshop(m, second=False):
+        straw = '#c9a468' if second else STRAW
+        GREEN = '#a83e2c' if second else '#5f8246'
         W, D, cy = 8.6, 5.1, 0.55
         z0 = 2.7
         S = m.Slope(10.1, 6.5, 3.75, sag=0.42, puff=0.09, wave=0.09, seed=41, hip=1.25, hip_t=0.48)
         with m.at((0, cy, 0)):
-            base(m, W, D, 0.75, n=4)
+            base(m, W, D, 0.75, n=2)
             top = lambda y: z0 + 3.75 * (1 - abs(y) / 3.25) - 0.25
             for f, span, off in (('-y', W, D / 2), ('+y', W, D / 2), ('+x', D, W / 2), ('-x', D, W / 2)):
                 with m.wall(f, off):
@@ -277,7 +277,7 @@ def register(model):
                         m.window(-1.75, 1.85, 0.95, 0.95, frame=OAK3, shut=GREEN); m.window(1.75, 1.85, 0.95, 0.95, frame=OAK3, shut=GREEN)
                         m.door(0, 0.13, 0.95, 1.95, col=GREEN, frame=OAK3, pane=False)
                         brace(m, -4.0, 1.0, -2.75, 2.8); brace(m, 4.0, 1.0, 2.75, 2.8)
-            m.thatch(S, (0, 0, z0), thick=0.42, nx=10, col=STRAW, old=STRAW_OLD, moss=MOSS, mossy=0.36, scal=8, ridge_w=0.75, lip=0.1)
+            m.thatch(S, (0, 0, z0), thick=0.42, nx=10, col=straw, old=STRAW_OLD, moss=MOSS, mossy=0.36, scal=8, ridge_w=0.75, lip=0.1)
             with m.wall('-y', D / 2):
                 for s in (-1, 1):
                     m.window(s * 2.85, 1.85, 1.95, 1.15, frame=OAK3, mull=(4, 2), curtain=None)
@@ -303,19 +303,22 @@ def register(model):
                 xs = sorted((a, -1.6 * s))
                 m.panel(xs[0], xs[1], 2.75, 3.75, LIME2, 'srf_plaster', step=0.7)
         P = m.Slope(4.7, 4.6, 2.85, sag=0.12, puff=0.11, wave=0.05, seed=47, hip=0.55, hip_t=0.62)
-        m.thatch(P, (0, -1.1, 3.55), rz=90, thick=0.34, nx=5, col=mul(STRAW, 1.05), old=STRAW_OLD, moss=MOSS, mossy=0.21, scal=4, ridge_w=0.6)
+        m.thatch(P, (0, -1.1, 3.55), rz=90, thick=0.34, nx=5, col=mul(straw, 1.05), old=STRAW_OLD, moss=MOSS, mossy=0.21, scal=4, ridge_w=0.6)
         # the hoist and today's pumpkin
         m.beam((0, -3.95, 4.86), (0, -1.6, 4.86), 0.2, 0.22, OAK2)
         m.part('pulley', (0, -3.72, 4.66), OAK3, 'srf_timber')
         rope(m, (0, -3.72, 4.6), (0, -3.72, 3.75))
-        pr = [(0.0, 0.0), (0.24, 0.02), (0.42, 0.18), (0.44, 0.36), (0.3, 0.54), (0.1, 0.56), (0.0, 0.5)]
-        m.lathe(pr[1:-1], (0, -3.72, 3.08), '#dd7a26', 'srf_plaster', seg=12)
-        for a in range(5):
-            m.tube([(math.cos(a * TAU / 5) * r, math.sin(a * TAU / 5) * r - 3.72, 3.08 + z) for r, z in ((0.45, 0.16), (0.45, 0.4), (0.12, 0.6))], 0.06, '#e88f36', 'srf_plaster', seg=3, caps=False)
-        m.beam((0, -3.72, 3.6), (0.03, -3.7, 3.8), 0.09, 0.09, '#5f7a34', 'srf_plaster')
+        if second:
+            m.part('cheese', (0, -3.72, 3.35), '#e2a73a', 'srf_plaster', rot=(82, 0, 10), s=0.95)
+        else:
+            pr = [(0.0, 0.0), (0.24, 0.02), (0.42, 0.18), (0.44, 0.36), (0.3, 0.54), (0.1, 0.56), (0.0, 0.5)]
+            m.lathe(pr[1:-1], (0, -3.72, 3.08), '#dd7a26', 'srf_plaster', seg=12)
+            for a in range(5):
+                m.tube([(math.cos(a * TAU / 5) * r, math.sin(a * TAU / 5) * r - 3.72, 3.08 + z) for r, z in ((0.45, 0.16), (0.45, 0.4), (0.12, 0.6))], 0.06, '#e88f36', 'srf_plaster', seg=3, caps=False)
+            m.beam((0, -3.72, 3.6), (0.03, -3.7, 3.8), 0.09, 0.09, '#5f7a34', 'srf_plaster')
         # awnings and the stall under each: the market is the shop front
         for s in (-1, 1):
-            m.awning(s * 3.0, 2.72, 2.75, 1.4, 0.62, (GREEN if s < 0 else RED, CREAM), y=-1.98, n=7, posts=OAK2)
+            m.awning(s * 3.0, 2.72, 2.75, 1.4, 0.62, (('#3f7fa0' if s < 0 else '#d29a2e') if second else (GREEN if s < 0 else RED), CREAM), y=-1.98, n=7, posts=OAK2)
             fills = ((('#7fae4a', '#93bd58'), ('#d8432e', '#e25a3a'), ('#e8b83a', '#f0ca54')), (('#dd7a26', '#e88f36'), ('#8a4a8c', '#7a3f80'), ('#b8c860', '#a8bc50')))[s > 0]
             for i, x in enumerate((-0.92, 0.0, 0.92)):
                 m.crate(s * 3.0 + x, -2.8, 0.62, 0.86, 0.78, 0.26, tilt=20, fill=fills[i], n=(3, 2))
@@ -325,22 +328,37 @@ def register(model):
         m.lantern(0.95, -2.85, 2.2, s=1.1)
         # the great scales on the front ridge
         with m.at((0, -1.75, 6.05), rz=0):
-            m.beam((0, 0, -0.2), (0, 0, 1.25), 0.15, 0.15, OAK3, ch=0.03)
-            m.part('beam_scale', (0, 0, 1.25), '#c98f35', 'srf_plaster', rot=(0, -9, 0), s=(1.12, 1.6, 1.3))
-            for s, dz in ((-1, -0.19), (1, 0.19)):
-                x = s * 1.24
-                for a in range(3):
-                    q = a * TAU / 3
-                    rope(m, (x, 0, 1.25 + dz), (x + math.cos(q) * 0.44, math.sin(q) * 0.44, 0.52 + dz), r=0.016, col='#8a6a2c')
-                m.part('pan', (x, 0, 0.4 + dz), '#e0ad3e', 'srf_plaster', s=1.08)
-            m.part('loaf', (-1.24, 0, 0.42), CRUST, 'srf_plaster', s=1.35, grad=(0.8, 1.2), rz=20)
-            hen(m, (1.24, 0, 0.66), rz=180, s=1.05)
+          if second:        # the prize loaf, slashed and glazed, on a peel
+            m.beam((0, 0, -0.3), (0, 0, 0.42), 0.16, 0.16, OAK3, ch=0.03)
+            m.box((2.3, 1.0, 0.12), (0, 0, 0.45), OAK2, 'srf_planks', ch=0.03)
+            m.part('loaf_big', (0, 0, 0.85), CRUST, 'srf_plaster', s=(1.05, 1.0, 0.95), grad=(0.7, 1.2))
+          else:
+              m.beam((0, 0, -0.2), (0, 0, 1.25), 0.15, 0.15, OAK3, ch=0.03)
+              m.part('beam_scale', (0, 0, 1.25), '#c98f35', 'srf_plaster', rot=(0, -9, 0), s=(1.12, 1.6, 1.3))
+              for s, dz in ((-1, -0.19), (1, 0.19)):
+                  x = s * 1.24
+                  for a in range(3):
+                      q = a * TAU / 3
+                      rope(m, (x, 0, 1.25 + dz), (x + math.cos(q) * 0.44, math.sin(q) * 0.44, 0.52 + dz), r=0.016, col='#8a6a2c')
+                  m.part('pan', (x, 0, 0.4 + dz), '#e0ad3e', 'srf_plaster', s=1.08)
+              m.part('loaf', (-1.24, 0, 0.42), CRUST, 'srf_plaster', s=1.35, grad=(0.8, 1.2), rz=20)
+              hen(m, (1.24, 0, 0.66), rz=180, s=1.05)
         m.chimney(-2.9, 1.5, 4.6, 7.4, 0.95, 0.95, STONE, body=STONE[1], stones=2, pots=1)
         # round the sides: hay, sacks, a millstone leaned on the wall
         m.part('millstone', (4.72, 1.6, 0.6), STONE[2], 'srf_stone_smooth', rot=(0, 74, 0), s=0.95)
         for x, y, r, s in ((-4.72, -0.8, 10, 1.0), (-4.75, -0.2, 60, 0.92))[:1]:
             m.sack(x, y, 0 if s > 0.9 else 0.5, s=s, rz=r)
         m.barrel(4.75, -0.9)
+
+    @model('bld_store_hearthfolk', **hearth)
+    def _(m):
+        """Crumbton's farm shop. The scales on the ridge weigh a loaf against a hen: fair weight, in all winds."""
+        farmshop(m)
+
+    @model('bld_store_hearthfolk_b', **hearth)
+    def _(m):
+        """The other farm shop: older straw, red shutters, a wheel of cheese on the hoist and the prize loaf on the ridge."""
+        farmshop(m, True)
 
     # ============================================================ Crumbton: the mill and bakery, 13.6 x 7.2
     @model('bld_capital_hearthfolk', remap={**REMAP, 'srf_planks': 'srf_timber', 'glow_fire': 'glow_warm'})
@@ -454,13 +472,14 @@ def register(model):
             for f, span, off in (('-y', 4.2, 1.6), ('+y', 4.2, 1.6), ('+x', 3.2, 2.1)):
                 with m.wall(f, off):
                     s = span / 2
-                    m.panel(-s, s, 0, 3.0 if f[1] == 'y' else 2.9, STONE[1], 'srf_stone_rubble', hue=STONE[3], bulge=0.05, stain=0.2, step=0.8)
+                    m.panel(-s - (0.45 if f == '-y' else 0), s + (0.45 if f == '+y' else 0), 0, 3.0 if f[1] == 'y' else 2.9, STONE[1], 'srf_stone_rubble', hue=STONE[3], bulge=0.05, stain=0.2, step=0.8)
                     m.stones(4, -s, s, 0.1, 2.6, STONE, 'srf_stone_smooth', smin=0.34, smax=0.6, d=0.09, avoid=((-0.7, 0.7, 0.8, 2.6),))
-                    m.quoins(2.6, s + 0.03, 0, STONE, 'srf_stone_smooth', side=-1, h=0.42)
+                    if f != '+y':
+                        m.quoins(2.6, s + 0.03, 0, STONE, 'srf_stone_smooth', side=-1, h=0.5)
                     if f != '-y':
                         m.window(0, 1.7, 0.85, 0.85, frame=OAK3, shut=GREEN)
-            WS = m.Slope(4.6, 4.3, 1.75, sag=0.12, puff=0.04, wave=0.04, seed=77)
-            m.slabs(WS, (0.1, 0, 2.6), ('#8d7452', '#7a6344', '#a0875e', '#6f5a40'), 'srf_timber', wid=0.46, ridge='#6f5a40', mossy=0.42, moss=MOSS, verge=OAK3)
+            WS = m.Slope(5.0, 4.3, 1.75, sag=0.12, puff=0.04, wave=0.04, seed=77)
+            m.slabs(WS, (-0.1, 0, 2.6), ('#8d7452', '#7a6344', '#a0875e', '#6f5a40'), 'srf_timber', wid=0.46, ridge='#6f5a40', mossy=0.42, moss=MOSS, verge=OAK3)
             with m.wall('+x', 2.1):
                 m.panel(-1.5, 1.5, 2.85, 4.2, '#94703f', 'srf_planks', top=lambda y: max(2.9, 4.2 - abs(y) * 0.82), bulge=0, step=0.7)
         # --- the wheel, face to the street, in its stone race
@@ -501,6 +520,6 @@ def register(model):
         m.sheet(lambda u, v: (4.68 - 0.42 * math.sin(v * 1.5), wy + 0.36 - 0.72 * u, fz + 0.24 - 1.0 * v ** 1.6), 3, 4, 0.7, 1.2, lambda u, v: mix('#7fc0cc', '#f2fbfa', v), 'water')
         m.sheet(lambda u, v: (4.68 - 0.42 * math.sin(v * 1.5), wy - 0.36 + 0.72 * u, fz + 0.23 - 1.0 * v ** 1.6), 3, 4, 0.7, 1.2, lambda u, v: mix('#7fc0cc', '#f2fbfa', v), 'water')
         # flour sacks by the door, a hand cart of loaves
-        for x, y, r, z, s in ((1.75, -2.35, 20, 0, 1), (1.3, -2.55, 80, 0, 0.95)):
+        for x, y, r, z, s in ((1.75, -2.35, 20, 0, 1),):
             m.sack(x, y, z, s=s, rz=r)
         m.barrel(-2.35, -2.3, s=0.95); m.crate(-2.35, -3.0, 0, 0.75, 0.6, 0.4, rz=8, fill=(CRUST, CRUST2), n=(3, 2))

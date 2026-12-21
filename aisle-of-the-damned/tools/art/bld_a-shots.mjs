@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Looks at building models inside the running game: stands them in rows on the market square of Brindlemarket, by day
 // and by night, from the game's own camera.
-//   node aisle-of-the-damned/tools/art/bld_a-shots.mjs --models a,b,c [--rots 0,180] [--gap 9] [--span 14] [--clock 0.3,0.95] [--out dir] [--name x] [--city zone@x,z,span;...]
+//   node aisle-of-the-damned/tools/art/bld_a-shots.mjs --models a,b,c [--rots 0,180] [--gap 9] [--span 14] [--clock 0.3,0.95] [--out dir] [--name x] [--from folder] [--city zone@x,z,span;...]
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module'; import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url)), root = path.resolve(here, '..', '..', '..'), args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf('--' + k); return i < 0 ? d : (args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : true); };
@@ -9,8 +9,8 @@ const out = path.resolve(opt('out', path.join(here, '..', '..', 'docs', 'art')))
 async function pw() { try { return await import('playwright-core'); } catch { } for (const t of [root, path.resolve(root, '..', '..', '..'), 'C:/Projects/vibecodedslopware']) { try { return createRequire(path.join(t, 'package.json'))('playwright-core'); } catch { } } throw new Error('playwright-core not found'); }
 const { chromium } = await pw();
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.glb': 'model/gltf-binary', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml' };
-const server = http.createServer((q, r) => { let f = path.join(root, decodeURIComponent(new URL(q.url, 'http://x').pathname)); if (over && /js.(surfaces|surface-list|models|scenery-tiles)\.js$|assets.tex/.test(f)) f = f.replace(root, path.resolve(over)); if (fs.existsSync(f) && fs.statSync(f).isDirectory()) f = path.join(f, 'index.html'); if (!(f.startsWith(root) || over) || !fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream', 'cache-control': 'no-store' }); fs.createReadStream(f).pipe(r); });
-const over = opt('overlay', null);   // another worktree whose js/surfaces.js (and friends) to borrow while the library is not on this branch
+const server = http.createServer((q, r) => { let f = path.join(root, decodeURIComponent(new URL(q.url, 'http://x').pathname)); if (over && f.endsWith('.glb') && fs.existsSync(path.join(over, path.basename(f)))) f = path.resolve(over, path.basename(f)); if (fs.existsSync(f) && fs.statSync(f).isDirectory()) f = path.join(f, 'index.html'); if (!(f.startsWith(root) || over) || !fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream', 'cache-control': 'no-store' }); fs.createReadStream(f).pipe(r); });
+const over = opt('from', null);   // a folder of other .glb files to show in place of assets/blockout (the old ones, say)
 await new Promise(r => server.listen(0, '127.0.0.1', r));
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'] });
 const [W, H] = String(opt('size', '1600x900')).split('x').map(Number), errors = [];
@@ -25,7 +25,7 @@ try {
   const snap = async (name, x, z, span) => {
     for (const c of clocks) {
       await page.evaluate(({ c, x, z, span }) => { const A = window.__ad; A.closeModals(); A.freeze(true); A.env.setClock(c); A.overview(x, z, span); A.render(); }, { c, x, z, span });
-      await page.waitForTimeout(over ? 3500 : 900);
+      await page.waitForTimeout(3000);
       for (let t = Date.now(); Date.now() - t < 20000 && !(await page.evaluate(() => window.__ad.env.tiles?.idle() ?? true));) await page.waitForTimeout(150);
       await page.evaluate(() => { window.__ad.render(); window.__ad.render(); }); await page.waitForTimeout(250);
       const f = path.join(out, `${name}${clocks.length > 1 ? '-' + c : ''}.png`); await page.screenshot({ path: f }); console.log(f);
