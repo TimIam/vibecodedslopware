@@ -28,7 +28,7 @@ SCULTA = os.path.join(ML.HERE, 'sculta', 'bosses')
 SURF = {'stone_block': (0.9, 0), 'stone_rubble': (0.92, 0), 'stone_smooth': (0.7, 0), 'plaster': (0.9, 0), 'timber': (0.8, 0), 'planks': (0.8, 0), 'bark': (0.88, 0),
         'leaf': (0.6, 0), 'moss': (0.95, 0), 'copper': (0.45, 0.3), 'iron': (0.5, 0.3), 'brass': (0.4, 0.35), 'gold': (0.35, 0.35), 'rust': (0.9, 0), 'cloth': (0.9, 0),
         'canvas': (0.9, 0), 'leather': (0.65, 0), 'hide': (0.75, 0), 'fur': (0.95, 0), 'feather': (0.8, 0), 'bone': (0.6, 0), 'chitin': (0.4, 0), 'skin': (0.62, 0),
-        'mushroom_cap': (0.45, 0), 'mushroom_gill': (0.7, 0), 'crystal': (0.2, 0), 'ice': (0.18, 0), 'snow': (0.8, 0), 'paper': (0.85, 0), 'wax': (0.4, 0)}
+        'mushroom_cap': (0.45, 0), 'mushroom_gill': (0.7, 0), 'crystal': (0.2, 0), 'ice': (0.18, 0), 'snow': (0.8, 0), 'paper': (0.85, 0), 'wax': (0.4, 0), 'paint_worn': (0.5, 0.1), 'rubber': (0.8, 0), 'scales': (0.5, 0), 'glass': (0.2, 0)}
 rad = math.radians
 
 
@@ -210,8 +210,9 @@ class ModelC(Model):
         self.pieces.append(pc)
         return pc
 
-    def part(self, name, paint, bone=None, at=(0, 0, 0), rot=None, s=1.0, only=None, thr=35, flip=False):
-        """Geometry from tools/art/sculta/bosses/<name>.glb. paint: {sculta material: (colour, surface[, bone])}. only: node names."""
+    def part(self, name, paint, bone=None, at=(0, 0, 0), rot=None, s=1.0, only=None, thr=35, sub=0.0):
+        """Geometry from tools/art/sculta/bosses/<name>.glb. paint: {sculta material: (colour, surface[, bone])}. only: node names.
+        sub: cut big flat faces into cells of about this many metres, so the paint can move across them."""
         before = set(bpy.data.objects)
         bpy.ops.import_scene.gltf(filepath=os.path.join(SCULTA, name + '.glb'))
         M = Matrix.Translation(V(at)) @ (_rotm(rot) @ Matrix.Diagonal(V((s, s, s) if not isinstance(s, (tuple, list)) else s))).to_4x4()
@@ -242,6 +243,12 @@ class ModelC(Model):
                 bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)
                 bmesh.ops.dissolve_degenerate(bm, edges=bm.edges, dist=1e-5)
                 bmesh.ops.join_triangles(bm, faces=bm.faces, angle_face_threshold=0.02, angle_shape_threshold=3.0)
+                if sub:
+                    for ax in range(3):
+                        lo = min(v.co[ax] for v in bm.verts); hi = max(v.co[ax] for v in bm.verts); k = int((hi - lo) / sub)
+                        no = Vector((0, 0, 0)); no[ax] = 1
+                        for i in range(1, k):
+                            bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=no * (lo + (hi - lo) * i / k), plane_no=no)
                 out.append(self._add(bm, spec[0], spec[2] if len(spec) > 2 else bone, spec[1], None, thr, M))
         for o in new:
             bpy.data.objects.remove(o)
@@ -527,3 +534,26 @@ def boss(name, tris=26000, size=5.0):
         ML.REG[name] = (go, tris, size)
         return fn
     return wrap
+
+
+def world_of(m, pose, bone):
+    """Where a posed bone is: (position, 3x3 matrix with scale), walking the parents like the game does."""
+    hd, par = m.bones[bone]
+    v = pose.get(bone) or P()
+    L = Euler((rad(v[3]), rad(v[4]), rad(v[5])), 'XYZ').to_matrix() @ Matrix.Diagonal(Vector(v[6:9]))
+    if par is None:
+        return hd + Vector(v[0:3]), L
+    pp, pr = world_of(m, pose, par)
+    return pp + pr @ (hd - m.bones[par][0] + Vector(v[0:3])), pr @ L
+
+
+def follow(m, pose, bone, holder, k=0.0, to=None):
+    """Adds to pose a root-level bone that is held by `holder` (a hand), k = 0..1 of the way to its own place to=(pos, quaternion)."""
+    hp, hr = world_of(m, pose, holder)
+    q = hr.normalized().to_quaternion()
+    pos = hp + q @ (m.bones[bone][0] - m.bones[holder][0])
+    if to and k > 0:
+        pos = pos.lerp(Vector(to[0]), k); q = q.slerp(to[1], k)
+    e = q.to_euler('XYZ'); d = pos - m.bones[bone][0]
+    pose[bone] = P(loc=tuple(d), rot=(math.degrees(e.x), math.degrees(e.y), math.degrees(e.z)))
+    return pose
