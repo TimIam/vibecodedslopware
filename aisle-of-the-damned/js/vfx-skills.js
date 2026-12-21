@@ -36,7 +36,7 @@ export function createSkills(K) {
   };
   useT.shield_bash = u => {   // a brass shield driven through the target, and the air in front of it
     const i = spr(SP.shield, u.tx - u.dx * 1.5, u.ty + 0.1, u.tz - u.dz * 1.5, u.dx * 15, 0, u.dz * 15, 0.42, 1.5, 2.3, 0xffe9a8, BRASS, 1, 0); PS.drag[i] = 9; PS.fin[i] = 0; PS.fout[i] = 0.4; PS.grow[i] = 5;
-    SD.shell('horn', { x: u.tx - u.dx * 0.6, y: u.ty, z: u.tz - u.dz * 0.6, f: u.f, r0: 0.5, r1: 0.9, h0: 0.8, h1: 2.6, top: 2.1, c: BRASS, a: 0.75, life: 0.28, add: 0.4 });
+    SD.shell('horn', { x: u.tx - u.dx * 0.6, y: u.ty, z: u.tz - u.dz * 0.6, f: u.f, r0: 0.5, r1: 0.9, h0: 0.8, h1: 2.6, top: 2.1, c: BRASS, a: 0.4, life: 0.22, add: 0.4 });
     burst(u.tx, u.ty, u.tz, 2.3, BRASS, 0.2); burst(u.tx, u.ty, u.tz, 2.8, 0xfff2c8, 0.24, SP.pow, 0.1); flash(u.tx, u.ty, u.tz, 2.4, 0xffd070, 0.18, 0.7); ringG(u.tx, u.tz, 0.8, 4.4, BRASS, 0.36, 0.8);
     sparks(u.tx, u.ty, u.tz, 12, 0xffffff, 0xffb020, 9, 0.12, 0.45, u.dx * 0.9, u.dz * 0.9); dust(u.tx, u.tz, 5, 1.3); K.lamp(u.tx, u.ty, u.tz, 0xffc060, 1);
   };

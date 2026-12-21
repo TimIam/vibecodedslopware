@@ -338,8 +338,10 @@ export function createVfx({ scene, camera, G, objOf, quality = null }) {
     if (u.tgt) { const d = u.dist = Math.hypot(tgt.x - src.x, tgt.z - src.z) || 1; u.dx = (tgt.x - src.x) / d; u.dz = (tgt.z - src.z) / d; u.f = Math.atan2(u.dx, u.dz); const b = Math.min(bodyR(tgt) * 0.6, d * 0.4); u.tx = tgt.x - u.dx * b; u.tz = tgt.z - u.dz * b; u.ty = Math.min(chestY(tgt), u.y * 1.7); }
     return Object.assign({}, u);
   }
+  let meT = -9;
   function clawFx(x, y, z, c, size) {
-    const i = spr(SP.claw, x, y, z, 0, 0, 0, 0.3, size * 0.8, size * 1.25, c, c, 1, 0.1); PS.rot[i] = rs(0.7); PS.grow[i] = 5; PS.fin[i] = 0; PS.fout[i] = 0.55; PS.hot[i] = 1.6; burst(x, y, z, size * 0.7, c, 0.13);
+    if (now - meT < 0.22) size *= 0.75;
+    const i = spr(SP.claw, x, y, z, 0, 0, 0, 0.3, size * 0.8, size * 1.25, c, c, 1, 0.1); PS.rot[i] = rs(0.7); PS.grow[i] = 5; PS.fin[i] = 0; PS.fout[i] = 0.55; PS.hot[i] = 1.5; if (now - meT > 0.1) burst(x, y, z, size * 0.5, c, 0.12);
   }
   function bluntFx(x, y, z, c, c2, big) { burst(x, y, z, 1.4 * big, c, 0.18); burst(x, y, z, 1.9 * big, c2, 0.2, SP.pow, 0.1); ringB(x, y, z, 0.3, 1.9 * big, c, 0.24, 0.8); }
   function meleeFx(src, tgt, st, big) {
@@ -549,10 +551,10 @@ export function createVfx({ scene, camera, G, objOf, quality = null }) {
     }
     const big = (ev.crit ? 1.5 : 1) * clamp(0.75 + frac * 5, 0.75, 1.7);
     // the skill paints the blow; the hit itself only adds what every hit shares: a red smack on the hero, a star on a crit
-    if (meTgt) { burst(x - dx * 0.3, y, z - dz * 0.3, 0.95 * big, 0xff4a34, 0.15); sparks(x, y, z, 3 + frac * 12, 0xffc0a0, 0xff4a30, 6, 0.1, 0.3, dx * 0.6, dz * 0.6); }
+    if (meTgt && now - meT > 0.22) { meT = now; burst(x - dx * 0.55, y, z - dz * 0.55, 0.75 * big, 0xff4a34, 0.14); sparks(x, y, z, 3 + frac * 12, 0xffc0a0, 0xff4a30, 6, 0.1, 0.3, dx * 0.6, dz * 0.6); }
     else if (!src || ev.ability !== 'basic' && useDelay(ev.src, ev.t, ev.ability) < 0 && !late) { burst(x - dx * 0.25, y, z - dz * 0.25, 0.95 * big, 0xffd870, 0.15); sparks(x, y, z, 5, 0xffffff, 0xffd070, 6, 0.1, 0.34, dx * 0.7, dz * 0.7); }
     else sparks(x, y, z, clamp(1 + frac * 20, 1, 5), 0xffffff, 0xffd070, 6 * Math.sqrt(big), 0.09, 0.3, dx * 0.7, dz * 0.7);
-    if (ev.crit) { burst(x, y, z, meTgt ? 1.9 : 2.5, meTgt ? 0xff4a34 : 0xffb010, 0.22); const i = spr(SP.star, x, y + 0.2, z, dx * 2, 4, dz * 2, 0.7, 0.6, 0.35, 0xfff4b0, 0xffb030, 1, 0.1); PS.grav[i] = -12; PS.vr[i] = 10; PS.fin[i] = 0; if (meSrc) flash(x, y, z, 1.6, 0xffe9b8, 0.12, 0.7, 1); }
+    if (ev.crit) { if (!meTgt || now === meT) burst(x, y, z, meTgt ? 1.4 : 2.5, meTgt ? 0xff4a34 : 0xffb010, 0.2); const i = spr(SP.star, x, y + 0.2, z, dx * 2, 4, dz * 2, 0.7, 0.6, 0.35, 0xfff4b0, 0xffb030, 1, 0.1); PS.grav[i] = -12; PS.vr[i] = 10; PS.fin[i] = 0; if (meSrc) flash(x, y, z, 1.6, 0xffe9b8, 0.12, 0.7, 1); }
     if (tgt) {
       const heavy = tgt.boss || tgt.grubb || tgt.stationary ? 0.25 : 1, kn = clamp(0.1 + frac * 1.6, 0.1, 0.34) * (ev.crit ? 1.4 : 1) * heavy;
       react(tgt, meTgt ? 0.3 : ev.crit ? 0.9 : 0.6, meTgt ? 0xff8a70 : 0xffffff, dx * kn, dz * kn, clamp(0.06 + frac * 0.9, 0.06, 0.2) * (ev.crit ? 1.4 : 1));
@@ -753,7 +755,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null }) {
   function onSummon(ev) {
     const e = ent(ev.id); if (!e || !nearHero(e.x, e.z)) return; rel = relOf(e, null);
     const x = e.x, z = e.z, turret = /turret/i.test(e.name || ''), T = turret ? 0.2 : 0;
-    if (turret) SD.throw('box', SP.crateface, x, 7, z, 0, -34, 0, 1.2, 0xffffff, 0.22, { rx: 0, ry: 0, rz: 0, spin: 0, grav: 0, rest: 0 });
+    if (turret) SD.throw('box', SP.crateface, x, 7, z, 0, -34, 0, 0.8, 0xffffff, 0.22, { rx: 0, ry: 0, rz: 0, spin: 0, grav: 0, rest: 0 });
     after(T, () => { ringG(x, z, 0.6, 5, 0xffe0a0, 0.45, 0.85); puffs(x, 0.2, z, 8, COL.dust, 1.8, 0.8, 1, 0.6, 0.85); burst(x, 0.7, z, 2, 0xffd890, 0.2);
       if (turret) { debris(x, 0.4, z, 8, SP.shard, COL.wood, 4, 0.26, 0.8); for (let k = 0; k < amt(4); k++) SD.throw('can', SP.canlabel, x, 0.8, z, rs(3), rnd(3, 5), rs(3), 0.3, 0xffffff, 1.3, { sy: 0.36 }); }
       else { iconPop(SP.gear, x, tall(e) + 0.8, z, 0xffc060, 1.1, 1); for (const s of [-1, 1]) RB.path({ x0: x - 4, z0: z + s * 0.35, x1: x, z1: z + s * 0.35, y0: 0.1, y1: 0.1, st: RS.ink, c: 0x3a3038, c2: 0x6a5a5a, w: 0.08, a: 0.6, life: 0.9, out: 0.12 }); sparks(x, 0.15, z, 10, 0xffffff, 0xffa020, 7, 0.1, 0.5); }
@@ -1234,7 +1236,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null }) {
       // how much there is to draw this frame: quality and reduced motion, then how full the screen already is
       if (frameNo % 60 === 1) low = lowGfx();
       { const want = (calm || low ? 0.6 : 1) * (1 - 0.6 * clamp((PS.n - 700) / 1500, 0, 1)); qk += (want - qk) * (want < qk ? 1 : Math.min(1, dt * 3)); }
-      if (hemi && sun) { const L = POOL_U.uLight.value; L.setRGB(hemi.color.r * hemi.intensity + sun.color.r * sun.intensity * 0.75, hemi.color.g * hemi.intensity + sun.color.g * sun.intensity * 0.75, hemi.color.b * hemi.intensity + sun.color.b * sun.intensity * 0.75).multiplyScalar(LK); const m = Math.max(L.r, L.g, L.b, 1e-3), s = clamp(m, 0.42, 1.05) / m; L.multiplyScalar(s); }
+      if (hemi && sun) { const L = POOL_U.uLight.value; L.setRGB(hemi.color.r * hemi.intensity + sun.color.r * sun.intensity * 0.75, hemi.color.g * hemi.intensity + sun.color.g * sun.intensity * 0.75, hemi.color.b * hemi.intensity + sun.color.b * sun.intensity * 0.75).multiplyScalar(LK); const m = Math.max(L.r, L.g, L.b, 1e-3), s = clamp(m, 0.62, 1.05) / m; L.multiplyScalar(s); }
       // light added to the picture is held under a budget, so a crowd may flash at once and never whites the screen out
       POOL_U.uAdd.value = Math.min(1, 46 / Math.max(1, PS.energy + PD.energy * 0.5));
       PD.step(dt, recOf); PS.step(dt, recOf); RB.begin(camera); RB.step(dt); SD.step(dt);

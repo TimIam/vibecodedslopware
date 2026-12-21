@@ -54,7 +54,7 @@ float hexE(vec2 p) { p *= vec2(1.0, 1.1547); p.x += 0.5 * mod(floor(p.y), 2.0) ;
 void main() {
   float fr = 1.0 - abs(normalize(vN).z), k = vD.y, t = vD.z, add = vD.w, a; vec3 c = vC.rgb, hi = mix(c, vec3(1.0), 0.6);
   float n = texture2D(uNoise, vec2(vUv.x * 3.0 + t * 0.05, vUv.y - t * 0.35)).r;
-  if (vD.x < 0.5) { float h = hexE(vec2(vUv.x * 22.0, vUv.y * 9.0)), sw = smoothstep(0.12, 0.0, abs(fract(vUv.y * 0.9 - t * 0.55) - 0.5)); a = pow(fr, 4.0) * 0.95 + 0.03 + h * (0.1 + 0.5 * sw) + smoothstep(0.05, 0.0, vUv.y - 0.5) * 0.5; c = mix(c, hi, clamp(pow(fr, 5.0) + h * sw, 0.0, 1.0)); }
+  if (vD.x < 0.5) { float h = hexE(vec2(vUv.x * 22.0, vUv.y * 9.0)), sw = smoothstep(0.12, 0.0, abs(fract(vUv.y * 0.9 - t * 0.55) - 0.5)); a = pow(fr, 4.0) * 0.95 + 0.03 + h * (0.1 + 0.5 * sw) + smoothstep(0.05, 0.0, vUv.y - 0.5) * 0.5; a *= 0.72; c = mix(c, hi, clamp(pow(fr, 5.0) + h * sw, 0.0, 1.0)); }
   else if (vD.x < 1.5) { a = pow(1.0 - vUv.y, 1.6) * (0.35 + 0.65 * smoothstep(0.3, 0.75, n)) * (0.55 + 0.45 * fr); c = mix(c, hi, pow(1.0 - vUv.y, 5.0)); }
   else if (vD.x < 2.5) { a = pow(1.0 - vUv.y, 1.3) * smoothstep(0.05, 0.5, n + k - 0.55) * 1.1; c = mix(c, hi, smoothstep(0.35, 0.0, vUv.y)); }
   else { float r = smoothstep(0.4, 0.5, abs(fract(vUv.y * 3.0 - t * 3.0) - 0.5) + 0.12); a = (0.12 + 0.75 * r) * smoothstep(0.0, 0.2, vUv.y) * smoothstep(1.0, 0.7, vUv.y); c = mix(c, hi, r); }
