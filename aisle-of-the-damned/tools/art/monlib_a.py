@@ -33,7 +33,7 @@ from monlib import _rotm, _align, _outward, _reset, _ground, _clip_frames
 SURF = {k: ('srfw_' + k, r, 0.0, False) for k, r in dict(
     fur=0.88, hide=0.78, skin=0.62, scales=0.42, feather=0.72, chitin=0.36, bone=0.6, leather=0.7, cloth=0.9,
     canvas=0.9, bark=0.9, moss=0.95, rust=0.8, wax=0.5, paper=0.85, iron=0.55, brass=0.42, gold=0.38, ice=0.2,
-    mushroom_cap=0.6).items()}
+    mushroom_cap=0.6, rubber=0.7, snow=0.9, crystal=0.25, glass=0.2, paint_worn=0.6, leaf=0.8).items()}
 SURF['timber'] = ('srf_timber', 0.82, 0.0, True)
 SURF['jelly'] = ('aotd_jelly', 0.1, 0.0, False)
 SURF['film'] = ('aotd_film', 0.3, 0.0, False)       # thin see-through membrane, both sides
@@ -336,7 +336,7 @@ class ModelA(Model):
                 self.mesh(v, f, vc, lb, lid_mat, 60, tint=1.0 if old is None else old)
             sx = 1 if s.x > 0 else -1                        # is +s the model's left?
             tilt = lambda sb: lid_open + lid_tilt * sb * sx * sg
-            shell(1.2, 150, tilt, lid, dark(lid, 0.6))
+            shell(1.2, 184, tilt, lid, dark(lid, 0.6), na=4)
             if low is not None:
                 shell(1.14, -140, lambda sb: low, lid, dark(rim or lid, 0.7), na=2)
         self.tint = old
@@ -408,6 +408,17 @@ class ModelA(Model):
     def spring(self, bone, tip, f=3.0, damp=0.35, limit=50, gain=1.0):
         """bone swings after its parent: f = its natural frequency (Hz), damp 0..1, tip = point it carries (rest pose)."""
         self.springs_.append(dict(bone=bone, tip=V(tip), f=f, damp=damp, limit=limit, gain=gain))
+
+    def ride(self, pose, **on):
+        """Bones that hang off the root but go where another bone goes (its position and turn, not its squash)."""
+        W = self.world(pose, list(on.values()))
+        for b, c in on.items():
+            hd = self.bones[b][0]
+            q = pose.get(b) or P()
+            p = W[c] @ (hd - self.bones[c][0])
+            e = self._rot3(W[c]).to_euler('XYZ')
+            pose[b] = [p.x - hd.x + q[0], p.y - hd.y + q[1], p.z - hd.z + q[2], math.degrees(e.x) + q[3], math.degrees(e.y) + q[4], math.degrees(e.z) + q[5], q[6], q[7], q[8]]
+        return pose
 
     def world(self, pose, only=None):
         W = {}
@@ -544,24 +555,30 @@ class ModelA(Model):
 
 # ---------------------------------------------------------------------- gaits
 
-def step(t, ph, duty, S, H, toe=0.08, heel=26, reach=16):
+def step(t, ph, duty, S, H, arm=(0.06, 0.06), heel=26, reach=16, side=0.0):
     """One foot of a walk or run: planted and carried straight back for `duty` of the cycle, then swung forward.
-    S = stride on the ground (m), H = lift. Returns the '#leg' entry."""
+    S = stride on the ground (m), H = lift, arm = (y, z) of the ankle seen from the toes it pivots on.
+    Returns the '#leg' entry."""
+    def at(y, z, a):
+        c, q = math.cos(math.radians(a)), math.sin(math.radians(a))
+        return P(loc=(side, y + arm[0] * c - arm[1] * q - arm[0], z + arm[0] * q + arm[1] * c - arm[1]), rot=(a, 0, 0))
     u = (t + ph) % 1.0
     if u < duty:
         s = u / duty
-        y = lerp(-S / 2, S / 2, s)
-        a = heel * smooth01((s - 0.68) / 0.32)
-        return P(loc=(0, y - toe * (1 - math.cos(math.radians(a))), toe * math.sin(math.radians(a))), rot=(a, 0, 0))
+        return at(lerp(-S / 2, S / 2, s), 0.0, heel * smooth01((s - 0.7) / 0.3))
     s = (u - duty) / (1 - duty)
-    y = lerp(S / 2, -S / 2, s - 0.12 * math.sin(math.tau * s))
-    z = H * math.sin(math.pi * min(1.0, s * 1.04)) ** 0.85 if s < 0.96 else 0.0
-    a = lerp(heel, -reach, smooth01(s * 1.15)) * (1 - smooth01((s - 0.86) / 0.14)) + 30 * math.sin(math.pi * s) * (1 - s)
-    return P(loc=(0, y, z + max(0.0, toe * math.sin(math.radians(a))) * (1 - s)), rot=(a, 0, 0))
+    a = heel * 1.6 * (1 - smooth01(s / 0.6)) - reach * smooth01((s - 0.45) / 0.35) * (1 - smooth01((s - 0.86) / 0.14)) - heel * 0.6 * (1 - smooth01(s / 0.25))
+    return at(lerp(S / 2, -S / 2, s - 0.1 * math.sin(math.tau * s)), H * math.sin(math.pi * s) ** 0.9, a)
 
 
 def gait(t, legs, duty, S, H, **k):
     return {'#' + nm: step(t, ph, duty, S, H, **k) for nm, ph in legs}
+
+
+def spin(axis, deg):
+    """Euler degrees for P(rot=...) of a turn round any axis."""
+    e = Matrix.Rotation(math.radians(deg), 3, V(axis).normalized()).to_euler('XYZ')
+    return tuple(math.degrees(x) for x in e)
 
 
 def lids(t, *at, w=0.03, deg=70, bone='lids'):
@@ -717,6 +734,10 @@ def build_a(m, out_dir):
         X['g'] += [bool(gk)] * len(V_); X['n'] += N_
         for f, k in zip(F_, FM):
             faces.append([i + o for i in f]); fmat.append((k, ps[0]['col'] if k in GLOW_PEAK else None)); fthr.append(180); fuv.append(None); fnb.append(None)
+    for g, (shrink, mat, fn_) in getattr(m, 'inner', {}).items():      # the far wall of a see-through body: its skin, turned inside out
+        V_, F_, C_, W_, N_, T_, FM = skins[g]
+        m.pieces.append(dict(v=[V_[i] - N_[i] * shrink for i in range(len(V_))], f=[list(reversed(q)) for q in F_], col=tuple(C_[0]), vc=[fn_(V_[i], N_[i], tuple(C_[i])) for i in range(len(V_))],
+                             bone='body', mat=mat, fuse=None, thr=180, tint=None, vt=T_, w=W_, nb=None))
     for c in m.coats:
         if c['group'] in skins:
             k = m._grow(c, *skins[c['group']])
@@ -733,7 +754,7 @@ def build_a(m, out_dir):
         X['a'] += pc.get('va') or [1.0] * n; X['g'] += [glow] * n; X['n'] += [None] * n
         uvs = pc.get('uv') or [None] * len(pc['f'])
         nb = pc.get('nb')
-        if not glow and pc['mat'] not in ('fur', 'feather', 'gloss', 'jelly'):
+        if not glow and pc['mat'] not in ('fur', 'feather', 'gloss', 'jelly') and pc['thr'] < 100:
             wear.append((o, n, pc))
         for f, u in zip(pc['f'], uvs):
             faces.append([i + o for i in f]); fmat.append((pc['mat'], pc['col'] if glow else None)); fthr.append(pc['thr']); fuv.append(u); fnb.append(nb)

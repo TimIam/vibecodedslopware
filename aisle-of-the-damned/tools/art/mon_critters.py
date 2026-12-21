@@ -8,7 +8,7 @@ from monlib_a import *
 
 @beast('mon_rat', tris=8600, size=0.6)
 def mon_rat(m):
-    FUR = C('#8a6a50'); BACK = C('#433230'); BELLY = C('#d3bd9c'); PINK = C('#e59a98'); PINKD = C('#b8646c'); SACK = C('#e9dcbc'); TWINE = C('#a87f45')
+    FUR = C('#94694a'); BACK = C('#4a3230'); BELLY = C('#d3bd9c'); PINK = C('#e59a98'); PINKD = C('#b8646c'); SACK = C('#e9dcbc'); TWINE = C('#a87f45')
     m.keep_col(PINK, PINKD)
     m.bone('body', (0, 0.16, 0.30)); m.bone('chest', (0, -0.06, 0.34), 'body'); m.bone('head', (0, -0.24, 0.38), 'chest')
     m.bone('jaw', (0, -0.4, 0.31), 'head'); m.bone('lids', (0, -0.475, 0.475), 'head')
@@ -62,7 +62,7 @@ def mon_rat(m):
         if p.y < -0.3:
             return 0.62
         return 0.8 + 0.45 * smooth01((p.y + 0.2) / 0.5)
-    m.coat(region, flow, L=0.155, W=0.0235, H=0.02, gap=0.052, lift=0.13, curl=0.12, tone=(0.42, 0.95, 1.75), bend=0.35, jit=0.28, soft=0.62)
+    m.coat(region, flow, L=0.17, W=0.031, H=0.022, gap=0.064, lift=0.12, curl=0.12, tone=(0.55, 1.0, 1.4), bend=0.35, jit=0.16, soft=0.8)
     # a ragged skirt of pale belly fur
     for sx in (1, -1):
         for i in range(6):
@@ -153,7 +153,7 @@ def mon_rat(m):
     m.clip('idle', 2.4, idle, True)
 
     def move(t):            # a scurrying bound: hind feet land past the hands, the back opens and folds
-        g = merge(gait(t, F, 0.42, 0.36, 0.09, toe=0.05), gait(t, H, 0.4, 0.4, 0.1, toe=0.08))
+        g = merge(gait(t, F, 0.42, 0.36, 0.09, arm=(0.05, 0.05)), gait(t, H, 0.4, 0.4, 0.1, arm=(0.17, 0.05)))
         k = sn(t, 0.1)
         return merge(g, {'body': P(loc=(0, 0, 0.03 + 0.03 * sn(t, 0.42)), rot=(-9 * k, 0, 1.5 * sn(t))), 'chest': P(rot=(15 * k, 0, 0)), 'head': P(rot=(-8 * k + 6, 0, 0)),
                          'earL': P(rot=(-16, 0, 0)), 'earR': P(rot=(-16, 0, 0)), 'tail1': P(rot=(14 + 8 * k, 0, 7 * sn(t))), 'tail2': P(rot=(4, 0, 9 * sn(t, -0.2)))})
@@ -188,41 +188,155 @@ def mon_rat(m):
 
 
 # ------------------------------------------------------------------ mon_slime
-# Jelly blob with a half-digested shopping haul inside its face: wobbly, glossy, drippy.
+# Something spilled in aisle nine and nobody mopped. See-through jelly with the groceries it has eaten hanging in
+# it: a milk carton, an egg, a carrot, a tin with the label still on, a fish it finished.
 
-@model('mon_slime', tris=3000, size=0.75)
+@beast('mon_slime', tris=8200, size=0.75)
 def mon_slime(m):
-    G = C('#5fd24a'); GD = C('#2f8f3a'); GL = C('#c9f77e')
-    m.bone('body', (0, 0, 0.0))
-    m.bone('top', (0, 0, 0.42), 'body')
-    m.bone('jaw', (0, -0.2, 0.2), 'body')
-    m.ell((0, 0, 0.3), (0.46, 0.44, 0.36), G, 'body', mat='gloss')
-    m.ell((0, 0, 0.1), (0.52, 0.5, 0.14), G, 'body', mat='gloss')
-    m.ell((0, 0.02, 0.56), (0.26, 0.26, 0.2), G, 'top', mat='gloss')
-    m.cap((0.05, 0.05, 0.66), (0.1, 0.1, 0.82), 0.09, 0.035, G, 'top', mat='gloss')           # the curl on top
-    for a, r, s in ((20, 0.5, 0.11), (95, 0.52, 0.08), (160, 0.5, 0.12), (230, 0.53, 0.09), (300, 0.5, 0.1)):    # puddle lobes
-        m.ell((r * math.cos(math.radians(a)), r * math.sin(math.radians(a)), 0.05), (s * 1.3, s * 1.3, 0.06), G, 'body', mat='gloss')
-    m.paint((0, 0, 0.0), (0.7, 0.7, 0.2), GD, 0.85)
-    m.paint((-0.12, -0.2, 0.62), (0.22, 0.22, 0.16), GL, 0.9)
-    m.paint((0.25, -0.25, 0.25), (0.12, 0.12, 0.12), GL, 0.5)
-    # face
+    G = C('#5cb62e'); DEEPG = C('#2f8432'); PALEG = C('#9fdc62'); MOUTH = C('#4a1230')
+    m.bone('body', (0, 0, 0.0)); m.bone('mid', (0, 0, 0.22), 'body'); m.bone('top', (0, 0.02, 0.46), 'mid'); m.bone('jaw', (0, -0.36, 0.27), 'mid'); m.bone('lids', (0, -0.3, 0.66), 'top')
+    FL = {'milk': (-0.17, 0.0, 0.5), 'egg': (0.2, -0.12, 0.4), 'carrot': (0.1, 0.13, 0.47), 'tin': (0.0, 0.24, 0.36), 'fish': (-0.27, -0.13, 0.27)}
+    for k, p in FL.items():
+        m.bone(k, p, 'root')
+    m.voxels = {'j': 0.022}; m.wsmooth = 12; m.noise = 0.05; m.ao = 0.12
+    J = dict(mat='jelly', fuse='j')
+    m.ell((0, 0.02, 0.3), (0.47, 0.45, 0.3), G, 'mid', sub=3, **J)
+    m.ell((0, 0.04, 0.5), (0.335, 0.32, 0.27), G, 'top', sub=3, **J)
+    m.ell((0, 0.0, 0.1), (0.54, 0.51, 0.115), G, 'body', sub=3, **J)
+    m.cap((0.05, 0.06, 0.68), (0.1, 0.07, 0.86), 0.13, 0.045, G, 'top', **J)              # the drip that points up
+    rnd = random.Random(5)
+    for k in range(11):                                                                   # toes and puddles
+        a = math.tau * k / 11 + 0.2 * rnd.random(); r = 0.5 + 0.07 * rnd.random(); s = 0.095 + 0.055 * rnd.random()
+        m.ell((math.cos(a) * r, math.sin(a) * r * 0.95, s * 0.5), (s * 1.15, s * 1.15, s * 0.62), G, 'body', **J)
+    for (x, y, z, s) in ((0.36, 0.12, 0.47, 0.075), (-0.33, 0.18, 0.5, 0.09), (0.14, 0.31, 0.6, 0.06), (-0.4, -0.06, 0.38, 0.055), (-0.12, 0.22, 0.75, 0.05), (0.42, -0.12, 0.28, 0.07)):   # warts of trapped air
+        m.ell((x, y, z), s, G, 'mid' if z < 0.5 else 'top', **J)
     for sx in (1, -1):
-        m.eye((sx * 0.16, -0.36, 0.4), 0.085, (sx * 0.25, -1, 0.15), 'body', iris=C('#1c3a16'), white=C('#f4ffe0'), pupil=0.55)
-    m.ell((0, -0.4, 0.2), (0.17, 0.08, 0.075), C('#143416'), 'jaw', fuse=None, mat='gloss')   # mouth
-    m.teeth((-0.12, -0.45, 0.25), (0.12, -0.45, 0.25), 4, 0.05, 0.022, (0, -0.1, -1), bone='body')
-    # things it ate, poking out
-    m.box((0.3, 0.12, 0.33), (0.16, 0.1, 0.2), C('#d8483a'), 'body', rot=(20, 30, 40), bevel=0.015)       # cereal box
-    m.cyl((-0.34, 0.1, 0.22), (-0.42, 0.14, 0.38), 0.055, C('#c9ced6'), 'body', n=8, mat='metal')       # tin can
-    m.cone((0.02, 0.36, 0.3), (0.06, 0.52, 0.42), 0.035, 0.03, BONE, 'body', n=6)                        # bone
-    m.ball((0.07, 0.55, 0.44), 0.05, BONE, 'body', sub=1)
-    for i, (x, y, z, r) in enumerate(((0.2, -0.3, 0.55, 0.035), (-0.3, -0.18, 0.5, 0.028), (-0.05, 0.2, 0.76, 0.03), (0.34, 0.2, 0.52, 0.025))):
-        m.ball((x, y, z), r, GL, 'top' if z > 0.6 else 'body', mat='gloss', sub=1)                       # bubbles
+        m.ell((sx * 0.165, -0.24, 0.615), (0.135, 0.12, 0.13), G, 'top', **J)              # eye sockets
+    m.fuse_tris = {'j': 3000}
 
-    def wobble(t):
-        return {'top': P(loc=(0.02 * sn(t), 0.02 * sn(t, 0.25), 0), rot=(6 * sn(t, 0.3), 6 * sn(t), 0), s=(1, 1, 1 + 0.08 * sn(t, 0.5)))}
-    animate(m, 'hop', jaw='jaw', attack='lunge', death='melt')
-    m.layer('idle', wobble); m.layer('move', wobble)
-    m.layer('attack', lambda t: {'jaw': P(s=(1 + 0.5 * bump(t, 0.1, 0.4, 0.8), 1, 1 + 1.6 * bump(t, 0.1, 0.4, 0.8))), 'top': P(rot=(40 * bump(t, 0.3, 0.5, 1), 0, 0))})
+    def tone(p, n, c):
+        c = mix(dark(DEEPG, 0.8), c, smooth01((p.z + 0.02) / 0.34))
+        c = mix(c, PALEG, 0.75 * smooth01((n.z - 0.35) / 0.6) * smooth01((p.z - 0.25) / 0.4))
+        return mix(c, PALEG, 0.5 * smooth01((0.045 - p.z) / 0.03))
+    m.tones.append(tone)
+    m.alpha = {'j': lambda p, n: 0.8 - 0.5 * smooth01((p.z - 0.04) / 0.3) + 0.2 * smooth01((p.z - 0.72) / 0.1)}
+    m.inner = {'j': (0.035, 'satin', lambda p, n, c: mix(dark(DEEPG, 0.8), mix(DEEPG, G, 0.5), smooth01((p.z - 0.05) / 0.6)))}
+    # ---- glints that keep it wet even in the shade
+    for (a, e, L, W, d) in ((-2.25, 0.95, 0.15, 0.026, (-0.6, 0.45, 0)), (-2.6, 0.62, 0.05, 0.02, (-0.3, 0.6, -0.3)), (-0.75, 0.9, 0.08, 0.018, (0.8, 0.5, 0))):
+        nn = V((math.cos(a) * math.cos(e), math.sin(a) * math.cos(e), math.sin(e))); q = V((0, 0.04, 0.5)) + V((nn.x * 0.335, nn.y * 0.32, nn.z * 0.27))
+        nn = V((nn.x / 0.335, nn.y / 0.32, nn.z / 0.27)).normalized()
+        m.shard(q - nn * 0.004, d, nn, L, W, 0.006, 'quill', [(0.96, 1.0, 0.9)] * 3, 'top', mat='gloss', closed=True, tint=0.0, curl=0.9 * L / 0.3)
+    # ---- face: two eyes that do not agree, a wide wet mouth
+    for sx, r, dz in ((1, 0.115, 0.0), (-1, 0.098, -0.012)):
+        m.orb((sx * 0.165, -0.285, 0.635 + dz), r, (sx * 0.3 + 0.05, -1, 0.42), 'top', iris='#2f7d3a' if sx > 0 else '#2f7d3a', pupil=0.56, iris_r=0.74, lid=mix(G, DEEPG, 0.45), lid_open=52 if sx > 0 else 36, lid_tilt=-6, low=-66, lidbone='lids', n=12, lid_mat='gloss')
+    N = 13; v, vc, f = [], [], []
+    def rim(a, r, dep):
+        x = math.cos(a) * 0.2 * r; z = 0.335 + math.sin(a) * (0.085 if math.sin(a) < 0 else 0.035) * r + 0.045 * (x / 0.2) ** 2
+        y = 0.02 - 0.45 * math.sqrt(max(0.0, 1 - (x / 0.47) ** 2 - ((z - 0.3) / 0.34) ** 2)) + 0.004 + dep
+        return V((x, y, z))
+    LIP = mix(G, DEEPG, 0.55)
+    for r, dep, c in ((1.22, 0.03, LIP), (1.12, -0.018, light(LIP, 0.25)), (1.0, -0.012, LIP), (0.92, 0.02, MOUTH), (0.0, 0.05, dark(MOUTH, 0.5))):
+        for k in range(N):
+            v.append(rim(math.tau * k / N, r, dep)); vc.append(c)
+    for i in range(4):
+        for k in range(N):
+            f.append((i * N + k, i * N + (k + 1) % N, (i + 1) * N + (k + 1) % N, (i + 1) * N + k))
+    f = [q if (v[q[2]] - v[q[0]]).cross(v[q[3]] - v[q[1]]).y < 0 else tuple(reversed(q)) for q in f]
+    m.mesh(v, f, vc, 'jaw', 'gloss', 180, vt=[1.0] * (3 * N) + [0.0] * (2 * N))
+    m.ell((0.03, -0.44, 0.285), (0.09, 0.05, 0.03), C('#e0607a'), 'jaw', fuse=None, mat='gloss', sub=2)
+    for (x, up, L) in ((-0.125, 0, 0.055), (0.09, 0, 0.065), (0.14, 0, 0.045), (-0.06, 1, 0.05), (0.02, 0, 0.04)):
+        m.claw((x, -0.462 + 0.25 * x * x, 0.275 + 0.7 * x * x if up else 0.372 + 0.3 * x * x), (0, -0.06, 1 if up else -1), L, 0.021, 'jaw', n=5, curve=0.0)
+    # ---- the groceries
+    with m.keep():
+        c = V(FL['milk']); R = Euler((math.radians(16), math.radians(-24), math.radians(28))).to_matrix(); W = C('#f7f4ea'); B = C('#2f6fc4')
+        q = [(-1, -1), (1, -1), (1, 1), (-1, 1)]; h = 0.062
+        lv = [(-0.09, 1, W), (0.01, 1, W), (0.01, 1, B), (0.045, 1, B), (0.045, 1, W), (0.075, 1, W)]
+        v, vc, f = [], [], []
+        for z, s, col in lv:
+            for (x, y) in q:
+                v.append(c + R @ V((x * h * s, y * h * s, z))); vc.append(col)
+        for i in range(len(lv) - 1):
+            for k in range(4):
+                f.append((i * 4 + k, i * 4 + (k + 1) % 4, i * 4 + 4 + (k + 1) % 4, i * 4 + 4 + k))
+        f.append((3, 2, 1, 0)); o = (len(lv) - 1) * 4; a = len(v)
+        v += [c + R @ V((-h, 0, 0.13)), c + R @ V((h, 0, 0.13)), c + R @ V((-h, 0, 0.158)), c + R @ V((h, 0, 0.158))]; vc += [W, W, W, W]
+        f += [(o, o + 1, a + 1, a), (o + 2, o + 3, a, a + 1), (o + 1, o + 2, a + 1), (o + 3, o, a), (a, a + 1, a + 3, a + 2)]
+        m.mesh(v, f, vc, 'milk', 'paper', 25)
+        m.ball(c + R @ V((0, -h - 0.002, -0.035)), (0.032, 0.006, 0.032), B, 'milk', rot=(16, -24, 28), mat='paper')
+        m.ell(FL['egg'], (0.066, 0.066, 0.085), C('#f0d3a8'), 'egg', fuse=None, mat='wax', rot=(30, 24, 0), sub=2)
+        c = V(FL['carrot']); d = V((0.55, -0.5, -0.6)).normalized()
+        m.ctube([c - d * 0.1, c - d * 0.075, c, c + d * 0.1, c + d * 0.16], [0.022, 0.042, 0.036, 0.018, 0.004], [C('#c85a10'), C('#f07a18'), C('#ff8c22'), C('#f07a18'), C('#d86810')], 'carrot', n=8, sub=2, mat='wax', ridge=lambda u: 1 + 0.05 * math.sin(u * 38))
+        for k in range(4):
+            a = k * 1.6
+            m.shard(c - d * 0.1, -d + V((math.cos(a) * 0.45, math.sin(a) * 0.45, 0.1)), (math.cos(a), math.sin(a), 0), 0.12, 0.018, 0.008, 'quill', C('#4f9a34'), 'carrot', mat='wax', closed=True)
+        ax = V((0.45, 0.25, 0.8))
+        pc = m.lathe([(0, 0.0), (0.06, 0.0), (0.067, 0.006), (0.062, 0.018), (0.062, 0.125), (0.067, 0.137), (0.06, 0.143), (0.054, 0.134), (0, 0.134)], STEEL, 'tin', base=V(FL['tin']) - ax.normalized() * 0.07, axis=ax, n=14, mat='gloss', thr=35)
+        ax = ax.normalized(); t0 = V(FL['tin']) - ax * 0.07
+        m.lathe([(0.0635, 0.024), (0.0645, 0.026), (0.0645, 0.117), (0.0635, 0.119)], C('#d23a24'), 'tin', base=t0, axis=ax, n=14, mat='paper', thr=35)
+        m.lathe([(0.0655, 0.055), (0.0665, 0.056), (0.0665, 0.09), (0.0655, 0.091)], C('#f6e6b8'), 'tin', base=t0, axis=ax, n=14, mat='paper', thr=35)
+        c = V(FL['fish']); BN = C('#f6efd8')
+        m.ctube([c + V((-0.06, 0.05, 0.03)), c + V((0.0, 0, 0)), c + V((0.05, -0.08, -0.02))], [0.007, 0.01, 0.008], BN, 'fish', n=5, sub=2, mat='gloss')
+        ax2 = V((0.05, -0.06, -0.02)).normalized()
+        for k in range(4):
+            for s2 in (1, -1):
+                b = c + V((-0.045, 0.038, 0.022)).lerp(V((0.035, -0.055, -0.014)), k / 3)
+                m.claw(b, V((0.1, 0.1, 0.95 * s2)) - ax2 * 0.35, 0.05 - 0.006 * abs(k - 2), 0.006, 'fish', col=BN, n=4, curve=0.1)
+        m.ell(c + V((0.06, -0.1, -0.025)), (0.026, 0.042, 0.036), BN, 'fish', fuse=None, mat='gloss', rot=(0, 0, 30))
+        m.ball(c + V((0.036, -0.112, -0.012)), 0.01, BLACK, 'fish', sub=1, mat='gloss')
+        for pc in m.pieces:
+            if pc['bone'] in FL:
+                c = V(FL[pc['bone']]); pc['v'] = [c + (v - c) * 1.32 for v in pc['v']]
+        for (x, y, z, r) in ((0.1, -0.05, 0.62, 0.022), (-0.06, 0.12, 0.66, 0.03), (0.28, 0.05, 0.33, 0.026), (-0.02, -0.22, 0.52, 0.016), (-0.3, 0.12, 0.36, 0.02), (0.06, 0.02, 0.76, 0.016)):
+            m.ball((x, y, z), r, C('#eaffd0'), 'top' if z > 0.5 else 'mid', mat='gloss', sub=1)
+    # ---------------------------------------------------------------- motion: squash, stretch, and the shopping always a beat late
+    ride = lambda p: m.ride(p, **{k: 'mid' for k in FL})
+
+    def drift(t, lag, amt, dz=0.0):
+        out = {}
+        for i, k in enumerate(FL):
+            out[k] = P(loc=(0.018 * sn(t, i * 0.21) * amt, 0.015 * sn(t, i * 0.37 + 0.2) * amt, 0.022 * sn(t, i * 0.29 + 0.4) * amt + dz * (0.7 + 0.12 * i)), rot=(14 * sn(t, i * 0.31) * amt + lag * (7 + 3 * i), 10 * sn(t, i * 0.17 + 0.3) * amt, 16 * sn(t, i * 0.23) * amt))
+        return out
+
+    def sq(k, lean=0.0, side=0.0):
+        """k > 0 flat and wide, k < 0 tall and thin; the top follows further than the foot."""
+        w = 1 + 0.32 * k if k > 0 else 1 + 0.2 * k; h = 1 - 0.34 * k if k > 0 else 1 - 0.34 * k
+        return {'body': P(s=(w, w, h)), 'top': P(loc=(side * 0.05, -lean * 0.09, 0), rot=(lean * 13, side * 10, 0))}
+
+    def idle(t):
+        a = sn(t); b = sn(t, -0.18); bl = bump(t, 0.55, 0.62, 0.72)
+        return merge(sq(0.16 * a), {'top': P(rot=(3 * b, 6 * sn(t, 0.1), 0), s=(1 + 0.02 * b, 1 + 0.02 * b, 1 - 0.03 * b)), 'mid': P(rot=(0, 3 * sn(t, 0.25), 0)), 'jaw': P(s=(1 + 0.05 * a, 1, 1 + 0.35 * bl), loc=(0, 0, -0.01 * bl))}, drift(t, 0, 1.0), lids(t, 0.12, 0.5, 0.84, deg=60))
+    m.clip('idle', 2.4, lambda t: ride(idle(t)), True)
+
+    def move(t):            # gathers, throws itself, lands with a slap that runs up through it
+        cr = bump(t, 0.0, 0.16, 0.3); air = bump(t, 0.24, 0.48, 0.72); ln = bump(t, 0.68, 0.78, 0.98); wob = math.sin((t - 0.7) * 22) * max(0, t - 0.7) * (1 - t) * 6 if t > 0.7 else 0
+        p = merge(sq(0.7 * cr - 0.55 * air + 0.85 * ln + 0.3 * wob, lean=0.9 * bump(t, 0.12, 0.36, 0.6) - 0.8 * bump(t, 0.55, 0.76, 0.98)), {'jaw': P(s=(1 - 0.08 * air + 0.15 * ln, 1, 1 + 0.5 * air)), 'lids': P(rot=(26 * ln + 14 * cr, 0, 0))}, drift(t, 2.2 * air - 2.0 * ln, 0.3, 0.06 * ln - 0.05 * cr))
+        p['body'][2] += 0.2 * air
+        return p
+    m.clip('move', 0.62, lambda t: ride(move(t)), True)
+
+    def attack(t):          # rears back, tall and thin, and belly-flops onto you with its mouth open
+        w = pulse(t, 0.0, 0.17, 0.21, 0.31); k = 0.72 * snap(t, 0.24, 0.36) * (1 - seg(t, 0.5, 0.95)); wob = math.sin((t - 0.5) * 24) * (1 - t) * (0.6 if t > 0.5 else 0)
+        p = merge(sq(-0.75 * w + 0.95 * k + 0.4 * wob, lean=-1.6 * w + 1.7 * k), {'mid': P(rot=(-9 * w + 12 * k, 0, 0)), 'jaw': P(s=(1 + 0.25 * max(w, k), 1, 1 + 2.0 * bump(t, 0.06, 0.26, 0.5)), loc=(0, -0.02 * k, -0.03 * w)), 'lids': P(rot=(-10 * w + 34 * k, 0, 0))}, drift(t, -2 * w + 3 * k, 0.0, 0.05 * k))
+        p['body'][1] += 0.05 * w - 0.33 * k
+        return p
+    m.clip('attack', 0.62, lambda t: ride(attack(t)), False)
+
+    def hit(t):
+        k = snap(t, 0.0, 0.15) * (1 - seg(t, 0.25, 0.7)); wob = math.sin(t * 24) * (1 - t) * 0.5
+        p = merge(sq(0.5 * k + 0.35 * wob, lean=-1.7 * k + 0.5 * wob, side=0.8 * k), {'jaw': P(s=(0.75 + 0.25 * (1 - k), 1, 1 + 1.4 * k)), 'lids': P(rot=(66 * k, 0, 0))}, drift(t, -3 * k + 2 * wob, 0.0))
+        p['body'][1] += 0.07 * k
+        return p
+    m.clip('hit', 0.36, lambda t: ride(hit(t)), False)
+
+    def death(t):           # one last proud stretch, then a puddle with the shopping sitting in it
+        up = bump(t, 0.0, 0.16, 0.34); a = seg(t, 0.2, 0.52); wob = math.sin((t - 0.5) * 26) * max(0.0, 1 - t) * (0.5 if t > 0.5 else 0)
+        s = 1 + 0.42 * a + 0.05 * wob; h = 1 + 0.4 * up - 0.83 * a + 0.04 * wob
+        p = {'body': P(s=(s * (1 - 0.18 * up), s * (1 - 0.18 * up), h)), 'top': P(rot=(4 * a, 0, 0)), 'lids': P(rot=(-10 * up + 100 * a, 0, 0)), 'jaw': P(s=(1 + 0.2 * a, 1, 1 + 1.6 * up))}
+        for i, k in enumerate(FL):          # the shopping bobs up and settles in the puddle
+            b = bump(t, 0.5, 0.57 + 0.015 * i, 0.7)
+            p[k] = P(loc=(0, 0, 0.05 * a + 0.2 * b), rot=((50 if i % 2 else -40) * a, (40 if i % 2 else -30) * a, 40 * a))
+        return p
+    m.clip('death', 1.1, lambda t: ride(death(t)), False)
 
 
 # ------------------------------------------------------------------ mon_mimic
