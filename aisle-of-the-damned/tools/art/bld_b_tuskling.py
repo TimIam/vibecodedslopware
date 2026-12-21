@@ -418,6 +418,7 @@ def register(model):
                 at = lambda k: Vector(f(a[0] + (c[0] - a[0]) * k / n, a[1] + (c[1] - a[1]) * k / n)) + o
                 for i in range(n):
                     b.beam(at(i + 0.15), at(i + 0.78), 0.1, 0.035, RL, bev=0, up=(sx * 0.8, 0, 0.55), caps=(False, False))
+        b.floor(W * 1.9, L0, L1)
         for i in range(8):                                                      # lacing along the ridge
             y = L0 + 0.2 + (L1 - L0 - 0.4) * i / 7
             b.tube([(-0.22, y - 0.08, ridge(y) - 0.2), (0, y, ridge(y) + 0.09), (0.22, y + 0.08, ridge(y) - 0.2)], 0.045, ROPE, seg=4, caps=(False, False))
@@ -550,7 +551,7 @@ def register(model):
                     y = -2.7 + 5.4 * (i + 0.5) / n
                     t = (1 - abs(y) / (W * 0.88)) ** 0.8 if abs(y) < W * 0.88 else 0
                     z = f(1, t, 1)[2] - 0.05
-                    b.box((0.1, 5.4 / n * 0.96, z), (sx * (X - 0.35), y, z / 2), WOOD_L.but(jit=0.16), bev=0.02, axis='z', caps=(False, False))
+                    b.box((0.1, 5.4 / n * 0.96, z), (sx * (X - 0.35), y, z / 2), WOOD_L.but(jit=0.16), bev=0, axis='z', caps=(False, False))
                 with b.at((sx * (X - 0.4), 0, 2.45), rz=90 * sx):
                     round_window(b, 0.5, WOOD, 'glow_warm', seg=12, t=0.14, depth=0.2)
                 b.beam((sx * (X - 0.24), -2.75, 1.7), (sx * (X - 0.24), 2.75, 1.7), 0.2, 0.2, WOOD, bev=0.05)
@@ -559,17 +560,17 @@ def register(model):
                     a0 = Vector(f(sy, 0.0, 1 if sx > 0 else 0)); m = Vector(f(sy, 0.55, 1 if sx > 0 else 0))
                     b.sweep(b.rect(0.3, 0.16, 0.04), b.curve([a0 + Vector((sx * .06, 0, 0.0)), m + Vector((sx * .06, sy * .1, 0.12)), e + Vector((sx * .06, -sy * 0.25, 0.3))], 4), WOOD, up=(sx, 0, 0), crease=50)
                     q = e + Vector((sx * .06, -sy * 0.25, 0.3))
-                    tusk(b, q, q + Vector((sx * 0.1, -sy * 0.42, 0.25)), q + Vector((sx * 0.2, -sy * 0.5, 0.95)), r=0.15)
+                    tusk(b, q, q + Vector((sx * 0.1, -sy * 0.42, 0.25)), q + Vector((sx * 0.2, -sy * 0.5, 0.95)), r=0.15, seg=8)
             # walls
             for sy in (-1, 1):
                 for i in range(13):
                     x = -3.55 + 7.1 * i / 12
                     if sy < 0 and abs(x) < 0.95:
                         continue
-                    b.box((0.56, 0.12, 1.95), (x, sy * 2.62, 0.95), WOOD_L.but(jit=0.16), bev=0.02, axis='z', caps=(False, False))
+                    b.box((0.56, 0.12, 1.95), (x, sy * 2.62, 0.95), WOOD_L.but(jit=0.16), bev=0.02 if sy < 0 else 0, axis='z', caps=(False, False))
             for i in range(5):                                                  # buttress posts at the back
                 x = -3.2 + 1.6 * i
-                b.beam((x, 3.55, -0.05), (x, 2.75, 1.75), 0.18, 0.18, WOOD, bev=0.04)
+                b.beam((x, 3.55, -0.05), (x, 2.75, 1.75), 0.18, 0.18, WOOD, bev=0)
                 if i < 4:
                     with b.at((x + 0.8, 2.72, 1.05), rz=180):
                         shield(b, 0.42, (RED, TEALC, YEL, RED)[i], (YEL, RED, TEALC, FELT)[i])
@@ -577,6 +578,7 @@ def register(model):
                 for sx in (-1, 1):
                     b.box((0.26, 0.34, 2.05), (sx * 0.9, -0.02, 1.02), WOOD, bev=0.05, axis='z')
                 hide_door(b, 1.6, 2.05, TEALC, n=9)
+                b.floor(2.0, 0.1, 3.0)
             for sx in (-1, 1):
                 with b.at((sx * 2.3, -2.7, 0.95)):
                     arch_window(b, 1.5, 0.85, WOOD, 'glow_warm', bars=(3, 0), flat=0.25, t=0.12)
@@ -694,6 +696,7 @@ def register(model):
                 b.box((0.4, 0.2, 2.25), (sx * 1.25, 0, 1.12), WOOD_L, bev=0.04, axis='z')
             with b.at((0, -0.05, 0)):
                 hide_door(b, 2.1, 2.25, RED, n=11)
+                b.floor(2.6, 0.1, 3.5)
         for i, y in enumerate((-3.55, -4.05)):
             b.box((3.0 - 0.3 * i, 0.55, 0.16), (0, y, 0.16 - 0.09 * i), WOOD_L, bev=0.04, axis='x')
         with b.at((0, -3.98, 3.08), scale=1.0):                                 # the trophy

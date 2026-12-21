@@ -111,6 +111,7 @@ class B:
         s.col = s.bm.loops.layers.float_color.new('Col')
         s.uv = s.bm.loops.layers.uv.new('UVMap')
         s.noao = s.bm.faces.layers.int.new('noao')
+        s.nolid = s.bm.faces.layers.int.new('nolid')                       # shells close_shells leaves open: something else shuts them
         s.mats = []
         s.glow = {}                                                         # glow material -> strength, for this model only
         s.alias = {}                                                        # material -> the one to use instead (six a model)
@@ -644,6 +645,87 @@ class B:
                     c = [clamp(c[i] * max(0.12, k[i]) * e) for i in range(3)]
                 l[s.col] = (lin(c[0]), lin(c[1]), lin(c[2]), 1.0)
 
+    def open_ok(s, faces):
+        if isinstance(faces, tuple):                                               # surf gives (rows of verts, faces)
+            faces = faces[1]
+        for f in faces or ():
+            if f.is_valid:
+                f[s.nolid] = 1
+
+    def floor(s, w, y0, y1, x=0.0, z=0.09):
+        """A floor nobody sees, facing down, for buildings put together from one-sided walls (see close_shells)."""
+        s.ngon([(x - w / 2, y0, z), (x + w / 2, y0, z), (x + w / 2, y1, z), (x - w / 2, y1, z)], P(s.mats[0], '#3a322a', dirt=0), out=(0, 0, -1))
+
+    def close_shells(s, area=0.15, lift=0.07):
+        """Give every open shell a downward underside, never seen but drawn into the shadow map: three.js casts shadows
+        with back faces, so a cap or a cloth without one throws only its outline (tools/art/bld-shadow-check.mjs)."""
+        bm, seen, n0 = s.bm, set(), len(s.bm.faces)
+        bm.faces.index_update()
+        todo = []
+        for f0 in list(bm.faces):
+            if f0 in seen:
+                continue
+            isl, stack = [], [f0]; seen.add(f0)
+            while stack:
+                f = stack.pop(); isl.append(f)
+                for e in f.edges:
+                    for g in e.link_faces:
+                        if g not in seen:
+                            seen.add(g); stack.append(g)
+            nxt = {}
+            for f in isl:
+                for l in f.loops:
+                    if len(l.edge.link_faces) == 1:
+                        nxt.setdefault(l.link_loop_next.vert, []).append(l.vert)      # against the face's winding: the way a lid would run
+            while nxt:
+                st = next(iter(nxt)); loop, v = [], st
+                while v in nxt:
+                    loop.append(v); w = nxt[v].pop()
+                    if not nxt[v]:
+                        del nxt[v]
+                    v = w
+                    if v is st:
+                        break
+                if len(loop) < 3:
+                    continue
+                P3 = [q.co.copy() for q in loop]
+                nr = Vector((0, 0, 0))
+                for p, q in zip(P3, P3[1:] + P3[:1]):
+                    nr += p.cross(q) * 0.5
+                if isl[0][s.nolid] or nr.z > -area or s.mats[isl[0].material_index].startswith('glass_'):
+                    continue
+                todo.append((isl[0].material_index, P3, [v.co for v in {v for f in isl for v in f.verts}], nr.normalized()))
+        for mi, P3, body, nr in todo:
+            i = 1                                                                  # drop the points an edge can do without
+            while i < len(P3) and len(P3) > 5:
+                p, q, r = P3[i - 1], P3[i], P3[(i + 1) % len(P3)]
+                d = r - p
+                if (q - p).cross(d).length < 0.05 * d.length:
+                    del P3[i]
+                i += 1
+            k = len(P3)
+            c = sum(P3, Vector()) / k
+            flat = max(abs((p - c).dot(nr)) for p in P3) < 0.03
+            low = min(p.z for p in P3) < 0.2
+            if min(p.z for p in P3) < lift:                                    # under the ground's skin it would shade nothing
+                P3 = [Vector((p.x, p.y, max(p.z, lift))) for p in P3]; c.z = max(c.z, lift); flat = flat and nr.z < -0.98
+            vs = [bm.verts.new(p) for p in P3]
+            if flat:
+                fs = [bm.faces.new(vs)]
+            else:
+                near = min(body, key=lambda q: (q.x - c.x) ** 2 + (q.y - c.y) ** 2)
+                if low and not flat:
+                    c.z = lift                                                     # a vault standing on the ground: the lid is its floor
+                elif (near - c).length < 1.2:
+                    c.z = min(c.z, near.z) - 0.05
+                m = bm.verts.new(c)
+                fs = [bm.faces.new((vs[i], vs[(i + 1) % k], m)) for i in range(k)]
+            for f in fs:
+                f.material_index = mi; f.smooth = True
+                for l in f.loops:
+                    l[s.col] = (0.06, 0.05, 0.05, 1.0)
+        return len(todo)
+
     def finish(s, rays=28, ao=0.72):
         s.bm.edges.ensure_lookup_table()
         if ao:
@@ -656,6 +738,7 @@ class B:
         for f in s.bm.faces:
             if len(f.verts) > 4:
                 pass
+        s.close_shells()
         me = bpy.data.meshes.new(s.name)
         s.bm.to_mesh(me); s.bm.free()
         for m in s.mats:
