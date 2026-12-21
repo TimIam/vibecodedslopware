@@ -393,67 +393,114 @@ def mon_bandit(m):
 # Vane Consolidated security: stocky, red uniform, gold helmet with a dark visor and red crest, riot shield with the
 # roof-over-a-V logo, baton.
 
-@model('mon_vane_enforcer', tris=5200, size=1.85)
+@model('mon_vane_enforcer', tris=8800, size=2.0)
 def mon_vane_enforcer(m):
-    RED_ = C('#b81c28'); MAROON = C('#6e1622'); DK = C('#2a2428'); SKIN = C('#d8a47e'); GLD = C('#f0bd2e'); SHW = C('#eeeae0')
-    m.keep_col(SKIN, GLD, SHW, DK)                   # a variant recolours the uniform, not the helmet, shield or skin
-    r = biped(m, H=1.85, hunch=7, hip=0.38, hip_w=0.17, pelvis=(0.3, 0.22, 0.18), waist=(0.3, 0.225, 0.2), chest=(0.39, 0.265, 0.26), sh_w=0.41,
-              head=(0.19, 0.2, 0.2), neck=0.03, neck_r=0.1, ua=0.31, fa=0.29, arm_r=(0.12, 0.105, 0.09), hand=0.115,
-              armL=dict(spread=20, swing=32, elbow=62, twist=28), armR=dict(spread=24, swing=8, elbow=80, twist=25),
-              leg_r=(0.15, 0.125, 0.11), foot=(0.13, 0.23, 0.09), stance=1.35, boot_h=0.22,
-              skin=SKIN, top=RED_, pants=MAROON, boot=DK, glove=DK, chestbone=True)
-    Hc, S, Cc, Pc, Wc, u = r.Hc, r.S, r.Cc, r.Pc, r.Wc, r.u
-    # helmet (fused over the skull so only the jaw shows), visor, crest
-    m.ell(Hc + V((0, 0.015, 0.035)), (0.225, 0.235, 0.21), GLD, 'head')
-    m.ell(Hc + V((0, -0.05, -0.12)), (0.15, 0.15, 0.1), SKIN, 'head')
-    m.ell(Hc + V((0, 0.12, -0.08)), (0.2, 0.14, 0.12), GLD, 'head')                           # neck guard
-    m.ell(Hc + V((0, -0.1, 0.02)), (0.205, 0.16, 0.08), C('#16181e'), 'head', fuse=None, mat='gloss')
-    m.box(Hc + V((0, -0.262, 0.025)), (0.2, 0.012, 0.022), C('#ffd060'), 'head', mat='glow')
-    m.fin([Hc + V((0, -0.2, 0.2)), Hc + V((0, -0.12, 0.36)), Hc + V((0, 0.1, 0.4)), Hc + V((0, 0.27, 0.3)), Hc + V((0, 0.26, 0.12)), Hc + V((0, 0.05, 0.22))],
-          0.1, RED_, 'head')
-    # uniform trim
+    b(m)
+    COAT = C('#b02e2c'); COATD = C('#6e1a20'); BLACKC = C('#2c2a33'); SKIN = C('#c99074'); BR = C('#e8b23c'); SHUT = C('#e6e8ea'); WHITEC = C('#ece8e0')
+    m.keep_col(SKIN, BLACKC, BR, SHUT, WHITEC); m.alias = {'gloss': 'srfw_leather', 'srfw_canvas': 'srfw_cloth'}
+    r = skeleton(m, H=1.92, hip=0.44, hunch=5, y0=0.02, sh_w=0.36, hip_w=0.14, stance=1.35, knee=0.05, neck=0.04, head_r=0.22, head_fwd=0.03, ua=0.31, fa=0.28, hand=0.11,
+                 armR=dict(spread=26, swing=10, elbow=78, twist=6), armL=dict(spread=22, swing=22, elbow=74, twist=-26), turn=10)
+    Q, Hc, S, Pc = r.Q, r.Hc, r.S, r.Pc
+    M_ = 'srfw_cloth'
+    g = m.group('coat', voxel=0.018, tris=2300)
+    m.ell(Q(0.74, 0.0), (0.35, 0.235, 0.27), COAT, 'chest', fuse=g, mat=M_); m.ell(Q(0.3, 0), (0.285, 0.21, 0.25), COAT, 'body', fuse=g, mat=M_)
+    m.ell(Q(0.8, -0.1), (0.27, 0.16, 0.19), COAT, 'chest', fuse=g, mat=M_)
     for sx in (1, -1):
-        sh = r.sh[sx]
-        m.box(sh + V((sx * 0.03, 0, 0.13)), (0.24, 0.22, 0.06), GLD, 'arm' + ('L' if sx > 0 else 'R'), bevel=0.02, rot=(0, sx * 12, 0), mat='satin')
-        m.box(r.hj[sx].lerp(r.an[sx], 0.5) + V((0, -0.14, 0.0)), (0.17, 0.08, 0.17), DK, 'leg' + ('L' if sx > 0 else 'R'), bevel=0.03)
-    band(m, Wc - u * 0.06, u, 0.315, 0.24, 0.08, GLD, 'body', mat='satin')
-    m.box(Wc - u * 0.06 + V((0, -0.24, 0)), (0.11, 0.03, 0.1), DK, 'body', rot=(7, 0, 0), bevel=0.012)
-    m.box(Wc - u * 0.06 + V((-0.26, -0.1, -0.06)), (0.11, 0.1, 0.14), DK, 'body', rot=(0, 0, -30), bevel=0.02)
-    for k in range(3):
-        m.ball(Cc + V((0, -0.262 + 0.012 * k, 0.12 - 0.11 * k)), 0.026, GLD, 'chest', sub=1, mat='metal')
-    m.paint(Cc + V((0, -0.25, 0.05)), (0.07, 0.1, 0.26), dark(RED_, 0.7), 0.8)                    # placket
-    m.paint(Pc + V((0, 0, -0.02)), (0.4, 0.3, 0.1), MAROON, 1.0)
-    m.tint = 0.0                                     # props from here: a variant's tint leaves them alone
-    # riot shield on the left arm: white face, gold rim, the Vane roof-over-a-V in red
-    f = Fr(r.hc[1] + V((0.06, -0.1, -0.08)), (-6, 0, 24))
-    sw, sh_, th = 0.2, 1.02, 0.045
-    for k, ang in ((-1, -24), (0, 0), (1, 24)):
-        x = k * (sw * 0.5 + sw * 0.5 * math.cos(rad(24))); y = abs(k) * sw * 0.5 * math.sin(rad(24))
-        m.box(f.p(x, y, 0), (sw + 0.012, th, sh_), SHW, 'armL', rot=f.r((0, 0, -ang)), bevel=0.012, mat='satin')
-        m.box(f.p(x, y, sh_ / 2), (sw + 0.03, th + 0.02, 0.05), GLD, 'armL', rot=f.r((0, 0, -ang)), bevel=0.012, mat='satin')
-        m.box(f.p(x, y, -sh_ / 2), (sw + 0.03, th + 0.02, 0.05), GLD, 'armL', rot=f.r((0, 0, -ang)), bevel=0.012, mat='satin')
-    for k in (-1, 1):
-        x = k * (sw * 0.5 + sw * math.cos(rad(24))); y = sw * math.sin(rad(24))
-        m.box(f.p(x, y, 0), (0.04, th + 0.02, sh_ + 0.05), GLD, 'armL', rot=f.r((0, 0, -k * 24)), bevel=0.012, mat='satin')
-    fy = -th / 2 - 0.008
-    for k in (-1, 1):
-        m.box(f.p(k * 0.1, fy, 0.2), (0.3, 0.02, 0.06), RED_, 'armL', rot=f.r((0, k * 32, 0)))
-        m.box(f.p(k * 0.068, fy, -0.06), (0.26, 0.02, 0.055), RED_, 'armL', rot=f.r((0, -k * 62, 0)))
-    m.box(f.p(0, fy, -0.36), (0.3, 0.016, 0.03), DK, 'armL', rot=f.r())                           # barcode-ish stripes
-    for k in range(7):
-        m.box(f.p(-0.12 + 0.04 * k, fy, -0.41), (0.012 + 0.008 * (k % 3), 0.016, 0.06), DK, 'armL', rot=f.r())
-    # baton
-    g = Fr(r.hc[-1], (38, 0, -8))
-    m.cyl(g.p(0, 0, -0.14), g.p(0, 0, 0.56), 0.034, DK, 'armR', n=8, bevel=0.01)
-    m.cyl(g.p(0, 0, 0.5), g.p(0, 0, 0.6), 0.04, GLD, 'armR', n=8, bevel=0.01, mat='metal')
-    m.cyl(g.p(0, 0, 0.1), g.p(0.14, 0, 0.1), 0.026, DK, 'armR', n=6)
-    m.tint = None
-    walk(m, strike=30, attack='swipe', death='back', fall_drop=Pc.z - 0.3, stride=26)
-    m.layer('move', lambda t: {'chest': P(rot=(0, 0, -3 * sn(t))), 'armL': P(rot=(-0.6 * 26 * 0.8 * sn(t, 0.0), 0, 0))})
-    m.layer('idle', lambda t: {'chest': P(rot=(1.5 * sn(t), 0, 0))})
-    m.layer('attack', lambda t: {'chest': P(rot=(-6 * bump(t, 0, 0.3, 0.45) + 12 * bump(t, 0.3, 0.5, 1), 0, 12 * bump(t, 0, 0.3, 0.45) - 20 * bump(t, 0.3, 0.5, 1))),
-                                 'armL': P(rot=(-20 * bump(t, 0.3, 0.5, 1), 0, 0))})
-    m.layer('death', lambda t: {'armR': P(rot=(0, 0, -80 * seg(t, 0.2, 0.6))), 'armL': P(rot=(42 * seg(t, 0.2, 0.6), 0, 0))})
+        sleeve(m, g, r, sx, COAT, rr=(0.12, 0.108, 0.1), cut=0.05, wr=0.009, cap=1.18)
+    m.sculpt(g, s_wrinkle(Q(0.22), r.u, 0.08, 0.007, 0.26)); m.sculpt(g, s_groove([Q(1.0, -0.2, -0.06), Q(0.6, -0.3, -0.09), Q(0.1, -0.3, -0.09)], 0.012, 0.016))
+    m.paint(Q(0.82, -0.26), (0.26, 0.12, 0.16), light(COAT, 0.16), 0.55, group=g)
+    skirt(m, Q(0.16, 0), (0.285, 0.215), (0.4, 0.34), 0.55, COAT, 'body', n=26, rows=5, k=8, amp=0.028, a0=-74, a1=254, seed=4, wfn=lambda u, v: coat_w()(math.cos(rad(-74 + 328 * u)) * 0.36, v), bell=0.9)
+    # ---- trousers, boots
+    g = m.group('trousers', voxel=0.018, tris=500)
+    m.ell(Pc, (0.23, 0.18, 0.14), BLACKC, 'body', fuse=g, mat=M_)
+    for sx in (1, -1):
+        trouser(m, g, r, sx, BLACKC, rr=(0.13, 0.112, 0.1), end=0.6, wr=0.008); boot(m, r, sx, C('#1f1d26'), C('#0f0e14'), L=0.29, W=0.105, shaft=0.26, sr=0.095, cuff=C('#3a3844'))
+    m.group('boots', voxel=0.017, tris=460)
+    # ---- brass: buttons, belt, epaulettes, cuffs
+    m.belt('coat', Q(0.17), r.u, 0.085, BLACKC, th=0.02, n=18)
+    m.stud('coat', Q(0.17), (0, -1, 0), lambda p, n: (m.bx(p + n * 0.026, (0.13, 0.11, 0.022), BR, 'body', rot=frame_zy(n, (0, 0, 1)), mat='srfw_brass', bevel=0.012), m.bx(p + n * 0.036, (0.075, 0.055, 0.02), COATD, 'body', rot=frame_zy(n, (0, 0, 1)), mat='srfw_cloth', bevel=0.006)))
+    for k in (0.42, 0.6, 0.78):
+        for sx in (1, -1):
+            m.stud('coat', Q(k, 0, sx * (0.085 + 0.03 * k)), (sx * 0.1, -1, 0.05), lambda p, n: rivet(m, p, n, 0.026, BR, 'chest', mat='srfw_brass', k=8))
+    for sx in (1, -1):
+        nm = r.side(sx); p = r.sh[sx] + V((sx * 0.02, 0, 0.125))
+        m.bx(p, (0.2, 0.13, 0.028), BLACKC, 'arm' + nm, rot=(0, sx * 24, 0), mat=M_, bevel=0.01); m.lathe([(0, 0), (0.075, 0), (0.08, 0.015), (0.07, 0.035), (0, 0.04)], BR, 'arm' + nm, base=p + V((sx * 0.085, 0, -0.045)), axis=(sx * 0.42, 0, 0.9), n=12, mat='srfw_brass', scale=(1, 1, 1))
+        for i in range(7):
+            a = rad(-110 + 220 * i / 6); q = p + V((sx * 0.085, 0, -0.045)) + V((sx * 0.07 * math.cos(a), 0.075 * math.sin(a), -0.01)); m.cone(q, q + V((sx * 0.03 * math.cos(a), 0.015 * math.sin(a), -0.075)), 0.013, 0.01, light(BR, 0.15), 'arm' + nm, n=4, mat='srfw_brass')
+        m.lathe([(0.09, 0), (0.118, 0.0), (0.122, 0.09), (0.1, 0.1)], BLACKC, 'fore' + nm, base=r.wr[sx] - r.d2[sx] * 0.15, axis=r.d2[sx], n=12, mat=M_); m.lathe([(0.1, 0), (0.126, 0.004), (0.126, 0.022), (0.1, 0.026)], BR, 'fore' + nm, base=r.wr[sx] - r.d2[sx] * 0.155, axis=r.d2[sx], n=12, mat='srfw_brass')
+    # ---- neck, collar, tie
+    m.lathe([(0.12, 0), (0.17, 0.02), (0.165, 0.11), (0.135, 0.12)], COAT, 'chest', base=S + V((0, 0.0, -0.03)), axis=(0, -0.12, 1), n=14, mat=M_)
+    m.fin([S + V((x, y, z)) for x, y, z in ((-0.11, -0.155, 0.07), (0.11, -0.155, 0.07), (0.055, -0.245, -0.12), (0, -0.265, -0.2), (-0.055, -0.245, -0.12))], 0.02, WHITEC, 'chest', mat=M_)
+    m.fin([S + V((x, y, z)) for x, y, z in ((-0.035, -0.19, 0.05), (0.035, -0.19, 0.05), (0.022, -0.21, 0.0), (0.05, -0.27, -0.16), (0, -0.285, -0.22), (-0.05, -0.27, -0.16), (-0.022, -0.21, 0.0))], 0.02, C('#1b1a22'), 'chest', mat=M_)
+    # ---- a chin and an opinion
+    g = m.group('skin', voxel=0.012, tris=620, smooth=4)
+    m.ell(Hc + V((0, -0.02, -0.02)), (0.165, 0.175, 0.19), SKIN, 'head', fuse=g, mat='srfw_skin'); m.ell(Hc + V((0, -0.115, -0.13)), (0.135, 0.095, 0.085), SKIN, 'head', fuse=g, mat='srfw_skin')
+    for sx in (1, -1):
+        m.ell(Hc + V((sx * 0.038, -0.205, -0.15)), (0.045, 0.035, 0.045), SKIN, 'head', fuse=g, mat='srfw_skin', sub=1)
+    m.cap(Hc + V((0, -0.19, 0.03)), Hc + V((0, -0.225, -0.035)), 0.026, 0.04, SKIN, 'head', fuse=g, mat='srfw_skin')
+    m.sculpt(g, s_groove([Hc + V((-0.085, -0.17, -0.107)), Hc + V((0, -0.21, -0.088)), Hc + V((0.085, -0.17, -0.107))], 0.011, 0.018)); m.paint(Hc + V((0, -0.2, -0.095)), (0.1, 0.05, 0.02), C('#5c2f2a'), 0.8, group=g); m.paint(Hc + V((0, -0.15, -0.16)), (0.17, 0.12, 0.07), C('#8d6a5c'), 0.55, group=g)
+    m.tube([Hc + V((-0.1, -0.2, -0.075)), Hc + V((0, -0.245, -0.06)), Hc + V((0.1, -0.2, -0.075))], [0.012, 0.032, 0.012], C('#2a1d18'), 'head', fuse=None, mat=M_, n=5, sub=2)                  # moustache, regulation width
+    # ---- helmet: gold dome, black visor, and the company's roof for a crest
+    H0 = Hc + V((0, 0.0, 0.04))
+    m.lathe([(0.2, -0.05), (0.226, -0.03), (0.226, 0.03), (0.205, 0.105), (0.145, 0.165), (0.0, 0.195)], BR, 'head', base=H0 + V((0, 0.02, 0.03)), axis=(0, 0.3, 1), n=16, mat='srfw_brass', thr=70, scale=(1, 1.1, 1))
+    m.lathe([(0.205, 0.0), (0.262, 0.0), (0.264, 0.016), (0.226, 0.03)], light(BR, 0.12), 'head', base=H0 + V((0, 0.0, 0.03)), axis=(0, 0.3, 1), n=18, mat='srfw_brass', scale=(1, 1.06, 1))
+    m.sheet(lambda u, v: H0 + V((0.2 * math.sin((u - 0.5) * 2.2), -0.205 * math.cos((u - 0.5) * 2.2) - 0.02 + 0.02 * v, 0.03 - 0.085 * v)), 8, 1, 0.022, C('#17161d'), 'head', mat='srfw_leather', flip=True)
+    for sx in (1, -1):
+        m.bx(H0 + V((sx * 0.078, -0.226, -0.012)), (0.085, 0.018, 0.026), C('#ff5a3a'), 'head', rot=(0, sx * 16, sx * 18), mat='glow', bevel=0.004)
+    R0 = H0 + V((0, 0.1, 0.225))
+    for sx in (1, -1):                                       # two slopes, tiled, and a ridge
+        m.bx(R0 + V((sx * 0.088, 0, 0.055)), (0.235, 0.36, 0.03), COAT, 'head', rot=(0, sx * 42, 0), mat='srfw_cloth', bevel=0.01, seg=1)
+        for i in range(3):
+            m.bx(R0 + V((sx * (0.045 + 0.05 * i), 0, 0.112 - 0.045 * i)), (0.03, 0.37, 0.02), light(COAT, 0.14), 'head', rot=(0, sx * 42, 0), mat='srfw_cloth', bevel=0.007)
+    m.bx(R0 + V((0, 0, 0.135)), (0.05, 0.39, 0.035), BR, 'head', mat='srfw_brass', bevel=0.012); m.bx(R0 + V((0.09, 0.09, 0.13)), (0.05, 0.05, 0.12), BR, 'head', mat='srfw_brass', bevel=0.008); m.bx(R0 + V((0, 0, 0.0)), (0.2, 0.3, 0.1), BR, 'head', mat='srfw_brass', bevel=0.02)
+    # ---- hands, baton
+    f = Fr(r.hc[-1], (30, 0, -24))
+    fist(m, r.hc[-1], f.d(0, 0, 1), f.d(0, -1, 0), 0.092, BLACKC, 'foreR', group='glove', mat='srfw_leather'); fist(m, r.hc[1], (0.1, 0, 1), (0.2, -1, 0), 0.092, BLACKC, 'foreL', group='glove', mat='srfw_leather', thumb=-1); m.group('glove', voxel=0.014, tris=480)
+    m.lathe([(0, -0.16), (0.036, -0.155), (0.04, -0.13), (0.03, -0.11), (0.03, 0.09), (0.045, 0.1), (0.045, 0.125), (0.033, 0.135), (0.036, 0.5), (0.04, 0.6), (0, 0.61)], C('#26242e'), 'foreR', base=f.p(0, 0, 0), axis=f.d(0, 0, 1), n=10, mat='srfw_leather')
+    for z in (0.44, 0.57):
+        m.lathe([(0.03, 0), (0.047, 0.004), (0.047, 0.036), (0.03, 0.04)], BR, 'foreR', base=f.p(0, 0, z), axis=f.d(0, 0, 1), n=10, mat='srfw_brass')
+    # ---- the shutter
+    c = r.hc[1] + V((0.05, -0.14, -0.05)); m.bone('shield', r.hc[1], 'foreL')
+    F = Matrix.Rotation(rad(14), 3, 'Z') @ Matrix.Rotation(rad(-6), 3, 'X'); W, H_ = 0.68, 1.06
+    q = lambda x, y, z: c + F @ V((x, y, z))
+    n_ = 9
+    for i in range(n_):
+        z = -H_ / 2 + H_ * (i + 0.5) / n_
+        m.sheet(lambda u, v, z=z: q((u - 0.5) * W, 0.32 * (u - 0.5) ** 2 - 0.022 * math.sin(math.pi * v), z + (v - 0.5) * H_ / n_ * 0.98), 6, 2, 0.026, SHUT if i % 2 else dark(SHUT, 0.94), 'shield', mat='srfw_cloth', thr=35, back=0.6)
+    for sx in (1, -1):
+        m.bx(q(sx * W * 0.52, 0.085, 0), (0.055, 0.07, H_ + 0.02), C('#9aa3ad'), 'shield', rot=F, mat='srfw_brass', bevel=0.014)
+    m.cyl(q(-W * 0.56, 0.05, H_ / 2 + 0.06), q(W * 0.56, 0.05, H_ / 2 + 0.06), 0.088, COAT, 'shield', n=12, bevel=0.012, mat='srfw_cloth')
+    for sx in (1, -1):
+        m.cyl(q(sx * W * 0.56, 0.05, H_ / 2 + 0.06), q(sx * W * 0.61, 0.05, H_ / 2 + 0.06), 0.1, BR, 'shield', n=12, bevel=0.01, mat='srfw_brass')
+    m.bx(q(0, 0.02, -H_ / 2 - 0.02), (W * 1.06, 0.075, 0.075), BR, 'shield', rot=F, mat='srfw_brass', bevel=0.018)
+    lg = lambda pts: m.fin([q(x, -0.052, z) for x, z in pts], 0.03, COAT, 'shield', mat='srfw_cloth')
+    lg([(-0.25, 0.13), (0, 0.34), (0.25, 0.13), (0.25, 0.06), (0, 0.265), (-0.25, 0.06)]); lg([(-0.17, 0.08), (-0.08, 0.08), (0.0, -0.19), (0.08, 0.08), (0.17, 0.08), (0.045, -0.3), (-0.045, -0.3)])
+    m.bx(q(0.0, -0.05, -0.41), (0.36, 0.02, 0.075), COAT, 'shield', rot=F, mat='srfw_cloth', bevel=0.006); m.bx(q(0.0, -0.062, -0.41), (0.28, 0.01, 0.022), WHITEC, 'shield', rot=F, mat='srfw_cloth', bevel=0.003)
+    # keycard on its lanyard
+    m.bone('card', Q(0.45, -0.24, -0.1), 'chest'); m.tube([S + V((-0.12, -0.14, 0.03)), Q(0.75, -0.285, -0.17), Q(0.45, -0.25, -0.12)], 0.011, C('#f0c83c'), 'chest', fuse=None, mat=M_, n=4, sub=2)
+    m.bx(Q(0.36, -0.275, -0.12), (0.085, 0.016, 0.12), WHITEC, 'card', mat=M_, bevel=0.006); m.bx(Q(0.4, -0.285, -0.12), (0.06, 0.01, 0.045), C('#3a6fc0'), 'card', mat=M_, bevel=0.002)
+
+    m.clip('idle', 2.6, lambda t: legs(m, {'body': T(0, 0, -0.004 + 0.006 * sn(t * 2), 0, 0, 0), 'chest': R(1.6 * sn(t * 2, 0.1), 0, 2 * sn(t)), 'head': R(0, 0, 22 * (seg(t, 0.12, 0.24) - seg(t, 0.42, 0.54)) - 22 * (seg(t, 0.56, 0.68) - seg(t, 0.86, 0.98))),
+        'foreR': R(-16 * max(0, sn(t * 4)) * bump(t, 0.05, 0.3, 0.55), 0, 0), 'armL': R(1.5 * sn(t * 2, 0.3), 0, 0), 'card': R(5 * sn(t * 2), 5 * sn(t, 0.3), 0)}), True)          # taps the baton
+    gait(m, dur=0.56, step=0.86, lift=0.13, stance=0.52, bob=0.03, crouch=0.025, sway=0.018, lean=5, roll=2.5, yaw=6, arm=28, fore=10, bend=4, armk=(0.15, 1.1), heel=24, toe=34, extra=lambda t: {'card': R(24 * sn(t * 2), 12 * sn(t), 0), 'armL': R(-6, 0, 0), 'shield': R(2 * sn(t * 2, 0.3), 0, 0)})
+    # shuts the shutter in your face, then the baton
+    WIND = {'body': T(0, 0.1, -0.04, -4, 0, -26), 'chest': R(-6, 0, -20), 'head': R(0, 0, 40), 'armL': R(16, 0, 10), 'foreL': R(10, 0, 0), 'armR': R(-60, 26, 0), 'foreR': R(-54, 0, 0), '@R': T(0, 0.1, 0)}
+    BASH = {'body': T(0, -0.24, -0.09, 12, 0, 30), 'chest': R(10, 0, 28), 'head': R(-10, 0, -50), 'armL': R(-42, 6, -8), 'foreL': R(16, 0, 0), 'armR': R(-104, 34, 0), 'foreR': R(-40, 0, 0), '@L': T(0, -0.32, 0), '@R': T(0, 0.06, 0, 22), 'card': R(-60, 0, 0)}
+    CLUB = {'body': T(0, -0.22, -0.1, 14, 0, -14), 'chest': R(12, 0, -28), 'head': R(-14, 0, 34), 'armL': R(4, 16, 0), 'armR': R(4, -8, 8), 'foreR': R(24, 0, 0), '@L': T(0, -0.32, 0), '@R': T(0, 0.06, 0, 26)}
+    m.clip('attack', 0.62, lambda t: legs(m, seq(t, [(0, {}), (0.16, WIND, 'o'), (0.34, BASH, 'I'), (0.4, BASH), (0.56, CLUB, 'I'), (0.68, CLUB), (1, {})])), False)
+    m.clip('hit', 0.36, lambda t: legs(m, seq(t, [(0, {}), (0.22, {'body': T(0, 0.1, -0.03, -9, 0, 10), 'chest': R(-10, 0, 8), 'head': T(0, 0, 0.03, -16, 6, 0), 'armL': R(-18, 0, 0), 'armR': R(-20, 16, 0), 'card': R(40, 0, 0), '@R': T(0, 0.12, 0)}, 'o'), (1, {})])), False)
+    # death: at attention to the last. Goes over backwards like a plank, bounces once, and the shutter comes down
+    up_ = {'chest': R(-3, 0, 0), 'head': R(-8, 0, 0), 'armL': R(14, -8, 0), 'foreL': R(60, 0, 0), 'armR': R(-4, 8, 0), 'foreR': R(66, 0, 0)}
+    tip = (0, 0.12, 0)
+    def dead(t):
+        a = 7 * bump(t, 0.05, 0.14, 0.22) - 7 * bump(t, 0.18, 0.28, 0.36)
+        fall = -88 * seg(t, 0.32, 0.62) ** 2.2 + 5 * bump(t, 0.62, 0.69, 0.76)
+        p = {k: [x * min(1, t / 0.12) if i < 6 else x for i, x in enumerate(v)] for k, v in up_.items()}
+        p['body'] = pivot(m, (a + fall, 0, 0), tip=tip, to=(0, 0, 0.13 * seg(t, 0.45, 0.62)))
+        k = seg(t, 0.4, 0.86); p['shield'] = T(-0.12 * k, -0.1 * k, 0.1 * k, -20 * k + 10 * bump(t, 0.84, 0.89, 0.95), 0, -8 * k)
+        p['card'] = R(-30 * bump(t, 0.6, 0.68, 0.9), 0, 0)
+        return p
+    m.clip('death', 1.2, dead, False)
 
 
 # ------------------------------------------------------------------ the Shrunken (shared bits)
@@ -508,7 +555,7 @@ def mon_shrunken(m):
         m.ball(Hc + V((sx * 0.088, -0.142, 0.043)), 0.031, C('#cfe0ff'), 'head', mat='ember', sub=1)
     m.sculpt(g, s_groove([Hc + V((x, -0.23 + 2.2 * x * x, -0.135 - 3.2 * x * x)) for x in (-0.085, -0.045, 0, 0.045, 0.085)], 0.014, 0.022)); m.paint(Hc + V((0, -0.225, -0.14)), (0.1, 0.06, 0.03), C('#5c4e5a'), 0.8, group=g)
     m.sculpt(g, s_wrinkle(Hc + V((0, -0.12, 0.22)), (0, 0.4, 1), 0.04, 0.007, 0.12, seed=4)); m.sculpt(g, s_lumps(7, 0.005))
-    m.paint(Hc + V((0, 0.02, 0.29)), (0.17, 0.17, 0.07), light(PALE, 0.35), 0.6, group=g); m.paint(Hc + V((0, 0.05, -0.12)), (0.26, 0.26, 0.09), dark(PALE, 0.35), 0.6, group=g)
+    m.paint(Hc + V((0, 0.02, 0.29)), (0.17, 0.17, 0.07), light(PALE, 0.35), 0.6, group=g); m.paint(Hc + V((0, 0.05, -0.12)), (0.26, 0.26, 0.09), dark(PALE, 0.65), 0.6, group=g)
     for i in range(8):          # the last of the hair, combed forward and given up
         x = -0.12 + 0.034 * i; p = Hc + V((x * 0.6, 0.12, 0.262 - abs(x) * 0.4))
         m.tube([p, Hc + V((x * 1.0, -0.02, 0.297 - abs(x) * 0.5)), Hc + V((x * 1.25, -0.13, 0.245 - abs(x) * 0.5)), Hc + V((x * 1.3, -0.185, 0.17 - 0.02 * (i % 3)))], [0.014, 0.013, 0.01, 0.003], C('#5d5c66'), 'head', fuse=None, mat='srfw_fur', n=3, sub=1)
@@ -560,77 +607,96 @@ def mon_shrunken(m):
 # A Shrunken in a debt collector's long coat and brimmed hat: chain sash, a chain with a big brass padlock in one
 # hand, the repossession notice on a clipboard in the other, pale eyes burning under the brim.
 
-@model('mon_repossessor', tris=5800, size=2.1)
+@model('mon_repossessor', tris=8600, size=2.1)
 def mon_repossessor(m):
-    SK = C('#8f9296'); PALE = C('#c9cbcd'); DK = C('#4c4e52'); COAT = C('#34415f'); COAT2 = C('#4c5c84'); HAT = C('#262a36'); CHN = C('#9aa0a8')
-    m.voxel = 0.024
-    r = biped(m, H=1.97, hunch=13, y0=0.06, hip=0.45, hip_w=0.1, pelvis=(0.2, 0.15, 0.13), waist=(0.2, 0.155, 0.22), chest=(0.28, 0.185, 0.22),
-              sh_w=0.31, sh_r=1.5, neck=0.11, neck_r=0.055, head=(0.15, 0.17, 0.2), head_fwd=0.1, arm_r=(0.09, 0.075, 0.062), hand=0.08,
-              armR=dict(spread=20, swing=12, elbow=62, ua=0.42, fa=0.42), armL=dict(spread=16, swing=30, elbow=96, twist=32, ua=0.4, fa=0.36),
-              leg_r=(0.075, 0.065, 0.06), foot=(0.09, 0.21, 0.065), stance=1.4, skin=SK, top=COAT, pants=dark(COAT, 0.55), boot=C('#1c1d24'), glove=SK,
-              elbows=True, chestbone=True, leg_fuse='legs')
-    Hc, S, Cc, Pc, Wc, u = r.Hc, r.S, r.Cc, r.Pc, r.Wc, r.u
-    shrunken_face(m, Hc, 'head', PALE, glow='#e4ecff', eye=0.034)
+    b(m)
+    COAT = C('#3f4358'); COATD = C('#23253a'); HAT = C('#2f3144'); GLV = C('#d9d4c6'); CH = C('#a9afb8'); PAPER = C('#f3eedd'); WD = C('#a5683a'); RED_ = C('#c8242a')
+    m.keep_col(GLV, CH, PAPER, WD, RED_); m.dirt = (C('#4a463e'), 0.25, 0.35); m.alias = {'srfw_canvas': 'srfw_cloth', 'srfw_wax': 'srfw_cloth', 'srfw_leather': 'srfw_cloth', 'srfw_brass': 'srfw_iron'}
+    r = skeleton(m, H=2.02, hip=0.46, hunch=13, y0=0.05, sh_w=0.27, sh_drop=0.05, hip_w=0.11, stance=1.25, knee=0.05, neck=0.05, head_r=0.2, head_fwd=0.1, ua=0.36, fa=0.35, hand=0.12,
+                 armR=dict(spread=20, swing=16, elbow=74, twist=8), armL=dict(spread=16, swing=26, elbow=80, twist=22), turn=8)
+    Q, Hc, S, Pc = r.Q, r.Hc, r.S, r.Pc
+    M_ = 'srfw_cloth'
+    g = m.group('coat', voxel=0.019, tris=1900)
+    m.ell(Q(0.75, 0.02), (0.26, 0.19, 0.27), COAT, 'chest', rot=(13, 0, 0), fuse=g, mat=M_); m.ell(Q(0.28, 0), (0.2, 0.165, 0.27), COAT, 'body', rot=(10, 0, 0), fuse=g, mat=M_)
     for sx in (1, -1):
-        long_fingers(m, r, sx, DK, n=3 if sx > 0 else 4, L=0.16)
-    # long coat: a skirt on its own bone, collar, lapels, brass buttons
-    m.bone('coat', Wc, 'body')
-    z0 = 0.2; hh = Wc.z + 0.04 - z0
-    m.lathe([(0, 0), (0.36, 0), (0.375, 0.04), (0.33, hh * 0.45), (0.24, hh * 0.9), (0, hh)], COAT, 'coat', base=(0, Pc.y + 0.02, z0), fuse='a', n=14, scale=(1, 0.82, 1))
-    m.paint((0, Pc.y, z0 - 0.05), (0.5, 0.45, 0.16), dark(COAT, 0.6), 0.8)
-    m.lathe([(0.1, 0), (0.15, 0), (0.215, 0.15), (0.185, 0.15), (0.1, 0)], COAT2, 'chest', base=S + V((0, 0.02, -0.04)), axis=(0, -0.25, 1), n=12, thr=40)
+        sleeve(m, g, r, sx, COAT, rr=(0.098, 0.09, 0.098), cut=0.06, wr=0.012, cap=1.1)
+        m.lathe([(0.07, 0), (0.118, 0.0), (0.128, 0.13), (0.08, 0.13)], light(COAT, 0.1), 'fore' + r.side(sx), base=r.wr[sx] - r.d2[sx] * 0.17, axis=r.d2[sx], n=14, fuse=g, mat=M_, thr=180)
+    m.sculpt(g, s_wrinkle(Q(0.2), r.u, 0.075, 0.01, 0.26)); m.sculpt(g, s_ridge(5, 0.006, seed=8))
+    # skirts to the ankle, split up the front and moving with the legs
+    skirt(m, Q(0.2, 0), (0.195, 0.165), (0.37, 0.35), 0.82, COAT, 'body', n=30, rows=7, k=9, amp=0.05, a0=-80, a1=260, seed=6, rag=0.12, wfn=lambda u, v: coat_w(0.16, 0.85)(math.cos(rad(-80 + 340 * u)) * 0.3, v), bell=0.85, off=(0, 0.03))
+    m.bone('cape', S + V((0, 0.06, 0)), 'chest')
+    skirt(m, S + V((0, 0.03, 0.05)), (0.13, 0.12), (0.43, 0.33), 0.36, COAT, 'cape', n=26, rows=4, k=11, amp=0.034, a0=-70, a1=250, seed=11, bell=0.6, wfn=lambda u, v: {'chest': 1 - v * 0.8, 'cape': v * 0.8}, tip=dark(COAT, 0.42))
+    skirt(m, S + V((0, 0.03, 0.08)), (0.12, 0.11), (0.33, 0.26), 0.2, light(COAT, 0.07), 'chest', n=22, rows=3, k=9, amp=0.02, a0=-66, a1=246, seed=15, bell=0.6)
+    m.sheet(lambda u, v: S + V(((0.14 + 0.07 * v) * math.cos(rad(-58 + 296 * u)), 0.03 + (0.13 + 0.06 * v) * math.sin(rad(-58 + 296 * u)), 0.03 + 0.2 * v - 0.05 * abs(math.sin(rad(-58 + 296 * u))) * v)), 14, 2, 0.022, COATD, 'chest', mat=M_, flip=False, back=1.3)            # collar up
+    for k in (0.12, 0.32, 0.52, 0.72):
+        for sx in (1, -1):
+            m.stud('coat', Q(k, 0, sx * 0.065), (sx * 0.1, -1, 0), lambda p, n: rivet(m, p, n, 0.021, CH, 'chest' if k > 0.42 else 'body', k=6))
+    # ---- legs, shoes that click
+    g = m.group('trousers', voxel=0.018, tris=420)
+    m.ell(Pc, (0.17, 0.14, 0.12), COATD, 'body', fuse=g, mat=M_)
     for sx in (1, -1):
-        m.fin([S + V((sx * 0.02, -0.2, -0.06)), S + V((sx * 0.2, -0.15, -0.03)), S + V((sx * 0.17, -0.19, -0.25)), S + V((sx * 0.03, -0.2, -0.4))], 0.03, COAT2, 'chest')
-        for k in range(2):
-            m.ball(Wc + V((sx * 0.07, -0.168, 0.12 - 0.17 * k)), 0.028, BRASS, 'body', sub=1, mat='metal')
-    band(m, Wc - u * 0.1, u, 0.215, 0.17, 0.06, HAT, 'body', n=12)
-    # hat: wide brim, pinched crown, brass band
-    h = Fr(Hc + V((0, 0.02, 0.12)), (-13, 0, 5))
-    m.lathe([(0, -0.01), (0.3, -0.02), (0.325, 0.0), (0.3, 0.025), (0, 0.03)], HAT, 'head', base=h.p(0, 0, 0), axis=h.d(0, 0, 1), n=16, scale=(1, 1.1, 1), thr=40)
-    m.lathe([(0.175, 0.0), (0.165, 0.17), (0.12, 0.215), (0, 0.2)], HAT, 'head', base=h.p(0, 0, 0.02), axis=h.d(0, 0, 1), n=12, thr=60)
-    m.lathe([(0.182, 0.0), (0.18, 0.05)], BRASS, 'head', base=h.p(0, 0, 0.035), axis=h.d(0, 0, 1), n=12, mat='metal')
-    # chain sash over the left shoulder
-    ctr = Pc + u * r.T * 0.52
-    sash = []
-    for i in range(13):
-        a = math.tau * i / 12
-        x = math.cos(a)
-        sash.append(ctr + V((0.275 * x, -0.2 * math.sin(a) * (1 + 0.1 * x), 0.26 * x)) + u * 0.0)
-    m.chain(sash, link=0.075, r=0.027, col=light(CHN, 0.25), bone='chest')
-    # chain and padlock swinging from the right hand
-    hc = r.hc[-1]
-    m.bone('chain1', hc, 'foreR'); m.bone('chain2', hc + V((0, -0.01, -0.2)), 'chain1')
-    m.chain([hc + V((0, -0.01, -0.03)), hc + V((0, -0.01, -0.2)), hc + V((0, -0.01, -0.38))], link=0.06, r=0.02, col=CHN, bones=['chain1', 'chain2'])
-    pl = Fr(hc + V((0, -0.01, -0.5)), (0, 0, 20))
-    m.box(pl.p(0, 0, 0), (0.26, 0.11, 0.22), BRASS, 'chain2', rot=pl.r(), bevel=0.03, mat='metal')
-    m.torus(pl.p(0, 0, 0.1), 0.075, 0.024, CHN, 'chain2', rot=pl.r((90, 0, 0)), mat='metal', n=12, m=5)
-    m.ball(pl.p(0, -0.06, 0.02), (0.035, 0.012, 0.035), C('#e4ecff'), 'chain2', mat='glow', sub=1, rot=pl.r())
-    m.box(pl.p(0, -0.06, -0.035), (0.024, 0.014, 0.06), C('#e4ecff'), 'chain2', rot=pl.r(), mat='glow')
-    # the notice
-    cb = Fr(r.hc[1] + V((-0.07, -0.07, 0.12)), (-32, 0, 14))
-    m.box(cb.p(0, 0, 0), (0.28, 0.022, 0.38), C('#8a6238'), 'foreL', rot=cb.r(), bevel=0.01)
-    m.box(cb.p(0, -0.016, -0.015), (0.235, 0.012, 0.32), C('#f1ece0'), 'foreL', rot=cb.r())
-    m.box(cb.p(0, -0.024, 0.09), (0.19, 0.008, 0.055), RED, 'foreL', rot=cb.r())
-    for k in range(3):
-        m.box(cb.p(-0.02 + 0.015 * (k % 2), -0.024, 0.02 - 0.05 * k), (0.15 + 0.03 * (k % 2), 0.008, 0.016), C('#55565c'), 'foreL', rot=cb.r())
-    m.box(cb.p(0, -0.02, 0.175), (0.11, 0.03, 0.045), CHN, 'foreL', rot=cb.r(), bevel=0.01, mat='metal')
-    walk(m, strike=12, leg_rest=0, attack='swipe', death='back', fall_drop=Pc.z - 0.2, stride=13, lean=5, dur_move=0.95)
-    sw = lambda t, a, ph=0.0: a * sn(t, ph)
-    m.layer('idle', lambda t: {'chain1': P(rot=(sw(t, 5, 0.2), sw(t, 6), 0)), 'chain2': P(rot=(sw(t, 6, 0.05), sw(t, 9, -0.15), 0)),
-                               'coat': P(rot=(sw(t, 1.2), 0, 0)), 'chest': P(rot=(sw(t, 1.5), 0, 0)), 'foreL': P(rot=(sw(t, 3, 0.3), 0, 0))})
-    m.layer('move', lambda t: {'chain1': P(rot=(sw(t, 16, 0.3), sw(t, 6), 0)), 'chain2': P(rot=(sw(t, 18, 0.12), sw(t, 8, -0.1), 0)),
-                               'coat': P(rot=(sw(t * 2, 3, 0.1), 0, sw(t, 3))), 'chest': P(rot=(0, 0, -sw(t, 3))),
-                               'armL': P(rot=(-0.75 * 13 * 0.8 * sn(t), 0, 0))})
-    m.layer('attack', lambda t: {'chain1': P(rot=(60 * bump(t, 0, 0.25, 0.45) - 75 * bump(t, 0.32, 0.5, 0.95), 0, 0)),
-                                 'chain2': P(rot=(50 * bump(t, 0.05, 0.3, 0.5) - 60 * bump(t, 0.36, 0.56, 1.0), 0, 0)),
-                                 'foreR': P(rot=(-30 * bump(t, 0, 0.3, 0.45) + 35 * bump(t, 0.3, 0.5, 1), 0, 0)),
-                                 'chest': P(rot=(-8 * bump(t, 0, 0.3, 0.45) + 16 * bump(t, 0.3, 0.5, 1), 0, 10 * bump(t, 0, 0.3, 0.45) - 18 * bump(t, 0.3, 0.5, 1))),
-                                 'coat': P(rot=(6 * bump(t, 0.3, 0.55, 1), 0, 0))})
-    m.layer('hit', lambda t: {'chain1': P(rot=(25 * bump(t, 0, 0.35, 1), 0, 0)), 'chain2': P(rot=(30 * bump(t, 0.1, 0.5, 1), 0, 0)), 'coat': P(rot=(8 * bump(t, 0, 0.3, 1), 0, 0))})
-    m.layer('death', lambda t: {'armR': P(rot=(0, 0, -60 * seg(t, 0.2, 0.6))), 'foreR': P(rot=(50 * seg(t, 0.2, 0.6), 0, 0)), 'foreL': P(rot=(60 * seg(t, 0.2, 0.6), 0, 0)),
-                                'armL': P(rot=(30 * seg(t, 0.2, 0.6), 0, 70 * seg(t, 0.2, 0.6))),
-                                'coat': P(rot=(-9 * seg(t, 0.2, 0.6), 0, 0), s=(1 + 0.12 * seg(t, 0.35, 0.7), 1 - 0.5 * seg(t, 0.35, 0.7), 1)),
-                                'chain1': P(rot=(-80 * seg(t, 0.2, 0.6), 0, 0))})
+        trouser(m, g, r, sx, COATD, rr=(0.1, 0.085, 0.078), end=0.95, wr=0.008); boot(m, r, sx, C('#1b1a22'), C('#0e0d14'), L=0.32, W=0.082, shaft=0.05, sr=0.06, toe=0.85, mat='srfw_cloth')
+    m.group('boots', voxel=0.016, tris=330)
+    # ---- nobody home
+    m.ell(Hc + V((0, 0, -0.01)), (0.15, 0.165, 0.2), C('#0d0d16'), 'head', fuse=None, mat=M_)
+    for sx in (1, -1):
+        m.lathe([(0, -0.012), (0.042, -0.004), (0.035, 0.012), (0, 0.02)], C('#e9f4ff'), 'head', base=Hc + V((sx * 0.068, -0.152, -0.035)), axis=(sx * 0.3, -1, 0.1), n=8, mat='glow', scale=(1.25, 0.62, 1), rot=None)
+    m.bone('hat', Hc + V((0, 0.0, 0.11)), 'head')
+    HB = Hc + V((0, 0.005, 0.1)); Rh = Euler((rad(-22), rad(5), 0)).to_matrix(); hq = lambda p: HB + Rh @ V(p)
+    m.sheet(lambda u, v: hq(((0.15 + 0.23 * v) * math.cos(math.tau * u), (0.165 + (0.24 if u < 0.5 else 0.17 + 0.07 * abs(math.cos(math.tau * u))) * v) * math.sin(math.tau * u), 0.02 - 0.03 * v + 0.05 * v * v * math.cos(2 * math.tau * u) - 0.07 * v * v * math.sin(math.tau * u))), 24, 2, 0.026, HAT, 'hat', mat=M_, closed=True, back=0.45, vc=lambda u, v: mix(dark(HAT, 0.8), light(HAT, 0.12), v))
+    m.lathe([(0.175, 0.0), (0.168, 0.06), (0.158, 0.15), (0.15, 0.2), (0.12, 0.225), (0.05, 0.19), (0, 0.185)], HAT, 'hat', base=hq((0, 0, 0)), axis=Rh @ V((0, 0, 1)), n=16, mat=M_, thr=70, scale=(1, 1.1, 1))
+    m.lathe([(0.165, 0.012), (0.186, 0.014), (0.181, 0.066), (0.165, 0.068)], RED_, 'hat', base=hq((0, 0, 0)), axis=Rh @ V((0, 0, 1)), n=16, mat=M_, scale=(1, 1.1, 1))
+    m.bx(hq((0.1, -0.165, 0.1)), (0.12, 0.012, 0.075), PAPER, 'hat', rot=(-8, 14, 30), mat='srfw_paper', bevel=0.004); m.bx(hq((0.104, -0.174, 0.1)), (0.08, 0.008, 0.02), RED_, 'hat', rot=(-8, 14, 30), mat='srfw_paper', bevel=0.002)          # "PAID", crossed out
+    # ---- chains and padlock
+    def ch(skins):
+        pts = [m.outer(skins, ('coat',), p + V((0, -0.4, 0)), (0, 1, 0))[0] + V((0, -0.035, 0)) for p in (Q(0.86, 0, 0.2), Q(0.66, 0, 0.12), Q(0.46, 0, 0.02), Q(0.28, 0, -0.08), Q(0.16, 0, -0.17))]
+        n0 = len(m.pieces); chain(m, pts, 0.034, CH, 'chest', w=0.27)
+    m.later(ch)
+    m.bone('lock', Q(0.16, -0.2, -0.16), 'body'); lp = Q(0.02, -0.24, -0.17)
+    m.torus(lp + V((0, 0, 0.075)), 0.042, 0.012, CH, 'lock', rot=(90, 0, 0), mat='srfw_iron', n=10, m=5); m.bx(lp, (0.13, 0.055, 0.12), GOLD, 'lock', mat='srfw_brass', bevel=0.018)
+    m.fin([lp + V((0.014 * math.cos(a), -0.03, 0.012 + 0.014 * math.sin(a))) for a in [math.tau * i / 6 for i in range(6)]], 0.008, BLACK, 'lock', mat='srfw_iron'); m.bx(lp + V((0, -0.03, -0.018)), (0.01, 0.008, 0.035), BLACK, 'lock', mat='srfw_iron', bevel=0.002)
+    # ---- gloves
+    f = Fr(r.hc[-1], (18, 0, -22)); fist(m, r.hc[-1], f.d(0, 0, 1), f.d(0, -1, 0), 0.082, GLV, 'foreR', group='glove', mat=M_)
+    fist(m, r.hc[1], (0.9, -0.3, 0.25), (0.2, -1, 0.3), 0.08, GLV, 'foreL', group='glove', mat=M_, thumb=-1); m.group('glove', voxel=0.013, tris=520)
+    # ---- the stamp
+    m.lathe([(0, -0.17), (0.04, -0.165), (0.05, -0.135), (0.032, -0.1), (0.028, 0.06), (0.034, 0.22), (0.05, 0.3), (0.05, 0.33), (0.036, 0.35), (0, 0.35)], WD, 'foreR', base=f.p(0, 0, 0), axis=f.d(0, 0, 1), n=10, mat='srfw_timber')
+    SR = f.R; sq = lambda x, y, z: f.p(x, y, z)
+    m.bx(sq(0, -0.02, 0.44), (0.2, 0.36, 0.2), light(WD, 0.06), 'foreR', rot=SR, mat='srfw_timber', bevel=0.03, ends=0.8); m.bx(sq(0, -0.21, 0.44), (0.235, 0.045, 0.235), C('#2d2430'), 'foreR', rot=SR, mat=M_, bevel=0.012)
+    m.bx(sq(0, -0.243, 0.44), (0.215, 0.028, 0.215), RED_, 'foreR', rot=SR, mat=M_, bevel=0.006)
+    for z in (0.39, 0.44, 0.49):
+        m.bx(sq(0, -0.262, z), (0.15 if z != 0.44 else 0.17, 0.016, 0.026), light(RED_, 0.25), 'foreR', rot=SR, mat=M_, bevel=0.004)
+    m.bx(sq(0.0, -0.02, 0.546), (0.13, 0.26, 0.016), PAPER, 'foreR', rot=SR, mat='srfw_paper', bevel=0.004); m.bx(sq(0.0, -0.02, 0.556), (0.05, 0.19, 0.01), RED_, 'foreR', rot=SR, mat='srfw_paper', bevel=0.002)
+    # ---- clipboard
+    Fc = frame_zy((0.1, -0.62, 0.78), (0.12, 0.5, 1)); c = r.hc[1] + V((0.07, -0.05, 0.09)); cq = lambda x, y, z: c + Fc @ V((x, y, z)); RC = Fc.to_4x4()
+    m.bone('board', r.hc[1], 'foreL'); m.bone('page', cq(0, 0.17, 0.02), 'board')
+    m.bx(cq(0, 0, 0), (0.33, 0.44, 0.022), WD, 'board', rot=RC, mat='srfw_timber', bevel=0.012); m.bx(cq(0, -0.012, 0.014), (0.28, 0.37, 0.012), dark(PAPER, 0.9), 'board', rot=RC, mat='srfw_paper', bevel=0.003)
+    m.sheet(lambda u, v: cq((u - 0.5) * 0.275, 0.17 - 0.36 * v, 0.024 + 0.03 * max(0, v - 0.6) ** 1.5 * 4 * (0.4 + u)), 3, 4, 0.006, PAPER, 'page', mat='srfw_paper', flip=True)
+    m.bx(cq(0, 0.115, 0.03), (0.22, 0.05, 0.008), RED_, 'page', rot=RC, mat='srfw_paper', bevel=0.002)
+    for i in range(3):
+        m.bx(cq(-0.02 + 0.01 * i, 0.055 - 0.045 * i, 0.03), (0.2 - 0.03 * i, 0.014, 0.008), C('#4d4a58'), 'page', rot=RC, mat='srfw_paper', bevel=0.002)
+    m.bx(cq(0, 0.2, 0.03), (0.13, 0.055, 0.035), CH, 'board', rot=RC, mat='srfw_iron', bevel=0.012); m.cyl(cq(0.19, 0.1, 0.02), cq(0.19, -0.08, 0.02), 0.011, C('#e0a82c'), 'board', n=6, mat='srfw_timber')
+
+    m.clip('idle', 2.8, lambda t: legs(m, {'body': T(0, 0, 0.005 * sn(t * 2), 0, 0, 0), 'chest': R(1.5 * sn(t * 2, 0.1), 0, 0), 'head': R(16 * (seg(t, 0.1, 0.2) - seg(t, 0.55, 0.64)), 0, 14 * (seg(t, 0.1, 0.2) - seg(t, 0.55, 0.64))),       # consults the notice, then looks at you
+        'foreL': R(-12 * (seg(t, 0.1, 0.2) - seg(t, 0.55, 0.64)), 0, 0), 'page': R(-28 * bump(t, 0.3, 0.38, 0.5), 0, 0), 'hat': R(-3 * seg(t, 0.62, 0.68) + 3 * seg(t, 0.8, 0.95), 0, 0), 'armR': R(2 * sn(t * 2, 0.3), 0, 0), 'cape': R(2.5 * sn(t * 2, 0.3), 0, 1.5 * sn(t)), 'lock': R(4 * sn(t * 2, 0.2), 6 * sn(t), 0)}), True)
+    gait(m, dur=0.66, step=1.1, lift=0.1, stance=0.55, bob=0.022, crouch=0.04, sway=0.015, lean=7, roll=2, yaw=5, arm=12, fore=6, bend=2, armk=(0.2, 1.0), head=1.0, heel=22, toe=36, extra=lambda t: {'cape': R(-13 + 5 * sn(t * 2, 0.2), 0, 4 * sn(t)), 'page': R(-22 + 14 * sn(t * 2, 0.3), 0, 0), 'lock': R(20 * sn(t * 2), 14 * sn(t), 0), 'hat': R(-2 + 2 * sn(t * 2, 0.3), 0, 0)})
+    WIND = {'body': T(0, 0.08, 0.02, -8, 0, 18), 'chest': R(-14, -4, 20), 'head': R(10, 0, -36), 'armR': R(-150, 22, 0), 'foreR': R(-20, 0, 0), 'armL': R(-10, 0, -10), 'cape': R(8, 0, 0), '@L': T(0, -0.05, 0)}
+    HIT = {'body': T(0, -0.26, -0.16, 22, 0, -10), 'chest': R(22, 0, -24), 'head': R(-26, 0, 26), 'armR': R(-14, -4, 6), 'foreR': R(22, 0, 0), 'armL': R(24, 10, 0), 'cape': R(-26, 0, 0), 'page': R(-70, 0, 0), 'lock': R(-40, 0, 0), 'hat': R(6, 0, 0), '@L': T(0, -0.42, 0), '@R': T(0, 0.03, 0, 28)}
+    m.clip('attack', 0.62, lambda t: legs(m, seq(t, [(0, {}), (0.28, WIND, 'o'), (0.43, HIT, 'I'), (0.48, {**HIT, 'body': T(0, -0.26, -0.19, 24, 0, -10)}, 'o'), (0.64, {**HIT, 'cape': R(4, 0, 0), 'page': R(-10, 0, 0)}, 'o'), (1, {})])), False)
+    m.clip('hit', 0.36, lambda t: legs(m, seq(t, [(0, {}), (0.24, {'body': T(0, 0.1, -0.02, -9, 0, -10), 'chest': R(-10, 0, -8), 'head': R(-12, 0, 8), 'hat': T(0, 0.02, 0.05, -14, 8, 0), 'armR': R(-14, 16, 0), 'armL': R(-24, 0, 0), 'cape': R(14, 0, 0), 'page': R(-50, 0, 0), '@L': T(0, 0.1, 0)}, 'o'), (0.6, {'hat': T(0, 0, 0, 4, 0, 0)}), (1, {})])), False)
+    # death: there was never anyone in it. The coat empties, folds down on itself, and the hat follows, unhurried
+    z = Pc.z
+    D1 = {'body': T(0, 0.02, -(z - 0.17), 8, 0, 0), 'chest': T(0, 0, -0.16, 30, 0, 14), 'head': T(0, -0.04, -0.12, 20, 0, 0, 0.55), 'cape': T(0, 0, -0.05, 6, 0, 0), 'armR': R(-24, 52, 0), 'foreR': R(8, 0, -20), 'armL': R(-30, -54, 0), 'foreL': R(20, 0, 30),
+          'legL': R(-84, -26, 0), 'shinL': R(12, 0, 0), 'legR': R(-84, 26, 0), 'shinR': R(12, 0, 0), 'footL': R(20, 0, 0), 'footR': R(20, 0, 0), 'page': R(-10, 0, 0)}
+
+    def dead(t):
+        p = seq(t, [(0, {}), (0.12, {'body': T(0, 0, 0.03, -4, 0, 0), 'head': R(-10, 0, 0), 'chest': R(-6, 0, 0)}, 'o'), (0.52, D1, 'I'), (0.62, {**D1, 'chest': T(0, 0, -0.13, 26, 0, 14)}, 'o'), (0.7, D1, 'I'), (1, D1)])
+        # hat: solved in the world so it floats free of the coat
+        k = seg(t, 0.14, 0.95); h0 = m.bones['hat'][0]; ks = 0.55 if t > 0.5 else 1 - 0.45 * seg(t, 0.12, 0.52)
+        want = V((0.16 * math.sin(k * 7.5) * (1 - k), h0.y - 0.16 * k, h0.z + (0.56 - h0.z) * k ** 1.25)); Mh = _wm(m, p, 'head'); rest = h0 - m.bones['head'][0]; l = Mh.inverted() @ want - rest
+        e = _eul(Mh.to_3x3().normalized().transposed() @ Euler((rad(-4 * (1 - k) + 6 * k), rad(24 * math.cos(k * 7.5) * (1 - k)), 0)).to_matrix())
+        p['hat'] = P(tuple(l), e, 1 / max(0.2, p.get('head', T())[6]))
+        return p
+    m.clip('death', 1.3, dead, False)
 
 
 # ------------------------------------------------------------------ mon_ghoul
@@ -852,8 +918,8 @@ def mon_skeleton(m):
     m.sheet(ap, 10, 8, 0.016, APR, mat='srfw_cloth', back=0.55, thr=60, wfn=lambda u, v: {'chest': 1.0} if v < 0.2 else {'chest': 0.5, 'body': 0.5} if v < 0.35 else {'body': 1.0} if v < 0.5 else {'apron': 1.0},
             vc=lambda u, v: mix(mix(APR, dark(APR, 0.45), max(0, v - 0.35) ** 1.3), C('#e0a23a'), 0.65 if abs(v - 0.93) < 0.05 else 0) if not (0.55 < v < 0.75 and 0.55 < u < 0.8) else C('#6d1c1e'))
     for sx in (1, -1):
-        m.tube([Q(0.86, -0.27, sx * 0.105), Q(1.02, -0.12, sx * 0.115), Q(1.02, 0.06, sx * 0.09)], 0.016, dark(APR, 0.25), 'chest', fuse=None, mat='srfw_cloth', n=4, sub=2)
-        m.tube([Q(0.17, -0.2, sx * 0.24), Q(0.2, 0.0, sx * 0.24), Q(0.18, 0.12, sx * 0.07)], 0.016, dark(APR, 0.25), 'body', fuse=None, mat='srfw_cloth', n=4, sub=2)
+        m.tube([Q(0.86, -0.27, sx * 0.105), Q(1.02, -0.12, sx * 0.115), Q(1.02, 0.06, sx * 0.09)], 0.016, dark(APR, 0.75), 'chest', fuse=None, mat='srfw_cloth', n=4, sub=2)
+        m.tube([Q(0.17, -0.2, sx * 0.24), Q(0.2, 0.0, sx * 0.24), Q(0.18, 0.12, sx * 0.07)], 0.016, dark(APR, 0.75), 'body', fuse=None, mat='srfw_cloth', n=4, sub=2)
         m.tube([Q(0.18, 0.13, 0), Q(0.24, 0.17, sx * 0.09), Q(0.14, 0.18, sx * 0.13)], [0.014, 0.024, 0.02], APR, 'body', fuse=None, mat='srfw_cloth', n=4, sub=2)
     p = Q(0.68, -0.285, 0.07); m.bx(p, (0.13, 0.014, 0.075), PAPER, 'chest', rot=(14, 6, 4), mat='srfw_paper', bevel=0.005); m.bx(p + V((0, -0.008, 0.022)), (0.13, 0.012, 0.028), C('#2c6cc0'), 'chest', rot=(14, 6, 4), mat='srfw_paper', bevel=0.003)
     m.bx(p + V((-0.01, -0.012, -0.014)), (0.08, 0.008, 0.012), C('#33303a'), 'chest', rot=(14, 12, 4), mat='srfw_paper', bevel=0.002)
@@ -919,108 +985,121 @@ def crow(m, f, bone, s=1.0):
         m.cone(f.p(sx * 0.03 * s, 0.01 * s, 0.04 * s), f.p(sx * 0.035 * s, 0.0, -0.01 * s), 0.01 * s, 0.01 * s, C('#eaa21e'), bone, n=3)
 
 
-@model('mon_scarecrow', tris=5200, size=2.2)
+@model('mon_scarecrow', tris=8800, size=2.1)
 def mon_scarecrow(m):
-    BUR = C('#c9a968'); SHIRT = C('#4c6fa0'); STRAW = C('#ecc640'); HAT = C('#5e432a'); ROPE = C('#7a5a34'); PATCH = C('#d8642c')
-    m.keep_col(BUR, STRAW, ROPE, PATCH)              # a variant recolours the shirt and hat; sack, straw and rope stay
-    m.bone('body', (0, 0, 0.0)); m.bone('chest', (0, 0.0, 0.95), 'body'); m.bone('head', (0, -0.01, 1.5), 'chest')
-    # pole
-    m.cyl((0, 0.03, 0.06), (0, 0.03, 0.95), 0.05, WOOD, 'body', n=8)
-    m.cone((0, 0.03, 0.08), (0, 0.03, 0.0), 0.05, 0.02, dark(WOOD, 0.6), 'body', n=8)
-    m.ball((0, 0.03, 0.03), (0.1, 0.1, 0.035), C('#4a3a2a'), 'body', sub=1)
-    # shirt
-    m.ell((0, 0, 1.27), (0.3, 0.2, 0.25), SHIRT, 'chest')
-    m.ell((0, 0, 1.0), (0.25, 0.19, 0.24), SHIRT, 'chest')
-    m.ell((0, 0, 0.84), (0.28, 0.21, 0.1), SHIRT, 'chest')
-    m.paint((0, 0, 0.74), (0.5, 0.5, 0.14), dark(SHIRT, 0.6), 0.8)
-    m.paint((0, -0.2, 1.2), (0.2, 0.12, 0.3), light(SHIRT, 0.2), 0.6)
-    tufts(m, [(0.24 * math.cos(a), 0.18 * math.sin(a), 0.8) for a in [math.tau * k / 10 for k in range(10)]], 0.2, 0.035, STRAW, 'chest',
-          d=lambda p: (p.x * 0.6, p.y * 0.6, -1), seed=5)
-    band(m, (0, 0, 0.98), (0, 0, 1), 0.265, 0.205, 0.05, ROPE, 'chest', n=12)
-    m.cap((0.05, -0.21, 0.98), (0.09, -0.24, 0.8), 0.022, 0.018, ROPE, 'chest', fuse=None, n=5)
-    m.box((-0.12, -0.185, 1.3), (0.14, 0.03, 0.14), PATCH, 'chest', rot=(-8, 0, 12), bevel=0.008)
-    m.box((0.13, -0.17, 1.1), (0.11, 0.03, 0.1), C('#8a9a5a'), 'chest', rot=(4, 0, -18), bevel=0.008)
-    # arms on the crossbar
+    b(m)
+    SACK = C('#d8bd8a'); SHIRT = C('#a8442e'); OVER = C('#47618a'); HATC = C('#c79a45'); POLE = C('#8a6744'); STR = C('#dfb650'); CROW = C('#2b2a38')
+    m.keep_col(SACK, HATC, POLE, STR, CROW); m.airborne = {'move'}; m.dirt = (C('#5a452c'), 0.4, 0.5); m.alias = {'srfw_canvas': 'srfw_cloth', 'gloss': 'srfw_cloth', 'srfw_feather': 'srfw_cloth'}
+    Zh = 0.86; Pc = V((0, 0.02, Zh)); Sh = V((0, 0.0, 1.42)); Hc = V((0.01, -0.05, 1.72))
+    m.bone('body', Pc); m.bone('chest', V((0, 0.02, 1.08)), 'body'); m.bone('head', V((0, -0.01, 1.52)), 'chest'); m.bone('hat', Hc + V((0, 0.03, 0.14)), 'head')
     for sx, nm in ((1, 'L'), (-1, 'R')):
-        ab = m.bone('arm' + nm, (sx * 0.22, 0, 1.42), 'chest'); fb = m.bone('fore' + nm, (sx * 0.6, 0, 1.41), ab)
-        m.cap((sx * 0.2, 0, 1.42), (sx * 0.6, 0, 1.41), 0.115, 0.1, SHIRT, ab)
-        m.cap((sx * 0.6, 0, 1.41), (sx * 0.86, 0, 1.33), 0.1, 0.09, SHIRT, fb)
-        m.cyl((sx * 0.8, 0, 1.35), (sx * 1.0, 0, 1.3), 0.03, WOOD, fb, n=6)
-        e = V((sx * 0.9, 0, 1.32))
-        band(m, e, (sx, 0, -0.3), 0.1, 0.1, 0.04, ROPE, fb, n=8)
-        tufts(m, [e + V((sx * 0.02, 0.05 * math.cos(a), 0.05 * math.sin(a))) for a in [math.tau * k / 7 for k in range(7)]], 0.24, 0.035, STRAW, fb,
-              d=lambda p, sx=sx, e=e: (sx * 1.0, (p.y - e.y) * 9, (p.z - e.z) * 9 - 0.45), seed=7 + sx)
-        m.box((sx * 0.5, -0.1, 1.44), (0.12, 0.03, 0.1), PATCH if sx < 0 else C('#8a9a5a'), ab, rot=(0, 0, sx * 10), bevel=0.008)
-    # sack head
-    Hc = V((0, -0.02, 1.73))
-    m.cap((0, 0, 1.47), (0, -0.01, 1.58), 0.11, 0.14, BUR, 'head')
-    m.ell(Hc, (0.235, 0.225, 0.24), BUR, 'head')
-    m.ell(Hc + V((0.08, 0.02, -0.12)), (0.17, 0.17, 0.13), BUR, 'head')
-    m.paint(Hc + V((0, 0, -0.26)), (0.4, 0.4, 0.12), dark(BUR, 0.65), 0.7)
-    band(m, (0, -0.005, 1.535), (0, 0, 1), 0.135, 0.135, 0.045, ROPE, 'head', n=10)
-    tufts(m, [(0.12 * math.cos(a), 0.12 * math.sin(a), 1.52) for a in [math.tau * k / 8 for k in range(8)]], 0.15, 0.03, STRAW, 'head',
-          d=lambda p: (p.x * 5, p.y * 5, -0.7), seed=11)
+        m.bone('arm' + nm, Sh + V((sx * 0.16, 0, 0)), 'chest'); m.bone('fore' + nm, Sh + V((sx * 0.52, 0, 0)), 'arm' + nm); m.bone('leg' + nm, V((sx * 0.13, 0.0, 0.8)), 'body'); m.bone('shin' + nm, V((sx * 0.17, -0.02, 0.5)), 'leg' + nm)
+    # the pole and the crossbar: one is a fence post, the other a broom
+    m.tube([V((0, 0.05, 0.0)), V((0.006, 0.05, 0.5)), V((-0.006, 0.05, 1.0))], [0.045, 0.052, 0.05], POLE, 'body', fuse=None, mat='srfw_timber', n=8, sub=2)
+    m.cone(V((0, 0.05, 0.1)), V((0, 0.05, 0.0)), 0.06, 0.03, dark(POLE, 0.5), 'body', n=8, mat='srfw_timber')
+    for z in (0.16, 0.2):
+        m.torus(V((0, 0.05, z)), 0.055, 0.012, C('#cdb98a'), 'body', rot=(6, 0, 0), mat='srfw_cloth', n=9, m=4)
+    M_ = 'srfw_cloth'
+    g = m.group('shirt', voxel=0.018, tris=1900)
+    m.ell(V((0, 0.0, 1.24)), (0.26, 0.19, 0.25), SHIRT, 'chest', fuse=g, mat=M_); m.ell(V((0, -0.02, 1.02)), (0.25, 0.2, 0.2), SHIRT, 'body', fuse=g, mat=M_); m.ell(V((0, 0.0, 1.4)), (0.21, 0.14, 0.1), SHIRT, 'chest', fuse=g, mat=M_)
+    for sx, nm in ((1, 'L'), (-1, 'R')):
+        a, e, w = Sh + V((sx * 0.14, 0, 0)), Sh + V((sx * 0.52, 0, -0.03)), Sh + V((sx * 0.8, -0.01, 0.0))
+        m.tube([a, a.lerp(e, 0.5) + V((0, 0, -0.03)), e], [0.12, 0.115, 0.105], SHIRT, 'arm' + nm, fuse=g, mat=M_, n=10); m.tube([e, e.lerp(w, 0.5) + V((0, 0, -0.015)), w], [0.105, 0.108, 0.115], SHIRT, 'fore' + nm, fuse=g, mat=M_, n=10)
+        m.sculpt(g, s_wrinkle(e, (sx, 0, 0.2), 0.07, 0.014, 0.17, seed=5 + sx)); m.sculpt(g, s_wrinkle(a, (sx, 0, 0.4), 0.085, 0.012, 0.18, seed=8 + sx))
+        straw(m, w + V((-sx * 0.05, 0, 0)), (sx, -0.1, -0.1), 15, 0.27, 'fore' + nm, spread=0.55, seed=3 + sx, r=0.013)
+        skirt(m, w + V((0, 0, 0)), (0.01, 0.01), (0.01, 0.01), 0.01, SHIRT, 'fore' + nm, n=3, rows=1) if False else None
+        m.torus(w - V((sx * 0.055, 0, 0)), 0.108, 0.016, C('#cdb98a'), 'fore' + nm, rot=(0, 90, 0), mat=M_, n=12, m=5)
+    m.pattern(g, p_plaid((C('#e8b45a'), C('#6d2430')), size=0.115, w=0.36, axes=((1, 0.0, 0), (0, 0.25, 1))))
+    m.sculpt(g, s_lumps(5, 0.014))
+    # ---- dungarees: bib, straps, and two empty legs that flap
+    g = m.group('over', voxel=0.017, tris=1250)
+    m.ell(V((0, 0.0, 0.93)), (0.265, 0.215, 0.19), OVER, 'body', fuse=g, mat=M_)
+    m.ell(V((0, -0.15, 1.16)), (0.15, 0.06, 0.17), OVER, 'body', rot=(-6, 0, 0), fuse=g, mat=M_)
+    for sx, nm in ((1, 'L'), (-1, 'R')):
+        m.tube([V((sx * 0.12, 0, 0.9)), V((sx * 0.155, -0.01, 0.68)), V((sx * 0.17, -0.02, 0.52))], [0.15, 0.125, 0.115], OVER, 'leg' + nm, fuse=g, mat=M_, n=10); m.tube([V((sx * 0.17, -0.02, 0.54)), V((sx * 0.185, -0.02, 0.4)), V((sx * 0.2, -0.01, 0.29))], [0.115, 0.11, 0.12], OVER, 'shin' + nm, fuse=g, mat=M_, n=10)
+        m.sculpt(g, s_wrinkle(V((sx * 0.17, -0.02, 0.55)), (0, 0, 1), 0.075, 0.015, 0.17, seed=21 + sx))
+        straw(m, V((sx * 0.2, -0.01, 0.33)), (sx * 0.1, -0.05, -1), 9, 0.2, 'shin' + nm, spread=0.45, seed=13 + sx, bend=0.0)
+        m.strap('shirt', [V((sx * 0.13, -0.2, 1.3)), V((sx * 0.15, -0.1, 1.44)), V((sx * 0.14, 0.06, 1.46)), V((sx * 0.06, 0.2, 1.25)), V((sx * 0.02, 0.22, 1.05))], 0.055, light(OVER, 0.08), mat=M_, th=0.018)
+        rivet(m, V((sx * 0.115, -0.222, 1.285)), (0, -1, 0.1), 0.026, GOLD, 'body', mat=M_)
+    m.sculpt(g, s_folds(Pc, 11, 0.014, 1.02, 0.86, seed=3)); m.paint(V((0, -0.1, 0.62)), (0.35, 0.3, 0.09), light(OVER, 0.3), 0.6, group=g)
+    m.patch('over', V((0.17, 0, 0.62)), (0.3, -1, 0), 0.15, 0.15, C('#c9843c'), stitch=C('#f3e8cc'), jag=0.012, seed=2, roll=10); m.patch('shirt', V((-0.16, 0, 1.2)), (-0.6, -1, 0.1), 0.13, 0.13, C('#6f8f58'), stitch=C('#f3e8cc'), jag=0.012, seed=5, roll=-14)
+    m.stud('over', V((0.0, 0, 1.12)), (0, -1, 0.1), lambda p, n: m.bx(p + n * 0.006, (0.15, 0.11, 0.02), light(OVER, 0.1), 'body', rot=frame_zy(n, (0, 0, 1)), mat=M_, bevel=0.008))
+    straw(m, V((0.05, -0.2, 1.17)), (0.2, -0.6, 1), 7, 0.15, 'body', seed=31, spread=0.5); straw(m, V((0.22, -0.13, 1.02)), (0.8, -0.8, 0.2), 8, 0.17, 'body', seed=33, spread=0.6)
+    # ---- the sack for a head: tied neck, printed mill mark, a face somebody drew on
+    g = m.group('head', voxel=0.0145, tris=1250)
+    m.ell(Hc, (0.215, 0.205, 0.22), SACK, 'head', fuse=g, mat='srfw_canvas'); m.ell(Hc + V((0, -0.02, -0.1)), (0.2, 0.19, 0.15), SACK, 'head', fuse=g, mat='srfw_canvas')
+    m.lathe([(0, 0), (0.19, 0.0), (0.2, 0.02), (0.1, 0.1), (0.1, 0.13), (0.17, 0.22), (0, 0.24)], SACK, 'head', base=V((0, -0.02, 1.395)), n=16, fuse=g, mat='srfw_canvas', thr=180)
+    m.sculpt(g, s_folds(V((0, -0.02, 0)), 13, 0.02, 1.62, 1.5, seed=9)); m.sculpt(g, s_lumps(5, 0.014)); m.sculpt(g, s_ridge(6, 0.006, seed=4))
+    m.belt('head', V((0, -0.02, 1.51)), (0, 0, 1), 0.035, C('#7a4a2a'), mat=M_, th=0.02, n=12, R=0.5, bone='head')
+    m.stitches('head', [Hc + V((-0.15, -0.3, -0.07)), Hc + V((-0.08, -0.3, -0.115)), Hc + V((0.0, -0.3, -0.125)), Hc + V((0.08, -0.3, -0.105)), Hc + V((0.16, -0.28, -0.05))], C('#3a2620'), L=0.062, r=0.009, step=0.045, mat=M_)
+    m.strap('head', [Hc + V((-0.15, -0.3, -0.07)), Hc + V((-0.08, -0.3, -0.115)), Hc + V((0.0, -0.3, -0.125)), Hc + V((0.08, -0.3, -0.105)), Hc + V((0.16, -0.28, -0.05))], 0.016, C('#3a2620'), mat=M_, th=0.006)
+    for sx, rr in ((1, 0.06), (-1, 0.05)):
+        def eye(p, n, rr=rr, sx=sx):
+            F = frame_zy(n, (0.2 * sx, 0, 1)); m.lathe([(0, 0.004), (rr, 0.0), (rr * 1.05, 0.012), (rr * 0.85, 0.022), (rr * 0.7, 0.014), (0, 0.014)], C('#2a2028'), 'head', base=p, axis=n, n=10, mat=M_)
+            m.ball(p + n * 0.016, rr * 0.42, C('#ffb02e'), 'head', mat='glow', sub=1)
+        m.stud('head', Hc + V((sx * 0.088, 0, 0.035)), (sx * 0.25, -1, 0.15), eye)
+        m.strap('head', [Hc + V((sx * 0.02, -0.3, 0.085)), Hc + V((sx * 0.09, -0.3, 0.115)), Hc + V((sx * 0.165, -0.25, 0.145))], 0.024, C('#3a2620'), mat=M_, th=0.01)
+    m.stud('head', Hc + V((0, 0, -0.03)), (0, -1, 0.05), lambda p, n: m.fin([p + frame_zy(n, (0, 0, 1)) @ V((x, y, 0.004)) for x, y in ((0, 0.035), (0.032, -0.02), (-0.032, -0.02))], 0.01, C('#3a2620'), 'head', mat=M_))
+    m.patch('head', Hc + V((0.15, 0, -0.03)), (1, -0.45, 0), 0.1, 0.11, C('#b98a4e'), mat='srfw_canvas', stitch=C('#3a2620'), jag=0.01, seed=7, roll=12)
+    straw(m, V((0, -0.03, 1.45)), (0, -0.4, -0.1), 14, 0.17, 'chest', spread=1.6, seed=8)
+    # ---- hat
+    HB = Hc + V((0.0, 0.055, 0.12)); Rh = Euler((rad(-30), rad(-10), 0)).to_matrix(); hq = lambda p: HB + Rh @ V(p); rnd = random.Random(4); ed = [rnd.uniform(-1, 1) for _ in range(28)]
+    m.sheet(lambda u, v: hq(((0.17 + (0.25 + 0.03 * ed[int(round(u * 28)) % 28]) * v) * math.cos(math.tau * u), (0.17 + (0.25 + 0.03 * ed[int(round(u * 28)) % 28]) * v) * math.sin(math.tau * u), 0.02 + 0.03 * math.sin(math.tau * u * 3 + 1) * v - 0.08 * v * v)), 28, 3, 0.022, HATC, 'hat', mat='srfw_thatch', closed=True, back=0.5, vc=lambda u, v: mix(dark(HATC, 0.75), light(HATC, 0.22), v * (0.7 + 0.3 * math.sin(u * 140))))
+    m.lathe([(0.185, 0.0), (0.175, 0.08), (0.15, 0.17), (0.09, 0.24), (0.0, 0.25)], HATC, 'hat', base=hq((0, 0, 0)), axis=Rh @ V((0.15, 0.1, 1)), n=14, mat='srfw_thatch', thr=60)
+    m.lathe([(0.17, 0.012), (0.198, 0.014), (0.192, 0.062), (0.17, 0.062)], SHIRT, 'hat', base=hq((0, 0, 0)), axis=Rh @ V((0.15, 0.1, 1)), n=14, mat=M_)
+    # ---- two crows
+    def crow_(nm, p, yaw, s, parent):
+        F = Fr(p, (0, 0, yaw)); m.bone(nm, p, parent); m.bone(nm + 'h', F.p(0, -0.09 * s, 0.13 * s), nm); w = {}
+        m.lathe([(0, -0.14), (0.045, -0.1), (0.08, 0.0), (0.066, 0.07), (0, 0.11)], CROW, nm, base=F.p(0, 0, 0.1 * s), axis=F.d(0, -1, 0.75), n=8, mat='srfw_feather', thr=80, scale=(s, s, s))
+        m.ball(F.p(0, -0.105 * s, 0.2 * s), 0.058 * s, light(CROW, 0.05), nm + 'h', mat='srfw_feather', sub=1); m.cone(F.p(0, -0.14 * s, 0.2 * s), F.p(0, -0.25 * s, 0.175 * s), 0.027 * s, 0.004, C('#d9a032'), nm + 'h', n=5, mat='srfw_cloth')
+        m.fin([F.p(x * s, y * s, z * s) for x, y, z in ((-0.03, 0.09, 0.05), (0.03, 0.09, 0.05), (0.06, 0.25, -0.01), (0, 0.27, -0.012), (-0.06, 0.25, -0.01))], 0.02 * s, dark(CROW, 0.8), nm, mat='srfw_feather')
+        for sx in (1, -1):
+            wn = nm + ('l' if sx > 0 else 'r'); m.bone(wn, F.p(sx * 0.055 * s, -0.04 * s, 0.14 * s), nm)
+            m.fin([F.p(sx * x * s, y * s, z * s) for x, y, z in ((0.065, -0.07, 0.14), (0.085, 0.02, 0.15), (0.06, 0.17, 0.04), (0.075, 0.05, 0.05), (0.085, -0.04, 0.08))], 0.02 * s, light(CROW, 0.1), wn, mat='srfw_feather'); rivet(m, F.p(sx * 0.045 * s, -0.135 * s, 0.215 * s), F.d(sx, -0.6, 0.2), 0.012 * s, C('#ff5038'), nm + 'h', mat='glow', k=5)
+    crow_('c1', Sh + V((0.42, 0.0, 0.085)), -25, 1.0, 'armL'); crow_('c2', hq((-0.05, 0.02, 0.235)), 40, 0.8, 'hat')
 
-    def face(x, z, out=0.006):      # point on the front of the sack
-        k = 1 - (x / 0.235) ** 2 - ((z - Hc.z) / 0.24) ** 2
-        return V((x, Hc.y - 0.225 * math.sqrt(max(0.05, k)) - out, z))
-    for sx in (1, -1):
-        c = face(sx * 0.09, 1.775, 0.0)
-        m.fin([c + V((-0.055, 0, -0.04)), c + V((0.055, 0, -0.04)), c + V((sx * -0.015, -0.005, 0.06))], 0.03, BLACK, 'head')
-        m.ball(c + V((0, -0.018, -0.012)), 0.026, C('#ffa22a'), 'head', mat='glow', sub=1)
-    pts = [face(-0.165 + 0.055 * k, 1.635 + 0.26 * (0.055 * k - 0.165) ** 2 * 8 + (0.03 if k % 2 else -0.03), 0.01) for k in range(7)]
-    for a, b in zip(pts[:-1], pts[1:]):
-        L = (b - a).length
-        m.box((a + b) / 2, (L + 0.02, 0.02, 0.036), BLACK, 'head', rot=(0, -math.degrees(math.atan2(b.z - a.z, b.x - a.x)), 0))
-    for p in pts[1:-1]:
-        m.box(p, (0.016, 0.02, 0.085), BLACK, 'head')
-    m.box(face(0.0, 1.715, 0.012), (0.06, 0.02, 0.06), PATCH, 'head', rot=(0, 45, 0))
-    # floppy hat
-    h = Fr((0, 0.05, 1.92), (-26, -6, 0))
-    m.lathe([(0, 0.02), (0.31, -0.01), (0.38, -0.05), (0.39, -0.025), (0.32, 0.025), (0, 0.06)], HAT, 'head', base=h.p(0, 0, 0), axis=h.d(0, 0, 1), n=14, thr=50)
-    m.tube([h.p(0, 0, 0.0), h.p(0, 0.01, 0.16), h.p(0.05, 0.07, 0.28), h.p(0.17, 0.15, 0.31)], [0.21, 0.165, 0.1, 0.035], HAT, 'head', fuse=None, n=8, sub=3)
-    m.lathe([(0.212, 0.0), (0.2, 0.055)], PATCH, 'head', base=h.p(0, 0, 0.045), axis=h.d(0, 0, 1), n=12)
-    m.box(h.p(0.14, -0.12, 0.12), (0.09, 0.02, 0.08), C('#8a9a5a'), 'head', rot=h.r((-20, 0, 40)), bevel=0.006)
-    price_tag(m, h.p(0.17, 0.15, 0.31), 'head', (0.25, 0, -1), s=1.7)
-    tufts(m, [h.p(0.21 * math.cos(a), 0.21 * math.sin(a), -0.03) for a in [rad(d) for d in (20, 60, 120, 160, 200, 340)]], 0.14, 0.028, STRAW, 'head',
-          d=lambda p: (p.x * 3, (p.y + 0.01) * 3, -1), seed=13)
-    m.tint = 0.0                                     # props from here: a variant's tint leaves them alone
-    # crows
-    m.bone('crowL', (0.56, 0, 1.52), 'armL'); m.bone('crowR', (-0.7, 0.0, 1.47), 'foreR')
-    crow(m, Fr((0.56, 0, 1.52), (0, 0, 40)), 'crowL', 1.5)
-    crow(m, Fr((-0.7, 0.0, 1.47), (0, 0, -20)), 'crowR', 1.4)
-    m.size = 1.0
-    m.tint = None
-    animate(m, 'static', body='body', head='head', attack='spin', death='back', fall_drop=-0.14)
-    m.size = 2.2
+    def hop(t, rot, to=(0, 0, 0)):
+        return pivot(m, rot, tip=(0, 0.05, 0), to=to)
+    m.clip('idle', 2.6, lambda t: {'body': hop(t, (2 * sn(t), 2.5 * sn(t, 0.25), 0)), 'chest': R(2 * sn(t * 2), 0, 4 * sn(t, 0.1)), 'head': R(3 * sn(t * 2, 0.1), 10 * sn(t, 0.1), 8 * sn(t, 0.3)), 'hat': R(2 * sn(t * 2, 0.4), 0, 0),
+        'armL': R(0, 3 * sn(t, 0.2), 0), 'armR': R(0, 3 * sn(t, 0.2), 0), 'foreL': R(0, 4 + 4 * sn(t * 2, 0.2), 0), 'foreR': R(0, -4 - 4 * sn(t * 2, 0.3), 0), 'legL': R(6 * sn(t, 0.1), -3 * sn(t, 0.2), 0), 'legR': R(-6 * sn(t, 0.15), -3 * sn(t, 0.3), 0), 'shinL': R(6 * sn(t, 0.35), 0, 0), 'shinR': R(-6 * sn(t, 0.35), 0, 0),
+        'c1h': R(26 * bump(t, 0.2, 0.24, 0.3) + 26 * bump(t, 0.3, 0.34, 0.4), 0, 50 * (seg(t, 0.55, 0.58) - seg(t, 0.8, 0.83))), 'c2h': R(0, 0, -60 * (seg(t, 0.4, 0.43) - seg(t, 0.68, 0.71))), 'c2': R(12 * bump(t, 0.84, 0.88, 0.93), 0, 0)}, True)
 
-    def flap(t, a, ph=0.0):     # both arms down (+) / up (-) together, forearms trailing
-        k = a * sn(t, ph); k2 = a * 0.8 * sn(t, ph - 0.15)
-        return {'armL': P(rot=(0, k, 0)), 'armR': P(rot=(0, -k, 0)), 'foreL': P(rot=(0, k2, 0)), 'foreR': P(rot=(0, -k2, 0))}
-    peck = lambda t, ph=0.0: 26 * bump((t + ph) % 1.0, 0.0, 0.08, 0.2)
-    m.layer('idle', lambda t: merge(flap(t, 4), {'body': P(rot=(0, 1.5 * sn(t, 0.2), 0)), 'chest': P(rot=(1.5 * sn(t), 2 * sn(t, 0.1), 0)), 'head': P(rot=(0, 5 * sn(t, 0.3), 0)),
-                                                'crowL': P(rot=(peck(t), 0, 0)), 'crowR': P(rot=(peck(t, 0.45), 0, 12 * sn(t)))}))
+    def move(t):          # one big hop: squash, launch, sail, thump
+        air = bump(t, 0.22, 0.56, 0.9); up_ = max(0, math.sin(math.pi * seg(t, 0.2, 0.86))) if 0.2 < t < 0.86 else 0; q = t * math.tau
+        y = -0.42 * seg(t, 0.2, 0.86) + 0.42 * (t if t < 0.2 else t) * 0
+        lean = 16 * math.cos((t - 0.12) * math.tau) * -1
+        slide = 0.24 * (0.5 - seg(t, 0.2, 0.86)) + (0.0 if t < 0.2 else 0) ; slide = 0.24 * math.cos(math.pi * seg(t, 0.2, 0.86)) * -1 if t >= 0.2 else -0.24 + 0.48 * 0
+        yy = {True: 0.24 * (-1 + 2 * (t + 0.14) / 0.34), False: 0.24 * math.cos(math.pi * (t - 0.2) / 0.66)}[t < 0.2 or t > 0.86] if t < 0.2 else (0.24 * math.cos(math.pi * (t - 0.2) / 0.66) if t <= 0.86 else 0.24 * (-1 + 2 * (t - 0.86) / 0.34))
+        sq = -0.05 * bump(t, 0.02, 0.12, 0.2) - 0.06 * bump(t, 0.86, 0.94, 1.02)
+        p = {'body': hop(t, (10 + lean, 0, 5 * sn(t, 0.3)), to=(0, yy, 0.27 * up_)), 'chest': T(0, 0, sq * 0.8, -8 * up_ + 10 * bump(t, 0.84, 0.92, 1.05), 0, 0), 'head': R(-10 + 14 * bump(t, 0.84, 0.93, 1.06) - 12 * up_, 6 * sn(t), 0), 'hat': T(0, 0, 0.05 * bump(t, 0.6, 0.82, 0.94), 8 * up_, 0, 0),
+             'armL': R(0, 24 * up_ - 16, -6), 'armR': R(0, -24 * up_ + 16, 6), 'foreL': R(0, 30 * bump(t, 0.3, 0.6, 0.9) - 12, 0), 'foreR': R(0, -30 * bump(t, 0.3, 0.6, 0.9) + 12, 0),
+             'legL': R(-34 * math.cos(q - 1.2) + 6, -6 * up_, 0), 'legR': R(-34 * math.cos(q - 1.9) + 6, 6 * up_, 0), 'shinL': R(20 + 22 * math.cos(q - 2.4), 0, 0), 'shinR': R(20 + 22 * math.cos(q - 3.0), 0, 0),
+             'c1': T(0, 0, 0.05 * up_), 'c1l': R(0, -60 * up_ * abs(math.sin(q * 3)), 0), 'c1r': R(0, 60 * up_ * abs(math.sin(q * 3)), 0), 'c2': T(0, 0, 0.09 * bump(t, 0.5, 0.75, 0.95)), 'c2l': R(0, -70 * up_ * abs(math.sin(q * 3)), 0), 'c2r': R(0, 70 * up_ * abs(math.sin(q * 3)), 0)}
+        return p
+    m.clip('move', 0.6, move, True)
 
-    def hop(t):
-        h = max(0.0, sn(t)); land = bump(t, 0.5, 0.58, 0.8)
-        return merge({'body': P(loc=(0, 0, 0.2 * h), rot=(9 - 7 * h, 0, 3 * sn(t, 0.25)), s=(1 + 0.04 * land, 1 + 0.04 * land, 1 - 0.07 * land)),
-                      'chest': P(rot=(5 * sn(t, 0.15), 0, 0)), 'head': P(rot=(-6 + 6 * sn(t, 0.3), 0, 0)),
-                      'crowL': P(loc=(0, 0, 0.06 * max(0, sn(t, 0.1))), rot=(8 * sn(t), 0, 0)), 'crowR': P(loc=(0, 0, 0.05 * max(0, sn(t, 0.2))))}, flap(t, 12, 0.12))
-    m.clip('move', 0.62, hop, True)
-    m.layer('attack', lambda t: merge(flap(0, 0), {'armL': P(rot=(0, -10 * bump(t, 0.15, 0.5, 0.9), 0)), 'armR': P(rot=(0, 10 * bump(t, 0.15, 0.5, 0.9), 0)),
-                                                   'foreL': P(rot=(0, -16 * bump(t, 0.15, 0.5, 0.9), 0)), 'foreR': P(rot=(0, 16 * bump(t, 0.15, 0.5, 0.9), 0)),
-                                                   'body': P(rot=(10 * bump(t, 0.3, 0.5, 0.9), 0, 0)), 'head': P(rot=(0, 0, -30 * bump(t, 0.1, 0.4, 0.8))),
-                                                   'crowL': P(loc=(0, 0, 0.25 * bump(t, 0.1, 0.5, 0.95))), 'crowR': P(loc=(0, 0, 0.2 * bump(t, 0.1, 0.5, 0.95)))}))
-    m.layer('hit', lambda t: merge(flap(0, 0), {'armL': P(rot=(0, -18 * bump(t, 0, 0.3, 1), 0)), 'armR': P(rot=(0, 18 * bump(t, 0, 0.3, 1), 0)),
-                                                'chest': P(rot=(-10 * bump(t, 0, 0.3, 1), 0, 0)), 'crowL': P(loc=(0, 0, 0.18 * bump(t, 0, 0.3, 1))),
-                                                'crowR': P(loc=(0, 0, 0.15 * bump(t, 0.05, 0.35, 1)))}))
+    def attack(t):       # winds up against the post, then goes round like a turnstile
+        a = -70 * seg(t, 0, 0.24) + 430 * (1 - (1 - seg(t, 0.24, 0.74)) ** 2.4) if t > 0.24 else -70 * seg(t, 0, 0.24)
+        k = bump(t, 0.22, 0.44, 0.85); w = bump(t, 0.0, 0.2, 0.3)
+        return {'body': hop(t, (4 * w + 13 * k, 0, a)), 'chest': R(0, 0, -20 * w + 16 * k), 'head': R(0, 0, 30 * w - 24 * k), 'armL': R(0, -10 * w - 6 * k, 26 * w - 12 * k), 'armR': R(0, 10 * w + 6 * k, 26 * w - 12 * k), 'foreL': R(0, 0, -34 * k), 'foreR': R(0, 0, -34 * k), 'legL': R(0, -50 * k, 0), 'legR': R(0, 50 * k, 0), 'shinL': R(0, -20 * k, 0), 'shinR': R(0, 20 * k, 0),
+                'hat': T(0, 0, 0.03 * k, 0, 0, -30 * k), 'c1': T(0, 0, 0.16 * k), 'c2': T(0, 0, 0.14 * k), 'c1l': R(0, -70 * k * abs(math.sin(t * 40)), 0), 'c1r': R(0, 70 * k * abs(math.sin(t * 40)), 0), 'c2l': R(0, -70 * k * abs(math.sin(t * 40)), 0), 'c2r': R(0, 70 * k * abs(math.sin(t * 40)), 0)}
+    m.clip('attack', 0.62, attack, False)
 
-    def fly(t):
-        a = seg(t, 0.05, 0.5); sc = max(0.001, 1 - seg(t, 0.25, 0.55))
-        return {'crowL': P(loc=(0.5 * a, 0, 1.0 * a), rot=(-30 * a, 0, 0), s=sc), 'crowR': P(loc=(-0.4 * a, 0, 1.1 * a), rot=(-30 * a, 0, 0), s=sc),
-                'armL': P(rot=(0, 25 * seg(t, 0.2, 0.6), 0)), 'armR': P(rot=(0, -20 * seg(t, 0.2, 0.6), 0)), 'foreL': P(rot=(0, 20 * seg(t, 0.3, 0.7), 0)),
-                'head': P(rot=(32 * seg(t, 0.3, 0.7), 0, 20 * seg(t, 0.3, 0.7)))}
-    m.layer('death', fly)
+    def hit(t):
+        k = math.exp(-4.5 * t) * math.sin(min(1, t) * math.tau * 1.5) * 1.6 * (1 - t)
+        return {'body': hop(t, (-20 * k, 6 * k, 0)), 'chest': R(-12 * k, 0, 10 * k), 'head': R(-26 * k, 14 * k, 0), 'hat': T(0, 0, 0.09 * bump(t, 0, 0.3, 0.7)), 'legL': R(-30 * k, 0, 0), 'legR': R(-24 * k, 0, 0), 'foreL': R(0, 30 * k, 0), 'foreR': R(0, -30 * k, 0), 'c1l': R(0, -70 * bump(t, 0, 0.3, 0.8), 0), 'c1r': R(0, 70 * bump(t, 0, 0.3, 0.8), 0), 'c1': T(0, 0, 0.1 * bump(t, 0, 0.3, 0.8))}
+    m.clip('hit', 0.36, hit, False)
+
+    def dead(t):        # creaks one way, then the other, then down; the crows leave him to it
+        a = 14 * bump(t, 0.0, 0.12, 0.24) - 86 * seg(t, 0.24, 0.6) ** 2.2 + 5 * bump(t, 0.6, 0.67, 0.74); d = seg(t, 0.4, 0.66)
+        fl = lambda t0: max(0.001, 1 - seg(t, t0 + 0.42, t0 + 0.6))
+        c = lambda t0, x, y: T(x * seg(t, t0, t0 + 0.6), y * seg(t, t0, t0 + 0.6), 1.7 * seg(t, t0, t0 + 0.6) ** 0.8, 0, 0, 0, fl(t0)); fw = abs(math.sin(t * 50))
+        p = {'body': hop(t, (a, 0, 10 * d), to=(0, 0, 0.09 * d)), 'chest': R(-4 * d, 0, 6 * d), 'head': R(-10 * d, 30 * d, 0), 'hat': T(0, 0.0, 0.03 * d, 0, 0, 0), 'armL': R(0, 0, 14 * d), 'armR': R(0, 0, 24 * d), 'foreL': R(0, 0, -30 * d), 'foreR': R(0, 0, 30 * d),
+             'legL': R(30 * bump(t, 0.3, 0.55, 0.7) - 8 * d, -16 * d, 0), 'legR': R(20 * bump(t, 0.3, 0.6, 0.75) - 8 * d, 20 * d, 0), 'shinL': R(12 * d, 0, 0)}
+        for nm, t0, x, y in (('c1', 0.2, 0.5, 0.3), ('c2', 0.12, -0.5, -0.2)):
+            p[nm] = c(t0, x, y); p[nm + 'l'] = R(0, -95 * fw * min(1, t * 6), 0); p[nm + 'r'] = R(0, 95 * fw * min(1, t * 6), 0)
+        return p
+    m.clip('death', 1.2, dead, False)
 
 
 # ------------------------------------------------------------------ mon_yeti

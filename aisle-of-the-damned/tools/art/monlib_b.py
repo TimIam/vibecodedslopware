@@ -249,7 +249,21 @@ class BModel(Model):
         self.aok = 1.0             # AO strength of new pieces
         self.nmix = None           # new pieces: blend shading normals toward fn(p) -> normal
         self.noise = 0.09
+        self.patterns = {}         # {group: [fn(P, C) -> C]}: checks, stripes, spots over the finished paint
         self.alias = {}            # {material: material}: fold a small use into another one (six materials a model)
+
+    def _tint_of(self, col, tint, mat, fused):
+        """As monlib's, but a shade (dark / light) of a kept colour is kept too."""
+        t = super()._tint_of(col, tint, mat, fused)
+        if t and tint is None:
+            for k in self.keep_cols:
+                i = max(range(3), key=lambda j: k[j]); q = col[i] / max(k[i], 1e-6)
+                if q <= 1 and all(abs(col[j] - k[j] * q) < 2e-3 for j in range(3)):
+                    return 0.0
+                i = min(range(3), key=lambda j: k[j]); q = (col[i] - k[i]) / max(1 - k[i], 1e-6)
+                if q >= 0 and all(abs(col[j] - (k[j] + (1 - k[j]) * q)) < 2e-3 for j in range(3)):
+                    return 0.0
+        return t
 
     def weights(self, fn):
         """with m.weights(lambda p: {bone: w}): pieces inside bend by position instead of belonging to one bone."""
@@ -282,6 +296,9 @@ class BModel(Model):
     def sculpt(self, group, fn, mask=None):
         """Displace the dense skin of a fuse group. mask: fn(P) -> 0..1 array."""
         self.sculpts.setdefault(group, []).append((fn, mask))
+
+    def pattern(self, group, fn):
+        self.patterns.setdefault(group, []).append(fn)
 
     def group(self, name, voxel=None, tris=None, smooth=None, cavity=None):
         """Settings of a fuse group: voxel size (m), its triangles, smoothing passes, cavity paint."""
@@ -699,7 +716,9 @@ def _skin(m, g, pieces):
         q = (sk.V - np.array(c)) / np.array(r); d = np.sqrt((q ** 2).sum(1))
         k = strength * np.where(d < hard, 1.0, 1 - sstep(d, hard, 1.0)) * (d < 1)
         C_ += (np.array(col) - C_) * k[:, None]; T_ += (pt - T_) * k
-    C_ = sk.smooth(C_, 2, 0.6); T_ = sk.smooth(T_, 2, 0.6)
+    for fn in m.patterns.get(g, []):
+        C_ = fn(sk.V, C_)
+    C_ = sk.smooth(C_, 2 if g not in m.patterns else 1, 0.6); T_ = sk.smooth(T_, 2, 0.6)
     P_ = sk.V; s0 = 1.6 / max(0.35, m.size) ** 0.5
     n1 = fbm(P_, 2.2 * s0, 3, 31); n2 = fbm(P_, 1.3 * s0, 2, 77)
     C_ = C_ * (1 + m.noise * 1.6 * n1)[:, None] * np.stack([1 + m.hue * 1.6 * n2, 1 + m.hue * 0.3 * n2, 1 - m.hue * 1.8 * n2], 1)
@@ -1286,6 +1305,58 @@ def tote(m, c, bone, w=0.3, d=0.15, h=0.34, col=C('#e2d6b8'), col2=C('#4f9a4a'),
             k = 0.05
         return c + V((x * k, y * k, -h * min(1, v * 1.04) + sag * abs(sx) * (1 - v)))
     m.sheet(fn, n, 5, 0.014, col, bone, mat=mat, closed=True, back=0.45, flip=True, thr=50, vc=lambda u, v: mix(light(col, 0.08) if v < 0.1 else col, dark(col, 0.45), v ** 2))
+
+
+def pivot(m, rot, tip=(0, 0, 0), to=(0, 0, 0), bone='body', s=1.0):
+    """Pose of a root bone that turns by rot about the point tip of the rest pose and carries that point by `to`:
+    leaning on a pole, toppling over a heel, rocking on a base."""
+    h = m.bones[bone][0]; R_ = Euler([rad(a) for a in rot], 'XYZ').to_matrix(); q = V(tip)
+    l = q + V(to) - h - R_ @ ((q - h) * s)
+    return P((l.x, l.y, l.z), rot, s)
+
+
+def coat_w(split=0.22, k=0.75, x0=0.02, body='body', L='legL', R_='legR'):
+    """Skin weights for a long skirt that has to follow two legs: above split it stays with the body."""
+    def at(x, v):
+        q = max(0.0, (v - split) / (1 - split)) * k; l = max(0.0, min(1.0, 0.5 + x * 6))
+        return {body: 1 - q, L: q * l, R_: q * (1 - l)}
+    return at
+
+
+def p_plaid(cols, size=0.09, w=0.32, axes=((1, 0, 0), (0, 0, 1))):
+    """Woven check for a fused cloth: pass to m.pattern."""
+    def fn(P_, C_):
+        for ax, col in zip(axes, cols):
+            u = (P_ @ np.array(ax)) / size; k = (np.abs((u % 1.0) - 0.5) < w * 0.5) * 0.62
+            C_ = C_ + (np.array(col) - C_) * k[:, None]
+        return C_
+    return fn
+
+
+def straw(m, p, d, n, L, bone, spread=0.5, r=0.011, col=C('#dfb650'), seed=1, mat='srfw_thatch', bend=0.3):
+    """A bunch of loose straw sticking out of a cuff, a collar or a split seam."""
+    rnd = random.Random(seed); d = V(d).normalized(); a = d.orthogonal().normalized(); b_ = d.cross(a); p = V(p)
+    for i in range(n):
+        t = rnd.uniform(0, math.tau); k = rnd.random() ** 0.6 * spread; e = (d + (a * math.cos(t) + b_ * math.sin(t)) * k).normalized(); l = L * rnd.uniform(0.6, 1.15)
+        o = p + (a * math.cos(t) + b_ * math.sin(t)) * k * L * 0.35; c = mix(col, C('#9c6f2a') if i % 3 else C('#f6e09a'), rnd.uniform(0.1, 0.7))
+        mid = o + e * l * 0.55; end = o + e * l + V((0, 0, -bend * l))
+        bm = bmesh.new(); s_ = e.orthogonal().normalized(); u_ = e.cross(s_); vs = []
+        for q, rr in ((o, r), (mid, r * 0.9)):
+            vs.append([bm.verts.new(q + (s_ * math.cos(j * 2.094) + u_ * math.sin(j * 2.094)) * rr) for j in range(3)])
+        tp = bm.verts.new(end)
+        for j in range(3):
+            bm.faces.new((vs[0][j], vs[0][(j + 1) % 3], vs[1][(j + 1) % 3], vs[1][j])); bm.faces.new((vs[1][j], vs[1][(j + 1) % 3], tp))
+        pc = m._add(bm, c, bone, mat, None, 60); pc['vc'] = [dark(c, 0.4)] * 3 + [c] * 3 + [light(c, 0.2)]
+
+
+def chain(m, pts, r, col, bone, w=0.3, mat='srfw_iron', step=None, wts=None):
+    """Links along a path: alternate flat and edge-on square rings."""
+    P_ = _resample([V(p) for p in pts], step or r * 1.55)
+    for i, (a, b_) in enumerate(zip(P_, P_[1:])):
+        d = (b_ - a).normalized(); c = (a + b_) * 0.5; y = d.orthogonal() if abs(d.z) > 0.95 else d.cross(V((0, 0, 1))); F = frame_zy(d, y) @ Matrix.Rotation(rad(90 * (i % 2)), 3, 'Z')
+        pr = [c + F @ V((x * r * 0.72, 0, z * r * 1.25)) for x, z in ((-1, -0.5), (0, -1), (1, -0.5), (1, 0.5), (0, 1), (-1, 0.5))]
+        for q in range(6):
+            m.cone(pr[q], pr[(q + 1) % 6], r * w, r * w, light(col, 0.14) if q % 2 else col, bone, n=3, mat=mat, cap=False)
 
 
 __all__ = [n for n in globals() if not n.startswith('__')]       # the model files use the underscored helpers too
