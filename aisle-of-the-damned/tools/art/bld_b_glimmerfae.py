@@ -66,7 +66,9 @@ def sail(b, c, belly, paints, n=6, per=1, nv=5, scallop=0.0, thick=0.03, out='ke
             if v < 0.01 and scallop:
                 p = p + (c[0] - c[3]).normalized() * scallop * math.sin(math.pi * u)
             return p
-        b.surf(max(per, 2 if scallop else 1), nv, f, paints[i % len(paints)], out=out, thick=thick, crease=80)
+        fs = b.surf(max(per, 2 if scallop else 1), nv, f, paints[i % len(paints)], out=out, thick=thick, crease=80)
+        if not thick:
+            b.open_ok(fs)
 
 
 def parasol(b, r0, z0, r1, z1, n, paints, sag=0.14, nv=4, nu=3, val=0.3, sq=1.0, ribs=True, curve=1.3, seam=None):
@@ -78,12 +80,21 @@ def parasol(b, r0, z0, r1, z1, n, paints, sag=0.14, nv=4, nu=3, val=0.3, sq=1.0,
         return Vector((math.cos(a) * r, math.sin(a) * r * sq, z0 + (z1 - z0) * t ** curve - sag * math.sin(math.pi * u) * (1 - t) ** 0.7))
     for i in range(n):
         q = paints[i % len(paints)]
-        b.surf(nu, nv, lambda u, v: f(i, u, v), q, out=(0, 0, z0 - 2), crease=80)
+        b.open_ok(b.surf(nu, nv, lambda u, v: f(i, u, v), q, out=(0, 0, z0 - 2), crease=80))
         b.surf(4, 1, lambda u, v: f(i, u, 0) - Vector((0, 0, (val * (0.55 + 0.45 * math.sin(math.pi * u))) * v)), q.but(grad=(0.95, 1.02)), out=(0, 0, z0 - val / 2), thick=0.03, crease=80)
         if ribs:
             b.tube([f(i, 0, t) + Vector((0, 0, 0.03)) for t in (0, 0.35, 0.7, 1)], 0.05, seam or CORD, seg=5, caps=(False, False))
             e = f(i, 0, 0)
             b.lathe([(0.0, -0.09), (0.1, 0), (0.0, 0.1)], BRASS, seg=6, loc=e)
+    _parasol_lid(b, f, n)
+
+
+def _parasol_lid(b, f, n):
+    # one underside for the whole roof, following its eave (three.js shadows need it)
+    pts = [f(i, u, 0) for i in range(n) for u in (0, 0.5)]
+    c = sum(pts, Vector()) / len(pts)
+    for i in range(len(pts)):
+        b.ngon([pts[i], pts[(i + 1) % len(pts)], c], DRIFT_D, out=(0, 0, -1))
 
 
 def gingham(b, r, z, h, c1, c2, n=12, frill=0.24, loc=(0, 0, 0), tie=True):
@@ -406,8 +417,8 @@ def register(model):
         for i in range(10):
             a = 360 * i / 10 + 9
             with on_wall(b, a, 1.38, 4.34):
-                b.lathe([(0.3, 0), (0.37, 0.08), (0.37, 0.72), (0.25, 0.9), (0.25, 1.0)], (WARM, CYAN, ROSE)[i % 3] if i < 9 else CYAN, seg=9)
-                b.lathe([(0.28, 0.88), (0.36, 0.9), (0.36, 1.04), (0.2, 1.08)], BRASS, seg=9, crease=35)
+                b.lathe([(0.3, 0), (0.37, 0.08), (0.37, 0.72), (0.25, 0.9), (0.25, 1.0)], (WARM, CYAN, ROSE)[i % 3] if i < 9 else CYAN, seg=8)
+                b.lathe([(0.28, 0.88), (0.36, 0.9), (0.36, 1.04), (0.2, 1.08)], BRASS, seg=8, crease=35)
         parasol(b, 2.35, 5.45, 0.32, 6.6, 10, (AQUA, SAIL), sag=0.1, val=0.3, nv=3, nu=3)
         # the scoop, standing in the crown, heaped
         with b.at((0, 0, 6.5), rz=-45, rot=(0, 22, 0)):
@@ -502,6 +513,7 @@ def register(model):
             with b.at((0, -0.3, 2.86)):
                 scallop(b, 0.62, PINK)
             fsteps(b, -0.35, 0.44, 3, 1.7)
+            b.floor(1.7, 0.1, 2.0, z=0.45)
         for sx in (-1, 1):
             x = sx * 2.35
             with b.at((x, f(-1, 0.3, 0.5 - sx * 0.3).y - 0.05, 1.62)):
@@ -651,6 +663,9 @@ def register(model):
         def cabin(a, r, z, w, d, h, cols, dr, wall):
             q = math.radians(a)
             with b.at((math.cos(q) * r, math.sin(q) * r, z), rz=a + 90):
+                b.floor(w, -d / 2, d / 2)
+                for sy in (-1, 1):                                           # a coarse lining under each sail: the shadow needs an underside, the eye does not
+                    b.open_ok(b.surf(4, 2, lambda u, v: ((u - 0.5) * (w + 0.6), sy * (d / 2 + 0.43) * (1 - v), h - 0.22 + (d * 0.5 + 0.17) * v - 0.1 * math.sin(math.pi * u) * math.sin(math.pi * (0.15 + 0.83 * v))), DRIFT_D, out='down'))
                 for sy in (-1, 1):
                     b.surf(2, 1, lambda u, v: (-w / 2 + w * u, sy * d / 2, h * v), wall, out=(0, 0, h / 2))
                 for sx in (-1, 1):
@@ -661,7 +676,7 @@ def register(model):
                     with b.at((sx * w / 2, 0, h * 0.32), rz=90 * sx):
                         arch_window(b, 0.55, 0.7, DRIFT_L, 'glow_warm', bars=(1, 1))
                 for sy in (-1, 1):
-                    sail(b, [(-w / 2 - 0.3, sy * (d / 2 + 0.35), h - 0.12), (w / 2 + 0.3, sy * (d / 2 + 0.35), h - 0.12), (w / 2 + 0.24, 0, h + d * 0.5), (-w / 2 - 0.24, 0, h + d * 0.5)], (0, 0, -0.1), cols, n=7, nv=3, scallop=0.15, out='up')
+                    sail(b, [(-w / 2 - 0.3, sy * (d / 2 + 0.35), h - 0.12), (w / 2 + 0.3, sy * (d / 2 + 0.35), h - 0.12), (w / 2 + 0.24, 0, h + d * 0.5), (-w / 2 - 0.24, 0, h + d * 0.5)], (0, 0, -0.1), cols, n=7, nv=3, scallop=0.15, thick=0, out='up')
                 b.tube([(-w / 2 - 0.35, 0, h + d * 0.5 + 0.02), (w / 2 + 0.35, 0, h + d * 0.5 + 0.02)], 0.055, DRIFT_L, seg=5)
                 with b.at((-w * 0.18, -d / 2 - 0.02, 0)):
                     door(b, dr, DRIFT_L, IRONF, w=0.75, h=1.4, n=3, fr=0.13, straps=False)

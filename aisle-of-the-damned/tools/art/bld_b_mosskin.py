@@ -48,7 +48,7 @@ def cap_z(r, h, wave, ph, x, y):
 
 
 def cap(b, r, h, loc, paint, gill=GILL, stalk_r=0.5, seg=30, lip=0.16, warts=10, wart=WART, wave=0.1, tilt=(0, 0), gills=True, wr=0.24, ph=None, sticker=False, moss=0.0, rim='#e3bd94', squash=(1, 1), rings=8):
-    """One toadstool cap, rim at loc: a rolled lip, a wavy edge, warts lying on the skin, pleated gills beneath."""
+    """One toadstool cap, rim at loc: a rolled lip, a wavy edge, warts lying on the skin (its underside comes from B.close_shells)."""
     ph = b.rnd.random() * 6 if ph is None else ph
     n = rings
     seg = max(12, round(seg * 0.86))
@@ -64,10 +64,6 @@ def cap(b, r, h, loc, paint, gill=GILL, stalk_r=0.5, seg=30, lip=0.16, warts=10,
         o = b.w((0, 0, 0))
         q = paint.but(fn=capfn(o.x, o.y, r, h, ph, rim, moss))
         b.lathe(prof, q, seg=seg, mod=mod, crease=75, out=(0, 0, -0.2), uvo=(0, 0), squash=squash)
-        if gills:
-            m = 2 * round(seg * 0.75)
-            b.lathe([(stalk_r, -lip * 0.2 - 0.05), (r * 0.55, -lip * 0.75 - 0.02), (r * 0.9, -lip * 0.75)], gill, seg=m, crease=20, flip=True, out=(0, 0, 9), squash=squash,
-                    mod=lambda a, rr, z: (mod(a, rr, 0)[0], z + mod(a, rr, 0)[1] + (0.07 * r * (1 if round(a / tau * m) % 2 else 0) * (1 - abs(rr / r - 0.55)) if rr < r * 0.88 else 0)))
         for k in range(int(round(moss * 5))):
             a, rr = ph + 1.1 + k * 0.5, r * (0.35 + 0.13 * (k % 3))
             x, y = math.cos(a) * rr * squash[0], math.sin(a) * rr * squash[1]
@@ -108,7 +104,7 @@ def tin_chimney(b, loc, r=0.2, n=3, lean=0.05, smoke=True, labels=None):
     for i in range(n):
         lab = P(M_WOOD, (labels or LABELS)[(i + b.seed) % 5], dirt=0, jit=0.05, grad=(0.92, 1.06))
         with b.at((x + b.rnd.uniform(-lean, lean), y + b.rnd.uniform(-lean, lean), z + i * hh * 0.97), rot=(b.rnd.uniform(-4, 4), b.rnd.uniform(-4, 4), b.rnd.uniform(0, 90))):
-            tin(b, r * (1 - 0.05 * i), hh, lab, TINM, seg=10, lid=False)
+            tin(b, r * (1 - 0.05 * i), hh, lab, TINM, seg=9, lid=False)
     zt = z + n * hh * 0.97
     with b.at((x, y, zt), rot=(9, -7, 0)):                                  # the last tin's lid, bent up as a cowl
         b.lathe([(r * 1.2, 0.13), (r * 1.22, 0.16), (0, 0.24)], TINM, seg=11, out=(0, 0, -2))
@@ -137,9 +133,9 @@ def bracket(b, a_deg, r0, z, w, d, t, paints, seg=10, droop=0.12):
             wob = 1 + 0.05 * math.sin(a * 7 + ph) + 0.03 * math.sin(a * 13)
             return (x0 + math.cos(a) * d * k * wob, math.sin(a) * w / 2 * (0.25 + 0.75 * k) * wob, zz - droop * k * k)
         for (k0, k1, z0, z1, pt) in ((0.0, 0.42, 0.12 * t, 0.0, band), (0.42, 0.74, 0.0, -0.02, mid), (0.74, 0.96, -0.02, -0.12, band.but(c=mix(band.c, mid.c, 0.3)))):
-            b.surf(seg, 1, lambda u, v: f(u, k0 + (k1 - k0) * v, z0 + (z1 - z0) * v), pt, out='up', crease=85)
+            b.open_ok(b.surf(seg, 1, lambda u, v: f(u, k0 + (k1 - k0) * v, z0 + (z1 - z0) * v), pt, out='up', crease=85))
         ring = [(0.96, -0.12), (1.0, -0.12 - t * 0.35), (0.95, -0.12 - t * 0.8), (0.3, -0.12 - t * 1.15)]
-        b.surf(seg, 3, lambda u, v: f(u, *ring[round(v * 3)]), lipc, out=(x0 + d * 0.3, 0, 0.2), crease=85)
+        b.open_ok(b.surf(seg, 3, lambda u, v: f(u, *ring[round(v * 3)]), lipc, out=(x0 + d * 0.3, 0, 0.2), crease=85))
 
 
 BR_OCHRE = (P(M_CAP, '#a8602c', alt='#7e4424', dirt=0), P(M_CAP, '#d8953e', alt='#c07a30', dirt=0), P(M_CAP, '#f0dcae', alt='#d8b880', dirt=0, grad=(0.75, 1.05)))
@@ -298,10 +294,10 @@ def register(model):
                     x, zz = q * 0.34 * math.cos(tau * k / 6), q * 0.34 * math.sin(tau * k / 6)
                     with b.at((x, -0.03, zz)):
                         gl = ('glow_green', 'glow_warm', 'glow_green')[k % 3]
-                        b.sweep(b.rect(0.05, 0.14, 0), [(math.cos(tau * i / 8) * 0.155, 0, math.sin(tau * i / 8) * 0.155) for i in range(9)], BOT, up=(0, -1, 0), caps=(False, False))
-                        b.ngon([(math.cos(tau * i / 8) * 0.155, -0.04, math.sin(tau * i / 8) * 0.155) for i in range(8)], P(gl, '#fff'), out=(0, -1, 0))
+                        b.sweep(b.rect(0.05, 0.14, 0), [(math.cos(tau * i / 7) * 0.155, 0, math.sin(tau * i / 7) * 0.155) for i in range(8)], BOT, up=(0, -1, 0), caps=(False, False))
+                        b.ngon([(math.cos(tau * i / 7) * 0.155, -0.04, math.sin(tau * i / 7) * 0.155) for i in range(7)], P(gl, '#fff'), out=(0, -1, 0))
         # the roof garden: a glass-lidded stair, a grove, tins, washing on a line
-        toadstool(b, -0.75, 0.85, 1.75, PLUM, z=2.9, seg=18, warts=6, lean=(-4, -6)); toadstool(b, -1.25, 0.15, 1.0, PLUM, z=2.92, lean=(3, -12)); toadstool(b, 0.1, 1.35, 0.9, RUSSET, z=2.92)
+        toadstool(b, -0.75, 0.85, 1.75, PLUM, z=2.9, seg=16, warts=6, lean=(-4, -6)); toadstool(b, -1.25, 0.15, 1.0, PLUM, z=2.92, lean=(3, -12)); toadstool(b, 0.1, 1.35, 0.9, RUSSET, z=2.92)
         tin_chimney(b, (0.95, 0.55, 2.85), r=0.25, n=3)
         with b.at((0.35, -0.75, 2.88)):
             b.lathe([(0.46, 0), (0.46, 0.16), (0.38, 0.2)], TIMBER_L, seg=10, crease=30)
@@ -327,13 +323,15 @@ def register(model):
             q = r * (1 + 0.035 * math.sin(9 * a + 1.5 * math.sin(x * 0.8 + ph)) + 0.02 * math.sin(17 * a + x) + 0.03 * math.sin(x * 1.3 + ph) + 0.05 * sstep(0.12, 0, min(v, 1 - v)))
             return (x, math.sin(a) * q, zc + math.cos(a) * q * squash)
         b.surf(seg, nx, f, paint, cu=True, out=((x0 + x1) / 2, 0, zc), crease=70, swap=True)
+        for v in (0, 1):                                                    # lids behind the sawn ends, so low sun does not shine through
+            b.ngon([f(i / seg, v) for i in range(seg)], paint, out=(2 * v - 1, 0, 0))
 
     def ring_end(b, r, sx, glow='glow_warm'):
         """The sawn end of a log in the local x-z plane facing -y: rings, a split, a round window."""
         rr = [1.0, 0.88, 0.7, 0.55, 0.4]
         cols = ('#8a5c34', '#d8ab6a', '#b98548', '#d3a462', '#a97640')
         for i in range(4):
-            b.surf(18, 1, lambda u, v: (lambda a, q: (math.cos(a) * q, -0.03 * i, math.sin(a) * q))(tau * u, r * (rr[i] + (rr[i + 1] - rr[i]) * v) * (1 + 0.02 * math.sin(3 * tau * u + 1))), HEART.but(c=cols[i], alt=None, jit=0.03), cu=True, out=(0, 5, 0), crease=80)
+            b.surf(16, 1, lambda u, v: (lambda a, q: (math.cos(a) * q, -0.03 * i, math.sin(a) * q))(tau * u, r * (rr[i] + (rr[i + 1] - rr[i]) * v) * (1 + 0.02 * math.sin(3 * tau * u + 1))), HEART.but(c=cols[i], alt=None, jit=0.03), cu=True, out=(0, 5, 0), crease=80)
         with b.at((0, -0.16, 0)):
             round_window(b, r * 0.42, TIMBER_L, glow, seg=12, t=0.13, depth=0.2)
 
@@ -342,7 +340,7 @@ def register(model):
         # the Returns Counter: a fallen trunk hollowed into a shop, a teal cap stuck all over with price stickers
         # over the door, a chute that takes anything back, and the compost bays where it all goes
         R, ZC = 1.95, 1.72
-        log_uv_bark(b, -4.12, 4.12, R, ZC, BARK.but(up='#6f7f3a', upk=0.6), seg=26, nx=14, ph=0.6)
+        log_uv_bark(b, -4.12, 4.12, R, ZC, BARK.but(up='#6f7f3a', upk=0.6), seg=26, nx=11, ph=0.6)
         for sx in (-1, 1):
             with b.at((sx * 4.13, 0, ZC), rz=90 * sx):
                 ring_end(b, R * 0.98, sx)
@@ -360,7 +358,7 @@ def register(model):
         # the entrance stalk and its cap
         with b.at((0, -1.5, 0)):
             b.lathe([(2.0, -0.05), (1.72, 0.3), (1.5, 0.9), (1.38, 1.8), (1.34, 2.8), (1.42, 3.7), (1.62, 4.1)], STALK, seg=28, crease=80, mod=lambda a, r, z: (r * (1 + 0.15 * max(0, 1 - z / 1.1) * (0.5 + 0.5 * math.cos(6 * a + 0.6)) + 0.03 * math.sin(3 * a)), z))
-            cap(b, 3.05, 1.75, (0, 0.1, 3.95), TEAL, stalk_r=1.4, seg=34, lip=0.3, warts=9, wr=0.42, wave=0.17, tilt=(9, 3), ph=1.2, sticker=True, rim='#cfe0b0', moss=0.6)
+            cap(b, 3.05, 1.75, (0, 0.1, 3.95), TEAL, stalk_r=1.4, seg=32, lip=0.3, warts=9, wr=0.42, wave=0.17, tilt=(9, 3), ph=1.2, sticker=True, rim='#cfe0b0', moss=0.6)
             for a, z in ((-52, 2.55), (52, 2.5)):
                 with on_wall(b, a, 1.36, z):
                     round_window(b, 0.3, TIMBER_L, 'glow_warm', seg=11, t=0.11)
@@ -396,7 +394,7 @@ def register(model):
                 toadstool(b, 0.0, 0.0, 0.5, (OCHRE, RUSSET)[i], z=0.28, warts=0, seg=7)
         for x, z, r in ((-2.4, 2.35, 0.34), (0, 2.55, 0.42), (2.4, 2.35, 0.34)):                 # windows over the bays
             with b.at((x, math.sqrt(R * R - (z - ZC) ** 2) - 0.02, z), rz=180, rot=(-14, 0, 0)):
-                round_window(b, r, TIMBER_L, 'glow_warm', seg=11, t=0.12)
+                round_window(b, r, TIMBER_L, 'glow_warm', seg=10, t=0.12)
         with b.at((1.2, 0, 0)):
             bracket(b, 90, 1.88, 2.5, 1.3, 0.62, 0.2, BR_OCHRE, seg=9)
         # compost bays behind
