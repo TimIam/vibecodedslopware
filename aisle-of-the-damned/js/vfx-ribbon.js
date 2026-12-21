@@ -134,7 +134,14 @@ export function createRibbons({ order = 8 } = {}) {
     // through `n` points [x,y,z,...] (oldest first), thin at the old end
     trail(pts, n, w, st, c, c2, a, k, add = 0, taper = 1, seed = 0) {
       if (n < 2) return; style(st, c, c2, a, k, add, w, seed);
-      for (let i = 0; i < n; i++) { const o = i * 3, p = Math.max(0, i - 1) * 3, q = Math.min(n - 1, i + 1) * 3, u = i / (n - 1); putB(pts[o], pts[o + 1], pts[o + 2], pts[q] - pts[p], pts[q + 1] - pts[p + 1], pts[q + 2] - pts[p + 2] + 1e-5, w * (1 - taper + taper * u), u); }
+      // a smooth curve through the points (Catmull-Rom, three steps a piece): a homing trail has no corners
+      const m = (n - 1) * 3;
+      for (let i = 0; i <= m; i++) {
+        const s = Math.min(n - 2, Math.floor(i / 3)), f = i / 3 - s, f2 = f * f, f3 = f2 * f, u = i / m, a0 = Math.max(0, s - 1) * 3, a1 = s * 3, a2 = a1 + 3, a3 = Math.min(n - 1, s + 2) * 3;
+        const k0 = (-f3 + 2 * f2 - f) / 2, k1 = (3 * f3 - 5 * f2 + 2) / 2, k2 = (-3 * f3 + 4 * f2 + f) / 2, k3 = (f3 - f2) / 2, d0 = (-3 * f2 + 4 * f - 1) / 2, d1 = (9 * f2 - 10 * f) / 2, d2 = (-9 * f2 + 8 * f + 1) / 2, d3 = (3 * f2 - 2 * f) / 2;
+        putB(pts[a0] * k0 + pts[a1] * k1 + pts[a2] * k2 + pts[a3] * k3, pts[a0 + 1] * k0 + pts[a1 + 1] * k1 + pts[a2 + 1] * k2 + pts[a3 + 1] * k3, pts[a0 + 2] * k0 + pts[a1 + 2] * k1 + pts[a2 + 2] * k2 + pts[a3 + 2] * k3,
+          pts[a0] * d0 + pts[a1] * d1 + pts[a2] * d2 + pts[a3] * d3, pts[a0 + 1] * d0 + pts[a1 + 1] * d1 + pts[a2 + 1] * d2 + pts[a3 + 1] * d3, pts[a0 + 2] * d0 + pts[a1 + 2] * d1 + pts[a2 + 2] * d2 + pts[a3 + 2] * d3 + 1e-5, w * (1 - taper + taper * u), u);
+      }
     },
     step(dt) {
       for (let i = 0; i < CAP; i++) {

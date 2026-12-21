@@ -893,6 +893,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null }) {
     b.spread = ev.halfAngle || 0.6;
     // Launch the leading edge from the mouth. Invert the same drag used by the pool
     // so the leading embers reach the edge of the cone on the impact beat.
+    b.lead = ev.windup || 0.5;   // a tongue burns out soon after it gets there, so the fire stops at the cone's edge
     b.travel = ev.windup ? (1 - Math.exp(-2.2 * ev.windup)) / 2.2 : FIRE_K;
     for (let k = 0; k < 18; k++) flame(b);
   }
@@ -900,19 +901,19 @@ export function createVfx({ scene, camera, G, objOf, quality = null }) {
   function flame(b, pre = 0) {
     const e = ent(b.id), br = e ? bodyR(e) : 2, h = e ? tall(e) : 4;
     const a = b.f + rs(b.spread) * rnd(0.35, 1), sn = Math.sin(a), cs = Math.cos(a);
-    const life = rnd(0.55, 0.75), reach = (b.r - br * 0.9) * rnd(0.45, 0.92), v0 = reach / b.travel, t0 = pre * life;
+    const life = clamp(b.lead * rnd(1.15, 1.45), 0.36, 0.75), reach = (b.r - br * 0.9) * rnd(0.45, 0.92), v0 = reach / b.travel, t0 = pre * life;
     const my = h * 0.36, vy0 = (rnd(0.5, 1.5) - my) / FIRE_K;
     const adv = (1 - Math.exp(-2.2 * t0)) / 2.2, vk = Math.exp(-2.2 * t0);
     const x = b.x + Math.sin(b.f) * br * 0.9 + sn * v0 * adv, z = b.z + Math.cos(b.f) * br * 0.9 + cs * v0 * adv, y = my + vy0 * adv;
     const put = (i, grav) => { PS.age[i] = t0 * (PS.life[i] / life); PS.drag[i] = 2.2; PS.grav[i] = grav; return i; };
     const big = 1.3 + reach * 0.2, n = b.n++;   // a tongue at the far end stops on the edge that burns
     // the body of the fire
-    let i = put(spr(n & 1 ? SP.fire1 : SP.fire3, x, y, z, sn * v0 * vk, vy0 * vk, cs * v0 * vk, life, 0.7, big, 0xff9428, 0xb81806, 0.92, 0.14), 1.4);
-    PS.rot[i] = rs(0.5) - (n & 2 ? 0 : 0.5); PS.vr[i] = rs(1.6); PS.asp[i] = n & 2 ? 1.2 : 1; PS.grow[i] = 1.7; PS.fin[i] = 0.06; PS.fout[i] = 0.34;   // every other tongue mirrored
+    let i = put(spr(n & 1 ? SP.fire1 : SP.fire3, x, y, z, sn * v0 * vk, vy0 * vk, cs * v0 * vk, life, 0.7, big, 0xff8a20, 0xa81404, 0.9, 0.05), 1); PS.hot[i] = 0.72;
+    PS.rot[i] = rs(0.5) - (n & 2 ? 0 : 0.5); PS.vr[i] = rs(1.6); PS.asp[i] = n & 2 ? 1.2 : 1; PS.grow[i] = 1.7; PS.fin[i] = 0.06; PS.fout[i] = 0.5; PS.er[i] = 1;   // every other tongue mirrored
     // its white-hot heart, close to the mouth
     if (n % 2 === 0) { i = put(spr(SP.glow, x, y, z, sn * v0 * vk * 0.82, vy0 * vk, cs * v0 * vk * 0.82, life * 0.62, 0.5, big * 0.7, 0xfff4c0, 0xff9a18, 0.62, 1), 1.5); PS.fin[i] = 0.05; PS.fout[i] = 0.7; }
     // smoke that only shows once the puff has slowed and cooled
-    if (n % 3 === 0) { i = put(spr(SP.smoke, x, y, z, sn * v0 * vk * 0.9, vy0 * vk, cs * v0 * vk * 0.9, life * 1.7, 0.7, big * 1.05, 0x5a4a46, 0x32282c, 0.45, 0), 2.4); PS.rot[i] = rnd(TAU); PS.vr[i] = rs(0.9); PS.fin[i] = 0.42; PS.fout[i] = 0.5; PS.grow[i] = 1.6; }
+    if (n % 3 === 0) { i = put(spr(SP.smoke, x, y, z, sn * v0 * vk * 0.62, vy0 * vk, cs * v0 * vk * 0.62, life * 1.7, 0.7, big * 1.05, 0x5a4a46, 0x32282c, 0.45, 0), 2.4); PS.rot[i] = rnd(TAU); PS.vr[i] = rs(0.9); PS.fin[i] = 0.42; PS.fout[i] = 0.5; PS.grow[i] = 1.6; }
     // embers thrown past the end
     if (n % 2 === 1) { i = put(spr(SP.spark, x, y, z, sn * v0 * vk * rnd(1, 1.3), vy0 * vk + rnd(0, 3), cs * v0 * vk * rnd(1, 1.3), life * rnd(1.1, 1.7), 0.17, 0.05, 0xfff0b0, 0xff5a10, 1, 1), -3); PS.mode[i] = 1; PS.str[i] = 0.03; PS.drag[i] = 1.5; PS.fout[i] = 0.5; }
   }
@@ -946,8 +947,12 @@ export function createVfx({ scene, camera, G, objOf, quality = null }) {
   let slN = 0; const ICONQ = [];
   function badge(cell, c, rot = 0, s = 1) { if (slN < 5) { const q = ICONQ[slN] || (ICONQ[slN] = {}); q.cell = cell; q.c = c; q.rot = rot; q.s = s; slN++; } }
   function flushBadges(x, y, z, k) { for (let n = 0; n < slN; n++) { const q = ICONQ[n], o = (n - (slN - 1) / 2) * 0.66 * k; PS.imm(q.cell, x + _right.x * o, y, z + _right.z * o, 0.72 * k * q.s, 0.72 * k * q.s, q.rot, q.c, 1, 0); } slN = 0; }
+  // A whole pack slowed at once: the first nine keep the full dressing (tape, rope, jam), the rest wear a thin ring
+  // in the same colour and the same badge, so the monsters under it stay readable. The target always has it all.
+  const FULL = new WeakSet(); let fullN = 0, fullLast = 0;
+  function dressed(fx, e) { if (FULL.has(fx)) { fullN++; return true; } if (e === G.target) return true; if (fullLast >= 9) return false; FULL.add(fx); fullLast++; fullN++; return true; }
   function statuses(dt) {
-    const ents = world.ents, t = world.t, rx = _right.x, rz = _right.z; rel = 1;
+    const ents = world.ents, t = world.t, rx = _right.x, rz = _right.z; rel = 1; fullLast = fullN; fullN = 0;
     for (let n = 0; n < ents.length; n++) {
       const e = ents[n]; if (e.despawn) continue;
       const R = recs.get(e.id); if (!R) continue;
@@ -972,14 +977,16 @@ export function createVfx({ scene, camera, G, objOf, quality = null }) {
             }
             for (const kind of ['root', 'snare']) if (visibleEffect(cc[kind])) {
               const fx = cc[kind], how = originOf(e, kind, fx), o = ctxOf(e, dt, h, br); let t0 = SEEN.get(fx); if (t0 === undefined) SEEN.set(fx, t0 = now); o.t0 = t0; o.src = fx.src != null ? ent(fx.src) : null;
-              if (SK.held[how]) SK.held[how](o);
-              else if (!how && !HOW.has(fx) && now - t0 < 0.12) continue;
+              if (!how && !HOW.has(fx) && now - t0 < 0.12) continue;
+              const lite1 = !dressed(fx, e);
+              if (lite1) PD.immFlat(DC.ring, x, 0.061, z, br * 3.2, br * 3.2, e.id, ABILITY[how]?.c || 0x9fe4ff, 0.9, 0.1);
+              else if (SK.held[how]) SK.held[how](o);
               else if (how === 'web' || how === 'net_throw') { PD.immFlat(DC.frost, x, 0.062, z, br * 4.4, br * 4.4, e.id, 0xf4f4f4, 0.95, 0); for (let k = 0; k < 5; k++) { const a = k * TAU / 5 + e.id; RB.strand(x + Math.cos(a) * br * 1.7, 0.05, z + Math.sin(a) * br * 1.7, x + Math.cos(a) * br * 0.5, h * (0.35 + 0.12 * (k & 1)), z + Math.sin(a) * br * 0.5, 0.035, RS.rope, 0xf4f4f0, 0xffffff, 1, 1, 0, 0.08, 0, 0, 0, 5); } }
               else if (how === 'frostbolt' || how === 'freeze') { PD.immFlat(DC.frost, x, 0.062, z, br * 4, br * 4, 0.4 + e.id, 0xb8ecff, 0.95, 0.15); for (let k = 0; k < 5; k++) { const a = k * TAU / 5 + e.id; SD.imm('shard', SP.white, x + Math.cos(a) * br, 0.16 * h, z + Math.sin(a) * br, 0.8, 0.36 * h, 0.8, Math.sin(a) * 0.4, 0, -Math.cos(a) * 0.4, 0xa8e8ff); } tb += 0.16; tg += 0.08; }
               else if (how === 'slow_spit') { PD.immFlat(DC.splatB, x, 0.062, z, br * 4.4, br * 4.4, e.id, 0xc8c040, 0.95, 0); if (tick(3)) { const i = spr(SP.goo, x + rs(br), 0.3, z + rs(br), 0, 0.3, 0, 0.6, 0.14, 0.3, 0xd8d048, 0xd8d048, 1, 0); PS.fout[i] = 0.2; } }
               else if (kind === 'root') { PD.immFlat(DC.vines, x, 0.065, z, br * 4.2, br * 4.2, 0.25 * Math.sin(now * 0.8) + e.id, 0x74d455, 1, 0); for (let k = 0; k < 4; k++) { const a = k * TAU / 4 + 0.6 + e.id, sw = Math.sin(now * 2.2 + k * 1.7) * 0.1, s = clamp(h * 0.42, 0.5, 1.4); PS.imm(SP.vine, x + Math.cos(a) * br * 0.85, s * 0.5, z + Math.sin(a) * br * 0.85, s * (k % 2 ? -1 : 1), s, sw, 0x7bdc5a, 1, 0); } tg += 0.1; }
               else { for (let k = 0; k < 2; k++) { const u = fr(now * 0.9 + k * 0.5); PD.immFlat(DC.arrows, x, 0.062, z, br * (4.4 - 1.8 * u), br * (4.4 - 1.8 * u), e.id, 0x9fe4ff, Math.sin(u * Math.PI) * 0.8, 0.1); } PD.immFlat(DC.ring, x, 0.061, z, br * 3, br * 3, 0, 0x9fe4ff, 0.8, 0.1); }
-              if (kind === 'snare') badge(SP.snail, 0xffffff, 0, 0.95);
+              if (kind === 'snare') badge(SP.snail, 0xffffff, 0, lite1 ? 0.7 : 0.95);
             }
             if (visibleEffect(cc.silence)) badge(SP.mute, 0xffffff, 0, 1.1);
             if (visibleEffect(cc.fear)) {
@@ -1042,7 +1049,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null }) {
                 if (tick(song ? 2.2 : 1.4)) { const i = spr(song ? SP.note : a.key === 'chant_safety' ? SP.hardhat : SP.horn, x + rs(0.8), hy - 0.2, z + rs(0.8), rs(0.5), 1.1, rs(0.5), 1.3, 0.3, 0.5, 0xffffff, song ? c : 0xffffff, 1, 0); PS.rot[i] = rs(0.4); PS.vr[i] = rs(1.2); PS.fin[i] = 0.15; PS.fol[i] = e.id; }
                 break;
               }
-              case 'bubble': SD.immShell('dome', x, 0, z, now * 0.2, br + 0.6, h * 1.22, 1, c, 0.62 + 0.1 * Math.sin(now * 9), 1, 0.35); if (a.key === 'store_credit') for (let q = 0; q < 4; q++) { const an = now * 1.6 + q * TAU / 4; SD.imm('card', SP.coupon, x + Math.cos(an) * (br + 0.62), cy + 0.2 * Math.sin(now * 2 + q), z + Math.sin(an) * (br + 0.62), 0.4, 0.4, 1, 0, Math.PI / 2 - an, 0, 0xffffff); } tr += cR(c) * 0.08; tg += cG(c) * 0.08; tb += cB(c) * 0.08; break;
+              case 'bubble': SD.immShell('dome', x, 0, z, now * 0.2, br + 0.6, h * 1.22, 1, c, 0.4 + 0.07 * Math.sin(now * 9), 1, 0.35); if (a.key === 'store_credit') for (let q = 0; q < 4; q++) { const an = now * 1.6 + q * TAU / 4; SD.imm('card', SP.coupon, x + Math.cos(an) * (br + 0.62), cy + 0.2 * Math.sin(now * 2 + q), z + Math.sin(an) * (br + 0.62), 0.4, 0.4, 1, 0, Math.PI / 2 - an, 0, 0xffffff); } tr += cR(c) * 0.08; tg += cG(c) * 0.08; tb += cB(c) * 0.08; break;
               case 'mark': badge(a.key === 'called_out' ? SP.clip : a.key === 'price_gouge' ? SP.ptag : s.icon, s.icon === SP.arrow ? c : 0xffffff, s.down ? Math.PI : 0.06 * Math.sin(now * 4 + k)); break;
               case 'link': { const pet = e.petId != null ? ent(e.petId) : null; if (pet && pet.alive) RB.strand(x, cy, z, pet.x, chestY(pet), pet.z, 0.08, RS.chain, 0xffc060, 0xffffff, 0.95, 1, 0, 0.3, 0.05, now * 3); break; }
               case 'dot': {
@@ -1100,7 +1107,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null }) {
       const u = Math.min(1, (now - L.t0) / 0.45), pop = u < 1 ? 1 - Math.pow(1 - u, 3) + 0.3 * Math.sin(u * Math.PI) : 1, tier = L.tier, c = L.c, pulse = 0.5 + 0.5 * Math.sin(now * 3 + g.x * 1.3);
       PD.immFlat(DC.ring, g.x, 0.056, g.z, 1.05 + tier * 0.26, 1.05 + tier * 0.26, now * 0.6 + g.x, c, 0.6 + tier * 0.08, 0.15);   // an inked ring: the drop reads on pale stone
       if (tier >= 2) { PD.immFlat(DC.disc, g.x, 0.055, g.z, 1.4 + tier * 0.3, 1.4 + tier * 0.3, 0, c, 0.16 + tier * 0.05, 0.9); SD.immShell('wall', g.x, 0, g.z, now * 0.3, 0.17 + tier * 0.055, L.h * pop, 1.15, c, (0.5 + tier * 0.1) * (0.88 + 0.12 * pulse), 1, 0.35); }
-      if (tier >= 4) { PD.immFlat(DC.rune, g.x, 0.057, g.z, 2.5, 2.5, now * 0.6, c, 0.95, 0.2); SD.immShell('wall', g.x, 0, g.z, -now * 0.5, 0.1, L.h * pop * 1.05, 1, 0xffffff, 0.9, 1, 0.7); for (let k = 0; k < tier - 2; k++) { const a = now * 1.4 + k * TAU / (tier - 2), q = fr(now * 0.35 + k * 0.33); SD.imm('card', SP.ptag, g.x + Math.cos(a) * 0.6, 0.4 + q * L.h * 0.6, g.z + Math.sin(a) * 0.6, 0.3 * Math.sin(q * Math.PI), 0.3 * Math.sin(q * Math.PI), 1, 0, Math.PI / 2 - a, 0, lite(c, 0.45)); } }
+      if (tier >= 4) { PD.immFlat(DC.rune, g.x, 0.057, g.z, 2.5, 2.5, now * 0.6, c, 0.95, 0.2); SD.immShell('wall', g.x, 0, g.z, -now * 0.5, 0.075, L.h * pop * 1.05, 1, lite(c, 0.6), 0.6, 1, 0.5); for (let k = 0; k < tier - 2; k++) { const a = now * 1.4 + k * TAU / (tier - 2), q = fr(now * 0.35 + k * 0.33); SD.imm('card', SP.ptag, g.x + Math.cos(a) * 0.6, 0.4 + q * L.h * 0.6, g.z + Math.sin(a) * 0.6, 0.3 * Math.sin(q * Math.PI), 0.3 * Math.sin(q * Math.PI), 1, 0, Math.PI / 2 - a, 0, lite(c, 0.45)); } }
       if (tier >= 1) { const ph = now * (0.6 + tier * 0.14) + g.x, v = fr(ph) / 0.5; if (v < 1) { const sd = Math.floor(ph), s = Math.sin(v * Math.PI) * (0.4 + tier * 0.1); PS.imm(SP.sparkle, g.x + (hash(sd, g.x, 1) - 0.5) * 0.7, 0.3 + hash(sd, g.z, 2) * (0.4 + tier * 0.12), g.z + (hash(sd, g.z, 3) - 0.5) * 0.5, s, s, v * 2, lite(c, 0.5), 1, 0.35); } }
       if (tier >= 2 && Math.random() < dt * (tier - 1) * 1.5) { const i = spr(SP.sparkle, g.x + rs(0.45), rnd(0.2, L.h * 0.5), g.z + rs(0.45), 0, rnd(0.6, 1.5), 0, 0.9, 0.34, 0.1, 0xffffff, c, 1, 0.4); PS.fin[i] = 0.3; }
     }
