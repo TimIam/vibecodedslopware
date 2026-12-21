@@ -83,13 +83,20 @@ class ModelC(Model):
     def disp(self, group, fn):
         self.disps[group] = fn
 
+    def _each(self, pc):
+        if isinstance(pc, list):
+            for q in pc:
+                yield from self._each(q)
+        else:
+            yield pc
+
     def shade(self, pc, fn):
-        for q in (pc if isinstance(pc, list) else [pc]):
+        for q in self._each(pc):
             q['cf'] = fn
         return pc
 
     def skin(self, pc, fn):
-        for q in (pc if isinstance(pc, list) else [pc]):
+        for q in self._each(pc):
             q['wf'] = fn
         return pc
 
@@ -439,7 +446,7 @@ def build_c(m, out_dir=OUT, keep_scene=False):
         up = n.z * 0.5 + 0.5
         lt = [m.cool[k] + (m.warm[k] - m.cool[k]) * smooth(0.12, 0.95, up) for k in range(3)]
         k_ao = 1 - (1 - m.ao) * smooth(0.0, 0.9, occ)
-        val = 1 + 0.13 * nz(v, 0.9, 5) + 0.09 * nz(v, 2.7, 31) + 0.05 * nz(v, 7.0, 77)
+        val = 1 + 0.10 * nz(v, 0.9, 5) + 0.05 * nz(v, 2.7, 31)      # the finer change of tone comes from the tile
         hu = m.hue * (nz(v, 0.7, 101) + 0.5 * nz(v, 2.2, 151))
         e = curv[i]
         wear = smooth(0.12, 0.5, -e) * m.edge; seam = smooth(0.08, 0.45, e)
