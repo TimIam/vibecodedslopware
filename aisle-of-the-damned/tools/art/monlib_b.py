@@ -1359,4 +1359,35 @@ def chain(m, pts, r, col, bone, w=0.3, mat='srfw_iron', step=None, wts=None):
             m.cone(pr[q], pr[(q + 1) % 6], r * w, r * w, light(col, 0.14) if q % 2 else col, bone, n=3, mat=mat, cap=False)
 
 
+def cog(m, c, axis, R_, n, h, col, bone, mat='srfw_brass', hole=0.3, tooth=0.2, hub=True, up=(0, 0, 1), spokes=0, face=None):
+    """A gear: toothed rim, raised hub, optional darker web between rim and hub (reads as spokes)."""
+    c = V(c); F = frame_zy(axis, up); pts = []
+    for i in range(n):
+        for a, r in ((-0.30, 1 - tooth), (-0.17, 1.0), (0.17, 1.0), (0.30, 1 - tooth)):
+            t = math.tau * (i + a) / n; pts.append(c + F @ V((R_ * r * math.cos(t), R_ * r * math.sin(t), 0)))
+    m.fin(pts, h, col, bone, mat=mat, thr=30)
+    if face:
+        m.lathe([(R_ * 0.62, 0), (R_ * 0.62, h * 0.56), (0, h * 0.56)], face, bone, base=c, axis=axis, n=12, mat=mat, thr=30)
+    for i in range(spokes):
+        F2 = F @ Matrix.Rotation(math.pi * i / spokes, 3, 'Z'); m.bx(c + F @ V((0, 0, h * 0.3)), (R_ * 1.3, R_ * 0.16, h * 0.9), light(col, 0.1), bone, rot=F2, mat=mat, bevel=R_ * 0.03)
+    if hub:
+        m.lathe([(R_ * hole, 0), (R_ * hole, h * 0.8), (R_ * hole * 0.7, h * 1.0), (0, h * 1.0)], light(col, 0.16), bone, base=c, axis=axis, n=8, mat=mat, thr=40)
+
+
+def flame3(m, p, d, bone, s=1.0, outer=C('#ff7a18'), inner=C('#ffd84a'), mat='glow'):
+    """A fat cartoon flame on two bones (bone, bone + '2'): body, licking tip, side tongue, bright heart."""
+    p, d = V(p), V(d).normalized(); a = d.orthogonal().normalized(); b_ = d.cross(a)
+    m.bone(bone + '2', p + d * 0.14 * s, bone)
+    m.lathe([(0, -0.05), (0.075, -0.02), (0.1, 0.05), (0.075, 0.13), (0.035, 0.18), (0, 0.19)], outer, bone, base=p, axis=d, n=8, mat=mat, scale=(s, s, s), thr=180)
+    m.tube([p + d * 0.1 * s, p + d * 0.21 * s + a * 0.02 * s, p + d * 0.31 * s - a * 0.015 * s, p + d * 0.4 * s + a * 0.02 * s], [0.075 * s, 0.055 * s, 0.028 * s, 0.003], outer, bone + '2', fuse=None, mat=mat, n=7, sub=1)
+    m.tube([p + d * 0.05 * s + a * 0.06 * s, p + d * 0.15 * s + a * 0.105 * s, p + d * 0.26 * s + a * 0.09 * s], [0.045 * s, 0.032 * s, 0.003], outer, bone, fuse=None, mat=mat, n=6, sub=1)
+    m.tube([p + d * 0.03 * s - b_ * 0.07 * s, p + d * 0.12 * s - b_ * 0.075 * s - a * 0.05 * s, p + d * 0.2 * s - a * 0.06 * s - b_ * 0.05 * s], [0.045 * s, 0.045 * s, 0.003], inner, bone, fuse=None, mat=mat, n=6, sub=1)
+    m.ball(p + d * 0.03 * s + b_ * 0.045 * s, 0.07 * s, inner, bone, mat=mat, sub=1)
+
+
+def spin(m, bone, axis, deg):
+    """Pose of a bone that turns about an axis through its own head (gears, keys, wheels)."""
+    return P(rot=_eul(Matrix.Rotation(rad(deg), 3, V(axis).normalized())))
+
+
 __all__ = [n for n in globals() if not n.startswith('__')]       # the model files use the underscored helpers too
