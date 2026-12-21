@@ -5,7 +5,7 @@
 import { kit, photograph, hash } from './ui-icons/kit.js';
 import { ITEMS, trade } from './ui-icons/items.js';
 await document.fonts.load("800 40px 'Barlow Condensed'");
-const mods = {}; for (const m of ['scenes', 'marks', 'gear']) { const r = await fetch(`./ui-icons/${m}.js`); if (r.ok) mods[m] = await import(`./ui-icons/${m}.js`); }
+const mods = {}; for (const m of ['scenes', 'marks']) { const r = await fetch(`./ui-icons/${m}.js`); if (r.ok) mods[m] = await import(`./ui-icons/${m}.js`); }
 const photo = (f, id, S) => { const K = kit(hash(id)); f(K); return photograph(K, S); };
 const KINDS = {
   item: { ids: () => Object.keys(ITEMS), one: (id, S) => { const t = /^trade_([a-z]+)_(\d+)$/.exec(id); return photo(t ? trade(t[1], +t[2]) : ITEMS[id], id, S); } },

@@ -7,7 +7,6 @@
 
 import { MATERIALS } from './items.js';
 import * as Art from './ui-icons-art.js';   // the painted pictures (second art pass)
-export { setGearPictures } from './ui-icons-art.js';
 import { foodArt, foodPicture } from './ui-icons-food.js';   // fish, dishes, the pantry and the Fishing and Cooking badges
 
 // ---------------------------------------------------------------- shared paint

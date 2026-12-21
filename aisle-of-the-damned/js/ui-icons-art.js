@@ -2,6 +2,7 @@
 // (assets/ui/<kind>.webp, cells listed in js/ui-atlas.js). Every function here gives an SVG string, or null when there is
 // no picture, and then ui-icons.js draws its old glyph instead.
 import { ATLAS } from './ui-atlas.js';
+import { GEAR_SHEET, gearCell } from './gear-portraits.js';
 
 const SRC = Object.fromEntries(Object.keys(ATLAS).map(k => [k, new URL(`../assets/ui/${k}.webp`, import.meta.url).href]));
 const AT = Object.fromEntries(Object.entries(ATLAS).map(([k, a]) => [k, new Map(a.ids.map((id, i) => [id, i]))]));
@@ -27,24 +28,20 @@ export function onTile(pal, kind, id, { cls = '', extra = '', fit = 45 } = {}) {
 export const bareMark = (id, cls = '') => { const p = picture('mark', id, 1, 1, 46); return p && svg(`gl ${cls}`, p); };
 export const ability = id => { const p = picture('ability', id); return p && svg('ic', p); };
 
-// ---------------------------------------------------------------- gear: what it is, what it is made of, how far up it comes
-let portraits = null;
-// js/gear-portraits.js (photographs of the models in the hero's hands) can take over: fn(item, meta) -> nested <svg> or null
-export const setGearPictures = fn => { portraits = fn; };
-const look = (level = 1, rarity) => Math.min(3, (level > 20 ? 3 : level > 10 ? 2 : 1) + (rarity === 'legendary' || rarity === 'masterwork' ? 1 : 0));
-export function gearId(it, meta = {}) {
-  const slot = String(it.slot || meta.slot || '').replace(/_\d$/, ''), w = it.weaponType || meta.weaponType, j = it.jewel || meta.jewel || (/^(neck|ring|trinket)$/.test(slot) ? slot : null), a = it.armorType || meta.armorType, n = look(it.level || meta.level, it.rarity);
-  return w ? `w_${w}_${n}` : j ? `j_${j}_${n}` : `${a || 'plate'}_${slot || 'chest'}_${n}`;
-}
+// ---------------------------------------------------------------- gear: photographs of the models the hero wears and holds
+// (js/gear-portraits.js, assets/gear/gear.webp). Null when a piece has no picture: ui-icons.js then draws its glyph.
+const gearCut = (it, x, y, s) => {
+  const i = gearCell(it), { src, cell: c, cols, rows } = GEAR_SHEET; if (i < 0) return null;
+  return `<svg x="${x}" y="${y}" width="${s}" height="${s}" viewBox="${i % cols * c} ${Math.floor(i / cols) * c} ${c} ${c}"><image href="${src}" width="${cols * c}" height="${rows * c}"/></svg>`;
+};
 export function gear(it, meta = {}) {
-  const pal = it.rarity ? 'q-' + it.rarity : 'q-common', own = portraits?.(it, meta), extra = pips(it.rarity);
-  if (own) return svg('ic', `<rect width="48" height="48" fill="url(#bg-${pal})"/><rect width="48" height="48" fill="url(#ic-vig)"/><rect width="48" height="48" fill="url(#ic-pool)"/>${own}${extra}`);
-  return onTile(pal, 'gear', gearId(it, meta), { extra });
+  const pal = it.rarity ? 'q-' + it.rarity : 'q-common', pick = k => it[k] ?? meta[k];
+  const p = gearCut({ ...it, slot: pick('slot'), base: pick('base'), armorType: pick('armorType'), weaponType: pick('weaponType'), level: pick('level') }, 1.5, 1.5, 45);
+  return p && svg('ic', `<rect width="48" height="48" fill="url(#bg-${pal})"/><rect width="48" height="48" fill="url(#ic-vig)"/><rect width="48" height="48" fill="url(#ic-pool)"/>${p}${pips(it.rarity)}`);
 }
-
 // the shape waiting in an empty equipment slot (css turns .ghost grey)
-const EMPTY = { main_hand: 'w_sword_2', off_hand: 'w_shield_2', ranged: 'w_bow_2', instrument: 'w_lute_2' };
-export const ghostGear = slot => { const p = picture('gear', EMPTY[slot] || gearId({ slot, armorType: /^(neck|ring|trinket)/.test(slot) ? null : 'mail', level: 11 }), 1, 1, 46); return p && svg('gl ghost', p); };
+const EMPTY = { main_hand: 'sword', off_hand: 'shield', ranged: 'bow', instrument: 'lute' };
+export const ghostGear = slot => { const base = EMPTY[slot], p = gearCut({ slot, base, armorType: base || /^(neck|ring|trinket)/.test(slot) ? null : 'mail', level: 1 }, 1, 1, 46); return p && svg('gl ghost', p); };
 
 // ---------------------------------------------------------------- which mark stands for which glyph name
 const MARK = {

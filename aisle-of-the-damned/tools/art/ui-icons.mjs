@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Photographs the interface's small pictures (tools/art/ui-icons/*.js) and packs them for js/ui-icons.js.
-//   node tools/art/ui-icons.mjs [item ability gear mark]        writes assets/ui/<kind>.webp and js/ui-atlas.js
+//   node tools/art/ui-icons.mjs [item ability mark]        writes assets/ui/<kind>.webp and js/ui-atlas.js
 //   node tools/art/ui-icons.mjs --sheet out.png <kind> [id...]  a contact sheet to look at (each with its 40 px self)
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module'; import { fileURLToPath } from 'node:url';
 const game = fileURLToPath(new URL('../../', import.meta.url)), root = path.resolve(game, '..'), { chromium } = createRequire(import.meta.url)('playwright-core');
@@ -9,7 +9,7 @@ const server = http.createServer((q, r) => { const f = path.join(root, decodeURI
 await new Promise(r => server.listen(0, '127.0.0.1', r));
 const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--ignore-gpu-blocklist'] });
 // cell size, columns, webp quality of each atlas
-export const PACK = { item: [128, 12, 0.86], ability: [144, 10, 0.84], gear: [128, 12, 0.86], mark: [96, 12, 0.88] };
+export const PACK = { item: [128, 12, 0.86], ability: [144, 10, 0.84], mark: [96, 12, 0.88] };
 try {
   const p = await b.newPage(); p.setDefaultTimeout(600000); p.on('pageerror', e => console.log('PAGE ERROR', String(e.stack || e).slice(0, 600))); p.on('console', m => m.type() === 'error' && !/404/.test(m.text()) && console.log('ERR', m.text().slice(0, 500)));
   await p.goto(`http://127.0.0.1:${server.address().port}/aisle-of-the-damned/tools/art/ui-icons.html`); await p.waitForFunction(() => window.ready, null, { timeout: 60000 });
