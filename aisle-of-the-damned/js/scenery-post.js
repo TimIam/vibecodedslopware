@@ -262,7 +262,7 @@ export class Post {
     u.uMood.value = mood ? 1 : 0;
     if (mood) {
       const dusk = p.dusk || 0;                                             // 0..1: the sun is going down or coming up (optional)
-      u.uExposure.value *= (1 + night * (mood.night ? 0 : L.nightLift)) * (1 + dusk * (mood.night ? 0 : L.duskLift)) * (1 - this.weather.wet * 0.12); u.uSat.value *= 1 - this.weather.wet * 0.12;
+      u.uExposure.value *= (1 + night * (mood.night ? 0 : L.nightLift + (mood.nightUp || 0))) * (1 + dusk * (mood.night ? 0 : L.duskLift)) * (1 - this.weather.wet * 0.12); u.uSat.value *= 1 - this.weather.wet * 0.12;
       u.uCurve.value = L.curve; u.uSplit.value = L.split; u.uFloor.value = L.floor * (mood.hero ? 0.4 : 1); u.uMoon.value = L.moon * night; u.uGreen.value = L.green;
       tone(u.uShade.value, 'shade'); tone(u.uGlow.value, 'glow');
       if (dusk) { u.uShade.value.lerp(lean(cityCol, L.duskShade), dusk * 0.6); u.uGlow.value.lerp(lean(cityCol, L.duskGlow), dusk * 0.8); }
