@@ -8,6 +8,7 @@ import { shopToWorld } from './game.js';
 import * as D from './data.js';
 import * as Shop from './shop.js';
 import { rng, hashStr } from './rng.js';
+import { LOFT } from './home.js';
 import { carry as carryInHands, npcRace } from './chars.js';   // a rigged customer holds what it picked in its two hands; staff come in every race
 
 const STRIP = 0.8;        // decor strip behind the back walls' grid edge (nobody walks there)
@@ -237,7 +238,7 @@ export function prepareRoom({ renderer, camera, shop, race, owner, customerRace,
 }
 
 // ---------------------------------------------------------------- the room
-export function buildRoom({ scene, zone, hemi, sun, renderer, shop, mine, owner, race }) {
+export function buildRoom({ scene, zone, hemi, sun, renderer, shop, mine, owner, race, loft = false }) {
   scene.background = new THREE.Color(BG);
   hemi.intensity = 0; sun.intensity = 0;            // the shop brings its own light (removed with the zone)
   const si = mine ? 0 : 1 + hashStr(String(owner || shop.owner || 'n')) % (SCHEMES.length - 1), sc = SCHEMES[si];
@@ -310,7 +311,8 @@ export function buildRoom({ scene, zone, hemi, sun, renderer, shop, mine, owner,
   decal(root, texSoftRect(), 1.6, Dp + 1, x1 + 0.2, zN + Dp / 2, 0.006, { opacity: 0.45 });
   decal(root, texSoftRect(), W + 1, 1.6, xW + W / 2, z1 + 0.2, 0.006, { opacity: 0.45 });
 
-  // ---- door, sign, the street
+  // ---- door, sign, the street (the loft upstairs has none: buildLoft puts the stairs there)
+  if (!loft) {
   prop(root, 'fix_door', dx, 0, z1 + 0.15);
   const name = String(owner || shop.owner || 'YOUR').toUpperCase().slice(0, 14);
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.92, 0.46), new THREE.MeshBasicMaterial({ map: texSign([name + "'S", 'DAMNED GOODS'], { w: 512, h: 128, bg: '#3a2416', fg: '#f4dc98' }), color: 0xd8d0c0 }));
@@ -327,6 +329,14 @@ export function buildRoom({ scene, zone, hemi, sun, renderer, shop, mine, owner,
   const street = new THREE.PointLight(0xffb060, 9, 7, 1.8); street.position.set(dx - 2.5, 2.6, z1 + 1.4); root.add(street);
   decal(root, texGlow(), 5, 5, dx - 2.6, z1 + 1.5, -0.04, { color: 0xff9a40, opacity: 0.22, add: true });
   decal(root, texGlow(), 3.2, 2.4, dx, z1 + 0.9, -0.04, { color: 0xffb050, opacity: 0.3, add: true });
+  }
+  // a studio flat's shop: the stairs up to the loft in its back right corner (js/home.js HOME.stairs)
+  if (shop.stairs) {
+    const [sx, sz] = shopToWorld(shop.stairs[0] + 0.5, shop.stairs[1] + 0.2);
+    prop(root, 'dun_stairs', sx, 0, sz, Math.PI, 0.45);
+    const t = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.36), new THREE.MeshBasicMaterial({ map: texSign(['UPSTAIRS', '(home)'], { w: 256, h: 76, bg: '#3a2416', fg: '#f4dc98' }) }));
+    t.position.set(sx, 2.5, zN + 0.03); root.add(t);
+  }
 
   // ---- decor in the strip behind the grid: the north wall faces you (+Z), the west wall faces +X. A stall's walls
   // (12 x 10 cells) carry one run of it; a bigger floor repeats the run along each wall (segN runs north, segWd
@@ -440,6 +450,32 @@ export function buildRoom({ scene, zone, hemi, sun, renderer, shop, mine, owner,
 
   S.fixGroup = new THREE.Group(); S.fixGroup.name = 'shop-fixtures'; zone.add(S.fixGroup);
   syncFixtures(shop);
+  return root;
+}
+
+// ---------------------------------------------------------------- the loft upstairs in a studio flat (js/home.js)
+// The shop room's walls, floor and lamps on the loft's small floor (no door or street: the stairs come up at the front),
+// with a bed against the back wall, a desk and the bank chest. Existing models only (Codex owns the art).
+export function buildLoft({ scene, zone, hemi, sun, renderer, room, owner, race }) {
+  const root = buildRoom({ scene, zone, hemi, sun, renderer, shop: room, mine: true, owner, race, loft: true });
+  const at = (cx, cz) => shopToWorld(cx, cz);
+  const [bx, bz] = at(LOFT.bed[0] + 1, LOFT.bed[1] + 1);           // the bed covers 2 x 2 cells
+  const bed = new THREE.Group(); bed.position.set(bx, 0, bz); root.add(bed);
+  boxAt(bed, 1.9, 0.32, 1.9, 0, 0.16, 0, stdMat(0x6a4a30));          // frame
+  boxAt(bed, 1.8, 0.16, 1.75, 0, 0.4, 0.04, stdMat(0xd8c8a8));        // mattress
+  boxAt(bed, 1.8, 0.1, 1.05, 0, 0.5, 0.36, stdMat(0x7a4a6a));         // blanket
+  boxAt(bed, 0.7, 0.14, 0.4, -0.45, 0.52, -0.62, stdMat(0xf0e8d8)); boxAt(bed, 0.7, 0.14, 0.4, 0.45, 0.52, -0.62, stdMat(0xf0e8d8));   // pillows
+  const [cx, cz] = at(LOFT.chest[0] + 0.5, LOFT.chest[1] + 0.5);
+  prop(root, 'loot_chest', cx, 0, cz, 0);
+  const tag = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.34), new THREE.MeshBasicMaterial({ map: texSign(['BANK', 'CHEST'], { w: 256, h: 78, bg: '#3a2416', fg: '#f4dc98' }) }));
+  const [, zN] = at(0, 0); tag.position.set(cx, 2.1, zN - STRIP + 0.03); root.add(tag);
+  const [dx, dz] = at(LOFT.desk[0] + 0.5, LOFT.desk[1] + 0.5);
+  prop(root, 'shop_cabinet', dx, 0, dz, 0, 0.9);
+  prop(root, 'shop_candles', dx + 1.1, 0, dz - 0.1, 0.3, 1.1);
+  const [px, pz] = at(LOFT.plant[0] + 0.5, LOFT.plant[1] + 0.5); prop(root, 'shop_plant', px, 0, pz, 0, 0.9);
+  const [sx, sz] = at(room.door + 0.5, room.d - 0.2);
+  prop(root, 'dun_stairs', sx, -0.02, sz, 0, 0.45);                   // the stairs down to the shop
+  const rug = decal(root, texRug(0), 1.6, 2.4, ...at(room.w / 2, room.d / 2 + 0.4), 0.012, { order: 2 }); rug.material.color.set(0xc0b0a0);
   return root;
 }
 

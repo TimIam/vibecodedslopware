@@ -31,6 +31,7 @@ import { buildCity, plotById, CITY_IDS } from './city.js';
 import { MAX_FIXTURES, starterLayout, layoutShift } from './shop.js';
 import { CART_SLOTS, CART_CLASSES } from './cart.js';
 import { CORPSE } from './corpse.js';
+import { HOME, studioId, isStudio, atHome } from './home.js';
 
 const LIBS = ['https://esm.sh/@supabase/supabase-js@2.45.4?bundle', 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm'];
 
@@ -41,6 +42,7 @@ const LIBS = ['https://esm.sh/@supabase/supabase-js@2.45.4?bundle', 'https://cdn
 export const RULES = Object.freeze({
   capacity: 128, staleSecs: 120,
   bagSlots: 25, protectedCount: 6, bankSlots: 80,
+  homeBankSlots: HOME.bankSlots, homeFixtures: HOME.maxFixtures,   // the studio flat (js/home.js): its bank chest's own slots, its fixture cap
   bagSlotsHoldingOn: 27,                                    // the Bag of Holding On (unlock leg_bag_holding_on)
   goodsSlotBounty: ECON.bounty,                             // the insurer's share of what its goods slot kept, paid to the killer
   registerTipPct: ECON.registerTip.pct, registerTipCapPerDay: ECON.registerTip.capPerDay,   // the Register of First Sale
@@ -298,6 +300,8 @@ function api(call, extra) {
     // online: (c) only (the server keeps the time); offline the tests may pass { p_now }
     settleProperties: (c, extra = {}) => call('settle_properties', { p_character: c, ...extra }),
     claimStarterStall: c => call('claim_starter_stall', { p_character: c }),
+    // every character's studio flat in their capital (js/home.js; 20261221180000_aotd_starter_home.sql): given once, safe to ask again
+    claimHome: c => call('claim_home', { p_character: c }),
     giveNotice: (c, prop) => call('give_notice', { p_character: c, p_property: prop }),
     ...extra,
   };
@@ -470,7 +474,8 @@ export function offlineNet(storage) {
   // (shop.js layoutShift); a fixture that then lies outside the floor comes down, its stock to the bag (the bank when
   // the bag is full) and its full cost refunded.
   const footOf = f => { const k = FIXTURE_KINDS[f.kind], t = f.rot === 90 || f.rot === 270; return { x: f.x, z: f.y, w: t ? k.h : k.w, d: t ? k.w : k.h }; };
-  const syncHouse = c => {
+  const syncHouse = c => { fitHouse(c); trimStudio(c); };
+  const fitHouse = c => {
     const h = houseOfChar(c); if (!h) return;
     h.property_id = who(c).home;
     const g = h.property_id && plotById(h.property_id)?.grid;
@@ -482,7 +487,7 @@ export function offlineNet(storage) {
       if (x >= 0 && y >= 0 && x + b.w <= g[0] && y + b.d <= g[1]) { f.x = x; f.y = y; continue; }
       for (const l of Object.values(W.listings).filter(l => l.fixture_id === f.id).sort((a, b) => a.id - b.id)) {
         let where = 'bag', slot = freeSlot(c.id);
-        if (slot == null) { where = 'bank'; const used = new Set(items().filter(i => i.owner_id === c.id && i.container === 'bank').map(i => i.slot)); for (let k = 0; k < RULES.bankSlots && slot == null; k++) if (!used.has(k)) slot = k; }
+        if (slot == null) { where = 'bank'; const used = new Set(items().filter(i => i.owner_id === c.id && i.container === 'bank').map(i => i.slot)); slot = freeBank(used); }
         if (slot == null) fail(409, 'your bag and bank are too full to take down the fixtures that do not fit');
         delete W.listings[l.id]; Object.assign(W.items[l.item_id], { container: where, slot });
       }
@@ -490,6 +495,34 @@ export function offlineNet(storage) {
     }
     h.grid_w = g[0]; h.grid_h = g[1];
   };
+  // A store in a studio flat keeps HOME.maxFixtures fixtures: the newest beyond that come down (the till last), stock
+  // to the bag (the bank when full), their cost refunded. The server's aotd.studio_trim.
+  const trimStudio = c => {
+    const h = houseOfChar(c); if (!h || !isStudio(h.property_id)) return;
+    const fx = Object.values(W.fixtures).filter(f => f.house_id === h.id).sort((a, b) => (a.kind === 'checkout') - (b.kind === 'checkout') || b.id - a.id);
+    for (const f of fx.slice(0, Math.max(0, fx.length - HOME.maxFixtures))) {
+      for (const l of Object.values(W.listings).filter(l => l.fixture_id === f.id)) {
+        let where = 'bag', slot = freeSlot(c.id);
+        if (slot == null) { where = 'bank'; const used = new Set(items().filter(i => i.owner_id === c.id && i.container === 'bank').map(i => i.slot)); slot = freeBank(used); }
+        if (slot == null) fail(409, 'your bag and bank are too full to take down the fixtures that do not fit');
+        delete W.listings[l.id]; Object.assign(W.items[l.item_id], { container: where, slot });
+      }
+      delete W.fixtures[f.id]; c.gold = Math.min(c.gold + FIXTURE_KINDS[f.kind].cost, RULES.goldCap);
+    }
+  };
+  // The studio flat: once per character, owned and free; the store opens in it when the character has none.
+  const grantHome = c => {
+    const id = studioId(c.race, c.id), plot = id && plotById(id);
+    if (!plot) return null;
+    const r = Prop.grantStudio(bookOf(c.server_id), plot, who(c), propNow(), houseOfChar(c)?.id ?? null);
+    if (r.ok && r.movedIn) syncHouse(c);
+    return r.ok ? { granted: r.granted, plot } : null;
+  };
+  const homeOut = c => { const id = studioId(c.race, c.id), plot = id && plotById(id); return plot && bookOf(c.server_id).props[id] ? propOut(c, plot) : null; };
+  // The bank chest opens only at home: the character was last seen by the Studio Flats door (heartbeat position).
+  // a free bank slot: the Lost and Found's (from homeBankSlots up) first, then the chest's (aotd.free_bank_slot)
+  const freeBank = used => { for (let k = RULES.homeBankSlots; k < RULES.bankSlots; k++) if (!used.has(k)) return k; for (let k = 0; k < RULES.homeBankSlots; k++) if (!used.has(k)) return k; return null; };
+  const homeHere = c => atHome(c.race, { zone: c.zone, x: c.pos?.[0], z: c.pos?.[2] });
   const pay = (to, n) => { if (to && W.chars[to]) W.chars[to].gold = Math.min(W.chars[to].gold + n, RULES.goldCap); };
   let looter = null;      // set while claim_loot runs: what giveGear and giveStack make is that character's loot
   const charJson = c => ({ id: c.id, server_id: c.server_id, name: c.name, race: c.race, class: c.class, level: c.level, xp: c.xp, gold: c.gold,
@@ -601,12 +634,13 @@ export function offlineNet(storage) {
         equipment: { ...(W.equip[c.id] || {}) }, professions: Object.entries(W.profs[c.id] || {}).map(([prof, s]) => ({ prof, primary: I.PRIMARY.includes(prof), skill: s })),
         quests: Object.entries(W.quests[c.id] || {}).map(([quest, q]) => ({ quest, ...q })), unlocks: [...unlocksOf(c.id)],
         cooldowns: Object.fromEntries(Object.entries(c.cooldowns || {}).filter(([, at]) => at > now())),
-        group: g ? groupJson(g) : null, house: houseJson(h, true) };
+        group: g ? groupJson(g) : null, house: houseJson(h, true), home: homeOut(c) };
     },
     move_item({ p_character, p_from, p_from_slot, p_to, p_to_slot }) {
       const c = mine(p_character);
       if (![p_from, p_to].every(x => x === 'bag' || x === 'bank' || x === 'cart')) fail(400, 'items move between bag, bank and cart (use equip_item for gear)');
-      if (!(p_to_slot >= 0 && p_to_slot < (p_to === 'bag' ? bagSize(c.id) : p_to === 'cart' ? cartSize(c) : RULES.bankSlots))) fail(400, 'no such slot');
+      if (!(p_to_slot >= 0 && p_to_slot < (p_to === 'bag' ? bagSize(c.id) : p_to === 'cart' ? cartSize(c) : RULES.homeBankSlots))) fail(400, 'no such slot');
+      if ((p_from === 'bank' || p_to === 'bank') && !homeHere(c) && !(p_from === 'bank' && p_from_slot >= RULES.homeBankSlots && p_to !== 'bank')) fail(409, 'your bank chest is at home: go up to your studio flat');
       const a = items().find(i => i.owner_id === c.id && i.container === p_from && i.slot === p_from_slot) || fail(404, 'nothing in that slot');
       const b = items().find(i => i.owner_id === c.id && i.container === p_to && i.slot === p_to_slot);
       Object.assign(a, { container: p_to, slot: p_to_slot }); if (b && b !== a) Object.assign(b, { container: p_from, slot: p_from_slot });
@@ -910,7 +944,8 @@ export function offlineNet(storage) {
       const cities = p_city ? [p_city] : CITY_IDS;
       const book = bookOf(p_server);
       return { server_id: p_server, city: p_city, rules: { ...PROPERTY, daySecs: ECON.daySecs },
-        properties: cities.flatMap(id => buildCity(id).plots.map(plot => Prop.propJson(plot, Prop.rowOf(book, plot), c?.id ?? null))) };
+        properties: [...cities.flatMap(id => buildCity(id).plots.map(plot => Prop.propJson(plot, Prop.rowOf(book, plot), c?.id ?? null))),
+          ...(c && (!p_city || p_city === plotById(studioId(c.race, c.id))?.city) && homeOut(c) ? [homeOut(c)] : [])] };      // a studio flat: only its own character sees it
     },
     buy_property({ p_character, p_property }) {
       const { c, plot, book } = propCtx(p_character, p_property);
@@ -970,16 +1005,23 @@ export function offlineNet(storage) {
     claim_starter_stall({ p_character }) {
       const c = mine(p_character), book = bookOf(c.server_id);
       if (starters()[c.id]) fail(409, 'Auntie Brindle has already given you a stall');
-      if (who(c).home) fail(409, 'you already have a store');
+      if (who(c).home && !isStudio(who(c).home)) fail(409, 'you already have a store');      // a store in the studio flat moves to the stall
       const stall = buildCity('brindlemarket').plots.filter(p => p.tier === 'stall' && p.district === 'market' && !book.props[p.id]).sort((a, b) => a.rentDay - b.rentDay || a.id.localeCompare(b.id))[0] || fail(409, 'no market stall is free');
       const r = Prop.rent(book, stall, who(c), propNow(), houseOfChar(c)?.id ?? null, null, PROPERTY.starterDays); if (!r.ok) propFail(r.reason);
       starters()[c.id] = true; syncHouse(c);
       return { ok: true, paid: 0, days: PROPERTY.starterDays, property: propOut(c, stall), gold: c.gold, store: storeOf(c) };
     },
+    claim_home({ p_character }) {
+      const c = mine(p_character);
+      const r = grantHome(c) || fail(409, 'your race has no capital to live in');
+      return { ok: true, granted: r.granted, home: homeOut(c), property: homeOut(c), gold: c.gold, store: storeOf(c) };
+    },
     list_shop({ p_house }) { const h = W.houses[p_house] || fail(404, 'no such house'); return houseJson(h, W.chars[h.character_id].user_id === W.user); },
     place_fixture({ p_character, p_kind, p_x, p_y, p_rot = 0 }) {
       const c = mine(p_character); const h = houseOf(c.id); const k = FIXTURE_KINDS[p_kind] || fail(400, 'unknown fixture');
-      if (Object.values(W.fixtures).filter(f => f.house_id === h.id).length >= RULES.maxFixtures) fail(409, 'the store is full of fixtures');
+      const nFix = Object.values(W.fixtures).filter(f => f.house_id === h.id).length;
+      if (nFix >= RULES.maxFixtures) fail(409, 'the store is full of fixtures');
+      if (isStudio(h.property_id) && nFix >= HOME.maxFixtures) fail(409, `your studio has room for ${HOME.maxFixtures} fixtures`);
       if (c.gold < k.cost) fail(402, 'not enough gold');
       const f = { id: ++W.seq, house_id: h.id, kind: p_kind, x: p_x, y: p_y, rot: p_rot };
       const bad = fixtureFits(h, f); if (bad) fail(409, bad);
@@ -1023,7 +1065,7 @@ export function offlineNet(storage) {
       const c = mine(p_character); const l = W.listings[p_listing];
       if (!l || W.houses[l.house_id].character_id !== c.id) fail(404, 'no such listing in your store');
       let where = 'bag', s = freeSlot(c.id);
-      if (s == null) { where = 'bank'; const used = new Set(items().filter(i => i.owner_id === c.id && i.container === 'bank').map(i => i.slot)); s = null; for (let k = 0; k < RULES.bankSlots; k++) if (!used.has(k)) { s = k; break; } }
+      if (s == null) { where = 'bank'; const used = new Set(items().filter(i => i.owner_id === c.id && i.container === 'bank').map(i => i.slot)); s = freeBank(used); }
       if (s == null) fail(409, 'your bag and bank are both full');
       delete W.listings[l.id]; Object.assign(W.items[l.item_id], { container: where, slot: s }); return { item: l.item_id, container: where, slot: s };
     },
@@ -1129,7 +1171,7 @@ export function offlineNet(storage) {
       const all = Object.values(W.corpses).filter(k => k.server_id === c.server_id && live(k));
       return { bodies: all.filter(k => k.victim_id === c.id).map(corpseJson),
         others: ser(c.server_id).ruleset === 'pvp' ? all.filter(k => k.victim_id !== c.id && k.zone === c.zone).map(corpseJson) : [],
-        lost_found: items().filter(i => i.owner_id === c.id && i.container === 'bank').sort((a, b) => a.slot - b.slot).map(itemJson) };
+        lost_found: items().filter(i => i.owner_id === c.id && i.container === 'bank' && i.slot >= RULES.homeBankSlots).sort((a, b) => a.slot - b.slot).map(itemJson) };
     },
     list_corpses({ p_server }) { return Object.values(W.corpses).filter(c => c.server_id === p_server && c.expires_at > now() && items().some(i => i.corpse_id === c.id)).map(corpseJson); },
     loot_corpse({ p_character, p_corpse, p_items }) {
@@ -1153,7 +1195,7 @@ export function offlineNet(storage) {
     for (const k of Object.values(W.corpses).filter(k => k.owner_only && k.victim_id === victim && k.expires_at <= now()).sort((a, b) => a.id - b.id)) {
       for (const i of items().filter(i => i.corpse_id === k.id).sort((a, b) => a.id - b.id)) {
         const used = new Set(items().filter(b => b.owner_id === victim && b.container === 'bank').map(b => b.slot));
-        let s = null; for (let q = 0; q < RULES.bankSlots && s == null; q++) if (!used.has(q)) s = q;
+        const s = freeBank(used);
         if (s == null) break;
         Object.assign(i, { owner_id: victim, container: 'bank', slot: s, corpse_id: null }); n++;
       }

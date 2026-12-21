@@ -6,6 +6,7 @@
 // server). Server-backed state goes through online.js; the local save stays the offline path.
 import * as Bag from './bag.js';
 import * as Cart from './cart.js';
+import * as Home from './home.js';
 import * as Shop from './shop.js';
 import { canStand, slide, findPath } from './dungeon.js';
 import { outdoorSurface, pathTo, navCache } from './nav.js';
@@ -48,6 +49,7 @@ export const TOWN = {
   ],
 };
 const townSpot = id => TOWN.spots.find(s => s.id === id);
+const STUDIO_STAIRS = Home.HOME.stairs;      // the foot of the stairs in a studio flat's shop (js/home.js)
 const townFree = outdoorSurface(CITY.blockers, ...CITY.half, 0, { boxes: CITY.boxes });   // every building a box (js/nav.js)
 // The shop room is centred on the origin; its size is the building's grid (main.js and shop-view.js read these).
 let SHOP_OFF = [Shop.SHOP_W / 2, Shop.SHOP_D / 2];
@@ -161,6 +163,7 @@ export function createGame({ seed = 1 } = {}) {
     }
     G.neighbors = await Net.listNeighbors();
     await G.refreshProperty();
+    await G.ensureHome().catch(() => {});
     if (!G.store && saved?.shop?.fixtures?.length && !G.char.flags.cityNotice) say('Brindlemarket has grown into a city. Your store is packed up until it has a building: rent or buy one (press E at any door, or the Lettings office on the Market Square).', 'warn');
     G.char.flags.cityNotice = true;
     if (Net.isOnline()) {
@@ -196,6 +199,7 @@ export function createGame({ seed = 1 } = {}) {
     const ch = { ...newCharacter(c, G.r), ...c };
     ch.bag = c.bag?.slots ? Bag.cloneBag(c.bag) : Bag.newBag();
     ch.cart = Cart.hasCart(ch.cls) ? Cart.cloneCart(c.cart) : null;      // the golem's basket keeps what it held
+    ch.bank = Home.cloneBank(c.bank);                                     // the bank chest in your studio flat (js/home.js)
     ch.quests = { ...Q.newQuestState(), ...(c.quests || {}) };
     for (const o of ch.quests.owed || []) { delete o.asking; delete o.retryAt; }
     ch.prof = { ...Craft.newProfessions(c.name), ...(c.prof || {}) };
@@ -274,12 +278,16 @@ export function createGame({ seed = 1 } = {}) {
   }
   G.enter = (mode, opts = {}) => {
     if (G.pvp?.active) return G.mode;
+    const homeCity = Home.homeCityOf(G.char?.race);
+    if (mode === 'loft' && !G.home) { say('You have no studio flat yet.', 'warn'); return G.mode; }
+    if ((mode === 'shop' || mode === 'loft') && Net.isOnline() && G.hero && G.mode === 'field' && G.zone?.city?.id === homeCity && Home.atHome(G.char.race, { zone: G.zoneId, x: G.hero.x, z: G.hero.z }))
+      Net.beatNow({ x: G.hero.x, z: G.hero.z, face: G.hero.face, zone: G.zoneId });     // the server sees you at the Studio Flats door (the bank chest's rule)
     if (mode === 'shop' && (!G.store || G.shop?.packed)) { say('You have no store yet: rent a stall or buy a building first (press E at any door in a city, or ask at the Lettings office on the Market Square).', 'warn'); G.ui = 'properties'; return G.mode; }
     const prev = G.mode, prevZone = G.zoneId;
     if (G.char && G.hero && (prev === 'field' || prev === 'town')) { G.char.zone = prev === 'town' ? 'town' : prevZone; G.char.pos = { x: G.hero.x, z: G.hero.z }; }
     G.mode = mode; G.target = null; G.moveTo = null; G.pending = null; G.ground = []; G.chests = []; G.corpses = []; G.respawns = []; G.stream = null;
     G.world = F.newWorld(G.seed + Math.floor(G.time * 10));
-    G.floor = null; G.visit = null; G.duel = null; G.enc = null; G.inst = null; G.dungeonCleared = false;
+    G.floor = null; G.visit = null; G.duel = null; G.enc = null; G.inst = null; G.dungeonCleared = false; G.loft = null;
     if (mode !== 'field') { G.zone = null; }
     let x = 0, z = 0;
     if (mode === 'town') {
@@ -332,9 +340,18 @@ export function createGame({ seed = 1 } = {}) {
     } else if (mode === 'shop') {
       setShopRoom(G.shop);
       if (prev === 'field' || prev === 'town') G.returnTo = { mode: prev, zone: prevZone, at: G.hero ? [G.hero.x, G.hero.z] : null };
-      const [dx, dz] = shopToWorld(G.shop.door + 0.5, G.shop.d - 1.6);
+      const [dx, dz] = prev === 'loft' ? shopToWorld(STUDIO_STAIRS[0] + 0.5, STUDIO_STAIRS[1] + 1.5) : shopToWorld(G.shop.door + 0.5, G.shop.d - 1.6);
       x = dx; z = dz;
       G.world.canStand = (px, pz) => shopFree(G.shop, px, pz);
+      if (!G.world.canStand(x, z)) [x, z] = shopToWorld(G.shop.door + 0.5, G.shop.d - 1.6);     // a fixture at the foot of the stairs
+    } else if (mode === 'loft') {
+      // upstairs in your studio flat: a bed and the bank chest (js/home.js LOFT; shop-view.js buildLoft draws it)
+      if (prev === 'field' || prev === 'town') G.returnTo = { mode: prev, zone: prevZone, at: G.hero ? [G.hero.x, G.hero.z] : null };
+      G.loft = { w: Home.LOFT.w, d: Home.LOFT.d, door: Home.LOFT.door, fixtures: [], blocked: Home.loftBlocked() };
+      setShopRoom(G.loft);
+      [x, z] = shopToWorld(G.loft.door + 0.5, G.loft.d - 1.2);
+      G.world.canStand = (px, pz) => loftFree(G.loft, px, pz);
+      if (prev !== 'shop') say(G.store?.id === G.home?.id ? 'Your studio flat: the shop is downstairs, this is where you live. The chest is your bank.' : 'Up the stairs to your room above the studio (your store is elsewhere). The chest is your bank.');
     } else if (mode === 'visit') {
       const n = G.neighbors.find(n => n.ownerId === opts.ownerId);
       const shop = n?.shop || Net.neighborShop(opts.ownerId) || Shop.makeNeighborShop(n?.name || 'Neighbour', 9);
@@ -371,7 +388,7 @@ export function createGame({ seed = 1 } = {}) {
     if (opts.fullHp) h.hp = h.maxHp;
     if (mode === 'dungeon' || mode === 'field') G.party.filter(p => !p.me).forEach((p, i) => makeAlly(p, x + 1.2 + i * 0.6, z + 1.2));
     if (mode === 'town') G.refreshNeighbors().catch(() => {});
-    Net.setRoomGate?.(mode === 'shop' ? G.store?.id : mode === 'visit' ? G.visit?.plotId : mode === 'dungeon' ? (prev === 'town' ? 'cellar' : opts.dungeon) : mode === 'duel' ? 'duel' : null);
+    Net.setRoomGate?.(mode === 'loft' || (mode === 'shop' && Home.isStudio(G.store?.id)) ? Home.FLATS_GATE : mode === 'shop' ? G.store?.id : mode === 'visit' ? G.visit?.plotId : mode === 'dungeon' ? (prev === 'town' ? 'cellar' : opts.dungeon) : mode === 'duel' ? 'duel' : null);
     if (mode === 'town' || (mode === 'field' && G.zone?.city)) G.loadProps(mode === 'town' ? 'brindlemarket' : G.zone.city.id).catch(() => {});
     if (Net.isOnline()) Net.sendPosition({ x: h.x, z: h.z, face: h.face, zone: mode === 'field' ? G.zoneId : mode });
     if (G.char && prev !== 'title') G.save();
@@ -438,6 +455,12 @@ export function createGame({ seed = 1 } = {}) {
   // The legendary chains' Overtime dungeons open at level 25 once you hold the Spare Key.
   G.overtimeOpen = () => !!G.char && G.char.level >= W.MAX_LEVEL && !!G.char.quests.story.main_a5_spare_key?.done;
 
+  // The loft: inside its walls, off the bed, the chest and the desk; the stairs come up at the front (its door).
+  function loftFree(room, x, z) {
+    const [cx, cz] = worldToShop(x, z);
+    if (cx < 0.3 || cx > room.w - 0.3 || cz < 0.3 || cz > room.d - 0.3) return false;
+    return !room.blocked.has(Math.floor(cx) + ',' + Math.floor(cz));
+  }
   function shopFree(shop, x, z) {
     const [cx, cz] = worldToShop(x, z);
     if (cx < 0.3 || cx > shop.w - 0.3 || cz < 0.3) return false;
@@ -565,6 +588,7 @@ export function createGame({ seed = 1 } = {}) {
       for (const it of keep) { const i = bag.slots.indexOf(null); if (i >= 0) bag.slots[i] = it; }
       G.char.equip = { ...s.equip };
       if (G.char.cart) { const c = Cart.newCart(Math.max(Cart.CART_SLOTS, s.cart.length)); s.cart.forEach((it, i) => { c.slots[i] = it || null; }); G.char.cart = c; }
+      if (s.bank) { const b = Home.newBank(Math.max(Home.HOME.bankSlots, s.bank.length)); s.bank.forEach((it, i) => { b.slots[i] = it || null; }); G.char.bank = b; }
       if (s.gold != null) G.char.gold = s.gold + G.netPending.gold;
       if (s.protected?.length === Bag.MAX_PROTECTED) bag.protected = [...s.protected].sort((a, b) => a - b);
       const prim = s.professions.find(p => p.primary);
@@ -576,6 +600,7 @@ export function createGame({ seed = 1 } = {}) {
     }
     const moved = Net.alignBag(bag, s.rows);
     if (G.char.cart && s.cartRows?.length) Net.alignBag(G.char.cart, s.cartRows);
+    if (G.char.bank && s.bankRows?.length) Net.alignBag(G.char.bank, s.bankRows);
     for (const [slot, it] of Object.entries(s.equip)) { const mine = G.char.equip[slot]; if (mine && !mine.netId && mine.name === it.name) mine.netId = it.netId; }
     return { ...r, moved };
   };
@@ -608,6 +633,22 @@ export function createGame({ seed = 1 } = {}) {
   };
   G.toCart = bagIdx => { const k = G.char?.cart ? Cart.firstFree(G.char.cart) : -1; if (G.char?.cart && k < 0 && G.cartOpen()) { say('The cart is full.', 'warn'); return { ok: false, reason: 'full' }; } return G.cartMove('bag', bagIdx, 'cart', k); };
   G.fromCart = cartIdx => { const k = G.char.bag.slots.indexOf(null); if (k < 0) { say('Your bag is full.', 'warn'); return { ok: false, reason: 'full' }; } return G.cartMove('cart', cartIdx, 'bag', k); };
+  // ---------- the bank chest in your studio flat (js/home.js): extra slots that keep, only at the chest ----------
+  const chestAt = () => Home.LOFT.chest.map((v, i) => v + 0.5 - [Home.LOFT.w, Home.LOFT.d][i] / 2);     // the loft is centred on the origin
+  G.bankOpen = () => G.mode === 'loft' && !!G.hero && Math.hypot(G.hero.x - chestAt()[0], G.hero.z - chestAt()[1]) < 3.2;
+  // from / to: 'bag' | 'bank'. Online the server makes the same move (move_item with the bank container, at home only).
+  G.bankMove = (from, fromSlot, to, toSlot) => {
+    if (!G.bankOpen()) { say('Your bank chest is upstairs in your studio flat: open it there.', 'warn'); return { ok: false, reason: 'closed' }; }
+    G.char.bank ||= Home.newBank();
+    const it = (from === 'bank' ? G.char.bank : G.char.bag).slots[fromSlot];
+    const r = Home.bankMove(G.char.bag, G.char.bank, from, fromSlot, to, toSlot);
+    if (!r.ok) return r;
+    if (it?.netId && Net.hasServerCharacter()) Net.moveItem(fromSlot, toSlot, it, from, to).then(x => { if (!x.ok && !x.skipped) { say(x.error || 'The chest would not take that.', 'warn'); G.syncServer({ flush: false }); } });
+    G.save();
+    return r;
+  };
+  G.toBank = bagIdx => { G.char.bank ||= Home.newBank(); const k = Home.bankFree(G.char.bank); if (k < 0) { say('Your bank chest is full.', 'warn'); return { ok: false, reason: 'full' }; } return G.bankMove('bag', bagIdx, 'bank', k); };
+  G.fromBank = bankIdx => { const k = G.char.bag.slots.indexOf(null); if (k < 0) { say('Your bag is full.', 'warn'); return { ok: false, reason: 'full' }; } return G.bankMove('bank', bankIdx, 'bag', k); };
   // The golem died: everything in its basket falls at its body. Offline it is ground loot like any drop (G.ground);
   // online the server turns the cart into a corpse anyone may loot (spill_cart), and the pieces on the ground name it.
   async function spillCart(pet) {
@@ -1305,6 +1346,7 @@ export function createGame({ seed = 1 } = {}) {
         out.push({ id: 'overtime:' + d.dungeon, kind: 'overtime', dungeon: d.dungeon, label: `${W.DUNGEON[d.dungeon].name}: Overtime (level 25)`, x: d.x - d.z / l * 2.8, z: d.z + d.x / l * 2.8 });
       }
       if (G.zone.city) plotDoors(City.buildCity(G.zone.city.id), out);
+      if (G.home && G.zone.city?.id === G.home.city) out.push({ id: 'home', kind: 'home', label: `${Home.FLATS_NAME}: your studio flat (${G.store?.id === G.home.id ? 'your store downstairs, ' : ''}your room and bank chest upstairs)`, x: Home.FLATS_DOOR[0], z: Home.FLATS_DOOR[1], model: 'fix_door' });
       for (const n of G.zone.npcs) {
         const kind = n.kind;
         if (kind === 'story' && LATE_CAST.has(n.id) && !storyNeeds(n.id)) continue;
@@ -1324,6 +1366,13 @@ export function createGame({ seed = 1 } = {}) {
       const shop = G.mode === 'shop' ? G.shop : G.visit.shop;
       const [x, z] = shopToWorld(shop.door + 0.5, shop.d + 0.8);
       out.push({ id: 'exit', kind: 'exit-shop', label: 'Back outside', x, z });
+      if (G.mode === 'shop' && G.home && G.store?.id === G.home.id) { const [sx, sz] = shopToWorld(STUDIO_STAIRS[0] + 0.5, STUDIO_STAIRS[1] + 0.5); out.push({ id: 'stairs-up', kind: 'stairs-up', label: 'Up the stairs to your room (the bank chest)', x: sx, z: sz }); }
+    } else if (G.mode === 'loft' && G.loft) {
+      const at = c => shopToWorld(c[0] + 0.5, c[1] + 0.5);
+      const [sx, sz] = shopToWorld(G.loft.door + 0.5, G.loft.d - 0.5), [cx, cz] = at(Home.LOFT.chest), [bx, bz] = at(Home.LOFT.bed);
+      out.push({ id: 'stairs-down', kind: 'stairs-down', label: G.store?.id === G.home?.id ? 'Down to your shop' : 'Down the stairs and out', x: sx, z: sz });
+      out.push({ id: 'homebank', kind: 'homebank', label: `Your bank chest (${Home.bankUsed(G.char.bank)} of ${Home.HOME.bankSlots} slots used)`, x: cx, z: cz });
+      out.push({ id: 'bed', kind: 'bed', label: 'Your bed (rest)', x: bx + 0.5, z: bz + 0.5 });
     } else if (G.mode === 'duel' && G.duel?.over) out.push({ id: 'leave', kind: 'leave', label: 'Leave the arena', x: G.hero.x, z: G.hero.z });
     if (G.mode === 'field' || G.mode === 'town') for (const b of G.bodiesShown()) {
       const mine = G.bodies().includes(b), n = b.items.length;
@@ -1375,6 +1424,16 @@ export function createGame({ seed = 1 } = {}) {
         break;
       }
       case 'leave': G.enter('town', { from: 'duel' }); break;
+      case 'home': G.enter(G.store && G.store.id === G.home?.id && !G.shop?.packed ? 'shop' : 'loft'); break;
+      case 'stairs-up': G.enter('loft'); break;
+      case 'stairs-down': {
+        if (G.store && G.store.id === G.home?.id && !G.shop?.packed) { G.enter('shop'); break; }
+        const rt = G.returnTo;
+        if (rt?.mode === 'field') G.enter('field', { zone: rt.zone, at: rt.at }); else G.enter('field', { zone: Home.homeZoneOf(G.char.race), at: City.plotById(G.home.id)?.exit });
+        break;
+      }
+      case 'homebank': G.ui = 'bank'; say(`Your bank chest: ${Home.HOME.bankSlots} slots that keep what you put in them. Drag items between it and your bag, or click: an item in the chest comes out, Ctrl+click a bag item puts it in.`); break;
+      case 'bed': G.hero.hp = G.hero.maxHp; say('You lie down for a bit. The bed is lumpy, but it is yours. You feel rested.', 'loot'); break;
     }
     return true;
   };
@@ -1398,7 +1457,7 @@ export function createGame({ seed = 1 } = {}) {
   }
   // ---------- property (js/property.js; the server's RPCs through online.js) ----------
   // G.props: buildings seen (id -> the contract's prop). G.store: the one your store is in (null: homeless).
-  G.props = new Map(); G.store = null; G.owned = [];
+  G.props = new Map(); G.store = null; G.owned = []; G.home = null;     // G.home: your studio flat's prop (js/home.js)
   G.prop = id => G.props.get(id) || (() => { const p = City.plotById(id); return p ? Prop.propJson(p, Prop.cityRow(p), Net.propertyMe()) : null; })();
   G.plotLabel = p => {
     const pr = G.props.get(p.id);
@@ -1427,6 +1486,7 @@ export function createGame({ seed = 1 } = {}) {
       say(`Your store in ${where} has closed: ${why}. ${cl.message || 'Its fixtures, staff and stock are packed up, safe, until you rent or buy another building.'}`, 'warn');
     }
     for (const pr of G.owned) G.props.set(pr.id, pr);
+    if (m.home) { G.home = mineOf(m.home); G.props.set(G.home.id, G.home); }
     G.setStore(m.store || null);
     if (G.mode === 'town') await G.loadProps('brindlemarket');
     else if (G.mode === 'field' && G.zone?.city) await G.loadProps(G.zone.city.id);
@@ -1442,7 +1502,9 @@ export function createGame({ seed = 1 } = {}) {
     if (prop) G.props.set(prop.id, prop);
     if (!s) return;
     if (!prop) { s.packed = true; s.rentDay = 0; s.customers = []; if (s.open) Shop.setOpen(s, false); s.storeId = null; return; }
-    s.packed = false; s.rentDay = 0; s.storeId = prop.id;      // the building's rent is a real-day charge (G.settleProperty), not the shop day's
+    s.packed = false; s.rentDay = 0; s.storeId = prop.id;
+    s.maxFixtures = prop.tier === 'studio' ? Home.HOME.maxFixtures : null;      // a studio flat has room for 8
+    s.stairs = prop.tier === 'studio' ? [...STUDIO_STAIRS] : null;             // ... and its stairs up stay clear      // the building's rent is a real-day charge (G.settleProperty), not the shop day's
     if (!Net.isOnline() && (s.w !== prop.grid[0] || s.d !== prop.grid[1])) {
       const out = Shop.regrid(s, prop.grid);
       if (out.length) {
@@ -1450,6 +1512,14 @@ export function createGame({ seed = 1 } = {}) {
         for (const f of out) { refund += D.FIXTURES[f.type]?.cost || 0; for (const sl of f.slots) if (sl.item && !addToBag(sl.item)) G.ground.push({ id: 'g' + (G.built++), item: sl.item, x: G.hero?.x || 0, z: G.hero?.z || 0 }); }
         G.char.gold += refund;
         say(`${out.length} fixture${out.length > 1 ? 's' : ''} did not fit the new building: taken down, stock to your bag, ${refund}g refunded.`, 'gold');
+      }
+      // a studio keeps its till and its oldest fixtures, 8 in all (the server's aotd.studio_trim)
+      if (s.maxFixtures && s.fixtures.length > s.maxFixtures) {
+        const keep = [...s.fixtures].sort((a, b) => (/checkout/.test(b.type) - /checkout/.test(a.type)) || a.id - b.id).slice(0, s.maxFixtures);
+        let refund = 0, n = 0;
+        for (const f of [...s.fixtures]) if (!keep.includes(f)) { n++; refund += D.FIXTURES[f.type]?.cost || 0; for (const it of Shop.removeFixture(s, f.id) || []) if (!addToBag(it)) G.ground.push({ id: 'g' + (G.built++), item: it, x: G.hero?.x || 0, z: G.hero?.z || 0 }); }
+        G.char.gold += refund;
+        say(`Your studio has room for ${s.maxFixtures} fixtures: ${n} came down, stock to your bag, ${refund}g refunded.`, 'gold');
       }
     }
     if (was && was !== prop.id) say(`Your store has moved to ${prop.name}.`, 'loot');
@@ -1469,7 +1539,7 @@ export function createGame({ seed = 1 } = {}) {
   const P = id => G.prop(id);
   G.property = {
     view: id => { const p = City.plotById(id), pr = P(id); return p && pr ? Prop.describe(p, pr) : null; },
-    buy: id => { const pr = P(id); return Net.buyProperty(pr, propCtx()).then(r => propDone(r, x => `You bought ${pr.name} for ${x.paid ?? x.cost ?? pr.sale_price}g.${G.store?.id === id ? ' Your store has moved in.' : ''}`)); },
+    buy: id => { const pr = P(id), fromStudio = !!G.home && G.store?.id === G.home.id; return Net.buyProperty(pr, propCtx()).then(async r => { const d = await propDone(r, x => `You bought ${pr.name} for ${x.paid ?? x.cost ?? pr.sale_price}g.${G.store?.id === id ? ' Your store has moved in.' : ''}`); if (d?.ok && fromStudio && G.store?.id !== id) await G.property.setMode(id, 'owner'); return d; }); },     // a store in the studio moves to the building you buy
     rent: id => { const pr = P(id); return Net.rentProperty(id, pr?.rent ?? null, propCtx()).then(r => propDone(r, () => `You rent ${pr.name} for ${pr.rent}g a shop day (the first day paid). Your store has moved in: press E at its door.`)); },
     sell: id => { const name = P(id)?.name; return Net.sellProperty(id, propCtx()).then(r => propDone(r, x => `Sold ${name} back to the city for ${x.refund ?? x.gain}g.`)); },
     listForSale: (id, price) => Net.listPropertyForSale(id, price == null ? null : Math.round(price), propCtx()).then(r => propDone(r, price == null ? 'Taken off the market.' : `Listed for sale at ${Math.round(price)}g.`)),
@@ -1501,9 +1571,24 @@ export function createGame({ seed = 1 } = {}) {
     if ((r.evicted || []).length || (r.repossessed || []).length) G.refreshProperty().catch(() => {});
     return r;
   };
+  // Your studio flat (js/home.js): every character has one in their race's capital. Asked for once a session when the
+  // server has none for you yet (a new character, or one from before the studio flats); the store opens in it when you
+  // have none.
+  G.ensureHome = async () => {
+    if (G.home || !G.char) return G.home;
+    const r = await Net.claimHome({ ...propCtx(), race: G.char.race });
+    if (!r?.ok) return null;
+    const h = r.home || r.property;
+    if (h) { G.home = mineOf(h); G.props.set(G.home.id, G.home); }
+    if (Number.isFinite(r.gold)) G.char.gold = r.gold;
+    if (r.store && !G.store) { G.setStore(mineOf(r.store)); if (Net.isOnline()) await G.syncServer?.({ flush: false }); }
+    if (r.granted) say(`Your studio flat in ${W.CITIES.find(c => c.id === G.home?.city)?.name || 'your capital'} is yours: ${G.store?.id === G.home?.id ? 'your store is downstairs (room for ' + Home.HOME.maxFixtures + ' fixtures), ' : ''}you live upstairs, with a bank chest of ${Home.HOME.bankSlots} slots. The door is on the plaza, by the store sign.`, 'loot');
+    G.save();
+    return G.home;
+  };
   // Under the Floorboards: Auntie Brindle rents you a corner stall on the Market Square, the first week paid.
   G.claimStarterStall = async () => {
-    if (G.store || G.char.flags.starterStall) return { ok: false, reason: G.store ? 'you already have a store' : 'already given' };
+    if ((G.store && G.store.id !== G.home?.id) || G.char.flags.starterStall) return { ok: false, reason: G.store ? 'you already have a store' : 'already given' };     // a store in your studio moves to the stall
     const r = await Net.claimStarterStall(propCtx());
     if (r?.ok) { G.char.flags.starterStall = true; return propDone(r, x => `Auntie Brindle's corner stall is yours to run: ${x.store?.name || 'a market stall'}, the first ${PROPERTY.starterDays} days of rent paid. Press E at its door on the Market Square.`); }
     if (/already/.test(r?.reason || '')) G.char.flags.starterStall = true;

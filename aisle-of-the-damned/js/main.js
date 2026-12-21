@@ -13,6 +13,7 @@ import * as ShopView from './shop-view.js';
 import * as Bag from './bag.js';
 import * as Cart from './cart.js';
 import * as Corpse from './corpse.js';
+import * as Home from './home.js';
 import * as F from './fight.js';
 import { createVfx } from './vfx.js';
 import * as W from './world.js';
@@ -205,6 +206,7 @@ function buildField(Zn) {
     const model = n.kind === 'store' ? 'fix_sign_price' : n.kind === 'vendor' ? 'staff_janitor' : n.kind === 'supplies' ? 'staff_stocker' : n.kind === 'story' ? 'customer_adventurer' : 'customer_villager';
     npcObjs.set('npc:' + n.id, put(model, n.x, n.z, { race: folkRace('npc:' + n.id) })); npcRing(n.x, n.z, n.kind === 'story' ? '#ffcf4a' : n.kind === 'giver' ? '#9ecbff' : '#cccccc');
   }
+  for (const it of G.interactables()) if (it.kind === 'home') { npcObjs.set(it.id, put(it.model, it.x, it.z, { rot: Math.PI })); npcRing(it.x, it.z, '#ffd27a'); }   // the Studio Flats door (js/home.js)
   for (const it of G.interactables()) if (it.kind === 'dock') { npcObjs.set(it.id, put(it.model, it.x, it.z, { race: folkRace(it.id) })); npcRing(it.x, it.z, '#ffb347'); }   // the Loading Dock clerk (js/travel.js)
   otherRockMesh = sc.otherRock;                    // the Two Rocks: Other Rock is the one that gets dragged
 }
@@ -235,6 +237,7 @@ function ensureZone(entering = false) {
   else if (G.mode === 'dungeon' || G.mode === 'duel') buildDungeon(G.floor);
   else if (G.mode === 'shop') buildShopRoom(G.shop, true);
   else if (G.mode === 'visit') buildShopRoom(G.visit.shop, false);
+  else if (G.mode === 'loft') ShopView.buildLoft({ scene, zone, hemi, sun, renderer, room: G.loft, owner: G.char?.name, race: homeRace() });
   if (G.mode === 'town') env.prepareTerrain('middling_wood');
   else if (entering && G.mode === 'field') env.prepareTerrain('town', TOWN);
   build.type = null; ghost.visible = false;
@@ -361,7 +364,7 @@ function camFollow(dt, snap) {
   const cine = UI.Intro.cam(dt); if (cine) { RIG.follow(dt, cine); return; }   // the opening fly-in (js/ui-intro.js)
   const h = G.hero;
   camFrame = fightFrame();
-  const shopCam = (G.mode === 'shop' || G.mode === 'visit') && ShopView.framing(h, innerWidth / innerHeight, VIEW);   // the shop is framed whole
+  const shopCam = (G.mode === 'shop' || G.mode === 'visit' || G.mode === 'loft') && ShopView.framing(h, innerWidth / innerHeight, VIEW);   // the shop is framed whole
   const tgt = G.target && G.target.alive && G.world && G.mode !== 'town' && G.target.team !== h.team ? G.target : null;   // lean toward a far target
   RIG.follow(dt, { hero: h, target: tgt, shop: shopCam || null, snap, frame: camFrame && { pts: camFrame.pts, bias: FRAME.bias, margin: FRAME.margin, minZoom: FRAME.minZoom } });
 }
@@ -566,7 +569,8 @@ function zoneTitle() {
   if (G.mode === 'town') return 'Brindlemarket';
   if (G.mode === 'field') return `${G.zone?.name} (${G.zone?.levels.join('-')})${G.zone?.contested ? ' - contested' : ''}`;
   if (G.mode === 'dungeon') return `${G.inst?.name} (dungeon, level ${G.inst?.level})`;
-  if (G.mode === 'shop') return 'Your store';
+  if (G.mode === 'shop') return G.home && G.store?.id === G.home.id ? 'Your studio flat (the shop)' : 'Your store';
+  if (G.mode === 'loft') return 'Your studio flat (upstairs)';
   if (G.mode === 'visit') return `${G.visit?.name}'s shop`;
   if (G.mode === 'duel') return 'Duel arena (PvP rules)';
   return '';
@@ -896,7 +900,8 @@ function renderPanels(force) {
   if (G.ui === 'npc') { G.ui = null; openPanel('npc'); }
   if (G.ui === 'property') { G.ui = null; UIProp.openBuilding(G.propertyAt); }
   if (G.ui === 'properties') { G.ui = null; UIProp.openPage(); }
-  const bagSig = JSON.stringify(G.char.bag) + G.mode + JSON.stringify(G.char.cart) + G.cartOpen();
+  if (G.ui === 'bank') { G.ui = null; openPanel('bag'); }
+  const bagSig = JSON.stringify(G.char.bag) + G.mode + JSON.stringify(G.char.cart) + G.cartOpen() + JSON.stringify(G.char.bank) + G.bankOpen();
   if (isOpen('bag') && (force || panelSig.bag !== bagSig)) { panelSig.bag = bagSig; renderBag(); }
   if (isOpen('char')) { const s = JSON.stringify(G.char.equip) + G.char.level + ':' + G.char.wear + ':' + !!(G.nearVendor() || G.nearSmith()); if (force || panelSig.char !== s) { panelSig.char = s; renderChar(); } }
   if (isOpen('vendor')) { if (!G.nearVendor()) $('#panel-vendor').classList.add('hidden'); else if (force || panelSig.vendor !== bagSig) { panelSig.vendor = bagSig; renderVendor(); } }
@@ -934,16 +939,17 @@ function renderBag() {
       d.ondragstart = ev => { dragging = { bag: i }; ev.dataTransfer.setData('text/plain', 'bag:' + i); hideTip(); };
       d.ondragend = () => { dragging = null; hideTip(); renderPanels(true); };
       d.ondblclick = () => { if (it.type === 'gear') { const r = G.equip(i); if (!r.ok) G.say(r.reason, 'warn'); renderPanels(true); } else if (it.type === 'consumable') { G.useConsumable(i); renderPanels(true); } else if (I.isUnidentified(it)) { Promise.resolve(G.identify(i)).then(() => { hideTip(); renderPanels(true); }); } };
-      d.onclick = ev => { if (isOpen('vendor') && ev.shiftKey) { G.sellToVendor(i); renderPanels(true); } else if (ev.altKey) { G.salvage(i); renderPanels(true); } else if ((ev.ctrlKey || ev.metaKey) && G.cartOpen()) { G.toCart(i); renderPanels(true); } };
+      d.onclick = ev => { if (isOpen('vendor') && ev.shiftKey) { G.sellToVendor(i); renderPanels(true); } else if (ev.altKey) { G.salvage(i); renderPanels(true); } else if ((ev.ctrlKey || ev.metaKey) && G.bankOpen()) { G.toBank(i); renderPanels(true); } else if ((ev.ctrlKey || ev.metaKey) && G.cartOpen()) { G.toCart(i); renderPanels(true); } };
       d.onmouseenter = ev => { if (!dragging) itemTip(ev, it); };
       d.onmousemove = ev => tip.classList.contains('hidden') ? itemTip(ev, it) : moveTip(ev);
       d.onmouseleave = hideTip;
     }
     d.ondragover = ev => { ev.preventDefault(); };
-    d.ondrop = ev => { ev.preventDefault(); const src = ev.dataTransfer.getData('text/plain'); if (src.startsWith('bag:')) { G.moveBag(+src.slice(4), i); renderPanels(true); } else if (src.startsWith('cart:')) { G.cartMove('cart', +src.slice(5), 'bag', i); renderPanels(true); } };
+    d.ondrop = ev => { ev.preventDefault(); const src = ev.dataTransfer.getData('text/plain'); if (src.startsWith('bag:')) { G.moveBag(+src.slice(4), i); renderPanels(true); } else if (src.startsWith('bank:')) { G.bankMove('bank', +src.slice(5), 'bag', i); renderPanels(true); } else if (src.startsWith('cart:')) { G.cartMove('cart', +src.slice(5), 'bag', i); renderPanels(true); } };
     box.appendChild(d);
   });
   renderCart(box);
+  renderBank(box);
   const prot = bag.protected.length + (bag.goodsSlot != null && !inactive ? 1 : 0);
   const quick = el('div', 'bag-quick');
   for (const q of G.quickSlots()) {
@@ -963,8 +969,8 @@ function renderBag() {
   }
   $('#bag-quick')?.remove();
   quick.id = 'bag-quick';
-  ($('#bag-cart') || box).after(quick);
-  $('#bagnote').innerHTML = `<div class="bn-top"><span><b>${Bag.freeSlots(bag)}</b> of ${bag.slots.length} free</span><span><b>${prot}/${holding ? Bag.MAX_PROTECTED + 1 : Bag.MAX_PROTECTED}</b> slots locked</span></div>${G.char.ruleset === 'pvp' ? '<span class="pvpwarn">PvP: when you die, your ' + (bag.slots.length - prot) + ' unlocked slots stay in your body for anyone to loot.</span>' : 'PvE: when you die, unlocked slots wait in your body for you.'} Alt-click salvages (needs Salvaging).`;
+  ($('#bag-bank') || $('#bag-cart') || box).after(quick);
+  $('#bagnote').innerHTML = `<div class="bn-top"><span><b>${Bag.freeSlots(bag)}</b> of ${bag.slots.length} free</span><span><b>${prot}/${holding ? Bag.MAX_PROTECTED + 1 : Bag.MAX_PROTECTED}</b> slots locked</span></div>${G.char.ruleset === 'pvp' ? '<span class="pvpwarn">PvP: a winning rival takes everything in your ' + (bag.slots.length - prot) + ' unlocked slots.</span>' : 'PvE: you never lose your bag.'} Alt-click salvages (needs Salvaging).`;
 }
 // The Cart Golem's basket (js/cart.js) under the bag: open while the golem is out, closed (but kept) otherwise.
 function renderCart(box) {
@@ -995,6 +1001,39 @@ function renderCart(box) {
   wrap.append(grid);
   wrap.title = 'Drag items in and out, or Ctrl-click. If the golem dies, everything in it falls on the ground.';
   box.after(wrap);
+}
+// The bank chest in your studio flat (js/home.js), under the bag while you stand at it: 28 slots that keep. Items the
+// server overflowed past them (a full bag) show after them, to be taken out.
+function renderBank(box) {
+  $('#bag-bank')?.remove();
+  if (!G.bankOpen()) return;
+  const bank = G.char.bank ||= Home.newBank(), own = Home.HOME.bankSlots;
+  const wrap = el('div', 'bag-cart bag-bank');
+  wrap.id = 'bag-bank';
+  wrap.innerHTML = `<div class="bc-head"><b>Bank chest</b><span>${own - bank.slots.slice(0, own).filter(Boolean).length} of ${own} free</span></div>`;
+  const grid = el('div', 'bc-grid');
+  bank.slots.forEach((it, k) => {
+    if (k >= own && !it) return;
+    const d = el('div', 'islot' + (it ? ' has' + UI.rarityClass(it) : '') + (k >= own ? ' overflow' : ''), slotHtml(it));
+    d.dataset.bank = k;
+    if (it) {
+      d.draggable = true;
+      d.ondragstart = ev => { dragging = { bank: k }; ev.dataTransfer.setData('text/plain', 'bank:' + k); hideTip(); };
+      d.ondragend = () => { dragging = null; hideTip(); renderPanels(true); };
+      d.onclick = () => { G.fromBank(k); renderPanels(true); };
+      d.onmouseenter = ev => { if (!dragging) itemTip(ev, it); };
+      d.onmousemove = ev => tip.classList.contains('hidden') ? itemTip(ev, it) : moveTip(ev);
+      d.onmouseleave = hideTip;
+    }
+    if (k < own) {
+      d.ondragover = ev => { ev.preventDefault(); };
+      d.ondrop = ev => { ev.preventDefault(); const src = ev.dataTransfer.getData('text/plain'); if (src.startsWith('bag:')) G.bankMove('bag', +src.slice(4), 'bank', k); else if (src.startsWith('bank:')) G.bankMove('bank', +src.slice(5), 'bank', k); renderPanels(true); };
+    }
+    grid.append(d);
+  });
+  wrap.append(grid);
+  wrap.title = 'Your bank: what you put in stays here, safe from PvP. Drag items in and out; click to take one out, Ctrl+click a bag item to put it in.';
+  ($('#bag-cart') || box).after(wrap);
 }
 function repairControl(panel) {
   const wear = G.char.wear || 0;

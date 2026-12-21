@@ -109,7 +109,7 @@ export async function checkCorpseRun({ ok, eq, PGlite }) {
   eq((await as(U[0], 'select aotd.loot_corpse($1, $2, null)', [A, body.id])).code, 'PT404', 'pg: an expired body cannot be looted');
   for (let s = 1; s < 80; s++) await put(A, 'bank', s);
   const lf = await as(U[0], 'select aotd.my_bodies($1)', [A]);
-  eq([lf.bodies.length, lf.lost_found.length], [0, 80], 'pg: my_bodies files expired PvE bodies to the bank first');
+  eq([lf.bodies.length, lf.lost_found.length], [0, 52], 'pg: my_bodies files expired PvE bodies to the bank first (the Lost and Found: slots 28-79; 0-27 are the studio chest)');
   eq((await where(d2)).container, 'bank', 'pg: into the Lost and Found');
   eq([(await where(d3)).container, await one('select count(*)::int from aotd.corpses where victim_id = $1', [A])], ['corpse', 1], 'pg: a full bank: the rest waits in its body');
   eq((await one('select aotd.sweep()')).corpses, 0, 'pg: sweep keeps a PvE body with items it could not bank');

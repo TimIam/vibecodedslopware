@@ -30,6 +30,7 @@ import { TOWN_HALF, CAPITAL_R, PLAZA_R } from './scale.js';
 import { PROPERTY } from './economy.js';
 import * as W from './world.js';
 import { rng, hashStr } from './rng.js';
+import { HOME, FLATS_DOOR, FLATS_NAME, isStudio, studioCity } from './home.js';
 
 // Footprint (m) and shop floor (cells) of each tier. Price and rent come from economy.js PROPERTY.
 // The shop floor is a room of its own and is bigger than the building looks from the street (Tim, 2026-12-20:
@@ -48,6 +49,9 @@ export const TIERS = {
   medium: { w: 14, d: 11, grid: [27, 19], per: 1, label: 'Shop' },
   large: { w: 20, d: 14, grid: [35, 25], per: 1.5, label: 'Large shop' },
   grand: { w: 28, d: 20, grid: [44, 31], per: 2, label: 'Grand house' },
+  // Every character's own studio flat behind the Studio Flats door on their capital's plaza (js/home.js): never
+  // built along a street (not in TIER_ORDER), never for sale or to let, the smallest floor there is.
+  studio: { w: 6, d: 5, grid: [...HOME.grid], per: 0, label: 'Studio flat' },
 };
 export const FLOOR_STEP = 0.05;   // `per` rows or columns for every 5% of price off the tier's list price
 // One row or column more (up) or fewer: whichever keeps the floor nearer the tier's shape (a tie: a column).
@@ -438,8 +442,24 @@ export function buildCity(cityId = 'brindlemarket') {
 export const CITY_IDS = W.CITIES.map(c => c.id);
 // The city a field zone holds (a race capital), or null.
 export const cityOfZone = zoneId => { const def = W.CITIES.find(c => c.zone === zoneId && c.race); return def ? buildCity(def.id) : null; };
-// Every plot in every city, by id.
+// A character's studio flat (js/home.js studioId): the Studio Flats door on its capital's plaza, an 8 x 8 floor.
+const studios = new Map();
+export function studioPlot(id) {
+  if (!isStudio(id)) return null;
+  if (studios.has(id)) return studios.get(id);
+  const city = studioCity(id), def = W.CITIES.find(c => c.id === city);
+  if (!def) return null;
+  const T = TIERS.studio, door = [...FLATS_DOOR], step = [FLATS_DOOR[0], +(FLATS_DOOR[1] + 0.8).toFixed(2)];
+  const p = { id, city, name: 'Your studio flat', address: `${FLATS_NAME}, ${def.name}`, district: 'flats', tier: 'studio', studio: true,
+    x: door[0], z: door[1], w: T.w, d: T.d, rot: 0, door, step, exit: step, street: 'plaza', price: HOME.price, rentDay: HOME.rentDay,
+    grid: [...T.grid], zone: def.zone, model: null, mscale: [1, 1, 1] };
+  if (studios.size > 64) studios.clear();
+  studios.set(id, p);
+  return p;
+}
+// Every plot in every city, by id (a studio flat too).
 export function plotById(id) {
+  if (isStudio(id)) return studioPlot(id);
   for (const cid of CITY_IDS) { const c = buildCity(cid); if (c.byId[id]) return c.byId[id]; }
   return null;
 }

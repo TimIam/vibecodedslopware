@@ -11,6 +11,7 @@ import { hashStr } from './rng.js';
 import * as Prop from './property.js';
 import { PROPERTY } from './economy.js';
 import { buildCity, plotById, CITY_IDS } from './city.js';
+import { studioId, isStudio } from './home.js';
 
 export const SERVER_CAP = 128;
 const SAVE_KEY = 'aotd.save.v1';
@@ -221,16 +222,17 @@ export async function listProperties(city = null) {
     if (isOnline()) return null;
   }
   const b = local();
-  return (city ? [city] : CITY_IDS).flatMap(id => buildCity(id).plots.map(pl => Prop.propJson(pl, Prop.rowOf(b, pl), meKey())));
+  const studios = Object.values(b.props).filter(r => isStudio(r.id) && r.owner_id === meKey() && (!city || plotById(r.id)?.city === city)).map(r => Prop.propJson(plotById(r.id), r, meKey()));
+  return [...(city ? [city] : CITY_IDS).flatMap(id => buildCity(id).plots.map(pl => Prop.propJson(pl, Prop.rowOf(b, pl), meKey()))), ...studios];
 }
 // Your store's building and the buildings you own.
 export async function myProperties() {
   if (isOnline()) {
     const r = await rpc('loadCharacter');
-    if (r.ok) return { store: r.data?.property ? mineOf(r.data.property) : null, owned: (r.data?.properties || []).map(mineOf), closed: r.data?.closed_store || null, starter: r.data?.starter_stall || null };
+    if (r.ok) return { store: r.data?.property ? mineOf(r.data.property) : null, owned: (r.data?.properties || []).map(mineOf), closed: r.data?.closed_store || null, starter: r.data?.starter_stall || null, home: r.data?.home ? mineOf(r.data.home) : null };
   }
   const all = await listProperties(null) || [];
-  return { store: all.find(p => p.occupant_id && p.occupant_id === meKey()) || null, owned: all.filter(p => p.owner_id && p.owner_id === meKey()) };
+  return { store: all.find(p => p.occupant_id && p.occupant_id === meKey()) || null, owned: all.filter(p => p.owner_id && p.owner_id === meKey()), home: all.find(p => isStudio(p.id) && p.owner_id === meKey()) || null };
 }
 // Against net.js's offline world the client's purse is the truth: give it the purse before it moves gold.
 function trustPurse(gold) {
@@ -272,12 +274,20 @@ export function leaveProperty(ctx = {}) { return propCall('leaveProperty', [], c
 export function claimStarterStall(ctx = {}) {
   return propCall('claimStarterStall', [], ctx, (b, w) => {
     if (b.starter?.[meKey()]) return { ok: false, reason: 'Auntie Brindle has already given you a stall' };
-    if (w.home) return { ok: false, reason: 'you already have a store' };
+    if (w.home && !isStudio(w.home)) return { ok: false, reason: 'you already have a store' };
     const stall = buildCity('brindlemarket').plots.filter(p => p.tier === 'stall' && p.district === 'market' && !b.props[p.id]).sort((a, c) => a.rentDay - c.rentDay || a.id.localeCompare(c.id))[0];
     if (!stall) return { ok: false, reason: 'no market stall is free' };
     const r = Prop.rent(b, stall, w, ctx.now ?? Date.now(), meKey(), null, PROPERTY.starterDays);
     if (r.ok) (b.starter ||= {})[meKey()] = true;
     return r;
+  });
+}
+// Your studio flat (js/home.js): given once, safe to ask again. ctx.race: whose capital (the local book only).
+export function claimHome(ctx = {}) {
+  return propCall('claimHome', [], ctx, (b, w) => {
+    const plot = plotById(studioId(ctx.race, meKey()));
+    if (!plot) return { ok: false, reason: 'your race has no capital to live in' };
+    return Prop.grantStudio(b, plot, w, ctx.now ?? Date.now(), meKey());
   });
 }
 export function giveNotice(id, ctx = {}) { const plot = P(id); return plot ? propCall('giveNotice', [id], ctx, (b, w) => Prop.giveNotice(b, plot, w, ctx.now ?? Date.now())) : noPlot; }
@@ -468,14 +478,16 @@ export async function syncCharacter() {
   const c = d.character || {};
   const bag = new Array(c.bag_slots || 25).fill(null), equip = {}, rows = [];      // 27 with the Bag of Holding On
   const cart = [], cartRows = [];                                                     // the Cart Golem's basket
+  const bank = [], bankRows = [];                                                     // the bank chest at home (js/home.js)
   for (const si of d.items || []) {
     const it = itemFromNet(si);
     if (!it) continue;
     if (si.container === 'bag' && si.slot >= 0 && si.slot < bag.length) { bag[si.slot] = it; rows.push({ row: si, item: it }); }
     else if (si.container === 'equip' && si.gear_slot) equip[si.gear_slot] = it;
     else if (si.container === 'cart' && si.slot >= 0 && si.slot < 16) { cart[si.slot] = it; cartRows.push({ row: si, item: it }); }
+    else if (si.container === 'bank' && si.slot >= 0 && si.slot < 80) { bank[si.slot] = it; bankRows.push({ row: si, item: it }); }
   }
-  return { ...r, sync: { authoritative: mode === 'online', bag, equip, rows, cart, cartRows, gold: c.gold, protected: c.protected_slots || null,
+  return { ...r, sync: { authoritative: mode === 'online', bag, equip, rows, cart, cartRows, bank, bankRows, home: d.home || null, gold: c.gold, protected: c.protected_slots || null,
     bagSlots: bag.length, goodsSlot: c.goods_slot ?? null, unlocks: d.unlocks || [], cooldowns: d.cooldowns || {},
     professions: d.professions || [], level: c.level, xp: c.xp, zone: c.zone, pos: c.pos,
     shop: mode === 'online' && d.house ? shopFromHouse(d.house) : null, sales: d.house?.sales || [] } };
@@ -568,12 +580,15 @@ export function onChat(cb) { chatListeners.add(cb); return () => chatListeners.d
 // refused everything ("join the server first": loot claims, purchases). saveCharacter only beats on a zone change,
 // so two minutes in one zone used to drop the seat: beat from here too (game.js calls this once a second).
 let beatAt = 0, sentAt = 0, positionTimer, lastPosition = null;
+// Beat now with an outdoor position (game.js, stepping in at the Studio Flats door): the bank chest opens for a
+// character the server last saw by that door (aotd.at_home), and the 30 s beat could be a street behind.
+export function beatNow(p) { beatAt = 0; sendPosition(p); }
 export function sendPosition(p) {
   lastPosition = p;
   sentAt = Date.now();
   if (charId && sentAt - beatAt > 30000) {
     beatAt = sentAt;
-    const shared = /^[a-z_]+$/.test(p.zone || '') && !['shop', 'visit', 'dungeon', 'duel'].includes(p.zone);
+    const shared = /^[a-z_]+$/.test(p.zone || '') && !['shop', 'visit', 'dungeon', 'duel', 'loft'].includes(p.zone);
     tryNet('heartbeat', charId, shared ? [p.x, 0, p.z] : [null, null, null], shared ? p.zone : null);
   }
   if (channel && me) { try { channel.sendPos({ x: p.x, y: 0, z: p.z, f: p.face, a: p.zone, n: me.n, cls: me.cls, race: me.race, l: encodeLook(lookSource ? lookSource() : null) || undefined }); } catch { } } }

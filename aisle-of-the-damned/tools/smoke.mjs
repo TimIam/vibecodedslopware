@@ -228,12 +228,13 @@ try {
   check('camera frames the dungeon boss fight', cam.kind === 'dungeon_boss' && cam.allOn, JSON.stringify({ boss: cam.boss, z: cam.fightZoom, off: cam.points.filter(p => !p.on) }));
   await shot('14-root-king');
 
-  // property (docs/MASSIVE-WORLD.md section 5): a new character has no store; rent a market stall, then buy a
-  // small shop and move the store into it
+  // property (docs/MASSIVE-WORLD.md section 5): a new character's store is in their studio flat (js/home.js); rent a
+  // market stall, then buy a small shop and move the store into it
   const prop = await ev(async () => {
     const A = window.__ad, G = A.G; A.teleport('town');
-    const homeless = !G.store && G.mode === 'town';
-    const refused = (G.enter('shop'), G.mode !== 'shop');
+    const studio = G.store?.tier === 'studio' && G.home?.id === G.store.id && G.shop.w === 8;
+    const entered = (G.enter('shop'), G.mode === 'shop' && G.shop.maxFixtures === 8);
+    A.teleport('town');
     const stall = [...G.props.values()].find(p => p.tier === 'stall' && p.mode === 'city' && p.for_rent);
     A.give('gold', 200);
     const r1 = await G.property.rent(stall.id);
@@ -241,9 +242,9 @@ try {
     const small = [...G.props.values()].find(p => p.tier === 'small' && p.mode === 'city' && p.for_sale);
     A.give('gold', small.sale_price);
     const r2 = await G.property.buy(small.id), r3 = await G.property.moveHere(small.id);
-    return { homeless, refused, rented: r1.ok && inStall, bought: r2.ok && r3.ok && G.store?.id === small.id && G.shop.w === small.grid[0], fixtures: G.shop.fixtures.length, store: G.store?.id };
+    return { studio, entered, rented: r1.ok && inStall, bought: r2.ok && r3.ok && G.store?.id === small.id && G.shop.w === small.grid[0], fixtures: G.shop.fixtures.length, store: G.store?.id };
   });
-  check('a new character starts with no store and cannot enter one', prop.homeless && prop.refused, JSON.stringify(prop));
+  check('a new character\'s store is in their studio flat (room for 8 fixtures)', prop.studio && prop.entered, JSON.stringify(prop));
   check('rents a market stall, then buys a small shop and moves the store in', prop.rented && prop.bought && prop.fixtures >= 2, JSON.stringify(prop));
   await ev(() => { const A = window.__ad, d = A.G.interactables().find(o => o.id === 'store'); if (d) A.teleport({ x: d.x, z: d.z + 0 }); A.render(); });
   await settle(400);

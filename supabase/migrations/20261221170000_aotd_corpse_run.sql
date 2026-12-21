@@ -103,7 +103,7 @@ begin
     for v_i in select * from aotd.items where corpse_id = v_corpse.id order by id loop
       select g::smallint into v_slot from generate_series(0, 79) g
        where not exists (select 1 from aotd.items b where b.owner_id = v_corpse.victim_id and b.container = 'bank' and b.slot = g)
-       order by g limit 1;
+       order by g < 28, g limit 1;   -- the Lost and Found's own slots (28-79) first: 0-27 are the studio's bank chest
       exit when v_slot is null;
       update aotd.items set owner_id = v_corpse.victim_id, container = 'bank', slot = v_slot, corpse_id = null where id = v_i.id;
       v_n := v_n + 1;
@@ -208,7 +208,7 @@ begin
                 where c.victim_id <> v_c.id and c.server_id = v_c.server_id and c.zone = v_c.zone and c.expires_at > now()
                   and exists (select 1 from aotd.items i where i.corpse_id = c.id)) else '[]'::jsonb end,
     'lost_found', (select coalesce(jsonb_agg(aotd.item_json(i) order by i.slot), '[]'::jsonb) from aotd.items i
-                    where i.owner_id = v_c.id and i.container = 'bank'));
+                    where i.owner_id = v_c.id and i.container = 'bank' and i.slot >= 28));   -- 0-27: the studio's bank chest
 end;
 $$;
 
