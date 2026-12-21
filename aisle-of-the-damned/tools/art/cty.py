@@ -12,9 +12,11 @@ In a .sculta file every part is in a group("<model>") and has a material mat("<s
   after the dot, words joined by '_' (unknown words only keep names apart):
      j   jitter every loose piece (position, turn, size) so no two stones match
      cyl wrap the U of the texture round the part's own axis (round towers, columns)
+     sm  smooth all over (small round things)
      raw no dirt, no light-on-top (cloth, signs, fruit)
      sub cut long edges, so paint and shade have somewhere to live
      top grow moss on what faces up
+     gore  every other side of a round thing is cream (parasols)     strip  every other 0.4 m along X is cream (awnings)
 {{...}} is a Python expression (see expand): lists of positions with nested loops.
 """
 import bpy, bmesh, math, os, random, re, subprocess, sys, tempfile, zlib
@@ -25,7 +27,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(HERE, 'sculta', 'city')
 OUT = os.path.normpath(os.path.join(HERE, '..', '..', 'assets', 'blockout'))
 GLOWS = {'glow_warm': ('#ffc46a', 2.6), 'glow_fire': ('#ff8a2a', 4.0), 'glow_cyan': ('#6af0ff', 3.0), 'glow_green': ('#8dff7a', 2.6), 'glow_violet': ('#c08aff', 2.6)}
-GRAIN = ('timber', 'planks', 'bark', 'thatch', 'cloth', 'canvas')
+GRAIN = ('timber', 'planks', 'bark')          # U runs along the piece; everything else is laid in level courses
+CREAM = (0.84, 0.74, 0.52)
 MOSS = (0.105, 0.150, 0.040)
 
 
@@ -98,6 +101,9 @@ def finish_part(ob, rnd):
             long = [e for e in bm.edges if e.calc_length() > 1.3]
             if not long: break
             bmesh.ops.subdivide_edges(bm, edges=long, cuts=1, use_grid_fill=True)
+    if 'strip' in tags:
+        xs = [v.co.x for v in bm.verts]; k = math.ceil(min(xs) / 0.4 + 0.01)
+        while k * 0.4 < max(xs) - 0.01: bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(k * 0.4, 0, 0), plane_no=(1, 0, 0)); k += 1
     if 'j' in tags:
         for isl in islands(bm):
             c = sum((v.co for v in isl), Vector()) / len(isl)
@@ -172,7 +178,11 @@ def paint(bm, surf, col, tags, rnd, bvh, zfoot):
                 else: t = Vector((0, 0, 1)).cross(n).normalized()
                 b = n.cross(t)
                 for l in f.loops: l[uv].uv = (l.vert.co.dot(t) + off[0], l.vert.co.dot(b) + off[1])
-            for l in f.loops: l[cl] = (*[max(0.0, min(1.0, x)) for x in shade[l.vert]], 1)
+            q = f.calc_center_median(); other = ('gore' in tags and math.floor((math.atan2(q.y - c.y, q.x - c.x) + math.pi) / (math.pi / 6)) % 2) or ('strip' in tags and math.floor(q.x / 0.4) % 2)
+            for l in f.loops:
+                s = shade[l.vert]
+                if other: s = [s[i] / max(col[i], 0.02) * CREAM[i] for i in range(3)]
+                l[cl] = (*[max(0.0, min(1.0, x)) for x in s], 1)
 
 
 def build_model(name, parts):
@@ -194,7 +204,7 @@ def build_model(name, parts):
         for f in bm.faces: f.material_index = mats.index(surf); f.smooth = True
         dead = [f for f in bm.faces if f.normal.z < -0.9 and foot is not None and max(v.co.z for v in f.verts) < 0.012]   # the underside of what stands on the ground
         if dead: bmesh.ops.delete(bm, geom=dead, context='FACES')
-        for e in bm.edges: e.smooth = not (len(e.link_faces) == 2 and e.calc_face_angle(0) > math.radians(34))
+        for e in bm.edges: e.smooth = 'sm' in tags or not (len(e.link_faces) == 2 and e.calc_face_angle(0) > math.radians(34))
         tmp = bpy.data.meshes.new('tmp'); bm.to_mesh(tmp); full.from_mesh(tmp); bpy.data.meshes.remove(tmp); bm.free()
     full.to_mesh(me); full.free()
     for s in mats: me.materials.append(material(s))
@@ -215,6 +225,10 @@ def expand(text):
     # first: every inst() gets a prototype of its own.
     out, n = [], 0
     for line in text.split('\n'):
+        b = re.match(r'(\w+)=sphere\(([\d.]+),segs=[67],at=(\[.*?\]|\(.*?\))\)\|mat\("([^"]+)", (color=\([^)]*\))\)\|group\((.+?)\)$', line)
+        if b:                                         # fruit, buds, studs: 24 triangles each, smooth
+            r = float(b[2]); at = b[3] if b[3][0] == '[' else f'[{b[3]}]'
+            line = f'{b[1]}=inst(revolve([(0,{-r}),({r * .92:.4f},{-r * .34:.4f}),({r * .84:.4f},{r * .46:.4f}),(0,{r})],segs=6)|mat("{b[4]}_sm", {b[5]}), at={at}, group={b[6]})'
         m = re.match(r'(\w+)=inst\(', line)
         if m:
             d, k = 0, m.end()

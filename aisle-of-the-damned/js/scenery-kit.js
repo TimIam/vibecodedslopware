@@ -5,10 +5,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MATS, glowMats, seeThrough } from './scenery-scatter.js';
-
-// The library may not be there (an older branch): then srf_* shows as plain vertex colour, as the guide promises.
-let dress = null;
-const library = import('./surfaces.js').then(m => { dress = m.dress || null; }, () => {});
+import { dress, surfaceOf } from './surfaces.js';
 
 const byName = new Map();
 export function partMaterial(mat) {
@@ -16,9 +13,7 @@ export function partMaterial(mat) {
   if (name.startsWith('glow_')) { if (!glowMats.has(name)) { mat.userData.base = mat.emissiveIntensity; glowMats.set(name, seeThrough(mat)); } return glowMats.get(name); }
   if (name === 'water') return MATS.water;
   if (byName.has(key)) return byName.get(key);
-  let use = null;
-  if (/^srfw?_/.test(name) && dress) { try { use = dress(mat, { instanced: true }) || null; } catch (e) { console.warn('scenery: surface', name, e?.message || e); } }
-  use = use ? seeThrough(use) : ds || name === 'env_ds' ? MATS.env_ds : MATS.env;
+  const use = surfaceOf(name) ? seeThrough(dress(mat)) : ds || name === 'env_ds' ? MATS.env_ds : MATS.env;
   byName.set(key, use);
   return use;
 }
@@ -28,7 +23,7 @@ export function partMaterial(mat) {
 const files = new Map();
 export function loadParts(file) {
   if (files.has(file)) return files.get(file);
-  const p = Promise.all([library, new Promise(res => new GLTFLoader().load(new URL(`../assets/blockout/${file}.glb`, import.meta.url).href, res, undefined, () => res(null)))]).then(([, g]) => {
+  const p = new Promise(res => new GLTFLoader().load(new URL(`../assets/blockout/${file}.glb`, import.meta.url).href, res, undefined, () => res(null))).then(g => {
     const out = new Map();
     if (!g) return out;
     for (const node of g.scene.children) {

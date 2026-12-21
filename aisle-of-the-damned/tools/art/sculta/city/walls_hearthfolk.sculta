@@ -73,3 +73,8 @@ f1=box(0.42,0.6,2.5,at={{[(-1.8,0,1.25),(1.8,0,1.25)]}})|bevel(all,0.04)|mat("sr
 f2=box(4.0,0.5,0.24,at=(0,0,2.6))|bevel(all,0.03)|mat("srf_planks.f", color=oak)|group("fill")
 f3=box(0.12,0.3,0.8,at={{[(-1.45,0,2.25),(1.45,0,2.25)]}},rot=(0,45,0))|mat("srf_planks.j_f", color=oak)|group("fill")
 f4=extrude2d([(-0.7,0),(-0.76,0.10),(0,0.62),(0.76,0.10),(0.7,0),(0,0.42)],-2.1,2.1)|rot(90,0,90)|move(0,0,2.66)|mat("srf_thatch.f", color=straw)|group("fill")
+# the gantry's own legs: as slim as a lamp post, because nothing solid stands in a gateway
+p1=box(0.34,0.5,4.6,at=(0,0,2.3))|bevel(all,0.04)|mat("srf_planks.p1", color=oak)|group("post")
+_br=box(0.16,0.24,1.5)|mat("srf_planks.p2", color=oak)
+p2=inst(_br, at=[(0.45,0,3.95),(-0.45,0,3.95)], rot=[(0,40,0),(0,-40,0)], group="post")
+p3=st(0.62,0.74,0.5,(0,0,0.25))|mat("srf_stone_block.p3", color=sb)|group("post")

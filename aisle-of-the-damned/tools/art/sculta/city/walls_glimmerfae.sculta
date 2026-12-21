@@ -78,3 +78,7 @@ f1=cyl(0.17,2.8,segs=8,at=[(-1.75,0,1.4),(1.75,0,1.4)])|mat("srf_planks.f1", col
 f2=tube([(-2.0,0,2.6),(-0.8,0,2.95),(0.9,0,2.9),(2.0,0,2.6)],r=0.14)|mat("srf_planks.f2", color=dr)|group("fill")
 f3=box(0.24,0.24,0.32,at=(0,0,2.45))|mat("glow_warm")|group("fill")
 f4=cone(0.24,0.04,0.2,segs=6,at=(0,0,2.7))|mat("srf_copper.f4", color=tl)|group("fill")
+p1=tube([(0,0,0),(0.10,0,1.6),(-0.06,0,3.0),(0,0,4.4)],r=0.18,segs=8)|mat("srf_planks.p1", color=drd)|group("post")
+p2=box(0.30,0.30,0.40,at=(0,-0.34,2.75))|mat("glow_warm")|group("post")
+p3=cone(0.30,0.05,0.22,segs=6,at=(0,-0.34,3.06))|mat("srf_copper.p3", color=tl)|group("post")
+p4=st(0.5,0.5,0.34,(0,0,0.16))|mat("srf_stone_block.p4", color=sea)|group("post")

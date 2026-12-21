@@ -63,3 +63,6 @@ f1=cyl(0.24,2.6,segs=9,at={{[(-1.75,0,1.3),(1.75,0,1.3)]}})|mat("srf_bark.f", co
 f2=tube([(-2.0,0,2.35),(-1.0,0,2.75),(1.0,0,2.72),(2.0,0,2.35)],r=0.24)|mat("srf_bark.top_f", color=log)|group("fill")
 f3=sphere(0.4,segs=9,at=[(-0.9,0,2.9),(0.3,0,2.95),(1.2,0,2.8)])|smooth(angle=70)|mat("srfw_moss.f", color=(0.36,0.47,0.17))|group("fill")
 f4=box(0.24,0.02,0.7,at={{[(-1.3+0.4*i,0.05,2.35) for i in range(7)]}})|mat("srf_leaf.raw_f", color=(0.42,0.52,0.20))|group("fill")
+p1=tube([(0,0,0),(0.08,0.05,1.5),(-0.06,-0.04,3.0),(0,0,4.9)],r=0.24,segs=8)|mat("srf_bark.p1", color=log)|group("post")
+p2=tube([(0.22,-0.2,0),(-0.26,-0.14,1.4),(0.2,0.22,2.8),(-0.1,-0.2,4.6)],r=0.09,segs=6)|mat("srf_bark.p2", color=logd)|group("post")
+p3=inst(_f, at=[(0.1,-0.22,1.7),(-0.16,0.2,2.5)], scale=0.7, group="post")

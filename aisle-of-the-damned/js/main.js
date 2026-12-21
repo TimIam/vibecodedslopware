@@ -30,6 +30,7 @@ import { KITS, hasSight } from './field-kits.js';
 import { moveIcon, moveHint, moveStats } from './ui-pvp.js';
 import * as UI from './ui.js';
 import * as Env from './scenery.js';
+import { dressCity } from './scenery-city.js';
 import { createPortraits } from './ui-portraits.js';   // live unit-frame portraits (render-to-texture head shots)
 import * as Chars from './chars.js';        // the fight's events pose the characters (which skill, which blow)
 import { createRig } from './camrig.js';   // the camera rig: damped follow, look-ahead, target lean, eased wheel zoom
@@ -147,26 +148,13 @@ function npcRing(x, z, color) { const r = new THREE.Mesh(new THREE.RingGeometry(
 // A city's buildings (js/city.js): every plot a stand-in model chosen by its tier, stretched to its footprint
 // (Codex makes the real shells: docs/MASSIVE-WORLD.md section 8), the civic buildings, the walls and the fountain.
 // Signs (for sale, to let, whose store) are labels over the doors near you (the label loop below).
-const wallMat = mat('#8a7f70');
 function buildCity(city) {
   const y = (x, z) => env.heightAt?.(x, z) || 0;   // the ground under each building (scenery.js)
   for (const p of city.plots) { const o = put(p.model, p.x, p.z, { rot: p.rot, y: y(p.x, p.z) }); o.scale.set(...p.mscale); o.userData.plot = p.id; }
   for (const cv of city.civic) if (cv.model && cv.w) { const o = put(cv.model, cv.x, cv.z, { rot: cv.rot, y: y(cv.x, cv.z) }); o.scale.set(...cv.mscale); }
-  for (const [x, z, rot] of city.lamps) put('shop_streetlamp', x, z, { rot, y: y(x, z) });   // scenery.js draws their pools of light
-  for (const w of city.walls) {
-    const len = Math.hypot(w.x1 - w.x0, w.z1 - w.z0), m = new THREE.Mesh(new THREE.BoxGeometry(len + 0.6, 2.4, 1.2), wallMat);
-    m.position.set((w.x0 + w.x1) / 2, 1.2, (w.z0 + w.z1) / 2); m.rotation.y = Math.atan2(-(w.z1 - w.z0), w.x1 - w.x0); m.userData.own = true; zone.add(m);
-  }
-  for (const g of city.gates) { const o = put('town_gate', g.x, g.z, { rot: g.rot, y: y(g.x, g.z) }); o.userData.gate = g.id; }
+  dressCity(city, { zone, y, people: G.mode === 'field' ? G.zone.npcs : TOWN.spots.filter(s => !s.w), lots: id => G.props.get(id) });   // walls, gates, lamps, the plaza, the streets (js/scenery-city.js)
 }
-function buildFountain(cv) {
-  const g = new THREE.Group(); g.userData.own = true; g.position.set(cv.x, 0, cv.z);
-  const basin = new THREE.Mesh(new THREE.CylinderGeometry(cv.r, cv.r + 0.3, 0.7, 28), mat('#a39684')); basin.position.y = 0.35; g.add(basin);
-  const water = new THREE.Mesh(new THREE.CylinderGeometry(cv.r - 0.35, cv.r - 0.35, 0.08, 28), new THREE.MeshStandardMaterial({ color: '#4f8fb8', roughness: 0.15, metalness: 0.1 })); water.position.y = 0.62; g.add(water);
-  const col = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.7, 2.6, 12), mat('#b5a892')); col.position.y = 1.3; g.add(col);
-  const bowl = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 0.6, 0.5, 18), mat('#b5a892')); bowl.position.y = 2.6; g.add(bowl);
-  zone.add(g);
-}
+function buildFountain() {}   // js/scenery-city.js draws it with the rest of the square
 // Kept for the tools that look for it: the neighbours' stores are city buildings now (buildCity).
 function syncHouses() { zone.userData.houses ||= []; }
 
