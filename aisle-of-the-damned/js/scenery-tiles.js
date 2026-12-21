@@ -18,6 +18,7 @@ import * as THREE from 'three';
 import { CHUNK, VIEW_R } from './scale.js';
 import { tileRange, tileGeometry, tileImages, maskSamplers, tileMaterial, tileMeshes, windowTexture, makeRelief } from './scenery-ground.js';
 import { bakeJob, bakePost, bakeAvailable } from './scenery-bake.js';
+import { setSurfaceQuality } from './surfaces.js';
 
 export const NEAR_R = 96;               // a tile closer than this to the focus gets full detail and the small scatter
 const IN_FLIGHT = 2;
@@ -223,6 +224,7 @@ export function createTiles({ renderer, quality }) {
   const viewR = () => Math.max(L().view, seen + 24);
   function update(focus, hero, sees = 0) {
     frame++;
+    const ql = quality(); setSurfaceQuality(ql === 'soft' ? 'off' : ql === 'low' ? 'low' : 'high');      // the models' surfaces step down with everything else
     if (Math.abs(sees - seen) > 8) { seen = sees; wantKey = ''; }
     let spent = 0;
     if (active) {
