@@ -79,7 +79,9 @@ export function describe(plot, prop) {
 // "next rent due in 5 h" for a prop of yours (null when nothing is due from you).
 export function dueText(prop, now = Date.now()) {
   if (!prop?.next_day_at) return null;
-  const ms = prop.next_day_at - now, h = Math.max(0, Math.ceil(ms / 3600000));
+  const at = typeof prop.next_day_at === 'string' ? Date.parse(prop.next_day_at) : +prop.next_day_at;   // the server sends an ISO time, the offline book a number
+  if (!Number.isFinite(at)) return null;
+  const ms = at - now, h = Math.max(0, Math.ceil(ms / 3600000));
   const what = prop.mine === 'tenant' && prop.mode !== 'owner' ? 'rent' : 'tax';
   return ms <= 0 ? `${what} is due now` : h >= 24 ? `${what} due in ${Math.floor(h / 24)} d ${h % 24} h` : `${what} due in ${h} h`;
 }
