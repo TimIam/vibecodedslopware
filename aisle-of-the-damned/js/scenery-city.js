@@ -207,7 +207,7 @@ export function dressCity(city, { zone, y = () => 0, people = [], lots = null })
     harbour(city, add, r, plant);
   }
 
-  const pits = [], patches = [], distSeg = (x, z, { a, b, len }) => { const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (len * len))); return Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz); };
+  const pits = [], seats = [], patches = [], distSeg = (x, z, { a, b, len }) => { const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (len * len))); return Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz); };
 
   // ---- housefronts: the setback between a wall and the street is where people keep things
   const lotItems = [];
@@ -256,7 +256,8 @@ export function dressCity(city, { zone, y = () => 0, people = [], lots = null })
       const rot = (nearestRot(x, z) ?? 0) + Math.PI / 2 * Math.round(r()); patches.push([x, z, rot]); for (const q of [-0.9, 0.9]) plant('fence', x - 2 * Math.sin(rot) + q * Math.cos(rot), z - 2 * Math.cos(rot) - q * Math.sin(rot), { s: 0.55, rot }); const low = r.pick(G2.crop);
       for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) plant(low, x + (i * 1.05) * Math.cos(rot) + j * 0.95 * Math.sin(rot), z - i * 1.05 * Math.sin(rot) + j * 0.95 * Math.cos(rot), { s: 0.42 + r() * 0.14 });
       if (r() < 0.12 && !covers(doors, x, z, 2.4, 0.6)) plant('scarecrow', x + 1.7, z - 1.6, { s: 0.8 });
-    } else if (w < 0.3) {                                // a hedged corner with a seat in it
+    } else if (w < 0.3 && !seats.some(([a, b]) => Math.hypot(a - x, b - z) < 34)) {      // a hedged corner with a seat in it, one to a garden
+      seats.push([x, z]);
       const rot = nearestRot(x, z) ?? 0; for (let i = -1; i < 2; i++) { plant(G2.hedge, x + i * 1.35 * Math.cos(rot), z - i * 1.35 * Math.sin(rot), { s: 0.7, rot }); if (i) plant(r.pick(G2.low), x + i * 1.2, z + 1.4, { s: 0.7 }); }
       add(S, 'bench', { x: x + 1.0 * Math.sin(rot), z: z + 1.0 * Math.cos(rot), rot });
     } else if (w < 0.72) { if (covers(doors, x, z, 5, 1.6)) continue; plant(r.pick(G2.tree), x, z, { s: 0.62 + r() * 0.3 }); for (let i = 0; i < 4; i++) plant(r.pick(G2.low), x + (r() - 0.5) * 3.4, z + (r() - 0.5) * 3.4, { s: 0.6 + r() * 0.4 }); }
