@@ -20,7 +20,7 @@ tau = math.tau
 
 # ---------------------------------------------------------------- palette (sRGB)
 PAL = {
-    'wood': '#a0703f', 'wood_l': '#c79a62', 'wood_p': '#d9b98a', 'wood_d': '#6f4a2c', 'wood_dd': '#4a3222', 'wood_g': '#8d8272', 'wood_r': '#8c4a30', 'char': '#2c2624',
+    'wood': '#a0703f', 'wood_l': '#c79a62', 'wood_p': '#d9b98a', 'wood_d': '#86603a', 'wood_dd': '#65482f', 'wood_g': '#8d8272', 'wood_r': '#8c4a30', 'char': '#2c2624',
     'red': '#c0392f', 'red_d': '#8e2a26', 'cream': '#f1e4c4', 'blue': '#3f69a8', 'blue_d': '#2c4a7c', 'yellow': '#eab93a', 'green': '#559448', 'green_d': '#3a6c36',
     'teal': '#3f9c94', 'teal_l': '#8ad4c8', 'violet': '#7b5aa8', 'violet_l': '#b79ae0', 'orange': '#e27f2f', 'pink': '#e88a9c', 'ink': '#26222a', 'white': '#f4f1e8',
     'canvas': '#d8c49a', 'canvas_d': '#a98f64', 'burlap': '#c8a870', 'burlap_d': '#a3834e', 'rope': '#c0a068', 'hide': '#b98d5e', 'hide_d': '#8f6742',
@@ -28,7 +28,7 @@ PAL = {
     'dstone': '#a39da4', 'dstone_l': '#bdb6bb', 'dstone_d': '#77717c', 'grout': '#4e4a54',
     'iron': '#555862', 'iron_l': '#868b96', 'iron_d': '#33343b', 'steel': '#aab1bb', 'brass': '#c99b3f', 'brass_d': '#9a7230', 'copper': '#c07048', 'copper_d': '#8a4c34', 'verdi': '#62a48e', 'gold': '#edbf45', 'rust': '#a4552e', 'rust_d': '#713a26',
     'brick': '#b05f42', 'brick_d': '#8a4632', 'roof': '#bf563a', 'roof_d': '#97422f', 'slate': '#5f6878', 'plaster': '#ecdfc2',
-    'moss': '#6f963c', 'moss_l': '#96b84c', 'leaf': '#5c9a3e', 'leaf_l': '#92c452', 'straw': '#dcbb57', 'straw_d': '#ab8636', 'straw_l': '#f2dc88', 'dirt': '#7a5b3c', 'dirt_d': '#54402c',
+    'moss': '#5d7d34', 'moss_l': '#7f9e44', 'leaf': '#5c9a3e', 'leaf_l': '#92c452', 'straw': '#dcbb57', 'straw_d': '#ab8636', 'straw_l': '#f2dc88', 'dirt': '#7a5b3c', 'dirt_d': '#54402c',
     'bone': '#eee3c6', 'bone_d': '#c4b087', 'snow': '#f2f7fc', 'snow_s': '#c6d8ec', 'ice': '#a4d6f0', 'ice_l': '#def4fe', 'ice_d': '#6ba8d0',
     'stalk': '#eadfc4', 'stalk_d': '#c2b08c', 'gill': '#c99a86', 'cap_r': '#c8432f', 'cap_t': '#2f938c', 'cap_p': '#7d57b4', 'pearl': '#efe6e2', 'shell': '#f0b9a8',
     'shadow': '#5a5576', 'shadow_d': '#3c3854', 'shadow_l': '#7a74a0', 'black': '#1a171c', 'asphalt': '#5c5e66', 'rubber': '#35343a', 'cone': '#f0702a',
@@ -59,7 +59,8 @@ def lin(v):
 
 GLOWS = {'glow_warm': ('#ffc46a', 2.6), 'glow_fire': ('#ff8a2a', 4.0), 'glow_cyan': ('#6af0ff', 3.0), 'glow_green': ('#8dff7a', 2.6), 'glow_violet': ('#c08aff', 2.6),
          'glow_white': ('#f4f8ff', 3.0), 'glow_red': ('#ff4a3a', 3.0), 'glow_ice': ('#a8e4ff', 1.6)}
-GRAIN = {'srf_timber', 'srf_planks', 'srf_bark'}                 # U runs along the longest side of the piece
+COURSE = {'srf_stone_block': 0.4, 'srf_brick': 0.15, 'srf_planks': 0.2, 'srf_shingle_wood': 0.3, 'srf_shingle_slate': 0.3, 'srf_tile_clay': 0.4, 'srf_thatch': 0.6}   # height of one row; V = 0 is always a row line
+GRAIN = {'srf_timber', 'srf_bark'}                 # U runs along the longest side of the piece
 METAL = {'iron', 'brass', 'copper', 'gold', 'rust'}
 
 
@@ -200,7 +201,8 @@ class Prop:
     def add(s, v, f, mat, col, o=(), uv=None):
         p = Piece([tuple(q) for q in v], [tuple(q) for q in f], mat, col, set(o.split('.')) if isinstance(o, str) else set(o), uv)
         s._uv(p)
-        M = s.stack[-1]
+        M = s.stack[-1]; k = abs(M.determinant()) ** (1 / 3)
+        if p.uv and abs(k - 1) > 1e-3 and not uv: p.uv = [[(a * k, b * k) for a, b in q] for q in p.uv]
         p.v = [tuple(M @ Vector(q)) for q in p.v]
         if M.determinant() < 0:
             p.f = [q[::-1] for q in p.f]
@@ -231,6 +233,7 @@ class Prop:
             return
         V = [Vector(q) for q in p.v]
         ou, ov = s.rnd.random() * 4, s.rnd.random() * 4
+        if p.mat in COURSE: ov = 0.0
         mode = 'cyl' if 'cyl' in p.o else 'grain' if p.mat in GRAIN and 'wall' not in p.o else 'wall'
         ax = None
         if mode == 'grain':
@@ -257,6 +260,9 @@ class Prop:
                 u = Vector((0, 0, 1)).cross(n) if abs(n.z) < 0.97 else Vector((1, 0, 0))
             u.normalize(); w = n.cross(u)
             p.uv.append([(V[i].dot(u) + ou, V[i].dot(w) + ov) for i in f])
+        if p.mat in COURSE and p.uv:                                # the piece starts on a whole course
+            lo = min((b for f, q in zip(p.f, p.uv) if abs(normal([V[i] for i in f]).z) < 0.9 for _, b in q), default=0)
+            p.uv = [[(a, b - lo) for a, b in q] for q in p.uv]
 
     # ---- pieces made here
     def beam(s, a, b, w, h=None, mat='srf_timber', col='wood', bev=0.02, up=(0, 0, 1), o='', taper=1.0, bow=0.0):
@@ -376,7 +382,7 @@ class Prop:
             z = [q[2] for q in p.v]; s._rough(p, amp, freq)
             if keep_floor: p.v = [(q[0], q[1], z[i] if z[i] < 0.005 else q[2]) for i, q in enumerate(p.v)]
 
-    def stone(s, w, d, h, loc, mat='srf_stone_block', col='stone', bev=0.03, rot=None, rz=0.0, rough=0.018, o='', taper=1.0, vary=0.1):
+    def stone(s, w, d, h, loc, mat='srf_stone_smooth', col='stone', bev=0.03, rot=None, rz=0.0, rough=0.018, o='', taper=1.0, vary=0.1):
         """One dressed or field stone: a bevelled box knocked about, its corners never quite square."""
         i = len(s.p); c = shade(col, 1 + s.rnd.uniform(-vary, vary)) if vary else col
         if vary:
@@ -385,7 +391,7 @@ class Prop:
         if rough: s._rough(s.p[i], rough, 3.1)
         return s.p[i]
 
-    def face_stones(s, w, h, y, course=0.4, brick=0.7, z0=0.0, depth=0.07, mat='srf_stone_block', cols=('stone',), chip=0.0, face='-y', bev=0.03, x0=None, gap=0.02, keep=None, rough=0.012):
+    def face_stones(s, w, h, y, course=0.4, brick=0.7, z0=0.0, depth=0.07, mat='srf_stone_smooth', cols=('stone',), chip=0.0, face='-y', bev=0.03, x0=None, gap=0.02, keep=None, rough=0.012):
         """Courses of stones set in a wall face (five sides each: nothing is drawn where it meets the wall)."""
         x0 = -w / 2 if x0 is None else x0; rz = {'-y': 0, '+x': 90, '+y': 180, '-x': 270}[face]
         n = max(1, round(h / course)); ch = h / n
@@ -430,13 +436,15 @@ class Prop:
             s.add(v, f, mat, col, ol); s.add(w, [g[::-1] for g in f], mat, shade(col, under), ol)
 
     def flame(s, loc, h=0.6, r=0.2, n=4, core='glow_warm', mat='glow_fire'):
-        """Licking tongues round a brighter heart."""
+        """Licking tongues round a brighter heart: flat-sided, bent, drawn out to a point."""
         x, y, z = loc
-        for k in range(n):
-            a = tau * k / n + s.rnd.uniform(-0.4, 0.4); q = r * 0.5; H = h * s.rnd.uniform(0.6, 0.85); bx, by = x + math.cos(a) * q, y + math.sin(a) * q
-            s.tube([(bx, by, z), (bx + math.cos(a) * r * 0.5, by + math.sin(a) * r * 0.5, z + H * 0.35), (bx + math.cos(a) * r * 0.2, by + math.sin(a) * r * 0.2, z + H * 0.7), (bx + math.cos(a + 1) * r * 0.45, by + math.sin(a + 1) * r * 0.45, z + H)],
-                   [r * 0.34, r * 0.46, r * 0.26, 0], mat, '#ff9a3a', seg=4, caps=False)
-        s.tube([(x, y, z), (x - r * 0.1, y, z + h * 0.3), (x + r * 0.12, y + r * 0.08, z + h * 0.68), (x - r * 0.05, y, z + h)], [r * 0.5, r * 0.62, r * 0.32, 0], core, '#ffd890', seg=5, caps=False)
+        def tongue(a, q, H, w, m, c, tw):
+            pts, rad = [], []
+            for t, k, o in ((0, 0.55, 0.6), (0.22, 1.0, 1.0), (0.5, 0.72, 0.85), (0.78, 0.34, 0.45), (1.0, 0, 0.75)):
+                b = a + tw * t; pts.append((x + math.cos(b) * q * o, y + math.sin(b) * q * o, z + H * t)); rad.append(w * k)
+            s.tube(pts, rad, m, c, seg=5, caps=False)
+        for k in range(n): tongue(tau * k / n + s.rnd.uniform(-0.3, 0.3), r * 0.62, h * s.rnd.uniform(0.55, 0.85), r * 0.42, mat, '#ff9a3a', s.rnd.uniform(0.5, 1.4))
+        tongue(0.7, r * 0.12, h, r * 0.6, core, '#ffd890', 1.0)
 
     def sack(s, loc, h=0.62, r=0.3, col='burlap', rz=0.0, lean=0.0, tag=None, open_top=None, seg=8, lying=False):
         """A full sack: slumped at the foot, cinched at the neck with a flared mouth, or open and heaped."""
@@ -474,8 +482,12 @@ class Prop:
             v = [(x - px, y - py, z), (x + px, y + py, z), (x + dx * L * 0.4 + px * 0.7, y + dy * L * 0.4 + py * 0.7, z + H * 0.6), (x + dx * L * 0.4 - px * 0.7, y + dy * L * 0.4 - py * 0.7, z + H * 0.6), (x + dx * L, y + dy * L, z + H)]
             s.add(v, [(0, 1, 2, 3), (3, 2, 4)], 'env_ds', col, 'blade')
 
-    def moss(s, loc, r=0.3, h=0.07, sx=1.3, sy=1.0, rot=None, rz=0.0, col='moss'):
-        return s.dome(r, loc, 'srfw_moss', col, h=h, seg=7, rows=2, sx=sx, sy=sy, rot=rot, rz=rz, skirt=0.3, amp=0.12)
+    def moss(s, loc, r=0.3, h=0.07, sx=1.3, sy=1.0, rot=None, rz=0.0, col='moss', n=3):
+        """A few cushions of different sizes run together, never one round spot."""
+        x, y, z = loc
+        for k in range(n):
+            a = s.rnd.uniform(0, tau); q = 0 if k == 0 else r * s.rnd.uniform(0.55, 0.95); g = r * (0.72 if k == 0 else s.rnd.uniform(0.3, 0.5))
+            s.dome(g, (x + math.cos(a) * q * sx, y + math.sin(a) * q * sy, z), 'srfw_moss', mix(col, shade(col, 1.35), s.rnd.uniform(0, 0.6)), h=h * (1 if k == 0 else 0.7), seg=6, rows=1 if k else 2, sx=sx, sy=sy, rot=rot, rz=rz, skirt=0.3, amp=0.16)
 
     def snowcap(s, loc, r, h=0.16, sx=1.0, sy=1.0, seg=9, rz=0.0, rot=None):
         return s.dome(r, loc, 'srfw_snow', 'snow', h=h, seg=seg, rows=3, sx=sx, sy=sy, rz=rz, rot=rot, skirt=0.45, amp=0.07, o='snow')
@@ -483,6 +495,54 @@ class Prop:
     def icicle(s, loc, h=0.3, r=0.04, mat='srfw_ice', col='ice_l'):
         x, y, z = loc
         return s.lathe([(0, -h), (r * 0.5, -h * 0.55), (r, 0)], 4, mat, col, loc=loc)
+
+    def roof(s, w, run, rise, loc, rows, mat='srf_tile_clay', col='roof', rz=0.0, thick=0.06, seg=3, over=0.3, wob=0.02, chip=0.0):
+        """One slope laid in rows: the eaves at y = 0 climbing toward +y, w wide, centred on x. Each row is a few strips that
+        sit a little proud of the next, and carries exactly one course of the tile."""
+        L = math.hypot(run, rise); rl = L / rows; ch = COURSE[mat]; k = ch / rl
+        with s.at(loc, rz=rz, rot=(math.degrees(math.atan2(rise, run)), 0, 0)):
+            for r in range(rows):
+                cut = [-w / 2] + sorted(-w / 2 + w * (c + s.rnd.uniform(-0.25, 0.25)) / seg for c in range(1, seg)) + [w / 2]
+                for x0, x1 in zip(cut, cut[1:]):
+                    if s.rnd.random() < chip: continue
+                    t = thick * s.rnd.uniform(0.85, 1.35); y0 = r * rl - (s.rnd.uniform(0, wob) if r else 0); y1 = min(L, (r + 1 + over) * rl)
+                    v = [(x0, y0, t), (x1, y0, t), (x1, y1, 0.008), (x0, y1, 0.008), (x0, y0, -0.01), (x1, y0, -0.01)]; U = lambda q: (q[0] * k, (r + (q[1] - y0) / rl) * ch); g = [(0, 1, 2, 3), (4, 5, 1, 0), (3, 4, 0), (5, 2, 1)]
+                    s.add(v, g, mat, shade(col, s.rnd.uniform(0.9, 1.1)), 'wall', uv=[[U(v[i]) if j != 1 else (v[i][0] * k, r * ch + (0.05 if v[i][2] > 0 else 0)) for i in q] for j, q in enumerate(g)])
+
+    def cone_roof(s, prof, seg, loc=(0, 0, 0), mat='srf_tile_clay', col='roof', thick=0.07, phase=0.0, sx=1.0, sy=1.0):
+        """Rings of roofing round a cone or a dome: prof is (radius, height) at each course line, eaves first."""
+        ch = COURSE[mat]
+        with s.at(loc):
+            for r, ((r0, z0), (r1, z1)) in enumerate(zip(prof, prof[1:])):
+                L = math.hypot(r0 - r1, z1 - z0); k = ch / max(L, 1e-4); du = max(1, round(tau * (r0 + r1) / 2 * k / 2.0)) * 2.0 / seg
+                for c in range(seg):
+                    a0, a1 = tau * (c + phase) / seg, tau * (c + 1 + phase) / seg; t = thick * s.rnd.uniform(0.9, 1.3)
+                    P = lambda a, q, z: (math.cos(a) * q * sx, math.sin(a) * q * sy, z)
+                    v = [P(a0, r0 + t, z0), P(a1, r0 + t, z0), P(a1, r1, z1 + 0.01), P(a0, r1, z1 + 0.01), P(a0, r0 - 0.04, z0 - 0.05), P(a1, r0 - 0.04, z0 - 0.05)]
+                    g = [(0, 1, 2, 3), (4, 5, 1, 0)] if r1 > 1e-4 else [(0, 1, 2), (4, 5, 1, 0)]; u0, u1 = c * du, (c + 1) * du; w = [(u0, r * ch), (u1, r * ch), (u1, (r + 1) * ch), (u0, (r + 1) * ch), (u0, r * ch), (u1, r * ch)]
+                    s.add(v, g, mat, shade(col, s.rnd.uniform(0.92, 1.08)), 'wall', uv=[[w[i] for i in q] for q in g])
+
+    def ring_stones(s, r, z0, h, courses, n, mat='srf_stone_smooth', cols=('stone',), depth=0.08, bev=0.03, r1=None, gap=0.02, chip=0.0, rough=0.012, sweep=tau, start=0.0):
+        """Courses of dressed stone round a drum (r at the bottom, r1 at the top)."""
+        r1 = r if r1 is None else r1; ch = h / courses
+        for c in range(courses):
+            q = r + (r1 - r) * (c + 0.5) / courses; w = sweep * q / n
+            for k in range(n):
+                if s.rnd.random() < chip: continue
+                a = start + sweep * (k + 0.5 * (c % 2) + 0.5) / n
+                with s.at(rz=math.degrees(a)): s.tile5(w - gap, ch - gap, depth * s.rnd.uniform(0.8, 1.25), (0, -q * math.cos(math.pi / n * sweep / tau), z0 + ch * (c + 0.5)), mat, s.rnd.choice(cols), bev, rough)
+
+    def ashlar(s, w, h, y, z0=0.0, col='stone', face='-y', proud=0.3, cols=None, depth=0.05, x0=None, course=0.4, chip=0.0, bev=0.035, mat='srf_stone_block'):
+        """A wall face: the painted courses of the tile, and every so often a real stone standing out of them on the same lines."""
+        cols = cols or (col,); x0 = -w / 2 if x0 is None else x0
+        with s.at(rz={'-y': 0, '+x': 90, '+y': 180, '-x': 270}[face]):
+            s.add([(x0, y, z0), (x0 + w, y, z0), (x0 + w, y, z0 + h), (x0, y, z0 + h)], [(0, 1, 2, 3)], mat, shade(col, 1.14), 'wall')
+            for r in range(int(h / course + 1e-6)):
+                x = x0 + s.rnd.uniform(0, 0.3)
+                while x < x0 + w - 0.3:
+                    q = min(s.rnd.uniform(0.42, 0.85), x0 + w - x)
+                    if s.rnd.random() < proud: s.tile5(q - 0.02, course - 0.02, depth * s.rnd.uniform(0.8, 1.3), (x + q / 2, y, z0 + (r + 0.5) * course), 'srf_stone_smooth', shade(mix(s.rnd.choice(cols), col, 0.4), 0.9), bev, 0.012)
+                    x += q
 
     def shift(s, start, M):
         for p in s.p[start:]: p.v = [tuple(M @ Vector(q)) for q in p.v]
@@ -640,7 +700,7 @@ def finish(s, sharp=58.0):
             ids = []
             for c, (i, n, col, a) in enumerate(cor):
                 if not glow:
-                    a = fill if a is None else a; a = 1 - (1 - a) * s.ao_k * (0.5 if plain else 1)
+                    a = fill if a is None else a; a = 1 - (1 - a) * s.ao_k * (0.5 if plain else 0.3 if 'wall' in p.o else 1)
                     sh = np.array((0.40, 0.38, 0.52)); col = col * (sh + (1 - sh) * a ** 1.15)
                     if 'snow' in p.o: col = np.clip(col, 0, 1) * 0.86 + np.array((0.62, 0.76, 0.96)) * 0.14
                 L = np.round(lin(np.asarray(col, float)) * 255).astype(int)

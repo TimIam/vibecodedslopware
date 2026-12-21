@@ -1,16 +1,16 @@
 # Things that turn up everywhere: the crate, the barrel, the lantern, the wheel, the bucket, the padlock.
 # ---- crate: 1 m cube, scaled by whoever uses it. A lid of three boards, corner posts, a frame, one brace a side.
-kcrate__body = box(0.88,0.88,0.84,z0=0.05) | mat("srf_planks:wood:nowear")
+kcrate__body = box(0.88,0.88,0.84,z0=0.05) | mat("srf_timber:wood:nowear")
 kcrate__post = box(0.15,0.15,0.98,z0=0) | bevel(vertical,0.03) | move(0.425,0.425,0) | radial(4,r=0,axis=z) | mat("srf_timber:wood_d")
-kcrate__foot = bb(0.74,0.1,0.13,0.028) | move(0,-0.45,0.09) | radial(4,r=0,axis=z) | mat("srf_timber:wood_d")
-kcrate__rim = bb(0.74,0.1,0.13,0.028) | move(0,-0.45,0.88) | radial(4,r=0,axis=z) | mat("srf_timber:wood_l")
+kcrate__foot = box(0.74,0.1,0.13) | move(0,-0.45,0.09) | radial(4,r=0,axis=z) | mat("srf_timber:wood_d")
+kcrate__rim = bt(0.74,0.1,0.13,0.025) | move(0,-0.45,0.88) | radial(4,r=0,axis=z) | mat("srf_timber:wood_l")
 kcrate__brace = box(0.13,0.06,0.98) | rot(0,46,0) | move(0,-0.455,0.485) | radial(4,r=0,axis=z) | mat("srf_timber:wood")
 kcrate__lid = bt(0.72,0.225,0.07,0.025) | move(0,-0.243,0.92) | array(3,(0,0.243,0)) | mat("srf_timber:wood_l")
 # ---- an open crate: 1 x 0.72 x 0.42, for goods
-kbin__floor = box(0.92,0.64,0.05,z0=0.02) | mat("srf_planks:wood_d:nowear")
-kbin__long = bb(0.98,0.055,0.17,0.02) | move(0,-0.335,0.105) | array(2,(0,0,0.195)) | mirror(y) | mat("srf_timber:wood_l")
-kbin__short = bb(0.055,0.66,0.17,0.02) | move(-0.47,0,0.105) | array(2,(0,0,0.195)) | mirror(x) | mat("srf_timber:wood")
-kbin__post = post(0.41,0.075,0.018) | move(-0.42,-0.28,0) | mirror(x) | mirror(y) | mat("srf_timber:wood_d")
+kbin__floor = box(0.92,0.64,0.05,z0=0.02) | mat("srf_timber:wood_d:nowear")
+kbin__long = box(0.98,0.055,0.17) | move(0,-0.335,0.105) | array(2,(0,0,0.195)) | mirror(y) | mat("srf_timber:wood_l")
+kbin__short = box(0.055,0.66,0.17) | move(-0.47,0,0.105) | array(2,(0,0,0.195)) | mirror(x) | mat("srf_timber:wood")
+kbin__post = box(0.075,0.075,0.41,z0=0) | move(-0.42,-0.28,0) | mirror(x) | mirror(y) | mat("srf_timber:wood_d")
 # ---- barrel: 0.9 high, 0.36 round the belly
 kbarrel__staves = revolve([(0,0.03),(0.255,0.03),(0.275,0),(0.335,0.24),(0.36,0.46),(0.335,0.68),(0.275,0.92),(0.24,0.92),(0.235,0.85),(0,0.85)],segs=12) | mat("srf_timber:wood:cyl")
 kbarrel__hoop1 = ring(0.352,0.3,0.07,12) | move(0,0,0.23) | mat("srfw_iron:iron")

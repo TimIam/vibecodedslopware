@@ -10,8 +10,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-const here = path.dirname(fileURLToPath(import.meta.url)), root = path.resolve(here, '..', '..', '..');
+const here = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf('--' + k); return i < 0 ? d : args[i + 1]; };
+const root = path.resolve(opt('root', path.resolve(here, '..', '..', '..')));   // --root: a copy of the site to look at instead
 const out = path.resolve(opt('out', path.join(here, '..', '..', 'docs', 'art'))); fs.mkdirSync(out, { recursive: true });
 const [W, H] = opt('size', '1600x900').split('x').map(Number), zoom = +opt('zoom', 1);
 let pw; try { pw = await import('playwright-core'); } catch { for (const t of [root, path.resolve(root, '..', '..', '..'), 'C:/Projects/vibecodedslopware']) { try { pw = createRequire(path.join(t, 'package.json'))('playwright-core'); break; } catch { } } }

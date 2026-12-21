@@ -55,7 +55,7 @@ def main():
     for m in mods: importlib.import_module(m).register(prop, kit)
     for name in KIT:
         if ONLY and name not in ONLY: continue
-        n = K.write_glb(os.path.join(OUT, name + '.glb'), [(name, build(name, KIT))], first=('srf_stone_block', 'srf_timber'))
+        n = K.write_glb(os.path.join(OUT, name + '.glb'), [(name, build(name, KIT))], first=('srf_stone_block', 'srf_stone_smooth', 'srf_timber'))
         print('PROP wrote', name, n)
     want = [n for n in ATLAS if not ONLY or n in ONLY]
     if ONLY and not want: return
