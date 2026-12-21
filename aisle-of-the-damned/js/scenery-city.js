@@ -18,11 +18,11 @@ import { uTime, lightPools, poolMaterial } from './scenery-scatter.js';
 
 const CHUNK = 90, TILT = 1.28;      // the camera's pitch: something h metres tall hides the ground for TILT * h behind it
 const LOOK = {
-  hearthfolk: { lamp: 'lamp_post', lights: 'lights_warm', tree: ['tree_apple', 'tree_birch'], low: ['bush_flower', 'flowers', 'wheat'], crop: ['wheat', 'bush_flower'], hedge: 'hedge', yard: ['hay_bale', 'wheat_sheaf', 'beehive'], beast: 'chicken', parasol: ['a', 'c'], band: ['srf_brick', '#a8623f'], stem: '#8d6b45' },
-  mosskin: { lamp: 'lamp_post_moss', lights: 'lights_green', tree: ['tree_mush_teal', 'tree_mush_red', 'tree_mush_purple'], low: ['fern', 'mushrooms', 'glowshrooms'], crop: ['mushrooms', 'glowshrooms', 'fern'], hedge: 'fern', yard: ['log', 'spore_pod', 'stump'], beast: 'snail', parasol: ['b', 'd'], band: ['srf_planks', '#8a6a48'] },
-  brassborn: { lamp: 'lamp_post_brass', lights: 'lights_warm', tree: ['tree_birch', 'tree_pine'], low: ['bush', 'hedge'], crop: ['bush', 'wheat'], hedge: 'hedge', yard: ['cog_pile', 'boiler', 'gear_half'], beast: null, parasol: ['c', 'a'], band: ['srf_brick', '#6d4a40'] },
-  tuskling: { lamp: 'lamp_post_tusk', lights: 'lights_warm', tree: ['tree_thorn', 'tree_oak_b'], low: ['bush_dry', 'grass_tall'], crop: ['bush_flower', 'wheat', 'bush_dry'], hedge: 'bush_dry', yard: ['drying_rack', 'cook_pot', 'woodpile'], beast: 'chicken', parasol: ['c', 'a'], band: ['srf_tile_clay', '#a3603a'] },
-  glimmerfae: { lamp: 'lamp_post_fae', lights: 'lights_cyan', tree: ['tree_willow', 'tree_birch'], low: ['flowers', 'shells', 'reeds'], crop: ['bush_flower', 'fern', 'flowers'], hedge: 'bush_flower', yard: ['net_rack', 'coral_a', 'buoy'], beast: 'gull', parasol: ['b', 'd'], band: ['srf_brick', '#8fa6bd'] },
+  hearthfolk: { lamp: 'lamp_post', lights: 'lights_warm', tree: ['tree_apple', 'tree_birch'], low: ['bush_flower', 'flowers', 'wheat'], crop: ['wheat', 'bush_flower'], hedge: 'hedge', yard: ['hay_bale', 'wheat_sheaf', 'beehive'], beast: 'chicken', parasol: ['a', 'c'], stem: '#8d6b45' },
+  mosskin: { lamp: 'lamp_post_moss', lights: 'lights_green', tree: ['tree_mush_teal', 'tree_mush_red', 'tree_mush_purple'], low: ['fern', 'mushrooms', 'glowshrooms'], crop: ['mushrooms', 'glowshrooms', 'fern'], hedge: 'fern', yard: ['log', 'spore_pod', 'stump'], beast: 'snail', parasol: ['b', 'd'] },
+  brassborn: { lamp: 'lamp_post_brass', lights: 'lights_warm', tree: ['tree_birch', 'tree_pine'], low: ['bush', 'hedge'], crop: ['bush', 'wheat'], hedge: 'hedge', yard: ['cog_pile', 'boiler', 'gear_half'], beast: null, parasol: ['c', 'a'] },
+  tuskling: { lamp: 'lamp_post_tusk', lights: 'lights_warm', tree: ['tree_thorn', 'tree_oak_b'], low: ['bush_dry', 'grass_tall'], crop: ['bush_flower', 'wheat', 'bush_dry'], hedge: 'bush_dry', yard: ['drying_rack', 'cook_pot', 'woodpile'], beast: 'chicken', parasol: ['c', 'a'] },
+  glimmerfae: { lamp: 'lamp_post_fae', lights: 'lights_cyan', tree: ['tree_willow', 'tree_birch'], low: ['flowers', 'shells', 'reeds'], crop: ['bush_flower', 'fern', 'flowers'], hedge: 'bush_flower', yard: ['net_rack', 'coral_a', 'buoy'], beast: 'gull', parasol: ['b', 'd'] },
 };
 const RACES = Object.keys(LOOK);
 const GLOW = { lights_warm: '#ffb060', lights_green: '#8fe07a', lights_cyan: '#7fd8f0' };
@@ -155,7 +155,6 @@ export function dressCity(city, { zone, y = () => 0, people = [], lots = null })
   for (const [x, z, rot] of city.lamps) { plant(L.lamp, x, z, { rot, y: y(x, z) }); taken.push([x, z, 0.5]); }
 
   // ---- the plaza
-  const flat = [];                                       // inlays: [kind, ...]
   if (!trade) {
     add('cty_monuments', 'mon_' + race, { x: 0, z: 0, rot: Math.PI / 4 }); taken.push([0, 0, 1.4]);
     const roads = city.gates.map(g => Math.atan2(g.z, g.x)), off = a => Math.min(...roads.map(b => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)))));
@@ -177,7 +176,6 @@ export function dressCity(city, { zone, y = () => 0, people = [], lots = null })
       if (name.startsWith('parasol')) { add(S, 'baskets_a', { x: x + 0.7, z: z + 0.5, rot: r() * 6 }); if (r() < 0.6) add(S, 'crates_a', { x: x - 0.8, z: z + 0.4, rot: r() * 6 }); }
     }
     for (let k = 0; k < 5; k++) { const a = r() * 6.28, q = 6 + r() * 16; plant(L.beast, Math.cos(a) * q, Math.sin(a) * q, { s: 0.9 }); }
-    inlay(group, L.band, roads, y(0, 0));
   } else {
     // Brindlemarket's squares: a pitch of every race in turn round the edge, parasols and beds between
     for (const s of city.squares) if (s.hw) {
@@ -202,7 +200,6 @@ export function dressCity(city, { zone, y = () => 0, people = [], lots = null })
       const A = ring(14, 10, 0.2), B = ring(26, 10, 0.2), link = (a, b, name) => { if (a && b) string(add, name, a, b, 4.7, 4.7); };
       A.forEach((m, k) => { const n = (k + 1) % 10; link(m, A[n], k % 2 ? 'lights_warm' : 'bunting_' + RACES[k % 5]); link(m, B[k], k % 2 ? 'bunting_' + RACES[(k + 2) % 5] : 'lights_warm'); });
       const mid = city.squares.find(s => s.hw && Math.abs(s.x - fo.x) < s.hw && Math.abs(s.z - fo.z) < s.hd);
-      inlay(group, ['srf_brick', '#9a5a44'], [0, 1, 2, 3].map(k => k * Math.PI / 2), y(fo.x, fo.z), { x: fo.x, z: fo.z, rings: [[6.1, 7.2], [12.9, 13.9], [25, 26.6]], spokes: [[0, 0.7, 7.2, Math.min(mid?.hw || 32, 34)], [Math.PI / 4, 0.45, 7.2, 25]] });
     }
     harbour(city, add, r, plant);
   }
@@ -401,15 +398,6 @@ function pavements(segs, { square, other, y, pits, patches, water = [] }) {
   return out;
 }
 
-// bands of the race's own paving let into a capital's plaza: two rings and spokes out to the four roads
-function inlay(group, [name, tone], roads, y0, { x: ox = 0, z: oz = 0, rings = [[1, 2.3], [6.9, 7.8], [17, 18.3]], spokes = [[0, 0.55, 2.3, 24.5], [Math.PI / 4, 0.4, 7.8, 17]] } = {}) {
-  const p = [], n = [], c = [], u = [], idx = [], r = rng(57), base = new THREE.Color(tone);
-  const quad = pts => { const i = p.length / 3, v = 0.86 + r() * 0.26; for (const [x, z, a, b] of pts) { p.push(x, 0, z); n.push(0, 1, 0); c.push(base.r * v, base.g * v, base.b * v); if (name === 'srf_planks') u.push(b, a + 1); else u.push(a, b + 1); } const [a, b, c3] = pts, up = (b[1] - a[1]) * (c3[0] - a[0]) - (b[0] - a[0]) * (c3[1] - a[1]) > 0; if (up) idx.push(i, i + 1, i + 2, i, i + 2, i + 3); else idx.push(i, i + 2, i + 1, i, i + 3, i + 2); };
-  const ring = (r0, r1, k) => { for (let i = 0; i < k; i++) { const a = i / k * 6.28318, b = (i + 1) / k * 6.28318, m = (r0 + r1) / 2, P2 = (q, t) => [Math.cos(t) * q, Math.sin(t) * q, t * m, q - r0]; quad([P2(r0, a), P2(r0, b), P2(r1, b), P2(r1, a)]); } };
-  for (const [r0, r1] of rings) ring(r0, r1, Math.round(16 + r1 * 5));
-  roads.forEach(a => { for (const [da, w, q0, q1] of spokes) for (let q = q0; q < q1; q += 1.2) { const e = Math.min(q + 1.2, q1), cx = Math.cos(a + da), cz = Math.sin(a + da); quad([[cx * q - cz * w, cz * q + cx * w, q, 0], [cx * e - cz * w, cz * e + cx * w, e, 0], [cx * e + cz * w, cz * e - cx * w, e, 2 * w], [cx * q + cz * w, cz * q - cx * w, q, 2 * w]]); } });
-  const m = new THREE.Mesh(geoOf(p, n, c, u, idx), surface(name)); m.position.set(ox, y0 + 0.02, oz); m.receiveShadow = true; m.name = 'inlay'; group.add(m);
-}
 
 // what the carts leave behind
 let stainMat = null;
