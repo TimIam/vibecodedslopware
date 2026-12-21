@@ -1,0 +1,10 @@
+# Forklift Wyrm: solid cushion tyre with chunky lugs, dished steel rim, five wheel nuts. Radius 0.5, width 0.4,
+# axle along x, outer face at +x.
+tyre = revolve([(0.0,-0.17),(0.44,-0.20),(0.475,-0.13),(0.475,0.13),(0.44,0.20),(0.0,0.17)],segs=20) | cut(cyl(0.30,0.6,20)) | rot(0,90,0)
+_lug = box(0.17,0.10,0.05) | bevel(top_rim,0.014) | rot(0,0,18)
+lugs = inst(_lug, at=[(0.09, 0.482*sin(k*36*pi/180), 0.482*cos(k*36*pi/180)) for k in range(10)], rot=[(-k*36,0,0) for k in range(10)])
+_lug2 = box(0.17,0.10,0.05) | bevel(top_rim,0.014) | rot(0,0,-18)
+lugs2 = inst(_lug2, at=[(-0.09, 0.482*sin((k*36+18)*pi/180), 0.482*cos((k*36+18)*pi/180)) for k in range(10)], rot=[(-k*36-18,0,0) for k in range(10)])
+rim = revolve([(0.0,-0.10),(0.31,-0.10),(0.31,0.16),(0.27,0.18),(0.245,0.10),(0.13,0.055),(0.115,0.15),(0.0,0.165)],segs=16) | rot(0,90,0)
+_nut = cyl(0.026,0.04,6) | rot(0,90,0)
+nuts = inst(_nut, at=[(0.085, 0.185*sin(k*72*pi/180), 0.185*cos(k*72*pi/180)) for k in range(5)])
