@@ -26,7 +26,7 @@ export const LEVELS = {
   green: 0.34,         // leaf and grass greens are pulled this far toward olive (0 = as painted, and neon in the sun)
   floor: 0.035,        // how deep black goes (0 = black)
   moon: 0.42,          // how far the clock's night turns unlit things to moonlight blue (lamps, fires and loot keep their colour)
-  nightLift: 0.22,     // a little more light in the picture when the clock is at night
+  nightLift: 0.22, duskLift: 0.20,      // a little more light in the picture when the clock is at night or at dusk
   duskShade: '#5a4a9a', duskGlow: '#ff9a50', nightShade: '#2c3c8a', nightGlow: '#a8c4ff',
 };
 
@@ -249,7 +249,7 @@ export const MOODS = {
   // ---- Lanternmere
   isle: { words: 'bright, salty, breezy', key: ['#fff2d0', 1.08], el: 52, fill: ['#90c0f8', 1.05], bounce: '#8aa878', back: '#7ec8f4', haze: ['#b0e0f0', 0.15], sat: 0.96, shade: '#2c60a8', glow: '#fff0b8', exposure: 0.88, clouds: 0.6,
     weather: [['petals', '#ffe0ee', 20], ['motes', '#ffffff', 50, 'day']], city: { r: 150, glow: '#ffe0a8' } },
-  moonisle: { words: 'moonlit, silver, dreaming', key: ['#b4ccff', 0.62], el: 50, fill: ['#6478c8', 1.0], bounce: '#4a6078', back: '#1a2a54', haze: ['#30487c', 0.26], exposure: 1.28, sat: 0.84, bloom: 0.5, shade: '#202c7c', glow: '#e0e8ff', mist: 0.18, mistH: 0.6, mistColor: '#6880b8', shafts: 0.35, clouds: 0.35, tod: 0, night: 1,
+  moonisle: { words: 'moonlit, silver, dreaming', key: ['#b4ccff', 0.62], el: 50, fill: ['#6478c8', 1.0], bounce: '#4a6078', back: '#1a2a54', haze: ['#30487c', 0.26], exposure: 1.28, sat: 0.70, bloom: 0.5, shade: '#202c7c', glow: '#e0e8ff', mist: 0.18, mistH: 0.6, mistColor: '#6880b8', shafts: 0.35, clouds: 0.35, tod: 0, night: 1,
     weather: [['fireflies', '#c8f0ff', 40], ['petals', '#dce8ff', 22]] },
   reef: { words: 'coral, dazzling, lapping', key: ['#fff0dc', 1.12], el: 56, fill: ['#94ccf6', 1.02], bounce: '#c8b890', back: '#7cd4f2', haze: ['#b8ecf0', 0.14], exposure: 0.74, sat: 0.92, shade: '#2c70a8', glow: '#ffe8c0', clouds: 0.45,
     weather: [['motes', '#ffffff', 40, 'day'], ['glints', '#ffffff', 60, 'day']] },
@@ -276,10 +276,10 @@ export const MOODS = {
     weather: [['dust', '#ecd09c', 40], ['grit', '#ffe8c0', 60]] },
   mire: { words: 'drizzled, olive, marked-down', key: ['#e8dfa6', 0.66], el: 34, fill: ['#8098a4', 1.05], bounce: '#5c6440', back: '#58685c', haze: ['#7c8a70', 0.34], exposure: 1.3, sat: 0.94, shade: '#2c4a5a', glow: '#f0e498', mist: 0.32, mistH: 0.8, mistColor: '#98a488', shafts: 0.2, clouds: 0.2, tod: 0, night: 0.35,
     weather: [['drizzle', '#d4e4e0', 240], ['fireflies', '#e8ff90', 18]] },
-  ash: { words: 'smouldering, rust-red, choking', key: ['#ff9a5c', 0.86], el: 24, fill: ['#7c7ca8', 1.05], bounce: '#6a3c28', back: '#4a3438', haze: ['#74463a', 0.32], exposure: 1.42, sat: 1.0, contrast: 1.03, bloom: 0.7, shade: '#34344c', glow: '#ff9048', mist: 0.16, mistH: 0.8, mistColor: '#8a5444', clouds: 0, tod: 0, night: 0.5,
+  ash: { words: 'smouldering, rust-red, choking', key: ['#ff9a5c', 0.86], el: 24, fill: ['#7c7ca8', 1.05], bounce: '#6a3c28', back: '#4a3438', haze: ['#74463a', 0.32], exposure: 1.62, sat: 1.0, contrast: 1.03, bloom: 0.7, shade: '#34344c', glow: '#ff9048', mist: 0.16, mistH: 0.8, mistColor: '#8a5444', clouds: 0, tod: 0, night: 0.5,
     weather: [['embers', '#ff8a40', 80], ['ash', '#a89c98', 90]] },
   // ---- the Last Aisle
-  shadow: { words: 'ink-violet, weightless, whispering', key: ['#c8b8ff', 0.60], el: 46, fill: ['#6c68b4', 1.0], bounce: '#444460', back: '#1a1828', haze: ['#34305a', 0.34], exposure: 1.45, sat: 0.66, bloom: 0.75, shade: '#3a2490', glow: '#e0d0ff', mist: 0.28, mistH: 0.8, mistColor: '#5a5090', clouds: 0, tod: 0, night: 0.9,
+  shadow: { words: 'ink-violet, weightless, whispering', key: ['#c8b8ff', 0.60], el: 46, fill: ['#6c68b4', 1.0], bounce: '#444460', back: '#1a1828', haze: ['#34305a', 0.34], exposure: 1.45, sat: 0.54, bloom: 0.75, shade: '#3a2490', glow: '#e0d0ff', mist: 0.28, mistH: 0.8, mistColor: '#5a5090', clouds: 0, tod: 0, night: 0.9,
     weather: [['spores', '#b8a0ff', 80], ['ash', '#9890c8', 40]] },
   crater: { words: 'vitreous, sea-green, humming', key: ['#c4ffe6', 0.62], el: 48, fill: ['#4c94a4', 1.0], bounce: '#2c4c48', back: '#122824', haze: ['#24584e', 0.32], exposure: 1.36, sat: 0.9, bloom: 0.45, shade: '#1c3c80', glow: '#c0ffe0', mist: 0.18, mistH: 0.6, mistColor: '#3c8878', clouds: 0, tod: 0, night: 0.85,
     weather: [['spores', '#80ffd0', 80], ['glints', '#b0ffe0', 90]] },
