@@ -14,7 +14,7 @@ try {
   const p = await b.newPage(); p.setDefaultTimeout(600000); p.on('pageerror', e => console.log('PAGE ERROR', String(e.stack || e).slice(0, 600))); p.on('console', m => m.type() === 'error' && !/404/.test(m.text()) && console.log('ERR', m.text().slice(0, 500)));
   await p.goto(`http://127.0.0.1:${server.address().port}/aisle-of-the-damned/tools/art/ui-icons.html`); await p.waitForFunction(() => window.ready, null, { timeout: 60000 });
   const save = (f, u) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, Buffer.from(u.split(',')[1], 'base64')); console.log(f, (fs.statSync(f).size / 1024).toFixed(0) + ' KB'); };
-  const all = async k => { const l = await p.evaluate(k => window.ids(k), k); if (k !== 'item') return l; const I = await import('../../js/items.js'); return [...l, ...Object.keys(I.MATERIALS).filter(x => /^trade_/.test(x) && !/^trade_cooking/.test(x))]; };
+  const all = async k => { const l = await p.evaluate(k => window.ids(k), k); if (k !== 'item') return l; const I = await import('../../js/items.js'); return [...l, ...[...new Set(Object.values(I.MATERIALS).filter(m => /^trade_/.test(m.id) && !/^trade_cooking/.test(m.id)).map(m => m.id.replace(/\d+$/, m.tier)))]]; };
   const at = process.argv.indexOf('--sheet');
   if (at > 0) { const [out, kind, ...ids] = process.argv.slice(at + 1), list = ids.length ? ids : await all(kind), S = list.length > 40 ? 150 : list.length > 12 ? 210 : 340; save(path.resolve(out), await p.evaluate(a => window.sheet(...a), [kind, list, S, Math.min(list.length, S === 150 ? 12 : S === 210 ? 8 : 4), { look: true, S2: 40 }])); }
   else {
