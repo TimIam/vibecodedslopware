@@ -81,7 +81,7 @@ try {
     const st = await page.evaluate(() => { const i = window.__ad.env.post.renderer.info; i.autoReset = false; i.reset(); window.__ad.render(); const r = { calls: i.render.calls, tris: i.render.triangles, geo: i.memory.geometries, tex: i.memory.textures }; i.autoReset = true; return r; });
     if (opt('time', false)) st.ms = await page.evaluate(() => { const A = window.__ad, gl = A.env.post.renderer.getContext(), px = new Uint8Array(4), T = []; for (let i = 0; i < 40; i++) { const t = performance.now(); A.step(16); A.render(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); T.push(performance.now() - t); } T.sort((a, b) => a - b); return +T[20].toFixed(2); });
     const f = path.join(out, `${opt('prefix', 'v')}-${String(n++).padStart(2, '0')}-${spec.replace(/[^a-z0-9.]+/gi, '-')}.png`); await page.screenshot({ path: f });
-    if (zoom) for (let i = 0; i < zoom; i++) await page.mouse.wheel(0, 100);
+    if (zoom) for (let i = 0; i < zoom; i++) await page.mouse.wheel(0, 100);          // (put zoomed shots last: the wheel stops at its end)
     console.log(r, JSON.stringify(st), f);
   }
 } finally { await browser.close(); server.close(); }

@@ -3,7 +3,7 @@
 // main.js calls buildRoom() when the zone is built, update() every frame and framing() for the camera.
 // Models come from tools/art/shop.py (fix_*, good_*, shop_*); textures are drawn here on canvases.
 import * as THREE from 'three';
-import { spawn, release, keep, heroFile } from './models.js';   // release(): free what leaves the room; keep(): geometry shared by every tag
+import { spawn, preload, release, keep, heroFile } from './models.js';   // release(): free what leaves the room; keep(): geometry shared by every tag
 import { shopToWorld } from './game.js';
 import * as D from './data.js';
 import * as Shop from './shop.js';
@@ -90,7 +90,7 @@ export function buildRoom({ scene, zone, hemi, sun, renderer, shop, mine, owner,
   // ---- light: violet ambient, a warm key from the front left, a cold moon rim from the windows
   // big: how much bigger than a stall's 12 x 10 floor this one is across (1 for a stall, 4 for a grand house)
   const big = Math.max(1, Math.sqrt(shop.w * shop.d / 120)), half = Math.hypot(W, Dp) / 2 + 2;
-  const amb = new THREE.HemisphereLight(0xb0a6e0, 0x4a3840, big > 1.6 ? 1.55 : 2.0); root.add(amb);
+  const amb = new THREE.HemisphereLight(0xb0a6e0, 0x4a3840, (big > 1.6 ? 1.75 : 2.0) + 0.45 * day); root.add(amb);
   const key = new THREE.DirectionalLight(0xffdfb4, big > 1.6 ? 1.75 : 2.5); key.target.position.set((x0 + x1) / 2, 0, (z0 + z1) / 2);
   key.position.copy(key.target.position).add(new THREE.Vector3(-5, 14, 9).setLength(Math.max(17.5, half + 6))); root.add(key, key.target);
   if (S.shadows) {      // the shadow box holds the whole floor (a stall's was 22 m across)
@@ -99,7 +99,7 @@ export function buildRoom({ scene, zone, hemi, sun, renderer, shop, mine, owner,
     c.left = -e; c.right = e; c.top = e; c.bottom = -e; c.near = 1; c.far = Math.max(40, key.position.distanceTo(key.target.position) + half + 4);
     key.shadow.bias = -0.0015; key.shadow.normalBias = 0.03;
   }
-  const rim = new THREE.DirectionalLight(0x8fa6ff, 1.2); rim.position.set((x0 + x1) / 2 + 9, 7, (z0 + z1) / 2 - 6); rim.target.position.copy(key.target.position); root.add(rim, rim.target);
+  const rim = new THREE.DirectionalLight(day > 0.5 ? 0xd4e0ff : 0x8fa6ff, 1.2 + 0.7 * day); rim.position.set((x0 + x1) / 2 + 9, 7, (z0 + z1) / 2 - 6); rim.target.position.copy(key.target.position); root.add(rim, rim.target);
 
   // ---- the room and the street (js/shop-room.js)
   const [dx] = shopToWorld(shop.door + 0.5, 0), stall = shop.w * shop.d < 200;
@@ -140,13 +140,13 @@ export function buildRoom({ scene, zone, hemi, sun, renderer, shop, mine, owner,
     const cols = Math.max(2, Math.round(shop.w / 11)), rows = Math.max(2, Math.round(shop.d / 11));
     for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) hang.push([x0 + shop.w * (i + 0.5) / cols, z0 + shop.d * (j + 0.45) / rows]);
   }
-  for (const [lx, lz] of hang) S.put.add('shop_pendant', lx, 2.75, lz, r() * 3);
-  if (hang.length <= 3) for (const [lx, lz] of hang) lampAt(lx, lz, LAMP_Y, st.lamp, 34, 12, 6.5);
+  for (const [lx, lz] of hang) S.put.add('shop_pendant', lx, 2.75, lz, r() * 3, 0.76);
+  if (hang.length <= 3) for (const [lx, lz] of hang) lampAt(lx, lz, LAMP_Y, st.lamp, 30, 12, 6.5);
   else {          // every bigger floor has the same six lights (one shader for all of them)
     S.spots = hang.map(([lx, lz]) => ({ x: lx, z: lz, ph: r() * 10, d: decal(root, texGlow(), 6.5, 6.5, lx, lz, 0.008, { color: st.lamp, opacity: 0.2, add: true }), light: null }));
     for (let i = 0; i < LAMP_POOL; i++) { const l = new THREE.PointLight(st.lamp, 0, 12, 1.7); l.position.set(hang[i % hang.length][0], LAMP_Y, hang[i % hang.length][1]); root.add(l); S.pool.push({ l, spot: null, k: 0 }); }
   }
-  if (hot) { lampAt(hot[0], hot[1], 1.3, hot[2], hot[2] === 0x66ff6a ? 4 : 10, 5.5, 3.4); S.lamps.at(-1).op = 0.2; }      // the hearth, or the cauldron
+  if (hot) { lampAt(hot[0], hot[1], 1.3, hot[2], hot[2] === 0x66ff6a ? 4 : 6, 5.5, 3.4); S.lamps.at(-1).op = 0.2; }      // the hearth, or the cauldron
   // a big floor hangs a board over each department (syncFixtures words it by what stands under it)
   if (shop.w * shop.d > 400) {
     const cols = Math.max(2, Math.round(shop.w / 10)), rows = Math.max(1, Math.round(shop.d / 11)), cw = shop.w / cols, cd = shop.d / rows; S.signSpots = [];
@@ -345,7 +345,6 @@ export function update(dt, { shop, objs, visiting = false }) {
   S.t += dt;
   const t = S.t;
   syncFixtures(shop);
-  tick(t);
   const flicker = ph => 1 + 0.05 * Math.sin(t * 9 + ph) + 0.035 * Math.sin(t * 23.7 + ph * 3) + 0.03 * Math.sin(t * 3.1 + ph);
   for (const L of S.lamps) { const f = flicker(L.ph); L.l.intensity = L.base * f; if (L.d) L.d.material.opacity = L.op * f; }
   if (S.spots) {          // a big floor: the six real lights go to the lanterns nearest the player and fade in where they land
@@ -361,6 +360,7 @@ export function update(dt, { shop, objs, visiting = false }) {
     for (const p of S.pool) { p.k = p.spot ? Math.min(1, p.k + dt * 2) : 0; p.l.intensity = p.spot ? 46 * flicker(p.spot.ph) * p.k : 0; }
     for (const s of S.spots) s.d.material.opacity = 0.24 * flicker(s.ph);
   }
+  tick(t);                 // the weather behind the panes and on the street
   if (S.motes) {
     const p = S.motes.geometry.attributes.position, { seed, base } = S.motes.userData;
     for (let i = 0; i < p.count; i++) { const ph = seed[i * 2], sp = seed[i * 2 + 1]; p.array[i * 3] = base[i * 3] + Math.sin(t * sp * 0.5 + ph) * 0.35; p.array[i * 3 + 1] = base[i * 3 + 1] + Math.sin(t * sp * 0.33 + ph * 2) * 0.25; p.array[i * 3 + 2] = base[i * 3 + 2] + Math.cos(t * sp * 0.4 + ph) * 0.35; }

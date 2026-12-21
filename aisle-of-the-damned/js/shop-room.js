@@ -220,7 +220,7 @@ function placer(S, parent) {
     },
     done() {
       const names = [...by.keys()];
-      dressAll(names).then(res => { if (S.dead) return; names.forEach((n, i) => { if (res[i].ok) S.inst.push(...instances(parent, res[i].scene, by.get(n), /pendant|deptsign/.test(n))); }); });
+      dressAll(names).then(res => { if (S.dead) return; names.forEach((n, i) => { if (res[i].ok) S.inst.push(...instances(parent, res[i].scene, by.get(n), /pendant|deptsign|wainscot|crown|poster|window|menu|clock|sconce|tapestry/.test(n))); }); });
     },
   };
 }
@@ -369,7 +369,7 @@ export function buildShell({ S, root, shop, st, r, xW, zN, x0, z0, x1, z1, dx, l
     ground(W + 5, 2.5, xW + W / 2 + 2.5, z1 + 1.25, -0.06, 'srf_stone_block', wet); ground(2.5, Dp + 1, x1 + 1.25, zN + Dp / 2 - 0.5, -0.062, 'srf_stone_block', wet);
     slab(root, W + 5, 0.14, 0.2, xW + W / 2 + 2.5, -0.09, z1 + 2.6, surf('srf_stone_smooth', kerb)); slab(root, 0.2, 0.14, Dp + 1.5, x1 + 2.6, -0.09, zN + Dp / 2 - 0.7, surf('srf_stone_smooth', kerb));
     ground(W + 9, 4.6, xW + W / 2 + 2.5, z1 + 5, -0.14, 'srf_cobble', wet2); ground(4.4, Dp + 5, x1 + 4.9, zN + Dp / 2, -0.142, 'srf_cobble', wet2);
-    decal(root, texVoid(), W + 15, Dp + 15, xW + W / 2 + 1.2, zN + Dp / 2 + 1.2, -0.03, { order: 0 });
+    decal(root, texVoid(), W + 15, Dp + 15, xW + W / 2 + 1.2, zN + Dp / 2 + 1.2, -0.012, { order: 0 });
   } else decal(root, texVoid(), W + 9, Dp + 9, xW + W / 2, zN + Dp / 2, -0.03, { order: 0 });
 
   // ---- back walls (north and west): wallpaper lit where the posts' lanterns hang, wainscot, cornice; the front walls are cut away
@@ -415,7 +415,7 @@ export function buildShell({ S, root, shop, st, r, xW, zN, x0, z0, x1, z1, dx, l
   const panes = [], WIDE = { shop_cabinet: 2.3, shop_hearth: 2.3, shop_crates: 1.3, shop_sacks: 1.2, shop_wardrobe: 1.3, shop_planter: 1.4 };
   let hot = loft ? null : [xW + 0.52, zN + 0.56, 0x66ff6a];
   if (!loft) { put.add('shop_cauldron', xW + 0.56, 0, zN + 0.6, Math.PI / 4, 0.86); dark.floor(xW + 0.56, zN + 0.6, 0.007, 1.5, 1.5, 0xffffff, 0.8); glow.floor(xW + 0.9, zN + 0.95, 0.009, 3.4, 3.4, 0x66ff6a, 0.14); }
-  const cool = weather === 2 ? 0x86a0ff : 0x5f7cff, lampC = st.lamp;
+  const cool = day > 0.5 ? 0xb8c8e8 : weather === 2 ? 0x86a0ff : 0x5f7cff, lampC = st.lamp;
   let under = Math.floor(r() * 3);
   [[bn, lenN, true, pN], [bw, lenW, false, pW]].forEach(([bays, len, north, posts]) => {
     for (const p of posts) { at(north, p, 0, 0, st.post, 0, 1, st.tintPost ? wt : null); if (north) { glow.north(xW + p, 2.45, zN + 0.03, 2.5, lampC, 0.24); glow.floor(xW + p, zN + 1.0, 0.009, 3, 2.6, lampC, 0.14); } else { glow.west(xW + 0.03, 2.45, zN + Dp - p, 2.5, lampC, 0.24); glow.floor(xW + 1.0, zN + Dp - p, 0.009, 2.6, 3, lampC, 0.14); } }
