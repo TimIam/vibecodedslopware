@@ -1,0 +1,16 @@
+# The dungeon fixtures.
+# ---- the wall torch: a wrought plate, a scrolled arm, a cage of bars round the pitch head (back against +y 0.22)
+dtorch__plate = bb(0.24,0.06,0.5,0.02) | move(0,0.21,1.92) | mat("srfw_iron:iron")
+dtorch__boss = rody(0.045,0.05,6) | move(0,0.17,2.1) | mat("srfw_iron:iron_l")
+dtorch__boss2 = rody(0.045,0.05,6) | move(0,0.17,1.74) | mat("srfw_iron:iron_l")
+dtorch__arm = tube([(0,0.2,1.72),(0,0.06,1.68),(0,-0.05,1.8),(0,-0.06,2.0)],r=0.032,segs=6) | mat("srfw_iron:iron")
+dtorch__cup = ring(0.11,0.07,0.09,8) | move(0,-0.07,2.02) | mat("srfw_iron:iron")
+dtorch__cage = box(0.026,0.026,0.44) | rot(0,16,0) | move(0.14,0,2.26) | radial(5,r=0,axis=z) | move(0,-0.07,0) | mat("srfw_iron:iron")
+dtorch__rim = ring(0.225,0.18,0.045,10) | move(0,-0.07,2.46) | mat("srfw_iron:iron_l")
+# ---- the old supermarket gondola: 1.9 wide, 0.5 deep, 2.2 high
+dshelf__up = bv(0.07,0.09,2.16,0.015) | move(0.91,0,1.08) | mirror(x) | mat("srfw_iron:iron")
+dshelf__back = box(1.76,0.03,1.95) | move(0,0,1.12) | mat("env:cream:nowear")
+dshelf__board = bb(1.8,0.46,0.045,0.012) | move(0,0,0.2) | array(4,(0,0,0.535)) | mat("srfw_iron:iron_l")
+dshelf__strip = box(1.78,0.018,0.075) | move(0,-0.24,0.195) | array(4,(0,0,0.535)) | mirror(y) | mat("env:yellow:nowear")
+dshelf__base = box(1.8,0.42,0.17,z0=0) | mat("env:red_d:nowear")
+dshelf__head = bb(1.86,0.09,0.2,0.02) | move(0,0,2.12) | mat("env:red")
