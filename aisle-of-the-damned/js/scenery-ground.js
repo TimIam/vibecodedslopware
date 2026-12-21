@@ -559,16 +559,13 @@ function paveMaterial(kind) {
   paveMats.set(key, m);
   return m;
 }
-// Every square has a pattern of its own, drawn from where it lies and how big it is: the same town always gets the same.
-// Where a second, wider disc is laid round the same middle (a town's plaza lies in its square) it takes up the pattern.
-let lastInlay = null;
+// The middle of a town or hub has its own square (setSquare() in scenery-detail.js); every other one gets a ring or two,
+// in a stone drawn from where it lies and how big it is.
 const INKS = ['#4a5058', '#a89c84', '#8a5440', '#5c6a70', '#77694e', '#6a5a72'];
 function inlay(kind, x, z, r, seed) {
-  if (!PAVE[kind]?.ink || r < 4) return [0.5, 0.5, 0.5, 0];
-  if (lastInlay && lastInlay.x === x && lastInlay.z === z && r > lastInlay.r) return lastInlay.ink;
-  const h = hash2(Math.round(x * 4) + Math.round(r * 16), Math.round(z * 4), Math.round(seed * 7) + 5), h2 = hash2(Math.round(r * 16) + 3, Math.round(seed * 3), 91), c = hex(INKS[Math.floor(h2 * INKS.length)]);
-  lastInlay = { x, z, r, ink: [c.r * 3.2, c.g * 3.2, c.b * 3.2, 1 + Math.floor(h * 3)] };
-  return lastInlay.ink;
+  const ink = PAVE[kind]?.ink || 0; if (ink && r >= 15 && Math.hypot(x, z) < 0.5) return [0.5, 0.5, 0.5, 2];
+  if (ink !== 1 || r < 4) return [0.5, 0.5, 0.5, 0];
+  const c = hex(INKS[Math.floor(hash2(Math.round(r * 16) + 3, Math.round(seed * 3), 91) * INKS.length)]); return [c.r, c.g, c.b, 1];
 }
 function paveMesh(kind, pos, col, idx, pv, ink = [0.5, 0.5, 0.5, 0], order = 1) {
   const g = new THREE.BufferGeometry(), n = pos.length / 3, ik = new Float32Array(n * 4); for (let i = 0; i < n; i++) ik.set(ink, i * 4);
