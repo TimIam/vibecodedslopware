@@ -13,7 +13,7 @@ chamfers and worn corners are lightened, and the lot is written as small GLBs by
                    the way charlib.py does it, so chars.js colours the trim by rarity.
   shop_gear_*.glb  the same weapons on a stand, plus armour and jewels: material "tint" takes the rarity colour.
 """
-import bpy, bmesh, json, math, os, random, struct, subprocess, sys, tempfile
+import bpy, bmesh, json, math, os, shutil, struct, subprocess, sys, tempfile
 import numpy as np
 from mathutils import Matrix, Vector, noise
 from mathutils.bvhtree import BVHTree
@@ -27,19 +27,25 @@ ONLY = (opt("only") or "").split(",") if opt("only") else None
 TMP = tempfile.mkdtemp(prefix="gear_")
 os.makedirs(OUT, exist_ok=True)
 
+HELD = {"sword", "mace", "dagger", "wand", "tome", "relic", "bow", "thrown", "lute", "drum"}      # drawn from the kit; the other four are always the class's own (part of the hero model)
 WEAPONS = ["sword", "mace", "dagger", "great_weapon", "wand", "staff", "shield", "tome", "relic", "bow", "thrown", "lute", "horn", "drum"]
+
+# How big each type is made, from the fist out: chunkier than life, so it reads at 110 pixels of hero.
+SCALE = {"sword": 1.2, "dagger": 1.45, "mace": 1.1, "wand": 1.25, "relic": 1.25, "tome": 1.1}
 
 # surface -> the material it ends up in. Metals share one material (the hue is in the paint): fewer draw calls.
 MERGE = {"brass": "iron", "copper": "iron", "gold": "iron", "rust": "iron"}
 PBR = {  # roughness, metalness, emission
     "iron": (0.36, 0.5, None), "leather": (0.7, 0, None), "timber": (0.68, 0, None), "bark": (0.9, 0, None), "moss": (0.95, 0, None),
     "bone": (0.6, 0, None), "cloth": (0.85, 0, None), "paper": (0.85, 0, None), "mushroom": (0.5, 0, None), "ice": (0.2, 0, None),
-    "crystal": (0.15, 0, None), "fur": (0.95, 0, None), "wax": (0.5, 0, None), "stone": (0.85, 0, None), "tint": (0.34, 0.45, None),
+    "crystal": (0.15, 0, None), "paint": (0.45, 0.05, None), "rubber": (0.8, 0, None), "fur": (0.95, 0, None), "wax": (0.5, 0, None), "stone": (0.85, 0, None), "tint": (0.34, 0.45, None),
     "glow_r": (0.6, 0, (1.0, 0.26, 0.03)), "glow_b": (0.4, 0, (0.12, 0.50, 0.95)), "glow": (0.5, 0, (0.22, 0.85, 0.22)), "glow_w": (0.5, 0, (1.0, 0.80, 0.40)),
 }
-NAME = {"mushroom": "srfw_mushroom_cap", "stone": "srfw_stone_smooth"}
+# how much finer than life the pattern is on a shelf piece
+FINE = {"leather": 2.6, "cloth": 2.2, "iron": 1.7}
+NAME = {"paint": "srfw_paint_worn", "mushroom": "srfw_mushroom_cap", "stone": "srfw_stone_smooth"}
 # what a worn edge of a surface looks like: how far it goes to this colour (linear) and how bright
-WORN = {"iron": ((0.80, 0.84, 0.90), 0.55), "leather": ((0.62, 0.42, 0.25), 0.42), "timber": ((0.80, 0.56, 0.32), 0.45), "bark": ((0.45, 0.36, 0.22), 0.3),
+WORN = {"paint": ((0.90, 0.88, 0.84), 0.4), "rubber": ((0.4, 0.4, 0.42), 0.4), "iron": ((0.80, 0.84, 0.90), 0.55), "leather": ((0.62, 0.42, 0.25), 0.42), "timber": ((0.80, 0.56, 0.32), 0.45), "bark": ((0.45, 0.36, 0.22), 0.3),
         "bone": ((1.0, 0.95, 0.80), 0.5), "ice": ((1.0, 1.0, 1.0), 0.6), "paper": ((1, 0.97, 0.88), 0.35), "cloth": ((0.9, 0.7, 0.6), 0.22), "mushroom": ((1, 0.8, 0.6), 0.2)}
 DIRS = []
 for i in range(28):       # cosine-weighted directions over a hemisphere
@@ -68,6 +74,8 @@ def sculta(name):
         me, mat = o.data, o.data.materials[0]
         col = mat.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value[:3]
         bm = bmesh.new(); bm.from_mesh(me); bm.transform(o.matrix_world)
+        k = SCALE.get(name, 1.0)
+        bm.transform(Matrix.Scale(k, 4))
         bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=2e-5)
         bmesh.ops.dissolve_degenerate(bm, dist=1e-5, edges=bm.edges)
         bmesh.ops.dissolve_limit(bm, angle_limit=math.radians(1.2), verts=bm.verts, edges=bm.edges)
@@ -76,7 +84,6 @@ def sculta(name):
         if mname.endswith("_W"):          # a wrap: lay its turns on the slant
             for v in bm.verts:
                 v.co.z += v.co.y * 0.32
-        slice_up(bm)
         looks.setdefault(head, []).append((part, mname, col, bm))
     return looks
 
@@ -84,17 +91,62 @@ def sculta(name):
 SOFT = {"bone", "mushroom", "cloth", "bark", "moss", "ice", "wax", "fur"}      # round things: no facets
 
 
+def tri_count(bm):
+    return sum(len(f.verts) - 2 for f in bm.faces)
+
+
+def lighten(parts, budget):
+    """Bring a look down to its triangle budget: every part gives up the same share of its smallest edges (tiny chamfers go first), small parts keep what they have."""
+    n = [tri_count(p[3]) for p in parts]
+    size = lambda f: sum(max(min(t, 20), t * f) for t in n)
+    if size(1) <= budget:
+        return [(a, b, c, bm.copy()) for a, b, c, bm in parts]
+    lo, hi = 0.1, 1.0
+    for _ in range(20):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if size(mid) < budget else (lo, mid)
+    out = []
+    for (part, mname, col, bm), t in zip(parts, n):
+        keep = max(min(t, 20), t * lo) / max(t, 1)
+        if keep > 0.97:
+            out.append((part, mname, col, bm.copy())); continue
+        me = bpy.data.meshes.new("t"); tmp = bm.copy()
+        bmesh.ops.triangulate(tmp, faces=tmp.faces); tmp.to_mesh(me); tmp.free()
+        o = bpy.data.objects.new("t", me); bpy.context.scene.collection.objects.link(o)
+        d = o.modifiers.new("d", "DECIMATE"); d.ratio = keep
+        dg = bpy.context.evaluated_depsgraph_get(); got = o.evaluated_get(dg).to_mesh()
+        nb = bmesh.new(); nb.from_mesh(got)
+        bpy.data.objects.remove(o, do_unlink=True); bpy.data.meshes.remove(me)
+        bmesh.ops.dissolve_limit(nb, angle_limit=math.radians(1.2), verts=nb.verts, edges=nb.edges)
+        out.append((part, mname, col, nb))
+    return out
+
+
+def limit(groups, most=5):
+    """At most five materials a look: a look over it gives its smallest groups to the nearest surface."""
+    for a, b in (("moss", "bark"), ("moss", "mushroom"), ("bark", "timber"), ("rubber", "iron"), ("paint", "leather"), ("paper", "cloth"), ("paper", "bone"), ("cloth", "leather"), ("paper", "mushroom"), ("timber", "leather"), ("stone", "bone"), ("wax", "bone")):
+        if len(groups) <= most:
+            break
+        if a in groups and b in groups:
+            groups[b] += groups.pop(a)
+    return groups
+
+
 def slice_up(bm):
     """Cut large flat faces across every 6 cm or so, so there are points for the paint to vary on."""
-    if not bm.faces or max(f.calc_area() for f in bm.faces) < 0.0034:
+    if not bm.faces:
+        return
+    side = sorted(max(v.co[i] for v in bm.verts) - min(v.co[i] for v in bm.verts) for i in range(3))[1]      # a big shield needs no finer cuts than a small knife has
+    step = max(0.13, side / 3.5); least = max(0.0068, (step * 0.62) ** 2)
+    if max(f.calc_area() for f in bm.faces) < least:
         return
     for ax in (2, 1, 0):
         lo, hi = min(v.co[ax] for v in bm.verts), max(v.co[ax] for v in bm.verts)
-        n = int((hi - lo) / 0.095)
+        n = int((hi - lo) / step)
         no = Vector((0, 0, 0)); no[ax] = 1
         for i in range(1, n + 1):
             co = Vector((0, 0, 0)); co[ax] = lo + (hi - lo) * i / (n + 1)
-            big = [f for f in bm.faces if f.calc_area() > 0.0034 and min(v.co[ax] for v in f.verts) < co[ax] - 0.012 and max(v.co[ax] for v in f.verts) > co[ax] + 0.012]
+            big = [f for f in bm.faces if f.calc_area() > least and min(v.co[ax] for v in f.verts) < co[ax] - 0.012 and max(v.co[ax] for v in f.verts) > co[ax] + 0.012]
             if big:
                 geom = big + list({e for f in big for e in f.edges}) + list({v for f in big for v in f.verts})
                 bmesh.ops.bisect_plane(bm, geom=geom, plane_co=co, plane_no=no, dist=1e-5)
@@ -130,7 +182,7 @@ def paint(parts, seed=0, floor=None, tintable=False):
         fin = surf if glow else MERGE.get(surf, surf)
         if is_trim and tintable:
             fin = "tint"
-        rows = out.setdefault(fin, [])
+        rows = out.setdefault("stand:" + fin if part.startswith("stand_") else fin, [])
         bm.normal_update()
         off = Vector((pi * 3.1 + seed, pi * 1.7, seed * 0.7))
         cosmax = 0.17 if surf in SOFT else 0.75
@@ -205,7 +257,7 @@ def paint(parts, seed=0, floor=None, tintable=False):
             if len(corner) > 4:
                 for t in tri_fan(f):
                     rows += [corner[i] for i in t]
-    return {k: r for k, r in out.items() if r}
+    return limit({k: r for k, r in out.items() if r})
 
 
 def buried(tree, f):
@@ -255,24 +307,33 @@ class Glb:
         self.j["accessors"].append(a)
         return len(self.j["accessors"]) - 1
 
-    def mat(self, k):
+    def mat(self, k, metres=False):
         if k not in self.mats:
             r, m, e = PBR[k]
-            d = dict(name=k if k.startswith("glow") or k == "tint" else NAME.get(k, "srfw_" + k), pbrMetallicRoughness=dict(baseColorFactor=[1, 1, 1, 1], metallicFactor=m, roughnessFactor=r))
+            d = dict(name=k if k.startswith("glow") or k == "tint" else NAME.get(k, "srfw_" + k).replace("srfw_", "srf_" if metres else "srfw_"), pbrMetallicRoughness=dict(baseColorFactor=[1, 1, 1, 1], metallicFactor=m, roughnessFactor=r))
             if e:
                 d["emissiveFactor"] = list(e)
             self.mats[k] = len(self.j["materials"]); self.j["materials"].append(d)
         return self.mats[k]
 
-    def add(self, name, groups, slot=8):
+    def add(self, name, groups, slot=8, metres=False):
+        """metres: UV0 is a box projection for srf_* (finer than life, a shelf piece is small); else it is the gear slot and the surfaces are srfw_*."""
         prims, total = [], 0
         for k, rows in sorted(groups.items()):
             seen, vert, idx = {}, bytearray(), []
             lo, hi = [9e9] * 3, [-9e9] * 3
-            for co, n, c, t in rows:
+            fine = FINE.get(k, 1.6)
+            for j, (co, n, c, t) in enumerate(rows):
+                if metres:
+                    if j % 3 == 0:
+                        g = (rows[j + 1][0] - co).cross(rows[j + 2][0] - co); ax = max(range(3), key=lambda i: abs(g[i]))
+                    u, w = (co.y, co.z) if ax == 0 else (co.x, co.z) if ax == 1 else (co.x, co.y)
+                    uv = struct.pack("<2h", *(int(round(max(-1, min(1, x * fine)) * 32767)) for x in (u, 0.4 / fine - w)))
+                else:
+                    uv = struct.pack("<4B", int(round((slot + 0.5) / 16 * 255)), 64 if t else 191, 0, 0)      # v: glTF is flipped, trim = 0.25
                 p = (co.x, co.z, -co.y)
-                q = struct.pack("<3f4b4H4B", *p, *(int(round(127 * x)) for x in (n.x, n.z, -n.y)), 0,
-                                *(int(round(65535 * x)) for x in c), 65535, int(round((slot + 0.5) / 16 * 255)), 64 if t else 191, 0, 0)      # v: glTF is flipped, trim = 0.25
+                q = struct.pack("<3f4b4H", *p, *(int(round(127 * x)) for x in (n.x, n.z, -n.y)), 0,
+                                *(int(round(65535 * x)) for x in c), 65535) + uv
                 if q not in seen:
                     seen[q] = len(seen); vert += q
                     for i in range(3):
@@ -282,9 +343,9 @@ class Glb:
             total += len(idx) // 3
             v = self.view(bytes(vert), 34962, 28); n = len(seen)
             f3 = [struct.unpack("<f", struct.pack("<f", x))[0] for x in lo], [struct.unpack("<f", struct.pack("<f", x))[0] for x in hi]
-            at = dict(POSITION=self.acc(v, 0, 5126, n, "VEC3", lo=f3[0], hi=f3[1]), NORMAL=self.acc(v, 12, 5120, n, "VEC3", True), COLOR_0=self.acc(v, 16, 5123, n, "VEC4", True), TEXCOORD_0=self.acc(v, 24, 5121, n, "VEC2", True))
+            at = dict(POSITION=self.acc(v, 0, 5126, n, "VEC3", lo=f3[0], hi=f3[1]), NORMAL=self.acc(v, 12, 5120, n, "VEC3", True), COLOR_0=self.acc(v, 16, 5123, n, "VEC4", True), TEXCOORD_0=self.acc(v, 24, 5122 if metres else 5121, n, "VEC2", True))
             iv = self.view(struct.pack("<%dH" % len(idx), *idx), 34963)
-            prims.append(dict(attributes=at, indices=self.acc(iv, 0, 5123, len(idx), "SCALAR"), material=self.mat(k), mode=4))
+            prims.append(dict(attributes=at, indices=self.acc(iv, 0, 5123, len(idx), "SCALAR"), material=self.mat(k, metres), mode=4))
         self.j["meshes"].append(dict(name=name, primitives=prims))
         self.j["nodes"].append(dict(name=name, mesh=len(self.j["meshes"]) - 1)); self.j["scenes"][0]["nodes"].append(len(self.j["nodes"]) - 1)
         self.tris[name] = (total, len(prims))
@@ -300,19 +361,109 @@ class Glb:
         return os.path.getsize(path)
 
 
+# ---------------------------------------------------------------- the shop: a piece on its stand, facing the customer (-Y), no taller than half a metre
+# weapon type -> size on the shelf, where the haft is cut off (it stands in the block), turn (degrees, after the blade is laid across the view), place, stand
+SHELF = {
+    "sword": (0.50, None, (0, 0, 0), 1), "mace": (0.50, None, (0, 0, 0), 1), "dagger": (0.72, None, (0, 0, 0), 1), "wand": (0.72, None, (0, 0, 0), 1),
+    "great_weapon": (0.46, -0.16, (0, 0, 0), 1), "staff": (0.44, -0.10, (0, 0, 0), 1), "bow": (0.36, None, (0, 0, 0), 1), "thrown": (0.66, None, (0, 0, 0), 0),
+    "lute": (0.48, None, (-8, 0, 0), 2), "shield": (0.46, None, (-10, 0, 0), 2), "drum": (0.86, None, (0, 0, 0), 1), "horn": (0.72, None, (0, 0, 0), 4),
+    "tome": (0.80, None, (0, 0, 0), 5), "relic": (0.86, None, (0, 0, 0), 3),
+}
+ACROSS = {"sword", "mace", "dagger", "wand", "great_weapon", "staff", "bow", "horn"}      # seen from the side of the blade
+ARMOUR = ["plate", "mail", "leather", "cloth"]        # looks 1-4 of helm, shoulders, chest, hands, waist, legs, boots
+WORN_ON = {"helm": 6, "shoulders": 8, "chest": 7, "hands": 10, "waist": 0, "legs": 0, "boots": 0, "neck": 11, "ring": 9, "trinket": 9}
+
+
+def on_shelf(w, parts):
+    """Turn a weapon from the hold frame to the shelf."""
+    size, cut, turn, stand = SHELF[w]
+    m = Matrix.Scale(size / SCALE.get(w, 1.0), 4)
+    if w in ACROSS:
+        m = Matrix.Rotation(math.radians(90 if w != "horn" else 62), 4, "Z") @ m
+    m = Matrix.Rotation(math.radians(turn[0]), 4, "X") @ m
+    out = []
+    for part, mname, col, bm in parts:
+        bm = bm.copy()
+        if cut is not None:
+            bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, cut * SCALE.get(w, 1.0)), plane_no=(0, 0, -1), clear_outer=True, dist=1e-5)
+        bm.transform(m)
+        if bm.faces:
+            out.append((part, mname, col, bm))
+    lo = [min(v.co[i] for p in out for v in p[3].verts) for i in range(3)]; hi = [max(v.co[i] for p in out for v in p[3].verts) for i in range(3)]
+    base = {0: 0.0, 1: 0.055, 2: 0.03, 3: 0.0, 4: 0.075, 5: 0.0}[stand]
+    move = Vector((-(lo[0] + hi[0]) / 2, -(lo[1] + hi[1]) / 2, base - lo[2]))
+    if w in ACROSS and w not in ("horn", "bow"):      # the haft goes in the middle of the block
+        move.x = 0
+    if stand == 1:
+        move.z -= 0.012
+    if stand == 2:
+        move.y = -0.012 - lo[1] - (hi[1] - lo[1])
+    if stand == 3:
+        move = Vector((0, -0.018, 0.418))
+    if stand == 5:
+        move = Vector((-(lo[0] + hi[0]) / 2, -0.01 - (lo[1] + hi[1]) / 2, 0.172 - lo[2] - (hi[2] - lo[2]) * 0.30))
+    if w == "drum":
+        move.z = 0.10 - lo[2] - 0.05
+    for p in out:
+        p[3].transform(Matrix.Translation(move))
+    return out, stand
+
+
+def shelf_glb(name, parts, stand, stands, seed):
+    g = Glb()
+    every = lighten(parts, 540)
+    if stand:
+        every += [("stand_" + p, m, c, bm.copy()) for p, m, c, bm in stands["l%d" % stand]]
+    groups = paint(every, seed=seed, tintable=True, floor=0.0)
+    own = {k: r for k, r in groups.items() if not k.startswith("stand:")}
+    g.add(name, own, metres=True)
+    st = {k[6:]: r for k, r in groups.items() if k.startswith("stand:")}
+    if st:
+        g.add("stand", st, metres=True)
+    size = g.save(os.path.join(OUT, name + ".glb")) / 1024
+    t = sum(a for a, _ in g.tris.values()); m = sum(b for _, b in g.tris.values())
+    z = max(v.co.z for p in every for v in p[3].verts); x = max(abs(v.co.x) for p in every for v in p[3].verts)
+    print("SHOP %-28s %5d tris %d materials %5.1f KB  %.2f tall %.2f wide%s" % (name, t, m, size, z, 2 * x, "  OVER" if size > 40 or t > 900 or m > 6 else ""))
+    return t, size
+
+
 def main():
-    kit = Glb()
+    kit = Glb(); shop = []
+    want = lambda k: not ONLY or k in ONLY
+    stands = sculta("stands") if not ONLY or "shop" in ONLY or any(k in WORN_ON for k in ONLY) else None
+    shelf = stands is not None
     for w in WEAPONS:
-        if not os.path.exists(os.path.join(SRC, w + ".sculta")) or (ONLY and w not in ONLY):
+        if not want(w) and not (ONLY and "shop" in ONLY and len(ONLY) == 1):
             continue
         looks = sculta(w)
         for i in sorted(looks):
-            k = int(i[1:]); name = "gear_" + w + ("" if k == 1 else "_%d" % k)
-            groups = paint(looks[i], seed=k * 7 + len(w))
-            kit.add(name, groups)
+            k = int(i[1:]); tail = "" if k == 1 else "_%d" % k
+            if shelf:
+                parts, stand = on_shelf(w, looks[i])
+                shop.append(shelf_glb("shop_gear_" + w + tail, parts, stand, stands, k * 7 + len(w)))
+            if w not in HELD:
+                continue
+            name = "gear_" + w + tail; parts = lighten(looks[i], 620)
+            for p in parts:
+                slice_up(p[3])
+            kit.add(name, paint(parts, seed=k * 7 + len(w)))
             t, m = kit.tris[name]
             print("GEAR %-22s %5d tris %d materials%s" % (name, t, m, "  ONE MATERIAL: chars.js needs two" if m < 2 else ""))
-    print("KIT %d looks, %d tris, %.0f KB" % (len(kit.tris), sum(t for t, _ in kit.tris.values()), kit.save(os.path.join(OUT, "char_gear.glb")) / 1024))
+    for w in WORN_ON if shelf else ():
+        if ONLY and w not in ONLY and "shop" not in ONLY:
+            continue
+        looks = sculta(w); jewel = w in ("neck", "ring", "trinket")
+        for i in sorted(looks):
+            k = int(i[1:]); tail = "" if k == 1 else "_%d" % k if jewel else "_" + (ARMOUR + ["bundle"])[k - 1]
+            name = "shop_gear_bundle" if tail == "_bundle" else "shop_gear_" + w + tail
+            shop.append(shelf_glb(name, looks[i], 0 if tail == "_bundle" else WORN_ON[w], stands, k * 5 + len(w)))
+    if shelf and not ONLY:             # the names the shop used before there was one for every type
+        for old, new in (("blade", "sword"), ("jewel", "ring")):
+            shutil.copyfile(os.path.join(OUT, "shop_gear_%s.glb" % new), os.path.join(OUT, "shop_gear_%s.glb" % old))
+    if kit.tris:
+        print("KIT %d looks, %d tris, %.0f KB" % (len(kit.tris), sum(t for t, _ in kit.tris.values()), kit.save(os.path.join(OUT, "char_gear.glb")) / 1024))
+    if shop:
+        print("SHOP TOTAL %d pieces, %.0f tris each, %.0f KB" % (len(shop), sum(t for t, _ in shop) / len(shop), sum(k for _, k in shop)))
 
 
 main()
