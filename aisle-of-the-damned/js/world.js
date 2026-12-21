@@ -1169,7 +1169,9 @@ export function levelMod(level, playerLevel) {
 //   gather    a herb, ore or wood node, at its tier's level (TIER_LEVEL); skin a corpse; pick a mushroom;
 //   identify  a mushroom, at its tier's level
 // PvP kills pay xpForKill at the victim's level as a champion (game.js pvpXp), once per victim per PVP_XP_SECS.
-export const XP_FROM = { craft: 0.25, gather: 0.5, skin: 0.3, pick: 0.25, identify: 0.35 };
+//   fish      a catch, at the water's tier (a cast takes about as long as a Trade Order, so it pays about the same);
+//   cook      a dish, at its tier's level (its ingredients already paid for the gathering)
+export const XP_FROM = { craft: 0.25, gather: 0.5, skin: 0.3, pick: 0.25, identify: 0.35, fish: 0.2, cook: 0.12 };
 export const TIER_LEVEL = t => [3, 8, 13, 18, 23][Math.max(1, Math.min(5, t || 1)) - 1];
 export const PVP_XP_SECS = 600;
 export function xpForWork(kind, level, playerLevel) {

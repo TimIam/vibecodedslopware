@@ -37,11 +37,11 @@ export function takeFromBag(bag, id, qty) {
   }
   return qty - left;
 }
-export function recipesFor(p) { return p.primary ? I.RECIPES.filter(r => r.profession === p.primary) : []; }
+export function recipesFor(p, prof = p.primary) { return prof && knows(p, prof) ? I.RECIPES.filter(r => r.profession === prof) : []; }   // prof: 'cooking' has recipes too
 export function recipeState(p, recipe, counts) {
   const mats = recipe.mats.map(m => ({ ...m, name: I.MATERIALS[m.id]?.name || m.id, have: counts[m.id] || 0, vendor: I.MATERIALS[m.id]?.source === 'vendor' }));
-  const skillOk = p.primarySkill >= recipe.reqSkill;
-  return { recipe, mats, skillOk, matsOk: mats.every(m => m.have >= m.qty), odds: I.qualityOdds(p.primarySkill, recipe.reqSkill) };
+  const skill = I.craftSkill(p, recipe.profession), skillOk = skill >= recipe.reqSkill;
+  return { recipe, mats, skillOk, matsOk: mats.every(m => m.have >= m.qty), odds: I.isCooking(recipe) ? null : I.qualityOdds(skill, recipe.reqSkill) };   // no quality on a dish
 }
 
 // Craft from the bag: checks skill and materials, rolls quality, takes the materials, returns the item.
@@ -65,6 +65,13 @@ export function gatherWith(p, prof, tier, r, { bonusChance = 0, mat = null } = {
   if (mat && I.MATERIALS[mat] && res.mats[0] && res.mats[0].id !== mat) { const q = res.mats[0].qty; res.mats = [I.makeMat(mat, I.MATERIALS[mat].use === 'gem' ? 1 : q), ...res.mats.slice(1).filter(m => m.id !== mat)]; }
   if (res.skillUp) p.secondary[prof] = Math.min(I.MAX_GATHER_SKILL, (p.secondary[prof] || 0) + 1);
   if (bonusChance && r() < bonusChance && res.mats[0]) res.mats.push(I.makeMat(res.mats[0].id, 1));   // Tuskling Truffle Snout
+  return res;
+}
+// Fishing: one cast that was reeled in on the bite. water: 'river' or 'lake'.
+export function catchWith(p, tier, water, r) {
+  if (!knows(p, 'fishing')) return { ok: false, reason: 'learn Fishing first' };
+  const res = I.catchFish({ tier, water, skill: p.secondary.fishing || 0, rng: r });
+  if (res.ok && res.skillUp) p.secondary.fishing = Math.min(I.MAX_GATHER_SKILL, (p.secondary.fishing || 0) + 1);
   return res;
 }
 // Salvage one bag slot into parts.

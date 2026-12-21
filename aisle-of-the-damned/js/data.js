@@ -156,8 +156,8 @@ export const FIXTURES = {
   fix_armor_rack: { name: 'Armor Rack', cost: 200, w: 1, d: 1, slots: 4, accepts: ['gear'], color: '#6a6a72' },
   fix_checkout: { name: 'Checkout', cost: 250, w: 2, d: 1, slots: 0, accepts: [], color: '#555c66' },
 };
-// mushrooms (Mycology), known or not, are produce: a shelf or a produce bin takes them
-export function itemKind(item) { return item.type === 'gear' ? 'gear' : item.type === 'mat' ? (/^(unidentified_mushroom$|myco_)/.test(item.id) ? 'produce' : 'dry') : GOODS[item.id]?.kind || 'dry'; }
+// mushrooms (Mycology), known or not, are produce: a shelf or a produce bin takes them; fish and cooked dishes are chilled: a fridge or a shelf
+export function itemKind(item) { return item.type === 'gear' ? 'gear' : item.type === 'mat' ? (/^(unidentified_mushroom$|myco_)/.test(item.id) ? 'produce' : /^fish_/.test(item.id) ? 'chilled' : 'dry') : /^dish_/.test(item.id || '') ? 'chilled' : GOODS[item.id]?.kind || 'dry'; }
 export function fixtureAccepts(fixType, item) { return !!FIXTURES[fixType]?.accepts.includes(itemKind(item)); }
 
 // The slice dungeon: The Root Cellar (a level 1-5 delve under Brindlemarket).
