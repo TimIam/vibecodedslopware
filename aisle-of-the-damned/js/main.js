@@ -1287,7 +1287,7 @@ function renderCraft() {
     const id = b.dataset.prim; if (p.primary === id) return;
     const lost = Craft.switchCost(p, id);
     const doIt = () => { G.choosePrimary(id); selRecipe = null; renderPanels(true); };
-    if (p.primary) confirmBox(`Become a ${I.PROFESSIONS[id].name}?`, `You can only have one primary craft. Switching from ${I.PROFESSIONS[p.primary].name} throws away your ${lost} skill points in it. This cannot be undone.`, doIt);
+    if (p.primary) confirmBox(`Become ${/^[AEIOU]/i.test(I.PROFESSIONS[id].name) ? 'an' : 'a'} ${I.PROFESSIONS[id].name}?`, `You can only have one primary craft. Switching from ${I.PROFESSIONS[p.primary].name} throws away your ${lost} skill points in it. This cannot be undone.`, doIt);
     else doIt();
   });
   // Fishing and Cooking have a page of their own: learning one opens it, and a click on a known one goes there

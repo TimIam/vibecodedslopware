@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 // The one entry point for building the models of Aisle of the Damned, in the order that is safe.
 //
-// Every model lives in assets/blockout/<name>.glb. Five scripts write there, and four of them write names the
-// first one also knows:
+// Every model lives in assets/blockout/<name>.glb. These scripts write there, and later ones write names
+// earlier ones also know:
 //   1. tools/build_blockouts.py      rough stand-ins for every name (primitives, flat colours)
 //   2. tools/art/characters.py       the finished heroes, staff and customers
 //   3. tools/art/monsters.py         the finished monsters and bosses
 //   4. tools/art/environment.py      the finished town, dungeon kit, rocks, nodes, loot and the props atlas
-//   5. tools/art/shop.py             the finished fixtures, goods, gear pieces and shop decor
+//   5. tools/art/bld_a.mjs, bld_b.py  the second-edition buildings, which replace the ones in 4
+//   6. tools/art/shop.py             the finished fixtures, goods, gear pieces and shop decor
+//   7. tools/art/gear.py             the second-edition weapons and gear, which replace the ones in 2 and 6
 // Run out of order, the blockout script used to flatten finished models back to boxes. Two guards now:
 // build_blockouts.py keeps any name whose GLB on disk is a finished model (it only fills in names that are missing
 // or still blockouts), and this runner always runs the blockouts first and the finished sets after them.
@@ -35,8 +37,13 @@ const STEPS = [
   { id: 'characters', script: path.join(here, 'characters.py'), what: 'heroes, staff, customers' },
   { id: 'monsters', script: path.join(here, 'monsters.py'), what: 'monsters and bosses' },
   { id: 'environment', script: path.join(here, 'environment.py'), what: 'town, dungeon kit, rocks, nodes, loot, props atlas' },
+  { id: 'buildings_a', script: path.join(here, 'bld_a.mjs'), what: 'Hearthfolk, Brassborn and Brindlemarket buildings (second edition)' },
+  { id: 'buildings_b', script: path.join(here, 'bld_b.py'), what: 'Mosskin, Tuskling and Glimmerfae buildings, warehouses, hatch, dock (second edition)' },
   { id: 'shop', script: path.join(here, 'shop.py'), what: 'fixtures, goods, gear pieces, shop decor' },
+  { id: 'gear', script: path.join(here, 'gear.py'), what: 'weapons in the hand and on the shelf (second edition)' },
 ];
+// Older scripts still write names a second-edition script owns now: running one of them always runs its successors after it.
+const THEN = { environment: ['buildings_a', 'buildings_b'], characters: ['gear'], shop: ['gear'] };
 
 // The same test build_blockouts.py uses (is_blockout_glb): a blockout has only flat palette materials named m_<key>,
 // no painted vertex colours and no skin.
@@ -73,23 +80,26 @@ function findBlender() {
 
 if (has('status')) { status(); process.exit(0); }
 const want = val('steps') ? val('steps').split(',') : STEPS.map(s => s.id);
+for (const w of [...want]) for (const n of THEN[w] || []) if (!want.includes(n)) { want.push(n); console.log(`${w} is followed by ${n}`); }
 const bad = want.filter(w => !STEPS.some(s => s.id === w));
 if (bad.length) { console.error(`unknown step: ${bad.join(', ')} (steps: ${STEPS.map(s => s.id).join(', ')})`); process.exit(2); }
+const THEN_ONLY = new Set(want.filter(w => val('steps') && !val('steps').split(',').includes(w)));   // added as successors: they run whole, without the arguments after --
 const steps = STEPS.filter(s => want.includes(s.id));      // always in build order, whatever order they were asked in
 const blender = findBlender(), dry = has('dry-run');
 if (has('force-blockouts') && STEPS.slice(1).some(s => !want.includes(s.id))) {
-  console.error('--force-blockouts flattens every finished model, so it needs all four finished sets after it: drop --steps'); process.exit(2);
+  console.error('--force-blockouts flattens every finished model, so it needs every finished set after it: drop --steps'); process.exit(2);
 }
 console.log(`Blender: ${blender}`);
 if (!dry) status();
 let failed = null;
 for (const s of steps) {
   const extra = s.id === 'blockouts' ? [...(has('force-blockouts') ? ['--force'] : []), ...(want.length === 1 ? pass : [])] : pass;
-  const args = ['--background', '--factory-startup', '--python-exit-code', '1', '--python', s.script, ...(extra.length ? ['--', ...extra] : [])];
-  console.log(`\n== ${s.id}: ${s.what}\n   "${blender}" ${args.map(a => /\s/.test(a) ? `"${a}"` : a).join(' ')}`);
+  const node = s.script.endsWith('.mjs'), own = THEN_ONLY.has(s.id) ? [] : extra;
+  const args = node ? [s.script, ...own] : ['--background', '--factory-startup', '--python-exit-code', '1', '--python', s.script, ...(own.length ? ['--', ...own] : [])], program = node ? process.execPath : blender;
+  console.log(`\n== ${s.id}: ${s.what}\n   "${program}" ${args.map(a => /\s/.test(a) ? `"${a}"` : a).join(' ')}`);
   if (dry) continue;
   const t0 = Date.now();
-  const r = spawnSync(blender, args, { cwd: game, encoding: 'utf8', maxBuffer: 1 << 28 });
+  const r = spawnSync(program, args, { cwd: game, encoding: 'utf8', maxBuffer: 1 << 28 });
   const text = (r.stdout || '') + (r.stderr || '');
   const lines = text.split(/\r?\n/).filter(l => /^(BLOCKOUTS|BUILT|WROTE|DONE|OK|Error|Traceback|\s+File ".*\.py")|Error:|error:/.test(l));
   for (const l of lines.slice(-30)) console.log('   ' + l.slice(0, 240));
