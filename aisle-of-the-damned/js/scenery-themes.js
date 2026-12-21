@@ -6,16 +6,16 @@
 
 export const LEVELS = {
   // light: every zone's own numbers are about 1 and are multiplied by these
-  key: 4.7,            // the sun or moon
-  fill: 0.62,          // the open sky in the shade
-  sky: 0.62,           // the sky seen in reflections, and the light it gives
-  exposure: 1.0,
+  key: 5.4,            // the sun or moon
+  fill: 0.46,          // the open sky in the shade (even, by which way a surface faces)
+  sky: 1.35, skyPanel: 0.9,      // the sky dome: what metal and wet things mirror, and the rest of the shade's light; the pale panel opposite the sun
+  exposure: 1.25,
   sat: 1.0,
   // the air
   haze: 1.0,           // distance haze toward the top of the view
   mist: 1.0, mistMax: 0.42,      // mist on the ground, and the most it may ever cover
   clouds: 1.0,         // drifting cloud shadows
-  shafts: 1.0,         // sun through leaves
+  shafts: 0.42,        // sun through leaves
   shade: 1.0, shadeReach: 0.95,  // the dark where things meet, and how far it reaches (metres)
   airLines: 560,       // the air pass is half the screen, and never taller than this many lines
   // real lights
@@ -23,8 +23,9 @@ export const LEVELS = {
   // the grade
   curve: 0.22,         // the S curve: depth in the middle tones
   split: 0.55,         // how far shadows and lights lean to the mood's two colours
+  green: 0.34,         // leaf and grass greens are pulled this far toward olive (0 = as painted, and neon in the sun)
   floor: 0.035,        // how deep black goes (0 = black)
-  nightLift: 0.35,     // a little more light in the picture when the clock is at night
+  nightLift: 0.18,     // a little more light in the picture when the clock is at night
   duskShade: '#5a4a9a', duskGlow: '#ff9a50', nightShade: '#2c3c8a', nightGlow: '#a8c4ff',
 };
 
@@ -217,39 +218,39 @@ export const MOODS = {
   // ---- Breadbasket Vale
   farm: { words: 'golden, buttery, bee-loud', key: ['#ffdc9c', 1.04], el: 46, fill: ['#9ab6ee', 0.95], bounce: '#a09a50', back: '#93c2ea', haze: ['#cfd6c4', 0.14], sat: 1.08, glow: '#ffd070', clouds: 0.5,
     weather: [['pollen', '#ffe9a0', 90, 'day'], ['seeds', '#fff8e4', 14, 'day']], city: { r: 150, glow: '#ffc080', sat: 1.02 } },
-  downs: { words: 'fresh, breezy, rain-washed', key: ['#fff0cc', 1.0], el: 50, fill: ['#94b8f4', 1.05], bounce: '#7c9650', back: '#86bdee', haze: ['#bcd6e4', 0.16], sat: 1.10, glow: '#fff0b0', clouds: 0.85, mist: 0.05,
+  downs: { words: 'fresh, breezy, rain-washed', key: ['#fff0cc', 1.0], el: 50, fill: ['#94b8f4', 1.05], bounce: '#7c9650', back: '#86bdee', haze: ['#bcd6e4', 0.16], sat: 0.98, glow: '#fff0b0', exposure: 0.94, clouds: 0.85, mist: 0.05,
     weather: [['seeds', '#ffffff', 34, 'day'], ['rain', '#dcecff', 260, 'shower']] },
-  ridge: { words: 'amber, restless, late', key: ['#ffa452', 1.12], el: 21, fill: ['#a68ccc', 0.95], bounce: '#96744a', back: '#d89a78', haze: ['#e8a878', 0.24], exposure: 1.0, sat: 1.04, contrast: 1.05, glow: '#ff9a48', shade: '#5c4696', clouds: 0.55, tod: 0,
+  ridge: { words: 'amber, restless, late', key: ['#ffc486', 1.2], el: 23, fill: ['#8c88dc', 1.15], bounce: '#96744a', back: '#d89a78', haze: ['#e8b090', 0.22], exposure: 1.05, sat: 0.94, contrast: 1.05, glow: '#ffb868', shade: '#4c4aa8', clouds: 0.55, tod: 0,
     weather: [['straw', '#f0c878', 46], ['pollen', '#ffc070', 50]] },
   // ---- Sporewood
-  glowwood: { words: 'teal, hushed, glowing', key: ['#b4e4d8', 0.50], el: 56, fill: ['#5f9cba', 1.05], bounce: '#4a8a78', back: '#1c3f46', haze: ['#2f6a6c', 0.26], exposure: 1.18, sat: 1.04, bloom: 0.7, shade: '#1f4a86', glow: '#a0ffe0', mist: 0.22, mistH: 0.9, mistColor: '#3f8a8a', shafts: 0.55, clouds: 0, tod: 0, night: 0.75,
+  glowwood: { words: 'teal, hushed, glowing', key: ['#b4e4d8', 0.50], el: 56, fill: ['#5f9cba', 1.05], bounce: '#4a8a78', back: '#1c3f46', haze: ['#2f6a6c', 0.26], exposure: 1.3, sat: 1.04, bloom: 0.45, shade: '#1f4a86', glow: '#a0ffe0', mist: 0.22, mistH: 0.9, mistColor: '#3f8a8a', shafts: 0.55, clouds: 0, tod: 0, night: 0.75,
     weather: [['spores', '#8affe0', 110], ['fireflies', '#b0ffe8', 16]], city: { r: 150, mist: 0.12, glow: '#d0ffb0' } },
-  thicket: { words: 'violet, spongy, secretive', key: ['#ecccff', 0.62], el: 54, fill: ['#8a80cc', 1.05], bounce: '#5c7a5a', back: '#322c4c', haze: ['#5c5088', 0.26], exposure: 1.10, sat: 1.06, bloom: 0.65, shade: '#4a2c90', glow: '#ffc8f0', mist: 0.20, mistH: 0.8, mistColor: '#7a68a8', shafts: 0.6, clouds: 0, tod: 0, night: 0.6,
+  thicket: { words: 'violet, spongy, secretive', key: ['#ecccff', 0.62], el: 54, fill: ['#8a80cc', 1.05], bounce: '#5c7a5a', back: '#322c4c', haze: ['#5c5088', 0.26], exposure: 1.2, sat: 0.94, bloom: 0.45, shade: '#4a2c90', glow: '#ffc8f0', mist: 0.20, mistH: 0.8, mistColor: '#7a68a8', shafts: 0.6, clouds: 0, tod: 0, night: 0.6,
     weather: [['spores', '#d8a8ff', 120], ['pollen', '#ffd8f8', 40]] },
-  bog: { words: 'murky, green, breathing', key: ['#dfe6a8', 0.66], el: 38, fill: ['#7f9a94', 1.0], bounce: '#5c6a3c', back: '#4a5a50', haze: ['#74866a', 0.34], exposure: 1.18, sat: 0.96, bloom: 0.6, shade: '#24504c', glow: '#e4f090', mist: 0.38, mistH: 1.0, mistColor: '#9aa880', shafts: 0.35, clouds: 0, tod: 0, night: 0.45,
+  bog: { words: 'murky, green, breathing', key: ['#dfe6a8', 0.66], el: 38, fill: ['#7f9a94', 1.0], bounce: '#5c6a3c', back: '#4a5a50', haze: ['#74866a', 0.34], exposure: 1.28, sat: 0.96, bloom: 0.6, shade: '#24504c', glow: '#e4f090', mist: 0.38, mistH: 1.0, mistColor: '#9aa880', shafts: 0.35, clouds: 0, tod: 0, night: 0.45,
     weather: [['fireflies', '#e0ff8a', 34], ['spores', '#b8d890', 40]] },
   // ---- Cogspire
   terraces: { words: 'brassy, crisp, industrious', key: ['#ffd9a0', 1.05], el: 44, fill: ['#9cb0e0', 0.95], bounce: '#a08664', back: '#a0bce0', haze: ['#cfc6bc', 0.14], sat: 1.06, glow: '#ffc470', shade: '#465090', clouds: 0.5,
     weather: [['motes', '#ffe0b0', 50, 'day'], ['embers', '#ffa850', 12]], city: { r: 150, glow: '#ffb050', mist: 0.05 } },
-  slag: { words: 'sooty, ochre, smouldering', key: ['#ffc487', 0.90], el: 40, fill: ['#8c94b8', 0.95], bounce: '#7a5a44', back: '#8a8c98', haze: ['#a08c78', 0.24], sat: 0.98, contrast: 1.04, glow: '#ffa050', shade: '#4a3c60', mist: 0.08, mistColor: '#a89078', clouds: 0.6,
+  slag: { words: 'sooty, ochre, smouldering', key: ['#ffc487', 1.05], el: 40, fill: ['#8c94b8', 0.95], bounce: '#7a5a44', back: '#8a8c98', haze: ['#a08c78', 0.24], sat: 0.98, contrast: 1.04, glow: '#ffa050', exposure: 1.28, shade: '#4a3c60', mist: 0.08, mistColor: '#a89078', clouds: 0.6,
     weather: [['embers', '#ff9a50', 26], ['ash', '#c8beb4', 44]] },
-  mines: { words: 'dim, hollow, lamp-lit', key: ['#ffc890', 0.72], el: 34, fill: ['#7f8cbc', 0.95], bounce: '#5c4a3c', back: '#5a6070', haze: ['#646478', 0.30], exposure: 1.12, sat: 0.98, shade: '#34386c', glow: '#ffc070', mist: 0.12, mistColor: '#84849a', clouds: 0, tod: 0, night: 0.45,
+  mines: { words: 'dim, hollow, lamp-lit', key: ['#ffc890', 0.72], el: 34, fill: ['#7f8cbc', 0.95], bounce: '#5c4a3c', back: '#5a6070', haze: ['#646478', 0.30], exposure: 1.32, sat: 0.98, shade: '#34386c', glow: '#ffc070', mist: 0.12, mistColor: '#84849a', clouds: 0, tod: 0, night: 0.45,
     weather: [['grit', '#d8ccb8', 60], ['motes', '#ffe0b0', 50]] },
-  lots: { words: 'overcast, sodium, Sunday-empty', key: ['#fbe6cc', 0.70], el: 52, fill: ['#a3aec8', 1.35], bounce: '#6c6a6a', back: '#a8b2c0', haze: ['#b0b4bc', 0.20], sat: 0.96, contrast: 1.03, shade: '#465478', glow: '#ffcf80', clouds: 0.75,
+  lots: { words: 'overcast, sodium, Sunday-empty', key: ['#ffe4c0', 0.9], el: 52, fill: ['#a3aec8', 1.35], bounce: '#6c6a6a', back: '#a8b2c0', haze: ['#b0b4bc', 0.20], sat: 0.96, contrast: 1.03, shade: '#465478', glow: '#ffcf80', exposure: 1.12, clouds: 0.75,
     weather: [['drizzle', '#d8e4f4', 200, 'shower'], ['grit', '#e0dccc', 26]] },
   // ---- Rootlands
-  steppe: { words: 'wide, windy, honeyed', key: ['#ffe2a0', 1.12], el: 44, fill: ['#98b8ec', 0.92], bounce: '#a89a50', back: '#92c2e8', haze: ['#dcd4a8', 0.17], sat: 1.05, glow: '#ffdc78', clouds: 0.9,
+  steppe: { words: 'wide, windy, honeyed', key: ['#ffe0ac', 1.14], el: 44, fill: ['#98b8ec', 0.92], bounce: '#a89a50', back: '#92c2e8', haze: ['#dcd4a8', 0.17], sat: 0.96, glow: '#ffdc78', exposure: 0.95, clouds: 0.9,
     weather: [['seeds', '#fffbe0', 44, 'day'], ['straw', '#ecd888', 18]], city: { r: 150, glow: '#ffc068', clouds: 0.6 } },
   barrows: { words: 'ancient, loamy, hushed', key: ['#ffe0ac', 0.92], el: 34, fill: ['#8eaadc', 0.95], bounce: '#6c7440', back: '#88a8c0', haze: ['#a8bca8', 0.24], sat: 1.02, shade: '#34507c', glow: '#ffe0a0', mist: 0.24, mistH: 0.55, clouds: 0.4, shafts: 0.35,
     weather: [['fireflies', '#fff0a0', 18, 'night'], ['motes', '#fff0c8', 70]] },
-  mesa: { words: 'baked, copper, shimmering', key: ['#fff0cc', 1.30], el: 58, fill: ['#a4a8e8', 0.90], bounce: '#c07a4c', back: '#b8cce8', haze: ['#f0bc90', 0.18], exposure: 0.94, sat: 1.02, contrast: 1.04, shade: '#5a3c90', glow: '#ffd080', clouds: 0.25,
+  mesa: { words: 'baked, copper, shimmering', key: ['#fff0cc', 1.30], el: 58, fill: ['#a4a8e8', 0.90], bounce: '#c07a4c', back: '#b8cce8', haze: ['#f0bc90', 0.18], exposure: 0.8, sat: 0.94, contrast: 1.04, shade: '#5a3c90', glow: '#ffd080', clouds: 0.25,
     weather: [['dust', '#f0b888', 30], ['grit', '#ffd8b0', 40]] },
   // ---- Lanternmere
-  isle: { words: 'bright, salty, breezy', key: ['#fff2d0', 1.08], el: 52, fill: ['#90c0f8', 1.05], bounce: '#8aa878', back: '#7ec8f4', haze: ['#b0e0f0', 0.15], sat: 1.10, shade: '#2c60a8', glow: '#fff0b8', clouds: 0.6,
+  isle: { words: 'bright, salty, breezy', key: ['#fff2d0', 1.08], el: 52, fill: ['#90c0f8', 1.05], bounce: '#8aa878', back: '#7ec8f4', haze: ['#b0e0f0', 0.15], sat: 0.96, shade: '#2c60a8', glow: '#fff0b8', exposure: 0.88, clouds: 0.6,
     weather: [['petals', '#ffe0ee', 20], ['motes', '#ffffff', 50, 'day']], city: { r: 150, glow: '#ffe0a8' } },
-  moonisle: { words: 'moonlit, silver, dreaming', key: ['#b4ccff', 0.62], el: 50, fill: ['#6478c8', 1.0], bounce: '#4a6078', back: '#1a2a54', haze: ['#30487c', 0.26], exposure: 1.28, sat: 0.98, bloom: 0.7, shade: '#202c7c', glow: '#e0e8ff', mist: 0.18, mistH: 0.6, mistColor: '#6880b8', shafts: 0.35, clouds: 0.35, tod: 0, night: 1,
+  moonisle: { words: 'moonlit, silver, dreaming', key: ['#b4ccff', 0.62], el: 50, fill: ['#6478c8', 1.0], bounce: '#4a6078', back: '#1a2a54', haze: ['#30487c', 0.26], exposure: 1.28, sat: 0.84, bloom: 0.5, shade: '#202c7c', glow: '#e0e8ff', mist: 0.18, mistH: 0.6, mistColor: '#6880b8', shafts: 0.35, clouds: 0.35, tod: 0, night: 1,
     weather: [['fireflies', '#c8f0ff', 40], ['petals', '#dce8ff', 22]] },
-  reef: { words: 'coral, dazzling, lapping', key: ['#fff4d8', 1.14], el: 56, fill: ['#94ccf6', 1.02], bounce: '#c8b890', back: '#7cd4f2', haze: ['#b8ecf0', 0.14], exposure: 0.90, sat: 1.12, shade: '#2c70a8', glow: '#ffe8c0', clouds: 0.45,
+  reef: { words: 'coral, dazzling, lapping', key: ['#fff0dc', 1.12], el: 56, fill: ['#94ccf6', 1.02], bounce: '#c8b890', back: '#7cd4f2', haze: ['#b8ecf0', 0.14], exposure: 0.74, sat: 0.92, shade: '#2c70a8', glow: '#ffe8c0', clouds: 0.45,
     weather: [['motes', '#ffffff', 40, 'day'], ['glints', '#ffffff', 60, 'day']] },
   // ---- the middle
   wood: { words: 'dappled, deep, green-gold', key: ['#ffe6a4', 1.10], el: 46, fill: ['#86a8d4', 0.92], bounce: '#5a7038', back: '#80b0cc', haze: ['#98bca0', 0.20], sat: 1.06, contrast: 1.03, shade: '#1f5a80', glow: '#ffe890', mist: 0.09, mistH: 0.7, shafts: 1.0, clouds: 0.35,
@@ -258,30 +259,30 @@ export const MOODS = {
     weather: [['ash', '#e4e4e8', 80], ['motes', '#e0e0e8', 40]] },
   tollroad: { words: 'dusty, honest, long-shadowed', key: ['#ffdca6', 1.02], el: 32, fill: ['#98b0e0', 0.95], bounce: '#94845c', back: '#98bcdc', haze: ['#ccc8b0', 0.18], sat: 1.02, glow: '#ffd890', clouds: 0.6,
     weather: [['dust', '#e8d8b4', 20], ['motes', '#fff0cc', 60, 'day']] },
-  salt: { words: 'bleached, thirsty, mirage-white', key: ['#fff6e6', 1.16], el: 60, fill: ['#a6c0f2', 1.05], bounce: '#d0c4a4', back: '#a8d0ec', haze: ['#e8ece8', 0.20], exposure: 0.80, sat: 1.0, contrast: 1.05, shade: '#4870b0', glow: '#fff0d0', clouds: 0.3,
+  salt: { words: 'bleached, thirsty, mirage-white', key: ['#fff6e6', 1.16], el: 60, fill: ['#a6c0f2', 1.05], bounce: '#d0c4a4', back: '#a8d0ec', haze: ['#e8ece8', 0.20], exposure: 0.66, sat: 1.0, contrast: 1.08, shade: '#4870b0', glow: '#fff0d0', clouds: 0.3,
     weather: [['glints', '#ffffff', 110, 'day'], ['dust', '#ffffff', 20]] },
-  orchard: { words: 'cidery, rotting, autumnal', key: ['#ffc880', 0.96], el: 27, fill: ['#9c94b8', 0.95], bounce: '#7c6838', back: '#a89a90', haze: ['#b89c70', 0.28], exposure: 1.10, sat: 1.0, shade: '#503c64', glow: '#ffc068', mist: 0.20, mistH: 0.6, mistColor: '#c8a878', shafts: 0.6, clouds: 0.35, tod: 0, night: 0.25,
+  orchard: { words: 'cidery, rotting, autumnal', key: ['#ffc880', 0.96], el: 27, fill: ['#9c94b8', 0.95], bounce: '#7c6838', back: '#a89a90', haze: ['#b89c70', 0.28], exposure: 1.22, sat: 1.0, shade: '#503c64', glow: '#ffc068', mist: 0.20, mistH: 0.6, mistColor: '#c8a878', shafts: 0.6, clouds: 0.35, tod: 0, night: 0.25,
     weather: [['leaves', '#d88a38', 46], ['motes', '#ffdca0', 60]] },
   // ---- the Cold Chain
-  frost: { words: 'crisp, blue-shadowed, breath-white', key: ['#ffeac8', 0.92], el: 28, fill: ['#8cb0f4', 1.05], bounce: '#a8bcd8', back: '#a4c8ee', haze: ['#d4e4f4', 0.22], exposure: 0.80, sat: 1.04, contrast: 1.06, shade: '#2c60c0', glow: '#fff0d8', mist: 0.12, mistH: 0.45, mistColor: '#e4eefa', clouds: 0.4,
+  frost: { words: 'crisp, blue-shadowed, breath-white', key: ['#ffeac8', 0.92], el: 28, fill: ['#8cb0f4', 1.05], bounce: '#a8bcd8', back: '#a4c8ee', haze: ['#d4e4f4', 0.22], exposure: 0.72, sat: 1.04, contrast: 1.06, shade: '#2c60c0', glow: '#fff0d8', mist: 0.12, mistH: 0.45, mistColor: '#e4eefa', clouds: 0.4,
     weather: [['snow', '#ffffff', 170], ['glints', '#ffffff', 90, 'day']] },
   icebox: { words: 'howling, steel, shut-down', key: ['#e8ecff', 0.72], el: 30, fill: ['#8cacdc', 1.2], bounce: '#94a8c0', back: '#a4bcd4', haze: ['#ccdae8', 0.34], exposure: 0.84, sat: 0.92, contrast: 1.05, shade: '#385c9c', glow: '#f0f6ff', mist: 0.26, mistH: 0.6, mistColor: '#dce8f4', clouds: 0.6,
     weather: [['drift', '#ffffff', 260], ['snow', '#ffffff', 170]] },
-  glacier: { words: 'azure, sheer, thin-aired', key: ['#f4f2ff', 0.98], el: 27, fill: ['#6ea4f8', 1.05], bounce: '#88b4dc', back: '#78b0ec', haze: ['#a8d0f4', 0.28], exposure: 0.82, sat: 1.08, contrast: 1.06, shade: '#1c58d0', glow: '#ffffff', mist: 0.14, mistH: 0.5, mistColor: '#d0e6fc', clouds: 0.45,
+  glacier: { words: 'azure, sheer, thin-aired', key: ['#f4f2ff', 0.98], el: 27, fill: ['#6ea4f8', 1.05], bounce: '#88b4dc', back: '#78b0ec', haze: ['#a8d0f4', 0.28], exposure: 0.72, sat: 0.94, contrast: 1.06, shade: '#1c58d0', glow: '#ffffff', mist: 0.14, mistH: 0.5, mistColor: '#d0e6fc', clouds: 0.45,
     weather: [['snow', '#ffffff', 230], ['glints', '#e0f4ff', 100, 'day']] },
   // ---- the Clearance
-  ruins: { words: 'sun-bleached, looted, dust-gold', key: ['#ffe2ac', 1.10], el: 40, fill: ['#a4a8d8', 0.95], bounce: '#a48658', back: '#c0c0c4', haze: ['#e0c490', 0.24], sat: 0.98, contrast: 1.03, shade: '#544a88', glow: '#ffd888', mist: 0.08, mistColor: '#e0c498', clouds: 0.35,
+  ruins: { words: 'sun-bleached, looted, dust-gold', key: ['#ffe2ac', 1.10], el: 40, fill: ['#a4a8d8', 0.95], bounce: '#a48658', back: '#c0c0c4', haze: ['#e0c490', 0.24], sat: 0.98, contrast: 1.03, shade: '#544a88', glow: '#ffd888', exposure: 0.86, mist: 0.08, mistColor: '#e0c498', clouds: 0.35,
     weather: [['dust', '#ecd09c', 40], ['grit', '#ffe8c0', 60]] },
-  mire: { words: 'drizzled, olive, marked-down', key: ['#e8dfa6', 0.66], el: 34, fill: ['#8098a4', 1.05], bounce: '#5c6440', back: '#58685c', haze: ['#7c8a70', 0.34], exposure: 1.16, sat: 0.94, shade: '#2c4a5a', glow: '#f0e498', mist: 0.32, mistH: 0.8, mistColor: '#98a488', shafts: 0.2, clouds: 0.2, tod: 0, night: 0.35,
+  mire: { words: 'drizzled, olive, marked-down', key: ['#e8dfa6', 0.66], el: 34, fill: ['#8098a4', 1.05], bounce: '#5c6440', back: '#58685c', haze: ['#7c8a70', 0.34], exposure: 1.3, sat: 0.94, shade: '#2c4a5a', glow: '#f0e498', mist: 0.32, mistH: 0.8, mistColor: '#98a488', shafts: 0.2, clouds: 0.2, tod: 0, night: 0.35,
     weather: [['drizzle', '#d4e4e0', 240], ['fireflies', '#e8ff90', 18]] },
-  ash: { words: 'smouldering, rust-red, choking', key: ['#ff9a5c', 0.86], el: 24, fill: ['#7c6a94', 0.95], bounce: '#6a3c28', back: '#4a3438', haze: ['#74463a', 0.32], exposure: 1.20, sat: 1.0, contrast: 1.03, bloom: 0.7, shade: '#4c2c6c', glow: '#ff9048', mist: 0.16, mistH: 0.8, mistColor: '#8a5444', clouds: 0, tod: 0, night: 0.5,
+  ash: { words: 'smouldering, rust-red, choking', key: ['#ff9a5c', 0.86], el: 24, fill: ['#7c7ca8', 1.05], bounce: '#6a3c28', back: '#4a3438', haze: ['#74463a', 0.32], exposure: 1.42, sat: 1.0, contrast: 1.03, bloom: 0.7, shade: '#34344c', glow: '#ff9048', mist: 0.16, mistH: 0.8, mistColor: '#8a5444', clouds: 0, tod: 0, night: 0.5,
     weather: [['embers', '#ff8a40', 80], ['ash', '#a89c98', 90]] },
   // ---- the Last Aisle
-  shadow: { words: 'ink-violet, weightless, whispering', key: ['#c8b8ff', 0.60], el: 46, fill: ['#6c68b4', 1.0], bounce: '#444460', back: '#1a1828', haze: ['#34305a', 0.34], exposure: 1.30, sat: 0.92, bloom: 0.75, shade: '#3a2490', glow: '#e0d0ff', mist: 0.28, mistH: 0.8, mistColor: '#5a5090', clouds: 0, tod: 0, night: 0.9,
+  shadow: { words: 'ink-violet, weightless, whispering', key: ['#c8b8ff', 0.60], el: 46, fill: ['#6c68b4', 1.0], bounce: '#444460', back: '#1a1828', haze: ['#34305a', 0.34], exposure: 1.45, sat: 0.66, bloom: 0.75, shade: '#3a2490', glow: '#e0d0ff', mist: 0.28, mistH: 0.8, mistColor: '#5a5090', clouds: 0, tod: 0, night: 0.9,
     weather: [['spores', '#b8a0ff', 80], ['ash', '#9890c8', 40]] },
-  crater: { words: 'vitreous, sea-green, humming', key: ['#c4ffe6', 0.62], el: 48, fill: ['#4c94a4', 1.0], bounce: '#2c4c48', back: '#122824', haze: ['#24584e', 0.32], exposure: 1.36, sat: 0.98, bloom: 0.75, shade: '#1c3c80', glow: '#c0ffe0', mist: 0.18, mistH: 0.6, mistColor: '#3c8878', clouds: 0, tod: 0, night: 0.85,
+  crater: { words: 'vitreous, sea-green, humming', key: ['#c4ffe6', 0.62], el: 48, fill: ['#4c94a4', 1.0], bounce: '#2c4c48', back: '#122824', haze: ['#24584e', 0.32], exposure: 1.36, sat: 0.9, bloom: 0.45, shade: '#1c3c80', glow: '#c0ffe0', mist: 0.18, mistH: 0.6, mistColor: '#3c8878', clouds: 0, tod: 0, night: 0.85,
     weather: [['spores', '#80ffd0', 80], ['glints', '#b0ffe0', 90]] },
-  megastore: { words: 'fluorescent, midnight, abandoned', key: ['#d4e0ff', 0.62], el: 52, fill: ['#7c86bc', 0.95], bounce: '#4c4e60', back: '#1e2234', haze: ['#363e5c', 0.30], exposure: 1.24, sat: 0.96, bloom: 0.75, shade: '#28307c', glow: '#f0f4ff', mist: 0.18, mistH: 0.6, mistColor: '#606c94', clouds: 0, tod: 0, night: 0.95,
+  megastore: { words: 'fluorescent, midnight, abandoned', key: ['#e8ecff', 0.78], el: 52, fill: ['#7c86bc', 0.95], bounce: '#4c4e60', back: '#1e2234', haze: ['#363e5c', 0.30], exposure: 1.4, sat: 0.8, bloom: 0.75, shade: '#28307c', glow: '#f0f4ff', mist: 0.18, mistH: 0.6, mistColor: '#606c94', clouds: 0, tod: 0, night: 0.95,
     weather: [['grit', '#e8f0ff', 50], ['drizzle', '#c8d4f0', 160, 'shower']] },
   // ---- Brindlemarket
   town: { words: 'honest, sunny, market-day', key: ['#ffe4b0', 1.05], el: 46, fill: ['#98b8f0', 0.98], bounce: '#a09070', back: '#90c2ec', haze: ['#c4d4dc', 0.14], sat: 1.07, glow: '#ffd488', clouds: 0.5, mist: 0.02,

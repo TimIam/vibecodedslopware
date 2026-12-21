@@ -102,7 +102,7 @@ void main(){
 
 const FINAL = /* glsl */`
 precision highp float; varying vec2 vUv; uniform sampler2D tScene; uniform sampler2D tBloom; uniform sampler2D tAir;
-uniform float uBloom, uExposure, uSat, uContrast, uVignette, uAspect, uFlash, uAces, uMood, uCurve, uSplit, uFloor; uniform vec3 uTint, uShade, uGlow, uMist, uShaft, uCloud;
+uniform float uBloom, uExposure, uSat, uContrast, uVignette, uAspect, uFlash, uAces, uMood, uCurve, uSplit, uFloor, uGreen; uniform vec3 uTint, uShade, uGlow, uMist, uShaft, uCloud;
 // a film curve with a straight middle (Uchimura): the painted colours come through as painted, only the ends bend
 vec3 film(vec3 x){
   const float m = 0.22, a = 1.04, l = 0.40, c = 1.18, l0 = (1.0 - m) * l / a, S0 = m + l0, S1 = m + a * l0, C2 = a / (1.0 - S1);
@@ -135,8 +135,9 @@ void main(){
   else {
     // the grade works on what the eye sees (gamma space), so darks keep their detail
     c = pow(max(c, 0.0), vec3(1.0 / 2.2));
+    float leaf = max(0.0, c.g - max(c.r, c.b)); c += leaf * uGreen * vec3(0.42, -0.62, 0.20);     // sunlit grass is olive, not neon
     float l = luma(c), hi = max(c.r, max(c.g, c.b)), lo = min(c.r, min(c.g, c.b)), ch = hi - lo;
-    c = mix(vec3(l), c, uSat * mix(0.86, 1.0, smoothstep(0.02, 0.35, l)) * (1.0 - 0.30 * smoothstep(0.42, 0.95, ch)));   // pale colours gain, loud ones are held back
+    c = mix(vec3(l), c, uSat * mix(0.86, 1.0, smoothstep(0.02, 0.35, l)) * (1.0 - 0.36 * smoothstep(0.36, 0.90, ch)));   // pale colours gain, loud ones are held back
     c += (uCurve + (uContrast - 1.0) * 1.6) * (c - 0.44) * c * (1.0 - c) * 4.0;            // an S that never clips
     l = luma(clamp(c, 0.0, 1.0));
     c += uShade * (1.0 - smoothstep(0.0, 0.55, l)) * uSplit + uGlow * smoothstep(0.40, 0.95, l) * uSplit;                // the mood: one colour in the shadows, one in the lights
@@ -171,7 +172,7 @@ export class Post {
     this.air = {}; for (const taps of [0, 7, 10]) this.air[taps] = mk(AIR, air, { defines: { TAPS: taps } });
     this.soften = mk(SOFTEN, { tMap: { value: null }, tDepth: { value: null }, uTexel: { value: new THREE.Vector2() }, uSpan: { value: 1 } });
     this.final = mk(FINAL, { tScene: { value: null }, tBloom: { value: null }, tAir: { value: null }, uBloom: { value: 0.6 }, uExposure: { value: 1 }, uSat: { value: 1.1 }, uContrast: { value: 1.04 },
-      uVignette: { value: 0.25 }, uAces: { value: 1 }, uAspect: { value: 1.6 }, uFlash: { value: 0 }, uMood: { value: 0 }, uCurve: { value: 0 }, uSplit: { value: 0 }, uFloor: { value: 0 },
+      uVignette: { value: 0.25 }, uAces: { value: 1 }, uAspect: { value: 1.6 }, uFlash: { value: 0 }, uMood: { value: 0 }, uCurve: { value: 0 }, uSplit: { value: 0 }, uFloor: { value: 0 }, uGreen: { value: 0 },
       uTint: { value: new THREE.Vector3(1, 1, 1) }, uShade: C3(), uGlow: C3(), uMist: C3(), uShaft: C3(), uCloud: C3() });
     const flat = (...px) => { const t = new THREE.DataTexture(new Uint8Array(px), 1, 1); t.needsUpdate = true; return t; };
     this.black = flat(0, 0, 0, 255); this.clear = flat(255, 0, 0, 0);
@@ -206,12 +207,12 @@ export class Post {
     camera.updateMatrixWorld();
     const e = camera.matrixWorld.elements, hw = (camera.right - camera.left) / 2 / (camera.zoom || 1), hh = (camera.top - camera.bottom) / 2 / (camera.zoom || 1);
     v3.set(-e[8], -e[9], -e[10]); focus.setFromMatrixPosition(camera.matrixWorld); if (v3.y < -1e-3) focus.addScaledVector(v3, -focus.y / v3.y);
-    const night = p.night ?? mood?.night ?? 0;
+    const night = p.night ?? 0;             // the clock's; a zone that is always dark has its own numbers
     let city = 0; if (mood?.city) { const R = mood.city.r; city = 1 - THREE.MathUtils.smoothstep(Math.hypot(focus.x, focus.z), R * 0.8, R * 1.25); }
     const M = (k, d = 0) => { const a = mood?.[k] ?? d, b = mood?.city?.[k]; return b === undefined || !city ? a : a + (b - a) * city; };
     const tone = (out, k) => { lean(out, mood[k]); if (city && mood.city[k]) out.lerp(lean(cityCol, mood.city[k]), city); return out; };
 
-    this.weather.update(scene, mood, { focus, hw, hh, px: size.y / (hh * 2), time, night, still, thin: full ? 1 : 0.55, off: soft, sun });
+    this.weather.update(scene, mood, { focus, hw, hh, px: size.y / (hh * 2), time: uTime.value, night, still, thin: full ? 1 : 0.55, off: soft, sun });
 
     const autoClear = r.autoClear;
     r.autoClear = true;
@@ -222,7 +223,7 @@ export class Post {
     const u = this.final.uniforms, hasSun = !!sun && sun.intensity > 0;
     u.tAir.value = this.clear;
     if (!soft) {
-      const taps = !full ? 0 : this.samples >= 4 ? 10 : 7, clouds = mood ? M('clouds') * (1 - night * 0.6) * L.clouds : 0, shafts = mood && hasSun ? M('shafts') * L.shafts : 0, mist = mood ? Math.min(L.mistMax, M('mist') * L.mist * (1 + night * 0.35)) : 0;
+      const taps = !full ? 0 : this.samples >= 4 ? 10 : 7, clouds = mood ? M('clouds') * (1 - night * 0.6) * L.clouds : 0, shafts = mood && hasSun ? M('shafts') * L.shafts * (1 - night * 0.5) : 0, mist = mood ? Math.min(L.mistMax, M('mist') * L.mist * (1 + night * 0.35)) : 0;
       if (taps || clouds || shafts || mist) {
         const m = this.air[taps], a = m.uniforms;
         a.tDepth.value = this.rt.depthTexture; a.uHalf.value.set(hw, hh); a.uTexel.value.set(1 / this.airA.width, 1 / this.airA.height); a.uNear.value = camera.near; a.uSpan.value = camera.far - camera.near; a.uTime.value = time;
@@ -260,8 +261,8 @@ export class Post {
     u.uMood.value = mood ? 1 : 0;
     if (mood) {
       const dusk = p.dusk || 0;                                             // 0..1: the sun is going down or coming up (optional)
-      u.uExposure.value *= 1 + night * (mood.night ? 0 : L.nightLift);
-      u.uCurve.value = L.curve; u.uSplit.value = L.split; u.uFloor.value = L.floor;
+      u.uExposure.value *= (1 + night * (mood.night ? 0 : L.nightLift)) * (1 - this.weather.wet * 0.12); u.uSat.value *= 1 - this.weather.wet * 0.12;
+      u.uCurve.value = L.curve; u.uSplit.value = L.split; u.uFloor.value = L.floor; u.uGreen.value = L.green;
       tone(u.uShade.value, 'shade'); tone(u.uGlow.value, 'glow');
       if (dusk) { u.uShade.value.lerp(lean(cityCol, L.duskShade), dusk * 0.6); u.uGlow.value.lerp(lean(cityCol, L.duskGlow), dusk * 0.8); }
       if (night && !mood.night) { u.uShade.value.lerp(lean(cityCol, L.nightShade), night * 0.7); u.uGlow.value.lerp(lean(cityCol, L.nightGlow), night * 0.5); }

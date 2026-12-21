@@ -26,8 +26,8 @@ const DAY = [
   [0.67, 0.30, -80, [1.0, 0.42, 0.30], 0.55, [0.66, 0.58, 0.96], 0.86, [0.66, 0.46, 0.60], 0.55, 0.9],
   [0.705, 0.24, -82, [0.9, 0.36, 0.40], 0.0, [0.48, 0.52, 0.94], 0.86, [0.36, 0.36, 0.62], 0.8, 0.4],
   [0.71, 0.80, -46, [0.56, 0.70, 1.0], 0.0, [0.47, 0.52, 0.94], 0.86, [0.35, 0.36, 0.62], 0.82, 0.38],
-  [0.76, 0.92, -48, [0.56, 0.70, 1.0], 0.44, [0.40, 0.50, 0.92], 0.80, [0.22, 0.28, 0.50], 1, 0],
-  [0.90, 0.88, -54, [0.56, 0.70, 1.0], 0.44, [0.40, 0.50, 0.92], 0.80, [0.22, 0.28, 0.50], 1, 0],
+  [0.76, 0.92, -48, [0.46, 0.63, 1.0], 0.46, [0.34, 0.46, 0.96], 0.72, [0.22, 0.28, 0.50], 1, 0],
+  [0.90, 0.88, -54, [0.46, 0.63, 1.0], 0.46, [0.34, 0.46, 0.96], 0.72, [0.22, 0.28, 0.50], 1, 0],
   [0.925, 0.60, -56, [0.60, 0.68, 1.0], 0.0, [0.50, 0.54, 0.94], 0.84, [0.40, 0.42, 0.64], 0.85, 0.3],
   [0.93, 0.26, -14, [1.0, 0.56, 0.46], 0.0, [0.52, 0.55, 0.94], 0.84, [0.42, 0.42, 0.64], 0.8, 0.35],
   [0.965, 0.42, -22, [1.0, 0.70, 0.50], 0.70, [0.80, 0.78, 0.98], 0.92, [0.88, 0.74, 0.74], 0.35, 0.8],
@@ -46,7 +46,7 @@ export function dayAt(p) {
 const VERT = /* glsl */`varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 const FRAG = /* glsl */`
 precision highp float; varying vec3 vDir;
-uniform vec3 uZenith, uHorizon, uGround, uSun, uSunDir; uniform float uClouds, uSeed;
+uniform vec3 uZenith, uHorizon, uGround, uSun, uSunDir; uniform float uClouds, uSeed, uPanel;
 float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
 void main(){
@@ -61,15 +61,25 @@ void main(){
   // the sun: a hot disc and a wide glow round it
   float sd = max(0.0, dot(d, uSunDir));
   col += uSun * (pow(sd, 900.0) * 26.0 + pow(sd, 40.0) * 0.5 + pow(sd, 6.0) * 0.12) * (1.0 - cl * 0.7);
+  // the open sky away from the sun: a broad soft panel, so metal in the shade has something pale to show
+  float away = dot(normalize(d.xz + 1e-4), -normalize(uSunDir.xz + 1e-4)); float band = (up - 0.30) / 0.24;
+  col += uHorizon * uPanel * exp(-band * band) * smoothstep(-0.35, 0.8, away);
   // below the horizon: the ground's own colour, bounced
   col = mix(col, uGround, smoothstep(0.0, 0.16, dn));
   gl_FragColor = vec4(col, 1.0);
 }`;
 
+// Underground: what the walls of a torch-lit hall give a polished thing to mirror (warm low, cool above).
+const halls = new Map(), C = c => new THREE.Color(c);
+export function hallSky(T) {
+  if (!halls.has(T.key[0] + T.torch)) halls.set(T.key[0] + T.torch, { zenith: C(T.hemi[0]).multiplyScalar(0.34), horizon: C(T.torch).lerp(C(T.hemi[0]), 0.45).multiplyScalar(0.42), ground: C(T.hemi[1]).multiplyScalar(0.7), sun: C(T.key[0]).multiplyScalar(0.4), sunDir: new THREE.Vector3(-0.42, 0.85, 0.32), clouds: 0 });
+  return halls.get(T.key[0] + T.torch);
+}
+
 export function createSky(renderer) {
   const scene = new THREE.Scene();
   const U = { uZenith: { value: new THREE.Color() }, uHorizon: { value: new THREE.Color() }, uGround: { value: new THREE.Color() }, uSun: { value: new THREE.Color() },
-    uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uClouds: { value: 0.5 }, uSeed: { value: 0 } };
+    uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uClouds: { value: 0.5 }, uSeed: { value: 0 }, uPanel: { value: LEVELS.skyPanel } };
   const dome = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: U, side: THREE.BackSide, depthWrite: false }));
   scene.add(dome);
   let pmrem = null, rt = null, key = '', last = -1e9;
