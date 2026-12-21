@@ -633,6 +633,8 @@ class BModel(Model):
                 base = p - nn * r * sink
                 d1 = (d0 + V(droop) * bend).normalized()
                 mid = base + d0 * LL * 0.5; end = mid + d1 * LL * 0.5
+                if end.z < 0.012 < base.z:                         # trimmed at the floor, not planted in it
+                    LL *= max(0.3, (base.z - 0.012) / (base.z - end.z)); mid = base + d0 * LL * 0.5; end = mid + d1 * LL * 0.5
                 o = len(bm_v)
                 for cc, q in ((base, 1.0), (mid, 0.72)):
                     bm_v.extend([cc + side * rr * q, cc + up_ * rr * q * flat, cc - side * rr * q])
