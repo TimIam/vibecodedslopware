@@ -14,7 +14,8 @@
 // Module workers do not inherit the document's import map. Use the same module URL.
 import * as THREE from '../../the-endgame-is-3d/vendor/three/build/three.module.js';
 import { rng } from './rng.js';
-import { GROUND } from './surface-list.js';
+import { GROUND, SURFACES } from './surface-list.js';
+import { SQUARES, drawSquare } from './scenery-marks.js';
 import { groundUniforms, groundLayer } from './surfaces.js';
 
 function canvas(w, h) { if (typeof document === 'undefined') return new OffscreenCanvas(w, h); const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
@@ -23,7 +24,7 @@ function canvas(w, h) { if (typeof document === 'undefined') return new Offscree
 // Painted by tools/art/surfaces.ground.js, kept in the layers of js/surfaces.js. Colour x 4 is a multiplier that averages
 // 1; the other layer holds the slope (xy), roughness (z) and how open the spot lies (w: joints and roots are low).
 const kindOf = k => 'gnd_' + (GROUND['gnd_' + k] ? k : 'grass');
-const layerOf = name => { const s = GROUND[name]?.size || [9, 9]; return new THREE.Vector4(groundLayer(name), 1 / s[0], 1 / s[1], 0); };
+const layerOf = name => { const s = (GROUND[name] || SURFACES[name])?.size || [9, 9]; return new THREE.Vector4(groundLayer(name), 1 / s[0], 1 / s[1], 0); };
 const COMMON = /* glsl */`
   uniform sampler2DArray uSrfC, uSrfN;
   vec4 gC(vec4 L, vec2 p) { vec4 c = texture(uSrfC, vec3(p * L.yz, L.x)); return vec4(c.rgb * 4.0, c.a); }
@@ -92,11 +93,28 @@ export function groundMaterial(o) {
 // One material per kind, whatever town or road it lies in: what differs comes with the mesh (scenery-ground.js):
 //   aPv (vec4)  a road: metres along it, metres across, half its width, 0
 //               a disc: x, z from the middle, its radius, 1        a rectangle: x, z from the middle, half x, 2 + half z
-//   aInk (vec4) the colour of the inlaid stones, and the pattern (0 none, 1 rings, 2 rings and spokes, 3 compass)
+//   aInk (vec4) the colour of the inlaid stones, and what is laid there (0 nothing, 1 rings, 2 the town's own square: setSquare())
 export const PAVE = {
   cobble: { tile: 'pave_cobble', color: '#94866e', ink: 1 }, pave: { tile: 'pave_flag', color: '#928977', ink: 1 },
-  plank: { tile: 'pave_plank', color: '#94704a', ink: 0 }, asphalt: { tile: 'gnd_asphalt', color: '#5a5b60', ink: 0 },
+  plank: { tile: 'pave_plank', color: '#94704a', ink: 2 }, asphalt: { tile: 'gnd_asphalt', color: '#5a5b60', ink: 0 },
 };
+// The square of the town on show: its emblem, sectors and worn lanes (scenery-marks.js). Shared by every paving material;
+// scenery-tiles.js sets it when a place is shown.
+const white = () => new THREE.Color(1, 1, 1);
+const square = { uMark: { value: null }, uSq: { value: new THREE.Vector4(1, 0, 0, 0) }, uRing: { value: new THREE.Vector3(1, 1, 1) }, uMA: { value: new THREE.Vector4() }, uMB: { value: new THREE.Vector4() }, uMF: { value: new THREE.Vector4() },
+  uInkA: { value: white() }, uInkB: { value: white() }, uInkF: { value: white() }, uInkR: { value: white() }, uAlt: { value: white() }, uTrim: { value: new THREE.Vector4() } };
+square.uMark.value = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); square.uMark.value.needsUpdate = true;
+let squareKey = '';
+export function setSquare(o) {                                                               // { style, R, lanes, seed }
+  const key = JSON.stringify(o); if (key === squareKey) return; squareKey = key;
+  const S = SQUARES[o.style] || SQUARES.hub, d = drawSquare({ ...o, style: SQUARES[o.style] ? o.style : 'hub' }), t = new THREE.CanvasTexture(d.canvas);
+  t.flipY = false; t.anisotropy = 4; t.colorSpace = THREE.NoColorSpace; square.uMark.value.dispose(); square.uMark.value = t;
+  const tile = (u, [, name, fine]) => { u.value.copy(layerOf(name)); u.value.y *= fine; u.value.z *= fine; };
+  tile(square.uMA, S.a); tile(square.uMB, S.b); if (S.field) square.uMF.value.copy(layerOf(S.field[1]));
+  square.uInkA.value.set(S.a[0]); square.uInkB.value.set(S.b[0]); square.uInkR.value.set(S.ink); square.uInkF.value.set(S.field ? S.field[0] : '#fff');
+  const a = square.uAlt.value.set(S.alt), l = a.r * 0.21 + a.g * 0.72 + a.b * 0.07; a.multiplyScalar(1 / l);      // a hue, no lighter and no darker
+  square.uSq.value.set(0.5 / d.half, d.n, S.field ? 1 : 0, 0); square.uRing.value.set(d.r0, d.r1, d.r2); square.uTrim.value.set(S.a[3], S.b[3], S.straw, S.moss);
+}
 // the weakest machines: the tile's colour and nothing else
 export function paveSimple(mat, kind) {
   const D = PAVE[kind] || PAVE.cobble, U = { uSrfC: groundUniforms.uSrfC, uLP: { value: layerOf(D.tile) } };
@@ -113,13 +131,13 @@ export function paveSimple(mat, kind) {
 export function paveSurface(mat, kind) {
   const D = PAVE[kind] || PAVE.cobble, wood = kind === 'plank', tar = kind === 'asphalt';
   mat.color.set(D.color);
-  const U = { ...groundUniforms, uLP: { value: layerOf(D.tile) }, uLK: { value: layerOf('pave_band') }, uLL: { value: layerOf('gnd_litter') }, uLS: { value: layerOf('gnd_soil') }, uLD: { value: layerOf('_drift') } };
+  const U = { ...groundUniforms, ...square, uLP: { value: layerOf(D.tile) }, uLK: { value: layerOf('pave_band') }, uLL: { value: layerOf('gnd_litter') }, uLS: { value: layerOf('gnd_soil') }, uLD: { value: layerOf('_drift') } };
   mat.onBeforeCompile = s => {
     Object.assign(s.uniforms, U);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aPv, aInk; varying vec3 vGPos; varying vec4 vPv, vInk;')
       .replace('#include <project_vertex>', '#include <project_vertex>\n  vGPos = (modelMatrix * vec4(transformed, 1.0)).xyz; vPv = aPv; vInk = aInk;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vGPos; varying vec4 vPv, vInk; uniform vec4 uLP, uLK, uLL, uLS, uLD; ${COMMON}
+      varying vec3 vGPos; varying vec4 vPv, vInk; uniform vec4 uLP, uLK, uLL, uLS, uLD, uSq, uMA, uMB, uMF, uTrim; uniform vec3 uRing, uInkA, uInkB, uInkF, uInkR, uAlt; uniform sampler2D uMark; ${COMMON}
       vec4 gBump = vec4(0.0, 0.0, 0.9, 1.0);`)
       .replace('#include <color_fragment>', `
       {
@@ -131,73 +149,90 @@ export function paveSurface(mat, kind) {
         else if (kind < 1.5) { float n = 0.785398, a = atan(vPv.y, vPv.x), q = floor(a / n + 0.5) * n, c = cos(q), z = sin(q); turn = mat2(-z, c, -c, -z); p = vPv.xy * turn; p.x += q * 3.0; float off = abs(a - q); cut = smoothstep(0.045, 0.02, rad * sin(max(0.0, n * 0.5 - off))); }   // a round deck: eight fields of boards
         else p = vPv.xy;` : tar ? '' : `
         p += ${kind === 'pave' ? '0.05' : '0.16'} * sin(wp.yx * 0.61 + 1.0) + ${kind === 'pave' ? '0.012' : '0.05'} * sin(wp.yx * 1.9);                          // no mason lays a square to a ruler`}
-        vec4 c = gC(uLP, p), n = gN(uLP, p);
-        ${tar ? `float id = 0.5;
-        { vec2 g = wp / 4.3, i = floor(g), h = fract(sin(vec2(dot(i, vec2(127.1, 311.7)), dot(i, vec2(269.5, 183.3)))) * 43758.5453), e = abs(g - i - 0.3 - 0.4 * h) - (0.1 + 0.16 * h.yx); float m = max(e.x, e.y) * 4.3 + (c.g - 1.0) * 0.03, on = step(0.8, fract(h.x * 7.3 + h.y * 3.1)), pa = on * smoothstep(0.02, -0.02, m); c.rgb *= mix(vec3(1.0), vec3(0.72, 0.73, 0.76), pa) * (1.0 - on * 0.4 * smoothstep(0.05, 0.0, abs(m))); }      // squares of newer tar`: `
-        // every stone has its number: a slow wave runs through them, so the same stone a tile further on has another tone
-        float id = c.a, ph = sin(6.2832 * (id * 3.0 + d2.g * 1.7 + wp.x * 0.031)), ph2 = sin(6.2832 * (id * 7.0 + d1.g * 1.3 - wp.y * 0.027));
-        c.rgb *= (1.0 + ph * ${wood ? '0.12' : '0.13'}) * (1.0 + vec3(0.05, 0.0, -0.06) * ph2);
-        n.xy += vec2(ph, ph2) * ${wood ? '0.02' : '0.045'};`}
-        n.xy = turn * n.xy;
-        vec3 tone = vec3(1.0);
         ${D.ink ? `
-        // inlay: courses of dressed setts bent into rings, borders and spokes, and a compass in the middle
+        // what lies here: which tile, laid which way, in which colour. All of it is settled before the one fetch
+        vec2 gx = dFdx(p), gy = dFdy(p), wx = dFdx(wp), wy = dFdy(wp), q = vPv.xy; vec4 L = uLP; vec3 base = diffuseColor.rgb * vColor.rgb, tone = vec3(1.0), mk = vec3(0.0); float laid = 0.0, gloss = -1.0, soft = 0.0, sett = 0.0;
+        bool own = vInk.w > 1.5, inlaid = false;
+        if (own) mk = texture2D(uMark, q * uSq.x + 0.5).rgb;
+        ${wood ? '' : `
         if (vInk.w > 0.5) {
-          vec2 q = vPv.xy; vec2 kuv = vec2(-1.0); vec2 kx = vec2(1.0, 0.0); float R = vPv.z, W = 0.5;
+          const float W = 0.5; vec2 kuv = vec2(-1.0), kx = vec2(1.0, 0.0); float R = vPv.z, an = atan(q.y, q.x);
+          if (own && uSq.z > 0.5) { L = uMF; p = wp; gx = wx; gy = wy; base = uInkF; soft = 1.0; }
           if (kind > 1.5) {                                                                      // a square's border runs along its sides
             vec2 h = vec2(vPv.z, vPv.w - 2.0), e = h - abs(q); R = min(h.x, h.y);
             float b = e.x < e.y ? e.x : e.y, at = b < 1.7 ? 1.15 : 2.6; if (abs(b - at) < W * 0.5) { kuv = vec2(e.x < e.y ? q.y : q.x, b - at + W * 0.5); kx = e.x < e.y ? vec2(0.0, 1.0) : vec2(1.0, 0.0); }
             R = min(R * 0.56, 9.0);
           }
-          float outer = kind > 1.5 ? R : R - 0.9, mid = vInk.w > 2.5 ? outer * 0.66 : outer * 0.7, inr = max(1.7, outer * 0.3), an = atan(q.y, q.x);
-          float at = rad > (outer + mid) * 0.5 ? outer : rad > (mid + inr) * 0.5 ? mid : inr;
-          if (kuv.x < 0.0 && kuv.y < 0.0) {
-            if (abs(rad - at) < W * 0.5) { float N = floor(6.2832 * at / 2.4 + 0.5); kuv = vec2(an / 6.2832 * N * 2.4, rad - at + W * 0.5); kx = vec2(-q.y, q.x) / rad; }
-            else if (vInk.w > 1.5 && vInk.w < 2.5 && rad > inr && rad < outer) { float n8 = 0.785398, a = an - floor(an / n8 + 0.5) * n8, o = rad * sin(a); if (abs(o) < W * 0.5) { kuv = vec2(rad, o + W * 0.5); kx = q / rad; } }
+          vec3 rr = own ? uRing : vec3(R - (kind > 1.5 ? 0.0 : 0.9), R * 0.66, max(1.7, R * 0.3));
+          float at = rad > (rr.x + rr.y) * 0.5 ? rr.x : rad > (rr.y + rr.z) * 0.5 ? rr.y : rr.z;
+          if (kuv.x < 0.0 && kuv.y < 0.0 && abs(rad - at) < W * 0.5) { float N = floor(6.2832 * at / 2.4 + 0.5); kuv = vec2(an / 6.2832 * N * 2.4, rad - at + W * 0.5); kx = vec2(-q.y, q.x) / rad; }
+          if (own && uSq.y > 0.5 && rad > rr.z && rad < rr.y && kuv.y < 0.0) {
+            // the sectors: each is laid square to its own middle line, every other one in rows of setts, with a course between them
+            float step8 = 6.2832 / uSq.y, sec = floor(an / step8 + 0.5), a = an - sec * step8, qa = sec * step8, half8 = step8 * 0.5; vec2 dir = vec2(cos(qa), sin(qa)), per = vec2(-dir.y, dir.x);
+            float o = rad * sin(half8 - abs(a));
+            if (o < W * 0.5) { float ea = qa + sign(a) * half8; kx = vec2(cos(ea), sin(ea)); kuv = vec2(dot(q, kx), W * 0.5 + sign(a) * -o); }
+            else {
+              mat2 M = mat2(per.x, dir.x, per.y, dir.y); vec2 s = M * q; turn = mat2(per, dir); gx = M * wx; gy = M * wy;
+              if (mod(sec, 2.0) > 0.5) { L = uLK; float row = floor(s.y / 0.5); s.x += row * 0.93 + sec * 3.7; sett = 1.0 + fract(sin(row * 12.99 + floor(s.x / 2.4) * 78.23) * 437.58); tone = mix(vec3(1.0), uAlt, 0.5) * 0.97; } else { s += sec * 5.3; tone = mix(vec3(1.0), uAlt, -0.12) * 1.03; }
+              p = s;
+            }
           }
-          vec3 pale = mix(vec3(1.0), vInk.rgb * 1.6, 0.35);
-          if (rad < outer && rad > mid) tone = mix(vec3(1.0), pale, 0.4);
-          if (rad < inr) tone = mix(vec3(1.0), vInk.rgb * 1.35, 0.6);
-          if (vInk.w > 2.5 && rad < mid && rad > inr) {                                                       // the compass: eight points, each half light, half dark
-            float n8 = 0.785398, a8 = floor(an / n8 + 0.5), a = an - a8 * n8, big = mod(a8, 2.0) < 0.5 ? 1.0 : 0.66, tip = (mid - 0.3) * big, w = 0.392699; vec2 v = rad * vec2(cos(a), abs(sin(a))), T = vec2(tip, 0.0), V = (mid * 0.3) * vec2(cos(w), sin(w)), dl = T - V;
-            float sd = ((v.x - V.x) * dl.y - (v.y - V.y) * dl.x) / length(dl) * -1.0, inside = smoothstep(-0.012, 0.012, sd * 1.0);
-            float line = max(smoothstep(0.045, 0.02, abs(sd)), smoothstep(0.03, 0.012, v.y) * inside) * step(rad, tip + 0.05);
-            tone = mix(tone, a > 0.0 ? vec3(1.12) : mix(vec3(0.74), vInk.rgb * 0.7, 0.5), inside); cut = max(cut, line * 0.5);
-          }
-          if (kuv.y >= 0.0) { vec2 g = vec2(length(dFdx(wp)), length(dFdy(wp))); vec2 kv = kuv * uLK.yz, gx = vec2(g.x, 0.0) * uLK.y, gy = vec2(0.0, g.y) * uLK.y;
-            vec4 kc = textureGrad(uSrfC, vec3(kv, uLK.x), gx, gy), kn = textureGrad(uSrfN, vec3(kv, uLK.x), gx, gy);
-            c = vec4(kc.rgb * 4.0, kc.a); kn.xy = kn.xy * 2.0 - 1.004; n = vec4(mat2(kx, vec2(-kx.y, kx.x)) * kn.xy, kn.zw); tone = vInk.rgb * (1.0 + 0.14 * sin(kc.a * 40.0 + kuv.x)); cut = 0.0; }
-        }` : ''}
+          if (kuv.y >= 0.0) { L = uLK; p = kuv; turn = mat2(kx, vec2(-kx.y, kx.x)); mat2 M = transpose(turn); gx = M * wx; gy = M * wy; base = own ? uInkR : vInk.rgb; tone = vec3(1.0); laid = 1.0; soft = 0.0; }
+        }`}
+        if (own) {                                                                               // the emblem, set in with a joint all round it
+          float m = max(mk.r, mk.g);
+          if (m > 0.5) { bool second = mk.g > mk.r; L = second ? uMB : uMA; p = q; gx = wx; gy = wy; turn = mat2(1.0); base = mix(second ? uInkB : uInkA, base, clamp(0.1 + (d1.g - 1.0) * 1.7 + (d2.b - 1.0) * 1.2 + mk.b * 0.3, 0.04, 0.6)); gloss = second ? uTrim.y : uTrim.x; tone = vec3(1.0); inlaid = true; laid = 1.0; soft = 0.0; }
+          cut = max(inlaid ? 0.0 : cut, smoothstep(0.34, 0.12, abs(m - 0.5)) * 0.8);
+        }
+        gx *= L.yz; gy *= L.yz;
+        vec4 c = textureGrad(uSrfC, vec3(p * L.yz, L.x), gx, gy), n = textureGrad(uSrfN, vec3(p * L.yz, L.x), gx, gy); c.rgb *= 4.0; n.xy = n.xy * 2.0 - 1.004;` : `
+        vec4 c = gC(uLP, p), n = gN(uLP, p); vec3 base = diffuseColor.rgb * vColor.rgb, tone = vec3(1.0), mk = vec3(0.0); float laid = 0.0, gloss = -1.0, soft = 0.0, sett = 0.0; const bool own = false, inlaid = false;`}
+        ${tar ? `float id = 0.5;
+        { vec2 g = wp / 4.3, i = floor(g), h = fract(sin(vec2(dot(i, vec2(127.1, 311.7)), dot(i, vec2(269.5, 183.3)))) * 43758.5453), e = abs(g - i - 0.3 - 0.4 * h) - (0.1 + 0.16 * h.yx); float m = max(e.x, e.y) * 4.3 + (c.g - 1.0) * 0.03, on = step(0.8, fract(h.x * 7.3 + h.y * 3.1)), pa = on * smoothstep(0.02, -0.02, m); c.rgb *= mix(vec3(1.0), vec3(0.72, 0.73, 0.76), pa) * (1.0 - on * 0.4 * smoothstep(0.05, 0.0, abs(m))); }      // squares of newer tar`: `
+        // every stone has its number: a slow wave runs through them, so the same stone a tile further on has another tone
+        float id = inlaid || soft > 0.5 ? 0.5 : sett > 0.5 ? fract(c.a + sett) * 0.9 + 0.1 : c.a, ph = sin(6.2832 * (id * 3.0 + d2.g * 1.7 + wp.x * 0.031)), ph2 = sin(6.2832 * (id * 7.0 + d1.g * 1.3 - wp.y * 0.027));
+        c.rgb *= (1.0 + ph * ${wood ? '0.12' : '0.13'}) * (1.0 + vec3(0.05, 0.0, -0.06) * ph2);
+        n.xy += vec2(ph, ph2) * ${wood ? '0.02' : '0.045'};`}
+        n.xy = turn * n.xy;
         c.rgb *= mix(tone, tone * 0.25, cut);
         // feet and wheels: two lanes down a road, a wandering track over a square. Worn stone is paler and smoother
         float lane = kind < 0.5 ? smoothstep(0.42, 0.1, abs(abs(vPv.y) / vPv.z - 0.34)) : smoothstep(1.02, 1.3, d1.r * 0.6 + d2.r * 0.55);
         float rim = kind < 0.5 ? smoothstep(0.55, 1.05, abs(vPv.y) / vPv.z) : kind < 1.5 ? smoothstep(0.72, 1.02, rad / vPv.z) : smoothstep(3.0, 0.4, min(vPv.z - abs(vPv.x), vPv.w - 2.0 - abs(vPv.y)));
-        wear = lane * (1.0 - rim * 0.7);
+        wear = max(lane * (1.0 - rim * 0.7) * (own ? 0.4 : 1.0), smoothstep(0.15, 0.85, mk.b + (d1.g - 1.0) * 0.9));
+        if (gloss > 0.0) n.z = mix(gloss, n.z, 0.35);
         c.rgb *= 1.0 + wear * ${tar ? '-0.12' : '0.1'}; n.z -= wear * 0.14;
         float open = smoothstep(0.5, 0.86, n.w), shut = 1.0 - open;
-        vec3 col = diffuseColor.rgb * vColor.rgb * c.rgb * mix(vec3(1.0), d1, 0.75) * mix(vec3(1.0), d2, 0.75);
+        vec3 col = base * c.rgb * mix(vec3(1.0), d1, 0.75) * mix(vec3(1.0), d2, 0.75);
         ${tar ? '' : `
         // the joints: moss where it is quiet, damp in the low places
-        float quiet = clamp(rim * 0.8 + (d2.b - 1.0) * 2.4 + (d1.g - 1.0) * 1.2 - wear * 0.5 + 0.1, 0.0, 1.0);
-        float mossy = quiet * smoothstep(0.35 + 0.4 * (1.0 - quiet), 0.95, shut + quiet * 0.35 + (d1.g - 1.0));
+        float quiet = clamp((own ? uTrim.w * 0.5 - 0.12 : 0.0) + rim * 0.8 + (d2.b - 1.0) * 2.4 + (d1.g - 1.0) * 1.2 - wear * 0.5 + 0.1, 0.0, 1.0);
+        if (own) col = mix(col, vec3(0.3, 0.225, 0.14) * (0.7 + 0.3 * c.rgb), smoothstep(0.12, 0.7, mk.b + (d1.g - 1.0) * 0.9) * (0.46 + shut * 0.4) * (1.0 - laid * 0.55));      // feet bring the road in with them
+        float mossy = (1.0 - soft) * quiet * smoothstep(0.35 + 0.4 * (1.0 - quiet), 0.95, shut + quiet * 0.35 + (d1.g - 1.0));
         col = mix(col, vec3(0.115, 0.15, 0.05) * (0.75 + 0.5 * c.g), mossy * ${wood ? '0.55' : '0.8'});`}
         float damp = smoothstep(0.16, 0.42, (1.0 - d1.r) + (1.0 - d2.b) * 0.7 + shut * 0.12) * (1.0 - wear * 0.6);
         col *= mix(vec3(1.0), vec3(0.68, 0.72, 0.76), damp); n.z = mix(n.z, 0.45, damp * 0.75);
+        ${wood ? '' : `
+        // the lowest places hold a puddle after rain: a dark wet rim, and the sky lying in the middle
+        vec2 pq = wp * 0.052; vec3 lo = texture(uSrfC, vec3(pq + pq.yx * vec2(0.3, -0.3), uLD.x), 3.5).rgb * 4.0;
+        float low = (1.0 - lo.g) + (1.0 - lo.b) * 0.7 + (1.0 - d1.r) * 0.16 - open * 0.012 - wear * 0.05 - rim * 0.1;
+        float wetrim = smoothstep(0.13, 0.2, low), pool = smoothstep(0.2, 0.215, low);
+        col *= 1.0 - wetrim * 0.2; col = mix(col, col * 0.55 + vec3(0.075, 0.095, 0.115), pool * 0.75); n = mix(n, vec4(0.0, 0.0, 0.08, 1.0), pool * 0.92);`}
         // leaves and straw that blew in, thickest along the edges
         vec4 l = gC(uLL, wp + 2.0); float lit = l.a * smoothstep(${tar ? '0.72, 1.0' : '0.5, 0.8'}, rim * 0.45 + d2.g * 0.5 + (d1.b - 1.0) * 1.2);
         if (lit > 0.01) { vec4 ln = gN(uLL, wp + 2.0); col = mix(col, vec3(0.27, 0.16, 0.06) * l.rgb, lit); n = mix(n, ln, lit); }
+        if (own && uTrim.z > 0.0) { vec4 st = gC(uLL, vec2(wp.x * 0.34 + wp.y * 0.12, wp.y * 2.1 - wp.x * 0.7)); float sw = st.a * uTrim.z * smoothstep(0.5, 0.95, (d2.r - 1.0) * 2.6 + (d1.g - 1.0) * 2.4 + 0.42); col = mix(col, vec3(0.46, 0.32, 0.12) * st.rgb, sw * 0.9); }
         // the edge: stones go missing one by one and earth lies between the last of them; here and there one is gone further in
         float gone = edge + (id - 0.5) * 0.62 + (open - 0.6) * 0.34 + (d1.g - 1.0) * 0.6;
-        ${tar || wood ? '' : `float hole = smoothstep(0.03, 0.02, id) * smoothstep(1.06, 1.17, d2.g) * smoothstep(0.55, 0.7, n.w);
+        ${tar || wood ? '' : `float hole = (1.0 - max(laid, soft)) * step(0.004, id) * smoothstep(0.03, 0.02, id) * smoothstep(1.06, 1.17, d2.g) * smoothstep(0.55, 0.7, n.w);
         if (hole > 0.01) { vec3 so = gC(uLS, wp).rgb; col = mix(col, vec3(0.105, 0.07, 0.038) * so, hole); n = mix(n, vec4(0.0, 0.0, 0.95, 0.75), hole); }`}
         diffuseColor.rgb = col; diffuseColor.a *= smoothstep(0.4, 0.62, gone) * smoothstep(0.0, 0.08, edge);
         gBump = n;
       }`)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize(normal + mat3(viewMatrix) * vec3(gBump.x, 0.0, gBump.y));')
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = clamp(gBump.z, 0.2, 1.0);')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = clamp(gBump.z, 0.08, 1.0);')
       .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n  reflectedLight.indirectDiffuse *= gBump.w; reflectedLight.indirectSpecular *= gBump.w;');
   };
-  mat.customProgramCacheKey = () => 'aotd-pave4' + kind;
+  mat.customProgramCacheKey = () => 'aotd-pave5' + kind;
   return mat;
 }
 
