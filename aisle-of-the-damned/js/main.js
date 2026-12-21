@@ -12,6 +12,7 @@ import { ECON, hireFee, rentPerDay, wagesPerDay, PROPERTY } from './economy.js';
 import * as ShopView from './shop-view.js';
 import * as Bag from './bag.js';
 import * as Cart from './cart.js';
+import * as Corpse from './corpse.js';
 import * as F from './fight.js';
 import { createVfx } from './vfx.js';
 import * as W from './world.js';
@@ -300,6 +301,7 @@ function syncEntities(dt) {
     const o = keep('n' + n.id, () => { const m = spawn(n.kind === 'herb' ? 'node_herb' : n.kind === 'mushroom' ? 'good_mushroom_caps' : 'node_ore', { scale: n.kind === 'herb' ? 1.7 : n.kind === 'mushroom' ? 2.6 : 1.25 }); m.position.set(n.x, 0, n.z); m.rotation.y = n.x * 1.7; return m; });   // mushroom: a placeholder until Codex's node_mushroom
     o.visible = G.nodeReady(n);
   }
+  for (const b of G.bodiesShown?.() || []) { const o = keep('body' + b.id, () => bodyMarker(G.bodies().includes(b))); o.position.set(b.x, 0, b.z); o.userData.beam.material.opacity = 0.28 + 0.12 * Math.sin(G.time * 3); }
   for (const c of G.corpses) keep('k' + c.id, () => { const m = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.7, 16), new THREE.MeshBasicMaterial({ color: '#d8a060' })); m.rotation.x = -Math.PI / 2; m.position.set(c.x, 0.05, c.z); return m; });
   // burning ground (G.world.hazards) is drawn by js/vfx.js: scorch, a pulsing edge at the damage radius, flames
   if (G.enc) {
@@ -646,7 +648,9 @@ function renderHud(force) {
   const ql = G.questLog();
   UI.hudTick(G, ql);   // toasts, handbook tips, changing tooltips (js/ui.js)
   const tr = ql.story.map(s => `<div class="t">${esc(s.title)} (${s.stepNo}/${s.steps})</div><div class="s">${esc(s.step.text)}${s.n > 1 ? ` ${s.count}/${s.n}` : ''}</div>`).join('') + ql.quests.slice(0, 5).map(q => `<div class="t">${esc(q.quest.title)}</div><div class="s ${q.done ? 'done' : ''}">${esc(q.text)}: ${q.have}/${q.n}${q.done ? ` - turn in to ${esc(q.turnIn)}` : ''}</div>`).join('');
-  const trEl = $('#tracker'); if (trEl._h !== tr) { trEl.innerHTML = tr; trEl._h = tr; }
+  const bod = G.bodyHere?.(), here = G.mode === 'field' ? G.zoneId : G.mode;
+  const trB = bod ? `<div class="t body">Your body (${bod.items.length} stack${bod.items.length > 1 ? 's' : ''})</div><div class="s">${esc(G.zoneName(bod.zone))}${bod.zone === here && G.hero ? ', ' + Math.round(Math.hypot(bod.x - G.hero.x, bod.z - G.hero.z)) + ' m' : ''} · ${Corpse.clock(bod)} left${bod.ruleset === 'pvp' ? ' · anyone can loot it' : ''}</div>` : '';
+  const trEl = $('#tracker'); if (trEl._h !== trB + tr) { trEl.innerHTML = trB + tr; trEl._h = trB + tr; }
   // prompt
   const nr = G.nearest();
   const pr = $('#prompt');
@@ -665,8 +669,22 @@ function renderHud(force) {
   }
   renderPanels(force);
   drawCompass();
-  if (G.deathReport && $('#death').classList.contains('hidden')) showDeath(G.deathReport);
+  if (G.deathReport && ($('#death').classList.contains('hidden') || $('#death')._sig !== deathSig(G.deathReport))) showDeath(G.deathReport);   // again when the server's body comes back
   if (G.popup && !G.pvp?.active && $('#popup').classList.contains('hidden') && !UI.Intro.active()) showPopup(G.popup);
+}
+// A body to run back to (js/corpse-run.js): a pale figure lying on a ring, under a tall beam seen from far off.
+// Yours is blue-white, another player's (PvP) is red.
+function bodyMarker(mine) {
+  const col = mine ? '#c8e8ff' : '#ff8a8a', g = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ color: mine ? '#9aa4b4' : '#a08080', roughness: 0.9 });
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.75, 4, 10), mat); torso.rotation.z = Math.PI / 2; torso.position.set(0, 0.24, 0);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), mat); head.position.set(0.68, 0.24, 0.05);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.15, 28), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.8, depthWrite: false }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.04;
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.5, 14, 14, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.32, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+  beam.position.y = 7;
+  g.add(torso, head, ring, beam); g.userData.beam = beam;
+  return g;
 }
 function hudPortrait(sel, key, make, lvl) {
   const p = $(sel + ' .portrait'); if (!p) return;
@@ -694,6 +712,12 @@ function drawCompass() {
     for (const n of G.zone.nodes) if (G.nodeReady(n)) dot(n.x, n.z, n.kind === 'herb' ? '#5fd06a' : n.kind === 'mushroom' ? '#c890ff' : '#c0c8d8', 2);
     for (const e of G.zone.exits) dot(e.x, e.z, '#ffffff', 3);
   }
+  const bd = G.bodyHere?.();      // corpse runs: your body (js/corpse-run.js)
+  if (bd && (G.mode === 'field' || G.mode === 'town')) {
+    if (bd.zone === (G.mode === 'field' ? G.zoneId : 'town')) { arrow(bd.x, bd.z, '#c8e8ff', 'body'); dot(bd.x, bd.z, '#c8e8ff', 4); }
+    else { cx.fillStyle = '#c8e8ff'; cx.font = 'bold 8px sans-serif'; cx.textAlign = 'center'; cx.fillText('body: ' + G.zoneName(bd.zone).replace(/^The /, '').slice(0, 18), 0, R - 14); }
+  }
+  for (const o of G.otherBodies || []) if (G.mode === 'field' && o.zone === G.zoneId) dot(o.x, o.z, '#ff9a9a', 3);
   if (G.mode === 'dungeon' && G.floor) { const b = G.floor.rooms.at(-1); arrow(b.cx, b.cz, '#ff9a40', 'boss'); arrow(G.portal.x, G.portal.z, '#60ffff', 'exit'); for (const e of G.world.ents) if (e.kind === 'monster' && e.alive) dot(e.x, e.z, e.boss ? '#ffb040' : '#ff4a4a'); for (const g of G.ground) dot(g.x, g.z, D.RARITY[g.item.rarity]?.color || '#fff', 1.5); }
   cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(0, 0, 3, 0, 7); cx.fill();
   cx.restore();
@@ -854,7 +878,7 @@ function renderBag() {
   $('#bag-quick')?.remove();
   quick.id = 'bag-quick';
   ($('#bag-cart') || box).after(quick);
-  $('#bagnote').innerHTML = `<div class="bn-top"><span><b>${Bag.freeSlots(bag)}</b> of ${bag.slots.length} free</span><span><b>${prot}/${holding ? Bag.MAX_PROTECTED + 1 : Bag.MAX_PROTECTED}</b> slots locked</span></div>${G.char.ruleset === 'pvp' ? '<span class="pvpwarn">PvP: a winning rival takes everything in your ' + (bag.slots.length - prot) + ' unlocked slots.</span>' : 'PvE: you never lose your bag.'} Alt-click salvages (needs Salvaging).`;
+  $('#bagnote').innerHTML = `<div class="bn-top"><span><b>${Bag.freeSlots(bag)}</b> of ${bag.slots.length} free</span><span><b>${prot}/${holding ? Bag.MAX_PROTECTED + 1 : Bag.MAX_PROTECTED}</b> slots locked</span></div>${G.char.ruleset === 'pvp' ? '<span class="pvpwarn">PvP: when you die, your ' + (bag.slots.length - prot) + ' unlocked slots stay in your body for anyone to loot.</span>' : 'PvE: when you die, unlocked slots wait in your body for you.'} Alt-click salvages (needs Salvaging).`;
 }
 // The Cart Golem's basket (js/cart.js) under the bag: open while the golem is out, closed (but kept) otherwise.
 function renderCart(box) {
@@ -1115,12 +1139,25 @@ function renderCraft() {
   const dc = $('#docraft'); if (dc) dc.onclick = () => { G.craft(selRecipe); renderPanels(true); };
   if (res) { const tag = $('#craft .qroll .itag'); if (tag) { tag.onmouseenter = ev => itemTip(ev, res.item); tag.onmousemove = moveTip; tag.onmouseleave = hideTip; } }
 }
+const deathSig = r => `${r.body?.id ?? ''}:${r.lost?.length ?? 0}:${r.kept}`;
 function showDeath(r) {
-  $('#death').classList.remove('hidden');
+  $('#death').classList.remove('hidden'); $('#death')._sig = deathSig(r);
   const loot = list => list.map(i => `<span class="r-${i.rarity}">${esc(i.name)}</span>`).join(', ');
   if (r.won) { $('#death-title').textContent = 'You won the duel'; $('#death-body').innerHTML = `<p>${esc(r.victim)} drops everything outside their protected slots. You took ${r.lost.length} stacks:</p><p>${loot(r.lost) || 'nothing'}</p>`; }
-  else { $('#death-title').textContent = `Killed by ${r.killer}`; $('#death-body').innerHTML = r.pvp ? `<p>PvP death: ${esc(r.killer)} took everything outside your Bag of Saving:</p><p>${loot(r.lost) || 'nothing (your bag was empty or all locked)'}</p><p>You kept ${r.kept} protected stacks and everything you wear.</p>` : '<p>You wake up nearby with everything you carried.</p>'; }
+  else if (r.duel) { $('#death-title').textContent = `Killed by ${r.killer}`; $('#death-body').innerHTML = `<p>The practice rival took everything outside your Bag of Saving:</p><p>${loot(r.lost) || 'nothing (your bag was empty or all locked)'}</p><p>You kept ${r.kept} protected stacks and everything you wear.</p>`; }
+  else { $('#death-title').textContent = `Killed by ${r.killer}`; $('#death-body').innerHTML = deathBody(r); }
   $('#death').classList.toggle('won', !!r.won);
+}
+// The corpse run's card (js/corpse.js): where the body lies, what is in it, how long it waits and who else may take it.
+function deathBody(r) {
+  const loot = list => list.map(i => `<span class="r-${i.rarity}">${esc(i.name)}${(i.qty || 1) > 1 ? ' x' + i.qty : ''}</span>`).join(', ');
+  const kept = `<p>You kept ${r.kept} protected stack${r.kept === 1 ? '' : 's'} and everything you wear.</p>`;
+  if (!r.body) return `<p>Your bag held nothing outside its protected slots, so there is nothing to go back for.</p>${kept}`;
+  const where = r.dist != null ? `${r.dist} m from here, in ${esc(r.zoneName)}` : `in ${esc(r.zoneName)}`;
+  const mins = Math.round(r.secs / 60);
+  const rule = r.pvp ? `<p class="warn"><b>PvP:</b> anyone can loot it, you included. Whoever gets there first takes it. In ${mins} minutes it rots away with whatever is still in it.</p>`
+    : `<p><b>PvE:</b> only you can recover it. It waits ${mins} minutes; after that the Counting House in Brindlemarket keeps it in its Lost and Found.</p>`;
+  return `<p>Your body lies ${where}, holding ${r.lost.length} stack${r.lost.length > 1 ? 's' : ''}:</p><p>${loot(r.lost)}</p>${rule}${kept}<p class="dim">Follow the <b style="color:#c8e8ff">body</b> arrow on the minimap; the map marks the zone. Press ${esc(UI.Keys.label('interact'))} by it to recover it.</p>`;
 }
 $('#death-ok').onclick = () => { $('#death').classList.add('hidden'); G.deathReport = null; };
 function showPopup(p) { $('#popup').classList.remove('hidden'); $('#popup-title').textContent = p.title; $('#popup-body').textContent = p.text; }
@@ -1349,7 +1386,8 @@ if (navigator.webdriver || ['localhost', '127.0.0.1', '[::1]'].includes(location
       ground: G.ground.length, target: G.target?.name || null, party: G.party.map(p => p.name),
       shop: s && { open: s.open, fixtures: s.fixtures.map(f => ({ id: f.id, type: f.type, x: f.x, z: f.z, stocked: f.slots.filter(x => x.item).length })), customers: s.customers.map(c => ({ state: c.state, emote: c.emote?.type })), sales: s.sales.length, cashier: s.cashier?.name || null, ledger: Object.keys(s.ledger).length },
       visit: G.visit && { name: G.visit.name, listings: Shop.listings(G.visit.shop).length },
-      duel: G.duel && { over: G.duel.over, bot: G.duel.bot.name, botHp: Math.round(G.duel.bot.hp) }, death: G.deathReport,
+      duel: G.duel && { over: G.duel.over, bot: G.duel.bot.name, botHp: Math.round(G.duel.bot.hp) }, death: G.deathReport && { ...G.deathReport, body: G.deathReport.body && { id: G.deathReport.body.id, zone: G.deathReport.body.zone, n: G.deathReport.body.items.length } },
+      bodies: G.char ? G.bodies().map(b => ({ id: b.id, zone: b.zone, x: +b.x.toFixed(1), z: +b.z.toFixed(1), n: b.items.length, pending: !!b.pending, left: Corpse.clock(b) })) : [], lostFound: G.char?.lostFound?.length || 0,
       net: Net.syncLog.slice(-8).map(x => `${x.fn}:${x.ok ? 'ok' : x.skipped ? 'skip' : 'err'}`),
       log: G.log.slice(-6).map(l => l.msg),
     };

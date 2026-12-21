@@ -1,5 +1,5 @@
 // The 25-slot bag with up to 6 protected slots (the Bag of Saving). Pure data, no DOM.
-// A protected slot keeps its item through a PvP death; everything else in the bag goes to the killer.
+// A protected slot keeps its item through a death; everything else in the bag stays in your body (js/corpse.js).
 // Equipped gear is never in the bag, so it is never looted.
 
 import { STACK_MAX, fairPrice, isUnidentified } from './items.js';
@@ -116,6 +116,20 @@ export function splitOnDeath(bag) {
   return { kept, dropped, insured: insured ? { ...insured } : null };
 }
 
+// Any death (js/corpse.js): take everything outside the protected slots (and the goods slot's stack) out of the
+// bag, in place, and return it. The very same item objects move, so a server id that lands on one later (a loot
+// claim still in flight) is on the body's copy too.
+export function dropOnDeath(bag) {
+  const insured = goodsSlotHolds(bag), dropped = [];
+  bag.slots.forEach((s, i) => {
+    if (!s || bag.protected.includes(i) || (i === bag.goodsSlot && insured)) return;
+    dropped.push(s); bag.slots[i] = null;
+  });
+  return dropped;
+}
+
+// What the killer takes, by server rules (the practice duel's rival, and what a PvP kill hands the killer).
+// Since corpse runs (js/corpse.js) a death to anything else still empties the bag into your body, not to the killer.
 // Death outcome by server rules. PvE: keep everything. PvP killed by a player: lose the unprotected items to them.
 // bounty: what the NPC insurer pays the killer for the stack a Bag of Holding On kept from them (economy.js).
 export function resolveDeath(bag, { pvp, killerIsPlayer }) {

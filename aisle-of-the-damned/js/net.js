@@ -30,6 +30,7 @@ import * as Prop from './property.js';
 import { buildCity, plotById, CITY_IDS } from './city.js';
 import { MAX_FIXTURES, starterLayout, layoutShift } from './shop.js';
 import { CART_SLOTS, CART_CLASSES } from './cart.js';
+import { CORPSE } from './corpse.js';
 
 const LIBS = ['https://esm.sh/@supabase/supabase-js@2.45.4?bundle', 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm'];
 
@@ -44,7 +45,8 @@ export const RULES = Object.freeze({
   goodsSlotBounty: ECON.bounty,                             // the insurer's share of what its goods slot kept, paid to the killer
   registerTipPct: ECON.registerTip.pct, registerTipCapPerDay: ECON.registerTip.capPerDay,   // the Register of First Sale
   maxLevel: I.MAX_LEVEL, groupSize: 6, craftSkillMax: I.MAX_CRAFT_SKILL, gatherSkillMax: I.MAX_GATHER_SKILL,
-  killerOnlySecs: 60, corpseSecs: 15 * 60, revictimSecs: 30, killerCooldownSecs: 3, killRange: 60,
+  killerOnlySecs: 0, corpseSecs: CORPSE.pvpSecs, deathCorpseSecs: CORPSE.pveSecs,   // corpse runs (20261221170000_aotd_corpse_run.sql): open at once, 30 min
+  deathReportSecs: CORPSE.reportSecs, deathDriftM: CORPSE.pvpDriftM, revictimSecs: 30, killerCooldownSecs: 3, killRange: 60,
   npcSaleSecs: 45, npcBacklogSecs: 12 * 3600, npcMaxMult: 2, vendorRate: I.VENDOR_RATE,
   pvpDropBonus: Math.round((I.PVP.dropMult - 1) * 1000) / 1000, lootWindowSecs: 600, maxDropsPerClaim: 12,
   maxGearLevelOver: 3, maxMatsPerDrop: 4, maxGoodsPerDrop: 10,
@@ -130,6 +132,7 @@ export function canReportKill({ ruleset, killer, victim, now = Date.now() }) {
 }
 export function canLoot({ corpse, looterId, now = Date.now() }) {
   if (!corpse || now >= corpse.expires_at) return 'that corpse is gone';
+  if (corpse.owner_only && corpse.victim_id !== looterId) return 'only its owner can recover this body';
   if (now < corpse.killer_only_until && corpse.killer_id !== looterId) return 'only the killer may loot this for now';
   return null;
 }
@@ -280,6 +283,9 @@ function api(call, extra) {
     lootCorpse: (c, corpse, items = null) => call('loot_corpse', { p_character: c, p_corpse: corpse, p_items: items }),
     // the Cart Golem died: its basket (container 'cart') becomes a corpse anyone may loot (20261221140000_aotd_cart.sql)
     spillCart: c => call('spill_cart', { p_character: c }),
+    // corpse runs (20261221170000_aotd_corpse_run.sql): the client died; where its bodies are and the Lost and Found
+    reportDeath: (c, zone, x, z) => call('report_death', { p_character: c, p_zone: zone, p_x: x, p_z: z }),
+    myBodies: c => call('my_bodies', { p_character: c }),
     // property (docs/MASSIVE-WORLD.md section 5): every city building, rented or bought
     listProperties: (serverId, city) => call('list_properties', { p_server: serverId, p_city: city }),
     buyProperty: (c, prop) => call('buy_property', { p_character: c, p_property: prop }),
@@ -1074,7 +1080,7 @@ export function offlineNet(storage) {
       const why = canReportKill({ ruleset: ser(k.server_id).ruleset, killer: { ...k, present: present(k.id) }, victim: v && { ...v, present: present(v.id) } });
       if (why) fail(why.includes('PvP') ? 403 : why.includes('just') || why === 'slow down' ? 429 : why.includes('such') ? 404 : 409, why);
       const corpse = { id: ++W.seq, server_id: k.server_id, victim_id: v.id, killer_id: k.id, victim: v.name, pos: [...v.pos], zone: v.zone,
-        created_at: now(), killer_only_until: now() + RULES.killerOnlySecs * 1000, expires_at: now() + RULES.corpseSecs * 1000 };
+        created_at: now(), killer_only_until: now() + RULES.killerOnlySecs * 1000, expires_at: now() + RULES.corpseSecs * 1000, kind: 'kill', owner_only: false };
       W.corpses[corpse.id] = corpse;
       // the Bag of Holding On: its goods slot keeps a stack of goods or materials, and the insurer pays the killer a bounty on it
       const { dropped, insured } = corpseSplit(items().filter(i => i.owner_id === v.id && i.container === 'bag'), v.protected_slots, hasUnlock(v.id, BAG_UNLOCK) ? v.goods_slot ?? null : null);
@@ -1088,10 +1094,42 @@ export function offlineNet(storage) {
       const inCart = items().filter(i => i.owner_id === c.id && i.container === 'cart');
       if (!inCart.length) return null;
       const corpse = { id: ++W.seq, server_id: c.server_id, victim_id: c.id, killer_id: null, victim: c.name, pos: [...c.pos], zone: c.zone,
-        created_at: now(), killer_only_until: now(), expires_at: now() + RULES.corpseSecs * 1000, cart: true };
+        created_at: now(), killer_only_until: now(), expires_at: now() + RULES.corpseSecs * 1000, cart: true, kind: 'cart', owner_only: false };
       W.corpses[corpse.id] = corpse;
       for (const i of inCart) Object.assign(i, { container: 'corpse', slot: null, corpse_id: corpse.id });
       return corpseJson(corpse);
+    },
+    // corpse runs: the SQL's report_death (the spot rule, the 10 s limit) and my_bodies (the Lost and Found first)
+    report_death({ p_character, p_zone, p_x, p_z }) {
+      const c = mine(p_character);
+      if (!present(c.id)) fail(409, 'join the server first');
+      if (c.last_death_at && now() - c.last_death_at < RULES.deathReportSecs * 1000) fail(429, 'slow down');
+      const pvp = ser(c.server_id).ruleset === 'pvp';
+      let zone = c.zone, x = c.pos[0], z = c.pos[2];
+      const zoneOk = typeof p_zone === 'string' && (p_zone === 'town' || WX.ZONE[p_zone]);
+      const half = p_zone === 'town' ? [300, 240] : [640, 640];
+      if (zoneOk && Number.isFinite(p_x) && Number.isFinite(p_z) && Math.abs(p_x) <= half[0] && Math.abs(p_z) <= half[1]) {
+        if (!pvp) { zone = p_zone; x = p_x; z = p_z; }
+        else if (p_zone === c.zone && Math.hypot(p_x - c.pos[0], p_z - c.pos[2]) <= RULES.deathDriftM) { x = p_x; z = p_z; }
+      }
+      corpsesToBank(c.id);
+      c.last_death_at = now(); c.deaths++;
+      const { dropped } = corpseSplit(items().filter(i => i.owner_id === c.id && i.container === 'bag'), c.protected_slots, hasUnlock(c.id, BAG_UNLOCK) ? c.goods_slot ?? null : null);
+      if (!dropped.length) return { corpse: null };
+      const corpse = { id: ++W.seq, server_id: c.server_id, victim_id: c.id, killer_id: null, victim: c.name, pos: [x, 0, z], zone: zone || '',
+        created_at: now(), killer_only_until: now(), expires_at: now() + (pvp ? RULES.corpseSecs : RULES.deathCorpseSecs) * 1000, kind: 'death', owner_only: !pvp };
+      W.corpses[corpse.id] = corpse;
+      for (const i of dropped) Object.assign(i, { container: 'corpse', slot: null, corpse_id: corpse.id });
+      return corpseJson(corpse);
+    },
+    my_bodies({ p_character }) {
+      const c = mine(p_character);
+      corpsesToBank(c.id);
+      const live = k => k.expires_at > now() && items().some(i => i.corpse_id === k.id);
+      const all = Object.values(W.corpses).filter(k => k.server_id === c.server_id && live(k));
+      return { bodies: all.filter(k => k.victim_id === c.id).map(corpseJson),
+        others: ser(c.server_id).ruleset === 'pvp' ? all.filter(k => k.victim_id !== c.id && k.zone === c.zone).map(corpseJson) : [],
+        lost_found: items().filter(i => i.owner_id === c.id && i.container === 'bank').sort((a, b) => a.slot - b.slot).map(itemJson) };
     },
     list_corpses({ p_server }) { return Object.values(W.corpses).filter(c => c.server_id === p_server && c.expires_at > now() && items().some(i => i.corpse_id === c.id)).map(corpseJson); },
     loot_corpse({ p_character, p_corpse, p_items }) {
@@ -1109,6 +1147,20 @@ export function offlineNet(storage) {
 
   function groupJson(g) { return { id: g.id, leader_id: g.leader_id, members: g.members.map(id => W.chars[id]).filter(Boolean).map(c => ({ id: c.id, name: c.name, class: c.class, level: c.level, online: present(c.id) })) }; }
   function corpseJson(c) { return { ...c, items: items().filter(i => i.corpse_id === c.id).map(itemJson) }; }
+  // expired PvE bodies into the owner's bank (the SQL's corpses_to_bank): oldest first, what does not fit waits
+  function corpsesToBank(victim) {
+    let n = 0;
+    for (const k of Object.values(W.corpses).filter(k => k.owner_only && k.victim_id === victim && k.expires_at <= now()).sort((a, b) => a.id - b.id)) {
+      for (const i of items().filter(i => i.corpse_id === k.id).sort((a, b) => a.id - b.id)) {
+        const used = new Set(items().filter(b => b.owner_id === victim && b.container === 'bank').map(b => b.slot));
+        let s = null; for (let q = 0; q < RULES.bankSlots && s == null; q++) if (!used.has(q)) s = q;
+        if (s == null) break;
+        Object.assign(i, { owner_id: victim, container: 'bank', slot: s, corpse_id: null }); n++;
+      }
+      if (!items().some(i => i.corpse_id === k.id)) delete W.corpses[k.id];
+    }
+    return n;
+  }
 
   function makeChar(user, server, name, race, cls, bot = false) {
     const c = { id: uid(), user_id: user, server_id: server, name, race, class: cls, level: 1, xp: 0, gold: 50, protected_slots: [0, 1, 2, 3, 4, 5],

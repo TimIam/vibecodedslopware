@@ -22,6 +22,7 @@
 //    played as users (quest rewards minted, stacks capped).
 // 7. Mycology (tools/backend-mycology.mjs): the mushroom migration against items.js and net.js, then its RPCs on PGlite.
 // 8. The Cart Golem's basket (tools/backend-cart.mjs): the cart container, move_item and spill_cart, offline and on PGlite.
+// 10. Corpse runs (tools/backend-corpse.mjs): report_death, owner-only PvE bodies, the Lost and Found, offline and on PGlite.
 // 6. The massive world (tools/backend-world.mjs): static checks on the two massive-world migrations, then every
 //    migration in order on PGlite and the property RPCs played as players, plus the one-time save conversion.
 //      npm i --prefix <scratch dir> @electric-sql/pglite
@@ -43,6 +44,7 @@ import { checkMycology } from './backend-mycology.mjs';
 import { checkXp } from './backend-xp.mjs';
 import { checkTradeOrders } from './backend-trade.mjs';
 import { checkCart } from './backend-cart.mjs';
+import { checkCorpseRun, CORPSE_MIGRATION } from './backend-corpse.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const sql1 = fs.readFileSync(MIGRATION, 'utf8'), sql2 = fs.readFileSync(SEED_MIGRATION, 'utf8');
@@ -173,8 +175,13 @@ eq(num(/cardinality\(s\) = (\d+)/), N.RULES.protectedCount, 'protected count');
 eq(num(/level\s+int not null default 1 check \(level between 1 and (\d+)\)/), I.MAX_LEVEL, 'max level');
 eq(num(/skill\s+int not null default 0 check \(skill between 0 and (\d+)\)/), I.MAX_CRAFT_SKILL, 'primary skill cap');
 eq(num(/check \(is_primary or skill <= (\d+)\)/), I.MAX_GATHER_SKILL, 'gathering skill cap');
-eq(num(/killer_only_until\s+timestamptz not null default now\(\) \+ interval '(\d+) seconds'/), N.RULES.killerOnlySecs, 'killer-only window');
-eq(num(/expires_at\s+timestamptz not null default now\(\) \+ interval '(\d+) minutes'/) * 60, N.RULES.corpseSecs, 'corpse lifetime');
+// the corpse defaults as the corpse runs (20261221170000_aotd_corpse_run.sql) set them: no killer head start, 30 minutes
+eq(num(/killer_only_until\s+timestamptz not null default now\(\) \+ interval '(\d+) seconds'/), 60, 'killer-only window (first migration)');
+{
+  const cr = fs.readFileSync(path.join(path.dirname(MIGRATION), CORPSE_MIGRATION), 'utf8').replace(/--[^\n]*/g, '');
+  eq(/alter column killer_only_until set default now\(\);/.test(cr) ? 0 : NaN, N.RULES.killerOnlySecs, 'killer-only window (corpse runs: none)');
+  eq(Number(cr.match(/alter column expires_at set default now\(\) \+ interval '(\d+) minutes'/)?.[1]) * 60, N.RULES.corpseSecs, 'corpse lifetime (corpse runs)');
+}
 eq(num(/> (\d+) then\s+raise exception 'too far away'/), N.RULES.killRange, 'kill range');
 eq(num(/v_interval := ([\d.]+) \//), N.RULES.npcSaleSecs, 'NPC sale interval');
 eq(num(/v_max_items := least\((\d+),/), N.RULES.maxDropsPerClaim, 'drops per claim');
@@ -875,6 +882,13 @@ else {
   const before = pass + failed;
   await checkCart({ ok, eq, PGlite });
   console.log(`cart: ${pass + failed - before} checks${PGlite ? '' : ' (static only: no PGlite)'}`);
+}
+
+// ---- 10. corpse runs: report_death, owner-only PvE bodies, the Lost and Found (tools/backend-corpse.mjs) ----
+{
+  const before = pass + failed;
+  await checkCorpseRun({ ok, eq, PGlite });
+  console.log(`corpse runs: ${pass + failed - before} checks${PGlite ? '' : ' (static only: no PGlite)'}`);
 }
 
 console.log(`${pass} passed, ${failed} failed`);

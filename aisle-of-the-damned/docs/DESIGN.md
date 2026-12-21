@@ -128,12 +128,14 @@ its own `aotd` schema, Realtime broadcast channels for movement and combat). Det
   chosen ruleset with room; when every one is full a new one opens (PvE-1, PvE-2, ...,
   PvP-1, PvP-2, ...). Characters live on one server.
 - **Two rulesets:**
-  - **PvE** servers: no player killing. Dying sends you back to town with everything.
-  - **PvP** servers: anyone outside town can kill anyone, and the killer loots the corpse.
+  - **PvE** servers: no player killing. Dying leaves your unprotected items in your body; only you can
+    loot it, and after 30 minutes the bank keeps them (the Lost and Found).
+  - **PvP** servers: anyone outside town can kill anyone. Any death leaves a body anyone can loot, so
+    the race back is on; after 30 minutes it rots away.
 - **Bag of saving:** the bag has **25 slots**. You choose **6 protected slots** (shown with
-  a lock). On a PvP death, whatever sits in those 6 stays with you when you resurrect;
-  everything in the other 19 slots drops in a corpse bag the killer can loot (only the
-  killer for 60 seconds, then anyone). Equipped gear never drops. So every run is a
+  a lock). On any death, whatever sits in those 6 stays with you when you resurrect;
+  everything in the other 19 slots stays in your body where you fell (js/corpse.js: only
+  you can loot it on PvE, anyone on PvP). Equipped gear never drops. So every run is a
   question of what you're willing to carry home unprotected.
 - **Player housing = your shop:** every character gets a house plot on their server,
   and the store is the ground floor. Other players walk in, browse your shelves and buy

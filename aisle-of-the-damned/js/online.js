@@ -388,7 +388,7 @@ const NET_WEAPON = { sword: 'one_hand', mace: 'one_hand', wand: 'one_hand', dagg
 const NET_FIX = { fix_shelf: 'shelf', fix_fridge: 'fridge', fix_bin: 'bin', fix_armor_rack: 'armor_rack', fix_checkout: 'checkout' };
 export const syncLog = [];   // last RPC outcomes, for the HUD and the smoke test
 let netHouse = null;
-function note(fn, r) { syncLog.push({ fn, ok: r.ok, skipped: r.skipped || null, error: r.error || null, t: Date.now() }); if (syncLog.length > 50) syncLog.shift(); return r; }
+function note(fn, r) { syncLog.push({ fn, ok: r.ok, skipped: r.skipped || null, error: r.error || null, status: r.status || null, t: Date.now() }); if (syncLog.length > 50) syncLog.shift(); return r; }
 // PT404 'you have no store yet' from any store RPC: game.js says so and looks at its property again.
 const noStore = new Set();
 export const onNoStore = cb => { noStore.add(cb); return () => noStore.delete(cb); };
@@ -398,7 +398,7 @@ async function rpc(fn, ...args) {
   try { return note(fn, { ok: true, data: await net[fn](charId, ...args) }); }
   catch (e) {
     if (/no store yet|store is closed/i.test(e?.message || '')) { for (const cb of noStore) { try { cb(fn); } catch { } } return note(fn, { ok: false, error: `404 ${e.message}`, noStore: true }); }
-    console.warn('[aotd] ' + fn + ' refused:', e?.status || '', e?.message || e); return note(fn, { ok: false, error: `${e?.status || ''} ${e?.message || e}`.trim() });
+    console.warn('[aotd] ' + fn + ' refused:', e?.status || '', e?.message || e); return note(fn, { ok: false, error: `${e?.status || ''} ${e?.message || e}`.trim(), status: e?.status || null });
   }
 }
 export const hasServerCharacter = () => !!(net && charId);
@@ -448,6 +448,9 @@ export const moveItem = (fromSlot, toSlot, item, from = 'bag', to = 'bag') => it
 // The Cart Golem died: the server moves its basket into a corpse anyone may loot. Returns the corpse (or null data).
 export const spillCart = () => rpc('spillCart');
 export const lootCorpse = (corpse, items = null) => rpc('lootCorpse', corpse, items);
+// Corpse runs (js/corpse-run.js): the client died here; your bodies, others' (PvP, your zone) and the Lost and Found.
+export const reportDeath = (zone, x, z) => rpc('reportDeath', zone, x, z);
+export const myBodies = () => rpc('myBodies');
 
 // load_character -> the client's bag, worn gear and gold. Online the server wins every conflict: the bag
 // becomes the server's layout slot for slot (local items it never confirmed are dropped, except loot still

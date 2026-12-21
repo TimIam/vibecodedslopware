@@ -28,6 +28,8 @@ import { ECON, repairCost, PROPERTY } from './economy.js';
 import * as City from './city.js';
 import * as Prop from './property.js';
 import { attachTravel } from './travel.js';
+import { attachCorpseRun, retryable } from './corpse-run.js';
+import * as Corpse from './corpse.js';
 
 const C = F.C;
 // Brindlemarket is js/city.js's trade city: ~350 buildings on 17 streets in six districts, every one a property
@@ -151,6 +153,10 @@ export function createGame({ seed = 1 } = {}) {
     if (Net.hasServerCharacter()) {
       const loaded = await G.syncServer({ flush: false, initial: true });
       if (Net.isOnline() && !loaded.ok) throw new Error(loaded.error || 'Unable to load the character from this server.');
+      G.char.bodies = []; G.char.lostFound = [];      // the server's, never a stale local copy
+      await G.refreshBodies();
+      if (G.bodies().length) say(`Your body still lies in ${G.zoneName(G.bodies()[0].zone)} (${Corpse.clock(G.bodies()[0])} left).`, 'warn');
+      if (G.lostFound().length) say(`The Counting House is holding ${G.lostFound().length} stack${G.lostFound().length > 1 ? 's' : ''} for you in its Lost and Found.`, 'warn');
     }
     G.neighbors = await Net.listNeighbors();
     await G.refreshProperty();
@@ -196,6 +202,8 @@ export function createGame({ seed = 1 } = {}) {
     if (ch.flags.legendaries?.includes('leg_bag_holding_on')) Bag.upgradeToHoldingOn(ch.bag);
     ch.wear = c.wear || 0; ch.quick = Array.isArray(c.quick) ? c.quick.slice(0, QUICK_SLOTS) : [null, null, null, null];
     ch.rocks = Array.isArray(c.rocks) ? c.rocks : [null, null];
+    ch.bodies = Array.isArray(c.bodies) ? c.bodies.filter(b => b && Array.isArray(b.items) && !b.pending) : [];   // corpse runs (js/corpse.js); online the server's replace these
+    ch.lostFound = Array.isArray(c.lostFound) ? c.lostFound : [];
     ch.buffs = (c.buffs || []).filter(b => b?.item && b.left > 0).map(b => ({ item: b.item, until: G.time + b.left }));   // saved as time left
     return ch;
   }
@@ -500,22 +508,26 @@ export function createGame({ seed = 1 } = {}) {
     return xp;
   };
   function queueClaim(items = [], gold = 0, xp = 0) { G.netPending.items.push(...items); G.netPending.gold += gold; G.netPending.xp += xp; }
-  async function flushClaim() {
+  async function flushClaim({ sync = true } = {}) {
     const p = G.netPending;
     if (!Net.hasServerCharacter() || (!p.items.length && !p.gold && !p.xp)) { p.items = []; p.gold = 0; p.xp = 0; return; }
     G.netPending = { items: [], gold: 0, xp: 0, t: 0 };
     const r = await Net.claimLoot(p.items, p.gold, p.xp);
+    // no answer or a server error (not a refusal): the claim goes back in the queue whole, so the next sync keeps
+    // its items (they are still pending) and the next flush sends it again
+    if (retryable(r)) { G.netPending.items.unshift(...p.items); G.netPending.gold += p.gold; G.netPending.xp += p.xp; return r; }
     // the server pays XP at most so fast (claim_loot's budget): what it held back goes with the next claim, not lost
     if (r.ok && p.xp > 0 && Number.isFinite(r.data?.xp) && r.data.xp < p.xp) G.netPending.xp += p.xp - r.data.xp;
-    if (r.ok && r.data?.items?.length) await G.syncServer({ flush: false });   // put the new rows' ids and slots on the bag
+    if (sync && r.ok && r.data?.items?.length) await G.syncServer({ flush: false });   // put the new rows' ids and slots on the bag
     return r;
   }
   G.flushClaim = flushClaim;
   // load_character -> bag, worn gear, gold (online.js syncCharacter). Online the server wins; against the offline
   // world only the slots are aligned so move_item and friends name the same rows.
   let syncRevision = 0;
-  G.syncServer = async ({ flush = true, initial = false } = {}) => {
+  G.syncServer = async ({ flush = true, initial = false, death = false } = {}) => {
     if (!Net.hasServerCharacter() || !G.char) return { ok: false, skipped: 'no server character' };
+    if (!death && G.deathBusy) await G.deathBusy;      // a death being reported: its items are on their way to the body
     if (flush) await flushClaim();
     const revision = ++syncRevision;
     const r = await Net.syncCharacter();
@@ -697,7 +709,7 @@ export function createGame({ seed = 1 } = {}) {
     if (hasLegendary('leg_bag_holding_on')) Bag.upgradeToHoldingOn(G.char.bag);
     const r = Bag.toggleProtect(G.char.bag, i);
     if (!r.ok) say(r.reason, 'warn');
-    else if (r.goods) { Net.setGoodsSlot?.(G.char.bag.goodsSlot ?? null); if (r.locked) say('The seventh lock: it keeps goods and materials through a PvP death (nothing else).'); }
+    else if (r.goods) { Net.setGoodsSlot?.(G.char.bag.goodsSlot ?? null); if (r.locked) say('The seventh lock: it keeps goods and materials through a death (nothing else).'); }
     else if (G.char.bag.protected.length === Bag.MAX_PROTECTED) Net.setProtectedSlots(G.char.bag.protected);
     return r;
   };
@@ -1312,6 +1324,11 @@ export function createGame({ seed = 1 } = {}) {
       const [x, z] = shopToWorld(shop.door + 0.5, shop.d + 0.8);
       out.push({ id: 'exit', kind: 'exit-shop', label: 'Back outside', x, z });
     } else if (G.mode === 'duel' && G.duel?.over) out.push({ id: 'leave', kind: 'leave', label: 'Leave the arena', x: G.hero.x, z: G.hero.z });
+    if (G.mode === 'field' || G.mode === 'town') for (const b of G.bodiesShown()) {
+      const mine = G.bodies().includes(b), n = b.items.length;
+      out.push({ id: 'body:' + b.id, kind: 'body', body: b.id, x: b.x, z: b.z,
+        label: mine ? `Recover your body (${n} stack${n > 1 ? 's' : ''}, ${Corpse.clock(b)} left)` : `Loot ${b.ownerName}'s body (${n} stack${n > 1 ? 's' : ''})` });
+    }
     return out;
   };
   // The Act 2-5 cast only stands in the world while the story wants them (Nox on Rock is the ending, not a greeter).
@@ -1338,7 +1355,8 @@ export function createGame({ seed = 1 } = {}) {
       case 'house': G.enter('visit', { ownerId: it.ownerId }); break;
       case 'plot': G.propertyAt = it.plot; G.ui = 'property'; break;
       case 'lettings': case 'auction': G.ui = 'properties'; break;
-      case 'bank': say('The Counting House: your gold is already counted, twice. (Buy a building to put it to work: the Property page lists what you own.)'); G.ui = 'properties'; break;
+      case 'body': G.recoverBody(it.body); break;
+      case 'bank': if (G.lostFound().length) { G.collectLostFound(); break; } say('The Counting House: your gold is already counted, twice. (Buy a building to put it to work: the Property page lists what you own.)'); G.ui = 'properties'; break;
       case 'inn': G.hero.hp = G.hero.maxHp; say('The Wandering Aisle: a bowl of stew and a sit by the fire. You feel rested.', 'loot'); break;
       case 'fountain': say('You toss a copper into the Brindle Fountain. It sinks next to a great many receipts.'); break;
       case 'exit': G.travel(it.to, { walk: true }); break;
@@ -1746,6 +1764,7 @@ export function createGame({ seed = 1 } = {}) {
       spawnCampMonster(rs.camp, rs.m); G.respawns.splice(i, 1);
     }
     G.corpses = G.corpses.filter(c => c.until > G.time);
+    if ((G.time % 1) < dt) G.bodyTick();                 // corpse runs: bodies time out (offline) or are refreshed (online)
     // a rare that is due turns up at one of its spots out of sight; one you come near is announced once
     if (G.mode === 'field' && (G.time % 5) < dt) for (const r of G.zone.rares || []) {
       if (G.rareDown[r.id] > G.time || Wd.ents.some(e => e.rare === r.id && e.alive)) continue;
@@ -1836,17 +1855,50 @@ export function createGame({ seed = 1 } = {}) {
     }
   }
   G.gainXp = gainXp;
+  // Where a death leaves the body: where you fell, or outside the dungeon you fell in (instances do not last).
+  function deathSpot() {
+    const h = G.hero;
+    if (G.mode === 'field') return { zone: G.zoneId, x: h.x, z: h.z };
+    if (G.mode === 'dungeon') {
+      const did = G.inst?.id, z = DUNGEON_ZONE[did];
+      if (did === 'dun_root_cellar' || !z) { const d = townSpot('cellar').door; return { zone: 'town', x: d[0] + 1.5, z: d[1] }; }
+      const d = Z.buildZone(z).dungeons.find(x => x.dungeon === did);
+      return { zone: z, x: d ? d.x - 1.5 : 0, z: d ? d.z - 1.5 : 0 };
+    }
+    return { zone: 'town', x: h.x, z: h.z };
+  }
+  G.zoneName = z => (z === 'town' ? 'Brindlemarket' : W.ZONE[z]?.name || z);
+  G.bodiesShown = () => [...G.bodies(), ...(G.otherBodies || [])].filter(b => b.items.length && b.zone === (G.mode === 'field' ? G.zoneId : G.mode));
   function onHeroDeath(killer) {
-    const pvp = G.char.ruleset === 'pvp' || G.mode === 'duel';
     const killerIsPlayer = !!killer && (killer.kind === 'player' || killer.kind === 'bot');
-    const { bag, lost } = Bag.resolveDeath(G.char.bag, { pvp, killerIsPlayer });
+    if (G.mode === 'duel') return duelDeath(killer, killerIsPlayer);
+    // corpse runs (js/corpse.js): the unprotected stacks stay in your body where you fell, and you run back for them
+    const spot = deathSpot(), lost = Bag.dropOnDeath(G.char.bag);
+    const body = G.leaveBody(spot, lost, killer);
+    wearGear(ECON.repair.perDeath);
+    G.channel = null;
+    const kept = G.char.bag.slots.filter(Boolean).length;
+    F.revive(G.hero, 1);
+    respawn();
+    const here = G.mode === 'field' ? G.zoneId : G.mode;
+    G.deathReport = { killer: killer?.name || 'something', pvp: G.char.ruleset === 'pvp', killerIsPlayer, lost, kept, body, zoneName: body ? G.zoneName(body.zone) : null,
+      dist: body && body.zone === here ? Math.round(Math.hypot(body.x - G.hero.x, body.z - G.hero.z)) : null, secs: Corpse.lifeSecs(G.char.ruleset) };
+    say(body ? `You died to ${killer?.name || 'something'}. ${lost.length} stack${lost.length > 1 ? 's' : ''} stayed in your body in ${G.deathReport.zoneName}: ${G.char.ruleset === 'pvp' ? 'anyone can loot it, so hurry' : 'only you can recover it'} (${Corpse.lifeSecs(G.char.ruleset) / 60} minutes).`
+      : `You died to ${killer?.name || 'something'}. Your bag held nothing to drop.`, 'warn');
+  }
+  function duelDeath(killer, killerIsPlayer) {
+    // the Duel Post's practice rival plays by the old PvP rule: it takes what is not protected
+    const { bag, lost } = Bag.resolveDeath(G.char.bag, { pvp: true, killerIsPlayer });
     G.char.bag = bag;
     wearGear(ECON.repair.perDeath);
     G.channel = null;
     if (lost.length && killer?.bag) lost.forEach(it => Bag.addItem(killer.bag, it));
-    G.deathReport = { killer: killer?.name || 'something', pvp: pvp && killerIsPlayer, lost, kept: bag.slots.filter(Boolean).length };
-    say(lost.length ? `${killer.name} killed you and took ${lost.length} stacks from your bag. Your ${bag.protected.length} protected slots stayed with you.` : `You died to ${killer?.name || 'something'}. ${pvp && !killerIsPlayer ? 'Monsters don\'t loot: you keep everything.' : 'PvE: you keep everything.'}`, 'warn');
+    G.deathReport = { killer: killer?.name || 'something', pvp: killerIsPlayer, duel: true, lost, kept: bag.slots.filter(Boolean).length };
+    say(lost.length ? `${killer.name} killed you and took ${lost.length} stacks from your bag. Your ${bag.protected.length} protected slots stayed with you.` : `You died to ${killer?.name || 'something'}.`, 'warn');
     F.revive(G.hero, 1);
+    respawn();
+  }
+  function respawn() {
     if (G.mode === 'field') { const z = G.zoneId; G.enter('field', { zone: z, at: G.zone.city ? [0, 4] : Z.arrivalPoint(G.zone, null), fullHp: true }); }
     else if (G.mode === 'dungeon' && G.fieldStep) leaveDungeon();
     else G.enter('town', { at: [...CITY.spawn], fullHp: true });
@@ -1870,5 +1922,6 @@ export function createGame({ seed = 1 } = {}) {
   G.repossessors = () => (G.enc ? repossessors(G.world, G.enc) : []);
   G.encounterStatus = () => (G.enc ? encounterStatus(G.world, G.enc) : null);
   attachTravel(G, { say, online: () => Net.isOnline(), townSpawn: () => CITY.spawn });   // the trolley mount and the loading docks (js/travel.js)
+  attachCorpseRun(G, { say, addToBag, flushClaim });   // death leaves a body to run back to (js/corpse-run.js, js/corpse.js)
   return G;
 }
