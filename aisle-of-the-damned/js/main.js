@@ -22,6 +22,7 @@ import { TILE } from './dungeon.js';
 import * as Net from './online.js';
 import { connectField, exposed } from './field-session.js';
 import { PLAZA_R } from './zone.js';
+import { pickQuestTarget } from './questnav.js';   // the quest arrow's target: next objective, hand-in or quest for your level
 import { init as initPvP } from './pvp.js';
 import { KITS, hasSight } from './field-kits.js';
 import { moveIcon, moveHint, moveStats } from './ui-pvp.js';
@@ -671,6 +672,7 @@ function renderHud(force) {
     [...$('#buildbtns').children].forEach(b => b.classList.toggle('on', build.type === b.dataset.type));
   }
   renderPanels(force);
+  questArrow();
   drawCompass();
   if (G.deathReport && ($('#death').classList.contains('hidden') || $('#death')._sig !== deathSig(G.deathReport))) showDeath(G.deathReport);   // again when the server's body comes back
   if (G.popup && !G.pvp?.active && $('#popup').classList.contains('hidden') && !UI.Intro.active()) showPopup(G.popup);
@@ -704,12 +706,30 @@ function drawCompass() {
   mark(0, -1, '#fff', 'N');
   const scale = R / 30;
   const dot = (x, z, col, r = 2.5) => { const dx = x - G.hero.x, dz = z - G.hero.z; if (Math.hypot(dx, dz) > 30) return; const [sx, sy] = dirOf(dx, dz); const l = Math.hypot(dx, dz) * scale; cx.fillStyle = col; cx.beginPath(); cx.arc(sx * l, sy * l, r, 0, 7); cx.fill(); };
-  const arrow = (x, z, col, txt) => { const dx = x - G.hero.x, dz = z - G.hero.z; if (Math.hypot(dx, dz) < 3) return; const [sx, sy] = dirOf(dx, dz); cx.strokeStyle = col; cx.lineWidth = 3; cx.beginPath(); cx.moveTo(sx * 18, sy * 18); cx.lineTo(sx * (R - 20), sy * (R - 20)); cx.stroke(); cx.fillStyle = col; cx.font = '9px sans-serif'; cx.fillText(txt, sx * (R - 22), sy * (R - 22) - 4); };
+  // a chevron on the rim pointing at something farther than the map shows (at the spot itself when it is on the map)
+  const arrow = (x, z, col, txt) => {
+    const dx = x - G.hero.x, dz = z - G.hero.z, d = Math.hypot(dx, dz); if (d < 3) return;
+    const [sx, sy] = dirOf(dx, dz), r = Math.max(15, Math.min(R - 7, d * scale)), a = Math.atan2(sy, sx);   // never on top of you
+    cx.save(); cx.translate(sx * r, sy * r); cx.rotate(a);
+    cx.fillStyle = col; cx.strokeStyle = '#000'; cx.lineWidth = 1.6; cx.lineJoin = 'round';
+    cx.beginPath(); cx.moveTo(7, 0); cx.lineTo(-5, -6); cx.lineTo(-2, 0); cx.lineTo(-5, 6); cx.closePath(); cx.stroke(); cx.fill();
+    cx.restore();
+    if (txt) { cx.font = 'bold 9px sans-serif'; cx.textAlign = 'center'; cx.lineWidth = 2.5; cx.strokeStyle = '#000c'; const lr = r > 30 ? r - 14 : r + 13, lx = sx * lr, ly = sy * lr + 3; cx.strokeText(txt, lx, ly); cx.fillStyle = col; cx.fillText(txt, lx, ly); }
+  };
+  // the quest arrow's target: a gold diamond with a "!" on the map, a gold chevron on the rim when it is farther
+  const quest = t => {
+    const dx = t.x - G.hero.x, dz = t.z - G.hero.z, d = Math.hypot(dx, dz);
+    if (d * scale > R - 8) { arrow(t.x, t.z, '#ffe14a', 'quest'); return; }
+    const [sx, sy] = dirOf(dx, dz), px = sx * d * scale, py = sy * d * scale;
+    cx.save(); cx.translate(px, py); cx.rotate(Math.PI / 4); cx.fillStyle = '#ffe14a'; cx.strokeStyle = '#000'; cx.lineWidth = 1.6; cx.fillRect(-4.5, -4.5, 9, 9); cx.strokeRect(-4.5, -4.5, 9, 9); cx.restore();
+    cx.fillStyle = '#3a2200'; cx.font = 'bold 8px sans-serif'; cx.textAlign = 'center'; cx.fillText('!', px, py + 3);
+  };
   if (G.mode === 'town') { const g = TOWN.spots.find(x => x.id === 'gate'); arrow(g.x, g.z, '#7aff6a', 'wood'); if (G.store?.city === 'brindlemarket') arrow(G.store.door[0], G.store.door[1], '#ffd84a', 'store'); else { const l = TOWN.spots[0]; arrow(l.x, l.z, '#ffd84a', 'lettings'); } for (const o of G.others) dot(o.x, o.z, '#9ecbff'); }
   if (G.mode === 'field' && G.zone) {
     for (const o of G.pvp?.fieldPeers() || G.others) if (o.real && o.zone === G.zoneId) dot(o.x, o.z, fieldSession && exposed(G, o) ? '#ff6961' : '#9ecbff');
     if (G.zone.twoRocks) arrow(G.zone.twoRocks.center[0], G.zone.twoRocks.center[1], '#ffb040', 'rocks');
-    if (G.zone.city || G.zone.hub) arrow(0, 0, '#ffd84a', G.zone.city ? 'town' : 'hub');
+    const town = townMark(G.zone);   // gone while you are in the town itself
+    if (town && !town.inside(G.hero.x, G.hero.z)) arrow(town.x, town.z, '#ffd84a', town.label);
     for (const e of G.world.ents) if (e.kind === 'monster' && e.alive) dot(e.x, e.z, e.grubb ? '#ffb040' : e.rare ? '#f2f6ff' : e.champion ? '#7ab0ff' : '#ff4a4a', e.rare ? 4 : 2.5);
     for (const e of G.world.ents) if (e.rare && e.alive && e.rareSeen && Math.hypot(e.x - G.hero.x, e.z - G.hero.z) > 30) arrow(e.x, e.z, '#f2f6ff', 'rare');   // a rare you spotted stays pointed at
     for (const n of G.zone.nodes) if (G.nodeReady(n)) dot(n.x, n.z, n.kind === 'herb' ? '#5fd06a' : n.kind === 'mushroom' ? '#c890ff' : '#c0c8d8', 2);
@@ -722,9 +742,72 @@ function drawCompass() {
   }
   for (const o of G.otherBodies || []) if (G.mode === 'field' && o.zone === G.zoneId) dot(o.x, o.z, '#ff9a9a', 3);
   if (G.mode === 'dungeon' && G.floor) { const b = G.floor.rooms.at(-1); arrow(b.cx, b.cz, '#ff9a40', 'boss'); arrow(G.portal.x, G.portal.z, '#60ffff', 'exit'); for (const e of G.world.ents) if (e.kind === 'monster' && e.alive) dot(e.x, e.z, e.boss ? '#ffb040' : '#ff4a4a'); for (const g of G.ground) dot(g.x, g.z, D.RARITY[g.item.rarity]?.color || '#fff', 1.5); }
+  const qt = QA.on && QA.target;
+  if (qt && (G.mode === 'field' || G.mode === 'town')) quest(qt);
   cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(0, 0, 3, 0, 7); cx.fill();
   cx.restore();
 }
+// The town of a zone for the minimap: a capital (its walls, radius cityR) or a hub (its plaza) at the zone's
+// centre; in the Middling Wood, Brindlemarket is down its road (the exit). inside(x, z): you are in it.
+function townMark(zone) {
+  if (!zone || !(zone.city || zone.hub)) return null;
+  if (zone.city && !zone.city.race) { const e = zone.exits.find(x => x.to === 'town'); if (e) return { x: e.x, z: e.z, label: 'town', inside: () => false }; }
+  const r = zone.cityR || PLAZA_R + 8;
+  return { x: 0, z: 0, label: zone.city ? 'town' : 'hub', inside: (x, z) => Math.hypot(x, z) < r };
+}
+
+// ---------------------------------------------------------------- quest arrow (TomTom-style)
+// Points to pickQuestTarget's pick (js/questnav.js): rotates with the camera (up is up the screen), turns green
+// when you are walking toward it and red when it is behind you, shows the name and the distance in metres.
+// The x and J (rebindable) hide it; Settings > Interface has the same switch.
+const QA = { el: $('#questarrow'), at: -1e9, key: '', target: null, on: true, h: '' };
+function questCtx() {
+  const zone = G.mode === 'town' ? 'town' : G.mode === 'field' && G.zone ? G.zoneId : null;
+  if (!zone || !G.char) return null;
+  const its = G.interactables(), npcs = [], exits = [], dungeons = [], mobs = [], nodes = [];
+  let store = null;
+  for (const o of its) {
+    if (o.npc) { npcs.push({ id: o.npc, x: o.x, z: o.z }); if (o.npc === 'stall') store = { x: o.x, z: o.z }; }
+    else if (o.kind === 'exit' && o.to) exits.push({ to: o.to, x: o.x, z: o.z });
+    else if (o.kind === 'gate') exits.push({ to: 'middling_wood', x: o.x, z: o.z });
+    else if (o.kind === 'dungeon') dungeons.push({ dungeon: o.dungeon, x: o.x, z: o.z });
+  }
+  if (zone === 'town' && G.store?.city === 'brindlemarket') store = { x: G.store.door[0], z: G.store.door[1] };
+  if (G.mode === 'field') {
+    for (const c of G.zone.camps) for (const m of c.members) mobs.push({ mon: m.def, x: m.x, z: m.z });
+    for (const e of G.world?.ents || []) if (e.kind === 'monster' && e.alive && e.monId) mobs.push({ mon: e.monId, x: e.x, z: e.z });
+    for (const n of G.zone.nodes) if (G.nodeReady(n)) nodes.push({ mat: n.mat, x: n.x, z: n.z });
+  }
+  return { level: G.char.level, quests: G.char.quests, counts: G.counts(), zone, x: G.hero.x, z: G.hero.z, npcs, mobs, nodes, exits, dungeons, store };
+}
+function questArrow() {
+  QA.on = UI.Prefs.get('questArrow') !== false;
+  const where = G.mode + ':' + G.zoneId, now = performance.now();
+  if (QA.on && (now - QA.at > 400 || QA.key !== where)) { QA.at = now; QA.key = where; try { const c = questCtx(); QA.target = c ? pickQuestTarget(c) : null; } catch (e) { console.error(e); QA.target = null; } }
+  const t = QA.on && (G.mode === 'field' || G.mode === 'town') && !G.pvp?.active ? QA.target : null;
+  QA.el.classList.toggle('hidden', !t);
+  if (!t) return;
+  const dx = t.x - G.hero.x, dz = t.z - G.hero.z, d = Math.hypot(dx, dz), l = d || 1;
+  const a = toScreen(G.hero.x, 0, G.hero.z), b = toScreen(G.hero.x + dx / l, 0, G.hero.z + dz / l);
+  const deg = Math.atan2(b[0] - a[0], -(b[1] - a[1])) * 180 / Math.PI;
+  const off = Math.abs(((Math.atan2(dx, dz) - (G.hero.face || 0)) * 180 / Math.PI + 540) % 360 - 180);   // 0 ahead .. 180 behind
+  const tone = d < 4 ? 'here' : off < 35 ? 'ahead' : off > 120 ? 'behind' : 'side';
+  QA.el.querySelector('.qa-rot').setAttribute('transform', `rotate(${deg.toFixed(1)})`);
+  const what = t.kind === 'turnin' ? 'Ready to hand in' : t.kind === 'offer' ? 'New quest for your level' : 'Objective';
+  const h = `${tone}|${t.label}|${t.quest}|${Math.round(d)}`;
+  if (QA.h === h) return;
+  QA.h = h;
+  QA.el.dataset.tone = tone; QA.el.dataset.kind = t.kind;
+  QA.el.querySelector('.qa-name').textContent = t.label;
+  QA.el.querySelector('.qa-sub').textContent = t.via ? `${t.quest} · ${what.toLowerCase()} · road to ${t.via.to === 'town' ? 'Brindlemarket' : W.ZONE[t.via.to]?.name || t.via.to}` : `${t.quest} · ${what.toLowerCase()}`;
+  QA.el.querySelector('.qa-dist').textContent = d >= 4 ? `${Math.round(d)} m` : t.via ? 'Take the road' : 'You are here';
+}
+function toggleQuestArrow(on = UI.Prefs.get('questArrow') === false) {
+  UI.Prefs.set('questArrow', on);
+  QA.at = -1e9; QA.h = '';
+  G.say(on ? 'Quest arrow on.' : `Quest arrow hidden. ${UI.Keys.label('questArrow')} or Settings brings it back.`);
+}
+QA.el.querySelector('.qa-x').addEventListener('click', ev => { ev.stopPropagation(); toggleQuestArrow(false); });
 
 // ---------------------------------------------------------------- tooltips
 const tip = $('#tooltip');
@@ -1293,6 +1376,7 @@ addEventListener('keydown', ev => {
   else if (act === 'rotate' && build.type) build.rot = (build.rot + 1) % 2;
   else if (act === 'mutemusic' && !ev.repeat) { const m = UI.Prefs.get('musicMute') !== true; UI.Prefs.set('musicMute', m); G.say(m ? 'Music muted. N turns it back on.' : 'Music on.'); }
   else if (act?.startsWith('quick') && !ev.repeat) G.useQuick(+act.slice(5));
+  else if (act === 'questArrow' && !ev.repeat) toggleQuestArrow();
   else if (act === 'mount' && !ev.repeat) G.mountUp();   // the Runaway Trolley (js/travel.js)
   else if (act === 'legendary' && !ev.repeat) G.castLegendary();
   else if (act?.startsWith('pet') && !ev.repeat) UI.Pet.action(act);   // the pet bar (js/ui-pet.js)

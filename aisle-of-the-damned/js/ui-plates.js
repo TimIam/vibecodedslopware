@@ -15,7 +15,7 @@ const PAD = 3, MAX_LIFT = 96;       // screen px (scaled by --ui)
 const stats = { shown: 0, lifted: 0, mini: 0, hidden: 0, overlaps: 0, dodged: 0 };
 let lastT = 0;
 // the HUD's own boxes, in viewport pixels (re-read five times a second: frames come and go with targets and fights)
-const HUD = ['#me', '#me-auras', '#party', '#shopbar', '#targetframe', '#target-auras', '#encounter', '#toasts', '#zone', '.mapring', '#server', '#tracker', '#actionbar', '#menubar', '#chat', '#castbar', '#prompt', '#tipcard', '#levelcard'];
+const HUD = ['#me', '#me-auras', '#party', '#shopbar', '#targetframe', '#questarrow', '#target-auras', '#encounter', '#toasts', '#zone', '.mapring', '#server', '#tracker', '#actionbar', '#menubar', '#chat', '#castbar', '#prompt', '#tipcard', '#levelcard'];
 let hudRects = [], hudAt = -1e9, hadTarget = false;
 function hudBoxes(now) {
   if (now - hudAt < 200) return hudRects;

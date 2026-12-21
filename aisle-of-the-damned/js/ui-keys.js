@@ -40,6 +40,7 @@ export const ACTIONS = [
   { id: 'char', label: 'Character', group: 'Windows', keys: ['c'] },
   { id: 'quests', label: 'Quest log', group: 'Windows', keys: ['l'] },
   { id: 'map', label: 'World map', group: 'Windows', keys: ['m'] },
+  { id: 'questArrow', label: 'Quest arrow on / off', group: 'Windows', keys: ['j'] },
   { id: 'craft', label: 'Professions', group: 'Windows', keys: ['k'] },
   { id: 'help', label: 'Handbook', group: 'Windows', keys: ['h'] },
   { id: 'settings', label: 'Settings', group: 'Windows', keys: ['o'] },
