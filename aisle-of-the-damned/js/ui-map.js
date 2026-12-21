@@ -1,11 +1,13 @@
-// Aisle of the Damned: the world map window. A hand-inked chart of the Long Counter built from js/world.js:
-// the coast is grown around the zones and roads (so it can never disagree with the data), regions are washed in
-// their own colour, each zone's biome is drawn as terrain, and the Lanternmere ferries run up the Middle River.
+// Aisle of the Damned: the world map window. A painted chart of the Long Counter (assets/ui/map.webp, painted by
+// tools/art/ui-map.mjs from js/world.js and the geometry below). The picture carries a stamp of the zones and roads
+// it was painted from: if the world has moved on since, a simpler chart is drawn from the data here instead, so the
+// map can never disagree with the game.
 // On top of that: where you are, where you can go right now, quests, dungeons, world bosses, capitals.
 //   render(el, { G, onTravel })   el: #worldmap.   Hover a zone for its details, click a green one to travel.
 import * as W from './world.js';
 import * as UI from './ui.js';
 import { on } from './ui-events.js';
+import { STAMP } from './ui-map-stamp.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const WD = 1000, HT = 800;
@@ -133,7 +135,11 @@ function layout() {
   return (layoutCache = { zl, regions, boxes: boxes.concat(regions.map(r => r.box)), land, nodes });
 }
 
-// ---------------------------------------------------------------- the chart itself (static: built once)
+// the geometry, shared with the tool that paints the chart; stamp() is the fingerprint of everything the picture shows
+export const GEO = { WD, HT, layout, roadPath, terrainFor, isle, segDist, boxHit, stamp: () => hash(JSON.stringify([W.ZONES.map(z => [z.id, z.pos, z.biome, z.region, z.name]), W.CONNECTIONS])) };
+const painted = () => GEO.stamp() === STAMP;
+
+// ---------------------------------------------------------------- the drawn chart (built once): stands in when the painted one is out of date
 let baseCache = null;
 function baseSvg() {
   if (baseCache) return baseCache;
@@ -222,7 +228,7 @@ function marks(G) {
   return m;
 }
 
-const RING = { here: '#e09a1e', go: '#1f8a2c', danger: '#b8281c', grey: '#8a8070', ok: '#4a3420' }, TXT = { here: '#5a2c06', go: '#0e5216', danger: '#8a1c12', grey: '#6a6256', ok: '#33241a' };
+const RING = { here: '#e09a1e', go: '#1f8a2c', danger: '#b8281c', grey: '#7a7062', ok: '#3a2614' }, TXT = { here: '#5a2c06', go: '#0e5216', danger: '#8a1c12', grey: '#544c40', ok: '#2a1c12' };
 const ICON = {
   dungeon: `<path d="M-5.4 5.4V-1.2Q-5.4-6.6 0-6.6Q5.4-6.6 5.4-1.2V5.4Z" fill="#2c2018" stroke="#f1e2bd" stroke-width="1.2"/><path d="M-2.6 5V-.6Q-2.6-3.6 0-3.6Q2.6-3.6 2.6-.6V5Z" fill="#ff9a40" stroke="none"/>`,
   boss: `<path d="M0-6.4Q5.6-6.4 5.6-1.2Q5.6 1.8 3.4 3V5.6H-3.4V3Q-5.6 1.8-5.6-1.2Q-5.6-6.4 0-6.4Z" fill="#f4ecd8" stroke="#3a1410" stroke-width="1.2"/><circle cx="-2.2" cy="-1.2" r="1.3" fill="#3a1410" stroke="none"/><circle cx="2.2" cy="-1.2" r="1.3" fill="#3a1410" stroke="none"/>`,
@@ -258,7 +264,7 @@ export function render(el, { G, onTravel }) {
       if (mk.story.length) put(ICON.story, l.k === 'top' || l.k === 'bottom' ? -12 : side * -13, mk.quests.length && l.k !== 'top' && l.k !== 'bottom' ? 6 : -10);
     }
     return `<g class="z ${st}${go.has(z.id) ? ' go' : ''}" data-z="${z.id}">${st === 'here' ? `<circle class="pulse" cx="${x}" cy="${y}" r="16"/><circle class="spin" cx="${x}" cy="${y}" r="20.5"/>` : ''}${go.has(z.id) ? `<circle class="halo" cx="${x}" cy="${y}" r="15"/>` : ''}
-      <circle class="hit" cx="${x}" cy="${y}" r="22"/><circle cx="${x}" cy="${y}" r="${st === 'here' ? 12.5 : 10.5}" fill="${z.contested ? '#b8483a' : REGION_COL[z.region] || '#7aa860'}" stroke="${RING[st]}" stroke-width="3.6"/>
+      <circle class="hit" cx="${x}" cy="${y}" r="22"/><circle class="rim" cx="${x}" cy="${y}" r="${st === 'here' ? 16 : 14}"/><circle cx="${x}" cy="${y}" r="${st === 'here' ? 12.5 : 10.5}" fill="${z.contested ? '#b8483a' : REGION_COL[z.region] || '#7aa860'}" stroke="${RING[st]}" stroke-width="3.6"/>
       ${z.contested ? `<path d="M${x - 4.2} ${y - 4.2}L${x + 4.2} ${y + 4.2}M${x + 4.2} ${y - 4.2}L${x - 4.2} ${y + 4.2}" stroke="#fff" stroke-width="2" stroke-linecap="round"/>` : z.city ? `<g transform="translate(${x} ${y}) scale(1.15)">${ICON.capital}</g>` : ''}
       <text class="zn" x="${f1(nx)}" y="${f1(l.name.y + 12.6)}" fill="${TXT[st]}" text-anchor="${anchor}">${esc(z.name)}</text><text class="zl" x="${f1(lx)}" y="${f1(l.lv.y + 10.4)}" fill="${TXT[st]}" text-anchor="${anchor}">${z.levels.join('-')}</text>${extra}
       ${st === 'here' ? `<g class="you" transform="translate(${x} ${y})">${ICON.you}</g>` : ''}</g>`;
@@ -267,7 +273,7 @@ export function render(el, { G, onTravel }) {
   const town = `<g class="z town${tgo ? ' go' : ''}${inTown ? ' here' : ''}" data-z="town">${inTown ? `<circle class="pulse" cx="${bx}" cy="${by - 1}" r="15"/>` : ''}<circle class="hit" cx="${bx + 30}" cy="${by}" r="34"/><path d="M${bx - 9} ${by + 8}V${by - 2}L${bx} ${by - 11}L${bx + 9} ${by - 2}V${by + 8}Z" fill="#e8b84a" stroke="${inTown ? RING.here : tgo ? RING.go : RING.ok}" stroke-width="3" stroke-linejoin="round"/><path d="M${bx - 2.6} ${by + 8}V${by + 1.6}H${bx + 2.6}V${by + 8}" fill="#5a2c06"/><text class="zn" x="${bx + 14}" y="${by + 5}" fill="${inTown ? TXT.here : tgo ? TXT.go : '#5a2c06'}" text-anchor="start">Brindlemarket</text>${inTown ? `<g class="you" transform="translate(${bx - 3} ${by - 1})">${ICON.you}</g>` : ''}</g>`;
   const lg = (svg, text) => `<span><svg viewBox="-9 -9 18 18">${svg}</svg>${text}</span>`;
   // the chart underneath is built (and rasterised, with its filters) once; only the markers on top are redrawn
-  if (!el.querySelector('.mapwrap')) { el.innerHTML = `<div class="mapwrap"><div class="mapinner">${baseSvg()}<svg class="mp-top" viewBox="0 0 ${WD} ${HT}"></svg></div><div class="mapctl"><button class="mc-in" title="Zoom in (or scroll)">+</button><button class="mc-out" title="Zoom out">&minus;</button><button class="mc-home" title="Show the whole map">1:1</button></div><div class="mapzoom"></div></div><div class="legend"></div>`; wireView(el); }
+  if (!el.querySelector('.mapwrap')) { el.innerHTML = `<div class="mapwrap"><div class="mapinner">${painted() ? `<img class="mp-base" src="${new URL('../assets/ui/map.webp', import.meta.url).href}" alt="" draggable="false">` : baseSvg()}<svg class="mp-top" viewBox="0 0 ${WD} ${HT}"></svg></div><div class="mapctl"><button class="mc-in" title="Zoom in (or scroll)">+</button><button class="mc-out" title="Zoom out">&minus;</button><button class="mc-home" title="Show the whole map">1:1</button></div><div class="mapzoom"></div></div><div class="legend"></div>`; wireView(el); }
   const topSvg = `${regions}${routes}${nodes}${town}`, fresh = el._top !== topSvg;
   if (fresh) { el._top = topSvg; UI.hideTip(); el.querySelector('.mp-top').innerHTML = topSvg; }
   if (fresh) el.querySelector('.legend').innerHTML = `${lg(`<circle r="6" fill="#e8dcc0" stroke="${RING.here}" stroke-width="3"/>`, 'You are here')}${lg(`<circle r="6" fill="#e8dcc0" stroke="${RING.go}" stroke-width="3"/>`, 'Travel there now')}${lg(`<circle r="6" fill="#e8dcc0" stroke="${RING.danger}" stroke-width="3"/>`, `Too dangerous at level ${lv}`)}${lg(`<circle r="6.4" fill="#b8483a" stroke="#4a3420" stroke-width="2"/><path d="M-3-3L3 3M3-3L-3 3" stroke="#fff" stroke-width="1.8"/>`, 'Contested (open war on PvP)')}${lg(ICON.quest('!'), 'Quest')}${lg(ICON.story, 'Story')}${lg(ICON.dungeon, 'Dungeon')}${lg(ICON.boss, 'World boss')}${lg(ICON.body, 'Your body')}${lg(`<circle r="7" fill="#7aa860" stroke="#4a3420" stroke-width="2"/>${ICON.capital}`, 'Capital')}`;
