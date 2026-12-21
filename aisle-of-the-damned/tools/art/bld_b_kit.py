@@ -48,7 +48,7 @@ def nz(p, f=1.0, s=0.0):
 ROUGH = {'copper': (0.45, 0.9), 'iron': (0.55, 0.8), 'brass': (0.35, 0.95), 'gold': (0.3, 1.0), 'rust': (0.85, 0.4), 'mushroom_cap': (0.55, 0),
          'glass': (0.12, 0), 'wax': (0.5, 0), 'shell': (0.4, 0), 'tile_clay': (0.7, 0), 'chitin': (0.4, 0)}
 GLOWS = {
-    'glow_warm': ('#ffb858', 1.7), 'glow_fire': ('#ff8a2a', 2.6), 'glow_cyan': ('#4fd8f0', 1.5), 'glow_green': ('#86f060', 1.5),
+    'glow_warm': ('#ffb04e', 1.5), 'glow_fire': ('#ff8a2a', 2.6), 'glow_cyan': ('#4fd8f0', 1.5), 'glow_green': ('#86f060', 1.5),
     'glow_violet': ('#b07af0', 1.6), 'glow_white': ('#dfeaff', 1.9), 'glow_red': ('#ff3a2c', 2.2), 'glow_pink': ('#ff8fb0', 1.5), 'glow_ice': ('#a8e4ff', 1.6),
 }
 _mats = {}
@@ -112,6 +112,7 @@ class B:
         s.uv = s.bm.loops.layers.uv.new('UVMap')
         s.noao = s.bm.faces.layers.int.new('noao')
         s.mats = []
+        s.glow = {}                                                         # glow material -> strength, for this model only
         s.alias = {}                                                        # material -> the one to use instead (six a model)
         s.stack = [Matrix.Identity(4)]
         s.seed = zlib.crc32(name.encode()) % 100000
@@ -658,7 +659,10 @@ class B:
         me = bpy.data.meshes.new(s.name)
         s.bm.to_mesh(me); s.bm.free()
         for m in s.mats:
-            me.materials.append(material(m))
+            q = material(m)
+            if m in GLOWS:
+                q.node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value = s.glow.get(m, GLOWS[m][1])
+            me.materials.append(q)
         me.color_attributes.active_color = me.color_attributes['Col']
         me.color_attributes.render_color_index = 0
         ob = bpy.data.objects.new(s.name, me)
