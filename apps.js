@@ -3237,6 +3237,19 @@ window.SLOPWARE = {
      "note": "OBS-style camera overlay"
     }
    ]
+  },
+  "dead-air-astra": {
+   "visits": 0,
+   "prompts": null,
+   "tokens": null,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-21T14:01:12-07:00",
+     "note": "Dead Air Astra - a pirate radio JRPG with four endings and a playable final track"
+    }
+   ]
   }
  }
 };
