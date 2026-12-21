@@ -586,6 +586,7 @@ export function stepWorld(w, dt) {
       case 'use': if (s) s.swing = Math.max(s.swing, 0.35); w.fx.push({ type: 'use', id: ev.src, tgt: ev.tgt, ability: ev.ability, flight: ev.flight, ...p }); break;
       // view-only events for js/vfx.js (no text of their own)
       case 'summon': w.fx.push({ type: 'summon', id: ev.pet, src: ev.src, ...p }); break;
+      case 'petSkill': w.fx.push({ type: 'text', id: ev.src, text: ev.name.toUpperCase(), ...p }); break;
       case 'resurrect': w.fx.push({ type: 'resurrect', id: ev.tgt, src: ev.src, ...p }); break;
       case 'ccEnd': w.fx.push({ type: 'ccEnd', id: ev.tgt, kind: ev.kind, why: ev.why, ...p }); break;
       // legendary powers: one event each time one fires (vfx and the log), with a word over the head for the loud ones

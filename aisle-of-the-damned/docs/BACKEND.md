@@ -97,7 +97,7 @@ servers (PvE-1, PvP-1, PvP-2 ...)            capacity 128
                   protected_slots (exactly 6 of 0..24), goods_slot (the Bag of Holding On's seventh, or null),
                   position, zone, kill/death bookkeeping
     items         every item instance; container bag(0..24, 0..26 with the Bag of Holding On) | bank(0..79) |
-                  equip | shelf | corpse; looted_by = who looted it (null when it was not looted)
+                  cart(0..7, the Wrangler's Cart Golem; 20261221140000_aotd_cart.sql) | equip | shelf | corpse; looted_by = who looted it (null when it was not looted)
     unlocks       story items and the legendaries that are not gear (the register, the bag)
     consumable_cooldowns   when each category (potion, flask ...) is ready again
     equipment     15 gear slots -> item
@@ -181,6 +181,7 @@ status = the `PTxxx` code (401 sign in, 402 gold, 403 not yours / wrong server, 
 | `list_item`, `reprice`, `unlist_item`, `buy_from_shop(p_buyer, p_listing)` | |
 | `hire_staff`, `fire_staff`, `settle_shop(p_character, p_listings)` | Staff are cashier, stocker, janitor, guard or barker. `settle_shop` returns `{sold: [{listing, paid, self_looted}], income, tips, wages, gold, budget}` |
 | field_heartbeat, field_move, field_path, field_combat, list_corpses, loot_corpse | Live PvP and post-fight inventory |
+| move_item (bag, bank, cart), spill_cart | The Cart Golem's basket: moves in and out; its death turns the cart into a corpse anyone may loot |
 
 Moving your own fixtures is the one direct table write: `PATCH /rest/v1/fixtures?id=eq.<id>` with
 `{x, y, rot}` (net.js `moveFixture`). Only those columns are granted, RLS limits it to your house, and

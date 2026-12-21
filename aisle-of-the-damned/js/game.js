@@ -5,6 +5,7 @@
 // Combat is js/combat.js through the fight.js adapter (one engine for the client, the duel sim and a future
 // server). Server-backed state goes through online.js; the local save stays the offline path.
 import * as Bag from './bag.js';
+import * as Cart from './cart.js';
 import * as Shop from './shop.js';
 import { canStand, slide, findPath } from './dungeon.js';
 import { outdoorSurface, pathTo, navCache } from './nav.js';
@@ -92,7 +93,7 @@ export function newCharacter({ name, race, cls, ruleset }, r = rng(hashStr(name 
   const raceDef = W.RACE[race] || W.RACES[0];
   return { name: name || 'Delver', race: raceDef.id, cls: cls || 'bouncer', ruleset: ruleset || 'pve', level: 1, xp: 0, gold: 60, bag: Bag.newBag(), equip: starterKit(r, cls || 'bouncer'),
     kills: 0, shop: null, zone: raceDef.startZone, pos: null, quests: Q.newQuestState(), prof: Craft.newProfessions(name || 'you'), flags: {},
-    wear: 0, quick: [null, null, null, null], buffs: [], rocks: [null, null] };
+    wear: 0, quick: [null, null, null, null], buffs: [], rocks: [null, null], cart: Cart.hasCart(cls) ? Cart.newCart() : null };
 }
 
 export function createGame({ seed = 1 } = {}) {
@@ -187,6 +188,7 @@ export function createGame({ seed = 1 } = {}) {
   function reviveChar(c) {
     const ch = { ...newCharacter(c, G.r), ...c };
     ch.bag = c.bag?.slots ? Bag.cloneBag(c.bag) : Bag.newBag();
+    ch.cart = Cart.hasCart(ch.cls) ? Cart.cloneCart(c.cart) : null;      // the golem's basket keeps what it held
     ch.quests = { ...Q.newQuestState(), ...(c.quests || {}) };
     for (const o of ch.quests.owed || []) { delete o.asking; delete o.retryAt; }
     ch.prof = { ...Craft.newProfessions(c.name), ...(c.prof || {}) };
@@ -549,6 +551,7 @@ export function createGame({ seed = 1 } = {}) {
       if (s.goodsSlot !== undefined) { if (s.goodsSlot == null) delete bag.goodsSlot; else bag.goodsSlot = s.goodsSlot; }
       for (const it of keep) { const i = bag.slots.indexOf(null); if (i >= 0) bag.slots[i] = it; }
       G.char.equip = { ...s.equip };
+      if (G.char.cart) { const c = Cart.newCart(Math.max(Cart.CART_SLOTS, s.cart.length)); s.cart.forEach((it, i) => { c.slots[i] = it || null; }); G.char.cart = c; }
       if (s.gold != null) G.char.gold = s.gold + G.netPending.gold;
       if (s.protected?.length === Bag.MAX_PROTECTED) bag.protected = [...s.protected].sort((a, b) => a - b);
       const prim = s.professions.find(p => p.primary);
@@ -559,6 +562,7 @@ export function createGame({ seed = 1 } = {}) {
       return { ...r, replaced: true, dropped: dropped.length };
     }
     const moved = Net.alignBag(bag, s.rows);
+    if (G.char.cart && s.cartRows?.length) Net.alignBag(G.char.cart, s.cartRows);
     for (const [slot, it] of Object.entries(s.equip)) { const mine = G.char.equip[slot]; if (mine && !mine.netId && mine.name === it.name) mine.netId = it.netId; }
     return { ...r, moved };
   };
@@ -566,13 +570,68 @@ export function createGame({ seed = 1 } = {}) {
     const g = G.ground.find(o => o.id === gid);
     if (!g) return false;
     if (g.looted) g.item.lootedBy = G.char.name;        // provenance: you carried this home yourself
-    if (!addToBag(g.item)) { say('Your bag is full.', 'warn'); return false; }
+    if (g.corpse != null) return pickupSpill(g);
+    let where = '';
+    if (!addToBag(g.item)) {
+      if (!G.cartOpen() || Net.isOnline() || !Cart.add(G.char.cart, g.item)) { say(G.cartOpen() && !Net.isOnline() ? 'Your bag and your cart are full.' : 'Your bag is full.', 'warn'); return false; }
+      where = ' into the cart';
+    }
     G.ground.splice(G.ground.indexOf(g), 1);
-    say(`Picked up ${g.item.name}${(g.item.qty || 1) > 1 ? ' x' + g.item.qty : ''}.`, 'loot');
+    say(`Picked up ${g.item.name}${(g.item.qty || 1) > 1 ? ' x' + g.item.qty : ''}${where}.`, 'loot');
     queueClaim([g.item]);
     storyEvt({ type: 'gather', id: g.item.id, qty: g.item.qty || 1 });
     return true;
   };
+  // ---------- the Cart Golem's basket (js/cart.js): extra bag space while the golem is out, spilled when it dies ----------
+  G.cartOpen = () => !!(G.char?.cart && G.pet());
+  // from / to: 'bag' | 'cart'. Online the server makes the same move (move_item with the cart container).
+  G.cartMove = (from, fromSlot, to, toSlot) => {
+    if ((from === 'cart' || to === 'cart') && !G.cartOpen()) { say(G.char?.cart ? 'Call the Cart first: its basket is with the golem.' : 'You have no cart.', 'warn'); return { ok: false, reason: 'closed' }; }
+    const it = (from === 'cart' ? G.char.cart : G.char.bag).slots[fromSlot];
+    const r = Cart.move(G.char.bag, G.char.cart, from, fromSlot, to, toSlot);
+    if (!r.ok) return r;
+    if (it?.netId && Net.hasServerCharacter()) Net.moveItem(fromSlot, toSlot, it, from, to).then(x => { if (!x.ok && !x.skipped) G.syncServer({ flush: false }); });
+    return r;
+  };
+  G.toCart = bagIdx => { const k = G.char?.cart ? Cart.firstFree(G.char.cart) : -1; if (G.char?.cart && k < 0 && G.cartOpen()) { say('The cart is full.', 'warn'); return { ok: false, reason: 'full' }; } return G.cartMove('bag', bagIdx, 'cart', k); };
+  G.fromCart = cartIdx => { const k = G.char.bag.slots.indexOf(null); if (k < 0) { say('Your bag is full.', 'warn'); return { ok: false, reason: 'full' }; } return G.cartMove('cart', cartIdx, 'bag', k); };
+  // The golem died: everything in its basket falls at its body. Offline it is ground loot like any drop (G.ground);
+  // online the server turns the cart into a corpse anyone may loot (spill_cart), and the pieces on the ground name it.
+  async function spillCart(pet) {
+    if (Cart.isEmpty(G.char.cart)) return;
+    const items = Cart.spill(G.char.cart), n = items.length;
+    say(`Your ${pet.name} fell: ${n} stack${n > 1 ? 's' : ''} from its basket spilled on the ground.`, 'warn');
+    if (!Net.hasServerCharacter() || !Net.isOnline()) { dropAt(items, pet.x, pet.z, false); return; }
+    // loot not yet confirmed by the server: its claim is called off and it falls as ordinary ground loot (claimed again on pickup)
+    const local = items.filter(it => !it.netId), uids = new Set(local.map(it => it.uid));
+    G.netPending.items = G.netPending.items.filter(it => !uids.has(it.uid));
+    if (local.length) dropAt(local, pet.x, pet.z, true);
+    if (local.length === items.length) return;
+    const world = G.world, r = await Net.spillCart();
+    if (G.world !== world) return;
+    if (!r.ok || !r.data?.id) {       // the server did not spill it: what it holds stays in the cart (never dropped twice)
+      for (const it of items.filter(x => x.netId)) Cart.add(G.char.cart, it);
+      say('The server kept the cart\'s contents: they are still in the cart.', 'warn');
+      G.syncServer({ flush: false });
+      return;
+    }
+    const byNet = new Map(items.map(it => [it.netId, it]));
+    for (const row of r.data.items || []) {
+      const it = byNet.get(row.id) || Net.itemFromNet(row); if (!it) continue;
+      const a = G.r() * Math.PI * 2, d = 0.6 + G.r() * 1.2;
+      G.ground.push({ id: 'g' + (G.built++), x: pet.x + Math.cos(a) * d, z: pet.z + Math.sin(a) * d, corpse: r.data.id, item: { ...it, netId: row.id } });
+    }
+  }
+  G.spillCart = pet => spillCart(pet);
+  async function pickupSpill(g) {
+    if (Bag.freeSlots(G.char.bag) <= 0) { say('Your bag is full.', 'warn'); return false; }
+    G.ground.splice(G.ground.indexOf(g), 1);
+    const r = await Net.lootCorpse(g.corpse, [g.item.netId]);
+    if (!r.ok) { G.ground.push(g); say(String(r.error || 'Someone else got there first.').replace(/^\d{3}\s*/, ''), 'warn'); return false; }
+    await G.syncServer({ flush: false });
+    say(`Picked up ${g.item.name}${(g.item.qty || 1) > 1 ? ' x' + g.item.qty : ''}.`, 'loot');
+    return true;
+  }
   G.openChest = id => {
     const c = G.chests.find(o => o.id === id);
     if (!c || c.opened) return false;
@@ -1495,6 +1554,24 @@ export function createGame({ seed = 1 } = {}) {
     G.target = ent;
     G.hero.autoTarget = ent?.alive && ent.team !== G.hero.team ? ent.id : null;
   };
+  // the pet bar (js/ui-pet.js): stances, orders and the pet's own skills, on the rules in combat.js (petCommand)
+  G.pet = () => (G.hero && G.world && !G.pvp?.active ? C.petOf(G.world, G.hero) : null);
+  G.petCommand = (cmd, quiet = false) => {
+    const h = G.hero, p = G.pet();
+    if (!p) { if (!quiet) say('You have no pet out.', 'warn'); return { ok: false, reason: 'no pet' }; }
+    const t = G.target && G.target.alive && G.target.team !== h.team ? G.target : null;
+    if (cmd === 'attack' && !t) { if (!quiet) say('Pick a target for your pet first.', 'warn'); return { ok: false, reason: 'bad target' }; }
+    const r = C.petCommand(G.world, h, cmd, t?.id);
+    if (!r.ok && !quiet) say(F.REASONS[r.reason] || 'Your pet can\'t do that.', 'warn');
+    return r;
+  };
+  G.petSkill = (id, quiet = false) => {
+    if (!G.pet()) return { ok: false, reason: 'no pet' };
+    const r = C.petSkill(G.world, G.hero, id);
+    if (!r.ok && !quiet) { const m = r.reason === 'bad target' ? 'Your pet has nothing to use that on.' : F.REASONS[r.reason]; if (m) say(m, 'warn'); }
+    return r;
+  };
+  G.petAutocast = (id, on) => C.petAutocast(G.world, G.hero, id, on);
   G.attack = ent => {
     G.selectTarget(ent);
     if (!ent?.alive || ent.team === G.hero.team) return;
@@ -1653,6 +1730,7 @@ export function createGame({ seed = 1 } = {}) {
       if (e.kind === 'monster' && !e.repo) onMonsterDeath(e, ev.killer);
       else if (e.repo) { e.diedAt = Wd.t; onMonsterDeath(e, ev.killer, true); }
       if (e.kind === 'ally' && G.inst) G.inst.deaths++;
+      if (e.kind === 'pet' && e.ownerId === h.id && !e.stationary && G.char.cart) spillCart(e);     // the Cart Golem's basket falls with it
       if (e === h) onHeroDeath(Wd.byId(ev.killer));
       if (G.duel && e === G.duel.bot) onBotDeath();
       if (G.world !== Wd) return;   // died and respawned elsewhere

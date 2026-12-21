@@ -290,12 +290,28 @@ level gating).
 
 | Lvl | Skill | Cost | CD | Cast | Range | What it does |
 |---:|---|---:|---:|---:|---:|---|
-| 1 | **Call the Cart** | 80 | 20 s | 2 s | self | Summon your shopping-cart golem (2 s cast). It fights whatever you fight. |
+| 1 | **Call the Cart** | 80 | 20 s | 2 s | self | Summon your shopping-cart golem (2 s cast). It fights whatever you fight, and the pet bar sets how. |
 | 3 | **Lasso** | 25 | 14 s | instant | 18 m | Rope their legs. SNARE: 40% slower for 6 s. |
 | 6 | **Oil the Wheels** | 45 | 8 s | 1.5 s | 30 m | Heal your pet (1.5 s cast). |
 | 10 | **Sic 'Em** | 30 | 20 s | instant | 30 m | The pet leaps to the target and rams it: damage and a 2 s stun. |
 | 15 | **Buddy System** | 25 | 30 s | instant | self | For 12 s, 35% of the damage you take goes to your pet instead. |
 | 20 | **Cart Frenzy** | 30 | 40 s | instant | 30 m | Pet deals 40% more damage and attacks 20% faster for 10 s. |
+
+**Pet bar** (js/ui-pet.js over the action bar, rules in js/combat.js `petCommand`): shown while the golem is out.
+Orders: **Attack** (Shift+1, your target, whatever the stance), **Follow** (Shift+2, drops the fight and picks no
+new one for 4 s), **Stay** (Shift+3, holds its spot; leaves it only for Attack). The golem's own skill **Rattle**
+(Shift+4; 6 m, 10 s cooldown) turns a monster that is hitting someone else onto the golem for 3 s; it autocasts
+unless switched off with a right-click. Stances: **Aggressive** (Shift+5, also any enemy within 12 m of it),
+**Defensive** (Shift+6, the default: what you attack and whatever attacks you or it), **Passive** (Shift+7, only
+orders). A pet more than 40 m from you drops a fight it picked itself. The stance and autocast carry over to the
+next golem and between sessions. The Stocker's Crate Turret is a timed guardian, not a pet: no bar.
+
+**The cart** (js/cart.js): while the golem is out its basket is 8 extra bag slots (a Cart section under the bag;
+the Cart button on the pet bar opens it). Drag or Ctrl-click items in and out; when the bag is full, loot goes into the
+cart (offline; online the server claims loot into the bag only). When the golem **dies**, everything in the cart falls
+on the ground at its body: anyone may pick it up (online a corpse with no killer window, `spill_cart`). When it is
+**dismissed** (a zone change, logging out, the owner dying) nothing is lost: the items stay in the cart, closed until
+the next Call the Cart. A PvP death of the owner takes the bag only, never the cart.
 
 **Talents** (3 branches):
 

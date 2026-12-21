@@ -441,9 +441,13 @@ export const setGoodsSlot = (slot = null) => rpc('setGoodsSlot', slot);
 export const useConsumable = it => it?.netId ? rpc('useConsumable', it.netId) : note('useConsumable', { ok: false, skipped: 'item has no server id' });
 // Bag slot moves. After syncCharacter() the client's slots are the server's (alignBag), so a move names the
 // same item on both sides. An item the server doesn't know (no netId yet) is moved locally only.
-export const moveItem = (fromSlot, toSlot, item) => item && !item.netId
+// from / to: 'bag' (default) or 'cart' (the Cart Golem's basket, js/cart.js).
+export const moveItem = (fromSlot, toSlot, item, from = 'bag', to = 'bag') => item && !item.netId
   ? note('moveItem', { ok: false, skipped: 'item has no server id' })
-  : rpc('moveItem', 'bag', fromSlot, 'bag', toSlot);
+  : rpc('moveItem', from, fromSlot, to, toSlot);
+// The Cart Golem died: the server moves its basket into a corpse anyone may loot. Returns the corpse (or null data).
+export const spillCart = () => rpc('spillCart');
+export const lootCorpse = (corpse, items = null) => rpc('lootCorpse', corpse, items);
 
 // load_character -> the client's bag, worn gear and gold. Online the server wins every conflict: the bag
 // becomes the server's layout slot for slot (local items it never confirmed are dropped, except loot still
@@ -458,13 +462,15 @@ export async function syncCharacter() {
   netHouse = d.house || netHouse;
   const c = d.character || {};
   const bag = new Array(c.bag_slots || 25).fill(null), equip = {}, rows = [];      // 27 with the Bag of Holding On
+  const cart = [], cartRows = [];                                                     // the Cart Golem's basket
   for (const si of d.items || []) {
     const it = itemFromNet(si);
     if (!it) continue;
     if (si.container === 'bag' && si.slot >= 0 && si.slot < bag.length) { bag[si.slot] = it; rows.push({ row: si, item: it }); }
     else if (si.container === 'equip' && si.gear_slot) equip[si.gear_slot] = it;
+    else if (si.container === 'cart' && si.slot >= 0 && si.slot < 16) { cart[si.slot] = it; cartRows.push({ row: si, item: it }); }
   }
-  return { ...r, sync: { authoritative: mode === 'online', bag, equip, rows, gold: c.gold, protected: c.protected_slots || null,
+  return { ...r, sync: { authoritative: mode === 'online', bag, equip, rows, cart, cartRows, gold: c.gold, protected: c.protected_slots || null,
     bagSlots: bag.length, goodsSlot: c.goods_slot ?? null, unlocks: d.unlocks || [], cooldowns: d.cooldowns || {},
     professions: d.professions || [], level: c.level, xp: c.xp, zone: c.zone, pos: c.pos,
     shop: mode === 'online' && d.house ? shopFromHouse(d.house) : null, sales: d.house?.sales || [] } };

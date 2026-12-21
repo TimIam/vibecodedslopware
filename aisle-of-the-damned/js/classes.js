@@ -22,7 +22,7 @@
 //   stealth / vanish / requires ('stealth' | 'outOfCombat' | 'pet' | 'noPet')
 //   requiresSlot  gear slot that must be filled (the Greeter's songs need an instrument)
 //   bonusVsCC  damage multiplier when the target is stunned or mezzed
-//   summon { pet stats }   petCommand { dash, damage, cc }   resurrect { hpPct }
+//   summon { pet stats, petSkills }   petCommand { dash, damage, cc }   resurrect { hpPct }
 //   usableWhileCC  can be used while stunned/mezzed/silenced (escapes)
 //   spell  blocked by silence and interrupt lockout (default: true when cast > 0 or school magic)
 
@@ -572,8 +572,11 @@ export const CLASSES = {
       { id: 'call_the_cart', name: 'Call the Cart', unlock: 1, type: 'summon', target: 'self', range: 0, cast: 2.0, cooldown: 20, cost: 80,
         requires: 'noPet', spell: false,
         summon: { name: 'Cart Golem', hp: 900, armor: 'plate', resist: 0.1, speed: 6.5, duration: Infinity,
-          basic: { name: 'Ram', damage: 40, range: 2.8, interval: 1.7, school: 'physical' } },
-        description: 'Summon your shopping-cart golem (2 s cast). It fights whatever you fight.' },
+          basic: { name: 'Ram', damage: 40, range: 2.8, interval: 1.7, school: 'physical' },
+          // its own skills, on the pet bar (js/ui-pet.js): autocast unless switched off with a right-click
+          petSkills: [{ id: 'rattle', name: 'Rattle', range: 6, cooldown: 10, taunt: 3, autocast: true,
+            description: 'The golem rattles its basket at a monster that is hitting someone else: it turns on the golem for 3 s.' }] },
+        description: 'Summon your shopping-cart golem (2 s cast). It fights whatever you fight, and the pet bar sets how.' },
       { id: 'lasso', name: 'Lasso', unlock: 3, type: 'cc', target: 'enemy', range: 18, cooldown: 14, cost: 25,
         damage: 15, school: 'physical', cc: { kind: 'snare', duration: 6, slow: 0.4 },
         description: 'Rope their legs. SNARE: 40% slower for 6 s.' },

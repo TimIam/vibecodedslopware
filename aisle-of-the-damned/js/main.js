@@ -11,6 +11,7 @@ import * as Shop from './shop.js';
 import { ECON, hireFee, rentPerDay, wagesPerDay, PROPERTY } from './economy.js';
 import * as ShopView from './shop-view.js';
 import * as Bag from './bag.js';
+import * as Cart from './cart.js';
 import * as F from './fight.js';
 import { createVfx } from './vfx.js';
 import * as W from './world.js';
@@ -597,6 +598,7 @@ function renderHud(force) {
     s.querySelector('.cdn').textContent = cd > 0.5 && !locked ? Math.ceil(cd) : '';
     s.classList.toggle('oom', !locked && h.res.cur < (a.cost || 0));
   });
+  UI.Pet.sync();
   // cast bar
   const cb = $('#castbar');
   cb.classList.toggle('hidden', !h.casting);
@@ -784,7 +786,7 @@ function renderPanels(force) {
   if (G.ui === 'npc') { G.ui = null; openPanel('npc'); }
   if (G.ui === 'property') { G.ui = null; UIProp.openBuilding(G.propertyAt); }
   if (G.ui === 'properties') { G.ui = null; UIProp.openPage(); }
-  const bagSig = JSON.stringify(G.char.bag) + G.mode;
+  const bagSig = JSON.stringify(G.char.bag) + G.mode + JSON.stringify(G.char.cart) + G.cartOpen();
   if (isOpen('bag') && (force || panelSig.bag !== bagSig)) { panelSig.bag = bagSig; renderBag(); }
   if (isOpen('char')) { const s = JSON.stringify(G.char.equip) + G.char.level + ':' + G.char.wear + ':' + !!(G.nearVendor() || G.nearSmith()); if (force || panelSig.char !== s) { panelSig.char = s; renderChar(); } }
   if (isOpen('vendor')) { if (!G.nearVendor()) $('#panel-vendor').classList.add('hidden'); else if (force || panelSig.vendor !== bagSig) { panelSig.vendor = bagSig; renderVendor(); } }
@@ -822,15 +824,16 @@ function renderBag() {
       d.ondragstart = ev => { dragging = { bag: i }; ev.dataTransfer.setData('text/plain', 'bag:' + i); hideTip(); };
       d.ondragend = () => { dragging = null; hideTip(); renderPanels(true); };
       d.ondblclick = () => { if (it.type === 'gear') { const r = G.equip(i); if (!r.ok) G.say(r.reason, 'warn'); renderPanels(true); } else if (it.type === 'consumable') { G.useConsumable(i); renderPanels(true); } else if (I.isUnidentified(it)) { Promise.resolve(G.identify(i)).then(() => { hideTip(); renderPanels(true); }); } };
-      d.onclick = ev => { if (isOpen('vendor') && ev.shiftKey) { G.sellToVendor(i); renderPanels(true); } else if (ev.altKey) { G.salvage(i); renderPanels(true); } };
+      d.onclick = ev => { if (isOpen('vendor') && ev.shiftKey) { G.sellToVendor(i); renderPanels(true); } else if (ev.altKey) { G.salvage(i); renderPanels(true); } else if ((ev.ctrlKey || ev.metaKey) && G.cartOpen()) { G.toCart(i); renderPanels(true); } };
       d.onmouseenter = ev => { if (!dragging) itemTip(ev, it); };
       d.onmousemove = ev => tip.classList.contains('hidden') ? itemTip(ev, it) : moveTip(ev);
       d.onmouseleave = hideTip;
     }
     d.ondragover = ev => { ev.preventDefault(); };
-    d.ondrop = ev => { ev.preventDefault(); const src = ev.dataTransfer.getData('text/plain'); if (src.startsWith('bag:')) { G.moveBag(+src.slice(4), i); renderPanels(true); } };
+    d.ondrop = ev => { ev.preventDefault(); const src = ev.dataTransfer.getData('text/plain'); if (src.startsWith('bag:')) { G.moveBag(+src.slice(4), i); renderPanels(true); } else if (src.startsWith('cart:')) { G.cartMove('cart', +src.slice(5), 'bag', i); renderPanels(true); } };
     box.appendChild(d);
   });
+  renderCart(box);
   const prot = bag.protected.length + (bag.goodsSlot != null && !inactive ? 1 : 0);
   const quick = el('div', 'bag-quick');
   for (const q of G.quickSlots()) {
@@ -850,8 +853,38 @@ function renderBag() {
   }
   $('#bag-quick')?.remove();
   quick.id = 'bag-quick';
-  box.after(quick);
+  ($('#bag-cart') || box).after(quick);
   $('#bagnote').innerHTML = `<div class="bn-top"><span><b>${Bag.freeSlots(bag)}</b> of ${bag.slots.length} free</span><span><b>${prot}/${holding ? Bag.MAX_PROTECTED + 1 : Bag.MAX_PROTECTED}</b> slots locked</span></div>${G.char.ruleset === 'pvp' ? '<span class="pvpwarn">PvP: a winning rival takes everything in your ' + (bag.slots.length - prot) + ' unlocked slots.</span>' : 'PvE: you never lose your bag.'} Alt-click salvages (needs Salvaging).`;
+}
+// The Cart Golem's basket (js/cart.js) under the bag: open while the golem is out, closed (but kept) otherwise.
+function renderCart(box) {
+  $('#bag-cart')?.remove();
+  const cart = G.char.cart; if (!cart) return;
+  const open = G.cartOpen(), n = cart.slots.filter(Boolean).length;
+  const wrap = el('div', 'bag-cart' + (open ? '' : ' closed'));
+  wrap.id = 'bag-cart';
+  wrap.innerHTML = `<div class="bc-head"><b>Cart</b><span>${open ? `${Cart.freeSlots(cart)} of ${cart.slots.length} free` : n ? `${n} stack${n > 1 ? 's' : ''} wait inside: Call the Cart to open it` : 'Call the Cart to open it'}</span></div>`;
+  const grid = el('div', 'bc-grid');
+  cart.slots.forEach((it, k) => {
+    const d = el('div', 'islot' + (it ? ' has' + UI.rarityClass(it) : ''), slotHtml(it));
+    d.dataset.cart = k;
+    if (it) {
+      d.draggable = open;
+      d.ondragstart = ev => { dragging = { cart: k }; ev.dataTransfer.setData('text/plain', 'cart:' + k); hideTip(); };
+      d.ondragend = () => { dragging = null; hideTip(); renderPanels(true); };
+      d.ondblclick = () => { G.fromCart(k); renderPanels(true); };
+      d.onclick = ev => { if (ev.ctrlKey || ev.metaKey) { G.fromCart(k); renderPanels(true); } };
+      d.onmouseenter = ev => { if (!dragging) itemTip(ev, it); };
+      d.onmousemove = ev => tip.classList.contains('hidden') ? itemTip(ev, it) : moveTip(ev);
+      d.onmouseleave = hideTip;
+    }
+    d.ondragover = ev => { ev.preventDefault(); };
+    d.ondrop = ev => { ev.preventDefault(); const src = ev.dataTransfer.getData('text/plain'); if (src.startsWith('bag:')) G.cartMove('bag', +src.slice(4), 'cart', k); else if (src.startsWith('cart:')) G.cartMove('cart', +src.slice(5), 'cart', k); renderPanels(true); };
+    grid.append(d);
+  });
+  wrap.append(grid);
+  wrap.title = 'Drag items in and out, or Ctrl-click. If the golem dies, everything in it falls on the ground.';
+  box.after(wrap);
 }
 function repairControl(panel) {
   const wear = G.char.wear || 0;
@@ -1205,9 +1238,10 @@ addEventListener('keydown', ev => {
   if (ev.target.tagName === 'INPUT') return;
   if (UI.modalKeys(ev)) return;            // a modal, the game menu, the opening or a key being rebound has the keyboard (js/ui.js)
   if (!G.hero) return;
-  if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
-  const k = UI.Keys.norm(ev), act = UI.Keys.actionOf(k);   // which action this key is bound to (js/ui-keys.js; the settings window rebinds)
-  keys.add(k);
+  const ch = UI.Keys.chord(ev), cact = ch ? UI.Keys.actionOf(ch) : null;   // a chord binding (Shift+1 ...) wins over the bare key
+  if (!cact && (ev.ctrlKey || ev.metaKey || ev.altKey)) return;
+  const k = UI.Keys.norm(ev), act = cact || UI.Keys.actionOf(k);   // which action this key is bound to (js/ui-keys.js; the settings window rebinds)
+  if (cact) ev.preventDefault(); else keys.add(k);
   if (G.pvp?.active) {
     const exit = act === 'interact' && G.nearest();
     if (exit?.kind === 'exit') G.interact(exit.id);
@@ -1221,6 +1255,7 @@ addEventListener('keydown', ev => {
   else if (act?.startsWith('quick') && !ev.repeat) G.useQuick(+act.slice(5));
   else if (act === 'mount' && !ev.repeat) G.mountUp();   // the Runaway Trolley (js/travel.js)
   else if (act === 'legendary' && !ev.repeat) G.castLegendary();
+  else if (act?.startsWith('pet') && !ev.repeat) UI.Pet.action(act);   // the pet bar (js/ui-pet.js)
   else if (act === 'target') { if (UI.focusInUi()) return; ev.preventDefault(); const e = ev.shiftKey ? null : pickTab(); if (e) G.selectTarget(e); else UI.focusFrontWindow(); }   // no enemy in reach (or Shift): Tab walks the front window instead
   else if (k === 'escape') { const busy = panels.some(isOpen) || build.type || G.target; closePanels(); build.type = null; ghost.visible = false; G.selectTarget(null); UI.hideTip(); if (!busy) UI.Menu.toggleSys(true); }   // nothing left to close: the game menu
 });
@@ -1288,13 +1323,14 @@ UI.Menu.init({ G, Net, classes: G.classes, join: o => join(o), validate, confirm
   setRuleset: r => { const i = document.querySelector(`input[name=ruleset][value=${r}]`); if (i && !i.checked) { i.checked = true; i.dispatchEvent(new Event('change')); } } });
 UI.Tips.init({ G, canWear: it => D.canEquip(G.char.cls, it), openHandbook: () => openPanel('help') });
 UI.Toasts.init({ G });
+UI.Pet.init({ G, showTip, hideTip, openCart: () => { openPanel('bag'); renderPanels(true); $('#bag-cart')?.classList.add('flash'); setTimeout(() => $('#bag-cart')?.classList.remove('flash'), 900); } });   // the pet bar over the action bar (js/ui-pet.js)
 UI.Keys.onChange(() => { if (G.char) buildSkillbar(); });
 requestAnimationFrame(frame);
 
 // ---------------------------------------------------------------- test hooks
 if (navigator.webdriver || ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) window.__ad = {
   G, ready: true, env,
-  ui: { UI, PORT, labels, on: UI.on, menu: () => UI.Menu.state(), tips: () => UI.Tips.state(), toasts: () => UI.Toasts.state(), keys: () => UI.Keys.report(), intro: () => UI.Intro.state(), plates: () => UI.Plates.report(labels), windows: () => UI.Win.state(), chat: t => UI.Chat.run(t), auras: id => UI.Auras.list(G.world, id == null ? G.hero : G.world.byId(id)).map(a => ({ id: a.id, type: a.type, name: a.name, left: isFinite(a.left) ? +a.left.toFixed(1) : null, badge: a.badge })), portraits: () => PORT.stats(), map: () => UI.Map.labelReport(), prefs: UI.Prefs },
+  ui: { UI, PORT, labels, on: UI.on, menu: () => UI.Menu.state(), tips: () => UI.Tips.state(), toasts: () => UI.Toasts.state(), keys: () => UI.Keys.report(), intro: () => UI.Intro.state(), plates: () => UI.Plates.report(labels), windows: () => UI.Win.state(), chat: t => UI.Chat.run(t), auras: id => UI.Auras.list(G.world, id == null ? G.hero : G.world.byId(id)).map(a => ({ id: a.id, type: a.type, name: a.name, left: isFinite(a.left) ? +a.left.toFixed(1) : null, badge: a.badge })), portraits: () => PORT.stats(), pet: () => UI.Pet.state(), map: () => UI.Map.labelReport(), prefs: UI.Prefs },
   modules: { classes: true, items: true, world: true, combat: true, story: true, net: Net.netMode() },
   models: modelStatus, net: Net,
   async newChar(o = {}) { await join({ name: o.name || 'Tester', race: o.race || 'hearthfolk', cls: o.cls || 'bouncer', ruleset: o.ruleset || 'pve' }); return this.state(); },

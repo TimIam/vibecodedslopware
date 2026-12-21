@@ -1410,6 +1410,120 @@ test('bigger interiors: the fixture cap, furnished aisles, crowds and the cached
   assert.ok(sales > 100, `a grand house sells (${sales} in ten minutes)`);
 });
 
+// ---- the pet bar (js/ui-pet.js) on the pet rules in combat.js: stances and orders change what the pet does
+function petFight({ stance, rat = [10, 0] } = {}) {
+  const w = C.createWorld({ seed: 7, arenaRadius: 200, log: true });
+  const h = C.spawnFighter(w, 'wrangler', { team: 1, x: 0, y: 0, level: 10 });
+  assert.ok(C.useAbility(w, h, 'call_the_cart').ok);
+  for (let i = 0; i < 22; i++) C.step(w, 0.1);
+  const p = C.petOf(w, h);
+  assert.ok(p, 'Call the Cart gives a controllable pet');
+  const m = C.spawnMonster(w, { name: 'Test Rat', hp: 100000, armor: 'cloth', speed: 0, basic: { name: 'Bite', damage: 1, range: 2, interval: 3, school: 'physical' } }, { x: rat[0], y: rat[1] });
+  if (stance) assert.ok(C.petCommand(w, h, stance).ok);
+  const run = s => { for (let i = 0; i < s * 10; i++) C.step(w, 0.1); };
+  return { w, h, p, m, run };
+}
+test('pet bar: a new pet is defensive and follows; timed turrets are not controllable', () => {
+  const { w, h, p } = petFight();
+  assert.equal(p.stance, 'defensive'); assert.equal(p.order, 'follow');
+  assert.deepEqual(p.petSkills.map(k => k.id), ['rattle']); assert.equal(p.autocast.rattle, true);
+  assert.equal(C.petCommand(w, h, 'nonsense').ok, false);
+  const s = C.spawnFighter(w, 'stocker', { team: 2, x: 50, y: 50, level: 10 });
+  assert.ok(C.useAbility(w, s, 'crate_turret').ok);
+  assert.equal(C.petOf(w, s), null, 'the crate turret has no pet bar');
+  // the stance carries over to the next pet
+  C.petCommand(w, h, 'passive'); h.cooldowns.call_the_cart = 0;
+  p.alive = false; assert.ok(C.useAbility(w, h, 'call_the_cart').ok);
+  for (let i = 0; i < 22; i++) C.step(w, 0.1);
+  assert.equal(C.petOf(w, h).stance, 'passive');
+});
+test('pet bar: passive never attacks on its own, Attack sends it in anyway', () => {
+  const { w, h, p, m, run } = petFight({ stance: 'passive' });
+  h.autoTarget = m.id;                       // the owner fights the rat
+  m.autoTarget = h.id;                       // and the rat fights back
+  run(5);
+  assert.equal(p.stats.dmgDone, 0, 'passive: nothing');
+  assert.ok(C.dist(p, h) < 4, 'it stays at heel');
+  assert.ok(C.petCommand(w, h, 'attack', m.id).ok);
+  run(5);
+  assert.ok(p.stats.dmgDone > 0, 'Attack: it goes in');
+  assert.equal(p.stance, 'passive', 'an order leaves the stance alone');
+  assert.equal(C.petCommand(w, h, 'attack', h.id).ok, false, 'no attacking a friend');
+});
+test('pet bar: defensive fights what the owner fights and what attacks them; aggressive starts its own fights', () => {
+  let f = petFight();
+  f.h.autoTarget = f.m.id; f.run(5);
+  assert.ok(f.p.stats.dmgDone > 0, 'defensive: the owner\'s target');
+  f = petFight();
+  f.m.autoTarget = f.h.id; f.run(5);
+  assert.ok(f.p.stats.dmgDone > 0, 'defensive: whatever hits its owner');
+  f = petFight({ rat: [9, 0] });
+  f.run(5);
+  assert.equal(f.p.stats.dmgDone, 0, 'defensive: leaves a quiet monster alone');
+  f = petFight({ stance: 'aggressive', rat: [9, 0] });
+  f.run(5);
+  assert.ok(f.p.stats.dmgDone > 0, 'aggressive: goes for a monster near it');
+  f = petFight({ stance: 'aggressive', rat: [30, 0] });
+  f.run(5);
+  assert.equal(f.p.stats.dmgDone, 0, 'aggressive: but only within 12 m');
+});
+test('pet bar: Follow drops the fight and comes back, Stay holds the spot, the leash pulls it home', () => {
+  let f = petFight();
+  f.h.autoTarget = f.m.id; f.run(4);
+  const hit = f.p.stats.dmgDone; assert.ok(hit > 0);
+  assert.ok(C.petCommand(f.w, f.h, 'follow').ok);
+  f.run(2.5);
+  assert.equal(f.p.stats.dmgDone, hit, 'no hits for the recall window');
+  assert.ok(C.dist(f.p, f.h) < 4, 'back at heel');
+  f.run(4);
+  assert.ok(f.p.stats.dmgDone > hit, 'then defensive again: the owner is still on the rat');
+  // stay
+  f = petFight();
+  assert.ok(C.petCommand(f.w, f.h, 'stay').ok);
+  const at = { x: f.p.x, y: f.p.y };
+  f.h.x = -30; f.run(3);
+  assert.ok(Math.hypot(f.p.x - at.x, f.p.y - at.y) < 0.5, 'it holds its spot while its owner walks off');
+  f.h.x = 0; f.h.autoTarget = f.m.id; f.run(3);
+  assert.equal(f.p.stats.dmgDone, 0, 'staying: the rat is out of reach, so no chase');
+  assert.ok(C.petCommand(f.w, f.h, 'attack', f.m.id).ok); f.run(3);
+  assert.ok(f.p.stats.dmgDone > 0, 'an Attack order takes it off the spot');
+  f.m.alive = false; f.h.autoTarget = null; f.run(4);
+  assert.ok(Math.hypot(f.p.x - at.x, f.p.y - at.y) < 0.6, 'and it goes back to the spot after');
+  // leash: a fight it picked itself, its owner 40+ m away
+  f = petFight({ stance: 'aggressive', rat: [6, 0] });
+  f.run(2); assert.ok(f.p.autoTarget === f.m.id);
+  f.h.x = -60; f.run(1);
+  assert.equal(f.p.autoTarget, null, 'too far from its owner: it drops the fight');
+});
+test('pet bar: Rattle taunts on autocast, not when switched off, and on a click', () => {
+  let f = petFight();
+  f.m.autoTarget = f.h.id; f.run(3);
+  assert.equal(f.m.tauntedBy, f.p.id, 'autocast: the monster on its owner turns on the golem');
+  assert.equal(f.m.autoTarget, f.p.id);
+  f = petFight();
+  assert.equal(C.petAutocast(f.w, f.h, 'rattle'), false);
+  assert.equal(f.h.petAutocast.rattle, false, 'the choice is kept for the next pet');
+  f.m.autoTarget = f.h.id; f.run(3);
+  assert.equal(f.m.tauntedBy, undefined, 'autocast off: no taunt');
+  assert.ok(C.petSkill(f.w, f.h, 'rattle').ok, 'a click still uses it');
+  assert.equal(f.m.tauntedBy, f.p.id);
+  assert.equal(C.petSkill(f.w, f.h, 'rattle').reason, 'cooldown');
+});
+test('pet bar keys: Shift chords by default, rebindable, never on the walking keys', async () => {
+  const K = await import('../js/ui-keys.js');
+  K.reset();
+  assert.deepEqual(['petAttack', 'petFollow', 'petStay', 'petSkill1', 'petAggressive', 'petDefensive', 'petPassive'].map(K.keysOf).flat(), ['shift+1', 'shift+2', 'shift+3', 'shift+4', 'shift+5', 'shift+6', 'shift+7']);
+  assert.equal(K.report().dupes, 0);
+  assert.equal(K.chord({ key: '!', code: 'Digit1', shiftKey: true }), 'shift+1', 'from the physical key, whatever the layout prints');
+  assert.equal(K.chord({ key: '1', code: 'Digit1' }), null);
+  assert.equal(K.chord({ key: 'Shift', code: 'ShiftLeft', shiftKey: true }), null);
+  assert.equal(K.actionOf('shift+1'), 'petAttack'); assert.equal(K.actionOf('1'), 'skill1', 'the bare key is still the action bar');
+  assert.equal(K.label('petAttack'), 'S1'); assert.equal(K.pretty('ctrl+1'), 'Ctrl+1');
+  assert.ok(K.set('petAttack', 0, 'ctrl+1').ok); assert.equal(K.actionOf('ctrl+1'), 'petAttack');
+  assert.equal(K.set('up', 0, 'shift+w').ok, false);
+  assert.equal(K.set('petStay', 0, 'shift+escape').ok, false);
+  K.reset();
+});
 // js/travel.js: the Runaway Trolley and Overnight Shipping
 test('travel: trolley speed stays under the server walk limit; docks stamp, charge by roads and land you at the next dock', async () => {
   const T = await import('../js/travel.js');
@@ -1621,4 +1735,65 @@ test('work XP and Trade Orders: crafting, gathering and PvP kills pay XP; an ord
   const a = G.pvpXp('rival-1', G.char.level), b = G.pvpXp('rival-1', G.char.level), d = G.pvpXp('rival-2', G.char.level);
   assert.ok(a > 0 && b === 0 && d > 0, `a kill pays, the same victim again does not (${a} ${b} ${d})`);
   void gold0;
+});
+
+// ---- the Cart Golem's basket (js/cart.js): extra bag space while the golem lives, spilled when it dies
+test('cart: 8 slots, stacks like the bag, moves and swaps between bag and cart, spills everything', async () => {
+  const Cart = await import('../js/cart.js');
+  const c = Cart.newCart();
+  assert.equal(c.slots.length, 8); assert.ok(Cart.hasCart('wrangler') && !Cart.hasCart('stocker'));
+  assert.ok(Cart.add(c, { ...D.makeGood('rat_tails', 3), uid: 'a' }));
+  assert.ok(Cart.add(c, { ...D.makeGood('rat_tails', 2), uid: 'b' }));
+  assert.equal(c.slots.filter(Boolean).length, 1, 'a stack tops up'); assert.equal(c.slots[0].qty, 5);
+  for (let k = 1; k < 8; k++) assert.ok(Cart.add(c, { ...D.makeGear(rng(k), 3), uid: 'g' + k }));
+  assert.equal(Cart.freeSlots(c), 0);
+  assert.equal(Cart.add(c, { ...D.makeGear(rng(99), 3), uid: 'x' }), false, 'the ninth does not fit');
+  const bag = Bag.newBag(); bag.slots[2] = { ...D.makeGood('mimic_teeth', 1), uid: 'm' };
+  assert.ok(Cart.move(bag, c, 'bag', 2, 'cart', 0).ok);
+  assert.equal(bag.slots[2].id, 'rat_tails', 'a taken slot swaps'); assert.equal(c.slots[0].id, 'mimic_teeth');
+  assert.equal(Cart.move(bag, c, 'bag', 3, 'cart', 1).reason, 'nothing in that slot');
+  assert.equal(Cart.move(bag, c, 'bag', 2, 'cart', 8).reason, 'no such slot');
+  const out = Cart.spill(c);
+  assert.equal(out.length, 8); assert.ok(Cart.isEmpty(c), 'nothing left behind');
+  assert.equal(Cart.cloneCart(null).slots.length, 8);
+});
+test('cart: the golem holds items, loot overflows into it, dismissing keeps them, its death drops them all', async () => {
+  const G = createGame({ seed: 31 });
+  await G.start({ name: 'Herder', race: 'hearthfolk', cls: 'wrangler', ruleset: 'pve' });
+  assert.equal(G.char.cart.slots.length, 8, 'a Wrangler starts with an empty cart');
+  G.give(D.makeGood('mimic_teeth', 2));
+  const i = G.char.bag.slots.findIndex(s => s?.id === 'mimic_teeth');
+  assert.equal(G.toCart(i).ok, false, 'closed while the golem is not out');
+  assert.equal(G.cartOpen(), false);
+  // Call the Cart
+  G.char.level = 5; G.rebuildHero();
+  assert.ok(G.cast(0).ok);
+  for (let k = 0; k < 150; k++) G.step(1 / 60);
+  assert.ok(G.pet(), 'the golem is out'); assert.ok(G.cartOpen());
+  assert.ok(G.toCart(i).ok); assert.equal(G.char.bag.slots[i], null); assert.equal(G.char.cart.slots[0].id, 'mimic_teeth');
+  assert.ok(G.fromCart(0).ok); assert.ok(G.toCart(G.char.bag.slots.findIndex(s => s?.id === 'mimic_teeth')).ok);
+  // the bag is full: loot from the ground goes into the cart
+  while (G.char.bag.slots.includes(null)) G.give({ ...D.makeGear(rng(G.char.bag.slots.filter(Boolean).length + 3), 3) });
+  G.ground.push({ id: 'gtest', x: G.hero.x, z: G.hero.z, looted: true, item: { ...D.makeGood('rat_tails', 4), uid: 'rt' } });
+  assert.ok(G.pickup('gtest'), 'a full bag sends loot to the cart');
+  assert.equal(G.char.cart.slots.filter(Boolean).length, 2);
+  // the save keeps the cart; a zone change (the golem left behind) keeps it too
+  const saved = JSON.parse(JSON.stringify(G.char));
+  assert.equal(saved.cart.slots.filter(Boolean).length, 2);
+  G.enter('town'); assert.equal(G.pet(), null, 'the golem stayed behind');
+  assert.equal(G.char.cart.slots.filter(Boolean).length, 2, 'changing zone (golem dismissed) loses nothing');
+  assert.equal(G.ground.filter(g => g.item.id === 'rat_tails' || g.item.id === 'mimic_teeth').length, 0, 'and nothing was dropped');
+  // summon again, then the golem dies
+  G.hero.cooldowns.call_the_cart = 0; G.hero.res.cur = G.hero.res.max;
+  assert.ok(G.cast(0).ok); for (let k = 0; k < 150; k++) G.step(1 / 60);
+  const pet = G.pet(); assert.ok(pet);
+  const before = G.ground.length;
+  C.dealDamage(G.world, pet, pet, 1e7, { school: 'physical', direct: true, ability: 'test' });
+  for (let k = 0; k < 3; k++) G.step(1 / 60);
+  assert.equal(G.pet(), null);
+  assert.equal(G.char.cart.slots.filter(Boolean).length, 0, 'the basket is empty');
+  const fell = G.ground.slice(before);
+  assert.deepEqual(fell.map(g => g.item.id).sort(), ['mimic_teeth', 'rat_tails'], 'everything fell on the ground');
+  assert.ok(fell.every(g => Math.hypot(g.x - pet.x, g.z - pet.z) < 2), 'at the golem\'s body');
+  assert.ok(G.log.some(l => /spilled on the ground/.test(l.msg)), 'and it says so');
 });
