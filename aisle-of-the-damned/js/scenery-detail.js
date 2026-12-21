@@ -97,6 +97,19 @@ export const PAVE = {
   cobble: { tile: 'pave_cobble', color: '#94866e', ink: 1 }, pave: { tile: 'pave_flag', color: '#928977', ink: 1 },
   plank: { tile: 'pave_plank', color: '#94704a', ink: 0 }, asphalt: { tile: 'gnd_asphalt', color: '#5a5b60', ink: 0 },
 };
+// the weakest machines: the tile's colour and nothing else
+export function paveSimple(mat, kind) {
+  const D = PAVE[kind] || PAVE.cobble, U = { uSrfC: groundUniforms.uSrfC, uLP: { value: layerOf(D.tile) } };
+  mat.color.set(D.color);
+  mat.onBeforeCompile = s => {
+    Object.assign(s.uniforms, U);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aPv; varying vec2 vPv;').replace('#include <project_vertex>', `#include <project_vertex>\n  vPv = ${kind === 'plank' ? 'aPv.w < 0.5 ? aPv.yx : aPv.xy' : '(modelMatrix * vec4(transformed, 1.0)).xz'};`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vPv; uniform sampler2DArray uSrfC; uniform vec4 uLP;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb *= texture(uSrfC, vec3(vPv * uLP.yz, uLP.x)).rgb * 4.0;');
+  };
+  mat.customProgramCacheKey = () => 'aotd-pave-simple' + (kind === 'plank');
+  return mat;
+}
 export function paveSurface(mat, kind) {
   const D = PAVE[kind] || PAVE.cobble, wood = kind === 'plank', tar = kind === 'asphalt';
   mat.color.set(D.color);
@@ -149,7 +162,7 @@ export function paveSurface(mat, kind) {
             float n8 = 0.785398, a8 = floor(an / n8 + 0.5), a = an - a8 * n8, big = mod(a8, 2.0) < 0.5 ? 1.0 : 0.66, tip = (mid - 0.3) * big, w = 0.392699; vec2 v = rad * vec2(cos(a), abs(sin(a))), T = vec2(tip, 0.0), V = (mid * 0.3) * vec2(cos(w), sin(w)), dl = T - V;
             float sd = ((v.x - V.x) * dl.y - (v.y - V.y) * dl.x) / length(dl) * -1.0, inside = smoothstep(-0.012, 0.012, sd * 1.0);
             float line = max(smoothstep(0.045, 0.02, abs(sd)), smoothstep(0.03, 0.012, v.y) * inside) * step(rad, tip + 0.05);
-            tone = mix(tone, a > 0.0 ? vec3(1.12) : mix(vec3(0.8), vInk.rgb, 0.6), inside); cut = max(cut, line * 0.85);
+            tone = mix(tone, a > 0.0 ? vec3(1.12) : mix(vec3(0.74), vInk.rgb * 0.7, 0.5), inside); cut = max(cut, line * 0.5);
           }
           if (kuv.y >= 0.0) { vec2 g = vec2(length(dFdx(wp)), length(dFdy(wp))); vec2 kv = kuv * uLK.yz, gx = vec2(g.x, 0.0) * uLK.y, gy = vec2(0.0, g.y) * uLK.y;
             vec4 kc = textureGrad(uSrfC, vec3(kv, uLK.x), gx, gy), kn = textureGrad(uSrfN, vec3(kv, uLK.x), gx, gy);
@@ -175,7 +188,7 @@ export function paveSurface(mat, kind) {
         if (lit > 0.01) { vec4 ln = gN(uLL, wp + 2.0); col = mix(col, vec3(0.27, 0.16, 0.06) * l.rgb, lit); n = mix(n, ln, lit); }
         // the edge: stones go missing one by one and earth lies between the last of them; here and there one is gone further in
         float gone = edge + (id - 0.5) * 0.62 + (open - 0.6) * 0.34 + (d1.g - 1.0) * 0.6;
-        ${tar || wood ? '' : `float hole = smoothstep(0.03, 0.02, id) * smoothstep(1.03, 1.14, d2.g) * smoothstep(0.55, 0.7, n.w);
+        ${tar || wood ? '' : `float hole = smoothstep(0.03, 0.02, id) * smoothstep(1.06, 1.17, d2.g) * smoothstep(0.55, 0.7, n.w);
         if (hole > 0.01) { vec3 so = gC(uLS, wp).rgb; col = mix(col, vec3(0.105, 0.07, 0.038) * so, hole); n = mix(n, vec4(0.0, 0.0, 0.95, 0.75), hole); }`}
         diffuseColor.rgb = col; diffuseColor.a *= smoothstep(0.4, 0.62, gone) * smoothstep(0.0, 0.08, edge);
         gBump = n;

@@ -7,7 +7,7 @@ import * as THREE from '../../the-endgame-is-3d/vendor/three/build/three.module.
 import { waterField, lakeRadius } from './water.js';
 import { rng } from './rng.js';
 import { CHUNK } from './scale.js';
-import { groundMaterial, paveSurface, PAVE } from './scenery-detail.js';
+import { groundMaterial, paveSurface, paveSimple, PAVE } from './scenery-detail.js';
 
 export const PAD = 44;                       // how far the scenery runs past the playable square
 
@@ -555,22 +555,26 @@ function paveMaterial(kind) {
   const key = groundQuality.simple ? 'simple:' + kind : kind;
   if (paveMats.has(key)) return paveMats.get(key);
   const o = { roughness: 0.86, metalness: 0, vertexColors: true, transparent: true, depthWrite: false };
-  const m = groundQuality.simple ? new THREE.MeshLambertMaterial({ color: PAVE[kind]?.color || PAVE.cobble.color, vertexColors: true, transparent: true, depthWrite: false }) : paveSurface(new THREE.MeshStandardMaterial(o), kind);
+  const m = groundQuality.simple ? paveSimple(new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: false }), kind) : paveSurface(new THREE.MeshStandardMaterial(o), kind);
   paveMats.set(key, m);
   return m;
 }
 // Every square has a pattern of its own, drawn from where it lies and how big it is: the same town always gets the same.
+// Where a second, wider disc is laid round the same middle (a town's plaza lies in its square) it takes up the pattern.
+let lastInlay = null;
 const INKS = ['#4a5058', '#a89c84', '#8a5440', '#5c6a70', '#77694e', '#6a5a72'];
 function inlay(kind, x, z, r, seed) {
   if (!PAVE[kind]?.ink || r < 4) return [0.5, 0.5, 0.5, 0];
+  if (lastInlay && lastInlay.x === x && lastInlay.z === z && r > lastInlay.r) return lastInlay.ink;
   const h = hash2(Math.round(x * 4) + Math.round(r * 16), Math.round(z * 4), Math.round(seed * 7) + 5), h2 = hash2(Math.round(r * 16) + 3, Math.round(seed * 3), 91), c = hex(INKS[Math.floor(h2 * INKS.length)]);
-  return [c.r * 3.2, c.g * 3.2, c.b * 3.2, 1 + Math.floor(h * 3)];
+  lastInlay = { x, z, r, ink: [c.r * 3.2, c.g * 3.2, c.b * 3.2, 1 + Math.floor(h * 3)] };
+  return lastInlay.ink;
 }
-function paveMesh(kind, pos, col, idx, pv, ink = [0.5, 0.5, 0.5, 0]) {
+function paveMesh(kind, pos, col, idx, pv, ink = [0.5, 0.5, 0.5, 0], order = 1) {
   const g = new THREE.BufferGeometry(), n = pos.length / 3, ik = new Float32Array(n * 4); for (let i = 0; i < n; i++) ik.set(ink, i * 4);
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); g.setAttribute('aPv', new THREE.Float32BufferAttribute(pv, 4)); g.setAttribute('aInk', new THREE.BufferAttribute(ik, 4));
   g.setIndex(idx); g.computeVertexNormals();
-  const m = new THREE.Mesh(g, paveMaterial(kind)); m.receiveShadow = true; m.renderOrder = 1;
+  const m = new THREE.Mesh(g, paveMaterial(kind)); m.receiveShadow = true; m.renderOrder = order;
   return m;
 }
 // a road: pts [[x, z], ...], width w; the outer `feather` metres fade out. range: [i0, i1] builds only that run of
@@ -580,16 +584,19 @@ export function paveRibbon(kind, pts, w, { y = 0.012, feather = 0.7, tint = [1, 
   const n = pts.length, i0 = range ? range[0] : 0, i1 = range ? range[1] : n - 1;
   const inner = Math.min(0.5, w * 0.12);              // the stones start to thin out this far inside the edge
   let along = 0; for (let i = 1; i <= i0; i++) along += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
-  for (let i = i0; i <= i1; i++) {
-    const p = pts[i], a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
-    const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1, nx = -dz / l, nz = dx / l;
-    const wob = 1 + 0.1 * Math.sin(i * 1.7) + 0.06 * Math.sin(i * 4.1);
-    if (i > i0) along += Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]);
+  // boards lie square across the road, so on a bend their road is rounded off between the points
+  const sub = kind === 'plank' ? 5 : 1, at = i => pts[Math.max(0, Math.min(n - 1, i))], wobAt = i => 1 + 0.1 * Math.sin(i * 1.7) + 0.06 * Math.sin(i * 4.1);
+  for (let i = i0, row = 0, last = null; i <= i1; i++) for (let q = 0; q < (i < i1 ? sub : 1); q++, row++) {
+    const t = q / sub, a = at(i - 1), b = at(i), c = at(i + 1), d = at(i + 2), S = m => 0.5 * (2 * b[m] + (c[m] - a[m]) * t + (2 * a[m] - 5 * b[m] + 4 * c[m] - d[m]) * t * t + (3 * b[m] - a[m] - 3 * c[m] + d[m]) * t * t * t);
+    const D = m => c[m] - a[m] + 2 * (2 * a[m] - 5 * b[m] + 4 * c[m] - d[m]) * t + 3 * (3 * b[m] - a[m] - 3 * c[m] + d[m]) * t * t;
+    const p = [S(0), S(1)], dx = D(0), dz = D(1), l = Math.hypot(dx, dz) || 1, nx = -dz / l, nz = dx / l, wob = wobAt(i) + (wobAt(i + 1) - wobAt(i)) * t;
+    if (last) along += Math.hypot(p[0] - last[0], p[1] - last[1]);
+    last = p;
     for (const [off, alpha] of [[-w / 2 * wob - feather, 0], [-w / 2 * wob + inner, 1], [w / 2 * wob - inner, 1], [w / 2 * wob + feather, 0]]) {
       const x = p[0] + nx * off, z = p[1] + nz * off;
       pos.push(x, (heightAt ? Math.max(0, heightAt(x, z)) : 0) + y, z); col.push(tint[0], tint[1], tint[2], alpha); pv.push(along, off, w / 2, 0);
     }
-    if (i < i1) { const k = (i - i0) * 4; for (let s = 0; s < 3; s++) idx.push(k + s, k + s + 1, k + s + 4, k + s + 1, k + s + 5, k + s + 4); }
+    if (row) { const k = (row - 1) * 4; for (let s = 0; s < 3; s++) idx.push(k + s, k + s + 1, k + s + 4, k + s + 1, k + s + 5, k + s + 4); }
   }
   return paveMesh(kind, pos, col, idx, pv);
 }
@@ -614,7 +621,7 @@ export function paveDisc(kind, x, z, r, { y = 0.016, feather = 1.1, tint = [1, 1
     const k = 1 + i * 3, k2 = 1 + ((i + 1) % seg) * 3;
     idx.push(0, k2, k, k, k2, k + 1, k + 1, k2, k2 + 1, k + 1, k2 + 1, k + 2, k + 2, k2 + 1, k2 + 2);
   }
-  return paveMesh(kind, pos, col, idx, pv, inlay(kind, x, z, r, seed));
+  return paveMesh(kind, pos, col, idx, pv, inlay(kind, x, z, r, seed), 1.1 + 1 / (r + 10));            // over the roads that run into it, small over wide
 }
 export function paveRect(kind, x, z, w, d, { y = 0.012, feather = 0.8, tint = [1, 1, 1], rot = 0 } = {}) {
   const pos = [], col = [], idx = [], pv = [], c = Math.cos(rot), s = Math.sin(rot);
@@ -622,5 +629,5 @@ export function paveRect(kind, x, z, w, d, { y = 0.012, feather = 0.8, tint = [1
   const xs = [-w / 2 - feather, -w / 2 + e, w / 2 - e, w / 2 + feather], zs = [-d / 2 - feather, -d / 2 + e, d / 2 - e, d / 2 + feather];
   for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { const lx = xs[i], lz = zs[j]; pos.push(x + lx * c + lz * s, y, z - lx * s + lz * c); col.push(tint[0], tint[1], tint[2], (i === 0 || i === 3 || j === 0 || j === 3) ? 0 : 1); pv.push(lx, lz, w / 2, 2 + d / 2); }
   for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) { const a = j * 4 + i; idx.push(a, a + 4, a + 1, a + 1, a + 4, a + 5); }
-  return paveMesh(kind, pos, col, idx, pv, inlay(kind, x, z, Math.min(w, d) / 2 - 3, rot));
+  return paveMesh(kind, pos, col, idx, pv, inlay(kind, x, z, Math.min(w, d) / 2 - 3, rot), 1.1);
 }
