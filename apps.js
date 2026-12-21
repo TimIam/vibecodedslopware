@@ -1931,6 +1931,11 @@ window.SLOPWARE = {
      "n": 2,
      "date": "2026-12-21T14:03:39-07:00",
      "note": "Register Astra version 1, metadata and share cards"
+    },
+    {
+     "n": 3,
+     "date": "2026-12-21T14:22:49-07:00",
+     "note": "switch between illustrated Neon and Classic pixel graphics with G or the pause menu"
     }
    ]
   },
