@@ -113,6 +113,7 @@
     <div id="zone"></div>
     <div class="mapring"><canvas id="compass" width="264" height="264"></canvas></div>
     <div id="server"></div>
+    <button id="debugchip" hidden title="Debug menu (F9)">DEBUG F9</button>
   </div>
   <div id="actionbar">
     <div id="skillbar"></div>
@@ -151,10 +152,12 @@
 <div id="panel-npc" class="panel hidden"><header><h3 id="npcname">Townsperson</h3><b class="x" title="Close">&times;</b></header><div id="npc"></div></div>
 <div id="panel-map" class="panel hidden"><header><h3>The Long Counter</h3><b class="x" title="Close">&times;</b></header><p class="hint">Click a neighbouring zone to travel (out of combat).</p><div id="worldmap"></div></div>
 <div id="panel-craft" class="panel hidden"><header><h3>Professions</h3><b class="x" title="Close">&times;</b></header><p class="hint">One primary craft at a time, any number of gathering skills.</p><div id="craft"></div></div>
+<div id="panel-dock" class="panel hidden"><header><h3 id="dockname">Loading Dock</h3><b class="x" title="Close">&times;</b></header><p class="hint">Overnight Shipping: you, a produce crate, the back of a van.</p><div id="dock"></div></div>
+<div id="panel-debug" class="panel hidden"><header><h3>Debug</h3><b class="x" title="Close">&times;</b></header><div id="debugbody"></div></div>
 <div id="panel-settings" class="panel hidden"><header><h3>Settings</h3><b class="x" title="Close">&times;</b></header><div id="settings"></div></div>
 <div id="panel-help" class="panel hidden"><header><h3>Keys</h3><b class="x" title="Close">&times;</b></header><div class="help">
   <p><kbd>Click</kbd> ground to walk, a monster to attack, a door or NPC to use it. <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walks too.</p>
-  <p><kbd>1</kbd>-<kbd>6</kbd> skills (grey = learned at a later level). <kbd>Tab</kbd> nearest enemy. <kbd>E</kbd> use what you're next to.</p>
+  <p><kbd>1</kbd>-<kbd>6</kbd> skills (grey = learned at a later level). <kbd>Tab</kbd> nearest enemy. <kbd>E</kbd> use what you're next to. <kbd>X</kbd> rides a shopping trolley (faster; you fall off when hit).</p>
   <p><kbd>B</kbd> bag, <kbd>C</kbd> character, <kbd>L</kbd> quests, <kbd>M</kbd> map and travel, <kbd>K</kbd> professions and crafting, <kbd>O</kbd> settings, <kbd>Esc</kbd> close. <kbd>Enter</kbd> chats; <kbd>/</kbd> starts a command (try /help). Drag windows by their title bars. Walk up to herbs, ore and skinnable corpses and press <kbd>E</kbd> to gather.</p>
   <p>In your store: <kbd>R</kbd> rotates a fixture you're placing, right-click a fixture to sell it back.</p>
   <p>Customers react to price: <i class="em" data-emo="cheap"></i> cheap, <i class="em" data-emo="fair"></i> fair, <i class="em" data-emo="pricey"></i> pricey, <i class="em" data-emo="robbery"></i> robbery. The ledger remembers.</p></div></div>

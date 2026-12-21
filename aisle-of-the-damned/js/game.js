@@ -26,6 +26,7 @@ import * as WBoss from './worldboss.js';
 import { ECON, repairCost, PROPERTY } from './economy.js';
 import * as City from './city.js';
 import * as Prop from './property.js';
+import { attachTravel } from './travel.js';
 
 const C = F.C;
 // Brindlemarket is js/city.js's trade city: ~350 buildings on 17 streets in six districts, every one a property
@@ -1487,7 +1488,7 @@ export function createGame({ seed = 1 } = {}) {
           } else { const wl = Math.hypot(wx - h.x, wz - h.z) || 1; mx = (wx - h.x) / wl; mz = (wz - h.z) / wl; }
         }
       }
-      const l = Math.hypot(mx, mz), speed = F.moveSpeed(Wd, h);
+      const l = Math.hypot(mx, mz), speed = G.mountSpeed ? G.mountSpeed(F.moveSpeed(Wd, h)) : F.moveSpeed(Wd, h);   // riding the trolley (js/travel.js)
       const sp = speed > 0 && l && G.pvp?.active ? speed + (G.pvp.chase?.(mx,mz) || 0) : speed;
       if (l > 0 && sp > 0 && !h.casting) {
         const x = h.x, z = h.z;
@@ -1663,5 +1664,6 @@ export function createGame({ seed = 1 } = {}) {
   G.grubb = () => (G.enc ? grubbOf(G.world, G.enc) : null);
   G.repossessors = () => (G.enc ? repossessors(G.world, G.enc) : []);
   G.encounterStatus = () => (G.enc ? encounterStatus(G.world, G.enc) : null);
+  attachTravel(G, { say, online: () => Net.isOnline(), townSpawn: () => CITY.spawn });   // the trolley mount and the loading docks (js/travel.js)
   return G;
 }

@@ -28,7 +28,9 @@ import * as Env from './scenery.js';
 import { createPortraits } from './ui-portraits.js';   // live unit-frame portraits (render-to-texture head shots)
 import * as Chars from './chars.js';        // the fight's events pose the characters (which skill, which blow)
 import { createRig } from './camrig.js';   // the camera rig: damped follow, look-ahead, target lean, eased wheel zoom
-import { createAudio } from './audio.js';   // sound: the adaptive score, ambience and every effect, all synthesized (js/audio*.js)
+import { createAudio } from './audio.js';
+import * as UIDebug from './ui-debug.js';     // F9 debug menu with ?debug: look sliders, teleports, cheats (js/ui-debug.js)
+import * as UITravel from './ui-travel.js';   // the Loading Dock window and the trolley under the hero (js/ui-travel.js)   // sound: the adaptive score, ambience and every effect, all synthesized (js/audio*.js)
 
 const $ = s => document.querySelector(s);
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
@@ -198,6 +200,7 @@ function buildField(Zn) {
     const model = n.kind === 'store' ? 'fix_sign_price' : n.kind === 'vendor' ? 'staff_janitor' : n.kind === 'supplies' ? 'staff_stocker' : n.kind === 'story' ? 'customer_adventurer' : 'customer_villager';
     npcObjs.set('npc:' + n.id, put(model, n.x, n.z, { race: folkRace('npc:' + n.id) })); npcRing(n.x, n.z, n.kind === 'story' ? '#ffcf4a' : n.kind === 'giver' ? '#9ecbff' : '#cccccc');
   }
+  for (const it of G.interactables()) if (it.kind === 'dock') { npcObjs.set(it.id, put(it.model, it.x, it.z, { race: folkRace(it.id) })); npcRing(it.x, it.z, '#ffb347'); }   // the Loading Dock clerk (js/travel.js)
   otherRockMesh = sc.otherRock;                    // the Two Rocks: Other Rock is the one that gets dragged
 }
 function buildDungeon(floor) { env.dungeon(floor, G.mode === 'dungeon' ? G.inst?.id : null); }   // tiles, walls, rock, props, torches (scenery.js)
@@ -732,7 +735,7 @@ const moveTip = ev => UI.placeTip(tip, ev);
 function hideTip() { tip.classList.add('hidden'); }
 
 // ---------------------------------------------------------------- panels
-const panels = ['bag', 'char', 'vendor', 'fixture', 'visit', 'hire', 'ledger', 'party', 'help', 'quests', 'npc', 'map', 'craft', 'settings'];
+const panels = ['bag', 'char', 'vendor', 'fixture', 'visit', 'hire', 'ledger', 'party', 'help', 'quests', 'npc', 'map', 'craft', 'settings', 'dock', 'debug'];
 const panelSig = {};
 function openPanel(p) { $('#panel-' + p).classList.remove('hidden'); panelSig[p] = ''; renderPanels(true); }
 function closePanels(list = panels) { for (const p of list) $('#panel-' + p).classList.add('hidden'); if (list.includes('fixture')) selFix = null; }
@@ -1189,6 +1192,7 @@ addEventListener('keydown', ev => {
   else if (act === 'rotate' && build.type) build.rot = (build.rot + 1) % 2;
   else if (act === 'mutemusic' && !ev.repeat) { const m = UI.Prefs.get('musicMute') !== true; UI.Prefs.set('musicMute', m); G.say(m ? 'Music muted. N turns it back on.' : 'Music on.'); }
   else if (act?.startsWith('quick') && !ev.repeat) G.useQuick(+act.slice(5));
+  else if (act === 'mount' && !ev.repeat) G.mountUp();   // the Runaway Trolley (js/travel.js)
   else if (act === 'legendary' && !ev.repeat) G.castLegendary();
   else if (act === 'target') { if (UI.focusInUi()) return; ev.preventDefault(); const e = ev.shiftKey ? null : pickTab(); if (e) G.selectTarget(e); else UI.focusFrontWindow(); }   // no enemy in reach (or Shift): Tab walks the front window instead
   else if (k === 'escape') { const busy = panels.some(isOpen) || build.type || G.target; closePanels(); build.type = null; ghost.visible = false; G.selectTarget(null); UI.hideTip(); if (!busy) UI.Menu.toggleSys(true); }   // nothing left to close: the game menu
@@ -1242,9 +1246,14 @@ function render(dt) {
   FX.frame(dt);                                 // effects, hit reactions on the models, floating text
   env.render(dt, G.hero);                       // scene -> bloom -> tone map and grade (scenery.js)
   PORT.frame(dt);                               // at most one live portrait per frame (js/ui-portraits.js)
+  TRAVEL.sync(G.hero && objs.get('e' + G.hero.id)); DEBUG?.tick();   // the dock window, the trolley; the debug menu's place list
   syncLabels();
   hudT -= dt; if (hudT <= 0) { hudT = 0.1; renderHud(); }
 }
+// a debug jump, not a level-up: no card (__ad.setLevel, the debug menu)
+function debugSetLevel(l) { G.char.level = Math.max(1, Math.min(D.MAX_LEVEL, l)); G.rebuildHero(); G.hero.hp = G.hero.maxHp; lastLevel = G.char.level; buildSkillbar(); }
+const TRAVEL = UITravel.init({ G, Net, openPanel: () => openPanel('dock'), coins: UI.coins });
+const DEBUG = UIDebug.init({ G, env, Net, TOWN, setLevel: debugSetLevel, openPanel: () => openPanel('debug'), snap: () => { render(1 / 60); camFollow(0, true); render(0); renderHud(); } });
 buildTitle();
 // round 3: title -> servers -> characters -> create, the Esc menu, handbook tips, toasts (js/ui-menu.js, ui-tutorial.js, ui-toasts.js)
 UI.Menu.init({ G, Net, classes: G.classes, join: o => join(o), validate, confirm: confirmBox, openPanel, showSettings: t => UI.Settings.show(t), loading: (t, s) => UI.Loading.show(t, s),
@@ -1333,7 +1342,8 @@ if (navigator.webdriver || ['localhost', '127.0.0.1', '[::1]'].includes(location
   panel(p, on = true) { if (on) openPanel(p); else closePanels([p]); if (p === 'fixture') { selFix = G.shop.fixtures.find(f => D.FIXTURES[f.type].slots)?.id; openPanel('fixture'); } renderPanels(true); },
   selectRecipe(id) { selRecipe = id; renderPanels(true); },
   confirmYes() { $('#confirm-yes').click(); }, clickPrimary(id) { $(`#craft [data-prim="${id}"]`)?.click(); return !$('#confirm').classList.contains('hidden'); },
-  setLevel(l) { G.char.level = Math.max(1, Math.min(D.MAX_LEVEL, l)); G.rebuildHero(); G.hero.hp = G.hero.maxHp; lastLevel = G.char.level; buildSkillbar(); },   // a debug jump, not a level-up: no card
+  setLevel: l => debugSetLevel(l),
+  mount: () => G.mountUp(), mountState: () => G.mountState(), docks: () => G.dockList(), dock: () => G.dockHere(), ship: to => G.shipTo(to), debug: () => DEBUG,
   heal() { G.hero.hp = G.hero.maxHp; G.hero.res.cur = G.hero.res.max; },
   // character-art hooks: where a world point is on screen, the hero's model, the camera rig, a full set of gear of one rarity
   project: (x, y, z) => toScreen(x, y, z), heroObj: () => objs.get('e' + G.hero?.id), objOf: key => objs.get(key), rig: RIG,
