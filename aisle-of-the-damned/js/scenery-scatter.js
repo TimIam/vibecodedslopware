@@ -165,6 +165,8 @@ const CHUNK = 44;
 // Fields are full of monsters: nothing that grows in the open may stand taller than this. [its height at scale 1, the most it may be]
 const KNEE = { grass: [0.42, 0.46], grass_tall: [0.62, 0.55], wheat: [0.62, 0.58], fern: [0.5, 0.52], bush_dry: [0.62, 0.62], reeds: [1.1, 0.95], bush: [0.78, 0.8], bush_flower: [0.74, 0.8] };
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _e = new THREE.Euler(), _c = new THREE.Color();
+// A crown's shadow needs its cores (first in the index) and only some of its cards, which come in no order.
+const thin = (r, o, c, sc, g) => { g.setDrawRange(0, Math.floor(g.index.count / 3 * 0.35) * 3); }, whole = (r, o, c, sc, g) => { g.setDrawRange(0, Infinity); };
 // items: [{ x, y, z, rot, s, sy, color, tilt }]. Returns a Group (filled when the atlas has loaded).
 export function scatter(name, items, { cast = true, receive = true, chunk = CHUNK, geometry = null, material = null } = {}) {
   const group = new THREE.Group(); group.name = 'scatter:' + name;
@@ -191,7 +193,7 @@ export function scatter(name, items, { cast = true, receive = true, chunk = CHUN
       });
       im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
       im.castShadow = cast && !part.glow; im.receiveShadow = receive;
-      if (part.material === MATS.leaf) im.customDepthMaterial = leafDepth;
+      if (part.material === MATS.leaf) { im.customDepthMaterial = leafDepth; im.onBeforeShadow = thin; im.onAfterShadow = whole; }
       im.computeBoundingSphere();
       group.add(im);
     }

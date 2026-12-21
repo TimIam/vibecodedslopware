@@ -145,6 +145,7 @@ export function leafSheet(S = 1024) {
   for (const [name, k] of Object.entries(CELL)) {
     g.save(); g.translate((k % 4) * cs, Math.floor(k / 4) * cs); g.beginPath(); g.rect(0, 0, cs, cs); g.clip(); PAINT[name](g, cs, rng(4100 + k * 37)); g.restore();
   }
+  g.fillStyle = 'rgb(128,128,128)'; g.fillRect(2 * cs, 3 * cs, S / 170, S / 170);        // a flat spot in the corner of `mass`: plain paint for apples, tags, snow (natkit.py FLAT)
   // where nothing is painted the colour is the cell's own average, so mipmaps and soft edges never pull in black
   const img = g.getImageData(0, 0, S, S), d = img.data;
   for (let k = 0; k < 16; k++) {

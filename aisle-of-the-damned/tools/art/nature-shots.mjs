@@ -4,7 +4,7 @@
 //
 //   node aisle-of-the-damned/tools/art/nature-shots.mjs --out <dir> --lineup 'tree_oak,tree_pine;bush,fern' [--ground zone] [--gap 5] [--cols 5]
 //   node aisle-of-the-damned/tools/art/nature-shots.mjs --out <dir> --groves 'middling_wood;furrowfield@12,30' [--of ^scatter:tree_]
-//        [--clock 0.3] [--px 1600x900] [--gfx high] [--tag x] [--span metres: a wider or closer view]
+//        [--clock 0.3] [--px 1600x900] [--gfx high] [--tag x] [--span metres: a wider or closer view] [--time] [--root <another copy of the repo>]
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -22,9 +22,10 @@ async function loadPlaywright() {
 }
 const { chromium } = await loadPlaywright();
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.glb': 'model/gltf-binary', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml' };
+const site = path.resolve(opt('root', root));             // another copy of the repo, to compare with
 const server = http.createServer((req, res) => {
-  let f = path.join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname));
-  if (!f.startsWith(root)) { res.writeHead(403); return res.end(); }
+  let f = path.join(site, decodeURIComponent(new URL(req.url, 'http://x').pathname));
+  if (!f.startsWith(site)) { res.writeHead(403); return res.end(); }
   if (fs.existsSync(f) && fs.statSync(f).isDirectory()) f = path.join(f, 'index.html');
   if (!fs.existsSync(f)) { res.writeHead(404); return res.end('nf'); }
   res.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream', 'cache-control': 'no-store' }); fs.createReadStream(f).pipe(res);
@@ -46,7 +47,7 @@ try {
     await page.waitForTimeout(1900);
     await page.evaluate(() => window.__ad.render()); await page.waitForTimeout(300);
     const f = path.join(out, `${tag}${name}.png`); await page.screenshot({ path: f });
-    const st = await page.evaluate(() => { const a = window.__ad, r = a.env.post.renderer; r.info.autoReset = false; r.info.reset(); a.env.render(0.016, a.G.hero); const i = { calls: r.info.render.calls, ktris: Math.round(r.info.render.triangles / 1000) }; r.info.autoReset = true; return i; });
+    const st = await page.evaluate(timed => { const a = window.__ad, r = a.env.post.renderer, gl = r.getContext(); let ms; if (timed) { const t = []; for (let k = 0; k < 9; k++) { const t0 = performance.now(); for (let i = 0; i < 25; i++) { a.env.render(0.016, a.G.hero); gl.finish(); } t.push((performance.now() - t0) / 25); } ms = +t.sort((x, y) => x - y)[2].toFixed(2); } r.info.autoReset = false; r.info.reset(); a.env.render(0.016, a.G.hero); const i = { calls: r.info.render.calls, ktris: Math.round(r.info.render.triangles / 1000) }; r.info.autoReset = true; if (timed) i.ms = ms; return i; }, !!opt('time', false));
     console.log('shot', f, JSON.stringify(st));
   };
   if (opt('sheet', false)) {                 // the leaf sheet on grey

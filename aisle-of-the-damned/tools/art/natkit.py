@@ -10,6 +10,7 @@ from mathutils import Vector, Matrix, Quaternion, noise
 from mathutils.bvhtree import BVHTree
 
 CELL = dict(oak=0, round=1, pine=2, willow=3, apple=4, thorn=5, fern=6, grass=7, seed=8, reed=9, wheat=10, sprig=11, petal=12, clover=13, mass=14, twig=15)
+FLAT = (0.5 + 1.5 / 1024, 0.75 + 1.5 / 1024)            # the sheet's spot of plain mid grey
 GLOWS = {'glow_warm': ('#ffc46a', 2.6), 'glow_fire': ('#ff8a2a', 4.0), 'glow_cyan': ('#6af0ff', 3.0), 'glow_green': ('#8dff7a', 2.6), 'glow_violet': ('#c08aff', 2.6), 'glow_ice': ('#a8e4ff', 1.6)}
 TAU = math.tau
 UP = Vector((0, 0, 1))
@@ -402,6 +403,18 @@ def write_glb(path, props):
         return mat_ix[name]
     for P in props:
         prims = []
+        if 'fol' in P.prims and P.name.startswith(('tree_', 'fern', 'reeds')):        # small painted parts ride along with the leaves
+            b = P.prims['fol']
+            for q in ('env', 'env_ds', 'srfw_snow'):
+                a = P.prims.pop(q, None)
+                if a:
+                    k = len(b['p']); b['i'] += [i + k for i in a['i']]; b['p'] += a['p']; b['n'] += a['n']; b['c'] += a['c']; b['u'] += [FLAT] * len(a['p'])
+        if 'fol' in P.prims and P.name.startswith('tree_'):                           # cores first, cards in no order: the shadow draws only the first third
+            b = P.prims['fol']; I = b['i']; core, rest = [], []
+            for q in range(0, len(I) - 2, 3):
+                u = b['u'][I[q]]; (core if 0.5 < u[0] < 0.75 and u[1] > 0.75 and u != FLAT else rest).append(I[q:q + 3])
+            pairs = [rest[q:q + 2] for q in range(0, len(rest), 2)]; random.Random(5).shuffle(pairs)
+            b['i'] = [i for t in core for i in t] + [i for p in pairs for t in p for i in t]
         if 'env' in P.prims and 'env_ds' in P.prims:                              # one draw fewer
             a, b = P.prims.pop('env'), P.prims['env_ds']; k = len(b['p'])
             b['i'] += [i + k for i in a['i']]

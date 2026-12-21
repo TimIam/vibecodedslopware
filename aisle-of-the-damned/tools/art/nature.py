@@ -136,9 +136,9 @@ def _(m):
         a0 = m.rnd.random() * TAU; r = 0.172 * (1 - 0.5 * z / 4.4) + 0.006; c0 = at(z); arc = 2.6 * span; prev = None
         for k in range(5):
             a = a0 + arc * k / 4; n = Vector((math.cos(a), math.sin(a), 0)); hh = w * (0.35 if k in (0, 4) else 1) / 2
-            cur = (m.vert('env', c0 + n * r - UP * hh, n, '#2e2a28'), m.vert('env', c0 + n * r + UP * hh, n, '#4a423c'))
+            cur = (m.vert('srfw_plaster', c0 + n * r - UP * hh, n, '#2e2a28'), m.vert('srfw_plaster', c0 + n * r + UP * hh, n, '#4a423c'))
             if prev:
-                m.quad('env', prev[0], cur[0], cur[1], prev[1])
+                m.quad('srfw_plaster', prev[0], cur[0], cur[1], prev[1])
             prev = cur
     for a, t, L in ((0.4, 0.62, 1.1), (2.6, 0.7, 1.1), (4.3, 0.78, 1.0), (1.5, 0.86, 0.9)):
         limb(m, pts, t, a, 48, L, 0.06, '#c8bca8', paint, seg=4, n=3, mat='srfw_plaster')
@@ -267,7 +267,7 @@ def bare(m, h, r, c, limbs, tips_col, seg=7, lean=(0.12, 0.05), twigs=True, pain
 @prop('tree_dead')
 def _(m):
     c = '#80705e'; pts, pt, ends = bare(m, 3.6, 0.27, c, [(0.2, 0.55, 1.7, 38), (2.2, 0.66, 1.6, 42), (3.9, 0.6, 1.5, 34), (5.1, 0.82, 1.3, 50), (1.2, 0.88, 1.2, 55)], '#b8a68a', mossy=0.3)
-    m.lump(pts[3] + Vector((0.16, -0.12, 0)), (0.1, 0.1, 0.16), '#241c18', mat='env', amp=0.05)                                    # the hollow
+    m.lump(pts[3] + Vector((0.16, -0.12, 0)), (0.1, 0.1, 0.16), '#241c18', mat='srfw_bark', amp=0.05)                                    # the hollow
     m.crown([(ends[2][0] + Vector((0, 0, -0.05)), (0.34, 0.32, 0.18))], 'round', '#6a5a30', '#a08444', '#d2b062', size=0.42, core=0.5, stray=0.4)   # the last leaves
 
 
@@ -348,13 +348,13 @@ def toadstool(m, h, r, cap, spots, stem=('#b8a98c', '#f0e8d2'), gill=('#8a6a5a',
 
         def under_paint(p, n, a, t):
             return mul(mix(gill[0], gill[1], smooth(0.1, 0.95, t)), 0.5 + 0.45 * t)
-        m.lathe(under, seg, under_paint, 'srfw_mushroom_gill', wob=0.02, wave=r * 0.05)
+        m.lathe(under, seg, under_paint, 'srfw_mushroom_cap', wob=0.02, wave=r * 0.05)
         for k in range(seg * 2):                                               # the gills
             a = TAU * k / (seg * 2); o = Vector((math.cos(a), math.sin(a), 0)); s = Vector((-o.y, o.x, 0)); q = []
             for rr, z in ((rs * 1.3, 0.02), (r * 0.52, -0.02), (r * 0.9, lip * 0.72), (r * 0.86, lip * 0.55 + 0.05), (r * 0.5, 0.05), (rs * 1.3, 0.07)):
                 low = z < 0.03 and rr < r * 0.89
-                q.append(m.vert('glow_%s' % glow if glow and k % 4 == 0 else 'srfw_mushroom_gill', o * rr + UP * (z - (r * 0.055 if low else 0)), s, mul(gill[1] if low else gill[0], 1.0)))
-            mt = 'glow_%s' % glow if glow and k % 4 == 0 else 'srfw_mushroom_gill'
+                q.append(m.vert('glow_%s' % glow if glow and k % 4 == 0 else 'srfw_mushroom_cap', o * rr + UP * (z - (r * 0.055 if low else 0)), s, mul(gill[1] if low else gill[0], 1.0)))
+            mt = 'glow_%s' % glow if glow and k % 4 == 0 else 'srfw_mushroom_cap'
             m.quad(mt, q[0], q[1], q[4], q[5]); m.quad(mt, q[1], q[2], q[3], q[4]); m.quad(mt, q[5], q[4], q[1], q[0]); m.quad(mt, q[4], q[3], q[2], q[1])
         m.lathe(prof, seg, top_paint, 'srfw_mushroom_cap', wob=0.05, wave=r * 0.06)
         for k in range(warts):                                                 # raised warts, big near the crown
@@ -363,11 +363,11 @@ def toadstool(m, h, r, cap, spots, stem=('#b8a98c', '#f0e8d2'), gill=('#8a6a5a',
             z = zz[0] if zz else r * dome; slope = Vector((math.cos(a) * f * 0.9, math.sin(a) * f * 0.9, 1)).normalized(); s = r * m.rnd.uniform(0.07, 0.15) * (1.1 - 0.35 * f) * (0.62 if glow and k % 3 == 1 else 1)
             m.lump((math.cos(a) * rr, math.sin(a) * rr, z), (s, s * m.rnd.uniform(0.75, 1.0), s * 0.42), mul(spots, 0.86), mat='glow_%s' % glow if glow and k % 3 == 1 else 'srfw_mushroom_cap', top=spots, amp=0.14, rot=UP.rotation_difference(slope))
         if ring:
-            m.lathe([(rs * 1.02, -r * 0.42), (rs * 1.9, -r * 0.55), (rs * 2.15, -r * 0.62)], 13, lambda p, n, a, t: mul(stem[1], 0.95 - 0.25 * t), 'srfw_mushroom_gill', wob=0.12)
-            m.lathe([(rs * 2.15, -r * 0.62), (rs * 1.75, -r * 0.5), (rs * 1.0, -r * 0.36)], 13, lambda p, n, a, t: mul(stem[1], 0.8 + 0.2 * t), 'srfw_mushroom_gill', wob=0.12)
+            m.lathe([(rs * 1.02, -r * 0.42), (rs * 1.9, -r * 0.55), (rs * 2.15, -r * 0.62)], 13, lambda p, n, a, t: mul(stem[1], 0.95 - 0.25 * t), 'srfw_mushroom_cap', wob=0.12)
+            m.lathe([(rs * 2.15, -r * 0.62), (rs * 1.75, -r * 0.5), (rs * 1.0, -r * 0.36)], 13, lambda p, n, a, t: mul(stem[1], 0.8 + 0.2 * t), 'srfw_mushroom_cap', wob=0.12)
         for k in range(drip):                                                  # spore lanterns on threads
             a = TAU * k / drip + 0.5; o = Vector((math.cos(a), math.sin(a), 0)) * r * m.rnd.uniform(0.7, 0.9); L = r * m.rnd.uniform(0.25, 0.6)
-            m.tube([o + UP * lip * 0.6, o + UP * (lip * 0.6 - L)], (0.012, 0.008), gill[1], seg=3, mat='srfw_mushroom_gill', cap=False); m.lump(o + UP * (lip * 0.6 - L), (0.07, 0.07, 0.1), '#ffffff', mat='glow_%s' % glow, amp=0.04)
+            m.tube([o + UP * lip * 0.6, o + UP * (lip * 0.6 - L)], (0.012, 0.008), gill[1], seg=3, mat='srfw_mushroom_cap', cap=False); m.lump(o + UP * (lip * 0.6 - L), (0.07, 0.07, 0.1), '#ffffff', mat='glow_%s' % glow, amp=0.04)
     return top
 
 
@@ -564,13 +564,11 @@ def _(m): boulder(m, [((0, 0, 0.2), (0.6, 0.48, 0.42), 9), ((0.33, 0.14, 0.08), 
 @prop('rock_m')
 def _(m):
     boulder(m, [((0, 0, 0.45), (1.05, 0.88, 0.8), 13), ((0.82, 0.3, 0.2), (0.5, 0.48, 0.42), 9), ((-0.75, -0.42, 0.12), (0.36, 0.34, 0.3), 8)], 8, 760, 0.05, moss=0.22, step=0.24, bed=0.035, h=1.2)
-    weeds(m, ((0.5, -0.75, 1.0), (-0.95, 0.3, 0.8)))
 
 
 @prop('rock_l')
 def _(m):
     boulder(m, [((0, 0, 0.85), (1.72, 1.42, 1.4), 15), ((0.35, 0.3, 1.7), (1.0, 0.85, 0.65), 11), ((1.35, 0.5, 0.35), (0.9, 0.85, 0.75), 11), ((-1.3, -0.45, 0.2), (0.62, 0.6, 0.55), 9), ((0.5, -1.25, 0.1), (0.5, 0.42, 0.4), 8)], 21, 1500, 0.075, moss=0.24, step=0.34, bed=0.07, cracks=3, h=2.4)
-    weeds(m, ((1.0, -0.95, 1.2), (-1.65, 0.2, 1.0), (0.2, 1.5, 1.1)))
 
 
 @prop('rock_mossy')
@@ -579,7 +577,6 @@ def _(m):
     for x, y, s in ((0.95, 0.35, 0.8), (-0.35, -1.0, 0.7)):
         for k in range(4):
             a = m.rnd.random() * TAU; o = Vector((math.cos(a), math.sin(a), 0)); m.card((x, y, 0.0), (UP - o * 0.5).normalized(), (o + UP * 0.8).normalized(), 0.3 * s, 0.72 * s, 'fern', lambda u, v: mul(mix('#2f5230', '#7f9f4c', v), 0.75 + 0.3 * v), base=True, seg=2, droop=0.2 * s, norm=(UP + o * 0.4).normalized())
-    baby(m, 0.45, 0.78, 0.62, ('#a87a3a', '#e8c070'), None); baby(m, 0.62, 0.86, 0.45, ('#a87a3a', '#e8c070'), None)
 
 
 @prop('rock_snow')
@@ -715,9 +712,7 @@ def _(m):
 
 
 # ---------------------------------------------------------------- bushes
-def bush(m, masses, cell, dark, mid, light, size, stem='#5e4634', **k):
-    for a in (0.4, 2.2, 3.9, 5.3):
-        o = Vector((math.cos(a), math.sin(a), 0)); m.tube([(0, 0, -0.04), o * 0.14 + UP * 0.2, o * 0.36 + UP * 0.42], (0.045, 0.018), stem, seg=4, cap=False)
+def bush(m, masses, cell, dark, mid, light, size, **k):
     m.crown(masses, cell, dark, mid, light, size=size, sub=1, **k)
 
 
