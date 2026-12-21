@@ -108,6 +108,7 @@ try {
   assert.equal((await go(0, FIELD_HALF + 10, 1, 'furrowfield')).reason, 'bounds');
   await wait(.3);
   assert.equal((await move(0, 2)).ok, true);
+  await fixture('update aotd.field_motion set at_time=clock_timestamp()');      // a busy machine must not earn the step
   assert.equal((await move(0, 8)).ok, false);
   await wait(5000);
   assert.equal((await move(0, 18)).ok, false);

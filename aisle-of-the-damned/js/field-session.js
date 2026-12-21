@@ -296,7 +296,7 @@ export function connectField(G, net, init, { warn, onFight, ready }) {
   }
 
   // A background tab can lose requestAnimationFrame while still in a fight.
-  const background = setInterval(() => { if (document.hidden) void heartbeat(); }, 1000);
+  const background = setInterval(() => { if (globalThis.document?.hidden) void heartbeat(); }, 1000);
   schedule(0);
   return {
     get dangerous() { return dangerous; },
