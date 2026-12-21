@@ -28,6 +28,9 @@ def model(name):
     return lambda fn: SINGLE.__setitem__(name, fn) or fn
 
 
+SNOW = ('#7f9cc2', '#dfe8f3')             # snow in shade and in light: never paper white, the sun does that
+
+
 # ---------------------------------------------------------------- trunks
 def bark(m, base, h, moss='#6f8a3c', mossy=0.0, foot='#3a2c22', lit=1.22):
     """Dark and damp at the foot, warm where the light lands, a cool side, moss on one side low down."""
@@ -43,28 +46,28 @@ def bark(m, base, h, moss='#6f8a3c', mossy=0.0, foot='#3a2c22', lit=1.22):
     return paint
 
 
-def trunk(m, h, r, color, lean=(0.0, 0.0), n=6, seg=8, wander=0.07, roots=5, root_len=0.9, mossy=0.0, taper=0.6, lobe=0.42, paint=None, twist=0.0):
+def trunk(m, h, r, color, lean=(0.0, 0.0), n=6, seg=8, wander=0.07, roots=5, root_len=0.9, mossy=0.0, taper=0.6, lobe=0.42, paint=None, mat='srfw_bark'):
     """A trunk with a fluted foot and roots that run into the ground. Returns its points."""
     p, d, pts = Vector((0, 0, -0.12)), Vector((lean[0], lean[1], 1)).normalized(), [Vector((0, 0, -0.12))]
     for i in range(n):
         d = (d + Vector((m.rnd.uniform(-1, 1), m.rnd.uniform(-1, 1), 0.4)) * wander + UP * 0.04).normalized()
         p = p + d * ((h + 0.12) / n); pts.append(p.copy())
     pt = paint or bark(m, color, h, mossy=mossy)
-    m.tube(pts, lambda t: r * (taper + (1 - taper) * (1 - t)) * (1 + 0.85 * max(0.0, 1 - t * 5.5) ** 1.5), color, seg=seg, lobes=roots, lobe=lobe, paint=pt, solid=True)
+    m.tube(pts, lambda t: r * (taper + (1 - taper) * (1 - t)) * (1 + 0.85 * max(0.0, 1 - t * 5.5) ** 1.5), color, seg=seg, lobes=roots, lobe=lobe, paint=pt, solid=True, mat=mat)
     a0 = m.rnd.random() * TAU
     for k in range(roots):
-        a = a0 + TAU * k / roots + m.rnd.uniform(-0.25, 0.25); L = r * m.rnd.uniform(2.2, 3.4) * root_len; dx, dy = math.cos(a), math.sin(a); s = m.rnd.uniform(-0.5, 0.5)
-        m.tube([(dx * r * 0.75, dy * r * 0.75, r * 1.05), (dx * (r + L * 0.35), dy * (r + L * 0.35), r * 0.42), (dx * (r + L * 0.72) - dy * s * L * 0.3, dy * (r + L * 0.72) + dx * s * L * 0.3, r * 0.12), (dx * (r + L) - dy * s * L * 0.6, dy * (r + L) + dx * s * L * 0.6, -0.08)],
-               (r * 0.42, r * 0.1), color, seg=5, cap=False, paint=pt)
+        a = a0 + TAU * k / roots + m.rnd.uniform(-0.25, 0.25); L = r * m.rnd.uniform(1.5, 2.5) * root_len; dx, dy = math.cos(a), math.sin(a); s = m.rnd.uniform(-0.5, 0.5)
+        m.tube([(dx * r * 0.6, dy * r * 0.6, r * 1.25), (dx * (r + L * 0.3), dy * (r + L * 0.3), r * 0.4), (dx * (r + L * 0.7) - dy * s * L * 0.3, dy * (r + L * 0.7) + dx * s * L * 0.3, r * 0.04), (dx * (r + L) - dy * s * L * 0.6, dy * (r + L) + dx * s * L * 0.6, -r * 0.3)],
+               (r * 0.55, r * 0.22), color, seg=5, cap=False, paint=pt, mat=mat)
     return pts, pt
 
 
-def limb(m, pts, t, a, elev, length, r, color, paint, n=4, seg=5, up=0.3, wander=0.16, forks=0, droop=0.0):
+def limb(m, pts, t, a, elev, length, r, color, paint, n=4, seg=5, up=0.3, wander=0.16, forks=0, droop=0.0, mat='srfw_bark'):
     """A limb out of a trunk at t (0..1 of its points). Returns [tip, ...] (the forks' tips too)."""
     f = t * (len(pts) - 1); i = min(len(pts) - 2, int(f)); p = pts[i].lerp(pts[i + 1], f - i)
     e = math.radians(elev); d = Vector((math.cos(a) * math.cos(e), math.sin(a) * math.cos(e), math.sin(e)))
     way = m.path(p, d, length, n=n, up=up, wander=wander, droop=droop)
-    m.tube(way, (r, r * 0.38), color, seg=seg, paint=paint)
+    m.tube(way, (r, r * 0.38), color, seg=seg, paint=paint, mat=mat)
     tips = [way[-1]]
     for k in range(forks):
         q = way[max(1, len(way) - 2 - k)]; b = a + (1 if k % 2 else -1) * m.rnd.uniform(0.6, 1.1)
@@ -96,7 +99,7 @@ def _(m):
     for a, t, L in ((0.3, 0.72, 1.7), (2.3, 0.8, 1.6), (4.2, 0.7, 1.75), (5.4, 0.92, 1.5), (1.3, 0.96, 1.5)):
         limb(m, pts, t, a, 38, L, 0.15, c, pt, forks=1)
     m.crown([(top + Vector((0.1, 0, 1.75)), (1.65, 1.6, 1.15)), ((1.55, 0.55, 3.65), (1.25, 1.15, 0.85)), ((-1.35, 1.0, 3.75), (1.2, 1.15, 0.85)), ((-0.8, -1.5, 3.55), (1.25, 1.1, 0.82)), ((1.05, -1.25, 3.95), (1.05, 1.0, 0.78)), ((0.55, 1.75, 4.05), (0.9, 0.9, 0.7))],
-            'oak', '#23491f', '#4f8a34', '#a9c957', size=1.12, accent=('#d8c04a', 0.05))
+            'oak', '#23491f', '#4f8a34', '#a9c957', size=1.12, density=1.4, accent=('#d8c04a', 0.05))
 
 
 @prop('tree_oak_b')
@@ -106,7 +109,7 @@ def _(m):
     for a, t, L in ((0.2, 0.6, 2.3), (2.0, 0.72, 2.1), (3.6, 0.64, 2.4), (5.0, 0.8, 2.0), (1.1, 0.95, 1.8)):
         limb(m, pts, t, a, 34, L, 0.22, c, pt, forks=1, up=0.4)
     m.crown([(top + Vector((0, 0, 2.3)), (2.05, 2.0, 1.4)), ((2.15, 0.6, 4.6), (1.6, 1.5, 1.05)), ((-1.2, 2.0, 4.8), (1.5, 1.45, 1.0)), ((-2.2, -0.9, 4.45), (1.55, 1.45, 1.0)), ((0.7, -2.05, 4.7), (1.5, 1.4, 1.0)), ((1.1, 1.9, 5.3), (1.1, 1.1, 0.85)), ((-1.3, -0.6, 6.6), (1.1, 1.1, 0.85))],
-            'oak', '#1b3f25', '#3c7834', '#8fb84c', size=1.36, density=0.86, core=0.8, stray=0.13)
+            'oak', '#1b3f25', '#3c7834', '#8fb84c', size=1.36, density=1.3, core=0.76, stray=0.13)
     # a string bag somebody lost to the tree, years ago
     p = Vector((1.75, -0.9, 3.1)); m.tube([p + UP * 1.0, p + UP * 0.3], (0.012, 0.012), '#e8dcc0', seg=3, cap=False)
     m.lump(p, (0.2, 0.2, 0.25), '#c8503a', mat='env_ds', top='#e88a5a', amp=0.1)
@@ -122,7 +125,7 @@ def _(m):
     def paint(p, n, t, c):
         k = 0.72 + 0.28 * smooth(0, 1.2, p.z) + 0.1 * n.z; q = mix(c, '#4a4038', 0.75 * (1 - smooth(0.05, 0.75, p.z + 0.25 * n3(p, 4, 2)))); q = mix(q, '#d8b48a', 0.35 * max(0, n3(p, 1.7, 7)))
         return mul(q, k)
-    pts, pt = trunk(m, 4.4, 0.17, '#ece6d8', lean=(0.09, 0.02), n=9, seg=7, wander=0.05, roots=4, root_len=0.9, paint=paint, taper=0.45, lobe=0.3)
+    pts, pt = trunk(m, 4.4, 0.17, '#ece6d8', lean=(0.09, 0.02), n=9, seg=7, wander=0.05, roots=4, root_len=0.9, paint=paint, taper=0.45, lobe=0.3, mat='srfw_plaster')
 
     def at(z):
         for a, b in zip(pts, pts[1:]):
@@ -138,7 +141,7 @@ def _(m):
                 m.quad('env', prev[0], cur[0], cur[1], prev[1])
             prev = cur
     for a, t, L in ((0.4, 0.62, 1.1), (2.6, 0.7, 1.1), (4.3, 0.78, 1.0), (1.5, 0.86, 0.9)):
-        limb(m, pts, t, a, 48, L, 0.06, '#c8bca8', paint, seg=4, n=3)
+        limb(m, pts, t, a, 48, L, 0.06, '#c8bca8', paint, seg=4, n=3, mat='srfw_plaster')
     m.crown([((0.5, 0.05, 5.25), (1.0, 0.95, 0.95)), ((1.15, 0.45, 4.3), (0.85, 0.8, 0.7)), ((-0.4, 0.45, 4.45), (0.8, 0.8, 0.7)), ((0.2, -0.8, 4.1), (0.8, 0.75, 0.65)), ((0.8, -0.35, 3.5), (0.55, 0.55, 0.45))],
             'round', '#4a6f28', '#86ab3a', '#e2dc6a', size=0.92, density=1.0, core=0.72, tilt=0.7, stray=0.2, accent=('#f0c040', 0.14))
 
@@ -165,15 +168,22 @@ def _(m):
     for a, t, L in ((0.2, 0.8, 1.7), (1.5, 0.9, 1.6), (2.8, 0.82, 1.7), (4.1, 0.95, 1.6), (5.3, 0.86, 1.7)):
         limb(m, pts, t, a, 52, L, 0.17, c, pt, up=0.1, droop=1.3, forks=0, n=5)
     ctr = Vector((top.x, top.y, 0))
-    m.crown([(ctr + Vector((0, 0, 4.35)), (1.5, 1.45, 0.72)), (ctr + Vector((0.95, 0.6, 3.95)), (1.05, 1.0, 0.6)), (ctr + Vector((-0.8, 0.75, 3.95)), (1.0, 1.0, 0.6)), (ctr + Vector((-0.2, -1.05, 3.95)), (1.1, 1.0, 0.6))],
-            'round', '#33502a', '#64883a', '#b4c464', size=0.95, core=0.8, below=-0.2, tilt=0.45, stray=0.05)
+    m.crown([(ctr + Vector((0, 0, 4.35)), (1.15, 1.1, 0.7)), (ctr + Vector((0.95, 0.6, 3.85)), (0.85, 0.8, 0.5)), (ctr + Vector((-0.85, 0.7, 3.75)), (0.8, 0.8, 0.48)), (ctr + Vector((-0.1, -1.05, 3.8)), (0.9, 0.8, 0.5))],
+            'round', '#33502a', '#64883a', '#b4c464', size=0.95, density=1.35, core=0.76, below=-0.2, tilt=0.45, stray=0.05)
     rnd = m.rnd
-    for ring, (r0, n, z0, hh) in enumerate(((2.02, 17, 3.95, 2.5), (1.55, 13, 4.1, 2.2), (1.05, 7, 4.0, 1.7))):
+    # curtains that pour over the crown: each starts on top of it, runs out to the rim and falls, no two alike
+    for ring, (r0, r1, n, z0, hh) in enumerate(((1.15, 2.1, 13, 4.62, 3.2), (0.65, 1.55, 11, 4.95, 2.5), (0.2, 1.0, 6, 5.08, 1.7), (1.3, 1.65, 8, 4.0, 2.6))):
         for k in range(n):
-            a = TAU * (k + 0.5 * (ring % 2)) / n + rnd.uniform(-0.12, 0.12); h = hh * rnd.uniform(0.62, 1.05); r = r0 * rnd.uniform(0.92, 1.08); o = Vector((math.cos(a), math.sin(a), 0))
-            face = (o + Vector((-o.y, o.x, 0)) * rnd.uniform(-0.5, 0.5)).normalized(); w = rnd.uniform(0.85, 1.15); z = z0 + rnd.uniform(-0.15, 0.1)
-            p0 = ctr + o * r * 0.9 + UP * z; k2 = rnd.uniform(0.86, 1.1)
-            m.card(p0 - UP * h, face, UP, w, h, 'willow', lambda u, v, k2=k2: mul(mix('#56713a', '#a8bc5c', smooth(0.25, 1.0, v)), k2 * (0.72 + 0.34 * v)), base=True, seg=2, bend=-r * 0.07, norm=(o * 0.8 + UP * 0.55).normalized(), flip=rnd.random() < 0.5)
+            a = TAU * (k + 0.5 * (ring % 2)) / n + rnd.uniform(-0.2, 0.2); o = Vector((math.cos(a), math.sin(a), 0)); lump = 1 + 0.16 * math.sin(a * 3 + 0.8); R = r1 * lump * rnd.uniform(0.9, 1.1); h = hh * rnd.uniform(0.55, 1.08); w = rnd.uniform(0.8, 1.15) * (0.75 + 0.25 * R / 2.1)
+            sd = (Vector((-o.y, o.x, 0)) + o * rnd.uniform(-0.45, 0.45)).normalized(); z = z0 + rnd.uniform(-0.15, 0.12); k2 = rnd.uniform(0.82, 1.1) * (0.86 if ring == 3 else 1); flip = rnd.random() < 0.5; sag = rnd.uniform(-0.12, 0.12)
+            way = [ctr + o * r0 * lump + UP * z, ctr + o * (r0 + (R - r0) * 0.72) * 1.0 + UP * (z - h * 0.13), ctr + o * R + UP * (z - h * 0.42), ctr + o * (R + sag) + UP * (z - h)]; rows = []
+            for j, (p, t) in enumerate(zip(way, (0.0, 0.2, 0.5, 1.0))):
+                nn = (o * (0.35 + 0.5 * t) + UP * (1.0 - 0.55 * t)).normalized(); c = mul(mix('#8c9e50', '#455e32', smooth(0.1, 1.0, t)), k2 * (1.0 - 0.24 * t)); row = []
+                for u in (0.0, 1.0):
+                    uu = 1 - u if flip else u; row.append(m.vert('fol', p + sd * ((u - 0.5) * w * (0.3 + 0.7 * min(1.0, t * 2.4))), nn, c, (0.75 + 0.004 + uu * 0.242, 0.004 + t * 0.242)))
+                rows.append(row)
+            for j in range(3):
+                m.quad('fol', rows[j + 1][0], rows[j + 1][1], rows[j][1], rows[j][0])
     for a, h in ((0.9, 1.5), (3.7, 1.9)):                                       # the receipts
         o = Vector((math.cos(a), math.sin(a), 0)); s = Vector((-o.y, o.x, 0)); prev = None
         for i in range(9):
@@ -193,8 +203,8 @@ def _(m):
         for _ in range(4):
             b = pts[-1].lerp(way[0], m.rnd.uniform(0.3, 0.95)); q = m.rnd.random() * TAU; d = Vector((math.cos(q), math.sin(q), m.rnd.uniform(-0.1, 0.8))).normalized()
             m.tube([b, b + d * 0.2], (0.018, 0.002), '#f0e4c4', seg=3, mat='env', cap=False)
-    m.crown([((0.75, 0.15, 3.45), (1.6, 1.45, 0.42)), ((-0.75, 0.9, 3.1), (1.1, 1.0, 0.34)), ((0.1, -1.15, 2.95), (1.1, 1.0, 0.33)), ((1.9, -0.55, 2.85), (0.95, 0.85, 0.3))],
-            'thorn', '#4a4f20', '#87883a', '#d6c65c', size=0.95, density=1.25, core=0.74, below=-0.3, tilt=0.32, stray=0.14, flat=0.5, accent=('#e8b04a', 0.08))
+    m.crown([((0.75, 0.15, 3.45), (1.75, 1.6, 0.3)), ((-1.0, 1.05, 3.0), (1.15, 1.05, 0.24)), ((0.0, -1.4, 2.8), (1.15, 1.05, 0.24)), ((2.15, -0.7, 2.65), (1.0, 0.9, 0.22))],
+            'thorn', '#4a4f20', '#87883a', '#d6c65c', size=0.95, density=1.25, core=0.74, below=-0.3, tilt=0.2, stray=0.14, flat=1.0, accent=('#e8b04a', 0.08))
 
 
 # ---------------------------------------------------------------- pines
@@ -202,7 +212,7 @@ def pine(m, h, r, tiers, dark, mid, light, snow=False, c='#5e4434', narrow=1.0):
     pts, pt = trunk(m, h * 0.94, 0.045 * h * 0.62, c, n=6, wander=0.015, roots=5, taper=0.12, lobe=0.35, mossy=0.0 if snow else 0.5)
     rnd = m.rnd; z0, z1 = h * 0.17, h * 0.95
     # a dark heart, so no light shows straight through
-    vs = m.core((0, 0, h * 0.44), (r * 0.42, r * 0.42, h * 0.3), mul(dark, 0.7), dark, sub=1, amp=0.1); m.paint_core(vs)
+    vs = m.core((0, 0, h * 0.44), (r * 0.25, r * 0.25, h * 0.32), mul(dark, 0.7), dark, sub=1, amp=0.1); m.paint_core(vs)
     for i in range(tiers):
         t = i / (tiers - 1); z = z0 + (z1 - z0) * t ** 0.92; L = r * (1 - t) ** 0.82 * narrow + 0.24; n = max(4, round(9.5 * (1 - t * 0.55))); ph = i * 0.7 + rnd.random()
         for k in range(n):
@@ -212,10 +222,10 @@ def pine(m, h, r, tiers, dark, mid, light, snow=False, c='#5e4434', narrow=1.0):
             tone = rnd.uniform(0.86, 1.12) * (0.78 + 0.26 * t); ln = (o * 0.75 + UP * 0.72).normalized()
             m.card(p, up_n, d, w, l, 'pine', lambda u, v, q=tone: mul(mix(mix(dark, mid, v / 0.55), light, max(0, v - 0.45) * (0.9 + 0.4 * t)), q * (0.55 + 0.5 * v)), base=True, seg=2, droop=l * 0.2 * (1 - t * 0.7), norm=ln, flip=rnd.random() < 0.5)
             if snow and rnd.random() < 0.9:
-                m.card(p + UP * 0.055 + o * l * 0.14, up_n, d, w * 0.86, l * 0.84, 'pine', lambda u, v: mul(mix('#a8c0dc', '#ffffff', 0.35 + v), 1.0 if v > 0.4 else 0.86), base=True, seg=2, droop=l * 0.17 * (1 - t * 0.7), norm=(UP + o * 0.3).normalized(), flip=rnd.random() < 0.5)
+                m.card(p + UP * 0.055 + o * l * 0.14, up_n, d, w * 0.86, l * 0.84, 'pine', lambda u, v: mul(mix('#8fa9c8', '#e6eef8', 0.25 + v), 1.0 if v > 0.4 else 0.86), base=True, seg=2, droop=l * 0.17 * (1 - t * 0.7), norm=(UP + o * 0.3).normalized(), flip=rnd.random() < 0.5)
                 if k % 2 == 0:
                     q = p + d * l * 0.62 + UP * (0.05 - 0.09 * l)
-                    m.lump(q, (l * 0.24, l * 0.17, 0.075 + 0.02 * l), '#c4d6ea', mat='srfw_snow', top='#ffffff', amp=0.16, rot=Quaternion((0, 0, 1), a))
+                    m.lump(q, (l * 0.24, l * 0.17, 0.075 + 0.02 * l), '#a4bad4', mat='srfw_snow', top='#eaf1fa', amp=0.16, rot=Quaternion((0, 0, 1), a))
     for k in range(4):
         a = TAU * k / 4 + 0.4; o = Vector((math.cos(a), math.sin(a), 0))
         m.card((0, 0, h * 0.9), (o + UP * 0.2).normalized(), UP, 0.34, h * 0.13, 'pine', lambda u, v: mul(mix(mid, '#ffffff' if snow else light, v), 1.05), base=True, norm=(o + UP).normalized())
@@ -307,7 +317,7 @@ def _(m):
     ribbed([(0, 0, -0.05), (0.01, 0, 0.6), (0, 0.02, 1.2), (-0.02, 0, 1.75), (0, 0, 2.15), (0, 0, 2.28), (0, 0, 2.36)], 0.31)
     ribbed([(0.2, 0, 0.82), (0.5, 0.02, 0.86), (0.66, 0.02, 1.05), (0.68, 0, 1.5), (0.68, 0, 1.78), (0.68, 0, 1.86)], 0.165, 12)
     ribbed([(-0.2, 0.02, 1.15), (-0.46, 0, 1.2), (-0.6, 0, 1.4), (-0.61, 0, 1.75), (-0.61, 0, 1.92), (-0.61, 0, 2.0)], 0.145, 12)
-    for x, y, z, s in ((0.05, -0.08, 2.42, 1.0), (-0.09, 0.06, 2.38, 0.8), (0.68, 0, 1.94, 0.85), (-0.61, 0.0, 2.06, 0.7)):
+    for x, y, z, s in ((0.05, -0.08, 2.42, 1.9), (-0.13, 0.1, 2.36, 1.4), (0.68, 0, 1.94, 1.6), (-0.61, 0.0, 2.06, 1.35)):
         for k in range(6):
             a = TAU * k / 6 + z; o = Vector((math.cos(a), math.sin(a), 0)); b = Vector((x, y, z - 0.03)); sd = Vector((-o.y, o.x, 0)) * 0.045 * s
             ids = [m.vert('env_ds', b, UP, '#c23a68'), m.vert('env_ds', b + o * 0.09 * s + UP * 0.06 * s + sd, UP, '#ee6a94'), m.vert('env_ds', b + o * 0.16 * s + UP * 0.07 * s, UP, '#ffb8cc'), m.vert('env_ds', b + o * 0.09 * s + UP * 0.06 * s - sd, UP, '#ee6a94')]
@@ -346,11 +356,11 @@ def toadstool(m, h, r, cap, spots, stem=('#b8a98c', '#f0e8d2'), gill=('#8a6a5a',
                 q.append(m.vert('glow_%s' % glow if glow and k % 4 == 0 else 'srfw_mushroom_gill', o * rr + UP * (z - (r * 0.055 if low else 0)), s, mul(gill[1] if low else gill[0], 1.0)))
             mt = 'glow_%s' % glow if glow and k % 4 == 0 else 'srfw_mushroom_gill'
             m.quad(mt, q[0], q[1], q[4], q[5]); m.quad(mt, q[1], q[2], q[3], q[4]); m.quad(mt, q[5], q[4], q[1], q[0]); m.quad(mt, q[4], q[3], q[2], q[1])
-        m.lathe(prof, seg, top_paint, 'srfw_mushroom_cap', wob=0.03, wave=r * 0.05)
+        m.lathe(prof, seg, top_paint, 'srfw_mushroom_cap', wob=0.05, wave=r * 0.06)
         for k in range(warts):                                                 # raised warts, big near the crown
             a = k * 2.39996 + m.seed; f = math.sqrt((k + 0.6) / warts) * 0.93; rr = r * f
             zz = [prof[i][1] + (prof[i + 1][1] - prof[i][1]) * (prof[i][0] - rr) / (prof[i][0] - prof[i + 1][0]) for i in range(1, 7) if prof[i + 1][0] <= rr <= prof[i][0]]
-            z = zz[0] if zz else r * dome; slope = Vector((math.cos(a) * f * 0.9, math.sin(a) * f * 0.9, 1)).normalized(); s = r * m.rnd.uniform(0.07, 0.15) * (1.1 - 0.35 * f)
+            z = zz[0] if zz else r * dome; slope = Vector((math.cos(a) * f * 0.9, math.sin(a) * f * 0.9, 1)).normalized(); s = r * m.rnd.uniform(0.07, 0.15) * (1.1 - 0.35 * f) * (0.62 if glow and k % 3 == 1 else 1)
             m.lump((math.cos(a) * rr, math.sin(a) * rr, z), (s, s * m.rnd.uniform(0.75, 1.0), s * 0.42), mul(spots, 0.86), mat='glow_%s' % glow if glow and k % 3 == 1 else 'srfw_mushroom_cap', top=spots, amp=0.14, rot=UP.rotation_difference(slope))
         if ring:
             m.lathe([(rs * 1.02, -r * 0.42), (rs * 1.9, -r * 0.55), (rs * 2.15, -r * 0.62)], 13, lambda p, n, a, t: mul(stem[1], 0.95 - 0.25 * t), 'srfw_mushroom_gill', wob=0.12)
@@ -457,22 +467,22 @@ def _(m):
 
 @prop('ice_spike')
 def _(m):
-    c = ('#3f7fae', '#8fcbe8', '#ffffff')
+    c = ('#2f6f9e', '#7cbcdc', '#e2f4fc')
     for b, d, h, r in (((0, 0, 0), (0.06, 0, 1), 2.7, 0.44), ((0.55, 0.12, 0), (0.4, 0.05, 1), 1.7, 0.32), ((-0.45, 0.3, 0), (-0.42, 0.22, 1), 1.45, 0.29), ((0.1, -0.5, 0), (0.05, -0.5, 1), 1.15, 0.25), ((-0.3, -0.35, 0), (-0.2, -0.2, 1), 1.9, 0.24), ((0.4, 0.55, 0), (0.35, 0.6, 1), 0.9, 0.2)):
         shard(m, b, d, h, r, *c, seg=6, mat='srfw_ice', skew=0.2)
     for x, y, r in ((0.1, -0.2, 0.95), (-0.5, 0.35, 0.6), (0.6, 0.35, 0.6)):
-        m.lump((x, y, 0), (r, r * 0.85, 0.2), '#bcd4ec', mat='srfw_snow', top='#ffffff', sub=2, amp=0.14, floor=-0.03, ao=True)
+        m.lump((x, y, 0), (r, r * 0.85, 0.2), SNOW[0], mat='srfw_snow', top=SNOW[1], sub=2, amp=0.14, floor=-0.03, ao=True)
 
 
 @prop('ice_chunk')
 def _(m):
-    c = ('#4a8ab8', '#9ad4ee', '#f4fdff')
+    c = ('#2f6f9e', '#78b8da', '#d8f0fa')
     me, ax = sculpt([((0, 0, 0.35), (1.0, 0.78, 0.62), 11), ((0.75, 0.32, 0.18), (0.55, 0.5, 0.42), 9), ((-0.7, -0.3, 0.1), (0.4, 0.4, 0.3), 8)], 41, 520, 0.05, rough=0.012, cracks=3)
     def paint(p, n, o, e):
-        q = mix(c[0], c[1], smooth(-0.1, 0.55, p.z) * 0.6 + 0.4 * max(0, n.z)); q = mix(q, c[2], smooth(0.05, 0.35, e) * 0.85); q = mix(q, '#ffffff', 0.9 * smooth(0.62, 0.9, n.z + 0.25 * n3(p, 2.4, 3))); return mul(q, 0.55 + 0.5 * o)
+        q = mix(c[0], c[1], smooth(-0.1, 0.55, p.z) * 0.6 + 0.4 * max(0, n.z)); q = mix(q, c[2], smooth(0.05, 0.35, e) * 0.85); q = mix(q, SNOW[1], 0.85 * smooth(0.8, 1.0, n.z + 0.25 * n3(p, 2.4, 3))); return mul(q, 0.55 + 0.5 * o)
     m.mesh(me, paint, 'srfw_ice', crease=24)
     for x, y, r in ((0.5, -0.5, 0.42), (-0.55, 0.45, 0.5)):
-        m.lump((x, y, 0), (r, r * 0.8, 0.13), '#bcd4ec', mat='srfw_snow', top='#ffffff', amp=0.12, floor=-0.03)
+        m.lump((x, y, 0), (r, r * 0.8, 0.13), SNOW[0], mat='srfw_snow', top=SNOW[1], amp=0.12, floor=-0.03)
 
 
 @prop('snow_drift')
@@ -485,12 +495,12 @@ def _(m):
             z = 0.5 * k ** 0.6 * (math.exp(-(side / 0.55) ** 2) if side > 0 else math.exp(-(side / 0.26) ** 2)) + 0.03 * n3((u * 2, v * 2, 0), 1.7, 3) * k; P[i, j] = Vector((u * 1.7, v * 1.15, z - (0.05 if k <= 0.02 else 0)))
     for i in range(N):
         for j in range(M):
-            a, b = P[min(N - 1, i + 1), j] - P[max(0, i - 1), j], P[i, min(M - 1, j + 1)] - P[i, max(0, j - 1)]; n = a.cross(b).normalized(); ids.append(m.vert('srfw_snow', P[i, j], n, mul(mix('#9fbcdc', '#ffffff', smooth(0.45, 0.95, n.z) * 0.8 + 0.3 * smooth(0.1, 0.45, P[i, j].z)), 0.9 + 0.1 * smooth(0, 0.3, P[i, j].z))))
+            a, b = P[min(N - 1, i + 1), j] - P[max(0, i - 1), j], P[i, min(M - 1, j + 1)] - P[i, max(0, j - 1)]; n = a.cross(b).normalized(); ids.append(m.vert('srfw_snow', P[i, j], n, mix(mix('#6f92bd', SNOW[1], smooth(0.35, 0.97, n.z + 0.35 * n.x) * 0.85 + 0.25 * smooth(0.12, 0.45, P[i, j].z)), SNOW[0], 0.35 * smooth(0.1, 0.0, P[i, j].z))))
     for i in range(N - 1):
         for j in range(M - 1):
             m.quad('srfw_snow', ids[i * M + j], ids[(i + 1) * M + j], ids[(i + 1) * M + j + 1], ids[i * M + j + 1])
     for a, r in ((0.5, 1.2), (2.4, 1.0), (4.6, 0.95)):
-        m.lump((math.cos(a) * r, math.sin(a) * r * 0.7, 0.03), (0.13, 0.1, 0.09), '#c4d8ee', mat='srfw_snow', top='#ffffff', amp=0.12)
+        m.lump((math.cos(a) * r, math.sin(a) * r * 0.7, 0.03), (0.13, 0.1, 0.09), SNOW[0], mat='srfw_snow', top=SNOW[1], amp=0.12)
 
 
 @prop('salt_crystal')
@@ -504,13 +514,13 @@ def _(m):
                 for ax in range(3):
                     for sg in (1, -1):
                         n = Vector([sg if q == ax else 0 for q in range(3)]); u = Vector([1 if q == (ax + 1) % 3 else 0 for q in range(3)]); v = n.cross(u); f = m.rnd.uniform(0.9, 1.04)
-                        q = [o + n * h + u * (h - b) * a + v * (h - b) * w for a, w in ((-1, -1), (1, -1), (1, 1), (-1, 1))]; cc = lambda p: mul(mix('#d8b8a4', '#ffffff', smooth(-0.6, 0.5, (p - o).z / h * 0.6 + 0.25)), f)
-                        inner = m.vert('srfw_crystal', o + n * (h - b * 0.5), n, mul('#f0ded0', f)); ids = [m.vert('srfw_crystal', p, n, cc(p)) for p in q]                    # hopper faces: a shallow dish
+                        q = [o + n * h + u * (h - b) * a + v * (h - b) * w for a, w in ((-1, -1), (1, -1), (1, 1), (-1, 1))]; cc = lambda p: mul(mix('#b07f72', '#eedcd0', smooth(-0.7, 0.75, (p - o).z / h * 0.6 + 0.35 * n.z)), f)
+                        inner = m.vert('srfw_crystal', o + n * (h - b * 0.5), n, mul(mix('#a87a70', '#dcc0b2', 0.5 + 0.5 * n.z), f)); ids = [m.vert('srfw_crystal', p, n, cc(p)) for p in q]                    # hopper faces: a shallow dish
                         for i in range(4):
                             m.tri('srfw_crystal', ids[i], ids[(i + 1) % 4], inner)
                         for i in range(4):                                       # bevels
                             a, w = q[i], q[(i + 1) % 4]; out = ((a + w) / 2 - o - n * h).normalized(); bn = (n + out).normalized(); e0, e1 = a + out * b / 2 - n * b / 2, w + out * b / 2 - n * b / 2
-                            m.quad('srfw_crystal', *[m.vert('srfw_crystal', p, bn, '#ffffff') for p in (a, e0, e1, w)])
+                            m.quad('srfw_crystal', *[m.vert('srfw_crystal', p, bn, '#f6e8de') for p in (a, e0, e1, w)])
     cube((0, 0, 0.24), 0.56, (12, 8, 10)); cube((0.5, 0.18, 0.13), 0.34, (-8, 14, 40)); cube((-0.4, 0.3, 0.11), 0.3, (10, -12, -20), False); cube((0.1, -0.46, 0.09), 0.24, (6, 10, 60), False); cube((-0.45, -0.25, 0.06), 0.17, (0, 14, 30), False)
     m.lump((0, 0, -0.01), (0.85, 0.75, 0.07), '#cdbda6', mat='srfw_sand' if False else 'srfw_stone_smooth', top='#f4ecdc', sub=2, amp=0.2, floor=-0.03)
 
@@ -568,7 +578,7 @@ def _(m):
     boulder(m, [((0, 0, 0.5), (1.18, 0.98, 0.86), 12), ((0.75, -0.45, 0.18), (0.45, 0.42, 0.4), 8), ((-0.72, 0.42, 0.25), (0.5, 0.46, 0.46), 9)], 34, 720, 0.05, moss=0.72, step=0.26, bed=0.03, h=1.3, lichen=0.1, col={**STONE, 'mid': '#7c7a72', 'lit': '#a8a698'})
     for x, y, s in ((0.95, 0.35, 0.8), (-0.35, -1.0, 0.7)):
         for k in range(4):
-            a = m.rnd.random() * TAU; o = Vector((math.cos(a), math.sin(a), 0)); m.card((x, y, 0.0), (UP - o * 0.5).normalized(), (o + UP * 0.8).normalized(), 0.3 * s, 0.72 * s, 'fern', lambda u, v: mul(mix('#2f5a2a', '#90b84c', v), 0.75 + 0.3 * v), base=True, seg=2, droop=0.2 * s, norm=(UP + o * 0.4).normalized())
+            a = m.rnd.random() * TAU; o = Vector((math.cos(a), math.sin(a), 0)); m.card((x, y, 0.0), (UP - o * 0.5).normalized(), (o + UP * 0.8).normalized(), 0.3 * s, 0.72 * s, 'fern', lambda u, v: mul(mix('#2f5230', '#7f9f4c', v), 0.75 + 0.3 * v), base=True, seg=2, droop=0.2 * s, norm=(UP + o * 0.4).normalized())
     baby(m, 0.45, 0.78, 0.62, ('#a87a3a', '#e8c070'), None); baby(m, 0.62, 0.86, 0.45, ('#a87a3a', '#e8c070'), None)
 
 
@@ -576,14 +586,14 @@ def _(m):
 def _(m):
     boulder(m, [((0, 0, 0.45), (1.05, 0.9, 0.82), 13), ((0.8, 0.3, 0.2), (0.5, 0.46, 0.42), 9), ((-0.6, -0.5, 0.12), (0.4, 0.36, 0.3), 8)], 47, 620, 0.055, step=0.24, bed=0.035, h=1.2, lichen=0.0, col=dict(deep='#3d4654', mid='#76808e', lit='#b4c0cc', bed='#8a94a0', warm='#7c7a80', lichen='#ffffff', moss='#ffffff', moss2='#ffffff'))
     for c, r in (((0.02, 0.02, 1.1), (0.8, 0.68, 0.2)), ((0.8, 0.32, 0.55), (0.42, 0.38, 0.12)), ((0.5, -0.75, 0.0), (0.6, 0.35, 0.14)), ((-0.85, 0.4, 0.0), (0.5, 0.5, 0.18))):
-        m.lump(c, r, '#a9c4e0', mat='srfw_snow', top='#ffffff', sub=2, amp=0.13, floor=-0.03 if c[2] < 0.1 else None)
+        m.lump(c, r, SNOW[0], mat='srfw_snow', top=SNOW[1], sub=2, amp=0.13, floor=-0.03 if c[2] < 0.1 else None)
 
 
 @prop('rock_spire')
 def _(m):
     # a stack of red and cream beds, capped with harder stone: a till receipt a mile deep
     red = dict(deep='#5a2a20', mid='#b4623a', lit='#f0b078', bed='#e0a468', warm='#8e4430', lichen='#f4d8a0', moss='#8a8a3a', moss2='#a8a44a')
-    boulder(m, [((0, 0, 0.7), (1.62, 1.5, 1.1), 11), ((0.05, 0, 1.9), (1.22, 1.15, 1.25), 11), ((0.12, 0.04, 3.4), (1.0, 0.95, 1.35), 10), ((0.16, 0.08, 4.75), (1.12, 1.05, 0.55), 9), ((1.45, 0.6, 0.2), (0.62, 0.58, 0.55), 8), ((-1.4, -0.6, 0.15), (0.55, 0.5, 0.45), 8)], 55, 1700, 0.085, step=0.42, bed=0.16, cracks=2, h=3.0, col=red, lichen=0.12, tilt=(0.07, 0.04), rough=0.04)
+    boulder(m, [((-0.1, 0.05, 0.6), (1.72, 1.5, 0.95), 13), ((-0.45, 0.15, 1.9), (1.0, 1.1, 1.3), 13), ((-0.62, 0.2, 3.3), (0.72, 0.85, 1.3), 13), ((-0.4, 0.15, 4.62), (1.25, 0.85, 0.3), 12), ((-0.9, 0.3, 5.12), (0.5, 0.55, 0.34), 10), ((0.95, -0.15, 1.5), (0.72, 0.8, 1.35), 13), ((1.02, -0.2, 2.75), (0.85, 0.66, 0.24), 11), ((0.5, -1.35, 0.15), (0.7, 0.42, 0.42), 9)], 55, 1900, 0.085, step=0.36, bed=0.13, cracks=2, h=3.0, col=red, lichen=0.12, tilt=(0.07, 0.04), rough=0.04)
 
 
 @prop('cliff')
@@ -657,7 +667,7 @@ def _(m):
             baby(m, 0, 0, s * 0.8, ('#a04a28', '#e89a58'), None)
     for x, y, a in ((0.75, 0.2, 1.2), (-0.85, -0.24, 4.3), (0.3, -0.3, 5.0)):
         for k in range(3):
-            b = a + (k - 1) * 0.6; o = Vector((math.cos(b), math.sin(b), 0)); m.card((x, y, 0.02), (UP - o * 0.5).normalized(), (o + UP * 0.9).normalized(), 0.24, 0.55, 'fern', lambda u, v: mul(mix('#2f5a2a', '#90b84c', v), 0.75 + 0.3 * v), base=True, seg=2, droop=0.16, norm=(UP + o * 0.4).normalized())
+            b = a + (k - 1) * 0.6; o = Vector((math.cos(b), math.sin(b), 0)); m.card((x, y, 0.02), (UP - o * 0.5).normalized(), (o + UP * 0.9).normalized(), 0.24, 0.55, 'fern', lambda u, v: mul(mix('#2f5230', '#7f9f4c', v), 0.75 + 0.3 * v), base=True, seg=2, droop=0.16, norm=(UP + o * 0.4).normalized())
 
 
 @prop('mound')
@@ -720,15 +730,15 @@ def _(m):
     ms = [((0, 0, 0.4), (0.52, 0.5, 0.34)), ((0.48, -0.16, 0.3), (0.38, 0.36, 0.26)), ((-0.42, 0.24, 0.3), (0.38, 0.36, 0.26))]
     bush(m, ms, 'apple', '#24502c', '#4a8a3e', '#a4cc60', 0.46, density=0.85, below=-0.35, stray=0.1)
     for k in range(17):
-        c, r = ms[k % 3]; a = k * 2.4; z = m.rnd.uniform(0.15, 0.98); q = math.sqrt(1 - z * z); d = Vector((math.cos(a) * q, math.sin(a) * q, z)); p = Vector([c[i] + d[i] * r[i] * 1.12 for i in range(3)]); s = m.rnd.uniform(0.15, 0.22); col = ('#ffd8e4', '#ff9fc0', '#fff2e0')[k % 3]
+        c, r = ms[k % 3]; a = k * 2.4; z = m.rnd.uniform(0.15, 0.98); q = math.sqrt(1 - z * z); d = Vector((math.cos(a) * q, math.sin(a) * q, z)); p = Vector([c[i] + d[i] * r[i] * 1.12 for i in range(3)]); s = m.rnd.uniform(0.15, 0.22); col = ('#e8aabf', '#e07a9e', '#e6d3bc')[k % 3]
         m.card(p + d * 0.03, (d + UP * 0.5).normalized(), Vector((math.cos(k), math.sin(k), 0.1)), s, s, 'petal', col, sub=(1, 0, 1, 2)[k % 4], norm=(d + UP).normalized())
 
 
 @prop('bush_dry')
 def _(m):
     # tumbleweed and thorn: a cage of pale twigs with a few leaves left
-    for k in range(13):
-        a = TAU * k / 13 + m.rnd.uniform(-0.2, 0.2); o = Vector((math.cos(a), math.sin(a), 0)); L = m.rnd.uniform(0.5, 0.72); lean = m.rnd.uniform(0.35, 1.0); w = m.rnd.uniform(0.5, 0.7)
+    for k in range(16):
+        a = TAU * k / 11 + m.rnd.uniform(-0.2, 0.2); o = Vector((math.cos(a), math.sin(a), 0)); L = m.rnd.uniform(0.5, 0.72) * (1 if k < 11 else 0.85); lean = m.rnd.uniform(0.35, 1.0) if k < 11 else m.rnd.uniform(0.0, 0.25); w = m.rnd.uniform(0.5, 0.7)
         m.card(o * 0.03 - UP * 0.04, (o * 0.8 - UP * 0.5 + Vector((-o.y, o.x, 0)) * m.rnd.uniform(-0.7, 0.7)).normalized(), (UP + o * lean).normalized(), w, L, 'twig', lambda u, v: mul(mix('#6a5238', '#d4b888', v), 0.8 + 0.35 * v), base=True, norm=(UP + o * 0.4).normalized(), flip=k % 2 == 0)
     for k in range(7):
         a = k * 2.4; o = Vector((math.cos(a), math.sin(a), 0)); m.card(o * m.rnd.uniform(0.05, 0.3) - UP * 0.03, (o + UP * 0.3).normalized(), UP, 0.42, 0.34, 'grass', lambda u, v: mul(mix('#7a6a3a', '#d6c27a', v), 0.8 + 0.3 * v), base=True, norm=(UP + o * 0.3).normalized())
@@ -745,7 +755,7 @@ def _(m):
 def _(m):
     for k in range(11):
         a = k * 2.39996; o = Vector((math.cos(a), math.sin(a), 0)); inner = k > 7; L = m.rnd.uniform(0.4, 0.5) if inner else m.rnd.uniform(0.62, 0.85); rise = 1.5 if inner else m.rnd.uniform(0.55, 0.95)
-        m.card(o * 0.03, (UP - o * 0.55).normalized(), (o + UP * rise).normalized(), L * 0.46, L, 'fern', lambda u, v, q=m.rnd.uniform(0.88, 1.12): mul(mix('#2c5c2c', '#a4d05a', v), q * (0.62 + 0.45 * v)), base=True, seg=3, droop=L * (0.36 if not inner else 0.12), norm=(UP + o * 0.45).normalized(), flip=k % 2 == 0)
+        m.card(o * 0.03, (UP - o * 0.55).normalized(), (o + UP * rise).normalized(), L * 0.46, L, 'fern', lambda u, v, q=m.rnd.uniform(0.88, 1.12): mul(mix('#2f5230', '#86a850', v), q * (0.62 + 0.45 * v)), base=True, seg=3, droop=L * (0.36 if not inner else 0.12), norm=(UP + o * 0.45).normalized(), flip=k % 2 == 0)
     m.tube([(0.02, 0, 0), (0.03, 0.01, 0.2), (0.08, 0.02, 0.27), (0.1, 0.02, 0.22)], (0.02, 0.012), '#a8c060', seg=4, mat='env', cap=True)                 # a fiddlehead
 
 
@@ -769,13 +779,13 @@ def _(m):
 def _(m):
     # the steppe's seeding grass, in a wide clump: broad, not high (nothing may hide in it)
     for k in range(9):
-        a = k * 2.39996; r = 0.06 + 0.05 * k; o = Vector((math.cos(a), math.sin(a), 0)); m.card(o * r * 0.8 - UP * 0.03, (o + UP * 0.15).normalized(), (UP + o * 0.4).normalized(), 0.62, m.rnd.uniform(0.5, 0.68), 'seed' if k % 3 else 'grass', lambda u, v, q=m.rnd.uniform(0.9, 1.1): mul(mix('#77803a', '#ecd48a', v), q * (0.68 + 0.4 * v)), base=True, seg=2, droop=0.06, norm=(UP + o * 0.35).normalized(), flip=k % 2 == 0)
+        a = k * 2.39996; r = 0.06 + 0.05 * k; o = Vector((math.cos(a), math.sin(a), 0)); m.card(o * r * 0.8 - UP * 0.03, (o + UP * 0.15).normalized(), (UP + o * 0.4).normalized(), 0.62, m.rnd.uniform(0.5, 0.68), 'seed' if k % 3 else 'grass', lambda u, v, q=m.rnd.uniform(0.9, 1.1): mul(mix('#6e7636', '#cdb35c', v), q * (0.68 + 0.4 * v)), base=True, seg=2, droop=0.06, norm=(UP + o * 0.35).normalized(), flip=k % 2 == 0)
 
 
 @prop('wheat')
 def _(m):
     for k in range(9):
-        a = k * 2.39996; r = 0.05 + 0.045 * k; o = Vector((math.cos(a), math.sin(a), 0)); m.card(o * r * 0.8 - UP * 0.03, (o + UP * 0.15).normalized(), (UP + o * 0.2).normalized(), 0.6, m.rnd.uniform(0.52, 0.64), 'wheat', lambda u, v, q=m.rnd.uniform(0.92, 1.1): mul(mix('#a07a34', '#ffdc80', v), q * (0.66 + 0.42 * v)), base=True, seg=2, droop=0.03, norm=(UP + o * 0.3).normalized(), flip=k % 2 == 0)
+        a = k * 2.39996; r = 0.05 + 0.045 * k; o = Vector((math.cos(a), math.sin(a), 0)); m.card(o * r * 0.8 - UP * 0.03, (o + UP * 0.15).normalized(), (UP + o * 0.2).normalized(), 0.6, m.rnd.uniform(0.52, 0.64), 'wheat', lambda u, v, q=m.rnd.uniform(0.92, 1.1): mul(mix('#8a6428', '#dba83e', v), q * (0.66 + 0.42 * v)), base=True, seg=2, droop=0.03, norm=(UP + o * 0.3).normalized(), flip=k % 2 == 0)
 
 
 @prop('flowers')
@@ -786,7 +796,7 @@ def _(m):
     for k in range(8):
         a = k * 2.39996; r = 0.06 + 0.032 * k; h = m.rnd.uniform(0.2, 0.36); o = Vector((math.cos(a), math.sin(a), 0)); p = o * r + UP * h; s = m.rnd.uniform(0.11, 0.16); sd = Vector((-o.y, o.x, 0)) * 0.006
         ids = [m.vert('fol_petal', q, UP, '#4f8a38', uvm) for q, uvm in ((o * r * 0.5 - sd, MASS), (o * r * 0.5 + sd, MASS), (p + sd - UP * 0.01, MASS), (p - sd - UP * 0.01, MASS))]; m.quad('fol_petal', *ids)
-        m.card(p, (UP + o * 0.35 + Vector((m.rnd.uniform(-0.2, 0.2), m.rnd.uniform(-0.2, 0.2), 0))).normalized(), o, s, s, 'petal', '#ffffff', mat='fol_petal', sub=(0, 2, 0, 1)[k % 4], norm=(UP + o * 0.2).normalized())
+        m.card(p, (UP + o * 0.35 + Vector((m.rnd.uniform(-0.2, 0.2), m.rnd.uniform(-0.2, 0.2), 0))).normalized(), o, s, s, 'petal', '#d6d2cc', mat='fol_petal', sub=(0, 2, 0, 1)[k % 4], norm=(UP + o * 0.2).normalized())
 
 
 MASS = (0.625, 0.875)
@@ -892,14 +902,14 @@ def _(m):
 @prop('coral_c')
 def _(m):
     # brain coral: a dome with a maze on it, and fans behind
-    N, R = 30, 10
+    N, R = 40, 13
     def field(d):
-        q = d * 5.2 + Vector((n3(d, 2.2, 3), n3(d, 2.2, 9), n3(d, 2.2, 15))) * 2.4; return math.sin(q.x) * math.cos(q.y) + math.sin(q.y) * math.cos(q.z) + math.sin(q.z) * math.cos(q.x)
+        q = d * 4.3 + Vector((n3(d, 2.2, 3), n3(d, 2.2, 9), n3(d, 2.2, 15))) * 2.4; return math.sin(q.x) * math.cos(q.y) + math.sin(q.y) * math.cos(q.z) + math.sin(q.z) * math.cos(q.x)
     rows = []
     for j in range(R + 1):
         th = (j / R) * 1.72; row = []
         for k in range(N):
-            a = TAU * k / N; d = Vector((math.sin(th) * math.cos(a), math.sin(th) * math.sin(a), math.cos(th))); f = max(-1, min(1, field(d) * 1.4)); p = Vector((d.x * 0.56, d.y * 0.52, d.z * 0.46 + 0.14)) * (1 + 0.045 * f); row.append(m.vert('srfw_bone', p, d, mul(mix('#4c3288', '#d4b0f8', 0.5 + 0.5 * f), 0.68 + 0.36 * max(0, d.z))))
+            a = TAU * k / N; d = Vector((math.sin(th) * math.cos(a), math.sin(th) * math.sin(a), math.cos(th))); f = max(-1, min(1, field(d) * 1.4)); p = Vector((d.x * 0.56, d.y * 0.52, d.z * 0.46 + 0.14)) * (1 + 0.07 * f); row.append(m.vert('srfw_bone', p, d, mul(mix('#3a2270', '#d9b8fa', smooth(-0.35, 0.45, f)), 0.68 + 0.36 * max(0, d.z))))
         rows.append(row)
     for j in range(R):
         for k in range(N):

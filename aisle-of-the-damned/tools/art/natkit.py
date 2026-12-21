@@ -225,10 +225,10 @@ class Prop:
 
     def crown(self, masses, cell, dark, mid, light, size=1.15, density=1.0, core=0.8, below=-0.5, stray=0.1, tilt=0.5, sub=2, accent=None, centre=None, flat=0.0):
         """masses: [(centre, (rx, ry, rz))]. Cards tile each mass where it is not inside another one."""
-        rnd = self.rnd
+        rnd = self.rnd; size *= 0.9; light = mul(mix(light, '#8a9a78', 0.22), (0.74, 0.78, 0.7)); mid = mix(mul(mid, 0.92), '#5a6a50', 0.12)
         ms = [(Vector(c), Vector(r)) for c, r in masses]
         mid_c = Vector(centre) if centre else sum((c for c, r in ms), Vector()) / len(ms)
-        made = [self.core(c, r * core, mul(dark, 0.62), mul(mid, 0.82), sub=sub if r.x > 1.0 else 1) for c, r in ms]
+        made = [self.core(c, r * core, mul(dark, 0.5), mul(mix(dark, mid, 0.55), 0.8), sub=sub if r.x > 1.0 else 1) for c, r in ms]
         for m in made:
             self.paint_core(m)
         zs = [c.z - r.z for c, r in ms] + [c.z + r.z for c, r in ms]; z0, z1 = min(zs), max(zs)
@@ -402,6 +402,11 @@ def write_glb(path, props):
         return mat_ix[name]
     for P in props:
         prims = []
+        if 'env' in P.prims and 'env_ds' in P.prims:                              # one draw fewer
+            a, b = P.prims.pop('env'), P.prims['env_ds']; k = len(b['p'])
+            b['i'] += [i + k for i in a['i']]
+            for f in 'pnuc':
+                b[f] += a[f]
         for name, q in P.prims.items():
             if not q['i']:
                 continue

@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { leafSheet, CELL } from './scenery-foliage.js';
+import { dress, surfaceOf } from './surfaces.js';
 
 const ATLASES = ['env_props', 'env_nature'].map(n => new URL(`../assets/blockout/${n}.glb`, import.meta.url).href);
 export const uTime = { value: 0 };
@@ -85,12 +86,13 @@ function leafy(o, petal = false) {
     s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `#ifdef USE_MAP
         { vec4 lf = texture2D(map, vMapUv); vec2 lx = dFdx(vMapUv) * 1024.0, ly = dFdy(vMapUv) * 1024.0;
           float lod = max(0.0, 0.5 * log2(max(dot(lx, lx), dot(ly, ly)) + 1e-6));
-          diffuseColor.rgb *= lf.rgb * 2.0; diffuseColor.a *= lf.a * (1.0 + lod * 0.24); }
+          diffuseColor.rgb *= lf.rgb * 2.0; diffuseColor.a *= lf.a * (1.0 + lod * 0.24);
+          vec3 cf = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))); diffuseColor.a *= smoothstep(0.1, 0.34, abs(cf.z)); }      // a card seen on its edge is only a streak
       #endif`)
       .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'))
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       #if NUM_DIR_LIGHTS > 0
-        { float thru = saturate(0.55 - 0.45 * dot(normal, directionalLights[0].direction)); reflectedLight.indirectDiffuse += BRDF_Lambert(diffuseColor.rgb) * directionalLights[0].color * vec3(1.0, 1.06, 0.62) * thru * 0.3; }
+        { float thru = saturate(0.55 - 0.45 * dot(normal, directionalLights[0].direction)); reflectedLight.indirectDiffuse += BRDF_Lambert(diffuseColor.rgb) * directionalLights[0].color * vec3(1.0, 1.02, 0.7) * thru * 0.16; }
       #endif`);
   });
 }
@@ -109,17 +111,17 @@ const SWAY_TREE = /^(tree_(?!crystal)|cactus)/, SWAY_PLANT = /^(bush|fern|reeds|
 const BOTH_SIDES = /^srfw?_(cloth|canvas|leaf|thatch)/;
 
 // Surface materials (srf_*, srfw_*): js/surfaces.js dresses them by name. One material per name and kind of sway, for
-// every atlas and kit piece that asks. Without the library, or for a name it does not know, they are plain paint.
-let dress = null;
+// every atlas and kit piece that asks; a name the library does not know stays plain paint. Wind first, then the
+// surface, then the window: each keeps what is there already.
 const surf = new Map();
-function surfaceMat(mat, sway) {
-  const key = mat.name + '|' + sway;
+function surfaceMat(name, sway) {
+  const known = surfaceOf(name), ds = BOTH_SIDES.test(name) || name === 'env_ds';
+  if (!known && !sway) return ds ? MATS.env_ds : MATS.env;
+  const key = (known ? name : ds ? 'env_ds' : 'env') + '|' + sway;
   if (surf.has(key)) return surf.get(key);
-  let m = null;
-  if (dress) { const c = std({ roughness: mat.roughness ?? 0.9, metalness: mat.metalness ?? 0 }); c.name = mat.name; try { m = dress(c, { instanced: true }); } catch (e) { console.warn('scenery: surface', mat.name, e?.message || e); } }
-  if (m) m.vertexColors = true; else if (!sway) { m = BOTH_SIDES.test(mat.name) ? MATS.env_ds : MATS.env; surf.set(key, m); return m; } else m = std({});
-  if (BOTH_SIDES.test(mat.name)) m.side = THREE.DoubleSide;
+  const m = std({ side: ds ? THREE.DoubleSide : THREE.FrontSide }); m.name = known ? name : key;
   if (sway === 'tree') windPatch(m, ...TREE_BEND); else if (sway === 'plant') windPatch(m, ...PLANT_BEND);
+  if (known) dress(m, { instanced: true });
   seeThrough(m); surf.set(key, m);
   return m;
 }
@@ -134,16 +136,14 @@ function useMaterial(mat, prop) {
   if (name === 'water') return MATS.water;
   if (name === 'fol') return sway === 'tree' || STILL.test(prop) ? MATS.leaf : MATS.plant;
   if (name === 'fol_petal') return MATS.petal;
-  if (/^srfw?_/.test(name)) return surfaceMat(mat, sway);
-  if (sway === 'tree') return surfaceMat({ name: 'env' }, 'tree');
-  return name === 'env_ds' ? MATS.env_ds : MATS.env;
+  if (/^srfw?_/.test(name)) return surfaceMat(name, sway);
+  return surfaceMat(name, sway === 'tree' ? sway : '');
 }
 export function loadAtlas() {
   if (atlasP) return atlasP;
   const sheet = leafSheet(); for (const m of LEAFY) m.map = sheet;
-  const lib = import('./surfaces.js').then(m => { dress = m.dress || null; }, () => { });
   const files = ATLASES.map(url => new Promise(res => new GLTFLoader().load(url, res, undefined, e => { console.warn('scenery: atlas missing', url, e?.message || e); res(null); })));
-  atlasP = lib.then(() => Promise.all(files)).then(list => {
+  atlasP = Promise.all(files).then(list => {
     for (const g of list) for (const node of g?.scene.children || []) {
       const out = [];
       node.updateMatrixWorld(true);
