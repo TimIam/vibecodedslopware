@@ -530,337 +530,282 @@ def boss_forklift_wyrm(m):
 
 
 # ------------------------------------------------------------------ boss_doorbuster
-# The Doorbuster: a battering-ram golem of shop doors and shopping carts. Its chest is a pair of automatic
-# sliding doors that breathe open on a red glow, its head a security shutter box, its shoulders upturned
-# carts, and under its left arm it carries a train of nested carts skewered on a storefront bollard.
+# The Doorbuster: he has been first in line since Thursday. At 5 AM the doors were still shut, so he wears them
+# now (the left one says PULL). The battering ram is the anti-ram bollard from the car park, concrete and all;
+# his boots are two shopping baskets; the cart on his back holds what he already grabbed, and he is not letting
+# go of that TV. Ticket number 001.
 
-def cart(m, f, bone, s=1.3, col=None, red=None, wheels=True, handle=True, nv=6, tw=0.05):
-    """Wire shopping cart in frame f (x across, nose toward -y, z up; origin at the middle of the basket).
-    About 0.6 s wide, 0.9 s long and 1.05 s tall with its wheels: bars of 12 triangles each, heavy at the rims,
-    over thin grey panels that stand in for the fine mesh (so a cart has mass at game distance instead of
-    reading as a few hairlines)."""
-    col = col or C('#d3dae0'); red = red or C('#d42a26'); blk = C('#1c1d22'); mesh = C('#727d89')
-    L, h = 0.9 * s, 0.5 * s; wb, wf = 0.30 * s, 0.24 * s
-    t = tw * s
-
-    def cp(u, v, w):        # u -1..1 across, v -1 (nose) .. 1 (back), w 0 (floor of the basket) .. 1 (rim)
-        half = (wf + (wb - wf) * (v + 1) / 2) * (0.8 + 0.2 * w)
-        return f.p(u * half, v * L / 2 * (0.84 + 0.16 * w) + (1 - w) * 0.03 * s, (w - 0.5) * h)
-
-    def R(a, b, th=t):
-        return bar(m, a, b, th, col, bone)
-    for u in (-0.94, 0.94):                                                     # the mesh of the two long walls
-        m.fin([cp(u, -0.97, 0.03), cp(u, 0.97, 0.03), cp(u, 0.97, 0.97), cp(u, -0.97, 0.97)], 0.012 * s, mesh, bone, mat='satin')
-    for v in (-0.96, 0.96):                                                     # nose and tail
-        m.fin([cp(-0.97, v, 0.03), cp(0.97, v, 0.03), cp(0.97, v, 0.97), cp(-0.97, v, 0.97)], 0.012 * s, mesh, bone, mat='satin')
-    for w, th in ((1, t * 1.9), (0, t * 1.4)):
-        R(cp(-1, -1, w), cp(1, -1, w), th); R(cp(-1, 1, w), cp(1, 1, w), th)
-        for u in (-1, 1):
-            R(cp(u, -1, w), cp(u, 1, w), th)
-    for u in (-1, 1):
-        for v in (-1, 1):
-            R(cp(u, v, 0), cp(u, v, 1), t * 1.5)
-        for k in range(1, nv):
-            R(cp(u, -1 + 2 * k / nv, 0), cp(u, -1 + 2 * k / nv, 1))
-        for w in (0.36, 0.7):
-            R(cp(u, -1, w), cp(u, 1, w))
-    for v in (-1, 1):
-        for k in range(1, 4):
-            R(cp(-1 + 2 * k / 4, v, 0), cp(-1 + 2 * k / 4, v, 1))
-        for w in (0.36, 0.7):
-            R(cp(-1, v, w), cp(1, v, w))
-    for k in range(1, 4):
-        R(cp(-1 + 2 * k / 4, -1, 0), cp(-1 + 2 * k / 4, 1, 0))
-    m.box(f.p(0, 0.03 * s, -h / 2 + 0.012 * s), ((wf + wb) * 0.8, L * 0.84, 0.02 * s), C('#6f7882'), bone, rot=f.R, mat='satin')       # floor of the basket: gives it mass from above
-    for u in (-1, 1):
-        m.box(cp(u, -1, 1), (0.07 * s, 0.07 * s, 0.07 * s), red, bone, rot=f.R, bevel=0.012 * s, mat='satin')                    # corner bumpers
-    if handle:
-        a = cp(-1, 1, 1) + f.d(0, 0.1 * s, 0.09 * s); b = cp(1, 1, 1) + f.d(0, 0.1 * s, 0.09 * s)
-        m.cyl(a - f.d(0.03 * s, 0, 0), b + f.d(0.03 * s, 0, 0), 0.036 * s, red, bone, n=8, mat='satin')
-        R(cp(-1, 1, 1), a, t * 1.2); R(cp(1, 1, 1), b, t * 1.2)
-        m.box(f.p(0, L / 2 * 0.86, 0.06 * s), (wb * 1.5, 0.03 * s, 0.22 * s), red, bone, rot=f.r((-12, 0, 0)), mat='satin')      # child seat flap
-    if wheels:
-        zc = -h / 2 - 0.3 * s
-        for u in (-1, 1):
-            R(cp(u, 1, 0), f.p(u * wb * 0.85, L / 2 * 0.8, zc), t * 1.3)
-            R(f.p(u * wb * 0.85, L / 2 * 0.8, zc), f.p(u * wf * 0.8, -L / 2 * 0.75, zc), t * 1.6)
-            R(cp(u, -0.5, 0), f.p(u * wf * 0.8, -L / 2 * 0.6, zc), t * 1.1)
-            for v, half in ((0.8, wb * 0.85), (-0.75, wf * 0.8)):
-                c = f.p(u * half, v * L / 2, zc - 0.07 * s)
-                m.cyl(c - f.d(0.028 * s, 0, 0), c + f.d(0.028 * s, 0, 0), 0.065 * s, blk, bone, n=8)
-        R(f.p(-wf * 0.8, -L / 2 * 0.75, zc), f.p(wf * 0.8, -L / 2 * 0.75, zc), t * 1.6)
-        R(f.p(-wb * 0.85, L / 2 * 0.8, zc), f.p(wb * 0.85, L / 2 * 0.8, zc), t * 1.3)
-
-
-def crush(m, i0, f, sq=(1, 1, 0.6), shear=(0.0, 0.0), amp=0.05, seed=1):
-    """Mangle every piece added since index i0, in frame f: squash, shear and dent."""
-    rnd = random.Random(seed); ph = [rnd.uniform(0, 6.28) for _ in range(6)]
-    Ri = f.R.inverted()
-    for pc in m.pieces[i0:]:
-        out = []
-        for v in pc['v']:
-            q = Ri @ (v - f.o)
-            q = Vector((q.x * sq[0] + shear[0] * q.z, q.y * sq[1] + shear[1] * q.z, q.z * sq[2]))
-            q += Vector((math.sin(q.y * 5 + ph[0]) + math.sin(q.z * 7 + ph[1]), math.sin(q.x * 6 + ph[2]) + math.sin(q.z * 5 + ph[3]),
-                         math.sin(q.x * 5 + ph[4]) + math.sin(q.y * 6 + ph[5]))) * amp
-            out.append(f.o + f.R @ q)
-        pc['v'] = out
-
-
-@model('boss_doorbuster', tris=24000, size=4.1)
+@model('boss_doorbuster', tris=27500, size=4.1)
 def boss_doorbuster(m):
-    CHR = C('#c6cfd7'); ALU = C('#9aa5b0'); STEEL = C('#59616c'); DK = C('#24262c'); RED = C('#d42a26'); GLASS = C('#a2dcf6'); YEL = C('#f6c81e')
-    BLK = C('#1c1d22'); PAPER = C('#f3efe2'); CONC = C('#a09c92'); GLOW = C('#ff3a1e'); HOT = C('#ffb060'); RUB = C('#343842')
-    m.bone('body', (0, 0, 1.6))
-    m.bone('chest', (0, 0, 1.86), 'body')
-    m.bone('doorL', (0.56, -0.12, 2.5), 'chest'); m.bone('doorR', (-0.56, -0.12, 2.5), 'chest')
-    FF = Fr((0, -0.2, 3.72), (-32, 0, 0))                   # the slanted face: x across, z up the slope, -y out
-    SH = FF.d(0, 0, 1)                                      # the way the shutter rolls
-    m.bone('head', (0, 0, 3.44), 'chest'); m.bone('shutter', FF.p(0, -0.07, 0.3), 'head')
-    m.bone('sign', (-0.3, -0.34, 3.08), 'chest'); m.bone('tape', (0.95, -0.3, 3.2), 'chest')
-    m.bone('cartL', (1.34, 0.0, 3.3), 'chest'); m.bone('cartR', (-1.34, 0.0, 3.3), 'chest')
-    m.bone('armL', (1.2, 0, 3.02), 'chest'); m.bone('ramL', (1.34, 0.03, 2.05), 'armL')
-    m.bone('armR', (-1.2, 0, 3.02), 'chest'); m.bone('foreR', (-1.34, 0.03, 2.05), 'armR')
-    m.bone('legL', (0.58, 0, 1.5), 'body'); m.bone('legR', (-0.58, 0, 1.5), 'body')
-    m.bone('mat', (0, -0.34, 1.52), 'body')
+    TEAL = C('#1d7480'); TEALD = C('#124c58'); JEAN = C('#3f4c66'); RED = C('#cf2a22'); REDD = C('#8c1a18'); CREAM = C('#ead9b4'); WHT = C('#f0ebdf')
+    STL = C('#b4bbc2'); IRON = C('#565b66'); YEL = C('#f0b00e'); BLK = C('#1c1b20'); KRAFT = C('#b98a52'); KRAFT2 = C('#96693a'); CONC = C('#a7a197'); GLASS = C('#8fc4cc')
+    PURP = C('#7a3f96'); GRN = C('#4c9a4a'); PINK = C('#e06a92'); FACE = C('#1e1417'); GLOW = C('#ff5a22')
+    d_style(m, {'matte': 'srfw_cloth'}, low=0.3)
+    m.voxel = 0.045; m.fuse_share = 4200
+    CL, PW, FE, PA, RB = 'srfw_cloth', 'srfw_paint_worn', 'srfw_iron', 'srfw_paper', 'srfw_rubber'
+    fx = lambda v, s: Vector((V(v).x * s, V(v).y, V(v).z))
 
-    # ---- legs: a narrow glass door for a shin, a wet-floor sign for a kneecap, a cart undercarriage for a foot
-    for sx, leg in ((1, 'legL'), (-1, 'legR')):
-        x = sx * 0.58
-        m.box((x, -0.12, 0.27), (0.76, 1.06, 0.16), CHR, leg, bevel=0.04, mat='satin')
-        m.box((x, -0.12, 0.335), (0.62, 0.9, 0.06), DK, leg)
-        m.box((x, -0.68, 0.27), (0.82, 0.11, 0.22), RED, leg, bevel=0.03, mat='satin')
-        for k in range(5):
-            m.box((x - 0.26 + 0.13 * k, -0.2, 0.37), (0.03, 0.84, 0.03), CHR, leg, mat='satin')
-        for ux in (-1, 1):
-            for yy in (0.3, -0.5):
-                c = V((x + ux * 0.32, yy, 0.1))
-                m.cyl(c - X * 0.05, c + X * 0.05, 0.1, BLK, leg, n=10)
-                m.cyl(c - X * 0.056, c + X * 0.056, 0.045, ALU, leg, n=6, mat='satin')
-                m.box(c + V((0, 0.02, 0.1)), (0.15, 0.07, 0.12), STEEL, leg, mat='satin')
-        m.box((x, 0.02, 0.44), (0.48, 0.4, 0.2), STEEL, leg, bevel=0.03, mat='satin')
-        for ux in (-1, 1):
-            m.box((x + ux * 0.3, 0.02, 0.84), (0.12, 0.46, 0.66), ALU, leg, bevel=0.025, mat='satin')
-        m.box((x, 0.02, 0.55), (0.72, 0.46, 0.11), ALU, leg, bevel=0.02, mat='satin')
-        m.box((x, 0.02, 1.14), (0.72, 0.48, 0.11), ALU, leg, bevel=0.02, mat='satin')
-        m.box((x, 0.02, 0.84), (0.5, 0.38, 0.5), GLASS, leg, mat='gloss')
-        m.cyl((x - 0.27, -0.245, 0.8), (x + 0.27, -0.245, 0.8), 0.034, CHR, leg, n=6, mat='satin')
-        m.fin([(x - 0.28, -0.28, 0.98), (x + 0.28, -0.28, 0.98), (x + 0.17, -0.34, 1.46), (x - 0.17, -0.34, 1.46)], 0.05, YEL, leg, mat='satin')
-        m.box((x, -0.352, 1.27), (0.065, 0.02, 0.21), BLK, leg, rot=(-7, 0, 0)); m.box((x, -0.334, 1.08), (0.065, 0.02, 0.06), BLK, leg, rot=(-7, 0, 0))
-        m.box((x, 0.02, 1.35), (0.58, 0.42, 0.4), STEEL, leg, bevel=0.04, mat='satin')
-        m.box((x, 0.02, 1.35), (0.62, 0.34, 0.09), CHR, leg, bevel=0.02, mat='satin')
-    # ---- pelvis: a door operator box with the welcome mat for a loincloth
-    m.box((0, 0, 1.63), (1.52, 0.62, 0.36), STEEL, 'body', bevel=0.06, mat='satin')
-    hazard(m, Fr((0, -0.315, 1.67)), 1.44, 0.14, 'body', a=YEL, b=BLK)
-    m.box((0, -0.37, 1.12), (0.86, 0.05, 0.8), RUB, 'mat', bevel=0.015)
-    for z in (0.76, 1.48):
-        m.box((0, -0.4, z), (0.78, 0.014, 0.04), YEL, 'mat')
-    for sx in (1, -1):
-        m.box((sx * 0.38, -0.4, 1.12), (0.04, 0.014, 0.74), YEL, 'mat')
-    text(m, Fr((0, -0.397, 1.14)), 'WELCOME', 0.13, PAPER, 'mat', dp=0.014)
-    text(m, Fr((0, -0.397, 0.9)), 'SALE', 0.13, YEL, 'mat', dp=0.014)
+    # ---- bones
+    SH, EL, HA = V((1.02, -0.02, 2.42)), V((1.5, 0.12, 1.62)), V((1.12, -0.62, 1.3))
+    SR, ER, HR = V((-1.02, -0.02, 2.42)), V((-1.52, 0.42, 1.72)), V((-1.2, -0.38, 1.2))
+    m.bone('body', (0, 0.12, 1.05)); m.bone('chest', (0, 0.1, 1.5), 'body')
+    m.bone('head', (0, -0.5, 2.72), 'chest'); m.bone('jaw', (0, -0.85, 2.72), 'head'); m.bone('eyes', (0, -1.12, 2.95), 'head')
+    m.bone('armL', SH, 'chest'); m.bone('foreL', EL, 'armL'); m.bone('handL', HA, 'foreL'); m.bone('tv', (1.3, -0.45, 1.35), 'handL')
+    m.bone('armR', SR, 'chest'); m.bone('foreR', ER, 'armR'); m.bone('handR', HR, 'foreR'); m.bone('ram', HR, 'handR')
+    DF = Fr((0, -0.94, 1.36), (-7, 0, 0))                                  # breastplate: bottom centre, tipped to the camera
+    m.bone('core', DF.p(0, 0.02, 0.5), 'chest'); m.bone('doorL', DF.p(0.32, -0.1, 0.5), 'chest'); m.bone('doorR', DF.p(-0.32, -0.1, 0.5), 'chest')
+    m.bone('pack', (0, 0.85, 2.1), 'chest')
+    for s, L in ((1, 'L'), (-1, 'R')):
+        m.bone('leg' + L, (0.42 * s, 0.14, 1.1), 'body'); m.bone('shin' + L, (0.52 * s, -0.06, 0.66), 'leg' + L); m.bone('foot' + L, (0.54 * s, 0.1, 0.26), 'shin' + L)
+        plant_ik(m, 'leg' + L, 'shin' + L, 'foot' + L)
 
-    # ---- chest: the doorway
-    m.box((0, 0, 3.27), (2.36, 0.58, 0.34), ALU, 'chest', bevel=0.05, mat='satin')
-    m.box((0, 0, 1.9), (2.36, 0.58, 0.13), ALU, 'chest', bevel=0.03, mat='satin')
-    for sx in (1, -1):
-        m.box((sx * 1.09, 0, 2.5), (0.18, 0.5, 1.2), ALU, 'chest', bevel=0.03, mat='satin')
-        m.box((sx * 1.19, 0, 3.27), (0.06, 0.62, 0.38), STEEL, 'chest', bevel=0.015, mat='satin')
-        m.box((sx * 0.5, 0.275, 2.5), (0.82, 0.03, 1.0), GLASS, 'chest', mat='gloss')                 # back panes
-    m.box((0, 0.14, 2.5), (2.0, 0.06, 1.2), DK, 'chest')
-    m.box((0, 0.22, 2.5), (2.04, 0.08, 1.22), ALU, 'chest', mat='satin')
-    m.box((0, 0.105, 2.5), (0.5, 0.02, 1.16), C('#d41c10'), 'chest', mat='glow')                      # the glow in the doorway
-    m.ball((0, 0.04, 2.56), 0.2, GLOW, 'chest', mat='glow', sub=2)
-    m.ball((0, -0.03, 2.56), 0.11, HOT, 'chest', mat='glow', sub=1)
-    hazard(m, Fr((0, -0.295, 3.14)), 2.1, 0.075, 'chest', a=YEL, b=BLK)
-    m.box((0, -0.31, 3.3), (0.42, 0.1, 0.2), BLK, 'chest', bevel=0.03, mat='satin')                   # door sensor
-    m.ball((0, -0.365, 3.3), 0.08, GLOW, 'chest', mat='glow', sub=1)
-    m.box((0.62, -0.295, 3.31), (0.5, 0.014, 0.12), PAPER, 'chest')
-    text(m, Fr((0.62, -0.3, 3.265)), 'PUSH', 0.085, RED, 'chest', dp=0.012)
-    m.box((0, 0.3, 3.0), (0.5, 0.04, 0.17), C('#ff3a1e'), 'chest', mat='glow')                        # EXIT, on its back
-    text(m, Fr((0, 0.325, 2.94), (0, 0, 180)), 'EXIT', 0.12, PAPER, 'chest', dp=0.012)
+    # ---- jeans and basket boots
+    for s, L in ((1, 'L'), (-1, 'R')):
+        m.cap((0.42 * s, 0.14, 1.05), (0.52 * s, -0.04, 0.68), 0.36, 0.31, JEAN, 'leg' + L); m.cap((0.52 * s, -0.04, 0.66), (0.54 * s, 0.1, 0.36), 0.3, 0.27, JEAN, 'shin' + L)
+        b = 'foot' + L; o = V((0.56 * s, -0.12, 0))
+        rbox(m, o + V((0, 0, 0.05)), (0.62, 0.98, 0.1), REDD, b, bevel=0.03, mat=RB)
+        for (cx, cy, w, d, ry, rx) in ((0.32, 0, 0.05, 1.0, 5, 0), (-0.32, 0, 0.05, 1.0, -5, 0), (0, -0.5, 0.68, 0.05, 0, 5), (0, 0.5, 0.68, 0.05, 0, -5)):
+            n = 5 if w < 0.1 else 3; ln = d if w < 0.1 else w
+            for k in range(n + 1):                                         # upright ribs with slots between
+                q = -ln / 2 + ln * k / n
+                p = o + V((cx * 1.02, q * 0.97, 0.22) if w < 0.1 else (q * 0.97, cy * 1.02, 0.22))
+                rbox(m, p, (0.05, 0.075, 0.3) if w < 0.1 else (0.075, 0.05, 0.3), RED, b, rot=(rx, ry, 0), bevel=0.01, mat=RB)
+            rbox(m, o + V((cx * 1.06, cy * 1.06, 0.38)), (w + 0.03, d + 0.06, 0.09), RED, b, bevel=0.025, mat=RB)
+            rbox(m, o + V((cx * 1.03, cy * 1.03, 0.22)), (w, d, 0.045), RED, b, bevel=0.01, mat=RB)
+        m.tube([o + V((-0.36, 0.1, 0.38)), o + V((-0.4, -0.5, 0.34)), o + V((0, -0.68, 0.32)), o + V((0.4, -0.5, 0.34)), o + V((0.36, 0.1, 0.38))], 0.028, STL, b, fuse=None, mat=FE, n=5, sub=2)
+        puff(m, (0.54 * s, 0.1, 0.34), (0.54 * s, 0.08, 0.5), 0.31, 0.3, 1, JEAN, 'shin' + L, n=12)
 
-    def leaf(cx, bone):
-        y = -0.12; zc = 2.5
-        for ux in (-1, 1):
-            m.box((cx + ux * 0.375, y, zc), (0.075, 0.08, 1.2), ALU, bone, bevel=0.015, mat='satin')
-        m.box((cx, y, zc + 0.565), (0.82, 0.08, 0.075), ALU, bone, bevel=0.015, mat='satin')
-        m.box((cx, y, zc - 0.53), (0.82, 0.08, 0.14), ALU, bone, bevel=0.015, mat='satin')
-        m.box((cx, y, zc + 0.04), (0.7, 0.035, 1.0), GLASS, bone, mat='gloss')
-        m.cyl((cx - 0.34, y - 0.1, zc - 0.14), (cx + 0.34, y - 0.1, zc - 0.14), 0.036, CHR, bone, n=8, mat='satin')
-        for ux in (-1, 1):
-            m.box((cx + ux * 0.3, y - 0.06, zc - 0.14), (0.05, 0.1, 0.07), STEEL, bone, mat='satin')
-        m.box((cx, y - 0.045, zc - 0.53), (0.7, 0.012, 0.1), CHR, bone, mat='satin')
-        m.box((cx - 0.12, y - 0.02, zc + 0.3), (0.26, 0.012, 0.025), light(GLASS, 0.6), bone, rot=(0, 40, 0), mat='gloss')       # glint
-        m.box((cx - 0.02, y - 0.02, zc + 0.22), (0.16, 0.012, 0.02), light(GLASS, 0.6), bone, rot=(0, 40, 0), mat='gloss')
-    leaf(0.56, 'doorL'); leaf(-0.56, 'doorR')
-    m.cyl((0.6, -0.15, 2.84), (0.6, -0.17, 2.84), 0.17, YEL, 'doorL', n=12)                           # sale sticker
-    text(m, Fr((0.6, -0.172, 2.79)), 'SALE', 0.08, RED, 'doorL', dp=0.01)
-    for a, L in ((20, 0.3), (75, 0.22), (140, 0.34), (200, 0.2), (255, 0.3), (320, 0.24)):            # cracked pane
-        c0 = V((-0.62, -0.142, 2.36)); d = V((math.cos(rad(a)), 0, math.sin(rad(a))))
-        bar(m, c0 + d * 0.03, c0 + d * L, 0.014, PAPER, 'doorR', d=0.008, side=Y, mat='gloss')
-    # hanging sign, askew
-    SF = Fr((-0.42, -0.36, 2.86), (0, 11, 0))
-    m.box(SF.p(0, 0, 0), (0.78, 0.03, 0.34), RED, 'sign', rot=SF.R, bevel=0.012, mat='satin')
-    m.box(SF.p(0, -0.012, 0), (0.72, 0.012, 0.28), PAPER, 'sign', rot=SF.R)
-    text(m, Fr(SF.p(0, -0.02, -0.065), SF.R), 'CLOSED', 0.13, RED, 'sign', dp=0.012)
-    for ux in (-1, 1):
-        bar(m, SF.p(ux * 0.3, 0, 0.17), (-0.42 + ux * 0.16, -0.31, 3.1), 0.014, STEEL, 'sign')
-    # security gates on its back, alarm lamps lit
-    for sx in (1, -1):
-        GF = Fr((sx * 0.78, 0.5, 3.25), (-8, sx * 9, 0))
-        m.box(GF.p(0, 0, 0), (0.1, 0.5, 1.56), C('#e6e8e4'), 'chest', rot=GF.R, bevel=0.04, mat='satin')
-        m.box(GF.p(0, 0, -0.05), (0.115, 0.3, 1.1), STEEL, 'chest', rot=GF.R, mat='satin')
-        m.box(GF.p(0, 0, 0.72), (0.13, 0.26, 0.1), GLOW, 'chest', rot=GF.R, mat='glow')
-        m.box(GF.p(0, 0, -0.78), (0.2, 0.6, 0.1), STEEL, 'chest', rot=GF.R, bevel=0.02, mat='satin')
+    # ---- parka
+    puff(m, (0, 0.14, 0.92), (0, 0.12, 1.5), 0.86, 0.98, 2, TEAL, 'body', n=20, sq=0.82)
+    puff(m, (0, 0.12, 1.46), (0, -0.02, 2.62), 1.0, 0.82, 4, TEAL, 'chest', n=20, sq=0.84, mid=1.06)
+    puff(m, (0, -0.02, 2.56), (0, -0.16, 2.92), 0.78, 0.4, 1, TEAL, 'chest', n=16, sq=0.9)
+    rings(m, (0, 0.14, 0.86), Z, [(0.8, 0), (0.88, 0.02), (0.88, 0.11), (0.82, 0.13)], None, TEALD, 'body', n=18, mat=CL, sq=0.82, thr=60)
+    for s, L, S0, E0, H0 in ((1, 'L', SH, EL, HA), (-1, 'R', SR, ER, HR)):
+        d1 = (E0 - S0).normalized(); d2 = (H0 - E0).normalized()
+        puff(m, S0 - d1 * 0.34, E0 + d1 * 0.08, 0.36, 0.4, 3, TEAL, 'arm' + L, n=14, mid=0.56, fat=0.09)
+        puff(m, E0 - d2 * 0.16, H0 - d2 * 0.16, 0.4, 0.34, 3, TEAL, 'fore' + L, n=14, mid=0.42, fat=0.09)
+        rings(m, H0 - d2 * 0.2, d2, [(0.28, 0), (0.33, 0.02), (0.33, 0.1), (0.27, 0.12)], None, TEALD, 'fore' + L, n=12, mat=CL)
+        m.ell(H0 + d2 * 0.04, (0.27, 0.27, 0.25), RED, 'hand' + L); m.cap(H0 + d2 * 0.02, H0 + d2 * 0.22, 0.25, 0.19, RED, 'hand' + L)
+        m.cap(H0 + V((-0.1 * s, 0, 0.12)), H0 + V((-0.28 * s, -0.1, 0.24)), 0.1, 0.085, RED, 'hand' + L)
+    # coupons in every pocket, a wristband from the overnight queue
+    for s in (1, -1):
+        pf = Fr((0.62 * s, -0.62, 1.02), (0, 0, 38 * s))
+        rbox(m, pf.p(0, 0, 0), (0.4, 0.1, 0.34), TEALD, 'body', rot=pf.R, bevel=0.03, mat=CL)
+        for k, (c_, h_) in enumerate(((YEL, 0.3), (WHT, 0.38), (PINK, 0.26))):
+            rbox(m, pf.p(-0.1 + 0.1 * k, -0.015 * k, 0.12 + h_ / 2), (0.13, 0.015, h_), c_, 'body', rot=pf.r((6 * k, -12 + 13 * k, 0)), bevel=0.004, mat=PA)
+    dw = (HR - ER).normalized(); rings(m, HR - dw * 0.34, dw, [(0.33, 0), (0.375, 0.01), (0.375, 0.09), (0.33, 0.1)], None, YEL, 'foreR', n=12, mat=PA)
+    # ---- fur hood round the face
+    HF = Fr((0, -0.76, 2.9), (-22, 0, 0))
+    for k in range(13):
+        a = rad(-32 + 244 * k / 12); q = HF.p(math.cos(a) * 0.55, 0.08, math.sin(a) * 0.5 - 0.02)
+        m.ell(q, (0.17, 0.2, 0.17) if k % 2 else (0.2, 0.17, 0.19), CREAM if k % 3 else mix(CREAM, KRAFT, 0.3), 'head', fuse='b')
 
-    for k in range(9):                                                                                # sale bunting strung between the gates
-        u = (k + 0.5) / 9; xx = -0.8 + 1.6 * u; zz = 3.92 - 0.42 * math.sin(u * math.pi)
-        m.fin([(xx - 0.085, 0.8, zz), (xx + 0.085, 0.8, zz), (xx, 0.82, zz - 0.24)], 0.014, (RED, YEL, PAPER)[k % 3], 'chest')
-        if k:
-            u0 = (k - 0.5) / 9
-            bar(m, (-0.8 + 1.6 * u0, 0.8, 3.92 - 0.42 * math.sin(u0 * math.pi)), (xx, 0.8, zz), 0.014, BLK, 'chest')
-    for k in range(3):                                                                                # a column of nested carts strapped to its back
-        cart(m, Fr((0, 0.62, 2.36 + 0.34 * k), (90, 0, 0)), 'chest', s=1.15, nv=7)
-    for z in (2.2, 2.9):
-        m.box((0, 0.62, z), (0.8, 0.7, 0.06), BLK, 'chest', bevel=0.015)
-    for sx in (1, -1):                                                                                # bird spikes on the header
-        for k in range(5):
-            for yy in (-0.16, 0.12):
-                m.cone((sx * (0.76 + 0.075 * k), yy, 3.43), (sx * (0.76 + 0.075 * k) + sx * 0.03 * (k % 2), yy - 0.03, 3.66), 0.022, 0.004, CHR, 'chest', n=4, mat='satin')
-    # ---- head: a security shutter box with a slanted visor; the eyes burn behind the grille
-    m.box((0, 0.14, 3.6), (1.24, 0.62, 0.34), STEEL, 'head', bevel=0.04, mat='satin')
-    m.box((0, 0.17, 3.93), (1.42, 0.62, 0.42), ALU, 'head', bevel=0.07, mat='satin')                  # roller housing
-    m.cyl((-0.66, -0.1, 4.0), (0.66, -0.1, 4.0), 0.165, CHR, 'head', n=10, mat='satin')               # the rolled shutter
+    # ---- head: beanie, a very dark face, two eyes and a roller shutter for a mouth
+    m.ball(HF.o, (0.45, 0.42, 0.44), FACE, 'head', mat=CL, sub=2)
+    hat = Fr(HF.p(0, 0.08, 0.2), HF.r((-12, 4, 0)))
+    rings(m, hat.o, hat.d(0, 0, 1), [(0.47, -0.02), (0.53, 0.02), (0.54, 0.14), (0.48, 0.19), (0.47, 0.2)], None, WHT, 'head', n=16, mat=CL, thr=60)
+    rings(m, hat.p(0, 0, 0.16), hat.d(0, 0, 1), [(0.48, 0), (0.5, 0.08), (0.46, 0.22), (0.35, 0.38), (0.18, 0.5), (0.0, 0.54)], [RED, WHT, RED, RED, RED], RED, 'head', n=16, mat=CL, thr=70)
+    for k in range(16):                                                    # rib knit on the turned-up brim
+        a = math.tau * k / 16; rbox(m, hat.p(0.53 * math.cos(a), 0.53 * math.sin(a), 0.08), (0.05, 0.09, 0.17), WHT if k % 2 else CREAM, 'head', rot=hat.R @ Matrix.Rotation(a, 3, 'Z'), bevel=0.018, mat=CL)
+    m.bone('pom', hat.p(0, 0, 0.68), 'head')
+    for k in range(9):
+        a = k * 2.4; z = 1 - 2 * (k + 0.5) / 9; r = math.sqrt(1 - z * z)
+        m.ball(hat.p(0.13 * r * math.cos(a), 0.13 * r * math.sin(a), 0.8 + 0.13 * z), 0.115, WHT if k % 2 else CREAM, 'pom', mat=CL, sub=1)
+    dangle(m, ['pom'], hat.p(0, 0, 0.9), freq=3.0, damp=0.12, hang=0.0)
+    for s in (1, -1):
+        e = HF.p(0.2 * s, -0.4, 0.04)
+        plate(m, Fr(e, basis(HF.d(0, 0.35, 1), HF.d(1, -0.3 * s, 0))), [(-0.17, 0.05 + 0.07 * s), (-0.12, -0.09), (0.12, -0.09), (0.17, 0.05 - 0.07 * s)], 0.1, GLOW, 'eyes', 0.015, mat='glow')
+        rbox(m, HF.p(0.2 * s, -0.42, 0.15), (0.4, 0.13, 0.07), BLK, 'head', rot=HF.r((-15, 22 * -s, 10 * s)), bevel=0.02, mat=CL)
+        # push-bar horns
+        h = [HF.p(0.42 * s, 0.05, 0.16), HF.p(0.78 * s, 0.02, 0.2), HF.p(1.02 * s, -0.12, 0.42), HF.p(1.04 * s, -0.3, 0.74)]
+        m.tube(h[:3], [0.06, 0.06, 0.06], STL, 'head', fuse=None, mat=FE, n=8, sub=3)
+        m.tube(h[1:], [0.0601, 0.095, 0.1], RED, 'head', fuse=None, mat=RB, n=8, sub=3)
+        rings(m, HF.p(0.44 * s, 0.05, 0.16), HF.d(s, 0, 0), [(0.1, 0), (0.12, 0.02), (0.12, 0.08), (0.09, 0.1)], None, IRON, 'head', n=8, ew=0.03)
+    for k in range(4):
+        rbox(m, HF.p(0, -0.4 + 0.04 * k, -0.14 - 0.08 * k), (0.42 - 0.04 * k, 0.07, 0.05), STL, 'jaw' if k > 1 else 'head', rot=HF.r((-18, 0, 0)), bevel=0.018, mat=FE)
+    m.ball(HF.p(0, -0.24, -0.2), (0.17, 0.13, 0.13), GLOW, 'jaw', mat='glow', sub=1)
+
+    # ---- the doors
+    def D(x, z, w, h, col, bone, y=0.0, th=0.08, mat=PW, bevel=0.02, **k):
+        return rbox(m, DF.p(x, -y - th / 2, z), (w, th, h), col, bone, rot=DF.R, bevel=bevel, mat=mat, **k)
+    D(0, 0.5, 1.5, 1.06, IRON, 'chest', y=-0.16, th=0.16, mat=FE)
+    plate(m, Fr(DF.p(0, 0.02, 0.5), DF.R), [(-0.62, -0.44), (0.62, -0.44), (0.62, 0.44), (-0.62, 0.44)], 0.03, FACE, 'chest', 0.01, mat=FE)
+    for k in range(3):                                                     # the glow: what drives him
+        rbox(m, DF.p(0, -0.03, 0.22 + 0.28 * k), (1.06, 0.05, 0.17), GLOW, 'core', rot=DF.R, bevel=0.02, mat='glow')
+    for s in (1, -1):
+        D(0.73 * s, 0.5, 0.15, 1.14, STL, 'chest', y=0.0, th=0.24, bevel=0.03)
+    D(0, 1.1, 1.66, 0.24, STL, 'chest', th=0.32, bevel=0.04, seg=0.4); D(0, -0.06, 1.66, 0.13, STL, 'chest', th=0.26, bevel=0.03)
+    D(0, 1.1, 1.5, 0.19, BLK, 'chest', y=0.3, th=0.04, mat=RB, bevel=0.01)
+    txt(m, Fr(DF.p(0, -0.34, 1.035), DF.R), 'OPEN 5 AM', 0.13, GLOW, 'chest', mat='glow', lift=0.012, th=0.026, gap=0.4)
+    for s, nm in ((1, 'doorL'), (-1, 'doorR')):
+        x0 = 0.325 * s
+        rbox(m, DF.p(x0, -0.11, 0.5), (0.56, 0.03, 0.86), GLASS, nm, rot=DF.R, bevel=0.01, mat=RB, seg=0.2, wear=0)
+        for (x, z, w, h) in ((0, 0.93, 0.65, 0.1), (0, 0.06, 0.65, 0.12), (0.28, 0.5, 0.09, 0.96), (-0.28, 0.5, 0.09, 0.96)):
+            rbox(m, DF.p(x0 + x, -0.12, z), (w, 0.08, h), STL, nm, rot=DF.R, bevel=0.015, mat=PW)
+        gl = Fr(DF.p(x0, -0.125, 0.5), DF.R)
+        flat(m, gl, [[(-0.2, -0.36), (-0.08, -0.36), (0.2, 0.3), (0.2, 0.4), (0.12, 0.4)], [(0.02, -0.36), (0.07, -0.36), (0.22, 0.02), (0.22, 0.14)]], C('#c4e4e6'), nm, RB, 0.006)
+        cr = V((0.05 * s, -0.08)); arms = [(0.0, 0.2), (1.1, 0.24), (2.2, 0.17), (3.0, 0.23), (4.1, 0.2), (5.2, 0.24)]     # where a shoulder went in
+        flat(m, gl, [[(cr.x + 0.012 * math.sin(a), cr.y - 0.012 * math.cos(a)), (cr.x + L_ * math.cos(a), cr.y + L_ * math.sin(a)), (cr.x - 0.012 * math.sin(a), cr.y + 0.012 * math.cos(a))] for a, L_ in arms], WHT, nm, RB, 0.012)
+        rbox(m, DF.p(x0 - 0.2 * s, -0.19, 0.46), (0.045, 0.05, 0.34), BLK, nm, rot=DF.R, bevel=0.012, mat=RB)
+        sg = Fr(DF.p(x0 + 0.03 * s, -0.15, 0.72), DF.r((0, 6 * s, 0)))
+        plate(m, sg, [(-0.17, -0.075), (0.17, -0.075), (0.17, 0.085), (-0.17, 0.085)], 0.02, RED if s < 0 else GRN, nm, 0.006, mat=PA)
+        txt(m, Fr(sg.p(0, 0, -0.04), sg.R), 'PULL' if s < 0 else 'SALE', 0.09, WHT, nm, mat=PA, lift=0.026, w=0.28, th=0.02)
+
+    # ---- the ram: one car-park bollard, one lump of car park
+    R0, R1 = V((-1.28, 0.95, 1.34)), V((-1.08, -1.62, 0.98)); ax = (R1 - R0).normalized(); RL = (R1 - R0).length
+    bands = [(0.185, 0), (0.21, 0.04)] + [(0.21, 0.04 + (RL - 0.04) * (k + 1) / 7) for k in range(7)]
+    rings(m, R0, ax, bands, [YEL] + [YEL if k % 2 == 0 else BLK for k in range(7)], YEL, 'ram', n=12, mat=PW)
+    rnd = random.Random(5); lc = R1 + ax * 0.26
+    bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1.0)
+    for v in bm.verts:
+        q = v.co.copy(); k = 1 + 0.16 * noise.noise(q * 1.7) + 0.06 * noise.noise(q * 4.3)
+        mx = max(abs(q.x), abs(q.y), abs(q.z)); q = q * (0.55 + 0.45 / mx) * k; v.co = Vector((q.x * 0.42, q.y * 0.42, q.z * 0.36))
+    B = basis(ax, (1, 0, 0.3)); bm.verts.index_update()
+    push(m, [lc + B @ v.co for v in bm.verts], [[v.index for v in f.verts] for f in bm.faces], CONC, 'ram', RB, thr=28); bm.free()
+    for k in range(5):
+        a = k * 1.3; o = lc + B @ V((0.24 * math.cos(a), 0.24 * math.sin(a), 0.28)); q = o + ax * (0.22 + 0.1 * rnd.random()) + V((rnd.uniform(-.08, .08), 0, rnd.uniform(-.08, .08)))
+        m.cyl(o, q, 0.024, C('#8a4a2a'), 'ram', n=5, mat=FE)
+    m.bone('hitfx', lc + ax * 0.45, 'ram')
+    for k in range(14):                                                    # impact: sparks off the lump
+        a = math.tau * k / 14; o = lc + ax * 0.3 + B @ V((0.36 * math.cos(a), 0.36 * math.sin(a), 0)); d = (B @ V((math.cos(a), math.sin(a), 0.55 if k % 2 else 0.2))).normalized()
+        if (o + d * 0.7).z > 0.25:
+            m.lathe([(0, 0), (0.06, 0.14), (0, 0.46 + 0.17 * (k % 3))], GLOW, 'hitfx', base=o, axis=d, n=4, mat='glow')
+
+    # ---- the TV he will not let go of
+    TF = Fr((1.36, -0.42, 1.24), (0, 6, -9))
+    rbox(m, TF.o, (0.32, 1.45, 0.98), KRAFT, 'tv', rot=TF.R, bevel=0.025, seg=0.36, mat=PA)
+    sc = Fr(TF.p(0.16, 0, 0), TF.r((0, 0, 90)))
+    flat(m, sc, [([(-0.6, -0.26), (0.6, -0.26), (0.6, 0.38), (-0.6, 0.38)], BLK), ], BLK, 'tv', PA, 0.006)
+    flat(m, sc, [([(-0.55, -0.21), (0.55, -0.21), (0.55, 0.33), (-0.55, 0.33)], C('#2f7fb0')), ([(-0.55, -0.21), (0.55, -0.21), (0.55, -0.02), (0.1, 0.1), (-0.2, -0.04), (-0.55, 0.06)], GRN), ([(0.2, 0.12), (0.34, 0.1), (0.38, 0.22), (0.27, 0.27), (0.18, 0.21)], YEL)], BLK, 'tv', PA, 0.012)
+    txt(m, Fr(sc.p(-0.2, 0, -0.44), sc.R), 'BIG TV', 0.13, RED, 'tv', mat=PA, lift=0.01, th=0.03)
+    st = Fr(TF.p(0.05, -0.76, 0.2), TF.r((-24, 0, 0))); burst(m, st, 0.24, 0.33, 11, YEL, 'tv', PA, 0.02)
+    txt(m, Fr(st.p(0, -0.02, -0.07), st.R), '-75%', 0.15, RED, 'tv', mat=PA, lift=0.012, w=0.42, th=0.028)
+    rbox(m, TF.p(0, 0, 0.495), (0.34, 0.12, 0.02), CREAM, 'tv', rot=TF.R, bevel=0.005, mat=PA)
+    rbox(m, TF.p(0, -0.735, 0), (0.07, 0.015, 0.99), CREAM, 'tv', rot=TF.R, bevel=0.004, mat=PA)
+
+    # ---- a cart for a rucksack
+    K = Fr((0, 1.16, 2.0), (-14, 0, 0))
+    lo, hi = (0.46, 0.34, -0.4), (0.62, 0.48, 0.42)
+    cor = lambda z, sx, sy: K.p(sx * (lo[0] + (hi[0] - lo[0]) * z), sy * (lo[1] + (hi[1] - lo[1]) * z), lo[2] + (hi[2] - lo[2]) * z)
+    for z, r in ((0, 0.022), (0.33, 0.016), (0.66, 0.016), (1, 0.03)):
+        wire(m, [cor(z, 1, 1), cor(z, -1, 1), cor(z, -1, -1), cor(z, 1, -1), cor(z, 1, 1)], r, STL, 'pack')
     for k in range(7):
-        m.box((-0.54 + 0.18 * k, 0.17, 4.145), (0.03, 0.5, 0.02), STEEL, 'head', mat='satin')
-    m.box(FF.p(0, 0.13, 0.0), (1.16, 0.2, 0.66), DK, 'head', rot=FF.R)
-    m.box(FF.p(0, 0.04, -0.37), (1.42, 0.3, 0.13), STEEL, 'head', rot=FF.R, bevel=0.035, mat='satin')
-    hazard(m, Fr(FF.p(0, -0.115, -0.37), FF.R), 1.34, 0.095, 'head', a=YEL, b=BLK)
-    for sx in (1, -1):
-        m.box((sx * 0.72, 0.14, 3.93), (0.08, 0.72, 0.5), STEEL, 'head', bevel=0.02, mat='satin')
-        m.box(FF.p(sx * 0.64, 0.05, -0.02), (0.15, 0.34, 0.74), STEEL, 'head', rot=FF.R, bevel=0.03, mat='satin')
-        m.box(FF.p(sx * 0.28, 0.02, 0.0), (0.42, 0.06, 0.24), GLOW, 'head', rot=FF.r((0, sx * -14, 0)), mat='glow', bevel=0.05)
-        m.box(FF.p(sx * 0.25, -0.012, -0.01), (0.16, 0.04, 0.14), HOT, 'head', rot=FF.r((0, sx * -14, 0)), mat='glow')
-        m.cone((sx * 0.76, 0.14, 3.98), (sx * 1.0, 0.14, 4.1), 0.09, 0.15, RED, 'head', n=8, mat='satin')        # alarm horns
-        m.cyl((sx * 1.0, 0.14, 4.1), (sx * 1.02, 0.14, 4.11), 0.11, GLOW, 'head', n=8, mat='glow')
-    m.box(FF.p(0, -0.1, -0.49), (0.19, 0.08, 0.17), C('#d8a53a'), 'head', rot=FF.R, bevel=0.02, mat='satin')   # padlock
-    m.torus(FF.p(0, -0.1, -0.4), 0.06, 0.02, CHR, 'head', rot=FF.r((90, 0, 0)), n=8, m=4, mat='satin')
-    m.box(FF.p(0, -0.07, 0.27), (1.14, 0.05, 0.11), CHR, 'shutter', rot=FF.R, bevel=0.012, mat='satin')
-    for z in (0.12, -0.03, -0.18):
-        m.box(FF.p(0, -0.07, z), (1.14, 0.03, 0.03), CHR, 'shutter', rot=FF.R, mat='satin')
-    for k in range(6):
-        m.box(FF.p(-0.5 + 0.2 * k, -0.07, -0.03), (0.026, 0.026, 0.5), CHR, 'shutter', rot=FF.R, mat='satin')
-    m.box(FF.p(0, -0.07, -0.28), (1.16, 0.06, 0.05), STEEL, 'shutter', rot=FF.R, bevel=0.012, mat='satin')
+        q = -1 + 2 * k / 6
+        wire(m, [cor(0, q, -1), cor(0, q, 1), cor(1, q, 1)], 0.014, STL, 'pack')
+    for s in (1, -1):
+        for k in range(1, 5):
+            q = -1 + 2 * k / 5; wire(m, [cor(0, s, q), cor(1, s, q)], 0.014, STL, 'pack')
+        wire(m, [cor(0, s, -0.6), K.p(0.42 * s, -0.2, -0.95), K.p(0.42 * s, 0.4, -0.95), cor(0, s, 0.9)], 0.03, IRON, 'pack', n=5)
+        for y in (-0.15, 0.36):
+            m.cyl(K.p(0.46 * s, y, -1.03), K.p(0.38 * s, y, -1.03), 0.085, BLK, 'pack', n=10, mat=RB, bevel=0.015)
+        # shoulder straps: ratchet webbing
+        m.tube([K.p(0.5 * s, -0.4, 0.3), (0.62 * s, 0.35, 2.75), (0.66 * s, -0.35, 2.62), (0.74 * s, -0.86, 2.2)], [0.055] * 4, YEL, 'chest', fuse=None, mat=CL, n=4, sub=3)
+    sf = Fr(K.p(0, 0.47, 0.06), K.r((8, 0, 180)))
+    plate(m, sf, [(-0.46, -0.24), (0.46, -0.24), (0.46, 0.26), (-0.46, 0.26)], 0.03, WHT, 'pack', 0.01, mat=PA)
+    txt(m, Fr(sf.p(0, 0, 0.03), sf.R), 'FIRST', 0.17, RED, 'pack', mat=PA, lift=0.036, th=0.036); txt(m, Fr(sf.p(0, 0, -0.17), sf.R), 'IN LINE', 0.13, BLK, 'pack', mat=PA, lift=0.036, th=0.026)
 
-    # ---- shoulders: upturned carts, wheels in the air
-    for sx, cb in ((1, 'cartL'), (-1, 'cartR')):
-        Rm = _rotm((10, sx * 14, 0)) @ _rotm((0, 180, 0))
-        cf = Fr((sx * 1.34, 0.0, 3.3), Rm)
-        cart(m, cf, cb, s=1.1, nv=7)
-        cart(m, Fr(cf.p(0, 0.34, 0.035), Rm), cb, s=1.1, nv=7)
-        price_tag(m, cf.p(sx * -0.3, -0.5, 0.2), cb, s=2.6, col=YEL)
-    # ---- arms
-    for sx, ab in ((1, 'armL'), (-1, 'armR')):
-        sh = V((sx * 1.2, 0, 3.02)); el = V((sx * 1.34, 0.03, 2.05))
-        m.cyl(sh, el, 0.17, STEEL, ab, n=10, mat='satin', bevel=0.03)
-        orb(m, sh, 0.27, DK, ab, 'satin', n=10)
-        orb(m, el, 0.23, DK, ab, 'satin', n=10)
-        i0 = len(m.pieces)
-        af = Fr((sh + el) / 2, basis(el - sh, X) @ Matrix.Rotation(rad(-90), 3, 'X'))
-        cart(m, af, ab, s=0.98, wheels=False, nv=5)
-        crush(m, i0, af, sq=(0.8, 0.95, 0.85), shear=(0.12 * sx, 0.1), amp=0.035, seed=3 + sx)
-    # the ram: bollard, concrete footing for a head, three nested carts, a SALE banner
-    RF = Fr((1.36, -0.35, 1.7), (6, 0, 0))
-    m.cyl(RF.p(0, 0.85, 0), RF.p(0, -1.5, 0), 0.2, YEL, 'ramL', n=12, mat='satin', bevel=0.03)
-    for y in (0.72, -0.42):
-        m.cyl(RF.p(0, y - 0.07, 0), RF.p(0, y + 0.07, 0), 0.208, BLK, 'ramL', n=12, mat='satin')
-    m.box(RF.p(0, -1.84, 0), (0.76, 0.72, 0.76), CONC, 'ramL', rot=RF.r((0, 14, 0)), bevel=0.09)
-    m.box(RF.p(0, -1.5, 0), (0.5, 0.1, 0.5), STEEL, 'ramL', rot=RF.r((0, 14, 0)), bevel=0.03, mat='satin')
-    for (ux, uz) in ((0.2, 0.2), (-0.22, 0.14), (0.16, -0.22), (-0.18, -0.2), (0, 0)):
-        m.cone(RF.p(ux, -2.15, uz), RF.p(ux * 1.5, -2.42 - 0.1 * (ux == 0), uz * 1.5), 0.05, 0.02, C('#6a4a3a'), 'ramL', n=5)       # rebar
-    for (ux, uy, uz, sz) in ((0.39, -1.7, 0.1, 0.2), (-0.1, -1.9, 0.39, 0.24), (0.39, -1.95, -0.15, 0.16)):
-        m.box(RF.p(ux, uy, uz), (0.03 if abs(ux) > 0.3 else sz, 0.05, sz if abs(ux) > 0.3 else 0.03), dark(CONC, 0.55), 'ramL', rot=RF.r((0, 14, 30)))
-    m.cyl(RF.p(0, -1.4, 0), RF.p(0, -0.56, 0), 0.24, RED, 'ramL', n=12, mat='satin')                  # banner wrapped round it
-    TXT = RF.R @ Matrix(((0, 1, 0), (-0.7071, 0, -0.7071), (-0.7071, 0, 0.7071))).transposed()
-    text(m, Fr(RF.p(0.262, -0.98, 0.07), TXT), 'SALE', 0.25, PAPER, 'ramL', dp=0.02)
-    m.fin([RF.p(0.1, -1.36, -0.22), RF.p(0.14, -0.9, -0.22), RF.p(0.2, -0.86, -0.6), RF.p(0.1, -1.0, -0.74), RF.p(0.16, -1.18, -0.56), RF.p(0.08, -1.3, -0.7)], 0.02, RED, 'ramL', mat='satin')
-    for k, y in enumerate((0.0, 0.37, 0.74)):
-        cart(m, Fr(RF.p(0, y, 0.0), RF.R), 'ramL', s=1.1, nv=7)
-    for y in (-0.3, 0.55):
-        m.box(RF.p(0, y, 0), (0.74 - 0.1 * (y < 0), 0.07, 0.6), BLK, 'ramL', rot=RF.R, bevel=0.015)
-    m.cyl((1.34, 0.03, 2.05), RF.p(0, 0.3, 0.2), 0.12, STEEL, 'ramL', n=8, mat='satin')
-    price_tag(m, RF.p(0.33, -0.3, 0.2), 'ramL', s=2.6, col=YEL)
-    # right arm: forearm of door closers, a cart held open for a fist
-    el = V((-1.34, 0.03, 2.05)); wr = V((-1.42, -0.3, 1.42))
-    m.cyl(el, wr, 0.15, STEEL, 'foreR', n=10, mat='satin', bevel=0.03)
-    m.box(el.lerp(wr, 0.55), (0.36, 0.3, 0.5), ALU, 'foreR', rot=basis(wr - el, X), bevel=0.04, mat='satin')
-    m.box(el.lerp(wr, 0.55) + V((-0.19, 0, 0)), (0.02, 0.2, 0.36), YEL, 'foreR', rot=basis(wr - el, X))
-    cart(m, Fr((-1.42, -0.42, 1.02), (90, 0, 0)), 'foreR', s=1.15)
-    # receipts snagged on the header
-    for k, (x0, L, w) in enumerate(((0.95, 1.5, 0.13), (1.06, 1.05, 0.1))):
-        pts = [(x0, -0.31, 3.2)]
-        for j in range(1, 7):
-            pts.append((x0 + 0.05 * math.sin(j * 1.7 + k), -0.33 - 0.035 * j + 0.03 * math.sin(j * 2.3), 3.2 - L * j / 6))
-        for j in range(6):
-            a, b = V(pts[j]), V(pts[j + 1])
-            m.box((a + b) / 2, (w, 0.012, (b - a).length + 0.01), PAPER, 'tape', rot=basis(b - a, X))
-            if j:
-                m.box((a + b) / 2 + V((0, -0.008, 0)), (w * 0.6, 0.008, 0.02), C('#8a8a90'), 'tape', rot=basis(b - a, X))
+    def gift(nm, c, size, rot, col, rib, bow=True, lid=True):
+        f = Fr(c, rot); m.bone(nm, f.o, 'pack'); x, y, z = size
+        rbox(m, f.o, size, col, nm, rot=f.R, bevel=0.02, mat=PA, seg=0.3)
+        if lid:
+            rbox(m, f.p(0, 0, z * 0.42), (x * 1.08, y * 1.08, z * 0.2), light(col, 0.18), nm, rot=f.R, bevel=0.02, mat=PA)
+        if rib:
+            rbox(m, f.p(0, 0, 0.012), (x * 0.18, y * 1.1, z * 1.07), rib, nm, rot=f.R, bevel=0.008, mat=CL); rbox(m, f.p(0, 0, 0.012), (x * 1.1, y * 0.18, z * 1.07), rib, nm, rot=f.R, bevel=0.008, mat=CL)
+            if bow:
+                for s in (1, -1):
+                    m.torus(f.p(0.1 * s, 0, z * 0.56 + 0.06), 0.1, 0.036, rib, nm, rot=f.r((90, 35 * s, 0)), n=8, m=4, mat=CL)
+        return f
+    gift('loot1', K.p(-0.26, 0.05, 0.42), (0.62, 0.62, 0.62), K.r((4, -8, 14)), PURP, YEL)
+    gift('loot2', K.p(0.32, 0.1, 0.36), (0.5, 0.6, 0.5), K.r((-6, 10, -10)), KRAFT, None, lid=False)
+    f = Fr(K.p(0.32, 0.1, 0.36), K.r((-6, 10, -10))); txt(m, Fr(f.p(0, 0.3, -0.05), f.r((0, 0, 180))), 'TOYS', 0.13, BLK, 'loot2', mat=PA, lift=0.008, w=0.42, th=0.026)
+    gift('loot3', K.p(0.2, -0.02, 0.84), (0.52, 0.5, 0.42), K.r((8, 14, 30)), GRN, RED)
+    gift('loot4', K.p(-0.2, 0.02, 0.98), (0.4, 0.4, 0.4), K.r((-5, -12, -20)), PINK, WHT)
+    m.cyl(K.p(-0.42, -0.2, 0.0), K.p(-0.78, -0.12, 1.3), 0.075, RED, 'pack', n=8, mat=PA); m.cyl(K.p(0.52, 0.2, 0.1), K.p(0.82, 0.3, 1.1), 0.07, C('#3a86b8'), 'pack', n=8, mat=PA)      # rolls of wrapping paper
 
-    # ---- animation
-    animate(m, 'biped', body='body', head='head', arms=[('armL', 1), ('armR', -1)], legs=[('legL', 0), ('legR', 0.5)], attack='slam', death='collapse',
-            stride=14, lean=4, dur_move=1.1, bob=0.0)
-    plant(m, 14, 1.5, 0.7, 0.42)
-    step = lambda t, ph: 0.16 * max(0.0, -math.cos(math.tau * (t + ph))) ** 1.5
-    m.layer('move', lambda t: {'legL': P(loc=(0, 0, step(t, 0))), 'legR': P(loc=(0, 0, step(t, 0.5))), 'chest': P(loc=(0, 0, 0.05 * abs(sn(t, 0.25))))})
-    breathe = lambda t, a=0.1: {'doorL': P(loc=(a * (0.5 + 0.5 * sn(t)), 0, 0)), 'doorR': P(loc=(-a * (0.5 + 0.5 * sn(t)), 0, 0))}
-    dangle = lambda t, a=1.0, f=1: {'sign': P(rot=(4 * a * sn(t * f, 0.2), 8 * a * sn(t * f), 0)), 'mat': P(rot=(3 * a * sn(t * f, 0.3), 0, 0)),
-                                    'tape': P(rot=(6 * a * sn(t * f, 0.1), 5 * a * sn(t * f * 2), 0)),
-                                    'cartL': P(rot=(1.5 * a * sn(t * f * 2), 0, 0)), 'cartR': P(rot=(1.5 * a * sn(t * f * 2, 0.3), 0, 0))}
-    m.clip('idle', 2.6, lambda t: merge(breathe(t), dangle(t), {'chest': P(loc=(0, 0, 0.025 * sn(t)), rot=(1.5 * sn(t), 0, 2 * sn(t, 0.25))), 'head': P(rot=(2.5 * sn(t, 0.1), 0, 5 * sn(t, 0.4))),
-                                                             'armL': P(rot=(2 * sn(t, 0.3), 1.5 * sn(t), 0)), 'armR': P(rot=(3 * sn(t, 0.5), -2 * sn(t), 0)), 'shutter': P(loc=tuple(SH * (0.02 * sn(t * 2) - 0.14 * bump(t, 0.8, 0.86, 0.92)))),
-                                                             'ramL': P(rot=(2 * sn(t, 0.4), 0, 0)), 'foreR': P(rot=(4 * sn(t, 0.2), 0, 0))}), True)
-    override(m, 'move', lambda t: {'armL': P(rot=(5 * sn(t), 0, 0)), 'armR': P(rot=(11 * sn(t, 0.5), 0, 0))})
-    m.layer('move', lambda t: merge(breathe(t * 2, 0.06), dangle(t, 2.2, 2), {'chest': P(rot=(0, 3 * sn(t), -5 * sn(t))), 'body': P(rot=(0, 2.5 * sn(t), 0)),
-                                                                             'ramL': P(rot=(3 * sn(t * 2), 0, 0)), 'foreR': P(rot=(-10 + 6 * sn(t, 0.5), 0, 0))}))
+    # ---- scarf, ticket, straps
+    m.torus((0, -0.24, 2.52), 0.62, 0.14, RED, 'chest', rot=(-8, 0, 0), n=18, m=7, mat=CL)
+    def cloth(nm, top, d, n, w, L, side, th=0.05, cols=(RED, WHT), parent='chest', **k):
+        pts = [V(top) + V(d) * L * i / n for i in range(n + 1)]; bs = []
+        for i in range(n):
+            b = '%s%d' % (nm, i); m.bone(b, pts[i], parent if i == 0 else bs[-1]); bs.append(b)
+        g = [[pts[i] + V(side) * w * (j - 1) * 0.5 for j in range(3)] for i in range(n + 1)]
+        g = [r2 for i in range(n) for r2 in (g[i], [a.lerp(b, 0.5) for a, b in zip(g[i], g[i + 1])])] + [g[n]]
+        sheet(m, g, th, cols[0], colf=lambda i, j: cols[(i // 2 + 1) % 2], hem=cols[0], w=lambda i, j: {bs[min(n - 1, i // 2)]: 1.0} if i % 2 else ({bs[i // 2]: 0.5, bs[i // 2 - 1]: 0.5} if 0 < i // 2 < n else {bs[0 if i == 0 else n - 1]: 1.0}))
+        dangle(m, bs, pts[-1], **k)
+        return pts, bs
+    cloth('scA', (0.42, 0.28, 2.6), V((0.35, 0.75, -0.56)).normalized(), 5, 0.34, 1.9, V((0.86, -0.3, 0.1)), freq=0.8, damp=0.2, hang=0.55, floor=0.06, drive=lambda c, t: (1.2 * sn(t, 0.2), 3 + 2 * sn(2 * t), 1.5 * sn(2 * t, 0.3)))
+    m.bone('tick', HF.p(0.98, -0.12, 0.3), 'head'); tf = Fr(HF.p(0.98, -0.14, 0.3))
+    wire(m, [tf.o, tf.p(0, 0, -0.14)], 0.014, BLK, 'tick'); plate(m, tf, [(-0.15, -0.5), (0.15, -0.5), (0.15, -0.2), (0.07, -0.12), (-0.07, -0.12), (-0.15, -0.2)], 0.02, WHT, 'tick', 0.008, mat=PA)
+    txt(m, Fr(tf.p(0, 0, -0.42)), '001', 0.17, RED, 'tick', mat=PA, lift=0.026, w=0.25, th=0.034)
+    dangle(m, ['tick'], tf.p(0, 0, -0.45), freq=1.4, damp=0.12)
+
+    # ---- motion
+    def doors(o, j=0.0):
+        return {'doorL': P(loc=(0.4 * o + j, 0, 0)), 'doorR': P(loc=(-0.4 * o - j, 0, 0)), 'core': P(s=(max(0.03, min(1, 0.12 + 1.1 * o)), 1, 1))}
+    nofx = {'hitfx': P(s=0.02)}
+    jost = lambda k: {'loot%d' % (i + 1): P(loc=(0, 0, abs(k) * 0.05 * (1 + i % 2)), rot=(3 * k * (1 if i % 2 else -1), 4 * k * (1 if i > 1 else -1), 0)) for i in range(4)}
+
+    def idle(t):
+        p = bump(t, 0.52, 0.6, 0.82)                                       # checks the time, tries the door again
+        return merge(nofx, doors(0.1 + 0.1 * sn(t, 0.1) + 0.45 * p, 0.012 * math.sin(t * 120) * p), jost(0.4 * sn(2 * t)),
+                     {'body': P(loc=(0.03 * sn(t), 0, 0.025 * sn(2 * t)), rot=(1.5 * sn(2 * t, 0.1), 1.5 * sn(t), 0)), 'chest': P(rot=(3 + 2 * sn(2 * t, 0.15), 1.5 * sn(t, 0.1), 4 * sn(t, 0.05)), s=1 + 0.008 * sn(2 * t)),
+                      'head': P(rot=(-4 + 3 * sn(2 * t, 0.4), 3 * sn(t, 0.3), 16 * sn(t, 0.22))), 'jaw': P(rot=(3 + 5 * sn(2 * t, 0.6), 0, 0)),
+                      'armR': P(rot=(3 * sn(2 * t, 0.2), 0, 0)), 'foreR': P(rot=(-3 * sn(2 * t, 0.3), 0, 3 * sn(t, 0.4))), 'armL': P(rot=(2 * sn(2 * t, 0.25), -2 * sn(t), 0))})
+    m.clip('idle', 2.6, idle, True)
+
+
+    def foot(ph):
+        def mv(c, t):
+            if c != 'move':
+                return None
+            u = (t + ph) % 1.0
+            if u < 0.55:
+                k = u / 0.55; return V((0, -0.46 + 0.92 * k, 0)), (0, 0, 0)
+            k = (u - 0.55) / 0.45; return V((0, 0.46 - 0.92 * ease(k), 0.34 * math.sin(math.pi * k))), (18 * math.sin(math.pi * k) * (1 - 2 * k) * -1, 0, 0)
+        return mv
+    for k_, q in m.d['post']:
+        q['move'] = foot(0.0 if q['a'] == 'legL' else 0.5)
+
+    def move(t):
+        b = sn(2 * t, 0.1)
+        return merge(nofx, doors(0.14 + 0.12 * b), jost(1.2 * sn(2 * t, 0.3)),
+                     {'body': P(loc=(0.07 * sn(t, 0.05), 0, 0.05 * b - 0.05), rot=(9, 3.5 * sn(t, 0.05), 5 * sn(t, 0.3))), 'chest': P(rot=(9 + 2 * b, -3 * sn(t, 0.05), -9 * sn(t, 0.3))), 'head': P(rot=(-12 - 3 * b, 0, 5 * sn(t, 0.3))),
+                      'armR': P(rot=(-6 + 10 * sn(t, 0.3), 0, 0)), 'foreR': P(rot=(4 * sn(t, 0.35), 0, 0)), 'armL': P(rot=(6 * sn(t, 0.8), 0, 0)), 'jaw': P(rot=(12 + 6 * b, 0, 0))})
+    m.clip('move', 0.78, move, True)
 
     def attack(t):
-        w = bump(t, 0.0, 0.28, 0.45); k = bump(t, 0.3, 0.52, 1.0)
-        lean = -4 * w + 9 * k
-        return merge(dangle(t, 3 * k, 2), {
-            'body': P(loc=(0, 0.14 * w - 0.5 * k, 0), rot=(lean, 0, 9 * w - 11 * k)),
-            'legL': P(rot=(-lean, 0, 0)), 'legR': P(rot=(-lean, 0, 0)),
-            'chest': P(rot=(-3 * w + 5 * k, 0, 13 * w - 17 * k)),
-            'armL': P(rot=(10 * w - 24 * k, 0, 0)), 'ramL': P(loc=(0, 0.5 * w - 0.85 * k, 0.12 * k), rot=(-5 * w + 20 * k, 0, 0)),
-            'armR': P(rot=(-22 * w + 34 * k, 0, 0)), 'foreR': P(rot=(-20 * w + 10 * k, 0, 0)),
-            'head': P(rot=(-8 * w + 11 * k, 0, -10 * w + 14 * k)), 'shutter': P(loc=tuple(SH * (0.08 * w - 0.12 * k))),
-            'doorL': P(loc=(0.3 * w - 0.14 * k, 0, 0)), 'doorR': P(loc=(-0.3 * w + 0.14 * k, 0, 0))})
+        w = seg(t, 0.0, 0.27) * (1 - seg(t, 0.28, 0.39)); k = seg(t, 0.28, 0.39) * (1 - seg(t, 0.56, 1.0)); im = bump(t, 0.36, 0.42, 0.62); sh = math.sin(t * 90) * bump(t, 0.39, 0.42, 0.6)
+        return merge(doors(1.0 * seg(t, 0.24, 0.36) * (1 - seg(t, 0.66, 0.95)) + 0.1), jost(1.6 * im + 0.5 * w),
+                     {'hitfx': P(s=(max(0.02, 1.15 * im),) * 3, rot=(0, 50 * t, 0)), 'body': P(loc=(-0.05 * w, 0.3 * w - 0.46 * k, -0.1 * w - 0.1 * k + 0.02 * sh), rot=(-7 * w + 15 * k, 0, -13 * w + 9 * k)),
+                      'chest': P(rot=(-6 * w + 10 * k + 1.5 * sh, 0, -20 * w + 17 * k)), 'head': P(rot=(12 * w - 24 * k, 0, 26 * w - 20 * k)), 'jaw': P(rot=(12 * w + 24 * k, 0, 0)), 'eyes': P(s=1 + 0.12 * (w + k)),
+                      'armR': P(loc=(0, 0.1 * w - 0.12 * k, 0), rot=(26 * w - 34 * k, 0, -4 * w)), 'foreR': P(rot=(6 * w - 8 * k, 0, 4 * k)), 'handR': P(rot=(-28 * w + 26 * k, 0, 12 * w - 14 * k)),
+                      'armL': P(rot=(-8 * w + 10 * k, -10 * w, 0))})
     m.clip('attack', 0.62, attack, False)
 
     def hit(t):
-        k = bump(t, 0.0, 0.25, 1.0)
-        return merge(dangle(t, 3 * k, 1), {
-            'chest': P(loc=(0, 0.1 * k, 0), rot=(-8 * k, 0, 5 * k)), 'head': P(rot=(-12 * k, 0, 9 * k)), 'body': P(rot=(0, 0, 3 * k)),
-            'armL': P(rot=(-8 * k, 6 * k, 0)), 'armR': P(rot=(-22 * k, -14 * k, 0)), 'foreR': P(rot=(-18 * k, 0, 0)),
-            'cartL': P(loc=(0, 0, 0.09 * k), rot=(0, 6 * k, 0)), 'cartR': P(loc=(0, 0, 0.09 * k), rot=(0, -6 * k, 0)),
-            'doorL': P(loc=(0.28 * k, 0, 0)), 'doorR': P(loc=(-0.28 * k, 0, 0)), 'shutter': P(loc=tuple(SH * (-0.14 * bump(t, 0, 0.2, 0.9))))})
+        k = bump(t, 0.0, 0.24, 1.0); j = math.sin(t * 42) * (1 - t) * k
+        return merge(nofx, doors(0.1 + 0.5 * k, 0.02 * j), jost(1.5 * k), {'body': P(loc=(0, 0.09 * k, 0), rot=(-6 * k, 0, 5 * k)), 'chest': P(rot=(-9 * k, 3 * j, 8 * k)), 'head': P(rot=(-12 * k, 8 * j, -10 * k)), 'jaw': P(rot=(20 * k, 0, 0)),
+                                                                    'armR': P(rot=(8 * k, 0, 0)), 'armL': P(rot=(-6 * k, -6 * k, 0)), 'eyes': P(s=1 - 0.6 * k)})
     m.clip('hit', 0.36, hit, False)
-    flipL = _rotm((0, 0, 35)) @ (_rotm((10, 14, 0)) @ _rotm((0, 180, 0))).inverted()
-    flipR = _rotm((0, 0, -150)) @ (_rotm((10, -14, 0)) @ _rotm((0, 180, 0))).inverted()
-    scatter(m, {
-        'body': ((0, 0.2, 0.22), (0, 0, 12), 0.08),
-        'legL': ((1.95, -0.35, 0.42), (0, 90, 18), 0.1), 'legR': ((-1.95, 0.45, 0.42), (0, -90, -14), 0.14),
-        'mat': ((0.1, -0.5, 0.05), (-90, 0, 8), 0.1),
-        'chest': ((0, -0.55, 0.42), (90, 0, 4), 0.1),
-        'doorL': ((1.25, -2.35, 0.14), (90, 0, 28), 0.0), 'doorR': ((-1.3, -2.0, 0.14), (90, 0, -22), 0.03),
-        'sign': ((-0.9, -3.0, 0.03), (-90, 0, -30), 0.06), 'tape': ((0.3, -2.9, 0.03), (-90, 0, 50), 0.08),
-        'head': ((0.45, -3.2, 0.51), (-90, 0, 20), 0.12),
-        'cartL': ((2.5, -1.2, 0.77), flipL, 0.05), 'cartR': ((-2.5, -0.9, 0.77), flipR, 0.09),
-        'armL': ((1.45, 0.95, 0.33), (90, 0, -30), 0.12), 'ramL': ((2.2, -1.7, 0.44), (0, 90, 24), 0.04),
-        'armR': ((-1.3, 1.1, 0.33), (90, 0, 25), 0.16), 'foreR': ((-2.1, -2.4, 0.89), (90, 0, -35), 0.1),
-    }, dur=1.7, extra=lambda t: {'shutter': P(loc=tuple(SH * (-0.24 * seg(t, 0.03, 0.12)))),
-                                                'doorL': P(loc=(0.3 * bump(t, 0.0, 0.06, 0.14), 0, 0)), 'doorR': P(loc=(-0.3 * bump(t, 0.0, 0.06, 0.14), 0, 0))})
+
+    def enrage(t):
+        j = math.sin(math.tau * 11 * t); b = sn(3 * t)
+        return merge(nofx, doors(0.85 + 0.15 * b, 0.015 * j), jost(1.0 * b), {'body': P(loc=(0.012 * j, 0, -0.08 + 0.05 * b), rot=(8 + 3 * b, 0, 5 * sn(t))), 'chest': P(rot=(7 + 3 * b, 0, -8 * sn(t))), 'head': P(rot=(-16 + 5 * b, 1.5 * j, 5 * sn(t))),
+                                                                       'jaw': P(rot=(20 + 6 * j, 0, 0)), 'eyes': P(s=1.12 + 0.05 * j), 'armR': P(rot=(8 + 9 * b, 0, 0)), 'handR': P(rot=(-6 - 6 * b, 0, 0)), 'armL': P(rot=(4 * b, -5, 0))})
+    m.clip('enrage', 1.5, enrage, True)
+
+    # death: legs go, the loot leaves without him, and he hits the floor still holding the TV
+    tg = {'body': ((0.0, 0.35, 0.82), (76, 0, 5), 0.4, 0.62, dict(hop=0.07)), 'ram': ((-1.75, -0.7, 0.24), (4, 0, -28), 0.24, 0.5, dict(hop=0.05)),
+          'loot1': ((-1.35, -2.3, 0.31), (0, 0, 40), 0.5, 0.78, dict(arc=0.75, spin=(360, 0, 0), hop=0.1)), 'loot2': ((1.95, -1.4, 0.26), (0, 0, -25), 0.5, 0.75, dict(arc=0.7, spin=(0, 360, 0), hop=0.08)),
+          'loot3': ((0.75, -3.0, 0.22), (0, 0, 15), 0.48, 0.8, dict(arc=0.95, spin=(360, 0, 0), hop=0.12)), 'loot4': ((-0.35, -3.3, 0.21), (0, 0, 70), 0.5, 0.88, dict(arc=1.1, spin=(720, 0, 0), hop=0.16))}
+
+    def last(t):
+        r = seg(t, 0.02, 0.2); q = r * (1 - seg(t, 0.36, 0.5)); f = seg(t, 0.4, 0.62); d = seg(t, 0.64, 0.9); sh = math.sin(t * 70) * q
+        return merge(nofx, doors(0.9 * r * (1 - 0.8 * seg(t, 0.2, 0.28) + 0.8 * seg(t, 0.3, 0.38)) * (1 - d)), {'core': P(s=(max(0.05, 1 - d), 1, max(0.05, 1 - d)))},
+                     {'body': P(loc=(0, 0.1 * r, -0.28 * seg(t, 0.2, 0.36)), rot=(-8 * r, 3 * sh, 0)), 'chest': P(rot=(-12 * q + 4 * f, 3 * sh, 0)), 'head': P(rot=(-20 * r + 2 * f, 6 * sh, 22 * f)), 'jaw': P(rot=(30 * r - 14 * d, 0, 0)),
+                      'eyes': P(s=max(0.03, 1 + 0.3 * r - 1.3 * d)), 'armR': P(rot=(-30 * r - 96 * f, 16 * f, 0)), 'foreR': P(rot=(-20 * f, 0, 0)), 'armL': P(rot=(-16 * f, 0, 0)),
+                      'legL': P(rot=(18 * seg(t, 0.2, 0.36) * (1 - f) - 8 * f, 0, -6 * f)), 'legR': P(rot=(18 * seg(t, 0.2, 0.36) * (1 - f) - 14 * f, 0, 6 * f)), 'shinL': P(rot=(-30 * seg(t, 0.2, 0.36) * (1 - f) + 16 * f, 0, 0)), 'shinR': P(rot=(-30 * seg(t, 0.2, 0.36) * (1 - f) + 24 * f, 0, 0))})
+    scatter2(m, tg, 2.2, last, hop=0.05)
 
 
 # ------------------------------------------------------------------ boss_liquidator

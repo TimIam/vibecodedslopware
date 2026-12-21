@@ -734,6 +734,33 @@ def swell(m, bones, c, k):
         hd, par = m.bones[b]; m.bones[b] = (c + (hd - c) * k, par)
 
 
+def puff(m, a, b, ra, rb, rolls, col, bone, n=14, sq=1.0, x=(1, 0, 0), mat='srfw_cloth', fat=0.075, mid=None, col2=None, cap=True):
+    """Quilted sleeve or body: rolls of padding from a to b with stitched valleys. mid: radius half way."""
+    a, b = V(a), V(b); L = (b - a).length; prof, cols = [], []
+    for i in range(rolls * 4 + 1):
+        u = i / (rolls * 4); r = ra + (rb - ra) * u
+        if mid:
+            r += (mid - (ra + rb) / 2) * 4 * u * (1 - u)
+        k = i % 4; prof.append((r * (1 - fat if k == 0 else 1 - fat * 0.25 if k != 2 else 1 + fat), L * (u + (-0.185 / rolls if k == 1 else 0.185 / rolls if k == 3 else 0)))); cols.append((col2 or dark(col, 0.55)) if k in (0, 3) else col)
+    return rings(m, a, b - a, prof, cols[:-1], col, bone, n=n, mat=mat, x=x, sq=sq, thr=100, cap=cap)
+
+
+def wire(m, pts, r, col, bone, n=4, mat='srfw_iron'):
+    """Welded wire: straight thin rods through pts."""
+    pts = [V(p) for p in pts]
+    for a, b in zip(pts, pts[1:]):
+        m.cyl(a, b, r, col, bone, n=n, mat=mat)
+
+
+def burst(m, f, r0, r1, n, col, bone, mat, th=0.03, jag=0.0, cx=None):
+    """Price starburst cut from card: n points between radii r0 and r1, facing local -y."""
+    pts = []
+    for i in range(2 * n):
+        a = math.pi * i / n; r = r1 * (1 + jag * math.sin(i * 7.3)) if i % 2 == 0 else r0
+        pts.append((r * math.sin(a), r * math.cos(a)))
+    return plate(m, f, pts, th, col, bone, min(0.012, th * 0.4), mat)
+
+
 # ------------------------------------------------------------------ the build
 
 def build_d(m, out_dir=OUT):
