@@ -36,7 +36,7 @@ void main() {
   float stripe = smoothstep(0.42, 0.5, abs(fract(along * 0.72 - tt * 0.5) - 0.5) * 2.0);
   vec3 ink = vec3(0.05, 0.012, 0.02), c = vC.rgb;
   // hatching inside, so the zone reads without hiding who stands in it
-  float hatch = smoothstep(0.7, 0.8, abs(fract((p.x + p.y) * 0.42 + tt * 0.1) - 0.5) * 2.0);
+  float hatch = smoothstep(0.7, 0.8, abs(fract(p.x * 0.55 + tt * 0.1) - 0.5) * 2.0);
   float body = in0 * mix(0.05, 0.17 + 0.1 * hatch + filled * 0.17 + front * 0.4, host) * (1.0 + 0.3 * vD.z);
   vec3 col = mix(c * 0.8, mix(c, vec3(1.0, 0.75, 0.3), 0.5), front * host);
   float a = body;

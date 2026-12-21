@@ -120,7 +120,7 @@ export function createRibbons({ order = 8 } = {}) {
     // a strip from (x0,y0,z0) or entity A to (x1,y1,z1) or entity B; `out` = seconds for the end to fly out
     path(o) { const b = slot(); b.kind = 1; b.st = RS.rope; b.c2 = 0xffffff; b.a = 1; b.add = 0; b.life = 0.5; b.w = 0.08; b.sag = 0; b.wave = 0; b.out = 0; b.y0 = 1; b.y1 = 1; b.delay = 0; b.fade = 0.35; Object.assign(b, o); b.t = -b.delay; return b; },
     begin(camera) { nv = ni = 0; const e = camera.matrixWorld.elements; vx = e[8]; vy = e[9]; vz = e[10]; },
-    strand(x0, y0, z0, x1, y1, z1, w, st, c, c2, a, k, add = 0, sag = 0, wave = 0, ph = 0, seed = 0, n = 12) {
+    strand(x0, y0, z0, x1, y1, z1, w, st, c, c2, a, k, add = 0, sag = 0, wave = 0, ph = 0, seed = 0, n = wave ? 28 : 14) {
       style(st, c, c2, a, k, add, w, seed);
       const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0, l = Math.hypot(dx, dz) || 1, px = -dz / l, pz = dx / l; let ox = 0, oy = 0, oz = 0;
       const at = u => { const s = Math.sin(u * Math.PI), q = wave * Math.sin(u * 9 + ph) * s; ox = x0 + dx * u + px * q; oy = y0 + dy * u - sag * 4 * u * (1 - u); oz = z0 + dz * u + pz * q; };

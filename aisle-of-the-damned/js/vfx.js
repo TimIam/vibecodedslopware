@@ -147,7 +147,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null }) {
   const W = []; for (let i = 0; i < 48; i++) W.push({ src: -1, w: -99, ab: '' }); let wN = 0;   // and the latest uses of all, noted before the step's events are played (a slow's look comes from the skill that made it)
   const PR = []; for (let i = 0; i < 48; i++) PR.push({ on: false, t: 0, dur: 0, st: null, big: 1, tid: -1, x0: 0, y0: 0, z0: 0, tx: 0, ty: 0, tz: 0, x: 0, y: 0, z: 0, arc: 0, rot: 0, em: 0, side: 0, homing: false, hist: new Float32Array(36), hn: 0, seed: 0, dt: 0 });
   for (const p of PR) {
-    p.tail = (st, w, c, c2, add = 0, taper = 1) => { const n = p.hn, H = p.hist; if (n < 1) return; H[n * 3] = p.x; H[n * 3 + 1] = p.y; H[n * 3 + 2] = p.z; RB.trail(H, n + 1, w, st, c, c2, 1, 1, add, taper, p.seed); };   // the ribbon behind it
+    p.tail = (st, w, c, c2, add = 0, taper = 1, max = 11) => { const n = p.hn, H = p.hist, k = Math.max(0, n - max); if (n < 1) return; H[n * 3] = p.x; H[n * 3 + 1] = p.y; H[n * 3 + 2] = p.z; RB.trail(k ? H.subarray(k * 3) : H, n + 1 - k, w, st, c, c2, 1, 1, add, taper, p.seed); };   // the ribbon behind it
     p.tick = rate => Math.random() < rate * p.dt * qk;
   }
 
@@ -379,19 +379,19 @@ export function createVfx({ scene, camera, G, objOf, quality = null }) {
   }
   function resFx(x, z, e) {   // clocked back in: a warm column, feathers, the seal on the floor
     const c = 0xffdc80;
-    SD.shell('wall', { x, z, y: 0, r0: 0.5, r1: 1.5, h0: 9, h1: 7, c, a: 1, life: 1.3, add: 0.5 }); SD.shell('wall', { x, z, y: 0, r0: 0.2, r1: 0.6, h0: 9, h1: 8, c: 0xffffff, a: 0.9, life: 1, add: 0.6 });
+    SD.shell('wall', { x, z, y: 0, r0: 0.5, r1: 1.5, h0: 9, h1: 7, c, a: 0.8, life: 1.3, add: 0.25 }); SD.shell('wall', { x, z, y: 0, r0: 0.2, r1: 0.6, h0: 9, h1: 8, c: 0xfff4d0, a: 0.4, life: 0.7, add: 0.5 });
     ringG(x, z, 1, 7, c, 0.8, 0.9); const k = dec(DC.rune, x, z, 1.8, 2, 4.4, c, c, 1, 0.3); PD.vr[k] = 1.6; PD.grow[k] = 4; PD.fout[k] = 0.4;
-    burst(x, 1.2, z, 3.4, c, 0.26); for (let n = 0; n < amt(14); n++) SD.throw('card', SP.feather, x + rs(1.5), rnd(2.5, 5.5), z + rs(1.5), rs(0.6), -0.4, rs(0.6), 0.5, 0xffffff, rnd(1.6, 2.6), { flat: 1, grav: -2.4, spin: 3 });
+    burst(x, 1.2, z, 2.2, c, 0.2); for (let n = 0; n < amt(14); n++) SD.throw('card', SP.feather, x + rs(1.5), rnd(2.5, 5.5), z + rs(1.5), rs(0.6), -0.4, rs(0.6), 0.5, 0xffffff, rnd(1.6, 2.6), { flat: 1, grav: -2.4, spin: 3 });
     rise(x, z, 16, SP.sparkle, c, 1.4, 0.1, 1.2, 0.36, 1.2, e ? e.id : -1, 1, 3); if (e) react(e, 0.9, c, 0, 0, 0.14);
   }
   const CONF = [0xffd23a, 0xff5a7a, 0x5ad0ff, 0x9a5aff, 0x7ae85a];
   const confetti = (x, y, z, n, up = 7, spread = 4.5) => { n = Math.round(n * (calm ? 0.5 : 1)); for (let k = 0; k < n; k++) { const a = rnd(TAU), s = rnd(0.12, 0.2); SD.throw('card', SP.confetti, x, y, z, Math.cos(a) * rnd(spread), rnd(0.55, 1) * up, Math.sin(a) * rnd(spread), s, CONF[k % 5], rnd(1.3, 2.4), { flat: 1, grav: -7.5, drag: 1.7, spin: 15 }); } };
   function levelUpFx() {
     const e = hero, x = e.x, z = e.z, h = tall(e), c = 0xffc428;
-    SD.shell('wall', { e, y: 0, r0: 0.7, r1: 1.7, h0: 2, h1: 8.5, c, a: 1, life: 1.7, add: 0.45 }); SD.shell('wall', { e, y: 0, r0: 0.3, r1: 0.8, h0: 2, h1: 9.5, c: 0xfff4c0, a: 0.8, life: 1.3, add: 0.6 });
+    SD.shell('wall', { e, y: 0, r0: 0.7, r1: 1.7, h0: 2, h1: 8.5, c, a: 0.8, life: 1.7, add: 0.2 });
     for (let k = 0; k < 2; k++) RB.arc({ e, f: k * Math.PI, y: 0.1, r0: 1, r1: 1.8, a0: 0, a1: 16, c, c2: 0xffffff, st: RS.smear, life: 1.4, sw: 0.75, rise: 3.6 });
     ringG(x, z, 1, 9, c, 0.7, 0.95); let j = ringG(x, z, 1, 12, 0xfff2c0, 0.9, 0.6); PD.age[j] = -0.15; j = dec(DC.rune, x, z, 2, 1, 6, c, c, 1, 0.25); PD.vr[j] = 1.6; PD.grow[j] = 5; PD.fout[j] = 0.4; PD.fol[j] = e.id;
-    burst(x, chestY(e), z, 4.4, c, 0.3); confetti(x, h, z, 46, 10, 5.5);
+    burst(x, h + 0.4, z, 3, c, 0.24); confetti(x, h, z, 46, 10, 5.5);
     for (let k = 0; k < 12; k++) { const a = k * TAU / 12, i = spr(SP.star, x, h * 0.8, z, Math.cos(a) * 5, rnd(4, 7), Math.sin(a) * 5, rnd(0.9, 1.3), 0.6, 0.25, 0xfff6c8, c, 1, 0.1); PS.grav[i] = -11; PS.vr[i] = rs(9); PS.drag[i] = 0.8; PS.fin[i] = 0; PS.fout[i] = 0.4; }
     num('LEVEL UP', 'level', x, h + 1.7, z, 2.3, 40, 1.6, 1);
     rise(x, z, 22, SP.sparkle, 0xfff0a8, 1.6, 0.1, 1.5, 0.4, 1.5, e.id, 1, 3.4); ov.gold.v = 1; shake(0.22); react(e, 0.9, c, 0, 0, 0.16);
@@ -406,19 +406,21 @@ export function createVfx({ scene, camera, G, objOf, quality = null }) {
     const r = spr(SP.rays, x, h + 0.9, z, 0, 0, 0, 1.4, 1.5, 4.2 * big, 0xffe080, c, 0.9, 0.4); PS.vr[r] = 1; PS.fol[r] = id; PS.grow[r] = 4; SD.shell('wall', { e, y: 0, r0: 0.5, r1: 1.2 * big, h0: 1, h1: 4.4 * big, c, a: 0.8, life: 1.1, add: 0.45 });
     confetti(x, h, z, 28 * big, 8.5); card(SP.receipt, x, 1.4, z, 5, 3, 6, 0.44, 1.8); ringG(x, z, 1, 6.4 * big, c, 0.55, 0.9); ov.gold.v = Math.max(ov.gold.v, 0.55); react(e, 0.5, c, 0, 0, 0.1);
   }
+  let killT = -9, killN = 0;
   function deathFx(e, x, z, killer) {
     const boss = e && (e.boss || e.grubb || e.dungeonBoss), champ = e && e.champion, r = e ? bodyR(e) : 0.6, y = e ? chestY(e) : 0.8;
     const b = boss ? 2.4 : champ ? 1.5 : clamp(r / 0.6, 0.7, 1.6), wasRel = rel; if (killer != null && hero && killer === hero.id) rel = 1;
     if (e && e.kind === 'pet') { debris(x, y, z, 7, SP.shard, COL.wood, 4, 0.3); debris(x, y, z, 2, SP.gear, 0xc8ccd4, 3, 0.36); puffs(x, 0.4, z, 5, COL.dust, 1.4, 0.7); return; }
-    burst(x, y, z, 2 * b, 0xffc860, 0.22); if (b > 1.2) burst(x, y, z, 2.6 * b, 0xfff0c8, 0.24, SP.pow, 0.05);
-    puffs(x, y * 0.6, z, Math.round(6 * b), 0x7a6a88, 1.35 * b, 0.85, 0.7 * b, 0.9, 0.85);
+    if (now - killT > 0.35) { killT = now; killN = 0; } const pile = killN++ > 3 && !boss && !champ;   // a whole pack falling at once shares its smoke
+    burst(x, y, z, 2 * b, 0xffb040, 0.2); if (b > 1.2) burst(x, y, z, 2.6 * b, 0xfff0c8, 0.24, SP.pow, 0.05);
+    puffs(x, y * 0.5, z, pile ? 1 : Math.round(4 * b), 0x8a7c94, 1.05 * b, 0.65, 0.7 * b, 1.1, 0.6);
     sparks(x, y, z, Math.round(6 * b), 0xffffff, 0xffc060, 7 * Math.sqrt(b), 0.11, 0.45); chunks(x, y, z, Math.round(3 * b), 0xe8dcc8, 4, 0.13 * Math.sqrt(b));
     ringG(x, z, r, r * 5 * Math.sqrt(b), 0xfff0d0, 0.4, 0.7); if (PD.n < 200) stain(DC.scorch, x, z, r * 3.4, 0x4a3a44, 3.4, rnd(TAU), 0.7);
     // the soul leaves
     const s = spr(SP.wisp, x, y, z, rs(0.3), 2.6, rs(0.3), 1.2, 0.5 * b, 1.1 * b, 0xe8f8ff, 0x8ab8ff, 0.8, 0.5); PS.drag[s] = 0.6; PS.fin[s] = 0.1; PS.rot[s] = rs(0.3);
     if (e && e.kind === 'monster' && !e.noLoot && killer != null && hero) {
       debris(x, y, z, boss ? 14 : champ ? 6 : 3, SP.coin, COL.gold, 3.2, 0.24, 1);
-      if (nearHero(x, z, 30)) for (let k = 0, n = boss ? 9 : qk < 0.6 ? 2 : 4; k < n; k++) orb(x + rs(0.5), y + rs(0.4), z + rs(0.5), hero, 0.35 + k * 0.06);
+      if (nearHero(x, z, 30)) for (let k = 0, n = boss ? 9 : qk < 0.6 || pile ? 2 : 4; k < n; k++) orb(x + rs(0.5), y + rs(0.4), z + rs(0.5), hero, 0.35 + k * 0.06);
     }
     if (boss) {
       for (let k = 0; k < 3; k++) { const i = ringG(x, z, 1, 14 + k * 5, k ? 0xffc060 : 0xffffff, 0.8 + k * 0.2, 0.8); PD.age[i] = -k * 0.14; } SD.shell('skirt', { x, z, y: 0, r0: 1.5, r1: 9, h0: 3.4, h1: 0.8, top: 1.08, c: 0xffd890, a: 1, life: 0.9, add: 0.3 });
@@ -591,11 +593,12 @@ export function createVfx({ scene, camera, G, objOf, quality = null }) {
   }
   const HEAL_MOTE = {}, MEAL = { snack_break: SP.sandwich, quick_bite: SP.cookie, family_pack: SP.donut, have_a_nice_day: SP.smile, oil_the_wheels: SP.gear };
   // which skill put this effect there (its look follows): the use that made it, or the caster's latest that could have
-  const HOW = new WeakMap();
+  const HOW = new WeakMap(), BORN = new WeakMap();
   function originOf(e, kind, effect) {
     let id = HOW.get(effect); if (id !== undefined) return id; id = ''; let best = -99;
     for (const u of W) if (u.src === effect.src && u.w <= world.t + 0.01 && u.w > best && world.t - u.w < 1.6) { const s = ent(u.src), a = findAb(s, u.ab), k = a && a.cc && a.cc.kind; if (k === kind || SK.held[u.ab] && SKCC[u.ab] === kind || (ABILITY[u.ab] && MONCC[u.ab] === kind)) { best = u.w; id = u.ab; } }
-    if (id || world.t - best > 0.5) HOW.set(effect, id); return id;
+    let q = BORN.get(effect); if (q === undefined) BORN.set(effect, q = now);   // the skill's own event may come a step later than the slow it made
+    if (id || now - q > 0.5) HOW.set(effect, id); return id;
   }
   const SKCC = { velvet_rope: 'snare', hamstring_hook: 'snare', write_up: 'snare', wet_floor: 'snare', shrinkflation: 'snare', lasso: 'snare', paper_trail: 'snare', sticky_floor: 'root', welcome_mat: 'root' };
   const MONCC = { web: 'root', net_throw: 'root', root_vine: 'root', slow_spit: 'snare', frostbolt: 'snare', freeze: 'snare', shrink: 'snare' };
@@ -620,7 +623,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null }) {
       case 'silence': iconPop(SP.mute, x, hy + 0.5, z, 0xffffff, 1.4, 0.7, 0, e.id); ringB(x, hy, z, 0.4, 2.2, c, 0.3, 0.7); react(e, 0.4, c); break;
       case 'fear':
         iconPop(SP.fear, x, hy + 0.5, z, 0xd8c0ff, 1.5, 0.7, 0, e.id);
-        puffs(x, y, z, 5, 0x5a3a90, 1.5, 0.7, 0.6, 0.6, 0.8); ringG(x, z, r, r * 5, c, 0.4, 0.7); react(e, 0.5, c, 0, 0, 0.14); break;
+        puffs(x, y * 0.6, z, 4, 0x6a4aa0, 1.1, 0.6, 0.7, 0.8, 0.65); ringG(x, z, r, r * 5, c, 0.4, 0.7); react(e, 0.5, c, 0, 0, 0.14); break;
     }
   }
   function onCC(ev, late) {
@@ -753,7 +756,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null }) {
     if (turret) SD.throw('box', SP.crateface, x, 7, z, 0, -34, 0, 1.2, 0xffffff, 0.22, { rx: 0, ry: 0, rz: 0, spin: 0, grav: 0, rest: 0 });
     after(T, () => { ringG(x, z, 0.6, 5, 0xffe0a0, 0.45, 0.85); puffs(x, 0.2, z, 8, COL.dust, 1.8, 0.8, 1, 0.6, 0.85); burst(x, 0.7, z, 2, 0xffd890, 0.2);
       if (turret) { debris(x, 0.4, z, 8, SP.shard, COL.wood, 4, 0.26, 0.8); for (let k = 0; k < amt(4); k++) SD.throw('can', SP.canlabel, x, 0.8, z, rs(3), rnd(3, 5), rs(3), 0.3, 0xffffff, 1.3, { sy: 0.36 }); }
-      else { iconPop(SP.gear, x, tall(e) + 0.8, z, 0xffc060, 1.1, 1); for (const s of [-1, 1]) RB.path({ x0: x - 4, z0: z + s * 0.35, x1: x, z1: z + s * 0.35, y0: 0.1, y1: 0.1, st: RS.ink, c: 0x3a3038, c2: 0x6a5a5a, w: 0.09, life: 1.4, out: 0.12 }); sparks(x, 0.15, z, 10, 0xffffff, 0xffa020, 7, 0.1, 0.5); }
+      else { iconPop(SP.gear, x, tall(e) + 0.8, z, 0xffc060, 1.1, 1); for (const s of [-1, 1]) RB.path({ x0: x - 4, z0: z + s * 0.35, x1: x, z1: z + s * 0.35, y0: 0.1, y1: 0.1, st: RS.ink, c: 0x3a3038, c2: 0x6a5a5a, w: 0.08, a: 0.6, life: 0.9, out: 0.12 }); sparks(x, 0.15, z, 10, 0xffffff, 0xffa020, 7, 0.1, 0.5); }
       shake(0.12, x, z); });
   }
   function onArc(ev) {
@@ -895,19 +898,19 @@ export function createVfx({ scene, camera, G, objOf, quality = null }) {
   function flame(b, pre = 0) {
     const e = ent(b.id), br = e ? bodyR(e) : 2, h = e ? tall(e) : 4;
     const a = b.f + rs(b.spread) * rnd(0.35, 1), sn = Math.sin(a), cs = Math.cos(a);
-    const life = rnd(0.55, 0.75), reach = (b.r - br * 0.9) * rnd(0.5, 1.05), v0 = reach / b.travel, t0 = pre * life;
+    const life = rnd(0.55, 0.75), reach = (b.r - br * 0.9) * rnd(0.45, 0.92), v0 = reach / b.travel, t0 = pre * life;
     const my = h * 0.36, vy0 = (rnd(0.5, 1.5) - my) / FIRE_K;
     const adv = (1 - Math.exp(-2.2 * t0)) / 2.2, vk = Math.exp(-2.2 * t0);
     const x = b.x + Math.sin(b.f) * br * 0.9 + sn * v0 * adv, z = b.z + Math.cos(b.f) * br * 0.9 + cs * v0 * adv, y = my + vy0 * adv;
     const put = (i, grav) => { PS.age[i] = t0 * (PS.life[i] / life); PS.drag[i] = 2.2; PS.grav[i] = grav; return i; };
-    const big = 1.9 + reach * 0.36, n = b.n++;
+    const big = 1.3 + reach * 0.2, n = b.n++;   // a tongue at the far end stops on the edge that burns
     // the body of the fire
-    let i = put(spr(n & 1 ? SP.fire1 : SP.fire3, x, y, z, sn * v0 * vk, vy0 * vk, cs * v0 * vk, life, 0.7, big, 0xff9428, 0xb81806, 0.95, 0.14), 3.2);
+    let i = put(spr(n & 1 ? SP.fire1 : SP.fire3, x, y, z, sn * v0 * vk, vy0 * vk, cs * v0 * vk, life, 0.7, big, 0xff9428, 0xb81806, 0.92, 0.14), 1.4);
     PS.rot[i] = rs(0.5) - (n & 2 ? 0 : 0.5); PS.vr[i] = rs(1.6); PS.asp[i] = n & 2 ? 1.2 : 1; PS.grow[i] = 1.7; PS.fin[i] = 0.06; PS.fout[i] = 0.34;   // every other tongue mirrored
     // its white-hot heart, close to the mouth
     if (n % 2 === 0) { i = put(spr(SP.glow, x, y, z, sn * v0 * vk * 0.82, vy0 * vk, cs * v0 * vk * 0.82, life * 0.62, 0.5, big * 0.7, 0xfff4c0, 0xff9a18, 0.62, 1), 1.5); PS.fin[i] = 0.05; PS.fout[i] = 0.7; }
     // smoke that only shows once the puff has slowed and cooled
-    if (n % 3 === 0) { i = put(spr(SP.smoke, x, y, z, sn * v0 * vk * 0.9, vy0 * vk, cs * v0 * vk * 0.9, life * 2.3, 0.8, big * 1.1, 0x4a3c3a, 0x2a2228, 0.6, 0), 3.4); PS.rot[i] = rnd(TAU); PS.vr[i] = rs(0.9); PS.fin[i] = 0.42; PS.fout[i] = 0.5; PS.grow[i] = 1.6; }
+    if (n % 3 === 0) { i = put(spr(SP.smoke, x, y, z, sn * v0 * vk * 0.9, vy0 * vk, cs * v0 * vk * 0.9, life * 1.7, 0.7, big * 1.05, 0x5a4a46, 0x32282c, 0.45, 0), 2.4); PS.rot[i] = rnd(TAU); PS.vr[i] = rs(0.9); PS.fin[i] = 0.42; PS.fout[i] = 0.5; PS.grow[i] = 1.6; }
     // embers thrown past the end
     if (n % 2 === 1) { i = put(spr(SP.spark, x, y, z, sn * v0 * vk * rnd(1, 1.3), vy0 * vk + rnd(0, 3), cs * v0 * vk * rnd(1, 1.3), life * rnd(1.1, 1.7), 0.17, 0.05, 0xfff0b0, 0xff5a10, 1, 1), -3); PS.mode[i] = 1; PS.str[i] = 0.03; PS.drag[i] = 1.5; PS.fout[i] = 0.5; }
   }
@@ -968,6 +971,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null }) {
             for (const kind of ['root', 'snare']) if (visibleEffect(cc[kind])) {
               const fx = cc[kind], how = originOf(e, kind, fx), o = ctxOf(e, dt, h, br); let t0 = SEEN.get(fx); if (t0 === undefined) SEEN.set(fx, t0 = now); o.t0 = t0; o.src = fx.src != null ? ent(fx.src) : null;
               if (SK.held[how]) SK.held[how](o);
+              else if (!how && !HOW.has(fx) && now - t0 < 0.12) continue;
               else if (how === 'web' || how === 'net_throw') { PD.immFlat(DC.frost, x, 0.062, z, br * 4.4, br * 4.4, e.id, 0xf4f4f4, 0.95, 0); for (let k = 0; k < 5; k++) { const a = k * TAU / 5 + e.id; RB.strand(x + Math.cos(a) * br * 1.7, 0.05, z + Math.sin(a) * br * 1.7, x + Math.cos(a) * br * 0.5, h * (0.35 + 0.12 * (k & 1)), z + Math.sin(a) * br * 0.5, 0.035, RS.rope, 0xf4f4f0, 0xffffff, 1, 1, 0, 0.08, 0, 0, 0, 5); } }
               else if (how === 'frostbolt' || how === 'freeze') { PD.immFlat(DC.frost, x, 0.062, z, br * 4, br * 4, 0.4 + e.id, 0xb8ecff, 0.95, 0.15); for (let k = 0; k < 5; k++) { const a = k * TAU / 5 + e.id; SD.imm('shard', SP.white, x + Math.cos(a) * br, 0.16 * h, z + Math.sin(a) * br, 0.8, 0.36 * h, 0.8, Math.sin(a) * 0.4, 0, -Math.cos(a) * 0.4, 0xa8e8ff); } tb += 0.16; tg += 0.08; }
               else if (how === 'slow_spit') { PD.immFlat(DC.splatB, x, 0.062, z, br * 4.4, br * 4.4, e.id, 0xc8c040, 0.95, 0); if (tick(3)) { const i = spr(SP.goo, x + rs(br), 0.3, z + rs(br), 0, 0.3, 0, 0.6, 0.14, 0.3, 0xd8d048, 0xd8d048, 1, 0); PS.fout[i] = 0.2; } }
@@ -1036,7 +1040,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null }) {
                 if (tick(song ? 2.2 : 1.4)) { const i = spr(song ? SP.note : a.key === 'chant_safety' ? SP.hardhat : SP.horn, x + rs(0.8), hy - 0.2, z + rs(0.8), rs(0.5), 1.1, rs(0.5), 1.3, 0.3, 0.5, 0xffffff, song ? c : 0xffffff, 1, 0); PS.rot[i] = rs(0.4); PS.vr[i] = rs(1.2); PS.fin[i] = 0.15; PS.fol[i] = e.id; }
                 break;
               }
-              case 'bubble': SD.immShell('dome', x, 0, z, now * 0.2, br + 0.6, h * 1.22, 1, c, 0.6 + 0.1 * Math.sin(now * 9), 1, 0.35); if (a.key === 'store_credit') for (let q = 0; q < 4; q++) { const an = now * 1.6 + q * TAU / 4; SD.imm('card', SP.coupon, x + Math.cos(an) * (br + 0.62), cy + 0.2 * Math.sin(now * 2 + q), z + Math.sin(an) * (br + 0.62), 0.4, 0.4, 1, 0, Math.PI / 2 - an, 0, 0xffffff); } tr += cR(c) * 0.08; tg += cG(c) * 0.08; tb += cB(c) * 0.08; break;
+              case 'bubble': SD.immShell('dome', x, 0, z, now * 0.2, br + 0.6, h * 1.22, 1, c, 0.62 + 0.1 * Math.sin(now * 9), 1, 0.35); if (a.key === 'store_credit') for (let q = 0; q < 4; q++) { const an = now * 1.6 + q * TAU / 4; SD.imm('card', SP.coupon, x + Math.cos(an) * (br + 0.62), cy + 0.2 * Math.sin(now * 2 + q), z + Math.sin(an) * (br + 0.62), 0.4, 0.4, 1, 0, Math.PI / 2 - an, 0, 0xffffff); } tr += cR(c) * 0.08; tg += cG(c) * 0.08; tb += cB(c) * 0.08; break;
               case 'mark': badge(a.key === 'called_out' ? SP.clip : a.key === 'price_gouge' ? SP.ptag : s.icon, s.icon === SP.arrow ? c : 0xffffff, s.down ? Math.PI : 0.06 * Math.sin(now * 4 + k)); break;
               case 'link': { const pet = e.petId != null ? ent(e.petId) : null; if (pet && pet.alive) RB.strand(x, cy, z, pet.x, chestY(pet), pet.z, 0.08, RS.chain, 0xffc060, 0xffffff, 0.95, 1, 0, 0.3, 0.05, now * 3); break; }
               case 'dot': {

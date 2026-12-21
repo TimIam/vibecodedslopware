@@ -87,8 +87,8 @@ void main() {
   vec3 tint = vColor.rgb, c;
   if (gm > 0.5) {
     float v = sqrt(t.r), m = max(tint.r, max(tint.g, tint.b));
-    vec3 lo = tint * vec3(0.26, 0.2, 0.36), hi = mix(tint, vec3(1.0), 0.5 * smoothstep(0.02, 0.6, m)) * vMix.w;
-    c = v < 0.5 ? mix(lo, tint, v * 2.0) : mix(tint, hi, v * 2.0 - 1.0);
+    vec3 lo = tint * vec3(0.26, 0.2, 0.36), warm = tint + vec3(0.0, 0.42, 0.0) * tint.r * (1.0 - tint.b / max(m, 1e-3)) * (1.0 - tint.g / max(m, 1e-3)), hi = mix(warm, vec3(1.0), 0.42 * smoothstep(0.05, 0.7, m)) * vMix.w;
+    c = v < 0.55 ? mix(lo, tint, v / 0.55) : mix(tint, hi, pow((v - 0.55) / 0.45, 1.5));
   } else c = t.rgb * tint;
   c *= mix(vec3(1.0), uLight, vMix.z);
   c *= 1.0 - 0.45 * edge;
