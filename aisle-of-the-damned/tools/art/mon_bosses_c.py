@@ -821,8 +821,8 @@ def boss_liquidator(m):
     for s in (1, -1):
         rings(m, sp + sx * (0.17 * s) - sx * 0.02, sx, [(0.0, 0), (0.34, 0), (0.34, 0.04), (0.0, 0.04)], None, BRS, 'spool', n=16, mat=BR, ew=0.05); beam(m, bar_ + sx * 0.24 * s, sp + sx * 0.24 * s, 0.07, 0.05, BRSD, 'foreL', mat=BR)
     # the tape: seven links of simulated paper
-    N = 7; tp = [sp + V((0, -0.29, 0.02)) + V((0.0, -0.05 - 0.02 * i, -0.33 * i)) if i < 5 else None for i in range(N + 1)]
-    tp = [sp + V((0, -0.3, 0))]; 
+    N = 7
+    tp = [sp + V((0, -0.3, 0))]
     for i in range(N):
         tp.append(tp[-1] + V((0.02, -0.04, -0.36)) if i < 3 else tp[-1] + V((0.10, -0.33, -0.05)) if i < 5 else tp[-1] + V((0.05, -0.34, 0.0)))
     bs = []
@@ -831,11 +831,11 @@ def boss_liquidator(m):
     g = []
     for i in range(N):
         for u in (0, 0.25, 0.5, 0.75) if i < N - 1 else (0, 0.25, 0.5, 0.75, 1.0):
-            c = tp[i].lerp(tp[i + 1], u); wv = 1.0; g.append([c - sx * 0.15, c - sx * 0.10, c + sx * 0.10, c + sx * 0.15])
+            c = tp[i].lerp(tp[i + 1], u); g.append([c - sx * 0.15, c - sx * 0.10, c + sx * 0.10, c + sx * 0.15])
 
     def tw(i, j):
         k = min(N - 1, i // 4); return {bs[k]: 1.0} if i % 4 or k == 0 or i == 4 * N else {bs[k]: 0.5, bs[k - 1]: 0.5}
-    sheet(m, g, 0.018, PAPER, mat=PA, w=tw, colf=lambda i, j: RED if j != 1 and True and j in (0, 2) and False else INK if j == 1 and i % 2 else PAPER, hem=RED, thr=60)
+    sheet(m, g, 0.018, PAPER, mat=PA, w=tw, colf=lambda i, j: INK if j == 1 and i % 2 else PAPER, hem=RED, thr=60)
     dangle(m, bs, tp[-1], freq=0.95, damp=0.2, floor=0.05, drive=lambda c, t: (2.2 * sn(t, 0.1), -2.6 + 1.5 * sn(t, 0.4), 0))
 
     # ---- the banner he flies: from the shoulders, down the back
