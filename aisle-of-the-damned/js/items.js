@@ -480,6 +480,95 @@ mat('vial', 'Empty Vial', 0, 'vendor', 1, 'vial');
 mat('flux', 'Smithing Flux', 0, 'vendor', 2, 'flux');
 mat('varnish', 'Luthier Varnish', 0, 'vendor', 2, 'varnish');
 
+// ---------------------------------------------------------------------------------------------
+// Mycology (docs/ITEMS.md "Mycology"). Anyone can pick a mushroom, but what they get is an Unidentified
+// Mushroom: every player sees the same name, the same text and the same flat price, whatever it really is.
+// Its real kind is a secret (offline: item.spore, obfuscated; online: a server table no client can read) and
+// only a mycologist with enough Mycology can identify it, which turns it into the real mushroom and gives skill.
+// Kinds: five classes in each of the five tiers (the tier is the zone's level band). The weights are the same
+// in every tier; a mycologist's eye can also read someone else's shop listing (mycoRead) to buy the bargains.
+export const UNIDENTIFIED = 'unidentified_mushroom';
+export const UNIDENTIFIED_FAIR = 5;        // what a shop, a shopper and a vendor take an unknown mushroom to be worth
+export const UNIDENTIFIED_TEXT = 'A mushroom. Cap, stem, gills, a smell of earth. It could be supper, a fortune or a funeral.';
+// class -> pick weight, value (x the tier's TIER_FAIR; dud is a flat 1g) and how much more Mycology it takes
+export const MYCO_CLASSES = {
+  dud: { w: 30, mult: 0, extra: 0, text: 'Worthless, but harmless.' },
+  food: { w: 30, mult: 1.5, extra: 0, text: 'Good eating. Grocers stock it in the produce bin.' },
+  reagent: { w: 20, mult: 2.5, extra: 0, text: 'Prized by alchemists.' },
+  poison: { w: 14, mult: 1, extra: 0, text: 'Do not eat. Hexers and shoplifters pay for it anyway.' },
+  rare: { w: 6, mult: 10, extra: 25, text: 'A rare find. Collectors and chefs fight over these.' },
+};
+export const MYCO_CLASS_IDS = Object.keys(MYCO_CLASSES);
+const MUSHROOM_NAMES = [   // per tier: dud, food, reagent, poison, rare
+  ['Soggy Bracket', 'Cellar Button', 'Gillshade Glowcap', 'False Button', 'Golden Chanterelle'],
+  ['Puffball Husk', 'Thicket Oyster', 'Sneezing Puffcap', 'Pale Stocker', 'Blue-Ribbon Truffle'],
+  ['Grave Mold', 'Bog Shiitake', 'Mycelmere Inkcap', "Widow's Veil", 'Returns-Desk Morel'],
+  ['Ashcap Crust', 'Ember Chanterelle', 'Smoulder Stinkhorn', 'Cinder Angel', 'Phoenix Truffle'],
+  ['Frostbitten Fluff', 'Snowcap Enoki', 'Lantern Gill', 'Frost Deathcap', 'Last-Aisle Morel'],
+];
+const mushroomId = name => 'myco_' + name.toLowerCase().replace(/[^a-z]+/g, '_').replace(/^_|_$/g, '');
+mat(UNIDENTIFIED, 'Unidentified Mushroom', 0, 'forage', UNIDENTIFIED_FAIR, 'unidentified');
+export const MUSHROOMS = [];     // every real kind, in a fixed order (the offline secret is an index into this)
+MUSHROOM_NAMES.forEach((names, t) => names.forEach((name, k) => {
+  const cls = MYCO_CLASS_IDS[k], id = mushroomId(name);
+  mat(id, name, t + 1, 'mycology', cls === 'dud' ? 1 : Math.round(TIER_FAIR[t] * MYCO_CLASSES[cls].mult), 'mushroom_' + cls);
+  MATERIALS[id].myco = cls;
+  MUSHROOMS.push(id);
+}));
+export const isMushroom = id => MATERIALS[id]?.source === 'mycology';
+export const isUnidentified = it => !!it && it.type === 'mat' && it.id === UNIDENTIFIED;
+// Mycology needed to identify (or read) a kind: the tier's gathering skill, more for rare finds.
+export const identifySkill = id => gatherSkill(MATERIALS[id].tier) + MYCO_CLASSES[MATERIALS[id].myco].extra;
+// What a picked mushroom turns out to be in a zone of this tier (the class by weight, then that tier's kind).
+export function rollMushroomKind(tier, r) {
+  const t = Math.min(5, Math.max(1, tier | 0));
+  const cls = weighted(r, Object.fromEntries(MYCO_CLASS_IDS.map(c => [c, MYCO_CLASSES[c].w])));
+  return MUSHROOMS[(t - 1) * MYCO_CLASS_IDS.length + MYCO_CLASS_IDS.indexOf(cls)];
+}
+// Offline the secret rides on the item as a salted index, so a glance at a save file or a tooltip shows
+// nothing. (Online there is no secret on the item at all: the server keeps it.)
+export function sealSpore(id, r) {
+  const k = MUSHROOMS.indexOf(id), salt = Math.floor(r() * 997);
+  return `${salt.toString(36)}.${((k + 1 + salt * 31) % 997).toString(36)}`;
+}
+export function readSpore(spore) {
+  const m = /^([0-9a-z]+)\.([0-9a-z]+)$/.exec(spore || '');
+  if (!m) return null;
+  const salt = parseInt(m[1], 36), v = parseInt(m[2], 36);
+  const k = (((v - 1 - salt * 31) % 997) + 997) % 997;
+  return MUSHROOMS[k] || null;
+}
+// Anyone picks: one Unidentified Mushroom, its kind sealed inside.
+export function pickMushroom(tier, r) {
+  const kind = rollMushroomKind(tier, r);
+  return { ...makeMat(UNIDENTIFIED, 1), uid: uid(r), spore: sealSpore(kind, r) };
+}
+// A mycologist's eye on an unidentified mushroom (own, traded or on someone's shelf).
+// -> { known: true, id, name, fair, cls, req } | { known: false, req?, reason }
+export function mycoRead(item, skill, { mycologist = true } = {}) {
+  if (!isUnidentified(item)) return { known: false, reason: 'not an unidentified mushroom' };
+  if (!mycologist) return { known: false, reason: 'learn Mycology to tell mushrooms apart' };
+  const id = readSpore(item.spore);
+  if (!id) return { known: false, reason: 'you cannot make this one out' };
+  const req = identifySkill(id);
+  if ((skill || 0) < req) return { known: false, req, reason: `beyond your knowledge (needs Mycology ${req})` };
+  const m = MATERIALS[id];
+  return { known: true, id, name: m.name, fair: m.fair, cls: m.myco, tier: m.tier, req };
+}
+// identifyMushroom(item, { skill, rng }) -> { ok, mat, skillUp, req, reason? }: the real mushroom for the bag.
+export function identifyMushroom(item, { skill = 0, rng: r } = {}) {
+  const read = mycoRead(item, skill);
+  if (!read.known) return { ok: false, reason: read.reason, req: read.req };
+  const out = makeMat(read.id, 1);
+  if (item.lootedBy) out.lootedBy = item.lootedBy;
+  return { ok: true, mat: out, req: read.req, skillUp: r() < gatherSkillUpChance(skill, read.req) };
+}
+// The mushroom economy at a glance (econ-sim, docs): what an unknown mushroom from a tier is worth on average.
+export function mushroomExpectedValue(tier) {
+  const tot = MYCO_CLASS_IDS.reduce((s, c) => s + MYCO_CLASSES[c].w, 0);
+  return MYCO_CLASS_IDS.reduce((s, c, k) => s + MYCO_CLASSES[c].w / tot * MATERIALS[MUSHROOMS[(tier - 1) * 5 + k]].fair, 0);
+}
+
 export const matOf = (use, tier) => Object.values(MATERIALS).find(m => m.use === use && m.tier === tier).id;
 export function makeMat(id, qty = 1) {
   const m = MATERIALS[id];
@@ -571,6 +660,7 @@ export const PROFESSIONS = {
   mining: { kind: 'secondary', name: 'Mining', gathers: 'ore and gems' },
   skinning: { kind: 'secondary', name: 'Skinning', gathers: 'hides and sinew' },
   salvaging: { kind: 'secondary', name: 'Salvaging', gathers: 'parts from gear and monster goods' },
+  mycology: { kind: 'secondary', name: 'Mycology', gathers: 'knowledge of mushrooms: identifies what anyone picks' },
 };
 export const PRIMARY = Object.keys(PROFESSIONS).filter(p => PROFESSIONS[p].kind === 'primary');
 export const SECONDARY = Object.keys(PROFESSIONS).filter(p => PROFESSIONS[p].kind === 'secondary');

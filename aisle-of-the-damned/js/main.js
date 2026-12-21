@@ -28,7 +28,9 @@ import * as Env from './scenery.js';
 import { createPortraits } from './ui-portraits.js';   // live unit-frame portraits (render-to-texture head shots)
 import * as Chars from './chars.js';        // the fight's events pose the characters (which skill, which blow)
 import { createRig } from './camrig.js';   // the camera rig: damped follow, look-ahead, target lean, eased wheel zoom
-import { createAudio } from './audio.js';   // sound: the adaptive score, ambience and every effect, all synthesized (js/audio*.js)
+import { createAudio } from './audio.js';
+import * as UIDebug from './ui-debug.js';     // F9 debug menu with ?debug: look sliders, teleports, cheats (js/ui-debug.js)
+import * as UITravel from './ui-travel.js';   // the Loading Dock window and the trolley under the hero (js/ui-travel.js)   // sound: the adaptive score, ambience and every effect, all synthesized (js/audio*.js)
 
 const $ = s => document.querySelector(s);
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
@@ -198,6 +200,7 @@ function buildField(Zn) {
     const model = n.kind === 'store' ? 'fix_sign_price' : n.kind === 'vendor' ? 'staff_janitor' : n.kind === 'supplies' ? 'staff_stocker' : n.kind === 'story' ? 'customer_adventurer' : 'customer_villager';
     npcObjs.set('npc:' + n.id, put(model, n.x, n.z, { race: folkRace('npc:' + n.id) })); npcRing(n.x, n.z, n.kind === 'story' ? '#ffcf4a' : n.kind === 'giver' ? '#9ecbff' : '#cccccc');
   }
+  for (const it of G.interactables()) if (it.kind === 'dock') { npcObjs.set(it.id, put(it.model, it.x, it.z, { race: folkRace(it.id) })); npcRing(it.x, it.z, '#ffb347'); }   // the Loading Dock clerk (js/travel.js)
   otherRockMesh = sc.otherRock;                    // the Two Rocks: Other Rock is the one that gets dragged
 }
 function buildDungeon(floor) { env.dungeon(floor, G.mode === 'dungeon' ? G.inst?.id : null); }   // tiles, walls, rock, props, torches (scenery.js)
@@ -293,7 +296,7 @@ function syncEntities(dt) {
   });
   for (const c of G.chests) { const o = keep('ch' + c.id, () => { const o = spawn(c.kind === 'chest' ? 'loot_chest' : 'loot_crate'); o.position.set(c.x, 0, c.z); return o; }); o.visible = !c.opened; }
   if (G.mode === 'field' && G.zone) for (const n of G.zone.nodes) {
-    const o = keep('n' + n.id, () => { const m = spawn(n.kind === 'herb' ? 'node_herb' : 'node_ore', { scale: n.kind === 'herb' ? 1.7 : 1.25 }); m.position.set(n.x, 0, n.z); m.rotation.y = n.x * 1.7; return m; });
+    const o = keep('n' + n.id, () => { const m = spawn(n.kind === 'herb' ? 'node_herb' : n.kind === 'mushroom' ? 'good_mushroom_caps' : 'node_ore', { scale: n.kind === 'herb' ? 1.7 : n.kind === 'mushroom' ? 2.6 : 1.25 }); m.position.set(n.x, 0, n.z); m.rotation.y = n.x * 1.7; return m; });   // mushroom: a placeholder until Codex's node_mushroom
     o.visible = G.nodeReady(n);
   }
   for (const c of G.corpses) keep('k' + c.id, () => { const m = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.7, 16), new THREE.MeshBasicMaterial({ color: '#d8a060' })); m.rotation.x = -Math.PI / 2; m.position.set(c.x, 0.05, c.z); return m; });
@@ -686,7 +689,7 @@ function drawCompass() {
     if (G.zone.twoRocks) arrow(G.zone.twoRocks.center[0], G.zone.twoRocks.center[1], '#ffb040', 'rocks');
     if (G.zone.city || G.zone.hub) arrow(0, 0, '#ffd84a', G.zone.city ? 'town' : 'hub');
     for (const e of G.world.ents) if (e.kind === 'monster' && e.alive) dot(e.x, e.z, e.grubb ? '#ffb040' : e.champion ? '#7ab0ff' : '#ff4a4a');
-    for (const n of G.zone.nodes) if (G.nodeReady(n)) dot(n.x, n.z, n.kind === 'herb' ? '#5fd06a' : '#c0c8d8', 2);
+    for (const n of G.zone.nodes) if (G.nodeReady(n)) dot(n.x, n.z, n.kind === 'herb' ? '#5fd06a' : n.kind === 'mushroom' ? '#c890ff' : '#c0c8d8', 2);
     for (const e of G.zone.exits) dot(e.x, e.z, '#ffffff', 3);
   }
   if (G.mode === 'dungeon' && G.floor) { const b = G.floor.rooms.at(-1); arrow(b.cx, b.cz, '#ff9a40', 'boss'); arrow(G.portal.x, G.portal.z, '#60ffff', 'exit'); for (const e of G.world.ents) if (e.kind === 'monster' && e.alive) dot(e.x, e.z, e.boss ? '#ffb040' : '#ff4a4a'); for (const g of G.ground) dot(g.x, g.z, D.RARITY[g.item.rarity]?.color || '#fff', 1.5); }
@@ -697,9 +700,24 @@ function drawCompass() {
 // ---------------------------------------------------------------- tooltips
 const tip = $('#tooltip');
 const itemMeta = it => { const b = it?.base && I.BASE[it.base]; return { kind: D.GOODS[it?.id]?.kind, source: I.MATERIALS[it?.id]?.source, slot: b?.slot, weaponType: b?.weaponType, jewel: b?.jewel, armorType: b?.armorType }; };
+// Mycology (items.js): an unknown mushroom looks the same to everyone; a mycologist's eye adds what it really is.
+function mushroomLines(it) {
+  if (!I.isUnidentified(it)) {
+    const m = I.MATERIALS[it.id];
+    return [{ text: it.name + ((it.qty || 1) > 1 ? ` x${it.qty}` : ''), color: m.myco === 'rare' ? '#ffb040' : '#fff' }, { text: `Mushroom · tier ${m.tier} · ${m.myco}`, color: '#ccc' }, { text: I.MYCO_CLASSES[m.myco].text, cls: 'dim' }];
+  }
+  const lines = [{ text: it.name, color: '#fff' }, { text: 'Mushroom · picked wild · never stacks', color: '#ccc' }, { text: I.UNIDENTIFIED_TEXT, cls: 'dim' }];
+  const eye = G.mycoEye(it);
+  if (!Craft.knows(G.char.prof, 'mycology')) lines.push({ text: 'Only a mycologist can tell what it is.', cls: 'dim' });
+  else if (eye?.known) lines.push({ text: `Your eye: ${eye.name} (${eye.cls}), worth about ${eye.fair}g`, color: '#c890ff' });
+  else lines.push({ text: `Your eye: ${eye?.reason || 'you cannot make this one out'}`, color: '#c890ff' });
+  if (Craft.knows(G.char.prof, 'mycology') && G.char.bag.slots.includes(it)) lines.push({ text: 'Double-click to identify', color: '#9eff9e' });
+  return lines;
+}
 function itemLines(it) {
   let lines;
   if ((it.type === 'gear' && it.base) || it.type === 'consumable') { try { lines = I.itemTooltip(it).filter(l => !/^Fair price /.test(l.text)); } catch { lines = null; } }
+  if (it.type === 'mat' && (I.isUnidentified(it) || I.isMushroom(it.id))) lines = mushroomLines(it);
   if (!lines) {
     lines = [{ text: it.name + ((it.qty || 1) > 1 ? ` x${it.qty}` : ''), color: D.RARITY[it.rarity]?.color || '#fff' }];
     if (it.type === 'good') lines.push({ text: `Shop good · ${D.GOODS[it.id]?.kind || ''}`, color: '#ccc' });
@@ -717,6 +735,7 @@ function itemLines(it) {
   const guess = Shop.ledgerGuess(G.shop?.ledger || {}, it);
   lines.push({ rule: true }, { row: ['Vendor pays', `${UI.num(G.vendorPrice(it))}g`], cls: 'dim' });
   if (it.type === 'good') lines.push({ row: guess ? ['Your ledger', `~${guess}g ea`] : ['Label printer', `${D.stickerOf(it)}g ea`], cls: 'total' });
+  else if (I.isUnidentified(it)) lines.push({ row: ['Really worth', 'nobody can say'], cls: 'total' });
   else lines.push({ row: ['On a shop shelf', `~${UI.num(Math.round(D.fairPriceOf(it) * (it.type === 'gear' ? 1 : it.qty || 1)))}g`], cls: 'total' });
   return lines;
 }
@@ -733,7 +752,7 @@ const moveTip = ev => UI.placeTip(tip, ev);
 function hideTip() { tip.classList.add('hidden'); }
 
 // ---------------------------------------------------------------- panels
-const panels = ['bag', 'char', 'vendor', 'fixture', 'visit', 'hire', 'ledger', 'party', 'help', 'quests', 'npc', 'map', 'craft', 'settings'];
+const panels = ['bag', 'char', 'vendor', 'fixture', 'visit', 'hire', 'ledger', 'party', 'help', 'quests', 'npc', 'map', 'craft', 'settings', 'dock', 'debug'];
 const panelSig = {};
 function openPanel(p) { $('#panel-' + p).classList.remove('hidden'); panelSig[p] = ''; renderPanels(true); }
 function closePanels(list = panels) { for (const p of list) $('#panel-' + p).classList.add('hidden'); if (list.includes('fixture')) selFix = null; }
@@ -770,7 +789,7 @@ function renderPanels(force) {
   if (isOpen('char')) { const s = JSON.stringify(G.char.equip) + G.char.level + ':' + G.char.wear + ':' + !!(G.nearVendor() || G.nearSmith()); if (force || panelSig.char !== s) { panelSig.char = s; renderChar(); } }
   if (isOpen('vendor')) { if (!G.nearVendor()) $('#panel-vendor').classList.add('hidden'); else if (force || panelSig.vendor !== bagSig) { panelSig.vendor = bagSig; renderVendor(); } }
   if (isOpen('fixture') && selFix != null) { const f = G.shop.fixtures.find(x => x.id === selFix); const s = JSON.stringify(f?.slots) + bagSig; if (force || panelSig.fixture !== s) { panelSig.fixture = s; renderFixture(); } }
-  if (isOpen('visit') && G.visit) { const s = JSON.stringify(Shop.listings(G.visit.shop).map(l => l.listingId + l.qty)) + G.char.gold; if (force || panelSig.visit !== s) { panelSig.visit = s; renderVisit(); } }
+  if (isOpen('visit') && G.visit) { const s = JSON.stringify(Shop.listings(G.visit.shop).map(l => l.listingId + l.qty)) + G.char.gold + ':' + (G.mycoRevision || 0); if (force || panelSig.visit !== s) { panelSig.visit = s; renderVisit(); } }
   if (isOpen('hire')) { const s = [G.shop.cashier?.id, ...G.shop.staff.map(x => x.id), G.shop.returnsDesk, G.shop.fixtures.length, G.char.gold].join(); if (force || panelSig.hire !== s) { panelSig.hire = s; renderHire(); } }
   if (isOpen('ledger')) { const s = JSON.stringify(G.shop.ledger); if (force || panelSig.ledger !== s) { panelSig.ledger = s; renderLedger(); } }
   if (isOpen('party')) { const s = JSON.stringify(G.party) + G.others.map(o => o.id).join(); if (force || panelSig.party !== s) { panelSig.party = s; renderParty(); } }
@@ -802,7 +821,7 @@ function renderBag() {
       d.draggable = true;
       d.ondragstart = ev => { dragging = { bag: i }; ev.dataTransfer.setData('text/plain', 'bag:' + i); hideTip(); };
       d.ondragend = () => { dragging = null; hideTip(); renderPanels(true); };
-      d.ondblclick = () => { if (it.type === 'gear') { const r = G.equip(i); if (!r.ok) G.say(r.reason, 'warn'); renderPanels(true); } else if (it.type === 'consumable') { G.useConsumable(i); renderPanels(true); } };
+      d.ondblclick = () => { if (it.type === 'gear') { const r = G.equip(i); if (!r.ok) G.say(r.reason, 'warn'); renderPanels(true); } else if (it.type === 'consumable') { G.useConsumable(i); renderPanels(true); } else if (I.isUnidentified(it)) { Promise.resolve(G.identify(i)).then(() => { hideTip(); renderPanels(true); }); } };
       d.onclick = ev => { if (isOpen('vendor') && ev.shiftKey) { G.sellToVendor(i); renderPanels(true); } else if (ev.altKey) { G.salvage(i); renderPanels(true); } };
       d.onmouseenter = ev => { if (!dragging) itemTip(ev, it); };
       d.onmousemove = ev => tip.classList.contains('hidden') ? itemTip(ev, it) : moveTip(ev);
@@ -928,10 +947,16 @@ function renderFixture() {
   rm.onclick = async () => { rm.disabled = true; if (await G.removeFixture(f.id)) closePanels(['fixture']); renderPanels(true); };
   box.appendChild(rm);
 }
+// A mycologist reading the shelf: what an unidentified mushroom really is (nothing for anyone else).
+function mycoTag(it) {
+  const eye = I.isUnidentified(it) && Craft.knows(G.char.prof, 'mycology') ? G.mycoEye(it) : null;
+  if (!eye) return '';
+  return eye.known ? ` <small class="myco" style="color:#c890ff">your eye: ${esc(eye.name)} ~${UI.num(eye.fair)}g</small>` : ` <small class="myco dim">${eye.pending ? 'looking...' : esc(eye.reason)}</small>`;
+}
 function renderVisit() {
   const ls = Shop.listings(G.visit.shop);
   $('#visitname').textContent = `${G.visit.name}'s shop`;
-  $('#visit').innerHTML = `<table class="list">${ls.map(l => `<tr>${itemRowIcon({ ...l.item, qty: l.qty })}<td><span class="r-${l.item.rarity}">${esc(l.item.name)}</span></td><td class="num"><span class="pricelabel">${UI.num(l.price)}g</span></td><td><button data-l="${l.listingId}" ${G.char.gold < l.price ? 'disabled' : ''}>${G.visit.remote ? 'Buy' : 'Buy 1'}</button></td></tr>`).join('') || '<tr><td>Shelves are bare.</td></tr>'}</table>`;
+  $('#visit').innerHTML = `<table class="list">${ls.map(l => `<tr>${itemRowIcon({ ...l.item, qty: l.qty })}<td><span class="r-${l.item.rarity}">${esc(l.item.name)}</span>${mycoTag(l.item)}</td><td class="num"><span class="pricelabel">${UI.num(l.price)}g</span></td><td><button data-l="${l.listingId}" ${G.char.gold < l.price ? 'disabled' : ''}>${G.visit.remote ? 'Buy' : 'Buy 1'}</button></td></tr>`).join('') || '<tr><td>Shelves are bare.</td></tr>'}</table>`;
   $('#visit').querySelectorAll('button').forEach(b => {
     b.onclick = async () => {
       b.disabled = true;
@@ -1023,6 +1048,7 @@ function renderCraft() {
   const res = G.craftResult?.ok ? G.craftResult : null;
   const supplies = Craft.SUPPLIES.map(m => `<button data-buy="${m.id}"><i>${UI.itemIcon({ type: 'mat', id: m.id }, { source: 'vendor' })}</i>${esc(m.name)} ${UI.coins(m.fair)}</button>`).join('');
   const salv = p.known.includes('salvaging') ? G.char.bag.slots.map((it, i) => it && (it.type === 'gear' || (it.type === 'good' && I.GOOD_REAGENTS[it.id])) ? `<button data-salv="${i}" class="r-${it.rarity}"><i>${UI.itemIcon(it, itemMeta(it))}</i>${esc(it.name)}${(it.qty || 1) > 1 ? ' x' + it.qty : ''}</button>` : '').join('') : '<small>Learn Salvaging to break gear and monster goods into parts.</small>';
+  const myco = p.known.includes('mycology') ? G.char.bag.slots.map((it, i) => I.isUnidentified(it) ? `<button data-ident="${i}"><i>${UI.itemIcon(it, itemMeta(it))}</i>Identify (slot ${i + 1})</button>` : '').join('') || '<small>No unidentified mushrooms in your bag. Anyone can pick them in the wild; Sporewood is full of them.</small>' : '<small>Learn Mycology to identify the mushrooms anyone picks, and to see what the ones on other shelves really are.</small>';
   const top = sel ? Math.max(...Object.values(sel.odds), 0.0001) : 1;
   const detail = sel ? `<div class="rd-head"><i>${recipeIcon(sel.recipe)}</i><div><b>${esc(sel.recipe.name)}</b><small>item level ${sel.recipe.level} · needs skill ${sel.recipe.reqSkill}</small></div></div>
     <h4>Materials</h4><div class="mats">${sel.mats.map(m => `<div class="${m.have >= m.qty ? 'have' : 'miss'}"><i>${UI.itemIcon({ type: 'mat', id: m.id }, { source: I.MATERIALS[m.id]?.source })}</i><span>${esc(m.name)}${m.vendor ? ' <small>(supplies)</small>' : ''}</span><b>${m.have}/${m.qty}</b></div>`).join('')}</div>
@@ -1035,7 +1061,7 @@ function renderCraft() {
   <h4>Gathering (any number)</h4><div class="profs">${sec}</div>
   ${p.primary ? `<div class="craftcols"><div><label><input type="checkbox" id="rf" ${recipeFilter === 'can' ? 'checked' : ''}> only what my skill allows</label><div class="recipes">${rows}</div></div>
   <div class="rdetail">${detail}${rolled}</div></div>` : '<p>Primary crafts: armorsmith (plate, mail), weaponsmith, tailor (cloth), leatherworker, alchemist (potions, poisons), jeweler (rings, necks, trinkets, relics), luthier (instruments, bows, staves). Crafted gear rolls quality 94 to 101; 100 and 101 are yellow masterwork, and only a maxed crafter can roll 101.</p>'}
-  <h4>Supplies</h4><div class="supplies">${supplies}</div><h4>Salvage</h4><div class="supplies">${salv}</div>`;
+  <h4>Supplies</h4><div class="supplies">${supplies}</div><h4>Salvage</h4><div class="supplies">${salv}</div><h4>Mycology${p.known.includes('mycology') ? ` <em>${p.secondary.mycology || 0}</em>` : ''}</h4><div class="supplies">${myco}</div>`;
   if (G.char.wear > 0 && G.nearSmith()) repairControl($('#craft'));
   $('#craft').querySelectorAll('[data-prim]').forEach(b => b.onclick = () => {
     const id = b.dataset.prim; if (p.primary === id) return;
@@ -1049,6 +1075,7 @@ function renderCraft() {
   $('#craft').querySelectorAll('[data-r]').forEach(b => b.onclick = () => { selRecipe = b.dataset.r; renderPanels(true); });
   $('#craft').querySelectorAll('[data-buy]').forEach(b => b.onclick = () => { G.buySupply(b.dataset.buy, 1); renderPanels(true); });
   $('#craft').querySelectorAll('[data-salv]').forEach(b => b.onclick = () => { G.salvage(+b.dataset.salv); renderPanels(true); });
+  $('#craft').querySelectorAll('[data-ident]').forEach(b => b.onclick = () => { Promise.resolve(G.identify(+b.dataset.ident)).then(() => renderPanels(true)); });
   const rf = $('#rf'); if (rf) rf.onchange = () => { recipeFilter = rf.checked ? 'can' : 'all'; renderPanels(true); };
   const dc = $('#docraft'); if (dc) dc.onclick = () => { G.craft(selRecipe); renderPanels(true); };
   if (res) { const tag = $('#craft .qroll .itag'); if (tag) { tag.onmouseenter = ev => itemTip(ev, res.item); tag.onmousemove = moveTip; tag.onmouseleave = hideTip; } }
@@ -1191,6 +1218,7 @@ addEventListener('keydown', ev => {
   else if (act === 'rotate' && build.type) build.rot = (build.rot + 1) % 2;
   else if (act === 'mutemusic' && !ev.repeat) { const m = UI.Prefs.get('musicMute') !== true; UI.Prefs.set('musicMute', m); G.say(m ? 'Music muted. N turns it back on.' : 'Music on.'); }
   else if (act?.startsWith('quick') && !ev.repeat) G.useQuick(+act.slice(5));
+  else if (act === 'mount' && !ev.repeat) G.mountUp();   // the Runaway Trolley (js/travel.js)
   else if (act === 'legendary' && !ev.repeat) G.castLegendary();
   else if (act?.startsWith('pet') && !ev.repeat) UI.Pet.action(act);   // the pet bar (js/ui-pet.js)
   else if (act === 'target') { if (UI.focusInUi()) return; ev.preventDefault(); const e = ev.shiftKey ? null : pickTab(); if (e) G.selectTarget(e); else UI.focusFrontWindow(); }   // no enemy in reach (or Shift): Tab walks the front window instead
@@ -1245,9 +1273,14 @@ function render(dt) {
   FX.frame(dt);                                 // effects, hit reactions on the models, floating text
   env.render(dt, G.hero);                       // scene -> bloom -> tone map and grade (scenery.js)
   PORT.frame(dt);                               // at most one live portrait per frame (js/ui-portraits.js)
+  TRAVEL.sync(G.hero && objs.get('e' + G.hero.id)); DEBUG?.tick();   // the dock window, the trolley; the debug menu's place list
   syncLabels();
   hudT -= dt; if (hudT <= 0) { hudT = 0.1; renderHud(); }
 }
+// a debug jump, not a level-up: no card (__ad.setLevel, the debug menu)
+function debugSetLevel(l) { G.char.level = Math.max(1, Math.min(D.MAX_LEVEL, l)); G.rebuildHero(); G.hero.hp = G.hero.maxHp; lastLevel = G.char.level; buildSkillbar(); }
+const TRAVEL = UITravel.init({ G, Net, openPanel: () => openPanel('dock'), coins: UI.coins });
+const DEBUG = UIDebug.init({ G, env, Net, TOWN, setLevel: debugSetLevel, openPanel: () => openPanel('debug'), snap: () => { render(1 / 60); camFollow(0, true); render(0); renderHud(); } });
 buildTitle();
 // round 3: title -> servers -> characters -> create, the Esc menu, handbook tips, toasts (js/ui-menu.js, ui-tutorial.js, ui-toasts.js)
 UI.Menu.init({ G, Net, classes: G.classes, join: o => join(o), validate, confirm: confirmBox, openPanel, showSettings: t => UI.Settings.show(t), loading: (t, s) => UI.Loading.show(t, s),
@@ -1337,7 +1370,8 @@ if (navigator.webdriver || ['localhost', '127.0.0.1', '[::1]'].includes(location
   panel(p, on = true) { if (on) openPanel(p); else closePanels([p]); if (p === 'fixture') { selFix = G.shop.fixtures.find(f => D.FIXTURES[f.type].slots)?.id; openPanel('fixture'); } renderPanels(true); },
   selectRecipe(id) { selRecipe = id; renderPanels(true); },
   confirmYes() { $('#confirm-yes').click(); }, clickPrimary(id) { $(`#craft [data-prim="${id}"]`)?.click(); return !$('#confirm').classList.contains('hidden'); },
-  setLevel(l) { G.char.level = Math.max(1, Math.min(D.MAX_LEVEL, l)); G.rebuildHero(); G.hero.hp = G.hero.maxHp; lastLevel = G.char.level; buildSkillbar(); },   // a debug jump, not a level-up: no card
+  setLevel: l => debugSetLevel(l),
+  mount: () => G.mountUp(), mountState: () => G.mountState(), docks: () => G.dockList(), dock: () => G.dockHere(), ship: to => G.shipTo(to), debug: () => DEBUG,
   heal() { G.hero.hp = G.hero.maxHp; G.hero.res.cur = G.hero.res.max; },
   // character-art hooks: where a world point is on screen, the hero's model, the camera rig, a full set of gear of one rarity
   project: (x, y, z) => toScreen(x, y, z), heroObj: () => objs.get('e' + G.hero?.id), objOf: key => objs.get(key), rig: RIG,

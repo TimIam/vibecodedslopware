@@ -515,7 +515,7 @@ function putBack(shop, c) {
   if (!c.carrying) return;
   const s = shop.fixtures.find(f => f.id === c.from?.[0])?.slots[c.from?.[1]];
   if (s && !s.item) s.item = c.carrying;
-  else if (s && s.item && s.item.type !== 'gear' && s.item.id === c.carrying.id) s.item.qty = (s.item.qty || 1) + 1;
+  else if (s && s.item && s.item.type !== 'gear' && s.item.id === c.carrying.id && !I.isUnidentified(s.item)) s.item.qty = (s.item.qty || 1) + 1;   // two unknown mushrooms never merge
   c.carrying = null;
 }
 function leave(shop, c) {
@@ -641,7 +641,7 @@ export function makeNeighborShop(name, seed, opts = {}) {
 // tourists (over 150% of fair). Made by items.js (crafted at a journeyman's skill), put in free shelf slots.
 // Called when the shop is built and each time the street is looked at again.
 export const OLD_STOCK_DAYS = 7;
-export const NEIGHBOR_STOCK = { consumable: 4, cloth: 2, gear: 1, goods: 3, level: 7, skill: 250 };
+export const NEIGHBOR_STOCK = { consumable: 4, cloth: 2, gear: 1, goods: 3, mushrooms: 2, level: 7, skill: 250 };
 export function restockNeighbor(shop) {
   const r = shop.rs || rng(hashStr(shop.owner || 'n'));
   const all = () => shop.fixtures.flatMap(f => f.slots.map(sl => ({ f, sl })));
@@ -667,6 +667,14 @@ export function restockNeighbor(shop) {
   if (!all().some(x => x.sl.item && x.sl.price >= fairPriceOf(x.sl.item) * 1.5)) {     // the tourist shelf
     const x = all().find(y => y.sl.item && y.sl.item.type === 'good');
     if (x) x.sl.price = Math.max(2, Math.ceil(fairPriceOf(x.sl.item) * 1.7));
+  }
+  // a basket of wild mushrooms nobody has identified (Mycology): a gamble for most shoppers, a bargain hunt for a
+  // mycologist. Picked in the shopkeeper's own level band; priced around the flat unknown price, whatever is inside.
+  for (let k = count(i => I.isUnidentified(i)); k < NEIGHBOR_STOCK.mushrooms; k++) {
+    const tier = I.tierOf(shop.ownerLevel || NEIGHBOR_STOCK.level);
+    const it = I.pickMushroom(tier, r), x = all().find(y => !y.sl.item && fixtureAccepts(y.f.type, it));   // only into a free slot: never in place of stock
+    if (!x) break;
+    x.sl.item = it; x.sl.price = Math.max(1, Math.round(fairPriceOf(it) * (1 + r() * 1.5))); delete x.sl.netListing; made++;
   }
   return made;
 }

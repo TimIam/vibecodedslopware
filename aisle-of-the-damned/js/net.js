@@ -48,7 +48,10 @@ export const RULES = Object.freeze({
   pvpDropBonus: Math.round((I.PVP.dropMult - 1) * 1000) / 1000, lootWindowSecs: 600, maxDropsPerClaim: 12,
   maxGearLevelOver: 3, maxMatsPerDrop: 4, maxGoodsPerDrop: 10,
   maxCharsPerServer: 4, maxStaff: 8, maxFixtures: MAX_FIXTURES, goldCap: 1e12,   // fixtures: shop.js MAX_FIXTURES (the SQL's place_fixture cap)
+  mycoPickSecs: 4, mycoRareExtra: I.MYCO_CLASSES.rare.extra,  // Mycology (20261221130000_aotd_mycology.sql): one pick per 4 s; rare kinds need more skill
 });
+// An unidentified mushroom never stacks (each hides its own kind); everything else stacks to items.js STACK_MAX.
+export const maxQtyOf = (kind, def) => (def === I.UNIDENTIFIED ? 1 : stackMax(kind));
 export const RACES = ['hearthfolk', 'mosskin', 'brassborn', 'tuskling', 'glimmerfae'];
 export const STAFF_WAGES = { cashier: 20, stocker: 15, janitor: 10, guard: 25, barker: 12 };
 // aotd.fixture_kinds. The five the client builds cost exactly what data.js FIXTURES says (the server's prices since
@@ -246,6 +249,10 @@ function api(call, extra) {
     unlearnProfession: (c, prof) => call('unlearn_profession', { p_character: c, p_prof: prof }),
     craftItem: (c, recipeId, forClass = null) => call('craft_item', { p_character: c, p_recipe: recipeId, p_for_class: forClass }),
     salvageItem: (c, item) => call('salvage_item', { p_character: c, p_item: item }),
+    // Mycology: anyone picks (the server rolls and keeps the kind); a mycologist identifies, or reads any listing
+    pickMushroom: (c, tier) => call('pick_mushroom', { p_character: c, p_tier: tier }),
+    identifyMushroom: (c, item) => call('identify_mushroom', { p_character: c, p_item: item }),
+    inspectMushroom: (c, item) => call('inspect_mushroom', { p_character: c, p_item: item }),
     inviteToGroup: (c, target) => call('invite_to_group', { p_character: c, p_target: target }),
     myInvites: c => call('my_invites', { p_character: c }),
     acceptInvite: (c, group) => call('accept_invite', { p_character: c, p_group: group }),
@@ -483,7 +490,11 @@ export function offlineNet(storage) {
     if (looter) i.looted_by = looter;
     W.items[i.id] = i; return i;
   };
-  const defOf = id => GOODS[id] ? { kind: 'goods', name: GOODS[id].name, max: stackMax('goods') } : I.MATERIALS[id] ? { kind: 'material', name: I.MATERIALS[id].name, max: stackMax('material') } : null;
+  const defOf = id => GOODS[id] ? { kind: 'goods', name: GOODS[id].name, max: stackMax('goods') } : I.MATERIALS[id] ? { kind: 'material', name: I.MATERIALS[id].name, max: maxQtyOf('material', id) } : null;
+  // Mycology's secrets: item id -> the real kind of an unidentified mushroom. Never part of an item row, so no
+  // read (itemJson, list_shop, load_character) can show it; only identify_mushroom and inspect_mushroom look.
+  const spores = () => (W.spores ||= {});
+  const mycoReq = def => I.identifySkill(def);
   const giveStack = (owner, def, qty) => {
     const d = defOf(def) || fail(400, 'unknown item ' + def);
     let left = qty;
@@ -698,6 +709,7 @@ export function offlineNet(storage) {
             const qty = Math.min(Math.max(d.qty | 0 || 1, 1), d.kind === 'goods' ? RULES.maxGoodsPerDrop : RULES.maxMatsPerDrop);
             if (d.kind === 'goods' ? !GOODS[id] : !m) why = 'unknown item';
             else if (m && (m.source === 'vendor' || m.use === 'reagent')) why = 'that does not drop';
+            else if (m && ['forage', 'mycology'].includes(m.source)) why = 'mushrooms are picked (pick_mushroom), not looted';
             else if (m && (m.tier || 0) > I.tierOf(c.level) + 1) why = 'too high a tier';
             else if (m && ['herbalism', 'mining', 'skinning'].includes(m.source) && (skill(c.id, m.source) ?? -1) < I.gatherSkill(Math.max(1, m.tier))) why = `needs ${m.source} ${I.gatherSkill(Math.max(1, m.tier))}`;
             if (!why) {
@@ -756,6 +768,50 @@ export function offlineNet(storage) {
       for (const m of out.mats) { giveStack(c.id, m.id, m.qty); mats[m.id] = (mats[m.id] || 0) + m.qty; }
       if (out.skillUp && s < RULES.gatherSkillMax) W.profs[c.id].salvaging = s + 1;
       return { mats, skill: W.profs[c.id].salvaging };
+    },
+    // Anyone picks: the kind is rolled here and kept in the secrets, the item is the same for everyone.
+    pick_mushroom({ p_character, p_tier }) {
+      const c = mine(p_character);
+      if (!present(c.id)) fail(409, 'join the server first');
+      const picks = (W.mycoPicks ||= {});
+      if (now() - (picks[c.id] || 0) < RULES.mycoPickSecs * 1000) fail(429, 'you are picking too fast');
+      const tier = Math.min(Math.max(p_tier | 0 || 1, 1), I.tierOf(c.level) + 1, 5);
+      const slot = freeSlot(c.id); if (slot == null) fail(409, 'your bag is full');
+      const def = I.rollMushroomKind(tier, Math.random);
+      const i = { id: ++W.seq, kind: 'material', def: I.UNIDENTIFIED, name: I.MATERIALS[I.UNIDENTIFIED].name, level: 1, rarity: 'common', qty: 1, stats: {}, owner_id: c.id, container: 'bag', slot, looted_by: c.id };
+      W.items[i.id] = i; spores()[i.id] = def; picks[c.id] = now();
+      return { item: itemJson(i) };
+    },
+    // A mycologist turns one into the real mushroom (topping up a bag stack of it when there is room) and learns.
+    identify_mushroom({ p_character, p_item }) {
+      const c = mine(p_character); const s = skill(c.id, 'mycology');
+      if (s == null) fail(409, 'learn mycology first');
+      const i = W.items[p_item]; if (!i || i.owner_id !== c.id || i.container !== 'bag') fail(404, 'that item is not in your bag');
+      const def = i.def === I.UNIDENTIFIED ? spores()[i.id] : null;
+      if (!def) fail(409, 'that is not an unidentified mushroom');
+      const req = mycoReq(def);
+      if (s < req) fail(409, `beyond your knowledge (needs mycology ${req})`);
+      delete spores()[i.id];
+      const into = items().find(x => x.owner_id === c.id && x.container === 'bag' && x.def === def && x.qty < maxQtyOf('material', def) && (x.looted_by || null) === (i.looted_by || null));
+      let out;
+      if (into) { into.qty += 1; delete W.items[i.id]; out = into; }
+      else { Object.assign(i, { def, name: I.MATERIALS[def].name }); out = i; }
+      gatherUp(c.id, 'mycology', req);
+      return { item: itemJson(out), def, merged: !!into, skill: W.profs[c.id].mycology, req };
+    },
+    // A mycologist's eye on an unidentified mushroom in their own bag or bank or on any shop shelf.
+    inspect_mushroom({ p_character, p_item }) {
+      const c = mine(p_character); const s = skill(c.id, 'mycology');
+      if (s == null) fail(409, 'learn mycology first');
+      const i = W.items[p_item];
+      const visible = i && ((i.owner_id === c.id && ['bag', 'bank'].includes(i.container)) || (i.container === 'shelf' && Object.values(W.listings).some(l => l.item_id === i.id)));
+      if (!visible) fail(404, 'you cannot see that item');
+      const def = i.def === I.UNIDENTIFIED ? spores()[i.id] : null;
+      if (!def) fail(409, 'that is not an unidentified mushroom');
+      const req = mycoReq(def);
+      if (s < req) return { known: false, req };
+      const m = I.MATERIALS[def];
+      return { known: true, def, name: m.name, fair: m.fair, req, use: m.use };
     },
     invite_to_group({ p_character, p_target }) {
       const c = mine(p_character); const t = W.chars[p_target];
@@ -1059,7 +1115,7 @@ export function offlineNet(storage) {
   // one thing that has stood on its shelf for over a week (the Best Before chain buys the oldest stock).
   const BOTS = [['Grizelda', 'tuskling', 'butcher', 14], ['Pip', 'glimmerfae', 'greeter', 6], ['Cogsworth', 'brassborn', 'stocker', 22], ['Sella', 'mosskin', 'hexer', 9]];
   const OLD_STOCK_DAYS = 9;
-  const BOT_STOCK = { goods: ['bat_wings', 'mushroom_caps', 'slime_jelly'], consumable: 4, cloth: 2, gear: 1, level: 7, skill: 250 };
+  const BOT_STOCK = { goods: ['bat_wings', 'mushroom_caps', 'slime_jelly'], consumable: 4, cloth: 2, gear: 1, mushrooms: 2, level: 7, skill: 250 };
   // The bots' buildings in Brindlemarket: each keeps its store on Merchant Row; Grizelda also has a small shop
   // listed for sale to players and Cogsworth a market stall to let (so both player-to-player deals exist offline).
   const BOT_PLOTS = (() => {
@@ -1122,6 +1178,11 @@ export function offlineNet(storage) {
       }
       for (let k = listed().filter(x => x.i.kind === 'gear' && !(x.i.quality && x.i.base.startsWith('cloth_'))).length; k < BOT_STOCK.gear; k++) {
         if (!shelve(gearRow(I.makeItem(Math.random, { level: BOT_STOCK.level, rarity: 'uncommon' })), 'gear')) break;
+      }
+      // a basket of wild mushrooms nobody has identified (Mycology): the kind goes in the secrets, as pick_mushroom does
+      for (let k = listed().filter(x => x.i.def === I.UNIDENTIFIED).length; k < BOT_STOCK.mushrooms; k++) {
+        if (!shelve({ kind: 'material', def: I.UNIDENTIFIED, name: I.MATERIALS[I.UNIDENTIFIED].name, looted_by: c.id }, 'goods', 1 + Math.random())) break;
+        spores()[W.seq - 1] = I.rollMushroomKind(I.tierOf(level), Math.random);    // shelve made the item (seq - 1), then its listing
       }
       if (!listed().some(x => x.l.price >= fairValue(x.i) * 1.5)) {       // the tourist shelf: one thing well over fair
         const x = listed().find(y => y.i.kind === 'goods');

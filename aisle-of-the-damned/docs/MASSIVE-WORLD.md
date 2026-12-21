@@ -187,6 +187,30 @@ stall, small shop, medium shop, large shop / warehouse, grand house. Each needs 
 a "For Sale" / "For Rent" sign variant. Plus: city wall segment + gate, fountain, bank, inn, market awnings, street
 lamps, cobbled street decals, dock pieces.
 
+Travel (js/travel.js, ui-travel.js) adds two more: **the Runaway Trolley** mount (a shopping trolley the hero stands on
+the back of; now a box-and-cylinder placeholder built in ui-travel.js `makeTrolley()`; suggested
+`assets/models/mount_trolley.glb`, ~1.1 m long, handle toward local -z, wheels at y = 0) and a **Loading Dock** prop for
+the dock clerk to stand at (the clerk uses `staff_stocker` for now; a van or a pallet stack beside him would help).
+
+## 9. Travel (js/travel.js)
+
+Thirty zones of 1.28 km need more than walking. Before this, travel was the roads (E at an exit sign) and the world
+map's click-to-travel to a *neighbouring* zone. Added:
+
+- **The Runaway Trolley** (mount, key X, rebindable as "Ride the trolley"). 1.5 s standing still, out of combat, fields
+  and Brindlemarket only. Speed x1.6 capped at **9.2 m/s** (walking is ~6.1), under the server's 9.5 m/s walking credit,
+  so it works online with no server change. You fall off when hit, when you cast or attack, when combat starts, in
+  PvP, and indoors/underground.
+- **Overnight Shipping** (flight-master travel). Every town has a Loading Dock clerk a few metres from the arrival
+  point (capitals near `[0, 4]`, plaza zones near the plaza, Brindlemarket near its spawn). Talking to a clerk stamps
+  the dock on your route card (`char.quests.docks`); from any dock you ship to any stamped dock for
+  `roads x (2 + ceil(level / 2))` gold (roads = hops on the CONNECTIONS graph, Brindlemarket one road past the Middling
+  Wood). **Local world only for now:** online the server checks every move and has no rule for a crate, so the clerk
+  says so and ships nobody.
+  **Server ask (not done):** a `ship(p_character, p_to)` RPC that checks the caller stands within 4 m of a dock
+  (`aotd.zone_spawns`-style data for dock spots, generated from travel.js `dockSpot`), the destination is stamped, takes
+  the fare and moves the character to the destination dock, as `respawn` does. Then `G.shipTo` calls it online.
+
 ## RPC contract
 
 Server side of sections 1, 5 and 6 (owner: E). Migrations `supabase/migrations/20261221090000_aotd_massive_world.sql`

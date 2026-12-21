@@ -489,6 +489,22 @@ export const sellToVendor = it => it?.netId ? rpc('sellToVendor', it.netId) : no
 export const learnProfession = prof => rpc('learnProfession', prof);
 export const unlearnProfession = prof => rpc('unlearnProfession', prof);
 export const salvageItem = it => it?.netId ? rpc('salvageItem', it.netId) : note('salvageItem', { ok: false, skipped: 'item has no server id' });
+// Mycology. pick_mushroom: the server rolls the kind and keeps it; online that roll is the only truth, so the
+// client's own sealed guess (item.spore) is dropped and identifying and reading go through the server too.
+// Against net.js's offline world the client stays the truth (its spore is kept) and the world only learns the row.
+export async function pickMushroom(tier, local) {
+  const r = await rpc('pickMushroom', tier);
+  if (r.ok && r.data?.item && local) { local.netId = r.data.item.id; local.uid = 'n' + r.data.item.id; if (isOnline()) delete local.spore; }
+  return r;
+}
+export async function identifyMushroom(it) {
+  if (!it?.netId) return note('identifyMushroom', { ok: false, skipped: 'item has no server id' });
+  const r = await rpc('identifyMushroom', it.netId);
+  if (r.ok && r.data?.item) r.item = itemFromNet(r.data.item);
+  return r;
+}
+// A mycologist's read of an unidentified mushroom on any shelf (or in their own bag): { known, def?, name?, fair?, req }.
+export const inspectMushroom = it => it?.netId ? rpc('inspectMushroom', it.netId) : note('inspectMushroom', { ok: false, skipped: 'item has no server id' });
 export const acceptQuest = qid => rpc('acceptQuest', qid);
 export const turnInQuest = qid => rpc('turnInQuest', qid);
 // Crafting: craft_item(recipe id, for class) takes the materials from the server's bag and rolls everything

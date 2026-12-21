@@ -254,7 +254,7 @@ test('every world.js zone builds a field: exits to every neighbour, its monsters
     const f = Z.buildZone(z.id);
     for (const n of z.neighbors) assert.ok(f.exits.some(e => e.to === n.zone), `${z.id} -> ${n.zone}`);
     for (const c of f.camps) for (const m of c.members) { const d = W.MONSTER[m.def]; assert.ok(m.level >= d.levels[0] && m.level <= d.levels[1], `${m.def} L${m.level}`); assert.ok(Z.fieldFree(f, m.x, m.z, 0) || true); }
-    for (const n of f.nodes) assert.ok([...z.gather.herbs, ...z.gather.ore].includes(n.mat), `${z.id} node ${n.mat}`);
+    for (const n of f.nodes) assert.ok(n.kind === 'mushroom' ? n.mat === I.UNIDENTIFIED && n.tier >= 1 && n.tier <= 5 : [...z.gather.herbs, ...z.gather.ore].includes(n.mat), `${z.id} node ${n.mat}`);
   }
   const mw = Z.buildZone('middling_wood');
   assert.ok(mw.exits.some(e => e.to === 'town'), 'Brindlemarket road');
@@ -1396,4 +1396,126 @@ test('pet bar keys: Shift chords by default, rebindable, never on the walking ke
   assert.equal(K.set('up', 0, 'shift+w').ok, false);
   assert.equal(K.set('petStay', 0, 'shift+escape').ok, false);
   K.reset();
+});
+// js/travel.js: the Runaway Trolley and Overnight Shipping
+test('travel: trolley speed stays under the server walk limit; docks stamp, charge by roads and land you at the next dock', async () => {
+  const T = await import('../js/travel.js');
+  assert.ok(T.mountSpeed(6.1) > 6.1 && T.mountSpeed(6.1) <= 9.2 && T.MOUNT.cap < 9.5, 'faster than walking, under 9.5 m/s');
+  assert.equal(T.mountSpeed(2), 3.2 * 1, 'a snared rider still gains');
+  assert.equal(T.mountSpeed(0), 0, 'rooted is rooted');
+  assert.equal(T.hops('furrowfield', 'furrowfield'), 0);
+  assert.equal(T.hops('middling_wood', 'town'), 1);
+  for (const z of W.ZONES) assert.ok(Number.isFinite(T.hops('town', z.id)), `${z.id} can be reached by road`);
+  assert.equal(T.fare(0, 10), 0);
+  assert.ok(T.fare(3, 25) > T.fare(3, 1) && T.fare(4, 10) > T.fare(2, 10), 'fare grows with level and roads');
+  const G = createGame({ seed: 91 });
+  await G.start({ name: 'Shipper', race: 'hearthfolk', cls: 'bouncer', ruleset: 'pve' });
+  G.enter('field', { zone: 'furrowfield' });
+  const d = G.dockHere();
+  assert.ok(d && G.world.canStand(d.x, d.z), 'a dock on open ground in Crumbton');
+  assert.ok(G.interactables().some(o => o.id === d.id && o.kind === 'dock'));
+  G.hero.x = d.x + 1; G.hero.z = d.z + 1;
+  assert.ok(G.interact(d.id)); assert.equal(G.ui, 'dock'); G.ui = null;
+  assert.deepEqual(G.dockList(), [], 'only this dock is stamped');
+  G.enter('town', { from: 'field' });
+  const td = G.dockHere(); G.hero.x = td.x + 1; G.hero.z = td.z + 1; G.interact(td.id); G.ui = null;
+  const opt = G.dockList().find(o => o.to === 'furrowfield');
+  assert.ok(opt && opt.roads === T.hops('town', 'furrowfield'));
+  G.char.gold = opt.fare - 1;
+  assert.equal(G.shipTo('furrowfield').ok, false, 'cannot pay');
+  G.char.gold = opt.fare + 5;
+  const r = G.shipTo('furrowfield');
+  assert.ok(r.ok, r.reason); assert.equal(G.mode, 'field'); assert.equal(G.zoneId, 'furrowfield'); assert.equal(G.char.gold, 5);
+  assert.ok(Math.hypot(G.hero.x - d.x, G.hero.z - d.z) < 4, 'landed at the dock');
+  // the trolley: 1.5 s still, then faster; a hit knocks you off
+  G.mountUp(); for (let i = 0; i < 100; i++) G.step(1 / 60);
+  assert.ok(G.riding(), 'mounted');
+  const x0 = G.hero.x; G.input.dx = 1; G.input.dz = 0; for (let i = 0; i < 60; i++) G.step(1 / 60); G.input.dx = 0;
+  assert.ok(G.hero.x - x0 > 8, `rode ${(G.hero.x - x0).toFixed(2)} m in a second`);
+  G.hero.stats.dmgTaken += 5; G.step(1 / 60);
+  assert.ok(!G.riding(), 'knocked off');
+});
+
+test('mycology: anyone picks an unidentified mushroom; it never stacks, looks the same to all and sells at a flat price', async () => {
+  const G = createGame({ seed: 91 });
+  await G.start({ name: 'Picker', race: 'hearthfolk', cls: 'bouncer', ruleset: 'pve' });
+  G.enter('field', { zone: 'gillshade_glen', from: 'town' });
+  const nodes = G.zone.nodes.filter(n => n.kind === 'mushroom');
+  assert.ok(nodes.length >= 20, 'Sporewood is thick with mushrooms: ' + nodes.length);
+  assert.ok(G.interactables().some(o => o.node === nodes[0].id && /anyone can pick/.test(o.label)));
+  for (const n of nodes.slice(0, 3)) assert.ok(G.gather(n.id).ok, 'no profession needed to pick');
+  assert.equal(G.nodeReady(nodes[0]), false, 'a picked patch regrows');
+  const got = G.char.bag.slots.filter(I.isUnidentified);
+  assert.equal(got.length, 3, 'three slots: unknown mushrooms never stack');
+  for (const it of got) {
+    assert.equal(it.name, 'Unidentified Mushroom');
+    assert.ok(it.spore && !Object.values(it).some(v => typeof v === 'string' && v.startsWith('myco_')), 'the kind is sealed, not on the item');
+    assert.equal(I.fairPrice(it), I.UNIDENTIFIED_FAIR);
+    assert.equal(G.vendorPrice(it), G.vendorPrice(got[0]), 'the vendor pays the same for every one');
+  }
+  assert.equal(G.mycoEye(got[0]).known, false, 'a non-mycologist sees nothing');
+  // two unknown mushrooms of the same kind still stay apart
+  const b = Bag.newBag(), r = rng(4);
+  Bag.addItem(b, I.pickMushroom(1, r)); Bag.addItem(b, I.pickMushroom(1, r));
+  assert.equal(b.slots.filter(Boolean).length, 2);
+  // shoppers buy them from your shelves at the flat price, whatever they are
+  const s = Shop.newShop(5);
+  Shop.placeFixture(s, 'fix_bin', 2, 2); Shop.placeFixture(s, 'fix_checkout', 7, 6);
+  for (let i = 0; i < 4; i++) assert.ok(Shop.stockSlot(s, s.fixtures[0].id, i, I.pickMushroom(3, r), 6).ok, 'a produce bin holds mushrooms');
+  Shop.hireCashier(s, 'pim', 1000); Shop.setOpen(s, true);
+  for (let t = 0; t < 240; t += 0.1) Shop.stepShop(s, 0.1, {});
+  assert.ok(s.sales.some(x => x.name === 'Unidentified Mushroom'), 'shoppers buy unknown mushrooms');
+});
+
+test('mycology: a mycologist reads a neighbour\'s shelf, buys, and identifies for skill; tiers gate what they can tell', async () => {
+  const G = createGame({ seed: 92 });
+  await G.start({ name: 'Mycologist', race: 'mosskin', cls: 'hexer', ruleset: 'pve' });
+  G.enter('town', { from: 'field' });
+  await G.refreshNeighbors();
+  const n = G.neighbors.find(x => Shop.listings(x.shop).some(l => I.isUnidentified(l.item)));
+  assert.ok(n, 'the street sells unidentified mushrooms');
+  G.enter('visit', { ownerId: n.ownerId });
+  const l = Shop.listings(G.visit.shop).find(x => I.isUnidentified(x.item));
+  assert.equal(G.mycoEye(l.item).known, false, 'before Mycology the listing is a gamble');
+  assert.ok(G.learnSecondary('mycology').ok);
+  G.char.prof.secondary.mycology = 300;
+  const eye = G.mycoEye(l.item);
+  assert.ok(eye.known && I.MATERIALS[eye.id].source === 'mycology', 'a master mycologist reads the listing');
+  G.char.gold = 1000;
+  assert.ok((await G.buy(l.listingId)).ok);
+  const k = G.char.bag.slots.findIndex(x => I.isUnidentified(x) && x.spore === l.item.spore);
+  assert.ok(k >= 0, 'the bought mushroom keeps its secret');
+  const r = G.identify(k);
+  assert.ok(r.ok, r.reason);
+  assert.equal(r.mat.id, eye.id, 'it is what the eye said');
+  assert.ok(G.char.bag.slots.some(x => x?.id === eye.id));
+  // a new mycologist: tier 1 commons yes, tier 1 rares and anything higher not yet; identifying raises skill
+  G.char.prof.secondary.mycology = 0;
+  const rr = rng(7);
+  let ok = 0, refused = 0;
+  for (let i = 0; i < 60; i++) {
+    G.char.bag.slots.fill(null);
+    G.give(I.pickMushroom(i % 3 === 0 ? 2 : 1, rr));
+    const id = I.readSpore(G.char.bag.slots[0].spore), need = I.identifySkill(id), had = G.char.prof.secondary.mycology;
+    const res = G.identify(0);
+    assert.equal(res.ok, had >= need, `${id} needs ${need}, have ${had}`);
+    if (res.ok) ok++; else { refused++; assert.ok(I.isUnidentified(G.char.bag.slots[0]), 'a refused one stays in the bag'); }
+  }
+  assert.ok(ok > 20 && refused > 10, `identified ${ok}, refused ${refused}`);
+  assert.ok(G.char.prof.secondary.mycology > 10, 'identifying levels Mycology: ' + G.char.prof.secondary.mycology);
+});
+
+test('mycology: kinds, prices and identify tiers', () => {
+  assert.equal(I.MUSHROOMS.length, 25);
+  for (let t = 1; t <= 5; t++) {
+    const ks = I.MUSHROOMS.filter(id => I.MATERIALS[id].tier === t);
+    assert.deepEqual(ks.map(id => I.MATERIALS[id].myco), I.MYCO_CLASS_IDS);
+    for (const id of ks) assert.equal(I.identifySkill(id), I.gatherSkill(t) + (I.MATERIALS[id].myco === 'rare' ? 25 : 0));
+    assert.ok(I.mushroomExpectedValue(t) > I.UNIDENTIFIED_FAIR || t === 1, 'past tier 1 an unknown mushroom is worth more than it sells for');
+  }
+  assert.ok(Math.max(...I.MUSHROOMS.map(I.identifySkill)) <= I.MAX_GATHER_SKILL);
+  const r = rng(3), seen = new Set();
+  for (let i = 0; i < 4000; i++) { const it = I.pickMushroom(1 + (i % 5), r); const id = I.readSpore(it.spore); assert.equal(I.MATERIALS[id].tier, 1 + (i % 5)); seen.add(id); }
+  assert.equal(seen.size, 25, 'every kind turns up');
+  assert.equal(I.mycoRead(I.pickMushroom(1, r), 300, { mycologist: false }).known, false);
 });

@@ -17,6 +17,7 @@ export const ACTIONS = [
   { id: 'down', label: 'Walk down', group: 'Movement', keys: ['s', 'arrowdown'] },
   { id: 'left', label: 'Walk left', group: 'Movement', keys: ['a', 'arrowleft'] },
   { id: 'right', label: 'Walk right', group: 'Movement', keys: ['d', 'arrowright'] },
+  { id: 'mount', label: 'Ride the trolley', group: 'Movement', keys: ['x'] },
   { id: 'skill1', label: 'Skill 1', group: 'Combat', keys: ['1'] },
   { id: 'skill2', label: 'Skill 2', group: 'Combat', keys: ['2'] },
   { id: 'skill3', label: 'Skill 3', group: 'Combat', keys: ['3'] },
@@ -112,7 +113,7 @@ export const onChange = f => { subs.add(f); return () => subs.delete(f); };
 export function set(id, slot, key) {
   key = norm(key);
   if (!binds[id] || (slot !== 0 && slot !== 1)) return { ok: false, reason: 'unknown action' };
-  if (isChord(key) && ACT[id].group === 'Movement') return { ok: false, reason: 'Walking keys are held, so they take a single key without Shift, Ctrl or Alt.' };
+  if (isChord(key) && ['up', 'down', 'left', 'right'].includes(id)) return { ok: false, reason: 'Walking keys are held, so they take a single key without Shift, Ctrl or Alt.' };
   if (!canBind(key)) return { ok: false, reason: key === 'escape' || key === 'enter' || key === '/' ? `${pretty(key === 'escape' ? 'esc' : key)} is kept for the menu and chat.` : 'That key cannot be bound.' };
   let displaced = null;
   for (const a of ACTIONS) { const i = binds[a.id].indexOf(key); if (i >= 0 && !(a.id === id && i === slot)) { binds[a.id][i] = null; if (a.id !== id) displaced = a.id; } }

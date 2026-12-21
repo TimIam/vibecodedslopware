@@ -18,18 +18,20 @@
 // Boxes use the three.js rotation.y sense (js/nav.js, js/city.js): local (lx, lz) is at world
 // (x + lx cos rot + lz sin rot, z - lx sin rot + lz cos rot); hw is half the width on local x, hd half the depth on local z.
 import * as W from './world.js';
-import { MATERIALS } from './items.js';
+import { MATERIALS, UNIDENTIFIED, tierOf } from './items.js';
 import { NPCS as STORY_NPCS, ALL_QUESTLINES } from './story.js';
 import { generateFloor, canStand, TILE } from './dungeon.js';
 import { DUNGEON_THEMES } from './scenery-themes.js';
 import { rng, hashStr } from './rng.js';
 import { FIELD_HALF, PLAZA_R, CAPITAL_R } from './scale.js';
 import { buildCity } from './city.js';
+// Wild mushroom nodes as a share of a zone's herb and ore nodes (Mycology): Sporewood is thick with them.
+export const MUSHROOM_SHARE = { sporewood: 0.3, elsewhere: 0.08 };
 
 export { PLAZA_R, CAPITAL_R };
 export const HALF = FIELD_HALF;             // a field spans [-HALF, HALF] on x and z
 // How much of everything a field holds, per km² of field outside the plaza or city (champions: per zone).
-export const DENSITY = { camps: 110, nodes: 120, decor: 240, champions: 8 };
+export const DENSITY = { camps: 400, nodes: 120, decor: 240, champions: 8 };
 // Middling Wood: the Brindlemarket gate on the south edge, and the Two Rocks clearing beside the road to it. The
 // rocks stay pathLength apart (Grubb's laps are tuned on that walk); the clearing round them is wider than before.
 export const BRINDLE_EXIT = [0, HALF - 6];
@@ -384,10 +386,10 @@ export function buildZone(zoneId) {
   let cid = 0;
   // the places first: each holds its own pack of camps
   if (normals.length) for (const p of out.pois) {
-    const want = (p.kind === 'camp' ? 8 : 5) + Math.floor(rc() * 3), u = band(p.x, p.z);
-    for (let j = 0, k = 0; j < want && k < 80; k++) {
+    const want = (p.kind === 'camp' ? 11 : 7) + Math.floor(rc() * 4), u = band(p.x, p.z);
+    for (let j = 0, k = 0; j < want && k < 120; k++) {
       const a = rc() * Math.PI * 2, d = 8 + rc() * (p.r + 10), x = p.x + Math.cos(a) * d, zz = p.z + Math.sin(a) * d;
-      if (!campOk(x, zz, 9) || campGrid.nearest(x, zz, 16) < 16) continue;
+      if (!campOk(x, zz, 9) || campGrid.nearest(x, zz, 13) < 13) continue;
       const [def, lv] = pickDef(clamp01(u + (rc() - 0.5) * 0.12), p.mons, rc);
       addCamp(cid++, x, zz, pack(x, zz, def, lv, 1 + Math.floor(rc() * 3)), { poi: p.id }); j++;
     }
@@ -403,10 +405,10 @@ export function buildZone(zoneId) {
       const d = campGrid.nearest(x, zz, 160);
       if (d > bd) { bd = d; best = [x, zz]; }
     }
-    if (!best || bd < 26) break;
+    if (!best || bd < 16) break;
     const [x, zz] = best, u = band(x, zz);
     const [def, lv] = pickDef(u, null, rc);
-    addCamp(cid++, x, zz, pack(x, zz, def, lv, 1 + Math.floor(rc() * (2.4 + u))));
+    addCamp(cid++, x, zz, pack(x, zz, def, lv, 1 + Math.floor(rc() * (2.8 + 1.2 * u))));   // 1-3 by the easy way in, up to 4 in the far wilds
   }
   // champions: each named one in a lair at the far edge of the hardest place; elites (normals at the top of their
   // range, flagged champion) fill the rest of the zone's quota out in the far wilds
@@ -494,6 +496,18 @@ export function buildZone(zoneId) {
   for (const p of out.pois) {           // where a quest giver of this place would stand: open ground by its middle
     for (let k = 0; k < 40 && !p.spot; k++) { const a = k * 2.4, d = 3 + k * 0.6, x = p.x + Math.cos(a) * d, zz = p.z + Math.sin(a) * d; if (fieldFree(out, x, zz, 0.8) && memberGrid.nearest(x, zz, 14) >= 14) p.spot = [x, zz]; }
     if (!p.spot) p.spot = [p.x, p.z];
+  }
+  // ---- wild mushrooms (Mycology, items.js): anyone picks one, unidentified. Thick in Sporewood, a few everywhere
+  // else, on their own random stream and placed after the set dressing (on open ground, off the roads), so the herb
+  // and ore nodes, the decor and the terrain the server mirrors never move. The tier is the ground's level band.
+  const rm = sub('mushrooms');
+  const nMush = Math.round(nNodes * (z.region === 'sporewood' ? MUSHROOM_SHARE.sporewood : MUSHROOM_SHARE.elsewhere));
+  for (let i = 0, made = 0; made < nMush && i < nMush * 6; i++) {
+    const x = (rm() * 2 - 1) * (H - 12), zz = (rm() * 2 - 1) * (H - 12);
+    if (!nodeOk(x, zz) || nodeGrid.nearest(x, zz, 14) < 14 || !fieldFree(out, x, zz, 1.2)) continue;
+    const tier = tierOf(lo + (hi - lo) * band(x, zz)), k = out.nodes.length;
+    out.nodes.push({ id: 'node:' + k, kind: 'mushroom', mat: UNIDENTIFIED, tier, x, z: zz, name: 'Wild Mushrooms', prof: 'forage' });
+    nodeGrid.add(x, zz, 0); made++;
   }
   // world bosses (world.js WORLD_BOSS_MONSTERS): one far, open spot each, on their own rng so nothing else moves
   out.worldBosses = [];
