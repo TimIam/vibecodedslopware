@@ -873,6 +873,8 @@ class Char {
     this.t += dt;
     const t = this.t;
 
+    const fly = this.parts.p_flyers;      // the greeter's flyers go away with the megaphone (js/fishing-view.js needs both hands)
+    if (fly) { const horn = this.parts.p_prop_instrument?.[0], out = this.partVis.p_prop_instrument && horn && !horn.visible; for (const m of fly) m.visible = !out; }
     if (DYED.has(this.name) && !this.dyed && t > this.seed + 0.12) {      // (once it stands where it belongs)
       this.dyed = true;
       const i = Math.abs(Math.round(g.position.x * 7) * 31 + Math.round(g.position.z * 7) * 17) % DYES.length;

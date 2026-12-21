@@ -2057,7 +2057,7 @@ def _():
         for s in (1, -1):
             ell((0.2 + s * 0.06, 0.145, 2.41), (0.022, 0.012, 0.035), "eye", seg=6, rings=4)
         torus(0.07, 0.01, "eye", (0.2, 0.15, 2.34), rot=(78, 0, 0), seg=10, tseg=4, squash=0.6)
-    with at(B.hold["L"], "hand_L"):   # a stack of flyers
+    with at(B.hold["L"], "hand_L"), part("flyers"):   # a stack of flyers (chars.js puts it away with the megaphone)
         with at(T((0, -0.04, 0.09), (-30, 0, 0))):
             rbox((0.16, 0.22, 0.03), (0, 0, 0), "white", r=0.005)
             rbox((0.12, 0.05, 0.006), (0, -0.05, 0.016), "red", r=0.002)
