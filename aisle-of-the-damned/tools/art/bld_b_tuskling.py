@@ -535,7 +535,7 @@ def register(model):
             for t in (0.3, 0.66):                                                 # sway poles hold the hay down, tied with string
                 for sy in (-1, 1):
                     L = [Vector(f(sy, t, i / 8)) + Vector((0, sy * 0.16, 0.24)) for i in range(9)]
-                    b.tube(L, 0.055, WOOD, seg=5)
+                    b.tube(L, 0.055, WOOD, seg=4)
             for i, (u, sy) in enumerate(((0.12, -1), (0.5, -1), (0.88, -1), (0.2, 1), (0.6, 1), (0.9, 1))):       # rugs airing on the roof
                 q, q2 = ((TEALC, YEL), (RED, YEL), (HIDE, HIDE_D))[i % 3]
                 for (t0, t1, pp, lf) in ((0.36, 0.97, q, 0.3), (0.44, 0.56, q2, 0.33), (0.76, 0.86, q2, 0.33)):

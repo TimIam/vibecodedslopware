@@ -112,6 +112,7 @@ class B:
         s.uv = s.bm.loops.layers.uv.new('UVMap')
         s.noao = s.bm.faces.layers.int.new('noao')
         s.mats = []
+        s.glow = {}                                                         # glow material -> strength, for this model only
         s.alias = {}                                                        # material -> the one to use instead (six a model)
         s.stack = [Matrix.Identity(4)]
         s.seed = zlib.crc32(name.encode()) % 100000
@@ -658,7 +659,10 @@ class B:
         me = bpy.data.meshes.new(s.name)
         s.bm.to_mesh(me); s.bm.free()
         for m in s.mats:
-            me.materials.append(material(m))
+            q = material(m)
+            if m in GLOWS:
+                q.node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value = s.glow.get(m, GLOWS[m][1])
+            me.materials.append(q)
         me.color_attributes.active_color = me.color_attributes['Col']
         me.color_attributes.render_color_index = 0
         ob = bpy.data.objects.new(s.name, me)
