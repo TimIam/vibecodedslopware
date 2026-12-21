@@ -90,6 +90,7 @@ function general() {
     ${slider('uiScale', 'Interface size', 'Scales every frame, window and nameplate.', 80, 130, 5)}
     <div class="srow"><div><b>Nameplates</b><small>${esc(PLATES.find(p => p[0] === Prefs.get('plates'))?.[2] || '')}</small></div>${seg('plates', PLATES)}</div>
     ${toggle('tips', 'Handbook tips', 'A short tip the first time something matters. All of them are in the Handbook.', '<button data-act="tips" title="Forget which tips you have seen">Show again</button>')}
+    ${toggle('questArrow', 'Quest arrow', 'Points to your next quest objective, hand-in or a quest for your level, and marks it on the minimap. J turns it on and off.')}
     <div class="srow"><div><b>Windows</b><small>Drag a window by its title bar; it reopens where you left it. Double-click the bar to put one back.</small></div><button data-act="wins">Reset positions</button></div>
     <div class="sfoot"><button data-act="defaults">Restore defaults</button></div>`;
 }

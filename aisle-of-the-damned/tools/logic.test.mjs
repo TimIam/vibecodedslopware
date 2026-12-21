@@ -16,6 +16,7 @@ import { generateFloor, connected, findPath } from '../js/dungeon.js';
 import { pickServer } from '../js/online.js';
 import { createGame } from '../js/game.js';
 import { rng } from '../js/rng.js';
+import * as QN from '../js/questnav.js';
 
 test('bag: 6 protected slots max, PvP death keeps only them, PvE keeps all', () => {
   const b = Bag.newBag();
@@ -1796,4 +1797,93 @@ test('cart: the golem holds items, loot overflows into it, dismissing keeps them
   assert.deepEqual(fell.map(g => g.item.id).sort(), ['mimic_teeth', 'rat_tails'], 'everything fell on the ground');
   assert.ok(fell.every(g => Math.hypot(g.x - pet.x, g.z - pet.z) < 2), 'at the golem\'s body');
   assert.ok(G.log.some(l => /spilled on the ground/.test(l.msg)), 'and it says so');
+});
+
+// ---------------------------------------------------------------- quest arrow (js/questnav.js)
+const qnCtx = (st, extra = {}) => ({ level: 1, quests: st, counts: {}, zone: 'gillshade_glen', x: 0, z: 0, npcs: [], mobs: [], nodes: [], exits: [], dungeons: [], store: null, now: 0, ...extra });
+
+test('quest arrow: an accepted kill quest points at the nearest monster of its kind here', () => {
+  const st = Q.newQuestState();
+  Q.accept(st, 'q_ticks_in_the_nursery', 0);
+  const t = QN.pickQuestTarget(qnCtx(st, {
+    npcs: [{ id: 'nurse_chanterelle', x: 2, z: 0 }],
+    mobs: [{ mon: 'spore_tick', x: 80, z: 0 }, { mon: 'gillshade_bat', x: 5, z: 0 }, { mon: 'spore_tick', x: 0, z: -40 }],
+  }));
+  assert.equal(t.kind, 'objective');
+  assert.equal(t.questId, 'q_ticks_in_the_nursery');
+  assert.deepEqual([t.x, t.z], [0, -40]);   // the nearer tick, not the bat and not the quest giver
+  assert.match(t.label, /0\/8/);
+});
+
+test('quest arrow: when the objective completes it switches to the hand-in', () => {
+  const st = Q.newQuestState();
+  Q.accept(st, 'q_ticks_in_the_nursery', 0);
+  for (let i = 0; i < 8; i++) Q.onKill(st, 'spore_tick');
+  const t = QN.pickQuestTarget(qnCtx(st, { npcs: [{ id: 'nurse_chanterelle', x: 12, z: 3 }], mobs: [{ mon: 'spore_tick', x: 1, z: 0 }] }));
+  assert.equal(t.kind, 'turnin');
+  assert.deepEqual([t.x, t.z], [12, 3]);
+});
+
+test('quest arrow: an unfinished objective here beats a ready hand-in and new quests', () => {
+  const st = Q.newQuestState();
+  Q.accept(st, 'q_ticks_in_the_nursery', 0); for (let i = 0; i < 8; i++) Q.onKill(st, 'spore_tick');
+  Q.accept(st, 'q_sporelings_who_wandered_off', 0);
+  const t = QN.pickQuestTarget(qnCtx(st, { level: 2, npcs: [{ id: 'nurse_chanterelle', x: 2, z: 0 }, { id: 'grocer_lichen', x: 3, z: 0 }], mobs: [{ mon: 'wandering_sporeling', x: 200, z: 0 }] }));
+  assert.equal(t.questId, 'q_sporelings_who_wandered_off');
+  assert.equal(t.kind, 'objective');
+});
+
+test('quest arrow: with nothing accepted it picks a giver here with a quest for your level', () => {
+  const st = Q.newQuestState();
+  const npcs = [{ id: 'grocer_lichen', x: -3, z: 2 }, { id: 'nurse_chanterelle', x: 7, z: 5 }];
+  const t = QN.pickQuestTarget(qnCtx(st, { npcs }));
+  assert.equal(t.kind, 'offer');
+  assert.equal(t.questId, 'q_ticks_in_the_nursery');      // the level-1 quest, though the grocer stands nearer
+  // a level-25 hero is offered nothing here: every quest in the glen is far below
+  const hi = QN.questCandidates(qnCtx(st, { level: 25, npcs })).filter(c => c.zone === 'gillshade_glen');
+  assert.equal(hi.length, 0);
+  // quests above your level are not offered either
+  assert.ok(QN.questCandidates(qnCtx(st, { npcs })).every(c => W.QUESTS.find(q => q.id === c.questId).level <= 1 + QN.SUIT.above));
+});
+
+test('quest arrow: a gather objective points at a ready node of that herb', () => {
+  const st = Q.newQuestState();
+  Q.accept(st, 'q_thyme_for_the_herb_loaf', 0);
+  const t = QN.pickQuestTarget(qnCtx(st, { zone: 'furrowfield', level: 3, nodes: [{ mat: 'mossbark', x: 2, z: 2 }, { mat: 'cellar_thyme', x: 30, z: 4 }], counts: { cellar_thyme: 2 } }));
+  assert.equal(t.kind, 'objective');
+  assert.deepEqual([t.x, t.z], [30, 4]);
+  assert.match(t.label, /2\/6/);
+});
+
+test('quest arrow: a target in another zone points at the exit on the shortest road there', () => {
+  assert.deepEqual(QN.routeStep('town', 'middling_wood'), { next: 'middling_wood', hops: 1 });
+  assert.equal(QN.routeStep('middling_wood', 'town').next, 'town');
+  assert.equal(QN.routeStep('furrowfield', 'furrowfield').hops, 0);
+  assert.equal(QN.routeStep('furrowfield', 'no_such_zone'), null);
+  // a finished delivery: the hand-in is Warden Puffbottom in Puffcap Thicket, the road from Gillshade Glen leads there
+  const st = Q.newQuestState();
+  Q.accept(st, 'q_flour_to_puffbottom', 0);
+  const t = QN.pickQuestTarget(qnCtx(st, { level: 6, counts: { flour_sacks: 3 }, exits: [{ to: 'puffcap_thicket', x: 300, z: 10 }] }));
+  assert.equal(t.kind, 'turnin');
+  assert.deepEqual([t.x, t.z], [300, 10]);
+  assert.deepEqual(t.via, { to: 'puffcap_thicket', zone: 'puffcap_thicket' });
+  // from Brindlemarket the way out is the gate to the Middling Wood
+  const town = QN.pickQuestTarget(qnCtx(Q.newQuestState(), { zone: 'town', exits: [{ to: 'middling_wood', x: 9, z: 1 }] }));
+  assert.deepEqual([town.x, town.z], [9, 1]);
+  assert.equal(town.via.to, 'middling_wood');
+});
+
+test('quest arrow: nothing to point at outside the world (dungeon, shop) or with no data', () => {
+  assert.equal(QN.pickQuestTarget(null), null);
+  assert.equal(QN.pickQuestTarget(qnCtx(Q.newQuestState(), { zone: null })), null);
+});
+
+test('quest arrow: every zone and the town has a target for a fresh hero of the zone level', () => {
+  for (const z of [...W.ZONES.filter(z => z.levels), { id: 'town', levels: [1] }]) {
+    const f = z.id === 'town' ? null : Z.buildZone(z.id);
+    const exits = f ? f.exits.map(e => ({ to: e.to, x: e.x, z: e.z })) : [{ to: 'middling_wood', x: 0, z: 50 }];
+    const npcs = f ? f.npcs.map(n => ({ id: n.id, x: n.x, z: n.z })) : [];
+    const t = QN.pickQuestTarget(qnCtx(Q.newQuestState(), { zone: z.id, level: Math.min(24, z.levels[0]), exits, npcs }));
+    assert.ok(t && Number.isFinite(t.x) && Number.isFinite(t.z), 'no quest target in ' + z.id);
+  }
 });

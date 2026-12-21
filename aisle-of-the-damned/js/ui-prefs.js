@@ -3,7 +3,7 @@
 const KEY = 'aotd.prefs.v1', WIN_KEY = 'aotd.windows.v1';
 // shakeAmt / hitstop: strength of the camera shake and the hit pause, 0..1.5 (1 = as tuned; js/vfx.js setFeel). `shake` is
 // round 2's on/off switch: it stays true so the render path is unchanged, and a saved "off" becomes shakeAmt 0 (below).
-export const DEFAULTS = { gfx: 'auto', uiScale: 1, volume: 0.8, music: 0.6, musicMute: false, sfx: 0.8, ambience: 0.7, uiVol: 0.7, shake: true, shakeAmt: 1, hitstop: 1, fade: true, plates: 'smart', tips: true };
+export const DEFAULTS = { gfx: 'auto', uiScale: 1, volume: 0.8, music: 0.6, musicMute: false, sfx: 0.8, ambience: 0.7, uiVol: 0.7, shake: true, shakeAmt: 1, hitstop: 1, fade: true, plates: 'smart', tips: true, questArrow: true };
 
 export const ui = { scale: 1 };   // the current --ui zoom, set by ui.js applyScale
 const mem = {};

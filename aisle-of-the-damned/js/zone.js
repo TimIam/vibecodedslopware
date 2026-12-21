@@ -51,7 +51,7 @@ export function groundColor(z) { const b = (z.biome || '').toLowerCase(); for (c
 // ('twoRocks', 'dungeon:<id>'). Race intros on their capital's plaza, the Act 1 cast at the Two Rocks and in
 // Brindlemarket ('town': the old town's spots; js/city.js npcSpots has the new city's).
 const S = PLAZA_R / 11;     // the plaza grew from r 11: plaza spots keep their place on it
-const STORY_SPOTS = {
+export const STORY_SPOTS = {
   npc_miller_dunnet: ['furrowfield', -5 * S, -6 * S], npc_constable_brisk: ['furrowfield', 6 * S, -6 * S],
   npc_elder_loam: ['gillshade_glen', -5 * S, -6 * S], npc_spore_runner_pip: ['gillshade_glen', 6 * S, -6 * S],
   npc_engineer_thessaly: ['tinker_terraces', -5 * S, -6 * S], npc_apprentice_cog: ['tinker_terraces', 6 * S, -6 * S],

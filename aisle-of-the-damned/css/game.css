@@ -1138,3 +1138,23 @@ body.cine #hud * { pointer-events: none !important; }
 .bag-cart.closed .bc-grid { opacity: .45; filter: grayscale(.6); pointer-events: none; }
 .bag-cart.flash { box-shadow: inset 0 0 0 2px #ffd84a, 0 0 14px #ffc83a; }
 #petbar .pslot .n { position: absolute; right: 2px; bottom: 1px; z-index: 3; font: 700 11px/1 var(--f-cond); color: #fff3c0; text-shadow: 0 0 2px #000, 0 1px 0 #000, 1px 0 0 #000, -1px 0 0 #000; }
+
+/* ================================================================ quest arrow (TomTom-style, js/main.js questArrow) */
+/* a brass dial with a rotating arrowhead and a walnut label plate: the next objective, hand-in or quest for your level */
+#questarrow { position: relative; display: flex; align-items: center; gap: 8px; max-width: 380px; padding: 4px 26px 5px 5px; border: 2px solid transparent; border-radius: 34px; pointer-events: auto;
+  background: linear-gradient(#2c2016f2, #140e0af2) padding-box, var(--brass) border-box; box-shadow: 0 0 0 1px #000, 0 4px 12px #000a; text-shadow: 0 1px 2px #000; }
+#questarrow .qa-dial { flex: none; width: 50px; height: 50px; border-radius: 50%; overflow: visible; filter: drop-shadow(0 1px 2px #000); }
+#questarrow .qa-ring { fill: #0f1812; stroke: #7a531c; stroke-width: 2.5; }
+#questarrow .qa-rot { transition: transform .12s linear; }
+#questarrow .qa-head { fill: #57d05c; stroke: #000; stroke-width: 2; stroke-linejoin: round; }
+#questarrow .qa-shine { fill: #fff; opacity: .28; }
+#questarrow[data-tone="side"] .qa-head { fill: #ffd36b; }
+#questarrow[data-tone="behind"] .qa-head { fill: #e2483a; }
+#questarrow[data-tone="here"] .qa-head { fill: #9effa0; }
+#questarrow .qa-txt { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
+#questarrow .qa-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--gold); font: 700 14px/1.15 var(--f-cond); letter-spacing: .4px; }
+#questarrow .qa-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); font: 600 11px/1.2 var(--f-cond); letter-spacing: .3px; }
+#questarrow .qa-dist { color: #eadfc8; font: 700 12px/1.2 var(--f-cond); letter-spacing: .6px; }
+#questarrow[data-kind="turnin"] .qa-name { color: #9effa0; }
+#questarrow .qa-x { position: absolute; right: 5px; top: 5px; width: 17px; height: 17px; padding: 0; border-radius: 50%; font: 700 12px/15px var(--f-ui); text-align: center; opacity: .7; }
+#questarrow .qa-x:hover { opacity: 1; }
