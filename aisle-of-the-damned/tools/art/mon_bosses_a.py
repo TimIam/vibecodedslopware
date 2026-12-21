@@ -4,6 +4,7 @@ degrees down, so faces lean back to look up at it and the props go on the front 
 import math, random
 from monlib import *
 from monlib import _rotm, _align
+from monlib_c import boss, chain, smooth, nz
 from mathutils import Vector, Matrix, Euler, Quaternion
 from mon_folk import basis, price_tag, tufts
 from mon_things import blade, crystal, orb
@@ -77,14 +78,14 @@ def ribbon(m, pts, nrms, widths, thick, col, bone, mat='matte', thr=40):
     return m._add(bm, col, bone, mat, None, thr)
 
 
-def crack(m, B, path, w, glow, dark_col, bone, lift=0.012):
+def crack(m, B, path, w, glow, dark_col, bone, lift=0.012, mat='skin', gbone=None):
     """Glowing jagged crack across a Blob: path = [(az, el), ...]. A dark lip with a glowing core."""
     n = len(path)
     P1 = [B.at(a, e, lift) for a, e in path]
     P2 = [B.at(a, e, lift + 0.02) for a, e in path]
     ws = [0.0 if i in (0, n - 1) else w * (1.0 if i % 2 else 0.7) for i in range(n)]
-    ribbon(m, [p for p, _ in P1], [q for _, q in P1], [x * 2.1 + (0.02 if x else 0) for x in ws], 0.02, dark_col, bone)
-    ribbon(m, [p for p, _ in P2], [q for _, q in P2], ws, 0.02, glow, bone, mat='glow')
+    ribbon(m, [p for p, _ in P1], [q for _, q in P1], [x * 2.1 + (0.02 if x else 0) for x in ws], 0.02, dark_col, bone, mat=mat)
+    ribbon(m, [p for p, _ in P2], [q for _, q in P2], ws, 0.02, glow, gbone or bone, mat='glow')
 
 
 def patch(m, fn, ns, nv, col, bone, mat='matte', depth=0.08, thr=180):
@@ -242,393 +243,534 @@ def label(m, p, M, w, h, col, bone, bars=(), th=0.014, bevel=0.0):
 
 
 # ------------------------------------------------------------------ boss_root_king
-# The Rotting Root King: a giant rotting turnip that is mostly face. Deep glowing eyes, a wide maw of root
-# fangs with a working jaw, a battered gold crown grown over by beet leaves, a beard and cape of rootlets,
-# two root arms with club fists, and a skirt of thick roots it drags itself along on. Reduced to clear.
+# The Rotting Root King: a turnip that was never eaten, crowned for it. A potato sack for a robe with a collar of ermine
+# mould, a crown whose points are radishes and whose jewels are price stickers (the last one says REDUCED), a braided rootlet
+# beard, and in his side a split where the only thing still alive in him glows: a heart bound in the First Rope's thread.
+# One arm has gone to root and does the ruling (the Taproot Slam); the other holds the Royal Decree, which is a receipt.
+# Two sproutling pages carry his train. When he dies the crown rolls off and lands on one of them: long live the king.
 
-@model('boss_root_king', tris=22000, size=3.9)
+def leaf(m, b0, d, L, h, w, droop, col, stem, bones, curl=0.12, seed=0, nu=4, nv=8):
+    """One big beet leaf: a red stem, a folded, ruffled blade, weights from the base bone to the tip bone."""
+    d = V(d).normalized(); sd = Vector((d.y, -d.x, 0)).normalized(); b0 = V(b0)
+    path = [b0, b0 + d * L * 0.16 + V((0, 0, h * 0.55)), b0 + d * L * 0.48 + V((0, 0, h * 0.96)), b0 + d * L * 0.82 + V((0, 0, h * 0.9 - droop * 0.5)), b0 + d * L * 1.05 + V((0, 0, h * 0.62 - droop))]
+
+    def at(t):
+        x = t * (len(path) - 1); i = min(int(x), len(path) - 2); f = x - i
+        p0, p1, p2, p3 = path[max(0, i - 1)], path[i], path[i + 1], path[min(len(path) - 1, i + 2)]
+        return 0.5 * ((2 * p1) + (p2 - p0) * f + (2 * p0 - 5 * p1 + 4 * p2 - p3) * f * f + (3 * p1 - p0 - 3 * p2 + p3) * f ** 3)
+    wt = (lambda u, v: {bones[0]: 1 - smooth(0.3, 0.75, v), bones[1]: smooth(0.3, 0.75, v)}) if len(bones) > 1 else bones[0]
+
+    def pt(u, v):
+        t = 0.2 + 0.8 * v
+        p = at(t); tan = (at(min(1, t + 0.03)) - at(max(0, t - 0.03))).normalized()
+        nrm = sd.cross(tan).normalized()
+        if nrm.z < 0 and v < 0.5:
+            nrm = -nrm
+        s = u * 2 - 1
+        ww = w * (0.10 + 0.98 * math.sin(math.pi * min(1, v * 0.93 + 0.07) ** 0.72)) * (1 if v < 0.999 else 0.03)
+        ruff = 0.16 * w * math.sin(v * 19 + seed * 2.1 + (1.7 if s > 0 else 0)) * abs(s) ** 1.5
+        return p + sd * (s * ww) + nrm * (abs(s) * ww * 0.42 + ruff) - V((0, 0, 1)) * curl * abs(s) ** 2 * w
+
+    def cl(u, v):
+        s = abs(u * 2 - 1)
+        c = mix(stem, col, 0.25 + 0.75 * smooth(0.0, 0.2, s) if v < 0.8 else 1.0)
+        c = mix(c, light(col, 0.22), 0.5 * smooth(0.55, 1.0, s))
+        return mix(c, C('#b39a30'), 0.55 * smooth(0.72, 1.0, v))
+    m.sheet(pt, nu, nv, 0.03, cl, mat='leaf', w=wt, thr=70)
+    m.rope([at(t) for t in (0.0, 0.18, 0.4, 0.62)], [0.075, 0.06, 0.045, 0.02], stem, w=bones[0], mat='leaf', n=5, sub=2)
+
+
+def page(m, c, bone, s, yaw, PUR, CRM, LEAF, ROOTC, hold):
+    """A sproutling page: a small turnip in a paper ruff, holding up the king's train."""
+    R = Euler((0, 0, rad(yaw)), 'XYZ').to_matrix(); c = V(c)
+    q = lambda x, y, z: c + R @ Vector((x * s, y * s, z * s))
+    prof = [(0, 0.1), (0.12, 0.12), (0.24, 0.24), (0.29, 0.4), (0.25, 0.56), (0.13, 0.66), (0, 0.68)]
+    pc = m.lathe([(r * s, z * s) for r, z in prof], PUR, bone, base=c, n=12, thr=180, mat='skin')
+    m.shade(pc, lambda p: mix(CRM, PUR, smooth(0.30, 0.46, (p - c).z / s + 0.05 * nz(p, 9))))
+    for sx in (1, -1):
+        m.cap(q(sx * 0.12, 0, 0.16), q(sx * 0.15, -0.02, 0.02), 0.055 * s, 0.045 * s, ROOTC, bone, fuse=None, mat='bark', n=6)
+        m.ball(q(sx * 0.1, -0.245, 0.45), 0.058 * s, light(CRM, 0.5), bone, mat='skin', sub=1)
+        m.ball(q(sx * 0.1, -0.29, 0.455), 0.03 * s, BLACK, bone, mat='skin', sub=1)
+        h = q(sx * 0.2, -0.05, 0.36); e = V(hold) + R @ Vector((sx * 0.09 * s, 0, 0))
+        m.rope([h, h.lerp(e, 0.5) + V((0, 0, -0.05 * s)), e], [0.05 * s, 0.042 * s, 0.05 * s], ROOTC, w=bone, mat='bark', n=5, sub=2)
+    for k in range(3):
+        a = rad(yaw + 120 * k + 20)
+        leaf(m, q(0, 0, 0.64), (math.sin(a), -math.cos(a), 0), 0.3 * s, 0.34 * s, 0.11 * s, 0.0, LEAF, C('#b23a58'), [bone], nu=2, nv=4, seed=k)
+
+
+@boss('boss_root_king', tris=27500, size=4.6)
 def boss_root_king(m):
-    ROT = C('#643059'); ROTD = C('#2c1530'); PUR = C('#a2508e'); CRM = C('#ecdcae'); CRMD = C('#b89866')
-    ROOT = C('#aa865a'); ROOTD = C('#4c3524'); BARK = C('#7b5a3c'); LEAF = C('#5ea636'); LEAFD = C('#32702c'); WILT = C('#b4a43c'); STEM = C('#b23a68')
-    GLOW = C('#b4ff3c'); THROAT = C('#4f9a1e'); MOUTH = C('#1a0a16'); FANG = C('#efe2a8'); MOULD = C('#a9d2bc')
-    m.noise = 0.1
-    B = Blob((0, 0.1, 2.02), (1.1, 1.0, 1.06), (-10, 0, 0))
-    O = V((0, 0.1, 0))
-    Tc = B.at(0, 90)[0] + V((0, 0, -0.03))
+    PUR = C('#8e3a72'); PURL = C('#c0659a'); PURD = C('#4a1c40'); CRM = C('#ecd9a6'); CRMD = C('#a8966c'); ROT = C('#3b2a26'); GREY = C('#8b8f7c')
+    ROOT = C('#7f6a55'); ROOTL = C('#b9a180'); ROOTD = C('#43342a'); LEAF = C('#4f9a34'); LEAFD = C('#2c6a34'); WILT = C('#a89a34'); STEM = C('#9c2444')
+    GLOW = C('#a6ff3a'); MOUTH = C('#1c0d14'); FANG = C('#ead9a0'); SACK = C('#a3936f'); SACKD = C('#6f6148'); INK = C('#2a3a6a'); PAPER = C('#f3ecd8'); FUZZ = C('#e9ece0')
+    GOLDC = C('#f4bf2c')
+    m.dirt = C('#3c2a1a'); m.hue = 0.08
+    B = Blob((0, 0.12, 2.22), (1.40, 1.24, 1.24), (-13, 0, 0))
+    O = V((0, 0.1, 0)); Tc = B.at(0, 90)[0] + V((0, 0, -0.04))
     # ---- skeleton
-    m.bone('body', (0, 0.1, 1.0))
-    m.bone('jaw', (0, -0.42, 1.84), 'body')
-    m.bone('beard', (0, -0.8, 1.2), 'jaw')
+    m.bone('body', (0, 0.1, 1.0)); m.bone('bulb', (0, 0.1, 0.62), 'body')
+    m.bone('jaw', (0, -0.5, 1.98), 'bulb'); m.bone('cracks', B.c, 'bulb')      # the light in the cracks: scaled under 1 it sinks into the flesh and goes out
+    m.bone('beard1', (0, -1.0, 1.45), 'jaw'); m.bone('beard2', (0, -1.16, 0.95), 'beard1')
+    m.bone('heart', (0, 0, 0), 'bulb')
     EYES = []
     for sx, nm in ((1, 'eyeL'), (-1, 'eyeR')):
-        p, n = B.at(sx * 27, 23)
-        m.bone(nm, p, 'body'); EYES.append((sx, nm, p, n))
-    SH = {1: V((0.86, -0.08, 2.3)), -1: V((-0.86, -0.08, 2.3))}
-    EL = {1: V((1.26, -0.42, 1.52)), -1: V((-1.26, -0.42, 1.52))}
-    FI = {1: V((0.95, -1.1, 0.47)), -1: V((-0.98, -1.12, 0.52))}
+        p, n = B.at(sx * 25, 25)
+        m.bone(nm, p, 'bulb'); m.bone('brow' + nm[-1], B.at(sx * 27, 42)[0], 'bulb'); EYES.append((sx, nm, p, n))
+    SH = {1: V((1.12, 0.0, 2.72)), -1: V((-1.16, 0.0, 2.78))}
+    EL = {1: V((2.02, 0.02, 1.98)), -1: V((-2.12, -0.22, 2.0))}
+    FI = {1: V((2.18, -0.98, 1.98)), -1: V((-1.78, -1.32, 0.76))}
     for sx, nm in ((1, 'L'), (-1, 'R')):
         m.bone('arm' + nm, SH[sx], 'body'); m.bone('fore' + nm, EL[sx], 'arm' + nm)
-    for nm in ('leafF', 'leafL', 'leafR', 'leafB'):
-        m.bone(nm, Tc, 'body')
+    m.bone('hand', FI[1], 'foreL')
+    m.bone('veins', FI[-1], 'foreR')
+    m.bone('scroll1', FI[1] + V((0, -0.1, -0.35)), 'hand'); m.bone('scroll2', FI[1] + V((0, -0.16, -0.95)), 'scroll1')
+    LV = (('F', -8), ('L', 82), ('B', 176), ('R', -98))
     m.bone('crown', Tc, 'body')
-    m.bone('tag', Tc + V((0.52, -0.42, 0.06)), 'crown')
-    m.bone('cape', B.at(180, 35)[0], 'body')
-    RT = [(0, 0, 0.84), (1, 62, 1.0), (2, 122, 0.95), (3, 182, 1.02), (4, 240, 0.94), (5, 298, 1.0)]     # index, azimuth, reach
+    for nm, az in LV:
+        d = V((math.sin(rad(az)), -math.cos(rad(az)), 0))
+        m.bone('lf%s1' % nm, Tc, 'body'); m.bone('lf%s2' % nm, Tc + d * 0.55 + V((0, 0, 0.95)), 'lf%s1' % nm)
+    m.bone('sticker', Tc + V((0.66, -0.55, 0.3)), 'crown')
+    CP = [(-0.0, 1.02, 2.75), (0.0, 1.55, 1.75), (0.0, 1.95, 0.85), (0.0, 2.6, 0.2)]
+    for i, p in enumerate(CP):
+        m.bone('cape%d' % i, p, 'body' if i == 0 else 'cape%d' % (i - 1))
+    PG = {1: V((0.95, 3.18, 0)), -1: V((-0.95, 3.12, 0))}
+    m.bone('pageL', PG[1]); m.bone('pageR', PG[-1])
+    RT = [(0, 4, 0.92), (1, 66, 1.04), (2, 126, 0.98), (3, 184, 1.0), (4, 236, 0.98), (5, 300, 1.02)]
     RA, RB, RTIP = {}, {}, {}
     for i, az, L in RT:
         d = V((math.sin(rad(az)), -math.cos(rad(az)), 0))
-        RA[i] = O + d * 0.42 + V((0, 0, 0.84)); RB[i] = O + d * 1.16 * L + V((0, 0, 0.3)); RTIP[i] = O + d * 1.78 * L + V((0, 0, 0.2))
+        RA[i] = O + d * 0.45 + V((0, 0, 0.86)); RB[i] = O + d * 1.24 * L + V((0, 0, 0.32)); RTIP[i] = O + d * 1.98 * L + V((0, 0, 0.18))
         m.bone('r%da' % i, RA[i], 'body'); m.bone('r%db' % i, RB[i], 'r%da' % i)
 
-    # ---- the bulb
-    m.ell(B.c, B.r, ROT, 'body', rot=B.rot, sub=3)
-    m.ell((0, 0.14, 1.28), (0.84, 0.8, 0.62), CRM, 'body')
-    m.ell(Tc + V((0, 0, -0.08)), (0.6, 0.56, 0.24), ROT, 'body')
-    m.cap(Tc + V((0, 0.12, -0.05)), Tc + V((0, 0.12, 0.34)), 0.2, 0.15, STEM, 'body')              # neck of the leaf bunch
-    m.ell(O + V((0, 0, 0.84)), (0.78, 0.76, 0.5), CRMD, 'body')
-    for sx in (1, -1):                                                        # cheeks and brow bone
-        p, n = B.at(sx * 46, 2, -0.1)
-        m.ell(p, (0.3, 0.26, 0.26), ROT, 'body')
-        p, n = B.at(sx * 30, 40, -0.07)
-        m.ell(p, (0.4, 0.22, 0.2), ROT, 'body', rot=(0, sx * 20, sx * -12))
-    p, n = B.at(0, 11, 0.0)
-    m.ell(p, (0.17, 0.17, 0.2), ROT, 'body')                                  # knobbly nose stub
-    m.cap(p, p + V((0.05, -0.22, -0.05)), 0.12, 0.07, ROT, 'body')
-    for (az, el, r) in ((100, -8, 0.2), (-112, 10, 0.24), (150, 44, 0.2), (-65, 50, 0.17), (205, -5, 0.22)):    # burls
-        p, n = B.at(az, el, -0.05)
-        m.ell(p, r, ROT, 'body')
-    # mouth: upper lip ridge (fused), dark interior shell, a lower jaw that really opens
-    AZM = 55
-    el_u = lambda s: 3 - 13 * s * s
-    el_l = lambda s: -29 + 19 * s * s
-    el_b = lambda s: -56 + 46 * s * s
-    m.tube([B.at(AZM * s, el_u(s) + 5, 0.02)[0] for s in (-1.08, -0.7, -0.35, 0, 0.35, 0.7, 1.08)], [0.08, 0.13, 0.14, 0.15, 0.14, 0.13, 0.08], ROT, 'body')
+    # ---- the bulb: sunken eyes, a maw and the split in his side are carved into the skin
+    pH, nH = B.at(49, -9)
+    m.bones['heart'] = (pH - nH * 0.1, 'bulb')
+    band = lambda p: smooth(1.62, 2.18, p.z + 0.16 * nz(p, 1.3) + 0.10 * nz(p, 4.0, 9) + 0.10 * p.y)
 
-    def mouth_fn(s, v):
-        s = (s * 2 - 1) * 0.985
-        return B.at(AZM * s, el_u(s) + (el_b(s) - el_u(s)) * v, 0.03)
-    patch(m, mouth_fn, 14, 6, MOUTH, 'body', depth=0.12)
-
-    def throat_fn(s, v):
-        s = (s * 2 - 1) * 0.3
-        return B.at(AZM * s, -10 - 40 * s * s + (-13 + 80 * s * s) * v, 0.045)
-    patch(m, throat_fn, 6, 3, THROAT, 'body', mat='glow', depth=0.03)
-
-    def gullet_fn(s, v):
-        s = (s * 2 - 1) * 0.13
-        return B.at(AZM * s, -13 - 150 * s * s + (-7 + 300 * s * s) * v, 0.06)
-    patch(m, gullet_fn, 4, 2, GLOW, 'body', mat='glow', depth=0.03)
-    m.tube([B.at(AZM * s, el_l(s) - 10, 0.1)[0] for s in (-1.05, -0.7, -0.35, 0, 0.35, 0.7, 1.05)], [0.09, 0.16, 0.19, 0.2, 0.19, 0.16, 0.09], CRM, 'jaw', fuse='j')
-    m.ell(B.at(0, -50, -0.1)[0], (0.62, 0.3, 0.32), CRM, 'jaw', fuse='j')
-    m.ell(B.at(0, -62, 0.02)[0], (0.3, 0.24, 0.2), CRM, 'jaw', fuse='j')              # chin knob
-    # fangs: root teeth, crooked
-    rnd = random.Random(11)
-    for i in range(9):
-        s = -0.86 + 1.72 * i / 8
-        p, n = B.at(AZM * s, el_u(s) + 1, 0.1)
-        q = B.at(AZM * s + rnd.uniform(-3, 3), el_u(s) - 22, 0.2)[0]
-        L = (0.36 if i in (2, 6) else 0.2 + 0.1 * rnd.random())
-        d = (q - p).normalized()
-        m.cone(p - d * 0.06, p + d * L, 0.085 if i in (2, 6) else 0.07, 0.0, FANG, 'body', n=5, mat='gloss')
-    for i in range(8):
-        s = -0.8 + 1.6 * i / 7
-        p, n = B.at(AZM * s, el_l(s) - 4, 0.24)
-        q = B.at(AZM * s + rnd.uniform(-3, 3), el_l(s) + 18, 0.3)[0]
-        L = (0.4 if i in (1, 6) else 0.17 + 0.1 * rnd.random())
-        d = (q - p).normalized()
-        m.cone(p - d * 0.08, p + d * L, 0.09 if i in (1, 6) else 0.065, 0.0, FANG, 'jaw', n=5, mat='gloss')
-    # eyes: deep sockets, glow, heavy angry brows
-    for sx, nm, p, n in EYES:
-        ps, M = B.frame(sx * 27, 23, -0.03)
-        m.ell(ps, (0.3, 0.25, 0.1), MOUTH, 'body', rot=M, fuse=None, sub=2)
-        m.eye(p + n * 0.05, 0.16, n + V((0, -0.1, 0.25)), nm, glow=GLOW)
-        pb, Mb = B.frame(sx * 30, 38, 0.06, roll=sx * 24)
-        m.ell(pb, (0.37, 0.13, 0.13), ROTD, 'body', rot=Mb, fuse=None, sub=2)
-    # ---- colour
-    m.paint((0, -0.1, 1.05), (1.25, 1.3, 1.0), CRM, 1.0, hard=0.72)                   # cream lower half
-    m.paint((0, -0.75, 1.75), (0.9, 0.5, 0.6), light(CRM, 0.25), 0.7)                  # pale round the mouth
-    m.paint(Tc, (0.7, 0.66, 0.36), ROTD, 0.6)                                          # dark rot at the crown
-    m.paint(B.at(0, 48, 0)[0], (0.55, 0.4, 0.4), PUR, 0.6)
+    def flesh(p):
+        c = mix(CRM, mix(PUR, PURL, 0.5 + 0.5 * nz(p, 1.6, 40)), band(p))
+        c = mix(c, PURD, 0.75 * smooth(2.95, 3.5, p.z + 0.12 * nz(p, 3)))
+        c = mix(c, CRMD, 0.55 * smooth(0.25, 0.75, nz(p, 1.9, 12)) * (1 - band(p)))
+        return mix(c, ROT, 0.85 * smooth(0.30, 0.52, nz(p, 1.15, 63)))                    # where it has gone
+    bulb = [m.ell(B.c, B.r, PUR, 'bulb', rot=B.rot, sub=3, mat='skin'),
+            m.ell((0, 0.16, 1.34), (1.02, 0.96, 0.78), CRM, 'bulb', mat='skin'),
+            m.ell(Tc + V((0, 0.03, -0.1)), (0.74, 0.7, 0.3), PURD, 'bulb', mat='skin'),
+            m.ell(O + V((0, 0, 0.86)), (0.86, 0.84, 0.5), CRMD, 'bulb', mat='skin')]
     for sx in (1, -1):
-        m.paint(B.at(sx * 50, 6, 0)[0], (0.36, 0.36, 0.36), PUR, 0.65)
-        m.paint(B.at(sx * 27, 23, 0)[0], (0.42, 0.3, 0.36), ROTD, 0.7)                 # dark round the eyes
-    for (az, el, r) in ((120, 20, 0.4), (-95, -12, 0.45), (170, 50, 0.4), (215, 0, 0.5), (75, -30, 0.3), (-140, 30, 0.35)):
-        m.paint(B.at(az, el, 0)[0], (r, r, r), ROTD, 0.85)                             # rot blotches
-    for (az, el, r) in ((34, -48, 0.2), (-44, -52, 0.24), (100, -42, 0.26), (-112, -36, 0.24), (178, -42, 0.3), (68, -58, 0.16)):
-        m.paint(B.at(az, el, 0)[0], (r, r, r), mix(CRMD, ROT, 0.4), 0.7)                # bruises on the pale flesh
-    m.paint(O + V((0, 0, 0.5)), (1.0, 1.0, 0.5), ROOT, 0.8)
-    m.paint(O, (2.6, 2.6, 0.22), ROOTD, 0.7)
-    # glowing cracks
-    for path in ([(5, 30), (-3, 43), (7, 52), (0, 62), (9, 72)],
-                 [(47, 9), (57, 15), (64, 6), (74, 12), (81, 2), (92, 8)],
-                 [(-50, -4), (-62, 5), (-70, -5), (-84, 2)],
-                 [(150, 30), (165, 20), (172, 34), (190, 24), (200, 36)],
-                 [(96, 42), (106, 32), (118, 40), (127, 27)],
-                 [(-100, 40), (-112, 28), (-104, 16), (-118, 6)]):
-        crack(m, B, path, 0.04, GLOW, MOUTH, 'body')
-    # mould
-    for k, (az, el, r) in enumerate(((86, 30, 0.3), (-78, 34, 0.26), (160, 8, 0.32), (-150, 52, 0.26), (28, 64, 0.2))):
-        pc, n = B.at(az, el)
-        m.paint(pc, (r, r, r), MOULD, 0.75)
-        for j in range(4):
-            p, n = B.at(az + (j - 1.5) * 9, el + (6 if j % 2 else -5), 0.0)
-            orb(m, p, 0.07 + 0.02 * (j % 2), light(MOULD, 0.3), 'body', n=6, squash=0.6)
+        bulb.append(m.ell(B.at(sx * 44, 3, -0.10)[0], (0.36, 0.3, 0.32), PUR, 'bulb', mat='skin'))              # cheeks
+        bulb.append(m.ell(B.at(sx * 27, 41, -0.08)[0], (0.46, 0.24, 0.2), PUR, 'bulb', mat='skin', rot=(0, sx * 22, sx * -12)))
+        bulb.append(m.cap(B.at(sx * 13, 9, 0.05)[0], B.at(sx * 50, -13, 0.03)[0], 0.13, 0.05, PUR, 'bulb', mat='skin'))      # the folds of a sneer
+    for (az, el, r) in ((104, -4, 0.26), (-116, 16, 0.3), (152, 40, 0.24), (-70, 46, 0.2), (206, -8, 0.3), (70, 50, 0.18)):
+        bulb.append(m.ell(B.at(az, el, -0.06)[0], r, PUR, 'bulb', mat='skin'))
+    m.shade(bulb, flesh)
+    p, n = B.at(0, 13, 0.02)                                                    # a nose that is a smaller turnip
+    nose = [m.ell(p + n * 0.1, (0.24, 0.25, 0.23), PURL, 'bulb', mat='skin'), m.cap(p + n * 0.24, p + n * 0.52 + V((0.05, 0, -0.16)), 0.13, 0.03, CRM, 'bulb', mat='skin')]
+    m.shade(nose, lambda q: mix(PURL, CRM, smooth(0.22, 0.42, (q - p).dot(n))))
+    AZM = 47
+    el_u = lambda s: 0 - 9 * s * s
+    el_l = lambda s: -25 + 17 * s * s
+    m.shade([m.tube([B.at(AZM * s, el_u(s) + 4, 0.03)[0] for s in (-1.08, -0.7, -0.35, 0, 0.35, 0.7, 1.08)], [0.08, 0.13, 0.15, 0.13, 0.15, 0.13, 0.08], PUR, 'bulb', mat='skin')],
+            lambda q: mix(flesh(q), PURL, 0.4))
+    mouthc = [(B.at(AZM * s, (el_u(s) + el_l(s)) / 2 - 4)[0], 0.30 * (1 - 0.45 * abs(s))) for s in (-0.85, -0.5, -0.2, 0.2, 0.5, 0.85)]
+
+    def carve(p, n):
+        d = 0.012 * math.sin(p.z * 34 + 4 * nz(p, 1.2)) * (0.3 + 0.7 * band(p)) + 0.022 * nz(p, 4.5, 3) + 0.012 * nz(p, 11, 8)      # growth rings, lumps
+        for sx, nm, e, en in EYES:
+            q = p - e
+            d -= 0.17 * (1 - smooth(0.12, 0.34, math.sqrt((q.x * 0.85) ** 2 + q.y ** 2 * 0.6 + q.z ** 2)))
+        for c, r in mouthc:
+            d -= 0.13 * (1 - smooth(r * 0.45, r * 1.05, (p - c).length))
+        q = p - pH
+        d -= 0.34 * (1 - smooth(0.2, 0.54, math.sqrt(q.x ** 2 * 1.5 + q.y ** 2 * 1.5 + q.z ** 2 * 0.62) * (1 + 0.25 * nz(p, 5, 70))))
+        return d
+    m.disp('a', carve)
+    for c, r in mouthc:
+        m.paint(c, r * 1.1, (MOUTH, 'a'), 1.0, hard=0.72)
+    for sx, nm, e, en in EYES:
+        m.paint(e, (0.40, 0.4, 0.33), (ROT, 'a'), 0.95, hard=0.55)
+    m.paint(pH, (0.5, 0.5, 0.7), (MOUTH, 'a'), 1.0, hard=0.66)
+    m.paint(pH, (0.72, 0.7, 0.92), (ROT, 'a'), 0.7, hard=0.5)
+    # the jaw
+    jaw = [m.tube([B.at(AZM * s, el_l(s) - 10, 0.12)[0] for s in (-1.05, -0.7, -0.35, 0, 0.35, 0.7, 1.05)], [0.1, 0.18, 0.22, 0.23, 0.22, 0.18, 0.1], CRM, 'jaw', fuse='j', mat='skin'),
+           m.ell(B.at(0, -46, -0.06)[0], (0.66, 0.34, 0.34), CRM, 'jaw', fuse='j', mat='skin')]
+    m.shade(jaw, lambda p: mix(CRM, mix(PURL, CRMD, 0.5), 0.5 * smooth(0.0, 0.7, nz(p, 2.4, 5)) + 0.25))
+    m.share['j'] = 800
+    rnd = random.Random(11)
+    for i in range(8):
+        s = -0.84 + 1.68 * i / 7
+        p, n = B.at(AZM * s, el_u(s) + 1, 0.08); q = B.at(AZM * s + rnd.uniform(-3, 3), el_u(s) - 22, 0.2)[0]
+        d = (q - p).normalized(); L = 0.42 if i in (2, 5) else 0.2 + 0.12 * rnd.random()
+        m.cone(p - d * 0.08, p + d * L, 0.11 if i in (2, 5) else 0.09, 0.0, FANG, 'bulb', n=5, mat='skin')
+    for i in range(7):
+        s = -0.8 + 1.6 * i / 6
+        p, n = B.at(AZM * s, el_l(s) - 4, 0.24); q = B.at(AZM * s + rnd.uniform(-3, 3), el_l(s) + 18, 0.3)[0]
+        d = (q - p).normalized(); L = 0.44 if i in (1, 5) else 0.17 + 0.1 * rnd.random()
+        m.cone(p - d * 0.1, p + d * L, 0.12 if i in (1, 5) else 0.09, 0.0, FANG, 'jaw', n=5, mat='skin')
+    # half-shut royal eyes under root brows
+    for sx, nm, p, n in EYES:
+        c = p + n * 0.02; look = (n + V((0, -0.35, 0.25))).normalized()
+        m.ball(c, 0.235, GLOW, nm, mat='glow', sub=2)
+        m.ball(c + look * 0.185, 0.075, MOUTH, nm, mat='skin', sub=1)
+        pl, Ml = B.frame(sx * 25, 25, -0.03)
+        m.shade(m.lathe([(0.285, 0.0), (0.27, 0.09), (0.205, 0.19), (0.11, 0.25), (0, 0.27)], PURD, nm, base=c, axis=(n * -0.42 + V((sx * -0.30, 0, 1))), n=12, thr=180, mat='skin'),
+                lambda q: mix(PUR, PURD, 0.4))
+        b0, _ = B.at(sx * 7, 31, 0.17); b1, _ = B.at(sx * 25, 43, 0.24); b2, _ = B.at(sx * 45, 41, 0.19); b3, _ = B.at(sx * 58, 48, 0.28)
+        for k, (dz, r) in enumerate(((0.0, 0.11), (0.09, 0.075), (-0.07, 0.07))):
+            m.rope([b0 + V((0, 0, dz * 0.4)), b1 + V((0, 0, dz)), b2 + V((0, 0, dz * 1.2)), b3 + V((sx * 0.07 * k, 0, dz * 2.2 + 0.05 * k))], [r, r * 1.05, r * 0.8, 0.015],
+                   mix(ROOTL, ROOTD, 0.45 + 0.2 * k), w='brow' + nm[-1], mat='bark', n=6, sub=2)
+    # moustache and beard: pale rootlets gathered into three braids with gold rings
+    BC = chain([((0, -0.8, 1.85), 'jaw'), (m.bones['beard1'][0], 'beard1'), (m.bones['beard2'][0], 'beard2'), ((0, -1.2, 0.5), 'beard2')])
+    for sx in (1, -1):
+        p, n = B.at(sx * 6, 3, 0.22)
+        m.rope([p, B.at(sx * 22, 0, 0.36)[0], B.at(sx * 40, -13, 0.38)[0], B.at(sx * 54, -26, 0.36)[0], B.at(sx * 58, -14, 0.46)[0]], [0.06, 0.13, 0.12, 0.08, 0.012], mix(FUZZ, ROOTL, 0.3), w='bulb', mat='bark', n=7, sub=3)
+        m.rope([p + V((0, 0, 0.04)), B.at(sx * 20, 5, 0.34)[0], B.at(sx * 37, -4, 0.40)[0], B.at(sx * 50, -8, 0.42)[0]], [0.05, 0.09, 0.075, 0.012], ROOTL, w='bulb', mat='bark', n=6, sub=2)
+    for k, (az, L, r) in enumerate(((-17, 0.95, 0.15), (0, 1.3, 0.18), (16, 1.02, 0.15), (-31, 0.6, 0.1), (30, 0.62, 0.1))):
+        p, n = B.at(az, -40, 0.12)
+        cx = [p + n * 0.02, p + n * 0.2 + V((0, 0, -L * 0.3)), p + n * 0.2 + V((0, -0.02, -L * 0.65)), p + n * 0.16 + V((0.03 * (k - 1), -0.06, -L))]
+        for ph in (0.0, 0.5):
+            pts, rr = [], []
+            for i in range(9):
+                u = i / 8; x = u * 3; j = min(2, int(x)); f = x - j
+                c = cx[j].lerp(cx[j + 1], f); a = math.tau * (ph + 1.6 * u)
+                pts.append(c + V((math.cos(a), math.sin(a) * 0.8, 0)) * r * 0.42 * (1 - 0.7 * u)); rr.append(r * (0.72 - 0.5 * u))
+            m.rope(pts, rr, mix(FUZZ, ROOTL, 0.25 if ph else 0.6), w=BC, mat='bark', n=5, sub=1)
+        if k < 3:
+            c = cx[2].lerp(cx[3], 0.3)
+            m.skin(m.lathe([(r * 0.62, -0.05), (r * 0.8, 0), (r * 0.62, 0.05)], GOLDC, 'beard2', base=c, axis=cx[3] - cx[2], n=8, thr=60, mat='gold'), BC)
+    # the heart: bound in the First Rope's thread
+    hc = pH - nH * 0.10
+    m.ball(hc, (0.30, 0.27, 0.36), GLOW, 'heart', mat='glow', sub=2)
+    up = V((0, 0, 1)); sdh = nH.cross(up).normalized(); HM = Matrix((sdh, up, nH)).transposed()
+    for a, tilt in ((0, 14), (0, -34), (1, 8)):
+        R = HM @ Euler((rad(90) if a == 0 else 0, 0, 0), 'XYZ').to_matrix() @ Euler((rad(tilt), rad(tilt * 0.7), 0), 'XYZ').to_matrix()
+        m.torus(hc, 0.335 if a == 0 else 0.36, 0.042, SACK, 'heart', rot=R, mat='canvas', n=16, m=5)
+    k0 = hc + nH * 0.34 + V((0, 0, 0.05))
+    m.ball(k0, 0.07, SACK, 'heart', mat='canvas', sub=1)
+    m.rope([k0, k0 + nH * 0.13 + V((0, 0, -0.14)), k0 + nH * 0.14 + V((0.03, 0, -0.5)), k0 + nH * 0.2 + V((0.08, 0, -0.85))], [0.035, 0.034, 0.032, 0.045], SACK, w='heart', mat='canvas', n=5, sub=2)
+    for i in range(7):                                                       # splinters of rind round the split
+        a = math.tau * (i + 0.3) / 7
+        q0 = pH + HM @ Vector((0.42 * math.cos(a), 0.58 * math.sin(a), 0.0)) - nH * 0.02
+        inward = (pH + nH * 0.24 - q0).normalized()
+        m.cone(q0 - inward * 0.12, q0 + inward * (0.22 + 0.09 * (i % 3)), 0.11, 0.0, mix(PUR, CRM, 0.55), 'bulb', n=5, mat='skin')
+    for path in ([(6, 53), (-2, 60), (5, 68)], [(54, 6), (63, 13), (72, 4), (84, 12), (96, 3), (104, 9)], [(-52, -2), (-63, 7), (-72, -4), (-86, 4)], [(38, -6), (33, 4), (40, 10)], [(150, 22), (164, 12), (172, 26), (190, 16)], [(28, -34), (20, -44), (26, -54)]):
+        crack(m, B, path, 0.05, GLOW, MOUTH, 'bulb', gbone='cracks')
 
     # ---- root skirt
+    def ridges(p, n):
+        return 0.034 * (1 - abs(nz(p, 3.1, 21)) * 2.2) + 0.014 * nz(p, 9, 5)
+    m.disp('arm', ridges); m.disp('root', ridges)
+    bark = lambda p: mix(mix(ROOTD, ROOT, smooth(0.05, 0.8, p.z)), ROOTL, 0.65 * smooth(0.05, 0.55, nz(p, 2.6, 17)))
     for i, az, L in RT:
-        d = V((math.sin(rad(az)), -math.cos(rad(az)), 0)); sd = V((d.y, -d.x, 0)); w = (0.14 if i % 2 else -0.12)
-        pts = [O + d * 0.3 + V((0, 0, 0.9)), O + d * 0.78 + V((0, 0, 0.72)), O + d * 1.2 * L + sd * w + V((0, 0, 0.3)),
-               O + d * 1.52 * L + sd * w * 0.4 + V((0, 0, 0.17)), O + d * 1.8 * L - sd * w * 0.9 + V((0, 0, 0.2))]
-        m.tube(pts, [0.33, 0.3, 0.24, 0.15, 0.07], ROOT, bones=['r%da' % i, 'r%da' % i, 'r%db' % i, 'r%db' % i])
-        m.paint(pts[4], (0.45, 0.45, 0.4), ROOTD, 0.8)
-        for k, (f, sg) in enumerate(((0.72, 1), (0.9, -1))):                 # side rootlets
-            p = pts[2].lerp(pts[3], 0.4 * k) + V((0, 0, 0.02))
-            rootlet(m, p, d * 0.5 + sd * sg + V((0, 0, -0.12)), 0.5 - 0.1 * k, 0.07, ROOTD, 'r%db' % i, curl=(0, 0, 0.12))
-    for k, az in enumerate((31, 92, 152, 211, 269, 330)):                     # stubby roots between (they ride the main roots)
+        d = V((math.sin(rad(az)), -math.cos(rad(az)), 0)); sd = V((d.y, -d.x, 0)); w = (0.2 if i % 2 else -0.18)
+        pts = [O + d * 0.34 + V((0, 0, 0.94)), O + d * 0.84 + V((0, 0, 0.78)), O + d * 1.28 * L + sd * w + V((0, 0, 0.33)), O + d * 1.66 * L + sd * w * 0.3 + V((0, 0, 0.17)), O + d * 2.0 * L - sd * w * 1.1 + V((0, 0, 0.13))]
+        m.shade(m.tube(pts, [0.36, 0.34, 0.27, 0.17, 0.07], ROOT, bones=['r%da' % i, 'r%da' % i, 'r%db' % i, 'r%db' % i], fuse='root', mat='bark'), bark)
+        for k, sg in enumerate((1, -1)):
+            p = pts[2].lerp(pts[3], 0.45 * k)
+            e = p + (d * 0.55 + sd * sg * 0.8) * (0.62 - 0.12 * k)
+            m.shade(m.tube([p, p.lerp(e, 0.5) + V((0, 0, 0.03)), V((e.x, e.y, 0.08))], [0.15, 0.11, 0.04], ROOT, bone='r%db' % i, fuse='root', mat='bark'), bark)
+    for k, az in enumerate((35, 96, 155, 210, 268, 332)):
         d = V((math.sin(rad(az)), -math.cos(rad(az)), 0))
-        m.cap(O + d * 0.45 + V((0, 0, 0.7)), O + d * 1.02 + V((0, 0, 0.13)), 0.2, 0.09, ROOT, 'r%da' % k)
+        m.shade(m.cap(O + d * 0.5 + V((0, 0, 0.78)), O + d * 1.16 + V((0, 0, 0.13)), 0.24, 0.1, ROOT, 'r%da' % k, fuse='root', mat='bark'), bark)
+    m.share['root'] = 3900
 
-    # ---- arms: braided roots, thin at the shoulder, swelling into club fists
-    for sx, nm in ((1, 'L'), (-1, 'R')):
-        arm, fore = 'arm' + nm, 'fore' + nm
-        k = 1.0 if sx > 0 else 1.16
-        sh, el, fi = SH[sx], EL[sx], FI[sx]
-        wr = el.lerp(fi, 0.7)
-        core = [sh + V((-sx * 0.12, 0, 0.02)), sh.lerp(el, 0.4) + V((sx * 0.2, 0.02, 0.1)), el, el.lerp(wr, 0.55) + V((sx * 0.03, 0, -0.03)), wr]
-        crad = [0.24, 0.2, 0.18, 0.24, 0.32 * k]
-        m.tube(core, crad, mix(BARK, ROOTD, 0.5), bones=[arm, arm, fore, fore], fuse='arm')
-        for ph, turns, r in ((0.0, 1.4, 0.125), (0.5, 1.2, 0.11)):            # strands twisting round the core
-            pts, rr, bns = [], [], []
-            for i in range(10):
-                u = i / 9.0
-                x = u * 4; j = min(3, int(x)); f = x - j
+    # ---- arms
+    def strands(core, crad, w, turns, r, cols, n=10):
+        for q, ph in enumerate((0.0, 0.34, 0.67)):
+            pts, rr = [], []
+            for i in range(n):
+                u = i / (n - 1); x = u * (len(core) - 1); j = min(len(core) - 2, int(x)); f = x - j
                 c = core[j].lerp(core[j + 1], f); cr = crad[j] + (crad[j + 1] - crad[j]) * f
-                tan = (core[j + 1] - core[j]).normalized()
-                e1 = tan.cross(V((0, 1, 0.2))).normalized(); e2 = tan.cross(e1)
-                a = math.tau * (ph + turns * u) * sx
-                pts.append(c + (e1 * math.cos(a) + e2 * math.sin(a)) * (cr * 1.0)); rr.append(r * (0.8 + 0.5 * u)); bns.append(arm if u < 0.5 else fore)
-            m.tube(pts, rr, light(ROOT, 0.12) if ph == 0.0 else CRMD, bones=bns[:-1], fuse='arm')
-        m.ell(el + V((sx * 0.06, 0.08, 0.0)), (0.25, 0.25, 0.23), BARK, fore, fuse='arm')            # elbow knot
-        m.ell(sh + V((sx * 0.06, 0.02, 0.04)), (0.34, 0.33, 0.3), ROT, arm, fuse='arm')              # shoulder
-        m.ell(fi + V((0, 0.04, 0.02)), (0.44 * k, 0.42 * k, 0.4 * k), BARK, fore, fuse='arm')         # club fist
-        for j in range(4):                                                    # fat root fingers curled onto the floor
-            fx = 0.33 - 0.22 * j
-            b0 = fi + V((sx * fx * k, -0.26 * k, 0.1 * k)); b1 = b0 + V((sx * fx * 0.25 * k, -0.3 * k, -0.02 * k)); b2 = b1 + V((0, -0.1 * k, -0.34 * k))
-            b2.z = max(b2.z, 0.13 * k)
-            m.tube([b0, b1, b2], [0.19 * k, 0.17 * k, 0.11 * k], BARK, fore, fuse='arm')
-            m.cone(b2 + V((0, 0.0, 0.02)), b2 + V((sx * fx * 0.1, -0.2 * k, -0.08 * k)), 0.085 * k, 0.01, ROOTD, fore, n=5)
-        t0 = fi + V((-sx * 0.36 * k, -0.02, -0.02))
-        m.tube([t0, t0 + V((-sx * 0.2 * k, -0.2 * k, -0.02)), t0 + V((-sx * 0.22 * k, -0.42 * k, -0.2 * k))], [0.18 * k, 0.16 * k, 0.1 * k], BARK, fore, fuse='arm')   # thumb
-        for j, (dx, dy, dz) in enumerate(((0.5, 0.25, 0.55), (0.0, 0.5, 0.6), (-0.45, 0.2, 0.6), (0.62, -0.1, 0.25))):
-            dd = V((sx * dx, dy, dz)).normalized()
-            m.cone(fi + dd * 0.3 * k, fi + dd * (0.64 + 0.07 * (j % 2)) * k, 0.09 * k, 0.014, CRMD if j % 2 else ROOTD, fore, n=5)   # snapped root stubs
-        m.paint(fi + V((0, -0.2, 0)), (0.8 * k, 0.8 * k, 0.7 * k), ROOTD, 0.6)
-        m.paint(fi + V((0, -0.1, 0.42 * k)), (0.4 * k, 0.4 * k, 0.2), ROOT, 0.6)                      # worn pale knuckles
-        m.paint(sh + V((sx * 0.1, 0, 0.1)), (0.5, 0.5, 0.45), ROT, 0.9)
-        m.paint(el + V((sx * 0.1, 0.1, 0)), (0.28, 0.28, 0.28), ROOT, 0.6)
-        for j in range(5):                                                    # root hairs down the forearm
-            p = el.lerp(wr, 0.15 + 0.2 * j) + V((sx * 0.2, 0.1, -0.02))
-            rootlet(m, p, (sx * 0.6, 0.5, -0.8), 0.42 - 0.04 * j, 0.05, ROOTD, fore, curl=(0, 0, -0.1))
-    ps, Ms = Blob(FI[1] + V((0, 0.04, 0.02)), (0.44, 0.42, 0.4)).frame(70, 38, 0.012)                 # produce sticker on a knuckle
-    m.cyl(ps, ps + Ms @ Vector((0, 0, 0.02)), 0.13, C('#f4f0e6'), 'foreL', n=10)
-    m.cyl(ps, ps + Ms @ Vector((0, 0, 0.03)), 0.085, C('#3a6fd8'), 'foreL', n=8)
-    for sx, nm in ((1, 'L'), (-1, 'R')):
-        arm = 'arm' + nm; sh = SH[sx]
-        p = sh + V((sx * 0.3, 0.05, 0.3))
-        blade(m, [p, p + V((sx * 0.2, 0.05, 0.3)), p + V((sx * 0.48, 0.1, 0.42)), p + V((sx * 0.7, 0.12, 0.3))], [0.03, 0.15, 0.13, 0], 0.03, LEAF, arm, side=(0, 1, 0))
-        blade(m, [p, p + V((sx * 0.05, 0.25, 0.25)), p + V((sx * 0.12, 0.5, 0.3)), p + V((sx * 0.14, 0.68, 0.16))], [0.03, 0.13, 0.11, 0], 0.03, LEAFD, arm, side=(1, 0, 0))
+                tan = (core[j + 1] - core[j]).normalized(); e1 = tan.cross(V((0, 1, 0.2))).normalized(); e2 = tan.cross(e1)
+                a = math.tau * (ph + turns * u)
+                pts.append(c + (e1 * math.cos(a) + e2 * math.sin(a)) * cr * 0.95); rr.append(r * (0.8 + 0.7 * u * cr / max(crad)))
+            m.shade(m.rope(pts, rr, cols[q], w=w, mat='bark', n=6, sub=2), lambda p, c=cols[q]: mix(c, bark(p), 0.35))
+    # the ruling arm: a taproot as thick as a hero, ending in a knuckled club
+    sh, el, fi = SH[-1], EL[-1], FI[-1]
+    WR = chain([(sh, 'armR'), (el, 'foreR'), (fi, 'foreR')])
+    core = [sh + V((0.15, 0, 0)), sh.lerp(el, 0.5) + V((-0.12, 0, 0.16)), el, el.lerp(fi, 0.5) + V((-0.12, 0, 0)), fi + V((0, 0.12, 0.2))]
+    crad = [0.34, 0.33, 0.36, 0.46, 0.56]
+    m.shade(m.tube(core, crad, ROOT, bones=['armR', 'armR', 'foreR', 'foreR'], fuse='arm', mat='bark'), bark)
+    strands(core, crad, WR, -1.15, 0.17, (ROOTL, ROOT, CRMD))
+    m.shade(m.ell(sh + V((-0.08, 0, 0.08)), (0.56, 0.54, 0.5), PUR, 'armR', fuse='arm', mat='bark'), lambda p: mix(PUR, ROT, 0.5 * smooth(0, 0.6, nz(p, 3))))
+    m.shade(m.ell(fi + V((0, 0.05, 0.03)), (0.74, 0.68, 0.64), ROOT, 'foreR', fuse='arm', mat='bark'), bark)
+    for j in range(4):                                                       # knuckles and curled root fingers
+        fx = 0.52 - 0.35 * j
+        b0 = fi + V((fx, -0.42, 0.30)); b1 = fi + V((fx * 1.12, -0.78, 0.10)); b2 = fi + V((fx * 1.06, -0.72, -0.46))
+        m.shade(m.tube([b0, b1, b2], [0.24, 0.235, 0.17], ROOT, bone='foreR', fuse='arm', mat='bark'), bark)
+        m.ell(b0 + V((0, -0.12, 0.1)), 0.2, ROOTL, 'foreR', fuse='arm', mat='bark')
+        m.cone(b2 + V((0, 0, 0.05)), b2 + V((fx * 0.1, -0.24, -0.10)), 0.13, 0.0, ROOTD, 'foreR', n=6, mat='bark')
+    m.shade(m.tube([fi + V((0.55, -0.1, 0.0)), fi + V((0.86, -0.42, -0.02)), fi + V((0.72, -0.72, -0.3))], [0.25, 0.22, 0.13], ROOT, bone='foreR', fuse='arm', mat='bark'), bark)
+    for j, (dx, dy, dz, L) in enumerate(((-0.75, 0.35, 0.55, 0.5), (-0.2, 0.75, 0.5, 0.42), (-0.95, -0.15, 0.1, 0.4), (0.35, 0.5, 0.75, 0.36))):     # snapped-off side roots
+        dd = V((dx, dy, dz)).normalized(); a = fi + dd * 0.55
+        m.cone(a, a + dd * L, 0.15, 0.05, ROOTL if j % 2 else ROOT, 'foreR', n=7, mat='bark')
+        m.ball(a + dd * L, 0.055, CRM, 'foreR', mat='bark', sub=1)
+    for j in range(6):
+        p = el.lerp(fi, 0.05 + 0.12 * j) + V((-0.40, 0.12, -0.05))
+        rootlet(m, p, (-0.7, 0.5, -0.8), 0.5 - 0.04 * j, 0.055, ROOTD, 'foreR', curl=(0, 0, -0.15)); m.pieces[-1]['mat'] = 'bark'
+    # the signing arm: thin, courtly, with the decree
+    sh, el, fi = SH[1], EL[1], FI[1]
+    WL = chain([(sh, 'armL'), (el, 'foreL'), (fi, 'hand'), (fi + V((0, -0.4, 0)), 'hand')])
+    core = [sh + V((-0.15, 0, 0)), sh.lerp(el, 0.5) + V((0.12, 0, 0.12)), el, el.lerp(fi, 0.5) + V((0.05, 0, -0.04)), fi]
+    crad = [0.24, 0.2, 0.17, 0.17, 0.15]
+    m.shade(m.tube(core, crad, ROOT, bones=['armL', 'armL', 'foreL', 'foreL'], fuse='arm', mat='bark'), bark)
+    strands(core, crad, WL, 1.3, 0.10, (ROOTL, ROOT, CRMD))
+    m.shade(m.ell(sh + V((0.05, 0, 0.05)), (0.42, 0.42, 0.38), PUR, 'armL', fuse='arm', mat='bark'), lambda p: mix(PUR, ROT, 0.4 * smooth(0, 0.6, nz(p, 3))))
+    m.shade(m.ell(fi, (0.24, 0.24, 0.2), ROOT, 'hand', fuse='arm', mat='bark'), bark)
+    for j in range(4):
+        fx = -0.18 + 0.125 * j
+        m.shade(m.tube([fi + V((fx, -0.1, 0.08)), fi + V((fx * 1.2, -0.36, 0.14)), fi + V((fx * 1.2, -0.46, -0.05))], [0.085, 0.075, 0.05], ROOTL, bone='hand', fuse='arm', mat='bark'), bark)
+    m.shade(m.tube([fi + V((-0.2, 0, 0.02)), fi + V((-0.3, -0.2, -0.05)), fi + V((-0.2, -0.36, -0.10))], [0.09, 0.075, 0.05], ROOTL, bone='hand', fuse='arm', mat='bark'), bark)
+    m.share['arm'] = 4300
+    # the Royal Decree: a till receipt as long as he is, curling on the floor
+    s0 = fi + V((0.02, -0.40, 0.10))
+    SW = chain([(s0, 'hand'), (m.bones['scroll1'][0], 'scroll1'), (m.bones['scroll2'][0], 'scroll2'), (s0 + V((0, -0.1, -1.8)), 'scroll2')])
+    prof = [(0.16, 0.10), (0.02, 0.17), (-0.03, 0.0), (-0.05, -0.3), (0.02, -0.7), (-0.04, -1.1), (0.0, -1.45), (-0.12, -1.66), (-0.34, -1.72), (-0.42, -1.60), (-0.32, -1.52), (-0.24, -1.60)]
+    PW = 0.37
 
-    # ---- crown: battered gold, grown over
-    cax = V((0.16, -0.2, 1)).normalized(); CQ = _align(cax)
-    cb = Tc + V((0.03, -0.1, -0.06))
-    CR = 0.6
-    m.lathe([(CR - 0.05, 0.02), (CR, 0.0), (CR + 0.04, 0.02), (CR + 0.04, 0.26), (CR, 0.28), (CR - 0.05, 0.26), (CR - 0.05, 0.02)], GOLD, 'crown', base=cb, axis=cax, n=18, mat='satin', thr=40)
-    m.lathe([(CR + 0.05, 0.03), (CR + 0.075, 0.06), (CR + 0.05, 0.09)], dark(GOLD, 0.62), 'crown', base=cb, axis=cax, n=18, mat='satin', thr=40)
-    m.lathe([(CR + 0.05, 0.19), (CR + 0.075, 0.22), (CR + 0.05, 0.25)], dark(GOLD, 0.62), 'crown', base=cb, axis=cax, n=18, mat='satin', thr=40)
+    def scr(u, v):
+        x = v * (len(prof) - 1); i = min(int(x), len(prof) - 2); f = x - i
+        y = prof[i][0] + (prof[i + 1][0] - prof[i][0]) * f; z = prof[i][1] + (prof[i + 1][1] - prof[i][1]) * f
+        return s0 + V(((u - 0.5) * 2 * PW * (1 + 0.04 * math.sin(v * 23)), y + 0.05 * math.sin(v * 9 + u * 2.4), z))
+    pc = m.sheet(scr, 5, 22, 0.02, lambda u, v: mix(PAPER, C('#c9ac74'), 0.7 * smooth(0.75, 1.0, abs(u * 2 - 1)) + 0.12), mat='canvas', bone='scroll1'); m.skin(pc, SW)
+    face = Euler((rad(90), 0, 0), 'XYZ').to_matrix()
+
+    def on(z, x):                                                                     # point on the receipt's face at height z (from its top), x across
+        for i in range(2, len(prof) - 1):
+            if prof[i + 1][1] <= z <= prof[i][1]:
+                f = (prof[i][1] - z) / (prof[i][1] - prof[i + 1][1]); y = prof[i][0] + (prof[i + 1][0] - prof[i][0]) * f
+                v = (i + f) / (len(prof) - 1); u = x / (2 * PW) + 0.5
+                return s0 + V((x, y + 0.05 * math.sin(v * 9 + u * 2.4) - 0.022, z))
+    m.skin(m.text('DECREE', on(-0.36, 0), face, 0.17, INK, 'scroll1', mat='canvas'), SW)
     for k in range(8):
-        a = math.tau * (k + 0.5) / 8
-        o = V((math.cos(a), math.sin(a), 0)); tg = V((-math.sin(a), math.cos(a), 0))
-        h = (0.2 if k == 2 else 0.42 + 0.12 * (k % 2))
-        lean = 0.14 if k != 5 else 0.3
-        tip = cb + CQ @ (o * (CR + lean) + V((0, 0, 0.26 + h)))
-        m.fin([cb + CQ @ (o * CR + tg * 0.2 + V((0, 0, 0.25))), cb + CQ @ (o * CR - tg * 0.2 + V((0, 0, 0.25))), tip], 0.08, GOLD, 'crown', mat='satin')
-        if k != 2:
-            m.ball(tip, 0.08, light(GOLD, 0.3), 'crown', mat='satin', sub=1)
-        g = cb + CQ @ (o * (CR + 0.05) + V((0, 0, 0.14)))
-        m.ball(g, 0.07, RED if k % 2 == 0 else C('#3fae5a'), 'crown', mat='gloss', sub=1)
-    # leaves: big beet leaves through the crown, some wilted
-    spec = [  # azimuth, reach, height, half-width, colour, bone, droop
-        (10, 0.2, 0.94, 0.3, LEAF, 'leafF', 0.0), (-40, 0.5, 0.84, 0.27, LEAFD, 'leafF', 0.05), (58, 1.0, 0.66, 0.3, LEAF, 'leafL', 0.25),
-        (112, 1.25, 0.4, 0.28, WILT, 'leafL', 0.6), (160, 0.8, 0.85, 0.3, LEAFD, 'leafB', 0.1), (208, 1.2, 0.34, 0.27, WILT, 'leafB', 0.6),
-        (-88, 1.05, 0.6, 0.29, LEAF, 'leafR', 0.3), (-135, 0.9, 0.74, 0.28, LEAFD, 'leafR', 0.15), (185, 0.25, 0.98, 0.26, LEAF, 'leafB', 0.0),
-        (88, 0.55, 0.88, 0.24, LEAFD, 'leafL', 0.05), (-65, 0.4, 0.9, 0.24, LEAF, 'leafR', 0.0)]
-    m.torus(Tc + V((0, 0.12, 0.3)), 0.2, 0.05, C('#3a6fd8'), 'body', mat='gloss', n=12, m=5)       # produce rubber band round the stems
-    for i, (az, reach, h, w, col, bn, droop) in enumerate(spec):
-        d = V((math.sin(rad(az)), -math.cos(rad(az)), 0)); sd = V((d.y, -d.x, 0))
-        b0 = Tc + V((0, 0.12, 0.02)) + d * 0.12
-        pts = [b0, b0 + d * reach * 0.22 + V((0, 0, h * 0.55)), b0 + d * reach * 0.55 + V((0, 0, h * 0.92)), b0 + d * reach * 0.85 + V((0, 0, h * 0.9 - droop * 0.4)),
-               b0 + d * reach * 1.1 + V((0, 0, h * 0.62 - droop))]
-        blade(m, pts, [0.05, w * 0.78, w, w * 0.7, 0], 0.035, col, bn, side=sd)
-        m.tube([pts[0], pts[1], pts[2], pts[3]], [0.05, 0.04, 0.03, 0.015], STEM, bn, fuse=None, n=4, sub=1)
-    # royal price tag swinging off the crown, REDUCED starburst on the brow
-    tp = Tc + V((0.52, -0.42, 0.06))
-    price_tag(m, tp, 'tag', d=(0.3, -0.35, -1), s=5.0, side=(1, 0.8, 0))
-    ps, Ms = B.frame(66, 31, 0.012)
-    burst(m, ps, Ms, 0.33, C('#ffd21e'), 'body', points=14, inner=0.82)
-    label(m, ps + Ms @ Vector((0, 0, 0.016)), Ms, 0.5, 0.16, RED, 'body',
-          bars=[(-0.34, 0, 0.1, 0.6, WHITE), (-0.2, 0, 0.1, 0.6, WHITE), (-0.06, 0, 0.1, 0.6, WHITE), (0.08, 0, 0.1, 0.6, WHITE), (0.22, 0, 0.1, 0.6, WHITE), (0.36, 0, 0.1, 0.6, WHITE)])
-    label(m, ps + Ms @ Vector((0, 0.15, 0.016)), Ms, 0.26, 0.05, BLACK, 'body')
-    label(m, ps + Ms @ Vector((0, -0.15, 0.016)), Ms, 0.2, 0.05, BLACK, 'body')
-    # ---- beard and cape of rootlets
-    rnd = random.Random(5)
-    for i in range(11):
-        s = -0.9 + 1.8 * i / 10
-        p, n = B.at(AZM * s * 0.8, el_l(s) - 30 - 6 * (i % 2), 0.02)
-        L = (0.95 - 0.5 * abs(s)) * (0.8 + 0.4 * rnd.random())
-        rootlet(m, p, n * 0.25 + V((0, 0, -1)), L, 0.06, ROOT if i % 3 else CRMD, 'beard', curl=(rnd.uniform(-0.08, 0.08), -0.1, 0))
-    pl, Ml = B.frame(183, 50, 0.012, roll=6)                                   # barcode label slapped on the back of its head
-    label(m, pl, Ml, 0.74, 0.46, C('#f1ecdc'), 'body', bevel=0.004,
-          bars=[(-0.4 + 0.062 * i, -0.08, 0.02 + 0.02 * ((i * 7) % 3 == 0), 0.56, BLACK) for i in range(14)] + [(0, 0.36, 0.86, 0.14, RED)])
-    for k, (az, el, s, bn, B2) in enumerate(((0, 0, 0, 'armL', None), (0, 0, 0, 'armR', None), (148, 62, 0.95, 'body', B))):     # baby turnips budding on it
-        if B2 is None:
-            sx = 1 if bn == 'armL' else -1
-            p0 = SH[sx] + V((sx * 0.02, 0.1, 0.3)); n = V((sx * 0.25, 0.25, 1)).normalized(); s = 1.0 if sx > 0 else 0.8
+        z = -0.54 - 0.10 * k; w = (0.40, 0.30, 0.44, 0.26, 0.38, 0.42, 0.24, 0.36)[k]
+        for x0, ww in ((-0.27 + w / 2, w), (0.24, 0.12)):
+            m.skin(m.box(on(z, x0), (ww * (1 if k < 7 else 1), 0.012, 0.05), INK if k != 6 else RED, 'scroll1', mat='canvas'), SW)
+    q = on(-1.30, 0.12)
+    m.skin(m.cyl(q + V((0, 0.02, 0)), q + V((0, -0.05, 0)), 0.15, C('#b01c24'), 'scroll2', n=12, mat='skin'), SW)
+    m.skin(m.cyl(q + V((0, 0, 0)), q + V((0, -0.065, 0)), 0.09, C('#d8433c'), 'scroll2', n=10, mat='skin'), SW)
+    for sx in (1, -1):
+        m.skin(m.fin([q + V((sx * 0.02, 0, -0.08)), q + V((sx * 0.13, -0.01, -0.36)), q + V((sx * 0.06, -0.01, -0.31)), q + V((-sx * 0.0, -0.01, -0.36))], 0.02, C('#b01c24'), 'scroll2', mat='canvas'), SW)
+
+    # ---- the robe: a potato sack, and a collar of ermine mould
+    CW = chain([(CP[0], 'cape0'), (CP[1], 'cape1'), (CP[2], 'cape2'), (CP[3], 'cape3'), ((0, 3.0, 0.1), 'cape3')])
+
+    def cape(u, v):
+        a = rad(82 + 196 * u); fold = math.sin(u * math.pi * 11) * (0.03 + 0.10 * v) + 0.05 * math.sin(u * 23 + 1) * v
+        d = V((math.sin(a), -math.cos(a), 0)); back = max(0.0, -math.cos(a))
+        r = 1.10 + 0.62 * v + 0.10 * math.sin(v * math.pi) + fold; z = 2.95 - 2.62 * v - 0.12 * abs(u * 2 - 1) * (1 - v)
+        train = smooth(0.62, 1.0, v) * back
+        return V((d.x * r * (1 - 0.20 * train), 0.12 + d.y * r * 0.98 + train * 1.05, max(0.06, z - 0.12 * train) + 0.10 * math.sin(u * 37) * v * (1 - train)
+                  + 0.36 * smooth(0.72, 1.0, v) * back * sum(math.exp(-((d.x * r * (1 - 0.2 * train) - x) / 0.26) ** 2) for x in (0.92, -0.92))))
+    def cape_col(u, v):
+        s = u * math.pi * 11
+        c = mix(SACK, SACKD, 0.35 + 0.35 * math.sin(s + 0.6)); c = mix(c, ROT, 0.6 * smooth(0.82, 1.0, v))
+        return mix(c, C('#7d2a3a'), 0.95) if abs(v - 0.90) < 0.035 or abs(v - 0.80) < 0.02 else c
+    m.skin(m.sheet(cape, 34, 12, 0.05, cape_col, mat='canvas', bone='cape0'), CW)
+
+    def on_cape(x, v):                                                                # a frame on the outside of the sack's back
+        u = 0.5 - x / 3.0
+        p = V(cape(u, v)); a = V(cape(u - 0.02, v)); b = V(cape(u, v - 0.03)); ex = (a - p).normalized(); ey = (b - p).normalized(); n = ex.cross(ey).normalized()
+        if n.y < 0:
+            n = -n; ex = -ex
+        return p + n * 0.19, Matrix((ex, n.cross(ex), n)).transposed()
+    for s, v, h in (('GRADE', 0.24, 0.30), ('C', 0.42, 0.56), ('POTATOES', 0.60, 0.22)):
+        p, M = on_cape(0, v); m.skin(m.text(s, p, M, h, C('#7d2a3a'), 'cape1', mat='canvas', font_w=2.0), CW)
+    rnd = random.Random(4)
+    m.voxel = {'col': 0.045}
+    for i in range(22):
+        a = rad(66 + 228 * i / 21); d = V((math.sin(a), -math.cos(a), 0)); r = 1.12 + 0.05 * (i % 2)
+        c = V((d.x * r * 1.02, 0.12 + d.y * r, 2.96 - 0.20 * abs(i / 10.5 - 1) + 0.05 * (i % 2)))
+        m.shade(m.ell(c, (0.27, 0.27, 0.235 + 0.04 * rnd.random()), FUZZ, 'cape0', fuse='col', mat='canvas'), lambda p: mix(FUZZ, C('#b9c4a4'), 0.55 * smooth(-0.1, 0.6, nz(p, 3.3))))
+        if i % 2 == 0:
+            t = c + d * 0.24 + V((0, 0, 0.06))
+            m.rope([t, t + d * 0.06 + V((0, 0, -0.16)), t + d * 0.05 + V((0.0, 0, -0.27))], [0.05, 0.045, 0.008], BLACK, w='cape0', mat='canvas', n=5, sub=1)
+    m.disp('col', lambda p, n: 0.05 * nz(p, 6, 2) + 0.03 * nz(p, 13, 4)); m.share['col'] = 1700
+
+    # ---- crown: gold, radish points, jewels that are price stickers
+    cax = V((0.17, 0.16, 1)).normalized(); CQ = _align(cax); cb = Tc + V((0.03, -0.20, 0.02)); CR = 0.86
+    pc = m.lathe([(CR - 0.06, 0.02), (CR + 0.01, -0.02), (CR + 0.09, 0.04), (CR + 0.05, 0.10), (CR + 0.06, 0.38), (CR + 0.12, 0.44), (CR + 0.06, 0.50), (CR - 0.05, 0.48), (CR - 0.06, 0.02)], GOLDC, 'crown', base=cb, axis=cax, n=28, mat='gold', thr=40)
+    m.shade(pc, lambda p: mix(GOLDC, C('#a8641a'), 0.5 * smooth(0.1, 0.6, nz(p, 2.8, 9))))
+    for k in range(8):
+        a = math.tau * (k + 0.5) / 8; o = V((math.cos(a), math.sin(a), 0)); tg = V((-math.sin(a), math.cos(a), 0)); h = 0.66 + 0.2 * (k % 2); ln = 0.12 if k != 3 else 0.42
+        tip = cb + CQ @ (o * (CR + ln) + V((0, 0, 0.44 + h)))
+        base = [cb + CQ @ (o * (CR + 0.03) + tg * w + V((0, 0, 0.44))) for w in (0.33, -0.33)]
+        mid = [cb + CQ @ (o * (CR + ln * 0.35) + tg * w + V((0, 0, 0.44 + h * 0.45))) for w in (0.17, -0.17)]
+        m.fin([base[0], base[1], mid[1], tip, mid[0]], 0.10, GOLDC, 'crown', mat='gold')
+        if k != 6:                                                                   # a radish on every point but the one it lost
+            ax = CQ @ (o * 0.35 + V((0, 0, 1))).normalized()
+            pc = m.lathe([(0, -0.13), (0.10, -0.09), (0.145, 0.02), (0.10, 0.12), (0.03, 0.16), (0.012, 0.30), (0, 0.34)], C('#d42a4a'), 'crown', base=tip + ax * 0.06, axis=ax, n=9, thr=180, mat='skin')
+            m.shade(pc, lambda p, t=tip, x=ax: mix(C('#d42a4a'), C('#f8efe0'), smooth(0.12, 0.2, (p - t).dot(x))))
+    for k, (a, c1, c2) in enumerate(((-90, '#ffd21e', '#c8281e'), (-38, '#f4ecd8', '#2f62b8'), (12, '#f4ecd8', '#3a8a44'), (-142, '#f4ecd8', '#c8281e'), (150, '#f4ecd8', '#2f62b8'), (70, '#ffd21e', '#c8281e'))):
+        o = CQ @ V((math.cos(rad(a)), math.sin(rad(a)), 0)); M = basis(o, CQ @ V((-math.sin(rad(a)), math.cos(rad(a)), 0))); p = cb + CQ @ V((0, 0, 0.24)) + o * (CR + 0.08)
+        if k in (0, 5):
+            burst(m, p, M, 0.27, C(c1), 'crown', points=12, inner=0.8, mat='canvas')
+            m.text('50%', p + o * 0.02, M @ Euler((0, 0, rad(-8)), 'XYZ').to_matrix(), 0.19, C(c2), 'crown', mat='canvas', font_w=2)
         else:
-            p0, n = B2.at(az, el, -0.02)
-        c = p0 + n * 0.16 * s
-        m.lathe([(0, -0.2 * s), (0.1 * s, -0.16 * s), (0.2 * s, 0.0), (0.17 * s, 0.12 * s), (0.07 * s, 0.19 * s), (0, 0.2 * s)], PUR, bn, base=c, axis=n, n=8, thr=180, mat='satin')
-        m.lathe([(0, -0.21 * s), (0.11 * s, -0.165 * s), (0.185 * s, -0.05 * s), (0.2 * s, 0.0)], CRM, bn, base=c + n * 0.004, axis=n, n=8, thr=180, mat='satin', scale=(1.03, 1.03, 1))
-        for j in range(3):
-            a = math.tau * (j / 3.0 + 0.1 * k)
-            o = (basis(n) @ Vector((math.cos(a), math.sin(a), 0)))
-            t0 = c + n * 0.18 * s
-            blade(m, [t0, t0 + n * 0.16 * s + o * 0.08 * s, t0 + n * 0.3 * s + o * 0.24 * s, t0 + n * 0.28 * s + o * 0.42 * s], [0.02, 0.09 * s, 0.08 * s, 0], 0.02, LEAF if j % 2 else LEAFD, bn,
-                  side=n.cross(o))
-        for sgn in (1, -1):
-            e = c + basis(n) @ Vector((sgn * 0.075 * s, -0.17 * s, 0.03 * s))
-            m.ball(e, 0.032 * s, GLOW, bn, mat='glow', sub=1)
-    for i in range(13):
-        az = 122 + 116 * i / 12
-        el = 14 + 10 * (i % 2)
-        p, n = B.at(az, el, 0.0)
-        q, _ = B.at(az, -5, 0.07)
-        L = 0.8 + 0.6 * rnd.random()
-        col = ROOT if i % 3 else ROOTD
-        m.tube([p - n * 0.04, B.at(az, el * 0.4, 0.07)[0], q, q + V((n.x * 0.1, n.y * 0.1, -L * 0.6)), q + V((n.x * 0.16, n.y * 0.16, -L))], [0.06, 0.055, 0.05, 0.035, 0.008], col, 'cape',
-               fuse=None, n=4, sub=1)
+            m.cyl(p - o * 0.02, p + o * 0.02, 0.15, C(c1), 'crown', n=12, mat='canvas'); m.cyl(p, p + o * 0.035, 0.10, C(c2), 'crown', n=10, mat='canvas')
+    # REDUCED: the newest sticker, slapped on the brow over an older price, flapping
+    ps, Ms = B.frame(60, 40, 0.05, roll=-10); m.bones['sticker'] = (ps + Ms @ Vector((-0.34, 0, 0)), 'bulb')
+    m.box(ps - Ms @ Vector((0.03, 0.07, 0.02)), (0.78, 0.36, 0.02), PAPER, 'sticker', rot=Ms, mat='canvas')
+    m.slab(ps, (0.80, 0.36, 0.025), C('#ff7a1a'), 'sticker', rot=Ms, bevel=0.01, sub=0.2, mat='canvas', wear=C('#ffb050'))
+    m.text('REDUCED', ps + Ms @ Vector((0, 0.02, 0.02)), Ms, 0.145, C('#2a1208'), 'sticker', mat='canvas', font_w=1.6)
+
+    # ---- greens
+    G = [(-6, 0.10, 1.85, 0.34, 0.0, LEAF, 'F'), (-50, 0.45, 1.8, 0.36, 0.0, LEAFD, 'F'), (40, 0.5, 1.75, 0.36, 0.0, LEAF, 'F'), (74, 1.45, 1.12, 0.38, 0.55, LEAF, 'L'), (112, 1.2, 1.4, 0.34, 0.2, LEAFD, 'L'),
+         (152, 1.55, 0.95, 0.36, 0.85, WILT, 'B'), (184, 0.7, 1.72, 0.36, 0.05, LEAF, 'B'), (214, 1.35, 1.2, 0.36, 0.5, LEAFD, 'B'), (-88, 1.5, 1.05, 0.38, 0.6, LEAF, 'R'), (-122, 1.0, 1.5, 0.34, 0.15, LEAF, 'R'), (-68, 1.75, 0.62, 0.30, 1.0, WILT, 'R'), (100, 0.35, 1.9, 0.30, 0.0, LEAFD, 'L')]
+    for i, (az, L, h, w, dr, c, bn) in enumerate(G):
+        d = V((math.sin(rad(az)), -math.cos(rad(az)), 0))
+        leaf(m, Tc + d * 0.2 + V((0, 0.16, 0.02)), d, L, h, w, dr, c, STEM, ['lf%s1' % bn, 'lf%s2' % bn], seed=i)
+    # mould blooms on his back and shoulder
+    for (az, el, k) in ((132, 30, 5), (-140, 36, 5), (196, 12, 4)):
+        for j in range(k):
+            p, n = B.at(az + (j - k / 2) * 9, el + (7 if j % 2 else -6), -0.01)
+            orb(m, p, 0.10 + 0.035 * (j % 2), mix(FUZZ, C('#a9d2bc'), 0.5), 'bulb', n=7, squash=0.6, mat='canvas')
+    # ---- the pages
+    for sx, nm in ((1, 'pageL'), (-1, 'pageR')):
+        page(m, PG[sx], nm, 1.0 if sx > 0 else 0.86, 0 if sx > 0 else 8, PURL, CRM, LEAF, ROOTL, PG[sx] + V((-sx * 0.10, -0.42, 0.40)))
+
+    # veins of rot that push out through the club when it strikes
+    for k in range(7):
+        a = k * 2.399; z = 1 - 2 * (k + 0.5) / 7
+        d0 = V((math.sqrt(1 - z * z) * math.cos(a), math.sqrt(1 - z * z) * math.sin(a), z)); t0 = d0.orthogonal().normalized()
+        pts = []
+        for i in range(6):
+            q = (d0 + t0 * (i - 2.5) * 0.34 + d0.cross(t0) * (0.16 if i % 2 else -0.16)).normalized(); q.z = max(q.z, -0.28)
+            pts.append(FI[-1] + V((q.x * 0.55, 0.02 + q.y * 0.52, 0.03 + q.z * 0.48)))
+        m.rope(pts, [0.01, 0.05, 0.06, 0.06, 0.05, 0.01], GLOW, w='veins', mat='glow', n=4, sub=1)
 
     # ---- animation
-    ROOTS = [(i, az) for i, az, L in RT]
-    LEAVES = (('leafF', 0.0, 0), ('leafL', 0.3, 62), ('leafR', 0.55, -84), ('leafB', 0.8, 180))
-
-    def leaves(amp, f=1):
-        return lambda t: {b: P(rot=lift(az, amp * sn(t * f, ph), amp * 0.6 * sn(t * f, ph + 0.3))) for b, ph, az in LEAVES}
+    def beat(t, n=2):
+        x = (t * n) % 1.0
+        return bump(x, 0.0, 0.09, 0.26) + 0.6 * bump(x, 0.24, 0.34, 0.6)
 
     def level(pitch, roll=0.0):
-        """Keep the root skirt on the floor while the body pitches forward (+) or rolls toward +X (+)."""
-        return {'r%da' % i: P(rot=lift(az, pitch * math.cos(rad(az)) + roll * math.sin(rad(az)))) for i, az in ROOTS}
+        return {'r%da' % i: P(rot=lift(az, pitch * math.cos(rad(az)) + roll * math.sin(rad(az)))) for i, az, L in RT}
+
+    def greens(amp, f=1, bend=0.0):
+        def fn(t):
+            p = {}
+            for k, (nm, az) in enumerate(LV):
+                p['lf%s1' % nm] = P(rot=lift(az, bend * 0.5 + amp * sn(t * f, k * 0.23), amp * 0.5 * sn(t * f, k * 0.31)))
+                p['lf%s2' % nm] = P(rot=lift(az, bend + amp * 1.7 * sn(t * f, k * 0.23 - 0.14)))
+            return p
+        return fn
+
+    def robe(a, sway=0.0):
+        return {'cape0': P(rot=(a * 0.25, 0, sway * 0.4)), 'cape1': P(rot=(a * 0.5, 0, sway)), 'cape2': P(rot=(a * 0.45, 0, sway)), 'cape3': P(rot=(-a * 0.9, 0, sway * 0.8))}
+
+    def small(t, k):                                   # a page shifting from foot to foot, k = which one
+        return P(loc=(0, 0, 0.07 * abs(sn(t * 2, k * 0.3)) * (1 if k else 0.4)), rot=(4 * sn(t * 2, 0.2 + k * 0.2), 6 * sn(t * 2, k * 0.4), 5 * sn(t, k * 0.5)))
 
     def idle(t):
-        p = {'body': P(rot=(1.2 * sn(t), 0, 1.6 * sn(t, 0.3)), s=(1 + 0.012 * sn(t, 0.25), 1 + 0.012 * sn(t, 0.25), 1 + 0.022 * sn(t))),
-             'jaw': P(rot=(4 + 4 * sn(t, 0.15), 0, 0)), 'beard': P(rot=(4 * sn(t, 0.35), 3 * sn(t, 0.1), 0)),
-             'cape': P(rot=(3 * sn(t, 0.5), 2 * sn(t, 0.2), 0)), 'tag': P(rot=(7 * sn(t, 0.2), 9 * sn(t, 0.45), 0)),
-             'armL': P(rot=(2.5 * sn(t, 0.2), 2 * sn(t), 0)), 'armR': P(rot=(2.5 * sn(t, 0.6), -2 * sn(t), 0)),
-             'foreL': P(rot=(-5 - 5 * sn(t, 0.3), 0, 0)), 'foreR': P(rot=(-3 * sn(t, 0.7), 0, 0)),
-             'eyeL': P(s=1 + 0.07 * sn(t * 2)), 'eyeR': P(s=1 + 0.07 * sn(t * 2, 0.1))}
-        for i, az in ROOTS:
-            p['r%da' % i] = P(rot=lift(az, 3 * sn(t, i * 0.17), 3 * sn(t, i * 0.29)))
-            p['r%db' % i] = P(rot=lift(az, 8 * sn(t * 2, i * 0.23), 7 * sn(t, i * 0.31 + 0.2)))
-        return merge(p, leaves(3)(t))
+        br = sn(t)
+        p = {'body': P(rot=(1.4 * sn(t, 0.05), 1.0 * sn(t, 0.3), 2.2 * sn(t, 0.3))), 'bulb': P(s=(1 + 0.016 * sn(t, 0.3), 1 + 0.016 * sn(t, 0.3), 1 + 0.028 * br)),
+             'jaw': P(rot=(5 + 5 * sn(t, 0.15), 0, 0)), 'beard1': P(rot=(4 * sn(t, 0.3), 4 * sn(t, 0.1), 0)), 'beard2': P(rot=(7 * sn(t, 0.15), 6 * sn(t, -0.05), 0)),
+             'heart': P(s=1 + 0.17 * beat(t, 3)), 'crown': P(loc=(0, 0, 0.03 * br), rot=(1.5 * sn(t, 0.4), 2 * sn(t, 0.2), 0)), 'veins': P(s=0.9),
+             'browL': P(loc=(0, 0, 0.05 * sn(t, 0.6)), rot=(0, 5 * sn(t, 0.6), 0)), 'browR': P(loc=(0, 0, 0.02 * sn(t, 0.2))),
+             'armR': P(rot=(2.2 * sn(t, 0.55), -1.5 * br, 0)), 'foreR': P(rot=(-3 * sn(t, 0.65), 0, 0)), 'armL': P(rot=(4 * sn(t, 0.2), 3 * br, 0)), 'foreL': P(rot=(-6 - 6 * sn(t, 0.3), 0, 4 * sn(t, 0.5))),
+             'hand': P(rot=(5 * sn(t, 0.42), 0, 6 * sn(t, 0.1))), 'scroll1': P(rot=(4 + 5 * sn(t, 0.5), 3 * sn(t, 0.2), 0)), 'scroll2': P(rot=(-3 + 7 * sn(t, 0.36), 0, 0)),
+             'sticker': P(rot=(0, 7 * max(0, sn(t * 2, 0.2)), 0)), 'pageL': small(t, 0), 'pageR': small(t, 1), 'eyeL': P(s=1 + 0.05 * beat(t, 3)), 'eyeR': P(s=1 + 0.05 * beat(t, 3))}
+        for i, az, L in RT:
+            p['r%da' % i] = P(rot=lift(az, 2.5 * sn(t, i * 0.17), 3 * sn(t, i * 0.29)))
+            p['r%db' % i] = P(rot=lift(az, 5 * sn(t * 2, i * 0.23), 8 * sn(t, i * 0.31 + 0.2)))
+        return merge(p, greens(3.5)(t), robe(2 * sn(t, 0.4), 1.5 * sn(t, 0.15)), level(1.4 * sn(t, 0.05), 1.0 * sn(t, 0.3)))
 
     def move(t):
-        p = {'body': P(loc=(0, 0, 0.1 * abs(sn(t))), rot=(4 + 2 * sn(t * 2), 5 * sn(t), 3 * sn(t, 0.25))),
-             'jaw': P(rot=(6 + 5 * sn(t * 2, 0.2), 0, 0)), 'beard': P(rot=(10 * sn(t * 2, 0.4), 6 * sn(t), 0)),
-             'cape': P(rot=(8 * sn(t * 2, 0.6), 5 * sn(t, 0.1), 0)), 'tag': P(rot=(14 * sn(t * 2, 0.2), 16 * sn(t, 0.45), 0)),
-             'armL': P(rot=(-18 + 13 * sn(t), 0, 0)), 'armR': P(rot=(-18 + 13 * sn(t, 0.5), 0, 0)),
-             'foreL': P(rot=(-12 + 8 * sn(t, 0.1), 0, 0)), 'foreR': P(rot=(-12 + 8 * sn(t, 0.6), 0, 0))}
-        for i, az in ROOTS:
-            ph = i / 6.0 * 2
-            up = max(0.0, sn(t, ph))
-            p['r%da' % i] = P(rot=lift(az, 2 + 13 * up, 12 * sn(t, ph + 0.25)))
-            p['r%db' % i] = P(rot=lift(az, 3 + 16 * up + 6 * sn(t * 2, ph), 12 * sn(t, ph + 0.4)))
-        return merge(p, leaves(8, 2)(t), level(4 + 2 * sn(t * 2), 5 * sn(t)))
+        s1 = sn(t); reach = sn(t, 0.0); plant_ = max(0.0, -sn(t, 0.25))      # the club swings out, digs in and hauls the rest of him after it
+        up = max(0.0, sn(t, 0.25))
+        p = {'body': P(loc=(0, -0.05 * s1, 0.05 * abs(s1)), rot=(6 + 4 * sn(t, 0.1), -4 * sn(t, 0.2), 6 * sn(t, 0.05))), 'bulb': P(s=(1 + 0.02 * s1, 1, 1 - 0.03 * sn(t * 2, 0.1))),
+             'jaw': P(rot=(7 + 6 * sn(t * 2, 0.2), 0, 0)), 'beard1': P(rot=(8 * sn(t * 2, 0.3), 8 * s1, 0)), 'beard2': P(rot=(12 * sn(t * 2, 0.15), 9 * sn(t, -0.1), 0)), 'heart': P(s=1 + 0.2 * beat(t, 2)), 'veins': P(s=0.9),
+             'crown': P(loc=(0, 0, 0.05 * abs(sn(t, 0.1))), rot=(4 * sn(t * 2, 0.4), 5 * s1, 0)),
+             'armR': P(rot=(-13 - 15 * reach, 10 * up, 0)), 'foreR': P(rot=(-6 - 14 * up - 4 * reach, 0, 0)), 'armL': P(rot=(-6 + 12 * sn(t, 0.5), 4 * s1, 0)), 'foreL': P(rot=(-8 + 6 * sn(t, 0.6), 0, 0)), 'hand': P(rot=(6 * sn(t, 0.7), 0, 0)),
+             'scroll1': P(rot=(12 + 10 * sn(t * 2, 0.4), 8 * s1, 0)), 'scroll2': P(rot=(12 * sn(t * 2, 0.2), 6 * s1, 0)), 'sticker': P(rot=(0, 10 * max(0, sn(t * 2)), 0)),
+             'pageL': P(loc=(0, 0, 0.16 * abs(sn(t * 2))), rot=(-8, 8 * sn(t * 2), 0)), 'pageR': P(loc=(0, 0, 0.16 * abs(sn(t * 2, 0.25))), rot=(-8, 8 * sn(t * 2, 0.25), 0))}
+        for i, az, L in RT:
+            ph = i / 3.0; u = max(0.0, sn(t, ph))
+            p['r%da' % i] = P(rot=lift(az, 1 + 12 * u, 13 * sn(t, ph + 0.25))); p['r%db' % i] = P(rot=lift(az, 2 + 18 * u + 5 * sn(t * 2, ph), 13 * sn(t, ph + 0.4)))
+        return merge(p, greens(7, 2, -4)(t), robe(9 + 5 * sn(t * 2, 0.3), 3 * s1), level(6 + 4 * sn(t, 0.1), -4 * sn(t, 0.2)))
 
     def attack(t):
-        w = bump(t, 0.0, 0.3, 0.5); k = bump(t, 0.38, 0.55, 1.0); hit = seg(t, 0.4, 0.55) * (1 - seg(t, 0.7, 1.0))
-        p = {'body': P(loc=(0, 0.16 * w - 0.4 * k, 0.12 * w - 0.05 * k), rot=(-13 * w + 13 * k, 0, 0)),
-             'jaw': P(rot=(26 * w + 12 * k, 0, 0)), 'beard': P(rot=(-20 * w + 14 * k, 0, 0)), 'cape': P(rot=(14 * w - 16 * k, 0, 0)),
-             'tag': P(rot=(-25 * w + 30 * k, 0, 0)),
-             'armL': P(rot=(-118 * w - 17 * hit, 12 * w, 0)), 'armR': P(rot=(-124 * w - 17 * hit, -12 * w, 0)),
-             'foreL': P(rot=(-38 * w + 6 * k, 0, 0)), 'foreR': P(rot=(-38 * w + 6 * k, 0, 0)),
-             'eyeL': P(s=1 + 0.35 * w), 'eyeR': P(s=1 + 0.35 * w)}
-        for i, az in ROOTS:
-            p['r%da' % i] = P(rot=lift(az, -4 * w + 9 * k))
-            p['r%db' % i] = P(rot=lift(az, 10 * w + 18 * k * (0.6 + 0.4 * sn(t * 3, i * 0.2))))
-        return merge(p, leaves(12)(t * 2), {b: P(rot=lift(az, -14 * w + 22 * k)) for b, ph, az in LEAVES}, level(-13 * w + 15 * k))
+        w = seg(t, 0.0, 0.25) * (1 - seg(t, 0.31, 0.44)); k = seg(t, 0.31, 0.44) * (1 - seg(t, 0.64, 1.0)); j = bump(t, 0.41, 0.47, 0.66); f = seg(t, 0.05, 0.3) * (1 - seg(t, 0.6, 0.95))
+        p = {'body': P(loc=(0.06 * w, 0.22 * w - 0.50 * k, 0.16 * w - 0.05 * j), rot=(-15 * w + 11 * k, 7 * w - 6 * k, -20 * w + 20 * k)), 'bulb': P(s=(1 - 0.05 * w + 0.07 * j, 1 - 0.04 * w + 0.07 * j, 1 + 0.08 * w - 0.10 * j)),
+             'jaw': P(rot=(12 * w + 34 * k, 0, 0)), 'beard1': P(rot=(-24 * w + 26 * k, 10 * w - 14 * k, 0)), 'beard2': P(rot=(-26 * w + 34 * j, 0, 0)), 'cracks': P(s=1 + 0.03 * f), 'heart': P(s=1 + 0.75 * f), 'veins': P(s=0.9 + 0.42 * f),
+             'crown': P(loc=(0, -0.04 * w, -0.03 * w + 0.20 * bump(t, 0.44, 0.54, 0.74)), rot=(-7 * w + 12 * j, 6 * j, 0)), 'browL': P(loc=(0, 0, -0.05 * f), rot=(0, 10 * f, 0)), 'browR': P(loc=(0, 0, -0.05 * f), rot=(0, -10 * f, 0)),
+             'armR': P(rot=(-128 * w - 15 * k, -14 * w + 8 * k, 14 * w)), 'foreR': P(rot=(-46 * w - 7 * k, 0, 0)), 'armL': P(rot=(26 * w - 34 * k, 16 * w + 14 * k, 0)), 'foreL': P(rot=(10 * w - 22 * k, 0, 0)), 'hand': P(rot=(14 * w - 24 * k, 0, 10 * j)),
+             'scroll1': P(rot=(-30 * w + 44 * k, 14 * w - 14 * k, 0)), 'scroll2': P(rot=(-24 * w + 40 * j, 0, 0)), 'sticker': P(rot=(0, 50 * j, 0)),
+             'eyeL': P(s=1 + 0.35 * f), 'eyeR': P(s=1 + 0.35 * f), 'pageL': P(loc=(0, 0, 0.34 * bump(t, 0.44, 0.58, 0.76)), rot=(0, 0, 0)), 'pageR': P(loc=(0, 0, 0.40 * bump(t, 0.46, 0.61, 0.8)), rot=(0, 10 * j, 0))}
+        for i, az, L in RT:
+            p['r%da' % i] = P(rot=lift(az, 7 * k - 3 * w)); p['r%db' % i] = P(rot=lift(az, 8 * w + 24 * j * (0.6 + 0.4 * sn(t * 3, i * 0.2))))
+        return merge(p, {b: P(rot=lift(az, (-12 if b[-1] == '1' else -22) * w + (16 if b[-1] == '1' else 34) * j)) for nm, az in LV for b in ('lf%s1' % nm, 'lf%s2' % nm)}, robe(-8 * w + 26 * k), level(-15 * w + 11 * k, 7 * w - 6 * k))
 
     def hit(t):
-        k = bump(t, 0.0, 0.25, 1.0)
-        p = {'body': P(loc=(0, 0.2 * k, 0), rot=(-9 * k, 0, 6 * k), s=(1 + 0.05 * k, 1 + 0.05 * k, 1 - 0.06 * k)),
-             'jaw': P(rot=(18 * k, 0, 0)), 'beard': P(rot=(-18 * k, 0, 0)), 'cape': P(rot=(12 * k, 0, 0)), 'tag': P(rot=(0, 35 * k, 0)),
-             'armL': P(rot=(-22 * k, 16 * k, 0)), 'armR': P(rot=(-22 * k, -16 * k, 0)), 'eyeL': P(s=1 - 0.4 * k), 'eyeR': P(s=1 - 0.4 * k)}
-        for i, az in ROOTS:
+        k = bump(t, 0.0, 0.22, 1.0); r = sn(t * 3) * (1 - t)
+        p = {'body': P(loc=(0, 0.22 * k, 0), rot=(-11 * k, 4 * r, 8 * k)), 'bulb': P(s=(1 + 0.06 * k, 1 + 0.05 * k, 1 - 0.08 * k)), 'jaw': P(rot=(24 * k, 0, 0)), 'beard1': P(rot=(-22 * k, 0, 0)), 'beard2': P(rot=(-26 * k, 0, 0)),
+             'heart': P(s=1 - 0.3 * k), 'veins': P(s=0.9), 'crown': P(loc=(0, 0.05 * k, 0.12 * k), rot=(-10 * k, 12 * k, 0)), 'armR': P(rot=(-10 * k, -10 * k, 0)), 'armL': P(rot=(-26 * k, 18 * k, 0)), 'scroll1': P(rot=(30 * k, 0, 0)), 'scroll2': P(rot=(24 * k, 0, 0)),
+             'eyeL': P(s=1 - 0.45 * k), 'eyeR': P(s=1 - 0.45 * k), 'sticker': P(rot=(0, 40 * k, 0)), 'pageL': P(loc=(0, 0, 0.08 * k)), 'pageR': P(loc=(0, 0, 0.12 * k))}
+        for i, az, L in RT:
             p['r%db' % i] = P(rot=lift(az, 14 * k))
-        return merge(p, {b: P(rot=lift(az, 20 * k * sn(t * 3, ph))) for b, ph, az in LEAVES}, level(-10 * k))
+        return merge(p, greens(0, 1, 26 * r)(t), robe(8 * k), level(-11 * k, 4 * r))
 
-    # death: staggers, roars, topples onto its back with its roots in the air; the crown rolls off, the lights go out
-    BR = Euler((rad(-74), rad(4), rad(10)), 'XYZ').to_matrix()
-    tg = {'body': ((0.0, 0.35, 0.8), BR),
-          'crown': ((1.55, -0.95, 0.09), Matrix.Rotation(rad(50), 3, 'Z') @ aim((0, 0, 0), (0.16, -0.2, 1), (0, 0, 1))), 'cape': (None, aim((0, 0, 0), (0, 0, -1), (0, 1, 0.3))),
-          'tag': (None, aim((0, 0, 0), (0.3, -0.35, -1), (1, -0.4, -0.1))),
-          'leafB': (None, aim((0, 0, 0), (0, 0.6, 0.8), (0, 1, 0.5))), 'leafL': (None, aim((0, 0, 0), (0.6, 0, 0.8), (0.8, 0.8, 0.45))),
-          'leafR': (None, aim((0, 0, 0), (-0.6, 0, 0.8), (-0.8, 0.8, 0.45))),
-          'armL': (None, aim(SH[1], EL[1], (1, 0.25, -0.62))), 'foreL': (None, aim(EL[1], FI[1], (0.55, -0.8, -0.16))),
-          'armR': (None, aim(SH[-1], EL[-1], (-1, 0.2, -0.62))), 'foreR': (None, aim(EL[-1], FI[-1], (-0.6, -0.78, -0.16))),
-          'jaw': (None, BR @ Euler((rad(30), 0, 0), 'XYZ').to_matrix())}
-    droop = {0: (0.15, -1, -0.5), 1: (0.6, -0.8, -0.56), 2: (1, -0.1, 0.0), 3: (-0.6, 0.5, 0.06), 4: (-1, -0.25, -0.08), 5: (-0.6, -0.8, -0.62)}
-    tipd = {0: (0.2, -0.6, -1), 1: (0.5, -0.9, -0.3), 2: (0.9, -0.3, 0.12), 3: (-0.9, 0.3, 0.1), 4: (-0.9, -0.4, 0.1), 5: (-0.5, -0.9, -0.3)}
-    for i, az in ROOTS:
-        tg['r%da' % i] = (None, aim(RA[i], RB[i], droop[i]))
-        tg['r%db' % i] = (None, aim(RB[i], RTIP[i], tipd[i]))
-    fin = settle(m, tg, report='root_king' if DEBUG else None)
-    BACKUP = 30
+    def cast(t):
+        """The Royal Decree: the receipt held up to be read, the maw bellowing it."""
+        sh = sn(t * 6); q = sn(t)
+        p = {'body': P(loc=(0, 0.05, 0.05), rot=(-9 + 2 * q, 2 * sh * 0.3, 8 + 3 * q)), 'bulb': P(s=(1 + 0.02 * sh, 1 + 0.02 * sh, 1.05 + 0.02 * q)), 'jaw': P(rot=(26 + 9 * sn(t * 4), 0, 0)), 'beard1': P(rot=(-8 + 6 * sn(t * 4, 0.3), 0, 0)), 'beard2': P(rot=(9 * sn(t * 4, 0.15), 0, 0)),
+             'heart': P(s=1.45 + 0.16 * sn(t * 4)), 'veins': P(s=1.12 + 0.05 * sn(t * 4)), 'crown': P(loc=(0, 0, 0.03 + 0.02 * sh)), 'armL': P(rot=(-62 + 4 * q, 18, 0)), 'foreL': P(rot=(-34 + 5 * sn(t * 2), 0, 0)), 'hand': P(rot=(88 + 5 * sn(t * 2, 0.3), 0, 0)),
+             'scroll1': P(rot=(4 + 7 * sn(t * 2, 0.4), 4 * q, 0)), 'scroll2': P(rot=(9 * sn(t * 2, 0.2), 0, 0)), 'armR': P(rot=(-14, -8 + 2 * q, 0)), 'foreR': P(rot=(-10, 0, 0)), 'eyeL': P(s=1.25 + 0.08 * sh), 'eyeR': P(s=1.25 + 0.08 * sh),
+             'browL': P(loc=(0, 0, 0.07)), 'browR': P(loc=(0, 0, 0.07)), 'pageL': P(loc=(0, 0, 0.12 * abs(sn(t * 2)))), 'pageR': P(loc=(0, 0, 0.12 * abs(sn(t * 2, 0.25))))}
+        for i, az, L in RT:
+            p['r%db' % i] = P(rot=lift(az, 10 + 9 * sn(t * 2, i * 0.2)))
+        return merge(p, greens(5, 3, 8)(t), robe(8 + 4 * sn(t * 2)), level(-9 + 2 * q))
 
+    def rage(t):
+        """Under a third of his health: he shakes, the heart hammers and the rot shows through."""
+        sh = sn(t * 5)
+        return merge(idle(t), {'body': P(rot=(5, 1.2 * sh, 0)), 'jaw': P(rot=(12 + 4 * sh, 0, 0)), 'heart': P(s=1.35 + 0.12 * sh), 'veins': P(s=1.28), 'eyeL': P(s=1.25), 'eyeR': P(s=1.25), 'armR': P(rot=(-9, 0, 2 * sh)),
+                               'browL': P(loc=(0, 0, -0.05), rot=(0, 9, 0)), 'browR': P(loc=(0, 0, -0.05), rot=(0, -9, 0))}, greens(4, 5)(t), level(5))
+
+    # death: he roars, the heart flares and goes out, and with nothing but grey inside him he caves in like last month's pumpkin.
+    # The crown jumps off, tumbles down his back and lands round one of the pages, who gives a small royal hop.
     def death(t):
-        st = bump(t, 0.0, 0.12, 0.3)                       # stagger and roar
-        a = seg(t, 0.2, 0.6)                               # the fall
-        land = bump(t, 0.6, 0.68, 0.8)
-        out = seg(t, 0.72, 1.0)                            # lights out
-        shake = (1 - a) * seg(t, 0.0, 0.1)
-        p = {'body': merge({'b': toward(fin, 'body', a, hop=0.1 * land)}, {'b': P(loc=(0, 0, 0.1 * st), rot=(-6 * st, 0, 7 * sn(t * 7) * shake), s=(1 + 0.04 * land, 1 + 0.04 * land, 1 - 0.05 * land))})['b'],
-             'crown': toward(fin, 'crown', seg(t, 0.22, 0.74), hop=0.25 * bump(t, 0.2, 0.36, 0.6) + 0.08 * bump(t, 0.74, 0.8, 0.9)),
-             'jaw': merge({'b': toward(fin, 'jaw', seg(t, 0.0, 0.5))}, {'b': P(rot=(8 * st - 6 * land + 6 * out, 0, 0))})['b'],
-             'beard': P(rot=(-30 * a + 12 * land, 0, 0)), 'cape': toward(fin, 'cape', seg(t, 0.2, 0.66)), 'tag': toward(fin, 'tag', seg(t, 0.3, 0.78)),
-             'eyeL': P(s=max(0.02, 1 + 0.5 * st - out)), 'eyeR': P(s=max(0.02, 1 + 0.5 * st - seg(t, 0.78, 1.0)))}
-        for b, dl in (('armL', 0.0), ('armR', 0.04), ('foreL', 0.06), ('foreR', 0.1)):
-            aa = seg(t, 0.24 + dl, 0.66 + dl)
-            p[b] = merge({'b': toward(fin, b, aa)}, {'b': P(rot=(-45 * st * (1 - aa) + 5 * bump(t, 0.66 + dl, 0.72 + dl, 0.84 + dl), 0, 0))})['b']
-        for i, az in ROOTS:
-            back = i in (2, 3, 4)
-            aa = seg(t, 0.14, 0.5) if back else seg(t, 0.26 + 0.03 * i, 0.72 + 0.03 * i)      # the back roots must fold away before the bulb lands on them
-            wr = (1 - seg(t, 0.5, 0.95)) * seg(t, 0.05, 0.3)
-            up = (BACKUP * bump(t, 0.14, 0.4, 0.7)) if back else 0.0
-            p['r%da' % i] = merge({'b': toward(fin, 'r%da' % i, aa)}, {'b': P(rot=lift(az, 10 * wr * sn(t * 5, i * 0.3) + up))})['b']
-            p['r%db' % i] = merge({'b': toward(fin, 'r%db' % i, aa)}, {'b': P(rot=lift(az, 22 * wr * sn(t * 5, i * 0.3 + 0.2), 14 * wr * sn(t * 4, i * 0.2)))})['b']
-        for b, ph, az in LEAVES:
-            wob = P(rot=lift(az, 14 * shake * sn(t * 6, ph) + 9 * bump(t, 0.6, 0.7, 0.9)))
-            p[b] = plus(toward(fin, b, seg(t, 0.25, 0.68)), wob) if b in fin else plus(P(rot=lift(az, -20 * seg(t, 0.4, 0.8))), wob)
-        return p
+        st = bump(t, 0.0, 0.10, 0.26); shk = seg(t, 0.02, 0.12) * (1 - seg(t, 0.24, 0.34)); c1 = seg(t, 0.22, 0.42); c2 = seg(t, 0.40, 0.60); a = 0.45 * c1 + 0.55 * c2; j = bump(t, 0.40, 0.46, 0.56) + bump(t, 0.58, 0.64, 0.76)
+        out = seg(t, 0.20, 0.5); fl = bump(t, 0.0, 0.14, 0.30); cr = seg(t, 0.26, 0.72)
+        sq = 1 - 0.56 * a - 0.05 * j; top = lambda z: (z - 0.62) * (sq - 1) - 0.30 * a
+        tw = 7 * sn(t * 9) * shk
+        p = {'body': P(loc=(0, 0.05 * a, -0.28 * a), rot=(-10 * st + 7 * a, tw + 5 * a, 6 * a)), 'bulb': P(s=(1 + 0.24 * a + 0.04 * j, 1 + 0.2 * a + 0.04 * j, sq + 0.10 * st)),
+             'cracks': P(s=1 + 0.02 * fl - 0.12 * seg(t, 0.3, 0.6)), 'jaw': P(rot=(34 * st + 30 * a, 0, 0)), 'beard1': P(rot=(-26 * st - 40 * a, 0, 0)), 'beard2': P(rot=(-30 * a, 10 * a, 0)), 'heart': P(s=max(0.02, 1 + 0.9 * fl - 0.98 * out)), 'veins': P(s=0.9 + 0.4 * fl),
+             'eyeL': P(s=max(0.03, 1 + 0.5 * fl - 0.97 * seg(t, 0.36, 0.62))), 'eyeR': P(s=max(0.03, 1 + 0.5 * fl - 0.97 * seg(t, 0.46, 0.8))), 'browL': P(rot=(0, -14 * a, 0)), 'browR': P(rot=(0, 14 * a, 0)),
+             'sticker': P(rot=(0, 60 * j + 25 * a, 0)),
+             'cape0': P(loc=(0, 0.12 * a, top(2.75) + 0.28 * a), rot=(-5 * a, 0, 0), s=(1 + 0.18 * a, 1 + 0.12 * a, 1 - 0.50 * a)), 'cape1': P(rot=(5 * a, 0, 0)), 'cape2': P(rot=(4 * a, 0, 3 * a)),
+             'armR': P(loc=(-0.22 * a, 0, top(2.78) + 0.28 * a), rot=(-70 * st * (1 - a) - 20 * a, 22 * a, -16 * a)), 'foreR': P(rot=(-20 * st - 34 * a, 6 * a, 0)), 'armL': P(loc=(0.24 * a, 0, top(2.72) + 0.28 * a), rot=(-60 * st * (1 - a) - 4 * a, -26 * a, 14 * a)),
+             'foreL': P(rot=(-26 * st + 44 * a, 0, 0)), 'hand': P(rot=(30 * a, 0, 0)), 'scroll1': P(rot=(30 * st - 48 * a, 0, 0)), 'scroll2': P(rot=(-24 * a, 0, 10 * a)),
+             'pageR': P(loc=(-0.25 * a, 0.95 * a, 0.18 * bump(t, 0.24, 0.32, 0.42) + 0.14 * bump(t, 0.60, 0.68, 0.78)), rot=(0, 0, 40 * seg(t, 0.7, 0.85)))}
+        # the crown: carried by the body until it jumps, then along an arc onto the page
+        end = PG[1] + V((0.75, 0.35, 0.0)); s0c = Tc; hopz = 1.15 * 4 * cr * (1 - cr)
+        pos = s0c.lerp(end + V((0, 0, 0.15)), cr) + V((0, 0, hopz - 0.02))
+        rel = seg(t, 0.24, 0.32)
+        ride = V((0, 0, top(3.45) * (1 - rel) + 0.12 * st)); loc = (pos - s0c) * rel + ride * (1 - rel) if t < 0.99 else pos - s0c
+        want = Quaternion(Vector((1, 0, 0)), rad(-360 * cr)) if cr < 1 else Quaternion()
+        upright = Quaternion().slerp(_align(cax).to_quaternion().inverted(), cr)
+        e = (want @ upright).to_matrix().to_euler('XYZ')
+        bodyR = Euler([rad(x) for x in p['body'][3:6]], 'XYZ').to_matrix(); bl = Vector(p['body'][0:3]); hb = m.bones['body'][0]
+        world = Tc + loc                                       # the crown bone hangs from the body: undo what the body does to it
+        lo = bodyR.inverted() @ (world - hb - bl) - (Tc - hb); re = (bodyR.inverted() @ e.to_matrix()).to_euler('XYZ')
+        bounce = bump(t, 0.72, 0.78, 0.88)
+        p['crown'] = P(loc=(lo.x, lo.y, lo.z + 0.10 * bounce), rot=tuple(math.degrees(x) for x in re))
+        p['pageL'] = P(loc=(0.75 * a, 0.35 * a, 0.30 * bump(t, 0.84, 0.91, 0.99)), rot=(0, 10 * sn(t * 4) * seg(t, 0.8, 0.9) * (1 - seg(t, 0.94, 1.0)), -170 * seg(t, 0.74, 0.86)), s=(1, 1, 1 - 0.28 * bump(t, 0.68, 0.74, 0.84)))
+        for i, az, L in RT:
+            wr = seg(t, 0.05, 0.2) * (1 - seg(t, 0.4, 0.75))
+            p['r%da' % i] = P(rot=lift(az, 13 * a + 6 * wr * sn(t * 6, i * 0.3))); p['r%db' % i] = P(rot=lift(az, -8 * a + 20 * wr * abs(sn(t * 5, i * 0.3)), 12 * wr * sn(t * 4, i * 0.2)))
+        for k, (nm, az) in enumerate(LV):
+            p['lf%s1' % nm] = plus(P(loc=(0, 0, top(3.45) + 0.28 * a)), P(rot=lift(az, (-14 if nm == 'F' else -40) * a + 14 * tw / 7 + 8 * j))); p['lf%s2' % nm] = P(rot=lift(az, (-30 if nm == 'F' else -40) * a + 18 * j + 14 * st))
+        return merge(p, level(-10 * st + 7 * a, tw + 5 * a))
 
-    m.clip('idle', 3.2, idle, True)
+    m.airborne = set()
+    m.clip('idle', 3.6, idle, True)
     m.clip('move', 1.5, move, True)
     m.clip('attack', 0.62, attack, False)
     m.clip('hit', 0.36, hit, False)
-    m.clip('death', 1.9, death, False)
-    if DEBUG:
-        floor_check(m, [('idle', 0.25), ('idle', 0.75), ('move', 0.25), ('move', 0.6), ('attack', 0.3), ('attack', 0.5), ('attack', 0.55), ('attack', 0.7), ('hit', 0.25)]
-                    + [('death', x / 10) for x in range(1, 11)])
-        if os.environ.get('AOTD_BOSS_DEBUG') == 'only':
-            raise SystemExit(0)
+    m.clip('death', 2.0, death, False)
+    m.clip('cast', 1.6, cast, True)
+    m.clip('rage', 1.2, rage, True)
 
 
 # ------------------------------------------------------------------ boss_mother_mycel
