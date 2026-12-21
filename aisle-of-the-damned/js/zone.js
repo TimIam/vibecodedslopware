@@ -32,6 +32,10 @@ export { PLAZA_R, CAPITAL_R };
 export const HALF = FIELD_HALF;             // a field spans [-HALF, HALF] on x and z
 // How much of everything a field holds, per km² of field outside the plaza or city (champions: per zone).
 export const DENSITY = { camps: 400, nodes: 120, decor: 240, champions: 8 };
+// Rare spawns (game.js spawnRare): how many spots each rare can turn up at, and the shelf-talk its name is built from.
+export const RARE_SPOTS = 3;
+export const RARE_EPITHETS = ['Family-Size', 'Clearance', 'Expired', 'Bulk-Bin', 'Two-for-One', 'Price-Gouging', 'Shrink-Wrapped', 'Limited-Edition',
+  'Doorbuster', 'Bargain-Bin', 'Super-Saver', 'Name-Brand', 'Last-Chance', 'Overstocked', 'Aisle-Nine', 'Manager\'s Special', 'Value-Pack', 'Discontinued'];
 // Middling Wood: the Brindlemarket gate on the south edge, and the Two Rocks clearing beside the road to it. The
 // rocks stay pathLength apart (Grubb's laps are tuned on that walk); the clearing round them is wider than before.
 export const BRINDLE_EXIT = [0, HALF - 6];
@@ -522,6 +526,30 @@ export function buildZone(zoneId) {
     }
     if (!at) at = [H - 40, -(H - 40)];
     out.worldBosses.push({ id, x: at[0], z: at[1] });
+  }
+  // rare spawns: two named monsters a zone (one mid-zone, one deep in the wilds), each with a few spots it turns up
+  // at, one at a time (game.js spawnRare). Own rng and placed last, so nothing else moves (the server's world too).
+  out.rares = [];
+  if (normals.length) {
+    const rr = rng(hashStr(zoneId) + 7331);
+    const spotOk = (x, zz) => campOk(x, zz) && !inPoi(x, zz, 12) && fieldFree(out, x, zz, 2) && memberGrid.nearest(x, zz, 14) >= 14
+      && !out.worldBosses.some(w => Math.hypot(w.x - x, w.z - zz) < 80) && !out.nodes.some(n => Math.hypot(n.x - x, n.z - zz) < 4);
+    [0.5, 0.85].forEach((want, i) => {
+      const spots = [];
+      for (let k = 0; k < 2000 && spots.length < RARE_SPOTS; k++) {
+        const x = (rr() * 2 - 1) * (H - 30), zz = (rr() * 2 - 1) * (H - 30);
+        if (Math.abs(band(x, zz) - want) > 0.14 || !spotOk(x, zz)) continue;
+        if (spots.some(([sx, sz]) => Math.hypot(sx - x, sz - zz) < 90) || out.rares.some(r => r.spots.some(([sx, sz]) => Math.hypot(sx - x, sz - zz) < 60))) continue;
+        spots.push([x, zz]);
+      }
+      if (!spots.length) return;
+      const L = lo + (hi - lo) * want;
+      const fit = normals.filter(m => m.levels[0] <= L + 0.6 && m.levels[1] >= L - 0.6);
+      const pool = fit.length ? fit : [...normals].sort((a, b) => Math.abs((a.levels[0] + a.levels[1]) / 2 - L) - Math.abs((b.levels[0] + b.levels[1]) / 2 - L)).slice(0, 2);
+      const def = pool[Math.floor(rr() * pool.length)];
+      const epithet = RARE_EPITHETS[Math.floor(rr() * RARE_EPITHETS.length)];
+      out.rares.push({ id: `${zoneId}:rare${i}`, def: def.id, name: `${epithet} ${def.name}`, level: Math.min(W.MAX_LEVEL, def.levels[1] + 1, Math.max(def.levels[0], Math.round(L) + 1)), spots });
+    });
   }
   // Append after all seeded placement so camps, resources, landmarks and bosses stay put.
   if (STARTER_CAMPS[zoneId]) {

@@ -34,6 +34,7 @@ function importance(d, e, ctx) {
   if (!e) return d._place ? (d._quest ? 640 : 480) : 420;
   if (e === ctx.target) return 1000;
   if (e.grubb || e.boss || e.dungeonBoss) return 900;
+  if (e.rare) return 800;
   if (e.champion) return 700;
   const mine = ctx.hero && (e.autoTarget === ctx.hero.id || e.team === ctx.hero.team);
   return (mine ? 600 : 400) - Math.min(120, d._dist * 3);
@@ -53,7 +54,7 @@ export function layout(labels, ctx) {
     d._place = !e && (c0 === 'p' || c0 === 'r');
     d._quest = d._place && d._h && d._h.includes('qm');
     d._dist = e && hero ? Math.hypot(e.x - hero.x, e.z - hero.z) : 0;
-    const wkey = e ? `${e.name}|${e.level}|${e.champion ? 1 : 0}|${ui}` : d._h + ui;
+    const wkey = e ? `${e.name}|${e.level}|${e.champion ? 1 : 0}${e.rare ? 'r' : ''}|${ui}` : d._h + ui;
     if (d._wk !== wkey) {
       const mini = d.classList.contains('mini'); if (mini) d.classList.remove('mini');
       d._w = d.offsetWidth; d._hh = d.offsetHeight; d._wk = wkey;

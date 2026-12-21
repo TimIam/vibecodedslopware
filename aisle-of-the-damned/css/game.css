@@ -163,6 +163,10 @@ body:has(#title[data-screen="title"]:not(.hidden)) .site-topbar { display: flex;
 #targetframe { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); width: 320px; grid-template-columns: minmax(0, 1fr) 62px; padding: 5px 6px 6px 9px; margin: 0; }
 #targetframe .portrait .lvl { right: auto; left: -4px; }
 #targetframe.elite .portrait .pic { background: #000 padding-box, var(--steelframe) border-box; box-shadow: 0 0 0 1px #000, 0 0 0 3px #7ab0ff, 0 0 12px #7ab0ffaa; }
+/* rare spawns (game.js spawnRare): silver */
+#targetframe.rare .portrait .pic { box-shadow: 0 0 0 1px #000, 0 0 0 3px #e8eef8, 0 0 14px #e8eef8cc; }
+.lbl.rare .hpb { box-shadow: 0 0 0 1px #000, 0 0 0 2px #e8eef8, 0 0 10px #e8eef8cc; }
+.lbl .rare-star { color: #fff6c8; text-shadow: 0 0 6px #ffe680; } .lbl .rare-tag { color: #c8d4e8; letter-spacing: .08em; }
 #targetframe.boss .portrait .pic { box-shadow: 0 0 0 1px #000, 0 0 0 3px #ff8a3a, 0 0 14px #ff5a1acc; }
 #targetframe.boss .fname span:first-child { color: #ffb86b; }
 #targetframe.hostile .bar.hp i { background: linear-gradient(#ff8a70, #d8392c 45%, #8a1410); }

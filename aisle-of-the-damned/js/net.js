@@ -863,7 +863,7 @@ export function offlineNet(storage) {
       const c = mine(p_character); const q = questDefs()[p_quest]; const p = (W.quests[c.id] || {})[p_quest];
       if (!q || p?.state !== 'active') fail(404, 'that quest is not active');
       if (now() - p.accepted_at < q.min_secs * 1000) fail(429, 'not done yet');
-      const xp = (q.xp || 0) + questXp(q.xp_pct, c.level);
+      const xp = WX.questPay((q.xp || 0) + questXp(q.xp_pct, c.level));     // x xp_mult, as aotd.turn_in_quest
       // The rewards are minted here by items.js's rules (questReward, makeLegendary), as aotd.turn_in_quest does:
       // gear into the bag, story items and the legendaries that are not gear as unlocks, goods as stacks. A full
       // bag refuses the whole turn-in (the call rolls back), so nothing is half paid.

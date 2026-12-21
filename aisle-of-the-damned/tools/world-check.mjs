@@ -165,7 +165,7 @@ for (const r of RACES) {
   if (raceShares[r.id].total >= 0.2) fail(`${r.id}: quest + story XP ${(raceShares[r.id].total * 100).toFixed(1)}% >= 20%`);
 }
 for (let n = 1; n < W.MAX_LEVEL; n++) if (W.xpToLevel(n + 1) && W.xpToLevel(n + 1) <= W.xpToLevel(n)) fail(`xpToLevel not increasing at ${n}`);
-if (W.xpForKill(10, 10) <= W.xpForKill(5, 10) || W.xpForKill(1, 10) !== 0) fail('xpForKill level scaling wrong');
+if (W.xpForKill(10, 10) <= W.xpForKill(5, 10) || W.xpForKill(1, 10) < 1 || W.xpForKill(1, 10) > W.xpForKill(10, 10) * 0.1) fail('xpForKill level scaling wrong (gray kills pay a little, not nothing)');
 
 // ---- models: new ones must be listed in MODELS.md ----
 const modelsMd = readFileSync(path.join(root, 'docs/MODELS.md'), 'utf8');

@@ -55,7 +55,7 @@ export function init() {
 // ---------------------------------------------------------------- the shell: keyboard focus, modal keys, HUD tooltips
 // Tooltips for the fixed parts of the HUD (the changing ones are refreshed by hudTick).
 const HUD_TIPS = {
-  '#me .bar.hp': 'Your health', '#me .bar.xp, #xpbar': 'Experience toward your next level', '.mapring': 'Compass. North is marked N. Red dots are monsters, blue are champions, white are roads out; arrows point at landmarks.',
+  '#me .bar.hp': 'Your health', '#me .bar.xp, #xpbar': 'Experience toward your next level', '.mapring': 'Compass. North is marked N. Red dots are monsters, blue are champions, big white ones are rares, white are roads out; arrows point at landmarks.',
   '#zone': 'Where you are', '#chat .tabs b[data-f="all"]': 'Everything', '#chat .tabs b[data-f="loot"]': 'Loot and gold only',
   '#chat .tabs b[data-f="quest"]': 'Quest progress only', '#chat .tabs b[data-f="warn"]': 'Warnings only', '#chat .tabs b[data-f="chat"]': 'What people say', '#btn-open': 'Let customers in, or lock up',
   '#btn-hire': 'The job board: hire a cashier', '#btn-ledger': 'What customers\' faces taught you about prices',

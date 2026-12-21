@@ -39,6 +39,7 @@ import { rng } from '../js/rng.js';
 import { generate, current, privateTables, MIGRATION, SEED_MIGRATION } from './gen-backend-seed.mjs';
 import { checkWorld } from './backend-world.mjs';
 import { checkMycology } from './backend-mycology.mjs';
+import { checkXp } from './backend-xp.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const sql1 = fs.readFileSync(MIGRATION, 'utf8'), sql2 = fs.readFileSync(SEED_MIGRATION, 'utf8');
@@ -349,7 +350,7 @@ eq([N.bagSlotsFor([]), N.bagSlotsFor(['leg_bag_holding_on']), N.bagSlotsFor(['le
     W.quests[A].intro_hearthfolk.accepted_at -= 3600000;
     W.chars[A].level = 4; W.chars[A].xp = WQ.totalXpTo(4);
     const t = await net.turnInQuest(A, 'intro_hearthfolk');
-    eq([t.gold, t.xp], [25, Math.round(WQ.xpToLevel(4) * 0.08)], 'offline: the intro pays 25 gold and 8% of level 4 on the world.js curve');
+    eq([t.gold, t.xp], [25, WQ.questPay(Math.round(WQ.xpToLevel(4) * 0.08))], 'offline: the intro pays 25 gold and 8% of level 4 on the world.js curve, x XP_MULT');
     eq(t.minted.map(i => [i.base, i.rarity, i.level, i.profile, i.name.split(' ')[0]]), [['sword', 'uncommon', 4, 'bouncer', 'Trusty']], 'offline: the starter weapon is minted into the bag');
     eq(I.statViolation(N.fromServer(t.minted[0])), null, 'offline: the minted weapon passes items.js rules');
     ok(N.fromServer(t.minted[0]).damage?.max > 0, 'offline: a server-made weapon gets its damage from items.js deriveDisplay');
@@ -850,6 +851,13 @@ else {
   const before = pass + failed;
   await checkMycology({ ok, eq, PGlite });
   console.log(`mycology: ${pass + failed - before} checks${PGlite ? '' : ' (static only: no PGlite)'}`);
+}
+
+// ---- 8. XP: quest XP x xp_mult (tools/backend-xp.mjs; all migrations in order) ----
+{
+  const before = pass + failed;
+  await checkXp({ ok, eq, PGlite });
+  console.log(`xp: ${pass + failed - before} checks${PGlite ? '' : ' (static only: no PGlite)'}`);
 }
 
 console.log(`${pass} passed, ${failed} failed`);

@@ -62,6 +62,7 @@ export function init({ G, env, Net, TOWN, snap, setLevel, openPanel }) {
       for (const p of z.pois || []) add('Places', p.name, p.x, p.z);
       for (const d of z.dungeons || []) add('Dungeons', d.label || W.DUNGEON[d.dungeon]?.name, d.x, d.z);
       for (const b of z.worldBosses || []) add('World bosses', W.WORLD_BOSS_MONSTERS[b.id]?.name || b.id, b.x, b.z);
+      for (const r of z.rares || []) r.spots.forEach(([x, zz], i) => add('Rare spawns', `${r.name} (L${r.level}) spot ${i + 1}`, x, zz));
       for (const e of z.exits || []) add('Roads out', e.label, e.x, e.z);
       for (const n of z.npcs || []) add('People', n.name, n.x, n.z);
     }

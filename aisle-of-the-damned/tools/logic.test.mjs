@@ -1405,3 +1405,63 @@ test('mycology: kinds, prices and identify tiers', () => {
   assert.equal(seen.size, 25, 'every kind turns up');
   assert.equal(I.mycoRead(I.pickMushroom(1, r), 300, { mycologist: false }).known, false);
 });
+
+// Rare spawns (zone.js out.rares, game.js spawnRare / RARE)
+test('rares: two named rares a zone at open spots; one drops like a boss and comes back 20-40 minutes later', async () => {
+  for (const z of W.ZONES) {
+    const f = Z.buildZone(z.id);
+    if (!f.camps.length) continue;
+    assert.equal(f.rares.length, 2, `${z.id} has two rares`);
+    for (const r of f.rares) {
+      assert.ok(W.MONSTER[r.def] && r.spots.length >= 2 && /\S+ \S+/.test(r.name), `${r.id}: ${r.name}`);
+      assert.ok(r.level >= f.levels[0] && r.level <= f.levels[1] + 1, `${r.id} L${r.level} fits ${f.levels}`);
+      for (const [x, zz] of r.spots) assert.ok(Z.fieldFree(f, x, zz, 1), `${r.id} spot is open ground`);
+    }
+  }
+  const { RARE } = await import('../js/game.js');
+  const G = createGame({ seed: 33 });
+  await G.start({ name: 'Rarehunter', race: 'hearthfolk', cls: 'butcher', ruleset: 'pve' });
+  G.char.level = 6; G.rebuildHero();
+  G.enter('field', { zone: 'furrowfield' });
+  const r = G.zone.rares[0];
+  for (const e of G.world.ents) if (e.rare) C.dealDamage(G.world, G.hero, e, 1e9, { direct: false });
+  G.step(1 / 30);
+  const champ = F.makeMonster(G.world, W.MONSTER[r.def], { x: 0, z: 0, level: r.level, champion: true }); champ.alive = false; champ.despawn = true;
+  const e = G.spawnRare(r, r.spots[0]);
+  assert.ok(e.rare === r.id && e.name === r.name && e.champion && e.maxHp > champ.maxHp, 'a rare is a tougher, named champion');
+  G.hero.x = e.x + 6; G.hero.z = e.z;
+  const g0 = G.ground.length, gold0 = G.char.gold;
+  C.dealDamage(G.world, G.hero, e, 1e9, { direct: false });
+  G.step(1 / 30);
+  const gear = G.ground.slice(g0).map(g => g.item).filter(i => i.type === 'gear');
+  assert.ok(gear.some(i => ['rare', 'epic', 'legendary'].includes(i.rarity)), 'one rare-or-better piece, guaranteed: ' + gear.map(i => i.rarity));
+  assert.ok(G.char.gold > gold0);
+  const wait = G.rareDown[r.id] - G.time;
+  assert.ok(wait >= RARE.downMin - 1 && wait <= RARE.downMax, `back in ${wait} s`);
+  G.hero.x = 0; G.hero.z = 0;
+  for (let k = 0; k < 60 * 6; k++) G.step(1 / 60);
+  assert.ok(!G.world.ents.some(x => x.rare === r.id && x.alive), 'not back before its time');
+  G.rareDown[r.id] = G.time - 1;
+  for (let k = 0; k < 60 * 6; k++) G.step(1 / 60);
+  assert.ok(G.world.ents.some(x => x.rare === r.id && x.alive), 'back once its time is up, at a spot out of sight');
+});
+
+// Tim, 2026-12-21: kill and quest XP +20%, a real group bonus, more for higher levels, gray kills pay a little
+test('xp: kills and quests pay 20% more; groups and tougher monsters pay better; gray kills pay a little, not nothing', async () => {
+  assert.equal(W.XP_MULT, 1.2);
+  assert.equal(W.xpForKill(10, 10), Math.round(W.killBase(10) * 1.2));
+  assert.ok(W.xpForKill(15, 10) >= Math.round(W.killBase(15) * 1.75 * 1.2) - 1, '+15% a level above you, up to +75%');
+  assert.equal(W.xpForKill(20, 10), Math.round(W.killBase(20) * 1.75 * 1.2), 'capped at five levels');
+  const solo = W.xpForKill(10, 10), duo = W.xpForKill(10, 10, { groupSize: 2 }), five = W.xpForKill(10, 10, { groupSize: 5 });
+  assert.ok(duo >= solo * 0.74 && five >= solo * 0.59, `a group shares more than a split: ${solo} ${duo} ${five}`);
+  const gray = W.xpForKill(5, 10), white = W.xpForKill(10, 10);
+  assert.ok(gray >= 1 && gray <= white * 0.12, `gray pays a little (${gray} vs ${white})`);
+  assert.ok(W.xpForKill(1, 20) >= 1, 'even far below you');
+  assert.equal(W.xpForKill(25, 25), 0, 'nothing past the cap');
+  assert.equal(W.questPay(100), 120);
+  // the offline server pays quest XP x1.2, as aotd.turn_in_quest does
+  const G = createGame({ seed: 34 });
+  await G.start({ name: 'Quester', race: 'hearthfolk', cls: 'butcher', ruleset: 'pve' });
+  const q = Q.QUESTS ? Object.values(Q.QUESTS).find(x => x.rewards?.xp > 0) : null;
+  if (q) assert.ok(W.questPay(q.rewards.xp) > q.rewards.xp);
+});

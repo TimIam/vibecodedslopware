@@ -1145,6 +1145,14 @@ export function levelForXp(total) {
 // A story questline's XP: xpPct percent of the level the character is in (nothing at the cap).
 export const questlineXp = (xpPct, level) => (level >= MAX_LEVEL || level < 1 ? 0 : Math.round(xpToLevel(level) * (xpPct || 0) / 100));
 export const RANK_XP = { normal: 1, champion: 3, boss: 10 };
+// Tim, 2026-12-21: kill and quest XP 20% higher, a real bonus for grouping and for fighting above your level.
+// Quest XP is paid x XP_MULT where it is paid (game.js, net.js turn_in_quest, aotd.turn_in_quest with config
+// xp_mult), so the quest rows themselves keep their base values.
+export const XP_MULT = 1.2;
+export const XP_UP = { perLevel: 0.15, maxLevels: 5 };     // +15% a level above you, up to +75%
+export const XP_GRAY = { at: 0.1, step: 0.8, floor: 0.05 };   // gray kills: Tim wants much less XP, not none
+export const XP_GROUP = 0.5;                                // a group shares (1 + 0.5 per extra member) x a solo kill
+export const questPay = xp => Math.round((xp || 0) * XP_MULT);
 export const DUNGEON_XP_MULT = 2;   // dungeon trash is elite
 // XP one player gets for a kill. opts: rank, groupSize (XP is split with a group bonus), dungeon.
 export function xpForKill(monsterLevel, playerLevel, opts = {}) {
@@ -1152,12 +1160,13 @@ export function xpForKill(monsterLevel, playerLevel, opts = {}) {
   if (playerLevel >= MAX_LEVEL) return 0;
   const diff = monsterLevel - playerLevel;
   const gray = playerLevel <= 5 ? -4 : -5;
-  if (diff <= gray) return 0;
-  const mod = diff > 0 ? 1 + 0.1 * Math.min(diff, 4) : 1 + 0.18 * diff;
+  // gray (far below you) still pays, just much less: 10% at the gray line, x0.8 a level past it, never under 5%
+  const mod = diff <= gray ? Math.max(XP_GRAY.floor, XP_GRAY.at * XP_GRAY.step ** (gray - diff))
+    : diff > 0 ? 1 + XP_UP.perLevel * Math.min(diff, XP_UP.maxLevels) : 1 + 0.18 * diff;
   const g = Math.max(1, Math.min(RAID_SIZE, groupSize));
-  const groupBonus = 1 + 0.15 * (g - 1);
+  const groupBonus = 1 + XP_GROUP * (g - 1);
   const xp = killBase(monsterLevel) * mod * (RANK_XP[rank] || 1) * (dungeon ? DUNGEON_XP_MULT : 1) * groupBonus / g;
-  return Math.max(1, Math.round(xp));
+  return Math.max(1, Math.round(xp * XP_MULT));
 }
 
 // Quest rewards. XP is a small fraction of a level; repeatable and daily quests give no XP (gold and goods only).

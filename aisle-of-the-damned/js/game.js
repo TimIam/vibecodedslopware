@@ -60,6 +60,9 @@ export const QUICK_SLOTS = 4;
 export const QUICK_DEFAULT = ['healing_tonic', 'pepper_bomb', 'shiv_poison', 'vigor_elixir'];
 export const WEAR_MAX = 1.2;             // gear is worn out at economy.js ECON.repair.wornAt (1); it cannot get much worse
 export const WORLD_BOSS_RESPAWN = 180;   // seconds
+// Rare spawns (zone.js out.rares): up about half the times you arrive, back 20-40 minutes after a kill, tougher
+// than a champion, and they drop like a boss (one rare-or-better piece guaranteed, a shot at epic and legendary).
+export const RARE = { upChance: 0.5, downMin: 1200, downMax: 2400, hpMult: 1.8, hitMult: 1.15, scale: 1.35, coinMult: 8, xpMult: 2, seenR: 70 };
 // Where to go for the steps whose text does not say (shown after the step in the quest log and tracker).
 const STEP_HINT = {
   craft_order: '(Place the commission at the Smithy or with any crafting supplier: the crafting window lists it.)',
@@ -99,7 +102,7 @@ export function createGame({ seed = 1 } = {}) {
     mode: 'title', classes, time: 0, seed, r: rng(seed), char: null, server: null, hero: null, world: null, floor: null, zone: null, zoneId: null, inst: null,
     ground: [], chests: [], corpses: [], nodeCd: {}, target: null, moveTo: null, pending: null, input: { dx: 0, dz: 0 }, log: [], shop: null, visit: null, neighbors: [],
     others: [], party: [], duel: null, deathReport: null, fx: [], built: 0, enc: null, dialog: null, popup: null, ui: null, returnTo: null, respawns: [],
-    netPending: { items: [], gold: 0, xp: 0, t: 0 }, soldListings: [], dungeonCleared: false, craftResult: null, wbDown: {}, storyLevel: 0,
+    netPending: { items: [], gold: 0, xp: 0, t: 0 }, soldListings: [], dungeonCleared: false, craftResult: null, wbDown: {}, rareDown: {}, storyLevel: 0,
     itemCd: {}, channel: null, lastPlayerDmg: -999, rocksReadyAt: 0,
   };
   const say = (msg, kind = 'info') => { const last = G.log.at(-1); if (last && last.msg === msg && G.time - last.t < 1.5) return; G.log.push({ t: G.time, msg, kind }); if (G.log.length > 80) G.log.shift(); };
@@ -290,6 +293,11 @@ export function createGame({ seed = 1 } = {}) {
       G.stream = fieldStream(camps);
       if (G.zone.half * 2 * Math.SQRT2 <= SLEEP_R) G.stream.wakeAll(); else G.stream.update([[x, z]]);
       if (G.char.level >= W.MAX_LEVEL) for (const wb of G.zone.worldBosses || []) if (!(G.wbDown[wb.id] > G.time)) spawnWorldBoss(wb);
+      for (const r of G.zone.rares || []) {    // a rare is out about half the times you arrive; otherwise it may turn up later
+        if (G.rareDown[r.id] > G.time) continue;
+        if (G.r() < RARE.upChance) spawnRare(r);
+        else G.rareDown[r.id] = G.time + (RARE.downMin + G.r() * (RARE.downMax - RARE.downMin)) / 2;
+      }
       const fresh = !G.char.quests.visited?.includes(zid);
       if (fresh) { (G.char.quests.visited ||= []).push(zid); say(`${G.zone.name} (levels ${G.zone.levels.join('-')})${G.zone.contested ? ' - contested' : ''}: ${G.zone.text}`); }
       else say(`${G.zone.name} (levels ${G.zone.levels.join('-')}).`);
@@ -390,6 +398,18 @@ export function createGame({ seed = 1 } = {}) {
     WBoss.armWorldBoss(e, wb.id);          // its own mechanics (js/worldboss.js)
     return e;
   }
+  // A rare (zone.js out.rares) at one of its spots: a named, tougher champion that drops like a boss.
+  function spawnRare(r, spot) {
+    const def = W.MONSTER[r.def];
+    if (!def) return null;
+    const [x, z] = spot || r.spots[Math.floor(G.r() * r.spots.length)];
+    const e = F.makeMonster(G.world, def, { x, z, level: r.level, champion: true });
+    e.rare = r.id; e.name = r.name; e.scale *= RARE.scale; e.aggroR += 2;
+    e.maxHp = e.hp = Math.round(e.maxHp * RARE.hpMult); e.hit *= RARE.hitMult;
+    if (e.basic) e.basic = { ...e.basic, damage: Math.round(e.basic.damage * RARE.hitMult) };
+    return e;
+  }
+  G.spawnRare = spawnRare;
   // Level-25 Repossessors on the road by the Two Rocks, while a legendary chain asks you to turn them back
   // (the ones in Grubb's encounter belong to the encounter). Camps like any other: they respawn.
   function repoPatrols() {
@@ -445,7 +465,7 @@ export function createGame({ seed = 1 } = {}) {
   }
   function rollDrops(m) {
     const pvp = G.char.ruleset === 'pvp', mult = pvp ? I.PVP.dropMult : 1, r = G.r;
-    const rank = m.boss ? 'boss' : m.champion ? 'champion' : 'normal';
+    const rank = m.boss || m.rare ? 'boss' : m.champion ? 'champion' : 'normal';     // a rare drops like a boss
     const out = [];
     const goods = (m.def.goods || []).filter(g => D.GOODS[g]);
     if (goods.length && r() < Math.min(1, (m.boss ? 1 : 0.55) * mult)) out.push(D.makeGood(goods[Math.floor(r() * goods.length)], 1 + (r() < 0.35 ? 1 : 0) + (m.boss ? 2 : 0)));
@@ -939,7 +959,7 @@ export function createGame({ seed = 1 } = {}) {
   G.deliverOwed = deliverOwed;
   function grantStoryRewards(line) {
     const rw = line.rewards || {};
-    const xp = W.questlineXp(rw.xpPct, G.char.level);
+    const xp = W.questPay(W.questlineXp(rw.xpPct, G.char.level));
     G.char.gold += rw.gold || 0;
     gainXp(xp);
     const got = [], tokens = [];
@@ -1004,6 +1024,7 @@ export function createGame({ seed = 1 } = {}) {
   G.turnInQuest = (qid, npcId) => {
     const r = Q.turnIn(G.char.quests, qid, npcId, G.counts());
     if (!r.ok) { say(r.reason, 'warn'); return r; }
+    r.xp = W.questPay(r.xp);
     for (const c of r.consume) Craft.takeFromBag(G.char.bag, c.id, c.qty);
     G.char.gold += r.gold;
     for (const [id, n] of r.goods || []) if (D.GOODS[id]) addToBag(D.makeGood(id, n));
@@ -1617,6 +1638,16 @@ export function createGame({ seed = 1 } = {}) {
       spawnCampMonster(rs.camp, rs.m); G.respawns.splice(i, 1);
     }
     G.corpses = G.corpses.filter(c => c.until > G.time);
+    // a rare that is due turns up at one of its spots out of sight; one you come near is announced once
+    if (G.mode === 'field' && (G.time % 5) < dt) for (const r of G.zone.rares || []) {
+      if (G.rareDown[r.id] > G.time || Wd.ents.some(e => e.rare === r.id && e.alive)) continue;
+      const far = r.spots.filter(([x, z]) => Math.hypot(x - h.x, z - h.z) > 60);
+      if (far.length) spawnRare(r, far[Math.floor(G.r() * far.length)]);
+    }
+    if (G.mode === 'field' && (G.time % 1) < dt) for (const e of Wd.ents) if (e.rare && e.alive && !e.rareSeen && Math.hypot(e.x - h.x, e.z - h.z) < RARE.seenR) {
+      e.rareSeen = true;
+      say(`Rare spotted: ${e.name} (level ${e.level}). It drops good loot.`, 'loot');
+    }
     // a fallen world boss comes back when you are not looking
     if (G.mode === 'field' && G.char.level >= W.MAX_LEVEL && (G.time % 5) < dt) for (const wb of G.zone.worldBosses || []) {
       if (G.wbDown[wb.id] > G.time || Wd.ents.some(e => e.worldBoss === wb.id) || Math.hypot(wb.x - h.x, wb.z - h.z) < 30) continue;
@@ -1653,9 +1684,9 @@ export function createGame({ seed = 1 } = {}) {
     G.char.kills++;
     const rank = e.boss ? 'boss' : e.champion ? 'champion' : 'normal';
     const group = 1 + G.world.ents.filter(o => o.kind === 'ally' && o.alive).length;
-    const xp = e.noLoot ? 0 : W.xpForKill(e.level, G.char.level, { rank, groupSize: group, dungeon: !!e.dungeon });
+    const xp = e.noLoot ? 0 : Math.round(W.xpForKill(e.level, G.char.level, { rank, groupSize: group, dungeon: !!e.dungeon }) * (e.rare ? RARE.xpMult : 1));
     if (xp) { gainXp(xp); G.fx.push({ type: 'text', id: G.hero.id, text: `+${xp} XP`, x: G.hero.x, z: G.hero.z, t: G.time }); }
-    const coins = e.noLoot ? 0 : Math.round((1 + e.level * 0.8) * (rank === 'boss' ? 8 : rank === 'champion' ? 3 : 1) * (0.5 + G.r()));
+    const coins = e.noLoot ? 0 : Math.round((1 + e.level * 0.8) * (e.rare ? RARE.coinMult : rank === 'boss' ? 8 : rank === 'champion' ? 3 : 1) * (0.5 + G.r()));
     if (coins) G.char.gold += coins;
     queueClaim([], coins, xp);
     if (!e.noLoot) dropAt(rollDrops(e), e.x, e.z);
@@ -1669,6 +1700,10 @@ export function createGame({ seed = 1 } = {}) {
     }
     if (G.mode === 'field' && e.spawn) G.respawns.push({ camp: e.spawn.camp, m: e.spawn.m, at: G.time + (e.champion ? 120 : 45) });
     if (!e.noLoot) wearGear(ECON.repair.perKill);
+    if (e.rare) {
+      G.rareDown[e.rare] = G.time + RARE.downMin + G.r() * (RARE.downMax - RARE.downMin);
+      say(`${e.name} is down. Rares come back, in their own time.`, 'loot');
+    }
     if (e.worldBoss) {
       for (const o of G.world.ents) if (o.wbAdd === e.id && o.alive) { o.alive = false; o.hp = 0; o.despawn = true; o.diedAt = G.world.t; }   // its adds go with it
       G.wbDown[e.worldBoss] = G.time + WORLD_BOSS_RESPAWN;
