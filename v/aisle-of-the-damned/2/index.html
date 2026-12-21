@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aisle of the Damned</title>
+<link rel="preload" href="assets/fonts/cinzel-600.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/barlow500.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/site-nav.css">
+<link rel="stylesheet" href="css/game.css">
+<script type="importmap">
+{ "imports": {
+  "three": "/the-endgame-is-3d/vendor/three/build/three.module.js",
+  "three/addons/": "/the-endgame-is-3d/vendor/three/examples/jsm/"
+} }
+</script>
+<!-- seo -->
+<link rel="canonical" href="https://vibecodedslopware.com/aisle-of-the-damned/">
+<meta name="description" content="Hunt monsters, stock a cursed supermarket and trade with other players. Take your loot back to town and see what sells.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Vibe Coded Slopware">
+<meta property="og:url" content="https://vibecodedslopware.com/aisle-of-the-damned/">
+<meta property="og:title" content="Aisle of the Damned">
+<meta property="og:description" content="Hunt monsters, stock a cursed supermarket and trade with other players. Take your loot back to town and see what sells.">
+<meta property="og:image" content="https://vibecodedslopware.com/og/aisle-of-the-damned.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Aisle of the Damned: action RPG · multiplayer · 3D">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Aisle of the Damned","url":"https://vibecodedslopware.com/aisle-of-the-damned/","description":"Hunt monsters, stock a cursed supermarket and trade with other players. Take your loot back to town and see what sells.","image":"https://vibecodedslopware.com/og/aisle-of-the-damned.png","applicationCategory":"Game","operatingSystem":"Any (web browser)","gamePlatform":"Web browser","genre":"action RPG · multiplayer · 3D","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Organization","name":"Vibe Coded Slopware","url":"https://vibecodedslopware.com/","sameAs":["https://www.youtube.com/@vibecodedslopware","https://store.steampowered.com/developer/vibecodedslopware","https://github.com/TimIam/vibecodedslopware"]},"publisher":{"@type":"Organization","name":"Vibe Coded Slopware","url":"https://vibecodedslopware.com/","sameAs":["https://www.youtube.com/@vibecodedslopware","https://store.steampowered.com/developer/vibecodedslopware","https://github.com/TimIam/vibecodedslopware"]}}</script>
+<!-- /seo -->
+</head>
+<body>
+<nav class="site-topbar" aria-label="Site">
+  <a class="site-home" href="/" aria-label="Vibe Coded Slopware home">← <span class="site-long">vibe coded </span>slopware</a>
+  <a class="site-coffee" href="https://buymeacoffee.com/twilliamja0" target="_blank" rel="noopener" aria-label="Support my streams via Buy Me a Coffee (opens in a new tab)" title="Support my streams on Buy Me a Coffee"><span aria-hidden="true">☕</span> Support<span class="site-long"> my streams</span></a>
+</nav>
+<script src="/site-nav.js"></script>
+<canvas id="view"></canvas>
+<div id="labels"></div>
+
+<!-- title / character creation (js/ui.js draws the aisle behind it) -->
+<section id="title" class="screen">
+  <div class="title-card">
+    <header class="logo">
+      <span class="over">A dungeon-crawling grocery MMO</span>
+      <h1>Aisle <em>of the</em> Damned</h1>
+      <p class="tag">Delve by night. Stock the shelves by day. Sell Bat Wings, 2 for $5.</p>
+    </header>
+    <div class="steps">
+      <div class="step" data-step="1"><h2><i>1</i>Race</h2><div id="races" class="cards"></div></div>
+      <div class="step" data-step="2"><h2><i>2</i>Class</h2><div id="classes" class="cards"></div><div id="pick-detail"></div></div>
+      <div class="stepcol">
+        <div class="step" data-step="3"><h2><i>3</i>Name</h2>
+          <div class="nametag"><b>HELLO</b><small>my name is</small><input id="cname" maxlength="16" placeholder="Name" autocomplete="off" spellcheck="false"></div>
+        </div>
+        <div class="step" data-step="4">
+          <h2><i>4</i>Server type</h2>
+          <div class="rulesets">
+            <label class="ruleset pve" data-ruleset="pve"><input type="radio" name="ruleset" value="pve" checked>
+              <i class="rico" data-ico="pve"></i>
+              <span class="rtext"><b>PvE <small>safe server</small></b>
+                <span class="rule good">Players can't attack you.</span>
+                <span class="rule good">Die to a monster and you wake up in town with everything you carried.</span></span></label>
+            <label class="ruleset pvp" data-ruleset="pvp"><input type="radio" name="ruleset" value="pvp">
+              <i class="rico" data-ico="pvp"></i>
+              <span class="rtext"><b>PvP <small>practice duels</small></b>
+                <span class="rule bad">Challenge a practice rival at the Duel Post.</span>
+                <span class="rule bad"><em>Losing a duel puts unlocked items at risk.</em></span>
+                <span class="rule">Only the 6 slots you lock in your Bag of Saving (and the gear you wear) come back with you.</span>
+                <span class="rule good">In exchange: about <b>+30% more loot</b> and a better chance at the next rarity up.</span></span></label>
+          </div>
+          <label id="pvp-confirm" class="confirm hidden"><input type="checkbox" id="pvp-ok"><i class="box"></i><span>I understand that losing a practice duel can cost me the items in my unlocked slots.</span></label>
+        </div>
+        <div class="joinrow"><button id="join" disabled>Join server</button><div id="join-status"></div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- HUD -->
+<section id="hud" class="hidden">
+  <div id="unitframes">
+    <div id="me" class="frame unit">
+      <div class="portrait"><i class="pic"></i><b class="lvl"></b></div>
+      <div class="uinfo"><div class="fname"></div><div class="bar hp"><i></i><span></span></div><div class="bar res"><i></i><span></span></div><div class="bar xp"><i></i></div></div>
+    </div>
+    <div id="me-auras" class="auras"></div>
+    <div id="party"></div>
+    <div id="shopbar" class="hidden">
+      <span id="shopstat"></span>
+      <button id="btn-open">Open doors</button>
+      <span class="sep">Build</span>
+      <span id="buildbtns"></span>
+      <button id="btn-hire"><i data-ico="hire"></i>Hire</button>
+      <button id="btn-ledger"><i data-ico="ledger"></i>Ledger</button>
+    </div>
+  </div>
+  <div id="topcenter">
+    <div id="targetframe" class="frame unit hidden">
+      <div class="uinfo"><div class="fname"></div><div class="bar hp"><i></i><span></span></div><div class="bar cast hidden"><i></i><span></span></div><div class="ccline"></div><div class="thought"></div></div>
+      <div class="portrait"><i class="pic"></i><b class="lvl"></b></div>
+    </div>
+    <div id="target-auras" class="auras"></div>
+    <div id="encounter" class="frame hidden"></div>
+  </div>
+  <div id="castbar" class="bar cast hidden"><i></i><span></span></div>
+  <div id="tracker"></div>
+  <div id="topright">
+    <div id="zone"></div>
+    <div class="mapring"><canvas id="compass" width="264" height="264"></canvas></div>
+    <div id="server"></div>
+  </div>
+  <div id="actionbar">
+    <div id="skillbar"></div>
+    <div id="xpbar" class="bar xp"><i></i><span></span></div>
+  </div>
+  <div id="menubar">
+    <div class="register" title="Gold"><small>TOTAL</small><span id="gold"></span></div>
+    <div class="micro">
+      <button data-panel="bag" title="Bag (B)"><i data-ico="bag"></i><kbd>B</kbd></button>
+      <button data-panel="char" title="Character (C)"><i data-ico="char"></i><kbd>C</kbd></button>
+      <button data-panel="quests" title="Quest log (L)"><i data-ico="quests"></i><kbd>L</kbd></button>
+      <button data-panel="map" title="World map and travel (M)"><i data-ico="map"></i><kbd>M</kbd></button>
+      <button data-panel="craft" title="Professions and crafting (K)"><i data-ico="craft"></i><kbd>K</kbd></button>
+      <button data-panel="help" title="Keys (H)"><i data-ico="help"></i><kbd>H</kbd></button>
+      <button data-panel="settings" title="Settings (O, or Esc)"><i data-ico="settings"></i><kbd>O</kbd></button>
+    </div>
+  </div>
+  <div id="chat" data-f="all">
+    <div class="tabs"><b data-f="all" class="on">All</b><b data-f="loot">Loot</b><b data-f="quest">Quests</b><b data-f="warn">Alerts</b><b data-f="chat">Chat</b></div>
+    <div id="log"></div>
+    <div id="chatbar"><span class="chan say" title="Click or press Tab to switch channel">Say</span><input id="chatin" maxlength="200" placeholder="Press Enter to chat, / for commands" autocomplete="off" spellcheck="false"></div>
+  </div>
+  <div id="prompt" class="hidden"></div>
+</section>
+
+<!-- windows -->
+<div id="panel-bag" class="panel hidden"><header><h3>Bag of Saving</h3><b class="x" title="Close">&times;</b></header><p class="hint">Right-click a slot to lock it (6 max). Drag to a shelf to stock. Double-click gear to wear it.</p><div id="bag"></div><div id="bagnote"></div></div>
+<div id="panel-char" class="panel hidden"><header><h3>Character</h3><b class="x" title="Close">&times;</b></header><div id="charsheet"></div></div>
+<div id="panel-vendor" class="panel hidden"><header><h3>Pawnbroker Quill</h3><b class="x" title="Close">&times;</b></header><p class="hint">Buys anything for about 15% of what a shop shelf gets.</p><div id="vendor"></div></div>
+<div id="panel-fixture" class="panel hidden"><header><h3 id="fixname">Fixture</h3><b class="x" title="Close">&times;</b></header><p class="hint">Drop bag items on a slot, then set the price on the tag.</p><div id="fixture"></div></div>
+<div id="panel-visit" class="panel hidden"><header><h3 id="visitname">Shop</h3><b class="x" title="Close">&times;</b></header><div id="visit"></div></div>
+<div id="panel-hire" class="panel hidden"><header><h3>Job board</h3><b class="x" title="Close">&times;</b></header><div id="hire"></div></div>
+<div id="panel-ledger" class="panel hidden"><header><h3>Ledger</h3><b class="x" title="Close">&times;</b></header><p class="hint">What customers' faces taught you.</p><div id="ledger"></div></div>
+<div id="panel-party" class="panel hidden"><header><h3>Guild hall: party board</h3><b class="x" title="Close">&times;</b></header><p class="hint">Groups of up to 6.</p><div id="partyboard"></div></div>
+<div id="panel-quests" class="panel hidden"><header><h3>Quest log</h3><b class="x" title="Close">&times;</b></header><p class="hint">Quests pay gold and goods; killing monsters is how you level.</p><div id="questlog"></div></div>
+<div id="panel-npc" class="panel hidden"><header><h3 id="npcname">Townsperson</h3><b class="x" title="Close">&times;</b></header><div id="npc"></div></div>
+<div id="panel-map" class="panel hidden"><header><h3>The Long Counter</h3><b class="x" title="Close">&times;</b></header><p class="hint">Click a neighbouring zone to travel (out of combat).</p><div id="worldmap"></div></div>
+<div id="panel-craft" class="panel hidden"><header><h3>Professions</h3><b class="x" title="Close">&times;</b></header><p class="hint">One primary craft at a time, any number of gathering skills.</p><div id="craft"></div></div>
+<div id="panel-settings" class="panel hidden"><header><h3>Settings</h3><b class="x" title="Close">&times;</b></header><div id="settings"></div></div>
+<div id="panel-help" class="panel hidden"><header><h3>Keys</h3><b class="x" title="Close">&times;</b></header><div class="help">
+  <p><kbd>Click</kbd> ground to walk, a monster to attack, a door or NPC to use it. <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walks too.</p>
+  <p><kbd>1</kbd>-<kbd>6</kbd> skills (grey = learned at a later level). <kbd>Tab</kbd> nearest enemy. <kbd>E</kbd> use what you're next to.</p>
+  <p><kbd>B</kbd> bag, <kbd>C</kbd> character, <kbd>L</kbd> quests, <kbd>M</kbd> map and travel, <kbd>K</kbd> professions and crafting, <kbd>O</kbd> settings, <kbd>Esc</kbd> close. <kbd>Enter</kbd> chats; <kbd>/</kbd> starts a command (try /help). Drag windows by their title bars. Walk up to herbs, ore and skinnable corpses and press <kbd>E</kbd> to gather.</p>
+  <p>In your store: <kbd>R</kbd> rotates a fixture you're placing, right-click a fixture to sell it back.</p>
+  <p>Customers react to price: <i class="em" data-emo="cheap"></i> cheap, <i class="em" data-emo="fair"></i> fair, <i class="em" data-emo="pricey"></i> pricey, <i class="em" data-emo="robbery"></i> robbery. The ledger remembers.</p></div></div>
+<div id="death" class="modal hidden"><div class="card"><i class="mico" data-ico="skull"></i><h2 id="death-title"></h2><div id="death-body"></div><button id="death-ok">Continue</button></div></div>
+<div id="popup" class="modal hidden"><div class="card"><i class="mico" data-ico="scroll"></i><h2 id="popup-title"></h2><div id="popup-body"></div><button id="popup-ok">Continue</button></div></div>
+<div id="confirm" class="modal hidden"><div class="card"><h2 id="confirm-title"></h2><div id="confirm-body"></div><div class="btnrow"><button id="confirm-yes">Yes</button> <button id="confirm-no">Cancel</button></div></div></div>
+<div id="tooltip" class="hidden"></div>
+<div id="loading" class="hidden"><div class="ld-top"><h2></h2><span class="sub"></span></div><div class="ld-bot"><i class="ld-spin"></i><p class="tip"></p></div></div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

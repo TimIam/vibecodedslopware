@@ -29,6 +29,21 @@
       "source": "/v/waverace-vcs/(.*)",
       "destination": "/v/wake-race/$1",
       "permanent": true
+    },
+    {
+      "source": "/dead-air",
+      "destination": "/dead-air-opus56/",
+      "permanent": true
+    },
+    {
+      "source": "/dead-air/(.*)",
+      "destination": "/dead-air-opus56/$1",
+      "permanent": true
+    },
+    {
+      "source": "/v/dead-air/(.*)",
+      "destination": "/v/dead-air-opus56/$1",
+      "permanent": true
     }
   ],
   "rewrites": [

@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Nun of Your Business · Online Dreidel</title>
+<meta name="description" content="Online dreidel for Hanukkah. Spin against friends or the family bots for gelt, pick up 1,000 gelt every day, and spend your winnings on fancier dreidels and a bigger menorah for your window.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🕎</text></svg>">
+<link rel="stylesheet" href="/site-nav.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700;9..144,900&family=Frank+Ruhl+Libre:wght@700;900&family=Inter:wght@400;600;700&display=swap">
+<style>
+:root {
+  --night: #0b0f1f;
+  --ink: #f6efdc;
+  --dim: rgba(246, 239, 220, .66);
+  --gold: #f1c55a;
+  --gold-deep: #b9862a;
+  --blue: #3d6fd6;
+  --panel: rgba(14, 19, 40, .86);
+  --line: rgba(241, 197, 90, .32);
+  --win: #9be38a;
+  --lose: #ff9b84;
+  --display: "Fraunces", Georgia, serif;
+  --hebrew: "Frank Ruhl Libre", "David", serif;
+  --body: "Inter", "Segoe UI", system-ui, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--night); color: var(--ink); font: 15px/1.4 var(--body); overflow: hidden; }
+[hidden] { display: none !important; }
+button { font: inherit; color: inherit; cursor: pointer; }
+#stage { position: fixed; inset: 52px 0 0 0; }
+#c { width: 100%; height: 100%; display: block; touch-action: none; }
+.btn { border: 1px solid var(--line); background: rgba(255,255,255,.05); border-radius: 999px; padding: 9px 16px; font-weight: 600; transition: background .15s, transform .1s; }
+.btn:hover { background: rgba(241,197,90,.14); }
+.btn:active { transform: translateY(1px); }
+.btn.gold { background: linear-gradient(#ffd977, #d9a43a); color: #2b1a04; border-color: #ffe7a0; box-shadow: 0 2px 14px rgba(241,197,90,.35); }
+.btn.gold:hover { background: linear-gradient(#ffe48f, #e5b04a); }
+.btn:disabled { opacity: .45; cursor: default; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); font-weight: 700; backdrop-filter: blur(6px); }
+.coin { width: 16px; height: 16px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff0b0, #e7b23e 55%, #9a6b16); box-shadow: inset 0 0 0 1.5px rgba(120,80,10,.6); flex: none; }
+
+/* HUD */
+#hud { position: absolute; inset: 12px 12px auto 12px; display: flex; gap: 8px; align-items: center; pointer-events: none; z-index: 5; }
+#hud > * { pointer-events: auto; }
+#hud .spacer { flex: 1; }
+#wallet { font-variant-numeric: tabular-nums; }
+#tableinfo { font-weight: 600; color: var(--dim); }
+.plate { position: absolute; transform: translate(-50%, -100%); pointer-events: none; z-index: 4; text-align: center; min-width: 110px; padding: 6px 12px 7px; border-radius: 12px; background: var(--panel); border: 1px solid rgba(255,255,255,.08); backdrop-filter: blur(6px); transition: border-color .2s, box-shadow .2s; }
+.plate .n { font-weight: 700; font-size: 14px; white-space: nowrap; }
+.plate .s { font-variant-numeric: tabular-nums; color: var(--gold); font-weight: 700; display: flex; gap: 5px; justify-content: center; align-items: center; }
+.plate .tag { font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: .08em; }
+#plates .plate:first-child { right: 14px; bottom: 14px; transform: none; padding: 10px 16px; }
+#plates .plate:first-child .s { font-size: 18px; }
+.plate.turn { border-color: var(--gold); box-shadow: 0 0 22px rgba(241,197,90,.45); }
+.plate.out { opacity: .5; }
+.plate.me .n::after { content: " (you)"; color: var(--dim); font-weight: 400; }
+.plate .delta { position: absolute; left: 50%; top: -6px; transform: translate(-50%, -100%); font-weight: 800; font-size: 18px; animation: rise 1.6s ease-out forwards; text-shadow: 0 2px 6px #000; }
+@keyframes rise { from { opacity: 0; transform: translate(-50%, -60%); } 15% { opacity: 1; } to { opacity: 0; transform: translate(-50%, -190%); } }
+#potlabel { position: absolute; transform: translate(-50%, -100%); z-index: 4; pointer-events: none; font: 700 13px var(--body); color: var(--gold); text-shadow: 0 1px 4px #000; white-space: nowrap; }
+#feed { position: absolute; left: 14px; bottom: 14px; z-index: 4; width: min(420px, 60vw); pointer-events: none; display: flex; flex-direction: column; gap: 4px; }
+#feed div { background: rgba(10,14,30,.7); border-radius: 8px; padding: 5px 10px; font-size: 13px; animation: fadein .3s; }
+#feed div.gimel { color: var(--gold); font-weight: 700; }
+#feed div.out { color: var(--lose); }
+@keyframes fadein { from { opacity: 0; transform: translateY(6px); } }
+
+/* Spin control */
+#spinbox { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); z-index: 6; display: flex; align-items: flex-end; gap: 16px; }
+#spinbtn { width: 108px; height: 108px; border-radius: 50%; font: 900 22px var(--display); letter-spacing: .04em; color: #2b1a04; border: 3px solid #ffe7a0; background: radial-gradient(circle at 40% 30%, #ffe99c, #e2ab3d 60%, #a5741e); box-shadow: 0 6px 30px rgba(241,197,90,.45), inset 0 -6px 12px rgba(0,0,0,.25); animation: pulse 1.6s infinite; }
+#spinbtn.charging { animation: none; }
+@keyframes pulse { 50% { box-shadow: 0 6px 44px rgba(241,197,90,.8), inset 0 -6px 12px rgba(0,0,0,.25); } }
+#meter { width: 34px; height: 200px; border-radius: 18px; background: rgba(10,14,30,.8); border: 1px solid var(--line); position: relative; overflow: hidden; }
+#meter .fill { position: absolute; left: 4px; right: 4px; bottom: 4px; border-radius: 14px; background: linear-gradient(to top, #3d6fd6, #8fb3ff 45%, #ffd977 80%, #fff6d6); }
+#meter .max { position: absolute; left: 0; right: 0; top: 0; height: 13%; border-bottom: 1px dashed rgba(255,255,255,.5); font: 700 9px var(--body); text-align: center; padding-top: 4px; color: #fff; letter-spacing: .08em; }
+#meter.hot { box-shadow: 0 0 24px #ffd977; }
+#spinhint { position: absolute; left: 50%; bottom: 146px; transform: translateX(-50%); z-index: 6; font-weight: 600; color: var(--ink); text-shadow: 0 2px 6px #000; white-space: nowrap; }
+#waiting { position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); z-index: 5; color: var(--dim); font-weight: 600; text-shadow: 0 1px 4px #000; }
+
+/* Result */
+#result { position: absolute; left: 50%; top: 26%; transform: translate(-50%, -50%); z-index: 7; text-align: center; pointer-events: none; animation: pop .45s cubic-bezier(.2, 1.6, .4, 1); }
+#result .he { font: 900 120px/1 var(--hebrew); color: var(--gold); text-shadow: 0 0 40px rgba(241,197,90,.7), 0 6px 12px #000; }
+#result .nm { font: 700 30px var(--display); text-shadow: 0 3px 10px #000; }
+#result .what { font-weight: 600; font-size: 17px; color: var(--ink); text-shadow: 0 2px 8px #000; }
+@keyframes pop { from { opacity: 0; transform: translate(-50%, -50%) scale(.6); } }
+
+/* Cards */
+.screen { position: absolute; inset: 0; z-index: 10; display: grid; place-items: center; padding: 18px; overflow: auto; background: radial-gradient(ellipse at 50% 40%, rgba(5,8,20,.25), rgba(5,8,20,.7)); }
+.card { width: min(640px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: 22px; padding: 26px 28px; box-shadow: 0 30px 80px rgba(0,0,0,.55); backdrop-filter: blur(10px); }
+h1 { margin: 0; font: 900 clamp(34px, 6vw, 52px)/1 var(--display); color: var(--gold); letter-spacing: -.01em; text-shadow: 0 2px 30px rgba(241,197,90,.3); }
+h1 .he { font-family: var(--hebrew); }
+.sub { margin: 6px 0 18px; color: var(--dim); }
+h2 { font: 700 20px var(--display); margin: 18px 0 10px; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+label.f { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--dim); text-transform: uppercase; letter-spacing: .08em; }
+input[type=text] { font: 600 16px var(--body); color: var(--ink); background: rgba(255,255,255,.06); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; width: 220px; }
+.stakes { display: flex; gap: 8px; flex-wrap: wrap; }
+.stake { border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; background: rgba(255,255,255,.04); text-align: left; min-width: 104px; }
+.stake b { display: block; font-size: 16px; }
+.stake small { color: var(--dim); }
+.stake.on { border-color: var(--gold); background: rgba(241,197,90,.16); }
+.stake:disabled { opacity: .4; }
+.bal { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 14px; background: rgba(241,197,90,.08); border: 1px solid var(--line); margin-bottom: 4px; }
+.bal .big { font: 900 28px var(--display); color: var(--gold); font-variant-numeric: tabular-nums; }
+.bal .note { color: var(--dim); font-size: 13px; margin-left: auto; text-align: right; }
+.tables { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.tables .t { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 12px; background: rgba(255,255,255,.04); }
+.tables .t span { flex: 1; }
+.tables .empty { color: var(--dim); font-size: 13px; }
+.links { margin-top: 18px; display: flex; gap: 8px; flex-wrap: wrap; }
+.err { color: var(--lose); font-weight: 600; min-height: 1.4em; margin-top: 8px; }
+.how p { margin: 6px 0; }
+.how .lt { display: grid; grid-template-columns: 52px 1fr; gap: 6px 12px; align-items: center; margin: 12px 0; }
+.how .lt b { font: 900 40px/1 var(--hebrew); color: var(--gold); text-align: center; }
+
+/* Shop */
+#shop { position: absolute; z-index: 10; top: 0; right: 0; bottom: 0; width: min(420px, 100%); background: var(--panel); border-left: 1px solid var(--line); backdrop-filter: blur(10px); display: flex; flex-direction: column; }
+#shop header { padding: 16px 18px 8px; display: flex; align-items: center; gap: 10px; }
+#shop header h2 { margin: 0; flex: 1; }
+#shop .tabs { display: flex; gap: 6px; padding: 0 18px 10px; }
+#shop .tabs button { border: 1px solid var(--line); background: none; border-radius: 999px; padding: 6px 12px; font-weight: 600; font-size: 13px; }
+#shop .tabs button.on { background: rgba(241,197,90,.18); border-color: var(--gold); }
+#shop .items { overflow: auto; padding: 4px 18px 18px; display: flex; flex-direction: column; gap: 8px; }
+.item { border: 1px solid rgba(255,255,255,.08); border-radius: 14px; padding: 12px 14px; background: rgba(255,255,255,.03); cursor: pointer; display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; }
+.item.sel { border-color: var(--gold); background: rgba(241,197,90,.08); }
+.item .nm { font-weight: 700; }
+.item .bl { grid-column: 1 / -1; color: var(--dim); font-size: 13px; }
+.item .pr { color: var(--gold); font-weight: 700; display: flex; align-items: center; gap: 5px; }
+.item .act { grid-column: 1 / -1; justify-self: start; margin-top: 4px; }
+.item .own { color: var(--win); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
+
+#toast { position: absolute; left: 50%; top: 70px; transform: translateX(-50%); z-index: 20; display: flex; flex-direction: column; gap: 8px; align-items: center; pointer-events: none; }
+#toast div { background: linear-gradient(#ffe48f, #e0ab3f); color: #2b1a04; font-weight: 700; padding: 10px 18px; border-radius: 999px; box-shadow: 0 8px 30px rgba(0,0,0,.4); animation: pop .4s, fadeout .6s 3.6s forwards; }
+@keyframes fadeout { to { opacity: 0; transform: translateY(-10px); } }
+.lb { width: 100%; border-collapse: collapse; margin-top: 8px; }
+.lb td { padding: 7px 6px; border-bottom: 1px solid rgba(255,255,255,.06); }
+.lb td:last-child { text-align: right; color: var(--gold); font-weight: 700; font-variant-numeric: tabular-nums; }
+.lb tr.me td { color: var(--gold); }
+#loading { position: absolute; inset: 0; display: grid; place-items: center; z-index: 30; background: var(--night); font: 700 22px var(--display); color: var(--gold); }
+@media (max-width: 700px) {
+  #shop { top: auto; height: 56%; width: 100%; border-left: 0; border-top: 1px solid var(--line); border-radius: 18px 18px 0 0; }
+  #shop header { padding: 12px 14px 6px; }
+  #shop header h2 { font-size: 17px; }
+}
+@media (max-width: 640px) {
+  .card { padding: 20px; }
+  #spinbtn { width: 88px; height: 88px; font-size: 18px; }
+  #meter { height: 150px; }
+  #spinhint { bottom: 120px; }
+  .plate { min-width: 84px; padding: 4px 8px; }
+  #feed { width: 70vw; }
+  #tableinfo { display: none !important; }
+  #hud .btn { padding: 7px 11px; font-size: 13px; }
+  #plates .plate:first-child { top: 62px; bottom: auto; right: 12px; padding: 6px 12px; }
+  #plates .plate:first-child .s { font-size: 15px; }
+  #feed div:nth-last-child(n+3) { display: none; }
+}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.185.1/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.185.1/examples/jsm/"}}</script>
+</head>
+<body>
+<nav class="site-topbar" aria-label="Site">
+  <a class="site-home" href="/" aria-label="Vibe Coded Slopware home">← <span class="site-long">vibe coded </span>slopware</a>
+  <a class="site-coffee" href="https://buymeacoffee.com/twilliamja0" target="_blank" rel="noopener" aria-label="Support my streams via Buy Me a Coffee (opens in a new tab)" title="Support my streams on Buy Me a Coffee"><span aria-hidden="true">☕</span> Support<span class="site-long"> my streams</span></a>
+</nav>
+<script src="/site-nav.js"></script>
+
+<main id="stage">
+  <canvas id="c"></canvas>
+  <div id="hud" hidden>
+    <span class="chip" id="wallet"><span class="coin"></span><span id="walletn">0</span></span>
+    <span class="chip" id="tableinfo" hidden></span>
+    <span class="spacer"></span>
+    <button class="btn" id="b-mute" type="button" aria-label="Toggle sound">Sound on</button>
+    <button class="btn" id="b-leave" type="button" hidden>Leave table</button>
+  </div>
+  <div id="plates"></div>
+  <div id="potlabel" hidden></div>
+  <div id="feed"></div>
+  <div id="spinhint" hidden></div>
+  <div id="spinbox" hidden>
+    <button id="spinbtn" type="button">SPIN</button>
+    <div id="meter" hidden><div class="max">MAX</div><div class="fill" style="height:0"></div></div>
+  </div>
+  <div id="waiting" hidden></div>
+  <div id="result" hidden></div>
+  <div id="toast"></div>
+
+  <section class="screen" id="lobby" hidden>
+    <div class="card">
+      <h1>Nun of Your Business</h1>
+      <p class="sub">Online dreidel. <span class="he" style="font-family:var(--hebrew)">נ ג ה ש</span> · spin for gelt against the whole internet, or just the family.</p>
+      <div class="bal"><span class="coin" style="width:26px;height:26px"></span><span class="big" id="lb-gelt">0</span> <span>gelt</span><span class="note" id="lb-note"></span></div>
+      <div class="row" style="margin-top:12px">
+        <label class="f">Your name<input type="text" id="name" maxlength="16" autocomplete="nickname" spellcheck="false"></label>
+        <button class="btn" id="b-handout" type="button" hidden>Ask Bubbe for 250 gelt</button>
+      </div>
+      <h2>Pick your stakes</h2>
+      <div class="stakes" id="stakes"></div>
+      <div class="row" style="margin-top:14px">
+        <button class="btn gold" id="b-quick" type="button">Play online</button>
+        <button class="btn" id="b-family" type="button">Play the family (computer)</button>
+        <button class="btn" id="b-open" type="button">Open a new table</button>
+      </div>
+      <div class="err" id="lobby-err"></div>
+      <h2>Tables spinning right now</h2>
+      <div class="tables" id="tables"><div class="empty">Looking for tables…</div></div>
+      <div class="links">
+        <button class="btn" id="b-shop" type="button">🕎 Shop</button>
+        <button class="btn" id="b-leaders" type="button">Richest players</button>
+        <button class="btn" id="b-how" type="button">How to play</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="screen" id="how" hidden>
+    <div class="card how">
+      <h2 style="margin-top:0">How to play</h2>
+      <p>Everyone puts one ante of gelt in the pot. Whenever the pot runs down to one ante or less, everyone antes again. On your turn, click <b>SPIN</b>, then click again to let go: the higher the meter, the faster and longer it spins. That's all style, though. Every letter comes up a quarter of the time.</p>
+      <div class="lt">
+        <b>נ</b><span><b>Nun</b>: nothing happens.</span>
+        <b>ג</b><span><b>Gimel</b>: you take the whole pot.</span>
+        <b>ה</b><span><b>Hey</b>: you take half the pot.</span>
+        <b>ש</b><span><b>Shin</b>: you put one ante in.</span>
+      </div>
+      <p>You get <b>1,000 gelt</b> every day you come by. You bring up to 30 antes to a table, and whatever you have left goes back in your wallet when you leave. Spend your winnings in the shop on fancier dreidels, tables, and a bigger menorah for your window. Seats nobody is using are filled by the family: they play by the same rules with their own gelt.</p>
+      <div class="row" style="margin-top:14px"><button class="btn gold" data-close type="button">Got it</button></div>
+    </div>
+  </section>
+
+  <section class="screen" id="leaders" hidden>
+    <div class="card">
+      <h2 style="margin-top:0">Richest players</h2>
+      <table class="lb" id="lbtable"></table>
+      <div class="row" style="margin-top:14px"><button class="btn" data-close type="button">Close</button></div>
+    </div>
+  </section>
+
+  <section class="screen" id="busted" hidden>
+    <div class="card" style="width:min(440px,100%)">
+      <h2 style="margin-top:0">Out of gelt at this table</h2>
+      <p class="sub" id="busted-msg"></p>
+      <div class="row"><button class="btn gold" id="b-rebuy" type="button">Buy back in</button><button class="btn" id="b-bleave" type="button">Leave the table</button></div>
+      <div class="err" id="busted-err"></div>
+    </div>
+  </section>
+
+  <aside id="shop" hidden>
+    <header><h2>The Gelt Shop</h2><span class="chip"><span class="coin"></span><span id="shop-gelt">0</span></span><button class="btn" id="b-shopclose" type="button">Done</button></header>
+    <div class="tabs" id="shoptabs"></div>
+    <div class="items" id="shopitems"></div>
+  </aside>
+  <div id="loading">Lighting the candles…</div>
+</main>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
