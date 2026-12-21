@@ -1,4 +1,5 @@
-// Generates the server's copy of the world into supabase/migrations/20261221090100_aotd_world_data.sql:
+// Generates the server's copy of the world into supabase/migrations/20261221090100_aotd_world_data.sql (and its
+// rivers and lakes, js/water.js, into 20261221190000_aotd_water.sql, which adds the "low" column they need):
 // terrain circles and oriented boxes, private-room doors (one per building), roads, spawns and city plots.
 // Sources: js/scale.js (sizes), js/zone.js buildZone (fields), js/city.js buildCity (cities and their plots;
 // until it exists, Brindlemarket falls back to game.js TOWN and its four house plots).
@@ -14,6 +15,7 @@ import { buildZone, arrivalPoint } from '../js/zone.js';
 import { outdoorSurface } from '../js/nav.js';
 
 export const MIGRATION = fileURLToPath(new URL('../../supabase/migrations/20261221090100_aotd_world_data.sql', import.meta.url));
+export const WATER_MIGRATION = fileURLToPath(new URL('../../supabase/migrations/20261221190000_aotd_water.sql', import.meta.url));
 export const CIRCLE_MAX = 12, BOX_MAX = 24, BODY_PAD = 0.4;
 export const bounds = zone => zone === 'town' ? TOWN_HALF : ZONE[zone] ? [FIELD_HALF, FIELD_HALF] : null;
 export const CITY_ZONE = Object.fromEntries(CITIES.map(c => [c.id, c.id === 'brindlemarket' ? 'town' : c.zone]));
@@ -72,13 +74,13 @@ export async function worldRows() {
     if (![b.x, b.z, b.r].every(Number.isFinite) || b.r <= 0) throw Error('Invalid circle in ' + zone);
     if (b.r > CIRCLE_MAX) throw Error(`Circle r ${b.r} > ${CIRCLE_MAX} in ${zone} at ${b.x},${b.z}: use a box`);
     const key = [zone, b.x, b.z, b.r].join();
-    if (!seen.has(key)) { seen.add(key); rocks.push([zone, b.x, b.z, b.r]); }
+    if (!seen.has(key)) { seen.add(key); rocks.push([zone, b.x, b.z, b.r, !!b.low]); }
   };
   const box = (zone, b) => {
     if (![b.x, b.z, b.hw, b.hd].every(Number.isFinite) || b.hw <= 0 || b.hd <= 0) throw Error('Invalid box in ' + zone);
     for (const p of (Math.hypot(b.hw, b.hd) > BOX_MAX ? splitBox(b) : [{ ...b, rot: b.rot || 0 }])) {
       const key = [zone, p.x, p.z, p.hw, p.hd, p.rot].join();
-      if (!seen.has(key)) { seen.add(key); boxes.push([zone, p.x, p.z, p.hw, p.hd, p.rot]); }
+      if (!seen.has(key)) { seen.add(key); boxes.push([zone, p.x, p.z, p.hw, p.hd, p.rot, !!b.low]); }
     }
   };
   const addCity = (cityId, zone, c) => {
@@ -135,10 +137,11 @@ export async function worldRows() {
 export function surface(rows, zone) {
   const half = bounds(zone);
   if (!half) return { walk: () => false, shot: () => false };
-  const circles = rows.rocks.filter(r => r[0] === zone).map(([, x, z, r]) => ({ x, z, r }));
-  const boxes = rows.boxes.filter(r => r[0] === zone).map(([, x, z, hw, hd, rot]) => ({ x, z, hw, hd, rot }));
+  const circles = rows.rocks.filter(r => r[0] === zone).map(([, x, z, r, low]) => ({ x, z, r, low }));
+  const boxes = rows.boxes.filter(r => r[0] === zone).map(([, x, z, hw, hd, rot, low]) => ({ x, z, hw, hd, rot, low }));
+  const high = l => l.filter(b => !b.low);      // water stops a body, not a shot
   const body = outdoorSurface(circles, half[0], half[1], zone === 'town' ? 0 : BODY_PAD, { boxes });
-  const bare = outdoorSurface(circles, half[0], half[1], 0, { boxes });
+  const bare = outdoorSurface(high(circles), half[0], half[1], 0, { boxes: high(boxes) });
   const line = f => (x, z, tx, tz) => f(x, z) && f.clearLine(x, z, tx, tz);
   return { walk: line(body), shot: line(bare) };
 }
@@ -153,7 +156,7 @@ export function checkRows(rows) {
   return bad;
 }
 
-const num = n => n == null ? 'null' : typeof n === 'string' ? "'" + n.replaceAll("'", "''") + "'" : String(+(+n).toFixed(8));
+const num = n => n == null ? 'null' : typeof n === 'boolean' ? String(n) : typeof n === 'string' ? "'" + n.replaceAll("'", "''") + "'" : String(+(+n).toFixed(8));
 function inserts(head, rows, chunk = 4000) {
   if (!rows.length) return [];
   const out = [];
@@ -164,10 +167,11 @@ function inserts(head, rows, chunk = 4000) {
 
 export async function generateWorld() {
   const rows = await worldRows();
+  const dry = (l, n) => l.filter(r => !r[n]).map(r => r.slice(0, n)), rocks = dry(rows.rocks, 4), boxes = dry(rows.boxes, 6);
   return ['-- BEGIN GENERATED WORLD',
-    `-- ${rows.rocks.length} circles, ${rows.boxes.length} boxes, ${rows.gates.length} doors, ${rows.roads.length} roads, ${rows.plots.length} plots`,
-    'delete from aotd.terrain;', ...inserts('insert into aotd.terrain (zone,x,z,r)', rows.rocks),
-    'delete from aotd.terrain_box;', ...inserts('insert into aotd.terrain_box (zone,x,z,hw,hd,rot)', rows.boxes),
+    `-- ${rocks.length} circles, ${boxes.length} boxes, ${rows.gates.length} doors, ${rows.roads.length} roads, ${rows.plots.length} plots`,
+    'delete from aotd.terrain;', ...inserts('insert into aotd.terrain (zone,x,z,r)', rocks),
+    'delete from aotd.terrain_box;', ...inserts('insert into aotd.terrain_box (zone,x,z,hw,hd,rot)', boxes),
     'delete from aotd.room_gates;', ...inserts('insert into aotd.room_gates (zone,kind,id,x,z,exit_x,exit_z)', rows.gates),
     'delete from aotd.field_roads;', ...inserts('insert into aotd.field_roads (origin,destination,door_x,door_z,x,z)', rows.roads),
     'delete from aotd.zone_spawns;', ...inserts('insert into aotd.zone_spawns (zone,x,z)', rows.spawns),
@@ -176,7 +180,17 @@ export async function generateWorld() {
     '-- END GENERATED WORLD'].join('\n');
 }
 
+export async function generateWater() {
+  const rows = await worldRows(), rocks = rows.rocks.filter(r => r[4]), boxes = rows.boxes.filter(r => r[6]);
+  return ['-- BEGIN GENERATED WATER', `-- ${rocks.length} circles, ${boxes.length} boxes`,
+    'delete from aotd.terrain where low;', ...inserts('insert into aotd.terrain (zone,x,z,r,low)', rocks),
+    'delete from aotd.terrain_box where low;', ...inserts('insert into aotd.terrain_box (zone,x,z,hw,hd,rot,low)', boxes),
+    '-- END GENERATED WATER'].join('\n');
+}
+
 export async function checkTerrain(write = false) {
+  const wet = fs.readFileSync(WATER_MIGRATION, 'utf8').replaceAll('\r\n', '\n'), wetBlock = /-- BEGIN GENERATED WATER[\s\S]*?-- END GENERATED WATER/;
+  if (!wetBlock.test(wet)) throw Error('Water block missing');
   const source = fs.readFileSync(MIGRATION, 'utf8').replaceAll('\r\n', '\n');
   const match = /-- BEGIN GENERATED WORLD[\s\S]*?-- END GENERATED WORLD/;
   if (!match.test(source)) throw Error('World data block missing');
@@ -184,10 +198,11 @@ export async function checkTerrain(write = false) {
   const bad = checkRows(rows);
   if (bad.length) throw Error('Unstandable points:\n  ' + bad.slice(0, 20).join('\n  ') + (bad.length > 20 ? `\n  ... ${bad.length} in all` : ''));
   const block = await generateWorld();
-  const next = source.replace(match, () => block);
-  if (source === next) return false;
+  const next = source.replace(match, () => block), water = await generateWater(), nextWet = wet.replace(wetBlock, () => water);
+  if (source === next && wet === nextWet) return false;
   if (!write) throw Error('The world differs from the game: run node aisle-of-the-damned/tools/gen-field-terrain.mjs --write (a new migration once released).');
   fs.writeFileSync(MIGRATION, next);
+  fs.writeFileSync(WATER_MIGRATION, nextWet);
   return true;
 }
 // Old name, still imported by tools.

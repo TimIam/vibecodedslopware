@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import * as W from '../js/world.js';
+import { lakeRadius } from '../js/water.js';
 
 const args = process.argv.slice(2), only = args.filter(a => !a.startsWith('--'));
 const svg = !args.includes('--no-svg'), quiet = args.includes('--quiet');
@@ -52,12 +53,17 @@ function mapSvg(f) {
   o.push(`<circle cx="${P(0)}" cy="${P(0)}" r="${R(Z.PLAZA_R)}" fill="#e8dcc0" stroke="#7a6a50"/>`);
   for (const b of f.bays) o.push(`<circle cx="${P(b.x)}" cy="${P(b.z)}" r="${R(b.r)}" fill="#4a7ab0"/>`);
   for (const p of f.ponds) o.push(`<circle cx="${P(p.x)}" cy="${P(p.z)}" r="${R(p.r)}" fill="#4a8ac0"/>`);
+  if (f.water) {
+    for (const rv of f.water.rivers) { const side = k => rv.pts.map((p, i) => { const a = rv.pts[Math.max(0, i - 1)], b = rv.pts[Math.min(rv.pts.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return P(p[0] - (b[1] - a[1]) / l * p[2] * k) + ',' + P(p[1] + (b[0] - a[0]) / l * p[2] * k); }); o.push(`<polygon points="${[...side(1), ...side(-1).reverse()].join(' ')}" fill="#3f86c8"/>`); }
+    for (const l of f.water.lakes) o.push(`<polygon points="${Array.from({ length: 48 }, (_, i) => { const a = i / 48 * Math.PI * 2, R = lakeRadius(l, a); return P(l.x + Math.cos(a) * R) + ',' + P(l.z + Math.sin(a) * R); }).join(' ')}" fill="#3f86c8"/>`);
+  }
   for (const p of f.pois) o.push(`<circle cx="${P(p.x)}" cy="${P(p.z)}" r="${R(p.r)}" fill="#fff" opacity="0.12" stroke="#fff" stroke-dasharray="3 3"/>`);
   for (const rd of f.roads) o.push(`<polyline points="${rd.pts.map(([x, z]) => P(x) + ',' + P(z)).join(' ')}" fill="none" stroke="${rd.kind === 'path' ? '#c8b088' : '#e0cca0'}" stroke-width="${Math.max(1, rd.w * S).toFixed(1)}" stroke-linejoin="round" opacity="0.95"/>`);
+  for (const b of f.water?.bridges || []) o.push(`<line x1="${P(b.x - b.ux * b.len / 2)}" y1="${P(b.z - b.uz * b.len / 2)}" x2="${P(b.x + b.ux * b.len / 2)}" y2="${P(b.z + b.uz * b.len / 2)}" stroke="${b.kind === 'foot' ? '#ffd070' : '#ff8030'}" stroke-width="${R(b.w + 2)}"/>`);
   if (f.cityLayout) for (const st of f.cityLayout.streets) o.push(`<polyline points="${st.pts.map(([x, z]) => P(x) + ',' + P(z)).join(' ')}" fill="none" stroke="#bfae88" stroke-width="${(st.w * S).toFixed(1)}"/>`);
   for (const d of f.decor) o.push(d.type === 'tree' ? `<circle cx="${P(d.x)}" cy="${P(d.z)}" r="${R(1.6 * d.s)}" fill="#2f5a2a" opacity="0.7"/>` : `<circle cx="${P(d.x)}" cy="${P(d.z)}" r="${R(1.1 * d.s)}" fill="#777"/>`);
-  for (const b of f.boxes) o.push(`<rect x="${R(-b.hw)}" y="${R(-b.hd)}" width="${R(2 * b.hw)}" height="${R(2 * b.hd)}" fill="#8a6a4a" transform="translate(${P(b.x)},${P(b.z)}) rotate(${(-(b.rot || 0) * 180 / Math.PI).toFixed(1)})"/>`);
-  for (const b of f.blockers) o.push(`<circle cx="${P(b.x)}" cy="${P(b.z)}" r="${Math.max(0.6, b.r * S).toFixed(2)}" fill="#3a3530" opacity="0.8"/>`);
+  for (const b of f.boxes) if (!b.low) o.push(`<rect x="${R(-b.hw)}" y="${R(-b.hd)}" width="${R(2 * b.hw)}" height="${R(2 * b.hd)}" fill="#8a6a4a" transform="translate(${P(b.x)},${P(b.z)}) rotate(${(-(b.rot || 0) * 180 / Math.PI).toFixed(1)})"/>`);
+  for (const b of f.blockers) if (!b.low) o.push(`<circle cx="${P(b.x)}" cy="${P(b.z)}" r="${Math.max(0.6, b.r * S).toFixed(2)}" fill="#3a3530" opacity="0.8"/>`);
   for (const l of f.landmarks) o.push(`<rect x="${(+P(l.x) - 4)}" y="${(+P(l.z) - 4)}" width="8" height="8" fill="#a05030" stroke="#000" stroke-width="0.5"/>`);
   for (const n of f.nodes) o.push(`<rect x="${(+P(n.x) - 1.6).toFixed(1)}" y="${(+P(n.z) - 1.6).toFixed(1)}" width="3.2" height="3.2" fill="${n.kind === 'herb' ? '#9f6' : '#fc6'}" stroke="#000" stroke-width="0.4"/>`);
   for (const c of f.camps) {

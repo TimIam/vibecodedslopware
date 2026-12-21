@@ -23,6 +23,7 @@ import { TILE } from './dungeon.js';
 import * as Net from './online.js';
 import { connectField, exposed } from './field-session.js';
 import { PLAZA_R } from './zone.js';
+import { lakeRadius } from './water.js';
 import { pickQuestTarget } from './questnav.js';   // the quest arrow's target: next objective, hand-in or quest for your level
 import { init as initPvP } from './pvp.js';
 import { KITS, hasSight } from './field-kits.js';
@@ -198,7 +199,7 @@ function buildField(Zn) {
     zone.add(line);
   }
   const sc = env.field(Zn);                        // terrain, roads, water, plants, landmarks, exits, light (scenery.js)
-  if (Zn.city) buildCity(City.buildCity(Zn.city.id));   // the race capital's buildings (js/city.js)
+  if (Zn.cityLayout) buildCity(Zn.cityLayout);     // a race capital's buildings (js/city.js); Brindlemarket is a map of its own
   for (const e of Zn.exits) npcRing(e.x, e.z, e.to === 'town' ? '#ffcf4a' : '#7aff6a');
   for (const d of Zn.dungeons) npcRing(d.x, d.z, '#ff9a40');
   for (const n of Zn.npcs) {
@@ -730,6 +731,7 @@ function drawCompass() {
   };
   if (G.mode === 'town') { const g = TOWN.spots.find(x => x.id === 'gate'); arrow(g.x, g.z, '#7aff6a', 'wood'); if (G.store?.city === 'brindlemarket') arrow(G.store.door[0], G.store.door[1], '#ffd84a', 'store'); else { const l = TOWN.spots[0]; arrow(l.x, l.z, '#ffd84a', 'lettings'); } for (const o of G.others) dot(o.x, o.z, '#9ecbff'); }
   if (G.mode === 'field' && G.zone) {
+    if (G.zone.water) compassWater(cx, G.zone.water, dirOf, scale, R);
     for (const o of G.pvp?.fieldPeers() || G.others) if (o.real && o.zone === G.zoneId) dot(o.x, o.z, fieldSession && exposed(G, o) ? '#ff6961' : '#9ecbff');
     if (G.zone.twoRocks) arrow(G.zone.twoRocks.center[0], G.zone.twoRocks.center[1], '#ffb040', 'rocks');
     const town = townMark(G.zone);   // gone while you are in the town itself
@@ -749,6 +751,21 @@ function drawCompass() {
   const qt = QA.on && QA.target;
   if (qt && (G.mode === 'field' || G.mode === 'town')) quest(qt);
   cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(0, 0, 3, 0, 7); cx.fill();
+  cx.restore();
+}
+// Rivers, lakes and bridges on the minimap (30 m round you), clipped to its rim.
+function compassWater(cx, w, dirOf, scale, R) {
+  const hx = G.hero.x, hz = G.hero.z, [ax, ay] = dirOf(1, 0), [bx, by] = dirOf(0, 1), P = (x, z) => [((x - hx) * ax + (z - hz) * bx) * scale, ((x - hx) * ay + (z - hz) * by) * scale];
+  cx.save(); cx.beginPath(); cx.arc(0, 0, R - 1, 0, 7); cx.clip();
+  cx.strokeStyle = cx.fillStyle = '#3f7fb4'; cx.lineCap = 'butt'; cx.lineJoin = 'round';
+  for (const rv of w.rivers) {
+    let on = false; cx.beginPath();
+    for (const [x, z] of rv.pts) { if (Math.abs(x - hx) > 48 || Math.abs(z - hz) > 48) { on = false; continue; } const p = P(x, z); if (on) cx.lineTo(...p); else cx.moveTo(...p); on = true; }
+    cx.lineWidth = rv.pts[rv.pts.length >> 1][2] * 2 * scale; cx.stroke();
+  }
+  for (const l of w.lakes) { if (Math.hypot(l.x - hx, l.z - hz) > l.r + 45) continue; cx.beginPath(); for (let i = 0; i < 32; i++) { const a = i / 32 * Math.PI * 2, r = lakeRadius(l, a); cx.lineTo(...P(l.x + Math.cos(a) * r, l.z + Math.sin(a) * r)); } cx.fill(); }
+  cx.strokeStyle = '#e8c890';
+  for (const b of w.bridges) { if (Math.hypot(b.x - hx, b.z - hz) > 48) continue; cx.lineWidth = b.w * scale; cx.beginPath(); cx.moveTo(...P(b.x - b.ux * b.len / 2, b.z - b.uz * b.len / 2)); cx.lineTo(...P(b.x + b.ux * b.len / 2, b.z + b.uz * b.len / 2)); cx.stroke(); }
   cx.restore();
 }
 // The town of a zone for the minimap: a capital (its walls, radius cityR) or a hub (its plaza) at the zone's

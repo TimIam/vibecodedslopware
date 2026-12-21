@@ -27,6 +27,8 @@ import { createSky } from './scenery-sky.js';
 import { groundMaterial, nearLayer, nearTiles, uNear, contactBlobs, contactMaterial } from './scenery-detail.js';
 import { Post } from './scenery-post.js';
 import { PAD, makeHeight, paveRibbon, paveDisc, paveRect, roadPieces, halfXZ, waterMaterial, groundQuality, updateWater, trackWater, forgetWater, fbm, WATER_Y } from './scenery-ground.js';
+import { buildBridges } from './bridges.js';
+import { lakeRadius } from './water.js';
 import { scatter, grassGeometry, MATS, particles, lightPools, poolMaterial, cloudShadows, loadAtlas, glowMats, uTime, uWind, uFade, seeThrough } from './scenery-scatter.js';
 
 const C = c => new THREE.Color(c);
@@ -452,8 +454,19 @@ export function init({ renderer, scene, camera, hemi, sun }) {
       // crop fields (farm themes) and parking lots: painted, so they go where nothing else is (as many per m² as before)
       const rows = [], lots = [], k9 = Math.max(1, ((half - 12) / (REF - 12)) ** 2), k14 = Math.max(1, ((half - 10) / (REF - 10)) ** 2);
       if (T.rows) for (let i = 0, tries = 0; i < 9 * k9 && tries < 200 * k9; tries++) { const w = 12 + r() * 10, d = 9 + r() * 8, x = (r() * 2 - 1) * (half - 12), z = (r() * 2 - 1) * (half - 12); if (!free(x, z, Math.max(w, d) * 0.42)) continue; rows.push({ x, z, w, d, rot: r() < 0.5 ? 0 : Math.PI / 2, alt: r() < 0.4 ? '#8fb04a' : null }); free.add(x, z, 2); i++; }
-      if (T.lot) for (let i = 0; i < 14 * k14; i++) lots.push({ x: (r() * 2 - 1) * (half - 10), z: (r() * 2 - 1) * (half - 10), rot: r() < 0.5 ? 0 : Math.PI / 2, n: 4 + Math.floor(r() * 5) });
-      const spec = { half, theme: T, seed, roads: Zn.roads, ponds: Zn.ponds, bays: Zn.bays, plaza: { x: 0, z: 0, r: PLAZA_R }, camps: Zn.camps.map(c => [c.x, c.z]), twoRocks: Zn.twoRocks, rows, lots,
+      if (T.lot) for (let i = 0; i < 14 * k14; i++) { const l = { x: (r() * 2 - 1) * (half - 10), z: (r() * 2 - 1) * (half - 10), rot: r() < 0.5 ? 0 : Math.PI / 2, n: 4 + Math.floor(r() * 5) }; if (!Zn.water || [-1, 0, 1].every(k => Zn.water.depth(l.x + (l.rot ? 0 : k * l.n * 1.3), l.z + (l.rot ? k * l.n * 1.3 : 0)) < -4)) lots.push(l); }
+      // reeds in clumps along the banks, lily pads on still water (not on ice, salt or slag)
+      const banks = [], wet = Zn.water;
+      if (wet && !T.frozen && !/salt|slag|mines|lots|mesa|shadow/.test(Zn.theme)) {
+        const rb = rng(seed + 77), atBridge = (x, z) => wet.bridges.some(b => Math.hypot(b.x - x, b.z - z) < b.len / 2 + 4);
+        const clump = (x, z, nx, nz) => { for (let k = 2 + Math.floor(rb() * 4); k > 0; k--) { const px = x + nx * (rb() * 1.2 - 0.1) - nz * (rb() - 0.5) * 3, pz = z + nz * (rb() * 1.2 - 0.1) + nx * (rb() - 0.5) * 3; if (!atBridge(px, pz) && Math.abs(wet.depth(px, pz) + 0.4) < 1) banks.push({ name: 'reeds', x: px, z: pz, rot: rb() * 6.28, s: 0.8 + rb() * 0.5 }); } };
+        for (const rv of wet.rivers) for (let i = 1; i < rv.pts.length; i++) for (const e of [-1, 1]) { if (rb() > 0.3) continue; const [x, z, hw] = rv.pts[i], [ax, az] = rv.pts[i - 1], l = Math.hypot(x - ax, z - az) || 1, nx = -(z - az) / l * e, nz = (x - ax) / l * e; if (Math.max(Math.abs(x), Math.abs(z)) < half) clump(x + nx * hw, z + nz * hw, nx, nz); }
+        for (const l of wet.lakes) {
+          for (let i = 0; i < l.r * 1.2; i++) { const a = rb() * 6.28, R = lakeRadius(l, a); clump(l.x + Math.cos(a) * R, l.z + Math.sin(a) * R, Math.cos(a), Math.sin(a)); }
+          for (let i = 0; i < l.r * 0.6; i++) { const a = rb() * 6.28, R = lakeRadius(l, a) - 2 - rb() * 5; banks.push({ name: 'lilypad', x: l.x + Math.cos(a) * R, z: l.z + Math.sin(a) * R, rot: rb() * 6.28, s: 0.8 + rb() * 0.6, y: WATER_Y + 0.02 }); }
+        }
+      }
+      const spec = { half, theme: T, seed, roads: Zn.roads, ponds: Zn.ponds, bays: Zn.bays, water: Zn.water && { rivers: Zn.water.rivers, lakes: Zn.water.lakes }, plaza: { x: 0, z: 0, r: PLAZA_R }, camps: Zn.camps.map(c => [c.x, c.z]), twoRocks: Zn.twoRocks, rows, lots,
         sea: T.border === 'sea', border: T.border, patches: [], relief: T.relief, flat: Zn.landmarks.map(l => ({ x: l.x, z: l.z, r: 5 })),
         knolls: Zn.decor.filter(d => d.type === 'rock').map(d => ({ x: d.x, z: d.z, r: 1.1 * d.s + 1.8, h: 0.34 * d.s })) };
       spec.bare = [];
@@ -461,7 +474,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
       if (city) cityPaint(spec, T, city);
       spec.size = q().paint; spec.cells = q().cells; spec.simple = quality === 'soft';
       // props: the zone's own, the trodden-earth plaza's ring of stones, dungeon doors, what stands by each exit
-      const props = [...Zn.props];
+      const props = [...Zn.props, ...banks];
       const plazaKind = Zn.city ? T.plaza : (T.hubPlaza || 'dirt');
       if (plazaKind === 'dirt' && Zn.city) for (let k = 0; k < 22; k++) { const a = k / 22 * Math.PI * 2 + 0.1; props.push({ name: k % 2 ? 'rock_s' : 'pebbles', x: Math.cos(a) * (PLAZA_R + 0.2), z: Math.sin(a) * (PLAZA_R + 0.2), rot: a * 3, s: k % 2 ? 0.5 + (k % 3) * 0.12 : 1 }); }      // a ring of stones marks a trodden-earth plaza
       props.push(...Zn.landmarks.filter(l => l.model === 'dun_entrance' || l.model === 'crypt').map(l => ({ name: l.model, x: l.x, z: l.z, rot: l.rot, s: l.s })));
@@ -506,6 +519,8 @@ export function init({ renderer, scene, camera, hemi, sun }) {
       const dent = new THREE.Mesh(new THREE.RingGeometry(1.5, 2.5, 24), new THREE.MeshStandardMaterial({ color: '#3a2e20', roughness: 1, transparent: true, opacity: 0.55, depthWrite: false }));
       dent.rotation.x = -Math.PI / 2; dent.position.set(t.otherRock[0], 0.04, t.otherRock[1]); dent.receiveShadow = true; add(own(dent)); S.trash.push(dent.material);
     }
+    const spans = buildBridges(Zn.water?.bridges, T, { simple: quality === 'soft' });
+    if (spans) { add(own(spans)); S.trash.push(spans.material); }
     atmosphere(T, pools);
     return { otherRock, heightAt: ctx.heightAt };
   }

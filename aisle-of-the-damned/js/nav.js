@@ -16,6 +16,9 @@
 //                                                    local (lx, lz) -> world (x + lx cos rot + lz sin rot,
 //                                                                             z - lx sin rot + lz cos rot))
 //       A blocker is a box when it has hw. Circles and boxes can be mixed in the one list.
+//     A blocker marked low (water) stops a body, not sight or a shot: free.seeLine ignores it.
+//     opts.portals: [[[x, z], [x, z]], ...] narrow ways through (bridges, js/water.js): both ends standable, clear
+//       between. The far search uses them, since its 4 m grid can miss a gap that narrow.
 //     opts.boxes: more boxes, kept apart from the circle list (city code can pass its footprints here and leave the
 //       zone's circle list alone). opts.cell: hash cell size (default 8 m).
 //     radius: the walker's radius (0 for shots), added to every blocker (a box becomes a rounded rectangle).
@@ -104,7 +107,7 @@ export function outdoorSurface(blockers, halfX, halfZ, radius = 0, opts = {}) {
     return hw > 0 && hd > 0 && segRectDist(ax, az, ux, uz, hw, hd) === 0;
   };
   // walk the cells the segment passes through (Amanatides & Woo); stop at the first hit, or find the lowest index
-  const hit = (x, z, tx, tz, first = true) => {
+  const hit = (x, z, tx, tz, first = true, over = false) => {
     const dx = tx - x, dz = tz - z, d2 = dx * dx + dz * dz;
     const slack = slackAt(x, z, tx, tz);
     const q = ++stamp;
@@ -120,6 +123,7 @@ export function outdoorSurface(blockers, halfX, halfZ, radius = 0, opts = {}) {
       if (a) for (const w of a) {
         if (w.q === q) continue;
         w.q = q;
+        if (over && w.src.low) continue;
         if (best && w.i > best.i) continue;
         if (hits(w, x, z, dx, dz, d2, slack)) { if (first) return w; best = w; }
       }
@@ -131,6 +135,8 @@ export function outdoorSurface(blockers, halfX, halfZ, radius = 0, opts = {}) {
   };
   const free = (x, z) => inside(x, z) && !hit(x, z, x, z);
   free.clearLine = (x, z, tx, tz) => inside(tx, tz) && !hit(x, z, tx, tz);
+  free.seeLine = (x, z, tx, tz) => inside(tx, tz) && !hit(x, z, tx, tz, true, true);
+  free.portals = opts.portals || null;
   free.blockerAt = (x, z, tx, tz) => hit(x, z, tx, tz, false)?.src;
   free.step = (x, z, dx, dz) => {
     const tx = Math.max(radius - halfX, Math.min(halfX - radius, x + dx));
@@ -322,6 +328,13 @@ function coarsePath(canStand, x0, z0, x1, z1, memo, maxNodes = COARSE_NODES) {
   const goalSet = new Map(goals.map(([ix, iz, dd]) => [key(ix, iz), dd]));
   const gx = Math.round(x1 / C), gz = Math.round(z1 / C);
   const h = (ix, iz) => { const ax = Math.abs(ix - gx), az = Math.abs(iz - gz); return 1.3 * C * (Math.max(ax, az) + 0.4142 * Math.min(ax, az)); };
+  // bridges: from the cells that see one end to the cells that see the other, by way of both ends
+  const doors = new Map();
+  for (const [a, b] of canStand.portals || []) {
+    const A = near(...a, (cx, cz) => clearLine(canStand, cx, cz, ...a)), B = near(...b, (cx, cz) => clearLine(canStand, cx, cz, ...b)), L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    for (const [from, to, p, q] of [[A, B, a, b], [B, A, b, a]]) for (const [ix, iz, d1] of from) { const k = key(ix, iz); let l = doors.get(k); if (!l) doors.set(k, l = []); for (const [jx, jz, d2] of to) l.push([jx, jz, d1 + L + d2, [p, q]]); }
+  }
+  const via = new Map();
   const g = new Map(), prev = new Map();
   const open = heap();
   for (const [ix, iz, dd] of starts) { const kk = key(ix, iz); if (dd < (g.get(kk) ?? 1e9)) { g.set(kk, dd); prev.set(kk, null); open.push([dd + h(ix, iz), ix, iz]); } }
@@ -337,12 +350,17 @@ function coarsePath(canStand, x0, z0, x1, z1, memo, maxNodes = COARSE_NODES) {
       const c = gc + (dx && dz ? 1.4142 : 1) * C, kk = key(nx, nz);
       if (c >= (g.get(kk) ?? 1e9)) continue;
       if (!clearLine(canStand, ix * C, iz * C, nx * C, nz * C)) continue;
-      g.set(kk, c); prev.set(kk, [ix, iz]); open.push([c + h(nx, nz), nx, nz]);
+      g.set(kk, c); prev.set(kk, [ix, iz]); via.delete(kk); open.push([c + h(nx, nz), nx, nz]);
+    }
+    for (const [nx, nz, cost, way] of doors.get(kc) || []) {
+      const c = gc + cost, kk = key(nx, nz);
+      if (c >= (g.get(kk) ?? 1e9)) continue;
+      g.set(kk, c); prev.set(kk, [ix, iz]); via.set(kk, way); open.push([c + h(nx, nz), nx, nz]);
     }
   }
   if (!end) return null;
   const cells = [];
-  for (let c = end; c; c = prev.get(key(c[0], c[1]))) cells.push([c[0] * C, c[1] * C]);
+  for (let c = end; c; c = prev.get(key(c[0], c[1]))) { cells.push([c[0] * C, c[1] * C]); const v = via.get(key(c[0], c[1])); if (v) cells.push(v[1], v[0]); }
   cells.reverse();
   if (seesGoal) cells.push([x1, z1]);
   // string-pull the whole route (each pull is one clearLine): the hero walks long straight legs

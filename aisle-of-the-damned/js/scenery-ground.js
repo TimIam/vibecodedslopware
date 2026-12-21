@@ -5,6 +5,7 @@
 // Module workers do not inherit the document's import map. Use the same module URL.
 import * as THREE from '../../the-endgame-is-3d/vendor/three/build/three.module.js';
 import { bakeTile, replaceTile } from './scenery-bake.js';
+import { waterField, lakeRadius } from './water.js';
 import { rng } from './rng.js';
 import { CHUNK } from './scale.js';
 import { groundMaterial, paveDetail } from './scenery-detail.js';
@@ -219,8 +220,34 @@ export function makeRelief(spec) {
 // ---------------------------------------------------------------- the painted ground, one window of the world at a time
 // spec: { half, theme, seed, roads:[{pts,w,kind}], ponds:[{x,z,r,seed}], bays:[{x,z,r}], plaza:{x,z,r}|null, camps:[[x,z]], twoRocks, rows:[{x,z,w,d,rot}],
 //         patches:[{x,z,r,color,a}], rects:[{x,z,w,d,color}], bare:[{x,z,r}], river:{x0,x1}, lots }
+// spec.water: { rivers: [{ pts: [[x, z, half width]] }], lakes: [{ x, z, r, seed }] } (js/water.js)
 // The window is the world square [x0, x0 + w] x [z0, z0 + w], drawn into S x S pixels (row 0 = z0). Everything is
 // drawn in metres through the canvas transform. o: { flecks, relief (sample spacing scale: 1 = today, 0 = none) }.
+// Lakes and rivers as outlines `off` metres outside the waterline, for the canvas: one path for all that touch the window.
+const WATER_BOX = new WeakMap();
+function waterBox(b) {
+  let v = WATER_BOX.get(b);
+  if (!v) { v = [1e9, 1e9, -1e9, -1e9]; for (const [x, z, h] of b.pts || [[b.x, b.z, b.r * 1.25]]) { v[0] = Math.min(v[0], x - h); v[1] = Math.min(v[1], z - h); v[2] = Math.max(v[2], x + h); v[3] = Math.max(v[3], z + h); } WATER_BOX.set(b, v); }
+  return v;
+}
+function waterPaths(g, spec, off, x0, z0, x1, z1) {
+  const w = spec.water; if (!w) return false;
+  let any = false;
+  for (const b of [...w.rivers, ...w.lakes]) {
+    const q = waterBox(b); if (q[2] + off < x0 || q[0] - off > x1 || q[3] + off < z0 || q[1] - off > z1) continue;
+    if (!b.pts) { g.beginPath(); for (let i = 0; i < 64; i++) { const a = i / 64 * Math.PI * 2, R = Math.max(0.1, lakeRadius(b, a) + off); g.lineTo(b.x + Math.cos(a) * R, b.z + Math.sin(a) * R); } g.closePath(); g.fill(); any = true; continue; }
+    // only the reach of the river the window sees
+    const P = b.pts, n = P.length, near = p => p[0] > x0 - 24 && p[0] < x1 + 24 && p[1] > z0 - 24 && p[1] < z1 + 24;
+    for (let i = 0; i < n; i++) {
+      if (!near(P[i])) continue;
+      let j = i; while (j + 1 < n && near(P[j + 1])) j++;
+      const lo = Math.max(0, i - 1), hi = Math.min(n - 1, j + 1), L = [], R = [];
+      for (let k = lo; k <= hi; k++) { const a = P[Math.max(0, k - 1)], c = P[Math.min(n - 1, k + 1)], l = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1, h = Math.max(0.1, P[k][2] + off), nx = -(c[1] - a[1]) / l * h, nz = (c[0] - a[0]) / l * h; L.push([P[k][0] + nx, P[k][1] + nz]); R.push([P[k][0] - nx, P[k][1] - nz]); }
+      g.beginPath(); for (const p of L) g.lineTo(p[0], p[1]); for (const p of R.reverse()) g.lineTo(p[0], p[1]); g.closePath(); g.fill(); any = true; i = j;
+    }
+  }
+  return any;
+}
 const ROAD_BOX = new WeakMap();
 function roadBox(rd) { let b = ROAD_BOX.get(rd); if (!b) { b = [1e9, 1e9, -1e9, -1e9]; for (const [x, z] of rd.pts) { b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], z); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], z); } ROAD_BOX.set(rd, b); } return b; }
 export function paintWindow(spec, x0, z0, w, S, o = {}) {
@@ -302,6 +329,10 @@ export function paintWindow(spec, x0, z0, w, S, o = {}) {
   }
   // shores: ponds and bays get a band of shore colour and a dark bed
   for (const p of [...(spec.ponds || []), ...(spec.bays || [])]) { blob(p.x, p.z, p.r * 1.55, T.shore, 0.9); blob(p.x, p.z, p.r * 1.05, T.water[1], 0.85); }
+  if (spec.water) {
+    for (const [off, a] of [[3.4, 0.22], [2.7, 0.3], [2, 0.4], [1.3, 0.5], [0.6, 0.6]]) { g.fillStyle = rgba(T.shore, a); waterPaths(g, spec, off, x0, z0, x1, z1); }
+    for (const [off, a] of [[0.1, 0.4], [-0.7, 0.5], [-1.5, 0.7]]) { g.fillStyle = rgba(T.water[1], a); waterPaths(g, spec, off, x0, z0, x1, z1); }
+  }
   for (const q of spec.waters || []) { if (!touches(q.x, q.z, Math.hypot(q.hw, q.hd) + 6)) continue; g.save(); g.translate(q.x, q.z); g.rotate(-(q.rot || 0)); g.fillStyle = rgba(T.shore, 0.8); g.fillRect(-q.hw - 3, -q.hd - 3, q.hw * 2 + 6, q.hd * 2 + 6); g.fillStyle = rgba(T.water[1], 0.9); g.fillRect(-q.hw, -q.hd, q.hw * 2, q.hd * 2); g.restore(); }
   if (spec.sea) {                                // beach all round an island
     shoreBand(spec, x0, z0, x1, z1, (x, z, ox, oz, off) => { blob(x + ox * (off - 3), z + oz * (off - 3), 7.5, T.shore, 0.5); blob(x + ox * (off + 12), z + oz * (off + 12), 13, T.water[1], 0.8); });
@@ -382,6 +413,7 @@ export function splatWindow(spec, x0, z0, w, S) {
   for (const q of spec.bare || []) sdisc(q.x, q.z, q.r - 0.4);
   if (spec.twoRocks) { const t = spec.twoRocks; sline([t.rock, t.otherRock], 3.2); sdisc(t.rock[0], t.rock[1], 3.6); sdisc(t.otherRock[0], t.otherRock[1], 3.6); }
   for (const p of [...(spec.ponds || []), ...(spec.bays || [])]) { sblob(p.x, p.z, p.r * 1.62, RED, 1); sblob(p.x, p.z, p.r * 1.25, GRN, 1); }
+  if (spec.water) for (let q = 0; q < 5; q++) { s2.fillStyle = `rgba(${RED},0.2)`; waterPaths(s2, spec, 2.9 - q * 0.5, x0, z0, x1, z1); s2.fillStyle = `rgba(${GRN},0.2)`; waterPaths(s2, spec, 1.1 - q * 0.4, x0, z0, x1, z1); }
   if (spec.river) { const xm = (spec.river.x0 + spec.river.x1) / 2, wd = spec.river.x1 - spec.river.x0; srect({ x: xm, z: 0, w: wd + 5, d: EZ * 2 }); srect({ x: xm, z: 0, w: wd + 1, d: EZ * 2 }, GRN); }
   for (const q of spec.waters || []) { srect({ x: q.x, z: q.z, w: q.hw * 2 + 5, d: q.hd * 2 + 5, rot: -(q.rot || 0) }); srect({ x: q.x, z: q.z, w: q.hw * 2 + 1, d: q.hd * 2 + 1, rot: -(q.rot || 0) }, GRN); }
   if (spec.sea) shoreBand(spec, x0, z0, x1, z1, (x, z, ox, oz, off) => { sblob(x + ox * (off - 3), z + oz * (off - 3), 7.5, RED, 0.5); sblob(x + ox * (off + 12), z + oz * (off + 12), 13, GRN, 0.8); sblob(x + ox * (off + 8), z + oz * (off + 8), 12, RED, 0.6); });
@@ -399,6 +431,7 @@ export function bareWindow(spec, x0, z0, w, S) {
   for (const q of [...(spec.rects || []), ...(spec.rows || [])]) { if (!touches(q.x, q.z, Math.hypot(q.w, q.d) / 2)) continue; mg.save(); mg.translate(q.x, q.z); mg.rotate(q.rot || 0); mg.fillRect(-q.w / 2, -q.d / 2, q.w, q.d); mg.restore(); }
   for (const q of spec.bare || []) mdisc(q.x, q.z, q.r);
   for (const q of [...(spec.ponds || []), ...(spec.bays || [])]) mdisc(q.x, q.z, q.r * 1.2);
+  waterPaths(mg, spec, 0.7, x0, z0, x1, z1);
   for (const [x, z] of spec.camps || []) mdisc(x, z, 1.5);
   for (const q of spec.waters || []) { mg.save(); mg.translate(q.x, q.z); mg.rotate(-(q.rot || 0)); mg.fillRect(-q.hw - 1, -q.hd - 1, q.hw * 2 + 2, q.hd * 2 + 2); mg.restore(); }
   if (spec.twoRocks) { mg.lineWidth = 3.6; mg.beginPath(); mg.moveTo(spec.twoRocks.rock[0], spec.twoRocks.rock[1]); mg.lineTo(spec.twoRocks.otherRock[0], spec.twoRocks.otherRock[1]); mg.stroke(); mdisc(spec.twoRocks.rock[0], spec.twoRocks.rock[1], 3.4); mdisc(spec.twoRocks.otherRock[0], spec.twoRocks.otherRock[1], 3.4); }
@@ -440,8 +473,10 @@ export function makeHeight(spec) {
   const gaps = [];
   for (const rd of spec.roads || []) for (let i = 0; i + 1 < rd.pts.length; i++) {
     const a = rd.pts[i], b = rd.pts[i + 1], out = p => Math.abs(p[0]) > HX - 12 || Math.abs(p[1]) > HZ - 12;
-    if (rd.pts.length === 2 || out(a) || out(b)) gaps.push([a, b]);
+    if (rd.pts.length === 2 || out(a) || out(b)) gaps.push([a, b, 2.6]);
   }
+  for (const rv of spec.water?.rivers || []) for (let i = 0; i + 1 < rv.pts.length; i++) { const a = rv.pts[i], b = rv.pts[i + 1]; if (Math.abs(a[0]) > HX - 12 || Math.abs(a[1]) > HZ - 12) gaps.push([a, b, a[2] + 3]); }      // and so do rivers
+  const wetness = spec.water ? waterField(spec.water) : null;
   const segDist = (x, z, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t); };
   const ponds = discGrid(spec.ponds || [], 16, p => p.r * 1.6), bays = discGrid(spec.bays || []);
   const knolls = discGrid(spec.knolls || [], 8), waters = spec.waters || [];
@@ -457,7 +492,7 @@ export function makeHeight(spec) {
       else if (kind === 'void') h = -smooth((e - 3) / 10) * 9;
       else if (kind === 'hills') h = smooth(e / 22) * (1.5 + n * 5.5) + n2 * 0.6 * smooth(e / 8);
       else h = smooth(e / 16) * (1.2 + n * 4.2) + n2 * 0.7 * smooth(e / 6);                       // forest
-      if (h > 0) for (const [a, b] of gaps) h *= smooth((segDist(x, z, a, b) - 2.6) / 9);
+      if (h > 0) for (const [a, b, w] of gaps) h *= smooth((segDist(x, z, a, b) - w) / 9);
     }
     for (const p of ponds(x, z)) {
       const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz), a = Math.atan2(dz, dx), R = p.r * (1 + 0.16 * Math.sin(a * 3 + p.seed) + 0.09 * Math.sin(a * 5 + p.seed * 2.3));
@@ -466,6 +501,7 @@ export function makeHeight(spec) {
     for (const p of bays(x, z)) { const d = Math.hypot(x - p.x, z - p.z); if (d < p.r) h = Math.min(h, -1.7 * smooth((1 - d / p.r) * 2.2)); }
     if (spec.river) { const d = Math.min(x - spec.river.x0, spec.river.x1 - x); if (d > -3) h = Math.min(h, -1.5 * smooth((d + 3) / 5)); }
     for (const w of waters) { const dx = x - w.x, dz = z - w.z, c = Math.cos(w.rot || 0), sn = Math.sin(w.rot || 0), lx = c * dx - sn * dz, lz = sn * dx + c * dz, d = Math.min(w.hw - Math.abs(lx), w.hd - Math.abs(lz)); if (d > -3) h = Math.min(h, -1.5 * smooth((d + 3) / 5)); }
+    if (wetness) { const d = wetness(x, z); if (d > -1) h = Math.min(h, -1.6 * smooth((d + 1) / 4.4)); }      // the waterline sits at d = 0.2
     // knolls: real bumps under things nobody can stand on (boulders, standing stones)
     if (h >= 0) for (const k of knolls(x, z)) { const dx = x - k.x, dz = z - k.z; if (dx * dx + dz * dz < k.r * k.r) { const d = Math.sqrt(dx * dx + dz * dz); const t = smooth(1 - d / k.r); h += k.h * t * t; } }
     return h;

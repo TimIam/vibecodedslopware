@@ -143,6 +143,6 @@ export function sees(w, e, t) {
   const cs = w.canStand;
   if (!cs) return true;
   const n = state(w, e);
-  if (n.losId !== t.id || w.t - n.losT >= 0.25) { n.losId = t.id; n.losT = w.t; n.los = lineClear(cs, e.x, e.z, t.x, t.z); }
+  if (n.losId !== t.id || w.t - n.losT >= 0.25) { n.losId = t.id; n.losT = w.t; n.los = cs.seeLine ? cs.seeLine(e.x, e.z, t.x, t.z) : lineClear(cs, e.x, e.z, t.x, t.z); }
   return n.los;
 }
