@@ -1,0 +1,224 @@
+// Aisle of the Damned: the Handbook. Contextual tips for the first hour (each one appears once, at the moment it
+// matters: the first monster in reach, the first drop on the ground, the first time you stand in your store),
+// and the Handbook window (H) where every tip can be read again next to the key list and the rules.
+//
+//   Tips.init({ G })      once, from main.js
+//   Tips.tick()           from the HUD tick (10 Hz): decides whether a tip should appear or the current one is done
+//   Tips.reset()          forget what has been seen (settings: "Show again")
+//
+// A tip never blocks: it is a card above the chat box with a "Got it" button, it ticks itself off when you do
+// the thing it describes, and it goes away by itself after a while. Automated runs (navigator.webdriver without
+// ?fullflow) and ?notutorial get none; the settings window has the switch for players.
+import * as Prefs from './ui-prefs.js';
+import * as Keys from './ui-keys.js';
+import { glyph, emoteIcon } from './ui-icons.js';
+import { emit, on, automated, flag } from './ui-events.js';
+
+const KEY = 'aotd.tips.v1';
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const CATS = { basics: 'Basics', combat: 'Combat', loot: 'Loot and your bag', craft: 'Gathering and crafting', store: 'Your store', rules: 'Servers and rules' };
+const panelOpen = id => { const p = document.querySelector('#panel-' + id); return !!p && !p.classList.contains('hidden'); };
+const count = o => Object.keys(o || {}).length;
+const stocked = shop => (shop?.fixtures || []).reduce((n, f) => n + f.slots.filter(s => s.item).length, 0);
+const hostile = (G, e) => e && e.alive && !e.dead && e.kind === 'monster' && e.team !== G.hero.team;
+
+// body text: {action} becomes that action's keycap, {move} the four walk keys
+const kbd = id => `<kbd>${esc(Keys.label(id))}</kbd>`;
+const fill = s => s.replace(/\{(\w+)\}/g, (m, id) => (id === 'move' ? `<span class="nb">${['up', 'left', 'down', 'right'].map(kbd).join('')}</span>` : id === 'esc' ? '<kbd>Esc</kbd>' : id === 'skills' ? `<span class="nb">${kbd('skill1')}&ndash;${kbd('skill6')}</span>` : kbd(id)));
+
+// when(c): the moment has come. done(c, s): the player did it (s: what start(c) returned). hold: seconds before it leaves by itself.
+export const TOPICS = [
+  { id: 'move', cat: 'basics', title: 'Getting around', icon: ['map', 'forest'],
+    body: () => 'Click the ground to walk there, or hold {move}. The mouse wheel zooms. A ring on the ground marks someone or something you can use: walk up and press {interact}.',
+    when: c => c.mode === 'field' || c.mode === 'town', start: c => ({ x: c.h.x, z: c.h.z }), done: (c, s) => Math.hypot(c.h.x - s.x, c.h.z - s.z) > 6 },
+  { id: 'pvp', cat: 'rules', title: 'This is a PvP server', icon: ['swords', 'blood'],
+    body: () => 'Practice rivals fight at the Duel Post. Lock your valuables before a duel. You start with <b>6 locks</b>. In exchange you find about 30% more loot, and better loot.',
+    when: c => c.pvp && c.mode === 'field', hold: 26 },
+  { id: 'quest', cat: 'basics', title: 'Work for hire', icon: ['scroll', 'amber'],
+    body: () => 'Anyone with a gold <b class="qm">!</b> has a job for you. Walk up and press {interact}, or click them. Quests pay gold and goods for your shelves; killing monsters is how you level.',
+    when: c => (c.mode === 'field' || c.mode === 'town') && c.G.interactables().some(i => /\[!\]/.test(i.label || '') && c.dist(i) < 16), start: c => ({ n: count(c.ch.quests.active) }), done: (c, s) => count(c.ch.quests.active) > s.n },
+  { id: 'target', cat: 'combat', title: 'Pick a fight', icon: ['sword', 'crimson'],
+    body: () => 'Click a monster to attack it, or press {target} for the nearest one. Its level is on its nameplate: a few levels above yours is a bad idea. {esc} lets go of a target.',
+    when: c => c.mode !== 'town' && c.G.world?.ents.some(e => hostile(c.G, e) && !e.grubb && c.dist(e) < 16), done: c => hostile(c.G, c.G.target) },
+  { id: 'skills', cat: 'combat', title: 'Skills', icon: ['bolt', 'buff'],
+    body: c => `{skills} use your skills: hover one to read what it does. Grey ones are learned at later levels. Each costs ${esc(c.h.resName || 'your resource')} and has a cooldown, so open with the big one and keep swinging.`,
+    when: c => hostile(c.G, c.G.target), start: c => ({ k: c.ch.kills || 0 }), done: (c, s) => (c.ch.kills || 0) > s.k },
+  { id: 'loot', cat: 'loot', title: 'Loot', icon: ['crate', 'crate'],
+    body: () => 'Monsters drop gear for you and goods for your store. Click a drop to pick it up. The beam is its rarity: grey, white, <span class="r-uncommon">green</span>, <span class="r-rare">blue</span>, <span class="r-epic">purple</span>, <span class="r-legendary">orange</span>.',
+    when: c => c.G.ground.some(g => c.dist(g) < 22), start: c => ({ n: c.bagUsed }), done: (c, s) => c.bagUsed > s.n },
+  { id: 'bag', cat: 'loot', title: 'The Bag of Saving', icon: ['backpack', 'sand'],
+    body: c => `{bag} opens your bag. <b>Right-click a slot to lock it.</b> ${c.ch?.bag?.goodsSlot != null || c.ch?.bag?.maxProtected === 7 ? 'You have 27 slots, 6 regular locks and a seventh for goods and materials.' : 'You start with 25 slots and 6 locks.'} ${c.pvp ? 'A practice rival can take items in unlocked slots.' : 'On this PvE server you keep your whole bag.'}`,
+    when: c => (c.bagUsed > 0 && seen.loot) || panelOpen('bag'), start: c => ({ n: c.ch.bag.protected.length }), done: (c, s) => c.ch.bag.protected.length > s.n, hold: 45 },
+  { id: 'gear', cat: 'loot', title: 'New gear', icon: ['chest', 'navy', 'steel'],
+    body: () => 'Double-click a piece of gear in your bag to wear it. Hover it first: the receipt shows what changes against what you have on. Nothing ever binds, so whatever you outgrow can go on a shelf.',
+    when: c => c.ch.bag.slots.some(it => it && it.type === 'gear' && c.canWear(it)), start: c => ({ sig: equipSig(c.ch) }), done: (c, s) => equipSig(c.ch) !== s.sig, hold: 45 },
+  { id: 'cc', cat: 'combat', title: 'Crowd control', icon: ['hourglass', 'cc'],
+    body: () => 'Stuns, roots, snares and mesmerizes last two and a half times as long on monsters. Repeats on the same target wear thin: half, a quarter, then it is immune for 15 seconds. Any damage wakes a mesmerized monster.',
+    when: c => (c.ch.kills || 0) >= 2 && hostile(c.G, c.G.target), hold: 26 },
+  { id: 'gather', cat: 'craft', title: 'Herbs, ore and hides', icon: ['herb', 'forest'],
+    body: () => 'That is a gathering node. Gathering skills are free and you can learn all of them: open Professions ({craft}) and pick Herbalism, Mining or Skinning. Then stand beside the node and press {interact}.',
+    when: c => c.mode === 'field' && c.G.zone?.nodes.some(n => c.G.nodeReady(n) && c.dist(n) < 13), start: c => ({ n: gathered(c.ch) }), done: (c, s) => gathered(c.ch) > s.n, hold: 45 },
+  { id: 'craft', cat: 'craft', title: 'A trade of your own', icon: ['anvil', 'rust'],
+    body: () => 'You may hold one primary craft at a time ({craft}). Crafted gear rolls a quality from 94 to 101, and 100 or better is yellow masterwork. Switching crafts throws the old skill away, so choose once.',
+    when: c => panelOpen('craft') || (c.ch.prof.known.length > 0 && !c.ch.prof.primary), done: c => !!c.ch.prof.primary, hold: 45 },
+  { id: 'map', cat: 'basics', title: 'The Long Counter', icon: ['map', 'sand'],
+    body: () => '{map} opens the world map. Roads you can take right now are green: click one to travel, when you are out of combat. Scroll to zoom the map and drag to move it.',
+    when: c => c.ch.level >= 2 && c.mode === 'field' && !c.G.inCombat(), done: () => panelOpen('map'), hold: 40 },
+  { id: 'town', cat: 'store', title: 'Brindlemarket', icon: ['sign', 'amber'],
+    body: () => 'The market town, and nobody can be attacked inside it. Your store is the gold arrow on the compass. The pawnbroker buys anything for 15% of its worth, the Guild Hall forms groups, the job board hires staff.',
+    when: c => c.mode === 'town', hold: 26 },
+  { id: 'shop', cat: 'store', title: 'Your store', icon: ['shelf', 'crate'],
+    body: () => 'This floor is yours. Buy fixtures from the Store panel on the left and click the floor to place one ({rotate} turns it, right-click cancels). Fill them, set prices, then open the doors.',
+    when: c => c.mode === 'shop', start: c => ({ n: c.G.shop.fixtures.length }), done: (c, s) => c.G.shop.fixtures.length > s.n, hold: 30 },
+  { id: 'stock', cat: 'store', title: 'Stock the shelves', icon: ['box', 'teal', 'wood'],
+    body: () => 'Click a shelf to open it, then drag goods from your bag onto a slot. You can also drop them straight onto the fixture. Shelves take dry goods, fridges take drinks, racks take gear you do not need.',
+    when: c => c.mode === 'shop' && stocked(c.G.shop) === 0 && c.ch.bag.slots.some(it => it && it.type !== 'mat'), done: c => stocked(c.G.shop) > 0, hold: 60 },
+  { id: 'price', cat: 'store', title: 'Name your price', icon: ['pricetag', 'buff'],
+    body: () => 'Every stocked slot has a yellow price tag: type what you want for it. Customers show what they think on their faces, from "cheap" to "robbery", and the Ledger writes down what each look taught you.',
+    when: c => c.mode === 'shop' && stocked(c.G.shop) > 0, start: c => ({ sig: priceSig(c.G.shop) }), done: (c, s) => priceSig(c.G.shop) !== s.sig, hold: 30 },
+  { id: 'open', cat: 'store', title: 'Open the doors', icon: ['door', 'forest'],
+    body: () => 'Press <b>Open doors</b> on the Store panel. Customers browse, then queue at the till: stand behind the checkout to ring them up yourself.',
+    when: c => c.mode === 'shop' && stocked(c.G.shop) > 0 && !c.G.shop.open, done: c => c.G.shop.open, hold: 60 },
+  { id: 'hire', cat: 'store', title: 'Help wanted', icon: ['person', 'navy'],
+    body: () => 'A cashier works the till so the store keeps selling while you are out delving. Hire one from the job board: the <b>Hire</b> button on the Store panel. They take a cut of each sale.',
+    when: c => c.mode === 'shop' && !c.G.shop.cashier && c.G.shop.sales.length > 0, done: c => !!c.G.shop.cashier, hold: 40 },
+  { id: 'dungeon', cat: 'combat', title: 'Dungeons', icon: ['door', 'dark'],
+    body: () => 'Dungeons are built for six: a tank, a healer and damage. None can be soloed at its level. Find players at the Guild Hall party board in Brindlemarket. The glowing portal where you came in is the way out.',
+    when: c => c.mode === 'dungeon', hold: 28 },
+  { id: 'death', cat: 'rules', title: 'Back on your feet', icon: ['revive', 'heal'],
+    body: c => (c.pvp ? 'Monsters leave your bag alone. Losing a duel puts unlocked items at risk.' : 'On a PvE server you wake up nearby with everything you carried.') + ' Death wears down your gear. A vendor or smith can mend it.',
+    when: c => died && c.h.alive, hold: 26 },
+  { id: 'contested', cat: 'rules', title: 'Contested ground', icon: ['shield', 'navy'],
+    body: () => 'Zones with a red X on the map are where the five races meet. Players can see one another here. Duels use practice rivals.',
+    when: c => !c.pvp && c.mode === 'field' && c.G.zone?.contested, hold: 22 },
+];
+const equipSig = ch => Object.values(ch.equip || {}).map(i => i?.uid || i?.name).join();
+const gathered = ch => Object.values(ch.prof?.secondary || {}).reduce((a, b) => a + (b || 0), 0) + (ch.prof?.known?.length || 0);
+const priceSig = shop => shop.fixtures.map(f => f.slots.map(s => s.price || 0).join()).join('|');
+
+// ---------------------------------------------------------------- state
+function load() { try { return JSON.parse(globalThis.localStorage?.getItem(KEY) || 'null') || {}; } catch { return {}; } }
+function save() { try { globalThis.localStorage?.setItem(KEY, JSON.stringify(seen)); } catch { } }
+let seen = load();
+let G = null, card = null, cur = null, st = null, shownAt = 0, gapUntil = 0, ticks = 0, died = false, leaving = 0, canWear = () => true;
+const auto = automated || flag('notutorial');
+export const enabled = () => !auto && !!Prefs.get('tips');
+export const current = () => cur?.id || null;
+export const seenIds = () => Object.keys(seen);
+export function reset() { seen = {}; save(); gapUntil = 0; renderCodex(); }
+function mark(id) { if (!seen[id]) { seen[id] = 1; save(); renderCodex(); } }
+
+export function init(c) {
+  G = c.G; if (c.canWear) canWear = c.canWear;
+  const hud = document.querySelector('#hud');
+  if (hud && !card) {
+    card = document.createElement('div'); card.id = 'tipcard'; card.className = 'hidden'; card.setAttribute('role', 'status');
+    hud.appendChild(card);
+    card.addEventListener('click', ev => {
+      if (ev.target.closest('.tc-ok')) dismiss();
+      else if (ev.target.closest('.tc-all')) { dismiss(); c.openHandbook?.(); }
+    });
+  }
+  mountCodex();
+  on('open', e => { if (e.id === 'help') renderCodex(); });
+  Keys.onChange(() => { renderCodex(); if (cur) paint(); });
+}
+function ctxOf() {
+  const h = G.hero, ch = G.char;
+  return { G, h, ch, mode: G.mode, pvp: ch.ruleset === 'pvp', bagUsed: ch.bag.slots.filter(Boolean).length, dist: o => Math.hypot(o.x - h.x, o.z - h.z), canWear };
+}
+function paint() {
+  if (!card || !cur) return;
+  const c = ctxOf(), n = TOPICS.filter(t => seen[t.id]).length + (seen[cur.id] ? 0 : 1);
+  card.innerHTML = `<i class="tc-ic">${glyph(...cur.icon)}</i><div class="tc-main"><small>Handbook &middot; ${esc(CATS[cur.cat])}</small><b>${esc(cur.title)}</b><p>${fill(cur.body(c))}</p></div>
+    <div class="tc-foot"><span class="tc-n">${n} of ${TOPICS.length}</span><button class="tc-all" title="Every tip, the key list and the rules">Handbook</button><button class="tc-ok primary">Got it</button></div><i class="tc-tick" aria-hidden="true"></i>`;
+}
+function show(t, c) {
+  cur = t; st = t.start?.(c) || {}; shownAt = performance.now();
+  clearTimeout(leaving);
+  paint();
+  card.classList.remove('hidden', 'done', 'out');
+  card.style.animation = 'none'; void card.offsetWidth; card.style.animation = '';
+  emit('tip', { id: t.id });
+}
+function hide(gap) {
+  if (!cur) return;
+  mark(cur.id); cur = null; st = null; gapUntil = performance.now() + gap * 1000;
+  card.classList.add('out');
+  clearTimeout(leaving); leaving = setTimeout(() => { if (!cur) card.classList.add('hidden'); card.classList.remove('out', 'done'); }, 260);
+}
+export function dismiss() { hide(2.5); }
+function complete() {
+  if (!cur) return;
+  mark(cur.id); const was = cur; cur = null; st = null; gapUntil = performance.now() + 5000;
+  card.classList.add('done');
+  clearTimeout(leaving); leaving = setTimeout(() => { if (cur) return; card.classList.add('out'); leaving = setTimeout(() => { if (!cur) card.classList.add('hidden'); card.classList.remove('out', 'done'); }, 260); }, 1300);
+  emit('tip', { id: was.id, done: true });
+}
+// tests and screenshots: put a given tip up now
+export function force(id) { const t = TOPICS.find(x => x.id === id); if (!t || !G?.hero || !card) return false; show(t, ctxOf()); return true; }
+
+const quiet = () => document.body.classList.contains('cine') || !!document.querySelector('.modal:not(.hidden), #sysmenu:not(.hidden), #loading:not(.hidden)');
+export function tick() {
+  if (!G?.hero || !G.char || !card) return;
+  if (!G.hero.alive) died = true;
+  if (!enabled()) { if (cur) { cur = null; card.classList.add('hidden'); } return; }
+  const now = performance.now();
+  if (cur) {
+    const c = ctxOf();
+    let ok = false; try { ok = !!cur.done?.(c, st); } catch { }
+    if (ok) complete();
+    else if (now - shownAt > (cur.hold || 60) * 1000 && !card.matches(':hover')) hide(4);
+    return;
+  }
+  if (++ticks % 4 || now < gapUntil || quiet()) return;        // look for the next one a few times a second
+  const c = ctxOf();
+  for (const t of TOPICS) {
+    if (seen[t.id]) continue;
+    let go = false; try { go = !!t.when(c); } catch { }
+    if (go) { if (t.id === 'death') died = false; show(t, c); return; }
+  }
+}
+
+// ---------------------------------------------------------------- the Handbook window (#panel-help)
+let codex = null, tab = 'tips';
+function mountCodex() {
+  const p = document.querySelector('#panel-help'); if (!p || codex) return;
+  const h3 = p.querySelector('header h3'); if (h3) h3.textContent = 'Handbook';
+  codex = p.querySelector('.help') || p.appendChild(document.createElement('div'));
+  codex.className = 'help codex';
+  codex.addEventListener('click', ev => {
+    const b = ev.target.closest('[data-cx]'); if (b) { tab = b.dataset.cx; renderCodex(); return; }
+    if (ev.target.closest('[data-cxreset]')) reset();
+  });
+  renderCodex();
+}
+const RULES = [
+  ['Rarity', '<span class="r-poor">poor</span> &middot; <span class="r-common">common</span> &middot; <span class="r-uncommon">uncommon</span> &middot; <span class="r-rare">rare</span> &middot; <span class="r-epic">epic</span> &middot; <span class="r-legendary">legendary</span> &middot; <span class="r-masterwork">masterwork</span> (crafted, quality 100+). Nothing binds: anything can be sold, shelved or traded.'],
+  ['Levels', 'Level 25 is the cap. Killing monsters is how you level; quests mostly pay gold and goods. Dungeons open at 5, 10, 15, 20 and 25 and want a group of six.'],
+  ['Crowd control', 'Lasts 2.5 times as long on monsters as on players. Diminishing returns per kind: full, half, a quarter, then immune for 15 seconds.'],
+  ['PvE servers', 'Players cannot attack each other. Dying sends you back with everything you carried.'],
+  ['PvP servers', 'At the Duel Post, a practice rival can take items in unlocked slots. Equipped gear stays with you. You start with 6 locks and 25 slots. The Bag of Holding On adds two slots and a seventh lock for goods or materials.'],
+  ['Quick items', 'Double-click a consumable in your bag to use it. Drag it onto one of the four buttons under the bag to assign a shortcut. Change the keys in Settings.'],
+  ['Repairs', 'Kills and deaths wear down your gear. Worn-out gear gives half its usual bonuses. Visit a vendor or smith to pay for repairs.'],
+  ['Job board', 'Choose Hire inside your store to manage staff and the returns desk. Cashiers take a fee per sale. Other staff earn daily wages. The legendary Register can run the till on its own.'],
+  ['Your store', `Customers judge every price: <i class="em">${emoteIcon('cheap')}</i> cheap, <i class="em">${emoteIcon('fair')}</i> fair, <i class="em">${emoteIcon('pricey')}</i> pricey, <i class="em">${emoteIcon('robbery')}</i> robbery. The pawnbroker pays 15%; your own shelf gets the rest. Staff keep it running while you are away.`],
+  ['Crafting', 'One primary craft, every gathering skill. Crafted gear rolls quality 94 to 101, and only a maxed crafter can roll a 101.'],
+  ['Windows', 'Drag a window by its title bar; it reopens where you left it. Double-click the bar to send it home. Esc closes them all.'],
+];
+export function renderCodex() {
+  if (!codex) return;
+  const tabs = [['tips', 'Tips'], ['keys', 'Keys'], ['rules', 'Rules']];
+  let body = '';
+  if (tab === 'tips') {
+    const c = G?.hero && G.char ? ctxOf() : null, n = TOPICS.filter(t => seen[t.id]).length;
+    body = `<p class="cx-lead">${n} of ${TOPICS.length} tips seen. They appear once, when they matter; every one is here to read again.${enabled() ? '' : ' <b>Tips are switched off</b> (Settings, or this is an automated run).'} <button data-cxreset title="Forget which tips you have seen, so they appear again">Show them again</button></p>` +
+      Object.entries(CATS).map(([cat, name]) => `<h4>${esc(name)}</h4>` + TOPICS.filter(t => t.cat === cat).map(t => { let txt = ''; try { txt = fill(t.body(c || { pvp: false, h: {} })); } catch { } return `<div class="cx-tip${seen[t.id] ? ' seen' : ''}"><i>${glyph(...t.icon)}</i><div><b>${esc(t.title)}${seen[t.id] ? '<em title="You have seen this tip">seen</em>' : ''}</b><p>${txt}</p></div></div>`; }).join('')).join('');
+  } else if (tab === 'keys') {
+    const groups = [...new Set(Keys.ACTIONS.map(a => a.group))];
+    body = `<p class="cx-lead">Your keys right now. Change any of them in Settings, on the Keys page.</p><div class="cx-keys">${groups.map(gr => `<div><h4>${esc(gr)}</h4>${Keys.ACTIONS.filter(a => a.group === gr).map(a => `<div class="cx-key"><span>${esc(a.label)}</span><i>${Keys.keysOf(a.id).map(k => `<kbd>${esc(Keys.pretty(k))}</kbd>`).join('') || '<em>none</em>'}</i></div>`).join('')}</div>`).join('')}
+      <div><h4>Always</h4>${Keys.FIXED.map(([what, ks, note]) => `<div class="cx-key"><span>${esc(what)}${note ? `<small>${esc(note)}</small>` : ''}</span><i>${ks.map(k => `<kbd>${esc(k)}</kbd>`).join('')}</i></div>`).join('')}</div></div>`;
+  } else body = RULES.map(([k, v]) => `<div class="cx-rule"><b>${esc(k)}</b><p>${v}</p></div>`).join('');
+  codex.innerHTML = `<div class="cx-tabs" role="tablist">${tabs.map(([id, label]) => `<b data-cx="${id}" role="tab" tabindex="0" aria-selected="${tab === id}" class="${tab === id ? 'on' : ''}">${label}</b>`).join('')}</div><div class="cx-body">${body}</div>`;
+}
+export const state = () => ({ enabled: enabled(), current: current(), seen: seenIds(), total: TOPICS.length, tab });

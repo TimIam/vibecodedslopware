@@ -241,7 +241,7 @@
     for (const key in state) state[key] = Math.round(state[key] * 1000) / 1000;
     avatar.set(state);
     $('mouthMeter').style.width = state.mouth * 100 + '%';
-    if (location.pathname.startsWith("/m/") && !sending) {
+    if (location.protocol.startsWith('http') && !sending) {
       sending = true;
       fetch('/state', { method: 'POST', body: JSON.stringify(state) }).catch(() => {}).finally(() => { sending = false; });
     }

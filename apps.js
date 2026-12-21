@@ -55,7 +55,7 @@ window.SLOPWARE = {
   "dreidel": {
    "visits": 0,
    "prompts": 2,
-   "tokens": 872527,
+   "tokens": 1239650,
    "sharedWith": null,
    "versions": [
     {
@@ -70,7 +70,160 @@ window.SLOPWARE = {
      "date": "2026-12-19T12:55:30-07:00",
      "note": "Versions, share card and SEO tags for Nun of Your Business",
      "prompts": 1,
-     "tokens": 383411
+     "tokens": 750534
+    }
+   ]
+  },
+  "aisle-of-the-damned": {
+   "visits": 0,
+   "prompts": null,
+   "tokens": null,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-20T15:37:38-07:00",
+     "note": "Launch Aisle of the Damned with multiplayer shops and faster travel"
+    },
+    {
+     "n": 2,
+     "date": "2026-12-20T15:38:08-07:00",
+     "note": "Register the game in the site catalog and sitemap"
+    },
+    {
+     "n": 3,
+     "date": "2026-12-20T15:43:51-07:00",
+     "note": "Redesign the title screen around the midnight checkout and simplify the main menu"
+    },
+    {
+     "n": 4,
+     "date": "2026-12-20T16:06:34-07:00",
+     "note": "Enable open-world PvP with town protection and shared multiplayer combat"
+    },
+    {
+     "n": 5,
+     "date": "2026-12-20T16:20:32-07:00",
+     "note": "Give ten classes distinct PvP loadouts and validate field movement on the server"
+    },
+    {
+     "n": 6,
+     "date": "2026-12-20T16:22:43-07:00",
+     "note": "Exercise validated shop travel and stop QA movement before logout"
+    },
+    {
+     "n": 7,
+     "date": "2026-12-20T16:43:38-07:00",
+     "note": "Validate terrain paths and cover on the server and balance moving PvP across ten classes"
+    },
+    {
+     "n": 8,
+     "date": "2026-12-20T16:56:06-07:00",
+     "note": "Fix PvE joins stuck on \"Finding a server\" and add a music mute"
+    },
+    {
+     "n": 9,
+     "date": "2026-12-20T19:11:50-07:00",
+     "note": "Make Aisle of the Damned's world WoW-sized with buyable city buildings"
+    },
+    {
+     "n": 10,
+     "date": "2026-12-20T19:22:47-07:00",
+     "note": "Show rent and tax due times from the live server's ISO timestamps"
+    },
+    {
+     "n": 11,
+     "date": "2026-12-20T20:13:21-07:00",
+     "note": "Make W walk up the screen and S down"
+    },
+    {
+     "n": 12,
+     "date": "2026-12-20T20:13:21-07:00",
+     "note": "Make shop interiors about four times bigger"
+    },
+    {
+     "n": 13,
+     "date": "2026-12-21T02:19:09-07:00",
+     "note": "Size shop floors by price and make fixtures bought"
+    },
+    {
+     "n": 14,
+     "date": "2026-12-21T02:43:53-07:00",
+     "note": "Give online shelves, fridges and bins the game's slot counts"
+    },
+    {
+     "n": 15,
+     "date": "2026-12-21T07:59:42-07:00",
+     "note": "Add a debug menu, a trolley mount and loading-dock fast travel"
+    },
+    {
+     "n": 16,
+     "date": "2026-12-21T08:13:26-07:00",
+     "note": "unidentified mushrooms anyone picks, mycologists identify"
+    },
+    {
+     "n": 17,
+     "date": "2026-12-21T08:20:16-07:00",
+     "note": "Make the fields about four times as dense with monsters"
+    },
+    {
+     "n": 18,
+     "date": "2026-12-21T08:39:43-07:00",
+     "note": "Add a WoW-style pet bar for the Wrangler's Cart Golem"
+    },
+    {
+     "n": 19,
+     "date": "2026-12-21T08:47:14-07:00",
+     "note": "Add rare spawns and raise kill and quest XP"
+    },
+    {
+     "n": 20,
+     "date": "2026-12-21T08:47:19-07:00",
+     "note": "monsters path round pillars, walls and corners"
+    },
+    {
+     "n": 21,
+     "date": "2026-12-21T08:53:37-07:00",
+     "note": "Make the Cart Golem extra bag space that spills when it dies"
+    },
+    {
+     "n": 22,
+     "date": "2026-12-21T09:00:31-07:00",
+     "note": "Give XP for crafting, gathering and PvP kills; add Trade Orders"
+    },
+    {
+     "n": 23,
+     "date": "2026-12-21T09:11:14-07:00",
+     "note": "Keep city street lamps off the streets"
+    },
+    {
+     "n": 24,
+     "date": "2026-12-21T09:31:29-07:00",
+     "note": "Add townsfolk to every city and hub, and gate guards that cut down monsters"
+    },
+    {
+     "n": 25,
+     "date": "2026-12-21T09:37:19-07:00",
+     "note": "Guards defend a zone round each town; no reward when guards did 30% or more"
+    },
+    {
+     "n": 26,
+     "date": "2026-12-21T09:38:05-07:00",
+     "note": "death is a corpse run on both rulesets"
+    },
+    {
+     "n": 27,
+     "date": "2026-12-21T11:19:04-07:00",
+     "note": "quest arrow, and a minimap town arrow instead of the town line"
+    },
+    {
+     "n": 28,
+     "date": "2026-12-21T11:35:12-07:00",
+     "note": "Give every character a studio flat with a shop and a bank chest"
+    },
+    {
+     "n": 29,
+     "date": "2026-12-21T13:07:37-07:00",
+     "note": "Add lakes, rivers and bridges throughout the lands"
     }
    ]
   },
@@ -385,6 +538,26 @@ window.SLOPWARE = {
      "n": 2,
      "date": "2026-12-19T17:41:29-07:00",
      "note": "five VTuber models behind one selector, download page and zip"
+    },
+    {
+     "n": 3,
+     "date": "2026-12-19T17:51:00-07:00",
+     "note": "Versions, share card and SEO tags for Orbital Bear"
+    },
+    {
+     "n": 4,
+     "date": "2026-12-20T04:15:30-07:00",
+     "note": "Steady Orbital Bear tracking without reducing head range"
+    },
+    {
+     "n": 5,
+     "date": "2026-12-20T04:22:58-07:00",
+     "note": "Ship Amanita and Signal in Orbital Bear Studio"
+    },
+    {
+     "n": 6,
+     "date": "2026-12-20T04:25:53-07:00",
+     "note": "Ship Orbital Bear Studio for macOS"
     }
    ]
   },
@@ -1743,6 +1916,21 @@ window.SLOPWARE = {
     }
    ]
   },
+  "dead-air": {
+   "visits": 0,
+   "prompts": 4,
+   "tokens": 562667,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-21T13:17:56-07:00",
+     "note": "an original 16-bit public access TV JRPG with five endings",
+     "prompts": 4,
+     "tokens": 562667
+    }
+   ]
+  },
   "ceasefire": {
    "visits": 0,
    "prompts": 5,
@@ -3047,19 +3235,6 @@ window.SLOPWARE = {
      "n": 4,
      "date": "2026-12-16T13:43:25-07:00",
      "note": "OBS-style camera overlay"
-    }
-   ]
-  },
-  "aisle-of-the-damned": {
-   "visits": 0,
-   "prompts": null,
-   "tokens": null,
-   "sharedWith": null,
-   "versions": [
-    {
-     "n": 1,
-     "date": "2026-12-20T15:37:38-07:00",
-     "note": "Launch Aisle of the Damned with multiplayer shops and faster travel"
     }
    ]
   }

@@ -1,0 +1,1482 @@
+// The game state and simulation: character, the world's zones (world.js), Brindlemarket, dungeon instances,
+// the Two Rocks, quests and the story, professions, your shop, visiting neighbours, PvP duels. No DOM and no
+// three.js, so it runs (and is tested) in node too. main.js renders it.
+//
+// Combat is js/combat.js through the fight.js adapter (one engine for the client, the duel sim and a future
+// server). Server-backed state goes through online.js; the local save stays the offline path.
+import * as Bag from './bag.js';
+import * as Shop from './shop.js';
+import { canStand, slide, findPath } from './dungeon.js';
+import { outdoorSurface, pathTo } from './nav.js';
+import * as F from './fight.js';
+import * as D from './data.js';
+import * as Net from './online.js';
+import * as W from './world.js';
+import * as I from './items.js';
+import * as Q from './quests.js';
+import * as Z from './zone.js';
+import * as Craft from './crafting.js';
+import { createTwoRocks, stepTwoRocks, noteEvents, grubbOf, repossessors, encounterStatus } from './grubb.js';
+import { CLASSES } from './classes.js';
+import { LEGENDARIES } from './story.js';
+import { rng, hashStr } from './rng.js';
+import * as WBoss from './worldboss.js';
+import { ECON, repairCost } from './economy.js';
+
+const C = F.C;
+export const TOWN = {
+  half: [30, 26],
+  spots: [
+    { id: 'store', kind: 'store', label: 'Your Store', x: 0, z: -14, door: [0, -9.5], r: 5, model: 'town_store' },
+    { id: 'gate', kind: 'gate', label: 'Road to the Middling Wood (the Two Rocks)', x: 0, z: 21, door: [0, 17.5], r: 4, model: 'town_gate' },
+    { id: 'vendor', kind: 'vendor', label: 'Pawnbroker Quill (vendor)', x: -9, z: 3, door: [-9, 4.6], r: 0.8, model: 'staff_janitor' },
+    { id: 'smithy', kind: 'smithy', label: 'Smithy (professions, crafting, supplies)', x: -18, z: -6, door: [-18, -2], r: 5, model: 'town_smithy' },
+    { id: 'guild', kind: 'guild', label: 'Guild Hall (party board)', x: 18, z: -6, door: [18, -1.5], r: 5, model: 'town_guildhall' },
+    { id: 'cellar', kind: 'cellar', label: 'Founders\' Stall trapdoor: The Root Cellar (dungeon, level 5)', x: -13, z: 12, door: [-13, 13.5], r: 0.8, model: 'dun_stairs' },
+    { id: 'duel', kind: 'duel', label: 'Duel Post (PvP test fight)', x: 10, z: 9, door: [10, 10.5], r: 0.8, model: 'fix_sign_price', pvpOnly: true },
+  ],
+  houses: [[-22, 12], [22, 12], [-22, -18], [22, -18]],
+};
+const townFree = outdoorSurface([
+  ...TOWN.spots.filter(s => s.r > 1),
+  ...TOWN.houses.map(([x, z]) => ({ x, z, r: 3.6 })),
+  ...Z.TOWN_BLOCKERS,
+], ...TOWN.half);
+const SHOP_OFF = [Shop.SHOP_W / 2, Shop.SHOP_D / 2];
+export const shopToWorld = (x, z) => [x - SHOP_OFF[0], z - SHOP_OFF[1]];
+export const worldToShop = (x, z) => [x + SHOP_OFF[0], z + SHOP_OFF[1]];
+const DUNGEON_ZONE = Object.fromEntries(W.DUNGEONS.map(d => [d.id, d.entrances[0]]));
+// A commissioned craft (a legendary chain's craft_order step): a master of that profession makes one attempt
+// per fee, at items.js's quality odds for max skill on a level-25 recipe. A character who is that craftsman
+// (skill for a level-25 recipe) makes the attempt for free at their own odds.
+export const CRAFT_ORDER = { fee: ECON.craftOrderFee, level: W.MAX_LEVEL };
+// The quick slots (the potion keys): what each one drinks or throws until you put something else on it.
+export const QUICK_SLOTS = 4;
+export const QUICK_DEFAULT = ['healing_tonic', 'pepper_bomb', 'shiv_poison', 'vigor_elixir'];
+export const WEAR_MAX = 1.2;             // gear is worn out at economy.js ECON.repair.wornAt (1); it cannot get much worse
+export const WORLD_BOSS_RESPAWN = 180;   // seconds
+// Where to go for the steps whose text does not say (shown after the step in the quest log and tracker).
+const STEP_HINT = {
+  craft_order: '(Place the commission at the Smithy or with any crafting supplier: the crafting window lists it.)',
+  overtime: '(The Overtime door stands beside the dungeon\'s own entrance.)',
+};
+
+// The town's NPCs: Act 1 cast and Brindlemarket's quest givers.
+function townNpcs() {
+  const out = [];
+  for (const [id, n] of Object.entries(Z.STORY_NPC_NAMES)) { const s = Z.storyNpcSpot(id); if (s && s[0] === 'town') out.push({ id, kind: 'story', name: n, x: s[1], z: s[2] }); }
+  Z.townQuestGivers().forEach((n, i) => out.push({ id: n.id, kind: 'giver', name: n.name, role: n.role, x: [-6, 6, 13][i] ?? i * 3, z: [8, 8, 2][i] ?? 6 }));
+  return out;
+}
+
+// A class's starting weapons and chest, rolled by items.js (common, level 1) so every skill that needs a slot works.
+// A new hero starts with its class's signature piece where it has one (js/chars.js GEAR: the bouncer's club, the
+// greeter's megaphone, the stocker's cans), so a level 1 character already looks like its class. Type only: the
+// same common level 1 roll as any other starter.
+const STARTER_TYPE = { bouncer: { main_hand: 'mace' }, shift_lead: { main_hand: 'mace' }, stocker: { ranged: 'thrown' }, greeter: { instrument: 'horn' } };
+function starterKit(r, cls) {
+  const cg = I.CLASS_GEAR[cls], out = {}, sig = STARTER_TYPE[cls] || {};
+  for (const s of ['main_hand', 'off_hand', 'ranged', 'instrument']) if (cg[s].length) out[s] = I.makeItem(r, { base: cg[s].includes(sig[s]) ? sig[s] : cg[s][0], level: 1, rarity: 'common', profile: cls });
+  out.chest = I.makeItem(r, { base: `${cg.armor}_chest`, level: 1, rarity: 'common', profile: cls });
+  return out;
+}
+export function newCharacter({ name, race, cls, ruleset }, r = rng(hashStr(name || 'x'))) {
+  const raceDef = W.RACE[race] || W.RACES[0];
+  return { name: name || 'Delver', race: raceDef.id, cls: cls || 'bouncer', ruleset: ruleset || 'pve', level: 1, xp: 0, gold: 60, bag: Bag.newBag(), equip: starterKit(r, cls || 'bouncer'),
+    kills: 0, shop: null, zone: raceDef.startZone, pos: null, quests: Q.newQuestState(), prof: Craft.newProfessions(name || 'you'), flags: {},
+    wear: 0, quick: [null, null, null, null], buffs: [], rocks: [null, null] };
+}
+
+export function createGame({ seed = 1 } = {}) {
+  D.setItemsModule(I);
+  const classes = Object.fromEntries(Object.entries(CLASSES).map(([id, c]) => [id, { id, name: c.name, roles: c.roles, desc: c.fantasy, armorType: c.armor, resource: c.resource.type, abilities: c.abilities }]));
+  const G = {
+    mode: 'title', classes, time: 0, seed, r: rng(seed), char: null, server: null, hero: null, world: null, floor: null, zone: null, zoneId: null, inst: null,
+    ground: [], chests: [], corpses: [], nodeCd: {}, target: null, moveTo: null, pending: null, input: { dx: 0, dz: 0 }, log: [], shop: null, visit: null, neighbors: [],
+    others: [], party: [], duel: null, deathReport: null, fx: [], built: 0, enc: null, dialog: null, popup: null, ui: null, returnTo: null, respawns: [],
+    netPending: { items: [], gold: 0, xp: 0, t: 0 }, soldListings: [], dungeonCleared: false, craftResult: null, wbDown: {}, storyLevel: 0,
+    itemCd: {}, channel: null, lastPlayerDmg: -999, rocksReadyAt: 0,
+  };
+  const say = (msg, kind = 'info') => { const last = G.log.at(-1); if (last && last.msg === msg && G.time - last.t < 1.5) return; G.log.push({ t: G.time, msg, kind }); if (G.log.length > 80) G.log.shift(); };
+  G.say = say;
+  G.xpToNext = L => (L >= W.MAX_LEVEL ? Infinity : W.xpToLevel(L));
+
+  // ---------- character ----------
+  G.clsDef = () => G.classes[G.char.cls];
+  // what the gear still gives (economy.js: worn-out gear gives less) and what the bottles add on top
+  const liveBuffs = () => (G.char.buffs || []).filter(b => b.until > G.time);
+  const heroExtra = () => ({ wear: G.char.wear || 0, stats: liveBuffs().filter(b => b.item.effect === 'buff').reduce((s, b) => { s[b.item.stat] = (s[b.item.stat] || 0) + b.item.potency; return s; }, {}) });
+  G.gearStats = () => F.gearBonuses(G.char.cls, G.char.level, G.char.equip, heroExtra()).stats;
+  G.rebuildHero = () => { if (G.hero && !G.pvp?.active) F.refreshHero(G.hero, G.char.level, G.char.equip, undefined, heroExtra()); return G.hero; };
+  G.counts = () => Craft.bagCounts(G.char.bag);
+  function addToBag(item) {
+    if (!item.uid) item.uid = 'u' + Math.floor(G.r() * 1e9).toString(36) + (G.built++).toString(36);
+    return Bag.addItem(G.char.bag, item);
+  }
+  G.give = item => addToBag(item);
+
+  let stopPositions, stopShop, refreshing;
+  G.refreshNeighbors = () => {
+    if (!refreshing) refreshing = Net.listNeighbors().then(list => {
+      G.neighbors = list;
+      const visiting = G.visit && list.find(n => n.ownerId === G.visit.ownerId);
+      if (visiting) Object.assign(G.visit.shop, visiting.shop);
+      return list;
+    }).finally(() => { refreshing = null; });
+    return refreshing;
+  };
+  G.start = async ({ name, race, cls, ruleset }) => {
+    stopPositions?.(); stopShop?.();
+    const saved = await Net.loadCharacter(name);
+    G.char = saved && saved.cls === cls && saved.ruleset === ruleset && saved.quests ? reviveChar(saved) : newCharacter({ name, race, cls, ruleset }, G.r);
+    G.server = await Net.joinServer({ ruleset, name, cls, race: G.char.race });
+    G.shop = G.char.shop ? reviveShop(G.char.shop) : starterShop();
+    // Offline cooldowns use simulation seconds, just like the buffs saved below.
+    G.itemCd = {};
+    for (const [category, left] of Object.entries(G.char.cooldowns || {})) {
+      if (Number.isFinite(left) && left > 0) G.itemCd[category] = G.time + left;
+    }
+    G.party = [{ id: 'me', name: G.char.name, cls: G.char.cls, level: G.char.level, me: true }];
+    stopPositions = Net.onPositions(list => { G.others = list; });
+    if (!saved && !Net.isOnline()) { addToBag(D.makeGood('slime_jelly', 4)); addToBag(D.makeGood('mushroom_caps', 3)); addToBag(D.makeGood('bone_meal', 2)); }
+    if (Net.hasServerCharacter()) {
+      const loaded = await G.syncServer({ flush: false, initial: true });
+      if (Net.isOnline() && !loaded.ok) throw new Error(loaded.error || 'Unable to load the character from this server.');
+    }
+    G.neighbors = await Net.listNeighbors();
+    if (Net.isOnline()) {
+      // Broadcasts only invalidate cached views. Prices, purchases and gold always come from RPCs.
+      let pendingRefresh, ownerChanged = false;
+      const remove = Net.onShopChange(house => {
+        if (house !== G.shop.netId && G.mode !== 'town' && G.visit?.ownerId !== house) return;
+        if (house === G.shop.netId) ownerChanged = true;
+        if (pendingRefresh) return;
+        pendingRefresh = setTimeout(() => {
+          pendingRefresh = null;
+          if (ownerChanged) G.syncServer();
+          ownerChanged = false;
+          if (G.mode === 'town' || G.mode === 'visit') G.refreshNeighbors();
+        }, 600);
+      });
+      stopShop = () => { clearTimeout(pendingRefresh); remove(); };
+    }
+    const started = refreshStory();
+    G.enter(G.char.zone === 'town' ? 'town' : 'field', { zone: G.char.zone, at: G.char.pos ? [G.char.pos.x, G.char.pos.z] : undefined });
+    say(`Joined ${G.server.name} (${G.server.pop}/${G.server.cap})${G.server.online ? '' : ' - offline mode'}.`);
+    if (ruleset === 'pvp') say((Net.isOnline() ? 'Players can attack outside safe towns. ' : '') + 'The Duel Post uses a practice rival. Only protected bag slots are safe in PvP.', 'warn');
+    if (!G.char.flags.introSeen) {
+      const intro = started.map(id => Z.storyChainFor(G.char.race).find(l => l.id === id)).find(l => l?.kind === 'race_intro');
+      const R = W.RACE[G.char.race];
+      G.popup = { title: intro ? `${R.name}: ${intro.title}` : R.name, text: `${R.lore}\n\n${intro ? intro.steps[0].text : ''}`, kind: 'story' };
+      G.char.flags.introSeen = true;
+    }
+    if (Net.isOnline()) await G.save();
+    return G.char;
+  };
+  function reviveChar(c) {
+    const ch = { ...newCharacter(c, G.r), ...c };
+    ch.bag = c.bag?.slots ? Bag.cloneBag(c.bag) : Bag.newBag();
+    ch.quests = { ...Q.newQuestState(), ...(c.quests || {}) };
+    for (const o of ch.quests.owed || []) { delete o.asking; delete o.retryAt; }
+    ch.prof = { ...Craft.newProfessions(c.name), ...(c.prof || {}) };
+    ch.flags = c.flags || {};
+    if (ch.flags.legendaries?.includes('leg_bag_holding_on')) Bag.upgradeToHoldingOn(ch.bag);
+    ch.wear = c.wear || 0; ch.quick = Array.isArray(c.quick) ? c.quick.slice(0, QUICK_SLOTS) : [null, null, null, null];
+    ch.rocks = Array.isArray(c.rocks) ? c.rocks : [null, null];
+    ch.buffs = (c.buffs || []).filter(b => b?.item && b.left > 0).map(b => ({ item: b.item, until: G.time + b.left }));   // saved as time left
+    return ch;
+  }
+  function starterShop() {
+    const s = Shop.newShop(hashStr(G.char.name) || 7, G.char.name);
+    Shop.placeFixture(s, 'fix_shelf', 3, 3, 0);
+    Shop.placeFixture(s, 'fix_checkout', 7, 6, 0);
+    return s;
+  }
+  function reviveShop(saved) {
+    const s = Shop.newShop(saved.seed || 7, G.char.name);
+    for (const f of saved.fixtures || []) { const r = Shop.placeFixture(s, f.type, f.x, f.z, f.rot || 0); if (r.ok) f.slots?.forEach((sl, i) => { if (sl?.item && r.fixture.slots[i]) r.fixture.slots[i] = { item: sl.item, price: sl.price }; }); }
+    s.ledger = saved.ledger || {}; s.cashier = saved.cashier || null; s.open = !!saved.open;
+    s.staff = (saved.staff || []).filter(x => Shop.STAFF.some(y => y.id === x.id)); s.returnsDesk = !!saved.returnsDesk;
+    if (Array.isArray(saved.returnable)) s.returnable = saved.returnable.slice(-Shop.RETURNS.keep);
+    for (const k of ['time', 'day', 'earned', 'feesPaid', 'rentPaid', 'wagesPaid', 'tipsDay', 'tipsToday', 'tipsTotal', 'npcDay', 'npcSpent', 'caught', 'returned']) if (typeof saved[k] === 'number') s[k] = saved[k];
+    return s;
+  }
+  G.snapshot = () => ({
+    ...G.char, bag: Bag.cloneBag(G.char.bag), server: G.server?.name, buffs: liveBuffs().map(b => ({ item: b.item, left: Math.round(b.until - G.time) })),
+    zone: G.mode === 'field' ? G.zoneId : G.mode === 'town' ? 'town' : G.char.zone, pos: G.hero && (G.mode === 'field' || G.mode === 'town') ? { x: G.hero.x, z: G.hero.z } : G.char.pos,
+    cooldowns: Object.fromEntries(Object.entries(G.itemCd).filter(([, until]) => until > G.time).map(([category, until]) => [category, until - G.time])),
+    shop: { seed: G.shop.seed, open: G.shop.open, cashier: G.shop.cashier, ledger: G.shop.ledger, staff: G.shop.staff, returnsDesk: G.shop.returnsDesk, returnable: G.shop.returnable, earned: G.shop.earned, time: G.shop.time, day: G.shop.day, feesPaid: G.shop.feesPaid, rentPaid: G.shop.rentPaid,
+      wagesPaid: G.shop.wagesPaid, tipsDay: G.shop.tipsDay, tipsToday: G.shop.tipsToday, tipsTotal: G.shop.tipsTotal, npcDay: G.shop.npcDay, npcSpent: G.shop.npcSpent, caught: G.shop.caught, returned: G.shop.returned, fixtures: G.shop.fixtures.map(f => ({ type: f.type, x: f.x, z: f.z, rot: f.rot, slots: f.slots })) },
+  });
+  G.save = () => Net.saveCharacter(G.snapshot());
+
+  // ---------- modes ----------
+  function spawnHero(x, z) {
+    const old = G.hero;
+    const h = F.makeHero(G.world, G.char.cls, { x, z, name: G.char.name, level: G.char.level, equip: G.char.equip, extra: heroExtra() });
+    h.race = G.char.race; h.purse = G.char.gold;
+    for (const b of liveBuffs()) F.addConsumableAura(G.world, h, b.item, b.until - G.time);      // the bottles you drank come with you
+    if (old) { h.hp = Math.max(1, Math.round(h.maxHp * Math.min(1, old.hp / old.maxHp || 1))); if (h.res.type !== 'rage') h.res.cur = Math.min(h.res.max, old.res.cur); }
+    if (!old || old.hp <= 0) h.hp = h.maxHp;
+    G.hero = h;
+    return h;
+  }
+  // A group member's gear: what a player of that class and level would be wearing (an uncommon piece from
+  // items.js in every slot the class fills), rolled once per member and level so it is the same in every zone.
+  // Without it a companion fought bare: no gear power, and none of the skills that need a weapon in hand.
+  const allyKits = new Map();
+  function allyKit(p, level) {
+    const key = `${p.id}:${p.cls}:${level}`;
+    if (!allyKits.has(key)) {
+      const r = rng(hashStr(key) + 1), cg = I.CLASS_GEAR[p.cls], kit = {};
+      for (const s of I.slotsForClass(p.cls)) {
+        const weapon = ['main_hand', 'off_hand', 'ranged', 'instrument'].includes(s);
+        if (s === 'off_hand' && kit.main_hand?.hands === 2) continue;
+        const base = weapon ? cg[s][0] : I.ARMOR_SLOTS.includes(s) ? `${cg.armor}_${s}` : s.startsWith('ring') ? 'ring' : s;
+        if (I.BASE[base]) kit[s] = I.makeItem(r, { base, level, rarity: 'uncommon', profile: p.cls });
+      }
+      if (allyKits.size > 60) allyKits.clear();
+      allyKits.set(key, kit);
+    }
+    return allyKits.get(key);
+  }
+  function makeAlly(p, x, z) {
+    const level = p.level || G.char.level;
+    const a = F.makeHero(G.world, p.cls, { x, z, name: p.name, kind: 'ally', level, equip: allyKit(p, level) });
+    a.partyId = p.id;
+    return a;
+  }
+  G.enter = (mode, opts = {}) => {
+    if (G.pvp?.active) return G.mode;
+    const prev = G.mode, prevZone = G.zoneId;
+    if (G.char && G.hero && (prev === 'field' || prev === 'town')) { G.char.zone = prev === 'town' ? 'town' : prevZone; G.char.pos = { x: G.hero.x, z: G.hero.z }; }
+    G.mode = mode; G.target = null; G.moveTo = null; G.pending = null; G.ground = []; G.chests = []; G.corpses = []; G.respawns = [];
+    G.world = F.newWorld(G.seed + Math.floor(G.time * 10));
+    G.floor = null; G.visit = null; G.duel = null; G.enc = null; G.inst = null; G.dungeonCleared = false;
+    if (mode !== 'field') { G.zone = null; }
+    let x = 0, z = 0;
+    if (mode === 'town') {
+      const from = opts.from || prev;
+      const spot = from === 'shop' ? TOWN.spots[0] : from === 'field' ? TOWN.spots[1] : from === 'dungeon' ? TOWN.spots[5] : null;
+      [x, z] = opts.at || (spot ? [spot.door[0], spot.door[1] + (spot.id === 'gate' ? -2 : 1.5)] : [0, 2]);
+      G.world.canStand = townFree;
+      G.zoneId = null;
+    } else if (mode === 'field') {
+      const zid = opts.zone || G.char.zone || W.RACE[G.char.race].startZone;
+      G.zoneId = zid; G.zone = Z.buildZone(zid); G.char.zone = zid;
+      [x, z] = opts.at || Z.arrivalPoint(G.zone, opts.from);
+      G.world.canStand = outdoorSurface(G.zone.blockers, G.zone.half, G.zone.half, .4);
+      for (const camp of G.zone.camps) for (const m of camp.members) spawnCampMonster(camp, m);
+      if (G.zone.twoRocks) {
+        G.enc = createTwoRocks(G.world, { rock: G.zone.twoRocks.rock, otherRock: G.zone.twoRocks.otherRock, hp: opts.grubbHp });
+        for (const camp of repoPatrols()) for (const m of camp.members) spawnCampMonster(camp, m);
+      }
+      if (G.char.level >= W.MAX_LEVEL) for (const wb of G.zone.worldBosses || []) if (!(G.wbDown[wb.id] > G.time)) spawnWorldBoss(wb);
+      const fresh = !G.char.quests.visited?.includes(zid);
+      if (fresh) { (G.char.quests.visited ||= []).push(zid); say(`${G.zone.name} (levels ${G.zone.levels.join('-')})${G.zone.contested ? ' - contested' : ''}: ${G.zone.text}`); }
+      else say(`${G.zone.name} (levels ${G.zone.levels.join('-')}).`);
+    } else if (mode === 'dungeon') {
+      const did = opts.dungeon || 'dun_root_cellar';
+      G.inst = Z.buildDungeon(did, opts.seed ?? (G.seed * 1000 + Math.floor(G.time)), { overtime: !!opts.overtime });
+      G.inst.deaths = 0;
+      G.floor = G.inst.floor;
+      [x, z] = G.floor.start;
+      G.world.canStand = (px, pz) => canStand(G.floor, px, pz);
+      for (const s of G.inst.spawns) {
+        const def = s.overtimeDef || W.MONSTER[s.def];
+        const m = F.makeMonster(G.world, def, { x: s.x, z: s.z, level: s.level, dungeon: true, rank: s.boss ? 'boss' : 'normal', hp: s.boss ? s.hp : undefined, camp: s.pack });
+        if (s.boss) { m.dungeonBoss = true; m.enrageSec = s.enrageSec; m.mechanics = s.mechanics; m.aggroR = 7; }
+      }
+      G.chests = G.floor.chests.map((c, i) => ({ ...c, id: i }));
+      G.portal = { x: G.floor.start[0], z: G.floor.start[1] - 3.5 };
+      const D_ = W.DUNGEON[did];
+      say(`${D_.name}${G.inst.overtime ? ' - OVERTIME' : ''} (level ${G.inst.level}, built for ${D_.recommended.tank} tank, ${D_.recommended.healer} healer, ${D_.recommended.dps} DPS). ${D_.recommended.note}`, 'warn');
+      if (G.inst.overtime) say('Overtime: everything here is level 25 and every boss has one more trick than you remember.', 'warn');
+    } else if (mode === 'shop') {
+      if (prev === 'field' || prev === 'town') G.returnTo = { mode: prev, zone: prevZone, at: G.hero ? [G.hero.x, G.hero.z] : null };
+      const [dx, dz] = shopToWorld(G.shop.door + 0.5, G.shop.d - 1.6);
+      x = dx; z = dz;
+      G.world.canStand = (px, pz) => shopFree(G.shop, px, pz);
+    } else if (mode === 'visit') {
+      const n = G.neighbors.find(n => n.ownerId === opts.ownerId);
+      const shop = n?.shop || Net.neighborShop(opts.ownerId) || Shop.makeNeighborShop(n?.name || 'Neighbour', 9);
+      // A live shop refresh can change the neighbor list during a visit.
+      G.visit = { ownerId: opts.ownerId, name: n?.name || 'Neighbour', shop, remote: !!n?.remote, door: houseDoor(opts.ownerId) };
+      const [dx, dz] = shopToWorld(shop.door + 0.5, shop.d - 1.6);
+      x = dx; z = dz;
+      G.world.canStand = (px, pz) => shopFree(shop, px, pz);
+      say(`Welcome to ${G.visit.name}'s shop. Click a shelf or use the list to buy.`);
+    } else if (mode === 'duel') {
+      G.floor = Z.buildDungeon('dun_root_cellar', 77).floor;
+      const c = G.floor.rooms[0];
+      x = c.cx - 3; z = c.cz;
+      G.world.canStand = (px, pz) => canStand(G.floor, px, pz);
+      const ids = Object.keys(G.classes);
+      const botCls = G.classes[opts.botClass] ? opts.botClass : ids[(hashStr(G.char.name) + G.char.level) % ids.length];
+      const bot = F.makeHero(G.world, botCls, { x: c.cx + 3, z: c.cz, team: F.TEAM.rivals, kind: 'bot', name: 'Skarn the Ganker', level: Math.max(1, G.char.level) });
+      const bb = Bag.newBag(), br = rng(77 + G.char.level);
+      [D.makeGood('dragon_pepper', 2), D.makeGood('ecto_soda', 3), lootGear(br, Math.max(1, G.char.level), 'champion', botCls), D.makeGood('mimic_teeth', 1), lootGear(br, Math.max(1, G.char.level), 'normal', botCls)]
+        .filter(Boolean).forEach(it => Bag.addItem(bb, { ...it, uid: it.uid || 'b' + Math.floor(br() * 1e9) }));
+      Bag.toggleProtect(bb, 0); Bag.toggleProtect(bb, 2);
+      if (G.char.level >= W.MAX_LEVEL) {    // at the cap Skarn carries a Bag of Holding On: his seventh lock keeps a stack of goods, and the insurer pays you a bounty for it
+        Bag.upgradeToHoldingOn(bb); for (const i of [5, 6, 7, 8]) Bag.toggleProtect(bb, i);
+        Bag.toggleProtect(bb, 1);
+      }
+      bot.bag = bb;
+      G.world.pvp = true;
+      G.duel = { bot, over: false };
+      G.target = bot;
+      say(`Duel! ${bot.name} (${G.classes[botCls].name}) wants your stuff. PvP rules: base CC durations, the loser drops everything outside the protected slots.`, 'warn');
+    }
+    const h = spawnHero(x, z);
+    if (opts.fullHp) h.hp = h.maxHp;
+    if (mode === 'dungeon' || mode === 'field') G.party.filter(p => !p.me).forEach((p, i) => makeAlly(p, x + 1.2 + i * 0.6, z + 1.2));
+    if (mode === 'town') G.refreshNeighbors().catch(() => {});
+    if (Net.isOnline()) Net.sendPosition({ x: h.x, z: h.z, face: h.face, zone: mode === 'field' ? G.zoneId : mode });
+    if (G.char && prev !== 'title') G.save();
+    return mode;
+  };
+  function spawnCampMonster(camp, m) {
+    const def = W.MONSTER[m.def];
+    const e = F.makeMonster(G.world, def, { x: m.x, z: m.z, level: m.level, camp: camp.id, champion: def.rank === 'champion' });
+    e.spawn = { camp, m };
+    return e;
+  }
+  // A world boss (world.js WORLD_BOSS_MONSTERS) at its spot in the zone. Level 25 characters only see them.
+  function spawnWorldBoss(wb) {
+    const def = W.WORLD_BOSS_MONSTERS[wb.id];
+    const e = F.makeMonster(G.world, def, { x: wb.x, z: wb.z, level: def.levels[1], rank: 'boss', hp: def.hp });
+    e.worldBoss = wb.id; e.enrageSec = def.enrageSec; e.aggroR = 8;
+    WBoss.armWorldBoss(e, wb.id);          // its own mechanics (js/worldboss.js)
+    return e;
+  }
+  // Level-25 Repossessors on the road by the Two Rocks, while a legendary chain asks you to turn them back
+  // (the ones in Grubb's encounter belong to the encounter). Camps like any other: they respawn.
+  function repoPatrols() {
+    if (!Q.storyActive(G.char.quests).some(s => s.step.type === 'kill' && s.step.target === 'mon_repossessor' && !s.step.phase)) return [];
+    const out = [];
+    for (const [i, [cx, cz]] of [[36, 46], [-36, 46], [40, 26], [-40, 26]].entries()) {
+      let at = null;
+      for (let k = 0; k < 40 && !at; k++) { const x = cx + (k % 5) * 1.5 - 3, z = cz + Math.floor(k / 5) * 1.5 - 4; if (Z.fieldFree(G.zone, x, z, 1.5)) at = [x, z]; }
+      if (!at) continue;
+      out.push({ id: 'repo' + i, x: at[0], z: at[1], members: [0, 1, 2].map(k => ({ def: 'repossessor', level: W.MAX_LEVEL, x: at[0] + Math.cos(k * 2.1) * 1.8, z: at[1] + Math.sin(k * 2.1) * 1.8 })) });
+    }
+    return out;
+  }
+  // The legendary chains' Overtime dungeons open at level 25 once you hold the Spare Key.
+  G.overtimeOpen = () => !!G.char && G.char.level >= W.MAX_LEVEL && !!G.char.quests.story.main_a5_spare_key?.done;
+
+  function shopFree(shop, x, z) {
+    const [cx, cz] = worldToShop(x, z);
+    if (cx < 0.3 || cx > shop.w - 0.3 || cz < 0.3) return false;
+    if (cz > shop.d - 0.3) return Math.abs(cx - (shop.door + 0.5)) < 0.6 && cz < shop.d + 1.5;
+    return !Shop.occupied(shop).has(Math.floor(cx) + ',' + Math.floor(cz));
+  }
+
+  // ---------- zones and travel ----------
+  G.travelOptions = () => {
+    if (G.mode === 'town') return [{ to: 'middling_wood', label: 'The Middling Wood' }];
+    if (G.mode !== 'field') return [];
+    const out = W.ZONE[G.zoneId].neighbors.map(n => ({ to: n.zone, kind: n.kind, label: W.ZONE[n.zone].name, levels: W.ZONE[n.zone].levels }));
+    if (G.zoneId === 'middling_wood') out.push({ to: 'town', kind: 'road', label: 'Brindlemarket', levels: [1, 25] });
+    return out;
+  };
+  G.inCombat = () => !!G.hero && (G.pvp?.active || G.world.t - G.hero.lastCombatAt < 5);
+  // walk: you took the road at its exit (allowed in combat); otherwise it is the map's quick travel (not in combat).
+  G.travel = (to, { walk = false } = {}) => {
+    if (!G.travelOptions().some(o => o.to === to)) return { ok: false, reason: 'not a neighbouring zone' };
+    if (!walk && G.inCombat()) return { ok: false, reason: 'You are in combat' };
+    if (walk && G.pvp?.active) G.pvp.update({ status: 'idle' });
+    const from = G.mode === 'town' ? 'town' : G.zoneId;
+    if (to === 'town') G.enter('town', { from: 'field' });
+    else G.enter('field', { zone: to, from });
+    say(`You travel to ${to === 'town' ? 'Brindlemarket' : W.ZONE[to].name}.`);
+    return { ok: true };
+  };
+
+  // ---------- loot ----------
+  function lootGear(r, level, rank, forClass) {
+    for (let k = 0; k < 6; k++) {
+      const out = I.rollLoot({ monsterLevel: level, monsterRank: rank === 'elite' ? 'champion' : rank, ruleset: G.char?.ruleset || 'pve', rng: r, forClass });
+      if (out.gear.length) return out.gear[0];
+    }
+    return I.makeItem(r, { level, rarity: 'common', profile: forClass });
+  }
+  function rollDrops(m) {
+    const pvp = G.char.ruleset === 'pvp', mult = pvp ? I.PVP.dropMult : 1, r = G.r;
+    const rank = m.boss ? 'boss' : m.champion ? 'champion' : 'normal';
+    const out = [];
+    const goods = (m.def.goods || []).filter(g => D.GOODS[g]);
+    if (goods.length && r() < Math.min(1, (m.boss ? 1 : 0.55) * mult)) out.push(D.makeGood(goods[Math.floor(r() * goods.length)], 1 + (r() < 0.35 ? 1 : 0) + (m.boss ? 2 : 0)));
+    const res = I.rollLoot({ monsterLevel: m.level, monsterRank: m.dungeon && rank === 'normal' ? (r() < 0.3 ? 'champion' : 'normal') : rank, ruleset: G.char.ruleset, rng: r, forClass: r() < 0.6 ? G.char.cls : undefined });
+    out.push(...res.drops);
+    return out;
+  }
+  // looted: a monster's or a chest's drop (whoever picks it up looted it themselves: item.lootedBy)
+  function dropAt(items, x, z, looted = true) {
+    items.forEach(it => {
+      const a = G.r() * Math.PI * 2, d = 0.6 + G.r() * 1.2;
+      G.ground.push({ id: 'g' + (G.built++), x: x + Math.cos(a) * d, z: z + Math.sin(a) * d, looted, item: { ...it, uid: it.uid || 'u' + (G.built++) + Math.floor(G.r() * 1e6) } });
+    });
+  }
+  function queueClaim(items = [], gold = 0, xp = 0) { G.netPending.items.push(...items); G.netPending.gold += gold; G.netPending.xp += xp; }
+  async function flushClaim() {
+    const p = G.netPending;
+    if (!Net.hasServerCharacter() || (!p.items.length && !p.gold && !p.xp)) { p.items = []; p.gold = 0; p.xp = 0; return; }
+    G.netPending = { items: [], gold: 0, xp: 0, t: 0 };
+    const r = await Net.claimLoot(p.items, p.gold, p.xp);
+    if (r.ok && r.data?.items?.length) await G.syncServer({ flush: false });   // put the new rows' ids and slots on the bag
+    return r;
+  }
+  G.flushClaim = flushClaim;
+  // load_character -> bag, worn gear, gold (online.js syncCharacter). Online the server wins; against the offline
+  // world only the slots are aligned so move_item and friends name the same rows.
+  let syncRevision = 0;
+  G.syncServer = async ({ flush = true, initial = false } = {}) => {
+    if (!Net.hasServerCharacter() || !G.char) return { ok: false, skipped: 'no server character' };
+    if (flush) await flushClaim();
+    const revision = ++syncRevision;
+    const r = await Net.syncCharacter();
+    if (!r.ok || !r.sync || (Net.isOnline() && revision !== syncRevision)) return r;
+    const s = r.sync, bag = G.char.bag;
+    if (s.authoritative) {
+      if (s.shop) {
+        // Keep the shop object used by the current room, but rebuild shelves from the owner ledger.
+        Object.assign(G.shop, { netId: s.shop.netId, fixtures: s.shop.fixtures, nextFix: s.shop.nextFix });
+        G.shop.sales = s.sales.slice().reverse().map(row => ({ id: row.id, by: row.kind, name: row.item, qty: row.qty, price: row.price, paid: row.paid, t: row.at }));
+      }
+      if (initial) {
+        G.char.level = G.party[0].level = s.level;
+        G.char.xp = s.xp;
+        if ((s.zone === 'town' || W.ZONE[s.zone]) && Array.isArray(s.pos) && s.pos.every(Number.isFinite)) {
+          G.char.zone = s.zone;
+          G.char.pos = { x: s.pos[0], z: s.pos[2] };
+        }
+      }
+      const pending = new Set(G.netPending.items.map(i => i.uid));
+      const keep = bag.slots.filter(x => x && !x.netId && pending.has(x.uid));
+      const dropped = bag.slots.filter(x => x && !x.netId && !pending.has(x.uid));
+      bag.slots = s.bag.slice();
+      if (bag.slots.length > Bag.BAG_SIZE) Bag.upgradeToHoldingOn(bag);
+      else delete bag.maxProtected;
+      G.char.flags.legendaries = s.unlocks.filter(id => LEGENDARIES[id] && !LEGENDARIES[id].base);
+      // Server timestamps are wall-clock instants. Keep any in-flight local use until the RPC settles.
+      for (const [category, readyAt] of Object.entries(s.cooldowns)) {
+        const left = (Date.parse(readyAt) - Date.now()) / 1000;
+        if (left > 0) G.itemCd[category] = Math.max(G.itemCd[category] || 0, G.time + left);
+      }
+      if (s.goodsSlot !== undefined) { if (s.goodsSlot == null) delete bag.goodsSlot; else bag.goodsSlot = s.goodsSlot; }
+      for (const it of keep) { const i = bag.slots.indexOf(null); if (i >= 0) bag.slots[i] = it; }
+      G.char.equip = { ...s.equip };
+      if (s.gold != null) G.char.gold = s.gold + G.netPending.gold;
+      if (s.protected?.length === Bag.MAX_PROTECTED) bag.protected = [...s.protected].sort((a, b) => a - b);
+      const prim = s.professions.find(p => p.primary);
+      if (prim) { G.char.prof.primary = prim.prof; G.char.prof.primarySkill = prim.skill; }
+      for (const p of s.professions.filter(p => !p.primary)) { G.char.prof.secondary[p.prof] = p.skill; if (!G.char.prof.known.includes(p.prof)) G.char.prof.known.push(p.prof); }
+      G.rebuildHero();
+      if (dropped.length) say(`The server didn't have ${dropped.length} of your bag items; they were removed.`, 'warn');
+      return { ...r, replaced: true, dropped: dropped.length };
+    }
+    const moved = Net.alignBag(bag, s.rows);
+    for (const [slot, it] of Object.entries(s.equip)) { const mine = G.char.equip[slot]; if (mine && !mine.netId && mine.name === it.name) mine.netId = it.netId; }
+    return { ...r, moved };
+  };
+  G.pickup = gid => {
+    const g = G.ground.find(o => o.id === gid);
+    if (!g) return false;
+    if (g.looted) g.item.lootedBy = G.char.name;        // provenance: you carried this home yourself
+    if (!addToBag(g.item)) { say('Your bag is full.', 'warn'); return false; }
+    G.ground.splice(G.ground.indexOf(g), 1);
+    say(`Picked up ${g.item.name}${(g.item.qty || 1) > 1 ? ' x' + g.item.qty : ''}.`, 'loot');
+    queueClaim([g.item]);
+    storyEvt({ type: 'gather', id: g.item.id, qty: g.item.qty || 1 });
+    return true;
+  };
+  G.openChest = id => {
+    const c = G.chests.find(o => o.id === id);
+    if (!c || c.opened) return false;
+    c.opened = true;
+    const r = G.r, lvl = G.inst?.level || G.char.level;
+    const goods = Object.keys(D.GOODS);
+    const items = [D.makeGood(goods[Math.floor(r() * 7)], 1 + Math.floor(r() * 3)), lootGear(r, lvl, c.kind === 'chest' ? 'champion' : 'normal', G.char.cls)];
+    dropAt(items.filter(Boolean), c.x, c.z);
+    say(c.kind === 'chest' ? 'The treasure chest bursts open.' : 'The crate splits into goods.', 'loot');
+    return true;
+  };
+
+  // ---------- party ----------
+  G.invite = other => {
+    if (G.party.length >= D.GROUP_SIZE) { say(`A group holds ${D.GROUP_SIZE}.`, 'warn'); return false; }
+    if (G.party.some(p => p.id === other.id)) return false;
+    G.party.push({ id: other.id, name: other.name, cls: other.cls, level: other.level || G.char.level });
+    say(`${other.name} joined your group.`);
+    return true;
+  };
+  G.leaveParty = id => { G.party = G.party.filter(p => p.me || p.id !== id); };
+
+  // ---------- gear, vendor ----------
+  G.equip = (bagIdx, slot) => {
+    const it = G.char.bag.slots[bagIdx];
+    if (!it || it.type !== 'gear') return { ok: false, reason: 'not gear' };
+    let s = slot || it.slot;
+    if (!slot && it.base) { const fits = I.fitsSlots(it); s = fits.find(x => !G.char.equip[x] && D.canEquip(G.char.cls, it, x)) || fits.find(x => D.canEquip(G.char.cls, it, x)) || s; }
+    if (!D.canEquip(G.char.cls, it, s)) return { ok: false, reason: `${G.clsDef().name} can't use that` };
+    if ((it.reqLevel || 1) > G.char.level) return { ok: false, reason: `requires level ${it.reqLevel}` };
+    const old = G.char.equip[s];
+    G.char.equip[s] = it;
+    G.char.bag.slots[bagIdx] = old || null;
+    if (s === 'main_hand' && it.hands === 2 && G.char.equip.off_hand) { const off = G.char.equip.off_hand; delete G.char.equip.off_hand; if (!addToBag(off)) { G.char.equip.off_hand = off; } }
+    G.rebuildHero();
+    Net.equipItem(it, s);
+    say(`Equipped ${it.name}.`);
+    return { ok: true, slot: s };
+  };
+  G.unequip = slot => {
+    const it = G.char.equip[slot];
+    if (!it) return false;
+    if (!addToBag(it)) { say('Bag is full.', 'warn'); return false; }
+    delete G.char.equip[slot];
+    G.rebuildHero();
+    Net.unequipItem(slot);
+    return true;
+  };
+  G.nearVendor = () => (G.mode === 'town' && Math.hypot(G.hero.x - TOWN.spots[2].x, G.hero.z - TOWN.spots[2].z) < 4) || (G.mode === 'field' && G.zone?.npcs.some(n => n.kind === 'vendor' && Math.hypot(G.hero.x - n.x, G.hero.z - n.z) < 4));
+  G.vendorPrice = it => Math.max(1, Math.round(D.vendorPrice(it) * (G.char.race === 'hearthfolk' ? 16 / 15 : 1)));   // Born Haggler
+  G.sellToVendor = bagIdx => {
+    const it = G.char.bag.slots[bagIdx];
+    if (!it) return 0;
+    const p = G.vendorPrice(it);
+    G.char.bag.slots[bagIdx] = null;
+    G.char.gold += p;
+    Net.sellToVendor(it);
+    say(`The pawnbroker paid ${p}g for ${it.name}. (A shop shelf would fetch about ${Math.round(D.fairPriceOf(it) * (it.type === 'gear' ? 1 : it.qty || 1))}g.)`, 'gold');
+    return p;
+  };
+  G.toggleProtect = i => {
+    if (hasLegendary('leg_bag_holding_on')) Bag.upgradeToHoldingOn(G.char.bag);
+    const r = Bag.toggleProtect(G.char.bag, i);
+    if (!r.ok) say(r.reason, 'warn');
+    else if (r.goods) { Net.setGoodsSlot?.(G.char.bag.goodsSlot ?? null); if (r.locked) say('The seventh lock: it keeps goods and materials through a PvP death (nothing else).'); }
+    else if (G.char.bag.protected.length === Bag.MAX_PROTECTED) Net.setProtectedSlots(G.char.bag.protected);
+    return r;
+  };
+  G.moveBag = (from, to) => { const it = G.char.bag.slots[from]; Bag.moveSlot(G.char.bag, from, to); return Net.moveItem(from, to, it); };
+
+  // ---------- your shop ----------
+  // The server moves the actual item and charges the actual price. Never create a local
+  // listing or remove a stack on a rejected request. Reload even after a conflict.
+  async function shopMutation(request) {
+    const result = await request;
+    if (!result.ok) {
+      const reason = result.error || result.skipped || 'The store could not be updated.';
+      say(reason, 'warn');
+      await G.syncServer();
+      return { ...result, reason };
+    }
+    await G.syncServer();
+    Net.announceShop();
+    return result;
+  }
+  G.placeFixture = (type, x, z, rot = 0) => {
+    const def = D.FIXTURES[type];
+    if (!def) return { ok: false, reason: 'unknown fixture' };
+    if (Net.isOnline()) {
+      const place = Shop.canPlace(G.shop, type, x, z, rot);
+      if (!place.ok) return place;
+      return shopMutation(Net.placeFixture(type, x, z, rot)).then(r => ({ ...r, fixture: G.shop.fixtures.find(f => f.id === r.data?.id) }));
+    }
+    if (G.char.gold < def.cost) return { ok: false, reason: `need ${def.cost}g` };
+    const r = Shop.placeFixture(G.shop, type, x, z, rot);
+    if (r.ok) { G.char.gold -= def.cost; say(`Placed a ${def.name} (-${def.cost}g).`); }
+    return r;
+  };
+  G.removeFixture = id => {
+    const fx = G.shop.fixtures.find(f => f.id === id);
+    if (!fx) return false;
+    if (Net.isOnline()) return shopMutation(Net.removeFixture(fx.netId)).then(r => r.ok);
+    const items = Shop.removeFixture(G.shop, id) || [];
+    items.forEach(addToBag);
+    const refund = Math.floor(D.FIXTURES[fx.type].cost / 2);
+    G.char.gold += refund;
+    say(`Sold the ${D.FIXTURES[fx.type].name} back for ${refund}g.`);
+    return true;
+  };
+  G.stock = (fixId, slotIdx, bagIdx, price) => {
+    const it = G.char.bag.slots[bagIdx];
+    if (!it) return { ok: false, reason: 'empty bag slot' };
+    if (Net.isOnline()) {
+      const slot = G.shop.fixtures.find(f => f.id === fixId)?.slots[slotIdx];
+      if (!slot || slot.item) return { ok: false, reason: 'no free shelf slot' };
+      if (!it.netId) {
+        flushClaim();
+        say('Waiting for the server to confirm this item. Try again in a moment.', 'warn');
+        return { ok: false, reason: 'item pending' };
+      }
+      const amount = price ?? Shop.suggestPrice(G.shop, it) * (it.qty || 1);
+      return shopMutation(Net.listItem(G.shop, fixId, slotIdx, it, amount));
+    }
+    const r = Shop.stockSlot(G.shop, fixId, slotIdx, it, price);
+    if (r.ok) { G.char.bag.slots[bagIdx] = null; const sl = G.shop.fixtures.find(f => f.id === fixId)?.slots[slotIdx]; Net.listItem(G.shop, fixId, slotIdx, it, sl?.price || price || 1); }
+    else say(r.reason, 'warn');
+    return r;
+  };
+  G.unstock = (fixId, slotIdx) => {
+    const slot = G.shop.fixtures.find(f => f.id === fixId)?.slots[slotIdx];
+    if (Net.isOnline()) {
+      if (!slot?.netListing) return null;
+      if (!Bag.freeSlots(G.char.bag)) { say('Make room in your bag first.', 'warn'); return null; }
+      return shopMutation(Net.unlistItem(slot.netListing)).then(r => r.ok ? slot.item : null);
+    }
+    const it = Shop.unstockSlot(G.shop, fixId, slotIdx);
+    if (it && !addToBag(it)) Shop.stockSlot(G.shop, fixId, slotIdx, it);
+    return it;
+  };
+  G.setPrice = (fixId, slotIdx, p) => {
+    if (!Net.isOnline()) return Shop.setPrice(G.shop, fixId, slotIdx, p);
+    const slot = G.shop.fixtures.find(f => f.id === fixId)?.slots[slotIdx];
+    if (!slot?.netListing || !Number.isFinite(p)) return false;
+    return shopMutation(Net.reprice(slot.netListing, Math.max(1, Math.round(p)))).then(r => r.ok);
+  };
+  G.setOpen = open => { Shop.setOpen(G.shop, open); say(open ? 'Doors open. Customers incoming.' : 'Doors closed.'); };
+  G.hire = id => {
+    if (Shop.STAFF.some(s => s.id === id || s.role === id)) {     // the rest of the job board: guard, barker, stocker, janitor
+      const r = Shop.hireStaff(G.shop, id, G.char.gold);
+      if (r.ok) { G.char.gold -= r.cost; say(`Hired ${r.staff.name}: ${ECON.wages[r.staff.role]}g a shop day (-${r.cost}g up front).`); } else say(r.reason, 'warn');
+      return r;
+    }
+    const r = Shop.hireCashier(G.shop, id, G.char.gold);
+    if (r.ok) { G.char.gold -= r.cost; say(`Hired ${G.shop.cashier.name}. Sales now happen while you are away.`); } else say(r.reason, 'warn');
+    return r;
+  };
+  G.fire = id => { const s = Shop.fireStaff(G.shop, id); if (s) say(`${s.name} hands in the apron.`); return !!s; };
+  G.setReturnsDesk = on => { G.shop.returnsDesk = !!on; say(on ? 'The returns desk is open: customers can bring things back for their money.' : 'The returns desk is closed.'); return G.shop.returnsDesk; };
+  G.storeRating = () => Shop.rating(G.shop, { selfCheckout: hasLegendary('leg_register_first_sale') });
+  // ---------- repairs (economy.js): kills wear your gear a little, a death a lot; a vendor or smith mends it
+  G.repairCost = () => repairCost(G.char.equip, G.char.wear, it => D.fairPriceOf(it));
+  G.nearSmith = () => (G.mode === 'town' && Math.hypot(G.hero.x - TOWN.spots[3].door[0], G.hero.z - TOWN.spots[3].door[1]) < 5) || (G.mode === 'field' && !!G.zone?.npcs.some(n => n.kind === 'supplies' && Math.hypot(G.hero.x - n.x, G.hero.z - n.z) < 4));
+  G.repair = () => {
+    if (!(G.char.wear > 0)) return { ok: false, reason: 'nothing to mend' };
+    if (!G.nearVendor() && !G.nearSmith()) { say('A vendor or a smith can mend your gear.', 'warn'); return { ok: false, reason: 'no one to mend it here' }; }
+    const cost = G.repairCost();
+    if (G.char.gold < cost) { say(`Mending your gear costs ${cost}g.`, 'warn'); return { ok: false, reason: 'gold', cost }; }
+    G.char.gold -= cost; G.char.wear = 0; G.rebuildHero();
+    say(`Your gear is mended (-${cost}g).`, 'gold');
+    return { ok: true, cost };
+  };
+  function wearGear(n) {
+    const w0 = G.char.wear || 0, at = ECON.repair.wornAt;
+    G.char.wear = Math.min(WEAR_MAX, w0 + n);
+    if (w0 < at && G.char.wear >= at) { G.rebuildHero(); say('Your gear is worn out: it gives half of what it should until a vendor or a smith mends it.', 'warn'); }
+    else if (w0 < at * 0.75 && G.char.wear >= at * 0.75) say('Your gear is getting worn. A vendor or a smith can mend it.', 'warn');
+  }
+  // ---------- consumables: the quick slots (potion keys), cooldowns per kind, effects by items.js CONSUMABLE_USE
+  const consumableIdx = id => { let best = -1; G.char.bag.slots.forEach((it, i) => { if (it?.type === 'consumable' && it.id === id && (best < 0 || (it.potency || 0) > (G.char.bag.slots[best].potency || 0))) best = i; }); return best; };
+  G.quickSlots = () => Array.from({ length: QUICK_SLOTS }, (_, i) => {
+    const id = G.char.quick?.[i] || QUICK_DEFAULT[i], def = I.CONSUMABLES[id], rule = I.CONSUMABLE_USE[def?.effect];
+    const count = G.char.bag.slots.reduce((n, it) => n + (it?.type === 'consumable' && it.id === id ? it.qty || 1 : 0), 0);
+    const left = Math.max(0, (G.itemCd[rule?.category] || 0) - G.time);
+    return { slot: i, id, name: def?.name || id, effect: def?.effect, category: rule?.category, count, cooldown: rule?.cooldown || 0, left, ready: count > 0 && left <= 0 };
+  });
+  G.setQuick = (i, id) => { if (i < 0 || i >= QUICK_SLOTS || (id && !I.CONSUMABLES[id])) return false; (G.char.quick ||= [null, null, null, null])[i] = id || null; return true; };
+  G.useQuick = i => {
+    const q = G.quickSlots()[i];
+    if (!q) return { ok: false, reason: 'no such slot' };
+    const idx = consumableIdx(q.id);
+    if (idx < 0) { say(`No ${q.name} in your bag.`, 'warn'); return { ok: false, reason: 'none' }; }
+    return G.useConsumable(idx);
+  };
+  G.useConsumable = (bagIdx, quiet = false) => {
+    const it = G.char.bag.slots[bagIdx], h = G.hero;
+    if (!it || it.type !== 'consumable') return { ok: false, reason: 'not a consumable' };
+    if (!h || !h.alive) return { ok: false, reason: 'dead' };
+    const rule = I.consumableUse(it);
+    if (!rule) return { ok: false, reason: 'not a consumable' };
+    const left = (G.itemCd[rule.category] || 0) - G.time;
+    if (left > 0) { if (!quiet) say(`${it.name} is not ready (${Math.ceil(left)} s).`, 'warn'); return { ok: false, reason: 'cooldown', left }; }
+    let tgt = null;
+    if (rule.category === 'flask') { tgt = G.target && G.target.alive && G.target.team !== h.team ? G.target : autoTarget(); if (!tgt) { if (!quiet) say('Nothing to throw it at.', 'warn'); return { ok: false, reason: 'bad target' }; } }
+    const r = F.useConsumable(G.world, h, it, { target: tgt });
+    if (!r.ok) { if (!quiet) say(r.reason === 'full health' ? 'You are at full health.' : r.reason === 'range' ? 'Out of range.' : r.reason === 'cc' ? 'You can\'t do that right now.' : `You can't use ${it.name} now.`, 'warn'); return r; }
+    Bag.takeFrom(G.char.bag, bagIdx, 1);
+    if (rule.cooldown) G.itemCd[rule.category] = G.time + rule.cooldown;
+    if (r.effect === 'buff' || r.effect === 'poison') {      // the bottle is the character's, not the zone's: it comes along (spawnHero)
+      const rec = { item: { id: it.id, name: it.name, effect: r.effect, stat: r.stat, potency: r.potency, level: it.level }, until: G.time + rule.duration };
+      G.char.buffs = liveBuffs().filter(b => !(b.item.effect === r.effect && (r.effect === 'poison' || b.item.stat === r.stat)));
+      G.char.buffs.push(rec);
+      if (r.effect === 'buff') G.rebuildHero();
+    }
+    Net.useConsumable?.(it);
+    say(r.effect === 'heal' ? `${it.name}: +${r.healed} health.` : r.effect === 'buff' ? `${it.name}: +${r.potency} ${D.STAT_NAMES[r.stat] || r.stat} for ${Math.round(rule.duration / 60)} min.`
+      : r.effect === 'poison' ? `${it.name} on your weapon for ${Math.round(rule.duration / 60)} min.` : `${it.name} bursts over ${r.hit} of them.`, 'loot');
+    return r;
+  };
+  // ---------- the legendary you wear: its skill (the Velvet Rope's Guest List, the Manager's Key's Override)
+  G.legendarySkill = () => G.hero?.abilities.find(a => a.legendary) || null;
+  G.castLegendary = (quiet = false) => {
+    const ab = G.legendarySkill(), h = G.hero;
+    if (!ab || !h || !h.alive) return { ok: false, reason: 'no legendary skill' };
+    const ally = ab.target === 'ally' ? (G.target && G.target.alive && G.target.team === h.team ? G.target : h) : null;
+    const r = F.cast(G.world, h, ab.id, ally ? ally.id : G.target?.id);
+    if (!r.ok && !quiet) { const msg = F.REASONS[r.reason]; if (msg) say(r.reason === 'cooldown' ? `${ab.name}: ${Math.ceil(F.cooldownLeft(G.world, h, ab.id))} s.` : msg, 'warn'); }
+    else if (r.ok) say(`${ab.name}!`, 'loot');
+    return r;
+  };
+  // ---------- Pocket Rock, Other Pocket Rock: two points in the open world and the path between them
+  const rocksPower = () => G.hero?.powers?.rocks || null;
+  const hereKey = () => (G.mode === 'town' ? 'town' : G.mode === 'field' ? G.zoneId : null);
+  const nearRock = i => { const p = G.char.rocks?.[i], P = rocksPower(); return !!p && !!P && p.zone === hereKey() && Math.hypot(G.hero.x - p.x, G.hero.z - p.z) <= P.radius; };
+  G.setRock = i => {
+    const P = rocksPower();
+    if (!P) return { ok: false, reason: 'you are not wearing the pocket rocks' };
+    if (i !== 0 && i !== 1) return { ok: false, reason: 'two rocks: 0 or 1' };
+    if (!hereKey()) { say('Not in here: the rocks want open sky.', 'warn'); return { ok: false, reason: 'not in the open world' }; }
+    if (G.world.ents.some(e => e.alive && e.worldBoss && Math.hypot(e.x - G.hero.x, e.z - G.hero.z) < P.bossRange)) { say('Not this close to a world boss.', 'warn'); return { ok: false, reason: 'too close to a world boss' }; }
+    const point = { zone: hereKey(), x: G.hero.x, z: G.hero.z };
+    const set = ok => {
+      if (!ok) { say('Cannot anchor here. Stand still and wait for combat to end.', 'warn'); return { ok: false }; }
+      (G.char.rocks ||= [null, null])[i] = point;
+      say(i ? 'You set Other Pocket Rock down.' : 'You set Pocket Rock down.', 'loot');
+      return { ok: true };
+    };
+    return G.fieldRock ? G.fieldRock('rock_set' + i, point).then(set) : set(true);
+  };
+  G.walkThePath = () => {
+    const P = rocksPower();
+    if (!P) return { ok: false, reason: 'you are not wearing the pocket rocks' };
+    const from = nearRock(0) ? 0 : nearRock(1) ? 1 : -1, to = G.char.rocks?.[1 - from];
+    if (from < 0 || !to) { say('Stand by one of your pocket rocks, with the other set down somewhere.', 'warn'); return { ok: false, reason: 'stand by one rock with the other set' }; }
+    if (G.rocksReadyAt > G.time) { say(`The path is not ready (${Math.ceil((G.rocksReadyAt - G.time) / 60)} min).`, 'warn'); return { ok: false, reason: 'cooldown', left: G.rocksReadyAt - G.time }; }
+    if (G.time - G.lastPlayerDmg < P.pvpDamageLock) { say('Not while a player is on you.', 'warn'); return { ok: false, reason: 'player damage' }; }
+    const point = { zone: hereKey(), x: G.hero.x, z: G.hero.z };
+    G.moveTo = null;
+    const start = ok => {
+      if (!ok) { say('Path unavailable. Check both rocks and wait for combat and cooldowns to end.', 'warn'); return { ok: false }; }
+      G.channel = { kind: 'rocks', until: G.time + P.channel, taken: G.hero.stats.dmgTaken, to, ...point };
+      say('You start down the path between the rocks...', 'info');
+      return { ok: true, channel: P.channel };
+    };
+    return G.fieldRock ? G.fieldRock('rock_start' + from, point).then(start) : start(true);
+  };
+  function stepChannel() {
+    const ch = G.channel, h = G.hero;
+    if (!ch) return;
+    if (!rocksPower() || !h.alive || h.stats.dmgTaken > ch.taken || Math.hypot(h.x - ch.x, h.z - ch.z) > 0.3 || C.isHardCC(G.world, h)) { G.channel = null; say('The path slips away.', 'warn'); return; }
+    if (G.time < ch.until) return;
+    G.channel = null; G.rocksReadyAt = G.time + rocksPower().cooldown;
+    if (G.fieldRock) G.rockLanding = ch.to;
+    if (ch.to.zone === hereKey()) { h.x = ch.to.x; h.z = ch.to.z; }
+    else if (ch.to.zone === 'town') G.enter('town', { at: [ch.to.x, ch.to.z] });
+    else G.enter('field', { zone: ch.to.zone, at: [ch.to.x, ch.to.z] });
+    say('Rock. Other Rock. You are there.', 'loot');
+  }
+  G.playerAtTill = () => {
+    if (G.mode !== 'shop') return false;
+    const [cx, cz] = worldToShop(G.hero.x, G.hero.z);
+    return Shop.checkouts(G.shop).some(co => { const a = Shop.accessCell(G.shop, co); return a && Math.hypot(cx - (a[0] + 0.5), cz - (a[1] + 0.5)) < 1.6; });
+  };
+  function onShopSale(s) {
+    if (G.mode !== 'shop' || s.by !== 'you') say(`Sold ${s.name} for ${s.price}g (${s.by}).`, 'gold'); else say(`Rang up ${s.name}: ${s.price}g.`, 'gold');
+    for (const qid of Q.onSale(G.char.quests, s.id, 1)) { const p = Q.progress(G.char.quests, qid); say(`${Q.quest(qid).title}: ${p.have}/${p.n}`, 'quest'); }
+    if (s.tip) say(`The Register of First Sale: a ${s.tip}g tip.`, 'gold');
+    storyEvt({ type: 'sell', id: s.id, itemType: s.type, price: s.price, fair: s.fair, wage: s.wage || 0, qty: 1,
+      guard: !!s.guard, staff: s.staff || 0, returned: !!s.returned, selfLooted: !!s.lootedBy && s.lootedBy === G.char.name, day: G.shop.day });
+    if (s.listing != null) G.soldListings.push(s.listing);
+  }
+
+  // ---------- visiting ----------
+  G.buy = async listingId => {
+    if (!G.visit) return { ok: false, reason: 'not in a shop' };
+    const l = Shop.listings(G.visit.shop).find(x => x.listingId === listingId);
+    if (!l) return { ok: false, reason: 'sold out' };
+    if (G.char.gold < l.price) { say('Not enough gold.', 'warn'); return { ok: false, reason: 'gold' }; }
+    if (!Bag.freeSlots(G.char.bag) && !G.char.bag.slots.some(s => s && Bag.stacks(s) && s.type === l.item.type && s.id === l.item.id && !s.lootedBy && s.qty < Bag.STACK)) { say('Bag is full.', 'warn'); return { ok: false, reason: 'bag full' }; }
+    Net.trustClient({ gold: G.char.gold, netIds: G.char.bag.slots.filter(x => x?.netId).map(x => x.netId) });   // offline: the client's purse and bag are the truth
+    // what the legendary chains ask about a purchase: how long it sat on that shelf, and how new its seller is
+    const shelf = G.visit.shop.fixtures.find(f => f.id === l.fixId)?.slots[l.slot];
+    const listedDays = shelf?.listedDays ?? 0, sellerLevel = G.visit.shop.ownerLevel ?? G.neighbors.find(n => n.ownerId === G.visit.ownerId)?.ownerLevel ?? null;
+    const visit = G.visit;
+    const r = await Net.buyFromShop(visit.ownerId, listingId, l.price, shelf?.netListing);
+    if (r.ok && r.item) {
+      delete r.item.lootedBy;                           // bought, not looted
+      if (Net.isOnline()) {
+        // The server transfers a complete stack to its own slot. Merging it with another
+        // stack loses the row id needed for subsequent actions and relisting.
+        if (r.gold != null) G.char.gold = r.gold;
+        if (Number.isInteger(r.slot) && !G.char.bag.slots[r.slot]) G.char.bag.slots[r.slot] = r.item;
+        await G.syncServer();
+      } else { G.char.gold -= r.price; addToBag(r.item); }
+      say(`Bought ${r.item.name} for ${r.price}g from ${visit.name}.`, 'gold');
+      storyEvt({ type: 'buy', id: r.item.id, itemType: r.item.type, armorType: r.item.armorType, crafted: !!r.item.crafted, seller: visit.ownerId, price: r.price,
+        fair: D.fairPriceOf(r.item) * (r.item.type === 'gear' ? 1 : r.item.qty || 1), qty: 1, listedDays, sellerLevel });
+    }
+    else { say(r.reason || 'could not buy', 'warn'); if (Net.isOnline()) await G.refreshNeighbors(); }
+    return r;
+  };
+
+  // ---------- quests and story ----------
+  function storyEvt(ev) {
+    const res = Q.storyEvent(G.char.quests, ev);
+    for (const x of res) {
+      if (x.progress != null) { say(`${x.line.title}: ${x.progress}/${Q.stepCount(Q.effectiveStep(x.line.steps[G.char.quests.story[x.line.id].step], G.char.ruleset))}`, 'quest'); continue; }
+      say(`${x.line.title}: done - ${x.finishedStep.text.split('.')[0]}.`, 'quest');
+      if (x.finishedLine) grantStoryRewards(x.line);
+      else { const nx = Q.effectiveStep(x.line.steps[G.char.quests.story[x.line.id].step], G.char.ruleset); G.popup = { title: x.line.title, text: nx.text, kind: 'story' }; }
+    }
+    return res;
+  }
+  G.storyEvent = storyEvt;
+  // Start the story lines this character can start now (prerequisites done, level reached) and tell the server.
+  function refreshStory() {
+    const started = Q.storyRefresh(G.char.quests, G.char.race, G.char.ruleset, G.char.level);
+    for (const id of started) Net.acceptQuest(id);
+    G.storyLevel = G.char.level;
+    return started;
+  }
+  // A story gather step for a story material (receipt scraps, an evergreen sprig): each salvage / pick / skinning
+  // with that profession while the step is active turns one or two up. Story materials are tracked on the step,
+  // not in the bag.
+  function storyFind(prof) {
+    const f = Q.storyFindFor(G.char.quests, prof);
+    if (!f) return;
+    const qty = 1 + (G.r() < 0.5 ? 1 : 0);
+    say(`Found ${qty} ${f.name} (story).`, 'quest'); storyEvt({ type: 'gather', id: f.item, qty });
+  }
+  // ---- rewards. A finished line's gold and XP are paid at once; its items are owed until they are in the bag.
+  // With a server character the server mints them (turn_in_quest) and its rows are adopted; if it refuses offline
+  // (the offline world is not the truth) or there is no server character, items.js mints them here by the same
+  // rules. A full bag keeps the item owed, never lost.
+  const hasLegendary = id => !!G.char?.flags.legendaries?.includes(id);
+  G.hasLegendary = hasLegendary;
+  function unlockLegendary(id) {
+    const list = (G.char.flags.legendaries ||= []);
+    if (!list.includes(id)) list.push(id);
+    if (id === 'leg_bag_holding_on') Bag.upgradeToHoldingOn(G.char.bag);
+    say(`${LEGENDARIES[id].name} is yours. ${LEGENDARIES[id].effect.shop || LEGENDARIES[id].effect.pve}`, 'loot');
+  }
+  function mintOwed(o) {
+    const got = [];
+    o.tokens = o.tokens.filter(t => {
+      const leg = LEGENDARIES[t];
+      if (leg && !leg.base) { unlockLegendary(t); got.push(leg.name); return false; }
+      if (!leg && !I.rewardSpec(t, { cls: G.char.cls, level: G.char.level })) return false;
+      if (Bag.freeSlots(G.char.bag) < 1) return true;               // waits for room
+      const it = leg ? I.makeLegendary(G.r, { id: t, ...leg }, { cls: G.char.cls }) : I.questReward(G.r, t, { cls: G.char.cls, level: G.char.level });
+      if (!it) return false;
+      addToBag(it); got.push(it.name); say(`Reward: ${it.name}.`, 'loot');
+      return false;
+    });
+    return got;
+  }
+  function askServer(o) {
+    if (o.asking || (o.retryAt || 0) > G.time) return;
+    o.asking = true;
+    Net.turnInQuest(o.line).then(r => {
+      o.asking = false;
+      const owed = G.char?.quests.owed || [];
+      if (r.ok) {
+        for (const row of r.data?.minted || []) { const it = Net.itemFromNet(row); if (it && addToBag(it)) say(`Reward: ${it.name}.`, 'loot'); }
+        for (const u of r.data?.unlocks || []) if (LEGENDARIES[u] && !hasLegendary(u)) unlockLegendary(u);
+        if (owed.includes(o)) owed.splice(owed.indexOf(o), 1);
+        if (Net.isOnline()) G.syncServer({ flush: false });
+        return;
+      }
+      if (Net.isOnline()) { o.retryAt = G.time + 30; Net.acceptQuest(o.line); return; }   // the server owns the bag: ask again (too soon, bag full)
+      o.local = true; deliverOwed();
+    }).catch(() => { o.asking = false; o.local = true; });
+  }
+  function deliverOwed() {
+    const owed = G.char?.quests.owed || [], got = [];
+    for (const o of [...owed]) {
+      if (Net.hasServerCharacter() && !o.local) { if (Bag.freeSlots(G.char.bag) >= o.tokens.filter(t => LEGENDARIES[t]?.base || I.rewardSpec(t, { cls: G.char.cls })).length) askServer(o); continue; }
+      got.push(...mintOwed(o));
+      if (!o.tokens.length) owed.splice(owed.indexOf(o), 1);
+    }
+    return got;
+  }
+  G.deliverOwed = deliverOwed;
+  function grantStoryRewards(line) {
+    const rw = line.rewards || {};
+    const xp = W.questlineXp(rw.xpPct, G.char.level);
+    G.char.gold += rw.gold || 0;
+    gainXp(xp);
+    const got = [], tokens = [];
+    for (const t of rw.items || []) {
+      if (t.startsWith('qi_')) { if (!G.char.quests.storyItems.includes(t)) G.char.quests.storyItems.push(t); got.push(t.replace(/^qi_/, '').replace(/_/g, ' ')); }
+      else tokens.push(t);
+    }
+    if (rw.title && !(G.char.titles ||= []).includes(rw.title)) G.char.titles.push(rw.title);
+    if (tokens.length || Net.hasServerCharacter()) (G.char.quests.owed ||= []).push({ line: line.id, tokens });
+    got.push(...deliverOwed());
+    const waiting = (G.char.quests.owed || []).some(o => o.line === line.id && o.tokens.length);
+    const started = refreshStory();
+    const next = Q.storyWaiting(G.char.quests, G.char.race, G.char.level)[0];
+    G.popup = { title: `${line.title} complete`, text: `+${rw.gold || 0} gold, +${xp} XP${got.length ? ', ' + got.join(', ') : ''}${rw.title ? `. Title: ${rw.title}` : ''}.${waiting ? '\nYour reward is on its way (make room in your bag).' : ''}${started.length ? `\n\nNew: ${started.map(id => Q.storyLine(id)?.title || id).join(', ')}` : next ? `\n\nNext: ${next.line.title}, at level ${next.level}.` : ''}`, kind: 'reward' };
+    say(`${line.title} complete: +${rw.gold || 0}g, +${xp} XP.`, 'loot');
+  }
+  // ---- the legendary chains: offered by the NPC of their first step once you hold the Spare Key (level 25)
+  G.legendaryName = l => LEGENDARIES[l?.legendary]?.name || 'a legendary';
+  G.storyOffers = npcId => Q.storyOffers(G.char.quests, { cls: G.char.cls, level: G.char.level }).filter(l => !npcId || Q.offerNpc(l) === npcId);
+  G.acceptStory = id => {
+    const r = Q.storyAccept(G.char.quests, id, { cls: G.char.cls, level: G.char.level });
+    if (!r.ok) { say(r.reason, 'warn'); return r; }
+    Net.acceptQuest(id);
+    say(`Accepted: ${r.line.title} (${LEGENDARIES[r.line.legendary]?.name || 'legendary'}).`, 'quest');
+    G.popup = { title: r.line.title, text: `${LEGENDARIES[r.line.legendary]?.fantasy || ''}\n\n${r.line.steps[0].text}`, kind: 'story' };
+    if (G.dialog?.npc === Q.offerNpc(r.line)) G.dialog.story = storyEvt({ type: 'talk', id: G.dialog.npc });   // you are already talking to them
+    return r;
+  };
+  // ---- commissions (craft_order steps)
+  G.craftOrders = () => Q.storyActive(G.char.quests).filter(s => s.step.type === 'craft_order').map(s => {
+    const req = I.recipeSkill(CRAFT_ORDER.level), self = G.char.prof.primary === s.step.profession && G.char.prof.primarySkill >= req;
+    const odds = I.qualityOdds(self ? G.char.prof.primarySkill : I.MAX_CRAFT_SKILL, req);
+    const chance = Object.entries(odds).reduce((a, [q, p]) => a + (+q >= s.step.minQuality ? p : 0), 0);
+    return { line: s.line.id, title: s.line.title, text: s.step.text, profession: s.step.profession, professionName: I.PROFESSIONS[s.step.profession]?.name || s.step.profession,
+      minQuality: s.step.minQuality, self, fee: self ? 0 : CRAFT_ORDER.fee, chance };
+  });
+  G.craftOrder = lineId => {
+    const o = G.craftOrders().find(x => x.line === lineId);
+    if (!o) return { ok: false, reason: 'no order to place' };
+    if (G.char.gold < o.fee) { say(`A master ${o.professionName} wants ${o.fee}g an attempt.`, 'warn'); return { ok: false, reason: 'gold' }; }
+    G.char.gold -= o.fee;
+    const quality = I.rollQuality(G.r, o.self ? G.char.prof.primarySkill : I.MAX_CRAFT_SKILL, I.recipeSkill(CRAFT_ORDER.level));
+    const done = quality >= o.minQuality;
+    say(`${o.self ? 'You work' : `The master ${o.professionName} works`} the piece: quality ${quality}${done ? ' - that will do.' : ` - not good enough (needs ${o.minQuality}).`}${o.fee ? ` (-${o.fee}g)` : ''}`, done ? 'loot' : 'warn');
+    if (done) storyEvt({ type: 'craft_order', line: lineId, profession: o.profession, quality });
+    return { ok: true, quality, done, fee: o.fee, self: o.self };
+  };
+  G.describeQuest = q => Q.describe(q);
+  G.npcBoard = npcId => Q.npcBoard(G.char.quests, npcId, G.char.level, G.counts());
+  G.talkTo = npcId => {
+    const res = storyEvt({ type: 'talk', id: npcId });
+    G.dialog = { npc: npcId, story: res };
+    return G.dialog;
+  };
+  G.acceptQuest = qid => {
+    const r = Q.accept(G.char.quests, qid);
+    if (r.ok) { say(`Quest accepted: ${r.quest.title} - ${Q.describe(r.quest)}.`, 'quest'); Net.acceptQuest(qid); }
+    return r;
+  };
+  G.turnInQuest = (qid, npcId) => {
+    const r = Q.turnIn(G.char.quests, qid, npcId, G.counts());
+    if (!r.ok) { say(r.reason, 'warn'); return r; }
+    for (const c of r.consume) Craft.takeFromBag(G.char.bag, c.id, c.qty);
+    G.char.gold += r.gold;
+    for (const [id, n] of r.goods || []) if (D.GOODS[id]) addToBag(D.makeGood(id, n));
+    gainXp(r.xp);
+    Net.turnInQuest(qid);
+    say(`Quest complete: ${r.quest.title}. +${r.gold}g${r.goods?.length ? ', ' + r.goods.map(([id, n]) => `${n} ${D.GOODS[id]?.name || id}`).join(', ') : ''}${r.xp ? `, +${r.xp} XP` : ''}.`, 'loot');
+    return r;
+  };
+  G.questLog = () => ({
+    quests: Object.keys(G.char.quests.active).map(id => ({ quest: Q.quest(id), text: Q.describe(Q.quest(id)), ...Q.progress(G.char.quests, id, G.counts()), turnIn: W.NPC[Q.turnInNpc(Q.quest(id))]?.name })),
+    story: [...Q.storyActive(G.char.quests).map(s => ({ id: s.line.id, title: s.line.title, step: STEP_HINT[s.step.type === 'dungeon' && s.step.mode === 'overtime' ? 'overtime' : s.step.type] ? { ...s.step, text: `${s.step.text} ${STEP_HINT[s.step.type === 'dungeon' ? 'overtime' : s.step.type]}` } : s.step,
+      count: s.state.count, n: Q.stepCount(s.step), stepNo: s.state.step + 1, steps: s.line.steps.length })),
+      // the next chapter, when it waits for your level
+      ...Q.storyWaiting(G.char.quests, G.char.race, G.char.level).map(w => ({ id: w.line.id, title: w.line.title, waiting: true, count: G.char.level, n: w.level, stepNo: 0, steps: w.line.steps.length,
+        step: { id: 'level', type: 'level', text: `Reach level ${w.level} to go on with the story (killing monsters is how you level).` } }))],
+    items: [...G.char.quests.storyItems, ...(G.char.flags.legendaries || []).map(id => LEGENDARIES[id]?.name || id)],
+  });
+
+  // ---------- professions ----------
+  G.prof = () => G.char.prof;
+  G.choosePrimary = prof => {
+    const r = Craft.choosePrimary(G.char.prof, prof);
+    if (r.ok) { say(r.lostSkill ? `You are now a ${I.PROFESSIONS[prof].name}. Your old craft's ${r.lostSkill} skill is gone.` : `You are now a ${I.PROFESSIONS[prof].name}.`, 'quest'); Net.learnProfession(prof); }
+    return r;
+  };
+  G.learnSecondary = prof => { const r = Craft.learnSecondary(G.char.prof, prof); if (r.ok) { say(`Learned ${I.PROFESSIONS[prof].name}.`, 'quest'); Net.learnProfession(prof); } return r; };
+  G.craft = recipeId => {
+    const want = new Set((I.RECIPE[recipeId]?.mats || []).map(m => m.id));
+    const netMats = G.char.bag.slots.filter(s => s && s.netId && want.has(s.id)).map(s => ({ netId: s.netId }));   // server ids of the stacks this uses
+    const r = Craft.craftFromBag(G.char.prof, recipeId, G.char.bag, G.r, G.char.cls);
+    if (!r.ok) { say(r.reason, 'warn'); G.craftResult = r; return r; }
+    r.item.uid = 'c' + (G.built++);
+    if (!addToBag(r.item)) dropAt([r.item], G.hero.x, G.hero.z);
+    G.craftResult = r;
+    say(`Crafted ${r.item.name}: quality ${r.quality}${r.masterwork ? ' - MASTERWORK' : ''}${r.skillUp ? ` (skill ${G.char.prof.primarySkill})` : ''}.`, r.masterwork ? 'loot' : 'gold');
+    storyEvt({ type: 'craft', id: r.recipe.id });
+    // the server crafts too (from its copy of your materials) and its roll and skill win
+    if (Net.hasServerCharacter()) r.server = Net.craftItem(recipeId, G.char.cls, netMats).then(res => {
+      if (!res.ok || !res.item) return res;
+      const k = G.char.bag.slots.findIndex(s => s && s.uid === r.item.uid);
+      if (k >= 0) G.char.bag.slots[k] = res.item;
+      if (res.data.skill != null && G.char.prof.primary === r.recipe.profession) G.char.prof.primarySkill = res.data.skill;
+      if (G.craftResult === r) G.craftResult = { ...r, item: res.item, quality: res.data.quality, masterwork: res.data.quality >= 100, fromServer: true };
+      return res;
+    });
+    return r;
+  };
+  G.salvage = bagIdx => {
+    const it = G.char.bag.slots[bagIdx];
+    // What the Shrink leaves behind (grey lint, off every Shrunken thing) is where the story's receipt scraps
+    // are: while a step wants them, a salvager of any skill can pick a piece of lint apart for one or two.
+    if (it?.type === 'good' && it.id === 'grey_lint' && Craft.knows(G.char.prof, 'salvaging') && Q.storyFindFor(G.char.quests, 'salvaging')?.item === 'mat_receipt_scraps') {
+      Bag.takeFrom(G.char.bag, bagIdx, 1);
+      say('You pick the grey lint apart.', 'loot');
+      storyFind('salvaging');
+      return { ok: true, mats: [], from: it, story: true };
+    }
+    const r = Craft.salvageSlot(G.char.prof, G.char.bag, bagIdx, G.r);
+    if (!r.ok) { say(r.reason, 'warn'); return r; }
+    for (const m of r.mats) addToBag(m);
+    Net.salvageItem(it);
+    say(`Salvaged ${r.from.name}: ${r.mats.map(m => `${m.qty} ${m.name}`).join(', ')}.`, 'loot');
+    storyFind('salvaging');
+    return r;
+  };
+  G.buySupply = (matId, qty = 1) => {
+    const m = I.MATERIALS[matId];
+    if (!m || m.source !== 'vendor') return { ok: false, reason: 'not sold here' };
+    const cost = m.fair * qty;
+    if (G.char.gold < cost) { say('Not enough gold.', 'warn'); return { ok: false, reason: 'gold' }; }
+    if (!addToBag(I.makeMat(matId, qty))) { say('Bag is full.', 'warn'); return { ok: false, reason: 'bag full' }; }
+    G.char.gold -= cost;
+    say(`Bought ${qty} ${m.name} for ${cost}g.`, 'gold');
+    return { ok: true };
+  };
+  G.nodeReady = n => (G.nodeCd[G.zoneId + n.id] || 0) <= G.time;
+  G.gather = nodeId => {
+    const n = G.zone?.nodes.find(x => x.id === nodeId);
+    if (!n || !G.nodeReady(n)) return { ok: false, reason: 'nothing to gather' };
+    const r = Craft.gatherWith(G.char.prof, n.prof, n.tier, G.r, { mat: n.mat, bonusChance: G.char.race === 'tuskling' && n.prof === 'herbalism' ? 0.03 : 0 });
+    if (!r.ok) { say(r.reason, 'warn'); return r; }
+    G.nodeCd[G.zoneId + n.id] = G.time + 60;
+    for (const m of r.mats) { m.lootedBy = G.char.name; addToBag(m); storyEvt({ type: 'gather', id: m.id, qty: m.qty }); }
+    queueClaim(r.mats);
+    storyFind(n.prof);
+    say(`${n.prof === 'herbalism' ? 'Picked' : 'Mined'} ${r.mats.map(m => `${m.qty} ${m.name}`).join(', ')}${r.skillUp ? ` (${n.prof} ${G.char.prof.secondary[n.prof]})` : ''}.`, 'loot');
+    return r;
+  };
+  G.skin = corpseId => {
+    const c = G.corpses.find(x => x.id === corpseId);
+    if (!c) return { ok: false, reason: 'nothing to skin' };
+    const r = Craft.gatherWith(G.char.prof, 'skinning', c.tier, G.r);
+    if (!r.ok) { say(r.reason, 'warn'); return r; }
+    G.corpses.splice(G.corpses.indexOf(c), 1);
+    for (const m of r.mats) { m.lootedBy = G.char.name; addToBag(m); storyEvt({ type: 'gather', id: m.id, qty: m.qty }); }
+    queueClaim(r.mats);
+    storyFind('skinning');
+    say(`Skinned ${r.mats.map(m => `${m.qty} ${m.name}`).join(', ')}.`, 'loot');
+    return r;
+  };
+
+  // ---------- interact ----------
+  G.interactables = () => {
+    const out = [];
+    if (G.mode === 'town') {
+      for (const s of TOWN.spots) if (!s.pvpOnly || G.char.ruleset === 'pvp') out.push({ id: s.id, kind: s.kind, label: s.label, x: s.door[0], z: s.door[1] });
+      if (G.overtimeOpen()) out.push({ id: 'overtime:dun_root_cellar', kind: 'overtime', dungeon: 'dun_root_cellar', label: 'The Root Cellar: Overtime (level 25)', x: TOWN.spots[5].door[0] + 2.8, z: TOWN.spots[5].door[1] });
+      G.neighbors.forEach((n, i) => { const h = TOWN.houses[i]; if (h) out.push({ id: 'house:' + n.ownerId, kind: 'house', ownerId: n.ownerId, label: `${n.name}'s house and shop`, x: h[0], z: h[1] + (h[1] > 0 ? -4.2 : 4.2) }); });
+      for (const n of townNpcs()) if (!(n.kind === 'story' && LATE_CAST.has(n.id) && !storyNeeds(n.id))) out.push({ id: 'npc:' + n.id, kind: n.kind, npc: n.id, label: n.name + questMark(n.id), x: n.x, z: n.z, model: n.kind === 'story' ? 'customer_adventurer' : 'customer_villager' });
+    } else if (G.mode === 'field' && G.zone) {
+      for (const e of G.zone.exits) out.push({ id: e.id, kind: 'exit', to: e.to, label: e.label, x: e.x, z: e.z });
+      for (const d of G.zone.dungeons) out.push({ id: d.id, kind: 'dungeon', dungeon: d.dungeon, label: d.label, x: d.x, z: d.z });
+      if (G.overtimeOpen()) for (const d of G.zone.dungeons) {      // the Overtime door stands beside the dungeon's own
+        const l = Math.hypot(d.x, d.z) || 1;
+        out.push({ id: 'overtime:' + d.dungeon, kind: 'overtime', dungeon: d.dungeon, label: `${W.DUNGEON[d.dungeon].name}: Overtime (level 25)`, x: d.x - d.z / l * 2.8, z: d.z + d.x / l * 2.8 });
+      }
+      for (const n of G.zone.npcs) {
+        const kind = n.kind;
+        if (kind === 'story' && LATE_CAST.has(n.id) && !storyNeeds(n.id)) continue;
+        out.push({ id: 'npc:' + n.id, kind, npc: n.id, label: n.name + (kind === 'giver' || kind === 'story' ? questMark(n.id) : ''), x: n.x, z: n.z, model: kind === 'store' ? 'fix_sign_price' : kind === 'vendor' ? 'staff_janitor' : kind === 'supplies' ? 'staff_stocker' : kind === 'story' ? 'customer_adventurer' : 'customer_villager' });
+      }
+      for (const n of G.zone.nodes) if (G.nodeReady(n)) out.push({ id: n.id, kind: 'node', node: n.id, label: `${n.name} (${n.prof}${I.gatherSkill(n.tier) ? ' ' + I.gatherSkill(n.tier) : ''})`, x: n.x, z: n.z });
+      for (const c of G.corpses) out.push({ id: c.id, kind: 'skin', label: `Skin ${c.name} (${I.MATERIALS[c.skin]?.name || c.skin})`, x: c.x, z: c.z });
+      // Grubb is a story NPC too (Other Rock): talk to it, or hand it Other Rock, while it walks its path
+      const g = G.grubb();
+      if (g && G.enc.phase === 1 && storyNeeds('npc_grubb'))
+        out.push({ id: 'npc:npc_grubb', kind: 'story', npc: 'npc_grubb', label: 'Grubb' + questMark('npc_grubb'), x: g.x, z: g.z, live: true });
+    } else if (G.mode === 'dungeon') {
+      out.push({ id: 'portal', kind: 'portal', label: 'Leave the dungeon', x: G.portal.x, z: G.portal.z });
+      if (G.dungeonCleared) out.push({ id: 'exit', kind: 'dexit', label: 'Way out (cleared)', x: G.inst.exit[0], z: G.inst.exit[1] });
+      for (const c of G.chests) if (!c.opened) out.push({ id: 'chest:' + c.id, kind: 'chest', label: c.kind === 'chest' ? 'Treasure chest' : 'Loot crate', x: c.x, z: c.z, chest: c.id });
+    } else if (G.mode === 'shop' || G.mode === 'visit') {
+      const shop = G.mode === 'shop' ? G.shop : G.visit.shop;
+      const [x, z] = shopToWorld(shop.door + 0.5, shop.d + 0.8);
+      out.push({ id: 'exit', kind: 'exit-shop', label: 'Back outside', x, z });
+    } else if (G.mode === 'duel' && G.duel?.over) out.push({ id: 'leave', kind: 'leave', label: 'Leave the arena', x: G.hero.x, z: G.hero.z });
+    return out;
+  };
+  // The Act 2-5 cast only stands in the world while the story wants them (Nox on Rock is the ending, not a greeter).
+  const LATE_CAST = new Set(['npc_prosper_vane', 'npc_clerk_osric', 'npc_nox']);
+  const storyNeeds = npcId => Q.storyActive(G.char.quests).some(s => s.step.npc === npcId || s.step.to === npcId) || G.storyOffers(npcId).length > 0;
+  G.storyNeeds = storyNeeds; G.LATE_CAST = LATE_CAST;
+  function questMark(npcId) {
+    const b = G.npcBoard(npcId);
+    const story = storyNeeds(npcId);
+    return b.active.some(a => a.ready) ? ' [?]' : story || b.offers.length ? ' [!]' : '';
+  }
+  G.interact = id => {
+    const it = G.interactables().find(o => o.id === id);
+    if (!it || (G.pvp?.active && it.kind !== 'exit')) return false;
+    switch (it.kind) {
+      case 'store': G.enter('shop'); break;
+      case 'gate': G.enter('field', { zone: 'middling_wood', from: 'town' }); break;
+      case 'cellar': G.enter('dungeon', { dungeon: 'dun_root_cellar' }); break;
+      case 'vendor': G.ui = 'vendor'; break;
+      case 'guild': G.ui = 'party'; break;
+      case 'smithy': case 'supplies': G.ui = 'craft'; break;
+      case 'giver': case 'story': G.talkTo(it.npc); G.ui = 'npc'; break;
+      case 'duel': G.enter('duel'); break;
+      case 'house': G.enter('visit', { ownerId: it.ownerId }); break;
+      case 'exit': G.travel(it.to, { walk: true }); break;
+      case 'dungeon': G.enter('dungeon', { dungeon: it.dungeon }); break;
+      case 'overtime': G.enter('dungeon', { dungeon: it.dungeon, overtime: true }); break;
+      case 'node': G.gather(it.node); break;
+      case 'skin': G.skin(it.id); break;
+      case 'portal': case 'dexit': leaveDungeon(); break;
+      case 'chest': G.openChest(it.chest); break;
+      case 'exit-shop': {
+        if (G.mode === 'visit') { G.enter('town', { from: 'visit', at: G.visit.door }); break; }
+        const rt = G.returnTo;
+        if (rt?.mode === 'field') G.enter('field', { zone: rt.zone, at: rt.at });
+        else G.enter('town', { from: 'shop' });
+        break;
+      }
+      case 'leave': G.enter('town', { from: 'duel' }); break;
+    }
+    return true;
+  };
+  function leaveDungeon() {
+    const did = G.inst?.id;
+    const z = DUNGEON_ZONE[did];
+    if (did === 'dun_root_cellar' || !z) G.enter('town', { from: 'dungeon' });
+    else { const zone = Z.buildZone(z); const d = zone.dungeons.find(x => x.dungeon === did); G.enter('field', { zone: z, at: d ? [d.x + 2, d.z + 2] : undefined }); }
+  }
+  function houseDoor(ownerId) { const i = G.neighbors.findIndex(n => n.ownerId === ownerId); const h = TOWN.houses[i] || [0, 0]; return [h[0], h[1] + (h[1] > 0 ? -5 : 5)]; }
+  G.nearest = (maxD = 2.6) => {
+    let best = null, bd = maxD;
+    for (const o of G.interactables()) { const d = Math.hypot(o.x - G.hero.x, o.z - G.hero.z); if (d < bd) { bd = d; best = o; } }
+    return best;
+  };
+
+  // ---------- combat input ----------
+  G.abilityList = () => CLASSES[G.char.cls].abilities;
+  G.cast = (i, quiet = false) => {
+    if (G.pvp?.active) return G.pvp.cast(i);
+    const h = G.hero;
+    if (!h || h.dead) return { ok: false };
+    const ab = G.abilityList()[i];
+    if (!ab) return { ok: false, reason: 'no skill' };
+    if (ab.unlock > G.char.level) { if (!quiet) say(`${ab.name} is learned at level ${ab.unlock}.`, 'warn'); return { ok: false, reason: 'locked' }; }
+    let tgt = G.target && G.target.alive ? G.target : null;
+    if (ab.target === 'enemy' && (!tgt || tgt.team === h.team)) { tgt = autoTarget(); if (tgt) G.target = tgt; }
+    const { clearLine } = G.world.canStand || {};
+    const x = h.x, z = h.z;
+    if (clearLine && ab.dash && tgt && F.dist(h, tgt) <= ab.range) {
+      const k = Math.max(0, 1 - 1.5 / F.dist(h, tgt));
+      if (!clearLine(x, z, x + (tgt.x - x) * k, z + (tgt.z - z) * k)) {
+        if (!quiet) say('Move around the obstacle before charging.', 'warn');
+        return { ok: false, reason: 'blocked' };
+      }
+    }
+    const r = F.cast(G.world, h, ab.id, ab.target === 'ally' ? (tgt && tgt.team === h.team ? tgt.id : h.id) : ab.target === 'deadAlly' ? G.target?.id : tgt?.id);
+    if (r.ok && clearLine && (ab.dash || ab.leapBack)) {
+      // PvE leaps are instantaneous. Stop at the first wall, even if the
+      // intended landing point beyond that wall is clear.
+      if (!clearLine(x, z, h.x, h.z)) {
+        const dx = h.x - x, dz = h.z - z;
+        let lo = 0, hi = 1;
+        for (let i = 0; i < 16; i++) {
+          const mid = (lo + hi) / 2;
+          if (clearLine(x, z, x + dx * mid, z + dz * mid)) lo = mid;
+          else hi = mid;
+        }
+        h.x = x + dx * lo; h.z = z + dz * lo;
+      }
+      G.fieldStep?.(h, h.x, h.z, ab.id);
+    }
+    if (!r.ok && r.reason === 'range' && tgt && ab.target === 'enemy') { G.pending = { cast: i }; G.moveTo = { x: tgt.x, z: tgt.z, follow: tgt, range: r.needRange }; }
+    else if (!r.ok && !quiet) { const msg = F.REASONS[r.reason]; if (msg) say(r.reason === 'resource' ? msg + (h.resName || 'resource') : msg, 'warn'); }
+    if (r.ok && tgt && ab.target === 'enemy') h.autoTarget = tgt.id;
+    return r;
+  };
+  function autoTarget() {
+    let best = null, bd = 16;
+    for (const o of G.world.ents) { if (!o.alive || o.team === G.hero.team || !C.canSee(G.hero, o) || o.kind === 'npc') continue; const d = Math.hypot(o.x - G.hero.x, o.z - G.hero.z); if (d < bd) { bd = d; best = o; } }
+    return best;
+  }
+  G.selectTarget = ent => {
+    G.pending = null; G.moveTo = null;
+    G.target = ent;
+    G.hero.autoTarget = ent?.alive && ent.team !== G.hero.team ? ent.id : null;
+  };
+  G.attack = ent => {
+    G.selectTarget(ent);
+    if (!ent?.alive || ent.team === G.hero.team) return;
+    G.moveTo = { x: ent.x, z: ent.z, follow: ent, range: Math.max(1.2, (G.hero.basic?.range || 2.8) - 0.4) };
+  };
+
+  // ---------- the step ----------
+  const move = (e, dx, dz) => {
+    if (F.ropeBlocks(G.world, e, dx, dz)) return;      // a Velvet Rope in the way (monsters stop; players cross, snared)
+    if (G.floor && (G.mode === 'dungeon' || G.mode === 'duel')) { const [x, z] = slide(G.floor, e.x, e.z, dx, dz, 0.4); e.x = x; e.z = z; }
+    else if (e === G.hero && G.world.canStand?.step) {
+      const [x, z] = G.world.canStand.step(e.x, e.z, dx, dz);
+      if (G.fieldStep?.(e, x, z) === false) return false;
+      e.x = x; e.z = z;
+    }
+    else if (G.world.canStand) { if (G.world.canStand(e.x + dx, e.z + dz)) { e.x += dx; e.z += dz; } else if (G.world.canStand(e.x + dx, e.z)) e.x += dx; else if (G.world.canStand(e.x, e.z + dz)) e.z += dz; }
+    else { e.x += dx; e.z += dz; }
+  };
+  G.move = move;
+  const AI_HOOKS = {
+    summon: m => {
+      const kin = W.MONSTERS.find(x => (x.zone === m.def.zone || x.id === m.def.id) && x.rank === 'normal') || m.def;
+      for (let k = 0; k < 2; k++) { const e = F.makeMonster(G.world, kin, { x: m.x + (k ? 1.5 : -1.5), z: m.z + 1, level: Math.max(1, m.level - 2), dungeon: m.dungeon, dmgMult: 0.6, camp: m.camp }); e.autoTarget = m.autoTarget; e.summoned = true; e.noLoot = true; }
+      G.world.fx.push({ type: 'text', id: m.id, text: 'CALLS FOR HELP', x: m.x, z: m.z });
+    },
+  };
+  const WB_HOOKS = {
+    spawn: (def, x, z, o) => F.makeMonster(G.world, def, { x, z, level: o.level, hp: o.hp, dmgMult: o.dmgMult }),
+    say: t => say(t, 'warn'), move: (e, dx, dz) => move(e, dx, dz),
+  };
+  const ENC_HOOKS = {
+    onPhase2: () => { say('Grubb stops walking for the first time in recorded history. OTHER ROCK? The Repossessors are dragging Other Rock away: control them (mez, root, stun) and kill them.', 'warn'); storyEvt({ type: 'world_boss', id: 'boss_grubb', phase: 1 }); },
+    onRepoKill: () => storyEvt({ type: 'kill', id: 'repossessor', phase: 2 }),
+    onFail: () => say('Other Rock was dragged out of the clearing. The encounter resets; Grubb walks to the empty dent and sniffs it.', 'warn'),
+    onWin: () => {
+      say('Other Rock slides back into its dent. Grubb sniffs it, heals, and walks on - stepping around you.', 'loot');
+      // finish the Repossessor step (the story asks for 6; the encounter sends 4) and the talk with Grubb
+      const st = G.char.quests.story.main_a1_two_rocks;
+      const line = Z.storyChainFor(G.char.race).find(l => l.id === 'main_a1_two_rocks');
+      if (st && !st.done && line.steps[st.step]?.id === 's3') storyEvt({ type: 'kill', id: 'repossessor', phase: 2, qty: Q.stepCount(line.steps[st.step]) });
+      storyEvt({ type: 'talk', id: 'npc_grubb' });
+      if (!G.char.quests.storyItems.includes(W.TWO_ROCKS.rewards.storyItem)) G.char.quests.storyItems.push(W.TWO_ROCKS.rewards.storyItem);
+      for (const [id, n] of W.TWO_ROCKS.rewards.goods) addToBag(D.makeGood(id, n));
+      G.popup = { title: 'A Pebble Grubb Stepped Around', text: 'Grubb went around you. It means something.', kind: 'reward' };
+    },
+  };
+  G.step = dt => {
+    G.time += dt;
+    if (G.mode === 'title' || !G.hero) return;
+    const Wd = G.world, h = G.hero;
+    Wd.fx.length = 0;
+    // ---- the story: a level gained can open the next chapter; owed rewards wait for bag room / the server
+    if (G.char.level !== G.storyLevel) {
+      const started = refreshStory();
+      if (started.length) { const l = Q.storyLine(started[0]); say(`New chapter: ${l.title}.`, 'quest'); if (!G.popup) G.popup = { title: l.title, text: l.steps[0].text, kind: 'story' }; }
+    }
+    if (G.char.quests.owed?.length && (G.time % 2) < dt) deliverOwed();
+    h.purse = G.char.gold;                            // Loss Prevention detains whoever carries the most
+    if (G.channel) stepChannel();
+    if (G.hero !== h) return;                         // the path took you somewhere else
+    if (G.char.buffs?.length && (G.time % 1) < dt && G.char.buffs.some(b => b.until <= G.time)) { G.char.buffs = liveBuffs(); G.rebuildHero(); }
+    // the pocket rocks: standing still by either one mends you
+    if (!G.pvp?.active && h.alive && h.powers?.rocks && !h.moving && h.hp < h.maxHp && (nearRock(0) || nearRock(1))) h.hp = Math.min(h.maxHp, h.hp + h.maxHp * h.powers.rocks.regenPct * dt);
+    // ---- the hero: keys beat click-to-move; casting stops while you walk
+    const fleeing = h.alive && C.fleeDir(Wd, h);
+    if (fleeing) {   // feared: your keys do nothing, you run away from whoever scared you
+      G.moveTo = null; G.pending = null;
+      const sp = F.moveSpeed(Wd, h);
+      move(h, fleeing.x * sp * dt, fleeing.y * sp * dt); h.face = Math.atan2(fleeing.x, fleeing.y); h.moving = true; h.move = { x: fleeing.x, y: fleeing.y };
+    } else if (h.alive) {
+      let mx = G.input.dx, mz = G.input.dz;
+      if (mx || mz) { G.moveTo = null; G.pending = null; }
+      else if (G.moveTo) {
+        if (G.moveTo.follow) { if (!G.moveTo.follow.alive) { G.moveTo = null; G.pending = null; } else { G.moveTo.x = G.moveTo.follow.x; G.moveTo.z = G.moveTo.follow.z; } }
+        if (G.moveTo) {
+          const dx = G.moveTo.x - h.x, dz = G.moveTo.z - h.z, d = Math.hypot(dx, dz);
+          let wx = G.moveTo.x, wz = G.moveTo.z;
+          if (G.floor && d > (G.moveTo.range ?? 0.15)) {
+            if (!G.moveTo.path || (G.moveTo.repath -= dt) <= 0) { G.moveTo.path = findPath(G.floor, h.x, h.z, G.moveTo.x, G.moveTo.z); G.moveTo.repath = 0.4; }
+            while (G.moveTo.path.length > 1 && Math.hypot(G.moveTo.path[0][0] - h.x, G.moveTo.path[0][1] - h.z) < 0.3) G.moveTo.path.shift();
+            [wx, wz] = G.moveTo.path[0];
+          } else if (!G.floor && Wd.canStand && d > (G.moveTo.range ?? 0.15)) {   // fields, the town, shops: walk round what is in the way (js/nav.js)
+            const m = G.moveTo;
+            if ((m.repath = (m.repath ?? 0) - dt) <= 0) { m.repath = 0.5; m.path = pathTo(Wd.canStand, h.x, h.z, m.x, m.z, m.range ?? 0.15, G.mode === 'field' || G.mode === 'town' ? (Wd.navCache ||= new Map()) : null); }   // null: the straight line is clear
+            if (m.path?.length) {
+              while (m.path.length > 1 && Math.hypot(m.path[0][0] - h.x, m.path[0][1] - h.z) < 0.35) m.path.shift();
+              const [px, pz] = m.path[0];
+              // Stop a ground click at the nearest free cell. A pending action must still get into range.
+              const projected = m.path.length === 1 && (px !== m.x || pz !== m.z);
+              if (projected && Math.hypot(px - h.x, pz - h.z) < 0.25) {
+                if (!m.follow && !G.pending) m.path = [];
+              } else { wx = px; wz = pz; }
+            }
+          }
+          if (!G.floor && G.moveTo.path?.length === 0 && d > (G.moveTo.range ?? 0.15)) {
+            if (G.pending || G.moveTo.follow) say('No path to that target.', 'warn');
+            G.moveTo = null; G.pending = null;
+          } else if (d <= (G.moveTo.range ?? 0.15)) {
+            G.moveTo = null;
+            if (G.pending?.cast != null) { const c = G.pending.cast; G.pending = null; G.cast(c); }
+            else if (G.pending?.interact) { const id = G.pending.interact; G.pending = null; G.interact(id); return; }
+            else if (G.pending?.pickup) { G.pickup(G.pending.pickup); G.pending = null; }
+          } else { const wl = Math.hypot(wx - h.x, wz - h.z) || 1; mx = (wx - h.x) / wl; mz = (wz - h.z) / wl; }
+        }
+      }
+      const l = Math.hypot(mx, mz), speed = F.moveSpeed(Wd, h);
+      const sp = speed > 0 && l && G.pvp?.active ? speed + (G.pvp.chase?.(mx,mz) || 0) : speed;
+      if (l > 0 && sp > 0 && !h.casting) {
+        const x = h.x, z = h.z;
+        const waiting = move(h, mx / l * sp * dt, mz / l * sp * dt) === false;
+        h.face = Math.atan2(mx, mz); h.moving = true; h.move = { x: mx, y: mz };
+        // A reachable grid cell can still leave an interaction beyond a solid wall.
+        // Allow a fresh path search before giving up. Immobilized time never counts.
+        if (G.moveTo && !G.floor && !waiting) {
+          const m = G.moveTo;
+          m.stuck = h.x === x && h.z === z ? (m.stuck || 0) + dt : 0;
+          if (m.stuck > 0.8) {
+            if (G.pending || m.follow) say('No path to that target.', 'warn');
+            G.moveTo = null; G.pending = null; h.moving = false; h.move = null;
+          }
+        }
+      }
+      else if (l > 0 && h.casting) { C.cancelCast(Wd, h, 'moved'); h.move = null; h.moving = false; }
+      else { h.moving = false; h.move = null; }
+      if (G.target && (!G.target.alive || G.target.team === h.team)) { if (!G.target.alive) G.target = null; h.autoTarget = null; }
+      else if (G.target) h.autoTarget = G.target.id;
+    }
+    // PvP uses ordinary field movement and collision. Hold the local PvE
+    // simulation so only server damage can resolve a live player fight.
+    if (G.pvp?.active) {
+      Net.tickFake(dt, G.zoneId);
+      G.pvp.animate(dt);
+      if ((G.time % .2) < dt) Net.sendPosition(G.pvp.origin);
+      return;
+    }
+    // ---- AI
+    const hostileNear = () => Wd.ents.filter(o => o.alive && o.kind === 'monster' && o.team !== h.team && o.autoTarget != null && Math.hypot(o.x - h.x, o.z - h.z) < 16).sort((a, b) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(b.x - h.x, b.z - h.z))[0];
+    for (const e of [...Wd.ents]) {
+      if (!e.alive || e === h) continue;
+      if (e.kind === 'monster') { F.stepMonster(Wd, e, dt, move, AI_HOOKS); if (e.wb) WBoss.stepWorldBoss(Wd, e, dt, WB_HOOKS); }
+      else if (e.kind === 'ally') { const t = G.target && G.target.alive && G.target.team !== h.team ? G.target : hostileNear(); F.stepCompanion(Wd, e, dt, move, { leader: h, target: t }); }
+      else if (e.kind === 'bot') F.stepCompanion(Wd, e, dt, move, { target: h.alive ? h : null });
+      if (e.enrageSec && !e.enrageAt && Wd.t - e.lastCombatAt < 0.5) e.enrageAt = Wd.t + e.enrageSec;
+    }
+    F.separateMonsters(Wd, dt, move);   // fighting monsters do not stand inside each other (fight.js)
+    if (G.enc) stepTwoRocks(G.enc, Wd, dt, move, ENC_HOOKS);
+    F.stepWorld(Wd, dt);
+    if (G.enc) noteEvents(G.enc, Wd, Wd.fx, ENC_HOOKS);
+    // ---- events: floating text, xp, loot, deaths
+    for (const ev of Wd.fx) {
+      G.fx.push({ ...ev, t: G.time });
+      if (ev.type === 'dmg' && ev.id === h.id) { const s = Wd.byId(ev.src); if (s && (s.kind === 'bot' || s.kind === 'player')) G.lastPlayerDmg = G.time; }
+      if (ev.type !== 'death') continue;
+      const e = Wd.byId(ev.id);
+      if (!e) continue;
+      if (e.kind === 'monster' && !e.repo) onMonsterDeath(e, ev.killer);
+      else if (e.repo) { e.diedAt = Wd.t; onMonsterDeath(e, ev.killer, true); }
+      if (e.kind === 'ally' && G.inst) G.inst.deaths++;
+      if (e === h) onHeroDeath(Wd.byId(ev.killer));
+      if (G.duel && e === G.duel.bot) onBotDeath();
+      if (G.world !== Wd) return;   // died and respawned elsewhere
+    }
+    if (G.fx.length > 240) G.fx.splice(0, G.fx.length - 240);
+    // ---- cleanup and respawns
+    F.prune(Wd, e => e === G.hero || e.alive || (!e.despawn && (e.kind === 'monster' && Wd.t - (e.diedAt ?? Wd.t) < 3)) || e.kind === 'ally' || e.kind === 'bot');
+    for (let i = G.respawns.length - 1; i >= 0; i--) {
+      const rs = G.respawns[i];
+      if (G.time < rs.at || Math.hypot(rs.m.x - h.x, rs.m.z - h.z) < 14) continue;
+      spawnCampMonster(rs.camp, rs.m); G.respawns.splice(i, 1);
+    }
+    G.corpses = G.corpses.filter(c => c.until > G.time);
+    // a fallen world boss comes back when you are not looking
+    if (G.mode === 'field' && G.char.level >= W.MAX_LEVEL && (G.time % 5) < dt) for (const wb of G.zone.worldBosses || []) {
+      if (G.wbDown[wb.id] > G.time || Wd.ents.some(e => e.worldBoss === wb.id) || Math.hypot(wb.x - h.x, wb.z - h.z) < 30) continue;
+      spawnWorldBoss(wb);
+    }
+    if (G.mode === 'dungeon' || G.mode === 'duel' || G.mode === 'field') for (const g of [...G.ground]) if (Math.hypot(g.x - h.x, g.z - h.z) < 1.1 && Bag.freeSlots(G.char.bag) > 0) G.pickup(g.id);
+    // ---- the store runs in every mode
+    if (G.shop) {
+      Shop.stepShop(G.shop, dt, { playerAtTill: G.playerAtTill(), selfCheckout: hasLegendary('leg_register_first_sale'), onSale: onShopSale,
+        playerCell: G.mode === 'shop' ? worldToShop(h.x, h.z) : null,
+        onTheft: it => say(`A shoplifter walked out with ${it.name}. (A guard stops them; so do you, standing in their way.)`, 'warn'),
+        onCatch: (it, by) => say(by === 'you' ? `You caught a shoplifter: ${it.name} is back on the shelf.` : `${by} stopped a shoplifter: ${it.name} is back on the shelf.`, 'loot'),
+        onReturn: (rt, shelved) => { say(`Returns desk: ${rt.name} came back (-${rt.refund}g)${shelved ? ', back on the shelf.' : '.'}`, 'gold'); if (!shelved && !addToBag(rt.item)) dropAt([rt.item], h.x, h.z, false); },
+        onDay: d => say(`Shop day ${d.day}: rent ${d.rent}g${d.wages ? `, wages ${d.wages}g` : ''}.`, 'gold'),
+        onVisit: () => storyEvt({ type: 'customer', day: G.shop.day }) });
+      const g = Shop.collect(G.shop);
+      if (g) G.char.gold += g;
+      // rent and wages the till could not cover come out of your purse; three days behind and the landlord shuts the doors
+      if (G.shop.earned < 0 && G.char.gold > 0) { const pay = Math.min(G.char.gold, Math.ceil(-G.shop.earned)); G.char.gold -= pay; G.shop.earned += pay; }
+      if (G.shop.open && G.shop.earned < -3 * (ECON.rent.base + ECON.rent.perFixture * Math.max(0, G.shop.fixtures.length - 2))) { Shop.setOpen(G.shop, false); say('The landlord has shut your doors: the rent is three days behind. Pay it off to open again.', 'warn'); }
+    }
+    // ---- the server: loot claims every 10 s, shop settles every 30 s
+    G.netPending.t += dt;
+    if (G.netPending.t > 10) { G.netPending.t = 0; flushClaim(); }
+    if ((G.time % 30) < dt && G.soldListings.length) { const ids = G.soldListings.splice(0); Net.settleShop(ids); }
+    Net.tickFake(dt, G.mode === 'field' ? G.zoneId : G.mode === 'town' ? 'town' : null);
+    if ((G.time % (Net.isOnline() ? 0.2 : 1)) < dt) Net.sendPosition({ x: h.x, z: h.z, face: h.face, zone: G.mode === 'field' ? G.zoneId : G.mode, name: G.char.name, cls: G.char.cls });
+  };
+  function onMonsterDeath(e, killerId, repo = false) {
+    e.diedAt = G.world.t;
+    if (G.target === e) G.target = null;
+    G.char.kills++;
+    const rank = e.boss ? 'boss' : e.champion ? 'champion' : 'normal';
+    const group = 1 + G.world.ents.filter(o => o.kind === 'ally' && o.alive).length;
+    const xp = e.noLoot ? 0 : W.xpForKill(e.level, G.char.level, { rank, groupSize: group, dungeon: !!e.dungeon });
+    if (xp) { gainXp(xp); G.fx.push({ type: 'text', id: G.hero.id, text: `+${xp} XP`, x: G.hero.x, z: G.hero.z, t: G.time }); }
+    const coins = e.noLoot ? 0 : Math.round((1 + e.level * 0.8) * (rank === 'boss' ? 8 : rank === 'champion' ? 3 : 1) * (0.5 + G.r()));
+    if (coins) G.char.gold += coins;
+    queueClaim([], coins, xp);
+    if (!e.noLoot) dropAt(rollDrops(e), e.x, e.z);
+    for (const qid of Q.onKill(G.char.quests, e.monId)) { const p = Q.progress(G.char.quests, qid); say(`${Q.quest(qid).title}: ${p.have}/${p.n}`, 'quest'); }
+    if (!repo) storyEvt({ type: 'kill', id: e.monId });
+    if (e.def.skin && G.mode === 'field') G.corpses.push({ id: 'corpse:' + e.id, name: e.name, skin: e.def.skin, tier: I.MATERIALS[e.def.skin]?.tier || 1, x: e.x, z: e.z, until: G.time + 60 });
+    // on-death specials
+    for (const s of e.specials || []) {
+      if (s.special === 'onDeath' && s.id === 'burst') { for (const o of G.world.ents) if (o.alive && o.team !== e.team && Math.hypot(o.x - e.x, o.z - e.z) < (s.radius || 4)) C.dealDamage(G.world, e, o, e.hit * 1.5, { school: 'physical', direct: false, ability: 'burst' }); G.fx.push({ type: 'text', id: e.id, text: 'EXPIRED! (explodes)', x: e.x, z: e.z, t: G.time }); }
+      if (s.special === 'onDeath' && s.id === 'split' && !e.isSplit) for (let k = 0; k < 2; k++) { const c = F.makeMonster(G.world, e.def, { x: e.x + (k ? 0.8 : -0.8), z: e.z, level: Math.max(1, e.level - 1), hp: Math.round(e.maxHp * 0.3), camp: e.camp }); c.isSplit = true; c.scale *= 0.6; c.noLoot = true; c.autoTarget = G.hero.id; }
+    }
+    if (G.mode === 'field' && e.spawn) G.respawns.push({ camp: e.spawn.camp, m: e.spawn.m, at: G.time + (e.champion ? 120 : 45) });
+    if (!e.noLoot) wearGear(ECON.repair.perKill);
+    if (e.worldBoss) {
+      for (const o of G.world.ents) if (o.wbAdd === e.id && o.alive) { o.alive = false; o.hp = 0; o.despawn = true; o.diedAt = G.world.t; }   // its adds go with it
+      G.wbDown[e.worldBoss] = G.time + WORLD_BOSS_RESPAWN;
+      say(`${e.name} is down. It will be back.`, 'loot');
+      storyEvt({ type: 'world_boss', id: e.worldBoss, phase: 1 });
+    }
+    if (G.mode === 'dungeon' && e.monId === G.inst?.finalBoss) {
+      G.dungeonCleared = true;
+      say(`${e.name} falls. ${W.DUNGEON[G.inst.id].name}${G.inst.overtime ? ' (Overtime)' : ''} is cleared: the way out is open behind the throne.`, 'loot');
+      storyEvt({ type: 'dungeon', id: G.inst.id, mode: G.inst.overtime ? 'overtime' : 'normal', deaths: G.inst.deaths || 0 });
+    } else if (e.dungeonBoss) say(`${e.name} falls.`, 'loot');
+  }
+  function gainXp(n) {
+    if (!n || G.char.level >= W.MAX_LEVEL) return;
+    G.char.xp += n;
+    while (G.char.level < W.MAX_LEVEL && G.char.xp >= G.xpToNext(G.char.level)) {
+      G.char.xp -= G.xpToNext(G.char.level); G.char.level++;
+      G.rebuildHero(); G.hero.hp = G.hero.maxHp;
+      const learned = G.abilityList().filter(a => a.unlock === G.char.level).map(a => a.name);
+      say(`Level ${G.char.level}!${learned.length ? ' Learned ' + learned.join(', ') + '.' : ''}`, 'loot');
+      G.party[0].level = G.char.level;
+    }
+  }
+  G.gainXp = gainXp;
+  function onHeroDeath(killer) {
+    const pvp = G.char.ruleset === 'pvp' || G.mode === 'duel';
+    const killerIsPlayer = !!killer && (killer.kind === 'player' || killer.kind === 'bot');
+    const { bag, lost } = Bag.resolveDeath(G.char.bag, { pvp, killerIsPlayer });
+    G.char.bag = bag;
+    wearGear(ECON.repair.perDeath);
+    G.channel = null;
+    if (lost.length && killer?.bag) lost.forEach(it => Bag.addItem(killer.bag, it));
+    G.deathReport = { killer: killer?.name || 'something', pvp: pvp && killerIsPlayer, lost, kept: bag.slots.filter(Boolean).length };
+    say(lost.length ? `${killer.name} killed you and took ${lost.length} stacks from your bag. Your ${bag.protected.length} protected slots stayed with you.` : `You died to ${killer?.name || 'something'}. ${pvp && !killerIsPlayer ? 'Monsters don\'t loot: you keep everything.' : 'PvE: you keep everything.'}`, 'warn');
+    F.revive(G.hero, 1);
+    if (G.mode === 'field') { const z = G.zoneId; G.enter('field', { zone: z, at: G.zone.city ? [0, 4] : Z.arrivalPoint(G.zone, null), fullHp: true }); }
+    else if (G.mode === 'dungeon' && G.fieldStep) leaveDungeon();
+    else G.enter('town', { at: [0, 2], fullHp: true });
+    G.hero.hp = G.hero.maxHp;
+  }
+  function onBotDeath() {
+    const bot = G.duel.bot;
+    if (G.duel.over) return;
+    G.duel.over = true;
+    const { lost, bounty, insured } = Bag.resolveDeath(bot.bag, { pvp: true, killerIsPlayer: true });
+    let got = 0;
+    for (const it of lost) if (addToBag(it)) got++; else dropAt([it], bot.x, bot.z, false);
+    if (bounty) { G.char.gold += bounty; say(`${bot.name} carried a Bag of Holding On: its seventh lock kept ${insured.name}. The insurer pays you a ${bounty}g bounty.`, 'gold'); }
+    G.deathReport = { won: true, killer: G.char.name, victim: bot.name, lost, taken: got, bounty: bounty || 0 };
+    if (G.char.ruleset === 'pvp') storyEvt({ type: 'pvp_kill', id: bot.id });
+    say(`You beat ${bot.name} and took ${lost.length} stacks from their bag (their 2 protected slots stayed with them). Press E to leave.`, 'loot');
+  }
+  // Grubb and the encounter, for the HUD and tests.
+  G.grubb = () => (G.enc ? grubbOf(G.world, G.enc) : null);
+  G.repossessors = () => (G.enc ? repossessors(G.world, G.enc) : []);
+  G.encounterStatus = () => (G.enc ? encounterStatus(G.world, G.enc) : null);
+  return G;
+}

@@ -1,0 +1,174 @@
+// Aisle of the Damned: the settings window (graphics tier, camera shake and hit pause strength, UI scale,
+// nameplates, tutorial tips, volume, key bindings) and the loading screen / zone-transition fade with gameplay
+// tips. Settings live in js/ui-prefs.js, key bindings in js/ui-keys.js.
+import * as Prefs from './ui-prefs.js';
+import * as Win from './ui-windows.js';
+import * as Keys from './ui-keys.js';
+import * as Tips from './ui-tutorial.js';
+
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+let ctx = { env: null, rescale: null, feel: null }, autoTier = 'high', lockedTier = null;
+let tab = 'general', listen = null, notice = null;   // which page is showing; the key button waiting for a press; the last rebind message
+
+const GFX = [['auto', 'Auto', 'Starts high and steps down by itself if frames run slow.'], ['low', 'Low', 'No bloom, short grass, small shadows. For laptops and integrated graphics.'],
+  ['medium', 'Medium', 'Bloom and full scenery at a lower resolution.'], ['high', 'High', 'Everything on, at your screen\'s full resolution.']];
+const PLATES = [['smart', 'Smart', 'Names fade with distance; far monsters at full health are hidden.'], ['all', 'All', 'Every nameplate in range, stacked so none overlap.'], ['minimal', 'Minimal', 'Only your target, bosses, and what is fighting you.']];
+const TABS = [['general', 'Game'], ['sound', 'Sound'], ['keys', 'Keys']];
+// the current key list, as [what, [keys], note] rows (the handbook prints the same list)
+export const keyRows = () => [...Keys.ACTIONS.map(a => [a.label, Keys.keysOf(a.id).map(Keys.pretty), '']), ...Keys.FIXED];
+
+function applyGfx() {
+  const env = ctx.env; if (!env?.setQuality || lockedTier) return;
+  const want = Prefs.get('gfx');
+  const tier = want === 'auto' ? autoTier : want;
+  if (env.quality !== tier) { try { env.setQuality(tier); } catch (e) { console.warn('settings: quality', e); } }
+}
+// camera shake and hit pause strength go straight to the effects (js/vfx.js setFeel): 0 = off, 1 = as tuned, 1.5 = the most
+function applyFeel() { try { ctx.feel?.({ shake: +Prefs.get('shakeAmt'), hitstop: +Prefs.get('hitstop') }); } catch (e) { console.warn('settings: feel', e); } }
+const DRAGGED = new Set(['volume', 'music', 'sfx', 'ambience', 'uiVol', 'shakeAmt', 'hitstop']);   // sliders that apply while they move (the window is not redrawn under the pointer)
+export function init(c) {
+  ctx = { ...ctx, ...c };
+  const env = ctx.env;
+  autoTier = env?.quality || 'high';
+  // an explicit ?gfx= in the address, or software rendering, wins over the saved choice
+  try { lockedTier = new URLSearchParams(location.search).get('gfx') || (env?.state?.().software ? 'soft' : null); } catch { lockedTier = null; }
+  applyGfx(); applyFeel();
+  Prefs.onChange(k => { if (k === 'gfx') applyGfx(); if (k === 'uiScale') ctx.rescale?.(); if (k === 'shakeAmt' || k === 'hitstop') applyFeel(); if (!DRAGGED.has(k)) render(); });
+  Keys.onChange(() => render());
+  const box = document.querySelector('#settings');
+  if (!box) return;
+  box.addEventListener('click', ev => {
+    const kb = ev.target.closest('[data-kb]');
+    if (kb) { const [id, slot] = kb.dataset.kb.split(':'); listen = listen && listen.id === id && listen.slot === +slot ? null : { id, slot: +slot }; notice = null; render(); return; }
+    const t = ev.target.closest('[data-tab]');
+    if (t) { tab = t.dataset.tab; listen = null; render(); return; }
+    const b = ev.target.closest('[data-set]');
+    if (b) { const [k, v] = b.dataset.set.split('='); Prefs.set(k, v === 'true' ? true : v === 'false' ? false : v); return; }
+    const a = ev.target.closest('[data-act]');
+    if (a?.dataset.act === 'wins') { Win.resetAll(); flash(a, 'Windows reset'); }
+    if (a?.dataset.act === 'tips') { Tips.reset(); flash(a, 'Tips will show again'); }
+    if (a?.dataset.act === 'defaults') { Prefs.reset(); Win.resetAll(); render(); }
+    if (a?.dataset.act === 'keys') { Keys.reset(); notice = { text: 'Every key is back where it started.' }; render(); }
+  });
+  box.addEventListener('input', ev => { const s = ev.target.closest('input[type=range]'); if (!s) return; const v = +s.value / 100; s.parentElement.querySelector('output').textContent = s.value + '%'; s.style.setProperty('--v', pct(s)); if (s.dataset.k !== 'uiScale') Prefs.set(s.dataset.k, v); });
+  box.addEventListener('change', ev => { const s = ev.target.closest('input[type=range]'); if (s) { s.blur(); Prefs.set(s.dataset.k, +s.value / 100); if (s.dataset.k === 'music' && Prefs.get('musicMute') === true) Prefs.set('musicMute', false); } });   // the UI scale applies on release, so the slider does not move under the pointer; moving the music slider unmutes it
+  // rebinding: the next key pressed anywhere goes to the waiting button, and to nothing else
+  addEventListener('keydown', ev => {
+    if (!listen) return;
+    ev.preventDefault(); ev.stopImmediatePropagation();
+    const k = Keys.norm(ev), { id, slot } = listen;
+    if (['shift', 'control', 'alt', 'altgraph', 'meta'].includes(k)) return;            // wait for the key itself
+    if (k === 'escape') { listen = null; notice = null; render(); return; }
+    if (k === 'backspace' || k === 'delete') { Keys.clear(id, slot); listen = null; notice = { text: `"${Keys.name(id)}" lost that key.`, warn: !Keys.keysOf(id).length }; render(); return; }
+    const r = Keys.set(id, slot, k);
+    listen = null;
+    notice = !r.ok ? { text: r.reason, warn: true }
+      : r.displaced ? { text: `${Keys.pretty(k)} now does "${Keys.name(id)}". It was taken from "${Keys.name(r.displaced)}"${Keys.keysOf(r.displaced).length ? '.' : ', which has no key now.'}`, warn: !Keys.keysOf(r.displaced).length }
+        : { text: `${Keys.pretty(k)} now does "${Keys.name(id)}".` };
+    render();
+  }, true);
+  addEventListener('pointerdown', ev => { if (listen && !ev.target.closest?.('[data-kb]')) { listen = null; render(); } }, true);
+  render();
+}
+export const listening = () => !!listen;
+function flash(b, text) { const old = b.textContent; b.textContent = text; setTimeout(() => { b.textContent = old; }, 1400); }
+const pct = s => ((+s.value - +s.min) / Math.max(1, +s.max - +s.min) * 100).toFixed(1) + '%';
+const seg = (key, list) => `<div class="seg">${list.map(([v, label, tip]) => `<button data-set="${key}=${v}" class="${String(Prefs.get(key)) === String(v) ? 'on' : ''}" title="${esc(tip)}">${esc(label)}</button>`).join('')}</div>`;
+const toggle = (key, label, hint, extra = '') => `<div class="srow"><div><b>${esc(label)}</b><small>${esc(hint)}</small></div><div class="sctl">${extra}<button class="tog ${Prefs.get(key) ? 'on' : ''}" data-set="${key}=${!Prefs.get(key)}" aria-pressed="${!!Prefs.get(key)}">${Prefs.get(key) ? 'On' : 'Off'}</button></div></div>`;
+const slider = (key, label, hint, min, max, step, extra = '', cls = '') => { const v = Math.round(Prefs.get(key) * 100); return `<div class="srow"><div><b>${esc(label)}</b><small>${esc(hint)}</small></div><div class="sctl">${extra}<label class="slide${cls}"><input type="range" data-k="${key}" min="${min}" max="${max}" step="${step}" value="${v}" style="--v:${((v - min) / Math.max(1, max - min) * 100).toFixed(1)}%" aria-label="${esc(label)}"><output>${v}%</output></label></div></div>`; };
+// the music row's mute: the slider keeps its level, so unmuting brings the same volume back (also the N key in game)
+const muteBtn = () => { const m = Prefs.get('musicMute') === true; return `<button class="tog mute ${m ? 'on' : ''}" data-set="musicMute=${!m}" aria-pressed="${m}" title="${m ? 'Turn the music back on' : 'Silence the music only'} (N)">${m ? 'Muted' : 'Mute'}</button>`; };
+
+function general() {
+  const q = ctx.env?.quality, gf = Prefs.get('gfx');
+  return `<h4>Graphics</h4>
+    <div class="srow"><div><b>Quality</b><small>${lockedTier ? `Fixed at "${esc(lockedTier)}" for this session (${lockedTier === 'soft' ? 'software rendering' : 'set in the address bar'}).` : esc(GFX.find(g => g[0] === gf)?.[2] || '')}${!lockedTier && q ? ` Now: ${esc(q)}.` : ''}</small></div>${seg('gfx', GFX)}</div>
+    ${slider('shakeAmt', 'Camera shake', 'How hard the camera kicks on big hits, boss stomps and your own death. 0% switches it off.', 0, 150, 10)}
+    ${slider('hitstop', 'Hit pause', 'The split-second freeze when a heavy blow lands. 0% switches it off.', 0, 150, 10)}
+    ${toggle('fade', 'Zone fade', 'Fade through black with a tip when you change zone.')}
+    <h4>Interface</h4>
+    ${slider('uiScale', 'Interface size', 'Scales every frame, window and nameplate.', 80, 130, 5)}
+    <div class="srow"><div><b>Nameplates</b><small>${esc(PLATES.find(p => p[0] === Prefs.get('plates'))?.[2] || '')}</small></div>${seg('plates', PLATES)}</div>
+    ${toggle('tips', 'Handbook tips', 'A short tip the first time something matters. All of them are in the Handbook.', '<button data-act="tips" title="Forget which tips you have seen">Show again</button>')}
+    <div class="srow"><div><b>Windows</b><small>Drag a window by its title bar; it reopens where you left it. Double-click the bar to put one back.</small></div><button data-act="wins">Reset positions</button></div>
+    <div class="sfoot"><button data-act="defaults">Restore defaults</button></div>`;
+}
+function soundPage() {
+  return `<h4>Sound</h4>
+    ${slider('volume', 'Master volume', 'Everything you hear.', 0, 100, 5)}
+    ${slider('music', 'Music', 'The store radio and the zone themes.', 0, 100, 5, muteBtn(), Prefs.get('musicMute') === true ? ' muted' : '')}
+    ${slider('sfx', 'Effects', 'Fights, footsteps, loot and the till.', 0, 100, 5)}
+    ${slider('ambience', 'Ambience', 'Wind, birds, crickets, water, the hum of the shop.', 0, 100, 5)}
+    ${slider('uiVol', 'Interface', 'Clicks, windows and alerts.', 0, 100, 5)}`;
+}
+function keysPage() {
+  const groups = [...new Set(Keys.ACTIONS.map(a => a.group))], lone = Keys.unbound();
+  const key = (a, slot, k) => { const on = listen && listen.id === a.id && listen.slot === slot; return `<button class="kb${on ? ' listening' : ''}${k ? '' : ' none'}" data-kb="${a.id}:${slot}" title="${on ? 'Press a key. Esc cancels, Backspace clears.' : `Change the ${slot ? 'second' : 'first'} key for ${esc(a.label)}`}">${on ? 'Press a key' : k ? esc(Keys.pretty(k)) : '&ndash;'}</button>`; };
+  return `<p class="hint kb-help">Click a key, then press the new one. <kbd>Esc</kbd> cancels, <kbd>Bksp</kbd> clears. A key does one thing at a time: giving it to a new action takes it from the old one.</p>
+    <div class="kb-note${notice ? (notice.warn ? ' warn' : ' ok') : ''}" role="status">${notice ? esc(notice.text) : lone.length ? `No key: ${lone.map(id => esc(Keys.name(id))).join(', ')}.` : '&nbsp;'}</div>
+    <div class="kbcols">${groups.map(gr => `<div class="kbgroup"><h4>${esc(gr)}</h4>${Keys.ACTIONS.filter(a => a.group === gr).map(a => { const s = Keys.slots(a.id); return `<div class="kbrow${s[0] || s[1] ? '' : ' unbound'}"><span>${esc(a.label)}</span>${key(a, 0, s[0])}${key(a, 1, s[1])}</div>`; }).join('')}</div>`).join('')}
+    <div class="kbgroup"><h4>Always</h4>${Keys.FIXED.map(([what, ks, note]) => `<div class="kbrow fixed"><span>${esc(what)}${note ? `<small>${esc(note)}</small>` : ''}</span><i>${ks.map(k => `<kbd>${esc(k)}</kbd>`).join('')}</i></div>`).join('')}</div></div>
+    <div class="sfoot"><button data-act="keys" ${Keys.isDefault() ? 'disabled' : ''}>Reset keys</button></div>`;
+}
+export function show(which) { if (which && which !== tab) { tab = which; listen = null; render(); } }
+export function render() {
+  const box = document.querySelector('#settings'); if (!box) return;
+  const top = box.parentElement?.scrollTop || 0;
+  box.innerHTML = `<div class="set-tabs" role="tablist">${TABS.map(([id, label]) => `<button data-tab="${id}" role="tab" aria-selected="${tab === id}" class="${tab === id ? 'on' : ''}">${label}</button>`).join('')}</div>${tab === 'keys' ? keysPage() : tab === 'sound' ? soundPage() : general()}`;
+  if (box.parentElement) box.parentElement.scrollTop = top;
+}
+
+// ---------------------------------------------------------------- loading screen and zone fade
+export const TIPS = [
+  'Right-click a bag slot to lock it. Six locked slots come back with you when a player kills you.',
+  'Crowd control wears thin: a second stun lasts half as long, a third a quarter, and the fourth does nothing for 15 seconds.',
+  'Crowd control lasts two and a half times as long on monsters as it does on players.',
+  'The pawnbroker pays about 15% of what your own shelf would get. He is for emergencies.',
+  'Customers show what they think of a price on their faces. The ledger remembers what it learned.',
+  'Hire a cashier and your store keeps selling while you are in a dungeon.',
+  'Tab picks the nearest enemy. Esc lets go of it.',
+  'A mesmerized monster wakes up the moment anything hits it. Do not hit it.',
+  'Dungeons want a tank, a healer and three or four damage dealers. None of them can be soloed at their level.',
+  'You can learn every gathering skill, but only one primary craft at a time. Switching throws the old skill away.',
+  'Crafted gear rolls a quality from 94 to 101. Only a maxed crafter can roll a 101.',
+  'Quests pay gold and goods. Killing monsters is how you level.',
+  'Finish a townsperson\'s work and they start shopping at your store.',
+  'On a PvP server, contested zones are open war. In exchange: about 30% more loot.',
+  'Grubb walks between Rock and Other Rock. He was doing it before you got here.',
+  'A red X on the map marks a contested zone. A red ring means it is far too dangerous for you.',
+  'Songs and chants reach every ally within range for as long as the singer keeps singing.',
+  'Interrupt a cast bar that says so. A monster that finishes its cast usually makes you regret it.',
+  'Herbs, ore and skinnable corpses are worked with E. Higher zones need more skill.',
+  'Drag a window by its title bar. It will be where you left it next time.',
+];
+let ld = null, tipNo = Math.floor(Math.random() * TIPS.length), hideT = 0, token = 0;
+export const Loading = {
+  force: false, hold: 0, last: null,   // tests: force the fade on, and hold it this many ms longer
+  get auto() { return !this.force && typeof navigator !== 'undefined' && navigator.webdriver; },   // automated runs skip the fade unless asked (screenshots stay clean)
+  el() { if (!ld) { ld = document.querySelector('#loading'); const art = ld && document.querySelector('#title .title-bg'); if (art) ld.insertBefore(art.cloneNode(true), ld.firstChild); } return ld; },   // the aisle from the title screen, dimmed, behind the tip
+  show(title, sub = '', { tip = true } = {}) {
+    const e = this.el(); if (!e || this.auto) return false;
+    clearTimeout(hideT); token++;
+    e.querySelector('h2').textContent = title; e.querySelector('.sub').textContent = sub;
+    if (tip) { tipNo = (tipNo + 1) % TIPS.length; e.querySelector('.tip').textContent = TIPS[tipNo]; }
+    e.classList.remove('hidden', 'out');
+    return true;
+  },
+  done(hold = 350) {
+    const e = this.el(); if (!e || e.classList.contains('hidden')) return;
+    clearTimeout(hideT);
+    // wait until the new scene has really been drawn a few times (the first frames compile shaders and can take a while), then hold, then fade
+    const mine = ++token; let frames = 0;
+    const tick = () => { if (mine !== token) return; if (++frames < 3) { requestAnimationFrame(tick); return; } hideT = setTimeout(() => { e.classList.add('out'); hideT = setTimeout(() => e.classList.add('hidden'), 650); }, hold + this.hold); };
+    requestAnimationFrame(tick);
+  },
+  // a zone change: straight to black with the new zone's name, then fade the world back in once it has drawn
+  zone(title) {
+    if (title === this.last) return;                 // the same place rebuilt (a townsperson arrived): no fade
+    this.last = title;
+    if (!Prefs.get('fade') || !title) return;
+    const m = /^(.*?)\s*\((.*?)\)\s*(?:-\s*(.*))?$/.exec(title);
+    if (this.show(m ? m[1] : title, m ? [/^\d+-\d+$/.test(m[2]) ? 'Levels ' + m[2] : m[2], m[3]].filter(Boolean).join(' · ') : '')) this.done(420);
+  },
+  visible() { const e = this.el(); return !!e && !e.classList.contains('hidden'); },
+};
