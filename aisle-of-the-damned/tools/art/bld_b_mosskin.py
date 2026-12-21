@@ -251,11 +251,11 @@ def register(model):
                 with on_wall(b, a, r * 0.98, 0):
                     round_window(b, 0.27 if r > .5 else 0.17, TIMBER_L, 'glow_warm', seg=10, t=0.09)
         with b.at((-0.35, 0.55, 3.0), rot=(8, 5, 0)):
-            with b.at((0.55, -1.25, 0.95), rz=24):
+            with b.at((0.75, -1.42, 0.95), rz=30):
                 b.lathe([(0.4, -0.5), (0.37, 0.0), (0.38, 0.36)], STALK.but(dirt=0), seg=11)
-                with b.at((0, -0.36, 0.08)):
-                    round_window(b, 0.22, TIMBER_L, 'glow_warm', seg=9, t=0.08)
-                cap(b, 0.62, 0.4, (0, 0, 0.38), OCHRE, seg=13, lip=0.1, warts=3, wr=0.12, wave=0.03, gills=False, rings=6)
+                with b.at((0, -0.42, -0.02)):
+                    round_window(b, 0.27, TIMBER_L, 'glow_warm', seg=9, t=0.08)
+                cap(b, 0.54, 0.4, (0, 0.06, 0.42), OCHRE, seg=13, lip=0.1, warts=3, wr=0.12, wave=0.03, gills=False, rings=6)
         tin_chimney(b, (-1.1, 1.35, 4.2), r=0.22, n=3)
         # the price stake
         b.beam((2.0, -1.78, 0.3), (2.05, -1.85, 1.75), 0.09, 0.05, TIMBER_L, bev=0.01)

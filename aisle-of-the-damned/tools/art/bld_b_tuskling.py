@@ -270,6 +270,10 @@ def register(model):
             b.tube(b.curve(L, 3), 0.055, tw, seg=5, caps=(False, False), t='v')
         L = [(math.cos(tau * i / 30) * 2.03, math.sin(tau * i / 30) * 2.03, zs(2.03) + 0.06) for i in range(31)]
         b.tube(L, 0.055, tw, seg=5, caps=(False, False), t='v')
+        for k in range(24):                                                        # felt diamonds sewn round the skirt of the roof
+            a0 = tau * (k + 0.5) / 24
+            q = lambda r, da: (math.cos(a0 + da) * r, math.sin(a0 + da) * r, zs(r) + 0.05 - 0.07 * (0.5 - 0.5 * math.cos(12 * (a0 + da))) * sstep(0.5, R + 0.42, r))
+            b.ngon([q(2.13, 0), q(2.36, 0.105), q(2.6, 0), q(2.36, -0.105)], (TEALC, RED)[k % 2], out=(0, 0, 1))
         with b.at((math.cos(-0.85) * 1.15, math.sin(-0.85) * 1.15, zs(1.15) + 0.2), rz=40, rot=(38, 0, 0)):
             for sx in (-1, 1):
                 b.tube(b.curve([(0, 0, 0), (sx * 0.4, 0.02, 0.22), (sx * 0.62, 0, 0.05), (sx * 0.36, -0.02, -0.08), (0, 0, 0)], 3), 0.065, tw, seg=5, caps=(False, False), t='v')
