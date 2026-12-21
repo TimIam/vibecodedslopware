@@ -17,7 +17,7 @@ if (!isMainThread) {
       const l = Math.hypot(p.nx[o], p.ny[o], 1), nx = p.nx[o] / l, ny = p.ny[o] / l; maxS = Math.max(maxS, Math.hypot(p.nx[o], p.ny[o]));
       const gx = nx * 127.5 + 128, gy = ny * 127.5 + 128, m = p.mask[o] * 255; put(Q + x, y, gx, gx, gx); put(Q * 2 + x, y, gy, gy, gy); put(Q * 3 + x, y, m, m, m);
       const nz = 1 / l, d = Math.max(0, nx * -0.42 + ny * -0.5 + nz * 0.76), hx = -0.28, hy = -0.34, hz = 0.9, sp = Math.pow(Math.max(0, nx * hx + ny * hy + nz * hz), 40) * (1 - p.rough[o]) * 0.5;
-      for (let c = 0; c < 3; c++) lit[(y * Q + x) * 4 + c] = srgb(workerData.base[name][c] * p.rgb[o * 3 + c] * (0.35 * p.cav[o] + d * 0.95) + sp);
+      const un = workerData.under[name]; for (let c = 0; c < 3; c++) lit[(y * Q + x) * 4 + c] = srgb((workerData.base[name][c] * p.rgb[o * 3 + c] * (1 - p.mask[o]) + un[c] * (0.55 + 0.45 * p.rgb[o * 3 + c]) * p.mask[o]) * (0.35 * p.cav[o] + d * 0.95) + sp);
     }
     for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) { let r = 0, c = 0; for (const q of [0, 1, Q, Q + 1]) { const o = y * 2 * Q + x * 2 + q; r += p.rough[o] / 4; c += p.cav[o] / 4; } r *= 255; c *= 255; put(Q * 4 + x, y, r, r, r); put(Q * 4 + x, y + 256, c, c, c); }
     parentPort.postMessage({ name, strip, lit, info: `${Date.now() - t0} ms, steepest ${maxS.toFixed(2)}, clipped ${hot}` });
@@ -25,12 +25,13 @@ if (!isMainThread) {
 } else {
   const { chromium } = createRequire(import.meta.url)('playwright-core'), { NAMES } = await import('./surfaces.paint.js');
   const args = process.argv.slice(2), at = args.indexOf('--sheet'), sheet = at >= 0 ? path.resolve(args.splice(at, 2)[1]) : null, names = args.length ? args : NAMES, out = fileURLToPath(new URL('../../assets/tex/', import.meta.url));
-  const BASE = { stone: '#8f897c', cobble: '#94866e', brick: '#a5553c', plaster: '#d8c9a8', timber: '#7c5836', planks: '#a37a4c', bark: '#6d5640', leaf: '#5c8a38', moss: '#6b8a3a', thatch: '#c29a52', shingle_wood: '#8a6a4a', shingle_slate: '#5f7080', tile: '#b8583a', copper: '#b0704a', iron: '#6d7278', brass: '#c09a48', gold: '#e0b040', rust: '#94542c', cloth: '#a04848', canvas: '#cbb68c', leather: '#7e4f2e', hide: '#8a6a52', fur: '#8a6038', scales: '#4f8a68', feather: '#7a6a9a', bone: '#d8ccac', chitin: '#5a4468', skin: '#d8a27c', mushroom_cap: '#b84a40', mushroom_gill: '#d8c4a0', crystal: '#7ab8d8', ice: '#a8d0e4', snow: '#e8eef4', paper: '#e4d8b8', glass: '#88b8b0', wax: '#e8d4a0', paint: '#3f7f96', rubber: '#3c3a3a', _drift: '#909090' };
+  const BASE = { stone: '#8f897c', cobble: '#94866e', brick: '#a5553c', plaster: '#d8c9a8', timber: '#7c5836', planks: '#a37a4c', bark: '#6d5640', bark_birch: '#cfc6b4', leaf: '#5c8a38', moss: '#6b8a3a', thatch: '#c29a52', shingle_wood: '#8a6a4a', shingle_slate: '#5f7080', tile: '#b8583a', copper: '#b0704a', iron: '#6d7278', brass: '#c09a48', gold: '#e0b040', rust: '#94542c', cloth: '#a04848', canvas: '#cbb68c', leather: '#7e4f2e', hide: '#8a6a52', fur: '#8a6038', scales: '#4f8a68', feather: '#7a6a9a', bone: '#d8ccac', chitin: '#5a4468', skin: '#d8a27c', mushroom_cap: '#b84a40', mushroom_gill: '#d8c4a0', crystal: '#7ab8d8', ice: '#a8d0e4', snow: '#e8eef4', paper: '#e4d8b8', glass: '#88b8b0', wax: '#e8d4a0', paint: '#3f7f96', rubber: '#3c3a3a', _drift: '#909090' };
   const lin = h => [1, 3, 5].map(i => { const v = parseInt(h.slice(i, i + 2), 16) / 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
   const base = Object.fromEntries(names.map(n => [n, lin(BASE[n] || BASE[n.split('_')[0]] || '#909090')]));
+  const { SURFACES } = await import('../../js/surface-list.js'), under = Object.fromEntries(names.map(n => [n, lin(SURFACES[n]?.under?.[0] || '#808080')]));
   fs.mkdirSync(out, { recursive: true });
   const n = Math.min(names.length, Math.max(1, Math.min(6, os.cpus().length >> 1))), done = [];
-  await Promise.all(Array.from({ length: n }, (_, k) => new Promise((res, rej) => { const w = new Worker(fileURLToPath(import.meta.url), { workerData: { names: names.filter((_, i) => i % n === k), base } }); w.on('message', m => { done.push(m); console.log(m.name.padEnd(16), m.info); }); w.on('error', rej); w.on('exit', res); })));
+  await Promise.all(Array.from({ length: n }, (_, k) => new Promise((res, rej) => { const w = new Worker(fileURLToPath(import.meta.url), { workerData: { names: names.filter((_, i) => i % n === k), base, under } }); w.on('message', m => { done.push(m); console.log(m.name.padEnd(16), m.info); }); w.on('error', rej); w.on('exit', res); })));
   done.sort((a, b) => names.indexOf(a.name) - names.indexOf(b.name));
   const b = await chromium.launch({ channel: 'chrome', headless: true });
   try {

@@ -29,8 +29,8 @@ export class Tile {
   }
   fbm(x, y, fx, fy = fx, s = 0, oct = 3) { let a = 0, amp = 1, t = 0; for (let o = 0; o < oct; o++) { a += this.n(x, y, fx, fy, s + o * 7) * amp; t += amp; amp *= 0.5; fx /= 2; fy /= 2; } return a / t * 1.25; }
   // cells: nearest point of a jittered grid. out: { d (to the point), e (to the nearest border), id, id2, cx, cy }, metres
-  cell(x, y, fx, fy = fx, jit = 0.8, s = 0, out = {}) {
-    const nx = Math.max(1, Math.round(this.sx / fx)), ny = Math.max(1, Math.round(this.sy / fy)), cw = this.sx / nx, ch = this.sy / ny, ix = Math.floor(x / cw), iy = Math.floor(y / ch), sd = this.seed * 57 + s * 31;
+  cell(x, y, fx, fy = fx, jit = 0.8, s = 0, out = {}, ky = 1) {          // ky < 1 measures y shorter: long cells with even borders
+    const nx = Math.max(1, Math.round(this.sx / fx)), ny = Math.max(1, Math.round(this.sy / fy)), cw = this.sx / nx, ch = this.sy * ky / ny, ix = Math.floor(x / cw), iy = Math.floor((y *= ky) / ch), sd = this.seed * 57 + s * 31;
     let d1 = 1e9, bx = 0, by = 0, bi = 0, bj = 0;
     for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
       const i = ix + a, j = iy + b, wi = wrap(i, nx), wj = wrap(j, ny), off = ny % 2 === 0 && s >= 100 ? (wj & 1) * 0.5 : 0;
@@ -64,11 +64,11 @@ export class Tile {
   // Add a brush mark: a tapered stroke along ang, `bend` metres of sag, streaked by its bristles.
   // k: { h, v, w, g, r, m } amounts added at full strength
   dab(cx, cy, len, wid, ang, k, bend = 0, bristle = 0.5) {
-    const { S, px, py } = this, hl = len / 2, hw = wid / 2 + Math.abs(bend), c = Math.cos(ang), s = Math.sin(ang), ex = Math.abs(c) * hl + Math.abs(s) * hw, ey = Math.abs(s) * hl + Math.abs(c) * hw, sd = Math.floor(this.r() * 1e6);
+    const { S, px, py } = this, hl = len / 2, hw = wid / 2 + Math.abs(bend), c = Math.cos(ang), s = Math.sin(ang), ex = Math.abs(c) * hl + Math.abs(s) * hw, ey = Math.abs(s) * hl + Math.abs(c) * hw, sd = Math.floor(this.r() * 1e6), round = len < wid * 2 && !bend;
     for (let j = Math.floor((cy - ey) / py); j <= (cy + ey) / py; j++) for (let q = Math.floor((cx - ex) / px); q <= (cx + ex) / px; q++) {
       const dx = (q + 0.5) * px - cx, dy = (j + 0.5) * py - cy, u = (dx * c + dy * s) / hl; if (u < -1 || u > 1) continue;
       const v = (-dx * s + dy * c - bend * (1 - u * u) + bend * 0.5) / (wid / 2); if (v < -1 || v > 1) continue;
-      let a = (1 - v * v) * (1 - u * u * u * u) * ss(-1, -0.7, u);
+      let a = round ? ss(1, 0.25, Math.hypot(u, v) * (1 + 0.14 * Math.sin(Math.atan2(v, u) * 3 + sd))) : (1 - v * v) * (1 - u * u * u * u) * ss(-1, -0.7, u);
       if (bristle) { const b = (v + 1) * 5, bi = Math.floor(b), f = b - bi, n0 = hash(bi, 0, sd), n1 = hash(bi + 1, 0, sd); a *= 1 - bristle * (n0 + (n1 - n0) * f) * ss(-0.6, 1, u + 0.4); }
       const i = wrap(j, S) * S + wrap(q, S);
       if (k.h) this.H[i] += k.h * a; if (k.v) this.V[i] += k.v * a; if (k.w) this.W[i] += k.w * a; if (k.g) this.G[i] += k.g * a; if (k.r) this.R[i] += k.r * a; if (k.m) this.M[i] = Math.max(this.M[i], k.m * a);
@@ -78,7 +78,7 @@ export class Tile {
   crack(x, y, ang, len, wid, { cut = 0.4, dark = 1.4, wander = 0.9, lip = 0.25, fork = 0.25 } = {}) {
     const { S, px, py, r } = this, step = Math.max(px, py) * 1.5, n = Math.ceil(len / step), home = ang; let a = ang;
     for (let q = 0; q < n; q++) {
-      const t = q / n, w = wid * (1 - t) * (0.7 + 0.5 * Math.sin(q * 0.35 + x * 40)) + px * 0.7, rad = Math.ceil(w / Math.min(px, py)) + 2;
+      const t = q / n, w = wid * (1 - t) * (0.85 + 0.25 * Math.sin(q * 0.16 + home * 9)) + px * 0.7, rad = Math.ceil(w / Math.min(px, py)) + 2;
       const ci = Math.round(x / px), cj = Math.round(y / py);
       for (let j = -rad; j <= rad; j++) for (let k = -rad; k <= rad; k++) {
         const d = Math.hypot(k * px, j * py), i = wrap(cj + j, S) * S + wrap(ci + k, S), f = ss(w, w * 0.35, d) * 0.6;
