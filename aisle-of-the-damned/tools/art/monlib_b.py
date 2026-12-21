@@ -93,8 +93,8 @@ def s_wrinkle(c, d, spacing, amp, r, seed=3, bend=0.6):
     def fn(P_, N_):
         q = P_ - c
         fall = np.exp(-(q ** 2).sum(1) / (r * r))
-        u = q @ d + bend * spacing * vnoise(P_, 1.3 / max(spacing, 1e-3) * 0.35, seed)
-        return amp * fall * np.sin(u / spacing * math.tau)
+        u = q @ d + bend * spacing * 1.5 * vnoise(P_, 0.32 / max(spacing, 1e-3), seed)
+        return amp * fall * np.sin(u / spacing * math.tau) * (0.85 + 0.75 * vnoise(P_, 0.45 / max(spacing, 1e-3), seed + 5))
     return fn
 
 
@@ -249,6 +249,7 @@ class BModel(Model):
         self.aok = 1.0             # AO strength of new pieces
         self.nmix = None           # new pieces: blend shading normals toward fn(p) -> normal
         self.noise = 0.09
+        self.alias = {}            # {material: material}: fold a small use into another one (six materials a model)
 
     def weights(self, fn):
         """with m.weights(lambda p: {bone: w}): pieces inside bend by position instead of belonging to one bone."""
@@ -272,11 +273,11 @@ class BModel(Model):
             pc['vc'] = [self.vfn(v, col) for v in pc['v']]
         return pc
 
-    def paint(self, c, r, col, strength=1.0, hard=0.5, group=None):
+    def paint(self, c, r, col, strength=1.0, hard=0.5, tint='same', group=None):
         """monlib's paint, optionally on one fuse group only."""
         if not isinstance(r, (tuple, list, Vector)):
             r = (r, r, r)
-        self.paints.append((V(c), V(r), col, strength, hard, self.tint, group))
+        self.paints.append((V(c), V(r), col, strength, hard, self.tint if tint == 'same' else tint, group))
 
     def sculpt(self, group, fn, mask=None):
         """Displace the dense skin of a fuse group. mask: fn(P) -> 0..1 array."""
@@ -747,13 +748,16 @@ def build_b(m, out_dir=OUT, keep_scene=False):
         fn(skins)
     detail = [p for p in m.pieces if not p['fuse']]
     dtris = sum(sum(len(f) - 2 for f in p['f']) for p in detail)
-    fixed = sum(m.gtri.values())
+    fixed = sum(m.gtri.values()); room = m.tris * 0.985 - dtris - (400 if set(groups) - set(m.gtri) else 0)
+    if fixed > room:            # over budget: every skin gives up the same share
+        m.gtri = {g: int(t * max(0.45, room / fixed)) for g, t in m.gtri.items()}; print("MONB %s skins cut to %.0f%%" % (m.name, 100 * room / fixed)); fixed = sum(m.gtri.values())
     share = max(400, int(m.tris * 0.98) - dtris - fixed)
     area = {g: sk.diag ** 2 for g, sk in skins.items() if g not in m.gtri}; tot = sum(area.values()) or 1
     verts, faces, cols, wts, fmat, fthr, vglow, vfix, vtint, vaok, ffk = [], [], [], [], [], [], [], [], [], [], []
     matnames = []
 
     def mat_index(mat, col):
+        mat = m.alias.get(mat, mat)
         if mat in GLOW_PEAK:
             nm = mat + "_%02x%02x%02x" % tuple(int(min(1, x) ** (1 / 2.2) * 255) for x in col)
             _material(nm, 'glow', emis=glow_rgb(col, mat), strength=1.0)
