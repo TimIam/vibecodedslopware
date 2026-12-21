@@ -33,12 +33,22 @@ export const ECON = {
   // What the town will spend in one shop in a shop day: NPC customers buy as keenly as ever up to this much, then
   // less and less (down to `floor` of their usual wish at `over` times it). A bigger store draws a bigger crowd.
   // Without it the till was an open tap: 600-1,000 customer looks an hour against ~125 looted units (econ-sim).
-  townSpend: { base: 240, perFixture: 60, over: 1.5, floor: 0.1 },
+  // Each fixture past the first two adds perFixture, the first `full` of them; every one after that adds only
+  // `after`; and every floor cell adds perCell (a big store draws from further off). The bigger floors of
+  // 2026-12-20 (12 x 10 up to 48 x 34) hold up to 120 fixtures (shop.js MAX_FIXTURES), where the old flat 60 a
+  // fixture (and a floor of 0.1, which leaked: past the cap a crowd of looks still bought a tenth of the time)
+  // would have let a large shop take ~27,000 an hour, 3.3x an hour of play. Tuned by tools/econ-sim.mjs check 3f: a floor filled
+  // to the cap and restocked forever takes stall 5,600 / small 8,700 / medium 9,700 / large 11,500 / grand 11,600
+  // an hour, the grand house 1.44x an hour of level-25 play (at most 1.5x), never less on a bigger floor.
+  townSpend: { base: 240, perFixture: 60, full: 20, after: 6, perCell: 0.4, over: 1.5, floor: 0.05 },
   bounty: 0.10,                 // the insurer's bounty on a Bag of Holding On owner's goods slot
 };
 
 export const marketFee = price => Math.floor(Math.max(0, price) * ECON.marketFee);
-export const townSpendPerDay = shop => ECON.townSpend.base + ECON.townSpend.perFixture * Math.max(0, (shop?.fixtures?.length || 0) - 2);
+export const townSpendPerDay = shop => {
+  const ts = ECON.townSpend, n = Math.max(0, (shop?.fixtures?.length || 0) - 2);
+  return ts.base + ts.perFixture * Math.min(n, ts.full) + ts.after * Math.max(0, n - ts.full) + Math.round(ts.perCell * (shop?.w || 0) * (shop?.d || 0));
+};
 // How keen NPC customers still are to buy here today (1 = as ever), given what they have spent so far.
 export function townAppetite(shop, spent) {
   const cap = townSpendPerDay(shop), ts = ECON.townSpend;

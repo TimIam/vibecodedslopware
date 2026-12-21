@@ -28,6 +28,7 @@ import { LEGENDARIES } from './story.js';
 import { ECON, PROPERTY } from './economy.js';
 import * as Prop from './property.js';
 import { buildCity, plotById, CITY_IDS } from './city.js';
+import { MAX_FIXTURES } from './shop.js';
 
 const LIBS = ['https://esm.sh/@supabase/supabase-js@2.45.4?bundle', 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm'];
 
@@ -46,7 +47,7 @@ export const RULES = Object.freeze({
   npcSaleSecs: 45, npcBacklogSecs: 12 * 3600, npcMaxMult: 2, vendorRate: I.VENDOR_RATE,
   pvpDropBonus: Math.round((I.PVP.dropMult - 1) * 1000) / 1000, lootWindowSecs: 600, maxDropsPerClaim: 12,
   maxGearLevelOver: 3, maxMatsPerDrop: 4, maxGoodsPerDrop: 10,
-  maxCharsPerServer: 4, maxStaff: 8, maxFixtures: 60, goldCap: 1e12,
+  maxCharsPerServer: 4, maxStaff: 8, maxFixtures: MAX_FIXTURES, goldCap: 1e12,   // fixtures: shop.js MAX_FIXTURES (the SQL's place_fixture cap)
 });
 export const RACES = ['hearthfolk', 'mosskin', 'brassborn', 'tuskling', 'glimmerfae'];
 export const STAFF_WAGES = { cashier: 20, stocker: 15, janitor: 10, guard: 25, barker: 12 };
@@ -442,7 +443,11 @@ export function offlineNet(storage) {
   const propOut = (c, plot) => Prop.propJson(plot, Prop.rowOf(bookOf(c.server_id), plot), c.id);
   const storeOf = c => { const id = who(c).home; return id ? propOut(c, plotById(id)) : null; };
   const propFail = reason => fail(/not enough gold/.test(reason) ? 402 : /do not own/.test(reason) ? 403 : /unknown mode|must be/.test(reason) ? 400 : /no store/.test(reason) ? 404 : 409, reason);
-  const syncHouse = c => { const h = houseOfChar(c); if (h) h.property_id = who(c).home; };
+  const syncHouse = c => {      // the store takes its building's floor (the server's open_store)
+    const h = houseOfChar(c); if (!h) return;
+    h.property_id = who(c).home;
+    const g = h.property_id && plotById(h.property_id)?.grid; if (g) { h.grid_w = g[0]; h.grid_h = g[1]; }
+  };
   const pay = (to, n) => { if (to && W.chars[to]) W.chars[to].gold = Math.min(W.chars[to].gold + n, RULES.goldCap); };
   let looter = null;      // set while claim_loot runs: what giveGear and giveStack make is that character's loot
   const charJson = c => ({ id: c.id, server_id: c.server_id, name: c.name, race: c.race, class: c.class, level: c.level, xp: c.xp, gold: c.gold,
@@ -897,10 +902,8 @@ export function offlineNet(storage) {
       const refund = Math.floor(FIXTURE_KINDS[f.kind].cost / 2); delete W.fixtures[f.id]; c.gold += refund; return { ok: true, refund };
     },
     expand_house({ p_character }) {
-      const c = mine(p_character); const h = houseOf(c.id);
-      if (h.grid_w >= 32) fail(409, 'the store cannot grow any wider');
-      const cost = 500 * ((h.grid_w - 12) / 4 + 1); if (c.gold < cost) fail(402, 'not enough gold');
-      h.grid_w = Math.min(h.grid_w + 4, 32); c.gold -= cost; return { grid: [h.grid_w, h.grid_h], cost };
+      const c = mine(p_character); houseOf(c.id);
+      fail(409, 'buy or rent a bigger building to grow your store');      // a store's floor is its building's (the server's rule)
     },
     list_item({ p_character, p_item, p_fixture, p_shelf_slot, p_price }) {
       const c = mine(p_character); const h = houseOf(c.id);

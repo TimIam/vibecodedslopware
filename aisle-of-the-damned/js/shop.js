@@ -33,9 +33,16 @@ export const THEFT = { chance: 0.07, catchRange: 2.4 };          // share of cus
 export const RETURNS = { chance: 0.12, keep: 20, stars: 0.25 };  // share of customers bringing something back while the desk is open
 export const REGISTER = { maxQueue: 3, payTime: 1.1, stars: 0.25 };
 const WALK = 1.7;
+// How many customers are in the store at once: six in a stall, more on a bigger floor (a walk across a grand house
+// takes half a minute), at most sixteen.
+export const CROWD = { base: 6, baseCells: 120, max: 16 };
+export const maxCustomers = shop => Math.max(CROWD.base, Math.min(CROWD.max, Math.round(CROWD.base * Math.sqrt(shop.w * shop.d / CROWD.baseCells))));
+// On a big floor a customer browses what is near: the nearest of a few shelves drawn at random (a stall's floor
+// keeps the plain draw, and the rng runs as it always did there).
+const BIG_FLOOR = 200;
 
-// grid: [w, d] cells, the building's (js/city.js TIERS: a stall is 8 x 8, a grand house 28 x 22); SHOP_W x SHOP_D
-// (a small shop) when it is not known.
+// grid: [w, d] cells, the building's (js/city.js TIERS: a stall is 12 x 10, a grand house 48 x 34); SHOP_W x SHOP_D
+// (a stall's floor) when it is not known.
 export function newShop(seed = 7, owner = 'you', grid = null) {
   const [w, d] = grid || [SHOP_W, SHOP_D];
   return {
@@ -122,19 +129,50 @@ export function cellsOf(fx) {
   for (let i = 0; i < w; i++) for (let j = 0; j < d; j++) out.push([fx.x + i, fx.z + j]);
   return out;
 }
+// The floor as the walkers see it, worked out once per layout and kept until a fixture moves: the blocked cells,
+// the cells the door reaches and each fixture's access cell. A grand house holds a hundred fixtures and every
+// browsing customer asks, so this is a cache, not a rule: it is rebuilt whenever the fixtures differ.
+const FLOOR = Symbol('floor');
+function floorOf(shop) {
+  let key = shop.w + 'x' + shop.d + '@' + shop.door;
+  for (const f of shop.fixtures) key += ';' + f.id + f.type + f.x + ',' + f.z + ',' + f.rot;
+  const c = shop[FLOOR];
+  if (c && c.key === key) return c;
+  const W = shop.w, Dd = shop.d, blocked = new Uint8Array(W * Dd), occ = new Set();
+  for (const f of shop.fixtures) for (const [x, z] of cellsOf(f)) { occ.add(x + ',' + z); if (x >= 0 && z >= 0 && x < W && z < Dd) blocked[z * W + x] = 1; }
+  // what the door reaches (its own cell always: the customer stands there coming in)
+  const reach = new Uint8Array(W * Dd), q = new Int32Array(W * Dd);
+  let qh = 0, qt = 0;
+  if (shop.door >= 0 && shop.door < W && Dd > 0) { const s0 = (Dd - 1) * W + shop.door; reach[s0] = 1; q[qt++] = s0; }
+  while (qh < qt) {
+    const i = q[qh++], x = i % W, z = (i - x) / W;
+    if (x > 0 && !blocked[i - 1] && !reach[i - 1]) { reach[i - 1] = 1; q[qt++] = i - 1; }
+    if (x < W - 1 && !blocked[i + 1] && !reach[i + 1]) { reach[i + 1] = 1; q[qt++] = i + 1; }
+    if (z > 0 && !blocked[i - W] && !reach[i - W]) { reach[i - W] = 1; q[qt++] = i - W; }
+    if (z < Dd - 1 && !blocked[i + W] && !reach[i + W]) { reach[i + W] = 1; q[qt++] = i + W; }
+  }
+  const fl = { key, blocked, reach, occ, access: new Map() };
+  Object.defineProperty(shop, FLOOR, { value: fl, writable: true, configurable: true, enumerable: false });   // never copied, saved or sent
+  return fl;
+}
 export function occupied(shop, ignoreId) {
+  if (ignoreId == null) return floorOf(shop).occ;
   const s = new Set();
   for (const f of shop.fixtures) if (f.id !== ignoreId) for (const [x, z] of cellsOf(f)) s.add(x + ',' + z);
   return s;
 }
+// The most fixtures one store holds (the server's place_fixture cap, migration 20261221100000). A grand house's
+// 48 x 34 floor takes about this many with walkable aisles.
+export const MAX_FIXTURES = 120;
 export function canPlace(shop, type, x, z, rot = 0) {
   if (!FIXTURES[type]) return { ok: false, reason: 'unknown fixture' };
+  if (shop.fixtures.length >= MAX_FIXTURES) return { ok: false, reason: 'the store is full of fixtures' };
   const { w, d } = footprint(type, rot);
   if (x < 0 || z < 0 || x + w > shop.w || z + d > shop.d) return { ok: false, reason: 'out of bounds' };
-  const occ = occupied(shop);
+  const { blocked } = floorOf(shop);
   for (let i = 0; i < w; i++) for (let j = 0; j < d; j++) {
     const cx = x + i, cz = z + j;
-    if (occ.has(cx + ',' + cz)) return { ok: false, reason: 'something is in the way' };
+    if (blocked[cz * shop.w + cx]) return { ok: false, reason: 'something is in the way' };
     if (cx === shop.door && cz >= shop.d - 2) return { ok: false, reason: 'keep the door clear' };
   }
   // every fixture needs a free cell to be reached from, and the door must still reach the rest
@@ -156,44 +194,37 @@ export function removeFixture(shop, id) {
   const [fx] = shop.fixtures.splice(i, 1);
   return fx.slots.filter(s => s.item).map(s => s.item);
 }
-function walkable(shop, x, z, occ) { return x >= 0 && z >= 0 && x < shop.w && z < shop.d && !occ.has(x + ',' + z); }
+const free = (shop, fl, x, z) => x >= 0 && z >= 0 && x < shop.w && z < shop.d && !fl.blocked[z * shop.w + x];
 // The free cell a customer stands on to use a fixture: in front (larger z) first, then behind, then the sides.
 export function accessCell(shop, fx) {
-  const occ = occupied(shop);
+  const fl = floorOf(shop), k = fx.id + ':' + fx.type + fx.x + ',' + fx.z + ',' + fx.rot;
+  if (fl.access.has(k)) return fl.access.get(k);
   const { w, d } = footprint(fx.type, fx.rot);
   const cands = [];
   for (let i = 0; i < w; i++) cands.push([fx.x + i, fx.z + d]);
   for (let i = 0; i < w; i++) cands.push([fx.x + i, fx.z - 1]);
   for (let j = 0; j < d; j++) { cands.push([fx.x - 1, fx.z + j]); cands.push([fx.x + w, fx.z + j]); }
-  const reach = reachable(shop, occ);
-  return cands.find(([x, z]) => walkable(shop, x, z, occ) && reach.has(x + ',' + z)) || null;
+  const cell = cands.find(([x, z]) => free(shop, fl, x, z) && fl.reach[z * shop.w + x]) || null;
+  fl.access.set(k, cell);
+  return cell ? [cell[0], cell[1]] : null;
 }
-function reachable(shop, occ) {
-  const start = [shop.door, shop.d - 1], seen = new Set([start.join(',')]), q = [start];
-  while (q.length) {
-    const [x, z] = q.shift();
-    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const nx = x + dx, nz = z + dz, k = nx + ',' + nz;
-      if (!seen.has(k) && walkable(shop, nx, nz, occ)) { seen.add(k); q.push([nx, nz]); }
-    }
-  }
-  return seen;
-}
+// A walk on the floor grid (breadth first, four ways) from a point to a cell; the target cell may be blocked (a
+// shelf you walk up to). The start may be just outside the room (the street at the door).
 export function findPath(shop, from, to) {
-  const occ = occupied(shop);
+  const fl = floorOf(shop);
   const fx = Math.floor(from[0]), fz = Math.floor(from[1]);
-  const key = (x, z) => x + ',' + z, prev = new Map([[key(fx, fz), null]]), q = [[fx, fz]];
-  while (q.length) {
-    const [x, z] = q.shift();
+  const key = (x, z) => (x + 4) * 4096 + (z + 4), prev = new Map([[key(fx, fz), -1]]), qx = [fx], qz = [fz];
+  for (let h = 0; h < qx.length; h++) {
+    const x = qx[h], z = qz[h];
     if (x === to[0] && z === to[1]) break;
-    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const nx = x + dx, nz = z + dz, k = key(nx, nz);
-      if (!prev.has(k) && (walkable(shop, nx, nz, occ) || (nx === to[0] && nz === to[1]))) { prev.set(k, [x, z]); q.push([nx, nz]); }
+    for (let n = 0; n < 4; n++) {
+      const nx = x + (n === 0 ? 1 : n === 1 ? -1 : 0), nz = z + (n === 2 ? 1 : n === 3 ? -1 : 0), k = key(nx, nz);
+      if (!prev.has(k) && (free(shop, fl, nx, nz) || (nx === to[0] && nz === to[1]))) { prev.set(k, key(x, z)); qx.push(nx); qz.push(nz); }
     }
   }
   if (!prev.has(key(to[0], to[1]))) return [[to[0] + 0.5, to[1] + 0.5]];
   const path = [];
-  for (let c = to; c; c = prev.get(key(c[0], c[1]))) path.unshift([c[0] + 0.5, c[1] + 0.5]);
+  for (let k = key(to[0], to[1]); k !== -1; k = prev.get(k)) path.unshift([Math.floor(k / 4096) - 4 + 0.5, (k % 4096) - 4 + 0.5]);
   return path.slice(1);
 }
 
@@ -313,7 +344,7 @@ export function stepShop(shop, dt, ctx = {}) {
   newDay(shop, ctx);
   if (shop.open) {
     shop.spawnT -= dt;
-    if (shop.spawnT <= 0 && shop.customers.length < 6 && stockCount(shop) > 0) {
+    if (shop.spawnT <= 0 && shop.customers.length < maxCustomers(shop) && stockCount(shop) > 0) {
       shop.spawnT = spawnEvery(shop, ctx);
       const [dx, dz] = doorCell(shop);
       const c = { id: shop.nextCust++, x: dx + 0.5, z: shop.d + 0.6, face: Math.PI, state: 'enter', t: 0, budget: r.int(25, 140), patience: r.int(14, 26), stops: r.int(1, 3), carrying: null, emote: null, model: r.pick(CUSTOMER_MODELS), path: [[dx + 0.5, dz + 0.5]] };
@@ -350,7 +381,12 @@ export function stepShop(shop, dt, ctx = {}) {
       case 'browse': {
         const stocked = shop.fixtures.filter(f => f.slots.some(s => s.item) && accessCell(shop, f));
         if (!stocked.length || c.stops <= 0) { leave(shop, c); break; }
-        c.fix = r.pick(stocked).id;
+        if (shop.w * shop.d < BIG_FLOOR) c.fix = r.pick(stocked).id;
+        else {
+          let best = null, bd = Infinity;
+          for (let k = 0; k < 3; k++) { const f = r.pick(stocked), dd = Math.hypot(f.x - c.x, f.z - c.z); if (dd < bd) { bd = dd; best = f; } }
+          c.fix = best.id;
+        }
         goTo(shop, c, accessCell(shop, shop.fixtures.find(f => f.id === c.fix)));
         c.state = 'walk';
         break;
@@ -399,7 +435,7 @@ export function stepShop(shop, dt, ctx = {}) {
         const n = inLine(c.lane).length - 1;
         const spot = queueSpot(shop, co, n, c.lane);
         c.path = findPath(shop, [c.x, c.z], [Math.floor(spot[0]), Math.min(shop.d - 1, Math.floor(spot[1]))]);
-        c.wait = 0;
+        c.wait = -Math.max(0, c.path.length - 8) / WALK;    // a long walk to the till on a big floor is not time spent waiting
         break;
       }
       case 'queue': {
@@ -516,15 +552,50 @@ export function regrid(shop, grid) {
 // Take the money out of the till into your purse.
 export function collect(shop) { const g = Math.max(0, Math.floor(shop.earned)); shop.earned -= g; return g; }
 
+// --- furnishing a floor --------------------------------------------------------------------------
+// Fill a floor the way a shopkeeper would: a till by the door, back-to-back shelf rows with two-cell aisles and a
+// cross aisle after every four shelves, fridges and produce bins along the back wall, armour racks by the side
+// walls. At most n fixtures (the till first, then shelves and wall pieces in turn, so a small budget still gets
+// a bit of everything). Returns how many it placed.
+export function furnish(shop, n) {
+  const W = shop.w, Dd = shop.d, before = shop.fixtures.length;
+  const put = (t, x, z, rot = 0) => shop.fixtures.length - before < n && placeFixture(shop, t, x, z, rot).ok;
+  if (!checkouts(shop).length) put('fix_checkout', Math.min(W - 3, shop.door + 2), Dd - 3) || fitFixture(shop, 'fix_checkout');
+  const shelves = [], walls = [];
+  for (let z0 = 3; z0 + 1 <= Dd - 5; z0 += 4)
+    for (let x = 2, k = 0; x + 2 <= W - 2; k++) {
+      if (k && k % 4 === 0) { x += 2; continue; }          // the cross aisle
+      shelves.push([x, z0], [x, z0 + 1]); x += 2;
+    }
+  // a short budget fills the floor outward from the door (a block of aisles where customers come in, not a far wall)
+  const near = ([x, z]) => Math.max(Math.abs(x + 1 - shop.door) / 1.4, Math.abs(z - (Dd - 4)));
+  shelves.sort((a, b) => near(a) - near(b) || a[1] - b[1] || a[0] - b[0]);
+  // the back wall (fridges and bins, from the middle out) and the side walls (racks, front first) take turns
+  const back = [], sides = [];
+  for (let x = 2, k = 0; x < W - 2; x += 2, k++) back.push([k % 3 === 2 ? 'fix_bin' : 'fix_fridge', x, 0]);
+  for (let z = 3; z < Dd - 4; z += 3) sides.push(['fix_armor_rack', 0, z], ['fix_armor_rack', W - 1, z]);
+  back.sort((a, b) => Math.abs(a[1] - shop.door) - Math.abs(b[1] - shop.door)); sides.sort((a, b) => b[2] - a[2]);
+  for (let i = 0; i < Math.max(back.length, sides.length); i++) { if (back[i]) walls.push(back[i]); if (sides[i]) walls.push(sides[i]); }
+  for (let i = 0, j = 0; (i < shelves.length || j < walls.length) && shop.fixtures.length - before < n;) {
+    for (let k = 0; k < 3 && i < shelves.length; k++, i++) put('fix_shelf', ...shelves[i]);
+    if (j < walls.length) { const [t, x, z] = walls[j++]; put(t, x, z); }
+  }
+  return shop.fixtures.length - before;
+}
+// How many fixtures a neighbour or an NPC merchant keeps on a floor: about one for every 24 cells.
+export const neighborFixtures = shop => Math.max(6, Math.min(72, Math.round(shop.w * shop.d / 24)));
+
 // --- neighbours (offline fakes, also what the online adapter falls back to) --------------------
 // opts.level: the owner's level (a legendary chain asks you to buy from a shopkeeper of level 10 or lower).
 export function makeNeighborShop(name, seed, opts = {}) {
   const r = rng(seed || hashStr(name));
   const s = newShop(seed || hashStr(name), name, opts.grid);
   s.ownerLevel = opts.level ?? 3 + ((seed || hashStr(name)) % 20);
-  const fx = s.w / SHOP_W, fz = s.d / SHOP_D, at = (type, x, z) => placeFixture(s, type, Math.floor(x * fx), Math.floor(z * fz), 0).ok || fitFixture(s, type);
-  at('fix_shelf', 2, 2); at('fix_shelf', 7, 2); at('fix_fridge', 1, 5); at('fix_bin', 9, 5); at('fix_checkout', 3, 7);
-  if (s.w >= 16) { at('fix_shelf', 11, 2); at('fix_armor_rack', 10, 5); }
+  if (s.w * s.d > SHOP_W * SHOP_D) furnish(s, neighborFixtures(s));      // a real floor of aisles (a shop, a large shop, a grand house)
+  else {
+    const fx = s.w / SHOP_W, fz = s.d / SHOP_D, at = (type, x, z) => placeFixture(s, type, Math.floor(x * fx), Math.floor(z * fz), 0).ok || fitFixture(s, type);
+    at('fix_shelf', 2, 2); at('fix_shelf', 7, 2); at('fix_fridge', 1, 5); at('fix_bin', 9, 5); at('fix_checkout', 3, 7);
+  }
   const ids = Object.keys(GOODS);
   for (const f of s.fixtures) {
     f.slots.forEach((slot, i) => {

@@ -32,12 +32,15 @@ import * as W from './world.js';
 import { rng, hashStr } from './rng.js';
 
 // Footprint (m) and shop grid (cells) of each tier. Price and rent come from economy.js PROPERTY.
+// The shop floor is a room of its own and is bigger than the building looks from the street (Tim, 2026-12-20:
+// "make the shop interiors bigger too"). The server keeps the same grids (aotd.city_plots; migration
+// 20261221100000_aotd_bigger_interiors.sql grew the live ones).
 export const TIERS = {
-  stall: { w: 6, d: 5, grid: [8, 8], label: 'Market stall' },
-  small: { w: 10, d: 8, grid: [12, 10], label: 'Small shop' },
-  medium: { w: 14, d: 11, grid: [16, 12], label: 'Shop' },
-  large: { w: 20, d: 14, grid: [22, 16], label: 'Large shop' },
-  grand: { w: 28, d: 20, grid: [28, 22], label: 'Grand house' },
+  stall: { w: 6, d: 5, grid: [12, 10], label: 'Market stall' },
+  small: { w: 10, d: 8, grid: [20, 16], label: 'Small shop' },
+  medium: { w: 14, d: 11, grid: [28, 20], label: 'Shop' },
+  large: { w: 20, d: 14, grid: [36, 26], label: 'Large shop' },
+  grand: { w: 28, d: 20, grid: [48, 34], label: 'Grand house' },
 };
 export const TIER_ORDER = ['stall', 'small', 'medium', 'large', 'grand'];
 

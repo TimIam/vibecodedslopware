@@ -51,7 +51,8 @@ import * as W from '../js/world.js';
 import * as D from '../js/data.js';
 import * as S from '../js/story.js';
 import * as Shop from '../js/shop.js';
-import { ECON, marketFee, rentPerDay, wagesPerDay, hireFee, repairCost, wearFactor, PROPERTY, propertyTax, npcRentOf, cityRentPerDay } from '../js/economy.js';
+import { ECON, marketFee, rentPerDay, wagesPerDay, hireFee, repairCost, wearFactor, PROPERTY, propertyTax, npcRentOf, cityRentPerDay, townSpendPerDay } from '../js/economy.js';
+import { TIERS, TIER_ORDER } from '../js/city.js';
 import { rng } from '../js/rng.js';
 
 D.setItemsModule(I);
@@ -490,6 +491,39 @@ export function propertyModel(fresh, mature) {
   }));
   return { tiers, netHour, tillShopDay, tenants };
 }
+// The floors (city.js TIERS grids, 2026-12-20: twelve by ten for a stall up to 48 by 34 for a grand house): each
+// floor furnished to its fullest (shop.js furnish, at most MAX_FIXTURES), every shelf restocked forever with the
+// dearest good customers can afford (mimic teeth) at its fair price, the fast cashier at the till, two hours of the
+// real shop. That is the most the town will hand one store (economy.js townSpend), the ceiling of any hoard of
+// loot. Check 3f: a grand house's ceiling is at most FLOOR_CHECK.maxOfPlay times what an hour of level-25 play
+// creates, and no floor takes less than the one below it.
+export const FLOOR_CHECK = { maxOfPlay: 1.5, good: 'mimic_teeth', secs: 7200, dt: 0.25 };   // two hours: one is noisy at the 3% level
+export function floorModel() {
+  return TIER_ORDER.map(tier => {
+    const s = Shop.newShop(31, 'calib', TIERS[tier].grid);
+    Shop.furnish(s, Shop.MAX_FIXTURES);
+    Shop.hireCashier(s, 'dolores', 1e9);
+    Shop.setOpen(s, true);
+    let take = 0, sales = 0;
+    for (let t = 0; t < FLOOR_CHECK.secs; t += FLOOR_CHECK.dt) {
+      for (const f of s.fixtures) for (const sl of f.slots) if (!sl.item) { sl.item = D.makeGood(FLOOR_CHECK.good, 1); sl.price = D.fairPriceOf(sl.item); }
+      Shop.stepShop(s, FLOOR_CHECK.dt, { onSale: x => { take += x.price - x.fee - x.wage; sales++; } });
+    }
+    const hour = 3600 / FLOOR_CHECK.secs;
+    return { tier, grid: TIERS[tier].grid, fixtures: s.fixtures.length, crowd: Shop.maxCustomers(s), spendPerShopDay: townSpendPerDay(s), takePerHour: take * hour, salesPerHour: sales * hour };
+  });
+}
+export function floorChecks(fm, mature) {
+  const play = mature.capped.inPerHour, grand = fm.find(f => f.tier === 'grand');
+  const rising = fm.every((f, i) => !i || f.takePerHour >= fm[i - 1].takePerHour * 0.97);   // within the noise of one simulated hour
+  return [{ id: '3f a grand house is not a gold printer', ok: grand.takePerHour <= play * FLOOR_CHECK.maxOfPlay && rising,
+    text: `a floor full of fixtures and endless stock takes at most ${fm.map(f => `${f.tier} ${g(f.takePerHour)}`).join(', ')} an hour (${fm.map(f => f.fixtures).join('/')} fixtures); the grand house is ${(grand.takePerHour / play).toFixed(2)}x an hour of level-25 play (${g(play)}; at most ${FLOOR_CHECK.maxOfPlay}x)${rising ? ', and no bigger floor takes less' : ', BUT a bigger floor takes less'}` }];
+}
+function printFloors(fm) {
+  console.log('\nfloors (full of fixtures, endless stock at fair, the fast cashier; two hours of the real shop, per hour):');
+  console.log('tier      grid    fixtures  crowd  town spend/shop day  sales/h  take/h');
+  for (const f of fm) console.log(`${f.tier.padEnd(7)} ${pad(f.grid.join('x'), 6)}  ${pad(f.fixtures, 8)}  ${pad(f.crowd, 5)}  ${pad(g(f.spendPerShopDay), 19)}  ${pad(g(f.salesPerHour), 7)}  ${pad(g(f.takePerHour), 6)}`);
+}
 export function propertyChecks(pm) {
   const T = Object.fromEntries(pm.tiers.map(t => [t.tier, t]));
   const ten = Object.entries(pm.tenants);
@@ -569,7 +603,9 @@ if (isMain) {
     report.checks = runChecks(report.fresh, report.mature);
     report.property = propertyModel(report.fresh, report.mature);
     report.checks.push(...propertyChecks(report.property));
-    if (!CFG.quiet) printProperty(report.property);
+    report.floors = floorModel();
+    report.checks.push(...floorChecks(report.floors, report.mature));
+    if (!CFG.quiet) { printProperty(report.property); printFloors(report.floors); }
     if (!CFG.quiet) { print(report.fresh, 'fresh week'); print(report.mature, 'mature week'); }
     console.log(`\nchecks (${CFG.ruleset}, seed ${CFG.seed}):`);
     for (const c of report.checks) console.log(`  ${c.ok ? 'ok  ' : 'FAIL'} ${c.id}: ${c.text}`);

@@ -1180,3 +1180,55 @@ test('game: a homeless start rents a stall, stocks it, buys a building and moves
   assert.equal(H.char.gold, gold, 'the first week is paid');
   assert.ok(H.store.next_day_at > Date.now() + 6.9 * 86400e3);
 });
+
+test('bigger interiors: floors by tier, the fixture cap, furnished aisles, crowds and the cached floor (js/shop.js)', async () => {
+  const City = await import('../js/city.js');
+  const { townSpendPerDay } = await import('../js/economy.js');
+  assert.deepEqual(City.TIER_ORDER.map(t => City.TIERS[t].grid), [[12, 10], [20, 16], [28, 20], [36, 26], [48, 34]]);
+  const c = City.buildCity('brindlemarket');
+  assert.ok(c.plots.every(p => p.grid[0] === City.TIERS[p.tier].grid[0] && p.grid[1] === City.TIERS[p.tier].grid[1]), 'every plot has its tier\'s floor');
+  let prevSpend = 0;
+  for (const t of City.TIER_ORDER) {
+    const s = Shop.newShop(5, 'x', City.TIERS[t].grid);
+    const n = Shop.furnish(s, Shop.MAX_FIXTURES);
+    assert.ok(n >= 10 && s.fixtures.length <= Shop.MAX_FIXTURES, `${t}: furnished with ${n}`);
+    assert.ok(s.fixtures.every(f => Shop.accessCell(s, f)), `${t}: every fixture can be reached from the door`);
+    assert.equal(Shop.checkouts(s).length, 1, `${t}: one till`);
+    const spend = townSpendPerDay(s);
+    assert.ok(spend >= prevSpend, `${t}: the town spends at least as much as on a smaller floor`); prevSpend = spend;
+    const nb = Shop.makeNeighborShop('N ' + t, 11, { grid: City.TIERS[t].grid });
+    assert.ok(nb.w === City.TIERS[t].grid[0] && nb.fixtures.length >= Math.min(Shop.neighborFixtures(nb), 5) && Shop.listings(nb).length > 0, `${t}: a neighbour fills the floor (${nb.fixtures.length} fixtures)`);
+  }
+  // the cap
+  const g = Shop.newShop(7, 'g', City.TIERS.grand.grid);
+  Shop.furnish(g, 1e9);
+  assert.equal(g.fixtures.length, Shop.MAX_FIXTURES, 'a grand floor fills to the cap');
+  assert.equal(Shop.canPlace(g, 'fix_bin', 1, g.d - 4).reason, 'the store is full of fixtures');
+  // the cached floor follows the fixtures
+  const s = Shop.newShop(3, 's', [20, 16]);
+  const a = Shop.placeFixture(s, 'fix_shelf', 5, 5, 0).fixture;
+  assert.deepEqual(Shop.accessCell(s, a), [5, 6]);
+  Shop.placeFixture(s, 'fix_shelf', 5, 6, 0);
+  assert.deepEqual(Shop.accessCell(s, a), [5, 4], 'blocked in front: it is reached from behind');
+  assert.ok(Shop.occupied(s).has('5,6') && !Shop.occupied(s, s.fixtures[1].id).has('5,6'));
+  assert.ok(!Object.keys({ ...s }).some(k => /floor/.test(k)) && !JSON.stringify(s.fixtures).includes('blocked'), 'the cache is never copied or saved');
+  // crowds: six in a stall, more on a bigger floor, at most sixteen; a grand house still sells
+  assert.deepEqual(City.TIER_ORDER.map(t => Shop.maxCustomers({ w: City.TIERS[t].grid[0], d: City.TIERS[t].grid[1] })), [6, 10, 13, 16, 16]);
+  Shop.hireCashier(g, 'dolores', 1e9); Shop.setOpen(g, true);
+  let sales = 0;
+  for (let t = 0; t < 600; t += 0.25) {
+    for (const f of g.fixtures) for (const sl of f.slots) if (!sl.item) { sl.item = D.makeGood('rat_tails', 10); sl.price = 1; }
+    Shop.stepShop(g, 0.25, { onSale: () => sales++ });
+    assert.ok(g.customers.length <= 16);
+  }
+  assert.ok(sales > 100, `a grand house sells (${sales} in ten minutes)`);
+  // a store moving up keeps every fixture on its cells; back down, what lies outside moves in or comes back
+  const m = Shop.newShop(4, 'm', City.TIERS.stall.grid);
+  Shop.placeFixture(m, 'fix_shelf', 2, 2, 0); Shop.placeFixture(m, 'fix_checkout', 8, 7, 0);
+  const at = m.fixtures.map(f => [f.type, f.x, f.z]);
+  assert.deepEqual(Shop.regrid(m, City.TIERS.grand.grid), []);
+  assert.deepEqual(m.fixtures.map(f => [f.type, f.x, f.z]), at, 'moving up: the same cells');
+  Shop.placeFixture(m, 'fix_fridge', 40, 30, 0);
+  const out = Shop.regrid(m, City.TIERS.stall.grid);
+  assert.ok(m.fixtures.length + out.length === 3 && m.fixtures.every(f => { const fp = Shop.footprint(f.type, f.rot); return f.x + fp.w <= m.w && f.z + fp.d <= m.d; }), 'moving down: the far fridge finds a spot inside or comes back');
+});

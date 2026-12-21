@@ -647,8 +647,8 @@ create table aotd.city_plots (
   tier      text not null check (tier in ('stall','small','medium','large','grand')),
   price     bigint not null check (price between 1 and 1000000000000),
   rent_day  bigint not null check (rent_day between 1 and 1000000000),
-  grid_w    int not null check (grid_w between 8 and 32),
-  grid_h    int not null check (grid_h between 8 and 32),
+  grid_w    int not null check (grid_w between 8 and 64),     -- a store's floor (js/city.js TIERS); 64 since 20261221100000
+  grid_h    int not null check (grid_h between 8 and 64),
   x float8 not null, z float8 not null, door_x float8 not null, door_z float8 not null
 );
 create index city_plots_city on aotd.city_plots(city);

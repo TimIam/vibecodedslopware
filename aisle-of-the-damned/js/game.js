@@ -200,7 +200,11 @@ export function createGame({ seed = 1 } = {}) {
     return s;
   }
   function reviveShop(saved) {
-    const s = Shop.newShop(saved.seed || 7, G.char.name);
+    // the floor it was saved on (the building's; setStore regrids if that changed); a save from before floors were
+    // saved gets one that holds every fixture it had, so none is lost on the way to its building's floor
+    let grid = Array.isArray(saved.grid) && saved.grid[0] > 0 ? saved.grid : null;
+    if (!grid) { grid = [Shop.SHOP_W, Shop.SHOP_D]; for (const f of saved.fixtures || []) { const fp = D.FIXTURES[f.type] ? Shop.footprint(f.type, f.rot || 0) : { w: 1, d: 1 }; grid = [Math.max(grid[0], f.x + fp.w + 1), Math.max(grid[1], f.z + fp.d + 3)]; } }
+    const s = Shop.newShop(saved.seed || 7, G.char.name, grid);
     for (const f of saved.fixtures || []) { const r = Shop.placeFixture(s, f.type, f.x, f.z, f.rot || 0); if (r.ok) f.slots?.forEach((sl, i) => { if (sl?.item && r.fixture.slots[i]) r.fixture.slots[i] = { item: sl.item, price: sl.price }; }); }
     s.ledger = saved.ledger || {}; s.cashier = saved.cashier || null; s.open = !!saved.open;
     s.staff = (saved.staff || []).filter(x => Shop.STAFF.some(y => y.id === x.id)); s.returnsDesk = !!saved.returnsDesk;
@@ -212,7 +216,7 @@ export function createGame({ seed = 1 } = {}) {
     ...G.char, bag: Bag.cloneBag(G.char.bag), server: G.server?.name, buffs: liveBuffs().map(b => ({ item: b.item, left: Math.round(b.until - G.time) })),
     zone: G.mode === 'field' ? G.zoneId : G.mode === 'town' ? 'town' : G.char.zone, pos: G.hero && (G.mode === 'field' || G.mode === 'town') ? { x: G.hero.x, z: G.hero.z } : G.char.pos,
     cooldowns: Object.fromEntries(Object.entries(G.itemCd).filter(([, until]) => until > G.time).map(([category, until]) => [category, until - G.time])),
-    shop: { seed: G.shop.seed, open: G.shop.open, cashier: G.shop.cashier, ledger: G.shop.ledger, staff: G.shop.staff, returnsDesk: G.shop.returnsDesk, returnable: G.shop.returnable, earned: G.shop.earned, time: G.shop.time, day: G.shop.day, feesPaid: G.shop.feesPaid, rentPaid: G.shop.rentPaid,
+    shop: { seed: G.shop.seed, grid: [G.shop.w, G.shop.d], open: G.shop.open, cashier: G.shop.cashier, ledger: G.shop.ledger, staff: G.shop.staff, returnsDesk: G.shop.returnsDesk, returnable: G.shop.returnable, earned: G.shop.earned, time: G.shop.time, day: G.shop.day, feesPaid: G.shop.feesPaid, rentPaid: G.shop.rentPaid,
       wagesPaid: G.shop.wagesPaid, tipsDay: G.shop.tipsDay, tipsToday: G.shop.tipsToday, tipsTotal: G.shop.tipsTotal, npcDay: G.shop.npcDay, npcSpent: G.shop.npcSpent, caught: G.shop.caught, returned: G.shop.returned, fixtures: G.shop.fixtures.map(f => ({ type: f.type, x: f.x, z: f.z, rot: f.rot, slots: f.slots })) },
   });
   G.save = () => Net.saveCharacter(G.snapshot());

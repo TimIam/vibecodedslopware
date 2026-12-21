@@ -63,13 +63,30 @@ main avenue of shops), Craftsmen's Quarter (smithy, workshops), the Docks (river
 
 Building tiers (prices tuned with tools/econ-sim.mjs against ~8,200 gold an hour at level 25):
 
-| tier | footprint | shop grid | price | rentDay (shop-day unit) | city rent a real day (x3) | tax a real day |
+| tier | footprint | shop grid (was) | price | rentDay (shop-day unit) | city rent a real day (x3) | tax a real day |
 |---|---|---|---|---|---|---|
-| stall | 6 x 5 | 8 x 8 | 2,250 | 25 | 75 | 14 |
-| small | 10 x 8 | 12 x 10 | 5,400 | 60 | 180 | 32 |
-| medium | 14 x 11 | 16 x 12 | 27,000 | 300 | 900 | 162 |
-| large | 20 x 14 | 22 x 16 | 81,000 | 900 | 2,700 | 486 |
-| grand | 28 x 20 | 28 x 22 | 243,000 | 2,700 | 8,100 | 1,458 |
+| stall | 6 x 5 | 12 x 10 (8 x 8) | 2,250 | 25 | 75 | 14 |
+| small | 10 x 8 | 20 x 16 (12 x 10) | 5,400 | 60 | 180 | 32 |
+| medium | 14 x 11 | 28 x 20 (16 x 12) | 27,000 | 300 | 900 | 162 |
+| large | 20 x 14 | 36 x 26 (22 x 16) | 81,000 | 900 | 2,700 | 486 |
+| grand | 28 x 20 | 48 x 34 (28 x 22) | 243,000 | 2,700 | 8,100 | 1,458 |
+
+Bigger interiors (Tim, 2026-12-20: "make the shop interiors bigger too"): the shop floor is its own room and is now
+much bigger than the building looks from the street. What came with it:
+- a store holds at most 120 fixtures (shop.js MAX_FIXTURES, the server's place_fixture; was 60);
+- the crowd grows with the floor (shop.js maxCustomers: 6 in a stall up to 16), customers on a big floor browse what
+  is near them, and the walk to the till does not count against their patience in line; the floor plan (blocked
+  cells, what the door reaches, access cells) is cached per layout, so a full grand house steps in ~0.01 ms;
+- the town's spend per shop day grows more slowly past 20 fixtures and a little with the floor (economy.js
+  townSpend; tools/econ-sim.mjs check 3f: a floor full of fixtures and endless stock takes at most stall 5,100 /
+  small 8,700 / medium 9,700 / large 11,500 / grand 11,600 gold an hour, the grand house 1.44x an hour of level-25 play);
+- neighbours' and NPC merchants' stores are furnished as aisles around the door (shop.js furnish, one fixture for
+  every 24 cells, at most 72);
+- shop-view.js repeats the stall's wall run along a bigger wall, hangs a lantern every ~11 m (six real lights go to
+  the lanterns nearest the player), fits the shadow box to the room, and a floor too big to show whole at zoom 1.15
+  is followed by the camera instead (kept inside the room);
+- migration 20261221100000_aotd_bigger_interiors.sql grows every live building and store to the new floors (fixtures
+  keep their cells) and raises the fixture cap.
 
 As built (D, 2026-12-20, real-day settlement): property money is charged once a real day at 3x the shop-day unit
 (economy.js PROPERTY: realDaySecs 86400, dayMult 3, maxCatchupDays 7, starterDays 7). Prices are 90 rentDay units
@@ -246,6 +263,9 @@ Changed existing RPCs:
 - `list_houses(p_server)` lists open stores only and adds `property`, `city`, `door: [x, z]` to each.
 - `list_shop` / `buy_from_shop` / `buy_at_price` on a closed store: PT404 'that store is closed'.
 - `expand_house`: PT409 'buy or rent a bigger building to grow your store' (a store's grid is its building's).
+- `place_fixture`: at most 120 fixtures a store (PT409 'the store is full of fixtures'; was 60), since
+  `20261221100000_aotd_bigger_interiors.sql`, which also grew every `aotd.city_plots` grid to its tier's new floor and
+  every store (open, or closed in a building) to its building's (fixtures keep their cells; grids allowed up to 64).
 
 Common errors: PT404 'no such building', PT409 'that building is not for sale' / 'that building is not for rent' /
 'you already own that building', PT403 'you do not own that building', PT402 'not enough gold', PT400 'unknown mode',

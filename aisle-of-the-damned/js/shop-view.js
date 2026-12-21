@@ -11,6 +11,8 @@ import { rng, hashStr } from './rng.js';
 import { carry as carryInHands, npcRace } from './chars.js';   // a rigged customer holds what it picked in its two hands; staff come in every race
 
 const STRIP = 0.8;        // decor strip behind the back walls' grid edge (nobody walks there)
+const LAMP_POOL = 6;      // real hanging-lamp lights in a big room (the nearest lanterns get them); a stall has three
+const SHOP_ZOOM = 1.15;   // a floor too big to show whole at this zoom is followed instead (framing)
 const WALL_H = 3.3;
 const BG = '#0c0a11';
 // wall schemes: yours is teal; a neighbour gets one by name
@@ -243,12 +245,20 @@ export function buildRoom({ scene, zone, hemi, sun, renderer, shop, mine, owner,
   const [x0, z0] = shopToWorld(0, 0), [x1, z1] = shopToWorld(shop.w, shop.d);
   const xW = x0 - STRIP, zN = z0 - STRIP, W = x1 - xW, Dp = z1 - zN;
   const root = new THREE.Group(); root.name = 'shop-room'; zone.add(root);
-  S = { shop, mine, zone, root, t: 0, fix: new Map(), fixGroup: null, lamps: [], blobs: new Map(), cashier: null, cashierId: null, openSign: null, openState: null, x0, z0, x1, z1, queue: [], queueKey: null, motes: null, shadows: !!renderer?.shadowMap?.enabled, race: race || null };   // race: whose capital the store stands in
+  S = { shop, mine, zone, root, t: 0, fix: new Map(), fixGroup: null, lamps: [], spots: null, pool: [], focus: null, blobs: new Map(), cashier: null, cashierId: null, openSign: null, openState: null, x0, z0, x1, z1, queue: [], queueKey: null, motes: null, shadows: !!renderer?.shadowMap?.enabled, race: race || null };   // race: whose capital the store stands in
 
   // ---- light: violet ambient, a warm key from the front left, a cold moon rim from the windows
-  const amb = new THREE.HemisphereLight(0xb0a6e0, 0x4a3840, 2.0); root.add(amb);
-  const key = new THREE.DirectionalLight(0xffdfb4, 2.5); key.position.set((x0 + x1) / 2 - 5, 14, (z0 + z1) / 2 + 9); key.target.position.set((x0 + x1) / 2, 0, (z0 + z1) / 2); root.add(key, key.target);
-  if (S.shadows) { key.castShadow = true; key.shadow.mapSize.set(2048, 2048); const c = key.shadow.camera; c.left = -11; c.right = 11; c.top = 11; c.bottom = -11; c.near = 1; c.far = 40; key.shadow.bias = -0.0015; key.shadow.normalBias = 0.03; }
+  // big: how much bigger than a stall's 12 x 10 floor this one is across (1 for a stall, 4 for a grand house)
+  const big = Math.max(1, Math.sqrt(shop.w * shop.d / 120)), half = Math.hypot(W, Dp) / 2 + 2;
+  const amb = new THREE.HemisphereLight(0xb0a6e0, 0x4a3840, 2.0 + 0.12 * (big - 1)); root.add(amb);
+  const key = new THREE.DirectionalLight(0xffdfb4, 2.5); key.target.position.set((x0 + x1) / 2, 0, (z0 + z1) / 2);
+  key.position.copy(key.target.position).add(new THREE.Vector3(-5, 14, 9).setLength(Math.max(17.5, half + 6))); root.add(key, key.target);
+  if (S.shadows) {      // the shadow box holds the whole floor (a stall's was 22 m across)
+    const e = Math.max(11, half), c = key.shadow.camera;
+    key.castShadow = true; key.shadow.mapSize.set(big > 2 ? 4096 : 2048, big > 2 ? 4096 : 2048);
+    c.left = -e; c.right = e; c.top = e; c.bottom = -e; c.near = 1; c.far = Math.max(40, key.position.distanceTo(key.target.position) + half + 4);
+    key.shadow.bias = -0.0015; key.shadow.normalBias = 0.03;
+  }
   const rim = new THREE.DirectionalLight(0x8fa6ff, 1.2); rim.position.set((x0 + x1) / 2 + 9, 7, (z0 + z1) / 2 - 6); rim.target.position.copy(key.target.position); root.add(rim, rim.target);
 
   // ---- floor, the street outside, darkness around
@@ -282,8 +292,12 @@ export function buildRoom({ scene, zone, hemi, sun, renderer, shop, mine, owner,
   boxAt(root, 0.2, WALL_H, 0.2, xW + 0.1, WALL_H / 2, zN + 0.1, trim);                    // corner post
   boxAt(root, 0.34, WALL_H + 0.04, 0.34, x1 + 0.02, WALL_H / 2, zN - 0.02, trim);          // where the cut walls start
   boxAt(root, 0.34, WALL_H + 0.04, 0.34, xW - 0.02, WALL_H / 2, z1 + 0.02, trim);
-  for (const fx of [0.33, 0.66]) boxAt(root, 0.16, WALL_H, 0.07, xW + W * fx, WALL_H / 2, zN + 0.035, trim);     // timber studs
-  boxAt(root, 0.07, WALL_H, 0.16, xW + 0.035, WALL_H / 2, zN + Dp * 0.5, trim);
+  // the walls in runs of a stall's length: one run on a stall's floor, more along a bigger one (the decor below)
+  const segN = Math.max(1, Math.round(shop.w / 12)), segWd = Math.max(1, Math.round(shop.d / 10));
+  const nAt = (k, fx) => x0 + (k + fx / 12) * shop.w / segN, wAt = (k, fz) => z0 + (k + fz / 10) * shop.d / segWd;
+  const studsN = Array.from({ length: 3 * segN + 1 }, (_, i) => xW + W * i / (3 * segN)), studsW = Array.from({ length: 2 * segWd + 1 }, (_, i) => zN + Dp * i / (2 * segWd));
+  for (const x of studsN.slice(1, -1)) boxAt(root, 0.16, WALL_H, 0.07, x, WALL_H / 2, zN + 0.035, trim);     // timber studs
+  for (const z of studsW.slice(1, -1)) boxAt(root, 0.07, WALL_H, 0.16, xW + 0.035, WALL_H / 2, z, trim);
   const stub = 0.42, [dx] = shopToWorld(shop.door + 0.5, 0);
   boxAt(root, 0.3, stub, Dp + 0.2, x1 + 0.15, stub / 2, zN + Dp / 2 + 0.1, wood); boxAt(root, 0.34, 0.05, Dp + 0.24, x1 + 0.15, stub + 0.025, zN + Dp / 2 + 0.1, cap);
   const sl = dx - 1.12 - xW, sr = x1 + 0.3 - (dx + 1.12);
@@ -314,41 +328,56 @@ export function buildRoom({ scene, zone, hemi, sun, renderer, shop, mine, owner,
   decal(root, texGlow(), 5, 5, dx - 2.6, z1 + 1.5, -0.04, { color: 0xff9a40, opacity: 0.22, add: true });
   decal(root, texGlow(), 3.2, 2.4, dx, z1 + 0.9, -0.04, { color: 0xffb050, opacity: 0.3, add: true });
 
-  // ---- decor in the strip behind the grid: the north wall faces you (+Z), the west wall faces +X
-  const N = (name, fx, y = 0, back = 0.4, rot = 0, s = 1) => prop(root, name, x0 + fx * shop.w / 12, y, zN + back, rot, s);
-  const Wd = (name, fz, y = 0, back = 0.4, rot = 0, s = 1) => prop(root, name, xW + back, y, z0 + fz * shop.d / 10, Math.PI / 2 + rot, s);
+  // ---- decor in the strip behind the grid: the north wall faces you (+Z), the west wall faces +X. A stall's walls
+  // (12 x 10 cells) carry one run of it; a bigger floor repeats the run along each wall (segN runs north, segWd
+  // west), so a grand house has a long wall of windows, sconces and clutter, not a stall's few pieces pulled apart.
+  const N = (k, name, fx, y = 0, back = 0.4, rot = 0, s = 1) => prop(root, name, nAt(k, fx), y, zN + back, rot, s);
+  const Wd = (k, name, fz, y = 0, back = 0.4, rot = 0, s = 1) => prop(root, name, xW + back, y, wAt(k, fz), Math.PI / 2 + rot, s);
   prop(root, 'shop_cauldron', xW + 0.52, 0, zN + 0.56, Math.PI / 4, 0.82);
-  N('shop_cabinet', 2.05, 0, 0.27);
-  N('shop_sconce', 3.5, 2.25, 0.0);
-  N('shop_window', 4.75, 1.15, 0.0);
-  N(r() < 0.5 ? 'shop_sacks' : 'shop_crates', 4.75, 0, 0.42, r() * 0.3 - 0.15, 0.9);
-  N('shop_wallshelf', 6.35, 1.8, 0.0);
-  N('shop_barrel', 5.95, 0, 0.42, r() * 6);
-  N('shop_crates', 7.0, 0, 0.42, 0.1, 0.85);
-  N('shop_sconce', 7.85, 2.25, 0.0);
-  N('shop_window', 9.0, 1.15, 0.0);
-  N('shop_plant', 8.3, 0, 0.42, r() * 6, 0.9);
-  N('shop_clock', 10.45, 2.15, 0.0);
-  N('shop_broom', 10.5, 0, 0.42, 0);
-  N('shop_candles', 11.45, 0, 0.42, 0.4, 1.2);
-  Wd('shop_wallshelf', 1.5, 1.8, 0.0);
-  Wd('shop_barrel', 1.25, 0, 0.42, r() * 6);
-  Wd('shop_sacks', 2.1, 0, 0.42, 0.2, 0.8);
-  Wd('shop_window', 3.6, 1.15, 0.0);
-  Wd('shop_sconce', 5.15, 2.25, 0.0);
-  Wd('shop_plant', 5.2, 0, 0.42, r() * 6, 0.85);
-  Wd('shop_window', 6.8, 1.15, 0.0);
-  Wd('shop_baskets', 8.2, 0, 0.42, 0);
-  Wd('shop_gumball', 9.2, 0, 0.4, 0);
+  for (let k = 0; k < segN; k++) {
+    const last = k === segN - 1, alt = (a, b) => (k && r() < 0.45 ? b : a);       // later runs vary their clutter
+    N(k, alt('shop_cabinet', 'shop_wallshelf'), 2.05, 0, 0.27);
+    N(k, 'shop_sconce', 3.5, 2.25, 0.0);
+    N(k, 'shop_window', 4.75, 1.15, 0.0);
+    N(k, r() < 0.5 ? 'shop_sacks' : 'shop_crates', 4.75, 0, 0.42, r() * 0.3 - 0.15, 0.9);
+    N(k, 'shop_wallshelf', 6.35, 1.8, 0.0);
+    N(k, 'shop_barrel', 5.95, 0, 0.42, r() * 6);
+    N(k, alt('shop_crates', 'shop_baskets'), 7.0, 0, 0.42, 0.1, 0.85);
+    N(k, 'shop_sconce', 7.85, 2.25, 0.0);
+    N(k, 'shop_window', 9.0, 1.15, 0.0);
+    N(k, 'shop_plant', 8.3, 0, 0.42, r() * 6, 0.9);
+    if (last) {
+      N(k, 'shop_clock', 10.45, 2.15, 0.0);
+      N(k, 'shop_broom', 10.5, 0, 0.42, 0);
+      N(k, 'shop_candles', 11.45, 0, 0.42, 0.4, 1.2);
+    } else {
+      N(k, 'shop_wallshelf', 10.6, 1.8, 0.0);
+      N(k, alt('shop_barrel', 'shop_sacks'), 10.9, 0, 0.42, r() * 6, 0.9);
+    }
+  }
+  for (let k = 0; k < segWd; k++) {
+    const last = k === segWd - 1, alt = (a, b) => (k && r() < 0.45 ? b : a);
+    Wd(k, 'shop_wallshelf', 1.5, 1.8, 0.0);
+    Wd(k, 'shop_barrel', 1.25, 0, 0.42, r() * 6);
+    Wd(k, alt('shop_sacks', 'shop_crates'), 2.1, 0, 0.42, 0.2, 0.8);
+    Wd(k, 'shop_window', 3.6, 1.15, 0.0);
+    Wd(k, 'shop_sconce', 5.15, 2.25, 0.0);
+    Wd(k, 'shop_plant', 5.2, 0, 0.42, r() * 6, 0.85);
+    Wd(k, 'shop_window', 6.8, 1.15, 0.0);
+    Wd(k, alt('shop_baskets', 'shop_barrel'), 8.2, 0, 0.42, 0);
+    Wd(k, last ? 'shop_gumball' : 'shop_cabinet', 9.2, 0, last ? 0.4 : 0.27, 0);
+  }
   // notices pinned to the walls, and bunting under the crown
   const notice = (lines, w, h, north, at, y, tilt) => {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), stdMat(0xffffff, { map: texSign(lines, { w: 256, h: Math.round(256 * h / w), bg: '#dcc89c', fg: '#3a2416' }), roughness: 0.95 }));
-    if (north) m.position.set(x0 + at * shop.w / 12, y, zN + 0.02); else { m.position.set(xW + 0.02, y, z0 + at * shop.d / 10); m.rotation.y = Math.PI / 2; }
+    if (north) m.position.set(at, y, zN + 0.02); else { m.position.set(xW + 0.02, y, at); m.rotation.y = Math.PI / 2; }
     m.rotateZ(tilt); root.add(m);
   };
-  notice(['NO REFUNDS', 'NO RETURNS', 'NO REVENANTS'], 0.78, 0.62, true, 11.45, 1.75, 0.04);
-  notice(['SHOPLIFTERS', 'WILL BE', 'HEXED'], 0.74, 0.62, false, 8.5, 1.85, -0.05);
-  notice(['TODAY', 'BAT WINGS', '2 for 5g'], 0.62, 0.7, true, 3.45, 1.55, -0.03);
+  notice(['NO REFUNDS', 'NO RETURNS', 'NO REVENANTS'], 0.78, 0.62, true, nAt(segN - 1, 11.45), 1.75, 0.04);
+  notice(['SHOPLIFTERS', 'WILL BE', 'HEXED'], 0.74, 0.62, false, wAt(segWd - 1, 8.5), 1.85, -0.05);
+  notice(['TODAY', 'BAT WINGS', '2 for 5g'], 0.62, 0.7, true, nAt(0, 3.45), 1.55, -0.03);
+  if (segN > 1) notice(['STAFF', 'ONLY', '(and ghosts)'], 0.62, 0.62, true, nAt(segN - 2, 11.2), 1.6, 0.03);
+  if (segWd > 1) notice(['MIND', 'THE', 'MIMICS'], 0.62, 0.62, false, wAt(0, 8.4), 1.7, 0.04);
   const flags = [], fcol = [], pal = [sc.rug, sc.rug2, '#e8dcc0', sc.motif, '#5a8a50'].map(c => new THREE.Color(c));
   const span = (ax, az, bx, bz, n, k0) => {
     for (let i = 0; i < n; i++) {
@@ -358,40 +387,52 @@ export function buildRoom({ scene, zone, hemi, sun, renderer, shop, mine, owner,
       const c = pal[(i + k0) % pal.length]; for (let v = 0; v < 3; v++) fcol.push(c.r * (v === 2 ? 0.7 : 1), c.g * (v === 2 ? 0.7 : 1), c.b * (v === 2 ? 0.7 : 1));
     }
   };
-  const studs = [0, 0.33, 0.66, 1].map(f => xW + W * f);
-  for (let i = 0; i < 3; i++) span(studs[i] + 0.15, zN + 0.14, studs[i + 1] - 0.15, zN + 0.14, 13, i);
-  span(xW + 0.14, zN + Dp * 0.5 - 0.15, xW + 0.14, zN + 0.3, 14, 1); span(xW + 0.14, z1 - 0.3, xW + 0.14, zN + Dp * 0.5 + 0.15, 14, 3);
+  for (let i = 0; i < studsN.length - 1; i++) span(studsN[i] + 0.15, zN + 0.14, studsN[i + 1] - 0.15, zN + 0.14, 13, i);
+  for (let i = 0; i < studsW.length - 1; i++) span(xW + 0.14, i === studsW.length - 2 ? z1 - 0.3 : studsW[i + 1] - 0.15, xW + 0.14, i ? studsW[i] + 0.15 : zN + 0.3, 14, i % 2 ? 3 : 1);
   const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(flags, 3)); bg.setAttribute('color', new THREE.Float32BufferAttribute(fcol, 3)); bg.computeVertexNormals();
   root.add(new THREE.Mesh(bg, new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.9 })));
 
-  // ---- lamp light: hanging lanterns with real light, sconces and cursed things with painted glow
+  // ---- lamp light: hanging lanterns with real light, sconces and cursed things with painted glow. A stall hangs
+  // three; a bigger floor hangs one every ~11 m, every one with its pool of light on the floor, and a few real
+  // lights (LAMP_POOL) go to the lanterns nearest the player (update()), so the shader stays the same size.
   const lampAt = (lx, lz, y, color, power, dist, pool) => {
     const l = new THREE.PointLight(color, power, dist, 1.7); l.position.set(lx, y, lz); root.add(l);
     const d = pool ? decal(root, texGlow(), pool, pool, lx, lz, 0.008, { color, opacity: 0.2, add: true }) : null;
     S.lamps.push({ l, d, base: power, ph: r() * 10, op: 0.2 });
   };
-  for (const [fx, fz] of [[0.24, 0.42], [0.74, 0.42], [0.5, 0.78]]) {
-    const lx = x0 + shop.w * fx, lz = z0 + shop.d * fz;
-    lampAt(lx, lz, 3.0, 0xffb468, 34, 11, 6.5);          // lamps hang above the cut-away: only their light shows
+  const hang = segN * segWd === 1 ? [[0.24, 0.42], [0.74, 0.42], [0.5, 0.78]].map(([fx, fz]) => [x0 + shop.w * fx, z0 + shop.d * fz]) : [];
+  if (!hang.length) {
+    const cols = Math.max(2, Math.round(shop.w / 11)), rows = Math.max(2, Math.round(shop.d / 11));
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) hang.push([x0 + shop.w * (i + 0.5) / cols, z0 + shop.d * (j + 0.45) / rows]);
+  }
+  if (segN * segWd === 1) for (const [lx, lz] of hang) lampAt(lx, lz, 3.0, 0xffb468, 34, 11, 6.5);          // lamps hang above the cut-away: only their light shows
+  else {          // every bigger floor has the same six lights (one shader for all of them)
+    S.spots = hang.map(([lx, lz]) => ({ x: lx, z: lz, ph: r() * 10, d: decal(root, texGlow(), 6.5, 6.5, lx, lz, 0.008, { color: 0xffb468, opacity: 0.2, add: true }), light: null }));
+    for (let i = 0; i < LAMP_POOL; i++) { const l = new THREE.PointLight(0xffb468, 0, 11, 1.7); l.position.set(hang[i % hang.length][0], 3.0, hang[i % hang.length][1]); root.add(l); S.pool.push({ l, spot: null, k: 0 }); }
   }
   const halo = (north, at, y, color, size, opacity) => {       // painted bloom on the wall behind a light
     const h = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshBasicMaterial({ map: texGlow(), color, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending }));
-    if (north) h.position.set(x0 + at * shop.w / 12, y, zN + 0.03); else { h.position.set(xW + 0.03, y, z0 + at * shop.d / 10); h.rotation.y = Math.PI / 2; }
+    if (north) h.position.set(at, y, zN + 0.03); else { h.position.set(xW + 0.03, y, at); h.rotation.y = Math.PI / 2; }
     h.renderOrder = 2; root.add(h);
   };
-  halo(true, 3.5, 2.2, 0xffb060, 2.4, 0.32); halo(true, 7.85, 2.2, 0xffb060, 2.4, 0.32); halo(false, 5.15, 2.2, 0xffb060, 2.4, 0.32);
-  halo(true, 4.75, 2.0, 0x5f7cff, 3.4, 0.3); halo(true, 9.0, 2.0, 0x5f7cff, 3.4, 0.3); halo(false, 3.6, 2.0, 0x5f7cff, 3.4, 0.3); halo(false, 6.8, 2.0, 0x5f7cff, 3.4, 0.3);
+  for (let k = 0; k < segN; k++) { halo(true, nAt(k, 3.5), 2.2, 0xffb060, 2.4, 0.32); halo(true, nAt(k, 7.85), 2.2, 0xffb060, 2.4, 0.32); }
+  for (let k = 0; k < segWd; k++) halo(false, wAt(k, 5.15), 2.2, 0xffb060, 2.4, 0.32);
+  for (let k = 0; k < segN; k++) { halo(true, nAt(k, 4.75), 2.0, 0x5f7cff, 3.4, 0.3); halo(true, nAt(k, 9.0), 2.0, 0x5f7cff, 3.4, 0.3); }
+  for (let k = 0; k < segWd; k++) { halo(false, wAt(k, 3.6), 2.0, 0x5f7cff, 3.4, 0.3); halo(false, wAt(k, 6.8), 2.0, 0x5f7cff, 3.4, 0.3); }
   lampAt(xW + 0.6, zN + 0.6, 1.3, 0x66ff6a, 7, 5, 3.4);                                    // the cauldron
   S.lamps.at(-1).op = 0.3; S.lamps.at(-1).d.material.opacity = 0.3;
 
   // ---- moonlight through the windows: a cold pool on the floor in front of each, against the warm lamps
-  for (const [north, at] of [[true, 4.75], [true, 9.0], [false, 3.6], [false, 6.8]]) {
-    const mx = north ? x0 + at * shop.w / 12 + 0.25 : xW + 1.55, mz = north ? zN + 1.55 : z0 + at * shop.d / 10 + 0.25;
+  const moon = [];
+  for (let k = 0; k < segN; k++) moon.push([true, nAt(k, 4.75)], [true, nAt(k, 9.0)]);
+  for (let k = 0; k < segWd; k++) moon.push([false, wAt(k, 3.6)], [false, wAt(k, 6.8)]);
+  for (const [north, at] of moon) {
+    const mx = north ? at + 0.25 : xW + 1.55, mz = north ? zN + 1.55 : at + 0.25;
     decal(root, texGlow(), north ? 2.5 : 3.6, north ? 3.6 : 2.5, mx, mz, 0.009, { color: 0x4f6cff, opacity: 0.34, add: true });
   }
 
-  // ---- dust in the air
-  const n = 90, pos = new Float32Array(n * 3), seed = [];
+  // ---- dust in the air (more of it on a bigger floor, up to 400 motes)
+  const n = Math.min(400, Math.round(90 * shop.w * shop.d / 120)), pos = new Float32Array(n * 3), seed = [];
   for (let i = 0; i < n; i++) { pos[i * 3] = xW + r() * W; pos[i * 3 + 1] = 0.4 + r() * 2.6; pos[i * 3 + 2] = zN + r() * Dp; seed.push(r() * 6.28, 0.2 + r() * 0.5); }
   const mg = new THREE.BufferGeometry(); mg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   S.motes = new THREE.Points(mg, new THREE.PointsMaterial({ map: texGlow(), color: 0xffe2b0, size: 0.07, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending }));
@@ -544,7 +585,21 @@ export function update(dt, { shop, objs, visiting = false }) {
   S.t += dt;
   const t = S.t;
   syncFixtures(shop);
-  for (const L of S.lamps) { const f = 1 + 0.05 * Math.sin(t * 9 + L.ph) + 0.035 * Math.sin(t * 23.7 + L.ph * 3) + 0.03 * Math.sin(t * 3.1 + L.ph); L.l.intensity = L.base * f; if (L.d) L.d.material.opacity = L.op * f; }
+  const flicker = ph => 1 + 0.05 * Math.sin(t * 9 + ph) + 0.035 * Math.sin(t * 23.7 + ph * 3) + 0.03 * Math.sin(t * 3.1 + ph);
+  for (const L of S.lamps) { const f = flicker(L.ph); L.l.intensity = L.base * f; if (L.d) L.d.material.opacity = L.op * f; }
+  if (S.spots) {          // a big floor: the six real lights go to the lanterns nearest the player and fade in where they land
+    if (!(S.nearT > 0)) {
+      S.nearT = 0.25;
+      const [fx, fz] = S.focus || [(S.x0 + S.x1) / 2, (S.z0 + S.z1) / 2];
+      const near = S.spots.map(s => [Math.hypot(s.x - fx, s.z - fz), s]).sort((a, b) => a[0] - b[0]).slice(0, LAMP_POOL).map(x => x[1]);
+      const keep = new Set(near), lit = new Set(S.pool.filter(p => p.spot && keep.has(p.spot)).map(p => p.spot));
+      const idle = S.pool.filter(p => !p.spot || !keep.has(p.spot));
+      for (const s of near) if (!lit.has(s)) { const p = idle.shift(); if (!p) break; p.spot = s; p.k = 0; p.l.position.set(s.x, 3.0, s.z); }
+    }
+    S.nearT -= dt;
+    for (const p of S.pool) { p.k = p.spot ? Math.min(1, p.k + dt * 2) : 0; p.l.intensity = p.spot ? 34 * flicker(p.spot.ph) * p.k : 0; }
+    for (const s of S.spots) s.d.material.opacity = 0.2 * flicker(s.ph);
+  }
   if (S.motes) {
     const p = S.motes.geometry.attributes.position, { seed, base } = S.motes.userData;
     for (let i = 0; i < p.count; i++) { const ph = seed[i * 2], sp = seed[i * 2 + 1]; p.array[i * 3] = base[i * 3] + Math.sin(t * sp * 0.5 + ph) * 0.35; p.array[i * 3 + 1] = base[i * 3 + 1] + Math.sin(t * sp * 0.33 + ph * 2) * 0.25; p.array[i * 3 + 2] = base[i * 3 + 2] + Math.cos(t * sp * 0.4 + ph) * 0.35; }
@@ -595,12 +650,26 @@ export function update(dt, { shop, objs, visiting = false }) {
 }
 
 // ---------------------------------------------------------------- camera: hold the whole room, lean toward the player
+// A stall (and anything that fits at SHOP_ZOOM) is held whole. A bigger floor would shrink everyone to ants, so the
+// camera holds SHOP_ZOOM and follows the player instead, kept inside the room: it never shows more of the dark
+// outside than a whole-room view does (the street at the door, a strip past the cut-away walls).
 export function framing(hero, aspect, view = 24) {
   if (!S) return null;
+  S.focus = [hero.x, hero.z];
   const cx = (S.x0 - STRIP + S.x1) / 2, cz = (S.z0 - STRIP + S.z1) / 2, w = S.x1 - S.x0 + STRIP, d = S.z1 - S.z0 + STRIP;
   const span = (w + d) * Math.SQRT1_2;
   const needW = span + 2.5, needH = span * 0.735 + WALL_H * 0.68 + 3.4;
   const zoom = Math.min(view * aspect / needW, view / needH) * 1.06;
   // up the screen is (-x, -z): shift the aim a little that way so the back walls fit under the top bar
-  return { x: cx + (hero.x - cx) * 0.3 - 0.75, z: cz + (hero.z - cz) * 0.3 - 0.75, zoom };
+  if (zoom >= SHOP_ZOOM) return { x: cx + (hero.x - cx) * 0.3 - 0.75, z: cz + (hero.z - cz) * 0.3 - 0.75, zoom };
+  // screen axes on the floor: right is (x - z) / sqrt 2, up is -(x + z) / sqrt 2 (foreshortened by the pitch: a
+  // screen half-height of h metres covers h / 0.735 on the floor, the needH factor above)
+  const toU = (x, z) => (x - z) * Math.SQRT1_2, toV = (x, z) => -(x + z) * Math.SQRT1_2;
+  const xs = [S.x0 - STRIP, S.x1 + 1.2], zs = [S.z0 - STRIP, S.z1 + 2.2];
+  const us = xs.flatMap(x => zs.map(z => toU(x, z))), vs = xs.flatMap(x => zs.map(z => toV(x, z)));
+  const hu = view * aspect / SHOP_ZOOM / 2, hv = view / SHOP_ZOOM / 2 / 0.735;
+  const clamp = (a, lo, hi) => (lo > hi ? (lo + hi) / 2 : Math.max(lo, Math.min(hi, a)));
+  const u = clamp(toU(hero.x, hero.z), Math.min(...us) + hu, Math.max(...us) - hu);
+  const v = clamp(toV(hero.x, hero.z), Math.min(...vs) + hv, Math.max(...vs) - hv + WALL_H);      // the back walls stand up above their floor line
+  return { x: (u - v) * Math.SQRT1_2, z: (-u - v) * Math.SQRT1_2, zoom: SHOP_ZOOM };
 }

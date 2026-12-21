@@ -17,7 +17,7 @@ export const MIGRATION = fileURLToPath(new URL('../../supabase/migrations/202612
 export const CIRCLE_MAX = 12, BOX_MAX = 24, BODY_PAD = 0.4;
 export const bounds = zone => zone === 'town' ? TOWN_HALF : ZONE[zone] ? [FIELD_HALF, FIELD_HALF] : null;
 export const CITY_ZONE = Object.fromEntries(CITIES.map(c => [c.id, c.id === 'brindlemarket' ? 'town' : c.zone]));
-const TIERS = { stall: [8, 8], small: [12, 10], medium: [16, 12], large: [22, 16], grand: [28, 22] };
+const TIERS = { stall: [12, 10], small: [20, 16], medium: [28, 20], large: [36, 26], grand: [48, 34] };   // js/city.js TIERS grids
 
 let cityMod = null;
 try { cityMod = await import('../js/city.js'); } catch (e) { if (e.code !== 'ERR_MODULE_NOT_FOUND') throw e; }
