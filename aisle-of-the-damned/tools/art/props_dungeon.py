@@ -103,8 +103,8 @@ def register(prop, kit):
                         c = R.choice(tins)
                         if q < 0.55:                                       # tins, stacked two high here and there
                             for s in range(1 if R.random() < 0.6 else 2):
-                                p.lathe([(0.066, 0), (0.066, 0.15), (0.055, 0.162), (0, 0.158)], 7, 'env', c, loc=(x + 0.07, -0.12 + R.uniform(-0.02, 0.02), s * 0.162))
-                                p.lathe([(0.0685, 0.045), (0.0685, 0.105)], 7, 'env', 'cream', loc=(x + 0.07, -0.12, s * 0.162))
+                                p.lathe([(0.066, 0), (0.066, 0.15), (0.055, 0.162), (0, 0.158)], 6, 'env', c, loc=(x + 0.07, -0.12 + R.uniform(-0.02, 0.02), s * 0.162))
+                                p.lathe([(0.0685, 0.045), (0.0685, 0.105)], 6, 'env', 'cream', loc=(x + 0.07, -0.12, s * 0.162))
                             x += 0.155
                         elif q < 0.85:                                     # cartons
                             w, h = R.uniform(0.13, 0.22), R.uniform(0.2, 0.34); p.box((w, 0.14, h), (x + w / 2, -0.12, h / 2), 'env', c, rz=R.uniform(-9, 9)); p.box((w * 0.7, 0.012, h * 0.3), (x + w / 2, -0.196, h * 0.6), 'env', 'cream', rz=0); x += w + 0.025

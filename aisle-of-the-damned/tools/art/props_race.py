@@ -52,7 +52,7 @@ def register(prop, kit):
             p.sheet(g, 'srfw_copper', c, 0.035)
         for x in (-X, -X / 2, 0, X / 2, X): p.tube([(x, -math.cos(math.pi * k / n) * 1.0, 2.24 + math.sin(math.pi * k / n) * 0.65) for k in range(n + 1)], 0.032, 'srfw_brass', 'brass', seg=4)
         for x, r, c in ((-0.95, 0.24, 'brass'), (-0.38, 0.17, 'copper'), (0.12, 0.27, 'brass')):       # gears on the counter, leaning on one another
-            with p.at((x, -0.28, 1.0 + r * 0.75), rot=(-58, 0, R.uniform(-10, 10)), scale=r * 2): p.sc('kpinion', cols={'copper': c})
+            with p.at((x, -0.28, 1.0 + r * 0.75), rot=(-58, 0, R.uniform(-10, 10)), scale=r * 2): p.sc('kpinion', cols={'copper': c}, mats={'srfw_copper': 'env', 'srfw_brass': 'env', 'srfw_iron': 'env'})
         for k in range(5): p.lathe([(0.05, 0), (0.06, 0.04), (0.055, 0.17), (0.02, 0.2), (0.02, 0.24), (0, 0.24)], 7, 'srfw_brass', R.choice(('brass', 'copper', 'steel')), loc=(0.6 + k * 0.15, -0.45 + (k % 2) * 0.17, 1.0))
         p.box((0.4, 0.3, 0.26), (0.9, 0.3, 1.13), 'srf_timber', 'wood_r', bev=0.02); p.lathe([(0.05, 0), (0.11, 0.16), (0.17, 0.24)], 9, 'srfw_brass', 'brass', loc=(0.9, 0.3, 1.26), rot=(50, 0, 0))
         with p.at((-1.0, -0.98, 2.2), scale=0.95): p.sc('klamp', mats={'srfw_iron': 'srfw_brass'}, cols={'iron': 'brass', 'iron_d': 'brass_d'})
@@ -111,11 +111,11 @@ def register(prop, kit):
         p.sheet(rows[::-1], 'env', 'pearl', 0.03, cols=cols)
         p.dome(0.2, back, 'env', 'shell', h=0.2, seg=8, rows=2)
         for k, c in enumerate(('glow_cyan', None, 'glow_cyan', None, 'glow_cyan')):
-            p.lathe([(0.055, 0), (0.09, 0.04), (0.085, 0.18), (0.04, 0.24), (0.045, 0.28), (0, 0.29)], 7, c or 'env', '#8ef2ff' if c else R.choice(('shell', 'violet_l')), loc=(-1.0 + k * 0.32, -0.42, 0.99)); 
+            p.lathe([(0.055, 0), (0.09, 0.04), (0.085, 0.18), (0.04, 0.24), (0.045, 0.28), (0, 0.29)], 7, c or 'env', '#8ef2ff' if c else ('', 'pink', '', 'violet', '')[k], loc=(-1.0 + k * 0.32, -0.42, 0.99)); 
             if c: p.lathe([(0.055, 0.25), (0.055, 0.31), (0, 0.32)], 6, 'env', 'wood_l', loc=(-1.0 + k * 0.32, -0.42, 0.99))
         with p.at((0.82, -0.4, 0.99), rot=(12, 0, 0)):
             p.lathe([(0.26, 0), (0.33, 0.12), (0.28, 0.12), (0, 0.06)], 10, 'env', 'burlap')
-            for k in range(7): a = k * 0.9; q = 0.17 if k else 0; p.dome(0.09, (math.cos(a) * q, math.sin(a) * q, 0.11), 'env', R.choice(('shell', 'pearl', 'teal_l', 'violet_l')), h=0.08, seg=6, rows=1)
+            for k in range(7): a = k * 0.9; q = 0.17 if k else 0; p.dome(0.115, (math.cos(a) * q, math.sin(a) * q, 0.11), 'env', ('orange', 'pink', 'teal_l', 'violet', 'shell', 'yellow', 'pink')[k], h=0.1, seg=6, rows=1)
         for x, z in ((-1.2, 1.95), (1.2, 1.9), (0.0, 2.0)):
             p.rope([(x, -0.75, 2.24), (x, -0.75, z)], 0.01, W); p.lathe([(0, -0.17), (0.12, -0.1), (0.14, 0.0), (0.12, 0.1), (0.04, 0.16), (0, 0.17)], 8, 'glow_cyan', 'cream', loc=(x, -0.75, z - 0.14))
         p.tag((-0.55, -0.8, 0.98), k=1.2); p.tuft((1.3, 0.8, 0), 4, 0.4, 'teal')
@@ -237,7 +237,7 @@ def register(prop, kit):
         rows = []
         for j, t in enumerate((0, 0.3, 0.62, 0.86, 1.0)):
             rows.append([(lambda q: (q[0], q[1], q[2] - ((0.34 if k in (1, 3) else 0.0 if k != 2 else 0.12) + 0.03) * (j == 4) + 0.1 * (j == 4)))(cloth(t, -0.06 + 1.1 * k / 4, k)) for k in range(5)])
-        p.sheet(rows, 'srf_canvas', 'blue', 0.015, cols=['blue_d', 'blue', 'blue', 'blue_d'])
+        p.sheet(rows, 'srf_canvas', 'blue', 0.015, cols=['blue', '#5585c8', '#5585c8', 'blue'])
         with p.at((0.49, -0.17, 2.95)):                                                                  # the Cold Chain's mark: a six-armed flake with a price tag's hole in it
             for k in range(3): p.box((0.06, 0.015, 0.62), (0, 0, 0), 'env', 'ice_l', rot=(0, k * 60, 0), o='tag')
             for k in range(6): a = tau * k / 6; p.box((0.17, 0.014, 0.045), (math.sin(a) * 0.2, 0, math.cos(a) * 0.2), 'env', 'ice_l', rot=(0, math.degrees(a), 0), o='tag')

@@ -32,7 +32,7 @@ kwheel__hub = revolve([(0,-0.12),(0.07,-0.12),(0.1,-0.06),(0.1,0.06),(0.07,0.12)
 kbucket__staves = revolve([(0,0.02),(0.12,0),(0.17,0.32),(0.145,0.32),(0.12,0.24),(0,0.24)],segs=10) | mat("srf_timber:wood_l:cyl")
 kbucket__hoop = ring(0.156,0.12,0.045,10) | move(0,0,0.21) | mat("srfw_iron:iron")
 # ---- toothed wheels: big 1 m across, 0.16 thick, spoked
-kgear__teeth = bb(0.13,0.17,0.15,0.02) | move(0.47,0,0) | radial(10,r=0,axis=z) | mat("srfw_brass:brass")
+kgear__teeth = box(0.13,0.17,0.15) | move(0.47,0,0) | radial(10,r=0,axis=z) | mat("srfw_brass:brass")
 kgear__rim = ring(0.43,0.31,0.16,20) | mat("srfw_brass:brass")
 kgear__arms = box(0.3,0.1,0.09) | move(0.19,0,0) | radial(5,r=0,axis=z) | mat("srfw_brass:brass_d")
 kgear__hub = revolve([(0,-0.12),(0.1,-0.12),(0.12,-0.09),(0.12,0.09),(0.1,0.12),(0,0.12)],segs=8) | mat("srfw_iron:iron")

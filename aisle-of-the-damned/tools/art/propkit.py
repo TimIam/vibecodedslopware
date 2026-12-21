@@ -28,7 +28,7 @@ PAL = {
     'dstone': '#a39da4', 'dstone_l': '#bdb6bb', 'dstone_d': '#77717c', 'grout': '#4e4a54',
     'iron': '#555862', 'iron_l': '#868b96', 'iron_d': '#33343b', 'steel': '#aab1bb', 'brass': '#c99b3f', 'brass_d': '#9a7230', 'copper': '#c07048', 'copper_d': '#8a4c34', 'verdi': '#62a48e', 'gold': '#edbf45', 'rust': '#a4552e', 'rust_d': '#713a26',
     'brick': '#b05f42', 'brick_d': '#8a4632', 'roof': '#bf563a', 'roof_d': '#97422f', 'slate': '#5f6878', 'plaster': '#ecdfc2',
-    'moss': '#5d7d34', 'moss_l': '#7f9e44', 'leaf': '#5c9a3e', 'leaf_l': '#92c452', 'straw': '#dcbb57', 'straw_d': '#ab8636', 'straw_l': '#f2dc88', 'dirt': '#7a5b3c', 'dirt_d': '#54402c',
+    'moss': '#5a7038', 'moss_l': '#7f9e44', 'leaf': '#5c9a3e', 'leaf_l': '#92c452', 'straw': '#dcbb57', 'straw_d': '#ab8636', 'straw_l': '#f2dc88', 'dirt': '#7a5b3c', 'dirt_d': '#54402c',
     'bone': '#eee3c6', 'bone_d': '#c4b087', 'snow': '#f2f7fc', 'snow_s': '#c6d8ec', 'ice': '#a4d6f0', 'ice_l': '#def4fe', 'ice_d': '#6ba8d0',
     'stalk': '#eadfc4', 'stalk_d': '#c2b08c', 'gill': '#c99a86', 'cap_r': '#c8432f', 'cap_t': '#2f938c', 'cap_p': '#7d57b4', 'pearl': '#efe6e2', 'shell': '#f0b9a8',
     'shadow': '#5a5576', 'shadow_d': '#3c3854', 'shadow_l': '#7a74a0', 'black': '#1a171c', 'asphalt': '#5c5e66', 'rubber': '#35343a', 'cone': '#f0702a',
@@ -485,9 +485,9 @@ class Prop:
     def moss(s, loc, r=0.3, h=0.07, sx=1.3, sy=1.0, rot=None, rz=0.0, col='moss', n=3):
         """A few cushions of different sizes run together, never one round spot."""
         x, y, z = loc
-        for k in range(n):
-            a = s.rnd.uniform(0, tau); q = 0 if k == 0 else r * s.rnd.uniform(0.55, 0.95); g = r * (0.72 if k == 0 else s.rnd.uniform(0.3, 0.5))
-            s.dome(g, (x + math.cos(a) * q * sx, y + math.sin(a) * q * sy, z), 'srfw_moss', mix(col, shade(col, 1.35), s.rnd.uniform(0, 0.6)), h=h * (1 if k == 0 else 0.7), seg=6, rows=1 if k else 2, sx=sx, sy=sy, rot=rot, rz=rz, skirt=0.3, amp=0.16)
+        for k in range(n + 2):
+            a = s.rnd.uniform(0, tau); q = 0 if k == 0 else r * s.rnd.uniform(0.5, 1.0); g = r * (0.5 if k == 0 else s.rnd.uniform(0.2, 0.42))
+            s.dome(g, (x + math.cos(a) * q * sx, y + math.sin(a) * q * sy, z), 'srfw_moss', mix(col, shade(col, 1.35), s.rnd.uniform(0, 0.6)), h=h * (1 if k == 0 else s.rnd.uniform(0.6, 1.1)), seg=5, rows=1, sx=sx, sy=sy, rot=rot, rz=rz, skirt=0.3, amp=0.16)
 
     def snowcap(s, loc, r, h=0.16, sx=1.0, sy=1.0, seg=9, rz=0.0, rot=None):
         return s.dome(r, loc, 'srfw_snow', 'snow', h=h, seg=seg, rows=3, sx=sx, sy=sy, rz=rz, rot=rot, skirt=0.45, amp=0.07, o='snow')
