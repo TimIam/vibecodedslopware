@@ -1936,6 +1936,11 @@ window.SLOPWARE = {
      "n": 3,
      "date": "2026-12-21T14:22:49-07:00",
      "note": "switch between illustrated Neon and Classic pixel graphics with G or the pause menu"
+    },
+    {
+     "n": 4,
+     "date": "2026-12-21T14:38:08-07:00",
+     "note": "animate the Neon cast and choreograph combat, counters and the Remix finisher"
     }
    ]
   },
