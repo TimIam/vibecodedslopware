@@ -12,8 +12,8 @@ PRODUCE = {   # what lies in a bin: (colour, radius, height, squash)
 
 def heap(p, kind, w, d, loc=(0, 0, 0), h=0.12, fill=0.95, seg=5, rows=1, up=1.0, base=True):
     """A mound of fruit filling w x d: the ones on top are drawn, the ones below are a dark bed."""
-    c, r, rh = PRODUCE[kind]; x0, y0, z0 = loc
-    if base: p.dome(0.5, (x0, y0, z0), 'env', shade(c, 0.45), h=h * 0.8, seg=8, rows=2, sx=w * 1.02, sy=d * 1.02, skirt=0)
+    c, r, rh = PRODUCE[kind]; x0, y0, z0 = loc; r *= 1.16; rh *= 1.16
+    if base: p.dome(0.5, (x0, y0, z0), 'env', shade(c, 0.45), h=h * 0.8, seg=8, rows=1, sx=w * 1.02, sy=d * 1.02, skirt=0)
     st = r * 1.72; nx, ny = max(1, int(w / st)), max(1, int(d / st))
     for i in range(nx):
         for j in range(ny):
@@ -83,12 +83,12 @@ def register(prop, kit):
     @prop('fence')
     def _(p):
         for x in (-1.0, 0.0, 1.0):
-            h = 1.02 + p.rnd.uniform(-0.05, 0.03); t = p.rnd.uniform(-0.025, 0.025)
-            p.beam((x, 0, -0.02), (x + t, t, h), 0.125, 0.115, 'srf_timber', p.rnd.choice(('wood_g', 'wood_d')), bev=0.028, taper=0.88)
-        for z, y, c in ((0.4, -0.055, 'wood'), (0.78, -0.06, 'wood_l')):                      # split rails: they bow and overlap at the posts
+            h = 1.06 + (0.1 if x == 0 else -0.02); t = 0.04 if x == 0 else p.rnd.uniform(-0.03, 0.0)
+            p.beam((x, 0, -0.02), (x + t, t, h), 0.19, 0.17, 'srf_timber', 'wood_d' if x else 'wood_g', bev=0.045, taper=0.86); p.box((0.13, 0.12, 0.02), (x + t, t, h + 0.004), 'srf_timber', 'wood_p', o='nowear')
+        for z, y, c in ((0.4, -0.085, 'wood'), (0.8, -0.09, 'wood_l')):                      # split rails: they bow and overlap at the posts
             for x0, x1 in ((-1.06, 0.07), (-0.07, 1.06)):
-                p.beam((x0, y, z + p.rnd.uniform(-0.05, 0.05)), (x1, y, z + p.rnd.uniform(-0.05, 0.05)), 0.055, 0.115, 'srf_timber', c, bev=0.022, bow=p.rnd.uniform(-0.03, 0.03), taper=0.9)
-        p.tuft((-0.97, -0.05, 0), 3, 0.24, 'leaf_l'); p.tuft((0.06, 0.04, 0), 3, 0.2, 'leaf')
+                p.beam((x0, y, z + p.rnd.uniform(-0.05, 0.05)), (x1, y, z + p.rnd.uniform(-0.05, 0.05)), 0.085, 0.17, 'srf_timber', c if x0 < -0.5 else 'wood_g', bev=0.034, bow=p.rnd.uniform(-0.04, 0.04), taper=0.88)
+        p.moss((0.03, 0.02, 1.15), 0.11, 0.04, n=1) ; p.rope([(-0.97, -0.17, 0.72), (-0.89, -0.05, 0.74), (-0.97, 0.12, 0.76), (-1.0, -0.02, 0.9), (-0.92, -0.17, 0.84)], 0.018); p.fold['srfw_moss'] = 'env'; p.tag((0.42, -0.145, 0.77), k=1.0)
 
     @prop('fence_stone')
     def _(p):
@@ -154,6 +154,10 @@ def register(prop, kit):
             return g
         for sx in (-1, 1):
             p.sheet(roof(sx), 'srf_canvas', 'canvas', 0.03)
+        for sx, y0, y1, u0, u1, c in ((-1, -1.05, -0.45, 0.42, 0.72, 'blue'), (1, 0.35, 1.0, 0.3, 0.62, 'yellow'), (-1, 0.55, 0.9, 0.62, 0.82, 'hide'), (1, -1.1, -0.7, 0.6, 0.85, 'teal')):
+            f = lambda y, u, sx=sx: (sx * (X * u + 0.4 * max(0, u - 0.75)) + sx * 0.035, y, (Z - 0.16 * math.sin(math.pi * (y + Y) / 2 / Y)) * (1 - u) + 0.1 - 0.117 * math.sin(math.pi * u) * (0.6 + 0.4 * math.sin(math.pi * (y + Y) / 2 / Y)))
+            g = [[f(y0, u0), f(y0 + 0.04, u1)], [f((y0 + y1) / 2, u0 - 0.02), f((y0 + y1) / 2, u1 + 0.02)], [f(y1, u0 + 0.02), f(y1 - 0.03, u1)]]; p.sheet([r[::sx] for r in g], 'srf_canvas', c, 0.012)
+        for sx in (-1, 1): p.sheet([[f2 for f2 in ((sx * (X * u + 0.4 * max(0, u - 0.75)) + sx * 0.03, -Y + 2 * Y * i / 6, (Z - 0.16 * math.sin(math.pi * i / 6)) * (1 - u) + 0.075 - 0.117 * math.sin(math.pi * u) * (0.6 + 0.4 * math.sin(math.pi * i / 6))) for u in (0.88, 1.0))][::sx] for i in range(7)], 'srf_canvas', 'red_d', 0.012)
         p.sheet([[(sx * 0.17, y, Z - 0.16 * math.sin(math.pi * (y + Y) / 2 / Y) + (0.07 if sx == 0 else -0.14)) for sx in (-1, 0, 1)] for y in (-1.56, -0.75, 0, 0.75, 1.56)], 'srf_canvas', 'red', 0.02)
         with p.at(rz=0):                                                                         # back wall and the two front flaps, one folded open
             p.add([(-1.1, 1.42, 0.02), (1.1, 1.42, 0.02), (0.02, 1.44, 1.8), (0, 1.36, 0.9)], [(0, 3, 2), (3, 1, 2), (0, 1, 3)], 'srf_canvas', 'canvas_d', 'cloth')
@@ -368,10 +372,10 @@ def register(prop, kit):
         with p.at((-0.62, 0, 1.79), rz=30):                                                               # and a crow, not at all worried
             p.tube([(0.17, 0, 0.1), (0.05, 0, 0.13), (-0.1, 0, 0.08), (-0.27, 0, 0.0)], [0.05, 0.085, 0.07, 0.02], 'env', '#2c2a36', seg=6); p.dome(0.065, (0.17, 0, 0.18), 'env', '#2c2a36', seg=6, rows=1, skirt=0.7); p.tube([(0.21, 0, 0.19), (0.32, 0, 0.17)], [0.03, 0], 'env', 'straw_d', seg=4, caps=False)
 
-    @prop('windmill', ao_d=1.6, dirt_h=1.0, fold={'srfw_iron': 'env', 'srfw_moss': 'env'})
+    @prop('windmill', ao_d=1.6, dirt_h=1.0, fold={'srfw_iron': 'env', 'srfw_moss': 'env', 'srf_stone_block': 'srf_stone_smooth', 'srf_canvas': 'srf_plaster', 'srfw_brass': 'env'})
     def _(p):
         R = p.rnd; n = 12
-        p.lathe([(2.28, 0), (2.12, 1.6)], n, 'srf_stone_block', 'stone', o='cyl'); p.ring_stones(2.27, 0, 1.6, 4, n, cols=('stone', 'stone_w', 'stone_l'), depth=0.1, bev=0.05, r1=2.12, rough=0.02, chip=0.6)
+        p.lathe([(2.28, 0), (2.12, 1.6)], n, 'srf_stone_block', 'stone', o='cyl'); p.ring_stones(2.27, 0, 1.6, 4, n, cols=('stone', 'stone_w', 'stone_l'), depth=0.1, bev=0.05, r1=2.12, rough=0.0, chip=0.6)
         p.lathe([(2.12, 1.55), (2.38, 1.56), (2.38, 1.7), (2.1, 1.72)], n, 'srf_timber', 'wood_d', phase=0.5, o='cyl')
         body = lambda z: 2.08 - (z - 1.6) * 0.106
         p.lathe([(body(1.6), 1.6), (body(3.4), 3.4), (body(5.2), 5.2), (body(7.35), 7.35)], n, 'srf_plaster', 'plaster', phase=0.5, o='cyl')

@@ -26,9 +26,15 @@ def register(prop, kit):
         # outward: the ring order depends on the path's direction, so test one face
         a, b, c = (Vector(v[i]) for i in f[seg * (n // 2 - 1) if n > 2 else 0][:3]); mid = pts[max(0, n // 2 - 1)]
         if (b - a).cross(c - a).dot((a + b + c) / 3 - mid) < 0: f = [q[::-1] for q in f]
-        if paint:
+        if paint:                                                                # split the quads on a patch's edge along the diagonal: round spots, no stairs
+            hit = [bool(paint(Vector(q))) for q in v]; g2 = []
+            for q in f:
+                k = [hit[i] for i in q]
+                if len(q) == 4 and sum(k) in (1, 3): odd = k.index(sum(k) == 1); a = [q[(odd + j) % 4] for j in range(4)]; g2 += [(a[0], a[1], a[3]), (a[1], a[2], a[3])]
+                else: g2.append(q)
+            f = g2
             for want, cc in ((True, cols[1]), (False, cols[0])):
-                g = [q for q in f if bool(paint(sum((Vector(v[i]) for i in q), Vector()) / len(q))) == want]
+                g = [q for q in f if (sum(hit[i] for i in q) * 2 >= len(q) + (len(q) == 3) * 0) == want]
                 if g: used = sorted({i for q in g for i in q}); m = {i: j for j, i in enumerate(used)}; p.add([v[i] for i in used], [tuple(m[i] for i in q) for q in g], mat, cc, o)
         else: p.add(v, f, mat, col, o)
         if wob: p._rough(p.p[-1], wob)

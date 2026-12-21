@@ -237,7 +237,7 @@ def register(prop, kit):
         rows = []
         for j, t in enumerate((0, 0.3, 0.62, 0.86, 1.0)):
             rows.append([(lambda q: (q[0], q[1], q[2] - ((0.34 if k in (1, 3) else 0.0 if k != 2 else 0.12) + 0.03) * (j == 4) + 0.1 * (j == 4)))(cloth(t, -0.06 + 1.1 * k / 4, k)) for k in range(5)])
-        p.sheet(rows, 'srf_canvas', 'blue', 0.015, cols=['blue', '#5585c8', '#5585c8', 'blue'])
+        p.sheet(rows, 'srf_canvas', 'blue', 0.015, cols=['#5b86cc', '#8db6e8', '#8db6e8', '#5b86cc'])
         with p.at((0.49, -0.17, 2.95)):                                                                  # the Cold Chain's mark: a six-armed flake with a price tag's hole in it
             for k in range(3): p.box((0.06, 0.015, 0.62), (0, 0, 0), 'env', 'ice_l', rot=(0, k * 60, 0), o='tag')
             for k in range(6): a = tau * k / 6; p.box((0.17, 0.014, 0.045), (math.sin(a) * 0.2, 0, math.cos(a) * 0.2), 'env', 'ice_l', rot=(0, math.degrees(a), 0), o='tag')

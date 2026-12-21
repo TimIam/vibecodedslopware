@@ -40,6 +40,9 @@ def register(prop, kit):
             p.lathe([(r * 0.9, z), (r, z + 0.08), (r * 1.02, z + 0.5), (r * 0.94, z + 0.84)], 9, 'srf_timber', 'wood', phase=0.5, o='cyl')
             p.lathe([(r * 0.93, z + 0.02), (r * 1.1, z + 0.05), (r * 1.1, z + 0.14), (r * 0.95, z + 0.17)], 9, 'env', c1, phase=0.5)
             y = -r * 0.97; e = z + 0.52
+            for k in range(9):                                                    # teeth of paint all the way round
+                a0, a1 = tau * k / 9, tau * (k + 1) / 9; q = r * 1.035; g = lambda a, zz: (math.sin(a) * q, -math.cos(a) * q, zz); p.add([g(a0, z + 0.8), g(a1, z + 0.8), g((a0 + a1) / 2, z + 0.6)], [(0, 2, 1)], 'env', (c2, 'cream')[k % 2], 'tag')
+            for k in (3, 4, 5, 6): a = tau * (k + 0.5) / 10 + 0.3; p.box((0.17, 0.05, 0.2), (math.sin(a) * r * 1.0, -math.cos(a) * r * 1.0, z + 0.36), 'env', (c1, c2)[k % 2], rz=math.degrees(a), rot=None)
             for sx in (-1, 1):                                                  # heavy brow, a bored eye, tusks
                 p.box((0.28, 0.17, 0.11), (sx * 0.13, y - 0.05, e + 0.13), 'env', c1, rot=(8, -sx * 16, 0), bev=0.03)
                 p.dome(0.075, (sx * 0.135, y - 0.02, e), 'env', 'cream', h=0.05, seg=7, rows=1, rot=(90, 0, 0)); p.box((0.05, 0.03, 0.075), (sx * 0.125, y - 0.075, e - 0.005), 'env', 'ink')
@@ -56,10 +59,18 @@ def register(prop, kit):
         # a menhir with a price sign cut in it, long ago, in a script that still glows
         i = len(p.p)
         out = [(-0.48, -0.05), (0.42, -0.05), (0.4, 0.8), (0.33, 1.6), (0.3, 2.2), (0.08, 2.62), (-0.2, 2.68), (-0.36, 2.2), (-0.42, 1.2)]
-        poly_slab(p, out, -0.27, 0.25, S, 'stone_c', 0.07, 'flat'); p.rough(0.05, i, 1.9)
-        for q, z, a in ((0.36, 1.62, 45), (0.36, 1.62, -45)): p.box((q, 0.03, 0.055), (-0.03, -0.285, z), 'glow_cyan', '#6af0ff', rot=(0, a, 0))
-        for z, w in ((1.18, 0.34), (1.05, 0.24)): p.box((w, 0.03, 0.05), (-0.03, -0.285, z), 'glow_cyan', '#6af0ff', rot=(0, 4, 0))
-        p.moss((-0.12, 0, 2.6), 0.2, 0.07); p.moss((0.3, -0.24, 0.05), 0.24, 0.16); p.stone(0.3, 0.24, 0.2, (-0.45, -0.2, 0.05), col='stone_c', bev=0.06, rz=20, rough=0.03)
+        ring = [(-0.44, -0.24), (-0.1, -0.31), (0.36, -0.27), (0.47, -0.05), (0.38, 0.22), (0.0, 0.31), (-0.38, 0.24), (-0.52, 0.0)]; n = 8; v = []
+        for z, s, dx, dy in ((-0.05, 1.0, 0, 0), (0.55, 0.98, 0.0, 0), (1.35, 0.88, -0.02, 0), (2.05, 0.74, -0.04, 0.01), (2.42, 0.56, -0.08, 0.02)): v += [(x * s + dx, y * (s * 0.4 + 0.6) + dy, z + (0.22 * -x if z > 2.2 else 0.0)) for x, y in ring]
+        v.append((-0.2, 0.02, 2.7)); f = [(r * n + k, r * n + (k + 1) % n, (r + 1) * n + (k + 1) % n, (r + 1) * n + k) for r in range(4) for k in range(n)] + [(4 * n + k, 4 * n + (k + 1) % n, 5 * n) for k in range(n)]
+        p.add(v, f, S, 'stone_c', 'flat')
+        for f0 in (0, 180):
+            with p.at((-0.03, 0, 0), rz=f0):
+                for q, z, a in ((0.36, 1.62, 45), (0.36, 1.62, -45)): p.box((q, 0.03, 0.06), (0, -0.285, z), 'glow_cyan', '#6af0ff', rot=(0, a, 0))
+                for z, w in ((1.18, 0.34), (1.05, 0.24)): p.box((w, 0.03, 0.055), (0, -0.295, z), 'glow_cyan', '#6af0ff', rot=(0, 4, 0))
+        for sx in (-1, 1):
+            for k in range(3): p.box((0.03, 0.2 - 0.05 * k, 0.05), (sx * 0.46 - 0.01, 0.0, 1.34 - 0.13 * k), 'glow_cyan', '#6af0ff')
+        p.dome(0.62, (0, 0, -0.02), 'env', 'dirt', h=0.13, seg=9, rows=1, amp=0.2)
+        p.moss((-0.16, 0, 2.58), 0.24, 0.07); p.moss((0.3, -0.24, 0.05), 0.24, 0.16); p.moss((-0.2, 0.3, 0.08), 0.22, 0.2); p.stone(0.3, 0.24, 0.2, (-0.45, -0.2, 0.05), col='stone_c', bev=0.06, rz=20, rough=0.03)
         p.tuft((0.44, 0.1, 0), 3, 0.3); p.fold['env_ds'] = 'env'
 
     @prop('gravestone', **MOSSY)
