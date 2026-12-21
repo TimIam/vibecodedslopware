@@ -556,9 +556,11 @@ def mon_shrunken(m):
     m.sculpt(g, s_groove([Hc + V((x, -0.23 + 2.2 * x * x, -0.135 - 3.2 * x * x)) for x in (-0.085, -0.045, 0, 0.045, 0.085)], 0.014, 0.022)); m.paint(Hc + V((0, -0.225, -0.14)), (0.1, 0.06, 0.03), C('#5c4e5a'), 0.8, group=g)
     m.sculpt(g, s_wrinkle(Hc + V((0, -0.12, 0.22)), (0, 0.4, 1), 0.04, 0.007, 0.12, seed=4)); m.sculpt(g, s_lumps(7, 0.005))
     m.paint(Hc + V((0, 0.02, 0.29)), (0.17, 0.17, 0.07), light(PALE, 0.35), 0.6, group=g); m.paint(Hc + V((0, 0.05, -0.12)), (0.26, 0.26, 0.09), dark(PALE, 0.65), 0.6, group=g)
-    for i in range(8):          # the last of the hair, combed forward and given up
-        x = -0.12 + 0.034 * i; p = Hc + V((x * 0.6, 0.12, 0.262 - abs(x) * 0.4))
-        m.tube([p, Hc + V((x * 1.0, -0.02, 0.297 - abs(x) * 0.5)), Hc + V((x * 1.25, -0.13, 0.245 - abs(x) * 0.5)), Hc + V((x * 1.3, -0.185, 0.17 - 0.02 * (i % 3)))], [0.014, 0.013, 0.01, 0.003], C('#5d5c66'), 'head', fuse=None, mat='srfw_fur', n=3, sub=1)
+    # the last of the hair: a thin fringe from ear to ear, and three strands combed over the top
+    HR = mix(C('#6d6a72'), PALE, 0.2)
+    m.scatter('skin', 70, 0.075, 0.02, lambda p, n: V((n.x * 0.35, n.y * 0.35 - 0.1, -1)), region=lambda p, n: 1.0 if (p.y > Hc.y + 0.01 and -0.06 < p.z - Hc.z < 0.12 and n.z < 0.75 and p.z > Hc.z - 0.06) else 0.0, lift=0.22, bend=0.5, col=HR, tip=1.35, root=0.75, seed=6, spacing=0.032, mat='srfw_fur', bone='head')
+    for x, k in ((-0.06, 0.02), (0.005, 0.0), (0.07, 0.035)):
+        m.tube([Hc + V((x * 0.7, 0.16, 0.225)), Hc + V((x + 0.01, 0.03, 0.302 - abs(x) * 0.4)), Hc + V((x * 1.1 + 0.02, -0.09, 0.285 - abs(x) * 0.5)), Hc + V((x * 1.2 + 0.035, -0.17, 0.22 - k)), Hc + V((x * 1.2 + 0.05, -0.215, 0.15 - k))], [0.004, 0.0085, 0.0085, 0.007, 0.002], HR, 'head', fuse=None, mat='srfw_fur', n=4, sub=2)
     # ---- uniform, three sizes too big now
     g = m.group('shirt', voxel=0.016, tris=1500)
     for sx in (1, -1):
@@ -582,24 +584,24 @@ def mon_shrunken(m):
     m.group('boots', voxel=0.015, tris=340)
     # ---- the list
     F = Fr(r.hc[1] + r.d2[1] * 0.08, frame_zy((0.25, -1, 0.5), (0, 0, 1)).to_4x4())
-    m.bone('list', r.hc[1] + r.d2[1] * 0.1, 'foreL')
-    m.sheet(lambda u, v: r.hc[1] + r.d2[1] * 0.06 + V((-0.02 + (u - 0.5) * 0.15, -0.05 - 0.05 * math.sin(v * 4.6), 0.03 - v * 0.42 + (0.05 if v > 0.95 else 0))), 2, 10, 0.008, PAPER, 'list', mat='srfw_paper', back=0.88, thr=60, vc=lambda u, v: mix(PAPER, C('#8d8b90'), 0.45 if (int(v * 10) % 2 and v > 0.1) else 0))
+    m.bone('sack', r.hc[1] + r.d2[1] * 0.1, 'foreL')
+    m.sheet(lambda u, v: r.hc[1] + r.d2[1] * 0.06 + V((-0.02 + (u - 0.5) * 0.15, -0.05 - 0.05 * math.sin(v * 4.6), 0.03 - v * 0.42 + (0.05 if v > 0.95 else 0))), 2, 10, 0.008, PAPER, 'sack', mat='srfw_paper', back=0.88, thr=60, vc=lambda u, v: mix(PAPER, C('#8d8b90'), 0.45 if (int(v * 10) % 2 and v > 0.1) else 0))
 
     m.clip('idle', 3.0, lambda t: legs(m, {      # one long sigh
         'body': T(0.012 * sn(t), 0, -0.012 + 0.012 * sn(t, 0.0), 0, 2 * sn(t), 0), 'chest': R(-6 * seg(t, 0.1, 0.32) + 10 * seg(t, 0.36, 0.5) - 4 * seg(t, 0.6, 0.95), 0, 2 * sn(t, 0.2)), 'head': R(-8 * seg(t, 0.12, 0.34) + 16 * seg(t, 0.38, 0.54) - 8 * seg(t, 0.65, 0.98), 5 * sn(t, 0.1), 6 * sn(t, 0.4)),
-        'armR': R(-3 * seg(t, 0.1, 0.32) + 6 * seg(t, 0.36, 0.5) - 3 * seg(t, 0.6, 0.95), 0, 0), 'armL': R(4 * sn(t, 0.4), 0, 0), 'foreL': R(-10 * bump(t, 0.62, 0.75, 0.95), 0, 0), 'list': R(5 * sn(t * 2), 6 * sn(t, 0.3), 0)}), True)
+        'armR': R(-3 * seg(t, 0.1, 0.32) + 6 * seg(t, 0.36, 0.5) - 3 * seg(t, 0.6, 0.95), 0, 0), 'armL': R(4 * sn(t, 0.4), 0, 0), 'foreL': R(-10 * bump(t, 0.62, 0.75, 0.95), 0, 0), 'sack': R(5 * sn(t * 2), 6 * sn(t, 0.3), 0)}), True)
     gait(m, dur=0.74, step=0.98, lift=0.09, stance=0.58, bob=0.03, crouch=0.05, sway=0.045, lean=9, roll=6, yaw=6, arm=16, fore=5, bend=2, head=0.2, toe=30, heel=10, extra=lambda t: {
-        'head': R(6 + 6 * sn(t * 2, 0.35), 7 * sn(t, 0.25), 0), 'list': R(24 * sn(t * 2, 0.2), 10 * sn(t), 0), 'armL': R(8, 0, 0), 'armR': R(12, 0, 0)})
+        'head': R(6 + 6 * sn(t * 2, 0.35), 7 * sn(t, 0.25), 0), 'sack': R(24 * sn(t * 2, 0.2), 10 * sn(t), 0), 'armL': R(8, 0, 0), 'armR': R(12, 0, 0)})
     # it does not want to hit you. It raises both arms like a blanket and falls on you
-    WIND = {'body': T(0, 0.08, 0.02, -26, 0, 0), 'chest': R(-22, 0, 0), 'head': R(-10, 14, 0), 'armR': R(-150, 16, 0), 'foreR': R(-24, 0, 0), 'armL': R(-140, -16, 0), 'foreL': R(-34, 0, 0), 'list': R(-60, 0, 0), '@R': T(0, -0.04, 0)}
-    HIT = {'body': T(0, -0.24, -0.13, 20, 0, 0), 'chest': R(20, 0, 0), 'head': R(8, -6, 0), 'armR': R(-26, 0, 12), 'armL': R(-34, 0, -12), 'foreR': R(10, 0, 0), 'foreL': R(6, 0, 0), 'list': R(60, 0, 0), '@R': T(0, -0.34, 0), '@L': T(0, 0.03, 0, 26)}
-    m.clip('attack', 0.62, lambda t: legs(m, seq(t, [(0, {}), (0.28, WIND, 'o'), (0.44, HIT, 'I'), (0.6, {**HIT, 'head': R(16, 6, 0), 'list': R(-20, 0, 0)}, 'o'), (1, {})])), False)
+    WIND = {'body': T(0, 0.08, 0.02, -26, 0, 0), 'chest': R(-22, 0, 0), 'head': R(-10, 14, 0), 'armR': R(-150, 16, 0), 'foreR': R(-24, 0, 0), 'armL': R(-140, -16, 0), 'foreL': R(-34, 0, 0), 'sack': R(-60, 0, 0), '@R': T(0, -0.04, 0)}
+    HIT = {'body': T(0, -0.24, -0.13, 20, 0, 0), 'chest': R(20, 0, 0), 'head': R(8, -6, 0), 'armR': R(-26, 0, 12), 'armL': R(-34, 0, -12), 'foreR': R(10, 0, 0), 'foreL': R(6, 0, 0), 'sack': R(60, 0, 0), '@R': T(0, -0.34, 0), '@L': T(0, 0.03, 0, 26)}
+    m.clip('attack', 0.62, lambda t: legs(m, seq(t, [(0, {}), (0.28, WIND, 'o'), (0.44, HIT, 'I'), (0.6, {**HIT, 'head': R(16, 6, 0), 'sack': R(-20, 0, 0)}, 'o'), (1, {})])), False)
     m.clip('hit', 0.36, lambda t: legs(m, seq(t, [(0, {}), (0.25, {'body': T(0, 0.1, -0.08, -10, 5, -12), 'chest': R(-12, 0, -10), 'head': R(-26, -18, 0), 'armR': R(-50, 20, 0), 'foreR': R(-70, 0, 0), 'armL': R(-50, -20, 0), 'foreL': R(-76, 0, 0), '@L': T(0, 0.12, 0)}, 'o'), (1, {})])), False)
     # death: sinks to its knees, looks up once, then folds up like laundry
     z = Pc.z; kz = 0.36
-    KN = {'body': T(0, 0.02, -(z - kz), 6, 0, 0), 'chest': R(6, 0, 0), 'head': R(20, 0, 0), 'legL': R(-16, 0, 0), 'shinL': R(100, 0, 0), 'legR': R(-16, 0, 0), 'shinR': R(100, 0, 0), 'footL': R(44, 0, 0), 'footR': R(44, 0, 0), 'armL': R(6, -6, 0), 'armR': R(6, 6, 0), 'list': R(-70, 0, 0)}
+    KN = {'body': T(0, 0.02, -(z - kz), 6, 0, 0), 'chest': R(6, 0, 0), 'head': R(20, 0, 0), 'legL': R(-16, 0, 0), 'shinL': R(100, 0, 0), 'legR': R(-16, 0, 0), 'shinR': R(100, 0, 0), 'footL': R(44, 0, 0), 'footR': R(44, 0, 0), 'armL': R(6, -6, 0), 'armR': R(6, 6, 0), 'sack': R(-70, 0, 0)}
     LOOK = {**KN, 'chest': R(-26, 0, 0), 'head': R(-44, 8, 0), 'body': T(0, 0.02, -(z - kz), -4, 0, 0)}
-    END = {'body': T(0, -0.02, -(z - 0.24), 40, 0, 6), 'chest': R(34, 0, 6), 'head': R(20, 22, 0), 'legL': R(-62, -6, 0), 'shinL': R(110, 0, 0), 'legR': R(-62, 6, 0), 'shinR': R(110, 0, 0), 'footL': R(46, 0, 0), 'footR': R(46, 0, 0), 'armL': R(-20, -30, 0), 'foreL': R(10, 0, 0), 'armR': R(-20, 34, 0), 'list': R(-60, 0, 40)}
+    END = {'body': T(0, -0.02, -(z - 0.24), 40, 0, 6), 'chest': R(34, 0, 6), 'head': R(20, 22, 0), 'legL': R(-62, -6, 0), 'shinL': R(110, 0, 0), 'legR': R(-62, 6, 0), 'shinR': R(110, 0, 0), 'footL': R(46, 0, 0), 'footR': R(46, 0, 0), 'armL': R(-20, -30, 0), 'foreL': R(10, 0, 0), 'armR': R(-20, 34, 0), 'sack': R(-60, 0, 40)}
     m.clip('death', 1.3, lambda t: seq(t, [(0, {}), (0.26, KN, 'I'), (0.32, {**KN, 'head': R(28, 0, 0)}, 'o'), (0.52, LOOK, 's'), (0.6, LOOK), (0.85, END, 'I'), (1, {**END, 'chest': R(36, 0, 6), 'armL': R(-24, -34, 0), 'armR': R(-24, 38, 0)}, 'o')]), False)
 
 
@@ -624,8 +626,8 @@ def mon_repossessor(m):
     m.sculpt(g, s_wrinkle(Q(0.2), r.u, 0.075, 0.01, 0.26)); m.sculpt(g, s_ridge(5, 0.006, seed=8))
     # skirts to the ankle, split up the front and moving with the legs
     skirt(m, Q(0.2, 0), (0.195, 0.165), (0.37, 0.35), 0.82, COAT, 'body', n=30, rows=7, k=9, amp=0.05, a0=-80, a1=260, seed=6, rag=0.12, wfn=lambda u, v: coat_w(0.16, 0.85)(math.cos(rad(-80 + 340 * u)) * 0.3, v), bell=0.85, off=(0, 0.03))
-    m.bone('cape', S + V((0, 0.06, 0)), 'chest')
-    skirt(m, S + V((0, 0.03, 0.05)), (0.13, 0.12), (0.43, 0.33), 0.36, COAT, 'cape', n=26, rows=4, k=11, amp=0.034, a0=-70, a1=250, seed=11, bell=0.6, wfn=lambda u, v: {'chest': 1 - v * 0.8, 'cape': v * 0.8}, tip=dark(COAT, 0.42))
+    m.bone('coat', S + V((0, 0.06, 0)), 'chest')
+    skirt(m, S + V((0, 0.03, 0.05)), (0.13, 0.12), (0.43, 0.33), 0.36, COAT, 'coat', n=26, rows=4, k=11, amp=0.034, a0=-70, a1=250, seed=11, bell=0.6, wfn=lambda u, v: {'chest': 1 - v * 0.8, 'coat': v * 0.8}, tip=dark(COAT, 0.42))
     skirt(m, S + V((0, 0.03, 0.08)), (0.12, 0.11), (0.33, 0.26), 0.2, light(COAT, 0.07), 'chest', n=22, rows=3, k=9, amp=0.02, a0=-66, a1=246, seed=15, bell=0.6)
     m.sheet(lambda u, v: S + V(((0.14 + 0.07 * v) * math.cos(rad(-58 + 296 * u)), 0.03 + (0.13 + 0.06 * v) * math.sin(rad(-58 + 296 * u)), 0.03 + 0.2 * v - 0.05 * abs(math.sin(rad(-58 + 296 * u))) * v)), 14, 2, 0.022, COATD, 'chest', mat=M_, flip=False, back=1.3)            # collar up
     for k in (0.12, 0.32, 0.52, 0.72):
@@ -652,9 +654,9 @@ def mon_repossessor(m):
         pts = [m.outer(skins, ('coat',), p + V((0, -0.4, 0)), (0, 1, 0))[0] + V((0, -0.035, 0)) for p in (Q(0.86, 0, 0.2), Q(0.66, 0, 0.12), Q(0.46, 0, 0.02), Q(0.28, 0, -0.08), Q(0.16, 0, -0.17))]
         n0 = len(m.pieces); chain(m, pts, 0.034, CH, 'chest', w=0.27)
     m.later(ch)
-    m.bone('lock', Q(0.16, -0.2, -0.16), 'body'); lp = Q(0.02, -0.24, -0.17)
-    m.torus(lp + V((0, 0, 0.075)), 0.042, 0.012, CH, 'lock', rot=(90, 0, 0), mat='srfw_iron', n=10, m=5); m.bx(lp, (0.13, 0.055, 0.12), GOLD, 'lock', mat='srfw_brass', bevel=0.018)
-    m.fin([lp + V((0.014 * math.cos(a), -0.03, 0.012 + 0.014 * math.sin(a))) for a in [math.tau * i / 6 for i in range(6)]], 0.008, BLACK, 'lock', mat='srfw_iron'); m.bx(lp + V((0, -0.03, -0.018)), (0.01, 0.008, 0.035), BLACK, 'lock', mat='srfw_iron', bevel=0.002)
+    m.bone('chain1', Q(0.28, -0.2, -0.08), 'chest'); m.bone('chain2', Q(0.16, -0.2, -0.16), 'body'); lp = Q(0.02, -0.24, -0.17)
+    m.torus(lp + V((0, 0, 0.075)), 0.042, 0.012, CH, 'chain2', rot=(90, 0, 0), mat='srfw_iron', n=10, m=5); m.bx(lp, (0.13, 0.055, 0.12), GOLD, 'chain2', mat='srfw_brass', bevel=0.018)
+    m.fin([lp + V((0.014 * math.cos(a), -0.03, 0.012 + 0.014 * math.sin(a))) for a in [math.tau * i / 6 for i in range(6)]], 0.008, BLACK, 'chain2', mat='srfw_iron'); m.bx(lp + V((0, -0.03, -0.018)), (0.01, 0.008, 0.035), BLACK, 'chain2', mat='srfw_iron', bevel=0.002)
     # ---- gloves
     f = Fr(r.hc[-1], (18, 0, -22)); fist(m, r.hc[-1], f.d(0, 0, 1), f.d(0, -1, 0), 0.082, GLV, 'foreR', group='glove', mat=M_)
     fist(m, r.hc[1], (0.9, -0.3, 0.25), (0.2, -1, 0.3), 0.08, GLV, 'foreL', group='glove', mat=M_, thumb=-1); m.group('glove', voxel=0.013, tris=520)
@@ -677,15 +679,15 @@ def mon_repossessor(m):
     m.bx(cq(0, 0.2, 0.03), (0.13, 0.055, 0.035), CH, 'board', rot=RC, mat='srfw_iron', bevel=0.012); m.cyl(cq(0.19, 0.1, 0.02), cq(0.19, -0.08, 0.02), 0.011, C('#e0a82c'), 'board', n=6, mat='srfw_timber')
 
     m.clip('idle', 2.8, lambda t: legs(m, {'body': T(0, 0, 0.005 * sn(t * 2), 0, 0, 0), 'chest': R(1.5 * sn(t * 2, 0.1), 0, 0), 'head': R(16 * (seg(t, 0.1, 0.2) - seg(t, 0.55, 0.64)), 0, 14 * (seg(t, 0.1, 0.2) - seg(t, 0.55, 0.64))),       # consults the notice, then looks at you
-        'foreL': R(-12 * (seg(t, 0.1, 0.2) - seg(t, 0.55, 0.64)), 0, 0), 'page': R(-28 * bump(t, 0.3, 0.38, 0.5), 0, 0), 'hat': R(-3 * seg(t, 0.62, 0.68) + 3 * seg(t, 0.8, 0.95), 0, 0), 'armR': R(2 * sn(t * 2, 0.3), 0, 0), 'cape': R(2.5 * sn(t * 2, 0.3), 0, 1.5 * sn(t)), 'lock': R(4 * sn(t * 2, 0.2), 6 * sn(t), 0)}), True)
-    gait(m, dur=0.66, step=1.1, lift=0.1, stance=0.55, bob=0.022, crouch=0.04, sway=0.015, lean=7, roll=2, yaw=5, arm=12, fore=6, bend=2, armk=(0.2, 1.0), head=1.0, heel=22, toe=36, extra=lambda t: {'cape': R(-13 + 5 * sn(t * 2, 0.2), 0, 4 * sn(t)), 'page': R(-22 + 14 * sn(t * 2, 0.3), 0, 0), 'lock': R(20 * sn(t * 2), 14 * sn(t), 0), 'hat': R(-2 + 2 * sn(t * 2, 0.3), 0, 0)})
-    WIND = {'body': T(0, 0.08, 0.02, -8, 0, 18), 'chest': R(-14, -4, 20), 'head': R(10, 0, -36), 'armR': R(-150, 22, 0), 'foreR': R(-20, 0, 0), 'armL': R(-10, 0, -10), 'cape': R(8, 0, 0), '@L': T(0, -0.05, 0)}
-    HIT = {'body': T(0, -0.26, -0.16, 22, 0, -10), 'chest': R(22, 0, -24), 'head': R(-26, 0, 26), 'armR': R(-14, -4, 6), 'foreR': R(22, 0, 0), 'armL': R(24, 10, 0), 'cape': R(-26, 0, 0), 'page': R(-70, 0, 0), 'lock': R(-40, 0, 0), 'hat': R(6, 0, 0), '@L': T(0, -0.42, 0), '@R': T(0, 0.03, 0, 28)}
-    m.clip('attack', 0.62, lambda t: legs(m, seq(t, [(0, {}), (0.28, WIND, 'o'), (0.43, HIT, 'I'), (0.48, {**HIT, 'body': T(0, -0.26, -0.19, 24, 0, -10)}, 'o'), (0.64, {**HIT, 'cape': R(4, 0, 0), 'page': R(-10, 0, 0)}, 'o'), (1, {})])), False)
-    m.clip('hit', 0.36, lambda t: legs(m, seq(t, [(0, {}), (0.24, {'body': T(0, 0.1, -0.02, -9, 0, -10), 'chest': R(-10, 0, -8), 'head': R(-12, 0, 8), 'hat': T(0, 0.02, 0.05, -14, 8, 0), 'armR': R(-14, 16, 0), 'armL': R(-24, 0, 0), 'cape': R(14, 0, 0), 'page': R(-50, 0, 0), '@L': T(0, 0.1, 0)}, 'o'), (0.6, {'hat': T(0, 0, 0, 4, 0, 0)}), (1, {})])), False)
+        'foreL': R(-12 * (seg(t, 0.1, 0.2) - seg(t, 0.55, 0.64)), 0, 0), 'page': R(-28 * bump(t, 0.3, 0.38, 0.5), 0, 0), 'hat': R(-3 * seg(t, 0.62, 0.68) + 3 * seg(t, 0.8, 0.95), 0, 0), 'armR': R(2 * sn(t * 2, 0.3), 0, 0), 'coat': R(2.5 * sn(t * 2, 0.3), 0, 1.5 * sn(t)), 'chain2': R(4 * sn(t * 2, 0.2), 6 * sn(t), 0)}), True)
+    gait(m, dur=0.66, step=1.1, lift=0.1, stance=0.55, bob=0.022, crouch=0.04, sway=0.015, lean=7, roll=2, yaw=5, arm=12, fore=6, bend=2, armk=(0.2, 1.0), head=1.0, heel=22, toe=36, extra=lambda t: {'coat': R(-13 + 5 * sn(t * 2, 0.2), 0, 4 * sn(t)), 'page': R(-22 + 14 * sn(t * 2, 0.3), 0, 0), 'chain2': R(20 * sn(t * 2), 14 * sn(t), 0), 'hat': R(-2 + 2 * sn(t * 2, 0.3), 0, 0)})
+    WIND = {'body': T(0, 0.08, 0.02, -8, 0, 18), 'chest': R(-14, -4, 20), 'head': R(10, 0, -36), 'armR': R(-150, 22, 0), 'foreR': R(-20, 0, 0), 'armL': R(-10, 0, -10), 'coat': R(8, 0, 0), '@L': T(0, -0.05, 0)}
+    HIT = {'body': T(0, -0.26, -0.16, 22, 0, -10), 'chest': R(22, 0, -24), 'head': R(-26, 0, 26), 'armR': R(-14, -4, 6), 'foreR': R(22, 0, 0), 'armL': R(24, 10, 0), 'coat': R(-26, 0, 0), 'page': R(-70, 0, 0), 'chain2': R(-40, 0, 0), 'hat': R(6, 0, 0), '@L': T(0, -0.42, 0), '@R': T(0, 0.03, 0, 28)}
+    m.clip('attack', 0.62, lambda t: legs(m, seq(t, [(0, {}), (0.28, WIND, 'o'), (0.43, HIT, 'I'), (0.48, {**HIT, 'body': T(0, -0.26, -0.19, 24, 0, -10)}, 'o'), (0.64, {**HIT, 'coat': R(4, 0, 0), 'page': R(-10, 0, 0)}, 'o'), (1, {})])), False)
+    m.clip('hit', 0.36, lambda t: legs(m, seq(t, [(0, {}), (0.24, {'body': T(0, 0.1, -0.02, -9, 0, -10), 'chest': R(-10, 0, -8), 'head': R(-12, 0, 8), 'hat': T(0, 0.02, 0.05, -14, 8, 0), 'armR': R(-14, 16, 0), 'armL': R(-24, 0, 0), 'coat': R(14, 0, 0), 'page': R(-50, 0, 0), '@L': T(0, 0.1, 0)}, 'o'), (0.6, {'hat': T(0, 0, 0, 4, 0, 0)}), (1, {})])), False)
     # death: there was never anyone in it. The coat empties, folds down on itself, and the hat follows, unhurried
     z = Pc.z
-    D1 = {'body': T(0, 0.02, -(z - 0.17), 8, 0, 0), 'chest': T(0, 0, -0.16, 30, 0, 14), 'head': T(0, -0.04, -0.12, 20, 0, 0, 0.55), 'cape': T(0, 0, -0.05, 6, 0, 0), 'armR': R(-24, 52, 0), 'foreR': R(8, 0, -20), 'armL': R(-30, -54, 0), 'foreL': R(20, 0, 30),
+    D1 = {'body': T(0, 0.02, -(z - 0.17), 8, 0, 0), 'chest': T(0, 0, -0.16, 30, 0, 14), 'head': T(0, -0.04, -0.12, 20, 0, 0, 0.55), 'coat': T(0, 0, -0.05, 6, 0, 0), 'armR': R(-24, 52, 0), 'foreR': R(8, 0, -20), 'armL': R(-30, -54, 0), 'foreL': R(20, 0, 30),
           'legL': R(-84, -26, 0), 'shinL': R(12, 0, 0), 'legR': R(-84, 26, 0), 'shinR': R(12, 0, 0), 'footL': R(20, 0, 0), 'footR': R(20, 0, 0), 'page': R(-10, 0, 0)}
 
     def dead(t):
@@ -1056,13 +1058,13 @@ def mon_scarecrow(m):
         for sx in (1, -1):
             wn = nm + ('l' if sx > 0 else 'r'); m.bone(wn, F.p(sx * 0.055 * s, -0.04 * s, 0.14 * s), nm)
             m.fin([F.p(sx * x * s, y * s, z * s) for x, y, z in ((0.065, -0.07, 0.14), (0.085, 0.02, 0.15), (0.06, 0.17, 0.04), (0.075, 0.05, 0.05), (0.085, -0.04, 0.08))], 0.02 * s, light(CROW, 0.1), wn, mat='srfw_feather'); rivet(m, F.p(sx * 0.045 * s, -0.135 * s, 0.215 * s), F.d(sx, -0.6, 0.2), 0.012 * s, C('#ff5038'), nm + 'h', mat='glow', k=5)
-    crow_('c1', Sh + V((0.42, 0.0, 0.085)), -25, 1.0, 'armL'); crow_('c2', hq((-0.05, 0.02, 0.235)), 40, 0.8, 'hat')
+    crow_('crowL', Sh + V((0.42, 0.0, 0.085)), -25, 1.0, 'armL'); crow_('crowR', hq((-0.05, 0.02, 0.235)), 40, 0.8, 'hat')
 
     def hop(t, rot, to=(0, 0, 0)):
         return pivot(m, rot, tip=(0, 0.05, 0), to=to)
     m.clip('idle', 2.6, lambda t: {'body': hop(t, (2 * sn(t), 2.5 * sn(t, 0.25), 0)), 'chest': R(2 * sn(t * 2), 0, 4 * sn(t, 0.1)), 'head': R(3 * sn(t * 2, 0.1), 10 * sn(t, 0.1), 8 * sn(t, 0.3)), 'hat': R(2 * sn(t * 2, 0.4), 0, 0),
         'armL': R(0, 3 * sn(t, 0.2), 0), 'armR': R(0, 3 * sn(t, 0.2), 0), 'foreL': R(0, 4 + 4 * sn(t * 2, 0.2), 0), 'foreR': R(0, -4 - 4 * sn(t * 2, 0.3), 0), 'legL': R(6 * sn(t, 0.1), -3 * sn(t, 0.2), 0), 'legR': R(-6 * sn(t, 0.15), -3 * sn(t, 0.3), 0), 'shinL': R(6 * sn(t, 0.35), 0, 0), 'shinR': R(-6 * sn(t, 0.35), 0, 0),
-        'c1h': R(26 * bump(t, 0.2, 0.24, 0.3) + 26 * bump(t, 0.3, 0.34, 0.4), 0, 50 * (seg(t, 0.55, 0.58) - seg(t, 0.8, 0.83))), 'c2h': R(0, 0, -60 * (seg(t, 0.4, 0.43) - seg(t, 0.68, 0.71))), 'c2': R(12 * bump(t, 0.84, 0.88, 0.93), 0, 0)}, True)
+        'crowLh': R(26 * bump(t, 0.2, 0.24, 0.3) + 26 * bump(t, 0.3, 0.34, 0.4), 0, 50 * (seg(t, 0.55, 0.58) - seg(t, 0.8, 0.83))), 'crowRh': R(0, 0, -60 * (seg(t, 0.4, 0.43) - seg(t, 0.68, 0.71))), 'crowR': R(12 * bump(t, 0.84, 0.88, 0.93), 0, 0)}, True)
 
     def move(t):          # one big hop: squash, launch, sail, thump
         air = bump(t, 0.22, 0.56, 0.9); up_ = max(0, math.sin(math.pi * seg(t, 0.2, 0.86))) if 0.2 < t < 0.86 else 0; q = t * math.tau
@@ -1074,7 +1076,7 @@ def mon_scarecrow(m):
         p = {'body': hop(t, (10 + lean, 0, 5 * sn(t, 0.3)), to=(0, yy, 0.27 * up_)), 'chest': T(0, 0, sq * 0.8, -8 * up_ + 10 * bump(t, 0.84, 0.92, 1.05), 0, 0), 'head': R(-10 + 14 * bump(t, 0.84, 0.93, 1.06) - 12 * up_, 6 * sn(t), 0), 'hat': T(0, 0, 0.05 * bump(t, 0.6, 0.82, 0.94), 8 * up_, 0, 0),
              'armL': R(0, 24 * up_ - 16, -6), 'armR': R(0, -24 * up_ + 16, 6), 'foreL': R(0, 30 * bump(t, 0.3, 0.6, 0.9) - 12, 0), 'foreR': R(0, -30 * bump(t, 0.3, 0.6, 0.9) + 12, 0),
              'legL': R(-34 * math.cos(q - 1.2) + 6, -6 * up_, 0), 'legR': R(-34 * math.cos(q - 1.9) + 6, 6 * up_, 0), 'shinL': R(20 + 22 * math.cos(q - 2.4), 0, 0), 'shinR': R(20 + 22 * math.cos(q - 3.0), 0, 0),
-             'c1': T(0, 0, 0.05 * up_), 'c1l': R(0, -60 * up_ * abs(math.sin(q * 3)), 0), 'c1r': R(0, 60 * up_ * abs(math.sin(q * 3)), 0), 'c2': T(0, 0, 0.09 * bump(t, 0.5, 0.75, 0.95)), 'c2l': R(0, -70 * up_ * abs(math.sin(q * 3)), 0), 'c2r': R(0, 70 * up_ * abs(math.sin(q * 3)), 0)}
+             'crowL': T(0, 0, 0.05 * up_), 'crowLl': R(0, -60 * up_ * abs(math.sin(q * 3)), 0), 'crowLr': R(0, 60 * up_ * abs(math.sin(q * 3)), 0), 'crowR': T(0, 0, 0.09 * bump(t, 0.5, 0.75, 0.95)), 'crowRl': R(0, -70 * up_ * abs(math.sin(q * 3)), 0), 'crowRr': R(0, 70 * up_ * abs(math.sin(q * 3)), 0)}
         return p
     m.clip('move', 0.6, move, True)
 
@@ -1082,12 +1084,12 @@ def mon_scarecrow(m):
         a = -70 * seg(t, 0, 0.24) + 430 * (1 - (1 - seg(t, 0.24, 0.74)) ** 2.4) if t > 0.24 else -70 * seg(t, 0, 0.24)
         k = bump(t, 0.22, 0.44, 0.85); w = bump(t, 0.0, 0.2, 0.3)
         return {'body': hop(t, (4 * w + 13 * k, 0, a)), 'chest': R(0, 0, -20 * w + 16 * k), 'head': R(0, 0, 30 * w - 24 * k), 'armL': R(0, -10 * w - 6 * k, 26 * w - 12 * k), 'armR': R(0, 10 * w + 6 * k, 26 * w - 12 * k), 'foreL': R(0, 0, -34 * k), 'foreR': R(0, 0, -34 * k), 'legL': R(0, -50 * k, 0), 'legR': R(0, 50 * k, 0), 'shinL': R(0, -20 * k, 0), 'shinR': R(0, 20 * k, 0),
-                'hat': T(0, 0, 0.03 * k, 0, 0, -30 * k), 'c1': T(0, 0, 0.16 * k), 'c2': T(0, 0, 0.14 * k), 'c1l': R(0, -70 * k * abs(math.sin(t * 40)), 0), 'c1r': R(0, 70 * k * abs(math.sin(t * 40)), 0), 'c2l': R(0, -70 * k * abs(math.sin(t * 40)), 0), 'c2r': R(0, 70 * k * abs(math.sin(t * 40)), 0)}
+                'hat': T(0, 0, 0.03 * k, 0, 0, -30 * k), 'crowL': T(0, 0, 0.16 * k), 'crowR': T(0, 0, 0.14 * k), 'crowLl': R(0, -70 * k * abs(math.sin(t * 40)), 0), 'crowLr': R(0, 70 * k * abs(math.sin(t * 40)), 0), 'crowRl': R(0, -70 * k * abs(math.sin(t * 40)), 0), 'crowRr': R(0, 70 * k * abs(math.sin(t * 40)), 0)}
     m.clip('attack', 0.62, attack, False)
 
     def hit(t):
         k = math.exp(-4.5 * t) * math.sin(min(1, t) * math.tau * 1.5) * 1.6 * (1 - t)
-        return {'body': hop(t, (-20 * k, 6 * k, 0)), 'chest': R(-12 * k, 0, 10 * k), 'head': R(-26 * k, 14 * k, 0), 'hat': T(0, 0, 0.09 * bump(t, 0, 0.3, 0.7)), 'legL': R(-30 * k, 0, 0), 'legR': R(-24 * k, 0, 0), 'foreL': R(0, 30 * k, 0), 'foreR': R(0, -30 * k, 0), 'c1l': R(0, -70 * bump(t, 0, 0.3, 0.8), 0), 'c1r': R(0, 70 * bump(t, 0, 0.3, 0.8), 0), 'c1': T(0, 0, 0.1 * bump(t, 0, 0.3, 0.8))}
+        return {'body': hop(t, (-20 * k, 6 * k, 0)), 'chest': R(-12 * k, 0, 10 * k), 'head': R(-26 * k, 14 * k, 0), 'hat': T(0, 0, 0.09 * bump(t, 0, 0.3, 0.7)), 'legL': R(-30 * k, 0, 0), 'legR': R(-24 * k, 0, 0), 'foreL': R(0, 30 * k, 0), 'foreR': R(0, -30 * k, 0), 'crowLl': R(0, -70 * bump(t, 0, 0.3, 0.8), 0), 'crowLr': R(0, 70 * bump(t, 0, 0.3, 0.8), 0), 'crowL': T(0, 0, 0.1 * bump(t, 0, 0.3, 0.8))}
     m.clip('hit', 0.36, hit, False)
 
     def dead(t):        # creaks one way, then the other, then down; the crows leave him to it
@@ -1096,7 +1098,7 @@ def mon_scarecrow(m):
         c = lambda t0, x, y: T(x * seg(t, t0, t0 + 0.6), y * seg(t, t0, t0 + 0.6), 1.7 * seg(t, t0, t0 + 0.6) ** 0.8, 0, 0, 0, fl(t0)); fw = abs(math.sin(t * 50))
         p = {'body': hop(t, (a, 0, 10 * d), to=(0, 0, 0.09 * d)), 'chest': R(-4 * d, 0, 6 * d), 'head': R(-10 * d, 30 * d, 0), 'hat': T(0, 0.0, 0.03 * d, 0, 0, 0), 'armL': R(0, 0, 14 * d), 'armR': R(0, 0, 24 * d), 'foreL': R(0, 0, -30 * d), 'foreR': R(0, 0, 30 * d),
              'legL': R(30 * bump(t, 0.3, 0.55, 0.7) - 8 * d, -16 * d, 0), 'legR': R(20 * bump(t, 0.3, 0.6, 0.75) - 8 * d, 20 * d, 0), 'shinL': R(12 * d, 0, 0)}
-        for nm, t0, x, y in (('c1', 0.2, 0.5, 0.3), ('c2', 0.12, -0.5, -0.2)):
+        for nm, t0, x, y in (('crowL', 0.2, 0.5, 0.3), ('crowR', 0.12, -0.5, -0.2)):
             p[nm] = c(t0, x, y); p[nm + 'l'] = R(0, -95 * fw * min(1, t * 6), 0); p[nm + 'r'] = R(0, 95 * fw * min(1, t * 6), 0)
         return p
     m.clip('death', 1.2, dead, False)
@@ -1202,7 +1204,7 @@ def mon_imp(m):
     r = skeleton(m, H=1.12, hip=0.36, hunch=16, y0=0.05, sh_w=0.17, hip_w=0.085, stance=1.7, knee=0.09, neck=0.0, head_r=0.225, head_fwd=0.06, ua=0.2, fa=0.2, hand=0.08,
                  armR=dict(spread=44, swing=18, elbow=78, twist=10), armL=dict(spread=40, swing=26, elbow=84, twist=20), ankle=0.07, ball=0.1, heel=0.04, turn=18)
     Q, Hc, S, Pc = r.Q, r.Hc, r.S, r.Pc; M_ = 'srfw_skin'
-    m.bone('jaw', Hc + V((0, 0.0, -0.06)), 'head'); m.bone('tail1', Pc + V((0, 0.12, 0.0)), 'body'); m.bone('tail2', Pc + V((0, 0.33, 0.02)), 'tail1'); m.bone('tail3', Pc + V((0.05, 0.47, 0.16)), 'tail2')
+    m.bone('jaw', Hc + V((0, 0.0, -0.06)), 'head'); m.bone('tail1', Pc + V((0, 0.12, 0.0)), 'body'); m.bone('tail2', Pc + V((0, 0.33, 0.02)), 'tail1'); m.bone('tail3', Pc + V((0.05, 0.47, 0.16)), 'tail2'); m.bone('flame', Pc + V((0.13, 0.455, 0.27)), 'tail3'); m.bone('earL', Hc + V((0.17, 0, 0.03)), 'head'); m.bone('earR', Hc + V((-0.17, 0, 0.03)), 'head')
     g = m.group('skin', voxel=0.0115, tris=3000, smooth=4)
     m.ell(Q(0.3, -0.045), (0.155, 0.15, 0.155), SK, 'body', fuse=g, mat=M_); m.ell(Q(0.78, 0.0), (0.145, 0.115, 0.13), SK, 'chest', fuse=g, mat=M_); m.ell(Pc, (0.13, 0.115, 0.1), SK, 'body', fuse=g, mat=M_)
     m.ell(Hc + V((0, 0.02, 0.05)), (0.215, 0.2, 0.17), SK, 'head', fuse=g, mat=M_); m.ell(Hc + V((0, -0.06, -0.06)), (0.19, 0.155, 0.1), SK, 'head', fuse=g, mat=M_); m.cone(Hc + V((0, -0.15, 0.02)), Hc + V((0, -0.33, -0.015)), 0.055, 0.012, SK, 'head', n=9, fuse=g, mat=M_)
@@ -1211,7 +1213,7 @@ def mon_imp(m):
     for sx in (1, -1):
         nm = r.side(sx)
         m.cap(Hc + V((sx * 0.025, -0.165, 0.09)), Hc + V((sx * 0.145, -0.115, 0.145)), 0.032, 0.026, SK, 'head', fuse=g, mat=M_)
-        m.tube([Hc + V((sx * 0.17, 0.0, 0.02)), Hc + V((sx * 0.3, 0.03, 0.06)), Hc + V((sx * 0.44, 0.07, 0.14))], [0.062, 0.055, 0.008], SK, 'head', fuse=g, mat=M_, n=8); m.sculpt(g, s_groove([Hc + V((sx * 0.21, -0.05, 0.03)), Hc + V((sx * 0.31, -0.03, 0.065)), Hc + V((sx * 0.38, 0.0, 0.1))], 0.025, 0.025)); m.paint(Hc + V((sx * 0.29, -0.03, 0.06)), (0.11, 0.05, 0.05), SKD, 0.7, group=g)
+        m.tube([Hc + V((sx * 0.17, 0.0, 0.02)), Hc + V((sx * 0.3, 0.03, 0.06)), Hc + V((sx * 0.44, 0.07, 0.14))], [0.062, 0.055, 0.008], SK, 'ear' + nm, fuse=g, mat=M_, n=8); m.sculpt(g, s_groove([Hc + V((sx * 0.21, -0.05, 0.03)), Hc + V((sx * 0.31, -0.03, 0.065)), Hc + V((sx * 0.38, 0.0, 0.1))], 0.025, 0.025)); m.paint(Hc + V((sx * 0.29, -0.03, 0.06)), (0.11, 0.05, 0.05), SKD, 0.7, group=g)
         sh, el, wr = r.sh[sx], r.el[sx], r.wr[sx]
         m.tube([S.lerp(sh, 0.4), sh, sh.lerp(el, 0.5), el], [0.06, 0.055, 0.05, 0.043], SK, 'arm' + nm, fuse=g, mat=M_, n=8); m.tube([el, el.lerp(wr, 0.4), wr], [0.043, 0.048, 0.036], SK, 'fore' + nm, fuse=g, mat=M_, n=8)
         hj, kn, an = r.hj[sx], r.kn[sx], r.an[sx]
@@ -1227,7 +1229,7 @@ def mon_imp(m):
         a_, b2 = F.p(x * 0.8, 0, 0.03), F.p(x * 1.5, 0.035, 0.1); m.tube([a_, a_.lerp(b2, 0.6), b2 + F.d(0, 0.03, 0.02)], [0.022, 0.019, 0.013], SK, 'foreL', fuse=g, mat=M_, n=6, sub=1); m.cone(b2 + F.d(0, 0.025, 0.015), b2 + F.d(0, 0.055, 0.065), 0.013, 0.002, HORN, 'foreL', n=4, mat='srfw_bone')
     m.sculpt(g, s_wrinkle(Hc + V((0, -0.13, 0.15)), (0, 0.3, 1), 0.035, 0.007, 0.1)); m.sculpt(g, s_ridge(9, 0.005, seed=6))
     m.paint(Q(0.3, -0.19), (0.115, 0.08, 0.13), BEL, 0.75, group=g); m.paint(V((0, -0.05, 0)), (0.5, 0.45, 0.16), SKD, 0.7, group=g); m.paint(Hc + V((0, 0.05, 0.22)), (0.2, 0.2, 0.09), light(SK, 0.15), 0.6, group=g); m.paint(Pc + V((0.1, 0.46, 0.27)), 0.12, SKD, 0.8, group=g)
-    m.fin([Pc + V((0.13, 0.455, 0.27)) + V(p) for p in ((0, 0, 0), (-0.06, 0.01, 0.02), (0.03, 0, 0.14), (0.085, -0.01, -0.02))], 0.03, SKD, 'tail3', mat=M_)
+    m.fin([Pc + V((0.13, 0.455, 0.27)) + V(p) for p in ((0, 0, 0), (-0.06, 0.01, 0.02), (0.03, 0, 0.14), (0.085, -0.01, -0.02))], 0.03, SKD, 'flame', mat=M_)
     # grin, wall to wall
     m.sheet(lambda u, v: Hc + V((0.155 * math.sin((u - 0.5) * 2.5), -0.215 * math.cos((u - 0.5) * 2.0) - 0.004, -0.095 + 0.055 * abs(u - 0.5) ** 1.5 * 4 - 0.052 * v * math.cos((u - 0.5) * 2.9))), 10, 1, 0.02, C('#2a0f14'), 'head', mat=M_, flip=True)
     for i in range(9):
@@ -1240,7 +1242,7 @@ def mon_imp(m):
     top = f.p(0, 0, 0.66); m.tube([f.p(0.004, 0, -0.3), f.p(-0.004, 0, 0.1), f.p(0.002, 0, 0.44)], [0.027, 0.028, 0.026], WOODC, 'foreR', fuse=None, mat='srfw_timber', n=6, sub=1)
     m.tube([f.p(0.002, 0, 0.42), f.p(-0.012, 0.0, 0.53), f.p(0.012, 0, 0.62)], [0.027, 0.026, 0.024], C('#33262a'), 'foreR', fuse=None, mat='srfw_timber', n=6, sub=1)
     m.lathe([(0, -0.02), (0.04, 0), (0.052, 0.05), (0.04, 0.1), (0, 0.115)], C('#4a1c1e'), 'foreR', base=f.p(0.012, 0, 0.6), axis=f.d(0.1, 0, 1), n=8, mat='srfw_paper', thr=180)
-    m.bone('flame', f.p(0.012, 0, 0.66), 'foreR'); flame3(m, f.p(0.012, 0, 0.68), f.d(0, 0.05, 1), 'flame', 1.15)
+    m.bone('mflame', f.p(0.012, 0, 0.66), 'foreR'); flame3(m, f.p(0.012, 0, 0.68), f.d(0, 0.05, 1), 'mflame', 1.15)
     # ---- the box on its back: printed sleeve, striker, drawer pushed out, spares
     Bc = Q(0.68, 0.22, 0.0, 0.04); RB = Euler((rad(14), rad(10), 0)).to_matrix(); bq = lambda x, y, z: Bc + RB @ V((x, y, z)); m.bone('box', Q(0.75, 0.12), 'chest'); PM = 'srfw_paper'
     m.bx(bq(0, 0, 0), (0.29, 0.145, 0.36), BOX, 'box', rot=RB, mat=PM, bevel=0.01); m.bx(bq(0, 0.076, 0), (0.24, 0.012, 0.3), BOXB, 'box', rot=RB, mat=PM, bevel=0.004)
@@ -1254,19 +1256,19 @@ def mon_imp(m):
     for sx in (1, -1):
         m.tube([bq(sx * 0.1, -0.07, 0.14), S + V((sx * 0.115, -0.03, 0.04)), Q(0.75, -0.125, sx * 0.1), Q(0.4, -0.1, sx * 0.15), bq(sx * 0.12, -0.07, -0.14)], 0.016, C('#5a3a26'), 'chest', fuse=None, mat='srfw_leather', n=4, sub=2)
 
-    fl = lambda t, k=1.0: {'flame': R(6 * sn(t * 3, 0.1) * k, 8 * sn(t * 2) * k, 0), 'flame2': T(0, 0, 0.02 * sn(t * 4) * k, 10 * sn(t * 5, 0.2) * k, 14 * sn(t * 3, 0.3) * k, 0)}
-    tl = lambda t, k=1.0: {'tail1': R(0, 0, 14 * sn(t) * k), 'tail2': R(8 * sn(t * 2, 0.1) * k, 0, 18 * sn(t, 0.15) * k), 'tail3': R(12 * sn(t * 2, 0.2) * k, 0, 22 * sn(t, 0.3) * k)}
+    fl = lambda t, k=1.0: {'mflame': R(6 * sn(t * 3, 0.1) * k, 8 * sn(t * 2) * k, 0), 'mflame2': T(0, 0, 0.02 * sn(t * 4) * k, 10 * sn(t * 5, 0.2) * k, 14 * sn(t * 3, 0.3) * k, 0)}
+    tl = lambda t, k=1.0: {'earL': R(0, 9 * sn(t * 2, 0.1) * k, 8 * sn(t) * k), 'earR': R(0, -9 * sn(t * 2, 0.2) * k, -8 * sn(t) * k), 'flame': R(0, 16 * sn(t, 0.4) * k, 0), 'tail1': R(0, 0, 14 * sn(t) * k), 'tail2': R(8 * sn(t * 2, 0.1) * k, 0, 18 * sn(t, 0.15) * k), 'tail3': R(12 * sn(t * 2, 0.2) * k, 0, 22 * sn(t, 0.3) * k)}
     m.clip('idle', 2.0, lambda t: legs(m, merge({'body': T(0.012 * sn(t), 0, -0.015 + 0.015 * abs(sn(t * 2)), 0, 4 * sn(t), 0), 'chest': R(3 * sn(t * 2), 0, 6 * sn(t, 0.1)), 'head': R(-3 * sn(t * 2, 0.1), 10 * sn(t, 0.1), 8 * sn(t)), 'jaw': R(3 + 4 * max(0, sn(t * 6)) * bump(t, 0.5, 0.62, 0.78), 0, 0),
         'armR': R(4 * sn(t * 2, 0.2), 0, 0), 'foreL': R(0, 14 * sn(t * 2), 0), 'box': R(3 * sn(t * 2, 0.3), 0, 0)}, fl(t), tl(t))), True)
-    gait(m, dur=0.44, step=0.62, lift=0.14, stance=0.44, bob=0.05, crouch=0.035, sway=0.02, lean=16, roll=6, yaw=10, arm=26, fore=16, bend=6, armk=(1.2, 0.4), head=0.9, extra=lambda t: merge({'flame': R(-26, 0, 0), 'flame2': R(-24, 0, 0), 'box': R(7 * sn(t * 2, 0.2), 0, 5 * sn(t)), 'jaw': R(5 * sn(t * 2, 0.3) + 4, 0, 0), 'armR': R(-20, 0, 0)}, fl(t), tl(t, 0.8)))
-    WIND = {'body': T(0, 0.06, -0.03, -12, 0, 30), 'chest': R(-10, 0, 26), 'head': R(4, 0, -44), 'jaw': R(16, 0, 0), 'armR': R(-70, 50, 0), 'foreR': R(-10, 0, 0), 'armL': R(-40, -20, 0), 'flame': R(-20, 0, 0)}
-    HIT = {'body': T(0, -0.16, -0.07, 18, 0, -26), 'chest': R(14, 0, -36), 'head': R(-20, 0, 46), 'jaw': R(8, 0, 0), 'armR': R(-10, 10, 10), 'foreR': R(62, 0, 0), 'armL': R(20, 20, 0), '@L': T(0, -0.22, 0), '@R': T(0, 0.02, 0, 28), 'flame': R(-40, 0, 0), 'flame2': T(0, 0, 0.06, -30, 0, 0, 1.3)}
-    m.clip('attack', 0.55, lambda t: legs(m, merge(seq(t, [(0, {}), (0.26, WIND, 'o'), (0.42, HIT, 'I'), (0.58, {**HIT, 'flame': R(20, 0, 0)}, 'o'), (1, {})]), tl(t, 1.4))), False)
-    m.clip('hit', 0.36, lambda t: legs(m, seq(t, [(0, {}), (0.25, {'body': T(0, 0.1, 0.0, -20, 0, -14), 'chest': R(-14, 0, -12), 'head': R(-24, 16, 0), 'jaw': R(30, 0, 0), 'armR': R(-30, 40, 0), 'armL': R(-60, -40, 0), 'flame2': T(0, 0, 0, 0, 0, 0, 0.6), 'box': R(16, 0, 0), 'tail1': R(-30, 0, 0), '@L': T(0, 0.08, 0.04, 20)}, 'o'), (1, {})])), False)
+    gait(m, dur=0.44, step=0.62, lift=0.14, stance=0.44, bob=0.05, crouch=0.035, sway=0.02, lean=16, roll=6, yaw=10, arm=26, fore=16, bend=6, armk=(1.2, 0.4), head=0.9, extra=lambda t: merge({'mflame': R(-26, 0, 0), 'mflame2': R(-24, 0, 0), 'box': R(7 * sn(t * 2, 0.2), 0, 5 * sn(t)), 'jaw': R(5 * sn(t * 2, 0.3) + 4, 0, 0), 'armR': R(-20, 0, 0)}, fl(t), tl(t, 0.8)))
+    WIND = {'body': T(0, 0.06, -0.03, -12, 0, 30), 'chest': R(-10, 0, 26), 'head': R(4, 0, -44), 'jaw': R(16, 0, 0), 'armR': R(-70, 50, 0), 'foreR': R(-10, 0, 0), 'armL': R(-40, -20, 0), 'mflame': R(-20, 0, 0)}
+    HIT = {'body': T(0, -0.16, -0.07, 18, 0, -26), 'chest': R(14, 0, -36), 'head': R(-20, 0, 46), 'jaw': R(8, 0, 0), 'armR': R(-10, 10, 10), 'foreR': R(62, 0, 0), 'armL': R(20, 20, 0), '@L': T(0, -0.22, 0), '@R': T(0, 0.02, 0, 28), 'mflame': R(-40, 0, 0), 'mflame2': T(0, 0, 0.06, -30, 0, 0, 1.3)}
+    m.clip('attack', 0.55, lambda t: legs(m, merge(seq(t, [(0, {}), (0.26, WIND, 'o'), (0.42, HIT, 'I'), (0.58, {**HIT, 'mflame': R(20, 0, 0)}, 'o'), (1, {})]), tl(t, 1.4))), False)
+    m.clip('hit', 0.36, lambda t: legs(m, seq(t, [(0, {}), (0.25, {'body': T(0, 0.1, 0.0, -20, 0, -14), 'chest': R(-14, 0, -12), 'head': R(-24, 16, 0), 'jaw': R(30, 0, 0), 'armR': R(-30, 40, 0), 'armL': R(-60, -40, 0), 'mflame2': T(0, 0, 0, 0, 0, 0, 0.6), 'box': R(16, 0, 0), 'tail1': R(-30, 0, 0), '@L': T(0, 0.08, 0.04, 20)}, 'o'), (1, {})])), False)
     # death: looks up, blows the match out by falling on it. Over the handle, onto its face, legs up, box empties
     z = Pc.z; END = {'body': T(0, -0.24, -(z - 0.16), 100, 0, 0), 'chest': R(10, 0, 0), 'head': R(-34, 0, 24), 'jaw': R(12, 0, 0), 'armR': R(-60, 60, 0), 'foreR': R(20, 0, -40), 'armL': R(-90, -50, 0), 'legL': R(10, -12, 0), 'legR': R(16, 12, 0), 'shinL': R(6, 0, 0), 'shinR': R(4, 0, 0), 'footL': R(40, 0, 0), 'footR': R(40, 0, 0), 'box': T(0, 0.0, 0.03, 12, 0, 16), 'tail1': R(24, 0, 0), 'tail2': R(10, 0, 20), 'tail3': R(-20, 0, 0)}
     UPL = {**END, 'body': T(0, -0.24, -(z - 0.18), 108, 0, 0), 'legL': R(-30, -14, 0), 'shinL': R(76, 0, 0), 'legR': R(-20, 14, 0), 'shinR': R(84, 0, 0), 'tail1': R(60, 0, 0)}
-    fz = lambda t: {'flame': T(0, 0, 0, 0, 0, 0, max(0.02, 1 - seg(t, 0.36, 0.5))), 'flame2': T(0, 0, 0, 0, 0, 0, max(0.05, 1 - 0.6 * seg(t, 0.1, 0.4)))}
+    fz = lambda t: {'mflame': T(0, 0, 0, 0, 0, 0, max(0.02, 1 - seg(t, 0.36, 0.5))), 'mflame2': T(0, 0, 0, 0, 0, 0, max(0.05, 1 - 0.6 * seg(t, 0.1, 0.4)))}
     m.clip('death', 1.1, lambda t: merge(seq(t, [(0, {}), (0.14, {'body': T(0, 0.04, 0.02, -14, 0, 0), 'head': R(-10, 0, 0), 'jaw': R(26, 0, 0), 'armL': R(-80, -50, 0), 'armR': R(-20, 30, 0)}, 'o'), (0.42, UPL, 'I'), (0.56, {**UPL, 'shinL': R(60, 0, 0), 'shinR': R(96, 0, 0)}), (0.7, {**UPL, 'shinL': R(90, 0, 0), 'shinR': R(66, 0, 0)}), (0.86, END, 'I'), (1, END)]), fz(t)), False)
 
 

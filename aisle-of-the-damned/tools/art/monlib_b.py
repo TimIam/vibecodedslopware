@@ -309,9 +309,10 @@ class BModel(Model):
         return name
 
     # ---- crisp primitives
-    def bx(self, c, size, col, bone=None, rot=None, bevel=0.012, mat='srfw_timber', edge=None, taper=None, seg=1, warp=0.0, thr=35, ends=None, seed=None, vc=None):
+    def bx(self, c, size, col, bone=None, rot=None, bevel=0.012, mat='srfw_timber', edge=None, taper=None, seg=1, warp=0.0, thr=35, ends=None, seed=None, vc=None, soft=False):
         """Bevelled box with worn, lighter edges. seg cuts it along its longest side; warp wobbles it (m);
-        ends = factor for the two end faces of the longest side (end grain)."""
+        ends = factor for the two end faces of the longest side (end grain). soft = the bevels take the normal
+        and colour of the face beside them: a quarter of the vertices, for boxes that come by the dozen."""
         bm = bmesh.new()
         bmesh.ops.create_cube(bm, size=1.0)
         ax = max(range(3), key=lambda i: size[i])
@@ -348,10 +349,49 @@ class BModel(Model):
             if ends and f not in flag and abs(f.normal[ax]) > 0.9:
                 k = ends
             fk.append(k)
+        soft_ = [f in flag for f in bm.faces]
         pc = self._add(bm, col, bone, mat, None, thr, self._M(c, rot))
         pc['fk'] = fk
+        if soft and flag:
+            pc['soft'] = soft_
         if vc:
             pc['vc'] = [vc(v) for v in pc['v']]
+        return pc
+
+    def chunk(self, c, size, col, bone=None, rot=None, cuts=(), n=7, seed=1, bevel=0.012, mat='srfw_crystal', low=None, edge=1.32, depth=(0.12, 0.26)):
+        """A knapped block (ice, stone): a box cut flat by the given planes (point, normal; both local) and by n
+        random ones, every facet its own shade, its edges chipped bright. low = colour at the foot of the block."""
+        rnd = random.Random(seed); bm = bmesh.new()
+        bmesh.ops.create_cube(bm, size=1.0); bmesh.ops.scale(bm, vec=V(size), verts=bm.verts)
+        S_ = V(size)
+
+        def cut(p, d):
+            bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=p, plane_no=d, clear_outer=True)
+            pts = [v.co.copy() for v in bm.verts]; bm.clear()
+            for q in pts:
+                bm.verts.new(q)
+            res = bmesh.ops.convex_hull(bm, input=bm.verts[:])
+            junk = [g for g in set(res['geom_interior']) | set(res['geom_unused']) if isinstance(g, bmesh.types.BMVert) and g.is_valid]
+            if junk:
+                bmesh.ops.delete(bm, geom=junk, context='VERTS')
+        for p, d in cuts:
+            cut(V(p), V(d).normalized())
+        for k in range(n):
+            d = Vector([rnd.choice((-1, 1)) * rnd.uniform(0.35, 1) / S_[i] for i in range(3)])
+            if k % 3 == 0:
+                d[k // 3 % 3] *= 0.15
+            d.normalize(); h = max(v.co.dot(d) for v in bm.verts); cut(d * h * (1 - rnd.uniform(*depth)), d)
+        bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=min(size) * 0.07)
+        bmesh.ops.dissolve_limit(bm, angle_limit=0.05, verts=bm.verts[:], edges=bm.edges[:])
+        flag = set()
+        if bevel > 0:
+            res = bmesh.ops.bevel(bm, geom=[e for e in bm.edges if len(e.link_faces) == 2 and e.calc_face_angle(0) > 0.3], offset=bevel, segments=1, affect='EDGES', profile=0.5, clamp_overlap=True)
+            flag = set(res['faces'])
+        fk = [edge if f in flag else rnd.uniform(0.8, 1.14) for f in bm.faces]
+        pc = self._add(bm, col, bone, mat, None, 12, self._M(c, rot)); pc['fk'] = fk
+        if low is not None:
+            z0 = min(v[2] for v in pc['v']); z1 = max(v[2] for v in pc['v'])
+            pc['vc'] = [mix(low, col, min(1, 0.1 + 1.3 * (v[2] - z0) / max(1e-6, z1 - z0))) for v in pc['v']]
         return pc
 
     def sheet(self, fn, nu, nv, thick, col, bone=None, mat='srfw_cloth', vc=None, wfn=None, closed=False, thr=70, back=None, fuse=None, flip=False):
@@ -772,7 +812,7 @@ def build_b(m, out_dir=OUT, keep_scene=False):
         m.gtri = {g: int(t * max(0.45, room / fixed)) for g, t in m.gtri.items()}; print("MONB %s skins cut to %.0f%%" % (m.name, 100 * room / fixed)); fixed = sum(m.gtri.values())
     share = max(400, int(m.tris * 0.98) - dtris - fixed)
     area = {g: sk.diag ** 2 for g, sk in skins.items() if g not in m.gtri}; tot = sum(area.values()) or 1
-    verts, faces, cols, wts, fmat, fthr, vglow, vfix, vtint, vaok, ffk = [], [], [], [], [], [], [], [], [], [], []
+    verts, faces, cols, wts, fmat, fthr, vglow, vfix, vtint, vaok, ffk, fsoft = [], [], [], [], [], [], [], [], [], [], [], []
     matnames = []
 
     def mat_index(mat, col):
@@ -796,7 +836,7 @@ def build_b(m, out_dir=OUT, keep_scene=False):
         verts += V_; cols += C_; wts += W_; vglow += [gk is not None] * len(V_); vfix += N_; vtint += T_; vaok += [1.0] * len(V_)
         mi = mat_index(ps[0]['mat'], ps[0]['col'])
         for f in F_:
-            faces.append([i + o for i in f]); fmat.append(mi); fthr.append(180); ffk.append(1.0)
+            faces.append([i + o for i in f]); fmat.append(mi); fthr.append(180); ffk.append(1.0); fsoft.append(False)
     for pc in detail:
         o = len(verts); verts += pc['v']; n = len(pc['v'])
         glow = pc['mat'] in GLOW_PEAK; gk = GLOW_BASE.get(pc['mat'], 1.0)
@@ -806,8 +846,8 @@ def build_b(m, out_dir=OUT, keep_scene=False):
         wts += pc.get('w') or [{pc['bone']: 1.0} for _ in range(n)]
         vglow += [glow] * n; vfix += pc.get('vn') or [None] * n; vaok += [pc.get('aok', 1.0)] * n
         mi = mat_index(pc['mat'], pc['col']); fk = pc.get('fk') or [1.0] * len(pc['f'])
-        for f, k in zip(pc['f'], fk):
-            faces.append([i + o for i in f]); fmat.append(mi); fthr.append(pc['thr']); ffk.append(k)
+        for f, k, so in zip(pc['f'], fk, pc.get('soft') or [False] * len(fk)):
+            faces.append([i + o for i in f]); fmat.append(mi); fthr.append(pc['thr']); ffk.append(k); fsoft.append(so)
 
     me = bpy.data.meshes.new(m.name); me.from_pydata([tuple(v) for v in verts], [], faces); me.update()
     if len(me.polygons) != len(faces):
@@ -824,6 +864,9 @@ def build_b(m, out_dir=OUT, keep_scene=False):
             loopf[lp.index] = f.index
             if vfix[lp.vert.index] is not None:
                 loopn[lp.index] = vfix[lp.vert.index]; continue
+            if fsoft[f.index]:
+                big = max((f2 for f2 in lp.vert.link_faces if not fsoft[f2.index]), key=lambda f2: fa[f2.index], default=f)
+                loopn[lp.index] = fn[big.index]; loopf[lp.index] = big.index; continue
             acc = Vector((0, 0, 0))
             for f2 in lp.vert.link_faces:
                 if fn[f.index].dot(fn[f2.index]) >= cthr:
@@ -1346,7 +1389,7 @@ def straw(m, p, d, n, L, bone, spread=0.5, r=0.011, col=C('#dfb650'), seed=1, ma
         tp = bm.verts.new(end)
         for j in range(3):
             bm.faces.new((vs[0][j], vs[0][(j + 1) % 3], vs[1][(j + 1) % 3], vs[1][j])); bm.faces.new((vs[1][j], vs[1][(j + 1) % 3], tp))
-        pc = m._add(bm, c, bone, mat, None, 60); pc['vc'] = [dark(c, 0.4)] * 3 + [c] * 3 + [light(c, 0.2)]
+        pc = m._add(bm, c, bone, mat, None, 180); pc['vc'] = [dark(c, 0.4)] * 3 + [c] * 3 + [light(c, 0.2)]
 
 
 def chain(m, pts, r, col, bone, w=0.3, mat='srfw_iron', step=None, wts=None):
@@ -1388,6 +1431,83 @@ def flame3(m, p, d, bone, s=1.0, outer=C('#ff7a18'), inner=C('#ffd84a'), mat='gl
 def spin(m, bone, axis, deg):
     """Pose of a bone that turns about an axis through its own head (gears, keys, wheels)."""
     return P(rot=_eul(Matrix.Rotation(rad(deg), 3, V(axis).normalized())))
+
+
+def stumps(m, hip, knee, ankle, ball, heel, par='body'):
+    """Leg bones for a body that is not a person: leg, shin and foot on both sides (points for the left one)."""
+    for sx, nm in ((1, 'L'), (-1, 'R')):
+        s_ = lambda p: V((sx * p[0], p[1], p[2]))
+        m.bone('leg' + nm, s_(hip), par); m.bone('shin' + nm, s_(knee), 'leg' + nm); m.bone('foot' + nm, s_(ankle), 'shin' + nm)
+    m.sole = (ball, heel)
+
+
+def crate3(m, c, s, bone, rot=None, wood=C('#b98a52'), frame=C('#7a5230'), courses=3, lid=True, gap=0.02, nails=True, seed=1, post=0.075, inner=C('#3a2618'), depth=0.05, skip=(), crisp=False):
+    """A packing crate: warped courses of board round a dark inside, corner battens, a boarded lid, nail heads."""
+    F = Fr(c, rot if rot is not None else (0, 0, 0)); W, D, H = s; h = (H - gap * (courses - 1)) / courses; rnd = random.Random(seed); RM = F.R.to_4x4()
+    m.bx(F.p(0, 0, 0), (W - depth, D - depth, H - 0.03), inner, bone, rot=RM, bevel=0.0)
+    for i in range(courses):
+        if i in skip:
+            continue
+        col = mix(wood, C('#e0b878') if rnd.random() > 0.5 else C('#8d6238'), rnd.uniform(0.05, 0.42))
+        m.bx(F.p(rnd.uniform(-1, 1) * 0.006, rnd.uniform(-1, 1) * 0.006, -H / 2 + h / 2 + i * (h + gap)), (W - 0.022, D - 0.022, h), col, bone, rot=(F.R @ Euler((0, rad(rnd.uniform(-1.4, 1.4)), 0)).to_matrix()).to_4x4(), bevel=0.013, warp=0.005, seed=seed * 7 + i, soft=True)
+    for x in (-1, 1):
+        for y in (-1, 1):
+            m.bx(F.p(x * (W - post) / 2, y * (D - post) / 2, 0), (post + 0.012, post + 0.012, H + rnd.uniform(0.0, 0.03)), mix(frame, wood, rnd.uniform(0, 0.25)), bone, rot=RM, bevel=0.012, soft=not crisp)
+            if nails and y < 0:
+                for z in (-1, 1):
+                    rivet(m, F.p(x * (W - post) / 2, y * D / 2 - 0.006, z * (H / 2 - 0.05)), F.d(0, -1, 0), 0.011, C('#c9ccd2'), bone, k=4)
+    if lid:
+        n = 3
+        for i in range(n):
+            m.bx(F.p(rnd.uniform(-1, 1) * 0.012, (i - (n - 1) / 2) * D / n, H / 2 + 0.012), (W + 0.03, D / n - 0.012, 0.034), mix(wood, C('#e6c388'), rnd.uniform(0.1, 0.6)), bone, rot=(F.R @ Euler((0, 0, rad(rnd.uniform(-1.5, 1.5)))).to_matrix()).to_4x4(), bevel=0.01, soft=True)
+    return F
+
+
+def leaf3(m, base, d, side, L, w, col, bones, curl=0.5, wave=0.02, nu=4, nv=6, mat='srfw_leaf', rib=None, stalk=0.18, seed=1, notch=0.0, fold=0.25, th=0.014):
+    """A leaf with a rib, a fold along it, a wavy edge and a curl. bones = [near, far]; stalk = share that is stem."""
+    base, d, side = V(base), V(d).normalized(), V(side); side = (side - d * side.dot(d)).normalized(); up = side.cross(d).normalized(); rnd = random.Random(seed); ph = rnd.uniform(0, 6)
+    def spine(v):
+        a = curl * v * v * 1.6; return base + (d * (v - 0.28 * curl * v ** 3) - V((0, 0, 1)) * (0.42 * curl * v ** 2.2)) * L
+    def wd(v):
+        if v < stalk:
+            return 0.12
+        k = (v - stalk) / (1 - stalk); return max(0.02, math.sin(math.pi * min(1, k * 0.93 + 0.07)) ** 0.62 * (1 - 0.35 * k)) * (1 - notch * (0.5 + 0.5 * math.cos(k * 26)))
+    def fn(u, v):
+        x = (u - 0.5) * 2; return spine(v) + side * x * w * wd(v) + up * (abs(x) * fold * w * wd(v) + wave * math.sin(v * 13 + ph + x * 2) * abs(x) * (v > stalk))
+    rc = rib or light(col, 0.42)
+    def vc(u, v):
+        x = abs(u - 0.5) * 2; c = mix(dark(col, 0.62), light(col, 0.12), min(1, v * 0.9 + x * 0.25))
+        return rc if x < 0.1 or v < stalk * 0.8 else dark(c, 0.82) if int(v * nv * 2 + x * 1.2) % 2 else c
+    return m.sheet(fn, nu, nv, th, col, mat=mat, vc=vc, wfn=lambda u, v: {bones[0]: 1 - min(1, max(0, v * 2 - 0.4)), bones[-1]: min(1, max(0, v * 2 - 0.4))} if len(bones) > 1 else {bones[0]: 1.0}, thr=180)
+
+
+def put(m, p, bone, pos, rot=(0, 0, 0), k=1.0, s=1.0):
+    """Send a bone to a WORLD place and turn, whatever its parent does in pose p; k blends from where p leaves it."""
+    par = m.bones[bone][1]; Mw = _wm(m, p, par); rest = m.bones[bone][0] - m.bones[par][0]
+    here = Mw @ (rest + (V(p[bone][0:3]) if bone in p else V((0, 0, 0)))); want = here.lerp(V(pos), k)
+    q0 = Mw.to_3x3().normalized().to_quaternion(); q1 = Euler([rad(a) for a in rot], 'XYZ').to_quaternion(); q = q0.slerp(q1, k)
+    e = _eul((q0.inverted() @ q).to_matrix()); l = Mw.inverted() @ want - rest
+    p[bone] = P((l.x, l.y, l.z), e, s)
+    return p
+
+
+def apple3(m, c, r, col, bone, blush=None, sticker=None, tilt=(0, 0, 0), mat='srfw_wax', n=9):
+    """A chunky apple with a dimple, a stalk and maybe a sticker."""
+    F = Fr(c, tilt); bl = blush or light(col, 0.3)
+    pc = m.lathe([(0, -r * 0.86), (r * 0.45, -r * 0.92), (r * 0.88, -r * 0.42), (r, r * 0.2), (r * 0.72, r * 0.78), (r * 0.3, r * 0.84), (0, r * 0.6)], col, bone, base=c, axis=F.d(0, 0, 1), n=n, mat=mat, thr=180)
+    pc['vc'] = [mix(col, bl, max(0, min(1, (F.R.transposed() @ (v - V(c))).x / r * 0.7 + 0.2))) for v in pc['v']]
+    m.cone(F.p(0, 0, r * 0.6), F.p(r * 0.12, 0, r * 1.25), r * 0.09, r * 0.07, C('#5a3c22'), bone, n=4, mat=mat)
+    if sticker:
+        m.lathe([(r * 0.34, -0.002), (r * 0.34, 0.006), (0, 0.007)], sticker, bone, base=F.p(r * 0.62, -r * 0.7, r * 0.3), axis=F.d(0.65, -0.72, 0.3), n=8, mat=mat)
+
+
+def coil(m, a, b_, R_, r, turns, col, bones, mat='srfw_iron', n=4, seg_=9):
+    """A spring from a to b; bones = one name, or [near, far] to stretch between two."""
+    a, b_ = V(a), V(b_); d = (b_ - a); F = frame_zy(d, (0, 1, 0.01)); N_ = int(turns * seg_)
+    pts = [a + d * (i / N_) + F @ V((R_ * math.cos(math.tau * i / seg_), R_ * math.sin(math.tau * i / seg_), 0)) for i in range(N_ + 1)]
+    if isinstance(bones, str):
+        return m.tube(pts, [r] * len(pts), col, bones, fuse=None, mat=mat, n=n, sub=1)
+    return m.tube(pts, [r] * len(pts), col, fuse=None, mat=mat, n=n, sub=1, bones=[bones[0] if i < N_ / 2 else bones[1] for i in range(N_ + 1)])
 
 
 __all__ = [n for n in globals() if not n.startswith('__')]       # the model files use the underscored helpers too
