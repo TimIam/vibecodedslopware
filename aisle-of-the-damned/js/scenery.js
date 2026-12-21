@@ -815,7 +815,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
     if (S.fx) { const u = S.fx.material.uniforms; u.uCenter.value.copy(focus); const span = Math.max(46, viewW * 1.25); u.uBox.value.x = span; u.uBox.value.z = span; u.uScale.value = renderer.getPixelRatio() * Math.min(1.6, 24 / viewH) ; u.uGain.value = S.mode === 'dungeon' || S.mode === 'duel' ? 0.3 : 0.55 + S.night * 0.7; }
     if (S.fxNight) { const u = S.fxNight.material.uniforms; u.uCenter.value.copy(focus); const span = Math.max(46, viewW * 1.25); u.uBox.value.x = span; u.uBox.value.z = span; u.uScale.value = renderer.getPixelRatio() * Math.min(1.6, 24 / viewH); u.uGain.value = smooth((S.night - 0.3) / 0.6) * 1.2; S.fxNight.visible = S.night > 0.3; }
     if (S.clouds) S.clouds.position.set(focus.x, 0, focus.z);
-    tickCity(S.time, S.night, renderer.domElement.height / viewH, focus, Math.hypot(viewW, viewH / CAM_PITCH_SIN) / 2);
+    tickCity(S.time, S.night, renderer.domElement.height / viewH, focus, viewW / 2, viewH / CAM_PITCH_SIN / 2);
     // torches: the six nearest the hero burn as real lights, fading out with distance so they never pop
     if (S.torchLights.length) {
       const hx = hero ? hero.x : focus.x, hz = hero ? hero.z : focus.z;

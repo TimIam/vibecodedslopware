@@ -34,7 +34,7 @@ const SMALL = /^(flowers|grass|mushrooms|glowshrooms|shells|wheat|reeds|fern)/; 
 // and never the one its nearest neighbours of the same kind already wear.
 const VARIANTS = {
   bld_house_hearthfolk: 2, bld_store_hearthfolk: 1, bld_house_brassborn: 2, bld_store_brassborn: 1, town_store: 1,
-  bld_house_mosskin: 2, bld_store_mosskin: 1, bld_house_tuskling: 2, bld_store_tuskling: 1,      // how many beside the base: _b, _c
+  bld_house_mosskin: 2, bld_store_mosskin: 1, bld_house_tuskling: 2, bld_store_tuskling: 1, bld_house_glimmerfae: 2, bld_store_glimmerfae: 1,      // how many beside the base: _b, _c
 };
 const looks = new WeakMap();
 function lookOf(list, idOf) {
@@ -48,7 +48,15 @@ function lookOf(list, idOf) {
   }
   return out;
 }
-export function houseModel(p, city) { if (!looks.has(city)) looks.set(city, lookOf(city.plots, q => q.id)); return looks.get(city).get(p) || p.model; }
+// Vane's sign is rare: of the warehouses people can buy, two at most (in the docks, well apart) still wear it, and the
+// rest are plain bonded stores.
+function bonded(plots, out) {
+  const all = plots.filter(p => p.model === 'bld_vane_warehouse'), his = [];
+  for (const p of all.filter(q => q.district === 'docks').sort((a, b) => hashStr(String(a.id)) - hashStr(String(b.id)))) if (his.length < 2 && !his.some(q => Math.hypot(q.x - p.x, q.z - p.z) < 70)) his.push(p);
+  for (const p of all) if (!his.includes(p)) out.set(p, 'bld_vane_warehouse_b');
+  return out;
+}
+export function houseModel(p, city) { if (!looks.has(city)) looks.set(city, bonded(city.plots, lookOf(city.plots, q => q.id))); return looks.get(city).get(p) || p.model; }
 export function landmarkModel(l, all) { if (!looks.has(all)) looks.set(all, lookOf(all, q => Math.round(q.x) + ',' + Math.round(q.z))); return looks.get(all).get(l) || l.model; }
 
 // Lit windows. Every glow_ part of a building burns low by day and full at night, and one window in five is dark:
@@ -75,9 +83,9 @@ export function houseGlow(mesh) {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aWin; varying float vLit;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vLit = step(0.2, fract(sin(dot(vec3(aWin, floor(modelMatrix[3].xz)), vec3(12.9898, 78.233, 37.719))) * 43758.5453));');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uHouse; varying float vLit;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= vLit > 0.5 ? uHouse : 0.05;');
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= ' + (mat.name === 'glow_warm' ? 'vLit > 0.5 ? uHouse : 0.05;' : 'uHouse;'));      // only lamplight goes out: signs, beacons and mushrooms do not
   };
-  mat.customProgramCacheKey = function () { return (key ? key.call(this) : '') + '|house'; };
+  mat.customProgramCacheKey = function () { return (key ? key.call(this) : '') + '|house' + (mat.name === 'glow_warm' ? 1 : 0); };
   mat.needsUpdate = true;
 }
 
@@ -446,15 +454,15 @@ function smoke(me) {
 let smokeMat = null;
 
 // Once a frame (scenery.js). pxPerMetre: how big a metre is on screen; night 0..1; the view is centred on (x, z) and
-// reaches r metres over the ground.
-const SLACK = 8;
-export function tickCity(time, night, pxPerMetre, { x, z }, r) {
+// reaches hw metres to either side and hd up and down, over the ground.
+const SLACK = 5;
+export function tickCity(time, night, pxPerMetre, { x, z }, hw, hd) {
   uHouse.value = 0.3 + night * 1.0;
   const me = cur; if (!me) return;
   if (!me.group.parent || !me.zone.parent) { cur = null; return; }
   if (poolMat) poolMat.opacity = 0.03 + night * 0.2;
   if (smokeMat) { smokeMat.uniforms.uLit.value = 1 - night * 0.75; smokeMat.uniforms.uPx.value = pxPerMetre; }
-  if (me.batch && (!me.seen || Math.hypot(me.seen.x - x, me.seen.z - z) > SLACK || Math.abs(me.seen.r - r) > 1)) { me.seen = { x, z, r }; me.batch.look(x, z, r + SLACK + 9); }      // 9: what is tall shows, or throws its shadow, from outside the view
+  if (me.batch && (!me.seen || Math.hypot(me.seen.x - x, me.seen.z - z) > SLACK || Math.abs(me.seen.hw - hw) > 1)) { me.seen = { x, z, hw }; me.batch.look(x, z, hw + SLACK, hd + SLACK); }
   if (time < me.next) return;
   me.next = time + 1.5;
   if (!me.smoke) smoke(me);

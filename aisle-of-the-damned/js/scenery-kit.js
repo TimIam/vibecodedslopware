@@ -60,7 +60,8 @@ export function loadParts(file) {
 
 // Many different models, one draw a material: a BatchedMesh for each material. add() everything, then build(). Items:
 // { x, y, z, rot, tilt, roll, sx, sy, sz, color }. add() returns a handle whose show(on) hides or shows that item.
-// look(x, z, r) shows what stands within r of a spot: call it when the view has moved, not every frame. (three's own
+// look(x, z, hw, hd) shows what the camera sees of the ground: a box round (x, z), hw to its left and right, hd up and
+// down the screen, wider for a thing by its height (it shows, or throws a shadow, from outside the view). Call it when the view has moved, not every frame. (three's own
 // per-object culling writes a table to the GPU for every batch in every pass.)
 const euler = new THREE.Euler(), quat = new THREE.Quaternion(), vp = new THREE.Vector3(), vs = new THREE.Vector3(), mtx = new THREE.Matrix4(), tint = new THREE.Color();
 export function batcher(group) {
@@ -81,8 +82,8 @@ export function batcher(group) {
   };
   const set = h => { const v = h.on && h.near; if (v !== h.drawn) { h.drawn = v; h.b.mesh.setVisibleAt(h.id, v); h.b.count += v ? 1 : -1; } };
   return {
-    look(x, z, r) {
-      for (const b of built) { for (const h of b.items) { const dx = h.it.x - x, dz = h.it.z - z, q = r + h.pad; h.near = dx * dx + dz * dz < q * q; set(h); } b.mesh.visible = b.count > 0; }
+    look(x, z, hw, hd) {
+      for (const b of built) { for (const h of b.items) { const dx = h.it.x - x, dz = h.it.z - z; h.near = Math.abs(dx - dz) * Math.SQRT1_2 < hw + h.pad && Math.abs(dx + dz) * Math.SQRT1_2 < hd + h.pad; set(h); } b.mesh.visible = b.count > 0; }
     },
     add(parts, it, cast = true) {
       const ids = [];
@@ -99,7 +100,7 @@ export function batcher(group) {
         [...b.geos.keys()].forEach((g, i) => b.geos.set(g, m.addGeometry(geos[i])));
         const tinted = !b.glow && b.items.some(h => h.it.color);
         for (const h of b.items) {
-          const it = h.it, bs = h.g.boundingSphere || (h.g.computeBoundingSphere(), h.g.boundingSphere); h.pad = (bs.radius + Math.hypot(bs.center.x, bs.center.z)) * Math.max(it.sx ?? 1, it.sz ?? 1); h.id = m.addInstance(b.geos.get(h.g)); euler.set(it.tilt || 0, it.rot || 0, it.roll || 0, 'YXZ');
+          const it = h.it, bs = h.g.boundingSphere || (h.g.computeBoundingSphere(), h.g.boundingSphere); h.pad = (bs.radius + Math.hypot(bs.center.x, bs.center.z)) * Math.max(it.sx ?? 1, it.sz ?? 1) + 1.3 * Math.max(0, bs.center.y) * (it.sy ?? 1); h.id = m.addInstance(b.geos.get(h.g)); euler.set(it.tilt || 0, it.rot || 0, it.roll || 0, 'YXZ');
           m.setMatrixAt(h.id, mtx.compose(vp.set(it.x, it.y || 0, it.z), quat.setFromEuler(euler), vs.set(it.sx ?? 1, it.sy ?? 1, it.sz ?? 1)));
           if (tinted) m.setColorAt(h.id, tint.set(it.color || '#fff'));
         }
