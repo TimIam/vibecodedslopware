@@ -89,6 +89,11 @@ export function setSurfaceQuality(q) { const v = LEVEL[q] ?? 2; if (uQ.value ===
 // their gradients are taken before the pick, so the seam where the pick changes never drops to a small mip.
 const COMMON = /* glsl */`
   uniform sampler2DArray uSrfC, uSrfN; uniform vec4 uSrfA, uSrfB; uniform vec3 uSrfU; uniform float uSrfQ, uSrfD;
+  #ifdef USE_ENVMAP
+    const float uSrfF = 0.45;
+  #else
+    const float uSrfF = 0.85;
+  #endif
   vec4 srfCol = vec4(1.0, 1.0, 1.0, 0.0), srfNrm = vec4(0.0, 0.0, 0.85, 1.0); vec2 srfUv1, srfUv2, srfN1 = vec2(0.0), srfN2 = vec2(0.0);
   vec4 srfTex(sampler2DArray t, vec2 uv, vec2 dx, vec2 dy) { return textureGrad(t, vec3(uv, uSrfA.x), dx, dy); }
   vec3 srfBump(vec3 n, vec2 uv, vec2 bump, float side) {              // lean n by the tile's slope, along the surface's own u and v
@@ -132,7 +137,9 @@ export const surfaceGLSL = {
   rough: 'roughnessFactor = clamp(mix(srfNrm.z, uSrfB.z, srfCol.a), 0.06, 1.0);',
   metal: 'metalnessFactor = mix(uSrfB.y, uSrfB.w, srfCol.a);',
   normal: projected => `if (uSrfQ > 1.5) normal = normalize(normal + (srfBump(normal, srfUv1, srfN1, 1.0)${projected ? ' + srfBump(normal, srfUv2, srfN2, 1.0)' : ''}) * uSrfA.w);`,
-  hollow: 'reflectedLight.indirectDiffuse *= srfNrm.w; reflectedLight.indirectSpecular *= srfNrm.w; reflectedLight.directSpecular *= srfNrm.w;',
+  // three gives a metal no diffuse at all, so without a bright sky to mirror its shadow side goes black: hand some of the
+  // ambient light back
+  hollow: 'reflectedLight.indirectDiffuse += diffuseColor.rgb * irradiance * RECIPROCAL_PI * metalnessFactor * uSrfF; reflectedLight.indirectDiffuse *= srfNrm.w; reflectedLight.indirectSpecular *= srfNrm.w; reflectedLight.directSpecular *= srfNrm.w;',
 };
 const after = (src, chunk, add) => src.replace(`#include <${chunk}>`, `#include <${chunk}>\n${add}`);
 function uniformsOf(name) {

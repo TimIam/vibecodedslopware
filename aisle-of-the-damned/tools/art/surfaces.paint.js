@@ -54,8 +54,8 @@ P.stone_rubble = { depth: 0.07, edge: 0.7, cav: 1.5, r: 0.05, top: 0.4, k: 5, pa
   const a = {}, b = {}, c = {};
   t.each((x, y, i) => {
     const wx = x + t.fbm(x, y, 0.3, 0.3, 1) * 0.045, wy = y + t.fbm(x, y, 0.3, 0.3, 2) * 0.045;
-    t.cell(wx, wy, 0.42, 0.3, 0.9, 3, a); t.cell(wx, wy, 0.2, 0.15, 0.85, 4, b);
-    const small = a.id3 < 0.34, e = small ? Math.min(a.e, b.e) : a.e, q = small ? b : a, id = Math.floor(q.id * 1e6);
+    t.cell(wx, wy, 0.42, 0.3, 0.9, 3, a); t.cell(wx, wy, 0.27, 0.2, 0.8, 4, b);
+    const small = a.id3 < 0.2, e = small ? Math.min(a.e, b.e) : a.e, q = small ? b : a, id = Math.floor(q.id * 1e6);
     t.cell(x, y, 0.15, 0.12, 0.95, 5, c);
     const rag = t.n(x, y, 0.06, 0.06, 6) * 0.006, f = ss(0.012, 0.045, e + rag), dome = ss(0, small ? 0.08 : 0.14, e), facet = (c.id - 0.5) * 0.14 + c.cy * (c.id2 - 0.5) * 1.3;
     t.H[i] = f * (0.38 + dome * 0.34 + h3(id, 1) * 0.2 + facet) + (1 - f) * (0.12 + 0.05 * t.n(x, y, 0.035, 0.035, 7));
@@ -133,12 +133,12 @@ function grain(t, x, y, s, knots, fx = 0.9, fy = 0.018) {
 P.timber = { depth: 0.022, edge: 0.7, cav: 1.3, r: 0.025, top: 0.3, k: 3, paint(t) {
   const c = {}, kn = Array.from({ length: 6 }, () => ({ x: t.r() * t.sx, y: t.r() * t.sy, r: 0.022 + t.r() * 0.02 }));
   t.each((x, y, i) => {
-    const [g, k] = grain(t, x, y, 1, kn, 0.9, 0.03); t.cell(x + y * 0.4, y, 0.2, 0.13, 0.9, 6, c);
+    const [g, k] = grain(t, x, y, 1, kn, 0.9, 0.03); t.cell(x + t.n(x, y, 0.4, 0.4, 9) * 0.06, y, 0.24, 0.12, 0.9, 6, c, 1.6);
     const scoop = 0.5 - Math.min(1, c.d / 0.13) * 0.5, big = t.fbm(x, y, 0.9, 0.2, 7);
     t.H[i] = 0.55 - scoop * 0.26 + g * 0.13 - k * 0.16 + (c.id - 0.5) * 0.12;
-    t.V[i] = g * 0.36 + big * 0.24 + (c.id - 0.5) * 0.22 - k * 0.8 - scoop * 0.12; t.W[i] = g * 0.05 + t.fbm(x, y, 0.8, 0.3, 8) * 0.08 + k * 0.08; t.R[i] = 0.8 - g * 0.06;
+    t.V[i] = g * 0.36 + big * 0.24 + (c.id - 0.5) * 0.22 - k * 0.5 - scoop * 0.12; t.W[i] = g * 0.05 + t.fbm(x, y, 0.8, 0.3, 8) * 0.08 + k * 0.08; t.R[i] = 0.8 - g * 0.06;
   });
-  t.scatter(34, (x, y, r) => t.crack(x, y, (r() - 0.5) * 0.12 + (r() < 0.5 ? Math.PI : 0), 0.2 + r() * 0.55, 0.005 + r() * 0.005, { dark: 1.3, cut: 0.8, wander: 0.14, fork: 0 }));
+  t.scatter(24, (x, y, r, q) => t.crack((q % 4 + r()) * t.sx / 4, (Math.floor(q / 4) + r()) * t.sy / 6, (r() - 0.5) * 0.1 + (r() < 0.5 ? Math.PI : 0), 0.2 + r() * 0.5, 0.004 + r() * 0.004, { dark: 1.3, cut: 0.8, wander: 0.14, fork: 0 }));
   t.scatter(150, (x, y, r) => t.dab(x, y, 0.12 + r() * 0.3, 0.008 + r() * 0.012, (r() - 0.5) * 0.1, { v: r() < 0.5 ? 0.26 : -0.26, h: 0.03 }, 0, 0.5));
 } };
 // sawn boards, nailed, each its own tone; joints dark
@@ -156,17 +156,17 @@ P.planks = { depth: 0.02, edge: 0.75, cav: 1.3, r: 0.02, top: 0.35, k: 3, paint(
 } };
 
 // old bark: long plates with deep furrows, running up the trunk
-P.bark = { depth: 0.055, edge: 0.75, cav: 1.5, r: 0.035, top: 0.3, k: 4, paint(t) {
+P.bark = { depth: 0.05, edge: 0.75, cav: 1.5, r: 0.03, top: 0.3, k: 4, paint(t) {
   const a = {}, c = {};
   t.each((x, y, i) => {
-    const wx = x + t.fbm(x, y, 0.3, 0.5, 1) * 0.07, wy = y + t.fbm(x, y, 0.3, 0.4, 2) * 0.05;
-    t.cell(wx, wy, 0.15, 0.42, 0.95, 3, a); t.cell(wx, wy, 0.06, 0.13, 0.95, 4, c);
-    const id = Math.floor(a.id * 1e6), f = ss(0.0, 0.05, a.e), layer = Math.floor(f * 3 + t.n(x, y, 0.09, 0.2, 5) * 0.6) / 3, fib = t.n(wx, wy, 0.022, 0.3, 6);
-    t.H[i] = 0.08 + f * 0.45 + layer * 0.28 + (c.id - 0.5) * 0.14 * f + fib * 0.05;
-    t.V[i] = -0.7 + f * 0.62 + layer * 0.35 + (h3(id, 1) - 0.5) * 0.42 + (c.id - 0.5) * 0.3 + fib * 0.16; t.W[i] = (1 - f) * 0.16 + (h3(id, 2) - 0.5) * 0.13; t.G[i] = (h3(id, 3) - 0.5) * 0.04; t.R[i] = 0.95 - f * 0.1;
+    const wx = x + t.fbm(x, y, 0.24, 0.6, 1) * 0.05 + t.n(x, y, 0.06, 0.12, 8) * 0.006, wy = y + t.fbm(x, y, 0.3, 0.4, 2) * 0.12;
+    t.cell(wx, wy, 0.1, 0.45, 0.95, 3, a, 0.2); t.cell(wx, wy, 0.05, 0.11, 0.95, 4, c, 0.6);
+    const id = Math.floor(a.id * 1e6), f = ss(0.0, 0.026, a.e), crown = ss(0, 0.045, a.e), fib = t.n(wx, wy, 0.02, 0.3, 6), tear = ss(0.55, 0.75, t.n(wx, wy, 0.14, 0.09, 7)) * f;                         // plates torn across
+    t.H[i] = 0.06 + f * 0.36 + crown * 0.3 + (h3(id, 4) - 0.5) * 0.2 * f + (c.id - 0.5) * 0.16 * f + fib * 0.06 - tear * 0.22;
+    t.V[i] = -0.75 + f * 0.5 + crown * 0.42 + (h3(id, 1) - 0.5) * 0.5 * f + (c.id - 0.5) * 0.3 * f + fib * 0.18 - tear * 0.35; t.W[i] = (1 - f) * 0.16 + (h3(id, 2) - 0.5) * 0.14 + tear * 0.1; t.G[i] = (h3(id, 3) - 0.5) * 0.04; t.R[i] = 0.95 - f * 0.1;
     t.M[i] = ss(0.35, 0.8, t.fbm(x, y, 0.45, 0.6, 9)) * f * 0.5;
   });
-  t.scatter(120, (x, y, r) => t.dab(x, y, 0.05 + r() * 0.12, 0.009, 1.57 + (r() - 0.5) * 0.25, { v: r() < 0.6 ? 0.35 : -0.3, h: 0.05 }, 0.004, 0.3));
+  t.scatter(140, (x, y, r) => t.dab(x, y, 0.06 + r() * 0.14, 0.009, 1.57 + (r() - 0.5) * 0.25, { v: r() < 0.6 ? 0.35 : -0.3, h: 0.05 }, 0.004, 0.3));
 } };
 
 // one leaf shape for leaf / moss clover
@@ -184,16 +184,18 @@ P.leaf = { depth: 0.06, edge: 0.5, cav: 1.3, r: 0.035, top: 0.45, k: 2, paint(t)
   });
 } };
 // moss: fat cushions of tiny stars
-P.moss = { depth: 0.05, edge: 0.55, cav: 1.5, r: 0.045, top: 0.4, k: 2, paint(t) {
-  const a = {}, b = {}, c = {};
-  t.each((x, y, i) => {
-    const wx = x + t.n(x, y, 0.1, 0.1, 1) * 0.02, wy = y + t.n(x, y, 0.1, 0.1, 2) * 0.02;
-    t.cell(wx, wy, 0.17, 0.15, 0.95, 3, a); t.cell(wx, wy, 0.055, 0.05, 0.95, 4, b); t.cell(x, y, 0.017, 0.016, 0.9, 5, c);
-    const big = Math.sqrt(clamp(a.e / 0.07)), sm = Math.sqrt(clamp(b.e / 0.024)), tip = 1 - clamp(c.d / 0.01);
-    t.H[i] = big * 0.55 + sm * 0.2 + tip * 0.12 + a.id * 0.08;
-    t.V[i] = -0.62 + big * 0.5 + sm * 0.26 + tip * 0.3 + (a.id2 - 0.5) * 0.44 + (b.id - 0.5) * 0.3; t.W[i] = (a.id3 - 0.5) * 0.2 + big * 0.07 + tip * 0.03; t.G[i] = (b.id2 - 0.5) * 0.05; t.R[i] = 0.97;
+P.moss = { depth: 0.06, edge: 0.5, cav: 1.5, r: 0.05, top: 0.45, k: 2, paint(t) {
+  t.each((x, y, i) => { t.V[i] = -1.1; t.R[i] = 0.98; t.W[i] = -0.05; });
+  const c = {}, b = {};
+  t.scatter(420, (x, y, r, q) => {                                                            // cushions, big ones first, sunk into each other
+    const R = 0.035 + Math.pow(r(), 1.6) * 0.1, sq = 0.75 + r() * 0.25, id = q * 31, z0 = r() * 0.22, v0 = (r() - 0.5) * 0.5, wm = (r() - 0.45) * 0.2;
+    t.stamp(x, y, R * 1.15, R * 1.15, r() * 3, (lx, ly, o) => {
+      const an = Math.atan2(ly, lx), wob = 1 + 0.07 * Math.sin(an * 3 + id) + 0.05 * Math.sin(an * 7 + id * 2), d = Math.hypot(lx, ly / sq) / (R * wob); if (d > 1) return null;
+      const dome = Math.sqrt(1 - d * d * 0.95); o.v = v0 - 0.55 + dome * 0.75; o.w = wm + dome * 0.06; o.r = 0.97; return z0 + dome * (0.25 + R * 4);
+    });
   });
-  t.scatter(60, (x, y, r) => t.dab(x, y, 0.05 + r() * 0.03, 0.006, -1.57 + (r() - 0.5) * 1.2, { v: 0.5, w: 0.16, h: 0.1 }, 0.006, 0));
+  t.each((x, y, i) => { t.cell(x, y, 0.016, 0.015, 0.95, 5, c); t.cell(x, y, 0.045, 0.04, 0.95, 6, b); const tip = 1 - clamp(c.d / 0.0095); t.H[i] += tip * 0.07 + (b.id - 0.5) * 0.05; t.V[i] += (tip - 0.4) * 0.42 + (b.id - 0.5) * 0.3 + t.fbm(x, y, 0.45, 0.45, 7) * 0.22; t.W[i] += tip * 0.05 + (b.id2 - 0.5) * 0.08; });
+  t.scatter(70, (x, y, r) => t.dab(x, y, 0.05 + r() * 0.03, 0.006, -1.57 + (r() - 0.5) * 1.2, { v: 0.5, w: 0.16, h: 0.1 }, 0.006, 0));
 } };
 
 // thatch: three thick courses of straw, each with a combed, ragged hem that throws a shadow on the one below
@@ -262,34 +264,35 @@ P.tile_clay = { depth: 0.1, edge: 0.45, cav: 1.3, r: 0.045, top: 0.35, k: 3, pai
 
 // ---------------------------------------------------------------- metals
 const hammered = (t, x, y, f, s, c) => { t.cell(x, y, f, f * 0.92, 0.85, s, c); return Math.min(1, c.d / (f * 0.62)); };
-P.copper = { depth: 0.012, edge: 0.5, cav: 0.9, r: 0.03, top: 0.2, k: 3, paint(t) {
+P.copper = { depth: 0.022, edge: 0.55, cav: 1.1, r: 0.03, top: 0.3, k: 4, paint(t) {
+  const cols = 3, cw = t.sx / cols, rh = t.sy / 2, sheet = {};                                   // sheets 0.6 x 0.9 m, standing seams up the fall, a flat welt across, staggered
+  t.each((x, y, i) => {
+    const wx = x + t.n(x, y, 0.6, 0.6, 1) * 0.006, c = Math.floor(wx / cw), lx = wx - (c + 0.5) * cw, ci = ((c % cols) + cols) % cols, yo = y + ci * 0.31 + t.n(x, y, 0.4, 0.4, 2) * 0.006, r = Math.floor(yo / rh), ly = yo - r * rh, id = ci * 7 + (((r % 2) + 2) % 2);
+    const seam = ss(0.02, 0.011, cw / 2 - Math.abs(lx)), lee = ss(0.055, 0.02, cw / 2 - Math.abs(lx)) * (1 - seam), welt = ss(0.0, 0.006, ly) * ss(0.032, 0.026, ly), below = ss(0.75, 0.0, ly / rh);
+    const dent = t.fbm(x, y, 0.42, 0.42, 3), small = t.fbm(x, y, 0.17, 0.17, 4), run = t.n(x, y, 0.045, 1.8, 5) * 0.6 + t.n(x, y, 0.13, 1.8, 6) * 0.7, reach = 0.32 + 0.35 * t.n(x, 0.4, 0.3, 9, 7) + h3(id, 4) * 0.25;
+    const pat = ss(0.32, 0.72, below * reach * 1.5 + run * 0.42 * below + (1 - welt) * 0 + lee * 0.4 + t.fbm(x, y, 0.5, 0.5, 8) * 0.28);
+    t.H[i] = 0.3 + dent * 0.12 + small * 0.05 + seam * 0.55 + welt * 0.2 + (h3(id, 1) - 0.5) * 0.06; t.V[i] = (h3(id, 2) - 0.5) * 0.4 + dent * 0.3 + small * 0.16 + run * 0.1 - lee * 0.45 + seam * 0.25 + welt * 0.2; t.W[i] = (h3(id, 3) - 0.5) * 0.1 + dent * 0.05 + pat * 0.03;
+    t.R[i] = 0.4 + pat * 0.4 - small * 0.08 + lee * 0.2; t.M[i] = pat * (0.75 + small * 0.3) * (1 - seam * 0.55);
+  });
+  t.scatter(26, (x, y, r) => t.dab(x, y, 0.06 + r() * 0.14, 0.004, r() * 3, { v: 0.35, r: -0.1, h: -0.02 }, 0.004, 0));
+} };
+P.iron = { depth: 0.012, edge: 0.6, cav: 1.0, r: 0.03, top: 0.25, k: 5, paint(t) {
   const c = {};
   t.each((x, y, i) => {
-    const b = hammered(t, x, y, 0.085, 3, c), run = t.fbm(x, y, 0.1, 0.9, 5), cloud = t.fbm(x, y, 0.5, 0.5, 6), pat = ss(0.05, 0.55, cloud * 0.8 + run * 0.55);
-    t.H[i] = 0.4 + b * b * 0.4 + (c.id - 0.5) * 0.14 + pat * 0.1; t.V[i] = (c.id2 - 0.5) * 0.36 + run * 0.18 - pat * 0.1; t.W[i] = (c.id3 - 0.5) * 0.08 + cloud * 0.05; t.R[i] = 0.4 + pat * 0.35 + (c.id - 0.5) * 0.1; t.M[i] = pat * 0.8;
+    const wx = x + t.fbm(x, y, 0.3, 0.3, 1) * 0.06, wy = y + t.fbm(x, y, 0.3, 0.3, 2) * 0.06; t.cell(wx, wy, 0.27, 0.22, 0.95, 3, c);
+    const blow = Math.min(1, c.d / 0.14), dent = t.fbm(x, y, 0.4, 0.4, 4), small = t.fbm(x, y, 0.12, 0.12, 5), run = t.n(x, y, 0.05, 1.2, 6), rust = ss(0.34, 0.85, t.fbm(x, y, 0.5, 0.36, 7) + run * 0.2);        // broad, uneven hammer planes; scale; a little rust that runs
+    t.H[i] = 0.5 + dent * 0.2 + (c.id > 0.45 ? blow * blow * 0.13 : 0) + small * 0.07; t.V[i] = dent * 0.3 + small * 0.2 + (c.id2 - 0.5) * 0.2 + run * 0.08 - rust * 0.12; t.W[i] = rust * 0.1 - dent * 0.03; t.R[i] = 0.5 + small * 0.14 - dent * 0.12 + rust * 0.3; t.M[i] = rust * 0.42;
   });
-  t.scatter(70, (x, y, r) => t.dab(x, y, 0.1 + r() * 0.35, 0.012 + r() * 0.025, 1.57, { m: 0.5 + r() * 0.4, v: 0.1, r: 0.15 }, 0, 0.7));                                      // runs of verdigris
-  t.scatter(40, (x, y, r) => t.dab(x, y, 0.06 + r() * 0.12, 0.004, r() * 3, { v: 0.4, r: -0.1, h: -0.05 }, 0.004, 0));
+  t.scatter(60, (x, y, r) => t.dab(x, y, 0.05 + r() * 0.18, 0.003 + r() * 0.003, r() * 3.1, { v: r() < 0.7 ? 0.5 : -0.45, r: -0.12, h: -0.08 }, (r() - 0.5) * 0.01, 0));
+  t.scatter(34, (x, y, r) => { const q = 0.005 + r() * 0.01; t.dab(x, y, q * 2, q * 1.8, r() * 3, { v: -0.5, h: -0.25, r: 0.2 }, 0, 0); });
 } };
-P.iron = { depth: 0.012, edge: 0.7, cav: 1.0, r: 0.025, top: 0.25, k: 3, paint(t) {
-  const c = {}, d = {};
-  t.each((x, y, i) => {
-    const b = hammered(t, x + t.n(x, y, 0.2, 0.2, 1) * 0.02, y, 0.1, 3, c); t.cell(x, y, 0.04, 0.035, 0.95, 5, d);
-    const cloud = t.fbm(x, y, 0.36, 0.36, 6), rust = ss(0.32, 0.8, cloud);
-    t.H[i] = 0.42 + b * b * 0.42 + (c.id - 0.5) * 0.2 + (d.id - 0.5) * 0.06; t.V[i] = (c.id2 - 0.5) * 0.46 + (d.id - 0.5) * 0.14 + cloud * 0.16; t.W[i] = rust * 0.12 - 0.02; t.R[i] = 0.5 + (c.id3 - 0.5) * 0.16 + rust * 0.3; t.M[i] = rust * 0.45;
-  });
-  t.scatter(70, (x, y, r) => t.dab(x, y, 0.05 + r() * 0.16, 0.003 + r() * 0.003, r() * 3.1, { v: r() < 0.7 ? 0.55 : -0.5, r: -0.12, h: -0.1 }, (r() - 0.5) * 0.01, 0));
-  t.scatter(60, (x, y, r) => { const q = 0.006 + r() * 0.01; t.dab(x, y, q * 2, q * 1.8, r() * 3, { v: -0.6, h: -0.35, r: 0.2 }, 0, 0); });
+P.brass = { depth: 0.008, edge: 0.5, cav: 0.8, r: 0.03, top: 0.2, k: 5, paint(t) {
+  t.each((x, y, i) => { const cloud = t.fbm(x, y, 0.4, 0.4, 4), small = t.fbm(x, y, 0.13, 0.13, 5), wipe = t.n(x + y, y, 0.05, 0.4, 6), tarn = ss(0.2, 0.75, t.fbm(x, y, 0.4, 0.27, 7)); t.H[i] = 0.5 + cloud * 0.24 + small * 0.1; t.V[i] = cloud * 0.26 + small * 0.14 + wipe * 0.08 - tarn * 0.3; t.W[i] = tarn * 0.05 - cloud * 0.04; t.R[i] = 0.34 + tarn * 0.24 - cloud * 0.08; });
+  t.scatter(46, (x, y, r) => t.dab(x, y, 0.04 + r() * 0.12, 0.003, r() * 3.1, { v: r() < 0.7 ? 0.42 : -0.4, h: -0.08 }, (r() - 0.5) * 0.01, 0));
 } };
-P.brass = { depth: 0.006, edge: 0.45, cav: 0.9, r: 0.03, top: 0.15, k: 4, paint(t) {
+P.gold = { depth: 0.008, edge: 0.5, cav: 0.8, r: 0.03, top: 0.2, k: 5, paint(t) {
   const c = {};
-  t.each((x, y, i) => { const b = hammered(t, x, y, 0.13, 3, c), cloud = t.fbm(x, y, 0.42, 0.42, 4), br = t.n(x, y, 0.6, 0.012, 5); t.H[i] = 0.5 + b * b * 0.3 + (c.id - 0.5) * 0.16; t.V[i] = cloud * 0.36 + (c.id2 - 0.5) * 0.24 + br * 0.07; t.W[i] = -cloud * 0.07 + (c.id3 - 0.5) * 0.06; t.G[i] = -cloud * 0.02; t.R[i] = 0.34 - cloud * 0.2 + br * 0.04; });
-  t.scatter(60, (x, y, r) => t.dab(x, y, 0.06 + r() * 0.18, 0.004, r() * 3.1, { v: r() < 0.7 ? 0.4 : -0.36, r: 0.1, h: -0.08 }, (r() - 0.5) * 0.02, 0));
-  t.scatter(26, (x, y, r) => { const q = 0.015 + r() * 0.03; t.dab(x, y, q * 2.4, q * 2, r() * 3, { v: -0.42, w: -0.06, r: 0.28 }, 0, 0.5); });
-} };
-P.gold = { depth: 0.007, edge: 0.5, cav: 0.8, r: 0.025, top: 0.15, k: 3, paint(t) {
-  const c = {};
-  t.each((x, y, i) => { const b = hammered(t, x, y, 0.075, 3, c), cloud = t.fbm(x, y, 0.3, 0.3, 4); t.H[i] = 0.45 + b * b * 0.42 + (c.id - 0.5) * 0.2; t.V[i] = (c.id2 - 0.5) * 0.44 + cloud * 0.22; t.W[i] = -cloud * 0.05 + (c.id3 - 0.5) * 0.09; t.R[i] = 0.26 + (c.id3 - 0.5) * 0.12 - cloud * 0.08; });
+  t.each((x, y, i) => { const wx = x + t.fbm(x, y, 0.2, 0.2, 1) * 0.03; t.cell(wx, y, 0.15, 0.13, 0.95, 3, c); const b = Math.min(1, c.d / 0.085), cloud = t.fbm(x, y, 0.3, 0.3, 4); t.H[i] = 0.45 + b * b * 0.2 + cloud * 0.2; t.V[i] = (c.id2 - 0.5) * 0.24 + cloud * 0.3; t.W[i] = -cloud * 0.07 + (c.id3 - 0.5) * 0.05; t.R[i] = 0.26 + (c.id3 - 0.5) * 0.08 - cloud * 0.1; });
   t.scatter(26, (x, y, r) => t.dab(x, y, 0.05 + r() * 0.1, 0.004, r() * 3.1, { v: 0.45, h: -0.1 }, 0.004, 0));
 } };
 P.rust = { depth: 0.02, edge: 0.6, cav: 1.2, r: 0.03, top: 0.25, k: 5, paint(t) {
@@ -311,52 +314,51 @@ P.paint_worn = { depth: 0.006, edge: 0.6, cav: 0.8, r: 0.02, top: 0.2, k: 4, pai
 } };
 
 // ---------------------------------------------------------------- cloth, leather, hide
-P.cloth = { depth: 0.006, edge: 0.4, cav: 0.9, r: 0.02, top: 0.15, k: 0, paint(t) {
-  const n = 64, f = t.sx / n;
+P.cloth = { depth: 0.014, edge: 0.45, cav: 1.0, r: 0.03, top: 0.35, k: 0, paint(t) {
+  const n = 52, f = t.sx / n;
   t.each((x, y, i) => {
-    const wx = x + t.n(x, y, 0.12, 0.12, 1) * 0.004, wy = y + t.n(x, y, 0.12, 0.12, 2) * 0.004, u = wx / f, v = wy / f, iu = Math.floor(u), iv = Math.floor(v), over = (((iu + iv) % 2) + 2) % 2, fu = u - iu - 0.5, fv = v - iv - 0.5;
-    const z = over ? Math.cos(fu * 2.6) * (0.75 + 0.25 * Math.cos(fv * 3.1)) : Math.cos(fv * 2.6) * (0.75 + 0.25 * Math.cos(fu * 3.1)), slub = hash(over ? ((iu % n) + n) % n : 900 + ((iv % n) + n) % n, 3, 8) - 0.5, fold = t.fbm(x, y, 0.4, 0.27, 5), soft = t.fbm(x, y, 0.16, 0.16, 6);
-    t.H[i] = 0.34 + z * 0.24 + fold * 0.28; t.V[i] = (z - 0.7) * 0.42 + slub * 0.24 + fold * 0.3 + soft * 0.14; t.W[i] = slub * 0.04 + fold * 0.05; t.R[i] = 0.95;
+    const wx = x + t.n(x, y, 0.13, 0.13, 1) * 0.005, wy = y + t.n(x, y, 0.13, 0.13, 2) * 0.005, u = wx / f, v = wy / f, iu = Math.floor(u), iv = Math.floor(v), over = (((iu + iv) % 2) + 2) % 2, fu = u - iu - 0.5, fv = v - iv - 0.5;
+    const z = over ? Math.cos(fu * 2.6) * (0.75 + 0.25 * Math.cos(fv * 3.1)) : Math.cos(fv * 2.6) * (0.75 + 0.25 * Math.cos(fu * 3.1)), slub = hash(over ? ((iu % n) + n) % n : 900 + ((iv % n) + n) % n, 3, 8) - 0.5;
+    const hang = t.n(x + t.n(x, y, 0.4, 0.4, 5) * 0.08, y, 0.2, 0.8, 6), fold = Math.pow(1 - Math.abs(hang), 2.2) * ss(-0.5, 0.5, t.n(x, y, 0.4, 0.4, 7)), soft = t.fbm(x, y, 0.27, 0.27, 8);                 // soft folds that hang with the cloth
+    t.H[i] = 0.22 + z * 0.07 + fold * 0.42 + soft * 0.12; t.V[i] = (z - 0.7) * 0.4 + slub * 0.2 + fold * 0.42 + soft * 0.2 - 0.2; t.W[i] = slub * 0.04 + fold * 0.06; t.R[i] = 0.95;
   });
-  t.scatter(24, (x, y, r) => t.dab(x, y, 0.06 + r() * 0.1, 0.02 + r() * 0.02, (r() - 0.5) * 1.2, { v: r() < 0.5 ? 0.12 : -0.14 }, 0.01, 0.6));
 } };
 P.canvas = { depth: 0.01, edge: 0.4, cav: 0.9, r: 0.03, top: 0.2, k: 0, paint(t) {
   const n = 72, f = t.sx / n;
   t.each((x, y, i) => {
     const u = (x + t.n(x, y, 0.2, 0.2, 1) * 0.005) / f, v = (y + t.n(x, y, 0.2, 0.2, 2) * 0.005) / f, iu = Math.floor(u), iv = Math.floor(v), tw = (((iu + iv * 1) % 3) + 3) % 3, over = tw < 2, fu = u - iu - 0.5, fv = v - iv - 0.5;                  // a twill: over two, under one
-    const z = over ? Math.cos(fu * 2.7) : Math.cos(fv * 2.7) * 0.7, sl = hash(((iu % n) + n) % n, 5, 2) - 0.5, sl2 = hash(((iv % n) + n) % n, 6, 2) - 0.5, fold = t.fbm(x, y, 0.55, 0.4, 5), stain = ss(0.2, 0.3, t.fbm(x, y, 0.5, 0.5, 7));
+    const z = over ? Math.cos(fu * 2.7) : Math.cos(fv * 2.7) * 0.7, sl = hash(((iu % n) + n) % n, 5, 2) - 0.5, sl2 = hash(((iv % n) + n) % n, 6, 2) - 0.5, fold = Math.pow(1 - Math.abs(t.n(x + y, y, 0.4, 0.6, 5)), 3) * 0.7 + t.fbm(x, y, 0.4, 0.3, 8) * 0.4 - 0.25, stain = ss(0.2, 0.3, t.fbm(x, y, 0.5, 0.5, 7));
     t.H[i] = 0.34 + z * 0.15 + fold * 0.42; t.V[i] = (z - 0.7) * 0.4 + (over ? sl : sl2) * 0.3 + fold * 0.26 - stain * 0.14; t.W[i] = fold * 0.05 + stain * 0.08 + sl * 0.03; t.R[i] = 0.96;
   });
-  t.scatter(9, (x, y, r) => t.dab(x, y, 0.3 + r() * 0.4, 0.05, (r() - 0.5) * 2.6, { h: 0.2, v: 0.14 }, 0.03, 0.2));
 } };
 P.leather = { depth: 0.009, edge: 0.7, cav: 1.2, r: 0.015, top: 0.25, k: 2, paint(t) {
   const a = {}, b = {};
   t.each((x, y, i) => {
     const wx = x + t.fbm(x, y, 0.1, 0.1, 1) * 0.012, wy = y + t.fbm(x, y, 0.1, 0.1, 2) * 0.012; t.cell(wx, wy, 0.03, 0.025, 0.9, 3, a); t.cell(wx, wy, 0.15, 0.11, 0.95, 4, b);
     const peb = Math.sqrt(clamp(a.e / 0.009)), crease = ss(0.012, 0.0, b.e + t.n(x, y, 0.05, 0.05, 6) * 0.004), wear = t.fbm(x, y, 0.32, 0.32, 5);
-    t.H[i] = 0.3 + peb * 0.36 - crease * 0.3 + wear * 0.14; t.V[i] = (peb - 0.7) * 0.4 + (a.id - 0.5) * 0.2 - crease * 0.4 + wear * 0.42; t.W[i] = wear * 0.09 + (b.id - 0.5) * 0.06; t.R[i] = 0.62 - wear * 0.16 - peb * 0.05 + crease * 0.2;
+    t.H[i] = 0.3 + peb * 0.36 - crease * 0.12 + wear * 0.14; t.V[i] = (peb - 0.7) * 0.32 + (a.id - 0.5) * 0.2 - crease * 0.14 + wear * 0.42; t.W[i] = wear * 0.09 + (b.id - 0.5) * 0.06; t.R[i] = 0.62 - wear * 0.16 - peb * 0.05 + crease * 0.2;
   });
   t.scatter(30, (x, y, r) => t.dab(x, y, 0.04 + r() * 0.12, 0.004, r() * 3.1, { v: 0.4, w: 0.05, h: -0.12 }, 0.004, 0.2));
 } };
-P.hide = { depth: 0.02, edge: 0.6, cav: 1.3, r: 0.03, top: 0.3, k: 3, paint(t) {
-  const a = {}, b = {};
+P.hide = { depth: 0.016, edge: 0.55, cav: 1.1, r: 0.022, top: 0.3, k: 2, paint(t) {
+  const b = {};
   t.each((x, y, i) => {
-    const wx = x + t.fbm(x, y, 0.3, 0.3, 1) * 0.07, wy = y + t.fbm(x, y, 0.3, 0.3, 2) * 0.05; t.cell(wx, wy, 0.2, 0.1, 0.95, 3, a); t.cell(wx, wy, 0.055, 0.04, 0.95, 4, b);
-    const fold = ss(0.0, 0.035, a.e), peb = ss(0, 0.013, b.e), blot = t.fbm(x, y, 0.45, 0.45, 5);
-    t.H[i] = 0.2 + fold * 0.45 + peb * 0.12 + a.id * 0.1; t.V[i] = -0.32 + fold * 0.4 + (peb - 0.5) * 0.22 + (a.id2 - 0.5) * 0.24 + (b.id - 0.5) * 0.18 + blot * 0.3; t.W[i] = (1 - fold) * 0.1 + blot * 0.08; t.R[i] = 0.8 - fold * 0.08;
+    const wx = x + t.fbm(x, y, 0.35, 0.35, 1) * 0.1, wy = y + t.fbm(x, y, 0.35, 0.35, 2) * 0.1, wr = (fx, fy, s) => ss(0.16, 0.0, Math.abs(t.n(wx, wy, fx, fy, s)));                  // a wrinkle is where a slow field crosses zero
+    const w1 = wr(0.28, 0.1, 3) * ss(-0.5, 0.35, t.n(x, y, 0.4, 0.4, 13)), w2 = wr(0.14, 0.05, 4) * 0.6, w3 = wr(0.05, 0.03, 5) * 0.35, blot = t.fbm(x, y, 0.45, 0.45, 6), swell = t.fbm(x, y, 0.28, 0.16, 7); t.cell(wx, wy, 0.022, 0.018, 0.95, 4, b);
+    const line = Math.max(w1, w2, w3); t.H[i] = 0.5 + swell * 0.22 - line * 0.3 + ss(0, 0.005, b.e) * 0.05; t.V[i] = swell * 0.22 - line * 0.36 + (b.id - 0.5) * 0.12 + blot * 0.36; t.W[i] = line * 0.05 + blot * 0.08; t.R[i] = 0.76 + line * 0.1;
   });
-  t.scatter(16, (x, y, r) => t.dab(x, y, 0.08 + r() * 0.12, 0.008, (r() - 0.5) * 2, { v: 0.45, w: 0.06, h: 0.12, r: -0.1 }, 0.01, 0));                                      // old scars
+  t.scatter(12, (x, y, r) => t.dab(x, y, 0.08 + r() * 0.12, 0.008, (r() - 0.5) * 2, { v: 0.45, w: 0.06, h: 0.12, r: -0.1 }, 0.01, 0));                                      // old scars
 } };
 // fur: locks laid like shingles, each a bundle of hairs that comes to a point
-P.fur = { depth: 0.05, edge: 0.45, cav: 1.4, r: 0.025, top: 0.3, k: 0, paint(t) {
-  t.each((x, y, i) => { t.H[i] = 0; t.V[i] = -1.4; t.R[i] = 0.95; });
-  const cols = 15, rows = 14, cw = t.sx / cols, rh = t.sy / rows;
+P.fur = { depth: 0.07, edge: 0.4, cav: 1.5, r: 0.035, top: 0.3, k: 0, paint(t) {
+  t.each((x, y, i) => { t.H[i] = 0; t.V[i] = -1.7; t.R[i] = 0.95; });
+  const cols = 9, rows = 9, cw = t.sx / cols, rh = t.sy / rows;                                  // locks: a hand of hair that gathers, bends and ends in a few points; dark at the root, light at the tip
   for (let j = 0; j < rows; j++) for (let k = 0; k < cols; k++) for (let q = 0; q < 2; q++) {
-    const id = j * 97 + k * 2 + q, x = (k + (j % 2) * 0.5 + (h3(id, 1) - 0.5) * 1.1) * cw, y = (j + (h3(id, 2) - 0.5) * 1.2) * rh, L = 0.075 + h3(id, 3) * 0.04, w = 0.026 + h3(id, 4) * 0.018, ang = (h3(id, 5) - 0.5) * 0.8 + t.n(x, y, 0.4, 0.4, 3) * 0.6, bend = (h3(id, 6) - 0.5) * 0.05, v0 = (h3(id, 7) - 0.5) * 0.5, wm = (h3(id, 8) - 0.5) * 0.14, z0 = 0.2 + h3(id, 9) * 0.25;
-    t.stamp(x, y + L * 0.4, w * 1.8, L, ang, (lx, ly, o) => {
-      const u = (ly + L) / (2 * L), hx = lx - bend * u * u, half = w * (1 - Math.pow(u, 2.2)) * ss(-0.05, 0.2, u) + 0.001, d = Math.abs(hx) / half; if (d > 1) return null;
-      const st = hx / half, hair = hash(Math.floor((st + 1) * 5.5), id, 4), rag = ss(0.6, 1, u) * hair * 0.5; if (u > 1 - rag * 0.45) return null;
-      o.v = v0 + (hair - 0.5) * 0.5 + (u - 0.45) * 0.75 - d * 0.12; o.w = wm + u * 0.06; o.r = 0.86; return z0 + u * 0.32 + (1 - d * d) * 0.14 + hair * 0.05;
+    const id = j * 97 + k * 2 + q, x = (k + (j % 2) * 0.5 + (h3(id, 1) - 0.5) * 0.9 + q * 0.5) * cw, y = (j + (h3(id, 2) - 0.5) * 0.9) * rh, big = q ? 0.72 : 1, L = (0.115 + h3(id, 3) * 0.05) * big, w = (0.046 + h3(id, 4) * 0.022) * big, lean = t.n(x, y, 0.45, 0.45, 3), ang = (h3(id, 5) - 0.5) * 0.4 + lean * 0.7, bend = lean * 0.05 + (h3(id, 6) - 0.5) * 0.07, v0 = (h3(id, 7) - 0.5) * 0.4, wm = (h3(id, 8) - 0.5) * 0.12, z0 = 0.1 + h3(id, 9) * 0.2 + q * 0.08, pts = 2 + Math.floor(h3(id, 10) * 2.99);
+    t.stamp(x, y + L * 0.5, w * 2 + 0.04, L, ang, (lx, ly, o) => {
+      const u = (ly + L) / (2 * L), hx = lx - bend * u * u * 1.6, half = w * (0.55 + 0.75 * ss(0, 0.35, u)) * (1 - 0.62 * ss(0.45, 1, u)), s = hx / half; if (Math.abs(s) > 1) return null;
+      const lane = (s + 1) * 0.5 * pts, tine = Math.abs(lane - Math.floor(lane) - 0.5) * 2, cut = 0.72 + 0.28 * (1 - tine) - 0.1 * Math.abs(s) - 0.06 * hash(Math.floor(lane), id, 3); if (u > cut) return null;       // the hem splits into points
+      const hair = hash(Math.floor((s + 1) * 11 + u * 1.5), id, 4), hair2 = hash(Math.floor((s + 1) * 5), id, 6), tip = u / cut; o.v = v0 - 0.95 + tip * tip * 1.25 + tip * 0.35 + (hair - 0.5) * 0.36 + (hair2 - 0.5) * 0.2 - s * s * 0.3; o.w = wm + tip * 0.07; o.r = 0.86; return z0 + tip * 0.42 + (1 - s * s) * 0.24 + hair * 0.03 - (1 - tine) * 0.0;
     });
   }
 } };
@@ -384,22 +386,31 @@ P.feather = { depth: 0.03, edge: 0.45, cav: 1.4, r: 0.02, top: 0.35, k: 0, paint
   }
 } };
 P.bone = { depth: 0.014, edge: 0.6, cav: 1.2, r: 0.025, top: 0.25, k: 4, paint(t) {
-  t.each((x, y, i) => { const a = t.fbm(x, y, 0.12, 0.5, 1), b = t.fbm(x, y, 0.4, 0.4, 2), f = t.n(x, y, 0.016, 0.22, 3); t.H[i] = 0.55 + a * 0.22 + f * 0.06; t.V[i] = a * 0.16 + b * 0.24 + f * 0.1; t.W[i] = -b * 0.12 - a * 0.05; t.R[i] = 0.66 - b * 0.1; });
-  t.scatter(26, (x, y, r) => t.crack(x, y, 1.57 + (r() - 0.5) * 0.3 + (r() < 0.5 ? 3.14 : 0), 0.12 + r() * 0.3, 0.0035, { dark: 1.2, cut: 0.6, wander: 0.3, fork: 0.3 }));
-  t.scatter(150, (x, y, r) => { const q = 0.003 + r() * 0.006; t.dab(x, y, q * 3.4, q * 1.8, 1.57 + (r() - 0.5) * 0.4, { v: -0.6, w: 0.08, h: -0.4 }, 0, 0); });
+  t.each((x, y, i) => { const a = t.fbm(x, y, 0.12, 0.5, 1), b = t.fbm(x, y, 0.4, 0.4, 2), f = t.n(x, y, 0.016, 0.22, 3); t.H[i] = 0.55 + a * 0.26 + f * 0.06; t.V[i] = a * 0.22 + b * 0.26 + f * 0.1; t.W[i] = -b * 0.12 - a * 0.05; t.R[i] = 0.66 - b * 0.1; });
+  t.scatter(13, (x, y, r) => t.crack(x, y, 1.57 + (r() - 0.5) * 0.24 + (r() < 0.5 ? 3.14 : 0), 0.14 + r() * 0.3, 0.004, { dark: 1.0, cut: 0.6, wander: 0.22, fork: 0.12 }));
+  t.scatter(80, (x, y, r) => { const q = 0.003 + r() * 0.006; t.dab(x, y, q * 3.4, q * 1.8, 1.57 + (r() - 0.5) * 0.4, { v: -0.5, w: 0.08, h: -0.35 }, 0, 0); });
 } };
-P.chitin = { depth: 0.02, edge: 0.6, cav: 1.3, r: 0.03, top: 0.3, k: 3, paint(t) {
-  const a = {};
-  t.each((x, y, i) => {
-    const wx = x + t.fbm(x, y, 0.4, 0.4, 1) * 0.08, wy = y + t.fbm(x, y, 0.4, 0.4, 2) * 0.05; t.cell(wx, wy, 0.33, 0.2, 0.85, 3, a);
-    const e = ss(0, 0.02, a.e), dome = Math.sqrt(clamp(a.e / 0.09)), rib = Math.sin((a.cy + a.cx * a.cx * 3) * 150) * 0.5 + 0.5, b = t.fbm(x, y, 0.2, 0.2, 5);
-    t.H[i] = 0.12 + e * 0.3 + dome * 0.4 + rib * 0.05 * dome; t.V[i] = -0.5 + e * 0.4 + dome * 0.26 + (rib - 0.5) * 0.14 + (a.id - 0.5) * 0.36 + b * 0.2; t.W[i] = (a.id2 - 0.5) * 0.18 + (1 - dome) * 0.06; t.G[i] = (a.id3 - 0.5) * 0.07; t.R[i] = 0.36 + (1 - e) * 0.3 + b * 0.08;
-  });
-  t.scatter(70, (x, y, r) => { const q = 0.005 + r() * 0.008; t.dab(x, y, q * 2, q * 2, 0, { h: 0.2, v: 0.4, r: -0.08 }, 0, 0); });
+// birch: a pale smooth skin with dark dashes across it, a scar or two, edges that peel
+P.bark_birch = { depth: 0.012, edge: 0.6, cav: 1.2, r: 0.02, top: 0.35, k: 3, paint(t) {
+  t.each((x, y, i) => { const a = t.fbm(x, y, 0.4, 0.2, 1), band = t.fbm(x, y, 1.2, 0.1, 2), peel = ss(0.42, 0.46, t.fbm(x, y, 0.3, 0.14, 3) + t.n(x, y, 1.2, 0.05, 4) * 0.12); t.H[i] = 0.62 + a * 0.12 + band * 0.12 - peel * 0.3; t.V[i] = 0.1 + a * 0.12 + band * 0.12 - peel * 0.42; t.W[i] = peel * 0.2 - 0.02 + band * 0.04; t.R[i] = 0.82 + peel * 0.1; });
+  t.scatter(230, (x, y, r) => t.dab(x, y, 0.03 + Math.pow(r(), 2.4) * 0.26, 0.006 + r() * 0.008, (r() - 0.5) * 0.12, { v: -1.3 - r() * 0.7, h: -0.2, r: 0.1 }, (r() - 0.5) * 0.012, 0.35));
+  t.scatter(5, (x, y, r) => { const w = 0.05 + r() * 0.05, h = 0.03 + r() * 0.03; t.stamp(x, y, w, h * 1.3, 0, (lx, ly, o) => { const d = Math.abs(lx) / w + Math.abs(ly - lx * lx * 6) / h; if (d > 1 + 0.12 * Math.sin(lx * 160)) return null; o.v = -2.2 + (1 - d) * 0.5; o.w = 0.1; o.r = 0.95; return 0.8 + d * 0.15; }); });
+} };
+P.chitin = { depth: 0.035, edge: 0.5, cav: 1.5, r: 0.03, top: 0.35, k: 2, paint(t) {
+  t.each((x, y, i) => { t.V[i] = -1.5; t.R[i] = 0.6; });
+  const cols = 4, rows = 6, cw = t.sx / cols, rh = t.sy / rows;                                  // broad lapped plates, ridged across, polished along the rim
+  for (let j = 0; j < rows; j++) for (let k = 0; k < cols; k++) {
+    const id = j * 50 + k, x = (k + (j % 2) * 0.5) * cw + (h3(id, 1) - 0.5) * 0.03, y = (j + 0.5) * rh + (h3(id, 6) - 0.5) * 0.02, w = cw * 0.62, L = rh * 1.12, v0 = (h3(id, 2) - 0.5) * 0.45, wm = (h3(id, 3) - 0.5) * 0.2, gr = (h3(id, 5) - 0.5) * 0.08;
+    t.stamp(x, y, w, L, (h3(id, 4) - 0.5) * 0.12, (lx, ly, o) => {
+      const u = (ly + L) / (2 * L), wob = 0.012 * Math.sin(lx * 45 + id) + 0.006 * Math.sin(lx * 110 + id * 2), foot = 1 - Math.pow(Math.abs(lx) / w, 2.6) * 0.42 + wob - u; if (foot < 0) return null;
+      const rib = Math.sin((u + Math.pow(lx / w, 2) * 0.14) * 46) * 0.5 + 0.5, rim = ss(0.075, 0.02, foot), gloss = ss(0.1, 0, Math.abs(u - 0.68 + Math.pow(lx / w, 2) * 0.3)); o.v = v0 + (u - 0.62) * 0.9 + (rib - 0.5) * 0.12 + rim * 0.38 + gloss * 0.22 + t.fbm(x + lx, y + ly, 0.14, 0.14, 5) * 0.16; o.w = wm + gloss * 0.05; o.g = gr; o.r = 0.34 + rim * 0.12; return 0.1 + u * 0.6 + (1 - Math.pow(lx / w, 2)) * 0.14 + rib * 0.02 - rim * 0.03;
+    });
+  }
+  t.scatter(60, (x, y, r) => { const q = 0.005 + r() * 0.008; t.dab(x, y, q * 2, q * 2, 0, { h: 0.12, v: 0.4, r: -0.08 }, 0, 0); });
 } };
 P.skin = { depth: 0.006, edge: 0.4, cav: 0.8, r: 0.02, top: 0.15, k: 4, paint(t) {
   const a = {};
-  t.each((x, y, i) => { const b = t.fbm(x, y, 0.2, 0.2, 1), c = t.fbm(x, y, 0.42, 0.42, 2); t.cell(x + b * 0.02, y, 0.03, 0.024, 0.95, 3, a); const p = ss(0, 0.007, a.e); t.H[i] = 0.4 + p * 0.22 + b * 0.16; t.V[i] = (p - 0.8) * 0.12 + b * 0.13 + c * 0.13; t.W[i] = c * 0.09 + b * 0.05; t.G[i] = -c * 0.03; t.R[i] = 0.62 + b * 0.08; });
+  t.each((x, y, i) => { const b = t.fbm(x, y, 0.2, 0.2, 1), c = t.fbm(x, y, 0.42, 0.42, 2); t.cell(x + b * 0.02, y, 0.03, 0.024, 0.95, 3, a); const p = ss(0, 0.007, a.e); t.H[i] = 0.4 + p * 0.06 + b * 0.3; t.V[i] = (p - 0.8) * 0.035 + b * 0.17 + c * 0.2; t.W[i] = c * 0.09 + b * 0.05; t.G[i] = -c * 0.03; t.R[i] = 0.62 + b * 0.08; });
   t.scatter(40, (x, y, r) => { const q = 0.006 + r() * 0.01; t.dab(x, y, q * 2, q * 1.8, 0, { v: -0.16, w: 0.08 }, 0, 0.2); });
 } };
 P.mushroom_cap = { depth: 0.022, edge: 0.55, cav: 1.1, r: 0.03, top: 0.3, k: 4, paint(t) {
@@ -420,8 +431,8 @@ P.mushroom_gill = { depth: 0.04, edge: 0.6, cav: 1.5, r: 0.012, top: 0.05, k: 0,
 P.crystal = { depth: 0.06, edge: 0.8, cav: 0.7, r: 0.03, top: 0.3, k: 3, paint(t) {
   const a = {}, b = {};
   t.each((x, y, i) => {
-    t.cell(x + y * 0.2, y, 0.24, 0.42, 0.95, 3, a); t.cell(x, y + x * 0.3, 0.11, 0.2, 0.95, 4, b);
-    const pl = a.cx * (a.id - 0.5) * 3.6 + a.cy * (a.id2 - 0.5) * 2, pl2 = b.cx * (b.id - 0.5) * 2 + b.cy * (b.id2 - 0.5), e = ss(0.012, 0.0, a.e), cl = t.fbm(x + y * 0.4, y, 0.18, 0.5, 6);
+    t.cell(x, y, 0.24, 0.42, 0.95, 3, a); t.cell(x + 0.07, y, 0.11, 0.2, 0.95, 4, b);
+    const pl = a.cx * (a.id - 0.5) * 3.6 + a.cy * (a.id2 - 0.5) * 2, pl2 = b.cx * (b.id - 0.5) * 2 + b.cy * (b.id2 - 0.5), e = ss(0.012, 0.0, a.e), cl = t.fbm(x + y, y, 0.18, 0.5, 6);
     t.H[i] = 0.5 + pl * 0.9 + pl2 * 0.4 + e * 0.05; t.V[i] = (a.id3 - 0.5) * 0.75 + pl * 0.9 + (b.id3 - 0.5) * 0.24 + e * 0.55 + cl * 0.16; t.W[i] = (a.id - 0.5) * -0.16; t.G[i] = (a.id2 - 0.5) * 0.08; t.R[i] = 0.16 + (b.id - 0.5) * 0.1 + e * 0.15;
   });
   t.scatter(12, (x, y, r) => t.crack(x, y, 1.2 + (r() - 0.5) * 0.9, 0.15 + r() * 0.25, 0.003, { dark: -0.9, cut: 0.1, wander: 0.15, lip: 0, fork: 0 }));
@@ -438,14 +449,13 @@ P.snow = { depth: 0.04, edge: 0.35, cav: 0.55, r: 0.08, top: 0.2, k: 5, paint(t)
   t.scatter(260, (x, y, r) => { const q = 0.003 + r() * 0.004; t.dab(x, y, q * 2, q * 2, 0, { v: 0.35, r: -0.4 }, 0, 0); });
   t.scatter(30, (x, y, r) => { const q = 0.012 + r() * 0.02; t.dab(x, y, q * 2.4, q * 1.8, r() * 3, { h: 0.25, v: 0.1 }, 0, 0.3); });
 } };
-P.paper = { depth: 0.005, edge: 0.5, cav: 0.8, r: 0.02, top: 0.2, k: 3, paint(t) {
-  const a = {};
-  t.each((x, y, i) => { const b = t.fbm(x, y, 0.35, 0.35, 1); t.cell(x + b * 0.03, y, 0.3, 0.26, 0.95, 3, a); const cr = ss(0.004, 0, a.e) * (a.id2 > 0.4 ? 1 : 0.3), pl = a.cx * (a.id - 0.5) * 1.6 + a.cy * (a.id3 - 0.5) * 1.6; t.H[i] = 0.5 + pl + cr * 0.3 + t.n(x, y, 0.02, 0.02, 4) * 0.04; t.V[i] = b * 0.12 + pl * 0.4 + cr * 0.12; t.W[i] = -b * 0.07; t.R[i] = 0.94; });
-  t.scatter(240, (x, y, r) => t.dab(x, y, 0.02 + r() * 0.05, 0.0025, r() * 3.1, { v: r() < 0.4 ? 0.2 : -0.22, h: 0.1 }, (r() - 0.5) * 0.01, 0));
-  t.scatter(5, (x, y, r) => { const q = 0.03 + r() * 0.04; t.dab(x, y, q * 2, q * 1.8, 0, { v: -0.18, w: 0.1 }, 0, 0); });
+P.paper = { depth: 0.007, edge: 0.5, cav: 0.8, r: 0.02, top: 0.25, k: 4, paint(t) {
+  t.each((x, y, i) => { const b = t.fbm(x, y, 0.4, 0.4, 1), wave = t.fbm(x, y, 0.27, 0.2, 2), f = (a, s) => a - s * Math.floor(a / s + 0.5), c1 = ss(0.005, 0, Math.abs(f(x + t.n(x, y, 0.4, 0.4, 5) * 0.012, 0.4))), c2 = ss(0.005, 0, Math.abs(f(y + 0.13 + t.n(x, y, 0.4, 0.4, 6) * 0.012, 0.4))), stain = t.fbm(x, y, 0.8, 0.5, 7);            // it was folded in four, more than once
+    t.H[i] = 0.5 + wave * 0.35 + (c1 - c2) * 0.2 + t.n(x, y, 0.02, 0.02, 4) * 0.03; t.V[i] = wave * 0.16 + b * 0.1 + Math.max(c1, c2) * 0.14 - ss(0.1, 0.7, stain) * 0.16; t.W[i] = -b * 0.04 + ss(0.1, 0.7, stain) * 0.09; t.R[i] = 0.94; });
+  t.scatter(200, (x, y, r) => t.dab(x, y, 0.02 + r() * 0.05, 0.0025, r() * 3.1, { v: r() < 0.4 ? 0.2 : -0.2, h: 0.08 }, (r() - 0.5) * 0.01, 0));
 } };
 P.glass = { depth: 0.006, edge: 0.4, cav: 0.4, r: 0.03, top: 0.2, k: 6, paint(t) {
-  t.each((x, y, i) => { const a = t.fbm(x + y * 0.3, y, 0.3, 0.8, 1), b = t.fbm(x, y, 0.5, 0.5, 2); t.H[i] = 0.5 + a * 0.4; t.V[i] = a * 0.26 + b * 0.18; t.W[i] = -b * 0.05; t.G[i] = a * 0.02; t.R[i] = 0.1 + Math.max(0, b) * 0.14; });
+  t.each((x, y, i) => { const a = t.fbm(x + y, y, 0.24, 0.8, 1), b = t.fbm(x, y, 0.5, 0.5, 2); t.H[i] = 0.5 + a * 0.4; t.V[i] = a * 0.26 + b * 0.18; t.W[i] = -b * 0.05; t.G[i] = a * 0.02; t.R[i] = 0.1 + Math.max(0, b) * 0.14; });
   t.scatter(26, (x, y, r) => { const q = 0.006 + r() * r() * 0.02; t.stamp(x, y, q, q * 1.3, 0, (lx, ly, o) => { const d = Math.hypot(lx, ly / 1.3) / q; if (d > 1) return null; o.v = d > 0.7 ? 0.45 : -0.15 + (ly < 0 ? 0.3 : 0); o.r = 0.1; return 0.97 + (1 - d) * 0.03; }); });
   t.scatter(8, (x, y, r) => t.dab(x, y, 0.4 + r() * 0.5, 0.04 + r() * 0.05, -0.9, { v: 0.24, r: 0.05 }, 0, 0.3));
 } };
