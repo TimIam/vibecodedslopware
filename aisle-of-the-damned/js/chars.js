@@ -31,6 +31,7 @@
 // Bone axes (all rest rotations are identity under the root): X = the character's left, Y = behind, Z = up.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { applySurface, surfaceKey } from './surfaces.js';
 
 export const isChar = name => /^(hero|staff|customer)_/.test(name);
 
@@ -463,6 +464,19 @@ const _c = new THREE.Color();
 // (b) the gear style: geometry carries its gear slot in uv.x and "is trim" in uv.y (charlib.py); per material two
 // small uniform arrays say how each slot is drawn. Shared materials (staff, customers) use the neutral defaults.
 const NEUTRAL = { a: { value: REGIONS.map(() => new THREE.Vector4(1, 1, 1, 0)) }, b: { value: REGIONS.map(() => new THREE.Vector4(1, 1, 0, 0)) } };
+// Characters wear the shared surfaces (js/surfaces.js), projected from the rest pose so nothing swims when a limb
+// bends. Tiles are made for walls: a hero is 110 px tall, so each surface gets its own scale (tiles per metre
+// multiplied: under 1 = coarser), bump strength and share of the tile's colour here; the slow drift of tone across a wall would crawl over someone who walks, so it is off,
+// and what shows where a tile wears through is a darker metal, not rust.
+const WEAR = { cloth: [1.7, 0.45, 0.5], leather: [1.5, 0.55, 0.45], skin: [1, 0.35, 0.6], fur: [1.3, 0.6, 0.6], iron: [1.1, 0.7, 0.8], brass: [1.1, 0.7, 0.8] };
+function wearSurface(sh, name) {
+  if (!applySurface(sh, name, true)) return;
+  const [k, bump, col] = WEAR[name.replace(/^srfw_/, '')] || [1, 1, 1], a = sh.uniforms.uSrfA.value, b = sh.uniforms.uSrfB.value;
+  sh.uniforms.uSrfA = { value: new THREE.Vector4(a.x, a.y * k, a.z * k, a.w * bump) };
+  sh.uniforms.uSrfB = { value: new THREE.Vector4(0, b.y, 0.6, b.y) };
+  sh.uniforms.uSrfU = { value: new THREE.Color('#54443a') };
+  sh.fragmentShader = sh.fragmentShader.replace('diffuseColor.rgb = mix(diffuseColor.rgb * srfCol.rgb', `srfCol = mix( vec4( 1.0, 1.0, 1.0, 0.0 ), srfCol, ${col.toFixed(2)} ); diffuseColor.rgb = mix(diffuseColor.rgb * srfCol.rgb`);
+}
 const gearU = new WeakMap();      // material -> { a: { value: [vec4 trim rgb + mix] }, b: { value: [vec4 brightness, saturation, glow, 0] } }
 const rimmed = new WeakSet();
 function onCompile(sh) {
@@ -487,12 +501,13 @@ function onCompile(sh) {
         float rimF = pow( 1.0 - clamp( dot( normal, rimV ), 0.0, 1.0 ), 2.6 ) * ( 0.3 + 0.7 * clamp( normal.y * 0.6 + 0.5, 0.0, 1.0 ) );
         totalEmissiveRadiance += ( diffuseColor.rgb * 0.6 + vec3( 0.05, 0.06, 0.08 ) ) * rimF * 0.8 + vGearGlow
           + diffuseColor.rgb * vec3( 0.085, 0.075, 0.065 ); }      // a little warm fill: in tree shade or a dark cellar a character keeps its own colours`);
+  wearSurface(sh, this.name);
 }
 function rim(mat) {
   if (rimmed.has(mat) || !mat.isMeshStandardMaterial) return mat;
   rimmed.add(mat);
   mat.onBeforeCompile = onCompile;
-  mat.customProgramCacheKey = () => 'aotd-char-rim4';
+  mat.customProgramCacheKey = () => 'aotd-char-rim5' + surfaceKey(mat.name, true) + '|' + mat.name;
   return mat;
 }
 // A material of its own for one character (so it can carry that character's gear style, skin tint, stealth fade).
@@ -649,7 +664,7 @@ class Char {
       const mat = m.material;
       if (hero) {                                  // heroes get their own materials: gear style, race skin, stealth fade, glow pulse
         const c = m.material = ownMat(mat, uni);
-        if (mat.name === 'skin' && !opts?.raced) c.color.copy(skinOf(opts?.tint));
+        if (/skin$/.test(mat.name) && !opts?.raced) c.color.copy(skinOf(opts?.tint));
         else c.color.set('#ffffff');
         if (/^glow/.test(mat.name)) this.glow.push(c);
       } else rim(m.material);

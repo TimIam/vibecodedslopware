@@ -35,12 +35,15 @@ Round 3 (docs/MODELS.md "Characters, round 3"):
   AOTD_CHAR_OUT=<dir> builds somewhere else (to look before replacing what the game loads).
 """
 import bpy, os, sys, math
+import numpy as np
 from math import sin, cos, pi, radians
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import charlib as L
-from charlib import R, T, at, loft, ell, rbox, pipe, torus, shell, prism, tone, mixc, col, reg, trim, part
+import charforms as F
+from charlib import R, T, at, loft, ell, rbox, pipe, torus, shell, prism, tone, mixc, col, reg, trim, part, clay, patch, lock
+from charsdf import noise, fbm
 from mathutils import Vector, Matrix
 
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -60,7 +63,7 @@ RACES = {
     "mosskin": dict(mul=dict(h=0.95, sw=0.95, bulk=1.05, limb=1.16, head=1.05, hand=1.06, foot=1.14, neck=1.3, hipw=1.06), leg=0.86,
                     skin="#bfd492"),
     "brassborn": dict(mul=dict(h=0.9, sw=1.06, bulk=1.1, limb=1.24, head=1.13, hand=1.2, foot=1.2, neck=1.35, hipw=1.08), leg=0.7,
-                      skin="#d6a84a", skin_m="metal"),
+                      skin="#d6a84a", skin_m="brass"),
     "tuskling": dict(mul=dict(h=1.07, sw=1.08, bulk=1.1, limb=1.13, head=1.05, hand=1.12, foot=1.1, neck=1.4, jaw=1.2), leg=0.97,
                      skin="#b98068"),
     "glimmerfae": dict(mul=dict(h=0.74, sw=0.88, bulk=0.86, limb=0.84, head=1.2, hand=0.95, foot=0.92, neck=0.82), leg=0.95,
@@ -159,26 +162,6 @@ def front_y(B, z, x, off=0.0):
     return y - (ry + off) * t ** (1 / n)
 
 
-def _interp(tab, z):
-    if z >= tab[0][0]:
-        return tab[0][1]
-    for a, b in zip(tab, tab[1:]):
-        if z >= b[0]:
-            t = (z - a[0]) / (b[0] - a[0])
-            return a[1] + (b[1] - a[1]) * t
-    return tab[-1][1]
-
-
-def _limb(tab, z0, z1, color, wfn, m, x=0.0, off=0.0, seg=10, caps="rr", ry=1.0, flare0=0.0, flare1=0.0, y=0.0):
-    """Loft a stretch (z0 high .. z1 low) of a limb whose radius table is tab [(z, r)] from the top down."""
-    zs = sorted(set([z0, z1] + [t[0] for t in tab if z1 < t[0] < z0]), reverse=True)
-    rs = []
-    for i, z in enumerate(zs):
-        r = _interp(tab, z) + off + (flare0 if i == 0 else 0) + (flare1 if i == len(zs) - 1 else 0)
-        rs.append(R(z, r, r * ry, color, x=x, y=y, w=wfn(z)))
-    loft(rs, seg=seg, m=m, caps=caps)
-
-
 def body(**kw):
     o = O(DEF); o.update(kw)
     o.hero = o.skin == HERO
@@ -193,20 +176,21 @@ def body(**kw):
             lum = lambda c: 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]
             o.skin = tone(rc["skin"], max(0.7, min(1.0, 0.5 + 0.5 * lum(col(o.skin)) / lum(col("skin")))))
         o.skin_m = rc.get("skin_m", "skin")
+        o.sleeve_len, o.fore, o.fore_m = o.sleeve_len, o.fore, o.fore_m
     B = O(o=o)
     B.hero = o.hero
     b, sw, be = o.bulk, o.sw, o.belly
     sm = o.skin_m
     B.prof = [
-        (0.76, 0.12 * b, 0.10 * b, 0.0),
-        (0.82, 0.175 * b * o.hipw, 0.13 * b, 0.0),
-        (0.90, 0.185 * b * o.hipw, 0.135 * b + be * 0.5, -be * 0.3),
-        (1.02, 0.165 * b + be, 0.122 * b + be * 1.3, -be * 0.9),
-        (1.14, 0.195 * b * (0.5 + 0.5 * sw) + be * 0.6, 0.14 * b + be * 0.9, -0.005 - be * 0.6),
-        (1.27, 0.225 * b * sw, 0.152 * b, -0.012),
-        (1.36, 0.24 * b * sw, 0.14 * b, -0.005),
-        (1.425, 0.205 * b * sw, 0.112 * b, 0.0),
-        (1.465, 0.082 * o.neck, 0.078 * o.neck, 0.005),
+        (0.76, 0.125 * b, 0.105 * b, 0.0),
+        (0.82, 0.178 * b * o.hipw, 0.134 * b, 0.004),
+        (0.90, 0.182 * b * o.hipw, 0.136 * b + be * 0.5, 0.002 - be * 0.3),
+        (1.02, 0.156 * b + be, 0.118 * b + be * 1.3, -be * 0.9),
+        (1.14, 0.188 * b * (0.5 + 0.5 * sw) + be * 0.6, 0.138 * b + be * 0.9, -0.006 - be * 0.6),
+        (1.27, 0.226 * b * sw, 0.156 * b, -0.014),
+        (1.36, 0.238 * b * sw, 0.140 * b, -0.004),
+        (1.425, 0.188 * b * sw, 0.110 * b, 0.006),
+        (1.465, 0.090 * o.neck, 0.084 * o.neck, 0.010),
     ]
     B.tn = 2.5
     sx = B.sx = 0.232 * b * sw + 0.018
@@ -217,23 +201,54 @@ def body(**kw):
     J = B.J = {"root": ((0, 0, 0), None), "hips": ((0, 0, 0.88), "root"), "spine": ((0, 0, 1.0), "hips"),
                "chest": ((0, 0, 1.17), "spine"), "neck": ((0, 0, 1.455), "chest"), "head": ((0, 0, 1.53), "neck"),
                "skirt_F": ((0, -0.1, 0.87), "hips"), "skirt_B": ((0, 0.1, 0.87), "hips")}
-    # torso
-    zs = sorted(set([p[0] for p in B.prof] + [o.shirt_z - 0.006, o.shirt_z + 0.006]))
-    lo = [R(z, *prof_at(B, z)[:2], o.pants, y=prof_at(B, z)[2], w=torso_w(z)) for z in zs if z < o.shirt_z]
-    hi = [R(z, *prof_at(B, z)[:2], o.shirt, y=prof_at(B, z)[2], w=torso_w(z)) for z in zs if z > o.shirt_z]
+    # ---- torso: the trouser seat, then the shirt bloused over it. Hard shirts (metal) are a sculpted breastplate.
+    plate = o.shirt_m == "metal"
+    core = F.lathe(B.prof, n=B.tn)
+    sz = o.shirt_z
+
+    def shirt_h(P):                                       # pleats above the belt, pulls from the armpits
+        a = np.arctan2(P[:, 0], -P[:, 1]); z = P[:, 2]; ax = np.abs(P[:, 0])
+        h1 = 0.0055 * F.ridge(a * 9 + 5 * noise(P, 7, 21)) * F.smooth(sz + 0.2, sz + 0.02, z)
+        h2 = 0.0045 * F.ridge(z * 60 + ax * 46 + 3 * noise(P, 8, 22)) * F.bell(z, 1.27, 0.07) * F.smooth(0.07, 0.16, ax)
+        return (h1 + h2 + 0.006 * F.bell(z, sz + 0.045, 0.03)) * (1 - 0.5 * min(1, be * 12))
+    if plate:
+        def shirt_h(P):
+            ax = np.abs(P[:, 0]); z = P[:, 2]; fr = F.smooth(0.0, -0.06, P[:, 1])
+            pec = 0.010 * np.exp(-(((ax - 0.085 * b) / 0.08) ** 2 + ((z - 1.29) / 0.075) ** 2)) * fr
+            keel = 0.008 * np.exp(-(ax / 0.018) ** 2) * F.bell(z, 1.22, 0.16) * fr
+            lame = 0.006 * ((((z - 0.95) / 0.062) % 1.0) - 0.5) * F.smooth(1.16, 1.13, z)
+            dent = -0.006 * np.clip((noise(P, 9, 31) - 0.72) * 6, 0, 1)
+            return pec + keel + lame + dent
+    if o.shirt_m == "cloth" and not plate and o.pecs is not False:
+        chest = F.sym(F.SE((0.085 * b, -0.115 * b, 1.29), (0.085 * b, 0.05, 0.075)))
+        shp = F.soft(0.06, core, chest)
+    else:
+        shp = core
+    shirt = F.bump(shp, shirt_h)
+    X, Y = 0.30 * b * max(1, sw) + be, 0.26 * b + be * 2
     with reg("legs"):
-        loft(lo, seg=16, n=B.tn, m=o.pants_m, caps="rf")
+        clay(F.both(0, core, lambda P: P[:, 2] - (sz + 0.02)), (-X, -Y, 0.68), (X, Y, sz + 0.05), F.dye(o.pants, mott=0.12, seed=3) if o.pants_m != "metal" else F.dye(o.pants, mott=0.2, seed=3), w=lambda p: torso_w(p.z), m=o.pants_m, h=0.012, tris=170)
     with reg("chest"):
-        loft(hi, seg=16, n=B.tn, m=o.shirt_m, caps="ff")
-    loft([R(1.42, 0.078 * o.neck, c=tone(o.skin, 0.9), w="neck"), R(1.58, 0.066 * o.neck, c=o.skin)], seg=10, m=sm, caps="ff")
-    # arms (straight down; chars.js poses them)
+        clay(F.both(0.004, shirt, lambda P: (sz - 0.004) - P[:, 2]), (-X, -Y, sz - 0.03), (X, Y, 1.56), F.dye(o.shirt, shirt_h, 0.006, mott=0.12 if not plate else 0.22, seed=5, z0=sz, z1=sz + 0.22, low=0.86),
+             w=lambda p: torso_w(p.z), m=o.shirt_m, h=0.0105, tris=o.torso_tris or 620)
+    B.skin = shirt
+    nk = 0.076 * o.neck
+    neck = F.cone((0, 0.012, 1.40), (0, 0.0, 1.60), nk * 1.06, nk * 0.94, (1, 1.02, 1))
+    neck = F.soft(0.03, neck, F.sym(F.cone((0.03, -0.03 - 0.02 * o.neck, 1.44), (0.075, 0.03, 1.57), 0.022, 0.024)), F.SE((0, -nk * 0.95, 1.525), (0.018, 0.018, 0.022)))
+    clay(F.both(0, neck, lambda P: np.maximum(1.40 - P[:, 2], P[:, 2] - 1.60)), (-0.17, -0.17, 1.38), (0.17, 0.17, 1.62), F.dye(tone(o.skin, 0.94), mott=0.08, seed=6),
+         w=lambda p: {"chest": max(0, 1 - (p.z - 1.40) / 0.06), "neck": min(1, (p.z - 1.38) / 0.06)}, m=sm, h=0.01, tris=170)
+    # ---- arms (straight down; chars.js poses them)
     B.armM, B.grip, B.hold = {}, {}, {}
     dl = 0.086 * o.limb
     fo = o.forearm
-    atab = [(0.035, dl * 0.72), (-0.03, dl), (-0.12, dl * 0.93), (-L1 + 0.06, dl * 0.80), (-L1, dl * 0.76),
-            (-L1 - 0.07, dl * 0.88 * fo), (-L1 - L2 + 0.06, dl * 0.76 * fo), (-L1 - L2, dl * 0.66 * fo)]
     zend = -L1 - L2
+    # (z, rx, ry, y): deltoid, biceps, elbow, the bulge of the forearm, a narrow wrist
+    atab = [(zend - 0.02, dl * 0.62 * fo, dl * 0.54 * fo, 0.0), (zend + 0.05, dl * 0.70 * fo, dl * 0.62 * fo, 0.0), (-L1 - 0.075, dl * 0.93 * fo, dl * 0.86 * fo, -0.004), (-L1 - 0.02, dl * 0.80, dl * 0.80, 0.004),
+            (-L1 + 0.045, dl * 0.78, dl * 0.82, 0.004), (-0.13, dl * 0.92, dl * 0.98, -0.003), (-0.04, dl * 1.02, dl * 1.04, 0.0), (0.02, dl * 0.92, dl * 0.96, 0.0), (0.06, dl * 0.52, dl * 0.60, 0.0)]
+    B.atab = atab
+    arm = F.lathe(atab)
     zs_ = {"long": zend, "short": -0.15, "elbow": -L1 - 0.02, "none": 0.5}[o.sleeve_len]
+    A = dl * 1.5 + 0.03
     for s, n in ((1, "L"), (-1, "R")):
         J["upperarm_" + n] = ((s * sx, 0, SH), "chest")
         J["forearm_" + n] = ((s * sx, 0, SH - L1), "upperarm_" + n)
@@ -249,34 +264,71 @@ def body(**kw):
                 t = (-L1 + 0.055 - z) / 0.11
                 return {"upperarm_" + n: 1 - t, "forearm_" + n: t}
             return {"forearm_" + n: 1.0}
+        B.aw = aw
+        aW = lambda p, aw=aw: aw(p.z - SH)
         with at(B.armM[n]):
             if zs_ > zend + 0.001:       # some bare / armoured forearm shows
                 top = min(0.035, zs_ + 0.03)
+                metal = (o.fore_m or "") == "metal" or (not o.fore and sm in ("metal", "brass"))
+
+                def fh(P, s=s, metal=metal):
+                    if metal:            # a bracer: a raised spine and a flared rim
+                        a = np.arctan2(P[:, 0] * s, -P[:, 1])
+                        return 0.006 * F.bell(a, 1.2, 0.22) + 0.005 * F.bell(P[:, 2], zend + 0.055, 0.012) + 0.005 * F.bell(P[:, 2], -L1 - 0.055, 0.012)
+                    return 0.004 * F.bell(P[:, 2], -L1 - 0.09, 0.05) * np.cos(np.arctan2(P[:, 0] * s, -P[:, 1]) - 0.9)
+                base = F.C(o.fore or o.skin)
+
+                def fpaint(P, N, s=s, metal=metal):
+                    k = 1 + 0.1 * (fbm(P, 18, 7, 2) - 0.5)
+                    out = np.tile(base, (len(P), 1)) * k[:, None]
+                    if not o.fore and sm == "skin":     # warm elbows, darker hair on the outside
+                        e_ = F.bell(P[:, 2], -L1, 0.03) * F.smooth(-0.01, 0.04, P[:, 1])
+                        out = out * (1 - 0.6 * e_[:, None] * (1 - np.array((1, 0.74, 0.66))))
+                    return out
                 with reg("hands" if o.fore else "none"):
-                    _limb(atab, top, zend, o.fore or o.skin, aw, o.fore_m or (sm if not o.fore else "cloth"))
+                    clay(F.both(0, F.bump(arm, fh), lambda P: np.maximum(P[:, 2] - top, zend - 0.012 - P[:, 2])), (-A, -A, zend - 0.03), (A, A, top + 0.03), fpaint, w=aW, m=o.fore_m or (sm if not o.fore else "leather"), h=0.0085, tris=230 if zs_ > -0.2 else 170)
             if zs_ < 0.4:                # a sleeve
+                sm_ = o.sleeve_m or o.shirt_m
+                hard = sm_ == "metal"
+
+                def sh_(P, s=s, hard=hard):
+                    a = np.arctan2(P[:, 0] * s, -P[:, 1]); z = P[:, 2]
+                    if hard:
+                        return 0.007 * ((((z + 0.4) / 0.05) % 1.0) - 0.5)
+                    q = noise(P, 10, 41 + (s > 0))
+                    e1 = 0.0062 * F.ridge(z * 120 + 1.8 * np.cos(a - 0.4) + 3 * q) * F.bell(z, -L1 + 0.005, 0.05)
+                    e2 = 0.0052 * F.ridge(z * 105 + 1.4 * np.sin(a) + 3 * q) * F.bell(z, max(zs_, zend) + 0.045, 0.04)
+                    e3 = 0.0042 * F.ridge(a * 3 + z * 34 + 2 * q) * F.bell(z, -0.09, 0.06)
+                    return e1 + e2 * (zs_ < -0.2) + e3 + 0.004
+                flare = F.bump(F.grow(arm, 0.007 + (o.loose or 0)), sh_)
+                sl = F.both(0.003, flare, lambda P: zs_ - P[:, 2] - (0.01 if zs_ > zend + 0.001 else 0.0))
                 with reg("chest"):
-                    _limb(atab, 0.035, zs_, o.sleeve or o.shirt, aw, o.sleeve_m or o.shirt_m, off=0.007, flare1=0.006 if zs_ > zend + 0.001 else 0.0)
-                    if zs_ > zend + 0.001 and o.hem is not False:   # a hem band where the sleeve stops
-                        rr = _interp(atab, zs_) + 0.02
-                        with trim():
-                            loft([R(zs_ + 0.062, rr - 0.002, c=o.hem or tone(o.sleeve or o.shirt, 0.72), w=aw(zs_)), R(zs_ - 0.004, rr + 0.004)], seg=10, m=o.sleeve_m or o.shirt_m, caps="ff")
+                    clay(sl, (-A - 0.02, -A - 0.02, zs_ - 0.03), (A + 0.02, A + 0.02, 0.13), F.dye(o.sleeve or o.shirt, sh_, 0.006, mott=0.12, seed=8), w=aW, m=sm_, h=0.0085, tris=280 if zs_ < -0.2 else 170)
+                    if zs_ > zend + 0.001 and o.hem is not False:   # a rolled hem where the sleeve stops
+                        rx_, ry_ = limb_r(B, zs_)
+                        band(zs_ + 0.022, rx_ + 0.016, ry_ + 0.016, 0.052, o.hem or tone(o.sleeve or o.shirt, 0.72), aw(zs_), m=sm_, th=0.007)
                     elif o.hero and o.hem is not False:             # long sleeves: an armband below the shoulder
-                        za = -0.2
-                        rr = _interp(atab, za) + 0.02
-                        with trim():
-                            loft([R(za + 0.07, rr, c=o.hem or tone(o.sleeve or o.shirt, 0.72), w=aw(za)), R(za, rr + 0.002)], seg=10, m=o.sleeve_m or o.shirt_m, caps="ff")
+                        rx_, ry_ = limb_r(B, -0.165)
+                        band(-0.165, rx_ + 0.014, ry_ + 0.014, 0.058, o.hem or tone(o.sleeve or o.shirt, 0.72), aw(-0.165), m=sm_, th=0.005)
         if n in o.hands:
             with at(B.grip[n], "hand_" + n), reg("hands" if o.glove else "none"):
-                hc = o.glove or o.skin
-                hm = o.glove_m if o.glove else sm
-                k = o.hand
-                rbox((0.105 * k, 0.135 * k, 0.125 * k), (0, 0, 0), hc, r=0.042 * k, m=hm)
-                ell((-s * 0.045 * k, -0.062 * k, 0.012), (0.032 * k, 0.045 * k, 0.036 * k), tone(hc, 0.96), m=hm, seg=8, rings=5)
-    # legs
+                k = o.hand * 1.02
+                race = o.race
+                F.hand(s, o.glove or o.skin, k, m=(o.glove_m if o.glove_m != "cloth" else "leather") if o.glove else sm, fingers=3 if race in ("tuskling", "mosskin") else 4,
+                       thin=1.14 if race in ("tuskling", "brassborn") else 0.92 if race == "glimmerfae" else 1.0, tris=310)
+                if race == "tuskling" and not o.glove:              # blunt dark nails
+                    for i in range(3):
+                        ell((-s * 0.037 * k, (-0.05 + 0.1 * (i + 0.5) / 3) * k, -0.012 * k), (0.007 * k, 0.013 * k, 0.012 * k), "#3a2a26", seg=6, rings=4, m="gloss")
+    # ---- legs: trousers that crease behind the knee and stack on the boot
     tl = B.tl = 0.105 * o.limb * (0.55 + 0.45 * b)
-    ltab = [(0.87, tl * 0.9), (0.74, tl), (0.56, tl * 0.84), (0.43, tl * 0.76), (0.33, tl * 0.82), (0.15, tl * 0.62), (0.09, tl * 0.60)]
     bt = o.boot_top
+    B.ltab = ltab = [(0.05, tl * 0.60, tl * 0.62, 0.0), (0.12, tl * 0.60, tl * 0.64, 0.002), (0.20, tl * 0.70, tl * 0.78, 0.008), (0.31, tl * 0.82, tl * 0.92, 0.012), (0.40, tl * 0.74, tl * 0.82, 0.0), (0.46, tl * 0.78, tl * 0.88, -0.006),
+                     (0.58, tl * 0.88, tl * 0.98, -0.004), (0.72, tl * 0.99, tl * 1.10, 0.0), (0.82, tl * 0.98, tl * 1.06, 0.004), (0.89, tl * 0.80, tl * 0.88, 0.004)]
+    leg = F.lathe(ltab)
+    A = tl * 1.35 + 0.035
+    bm_ = "leather" if o.boots_m in ("cloth", "gloss") else o.boots_m
+    kind = o.boot or ("plate" if o.boots_m == "metal" else "riding" if bt > 0.33 else "dress" if o.boots_m == "gloss" else "work")
+    hardp = o.pants_m == "metal"
     for s, n in ((1, "L"), (-1, "R")):
         J["thigh_" + n] = ((s * hx, 0, 0.82), "hips")
         J["shin_" + n] = ((s * hx, 0, 0.43), "thigh_" + n)
@@ -292,41 +344,77 @@ def body(**kw):
                 return {"thigh_" + n: 1 - t, "shin_" + n: t}
             if z > 0.15:
                 return {"shin_" + n: 1.0}
-            return {"shin_" + n: 0.5, "foot_" + n: 0.5}
-        with reg("legs"):
-            _limb(ltab, 0.87, bt - 0.03, o.pants, lw, o.pants_m, x=s * hx, ry=1.08)
-        with reg("feet"):
-            _limb(ltab, bt, 0.09, o.boots, lw, o.boots_m, x=s * hx, off=0.014 * o.foot, flare0=0.012, ry=1.08)
-            rr = _interp(ltab, bt) + 0.014 * o.foot + 0.024           # the boot cuff: the feet slot's trim
-            with trim():
-                loft([R(bt + 0.03, rr, rr * 1.08, tone(o.boots, 0.8), x=s * hx, w=lw(bt)), R(bt - 0.045, rr - 0.004, (rr - 0.004) * 1.08, tone(o.boots, 0.8), x=s * hx)], seg=10, m=o.boots_m, caps="ff")
-        if o.legband:                                                 # a band above the knee (the legs slot's trim) for a class that asks for one
-            rr = _interp(ltab, 0.55) + 0.014
-            with reg("legs", True):
-                loft([R(0.575, rr, rr * 1.08, tone(o.pants, 0.72), x=s * hx, w=lw(0.56)), R(0.525, rr - 0.002, (rr - 0.002) * 1.08, tone(o.pants, 0.72), x=s * hx)], seg=10, m=o.pants_m, caps="ff")
-            f = o.foot
-            with at(None, "foot_" + n):
-                rbox((0.15 * f, 0.31 * f, 0.13), (s * hx, -0.06 * f, 0.067), o.boots, r=0.036, m=o.boots_m)
-                ell((s * hx, -0.165 * f, 0.068), (0.08 * f, 0.085 * f * o.toe, 0.058), tone(o.boots, 1.08), m=o.boots_m, seg=10, rings=5)
-        with at(None, "foot_" + n):
-            rbox((0.158 * o.foot, 0.318 * o.foot, 0.032), (s * hx, -0.06 * o.foot, 0.016), o.sole, r=0.013)
-    # head
+            t = min(1.0, max(0.0, (0.15 - z) / 0.05))
+            return {"shin_" + n: 1 - t, "foot_" + n: t}
+        B.lw = lw
+        lW = lambda p, lw=lw: lw(p.z)
+
+        def ph(P, s=s):
+            a = np.arctan2(P[:, 0] * s, -P[:, 1]); z = P[:, 2]; q = noise(P, 9, 51 + (s > 0))
+            if hardp:
+                return 0.008 * ((((z - 0.02) / 0.075) % 1.0) - 0.5) * (np.abs(z - 0.44) > 0.05)
+            k1 = 0.0068 * F.ridge(z * 88 + 1.5 * np.cos(a) + 3 * q) * F.bell(z, 0.43, 0.055) * (0.55 - 0.45 * np.cos(a))
+            k2 = 0.0085 * F.ridge(z * 92 + 1.6 * np.sin(a + 1) + 3 * q) * F.bell(z, bt + 0.05, 0.045)
+            k3 = 0.005 * F.ridge(z * 44 - np.abs(a) * 2.2 + 3 * q) * F.bell(z, 0.72, 0.08)
+            return k1 + k2 + k3 + 0.013 * F.bell(z, bt + 0.045, 0.04)
+        with at((s * hx, 0, 0)):
+            with reg("legs"):
+                pl = F.both(0.0, F.bump(leg, ph), lambda P: np.maximum(bt - 0.035 - P[:, 2], P[:, 2] - 0.885))
+                clay(pl, (-A, -A, bt - 0.06), (A, A, 0.9), F.dye(o.pants, ph, 0.0075, mott=0.14, seed=9, z0=0.2, z1=0.7, low=0.74), w=lW, m=o.pants_m, h=0.0105, tris=280 if bt < 0.33 else 230)
+            if o.legband:                                                 # a band above the knee (the legs slot's trim)
+                i_ = F.lathe(ltab).cub
+                rx_, ry_ = float(i_(np.array([0.555]), 1)[0]), float(i_(np.array([0.555]), 2)[0])
+                with reg("legs", True):
+                    band(0.555, rx_ + 0.013, ry_ + 0.013, 0.052, tone(o.pants, 0.7), lw(0.555), m="leather", th=0.005, y=-0.004)
+            with reg("feet"):
+                bo = 0.012 * o.foot
+
+                def bh(P, s=s):
+                    z = P[:, 2]; a = np.arctan2(P[:, 0] * s, -P[:, 1])
+                    if bm_ == "metal":
+                        return 0.007 * F.bell(a, 0, 0.25) + 0.004 * F.bell(z, 0.2, 0.012)
+                    return 0.0036 * F.ridge(z * 120 + 2 * np.cos(a) + 3 * noise(P, 10, 61)) * F.bell(z, 0.17, 0.04) + 0.012 * F.smooth(bt - 0.06, bt, z)
+                if bt > 0.19:
+                    clay(F.both(0.004, F.bump(F.grow(leg, bo), bh), lambda P: np.maximum(0.15 - P[:, 2], P[:, 2] - bt)), (-A, -A, 0.12), (A, A, bt + 0.03),
+                         F.dye(o.boots, bh, 0.005, mott=0.22, seed=10, z0=0.05, z1=0.3, low=0.8), w=lW, m=bm_, h=0.0095, tris=160)
+                F.boot(B, n, s, 0.0, o.boots, bm_, kind=kind, f=o.foot, top=max(bt, 0.21), sole=o.sole, w=lW, toe=o.toe, ankle_r=tl * 0.62 + bo, tris=240)
+                rx_, ry_ = (float(leg.cub(np.array([bt - 0.005]), i)[0]) for i in (1, 2))
+                band(bt - 0.004, rx_ + bo + 0.018, ry_ + bo + 0.018, 0.062, tone(o.boots, 0.8), lw(bt), m=bm_, th=0.008, y=float(leg.cub(np.array([bt]), 3)[0]))
+    # ---- the head (built by face())
     B.headM = T((0, 0, 1.645 + (o.neck - 1) * 0.02 + (o.head - 1) * 0.15), scale=o.head)
-    jw = o.jaw
-    with at(B.headM, "head"):
-        sk = o.skin
-        loft([R(-0.172, 0.05 * jw, 0.05, tone(sk, 0.9), y=-0.03), R(-0.14, 0.098 * jw, 0.10, tone(sk, 0.94), y=-0.02),
-              R(-0.07, 0.142 * (0.5 + 0.5 * jw), 0.146, sk, y=-0.006), R(0.0, 0.158, 0.166, sk), R(0.07, 0.156, 0.166, sk),
-              R(0.125, 0.128, 0.142, sk), R(0.16, 0.08, 0.09, sk)], seg=14, n=2.15, m=sm, caps="pr", dome=0.3)
     race_body(B)
     return B
+
+
+def limb_r(B, z):
+    """Half widths of the arm at z below the shoulder."""
+    c = F.lathe(B.atab).cub
+    return float(c(np.array([z]), 1)[0]), float(c(np.array([z]), 2)[0])
+
+
+def band(z, rx, ry, h, c, w, m="cloth", th=0.006, y=0.0, x=0.0, seg=12, n=2.0, t=True, stitch=None):
+    """A rounded band round a limb or the waist, by default the trim of the current slot: bevelled edges, a crease
+    down the middle and (stitch) a row of stitches or studs."""
+    c1 = tone(c, 1.12); c0 = tone(c, 0.72)
+    loft([R(z - h / 2, rx - th, ry - th, c0, x=x, y=y, w=w, t=t), R(z - h * 0.34, rx + th, ry + th, c1, x=x, y=y, t=t),
+          R(z + h * 0.34, rx + th, ry + th, c1, x=x, y=y, t=t), R(z + h / 2, rx - th, ry - th, c0, x=x, y=y, t=t)], seg=seg, m=m, n=n, caps="nn")
+    if stitch:
+        for i in range(seg):
+            a = 2 * pi * (i + 0.5) / seg
+            ell((x + cos(a) * (rx + th) * 0.99, y + sin(a) * (ry + th) * 0.99, z), 0.008, stitch, seg=5, rings=3, w=w, m="metal")
 
 
 def cuff(B, n, c, r=0.085, zoff=0.0, m="cloth", h=0.05):
     """A flared cuff / bracer rim at the wrist (the hands slot's trim)."""
     z = -B.L1 - B.L2 + 0.02 + zoff
+    sleeved = B.o.sleeve_len == "long"
+    lr = limb_r(B, z + h * 0.5)[0] + (0.016 if sleeved else 0.010)
+    r = max(lr * 1.08, min(r, lr * 1.1 + 0.014 * (h > 0.06)))
+    mm = "leather" if m == "cloth" and (c in ("leather", "leather_d", "brown_d")) else m
+    c1, c0 = tone(c, 1.14), tone(c, 0.7)
     with at(B.armM[n], "forearm_" + n), reg("hands", True):
-        loft([R(z + h, r * 0.8, c=c), R(z, r), R(z - 0.012, r * 0.96)], seg=10, m=m, caps="ff")
+        lt = limb_r(B, z + h)[0] + (0.012 if sleeved else 0.004)
+        loft([R(z + h + 0.004, lt * 0.9, c=c0), R(z + h, lt + 0.010, c=c1), R(z + h * 0.5, (lt + r) / 2 + 0.004, c=c), R(z, r, c=c1), R(z - 0.014, r * 0.7, c=c0)], seg=12, m=mm, caps="nn")
 
 
 def head_z(B):
@@ -339,54 +427,100 @@ def race_body(B):
     race, o = B.o.race, B.o
     sk, sm = o.skin, o.skin_m
     if race == "mosskin":
-        # the cap: the top of the head, in the class's colour, on its own springy bone
+        # the cap: the top of the head, in the class's colour, on its own springy bone. Gills under it.
         cc, sc = o.cap
         bone(B, "sp_cap", (0, 0.0, head_z(B) + 0.07 * o.head), "head")
+        spots = [(20, 0.185, 1.0), (95, 0.14, 0.85), (160, 0.21, 0.9), (228, 0.13, 0.75), (292, 0.2, 1.1), (338, 0.07, 0.8), (128, 0.255, 0.55), (258, 0.25, 0.6), (55, 0.25, 0.6), (195, 0.255, 0.5), (318, 0.262, 0.5)]
+        cap = F.lathe([(-0.045, 0.262, 0.262, 0), (-0.02, 0.287, 0.287, 0), (0.02, 0.29, 0.29, 0), (0.07, 0.258, 0.258, 0), (0.115, 0.2, 0.2, 0.004), (0.15, 0.13, 0.13, 0.008), (0.17, 0.065, 0.065, 0.01), (0.176, 0.02, 0.02, 0.01)])
+        SP = np.array([(cos(radians(a)) * r_, sin(radians(a)) * r_, k) for a, r_, k in spots])
+
+        def spot(P):
+            m_ = np.zeros(len(P))
+            for x, y, k in SP:
+                d = np.sqrt((P[:, 0] - x) ** 2 + (P[:, 1] - y) ** 2) / (0.040 * k)
+                m_ = np.maximum(m_, F.smooth(1.15, 0.8, d))
+            return m_ * (P[:, 2] > -0.03)
+
+        def caph(P):
+            a = np.arctan2(P[:, 1], P[:, 0]); r_ = np.hypot(P[:, 0], P[:, 1])
+            rim = 0.008 * np.sin(a * 5 + 1) * F.smooth(0.2, 0.3, r_) + 0.004 * np.sin(a * 11) * F.smooth(0.24, 0.3, r_)
+            return rim + 0.011 * spot(P) + 0.012 * (fbm(P, 7, 71, 2) - 0.5)
+        under = F.cut(0.012, F.bump(cap, caph), F.SE((0, 0, -0.062), (0.25, 0.25, 0.052)))
+        a1, a2, sp = F.C(cc), F.C(tone(cc, 0.55)), F.C(sc)
+
+        def capp(P, N):
+            r_ = np.hypot(P[:, 0], P[:, 1]); a = np.arctan2(P[:, 1], P[:, 0])
+            c = F.mixp(np.tile(a1 * 1.12, (len(P), 1)), np.tile(a2, (len(P), 1)), F.smooth(0.12, 0.3, r_) * 0.9) * (1 + 0.24 * (fbm(P, 13, 72, 2) - 0.5))[:, None]
+            c = F.mixp(c, np.tile(sp, (len(P), 1)), spot(P))
+            gill = np.tile(F.C("#e8d8b0"), (len(P), 1)) * (0.72 + 0.4 * np.abs(np.cos(a * 16)))[:, None]
+            return F.mixp(c, gill, (N[:, 2] < -0.25) * (P[:, 2] < 0.0) * 1.0)
         with at(B.headM, "sp_cap"):
-            with at(T((0, 0.012, 0.062), (-10, 0, 0))):
-                loft([R(-0.03, 0.09, 0.09, "#efe4c4"), R(-0.012, 0.2, 0.2, "#e6d9b4"), R(0.0, 0.262, 0.262, "#dccfa6"), R(0.014, 0.282, 0.282, tone(cc, 0.78)),
-                      R(0.05, 0.27, 0.27, cc), R(0.105, 0.21, 0.21, cc), R(0.145, 0.12, 0.12, tone(cc, 1.08))], seg=16, caps="fr", dome=0.38)
-                for i, (a, r_, z, k) in enumerate(((20, 0.2, 0.075, 1.0), (95, 0.16, 0.115, 0.8), (160, 0.22, 0.062, 0.9), (230, 0.15, 0.12, 0.7), (290, 0.215, 0.07, 1.0),
-                                                   (340, 0.09, 0.155, 0.75), (128, 0.24, 0.04, 0.6), (262, 0.245, 0.04, 0.65))):
-                    ell((cos(radians(a)) * r_, sin(radians(a)) * r_, z), (0.036 * k, 0.036 * k, 0.014), sc, seg=8, rings=4)
-        # a frill of little shelf caps down the back of the neck
+            with at(T((0, 0.012, 0.075), (-9, 0, 0))):
+                clay(under, (-0.33, -0.33, -0.08), (0.33, 0.33, 0.22), capp, m="skin", h=0.012, tris=900)
+        # little shelf caps up the back of the neck, moss on the shoulders
         with at(None, "chest"):
-            for i, (x, z, r_) in enumerate(((-0.07, 1.4, 0.05), (0.06, 1.36, 0.04), (0.0, 1.31, 0.035))):
-                ell((x, prof_at(B, z)[1] + prof_at(B, z)[2] + 0.02, z), (r_, r_ * 0.8, r_ * 0.45), cc, c2="#e6d9b4", seg=8, rings=4)
+            for i, (x, z, r_) in enumerate(((-0.07, 1.4, 0.055), (0.06, 1.35, 0.045), (-0.01, 1.29, 0.036))):
+                y = prof_at(B, z)[1] + prof_at(B, z)[2] + 0.012
+                loft([R(z - 0.012, r_ * 0.6, c="#d8c698", x=x, y=y), R(z, r_, r_ * 0.85, c="#eadcb6", x=x, y=y), R(z + 0.006, r_ * 1.02, r_ * 0.87, c=tone(cc, 0.7), x=x, y=y), R(z + 0.02, r_ * 0.7, r_ * 0.6, c=cc, x=x, y=y)], seg=10, caps="fr", dome=0.4, m="skin")
     elif race == "brassborn":
         # the wind-up key between the shoulder blades (chars.js turns the bone, a tick at a time) and rivets
         ky = prof_at(B, 1.3)[1] + prof_at(B, 1.3)[2]
         bone(B, "key", (0, ky + 0.02, 1.3), "chest")
         with at(T((0, ky, 1.3)), "key"):
             with at(T(rot=(-90, 0, 0))):
-                stick(0.0, 0.2, 0.022, "#8a6a2c", m="metal", seg=8)
-            for sx_ in (1, -1):
-                torus(0.06, 0.02, "#f0c860", (sx_ * 0.068, 0.2, 0), rot=(90, 0, 0), seg=10, tseg=5, m="metal")
-            rbox((0.06, 0.05, 0.05), (0, 0.2, 0), "#8a6a2c", r=0.012, m="metal")
+                loft([R(0.0, 0.05, c="#6d4f1e"), R(0.014, 0.05), R(0.018, 0.03, c="#8a6a2c"), R(0.2, 0.021, c="#a87f36")], seg=10, m="metal", caps="ff")
+            with at(T((0, 0.21, 0), (90, 0, 0))):          # the bow of the key: two lobes, bevelled
+                for sx_ in (1, -1):
+                    pipe([(sx_ * (0.075 + 0.062 * cos(2 * pi * i / 12)), 0.062 * sin(2 * pi * i / 12), 0) for i in range(12)], 0.0205, "#eec25a", seg=6, m="metal", closed=True)
+                rbox((0.07, 0.055, 0.05), (0, 0, 0), "#b98a35", r=0.014, m="metal")
         for s in (1, -1):
-            for dz in (0.03, -0.1):
-                ell((s * (B.sx + 0.075 * o.limb), 0, B.SH + dz), 0.02, "#7a5a22", m="metal", w={"upperarm_" + ("L" if s > 0 else "R"): 1.0}, seg=6, rings=4)
-        loft([R(1.42, 0.096 * o.neck, c="#7a5a22", w="neck"), R(1.455, 0.1 * o.neck, c="#8a6a2c"), R(1.49, 0.092 * o.neck, c="#7a5a22")], seg=10, m="metal", caps="ff")   # neck ring
+            n = "L" if s > 0 else "R"
+            for z in (0.0, -0.11):
+                ell((s * (B.sx + 0.088 * o.limb), 0, B.SH + z), (0.012, 0.022, 0.022), "#6d4f1e", m="metal", w={"upperarm_" + n: 1.0}, seg=8, rings=4)
+        for i, z in enumerate((1.425, 1.455, 1.485)):       # a collar of neck rings
+            r_ = (0.104 - i * 0.004) * o.neck
+            loft([R(z - 0.012, r_ * 0.9, c="#5a4018", w="neck"), R(z - 0.006, r_, c="#a87f36"), R(z + 0.006, r_), R(z + 0.012, r_ * 0.9, c="#5a4018")], seg=14, m="metal", caps="ff")
     elif race == "tuskling":
         # a bristly mane down the back of the neck and a tufted tail
         with at(B.headM, "head"):
-            for i, (y, z, r_) in enumerate(((0.15, -0.02, 0.05), (0.16, -0.09, 0.055), (0.14, -0.155, 0.05))):
-                ell((0, y, z), (0.035, r_, 0.06), "#3a2a22", c2="#221814", seg=6, rings=4, rot=(28 + i * 14, 0, 0))
+            for i in range(11):
+                t = i / 10; z = 0.165 - 0.35 * t; y = 0.10 + 0.085 * sin(min(1, t * 1.6) * pi / 2) + 0.012 * t
+                for s in ((0,) if i % 2 else (-1, 1)):
+                    lock([(s * 0.02, y - 0.02, z), (s * 0.026, y + 0.04, z + 0.035), (s * 0.022, y + 0.085, z + 0.028), (s * 0.014, y + 0.115, z - 0.004)], 0.03, "#4a3428", "#241813", flat=0.8, up=(0, 1, 0.4))
         ty = prof_at(B, 0.88)[1] + prof_at(B, 0.88)[2]
         bone(B, "sp_tail", (0, ty, 0.88), "hips")
-        pipe([(0, ty - 0.03, 0.9), (0.02, ty + 0.07, 0.86), (0.03, ty + 0.12, 0.78), (0.0, ty + 0.14, 0.7)], [0.02, 0.016, 0.012, 0.01], sk, seg=5, m=sm,
-             w=[{"hips": 1.0}, {"sp_tail": 1.0}, {"sp_tail": 1.0}, {"sp_tail": 1.0}])
-        ell((0.0, ty + 0.145, 0.66), (0.03, 0.03, 0.055), "#3a2a22", w="sp_tail", seg=6, rings=4)
+        pipe([(0, ty - 0.03, 0.9), (0.02, ty + 0.07, 0.87), (0.04, ty + 0.13, 0.80), (0.02, ty + 0.16, 0.71), (-0.01, ty + 0.17, 0.66)], [0.024, 0.019, 0.015, 0.012, 0.010], sk, seg=6, m=sm,
+             w=[{"hips": 1.0}, {"sp_tail": 1.0}, {"sp_tail": 1.0}, {"sp_tail": 1.0}, {"sp_tail": 1.0}])
+        for a in range(5):
+            x, y = cos(a * 1.257) * 0.02, sin(a * 1.257) * 0.02
+            lock([(-0.01 + x * 0.4, ty + 0.17 + y * 0.4, 0.68), (-0.01 + x, ty + 0.17 + y, 0.64), (-0.01 + x * 0.4, ty + 0.175 + y * 0.5, 0.56)], 0.02, "#4a3428", "#241813", w="sp_tail", up=(x * 10, y * 10, 0.1), flat=0.9)
     elif race == "glimmerfae":
-        # two pairs of wings (wing_L / wing_R: chars.js flutters them)
+        # two pairs of veined wings (wing_L / wing_R: chars.js flutters them)
         zy = prof_at(B, 1.3)[1] + prof_at(B, 1.3)[2]
         for s, n in ((1, "L"), (-1, "R")):
             bone(B, "wing_" + n, (s * 0.04, zy, 1.32), "chest")
             with at(T((s * 0.04, zy, 1.32), (0, 0, -s * 34)), "wing_" + n):
-                ell((s * 0.3, 0.0, 0.2), (0.3, 0.008, 0.15), "#bfe6ff", c2="#e9d4ff", m="wing", seg=10, rings=4, rot=(0, -s * 34, 0))
-                ell((s * 0.21, 0.01, -0.1), (0.2, 0.008, 0.11), "#e9d4ff", c2="#bfe6ff", m="wing", seg=10, rings=4, rot=(0, s * 28, 0))
-                pipe([(0, 0, 0), (s * 0.2, -0.004, 0.16), (s * 0.5, -0.004, 0.36)], [0.014, 0.01, 0.004], "#f4f0ff", seg=4, m="glow_b")
-                pipe([(0, 0, 0), (s * 0.16, 0.006, -0.08), (s * 0.36, 0.006, -0.19)], [0.012, 0.008, 0.004], "#f4f0ff", seg=4, m="glow_b")
+                fae_wing(s, 0.60, 0.21, 34, 0.0, "#aee0ff", "#e6c8ff", 1)
+                fae_wing(s, 0.42, 0.15, -30, 0.012, "#e6c8ff", "#a9f0ea", 2)
+
+
+def fae_wing(s, ln, wd, deg, y, c0, c1, seed):
+    """One dragonfly wing: a scalloped membrane that fades to its tip, a stout leading vein and branching veins."""
+    a = radians(deg); ca, sa = cos(a), sin(a)
+    P = lambda t, k: (s * (ca * t * ln - sa * k * wd * 0.5), y + 0.012 * sin(t * 5), sa * t * ln + ca * k * wd * 0.5)
+    N = 9
+    hw = lambda t: (sin(pi * min(1, t * 1.02) ** 0.75) ** 0.62) * (1 + 0.10 * sin(t * 21 + seed)) + 0.05
+    rows = []
+    for i in range(N + 1):
+        t = i / N; cc = mixc(c0, c1, t)
+        rows.append([L.G.vert(P(t, k * hw(t)), tone(cc, 1.0 if k else 1.25)) for k in (0.75, 0.05, -1.05)])
+    for r0, r1 in zip(rows, rows[1:]):
+        for j in range(2):
+            L.G.face((r0[j], r0[j + 1], r1[j + 1], r1[j]), "wing")
+    vein = lambda pts, r: pipe(pts, r, "#f2ecff", seg=4, m="glow_b")
+    vein([P(t / 6, 0.75 * hw(t / 6)) for t in range(7)], [0.013, 0.012, 0.010, 0.009, 0.007, 0.005, 0.003])
+    for t0, t1, k in ((0.02, 0.92, 0.12), (0.12, 0.66, -0.98), (0.4, 0.88, -0.82)):
+        vein([P(t0, 0.05), P((t0 + t1) / 2, k * hw((t0 + t1) / 2) * 0.62), P(t1, k * hw(t1))], [0.007, 0.005, 0.0025])
 
 
 def zmap(B):
@@ -411,208 +545,436 @@ def zmap(B):
         if any(b.startswith("hand_") and x > 0.99 for b, x in w.items()):
             v.z -= drop
         else:
+            if g.n[i] is not None and z0 < v.z < z1:
+                n = Vector((g.n[i].x, g.n[i].y, g.n[i].z / k)); g.n[i] = n.normalized()
             v.z = f(v.z)
     for b, (p, par) in list(B.J.items()):
         B.J[b] = ((p[0], p[1], f(p[2])), par)
 
 
 # ------------------------------------------------------------------ faces, hair, hats (head frame)
-def face(B, brow=0.0, brow_c="hair_brown", nose=1.0, mouth=None, eyes="dot", blush=False, ears=True):
+def face(B, brow=0.0, brow_c="hair_brown", nose=1.0, mouth=None, eyes="dot", blush=False, ears=True, iris="#6a4424", jaw=None, cheek=1.0, chin=1.0, nose_w=1.0,
+         stubble=0.0, freckles=0.0, lip=1.0, lips=None, gaunt=0.0, open_=1.0, heavy=1.0, lash=None, tris=1080, lips_c=None):
+    """The head: a sculpted skull with the race's anatomy, painted, with lidded eyes and combed brows.
+    brow: degrees, negative = stern. open_: how open the eyes are."""
     sk, sm, race = B.o.skin, B.o.skin_m, B.o.race
+    mouth = mouth or "line"
+    tilt = -brow / 18.0                       # stern brows slant the lids too
+    jw = B.o.jaw if jaw is None else jaw
+    box = ((-0.25, -0.30, -0.23), (0.25, 0.23, 0.23))
+    dens = lambda P: np.clip(0.18 + 0.75 * F.smooth(-0.02, -0.12, P[:, 1]) + 0.35 * F.smooth(0.15, 0.165, np.abs(P[:, 0])), 0, 1)
     with at(B.headM, "head"):
         if eyes == "void":
+            f = F.soft(0.06, F.SE((0, 0.016, 0.04), (0.156, 0.166, 0.158)), F.SE((0, -0.045, -0.055), (0.122, 0.108, 0.116)))
+            clay(f, *box, F.dye(sk, seed=2), m=sm, h=0.01, tris=300)
             for s in (1, -1):
-                ell((s * 0.07, -0.15, 0.005), (0.048, 0.03, 0.04), "glow", m="glow", seg=8, rings=5, rot=(0, -s * 14, 0))
+                ell((s * 0.07, -0.146, 0.005), (0.05, 0.03, 0.036), "glow", m="glow", seg=10, rings=6, rot=(0, -s * 16, 0))
             return
         if race == "mosskin":
-            for s in (1, -1):
-                ell((s * 0.078, -0.146, -0.004), (0.031, 0.021, 0.042), "eye", m="gloss", seg=8, rings=5)
-                ell((s * 0.078 + 0.009, -0.163, 0.014), (0.009, 0.006, 0.011), "white", m="gloss", seg=6, rings=4)
-                ell((s * 0.118, -0.114, -0.052), (0.034, 0.02, 0.022), "#8fbf6a", m=sm, seg=8, rings=4)      # mossy cheeks
-                if brow is not None:
-                    rbox((0.06, 0.02, 0.018), (s * 0.078, -0.153, 0.056), tone(sk, 0.55), r=0.007, rot=(0, s * brow, 0))
-            ell((0, -0.164, -0.04), (0.018, 0.02, 0.016), tone(sk, 0.86), m=sm, seg=6, rings=4)
-            if mouth == "open":
-                ell((0, -0.146, -0.095), (0.034, 0.018, 0.028), "eye", seg=8, rings=4)
-            else:
-                rbox((0.07 if mouth == "smile" else 0.05, 0.014, 0.012), (0, -0.148, -0.094), tone(sk, 0.5), r=0.005)
-            return
+            return moss_face(B, brow, mouth, tilt)
         if race == "brassborn":
-            for s in (1, -1):
-                torus(0.044, 0.011, "#7a5a22", (s * 0.068, -0.158, 0.012), rot=(90, 0, 0), seg=10, tseg=5, m="metal")
-                ell((s * 0.068, -0.156, 0.012), (0.036, 0.016, 0.036), "#ffe08a", m="glow_w", seg=10, rings=4)
-                if brow is not None:
-                    rbox((0.085, 0.024, 0.022), (s * 0.068, -0.158, 0.074), "#7a5a22", r=0.007, rot=(0, s * brow, 0), m="metal")
-                with at(T((s * 0.158, 0.012, -0.012), (0, 90, 0))):                               # bolts for ears
-                    loft([R(-0.02, 0.034, c="#8a6a2c"), R(0.022, 0.034), R(0.024, 0.02, c="#7a5a22"), R(0.04, 0.02)], seg=6, m="metal", caps="ff")
-            rbox((0.03, 0.03, 0.03), (0, -0.168, -0.03), "#8a6a2c", r=0.008, m="metal")           # a rivet of a nose
-            rbox((0.15, 0.02, 0.07), (0, -0.136, -0.105), tone(sk, 0.8), r=0.012, m="metal")      # jaw plate and its grille
-            for x in (-0.045, -0.015, 0.015, 0.045):
-                rbox((0.012, 0.012, 0.046), (x, -0.148, -0.105), "#3a2a12", r=0.003)
-            return
-        tusk = race == "tuskling"
+            return brass_face(B, brow, mouth)
+        if race == "tuskling":
+            return tusk_face(B, brow, brow_c, mouth, tilt, iris, dens, box, open_)
         fae = race == "glimmerfae"
-        ek = 1.28 if fae else 1.0
-        nk = 0.6 if fae else 1.0
-        if tusk:
-            sn = mixc(sk, "#f2c0ac", 0.5)
-            ell((0, -0.178, -0.052), (0.086, 0.078, 0.064), sn, m=sm, seg=10, rings=6)
-            ell((0, -0.252, -0.048), (0.062, 0.02, 0.046), tone(sn, 1.08), m=sm, seg=10, rings=4)
-            for s in (1, -1):
-                ell((s * 0.024, -0.27, -0.042), (0.012, 0.008, 0.016), "eye", seg=6, rings=4)
-                pipe([(s * 0.066, -0.168, -0.108), (s * 0.09, -0.212, -0.09), (s * 0.098, -0.232, -0.042), (s * 0.092, -0.236, 0.006)],
-                     [0.024, 0.022, 0.015, 0.004], "#f6eeda", seg=6, m="gloss")
-        else:
-            ell((0, -0.16, -0.035), (0.03 * nose * nk, 0.042 * nose * nk, 0.032 * nose * nk), tone(sk, 0.9), m=sm, seg=8, rings=5)
+        f = F.human_head(jaw=jw * (0.86 if fae else 1), cheek=cheek * (1.05 if fae else 1), nose=nose, nose_w=nose_w, brow=0.55 if fae else heavy, chin=chin * (0.8 if fae else 1), mouth=mouth, ears=ears, fae=fae, lip=lip, gaunt=gaunt)
+        lc = lips or ((0.80, 0.50, 0.46) if not fae else (0.92, 0.52, 0.78))
+        clay(f, *box, F.human_paint(sk, mouth, 0.95 if (blush or fae) else 0.55, stubble if not fae else 0, lips=lc, fae=fae, freckles=0.8 if fae else freckles), m=sm, h=0.0062, tris=tris, dens=dens)
+        if mouth in ("grin", "open"):
+            ell((0, -0.142, -0.0925), (0.032, 0.016, 0.0075), "#f4efe2", m="gloss", seg=8, rings=4)
+            if mouth == "open":
+                ell((0, -0.136, -0.115), (0.022, 0.016, 0.008), "#c25a5c", m="gloss", seg=8, rings=4)
+        ek = 1.24 if fae else 1.0
         for s in (1, -1):
-            ell((s * 0.066, -0.142, 0.012), (0.033 * ek, 0.022, 0.046 * ek), "#4a2a7a" if fae else "eye", m="gloss", seg=8, rings=5)
-            ell((s * 0.066 + 0.01, -0.160, 0.032 * ek), (0.010 * ek, 0.006, 0.012 * ek), "white", m="gloss", seg=6, rings=4)
+            y = F.surf_y(f, f.ew, f.ez)
+            F.eye(f.ew, f.ez, y + 0.0145, s, rx=0.0345 * ek, rz=0.0285 * ek, iris="#7a48e0" if fae else iris, tilt=tilt, open_=open_, lid=tone(sk, 0.9), lash="#3a1c4a" if fae else (lash or "#2a1a14"), skm=sm, iris_k=1.32 if fae else 1.0)
             if brow is not None:
-                rbox((0.075, 0.022, 0.022), (s * 0.066, -0.152, 0.078 * (1.08 if fae else 1) - abs(brow) * 0.0004), brow_c, r=0.008, rot=(0, s * brow, 0))
-            if tusk:        # leaf ears, up and out
-                with at(T((s * 0.15, 0.035, 0.085), (-8, s * 40, 0))):
-                    loft([R(-0.02, 0.032, 0.022, sk), R(0.05, 0.052, 0.02, sk), R(0.115, 0.032, 0.014, sk), R(0.158, 0.006, 0.006, tone(sk, 0.8))], seg=8, m=sm, caps="fp")
-                    ell((0, -0.016, 0.058), (0.03, 0.008, 0.046), "#e8a696", m=sm, seg=6, rings=4)
-            elif fae:       # long pointed ears, and feelers with a glowing tip
-                with at(T((s * 0.152, 0.012, -0.006), (-6, s * 64, 0))):
-                    loft([R(-0.01, 0.034, 0.022, sk), R(0.07, 0.036, 0.016, sk), R(0.15, 0.02, 0.01, tone(sk, 0.94)), R(0.215, 0.004, 0.004, tone(sk, 0.86))], seg=8, m=sm, caps="fp")
-                pipe([(s * 0.05, -0.12, 0.15), (s * 0.075, -0.19, 0.25), (s * 0.1, -0.22, 0.31)], 0.006, sk, seg=4, m=sm)
-                ell((s * 0.1, -0.222, 0.32), 0.022, "glow_b", m="glow_b", seg=6, rings=4)
-            elif ears:
-                ell((s * 0.16, 0.012, -0.012), (0.022, 0.038, 0.05), tone(sk, 0.93), m=sm, seg=8, rings=5)
-            if blush or fae:
-                ell((s * 0.105, -0.118, -0.045), (0.032, 0.02, 0.024), "blush", m=sm, seg=8, rings=4)
-        if tusk:
-            return
-        if mouth == "smile":
-            rbox((0.085, 0.02, 0.03), (0, -0.142, -0.098), "white", r=0.008)
-            rbox((0.10, 0.018, 0.012), (0, -0.14, -0.082), "eye", r=0.005)
-        elif mouth == "open":
-            ell((0, -0.142, -0.1), (0.04, 0.02, 0.032), "eye", seg=8, rings=4)
-        elif mouth == "line":
-            rbox((0.06, 0.016, 0.012), (0, -0.146, -0.098), tone(sk, 0.55), r=0.005)
+                F.brow_tuft(f, s, brow_c if not fae else mixc(brow_c, "#8a5ac0", 0.5), tilt=-brow / 9.0, thick=0.7 if fae else 1.0 * heavy, z=0.06 + (0.012 if fae else 0) - min(0, brow) * 0.0 - (0.004 if brow < -9 else 0))
+            if fae:         # long leaf-shaped ears, and feelers with a glowing tip
+                base = Vector((s * 0.146, 0.018, -0.006)); tip = Vector((s * 0.335, 0.075, 0.112)); d = tip - base
+                up_ = Vector((-s * 0.42, 0.1, 0.9)).normalized()
+
+                def earf(u, v, base=base, d=d, s=s, up_=up_):
+                    k = (sin(pi * min(1, v ** 0.62)) * 0.044 + 0.012 * (1 - v)) * (u * 2 - 1)
+                    p = base + d * v + up_ * k * (1 if s > 0 else 1) + Vector((0, 0.022 * (1 - (u * 2 - 1) ** 2) * (1 - v), -0.018 * sin(v * 2.4)))
+                    return tuple(p)
+                patch(earf, 4, 6, lambda u, v: mixc(tone(sk, 1.0), "#f08ad0", (0.55 * (1 - abs(u * 2 - 1)) + 0.5 * v ** 2)), thick=0.009, m=sm, inner=tone(sk, 0.86))
+                pipe([(s * 0.045, -0.125, 0.14), (s * 0.06, -0.175, 0.215), (s * 0.095, -0.2, 0.285), (s * 0.135, -0.185, 0.325)], [0.0075, 0.006, 0.005, 0.004], tone(sk, 0.8), seg=5, m=sm)
+                ell((s * 0.142, -0.18, 0.334), 0.021, "glow_b", m="glow_b", seg=8, rings=5)
+        B.headf = f
+
+
+def moss_face(B, brow, mouth, tilt):
+    """Mosskin: a stout mushroom stem of a face, wide mouth, button nose, big wet eyes, a beard of moss."""
+    sk = B.o.skin
+    stem = F.lathe([(-0.19, 0.115, 0.11, 0.0), (-0.15, 0.150, 0.140, -0.004), (-0.08, 0.166, 0.158, -0.008), (0.0, 0.158, 0.156, -0.004), (0.08, 0.140, 0.142, 0.0), (0.17, 0.12, 0.12, 0.0)], n=2.2)
+    f = F.soft(0.05, stem, F.sym(F.SE((0.088, -0.105, -0.05), (0.045, 0.04, 0.04))), F.SE((0, -0.115, -0.115), (0.07, 0.05, 0.035)))
+    f = F.soft(0.025, f, F.SE((0, -0.172, -0.038), (0.022, 0.02, 0.017)), F.sym(F.cone((0.045, -0.148, 0.058), (0.108, -0.115, 0.055), 0.018, 0.015)))
+    f = F.cut(0.025, f, F.sym(F.SE((0.074, -0.178, 0.004), (0.04, 0.03, 0.04))))
+    wide = 0.062
+    f = F.cut(0.010, f, F.chain([(-wide, -0.142, -0.083 + (0.006 if mouth == "smile" else 0)), (0, -0.172, -0.096), (wide, -0.142, -0.083 + (0.006 if mouth == "smile" else 0))], [0.005, 0.0075 if mouth not in ("open", "grin") else 0.02, 0.005], 0.004))
+    sc = F.C(sk)
+
+    def paint(P, N):
+        ax = np.abs(P[:, 0]); z = P[:, 2]; fr = F.smooth(-0.04, -0.11, P[:, 1])
+        c = np.tile(sc, (len(P), 1)) * (1 + 0.16 * (fbm(P, 13, 4, 2) - 0.5))[:, None]
+        c = F.mixp(c, np.tile(F.C("#efe6c4"), (len(P), 1)), F.bell(z, -0.04, 0.07) * fr * F.smooth(0.12, 0.04, ax) * 0.55)          # paler round the muzzle
+        c = F.mixp(c, np.tile(F.C("#e09a7a"), (len(P), 1)), np.exp(-(((ax - 0.1) / 0.03) ** 2 + ((z + 0.045) / 0.025) ** 2)) * fr * 0.55)
+        eye_ = np.exp(-(((ax - 0.074) / 0.05) ** 2 + ((z - 0.004) / 0.05) ** 2)) * fr
+        c = c * (1 - 0.32 * eye_)[:, None]
+        m_ = np.exp(-(((ax) / 0.066) ** 4 + ((z + 0.092) / 0.010) ** 2)) * fr
+        c = F.mixp(c, np.tile(F.C("#4a3a2a"), (len(P), 1)), m_ * 0.85)
+        lich = np.clip((fbm(P, 15, 77, 2) - 0.54) * 9, 0, 1) * F.smooth(-0.02, 0.06, P[:, 1])
+        return F.mixp(c, np.tile(F.C("#7fa858"), (len(P), 1)), lich * 0.7)
+    clay(f, (-0.22, -0.24, -0.23), (0.22, 0.2, 0.2), paint, m="skin", h=0.0068, tris=1000, dens=lambda P: np.clip(0.2 + 0.8 * F.smooth(-0.02, -0.11, P[:, 1]), 0, 1))
+    for s in (1, -1):
+        F.eye(0.074, 0.004, F.surf_y(f, 0.074, 0.004) + 0.013, s, rx=0.035, rz=0.036, iris="#7a5a1e", tilt=tilt * 0.8, lid=tone(sk, 0.85), lash="#2c2a16", iris_k=1.45)
+        if brow is not None:                      # brows of moss
+            F.brow_tuft(f, s, "#6f9a3e", x0=0.03, x1=0.118, z=0.062, tilt=-brow / 9.0, thick=1.25)
+        for i in range(5):                        # and a moss beard along the jaw
+            a = radians(28 + i * 26); x = s * 0.15 * sin(a); y = -0.138 * cos(a) - 0.004; z = -0.125 - 0.022 * cos(a)
+            lock([(x * 0.94, y * 0.94, z + 0.03), (x * 1.05, y * 1.06, z), (x * 1.04, y * 1.08, z - 0.034), (x * 0.96, y * 1.0, z - 0.07 + 0.012 * (i % 2))], 0.034, "#86b04a", "#4f7a2c", up=(x, y, 0.02), flat=0.7)
+    B.headf = f
+
+
+def brass_face(B, brow, mouth):
+    """Brassborn: a riveted diving-bell of a head, lit lens eyes behind shutters, a hinged jaw with a grille."""
+    sk = B.o.skin
+    d, mid, dk = "#5f4318", "#a87f36", "#8a6a2c"
+    f = F.soft(0.03, F.SE((0, 0.012, 0.035), (0.164, 0.170, 0.158)), F.box_((0, -0.01, -0.05), (0.145, 0.145, 0.09), 0.055))
+    f = F.soft(0.02, f, F.sym(F.cone((0.02, -0.158, 0.066), (0.105, -0.118, 0.07), 0.02, 0.018)), F.SE((0, -0.162, -0.02), (0.02, 0.022, 0.035)))
+    seam = lambda P: -0.006 * np.exp(-(P[:, 0] / 0.006) ** 2) * (P[:, 2] > 0.075) - 0.006 * F.bell(P[:, 2], -0.062, 0.006) + 0.004 * F.bell(P[:, 2], 0.088, 0.012) - 0.004 * np.clip((noise(P, 10, 33) - 0.7) * 5, 0, 1)
+    f = F.bump(f, seam)
+    f = F.cut(0.01, f, F.sym(F.SE((0.068, -0.18, 0.012), (0.044, 0.045, 0.044))))
+    sc = F.C(sk)
+
+    def paint(P, N):
+        c = np.tile(sc, (len(P), 1)) * (1 + 0.3 * (fbm(P, 12, 14, 2) - 0.5))[:, None]
+        pat = np.clip((fbm(P, 9, 15, 3) - 0.55) * 7, 0, 1) * F.smooth(0.05, -0.12, P[:, 2] - 0.02)
+        c = F.mixp(c, np.tile(F.C("#5f9a86"), (len(P), 1)), pat * 0.45)                                    # verdigris in the low spots
+        c = c * (1 - 0.5 * F.bell(P[:, 2], -0.062, 0.008))[:, None]
+        ax = np.abs(P[:, 0]); soc = np.exp(-(((ax - 0.068) / 0.044) ** 4 + ((P[:, 2] - 0.012) / 0.044) ** 4)) * (P[:, 1] < -0.09)
+        return c * (1 - 0.75 * soc)[:, None]
+    clay(f, (-0.22, -0.24, -0.2), (0.22, 0.22, 0.22), paint, m="metal", h=0.0068, tris=950, dens=lambda P: np.clip(0.3 + 0.7 * F.smooth(-0.02, -0.11, P[:, 1]), 0, 1))
+    for s in (1, -1):
+        with at(T((s * 0.068, -0.142, 0.012), (90, 0, s * 12))):          # the lens: a bezel, glass, the lit filament
+            loft([R(-0.015, 0.05, c=d), R(0.006, 0.05, c=mid), R(0.013, 0.046, c="#e2b85a"), R(0.013, 0.037, c=d), R(0.002, 0.036, c=d)], seg=14, m="metal", caps="ff")
+            ell((0, 0, 0.004), (0.036, 0.036, 0.011), "#ffd878", c2="#e08a20", m="glow_w", seg=12, rings=4)
+            ell((0.0, 0.0, 0.0135), (0.0135, 0.0135, 0.004), "#3a1c08", m="gloss", seg=8, rings=4)
+            ell((0.012, 0.014, 0.0135), (0.007, 0.007, 0.003), "#ffffff", m="gloss", seg=6, rings=3)
+            if brow is not None:                                          # the shutter is its eyebrow
+                tl = radians(-brow * 1.3) * s
+
+                def sh(u, v, tl=tl):
+                    a = pi * (0.02 + 0.96 * u) ; r = 0.051 * (1 - v) + 0.051 * v
+                    x, y = 0.05 * cos(a), 0.05 * sin(a) * (1 - v) + (0.018 + 0.02 * 0) * v
+                    x, y = (0.05 * cos(a), 0.018 + (0.05 * sin(a) - 0.018 if 0.05 * sin(a) > 0.018 else 0.0) * (1 - v))
+                    return (x * cos(tl) - y * sin(tl), x * sin(tl) + y * cos(tl), 0.014 + 0.010 * (1 - (x / 0.05) ** 2))
+                patch(sh, 8, 1, lambda u, v: dk if v < 0.5 else d, thick=0.005, m="metal")
+        with at(T((s * 0.152, 0.012, -0.012), (0, s * 90, 0))):           # bolts for ears
+            loft([R(-0.02, 0.046, c=d), R(0.012, 0.046, c=mid), R(0.016, 0.04, c="#e2b85a")], seg=6, m="metal", caps="ff")
+            loft([R(0.012, 0.024, c=d), R(0.036, 0.022, c=mid)], seg=8, m="metal", caps="fr", dome=0.4)
+    for i in range(9):                                                    # rivets along the brow band
+        a = radians(-80 + i * 20)
+        ell((sin(a) * 0.163, 0.012 - cos(a) * 0.172, 0.09), (0.008, 0.008, 0.008), "#e2b85a", m="metal", seg=6, rings=3)
+    up_ = 0.014 if mouth == "smile" else 0.0                              # the jaw plate: hinged, with a grille for a mouth
+    patch(lambda u, v: ((u * 2 - 1) * (0.088 - 0.016 * (1 - v)), -0.150 - 0.016 * cos((u * 2 - 1) * 1.3) + 0.022 * (1 - v), -0.150 + 0.072 * v + up_ * (u * 2 - 1) ** 2), 8, 3,
+          lambda u, v: "#c99a40" if 0.1 < v < 0.9 else "#e6bc60", thick=0.012, m="metal", crown=0.004)
+    for i in range(6):
+        u = (i + 0.5) / 6 * 2 - 1
+        pipe([(u * 0.058, -0.171 - 0.012 * cos(u * 1.1), -0.128 + up_ * u * u), (u * 0.06, -0.181 - 0.010 * cos(u * 1.1), -0.098 + up_ * u * u)], 0.0052, "#2c1e0c", seg=5, m="gloss")
+    B.headf = f
+
+
+def tusk_face(B, brow, brow_c, mouth, tilt, iris, dens, box, open_):
+    """Tuskling: a boar's long snout and tusks, a heavy brow over small bright eyes, ragged ears."""
+    sk, sm = B.o.skin, B.o.skin_m
+    f = F.soft(0.06, F.SE((0, 0.016, 0.035), (0.158, 0.166, 0.15)), F.SE((0, -0.04, -0.06), (0.135, 0.108, 0.108)))
+    f = F.soft(0.04, f, F.sym(F.SE((0.09, -0.06, -0.1), (0.055, 0.07, 0.05))), F.SE((0, -0.115, -0.142), (0.062, 0.06, 0.034)))
+    f = F.soft(0.035, f, F.cone((0, -0.12, 0.012), (0, -0.215, -0.045), 0.056, 0.054, (1.12, 1, 0.92)))
+    f = F.soft(0.02, f, F.sym(F.cone((0.018, -0.158, 0.062), (0.108, -0.118, 0.064), 0.026, 0.022)), F.SE((0, -0.258, -0.042), (0.058, 0.020, 0.046)))
+    f = F.cut(0.010, f, F.sym(F.SE((0.024, -0.284, -0.040), (0.0125, 0.02, 0.017), (0, 18, 0))))
+    f = F.cut(0.022, f, F.sym(F.SE((0.078, -0.176, 0.016), (0.034, 0.028, 0.026))))
+    f = F.cut(0.010, f, F.chain([(-0.074, -0.142, -0.098), (0, -0.225, -0.110), (0.074, -0.142, -0.098)], [0.005, 0.006, 0.005], 0.004))
+    f = F.bump(f, lambda P: 0.0045 * F.ridge(P[:, 1] * 210) * F.bell(P[:, 1], -0.185, 0.035) * (P[:, 2] > -0.02))      # wrinkles over the snout
+    sc = F.C(sk)
+
+    def paint(P, N):
+        ax = np.abs(P[:, 0]); y, z = P[:, 1], P[:, 2]
+        c = np.tile(sc, (len(P), 1)) * (1 + 0.2 * (fbm(P, 15, 4, 2) - 0.5))[:, None]
+        c = F.mixp(c, np.tile(F.C("#e8a898"), (len(P), 1)), F.smooth(-0.2, -0.262, y) * 0.9)
+        c = F.mixp(c, np.tile(sc * 0.55, (len(P), 1)), F.smooth(0.075, 0.16, z) * 0.6 + F.smooth(0.0, 0.1, y) * 0.3)
+        nos = np.exp(-(((ax - 0.024) / 0.013) ** 2 + ((z + 0.04) / 0.017) ** 2)) * (y < -0.25)
+        c = c * (1 - 0.85 * nos)[:, None]
+        eye_ = np.exp(-(((ax - 0.076) / 0.045) ** 2 + ((z - 0.016) / 0.034) ** 2)) * (y < -0.07)
+        c = c * (1 - 0.42 * eye_)[:, None]
+        mo = F.bell(z, -0.102 - 0.05 * np.clip(-y - 0.2, 0, 1), 0.010) * (y < -0.12)
+        return c * (1 - 0.5 * mo)[:, None]
+    clay(f, (-0.25, -0.31, -0.23), (0.25, 0.23, 0.23), paint, m=sm, h=0.0068, tris=1150, dens=dens)
+    for s in (1, -1):
+        F.eye(0.077, 0.016, F.surf_y(f, 0.077, 0.016) + 0.013, s, rx=0.029, rz=0.023, iris="#c8701e", tilt=tilt + 0.25, open_=open_, lid=tone(sk, 0.82), lash="#241410", skm=sm, iris_k=0.95)
+        if brow is not None:
+            F.brow_tuft(f, s, brow_c if brow_c != "hair_brown" else "#4a3428", x0=0.026, x1=0.118, z=0.074, tilt=-brow / 9.0, thick=1.45)
+        pipe([(s * 0.062, -0.19, -0.114), (s * 0.084, -0.226, -0.106), (s * 0.104, -0.250, -0.062), (s * 0.104, -0.250, -0.012), (s * 0.092, -0.240, 0.026)], [0.021, 0.022, 0.018, 0.0115, 0.0025],
+             ["#c9a878", "#e2cfa6", "#f2e6c8", "#fbf4e2", "#fffaf0"], seg=8, m="gloss")
+        # ragged leaf ears, out and up, with a notch in the left one
+        base = Vector((s * 0.128, 0.03, 0.085)); d = Vector((s * 0.155, 0.02, 0.10)); side = Vector((-s * 0.5, 0.35, 0.72)).normalized()
+
+        def earf(u, v, base=base, d=d, side=side, s=s):
+            nk = 0.7 if (s > 0 and 0.45 < v < 0.62 and u > 0.7) else 1.0
+            k = (sin(pi * min(1, (v * 0.94 + 0.06) ** 0.8)) * 0.058 + 0.03 * (1 - v) ** 2) * (u * 2 - 1) * nk
+            return tuple(base + d * v + side * k + Vector((0, 0.05 * (1 - (u * 2 - 1) ** 2) * (1 - v * 0.6), -0.05 * v * v)))
+        patch(earf, 5, 5, lambda u, v: mixc(tone(sk, 0.95), "#d98a7c", 0.75 * (1 - abs(u * 2 - 1)) * (1 - v * 0.5)), thick=0.012, m=sm, inner=tone(sk, 0.62))
+    B.headf = f
 
 
 def _hairc(B, c):
     """Hair colour for the race: brassborn hair is cast copper, fae hair is pastel."""
     if B.o.race == "brassborn":
-        return "#b5673a"
+        return "#c06c3a"
     if B.o.race == "glimmerfae":
-        return mixc(c, "#f2e6ff", 0.45)
+        return mixc(mixc(c, "#c8a0f0", 0.45), "#f2e6ff", 0.3)
     return c
 
 
-def hair(B, style="short", c="hair_brown"):
+def hair(B, style="short", c="hair_brown", hat=False):
+    """Hair in combed locks. The low base stays under helmets and hats; what stands up goes in the "hat" part.
+    hat=True: the class wears a hat, so nothing may rise above the crown."""
     if B.o.race == "mosskin":          # the cap is its hair
         return
     c = _hairc(B, c)
-    hm = "metal" if B.o.race == "brassborn" else "cloth"
+    hm = "brass" if B.o.race == "brassborn" else "hair"
+    cd = tone(c, 0.6)
+    LK = lambda pts, r, **k: lock(pts, r, c, k.pop("c2", cd), m=hm, **k)
     with at(B.headM, "head"):
-        c2 = tone(c, 0.72)
         if style == "bald":
             return
         if style == "slick":
-            ell((0, 0.02, 0.05), (0.166, 0.176, 0.142), c, c2=c2, m="gloss")
-            with part("hat"):
-                ell((0, -0.105, 0.125), (0.11, 0.06, 0.04), c, m="gloss", seg=8, rings=4)
+            h = lambda P: 0.0045 * ((np.abs(np.cos(P[:, 0] * 95 + 2 * noise(P, 6, 3))) ** 0.7) * 2 - 1.2) * F.smooth(-0.2, 0.0, P[:, 1])
+            F.hair_mesh(F.scalp(0.013, 0.083, -0.004, -0.10), h, c, tris=520, m="gloss" if hm == "hair" else hm, amp=0.006)
+            with part("hat"):         # the quiff, combed back
+                q = F.soft(0.02, F.cone((-0.05, -0.135, 0.115), (0.06, -0.12, 0.13), 0.03, 0.034), F.SE((0.0, -0.06, 0.155), (0.10, 0.10, 0.05)))
+                F.hair_mesh(q, lambda P: 0.005 * ((np.abs(np.cos(P[:, 0] * 95)) ** 0.7) * 2 - 1.2), c, tris=300, m="gloss" if hm == "hair" else hm, amp=0.006)
             return
-        ell((0, 0.024, 0.048), (0.17, 0.18, 0.156), c, c2=c2, m=hm)
-        if style == "bob":
-            ell((0, 0.035, -0.03), (0.182, 0.165, 0.15), c, c2=c2, m=hm)
-        if style == "long":
-            ell((0, 0.06, -0.08), (0.175, 0.14, 0.2), c, c2=c2, m=hm)
+        long_ = style in ("bob", "long")
+        base = F.scalp(0.018, 0.088, -0.002, {"bob": -0.12, "long": -0.14}.get(style, -0.105))
+        if style in ("bun", "pony"):
+            h = lambda P: 0.0055 * ((np.abs(np.cos(np.arctan2(P[:, 0], P[:, 2] - 0.02) * 9 + 2 * noise(P, 8, 4))) ** 0.7) * 2 - 1.2)
+        else:
+            h = F.strands(11, 0.0075)
+        if long_:
+            z0 = -0.115 if style == "bob" else -0.23
+            sides = F.sym(F.cone((0.138, 0.0, 0.03), (0.150, 0.01, z0 + 0.05), 0.045, 0.036, (1, 1.5, 1)))
+            back = F.box_((0, 0.10, (0.04 + z0) / 2), (0.135, 0.062, (0.10 - z0) / 2), 0.05)
+            base = F.soft(0.04, base, sides, back)
+        F.hair_mesh(base, h, c, tris=700 if long_ else 420 if hat else 520, m=hm)
+        # loose locks at the hairline: sideburns, nape and (without a hat) a swept fringe
+        for s in (1, -1):
+            if not long_:
+                LK([(s * 0.150, -0.045, 0.045), (s * 0.160, -0.05, 0.0), (s * 0.156, -0.056, -0.05)], 0.017, up=(s, 0, 0))
+            for i in range(4 if style not in ("bun", "pony") else 2):
+                x = s * (0.03 + 0.035 * i); y = 0.165 - 0.012 * i * i * 0.6
+                if not long_:
+                    LK([(x, y, -0.03), (x * 1.04, y + 0.014, -0.08), (x * 1.1, y + 0.006, -0.128 + 0.008 * i)], 0.026, up=(x * 3, 1, 0))
+                else:
+                    zt = z0 - 0.004 * (i % 2)
+                    LK([(x * 1.25, y - 0.01, z0 + 0.09), (x * 1.3, y + 0.0, z0 + 0.03), (x * 1.18, y - 0.016, zt - 0.03)], 0.034, up=(x * 3, 1, 0))
+            if long_:
+                LK([(s * 0.135, -0.075, 0.10), (s * 0.166, -0.080, 0.03), (s * 0.170, -0.072, -0.05), (s * 0.150, -0.080, z0 + 0.015)], 0.030, up=(s, -0.5, 0))
+        fr = {"short": 0.10, "curly": 0.10, "spiky": 0.1}.get(style)
+        if fr and not hat:
+            pass
         with part("hat"):               # everything that would poke through a helmet
-            if style in ("short", "bun", "pony"):
-                ell((0, -0.11, 0.125), (0.125, 0.07, 0.05), c, seg=8, rings=4, m=hm)
+            if style in ("bun", "pony", "bob", "long") and not hat:        # a parted fringe
+                for s, x0, n in ((1, -0.02, 5), (-1, -0.03, 4)):
+                    for i in range(n):
+                        t = i / n; x = x0 + s * (0.018 + 0.028 * i)
+                        LK([(x0 + s * 0.012 * i, -0.105, 0.168 - 0.004 * i), (x + s * 0.02, -0.155 + 0.02 * t, 0.142 - 0.012 * i), (x + s * 0.05, -0.150 + 0.045 * t, 0.088 - 0.012 * i)], 0.030, up=(0, -1, 0.7))
             if style == "bun":
-                ell((0, 0.10, 0.19), (0.08, 0.08, 0.075), c, c2=c2, seg=10, rings=5, m=hm)
-            if style in ("bob", "long"):
-                ell((0, -0.105, 0.125), (0.135, 0.07, 0.055), c, seg=8, rings=4, m=hm)
+                g = lambda P: 0.007 * ((np.abs(np.cos(np.arctan2(P[:, 0], P[:, 1] - 0.10) * 3.5 + (P[:, 2] - 0.2) * 34)) ** 0.7) * 2 - 1.2)
+                F.hair_mesh(F.SE((0, 0.10, 0.215), (0.080, 0.080, 0.062)), g, tone(c, 1.06), tris=360, m=hm, tip=1)
+                torus(0.058, 0.014, cd, (0, 0.092, 0.168), rot=(8, 0, 0), seg=12, tseg=5, m=hm)
+            if style == "short" and not hat:                               # a tousled top swept to one side
+                for i, (x, y, z, dx, dy, dz, r) in enumerate(((-0.10, -0.07, 0.145, 0.06, -0.085, 0.012, 0.036), (-0.055, -0.09, 0.165, 0.07, -0.085, 0.02, 0.04), (0.0, -0.095, 0.172, 0.075, -0.078, 0.014, 0.042), (0.05, -0.08, 0.166, 0.075, -0.06, -0.004, 0.038),
+                                                              (-0.07, -0.02, 0.182, 0.085, -0.055, 0.032, 0.042), (0.0, -0.02, 0.196, 0.085, -0.05, 0.022, 0.044), (0.06, 0.0, 0.18, 0.08, -0.03, -0.01, 0.04), (-0.09, 0.04, 0.17, 0.05, 0.02, 0.034, 0.04), (0.0, 0.06, 0.19, 0.055, 0.045, 0.016, 0.044), (0.07, 0.08, 0.155, 0.055, 0.045, -0.01, 0.04))):
+                    LK([(x - dx * 0.35, y - dy * 0.5, z - 0.02), (x, y, z + 0.018), (x + dx * 0.6, y + dy * 0.6, z + dz + 0.014), (x + dx, y + dy, z + dz - 0.02)], r, up=(0, -0.2, 1))
             if style == "spiky":
-                for i, (x, y, z, rz) in enumerate(((0, -0.1, 0.16, -30), (-0.08, -0.05, 0.17, -10), (0.08, -0.05, 0.17, -10), (0, 0.02, 0.2, 10),
-                                                    (-0.09, 0.06, 0.16, 25), (0.09, 0.06, 0.16, 25), (0, 0.12, 0.15, 40))):
-                    ell((x, y, z), (0.05, 0.05, 0.085), c if i % 2 else tone(c, 1.12), seg=6, rings=4, rot=(rz, x * 220, 0), m=hm)
-            if style == "curly":
-                for i, (x, y, z) in enumerate(((0, -0.1, 0.15), (-0.1, -0.06, 0.13), (0.1, -0.06, 0.13), (-0.14, 0.03, 0.09), (0.14, 0.03, 0.09),
-                                               (0, 0.02, 0.19), (-0.09, 0.1, 0.15), (0.09, 0.1, 0.15), (0, 0.15, 0.08), (-0.13, 0.1, 0.02), (0.13, 0.1, 0.02))):
-                    ell((x, y, z), 0.068, c if i % 2 else tone(c, 1.15), seg=8, rings=5, m=hm)
+                for i, (a, r_, h_, k) in enumerate(((0, 0.0, 0.11, 1.0), (180, 0.075, 0.10, 1.0), (120, 0.09, 0.095, 0.95), (240, 0.09, 0.095, 0.95), (60, 0.085, 0.09, 0.95), (300, 0.085, 0.09, 0.95), (0, 0.09, 0.085, 0.9), (150, 0.13, 0.08, 0.8), (210, 0.13, 0.08, 0.8), (90, 0.14, 0.07, 0.8), (270, 0.14, 0.07, 0.8), (30, 0.135, 0.07, 0.8), (330, 0.135, 0.07, 0.8))):
+                    x, y = sin(radians(a)) * r_, cos(radians(a)) * r_ + 0.01; z = 0.036 + 0.165 * (max(0, 1 - (r_ / 0.18) ** 2)) ** 0.5
+                    LK([(x * 0.9, y * 0.9, z - 0.03), (x * 1.1, y * 1.1 - 0.01, z + h_ * 0.4), (x * 1.32, y * 1.3 - 0.03, z + h_)], 0.052 * k, up=(x + 0.001, y, 0.0) if r_ else (0, -1, 0), c2=tone(c, 1.25))
+            if style == "curly" and not hat:
+                for i in range(18):
+                    a = i * 2.4; r_ = 0.155 * (i / 18) ** 0.5; x, y = cos(a) * r_, sin(a) * r_ + 0.01; z = 0.04 + 0.155 * (max(0, 1 - (r_ / 0.17) ** 2)) ** 0.5
+                    curl(c, (x, y, z), 0.044, i, hm)
+        if style == "curly":
+            for i in range(14):                                            # curls all round, under the hat brim too
+                a = radians(-128 + 256 * i / 13) + pi / 2; z = 0.05 - 0.075 * (i % 2) - 0.02 * abs(cos(a))
+                curl(c, (cos(a) * 0.168, sin(a) * 0.168 + 0.012, z), 0.045, i, hm)
     if style == "pony":                 # the tail swings on its own bone
         bone(B, "sp_hair", (0, 0.19 * B.o.head, head_z(B) + 0.06 * B.o.head), "head")
         with at(B.headM, "sp_hair"):
-            ell((0, 0.19, 0.06), (0.05, 0.06, 0.06), c, seg=8, rings=4, w="head", m=hm)
-            ell((0, 0.225, -0.06), (0.045, 0.05, 0.13), c, c2=c2, seg=8, rings=5, rot=(-12, 0, 0), m=hm)
+            torus(0.034, 0.014, "red", (0, 0.192, 0.062), rot=(70, 0, 0), seg=10, tseg=5, w="head")
+            tail = F.soft(0.03, F.chain([(0, 0.185, 0.066), (0, 0.24, 0.05), (0, 0.258, -0.03), (0, 0.235, -0.13), (0.01, 0.22, -0.20)], [0.026, 0.044, 0.05, 0.038, 0.008], 0.02))
+            F.hair_mesh(tail, lambda P: 0.006 * ((np.abs(np.cos(P[:, 0] * 80 + 2 * np.sin(P[:, 2] * 14))) ** 0.7) * 2 - 1.2), c, tris=300, lo=(-0.1, 0.13, -0.24), hi=(0.1, 0.34, 0.13), m=hm, tip=0.8)
 
 
-def beard(B, c="hair_brown", stache=True, chin=True, big=1.0):
+def curl(c, p, r, i, m="hair"):
+    """A tight curl: a lumpy little ball with a twist in it."""
+    a = i * 1.7
+    with at(T(p, (i * 53 % 360, i * 91 % 360, i * 37 % 360))):
+        pts = [(r * 0.55 * cos(t * 2.1 + a), r * 0.55 * sin(t * 2.1 + a), r * (t * 0.42 - 0.62)) for t in range(4)]
+        pipe(pts, [r * 0.42, r * 0.6, r * 0.58, r * 0.3], [tone(c, 0.8), tone(c, 1.1 + 0.12 * (i % 3 - 1)), tone(c, 1.0), tone(c, 0.8)], seg=5, m=m)
+
+
+def beard(B, c="hair_brown", stache=True, chin=True, big=1.0, style="curl"):
     if B.o.race == "mosskin":
         return
     c = _hairc(B, c)
-    hm = "metal" if B.o.race == "brassborn" else "cloth"
+    hm = "brass" if B.o.race == "brassborn" else "hair"
+    tusk, brass = B.o.race == "tuskling", B.o.race == "brassborn"
     with at(B.headM, "head"):
         if chin:
-            ell((0, -0.095, -0.12), (0.115 * big, 0.085, 0.09 * big), c, c2=tone(c, 0.75), seg=10, rings=5, m=hm)
-        if stache and B.o.race not in ("tuskling", "brassborn"):
+            f = F.soft(0.03, F.SE((0, -0.105, -0.155), (0.075 * big, 0.052, 0.062 * big)), F.sym(F.cone((0.128, -0.018, -0.03), (0.07, -0.085, -0.135), 0.024, 0.044 * big)))
+            if not brass and not tusk:
+                f = F.cut(0.014, f, F.SE((0, -0.185, -0.098), (0.040, 0.05, 0.017)))
+            elif brass:
+                f = F.cut(0.014, f, F.box_((0, -0.2, -0.105), (0.095, 0.07, 0.045), 0.02))
+            h = lambda P: 0.007 * ((np.abs(np.cos(np.arctan2(P[:, 0], -P[:, 1] + 0.02) * 9 + 2.2 * noise(P, 9, 12) + P[:, 2] * 8)) ** 0.7) * 2 - 1.2)
+            F.hair_mesh(f, h, c, tris=420, lo=(-0.2, -0.22, -0.28), hi=(0.2, 0.06, 0.05), m=hm, tip=0.8)
+        if stache and not tusk and not brass:
             for s in (1, -1):
-                ell((s * 0.042, -0.168, -0.072), (0.052 * big, 0.022, 0.024 * big), c, seg=8, rings=4, rot=(0, s * 18, 0), m=hm)
+                k = big
+                pts = [(s * 0.004, -0.196, -0.068), (s * 0.030 * k, -0.196, -0.078), (s * 0.062 * k, -0.176, -0.092 - 0.004 * k), (s * 0.090 * k, -0.150, -0.088), (s * 0.106 * k, -0.140, -0.066)] if style == "curl" else \
+                      [(s * 0.004, -0.194, -0.068), (s * 0.030 * k, -0.192, -0.080), (s * 0.055 * k, -0.176, -0.102), (s * 0.066 * k, -0.160, -0.136)]
+                g = F.chain(pts, [0.013 * k, 0.0185 * k, 0.0145 * k, 0.008 * k, 0.003] if style == "curl" else [0.013 * k, 0.018 * k, 0.014 * k, 0.004], 0.012)
+                h = lambda P: 0.0032 * ((np.abs(np.cos((P[:, 2] + np.abs(P[:, 0]) * 0.35) * 240)) ** 0.7) * 2 - 1.2)
+                F.hair_mesh(g, h, c, tris=130, lo=(-0.16, -0.24, -0.17), hi=(0.16, -0.1, -0.03), m=hm, tip=1.0, amp=0.0035, root=0.95)
 
 
 def glasses(B, c="black", lens=None, square=False):
     if B.o.race == "brassborn":         # it has lenses already
         return
+    ey = {"mosskin": 0.074, "tuskling": 0.077, "glimmerfae": 0.066}.get(B.o.race, 0.063)
+    y = -0.186 if B.o.race != "tuskling" else -0.2
+    c1 = tone(c, 1.5)
+    mm = "metal" if c in ("gold_d", "gold", "steel") else "gloss"
     with at(B.headM, "head"):
         for s in (1, -1):
-            if square:
-                rbox((0.09, 0.012, 0.062), (s * 0.068, -0.172, 0.012), lens or "white", r=0.006, m="gloss")
-                for dz in (0.034, -0.034):
-                    rbox((0.098, 0.016, 0.012), (s * 0.068, -0.174, 0.012 + dz), c, r=0.004)
-                for dx in (0.047, -0.047):
-                    rbox((0.012, 0.016, 0.07), (s * 0.068 + dx, -0.174, 0.012), c, r=0.004)
-            else:
-                torus(0.043, 0.008, c, (s * 0.068, -0.17, 0.012), rot=(90, 0, 0), seg=10, tseg=5, m="gloss")
-                if lens:
-                    ell((s * 0.068, -0.168, 0.012), (0.04, 0.006, 0.04), lens, m="gloss", seg=10, rings=4)
-            rbox((0.012, 0.16, 0.012), (s * 0.158, -0.09, 0.02), c, r=0.004)
-        rbox((0.05, 0.012, 0.012), (0, -0.175, 0.02), c, r=0.004)
+            rx, rz = (0.047, 0.035) if square else (0.043, 0.041)
+            e = 0.5 if square else 1.0
+            with at(T((s * ey, y, 0.008), (0, 0, s * 9))):
+                pts = []
+                for i in range(14):
+                    a = 2 * pi * i / 14; ca, sa = cos(a), sin(a)
+                    pts.append((rx * math.copysign(abs(ca) ** e, ca), 0, rz * math.copysign(abs(sa) ** e, sa)))
+                pipe(pts, 0.0062 if square else 0.005, [c1 if p[2] > 0 else c for p in pts], seg=5, m=mm, closed=True)
+                if lens:                                   # a bright streak of glare instead of a sheet of glass, so the eyes stay
+                    L.prism([(-0.030, -0.018), (-0.021, -0.018), (0.004, 0.024), (-0.005, 0.024)], 0.002, lens, m="gloss")
+            pipe([(s * (ey + rx * 0.98), y + 0.006, 0.016), (s * 0.160, -0.10, 0.02), (s * 0.172, 0.0, 0.016)], 0.005, c, seg=4, m=mm)
+        pipe([(-(ey - rx), y, 0.016), (0, y - 0.005, 0.024), (ey - rx, y, 0.016)], 0.0055, c1, seg=4, m=mm)
 
 
 def shades(B, c="black"):
     if B.o.race == "brassborn":
         with at(B.headM, "head"):      # a tinted visor bar over the lenses instead
-            rbox((0.29, 0.02, 0.03), (0, -0.172, 0.05), c, r=0.008, m="gloss")
+            patch(lambda u, v: ((u * 2 - 1) * 0.14, -0.196 + 0.03 * (u * 2 - 1) ** 2, 0.032 + 0.042 * v), 8, 2, c, thick=0.012, m="gloss", crown=0.004)
         return
-    with at(B.headM, "head"):
-        rbox((0.30, 0.03, 0.062), (0, -0.158, 0.018), c, r=0.014, m="gloss")
+    y = -0.172 - (0.02 if B.o.race == "tuskling" else 0)
+    with at(B.headM, "head"):          # wrap-round shades: one bevelled lens a side, a glint, a brow bar
         for s in (1, -1):
-            rbox((0.014, 0.17, 0.02), (s * 0.158, -0.08, 0.03), c, r=0.005, m="gloss")
-            rbox((0.05, 0.008, 0.012), (s * 0.085, -0.176, 0.034), "grey_l", r=0.003, m="gloss", rot=(0, 20, 0))
+            def lens(u, v, s=s):
+                a = (0.10 + 1.0 * (u if s > 0 else 1 - u))
+                top_, bot = 0.040, -0.026 + 0.018 * max(0, a - 0.75)
+                return (s * 0.162 * sin(a) * 1.0, y * 1.0 + 0.118 * (1 - cos(a)) - 0.004, bot + (top_ - bot) * v)
+            patch(lens, 7, 3, lambda u, v: "#08080c" if v < 0.4 else "#1a1c28" if v < 0.8 else "#3c4258", thick=0.012, m="gloss", crown=0.005)
+            pipe([(s * 0.150, -0.10, 0.03), (s * 0.166, -0.04, 0.026), (s * 0.170, 0.02, 0.016)], 0.008, c, seg=5, m="gloss")
+        pipe([(-0.03, y - 0.004, 0.022), (0, y - 0.012, 0.027), (0.03, y - 0.004, 0.022)], 0.008, c, seg=5, m="gloss")
 
 
 # Class hats live in the "hat" part: chars.js hides it when a helmet is equipped, and a mosskin (whose cap is
 # its hat) is built without it.
 def ballcap(B, c, brim=None, logo=None, back=False, up=16):
+    bc = brim or tone(c, 0.8)
+    dome = F.lathe([(0.048, 0.180, 0.190, 0.008), (0.09, 0.181, 0.191, 0.008), (0.14, 0.166, 0.176, 0.006), (0.18, 0.132, 0.142, 0.006), (0.205, 0.088, 0.096, 0.008), (0.222, 0.03, 0.034, 0.01)])
+
+    def h(P):                                  # six panels with a pressed seam between them, a slouch at the back
+        a = np.arctan2(P[:, 0], P[:, 1]); r_ = np.hypot(P[:, 0], P[:, 1])
+        return -0.0055 * np.exp(-((np.abs(((a / (pi / 3)) % 1.0) - 0.5) - 0.5) / 0.07) ** 2) * F.smooth(0.02, 0.07, r_) + 0.008 * (fbm(P, 9, 81, 2) - 0.5) + 0.003 * F.ridge(P[:, 2] * 150) * F.bell(P[:, 2], 0.07, 0.025)
     with at(B.headM, "head"), part("hat"):
-        ell((0, 0.012, 0.1), (0.18, 0.19, 0.125), c, c2=tone(c, 0.8), seg=14)
-        y = 0.2 if back else -0.185
-        ell((0, y, 0.088 if not back else 0.07), (0.125, 0.085, 0.017), brim or tone(c, 0.8), rot=(-up if not back else 8, 0, 0), seg=12, rings=4)
-        ell((0, 0.012, 0.226), (0.022, 0.022, 0.012), brim or tone(c, 0.8), seg=6, rings=4)
-        if logo:
-            ell((0, -0.158, 0.15), (0.045, 0.012, 0.035), logo, seg=8, rings=4, rot=(-32, 0, 0))
+        clay(F.both(0.004, F.bump(dome, h), lambda P: 0.052 - P[:, 2]), (-0.21, -0.22, 0.03), (0.21, 0.22, 0.25), F.dye(c, h, 0.006, mott=0.12, seed=12, z0=0.05, z1=0.12, low=0.75), h=0.009, tris=520)
+        sg = 1 if back else -1
+        y0 = 0.150 if back else -0.148
+
+        def bill(u, v):                        # a curved peak
+            a = (u * 2 - 1); wx = 0.132 * (1 - 0.10 * v ** 2)
+            ln = 0.135 * (1 - abs(a) ** 2.6 * 0.75)
+            return (a * wx, y0 + 0.055 * (abs(a) ** 2) * -sg + sg * ln * v, 0.066 - 0.030 * a * a * (0.4 + 0.6 * v) - (0.022 if not back else 0.034) * v ** 1.6 + (0 if not back else 0.0))
+        if back:
+            patch(lambda u, v: bill(1 - u, v), 8, 4, lambda u, v: tone(bc, 1.15) if v > 0.9 else bc, thick=0.012, inner=tone(bc, 0.45))
+        else:
+            patch(lambda u, v: bill(1 - u, v), 8, 4, lambda u, v: tone(bc, 0.45), thick=0.010, inner=bc)
+        ell((0, 0.01, 0.226), (0.017, 0.017, 0.009), bc, seg=8, rings=4)
+        if logo:                               # an embroidered patch
+            if back:
+                return
+            with at(T((0, -0.183, 0.125), (-26, 0, 0))):
+                loft_disc((0, 0, 0), 0.040, 0.034, logo, tone(bc, 0.9))
+
+
+def loft_disc(c, rx, rz, color, edge=None, t=0.008, m="cloth", seg=12, w=None, n=2.0):
+    """A flat, bevelled disc / patch that faces -Y."""
+    e = edge or tone(color, 0.7)
+    with at(T(c, (90, 0, 0))):
+        loft([R(-0.004, rx, rz, e, w=w), R(t * 0.55, rx, rz, e), R(t, rx * 0.9, rz * 0.9, e), R(t, rx * 0.84, rz * 0.84, color)], seg=seg, m=m, caps="ff", n=n)
 
 
 def visor_hat(B, c="visor"):
     with at(B.headM, "head"), part("hat"):
-        loft([R(0.058, 0.17, 0.178, c, y=0.005), R(0.115, 0.166, 0.174, c, y=0.005)], seg=14, caps="ff")
-        ell((0, -0.19, 0.105), (0.145, 0.09, 0.016), c, rot=(-20, 0, 0), seg=12, rings=4)
+        loft([R(0.052, 0.166, 0.174, tone(c, 0.6), y=0.008), R(0.056, 0.180, 0.190, c, y=0.008), R(0.085, 0.183, 0.193, tone(c, 1.08), y=0.006), R(0.112, 0.178, 0.188, c, y=0.006), R(0.116, 0.162, 0.172, tone(c, 0.6), y=0.006)], seg=18, caps="ff")
+
+        def bill(u, v):
+            a = (1 - u) * 2 - 1; ln = 0.145 * (1 - abs(a) ** 2.4 * 0.7)
+            return (a * 0.142 * (1 - 0.08 * v), -0.150 + 0.05 * a * a - ln * v, 0.080 - 0.034 * a * a * (0.4 + 0.6 * v) - 0.018 * v ** 1.6)
+        patch(bill, 9, 4, tone(c, 0.5), thick=0.010, inner=c)
+        with at(T((0, -0.186, 0.085), (-4, 0, 0))):
+            loft_disc((0, 0, 0), 0.026, 0.020, "uniform", "white")
 
 
-def brimhat(B, c, band=None, brim=0.3, cr=0.15, ch=0.14, z=0.085, squash=1.0, tilt=(0, 0, 0), top=0.92, brim_c=None, pinch=1.0, droop=0.0, m="cloth", band_t=None):
-    """A brimmed hat. Callers put it in the "hat" part themselves (with part("hat"): brimhat(...))."""
+def brimhat(B, c, band=None, brim=0.3, cr=0.15, ch=0.14, z=0.085, squash=1.0, tilt=(0, 0, 0), top=0.92, brim_c=None, pinch=1.0, droop=0.0, m="cloth", band_t=None, curl_=0.03, straw=False, feather=None):
+    """A brimmed hat, felt or straw: a curled, uneven brim, a creased crown, a band. Callers put it in the "hat"
+    part themselves (with part("hat"): brimhat(...))."""
+    bc = brim_c or c
     with at(B.headM, "head"):
         with at(T((0, 0.01, z), tilt)):
-            bc = brim_c or c
-            loft([R(-0.014 - droop, brim * 0.97, brim * squash * 0.97, tone(bc, 0.75)), R(-droop, brim, brim * squash, bc), R(0.012, brim * 0.78, brim * squash * 0.78, bc),
-                  R(0.02, cr + 0.012, (cr + 0.012) * 1.08, c), R(0.028, cr, cr * 1.08, band or c, t=band_t), R(0.062, cr * 0.99, cr * 1.07, band or c, t=band_t),
-                  R(0.066, cr * 0.99, cr * 1.07, c, t=False if band_t else None), R(ch, cr * top * pinch, cr * top * 1.05, c)], seg=16, caps="fr", dome=0.25, m=m)
+            cw = max(cr, 0.166)
+            wob = lambda a: 0.010 * sin(a * 3 + 0.7) + 0.006 * sin(a * 5 + 2)
+
+            def br(u, v):
+                a = 2 * pi * u; rx = cw * 0.96 + (brim - cw * 0.96) * v; ry = cw * 1.02 + (brim * squash - cw * 1.02) * v
+                side = abs(cos(a)) ** 2.2
+                return (rx * cos(a), ry * sin(a), 0.004 - droop * v * 2 + curl_ * v ** 2.2 * side * 1.6 - 0.014 * v * (1 - side) + wob(a) * v ** 1.5)
+            wv = (lambda u, v: tone(bc, (1.12 if int(v * 5 + 0.5) % 2 else 0.86) * (1 + 0.05 * sin(u * 60)))) if straw else (lambda u, v: tone(bc, 1.18 if v > 0.95 else 0.88 + 0.1 * v))
+            patch(br, 26, 5 if straw else 4, wv, thick=0.011, wrap=True, inner=tone(bc, 0.55), m=m)
+            tk = top * pinch
+            crown = F.lathe([(0.0, cw, cw * 1.06, 0), (0.05, cw * 0.985, cw * 1.05, 0), (ch * 0.72, cw * (0.35 + 0.6 * top) * (0.5 + 0.5 * pinch), cw * 1.02, 0.0), (ch, cw * tk * 0.86, cw * top * 0.96, 0.002), (ch + 0.022, cw * tk * 0.55, cw * top * 0.62, 0.002)], n=2.2)
+            if pinch < 0.95 or not straw:      # the dent along the top and the two pinches at the front
+                crown = F.cut(0.03, crown, F.SE((0, 0.01, ch + 0.034), (cw * 0.24, cw * 0.78, 0.034)), F.sym(F.SE((cw * 0.80, -cw * 0.88, ch * 0.92), (0.05, 0.06, 0.06))) if pinch < 0.95 else F.SE((0, 0, 9), 0.01))
+            hh = (lambda P: 0.0035 * np.cos(P[:, 2] * 210)) if straw else (lambda P: 0.008 * (fbm(P, 8, 88, 2) - 0.5))
+            clay(F.both(0.003, F.bump(crown, hh), lambda P: -0.004 - P[:, 2]), (-0.24, -0.25, -0.02), (0.24, 0.25, ch + 0.06), F.dye(c, hh if straw else None, 0.004, mott=0.16, seed=14, z0=0.0, z1=0.09, low=0.75), m=m, h=0.0095, tris=460)
+            bd = band or tone(c, 0.6)
+            with (trim(bool(band_t))):
+                loft([R(0.008, cw * 0.99, cw * 1.05, tone(bd, 0.65)), R(0.012, cw + 0.009, cw * 1.06 + 0.009, bd), R(0.046, cw + 0.006, cw * 1.05 + 0.007, tone(bd, 1.1)), R(0.050, cw * 0.98, cw * 1.03, tone(bd, 0.65))], seg=20, caps="ff", n=2.1)
+            if feather:
+                with at(T((cw + 0.004, 0.02, 0.03), (-24, 14, 0))):
+                    feather_(feather, 0.24)
+
+
+def feather_(c, ln=0.3, wd=0.05):
+    """A quill feather standing along +Z, curling back."""
+    def f(u, v):
+        k = (u * 2 - 1) * wd * (sin(pi * min(1, v * 0.9 + 0.08)) ** 0.7) * (0.8 if int(v * 11) % 4 == 3 else 1)
+        return (0.006 * abs(u * 2 - 1), k + 0.10 * v * v, ln * v)
+    patch(f, 2, 9, lambda u, v: tone(c, 0.7 if abs(u - 0.5) < 0.1 else 1.05 + 0.25 * v), thick=0.006, crown=0.004)
 
 
 def hood(B, c, lining=None, tip=0.12, trim=None):
@@ -622,49 +984,110 @@ def hood(B, c, lining=None, tip=0.12, trim=None):
     hd = B.o.head
     bone(B, "sp_hood", (0, 0.1 * hd, head_z(B) + 0.1 * hd), "head")
     y0 = 0.09 * hd
+    z_neck = head_z(B) - 0.13 * hd
 
-    def hw(p):                          # the tip of the hood hangs on its own bone
-        t = max(0.0, min(1.0, (p.y - y0) / (0.16 * hd)))
-        return {"head": 1 - t, "sp_hood": t}
+    def hw(p):                          # the tip of the hood hangs on its own bone, the cowl on the shoulders
+        t = max(0.0, min(1.0, (p.y - y0) / (0.16 * hd))) * max(0.0, min(1.0, (p.z - z_neck) / 0.1))
+        q = max(0.0, min(1.0, (z_neck - p.z) / 0.09))
+        return {"head": (1 - t) * (1 - q), "sp_hood": t * (1 - q), "neck": q * 0.5, "chest": q * 0.5}
+    out = F.soft(0.06, F.SE((0, 0.02, 0.035), (0.198, 0.200, 0.205)), F.cone((0, 0.10, 0.12), (0, 0.20 + tip * 0.45, 0.10 - tip * 0.25), 0.12, 0.028 + 0.02 * (tip < 0.1)), F.cone((0, 0.03, -0.12), (0, 0.03, -0.20), 0.165, 0.185, (1, 0.86, 1)))
+    out = F.soft(0.03, out, F.cone((0, -0.10, 0.205), (0, 0.02, 0.24), 0.03, 0.03))                             # a peak over the brow
+    hole = F.soft(0.05, F.SE((0, -0.02, 0.012), (0.163, 0.215, 0.172)), F.cone((0, -0.2, 0.0), (0, -0.2, -0.15), 0.12, 0.11))
+    inner = F.SE((0, 0.0, 0.02), (0.17, 0.185, 0.175))
+
+    def h(P):
+        a = np.arctan2(P[:, 0], -P[:, 1]); q = noise(P, 7, 91)
+        return 0.0085 * F.ridge(P[:, 1] * 44 + np.abs(P[:, 0]) * 26 + 3 * q) * F.smooth(-0.1, 0.06, P[:, 1]) + 0.009 * F.ridge(P[:, 2] * 62 + 2 * np.cos(a) + 3 * q) * F.smooth(-0.07, -0.14, P[:, 2])
+    f = F.cut(0.012, F.bump(out, h), F.soft(0.04, hole, inner))
+    f = F.both(0.004, f, lambda P: -0.225 - P[:, 2])
+    dyec = F.dye(c, h, 0.009, mott=0.12, seed=15); lnc = F.C(ln)
+
+    def paint(P, N):
+        o_ = dyec(P, N); ins = (inner(P) < 0.012) | (hole(P) < 0.004)
+        return F.mixp(o_, np.tile(lnc, (len(P), 1)), ins * 1.0)
     with at(B.headM, "head"):
-        with at(T((0, 0, 0.01), (-90, 0, 0))):   # loft axis -> +Y (backwards); local +y is down
-            loft([R(-0.10, 0.135, 0.165, ln, w=hw), R(-0.168, 0.168, 0.2, ln, y=-0.005), R(-0.19, 0.188, 0.22, trim or c, y=-0.008), R(-0.172, 0.2, 0.23, trim or c, y=-0.008), R(-0.166, 0.202, 0.231, c, y=-0.008), R(-0.15, 0.205, 0.232, c, y=-0.008),
-                  R(-0.04, 0.208, 0.232, c, y=-0.005), R(0.08, 0.19, 0.205, c, y=-0.02), R(0.17, 0.12, 0.13, tone(c, 0.9), y=-0.06 - tip * 0.3),
-                  R(0.22 + tip * 0.3, 0.05, 0.055, tone(c, 0.85), y=-0.1 - tip * 0.6)], seg=14, caps="fr", n=2.2)
+        clay(f, (-0.25, -0.26, -0.24), (0.25, 0.36 + tip, 0.29), paint, w=hw, h=0.0095, tris=1050)
+        # the hem round the face, rolled and stitched
+        pts = []
+        for i in range(18):
+            a = -2.45 + 4.9 * i / 17
+            d = np.array([sin(a), 0, cos(a)])
+            # walk outwards to where the cloth begins
+            y = -0.125 - 0.035 * max(0, cos(a)); rr = np.linspace(0.08, 0.27, 120); Q = np.stack([d[0] * rr, np.full(120, y), 0.012 + d[2] * rr], 1); v_ = f(Q)
+            j = int(np.argmax(v_ < 0)) if (v_ < 0).any() else 60
+            pts.append((d[0] * (rr[j] + 0.012), y - 0.012, 0.012 + d[2] * (rr[j] + 0.012)))
+        tc = trim or tone(c, 1.25)
+        pipe(pts, 0.0135, tc, seg=6, w=hw)
 
 
 def collar(B, c, z=1.44, r=0.115, h=0.05, gap=50, tilt=0.03):
+    """A turned-down collar: a stand round the neck and two pointed leaves that fold over it."""
+    rr = max(r, 0.094 * B.o.neck)
+    g = radians(gap / 2)
     with reg("chest", True):
-        shell([R(z - 0.03, r + 0.022, r + 0.012, c, y=0.0, w="chest"), R(z + h + 0.012, r + tilt + 0.02, r + tilt + 0.01, c, y=0.0, w={"chest": 0.5, "neck": 0.5})], 270 + gap / 2, 630 - gap / 2, seg=12, thick=0.02)
+        def leaf(u, v):
+            a = g + (2 * pi - 2 * g) * u - pi / 2
+            k = 1 - abs(u * 2 - 1); pt = max(0.0, 1 - k / 0.16)               # the points hang lower at the front
+            ro = rr + 0.006 + 0.052 * sin(v * pi * 0.62) + tilt * 0.4
+            zz = z + h * 0.9 - (0.052 + 0.045 * pt ** 1.5) * v ** 1.2 + 0.012 * sin(pi * min(1, v * 2))
+            return (ro * cos(a), ro * sin(a) * 0.92 + 0.004, zz + 0.012 * (1 if sin(a) > 0 else 0))
+        patch(lambda u, v: leaf(u, 1 - v), 16, 4, lambda u, v: tone(c, 1.14 if v < 0.1 or u < 0.03 or u > 0.97 else 0.95), thick=0.010, w=lambda p: {"chest": 0.7, "neck": 0.3}, inner=tone(c, 0.6))
 
 
 # ------------------------------------------------------------------ helmets and shoulder pieces (parts "helm" / "shoulders")
 # One per armour type; each class calls the one for its armour with its own colours. Region "head" / "shoulders":
 # the trim (crest, band, rims) takes the rarity colour of the equipped piece.
+def _dome(prof, c, h=None, m="metal", tris=520, z0=None, face_cut=None, n=2.1, seed=16):
+    """A beaten skull cap from a profile, with an optional opening for the face."""
+    f = F.lathe(prof, n=n)
+    dent = lambda P: (h(P) if h else 0) - 0.007 * np.clip((noise(P, 8, seed) - 0.7) * 5, 0, 1)
+    f = F.bump(f, dent)
+    if face_cut:
+        f = F.cut(0.008, f, face_cut)
+    hi = prof[-1][0] + 0.03; r_ = max(p[2] for p in prof) + 0.03
+    clay(f, (-r_, -r_, prof[0][0] - 0.02), (r_, r_ + 0.02, hi), F.dye(c, h, 0.006, mott=0.26 if m == "metal" else 0.2, seed=seed, z0=prof[0][0], z1=prof[0][0] + 0.12, low=0.78), m=m, h=0.009, tris=tris)
+
+
+def _rivets(rx, ry, z, c, n=10, a0=-80, a1=260, y=0.01, r=0.0085, m="metal"):
+    for i in range(n):
+        a = radians(a0 + (a1 - a0) * (i + 0.5) / n)
+        ell((cos(a) * rx, y + sin(a) * ry, z), r, c, seg=6, rings=3, m=m)
+
+
 def _helm_moss(B, c, m):
     """A mosskin wears its helmet as a band under the cap and a finial on top of it."""
     with at(B.headM, "head"), part("helm"), reg("head"):
-        loft([R(0.012, 0.176, 0.184, c), R(0.03, 0.186, 0.194, c, t=True), R(0.085, 0.186, 0.194, c, t=True), R(0.094, 0.176, 0.184, c, t=False)], seg=14, caps="ff", m=m)
-        rbox((0.03, 0.03, 0.11), (0, -0.19, 0.0), c, r=0.008, m=m)
-        with at(T((0, 0.012, 0.062), (-10, 0, 0)), "sp_cap"), trim():
-            loft([R(0.135, 0.06, c=c), R(0.16, 0.044), R(0.2, 0.028), R(0.27, 0.004)], seg=8, caps="fp", m=m)
-            ell((0, 0, 0.2), 0.046, c, seg=8, rings=5, m=m)
+        loft([R(0.02, 0.150, 0.150, tone(c, 0.6)), R(0.024, 0.172, 0.172, c, t=True), R(0.040, 0.178, 0.178, tone(c, 1.15), t=True), R(0.075, 0.176, 0.176, c, t=True), R(0.088, 0.17, 0.17, tone(c, 0.7), t=True)], seg=18, caps="ff", m=m)
+        patch(lambda u, v: ((u * 2 - 1) * 0.021 * (1 - 0.5 * (1 - v)), -0.176 - 0.012 * (1 - v), -0.05 + 0.10 * v), 2, 3, c, thick=0.012, m=m)
+        with at(T((0, 0.012, 0.075), (-9, 0, 0)), "sp_cap"):
+            for i in range(4):                                       # straps over the cap, buckled to the finial
+                a = radians(45 + i * 90)
+                pipe([(cos(a) * r_, sin(a) * r_, z_) for r_, z_ in ((0.296, 0.0), (0.27, 0.075), (0.2, 0.134), (0.11, 0.172), (0.04, 0.185))], 0.011, tone(c, 0.8), seg=5, m=m)
+            with trim():
+                loft([R(0.160, 0.066, c=tone(c, 0.7)), R(0.172, 0.070, c=c), R(0.186, 0.050), R(0.205, 0.030), R(0.222, 0.044, c=tone(c, 1.2)), R(0.24, 0.044), R(0.262, 0.024), R(0.315, 0.003)], seg=10, caps="fp", m=m)
 
 
 def helm_plate(B, c="steel", c2="steel_d", crest="red", visor=True):
     if B.o.race == "mosskin":
         return _helm_moss(B, c, "metal")
+    tusk = B.o.race == "tuskling"
     with at(B.headM, "head"), part("helm"), reg("head"):
-        loft([R(-0.04, 0.186, 0.196, c2, y=0.012), R(0.0, 0.192, 0.202, c, y=0.01), R(0.07, 0.19, 0.2, c, y=0.01), R(0.13, 0.172, 0.186, c, y=0.014), R(0.18, 0.128, 0.14, c, y=0.018), R(0.212, 0.066, 0.074, c, y=0.02)],
-             seg=14, m="metal", caps="fr", dome=0.3, n=2.15)
-        loft([R(0.032, 0.199, 0.209, c2, y=0.01, t=True), R(0.1, 0.199, 0.209, c2, y=0.01, t=True)], seg=14, m="metal", caps="ff")      # brow band
-        if visor:
-            rbox((0.034, 0.03, 0.15), (0, -0.196, 0.0), c2, r=0.01, m="metal")                                                              # nose guard
-        for s in (1, -1):                                                                                                                  # cheek plates
-            with at(T((s * 0.168, -0.06, -0.075), (0, 0, s * 18))):
-                rbox((0.03, 0.14, 0.13), (0, 0, 0), c, r=0.012, m="metal")
-        with at(T(rot=(0, 0, -90))), trim():                                                                                               # the crest
-            prism([(-0.17, 0.15), (-0.1, 0.265), (0.02, 0.305), (0.15, 0.26), (0.21, 0.13), (0.1, 0.2), (-0.06, 0.215)], 0.032, crest, bevel=0.008)
+        cutf = F.soft(0.02, F.box_((0, -0.22, -0.075), (0.108 if not tusk else 0.125, 0.14, 0.105), 0.03), F.SE((0, -0.2, -0.03), (0.125, 0.16, 0.05)))
+        ridge_ = lambda P: 0.009 * np.exp(-(P[:, 0] / 0.013) ** 2) * F.smooth(0.05, 0.12, P[:, 2]) + 0.005 * F.bell(P[:, 2], 0.045, 0.02)
+        _dome([(-0.155, 0.176, 0.176, 0.024), (-0.13, 0.186, 0.196, 0.016), (-0.05, 0.196, 0.208, 0.010), (0.04, 0.2, 0.212, 0.008), (0.11, 0.186, 0.2, 0.010), (0.165, 0.146, 0.16, 0.014), (0.205, 0.085, 0.095, 0.016), (0.222, 0.03, 0.035, 0.018)],
+              c, ridge_, tris=480, face_cut=cutf)
+        loft([R(0.036, 0.190, 0.202, c2, y=0.008), R(0.040, 0.208, 0.221, c2, y=0.008, t=True), R(0.058, 0.212, 0.225, tone(c2, 1.25), y=0.008, t=True), R(0.076, 0.208, 0.221, c2, y=0.009, t=True), R(0.080, 0.186, 0.198, c2, y=0.009, t=True)], seg=16, m="metal", caps="nn")
+        if visor:                                                                                                                      # nose guard
+            patch(lambda u, v: ((u * 2 - 1) * (0.020 + 0.012 * abs(v - 0.5)), -0.216 - (0.03 if tusk else 0.004) * (1 - v) - 0.006 * (1 - (u * 2 - 1) ** 2), -0.062 + 0.12 * v), 2, 3, c, thick=0.012, m="metal")
+        _rivets(0.213, 0.226, 0.058, "gold_d", 6, -160 + 0, -20 + 0, y=0.008)
+        with at(T(rot=(0, 0, -90))), trim():                                                                                           # the crest: a brush of bristles in a holder
+            prism([(-0.17, 0.158), (-0.09, 0.224), (0.03, 0.246), (0.14, 0.212), (0.205, 0.14), (0.13, 0.19), (0.02, 0.226), (-0.09, 0.204)], 0.034, c2, bevel=0.008, m="metal")
+            n = 11
+            for i in range(n):
+                t = i / (n - 1); a = radians(38 + 118 * t)
+                x0, z0 = -0.20 * cos(pi - a) * -1, 0.03 + 0.205 * sin(a); x0 = 0.205 * cos(a) * -1 + 0.01
+                nx, nz = -cos(a), sin(a); ln = 0.088 + 0.03 * sin(pi * t)
+                lock([(x0, 0, z0 - 0.012), (x0 + nx * ln * 0.5 + 0.004, 0, z0 + nz * ln * 0.5), (x0 + nx * ln + 0.03, 0, z0 + nz * ln * 0.96)], 0.033, crest, tone(crest, 1.35), up=(0, 1, 0), flat=0.75)
 
 
 def helm_mail(B, c="#93a0b8", c2="#6f7c96", kettle=False):
@@ -673,40 +1096,51 @@ def helm_mail(B, c="#93a0b8", c2="#6f7c96", kettle=False):
     with at(B.headM, "head"), part("helm"), reg("head"):
         if kettle:      # a brimmed war hat
             with at(T((0, 0.01, 0.07), (-8, 0, 0))):
-                loft([R(-0.012, 0.3, 0.32, c2, t=True), R(0.0, 0.31, 0.33, c, t=True), R(0.008, 0.285, 0.303, c, t=False), R(0.02, 0.22, 0.235, c), R(0.03, 0.192, 0.202, c, t=True), R(0.085, 0.186, 0.196, c, t=True),
-                      R(0.089, 0.184, 0.194, c, t=False), R(0.14, 0.14, 0.15, c), R(0.17, 0.07, 0.075, c)], seg=16, caps="fr", dome=0.3, m="metal")
-        else:           # a coif under a round cap
-            shell([R(-0.2, 0.15, 0.14, c2, y=0.03, w={"head": 0.5, "neck": 0.5}), R(-0.13, 0.176, 0.17, c2, y=0.035), R(-0.04, 0.18, 0.19, c, y=0.03), R(0.03, 0.178, 0.19, c, y=0.02)],
-                  270 + 62, 630 - 62, seg=12, thick=0.012, m="metal", n=2.15)       # open at the face
-            loft([R(0.02, 0.19, 0.2, c, y=0.012), R(0.085, 0.188, 0.198, c, y=0.012), R(0.135, 0.17, 0.184, c, y=0.014), R(0.182, 0.126, 0.138, c, y=0.018), R(0.212, 0.066, 0.074, c, y=0.02)], seg=14, caps="fr", dome=0.3, m="metal")
-            loft([R(0.025, 0.199, 0.209, c2, y=0.012, t=True), R(0.09, 0.199, 0.209, c2, y=0.012, t=True)], seg=14, m="metal", caps="ff")
+                def br(u, v):
+                    a = 2 * pi * u; r_ = 0.185 + 0.135 * v
+                    return (r_ * cos(a), r_ * 1.06 * sin(a), 0.012 - 0.040 * v ** 1.5)
+                patch(br, 24, 4, lambda u, v: tone(c, 1.2) if v > 0.9 else c, t=lambda u, v: v > 0.7, thick=0.012, wrap=True, m="metal", inner=tone(c2, 0.6))
+                _dome([(0.0, 0.196, 0.207, 0), (0.05, 0.192, 0.203, 0), (0.11, 0.158, 0.17, 0), (0.155, 0.10, 0.11, 0), (0.178, 0.03, 0.035, 0)], c, lambda P: 0.008 * np.exp(-(P[:, 0] / 0.012) ** 2) + 0.008 * np.exp(-(P[:, 1] / 0.012) ** 2), tris=420)
+                loft([R(0.010, 0.190, 0.2, c2, t=True), R(0.014, 0.206, 0.217, c2, t=True), R(0.05, 0.202, 0.213, tone(c2, 1.2), t=True), R(0.056, 0.185, 0.195, c2, t=True)], seg=20, caps="ff", m="metal")
+                _rivets(0.207, 0.218, 0.032, "gold_d", 12, 0, 360, y=0)
+        else:           # a mail coif under a round cap
+            rows = 7
+
+            def coif(u, v):
+                a = radians(270 + 62 + (296 - 60) * u); r_ = 1 + 0.03 * sin(u * 40) * (v > 0.5)
+                z = 0.05 - 0.27 * v; w_ = 0.186 + 0.004 * v - 0.012 * sin(v * pi)
+                return (w_ * r_ * cos(a), (w_ * 1.02) * r_ * sin(a) + 0.02 + 0.014 * v, z)
+            patch(lambda u, v: coif(1 - u, v), 20, rows, lambda u, v: tone(c2, 1.25 if int(v * rows + 0.5) % 2 else 0.72), thick=0.012, m="metal", w=lambda p: {"head": 0.75, "neck": 0.25})
+            _dome([(0.03, 0.196, 0.207, 0.01), (0.09, 0.192, 0.203, 0.012), (0.145, 0.158, 0.172, 0.014), (0.19, 0.10, 0.11, 0.017), (0.216, 0.032, 0.036, 0.02)], c, lambda P: 0.008 * np.exp(-(P[:, 0] / 0.012) ** 2), tris=420)
+            loft([R(0.022, 0.186, 0.196, c2, y=0.01, t=True), R(0.027, 0.206, 0.217, c2, y=0.01, t=True), R(0.075, 0.206, 0.217, tone(c2, 1.2), y=0.01, t=True), R(0.082, 0.19, 0.2, c2, y=0.01, t=True)], seg=20, m="metal", caps="ff")
+            _rivets(0.209, 0.220, 0.052, "gold_d", 8, -170, -10, y=0.01)
             with trim():
-                ell((0, -0.205, 0.058), (0.036, 0.016, 0.042), "red", m="gloss", seg=8, rings=4)
-                ell((0, 0.02, 0.215), (0.04, 0.04, 0.03), c2, m="metal", seg=8, rings=4)
+                loft_disc((0, -0.206, 0.075), 0.040, 0.048, "red", "gold_d", t=0.022, m="gloss")
+                loft([R(0.205, 0.045, c=c2), R(0.222, 0.036, c=c), R(0.24, 0.018), R(0.27, 0.003)], seg=8, caps="fp", m="metal")
 
 
 def helm_leather(B, c="leather", c2="leather_d", goggles=True, feather=False, over_hood=False):
     if B.o.race == "mosskin":
-        return _helm_moss(B, c, "cloth")
+        return _helm_moss(B, c, "leather")
     k = 1.19 if over_hood else 1.0
     with at(B.headM, "head"), part("helm"), reg("head"):
-        loft([R(0.0, 0.186 * k, 0.196 * k, c2, y=0.012), R(0.06, 0.188 * k, 0.198 * k, c, y=0.012), R(0.13, 0.17 * k, 0.184 * k, c, y=0.014), R(0.18, 0.126 * k, 0.138 * k, c, y=0.018), R(0.21, 0.066 * k, 0.074 * k, c, y=0.02)],
-             seg=14, caps="fr", dome=0.3, n=2.15)
-        loft([R(0.012, 0.194 * k, 0.204 * k, c2, y=0.012, t=True), R(0.072, 0.194 * k, 0.204 * k, c2, y=0.012, t=True)], seg=14, caps="ff")
+        seams = lambda P: 0.007 * np.exp(-(P[:, 0] / 0.013) ** 2) - 0.005 * np.exp(-((np.abs(P[:, 0]) - 0.095) / 0.008) ** 2) + 0.007 * (fbm(P, 9, 18, 2) - 0.5)
+        _dome([(0.0, 0.192 * k, 0.203 * k, 0.012), (0.07, 0.196 * k, 0.207 * k, 0.012), (0.13, 0.174 * k, 0.188 * k, 0.014), (0.18, 0.124 * k, 0.136 * k, 0.018), (0.215, 0.05 * k, 0.056 * k, 0.02)], c, seams, m="leather", tris=440)
+        loft([R(0.006, 0.186 * k, 0.196 * k, c2, y=0.012, t=True), R(0.011, 0.205 * k, 0.215 * k, c2, y=0.012, t=True), R(0.066, 0.205 * k, 0.215 * k, tone(c2, 1.25), y=0.012, t=True), R(0.072, 0.19 * k, 0.2 * k, c2, y=0.012, t=True)], seg=20, caps="ff", m="leather")
         if not over_hood:
-            for s in (1, -1):       # ear flaps
-                with at(T((s * 0.172, 0.0, -0.05), (0, 0, s * 8))):
-                    rbox((0.028, 0.13, 0.15), (0, 0, 0), c, r=0.012)
+            for s in (1, -1):       # ear flaps with a hanging strap
+                patch(lambda u, v, s=s: (s * (0.186 - 0.020 * (1 - v) ** 2), 0.012 + (u - 0.5) * s * 0.135 * (1 - 0.25 * (1 - v) ** 2), 0.02 - 0.16 * (1 - v) * (1 - 0.22 * abs(u * 2 - 1) ** 2)), 4, 4, lambda u, v: tone(c, 1.15) if v < 0.1 or u in (0, 1) else c, thick=0.014, m="leather", crown=0.003)
         if goggles:
+            pipe([(sin(radians(a)) * 0.212 * k, 0.012 - cos(radians(a)) * 0.223 * k, 0.082) for a in range(35, 326, 29)], 0.013, "#3a2c22", seg=5, m="leather")
             for s in (1, -1):
-                with at(T((s * 0.07, -0.2 * k, 0.07), (-14, 0, 0))):
-                    torus(0.046, 0.012, "brass", (0, 0, 0), rot=(90, 0, 0), seg=10, tseg=5, m="metal")
+                with at(T((s * 0.066, -0.205 * k, 0.082), (78, 0, s * 14))):
+                    loft([R(-0.02, 0.05, c="#6d4f1e"), R(0.012, 0.05, c="brass"), R(0.022, 0.045, c="#f0cf80"), R(0.022, 0.036, c="#6d4f1e"), R(0.012, 0.035, c="#6d4f1e")], seg=12, m="metal", caps="ff")
                     with trim():
-                        ell((0, 0.002, 0), (0.04, 0.012, 0.04), "#bfe8ff", m="gloss", seg=10, rings=4)
-            rbox((0.05, 0.014, 0.016), (0, -0.204 * k, 0.07), "brass", r=0.004, m="metal")
+                        ell((0, 0, 0.013), (0.035, 0.035, 0.010), "#9fdcff", c2="#4a86b8", m="gloss", seg=10, rings=4)
+            rbox((0.05, 0.02, 0.02), (0, -0.224 * k, 0.082), "brass", r=0.006, m="metal")
         if feather:
-            with at(T((0.15, 0.04, 0.09), (-28, 14, 0))), trim():
-                prism([(-0.012, 0.0), (0.03, 0.06), (0.045, 0.2), (0.02, 0.33), (-0.006, 0.36), (-0.03, 0.22), (-0.03, 0.08)], 0.012, "red", bevel=0.004)
+            with at(T((0.198, 0.03, 0.05), (-30, 12, 0))), trim():
+                feather_("red", 0.33, 0.052)
 
 
 def helm_cloth(B, c="purple_d", kind="circlet", r=0.2):
@@ -715,119 +1149,279 @@ def helm_cloth(B, c="purple_d", kind="circlet", r=0.2):
     with at(B.headM, "head"), part("helm"), reg("head"):
         if kind == "circlet":       # a diadem that sits on the hood / the brow, with a gem
             with at(T((0, 0.0, 0.085), (-6, 0, 0))):
-                loft([R(-0.026, r, r * 1.06, "gold_d", y=0.012, t=True), R(0.0, r + 0.008, (r + 0.008) * 1.06, "gold", y=0.012, t=True), R(0.026, r, r * 1.06, "gold_d", y=0.012, t=True)], seg=16, m="metal", caps="ff")
-                for a in (0, 38, -38):
-                    with at(T((sin(radians(a)) * (r + 0.004), -cos(radians(a)) * (r + 0.004) * 1.06 + 0.012, 0.0), (0, 0, -a))):
-                        prism([(-0.022, 0.0), (0.022, 0.0), (0.0, 0.075 if a == 0 else 0.05)], 0.014, "gold", bevel=0.004, m="metal")
+                loft([R(-0.024, r - 0.008, r * 1.05, "gold_d", y=0.012, t=True), R(-0.020, r + 0.006, (r + 0.006) * 1.06, "gold_d", y=0.012, t=True), R(0.0, r + 0.013, (r + 0.013) * 1.06, "#ffe08a", y=0.012, t=True), R(0.020, r + 0.006, (r + 0.006) * 1.06, "gold", y=0.012, t=True), R(0.024, r - 0.008, r * 1.05, "gold_d", y=0.012, t=True)], seg=24, m="metal", caps="ff")
+                for a in (0, 26, -26, 52, -52):
+                    with at(T((sin(radians(a)) * (r + 0.006), -cos(radians(a)) * (r + 0.006) * 1.06 + 0.012, 0.012), (8, 0, -a))):
+                        h_ = {0: 0.105, 26: 0.07, 52: 0.048}[abs(a)]
+                        prism([(-0.024, 0.0), (0.024, 0.0), (0.010, h_ * 0.5), (0.0, h_), (-0.010, h_ * 0.5)], 0.013, "gold", bevel=0.004, m="metal", edge="#ffe9a8")
+                        if a:
+                            ell((0, -0.008, 0.012), (0.010, 0.007, 0.012), "#ff7ac0", m="gloss", seg=6, rings=4)
                 with trim():
-                    ell((0, -(r + 0.012) * 1.06 + 0.012, 0.024), (0.04, 0.024, 0.048), "glow_b", m="gloss", seg=8, rings=5)
+                    with at(T((0, -(r + 0.020) * 1.06 + 0.012, 0.018), (90, 0, 0))):
+                        loft([R(-0.012, 0.034, 0.044, "#1f6f8c"), R(0.004, 0.036, 0.046, "#4cc4e8"), R(0.018, 0.020, 0.028, "#d8fbff")], seg=6, m="gloss", caps="ff")
         else:                       # a top hat with a band
             with at(T((0, 0.012, 0.11), (-7, 0, 3))):
-                loft([R(-0.012, 0.235, 0.245, tone(c, 0.8)), R(0.0, 0.24, 0.25, c), R(0.012, 0.19, 0.2, c), R(0.02, 0.152, 0.16, c), R(0.026, 0.15, 0.158, c, t=True), R(0.1, 0.15, 0.158, c, t=True),
-                      R(0.104, 0.147, 0.155, c, t=False), R(0.22, 0.158, 0.166, c)], seg=16, caps="fr", dome=0.12)
+                def br(u, v):
+                    a = 2 * pi * u; r_ = 0.15 + 0.10 * v
+                    return (r_ * cos(a), r_ * 1.05 * sin(a), 0.0 + 0.030 * v ** 2 * abs(cos(a)) ** 2)
+                patch(br, 24, 3, lambda u, v: tone(c, 1.5) if v > 0.9 else c, thick=0.011, wrap=True, inner=tone(c, 0.6))
+                loft([R(0.004, 0.156, 0.164, c), R(0.05, 0.150, 0.158, tone(c, 1.15)), R(0.13, 0.148, 0.156, c), R(0.215, 0.158, 0.166, tone(c, 1.25)), R(0.226, 0.154, 0.162, tone(c, 1.5)), R(0.228, 0.140, 0.148, c), R(0.222, 0.05, 0.05, tone(c, 0.8))], seg=22, caps="ff")
+                loft([R(0.012, 0.15, 0.158, tone(c, 0.7), t=True), R(0.016, 0.164, 0.172, c, t=True), R(0.075, 0.160, 0.168, tone(c, 1.2), t=True), R(0.080, 0.146, 0.154, c, t=True)], seg=22, caps="ff")
 
 
 def spaulders(B, c, c2=None, m="cloth", r=(0.115, 0.12, 0.075), dz=0.03, point=False):
-    """Light shoulder pieces (cloth / leather / mail), part "shoulders"."""
+    """Light shoulder pieces (cloth / leather / mail), part "shoulders": two overlapping lames, bound at the rim."""
+    m = "leather" if m == "cloth" and not point else m
+    c2 = c2 or tone(c, 0.7)
     with part("shoulders"), reg("shoulders"):
         for n, s in (("L", 1), ("R", -1)):
-            w = {"chest": 0.4, "upperarm_" + n: 0.6}
-            ell((s * (B.sx + 0.02), 0, B.SH + dz), r, c, c2=c2 or tone(c, 0.78), w=w, m=m, seg=12, rings=6)
-            with trim():
-                torus(r[1] * 0.97, 0.026, c2 or tone(c, 0.7), (s * (B.sx + 0.026), 0, B.SH + dz - 0.024), rot=(0, s * 16, 0), w=w, m=m, seg=12, tseg=5)
-                ell((s * (B.sx + 0.03), 0, B.SH + dz + r[2] * 0.9), (0.034, 0.034, 0.022), c2 or tone(c, 0.7), w=w, m=m, seg=8, rings=4)
+            w0 = {"chest": 0.4, "upperarm_" + n: 0.6}; w1 = {"upperarm_" + n: 1.0}
+            _lames(B, n, c, c2, r, dz, m, 2, w0, w1, studs=(m != "cloth"))
             if point:   # a flared point, mage style
-                with at(T((s * (B.sx + 0.05), 0, B.SH + dz + 0.02), (0, s * 62, 0))), trim():
-                    loft([R(0.0, 0.07, 0.085, c2 or c, w=w), R(0.1, 0.045, 0.06), R(0.19, 0.004, 0.004)], seg=8, caps="fp", m=m)
+                def horn(u, v, s=s):
+                    a = 2 * pi * u * s; k = (1 - v) ** 0.8
+                    return (s * (B.sx + 0.055 + 0.19 * v), 0.075 * k * cos(a), B.SH + dz + 0.01 + 0.10 * v ** 1.6 + 0.058 * k * sin(a))
+                with trim():
+                    patch(horn, 9, 5, lambda u, v: mixc(c2, "#fff0b0", v * 0.6), thick=0.006, wrap=True, w=w0, m="metal" if c2 in ("gold", "gold_d") else m)
+
+
+def _lames(B, n, c, c2, r, dz, m, layers, w0, w1, studs=False, gem=None):
+    """Shoulder plates: a stack of curved lames running down from the collar, each with a turned rim (the trim)."""
+    s = 1 if n == "L" else -1
+    cx, cz = s * (B.sx + 0.004), B.SH + dz - r[2] * 0.35
+    for k in range(layers - 1, -1, -1):
+        e0 = 2.2 if k == 0 else 0.55 - 0.42 * (k - 1)
+        e1 = 0.42 - 0.42 * k if k == 0 else e0 - 0.62
+        g = 1.0 + 0.045 * k if k == 0 else 0.97 - 0.02 * k
+        if k == 0:
+            e1 = 0.26
+        ww = w0 if k == 0 else w1
+        cc = tone(c, 1.0 - 0.08 * k)
+
+        def sh(u, v, e0=e0, e1=e1, g=g):
+            a = (u * 2 - 1) * (1.62 if e0 > 1 else 1.38); e = e1 + (e0 - e1) * v
+            return (cx + s * r[0] * 1.12 * g * cos(e) * cos(a) - s * 0.012 * (v if e0 > 1 else 0), r[1] * g * cos(e) * sin(a) * s, cz + r[2] * 1.42 * g * sin(e))
+        nv = 5 if k == 0 else 2
+        patch(sh, 8, nv, lambda u, v, cc=cc: tone(cc, 1.1 - 0.16 * v), thick=0.013, m=m, w=ww, crown=0.004, back=False)
+        with trim():                                             # the turned rim along the lower edge and the ends
+            pts = [sh(i / 8, 0.0) for i in range(9)]
+            pipe([(p[0] + s * 0.007, p[1] * 1.03, p[2] + 0.004) for p in pts], 0.0145 if k == 0 else 0.010, c2, seg=5 if k == 0 else 4, w=ww, m="metal" if m == "metal" else m)
+        if studs and k == 0:
+            for u in (0.18, 0.5, 0.82):
+                p = sh(u, 0.24 if k == 0 else 0.45)
+                with trim(k == 0):
+                    ell((p[0] + s * 0.013, p[1] * 1.04, p[2] + 0.006), 0.0115, "gold_d", seg=5, rings=3, w=ww, m="metal")
 
 
 # ------------------------------------------------------------------ clothing on the torso
-def apron(B, c="apron", top=1.33, bot=0.5, hw=64, bib_hw=40, waist=1.0, pocket=True, strap="apron_d"):
-    rx, ry, yc = prof_at(B, 0.82)
-    k = thigh_out(B)                 # hang clear of the thighs (thick legs stick out past the hips)
-    low = [R(bot, rx + 0.03, ry + 0.035 + k, tone(c, 0.92), y=yc, w=skirt_w), R(0.66, rx + 0.022, ry + 0.028 + k, c, y=yc, w=skirt_w)]
-    mid = torso_rings(B, 0.82, waist + 0.02, 0.012, c)
-    for r in mid:
-        r["ry"] += k * max(0.0, min(1.0, (0.97 - r["z"]) / 0.15))
-    shell(low + mid, 270 - hw, 270 + hw, seg=10, thick=0.013, n=B.tn)
-    if top > waist:
-        shell(torso_rings(B, waist, top, 0.012, c), 270 - bib_hw, 270 + bib_hw, seg=8, thick=0.013, n=B.tn)
-        with at(None, "chest"):
-            torus(0.125, 0.012, strap, (0, 0.0, 1.43), rot=(22, 0, 0), seg=12, tseg=5, squash=0.95)
-    rx, ry, yc = prof_at(B, waist)
-    loft([R(waist - 0.016, rx + 0.016, ry + 0.016, strap, y=yc, w=torso_w(waist)), R(waist + 0.016, rx + 0.016, ry + 0.016, strap, y=yc)], seg=16, n=B.tn, caps="ff")
-    if pocket:
-        z = 0.84
-        rbox((0.2, 0.02, 0.1), (0, front_y(B, z, 0, 0.03) - k, z), tone(c, 0.93), r=0.008, w="hips")
+def pt_at(B, z, a, off=0.0, dy=0.0):
+    """A point on the body profile at height z, angle a (radians, 270 = front), pushed out by off."""
+    rx, ry, y = prof_at(B, z)
+    ca, sa = cos(a), sin(a); e = 2.0 / B.tn
+    return (( rx + off) * math.copysign(abs(ca) ** e, ca), y + (ry + off) * math.copysign(abs(sa) ** e, sa) + dy, z)
+
+
+def garment(B, zs, a0, a1, off, c, seg=14, thick=0.012, m="cloth", fold=None, t=None, flare=None, front=None, region=None, inner=None, w=None, hem_c=None, edge_c=None):
+    """Cloth that hugs the body profile between two angles (degrees) through the heights zs (ascending). fold(a, z):
+    ripples; flare(z): how far it stands off; front(z): extra room in front (over the thighs); t(z): trim rows."""
+    n = len(zs) - 1; wrap = abs(a1 - a0 - 360) < 0.01
+
+    def zat(v):
+        q = max(0.0, min(n - 1e-9, v * n)); i = int(q); return zs[i] + (zs[i + 1] - zs[i]) * (q - i)
+
+    def fn(u, v):
+        z = zat(v); a = radians(a0 + (a1 - a0) * u); f_ = fold(a, z) if fold else 0.0
+        p = pt_at(B, max(z, 0.82), a, off + (flare(z) if flare else 0.0) + f_)
+        fy = -front(z) * max(0.0, -sin(a)) ** 0.6 if front else 0.0
+        return (p[0], p[1] + fy, z)
+
+    def cc(u, v):
+        z = zat(v); a = radians(a0 + (a1 - a0) * u); k = 1.0
+        if fold:
+            k += 0.30 * max(-1, min(1, fold(a, z) / 0.012))
+        base = c(z) if callable(c) else c
+        if hem_c is not None and v < 0.5 / n:
+            base = hem_c
+        if edge_c is not None and not wrap and (u < 0.5 / seg or u > 1 - 0.5 / seg):
+            base = edge_c
+        return tone(base, k)
+    kw = dict(thick=thick, m=m, w=w or (lambda p: skirt_w(p)), inner=inner, wrap=wrap)
+    tt = (lambda u, v: t(zat(v))) if t else None
+    if region:
+        with reg(region):
+            patch(fn, seg, n, cc, t=tt, **kw)
+    else:
+        patch(fn, seg, n, cc, t=tt, **kw)
+    return fn, zat
+
+
+def pleats(n=7, amp=0.012, z0=0.5, z1=1.0, seed=0.0):
+    """Ripples that open toward the hem (z0) and die out at z1."""
+    def f(a, z):
+        k = max(0.0, min(1.0, (z1 - z) / (z1 - z0)))
+        return amp * (k ** 1.15) * (cos(a * n + seed + 0.9 * sin(a * 2 + seed)) + 0.35 * cos(a * n * 1.9 + seed * 2.3))
+    return f
 
 
 def thigh_out(B):
     """How far the front of the thighs sits outside the hip profile (0 for slim legs)."""
     rx, ry, yc = prof_at(B, 0.82)
-    return max(0.0, B.tl * 1.08 / 0.9 + 0.014 - ry)
+    return max(0.0, B.tl * 1.10 + 0.012 - ry)
 
 
-def coat(B, c, top=1.47, bot=0.2, off=0.02, flare=0.07, gap=0, trim=None, thick=0.016, low_c=None, region="chest"):
+def apron(B, c="apron", top=1.33, bot=0.5, hw=64, bib_hw=40, waist=1.0, pocket=True, strap="apron_d", m="cloth", stains=(), hem=None):
+    k = thigh_out(B)                 # hang clear of the thighs (thick legs stick out past the hips)
+    fr = lambda z: k * max(0.0, min(1.0, (1.0 - z) / 0.16)) + 0.012 * max(0.0, 0.8 - z)
+    fo = pleats(9, 0.0085, bot, waist, 0.4)
+    H = hem or tone(c, 0.78)
+    zs = [bot, bot + 0.022, bot + 0.03, bot + (0.8 - bot) * 0.45, 0.8, 0.88, 0.94, waist + 0.01]
+    garment(B, zs, 270 - hw, 270 + hw, 0.014, lambda z: H if z < bot + 0.025 else c, seg=18, thick=0.012, fold=fo, flare=lambda z: 0.05 * max(0, 0.86 - z), front=fr, edge_c=H, m=m)
+    if top > waist:
+        def bib(u, v):
+            z = waist + (top - waist) * v; hw_ = bib_hw * (1.12 - 0.3 * v)
+            p = pt_at(B, z, radians(270 - hw_ + 2 * hw_ * u), 0.013 + 0.004 * sin(u * 9 + v * 5) * (1 - v))
+            return (p[0], p[1], p[2] - 0.012 * (1 - (u * 2 - 1) ** 2) * v)
+        patch(bib, 9, 5, lambda u, v: H if v > 0.93 or u < 0.04 or u > 0.96 else tone(c, 1.0 - 0.10 * sin(u * 9 + v * 5) * (1 - v)), thick=0.011, w=lambda p: torso_w(p.z), m=m, back=False)
+        for s in (1, -1):              # straps over the shoulders, buttoned to the bib
+            p0 = Vector(bib(0.93 if s > 0 else 0.07, 0.97)); xs = abs(p0.x)
+            pts = [p0 + Vector((0, -0.010, 0)), *lay(B, [(s * xs, -0.20, 1.37), (s * xs * 0.96, -0.12, 1.46), (s * xs * 0.92, 0.0, 1.52), (s * xs * 0.86, 0.12, 1.45), (s * xs * 0.5, 0.2, 1.33), (-s * 0.02, 0.2, 1.17), (-s * xs * 0.6, 0.2, 1.01)], 0.004)]
+            ribbon(pts, 0.021, strap, w=[torso_w(min(1.4, p.z)) for p in pts])
+            loft_disc((p0.x, p0.y - 0.012, p0.z - 0.012), 0.014, 0.014, "gold_d", t=0.008, m="metal", w="chest", seg=8)
+    rx, ry, yc = prof_at(B, waist)
+    band(waist, rx + 0.017, ry + 0.017, 0.034, strap, torso_w(waist), th=0.005, y=yc, seg=20, n=B.tn, t=None, m=m)
+    # the bow at the back
+    by = ry + yc + 0.03
+    for s in (1, -1):
+        pipe([(s * 0.012, by, waist), (s * 0.06, by + 0.012, waist + 0.03), (s * 0.095, by + 0.012, waist + 0.004), (s * 0.06, by + 0.008, waist - 0.022), (s * 0.012, by, waist)], 0.0115, strap, seg=5, w=torso_w(waist), m=m)
+        ribbon([Vector((s * 0.008, by, waist)), Vector((s * 0.035, by + 0.02, waist - 0.08)), Vector((s * 0.055, by + 0.022, waist - 0.17))], 0.017, tone(strap, 0.94), w=[torso_w(waist), {"hips": 1.0}, {"hips": 0.7, "skirt_B": 0.3}], up=(0, 1, 0))
+    if pocket:
+        z = 0.80
+        pk(B, 0, z, 0.115, 0.105, tone(c, 0.95), H, off=0.026, dy=-fr(z) - 0.004, m=m)
+    if stains:
+        for x, z, r_, cc in stains:
+            y = front_y(B, max(z, 0.82), x, 0.0145) - (fr(z) if z < waist else 0) - (0.05 * max(0, 0.86 - z))
+            splat(x, y - 0.0125, z, r_, cc)
+
+
+def splat(x, y, z, r, c, m="cloth"):
+    """A spilt blot with drips, just proud of the cloth."""
+    n = 14; pts = []
+    for i in range(n):
+        a = 2 * pi * i / n; q = r * (0.86 + 0.14 * sin(a * 3 + x * 40) + 0.08 * sin(a * 5 + z * 30))
+        dr = max(0.0, cos((a - 4.4) * 1.0)) ** 8 + 0.6 * max(0.0, cos(a - 5.3)) ** 14      # two runs of drips
+        pts.append((x + cos(a) * q, z + sin(a) * q - r * 0.8 * dr))
+    wf = lambda p: skirt_w(p) if p.z < 0.98 else torso_w(p.z)
+    cn = L.G.vert((x, y - 0.006, z), c, wf)
+    ri = [L.G.vert((px, y - 0.003, pz), c, wf) for px, pz in pts]; ro = [L.G.vert((x + (px - x) * 1.12, y + 0.008, z + (pz - z) * 1.08), tone(c, 0.8), wf) for px, pz in pts]
+    for i in range(n):
+        j = (i + 1) % n
+        L.G.face((cn, ri[i], ri[j]), m); L.G.face((ri[i], ro[i], ro[j], ri[j]), m)
+
+
+def pk(B, x, z, hw, h, c, c2=None, off=0.02, dy=0.0, flap=False, m="cloth", button=None, w=None):
+    """A sewn-on pocket with a bulge and a hem (or a buttoned flap)."""
+    c2 = c2 or tone(c, 0.8)
+    ww = w or (lambda p: torso_w(p.z) if p.z > 0.9 else {"hips": 1.0})
+
+    def f(u, v):
+        xx = x + (u * 2 - 1) * hw; zz = z + (v - 0.5) * h - 0.012 * (1 - v) * (abs(u * 2 - 1) ** 3) * -1
+        return (xx, front_y(B, max(zz, 0.82), xx, off) + dy - 0.012 * (1 - (u * 2 - 1) ** 2) * (1 - (2 * v - 0.7) ** 2 * 0.5), zz)
+    patch(f, 5, 4, lambda u, v: c2 if v > 0.85 or v < 0.05 or u in (0.0, 1.0) else c, thick=0.009, m=m, w=ww)
+    if flap:
+        with trim():
+            patch(lambda u, v: (x + (u * 2 - 1) * hw * 1.05, front_y(B, max(z + h * 0.5, 0.82), x + (u * 2 - 1) * hw, off) + dy - 0.022, z + h * 0.52 - h * 0.42 * (1 - v) * (1 - 0.35 * abs(u * 2 - 1))), 4, 2, lambda u, v: tone(c2, 1.2) if v < 0.2 else c2, thick=0.010, m=m, w=ww)
+        if button:
+            loft_disc((x, front_y(B, z, x, off) + dy - 0.034, z + h * 0.2), 0.012, 0.012, button, t=0.007, m="metal", w=ww, seg=8)
+
+
+def lay(B, pts, off=0.004):
+    """Points dropped onto the clothed torso, `off` proud of it."""
+    P = np.array([tuple(p) for p in pts], dtype=float)
+    for _ in range(3):                       # settle, relax, settle: no kinks at the shoulder
+        P = F.S.onto(B.skin, P, 6, 0.06)
+        if len(P) > 4:
+            Q = P.copy(); Q[1:-1] = 0.25 * P[:-2] + 0.5 * P[1:-1] + 0.25 * P[2:]; P = Q
+    P = F.S.onto(B.skin, P, 6, 0.06)
+    g = F.S.grad(B.skin, P); g /= np.maximum(np.linalg.norm(g, axis=1), 1e-9)[:, None]
+    return [Vector(p) for p in P + g * off]
+
+
+def ribbon(pts, hw, c, w=None, up=None, thick=0.007, m="cloth", edge=None):
+    """A flat band along a path, lying on the body (up: which way its face looks; default outward from the spine)."""
+    pts = [Vector(p) for p in pts]; n = len(pts); rows = []
+    for i, p in enumerate(pts):
+        t = (pts[min(n - 1, i + 1)] - pts[max(0, i - 1)]).normalized()
+        o = Vector(up) if up is not None else Vector((p.x * 0.6, p.y, max(0.0, p.z - 1.38) * 3))
+        o = o - t * o.dot(t); o = o.normalized() if o.length > 1e-6 else Vector((0, -1, 0))
+        s = t.cross(o); ww = w[i] if isinstance(w, list) else w; cc = c[i] if isinstance(c, list) else c; e = edge or tone(cc, 0.78)
+        rows.append([L.G.vert(p + s * hw - o * 0.003, e, ww), L.G.vert(p + s * hw + o * thick * 0.6, e, ww), L.G.vert(p + s * hw * 0.7 + o * thick, cc, ww), L.G.vert(p - s * hw * 0.7 + o * thick, cc, ww), L.G.vert(p - s * hw + o * thick * 0.6, e, ww), L.G.vert(p - s * hw - o * 0.003, e, ww)])
+    for a, b in zip(rows, rows[1:]):
+        for j in range(6):
+            L.G.face((a[j], a[(j + 1) % 6], b[(j + 1) % 6], b[j]), m)
+    L.G.face(rows[0], m); L.G.face(rows[-1], m)
+
+
+def coat(B, c, top=1.47, bot=0.2, off=0.02, flare=0.07, gap=0, trim=None, thick=0.016, low_c=None, region="chest", folds=9, amp=0.016, m="cloth", hem=0.075):
     """Closed robe (gap=0) or open coat (gap = degrees of opening at the front)."""
-    rx, ry, yc = prof_at(B, 0.84)
-    lc = low_c or c
-    low = [R(bot, rx + off + flare, ry + off + flare * 1.15, trim or tone(lc, 0.85), y=yc, w=skirt_w, t=True),
-           R(bot + 0.075, rx + off + flare * 0.96, ry + off + flare * 1.1, trim or lc, y=yc, w=skirt_w, t=True),
-           R(bot + 0.085, rx + off + flare * 0.95, ry + off + flare * 1.08, lc, y=yc, w=skirt_w, t=False),
-           R(0.6, rx + off + flare * 0.45, ry + off + flare * 0.55, lc, y=yc, w=skirt_w)]
-    if bot > 0.56:
-        low = low[:3]
-    rs = low + torso_rings(B, 0.84, top, off, c)
-    with reg(region):
-        if gap:
-            shell(rs, 270 + gap / 2, 630 - gap / 2, seg=18, thick=thick, n=B.tn)
-        else:
-            under = [R(bot + 0.03, 0.03, 0.03, "black", w="hips", t=False)]
-            loft(under + rs, seg=18, n=B.tn, caps="ff")
+    lc = low_c or c; tc = trim or tone(lc, 0.8)
+    n_ = 4 if bot < 0.5 else 2
+    zs = [bot, bot + hem * 0.5, bot + hem, bot + hem + 0.006] + [bot + hem + (0.84 - bot - hem) * (i + 1) / n_ for i in range(n_ - 1)] + [0.84, 0.91, 0.98]
+    up_ = [z for z in (1.06, 1.14, 1.22, 1.30, 1.37, 1.425, 1.462) if z < top - 0.01] if top > 1.0 else []
+    zs = [z for z in zs if z < top - 0.005] + up_ + [top]
+    fl = lambda z: flare * (max(0.0, (0.9 - z) / (0.9 - bot)) ** 1.0) if z < 0.9 else 0.0
+    k = thigh_out(B)
+    fo = pleats(folds, amp, bot, 0.97, 0.8)
+    a0, a1 = (270 + gap / 2, 630 - gap / 2) if gap else (90, 450)
+    garment(B, zs, a0, a1, off, lambda z: (c if z > 0.95 else lc), seg=26 if bot < 0.5 else 20, thick=thick, m=m, fold=fo, flare=fl, front=lambda z: k * max(0.0, min(1.0, (1.0 - z) / 0.16)), region=region,
+            t=lambda z: z < bot + hem + 0.003, hem_c=None, edge_c=tc if gap else None)
+    fl2 = lambda z: fl(z) + 0.004                                  # the hem band, a second layer of cloth
+    garment(B, [bot - 0.004, bot + 0.012, bot + hem - 0.012, bot + hem], a0, a1, off + 0.004, tc, seg=26, thick=thick + 0.003, m=m, fold=fo, flare=fl2, front=lambda z: k * max(0.0, min(1.0, (1.0 - z) / 0.16)), region=region, t=lambda z: True)
 
 
-def vest(B, c, z0=0.97, z1=1.43, gap=34, off=0.014, thick=0.013):
-    with reg("chest"):
-        shell(torso_rings(B, z0, z1, off, c), 270 + gap / 2, 630 - gap / 2, seg=16, thick=thick, n=B.tn)
+def vest(B, c, z0=0.97, z1=1.43, gap=34, off=0.014, thick=0.013, m="cloth", edge=None):
+    e = edge or tone(c, 0.72)
+    zs = [z0, z0 + 0.016, z0 + 0.03] + [z for z in (1.04, 1.12, 1.20, 1.28, 1.35, 1.40) if z0 + 0.05 < z < z1 - 0.02] + [z1]
+    fo = lambda a, z: 0.004 * sin(z * 60 + abs(cos(a)) * 9) * abs(cos(a))
+    fl = lambda z: 0.016 * max(0.0, (z0 + 0.07 - z) / 0.07) if z < z0 + 0.07 else 0
+    garment(B, zs, 270 + gap / 2, 630 - gap / 2, off, lambda z: e if z < z0 + 0.02 else c, seg=20, thick=thick, m=m, fold=fo, flare=fl, region="chest", edge_c=e, w=lambda p: torso_w(p.z), inner=tone(c, 0.5))
 
 
 def tabard(B, c, top=1.42, bot=0.55, hw=36, trim="gold", back=True, off=0.016):
-    rx, ry, yc = prof_at(B, 0.82)
     k = thigh_out(B)
-    low = [R(bot, rx + 0.03, ry + 0.04 + k, trim, y=yc, w=skirt_w, t=True), R(bot + 0.07, rx + 0.03, ry + 0.04 + k, trim, y=yc, w=skirt_w, t=True),
-           R(bot + 0.08, rx + 0.03, ry + 0.04 + k, c, y=yc, w=skirt_w, t=False), R(0.7, rx + 0.022, ry + 0.03 + k, c, y=yc, w=skirt_w)]
-    rs = low + torso_rings(B, 0.82, top, off, c)
-    for r in rs:
-        if 0.8 < r["z"] < 0.97:
-            r["ry"] += k * max(0.0, min(1.0, (0.97 - r["z"]) / 0.15))
-    with reg("chest"):
-        shell(rs, 270 - hw, 270 + hw, seg=8, thick=0.014, n=B.tn)
-        if back:
-            shell(rs, 90 - hw, 90 + hw, seg=8, thick=0.014, n=B.tn)
+    fo = pleats(9, 0.010, bot, 0.96, 0.2)
+    zs = [bot, bot + 0.03, bot + 0.06, bot + 0.066, 0.68, 0.8, 0.88, 0.95, 1.03, 1.11, 1.19, 1.27, 1.35, top]
+    fr = lambda z: k * max(0.0, min(1.0, (1.0 - z) / 0.16))
+    for ctr in ((270, 90) if back else (270,)):
+        garment(B, zs, ctr - hw, ctr + hw, off, lambda z: trim if z < bot + 0.062 else c, seg=12, thick=0.013, fold=fo, flare=lambda z: 0.06 * max(0, 0.86 - z), front=fr, region="chest", t=lambda z: z < bot + 0.063, edge_c=tone(trim, 0.85))
 
 
-def belt(B, c="leather_d", z=0.955, h=0.05, buckle="gold", off=0.014, m="cloth"):
+def belt(B, c="leather_d", z=0.955, h=0.05, buckle="gold", off=0.014, m="cloth", keeper=True):
     rx, ry, yc = prof_at(B, z)
     hb = max(h, 0.062) if B.hero else h
-    with reg("waist"), trim():
-        loft([R(z - hb / 2, rx + off + 0.004, ry + off + 0.004, c, y=yc, w=torso_w(z)), R(z + hb / 2, rx + off + 0.004, ry + off + 0.004, c, y=yc)], seg=16, n=B.tn, caps="ff", m=m)
-        if buckle:
-            rbox((0.1, 0.026, hb + 0.04), (0, front_y(B, z, 0, off) - 0.01, z), buckle, r=0.01, m="metal", w=torso_w(z))
-        else:
-            rbox((0.07, 0.02, hb + 0.02), (0, front_y(B, z, 0, off) - 0.006, z), tone(c, 1.25), r=0.008, w=torso_w(z))
+    mm = "leather" if m == "cloth" else m
+    with reg("waist"):
+        band(z, rx + off + 0.004, ry + off + 0.004, hb, c, torso_w(z), m=mm, th=0.006, y=yc, seg=22, n=B.tn)
+        with trim():
+            y = front_y(B, z, 0, off) - 0.016
+            if buckle:                                # a cast frame with a prong
+                hx_, hz_ = 0.052, hb * 0.5 + 0.018
+                pts = [(-hx_, y, z - hz_ + 0.012), (-hx_ + 0.012, y, z - hz_), (hx_ - 0.012, y, z - hz_), (hx_, y, z - hz_ + 0.012), (hx_, y, z + hz_ - 0.012), (hx_ - 0.012, y, z + hz_), (-hx_ + 0.012, y, z + hz_), (-hx_, y, z + hz_ - 0.012)]
+                pipe(pts, 0.0105, buckle, seg=6, w=torso_w(z), m="metal", closed=True)
+                rbox((0.068, 0.012, 0.013), (0.014, y - 0.004, z), tone(buckle, 1.1), r=0.005, w=torso_w(z), m="metal")
+            else:
+                rbox((0.07, 0.02, hb + 0.012), (0, y + 0.006, z), tone(c, 1.25), r=0.008, w=torso_w(z), m=mm)
+        if keeper and buckle:
+            for s in (1, -1):
+                x = s * 0.125 * min(1.2, B.o.bulk)
+                rbox((0.018, 0.018, hb + 0.012), (x, front_y(B, z, x, off) - 0.007, z), tone(c, 0.75), r=0.005, w=torso_w(z), m=mm)
+            ribbon([Vector((0.05, y + 0.004, z)), Vector((0.085, front_y(B, z, 0.085, off) - 0.018, z - 0.004)), Vector((0.12, front_y(B, z, 0.12, off) - 0.012, z - 0.02)), Vector((0.128, front_y(B, z, 0.128, off) - 0.012, z - 0.07))], hb * 0.36, tone(c, 1.1), w=torso_w(z), m=mm)
 
 
 def pauldron(B, n, c, r=(0.13, 0.135, 0.1), dz=0.035, m="metal", rim=None, layers=2):
-    s = 1 if n == "L" else -1
+    mm = "leather" if m == "cloth" else m
     w = {"chest": 0.45, "upperarm_" + n: 0.55}
     with reg("shoulders"):
-        ell((s * (B.sx + 0.025), 0, B.SH + dz), r, c, c2=tone(c, 0.8), w=w, m=m, seg=12, rings=6)
-        if layers > 1:
-            ell((s * (B.sx + 0.06), 0, B.SH - 0.035), (r[0] * 0.85, r[1] * 0.92, r[2] * 0.9), tone(c, 0.88), w={"upperarm_" + n: 1.0}, m=m, seg=12, rings=6)
-        if rim:
-            with trim():
-                torus(r[1] * 0.99, 0.028, rim, (s * (B.sx + 0.032), 0, B.SH + dz - 0.032), rot=(0, s * 18, 0), w=w, m=m, seg=12, tseg=5, squash=1.0)
-                ell((s * (B.sx + 0.03), 0, B.SH + dz + r[2] * 0.9), (0.042, 0.042, 0.026), rim, w=w, m=m, seg=8, rings=4)
+        _lames(B, n, c, rim or tone(c, 0.7), r, dz, mm, layers + 1, w, {"upperarm_" + n: 1.0}, studs=True)
 
 
 def cape(B, c, trim_c="gold", z0=1.4, z1=0.5, hw=0.23, lining=None):
@@ -837,75 +1431,111 @@ def cape(B, c, trim_c="gold", z0=1.4, z1=0.5, hw=0.23, lining=None):
     b1 = bone(B, "sp_cape_1", (0, y0, zs[0]), "chest")
     b2 = bone(B, "sp_cape_2", (0, y0 + 0.03, zs[1]), "sp_cape_1")
     b3 = bone(B, "sp_cape_3", (0, y0 + 0.05, zs[2]), "sp_cape_2")
-    ws = [{"chest": 1.0}, {b1: 1.0}, {b2: 1.0}, {b3: 1.0}, {b3: 1.0}, {b3: 1.0}]
-    zz = [z0, zs[1], zs[2], z1 + 0.1, z1 + 0.09, z1]
-    ln = lining or tone(c, 0.55)
-    rows_o, rows_i = [], []
-    n = 6
-    for i, z in enumerate(zz):
-        k = (z0 - z) / (z0 - z1)
-        w_ = hw * (0.82 + 0.5 * k)
-        yb = y0 + 0.02 + 0.07 * k
-        cc = trim_c if i >= len(zz) - 2 else c
-        ro, ri = [], []
-        for j in range(n + 1):
-            u = j / n * 2 - 1
-            x = u * w_
-            y = yb - 0.09 * (abs(u) ** 2.2) * (1 - 0.5 * k)          # wraps round the shoulders at the top
-            ro.append(L.G.vert((x, y + 0.012, z), cc, ws[i], t=(i >= len(zz) - 2)))
-            ri.append(L.G.vert((x, y - 0.004, z), ln, ws[i], t=False))
-        rows_o.append(ro); rows_i.append(ri)
-    for i in range(len(zz) - 1):
-        for j in range(n):
-            L.G.face((rows_o[i][j], rows_o[i][j + 1], rows_o[i + 1][j + 1], rows_o[i + 1][j]))
-            L.G.face((rows_i[i][j], rows_i[i + 1][j], rows_i[i + 1][j + 1], rows_i[i][j + 1]))
-    for j in range(n):
-        L.G.face((rows_o[0][j], rows_i[0][j], rows_i[0][j + 1], rows_o[0][j + 1]))
-        L.G.face((rows_o[-1][j], rows_o[-1][j + 1], rows_i[-1][j + 1], rows_i[-1][j]))
-    for i in range(len(zz) - 1):
-        L.G.face((rows_o[i][0], rows_o[i + 1][0], rows_i[i + 1][0], rows_i[i][0]))
-        L.G.face((rows_o[i][n], rows_i[i][n], rows_i[i + 1][n], rows_o[i + 1][n]))
+    names = ["chest", b1, b2, b3]
+
+    def wf(p):
+        k = max(0.0, min(1.0, (z0 - p.z) / (z0 - z1))); q = 0.25 + k * 3.0
+        i = min(2, int(q)); t = q - i
+        return {names[i]: 1 - t, names[i + 1]: t} if q < 3 else {b3: 1.0}
+
+    def fn(u, v):
+        k = 1 - v; x_ = u * 2 - 1; wd = hw * (0.80 + 0.62 * k ** 0.8)
+        rp = 0.030 * k ** 0.8 * cos(x_ * 9.5) + 0.012 * k * cos(x_ * 21 + 1)
+        x = -x_ * wd
+        y = y0 + 0.02 + 0.085 * k - 0.105 * abs(x_) ** 2.2 * (1 - 0.55 * k) + rp
+        return (x, y, z0 + (z1 - z0) * k + 0.018 * sin(x_ * 7) * k - 0.03 * abs(x_) * (1 - k))
+    ln = lining or tone(c, 0.55); nv = 10
+    fold = lambda u, v: cos((u * 2 - 1) * 9.5) * (1 - v) ** 0.8
+    patch(fn, 18, nv, lambda u, v: tone(trim_c if v < 0.12 or u < 0.03 or u > 0.97 else c, 1 + 0.30 * fold(u, v)), thick=0.011, w=wf, t=lambda u, v: v < 0.12, inner=ln)
+    with trim():
+        pipe([fn(i / 12, 0.985) for i in range(13)], 0.015, trim_c, seg=6, w="chest")
+        for s in (0.04, 0.96):
+            p = fn(s, 0.99); ell((p[0], p[1] - 0.012, p[2]), (0.03, 0.022, 0.03), trim_c, m="metal", w="chest", seg=8, rings=5)
 
 
 def nametag(B, x=0.1, z=1.27, c="white", top="red"):
     y = front_y(B, z, x, 0.03)
-    rbox((0.085, 0.016, 0.052), (x, y, z), c, r=0.006, w="chest")
-    rbox((0.087, 0.018, 0.018), (x, y - 0.001, z + 0.02), top, r=0.005, w="chest")
+    with at(T((x, y, z), (0, 0, x * 90))):
+        rbox((0.092, 0.012, 0.058), (0, 0, 0), c, r=0.005, w="chest", m="gloss")
+        rbox((0.094, 0.013, 0.020), (0, -0.001, 0.0195), top, r=0.004, w="chest", m="gloss")
+        rbox((0.055, 0.004, 0.007), (-0.006, -0.007, -0.004), "charcoal", r=0, w="chest")
+        rbox((0.040, 0.004, 0.006), (-0.012, -0.007, -0.017), "grey", r=0, w="chest")
 
 
 def badge(B, x=0.1, z=1.27, c="gold", r=0.04, off=0.03):
+    """A stamped star on a shield."""
     y = front_y(B, z, x, off)
-    ell((x, y, z), (r, 0.014, r * 1.1), c, m="metal", w="chest", seg=8, rings=4)
+    with at(T((x, y, z), (0, 0, x * 90)), "chest"):
+        prism([(-r, r * 0.9), (0, r * 1.15), (r, r * 0.9), (r * 0.92, -r * 0.3), (0, -r * 1.25), (-r * 0.92, -r * 0.3)], 0.016, c, bevel=0.005, m="metal", edge=tone(c, 1.3))
+        st = []
+        for i in range(10):
+            a = pi / 2 + i * pi / 5; q = r * (0.62 if i % 2 == 0 else 0.27); st.append((cos(a) * q, sin(a) * q))
+        with at(T((0, -0.009, 0))):
+            prism(st, 0.008, tone(c, 1.5), m="metal")
 
 
-def strap(B, x0, x1, c="leather_d", r=0.016, z0=0.98, z1=1.43, back=True):
+def strap(B, x0, x1, c="leather_d", r=0.016, z0=0.98, z1=1.43, back=True, buckle="brass", off=0.005):
     """A strap from (x0, z0) at the front, over the shoulder at x1, optionally down the back."""
     pts, ws = [], []
-    for i in range(6):
-        t = i / 5
+    for i in range(7):
+        t = i / 6
         z = z0 + (z1 - z0) * t
         x = x0 + (x1 - x0) * t
         pts.append((x, front_y(B, z, x, 0.02), z)); ws.append(torso_w(z))
     if back:
-        pts.append((x1, 0.0, z1 + 0.035)); ws.append("chest")
-        for i in range(5, -1, -1):
-            t = i / 5
+        pts.append((x1, 0.0, z1 + 0.04)); ws.append("chest")
+        for i in range(6, -1, -1):
+            t = i / 6
             z = z0 + (z1 - z0) * t
             x = x0 + (x1 - x0) * t
             pts.append((x, -front_y(B, z, x, 0.02) + 2 * prof_at(B, z)[2], z)); ws.append(torso_w(z))
-    pipe(pts, r, c, seg=5, w=ws)
+    n_ = 7
+    if back:
+        pts = pts[:n_] + [(x1 * 0.98, -0.06, z1 + 0.05), (x1 * 0.96, 0.05, z1 + 0.05)] + pts[n_ + 1:]; ws = ws[:n_] + ["chest", "chest"] + ws[n_ + 1:]
+    pts = lay(B, pts, off)
+    ribbon(pts, r * 1.25, c, w=ws, m="leather", thick=0.010)
+    if buckle:
+        p = Vector(pts[4]); d = (Vector(pts[5]) - Vector(pts[3])).normalized()
+        with at(T((p.x, p.y - 0.012, p.z), (0, math.degrees(math.atan2(d.x, d.z)), 0)), "chest"):
+            q = r * 1.9
+            pipe([(-q, 0, -q * 0.8), (q, 0, -q * 0.8), (q, 0, q * 0.8), (-q, 0, q * 0.8)], 0.0055, buckle, seg=5, m="metal", closed=True)
 
 
 # ------------------------------------------------------------------ props (hold frame: +Z up, -Y forward)
-def stick(z0, z1, r, c, m="cloth", seg=8, r1=None, caps="rr"):
-    loft([R(z0, r, c=c), R(z1, r if r1 is None else r1)], seg=seg, m=m, caps=caps)
+def stick(z0, z1, r, c, m="cloth", seg=8, r1=None, caps="rr", knots=0):
+    """A haft: slightly uneven, lighter where hands have rubbed it."""
+    r1 = r if r1 is None else r1
+    if abs(z1 - z0) < 0.25 or m != "cloth":
+        return loft([R(z0, r, c=tone(c, 0.85)), R(z0 + (z1 - z0) * 0.5, (r + r1) / 2, c=tone(c, 1.1)), R(z1, r1, c=c)], seg=seg, m=m, caps=caps)
+    n = max(4, int(abs(z1 - z0) / 0.12)); rs = []
+    for i in range(n + 1):
+        t = i / n; k = 1 + 0.07 * sin(i * 2.7) + (0.16 if knots and i % 4 == 2 else 0)
+        z = z0 + (z1 - z0) * t
+        rs.append(R(z, (r + (r1 - r) * t) * k, c=tone(c, (1.12 if abs(z) < 0.2 else 0.88) * (1 + 0.10 * sin(i * 4.1))), x=0.004 * sin(i * 1.9), y=0.004 * cos(i * 2.3)))
+    loft(rs, seg=seg, m=m, caps=caps)
+
+
+def wraps(z0, z1, r, c, n=6, m="leather"):
+    """A grip bound with a strip of leather."""
+    rs = []
+    for i in range(n):
+        z = z0 + (z1 - z0) * i / n; h = (z1 - z0) / n
+        rs += [R(z + h * 0.08, r * 0.9, c=tone(c, 0.6)), R(z + h * 0.35, r * 1.08, c=tone(c, 1.15)), R(z + h * 0.8, r * 1.04, c=c)]
+    loft(rs, seg=8, m=m, caps="ff")
+
+
+def ferrule(z, h, r, c="iron", m="metal", seg=10):
+    loft([R(z - h / 2 - 0.003, r * 0.86, c=tone(c, 0.6)), R(z - h / 2, r, c=c), R(z, r * 1.07, c=tone(c, 1.3)), R(z + h / 2, r, c=c), R(z + h / 2 + 0.003, r * 0.86, c=tone(c, 0.6))], seg=seg, m=m, caps="ff")
 
 
 def box_cutter(c="orange"):
-    rbox((0.032, 0.045, 0.17), (0, 0, 0.02), c, r=0.012, m="gloss")
-    rbox((0.034, 0.047, 0.03), (0, 0, 0.075), "grey_d", r=0.01)
     with at(T((0, 0, 0), (0, 0, -90))):
-        prism([(-0.02, 0.105), (0.02, 0.105), (0.02, 0.16), (-0.02, 0.215)], 0.008, "steel", bevel=0.003, m="metal", edge="white")
+        prism([(-0.022, -0.072), (0.020, -0.078), (0.027, -0.03), (0.021, 0.03), (0.027, 0.085), (0.020, 0.110), (-0.020, 0.110), (-0.026, 0.085), (-0.021, 0.0)], 0.032, c, bevel=0.007, m="gloss", edge=tone(c, 1.3))
+        for z in (-0.045, -0.025, -0.005):
+            rbox((0.010, 0.035, 0.008), (0.020, 0, z), tone(c, 0.5), r=0.002)
+        rbox((0.016, 0.040, 0.030), (-0.004, 0, 0.060), "grey_d", r=0.005, m="metal")
+        prism([(-0.018, 0.105), (0.018, 0.105), (0.018, 0.150), (-0.018, 0.212)], 0.007, "steel", bevel=0.0025, m="metal", edge="white")
+        prism([(-0.0185, 0.128), (0.018, 0.120), (0.018, 0.123), (-0.0185, 0.131)], 0.0085, "steel_d", m="metal")
 
 
 # ------------------------------------------------------------------ the characters
@@ -1119,41 +1749,53 @@ def _():
 @model("hero_butcher")
 def _():
     B = body(h=1.04, sw=1.32, bulk=1.25, belly=0.04, limb=1.32, hand=1.25, foot=1.15, neck=1.3, jaw=1.2, forearm=1.18, skin=HERO, shirt="blood",
-             sleeve_len="short", pants="charcoal", boots="black", boots_m="gloss", boot_top=0.38, cap=("blood", "white"), legband=True)
-    face(B, brow=-14, brow_c="hair_black", nose=1.2)
+             sleeve_len="short", pants="charcoal", boots="#2c2a30", boot="riding", boot_top=0.38, cap=("blood", "white"), legband=True, torso_tris=480)
+    face(B, brow=-14, brow_c="hair_black", nose=1.25, nose_w=1.2, jaw=1.15, chin=1.25, cheek=1.1, stubble=0.45, iris="#7a4a22", heavy=1.25)
     beard(B, "hair_black", chin=False, big=1.35)
-    hair(B, "short", "hair_black")
-    with at(B.headM, "head"), part("hat"):   # paper hat
-        loft([R(0.085, 0.165, 0.176, "white"), R(0.2, 0.15, 0.17, "white"), R(0.21, 0.13, 0.15, "apron_d")], seg=14, caps="ff")
-        loft([R(0.085, 0.172, 0.182, "red"), R(0.11, 0.171, 0.181, "red")], seg=14, caps="ff")
-    with reg("chest"):
-        apron(B, "white", top=1.36, bot=0.42, hw=66, bib_hw=44)
-        for x, z, r in ((0.08, 1.12, 0.05), (-0.1, 0.9, 0.065), (0.03, 0.7, 0.05), (-0.04, 1.22, 0.03), (0.13, 0.82, 0.03), (-0.13, 0.62, 0.035)):
-            ell((x, front_y(B, max(z, 0.8), x, 0.036 + (0.02 if z < 0.8 else 0)), z), (r, 0.012, r * 1.15), "blood" if r > 0.04 else "red_d", w=skirt_w, seg=8, rings=4)
+    hair(B, "short", "hair_black", hat=True)
+    with at(B.headM, "head"), part("hat"):   # the paper hat: a folded garrison cap, creased, with a red stripe
+        with at(T((0.0, 0.012, 0.085), (-7, 0, 4))):
+            def cap_(u, v):
+                a = 2 * pi * u; q = 0.004 * sin(a * 7) * v
+                rx = 0.178 - 0.040 * v + q; ry = 0.190 - 0.010 * v
+                return (rx * cos(a), ry * sin(a), 0.128 * v + 0.020 * v * abs(sin(a)) ** 3)
+            for v0, v1, cc in ((0.0, 0.14, "white"), (0.14, 0.36, "red"), (0.36, 1.0, "white")):
+                patch(lambda u, v: cap_(u, v0 + (v1 - v0) * v), 18, 3 if v1 == 1.0 else 1, lambda u, v: tone(cc, 1.02 - 0.12 * (abs(sin(u * 44)) < 0.25)), thick=0.007, wrap=True, back=v1 == 1.0, inner=tone("apron_d", 0.8))
+            loft([R(0.040, 0.166, 0.188, tone("apron_d", 0.55)), R(0.052, 0.10, 0.14, tone("apron_d", 0.75)), R(0.092, 0.012, 0.15, "apron_d")], seg=14, caps="nf")
+    apron(B, "white", top=1.35, bot=0.42, hw=62, bib_hw=42, strap="apron_d", hem="#cdbf9e",
+          stains=((0.075, 1.13, 0.058, "#8c1a1c"), (-0.11, 1.205, 0.030, "#a82428"), (0.03, 0.62, 0.062, "#8c1a1c"), (0.15, 0.70, 0.032, "#a82428"), (-0.13, 0.56, 0.036, "#a82428")))
     with part("shoulders"):
-        pauldron(B, "L", "steel_d", r=(0.16, 0.165, 0.115), dz=0.045, rim="steel")
-        pauldron(B, "R", "leather_d", r=(0.115, 0.12, 0.075), dz=0.03, rim="steel", m="cloth", layers=1)
-    strap(B, -0.16, 0.2, "leather_d", r=0.02, z0=1.0, z1=1.43)
+        pauldron(B, "L", "steel_d", r=(0.15, 0.155, 0.112), dz=0.045, rim="steel")
+        pauldron(B, "R", "leather", r=(0.112, 0.118, 0.075), dz=0.03, rim="leather_d", m="cloth", layers=1)
+    strap(B, -0.18, 0.19, "leather_d", r=0.021, z0=1.0, z1=1.43, off=0.020)
     for n in "LR":
-        cuff(B, n, "leather_d", r=0.1, h=0.09, zoff=0.01)
+        cuff(B, n, "leather", r=0.12, h=0.115, zoff=0.012)
     bone(B, "sp_links", (-0.1, -0.16, 0.95), "hips")
-    with at(None, "sp_links"):   # a string of sausages
+    with at(None, "sp_links"):   # a string of sausages, twisted and tied
+        k0 = thigh_out(B)
         for i in range(4):
-            a = radians(-150 + i * 22)
+            a = radians(-152 + i * 21)
             rx_, ry_, yc_ = prof_at(B, 0.9)
-            x, y = cos(a) * (rx_ + 0.06), yc_ + sin(a) * (ry_ + 0.07)
-            ell((x, y, 0.84 - (i % 2) * 0.05), (0.038, 0.038, 0.075), "#d9705c", c2="#b0483c", seg=8, rings=5, rot=(0, 12 - i * 9, 0), m="gloss")
-    belt(B, "leather_d", z=0.975, h=0.05, buckle="steel", off=0.034)
+            x, y = cos(a) * (rx_ + 0.065), yc_ + sin(a) * (ry_ + 0.068 + k0 * 0.6)
+            z = 0.835 - (i % 2) * 0.05
+            with at(T((x, y, z), (0, 14 - i * 10, 0))):
+                loft([R(-0.082, 0.010, c="#8c3a30"), R(-0.070, 0.030, c="#b04a3c"), R(-0.03, 0.041, c="#d9705c"), R(0.03, 0.040, c="#e08068"), R(0.068, 0.028, c="#c05a48"), R(0.080, 0.010, c="#8c3a30")], seg=8, caps="pp", m="gloss")
+    belt(B, "leather_d", z=0.975, h=0.056, buckle="steel", off=0.034)
     helm_plate(B, "steel_d", "iron", crest="blood")
     with at(B.hold["R"], "hand_R"), part("prop_main"), reg("main_hand"):   # the cleaver-axe
-        stick(-0.5, 0.92, 0.026, "wood")
+        stick(-0.5, 0.92, 0.025, "wood", knots=1)
+        wraps(-0.16, 0.14, 0.029, "leather_d", n=6)
         with trim():
-            for z in (-0.5, 0.36, 0.9):
-                loft([R(z - 0.025, 0.036, c="iron"), R(z + 0.025, 0.036)], seg=8, m="metal", caps="ff")
-        with at(T((0, 0, 0), (0, 0, -90))):
-            prism([(0.0, 0.42), (0.36, 0.38), (0.4, 0.46), (0.4, 0.86), (0.34, 0.93), (0.0, 0.88)], 0.035, "steel", bevel=0.014, m="metal", edge="white")
-            prism([(-0.14, 0.6), (0.0, 0.52), (0.0, 0.76)], 0.03, "steel_d", bevel=0.01, m="metal")
-        ell((0, -0.31, 0.83), (0.022, 0.035, 0.035), "black", seg=6, rings=4)
+            for z in (-0.5, 0.36, 0.91):
+                ferrule(z, 0.055, 0.034, "iron")
+        with at(T((0, 0, 0), (0, 0, -90))):          # the blade: a nicked, belly-curved edge and the butcher's hole
+            prism([(0.0, 0.42), (0.10, 0.43), (0.33, 0.375), (0.375, 0.44), (0.398, 0.55), (0.392, 0.60), (0.404, 0.63), (0.405, 0.75), (0.392, 0.87), (0.345, 0.945), (0.20, 0.915), (0.0, 0.885)], 0.034, "steel", bevel=0.015, m="metal", edge="#eef3f8")
+            prism([(0.0, 0.45), (0.045, 0.46), (0.045, 0.85), (0.0, 0.86)], 0.052, "steel_d", bevel=0.010, m="metal", edge="steel")
+            prism([(-0.15, 0.575), (-0.10, 0.60), (0.0, 0.53), (0.0, 0.77), (-0.10, 0.70), (-0.15, 0.71)], 0.038, "steel_d", bevel=0.011, m="metal", edge="steel")
+            for z in (0.50, 0.655, 0.81):
+                ell((0.022, 0, z), (0.014, 0.034, 0.014), "gold_d", m="metal", seg=6, rings=4)
+            with at(T((0.31, 0, 0.86), (90, 0, 0))):
+                loft([R(-0.0185, 0.026, c="#17171c"), R(0.0185, 0.026, c="#17171c")], seg=8, caps="ff", m="gloss")
     return B
 
 
@@ -1597,154 +2239,6 @@ def _():
     return B
 
 
-# ------------------------------------------------------------------ the gear kit (char_gear.glb)
-# Plain weapons of every type, for when what is equipped is not the class's signature piece. Rigid meshes in the
-# hold frame (origin in the fist, +Z up, -Y forward); chars.js hangs them on the hand, the hip or the back.
-# Everything is region "main_hand" (chars.js sets that slot's style on the mesh); the trim takes the rarity colour.
-KIT = {}
-
-
-def kit(name):
-    def wrap(f):
-        KIT[name] = f
-        return f
-    return wrap
-
-
-@kit("gear_sword")
-def _():
-    with at(T(rot=(0, 0, -90))):
-        prism([(-0.036, 0.1), (0.036, 0.1), (0.042, 0.6), (0.0, 0.74), (-0.042, 0.6)], 0.022, "steel", bevel=0.009, m="metal", edge="white")
-        prism([(-0.008, 0.12), (0.008, 0.12), (0.008, 0.56), (-0.008, 0.56)], 0.028, "steel_d", m="metal")
-    with trim():
-        rbox((0.05, 0.22, 0.04), (0, 0, 0.085), "gold", r=0.014, m="metal")
-        ell((0, 0, -0.115), 0.034, "gold", m="metal", seg=8, rings=5)
-    stick(-0.09, 0.07, 0.021, "leather_d", seg=8)
-
-
-@kit("gear_mace")
-def _():
-    stick(-0.12, 0.46, 0.021, "iron", m="metal")
-    loft([R(-0.04, 0.027, c="leather_d"), R(0.07, 0.027)], seg=8, caps="ff")
-    ell((0, 0, 0.54), (0.07, 0.07, 0.09), "steel_d", m="metal", seg=10, rings=6)
-    for k in range(4):
-        with at(T((0, 0, 0.54), (0, 0, k * 45))):
-            prism([(-0.12, 0.0), (-0.08, 0.085), (0.08, 0.085), (0.12, 0.0), (0.08, -0.085), (-0.08, -0.085)], 0.028, "steel", bevel=0.008, m="metal")
-    with trim():
-        ell((0, 0, -0.12), 0.03, "gold", m="metal", seg=6, rings=4)
-        loft([R(0.4, 0.03, c="gold"), R(0.44, 0.03)], seg=8, m="metal", caps="ff")
-        ell((0, 0, 0.655), (0.024, 0.024, 0.045), "gold", m="metal", seg=6, rings=4)
-
-
-@kit("gear_dagger")
-def _():
-    with at(T(rot=(0, 0, -90))):
-        prism([(-0.028, 0.07), (0.028, 0.07), (0.03, 0.26), (0.0, 0.37), (-0.03, 0.26)], 0.018, "steel", bevel=0.007, m="metal", edge="white")
-    with trim():
-        rbox((0.04, 0.13, 0.03), (0, 0, 0.06), "gold", r=0.01, m="metal")
-        ell((0, 0, -0.09), 0.025, "gold", m="metal", seg=6, rings=4)
-    stick(-0.07, 0.05, 0.018, "leather_d", seg=6)
-
-
-@kit("gear_wand")
-def _():
-    stick(-0.08, 0.34, 0.015, "wood_d", seg=6, r1=0.011)
-    with trim():
-        loft([R(0.3, 0.02, c="gold"), R(0.34, 0.024), R(0.36, 0.016)], seg=8, m="metal", caps="ff")
-        ell((0, 0, -0.085), 0.02, "gold", m="metal", seg=6, rings=4)
-    ell((0, 0, 0.405), (0.04, 0.04, 0.052), "glow_b", m="glow_b", seg=8, rings=5)
-
-
-@kit("gear_tome")
-def _():
-    with at(T((0, -0.06, 0.1), (-38, 0, 0))):
-        rbox((0.25, 0.32, 0.07), (0, 0, 0), "purple_d", r=0.012)
-        rbox((0.23, 0.3, 0.05), (0.012, 0, 0), "cream", r=0.006)
-        rbox((0.03, 0.325, 0.074), (-0.115, 0, 0), "purple", r=0.01)
-        with trim():
-            for x in (-0.09, 0.09):
-                for y in (-0.125, 0.125):
-                    rbox((0.05, 0.05, 0.078), (x, y, 0), "gold", r=0.008, m="metal")
-            ell((0, 0, 0.036), (0.04, 0.05, 0.012), "gold", m="metal", seg=8, rings=4)
-
-
-@kit("gear_relic")
-def _():
-    # a hand lantern on a ring: the holy light the Mender carries
-    torus(0.04, 0.01, "gold_d", (0, 0, 0.0), rot=(90, 0, 0), seg=10, tseg=4, m="metal")
-    pipe([(0, 0, -0.04), (0, 0, -0.09)], 0.008, "gold_d", seg=4, m="metal")
-    with trim():
-        loft([R(-0.09, 0.02, c="gold"), R(-0.11, 0.07), R(-0.125, 0.075)], seg=8, m="metal", caps="ff")
-        loft([R(-0.275, 0.075, c="gold"), R(-0.29, 0.07), R(-0.31, 0.03)], seg=8, m="metal", caps="fr")
-    for k in range(4):
-        a = k * pi / 2 + pi / 4
-        pipe([(cos(a) * 0.066, sin(a) * 0.066, -0.125), (cos(a) * 0.066, sin(a) * 0.066, -0.275)], 0.008, "gold_d", seg=4, m="metal")
-    ell((0, 0, -0.2), (0.052, 0.052, 0.07), "#fff2b0", m="glow_w", seg=8, rings=5)
-
-
-@kit("gear_bow")
-def _():
-    pts, rs, cs = [], [], []
-    for i in range(13):
-        t = i / 12 * 2 - 1
-        pts.append((0, 0.16 * t * t, t * 0.62))
-        rs.append(0.03 - 0.016 * abs(t))
-        cs.append("wood" if abs(t) > 0.2 else "leather_d")
-    pipe(pts, rs, cs, seg=6)
-    pipe([(0, 0.16, -0.62), (0, 0.16, 0.62)], 0.007, "cream", seg=4)
-    with trim():
-        for z in (-0.62, 0.62):
-            ell((0, 0.16, z), (0.028, 0.032, 0.045), "gold", m="metal", seg=6, rings=4)
-        for z in (-0.12, 0.12):
-            loft([R(z - 0.022, 0.036, c="gold", y=0.16 * (z / 0.62) ** 2), R(z + 0.022, 0.036, y=0.16 * (z / 0.62) ** 2)], seg=6, m="metal", caps="ff")
-
-
-@kit("gear_thrown")
-def _():
-    # a quiver of throwing darts (worn on the back)
-    with at(T(rot=(0, 0, 0))):
-        loft([R(-0.3, 0.05, 0.04, "leather_d"), R(-0.28, 0.062, 0.05, "leather"), R(0.12, 0.07, 0.056, "leather"), R(0.14, 0.074, 0.06, "leather_d")], seg=10, caps="rf")
-        with trim():
-            loft([R(0.1, 0.074, 0.06, "gold"), R(0.135, 0.076, 0.062, "gold")], seg=10, caps="ff", m="metal")
-            loft([R(-0.2, 0.066, 0.053, "gold"), R(-0.17, 0.067, 0.054, "gold")], seg=10, caps="ff", m="metal")
-        for x, y, h, a in ((-0.03, 0.0, 0.3, 30), (0.03, 0.015, 0.27, -40), (0.0, -0.02, 0.33, 80)):
-            with at(T((x, y, 0))):
-                stick(0.1, h, 0.008, "wood_l", seg=4)
-                with at(T((0, 0, h), (0, 0, a))):
-                    prism([(-0.032, -0.08), (0.032, -0.08), (0.0, 0.03)], 0.006, "red", bevel=0.0)
-
-
-@kit("gear_lute")
-def _():
-    # carried by the neck, the bowl hanging below the hand
-    stick(-0.12, 0.2, 0.02, "wood_d", seg=6)
-    ell((0, 0.0, -0.3), (0.15, 0.085, 0.2), "wood_l", c2="wood", seg=12, rings=7)
-    ell((0, -0.078, -0.3), (0.05, 0.012, 0.05), "#2a1a10", seg=10, rings=4)
-    with trim():
-        torus(0.056, 0.008, "gold", (0, -0.082, -0.3), rot=(90, 0, 0), seg=12, tseg=4, m="metal")
-        rbox((0.07, 0.03, 0.022), (0, -0.07, -0.42), "gold", r=0.006, m="metal")
-    rbox((0.055, 0.03, 0.13), (0, 0.012, 0.26), "wood_d", r=0.01, rot=(18, 0, 0))
-    for s in (1, -1):
-        for z in (0.23, 0.29):
-            ell((s * 0.04, 0.02, z), 0.014, "cream", seg=6, rings=4)
-    for x in (-0.012, 0.0, 0.012):
-        pipe([(x, -0.088, -0.42), (x, -0.024, 0.2)], 0.0025, "cream", seg=3)
-
-
-@kit("gear_drum")
-def _():
-    stick(-0.06, 0.06, 0.02, "wood_d", seg=6)
-    with at(T((0, -0.04, 0.2), (90, 0, 0))):
-        loft([R(-0.05, 0.17, c="wood"), R(0.05, 0.17)], seg=14, caps="ff")
-        ell((0, 0, 0.05), (0.16, 0.16, 0.012), "cream", seg=14, rings=4)
-        with trim():
-            loft([R(0.036, 0.176, c="gold"), R(0.056, 0.176)], seg=14, caps="ff", m="metal")
-            loft([R(-0.056, 0.176, c="gold"), R(-0.036, 0.176)], seg=14, caps="ff", m="metal")
-        for k in range(6):
-            a = k * pi / 3
-            ell((cos(a) * 0.178, sin(a) * 0.178, 0.0), (0.018, 0.018, 0.03), "red", seg=6, rings=4)
-
-
 # ------------------------------------------------------------------ build
 def main():
     global RACE
@@ -1772,21 +2266,13 @@ def main():
             # what is on screen at once: never the hat and the helmet together, and one skill prop at most
             sk = [v for k, v in tris.items() if k.startswith("skill_")]
             shown = tot - min(tris.get("hat", 0), tris.get("helm", 0)) - (sum(sk) - max(sk) if sk else 0)
-            print("CHAR %-30s %5d tris shown (%5d in file: %s)  %.2f m%s" % (fname, shown, tot, " ".join("%s %d" % kv for kv in tris.items()), hgt, "  OVER BUDGET" if shown > 10000 else ""))
+            print("CHAR %-30s %5d tris shown (%5d in file: %s)  %.2f m%s" % (fname, shown, tot, " ".join("%s %d" % kv for kv in tris.items()), hgt, "  OVER BUDGET" if shown > 12000 else ""))
+            if L.TALLY is not None:
+                for k, v in sorted(L.TALLY.items(), key=lambda kv: -kv[1])[:40]:
+                    print("   TALLY %-12s %-26s %5d" % (*k, v))
+                L.TALLY.clear()
             L.clear_scene()
             count += 1
-    if not ONLY or "char_gear" in ONLY:
-        RACE = "hearthfolk"
-        objs = []
-        for kn, fn in KIT.items():
-            L.reset()
-            with reg("main_hand"):
-                fn()
-            ob, tris = L.build_rigid(kn)
-            objs.append(ob)
-            print("GEAR %-16s %5d tris" % (kn, tris))
-        L.export_glb(os.path.join(OUT, "char_gear.glb"), objs)
-        L.clear_scene()
     print("CHARACTERS", count, "->", OUT)
 
 
