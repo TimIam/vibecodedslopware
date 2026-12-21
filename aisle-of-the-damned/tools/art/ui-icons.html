@@ -1,0 +1,26 @@
+<!doctype html><meta charset="utf-8"><title>UI icon studio</title>
+<style>@font-face{font-family:'Barlow Condensed';font-weight:800;src:url(/aisle-of-the-damned/assets/fonts/barlow-condensed700.woff2)}body{margin:0;background:#20262c}</style>
+<script type="importmap">{"imports":{"three":"/the-endgame-is-3d/vendor/three/build/three.module.js","three/addons/":"/the-endgame-is-3d/vendor/three/examples/jsm/"}}</script>
+<script type="module">
+import { kit, photograph, hash } from './ui-icons/kit.js';
+import { ITEMS, trade } from './ui-icons/items.js';
+await document.fonts.load("800 40px 'Barlow Condensed'");
+const mods = {}; for (const m of ['scenes', 'marks', 'gear']) { const r = await fetch(`./ui-icons/${m}.js`); if (r.ok) mods[m] = await import(`./ui-icons/${m}.js`); }
+const photo = (f, id, S) => { const K = kit(hash(id)); f(K); return photograph(K, S); };
+const KINDS = {
+  item: { ids: () => Object.keys(ITEMS), one: (id, S) => { const t = /^trade_([a-z]+)_(\d+)$/.exec(id); return photo(t ? trade(t[1], +t[2]) : ITEMS[id], id, S); } },
+};
+for (const m of Object.values(mods)) Object.assign(KINDS, m.default({ photo, kit, photograph, hash }));
+window.ids = k => KINDS[k].ids();
+// a sheet of pictures: photographed at twice the cell and shrunk, on a clear ground (webp) or on a mock tile (to look at)
+window.sheet = (kind, ids, S, cols, { look = false, q = 0.88, S2 = 0 } = {}) => {
+  const c = document.createElement('canvas'), R = Math.ceil(ids.length / cols); c.width = cols * S; c.height = R * S; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high';
+  ids.forEach((id, i) => {
+    const x = i % cols * S, y = Math.floor(i / cols) * S; if (look) { const r = g.createRadialGradient(x + S / 2, y + S * 0.45, 0, x + S / 2, y + S / 2, S * 0.75); r.addColorStop(0, '#5a6a72'); r.addColorStop(1, '#1a2026'); g.fillStyle = r; g.fillRect(x, y, S, S); }
+    let im; try { im = KINDS[kind].one(id, S * 2); } catch (e) { console.error(id + ': ' + (e.stack || e).slice(0, 300)); return; } const m = look ? S * 0.03 : 0; g.drawImage(im, x + m, y + m, S - 2 * m, S - 2 * m);
+    if (S2) { g.fillStyle = '#20262c'; g.fillRect(x + S - S2 - 2, y + S - S2 - 2, S2 + 2, S2 + 2); g.drawImage(im, x + S - S2, y + S - S2, S2, S2); }
+  });
+  return c.toDataURL(look ? 'image/png' : 'image/webp', q);
+};
+window.ready = true;
+</script>
