@@ -54,10 +54,10 @@ export const STAFF_WAGES = { cashier: 20, stocker: 15, janitor: 10, guard: 25, b
 // aotd.fixture_kinds. The five the client builds cost exactly what data.js FIXTURES says (the server's prices since
 // 20261221110000_aotd_price_floors_and_fixtures.sql; tools/backend-check.mjs holds all three together).
 export const FIXTURE_KINDS = {
-  shelf:         { name: 'Shelf',            cost: FIXTURES.fix_shelf.cost,      slots: 6, accepts: 'goods', w: 2, h: 1 },
-  fridge:        { name: 'Fridge',           cost: FIXTURES.fix_fridge.cost,     slots: 4, accepts: 'goods', w: 1, h: 1 },
+  shelf:         { name: 'Shelf',            cost: FIXTURES.fix_shelf.cost,      slots: 8, accepts: 'any',   w: 2, h: 1 },
+  fridge:        { name: 'Fridge',           cost: FIXTURES.fix_fridge.cost,     slots: 6, accepts: 'goods', w: 1, h: 1 },
   endcap:        { name: 'End-cap display',  cost: 180, slots: 3, accepts: 'any',   w: 1, h: 1 },
-  bin:           { name: 'Bulk bin',         cost: FIXTURES.fix_bin.cost,        slots: 2, accepts: 'goods', w: 1, h: 1 },
+  bin:           { name: 'Bulk bin',         cost: FIXTURES.fix_bin.cost,        slots: 4, accepts: 'goods', w: 1, h: 1 },
   produce_stand: { name: 'Produce stand',    cost: 220, slots: 4, accepts: 'goods', w: 2, h: 2 },
   armor_rack:    { name: 'Armor rack',       cost: FIXTURES.fix_armor_rack.cost, slots: 4, accepts: 'gear',  w: 1, h: 1 },
   weapon_rack:   { name: 'Weapon rack',      cost: 200, slots: 4, accepts: 'gear',  w: 1, h: 1 },

@@ -150,7 +150,7 @@ export function itemFromNet(i) {
   if (i.looted_by) it.lootedBy = i.looted_by === charId && me?.n ? me.n : i.looted_by;
   return Object.assign(it, { uid: 'n' + i.id, netId: i.id });
 }
-const SERVER_SLOTS = { shelf: 6, fridge: 4, endcap: 3, bin: 2, produce_stand: 4, armor_rack: 4, weapon_rack: 4, display_case: 3, checkout: 0 };
+const SERVER_SLOTS = { shelf: 8, fridge: 6, endcap: 3, bin: 4,produce_stand: 4, armor_rack: 4, weapon_rack: 4, display_case: 3, checkout: 0 };
 function shopFromHouse(h, grid = null) {
   const s = Shop.newShop(hashStr(String(h.id)), h.owner || h.name, grid || (Array.isArray(h.grid) && h.grid[0] ? h.grid : null));
   s.netId = h.id;

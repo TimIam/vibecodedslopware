@@ -177,8 +177,13 @@ const fixBlock = noComments.match(/insert into aotd\.fixture_kinds[\s\S]*?;/)[0]
 // the prices as 20261221110000_aotd_price_floors_and_fixtures.sql set them (the rest of each kind as first made)
 const repriced = Object.fromEntries([...fs.readFileSync(path.join(path.dirname(MIGRATION), '20261221110000_aotd_price_floors_and_fixtures.sql'), 'utf8').replace(/--[^\n]*/g, '')
   .match(/update aotd\.fixture_kinds[\s\S]*?;/)[0].matchAll(/\('(\w+)', (\d+)\)/g)].map(m => [m[1], +m[2]]));
+// the slots and accepts as 20261221120000_aotd_shelf_slots.sql set them
+const reslotted = Object.fromEntries([...fs.readFileSync(path.join(path.dirname(MIGRATION), '20261221120000_aotd_shelf_slots.sql'), 'utf8').replace(/--[^\n]*/g, '')
+  .matchAll(/\('(\w+)', (\d+), '(\w+)'\)/g)].map(m => [m[1], { slots: +m[2], accepts: m[3] }]));
 eq(Object.fromEntries([...fixBlock.matchAll(/\('(\w+)',\s*'([^']+)',\s*(\d+),\s*(\d+),\s*'(\w+)',\s*(\d+),\s*(\d+)\)/g)]
-  .map(m => [m[1], { name: m[2], cost: repriced[m[1]] ?? +m[3], slots: +m[4], accepts: m[5], w: +m[6], h: +m[7] }])), N.FIXTURE_KINDS, 'fixture kinds (prices as 20261221110000 set them)');
+  .map(m => [m[1], { name: m[2], cost: repriced[m[1]] ?? +m[3], slots: reslotted[m[1]]?.slots ?? +m[4], accepts: reslotted[m[1]]?.accepts ?? m[5], w: +m[6], h: +m[7] }])),
+  N.FIXTURE_KINDS, 'fixture kinds (prices as 20261221110000, slots as 20261221120000 set them)');
+eq(Object.fromEntries(Object.entries(N.NET_KIND).map(([t, k]) => [t, N.FIXTURE_KINDS[k].slots])), Object.fromEntries(Object.keys(N.NET_KIND).map(t => [t, FIXTURES[t].slots])), 'fixture slots: client (data.js FIXTURES) == server');
 eq(Object.fromEntries(Object.entries(N.NET_KIND).map(([t, k]) => [t, N.FIXTURE_KINDS[k].cost])), Object.fromEntries(Object.keys(N.NET_KIND).map(t => [t, FIXTURES[t].cost])), 'fixture prices: client (data.js FIXTURES) == server');
 const wageExpr = noComments.match(/v_wage := case p_role([\s\S]*?) end;/)[1];
 eq(Object.fromEntries([...wageExpr.matchAll(/when '(\w+)' then (\d+)/g)].map(m => [m[1], +m[2]])), N.STAFF_WAGES, 'staff wages');

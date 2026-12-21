@@ -15,7 +15,7 @@ import { FIXTURES } from '../js/data.js';
 
 const dir = fileURLToPath(new URL('../../supabase/migrations/', import.meta.url));
 export const WORLD_MIGRATIONS = ['20261221090000_aotd_massive_world.sql', '20261221090100_aotd_world_data.sql', '20261221100000_aotd_bigger_interiors.sql',
-  '20261221110000_aotd_price_floors_and_fixtures.sql'];
+  '20261221110000_aotd_price_floors_and_fixtures.sql', '20261221120000_aotd_shelf_slots.sql'];
 // What the server's open_store / fit_layout should do to a layout on a floor of [w, h] (js/shop.js layoutShift):
 // the fixtures that stay (moved) and the ones that come down, with the gold they refund.
 const dimsOf = f => { const k = FIXTURE_KINDS[f.kind], t = f.rot === 90 || f.rot === 270; return [t ? k.h : k.w, t ? k.w : k.h]; };
@@ -34,7 +34,7 @@ export async function checkWorld({ ok, eq, PGlite }) {
   // ---- static ----------------------------------------------------------------------------------------
   const text = WORLD_MIGRATIONS.map(f => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
   const code = fs.readFileSync(path.join(dir, WORLD_MIGRATIONS[0]), 'utf8').replace(/--[^\n]*/g, '');
-  ok(allFiles().slice(-WORLD_MIGRATIONS.length).join() === WORLD_MIGRATIONS.join(), 'the massive-world migrations are the newest four');
+  ok(allFiles().slice(-WORLD_MIGRATIONS.length).join() === WORLD_MIGRATIONS.join(), 'the massive-world migrations are the newest five');
   const fns = [...code.matchAll(/create (?:or replace )?function (aotd\.\w+)\(([^)]*)\)[\s\S]*?\$\$([\s\S]*?)\$\$;/g)]
     .map(m => ({ name: m[1], args: m[2], head: m[0].slice(0, m[0].indexOf('$$')), body: m[3] }));
   ok(fns.length > 50, `massive world: ${fns.length} functions`);
@@ -354,6 +354,9 @@ export async function checkWorld({ ok, eq, PGlite }) {
     eq([[dbFloors[0].grid_w, dbFloors[0].grid_h], [dbFloors.at(-1).grid_w, dbFloors.at(-1).grid_h]], [[10, 9], [48, 34]], 'pg: from 10 x 9 (the cheapest stall) to 48 x 34 (the dearest grand house)');
     const kindCosts = () => Object.fromEntries(Object.entries(FIXTURE_KINDS).sort(([x], [y]) => (x < y ? -1 : 1)).map(([k, v]) => [k, v.cost]));
     eq(Object.fromEntries((await db.query('select id, cost from aotd.fixture_kinds order by id')).rows.map(r => [r.id, Number(r.cost)])), kindCosts(), 'pg: aotd.fixture_kinds costs are js/net.js FIXTURE_KINDS (= data.js FIXTURES)');
+    eq(Object.fromEntries((await db.query('select id, slots, accepts from aotd.fixture_kinds order by id')).rows.map(r => [r.id, [r.slots, r.accepts]])),
+      Object.fromEntries(Object.entries(FIXTURE_KINDS).sort(([x], [y]) => (x < y ? -1 : 1)).map(([k, v]) => [k, [v.slots, v.accepts]])), 'pg: aotd.fixture_kinds slots and accepts are js/net.js FIXTURE_KINDS');
+    eq(Object.fromEntries(Object.entries(NET_KIND).map(([t, k]) => [t, FIXTURE_KINDS[k].slots])), Object.fromEntries(Object.keys(NET_KIND).map(t => [t, FIXTURES[t].slots])), 'a shelf, fridge, bin and rack hold as many items online as offline');
     eq((await db.query(`update aotd.city_plots set grid_w = 65 where prop_id = $1`, [P.id]).catch(e => e)).code, '23514', 'pg: a floor wider than 64 is refused');
     const fixOf = async h => (await db.query('select id, kind, x, y, rot from aotd.fixtures where house_id = $1 order by id', [h])).rows;
     const Lc = await as(U[2], 'select aotd.load_character($1)', [C]);
