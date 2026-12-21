@@ -839,9 +839,22 @@ export function init({ renderer, scene, camera, hemi, sun }) {
       });
     }
   }
+  // The debug menu's look sliders (js/ui-debug.js): multipliers on what the theme and the clock chose, put on for the
+  // frame and taken off again, so nothing compounds and 1 everywhere is the game's own look. aces: null keeps the theme's.
+  const LOOK0 = { exposure: 1, sat: 1, contrast: 1, bloom: 1, vignette: 1, threshold: 1, sun: 1, hemi: 1, env: 1, fog: 1, aces: null };
+  const tweak = { ...LOOK0 };
+  const tweaked = () => Object.keys(LOOK0).some(k => tweak[k] !== LOOK0[k]);
   function render(dt, hero) {
     update(Math.min(0.1, dt || 0), hero);
-    post.render(scene, camera, cur);
+    if (!tweaked()) { post.render(scene, camera, cur); }
+    else {
+      const s0 = sun.intensity, h0 = hemi.intensity, e0 = scene.environmentIntensity, fn = fog.near, ff = fog.far;
+      sun.intensity *= tweak.sun; hemi.intensity *= tweak.hemi; scene.environmentIntensity = e0 * tweak.env;
+      fog.far = fog.near + (fog.far - fog.near) * tweak.fog;
+      post.render(scene, camera, { ...cur, exposure: cur.exposure * tweak.exposure, sat: cur.sat * tweak.sat, contrast: cur.contrast * tweak.contrast, bloom: cur.bloom * tweak.bloom,
+        vignette: cur.vignette * tweak.vignette, threshold: (cur.threshold ?? 1) * tweak.threshold, aces: tweak.aces ?? cur.aces });
+      sun.intensity = s0; hemi.intensity = h0; scene.environmentIntensity = e0; fog.near = fn; fog.far = ff;
+    }
     // drop a quality step if frames are slow for a while (never on an explicit ?gfx=)
     if (!params.get('gfx') && !software && quality !== 'low') {
       S.frames++; if (dt > 0.034) S.slow++;
@@ -888,7 +901,12 @@ export function init({ renderer, scene, camera, hemi, sun }) {
     heightAt: (x, z) => tiles.heightAt(x, z),
     get quality() { return quality; }, setQuality(q) { quality = q; applyQuality(); },
     // time of day: 0..1 (0.3 noon, 0.62 dusk, 0.8 night); null runs the clock
-    setClock(p) { S.clock = p; }, state: () => ({ mode: S.mode, night: +S.night.toFixed(2), quality, dressing: S.dressing, sky: !!scene.environment, torches: S.torches.length, software }),
+    setClock(p) { S.clock = p; }, get clock() { return S.clock; },
+    // debug look: tweakLook({ exposure: 1.2, sun: 0.8, ... }) multiplies; tweakLook(null) puts the game's look back
+    tweakLook(o) { Object.assign(tweak, o === null ? LOOK0 : o); return { ...tweak }; }, lookTweak: () => ({ ...tweak }), LOOK0,
+    // what the frame uses before the sliders (for the debug menu's readout)
+    lookBase: () => ({ exposure: +cur.exposure.toFixed(3), sat: +cur.sat.toFixed(3), contrast: +cur.contrast.toFixed(3), bloom: +cur.bloom.toFixed(3), vignette: +cur.vignette.toFixed(3), aces: cur.aces, sun: +sun.intensity.toFixed(3), hemi: +hemi.intensity.toFixed(3), env: +(scene.environmentIntensity ?? 1).toFixed(3), fog: scene.fog ? [Math.round(fog.near), Math.round(fog.far)] : null, mode: S.mode }),
+    state:() => ({ mode: S.mode, night: +S.night.toFixed(2), quality, dressing: S.dressing, sky: !!scene.environment, torches: S.torches.length, software }),
     post, S,
   };
 }
