@@ -114,12 +114,14 @@ class Prop:
         return 1 - hit / rays
 
     # ---- tubes: trunks, limbs, stems
-    def tube(self, pts, rad, color, seg=6, mat='srfw_bark', cap=True, lobes=0, lobe=0.0, paint=None, shade=True, solid=False):
+    def tube(self, pts, rad, color, seg=6, mat='srf_bark', cap=True, lobes=0, lobe=0.0, paint=None, shade=True, solid=False):
         """A tapering tube through pts. lobes: root flutes at the foot. paint(p, n, t, col) may change the colour."""
         pts = [Vector(p) for p in pts]
         rings, m = [], len(pts)
         ref = Vector((1, 0, 0)) if abs((pts[1] - pts[0]).normalized().x) < 0.9 else Vector((0, 1, 0))
         SV, ST = [], []
+        wrap = mat.startswith('srf_'); mid = rad(0.4) if callable(rad) else (rad[0] + rad[1]) / 2        # metres of picture round the tube, one number so the grain runs true
+        girth, u0, v0 = max(0.12, TAU * mid), self.rnd.random(), self.rnd.random()
         L = [0.0]
         for i in range(1, m):
             L.append(L[-1] + (pts[i] - pts[i - 1]).length)
@@ -129,8 +131,8 @@ class Prop:
             x = (ref - d * ref.dot(d)).normalized(); y = d.cross(x); ref = x
             r = rad(t) if callable(rad) else rad[0] + (rad[1] - rad[0]) * t
             ring = []
-            for k in range(seg):
-                a = TAU * k / seg
+            for k in range(seg + 1 if wrap else seg):                             # a wrapped picture needs its seam
+                a = TAU * (k % seg) / seg
                 rr = r * (1 + lobe * max(0.0, 1 - t * 4.2) ** 1.6 * math.cos(a * lobes + self.seed)) if lobes else r
                 rr *= 1 + 0.13 * n3(p + x * math.cos(a) + y * math.sin(a), 2.3, self.seed)
                 n = x * math.cos(a) + y * math.sin(a)
@@ -138,19 +140,21 @@ class Prop:
                 c = rgb(color)
                 if paint:
                     c = paint(q, n, t, c)
-                ring.append(self.vert(mat, q, n, c)); SV.append(q)
+                ring.append(self.vert(mat, q, n, c, (u0 + k / seg * girth, v0 + L[i]) if wrap else None))
+                if k < seg:
+                    SV.append(q)
             rings.append(ring)
         for i in range(m - 1):
             for k in range(seg):
-                k2 = (k + 1) % seg
-                self.quad(mat, rings[i][k], rings[i][k2], rings[i + 1][k2], rings[i + 1][k])
+                k2 = (k + 1) % seg; kr = k + 1 if wrap else k2
+                self.quad(mat, rings[i][k], rings[i][kr], rings[i + 1][kr], rings[i + 1][k])
                 ST += [(i * seg + k, i * seg + k2, (i + 1) * seg + k2), (i * seg + k, (i + 1) * seg + k2, (i + 1) * seg + k)]
         if cap:
             d = (pts[-1] - pts[-2]).normalized(); r = rad(1.0) if callable(rad) else rad[1]
             c = rgb(color); c = paint(pts[-1], d, 1.0, c) if paint else c
-            tip = self.vert(mat, pts[-1] + d * r * 0.7, d, c)
+            tip = self.vert(mat, pts[-1] + d * r * 0.7, d, c, (u0 + girth / 2, v0 + L[-1] + r))
             for k in range(seg):
-                self.tri(mat, rings[-1][k], rings[-1][(k + 1) % seg], tip)
+                self.tri(mat, rings[-1][k], rings[-1][k + 1 if wrap else (k + 1) % seg], tip)
         if solid:
             self.solid(SV, ST)
         return pts
@@ -424,7 +428,7 @@ def write_glb(path, props):
             if not q['i']:
                 continue
             n, uv, glow = len(q['p']), name.startswith('fol') or name.startswith('srf_'), name.startswith('glow_')
-            stride = 12 + 4 + (4 if uv else 0) + (0 if glow else 8)
+            metres = name.startswith('srf_'); usz = (8 if metres else 4) if uv else 0; stride = 12 + 4 + usz + (0 if glow else 8)
             while len(blob) % 4: blob.append(0)
             start = len(blob); lo, hi = [1e9] * 3, [-1e9] * 3
             for i in range(n):
@@ -432,7 +436,9 @@ def write_glb(path, props):
                 pos = struct.unpack('<3f', struct.pack('<3f', *pos))
                 lo = [min(a, b) for a, b in zip(lo, pos)]; hi = [max(a, b) for a, b in zip(hi, pos)]
                 blob += struct.pack('<3f4b', *pos, *[max(-127, min(127, round(v * 127))) for v in (nr.x, nr.z, -nr.y)], 0)
-                if uv:
+                if metres:
+                    blob += struct.pack('<2f', *q['u'][i])
+                elif uv:
                     blob += struct.pack('<2H', *[max(0, min(65535, round(v * 65535))) for v in q['u'][i]])
                 if not glow:
                     blob += struct.pack('<4H', *[max(0, min(65535, round(lin(v) * 65535))) for v in q['c'][i]], 0)
@@ -442,9 +448,9 @@ def write_glb(path, props):
                 accs.append({'bufferView': vb, 'byteOffset': off, 'componentType': ct, 'count': n, 'type': ty, **({'normalized': True} if norm else {}), **k}); return len(accs) - 1
             at = {'POSITION': acc(0, 5126, 'VEC3', min=list(lo), max=list(hi)), 'NORMAL': acc(12, 5120, 'VEC3', True)}
             if uv:
-                at['TEXCOORD_0'] = acc(16, 5123, 'VEC2', True)
+                at['TEXCOORD_0'] = acc(16, 5126, 'VEC2') if metres else acc(16, 5123, 'VEC2', True)
             if not glow:
-                at['COLOR_0'] = acc(20 if uv else 16, 5123, 'VEC3', True)
+                at['COLOR_0'] = acc(16 + usz, 5123, 'VEC3', True)
             while len(blob) % 4: blob.append(0)
             s2 = len(blob); big = n > 65535
             blob += struct.pack(f"<{len(q['i'])}{'I' if big else 'H'}", *q['i'])

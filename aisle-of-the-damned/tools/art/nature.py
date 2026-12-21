@@ -46,7 +46,7 @@ def bark(m, base, h, moss='#6f8a3c', mossy=0.0, foot='#3a2c22', lit=1.22):
     return paint
 
 
-def trunk(m, h, r, color, lean=(0.0, 0.0), n=6, seg=8, wander=0.07, roots=5, root_len=0.9, mossy=0.0, taper=0.6, lobe=0.42, paint=None, mat='srfw_bark'):
+def trunk(m, h, r, color, lean=(0.0, 0.0), n=6, seg=8, wander=0.07, roots=5, root_len=0.9, mossy=0.0, taper=0.6, lobe=0.42, paint=None, mat='srf_bark'):
     """A trunk with a fluted foot and roots that run into the ground. Returns its points."""
     p, d, pts = Vector((0, 0, -0.12)), Vector((lean[0], lean[1], 1)).normalized(), [Vector((0, 0, -0.12))]
     for i in range(n):
@@ -62,7 +62,7 @@ def trunk(m, h, r, color, lean=(0.0, 0.0), n=6, seg=8, wander=0.07, roots=5, roo
     return pts, pt
 
 
-def limb(m, pts, t, a, elev, length, r, color, paint, n=4, seg=5, up=0.3, wander=0.16, forks=0, droop=0.0, mat='srfw_bark'):
+def limb(m, pts, t, a, elev, length, r, color, paint, n=4, seg=5, up=0.3, wander=0.16, forks=0, droop=0.0, mat='srf_bark'):
     """A limb out of a trunk at t (0..1 of its points). Returns [tip, ...] (the forks' tips too)."""
     f = t * (len(pts) - 1); i = min(len(pts) - 2, int(f)); p = pts[i].lerp(pts[i + 1], f - i)
     e = math.radians(elev); d = Vector((math.cos(a) * math.cos(e), math.sin(a) * math.cos(e), math.sin(e)))
@@ -125,7 +125,7 @@ def _(m):
     def paint(p, n, t, c):
         k = 0.72 + 0.28 * smooth(0, 1.2, p.z) + 0.1 * n.z; q = mix(c, '#4a4038', 0.75 * (1 - smooth(0.05, 0.75, p.z + 0.25 * n3(p, 4, 2)))); q = mix(q, '#d8b48a', 0.35 * max(0, n3(p, 1.7, 7)))
         return mul(q, k)
-    pts, pt = trunk(m, 4.4, 0.17, '#ece6d8', lean=(0.09, 0.02), n=9, seg=7, wander=0.05, roots=4, root_len=0.9, paint=paint, taper=0.45, lobe=0.3, mat='srfw_plaster')
+    pts, pt = trunk(m, 4.4, 0.17, '#ece6d8', lean=(0.09, 0.02), n=9, seg=7, wander=0.05, roots=4, root_len=0.9, paint=paint, taper=0.45, lobe=0.3, mat='srf_bark_birch')
 
     def at(z):
         for a, b in zip(pts, pts[1:]):
@@ -136,12 +136,12 @@ def _(m):
         a0 = m.rnd.random() * TAU; r = 0.172 * (1 - 0.5 * z / 4.4) + 0.006; c0 = at(z); arc = 2.6 * span; prev = None
         for k in range(5):
             a = a0 + arc * k / 4; n = Vector((math.cos(a), math.sin(a), 0)); hh = w * (0.35 if k in (0, 4) else 1) / 2
-            cur = (m.vert('srfw_plaster', c0 + n * r - UP * hh, n, '#2e2a28'), m.vert('srfw_plaster', c0 + n * r + UP * hh, n, '#4a423c'))
+            cur = (m.vert('srf_bark_birch', c0 + n * r - UP * hh, n, '#2e2a28'), m.vert('srf_bark_birch', c0 + n * r + UP * hh, n, '#4a423c'))
             if prev:
-                m.quad('srfw_plaster', prev[0], cur[0], cur[1], prev[1])
+                m.quad('srf_bark_birch', prev[0], cur[0], cur[1], prev[1])
             prev = cur
     for a, t, L in ((0.4, 0.62, 1.1), (2.6, 0.7, 1.1), (4.3, 0.78, 1.0), (1.5, 0.86, 0.9)):
-        limb(m, pts, t, a, 48, L, 0.06, '#c8bca8', paint, seg=4, n=3, mat='srfw_plaster')
+        limb(m, pts, t, a, 48, L, 0.06, '#c8bca8', paint, seg=4, n=3, mat='srf_bark_birch')
     m.crown([((0.5, 0.05, 5.25), (1.0, 0.95, 0.95)), ((1.15, 0.45, 4.3), (0.85, 0.8, 0.7)), ((-0.4, 0.45, 4.45), (0.8, 0.8, 0.7)), ((0.2, -0.8, 4.1), (0.8, 0.75, 0.65)), ((0.8, -0.35, 3.5), (0.55, 0.55, 0.45))],
             'round', '#4a6f28', '#86ab3a', '#e2dc6a', size=0.92, density=1.0, core=0.72, tilt=0.7, stray=0.2, accent=('#f0c040', 0.14))
 
@@ -267,7 +267,7 @@ def bare(m, h, r, c, limbs, tips_col, seg=7, lean=(0.12, 0.05), twigs=True, pain
 @prop('tree_dead')
 def _(m):
     c = '#80705e'; pts, pt, ends = bare(m, 3.6, 0.27, c, [(0.2, 0.55, 1.7, 38), (2.2, 0.66, 1.6, 42), (3.9, 0.6, 1.5, 34), (5.1, 0.82, 1.3, 50), (1.2, 0.88, 1.2, 55)], '#b8a68a', mossy=0.3)
-    m.lump(pts[3] + Vector((0.16, -0.12, 0)), (0.1, 0.1, 0.16), '#241c18', mat='srfw_bark', amp=0.05)                                    # the hollow
+    m.lump(pts[3] + Vector((0.105, -0.085, 0)), (0.075, 0.085, 0.13), '#241c18', mat='env', amp=0.05)                                    # the hollow
     m.crown([(ends[2][0] + Vector((0, 0, -0.05)), (0.34, 0.32, 0.18))], 'round', '#6a5a30', '#a08444', '#d2b062', size=0.42, core=0.5, stray=0.4)   # the last leaves
 
 
@@ -558,7 +558,7 @@ def weeds(m, spots, dark='#46702c', light='#a4c454', cell='grass', s=0.42):
 
 
 @prop('rock_s')
-def _(m): boulder(m, [((0, 0, 0.2), (0.6, 0.48, 0.42), 9), ((0.33, 0.14, 0.08), (0.28, 0.26, 0.24), 7)], 3, 230, 0.035, moss=0.12, step=0.13, bed=0.012, cracks=1, h=0.5, rough=0.015)
+def _(m): boulder(m, [((0, 0, 0.2), (0.6, 0.48, 0.42), 9), ((0.33, 0.14, 0.08), (0.28, 0.26, 0.24), 7)], 3, 230, 0.035, moss=0.12, step=0.13, bed=0.012, cracks=0, h=0.5, rough=0.015)
 
 
 @prop('rock_m')

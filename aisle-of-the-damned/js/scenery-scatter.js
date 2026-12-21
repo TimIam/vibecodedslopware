@@ -21,7 +21,7 @@ calmMq?.addEventListener?.('change', () => { uCalm.value = calmMq.matches ? 0.12
 // the strength (w, 0 = off); uFadeR: where the window is fully open and where it ends (metres on screen).
 export const uFade = { value: new THREE.Vector4(0, 0, 0, 0) };
 export const uFadeR = { value: new THREE.Vector2(1.15, 2.5) };
-function fadeShader(s) {
+function fadeShader(s, near = [1, 2.6]) {
   s.uniforms.uFade = uFade; s.uniforms.uFadeR = uFadeR;
   s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFadeV;')
     .replace('#include <project_vertex>', '#include <project_vertex>\n  vFadeV = mvPosition.xyz;');
@@ -29,17 +29,18 @@ function fadeShader(s) {
     .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
       if (uFade.w > 0.0) {
         vec2 fd = vFadeV.xy - uFade.xy; fd.y *= fd.y < 0.0 ? 2.0 : 0.8;      // nothing below the feet can hide you: the floor in front stays whole
-        float fk = (1.0 - smoothstep(uFadeR.x, uFadeR.y, length(fd))) * smoothstep(1.0, 2.6, vFadeV.z - uFade.z) * uFade.w;
+        float fk = (1.0 - smoothstep(uFadeR.x, uFadeR.y, length(fd))) * smoothstep(${near[0].toFixed(2)}, ${near[1].toFixed(2)}, vFadeV.z - uFade.z) * uFade.w;
         if (fk > 0.004 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) < fk * 1.08) discard;
       }`);
 }
-// Give a material the window. Safe to call again; keeps whatever onBeforeCompile the material already has.
-export function seeThrough(mat) {
+// Give a material the window. Safe to call again; keeps whatever onBeforeCompile the material already has. near: how
+// far in front of the hero it starts and is fully open (a tree you stand under opens sooner than a wall beside you).
+export function seeThrough(mat, near) {
   if (!mat || !mat.isMeshStandardMaterial || mat.userData.seeThrough) return mat;
   mat.userData.seeThrough = true;
   const prev = mat.onBeforeCompile, key = mat.customProgramCacheKey;
-  mat.onBeforeCompile = (s, r) => { prev?.call(mat, s, r); fadeShader(s); };
-  mat.customProgramCacheKey = () => (key ? key.call(mat) : '') + '|fade';
+  mat.onBeforeCompile = (s, r) => { prev?.call(mat, s, r); fadeShader(s, near); };
+  mat.customProgramCacheKey = () => (key ? key.call(mat) : '') + '|fade' + (near || '');
   mat.needsUpdate = true;
   return mat;
 }
@@ -87,7 +88,7 @@ function leafy(o, petal = false) {
         { vec4 lf = texture2D(map, vMapUv); vec2 lx = dFdx(vMapUv) * 1024.0, ly = dFdy(vMapUv) * 1024.0;
           float lod = max(0.0, 0.5 * log2(max(dot(lx, lx), dot(ly, ly)) + 1e-6));
           diffuseColor.rgb *= lf.rgb * 2.0; diffuseColor.a *= lf.a * (1.0 + lod * 0.24);
-          vec3 cf = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))); diffuseColor.a *= smoothstep(0.1, 0.34, abs(cf.z)); }      // a card seen on its edge is only a streak
+          vec3 cf = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))); diffuseColor.a *= smoothstep(0.17, 0.45, abs(cf.z)); }      // a card seen on its edge is only a streak
       #endif`)
       .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'))
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
@@ -104,7 +105,8 @@ export const MATS = {
   grass: windPatch(leafy({ roughness: 1 }), 0.02, 0.5, 0, 0.22),
   water: new THREE.MeshStandardMaterial({ color: '#3f9ab0', roughness: 0.12, metalness: 0.1, transparent: true, opacity: 0.86 }),
 };
-for (const k of ['env', 'env_ds', 'leaf']) seeThrough(MATS[k]);
+const UNDER_TREE = [0.3, 1.2];
+seeThrough(MATS.env); seeThrough(MATS.env_ds); seeThrough(MATS.leaf, UNDER_TREE);
 // the shadow of a crown is cut from the same leaves and moves with them
 const leafDepth = windPatch(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }), ...TREE_BEND, 0.05);
 const SWAY_TREE = /^(tree_(?!crystal)|cactus)/, SWAY_PLANT = /^(bush|fern|reeds|grass|wheat|flowers|hedge|lilypad|coral)/, STILL = /^(rock_|cliff|log|stump|mound|lilypad)/;
@@ -122,7 +124,7 @@ function surfaceMat(name, sway) {
   const m = std({ side: ds ? THREE.DoubleSide : THREE.FrontSide }); m.name = known ? name : key;
   if (sway === 'tree') windPatch(m, ...TREE_BEND); else if (sway === 'plant') windPatch(m, ...PLANT_BEND);
   if (known) dress(m, { instanced: true });
-  seeThrough(m); surf.set(key, m);
+  seeThrough(m, sway === 'tree' ? UNDER_TREE : undefined); surf.set(key, m);
   return m;
 }
 
