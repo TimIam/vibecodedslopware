@@ -280,6 +280,11 @@ one model with a `tint` and `scale` from world.js, so each entry here covers a w
 | mon_repossessor | A Repossessor: Shrunken in a long debt-collector's coat and hat, carrying chains with a padlock |
 | mon_vane_enforcer | Vane Consolidated security: shared rig, red-and-gold uniform, riot shield with the Vane logo (a roof over a V) |
 | mon_lost_umbrella | A flock of broken umbrellas that flap like bats |
+| mon_umbrella | Lost Umbrella: hops on one boot, folds to bite with its ribs (The Lost & Found packs: tools/art/mon_lostfound.py) |
+| mon_suitcase | Suitcase Mimic: zip teeth, a necktie tongue, four odd shoes |
+| mon_dust_bunnies | Five lint bunnies with odd button eyes |
+| mon_forgotten_coat | An empty coat on its hanger, one mitten and one glove; has a cast clip |
+| mon_sock_serpent | A snake of knotted odd socks with a sock-puppet head; has a cast clip |
 
 ### Bosses
 
