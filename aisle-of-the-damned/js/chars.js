@@ -622,6 +622,14 @@ function lifeMove(c, P, dt, walk, run, ph) {
   add(P, 'hips', 0, 2.2 * Math.sin(ph) * walk * w); add(P, 'spine', 0, -2.4 * Math.sin(ph) * walk * w);
   add(P, 'upperarm_L', 0, -3 * run); add(P, 'upperarm_R', 0, 3 * run);
 }
+// Sliding on ice: f and s are the slide in the body's own frame (forward, to its left), k how much of a slide it is.
+function skate(P, t, k, f, s, h) {
+  const wob = Math.sin(t * 13) * 5 + Math.sin(t * 7.7) * 4;
+  add(P, 'thigh_L', (-20 - 16 * f) * k, -11 * k); add(P, 'thigh_R', (-20 + 10 * f) * k, 11 * k); add(P, 'shin_L', (34 + 4 * f) * k); add(P, 'shin_R', (38 + 6 * f) * k); add(P, 'foot_L', -16 * k); add(P, 'foot_R', -18 * k);
+  add(P, 'hips', -11 * f * k, (14 * s + wob * 0.25) * k); add(P, 'spine', 5 * f * k, 5 * s * k); add(P, 'chest', (7 + 5 * f) * k, (-7 * s - wob * 0.4) * k); add(P, 'head', -6 * k, (-9 * s - wob * 0.3) * k);
+  add(P, 'upperarm_L', (-14 + wob) * k, (-46 + wob * 1.4) * k); add(P, 'upperarm_R', (-14 - wob) * k, (46 + wob * 1.4) * k); add(P, 'forearm_L', -16 * k); add(P, 'forearm_R', -16 * k);
+  P[DZ] -= 0.085 * k * h;
+}
 // The strike: a last dip back before it goes, a little too far when it lands, then it settles.
 function strikeCurve(x, at) {
   const s = sstep(at - 0.08, at + 0.06, x);
@@ -986,7 +994,8 @@ class Char {
     this.speed += (sp - this.speed) * Math.min(1, dt * 12);
     this.vF += (vf - this.vF) * Math.min(1, dt * 10); this.vS += (vs - this.vS) * Math.min(1, dt * 10); this.yawV += (yawV - this.yawV) * Math.min(1, dt * 10);
     const dead = f?.dead ?? (e ? !!e.dead : g.rotation.z > 0.02);
-    const walk = this.walk += ((dead ? 0 : sstep(0.25, 1.4, this.speed)) - this.walk) * Math.min(1, dt * 10);
+    const skid = this.skidW = (this.skidW || 0) + ((dead ? 0 : e?.skid || 0) - (this.skidW || 0)) * Math.min(1, dt * 12);     // sliding on ice (js/hazards.js): the feet stop walking
+    const walk = this.walk += ((dead ? 0 : sstep(0.25, 1.4, this.speed) * (1 - 0.88 * skid)) - this.walk) * Math.min(1, dt * 10);
     const run = this.run += ((dead ? 0 : sstep(2.6, 5.6, this.speed)) - this.run) * Math.min(1, dt * 8);
     const stride = (1.25 + 0.27 * Math.min(this.speed, 8)) * (this.legLen / 0.88);
     this.phase += this.speed * dt / stride * Math.PI * 2;
@@ -1058,6 +1067,9 @@ class Char {
       // held things bounce a touch even when the arm does not swing
       add(P, 'forearm_L', Math.cos(ph * 2) * 2.5 * walk * (1 - hl[5])); add(P, 'forearm_R', Math.cos(ph * 2 + 1) * 2.5 * walk * (1 - hr[5]));
     }
+
+    // ---- skating: knees bent, feet apart, arms out, the weight against the slide
+    if (skid > 0.02) skate(P, t, skid, clamp(this.vF / 6, -1, 1), clamp(this.vS / 6, -1, 1), this.legLen / 0.88);
 
     // ---- a shop customer: both hands under what it picked, a reach while it looks at a shelf (state from shop-view.js)
     const sv = g.userData.sv;

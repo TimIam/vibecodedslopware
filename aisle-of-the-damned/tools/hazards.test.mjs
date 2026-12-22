@@ -146,3 +146,24 @@ test('a puppet (somebody else\'s) is never moved or hurt here', () => {
   const sent = [], a = rig('spores', { monsters: [[1, 0, { puppet: true }]], opts: { remote: (e, n, ab) => sent.push(ab) } }), hp = a.ms[0].hp; a.g.puffs.length = 0; a.g.puffs.push({ x: 0.5, z: 0, s: 1, state: 'ready', t: 0 }); a.run(2);
   assert.equal(a.ms[0].hp, hp); assert.equal(a.ms[0].auras.length, 0); assert.deepEqual(sent, ['spore_burst']);
 });
+test('the real game: click your way through all seven dungeons with companions and a pet; everybody arrives, nothing sticks to you', async () => {
+  const { createGame } = await import('../js/game.js');
+  const G = createGame({ seed: 21 });
+  await G.start({ name: 'Skater', race: 'mosskin', cls: 'wrangler' in F ? 'wrangler' : 'bouncer', ruleset: 'pve' }); G.char.level = 25; G.rebuildHero();
+  for (const [kind, id] of Object.entries(D)) {
+    G.enter('dungeon', { dungeon: id, seed: 12 }); assert.ok(G.haz && G.haz.kind === kind);
+    F.prune(G.world, e => e.kind !== 'monster');
+    const ally = F.makeHero(G.world, 'bouncer', { x: G.hero.x + 1, z: G.hero.z, level: 25, kind: 'ally' }), f = G.floor; let secs = 0, seen = 0;
+    for (const r of [f.rooms.find(r => r.type === 'lair'), f.rooms.at(-1)]) {
+      const [x, z] = Cave.nearest(f, r.cx, r.cz, 0.8); G.moveTo = { x, z }; let t = 0;
+      while (G.moveTo && t < 90) { G.step(1 / 60); t += 1 / 60; if (G.haz.under === kind) seen++; assert.ok(Cave.walkAt(f, G.hero.x, G.hero.z) > 0.3, `${id}: at ${G.hero.x}, ${G.hero.z}`); }
+      assert.ok(t < 90 && Math.hypot(G.hero.x - x, G.hero.z - z) < 0.6, `${id}: got to the ${r.type}`); secs += t;
+    }
+    for (let k = 0; k < 240; k++) G.step(1 / 60);
+    assert.ok(Math.hypot(ally.x - G.hero.x, ally.z - G.hero.z) < 6 && Cave.walkAt(f, ally.x, ally.z) > 0.3, `${id}: the companion came along`);
+    assert.ok(G.hero.alive && G.hero.hp > G.hero.maxHp * 0.3, `${id}: ${Math.round(G.hero.hp / G.hero.maxHp * 100)}% left`);
+    if (process.argv.includes('--feel')) console.log(id.padEnd(22), `${secs.toFixed(1)} s, ${(seen / 60).toFixed(1)} s of it on ${kind}, ${Math.round(G.hero.hp / G.hero.maxHp * 100)}% health left`);
+    G.enter('town'); assert.equal(G.haz, null); assert.ok(!G.hero.auras.some(a => a.ground), 'the ground stays behind');
+  }
+  G.enter('duel'); assert.equal(G.haz, null);
+});

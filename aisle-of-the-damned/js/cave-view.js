@@ -18,6 +18,7 @@ import * as THREE from 'three';
 import { applySurface, surfaceKey } from './surfaces.js';
 import { CELL, sample, ceilingAt, sight, gradient } from './cave.js';
 import { rng } from './rng.js';
+import { groundLook } from './ground-look.js';
 
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 export const caveU = {                       // shared by every cave material; one dungeon is up at a time
@@ -140,6 +141,7 @@ export function createCaveView({ floor, id, theme, add, own, trash, quality = 'h
 
   // ---- the ground
   {
+    if (!S.floor.fragment && !S.floor.material) S.floor = { ...S.floor, ...groundLook(floor.surface?.kind) };   // a pack with no floor of its own still shows its special ground
     const m = fill(floor, k => Math.min(rock[k] + 0.12, pit[k])), P = [], c0 = col(S.floor.color || theme.floor), c1 = col(S.floor.color2 || S.floor.color || theme.floor).multiplyScalar(S.floor.color2 ? 1 : 0.8), C = [], t = new THREE.Color();
     for (let i = 0; i < m.pos.length; i += 2) { const x = m.pos[i], z = m.pos[i + 1], n = clamp(N(x / 6, 0, z / 6) * 0.7 + N(x / 1.9, 3, z / 1.9) * 0.3 + 0.5, 0, 1); P.push(x, 0, z); t.copy(c0).lerp(c1, n); C.push(t.r, t.g, t.b); }
     ctx.parts.floor = mesh(P, m.tri, C, null, S.floor.material?.(ctx) || std({ surface: 'srfw_' + (S.floor.surface || 'stone_rubble'), key: 'floor' + id, uniforms: S.floor.uniforms, pars: S.floor.pars, rough: S.floor.rough, light: S.floor.light, emissive: S.floor.emissive,
