@@ -164,6 +164,7 @@ class B:
         self.name = name
         self.V, self.F, self.U, self.C, self.M, self.S = [], [], [], [], [], []
         self.stack = [Matrix.Identity(4)]
+        self.low = []
         self.r = random.Random(sum(ord(c) * (i + 3) for i, c in enumerate(name)) + seed)
         self.prof = {} if os.environ.get('BLDPROF') else None
 
@@ -209,6 +210,17 @@ class B:
             if flip:
                 f, u, c = f[::-1], u[::-1], c[::-1]
             self.F.append([i + o for i in f]); self.U.append(u); self.C.append(c); self.M.append(mat); self.S.append(smooth)
+
+    def under(self, x0, x1, y0, y1, z):
+        """An underside where lids() finds none: a rectangle facing down, never seen, only drawn into the shadow map."""
+        M = self.stack[-1]
+        q = [M @ Vector(p) for p in ((x0, y0, z), (x0, y1, z), (x1, y1, z), (x1, y0, z))]
+        self.low.append(q if (q[1] - q[0]).cross(q[2] - q[0]).z < 0 else q[::-1])
+
+    def veil(self, x0, x1, z0, z1, y):
+        """The back of something that hangs free, facing local +y: the same for a wall of light behind it."""
+        M = self.stack[-1]
+        self.low.append([M @ Vector(p) for p in ((x1, y, z0), (x0, y, z0), (x0, y, z1), (x1, y, z1))])
 
     def tone(self, col, jit=0.05):
         """The part's own shade: a little lighter or darker, a little warmer or cooler."""
@@ -530,7 +542,7 @@ class B:
             return Vector((x, y + ny * off, z + nz * off))
 
     def thatch(self, S, loc, thick=0.4, courses=None, nx=10, sub=1, col='#c79a4e', old='#8d7446', moss='#7f8a3e', mossy=0.35, rods=True, ridge='#b5893f', rz=0.0,
-               ridge_w=0.62, lip=0.085, mat='srf_thatch', scal=6, ends=True, inner=True):
+               ridge_w=0.62, lip=0.085, mat='srf_thatch', scal=6, ends=True, inner=4):
         """Combed straw laid in thick courses, plump at the eaves and the verges, with a scalloped, pegged ridge."""
         R = self.r
         sd = R.random() * 60
@@ -576,8 +588,8 @@ class B:
                     def under(u, v, side=side):
                         uu = -1 + 2 * u
                         p = S(uu, v, side, 0)
-                        return (p.x, p.y, p.z - thick * (0.7 if v == 0 else 1.0))
-                    self.sheet(under, 3, 4, S.L, S.len, '#4a3a24', mat, flip=side < 0)
+                        return (p.x + uu * 0.1, p.y + (side * 0.06 if v == 0 else 0), p.z - thick * (0.7 if v == 0 else 1.0))
+                    self.sheet(under, 3, inner, S.L, S.len, '#4a3a24', mat, flip=side < 0)
             if ends:
                 for e in (-1, 1):
                     tt = [i / 6 for i in range(7)] if not S.hip else [S.ht * i / 4 for i in range(5)]
@@ -599,7 +611,7 @@ class B:
                             p = S(e, S.ht, -1, 0.0).lerp(S(e, S.ht, 1, 0.0), u)
                             b2 = math.sin(math.pi * u) * 0.14
                             a = v * math.pi * 0.5
-                            return (p.x + e * (b2 + 0.12 * math.sin(a * 1.6)) - e * 0.25 * (v == 1), p.y, p.z + b2 * 0.4 - thick * (1 - math.cos(a)))
+                            return (p.x + e * (b2 + 0.12 * math.sin(a * 1.6)) - e * 0.6 * (v == 1), p.y, p.z + b2 * 0.4 - thick * (1 - math.cos(a)))
                         self.sheet(hu, 5, 3, S.D * (1 - S.ht), thick, lambda u, v: mul(mix(col, '#7a5f38', 0.2 + 0.8 * v), 1.06 - 0.3 * v), mat, flip=e > 0)
             # ridge: a saddle with a pointed lower edge
             n = scal * 2
@@ -891,6 +903,7 @@ class B:
                         for k in range(2):
                             self.bar(-span / 2, span / 2, h * (0.04 + 0.5 * k), h * (0.46 + 0.5 * k), 0.03, col, 'srf_planks', jit=0.14)
                 self.poly([(-w / 2 + 0.02, -d / 2 + 0.02, h * 0.55), (w / 2 - 0.02, -d / 2 + 0.02, h * 0.55), (w / 2 - 0.02, d / 2 - 0.02, h * 0.55), (-w / 2 + 0.02, d / 2 - 0.02, h * 0.55)], mul(col, 0.5), 'srf_planks')
+                self.under(-w / 2, w / 2, -d / 2, d / 2, 0.02)
             if fill:
                 rr = r or min(w / n[0], d / n[1]) * 0.56
                 for i in range(n[0]):
@@ -971,8 +984,87 @@ class B:
         self.occ = res
         self.occ_k = strength
 
+    def lids(self, cell=0.15, lift=0.07, least=0.12):
+        """Close every volume that is open below with a floor facing down. Nobody can see one, but three.js casts shadows
+        with back faces, so walls and roofs without it let the sun through (tools/art/bld-shadow-check.mjs)."""
+        tree = BVHTree.FromPolygons(self.V, self.F, epsilon=0.0)
+        dirs = [Vector((math.cos(a), math.sin(a), 0.0)) for a in (0.03 + i * TAU / 8 for i in range(8))]
+
+        def hits(p, d):
+            o, out, p = 0.0, [], Vector(p)
+            for _ in range(60):
+                h, n, i, t = tree.ray_cast(p + d * o, d)
+                if h is None:
+                    break
+                o += t + 1e-4
+                out.append((o, n.dot(d) > 0))                 # True: a back face, the ray is on its way out
+            return out
+
+        def inside(p):
+            k = 0
+            for d in dirs:
+                k += sum(1 if b else -1 for _, b in hits(p, d)) > 0
+            return k >= 6
+        xs, ys, top = [v.x for v in self.V], [v.y for v in self.V], max(v.z for v in self.V)
+        x0, y0, step = min(xs), min(ys), 0.25
+        nx, ny = int((max(xs) - x0) / cell) + 1, int((max(ys) - y0) / cell) + 1
+        lid, was, z = {}, set(), 0.32
+        flat = [(min(p.x for p in q), max(p.x for p in q), min(p.y for p in q), max(p.y for p in q), q[0].z) for q in self.low if abs(q[0].z - q[2].z) < 0.01]
+        done = lambda x, y, z: any(a < x < b and c < y < d and -0.05 < z - h < 0.9 for a, b, c, d, h in flat)
+        while z < top:
+            now = {(i, j) for i in range(nx) for j in range(ny) if inside((x0 + (i + 0.5) * cell, y0 + (j + 0.5) * cell, z))}
+            for _ in range(2):                                # a beam end or a jamb leaves pinholes
+                near = lambda i, j: sum((i + a, j + b) in now for a in (-1, 0, 1) for b in (-1, 0, 1) if a or b)
+                now |= {(i, j) for i in range(nx) for j in range(ny) if (i, j) not in now and near(i, j) >= 5}
+            for i, j in now - was:
+                if done(x0 + (i + 0.5) * cell, y0 + (j + 0.5) * cell, z):
+                    continue
+                h = tree.ray_cast(Vector((x0 + (i + 0.5) * cell, y0 + (j + 0.5) * cell, z)), Vector((0, 0, -1)), 0.9)
+                if h[0] is None or h[0].z < lift or (h[1].z > 0 and h[3] > step + 0.05):
+                    lid.setdefault(lift if z < 0.33 else z - 0.05, set()).add((i, j))
+            was, z = now, z + step
+        mat = max((m for m in set(self.M) if m.startswith('srf')), key=self.M.count)
+        for z, cells in sorted(lid.items()):
+            while cells:
+                best = None
+                for (i, j) in cells:                          # the biggest rectangle that starts here
+                    if (i - 1, j) in cells and (i, j - 1) in cells and (i - 1, j - 1) in cells:
+                        continue
+                    w, h = 10 ** 6, 0
+                    while (i, j + h) in cells and w:
+                        k = 0
+                        while k < w and (i + k, j + h) in cells:
+                            k += 1
+                        w, h = k, h + 1
+                        if best is None or w * h > best[0]:
+                            best = (w * h, i, j, w, h)
+                if best is None or best[0] * cell * cell < least:
+                    break
+                _, i, j, w, h = best
+                cells -= {(a, b) for a in range(i, i + w) for b in range(j, j + h)}
+                if min(w, h) < (2 if z < 0.1 else 3):         # a sliver costs triangles and stops nothing
+                    continue
+                a, b, c, d = x0 + i * cell, x0 + (i + w) * cell, y0 + j * cell, y0 + (j + h) * cell
+
+                def out(p, q, dr):                            # up to the wall itself
+                    t = [min((t for t, bk in hits(p.lerp(q, k) + Vector((0, 0, 0.12)) - dr * 0.05, dr) if bk), default=9) for k in (0.2, 0.5, 0.8)]
+                    t = min(t) - 0.05
+                    return min(t, 0.4) if t < 0.4 else 0.0
+                P = lambda x, y: Vector((x, y, z))
+                a, b, c, d = (a - out(P(a, c), P(a, d), Vector((-1, 0, 0))), b + out(P(b, c), P(b, d), Vector((1, 0, 0))),
+                              c - out(P(a, c), P(b, c), Vector((0, -1, 0))), d + out(P(a, d), P(b, d), Vector((0, 1, 0))))
+                self.low.append((P(a, c), P(a, d), P(b, d), P(b, c)))
+                if self.prof is not None or os.environ.get('LIDS'):
+                    print(f'BLD    lid z {z:.2f}  x {a:.2f}..{b:.2f}  y {c:.2f}..{d:.2f}')
+        for q in self.low:
+            o = len(self.V)
+            self.V.extend(q)
+            self.F.append([o, o + 1, o + 2, o + 3]); self.U.append([(0, 0)] * 4); self.C.append([srgb('#3a322a')] * 4)
+            self.M.append(mat); self.S.append(False); self.occ.append([0.0] * 4)
+
     def object(self, rays=20, dirt=0.5, moss='#6a7a3c', shade='#6b5a72'):
         self.ao(rays)
+        self.lids()
         me = bpy.data.meshes.new(self.name)
         me.from_pydata(self.V, [], self.F)
         mats = []

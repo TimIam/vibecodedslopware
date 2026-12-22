@@ -43,8 +43,8 @@ def main():
         f(m)
         rm = o.get('remap', {})
         m.M = [rm.get(x, x) for x in m.M]
-        t, bb, by = m.stats()
         ob = m.object(rays=int(opt('rays', 20)), dirt=o.get('dirt', 0.45))
+        t, bb, by = m.stats()
         size = K.export(os.path.join(out, n + '.glb'), ob)
         print(f"BLD {n}: {t} tris, {size // 1024} KB, x {bb[0]:.2f}..{bb[1]:.2f} y {bb[2]:.2f}..{bb[3]:.2f} z {bb[4]:.2f}..{bb[5]:.2f}, {len(by)} mats {by} ({time.time() - t0:.1f} s)")
         if m.prof:

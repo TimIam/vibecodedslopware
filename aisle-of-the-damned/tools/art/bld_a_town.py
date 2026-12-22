@@ -146,6 +146,7 @@ def shop(m, roof, trim, stripes, sign):
         m.slabs(G, (0, 1.95, 3.5), roof, 'srf_tile_clay', cv=0.8, courses=4, wid=0.6, rz=90, ridge=roof[1], mossy=0.2, gone=0.0, slip=0.06, verge=OAK3)
     with m.at((gx, gy, 0)):                # the bay
         bw, bo = 2.0, 0.55
+        m.under(-0.98, 0.98, -0.54, 0.72, 0.07)
         p = [(-bw / 2, 0), (-bw / 2 + 0.35, -bo), (bw / 2 - 0.35, -bo), (bw / 2, 0)]
         for a, b in zip(p, p[1:]):
             c = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 0); ln = math.hypot(b[0] - a[0], b[1] - a[1])
@@ -505,6 +506,7 @@ def register(model):
         m.poly([(-2.6, -0.95, 6.08), (2.6, -0.95, 6.08), (2.6, 0.95, 6.08), (-2.6, 0.95, 6.08)], ASH[3], 'srf_stone_smooth')
         # the portcullis, half up: black bars on a white ground, one to each side so both roads can be scanned
         bz = 2.85
+        m.under(-2.5, 2.5, -0.62, 0.62, bz + 0.38)
         ws = (0.09, 0.2, 0.09, 0.3, 0.12, 0.09, 0.22, 0.09, 0.09, 0.32, 0.09, 0.18, 0.12, 0.28, 0.09, 0.09, 0.2, 0.12)
         gp = (0.1, 0.14, 0.09, 0.12, 0.2, 0.1, 0.1, 0.17, 0.1, 0.1, 0.14, 0.18, 0.1, 0.12, 0.16, 0.1, 0.1, 0.1)
         for f in ('-y', '+y'):
@@ -517,6 +519,7 @@ def register(model):
                         break
                     low = bz + (-0.12 if w > 0.15 else 0.1)
                     m.bar(x, x + w, low, 5.3, 0.09, '#26242a', 'srf_timber', y=-0.01, jit=0.02)
+                    m.veil(x, x + w, low, bz + 0.42, -0.02)
                     m.poly([(x, -0.1, low), (x + w / 2, -0.05, low - 0.2), (x + w, -0.1, low)], '#26242a', 'srf_timber', two=True)
                     x += w + g
             m.barrel(s * 5.95, -1.05, s=0.8)
