@@ -355,7 +355,7 @@ export const FAMILIES = {
 // the "Models the world needs" section of MODELS.md.
 export const EXISTING_MODELS = ['mon_rat', 'mon_slime', 'mon_turnip', 'mon_sporeling', 'mon_bat', 'mon_skeleton', 'mon_ghoul',
   'mon_imp', 'mon_golem', 'mon_frostling', 'mon_mimic', 'boss_root_king', 'boss_mother_mycel', 'boss_lich', 'boss_forklift_wyrm',
-  'boss_freezerburn', 'customer_disguised', 'fix_cart', 'town_gate', 'town_store', 'town_smithy', 'town_guildhall'];
+  'boss_freezerburn', 'old_spudsworth', 'mama_brine', 'customer_disguised', 'fix_cart', 'town_gate', 'town_store', 'town_smithy', 'town_guildhall'];
 
 // ---------------------------------------------------------------------------------------------
 // Monsters. M(id, name, family, zone, [lo, hi], rank, abilities, opts)
@@ -556,8 +556,8 @@ M('spud_brute', 'Spud Brute', 'plant', 'dun_root_cellar', [5, 7], N, ['slam', 'h
 M('cellar_hexwife', 'Cellar Hexwife', 'humanoid', 'dun_root_cellar', [6, 6], N, ['shadow_bolt', 'heal_other'], { text: 'Mez her first: she heals the pack.' });
 M('sproutling_guard', 'Sproutling Guard', 'plant', 'dun_root_cellar', [6, 7], N, ['slam', 'root_vine'], { model: 'mon_sproutling_guard', scale: 1.1 });
 M('hollow_tater', 'Hollow Tater', 'shrunken', 'dun_root_cellar', [5, 6], N, ['slam', 'count_off'], { model: 'mon_hollow_tater', scale: 1.25, text: 'A potato with nothing inside but grey. Mezzable.' });
-M('old_spudsworth', 'Old Spudsworth, the Many-Eyed', 'plant', 'dun_root_cellar', [7, 7], B, ['slam', 'stomp', 'summon'], { model: 'mon_turnip', scale: 2.6, tint: '#b07a3a' });
-M('mama_brine', 'Mama Brine', 'ooze', 'dun_root_cellar', [7, 7], B, ['slam', 'slow_spit', 'split'], { model: 'mon_slime', scale: 3, tint: '#a89000', goods: ['slime_jelly'] });
+M('old_spudsworth', 'Old Spudsworth, the Many-Eyed', 'plant', 'dun_root_cellar', [7, 7], B, ['slam', 'stomp', 'summon'], { model: 'old_spudsworth', scale: 2.6 });      // scale: his reach and room; the model is built at real size
+M('mama_brine', 'Mama Brine', 'ooze', 'dun_root_cellar', [7, 7], B, ['slam', 'slow_spit', 'split'], { model: 'mama_brine', scale: 3, goods: ['slime_jelly'] });
 M('boss_root_king', 'The Rotting Root King', 'plant', 'dun_root_cellar', [7, 7], B, ['slam', 'root_vine', 'spore_cloud', 'summon'], { goods: ['mushroom_caps', 'truffles'],
   text: 'A giant turnip with nothing inside it but grey. The Shrink is under the market itself.' });
 // The Fungal Deeps (10), beneath Sporewood
