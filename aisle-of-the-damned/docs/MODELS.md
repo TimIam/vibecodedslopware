@@ -299,6 +299,10 @@ one model with a `tint` and `scale` from world.js, so each entry here covers a w
 | mon_clearance_mannequin | Jointed shop dummy, a % sticker for a face, wields its own left arm [Grand Closing] |
 | mon_feral_cart | Shopping trolley with jaws in its basket [Grand Closing] |
 | mon_lost_umbrella | A flock of broken umbrellas that flap like bats |
+| mon_brine_slime | Brine Slime: a toad-headed blob of pickle brine with its jar on its back [Root Cellar] (`tools/art/mon_cellar*.py`) |
+| mon_spud_brute | Spud Brute: a boulder of a potato, mossy, bark for skin [Root Cellar] |
+| mon_sproutling_guard | Sproutling Guard: a sprout in kitchen armour [Root Cellar] |
+| mon_hollow_tater | Hollow Tater: a scooped-out potato with a light where its middle was [Root Cellar] |
 | mon_pantry_skeleton | Bone Pantry shelf-stocker: a plank of tins for shoulders, tins in the ribs, bean-tin hat, can opener and tin-lid shield (`tools/art/mon_pantry.py`, as the next three) |
 | mon_pantry_ghoul | Long-armed ghoul trussed like a roast in butcher's paper and twine, a jaw that opens too far on a violet light |
 | mon_ecto_spill | Violet ghost pouring out of a tipped mop bucket, mop for hair, WET FLOOR sign for a weapon |
@@ -315,6 +319,14 @@ one model with a `tint` and `scale` from world.js, so each entry here covers a w
 |---|---|
 | reuse_endgame_boss | Grubb, Warden of Two Rocks: the rigged boss from The Endgame is 3D (`the-endgame-is-3d/assets/boss.glb`, 1 unit = 1 px there, about 20 units long). Import it at scale 0.2 (about 4 m) rather than remodeling. Needs walk, sniff (head down at a rock), swat, stomp, breath, roar and tail-sweep animations, all of which that game already has |
 | boss_lost_and_found | Madam Claimtag: a tall ghostly clerk behind a floating claim desk, a cloak made of lost scarves, claim tags on strings |
+| boss_gillmaster_fenn | Gillmaster Fenn: the mushroom clerk with a lantern flame, robes of gills (`tools/art/mon_deeps_bosses.py`); clips cast, rage |
+| boss_puffball_choir | The Puffball Choir: three singing puffballs on one stalk, light down their throats, a ring of sound leaves them when they strike |
+| boss_shelf_sentinel | The Shelf-Stable Sentinel: a skeleton built of shelving and tins (`tools/art/mon_bosses_e.py` and kin) |
+| boss_gristle | Gristle: the trussed roast that got up, butcher's paper and twine, bones through |
+| boss_rimejaw | Rimejaw: the yeti of the ice, a jaw of clear ice, a freezer light in the throat (`tools/art/mon_bosses_freezer.py`) |
+| boss_sister_slush | Sister Slush: a slush machine's ghost in snow and clear ice |
+| boss_odd_sock | The Odd Sock: a giant sock puppet with a laundry peg and lamp eyes |
+| boss_heap_of_unclaimed | The Heap of Unclaimed Things: everything nobody came back for, stood up |
 | boss_doorbuster | The Doorbuster: a giant made of shoppers wearing the shop door it broke. The door is the face (window eyes, a half-open shutter for a mouth with hands reaching out, shutter rolls curled into ram's horns, OPEN 5 AM), doors on the forearms, baskets for fists, Gran on top, somebody holding up a BIG TV. It runs like a gorilla at 4.4 m/s: feet and baskets are planted by `plant_ik` in the move clip (0.53 s a cycle), so change that clip if its speed in world.js changes. The six shoppers in front have faces of their own (`mug()`). Built in `tools/art/mon_bosses_e.py`; look at it with `tools/art/boss-look.mjs` |
 | boss_loss_leader | The Loss Leader: a spirit made of price tags that flickers in and out. Its face is a glowing per cent sign over a fixed grin with the corners pinned up; candles on the shoulders, ALL SALES FINAL on the back of the halo. Dead, the FREE tag lies on the floor on its string (`come_to_rest` in monlib_d.py) |
 | boss_liquidator | The Liquidator: an auctioneer and executioner of stores, poured rather than built, standing up out of a black and red pool. A crimson mask with a lit grin, a slash of an eye and an eyeglass under a wig of till rolls, a mantle of melting red and black, a gavel with an axe blade on its back carried on the shoulder, hands in the pool holding on to a SOLD sign, a SHUT sign, an awning and a shutter, the signs of shops he has sold on a chain, ALL MUST GO on his cape and a small shop, lights on, in his left hand. He dies by sinking into the pool; the shop lands upright. Built in `tools/art/mon_bosses_f.py` |
