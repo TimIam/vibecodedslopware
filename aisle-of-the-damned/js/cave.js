@@ -351,7 +351,7 @@ function attempt(seed, k, spec, plan) {
   // ---- special ground: patches, never at the door or on a bridge
   if (spec.surface) {
     const sf = floor.surf = new Float32Array(w * h).fill(-FAR), n2 = noise((seed * 131 + 77) | 0), share = spec.surface.share ?? 0.3; floor.surface = { ...spec.surface };
-    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const q = j * w + i; if (rock[q] <= -1) continue; const x = ox + i * CELL, z = oz + j * CELL; sf[q] = Math.min((n2(x / 11, z / 11) - lerp(0.42, -0.35, share)) * 9, Math.hypot(x - S.cx, z - S.cz) - 6, pitF[q] - 0.4, 40); }
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const q = j * w + i; if (rock[q] <= -1) continue; const x = ox + i * CELL, z = oz + j * CELL; sf[q] = Math.min((n2(x / 11, z / 11) - lerp(0.42, -0.35, share)) * 9, Math.hypot(x - S.cx, z - S.cz) - 6, pitF[q] - 0.4, spec.surface.clear ? Math.hypot(x - boss.cx, z - boss.cz) - boss.r * spec.surface.clear : 40); }
   }
   // the feet of the two arches (js/cave-bits.js) stand in one's way
   { const foot = ([x, z], face, list) => { const c = Math.cos(face), n = Math.sin(face); for (const [u, v, q] of list) addSolid(floor, { x: x + c * u + n * v, z: z - n * u + c * v, r: q }); }; foot(floor.portal, floor.face, [[-1.42, 0, 0.3], [1.42, 0, 0.3]]); foot(floor.exit, Math.atan2(boss.cx - floor.exit[0], boss.cz - floor.exit[1]), [[-1.75, -0.35, 0.42], [1.75, -0.35, 0.42], [0, -1.9, 1]]); }

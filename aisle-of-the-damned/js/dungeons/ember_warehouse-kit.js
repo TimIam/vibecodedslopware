@@ -90,18 +90,47 @@ export function rackBay(b, w, r, { melt = 0, deep = 1.0, top = 4.4, end = true }
   }
   b.box(X * 2, 0.1, 0.05, 0, top - 0.12, -0.07, { c: C.steel }); b.heat = null;
 }
-// six-sided columns of basalt, the cavern the building fell into
-export function basaltBay(b, r) {
-  const cols = []; for (let i = 0; i < 9; i++) { const row = i < 5 ? 0 : 1, x = row ? -0.95 + (i - 5) * 0.63 : -1.14 + i * 0.57; cols.push([x + (r() - 0.5) * 0.12, row ? -0.95 : -0.42 + (r() - 0.5) * 0.24, 0.33 + r() * 0.06, row ? 4.2 + r() * 0.7 : 2.6 + r() * 1.9]); }
-  for (const [x, z, R, h] of cols) { b.cyl(R * 1.05, R * 0.97, h, x, 0, z, { c: r.pick(['#4c4a55', '#41404b', '#57515a']), n: 6, a0: r() * 0.3, flat: true }); }
-  for (let i = 0; i < 4; i++) b.cyl(0.26, 0.2, 0.2 + r() * 0.7, -1 + i * 0.62 + r() * 0.3, 0, -0.02 - r() * 0.1, { c: '#3a3841', n: 6, a0: r(), flat: true });
+// the cavern the building fell into: basalt columns of every width, broken, leaning, with the stock they swallowed
+export function basaltBay(b, w, r, i = 0) {
+  const tone = ['#45434e', '#393843', '#4f4a52', '#33323c'], col = (x, z, R, h, lean) => { const f = 0.5 + r() * 0.35, c = r.pick(tone), a0 = r() * 1.0, rz = (r() - 0.5) * lean, rx = -r() * lean * 0.5; b.at(x, 0, z, 0, () => { b.cyl(R * 1.06, R, h * f, 0, 0, 0, { c, n: 6, a0, flat: true }); b.cyl(R * 0.98, R * 0.9, h * (1 - f), (r() - 0.5) * 0.06, h * f + 0.02, (r() - 0.5) * 0.05, { c, n: 6, a0: a0 + 0.12, flat: true, rx: (r() - 0.5) * 0.1, rz: (r() - 0.5) * 0.12 }); }, rx, rz); };
+  for (let k = 0; k < 4; k++) { const R = 0.36 + r() * 0.1; col(-0.96 + k * 0.64, -0.82 - r() * 0.12, R, 3.9 + r() * 0.8, 0.02); }
+  let x = -1.24; while (x < 1.12) { const R = 0.14 + r() * r() * 0.4, gap = r() < 0.22 ? 0.3 : 0; x += R * 0.86; if (x > 1.2) break; col(x, -R - 0.05 - r() * 0.22, R, R > 0.36 ? 2.6 + r() * 1.8 : 0.5 + r() * r() * 3.4, R > 0.36 ? 0.05 : 0.16); x += R * 0.86 + gap; }
+  if (i === 1) { w.at(0.35, 1.55, -0.3, 0.2, () => { pallet(w, 0, 0, 0, 0, 1.1, 0.7); crate(w, -0.2, 0.12, 0, 0.62, 0.2); }, 0.2, -0.32); b.bar([-0.9, 0.2, -0.1], [0.1, 1.9, -0.25], 0.09, { c: C.beam, h: 0.13 }); }
+  if (i === 2) { drum(b, -0.5, 0.9, -0.22, 0.95, { c: C.teal, rz: 0.7, rx: 0.2, band: true }); drum(b, 0.62, 0.3, -0.16, 0.95, { c: C.red, rz: -0.9 }); b.bar([0.2, 2.5, -0.1], [1.15, 1.7, -0.35], 0.08, { c: C.steel, h: 0.12 }); }
+  if (i === 3) { for (const [px, l] of [[-0.75, 0.18], [0.5, -0.1]]) { b.box(0.1, 3.7, 0.085, px, 0, -0.1, { c: C.steel, rz: l }); b.box(0.13, 0.5, 0.12, px, 0, -0.09, { c: C.yellow, rz: l }); } b.bar([-0.95, 1.9, -0.1], [0.45, 1.5, -0.1], 0.05, { c: C.beam, h: 0.13 }); crate(w, -0.15, 1.72, -0.28, 0.66, 0.3); carton(w, 0.9, 0, -0.1, 0.4, 0.34, 0.3, 0.4); }
 }
-// corrugated siding between two posts, kick plate striped
-export function panelBay(b, r) {
+// corrugated siding between two posts, kick plate striped. i 1: a sheet has come off and the fire looks through
+export function panelBay(b, r, i = 0) {
   for (const s of [-1, 1]) { b.box(0.16, 4.3, 0.1, s * 1.19, 0, -0.07, { c: C.steelDark }); b.box(0.06, 4.3, 0.18, s * 1.19, 0, -0.08, { c: C.steel }); }
-  for (let i = 0; i < 12; i++) { const x = -1.02 + i * 0.186; b.box(0.1, 3.7, 0.05, x, 0.5, -0.1, { c: r() < 0.12 ? '#6c5a50' : '#5f7184', nb: 1, tx: 0.96 }); }
-  b.box(2.3, 3.8, 0.04, 0, 0.45, -0.15, { c: '#3f4c5b', nb: 1 }); b.box(2.3, 0.5, 0.07, 0, 0, -0.08, { c: C.black, nb: 1 }); for (let i = 0; i < 7; i++) b.box(0.16, 0.5, 0.02, -1 + i * 0.33, 0, -0.045, { c: C.yellow, rz: 0, nb: 1 });
-  for (const y of [1.45, 2.85, 4.1]) b.box(2.4, 0.12, 0.08, 0, y, -0.07, { c: C.steelDark });
+  for (let k = 0; k < 12; k++) { const x = -1.02 + k * 0.186, torn = i === 1 && k > 3 && k < 9; b.box(0.1, torn ? 0.7 + r() * 0.5 : 3.7, 0.05, x, 0.5, -0.1, { c: r() < 0.12 ? '#5a4640' : '#4a5a6c', nb: 1, tx: 0.96, rx: torn ? 0.12 : 0 }); if (torn) b.box(0.1, 1.1 + r() * 0.4, 0.05, x, 2.9, -0.1, { c: '#4a5a6c', nb: 1, e: 0.12 }); }
+  b.box(2.3, 3.8, 0.04, 0, 0.45, -0.16, { c: '#303b48', nb: 1, e: i === 1 ? 0.34 : 0 }); b.box(2.3, 0.5, 0.07, 0, 0, -0.08, { c: C.black, nb: 1 }); for (let k = 0; k < 7; k++) b.box(0.16, 0.5, 0.02, -1 + k * 0.33, 0, -0.045, { c: C.yellow, nb: 1 });
+  for (const y of [1.45, 2.85, 4.1]) if (i !== 1 || y !== 2.85) b.box(2.4, 0.12, 0.08, 0, y, -0.07, { c: C.steelDark });
+  b.box(0.3, 0.42, 0.12, -0.8, 1.62, -0.03, { c: '#6b7784', bevel: 0.03 }); b.box(0.06, 0.12, 0.04, -0.8, 1.76, 0.04, { c: C.red }); b.bar([-0.8, 2.04, -0.04], [-0.8, 4.2, -0.04], 0.05, { c: C.steelLight });      // a fuse box and its conduit
+}
+// pipes over soot-black sheet: some for steam, some for what the furnace drinks
+export function pipesBay(b, r, i = 0) {
+  b.box(2.5, 4.3, 0.05, 0, 0, -0.42, { c: '#262b34', nb: 1 }); for (const y of [0.55, 2.0, 3.5]) b.box(2.5, 0.09, 0.09, 0, y, -0.36, { c: C.steelDark });
+  const pipe = (x, R, c, e, y0 = 0, y1 = 4.3) => { b.cyl(R, R, y1 - y0, x, y0, -0.36 + R + 0.04, { c, n: 9, cap: false }); for (const y of [y0 + 0.35 + r() * 0.3, y0 + 1.7 + r() * 0.4, y1 - 0.7]) if (y < y1) b.cyl(R * 1.45, R * 1.45, 0.09, x, y, -0.36 + R + 0.04, { c: C.steelDark, n: 9, foot: true, e }); };
+  if (i === 0) { pipe(-0.95, 0.13, '#6c3e2a'); pipe(-0.56, 0.17, C.steel); pipe(-0.12, 0.09, '#8a6a3a'); pipe(0.14, 0.09, C.steelLight); pipe(0.98, 0.15, '#6c3e2a', 0.2); b.cyl(0.13, 0.13, 1.0, 0.6, 1.25, -0.2, { axis: 'x', c: C.steel, n: 9, foot: true }); pipe(0.6, 0.12, C.steel, 0, 0, 1.25); }
+  else { for (const [y, R, c] of [[0.95, 0.16, '#6c3e2a'], [1.4, 0.1, C.steelLight], [2.55, 0.2, C.steel], [3.05, 0.1, '#8a6a3a']]) { b.cyl(R, R, 2.5, 0, y, -0.36 + R + 0.04, { axis: 'x', c, n: 9 }); for (const x of [-0.85, 0.55]) b.cyl(R * 1.4, R * 1.4, 0.1, x + r() * 0.3, y, -0.36 + R + 0.04, { axis: 'x', c: C.steelDark, n: 9, foot: true }); } pipe(-0.25, 0.12, C.steel, 0, 0, 2.5); }
+  b.ring(0.19, 0.045, 0.05, -0.1, 1.95, -0.02, { c: C.red, n: 11, rx: Math.PI / 2 }); for (const a of [0, 1.05, 2.1]) b.box(0.34, 0.03, 0.03, -0.1, 1.94, -0.02, { c: C.red, rz: a }); b.cyl(0.13, 0.13, 0.07, 0.62, 1.8, -0.06, { axis: 'z', c: C.bone, n: 11, foot: true }); b.ring(0.14, 0.04, 0.07, 0.62, 1.765, -0.06, { c: '#8a6a3a', n: 11, rx: Math.PI / 2 });
+  b.box(2.5, 0.07, 0.3, 0, 3.86, -0.2, { c: C.steel }); for (let k = 0; k < 4; k++) b.bar([-1.2 + r() * 0.3, 3.95, -0.28 + k * 0.05], [1.2, 3.95 - r() * 0.05, -0.28 + k * 0.05], 0.04, { c: r.pick([C.black, C.red, C.blue]) }); b.bar([0.3, 3.9, -0.06], [0.42, 2.7, -0.04], 0.03, { c: C.black }); b.box(2.5, 0.36, 0.08, 0, 0, -0.34, { c: C.black }); for (let k = 0; k < 7; k++) b.box(0.16, 0.36, 0.02, -1.05 + k * 0.35, 0, -0.29, { c: C.yellow, nb: 1 });
+}
+// the foreman's office on its stilts; the window (a picture, ember_warehouse-set.js) hangs at y 2.05..3.75
+export function officeBay(b, w, r) {
+  for (const s of [-1, 1]) { b.box(0.16, 4.35, 0.16, s * 1.17, 0, -0.1, { c: C.steel }); b.box(0.2, 0.5, 0.2, s * 1.17, 0, -0.1, { c: C.yellow }); b.bar([s * 1.1, 1.2, -0.1], [s * 0.5, 1.72, -0.1], 0.08, { c: C.steelDark }); }
+  b.box(2.5, 0.16, 1.3, 0, 1.72, -0.55, { c: C.steelDark }); b.box(2.5, 0.12, 0.05, 0, 1.74, 0.1, { c: C.yellow }); b.box(2.3, 2.4, 0.1, 0, 1.88, -0.28, { c: '#46545f', nb: 1 }); b.box(2.5, 0.22, 0.5, 0, 4.2, -0.2, { c: C.steelDark, bevel: 0.04 }); b.box(2.2, 0.1, 0.1, 0, 1.98, -0.17, { c: C.steelLight }); b.box(2.2, 0.1, 0.1, 0, 3.78, -0.17, { c: C.steelLight }); for (const x of [-1.05, 1.05]) b.box(0.09, 1.8, 0.1, x, 1.98, -0.17, { c: C.steelLight });
+  for (let k = 0; k < 6; k++) b.box(0.62, 0.05, 0.2, -0.62, 0.22 + k * 0.27, -0.95 + k * 0.14, { c: C.steel }); b.bar([-0.96, 0.2, -1.0], [-0.96, 1.75, -0.2], 0.06, { c: C.yellow }); b.bar([-0.28, 0.2, -1.0], [-0.28, 1.75, -0.2], 0.06, { c: C.yellow }); for (const s of [-1, 1]) b.bar([s * 1.2, 1.85, 0.1], [s * 1.2, 2.5, 0.1], 0.045, { c: C.yellow });
+  crate(w, 0.62, 0, -0.6, 0.7, 0.15); carton(w, 0.5, 0.7, -0.6, 0.42, 0.34, 0.4, 0.4); drum(b, 0.1, 0, -0.8, 0.9, { c: C.blue, band: true }); b.cyl(0.09, 0.07, 0.14, 1.0, 4.42, -0.1, { c: '#ff9a20', e: 0.85, n: 8 });
+}
+// a dock whose lorry backed into the lava and stayed: the shutter is bent out, the load burns, and it is coming in
+export function burnBay(b, w, r) {
+  for (const s of [-1, 1]) { b.box(0.2, 3.5, 0.24, s * 1.13, 0, -0.08, { c: C.yellow, nb: 1 }); for (let i = 0; i < 5; i++) b.box(0.21, 0.32, 0.25, s * 1.13, 0.2 + i * 0.66, -0.079, { c: C.black }); }
+  b.box(2.5, 0.8, 0.4, 0, 3.45, -0.2, { c: C.steelDark, bevel: 0.04 }); b.cyl(0.2, 0.2, 2.2, 0, 3.6, 0.02, { axis: 'x', c: C.steel, n: 10, foot: true });
+  b.heat = (x, y, z) => Math.max(0, 0.7 - y * 0.2 - Math.abs(x) * 0.12); for (let i = 0; i < 9; i++) { const u = i / 8, bulge = Math.sin(u * 2.6) * 0.24; for (const s of [-1, 1]) b.box(1.0 - u * 0.1, 0.13, 0.04, s * (0.52 + (1 - u) * 0.09), 2.15 + i * 0.145, -0.1 + bulge * 0.6, { c: i ? C.steelLight : C.red, rz: s * (1 - u) * 0.3, ry: s * (1 - u) * -0.25, nb: 1 }); }
+  b.heat = (x, y, z) => 0.3 + 0.35 * Math.max(0, 1 - y * 0.35) + (z < -0.9 ? 0.14 : 0); for (const s of [-1, 1]) b.box(0.05, 2.6, 1.0, s * 1.0, 0.05, -0.62, { c: '#6a5a58' }); b.box(2.0, 2.6, 0.04, 0, 0.05, -1.1, { c: '#3a2020' }); for (let i = 0; i < 4; i++) b.box(0.05, 2.4, 0.05, -0.75 + i * 0.5, 0.1, -1.05, { c: C.black });
+  b.heat = null; const top = [[-0.55, 0.3, 0.42], [0.15, 0.36, 0.5], [0.68, 0.24, 0.34], [-0.15, 0.2, 0.3], [0.4, 0.16, 0.26]]; for (const [i, [x, h, R]] of top.entries()) { b.cyl(R * 1.3, R * 0.7, h, x, -0.02, -0.5 + i * 0.08 + (i > 2 ? 0.42 : 0), { c: '#1a1214', n: 9, e: 0.42 + r() * 0.3, te: 0.86 }); }      // what oozes over the sill
+  b.box(2.05, 0.3, 0.8, 0, -0.02, -0.72, { c: '#1a1214', e: 0.8 }); crate(w, -0.45, 0.3, -0.72, 0.78, 0.2); crate(w, 0.5, 0.26, -0.8, 0.62, -0.3); crate(w, -0.3, 1.06, -0.78, 0.5, 0.6); pallet(w, 0.1, 0.1, -0.02, 0.4, 0.9, 0.5);
 }
 // a loading dock: the shutter half up, a cold-lit trailer behind it
 export function dockBay(b, w, r) {
@@ -150,6 +179,42 @@ export function worklight(b) {                      // stands against the wall; 
   b.box(0.5, 0.24, 0.12, 0, 2.42, 0.13, { c: C.steelDark, bevel: 0.03, rx: 0.35 }); for (const s of [-1, 0, 1]) b.box(0.015, 0.2, 0.02, s * 0.12, 2.42, 0.25, { c: C.steelLight, rx: 0.35 }); b.box(0.44, 0.015, 0.02, 0, 2.52, 0.25, { c: C.steelLight, rx: 0.35 });
 }
 
+// a casting bed: an iron tray of sand with moulds in it. The metal itself is a mesh of its own (it heats and cools)
+export function mould(b, r) {
+  b.box(2.3, 0.1, 1.72, 0, 0, 0, { c: C.steelDark }); for (const s of [-1, 1]) { b.box(2.3, 0.5, 0.14, 0, 0.02, s * 0.8, { c: '#4d5866', bevel: 0.035, e: 0.06 }); b.box(0.14, 0.5, 1.5, s * 1.08, 0.02, 0, { c: '#4d5866', bevel: 0.035, e: 0.06 }); for (const x of [-1, 0, 1]) { b.box(0.12, 0.44, 0.1, x * 0.85, 0.02, s * 0.9, { c: C.steelDark }); b.box(0.2, 0.505, 0.146, x * 0.7 + 0.12, 0.02, s * 0.8, { c: C.yellow, nb: 1 }); } }
+  b.box(2.04, 0.26, 1.48, 0, 0.08, 0, { c: '#5b4a40', nb: 1 }); for (let i = 0; i < 9; i++) b.box(0.14 + r() * 0.2, 0.06, 0.1 + r() * 0.12, (r() - 0.5) * 1.7, 0.33, (r() - 0.5) * 1.2, { c: '#6b584a', bevel: 0.02, ry: r() * 3 });
+  for (const s of [-1, 1]) { b.cyl(0.07, 0.07, 0.62, s * 1.08, 0.02, 0.8, { c: C.yellow, n: 8 }); b.cyl(0.07, 0.07, 0.62, s * 1.08, 0.02, -0.8, { c: C.yellow, n: 8 }); }
+}
+// racks that went into the moat: two half-melted bays leaning on each other, up to their knees in it (y 0 is the floor)
+export function sunkRacks(b, w, r, i = 0) {
+  b.at(-0.35, -1.55, 0.35, 0.3 * (i - 1), () => rackBay(b, w, r, { melt: 1, deep: 0.8, top: 4.1 + i * 0.5 }), 0.1, 0.13 + i * 0.05); if (i !== 1) b.at(1.35, -2.1, 0.55, -0.5, () => rackBay(b, w, r, { melt: 1, deep: 0.75, top: 3.8 }), 0.2, -0.3);
+  b.heat = (x, y) => Math.max(0, 0.75 - (y + 0.9) * 0.6); for (let k = 0; k < 6; k++) b.cyl(0.24 + r() * 0.24, 0.1, 0.3 + r() * 0.5, -1.2 + k * 0.52, -1.3, (r() - 0.5) * 1.2, { c: '#2c2830', n: 7, flat: true }); b.heat = null;
+}
+// what the roof left on top of the walls: bent sheets, a truss, a fan, a pallet that was never missed
+export function roofBits(b, r, i = 0) {
+  const sheet = (x, y, z, ry, rx, rz, L = 2.2) => b.at(x, y, z, ry, () => { const c = r.pick(['#39465a', '#2f3a4b', '#4a3a38', '#41506a']); for (let k = 0; k < 7; k++) b.box(0.13, 0.035, L, (k - 3) * 0.2, k % 2 * 0.05, 0, { c, nb: 1 }); b.box(1.4, 0.02, L * 0.98, 0, 0.0, 0, { c, nb: 1 }); }, rx, rz);
+  if (i === 0) { sheet(-0.4, 0.12, 0, 0.3, 0.05, 0.12); sheet(0.8, 0.3, 0.3, -0.4, -0.12, -0.2, 1.9); sheet(0.2, 0.5, -0.8, 1.3, 0.1, 0.16, 1.7); }
+  if (i === 1) { b.at(0, 0.1, 0, 0.25, () => { for (const k of [-1, 0, 1]) b.at(k * 1.3, 0, 0, 0, () => truss(b, 1.3)); }, 0.5, 0.06); b.box(2.6, 0.06, 0.34, 0.2, 0.05, 0.9, { c: C.steel, ry: -0.2 }); for (let k = 0; k < 3; k++) b.bar([-1.1, 0.13, 0.75 + k * 0.1], [1.5, 0.13, 1.1 + k * 0.1], 0.05, { c: r.pick([C.black, C.red]) }); }
+  if (i === 2) { b.box(1.3, 0.75, 1.1, 0, 0, 0, { c: '#46566a', bevel: 0.05 }); b.cyl(0.46, 0.46, 0.16, 0, 0.74, 0, { c: C.steelDark, n: 14 }); for (let k = 0; k < 4; k++) b.box(0.8, 0.03, 0.12, 0, 0.9, 0, { c: C.steelLight, ry: k * 0.785 }); b.cyl(0.2, 0.2, 1.5, 1.2, 0.35, 0.1, { axis: 'x', c: '#6c3e2a', n: 9, foot: true }); b.box(0.5, 0.3, 0.02, 0, 0.2, 0.56, { c: C.yellow }); }
+  if (i === 3) { b.at(0, 0, 0, 0.4, () => { for (const k of [-1, 0, 1]) b.box(0.09, 0.09, 1.0, k * 0.5, 0, 0, { c: C.wood2, nb: 1 }); for (let k = 0; k < 5; k++) b.box(1.15, 0.03, 0.15, 0, 0.09, (k - 2) * 0.21, { c: k % 2 ? '#5e4a36' : '#4e3c2c', nb: 1 }); b.box(0.62, 0.5, 0.6, -0.2, 0.12, 0, { c: '#5a4836', ry: 0.2 }); b.box(0.4, 0.3, 0.4, 0.35, 0.12, 0.1, { c: '#6a553c', ry: -0.3 }); }); sheet(1.2, 0.2, -0.4, 0.9, 0.1, 0.2, 1.6); }
+}
+// ways through: uprights of rack bent toward each other under a beam (a lair), a blast door with forks for teeth (the boss). w: from wall to wall
+export function gate(b, r, w, boss) {
+  const H = boss ? 3.7 : 3.1, X = w / 2 + 0.02; b.heat = (x, y, z) => boss ? Math.max(0, 0.5 - Math.abs(y - H + 0.35) * 1.3) : Math.max(0, 0.55 - y * 0.35);
+  for (const s of [-1, 1]) {
+    if (boss) { b.box(0.62, H + 0.3, 1.0, s * X, 0, 0, { c: C.steelDark, bevel: 0.08 }); b.box(0.3, H, 1.14, s * (X - 0.3), 0, 0, { c: C.yellow, bevel: 0.03 }); for (let i = 0; i < 5; i++) b.box(0.31, 0.32, 1.15, s * (X - 0.3), 0.15 + i * 0.68, 0, { c: C.black }); for (const z of [-0.6, 0.6]) b.cyl(0.09, 0.09, H, s * (X + 0.12), 0, z, { c: '#8a9aa8', n: 8 }); }
+    else { for (const z of [-0.36, 0.36]) { b.box(0.11, 1.9, 0.1, s * X, 0, z, { c: C.steel, rz: s * 0.03 }); b.box(0.11, H - 1.7, 0.1, s * (X - 0.13), 1.82, z, { c: C.steel, rz: s * 0.16 }); b.box(0.16, 0.6, 0.15, s * X, 0, z, { c: C.yellow }); } for (let i = 0; i < 3; i++) b.bar([s * X, 0.3 + i * 0.9, i % 2 ? -0.36 : 0.36], [s * (X - i * 0.08), 1.1 + i * 0.9, i % 2 ? 0.36 : -0.36], 0.045, { c: C.steelDark }); b.box(0.5, 0.12, 0.9, s * (X + 0.04), 1.36, 0, { c: C.beam }); }
+  }
+  b.heat = null; b.box(w + 0.5, boss ? 0.62 : 0.3, boss ? 0.9 : 0.62, 0, H - 0.08, 0, { c: boss ? C.steelDark : C.beam, bevel: 0.05 }); const n = Math.round(w / 0.5); for (let i = 0; i < n; i++) b.box(0.22, boss ? 0.34 : 0.2, boss ? 0.94 : 0.65, (i - (n - 1) / 2) * 0.5, H + (boss ? 0.06 : -0.03), 0, { c: C.yellow, rz: 0.0 });
+  if (boss) { for (let i = 0; i < 4; i++) b.box(w - 0.5, 0.2, 0.08, 0, H - 0.32 - i * 0.05, 0.1 - i * 0.05, { c: i ? C.steelLight : C.red }); const k = Math.max(4, Math.round(w / 0.6)); for (let i = 0; i < k; i++) { const x = (i - (k - 1) / 2) * (w - 0.7) / (k - 1), L = 0.6 + (i % 2) * 0.28; b.box(0.15, 0.06, L, x, H - 0.5, 0, { c: C.steelLight, tx: 0.9, rx: Math.PI / 2, e: 0.22 }); } for (const s of [-1, 1]) { b.box(0.5, 0.5, 0.3, s * (X - 0.05), H + 0.32, 0.36, { c: C.steelDark, bevel: 0.05 }); b.cyl(0.15, 0.12, 0.2, s * (X - 0.05), H + 0.82, 0.36, { c: '#ff5a20', e: 0.9, n: 10 }); } }
+  else for (const s of [-1, 1]) b.cyl(0.09, 0.07, 0.15, s * (X - 0.35), H + 0.22, 0, { c: '#ff9a20', e: 0.88, n: 8 });
+}
+// the fire exit: a steel frame, the stairs behind it, a green lamp nobody believed
+export function exitFrame(b) {
+  const Z = -0.35; for (const s of [-1, 1]) { b.box(0.5, 3.1, 0.7, s * 1.5, 0, Z, { c: C.steelDark, bevel: 0.05 }); b.box(0.16, 3.0, 0.76, s * 1.26, 0, Z, { c: '#2f7a4e' }); b.box(0.56, 0.16, 0.86, s * 1.5, 0, Z, { c: '#62646c', bevel: 0.04 }); b.cyl(0.05, 0.05, 1.1, s * 2.0, 0, 0.35, { c: C.yellow, n: 8 }); b.bar([s * 2.0, 1.05, 0.35], [s * 1.55, 1.05, Z + 0.3], 0.05, { c: C.yellow }); }
+  b.box(3.6, 0.62, 0.8, 0, 3.0, Z, { c: C.steelDark, bevel: 0.06 }); b.cyl(0.2, 0.2, 2.5, 0, 3.0, Z + 0.3, { axis: 'x', c: C.steel, n: 10, foot: true }); for (let i = 0; i < 6; i++) b.box(2.3, 0.1, 0.42, 0, 0.12 + i * 0.36, -0.75 - i * 0.36, { c: C.steel }); for (const s of [-1, 1]) b.bar([s * 1.15, 0.1, -0.7], [s * 1.15, 2.2, -2.8], 0.09, { c: C.steelDark, h: 0.2 }); b.box(2.7, 0.06, 0.9, 0, 0, 0.2, { c: C.steelDark }); for (let i = 0; i < 7; i++) b.box(0.18, 0.064, 0.9, -1.2 + i * 0.4, 0, 0.2, { c: C.yellow });
+}
+
 // ------------------------------------------------------------------ overhead
 export function truss(b, L = 1.5) { b.box(L, 0.1, 0.12, 0, 0, 0, { c: C.steelDark }); b.box(L, 0.1, 0.12, 0, 0.72, 0, { c: C.steelDark }); b.bar([-L / 2, 0.08, 0], [0, 0.74, 0], 0.06, { c: C.steel }); b.bar([0, 0.74, 0], [L / 2, 0.08, 0], 0.06, { c: C.steel }); }
 export function hook(b) { b.box(0.16, 0.22, 0.12, 0, -0.22, 0, { c: C.yellow, bevel: 0.03 }); for (let i = 0; i < 7; i++) { const a = -0.3 + i * 0.62, a2 = a + 0.62, q = t => [Math.sin(t) * 0.15, -0.42 + Math.cos(t) * 0.15, 0]; b.bar(q(a), q(a2), 0.055 - i * 0.004, { c: C.steelLight }); } }
@@ -170,6 +235,8 @@ export function furnace(b, r) {
   b.box(10.6, 0.5, 2.9, 0, 3.7, -1.35, { c: dark, bevel: 0.14 }); b.box(9.6, 3.2, 2.5, 0, 4.1, -1.35, { c: plate, bevel: 0.2, tx: 0.82, tz: 0.8 }); b.box(8.2, 0.42, 2.4, 0, 7.2, -1.35, { c: dark, bevel: 0.12 }); b.box(6.4, 1.2, 1.9, 0, 7.55, -1.4, { c: plate, bevel: 0.2, tx: 0.72 });
   // the arch: wedge stones round the mouth, glowing on the inside
   const n = 13; for (let i = 0; i <= n; i++) { const a = -0.12 + i / n * (Math.PI + 0.24), x = -Math.cos(a) * (F.mouthW / 2 + 0.18), y = F.mouthY + 0.55 + Math.sin(a) * (F.mouthH - 0.4); b.at(x, y, 0.06, 0, () => b.box(0.66, 0.78, 0.62, 0, -0.39, 0, { c: i % 2 ? '#5b4a46' : '#4b4148', bevel: 0.09, tx: 0.86 }), 0, Math.atan2(-x, (y - F.mouthY) * 1.3)); }
+  // what it is eating: racks, black against the fire at the back of its throat
+  b.heat = (x, y) => Math.max(0.16, 0.62 - (y - F.mouthY) * 0.2); for (const [x, z, l] of [[-1.5, -1.7, 0.16], [0.35, -1.9, -0.1], [1.75, -1.55, -0.24]]) b.at(x, F.mouthY - 0.5, z, l * 2, () => { for (const s of [-1, 1]) b.box(0.09, 2.7, 0.09, s * 0.46, 0, 0, { c: '#1a1214' }); for (let k = 0; k < 3; k++) { b.box(1.0, 0.08, 0.3, 0, 0.55 + k * 0.72, 0, { c: '#1a1214' }); b.box(0.36, 0.34, 0.3, (k - 1) * 0.22, 0.63 + k * 0.72, 0, { c: '#1a1214', ry: k }); } }, 0, l); b.heat = hot;
   // corners above the arch, so no hole shows behind it
   for (const s of [-1, 1]) b.box(1.5, 1.35, 1.2, s * 2.45, 2.75, -0.75, { c: dark, bevel: 0.1 }); b.box(F.mouthW, 0.5, 1.2, 0, 3.5, -0.75, { c: dark });
   // teeth: bars of a grate, bent by the heat, black against it
