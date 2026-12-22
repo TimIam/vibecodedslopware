@@ -79,7 +79,7 @@ export function createCaveView({ floor, id, theme, add, own, trash, quality = 'h
   SHADE.steps = quality === 'soft' ? 0 : low ? 4 : quality === 'medium' ? 6 : 9; SHADE.cut = low ? 4 : 7; caveU.uWallH.value = wallH;
 
   // ---- light: what the walls and doors of every dungeon bring, the dungeon's own lamps, and whatever glows in its look
-  const lamps = [...floor.lights.map(l => ({ ...l })), ...(pack.extraLights?.(floor, r) || [])], gates = Bits.plan(floor, { theme, look, pack }); lamps.push(...gates.lights);
+  const lamps = [...floor.lights.map(l => ({ ...l })), ...(pack.extraLights?.(floor, r) || [])], gates = Bits.plan(floor, { theme, look, pack, arena: id === 'default' }); lamps.push(...gates.lights);
   for (const l of lamps) { l.power ??= light.power ?? 1.3; l.reach ??= light.reach ?? 12; }
   const rig = createLamps({ lamps, n: quality === 'soft' ? 2 : low ? 3 : 5, reach: light.realReach ?? 13, power: light.real ?? 16, steady: light.steady, hero: look.hero || theme.hero, rim: light.rim || [theme.rim || '#b8ccff', 1.5], add });
   const field = bakeField(floor); keep(field.tex);
@@ -155,7 +155,8 @@ export function createCaveView({ floor, id, theme, add, own, trash, quality = 'h
       let x = m.pos[i], z = m.pos[i + 1], y, d = 0; const q = rim.get(m.key[i / 2]); let g;
       if (q) { x = q[0]; y = q[1]; z = q[2]; g = [q[3], q[4]]; }
       else {
-        d = Math.max(0, -sample(floor, rock, x, z)); g = gradient(floor, rock, x, z, 0.6); if (d < 1.6) { const s = k0 * (1 - d / 1.6); x -= g[0] * s; z -= g[1] * s; d += s; }      // out from under the lip
+        d = Math.max(0, -sample(floor, rock, x, z)); g = gradient(floor, rock, x, z, 0.6); if (d < 1.6) { let s = k0 * (1 - d / 1.6); while (s > 0.05 && -sample(floor, rock, x - g[0] * s, z - g[1] * s) < d + s * 0.6) s *= 0.5;      /* (never past the middle of a thin rib) */
+          x -= g[0] * s; z -= g[1] * s; d += s; }      // out from under the lip
         const rough = (S.cap.rough ?? 1) * (built ? 0.25 : 1); y = wallH + up(x, z) + (built ? 0.02 : 0.3) + (0.12 + N(x / 2.2, 5, z / 2.2) * 0.75 + Math.abs(N(x / 0.9, 8, z / 0.9)) * 0.45) * Math.min(1, (d - deep * 0.6) / 1.1) * rough - Math.max(0, d - 2.2) * 0.55;
       }
       P.push(x, y, z); A.push(g[0], g[1]); tc.copy(cap).lerp(edgeC, clamp(1.15 - d / 1.5, 0, 1) * 0.8).multiplyScalar(1 + N(x / 2, 1, z / 2) * 0.3).lerp(dark, clamp((d - 0.6) / 3.4, 0, 1)); C.push(tc.r, tc.g, tc.b);
@@ -204,10 +205,23 @@ export function createCaveView({ floor, id, theme, add, own, trash, quality = 'h
   const bits = Bits.dress(ctx, { runs: runsW, O, gates }), own2 = pack.build?.(ctx) || null;
 
   const trail = caveU.uTrail.value; let step = 0, lastX = 1e9, lastZ = 1e9; for (const t of trail) t.set(0, 0, 0);
+  // What can be seen from a spot: the plan is flat and the walls go up to the roof, so rays over the rock field tell it exactly.
+  const LOOK = 4, lw = Math.ceil(floor.w * CELL / LOOK) + 2, lh = Math.ceil(floor.h * CELL / LOOK) + 2, lit = new Uint32Array(lw * lh), far = (theme.fogFar ?? 46) + 3; let turn = 0, was = null, wx = 1e9, wz = 1e9, wh = 1e9;
+  const look3 = from => {
+    if (!from) { if (was !== 'above') for (const o of big) { if (o.userData.gone) { o.userData.gone = false; o.visible = true; } } if (was !== 'above') for (const c of ctx.parts.cap.chunks || [ctx.parts.cap]) c.visible = true; was = 'above'; return; }
+    const h = from[1][0] + from[1][1] * 3; if (was === 'ground' && Math.hypot(from[0][0] - wx, from[0][1] - wz) < 0.12 && Math.abs(h - wh) < 0.2) return; was = 'ground'; [wx, wz] = from[0]; wh = h; turn++;
+    for (const [x0, z0] of from) for (let a = 0; a < 400; a++) { const dx = Math.cos(a / 400 * Math.PI * 2), dz = Math.sin(a / 400 * Math.PI * 2); for (let t = 0; t < far;) { const x = x0 + dx * t, z = z0 + dz * t, i = Math.floor((x - floor.ox) / LOOK) + 1, j = Math.floor((z - floor.oz) / LOOK) + 1; if (i < 0 || j < 0 || i >= lw || j >= lh) break; lit[j * lw + i] = turn; const d = sample(floor, rock, x, z); if (d < -0.8 && t > 1) break; t += clamp(d * 0.9, 0.4, 2.5); } }
+    for (const o of big) { const s = o.boundingSphere || o.geometry.boundingSphere, b = !o.isInstancedMesh && o.geometry.boundingBox, x0 = b ? b.min.x : s.center.x - s.radius, x1 = b ? b.max.x : s.center.x + s.radius, z0 = b ? b.min.z : s.center.z - s.radius, z1 = b ? b.max.z : s.center.z + s.radius; let gone = true;
+      for (let j = Math.max(0, Math.floor((z0 - 1.5 - floor.oz) / LOOK) + 1), je = Math.min(lh - 1, Math.floor((z1 + 1.5 - floor.oz) / LOOK) + 1); gone && j <= je; j++) for (let i = Math.max(0, Math.floor((x0 - 1.5 - floor.ox) / LOOK) + 1), ie = Math.min(lw - 1, Math.floor((x1 + 1.5 - floor.ox) / LOOK) + 1); i <= ie; i++) if (lit[j * lw + i] === turn) { gone = false; break; }
+      if (gone !== !!o.userData.gone) { o.userData.gone = gone; o.visible = !gone; } }
+    if (!S.cap.below) for (const c of ctx.parts.cap.chunks || [ctx.parts.cap]) c.visible = false;      // the top of the rock lies above the roof
+  };
   const view = {
     ctx, lamps, look, rig, ms: { light: Math.round(tLight - t0), all: Math.round(performance.now() - t0) },
     /** The way out lights up (main.js, when the last boss is down). */
     set cleared(v) { bits.cleared = v; }, get cleared() { return bits.cleared; }, gates: bits,
+    /** Can this spot be seen from where the camera stands? (From above: always.) */
+    sees(x, z) { if (was !== 'ground') return true; const i = Math.floor((x - floor.ox) / LOOK) + 1, j = Math.floor((z - floor.oz) / LOOK) + 1; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (lit[(j + b) * lw + i + a] === turn) return true; return false; },
     /** camera: any three camera. An orthographic one (from above) gets the cut walls and no ceiling. */
     update(dt, { hero: hr, camera, time = 0 }) {
       const above = !!camera.isOrthographicCamera, e = camera.matrixWorld.elements, l = Math.hypot(e[8], e[10]) || 1, cx = e[8] / l, cz = e[10] / l;
@@ -220,9 +234,8 @@ export function createCaveView({ floor, id, theme, add, own, trash, quality = 'h
         if (Math.hypot(x - lastX, z - lastZ) > 0.55) { step = (step + 1) % TRAIL; lastX = x; lastZ = z; } trail[step].set(x, z, Math.min(1, trail[step].z + dt * 3 + (dt === 0 ? 1 : 0)));
       }
       rig.update(dt, x, z, time, above, cx, cz);
-      // from the ground, nothing is drawn that the haze has swallowed
-      const far = above ? 1e9 : (theme.fogFar ?? 46) + 3, px = e[12], pz = e[14];
-      for (const o of big) { const s = o.boundingSphere || o.geometry.boundingSphere, gone = Math.hypot(s.center.x - px, s.center.z - pz) - s.radius > far; if (gone !== !!o.userData.gone) { o.userData.gone = gone; o.visible = !gone; } }
+      // from the ground, nothing is drawn that the haze has swallowed or that lies round a corner
+      look3(above ? null : [[e[12], e[14]], [x, z]]);
       bits.update(dt, { hero: hr, camera, time, above, cx, cz }); own2?.update?.(dt, { hero: hr, camera, time, above });
     },
     dispose() { own2?.dispose?.(); },
