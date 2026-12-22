@@ -599,8 +599,8 @@ M('boss_freezerburn', 'Old Freezerburn', 'elemental', 'dun_freezer_aisle', [27, 
 M('lost_umbrella', 'Lost Umbrella Swarm', 'construct', 'dun_lost_and_found', [25, 26], N, ['stab', 'swoop'], { model: 'mon_lost_umbrella' });
 M('claim_clerk', 'Claim-Check Clerk', 'shrunken', 'dun_lost_and_found', [25, 26], N, ['shadow_bolt', 'heal_other', 'chain_drag'], { model: 'mon_shrunken', text: 'Mez target.' });
 M('unclaimed_horror', 'Unclaimed Horror', 'mimic', 'dun_lost_and_found', [25, 26], N, ['bite', 'ambush', 'burst'], { goods: ['mimic_teeth'] });
-M('odd_sock', 'The Odd Sock', 'spirit', 'dun_lost_and_found', [27, 27], B, ['drain', 'shrink', 'summon'], { model: 'mon_wisp', scale: 2.5, tint: '#e06a8a' });
-M('heap_of_unclaimed', 'The Heap of Unclaimed Things', 'mimic', 'dun_lost_and_found', [27, 27], B, ['slam', 'stomp', 'summon', 'burst'], { model: 'mon_mimic', scale: 3 });
+M('odd_sock', 'The Odd Sock', 'spirit', 'dun_lost_and_found', [27, 27], B, ['drain', 'shrink', 'summon'], { model: 'boss_odd_sock' });
+M('heap_of_unclaimed', 'The Heap of Unclaimed Things', 'mimic', 'dun_lost_and_found', [27, 27], B, ['slam', 'stomp', 'summon', 'burst'], { model: 'boss_heap_of_unclaimed' });
 M('madam_claimtag', 'Madam Claimtag', 'spirit', 'dun_lost_and_found', [27, 27], B, ['drain', 'shrink', 'fear_caw', 'summon', 'shadow_bolt'], { model: 'boss_lost_and_found', goods: ['vanishing_crumbs', 'golden_coupon'] });
 // The Grand Closing (25 raid), Vane Consolidated's flagship
 M('closing_guard', 'Closing-Time Guard', 'construct', 'raid_grand_closing', [26, 27], N, ['slam', 'headbutt', 'harden'], { model: 'mon_golem', tint: '#7a2ac0' });

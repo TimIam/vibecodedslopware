@@ -18,5 +18,7 @@ for _mod in ('mon_folk', 'mon_beasts', 'mon_things', 'mon_bosses_a', 'mon_bosses
         if e.name != _mod:
             raise
 
+import mon_bosses_lost     # noqa: F401  the Lost & Found's own: The Odd Sock, The Heap of Unclaimed Things
+
 if __name__ == "__main__":
     monlib.run()
