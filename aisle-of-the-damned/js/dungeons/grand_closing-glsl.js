@@ -30,7 +30,7 @@ export const PARS = /* glsl */`
   // what stands between the camera and the hero turns to a screen of dots
   void gcHole(vec3 p) { vec3 V = gcEye(p), d = p - vec3(uHero.x, 0.9, uHero.y); float t = dot(d, V); if (t > 0.9) { float r = length(d - V * t), a = smoothstep(1.05, 2.1, r); if (a < 0.98 && a < fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) + 0.02) discard; } }
   // red clearance stickers: overlapping, curling, two sizes. rgb their colour, a: covered
-  vec4 gcStick(vec2 uv, float dens) { vec4 o = vec4(0.0); for (int k = 0; k < 2; k++) { float S = k == 0 ? 0.46 : 0.27; vec2 u = uv / S + float(k) * 7.3, id = floor(u); vec2 f = fract(u) - 0.5; float h = caveHash(id + 3.1), h2 = caveHash(id + 41.7); if (h > dens) continue;
+  vec4 gcStick(vec2 uv, float dens) { vec4 o = vec4(0.0); for (int k = 0; k < 2; k++) { float S = k == 0 ? 0.62 : 0.36; vec2 u = uv / S + float(k) * 7.3, id = floor(u); vec2 f = fract(u) - 0.5; float h = caveHash(id + 3.1), h2 = caveHash(id + 41.7); if (h > dens) continue;
       f += (vec2(h2, fract(h * 17.0)) - 0.5) * 0.36; float r = 0.30 + 0.12 * h2, a = h2 * 6.28, d = length(f); vec2 g = vec2(f.x * cos(a) - f.y * sin(a), f.x * sin(a) + f.y * cos(a)); float edge = r * (1.0 + 0.05 * sin(atan(g.y, g.x) * 14.0)); if (d > edge) continue;
       vec3 c = mix(vec3(0.62, 0.015, 0.01), vec3(0.85, 0.05, 0.02), fract(h * 9.0)); c *= 0.72 + 0.6 * smoothstep(-r, r, g.y); c = mix(c, vec3(0.9, 0.86, 0.75), smoothstep(0.02, 0.0, abs(d - r * 0.86)) * 0.7);
       vec2 n = g / r; float ink = step(abs(n.y), 0.26) * step(abs(n.x), 0.62) * step(0.34, fract(n.x * 1.9 + 0.2)); c = mix(c, vec3(0.93, 0.9, 0.8), ink * 0.85); o = vec4(c, 1.0); } return o; }
@@ -41,7 +41,7 @@ export const PARS = /* glsl */`
 const UP = '(viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz';
 // ------------------------------------------------------------------ the floor: sixty-centimetre vinyl, waxed until it is a mirror
 export const FLOOR = {
-  surface: 'plaster', color: '#8f9a99', color2: '#77817f', uniforms: gcU, params: { roughness: 0.5 },
+  surface: 'plaster', color: '#79827f', color2: '#6b7573', uniforms: gcU, params: { roughness: 0.5 },
   pars: PARS + /* glsl */`
     uniform float uSteps; float gWax, gGro, gInk;
 #ifndef attribute
@@ -52,8 +52,8 @@ export const FLOOR = {
   fragment: /* glsl */`
     { vec2 p = vCave.xz; float wide = fwidth(p.x) + fwidth(p.y); vec2 tl = p / 0.61, id = floor(tl), f = abs(fract(tl) - 0.5); float h = caveHash(id), n1 = caveNoise(p * 0.9), n2 = caveNoise(p * 4.1 + 9.0); vec4 mp = gcMap(p);
       gWax = clamp(smoothstep(-0.25, 0.7, cf.b) , 0.0, 1.0); gGro = smoothstep(0.5 - 0.012 - wide * 0.6, 0.5 - 0.004, max(f.x, f.y)) * (1.0 - smoothstep(0.1, 0.35, wide)); gInk = 0.0;
-      vec3 c = diffuseColor.rgb; float chk = mod(id.x + id.y, 2.0); c *= mix(0.86, 1.08, chk) * (0.93 + 0.14 * h); c = mix(c, c * vec3(0.62, 0.72, 0.74), step(0.93, h));
-      float lost = step(0.985, caveHash(id + 71.0)) * (1.0 - gWax); c = mix(c, vec3(0.035, 0.03, 0.028) * (0.6 + n2), lost * 0.92);
+      vec3 c = diffuseColor.rgb; float chk = mod(id.x + id.y, 2.0); c *= mix(0.86, 1.08, chk) * (0.93 + 0.14 * h); c = mix(c, c * vec3(0.62, 0.72, 0.74), step(0.955, h));
+      float lost = step(0.9925, caveHash(id + 71.0)) * (1.0 - gWax); c = mix(c, vec3(0.035, 0.03, 0.028) * (0.6 + n2), lost * 0.92);
       float scuff = smoothstep(0.55, 0.9, caveNoise(p * vec2(1.3, 7.0)) * n1 * 1.8) + smoothstep(0.62, 0.9, caveNoise(p.yx * vec2(1.1, 9.0) + 31.0) * n1 * 1.7); c *= 1.0 - 0.28 * min(scuff, 1.0) * (1.0 - gWax * 0.7);
       float grime = smoothstep(1.7, 0.1, cf.r + n1 * 0.9 - 0.4) + smoothstep(0.62, 0.95, n1) * 0.5; c = mix(c, c * vec3(0.40, 0.38, 0.33), clamp(grime, 0.0, 1.0) * 0.75);
       c = mix(c, vec3(0.05, 0.055, 0.055), gGro * 0.6); c *= mix(0.55, 1.0, smoothstep(0.0, 0.55, mp.g * 4.0));
@@ -66,7 +66,7 @@ export const FLOOR = {
   emissive: /* glsl */`normal = normalize(mix(normal, ${UP}, 0.75 + 0.2 * gWax)); totalEmissiveRadiance += vec3(0.25, 0.85, 0.45) * gInk * 0.10;`,
   light: /* glsl */`
     { vec3 up = vec3(0.0, 1.0, 0.0); reflectedLight.indirectDiffuse += diffuseColor.rgb * gcLight(vCave, up);
-      vec3 V = gcEye(vCave); vec2 wob = (vec2(caveNoise(vCave.xz * 1.7), caveNoise(vCave.xz * 1.7 + 50.0)) - 0.5) * mix(0.05, 0.022, gWax); vec3 N = normalize(vec3(wob.x, 1.0, wob.y)), R = reflect(-V, N); R.y = max(R.y, 0.03); float hl = max(length(R.xz), 1e-3), slope = R.y / hl; vec2 rd = R.xz / hl;
+      vec3 V = gcEye(vCave); vec2 wob = (vec2(caveNoise(vCave.xz * 1.7), caveNoise(vCave.xz * 1.7 + 50.0)) - 0.5) * mix(0.022, 0.0075, gWax); vec3 N = normalize(vec3(wob.x, 1.0, wob.y)), R = reflect(-V, N); R.y = max(R.y, 0.03); float hl = max(length(R.xz), 1e-3), slope = R.y / hl; vec2 rd = R.xz / hl;
       vec4 hit = gcHit(vCave.xz, rd, slope); float far = hit.y > 0.5 ? hit.x : 60.0; vec3 mir = vec3(0.012, 0.016, 0.02);
       if (hit.y > 0.5) { float y = hit.x * slope; vec3 q = vec3(hit.z, y, hit.w), n = vec3(-rd.x, 0.0, -rd.y); vec3 L = caveLight(q, n) + gcTubes(q, n) * 0.8 + gcNeon(q, n);
         mir = hit.y < 1.5 ? L * mix(vec3(0.20, 0.23, 0.23), vec3(0.09, 0.10, 0.11), smoothstep(3.2, 3.3, y)) * (0.75 + 0.35 * step(0.5, fract(y * 4.5))) : L * mix(vec3(0.05), vec3(0.30, 0.31, 0.29), step(0.80, fract(y / 0.52))); mir *= smoothstep(-0.1, 0.35, y) * 0.6 + 0.4; }
@@ -120,11 +120,12 @@ export const CAP = {
 };
 export const CEIL = {
   color: '#5c6664', material: ctx => ctx.material({ surface: 'srfw_plaster', key: 'gcceil', uniforms: gcU, pars: PARS, fragment: CEIL.fragment, light: CEIL.light }),
-  fragment: /* glsl */`{ vec2 p = vCave.xz, t = p / 0.9, id = floor(t), f = abs(fract(t) - 0.5); float h = caveHash(id + 5.0), n = caveNoise(p * 0.5), bar = smoothstep(0.465, 0.475, max(f.x, f.y)); vec3 c = diffuseColor.rgb * (0.85 + 0.2 * h); c *= 1.0 - 0.5 * smoothstep(0.55, 0.8, n) * (0.5 + 0.5 * caveNoise(p * 3.0)); if (h > 0.90 - 0.10 * n) c = vec3(0.004, 0.005, 0.006); else c *= 0.92 + 0.08 * caveNoise(p * 26.0); diffuseColor.rgb = mix(c, vec3(0.16, 0.18, 0.18), bar); if (abs(normalize(cross(dFdx(vCave), dFdy(vCave))).y) < 0.6) diffuseColor.rgb = vec3(0.10, 0.12, 0.125) * (0.8 + 0.3 * step(0.05, fract(vCave.y * 1.2))); }`,
+  fragment: /* glsl */`{ vec2 p = vCave.xz, t = p / 0.9, id = floor(t), f = abs(fract(t) - 0.5); float h = caveHash(id + 5.0), n = caveNoise(p * 0.5), bar = smoothstep(0.465, 0.475, max(f.x, f.y)); vec3 c = diffuseColor.rgb * (0.85 + 0.2 * h); c *= 1.0 - 0.5 * smoothstep(0.55, 0.8, n) * (0.5 + 0.5 * caveNoise(p * 3.0)); float lev = abs(normalize(cross(dFdx(vCave), dFdy(vCave))).y); if (h > 0.93 - 0.10 * n) c = vec3(0.004, 0.005, 0.006); else c *= 0.92 + 0.08 * caveNoise(p * 26.0); diffuseColor.rgb = mix(c, vec3(0.16, 0.18, 0.18), bar); if (lev < 0.93) diffuseColor.rgb = vec3(0.075, 0.09, 0.095) * (0.55 + 0.6 * smoothstep(0.0, 0.12, fract(vCave.y * 1.6))); }`,
   light: 'reflectedLight.indirectDiffuse += diffuseColor.rgb * (gcTubes(vCave - vec3(0.0, 0.5, 0.0), vec3(0.0, -1.0, 0.0)) * 1.6 + gcNeon(vCave, vec3(0.0, -1.0, 0.0)) + vec3(0.010, 0.016, 0.026));',
 };
 export const PIT = {
-  depth: 8.4, top: '#8a9694', deep: '#26313c', surface: 'paint_worn', glow: '#0a1020',
+  depth: 4.8, top: '#8a9694', deep: '#4a5a66', surface: 'paint_worn', glow: '#0a1020',
   // the floors below: slabs with a lit edge, dark shopfronts between them
   fragment: /* glsl */`{ float y = -vCave.y; vec2 a = vec2(caveField(vCave.xz).g); float lv = fract((y - 0.05) / 4.2), k = dot(vCave.xz, vec2(0.71, 0.70)) + dot(vCave.xz, vec2(-0.70, 0.71)) * 0.35; vec3 c = diffuseColor.rgb; float slab = step(lv, 0.11); float post = step(0.9, fract(k / 3.4)); if (slab < 0.5 && post < 0.5) { float s = floor(k / 3.4); c = caveHash(vec2(s, floor(y / 4.2))) < 0.5 ? c * 0.35 * (0.7 + 0.4 * step(0.4, fract(y * 8.0))) : vec3(0.012, 0.02, 0.03); } diffuseColor.rgb = c; }`,
+  light: 'reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.10, 0.16, 0.20);',
 };

@@ -14,10 +14,11 @@ export default {
   // big things first: they need the room. row: that many metres apart in a straight line (shelving, checkouts), all rows of a room side by side.
   props: [
     { name: 'fountain', r: 2.2, where: 'floor', per: 0.05, rooms: ['lair'], s: [0.95, 1.1], space: 3 },
-    { name: 'checkout', r: 0.72, where: 'floor', per: 0.05, rooms: ['start'], s: [1, 1], cluster: 4, row: 2.7, across: true, space: 1.3 },
-    { name: 'gondola', r: 0.74, where: 'floor', per: 0.42, rooms: ['den', 'side'], s: [1, 1], cluster: 5, row: 1.5, space: 1.9 },
-    { name: 'gondola', r: 0.74, where: 'floor', per: 0.1, rooms: ['lair', 'start'], s: [1, 1], cluster: 3, row: 1.5, space: 1.9 },
-    { name: 'wallshelf', r: 0.5, where: 'wall', per: 0.55, s: [1, 1], cluster: 4, row: 1.5 },
+    { name: 'checkout', r: 0.72, where: 'floor', per: 0.09, rooms: ['start'], s: [1, 1], cluster: 4, row: 2.7, across: true, space: 1.3 },
+    { name: 'gondola', r: 0.74, where: 'floor', per: 0.85, rooms: ['den', 'side'], s: [1, 1], cluster: 5, row: 1.5, space: 1.9 },
+    { name: 'gondola', r: 0.74, where: 'floor', per: 0.16, rooms: ['lair', 'start'], s: [1, 1], cluster: 3, row: 1.5, space: 1.9 },
+    { name: 'wallshelf', r: 0.5, where: 'wall', per: 0.8, s: [1, 1], cluster: 4, row: 1.5 },
+    { name: 'heap', r: 1.35, where: 'wall', per: 0.13, rooms: ['boss', 'lair'], s: [0.95, 1.15], gap: 1.5 },
     { name: 'planter', r: 0.85, where: 'floor', per: 0.14, rooms: ['lair', 'gulf', 'start'], s: [0.9, 1.15], space: 1.6 },
     { name: 'pallet', r: 0.75, where: 'wall', per: 0.4, rooms: ['side', 'den', 'boss'], s: [0.9, 1.1] },
     { name: 'bin', r: 0.62, where: 'floor', per: 0.34, rooms: ['den', 'lair', 'side', 'gulf'], s: [0.95, 1.1], space: 1.2 },
