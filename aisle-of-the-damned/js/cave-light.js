@@ -184,8 +184,8 @@ export function createLamps({ lamps, n, reach = 13, power = 16, steady = false, 
       for (let m = 0; m < Math.min(n, pick.length); m++) if (!slots.some(s => s.q === pick[m])) { const s = slots.find(s => s.q < 0); if (s) { s.q = pick[m]; s.k = 0; } }
       for (const s of slots) {
         if (s.q < 0) { s.l.intensity = 0; continue; }
-        const q = list[s.q], d = dist[s.q], e = q.seed || 0, fl = q.steady || steady ? 1 + 0.04 * Math.sin(time * 1.7 + e) : 0.9 + 0.07 * Math.sin(time * 9 + e) + 0.05 * Math.sin(time * 23 + e * 3), want = clamp((out - d) / 3, 0, 1) * clamp((21 - d) / 7, 0, 1);
-        s.k += clamp(want - s.k, -dt * 4, dt * 4); if (dt === 0 || dt > 0.3) s.k = want;
+        const q = list[s.q], d = dist[s.q], e = q.seed || 0, fl = q.steady || steady ? 1 + 0.04 * Math.sin(time * 1.7 + e) : 0.9 + 0.07 * Math.sin(time * 9 + e) + 0.05 * Math.sin(time * 23 + e * 3), want = clamp((out - d - 0.4) / 3, 0, 1) * clamp((21 - d) / 7, 0, 1);
+        s.k += clamp(want - s.k, -dt * 8, dt * 4); if (dt === 0 || dt > 0.3) s.k = want;
         s.l.color.set(q.color); s.l.position.set(q.x + (q.nx || 0) * 0.9, (q.y ?? 2.2) + 0.2, q.z + (q.nz || 0) * 0.9); s.l.intensity = power * (q.power ? Math.min(1.4, q.power / 1.3) : 1) * fl * s.k;
       }
       // the lantern: at the hip on the side the light falls from, breathing a little, swinging as you walk
