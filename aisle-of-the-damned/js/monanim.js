@@ -26,7 +26,7 @@ function blobFor(o) {
 
 // Metres a second at which a move clip's planted foot stands still on the floor (written in tools/art/mon_*.py). Models named
 // here walk as fast as they really go; the others play the clip as it is.
-const STRIDE = { mon_ember_hound: 3.85, mon_warehouse_imp: 3.6, mon_night_crew: 4.0, mon_slag_golem: 2.5 };
+const STRIDE = { mon_ember_hound: 4.35, mon_warehouse_imp: 4.0, mon_night_crew: 4.45, mon_slag_golem: 2.8 };
 export function driveAnim(o, e, x, z, dt) {
   const u = o.userData;
   if (!u.anim) blobFor(o);
