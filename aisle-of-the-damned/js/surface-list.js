@@ -40,6 +40,7 @@ export const SURFACES = {
   bone:          { size: [1.0, 1.0], nrm: 1, drift: 0.5 },
   chitin:        { size: [1.0, 1.0], nrm: 1, drift: 0.4 },
   skin:          { size: [0.8, 0.8], nrm: 1, drift: 0.4 },
+  meat:          { size: [0.9, 1.1], nrm: 1.1, drift: 0.4, under: ['#efc695', 0.4, 0] },      // muscle, its fibres along V, veined with fat
   mushroom_cap:  { size: [1.4, 1.4], nrm: 1, drift: 0.6 },
   mushroom_gill: { size: [0.8, 1.2], nrm: 1, drift: 0.4 },
   crystal:       { size: [1.4, 1.4], nrm: 1, drift: 0.4 },

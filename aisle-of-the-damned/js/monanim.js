@@ -24,6 +24,8 @@ function blobFor(o) {
   o.add(blob); o.userData.blob = blob;
 }
 
+// Metres a second the feet of a walk clip cover, for models whose legs you can see: the clip is played as fast as they go.
+const STRIDE = { boss_gristle: 3.83, boss_shelf_sentinel: 4.05 };      // tools/art/mon_bone_pantry.py prints them
 export function driveAnim(o, e, x, z, dt) {
   const u = o.userData;
   if (!u.anim) blobFor(o);
@@ -41,6 +43,7 @@ export function driveAnim(o, e, x, z, dt) {
   const has = c => !!u.clips?.[c];
   const st = e.dead ? 'death' : a.atk > 0 ? 'attack' : e.casting && has('cast') ? 'cast' : a.hurt > 0 ? 'hit' : a.spd > 0.5 ? 'move'
     : (e.enraged || e.hardEnraged) && has('rage') ? 'rage' : 'idle';
+  if (st === 'move' && STRIDE[u.model]) u.clips.move?.setEffectiveTimeScale(Math.min(1.8, Math.max(0.5, a.spd / STRIDE[u.model])));
   u.play(st, restart && st !== 'death' && st !== 'move' && st !== 'idle');
   return st;
 }
