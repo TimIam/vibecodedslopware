@@ -1495,3 +1495,13 @@ table.list td { background: var(--well); border-color: var(--rule) !important; c
 @media (max-height:620px) {
   #objectives #tracker { max-height:130px; }
 }
+
+/* ---- the camera from the ground (js/cam-input.js): the crosshair, and the pointer while it turns the view */
+#view.turning { cursor: grabbing; }
+.crosshair { position: fixed; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; pointer-events: none; opacity: 0; transition: opacity .15s; z-index: 2; color: #fff6dc; }
+.crosshair.on { opacity: .8; }
+.crosshair::before { content: ''; position: absolute; inset: 0; border: 1.5px solid currentColor; border-radius: 50%; opacity: .55; filter: drop-shadow(0 0 1px #000); transition: transform .12s; }
+.crosshair i { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px; border-radius: 50%; background: currentColor; box-shadow: 0 0 2px 1px rgba(0,0,0,.65); }
+.crosshair.foe { color: #ff6a4c; opacity: 1; }
+.crosshair.foe::before { transform: scale(1.18); opacity: .95; }
+.crosshair.use { color: #ffd76a; opacity: 1; }

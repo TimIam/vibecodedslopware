@@ -29,8 +29,11 @@ function fadeShader(s, near = [1, 2.6]) {
   s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFadeV; uniform vec4 uFade; uniform vec2 uFadeR;')
     .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
       if (uFade.w > 0.0) {
-        vec2 fd = vFadeV.xy - uFade.xy; fd.y *= fd.y < 0.0 ? 2.0 : 0.8;      // nothing below the feet can hide you: the floor in front stays whole
-        float fk = (1.0 - smoothstep(uFadeR.x, uFadeR.y, length(fd))) * smoothstep(${near[0].toFixed(2)}, ${near[1].toFixed(2)}, vFadeV.z - uFade.z) * uFade.w;
+        // through a lens the window is a cone from the eye to the hero: what stands in it is measured where the hero is (uFade.w 2);
+        // and whatever is about to touch the eye opens too (from first person, 3, that is all)
+        vec2 fd = (uFade.w > 1.5 ? vFadeV.xy * (uFade.z / min(vFadeV.z, -0.05)) : vFadeV.xy) - uFade.xy; fd.y *= fd.y < 0.0 ? 2.0 : 0.8;      // nothing below the feet can hide you: the floor in front stays whole
+        float fk = (1.0 - smoothstep(uFadeR.x, uFadeR.y, length(fd))) * smoothstep(${near[0].toFixed(2)}, ${near[1].toFixed(2)}, vFadeV.z - uFade.z) * (uFade.w > 2.5 ? 0.0 : 1.0);
+        if (uFade.w > 1.5) fk = max(fk, 1.0 - smoothstep(0.35, 0.95, -vFadeV.z));
         if (fk > 0.004 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) < fk * 1.08) discard;
       }`);
 }
@@ -305,6 +308,7 @@ export function particles(kind, color, count) {
         vA = mix(1.0, 0.5 + 0.5 * sin(t * (1.0 + aSeed.w * 3.0) + aSeed.x * 60.0), uTwinkle) * smoothstep(0.0, 0.12, p.y - uBase + 0.02) * (0.5 + aSeed.w * 0.5);
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
         gl_PointSize = uSize * uScale * (0.6 + aSeed.w * 0.8);
+        if (projectionMatrix[3][3] < 0.5) { gl_PointSize *= 11.0 * projectionMatrix[1][1] / max(1.0, gl_Position.w); vA *= smoothstep(0.6, 2.0, gl_Position.w); }      // through a lens: smaller far away
       }`,
     fragmentShader: /* glsl */`
       precision highp float; uniform vec3 uColor; uniform float uAlpha, uGain; varying float vA;

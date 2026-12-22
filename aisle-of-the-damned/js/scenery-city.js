@@ -460,7 +460,7 @@ function smoke(me) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('seed', new THREE.BufferAttribute(seed, 2));
   const pts = new THREE.Points(g, smokeMat ||= new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uTime, uLit: { value: 1 }, uPx: { value: 1 } },
     vertexShader: `attribute vec2 seed; uniform float uTime, uPx; varying float vA; void main(){ float t = fract(uTime * 0.09 + seed.x + seed.y); vec3 p = position + vec3(0.9 * t * t + sin(t * 5.0 + seed.y * 40.0) * 0.16, t * 2.7, 0.45 * t * t);
-      vA = smoothstep(0.0, 0.12, t) * (1.0 - t) * (1.0 - t); vec4 m = viewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * m; gl_PointSize = (0.35 + t * 1.1) * uPx; }`,
+      vA = smoothstep(0.0, 0.12, t) * (1.0 - t) * (1.0 - t); vec4 m = viewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * m; gl_PointSize = (0.35 + t * 1.1) * uPx * (projectionMatrix[3][3] > 0.5 ? 1.0 : 11.0 * projectionMatrix[1][1] / max(1.0, gl_Position.w)); }`,
     fragmentShader: `uniform float uLit; varying float vA; void main(){ float d = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(vec3(0.62, 0.60, 0.58) * uLit, smoothstep(1.0, 0.1, d) * vA * 0.42); }` }));
   pts.frustumCulled = false; pts.renderOrder = 5; pts.name = 'smoke'; me.smoke = pts; me.group.add(pts);
 }
@@ -469,13 +469,13 @@ let smokeMat = null;
 // Once a frame (scenery.js). pxPerMetre: how big a metre is on screen; night 0..1; the view is centred on (x, z) and
 // reaches hw metres to either side and hd up and down, over the ground.
 const SLACK = 5;
-export function tickCity(time, night, pxPerMetre, { x, z }, hw, hd) {
+export function tickCity(time, night, pxPerMetre, { x, z }, hw, hd, yaw = Math.PI / 4) {
   uHouse.value = 0.3 + night * 1.0;
   const me = cur; if (!me) return;
   if (!me.group.parent || !me.zone.parent) { cur = null; return; }
   if (poolMat) poolMat.opacity = 0.03 + night * 0.2;
   if (smokeMat) { smokeMat.uniforms.uLit.value = 1 - night * 0.75; smokeMat.uniforms.uPx.value = pxPerMetre; }
-  if (me.batch && (!me.seen || Math.hypot(me.seen.x - x, me.seen.z - z) > SLACK || Math.abs(me.seen.hw - hw) > 1)) { me.seen = { x, z, hw }; me.batch.look(x, z, hw + SLACK, hd + SLACK); }
+  if (me.batch && (!me.seen || Math.hypot(me.seen.x - x, me.seen.z - z) > SLACK || Math.abs(me.seen.hw - hw) > 1 || Math.abs(Math.atan2(Math.sin(yaw - me.seen.yaw), Math.cos(yaw - me.seen.yaw))) * Math.max(hw, hd) > SLACK * 1.6)) { me.seen = { x, z, hw, yaw }; me.batch.look(x, z, hw + SLACK * 2, hd + SLACK * 2, yaw); }
   if (time < me.next) return;
   me.next = time + 1.5;
   if (!me.smoke) smoke(me);

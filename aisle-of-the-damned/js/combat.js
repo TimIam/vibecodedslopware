@@ -527,7 +527,7 @@ function leapAway(w, f, distance) {
     dx = f.x - near.x; dy = f.y - near.y;
   }
   const l = Math.hypot(dx, dy);
-  if (l < 0.01) { dx = 1; dy = 0; } else { dx /= l; dy /= l; }
+  if (l < 0.01) { dx = f.face == null ? 1 : -Math.sin(f.face); dy = f.face == null ? 0 : -Math.cos(f.face); } else { dx /= l; dy /= l; }
   // If the wall is behind us, slide along it instead.
   const R = w.arenaRadius, nx = f.x + dx * distance, ny = f.y + dy * distance;
   if (Math.hypot(nx, ny) > R - 1) {

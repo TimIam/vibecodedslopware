@@ -476,10 +476,10 @@ const waterMats = [];
 export function waterMaterial(colors, frozen = false) {
   const m = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false,
-    uniforms: { uTime: { value: 0 }, uShallow: { value: hex(colors[0]) }, uDeep: { value: hex(colors[1]) }, uFoam: { value: hex(colors[2]) }, uLight: { value: new THREE.Color(1, 1, 1) }, uSun: { value: new THREE.Color(1, 1, 1) }, uSunDir: { value: new THREE.Vector3(0.4, 0.8, 0.3) }, uFrozen: { value: frozen ? 1 : 0 } },
-    vertexShader: /* glsl */`attribute float aDepth; varying float vD; varying vec3 vW; void main(){ vD = aDepth; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    uniforms: { uTime: { value: 0 }, uShallow: { value: hex(colors[0]) }, uDeep: { value: hex(colors[1]) }, uFoam: { value: hex(colors[2]) }, uLight: { value: new THREE.Color(1, 1, 1) }, uSun: { value: new THREE.Color(1, 1, 1) }, uSunDir: { value: new THREE.Vector3(0.4, 0.8, 0.3) }, uHaze: { value: new THREE.Vector4(0, 0, 0, 1e6) }, uHazeTo: { value: 2e6 }, uFrozen: { value: frozen ? 1 : 0 } },
+    vertexShader: /* glsl */`attribute float aDepth; varying float vD, vFar; varying vec3 vW; void main(){ vD = aDepth; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vec4 v = viewMatrix * w; vFar = -v.z; gl_Position = projectionMatrix * v; }`,
     fragmentShader: /* glsl */`
-      precision highp float; varying float vD; varying vec3 vW; uniform float uTime, uFrozen; uniform vec3 uShallow, uDeep, uFoam, uLight, uSun, uSunDir;
+      precision highp float; varying float vD, vFar; varying vec3 vW; uniform vec4 uHaze; uniform float uHazeTo; uniform float uTime, uFrozen; uniform vec3 uShallow, uDeep, uFoam, uLight, uSun, uSunDir;
       float h(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
       // noise with its slope: x the value, yz the derivatives
       vec3 nd(vec2 p){
@@ -499,7 +499,8 @@ export function waterMaterial(colors, frozen = false) {
         float wave = A.x * 0.5 + B.x * 0.32 + C.x * 0.18;
         float calm = smoothstep(0.0, 0.35, vD);                                              // waves die against the bank
         vec2 slope = (A.yz * 0.09 + (B.yz * vec2(1.0, 1.5)) * R1 * 0.095 + (C.yz * vec2(1.0, 1.7)) * R2 * 0.07 + D.yz * 0.036) * mix(0.45, 1.0, calm);
-        vec3 N = normalize(vec3(-slope.x, 1.0, -slope.y)), V = normalize(vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]));
+        vec3 N = normalize(vec3(-slope.x, 1.0, -slope.y)), V = isOrthographic ? normalize(vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2])) : normalize(cameraPosition - vW);
+        if (!isOrthographic) { float flat_ = smoothstep(10.0, 90.0, vFar); N = normalize(mix(N, vec3(0.0, 1.0, 0.0), flat_ * 0.85)); }      // far off, ripples are smaller than a pixel
 
         // the water itself: colour drinks in with depth, and the backs of waves let light through
         float drift = n(p * 0.09 + 7.0), deep = 1.0 - exp(-3.6 * max(0.0, vD + (wave - 0.5) * 0.14));
@@ -539,12 +540,14 @@ export function waterMaterial(colors, frozen = false) {
         }
         col = mix(col, uFoam * (uLight * 0.9 + 0.1), foam * (1.0 - uFrozen * 0.4));
         float al = smoothstep(0.0, 0.07, vD) * mix(0.52, 0.95, smoothstep(0.02, 0.62, vD)) + foam * 0.35 * smoothstep(0.0, 0.04, vD);
-        gl_FragColor = vec4(col, clamp(mix(al, al + 0.25, uFrozen), 0.0, 0.97));
+        al = clamp(mix(al, al + 0.25, uFrozen), 0.0, 0.97);
+        if (!isOrthographic) { al = mix(al, 1.0, 0.75 * pow(tilt, 3.0) * smoothstep(0.02, 0.2, vD)); float hz = smoothstep(uHaze.w, uHazeTo, vFar); col = mix(col, uHaze.rgb, hz); }      // seen flat, water is a mirror; and it goes into the haze with the land
+        gl_FragColor = vec4(col, al);
       }`,
   });
   return m;
 }
-export function updateWater(t, light, sun, dir) { for (const m of waterMats) { const u = m.uniforms; u.uTime.value = t; u.uLight.value.copy(light); u.uSun.value.copy(sun); if (dir) u.uSunDir.value.copy(dir); } }
+export function updateWater(t, light, sun, dir, fog = null) { for (const m of waterMats) { const u = m.uniforms; u.uTime.value = t; u.uLight.value.copy(light); u.uSun.value.copy(sun); if (dir) u.uSunDir.value.copy(dir); if (fog && u.uHaze) { u.uHaze.value.set(fog.color.r, fog.color.g, fog.color.b, fog.near); u.uHazeTo.value = fog.far; } } }
 export function trackWater(material) { waterMats.push(material); }
 export function forgetWater() { waterMats.length = 0; }
 
