@@ -230,7 +230,7 @@ export function createAudio({ G, camera, env, Prefs, shopToWorld } = {}) {
     if (d > 3 || !h.alive) { S.stepAcc = 0; return; }                  // a teleport is not a stride
     if (d < 1e-4) { S.stepAcc = Math.min(S.stepAcc, 1.2); return; }
     S.stepAcc += d;
-    if (S.stepAcc >= 2.05) { S.stepAcc = 0; play('step_' + surface(h), { gain: h.stealthed ? 0.35 : 1 }); }
+    if (S.stepAcc >= 2.05) { S.stepAcc = 0; play('step_' + surface(h), { gain: h.stealthed ? 0.18 : 0.5 }); }
   }
 
   // ---------------------------------------------------------------- the world: aggro, loot, Grubb, the till
