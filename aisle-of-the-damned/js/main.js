@@ -217,7 +217,8 @@ function buildField(Zn) {
 }
 function buildDungeon(floor) { env.dungeon(floor, G.mode === 'dungeon' ? G.inst?.id : null); }   // tiles, walls, rock, props, torches (scenery.js)
 // The shop interior (room, light, decor, stock on the shelves, lively customers) lives in shop-view.js.
-function buildShopRoom(shop, mine) { ShopView.buildRoom({ scene, zone, hemi, sun, renderer, shop, mine, owner: mine ? G.char?.name : G.visit?.name, race: homeRace() }); }
+const daylight = () => 1 - (env.S?.dayNight ?? 1);          // what the shop's windows show: the clock outside when you came in
+function buildShopRoom(shop, mine) { ShopView.buildRoom({ scene, zone, hemi, sun, renderer, day: daylight(), shop, mine, owner: mine ? G.char?.name : G.visit?.name, race: homeRace() }); }
 function fixtureSig(shop) { return shop.fixtures.map(f => `${f.id}:${f.x},${f.z},${f.rot}:${f.slots.map(s => s.item ? s.item.uid + (s.item.qty || 1) : '-').join('')}`).join('|') + (shop.cashier ? 'C' : ''); }
 function buildFixtures(shop) { fixGroup = ShopView.syncFixtures(shop); }
 
@@ -242,7 +243,7 @@ function ensureZone(entering = false) {
   else if (G.mode === 'dungeon' || G.mode === 'duel') buildDungeon(G.floor);
   else if (G.mode === 'shop') buildShopRoom(G.shop, true);
   else if (G.mode === 'visit') buildShopRoom(G.visit.shop, false);
-  else if (G.mode === 'loft') ShopView.buildLoft({ scene, zone, hemi, sun, renderer, room: G.loft, owner: G.char?.name, race: homeRace() });
+  else if (G.mode === 'loft') ShopView.buildLoft({ scene, zone, hemi, sun, renderer, day: daylight(), room: G.loft, owner: G.char?.name, race: homeRace() });
   if (G.mode === 'town') env.prepareTerrain('middling_wood');
   else if (entering && G.mode === 'field') env.prepareTerrain('town', TOWN);
   build.type = null; ghost.visible = false;
@@ -303,7 +304,7 @@ function syncEntities(dt) {
   const keep = (k, make) => { want.add(k); if (!extras.has(k)) { const o = make(); scene.add(o); extras.set(k, o); } return extras.get(k); };
   for (const g of G.ground) keep('g' + g.id, () => {
     const grp = new THREE.Group();
-    const model = g.item.type === 'good' ? D.GOODS[g.item.id]?.model : g.item.type === 'mat' ? 'good_bone_meal' : 'loot_crate';
+    const model = g.item.type === 'good' ? D.GOODS[g.item.id] && 'good_' + g.item.id : g.item.type === 'mat' ? 'good_bone_meal' : 'loot_crate';
     grp.add(spawn(model || 'loot_crate', { scale: g.item.type === 'gear' ? 0.45 : 1 }));
     grp.position.set(g.x, 0, g.z); return grp;   // the rarity beam is drawn by js/vfx.js
   });

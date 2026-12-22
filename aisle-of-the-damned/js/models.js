@@ -6,6 +6,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as skelClone } from 'three/addons/utils/SkeletonUtils.js';
 import { isChar, attachChar } from './chars.js';   // heroes, staff, customers: skinned, posed at run time
 import { dressScene } from './surfaces.js';        // srf_* / srfw_* materials: the shared material library
+import { dress as dressLabels } from './shop-labels.js';
 
 const BASE = new URL('../assets/blockout/', import.meta.url).href;
 // name -> { url, scale, rotY, show(meshName) } for models that live elsewhere.
@@ -37,6 +38,7 @@ function load(name) {
     loader.load(url, g => {
       if (o?.show) g.scene.traverse(m => { if (m.isMesh) m.visible = o.show(m.name) && (!m.parent || m.parent.isScene || o.show(m.parent.name)); });
       g.scene.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } if (m.geometry) keep(m.geometry); });   // every instance shares this geometry
+      dressLabels(g.scene);                            // printed labels on goods and signs (shop-labels.js)
       if (!isChar(name)) dressScene(g.scene);          // characters put the surface inside their own shader (chars.js, applySurface)
       status.loaded.push(name);
       res({ scene: g.scene, animations: g.animations || [], ok: true });
@@ -64,6 +66,7 @@ export function release(root) {
   root.traverse(o => {
     if (o.isSkinnedMesh) o.skeleton?.dispose();
     if (o.isLight) o.dispose?.();
+    if (o.isInstancedMesh) o.dispose();
     if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose();
   });
 }
