@@ -898,7 +898,8 @@ def boss_sister_slush(m):
         # the hand that let go lies open on the slush, the cup bobs beside her
         opn = seg(t, 0.28, 0.36); p['fist'] = P(s=max(NIL, 1 - opn)); p['open'] = P(s=max(NIL, opn / KO))
         hz = track(t, [(0, HRW), (0.12, (-1.05, -0.2, 2.4)), (0.3, (-1.1, -0.4, 2.1)), (0.55, (-0.95, -0.5, 1.0)), (0.78, (-0.66, -0.58, 0.2)), (1, (-0.66, -0.58, 0.17))]); arm_to(m, p, 'R', tuple(hz), (-20 * j + 8 * lie, -6 * lie, 24 * lie), seg(t, 0.0, 0.1), pole=(-0.6, 0.3, 0.8))
-        if lie > 0: put(m, p, 'foreR', (-0.68 + 0.1 * lie, -0.36, 0.12 - 0.03 * lie), (22, 0, -14), lie, 1.0); p['handR'] = R(-14 * lie, 10 * lie, 0)      # what holds it up is under the slush by now
+        fk_ = seg(t, 0.36, 0.48)
+        if fk_ > 0: put(m, p, 'foreR', tuple(track(t, [(0.36, (-0.72, -0.1, 1.6)), (0.5, (-0.78, -0.12, 1.05)), (0.6, (-0.8, -0.16, 0.55)), (0.72, (-0.72, -0.3, 0.17)), (1, (-0.62, -0.38, 0.16))])), (4 + 18 * lie, 0, -30 + 14 * lie), fk_, 1.0); p['handR'] = R(-14 * lie, 10 * lie, 0)      # what holds it up is under the slush by now
         cz = track(t, [(0, (0.44, -0.72, 1.64)), (0.2, (0.6, -0.8, 1.75)), (0.42, (0.78, -0.86, 0.3)), (0.5, (0.8, -0.86, 0.42)), (0.6, (0.84, -0.84, 0.17)), (1, (0.86, -0.8, 0.17))]); put(m, p, 'cup', tuple(cz), (0, 78 * seg(t, 0.2, 0.6) + 4 * sn(t * 2) * lie, -35 * seg(t, 0.2, 0.7)), seg(t, 0.02, 0.18), 1.0)
         hang(p, V((-0.1 * j, 0, -1))); u = max(0.0, min(1.0, (t - 0.3) / 0.14)); v = seg(t, 0.44, 0.86)                       # let go at 0.3, lands at 0.44, tips over and rolls to rest
         if u > 0:
