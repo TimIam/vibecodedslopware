@@ -44,6 +44,8 @@ import * as UIFish from './ui-fishing.js';   // Fishing and Cooking: the panel, 
 import { createFishingView } from './fishing-view.js';   // the rod, the bobber, the camp fire (js/fishing-view.js)
 import { isCart, rollCart } from './cart-rig.js';   // the Cart Golem rolls and steers like a shopping cart
 import * as Warm from './warm.js';             // a new place waits for its shaders instead of freezing
+import { buildPatch, buildMushroom } from './mushroom-models.js';   // the wild mushrooms on the ground
+import { hashStr } from './rng.js';
 import * as UITravel from './ui-travel.js';   // the Loading Dock window and the trolley under the hero (js/ui-travel.js)   // sound: the adaptive score, ambience and every effect, all synthesized (js/audio*.js)
 
 const $ = s => document.querySelector(s);
@@ -302,6 +304,7 @@ function syncEntities(dt) {
   for (const [k, o] of objs) if (!seen.has(k)) { release(o); scene.remove(o); objs.delete(k); }   // release: its bone texture and blob (models.js)
   // ground loot, chests, nodes, corpses, hazards, chains
   const want = new Set();
+  const warmed = m => { const g = new THREE.Group(); g.add(m); Warm.add(m); return g; };      // built in code, not by models.js: its shaders are made ready before it is drawn (js/warm.js)
   const keep = (k, make) => { want.add(k); if (!extras.has(k)) { const o = make(); scene.add(o); extras.set(k, o); } return extras.get(k); };
   // Stream only the current street. Brindlemarket alone has over 700 jobs.
   for (const p of G.nearMarket(35)) if (!p.inside || !p.trade)
@@ -309,12 +312,12 @@ function syncEntities(dt) {
   for (const g of G.ground) keep('g' + g.id, () => {
     const grp = new THREE.Group();
     const model = g.item.type === 'good' ? D.GOODS[g.item.id] && 'good_' + g.item.id : g.item.type === 'mat' ? 'good_bone_meal' : 'loot_crate';
-    grp.add(spawn(model || 'loot_crate', { scale: g.item.type === 'gear' ? 0.45 : 1 }));
+    grp.add(g.item.type === 'mat' && (I.isUnidentified(g.item) || I.isMushroom(g.item.id)) ? warmed(buildMushroom(g.item)) : spawn(model || 'loot_crate', { scale: g.item.type === 'gear' ? 0.45 : 1 }));   // a mushroom lies there as itself, not in a sack
     grp.position.set(g.x, 0, g.z); return grp;   // the rarity beam is drawn by js/vfx.js
   });
   for (const c of G.chests) { const o = keep('ch' + c.id, () => { const o = spawn(c.kind === 'chest' ? 'loot_chest' : 'loot_crate'); o.position.set(c.x, 0, c.z); return o; }); o.visible = !c.opened; }
   if (G.mode === 'field' && G.zone) for (const n of G.zone.nodes) {
-    const o = keep('n' + n.id, () => { const m = spawn(n.kind === 'herb' ? 'node_herb' : n.kind === 'mushroom' ? 'good_mushroom_caps' : 'node_ore', { scale: n.kind === 'herb' ? 1.7 : n.kind === 'mushroom' ? 2.6 : 1.25 }); m.position.set(n.x, 0, n.z); m.rotation.y = n.x * 1.7; return m; });   // mushroom: a placeholder until Codex's node_mushroom
+    const o = keep('n' + n.id, () => { const m = n.kind === 'mushroom' ? warmed(buildPatch(n.tier, hashStr(G.zoneId + n.id))) : spawn(n.kind === 'herb' ? 'node_herb' : 'node_ore', { scale: n.kind === 'herb' ? 1.7 : 1.25 }); m.position.set(n.x, 0, n.z); m.rotation.y = n.x * 1.7; return m; });
     o.visible = G.nodeReady(n);
   }
   for (const b of G.bodiesShown?.() || []) { const o = keep('body' + b.id, () => bodyMarker(G.bodies().includes(b))); o.position.set(b.x, 0, b.z); o.userData.beam.material.opacity = 0.28 + 0.12 * Math.sin(G.time * 3); }

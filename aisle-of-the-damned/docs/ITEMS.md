@@ -185,6 +185,13 @@ rolled when it was picked, by the tier of the ground it grew on (`rollMushroomKi
 `item.spore` holds the kind as a salted index. Online the item carries nothing: the server's `aotd.mushroom_secrets`
 holds the kind, and no player can read that table.
 
+On the ground they are `js/mushroom-models.js`: 15 wild species, three a tier. Tiers 1 to 3 are mushrooms that really
+exist (fly agaric, penny bun, parasol; indigo milk cap, violet webcap, shaggy ink cap; veiled lady, bleeding tooth, a
+glowing ghost fungus); tiers 4 and 5 are mythical (Emberheart, Watcher's Eye, Skybreaker; Rimeglass, Nightsky, Moon
+Medusa). The species comes from the patch's position, never from the kind, so a patch cannot be read for its worth. A
+dropped mushroom lies there as a mushroom too, and an unidentified one always looks the same. Pictures:
+`tools/art/mushroom-sheet.mjs` (every species) and `tools/art/mushroom-ingame.mjs` (each in a zone of its tier).
+
 Each of the 5 tiers has one kind of each class, so there are 25 kinds (`myco_*` materials, source `mycology`):
 
 | Class | Weight | Value | Mycology to identify | Tier 1 … tier 5 |

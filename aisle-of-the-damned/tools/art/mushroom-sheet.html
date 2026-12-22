@@ -1,0 +1,19 @@
+<!doctype html><meta charset="utf-8"><title>Wild mushrooms</title><style>body{margin:0;background:#222}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"/the-endgame-is-3d/vendor/three/build/three.module.js","three/addons/":"/the-endgame-is-3d/vendor/three/examples/jsm/"}}</script>
+<script type="module">
+// Every wild species (js/mushroom-models.js) on one sheet, from the game's camera angle. ?ids=a,b&cell=360&night
+import * as THREE from 'three';
+const { WILD, buildSpecies } = await import('/aisle-of-the-damned/js/mushroom-models.js');
+const q = new URLSearchParams(location.search), ids = q.get('ids')?.split(',') || Object.keys(WILD), cell = +q.get('cell') || 380, cols = Math.min(3, ids.length), rows = Math.ceil(ids.length / cols), night = q.has('night');
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(cols * cell, rows * cell); r.shadowMap.enabled = true; r.toneMapping = THREE.ACESFilmicToneMapping; r.setScissorTest(true); document.body.append(r.domElement);
+const tris = {};
+ids.forEach((id, i) => {
+  const s = new THREE.Scene(); s.background = new THREE.Color(night ? '#12182a' : '#5d7a4c'); s.add(new THREE.HemisphereLight(night ? '#5a78c0' : '#dcecff', '#4a5038', night ? 0.8 : 1.7));
+  const sun = new THREE.DirectionalLight(night ? '#90a8ff' : '#fff0d0', night ? 0.6 : 3); sun.position.set(-3, 5, 2.5); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -2, right: 2, top: 2, bottom: -2 }); sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.02; s.add(sun);
+  const f = new THREE.Mesh(new THREE.PlaneGeometry(9, 9), new THREE.MeshStandardMaterial({ color: WILD[id].tier < 4 ? '#56703a' : WILD[id].tier === 4 ? '#5a4a40' : '#8a9ab0', roughness: 1 })); f.rotation.x = -Math.PI / 2; f.receiveShadow = true; s.add(f);
+  const g = buildSpecies(id, 2); s.add(g); let n = 0; g.traverse(o => { if (o.isMesh) n += o.geometry.index.count / 3; }); tris[id] = Math.round(n);
+  const c = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 30), a = 38 * Math.PI / 180; c.position.set(0, Math.sin(a) * 10 + 0.3, Math.cos(a) * 10); c.lookAt(0, 0.3, 0);
+  const x = (i % cols) * cell, y = (rows - 1 - Math.floor(i / cols)) * cell; r.setViewport(x, y, cell, cell); r.setScissor(x, y, cell, cell); r.render(s, c);
+});
+window.tris = tris; window.done = true;
+</script>
