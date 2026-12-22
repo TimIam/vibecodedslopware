@@ -23,12 +23,13 @@ import { PLAZA_R, TOWN_SCENERY, buildZone } from './zone.js';
 import { CHUNK, CAPITAL_R } from './scale.js';
 import { createTiles } from './scenery-tiles.js';
 import { THEMES, TOWN_THEME, DUNGEON_THEMES } from './scenery-themes.js';
-import { createSky, hallSky, dayAt, FIXED_DAY } from './scenery-sky.js';
+import { createSky, hallSky, waterLit, dayAt, FIXED_DAY } from './scenery-sky.js';
 import { groundMaterial, nearLayer, nearTiles, uNear, contactBlobs, contactMaterial } from './scenery-detail.js';
 import { Post } from './scenery-post.js';
 import { PAD, makeHeight, paveRibbon, paveDisc, paveRect, roadPieces, halfXZ, waterMaterial, groundQuality, updateWater, trackWater, forgetWater, fbm, WATER_Y } from './scenery-ground.js';
 import { buildBridges } from './bridges.js';
 import { loadParts } from './scenery-kit.js';
+import { preloadSurfaces } from './surfaces.js';
 import { lakeRadius } from './water.js';
 import { scatter, grassGeometry, MATS, particles, lightPools, poolMaterial, cloudShadows, loadAtlas, glowMats, uTime, uWind, uFade, seeThrough } from './scenery-scatter.js';
 
@@ -96,6 +97,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
   const cur = { exposure: 1, sat: 1.1, contrast: 1.04, vignette: 0.26, bloom: 0.5, tint: [1, 1, 1], threshold: 1.0 };
   const fog = new THREE.Fog(0x000000, 50, 120);
   const tmpC = new THREE.Color(), tmpC2 = new THREE.Color(), tmpV = new THREE.Vector3(), focus = new THREE.Vector3(), sunDir = new THREE.Vector3(), lr = new THREE.Vector3(), lu = new THREE.Vector3();
+  preloadSurfaces(['stone_block']);      // a dungeon's walls must not be plain the first time one is seen
   const sky = createSky(renderer), skySun = new THREE.Color(), bounce = new THREE.Color();
   const waterLight = new THREE.Color(), waterSun = new THREE.Color();
   const SHOP_LOOK = { sky: '#1a1820', fogTop: 0, fog: '#1a1820', hemi: ['#fff2dd', '#40304a', 1.5], sun: ['#ffffff', 1.2], sunEl: 62, exposure: 1.0, sat: 1.0, contrast: 1.0, tint: [1, 1, 1], vignette: 0.22, bloom: 0.3, aces: 0, tod: 0, night: 0, clouds: 0 };   // shops keep their own light: no tone map
@@ -692,12 +694,12 @@ export function init({ renderer, scene, camera, hemi, sun }) {
     // torches: the model, a soft halo, a pool of light on the floor, and real lights for the ones near the hero
     kit('dun_torch', torches.filter(t => !t.brazier), { cast: false, chunk: 60 }, p => p.glow ? torchGlow(p.src, T.torch) : p.material);
     for (const t of torches) pools.push({ x: t.lx, z: t.lz, r: 5.2, color: T.torch });
-    pools.push({ x: floor.start[0], z: floor.start[1], r: 5, color: '#60f0ff' });
+    pools.push({ x: floor.start[0], z: floor.start[1], r: 2.2, color: '#4fb8c0' });
     S.torches = torches.map(t => ({ ...t, seed: r() * 100 }));
     for (let i = 0; i < 6; i++) { const l = new THREE.PointLight(T.torch, 0, 15, 1.5); l.position.set(0, -50, 0); add(l); S.torchLights.push(l); }
     S.torchBase = T.torchI;
     const hl = new THREE.PointLight(T.hero[0], T.hero[1], 15, 1.2); hl.name = 'herolight'; add(hl);
-    const pl = new THREE.PointLight(0x80ffff, 5, 9, 1.5); pl.position.set(floor.start[0], 2, floor.start[1]); add(pl);
+    const pl = new THREE.PointLight(0x9fe8e0, 1.2, 5, 1.8); pl.position.set(floor.start[0], 2, floor.start[1]); add(pl);
     // halos
     const halo = new THREE.SpriteMaterial({ map: haloTex(), color: T.torch, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.5 });
     S.trash.push(halo);
@@ -797,10 +799,9 @@ export function init({ renderer, scene, camera, hemi, sun }) {
       // glows burn brighter after dark, light pools come up
       for (const m of glowMats.values()) m.emissiveIntensity = m.userData.base * (m.name === 'glow_warm' ? 0.4 + night * 1.25 : 0.75 + night * 0.9);      // lamps and candles are out of a job by day
       const pm = S.poolMat || S.pools?.material;
-      if (pm && S.mode !== 'dungeon' && S.mode !== 'duel') pm.opacity = 0.04 + night * 0.30;
+      if (pm && S.mode !== 'dungeon' && S.mode !== 'duel') pm.opacity = 0.04 + night * 0.32;
       if (S.clouds) S.clouds.material.uniforms.uAmt.value = 0.34 * (T.clouds || 0) * (1 - night * 0.7);
-      waterLight.copy(hemi.color).lerp(tmpC2.set(1, 1, 1), 0.45).multiplyScalar(hemi.intensity * 0.3).add(tmpC2.copy(sun.color).multiplyScalar(sun.intensity * 0.16));
-      waterSun.copy(sun.color).multiplyScalar(sun.intensity * 0.5);
+      if (T.sun) waterLit(T, day, waterLight, waterSun);
       updateWater(S.time, waterLight, waterSun, sunDir);
     } else sunDir.set(20, 40, 10).normalize();
     // the sun follows the view; its shadow box covers what the camera sees, snapped to shadow texels

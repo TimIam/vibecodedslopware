@@ -199,7 +199,6 @@ export function dressCity(city, { zone, y = () => 0, people = [], lots = null })
         return null; });
       const A = ring(14, 10, 0.2), B = ring(26, 10, 0.2), link = (a, b, name) => { if (a && b) string(add, name, a, b, 4.7, 4.7); };
       A.forEach((m, k) => { const n = (k + 1) % 10; link(m, A[n], k % 2 ? 'lights_warm' : 'bunting_' + RACES[k % 5]); link(m, B[k], k % 2 ? 'bunting_' + RACES[(k + 2) % 5] : 'lights_warm'); });
-      const mid = city.squares.find(s => s.hw && Math.abs(s.x - fo.x) < s.hw && Math.abs(s.z - fo.z) < s.hd);
     }
     harbour(city, add, r, plant);
   }
