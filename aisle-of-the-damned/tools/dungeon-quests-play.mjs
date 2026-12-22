@@ -33,7 +33,7 @@ export function press(G, q, act, i = null) {
   return G.interact(it.id);
 }
 const kill = (G, e) => { e.hp = 1; C.dealDamage(G.world, G.hero, e, 999999, { school: 'physical', direct: true }); secs(G, 0.1); };
-const PLAY = {
+export const PLAY = {
   free(G, q) { q.objects.forEach((o, k) => { press(G, q, 'use', o.i); if (!k) { secs(G, 0.5); G.hero.x += 1; secs(G, 0.2); assert.ok(!q.state.have, 'walking off lets go'); press(G, q, 'use', o.i); } secs(G, 1.8); assert.equal(q.state.have, k + 1); }); },
   gather(G, q) { for (const o of q.objects) press(G, q, 'use', o.i); },
   light(G, q) {

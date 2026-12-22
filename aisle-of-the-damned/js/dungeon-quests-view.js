@@ -2,7 +2,7 @@
 // tools/art/quest_props.py, and a few of the scatter props), the people let out, what the hero carries, the marks over
 // what still wants doing. State comes from js/dungeon-quests.js, never the other way round: this file only looks.
 //
-//   const QV = createQuestView({ scene, G, spawn, release, camera })
+//   const QV = createQuestView({ scene, G, spawn, release, camera, mode })
 //   QV.sync(dt)       every frame, in any mode
 //   QV.bubbles()      [{ id, text, x, y, z }]  what the freed say        QV.info()  for tests
 import * as THREE from 'three';
@@ -25,6 +25,8 @@ const LOOK = {
   desk: { kit: ['q_desk'] }, hook: { kit: ['q_hook'] }, shrine: { atlas: [['shrine', 1]], pool: '#c08aff' }, freezer: { atlas: [['freezer_chest', 1]], pool: '#a8e4ff' }, tannoy: { kit: ['q_tannoy'] },
   crack: { kit: ['q_crack'] }, iced: { iced: true },
 };
+// where a thing that was brought home stands on its place: x, y, z, scale
+const HOME = { desk: [0.4, 1.08, 0.1, 0.8], pallet: [0, 0.2, 0, 1], bracket: [0, 0.88, 0.16, 0.95], hook: [0.15, 1.13, 0.3, 0.72], frame: [0, 0.12, 0.02, 1.06] };
 const ATLAS = [...new Set(Object.values(LOOK).flatMap(l => (l.atlas || []).map(a => a[0]))), 'd_rubble'];
 const FOLK = ['customer_villager', 'staff_stocker', 'customer_adventurer', 'staff_cashier'], RACES = ['hearthfolk', 'mosskin', 'tuskling', 'glimmerfae'];
 
@@ -52,7 +54,7 @@ function art() {
   return T = { soft, ring, todo: tag('#ffd34a', '#fff3c0', '#4a2c08', '!'), done: tag('#59c96a', '#d8ffd0', '#0f3a16', 'v') };
 }
 
-export function createQuestView({ scene, G, spawn, release, camera }) {
+export function createQuestView({ scene, G, spawn, release, camera, mode }) {
   let run = null, root = null, items = [], folk = [], bursts = [], hand = null, bonus = null, parts = null, clock = 0;
   const v3 = new THREE.Vector3();
   const sprite = (map, color, size, add) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, color, transparent: true, depthWrite: false, toneMapped: false, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending })); s.scale.setScalar(size); return s; };
@@ -90,7 +92,7 @@ export function createQuestView({ scene, G, spawn, release, camera }) {
         it.ice = new THREE.Mesh(geo, iceMat()); it.ice.castShadow = true; it.ice.renderOrder = 1; g.add(it.ice);
       }
     }
-    if (L.lamp) { it.halo = sprite(art().soft, L.lamp, 2.6, true); it.halo.position.y = L.top; it.poolC = L.lamp; it.pool = flat(art().soft, L.lamp, 7.5); g.add(it.halo, it.pool); }
+    if (L.lamp) { it.halo = sprite(art().soft, L.lamp, 1.7, true); it.halo.position.y = L.top; it.poolC = L.lamp; it.pool = flat(art().soft, L.lamp, 7.5); g.add(it.halo, it.pool); }
     if (L.fire || L.pool) { it.pool = flat(art().soft, L.fire || L.pool, L.fire ? 7 : 5); g.add(it.pool); }
     if (L.water) { const w = new THREE.Mesh(new THREE.CircleGeometry(0.36, 14), new THREE.MeshStandardMaterial({ color: '#4a8ab0', roughness: 0.15, metalness: 0.1, emissive: '#16384c' })); w.rotation.x = -Math.PI / 2; w.position.y = 1.03; g.add(w); }
     if (q.kind === 'gather' || o.role === 'item') { it.pool = flat(art().soft, '#ffd36a', 2.4); g.add(it.pool); }
@@ -144,7 +146,7 @@ export function createQuestView({ scene, G, spawn, release, camera }) {
       }
       root.add(g);
     }
-    const h = G.hero, f = h.face || 0, first = camera?.() === 'first', sx = Math.sin(f), sz = Math.cos(f), bob = h.moving ? Math.abs(Math.sin(clock * (hand.heavy ? 5 : 8))) * 0.05 : 0, g = hand.g;
+    const h = G.hero, f = h.face || 0, first = mode?.() === 'first', sx = Math.sin(f), sz = Math.cos(f), bob = h.moving ? Math.abs(Math.sin(clock * (hand.heavy ? 5 : 8))) * 0.05 : 0, g = hand.g;
     if (hand.key[0] === 'o') { const out = first ? 1.05 : 0.62; g.position.set(h.x + sx * out, (hand.heavy ? first ? 0.5 : 0.72 : first ? 0.95 : 1.05) + bob, h.z + sz * out); g.rotation.y = hand.model === 'door' ? f + Math.PI / 2 : f; if (hand.model === 'door') { g.rotation.set(0, f, 0); g.position.y = 0.25 + bob; } }
     else { const out = first ? 0.75 : 0.42, side = first ? 0.42 : 0.44; g.position.set(h.x + sx * out - sz * side, (hand.low ? 0.72 : 1.18) + bob, h.z + sz * out + sx * side); g.rotation.set(0.25, f, 0); hand.halo.position.set(h.x, 0.06, h.z);
       const left = l.left / Q.CARRY_SECS, fl = 0.9 + 0.12 * Math.sin(clock * 17) + 0.08 * Math.sin(clock * 29); if (hand.flame && !hand.low) hand.flame.scale.set(0.5 * fl, 0.85 * fl * (0.45 + 0.55 * left), 1); hand.halo.material.opacity = 0.55 * (0.35 + 0.65 * left) * fl; }
@@ -169,7 +171,7 @@ export function createQuestView({ scene, G, spawn, release, camera }) {
     for (const q of G.dq.quests()) for (const o of Q.objectives(q, hands?.q)) want.add(q.id + ':' + o.i);
     for (const it of items) {
       const { q, o, g, L } = it, s = q.state; let x = o.x, z = o.z;
-      if (o.role === 'item') { const p = Q.itemAt(q); x = p.x; z = p.z; g.position.x = x; g.position.z = z; g.visible = !s.held && !s.done; }
+      if (o.role === 'item') { const p = s.done ? q.objects.find(b => b.role === 'place') : Q.itemAt(q); x = p.x; z = p.z; g.position.x = x; g.position.z = z; g.visible = !s.held; if (s.done && !it.home) home(it); }
       const d = Math.hypot(x - h.x, z - h.z), near = d < FAR; if (o.role !== 'item') g.visible = near;
       const on = !!s.on[o.i] || (o.role === 'item' && s.done) || (o.role === 'place' && s.done), fresh = on && !it.done && it.t > 0; it.t += dt;
       if (fresh) { burst(x, o.small ? 0.5 : 1.3, z, L.fire ? '#cfd8dc' : '#ffe08a', 22, L.fire ? { add: false, up: 2.2, size: 0.7, life: 1.6 } : {}); it.pop = 1; }
@@ -183,8 +185,8 @@ export function createQuestView({ scene, G, spawn, release, camera }) {
         if (L.turn) { it.part.rotation.y = it.open * 4.2; it.part.position.y = L.at[1] - it.open * 0.1; } else { const out = L.slide < 0 ? 1 - it.open : it.open; it.part.position.z = L.at[2] + Math.abs(L.slide) * out; }
       }
       const burning = L.lamp ? on : L.fire ? !on : true; if (L.lamp || L.fire) for (const m of it.glow) m.visible = burning;
-      if (it.halo) { it.halo.visible = burning; it.halo.material.opacity = 0.75 + 0.12 * Math.sin(clock * 9 + o.x); }
-      if (it.pool) { it.pool.visible = burning && !(q.kind === 'gather' && on); it.pool.material.opacity = q.kind === 'gather' || o.role === 'item' ? 0.35 + 0.2 * pulse : 0.42 + 0.05 * Math.sin(clock * 11 + o.z); }
+      if (it.halo) { it.halo.visible = burning; it.halo.material.opacity = 0.5 + 0.12 * Math.sin(clock * 9 + o.x); }
+      if (it.pool) { it.pool.visible = burning && !(on && (q.kind === 'gather' || o.role === 'item')); it.pool.material.opacity = q.kind === 'gather' || o.role === 'item' ? 0.35 + 0.2 * pulse : 0.42 + 0.05 * Math.sin(clock * 11 + o.z); }
       if (o.nid != null) thing(it, dt, on);
       if (o.model === 'crack') wall(it, dt);
       const open = want.has(q.id + ':' + o.i) && (seen.has(o.room) || o.role === 'item') && !on, show = open && near && d < 34 && !(q.kind === 'wave' && s.wave) && !(q.kind === 'hidden' && s.open);
@@ -192,7 +194,7 @@ export function createQuestView({ scene, G, spawn, release, camera }) {
       if (on && it.shown && !it.ok && it.ok !== 0) { it.ok = 1.4; it.mark.material.map = art().done; }
       if (it.ok > 0) it.ok = Math.max(0, it.ok - dt);
       it.shown = show;
-      if (it.mark.visible) { const k = 0.72 * Math.max(0.8, Math.min(1.5, d / 12)) * (it.ok > 0 ? Math.min(1, it.ok * 2) * 1.2 : 1); it.mark.scale.setScalar(k); it.mark.position.set(x, it.markY + 0.35 + 0.08 * Math.sin(clock * 2.6 + o.i) + (it.ok > 0 ? (1.4 - it.ok) * 0.5 : 0), z); it.mark.material.opacity = d < 2.2 && !(it.ok > 0) ? 0.55 : 1; }
+      if (it.mark.visible) { const k = 0.72 * (camera.isOrthographicCamera ? 1 : Math.max(0.42, Math.min(2.6, camera.position.distanceTo(it.mark.position) / 9))) * (it.ok > 0 ? Math.min(1, it.ok * 2) * 1.2 : 1); it.mark.scale.setScalar(k); it.mark.position.set(x, it.markY + 0.35 + 0.08 * Math.sin(clock * 2.6 + o.i) + (it.ok > 0 ? (1.4 - it.ok) * 0.5 : 0), z); it.mark.material.opacity = d < 2.2 && !(it.ok > 0) ? 0.55 : 1; }
       it.ring.visible = show; if (show) { it.ring.scale.setScalar((o.small ? 1.5 : 2.7) * (1 + 0.06 * pulse)); it.ring.material.opacity = 0.4 + 0.3 * pulse; }
     }
     rooms(dt); inHand(dt);
@@ -202,6 +204,11 @@ export function createQuestView({ scene, G, spawn, release, camera }) {
     const c = G.dq.bonus();
     if (c && !bonus) { const g = spawn('loot_chest', { scale: 1.5 }); g.position.set(c.x, 0, c.z); root.add(g); const halo = sprite(art().soft, '#ffd36a', 3.4, true), pool = flat(art().soft, '#ffd36a', 6); halo.position.set(c.x, 0.7, c.z); pool.position.set(c.x, 0.05, c.z); root.add(halo, pool); bonus = { g, halo, pool }; burst(c.x, 0.6, c.z, '#ffe08a', 40, { up: 5, out: 2.6, life: 1.4 }); }
     if (bonus) { const open = c?.opened; bonus.halo.material.opacity = open ? 0 : 0.5 + 0.2 * pulse; bonus.pool.material.opacity = open ? 0.1 : 0.5 + 0.2 * pulse; bonus.g.visible = !open; if (open && !bonus.gone) { bonus.gone = true; burst(c.x, 0.8, c.z, '#ffe08a', 40, { up: 6, out: 3, life: 1.6 }); } }
+  }
+  function home(it) {
+    const p = items.find(b => b.q === it.q && b.o.role === 'place'); if (!p) return; const [x, y, z, k] = HOME[p.o.model] || [0, 0, 0, 1];
+    it.home = true; it.body.position.set(x, y, z); it.body.scale.setScalar(k); it.body.rotation.set(0, 0, 0);
+    it.g.rotation.y = p.g.rotation.y;
   }
   // something being wrecked: it shakes when it is struck, leans as it goes, and falls
   function thing(it, dt, on) {

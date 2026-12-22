@@ -95,6 +95,17 @@ V cycles the modes, holding Alt turns the camera with the mouse in every mode. M
 `questsFor(inst, D)` -> 2 or 3 quests picked by the run's seed from the 3 or more written for that dungeon; objects are placed with
 `pickSpots` (always reachable) or carried by spawns (`nid`). Kept in `inst.quests`; the same for everyone who shares the seed.
 
+Files: `js/dungeon-quests.js` the jobs and their rules (pure: `applyQuestEvent(inst, event)` is the only way `inst.quests[i].state` changes),
+`js/dungeon-quests-run.js` what the hero does with them (`G.dq`: prompts, channels, carrying, the arrow, pay), `js/dungeon-quests-view.js` the things
+in the world (`assets/blockout/dun_quest_props.glb`, built by `tools/art/quest_props.py`), `js/ui-dungeon-quests.js` the card, the panel and the log.
+
+Playing them together: `G.dq.onEvent = ev => send(ev)` hears every event of this player; hand what a friend sends to
+`G.questEvent(ev, { remote: true })`. Everyone is paid by their own game, once a run (`char.flags.dunPaid`). When somebody who carries a thing leaves,
+send `{ q, t: 'drop', x, z }` for them. Someone who comes in late needs `inst.quests.map(q => q.state)`. Spawns with `hold` sleep until their quest wakes them.
+
+Pay goes through `claim_loot` like any loot: no server change. Checks: `tools/dungeon-quests.test.mjs [seeds]`, `tools/dungeon-quests-play.mjs` (every
+kind in the real game, no browser), `tools/dungeon-quests-check.mjs --kinds free,gather` (in a browser), `tools/dungeon-quests-server.test.mjs` (PGlite).
+
 ## Sharing a run (`js/dungeon-net.js`)
 The seed makes the same dungeon for everyone. One player hosts: their game runs the monsters and streams them. The others show puppets
 (`ent.nid` is the spawn's number, the same everywhere). Each player's own game owns their hero; damage, crowd control and heals go to whoever
