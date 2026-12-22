@@ -1,4 +1,5 @@
 // The Fungal Deeps' own shapes: everything that grows down there, made in code. Browser only (fungal_deeps-view.js).
+// Caps breathe: aC = the middle of the cap a point belongs to, and that cap's radius (0: it does not breathe).
 // A Shape gathers rings and ribbons into one geometry with three extras a vertex: colour, and aG = (how much it glows,
 // 0 the room's own hue .. 1 its accent, how much of that hue is in the flesh). One material then draws all of it.
 import * as THREE from 'three';
@@ -11,11 +12,11 @@ const rgb = c => { if (Array.isArray(c)) return c; C.set(c); return [C.r, C.g, C
 const mix3 = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
 
 export class Shape {
-  constructor() { this.p = []; this.c = []; this.g = []; this.i = []; this.m = new THREE.Matrix4(); this.v = new THREE.Vector3(); }
+  constructor() { this.p = []; this.c = []; this.g = []; this.i = []; this.k = []; this.cap3 = [0, 0, 0, 0]; this.m = new THREE.Matrix4(); this.v = new THREE.Vector3(); }
   get n() { return this.p.length / 3; }
   /** Where the next parts go: a Matrix4, or null for the origin. */
   at(m) { this.m.copy(m || new THREE.Matrix4()); return this; }
-  vert(x, y, z, c, g) { const v = this.v.set(x, y, z).applyMatrix4(this.m); this.p.push(v.x, v.y, v.z); this.c.push(...c); this.g.push(...g); return this.n - 1; }
+  vert(x, y, z, c, g) { const v = this.v.set(x, y, z).applyMatrix4(this.m); this.p.push(v.x, v.y, v.z); this.c.push(...c); this.g.push(...g); this.k.push(...this.cap3); return this.n - 1; }
   quad(a, b, c, d) { this.i.push(a, b, c, a, c, d); }
   /** Rings: ring(t) -> { x, z, y, r } for t 0..1 in `rows` steps; col(t, a), glow(t, a) -> colour, [glow, accent, hue]; lobe(t, a) -> times r. */
   tube(rows, seg, ring, col, glow, { lobe = null, arc = TAU, start = 0, flip = false, sag = null } = {}) {
@@ -32,6 +33,7 @@ export class Shape {
   }
   /** A cap with its apex at (0, H, 0), rim at y = 0 - droop, gills beneath. bump: how pointed. */
   cap({ R, H, droop = 0.1, rs = 0.1, seg = 22, rows = 7, power = 2.2, blades = 26, top = '#3a2c6a', rim = '#7a6cc0', hue = 0.7, gill = 1, spots = 0, spotR = 0.12, r, wave = 0.04, waves = 5, deep = 0.16, skinGlow = 0.05, rimGlow = 0.5, accent = 0, inner = 3 }) {
+    { const o = new THREE.Vector3(0, 0, 0).applyMatrix4(this.m); this.cap3 = [o.x, o.y, o.z, R]; }
     const a = rgb(top), b = rgb(rim), ph = r() * TAU, edge = q => 1 + wave * Math.sin(q * waves + ph) + wave * 0.6 * Math.sin(q * (waves + 3) - ph), yAt = u => H * (1 - Math.pow(u, power)) - droop * Math.pow(u, 6);
     this.tube(rows, seg, t => { const u = Math.sin(t * Math.PI / 2); return { y: yAt(u), r: R * u + 1e-4 }; }, (t, q) => { const s = 0.86 + 0.14 * Math.sin(q * 17 + ph) * Math.sin(q * 7 - ph), m = mix3(a, b, Math.pow(t, 2.2)); return m.map(v => v * lerp(1, s, t)); }, t => [skinGlow + rimGlow * Math.pow(t, 9), Math.max(accent, 0.55 * (1 - smooth(0.05, 0.75, t))), hue], { lobe: (t, q) => lerp(1, edge(q), t), flip: true });
     // the rim curls under, then the flesh runs in to the stalk
@@ -44,8 +46,8 @@ export class Shape {
       for (let m = 0; m < N; m++) this.quad(b0 + m * 2, b0 + m * 2 + 1, b0 + m * 2 + 3, b0 + m * 2 + 2);
     }
     // warts: flat drops of the other colour
-    for (let k = 0; k < spots; k++) { const u = Math.sqrt(0.06 + r() * 0.72), q = k * 2.4 + r() * 0.8, rr = R * u, sz = spotR * (0.5 + r() * 0.9) * (1.15 - u * 0.5); const m0 = this.m.clone(), sl = Math.atan2(yAt(u - 0.04) - yAt(u + 0.04), 0.08 * R); this.m.multiply(new THREE.Matrix4().makeTranslation(Math.sin(q) * rr, yAt(u), Math.cos(q) * rr)).multiply(new THREE.Matrix4().makeRotationY(q)).multiply(new THREE.Matrix4().makeRotationX(sl)); this.drop(0, -sz * 0.06, 0, sz, 0.42, pale, [0.5, 1, 1], R > 1 ? 9 : 8, R > 1 ? 3 : 2); this.m.copy(m0); }
-    return this;
+    for (let k = 0; k < spots; k++) { const u = Math.sqrt(0.06 + r() * 0.72), q = k * 2.4 + r() * 0.8, rr = R * u, sz = spotR * (0.5 + r() * 0.9) * (1.15 - u * 0.5); const m0 = this.m.clone(), sl = Math.atan2(yAt(u - 0.04) - yAt(u + 0.04), 0.08 * R); this.m.multiply(new THREE.Matrix4().makeTranslation(Math.sin(q) * rr, yAt(u), Math.cos(q) * rr)).multiply(new THREE.Matrix4().makeRotationY(q)).multiply(new THREE.Matrix4().makeRotationX(sl)); this.drop(0, -sz * 0.06, 0, sz, 0.42, pale, [0.5, 1, 1], R > 1 ? 14 : 9, R > 1 ? 4 : 2); this.m.copy(m0); }
+    this.cap3 = [0, 0, 0, 0]; return this;
   }
   /** Half a ball, flattened: warts, pebbles, buttons. */
   drop(x, y, z, R, flat, col, glow, seg = 7, rows = 3) { const c = rgb(col); return this.tube(rows, seg, t => { const a = t * Math.PI / 2; return { x, z, y: y + Math.cos(a) * R * flat, r: Math.sin(a) * R + 1e-4 }; }, () => c, () => glow, { flip: true }); }
@@ -62,17 +64,17 @@ export class Shape {
     return this;
   }
   /** A round branch through points, thinning. */
-  limb(pts, r0, r1, col, glow, seg = 6, low = null) {
+  limb(pts, r0, r1, col, glow, seg = 6, low = null, flat = 1) {
     const c = rgb(col), l = low ? rgb(low) : c, b = this.n, n = pts.length, d = new THREE.Vector3(), u = new THREE.Vector3(), w = new THREE.Vector3();
     pts.forEach((p, i) => {
-      const a = pts[Math.max(0, i - 1)], z = pts[Math.min(n - 1, i + 1)], t = i / (n - 1), R = lerp(r0, r1, t); d.set(z[0] - a[0], z[1] - a[1], z[2] - a[2]).normalize(); u.set(Math.abs(d.y) > 0.9 ? 1 : 0, Math.abs(d.y) > 0.9 ? 0 : 1, 0).cross(d).normalize(); w.crossVectors(d, u);
-      for (let s = 0; s <= seg; s++) { const q = (s % seg) / seg * TAU, x = Math.cos(q) * R, y = Math.sin(q) * R; this.vert(p[0] + u.x * x + w.x * y, p[1] + u.y * x + w.y * y, p[2] + u.z * x + w.z * y, mix3(l, c, t), typeof glow === 'function' ? glow(t) : glow); }
+      const a = pts[Math.max(0, i - 1)], z = pts[Math.min(n - 1, i + 1)], t = i / (n - 1), R = typeof r0 === 'function' ? r0(t) : lerp(r0, r1, t); d.set(z[0] - a[0], z[1] - a[1], z[2] - a[2]).normalize(); u.set(Math.abs(d.y) > 0.9 ? 1 : 0, Math.abs(d.y) > 0.9 ? 0 : 1, 0).cross(d).normalize(); w.crossVectors(d, u);
+      for (let s = 0; s <= seg; s++) { const q = (s % seg) / seg * TAU, x = Math.cos(q) * R, y = Math.sin(q) * R * flat; this.vert(p[0] + u.x * x + w.x * y, p[1] + u.y * x + w.y * y, p[2] + u.z * x + w.z * y, mix3(l, c, t), typeof glow === 'function' ? glow(t) : glow); }
     });
     for (let i = 0; i < n - 1; i++) for (let s = 0; s < seg; s++) { const k = b + i * (seg + 1) + s; this.quad(k, k + 1, k + seg + 2, k + seg + 1); }
     return this;
   }
   geometry(keep, weld = true) {
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3)); g.setAttribute('aG', new THREE.Float32BufferAttribute(this.g, 3)); g.setIndex(this.i); g.computeVertexNormals();
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3)); g.setAttribute('aG', new THREE.Float32BufferAttribute(this.g, 3)); while (this.k.length < this.n * 4) this.k.push(0); g.setAttribute('aC', new THREE.Float32BufferAttribute(this.k, 4)); g.setIndex(this.i); g.computeVertexNormals();
     // the seam of a ring has two rows of points: give both the same normal
     if (weld) { const P = this.p, N = g.attributes.normal.array, map = new Map(), R = v => Math.round(v * 400) + 65536; for (let i = 0, n = P.length; i < n; i += 3) { const k = (R(P[i]) * 262144 + R(P[i + 1])) * 32768 + (R(P[i + 2]) & 32767), o = map.get(k); if (o === undefined) { map.set(k, i); continue; } if (N[o] * N[i] + N[o + 1] * N[i + 1] + N[o + 2] * N[i + 2] < 0.25) continue; const x = N[o] + N[i], y = N[o + 1] + N[i + 1], z = N[o + 2] + N[i + 2], q = Math.hypot(x, y, z) || 1; N[o] = N[i] = x / q; N[o + 1] = N[i + 1] = y / q; N[o + 2] = N[i + 2] = z / q; } }
     g.computeBoundingSphere(); return keep ? keep(g) : g;
@@ -84,9 +86,9 @@ export const place = (x, y, z, rx = 0, ry = 0, rz = 0, s = 1) => M.clone().compo
 // ------------------------------------------------------------------ what grows. Local +z is away from the wall.
 /** The great bell: three times the hero, leaning out over the way. */
 export function giant(r) {
-  const S = new Shape(), o = S.stem({ h: 3.75, r0: 0.4, r1: 0.23, dx: 0.35, dz: 0.75, seg: 12, rows: 10, foot: 1.75 });
+  const S = new Shape(), o = S.stem({ h: 3.75, r0: 0.4, r1: 0.23, dx: 0.35, dz: 0.75, seg: 16, rows: 11, foot: 1.75 });
   S.skirt({ x: o.x * 0.62, z: o.z * 0.62, y: 2.95 }, 0.3, 0.42, 0.45, '#8f86b8', 0.7);
-  S.at(place(o.x, o.y - 0.12, o.z, 0.16, 0, -0.07)).cap({ R: 1.95, H: 1.05, droop: 0.42, rs: 0.22, seg: 28, rows: 7, power: 2.0, blades: 34, spots: 13, spotR: 0.21, r, deep: 0.2, wave: 0.035 });
+  S.at(place(o.x, o.y - 0.12, o.z, 0.16, 0, -0.07)).cap({ R: 1.95, H: 1.05, droop: 0.42, rs: 0.22, seg: 40, rows: 10, power: 2.0, blades: 46, spots: 13, spotR: 0.21, r, deep: 0.2, wave: 0.035 });
   // two young ones at its foot
   S.at(null); for (const [x, z, h, R] of [[-0.62, 0.42, 1.15, 0.42], [0.58, 0.5, 0.7, 0.3]]) { const p = S.stem({ h, r0: 0.1, r1: 0.055, dx: x * 0.35, dz: 0.1, x, z, seg: 7, rows: 5 }); S.at(place(p.x, p.y - 0.03, p.z, 0.1, 0, -x * 0.2)).cap({ R, H: R * 0.75, droop: R * 0.2, rs: 0.05, seg: 14, rows: 5, blades: 14, spots: 3, spotR: 0.08, r }).at(null); }
   return S;
@@ -94,29 +96,37 @@ export function giant(r) {
 /** The umbrella: wide and flat, a lamp over the middle of a room. */
 export function umbrella(r) {
   const S = new Shape(), o = S.stem({ h: 4.1, r0: 0.33, r1: 0.17, dx: 0.4, dz: -0.25, seg: 11, rows: 10, foot: 1.9, high: '#a59cc8' });
-  S.at(place(o.x, o.y - 0.1, o.z, -0.05, 0, -0.08)).cap({ R: 2.25, H: 0.62, droop: 0.12, rs: 0.16, seg: 34, rows: 8, power: 1.5, blades: 60, spots: 8, spotR: 0.15, r, deep: 0.13, wave: 0.055, waves: 6, top: '#57408c' });
+  S.at(place(o.x, o.y - 0.1, o.z, -0.05, 0, -0.08)).cap({ R: 2.25, H: 0.62, droop: 0.12, rs: 0.16, seg: 42, rows: 9, power: 1.5, blades: 60, spots: 8, spotR: 0.15, r, deep: 0.13, wave: 0.055, waves: 6, top: '#57408c' });
   S.at(null); const p = S.stem({ h: 0.85, r0: 0.09, r1: 0.05, dx: 0.12, dz: 0.15, x: 0.4, z: 0.25, seg: 7, rows: 5 }); S.at(place(p.x, p.y - 0.02, p.z)).cap({ R: 0.36, H: 0.2, droop: 0.04, rs: 0.05, seg: 14, rows: 4, blades: 14, r });
   return S.at(null);
+}
+/** The caps that come up out of a pit: seen from above only, so no gills. */
+export function pitcap(r) {
+  const S = new Shape(), o = S.stem({ h: 4.1, r0: 0.4, r1: 0.2, dx: 0.4, dz: -0.25, seg: 10, rows: 5, foot: 1.9 });
+  return S.at(place(o.x, o.y - 0.1, o.z, -0.05, 0, -0.08)).cap({ R: 2.25, H: 0.62, droop: 0.14, rs: 0.16, seg: 36, rows: 9, power: 1.6, blades: 0, inner: 2, spots: 9, spotR: 0.16, r, deep: 0.13, wave: 0.055, waves: 6, top: '#57408c', rimGlow: 1.1 }).at(null);
 }
 /** Three or four together, knee to chest high. */
 export function trio(r) {
   const S = new Shape(); for (const [x, z, h, R, k] of [[0.02, -0.05, 1.75, 0.62, 1.15], [-0.38, 0.2, 1.05, 0.46, 0.8], [0.4, 0.16, 0.72, 0.4, 0.62], [0.05, 0.42, 0.36, 0.22, 0.9]]) {
-    const p = S.stem({ h, r0: 0.13 * h ** 0.5, r1: 0.06 * h ** 0.5, dx: x * 0.55, dz: 0.18 * h, x, z, seg: 7, rows: 4, foot: 1.6 });
-    S.at(place(p.x, p.y - 0.03, p.z, 0.14, 0, -x * 0.3)).cap({ R, H: R * k, droop: R * 0.22, rs: 0.06, seg: 16, rows: 5, blades: 15, spots: h > 0.6 ? 6 : 0, spotR: 0.085, r, deep: 0.2 }).at(null);
+    const p = S.stem({ h, r0: 0.13 * h ** 0.5, r1: 0.06 * h ** 0.5, dx: x * 0.55, dz: 0.18 * h, x, z, seg: 9, rows: 5, foot: 1.6 });
+    S.at(place(p.x, p.y - 0.03, p.z, 0.14, 0, -x * 0.3)).cap({ R, H: R * k, droop: R * 0.22, rs: 0.06, seg: h > 0.6 ? 22 : 15, rows: 6, blades: h > 0.6 ? 20 : 12, spots: h > 0.6 ? 6 : 0, spotR: 0.085, r, deep: 0.2 }).at(null);
   }
   return S;
 }
 /** Shelf fungus: steps up the wall. */
 export function shelves(r) {
-  const S = new Shape(), n = 8;
-  for (let k = 0; k < n; k++) {
-    const t = k / (n - 1), x = Math.sin(k * 1.35 + 0.4) * 0.62, y = 0.25 + t * 3.3, R = lerp(1.18, 0.62, t) * (0.9 + r() * 0.22), T = 0.17 + R * 0.17, z = -0.62, sq = 0.84, b = [0.075, 0.05, 0.16];
-    const at = (u, s) => { const e = 1 + 0.06 * Math.sin(s * 5 + k); return [x + Math.sin(s) * R * u * e, z + Math.cos(s) * R * u * e * sq]; }, arc = Math.PI * 1.16, seg = 15, rows = 5, i0 = S.n;
-    for (let q = 0; q <= rows; q++) for (let s = 0; s <= seg; s++) { const u = q / rows, a = -arc / 2 + s / seg * arc, [X, Z] = at(u, a), band = 0.5 + 0.5 * Math.sin(u * 19); S.vert(X, y + T * (1 - u ** 2.4) + 0.03 * Math.sin(a * 5 + k) * u, Z, mix3([0.10, 0.06, 0.2], [0.42, 0.34, 0.62], u * u * 0.7 + band * 0.18), [0.03 + 0.7 * u ** 14, 0.5 * (1 - u), 0.7]); }
-    for (let q = 0; q < rows; q++) for (let s = 0; s < seg; s++) { const a = i0 + q * (seg + 1) + s; S.quad(a, a + seg + 1, a + seg + 2, a + 1); }
-    const i1 = S.n; for (let q = 0; q <= 2; q++) for (let s = 0; s <= seg; s++) { const u = 1 - q / 2, a = -arc / 2 + s / seg * arc, [X, Z] = at(u * 0.985, a); S.vert(X, y - 0.025 - (1 - u) * T * 1.1 + 0.03 * Math.sin(a * 5 + k) * u, Z, [0.5, 0.5, 0.6], [lerp(0.8, 0.3, q / 2), 0, 1]); }
-    for (let q = 0; q < 2; q++) for (let s = 0; s < seg; s++) { const a = i1 + q * (seg + 1) + s; S.quad(a, a + seg + 1, a + seg + 2, a + 1); }
-  }
+  // one closed skin a shelf: over the top, round a fat wet rim, and back in underneath; each a step to the next, the big ones low
+  const S = new Shape(), size = [1.3, 1.02, 1.16, 0.84, 0.95, 0.62, 0.7, 0.42], prof = [[0.12, 0], [0.4, 0], [0.64, 0], [0.82, 0], [0.93, 0], [0.985, 0.25], [1, 0.5], [0.985, 0.75], [0.9, 1], [0.55, 1], [0.12, 1]]; let y = 0.22;
+  size.forEach((R0, k) => {
+    const R = R0 * (0.92 + r() * 0.16), T = 0.13 + R * 0.15, e = 0.035 + R * 0.028, x = -0.55 + (k / 7) * 1.0 + (k % 2 ? 0.34 : -0.16), z = -0.66, tilt = -0.05 - r() * 0.13, roll = (r() - 0.5) * 0.3, ph = r() * 9, arc = Math.PI * 1.18, seg = R > 0.8 ? 20 : 15, b = S.n, w = seg + 1;
+    prof.forEach(([u, v], q) => { for (let s = 0; s <= seg; s++) {
+      const a = -arc / 2 + s / seg * arc, wave = 1 + (0.05 * Math.sin(a * 5 + ph) + 0.03 * Math.sin(a * 9 - ph)) * u, X = Math.sin(a) * R * u * wave, Z = Math.cos(a) * R * u * wave * 0.86, under = v > 0.5, dome = T * (1 - Math.pow(u, 2.3)), sag = 0.035 * Math.sin(a * 5 + ph + 1) * u * u;
+      const Y = (under ? -e * 2 - T * 0.75 * Math.pow(1 - u, 0.8) : v ? -e * v * 2 : dome) + sag + Z * tilt + X * roll * 0.5, ring = 0.5 + 0.5 * Math.sin(u * 26 + Math.sin(a * 3 + ph) * 0.8), top = mix3(mix3([0.07, 0.045, 0.13], [0.30, 0.22, 0.44], u * u), [0.62, 0.55, 0.72], smooth(0.8, 1, u) * 0.85);
+      S.vert(x + X, y + Y, z + Z, under ? [0.5, 0.5, 0.6] : top.map(c => c * (0.62 + 0.5 * ring)), under ? [lerp(0.4, 0.95, u), 0, 1] : [0.015 + 0.9 * smooth(0.93, 1, u), 0.35 * (1 - u), 0.7]);
+    } });
+    for (let q = 0; q + 1 < prof.length; q++) for (let s = 0; s < seg; s++) { const a = b + q * w + s; S.quad(a, a + w, a + w + 1, a + 1); }
+    y += 0.3 + R * 0.16;
+  });
   return S;
 }
 /** Coral fungus: a hot little bush of antlers. */
@@ -133,7 +143,7 @@ export function coral(r) {
 /** Puffballs about to go off: glowing skins with a mouth. */
 export function puffs(r) {
   const S = new Shape(); for (const [x, z, R] of [[0, 0, 0.44], [0.42, 0.16, 0.28], [-0.32, 0.3, 0.24], [-0.24, -0.34, 0.19], [0.24, 0.46, 0.13]])
-    S.tube(9, 14, t => { const a = t * Math.PI * 0.94; return { x, z, y: R * 0.9 - Math.cos(a) * R * -1 + (t < 0.12 ? (0.12 - t) * R * -1.4 : 0), r: Math.sin(a) * R + (t < 0.03 ? R * 0.13 : 0) }; }, t => mix3([0.3, 0.2, 0.36], [0.13, 0.08, 0.22], t), t => [t < 0.1 ? 1.2 : 0.26 * Math.pow(1 - t, 1.6) + 0.03, 1, 0.8], { lobe: (t, q) => 1 + 0.05 * Math.sin(q * 7) * Math.sin(t * Math.PI), flip: true });
+    S.tube(11, 20, t => { const a = t * Math.PI * 0.94; return { x, z, y: R * 0.9 - Math.cos(a) * R * -1 + (t < 0.12 ? (0.12 - t) * R * -1.4 : 0), r: Math.sin(a) * R + (t < 0.03 ? R * 0.13 : 0) }; }, t => mix3([0.3, 0.2, 0.36], [0.13, 0.08, 0.22], t), t => [t < 0.1 ? 1.2 : 0.26 * Math.pow(1 - t, 1.6) + 0.03, 1, 0.8], { lobe: (t, q) => 1 + 0.05 * Math.sin(q * 7) * Math.sin(t * Math.PI), flip: true });
   return S;
 }
 /** A lantern mushroom: a crook out of the wall with a bright bell hanging from it. Hue 0 = the lamp's own colour (instance colour). */
@@ -154,26 +164,55 @@ export function pillar(r) {
 }
 /** The stalk of the mother: a trunk that leaves the wall and leans over the hall to the middle of her cap. len, top: how far, how high. */
 export function motherStem(r, len, top) {
-  const S = new Shape(), at = t => { const y = -0.2 + (top + 0.2) * Math.sin(Math.min(1, t * 1.02) * Math.PI / 2), z = len * Math.pow(t, 2.1); return [0.5 * Math.sin(t * 4), y, z]; };
-  const strands = 15; for (let k = 0; k < strands; k++) { const pts = []; for (let i = 0; i <= 18; i++) { const t = i / 18, p = at(t), a = k / strands * TAU + t * 2.2, R = 1.25 + 1.0 * Math.pow(1 - t, 5) + 2.2 * Math.pow(t, 7), tilt = smooth(0.1, 0.8, t) * 1.15; const u = Math.cos(a) * R, v = Math.sin(a) * R; pts.push([p[0] + u, p[1] + v * Math.sin(tilt), p[2] + v * Math.cos(tilt)]); } S.limb(pts, 0.56, 0.34, k % 3 ? '#6e6298' : '#8a7eb4', t => [0.02 + 0.10 * Math.sin(t * 22 + k * 2) ** 6 + 0.35 * smooth(0.78, 1, t), 0, 0.5], 10, '#2a2244'); }
-  for (let k = 0; k < 14; k++) { const pts = []; for (let i = 0; i <= 26; i++) { const t = i / 26, p = at(t), a = k / 14 * TAU - t * 3.4, R = 1.72 + 1.15 * Math.pow(1 - t, 5) + 2.3 * Math.pow(t, 7) + 0.08 * Math.sin(t * 30 + k), tilt = smooth(0.1, 0.8, t) * 1.15, u = Math.cos(a) * R, v = Math.sin(a) * R; pts.push([p[0] + u, p[1] + v * Math.sin(tilt), p[2] + v * Math.cos(tilt)]); } S.limb(pts, 0.13, 0.07, '#a99cd4', t => [0.05 + 0.4 * Math.sin(t * 18 + k * 2.4) ** 12, 0, 0.5], 6, '#4a3c70'); }
-  for (let k = 0; k < 9; k++) { const a = -1.3 + k * 0.33 + r() * 0.2, y = 0.5 + r() * 3.4; S.at(place(Math.sin(a) * 1.75, y, Math.cos(a) * 1.75 + len * 0.02)).cap({ R: 0.5 + r() * 0.35, H: 0.2, droop: 0.05, rs: 0.1, seg: 16, rows: 4, blades: 18, r, accent: k % 2, rimGlow: 1 }); }
-  return S.at(null);
+  const S = new Shape(), at = t => [0.5 * Math.sin(t * 4), -0.25 + (top + 0.25) * Math.sin(Math.min(1, t * 1.02) * Math.PI / 2), len * Math.pow(t, 2.1)];
+  // round the way it goes at t: a out from the middle, R metres
+  const skin = (t, a, R) => { const p = at(t), tilt = smooth(0.1, 0.8, t) * 1.15, u = Math.cos(a) * R, v = Math.sin(a) * R; return [p[0] + u, p[1] + v * Math.sin(tilt), p[2] + v * Math.cos(tilt)]; };
+  const rad = t => 1.35 + 1.15 * Math.pow(1 - t, 6) + 0.12 * Math.sin(t * 11) + 2.6 * Math.pow(t, 8), low = [0.055, 0.04, 0.105], high = [0.33, 0.27, 0.5], rows = 40, seg = 96, b = S.n;
+  for (let q = 0; q <= rows; q++) for (let s = 0; s <= seg; s++) { const t = q / rows, a = (s % seg) / seg * TAU, tw = a + t * 1.9, f1 = Math.sin(tw * 11 + Math.sin(t * 9 + a) * 0.5), f2 = Math.sin(tw * 5 - t * 6), f3 = Math.sin(a * 29 + t * 14), up = Math.pow(0.5 + 0.5 * f1, 0.7);
+    const [x, y, z] = skin(t, a, rad(t) * (0.9 + 0.14 * up + 0.06 * f2 + 0.012 * f3)); S.vert(x, y, z, mix3(low, high, up * (0.55 + 0.25 * t) + 0.1 * f3), [0.75 * Math.pow(1 - up, 3) * (0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(t * 16 + a * 3), 2)) + 0.5 * smooth(0.82, 1, t), 0, 0.5]); }
+  for (let q = 0; q < rows; q++) for (let s = 0; s < seg; s++) { const k = b + q * (seg + 1) + s; S.quad(k, k + seg + 1, k + seg + 2, k + 1); }
+  // the torn veil: two frills round the trunk
+  for (const [t0, w, h, g] of [[0.42, 1.25, 1.3, 1], [0.5, 0.85, 0.8, 0.8]]) { const c = S.n, n = 108; for (let q = 0; q <= 5; q++) for (let s = 0; s <= n; s++) { const v = q / 5, a = (s % n) / n * TAU, R = rad(t0) * 1.02 + w * Math.pow(v, 0.75) * (1 + 0.1 * Math.sin(a * 13)), [x, y, z] = skin(t0, a, R); S.vert(x, y - h * v * v * (1 + 0.22 * Math.sin(a * 7 + 1) + 0.12 * Math.sin(a * 17)), z, mix3([0.42, 0.36, 0.6], [0.7, 0.66, 0.85], v), [g * (0.10 + 0.9 * v * v * v), 0, 0.8]); } for (let q = 0; q < 5; q++) for (let s = 0; s < n; s++) { const k = c + q * (n + 1) + s; S.quad(k, k + n + 1, k + n + 2, k + 1); } }
+  // a stair of shelves going round and up it
+  for (let k = 0; k < 13; k++) { const t = 0.05 + k * 0.024, a = 0.3 + k * 0.42, R = 0.95 - k * 0.035 + r() * 0.15, [x, y, z] = skin(t, a, rad(t) * 1.02); S.at(place(x, y, z, 0.1, 0, 0)).cap({ R, H: 0.2, droop: 0.06, rs: 0.1, seg: 22, rows: 6, blades: 26, r, accent: k % 3 === 1 ? 1 : 0, rimGlow: 1, power: 1.8 }); }
+  // and the young that crowd its foot
+  S.at(null); for (let k = 0; k < 9; k++) { const a = 0.1 + k * 0.37 + r() * 0.15, d = 2.35 + r() * 0.5, h = 0.35 + r() * 0.8, x = Math.cos(a) * d, z = Math.sin(a) * d - 0.2, p = S.stem({ h, r0: 0.09, r1: 0.05, x, z, dx: x * 0.05, dz: 0.08, seg: 8, rows: 4 }); S.at(place(p.x, p.y - 0.02, p.z, 0.1)).cap({ R: 0.2 + h * 0.2, H: 0.18 + h * 0.12, droop: 0.06, rs: 0.045, seg: 16, rows: 5, blades: 12, r, accent: k % 4 === 0 ? 1 : 0, spots: 4, spotR: 0.06 }).at(null); }
+  return S;
 }
 /** A little one: they light when you come near. */
 export function tiny(r, k) {
-  const S = new Shape(); if (k === 1) { for (let i = 0; i < 4; i++) { const a = i * 1.7 + 0.4, h = 0.16 + r() * 0.2, x = Math.cos(a) * 0.1, z = Math.sin(a) * 0.1, p = S.stem({ h, r0: 0.018, r1: 0.01, x, z, dx: x * 0.5, dz: z * 0.5, seg: 3, rows: 1 }); S.at(place(p.x, p.y, p.z)).cap({ R: 0.055, H: 0.075, droop: 0.015, rs: 0.01, seg: 5, rows: 2, blades: 0, inner: 1, r, skinGlow: 0.8, rimGlow: 0.5 }).at(null); } return S; }
-  for (const [x, z, h, R] of [[0, 0, 0.3, 0.13], [0.13, 0.08, 0.17, 0.085]]) { const p = S.stem({ h, r0: 0.03, r1: 0.017, x, z, dx: 0.03, seg: 4, rows: 1 }); S.at(place(p.x, p.y - 0.01, p.z, 0.1)).cap({ R, H: R * 0.7, droop: R * 0.2, rs: 0.02, seg: 7, rows: 2, blades: 0, inner: 1, r, skinGlow: 0.55, rimGlow: 0.8 }).at(null); }
+  const S = new Shape(); if (k === 1) { for (let i = 0; i < 4; i++) { const a = i * 1.7 + 0.4, h = 0.16 + r() * 0.2, x = Math.cos(a) * 0.1, z = Math.sin(a) * 0.1, p = S.stem({ h, r0: 0.018, r1: 0.01, x, z, dx: x * 0.5, dz: z * 0.5, seg: 4, rows: 1 }); S.at(place(p.x, p.y, p.z)).cap({ R: 0.055, H: 0.075, droop: 0.015, rs: 0.01, seg: 8, rows: 3, blades: 0, inner: 1, r, skinGlow: 0.8, rimGlow: 0.5 }).at(null); } return S; }
+  for (const [x, z, h, R] of [[0, 0, 0.3, 0.13], [0.13, 0.08, 0.17, 0.085]]) { const p = S.stem({ h, r0: 0.03, r1: 0.017, x, z, dx: 0.03, seg: 5, rows: 2 }); S.at(place(p.x, p.y - 0.01, p.z, 0.1)).cap({ R, H: R * 0.7, droop: R * 0.2, rs: 0.02, seg: 10, rows: 4, blades: 0, inner: 1, r, skinGlow: 0.55, rimGlow: 0.8 }).at(null); }
   return S;
 }
 /** Spore cups. */
 export function pod(r) {
-  const S = new Shape(); for (const [x, z, h] of [[0, 0, 0.2], [0.11, 0.05, 0.12]]) { const p = S.stem({ h, r0: 0.02, r1: 0.013, x, z, dx: x * 0.4, seg: 5, rows: 2 }), R = h * 0.42; S.tube(3, 7, t => { const a = t * Math.PI * 0.8 + 0.35; return { x: p.x, z: p.z, y: p.y + R * 0.7 + Math.cos(a) * R, r: Math.sin(a) * R * 0.92 }; }, () => [0.45, 0.35, 0.5], t => [0.75 - t * 0.5, 1, 1], { flip: true }); S.drop(p.x, p.y + R * 1.2, p.z, R * 0.42, 0.9, '#ffffff', [1.5, 1, 1], 6, 2); }
+  const S = new Shape(); for (const [x, z, h] of [[0, 0, 0.2], [0.11, 0.05, 0.12]]) { const p = S.stem({ h, r0: 0.02, r1: 0.013, x, z, dx: x * 0.4, seg: 5, rows: 2 }), R = h * 0.42; S.tube(5, 10, t => { const a = t * Math.PI * 0.8 + 0.35; return { x: p.x, z: p.z, y: p.y + R * 0.7 + Math.cos(a) * R, r: Math.sin(a) * R * 0.92 }; }, () => [0.45, 0.35, 0.5], t => [0.75 - t * 0.5, 1, 1], { flip: true }); S.drop(p.x, p.y + R * 1.2, p.z, R * 0.42, 0.9, '#ffffff', [1.5, 1, 1], 6, 2); }
   return S;
 }
 /** A veil of threads, 0 at the top and hanging down; drops of light sit on them. */
 export function threads(r, n, w, L, depth = 0.2) {
-  const S = new Shape(); for (let k = 0; k < n; k++) { const x = (k / (n - 1) - 0.5) * w + (r() - 0.5) * 0.1, z = (r() - 0.5) * depth, l = L * (0.45 + 0.55 * r()) * (0.72 + 0.28 * Math.sin(k / (n - 1) * Math.PI)), pts = []; for (let i = 0; i <= 3; i++) { const t = i / 3; pts.push([x + 0.05 * Math.sin(t * 5 + k), 0.25 - t * l, z]); } S.strand(pts, t => 0.022 * (1 - t * 0.5), '#8a9cc0', t => [0.3 + 0.35 * t, k % 5 === 2 ? 1 : 0, 1]); const m = 1 + (r() * 2.4 | 0); for (let i = 0; i < m; i++) { const t = i ? 0.25 + r() * 0.65 : 1, y = 0.25 - t * l; S.drop(x + 0.05 * Math.sin(t * 5 + k), y, z, 0.03 + r() * 0.02, 1.3, '#ffffff', [2.2, k % 5 === 2 ? 1 : 0, 1], 4, 1); S.drop(x + 0.05 * Math.sin(t * 5 + k), y, z, 0.034, -0.9, '#ffffff', [2.2, k % 5 === 2 ? 1 : 0, 1], 4, 1); } }
+  // S.beads: where the drops sit, [x, y, z, size, accent]; the view draws them as little lights
+  const S = new Shape(); S.beads = [];
+  for (let k = 0; k < n; k++) { const x = (k / (n - 1) - 0.5) * w + (r() - 0.5) * 0.1, z = (r() - 0.5) * depth, l = L * (0.45 + 0.55 * r()) * (0.72 + 0.28 * Math.sin(k / (n - 1) * Math.PI)), hot = k % 5 === 2 ? 1 : 0, pts = []; for (let i = 0; i <= 3; i++) { const t = i / 3; pts.push([x + 0.05 * Math.sin(t * 5 + k), 0.25 - t * l, z]); }
+    S.strand(pts, t => 0.02 * (1 - t * 0.75), '#8a9cc0', t => [0.16 + 0.35 * t, hot, 1]); const m = 1 + (r() * 2.4 | 0); for (let i = 0; i < m; i++) { const t = i ? 0.25 + r() * 0.65 : 1; S.beads.push([x + 0.05 * Math.sin(t * 5 + k), 0.25 - t * l, z, i ? 0.7 + r() * 0.4 : 1.25, hot]); } }
+  return S;
+}
+/** What hangs over the edge where a wall meets the roof: a roll of moss with roots and a few shelves let down out of it. */
+export function brow(r) {
+  const S = new Shape();
+  for (let k = 0; k < 6; k++) { const x = (k / 5 - 0.5) * 2.3, R = 0.42 + r() * 0.26; S.at(place(x, 0.02 + r() * 0.18, -0.22 + r() * 0.12, 0.5)).tube(4, 11, t => { const a = 0.15 + t * Math.PI * 0.8; return { y: Math.cos(a) * R * 0.8, r: Math.sin(a) * R + 1e-3 }; }, t => mix3([0.10, 0.16, 0.17], [0.035, 0.05, 0.075], t), () => [0.012, 0, 0.35], { flip: true, lobe: (t, a) => 1 + 0.13 * Math.sin(a * 3 + k) + 0.07 * Math.sin(a * 7 - k) }); }
+  S.at(null); for (let k = 0; k < 9; k++) { const x = (k / 8 - 0.5) * 2.5 + (r() - 0.5) * 0.2, l = 0.55 + r() * r() * 1.9, f = 0.03 + r() * 0.055, ph = r() * 9, pts = []; for (let i = 0; i <= 6; i++) { const t = i / 6; pts.push([x + 0.10 * Math.sin(t * 5 + ph) * t, 0.05 - t * l, 0.12 + 0.12 * Math.sin(t * 3) + 0.05 * Math.cos(t * 7 + ph) * t]); } S.limb(pts, t => f * Math.pow(1 - t, 0.6) + 0.002, 0, k % 3 ? '#4a4268' : '#2f4a50', t => [0.01 + 0.5 * Math.pow(t, 6), k % 4 === 1 ? 1 : 0, 0.4], 6, '#1c1830'); }
+  return S;
+}
+/** Bells let down from the roof on long stalks: what lights the vault. */
+export function bells(r) {
+  const S = new Shape(); S.beads = [];
+  for (const [x, z, l, R] of [[0, 0, 2.3, 0.62], [0.95, 0.35, 1.35, 0.42], [-0.7, 0.55, 1.7, 0.36], [-0.25, -0.85, 0.95, 0.5]]) {
+    const pts = []; for (let i = 0; i <= 7; i++) { const t = i / 7; pts.push([x * (0.35 + 0.65 * t) + 0.06 * Math.sin(t * 6 + x), 0.4 - t * (l + 0.4), z * (0.35 + 0.65 * t)]); }
+    S.limb(pts, t => lerp(0.11, 0.035, Math.pow(t, 0.5)), 0, '#8a80b0', t => [0.05 + 0.2 * t * t, 0, 0.6], 7, '#241c3c'); const e = pts[7], hot = R === 0.42 ? 1 : 0;
+    S.at(place(e[0], e[1] - R * 0.86, e[2], 0.1 * x, 0, 0.1 * z)).cap({ R, H: R * 0.95, droop: R * 0.3, rs: 0.05, seg: 26, rows: 9, power: 2.7, blades: 22, r, deep: 0.35, skinGlow: 0.10, rimGlow: 0.9, gill: 1.25, hue: 0.9, accent: hot }); S.at(null); S.beads.push([e[0], e[1] - R * 1.25, e[2], 2.6, hot]);
+  }
   return S;
 }
 /** Lost parcels: [cardboard, what grew on it]. */
