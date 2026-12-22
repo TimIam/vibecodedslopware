@@ -251,13 +251,9 @@ def boss_liquidator(m):
     for z, n__ in ((.62, 3), (.28, 4)):
         for k in range(n__):
             a = rad(-54 + 108 * k / (n__ - 1)); roll(H(math.sin(a) * .58, .2 + math.cos(a) * .42, z), HF.d(math.cos(a), -math.sin(a), 0), .16, .36, 'head', n=8, back=True)
-    for s, L in ((1, 'L'), (-1, 'R')):                                     # and two falls of them to the shoulders
+    for s, L in ((1, 'L'), (-1, 'R')):                                     # and two falls of them, down to the mantle and no further: the cheeks stay clear
         for k, (x, y, z) in enumerate(((.64, .36, .3), (.68, .38, -.02))):
             roll(H(x * s, y, z), HF.d(1, .12 * s, 0), .17, .32, 'head')
-        pts = [H(.7 * s, .38, -.18), H(.72 * s, .34, -.5), H(.74 * s, .24, -.8)]; bs = []
-        for k in range(1):
-            b = 'wig%s%d' % (L, k); m.bone(b, pts[k], 'head' if k == 0 else bs[-1]); bs.append(b); roll(pts[k].lerp(pts[k + 1], .5), HF.d(1, .16 * s, 0), .165 - .012 * k, .32 - .02 * k, b)
-        dangle(m, bs, pts[1], freq=1.6, damp=.2, lim=22)
 
     def strip(nm, top, dirs, wd, par, floor=.05):                          # receipts, printed and unrolling
         pts = [V(top)]; bs = []
@@ -276,7 +272,7 @@ def boss_liquidator(m):
             flat(m, f, [[(-wd * .36, z), (wd * w_, z), (wd * w_, z + .03), (-wd * .36, z + .03)] for z, w_ in ((-.4 * ln, .3), (-.2 * ln, .1), (0, .34), (.2 * ln, .2))], INK, bs[k], PA, .016)
         dangle(m, bs, pts[-1], freq=.9, damp=.22, hang=.4, floor=floor, lim=50, drive=lambda c, t: (1.0 * sn(t, .2), 1.6 + 1.4 * sn(2 * t), .6))
     for i, x in enumerate((-.2, .18)):
-        strip('rc%d' % i, H(x, .6, .3), [(x * .5, .34, -.32), (x * .8, .22, -.5), (x * .8, .18, -.5 - .12 * i)], .26, 'head')
+        strip('rc%d' % i, H(x, .6, .3), [(x * .5, .32, -.08), (x * .8, .16, -.18 - .04 * i)], .26, 'head')
 
     # ---- hands and cuffs
     for s, L in ((1, 'L'), (-1, 'R')):
@@ -454,8 +450,9 @@ def boss_liquidator(m):
     m.clip('move', 1.1, move, True)
 
     def attack(t):                                                         # sold. It lands on frame 8 of 20 and stays down for five
-        w = seg(t, 0, .25) * (1 - seg(t, .29, .4)); k = seg(t, .29, .4) * (1 - seg(t, .57, 1)); on = 1 if t > .395 else 0; im = on * (1 - seg(t, .5, .72)); sq_ = on * (1 - seg(t, .42, .62)); rp = seg(t, .4, .75); sh = math.sin(t * 95) * im * .6
-        return merge(wet(t), {'hitfx': P(s=max(.02, (.75 + .45 * seg(t, .4, .5)) * im)), 'shock': P(s=max(.02, on * (.45 + 1.1 * rp)) if rp < 1 else .02) if on else P(s=.02), 'pool': P(s=(1 + .1 * sq_, 1 + .1 * sq_, 1 + .25 * sq_)), 'rip0': P(s=(1 + .4 * sq_, 1 + .4 * sq_, 1 + sq_)),
+        w = seg(t, 0, .25) * (1 - seg(t, .29, .4)); k = seg(t, .29, .4) * (1 - seg(t, .57, 1)); on = 1 if t > .395 else 0;      # (fx: the splash is still nothing on the key where it lands, and out one frame later)
+        fx = 1 if t > .41 else 0; im = fx * (1 - seg(t, .5, .72)); sq_ = on * (1 - seg(t, .42, .62)); rp = seg(t, .4, .75); sh = math.sin(t * 95) * im * .6
+        return merge(wet(t), {'hitfx': P(s=max(.02, (.75 + .45 * seg(t, .4, .5)) * im)), 'shock': P(s=max(.02, fx * (.45 + 1.1 * rp)) if rp < 1 else .02), 'pool': P(s=(1 + .1 * sq_, 1 + .1 * sq_, 1 + .25 * sq_)), 'rip0': P(s=(1 + .4 * sq_, 1 + .4 * sq_, 1 + sq_)),
                               'body': P(loc=(0, .12 * w - .16 * k, -.06 * k), rot=(-6 * w + 9 * k, 0, 0), s=(1 + .09 * sq_, 1 + .09 * sq_, 1 + .04 * w - .09 * sq_)), 'waist': P(loc=(0, 0, .08 * w - .1 * k), rot=(-7 * w + 14 * k, 0, 10 * w - 8 * k)), 'chest': P(rot=(-9 * w + 15 * k + sh, 6 * w - 8 * k, 14 * w - 12 * k)), 'head': P(loc=(.12 * w + .24 * k, 0, 0), rot=(2 * w - 30 * k, 4 * w + 13 * k, -12 * w + 16 * k)), 'jaw': P(rot=(12 * w + 20 * k, 0, 0)), 'eyes': P(s=1 + .15 * (w + k)),
                               **{'clw%d' % i: P(loc=(0, 0, .12 * sq_), rot=(-10 * w + 12 * k, 0, 0)) for i in range(4)}})
     m.clip('attack', 0.66, attack, False)
