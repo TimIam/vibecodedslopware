@@ -49,6 +49,8 @@ import { isCart, rollCart } from './cart-rig.js';   // the Cart Golem rolls and 
 import * as Warm from './warm.js';             // a new place waits for its shaders instead of freezing
 import { buildPatch, buildMushroom } from './mushroom-models.js';   // the wild mushrooms on the ground
 import { hashStr } from './rng.js';
+import { createSocial } from './social.js';      // groups, whispers, friends, syndicates (js/ui-social.js draws them)
+import * as Social from './ui-social.js';
 import * as UITravel from './ui-travel.js';   // the Loading Dock window and the trolley under the hero (js/ui-travel.js)   // sound: the adaptive score, ambience and every effect, all synthesized (js/audio*.js)
 
 const $ = s => document.querySelector(s);
@@ -105,12 +107,14 @@ const FISHV = createFishingView({ scene, G, camera, env, viewOf: () => VIEW / RI
 const FISHUI = UIFish.init({ G, UI, project: toScreen, bobber: v => FISHV.bobber(v) });
 const AUD = createAudio({ G, camera, env, Prefs: UI.Prefs, shopToWorld });   // listens to G.fx, the log, the zone and the till (js/audio.js); window.__aud
 UI.Settings.init({ env, rescale: UI.applyScale, feel: o => FX.setFeel(o) });   // settings window: graphics tier, UI size, shake and hit-pause strength, nameplates, keys (js/ui-settings.js)
-UI.Chat.init({ G, Net, where: () => zoneTitle() });  // chat input and slash commands (js/ui-chat.js)
+const SOC = G.social = createSocial(G, Net, { onChat: m => UI.Chat.receive(m) });
+Net.setTagSource(() => SOC.syndicate?.tag);
+UI.Chat.init({ G, Net, S: SOC, where: () => zoneTitle(), social: t => Social.show(t), onName: (n, ev) => { const p = SOC.find(n); if (p) Social.menu(p, ev); else G.say(`${n} is not online.`, 'sys'); } });  // chat input and slash commands (js/ui-chat.js)
 let fixGroup = null, fixSig = '', otherRockMesh = null;
 // Characters, round 3 (js/chars.js). Everyone shows what they wear: your look goes out with your position, other
 // players' come back with theirs, group members wear their real kit and the duel bot one for its level.
 Net.setLookSource(() => G.char ? { ...G.char.equip, legendBag: G.hasLegendary('leg_bag_holding_on') } : null);
-const knownOthers = new Map(), wornLooks = new WeakMap(), npcObjs = new Map();   // player id -> last seen in town; fighter -> its look; interactable id -> its townsperson
+const knownOthers = new Map(Net.companions().map(c => [c.id, c])), wornLooks = new WeakMap(), npcObjs = new Map();   // player id -> last seen in town; fighter -> its look; interactable id -> its townsperson
 function wornBy(e) {
   let l = wornLooks.get(e);
   if (!l) { l = knownOthers.get(e.partyId)?.look || (e.gear && Object.keys(e.gear).length ? e.gear : Chars.classLook(e.cls, e.kind === 'bot' ? Math.min(3, Math.floor(((e.level || 1) + 1) / 6)) : 1, (e.id | 0) * 7919 + (e.level | 0))); if (l) wornLooks.set(e, l); }
@@ -467,8 +471,9 @@ function syncLabels() {
     }
   }
   for (const o of G.others) if (visiblePeer(o)) {
-    const foe = fieldSession?.dangerous && exposed(G, o);
-    label('o' + o.id, `<span style="color:${foe ? '#ff8776' : '#9ecbff'}">${foe ? '⚔ ' : ''}${esc(o.name)}</span>`, o.x, topOf(objs.get('o' + o.id), 2.3), o.z);
+    const pal = SOC.inGroup(o.id), foe = !pal && fieldSession?.dangerous && exposed(G, o), top = topOf(objs.get('o' + o.id), 2.3);
+    label('o' + o.id, `<span style="color:${foe ? '#ff8776' : pal ? '#7dffb0' : '#9ecbff'}">${foe ? '⚔ ' : ''}${esc(o.name)}${o.tag ? ` <span class="tag">&lt;${esc(o.tag)}&gt;</span>` : ''}</span>`, o.x, top, o.z);
+    const words = o.real && UI.Chat.sayingOf(o.id); if (words) label('os' + o.id, esc(words), o.x, top + 0.9, o.z, 'bubble');
   }
   if (G.enc && G.zone?.twoRocks) { label('rockA', 'Rock', G.enc.rock.x, 3.2, G.enc.rock.z, 'place'); label('rockB', 'Other Rock', G.enc.other.x, 3, G.enc.other.z, 'place'); }
   if (G.mode === 'duel' && G.duel?.over) label('leave', 'Press E to leave', G.hero.x, 2.6, G.hero.z, 'place');
@@ -568,6 +573,7 @@ async function join(opts) {
   $('#join-status').textContent = '';
   $('#title').classList.add('hidden');
   $('#hud').classList.remove('hidden');
+  SOC.start();
   UI.Menu.entered(o); if (G.popup?.kind === 'story') UI.Intro.play({ G });   // a character's first time in the world: the fly-in, then its story page
   buildSkillbar();
   ensureZone(true); camFollow(0, true);
@@ -592,7 +598,7 @@ function fieldWarning(danger, zone) {
 }
 function opponents() {
   if (!fieldSession?.dangerous || !exposed(G) || !G.hero.alive || G.popup || G.deathReport) return [];
-  return G.pvp.fieldPeers().filter(o => o.real && o.zone === G.zoneId && exposed(G, o) && Math.hypot(o.x - G.hero.x, o.z - G.hero.z) <= G.pvp.range);
+  return G.pvp.fieldPeers().filter(o => o.real && !SOC.inGroup(o.id) && o.zone === G.zoneId && exposed(G, o) && Math.hypot(o.x - G.hero.x, o.z - G.hero.z) <= G.pvp.range);
 }
 function showOpponents() {
   const peers = opponents();
@@ -729,8 +735,10 @@ function renderHud(force) {
   // party
   const pf = $('#party');
   const members = G.world ? G.world.ents.filter(e => (e.kind === 'ally' || (e.kind === 'pet' && e.ownerId === h.id) || (e.grubb && e.team === h.team)) && e.alive) : [];
+  members.unshift(...SOC.members().map(m => { const f = SOC.frame(m); return { id: 'g' + m.id, friend: m, away: f.away, name: f.name, kind: 'ally', classId: f.cls, level: f.level, hp: f.hp, maxHp: f.max, auras: [] }; }));
+  Social.tick();
   UI.Auras.partyFrames(pf, members, { w, classes: G.classes, target: G.target,
-    select: e => { if (e.alive) G.selectTarget(e); }, portrait: (pic, e) => PORT.attach(pic, e, { every: 1.2 }) });
+    select: (e, ev) => { if (e.friend) { const r = ev.currentTarget.getBoundingClientRect(); Social.menu(e.friend, ev.clientX ? ev : { clientX: r.right, clientY: r.top }); } else if (e.alive) G.selectTarget(e); }, portrait: (pic, e) => PORT.attach(pic, e, { every: 1.2 }) });
 
   // log
   UI.Chat.render(G.log);
@@ -876,10 +884,10 @@ function drawCompass() {
     cx.save(); cx.translate(px, py); cx.rotate(Math.PI / 4); cx.fillStyle = '#ffe14a'; cx.strokeStyle = '#000'; cx.lineWidth = 1.6; cx.fillRect(-4.5, -4.5, 9, 9); cx.strokeRect(-4.5, -4.5, 9, 9); cx.restore();
     cx.fillStyle = '#3a2200'; cx.font = 'bold 8px sans-serif'; cx.textAlign = 'center'; cx.fillText('!', px, py + 3);
   };
-  if (G.mode === 'town') { const g = TOWN.spots.find(x => x.id === 'gate'); arrow(g.x, g.z, '#7aff6a', 'wood'); if (G.store?.city === 'brindlemarket') arrow(G.store.door[0], G.store.door[1], '#ffd84a', 'store'); else { const l = TOWN.spots[0]; arrow(l.x, l.z, '#ffd84a', 'lettings'); } for (const o of G.others) dot(o.x, o.z, '#9ecbff'); }
+  if (G.mode === 'town') { const g = TOWN.spots.find(x => x.id === 'gate'); arrow(g.x, g.z, '#7aff6a', 'wood'); if (G.store?.city === 'brindlemarket') arrow(G.store.door[0], G.store.door[1], '#ffd84a', 'store'); else { const l = TOWN.spots[0]; arrow(l.x, l.z, '#ffd84a', 'lettings'); } for (const o of G.others) dot(o.x, o.z, SOC.inGroup(o.id) ? '#7dffb0' : '#9ecbff'); }
   if (G.mode === 'field' && G.zone) {
     if (G.zone.water) compassWater(cx, G.zone.water, dirOf, scale, R);
-    for (const o of G.pvp?.fieldPeers() || G.others) if (o.real && o.zone === G.zoneId) dot(o.x, o.z, fieldSession && exposed(G, o) ? '#ff6961' : '#9ecbff');
+    for (const o of G.pvp?.fieldPeers() || G.others) if (o.real && o.zone === G.zoneId) dot(o.x, o.z, SOC.inGroup(o.id) ? '#7dffb0' : fieldSession && exposed(G, o) ? '#ff6961' : '#9ecbff');
     if (G.zone.twoRocks) arrow(G.zone.twoRocks.center[0], G.zone.twoRocks.center[1], '#ffb040', 'rocks');
     const town = townMark(G.zone);   // gone while you are in the town itself
     if (town && !town.inside(G.hero.x, G.hero.z)) arrow(town.x, town.z, '#ffd84a', town.label);
@@ -1098,7 +1106,7 @@ function renderPanels(force) {
   if (isOpen('visit') && G.visit) { const s = JSON.stringify(Shop.listings(G.visit.shop).map(l => l.listingId + l.qty)) + G.char.gold + ':' + (G.mycoRevision || 0); if (force || panelSig.visit !== s) { panelSig.visit = s; renderVisit(); } }
   if (isOpen('hire')) { const s = [G.shop.cashier?.id, ...G.shop.staff.map(x => x.id), G.shop.returnsDesk, G.shop.fixtures.length, G.char.gold].join(); if (force || panelSig.hire !== s) { panelSig.hire = s; renderHire(); } }
   if (isOpen('ledger')) { const s = JSON.stringify(G.shop.ledger); if (force || panelSig.ledger !== s) { panelSig.ledger = s; renderLedger(); } }
-  if (isOpen('party')) { const s = JSON.stringify(G.party) + G.others.map(o => o.id).join(); if (force || panelSig.party !== s) { panelSig.party = s; renderParty(); } }
+  if (isOpen('party')) Social.render(force);
   const qSig = JSON.stringify(G.char.quests) + (G.char.flags.questPin || '') + bagSig;
   if (isOpen('quests') && (force || panelSig.quests !== qSig)) { panelSig.quests = qSig; renderQuests(); }
   if (isOpen('npc') && G.dialog) {
@@ -1437,14 +1445,6 @@ function renderLedger() {
   const rows = Object.entries(G.shop.ledger).map(([k, e]) => { const good = k.startsWith('good:') ? k.slice(5) : null; const name = good ? D.GOODS[good]?.name : k.startsWith('gear:') ? 'a piece of gear' : k; return `<tr>${good ? itemRowIcon({ type: 'good', id: good, rarity: 'common' }) : '<td class="ic"></td>'}<td>${esc(name || k)}</td><td class="num"><span class="pricelabel">${e.lo ? Math.ceil(e.lo) : '?'} - ${e.hi === Infinity || e.hi == null ? '?' : Math.floor(e.hi)}g</span></td><td>${e.seen} looks</td></tr>`; }).join('');
   $('#ledger').innerHTML = `<table class="list">${rows || '<tr><td>No customer has looked at anything yet.</td></tr>'}</table>`;
 }
-function renderParty() {
-  const others = G.others.filter(o => !G.party.some(p => p.id === o.id));
-  const crest = cls => `<td class="ic"><div class="itag sm has">${UI.classCrest(cls)}</div></td>`;
-  $('#partyboard').innerHTML = `<h4>Your group (${G.party.length}/${D.GROUP_SIZE})</h4><table class="list">${G.party.map(p => `<tr>${crest(p.cls)}<td>${esc(p.name)}</td><td>${esc(G.classes[p.cls]?.name || p.cls)} L${p.level}</td><td>${p.me ? '(you)' : `<button data-rm="${p.id}">Remove</button>`}</td></tr>`).join('')}</table>
-  <h4>Available party companions</h4><table class="list">${others.map(o => `<tr>${crest(o.cls)}<td>${esc(o.name)}</td><td>${esc(G.classes[o.cls]?.name || o.cls)}</td><td><button data-inv="${o.id}">Invite</button></td></tr>`).join('') || '<tr><td>Nobody right now.</td></tr>'}</table><p style="color:var(--dim)">Inviting a companion adds an AI ally to your party. Dungeons at levels 5/10/15/20/25 want a tank, a healer and 3-4 damage dealers; none of them can be soloed at their level.</p>`;
-  $('#partyboard').querySelectorAll('[data-inv]').forEach(b => b.onclick = () => { G.invite(G.others.find(o => o.id === b.dataset.inv)); renderPanels(true); });
-  $('#partyboard').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { G.leaveParty(b.dataset.rm); renderPanels(true); });
-}
 const payLine = q => `Pays ${UI.coins(q.rewards.gold)}${q.rewards.goods.length ? ' + ' + q.rewards.goods.map(([g, n]) => `${n} ${esc(D.GOODS[g]?.name || g)}`).join(', ') : ''}${q.rewards.xp ? ` · ${UI.short(q.rewards.xp)} XP` : ''}`;
 function pinButton(id,title,content = '') {
   const active = G.char.flags.questPin === id;
@@ -1667,7 +1667,8 @@ function pickEntity(cx, cy, friendly = false) {
   }
   return best;
 }
-function pickNear(list, cx, cy, r = 40) { let best = null, bd = r; for (const o of list) { const [sx, sy] = toScreen(o.x, 0.6, o.z), d = Math.hypot(sx - cx, sy - cy); if (d < bd) { bd = d; best = o; } } return best; }
+// heights: where on the body a click counts (metres off the ground)
+function pickNear(list, cx, cy, r = 40, heights = [0.6]) { let best = null, bd = r; for (const o of list) for (const y of heights) { const [sx, sy] = toScreen(o.x, y, o.z), d = Math.hypot(sx - cx, sy - cy); if (d < bd) { bd = d; best = o; } } return best; }
 function fixtureAtCell(shop, cx, cz) { return shop.fixtures.find(f => Shop.cellsOf(f).some(([x, z]) => x === Math.floor(cx) && z === Math.floor(cz))); }
 
 canvas.addEventListener('contextmenu', ev => ev.preventDefault());
@@ -1720,7 +1721,7 @@ canvas.addEventListener('mousedown', async ev => {
     }
     if (f) { if (G.mode === 'shop') { selFix = f.id; openPanel('fixture'); openPanel('bag'); } else openPanel('visit'); return; }
   }
-  if (G.mode === 'town') { const o = pickNear(G.others, ev.clientX, ev.clientY, 26); if (o) { openPanel('party'); return; } }
+  if (G.mode === 'town' || (G.mode === 'field' && !G.inCombat())) { const o = pickNear(G.others.filter(o => visiblePeer(o) && (o.real || G.mode === 'town')), ev.clientX, ev.clientY, 24, [0.3, 0.9, 1.5]); if (o) { if (o.real) Social.menu(o, ev); else openPanel('party'); return; } }
   if (p) { G.moveTo = { x: p.x, z: p.z }; G.pending = null; }
 });
 canvas.addEventListener('mousemove', ev => {
@@ -1843,6 +1844,7 @@ UI.Menu.init({ G, Net, classes: G.classes, join: o => join(o), validate, confirm
   setRuleset: r => { const i = document.querySelector(`input[name=ruleset][value=${r}]`); if (i && !i.checked) { i.checked = true; i.dispatchEvent(new Event('change')); } } });
 UI.Tips.init({ G, canWear: it => D.canEquip(G.char.cls, it), openHandbook: () => openPanel('help') });
 UI.Toasts.init({ G });
+Social.init({ G, Net, S: SOC, openPanel, confirm: confirmBox, zoneName: z => G.zoneName(z) });
 UI.Cards.init({ G, openPanel, showPopup });   // popups that wait while you fight (js/ui-cards.js)
 UI.Pet.init({ G, showTip, hideTip, openCart: () => { openPanel('bag'); renderPanels(true); $('#bag-cart')?.classList.add('flash'); setTimeout(() => $('#bag-cart')?.classList.remove('flash'), 900); } });   // the pet bar over the action bar (js/ui-pet.js)
 UI.Keys.onChange(() => { if (G.char) buildSkillbar(); });

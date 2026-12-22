@@ -138,7 +138,7 @@ export function init(G, { send, selfId, exposed: dangerous, broadcast }) {
     },
     get aim() {
       if (!controller.hidden || stage || G.target?.alive || !controller.canHide || G.popup) return null;
-      return G.others.filter(o => o.real && o.zone === G.zoneId && exposed(G, o) && F.dist(G.hero, o) <= 8)
+      return G.others.filter(o => o.real && !G.social?.inGroup(o.id) && o.zone === G.zoneId && exposed(G, o) && F.dist(G.hero, o) <= 8)
         .sort((a,b) => F.dist(G.hero, a) - F.dist(G.hero, b))[0];
     },
     chase(mx,mz) {

@@ -493,7 +493,8 @@ export function createGame({ seed = 1 } = {}) {
     G.survey?.reveal(h.x,h.z);
     if (opts.fullHp) h.hp = h.maxHp;
     if (mode !== 'duel' && G.petPack) { C.unpackPet(G.world, h, G.petPack, ...besideHero(h)); F.dressPets(G.world); G.petPack = null; }
-    if (mode === 'dungeon' || mode === 'field') G.party.filter(p => !p.me).forEach((p, i) => makeAlly(p, x + 1.2 + i * 0.6, z + 1.2));
+    if (mode === 'dungeon' || mode === 'field') G.party.filter(p => !p.me && !p.real).forEach((p, i) => makeAlly(p, x + 1.2 + i * 0.6, z + 1.2));
+    if (mode === 'dungeon' && G.party.some(p => p.real)) say('This dungeon is your own copy: your group cannot join you in it yet. Computer companions can.', 'sys');
     if (mode === 'town') G.refreshNeighbors().catch(() => {});
     Net.setRoomGate?.(mode === 'loft' || (mode === 'shop' && Home.isStudio(G.store?.id)) ? Home.FLATS_GATE : mode === 'shop' ? G.store?.id : mode === 'visit' ? G.visit?.plotId : mode === 'dungeon' ? (prev === 'town' ? 'cellar' : opts.dungeon) : mode === 'duel' ? 'duel' : null);
     if (mode === 'town' || (mode === 'field' && G.zone?.city)) G.loadProps(mode === 'town' ? 'brindlemarket' : G.zone.city.id).catch(() => {});
@@ -883,14 +884,19 @@ export function createGame({ seed = 1 } = {}) {
   };
 
   // ---------- party ----------
+  // other.real: a player. They are asked, and join when they accept (js/social.js); a companion joins at once.
   G.invite = other => {
+    if (other.real) { G.social?.invite(other); return true; }
     if (G.party.length >= D.GROUP_SIZE) { say(`A group holds ${D.GROUP_SIZE}.`, 'warn'); return false; }
     if (G.party.some(p => p.id === other.id)) return false;
     G.party.push({ id: other.id, name: other.name, cls: other.cls, level: other.level || G.char.level });
+    if (G.mode === 'field' && G.hero?.alive && !G.inCombat()) makeAlly(G.party.at(-1), ...besideHero(G.hero));
     say(`${other.name} joined your group.`);
     return true;
   };
-  G.leaveParty = id => { G.party = G.party.filter(p => p.me || p.id !== id); };
+  G.leaveParty = id => { G.party = G.party.filter(p => p.me || p.id !== id); G.dropAlly(id); };
+  // A companion who left the group walks off, unless it is in the thick of it: then it goes with the next change of place.
+  G.dropAlly = id => { if (G.mode !== 'field' || G.inCombat() || !G.world) return; if (G.target?.partyId === id) G.target = null; F.prune(G.world, e => e.kind !== 'ally' || e.partyId !== id); };
 
   // ---------- gear, vendor ----------
   function wear(bagIdx, s) {
@@ -2197,7 +2203,7 @@ export function createGame({ seed = 1 } = {}) {
 
   // ---------- combat input ----------
   const soloGreeter = [...CLASSES.greeter.abilities, SOLO_CHIME];
-  G.canChime = () => G.char.cls === 'greeter' && G.mode === 'field' && G.party.length === 1 && !G.pvp?.active;
+  G.canChime = () => G.char.cls === 'greeter' && G.mode === 'field' && !G.party.some(p => !p.me && !p.real) && !G.pvp?.active;
   const hiddenKit = [C.BACKSTAB, ...CLASSES.shoplifter.abilities.slice(1)];
   const fieldKit = [...CLASSES.shoplifter.abilities];
   fieldKit[1] = { ...fieldKit[1], name: 'PvP Stealth', unlock: 1, cooldown: 20,

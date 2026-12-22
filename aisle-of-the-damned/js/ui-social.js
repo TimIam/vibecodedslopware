@@ -1,0 +1,215 @@
+// Aisle of the Damned: the social window (#panel-party, key U), the cards that ask whether to join a group or a
+// syndicate, and the menu on a player's name. The state and every action are js/social.js; this file draws and clicks.
+//
+//   Social.init({ G, Net, S, openPanel, confirm, zoneName })    once, from main.js
+//   Social.render(force)      from renderPanels while the window is open (only touches the DOM when something changed)
+//   Social.tick()             from the HUD tick: invite cards
+//   Social.menu(player, at)   the menu on a player; at: { clientX, clientY }
+import * as Prefs from './ui-prefs.js';
+import * as Cards from './ui-cards.js';
+import * as Chat from './ui-chat.js';
+import { classCrest, glyph } from './ui-icons.js';
+import { GROUP, RANKS } from './social.js';
+
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const TABS = [['group', 'Group'], ['online', 'Players'], ['friends', 'Friends'], ['syndicate', 'Syndicate']];
+let ctx = null, box = null, tab = 'group', html = '', menuEl = null, invEl = null, busy = false;
+const held = new Set();                 // invites that wait as a card because they came in a fight
+const S = () => ctx.S, G = () => ctx.G;
+const cls = id => G().classes[id]?.name || id || '';
+const crest = c => `<td class="ic"><div class="itag sm has">${classCrest(c)}</div></td>`;
+const where = p => (p.zone && !['shop', 'visit', 'loft', 'dungeon', 'duel'].includes(p.zone) ? ctx.zoneName(p.zone) : p.zone ? 'Indoors' : '');
+// a name you can click, with the player behind it
+const who = (p, extra = '') => `<button type="button" class="pname" data-who="${esc(p.id)}">${esc(p.name)}</button>${extra}`;
+const mineRow = p => `<b class="pname me">${esc(p.name)}</b>`;
+const tiny = (what, id, label, more = '') => `<button type="button" data-do="${what}"${id == null ? '' : ` data-id="${esc(id)}"`}${more}>${label}</button>`;
+
+export function init(c) {
+  ctx = c; box = document.querySelector('#partyboard');
+  if (!box) return;
+  box.addEventListener('click', onClick);
+  box.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.matches('input')) { ev.preventDefault(); ev.target.closest('.sform')?.querySelector('button:not(:disabled)')?.click(); } });
+  menuEl = document.createElement('div'); menuEl.id = 'pmenu'; menuEl.hidden = true; menuEl.setAttribute('role', 'menu');
+  invEl = document.createElement('div'); invEl.id = 'invites'; invEl.setAttribute('role', 'status'); invEl.setAttribute('aria-live', 'polite');
+  document.body.append(menuEl); document.querySelector('#hud').append(invEl);
+  menuEl.addEventListener('click', ev => { const b = ev.target.closest('button'); if (!b) return; const f = menuEl._do[+b.dataset.i]; close(); f(); });
+  menuEl.addEventListener('keydown', ev => {
+    const l = [...menuEl.querySelectorAll('button')], i = l.indexOf(document.activeElement), d = { ArrowDown: 1, ArrowUp: -1 }[ev.key];
+    ev.stopPropagation();
+    if (d) { ev.preventDefault(); l[(i + d + l.length) % l.length].focus(); }
+  });
+  // Esc closes the menu and nothing behind it, whoever has the keyboard
+  addEventListener('keydown', ev => { if (ev.key === 'Escape' && !menuEl.hidden) { ev.stopImmediatePropagation(); ev.preventDefault(); close(); } }, true);
+  addEventListener('mousedown', ev => { if (!menuEl.hidden && !menuEl.contains(ev.target)) close(); }, true);
+  invEl.addEventListener('click', ev => { const b = ev.target.closest('button'); if (!b) return; const i = invites().find(x => key(x) === b.dataset.key); if (i) S().answer(i, b.dataset.yes === '1'); });
+  Cards.onFight(() => { for (const i of invites()) hold(i); });
+}
+export function show(t) { if (t) tab = t; ctx.openPanel('party'); }
+
+// ---------------------------------------------------------------- the window
+const sform = (name, ph, what, label, more = '') => `<div class="sform"><input data-k="${name}" placeholder="${ph}" aria-label="${ph}" autocomplete="off" spellcheck="false" ${more}><button type="button" data-do="${what}">${label}</button></div>`;
+function groupPage() {
+  const s = S(), g = G(), lead = s.leads(), real = s.members().map(m => s.frame(m)), bots = g.party.filter(p => !p.me && !p.real);
+  const me = g.party.find(p => p.me) || {}, free = g.party.length < GROUP;
+  const rows = [`<tr>${crest(me.cls)}<td>${mineRow(me)}${s.group && s.group.leader_id === s.me() ? '<span class="crown">leader</span>' : ''}</td><td>${esc(cls(me.cls))} L${me.level}</td><td>you</td></tr>`,
+    ...real.map(m => `<tr>${crest(m.cls)}<td>${who(m, m.leader ? '<span class="crown">leader</span>' : '')}</td><td>${esc(cls(m.cls))} L${m.level}<small>${m.online ? esc(where(m)) : 'offline'}</small></td><td>${lead ? tiny('kick', m.id, 'Remove') : ''}</td></tr>`),
+    ...bots.map(p => `<tr>${crest(p.cls)}<td>${esc(p.name)}</td><td>${esc(cls(p.cls))} L${p.level}<small>computer companion</small></td><td><button type="button" data-rm="${esc(p.id)}">Remove</button></td></tr>`)];
+  const spare = ctx.Net.companions().filter(o => !g.party.some(p => p.id === o.id));
+  return `<h4>Your group (${g.party.length}/${GROUP})</h4><table class="list">${rows.join('')}</table>
+    ${s.live ? (lead ? sform('invite', "Player's name", 'invite', 'Invite', 'maxlength="16"') : '<p class="snote">Only the leader can invite.</p>') : '<p class="snote">You are playing offline: only computer companions can join you here.</p>'}
+    ${real.length ? `<p class="snote">Talk with /p. Each of you fights your own monsters and enters your own copy of a dungeon.</p>${tiny('leave', null, 'Leave the group')}` : ''}
+    <h4>Computer companions</h4><table class="list">${spare.map(o => `<tr>${crest(o.cls)}<td>${esc(o.name)}</td><td>${esc(cls(o.cls))}</td><td><button type="button" data-inv="${esc(o.id)}"${free ? '' : ' disabled'}>Invite</button></td></tr>`).join('') || '<tr><td>All of them are with you.</td></tr>'}</table>
+    <p class="snote">Companions fight beside you in the fields and in dungeons. A dungeon wants a tank, a healer and damage: nobody clears one alone at its level.</p>`;
+}
+const line = (p, act) => `<tr class="${p.online ? '' : 'off'}">${crest(p.cls || p.class)}<td>${who(p)}</td><td>${esc(cls(p.cls || p.class))} L${p.level}<small>${p.online ? esc(where(p)) || 'online' : 'offline'}</small></td><td>${act}</td></tr>`;
+const quick = p => `${tiny('whisper', p.id, 'Whisper')}${S().inGroup(p.id) || !S().leads() ? '' : tiny('ask', p.id, 'Invite')}`;
+function onlinePage() {
+  const s = S(), all = ctx.Net.players().filter(p => !s.ignores(p.id)).sort((a, b) => a.name.localeCompare(b.name));
+  if (!s.live) return '<p class="snote">You are playing offline. Join the live server to see who is about.</p>';
+  return `<h4>On ${esc(G().server?.name || 'this server')} now (${all.length + 1})</h4><table class="list">${all.map(p => line({ ...p, online: true }, quick(p))).join('') || '<tr><td>Nobody else right now. Your computer companions are in the Group tab.</td></tr>'}</table>`;
+}
+function friendsPage() {
+  const s = S(), d = s.data;
+  if (!s.live) return '<p class="snote">Friends are kept on the live server.</p>';
+  const f = d.friends.map(p => ({ ...p, online: s.online(p) })).sort((a, b) => b.online - a.online || a.name.localeCompare(b.name));
+  return `<h4>Friends (${f.filter(p => p.online).length} of ${f.length} online)</h4><table class="list">${f.map(p => line(p, p.online ? quick(p) : tiny('drop', p.name, 'Remove'))).join('') || '<tr><td>Nobody yet. Add a name below, or click any player.</td></tr>'}</table>
+    ${sform('friend', "Player's name", 'friend', 'Add friend', 'maxlength="16"')}
+    ${d.ignored.length ? `<h4>Ignored</h4><table class="list">${d.ignored.map(p => `<tr><td>${esc(p.name)}</td><td>${tiny('drop', p.name, 'Stop ignoring')}</td></tr>`).join('')}</table>` : ''}`;
+}
+function syndicatePage() {
+  const s = S(), y = s.syndicate, rank = s.rank(), d = s.data;
+  if (!s.live) return '<p class="snote">Syndicates are kept on the live server.</p>';
+  const offers = d.offers.map(o => `<div class="soffer"><span><b>${esc(o.from)}</b> asks you to join <b>${esc(o.name)}</b> &lt;${esc(o.tag)}&gt;, ${o.size} member${o.size === 1 ? '' : 's'}.</span>${tiny('offer', o.syndicate_id, 'Join', ' data-yes="1"')}${tiny('offer', o.syndicate_id, 'Decline')}</div>`).join('');
+  if (!y) return `${offers}<h4>Found a syndicate</h4><p class="snote">A company of players with its own chat, ranks and a shared treasury. Its tag shows next to your name. Up to 50 members.</p>
+    <div class="sform found"><input data-k="sname" placeholder="Name, such as Salted Earth" aria-label="Syndicate name" maxlength="24" autocomplete="off" spellcheck="false"><input data-k="stag" class="tag" placeholder="TAG" aria-label="Tag, 2 to 5 letters" maxlength="5" autocomplete="off" spellcheck="false"><button type="button" data-do="found"${G().char.gold >= d.cost ? '' : ' disabled'}>Found it for ${d.cost}g</button></div>
+    ${G().char.gold >= d.cost ? '' : `<p class="snote">You have ${G().char.gold}g. It costs ${d.cost}g.</p>`}`;
+  const mem = y.members.map(m => ({ ...m, online: m.id === s.me() || s.online(m) }));
+  const acts = m => {
+    if (m.id === s.me()) return 'you';
+    const o = [];
+    if (rank === 2) o.push(tiny('rank', m.id, m.rank ? 'Demote' : 'Promote', ` data-rank="${m.rank ? 0 : 1}"`), tiny('chair', m.id, 'Make Chair'));
+    if (rank > m.rank && rank > 0) o.push(tiny('fire', m.id, 'Remove'));
+    return o.join('');
+  };
+  return `<div class="syhead"><b>${esc(y.name)}</b><span>&lt;${esc(y.tag)}&gt;</span></div>
+    <p class="notice">${y.notice ? esc(y.notice) : '<i>No notice.</i>'}</p>
+    ${rank > 0 ? sform('notice', 'Write a notice for the members', 'notice', 'Post', 'maxlength="200"') : ''}
+    <h4>Members (${mem.filter(m => m.online).length} of ${mem.length} online)</h4>
+    <table class="list smem">${mem.map(m => `<tr class="${m.online ? '' : 'off'}">${crest(m.class)}<td>${m.id === s.me() ? mineRow(m) : who(m)}<small>${RANKS[m.rank]}</small></td><td>L${m.level}<small>${m.online ? esc(where(m)) || 'online' : 'offline'}</small></td><td>${acts(m)}</td></tr>`).join('')}</table>
+    ${rank > 0 ? sform('recruit', "Player's name", 'recruit', 'Invite', 'maxlength="16"') : ''}
+    <h4>Treasury: ${y.treasury}g</h4>
+    <div class="sform"><input data-k="amount" inputmode="numeric" placeholder="Gold" aria-label="Gold" maxlength="9" autocomplete="off"><button type="button" data-do="pay">Pay in</button>${rank === 2 ? '<button type="button" data-do="take">Take out</button>' : ''}</div>
+    ${y.ledger.length ? `<ul class="sledger">${y.ledger.map(l => `<li><span>${esc(l.who)}</span><b class="${l.amount > 0 ? 'in' : 'out'}">${l.amount > 0 ? '+' : ''}${l.amount}g</b></li>`).join('')}</ul>` : ''}
+    <p class="snote">Anyone can pay in. Only the Chair takes gold out. Talk with /sy.</p>${tiny('quit', null, mem.length === 1 ? 'Close the syndicate' : 'Leave the syndicate')}`;
+}
+const PAGE = { group: groupPage, online: onlinePage, friends: friendsPage, syndicate: syndicatePage };
+export function render(force) {
+  if (!box) return;
+  const s = S(), n = { group: s.data.invites.length, syndicate: s.data.offers.length };
+  const h = `<div class="stabs" role="tablist">${TABS.map(([id, l]) => `<button type="button" role="tab" data-tab="${id}" aria-selected="${tab === id}" class="${tab === id ? 'on' : ''}">${l}${n[id] ? ` (${n[id]})` : ''}</button>`).join('')}</div><div class="spage" role="tabpanel">${PAGE[tab]()}</div>`;
+  if (h === html && !force) return;
+  if (h === html && box.childElementCount) return;
+  html = h;
+  // what is being typed survives the redraw, and so does the keyboard's place
+  const kept = new Map([...box.querySelectorAll('input[data-k]')].map(i => [i.dataset.k, i])), a = document.activeElement, at = box.contains(a) ? a : null;
+  const path = at && (at.dataset.k ? `[data-k="${at.dataset.k}"]` : at.dataset.tab ? `[data-tab="${at.dataset.tab}"]` : null), sel = at?.dataset.k ? [at.selectionStart, at.selectionEnd] : null;
+  box.innerHTML = h;
+  for (const i of box.querySelectorAll('input[data-k]')) if (kept.has(i.dataset.k)) i.value = kept.get(i.dataset.k).value;
+  if (path) { const e = box.querySelector(path); e?.focus({ preventScroll: true }); if (sel) try { e?.setSelectionRange(...sel); } catch { } }
+}
+const field = k => box.querySelector(`[data-k="${k}"]`);
+const val = k => (field(k)?.value || '').trim();
+const wipe = k => { const f = field(k); if (f) f.value = ''; };
+function person(id) {
+  const s = S();
+  return [...ctx.Net.players(), ...s.members(), ...(s.syndicate?.members || []), ...s.data.friends, ...(G().others || []).filter(o => o.real)].find(p => p.id === id) || null;
+}
+function onClick(ev) {
+  const b = ev.target.closest('button'); if (!b || b.disabled) return;
+  const g = G(), s = S();
+  if (b.dataset.tab) { tab = b.dataset.tab; render(); return; }
+  if (b.dataset.inv) { g.invite(ctx.Net.companions().find(o => o.id === b.dataset.inv)); render(true); return; }
+  if (b.dataset.rm) { g.leaveParty(b.dataset.rm); render(true); return; }
+  if (b.dataset.who) { const p = person(b.dataset.who); if (p) menu(p, ev); return; }
+  const p = b.dataset.id && person(b.dataset.id), what = b.dataset.do;
+  const once = async f => { if (busy) return; busy = true; box.classList.add('busy'); try { return await f(); } finally { busy = false; box.classList.remove('busy'); render(true); } };
+  // by the name in a field: found on the server list, or the player is told so
+  const named = (k, f) => { const n = val(k), q = s.find(n); if (!n) field(k).focus(); else if (!q) g.say(`Nobody called ${n} is online.`, 'warn'); else once(async () => { if (await f(q)) wipe(k); }); };
+  switch (what) {
+    case 'invite': return named('invite', s.invite);
+    case 'recruit': return named('recruit', s.recruit);
+    case 'ask': return p && once(() => s.invite(p));
+    case 'whisper': return p && Chat.whisper(p.name);
+    case 'kick': return p && once(() => s.kick(p));
+    case 'leave': return once(s.leave);
+    case 'friend': return val('friend') ? once(async () => { if (await s.contact(val('friend'), 'friend')) wipe('friend'); }) : field('friend').focus();
+    case 'drop': return once(() => s.contact(b.dataset.id, null));
+    case 'offer': { const o = s.data.offers.find(o => String(o.syndicate_id) === b.dataset.id); return o && once(() => s.answer(o, !!b.dataset.yes)); }
+    case 'found': return once(async () => { await s.found(val('sname'), val('stag')); });
+    case 'notice': return once(async () => { if (await s.notice(val('notice'))) wipe('notice'); });
+    case 'rank': return p && once(() => s.setRank(p, +b.dataset.rank));
+    case 'chair': return p && ctx.confirm(`Make ${p.name} the Chair?`, `${p.name} will run ${s.syndicate.name} and be the only one who can take gold out of the treasury. You become a Partner.`, () => once(() => s.setRank(p, 2)), 'Hand it over');
+    case 'fire': return p && ctx.confirm(`Remove ${p.name}?`, `${p.name} leaves ${s.syndicate.name}. Gold they paid in stays in the treasury.`, () => once(() => s.quit(p)), 'Remove');
+    case 'pay': case 'take': {
+      const n = Math.floor(+val('amount').replace(/[ ,g]/gi, '')); if (!(n > 0)) return field('amount').focus();
+      return once(async () => { if (await s.bank(what === 'pay' ? n : -n)) wipe('amount'); });
+    }
+    case 'quit': {
+      const y = s.syndicate, last = y.members.length === 1;
+      return ctx.confirm(last ? `Close ${y.name}?` : `Leave ${y.name}?`, last ? `You are the last member, so it ends here.${y.treasury ? ` The ${y.treasury}g in the treasury comes to you.` : ''} The founding fee is not paid back.`
+        : `${s.rank() === 2 ? 'The next in rank becomes Chair and holds the treasury. ' : ''}Gold you paid in stays with the syndicate.`, () => once(() => s.quit()), last ? 'Close it' : 'Leave');
+    }
+  }
+}
+
+// ---------------------------------------------------------------- the menu on a player
+export function menu(p, at) {
+  if (!menuEl || !p) return;
+  const s = S(), items = [], add = (l, f) => items.push([l, f]);
+  const run = f => () => { Promise.resolve(f()).then(() => render(true)); };
+  const c = p.cls || p.class, friend = s.isFriend(p.id), ignored = s.ignores(p.id), inGroup = s.inGroup(p.id);
+  if (s.live) {
+    if (!ignored) add('Whisper', () => Chat.whisper(p.name));
+    if (inGroup) { if (s.group?.leader_id === s.me()) add('Make group leader', run(() => s.lead(p))); if (s.leads()) add('Remove from group', run(() => s.kick(p))); }
+    else if (!ignored && s.leads()) add('Invite to group', run(() => s.invite(p)));
+    if (!ignored && s.rank() > 0 && !s.syndicate.members.some(m => m.id === p.id)) add(`Invite to ${s.syndicate.name}`, run(() => s.recruit(p)));
+    add(friend ? 'Remove friend' : 'Add friend', run(() => s.contact(p.name, friend ? null : 'friend')));
+    add(ignored ? 'Stop ignoring' : 'Ignore', run(() => s.contact(p.name, ignored ? null : 'ignore')));
+  }
+  add('Open the social window', () => show());
+  menuEl._do = items.map(i => i[1]);
+  menuEl.innerHTML = `<div class="pm-head"><i>${classCrest(c)}</i><span><b>${esc(p.name)}</b><small>${esc(cls(c))}${p.level ? ` · level ${p.level}` : ''}</small></span></div>` + items.map(([l], i) => `<button type="button" role="menuitem" data-i="${i}">${esc(l)}</button>`).join('');
+  menuEl.hidden = false;
+  const ui = Prefs.ui.scale || 1, r = menuEl.getBoundingClientRect();
+  menuEl.style.left = Math.max(6, Math.min(at.clientX + 4, innerWidth - r.width - 6)) / ui + 'px';
+  menuEl.style.top = Math.max(6, Math.min(at.clientY + 4, innerHeight - r.height - 6)) / ui + 'px';
+  if (!at.detail) menuEl.querySelector('button').focus({ preventScroll: true });      // opened from the keyboard
+}
+const close = () => { menuEl.hidden = true; };
+export const menuOpen = () => !!menuEl && !menuEl.hidden;
+
+// ---------------------------------------------------------------- "Bob invites you"
+const invites = () => (S().live ? [...S().data.invites, ...S().data.offers] : []);
+const key = i => 'invite|' + (i.group_id ? 'g' + i.group_id : 's' + i.syndicate_id);
+const text = i => (i.group_id ? `<b>${esc(i.from)}</b> invites you to ${i.size > 1 ? `a group of ${i.size}` : 'a group'}<small>${esc(cls(i.class))}, level ${i.level}</small>`
+  : `<b>${esc(i.from)}</b> invites you to join <b>${esc(i.name)}</b><small>&lt;${esc(i.tag)}&gt;, a syndicate of ${i.size}</small>`);
+const known = new Set();
+// while fighting it is a card in the column like every other popup (js/ui-cards.js); a click on that brings it up
+function hold(i) {
+  const k = key(i); if (held.has(k)) return;
+  held.add(k);
+  Cards.push({ key: k, kind: 'invite', title: i.group_id ? 'Group invite' : 'Syndicate invite', text: i.from, sub: i.name || '', icon: glyph('person', 'navy'), weight: 'story', hint: 'Answer it', open: () => { held.delete(k); draw(); }, drop: () => S().answer(i, false) });
+}
+export function tick() {
+  if (!invEl || !G()?.char) return;
+  const l = invites(), keys = new Set(l.map(key));
+  for (const k of known) if (!keys.has(k)) { known.delete(k); if (held.delete(k)) Cards.remove(k); }
+  for (const i of l) if (!known.has(key(i))) { known.add(key(i)); G().say(i.group_id ? `${i.from} invites you to a group. /accept or /decline.` : `${i.from} invites you to join ${i.name}. /accept or /decline.`, 'sys'); if (Cards.holding()) hold(i); }
+  draw();
+}
+let invHtml = '';
+function draw() {
+  const l = invites().filter(i => !held.has(key(i))).slice(0, 3);
+  const h = l.map(i => `<div class="inv"><i>${classCrest(i.class || 'greeter')}</i><p>${text(i)}</p><button type="button" class="primary" data-key="${key(i)}" data-yes="1">Accept</button><button type="button" data-key="${key(i)}">Decline</button><s style="animation-duration:${i.group_id ? 120 : 600}s;animation-delay:-${(i.group_id ? 120 : 600) - i.left}s"></s></div>`).join('');
+  if (h !== invHtml) { invHtml = h; invEl.innerHTML = h; }
+}

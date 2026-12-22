@@ -154,7 +154,7 @@ export function partyFrames(box, members, { w, classes = {}, portrait, select, t
       f = document.createElement('div'); f.className = 'frame';
       if (select) {
         f.setAttribute('role', 'button'); f.tabIndex = 0;
-        f.onclick = () => select(f._member);
+        f.onclick = ev => select(f._member, ev);
         f.onkeydown = ev => {
           if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); ev.stopPropagation(); f.click(); }
         };
@@ -168,13 +168,14 @@ export function partyFrames(box, members, { w, classes = {}, portrait, select, t
     if (f._nm !== nm + sub) { f._nm = nm + sub; f._q('.fname').firstChild.textContent = nm; f._q('.fname').lastChild.textContent = sub; }
     f._member = e;
     if (select) {
-      f.setAttribute('aria-label', 'Target ' + nm);
+      f.setAttribute('aria-label', (e.friend ? 'Open the menu for ' : 'Target ') + nm);
       f.setAttribute('aria-pressed', String(target === e));
     }
     const hp = (100 * e.hp / e.maxHp).toFixed(0) + '%';
     if (f._hp !== hp) { f._hp = hp; f._q('.bar i').style.width = hp; f.classList.toggle('low', e.hp < e.maxHp * 0.3); }
     sync(f._q('.auras'), w, e, { max: 7 });
-    portrait?.(f._q('.mini'), e);
+    if (e.friend) { f.classList.add('friend'); f.classList.toggle('away', !!e.away); }      // another player, somewhere: no body here to paint
+    else portrait?.(f._q('.mini'), e);
     const want = prev ? prev.nextSibling : box.firstChild;
     if (want !== f) box.insertBefore(f, want);
     prev = f;

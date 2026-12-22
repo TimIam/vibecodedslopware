@@ -43,6 +43,7 @@ export const ACTIONS = [
   { id: 'map', label: 'World map', group: 'Windows', keys: ['m'] },
   { id: 'questArrow', label: 'Quest arrow on / off', group: 'Windows', keys: ['j'] },
   { id: 'craft', label: 'Professions', group: 'Windows', keys: ['k'] },
+  { id: 'party', label: 'Social: group, friends, syndicate', group: 'Windows', keys: ['u'] },
   { id: 'help', label: 'Handbook', group: 'Windows', keys: ['h'] },
   { id: 'settings', label: 'Settings', group: 'Windows', keys: ['o'] },
   { id: 'rotate', label: 'Rotate a fixture', group: 'Your store', keys: ['r'] },

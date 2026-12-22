@@ -252,8 +252,8 @@ class Player {
   }
   // which of W A S D point (most nearly) along a world direction
   async keysToward(dx, dz) {
-    // main.js: dx = (sx - sy), dz = (-sx - sy)  =>  sx = (dx - dz) / 2, sy = -(dx + dz) / 2
-    const sx = (dx - dz) / 2, sy = -(dx + dz) / 2, l = Math.hypot(sx, sy) || 1, k = [];
+    // main.js: dx = (sx + sy), dz = (-sx + sy)  =>  sx = (dx - dz) / 2, sy = (dx + dz) / 2
+    const sx = (dx - dz) / 2, sy = (dx + dz) / 2, l = Math.hypot(sx, sy) || 1, k = [];
     if (sx / l > 0.38) k.push('d'); if (sx / l < -0.38) k.push('a'); if (sy / l > 0.38) k.push('s'); if (sy / l < -0.38) k.push('w');
     return k;
   }

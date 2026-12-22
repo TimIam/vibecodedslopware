@@ -139,7 +139,7 @@ function paintServers() {
   box.innerHTML = card('pve') + card('pvp');
   if (had) box.querySelector('.srv.' + had)?.focus({ preventScroll: true });
   const status = root.querySelector('.fe-live');
-  if (status) status.innerHTML = servers ? (servers.live ? '<i class="on"></i>Live population · field PvP and shops · AI party members' : `<i></i>${servers.mode === 'none' ? 'No connection' : 'Local world'}: you play offline with bot neighbours, and characters are kept in this browser`) : '<i></i>Asking for the server list';
+  if (status) status.innerHTML = servers ? (servers.live ? '<i class="on"></i>Live population · field PvP and shops · groups, chat and syndicates' : `<i></i>${servers.mode === 'none' ? 'No connection' : 'Local world'}: you play offline with bot neighbours, and characters are kept in this browser`) : '<i></i>Asking for the server list';
 }
 const popText = t => (servers?.live ? `${t.pop} / ${t.cap} online` : 'local world');
 const charsHead = () => { const t = joinTarget(ruleset); return `${ruleset === 'pvp' ? 'PvP' : 'PvE'} characters<small>${esc(t.name)} &middot; ${popText(t)}</small>`; };

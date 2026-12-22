@@ -184,7 +184,7 @@ export function createAudio({ G, camera, env, Prefs, shopToWorld } = {}) {
     [/is yours\. /, () => { play('loot_legendary'); E.duck(0.3, 2.4, 1.6); }], [/^Reward: /, 'loot_rare'],
     [/^Picked up /, 'loot_pickup'], [/treasure chest bursts/, 'chest_open'], [/crate splits/, 'crate_break'],
     [/pawnbroker paid|^Bought /, 'coin'], [/^Equipped /, 'ui_equip'], [/^Placed a /, 'place'], [/^Sold the .* back/, 'remove'],
-    [/^Doors open/, 'shop_open'], [/^Doors closed/, 'shop_close'], [/^Hired /, 'hire'], [/joined your group/, 'party_join'],
+    [/^Doors open/, 'shop_open'], [/^Doors closed/, 'shop_close'], [/^Hired /, 'hire'], [/joined your group|^You joined a group|^You are now in /, 'party_join'], [/ invites you to /, 'party_join'], [/^\[Whisper\] /, 'chat'],
     [/^You cast your line|^A bite!|^Caught an? |^It got away|^You reel in an empty/, () => {}],     // heard from G.fx, where the bobber is (onEvent, 'fish')
     [/^Cooked /, () => { play('cook_sizzle'); play('craft_done', { delay: 1.5, gain: 0.7 }); }], [/: eating\.\.\.$/, () => {}], [/^Well Fed/, 'buff'],
     [/^Crafted /, m => { play(CRAFT[G.char?.prof?.primary] || 'craft_hammer'); play(/MASTERWORK/.test(m) ? 'loot_masterwork' : 'craft_done', { delay: 1.1 }); }],

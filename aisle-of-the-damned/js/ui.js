@@ -75,7 +75,7 @@ function shell() {
   Keys.onChange(keycaps); keycaps();
 }
 // the keycaps printed on the micro menu follow the bindings
-const MICRO = { bag: 'Bag', char: 'Character', quests: 'Quest log', map: 'World map and travel', craft: 'Professions and crafting', help: 'Handbook: tips, keys and rules', settings: 'Settings' };
+const MICRO = { bag: 'Bag', char: 'Character', quests: 'Quest log', map: 'World map and travel', craft: 'Professions and crafting', party: 'Social: group, friends, syndicate', help: 'Handbook: tips, keys and rules', settings: 'Settings' };
 function keycaps() {
   document.querySelectorAll('#menubar button[data-panel]').forEach(b => {
     const id = b.dataset.panel, k = Keys.label(id), cap = b.querySelector('kbd');

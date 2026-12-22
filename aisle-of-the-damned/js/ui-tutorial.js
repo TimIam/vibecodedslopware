@@ -98,7 +98,7 @@ export const TOPICS = [
     body: () => 'A cashier works the till so the store keeps selling while you are out delving. Hire one from the job board: the <b>Hire</b> button on the Store panel. They take a cut of each sale.',
     when: c => c.mode === 'shop' && !c.G.shop.cashier && c.G.shop.sales.length > 0, done: c => !!c.G.shop.cashier, hold: 40 },
   { id: 'dungeon', cat: 'combat', title: 'Dungeons', icon: ['door', 'dark'],
-    body: () => 'Dungeons are built for six: a tank, a healer and damage. None can be soloed at its level. Find players at the Guild Hall party board in Brindlemarket. The glowing portal where you came in is the way out.',
+    body: () => 'Dungeons are built for six: a tank, a healer and damage. None can be soloed at its level. Computer companions fight beside you: press {party} and invite up to five. The glowing portal where you came in is the way out.',
     when: c => c.mode === 'dungeon', hold: 28 },
   { id: 'death', cat: 'rules', title: 'Back on your feet', icon: ['revive', 'heal'],
     body: c => 'You wake in the nearest town. Your unlocked items stay in your body where you fell: follow the body arrow on the minimap and press the interact key by it. ' + (c.pvp ? 'Anyone can loot it, so hurry: in 30 minutes it rots away.' : 'Only you can loot it. After 30 minutes the Counting House in Brindlemarket keeps it in its Lost and Found.') + ' Death wears down your gear. A vendor or smith can mend it.',

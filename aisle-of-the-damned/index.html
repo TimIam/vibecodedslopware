@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="css/game.css">
 <link rel="stylesheet" href="css/fishing.css">
 <link rel="stylesheet" href="css/cards.css">
+<link rel="stylesheet" href="css/social.css">
 <script type="importmap">
 { "imports": {
   "three": "/the-endgame-is-3d/vendor/three/build/three.module.js",
@@ -138,6 +139,7 @@
       <button data-panel="quests" title="Quest log (L)"><i data-ico="quests"></i><kbd>L</kbd></button>
       <button data-panel="map" title="World map and travel (M)"><i data-ico="map"></i><kbd>M</kbd></button>
       <button data-panel="craft" title="Professions and crafting (K)"><i data-ico="craft"></i><kbd>K</kbd></button>
+      <button data-panel="party" title="Social: group, friends, syndicate (U)"><i data-ico="party"></i><kbd>U</kbd></button>
       <button data-panel="help" title="Keys (H)"><i data-ico="help"></i><kbd>H</kbd></button>
       <button data-panel="settings" title="Settings (O, or Esc)"><i data-ico="settings"></i><kbd>O</kbd></button>
     </div>
@@ -158,7 +160,7 @@
 <div id="panel-visit" class="panel hidden"><header><h3 id="visitname">Shop</h3><b class="x" title="Close">&times;</b></header><div id="visit"></div></div>
 <div id="panel-hire" class="panel hidden"><header><h3>Job board</h3><b class="x" title="Close">&times;</b></header><div id="hire"></div></div>
 <div id="panel-ledger" class="panel hidden"><header><h3>Ledger</h3><b class="x" title="Close">&times;</b></header><p class="hint">What customers' faces taught you.</p><div id="ledger"></div></div>
-<div id="panel-party" class="panel hidden"><header><h3>Guild hall: party board</h3><b class="x" title="Close">&times;</b></header><p class="hint">Groups of up to 6.</p><div id="partyboard"></div></div>
+<div id="panel-party" class="panel hidden"><header><h3>Social</h3><b class="x" title="Close">&times;</b></header><div id="partyboard"></div></div>
 <div id="panel-quests" class="panel hidden"><header><h3>Quest log</h3><b class="x" title="Close">&times;</b></header><p class="hint">Quests pay gold and goods; killing monsters is how you level.</p><div id="questlog"></div></div>
 <div id="panel-npc" class="panel hidden"><header><h3 id="npcname">Townsperson</h3><b class="x" title="Close">&times;</b></header><div id="npc"></div></div>
 <div id="panel-map" class="panel hidden">

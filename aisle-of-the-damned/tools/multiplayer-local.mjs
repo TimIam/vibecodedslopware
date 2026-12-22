@@ -42,7 +42,11 @@ export async function start() {
   const db = new PGlite();
   await db.exec(`create role anon; create role authenticated; create role service_role; create schema auth;
     create table auth.users (id uuid primary key);
-    create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;`);
+    create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+    -- what the database sends by itself (whispers, invites): kept in a table and handed out once the call is over
+    create schema realtime; create table realtime.outbox (id bigserial, topic text, event text, payload jsonb);
+    create function realtime.send(payload jsonb, event text, topic text, private boolean default true) returns void language sql as
+      $$ insert into realtime.outbox (topic, event, payload) values (topic, event, payload) $$;`);
   const dir = fileURLToPath(new URL('../../supabase/migrations/', import.meta.url));
   for (const file of fs.readdirSync(dir).filter(f => /^\d+_aotd_.*\.sql$/.test(f)).sort())
     await db.exec(fs.readFileSync(path.join(dir, file), 'utf8'));
@@ -61,6 +65,7 @@ export async function start() {
         return rows.rows[0].data;
       });
       await route.fulfill({ json: result ?? null });
+      for (const m of (await db.query('delete from realtime.outbox returning *')).rows.sort((a, b) => a.id - b.id)) send({ page: null }, m.topic, 'broadcast', { type: 'broadcast', event: m.event, payload: m.payload });
     } catch (e) {
       console.warn('Local RPC', name, e.code, e.message);
       await route.fulfill({ status: /^PT\d{3}$/.test(e.code) ? Number(e.code.slice(2)) : 500, json: { message: e.message, code: e.code } });
@@ -81,6 +86,7 @@ export async function start() {
     }
   }
   return {
+    db,
     async install(ctx, origin) {
       const id = randomUUID();
       await db.query('insert into auth.users values ($1)', [id]);
