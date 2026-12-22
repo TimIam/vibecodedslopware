@@ -22,7 +22,7 @@ export function partMaterial(mat) {
 // batch that is batchingMatrix. Glows are shared by name (the night brightens them) and look nothing up.
 const batched = new WeakMap();
 function forBatch(mat) {
-  if (mat.name?.startsWith('glow_') || !mat.isMeshStandardMaterial) return mat;
+  if (mat.name?.startsWith('glow_') || !(mat.isMeshStandardMaterial || mat.isMeshDepthMaterial)) return mat;
   if (!batched.has(mat)) {
     const c = mat.clone();
     c.onBeforeCompile = (s, r) => { mat.onBeforeCompile(s, r); s.vertexShader = s.vertexShader.replaceAll('USE_INSTANCING', 'USE_BATCHING').replaceAll('instanceMatrix', 'batchingMatrix'); };
@@ -89,7 +89,7 @@ export function batcher(group) {
       const ids = [];
       for (const p of parts || []) {
         const key = p.material.uuid + (cast && !p.glow ? '|s' : '');
-        let b = bins.get(key); if (!b) bins.set(key, b = { material: p.material, cast: cast && !p.glow, glow: p.glow, geos: new Map(), items: [], mesh: null, count: 0 });
+        let b = bins.get(key); if (!b) bins.set(key, b = { material: p.material, depth: p.depth, cast: cast && !p.glow, glow: p.glow, geos: new Map(), items: [], mesh: null, count: 0 });
         const h = { b, g: p.geometry, it, id: -1, on: true, near: true, drawn: true }; b.geos.set(p.geometry, 0); b.items.push(h); ids.push(h);
       }
       return { show(on) { for (const h of ids) { h.on = on; set(h); } } };
@@ -104,15 +104,27 @@ export function batcher(group) {
           m.setMatrixAt(h.id, mtx.compose(vp.set(it.x, it.y || 0, it.z), quat.setFromEuler(euler), vs.set(it.sx ?? 1, it.sy ?? 1, it.sz ?? 1)));
           if (tinted) m.setColorAt(h.id, tint.set(it.color || '#fff'));
         }
-        m.sortObjects = m.perObjectFrustumCulled = m.frustumCulled = false; b.count = b.items.length; built.push(b); m.castShadow = b.cast; m.receiveShadow = true; m.name = 'batch'; group.add(m);
+        m.sortObjects = m.perObjectFrustumCulled = m.frustumCulled = false; b.count = b.items.length; built.push(b); m.castShadow = b.cast; m.receiveShadow = true; m.name = 'batch'; if (b.depth) m.customDepthMaterial = forBatch(b.depth); group.add(m);
       }
       bins.clear(); clean.clear();
     },
   };
 }
 
-// The props atlas's own models as parts, so that they can go in a batch with the rest.
+// The props atlas's own models as parts, so that they can go in a batch with the rest. A prop may come as one geometry
+// with a group and a material for each of its surfaces: here every material is a part of its own again.
 export async function propParts(names) {
   await loadAtlas();
-  return new Map(names.map(n => [n, scatter(n, [{ x: 0, z: 0 }]).children.map(im => { const p = { geometry: im.geometry, material: im.material, glow: !im.castShadow }; im.dispose(); return p; })]));
+  const split = im => {
+    const g = im.geometry, base = { glow: !im.castShadow && !!im.material.name?.startsWith('glow_'), depth: im.customDepthMaterial };
+    if (!Array.isArray(im.material)) return [{ ...base, geometry: g, material: im.material }];
+    return g.groups.map(({ start, count, materialIndex }) => {
+      const o = new THREE.BufferGeometry(), at = new Map(), idx = new Uint32Array(count);
+      for (let i = 0; i < count; i++) { const v = g.index ? g.index.getX(start + i) : start + i; if (!at.has(v)) at.set(v, at.size); idx[i] = at.get(v); }
+      for (const [name, b] of Object.entries(g.attributes)) { const n = b.itemSize, v = new Float32Array(at.size * n); for (const [from, to] of at) for (let c = 0; c < n; c++) v[to * n + c] = b.getComponent(from, c); o.setAttribute(name, new THREE.BufferAttribute(v, n)); }
+      o.setIndex(new THREE.BufferAttribute(idx, 1)); o.userData.shared = true;
+      return { ...base, geometry: o, material: im.material[materialIndex] };
+    });
+  };
+  return new Map(names.map(n => [n, scatter(n, [{ x: 0, z: 0 }]).children.flatMap(im => { const list = split(im); im.dispose(); return list; })]));
 }
