@@ -49,8 +49,11 @@ const FINISH = `roughnessFactor = clamp(vM.x * (0.75 + 0.25 * roughnessFactor), 
 const RIM = `float rm = pow(1.0 - clamp(dot(normal, geometryViewDir), 0.0, 1.0), 3.0); reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.85, 0.6, 1.25) * rm * 0.55;`;
 const DUST = `float du = smoothstep(-1.6, -7.2, vCave.y); if (du > 0.0) { vec2 dq = vCave.xz + vCave.y * vec2(0.63, 0.81); if (caveNoise(dq * 5.0) * 0.6 + caveNoise(dq * 13.0) * 0.4 < du * 1.1 - 0.05) discard; diffuseColor.rgb *= 1.0 - du * 0.5; }`;
 // the depth of a heap, between the things that stick out of it: more things, too far in to make out
-const PILE = `vec3 pile(vec2 p, vec2 w) { vec2 i = floor(p), f = fract(p); float d1 = 9.0, d2 = 9.0; vec2 id = i; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = vec2(x, y), c = i + g; vec2 q = g + 0.15 + 0.7 * vec2(caveHash(c), caveHash(c + 17.0)) - f; float a = caveHash(c + 5.0) * 3.0; q = mat2(cos(a), -sin(a), sin(a), cos(a)) * q; float d = max(abs(q.x) * (0.8 + caveHash(c + 3.0) * 0.6), abs(q.y)) * 0.6 + length(q) * 0.4; if (d < d1) { d2 = d1; d1 = d; id = c; } else if (d < d2) d2 = d; }
-  float h = caveHash(id + 41.0), e = smoothstep(0.0, 0.34, d2 - d1); vec3 k = h < 0.3 ? vec3(0.115, 0.075, 0.235) : h < 0.55 ? vec3(0.225, 0.090, 0.170) : h < 0.75 ? vec3(0.070, 0.090, 0.215) : h < 0.9 ? vec3(0.17, 0.13, 0.27) : vec3(0.31, 0.17, 0.085); float s = step(0.6, fract(h * 13.0)) * step(0.5, fract(d1 * 7.0 + h * 5.0)); return k * (0.75 + 0.5 * fract(h * 7.0)) * (1.0 - s * 0.35) * mix(0.3, 1.0, e); }
+const PILE = `vec3 pile(vec2 p, vec2 w) {      // cases, trunks and books in crooked rows
+  p.y += (caveNoise(vec2(p.x * 0.45, 3.0)) - 0.5) * 1.3; float ry = p.y / 0.40, row = floor(ry), fy = ry - row, rx = p.x / 1.15 + caveHash(vec2(row, 7.0)) * 9.0, ci = floor(rx), fx = rx - ci, cut = 0.35 + 0.3 * caveHash(vec2(ci, row)), side = step(cut, fx), ww = side > 0.5 ? 1.0 - cut : cut, u = side > 0.5 ? (fx - cut) / ww : fx / ww, h = caveHash(vec2(ci * 2.0 + side, row + 50.0)), h2 = caveHash(vec2(ci * 2.0 + side, row + 90.0));
+  float top = 0.86 + 0.14 * h2, m = min(min(u, 1.0 - u) * ww * 1.15, min(fy, top - fy) * 0.40), e = smoothstep(0.0, 0.055, m); vec3 k = h < 0.3 ? vec3(0.115, 0.075, 0.235) : h < 0.55 ? vec3(0.235, 0.090, 0.160) : h < 0.75 ? vec3(0.065, 0.100, 0.200) : h < 0.9 ? vec3(0.17, 0.13, 0.27) : vec3(0.31, 0.17, 0.085);
+  float strap = smoothstep(0.05, 0.035, min(abs(u - 0.24), abs(u - 0.76)) * ww * 1.15), clasp = strap * step(abs(fy - top * 0.62), 0.10), pages = step(0.7, h2) * step(0.12, fy) * step(fy, top - 0.12) * step(0.12, u); k = mix(k * (0.8 + 0.4 * h2), vec3(0.13, 0.060, 0.050), strap * step(h2, 0.7)); k = mix(k, vec3(0.62, 0.38, 0.14), clasp * step(h2, 0.7)); k = mix(k, vec3(0.40, 0.33, 0.30) * (0.7 + 0.3 * fract(fy * 9.0)), pages * 0.8);
+  return k * mix(0.22, 1.0, e) * (0.75 + 0.35 * fy); }
 `;
 // what would stand between the third-person camera and the hero thins out
 const NEAR = `if (!isOrthographic && distance(cameraPosition.xz, uHero.xy) > 0.6) { float nd = length(vViewPosition); if (nd < 3.0 && fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.0671, 0.00584)))) > (nd - 1.5) / 1.5) discard; }\n`;
@@ -155,7 +158,7 @@ export default {
   },
   surfaces: {
     floor: { material: ctx => floorMat(ctx, 0) },
-    wall: { surface: 'cloth', color: '#ffffff', low: '#8d84a4', profile: lean, light: RIM, pars: PILE, fragment: NEAR + 'diffuseColor.rgb *= pile(vec2(abs(vCaveN.x) > abs(vCaveN.y) ? vCave.z : vCave.x, vCave.y / max(caveCut(vCaveN), 0.1)) * 1.9, vCave.xz) * 0.62;' },
+    wall: { surface: 'cloth', color: '#ffffff', low: '#8d84a4', profile: lean, light: RIM, pars: PILE, fragment: NEAR + 'diffuseColor.rgb *= pile(vec2(abs(vCaveN.x) > abs(vCaveN.y) ? vCave.z : vCave.x, vCave.y / max(caveCut(vCaveN), 0.1)), vCave.xz) * 0.8;' },
     cap: { surface: 'cloth', color: '#4c3a70', dark: '#4c3a70', rough: 1.3, fragment: NEAR + `if (caveField(vCave.xz).r < ${(-EDGE).toFixed(2)}) discard;` },
     ceiling: { material: unseen },
     pit: { depth: 8, top: '#6a4a78', deep: '#241a48', surface: 'planks', fragment: DUST, light: 'reflectedLight.indirectDiffuse += diffuseColor.rgb * 0.12;', fluid: unseen },
@@ -227,7 +230,7 @@ function build(ctx) {
       const n = run.v.length; let acc = r() * gap, along = 0;
       for (let i = 1; i < n + (run.closed ? 1 : 0); i++) {
         const u = run.v[i - 1], v = run.v[i % n], ax = o.pos[u * 2], az = o.pos[u * 2 + 1], bx = o.pos[v * 2], bz = o.pos[v * 2 + 1], l = Math.hypot(bx - ax, bz - az); along += l; acc -= l; if (acc > 0) continue; acc += gap;
-        const x = bx, z = bz, [gx, gz] = gradient(floor, rock, x, z, 0.6), ry = Math.atan2(gx, gz), H = wallH * high(x, z), a = [gx, gz], shelf = wav(x * 1.1 + 70, z * 1.1) > 0.3 && H > 2.6, near = !free(x, z, 2.6), tx = -gz, tz = gx;
+        const x = bx, z = bz, [gx, gz] = gradient(floor, rock, x, z, 0.6), ry = Math.atan2(gx, gz), H = wallH * high(x, z), a = [gx, gz], shelf = wav(x * 1.1 + 70, z * 1.1) > 0.3 && H > 2.6 && free(x, z, 4.6), near = !free(x, z, 2.3), al = near ? null : alcove(x, z), in_ = al ? Math.hypot(al[0], al[1]) : 0, tx = -gz, tz = gx;
         if (near) continue;
         if (shelf) {                                       // here somebody once began to sort them
           for (let k = 0, y = 0.12; y < H - 0.6; k++, y += 1.02) {
@@ -235,11 +238,11 @@ function build(ctx) {
             const t = one(); lay(heap, t.g, x + gx * (f + 0.02) + tx * (r() - 0.5) * 0.2, y + 0.05, z + gz * (f + 0.02) + tz * (r() - 0.5) * 0.2, ry + (r() - 0.5) * 0.9, Math.min(0.95, 0.82 / t.h) * (0.85 + r() * 0.2), dye(x, z), { a, sh: 0.8 + r() * 0.3 });
           }
         } else for (let y = at(pit, x, z) < 0.5 ? -5 + r() : -0.1 + r() * 0.3; y < H - 0.15; y += tierN * (0.8 + r() * 0.5)) {
-          const t = one(), y1 = clamp(y / H, 0, 1), f = (y < 0 ? y * 0.12 : 0) + lean(x, y1, z) - 0.12 + r() * 0.12, big = 1.32 - y1 * 0.15 + r() * 0.4, up = r() < 0.4, j = (r() - 0.5) * 0.5;
+          const t = one(), y1 = clamp(y / H, 0, 1), f = (y < 0 ? y * 0.12 : 0) - in_ * clamp(y * 2, 0.4, 1) + lean(x, y1, z) - 0.12 + r() * 0.12, big = 1.32 - y1 * 0.15 + r() * 0.4, up = r() < 0.4, j = (r() - 0.5) * 0.5;
           lay(heap, t.g, x + gx * f + tx * j, y, z + gz * f + tz * j, ry + (r() - 0.5) * 1.5, big, dye(x, z), { a, rx: up ? (r() - 0.5) * 0.5 : (r() - 0.5) * 1.6, rz: up ? (r() - 0.5) * 0.6 : (r() - 0.5) * 3, sh: (0.55 + 0.5 * y1) * (0.75 + r() * 0.45) });
         }
         // the top of the heap, against the stars
-        for (let q = 0; q < (low ? 1 : 2); q++) { const d = 0.15 + r() * (EDGE - 0.4), X = x - gx * d + tx * (r() - 0.5) * 0.7, Z = z - gz * d + tz * (r() - 0.5) * 0.7; if (at(rock, X, Z) > -0.1) continue; const t = one(), tall = r(); lay(heap, tall < 0.05 ? G(K.tallClock) : tall < 0.09 ? things.umbrella : t.g, X, wallH * high(X, Z) + 0.1 + r() * 0.15, Z, r() * TAU, tall < 0.05 ? 0.8 : 1.1 + r() * 0.45, dye(x, z), { a, rx: (r() - 0.5) * 0.9, rz: (r() - 0.5) * 0.9, sh: 0.8 + r() * 0.35 }); }
+        for (let q = 0; q < (low ? 1 : 2); q++) { const d = 0.15 + in_ + r() * Math.max(0.2, EDGE - 0.4 - in_), X = x - gx * d + tx * (r() - 0.5) * 0.7, Z = z - gz * d + tz * (r() - 0.5) * 0.7; if (at(rock, X, Z) > -0.1) continue; const t = one(), tall = r(); lay(heap, tall < 0.05 ? G(K.tallClock) : tall < 0.09 ? things.umbrella : t.g, X, wallH * high(X, Z) + 0.1 + r() * 0.15, Z, r() * TAU, tall < 0.05 ? 0.8 : 1.1 + r() * 0.45, dye(x, z), { a, rx: (r() - 0.5) * 0.9, rz: (r() - 0.5) * 0.9, sh: 0.8 + r() * 0.35 }); }
       }
     }
     // and its outside, down into the dust
@@ -251,7 +254,7 @@ function build(ctx) {
   }
   if (floor.pitKind) {                                     // the sides of the holes are heaps too
     const e = ctx.fill(k => Math.min(pit[k], rock[k] + 0.6)); let acc = 0;
-    for (const run of ctx.runs(e)) for (let i = 1; i < run.v.length; i++) { const u = run.v[i - 1], v = run.v[i], x = e.pos[v * 2], z = e.pos[v * 2 + 1]; acc -= Math.hypot(x - e.pos[u * 2], z - e.pos[u * 2 + 1]); if (acc > 0) continue; acc += low ? 1.8 : 1.0; if (at(pit, x, z) > 0.4) continue; const [gx, gz] = gradient(floor, pit, x, z, 0.8), ry = Math.atan2(-gx, -gz); for (let y = -0.95 - r() * 0.5; y > -5.5; y -= 1.0 + r() * 0.4) { const t = one(), f = -0.05 - y * 0.02; lay(heap, t.g, x + gx * f, y, z + gz * f, ry + (r() - 0.5) * 1.6, 1.25 + r() * 0.5, dye(x, z), { rx: (r() - 0.5) * 1.5, rz: (r() - 0.5) * 2.6, sh: 0.7 + r() * 0.35 }); } }
+    for (const run of ctx.runs(e)) for (let i = 1; i < run.v.length; i++) { const u = run.v[i - 1], v = run.v[i], x = e.pos[v * 2], z = e.pos[v * 2 + 1]; acc -= Math.hypot(x - e.pos[u * 2], z - e.pos[u * 2 + 1]); if (acc > 0) continue; acc += low ? 1.8 : 1.0; if (at(pit, x, z) > 0.4) continue; const [gx, gz] = gradient(floor, pit, x, z, 0.8), ry = Math.atan2(-gx, -gz); for (let y = -1.25 - r() * 0.5; y > -5.6; y -= 1.0 + r() * 0.4) { const t = one(), f = -0.05 - y * 0.02; lay(heap, t.g, x + gx * f, y, z + gz * f, ry + (r() - 0.5) * 1.6, 1.25 + r() * 0.5, dye(x, z), { rx: (r() - 0.5) * 1.5, rz: (r() - 0.5) * 2.6, sh: 0.7 + r() * 0.35 }); } }
   }
   // ---- one big thing in every room, on the wall you see first
   const SETS = { start: [arrivals], den: [giantTeddy, sockLine, clockWall], side: [reading, umbrellaTree], lair: [stairWell, doorStack], gulf: [umbrellaTree], boss: [lanternPeak] }, turn = {};

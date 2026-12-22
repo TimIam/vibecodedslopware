@@ -8,7 +8,7 @@ export default {
   gap: [6, 13],                                            // enough nothing between the islands to see that they are islands
   pit: { kind: 'void', bridges: ['solid', 'clear'], width: [7, 10], pools: 0.45 },
   surface: { kind: 'lint', share: 0.2 },
-  lights: { name: 'lamp', every: 8.5, y: 1.95, out: 0.5, r: 0.22, colors: ['#ffb45e', '#ffb45e', '#ffbe72', '#ffb45e', '#ff93ad', '#b592ff'] },
+  lights: { name: 'lamp', every: 8.5, y: 1.95, out: 0.5, r: 0.22, colors: ['#ffb45e', '#ffb45e', '#ffbe72', '#ffb45e', '#ff93ad', '#a78ae6'] },
   props: [
     { name: 'claims_counter', r: 0.8, where: 'wall', per: 1.1, s: [1, 1], rooms: ['boss'], gap: 0.72 },
     { name: 'luggage_tower', r: 0.62, where: 'wall', per: 0.75, s: [0.85, 1.1] },
