@@ -374,3 +374,333 @@ def boss_doorbuster(m):
                 out['m' + b + L] = P(s=1 - .55 * f)
         return out
     scatter2(m, tg, 2.4, last, hop=0.05)
+
+
+# ------------------------------------------------------------------ boss_liquidator
+
+def lathe2(m, c, prof, n, colf, col, bone, mat, w=None, thr=80, sq=1.0, off=None, rot=None, cap=False):
+    """Upright lathe whose colour follows angle and height. prof [(radius, z)], colf(angle from the front in degrees -180..180, i),
+    off(i, a) -> Vector added; w(i) -> weights of ring i."""
+    R = _rot3(rot); vs, fs, fc, wl = [], [], [], []; c = V(c)
+    for i, (r, z) in enumerate(prof):
+        for k in range(n):
+            a = math.tau * k / n; p = V((math.sin(a) * r, -math.cos(a) * r * (sq[i] if isinstance(sq, (list, tuple)) else sq), z)) + (off(i, a) if off else V((0, 0, 0)))
+            vs.append(c + R @ p); wl.append(w(i) if w else {bone: 1.0})
+    for i in range(len(prof) - 1):
+        for k in range(n):
+            q = (k + 1) % n; fs.append([i * n + k, i * n + q, (i + 1) * n + q, (i + 1) * n + k]); a = math.degrees(math.tau * (k + .5) / n); fc.append(colf(a - 360 if a > 180 else a, i))
+    if cap:
+        fs.append(list(range((len(prof) - 1) * n, len(prof) * n))); fc.append(None)
+    return push(m, vs, fs, col, bone, mat, thr, None, fc, wl)
+
+
+def _rot3(rot):
+    return Matrix.Identity(3) if rot is None else rot if isinstance(rot, Matrix) else Euler([rad(a) for a in rot], 'XYZ').to_matrix()
+
+
+@model('boss_liquidator', tris=28000, size=4.6)
+def boss_liquidator(m):
+    INK = C('#141018'); INK2 = C('#2b2030'); BLD = C('#a3121c'); BLD2 = C('#5c0c18'); HOT = C('#ff2a1c'); WRM = C('#ffc24a'); GLD = C('#d8a53a'); GLDD = C('#8a5f1e')
+    WHT = C('#f3ecdc'); PAP = C('#e9e0ca'); PNK = C('#d8a0a0'); STL = C('#aeb8c2'); WOOD_ = C('#7a3f22'); WOODD = C('#4a2414'); BRK = C('#b0573c'); SLT = C('#3f5566'); CRM = C('#f0dcb0'); TEA = C('#2f8a86')
+    monlib.MATS['liquid'] = (0.16, 0.0)
+    LQ, PW, PA, TI = 'liquid', 'srfw_paint_worn', 'srfw_paper', 'srfw_timber'
+    d_style(m, {'matte': LQ}, low=0.0, ao=0.5, cool=(0.72, 0.66, 0.98), warm=(1.06, 1.02, 0.98), dirt=C('#1a0a10'))
+    m.voxel = 0.05; m.fuse_share = 6500; m.noise = 0.12; m.floor = {'death'}; m.planted = set()
+
+    # ---- bones
+    SH = {1: V((0.92, 0.12, 2.86)), -1: V((-0.92, 0.12, 2.86))}; EL = {1: V((1.52, -0.02, 2.2)), -1: V((-1.56, 0.1, 2.16))}; HA = {1: V((1.28, -0.92, 2.12)), -1: V((-1.4, -0.72, 1.86))}
+    m.bone('body', (0, 0.12, 0.5)); m.bone('waist', (0, 0.12, 1.3), 'body'); m.bone('chest', (0, 0.12, 2.0), 'waist'); m.bone('head', (0, -0.08, 3.12), 'chest'); HF = Fr((0, -0.24, 3.42), (4, 0, 0)); H = HF.p
+    m.bone('jaw', H(0, 0.02, -0.12), 'head'); m.bone('eyes', H(0, -0.28, 0.12), 'head')
+    for s, L in ((1, 'L'), (-1, 'R')):
+        m.bone('arm' + L, SH[s], 'chest'); m.bone('fore' + L, EL[s], 'arm' + L); m.bone('hand' + L, HA[s], 'fore' + L)
+    m.bone('gavel', HA[-1], 'handR'); m.bone('shop', HA[1] + V((0.02, -0.12, 0.16)), 'handL'); m.bone('pool', (0, 0.05, 0.0))
+
+    # ---- the pool, and the column that stands up out of it
+    m.ell((0, 0.1, 0.0), (1.35, 1.15, 0.1), INK, 'pool'); rn = random.Random(8)
+    for k in range(9):
+        a = math.tau * k / 9 + .2; r = 1.25 + .28 * math.sin(k * 2.3); m.ell((r * math.sin(a), .1 - r * .9 * math.cos(a), 0.0), (.34 + .1 * (k % 3), .3 + .08 * (k % 2), .07), BLD2 if k % 2 else INK, 'pool')
+    R_ = lambda a: 1.75 + .22 * math.sin(3 * a + .6) + .16 * math.sin(5 * a) + .07 * math.sin(11 * a)
+    vs = [V((0, .1, .035))]; fs = []; fc = []; N_ = 44
+    for q_, z in ((.72, .035), (.93, .034), (1.0, .004)):
+        vs += [V((math.sin(math.tau * k / N_) * R_(math.tau * k / N_) * q_, .1 - math.cos(math.tau * k / N_) * R_(math.tau * k / N_) * q_, z)) for k in range(N_)]
+    for k in range(N_):
+        n_ = (k + 1) % N_; fs.append([0, 1 + k, 1 + n_]); fc.append(INK)
+        for j in range(2):
+            fs.append([1 + j * N_ + k, 1 + (j + 1) * N_ + k, 1 + (j + 1) * N_ + n_, 1 + j * N_ + n_]); fc.append(mix(INK, BLD, .45) if j == 0 else BLD)
+    push(m, vs, fs, INK, 'pool', LQ, 180, None, fc, None)
+    m.cap((0, .15, .1), (0, .14, 1.5), .72, .46, INK, 'body'); m.cap((0, .14, 1.3), (0, .12, 1.8), .46, .5, INK, 'waist')
+    for k in range(13):                                                    # it runs down him and out across the floor
+        a = math.tau * k / 13; sa, ca = math.sin(a), -math.cos(a); w = .1 * math.sin(k * 1.9); c = BLD if k % 3 == 1 else INK if k % 3 else INK2; tw = .35
+        q = [V((sa * .4, .13 + ca * .32, 1.75)), V((math.sin(a + tw * .3) * .52, .13 - math.cos(a + tw * .3) * .44, 1.2)), V((math.sin(a + tw * .7) * (.74 + w), .13 - math.cos(a + tw * .7) * (.62 + w), .6)), V((math.sin(a + tw) * (1.12 + w), .1 - math.cos(a + tw) * (.95 + w), .12)), V((math.sin(a + tw * 1.2) * (1.45 + 1.6 * w), .1 - math.cos(a + tw * 1.2) * (1.25 + 1.4 * w), .03))]
+        m.tube(q, [.13, .17, .2, .17, .1], c, bones=['waist', 'body', 'body', 'pool', 'pool'], n=8, sub=2)
+    # ---- shoulders, sleeves: the coat is wet all the way through
+    m.ell((0, .16, 2.62), (.86, .5, .42), INK, 'chest'); m.ell((0, .2, 2.2), (.6, .4, .5), INK, 'chest')
+    for s, L in ((1, 'L'), (-1, 'R')):
+        m.ell(SH[s] + V((.05 * s, 0, .06)), (.42, .4, .34), INK, 'arm' + L); d2 = (HA[s] - EL[s]).normalized()
+        m.cap(SH[s], EL[s], .32, .25, INK, 'arm' + L); m.cap(EL[s], HA[s] - d2 * .24, .25, .31, INK, 'fore' + L)
+        for k in range(5):                                                 # drips off the shoulder and the sleeve
+            u = k / 4; p = SH[s].lerp(EL[s], .1 + .75 * u) + V((.16 * s, (-.22 if k % 2 else .16), -.1)); l_ = (.42, .26, .55, .3, .4)[k]
+            m.tube([p + V((0, 0, .15)), p, p + V((0, 0, -l_ * .7)), p + V((0, 0, -l_))], [.1, .09, .04, .06], BLD if k % 2 == 0 else INK, 'arm' + L, n=7, sub=2)
+        for k in range(3):
+            p = EL[s].lerp(HA[s], .25 + .28 * k) + V((0, 0, -.2)); l_ = (.5, .72, .38)[k]
+            m.tube([p + V((0, 0, .15)), p, p + V((0, 0, -l_ * .7)), p + V((0, 0, -l_))], [.13, .1, .045, .07], INK if k % 2 else BLD, 'fore' + L, n=7, sub=2)
+
+    # ---- front: a red waistcoat, wide lapels
+    def cv(a, i):
+        a = abs(a); return BLD if a < 34 - 2 * i else (GLD if a < 38 - 2 * i else INK)
+    lathe2(m, (0, .12, 0), [(.52, 1.5), (.5, 1.72), (.58, 2.0), (.7, 2.3), (.78, 2.56), (.7, 2.8)], 48, cv, INK, 'chest', LQ, sq=[.86, .84, .8, .76, .72, .7], w=lambda i: {'waist': 1.0} if i == 0 else {'waist': .5, 'chest': .5} if i == 1 else {'chest': 1.0})
+    for k in range(4):
+        m.ell((0, -.36 - .024 * k, 1.68 + .22 * k), (.05, .035, .05), GLD, 'chest', fuse=None, mat=PW, sub=2)
+    for s in (1, -1):                                                      # lapels
+        f = stand((.3 * s, -.5, 2.42), (.18 * s, .12, 1), (.38 * s, -1, .22))
+        plate(m, f, [(-.26 * s, -.72), (.0, -.42), (.28 * s, -.12), (.2 * s, .02), (.34 * s, .12), (.16 * s, .42), (-.1 * s, .4)], .05, INK2, 'chest', .015, mat=LQ); plate(m, Fr(f.p(0, .02, 0), f.R), [(-.3 * s, -.8), (.03 * s, -.46), (.33 * s, -.13), (.25 * s, .02), (.39 * s, .13), (.2 * s, .46), (-.12 * s, .44)], .04, BLD, 'chest', .012, mat=LQ)
+    # collar: stands up behind the wig like a blade
+    cg = []
+    for i in range(13):
+        a = rad(-122 + 244 * i / 12); u = abs(i - 6) / 6; pk = .5 + .3 * math.sin(math.pi * min(1, u * 1.25)) - .12 * u + (.12 if i % 2 == 0 else 0)
+        cg.append([V((math.sin(a) * r_, .1 + math.cos(a) * r_ * .8 + .05 * j, 2.78 + pk * j / 3 - .12 * u)) for j, r_ in enumerate((.52, .68, .84, 1.04))])
+    pc = sheet(m, cg, .05, INK, 'chest', mat=LQ, hem=GLD, thr=70); _lining(pc, V((0, 0, 3.2)), BLD)
+
+    lathe2(m, (0, .12, 0), [(.46, 1.4), (.575, 1.43), (.575, 1.57), (.46, 1.6)], 24, lambda a, i: GLD if abs(a) < 14 else BLD, BLD, 'waist', LQ, sq=.86)     # a sash over the join
+    # ---- the cape: black outside, red inside, running into the pool
+    RW = [(2.84, .74, .5), (2.4, 1.0, .7), (1.8, 1.14, .92), (1.2, 1.26, 1.14), (.6, 1.5, 1.42), (.06, 1.95, 1.85)]; NC = 5; cb = {}
+    def CP(a, j):
+        l_ = int(min(4, math.floor(j))); return CP0(a, l_).lerp(CP0(a, l_ + 1), j - l_)
+    CP0 = lambda a, j: V((math.sin(a) * RW[j][1] * (1 + .05 * math.sin(a * 9) * j / 5), .16 + math.cos(a) * RW[j][2] * (1 + .05 * math.sin(a * 9) * j / 5), RW[j][0]))
+    for c in range(NC):
+        a = rad(-100 + 200 * (c + .5) / NC); m.bone('cp%d' % c, CP(a, 1), 'chest'); m.bone('cq%d' % c, CP(a, 3), 'cp%d' % c)
+        dangle(m, ['cp%d' % c, 'cq%d' % c], CP(a, 5), freq=1.0, damp=.35, hang=.0, lim=24, floor=.04, drive=lambda cl, t, c=c: V((0, 1.4 + 1.6 * sn(t, .17 * c), 0)))
+
+    def cw(i, jj):
+        a_ = cw0(i, jj // 2); b_ = cw0(i, (jj + 1) // 2); return {k: (a_.get(k, 0) + b_.get(k, 0)) / 2 for k in set(a_) | set(b_)}
+
+    def cw0(i, j):
+        x = i / 20 * NC - .5; lo = max(0, min(NC - 1, int(math.floor(x)))); hi = max(0, min(NC - 1, lo + (1 if x > lo else 0))); u = max(0, min(1, x - lo)); w = {}
+        for c, q in ((lo, 1 - u), (hi, u)):
+            for b, z in ({0: {'chest': 1}, 1: {'chest': .7, 'cp%d' % c: .3}, 2: {'cp%d' % c: 1}, 3: {'cp%d' % c: .5, 'cq%d' % c: .5}, 4: {'cq%d' % c: 1}, 5: {'cq%d' % c: 1}}[j]).items():
+                w[b] = w.get(b, 0) + z * q
+        return {b: x_ for b, x_ in w.items() if x_ > .01}
+    g = [[CP(rad(-100 + 200 * i / 20), j / 2) + V((0, 0, (.16 if i % 2 else 0) if j == 0 else (.1 * (i % 2) if j == 10 else 0))) for j in range(11)] for i in range(21)]
+    pc = sheet(m, g, .05, INK, mat=LQ, w=cw, colf=lambda i, j: mix(INK2 if i % 2 else INK, BLD2, min(1, (j / 9) ** 2.2)), hem=BLD); _lining(pc, V((0, -.3, 1.6)), BLD)
+
+    for k, (w, z, h_) in enumerate((('ALL', 1.7, .3), ('MUST', 1.34, .3), ('GO', .98, .3))):       # the last banner any shop puts up
+        jn = min(range(100), key=lambda q_: abs(CP(math.pi * 0, q_ / 20).z - z - .14)) / 20; o = CP(0, jn)
+        dn = (CP(0, jn - .2) - CP(0, jn + .2)).normalized(); fb = stand(o + V((0, .07, 0)), dn, (0, 1, 0)); b = 'cp2' if k < 1 else 'cq2'
+        rbox(m, fb.p(0, 0, 0), (1.02 - .06 * k, .03, .345), C('#f4d23c') if k != 1 else C('#d5342c'), b, rot=fb.R, bevel=.01, mat=PA)
+        txt(m, Fr(fb.p(0, -.016, -h_ / 2 + .02), fb.R), w, h_ - .04, C('#b0121a') if k != 1 else WHT, b, lift=.006, w=.86, th=.055)
+    # ---- the head: tar with a smile in it
+    m.ell(H(0, 0, .1), (.31, .32, .4), INK, 'head'); m.ell(H(0, -.06, -.16), (.25, .25, .24), INK, 'head'); m.cap((0, .08, 2.75), H(0, .05, -.1), .22, .2, INK, 'head')
+    m.cap(H(0, -.24, .1), H(0, -.42, -.08), .055, .085, INK2, 'head')                       # a long nose, dripping
+    m.tube([H(0, -.42, -.07), H(0, -.43, -.16), H(0, -.43, -.25)], [.06, .03, .042], BLD, 'head', n=7, sub=2)
+    for s in (1, -1):
+        m.cap(H(.05 * s, -.29, .16), H(.27 * s, -.24, .27), .05, .035, INK2, 'head')
+    m.ell(H(0, -.1, -.37), (.27, .26, .13), INK, 'jaw', fuse='b'); m.cap(H(0, -.2, -.42), H(0, -.3, -.66), .13, .04, INK, 'jaw', fuse='b')
+    for x, l_ in ((-.13, .24), (.11, .32), (.2, .16)):
+        m.tube([H(x, -.2, -.42), H(x, -.24, -.42 - l_ * .6), H(x, -.24, -.42 - l_)], [.06, .028, .04], BLD if l_ > .3 else INK, 'jaw', fuse='b', n=6, sub=2)
+    e = H(-.135, -.33, .13); m.ell(e, (.075, .035, .05), HOT, 'eyes', rot=HF.r((0, 14, 0)), fuse=None, mat='glow')
+    e = H(.135, -.345, .13); m.ell(e, (.085, .035, .075), HOT, 'eyes', fuse=None, mat='glow'); m.torus(H(.14, -.37, .13), .115, .02, GLD, 'eyes', rot=HF.r((90, 0, 0)), n=16, m=5, mat=PW)     # an eyeglass, for valuations
+    m.bone('fob', H(.25, -.34, .1), 'head'); mc = [H(.25, -.34, .1), H(.34, -.36, -.18), H(.32, -.36, -.5)]; m.tube(mc, .012, GLD, 'fob', fuse=None, mat=PW, n=4, sub=3); dangle(m, ['fob'], mc[2], freq=1.7, damp=.12, lim=40)
+    # the grin: far too wide, lit from behind
+    gr = [(-.29, .02), (-.17, -.1), (0, -.14), (.17, -.1), (.29, .02), (.17, -.22), (0, -.28), (-.17, -.22)]
+    plate(m, Fr(H(0, -.255, -.08), HF.R), [gr[i] for i in (0, 7, 6, 5, 4, 3, 2, 1)], .02, HOT, 'head', .005, mat='glow', fn=lambda v: V((v.x, v.y + .9 * v.x * v.x, v.z)))
+    for k in range(9):
+        x = -.24 + .06 * k; zt = -.11 - .115 * math.cos(x * 5.6) + .02; dp = -.3 + .9 * x * x
+        rbox(m, H(x, dp, zt - .035), (.05, .035, .085), GLD if k == 2 else WHT, 'head', rot=HF.r((0, 30 * x, 260 * -x * .3)), bevel=.012, mat=PA)
+        if k not in (0, 8):
+            rbox(m, H(x, dp + .01, -.33 + 1.1 * x * x), (.05, .035, .075), WHT, 'jaw', rot=HF.r((0, -30 * x, 0)), bevel=.012, mat=PA)
+    # ---- the wig: till rolls
+    red = C('#d5342c')
+
+    def roll(p, ax, r, L_, bone, n=12):
+        rings(m, V(p) - V(ax).normalized() * L_ / 2, ax, [(r * .3, .012), (r * .45, 0), (r * .92, 0), (r, .012), (r, L_ * .5), (r, L_ - .012), (r * .92, L_), (r * .45, L_), (r * .3, L_ - .012)], [INK, PNK, WHT, WHT, PAP, WHT, PNK, INK], WHT, bone, n=n, mat=PA, thr=50)
+    m.ell(H(0, .08, .28), (.35, .36, .32), PAP, 'head', fuse=None, mat=PA)
+    for j, (el, n_, r) in enumerate(((14, 7, .13), (40, 6, .125), (66, 4, .115))):
+        for k in range(n_):
+            a = rad(-118 + 236 * (k + .5) / n_) if j else rad(-126 + 252 * k / (n_ - 1)); ce, se = math.cos(rad(el)), math.sin(rad(el))
+            if j == 0 and abs(k - 3) < 0:
+                continue
+            d = HF.d(math.sin(a) * ce, math.cos(a) * ce, se); roll(H(0, .06, .27) + d * .4, HF.d(math.cos(a), -math.sin(a), .0), r, .3 if j else .28, 'head')
+    for x in (-.24, 0, .24):                                               # the fringe
+        roll(H(x, -.27 - .05 * (x == 0), .44 + .06 * (x == 0)), HF.d(1, x * 1.2, 0), .125, .25, 'head')
+    roll(H(0, .02, .74), HF.d(1, 0, 0), .15, .34, 'head')
+    for s, L in ((1, 'L'), (-1, 'R')):                                     # two long falls of them to the chest
+        pts = [H(.43 * s, .0, .16), H(.5 * s, -.06, -.12), H(.52 * s, -.14, -.42), H(.5 * s, -.2, -.72), H(.47 * s, -.25, -.98)]; bs = []
+        for k in range(4):
+            b = 'wig%s%d' % (L, k); m.bone(b, pts[k], 'head' if k == 0 else bs[-1]); bs.append(b); c = pts[k].lerp(pts[k + 1], .45)
+            for dy in (-.12, .13):
+                roll(c + V((0, dy, 0)), (1, .1 * s, 0), .145 - .008 * k, .3 - .02 * k, b)
+        dangle(m, bs, pts[4], freq=1.6, damp=.2, lim=26)
+    def strip(nm, top, dirs, wd, par, floor=.05):                          # receipts, printed and unrolling
+        pts = [V(top)]; bs = []
+        for d in dirs:
+            pts.append(pts[-1] + V(d))
+        for k in range(len(dirs)):
+            b = '%s%d' % (nm, k); m.bone(b, pts[k], par if k == 0 else bs[-1]); bs.append(b)
+        sd = V((1, 0, 0)); g = []
+        for k in range(len(pts)):
+            g.append([pts[k] + sd * wd * q for q in (-.5, .5)]);
+            if k < len(pts) - 1:
+                g.append([pts[k].lerp(pts[k + 1], .5) + sd * wd * q for q in (-.5, .5)])
+        sheet(m, g, .02, WHT, mat=PA, colf=lambda i, j: WHT if i % 2 else PAP, hem=red, w=lambda i, j: {bs[min(len(bs) - 1, i // 2)]: 1.0})
+        for k in range(len(dirs)):
+            mid = pts[k].lerp(pts[k + 1], .5); f = stand(mid, pts[k] - pts[k + 1], (0, 1, .2)); ln = V(dirs[k]).length
+            flat(m, f, [[(-wd * .36, z), (wd * w_, z), (wd * w_, z + .03), (-wd * .36, z + .03)] for z, w_ in ((-.4 * ln, .3), (-.2 * ln, .1), (0, .34), (.2 * ln, .2))], INK, bs[k], PA, .016)
+        dangle(m, bs, pts[-1], freq=.9, damp=.22, hang=.4, floor=floor, lim=50, drive=lambda c, t: (1.0 * sn(t, .2), 1.6 + 1.4 * sn(2 * t), .6))
+    for i, x in enumerate((-.22, .04, .27)):
+        strip('rc%d' % i, H(x, .46, .25), [(x * .5, .34, -.32), (x * .4, .2, -.5), (x * .3, .16, -.55), (x * .5, .22, -.5 - .1 * i)], .24, 'head')
+    # cravat
+    for k, (w, z) in enumerate(((.34, 2.98), (.4, 2.84), (.32, 2.7))):
+        plate(m, stand((0, -.42 - .05 * k, z), (0, .1, 1), (0, -1, .15)), [(-w / 2, -.17), (-w / 4, -.1), (0, -.2), (w / 4, -.1), (w / 2, -.17), (w * .3, .08), (-w * .3, .08)], .04, WHT if k % 2 == 0 else PAP, 'chest', .012, mat=PA)
+    m.ell((0, -.5, 2.99), (.07, .05, .07), HOT, 'chest', fuse=None, mat='glow', sub=2); m.torus((0, -.49, 2.99), .085, .02, GLD, 'chest', rot=(90, 0, 0), n=12, m=5, mat=PW)
+
+    # ---- hands: auctioneer's gloves, fingers dipped
+    for s, L in ((1, 'L'), (-1, 'R')):
+        d2 = (HA[s] - EL[s]).normalized(); rings(m, HA[s] - d2 * .26, d2, [(.27, 0), (.33, .02), (.33, .11), (.26, .13), (.2, .05)], [GLD, GLD, GLD, INK], GLD, 'fore' + L, n=16, mat=PW); rings(m, HA[s] - d2 * .15, d2, [(.2, 0), (.23, .04), (.19, .13)], None, WHT, 'fore' + L, n=12, mat=PA)
+    # ---- the gavel, which is also the axe
+    hd = V((-.1, .06, 1)).normalized(); h0 = HA[-1] - hd * .85; h1 = HA[-1] + hd * 1.75; GF = stand(h1, hd, (1, 0, 0)); gx = V((0, -1, .06)).normalized(); gx = (gx - hd * gx.dot(hd)).normalized()
+    m.cyl(h0, h1 + hd * .3, .062, WOODD, 'gavel', n=10, mat=TI)
+    for u in (.02, .5, 1.05, 1.62, 2.3):
+        rings(m, h0 + hd * u, hd, [(.07, 0), (.088, .02), (.088, .08), (.07, .1)], None, GLD if u < 2 else GLDD, 'gavel', n=10, mat=PW)
+    m.ell(h0 - hd * .06, .11, GLD, 'gavel', fuse=None, mat=PW)
+    prof = [(.0, -.78), (.36, -.78), (.42, -.73), (.42, -.58), (.36, -.54), (.35, -.44), (.29, -.38), (.29, -.1), (.33, -.06), (.33, .1), (.29, .14), (.29, .3), (.22, .34), (.18, .42), (0, .42)]
+    rings(m, h1, -gx, [(r, -z if False else z) for r, z in prof], [WOOD_, GLDD, WOOD_, GLD, WOODD, WOOD_, WOOD_, GLD, GLD, GLD, WOOD_, WOOD_, GLD, GLD], WOOD_, 'gavel', n=18, mat=TI, thr=40)
+    for r, z0, z1, c in ((.435, -.72, -.6, GLD), (.345, -.06, .1, GLD)):
+        rings(m, h1, -gx, [(r - .03, z0 - .015), (r, z0), (r, z1), (r - .03, z1 + .015)], None, c, 'gavel', n=18, mat=PW, cap=False)
+    sidev = hd.cross(gx).normalized(); bf = Fr(h1, Matrix((-gx, sidev, hd)).transposed() if Matrix((-gx, sidev, hd)).determinant() > 0 else Matrix((-gx, -sidev, hd)).transposed())
+    arc = [(.98 + .1 * math.cos(rad(q)) - .0, .74 * math.sin(rad(q))) for q in (-90, -60, -30, 0, 30, 60, 90)]; bl = [(.36, -.14), (.62, -.24), (.86, -.8)] + [(x + .16 * math.cos(math.asin(max(-1, min(1, z / .8)))), z) for x, z in arc[1:-1]] + [(.86, .8), (.62, .24), (.36, .14)]
+    plate(m, Fr(bf.p(0, .035, 0), bf.R), bl, .07, STL, 'gavel', .03, mat=PW, cells=.25); edge = [(x + .035, z) for x, z in bl[2:-2]]
+    m.tube([bf.p(x, 0, z) for x, z in edge], .034, HOT, 'gavel', fuse=None, mat='glow', n=6, sub=2)
+    for x, z, l_ in ((1.0, -.72, .34), (.86, -.5, .22), (1.13, -.3, .2)):
+        o = bf.p(x, 0, z); m.tube([o + V((0, 0, .06)), o - V((0, 0, l_ * .6)), o - V((0, 0, l_))], [.045, .02, .036], BLD, 'gavel', fuse=None, mat=LQ, n=7, sub=2)
+    # right hand round the haft
+    o = HA[-1]; m.ell(o + V((-.07, .06, 0)), (.15, .15, .19), WHT, 'handR', fuse=None, mat=PA)
+    for k in range(4):
+        c = o + hd * (.13 - .095 * k); m.tube([c + V((-.17, .03, 0)), c + V((-.13, -.12, 0)), c + V((.03, -.15, -.01)), c + V((.13, -.05, -.02))], [.055, .056, .052, .04], WHT, 'handR', fuse=None, mat=PA, n=7, sub=2); m.ell(c + V((.13, -.02, -.02)), (.045, .05, .045), BLD, 'handR', fuse=None, mat=LQ, sub=1)
+    m.tube([o + V((-.06, .14, .1)), o + V((.08, .14, .16)), o + V((.14, .02, .18))], [.06, .055, .04], WHT, 'handR', fuse=None, mat=PA, n=7, sub=2)
+
+    # ---- lot 1: a shop, with the lights on
+    sf = Fr(HA[1] + V((.02, -.14, .2)), (8, -6, 14)); q = lambda x, y, z: sf.p(x, y, z); sb = lambda c, sz, col, mat=PW, r=(0, 0, 0), bv=.012: rbox(m, q(*c), sz, col, 'shop', rot=sf.r(r), bevel=bv, mat=mat)
+    sb((0, 0, .02), (.9, .72, .09), C('#6b6660')); sb((0, .04, .36), (.76, .54, .62), BRK); sb((0, .04, .69), (.86, .64, .07), CRM)
+    m.lathe([(.55, 0), (.36, .3), (.0, .3)], SLT, 'shop', base=q(0, .04, .72), axis=sf.d(0, 0, 1), n=4, mat=PW, thr=20, rot=None) if False else rbox(m, q(0, .04, .86), (.84, .62, .3), SLT, 'shop', rot=sf.R, bevel=.02, mat=PW, fn=lambda v: V((v.x * (.78 - 1.2 * v.z if v.z > 0 else 1), v.y * (.6 - 1.2 * v.z if v.z > 0 else 1), v.z)))
+    sb((.24, .14, 1.05), (.12, .12, .26), BRK); sb((.24, .14, 1.19), (.16, .16, .05), CRM)
+    for x, w in ((-.2, .26),):
+        rbox(m, q(x, -.235, .3), (w, .02, .3), WRM, 'shop', rot=sf.R, bevel=.005, mat='glow'); sb((x, -.25, .3), (.02, .03, .32), CRM); sb((x, -.25, .13), (w + .08, .07, .05), CRM); sb((x, -.25, .3), (w + .02, .03, .02), CRM)
+    sb((.2, -.235, .24), (.24, .03, .42), TEA); rbox(m, q(.2, -.255, .33), (.14, .02, .18), WRM, 'shop', rot=sf.R, bevel=.005, mat='glow'); m.ell(q(.28, -.27, .22), .02, GLD, 'shop', fuse=None, mat=PW, sub=1)
+    for s in (1, -1):
+        rbox(m, q(.385 * s, .06, .36), (.02, .2, .24), WRM, 'shop', rot=sf.R, bevel=.005, mat='glow'); sb((.392 * s, .06, .36), (.03, .02, .26), CRM); sb((.392 * s, .06, .36), (.03, .22, .02), CRM)
+    for k in range(7):                                                     # striped awning
+        rbox(m, q(-.36 + .12 * k, -.34, .53), (.12, .26, .03), BLD if k % 2 == 0 else WHT, 'shop', rot=sf.r((26, 0, 0)), bevel=.008, mat=PW)
+    sb((0, -.27, .66), (.6, .05, .13), WHT); txt(m, Fr(q(0, -.3, .62), sf.R), 'OUR SHOP', .08, INK, 'shop', lift=.004, w=.52, th=.016)
+    tag(m, 'lot', 'shop', q(.42, -.3, .5), ['LOT', '1'], size=(.3, .42), col=C('#f8d24a'), ink=BLD, string=.12, h=.13)
+    for x, y, l_ in ((-.3, -.3, .34), (.1, -.33, .22), (.38, .1, .4), (-.4, .15, .28)):
+        o = q(x, y, 0); m.tube([o + V((0, 0, .04)), o - V((0, 0, l_ * .6)), o - V((0, 0, l_))], [.05, .022, .04], INK if l_ > .3 else BLD, 'shop', fuse=None, mat=LQ, n=7, sub=2)
+    o = HA[1]; m.ell(o + V((0, -.02, -.02)), (.2, .2, .12), WHT, 'handL', rot=sf.R, fuse=None, mat=PA)
+    for k, (dx, dy) in enumerate(((-.46, .06), (-.44, -.24), (-.18, -.5), (.16, -.5), (.5, -.16))):      # it does not mean to put it down
+        a = o + sf.d(dx * .3, dy * .3 - .04, -.0); b_ = q(dx * .8, dy * .85 - .02, -.1); c = q(dx * 1.08, dy * 1.05 - .02, .06); e = q(dx * 1.0, dy * .9, .25)
+        m.tube([a, b_, c, e], [.075, .068, .058, .04], WHT, 'handL', fuse=None, mat=PA, n=7, sub=2); m.cone(c.lerp(e, .7), e + (e - c).normalized() * .12, .05, .012, BLD, 'handL', n=7, mat=LQ)
+
+    # ---- what he has sold already
+    ch = [V((-.86, -.42, 2.86)), V((-.5, -.62, 2.42)), V((-.02, -.68, 2.14)), V((.46, -.6, 2.06)), V((.78, -.3, 2.2))]; pt = Path_(ch, .1)
+    for k in range(26):
+        u = 4 * (k + .5) / 26; m.torus(pt.pos(u), .052, .016, GLDD if k % 2 else GLD, 'chest', rot=basis(pt.tan(u).orthogonal(), pt.tan(u)) if k % 2 else basis(pt.tan(u).cross(pt.tan(u).orthogonal()), pt.tan(u)), n=6, m=3, mat=PW)
+    for i, (u, w, c, ik) in enumerate(((.8, 'TOYS', TEA, WHT), (2.0, 'CAFE', CRM, BLD), (3.35, 'PETS', C('#e0a040'), INK))):
+        o = pt.pos(u) + V((0, -.05, 0)); b = 'sg%d' % i; m.bone(b, o, 'chest'); f = Fr(o, (0, (7, -4, -8)[i], (-14, 0, 20)[i]))
+        for s in (1, -1):
+            m.cyl(o, f.p(.13 * s, 0, -.12), .01, GLDD, b, n=4, mat=PW)
+        rbox(m, f.p(0, 0, -.27), (.54, .05, .3), c, b, rot=f.R, bevel=.015, mat=PA); txt(m, Fr(f.p(0, -.025, -.35), f.R), w, .17, ik, b, lift=.006, w=.45, th=.034); rbox(m, f.p(0, -.035, -.4), (.5, .012, .03), HOT if False else C('#d5342c'), b, rot=f.r((0, 3, 0)), bevel=.003, mat=PW)
+        dangle(m, [b], f.p(0, 0, -.3), freq=1.5, damp=.14, lim=45)
+    # ---- in the pool: what is left of the stock
+    for i, (x, y, r) in enumerate(((-1.18, -.78, (62, 12, 20)), (1.25, .5, (-20, 28, 60)))):
+        f = Fr((x, y, .12), r); b = 'sunk%d' % i; m.bone(b, f.o, 'pool')
+        if i == 0:
+            rbox(m, f.o, (.62, .05, .34), WHT, b, rot=f.R, bevel=.015, mat=PW); txt(m, Fr(f.p(0, -.025, -.06), f.R), 'CLOSED', .14, C('#d5342c'), b, lift=.006, w=.5, th=.026)
+        else:
+            for k in range(5):
+                rbox(m, f.p(-.2 + .1 * k, 0, 0), (.025, .42, .3), C('#c8261d'), b, rot=f.R, bevel=.006, mat=PW)
+            for z in (-.14, 0, .14):
+                for s in (1, -1):
+                    rbox(m, f.p(0, .21 * s, z), (.5, .03, .04), C('#c8261d'), b, rot=f.R, bevel=.008, mat=PW)
+    for i, (x, y, r) in enumerate(((.85, -.95, .13), (-.75, -1.12, .09), (1.3, -.35, .1))):
+        b = 'bub%d' % i; m.bone(b, (x, y, .03), 'pool'); m.ell((x, y, .05), (r, r, r * .8), BLD if i != 1 else INK2, b, fuse=None, mat=LQ)
+    for i in range(2):                                                     # rings of light run out across it
+        b = 'rip%d' % i; m.bone(b, (0, .1, .045), 'pool'); m.torus((0, .1, .06), 1.0, .022, HOT, b, n=36, m=3, mat='glow')
+    for i, p in enumerate((HA[-1] + V((-.1, .4, -.3)), HA[1] + V((.1, .3, -.35)), V((.98, -.2, 2.3)))):
+        b = 'dr%d' % i; m.bone(b, p, 'pool'); m.lathe([(0, -.07), (.045, -.03), (.05, .0), (.03, .06), (0, .16)], BLD, b, base=p, n=7, mat=LQ, thr=180)
+
+    # ---- the blow: a crown of it
+    FX = V((.2, -1.3, .1)); m.bone('hitfx', FX)
+    for k in range(14):
+        a = math.tau * k / 14; d = V((math.cos(a), math.sin(a), 1.1 if k % 2 else .7)).normalized(); o = FX + V((math.cos(a), math.sin(a), 0)) * .5
+        m.lathe([(0, 0), (.09, .2), (.03, .55 + .1 * (k % 3)), (.055, .7 + .1 * (k % 3)), (0, .8 + .1 * (k % 3))], HOT if k % 2 else BLD, 'hitfx', base=o, axis=d, n=5, mat='glow' if k % 2 else LQ, thr=120)
+
+    # ---- motion
+    def wet(t, k=1.0):
+        out = {}
+        for i in range(2):
+            u = (t + .5 * i) % 1.0; out['rip%d' % i] = P(s=(.25 + 1.35 * u, .25 + 1.2 * u, max(.05, 1 - u)))
+        for i in range(3):
+            u = (t + .34 * i) % 1.0; out['bub%d' % i] = P(s=max(.02, 1.25 * ease(min(1, u / .8)) * (1 - seg(u, .86, .9))))
+            u = (t + .3 * i + .1) % 1.0; z0 = m.bones['dr%d' % i][0].z; f = seg(u, 0, .35); g_ = max(0, (u - .35) / .4); out['dr%d' % i] = P(loc=(0, 0, -min(z0, 9 * g_ * g_ * .8 * z0 / 2)), s=max(.02, f * (1 - seg(u, .68, .76))))
+        out['sunk0'] = P(loc=(0, 0, .02 * sn(t)), rot=(3 * sn(t, .2), 4 * sn(t), 0)); out['sunk1'] = P(loc=(0, 0, .02 * sn(t, .4)), rot=(4 * sn(t, .6), 3 * sn(t, .3), 0)); out['pool'] = P(s=(1 + .02 * k * sn(t), 1 + .02 * k * sn(t, .25), 1))
+        return out
+    nofx = {'hitfx': P(s=.02)}
+
+    def patter(t, n, a=1.0):                                               # going once going twice who will give me five
+        return {'jaw': P(rot=(a * (7 + 9 * abs(math.sin(math.pi * n * t)) * (.6 + .4 * math.sin(math.tau * t * 2))), 0, 0))}
+
+    def idle(t):
+        lk = bump(t, .3, .42, .68)                                         # looks at the shop, gives it a little shake
+        return merge(nofx, wet(t), patter(t, 10, .3 + .8 * bump(t, .62, .7, .98)), {'body': P(rot=(1.0 * sn(t, .1), 1.6 * sn(t), 0), s=(1 - .012 * sn(2 * t), 1 - .012 * sn(2 * t), 1)), 'waist': P(loc=(0, 0, .03 * sn(2 * t)), rot=(1.5 * sn(2 * t, .1), -1.5 * sn(t, .1), 0)), 'chest': P(rot=(2 + 2 * sn(2 * t, .2), 1.5 * sn(t, .4), 4 * sn(t, .05) + 5 * lk)),
+                                                                             'head': P(rot=(2 * sn(2 * t, .4) + 7 * lk, 3 * sn(t, .2) - 5 * lk, 5 * sn(t, .3) + 24 * lk)), 'armL': P(rot=(-4 - 3 * sn(2 * t, .3) - 10 * lk, 0, 0)), 'foreL': P(rot=(-3 * sn(2 * t) - 6 * lk, 0, 0)), 'handL': P(rot=(5 * sn(2 * t, .5), 4 * math.sin(t * 60) * lk, 5 * sn(t))),
+                                                                             'armR': P(rot=(3 * sn(2 * t, .15), 2 * sn(t), 0)), 'handR': P(rot=(5 * sn(2 * t, .4), 5 * sn(t, .2), 0)), 'eyes': P(s=(1, 1, 1 - .9 * bump(t, .2, .215, .23)))})
+    m.clip('idle', 3.2, idle, True)
+
+    def move(t):                                                           # he does not walk: he is poured
+        b = sn(2 * t)
+        return merge(nofx, wet(t, 3), patter(t, 6, .5), {'body': P(loc=(.05 * sn(t), 0, 0), rot=(9 + 2 * b, 3 * sn(t), 0)), 'waist': P(rot=(4 + 3 * sn(2 * t, .2), 4 * sn(t, .2), 5 * sn(t))), 'chest': P(rot=(-3 + 3 * sn(2 * t, .4), -4 * sn(t, .3), -7 * sn(t, .1))), 'head': P(rot=(-8 - 3 * b, 0, 5 * sn(t, .2))), 'armL': P(rot=(-8 + 8 * sn(t, .3), 0, 0)), 'armR': P(rot=(-6 - 10 * sn(t, .3), 0, 0)), 'handR': P(rot=(8 * sn(t, .4), 0, 0))})
+    m.clip('move', 1.1, move, True)
+
+    def attack(t):                                                         # sold
+        w = seg(t, 0, .27) * (1 - seg(t, .28, .39)); k = seg(t, .28, .39) * (1 - seg(t, .58, 1)); im = bump(t, .38, .43, .7); sh = math.sin(t * 95) * bump(t, .39, .42, .6)
+        return merge(wet(t), {'hitfx': P(loc=(.2, -1.6, 0), s=max(.02, 1.15 * im)), 'body': P(loc=(0, .1 * w - .2 * k, 0), rot=(-7 * w + 9 * k, 0, 0)), 'waist': P(rot=(-8 * w + 12 * k, 0, -10 * w + 8 * k)), 'chest': P(rot=(-9 * w + 12 * k + sh, 0, -13 * w + 13 * k)), 'head': P(rot=(4 * w - 14 * k, 0, 18 * w - 14 * k)), 'jaw': P(rot=(16 * w + 26 * k, 0, 0)), 'eyes': P(s=1 + .15 * (w + k)),
+                              'armR': P(rot=(-108 * w - 30 * k, 12 * w, 14 * k)), 'foreR': P(rot=(-26 * w + 4 * k, 0, 0)), 'handR': P(rot=(22 * w + 88 * k, 0, 0)), 'armL': P(rot=(14 * w - 6 * k, -14 * w - 10 * k, 0)), 'foreL': P(rot=(-8 * w, 0, 10 * w))})
+    m.clip('attack', 0.66, attack, False)
+
+    def hit(t):
+        k = bump(t, 0, .24, 1); j = math.sin(t * 44) * (1 - t) * k
+        return merge(nofx, wet(t), {'body': P(rot=(-5 * k, 2 * j, 0), s=(1 + .08 * k, 1 + .08 * k, 1 - .05 * k)), 'waist': P(rot=(-6 * k, 4 * j, 5 * k)), 'chest': P(rot=(-6 * k, 3 * j, 5 * k)), 'head': P(rot=(-10 * k, 8 * j, -12 * k)), 'jaw': P(rot=(24 * k, 0, 0)), 'armR': P(rot=(10 * k, 0, 0)), 'armL': P(rot=(-12 * k, -6 * k, 0)), 'eyes': P(s=(1, 1, 1 - .6 * k))})
+    m.clip('hit', 0.36, hit, False)
+
+    def rage(t):
+        j = math.sin(math.tau * 10 * t); b = sn(2 * t)
+        return merge(nofx, wet(2 * t, 4), patter(t, 12, 1.5), {'body': P(rot=(2 * b, 3 * sn(t), 0), s=(1 + .03 * b, 1 + .03 * b, 1.04)), 'waist': P(loc=(0, 0, .08 + .04 * b), rot=(3 * b, 0, 5 * sn(t))), 'chest': P(rot=(3 + 3 * b, .6 * j, 7 * sn(t))), 'head': P(rot=(4 * b, 1.5 * j, 8 * sn(t, .1))), 'eyes': P(s=1.15 + .05 * j),
+                                                                   'armR': P(rot=(-62 + 10 * b, 8, 0)), 'foreR': P(rot=(-14, 0, 0)), 'handR': P(rot=(38 - 18 * b, 0, 0)), 'armL': P(rot=(-30 - 10 * b, -12, 0)), 'foreL': P(rot=(-14, 0, 8 * b)), 'handL': P(rot=(0, 5 * j, 0))})
+    m.clip('rage', 1.2, rage, True)
+
+    def cast(t):
+        """Attention, shoppers: the lot goes up over his head and the patter starts."""
+        b = sn(2 * t); j = math.sin(math.tau * 8 * t)
+        return merge(nofx, wet(2 * t, 3), patter(t, 16, 1.9), {'body': P(rot=(-3 + b, 0, 0), s=(1, 1, 1.05)), 'waist': P(loc=(0, 0, .1 + .03 * b), rot=(-4, 0, 0)), 'chest': P(rot=(-5 + 1.5 * b, .4 * j, 6 + 3 * sn(t))), 'head': P(rot=(-6 + 3 * b, j, -5 + 5 * sn(t, .1))), 'eyes': P(s=1.1 + .08 * b),
+                                                                   'armL': P(rot=(-74 + 5 * b, -18, 0)), 'foreL': P(rot=(-20, 0, 0)), 'handL': P(rot=(80, 3 * j, 0)), 'armR': P(rot=(-28 + 6 * b, 14, 0)), 'foreR': P(rot=(-10, 0, 0)), 'handR': P(rot=(34 + 9 * b, 0, 0))})
+    m.clip('cast', 1.6, cast, True)
+
+    # death: liquidated. He goes down into his own pool; the wig floats, the gavel falls, and the little shop lands on
+    # its feet with the lights on
+    tg = {'shop': ((.35, -1.55, .06), (-8, 6, -20), .34, .58, dict(arc=.5, hop=.12)), 'gavel': ((-1.55, -.9, .42), (84, 0, -30), .32, .56, dict(arc=.3, hop=.08)), 'waist': ((0, .12, -3.6), (6, 0, 0), .2, .86, dict(hop=0, )), 'head': ((-.35, .35, -.1), (-14, 12, 24), .22, .82, dict(hop=.03))}
+
+    def last(t):
+        r = seg(t, .02, .16); d = seg(t, .25, .85); sh = math.sin(t * 80) * r * (1 - d); br = seg(t, .8, .95)
+        return merge(nofx, wet(t, 2), {'dr%d' % i: P(s=.02) for i in range(3)}, {'pool': P(s=(1 + .35 * d, 1 + .3 * d, 1)), 'body': P(loc=(0, 0, -1.7 * d), rot=(0, 2 * sh, 0)), 'chest': P(rot=(-10 * r, 3 * sh, 0)), 'head': P(rot=(-10 * r, 5 * sh, 0)), 'jaw': P(rot=(34 * r, 0, 0)), 'eyes': P(s=max(.02, 1 - seg(t, .6, .8))),
+                                       'armR': P(rot=(-90 * r, 20 * r, 0)), 'foreR': P(rot=(-20 * r, 0, 0)), 'armL': P(rot=(-100 * r, -20 * r, 0)), 'foreL': P(rot=(-20 * r, 0, 0))})
+    scatter2(m, tg, 2.6, last, hop=0.05, g=1.6)
+
+
+def _lining(pc, c, col):
+    """Paint the side of a sheet that looks at c."""
+    v, fc = pc['v'], pc['fc']
+    for i, f in enumerate(pc['f']):
+        if pc['e'][i]:
+            continue
+        n = (v[f[1]] - v[f[0]]).cross(v[f[2]] - v[f[0]]); o = sum((v[k] for k in f), Vector()) / len(f)
+        if n.dot(c - o) > 0:
+            h = max(0.0, min(1.0, o.z / 3.2)); fc[i] = mix(dark(col, .55), col, h)
