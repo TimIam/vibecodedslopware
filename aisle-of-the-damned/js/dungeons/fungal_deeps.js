@@ -9,7 +9,7 @@ export default {
   pit: { kind: 'spore', bridges: ['solid', 'solid'], width: [6.5, 9], pools: 0.45 },
   surface: { kind: 'spores', share: 0.2 },
   // the lamps are lantern mushrooms that lean out of the wall
-  lights: { name: 'lantern', every: 10.5, y: 2.1, out: 0.55, colors: mix(['#2fe6c4', 4], ['#38b8ff', 3], ['#9a62ff', 3], ['#ff6a52', 2]) },
+  lights: { name: 'lantern', every: 10.5, y: 2.1, out: 0.55, colors: mix(['#2fe6c4', 4], ['#38b8ff', 3], ['#9a62ff', 3], ['#ff6a52', 3]) },
   props: [
     // one of each room's own big thing first, while there is room for it
     { name: 'mother', r: 1.9, where: 'wall', gap: 1.1, per: 0.035, tries: 900, rooms: ['boss'], s: [1, 1] },

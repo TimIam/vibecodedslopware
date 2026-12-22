@@ -26,13 +26,21 @@ const PARS = /* glsl */`
   float fungNear(vec2 p, float r) { float a = 0.0; for (int i = 0; i < ${TRAIL}; i++) a = max(a, uTrail[i].z * smoothstep(r, r * 0.25, distance(p, uTrail[i].xy))); return a; }
   float fungLine(vec2 p, float w) { float a = caveNoise(p), dx = caveNoise(p + vec2(0.06, 0.0)) - a, dy = caveNoise(p + vec2(0.0, 0.06)) - a, d = abs(a - 0.5) / max(0.25, length(vec2(dx, dy)) / 0.06); return smoothstep(w, w * 0.25, d) + 0.22 * exp(-d / (w * 2.6)); }      // d: how far the thread is, whatever the slope
   // threads that branch, taper and break off, not loops
-  float fungVein(vec2 p) { vec2 q = p + (vec2(caveNoise(p * 1.3), caveNoise(p * 1.3 + 31.0)) - 0.5) * 0.9 + (vec2(caveNoise(p * 4.7), caveNoise(p * 4.7 + 77.0)) - 0.5) * 0.17; float m = caveNoise(p * 0.31 + 5.0), k = caveNoise(p * 0.9 + 60.0); return fungLine(q * 0.42, 0.017 * smoothstep(0.32, 0.72, m) + 0.0015) * smoothstep(0.30, 0.5, m) + 0.6 * fungLine(q * 1.25 + 9.0, 0.026 * smoothstep(0.4, 0.8, k) + 0.001) * smoothstep(0.42, 0.7, k) * smoothstep(0.25, 0.55, m); }
+  float fungVein(vec2 p) { vec2 q = p + (vec2(caveNoise(p * 1.3), caveNoise(p * 1.3 + 31.0)) - 0.5) * 0.9 + (vec2(caveNoise(p * 4.7), caveNoise(p * 4.7 + 77.0)) - 0.5) * 0.17; float m = caveNoise(p * 0.31 + 5.0), k = caveNoise(p * 0.9 + 60.0); return fungLine(q * 0.42, 0.013 * smoothstep(0.32, 0.72, m) + 0.0015) * smoothstep(0.30, 0.5, m) + 0.6 * fungLine(q * 1.25 + 9.0, 0.026 * smoothstep(0.4, 0.8, k) + 0.001) * smoothstep(0.42, 0.7, k) * smoothstep(0.25, 0.55, m); }
   float fungStars(vec2 p) { vec2 q = p * 2.1, i = floor(q), f = fract(q) - 0.5; float h = caveHash(i); vec2 o = vec2(caveHash(i + 7.0), caveHash(i + 19.0)) * 0.6 - 0.3; float c = smoothstep(0.35, 0.7, caveNoise(p * 0.32)); return step(0.62, h) * smoothstep(0.11 * (0.4 + h), 0.0, length(f - o)) * c * (0.6 + 0.4 * sin(uTimeC * (0.6 + h) + h * 40.0)); }
   // what stands between the eye and the hero goes thin
   float fungVeil(vec3 w, float above, float r0, float r1) {
     vec3 h = vec3(uHero.x, 1.0, uHero.y), c = above > 0.5 ? normalize(vec3(uCam.x * 1.4142, 1.12, uCam.y * 1.4142)) * 60.0 : cameraPosition - h; float l = length(c); c /= max(l, 0.001);
     vec3 q = w - h; float t = dot(q, c); float n = above > 0.5 || l < 1.5 ? 1.0 : smoothstep(1.0, 2.1, distance(w, cameraPosition)); return t > 0.7 && l > 1.5 ? min(n, smoothstep(r0, r1, length(q - c * t))) : n; }
   float fungDither(vec2 s) { return fract(52.9829189 * fract(dot(s, vec2(0.06711056, 0.00583715)))); }`;
+
+// what is too far to matter through the haze is not drawn: every chunk is remembered with how far it shows on the ground
+const SHOW = { tiny0: 24, tiny1: 24, pod: 24, seam: 22, puffs: 34, coral: 34, trio: 38, parcels: 34, drape: 40, hang: 34, roots: 40, lantern: 44, shaft: 40, shelves: 42 };
+function watch(ctx) {
+  if (ctx.far) return;
+  const make = ctx.instances; ctx.far = []; ctx.see = (m, name) => { ctx.far.push({ m, s: m.boundingSphere || m.geometry.boundingSphere, d: SHOW[name] || 50 }); return m; };
+  ctx.instances = (name, parts, items, o = {}) => { const small = SHOW[name] <= 24, list = make(name, parts, items, { ...o, chunk: small ? 17 : 34 }); for (const m of list) ctx.see(m, name); return list; };
+}
 
 // ------------------------------------------------------------------ the two maps
 function flowMaps(ctx) {
@@ -63,7 +71,7 @@ function flesh(ctx, opts = {}) {
     #else
       vec2 fn = vec2(0.0, 1.0); fo = position.xz;
     #endif
-    { vec4 a = fungA(fo), b = fungB(fo); vHueA = a.gba; vHueB = b.rgb; vNear = fungNear(fo, ${opts.tiny ? '3.4' : '4.5'}); vBr = fungBreath(fo) ; vDist = a.r; }
+    { vec4 a = fungA(fo), b = fungB(fo); vHueA = a.gba; vHueB = b.rgb; ${opts.mixed ? 'if (caveHash(fo) < 0.24) { vHueA = b.rgb; vHueB = a.gba; }' : ''} vNear = fungNear(fo, ${opts.tiny ? '3.4' : '4.5'}); vBr = fungBreath(fo) ; vDist = a.r; }
     vBig = 1.0; ${opts.big ? `if (!isOrthographic) { vec3 bc = vec3(fo.x, 0.0, fo.y) + vec3(fn.x * 0.8, 4.1, fn.y * 0.8) * fs, ba = vec3(uHero.x, 1.2, uHero.y), bd = cameraPosition - ba; float bl = length(bd); if (bl > 1.5) vBig = smoothstep(2.1 * fs, 2.5 * fs, distance(bc, ba + bd * clamp(dot(bc - ba, bd) / (bl * bl), 0.0, 1.0))); }` : ''}
     float sw = transformed.y; transformed.x += sin(uTimeC * 0.9 + fo.x + sw * 0.6) * 0.006 * sw * sw${opts.sway ? ' * 3.0' : ''}; transformed.z += cos(uTimeC * 0.7 + fo.y + sw * 0.5) * 0.005 * sw * sw${opts.sway ? ' * 3.0' : ''};
     ${opts.tiny ? 'transformed *= 0.82 + 0.3 * vNear;' : ''}
@@ -71,7 +79,7 @@ function flesh(ctx, opts = {}) {
     ${opts.high ? 'transformed *= mix(0.0, 1.0, step(0.98, caveCut(fn)));' : ''}`;
   const m = ctx.material({ surface: opts.surface || 'srfw_mushroom_cap', key, cut: !!opts.cut, uniforms: U, vertex,
     pars: `${PARS}\n#ifdef attribute\n attribute vec3 aG;\n#endif\n varying vec3 vG, vHueA, vHueB; varying float vNear, vBr, vDist, vBig;`,
-    fragment: `${opts.veil ? `{ float ab = step(0.5, uCut), v = fungVeil(vCave, ab, mix(0.3, ${opts.veil}, ab), mix(0.85, ${opts.veil} + 1.3, ab)); ${opts.tall ? 'v = min(v, 1.0 - uCut * smoothstep(3.6, 6.2, vCave.y));' : ''} ${opts.big ? 'v = min(v, mix(1.0, vBig, smoothstep(1.9, 2.5, vCave.y)));' : ''} if (v < 0.98 && v <= fungDither(gl_FragCoord.xy)) discard; }` : ''}
+    fragment: `${opts.veil ? `{ float ab = step(0.5, uCut), v = fungVeil(vCave, ab, mix(0.3, ${opts.veil}, ab), mix(0.85, ${opts.veil} + 1.3, ab)); ${opts.tall ? 'v = min(v, 1.0 - uCut * smoothstep(4.3, 4.9, vCave.y));' : ''} ${opts.big ? 'v = min(v, mix(1.0, vBig, smoothstep(1.9, 2.5, vCave.y)));' : ''} if (v < 0.98 && v <= fungDither(gl_FragCoord.xy)) discard; }` : ''}
       vec3 fHue = mix(vHueA, vHueB, vG.y), fSkin = mix(vHueA, vHueB, vG.y * 0.55); ${opts.lamp ? '' : 'diffuseColor.rgb *= mix(vec3(1.0), 0.30 + fSkin * 1.45, vG.z);'}`,
     rough: 'roughnessFactor = min(roughnessFactor, 0.62);',
     emissive: opts.lamp ? 'totalEmissiveRadiance += diffuseColor.rgb * vG.x * (1.5 + 0.35 * vBr);'
@@ -115,7 +123,8 @@ const view = {
   surfaces: {
     floor: { surface: 'moss', color: '#4a566c', color2: '#33405c', uniforms: U, pars: PARS, fragment: GROUND,
       rough: 'roughnessFactor = mix(mix(roughnessFactor, 0.55, 0.5), 0.09, fWet);',
-      emissive: `totalEmissiveRadiance += fA.gba * fV * (0.10 + fPl * 0.95 + fN * 0.6);
+      emissive: `{ float soft = mix(0.68, 1.0, fWet); vec3 tx = max(srfCol.rgb, vec3(0.04)); diffuseColor.rgb *= mix(tx, vec3(1.0), soft) / tx; srfNrm.w = mix(srfNrm.w, 1.0, soft); normal = normalize(mix(normal, nonPerturbedNormal, soft * 0.9)); }      // moss, but not so rough; none of it under water
+        totalEmissiveRadiance += fA.gba * fV * (0.10 + fPl * 0.95 + fN * 0.6);
         if (fSp > 0.01) { float pod = smoothstep(1.0, 0.2, fPod.x) * smoothstep(-0.3, 0.8, fPod.x + 0.25), halo = exp(-fPod.x * 1.1); totalEmissiveRadiance += fB.rgb * fSp * (pod * (0.12 + 0.4 * fungBreath(fp + fPod.y * 40.0) + 1.1 * fN) * (0.35 + fPod.y) + halo * 0.10 + 0.018); }
         float fE = smoothstep(0.9, 0.0, cf.g); totalEmissiveRadiance += fB.rgb * fE * fE * (0.10 + 0.25 * fn2);
         // under the mother: the light falls through her gills and turns with them
@@ -138,13 +147,13 @@ const view = {
   models: {
     giant: ctx => grow(ctx, Geo.giant, { wall: 0.3, veil: 1.2, big: 1 }),
     umbrella: ctx => grow(ctx, Geo.umbrella, { veil: 2.4, big: 1 }),
-    trio: ctx => grow(ctx, Geo.trio, { wall: 0.6, veil: 0.6 }),
-    shelves: ctx => grow(ctx, Geo.shelves, { wall: 0.3, veil: 0.6 }),
-    coral: ctx => grow(ctx, Geo.coral, { wall: 0.7 }),
-    puffs: ctx => grow(ctx, Geo.puffs, {}),
+    trio: ctx => grow(ctx, Geo.trio, { wall: 0.6, veil: 0.6, mixed: 1 }, { cast: false }),
+    shelves: ctx => grow(ctx, Geo.shelves, { wall: 0.3, veil: 0.6 }, { cast: false }),
+    coral: ctx => grow(ctx, Geo.coral, { wall: 0.7 }, { cast: false }),
+    puffs: ctx => grow(ctx, Geo.puffs, {}, { cast: false }),
     lantern: ctx => grow(ctx, Geo.lantern, { lamp: 1, wall: 0.45 }, { cast: false }),
     pillar: ctx => grow(ctx, Geo.pillar, { veil: 1.4, tall: 1 }),
-    mother: ctx => { const n = ctx.floor.rooms.at(-1), p = ctx.floor.props.find(p => p.name === 'mother'), len = Math.hypot(n.cx - p.x, n.cz - p.z); p.rot = Math.atan2(n.cx - p.x, n.cz - p.z); return [{ geometry: Geo.motherStem(rng(5), len, 11.2).geometry(ctx.keep), material: flesh(ctx, { veil: 2.2, tall: 1 }) }]; },
+    mother: ctx => { const n = ctx.floor.rooms.at(-1), p = ctx.floor.props.find(p => p.name === 'mother'), len = Math.hypot(n.cx - p.x, n.cz - p.z); p.rot = Math.atan2(n.cx - p.x, n.cz - p.z); return [{ geometry: Geo.motherStem(rng(5), len, 11.2).geometry(ctx.keep), material: flesh(ctx, { veil: 2.2, tall: 1, wall: 0.02 }) }]; },
     parcels: ctx => { const [box, g] = Geo.parcels(rng(77)); return [{ geometry: box.geometry(ctx.keep), material: paper(ctx) }, { geometry: g.geometry(ctx.keep), material: flesh(ctx, {}), cast: false }]; },
     desk: ctx => { const [w, p, g] = Geo.desk(rng(99)); return [{ geometry: w.geometry(ctx.keep), material: ctx.parts.fwood ||= ctx.material({ surface: 'srfw_timber', key: 'fwood' }, { side: THREE.DoubleSide }) }, { geometry: p.geometry(ctx.keep), material: paper(ctx) }, { geometry: g.geometry(ctx.keep), material: flesh(ctx, {}), cast: false }, sign(ctx)]; },
   },
@@ -198,27 +207,27 @@ function bridge(ctx, b) {
 
 // ------------------------------------------------------------------ all the rest: roof, mother's cap, veils, pit, tinies, spores
 function build(ctx) {
-  const { floor, r, low, add, keep } = ctx, ground = [], boss = floor.rooms.at(-1);         // ground: what is only there for the cameras on the ground
+  watch(ctx); let cap = null; const { floor, r, low, add, own, keep } = ctx, ground = [], boss = floor.rooms.at(-1);         // ground: what is only there for the cameras on the ground
   const cells = (step, fn) => { for (let j = 2; j < floor.h - 2; j += step) for (let i = 2; i < floor.w - 2; i += step) fn(floor.ox + (i + (r() - 0.5) * step) * floor.cell, floor.oz + (j + (r() - 0.5) * step) * floor.cell, j * floor.w + i); };
   const hide = list => { ground.push(...list); return list; };
 
   // ---- veils of threads: along the tops of the walls, and from the roof
   { const drape = [], hang = [];
-    cells(3, (x, z, k) => { const v = floor.rock[k]; if (v < 0.15 || v > 1.3 || r() > (low ? 0.07 : 0.15)) return; const [gx, gz] = gradient(floor, floor.rock, x, z), d = rockAt(floor, x, z), X = x + gx * (0.32 - d), Z = z + gz * (0.32 - d); if (floor.lights.some(l => Math.hypot(l.x - X, l.z - Z) < 1.6)) return; drape.push({ x: X, z: Z, y: 4.15, rot: Math.atan2(gx, gz), s: 0.8 + r() * 0.5 }); });
+    cells(3, (x, z, k) => { const v = floor.rock[k]; if (v < 0.15 || v > 1.3 || r() > (low ? 0.07 : 0.15)) return; const [gx, gz] = gradient(floor, floor.rock, x, z), d = rockAt(floor, x, z), X = x + gx * (0.32 - d), Z = z + gz * (0.32 - d); if (floor.lights.some(l => Math.hypot(l.x - X, l.z - Z) < 1.6)) return; drape.push({ x: X, z: Z, y: 3.9, rot: Math.atan2(gx, gz), s: 0.8 + r() * 0.5 }); });
     cells(4, (x, z, k) => { const v = floor.rock[k]; if (v < 1 || r() > (low ? 0.05 : 0.1)) return; const n = roomAt(floor, x, z), top = ceilingAt(floor, x, z); if (n === boss && Math.hypot(x - n.cx, z - n.cz) < n.r * 0.75) return; const s = Math.min(1.7, (top - 2.5) / 2.5); if (s < 0.5) return; hang.push({ x, z, y: top - 0.1, rot: r() * TAU, s }); });
-    const g = Geo.threads(rng(21), low ? 9 : 15, 2.2, 2.3).geometry(keep), h = Geo.threads(rng(22), low ? 8 : 14, 1.7, 2.4, 0.9).geometry(keep);
-    ctx.instances('drape', [{ geometry: g, material: flesh(ctx, { high: 1, sway: 0, surface: 'srfw_wax' }) }], drape, { cast: false }); hide(ctx.instances('hang', [{ geometry: h, material: flesh(ctx, { surface: 'srfw_wax' }) }], hang, { cast: false }));
+    const g = Geo.threads(rng(21), low ? 7 : 12, 2.0, 2.3).geometry(keep), h = Geo.threads(rng(22), low ? 6 : 10, 1.5, 2.4, 0.9).geometry(keep);
+    ctx.instances('drape', [{ geometry: g, material: flesh(ctx, { high: 1, veil: 0.4, surface: 'srfw_wax' }) }], drape, { cast: false }); hide(ctx.instances('hang', [{ geometry: h, material: flesh(ctx, { veil: 0.4, surface: 'srfw_wax' }) }], hang, { cast: false }));
   }
   // ---- the mother's cap: it is the roof of her hall
   { const S = new Geo.Shape(), R = boss.r + 2.2, NA = 72, NR = 14, stem = floor.props.find(p => p.name === 'mother');
-    const roof = (a, u) => { const x = boss.cx + Math.sin(a) * u * R, z = boss.cz + Math.cos(a) * u * R; return Math.min(11.4 - 4.6 * Math.pow(u, 2.4), ceilingAt(floor, x, z) - 0.45); }, hue = u => smooth(0.25, 0.95, u) * 0.55;
+    const roof = (a, u) => { const x = boss.cx + Math.sin(a) * u * R, z = boss.cz + Math.cos(a) * u * R; return Math.min(11.4 - 4.6 * Math.pow(u, 2.4), ceilingAt(floor, x, z) - 1.0); }, hue = u => smooth(0.25, 0.95, u) * 0.55;
     for (let q = 0; q <= NR; q++) for (let s = 0; s <= NA; s++) { const u = 0.04 + 0.96 * q / NR, a = s / NA * TAU; S.vert(boss.cx + Math.sin(a) * u * R, roof(a, u) + 0.06, boss.cz + Math.cos(a) * u * R, [0.3, 0.3, 0.42], [0.10 + 0.12 * (1 - u), hue(u), 1]); }
     for (let q = 0; q < NR; q++) for (let s = 0; s < NA; s++) { const k = q * (NA + 1) + s; S.quad(k, k + NA + 1, k + NA + 2, k + 1); }
     const blades = low ? 110 : 190; for (let k = 0; k < blades; k++) { const a = (k + 0.5) / blades * TAU, from = k % 4 === 0 ? 0.1 : k % 2 ? 0.52 : 0.27, b = S.n, N = 14, wob = r() * TAU; for (let m = 0; m <= N; m++) { const t = m / N, u = lerp(from, 1, t), A = a + 0.035 * Math.sin(u * 7 + wob), y = roof(A, u), d = (0.85 + 0.25 * Math.sin(wob)) * Math.pow(Math.sin(Math.PI * Math.min(1, t * 0.9 + 0.06)), 0.7), x = boss.cx + Math.sin(A) * u * R, z = boss.cz + Math.cos(A) * u * R; S.vert(x, y + 0.08, z, [0.4, 0.4, 0.55], [0.12, hue(u), 1]); S.vert(x, y - d, z, [0.6, 0.6, 0.75], [0.75 + 0.35 * Math.sin(k * 2.4), hue(u), 1]); } for (let m = 0; m < N; m++) S.quad(b + m * 2, b + m * 2 + 1, b + m * 2 + 3, b + m * 2 + 2); }
-    const m = new THREE.Mesh(S.geometry(keep), gills(ctx)); m.name = 'cave:mothercap'; m.castShadow = false; m.receiveShadow = false; add(m); ground.push(m); if (!stem) console.warn('[aotd] the mother has no stalk here');
+    const m = new THREE.Mesh(S.geometry(keep), gills(ctx)); m.name = 'cave:mothercap'; m.castShadow = false; m.receiveShadow = false; add(m); ground.push(m); cap = m; if (!stem) console.warn('[aotd] the mother has no stalk here');
     // rain of long threads round the rim of the hall
     const it = []; for (let k = 0; k < (low ? 14 : 30); k++) { const a = k / (low ? 14 : 30) * TAU + r() * 0.1, u = 0.6 + r() * 0.2, x = boss.cx + Math.sin(a) * u * boss.r, z = boss.cz + Math.cos(a) * u * boss.r; if (rockAt(floor, x, z) > 0.8) it.push({ x, z, y: ceilingAt(floor, x, z) - 0.8, rot: a, s: 1.25 + r() * 0.5 }); }
-    hide(ctx.instances('rain', [{ geometry: Geo.threads(rng(23), 12, 1.5, 2.5, 0.4).geometry(keep), material: flesh(ctx, { surface: 'srfw_wax' }) }], it, { cast: false }));
+    hide(ctx.instances('rain', [{ geometry: Geo.threads(rng(23), 12, 1.5, 2.5, 0.4).geometry(keep), material: flesh(ctx, { veil: 0.4, surface: 'srfw_wax' }) }], it, { cast: false }));
   }
   // ---- the pit: caps that come up out of the glow, and the glow itself
   if (floor.pitKind) {
@@ -230,7 +239,7 @@ function build(ctx) {
     ctx.instances('pitcap', [{ geometry: Geo.umbrella(rng(31)).geometry(keep), material: flesh(ctx, { deep: 1 }) }], it, { cast: false });
   }
   // ---- the little ones, thick along the walls and round every big thing
-  { const kinds = [[], []], big = floor.props.filter(p => p.r > 0.3); let n = 0, max = low ? 500 : 1500;
+  { const kinds = [[], []], big = floor.props.filter(p => p.r > 0.3); let n = 0, max = low ? 400 : 1100;
     const put = (x, z, s) => { if (n >= max || pitAt(floor, x, z) < 0.25 || rockAt(floor, x, z) < 0.12 || Math.hypot(x - floor.start[0], z - floor.start[1]) < 1.5) return; n++; kinds[r() < 0.6 ? 0 : 1].push({ x, z, rot: r() * TAU, s }); };
     for (const p of big) { const m = low ? 2 : 4 + (r() * 4 | 0); for (let i = 0; i < m; i++) { const a = r() * TAU, d = p.r + 0.15 + r() * 0.7; put(p.x + Math.cos(a) * d, p.z + Math.sin(a) * d, 0.6 + r() * 0.8); } }
     cells(2, (x, z, k) => { const v = floor.rock[k]; if (v < 0) return; const e = Math.min(v, floor.pit[k]), p = e < 1.2 ? 0.17 : 0.022; if (r() > p * (low ? 0.4 : 1)) return; const m = 1 + (r() * 4 | 0); for (let i = 0; i < m; i++) put(x + (r() - 0.5) * 0.9, z + (r() - 0.5) * 0.9, 0.55 + r() * 0.9); });
@@ -242,11 +251,11 @@ function build(ctx) {
       cells(3, (x, z, k) => { const v = floor.rock[k]; if (v < 0 || v > 1.4 || r() > (low ? 0.25 : 0.55)) return; const [X, Z, gx, gz] = foot(x, z); if ((gx || gz) && pitAt(floor, X, Z) > 0.6 && !at.some(p => Math.hypot(p[0] - X, p[1] - Z) < 1.9)) at.push([X, Z, gx, gz]); });
       for (const [X, Z, gx, gz] of at) { const key = Math.floor(X / 34) + ',' + Math.floor(Z / 34); if (!chunks.has(key)) chunks.set(key, Object.assign(new Geo.Shape(), { a: [] })); const S = chunks.get(key);
         for (let k = 0, n = low ? 3 : 6; k < n; k++) { const s0 = (r() - 0.5) * 2.1, top = r() < 0.6 ? 4.25 : 1.6 + r() * 2.2, fat = k ? 0.035 + r() * 0.05 : 0.13, ph = r() * 9, run = 0.15 + r() * 0.55, [ax, az, hx, hz] = foot(X - gz * s0, Z + gx * s0), pts = [], b = S.n; if (Math.hypot(ax - X, az - Z) > 2.4) continue;
-          for (let i = 0; i <= 13; i++) { const t = i / 13, y = top * Math.pow(1 - t, 0.85), out = smooth(0.8, 1, t), w = 0.17 * Math.sin(t * 6 + ph) + 0.05 * Math.sin(t * 17 + ph), d = fold(ax, clamp(y / 4.2), az) + fat * 0.45 + out * run; pts.push([ax + hx * d - hz * w, i === 13 ? -0.06 : y + 0.02, az + hz * d + hx * w]); }
-          S.limb(pts, fat * 0.55, fat, k % 2 ? '#5a5080' : '#473c66', t => [k % 3 === 1 ? 0.55 * Math.pow(0.5 + 0.5 * Math.sin(t * 11 + ph), 9) + 0.05 : 0.015, 0, 0.35], fat > 0.1 ? 8 : 5); while (S.a.length < S.n * 2) S.a.push(hx, hz); } }
-      const mt = flesh(ctx, { cut: 1, surface: 'srfw_bark' }); for (const S of chunks.values()) { const g = S.geometry(keep); g.setAttribute('aN', new THREE.Float32BufferAttribute(S.a, 2)); const m = new THREE.Mesh(g, mt); m.receiveShadow = true; m.name = 'cave:roots'; add(m); } }
+          for (let i = 0; i <= 10; i++) { const t = i / 10, y = top * Math.pow(1 - t, 0.85), out = smooth(0.8, 1, t), w = 0.17 * Math.sin(t * 6 + ph) + 0.05 * Math.sin(t * 17 + ph), d = fold(ax, clamp(y / 4.2), az) + fat * 0.45 + out * run; pts.push([ax + hx * d - hz * w, i === 10 ? -0.06 : y + 0.02, az + hz * d + hx * w]); }
+          S.limb(pts, fat * 0.55, fat, k % 2 ? '#5a5080' : '#473c66', t => [k % 3 === 1 ? 0.55 * Math.pow(0.5 + 0.5 * Math.sin(t * 11 + ph), 9) + 0.05 : 0.015, 0, 0.35], fat > 0.1 ? 7 : 4); while (S.a.length < S.n * 2) S.a.push(hx, hz); } }
+      const mt = flesh(ctx, { cut: 1, surface: 'srfw_bark' }); for (const S of chunks.values()) { const g = S.geometry(keep); g.setAttribute('aN', new THREE.Float32BufferAttribute(S.a, 2)); const m = new THREE.Mesh(g, mt); m.receiveShadow = true; m.name = 'cave:roots'; add(m); ctx.see(m, 'roots'); } }
     // moss cushions and pebbles where the wall meets the floor
-    const S = new Geo.Shape(), q = rng(8); for (let i = 0; i < 7; i++) S.drop((q() - 0.5) * 1.5, -0.03, (q() - 0.5) * 0.5, 0.12 + q() * 0.24, 0.55 + q() * 0.3, i % 3 ? '#223c40' : '#3c3858', [0.02, 0, 0.35], 8, 3);
+    const S = new Geo.Shape(), q = rng(8); for (let i = 0; i < 5; i++) S.drop((q() - 0.5) * 1.5, -0.03, (q() - 0.5) * 0.5, 0.12 + q() * 0.24, 0.55 + q() * 0.3, i % 3 ? '#223c40' : '#3c3858', [0.02, 0, 0.35], 8, 3);
     const seam = []; cells(2, (x, z, k) => { const v = floor.rock[k]; if (v < 0 || v > 0.9 || r() > (low ? 0.2 : 0.5)) return; const [gx, gz] = gradient(floor, floor.rock, x, z), d = rockAt(floor, x, z), X = x + gx * (0.1 - d), Z = z + gz * (0.1 - d); if (pitAt(floor, X, Z) > 0.5) seam.push({ x: X, z: Z, rot: Math.atan2(gx, gz) + (r() - 0.5) * 0.5, s: 0.7 + r() * 0.7 }); });
     ctx.instances('seam', [{ geometry: S.geometry(keep), material: flesh(ctx, { surface: 'srfw_moss' }) }], seam, { cast: false });
   }
@@ -259,13 +268,15 @@ function build(ctx) {
     ctx.instances('shaft', [{ geometry: g, material: m, order: 4, receive: false }], it, { cast: false });
   }
   // under the black between the rooms: no pit shows through from below
-  { const f = ctx.fill(k => -5.4 - floor.rock[k]), P = []; for (let i = 0; i < f.pos.length; i += 2) P.push(f.pos[i], 0.7, f.pos[i + 1]); if (P.length) { const m = ctx.mesh(P, f.tri, null, null, keep(new THREE.MeshBasicMaterial({ color: '#010205' })), { receive: false, name: 'cave:dark' }); m.renderOrder = -1; } }
+  { const P = [], I = [], q = 8, c = floor.cell * q; for (let j = 0; j + q < floor.h; j += q) for (let i = 0; i + q < floor.w; i += q) { if (![0, q].every(b => [0, q].every(a => floor.rock[(j + b) * floor.w + i + a] < -5.3))) continue; const x = floor.ox + i * floor.cell, z = floor.oz + j * floor.cell, n = P.length / 3; P.push(x, 0.7, z, x + c, 0.7, z, x + c, 0.7, z + c, x, 0.7, z + c); I.push(n, n + 2, n + 1, n, n + 3, n + 2); }
+    const mt = keep(new THREE.MeshBasicMaterial({ color: '#010205', fog: false })); if (P.length) ctx.mesh(P, I, null, null, mt, { receive: false, name: 'cave:dark' }); const m = own(new THREE.Mesh(keep(new THREE.PlaneGeometry(700, 700).rotateX(-Math.PI / 2)), mt)); m.position.y = -7; m.name = 'cave:abyss'; add(m); }
   const air = spores(ctx);
   // ---- every frame
   const trail = U.uTrail.value; let lx = 1e9, lz = 0, head = 0; for (const t of trail) t.set(0, 0, 0);
   return {
     update(dt, { hero, camera, time, above }) {
-      for (const m of ground) m.visible = !above;
+      const X = hero ? hero.x : 0, Z = hero ? hero.z : 0; for (const { m, s, d } of ctx.far) m.visible = above || Math.hypot(s.center.x - X, s.center.z - Z) - s.radius < d;
+      if (above) for (const m of ground) m.visible = false; else cap.visible = Math.hypot(boss.cx - X, boss.cz - Z) < boss.r + 46;
       for (const t of trail) t.z = Math.max(0, t.z - dt / 3.2);
       if (hero) { if (Math.hypot(hero.x - lx, hero.z - lz) > 1.1) { head = (head + 1) % TRAIL; lx = hero.x; lz = hero.z; } trail[head].set(hero.x, hero.z, Math.min(1, trail[head].z + dt * 3 + dt / 3.2)); }
       ctx.U.uGlow.value = 1 + 0.05 * Math.sin(time * 1.05); air.update(dt, hero, camera, above);
@@ -297,6 +308,7 @@ function spores(ctx) {
     u.uPx.value = above ? h / (camera.top - camera.bottom) * 1.25 : h / (2 * Math.tan((camera.fov || 58) * Math.PI / 360) * 15) * 1.1;
   } };
 }
+for (const [k, f] of Object.entries(view.models)) view.models[k] = ctx => { watch(ctx); return f(ctx); };
 // ------------------------------------------------------------------ the parts whose GLSL is long: roof, tops of the rock, the pit
 Object.assign(view.surfaces.ceiling, { material: ctx => { flowMaps(ctx); return ctx.material({ surface: 'srfw_stone_smooth', key: 'fceil', uniforms: U, pars: PARS, fragment: 'float cn = caveNoise(vCave.xz * 0.6); diffuseColor.rgb *= 0.45 + 0.7 * cn;',
   // glow-worms, and the same veins as below

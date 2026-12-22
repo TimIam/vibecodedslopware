@@ -31,12 +31,12 @@ export class Shape {
     return at(1);
   }
   /** A cap with its apex at (0, H, 0), rim at y = 0 - droop, gills beneath. bump: how pointed. */
-  cap({ R, H, droop = 0.1, rs = 0.1, seg = 22, rows = 7, power = 2.2, blades = 26, top = '#3a2c6a', rim = '#7a6cc0', hue = 0.7, gill = 1, spots = 0, spotR = 0.12, r, wave = 0.04, waves = 5, deep = 0.16, skinGlow = 0.05, rimGlow = 0.5, accent = 0 }) {
+  cap({ R, H, droop = 0.1, rs = 0.1, seg = 22, rows = 7, power = 2.2, blades = 26, top = '#3a2c6a', rim = '#7a6cc0', hue = 0.7, gill = 1, spots = 0, spotR = 0.12, r, wave = 0.04, waves = 5, deep = 0.16, skinGlow = 0.05, rimGlow = 0.5, accent = 0, inner = 3 }) {
     const a = rgb(top), b = rgb(rim), ph = r() * TAU, edge = q => 1 + wave * Math.sin(q * waves + ph) + wave * 0.6 * Math.sin(q * (waves + 3) - ph), yAt = u => H * (1 - Math.pow(u, power)) - droop * Math.pow(u, 6);
     this.tube(rows, seg, t => { const u = Math.sin(t * Math.PI / 2); return { y: yAt(u), r: R * u + 1e-4 }; }, (t, q) => { const s = 0.86 + 0.14 * Math.sin(q * 17 + ph) * Math.sin(q * 7 - ph), m = mix3(a, b, Math.pow(t, 2.2)); return m.map(v => v * lerp(1, s, t)); }, t => [skinGlow + rimGlow * Math.pow(t, 9), Math.max(accent, 0.55 * (1 - smooth(0.05, 0.75, t))), hue], { lobe: (t, q) => lerp(1, edge(q), t), flip: true });
     // the rim curls under, then the flesh runs in to the stalk
     const lip = R * 0.05 + 0.015, inY = u => -droop - lip + deep * R * Math.pow(1 - u, 0.8);
-    this.tube(3, seg, t => ({ y: t < 0.34 ? -droop : inY(lerp(1, rs / R, (t - 0.34) / 0.66)), r: t < 0.34 ? R : lerp(R * 0.955, rs, (t - 0.34) / 0.66) }), t => mix3(b, [0.5, 0.5, 0.6], t), t => [gill * lerp(0.35, 0.62, t), accent, 1], { lobe: (t, q) => lerp(edge(q), 1, t), flip: true });
+    this.tube(inner, seg, t => ({ y: t < 0.34 ? -droop : inY(lerp(1, rs / R, (t - 0.34) / 0.66)), r: t < 0.34 ? R : lerp(R * 0.955, rs, (t - 0.34) / 0.66) }), t => mix3(b, [0.5, 0.5, 0.6], t), t => [gill * lerp(0.35, 0.62, t), accent, 1], { lobe: (t, q) => lerp(edge(q), 1, t), flip: true });
     const N = 5, pale = [0.6, 0.6, 0.7];
     for (let k = 0; k < blades; k++) {
       const q = (k + 0.5) / blades * TAU, s = Math.sin(q), c = Math.cos(q), b0 = this.n, from = k % 2 ? 0.45 : rs / R;
@@ -44,7 +44,7 @@ export class Shape {
       for (let m = 0; m < N; m++) this.quad(b0 + m * 2, b0 + m * 2 + 1, b0 + m * 2 + 3, b0 + m * 2 + 2);
     }
     // warts: flat drops of the other colour
-    for (let k = 0; k < spots; k++) { const u = Math.sqrt(0.06 + r() * 0.72), q = k * 2.4 + r() * 0.8, rr = R * u, sz = spotR * (0.5 + r() * 0.9) * (1.15 - u * 0.5); this.drop(Math.sin(q) * rr, yAt(u) - sz * 0.12, Math.cos(q) * rr, sz, 0.45, pale, [0.5, 1, 1], R > 1 ? 11 : 7, R > 1 ? 4 : 2); }
+    for (let k = 0; k < spots; k++) { const u = Math.sqrt(0.06 + r() * 0.72), q = k * 2.4 + r() * 0.8, rr = R * u, sz = spotR * (0.5 + r() * 0.9) * (1.15 - u * 0.5); const m0 = this.m.clone(), sl = Math.atan2(yAt(u - 0.04) - yAt(u + 0.04), 0.08 * R); this.m.multiply(new THREE.Matrix4().makeTranslation(Math.sin(q) * rr, yAt(u), Math.cos(q) * rr)).multiply(new THREE.Matrix4().makeRotationY(q)).multiply(new THREE.Matrix4().makeRotationX(sl)); this.drop(0, -sz * 0.06, 0, sz, 0.42, pale, [0.5, 1, 1], R > 1 ? 9 : 6, R > 1 ? 3 : 1); this.m.copy(m0); }
     return this;
   }
   /** Half a ball, flattened: warts, pebbles, buttons. */
@@ -162,18 +162,18 @@ export function motherStem(r, len, top) {
 }
 /** A little one: they light when you come near. */
 export function tiny(r, k) {
-  const S = new Shape(); if (k === 1) { for (let i = 0; i < 4; i++) { const a = i * 1.7 + 0.4, h = 0.16 + r() * 0.2, x = Math.cos(a) * 0.1, z = Math.sin(a) * 0.1, p = S.stem({ h, r0: 0.018, r1: 0.01, x, z, dx: x * 0.5, dz: z * 0.5, seg: 4, rows: 2 }); S.at(place(p.x, p.y, p.z)).cap({ R: 0.055, H: 0.075, droop: 0.015, rs: 0.01, seg: 7, rows: 3, blades: 0, r, skinGlow: 0.8, rimGlow: 0.5 }).at(null); } return S; }
-  for (const [x, z, h, R] of [[0, 0, 0.3, 0.13], [0.13, 0.08, 0.17, 0.085]]) { const p = S.stem({ h, r0: 0.03, r1: 0.017, x, z, dx: 0.03, seg: 5, rows: 3 }); S.at(place(p.x, p.y - 0.01, p.z, 0.1)).cap({ R, H: R * 0.7, droop: R * 0.2, rs: 0.02, seg: 9, rows: 3, blades: 0, r, skinGlow: 0.55, rimGlow: 0.8 }).at(null); }
+  const S = new Shape(); if (k === 1) { for (let i = 0; i < 4; i++) { const a = i * 1.7 + 0.4, h = 0.16 + r() * 0.2, x = Math.cos(a) * 0.1, z = Math.sin(a) * 0.1, p = S.stem({ h, r0: 0.018, r1: 0.01, x, z, dx: x * 0.5, dz: z * 0.5, seg: 3, rows: 1 }); S.at(place(p.x, p.y, p.z)).cap({ R: 0.055, H: 0.075, droop: 0.015, rs: 0.01, seg: 5, rows: 2, blades: 0, inner: 1, r, skinGlow: 0.8, rimGlow: 0.5 }).at(null); } return S; }
+  for (const [x, z, h, R] of [[0, 0, 0.3, 0.13], [0.13, 0.08, 0.17, 0.085]]) { const p = S.stem({ h, r0: 0.03, r1: 0.017, x, z, dx: 0.03, seg: 4, rows: 1 }); S.at(place(p.x, p.y - 0.01, p.z, 0.1)).cap({ R, H: R * 0.7, droop: R * 0.2, rs: 0.02, seg: 7, rows: 2, blades: 0, inner: 1, r, skinGlow: 0.55, rimGlow: 0.8 }).at(null); }
   return S;
 }
 /** Spore cups. */
 export function pod(r) {
-  const S = new Shape(); for (const [x, z, h] of [[0, 0, 0.2], [0.11, 0.05, 0.12]]) { const p = S.stem({ h, r0: 0.02, r1: 0.013, x, z, dx: x * 0.4, seg: 5, rows: 2 }), R = h * 0.42; S.tube(5, 9, t => { const a = t * Math.PI * 0.8 + 0.35; return { x: p.x, z: p.z, y: p.y + R * 0.7 + Math.cos(a) * R, r: Math.sin(a) * R * 0.92 }; }, () => [0.45, 0.35, 0.5], t => [0.75 - t * 0.5, 1, 1], { flip: true }); S.drop(p.x, p.y + R * 1.2, p.z, R * 0.42, 0.9, '#ffffff', [1.5, 1, 1], 6, 2); }
+  const S = new Shape(); for (const [x, z, h] of [[0, 0, 0.2], [0.11, 0.05, 0.12]]) { const p = S.stem({ h, r0: 0.02, r1: 0.013, x, z, dx: x * 0.4, seg: 5, rows: 2 }), R = h * 0.42; S.tube(3, 7, t => { const a = t * Math.PI * 0.8 + 0.35; return { x: p.x, z: p.z, y: p.y + R * 0.7 + Math.cos(a) * R, r: Math.sin(a) * R * 0.92 }; }, () => [0.45, 0.35, 0.5], t => [0.75 - t * 0.5, 1, 1], { flip: true }); S.drop(p.x, p.y + R * 1.2, p.z, R * 0.42, 0.9, '#ffffff', [1.5, 1, 1], 6, 2); }
   return S;
 }
 /** A veil of threads, 0 at the top and hanging down; drops of light sit on them. */
 export function threads(r, n, w, L, depth = 0.2) {
-  const S = new Shape(); for (let k = 0; k < n; k++) { const x = (k / (n - 1) - 0.5) * w + (r() - 0.5) * 0.1, z = (r() - 0.5) * depth, l = L * (0.45 + 0.55 * r()) * (0.72 + 0.28 * Math.sin(k / (n - 1) * Math.PI)), pts = []; for (let i = 0; i <= 5; i++) { const t = i / 5; pts.push([x + 0.05 * Math.sin(t * 5 + k), 0.25 - t * l, z]); } S.strand(pts, t => 0.022 * (1 - t * 0.5), '#8a9cc0', t => [0.3 + 0.35 * t, k % 5 === 2 ? 1 : 0, 1]); const m = 1 + (r() * 3 | 0); for (let i = 0; i < m; i++) { const t = i ? 0.25 + r() * 0.65 : 1, y = 0.25 - t * l; S.drop(x + 0.05 * Math.sin(t * 5 + k), y, z, 0.03 + r() * 0.02, 1.3, '#ffffff', [2.2, k % 5 === 2 ? 1 : 0, 1], 5, 2); S.drop(x + 0.05 * Math.sin(t * 5 + k), y, z, 0.034, -0.9, '#ffffff', [2.2, k % 5 === 2 ? 1 : 0, 1], 5, 2); } }
+  const S = new Shape(); for (let k = 0; k < n; k++) { const x = (k / (n - 1) - 0.5) * w + (r() - 0.5) * 0.1, z = (r() - 0.5) * depth, l = L * (0.45 + 0.55 * r()) * (0.72 + 0.28 * Math.sin(k / (n - 1) * Math.PI)), pts = []; for (let i = 0; i <= 3; i++) { const t = i / 3; pts.push([x + 0.05 * Math.sin(t * 5 + k), 0.25 - t * l, z]); } S.strand(pts, t => 0.022 * (1 - t * 0.5), '#8a9cc0', t => [0.3 + 0.35 * t, k % 5 === 2 ? 1 : 0, 1]); const m = 1 + (r() * 2.4 | 0); for (let i = 0; i < m; i++) { const t = i ? 0.25 + r() * 0.65 : 1, y = 0.25 - t * l; S.drop(x + 0.05 * Math.sin(t * 5 + k), y, z, 0.03 + r() * 0.02, 1.3, '#ffffff', [2.2, k % 5 === 2 ? 1 : 0, 1], 4, 1); S.drop(x + 0.05 * Math.sin(t * 5 + k), y, z, 0.034, -0.9, '#ffffff', [2.2, k % 5 === 2 ? 1 : 0, 1], 4, 1); } }
   return S;
 }
 /** Lost parcels: [cardboard, what grew on it]. */
