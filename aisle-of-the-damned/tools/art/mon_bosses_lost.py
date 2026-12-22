@@ -117,9 +117,9 @@ def knit(m, pts, rad, wales, rows, colf, wf, mat='srfw_cloth', x0=(1, 0, 0), rel
     return pc
 
 
-def ghostly(path, prefix, full, col):
+def ghostly(path, prefix, full, col, hot=None):
     """Make the parts whose material starts with prefix see-through in the finished file: how brightly a vertex was painted
-    (against full) becomes its alpha, the paint itself becomes col. Three draws a VEC4 COLOR_0 on a BLEND material that way."""
+    (against full) becomes its alpha, the paint itself becomes col; paint brighter than full runs from col to hot. Three draws a VEC4 COLOR_0 on a BLEND material that way."""
     data = open(path, 'rb').read(); jl = struct.unpack_from('<I', data, 12)[0]; js = json.loads(data[20:20 + jl]); bl = struct.unpack_from('<I', data, 20 + jl)[0]; out = bytearray(data[28 + jl:28 + jl + bl])
     for me in js['meshes']:
         for p in me['primitives']:
@@ -128,6 +128,8 @@ def ghostly(path, prefix, full, col):
                 continue
             a = js['accessors'][p['attributes']['COLOR_0']]; bv = js['bufferViews'][a['bufferView']]
             c = np.frombuffer(bytes(out), '<f4', a['count'] * 3, bv.get('byteOffset', 0) + a.get('byteOffset', 0)).reshape(-1, 3); q = np.zeros((len(c), 4), '<f4'); al = np.clip(c.max(1) / full, 0, 1); q[:, :3] = np.array(col) * GLOW_BASE['lamp']; q[:, 3] = al
+            if hot:
+                k = np.clip((c.max(1) / full - 1) / 0.42, 0, 1)[:, None]; q[:, :3] = q[:, :3] * (1 - k) + np.array(hot, '<f4') * k
             while len(out) % 4:
                 out.append(0)
             js['bufferViews'].append(dict(buffer=0, byteOffset=len(out), byteLength=q.nbytes)); out += q.tobytes()
@@ -211,14 +213,14 @@ def check(m, grips, soles, speed, floor=0.035):
             q = posed(c, i, n)
             for a, b_, x in grips:
                 worst[c] = max(worst.get(c, 0), (at_(q, a, x) - at_(q, b_, x)).length)
-    dur = m.clips['move'][0]; n = _clip_frames(dur, 30); slip = {}; lows = {}
+    dur = m.clips['move'][0]; n = _clip_frames(dur, 30); slip = {}; lows = {}; down = {}
     for b_, pts in soles.items():
         w = [[at_(posed('move', i, n), b_, x) for x in pts] for i in range(n)]; run = 0; most = 0; lows[b_] = min(p.z for r_ in w for p in r_)
         for i in range(1, n):
             k = min(range(len(pts)), key=lambda k: w[i][k].z + w[i - 1][k].z); a, c = w[i - 1][k], w[i][k]
             run = run + math.hypot(c.x - a.x, c.y - a.y - speed * dur / (n - 1)) if max(a.z, c.z) < floor else 0; most = max(most, run)
-        slip[b_] = most
-    print('MON check %s  grip %s  slip per step %s  lowest %s' % (m.name, {k: round(v, 3) for k, v in worst.items()}, {k: round(v, 3) for k, v in slip.items()}, {k: round(v, 3) for k, v in lows.items()}))
+        slip[b_] = most; down[b_] = sum(min(p.z for p in r_) < floor for r_ in w)
+    print('MON check %s  grip %s  slip per step %s  lowest %s  frames down %s of %d' % (m.name, {k: round(v, 3) for k, v in worst.items()}, {k: round(v, 3) for k, v in slip.items()}, {k: round(v, 3) for k, v in lows.items()}, down, n))
     if max(list(worst.values()) + [0]) > 0.08 or max(slip.values()) > 0.10:
         raise RuntimeError(m.name + ': something came apart or a foot slides, see the line above')
 
