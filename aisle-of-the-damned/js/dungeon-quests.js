@@ -15,6 +15,7 @@
 //   { t: 'enter' }               somebody stands in the hidden room
 import * as Cave from './cave.js';
 import { rng } from './rng.js';
+import { xpToLevel, MAX_LEVEL } from './world.js';
 
 const { CELL } = Cave;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -381,3 +382,8 @@ export const the = s => /^(Skorch|Osric)/.test(s) ? s : (/^(The|Somebody's) /.te
 export const promptOf = o => `${o.verb} ${the(o.label)}`;
 export const count = q => q.n > 1 ? ` ${progress(q).join('/')}` : '';
 export const allDone = inst => !!inst?.quests?.length && inst.quests.every(q => q.state.done);
+/** What one job pays one player: about a fourteenth of a level, some gold, and a piece of gear of this level. */
+export function rewardOf(inst, charLevel) {
+  const level = Math.max(1, Math.min(inst.level, charLevel));
+  return { xp: charLevel < MAX_LEVEL ? Math.round(xpToLevel(Math.min(level, MAX_LEVEL - 1)) * 0.07) : 0, gold: 10 + level * 4, level };
+}
