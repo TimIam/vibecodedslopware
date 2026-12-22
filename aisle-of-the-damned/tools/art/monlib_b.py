@@ -839,8 +839,9 @@ def build_b(m, out_dir=OUT, keep_scene=False):
             C_ = [[x * gk for x in c] for c in C_]
         verts += V_; cols += C_; wts += W_; vglow += [gk is not None] * len(V_); vfix += N_; vtint += T_; vaok += [1.0] * len(V_)
         mi = mat_index(ps[0]['mat'], ps[0]['col'])
+        gm = getattr(m, 'gmat', {}).get(g)                    # fn(face centre) -> material: one skin, two stuffs
         for f in F_:
-            faces.append([i + o for i in f]); fmat.append(mi); fthr.append(180); ffk.append(1.0); fsoft.append(False)
+            faces.append([i + o for i in f]); fmat.append(mat_index(gm(sum((V(V_[i]) for i in f), Vector((0, 0, 0))) / len(f)), ps[0]['col']) if gm else mi); fthr.append(180); ffk.append(1.0); fsoft.append(False)
     for pc in detail:
         o = len(verts); verts += pc['v']; n = len(pc['v'])
         if pc.get('va'):
