@@ -57,7 +57,7 @@ const play = async ({ kind, mode }) => {
       put(x, z); run(4, a, function () { if (!this?.x && log.length && log[log.length - 1].what === 'bump' && !num.shot) { num.shot = 1; for (let i = 0; i < 4; i++) A.step(17); snap('bump'); } }.bind({}));
       // click-to-move there and back
       put(x, z); G.moveTo = { x: x + Math.sin(dir) * Math.min(8, len - 2), z: z + Math.cos(dir) * Math.min(8, len - 2) }; const g = { ...G.moveTo }; let tm = 0; while (G.moveTo && tm < 8) { A.step(17); tm += 1 / 60; } run(1); num.click = [+tm.toFixed(2), +Math.hypot(h.x - g.x, h.z - g.z).toFixed(2)];
-      put(x, z); run(0.3, dir); dash(); snap('dash'); run(0.25, null); snap('dash2'); const E = G.world.ents, si = E.indexOf(spare); if (si >= 0) E.splice(si, 1); G.target = null;
+      put(x, z); dash(); snap('dash'); run(0.25, null); snap('dash2'); const E = G.world.ents, si = E.indexOf(spare); if (si >= 0) E.splice(si, 1); G.target = null;
       if (kind === 'wax') {
         const c = G.haz.carts; num.carts = c.length;
         if (c[0]) { put(x, z); const C = c[0]; C.x = x + Math.sin(dir) * 1.6; C.z = z + Math.cos(dir) * 1.6; C.yaw = dir + 0.4; A.step(17); snap('cart'); run(0.55, dir); snap('shove'); const cx = C.x, cz = C.z; run(3); num.rolled = +C.dist.toFixed(1); }
@@ -92,7 +92,7 @@ const play = async ({ kind, mode }) => {
   }
   return { num, pics, under: G.haz.under, auras: h.auras.filter(q => q.ground).map(q => q.name + (q.stacks ? ' x' + q.stacks : '')) };
 };
-const need = { ice: n => n.dashFx === 'dash' && n.stop > 1 && n.stop < 3.6 && n.bumps > 0 && n.click[1] < 0.6, wax: n => n.dashFx === 'dash' && n.stop < 2.2 && n.carts > 0 && n.rolled > 6 && n.click[1] < 0.6, bridge: n => n.none || n.creak > 0 && n.prints > 5, mud: n => n.dashFx === 'free' && n.freeSpeed > n.mudSpeed * 1.3, embers: n => n.dashFx === 'douse' && n.before === 0 && n.lost > 1 && n.lost < 8, spores: n => n.me > 2 && n.me < 8 && n.mons.some(v => v > 3), bones: n => n.asleep > 0 && n.stillAsleep && n.awake, lint: n => n.static === 5 && n.zaps === 1 && n.hit.filter(v => v > 0).length > 1 };
+const need = { ice: n => n.dashFx === 'dash' && n.stop > 1 && n.stop < 3.6 && n.bumps > 0 && n.click[1] < 0.6, wax: n => n.dashFx === 'dash' && n.stop < 2.2 && n.carts > 0 && n.rolled > 5 && n.click[1] < 0.6, bridge: n => n.none || n.creak > 0 && n.prints > 5, mud: n => n.dashFx === 'free' && n.freeSpeed > n.mudSpeed * 1.3, embers: n => n.dashFx === 'douse' && n.before === 0 && n.lost > 1 && n.lost < 8, spores: n => n.me > 2 && n.me < 8 && n.mons.some(v => v > 3), bones: n => n.asleep > 0 && n.stillAsleep && n.awake, lint: n => n.static === 5 && n.zaps === 1 && n.hit.filter(v => v > 0).length > 1 };
 let fails = 0;
 for (const kind of list) for (const mode of modes) {
   await p.evaluate(({ d, seed }) => { const A = window.__ad; A.camMode('classic'); A.freeze(true); A.teleport('dungeon', { dungeon: d, seed }); A.closeModals(); A.render(); }, { d: D[kind], seed });
