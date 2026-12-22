@@ -892,7 +892,7 @@ def _write(m, path, X, faces, fmat, fuv, loopn, fps=30):
             groups[nm] = []; order.append((nm, k, c))
         groups[nm].append(i)
     prims, mats = [], []
-    nv = 0; slim = getattr(m, 'slim', False)              # byte normals, slow clips at 20 keys a second
+    nv = 0; slim = getattr(m, 'slim', False)              # byte normals and paint, slow clips at 20 keys a second
     for nm, k, c in order:
         uvs = k in SURF and SURF[k][3]
         ids, rows, idx = {}, [], []
@@ -915,7 +915,7 @@ def _write(m, path, X, faces, fmat, fuv, loopn, fps=30):
                     idx += [loc[0], loc[j], loc[j + 1]]
         n = len(rows); nv += n
         pos = np.zeros((n, 3), np.float32); nb = 127 if slim else 32767; nor = np.zeros((n, 4), np.int8 if slim else np.int16); col = np.zeros((n, 4), np.uint16); tin = np.zeros(n, np.float32)
-        jo = np.zeros((n, 4), np.uint8); we = np.zeros((n, 4), np.uint8); tex = np.zeros((n, 2), np.float32)
+        jo = np.zeros((n, 4), np.uint8); c8 = slim and k != 'smoke'; we = np.zeros((n, 4), np.uint8); tex = np.zeros((n, 2), np.float32)
         for r, (v, q, uv) in enumerate(rows):
             p = X['v'][v]; pos[r] = (p.x, p.z, -p.y)
             l = q.length or 1.0
@@ -927,7 +927,7 @@ def _write(m, path, X, faces, fmat, fuv, loopn, fps=30):
             for s, (bn, _) in enumerate(w):
                 jo[r, s] = bi[bn]; we[r, s] = b8[s]
             tex[r] = (uv[0], 1 - uv[1])
-        at = dict(POSITION=acc(pos, 5126, 'VEC3', target=34962, mm=True), NORMAL=acc(nor, 5120 if slim else 5122, 'VEC3', True, 34962, stride=4 if slim else 8), COLOR_0=acc(col, 5123, 'VEC4', True, 34962),
+        at = dict(POSITION=acc(pos, 5126, 'VEC3', target=34962, mm=True), NORMAL=acc(nor, 5120 if slim else 5122, 'VEC3', True, 34962, stride=4 if slim else 8), COLOR_0=acc(np.round(col / 257).astype(np.uint8), 5121, 'VEC4', True, 34962) if c8 else acc(col, 5123, 'VEC4', True, 34962),
                   JOINTS_0=acc(jo, 5121, 'VEC4', False, 34962), WEIGHTS_0=acc(we, 5121, 'VEC4', True, 34962), _TINT=acc(tin, 5126, "SCALAR", target=34962))
         if uvs:
             at['TEXCOORD_0'] = acc(tex, 5126, 'VEC2', target=34962) if not slim or np.abs(tex).max() > 1 else acc(np.round(tex * 32767).astype(np.int16), 5122, 'VEC2', True, 34962)
@@ -962,11 +962,12 @@ def _write(m, path, X, faces, fmat, fuv, loopn, fps=30):
     if slim:
         share.append(None)
     for cname, (dur, fn, loop) in m.clips.items():
-        nfr = _clip_frames(dur, 20 if slim and dur > 0.8 else fps)
+        nfr = _clip_frames(dur, fps if not slim or dur <= 0.8 or cname == 'death' else 12 if cname == 'idle' else 20); lf = getattr(m, '_lift', {}).get(cname)
         tacc = acc(np.array([[dur * i / (nfr - 1)] for i in range(nfr)], np.float32), 5126, 'SCALAR', mm=True)
         poses = [m.pose_at(cname, i / (nfr - 1)) for i in range(nfr)]
         for i, p in enumerate(poses):
-            for b, d in (getattr(m, '_lift', {}).get(cname) or [{}] * nfr)[i].items():
+            x = i * (len(lf) - 1) / (nfr - 1) if lf else 0; a_, b_ = (lf[int(x)], lf[min(len(lf) - 1, int(x) + 1)]) if lf else ({}, {}); z_ = (0, 0, 0)          # the floor fix is worked out at 30 a second
+            for b, d in ((q, [u + (w - u) * (x - int(x)) for u, w in zip(a_.get(q, z_), b_.get(q, z_))]) for q in {**a_, **b_}):
                 r = list(p.get(b) or P()); r[0] += d[0]; r[1] += d[1]; r[2] += d[2]; p[b] = r
         sam, chn = [], []
         for b in sorted(set(b for p in poses for b in p)):

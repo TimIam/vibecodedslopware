@@ -126,6 +126,8 @@ export function driveAnim(o, e, x, z, dt) {
   u.lift = st === 'wait' ? 1.2 : 0;         // it hangs: the portrait looks higher (ui-portraits.js)
   const pace = STRIDE[u.model] || (u.blob.userData.icy ? (/icebound/.test(u.model) ? 3 : 4.4) : 0);        // a snared one takes slower steps, not sliding ones
   if (st === 'move' && pace) u.clips.move?.setEffectiveTimeScale(Math.min(1.8, Math.max(0.4, a.spd / (pace * (o.scale.x || 1)))));
+  burn(o, a, e, st, dt);
+  if (HALO[u.model]) shine(o, a);
   u.play(st, restart && st !== 'death' && st !== 'move' && st !== 'idle');
   return st;
 }

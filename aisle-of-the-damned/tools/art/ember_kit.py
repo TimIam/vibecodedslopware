@@ -1,7 +1,7 @@
 """Fire, slag and smoke for the Ember Warehouse's packs (mon_ember.py, mon_ember_hound.py). Works on either creature kit.
 
 Materials that are lit by their own paint, one draw call each whatever the colours: 'fire' (js/fire-mat.js; paint alpha
-below 1 = how far up a tongue), 'lava' and 'jet' (js/ember-mat.js). Everything here paints from one heat scale: white in the
+below 1 = how far up a tongue), 'lava', 'jet' and 'smoke' (js/ember-mat.js). Everything here paints from one heat scale: white in the
 deepest part, yellow, orange, red, nearly black at the crust.
 """
 import math, random
@@ -70,24 +70,40 @@ def tongue(m, base, d, L, r, bone, side=(1, 0, 0), curl=0.22, n=5, st=5, flat=0.
     return raw(m, v, f, vc, bone, mat, va, w)
 
 
-def puff(m, c, r, bone, top, low, rim=None, rimk=0.0, seed=1, sub=2, squash=(1, 1, 1), lean=(0, 0, 0), under=(0, 0, -1), lick=0.0, mat='matte'):
-    """One ball of comic-book smoke: a cauliflower of lobes, dark in the creases, ash on top; rim = the fire's light on the
-    side facing `under`; lick = how far it is drawn out backwards into a curl."""
-    import bmesh
-    rnd = random.Random(seed); lobes = []
-    for i in range(7):
-        z = 1 - 2 * (i + 0.5) / 7; a = i * 2.4 + rnd.uniform(-0.5, 0.5); q = math.sqrt(1 - z * z); lobes.append((Vector((q * math.cos(a), q * math.sin(a), z)), rnd.uniform(0.78, 1.06)))
-    c, un = V(c), V(under).normalized(); bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=sub, radius=1.0); v, vc = [], []
-    for x in bm.verts:
-        d = x.co.normalized(); ds = sorted(((1 - d.dot(l)) / k for l, k in lobes)); near = ds[0]; crease = s01(ds[1] - ds[0], 0.0, 0.22)
-        k = 0.66 + 0.42 * math.sqrt(max(0.0, 1 - near / 0.5)) - 0.12 * (1 - crease)
-        p = Vector((d.x * squash[0], d.y * squash[1], d.z * squash[2])) * (r * k) + V(lean) * (d.z * r); q = max(0.0, d.y) ** 2 * r * lick; p = Vector((p.x * (1 - 0.45 * lick * max(0.0, d.y)), p.y + q, p.z + 0.55 * q)); v.append(c + p)
-        q = mix(low, top, s01(0.5 + 0.5 * d.z, 0.15, 0.95) * (0.2 + 0.8 * crease))
-        if rim is not None:
-            q = mix(q, rim, rimk * max(s01(d.dot(un), 0.25, 0.9), 0.5 * (1 - crease)))      # the fire shows in the creases too, so it reads from above
-        vc.append(q)
-    bm.verts.index_update(); f = [[x.index for x in t.verts] for t in bm.faces]; bm.free()
-    return raw(m, v, f, vc, bone, mat, thr=66)
+SMOKE = [C('#ffa030'), C('#f0540e'), C('#7a200d'), C('#2c1d1e'), C('#28242a'), C('#2f2b30'), C('#4a4347'), C('#8d8483'), C('#b9afaa')]
+
+
+def wisp(m, pts, r, bones, seed=1, up=(0, 0, 1), flat=(1.2, 0.62), n=7, st=9, cols=None, under=0.5, curls=2, wind=(0, 0.5, 0.8), root=0.0, mat='smoke'):
+    """One lock of smoke swept through pts: thick a third of the way along, billowing at its edges, its point hooked over.
+    Alight at the root, charcoal in the middle, ash at the tip; the side facing the fire (away from up) keeps a glow.
+    bones = one per point. curls = smaller locks that break away from its edges."""
+    rnd = random.Random(seed); pts = [V(p) for p in pts]; N = len(pts); cols = cols or SMOKE; up = V(up).normalized(); ph = rnd.uniform(0, 6)
+
+    def at(u):
+        x = min(N - 1 - 1e-6, max(0.0, u * (N - 1))); i = int(x); t = x - i; a, b, c, d = (pts[max(0, min(N - 1, i + k))] for k in (-1, 0, 1, 2))
+        return 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3), i, t
+    rad_ = lambda u: r * (0.4 + 0.6 * s01(u, 0.0, 0.34)) * (1 - s01(u, 0.34, 1.02)) ** 0.75 * (1 + 0.13 * math.sin(u * 17 + ph))
+    v, vc, va, w, f, side = [], [], [], [], [], None
+    for j in range(st + 1):
+        u = j / st; p, i, t = at(u); tan = (at(min(1, u + 0.02))[0] - at(max(0, u - 0.02))[0]).normalized(); q = tan.cross(up) if side is None else side - tan * side.dot(tan); side = q.normalized(); nn = side.cross(tan); rr = rad_(u); bw = {}
+        for b_, k in ((bones[i], 1 - t), (bones[min(N - 1, i + 1)], t)):
+            bw[b_] = bw.get(b_, 0) + k
+        for k in range(n if j < st else 1):
+            a = math.tau * k / n; e = (side * (math.cos(a) * flat[0]) + nn * (math.sin(a) * flat[1])) * (rr * (1 + 0.1 * math.sin(3 * a + ph + u * 5))) if j < st else V((0, 0, 0))
+            dn = s01(-e.normalized().dot(up), 0.1, 0.9) if e.length > 1e-6 else 0.0; c = ramp(cols, root + (1 - root) * u); c = mix(c, C('#c8350c'), under * dn * (1 - s01(u, 0.25, 0.75)))
+            c = mix(c, C('#2a1816'), (0.5 + 0.5 * math.cos(a * (n // 2) + ph)) * s01(u, 0.02, 0.2) * 0.85)          # soot runs down between the licks
+            v.append(p + e); vc.append(c); va.append(1 - 0.02 - 0.96 * s01(u, 0.18, 1.0)); w.append(dict(bw))
+    for j in range(st - 1):
+        f += [[j * n + k, j * n + (k + 1) % n, (j + 1) * n + (k + 1) % n, (j + 1) * n + k] for k in range(n)]
+    f += [[(st - 1) * n + k, (st - 1) * n + (k + 1) % n, len(v) - 1] for k in range(n)]
+    q = f[0]
+    if (v[q[1]] - v[q[0]]).cross(v[q[2]] - v[q[0]]).dot(v[q[0]] - pts[0]) < 0:
+        f = [x[::-1] for x in f]
+    raw(m, v, f, vc, bones[0], mat, va, w)
+    for k in range(curls):
+        u = 0.34 + 0.3 * k / max(1, curls - 1) + rnd.uniform(-0.04, 0.04); p, i, _ = at(u); tan = (at(u + 0.03)[0] - p).normalized(); s_ = tan.cross(up).normalized() * (1 if (k + seed) % 2 else -1); rr = rad_(u); L = r * rnd.uniform(2.0, 2.7); o = p + s_ * rr * 0.55
+        wd = (tan + V(wind) * 0.5).normalized(); bn = bones[min(N - 1, int(round(u * (N - 1))))]
+        wisp(m, [o, o + (s_ * 0.45 + wd * 0.5) * L * 0.55, o + (s_ * 0.55 + wd * 0.95 + up * 0.15) * L * 0.9, o + (s_ * 0.28 + wd * 1.05 + up * 0.42) * L * 1.1], r * 0.5, [bn] * 4, seed * 7 + k, up, flat, 5, 6, cols, 0.0, 0, wind, 0.4 + 0.16 * k, mat)
 
 
 class Skinned:

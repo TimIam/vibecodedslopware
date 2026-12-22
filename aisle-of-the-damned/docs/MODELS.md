@@ -290,8 +290,8 @@ one model with a `tint` and `scale` from world.js, so each entry here covers a w
 | mon_repossessor | A Repossessor: Shrunken in a long debt-collector's coat and hat, carrying chains with a padlock |
 | mon_warehouse_imp | The Ember Warehouse's furnace imp: stove door for a belly, horns through a yellow hard hat, hot box cutter, lit fuse for a tail. `cast` loop with a hand of fire |
 | mon_slag_golem | Stacked cinder blocks and lava, rebar out of its back, caution tape, a traffic cone on its head. Falls apart; the cone lands upright. `cast` loop |
-| mon_ember_hound | A burning pallet as a dog: charred slats over fire, nail teeth and claws, a mane and tail of smoke. These four share `tools/art/ember_kit.py`; their `fire`, `lava` and `jet` materials take heat from vertex paint and are dressed in `js/fire-mat.js` and `js/ember-mat.js`; `STRIDE` in `js/monanim.js` matches their steps to their speed |
-| mon_night_crew | Vane Night Crew: welding mask with a chalk grin, leather apron, gas bottles, blue cutting torch and a mug it never spills |
+| mon_ember_hound | A burning pallet as a dog: charred slats over fire, nail teeth and claws, a ruff and tail of smoke locks (`wisp()`). It pounces to bite and falls to boards and dull embers. These four share `tools/art/ember_kit.py`; their `fire`, `lava`, `jet` and `smoke` materials take heat from vertex paint and are dressed in `js/fire-mat.js` and `js/ember-mat.js`; `STRIDE` in `js/monanim.js` matches their steps to their speed |
+| mon_night_crew | Vane Night Crew: welding mask with a chalk grin, scorched canvas apron, gas bottles, blue cutting torch and a mug it never spills |
 | mon_vane_enforcer | Vane Consolidated security: shared rig, red-and-gold uniform, riot shield with the Vane logo (a roof over a V) |
 | mon_shutter_guard | Closing-Time Guard: a roller shutter with arms, padlock for a mace, CLOSED sign [Grand Closing] |
 | mon_bargain_fiend | Doorbuster Devotee: starved queuer in pyjamas, floor-length arms, carrier bags for wings [Grand Closing] |
