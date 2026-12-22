@@ -305,7 +305,7 @@ one model with a `tint` and `scale` from world.js, so each entry here covers a w
 | mon_marrow_hound | Dog of mismatched bones lashed with twine, wishbone ears, a violet flame in its ribs |
 | mon_umbrella | Lost Umbrella: hops on one boot, folds to bite with its ribs (The Lost & Found packs: tools/art/mon_lostfound.py) |
 | mon_suitcase | Suitcase Mimic: zip teeth, a necktie tongue, four odd shoes |
-| mon_dust_bunnies | Five lint bunnies with odd button eyes |
+| mon_dust_bunnies | One big lint bunny in a scorched pillowcase cape and three small ones, all with odd button eyes |
 | mon_forgotten_coat | An empty coat on its hanger, one mitten and one glove; has a cast clip |
 | mon_sock_serpent | A snake of knotted odd socks with a sock-puppet head; has a cast clip |
 
