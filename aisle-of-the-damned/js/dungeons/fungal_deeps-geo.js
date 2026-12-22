@@ -69,7 +69,7 @@ export class Shape {
     const c = rgb(col), l = low ? rgb(low) : c, b = this.n, n = pts.length, d = new THREE.Vector3(), u = new THREE.Vector3(), w = new THREE.Vector3();
     pts.forEach((p, i) => {
       const a = pts[Math.max(0, i - 1)], z = pts[Math.min(n - 1, i + 1)], t = i / (n - 1), R = typeof r0 === 'function' ? r0(t) : lerp(r0, r1, t); d.set(z[0] - a[0], z[1] - a[1], z[2] - a[2]).normalize(); u.set(Math.abs(d.y) > 0.9 ? 1 : 0, Math.abs(d.y) > 0.9 ? 0 : 1, 0).cross(d).normalize(); w.crossVectors(d, u);
-      for (let s = 0; s <= seg; s++) { const q = (s % seg) / seg * TAU, x = Math.cos(q) * R, y = Math.sin(q) * R * flat; this.vert(p[0] + u.x * x + w.x * y, p[1] + u.y * x + w.y * y, p[2] + u.z * x + w.z * y, mix3(l, c, t), typeof glow === 'function' ? glow(t) : glow); }
+      for (let s = 0; s <= seg; s++) { const q = (s % seg) / seg * TAU, x = Math.cos(q) * R, y = Math.sin(q) * R * flat; this.vert(p[0] + u.x * x + w.x * y, p[1] + u.y * x + w.y * y, p[2] + u.z * x + w.z * y, mix3(l, c, t), typeof glow === 'function' ? glow(t, s) : glow); }
     });
     for (let i = 0; i < n - 1; i++) for (let s = 0; s < seg; s++) { const k = b + i * (seg + 1) + s; this.quad(k, k + 1, k + seg + 2, k + seg + 1); }
     return this;
@@ -114,32 +114,80 @@ export function trio(r) {
   }
   return S;
 }
-/** Shelf fungus: steps up the wall. */
+// One shelf: a closed skin over the top, round a fat wet rim that wanders in and out, and back in underneath. Only the underside is alight, strongest at the rim.
+const PROF = [[0.1, 0], [0.34, 0], [0.56, 0], [0.74, 0], [0.87, 0], [0.955, 0], [0.99, 0.22], [1, 0.5], [0.98, 0.8], [0.93, 1], [0.8, 1], [0.5, 1], [0.1, 1]], PROF2 = [[0.1, 0], [0.55, 0], [0.88, 0], [1, 0.4], [0.95, 1], [0.6, 1], [0.1, 1]];
+function shelf(S, r, x, y, z, R, seg, fine = true) {
+  const T = 0.11 + R * 0.15, e = 0.026 + R * 0.026, tilt = -0.05 - r() * 0.13, roll = (r() - 0.5) * 0.3, ph = r() * 9, arc = Math.PI * 1.18, b = S.n, w = seg + 1, P = fine ? PROF : PROF2, lob = 3 + (r() * 3 | 0);
+  P.forEach(([u, v]) => { for (let s = 0; s <= seg; s++) {
+    const a = -arc / 2 + s / seg * arc, notch = Math.pow(Math.abs(Math.sin(a * lob * 0.5 + ph)), 0.55), wave = 1 + (0.13 * (notch - 0.75) + 0.035 * Math.sin(a * 11 - ph) + 0.05 * Math.sin(a * 2.3 + ph * 2)) * u * u, X = Math.sin(a) * R * u * wave, Z = Math.cos(a) * R * u * wave * 0.86, under = v > 0.7, dome = T * (1 - Math.pow(u, 2.3)), sag = (0.05 * Math.sin(a * lob + ph * 2 + 1) - 0.03 * notch) * u * u * Math.min(1.4, R * 1.5);
+    const Y = (under ? -e * 2 - T * 0.75 * Math.pow(1 - u, 0.8) : v ? -e * v * 2 : dome) + sag + Z * tilt + X * roll * 0.5, ring = 0.5 + 0.5 * Math.sin(u * 24 + notch * 1.6 + Math.sin(a * 3 + ph) * 0.8), top = mix3(mix3([0.055, 0.035, 0.11], [0.30, 0.20, 0.42], u * u), [0.66, 0.56, 0.72], smooth(0.84, 1, u) * 0.8);
+    S.vert(x + X, y + Y, z + Z, under ? [0.5, 0.5, 0.6] : top.map(c => c * (0.55 + 0.6 * ring)), under ? [lerp(0.16, 1.0, u * u), 0, 1] : [v ? 0.22 + 0.5 * v : 0.012, 0.35 * (1 - u), 0.7]);
+  } });
+  for (let q = 0; q + 1 < P.length; q++) for (let s = 0; s < seg; s++) { const a = b + q * w + s; S.quad(a, a + w, a + w + 1, a + 1); }
+}
+/** Shelf fungus: steps up the wall, the big ones low. */
 export function shelves(r) {
-  // one closed skin a shelf: over the top, round a fat wet rim, and back in underneath; each a step to the next, the big ones low
-  const S = new Shape(), size = [1.3, 1.02, 1.16, 0.84, 0.95, 0.62, 0.7, 0.42], prof = [[0.12, 0], [0.4, 0], [0.64, 0], [0.82, 0], [0.93, 0], [0.985, 0.25], [1, 0.5], [0.985, 0.75], [0.9, 1], [0.55, 1], [0.12, 1]]; let y = 0.22;
-  size.forEach((R0, k) => {
-    const R = R0 * (0.92 + r() * 0.16), T = 0.13 + R * 0.15, e = 0.035 + R * 0.028, x = -0.55 + (k / 7) * 1.0 + (k % 2 ? 0.34 : -0.16), z = -0.66, tilt = -0.05 - r() * 0.13, roll = (r() - 0.5) * 0.3, ph = r() * 9, arc = Math.PI * 1.18, seg = R > 0.8 ? 20 : 15, b = S.n, w = seg + 1;
-    prof.forEach(([u, v], q) => { for (let s = 0; s <= seg; s++) {
-      const a = -arc / 2 + s / seg * arc, wave = 1 + (0.05 * Math.sin(a * 5 + ph) + 0.03 * Math.sin(a * 9 - ph)) * u, X = Math.sin(a) * R * u * wave, Z = Math.cos(a) * R * u * wave * 0.86, under = v > 0.5, dome = T * (1 - Math.pow(u, 2.3)), sag = 0.035 * Math.sin(a * 5 + ph + 1) * u * u;
-      const Y = (under ? -e * 2 - T * 0.75 * Math.pow(1 - u, 0.8) : v ? -e * v * 2 : dome) + sag + Z * tilt + X * roll * 0.5, ring = 0.5 + 0.5 * Math.sin(u * 26 + Math.sin(a * 3 + ph) * 0.8), top = mix3(mix3([0.07, 0.045, 0.13], [0.30, 0.22, 0.44], u * u), [0.62, 0.55, 0.72], smooth(0.8, 1, u) * 0.85);
-      S.vert(x + X, y + Y, z + Z, under ? [0.5, 0.5, 0.6] : top.map(c => c * (0.62 + 0.5 * ring)), under ? [lerp(0.4, 0.95, u), 0, 1] : [0.015 + 0.9 * smooth(0.93, 1, u), 0.35 * (1 - u), 0.7]);
-    } });
-    for (let q = 0; q + 1 < prof.length; q++) for (let s = 0; s < seg; s++) { const a = b + q * w + s; S.quad(a, a + w, a + w + 1, a + 1); }
-    y += 0.3 + R * 0.16;
-  });
+  const S = new Shape(), size = [1.3, 1.02, 1.16, 0.84, 0.95, 0.62, 0.7, 0.42]; let y = 0.22;
+  size.forEach((R0, k) => { const R = R0 * (0.92 + r() * 0.16); shelf(S, r, -0.55 + (k / 7) * 1.0 + (k % 2 ? 0.34 : -0.16), y, -0.66, R, R > 0.8 ? 30 : 22); y += 0.3 + R * 0.16; });
   return S;
 }
+/** The great stair: shelves as wide as a man is tall that climb four metres along the wall, with small ones filling in between. */
+export function stair(r) {
+  const S = new Shape(); for (let k = 0; k < 12; k++) { const t = k / 11; shelf(S, r, lerp(-1.9, 1.85, t) + (k % 2 ? 0.16 : -0.1), 0.2 + 3.35 * Math.pow(t, 0.92), -0.82, lerp(1.32, 0.78, t) * (0.9 + r() * 0.22), 28); }
+  for (let k = 0; k < 13; k++) { const x = lerp(-2.0, 2.2, r()), y = clamp((x + 1.9) / 3.75) * 3.3; shelf(S, r, x, clamp(y + (r() < 0.6 ? 0.7 + r() * 1.1 : -0.6 - r()), 0.15, 3.9), -0.72, 0.24 + r() * 0.26, 14, false); }
+  return S;
+}
+/** A handful of little shelves for a bare stretch of wall. 0 is the wall's face. */
+export function bracket(r) {
+  const S = new Shape(); for (let k = 0; k < 9; k++) { const a = k * 2.4, d = 0.16 * k ** 0.75; shelf(S, r, Math.cos(a) * d, Math.sin(a) * d * 0.9, -0.16, (0.36 - k * 0.022) * (0.75 + r() * 0.5), 12, false); }
+  return S;
+}
+/** A giant that fell: its cap leans on the wall with the gills to the room, its stalk lies across the floor, torn out by the root. */
+export function fallen(r) {
+  const S = new Shape(); S.at(place(0, 1.72, 0.72, -1.12, 0, 0.1)).cap({ R: 2.1, H: 1.0, droop: 0.4, rs: 0.26, seg: 44, rows: 10, power: 2, blades: 58, spots: 12, spotR: 0.2, r, deep: 0.26, wave: 0.06, gill: 1.15 }); S.at(null);
+  const pts = []; for (let i = 0; i <= 13; i++) { const t = i / 13; pts.push([0.05 + 0.5 * t * t + 0.06 * Math.sin(t * 7), 1.62 - 1.32 * smooth(0, 0.62, t) + 0.05 * Math.sin(t * 9), 0.9 + 2.55 * t]); }
+  S.limb(pts, t => lerp(0.25, 0.42, t) * (1 + 0.05 * Math.sin(t * 23)), 0, '#7a7098', (t, s) => [0.55 * smooth(0.3, 0, t) + 0.05 + 0.10 * (s % 4 === 0 ? 1 : 0), 0, 0.5], 18, '#a59cc8');
+  // the torn foot, its roots in the air
+  const e = pts[13]; S.at(place(e[0], e[1] + 0.05, e[2], Math.PI / 2 + 0.1)).drop(0, -0.1, 0, 0.62, 0.75, '#2c2434', [0.02, 0, 0.3], 16, 5).at(null);
+  for (let k = 0; k < 13; k++) { const a = k * 2.4, d = 0.18 + 0.032 * k, l = 0.45 + r() * 0.65, p = []; for (let i = 0; i <= 6; i++) { const t = i / 6; p.push([e[0] + Math.cos(a) * (d + t * l * 0.75) + 0.06 * Math.sin(t * 6 + k), Math.max(0.02, e[1] + Math.sin(a) * (d + t * l * 0.7) - t * t * 0.3), e[2] + 0.12 + t * (0.55 - d) * l * 1.4]); } S.limb(p, t => (0.075 - k * 0.002) * Math.pow(1 - t, 0.7) + 0.004, 0, '#4a4058', t => [0.02 + 0.5 * Math.pow(t, 3), 1, 0.4], 7, '#2c2434'); }
+  // what lives on it now
+  for (let k = 0; k < 15; k++) { const t = 0.25 + r() * 0.68, i = t * 13 | 0, p = pts[i], a = (r() - 0.5) * 1.9, q = lerp(0.25, 0.42, t), h = 0.1 + r() * 0.26, x = p[0] + Math.sin(a) * q, y = p[1] + Math.cos(a) * q; const o = S.stem({ h: y + h, y: y - 0.05, x, z: p[2], dx: Math.sin(a) * h * 0.5, r0: 0.026, r1: 0.016, seg: 6, rows: 3 }); S.at(place(o.x, o.y - 0.01, o.z, 0, 0, -a * 0.35)).cap({ R: 0.07 + r() * 0.11, H: 0.1, droop: 0.025, rs: 0.02, seg: 14, rows: 4, blades: 8, r, accent: k % 3 ? 1 : 0, skinGlow: 0.3 }).at(null); }
+  return S;
+}
+/** What is left where no pillar would fit: a fist of its roots coming up through the floor. */
+export function knot(r) {
+  const S = new Shape(); for (let k = 0; k < 9; k++) { const a = k / 9 * TAU, l = 0.9 + r() * 0.8, p = []; for (let i = 0; i <= 10; i++) { const t = i / 10, d = lerp(0.12, l, t * t), q = a + t * 1.3; p.push([Math.cos(q) * d, 0.62 * Math.sin((0.35 + t * 0.65) * Math.PI) - 0.05 - 0.05 * t, Math.sin(q) * d]); } S.limb(p, t => 0.17 * Math.pow(1 - t, 0.6) + 0.01, 0, '#6a5c98', (t, s) => [s % 4 === 0 ? 0.7 : 0.06, 0, 0.5], 9, '#241c3c'); }
+  return S;
+}
+/** A few drops of growth that sit on the roof, caps down. */
+export function stud(r) {
+  const S = new Shape(); for (const [x, z, R] of [[0, 0, 0.17], [0.2, 0.09, 0.11], [-0.13, 0.17, 0.09], [0.02, -0.2, 0.075]]) S.tube(5, 14, t => { const a = t * Math.PI * 0.62; return { x, z, y: 0.05 - Math.cos(a) * R * 0.9 - R * 0.1, r: Math.sin(a) * R + 1e-4 }; }, t => mix3([0.55, 0.5, 0.7], [0.12, 0.09, 0.2], t), t => [0.12 + 0.75 * Math.pow(1 - t, 2), 0, 0.9], { lobe: (t, a) => 1 + 0.06 * Math.sin(a * 5 + x * 40) });
+  return S;
+}
+/** A low cushion of moss with a few pebbles and threads of growth on it. */
+export function mound(r) {
+  const S = new Shape(); for (const [x, z, R, h] of [[0, 0, 0.85, 0.15], [0.62, 0.35, 0.5, 0.11], [-0.55, 0.42, 0.42, 0.1]]) S.tube(6, 26, t => { const a = t * Math.PI / 2; return { x, z, y: -0.03 + Math.pow(Math.cos(a), 1.3) * h * 1.2, r: Math.sin(a) * R + 1e-4 }; }, t => mix3([0.16, 0.42, 0.26], [0.03, 0.07, 0.06], t), t => [0.012 * (1 - t), 0, 0.3], { flip: true, lobe: (t, a) => 1 + 0.12 * Math.sin(a * 3 + x * 9) + 0.07 * Math.sin(a * 7 + z * 5) });
+  for (let k = 0; k < 6; k++) { const a = r() * TAU, d = 0.6 + r() * 0.5; S.drop(Math.cos(a) * d, -0.02, Math.sin(a) * d, 0.06 + r() * 0.1, 0.6, '#35363f', [0.004, 0, 0.2], 8, 3); }
+  return S;
+}
+/** Pebbles for the edge of standing water. */
+export function pebbles(r) { const S = new Shape(); for (let k = 0; k < 8; k++) S.drop((r() - 0.5) * 1.1, -0.02, (r() - 0.5) * 0.5, 0.035 + r() * r() * 0.13, 0.55 + r() * 0.25, k % 3 ? '#6c7284' : '#9a9cb0', [0, 0, 0], 9, 3); return S; }
 /** Coral fungus: a hot little bush of antlers. */
-export function coral(r) {
-  const S = new Shape(), grow = (p, d, len, R, k) => {
+export function coral(r, deep = null) {
+  const S = deep || new Shape(), grow = (p, d, len, R, k) => {
     const pts = [p]; for (let i = 1; i <= 3; i++) { const q = pts[i - 1]; d = [d[0] * 0.86 + (r() - 0.5) * 0.25, d[1] + 0.1, d[2] * 0.86 + (r() - 0.5) * 0.25]; const l = Math.hypot(...d); pts.push([q[0] + d[0] / l * len / 3, q[1] + d[1] / l * len / 3, q[2] + d[2] / l * len / 3]); }
-    const g0 = 0.12 + (3 - k) * 0.12; S.limb(pts, R, R * 0.66, '#b87a90', t => [g0 + t * (k ? 0.16 : 1.25), 1, 1], k > 1 ? 7 : 5, '#5a3560');
+    const g0 = [0.16, 0.05, 0.015][k]; S.limb(pts, R, R * 0.66, k ? '#8a5a74' : '#e0a8b8', t => [g0 + (k ? 0.06 * t : 1.3 * t * t), 1, 0.75], k > 1 ? 9 : k ? 8 : 6, k > 1 ? '#2c1a34' : k ? '#4a2c4e' : '#8a5a74');
     if (!k) { const e = pts[3]; S.drop(e[0], e[1] - R * 0.5, e[2], R * 1.15, 1.3, '#ffffff', [1.6, 1, 1], 5, 2); return; }
     const m = k > 1 ? 3 : 2, a0 = r() * TAU; for (let i = 0; i < m; i++) { const a = a0 + i / m * TAU + r(); grow(pts[3], [Math.cos(a) * 0.75, 0.75, Math.sin(a) * 0.75], len * (0.62 + r() * 0.2), R * 0.66, k - 1); }
   };
+  if (deep) return grow;
   for (let i = 0; i < 4; i++) { const a = i / 4 * TAU + r(); grow([Math.cos(a) * 0.16, -0.05, Math.sin(a) * 0.16], [Math.cos(a) * 0.55, 1, Math.sin(a) * 0.55], 0.62, 0.085, 2); }
   return S;
+}
+/** A grove of it: one as tall as a man, more round it. */
+export function grove(r) {
+  const S = new Shape(), grow = coral(r, S); for (const [x, z, s, n] of [[0, -0.1, 2.5, 5], [-1.25, 0.05, 1.5, 4], [1.2, 0, 1.7, 4], [-0.55, 0.75, 0.75, 3], [0.7, 0.8, 0.9, 3], [-1.95, 0.25, 0.7, 3], [1.95, 0.2, 0.8, 3]]) { S.at(place(x, 0, z, 0, r() * TAU, 0, s)); for (let i = 0; i < n; i++) { const a = i / n * TAU + r() * 0.6; grow([Math.cos(a) * 0.14, -0.05, Math.sin(a) * 0.14], [Math.cos(a) * 0.5, 1, Math.sin(a) * 0.5], 0.56, 0.075, 2); } }
+  return S.at(null);
 }
 /** Puffballs about to go off: glowing skins with a mouth. */
 export function puffs(r) {
@@ -173,7 +221,7 @@ export function motherStem(r, len, top) {
     const [x, y, z] = skin(t, a, rad(t) * (0.9 + 0.14 * up + 0.06 * f2 + 0.012 * f3)); S.vert(x, y, z, mix3(low, high, up * (0.55 + 0.25 * t) + 0.1 * f3), [0.75 * Math.pow(1 - up, 3) * (0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(t * 16 + a * 3), 2)) + 0.5 * smooth(0.82, 1, t), 0, 0.5]); }
   for (let q = 0; q < rows; q++) for (let s = 0; s < seg; s++) { const k = b + q * (seg + 1) + s; S.quad(k, k + seg + 1, k + seg + 2, k + 1); }
   // the torn veil: two frills round the trunk
-  for (const [t0, w, h, g] of [[0.42, 1.25, 1.3, 1], [0.5, 0.85, 0.8, 0.8]]) { const c = S.n, n = 108; for (let q = 0; q <= 5; q++) for (let s = 0; s <= n; s++) { const v = q / 5, a = (s % n) / n * TAU, R = rad(t0) * 1.02 + w * Math.pow(v, 0.75) * (1 + 0.1 * Math.sin(a * 13)), [x, y, z] = skin(t0, a, R); S.vert(x, y - h * v * v * (1 + 0.22 * Math.sin(a * 7 + 1) + 0.12 * Math.sin(a * 17)), z, mix3([0.42, 0.36, 0.6], [0.7, 0.66, 0.85], v), [g * (0.10 + 0.9 * v * v * v), 0, 0.8]); } for (let q = 0; q < 5; q++) for (let s = 0; s < n; s++) { const k = c + q * (n + 1) + s; S.quad(k, k + n + 1, k + n + 2, k + 1); } }
+  for (const [t0, w, h, g] of [[0.30, 1.1, 1.2, 1], [0.36, 0.75, 0.8, 0.8]]) { const c = S.n, n = 108; for (let q = 0; q <= 5; q++) for (let s = 0; s <= n; s++) { const v = q / 5, a = (s % n) / n * TAU, R = rad(t0) * 1.02 + w * Math.pow(v, 0.75) * (1 + 0.1 * Math.sin(a * 13)), [x, y, z] = skin(t0, a, R); S.vert(x, y - h * v * v * (1 + 0.22 * Math.sin(a * 7 + 1) + 0.12 * Math.sin(a * 17)), z, mix3([0.42, 0.36, 0.6], [0.7, 0.66, 0.85], v), [g * (0.10 + 0.9 * v * v * v), 0, 0.8]); } for (let q = 0; q < 5; q++) for (let s = 0; s < n; s++) { const k = c + q * (n + 1) + s; S.quad(k, k + n + 1, k + n + 2, k + 1); } }
   // a stair of shelves going round and up it
   for (let k = 0; k < 13; k++) { const t = 0.05 + k * 0.024, a = 0.3 + k * 0.42, R = 0.95 - k * 0.035 + r() * 0.15, [x, y, z] = skin(t, a, rad(t) * 1.02); S.at(place(x, y, z, 0.1, 0, 0)).cap({ R, H: 0.2, droop: 0.06, rs: 0.1, seg: 22, rows: 6, blades: 26, r, accent: k % 3 === 1 ? 1 : 0, rimGlow: 1, power: 1.8 }); }
   // and the young that crowd its foot
@@ -200,10 +248,10 @@ export function threads(r, n, w, L, depth = 0.2) {
   return S;
 }
 /** What hangs over the edge where a wall meets the roof: a roll of moss with roots and a few shelves let down out of it. */
-export function brow(r) {
+export function brow(r, roots = true) {
   const S = new Shape();
   for (let k = 0; k < 6; k++) { const x = (k / 5 - 0.5) * 2.3, R = 0.42 + r() * 0.26; S.at(place(x, 0.02 + r() * 0.18, -0.22 + r() * 0.12, 0.5)).tube(3, 9, t => { const a = 0.15 + t * Math.PI * 0.8; return { y: Math.cos(a) * R * 0.8, r: Math.sin(a) * R + 1e-3 }; }, t => mix3([0.10, 0.16, 0.17], [0.035, 0.05, 0.075], t), () => [0.012, 0, 0.35], { flip: true, lobe: (t, a) => 1 + 0.13 * Math.sin(a * 3 + k) + 0.07 * Math.sin(a * 7 - k) }); }
-  S.at(null); for (let k = 0; k < 9; k++) { const x = (k / 8 - 0.5) * 2.5 + (r() - 0.5) * 0.2, l = 0.45 + r() * r() * 1.7, f = 0.022 + r() * 0.045, ph = r() * 9, pts = []; for (let i = 0; i <= 5; i++) { const t = i / 5; pts.push([x + (0.07 * Math.sin(t * 6 + ph) + 0.16 * Math.sin(t * 2.5 + ph * 2)) * t, 0.05 - t * l, 0.12 + 0.12 * Math.sin(t * 3) + 0.05 * Math.cos(t * 7 + ph) * t]); } S.limb(pts, t => f * Math.pow(1 - t, 0.6) + 0.002, 0, k % 3 ? '#4a4268' : '#2f4a50', t => [0.006 + 0.14 * Math.pow(t, 4), 0, 0.2], 5, '#1c1830'); }
+  S.at(null); if (roots) for (let k = 0; k < 9; k++) { const x = (k / 8 - 0.5) * 2.5 + (r() - 0.5) * 0.2, l = 0.45 + r() * r() * 1.7, f = 0.022 + r() * 0.045, ph = r() * 9, pts = []; for (let i = 0; i <= 9; i++) { const t = i / 9; pts.push([x + (0.07 * Math.sin(t * 6 + ph) + 0.16 * Math.sin(t * 2.5 + ph * 2)) * t, 0.12 - 0.3 * Math.pow(t, 0.8) * Math.min(1, t * 4) - t * l, -0.5 + 0.66 * smooth(0, 0.3, t) + 0.05 * Math.cos(t * 7 + ph) * t]); } S.limb(pts, t => f * Math.pow(1 - t, 0.6) * smooth(-0.12, 0.3, t) + 0.002, 0, k % 3 ? '#4a4268' : '#2f4a50', t => [0.006 + 0.14 * Math.pow(t, 4), 0, 0.2], 7, '#1c1830'); }
   return S;
 }
 /** Bells let down from the roof on long stalks: what lights the vault. */
