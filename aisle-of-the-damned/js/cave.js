@@ -371,6 +371,8 @@ export function dressCave(floor, spec) {
   spec.dress?.(floor, { r, free });                                   // a dungeon's own set pieces, before the tables: it may addSolid and mark busy
   const typeOf = (x, z) => { const n = roomAt(floor, x, z); return Math.hypot(x - n.cx, z - n.cz) < n.r + 0.5 ? n : null; };
   const area = floor.rooms.reduce((a, n) => a + n.area, 0);
+  // a dungeon may put down set pieces of its own first: spec.place(floor, r, put), put(name, x, z, { r, rot, s, space })
+  spec.place?.(floor, r, (name, x, z, { r: R = 0, rot = 0, s = 1, space = 0 } = {}) => { floor.props.push({ name, x, z, rot, s, r: R * s, v: r.int(0, 999) }); if (R) addSolid(floor, { x, z, r: R * s, prop: floor.props.length - 1 }); if (R || space) floor.busy.push([x, z, Math.max(R * s, space)]); });
   for (const P of spec.props || []) {
     let want = Math.round((P.per ?? 1) * area / 100);
     for (let t = 0; t < want * (P.tries || 40) && want > 0; t++) {
