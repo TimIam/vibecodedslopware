@@ -190,7 +190,7 @@ function giveRoom(g, holder, inst, name, lively) {
   const r = box.min.distanceTo(box.max) / 2;
   watch(g, holder, box.getCenter(new THREE.Vector3()), OVERRIDES[name] ? Infinity : lively ? r * 1.5 + 1.5 : r + 0.8, !lively && STILL.test(name));
 }
-const ONCE = new Set(['attack', 'hit', 'death']);   // clips that play through once and hold their last frame
+const ONCE = new Set(['attack', 'hit', 'death', 'drop']);   // clips that play through once and hold their last frame
 
 // Make an instance. Returns a Group right away; the model fills in when loaded.
 // opts: { color, scale, tint, race }. group.userData.play(clipName) plays a clip on animated models.

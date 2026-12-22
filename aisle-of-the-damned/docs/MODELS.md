@@ -198,7 +198,7 @@ node aisle-of-the-damned/tools/art/char-check.mjs        # now also: looks on th
 | mon_freezer_frostling | Jagged imp of clear ice, a freezer bulb burning in its chest, freezer frost for hair [Freezer Aisle] |
 | mon_freezer_yeti | Shaggy yeti in frozen fur, freezer-burnt blue face, a frozen ham for a club [Freezer Aisle] |
 | mon_icebound_cultist | Robed shopper, top half in a block of clear ice with the face awake inside, a basket for a censer [Freezer Aisle] |
-| mon_glacial_skitterer | Spider crab of clear ice shards, light running down its legs; hangs like a stalactite until you come (clip `wait`) [Freezer Aisle] |
+| mon_glacial_skitterer | Spider crab of clear ice shards, light running down its legs; hangs like a stalactite until you come (clip `wait`), then lets go (clip `drop`) [Freezer Aisle] |
 | mon_mimic | Crate mimic, any zone |
 
 ## Bosses

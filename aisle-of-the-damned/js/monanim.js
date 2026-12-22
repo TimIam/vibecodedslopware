@@ -6,25 +6,25 @@ import { shadowsOn } from './cull.js';
 
 // A soft contact shadow under each monster, for the quality levels that run without shadow maps (it fades
 // itself out when the renderer has real shadows on). One texture and material for all of them.
-let blobMat = null;
+let blobMat = null, icyMat = null;      // on the ice floors a faint one stays under the real shadow: pale things float there
 function blobFor(o) {
   if (!blobMat) {
     const c = document.createElement('canvas'); c.width = c.height = 64;
     const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 2, 32, 32, 32);
     gr.addColorStop(0, 'rgba(0,0,0,0.75)'); gr.addColorStop(0.55, 'rgba(0,0,0,0.38)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
     g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
-    blobMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, opacity: 0.8 });
+    blobMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, opacity: 0.8 }); icyMat = blobMat.clone();
   }
   const box = new THREE.Box3();
   o.children[0].traverse(m => { if (m.isMesh) { if (!m.geometry.boundingBox) m.geometry.computeBoundingBox(); box.union(m.geometry.boundingBox); } });
-  const sz = box.getSize(new THREE.Vector3()), d = Math.min(9, Math.max(0.7, Math.max(sz.x, sz.z) * 0.95));
-  const blob = new THREE.Mesh(new THREE.PlaneGeometry(d, d), blobMat);
+  const sz = box.getSize(new THREE.Vector3()), icy = /freezer_|icebound|glacial/.test(o.userData.model), mat = icy ? icyMat : blobMat, d = Math.min(9, Math.max(0.7, Math.max(sz.x, sz.z) * 0.95));
+  const blob = new THREE.Mesh(new THREE.PlaneGeometry(d, d), mat);
   blob.rotation.x = -Math.PI / 2; blob.position.y = 0.04; blob.renderOrder = 2; blob.name = 'mon_blob';
-  blob.onBeforeRender = r => { blobMat.opacity = r.shadowMap?.enabled ? 0 : 0.8; };
-  o.add(blob); o.userData.blob = blob;
+  blob.onBeforeRender = r => { mat.opacity = r.shadowMap?.enabled ? (icy ? 0.5 : 0) : 0.8; };
+  o.add(blob); o.userData.blob = blob; blob.userData.icy = icy;
 }
 
-// 'wait': what an ambusher does until somebody comes (a skitterer hangs from the roof like an icicle)
+// 'wait': what an ambusher does until somebody comes (a skitterer hangs from the roof like an icicle); 'drop': how it comes down
 const calm = e => !e.dead && !e.autoTarget && e.hp >= e.maxHp;
 // Metres a second the feet of a walk clip cover, for models whose legs you can see: the clip is played as fast as they go.
 const STRIDE = {      // the art scripts print them
@@ -107,8 +107,8 @@ function burn(o, a, e, st, dt) {
 export function driveAnim(o, e, x, z, dt) {
   const u = o.userData;
   if (!u.anim) blobFor(o);
-  u.blob.visible = !shadowsOn();
-  const a = u.anim || (u.anim = { x, z, spd: 0, sw: 0, hp: e.hp, atk: 0, hurt: 0 });
+  u.blob.visible = u.blob.userData.icy || !shadowsOn();
+  const a = u.anim || (u.anim = { x, z, spd: 0, sw: 0, hp: e.hp, atk: 0, hurt: 0, drop: 0 });
   if (dt > 0) a.spd += (Math.hypot(x - a.x, z - a.z) / dt - a.spd) * Math.min(1, dt * 10);
   a.x = x; a.z = z;
   let restart = false;
@@ -116,16 +116,16 @@ export function driveAnim(o, e, x, z, dt) {
   a.sw = e.swing;
   if (e.hp < a.hp - e.maxHp * 0.02 && a.atk <= 0 && a.hurt <= 0.1) { a.hurt = 0.34; restart = true; }
   a.hp = e.hp;
-  a.atk = Math.max(0, a.atk - dt); a.hurt = Math.max(0, a.hurt - dt);
+  a.atk = Math.max(0, a.atk - dt); a.hurt = Math.max(0, a.hurt - dt); a.drop = Math.max(0, a.drop - dt);
   a.calm = e.autoTarget != null || e.casting || a.atk > 0 || a.hurt > 0 || a.spd > 0.5 ? 0 : (a.calm ?? 9) + dt;      // how long it has had nothing to do
   // bosses also bring 'cast' and 'rage' loops; everything else falls through to the five shared clips
   const has = c => !!u.clips?.[c];
-  const st = e.dead ? 'death' : a.atk > 0 ? 'attack' : e.casting && has('cast') ? 'cast' : a.hurt > 0 ? 'hit' : a.spd > 0.5 ? 'move'
+  if (a.st === 'wait' && has('drop') && !e.dead && !calm(e)) a.drop = u.clips.drop.getClip().duration;
+  const st = a.st = e.dead ? 'death' : a.drop > 0 ? 'drop' : a.atk > 0 ? 'attack' : e.casting && has('cast') ? 'cast' : a.hurt > 0 ? 'hit' : a.spd > 0.5 ? 'move'
     : (e.enraged || e.hardEnraged) && has('rage') ? 'rage' : has('wait') && calm(e) ? 'wait' : a.calm > 2.5 && has('lurk') ? 'lurk' : 'idle';      // lurk: an ambusher playing dead (the morel stalker)
-  u.lift = st === 'wait' ? 0.95 : 0;         // it hangs: the portrait looks higher (ui-portraits.js)
-  if (st === 'move' && STRIDE[u.model]) u.clips.move?.setEffectiveTimeScale(Math.min(1.8, Math.max(0.5, a.spd / (STRIDE[u.model] * (o.scale.x || 1)))));
-  burn(o, a, e, st, dt);
-  if (HALO[u.model]) shine(o, a);
+  u.lift = st === 'wait' ? 1.2 : 0;         // it hangs: the portrait looks higher (ui-portraits.js)
+  const pace = STRIDE[u.model] || (u.blob.userData.icy ? (/icebound/.test(u.model) ? 3 : 4.4) : 0);        // a snared one takes slower steps, not sliding ones
+  if (st === 'move' && pace) u.clips.move?.setEffectiveTimeScale(Math.min(1.8, Math.max(0.4, a.spd / (pace * (o.scale.x || 1)))));
   u.play(st, restart && st !== 'death' && st !== 'move' && st !== 'idle');
   return st;
 }
