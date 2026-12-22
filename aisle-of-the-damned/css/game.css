@@ -1489,7 +1489,7 @@ table.list td { background: var(--well); border-color: var(--rule) !important; c
 .local-key { position:absolute; inset:auto 0 0; display:flex; justify-content:center; gap:clamp(6px,2vw,25px); flex-wrap:wrap; padding:6px 4px; background:#092328dc; color:white; font:700 13px/1.2 var(--f-cond); pointer-events:none; }
 .local-key span:nth-child(2) { color:#ffe167; } .local-key span:nth-child(3) { color:#ffc074; }
 .local-key span:nth-child(4) { color:#ff957a; } .local-key span:last-child { color:#74f3ff; }
-.local-tools { margin-top:10px; }
+.local-tools { margin-top:10px; } .cave-key { background:#1a0f06d8; }
 #map-readout { margin-right:auto; }
 .local-tools button { flex-shrink:0; }
 @media (max-height:620px) {

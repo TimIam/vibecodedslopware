@@ -63,9 +63,9 @@ function rockProfile(N, style) {
   if (style === 'built') return (x, y) => (y < 0.12 ? 0.16 : y < 0.16 ? 0.1 : y > 0.93 ? 0.24 : y > 0.86 ? 0.14 : 0) + N(x / 1.1, y * 3, x / 3) * 0.02;
   const k = style === 'mixed' ? 0.72 : 1;
   return (x, y, z) => {
-    const big = N(x / 3.4, y * 0.8, z / 3.4) * 0.62, rib = 0.2 - Math.abs(N(x / 1.5 + 7, y * 0.55, z / 1.5)) * 0.62;      // bulges, and buttresses standing out between hollows
+    const big = N(x / 3.4, y * 0.8, z / 3.4) * 0.8, rib = 0.24 - Math.abs(N(x / 1.5 + 7, y * 0.55, z / 1.5)) * 0.85;      // bulges, and buttresses standing out between hollows
     const hgt = y * 4.2 + N(x / 6, 1, z / 6) * 1.1, bed = hgt / 0.82, st = bed - Math.floor(bed), hard = 0.55 + N(Math.floor(bed) * 3.1, 2, 5) * 0.9;
-    const ledge = (st < 0.72 ? st / 0.72 : (1 - st) / 0.28) * 0.24 * hard;                                                 // beds of harder and softer stone, each leaning out over the last
+    const ledge = (st < 0.72 ? st / 0.72 : (1 - st) / 0.28) * 0.34 * hard;                                                 // beds of harder and softer stone, each leaning out over the last
     const over = Math.max(0, N(x / 5 + 3, 4, z / 5) + 0.25) * 0.75 * clamp((y - 0.5) / 0.3, 0, 1), foot = 0.3 * clamp(1 - y / 0.13, 0, 1);
     return Math.min(y < 0.5 ? 0.34 : 0.34 + (y - 0.5) * 1.6, (big + rib + ledge) * k + over + foot - 0.2 + N(x / 0.6, y * 7, z / 0.6) * 0.07);
   };
@@ -80,7 +80,7 @@ export function createCaveView({ floor, id, theme, add, own, trash, quality = 'h
   SHADE.steps = quality === 'soft' ? 0 : low ? 4 : quality === 'medium' ? 6 : 9; SHADE.cut = low ? 4 : 7; caveU.uWallH.value = wallH;
 
   // ---- light: what the walls and doors of every dungeon bring, the dungeon's own lamps, and whatever glows in its look
-  const lamps = [...floor.lights.map(l => ({ ...l })), ...(pack.extraLights?.(floor, r) || [])], gates = Bits.plan(floor, { theme, look, pack }); lamps.push(...gates.lights);
+  const lamps = [...floor.lights.map(l => ({ ...l })), ...(pack.extraLights?.(floor, r) || [])], gates = Bits.plan(floor, { theme, look, pack, arena: id === 'default' }); lamps.push(...gates.lights);
   for (const l of lamps) { l.power ??= light.power ?? 1.3; l.reach ??= light.reach ?? 12; }
   const rig = createLamps({ lamps, n: quality === 'soft' ? 2 : low ? 3 : 5, reach: light.realReach ?? 13, power: light.real ?? 16, steady: light.steady, hero: look.hero || theme.hero, rim: light.rim || [theme.rim || '#b8ccff', 1.5], add });
   const field = bakeField(floor); keep(field.tex);
@@ -138,7 +138,7 @@ export function createCaveView({ floor, id, theme, add, own, trash, quality = 'h
         for (let q = 0; q < R; q++) {
           const lip = q - rows + 1, y = Math.min(1, q / (rows - 1)); let d = lip > 0 ? last - (built ? 0.3 : 0.2) * lip * (lip > 1 ? 1.25 : 1) : q === 0 ? Math.max(-0.05, push(x, 0, z, along)) : push(x, y, z, along); if (lip === 0) last = d;
           const Y = lip > 0 ? wallH + u + (built ? 0.02 : 0.15 * lip) : y * (wallH + u * y) - (q ? 0 : 0.06);
-          P.push(x + gx * d, Y, z + gz * d); A.push(gx, gz); UV.push(along, Y - Math.min(0, lip > 0 ? d - last : 0)); tc.copy(cLow).lerp(cHi, Math.min(1, y * 1.7)); const m = (1 + N(x / 3, y * 2, z / 3) * 0.2) * (lip >= 0 ? 1.12 : 1); C.push(tc.r * m, tc.g * m, tc.b * m);
+          P.push(x + gx * d, Y, z + gz * d); A.push(gx, gz); UV.push(along, Y - Math.min(0, lip > 0 ? d - last : 0)); tc.copy(cLow).lerp(cHi, Math.min(1, y * 1.7)); const m = (1 + N(x / 3, y * 2, z / 3) * 0.2) * (lip >= 0 ? 1.12 : built ? 1 : clamp(0.86 + d * 0.75, 0.42, 1.3));      /* hollows are dark, what stands out has caught the light and lost its dirt */ C.push(tc.r * m, tc.g * m, tc.b * m);
           if (q === R - 1) { rim.set(outline.key[v], [x + gx * d, Y, z + gz * d, gx, gz]); deep = Math.max(deep, -d); }
         }
         if (i) { const a = base + (i - 1) * R, b = base + i * R; for (let q = 0; q < R - 1; q++) idx.push(a + q, a + q + 1, b + q, b + q, a + q + 1, b + q + 1); }
@@ -146,7 +146,7 @@ export function createCaveView({ floor, id, theme, add, own, trash, quality = 'h
       if (run.closed) seams.push([base, base + n * R]);
     }
     const fix = a => { for (const [s, e] of seams) for (let q = 0; q < R; q++) { const i = (s + q) * 3, j = (e + q) * 3; let x = a[i] + a[j], y = a[i + 1] + a[j + 1], z = a[i + 2] + a[j + 2]; const l = Math.hypot(x, y, z) || 1; a[i] = a[j] = x / l; a[i + 1] = a[j + 1] = y / l; a[i + 2] = a[j + 2] = z / l; } };
-    ctx.parts.wall = mesh(P, idx, C, { aN: [A, 2], uv: [UV, 2] }, S.wall.material?.(ctx) || std({ surface: (S.wall.uv ? 'srf_' : 'srfw_') + (S.wall.surface || 'stone_rubble'), cut: true, key: 'wall' + id, uniforms: S.wall.uniforms, pars: S.wall.pars, vertex: S.wall.vertex, rough: S.wall.rough, light: S.wall.light, emissive: S.wall.emissive,
+    ctx.parts.wall = mesh(P, idx, C, { aN: [A, 2], uv: [UV, 2] }, S.wall.material?.(ctx) || std({ surface: (S.wall.uv ? 'srf_' : 'srfw_') + (S.wall.surface || 'stone_rubble'), cut: true, cap: true, key: 'wall' + id, uniforms: S.wall.uniforms, pars: S.wall.pars, vertex: S.wall.vertex, rough: S.wall.rough, light: S.wall.light, emissive: S.wall.emissive,
       fragment: `diffuseColor.rgb *= mix(0.42, 1.0, smoothstep(-0.05, 0.75, vCave.y));\n${S.wall.fragment || ''}` }, { side: THREE.DoubleSide, ...S.wall.params }), { name: 'cave-wall', chunk: CHUNK, normals: fix });
   }
   // ---- on top of the rock: joined to the lip, broken stone near the edge, then down and away into the dark
@@ -157,7 +157,8 @@ export function createCaveView({ floor, id, theme, add, own, trash, quality = 'h
       let x = m.pos[i], z = m.pos[i + 1], y, d = 0; const q = rim.get(m.key[i / 2]); let g;
       if (q) { x = q[0]; y = q[1]; z = q[2]; g = [q[3], q[4]]; }
       else {
-        d = Math.max(0, -sample(floor, rock, x, z)); g = gradient(floor, rock, x, z, 0.6); if (d < 1.6) { const s = k0 * (1 - d / 1.6); x -= g[0] * s; z -= g[1] * s; d += s; }      // out from under the lip
+        d = Math.max(0, -sample(floor, rock, x, z)); g = gradient(floor, rock, x, z, 0.6); if (d < 1.6) { let s = k0 * (1 - d / 1.6); while (s > 0.05 && -sample(floor, rock, x - g[0] * s, z - g[1] * s) < d + s * 0.6) s *= 0.5;      /* (never past the middle of a thin rib) */
+          x -= g[0] * s; z -= g[1] * s; d += s; }      // out from under the lip
         const rough = (S.cap.rough ?? 1) * (built ? 0.25 : 1); y = wallH + up(x, z) + (built ? 0.02 : 0.3) + (0.12 + N(x / 2.2, 5, z / 2.2) * 0.75 + Math.abs(N(x / 0.9, 8, z / 0.9)) * 0.45) * Math.min(1, (d - deep * 0.6) / 1.1) * rough - Math.max(0, d - 2.2) * 0.55;
       }
       P.push(x, y, z); A.push(g[0], g[1]); tc.copy(cap).lerp(edgeC, clamp(1.15 - d / 1.5, 0, 1) * 0.8).multiplyScalar(1 + N(x / 2, 1, z / 2) * 0.3).lerp(dark, clamp((d - 0.6) / 3.4, 0, 1)); C.push(tc.r, tc.g, tc.b);
@@ -178,9 +179,9 @@ export function createCaveView({ floor, id, theme, add, own, trash, quality = 'h
   }
   // ---- pits: their sides go down into a colour of their own; a fluid fills the shallow kinds
   if (floor.pitKind) {
-    const D = S.pit.depth ?? 9, fluid = S.pit.level != null, bottom = fluid ? S.pit.level - 0.8 : -D, m = fill(floor, k => Math.min(pit[k], rock[k] + 0.6)), P = [], I = [], C = [], top = col(S.pit.top || theme.wall).multiplyScalar(S.pit.top ? 0.8 : 0.5), dark = col(S.pit.deep || '#000000'), nr = fluid ? 4 : low ? 7 : 11, glow = col(S.pit.glow || theme.mistColor || theme.shade || '#26304a');
-    for (const run of runs(m)) { const n = run.v.length, base = P.length / 3; for (let i = 0; i < n + (run.closed ? 1 : 0); i++) { const v = run.v[i % n], x = m.pos[v * 2], z = m.pos[v * 2 + 1], [gx, gz] = gradient(floor, pit, x, z, 0.6), wide = clamp((-sample(floor, pit, x - gx * 2.4, z - gz * 2.4) - 0.7) / 1.5, 0.12, 1);
-      for (let q = 0; q < nr; q++) { const y = q / (nr - 1), o = q ? 0.12 - (y * 1.9 + Math.abs(N(x / 1.7, y * 4, z / 1.7)) * 0.9 + N(x / 0.8, y * 9, z / 0.8) * 0.22 + 0.1) * wide : 0; P.push(x + gx * o, y * bottom - (q ? 0 : -0.005), z + gz * o); tc.copy(top).lerp(dark, Math.pow(y, 0.8)); if (q < 2) tc.multiplyScalar(1.15); C.push(tc.r, tc.g, tc.b); } if (i) { const a = base + (i - 1) * nr, b = base + i * nr; for (let q = 0; q < nr - 1; q++) I.push(a + q, b + q, a + q + 1, b + q, b + q + 1, a + q + 1); } } }
+    const D = S.pit.depth ?? 9, fluid = S.pit.level != null, bottom = fluid ? S.pit.level - 0.8 : -D, hole = (x, z) => Math.min(-sample(floor, pit, x, z), sample(floor, rock, x, z) + 0.2), m = fill(floor, k => Math.min(-pit[k], rock[k] + 0.2)), P = [], I = [], C = [], top = col(S.pit.top || theme.wall).multiplyScalar(S.pit.top ? 0.8 : 0.5), dark = col(S.pit.deep || '#000000'), nr = fluid ? 4 : low ? 7 : 11, glow = col(S.pit.glow || theme.mistColor || theme.shade || '#26304a');
+    for (const run of runs(m)) { const n = run.v.length, base = P.length / 3; for (let i = 0; i < n + (run.closed ? 1 : 0); i++) { const v = run.v[i % n], x = m.pos[v * 2], z = m.pos[v * 2 + 1], ex = hole(x - 0.6, z) - hole(x + 0.6, z), ez = hole(x, z - 0.6) - hole(x, z + 0.6), el = Math.hypot(ex, ez) || 1, gx = ex / el, gz = ez / el, wide = clamp((hole(x - gx * 2.4, z - gz * 2.4) - 0.7) / 1.5, 0.12, 1);
+      for (let q = 0; q < nr; q++) { const y = q / (nr - 1), o = q ? 0.12 - (y * 1.9 + Math.abs(N(x / 1.7, y * 4, z / 1.7)) * 0.9 + N(x / 0.8, y * 9, z / 0.8) * 0.22 + 0.1) * wide : 0; P.push(x + gx * o, y * bottom - (q ? 0 : -0.005), z + gz * o); tc.copy(top).lerp(dark, Math.pow(y, 0.8)); if (q < 2) tc.multiplyScalar(1.15); C.push(tc.r, tc.g, tc.b); } if (i) { const a = base + (i - 1) * nr, b = base + i * nr; for (let q = 0; q < nr - 1; q++) I.push(a + q, a + q + 1, b + q, b + q, a + q + 1, b + q + 1); } } }
     ctx.pit = { bottom, fluid, glow, depth: D };
     ctx.parts.pit = mesh(P, I, C, null, S.pit.material?.(ctx) || std({ surface: 'srfw_' + (S.pit.surface || S.wall.surface || 'stone_rubble'), key: 'pit' + id, uniforms: { ...S.pit.uniforms, uPitGlow: { value: glow } }, pars: `uniform vec3 uPitGlow;\n${S.pit.pars || ''}`, fragment: S.pit.fragment, light: `float pitK = clamp(vCave.y / ${bottom.toFixed(2)}, 0.0, 1.0); { float k = smoothstep(0.95, 0.0, pitK); reflectedLight.indirectDiffuse *= k; reflectedLight.directDiffuse *= k * k; reflectedLight.indirectSpecular *= k; ${fluid ? '' : `totalEmissiveRadiance += uPitGlow * ${(S.pit.glowI ?? 0.5).toFixed(2)} * pow(pitK, 1.6) * (0.6 + 0.4 * caveNoise(vCave.xz * 0.5 + uTimeC * 0.12)) * 0.8;`} }\n${S.pit.light || ''}` }, { side: THREE.DoubleSide, ...S.pit.params }), { name: 'cave-pit', chunk: CHUNK });
     const b = fill(floor, k => Math.min(-pit[k] + 0.9, rock[k] + 0.9)), P5 = []; for (let i = 0; i < b.pos.length; i += 2) P5.push(b.pos[i], fluid ? S.pit.level : bottom, b.pos[i + 1]);
@@ -206,10 +207,23 @@ export function createCaveView({ floor, id, theme, add, own, trash, quality = 'h
   const bits = Bits.dress(ctx, { runs: runsW, O, gates }), own2 = pack.build?.(ctx) || null;
 
   const trail = caveU.uTrail.value; let step = 0, lastX = 1e9, lastZ = 1e9; for (const t of trail) t.set(0, 0, 0);
+  // What can be seen from a spot: the plan is flat and the walls go up to the roof, so rays over the rock field tell it exactly.
+  const LOOK = 4, lw = Math.ceil(floor.w * CELL / LOOK) + 2, lh = Math.ceil(floor.h * CELL / LOOK) + 2, lit = new Uint32Array(lw * lh), far = (theme.fogFar ?? 46) + 3; let turn = 0, was = null, wx = 1e9, wz = 1e9, wh = 1e9;
+  const look3 = from => {
+    if (!from) { if (was !== 'above') for (const o of big) { if (o.userData.gone) { o.userData.gone = false; o.visible = true; } } if (was !== 'above') for (const c of ctx.parts.cap.chunks || [ctx.parts.cap]) c.visible = true; was = 'above'; return; }
+    const h = from[1][0] + from[1][1] * 3; if (was === 'ground' && Math.hypot(from[0][0] - wx, from[0][1] - wz) < 0.12 && Math.abs(h - wh) < 0.2) return; was = 'ground'; [wx, wz] = from[0]; wh = h; turn++;
+    for (const [x0, z0] of from) for (let a = 0; a < 400; a++) { const dx = Math.cos(a / 400 * Math.PI * 2), dz = Math.sin(a / 400 * Math.PI * 2); for (let t = 0; t < far;) { const x = x0 + dx * t, z = z0 + dz * t, i = Math.floor((x - floor.ox) / LOOK) + 1, j = Math.floor((z - floor.oz) / LOOK) + 1; if (i < 0 || j < 0 || i >= lw || j >= lh) break; lit[j * lw + i] = turn; const d = sample(floor, rock, x, z); if (d < -0.8 && t > 1) break; t += clamp(d * 0.9, 0.4, 2.5); } }
+    for (const o of big) { const s = o.boundingSphere || o.geometry.boundingSphere, b = !o.isInstancedMesh && o.geometry.boundingBox, x0 = b ? b.min.x : s.center.x - s.radius, x1 = b ? b.max.x : s.center.x + s.radius, z0 = b ? b.min.z : s.center.z - s.radius, z1 = b ? b.max.z : s.center.z + s.radius; let gone = true;
+      for (let j = Math.max(0, Math.floor((z0 - 1.5 - floor.oz) / LOOK) + 1), je = Math.min(lh - 1, Math.floor((z1 + 1.5 - floor.oz) / LOOK) + 1); gone && j <= je; j++) for (let i = Math.max(0, Math.floor((x0 - 1.5 - floor.ox) / LOOK) + 1), ie = Math.min(lw - 1, Math.floor((x1 + 1.5 - floor.ox) / LOOK) + 1); i <= ie; i++) if (lit[j * lw + i] === turn) { gone = false; break; }
+      if (gone !== !!o.userData.gone) { o.userData.gone = gone; o.visible = !gone; } }
+    if (!S.cap.below) for (const c of ctx.parts.cap.chunks || [ctx.parts.cap]) c.visible = false;      // the top of the rock lies above the roof
+  };
   const view = {
     ctx, lamps, look, rig, ms: { light: Math.round(tLight - t0), all: Math.round(performance.now() - t0) },
     /** The way out lights up (main.js, when the last boss is down). */
     set cleared(v) { bits.cleared = v; }, get cleared() { return bits.cleared; }, gates: bits,
+    /** Can this spot be seen from where the camera stands? (From above: always.) */
+    sees(x, z) { if (was !== 'ground') return true; const i = Math.floor((x - floor.ox) / LOOK) + 1, j = Math.floor((z - floor.oz) / LOOK) + 1; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (lit[(j + b) * lw + i + a] === turn) return true; return false; },
     /** camera: any three camera. An orthographic one (from above) gets the cut walls and no ceiling. */
     update(dt, { hero: hr, camera, time = 0 }) {
       const above = !!camera.isOrthographicCamera, e = camera.matrixWorld.elements, l = Math.hypot(e[8], e[10]) || 1, cx = e[8] / l, cz = e[10] / l;
@@ -222,9 +236,8 @@ export function createCaveView({ floor, id, theme, add, own, trash, quality = 'h
         if (Math.hypot(x - lastX, z - lastZ) > 0.55) { step = (step + 1) % TRAIL; lastX = x; lastZ = z; } trail[step].set(x, z, Math.min(1, trail[step].z + dt * 3 + (dt === 0 ? 1 : 0)));
       }
       rig.update(dt, x, z, time, above, cx, cz);
-      // from the ground, nothing is drawn that the haze has swallowed
-      const far = above ? 1e9 : (theme.fogFar ?? 46) + 3, px = e[12], pz = e[14];
-      for (const o of big) { const s = o.boundingSphere || o.geometry.boundingSphere, gone = Math.hypot(s.center.x - px, s.center.z - pz) - s.radius > far; if (gone !== !!o.userData.gone) { o.userData.gone = gone; o.visible = !gone; } }
+      // from the ground, nothing is drawn that the haze has swallowed or that lies round a corner
+      look3(above ? null : [[e[12], e[14]], [x, z]]);
       bits.update(dt, { hero: hr, camera, time, above, cx, cz }); own2?.update?.(dt, { hero: hr, camera, time, above });
     },
     dispose() { own2?.dispose?.(); },
