@@ -21,7 +21,7 @@ import * as F from './fight.js';
 import * as W from './world.js';
 import * as Net from './online.js';
 import { CLASSES, CC_RULES, COMBAT } from './classes.js';
-import { createLine, layoutSig, sameLayout, num, word, plain, list, PROTO, FAST } from './dungeon-net.js';
+import { createLine, layoutSig, sameLayout, num, word, plain, list, PROTO } from './dungeon-net.js';
 
 const C = F.C;
 export const SHARE = {
@@ -40,7 +40,7 @@ export const SHARE = {
 export const crowdHp = (n, boss) => 1 + (boss ? SHARE.hpBoss : SHARE.hpTrash) * (Math.max(1, Math.min(SHARE.places, n)) - 1);
 const HELP = { id: 'help_up', name: 'Help up', unlock: 1, type: 'utility', target: 'deadAlly', range: SHARE.help.range, cast: SHARE.help.cast, cooldown: 0, cost: 0, spell: false, steady: true, resurrect: { hpPct: SHARE.help.hp } };
 const KINDS = CC_RULES.kinds;
-const FL = { alive: 1, evading: 2, fled: 4, enraged: 8, summoned: 16, hard: 32, stealth: 64, split: 128, add: 256, fight: 512, still: 1024 };
+const FL = { alive: 1, evading: 2, fled: 4, enraged: 8, summoned: 16, hard: 32, stealth: 64, split: 128, add: 256, fight: 512 };
 const MODS = { damageDealt: [0.2, 6], damageTaken: [0, 3], speed: [0.2, 2], healTaken: [0, 2.5], attackSpeed: [0.3, 2.5], damageVsOthers: [0.2, 1.5], armorMult: [0.1, 2.5], dodge: [0, 1], guard: [0, 1], redirectToPet: [0, 0.9], hpRegen: [-50, 120], resRegen: [-50, 60] };
 const cm = v => Math.round(v * 100), r1 = v => Math.round(v * 10) / 10;
 
@@ -88,7 +88,8 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
   function hearRun(id, m) {
     const run = word(m.run), did = W.DUNGEON[m.did] ? m.did : null, seed = num(m.seed, -2147483648, 4294967295);
     if (!run || !did || seed == null) return;
-    const was = heard.get(run), o = { run, did, seed: Math.round(seed), ot: !!m.ot, sig: plain(String(m.sig), 40), v: m.v, host: id, name: plain(m.name, 16) || nameOf(id), n: num(m.n, 1, SHARE.places, 1), age: num(m.age, 0, 1e9, 0), fin: !!m.fin, at: now(), no: was?.no };
+    const was = heard.get(run); if (!was && heard.size >= 12) return;
+    const o = { run, did, seed: Math.round(seed), ot: !!m.ot, sig: plain(String(m.sig), 40), v: m.v, host: id, name: plain(link.name?.(id) || m.name, 16) || 'Somebody', n: num(m.n, 1, SHARE.places, 1), age: num(m.age, 0, 1e9, 0), fin: !!m.fin, at: now(), no: was?.no };
     heard.set(run, o);
     if (R && run === R.id) return;
     // two of us opened the same dungeon in the same breath: the older one stands, the younger one's player steps over
@@ -263,7 +264,7 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
 
   // ---------------------------------------------------------------- the host
   function host(epoch) {
-    R.epoch = epoch; R.host = R.slot; R.hosting = true; R.full = 0; R.saidAt = -1e9; R.nextAdd = 1;
+    R.epoch = epoch; R.host = R.slot; R.hosting = true; R.hostAt = now(); R.full = 0; R.saidAt = -1e9; R.nextAdd = 1;
     // what the last host's packets already contained must not be done again when it is repeated to us
     for (const [s, ids] of R.hostAcks) { const t = takenBy(s); for (const id of ids) t.set(id, now()); }
     for (const e of R.w.ents) if (e.kind === 'monster') mine(e);
@@ -280,9 +281,9 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
     if (!e.alive) e.diedAt ??= R.w.t;
   }
   const guest = () => { R.hosting = false; for (const e of R.w.ents) if (e.kind === 'monster') { e.puppet = true; e.casting = null; } for (const h of R.w.hazards) h.puppet = true; };
-  // Adopt (host, epoch) from a packet: the higher epoch wins, of two equal ones the lower place.
+  // Adopt (host, epoch) from a packet: the higher epoch wins, of two equal ones the lower place. (A leap of many is no host change of ours.)
   function follow(ep, hs) {
-    if (ep < R.epoch || (ep === R.epoch && hs >= R.host)) return;
+    if (ep > R.epoch + 40 || ep < R.epoch || (ep === R.epoch && hs >= R.host)) return;
     if (!R.roster.some(p => p.s === hs)) return;
     const was = R.hosting;
     if (hs === R.slot) { host(ep); say('You are hosting the dungeon now.', 'sys'); return; }
@@ -296,8 +297,8 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
   function succeed() {
     if (!R || R.joining || R.hosting) return;
     const t = now(), up = others().filter(p => p.s !== R.host && t - (R.players.get(p.s)?.seen ?? -1e9) < 1300);
-    const seen = up.filter(p => !R.players.get(p.s).hidden), line_ = (hidden && seen.length ? seen : [...seen, { s: R.slot }]).map(p => p.s).sort((a, b) => a - b);
-    const rank = line_.indexOf(R.slot);
+    const seen = up.filter(p => !R.players.get(p.s).hidden), row = (hidden && seen.length ? seen : [...seen, { s: R.slot }]).map(p => p.s).sort((a, b) => a - b);
+    const rank = row.indexOf(R.slot);
     if (rank < 0) return;
     if (rank > 0 && t - R.heardHost < SHARE.quiet + rank * 450) return;
     host(R.epoch + 1);
@@ -407,7 +408,8 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
   // One effect from the player in place s. Everything is checked here: who may do what to whom, how much, how far.
   function apply(s, kind, a) {
     const w = R.w, t = entOf(a[0]);
-    if (kind === 'dead') { if (R.hosting) for (const n of list(a[0], 240)) { const e = R.byNid.get(n); if (e?.alive && !e.puppet && !e.boss) { e.hp = 0; C.slay(w, e, null); } } return; }
+    // only just after the monsters changed hands: at any other time the host knows best who is dead
+    if (kind === 'dead') { if (R.hosting && now() - (R.hostAt ?? -1e9) < 5000) for (const n of list(a[0], 240)) { const e = R.byNid.get(n); if (e?.alive && !e.puppet && (!e.boss || e.hp < e.maxHp * 0.25)) { e.hp = 0; C.slay(w, e, null); } } return; }
     if (kind === 'ev') {
       const name = word(a[0]), d = a[1]; if (!name || !hears.has(name) || JSON.stringify(d ?? null).length > 600) return;
       R.told.push([name, d]); if (R.told.length > 300) R.told.shift();
@@ -435,7 +437,7 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
       case 'cc': { const d = num(a[3], 0, 12); if (foe && KINDS.includes(a[2]) && d > 0) C.applyCC(w, src, t, { kind: a[2], duration: d, slow: num(a[4], 0, 0.8, 0) }); break; }
       case 'au': {
         const au = auraIn(a[2], t); if (!au || (foe ? false : au.harmful || au.dot)) return;
-        if (foe) { au.harmful = true; if (au.radius) return; }
+        if (foe) { au.harmful = true; if (au.radius) return; } else { if (au.mods.damageDealt > 1.6) au.mods.damageDealt = 1.6; if (au.mods.damageTaken < 0.2) au.mods.damageTaken = 0.2; }      // no class can do more for a friend
         au.src = src.id;
         if (au.group) t.auras = t.auras.filter(x => x.group !== au.group);
         t.auras = t.auras.filter(x => !(x.key === au.key && x.src === au.src)); if (t.auras.length < 40) t.auras.push(au);

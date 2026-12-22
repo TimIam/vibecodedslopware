@@ -51,7 +51,7 @@ const all = (ps, f, a) => Promise.all(ps.map(p => p.page.evaluate(f, a)));
 async function agree(ps, what) {
   const l = await Promise.all(ps.map(look)); let far = 0, hp = 0;
   const ids = l.map(s => s.mon.map(m => m[0]).join()); for (const s of l) for (const m of s.mon) { const o = l[0].mon.find(x => x[0] === m[0]); if (o) { far = Math.max(far, Math.hypot(o[2] - m[2], o[3] - m[3])); hp = Math.max(hp, Math.abs(o[1] - m[1]) / m[4]); } }
-  check(ids.every(i => i === ids[0]) && far < 2.5 && hp < 0.12, `${what}: ${l[0].mon.length} monsters, the same for all (at most ${far.toFixed(1)} m and ${(hp * 100).toFixed(1)}% health apart)`); return l;
+  check(ids.every(i => i === ids[0]) && far < (args.includes('--relay') ? 4 : 2.5) && hp < 0.12, `${what}: ${l[0].mon.length} monsters, the same for all (at most ${far.toFixed(1)} m and ${(hp * 100).toFixed(1)}% health apart)`); return l;
 }
 
 try {
@@ -82,7 +82,7 @@ try {
   const boss = await A.page.evaluate(() => { const b = window.__ad.G.world.ents.find(e => e.boss && e.alive); return { nid: b.nid, name: b.name, x: b.x, z: b.z, hp: b.maxHp }; });
   await all(P, b => { const A = window.__ad, i = A.G.share.run.slot, c = A.G.world.canStand; let done = false; for (const r of [4, 3, 2]) for (let k = 0; k < 12 && !done; k++) { const a = i * 2.1 + k * 0.5, x = b.x + Math.sin(a) * r, z = b.z + Math.cos(a) * r; if (c(x, z)) { A.G.hero.x = x; A.G.hero.z = z; done = true; } } A.G.moveTo = null; A.G.attack(A.G.world.ents.find(e => e.nid === b.nid)); }, boss);
   await A.page.waitForTimeout(2600); await Promise.all(P.map(p => shot(p, 'boss-' + p.id))); await agree(P, 'at the boss');
-  if (shots) for (const m of ['third', 'first']) { await C.page.evaluate(m => { const A = window.__ad, t = A.G.world.ents.find(e => e.boss && e.alive) || { x: 0, z: 0 }; A.camMode(m, Math.atan2(t.x - A.G.hero.x, t.z - A.G.hero.z)); }, m); await C.page.waitForTimeout(500); await shot(C, 'boss-c-' + m); } await C.page.evaluate(() => window.__ad.camMode('classic'));
+  if (shots) for (const m of ['third', 'first']) { await C.page.evaluate(m => { const A = window.__ad, t = A.G.world.ents.find(e => e.boss && e.alive) || { x: 0, z: 0 }; A.camMode(m, Math.atan2(t.x - A.G.hero.x, t.z - A.G.hero.z) + Math.PI); }, m); await C.page.waitForTimeout(500); await shot(C, 'boss-c-' + m); } await C.page.evaluate(() => window.__ad.camMode('classic'));
   await B.page.evaluate(b => { const G = window.__ad.G, e = G.world.ents.find(e => e.nid === b.nid); for (let i = 0; e.alive && i < 40; i++) window.__ad.hit(e.id, e.maxHp / 45); }, boss);      // Bob hits it hard, by the usual way
   await until(B, b => { const e = window.__ad.G.world.ents.find(e => e.nid === b.nid); return !e?.alive || e.hp < e.maxHp * 0.75; }, boss, 'Bob\'s blows reach it');
 

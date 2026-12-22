@@ -222,13 +222,16 @@ test('nonsense from a guest does nothing, and strangers are not heard', async ()
     [id++, -1, 'dm', s.nid, me, 1e9, 0, 1], [id++, -1, 'dm', s.nid, me, NaN, 0, 1], [id++, -1, 'dm', s.nid, me, -500, 0, 1], [id++, -1, 'dm', s.nid, me, '99', 0, 1], [id++, -1, 'dm', 99999, me, 5, 0, 1],
     [id++, 0, 'dm', him, me, 500, 0, 1], [id++, 0, 'dm', him, s.nid, 500, 0, 1], [id++, -1, 'dm', s.nid, him, 50, 0, 1], [id++, -1, 'hl', s.nid, me, 500], [id++, -1, 'cc', s.nid, me, 'sleep', 5], [id++, 0, 'cc', him, me, 'stun', 5],
     [id++, 0, 'au', him, me, ['doom', 60000, null, { damageTaken: 99 }, 0, [500, 0.25, 0, 0, 1], 1]], [id++, -1, 'au', s.nid, me, ['x', 5000, null, { damageTaken: 1e9, speed: -5 }, 0, 0, 1, '<b>x</b>']],
-    [id++, -1, 'constructor'], [id++, -1, '__proto__', {}], [id++, 0, 'wipe'], [id++, 0, 'ev', 'job', { q: 'x', t: '__proto__' }], [id++, 0, 'ev', 'nope', 1], [id++, 0, 'rz', him, me, 1], 5, null, {}, [], ['x', 'y', 'z']]) send({ r: [r] });
+    [id++, -1, 'constructor'], [id++, -1, '__proto__', {}], [id++, 0, 'wipe'], [id++, -1, 'dead', A.inst.spawns.map(s => s.nid)], [id++, 0, 'au', him, me, ['god', 60000, null, { damageDealt: 1e9, damageTaken: -5 }, 0, 0, 0]], [id++, 0, 'ev', 'job', { q: 'x', t: '__proto__' }], [id++, 0, 'ev', 'nope', 1], [id++, 0, 'rz', him, me, 1], 5, null, {}, [], ['x', 'y', 'z']]) send({ r: [r] });
   send({ m: [[s.nid, 0, 0, 0, 1, 1, 0]], d: [[s.nid, null]] }); send({ u: [[0, 1e99, null], [0, 'x', 'y'], null, 7], pf: [[0, 'h', 'wizard', '<script>', 99], [1, 'p', 0, 'x'.repeat(5000), 1]], e: [[1, 99], [9e9, 3, me, null, null, '<img>'], 'x'], a: { 0: 'x', 1: [1, 2] } });
-  send({ ep: 1e8, hs: 77 }); L.shout('b', { k: 'pk' }); L.shout('b', { k: 'join', run: run.id, v: 0, sig: 'x' }); L.shout('b', { k: 'run', run: '<x>', did: 'nope', seed: 'x' }); L.shout('b', { k: 'rtc', run: run.id, sdp: 5 });
+  send({ ep: 1e8, hs: 77 }); send({ ep: 1e8, hs: B.share.run.slot });
+  for (let i = 0; i < 50; i++) L.shout('b', { k: 'run', run: 'r' + i, did: 'dun_freezer_aisle', seed: i, v: PROTO, name: '<b>x', sig: '1.1.1' }); L.shout('b', { k: 'pk' }); L.shout('b', { k: 'join', run: run.id, v: 0, sig: 'x' }); L.shout('b', { k: 'run', run: '<x>', did: 'nope', seed: 'x' }); L.shout('b', { k: 'rtc', run: run.id, sdp: 5 });
   L.shout('stranger', { k: 'join', run: run.id, v: PROTO, sig: run.sig });
   L.run(0.4); assert.ok(errs.length === 0, errs.join('\n'));
   assert.ok(m.alive || hp < 2000, 'the clamp'); assert.ok(A.hero.alive && A.hero.hp >= ann - 1 && !A.hero.auras.some(a => a.key === 'doom') && !C.isHardCC(A.world, A.hero));
   const x = m.auras.find(a => a.key === 'x'); if (x) { assert.ok(x.mods.damageTaken <= 3 && x.mods.speed >= 0.2); assert.ok(!/[<>]/.test(x.name)); }
+  assert.ok(living(A).length >= A.inst.spawns.length - 1, 'nobody is dead because a guest says so');
+  const god = A.hero.auras.find(a => a.key === 'god'); if (god) assert.ok(god.mods.damageDealt <= 1.6 && god.mods.damageTaken >= 0.2);
   assert.equal(inRun(A), 'a,b'); assert.ok(A.share.hosting && !A.share.run.roster.some(p => p.id === 'stranger'));
   // a flood is a trickle
   const e = mon(A, A.inst.spawns.filter(s => !s.boss)[3].nid); e.maxHp = e.hp = 1e7; e.ai = 'scripted'; e.lastCombatAt = A.world.t + 99; const bobs = A.world.ents.find(o => o.name === 'Bob'); bobs.x = e.x; bobs.z = e.z; bobs.trail = null;
