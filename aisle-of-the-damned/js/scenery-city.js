@@ -469,13 +469,13 @@ let smokeMat = null;
 // Once a frame (scenery.js). pxPerMetre: how big a metre is on screen; night 0..1; the view is centred on (x, z) and
 // reaches hw metres to either side and hd up and down, over the ground.
 const SLACK = 5;
-export function tickCity(time, night, pxPerMetre, { x, z }, hw, hd, yaw = Math.PI / 4) {
+export function tickCity(time, night, pxPerMetre, { x, z }, hw, hd, yaw = Math.PI / 4, eye = null) {
   uHouse.value = 0.3 + night * 1.0;
   const me = cur; if (!me) return;
   if (!me.group.parent || !me.zone.parent) { cur = null; return; }
   if (poolMat) poolMat.opacity = 0.03 + night * 0.2;
   if (smokeMat) { smokeMat.uniforms.uLit.value = 1 - night * 0.75; smokeMat.uniforms.uPx.value = pxPerMetre; }
-  if (me.batch && (!me.seen || Math.hypot(me.seen.x - x, me.seen.z - z) > SLACK || Math.abs(me.seen.hw - hw) > 1 || Math.abs(Math.atan2(Math.sin(yaw - me.seen.yaw), Math.cos(yaw - me.seen.yaw))) * Math.max(hw, hd) > SLACK * 1.6)) { me.seen = { x, z, hw, yaw }; me.batch.look(x, z, hw + SLACK * 2, hd + SLACK * 2, yaw); }
+  if (me.batch && (!me.seen || Math.hypot(me.seen.x - x, me.seen.z - z) > SLACK || Math.abs(me.seen.hw - hw) > 1 || Math.abs(Math.atan2(Math.sin(yaw - me.seen.yaw), Math.cos(yaw - me.seen.yaw))) * Math.max(hw, hd) > SLACK * 1.6)) { me.seen = { x, z, hw, yaw }; me.batch.look(x, z, hw + SLACK * 2, hd + SLACK * 2, yaw, eye); }
   if (time < me.next) return;
   me.next = time + 1.5;
   if (!me.smoke) smoke(me);

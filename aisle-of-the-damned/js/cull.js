@@ -70,6 +70,18 @@ export function watch(g, node, centre, radius, still = false) {
   node.traverse(m => { if (m.intersectsFrustum === inShadowPass) m.room = g.userData.cull; });
   g.updateMatrixWorld = update;
 }
+// Small things far off, seen from the ground: a patch of grass or pebbles is not drawn beyond `metres`, and rises out of the
+// ground over the last few of them, so it never pops. From above nothing is ever that far.
+function inReach(f) {
+  const o = this, e = o.matrixWorld.elements; let k = 1;
+  if (V.on && V.lens && f.casts !== true) { const s = o.boundingSphere, d = s.center.distanceTo(V.eye) - s.radius; if (d > o.reach) return false; k = Math.min(1, Math.max(0.02, (o.reach - d) / RISE)); }
+  if (e[5] !== k) e[5] = k;
+  return Object.getPrototypeOf(o).intersectsFrustum.call(o, f);
+}
+const RISE = 14;
+export function reach(im, metres) { im.reach = metres; im.intersectsFrustum = inReach; }
+/** How far off a thing at p is, seen from the ground (0 from above). */
+export const farOff = p => (V.on && V.lens ? p.distanceTo(V.eye) : 0);
 export const inWorld = () => V.on;                           // is it the world that is being drawn just now, and not a portrait or the wardrobe?
 export const isOut = g => g.userData.cull?.out === true;      // was it out of the picture when the last frame was drawn?
 

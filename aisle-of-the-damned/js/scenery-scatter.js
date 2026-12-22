@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clashes } from './clearance.js';
+import { reach, farOff } from './cull.js';
 import { leafSheet, CELL } from './scenery-foliage.js';
 import { dress, surfaceOf } from './surfaces.js';
 
@@ -200,6 +201,11 @@ const thin = (r, o, c, sc, g, dm, part) => {
   if ((part ? o.material[part.materialIndex] : o.material) !== MATS.leaf) return;
   const start = part ? part.start : 0, n = part ? part.count : g.index.count; g.setDrawRange(start, Math.floor(n / 3 * 0.35) * 3);
 }, whole = (r, o, c, sc, g) => { g.setDrawRange(0, Infinity); };
+// far off, seen from the ground, a crown does with half its cards (they come in no order: those left cover for the rest)
+const FEW = 75, few = function (r, sc, c, g, m, part) {
+  if (m !== MATS.leaf || farOff(this.boundingSphere.center) < FEW) return;
+  const start = part ? part.start : 0, n = part ? part.count : g.index.count; g.setDrawRange(start, Math.floor(n / 3 * 0.55) * 3);
+}, all = function (r, sc, c, g) { if (g.drawRange.count !== Infinity) g.setDrawRange(0, Infinity); };
 // items: [{ x, y, z, rot, s, sy, color, tilt }]. Returns a Group (filled when the atlas has loaded).
 export function scatter(name, items, { cast = true, receive = true, chunk = CHUNK, geometry = null, material = null, who = null } = {}) {
   const group = new THREE.Group(); group.name = 'scatter:' + name;
@@ -230,8 +236,10 @@ export function scatter(name, items, { cast = true, receive = true, chunk = CHUN
       });
       im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
       im.castShadow = cast && !part.glow && !NO_CAST.test(name); im.receiveShadow = receive;
-      if ([].concat(part.material).includes(MATS.leaf)) { im.onBeforeShadow = thin; im.onAfterShadow = whole; if (part.material === MATS.leaf) im.customDepthMaterial = leafDepth; }
+      if ([].concat(part.material).includes(MATS.leaf)) { im.onBeforeShadow = thin; im.onAfterShadow = whole; im.onBeforeRender = few; im.onAfterRender = all; if (part.material === MATS.leaf) im.customDepthMaterial = leafDepth; }
       im.matrixAutoUpdate = false; im.computeBoundingSphere();         // it never moves
+      if (!part.geometry.boundingSphere) part.geometry.computeBoundingSphere();
+      const size = part.geometry.boundingSphere.radius; if (size < 2) reach(im, Math.max(48, size * 85));      // a barrel to 80 m, a tuft of grass to 50
       group.add(im);
     }
   };

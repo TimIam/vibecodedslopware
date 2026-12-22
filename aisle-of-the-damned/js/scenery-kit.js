@@ -85,9 +85,9 @@ export function batcher(group) {
   };
   const set = h => { const v = h.on && h.near; if (v !== h.drawn) { h.drawn = v; h.b.mesh.setVisibleAt(h.id, v); h.b.count += v ? 1 : -1; } };
   return {
-    look(x, z, hw, hd, yaw = Math.PI / 4) {
+    look(x, z, hw, hd, yaw = Math.PI / 4, eye = null) {      // eye: where it is seen from on the ground: small things far from there are left out
       const c = Math.cos(yaw), s = Math.sin(yaw);
-      for (const b of built) { for (const h of b.items) { const dx = h.it.x - x, dz = h.it.z - z; h.near = Math.abs(dx * c - dz * s) < hw + h.pad && Math.abs(dx * s + dz * c) < hd + h.pad; set(h); } b.mesh.visible = b.count > 0; }
+      for (const b of built) { for (const h of b.items) { const dx = h.it.x - x, dz = h.it.z - z; h.near = Math.abs(dx * c - dz * s) < hw + h.pad && Math.abs(dx * s + dz * c) < hd + h.pad && (!eye || Math.hypot(h.it.x - eye.x, h.it.z - eye.z) < 34 + h.pad * 16); set(h); } b.mesh.visible = b.count > 0; }
     },
     add(parts, it, cast = true) {
       const ids = [];

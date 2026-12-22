@@ -769,7 +769,7 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
     uNear.center.value.set(focus.x, focus.z);
     // stream the ground round the view (time-sliced); a zoomed-out camera (an overview) widens the radius to what it sees
     if (!flat && hero) tmpV2.copy(focus).addScaledVector(ahead, 46); else tmpV2.copy(focus);      // more of it in front than behind
-    tiles.update(tmpV2, hero, Math.max(camera.right - camera.left, (camera.top - camera.bottom) / CAM_PITCH_SIN) * 0.6);
+    tiles.update(tmpV2, hero, Math.max(camera.right - camera.left, (camera.top - camera.bottom) / CAM_PITCH_SIN) * 0.6, focus);
     if (S.tick % 10 === 0) S.dressing = tiles.dressing();
     const viewH = camera.top - camera.bottom, viewW = camera.right - camera.left, T = S.look;
     if (!T) return;
@@ -810,7 +810,7 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
       updateWater(S.time, waterLight, waterSun, sunDir, flat ? null : fog);
     } else { sunDir.set(20, 40, 10).normalize(); dome.mesh.visible = false; }
     // the sun follows the view; its shadow box covers what the camera sees, snapped to shadow texels
-    const R = Math.max(26, Math.max(viewW / 2, viewH / 2 / CAM_PITCH_SIN) * 1.12 + 7);
+    const R = !flat && hero ? 34 : Math.max(26, Math.max(viewW / 2, viewH / 2 / CAM_PITCH_SIN) * 1.12 + 7);
     if (Math.abs(R - S.shadowR) > 0.5) { S.shadowR = R; const c = sun.shadow.camera; c.left = -R; c.right = R; c.top = R; c.bottom = -R; c.updateProjectionMatrix(); }
     lr.set(0, 1, 0).cross(sunDir).normalize(); lu.copy(sunDir).cross(lr).normalize();
     const texel = 2 * S.shadowR / sun.shadow.mapSize.x, fx = focus.dot(lr), fy = focus.dot(lu);
@@ -823,7 +823,7 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
     if (S.clouds) { S.clouds.visible = flat; S.clouds.position.set(focus.x, 0, focus.z); }      // (a sheet laid over the picture from above; from the ground the air pass has them)
     camera.getWorldDirection(tmpV); const yaw = Math.atan2(-tmpV.x, -tmpV.z);
     if (flat || !hero) tickCity(S.time, S.night, renderer.domElement.height / viewH, focus, viewW / 2, viewH / CAM_PITCH_SIN / 2, yaw);
-    else { tmpV2.set(hero.x, 0, hero.z).addScaledVector(ahead, 50); tickCity(S.time, S.night, renderer.domElement.height / viewH, tmpV2, 84, 78, yaw); }
+    else { tmpV2.set(hero.x, 0, hero.z).addScaledVector(ahead, 50); tickCity(S.time, S.night, renderer.domElement.height / viewH, tmpV2, 84, 78, yaw, hero); }
     S.cave?.update(dt, { hero, camera, time: S.time });
     // torches: the six nearest the hero burn as real lights, fading out with distance so they never pop
     if (S.torchLights.length) {
@@ -847,6 +847,9 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
     update(Math.min(0.1, dt || 0), hero);
     if (Warm.flush(live)) return;      // the shaders of a new place are still being made: keep the last picture (warm.js)
     if (!renderer.shadowMap.autoUpdate) renderer.shadowMap.needsUpdate = shadowTurn++ % 2 === 0;
+    // through a lens nothing is drawn that the haze has taken
+    const end = S.managed && !camera.isOrthographicCamera && scene.fog ? Math.min(400, fog.far + 6) : S.nearEnd ? 400 : camera.far;
+    if (Math.abs(camera.far - end) > 0.5) { S.nearEnd = end < 400; camera.far = end; camera.updateProjectionMatrix(); }
     aim(camera, S.managed ? sunDir : null, renderer.shadowMap.enabled, scene.fog ? fog.far + 4 : 1e9);
     if (!tweaked()) { post.render(scene, camera, cur); }
     else {

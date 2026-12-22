@@ -30,10 +30,10 @@ function armsOf(m) {
 }
 // The arms end at the elbow, and from the eye you would look into the open sleeve: the rim there is drawn on,
 // down out of the picture, hung on two bones of its own (ELBOW: where they are from the elbow, as the camera sees it).
-const ELBOW = { x: 0.10, y: -0.62, z: 0.16 };
+const ELBOW = { x: 0.16, y: -1.05, z: 0.26 };
 function sleeved(m, tris) {
   const g = m.geometry, map = new Map(), src = [], ix = tris.map(v => { let n = map.get(v); if (n == null) { n = src.length; map.set(v, n); src.push(v); } return n; });
-  const pos = g.attributes.position, P = src.map(v => new THREE.Vector3().fromBufferAttribute(pos, v)), back = m.bindMatrixInverse;
+  const pos = g.attributes.position, P = src.map(v => new THREE.Vector3().fromBufferAttribute(pos, v)), back = m.bindMatrix.clone().invert();
   const key = P.map(p => Math.round(p.x * 4e3) + ',' + Math.round(p.y * 4e3) + ',' + Math.round(p.z * 4e3)), edges = new Map();
   for (let i = 0; i < ix.length; i += 3) for (let k = 0; k < 3; k++) { const a = ix[i + k], b = ix[i + (k + 1) % 3], id = key[a] < key[b] ? key[a] + '|' + key[b] : key[b] + '|' + key[a], e = edges.get(id); if (e) e.n++; else edges.set(id, { n: 1, a, b }); }
   const sides = ['L', 'R'].map(s => { const at = n => { const i = m.skeleton.bones.findIndex(b => b.name === n + '_' + s); return i < 0 ? null : [i, new THREE.Vector3().setFromMatrixPosition(m.skeleton.boneInverses[i].clone().invert()).applyMatrix4(back)]; }, e = at('forearm'), h = at('hand'); return e && h ? { bone: m.skeleton.bones.length + (s === 'L' ? 0 : 1), from: e[1], way: e[1].clone().sub(h[1]) } : null; }).filter(Boolean);
