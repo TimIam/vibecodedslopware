@@ -59,7 +59,7 @@ export default {
   lights: { name: 'lamp', every: 12.5, y: 2.3, colors: ['#ffb060', '#ffa04c'] },
   props: [
     { name: 'column', r: 0.62, where: 'wall', per: 0.55, s: [0.85, 1.35], gap: 0.75 },
-    { name: 'column', r: 0.62, where: 'floor', per: 0.12, s: [0.9, 1.2], rooms: ['den', 'lair', 'side'] },
+    { name: 'spire', r: 0.6, where: 'floor', per: 0.16, s: [0.75, 1.15], rooms: ['den', 'lair', 'side', 'gulf'] },
     { name: 'stalagmite', r: 0.42, where: 'wall', per: 1.5, s: [0.7, 1.5], cluster: 3 },
     { name: 'stalagmite', r: 0.42, where: 'tunnel', per: 0.35, s: [0.6, 1.1] },
     { name: 'curtain', where: 'wall', per: 0.8, s: [0.85, 1.2], gap: 0.22, space: 0.9 },

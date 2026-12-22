@@ -11,12 +11,12 @@ function paintIce(N) {
   const r = rng(2501), [, g] = canvas(N, N), [, b] = canvas(N, N), k = N / 1024;
   const wrap = (ctx, draw) => { for (const x of [-N, 0, N]) for (const y of [-N, 0, N]) { ctx.setTransform(1, 0, 0, 1, x, y); draw(); } ctx.setTransform(1, 0, 0, 1, 0, 0); };
   const crack = (x, y, a, len, w, deep) => {
-    const pts = [[x, y]], kids = []; for (let d = 0; d < len; d += 34 * k) { a += (r() - 0.5) * 0.34; if (r() < 0.08) a += (r() - 0.5) * 1.1; x += Math.cos(a) * 34 * k; y += Math.sin(a) * 34 * k; pts.push([x, y]); if (deep && r() < 0.16) kids.push([x, y, a + (r() < 0.5 ? -1 : 1) * (0.5 + r() * 0.8), len * (0.2 + r() * 0.3), w * 0.62, deep - 1]); }
+    const pts = [[x, y]], kids = []; for (let d = 0; d < len; d += 34 * k) { a += (r() - 0.5) * 0.5; if (r() < 0.14) a += (r() - 0.5) * 1.5; x += Math.cos(a) * 34 * k; y += Math.sin(a) * 34 * k; pts.push([x, y]); if (deep && r() < 0.13) kids.push([x, y, a + (r() < 0.5 ? -1 : 1) * (0.5 + r() * 0.8), len * (0.2 + r() * 0.3), w * 0.62, deep - 1]); }
     const line = (ww, al, ox = 0) => { g.lineWidth = ww; g.strokeStyle = `rgba(255,255,255,${al})`; g.beginPath(); pts.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](p[0] + ox, p[1] + ox)); g.stroke(); };
     wrap(g, () => { line(w * 9, 0.05, w * 3); line(w * 4, 0.1, w * 1.4); line(w, 0.95); }); for (const c of kids) crack(...c);
   };
-  for (let i = 0; i < 9; i++) crack(r() * N, r() * N, r() * 6.283, (420 + r() * 620) * k, (2.1 + r() * 1.7) * k, 2);
-  for (let i = 0; i < 26; i++) crack(r() * N, r() * N, r() * 6.283, (60 + r() * 160) * k, 1.1 * k, 1);
+  for (let i = 0; i < 5; i++) crack(r() * N, r() * N, r() * 6.283, (380 + r() * 620) * k, (2.4 + r() * 2.4) * k, 2);
+  for (let i = 0; i < 9; i++) crack(r() * N, r() * N, r() * 6.283, (60 + r() * 160) * k, 1.1 * k, 1);
   for (let i = 0; i < 26; i++) { let x = r() * N, y = r() * N, q = (3 + r() * 9) * k; const n = r.int(3, 11); for (let m = 0; m < n; m++) { const X = x, Y = y, Q = q; wrap(b, () => { b.fillStyle = 'rgba(255,255,255,0.28)'; b.beginPath(); b.arc(X, Y, Q, 0, 7); b.fill(); b.strokeStyle = 'rgba(255,255,255,0.8)'; b.lineWidth = Math.max(1, Q * 0.22); b.stroke(); }); x += (r() - 0.5) * 12 * k; y += q * 2.1 + 5 * k; q *= 0.72 + r() * 0.3; } }
   const lat = Float32Array.from({ length: 1024 }, () => r()), at = (i, j, m) => lat[((i % m + m) % m) + ((j % m + m) % m) * 32], sm = t => t * t * (3 - 2 * t);
   const cloud = (x, y, m) => { const i = Math.floor(x * m), j = Math.floor(y * m), u = sm(x * m - i), v = sm(y * m - j); return (at(i, j, m) * (1 - u) + at(i + 1, j, m) * u) * (1 - v) + (at(i, j + 1, m) * (1 - u) + at(i + 1, j + 1, m) * u) * v; };
@@ -82,7 +82,7 @@ export const ICE_GLSL = /* glsl */`
     float up = max(d.y, 0.0); vec2 q = p.xz * 0.045 + d.xz / (0.35 + up) * 0.9; float w = caveNoise(q * 0.9 + uTimeC * 0.035), b = caveNoise(vec2(dot(q, vec2(0.8, 0.6)) * 3.1 + w * 2.6 - uTimeC * 0.06, dot(q, vec2(-0.6, 0.8)) * 0.7));
     vec3 hue = mix(vec3(0.03, 0.62, 0.42), mix(vec3(0.05, 0.4, 0.85), vec3(0.34, 0.14, 0.8), smoothstep(0.45, 0.85, caveNoise(q * 1.3 + 7.0))), smoothstep(0.25, 0.7, w));
     float boss = smoothstep(uBoss.z * 1.1, uBoss.z * 0.7, distance(p.xz, uBoss.xy));
-    return vec3(0.004, 0.014, 0.034) + hue * pow(smoothstep(0.42, 0.95, b), 1.6) * up * mix(0.32, 0.95, boss);
+    return vec3(0.004, 0.014, 0.034) + hue * pow(smoothstep(0.42, 0.95, b), 1.6) * up * mix(0.32, 0.7, boss);
   }
   // cracks (r), clouds (g), bubbles (b) inside something round: seen from the side it faces
   vec3 iceIn(vec3 q, vec3 n, float s) { vec3 w = pow(abs(n), vec3(3.0)) + vec3(0.001); w /= w.x + w.y + w.z; vec3 c = texture2D(uIce, q.zy * s).rgb * w.x + texture2D(uIce, q.xy * s).rgb * w.z; return w.y > 0.05 ? c + texture2D(uIce, q.xz * s).rgb * w.y : c / max(0.001, w.x + w.z); }
@@ -96,7 +96,7 @@ export const ICE_GLSL = /* glsl */`
     c += vec3(0.36, 0.72, 0.85) * (a.r * 0.5 + b.r * 0.26 + a.b * 0.16) * (0.05 + lum * 0.5);
     return c + pow(1.0 - ne, 3.0) * (vec3(0.02, 0.10, 0.16) + vec3(0.25, 0.6, 0.7) * lum * 0.7);
   }
-  float iceSpark(vec3 p, vec3 e) { vec2 i = floor(p.xz * 26.0 + p.y * 9.0); float h = caveHash(i); return step(0.986, h) * pow(max(0.0, sin(h * 7000.0 + dot(e.xz, vec2(31.0, 47.0)) + p.y + uTimeC * 0.9)), 14.0); }`;
+  float iceSpark(vec3 p, vec3 e) { vec2 g = p.xz * 13.0 + p.y * 5.0, i = floor(g); float h = caveHash(i); return step(0.93, h) * smoothstep(0.17, 0.05, length(fract(g) - vec2(0.3 + 0.4 * fract(h * 91.0), 0.3 + 0.4 * fract(h * 57.0)))) * 2.0 * pow(max(0.0, sin(h * 7000.0 + dot(e.xz, vec2(31.0, 47.0)) + p.y + uTimeC * 0.9)), 14.0); }`;
 // Things that stand in front of the hero are lowered like the walls are: those with a wall behind them by the way it faces,
 // those in the open by where the hero is. Vertex GLSL: iceLow() is how much of the height stays.
 export const LOW_GLSL = /* glsl */`
