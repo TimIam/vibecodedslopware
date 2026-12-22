@@ -91,10 +91,15 @@ function capMaterial(ctx) {
 }
 function ceilingMaterial(ctx) {
   layers();
-  return skin(ctx, { key: 'ceil', body: /* glsl */`
+  const boss = ctx.floor.rooms.at(-1);
+  return skin(ctx, { key: 'ceil', uniforms: { uBoss: { value: new THREE.Vector4(boss.cx, boss.cz, boss.r, 0) } }, pars: 'uniform vec4 uBoss;', body: /* glsl */`
     vec2 p = vCave.xz; vec2 wl = wildAt(p); float n1 = caveNoise(p * 0.42), n2 = caveNoise(p * 1.6), hb = caveHash(floor(p / vec2(0.25, 0.15))); vec4 b = ${T('brick', 'p')}, bn = ${N('brick', 'p')}, so = ${T('gnd_soil', 'p')}, son = ${N('gnd_soil', 'p')};
     float gone = wl.r * 1.55 - 0.42 + (n1 - 0.5) * 1.05 + (hb - 0.5) * 0.14, e = smoothstep(-0.015, 0.015, gone), under = smoothstep(0.16, 0.0, gone) * e;
-    diffuseColor.rgb = mix(b.rgb * mix(vec3(0.17, 0.08, 0.05), vec3(0.27, 0.135, 0.08), hb), so.rgb * mix(vec3(0.07, 0.043, 0.028), vec3(0.14, 0.085, 0.052), n2) * (1.0 - under * 0.7), e); gB = mix(bn.xy, son.xy, e); gU = p; gH = mix(bn.w, son.w, e); gR = 0.95;` });
+    diffuseColor.rgb = mix(b.rgb * mix(vec3(0.17, 0.08, 0.05), vec3(0.27, 0.135, 0.08), hb), so.rgb * mix(vec3(0.07, 0.043, 0.028), vec3(0.14, 0.085, 0.052), n2) * (1.0 - under * 0.7), e); gB = mix(bn.xy, son.xy, e); gU = p; gH = mix(bn.w, son.w, e); gR = 0.95;
+    vec2 bp = p - uBoss.xy; float bd = length(bp), dome = smoothstep(uBoss.z + 1.5, uBoss.z - 1.5, bd);                        // over the throne the roof is root all through, and the light from the crack runs down its folds
+    if (dome > 0.0) { float ba = atan(bp.y, bp.x) + (n1 - 0.5) * 0.35, f1 = abs(sin(ba * 11.0 + n2 * 1.2)), f2 = abs(sin(ba * 26.0 + n1 * 5.0)); vec4 bk = ${T('bark', 'vec2(ba * 5.0, bd * 0.9)')}; float fold = pow(f1, 0.6) * 0.75 + f2 * 0.25;
+      vec3 rt = mix(vec3(0.030, 0.018, 0.011), vec3(0.20, 0.125, 0.070), fold) * (0.6 + 0.6 * bk.r); diffuseColor.rgb = mix(diffuseColor.rgb, rt, dome); gB = mix(gB, vec2(0.0), dome * 0.7);
+      gE += rt * vec3(1.15, 1.0, 0.45) * dome * (3.2 * exp(-bd * 0.42) + 0.32); }` });
 }
 const PIT = { level: -0.55 };
 // Brine: deep green going to gold where the light gathers, slow cells of brightness, scum along the bank.
@@ -165,7 +170,7 @@ function build(ctx) {
     const on = a => { a = run.closed ? ((a % al) + al) % al : clamp(a, 0, al - 0.01); if (P[c][4] > a) c = 0; while (c < P.length - 2 && P[c + 1][4] <= a) c++; const p = P[c], q = P[c + 1], t = clamp((a - p[4]) / Math.max(1e-6, q[4] - p[4]), 0, 1), gx = lerp(p[2], q[2], t), gz = lerp(p[3], q[3], t), l = Math.hypot(gx, gz) || 1; return [lerp(p[0], q[0], t), lerp(p[1], q[1], t), gx / l, gz / l]; };
     for (let a = BAY / 2; a < al - 0.4; a += BAY) {
       const [x, z, gx, gz] = on(a), w = wild(x, z); if (w > 0.44 || rockAt(floor, x + gx * 0.9, z + gz * 0.9) < 0.55) continue; const b = near(x, z); b.face = [gx, gz];
-      const h = w > 0.33 ? 1 + r() * 2.4 : WH - 0.1; b.at(x + gx * 0.02, 0, z + gz * 0.02, [0, Math.atan2(gx, gz), 0], 1, () => { const S2 = { ...STONE, s: 'brick', c: '#5a3022', c2: '#96583a' }; b.at(0, 0, 0, null, 1, () => b.box(0.86, 0.32, 0.62, STONE, { b: 0.04 })); b.at(0, 0.3, 0, null, 1, () => b.box(0.66, h - 0.3, 0.46, S2, { b: 0.03, grain: 'x' })); if (h > 3) { b.at(0, h - 0.62, 0.02, null, 1, () => b.box(0.84, 0.2, 0.64, STONE, { b: 0.05 })); b.at(0, h - 0.42, 0.04, null, 1, () => b.box(0.98, 0.42, 0.8, STONE, { b: 0.06 })); } else for (let k = 0; k < 4; k++) b.at((r() - 0.5) * 1.2, k < 2 ? h - 0.06 : 0, (r() - 0.2) * 0.6 + (k < 2 ? -0.2 : 0.3), [0, r() * 3, (r() - 0.5) * 0.5], 1, () => b.box(0.28, 0.12, 0.2, S2, { warp: 0.03 })); });
+      const h = w > 0.33 ? 1 + r() * 2.4 : WH - 0.1; b.at(x + gx * 0.02, 0, z + gz * 0.02, [0, Math.atan2(gx, gz), 0], 1, () => { const S2 = { ...STONE, s: 'brick', c: '#553624', c2: '#8f6242' }; b.at(0, 0, 0, null, 1, () => b.box(0.86, 0.32, 0.62, STONE, { b: 0.04 })); b.at(0, 0.3, 0, null, 1, () => b.box(0.66, h - 0.3, 0.46, S2, { b: 0.03, grain: 'x' })); if (h > 3) { b.at(0, h - 0.62, 0.02, null, 1, () => b.box(0.84, 0.2, 0.64, STONE, { b: 0.05 })); b.at(0, h - 0.42, 0.04, null, 1, () => b.box(0.98, 0.42, 0.8, STONE, { b: 0.06 })); } else for (let k = 0; k < 4; k++) b.at((r() - 0.5) * 1.2, k < 2 ? h - 0.06 : 0, (r() - 0.2) * 0.6 + (k < 2 ? -0.2 : 0.3), [0, r() * 3, (r() - 0.5) * 0.5], 1, () => b.box(0.28, 0.12, 0.2, S2, { warp: 0.03 })); });
     }
     for (let a = r() * 3; a < al - 1; a += 2.6 + r() * 2.4) {           // where the earth meets the roof, roots run along the top of it
       const [x, z, gx, gz] = on(a); if (wild(x, z) < 0.42 + r() * 0.1) continue; const len = Math.min(5 + r() * 5, run.closed ? al * 0.45 : al - a), R0 = 0.13 + r() * 0.24, ph = r() * 6, pts = []; for (let k = 0; k <= 11; k++) { const t = k / 11, A = a + len * t, q = on(A), y = 4.02 + Math.sin(t * 9 + ph) * 0.24 - 0.5 * Math.pow(Math.abs(t * 2 - 1), 6), o = wallOut(q[0], clamp(y / WH, 0, 1), q[1], A) + R0 * 0.2; pts.push([q[0] + q[2] * o, y, q[1] + q[3] * o, R0 * (0.35 + 0.65 * Math.sin(0.25 + t * 2.6))]); }

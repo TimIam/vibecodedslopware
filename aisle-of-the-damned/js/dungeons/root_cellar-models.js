@@ -6,7 +6,7 @@ const OAK = { c: '#4e3322', c2: '#8a6040', s: 'planks', g: 0.8 }, DARKOAK = { c:
 const WAX = { c: '#cdb888', c2: '#fff0c4', s: 'wax', g: 0.5, e: 0.25 }, GLASS = { c: '#1d3a24', c2: '#3f6a3a', g: 0.12 }, ROPE = { c: '#7d6238', c2: '#a8884e', s: 'cloth' };
 export const ROOT = { c: '#4a3626', c2: '#8c6c4a', s: 'bark', g: 0.9 }, ROOTPALE = { c: '#6d5440', c2: '#c8a884', s: 'bark', g: 0.8 }, ROOTROT = { c: '#3c2d22', c2: '#7a5c40', s: 'bark', g: 0.8, e: -1 };
 export const EARTH = { c: '#3a261a', c2: '#6e4c34', s: 'gnd_soil', g: 1 };
-const BRICK = { c: '#6e3a28', c2: '#a8623e', s: 'stone_smooth', g: 0.95 }, STONE = { c: '#4e443c', c2: '#8a7a68', s: 'stone_block', g: 0.9 }, SPUD = [{ c: '#6a4626', c2: '#b98a52', s: 'hide', g: 0.75 }, { c: '#5e3c24', c2: '#a87446', s: 'hide', g: 0.75 }, { c: '#7a4a38', c2: '#c0805c', s: 'hide', g: 0.7 }, { c: '#7a5e30', c2: '#d0a866', s: 'hide', g: 0.7 }];
+const BRICK = { c: '#6e3a28', c2: '#a8623e', s: 'stone_smooth', g: 0.95 }, STONE = { c: '#4e443c', c2: '#8a7a68', s: 'stone_block', g: 0.9 }, SPUD = [{ c: '#6a4626', c2: '#b98a52', s: 'gnd_sand', g: 0.75 }, { c: '#5e3c24', c2: '#a87446', s: 'gnd_sand', g: 0.75 }, { c: '#7a4a38', c2: '#c0805c', s: 'gnd_sand', g: 0.7 }, { c: '#7a5e30', c2: '#d0a866', s: 'gnd_sand', g: 0.7 }];
 const LIQ = ['#8fbe16', '#d0a020', '#e0822a', '#7fae22', '#c4384a', '#b0c028', '#d86a20', '#9a2a5a'];
 
 const pick = (b, a) => a[Math.floor(b.r() * a.length) % a.length], rr = (b, a, c) => a + b.r() * (c - a);
