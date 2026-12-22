@@ -1804,7 +1804,7 @@ addEventListener('blur', () => keys.clear());
 function pickTab() { let best = null, bd = 25; for (const e of G.world?.ents || []) { if (e.dead || e.team === G.hero.team) continue; const d = Math.hypot(e.x - G.hero.x, e.z - G.hero.z); if (d < bd && e !== G.target) { bd = d; best = e; } } return best; }
 function readKeys() {
   if (UI.Menu.sysOpen() || document.activeElement?.matches('input, textarea, select')) {
-    keys.clear(); G.input.dx = G.input.dz = 0; return;
+    keys.clear(); G.input.dx = G.input.dz = 0; G.input.careful = false; return;
   }
   let sx = 0, sy = 0;
   if (UI.Keys.held('up', keys)) sy -= 1;

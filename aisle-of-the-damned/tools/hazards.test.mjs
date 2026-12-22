@@ -7,7 +7,9 @@ import * as Z from '../js/zone.js';
 import * as W from '../js/world.js';
 import * as Cave from '../js/cave.js';
 import { rng } from '../js/rng.js';
-import { createGround, glide, placePuffs, placeCarts, TUNE } from '../js/hazards.js';
+import * as C from '../js/combat.js';
+import { CLASSES } from '../js/classes.js';
+import { createGround, glide, placePuffs, placeCarts, hasDash, TUNE, WORDS } from '../js/hazards.js';
 
 const D = { ice: 'dun_freezer_aisle', mud: 'dun_root_cellar', spores: 'dun_fungal_deeps', bones: 'dun_bone_pantry', embers: 'dun_ember_warehouse', lint: 'dun_lost_and_found', wax: 'raid_grand_closing' };
 // an open field of one ground, 100 m a side, walls at the rim; `pit` puts a drop at x > 10
@@ -77,10 +79,10 @@ for (const [kind, id] of [['ice', D.ice], ['wax', D.wax]]) test(`${id}: 200k ran
   for (let s = 1; s <= 4; s++) {
     const inst = Z.buildDungeon(id, s * 31), f = inst.floor, a = rig(kind, { floor: f });
     [a.h.x, a.h.z] = f.start; let ix = 0, iz = 0;
-    const seen = Cave.reach(f, 0.4);
+    const seen = Cave.reach(f, 0.3);      // (a grid of points: a gap that just lets you through can fall between two of them at 0.4)
     for (let k = 0; k < 50000; k++, n++) {
       if (k % 40 === 0) { const q = r() * 6.283; [ix, iz] = r() < 0.25 ? [0, 0] : [Math.cos(q), Math.sin(q)]; }
-      if (k % 2500 === 0) { const m = f.rooms[Math.floor(r() * f.rooms.length)], p = Cave.nearest(f, m.cx, m.cz, 0.8); if (p) [a.h.x, a.h.z] = p; a.g.bodies.clear(); }
+      if (k % 2500 === 0) { const m = f.rooms[Math.floor(r() * f.rooms.length)], p = Cave.nearest(f, m.cx, m.cz, 0.8); if (p && Cave.reached(f, seen, ...p)) [a.h.x, a.h.z] = p; a.g.bodies.clear(); }
       if (k % 700 === 0) { const b = a.g.body(a.h); b.vx = ix * 12; b.vz = iz * 12; b.slid = true; }     // a dash now and then
       const sp = 6.4, dt = [1 / 30, 1 / 60, 1 / 144][k % 3];
       if (!a.g.walk(a.h, ix, iz, sp, dt)) { const [x, z] = Cave.slide(f, a.h.x, a.h.z, ix * sp * dt, iz * sp * dt, 0.4); a.h.x = x; a.h.z = z; }
@@ -108,7 +110,7 @@ test('mud: slow, a dash pulls you out for a moment', () => {
 test('embers: a warning first, then small burns; a dash puts you out; it never kills', () => {
   const a = rig('embers'); a.run(TUNE.embers.warn - 0.1); assert.equal(a.dmg(a.h.id), 0, 'nothing hurts out of nowhere'); assert.ok(a.h.auras.some(q => q.name === 'Hot soles'));
   a.run(3); const d = a.dmg(a.h.id) / a.h.maxHp; assert.ok(d > 0.03 && d < 0.12, `3 s: ${(d * 100).toFixed(1)}%`); assert.ok(a.h.auras.some(q => q.name === 'Burning'));
-  const n = a.log.filter(e => e.type === 'dmg').length; a.g.dashed(a.h, a.h.x - 5, 0, { dash: true }); const doused = a.w.fx.some(e => e.what === 'douse'); a.run(1); assert.equal(a.log.filter(e => e.type === 'dmg').length, n); assert.ok(doused);
+  const n = a.log.filter(e => e.type === 'dmg').length; a.g.dashed(a.h, a.h.x - 5, 0, { dash: true }); a.run(1); const doused = a.of('douse').length === 1; assert.equal(a.log.filter(e => e.type === 'dmg').length, n); assert.ok(doused);
   a.run(120); assert.ok(a.h.alive && a.h.hp >= a.h.maxHp * 0.04);
 });
 test('spores: swell first, sting you a little, hurt a monster more, set each other off, grow back', () => {
@@ -124,13 +126,34 @@ test('bones: running wakes the pack, slow feet and pauses do not', () => {
   const a = mk(); a.ms.forEach(m => { m.sleeping = true; m.wakeR = 9; m.aggroR = 1.6; }); a.run(1, 1, 0); assert.ok(a.ms[0].sleeping && a.of('stir').length === 1, 'it stirs first'); a.run(1.2, 0, 1); assert.ok(!a.ms[0].sleeping && a.ms[0].aggroR === 9 && a.ms[0].autoTarget === a.h.id); assert.ok(!a.ms[1].sleeping, 'its pack gets up too'); assert.ok(a.ms[2].sleeping, 'another pack sleeps on');
   const b = mk(); b.ms.forEach(m => { m.sleeping = true; m.wakeR = 9; m.aggroR = 1.6; }); b.run(5, 1, 0, { sp: 6.2 * TUNE.careful }); assert.ok(b.ms[0].sleeping && b.g.noise === 0);
   const c = mk(); c.ms.forEach(m => { m.sleeping = true; m.wakeR = 9; m.aggroR = 1.6; }); for (let k = 0; k < 6; k++) { c.run(0.6, k % 2 ? -1 : 1, 0); c.run(0.6); } assert.ok(c.ms[0].sleeping, 'stop and go');
-  const inst = Z.buildDungeon(D.bones, 4), w = F.newWorld(1), ms = inst.spawns.map(s => Object.assign(F.makeMonster(w, W.MONSTER[s.def], { x: s.x, z: s.z, level: s.level, dungeon: true, rank: s.boss ? 'boss' : 'normal', camp: s.pack }), { dungeonBoss: s.boss })), g = createGround(inst.floor, w, { seed: 4, monsters: ms });
+  const inst = Z.buildDungeon(D.bones, 4), w = F.newWorld(1), ms = inst.spawns.filter(s => W.MONSTER[s.def]).map(s => Object.assign(F.makeMonster(w, W.MONSTER[s.def], { x: s.x, z: s.z, level: s.level, dungeon: true, rank: s.boss ? 'boss' : 'normal', camp: s.pack }), { dungeonBoss: s.boss })), g = createGround(inst.floor, w, { seed: 4, monsters: ms });
   assert.ok(g.naps > 0 && ms.some(m => !m.sleeping) && ms.every(m => !(m.sleeping && m.boss)), `${g.naps} packs asleep`);
 });
 test('lint: slow, five steps of static, then one blow jumps along', () => {
   const a = rig('lint', { monsters: [[10, 2], [12, 4], [15, 4], [18, 5], [40, 40]] }); a.run(3.4, 1, 0); const b = a.g.body(a.h); assert.equal(b.charge, 5); assert.equal(a.of('charged').length, 1);
   const hp = a.ms.map(m => m.hp); a.w.fx.length = 0; a.w.fx.push({ type: 'dmg', id: a.ms[0].id, src: a.h.id, direct: true, amount: 5 }); a.g.after(1 / 60);
   const hit = a.ms.map((m, i) => m.hp < hp[i]); assert.deepEqual(hit, [true, true, true, true, false]); assert.equal(b.charge, 0); assert.ok(a.w.fx.some(e => e.what === 'zap' && e.pts.length === 5));
+});
+test('lint and spores leave crowd control alone; the static stops at walls and at packs that have not noticed you', () => {
+  const zapAt = (monsters, floor) => { const a = rig('lint', { monsters, floor }); a.g.step(1 / 60); a.g.body(a.h).charge = 5; return a; };
+  const hit = a => { const hp = a.ms.map(m => m.hp); a.w.fx.length = 0; a.w.fx.push({ type: 'dmg', id: a.ms[0].id, src: a.h.id, direct: true, amount: 5 }); a.g.after(1 / 60); return a.ms.map((m, i) => m.hp < hp[i]); };
+  const a = zapAt([[2, 0], [4, 0], [6, 0]]); C.applyCC(a.w, a.h, a.ms[1], { kind: 'mez', duration: 8 }); assert.ok(C.hasCC(a.w, a.ms[1], 'mez'));
+  assert.deepEqual(hit(a), [true, false, true], 'jumps over the mezzed one'); assert.ok(C.hasCC(a.w, a.ms[1], 'mez'), 'still mezzed');
+  const f = field('lint'); for (let j = 0; j < f.h; j++) for (let i = 0; i < f.w; i++) f.rock[j * f.w + i] = Math.min(f.rock[j * f.w + i], Math.abs(i * 0.5 - 50 - 3) - 0.3);      // a wall at x = 3
+  assert.deepEqual(hit(zapAt([[2, 0], [4, 0]], f)), [true, false], 'not through a wall');
+  const b = zapAt([[2, 0, { camp: 'a' }], [3, 1, { camp: 'a' }], [4, 0, { camp: 'b' }], [5, 1, { camp: 'c' }]]); b.ms[3].autoTarget = b.h.id;
+  assert.deepEqual(hit(b), [true, true, false, true], 'its own pack and whoever is in the fight');
+  const s = rig('spores', { monsters: [[1.5, 0], [0.5, 1.5]] }); s.g.puffs.length = 0; s.g.puffs.push({ x: 0.5, z: 0, s: 1, state: 'ready', t: 0 }); C.applyCC(s.w, s.h, s.ms[0], { kind: 'mez', duration: 8 });
+  s.run(1.5); assert.equal(s.of('burst').length, 1); assert.ok(C.hasCC(s.w, s.ms[0], 'mez') && s.dmg(s.ms[0].id) === 0 && s.dmg(s.ms[1].id) > 0);
+});
+test('careful feet are quiet at any speed', () => {
+  for (const sp of [6.1, 7.9, 12]) { const a = rig('bones', { opts: { careful: () => true } }); a.run(4, 1, 0, { sp: a.g.pace(sp) }); assert.equal(a.g.noise, 0, `${sp} m/s`); assert.equal(a.of('racket').length, 0); }
+  assert.ok(TUNE.carefulTop < TUNE.bones.quiet);
+});
+test('somebody without a dash is told another way out', () => {
+  const text = (cls, kind) => { const w = F.newWorld(3), h = F.makeHero(w, cls, { x: 0, z: 0, level: 30 }), g = createGround(field(kind), w, { seed: 5 }); for (let k = 0; k < 90; k++) { w.fx.length = 0; g.step(1 / 60); F.stepWorld(w, 1 / 60); g.after(1 / 60); } return h.auras.find(q => q.ground).text; };
+  for (const cls of Object.keys(CLASSES)) for (const kind of ['mud', 'embers']) assert.equal(/dash/i.test(text(cls, kind)), hasDash(CLASSES[cls].abilities), `${cls} on ${kind}`);
+  assert.ok(!hasDash(CLASSES.mender.abilities) && hasDash(CLASSES.stocker.abilities) && WORDS.mud.slowText);
 });
 test('wax: a loose cart you walk into rolls far and floors what it meets', () => {
   const f = Z.buildDungeon(D.wax, 3).floor, c = placeCarts(f, 3); assert.ok(c.length >= 2, `${c.length} carts`);
@@ -145,6 +168,26 @@ test('clear bridges creak and take footprints', () => {
 test('a puppet (somebody else\'s) is never moved or hurt here', () => {
   const sent = [], a = rig('spores', { monsters: [[1, 0, { puppet: true }]], opts: { remote: (e, n, ab) => sent.push(ab) } }), hp = a.ms[0].hp; a.g.puffs.length = 0; a.g.puffs.push({ x: 0.5, z: 0, s: 1, state: 'ready', t: 0 }); a.run(2);
   assert.equal(a.ms[0].hp, hp); assert.equal(a.ms[0].auras.length, 0); assert.deepEqual(sent, ['spore_burst']);
+});
+test('the real game: a dash from the skill key is seen and heard, once, on ice, embers and mud', async () => {
+  const { createGame } = await import('../js/game.js');
+  for (const cls of ['stocker', 'bouncer', 'butcher']) {
+    const G = createGame({ seed: 21 }); await G.start({ name: 'Dasher', race: 'mosskin', cls, ruleset: 'pve' }); G.char.level = 30; G.rebuildHero();
+    for (const [kind, what] of [['ice', 'dash'], ['embers', 'douse'], ['mud', 'free']]) {
+      G.enter('dungeon', { dungeon: D[kind], seed: 3 }); const f = G.floor, h = G.hero, m = G.world.ents.find(e => e.kind === 'monster' && !e.dungeonBoss);
+      F.prune(G.world, e => e === h || e === m); m.ai = 'scripted';
+      let v = 0; for (let k = 0; k < f.surf.length; k++) { const q = Math.min(f.surf[k], f.walk[k]); if (q > v) { v = q; h.x = f.ox + (k % f.w) * 0.5; h.z = f.oz + Math.floor(k / f.w) * 0.5; } }
+      let a = 0; const open = (a, d) => Cave.clearLine(f, h.x, h.z, h.x + Math.sin(a) * d, h.z + Math.cos(a) * d, 0.4); while (a < 6.28 && !(open(a, 6) && open(a + Math.PI, 6))) a += 0.1;
+      m.x = h.x + Math.sin(a) * 6; m.z = h.z + Math.cos(a) * 6; h.face = a;
+      const i = G.abilityList().findIndex(q => q.leapBack || q.dash), ab = G.abilityList()[i]; if (ab.range && ab.range < 6) { m.x = h.x + Math.sin(a) * 2; m.z = h.z + Math.cos(a) * 2; }
+      for (let k = 0; k < 70; k++) G.step(1 / 60);
+      G.target = m; h.res.cur = h.res.max; h.cooldowns = {}; G.fx.length = 0; const r = G.cast(i); assert.ok(r.ok, `${cls} ${kind}: ${r.reason}`);
+      for (let k = 0; k < 40; k++) G.step(1 / 60);
+      assert.equal(G.fx.filter(e => e.type === 'ground' && e.what === what).length, 1, `${cls}: '${what}' on ${kind}`);
+      // a dash cast while the world steps (a click that walked into range) as well
+      if (kind === 'mud') { G.haz.body(h).free = 0; for (let k = 0; k < 10; k++) G.step(1 / 60); }
+    }
+  }
 });
 test('the real game: click your way through all seven dungeons with a companion; both arrive, nothing sticks to you', async () => {
   const { createGame } = await import('../js/game.js');
