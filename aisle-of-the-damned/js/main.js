@@ -1789,6 +1789,7 @@ function readKeys() {
   if (UI.Keys.held('down', keys)) sy += 1;
   if (UI.Keys.held('left', keys)) sx -= 1;
   if (UI.Keys.held('right', keys)) sx += 1;
+  G.input.careful = UI.Keys.held('careful', keys);
   // forward is away from the camera, whichever way it looks (camrig.js)
   const [fx, fz] = RIG.heading; G.input.dx = -fz * sx - fx * sy; G.input.dz = fx * sx - fz * sy;
 }

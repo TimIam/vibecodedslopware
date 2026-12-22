@@ -9,6 +9,7 @@ import * as Cart from './cart.js';
 import * as Home from './home.js';
 import * as Shop from './shop.js';
 import { slide, findPath, walker } from './dungeon.js';
+import { createGround } from './hazards.js';
 import { outdoorSurface, pathTo, navCache } from './nav.js';
 import { bridgeEnds, fishingWater, castSpot } from './water.js';
 import { createStream, streamPoints } from './stream.js';
@@ -360,6 +361,7 @@ export function createGame({ seed = 1 } = {}) {
     if (prev !== 'duel' || pack) G.petPack = prev === 'title' ? null : pack;
     G.world = F.newWorld(G.seed + Math.floor(G.time * 10));
     { const w = G.world; w.walkPet = (p, tx, tz, s, range) => steer(w, p, tx, tz, s, move, range); w.besideOwner = o => besideHero(o); }
+    G.haz?.leave(G.hero); G.haz = null;             // what the ground did to you stays there (js/hazards.js)
     G.floor = null; G.visit = null; G.duel = null; G.enc = null; G.inst = null; G.dungeonCleared = false; G.loft = null;
     if (mode !== 'field') { G.zone = null; }
     let x = 0, z = 0;
@@ -406,6 +408,7 @@ export function createGame({ seed = 1 } = {}) {
         m.nid = s.nid;
         if (s.boss) { m.dungeonBoss = true; m.enrageSec = s.enrageSec; m.mechanics = s.mechanics; m.aggroR = 7; }
       }
+      G.haz = createGround(G.floor, G.world, { seed: G.inst.seed, monsters: G.world.ents.filter(e => e.kind === 'monster'), careful: () => G.input.careful });
       G.chests = G.floor.chests.map((c, i) => ({ ...c, id: i }));
       G.portal = { x: G.floor.portal[0], z: G.floor.portal[1] };
       const D_ = W.DUNGEON[did];
@@ -2255,6 +2258,7 @@ export function createGame({ seed = 1 } = {}) {
         h.x = x + dx * lo; h.z = z + dz * lo;
       }
       G.fieldStep?.(h, h.x, h.z, ab.id);
+      G.haz?.dashed(h, x, z, ab);
     }
     if (!r.ok && r.reason === 'range' && tgt && ab.target === 'enemy') { G.pending = { cast: i, rearOnly: ab.rearOnly }; G.moveTo = { x: tgt.x, z: tgt.z, follow: tgt, range: r.needRange }; }
     else if (!r.ok && !quiet) {
@@ -2313,7 +2317,7 @@ export function createGame({ seed = 1 } = {}) {
   // ---------- the step ----------
   const move = (e, dx, dz) => {
     if (F.ropeBlocks(G.world, e, dx, dz)) return;      // a Velvet Rope in the way (monsters stop; players cross, snared)
-    if (G.floor && (G.mode === 'dungeon' || G.mode === 'duel')) { const [x, z] = slide(G.floor, e.x, e.z, dx, dz, 0.4); e.x = x; e.z = z; }
+    if (G.floor && (G.mode === 'dungeon' || G.mode === 'duel')) { const [x, z] = slide(G.floor, e.x, e.z, ...(G.haz?.carry(e, dx, dz) || [dx, dz]), 0.4); e.x = x; e.z = z; }
     else if (e === G.hero && G.world.canStand?.step) {
       const [x, z] = G.world.canStand.step(e.x, e.z, dx, dz);
       if (G.fieldStep?.(e, x, z) === false) return false;
@@ -2417,10 +2421,11 @@ export function createGame({ seed = 1 } = {}) {
         }
       }
       const l = Math.hypot(mx, mz), speed = G.mountSpeed ? G.mountSpeed(F.moveSpeed(Wd, h)) : F.moveSpeed(Wd, h);   // riding the trolley (js/travel.js)
-      const sp = speed > 0 && l && G.pvp?.active ? speed + (G.pvp.chase?.(mx,mz) || 0) : speed;
+      const sp = G.haz ? G.haz.pace(speed) : speed > 0 && l && G.pvp?.active ? speed + (G.pvp.chase?.(mx,mz) || 0) : speed;
+      const go = l > 0 && !h.casting ? 1 / l : 0, slid = G.haz?.walk(h, mx * go, mz * go, sp, dt, { left: G.moveTo ? Math.max(0.01, Math.hypot(G.moveTo.x - h.x, G.moveTo.z - h.z) - (G.moveTo.range ?? 0)) : 0, held: C.hasCC(Wd, h, 'root') });   // ice and wax carry you on
       if (l > 0 && sp > 0 && !h.casting) {
         const x = h.x, z = h.z;
-        const waiting = move(h, mx / l * sp * dt, mz / l * sp * dt) === false;
+        const waiting = !slid && move(h, mx / l * sp * dt, mz / l * sp * dt) === false;
         h.face = Math.atan2(mx, mz); h.moving = true; h.move = { x: mx, y: mz };
         // A reachable grid cell can still leave an interaction beyond a solid wall.
         // Allow a fresh path search before giving up. Immobilized time never counts.
@@ -2449,6 +2454,7 @@ export function createGame({ seed = 1 } = {}) {
     }
     // ---- AI
     const hostileNear = () => Wd.ents.filter(o => o.alive && o.kind === 'monster' && o.team !== h.team && o.autoTarget != null && Math.hypot(o.x - h.x, o.z - h.z) < 16).sort((a, b) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(b.x - h.x, b.z - h.z))[0];
+    G.haz?.step(dt);
     for (const e of [...Wd.ents]) {
       if (!e.alive || e === h) continue;
       if (e.kind === 'monster') { F.stepMonster(Wd, e, dt, move, AI_HOOKS); if (e.wb) WBoss.stepWorldBoss(Wd, e, dt, WB_HOOKS); }
@@ -2459,6 +2465,7 @@ export function createGame({ seed = 1 } = {}) {
     F.separateMonsters(Wd, dt, move);   // fighting monsters do not stand inside each other (fight.js)
     if (G.enc) stepTwoRocks(G.enc, Wd, dt, move, ENC_HOOKS);
     F.stepWorld(Wd, dt);
+    G.haz?.after(dt);
     if (G.enc) noteEvents(G.enc, Wd, Wd.fx, ENC_HOOKS);
     // ---- events: floating text, xp, loot, deaths
     for (const ev of Wd.fx) {
