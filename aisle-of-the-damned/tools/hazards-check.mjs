@@ -13,7 +13,7 @@ const server = http.createServer((q, r) => { let f = path.join(root, decodeURICo
 await new Promise(r => server.listen(0, '127.0.0.1', r));
 const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'] });
 const p = await b.newPage({ viewport: { width: W, height: H } }); let bad = 0;
-p.on('pageerror', e => { bad++; console.log('ERROR', e.message, (e.stack || '').split('\n')[1]); }); p.on('console', m => { const t = m.text(); if (/error|warn/.test(m.type()) && !/404/.test(t)) { bad++; console.log(m.type(), t.slice(0, 1500)); } });
+p.on('pageerror', e => { bad++; console.log('ERROR', e.message, (e.stack || '').split('\n')[1]); }); p.on('console', m => { const t = m.text(); if (/^tip that/.test(t)) console.log('     ' + t); if (/error|warn/.test(m.type()) && !/404/.test(t)) { bad++; console.log(m.type(), t.slice(0, 1500)); } });
 if (a.includes('--hud')) {      // tips are off in an automated browser; the general ones count as read, so what comes up is the ground's own
   const ids = [...fs.readFileSync(path.join(root, 'aisle-of-the-damned/js/ui-tutorial.js'), 'utf8').matchAll(/^ {2}\{ id: '(\w+)'/gm)].map(m => m[1]).filter(i => !i.startsWith('ground_'));
   await p.addInitScript(ids => { Object.defineProperty(navigator, 'webdriver', { get: () => false }); localStorage.setItem('aotd.tips.v1', JSON.stringify(Object.fromEntries(ids.map(i => [i, 1])))); }, ids);
@@ -90,8 +90,9 @@ for (const kind of list) for (const mode of modes) {
   const r = await p.evaluate(`(${play})(${JSON.stringify({ kind, mode })})`), ok = need[kind](r.num); if (!ok) fails++;
   console.log(ok ? 'ok  ' : 'FAIL', kind, mode, JSON.stringify(r.num), r.auras.join(', '));
   for (const [name, url] of r.pics) fs.writeFileSync(path.join(out, `${kind}-${mode}-${name}.jpg`), Buffer.from(url.split(',')[1], 'base64'));
-  if (a.includes('--hud')) { await p.evaluate(async () => { const A = window.__ad; A.G.hero.cc = {}; for (let i = 0; i < 5; i++) { A.G.hero.hp = A.G.hero.maxHp; A.step(17); A.render(); await new Promise(r => setTimeout(r, 60)); } });
-    const b = p.locator('.auras > *, #auras > *, [class*=aura]').first(); if (await b.count()) await b.hover().catch(() => { });
+  if (a.includes('--hud')) { await p.evaluate(async k => { const A = window.__ad, T = await import('/aisle-of-the-damned/js/ui-tutorial.js'); console.log('tip that came up by itself:', T.current()); T.force('ground_' + k);      // (the script plays slower than the clock: its own may have timed out)
+    A.G.hero.cc = {}; for (let i = 0; i < 5; i++) { A.G.hero.hp = A.G.hero.maxHp; A.step(17); A.render(); await new Promise(r => setTimeout(r, 60)); } }, kind);
+    const b = p.locator('.auras > *, #auras > *, [class*=aura]').first(); if (await b.count()) await b.hover({ timeout: 600 }).catch(() => { });
     await p.screenshot({ path: path.join(out, `${kind}-${mode}-hud.png`) }); }
 }
 await b.close(); server.close(); console.log(bad ? bad + ' problems on the page' : 'no page errors'); process.exit(bad || fails ? 1 : 0);
