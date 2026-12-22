@@ -17,7 +17,8 @@ export class Shape {
     const p = g.attributes.position, n = g.attributes.normal, u = g.attributes.uv; if (typeof color === 'string') C.set(color);
     const m = mat(at).clone(), nm = new THREE.Matrix3().getNormalMatrix(m);
     for (let i = 0; i < p.count; i++) {
-      if (typeof color === 'function') color(p.getX(i), p.getY(i), p.getZ(i), C); V.fromBufferAttribute(p, i).applyMatrix4(m); W.fromBufferAttribute(n, i).applyMatrix3(nm).normalize();
+      if (typeof color === 'function') color(p.getX(i), p.getY(i), p.getZ(i), C); V.fromBufferAttribute(p, i).applyMatrix4(m); W.fromBufferAttribute(n, i).applyMatrix3(nm).normalize(); if (!(W.lengthSq() > 0.5)) W.set(0, 1, 0);      // a point where the faces cancel out: a normal of nothing would burn a white hole in the picture
+     
       this.p.push(V.x, V.y, V.z); this.n.push(W.x, W.y, W.z); this.c.push(C.r, C.g, C.b); this.u.push(u ? u.getX(i) : 0, u ? u.getY(i) : 0);
     }
     g.dispose(); return this;
@@ -42,7 +43,7 @@ export class Shape {
     for (let i = 0; i < seg; i++) { const a = rows * seg + i, b = rows * seg + (i + 1) % seg; if (down) idx.push(a, b, top); else idx.push(a, top, b); }
     return this.raw(pos, idx, col);
   }
-  raw(pos, idx, col) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); const n = g.attributes.normal; for (const i of idx) { this.p.push(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]); this.n.push(n.getX(i), n.getY(i), n.getZ(i)); this.c.push(col[i * 3], col[i * 3 + 1], col[i * 3 + 2]); this.u.push(0, 0); } g.dispose(); return this; }
+  raw(pos, idx, col) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); const n = g.attributes.normal; for (const i of idx) { this.p.push(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]); const nl = Math.hypot(n.getX(i), n.getY(i), n.getZ(i)) > 0.5; this.n.push(nl ? n.getX(i) : 0, nl ? n.getY(i) : 1, nl ? n.getZ(i) : 0); this.c.push(col[i * 3], col[i * 3 + 1], col[i * 3 + 2]); this.u.push(0, 0); } g.dispose(); return this; }
   /** Water that ran down and froze: a root under the roof, a waist, a wide foot that spreads on the ground. */
   flow({ x = 0, z = 0, top = 4, low = -0.05, r = 0.2, seg = 9, rows = 16 }) {
     const R = this.r, ph = R() * 9, pos = [], col = [], idx = [], A = new THREE.Color(INK.ice), B = new THREE.Color(INK.tip), H = top - low;
@@ -95,7 +96,7 @@ export function column(seed) {
 export function spire(seed) { const s = new Shape(seed); s.spike({ h: 2.9, r: 0.46, seg: 13, rows: 22, lean: 0.05, foot: 1.4, pow: 0.75 }); for (const [x, z, h, r] of [[0.46, 0.2, 1.3, 0.22], [-0.36, 0.42, 0.9, 0.2], [-0.4, -0.3, 1.6, 0.21], [0.3, -0.44, 0.6, 0.16]]) s.spike({ x, z, h, r, seg: 8, rows: 9, lean: 0.12 }); s.mound(0, 0.05, 1.15, 1.1, 0.24, -0.03, 16); return s.geometry(); }
 export function columnTop() { const s = new Shape(5), p = [[0.52, -0.1], [0.6, 0.35], [0.8, 0.8], [1.3, 1.5]].map(q => new THREE.Vector2(...q)); s.add(new THREE.LatheGeometry(p, 14), INK.ice); return s.geometry(); }
 // Icicles in a clump, hanging. y 0 is the roof.
-export function hanging(seed, h = 2.2, n = 5) { const s = new Shape(seed), r = s.r; s.spike({ h, r: 0.2 + h * 0.07, seg: 8, rows: 9, down: true, lean: 0.03, foot: 2 }); for (let i = 1; i < n; i++) { const a = r() * 6.283, d = 0.3 + r() * 0.5; s.spike({ x: Math.cos(a) * d, z: Math.sin(a) * d, h: h * (0.25 + r() * 0.45), r: 0.09 + r() * 0.1, seg: 6, rows: 5, down: true, lean: 0.03, foot: 1.9 }); } return s.geometry(); }
+export function hanging(seed, h = 2.2, n = 5) { const s = new Shape(seed), r = s.r; s.spike({ h, r: 0.2 + h * 0.07, seg: 8, rows: 9, down: true, lean: 0.03, foot: 2 }); s.spike({ y: -0.03, h: 0.5 + h * 0.2, r: 0.36 + h * 0.13, seg: 8, rows: 4, lean: 0, foot: 1, ring: 0, snow: false }); for (let i = 1; i < n; i++) { const a = r() * 6.283, d = 0.3 + r() * 0.5; s.spike({ x: Math.cos(a) * d, z: Math.sin(a) * d, h: h * (0.25 + r() * 0.45), r: 0.09 + r() * 0.1, seg: 6, rows: 5, down: true, lean: 0.03, foot: 1.9 }); } return s.geometry(); }
 // A fringe 1 m wide: the edge of a wall top or of the chasm.
 export function fringe(seed, k = 1) { const s = new Shape(seed), r = s.r; for (let i = 0; i < 5; i++) s.spike({ x: -0.42 + i * 0.21 + (r() - 0.5) * 0.12, z: (r() - 0.5) * 0.12, y: 0.06, h: (0.22 + r() * r() * 1.1) * k, r: 0.05 + r() * 0.045, seg: 4, rows: 3, down: true, lean: 0.02, foot: 1.8, ring: 0.08 }); return s.geometry(); }
 // Water that froze as it fell: ropes of ice side by side. Its back is against the wall (z 0), it reaches from top down to low.
@@ -177,8 +178,9 @@ export function monolith() {
   for (const [x, z, w, d, rx, rz, y] of [[-1.15, 1.25, 1.25, 0.85, 0.16, 0.1, 0.12], [0.55, 1.75, 1.05, 0.8, -0.1, -0.22, 0.12], [1.65, 1.15, 1.3, 0.9, 0.5, 0.2, 0.3], [-0.25, 1.45, 0.7, 0.55, 0.3, -0.3, 0.26], [2.35, 1.5, 0.6, 0.5, -0.2, 0.1, 0.08], [-1.95, 1.55, 0.6, 0.42, 0.1, -0.2, 0.08]]) s.slab({ x, y, z, w, d, t: 0.14 + r() * 0.1, rx, rz, ry: r() * 6 });
   for (let i = 0; i < 9; i++) s.shard({ x: (r() - 0.45) * 3.4, y: 0.06, z: 1.3 + r() * 1.1, h: 0.2 + r() * 0.2, r: 0.05 + r() * 0.04, rx: 1.35, ry: r() * 6 });
   for (let i = 0; i < 6; i++) { const a = 0.5 + i * 0.42, R = HOLE.r(a) - 0.02, x = HOLE.x + Math.cos(a) * R, y = HOLE.y + Math.sin(a) * R; s.spike({ x, y: y + 0.05, z: front(x, y) - 0.06, h: 0.2 + r() * r() * 0.9, r: 0.05 + r() * 0.03, seg: 7, rows: 6, down: true, lean: 0.02, foot: 1.8 }); }
-  return { inside: beast, back, ice: grid(44, 34, skin), snow: s.geometry() };
+  return { inside: beast, back, ice: grid(44, 34, skin), snow: lid(s).geometry() };
 }
+function lid(s) { const g = new THREE.PlaneGeometry(12, 4.6, 12, 5).rotateX(-Math.PI / 2), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); p.setY(i, 0.22 * Math.sin(x * 0.9 + 1) * Math.cos(z) - 0.4 * Math.max(0, z - 1.5)); } g.computeVertexNormals(); return s.add(g, INK.snow, { y: 3.92, z: -3.55 }); }
 // The side rooms: the one member of staff who never asked to go home.
 export function snowman() {
   const b = new Shape(61); const pat = (y, w, h, seg) => { const g = new THREE.SphereGeometry(1, seg, Math.round(seg * 0.6)), p = g.attributes.position, o = b.r() * 9; for (let i = 0; i < p.count; i++) { const A = p.getX(i), B = p.getY(i), D = p.getZ(i), k = 1 + 0.035 * Math.sin(A * 5 + o) * Math.cos(D * 4 + B * 3) + 0.018 * Math.sin(A * 11 + D * 9 + o) - 0.05 * Math.exp(-((A - 0.6) ** 2 + (B - 0.2) ** 2 + (D - 0.7) ** 2) * 14); p.setXYZ(i, A * k, B * k, D * k); } g.computeVertexNormals(); b.add(g, INK.snow, { y, sx: w, sy: h, sz: w * 0.97 }); };      // rolled, then patted into shape by hand
@@ -247,8 +249,10 @@ export function pour(w, d, y0, spread = 1.1) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
 // Ice and snow grown over the arch of the way out (js/cave-bits.js, wayOut): 1.3 m wide inside, its spring line at 2.05
+const smoothEnd = u => Math.sqrt(Math.min(1, Math.min(u, 1 - u) * 6));
 export function archRime() {
-  const s = new Shape(141), r = s.r, z = -0.35; for (let i = 0; i < 9; i++) { const a = (i + 0.5) / 9 * Math.PI, x = Math.cos(a) * 1.86, y = 2.05 + Math.sin(a) * 1.62; s.ball(x, y, z, 0.42 + r() * 0.12, 0.16 + 0.10 * Math.sin(a) + r() * 0.05, 0.52, INK.snow, 2, 0.06); }
+  const s = new Shape(141), r = s.r, z = -0.35; const roll = new THREE.TorusGeometry(1, 1, 12, 40, Math.PI * 1.06).rotateZ(-0.03 * Math.PI), q = roll.attributes.position, u = roll.attributes.uv;
+  for (let i = 0; i < q.count; i++) { const a = u.getX(i) * Math.PI * 1.06 - 0.03 * Math.PI, b = u.getY(i) * 6.2832, up = Math.max(0, Math.sin(a)), w = (0.10 + 0.20 * Math.pow(up, 0.7) + 0.05 * Math.sin(a * 5.3 + 1) + 0.03 * Math.sin(a * 11)) * smoothEnd(u.getX(i)), R = Math.cos(b) * w * (Math.cos(b) > 0 ? 1 : 0.6); q.setXYZ(i, Math.cos(a) * (1.86 + R), 2.05 + Math.sin(a) * (1.66 + R) + 0.05, Math.sin(b) * (0.46 + w * 0.35) * (0.4 + 0.6 * smoothEnd(u.getX(i)))); } roll.computeVertexNormals(); mend(roll); s.add(roll, INK.snow, { z });
   for (let i = 0; i < 13; i++) { const a = 0.35 + i / 12 * 2.44, x = Math.cos(a) * 1.28, y = 2.05 + Math.sin(a) * 1.04; s.spike({ x, y: y + 0.06, z: z + 0.36 + r() * 0.08, h: 0.16 + r() * r() * 0.8, r: 0.05 + r() * 0.03, seg: 6, rows: 5, down: true, lean: 0.02, foot: 1.8 }); }
   for (const q of [-1, 1]) { s.spike({ x: q * 2.02, z: z + 0.2, h: 2.9, r: 0.34, seg: 11, rows: 14, lean: 0.03 }); s.spike({ x: q * 1.72, z: z + 0.5, h: 1.2, r: 0.2, seg: 8, rows: 8, lean: 0.05 }); s.spike({ x: q * 2.45, z: z - 0.1, h: 3.7, r: 0.42, seg: 11, rows: 16, lean: 0.05 }); s.spike({ x: q * 2.75, z: z + 0.5, h: 1.5, r: 0.26, seg: 9, rows: 9, lean: 0.06 }); s.mound(q * 2.25, z + 0.35, 0.95, 0.75, 0.4, -0.03, 20); }
   s.mound(0, z, 1.0, 0.44, 0.34, 3.6, 24); return s.geometry();
