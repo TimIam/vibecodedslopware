@@ -112,7 +112,7 @@ let SH = null; const shared = ctx => (SH?.ctx === ctx ? SH : (SH = { ctx, M: mat
 
 export default {
   look: {
-    theme: { hemi: ['#7f9cc8', '#5c2a18', 0.95], key: ['#a9c0ec', 0.85], exposure: 1.62, sat: 1.06, contrast: 1.06, vignette: 0.36, bloom: 0.62, bg: '#08060a', fog: '#1c1013', fogTop: 0.6, fogNear: 12, fogFar: 62 },
+    theme: { hemi: ['#7f9cc8', '#5c2a18', 0.95], key: ['#a9c0ec', 0.85], exposure: 1.62, sat: 1.06, contrast: 1.06, vignette: 0.36, bloom: 0.62, bg: '#08060a', fog: '#1c1013', fogTop: 0.6, fogNear: 12, fogFar: 56 },
     hero: ['#ffe9d0', 5.0],
     light: { power: 1.5, reach: 12, ambient: '#141c2c', real: 15, realReach: 12 },
   },
@@ -192,6 +192,7 @@ function build(ctx) {
   const put = (geometry, material, o = {}) => { const m = new T.Mesh(geometry, material); m.castShadow = o.cast ?? false; m.receiveShadow = o.receive ?? true; m.matrixAutoUpdate = false; m.name = o.name || 'ember'; if (o.order) m.renderOrder = o.order; if (o.cull === false) m.frustumCulled = false; ctx.add(ctx.own(m)); return m; };
   dressWalls(ctx, P, r);
 
+  const bayMeshes = [];
   // ---- the bays, a few shapes of each kind, one draw a shape and a stretch of wall
   {
     const shapes = new Map(), S = rng(4711), mk = (k, n, fn) => { for (let i = 0; i < n; i++) { const a = new B(T, S).wall(0, 1), w = new B(T, S).wall(0, 1); a.w = w.w = null; fn(a, w, S, i); shapes.set(k + i, [a, w].map((b, q) => b.p.length ? [b.geo(ctx.keep), q ? M.woodW : k === 'basalt' ? M.rockW : M.steelW] : null).filter(Boolean)); } };
@@ -200,7 +201,7 @@ function build(ctx) {
     const m4 = new T.Matrix4(), q = new T.Quaternion(), Y = new T.Vector3(0, 1, 0);
     for (const [c, arr] of cells) for (const [g0, mat] of shapes.get(c.split('|')[0])) {
       const g = ctx.keep(new T.BufferGeometry()); for (const [k, a] of Object.entries(g0.attributes)) g.setAttribute(k, a); g.setAttribute('aW', new T.InstancedBufferAttribute(new Float32Array(arr.flatMap(b => [b.nx, b.nz])), 2)); g.boundingSphere = g0.boundingSphere.clone();
-      const im = new T.InstancedMesh(g, mat, arr.length); arr.forEach((b, i) => im.setMatrixAt(i, m4.compose(new T.Vector3(b.x + b.nx * 0.02, 0, b.z + b.nz * 0.02), q.setFromAxisAngle(Y, b.rot), new T.Vector3(b.sx, 1, 1)))); im.castShadow = false; im.receiveShadow = true; im.name = 'ember:' + c; im.matrixAutoUpdate = false; im.computeBoundingSphere(); ctx.add(im);
+      const im = new T.InstancedMesh(g, mat, arr.length); arr.forEach((b, i) => im.setMatrixAt(i, m4.compose(new T.Vector3(b.x + b.nx * 0.02, 0, b.z + b.nz * 0.02), q.setFromAxisAngle(Y, b.rot), new T.Vector3(b.sx, 1, 1)))); im.castShadow = false; im.receiveShadow = true; im.name = 'ember:' + c; im.matrixAutoUpdate = false; im.computeBoundingSphere(); ctx.add(im); bayMeshes.push(im);
     }
   }
   signs(ctx, P, put);
@@ -223,12 +224,12 @@ function build(ctx) {
     P.feet = feet;
   }
 
-  const live = [], above = [], under = [];                  // things to move; drawn only from above / only from the ground
+  const live = [], under = [];                  // things to move; drawn only from above / only from the ground
   conveyors(ctx, P, M, put, live, r);
   overhead(ctx, P, M, put, under, live, r);
   if (P.furnace) furnace(ctx, P.furnace, M, put, live, fallMat);
   air(ctx, P, put, live, r);
-  return { update(dt, s) { for (const m of under) m.visible = !s.above; for (const f of live) f(dt, s); } };
+  return { update(dt, s) { for (const m of under) m.visible = !s.above; const e = s.camera.matrixWorld.elements; for (const m of bayMeshes) { const b = m.boundingSphere; m.visible = s.above || Math.hypot(b.center.x - e[12], b.center.z - e[14]) - b.radius < 50; } for (const f of live) f(dt, s); } };
 }
 
 // The wall mesh was made before anybody knew what stands in it: tell it its kinds, lay the racks' floors flat, and draw
