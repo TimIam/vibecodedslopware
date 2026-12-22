@@ -11,7 +11,7 @@
 // Automated runs keep the old centre banner for a level-up and get no toasts (see ui-events.js `automated`).
 import * as W from './world.js';
 import * as Keys from './ui-keys.js';
-import { glyph, abilityIcon } from './ui-icons.js';
+import { glyph, abilityIcon, legendaryIcon } from './ui-icons.js';
 import { short } from './ui-format.js';
 import { emit, automated } from './ui-events.js';
 import * as Cards from './ui-cards.js';   // in a fight, toasts and the level-up card wait at the left
@@ -59,16 +59,16 @@ const itemRarity = name => { for (const it of G.char.bag.slots) if (it && it.nam
 const RULES = [
   [/^Quest accepted: (.+?) - /, m => ({ kind: 'quest', title: 'Quest accepted', text: m[1], icon: glyph('scroll', 'amber') })],
   [/^Quest complete: (.+?)\. (.*?)\.?$/, m => ({ kind: 'questdone', title: 'Quest complete', text: m[1], sub: m[2].replace(/\+(\d+)g/, (x, n) => `+${short(+n)} gold`), icon: glyph('scroll', 'buff'), ttl: 5600 })],
-  [/^Accepted: (.+?) \((.+)\)\.$/, m => ({ kind: 'quest', title: 'Legendary chain', text: m[1], sub: m[2], icon: glyph('gem', 'rust', 'blue'), cls: 'r-legendary' })],
+  [/^Accepted: (.+?) \((.+)\)\.$/, m => ({ kind: 'quest', title: 'Legendary chain', text: m[1], sub: m[2], icon: legendaryIcon(m[2]) || glyph('gem', 'rust', 'blue'), cls: 'r-legendary' })],
   [/^New chapter: (.+)\.$/, m => ({ kind: 'quest', title: 'New chapter', text: m[1], icon: glyph('tome', 'violet') })],
   [/^Learned (.+)\.$/, m => ({ kind: 'craft', title: 'New skill learned', text: m[1], icon: glyph(m[1] === 'Fishing' || m[1] === 'Cooking' ? m[1].toLowerCase() : 'pick', 'forest') })],
   [/^You are now an? (.+?)\./, m => ({ kind: 'craft', title: 'New profession', text: m[1], icon: glyph('anvil', 'rust') })],
   [/^Crafted (.+?): quality (\d+) - MASTERWORK/, m => ({ kind: 'loot', title: 'Masterwork', text: m[1], sub: `Quality ${m[2]}`, icon: glyph('anvil', 'buff'), cls: 'r-masterwork', ttl: 5600 })],
   [/^Hired (.+?)\. /, m => ({ kind: 'info', title: 'Staff hired', text: m[1], sub: 'Your till is covered while you delve', icon: glyph('person', 'navy') })],
-  [/^Reward: (.+)\.$/, m => ({ kind: 'loot', title: 'Reward', text: m[1], icon: glyph('chalice', 'buff'), cls: 'r-' + (itemRarity(m[1]) || 'common') })],
-  [/^(.+?) is yours\. /, m => ({ kind: 'loot', title: 'Legendary', text: m[1], icon: glyph('gem', 'rust', 'blue'), cls: 'r-legendary', ttl: 6500 })],
+  [/^Reward: (.+)\.$/, m => ({ kind: 'loot', title: 'Reward', text: m[1], icon: legendaryIcon(m[1]) || glyph('chalice', 'buff'), cls: 'r-' + (itemRarity(m[1]) || 'common') })],
+  [/^(.+?) is yours\. /, m => ({ kind: 'loot', title: 'Legendary', text: m[1], icon: legendaryIcon(m[1]) || glyph('gem', 'rust', 'blue'), cls: 'r-legendary', ttl: 6500 })],
   [/^(.+?) joined your group\.$/, m => ({ kind: 'info', title: 'Group', text: `${m[1]} joined`, icon: glyph('person', 'forest') })],
-  [/^Picked up (.+?)(?: x\d+)?\.$/, m => { const r = itemRarity(m[1]); return RARE.has(r) ? { kind: 'loot', title: `${r[0].toUpperCase() + r.slice(1)} loot`, text: m[1], icon: glyph('crate', 'crate'), cls: 'r-' + r } : null; }],
+  [/^Picked up (.+?)(?: x\d+)?\.$/, m => { const r = itemRarity(m[1]); return RARE.has(r) ? { kind: 'loot', title: `${r[0].toUpperCase() + r.slice(1)} loot`, text: m[1], icon: legendaryIcon(m[1]) || glyph('crate', 'crate'), cls: 'r-' + r } : null; }],
 ];
 // Called every HUD tick with the quest log main.js already built.
 export function watch(ql) {

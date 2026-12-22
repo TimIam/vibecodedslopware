@@ -256,6 +256,7 @@ function api(call, extra) {
     giveItem: (c, item, to) => call('give_item', { p_character: c, p_item: item, p_to: to }),
     sellToVendor: (c, item) => call('sell_to_vendor', { p_character: c, p_item: item }),
     buySupplies: (c, def, qty) => call('buy_supplies', { p_character: c, p_def: def, p_qty: qty }),
+    buyMarket: (c, stand, key) => call('buy_market', { p_character: c, p_stand: stand, p_key: key }),
     // drops: items.js / data.js items (converted here) or claim_loot drops
     claimLoot: (c, drops, gold = 0, xp = 0) => call('claim_loot', { p_character: c, p_drops: drops.map(d => (d.type ? toDrop(d) : d)).filter(Boolean), p_gold: gold, p_xp: xp }),
     learnProfession: (c, prof) => call('learn_profession', { p_character: c, p_prof: prof }),

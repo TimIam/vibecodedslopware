@@ -32,6 +32,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { applySurface, surfaceKey } from './surfaces.js';
+import { loadLegends, legendModel } from './legend-models.js';
 
 export const isChar = name => /^(hero|staff|customer)_/.test(name);
 
@@ -117,6 +118,16 @@ const DEFAULT_STYLE = { R: 'free', L: 'free', attack: 'punch' };
 // Attacks: a wind-up pose and a strike pose; the controller blends base -> wind -> strike -> base.
 // dur = seconds (default 0.46). P[SPIN] turns the whole body (a full 360 comes back to where it started).
 const ATTACKS = {
+  price: { // Stocker's price gun: lift the left wrist, punch forward, kick back.
+    wind(P) { arm(P, 'L', 32, 19, 12, 78, -17); add(P, 'chest', -4, 0, 12); },
+    strike(P, k, x) { arm(P, 'L', 70, 7, 12, 15, -10 * Math.sin(x * 16)); add(P, 'chest', 5, 0, -14); add(P, 'head', -3, 0, 10); },
+    dur: .47,
+  },
+  ringBell: {
+    wind(P) { arm(P, 'R', 48, 45, 0, 91, 24); add(P, 'chest', -8, 0, -12); },
+    strike(P, k, x) { arm(P, 'R', 82, 21, 10, 21, 27 * Math.sin(21 * x)); add(P, 'chest', 8, 0, 9); },
+    dur: .68, hold: .78,
+  },
   chop: {
     wind(P) { arm(P, 'R', 150, 22, 0, 86, -20); add(P, 'chest', -8, 0, -20); add(P, 'spine', -4, 0, -8); add(P, 'head', 4, 0, 14); },
     strike(P) { arm(P, 'R', 58, 4, 26, 14, 20); add(P, 'chest', 18, 0, 24); add(P, 'spine', 8, 0, 8); add(P, 'head', -10, 0, -16); P[DY] -= 0.1; P[DZ] -= 0.05; lunge(P, 'L', 22); },
@@ -384,6 +395,7 @@ const CASTS = {
 };
 // Which attack a class skill plays when it goes off (classes.js ids), and how its cast is channelled.
 const ABILITY = {
+  guest_list: 'bash', override: 'ward',
   // bouncer
   shield_bash: 'bash', velvet_rope: 'lasso', not_on_the_list: 'objection', escort_out: 'shove', bum_rush: 'charge', hold_the_line: 'roar',
   // butcher
@@ -709,6 +721,12 @@ const live = new Set();
 let ticking = false, lastTick = 0, sweep = 0, wired = false;
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q = new THREE.Quaternion(), _qp = new THREE.Quaternion(), _qt = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'XYZ'), _s = new THREE.Vector3();
 const HOLD_FRAME = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI, 0, 0));   // kit mesh (y-up file) -> the fist's hold frame
+const LEGEND_HOLD = {
+  leg_final_cut: { turn: -90 }, leg_override_key: { turn: -34 },
+  leg_tagwell_price_gun: { turn: -90, grip: 'megaphone', attack: 'price' },
+  leg_first_morning_chime: { attack: 'ringBell' },
+  leg_lost_and_found: { grip: 'lantern' }, leg_ledger_abridged: { tilt: -22 },
+};
 let blobTex = null;
 function blobTexture() {
   if (blobTex) return blobTex;
@@ -788,7 +806,32 @@ class Char {
   }
 
   // ---- what it wears. equip: { slot: item } (the game's equip map), or null for the full class kit.
-  dress(equip) {
+  wearLegend(id, slot, boneName, pos, hold) {
+    const bone = this.inst.getObjectByName(boneName);
+    if (!bone) return false;
+    const piece = legendModel(id);
+    if (!piece) {
+      if (!this.legendRequest) this.legendRequest = loadLegends().then(ok => { if (ok) this.lookSig = null; });
+      return false;
+    }
+    const node = piece.node;
+    node.position.fromArray(pos).multiplyScalar(this.h);
+    node.scale.setScalar(this.h);
+    if (hold) {
+      node.quaternion.copy(HOLD_FRAME);
+      node.rotateY((hold.turn || 0) * D2R);
+      node.rotateX((hold.tilt || 0) * D2R);
+    } else {
+      node.rotation.x = Math.PI / 2;
+      if (slot === 'bag') node.rotateY(Math.PI);
+      else node.rotateY(.65);
+    }
+    bone.add(node);
+    this.kitOn[slot] = piece;
+    this.legends.push(piece);
+    return true;
+  }
+  dress(equip, bag) {
     const gear = GEAR[this.cls] || {}, uni = this.unis[0];
     const show = (p, on) => { this.partVis[p] = on; for (const m of this.parts[p] || []) m.visible = on; };
     const rar = s => equip ? (equip[s] ? equip[s].rarity || 'common' : 'empty') : 'common';
@@ -798,6 +841,9 @@ class Char {
     // weapons: the signature part, or a plain one from the kit in the hand / on the hip / on the back
     for (const k of Object.keys(this.kitOn)) { this.kitOn[k].node.parent?.remove(this.kitOn[k].node); delete this.kitOn[k]; }
     this.kitGlow.length = 0;
+    this.legends = [];
+    if (bag) this.wearLegend('leg_bag_holding_on', 'bag', 'chest', [0,.32,-.08]);
+    if (equip?.trinket?.legendary === 'leg_pocket_rocks') this.wearLegend('leg_pocket_rocks', 'trinket', 'hips', [.2,-.18,.04]);
     const st = this.style = { ...this.base };
     const main = equip?.main_hand ? equip.main_hand.base : null;
     let needKit = false;
@@ -806,6 +852,15 @@ class Char {
       if (!cfg) { show(part, !equip); continue; }
       const it = equip ? equip[slot] : null, type = it ? it.base : null;
       const hidden = equip && (!it || (slot === 'off_hand' && TWO_HANDED.has(main)));
+      if (!hidden && it?.legendary && cfg.hand) {
+        const hold = LEGEND_HOLD[it.legendary] || {};
+        if (this.wearLegend(it.legendary, slot, 'hand_' + cfg.hand, [0,0,-.05], hold)) {
+          show(part, false);
+          if (hold.grip) st[cfg.hand] = hold.grip;
+          if (hold.attack) st.attack = hold.attack;
+          continue;
+        }
+      }
       // the signature piece is a new character's; from tier 2 on the kit's look for that tier takes its place
       const tier = it ? gearTier(it) : 1, better = !hidden && it && tier > 1 && type === cfg.sig ? kitLook(type, tier) : null;
       if (better?.wait) needKit = true;
@@ -853,7 +908,7 @@ class Char {
 
   // The fight said this character used a skill: play that skill's attack now.
   onUse(ability) {
-    const s = ABILITY[ability];
+    const s = this.style.attack === 'ringBell' && ability === 'song_free_samples' ? 'ringBell' : ABILITY[ability];
     if (!s || !ATTACKS[s]) return;
     this.startAttack(s); this.useAt = this.t;
   }
@@ -886,8 +941,10 @@ class Char {
     if (this.cls) {
       const look = f && f.look !== undefined ? f.look : g.userData.look || null;
       let sig = 'kit';
-      if (look) { sig = ''; for (const s of REGIONS) { const it = look[s]; sig += it ? it.base + ':' + (it.rarity || '') + ':' + gearTier(it) + ';' : ';'; } }
-      if (sig !== this.lookSig) { this.lookSig = sig; this.dress(look); }
+      const bag = !!(g.userData.legendBag || look?.legendBag);
+      if (look) { sig = ''; for (const s of REGIONS) { const it = look[s]; sig += it ? it.base + ':' + (it.rarity || '') + ':' + gearTier(it) + (it.legendary || '') + ';' : ';'; } }
+      sig += (look?.trinket?.legendary || '') + (bag ? '+bag' : '');
+      if (sig !== this.lookSig) { this.lookSig = sig; this.dress(look, bag); }
       if (this.glowSlots.length) { const p = 0.75 + 0.25 * Math.sin(t * 3.2); for (const [v, a] of this.glowSlots) v.z = a * p; }
     }
     const st = this.style;
@@ -1096,6 +1153,7 @@ class Char {
     for (const m of this.glow) m.emissiveIntensity = gi;
     for (const u of this.unis) u.b.value[GLOW].z = gi;
     for (const m of this.kitGlow) m.emissiveIntensity = gi;
+    if (this.legends?.length) for (const l of this.legends) l.animate(t, walk, this.atk, this.castW);
     if (this.carried) this.holdCarried();
   }
 

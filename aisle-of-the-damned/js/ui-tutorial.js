@@ -11,7 +11,8 @@
 // ?fullflow) and ?notutorial get none; the settings window has the switch for players.
 import * as Prefs from './ui-prefs.js';
 import * as Keys from './ui-keys.js';
-import { glyph, emoteIcon, classCrest } from './ui-icons.js';
+import { glyph, emoteIcon, classCrest, legendaryIcon } from './ui-icons.js';
+import { LEGENDARIES, LEGENDARY_CHAINS } from './story.js';
 import { CLASSES } from './classes.js';
 import { FIXTURES } from './data.js';
 import { KITS } from './field-kits.js';
@@ -210,6 +211,27 @@ export function tick() {
 
 // ---------------------------------------------------------------- the Handbook window (#panel-help)
 let codex = null, tab = 'tips';
+let selectedLegend;
+function showLegend(id) {
+  const def = LEGENDARIES[id], chain = LEGENDARY_CHAINS.find(q => q.legendary === id);
+  const detail = codex.querySelector('.legend-detail');
+  if (!detail || !def) return;
+  selectedLegend = id;
+  for (const btn of codex.querySelectorAll('[data-legend]')) btn.setAttribute('aria-pressed', String(btn.dataset.legend === id));
+  detail.innerHTML = `<div class="legend-show">
+      <button class="legend-stage" title="Drag to rotate, click to play" aria-label="Rotate ${esc(def.name)} with arrow keys or drag">${legendaryIcon(id)}</button>
+      <div class="legend-controls" hidden><button data-inspect>Inspect item</button><button data-play>Play action</button></div>
+    </div><div class="legend-story">
+      <small>${esc(CLASSES[def.class]?.name || 'All classes')} &middot; ${esc(def.kind.split(' (')[0])}</small>
+      <h4>${esc(def.name)}</h4><p>${esc(def.fantasy)}</p>
+      <div class="legend-power">${esc(def.effect.pve || def.effect.shop)}</div>
+      <div class="legend-quest">Level ${chain.level} &middot; ${esc(chain.title)}</div>
+    </div>`;
+  // The icon and lore stay usable if this browser cannot open another GL context.
+  import('./ui-legend-view.js').then(v => {
+    if (detail.isConnected && selectedLegend === id) return v.previewLegend(detail, id, def, G?.char);
+  }).catch(e => console.warn('Legend preview unavailable', e));
+}
 function mountCodex() {
   const p = document.querySelector('#panel-help'); if (!p || codex) return;
   const h3 = p.querySelector('header h3'); if (h3) h3.textContent = 'Handbook';
@@ -217,11 +239,14 @@ function mountCodex() {
   codex.className = 'help codex';
   codex.addEventListener('click', ev => {
     const b = ev.target.closest('[data-cx]'); if (b) { tab = b.dataset.cx; renderCodex(); return; }
+    const choice = ev.target.closest('[data-legend]');
+    if (choice) { showLegend(choice.dataset.legend); return; }
     if (ev.target.closest('[data-cxreset]')) reset();
   });
   renderCodex();
 }
 const RULES = [
+  ['Town markets', 'Gold dots on the compass mark traders. Every town and field hub has eleven trades. Choose <b>Find a trade</b> at any counter to walk to another shopkeeper. Unleased buildings also have shops inside. Weapons and armor match the local level range. Later towns carry better gear and stronger brews.'],
   ['Rarity', '<span class="r-poor">poor</span> &middot; <span class="r-common">common</span> &middot; <span class="r-uncommon">uncommon</span> &middot; <span class="r-rare">rare</span> &middot; <span class="r-epic">epic</span> &middot; <span class="r-legendary">legendary</span> &middot; <span class="r-masterwork">masterwork</span> (crafted, quality 100+). Nothing binds: anything can be sold, shelved or traded.'],
   ['Levels', 'Level 25 is the cap. Killing monsters is how you level; quests mostly pay gold and goods. Dungeons open at 5, 10, 15, 20 and 25 and want a group of six.'],
   ['Crowd control', 'Lasts 2.5 times as long on monsters as on players. Diminishing returns per kind: full, half, a quarter, then immune for 15 seconds.'],
@@ -238,12 +263,17 @@ const RULES = [
 ];
 export function renderCodex() {
   if (!codex) return;
-  const tabs = [['tips', 'Tips'], ['keys', 'Keys'], ['rules', 'Rules'], ['pvp', 'PvP']];
+  const tabs = [['tips', 'Tips'], ['keys', 'Keys'], ['rules', 'Rules'], ['pvp', 'PvP'], ['legends', 'Legendaries']];
   let body = '';
   if (tab === 'tips') {
     const c = G?.hero && G.char ? ctxOf() : null, n = TOPICS.filter(t => seen[t.id]).length;
     body = `<p class="cx-lead">${n} of ${TOPICS.length} tips seen. They appear once, when they matter; every one is here to read again.${enabled() ? '' : ' <b>Tips are switched off</b> (Settings, or this is an automated run).'} <button data-cxreset title="Forget which tips you have seen, so they appear again">Show them again</button></p>` +
       Object.entries(CATS).map(([cat, name]) => `<h4>${esc(name)}</h4>` + TOPICS.filter(t => t.cat === cat).map(t => { let txt = ''; try { txt = fill(t.body(c || { pvp: false, h: {} })); } catch { } return `<div class="cx-tip${seen[t.id] ? ' seen' : ''}"><i>${glyph(...t.icon)}</i><div><b>${esc(t.title)}${seen[t.id] ? '<em title="You have seen this tip">seen</em>' : ''}</b><p>${txt}</p></div></div>`; }).join('')).join('');
+  } else if (tab === 'legends') {
+    selectedLegend ||= LEGENDARY_CHAINS.find(q => q.class === G?.char?.cls)?.legendary || 'leg_velvet_rope';
+    body = '<div class="legend-grid">' + Object.entries(LEGENDARIES).map(([id,d]) =>
+      `<button data-legend="${id}" title="${esc(d.name)}" aria-label="${esc(d.name)}">${legendaryIcon(id)}</button>`).join('') +
+      '</div><div class="legend-detail"></div>';
   } else if (tab === 'pvp') {
     const mine = G?.char?.cls;
     body = `<div class="cx-rule"><b>Open PvP</b>
@@ -263,5 +293,6 @@ export function renderCodex() {
       <div><h4>Always</h4>${Keys.FIXED.map(([what, ks, note]) => `<div class="cx-key"><span>${esc(what)}${note ? `<small>${esc(note)}</small>` : ''}</span><i>${ks.map(k => `<kbd>${esc(k)}</kbd>`).join('')}</i></div>`).join('')}</div></div>`;
   } else body = RULES.map(([k, v]) => `<div class="cx-rule"><b>${esc(k)}</b><p>${v}</p></div>`).join('');
   codex.innerHTML = `<div class="cx-tabs" role="tablist">${tabs.map(([id, label]) => `<b data-cx="${id}" role="tab" tabindex="0" aria-selected="${tab === id}" class="${tab === id ? 'on' : ''}">${label}</b>`).join('')}</div><div class="cx-body">${body}</div>`;
+  if (tab === 'legends') showLegend(selectedLegend);
 }
 export const state = () => ({ enabled: enabled(), current: current(), seen: seenIds(), total: TOPICS.length, tab });

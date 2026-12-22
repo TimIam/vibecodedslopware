@@ -33,6 +33,7 @@ import { attachTravel } from './travel.js';
 import { attachCorpseRun, retryable } from './corpse-run.js';
 import * as Corpse from './corpse.js';
 import * as Folk from './townsfolk.js';   // townsfolk on the streets and guards at the gates (decoration with a sword arm)
+import { buildMarket, stock } from './market.js';
 
 const C = F.C;
 // Brindlemarket is js/city.js's trade city: ~350 buildings on 17 streets in six districts, every one a property
@@ -84,6 +85,20 @@ function townNpcs() {
   return out;
 }
 
+// Shared by the runtime and the server catalogue generator.
+export function marketFor(zone, canStand) {
+  if (!zone) return buildMarket(null, CITY, townFree, townNpcs());
+  return buildMarket(zone, zone.cityLayout, canStand || outdoorSurface(zone.blockers,zone.half,zone.half,{radius:.4,boxes:zone.boxes}), zone.npcs);
+}
+// Quill already has a model and an interaction in the old town squares.
+// Give that same NPC a catalogue without spawning a second person there.
+export function plazaVendor(zone) {
+  const p = zone ? zone.npcs.find(n=>n.kind === 'vendor') : townSpot('vendor');
+  if (!p) return null;
+  const area = zone?.id || 'town';
+  return {id:'market:'+area+':quill', area, trade:'pawnbroker', name:'Quill', role:'Pawnbroker',
+    x:p.door?.[0] ?? p.x, z:p.door?.[1] ?? p.z, plaza:true};
+}
 // A class's starting weapons and chest, rolled by items.js (common, level 1) so every skill that needs a slot works.
 // A new hero starts with its class's signature piece where it has one (js/chars.js GEAR: the bouncer's club, the
 // greeter's megaphone, the stocker's cans), so a level 1 character already looks like its class. Type only: the
@@ -355,6 +370,33 @@ export function createGame({ seed = 1 } = {}) {
       [x, z] = shopToWorld(G.loft.door + 0.5, G.loft.d - 1.2);
       G.world.canStand = (px, pz) => loftFree(G.loft, px, pz);
       if (prev !== 'shop') say(G.store?.id === G.home?.id ? 'Your studio flat: the shop is downstairs, this is where you live. The chest is your bank.' : 'Up the stairs to your room above the studio (your store is elsewhere). The chest is your bank.');
+    } else if (mode === 'visit' && opts.counter) {
+      // The public shop fills the unleased floor. No player ledger or stock is
+      // involved, and leaving the room returns to this exact city and door.
+      const {counter,worker,plot,entry} = opts;
+      const shop = Shop.newShop(hashStr(plot.id),counter.name,plot.grid);
+      Shop.furnish(shop,Shop.neighborFixtures(shop));
+      const goods = stock(counter.trade,counter.levels);
+      let next = 0;
+      for (const f of shop.fixtures) for (const slot of f.slots) {
+        const row = goods[next++ % goods.length];
+        slot.item = row.item;
+        slot.price = row.price;
+      }
+      const co = Shop.checkouts(shop)[0];
+      shop.cashier = {id:counter.id,model:counter.figure};
+      setShopRoom(shop);
+      const [cx,cz] = shopToWorld(co.x+Shop.footprint(co.type,co.rot).w/2,co.z-.3);
+      const merchant = {...counter, x:cx,z:cz,inside:true};
+      const crew = [merchant];
+      if (worker) {
+        const [wx,wz] = shopToWorld(shop.door-1.5,shop.d-2.5);
+        crew.push({...worker,x:wx,z:wz,rot:Math.PI/4,inside:true});
+      }
+      G.visit = { ownerId:counter.id, name:counter.name, shop, plotId:plot.id, entry, crew, merchant };
+      [x,z] = shopToWorld(shop.door+.5,shop.d-1.6);
+      G.world.canStand = (px,pz) => shopFree(shop,px,pz);
+      say(`Welcome to ${counter.name}'s shop. Click a shelf or speak to the ${counter.role.toLowerCase()}.`);
     } else if (mode === 'visit') {
       const n = G.neighbors.find(n => n.ownerId === opts.ownerId);
       const shop = n?.shop || Net.neighborShop(opts.ownerId) || Shop.makeNeighborShop(n?.name || 'Neighbour', 9);
@@ -387,6 +429,8 @@ export function createGame({ seed = 1 } = {}) {
       G.target = bot;
       say(`Duel! ${bot.name} (${G.classes[botCls].name}) wants your stuff. PvP rules: base CC durations, the loser drops everything outside the protected slots.`, 'warn');
     }
+    G.vendor = null;
+    G.market = mode === 'town' || mode === 'field' ? marketFor(G.zone,G.world.canStand) : G.visit?.crew || [];
     const h = spawnHero(x, z);
     if (opts.fullHp) h.hp = h.maxHp;
     if (mode === 'dungeon' || mode === 'field') G.party.filter(p => !p.me).forEach((p, i) => makeAlly(p, x + 1.2 + i * 0.6, z + 1.2));
@@ -807,7 +851,35 @@ export function createGame({ seed = 1 } = {}) {
     Net.unequipItem(slot);
     return true;
   };
-  G.nearVendor = () => (G.mode === 'town' && Math.hypot(G.hero.x - townSpot('vendor').x, G.hero.z - townSpot('vendor').z) < 4) || (G.mode === 'field' && G.zone?.npcs.some(n => n.kind === 'vendor' && Math.hypot(G.hero.x - n.x, G.hero.z - n.z) < 4));
+  const nearby = p => !!p && Math.hypot(G.hero.x-p.x,G.hero.z-p.z) < 4;
+  G.nearVendor = () => nearby(G.vendor) || (G.mode === 'town' && nearby(townSpot('vendor'))) ||
+    (G.mode === 'field' && G.zone?.npcs.some(n => n.kind === 'vendor' && nearby(n)));
+  G.buyMarket = async (key, vendorId) => {
+    const shop = G.vendor, char = G.char;
+    const fail = reason => { say(reason,'warn'); return { ok:false, reason }; };
+    if (!shop || shop.id !== vendorId || !nearby(shop) || !G.hero.alive || G.pvp?.active) return fail('Move back to the shopkeeper to trade.');
+    const row = shop.stock.find(r => r.key === key);
+    if (!row || G.buying) return {ok:false, reason:'unavailable'};
+    if (char.gold < row.price) return fail('Not enough gold.');
+    if (Net.isOnline()) {
+      G.buying = true;
+      try {
+        await flushClaim();
+        if (char !== G.char || shop !== G.vendor || !nearby(shop) || !G.hero.alive || G.pvp?.active) return fail('Trade interrupted.');
+        const res = await Net.buyMarket(shop.id, key, G.visit?.entry || G.hero, shop.area);
+        if (!res.ok) return fail(res.error || 'The shopkeeper is unavailable.');
+        const sync = await G.syncServer({flush:false});
+        if (!sync.ok) return fail('Purchase complete. Reconnect to refresh your bag.');
+      } finally { G.buying = false; }
+    } else {
+      const it = { ...row.item };
+      if (it.stats) it.stats = { ...it.stats };
+      if (!addToBag(it)) return fail('Your bag is full.');
+      char.gold -= row.price;
+    }
+    say(`Bought ${row.item.name} for ${row.price}g.`, 'gold');
+    return {ok:true, paid:row.price};
+  };
   G.vendorPrice = it => Math.max(1, Math.round(D.vendorPrice(it) * (G.char.race === 'hearthfolk' && !(it.trade || I.MATERIALS[it.id]?.use === 'trade') ? 16 / 15 : 1)));   // Born Haggler (not on Trade Order crates)
   G.sellToVendor = bagIdx => {
     const it = G.char.bag.slots[bagIdx];
@@ -1102,7 +1174,7 @@ export function createGame({ seed = 1 } = {}) {
 
   // ---------- visiting ----------
   G.buy = async listingId => {
-    if (!G.visit) return { ok: false, reason: 'not in a shop' };
+    if (!G.visit || G.visit.merchant) return { ok: false, reason: 'not in a player shop' };
     const l = Shop.listings(G.visit.shop).find(x => x.listingId === listingId);
     if (!l) return { ok: false, reason: 'sold out' };
     if (G.char.gold < l.price) { say('Not enough gold.', 'warn'); return { ok: false, reason: 'gold' }; }
@@ -1760,8 +1832,10 @@ export function createGame({ seed = 1 } = {}) {
         label: mine ? `Recover your body (${n} stack${n > 1 ? 's' : ''}, ${Corpse.clock(b)} left)` : `Loot ${b.ownerName}'s body (${n} stack${n > 1 ? 's' : ''})` });
     }
     if ((G.mode === 'field' || G.mode === 'town') && G.hero) { const w = fishEntry(); if (w) out.push(w); }
+    for (const p of G.nearMarket()) out.push(p);
     return out;
   };
+  G.nearMarket = (radius = 32) => (G.market || []).filter(p => (p.x-G.hero.x)**2 + (p.z-G.hero.z)**2 <= radius*radius);
   // The Act 2-5 cast only stands in the world while the story wants them (Nox on Rock is the ending, not a greeter).
   const LATE_CAST = new Set(['npc_prosper_vane', 'npc_clerk_osric', 'npc_nox']);
   const storyNeeds = npcId => Q.storyActive(G.char.quests).some(s => s.step.npc === npcId || s.step.to === npcId) || G.storyOffers(npcId).length > 0;
@@ -1778,7 +1852,28 @@ export function createGame({ seed = 1 } = {}) {
       case 'store': G.enter('shop'); break;
       case 'gate': G.enter('field', { zone: 'middling_wood', from: 'town' }); break;
       case 'cellar': G.enter('dungeon', { dungeon: 'dun_root_cellar' }); break;
-      case 'vendor': G.ui = 'vendor'; break;
+      case 'worker': {
+        if (!nearby(it)) return false;
+        if (it.service) return G.interact(it.service);
+        if (it.inside) { say(`${it.name}, ${it.role}: Click a shelf and we'll meet you at the counter.`); break; }
+        const keeper = G.market.find(p=>p.kind === 'merchant' &&
+          ((it.building && p.building === it.building) || (it.landmark != null && p.landmark === it.landmark)));
+        if (keeper) say(`${it.name}, ${it.role}: ${keeper.name} runs the ${keeper.role.toLowerCase()} counter here.`);
+        else say(`${it.name}, ${it.role}: Gold marks on your compass lead to traders. Ask any trader for directions.`);
+        break;
+      }
+      case 'vendor': case 'merchant': {
+        const counter = it.kind === 'vendor' ? plazaVendor(G.zone) : it;
+        if (!nearby(counter) || !G.hero.alive) return false;
+        const levels = counter.levels || G.zone?.levels || W.ZONE.middling_wood.levels;
+        const offers = stock(counter.trade,levels);
+        if (offers[0]?.item.type === 'gear') {
+          offers.sort((a,b)=>Number(D.canEquip(G.char.cls,b.item))-Number(D.canEquip(G.char.cls,a.item)));
+        }
+        G.vendor = { ...counter, levels, stock:offers };
+        G.ui = 'vendor';
+        break;
+      }
       case 'guild': G.ui = 'party'; break;
       case 'smithy': case 'supplies': G.ui = 'craft'; break;
       case 'giver': case 'story': G.talkTo(it.npc); G.ui = 'npc'; break;
@@ -1799,6 +1894,10 @@ export function createGame({ seed = 1 } = {}) {
       case 'portal': case 'dexit': leaveDungeon(); break;
       case 'chest': G.openChest(it.chest); break;
       case 'exit-shop': {
+        if (G.visit?.entry) {
+          const {mode,zone,x,z} = G.visit.entry;
+          G.enter(mode,{from:'visit',zone,at:[x,z]}); break;
+        }
         if (G.mode === 'visit') { G.enter('town', { from: 'visit', at: G.visit.door }); break; }
         const rt = G.returnTo;
         if (rt?.mode === 'field') G.enter('field', { zone: rt.zone, at: rt.at });
@@ -1840,6 +1939,24 @@ export function createGame({ seed = 1 } = {}) {
   // ---------- property (js/property.js; the server's RPCs through online.js) ----------
   // G.props: buildings seen (id -> the contract's prop). G.store: the one your store is in (null: homeless).
   G.props = new Map(); G.store = null; G.owned = []; G.home = null;     // G.home: your studio flat's prop (js/home.js)
+  G.publicCounter = id => {
+    if (!['field','town'].includes(G.mode) || G.store?.id === id) return null;
+    const prop = G.prop(id);
+    if (!prop || prop.mode !== 'city' || prop.occupant) return null;
+    return G.market.find(p=>p.building===id && p.trade);
+  };
+  G.browseBuilding = id => {
+    const p = G.publicCounter(id), plot = City.plotById(id);
+    if (!p || !plot || !G.hero.alive || G.pvp?.active) return false;
+    if (Math.hypot(plot.door[0]-G.hero.x,plot.door[1]-G.hero.z) > 3 || Math.hypot(p.x-G.hero.x,p.z-G.hero.z) > 4.9) {
+      say('Move closer to the shop door.', 'warn'); return false;
+    }
+    const counter = {...p,levels:G.zone?.levels || W.ZONE.middling_wood.levels};
+    const worker = G.market.find(o=>o.building===id && o.job);
+    const entry = {mode:G.mode,zone:G.zoneId,x:G.hero.x,z:G.hero.z};
+    G.enter('visit',{counter,worker,plot,entry});
+    return true;
+  };
   G.prop = id => G.props.get(id) || (() => { const p = City.plotById(id); return p ? Prop.propJson(p, Prop.cityRow(p), Net.propertyMe()) : null; })();
   G.plotLabel = p => {
     const pr = G.props.get(p.id);

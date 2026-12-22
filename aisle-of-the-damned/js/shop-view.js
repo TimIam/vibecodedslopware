@@ -3,6 +3,7 @@
 // main.js calls buildRoom() when the zone is built, update() every frame and framing() for the camera.
 // Models come from tools/art/shop.py (fix_*, good_*, shop_*); textures are drawn here on canvases.
 import * as THREE from 'three';
+import { loadLegends, legendModel } from './legend-models.js';
 import { spawn, preload, release, keep, heroFile } from './models.js';   // release(): free what leaves the room; keep(): geometry shared by every tag
 import { shopToWorld } from './game.js';
 import * as D from './data.js';
@@ -331,14 +332,15 @@ export function syncFixtures(shop) {
     const occ = Shop.occupied(shop);
     if (acc) for (let n = 0; n < 4 && acc[1] + n < shop.d && !occ.has(acc[0] + ',' + (acc[1] + n)); n++) { const [wx, wz] = shopToWorld(acc[0] + 0.5, acc[1] + 0.5 + n); S.queue.push(decal(S.fixGroup, texFeet(), 0.56, 0.56, wx, wz, 0.014, { opacity: 0.55 - n * 0.09, order: 2 })); }
   }
-  // the hired cashier stands behind the first till
-  const co = S.mine && shop.cashier ? Shop.checkouts(shop)[0] : null, cid = co ? `${shop.cashier.id}:${co.x},${co.z},${co.rot}` : null;
+  // A clerk greets visitors. Only a real hire can run a player's own till.
+  const clerk = shop.cashier || (!S.mine && {id:'visitor-clerk',model:'staff_cashier'});
+  const co = clerk ? Shop.checkouts(shop)[0] : null, cid = co ? `${clerk.id}:${co.x},${co.z},${co.rot}` : null;
   if (cid !== S.cashierId) {
     if (S.cashier) { release(S.cashier); S.fixGroup.remove(S.cashier); S.cashier = null; }
     S.cashierId = cid;
     if (co) {
       const fp = Shop.footprint(co.type, co.rot), [wx, wz] = shopToWorld(co.x + fp.w / 2, co.z - 0.3);
-      S.cashier = spawn(shop.cashier.model || 'staff_cashier', { race: npcRace('staff:' + shop.cashier.id, S.race) }); S.cashier.position.set(wx, 0, wz); S.fixGroup.add(S.cashier);
+      S.cashier = spawn(clerk.model || 'staff_cashier', { race: npcRace('staff:' + clerk.id, S.race) }); S.cashier.position.set(wx, 0, wz); S.fixGroup.add(S.cashier);
     }
   }
   return S.fixGroup;
@@ -346,11 +348,26 @@ export function syncFixtures(shop) {
 
 // ---------------------------------------------------------------- every frame: flicker, dust, customers, the door sign
 const MOVING = new Set(['enter', 'walk', 'out']);
-export function update(dt, { shop, objs, visiting = false }) {
+export function update(dt, { shop, objs, visiting = false, register = false }) {
   if (!S || S.shop !== shop) return;
   S.t += dt;
   const t = S.t;
   syncFixtures(shop);
+  for (const f of shop.fixtures) if (f.type === 'fix_checkout') {
+    const rec = S.fix.get(f.id);
+    if (!rec || !rec.ready) continue;
+    if (register && !rec.till) {
+      rec.till = legendModel('leg_register_first_sale');
+      if (!rec.till) { loadLegends(); continue; }
+      // Fits over the baked register and stays in the counter's local frame.
+      rec.till.node.position.set(.56, .92, -.02);
+      rec.obj.add(rec.till.node);
+    }
+    if (rec.till) {
+      rec.till.node.visible = register;
+      if (register) rec.till.animate(t);
+    }
+  }
   const flicker = ph => 1 + 0.05 * Math.sin(t * 9 + ph) + 0.035 * Math.sin(t * 23.7 + ph * 3) + 0.03 * Math.sin(t * 3.1 + ph);
   for (const L of S.lamps) { const f = flicker(L.ph); L.l.intensity = L.base * f; if (L.d) L.d.material.opacity = L.op * f; }
   if (S.spots) {          // a big floor: the six real lights go to the lanterns nearest the player and fade in where they land

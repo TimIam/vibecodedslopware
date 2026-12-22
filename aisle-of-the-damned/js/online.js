@@ -7,6 +7,7 @@
 import * as Shop from './shop.js';
 import { NEIGHBOR_NAMES, GOODS, makeGood, FIXTURES, RACES } from './data.js';
 import { CLASSES } from './classes.js';
+import { LEGENDARIES } from './story.js';
 import { hashStr } from './rng.js';
 import * as Prop from './property.js';
 import { PROPERTY } from './economy.js';
@@ -103,7 +104,8 @@ export async function joinServer({ ruleset, name, cls, race }) {
       channel.on('pos', m => {
         if (!m || m.c === me.c || typeof m.c !== 'string' || !/^[\w-]{1,64}$/.test(m.c) || !Number.isFinite(m.x) || !Number.isFinite(m.z)) return;
         const was = remote.get(m.c);
-        remote.set(m.c, { ...was, ...m, look: m.l !== undefined ? (was && was.l === m.l && was.lt === m.lt ? was.look : decodeLook(m.l, m.lt)) : was?.look, seen: Date.now() });
+        const same = !!was && was.l === m.l && was.lt === m.lt && was.v === m.v;
+        remote.set(m.c, { ...was, ...m, ...(m.l === undefined ? {} : { lt: m.lt, v: m.v }), look: m.l === undefined || same ? was?.look : decodeLook(m.l, m.lt, m.v), seen: Date.now() });
       });
       channel.on('shop', m => { if (m?.c !== me.c && Number.isSafeInteger(m?.house)) for (const cb of shopListeners) cb(m.house); });
       channel.on('presence', st => { for (const [k, v] of Object.entries(st || {})) { const p = Array.isArray(v) ? v[0] : v; if (p && k !== me.c) roster.set(k, p); } });   // who is here: name, class, race (old clients never put them in pos)
@@ -437,6 +439,15 @@ async function rpc(fn, ...args) {
   }
 }
 export const hasServerCharacter = () => !!(net && charId);
+export async function buyMarket(stand, key, hero, zone) {
+  // PvP location is maintained by field_path. Refresh the slower PvE heartbeat
+  // before checkout so the server sees the stall we just walked up to.
+  if (server?.ruleset !== 'pvp') {
+    const beat = await rpc('heartbeat', [hero.x,0,hero.z], zone);
+    if (!beat.ok) return beat;
+  }
+  return rpc('buyMarket', stand, key);
+}
 // A client item in net.js's item shape (BACKEND.md "Items").
 export function itemToNet(it) {
   if (!it) return null;
@@ -638,7 +649,14 @@ export function sendPosition(p) {
     const shared = /^[a-z_]+$/.test(p.zone || '') && !['shop', 'visit', 'dungeon', 'duel', 'loft'].includes(p.zone);
     tryNet('heartbeat', charId, shared ? [p.x, 0, p.z] : [null, null, null], shared ? p.zone : null);
   }
-  if (channel && me) { try { channel.sendPos({ x: p.x, y: 0, z: p.z, f: p.face, a: p.zone, n: me.n, cls: me.cls, race: me.race, l: encodeLook(lookSource ? lookSource() : null) || undefined, lt: encodeTiers(lookSource ? lookSource() : null) || undefined }); } catch { } } }
+  if (channel && me) {
+    try {
+      const look = lookSource?.();
+      channel.sendPos({ x: p.x, y: 0, z: p.z, f: p.face, a: p.zone, n: me.n, cls: me.cls, race: me.race,
+        l: encodeLook(look) || undefined, lt: encodeTiers(look) || undefined, v: encodeLegends(look) || undefined });
+    } catch { }
+  }
+}
 // ---- looks on the wire. A look is what chars.js needs of an equip map: { slot: { base, rarity } }.
 // Seven armour slots, one character each for the rarity ('-' = empty), then four weapon slots, two characters each:
 // rarity and weapon type. 'cc-c---umuh----' = a bouncer in three common pieces with an uncommon mace and shield.
@@ -657,7 +675,7 @@ export function encodeLook(equip) {
 // each, 0 = empty hand. It travels beside the look and not in it, so a client that has never heard of it reads the look as before.
 export const encodeTiers = equip => equip ? LOOK_WEAPON.map(k => equip[k] ? Math.min(5, Math.max(1, Math.ceil((equip[k].level || 1) / 5))) : 0).join('') : '';
 // null for anything that is not a look (an old client, a damaged message): the caller then draws the class kit.
-export function decodeLook(s, tiers) {
+export function decodeLook(s, tiers, visuals) {
   if (typeof s !== 'string' || s.length !== LOOK_ARMOR.length + 2 * LOOK_WEAPON.length) return null;
   const look = {};
   LOOK_ARMOR.forEach((k, i) => { const r = LOOK_RARITY[s[i]]; if (r) look[k] = { base: 'armor', rarity: r }; });
@@ -665,8 +683,25 @@ export function decodeLook(s, tiers) {
   if (typeof tiers === 'string' && /^[0-5]{4}$/.test(tiers)) LOOK_WEAPON.forEach((k, i) => { if (look[k] && +tiers[i]) look[k].level = +tiers[i] * 5; });
   // Reject unknown armour codes and half-present weapon pairs. An intentionally
   // empty outfit is still a valid look and different from an old client.
-  return encodeLook(look) === s ? look : null;
+  if (encodeLook(look) !== s) return null;
+  // Cosmetic extension only. Keep the fixed-width outfit readable by older clients.
+  if (typeof visuals === 'string' && visuals.length <= 160) for (const id of visuals.split(',')) {
+    if (!Object.hasOwn(LEGENDARIES, id)) continue;
+    const { slot, base } = LEGENDARIES[id];
+    if (slot === 'bag') look.legendBag = true;
+    else if (slot === 'trinket') look.trinket = { base, rarity: 'legendary', legendary: id };
+    else if (base && look[slot]?.base === base && look[slot].rarity === 'legendary') look[slot].legendary = id;
+  }
+  return look;
 }
+export function encodeLegends(equip) {
+  if (!equip) return '';
+  const ids = [];
+  for (const slot of LEGEND_SLOTS) if (equip[slot]?.legendary) ids.push(equip[slot].legendary);
+  if (equip.legendBag) ids.push('leg_bag_holding_on');
+  return ids.join(',');
+}
+const LEGEND_SLOTS = [...LOOK_WEAPON, 'trinket'];
 let lookSource = null;
 export function setLookSource(fn) { lookSource = typeof fn === 'function' ? fn : null; }   // main.js: () => the hero's equip map
 const roster = new Map();      // character id -> presence meta ({ n, cls, race, lvl })

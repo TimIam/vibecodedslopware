@@ -8,6 +8,8 @@
 import { MATERIALS } from './items.js';
 import * as Art from './ui-icons-art.js';   // the painted pictures (second art pass)
 import { foodArt, foodPicture } from './ui-icons-food.js';   // fish, dishes, the pantry and the Fishing and Cooking badges
+import { legendaryDefs, legendaryIcon } from './ui-legendary.js';
+export { legendaryIcon };
 
 // ---------------------------------------------------------------- shared paint
 const FILLS = {
@@ -47,6 +49,7 @@ export function ensureDefs(doc = globalThis.document) {
     <radialGradient id="ic-pool"><stop offset="0" stop-color="#fff" stop-opacity=".3"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
     <linearGradient id="ic-gloss" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".28"/><stop offset="1" stop-color="#fff" stop-opacity=".02"/></linearGradient>
     <filter id="ic-sh" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="1.6" stdDeviation="1.1" flood-color="#000" flood-opacity=".7"/></filter>
+    ${legendaryDefs()}
   </defs></svg>`;
   doc.body.appendChild(holder.firstChild);
 }
@@ -313,6 +316,8 @@ export function abilityPalette(a, clsId) {
   return KIND_PAL[kind] || CLASS_PAL[clsId] || 'slate';
 }
 export function abilityIcon(a, clsId) {
+  const art = a.legendary && legendaryIcon(a.legendary);
+  if (art) return art;
   const pic = Art.ability(a.id); if (pic) return pic;
   return tile(abilityPalette(a, clsId), ABILITY[a.id] || KIND_GLYPH[a.heal ? 'heal' : a.type] || g.question);
 }
@@ -413,6 +418,8 @@ const GOOD = {
 const KIND_GOOD = { chilled: ['frost', g.bottle('teal')], produce: ['crate', g.apple], dry: ['sand', g.box('red')] };
 export function itemIcon(it, meta = {}) {
   if (!it) return '';
+  const art = (it.legendary && legendaryIcon(it.legendary)) || (it.rarity === 'legendary' && (legendaryIcon(it.id) || legendaryIcon(it.name)));
+  if (art) return art;
   if (it.type === 'gear') {
     const pic = Art.gear(it, meta); if (pic) return pic;
     const slot = it.slot || meta.slot;
