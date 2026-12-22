@@ -34,7 +34,7 @@ function fadeShader(s, near = [1, 2.6]) {
         // and whatever is about to touch the eye opens too (from first person, 3, that is all)
         vec2 fd = (uFade.w > 1.5 ? vFadeV.xy * (uFade.z / min(vFadeV.z, -0.05)) : vFadeV.xy) - uFade.xy; fd.y *= fd.y < 0.0 ? 2.0 : 0.8;      // nothing below the feet can hide you: the floor in front stays whole
         float fk = (1.0 - smoothstep(uFadeR.x, uFadeR.y, length(fd))) * smoothstep(${near[0].toFixed(2)}, ${near[1].toFixed(2)}, vFadeV.z - uFade.z) * (uFade.w > 2.5 ? 0.0 : 1.0);
-        if (uFade.w > 1.5) fk = max(fk, 1.0 - smoothstep(0.35, 0.95, -vFadeV.z));
+        if (uFade.w > 1.5) fk = max(fk, 1.0 - (uFade.w > 2.5 ? smoothstep(0.35, 0.95, -vFadeV.z) : smoothstep(1.0, 3.2, -vFadeV.z)));
         if (fk > 0.004 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) < fk * 1.08) discard;
       }`);
 }

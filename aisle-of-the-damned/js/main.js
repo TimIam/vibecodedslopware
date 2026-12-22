@@ -402,7 +402,7 @@ function syncEntities(dt) {
   for (const [k, o] of extras) if (!want.has(k)) { release(o); scene.remove(o); extras.delete(k); }
   if (shop) { const sig = fixtureSig(shop); if (sig !== fixSig) { fixSig = sig; buildFixtures(shop); } ShopView.update(dt, { shop, objs, visiting: G.mode === 'visit', register: G.mode === 'shop' && G.hasLegendary('leg_register_first_sale') }); }
   if (syncEntities.zone !== zone) { syncEntities.zone = zone; syncEntities.hl = zone?.getObjectByName('herolight'); }      // (looked for once: it walks the whole zone)
-  const hl = syncEntities.hl; if (hl && G.hero) hl.position.set(G.hero.x, 3, G.hero.z);
+  const hl = syncEntities.hl; if (hl && G.hero) { const low = RIG.mode !== 'classic', b = low ? 1.5 : 0; hl.position.set(G.hero.x + Math.sin(RIG.yaw) * b, low ? 4.4 : 3, G.hero.z + Math.cos(RIG.yaw) * b); }      // from behind the hero it hangs higher and toward the camera, or it burns out the top of the hat
 }
 // Boss fights are framed: the camera stays on you and zooms out (down to
 // FRAME.minZoom) until everything that matters is on screen. The Two Rocks: Grubb, both rocks (and Other Rock's
@@ -2036,7 +2036,7 @@ if (navigator.webdriver || ['localhost', '127.0.0.1', '[::1]'].includes(location
   mount: () => G.mountUp(), mountState: () => G.mountState(), docks: () => G.dockList(), dock: () => G.dockHere(), ship: to => G.shipTo(to), debug: () => DEBUG,
   heal() { G.hero.hp = G.hero.maxHp; G.hero.res.cur = G.hero.res.max; },
   // character-art hooks: where a world point is on screen, the hero's model, the camera rig, a full set of gear of one rarity
-  project: (x, y, z) => toScreen(x, y, z), heroObj: () => objs.get('e' + G.hero?.id), objOf: key => objs.get(key), rig: RIG, look: LOOK, fp: FP, pick: pickEntity, groundAt, walled, scene, camera, renderer,
+  project: (x, y, z) => toScreen(x, y, z), heroObj: () => objs.get('e' + G.hero?.id), objOf: key => objs.get(key), rig: RIG, look: LOOK, fp: FP, pick: pickEntity, groundAt, walled, scene, cam: camera, renderer,
   dress(rarity = 'rare', level = G.char.level, slots) {
     for (const s of slots || I.slotsForClass(G.char.cls)) {
       const cg = I.CLASS_GEAR[G.char.cls], base = cg[s] ? cg[s][0] : I.ARMOR_SLOTS.includes(s) ? `${cg.armor}_${s}` : s.replace(/_\d$/, '');
