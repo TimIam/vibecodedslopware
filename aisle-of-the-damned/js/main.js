@@ -31,6 +31,7 @@ import { pickQuestTarget, resolvePin } from './questnav.js';
 import { questMobs, spawnHint, distanceToSpawn, RESPAWN } from './camps.js';
 import { COMBAT } from './classes.js';
 import { localChart } from './ui-local-map.js';
+import { caveMap } from './ui-cave-map.js';
 import { init as initPvP } from './pvp.js';
 import { fieldBar, hasSight, AMBUSH } from './field-kits.js';
 import { moveIcon, moveHint, moveStats } from './ui-pvp.js';
@@ -44,6 +45,8 @@ import { createRig, MODES } from './camrig.js';   // the camera rig: from above,
 import { createLook } from './cam-input.js';     // turning the camera with the mouse
 import { createFpBody } from './fp-body.js';     // the hero's own hands in first person
 import { outdoorSurface } from './nav.js';
+import { createQuestView } from './dungeon-quests-view.js';      // the jobs of a dungeon: their things in the world
+import * as UIJobs from './ui-dungeon-quests.js';                 // ... and on the screen
 import { createAudio } from './audio.js';
 import * as UIDebug from './ui-debug.js';     // F9 debug menu with ?debug: look sliders, teleports, cheats (js/ui-debug.js)
 import { createFolkView } from './townsfolk-view.js';   // townsfolk and gate guards near the camera (js/townsfolk.js)
@@ -127,6 +130,7 @@ const FP = createFpBody({ scene, camera, renderer });      // the hero's own han
 const PORT = createPortraits({ renderer, objOf: id => objs.get('e' + id), soft: !!env.state?.().software });
 const FOLKV = createFolkView({ scene, heightAt: (x, z) => env.heightAt?.(x, z) || 0 });
 const FISHV = createFishingView({ scene, G, camera, env, viewOf: () => (inPlace() ? camera.top - camera.bottom : VIEW / RIG.effective) });
+const JOBSV = createQuestView({ scene, G, spawn, release, camera, mode: () => RIG.mode });
 const FISHUI = UIFish.init({ G, UI, project: toScreen, bobber: v => FISHV.bobber(v) });
 const AUD = createAudio({ G, camera, env, Prefs: UI.Prefs, shopToWorld });   // listens to G.fx, the log, the zone and the till (js/audio.js); window.__aud
 UI.Settings.init({ env, rescale: UI.applyScale, feel: o => FX.setFeel(o) });   // settings window: graphics tier, UI size, shake and hit-pause strength, nameplates, keys (js/ui-settings.js)
@@ -252,7 +256,7 @@ function buildFixtures(shop) { fixGroup = ShopView.syncFixtures(shop); }
 
 const havenMaterial = new THREE.MeshBasicMaterial({ color: 0x71ffd4, transparent: true, opacity: .7, depthWrite: false });
 function ensureZone(entering = false) {
-  const key = G.mode + ':' + (G.zoneId || '') + ':' + (G.floor?.seed ?? '') + ':' + (G.inst?.id || '') + ':' + (G.visit?.ownerId ?? '') + ':' + [...G.LATE_CAST].filter(G.storyNeeds).join();
+  const key = G.mode + ':' + (G.zoneId || '') + ':' + (G.floor?.seed ?? '') + '.' + (G.floor?.rev || 0) + ':' + (G.inst?.id || '') + ':' + (G.visit?.ownerId ?? '') + ':' + [...G.LATE_CAST].filter(G.storyNeeds).join();
   if (G.mode === zoneMode && G.world === ensureZone.world && key === zoneKey) {
     if (G.mode === 'town') syncHouses();
     // Online, G.start awaits a save after entering the world, so the frame loop can build the zone before join()
@@ -395,9 +399,12 @@ function syncEntities(dt) {
     }
   }
   if (G.mode === 'dungeon') {
+    if (env.S.cave) env.S.cave.cleared = !!G.dungeonCleared;      // (its portal and stairs: js/cave-bits.js)
+    else if (!G.floor.cave) {
     const p = keep('portal', () => { const r = new THREE.Mesh(new THREE.TorusGeometry(1, 0.15, 8, 24), new THREE.MeshBasicMaterial({ color: '#60ffff' })); r.position.set(G.portal.x, 1.2, G.portal.z); return r; });
     p.rotation.y += dt;
     if (G.dungeonCleared) keep('exit', () => { const o = spawn('dun_stairs'); o.position.set(G.inst.exit[0], 0, G.inst.exit[1]); return o; });
+    }
   }
   for (const [k, o] of extras) if (!want.has(k)) { release(o); scene.remove(o); extras.delete(k); }
   if (shop) { const sig = fixtureSig(shop); if (sig !== fixSig) { fixSig = sig; buildFixtures(shop); } ShopView.update(dt, { shop, objs, visiting: G.mode === 'visit', register: G.mode === 'shop' && G.hasLegendary('leg_register_first_sale') }); }
@@ -447,6 +454,7 @@ function camFollow(dt, snap) {
   const h = G.hero;
   camFrame = fightFrame();
   const shopCam = (G.mode === 'shop' || G.mode === 'visit' || G.mode === 'loft') && ShopView.framing(h, innerWidth / innerHeight, VIEW);   // the shop is framed whole
+  if (G.mode === 'dungeon' && env.S.cave) for (const o of objs.values()) if (o.userData.ent && o.userData.ent !== h) { const v = env.S.cave.sees(o.position.x, o.position.z); if (o.userData.hid === v) o.visible = v; o.userData.hid = !v; }      // nobody is drawn round a corner
   const ho = objs.get('e' + h.id), high = ho?.userData.char ? ho.userData.char.height() : 1.75 * (h.scale || 1);
   if (ho && Math.hypot(ho.position.x - h.x, ho.position.z - h.z) > 6) ho.position.set(h.x, 0, h.z);      // a jump through a door, not a walk
   const from = !snap && ho && (inPlace() || RIG.mode !== 'classic') && !shopCam ? ho.position : h;            // from the ground the camera rides on the model, or the two would shiver against each other
@@ -500,8 +508,10 @@ function syncLabels() {
   const shop = G.mode === 'shop' ? G.shop : G.mode === 'visit' ? G.visit?.shop : null;
   if (shop) for (const c of shop.customers) if (c.emote) { const [x, z] = shopToWorld(c.x, c.z); label('m' + c.id, UI.emoteIcon(c.emote.type) || EMO[c.emote.type] || '', x, topOf(objs.get('c' + c.id), 2.4, 0.5), z, 'emote'); }
   if (G.mode === 'town' || G.mode === 'field' || G.mode === 'dungeon' || G.visit?.merchant) {
+    const by = G.mode === 'dungeon' && G.nearest()?.id;
     for (const it of G.interactables()) {
       if (Math.hypot(it.x - G.hero.x, it.z - G.hero.z) > 30) continue;
+      if (it.kind === 'dq') { if (it.seen && !it.hide && ((it.x - G.hero.x) ** 2 + (it.z - G.hero.z) ** 2) ** 0.5 < 11 && by !== it.id) label('p' + it.id, esc(it.label), it.x, it.y, it.z, 'place'); continue; }      // the prompt says it when you are beside it
       if (it.kind === 'fish') { if (!G.fishing) label('p' + it.id, esc(it.label), it.x, 0.5, it.z, 'place'); continue; }      // on the water; the panel takes over once the line is in
       if (it.figure) {
         const near = Math.hypot(it.x-G.hero.x, it.z-G.hero.z);
@@ -522,6 +532,7 @@ function syncLabels() {
   }
   if (G.enc && G.zone?.twoRocks) { label('rockA', 'Rock', G.enc.rock.x, 3.2, G.enc.rock.z, 'place'); label('rockB', 'Other Rock', G.enc.other.x, 3, G.enc.other.z, 'place'); }
   if (G.mode === 'duel' && G.duel?.over) label('leave', 'Press E to leave', G.hero.x, 2.6, G.hero.z, 'place');
+  for (const b of JOBSV.bubbles()) label('dq' + b.id, esc(b.text), b.x, b.y, b.z, 'bubble');
   for (const b of FOLKV.barks()) label('tf' + b.id, esc(b.text), b.x, topOf(b.obj, 2.4, 0.9), b.z, 'bubble');   // townsfolk chatter, a guard's word
   const said = UI.Chat.saying(); if (said && G.hero) label('tsay', esc(said), G.hero.x, topOf(objs.get('e' + G.hero.id), 3.1, 1.1), G.hero.z, 'bubble');
   for (const [k, d] of labels) if (!d._seen) { d.remove(); labels.delete(k); }
@@ -796,7 +807,8 @@ function renderHud(force) {
   const tr = trackerRows(ql,pin);
   const bod = G.bodyHere?.(), here = G.mode === 'field' ? G.zoneId : G.mode;
   const trB = bod ? `<div class="t body">Your body (${bod.items.length} stack${bod.items.length > 1 ? 's' : ''})</div><div class="s">${esc(G.zoneName(bod.zone))}${bod.zone === here && G.hero ? ', ' + Math.round(Math.hypot(bod.x - G.hero.x, bod.z - G.hero.z)) + ' m' : ''} · ${Corpse.clock(bod)} left${bod.ruleset === 'pvp' ? ' · anyone can loot it' : ''}</div>` : '';
-  const trEl = $('#tracker'); if (trEl._h !== trB + tr) { trEl.innerHTML = trB + tr; trEl._h = trB + tr; }
+  UIJobs.tick();
+  const trEl = $('#tracker'), trH = trB + UIJobs.tracker() + tr; if (trEl._h !== trH) { trEl.innerHTML = trH; trEl._h = trH; }
   // prompt
   const nr = G.nearest();
   const pr = $('#prompt');
@@ -874,8 +886,9 @@ function drawCompass() {
   cx.save(); cx.translate(Wd / 2, Wd / 2);
   const dirOf = (wx, wz) => RIG.onScreen(wx, wz);
   const mark = (wx, wz, color, txt) => { const [dx, dy] = dirOf(wx, wz); cx.fillStyle = color; cx.font = 'bold 11px sans-serif'; cx.textAlign = 'center'; cx.fillText(txt, dx * (R - 9), dy * (R - 9) + 4); };
-  mark(0, -1, '#fff', 'N');
   const scale = R / 30;
+  if (G.mode === 'dungeon' && G.floor?.cave) { caves.step(G.floor, G.hero.x, G.hero.z); caves.mini(cx, G.hero.x, G.hero.z, dirOf, scale, R); }
+  mark(0, -1, '#fff', 'N');
   // Match the ring to the nearest defeated monster's home, even after a chase.
   const camp = $('#camp-info');
   let info = '', waiting = null, best = 30;
@@ -947,9 +960,10 @@ function drawCompass() {
     else { cx.fillStyle = '#c8e8ff'; cx.font = 'bold 8px sans-serif'; cx.textAlign = 'center'; cx.fillText('body: ' + G.zoneName(bd.zone).replace(/^The /, '').slice(0, 18), 0, R - 14); }
   }
   for (const o of G.otherBodies || []) if (G.mode === 'field' && o.zone === G.zoneId) dot(o.x, o.z, '#ff9a9a', 3);
-  if (G.mode === 'dungeon' && G.floor) { const b = G.floor.rooms.at(-1); arrow(b.cx, b.cz, '#ff9a40', 'boss'); arrow(G.portal.x, G.portal.z, '#60ffff', 'exit'); for (const e of G.world.ents) if (e.kind === 'monster' && e.alive) dot(e.x, e.z, e.boss ? '#ffb040' : '#ff4a4a'); for (const g of G.ground) dot(g.x, g.z, D.RARITY[g.item.rarity]?.color || '#fff', 1.5); }
+  if (G.mode === 'dungeon' && G.floor) { const b = G.floor.rooms.at(-1); if (!G.dungeonCleared) arrow(b.cx, b.cz, '#ff9a40', 'boss'); arrow(G.portal.x, G.portal.z, '#60ffff', 'portal'); if (G.dungeonCleared) arrow(G.inst.exit[0], G.inst.exit[1], '#ffd84a', 'exit'); for (const q of caveMarks().quests) if (!q.done) quest(q); for (const m of caveMarks().mates) dot(m.x, m.z, '#7dffb0', 3); for (const e of G.world.ents) if (e.kind === 'monster' && e.alive) dot(e.x, e.z, e.boss ? '#ffb040' : '#ff4a4a'); for (const g of G.ground) dot(g.x, g.z, D.RARITY[g.item.rarity]?.color || '#fff', 1.5); }
   const qt = QA.on && !G.pvp?.active && QA.target?.kind !== 'hint' && QA.target;
   if (qt && (G.mode === 'field' || G.mode === 'town')) quest(qt);
+  const jt = QA.on && G.mode === 'dungeon' && G.dq.target(); if (jt) quest({ x: jt.gx, z: jt.gz });
   const flag = G.survey?.waypoint;
   if (flag) {
     if (Math.hypot(flag.x-G.hero.x,flag.z-G.hero.z)>26) arrow(flag.x,flag.z,'#6ceaf3','flag');
@@ -1011,8 +1025,10 @@ function questArrow(pin) {
   QA.on = UI.Prefs.get('questArrow') !== false;
   const where = [G.mode, G.zoneId, G.char.name, pin?.id, pin?.hint, G.respawns.length].join('|'), now = performance.now();
   if (QA.on && (now - QA.at > 400 || QA.key !== where)) { QA.at = now; QA.key = where; try { const c = questCtx(pin); QA.target = c ? pickQuestTarget(c) : null; } catch (e) { console.error(e); QA.target = null; } }
-  const t = QA.on && (G.mode === 'field' || G.mode === 'town') && !G.pvp?.active ? QA.target : null;
+  const jobs = G.mode === 'dungeon';                          // the jobs of a dungeon have their own way finding (js/dungeon-quests-run.js)
+  const t = !QA.on ? null : jobs ? G.dq.target() : (G.mode === 'field' || G.mode === 'town') && !G.pvp?.active ? QA.target : null;
   QA.el.classList.toggle('hidden', !t);
+  if (jobs) pin = null;
   QA.el.classList.toggle('pinned', !!pin);
   QA.el.dataset.quest = t?.questId || '';
   if (t?.kind === 'hint') {
@@ -1025,12 +1041,12 @@ function questArrow(pin) {
     return;
   }
   if (!t) return;
-  const dx = t.x - G.hero.x, dz = t.z - G.hero.z, d = Math.hypot(dx, dz), l = d || 1;
+  const dx = t.x - G.hero.x, dz = t.z - G.hero.z, l = Math.hypot(dx, dz) || 1, d = t.d ?? Math.hypot(dx, dz);      // t.d: the length of the real way there
   const [ax, ay] = RIG.onScreen(dx / l, dz / l), deg = Math.atan2(ax, -ay) * 180 / Math.PI;
   const off = Math.abs(((Math.atan2(dx, dz) - (G.hero.face || 0)) * 180 / Math.PI + 540) % 360 - 180);   // 0 ahead .. 180 behind
   const tone = d < 4 ? 'here' : off < 35 ? 'ahead' : off > 120 ? 'behind' : 'side';
   QA.el.querySelector('.qa-rot').setAttribute('transform', `rotate(${deg.toFixed(1)})`);
-  const what = t.kind === 'turnin' ? 'Ready to hand in' : t.kind === 'offer' ? 'New quest for your level' : 'Objective';
+  const what = t.kind === 'explore' ? 'look around' : t.kind === 'dungeon' ? 'job' : t.kind === 'turnin' ? 'Ready to hand in' : t.kind === 'offer' ? 'New quest for your level' : 'Objective';
   const wait = t.respawn && d <= 30 ? spawnHint(t.respawn,G.hero,G.time) : '';
   QA.el.classList.toggle('waiting', !!wait);
   const h = [tone,t.kind,t.label,t.quest,t.via?.to,Math.round(d),pin?.id,wait].join('|');
@@ -1160,7 +1176,7 @@ function renderPanels(force) {
   }
   if (isOpen('map')) {
     const s = G.mode + G.zoneId + G.char.level + JSON.stringify(G.char.quests.active) + JSON.stringify(G.char.quests.story);
-    if (force || panelSig.map !== s) { panelSig.map = s; renderMap(); }
+    if (force || panelSig.map !== s || G.mode === 'dungeon') { panelSig.map = s; renderMap(); }
     else if (localOpen && G.survey) chart.update(G,QA.on && QA.target);
   }
   if (isOpen('craft')) { const s = JSON.stringify(G.char.prof) + bagSig + selRecipe + recipeFilter + (G.craftResult?.item?.uid || '') + G.char.gold + craftPage + (craftPage === 'fishing' ? JSON.stringify(((w) => w && [w.water, w.tier])(G.waterNear?.()) || 0) : ''); if (force || panelSig.craft !== s) { panelSig.craft = s; renderCraft(); } }
@@ -1507,6 +1523,7 @@ function trackerRows(log,pin) {
     `<span class="t">${esc(row.heading)}</span><span class="s${row.done ? ' done' : ''}">${esc(row.text)}</span>`)).join('');
 }
 for (const panel of [$('#tracker'),$('#questlog')]) panel.addEventListener('click', ev => {
+  if (UIJobs.click(ev)) { renderHud(true); return; }
   const button = ev.target.closest('[data-pin]');
   if (!button || !G.char) return;
   const pin = resolvePin(G.questLog(),button.dataset.pin);
@@ -1523,7 +1540,7 @@ for (const panel of [$('#tracker'),$('#questlog')]) panel.addEventListener('clic
 });
 function renderQuests() {
   const ql = G.questLog();
-  $('#questlog').innerHTML = `${ql.story.map(s => `<div class="qline story">${pinButton(s.id,s.title)}<b>${esc(s.title)}</b><small>Story · step ${s.stepNo} of ${s.steps}</small><div class="obj">${esc(s.step.text)}${s.n > 1 ? ` <b>${s.count}/${s.n}</b>` : ''}</div></div>`).join('')}
+  $('#questlog').innerHTML = `${UIJobs.log()}${ql.story.map(s => `<div class="qline story">${pinButton(s.id,s.title)}<b>${esc(s.title)}</b><small>Story · step ${s.stepNo} of ${s.steps}</small><div class="obj">${esc(s.step.text)}${s.n > 1 ? ` <b>${s.count}/${s.n}</b>` : ''}</div></div>`).join('')}
   ${ql.quests.map(q => `<div class="qline${q.done ? ' ready' : ''}">${pinButton(q.quest.id,q.quest.title)}<b>${esc(q.quest.title)}</b><small>${esc(W.ZONE[q.quest.zone]?.name || '')} · level ${q.quest.level}</small><div class="obj ${q.done ? 'ok' : ''}">${esc(q.text)}: ${q.have}/${q.n}${q.done ? ` - turn in to ${esc(q.turnIn)}` : ''}</div><div class="pay"><span>${payLine(q.quest)}</span><button data-ab="${q.quest.id}">Abandon</button></div></div>`).join('') || '<p>No quests. Townsfolk with a gold <b>!</b> over their heads have work; finishing it makes them customers of your store.</p>'}
   ${ql.items.length ? `<p style="color:var(--dim)">Story items: ${ql.items.map(id => esc(id.replace(/^qi_/, '').replace(/_/g, ' '))).join(', ')}</p>` : ''}`;
   $('#questlog').querySelectorAll('[data-ab]').forEach(b => b.onclick = () => { G.abandonQuest(b.dataset.ab); renderHud(true); });
@@ -1546,6 +1563,9 @@ function renderNpc() {
 }
 const describe = q => { try { return G.describeQuest ? G.describeQuest(q) : ''; } catch { return ''; } };
 const chart = localChart($('#localmap'),CITY);
+const caves = caveMap(), caveEl = $('#cavemap');      // the map of a dungeon (js/ui-cave-map.js) takes the panel over while you are in one
+const caveMarks = () => ({ hero: { x: G.hero.x, z: G.hero.z, a: Math.PI - (G.hero.face || 0) }, portal: [G.portal.x, G.portal.z], exit: G.inst.exit, open: !!G.dungeonCleared, boss: [G.floor.rooms.at(-1).cx, G.floor.rooms.at(-1).cz], chests: G.chests.filter(c => !c.opened),
+  quests: (G.inst.quests || []).filter(q => q.found && q.x != null).map(q => ({ x: q.x, z: q.z, done: q.done })), mates: [...G.world.ents.filter(e => e.kind === 'ally' && e.alive), ...G.others.filter(o => SOC.inGroup(o.id))], foes: G.world.ents.filter(e => e.kind === 'monster' && e.alive && Math.hypot(e.x - G.hero.x, e.z - G.hero.z) < 26) });
 let localOpen = false;
 function showMap(local) {
   localOpen = local && !!G.survey;
@@ -1558,6 +1578,8 @@ $('#compass').onkeydown = e => {
   if (e.key==='Enter' || e.key===' ') { e.preventDefault(); e.stopPropagation(); showMap(true); }
 };
 function renderMap() {
+  const cave = G.mode === 'dungeon' && G.floor?.cave; $('.map-switch').classList.toggle('hidden', !!cave); caveEl.classList.toggle('hidden', !cave);
+  if (cave) { $('#worldmap').classList.add('hidden'); $('#localmap').classList.add('hidden'); $('#panel-map h3').textContent = G.inst.name; caves.render(caveEl, caveMarks()); return; }
   const local = localOpen && !!G.survey;
   $('#show-local').disabled = !G.survey;
   $('#show-local').setAttribute('aria-pressed',String(local));
@@ -1887,6 +1909,7 @@ function readKeys() {
   if (UI.Keys.held('down', keys)) sy += 1;
   if (UI.Keys.held('left', keys)) sx -= 1;
   if (UI.Keys.held('right', keys)) sx += 1;
+  G.input.careful = UI.Keys.held('careful', keys);
   // forward is away from the camera, whichever way it looks (camrig.js)
   [G.input.dx, G.input.dz] = RIG.step(sx, sy);
 }
@@ -1924,6 +1947,7 @@ function render(dt, live = false) {
   if (G.folk?.place.city) { const things = cityFloor(G.folk.place.city); if (things && G.folk.floor !== things) { G.folk.floor = things; G.folk.avoid({ things, who: G.folkWho }); } }      // they walk round what stands in the streets
   FOLKV.sync(G.mode === 'town' || G.mode === 'field' ? G.folk : null, G.hero, dt);
   FISHV.sync(G.hero && objs.get('e' + G.hero.id), dt);      // after the poses, before the picture
+  JOBSV.sync(dt);
   const shk = UI.Prefs.get('shake');
   if (shk) FX.camPre(); camFollow(dt); FX.camPost(dt); if (!shk) FX.camPre();
   if (camOverride) applyCamOverride();          // tools/city-shots.mjs: a high view over a city (__ad.overview)   // camera shake rides on top of the follow (settings can switch it off: applied, then taken straight back out)
@@ -1946,6 +1970,7 @@ UI.Menu.init({ G, Net, classes: G.classes, join: o => join(o), validate, confirm
 UI.Tips.init({ G, canWear: it => D.canEquip(G.char.cls, it), openHandbook: () => openPanel('help') });
 UI.Toasts.init({ G });
 Social.init({ G, Net, S: SOC, openPanel, confirm: confirmBox, zoneName: z => G.zoneName(z) });
+UIJobs.init({ G });
 UI.Cards.init({ G, openPanel, showPopup });   // popups that wait while you fight (js/ui-cards.js)
 UI.Pet.init({ G, showTip, hideTip, openCart: () => { openPanel('bag'); renderPanels(true); $('#bag-cart')?.classList.add('flash'); setTimeout(() => $('#bag-cart')?.classList.remove('flash'), 900); } });   // the pet bar over the action bar (js/ui-pet.js)
 UI.Keys.onChange(() => { if (G.char) buildSkillbar(); });
@@ -1993,6 +2018,7 @@ if (navigator.webdriver || ['localhost', '127.0.0.1', '[::1]'].includes(location
   },
   render() { render(1 / 60); camFollow(0, true); render(0); renderHud(); },
   overview(x, z, span) { camOverride = span ? { x, z, span } : null; if (!span) { camera.far = 400; RIG.project(); } },
+  jobs: () => JOBSV.info(),      // the dungeon jobs' view (tools/dungeon-quests-check.mjs)
   closeModals() { for (const id of ['popup', 'death', 'confirm']) $('#' + id).classList.add('hidden'); G.popup = null; G.deathReport = null; },
   teleport(where, opts = {}) {
     if (typeof where === 'object') { G.hero.x = where.x; G.hero.z = where.z; return this.state(); }

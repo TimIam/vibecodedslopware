@@ -17,6 +17,7 @@ export const ACTIONS = [
   { id: 'down', label: 'Walk down', group: 'Movement', keys: ['s', 'arrowdown'] },
   { id: 'left', label: 'Walk left', group: 'Movement', keys: ['a', 'arrowleft'] },
   { id: 'right', label: 'Walk right', group: 'Movement', keys: ['d', 'arrowright'] },
+  { id: 'careful', label: 'Tread carefully (hold, in dungeons)', group: 'Movement', keys: ['z'] },
   { id: 'mount', label: 'Ride the trolley', group: 'Movement', keys: ['x'] },
   { id: 'camera', label: 'Camera: above / behind / first person', group: 'Movement', keys: ['v'] },
   { id: 'skill1', label: 'Skill 1', group: 'Combat', keys: ['1'] },

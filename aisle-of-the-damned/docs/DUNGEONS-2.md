@@ -87,6 +87,12 @@ Nothing tall may hide the hero from above: keep tall things against walls that f
 `mud` (Root Cellar: slower), `spores` (Fungal Deeps: puffs that sting and glow), `bones` (Bone Pantry: they crunch and wake what is near), `embers`
 (Ember Warehouse: they burn), `lint` (Lost & Found: soft and slow, static shocks), `wax` (Grand Closing: polished, a little slippery). The kind is `floor.surface.kind`.
 
+`createGround(floor, world, opts)` is one run's rules (`G.haz`): `under` (what the hero stands on, 'bridge' on a clear one), `seen`, `noise` 0..1, `puffs`, `carts`. It writes
+`e.skid` 0..1 (sliding: `js/chars.js` skates), `m.sleeping`, auras with `ground: true`, and events `{ type: 'ground', what, x, z }` that `js/hazards-view.js` draws and
+`js/audio.js` plays. All numbers are in `TUNE`. `opts.remote` / `remoteWake`, and `puppet` on an entity somebody else runs, are for shared runs: hero effects are local, effects
+on monsters are applied by whoever runs them. A pack without `floor.fragment` or `floor.material` gets a plain look for its special ground from `js/ground-look.js`.
+Checks: `node tools/hazards.test.mjs [--feel]`, `node tools/hazards-check.mjs --d ice,bridge,wax,mud,lint,embers,spores,bones --modes classic,third,first --out <dir>`.
+
 ## Cameras (`js/camrig.js`)
 `RIG.mode` classic | third | first, `RIG.setMode(m)`, `RIG.look(dx, dy)`, `RIG.heading` [x, z] forward on the ground. One camera object: `isOrthographicCamera` tells the lens.
 V cycles the modes, holding Alt turns the camera with the mouse in every mode. Movement follows the camera.
@@ -94,6 +100,17 @@ V cycles the modes, holding Alt turns the camera with the mouse in every mode. M
 ## Quests (`js/dungeon-quests.js`)
 `questsFor(inst, D)` -> 2 or 3 quests picked by the run's seed from the 3 or more written for that dungeon; objects are placed with
 `pickSpots` (always reachable) or carried by spawns (`nid`). Kept in `inst.quests`; the same for everyone who shares the seed.
+
+Files: `js/dungeon-quests.js` the jobs and their rules (pure: `applyQuestEvent(inst, event)` is the only way `inst.quests[i].state` changes),
+`js/dungeon-quests-run.js` what the hero does with them (`G.dq`: prompts, channels, carrying, the arrow, pay), `js/dungeon-quests-view.js` the things
+in the world (`assets/blockout/dun_quest_props.glb`, built by `tools/art/quest_props.py`), `js/ui-dungeon-quests.js` the card, the panel and the log.
+
+Playing them together: `G.dq.onEvent = ev => send(ev)` hears every event of this player; hand what a friend sends to
+`G.questEvent(ev, { remote: true })`. Everyone is paid by their own game, once a run (`char.flags.dunPaid`). When somebody who carries a thing leaves,
+send `{ q, t: 'drop', x, z }` for them. Someone who comes in late needs `inst.quests.map(q => q.state)`. Spawns with `hold` sleep until their quest wakes them.
+
+Pay goes through `claim_loot` like any loot: no server change. Checks: `tools/dungeon-quests.test.mjs [seeds]`, `tools/dungeon-quests-play.mjs` (every
+kind in the real game, no browser), `tools/dungeon-quests-check.mjs --kinds free,gather` (in a browser), `tools/dungeon-quests-server.test.mjs` (PGlite).
 
 ## Sharing a run (`js/dungeon-net.js`)
 The seed makes the same dungeon for everyone. One player hosts: their game runs the monsters and streams them. The others show puppets

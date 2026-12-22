@@ -1,0 +1,151 @@
+// The Root Cellar's modelling kit: shapes made in code, and the one material they all share.
+// Build collects shapes (boxes, turned things, tubes, lumps) into one geometry, each vertex with its own paint, its own
+// tile from the surface library and its own shine and glow. So a whole shelf of jars, or every root in a room, is one mesh
+// and one draw call. aL = [tile layer (< 0: see below), glow, roughness, how far it sinks when it stands in the camera's way].
+import * as THREE from 'three';
+import { groundLayer, groundUniforms } from '../surfaces.js';
+import { SURFACES, GROUND } from '../surface-list.js';
+
+export const JAR = -2, FLAME = -3, PLAIN = -1;
+const V = new THREE.Vector3(), V2 = new THREE.Vector3(), col = new Map();
+const C = c => { if (typeof c !== 'string') return c; if (!col.has(c)) col.set(c, new THREE.Color(c)); return col.get(c); };
+export const tile = n => { const s = SURFACES[n] || GROUND[n]; return { layer: groundLayer(n), size: s.size }; };
+const tiles = new Map(), T = n => { if (!tiles.has(n)) tiles.set(n, tile(n)); return tiles.get(n); };
+
+export class Build {
+  constructor(r) { this.r = r; this.p = []; this.c = []; this.u = []; this.l = []; this.n = []; this.i = []; this.seam = []; this.m = new THREE.Matrix4(); this.face = null; this.sink = 0; }
+  /** Put what fn makes at a place: position, rotation (y, x, z order), size. */
+  at(x, y, z, rot, s, fn) { const m = this.m.clone(), q = new THREE.Quaternion().setFromEuler(new THREE.Euler(rot?.[0] || 0, rot?.[1] || 0, rot?.[2] || 0, 'YXZ')); this.m.multiply(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q, typeof s === 'number' ? new THREE.Vector3(s, s, s) : new THREE.Vector3(...(s || [1, 1, 1])))); fn(this); this.m = m; return this; }
+  // one vertex. paint: { c, c2 (at t = 1), s: tile name or a flag, e: glow, g: roughness, v: how much the tone varies }
+  put(x, y, z, u, v, t, P) {
+    if (P.sw) { const q = u; u = v; v = q; }
+    V.set(x, y, z).applyMatrix4(this.m); this.p.push(V.x, V.y, V.z);
+    const a = C(P.c), b = P.c2 ? C(P.c2) : a, k = P.k ?? 1, L = typeof P.s === 'number' ? P.s : P.s ? T(P.s).layer : PLAIN, z2 = typeof P.s === 'string' ? T(P.s).size : [1, 1];
+    this.c.push((a.r + (b.r - a.r) * t) * k, (a.g + (b.g - a.g) * t) * k, (a.b + (b.b - a.b) * t) * k); this.u.push(u / z2[0], v / z2[1]); this.l.push(L, P.e || 0, P.g ?? 0.85, this.sink); if (this.face) this.n.push(...this.face);
+    return this.p.length / 3 - 1;
+  }
+  // a sheet of nu x nv squares: fn(a 0..1, b 0..1) -> [x, y, z, u metres, v metres, t]. closed: a = 1 joins a = 0
+  sheet(nu, nv, fn, P, { closed = false, flip = false } = {}) {
+    const b0 = this.p.length / 3, W = nu + 1; for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const q = fn(i / nu, j / nv); this.put(q[0], q[1], q[2], q[3], q[4], q[5] ?? j / nv, P); }
+    for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = b0 + j * W + i, b = a + 1, c = a + W, d = c + 1; if (flip) this.i.push(a, b, c, b, d, c); else this.i.push(a, c, b, b, c, d); }
+    if (closed) for (let j = 0; j <= nv; j++) this.seam.push(b0 + j * W, b0 + j * W + nu);
+    return this;
+  }
+  /** Turned on a lathe: prof [[radius, height], ...] from the bottom up. rib: how deep n ribs are cut ([n, depth]). P.sw: the tile's run goes up instead of round. */
+  lathe(prof, seg, P, { rib = null, uv1 = false } = {}) {
+    let len = 0; const at = [0]; for (let i = 1; i < prof.length; i++) at.push(len += Math.hypot(prof[i][0] - prof[i - 1][0], prof[i][1] - prof[i - 1][1]));
+    const rm = Math.max(...prof.map(q => q[0]));
+    return this.sheet(seg, prof.length - 1, (a, b) => { const j = Math.round(b * (prof.length - 1)), [r0, y] = prof[j], t = a * 6.28319, r = r0 * (rib ? 1 - rib[1] * Math.pow(Math.abs(Math.cos(t * rib[0] / 2)), 6) : 1); return [Math.cos(t) * r, y, Math.sin(t) * r, uv1 ? a : a * 6.28319 * rm, uv1 ? at[j] / len : -at[j], b]; }, P, { closed: true });
+  }
+  /** A tube along points [[x, y, z, radius], ...]. knob: how lumpy. The run of the tile goes along it. */
+  tube(pts, seg, P, { knob = 0, cap = false, twist = 0 } = {}) {
+    const n = pts.length, N = new THREE.Vector3(0, 1, 0), B = new THREE.Vector3(), D = new THREE.Vector3(), f = []; let len = 0;
+    for (let i = 0; i < n; i++) {
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)]; D.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize(); if (i === 0) { N.set(0.3, 1, 0.2); if (Math.abs(D.y) > 0.8) N.set(1, 0.1, 0.2); }
+      N.addScaledVector(D, -N.dot(D)).normalize(); B.crossVectors(D, N); if (i) len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1], pts[i][2] - pts[i - 1][2]); f.push([N.clone(), B.clone(), len]);
+    }
+    const lump = knob ? Array.from({ length: n * seg }, () => 1 + (this.r() - 0.5) * 2 * knob) : null, rb = pts[0][3];
+    return this.sheet(seg, n - 1, (a, b) => { const j = Math.round(b * (n - 1)), i = Math.round(a * seg) % seg, q = pts[j], [N1, B1, L] = f[j], t = a * 6.28319 + twist * L, r = q[3] * (lump ? lump[j * seg + i] : 1), c = Math.cos(t) * r, s = Math.sin(t) * r; return [q[0] + N1.x * c + B1.x * s, q[1] + N1.y * c + B1.y * s, q[2] + N1.z * c + B1.z * s, a * 6.28319 * Math.max(0.12, rb), -L, b]; }, P, { closed: true, flip: true });
+  }
+  /** A lump: a sphere of half sizes a, b, c, dented by n. */
+  lump(a, b, c, seg, P, { n = 0.12, half = false } = {}) {
+    const o = [this.r() * 9, this.r() * 9, this.r() * 9], w = (x, y, z) => Math.sin(x * 2.1 + o[0]) * Math.sin(y * 2.4 + o[1]) * Math.sin(z * 2.2 + o[2]) + 0.4 * Math.sin(x * 4.3 + o[2] + y * 2) * Math.sin(z * 4.7 + o[0]), rows = Math.max(3, Math.round(seg * (half ? 0.36 : 0.6)));
+    return this.sheet(seg, rows, (i, j) => { const t = i * 6.28319, p = (half ? 0.5 + j * 0.5 : j) * Math.PI, y = -Math.cos(p), s = Math.sin(p), x = Math.cos(t) * s, z = Math.sin(t) * s, k = 1 + n * w(x, y, z) * (s > 1e-3 ? 1 : 0.6); return [x * a * k, y * b * k, z * c * k, i * 6.28319 * Math.max(a, c), -j * 3.14 * b, (y + 1) / 2]; }, P, { closed: true });
+  }
+  /** A box with worn edges, standing on y = 0. grain: the axis the tile runs along. */
+  box(w, h, d, P, { b = 0.02, grain = w >= d && w >= h ? 'x' : h >= d ? 'y' : 'z', warp = 0 } = {}) {
+    b = Math.min(b, w * 0.3, h * 0.3, d * 0.3); const X = w / 2, Z = d / 2, j = warp ? Array.from({ length: 8 }, () => (this.r() - 0.5) * warp) : null, off = this.r() * 7, off2 = Math.floor(this.r() * 8) * 0.2;
+    const face = (o, U, W, u, v) => {                          // a middle quad and a bevel ring that leans to the neighbours
+      const pt = (a, c, k) => { const q = [0, 1, 2].map(m => o[m] * k + U[m] * a + W[m] * c), y = q[1] + h / 2, e = j ? j[(q[0] > 0 ? 1 : 0) + (q[2] > 0 ? 2 : 0) + (y > h / 2 ? 4 : 0)] : 0; const g = grain === 'x' ? 0 : grain === 'y' ? 1 : 2, un = U.findIndex(Boolean), al = un === g ? a : W.findIndex(Boolean) === g ? c : a, ac = un === g ? c : W.findIndex(Boolean) === g ? a : c; return this.put(q[0] + e, y + e * 0.6, q[2] + e, al + off, -ac + off2, clamp01(y / h), P); };
+      const a = u - b, c = v - b, q = [pt(-a, -c, 1), pt(a, -c, 1), pt(a, c, 1), pt(-a, c, 1)]; this.i.push(q[0], q[1], q[2], q[0], q[2], q[3]);
+      const k = 1 - b * 0.6 / Math.max(1e-6, Math.hypot(...o)), e = [pt(-u + b * 0.4, -v + b * 0.4, k), pt(u - b * 0.4, -v + b * 0.4, k), pt(u - b * 0.4, v - b * 0.4, k), pt(-u + b * 0.4, v - b * 0.4, k)];
+      for (let m = 0; m < 4; m++) { const s = (m + 1) % 4; this.i.push(e[m], e[s], q[s], e[m], q[s], q[m]); }
+    };
+    const H = h / 2; face([0, H, 0], [0, 0, 1], [1, 0, 0], Z, X); face([0, -H, 0], [1, 0, 0], [0, 0, 1], X, Z); face([X, 0, 0], [0, 1, 0], [0, 0, 1], H, Z); face([-X, 0, 0], [0, 0, 1], [0, 1, 0], Z, H); face([0, 0, Z], [1, 0, 0], [0, 1, 0], X, H); face([0, 0, -Z], [0, 1, 0], [1, 0, 0], H, X);
+    return this;
+  }
+  /** A leaf or blade: a strip along points with a width at each, folded along its middle. */
+  blade(pts, P, { fold = 0.25 } = {}) { const n = pts.length - 1; return this.sheet(2, n, (a, b) => { const q = pts[Math.round(b * n)], p0 = pts[Math.max(0, Math.round(b * n) - 1)], p1 = pts[Math.min(n, Math.round(b * n) + 1)]; V2.set(p1[2] - p0[2], 0, -(p1[0] - p0[0])); if (V2.lengthSq() < 1e-6) V2.set(1, 0, 0); V2.normalize(); const k = (a - 0.5) * 2 * q[3]; return [q[0] + V2.x * k, q[1] - Math.abs(k) * fold, q[2] + V2.z * k, k, -b * 0.6, b]; }, P, { flip: true }); }
+  /** An eye that looks at the hero (drawn apart, see eyeMaterial): where, which way out, how big. */
+  eye(x, y, z, nx, ny, nz, r) { const p = new THREE.Vector3(x, y, z).applyMatrix4(this.m), d = new THREE.Vector3(nx, ny, nz).transformDirection(this.m); (this.eyes ||= []).push([p.x, p.y, p.z, d.x, d.y, d.z, r * this.m.getMaxScaleOnAxis()]); return this; }
+  get empty() { return !this.i.length; }
+  get tris() { return this.i.length / 3; }
+  done() {
+    const g = new THREE.BufferGeometry(), f = (n, a, s) => g.setAttribute(n, new THREE.Float32BufferAttribute(a, s)); f('position', this.p, 3); f('color', this.c, 3); f('uv', this.u, 2); f('aL', this.l, 4); if (this.n.length) f('aN', this.n, 2);
+    g.setIndex(this.i); g.computeVertexNormals(); const N = g.attributes.normal;
+    for (let k = 0; k < this.seam.length; k += 2) { const a = this.seam[k], b = this.seam[k + 1]; V.fromBufferAttribute(N, a).add(V2.fromBufferAttribute(N, b)).normalize(); N.setXYZ(a, V.x, V.y, V.z); N.setXYZ(b, V.x, V.y, V.z); }
+    g.computeBoundingSphere(); return g;
+  }
+}
+const clamp01 = v => v < 0 ? 0 : v > 1 ? 1 : v;
+
+// ------------------------------------------------------------------ shaders
+export const uWild = { value: null };            // r: how far gone (root_cellar.js wildAt), g: brine spilled on the ground here
+// Fragment helpers: a tile by its layer, leaning a normal by it, and how far gone a place is.
+const PARS = /* glsl */`
+  uniform sampler2DArray uSrfC, uSrfN;
+  vec3 gN; vec2 gB = vec2(0.0), gU = vec2(0.0); float gR = 0.85, gH = 1.0, gK = 1.0; vec3 gE = vec3(0.0);
+  vec4 tC(float l, vec2 uv) { vec4 c = texture(uSrfC, vec3(uv, l)); c.rgb *= 4.0; return c; }
+  vec4 tN(float l, vec2 uv) { vec4 c = texture(uSrfN, vec3(uv, l)); c.xy = c.xy * 2.0 - 1.004; return c; }
+  vec3 lean(vec3 n, vec2 uv, vec2 b, float side) { vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition); vec2 s0 = dFdx(uv), s1 = dFdy(uv); vec3 a = cross(q1, n), c = cross(n, q0), T = a * s0.x + c * s1.x, B = a * s0.y + c * s1.y; float d = max(dot(T, T), dot(B, B)); return d == 0.0 ? n : normalize(n + (T * b.x + B * b.y) * inversesqrt(d) * side * gK); }`;
+export const WILD = /* glsl */`uniform sampler2D uWild; vec2 wildAt(vec2 p) { return texture2D(uWild, caveUv(p)).rg; }`;
+const put = (s, chunk, add) => { s.fragmentShader = s.fragmentShader.replace(`#include <${chunk}>`, `#include <${chunk}>\n${add}`); };
+/** A material of our own on the cave's hooks. body: GLSL that sets diffuseColor, gB (bump) with gU (its uv), gR, gH, gE. late: after the
+ *  normal is known. Everything else as in ctx.lit. */
+export function skin(ctx, { body = '', late = '', light = '', vertex = '', pars = '', key, cut = false, uniforms = {} }, params = {}) {
+  const m = ctx.keep(new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.85, metalness: 0, ...params }));
+  m.onBeforeCompile = s => {
+    Object.assign(s.uniforms, groundUniforms, { uWild }); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + PARS);
+    put(s, 'normal_fragment_maps', 'normal = lean(normal, gU, gB, 1.0);');
+  };
+  m.customProgramCacheKey = () => 'rootcellar' + key;
+  return ctx.lit(m, { key, cut, uniforms, vertex, pars: WILD + pars, fragment: body, rough: 'roughnessFactor = clamp(gR, 0.05, 1.0);', emissive: late + '\ntotalEmissiveRadiance += gE;', light: 'reflectedLight.indirectDiffuse *= gH; reflectedLight.directDiffuse *= mix(1.0, gH, 0.6);\n' + light });
+}
+// Everything built with Build. inst: it stands on its own (a prop); otherwise it is part of the walls (cut with them, aN).
+// From above, what stands on the camera's side of a room sinks out of the way, and what goes up past the walls fades.
+const made = new WeakMap();
+export function propMaterial(ctx, { inst = true, over = false } = {}) {
+  const key = 'prop' + (inst ? 'i' : 's') + (over ? 'o' : ''), mine = made.get(ctx) || made.set(ctx, {}).get(ctx);
+  return mine[key] ||= withLayer(skin(ctx, {
+    key, cut: !inst && !over,
+    pars: 'varying vec4 vL; varying vec2 vU; varying vec3 vC0; varying float vH;',
+    vertex: /* glsl */`vL = aL0; vU = uv; vH = position.y; vC0 = vec3(0.0);
+      #ifdef USE_INSTANCING
+        vC0 = instanceMatrix[3].xyz; vec2 fw = normalize(instanceMatrix[2].xz + 1e-5); transformed.y -= uCut * smoothstep(0.15, -0.45, dot(fw, uCam)) * max(aL0.w, 0.0);
+      #endif
+      if (aL0.x < -2.5) { float ph = vC0.x * 3.1 + vC0.z * 1.7 + position.x * 5.0 + position.z * 3.0; transformed.xz += vec2(sin(uTimeC * 9.0 + ph), cos(uTimeC * 7.3 + ph * 1.3)) * 0.018 * uv.y; transformed.y += sin(uTimeC * 13.0 + ph) * 0.02 * uv.y; }`,
+    body: /* glsl */`
+      if (vL.x > -0.5) { vec4 c = tC(vL.x, vU), n = tN(vL.x, vU); diffuseColor.rgb *= c.rgb; gU = vU; gB = n.xy; gR = vL.z * (0.55 + 0.5 * n.z); gH = n.w; } else gR = vL.z;
+      ${inst || over ? '' : 'if (uCut > 0.02) { float lo = 1.0 - caveCut(vCaveN, vCave.xz); if (vH > mix(40.0, 2.6 + caveNoise(vCave.xz * 3.0), smoothstep(0.1, 0.45, lo))) discard; }'}
+      ${over ? 'if (uCut < 0.5 && length(vViewPosition) < 2.3 + 0.35 * caveHash(floor(gl_FragCoord.xy))) discard;' : 'if (uCut > 0.02 && vCave.y > 1.0) { float f0 = vL.w < 0.0 ? -vL.w : 4.4, fd = smoothstep(f0 + 0.4, f0 + 1.7, vCave.y) * uCut; diffuseColor.rgb *= 1.0 - 0.9 * smoothstep(f0 - 1.8, f0 + 0.5, vCave.y) * uCut; if (fd > caveHash(floor(gl_FragCoord.xy)) * 0.98 + 0.01) discard; }'}
+      gE = diffuseColor.rgb * max(vL.y, 0.0);`,
+    late: /* glsl */`
+      if (vL.x < -2.5) { float h = vU.y; diffuseColor.rgb = vec3(0.0); gE = mix(mix(vec3(0.25, 0.3, 1.4), vec3(3.4, 1.15, 0.16), smoothstep(0.0, 0.22, h)), vec3(4.2, 2.6, 0.9), smoothstep(0.75, 0.25, h) * smoothstep(0.05, 0.3, h)) * vL.y; }
+      else if (vL.x < -1.5) {                                    // a jar of something, lit from inside: pickles, bubbles, a bright rim
+        float sd = fract(vC0.x * 0.37 + vC0.z * 0.71 + diffuseColor.r * 7.0), up = vU.y; vec3 V0 = normalize(vViewPosition); float fr = pow(1.0 - abs(dot(normal, V0)), 2.2);
+        float shade = 1.0; for (int k = 0; k < 2; k++) { float fk = float(k); vec2 q = vec2(vU.x * 6.0 + fk * 0.5 + sd * 6.0 + dot(normal, vec3(1.0, 0.0, 0.0)) * (0.25 + fk * 0.35), up * 2.0 + fk * 0.45); vec2 id = floor(q); float hh = caveHash(id + sd * 17.0 + fk * 9.0); q = fract(q) - 0.5; q.x += (q.y * (hh - 0.5)) * 0.9 + (hh - 0.5) * 0.2; float dd = length(vec2(q.x, max(abs(q.y) - 0.26, 0.0))) - 0.24; float in1 = smoothstep(0.06, -0.06, dd) * step(up, 0.84) * step(0.12, hh); shade *= 1.0 - in1 * (0.62 - fk * 0.27) * (0.75 + 0.25 * sin(q.x * 9.0 + hh * 6.0)); }
+        vec2 bq = vec2(vU.x * 14.0, up * 9.0 - uTimeC * (0.25 + 0.2 * sd)); float bh = caveHash(floor(bq)); float bb = smoothstep(0.16, 0.05, length(fract(bq) - 0.5)) * step(0.86, bh) * step(up, 0.84);
+        float lv = smoothstep(0.88, 0.84, up); vec3 lq = diffuseColor.rgb; gE = lq * vL.y * (shade * (0.55 + 0.6 * up) * lv + 0.08 + bb * 0.8) * (0.88 + 0.12 * sin(uTimeC * 1.3 + sd * 20.0)) + mix(lq, vec3(1.0), 0.5) * fr * 0.28 * vL.y; diffuseColor.rgb = lq * 0.12; }
+      else if (vL.y < 0.0) {                                    // root with rot in its veins: light that crawls along the cracks of the bark
+        float a = caveNoise(vU * vec2(2.6, 0.9) + vCave.y * 0.25), v = smoothstep(0.085, 0.0, abs(a - 0.5)) * smoothstep(0.35, 0.65, caveNoise(vCave.xz * 0.5 + vCave.y * 0.35)); float pu = 0.35 + 0.65 * pow(0.5 + 0.5 * sin(uTimeC * 1.1 - vU.y * 1.5 + vCave.x * 0.3), 2.0); gE = vec3(0.62, 0.86, 0.10) * v * pu * -vL.y * 1.5; }`,
+  }, { side: THREE.DoubleSide }));
+}
+// aL is declared here because only the vertex side has it (the cave's pars go into both).
+function withLayer(m) { const p = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { p.call(m, s, r); s.vertexShader = 'attribute vec4 aL;\n' + s.vertexShader.replace(/aL0/g, 'aL'); }; return m; }
+
+// Eyes. One little ball each; the shader turns the iris to the hero, blinks, and only opens when the hero is near.
+export function eyeMaterial(ctx) {
+  return skin(ctx, {
+    key: 'eye', pars: 'varying vec3 vEye, vOut;',
+    vertex: `vEye = vec3(0.0); vOut = vec3(0.0, 1.0, 0.0);\n#ifdef USE_INSTANCING\n vEye = instanceMatrix[3].xyz; vOut = normalize(instanceMatrix[1].xyz);\n vec2 ef = normalize(instanceMatrix[2].xz + 1e-5);\n#endif`,
+    body: 'gR = 0.12;',
+    late: /* glsl */`
+      { vec3 n = inverseTransformDirection(normal, viewMatrix), to = vec3(uHero.x, 1.0, uHero.y) - vEye; float far = length(to); float h = caveHash(floor(vEye.xz * 31.0) + floor(vEye.y * 17.0));
+        to = normalize(normalize(to) + vOut * 0.55); float d = dot(n, to);
+        float bl = step(0.965, fract(uTimeC * (0.11 + 0.13 * h) + h * 7.0)), open = smoothstep(9.0 + 7.0 * h, 6.0 + 6.0 * h, far) * (1.0 - bl);
+        vec3 side = normalize(cross(vOut, vec3(0.0, 1.0, 0.001))), upv = normalize(cross(side, vOut)); float ly = abs(dot(n, upv));
+        vec3 iris = mix(vec3(0.85, 0.62, 0.05), vec3(0.45, 0.75, 0.08), h); vec3 c = mix(vec3(0.78, 0.68, 0.46), vec3(0.6, 0.2, 0.1), smoothstep(0.5, 0.0, d) * 0.55); float gl = 0.10;
+        if (d > 0.80) { c = iris * mix(0.45, 1.25, smoothstep(0.80, 0.9, d)); gl = 0.75; } if (d > 0.925) { c = vec3(0.01); gl = 0.0; }
+        float lid = step(open * 0.92, ly); c = mix(c, diffuseColor.rgb * (0.7 + 0.5 * ly), lid); gl *= 1.0 - lid; roughnessFactor = mix(0.12, 0.8, lid); diffuseColor.rgb = c; gE = c * gl; }`,
+  });
+}
