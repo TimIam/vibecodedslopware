@@ -551,11 +551,11 @@ M('the_floorwalker', 'The Floorwalker', 'undead', 'the_endcap', [25, 25], C, ['s
 // --- Dungeon monsters (zone = dungeon id). Dungeon trash is elite: 2x HP and XP (see xpForKill).
 // The Root Cellar (5), under Brindlemarket
 M('cellar_rat', 'Cellar Rat', 'vermin', 'dun_root_cellar', [5, 6], N, ['bite', 'gnaw'], { goods: ['rat_tails'] });
-M('brine_slime', 'Brine Slime', 'ooze', 'dun_root_cellar', [5, 6], N, ['slam', 'split'], { tint: '#d8d020', goods: ['slime_jelly'] });
-M('spud_brute', 'Spud Brute', 'plant', 'dun_root_cellar', [5, 7], N, ['slam', 'headbutt'], { model: 'mon_turnip', scale: 1.3, tint: '#b07a3a' });
+M('brine_slime', 'Brine Slime', 'ooze', 'dun_root_cellar', [5, 6], N, ['slam', 'split'], { model: 'mon_brine_slime', scale: 1.3, goods: ['slime_jelly'] });
+M('spud_brute', 'Spud Brute', 'plant', 'dun_root_cellar', [5, 7], N, ['slam', 'headbutt'], { model: 'mon_spud_brute', scale: 1.05 });
 M('cellar_hexwife', 'Cellar Hexwife', 'humanoid', 'dun_root_cellar', [6, 6], N, ['shadow_bolt', 'heal_other'], { text: 'Mez her first: she heals the pack.' });
-M('sproutling_guard', 'Sproutling Guard', 'plant', 'dun_root_cellar', [6, 7], N, ['slam', 'root_vine'], { model: 'mon_turnip', tint: '#6ab04a' });
-M('hollow_tater', 'Hollow Tater', 'shrunken', 'dun_root_cellar', [5, 6], N, ['slam', 'count_off'], { model: 'mon_turnip', tint: '#c8c8d0', text: 'A potato with nothing inside but grey. Mezzable.' });
+M('sproutling_guard', 'Sproutling Guard', 'plant', 'dun_root_cellar', [6, 7], N, ['slam', 'root_vine'], { model: 'mon_sproutling_guard', scale: 1.1 });
+M('hollow_tater', 'Hollow Tater', 'shrunken', 'dun_root_cellar', [5, 6], N, ['slam', 'count_off'], { model: 'mon_hollow_tater', scale: 1.25, text: 'A potato with nothing inside but grey. Mezzable.' });
 M('old_spudsworth', 'Old Spudsworth, the Many-Eyed', 'plant', 'dun_root_cellar', [7, 7], B, ['slam', 'stomp', 'summon'], { model: 'mon_turnip', scale: 2.6, tint: '#b07a3a' });
 M('mama_brine', 'Mama Brine', 'ooze', 'dun_root_cellar', [7, 7], B, ['slam', 'slow_spit', 'split'], { model: 'mon_slime', scale: 3, tint: '#a89000', goods: ['slime_jelly'] });
 M('boss_root_king', 'The Rotting Root King', 'plant', 'dun_root_cellar', [7, 7], B, ['slam', 'root_vine', 'spore_cloud', 'summon'], { goods: ['mushroom_caps', 'truffles'],
