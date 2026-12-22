@@ -24,6 +24,9 @@ function blobFor(o) {
   o.add(blob); o.userData.blob = blob;
 }
 
+// Metres a second at which a move clip's planted foot stands still on the floor (written in tools/art/mon_*.py). Models named
+// here walk as fast as they really go; the others play the clip as it is.
+const STRIDE = { mon_ember_hound: 3.85, mon_warehouse_imp: 3.6, mon_night_crew: 4.0, mon_slag_golem: 2.5 };
 export function driveAnim(o, e, x, z, dt) {
   const u = o.userData;
   if (!u.anim) blobFor(o);
@@ -41,6 +44,7 @@ export function driveAnim(o, e, x, z, dt) {
   const has = c => !!u.clips?.[c];
   const st = e.dead ? 'death' : a.atk > 0 ? 'attack' : e.casting && has('cast') ? 'cast' : a.hurt > 0 ? 'hit' : a.spd > 0.5 ? 'move'
     : (e.enraged || e.hardEnraged) && has('rage') ? 'rage' : 'idle';
+  const pace = STRIDE[u.model]; if (pace && u.clips?.move) u.clips.move.timeScale = Math.min(1.8, Math.max(0.6, a.spd / (pace * (e.scale || 1))));
   u.play(st, restart && st !== 'death' && st !== 'move' && st !== 'idle');
   return st;
 }
