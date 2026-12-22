@@ -27,7 +27,11 @@ function blobFor(o) {
 // 'wait': what an ambusher does until somebody comes (a skitterer hangs from the roof like an icicle)
 const calm = e => !e.dead && !e.autoTarget && e.hp >= e.maxHp;
 // Metres a second the feet of a walk clip cover, for models whose legs you can see: the clip is played as fast as they go.
-const STRIDE = { boss_gillmaster_fenn: 4.4, boss_puffball_choir: 4.4 };
+const STRIDE = {      // the art scripts print them
+  boss_gillmaster_fenn: 4.4, boss_puffball_choir: 4.4,
+  boss_gristle: 3.83, boss_shelf_sentinel: 4.05,
+  boss_kindling_foreman: 4.4, boss_pallet_colossus: 4.4,
+};
 // Light with a gradient in it (materials named *_flare, tools/art/mon_deeps.py) burns with what the monster is doing.
 // The light round it: one soft additive sprite a lamp, riding on a bone, so it grows and dies with what the clip does to that bone.
 // [bone, colour, radius in metres, how far it is drawn toward the camera, the way the lamp faces (model space, +z = front; none = all round)]
@@ -107,7 +111,7 @@ export function driveAnim(o, e, x, z, dt) {
   const st = e.dead ? 'death' : a.atk > 0 ? 'attack' : e.casting && has('cast') ? 'cast' : a.hurt > 0 ? 'hit' : a.spd > 0.5 ? 'move'
     : (e.enraged || e.hardEnraged) && has('rage') ? 'rage' : has('wait') && calm(e) ? 'wait' : a.calm > 2.5 && has('lurk') ? 'lurk' : 'idle';      // lurk: an ambusher playing dead (the morel stalker)
   u.lift = st === 'wait' ? 0.95 : 0;         // it hangs: the portrait looks higher (ui-portraits.js)
-  if (STRIDE[u.model]) u.clips.move?.setEffectiveTimeScale(Math.min(1.8, Math.max(0.8, a.spd / STRIDE[u.model])));
+  if (st === 'move' && STRIDE[u.model]) u.clips.move?.setEffectiveTimeScale(Math.min(1.8, Math.max(0.5, a.spd / (STRIDE[u.model] * (o.scale.x || 1)))));
   burn(o, a, e, st, dt);
   if (HALO[u.model]) shine(o, a);
   u.play(st, restart && st !== 'death' && st !== 'move' && st !== 'idle');
