@@ -73,7 +73,7 @@ def boss_loss_leader(m):
     # ---- hood, bar code round the rim
     ax = HF.d(0, -1, 0)
     rings(m, HF.p(0, 0, 0.06), ax, [(0.05, -0.86), (0.34, -0.72), (0.62, -0.4), (0.78, 0.0), (0.8, 0.3), (0.74, 0.32), (0.7, 0.05), (0.55, -0.2), (0.0, -0.26)], [VIO, VIO, VIOL, VIOL, VIOL, INK, INK, INK], VIO, 'head', n=22, mat=CL, x=HF.d(1, 0, 0), sq=1.06, thr=80)
-    m.tube([HF.p(0, 0.35, 0.62), HF.p(0, 0.72, 0.86), HF.p(0.06, 1.05, 0.72), HF.p(0.1, 1.2, 0.42)], [0.4, 0.27, 0.13, 0.03], VIO, 'head', fuse=None, mat=CL, n=10, sub=3)
+    m.tube([HF.p(0.05, 0.3, 0.44), HF.p(0.42, 0.56, 0.4), HF.p(0.78, 0.62, 0.24), HF.p(0.98, 0.54, -0.06)], [0.4, 0.26, 0.13, 0.03], VIO, 'head', fuse=None, mat=CL, n=10, sub=3)
     a = 0.0; k = 0; WD = [0.10, 0.05, 0.14, 0.05, 0.08, 0.17, 0.05, 0.11]
     while a < math.tau - 0.03:
         wd = min(WD[k % 8] * 1.15, math.tau - a); q = a + wd / 2; rr = 0.8
@@ -134,7 +134,7 @@ def boss_loss_leader(m):
     word(m, Fr(BF.p(0, -0.14, 0.14), BF.R), 'SALE', 0.46, YEL, 'halo', REDD, mat=PA, lift=0.012, w=1.3, fat=.22)
 
     bk = Fr(BF.p(0, .012, 0), BF.R @ Matrix.Rotation(math.pi, 3, 'Z')); plate(m, Fr(bk.p(0, 0, 0), bk.R), dsk, .04, C('#a81c26'), 'halo', .012, mat=PA, back=False)
-    for z, w_, h_, c in ((.3, 'ALL', .3, YEL), (-.13, 'SALES', .32, WHT), (-.55, 'FINAL', .3, YEL)):
+    for z, w_, h_, c in ((.44, 'ALL', .27, YEL), (.06, 'SALES', .29, WHT), (-.3, 'FINAL', .27, YEL)):
         word(m, Fr(bk.p(0, -.04, z), bk.R), w_, h_, c, 'halo', REDD, w=(.85, 1.35, 1.1)[('ALL', 'SALES', 'FINAL').index(w_)], mat=PA)
     # ---- somebody has been praying to it: candles in their own wax on the shoulders
     for i, (x, y, z, h_, r_) in enumerate(((.66, .02, 2.72, .42, .1), (.9, .2, 2.58, .27, .115), (.6, .36, 2.7, .24, .09), (-.68, .04, 2.7, .28, .11), (-.92, .18, 2.58, .44, .095), (-.58, .36, 2.7, .34, .1))):
@@ -276,13 +276,26 @@ def boss_loss_leader(m):
 
     # death: it cannot resist its own offer, bites the lure, and there is nothing under the cape
     tg = {'chest': ((0, 0.15, 0.62), (10, 0, 6), 0.42, 0.66, dict(hop=0.0)), 'halo': ((0.55, 1.1, 0.42), (-52, 0, 14), 0.44, 0.72, dict(arc=0.35, spin=(0, 0, 0), hop=0.12)),
-          'tail0': ((-1.75, -0.6, 0.16), (-84, 0, -18), 0.38, 0.6, dict(arc=0.15, hop=0.06)), 'gun': ((1.85, -1.15, 0.16), (0, 88, 30), 0.42, 0.68, dict(arc=0.3, spin=(0, 0, 360), hop=0.08))}
+          'tail0': ((-1.75, -0.6, 0.16), (-84, 0, -18), 0.38, 0.6, dict(arc=0.15, hop=0.06)), 'gun': ((2.1, -0.5, 0.16), (0, 88, 30), 0.42, 0.68, dict(arc=0.3, spin=(0, 0, 360), hop=0.08))}
+
+    # the rod comes down beside the hood, and the offer lies on the floor at the end of its string, face up
+    E3 = lambda x: Euler([math.radians(a) for a in x], 'XYZ').to_matrix(); B0 = lambda b: m.bones[b][0]; Rc = E3(tg['chest'][1]); Rh = Rc @ E3((14, 0, 14)); ph_ = V(tg['chest'][0]) + Rc @ (B0('head') - B0('chest') + V((0, -.42, -.12)))
+    SL = V((.44, .4, -.24)); p_ = ph_ + Rh @ (B0('rod0') - B0('head')) + SL; r0l = Rh.inverted() @ SL; LL = [(lp[k + 1] - lp[k]).length for k in range(3)]; Rr = []; goal = .34
+    for k, dv in enumerate(((.95, -.3, -.12), (.9, -.3, None), (.9, -.3, None))):
+        dv = list(dv)
+        if dv[2] is None:                                                  # as steep as it takes to bring the tip down to a string's length off the floor
+            sz = max(-.985, min(.2, (goal - p_.z) * (.52 if k == 1 else 1) / LL[k])); hz = V((dv[0], dv[1], 0)).normalized() * math.sqrt(1 - sz * sz); dv = (hz.x, hz.y, sz)
+        d_ = V(dv).normalized(); Rr.append((lp[k + 1] - lp[k]).rotation_difference(d_).to_matrix()); p_ = p_ + d_ * LL[k]
+    sz = max(-1, (.07 - p_.z) / .42); d_ = V((.95, -.32, 0)).normalized() * math.sqrt(max(0, 1 - sz * sz)) + V((0, 0, sz)); Rl = V((0, 0, -1)).rotation_difference(d_).to_matrix()
+    away = V((.8, -.6, 0)).normalized(); fz, fy_ = -away, V((0, 0, -1)); Rt = Matrix((fy_.cross(fz), fy_, fz)).transposed() @ LF.R.transposed()
+    come_to_rest(m, 'death', 'rod1', Rr[1], .44, .64); come_to_rest(m, 'death', 'rod2', Rr[2], .46, .66); come_to_rest(m, 'death', 'line', Rl, .48, .68); come_to_rest(m, 'death', 'lure', Rt, .5, .7)
+    r0e = [math.degrees(a) for a in (Rh.inverted() @ Rr[0]).to_euler('XYZ')]
 
     def last(t):
         r = seg(t, 0.02, 0.16); bite = seg(t, 0.2, 0.27); f = seg(t, 0.42, 0.66); q = r * (1 - f); sh = math.sin(t * 75) * bite * (1 - f); dim = seg(t, 0.72, 0.9); fk_ = max(bump(t, 0.3, 0.33, 0.36), bump(t, 0.38, 0.4, 0.43))
         return merge(nof, wax(t, 9, max(.02, 1 - dim)), tail(t, 1.0 - f), spin(60 * t), fingers(lambda k: 30 * f), {'chest': P(s=(max(0.08, 1 - 0.9 * fk_), 1, 1))},
                      {'body': P(loc=(0, 0.12 * r * (1 - f), 0.16 * q), rot=(-8 * q, 3 * sh, 0)), 'skirt': P(s=(1, 1, max(0.05, 1 - 0.95 * f))), 'head': P(loc=(0, -0.42 * f, -0.12 * f), rot=(-20 * q * (1 - bite) - 26 * bite * (1 - f) + 14 * f, 6 * sh, 14 * f)),
-                      'jaw': P(rot=(34 * r * (1 - bite) + 12 * f, 0, 0)), 'maw': P(s=max(0.03, (1 + 0.1 * r) * (1 - dim))), 'eyes': P(s=max(0.03, 1 + 0.2 * r - 1.2 * dim)), 'rod0': P(rot=(24 * bite - 10 * f, -34 * bite * (1 - f), -40 * bite + 20 * f)),
-                      'lure': P(s=max(0.35, 1 - 0.65 * bite)), 'armR': P(rot=(-34 * q + 10 * f, 34 * q + 8 * f, 0)), 'foreR': P(rot=(-26 * q + 6 * f, 0, 0)), 'armL': P(rot=(-34 * q + 10 * f, -34 * q - 8 * f, 0)), 'foreL': P(rot=(-26 * q + 6 * f, 0, 0)),
+                      'jaw': P(rot=(34 * r * (1 - bite) + 12 * f, 0, 0)), 'maw': P(s=max(0.03, (1 + 0.1 * r) * (1 - dim))), 'eyes': P(s=max(0.03, 1 + 0.2 * r - 1.2 * dim)), 'rod0': P(loc=tuple(r0l * f), rot=(24 * bite * (1 - f) + r0e[0] * f, -34 * bite * (1 - f) + r0e[1] * f, -40 * bite * (1 - f) + r0e[2] * f)),
+                      'lure': P(s=max(0.35, 1 - 0.65 * bite * (1 - f))), 'armR': P(rot=(-34 * q + 10 * f, 34 * q + 8 * f, 0)), 'foreR': P(rot=(-26 * q + 6 * f, 0, 0)), 'armL': P(rot=(-34 * q + 10 * f, -34 * q - 8 * f, 0)), 'foreL': P(rot=(-26 * q + 6 * f, 0, 0)),
                       'board': P(rot=(0, 0, 0)), 'orb0': P(loc=(0, 0, -0.72 * seg(t, 0.4, 0.7)), rot=(0, 0, 100 * seg(t, 0, 0.6))), 'orb1': P(loc=(0, 0, -1.05 * seg(t, 0.45, 0.8)), rot=(0, 0, -100 * seg(t, 0, 0.6)))})
     scatter2(m, tg, 2.3, last, hop=0.05)

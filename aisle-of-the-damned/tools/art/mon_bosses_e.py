@@ -1,14 +1,12 @@
-"""The Grand Closing's Doorbuster and Liquidator, third edition: rebuilt from nothing (they replace the ones in
-mon_bosses_c.py: this module is loaded after it). Kit: monlib.py + monlib_d.py.
+"""The Grand Closing's Doorbuster, third edition: rebuilt from nothing (it replaces the one in mon_bosses_c.py: this
+module is loaded after it). The Liquidator, who used to live here, is in mon_bosses_f.py. Kit: monlib.py + monlib_d.py.
 
 The Doorbuster is a crowd. Twenty-odd shoppers have been pushing at the same shop door since Thursday, and at some
 point they became one animal: a gorilla of coats and elbows whose head is the door itself. The shutter drum over the
 lintel has unrolled into two ram's horns, the shutter is half up, and inside it more shoppers are still trying to get
 out. Gran rides on top. She was first in line and she would like everyone to know it.
 
-The Liquidator sells shops. He rises out of a pool of black and red (he liquidates, and he is liquid), in a judge's wig made of
-till rolls, with a gavel that has an axe on the other side. In his left hand is lot 1: a little shop with the lights still
-on, and he is asking for bids. The signs of the shops he has closed hang from his chest.
+Shoppers at the front (expr=...) get mug(): a full face with an expression of its own. The rest get plainface().
 """
 import math, random, zlib
 from monlib import *

@@ -376,6 +376,12 @@ def dangle(m, bones, end, freq=1.4, damp=0.22, hang=1.0, floor=None, drive=None,
         m.d['dangles'].append(dict(b=b, d0=pts[i + 1] - pts[i], f=freq * (1 + 0.12 * i), z=damp, hang=hang, floor=floor, drive=drive, lim=lim, hinge=V(hinge).normalized() if hinge else None))
 
 
+def come_to_rest(m, clip, bone, R, t0, t1):
+    """A dangling bone stops swinging and turns to world rotation R between t0 and t1 of a clip: a tag that ends up flat on
+    the floor, still on its string."""
+    m.d.setdefault('lay', {})[(clip, bone)] = (t0, t1, _rotm(R).to_quaternion())
+
+
 def plant_ik(m, thigh, shin, foot, bend=(0, -1, 0), clips=('idle', 'attack', 'hit', 'cast', 'rage'), move=None):
     """Two-bone leg: in `clips` the foot bone stays exactly where it rests, whatever the body does. bend is the way the
     knee points. move(clip, t) -> (offset Vector, (rx, ry, rz)) or None gives a foot its own path in any clip."""
@@ -497,6 +503,9 @@ def _bake_motion(m):
                                 s['x'] = x1
                             dirn = s['x'] - piv
                             Rw = d_spring.rotation_difference(dirn).to_matrix() @ Rp @ Rown
+                            ly = m.d.get('lay', {}).get((cname, b))
+                            if ly:                                         # see come_to_rest()
+                                kl = ease(seg((i - 1 + u) / (nfr - 1), ly[0], ly[1])); Rw = Rw.to_quaternion().slerp(ly[2], kl).to_matrix() if kl > 0 else Rw
                             s['hist'].append((Rw, piv.copy()))
                         out[b] = _eul(Rp.inverted() @ Rw)
                     if run == runs - 1 or (loop and i == 0) or not loop:
