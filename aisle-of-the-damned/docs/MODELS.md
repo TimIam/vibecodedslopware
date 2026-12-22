@@ -184,7 +184,11 @@ node aisle-of-the-damned/tools/art/char-check.mjs        # now also: looks on th
 | mon_rat | Big rat [Root Cellar] |
 | mon_slime | Jelly blob, goods drop is Slime Jelly [Root Cellar] |
 | mon_turnip | Walking angry turnip [Root Cellar] |
-| mon_sporeling | Mushroom creature [Fungal Deeps] |
+| mon_sporeling | Mushroom creature |
+| mon_deep_sporeling | Sporeling in a violet hat too big for it, mint gill lights [Fungal Deeps] |
+| mon_spore_hulk | Shelf-fungus ape with a puffball back [Fungal Deeps] |
+| mon_deep_glowbat | Bat with gilled mushroom-cap wings, lit from inside [Fungal Deeps] |
+| mon_morel_stalker | Morel-headed ambusher with scythe arms; extra clip `lurk` [Fungal Deeps] |
 | mon_bat | Cave bat [Fungal Deeps] |
 | mon_skeleton | Skeleton with shopping basket shield [Bone Pantry] |
 | mon_ghoul | Hunched ghoul [Bone Pantry] |

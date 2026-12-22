@@ -29,6 +29,7 @@ export const BLOCKOUT_MODELS = new Set(['boss_forklift_wyrm', 'boss_freezerburn'
   // the finished monster pass (tools/art/monsters.py) covers every family model, so none of these need a stand-in now
   'mon_wolf', 'mon_boar', 'mon_crow', 'mon_wasp', 'mon_spider', 'mon_crab', 'mon_scarecrow', 'mon_shrunken', 'mon_repossessor', 'mon_bandit',
   'mon_vane_enforcer', 'mon_clockwork', 'mon_gremlin', 'mon_dustling', 'mon_wisp', 'mon_eel', 'mon_treant', 'mon_yeti', 'mon_drake',
+  'mon_deep_sporeling', 'mon_spore_hulk', 'mon_deep_glowbat', 'mon_morel_stalker',      // the Fungal Deeps (tools/art/mon_deeps.py)
   'mon_lost_umbrella', 'boss_lost_and_found', 'boss_doorbuster', 'boss_loss_leader', 'boss_liquidator']);
 const STAND_IN = {
   mon_wolf: ['mon_rat', 1.6], mon_boar: ['mon_rat', 1.7], mon_crow: ['mon_bat', 1], mon_wasp: ['mon_bat', 0.7], mon_spider: ['mon_rat', 1.1],
@@ -309,7 +310,7 @@ export function makeMonster(w, def, { x = 0, z = 0, level, team = TEAM.monsters,
     kind: 'monster', def, monId: def.id, rank: champion ? 'champion' : (rank || def.rank || 'normal'), boss: (rank || def.rank) === 'boss', champion: champion || def.rank === 'champion',
     model: cm.model, scale: (def.scale || 1) * cm.scale, tint: def.tint || null, hit: st.hit, specials: abil.filter(a => a.special), cdx: {},
     ccResist: Object.fromEntries(Object.entries(def.cc || {}).map(([k, v]) => [k, CC_RESIST_MULT[v] ?? 1])),
-    home: [x, z], camp, aggroR: ranged ? 12 : 9, dungeon, ranged,
+    home: [x, z], camp, aggroR: def.aggro || (ranged ? 12 : 9), dungeon, ranged,
   });
 }
 

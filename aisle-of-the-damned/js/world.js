@@ -561,10 +561,11 @@ M('mama_brine', 'Mama Brine', 'ooze', 'dun_root_cellar', [7, 7], B, ['slam', 'sl
 M('boss_root_king', 'The Rotting Root King', 'plant', 'dun_root_cellar', [7, 7], B, ['slam', 'root_vine', 'spore_cloud', 'summon'], { goods: ['mushroom_caps', 'truffles'],
   text: 'A giant turnip with nothing inside it but grey. The Shrink is under the market itself.' });
 // The Fungal Deeps (10), beneath Sporewood
-M('deep_sporeling', 'Deep Sporeling', 'fungal', 'dun_fungal_deeps', [10, 11], N, ['slam', 'spore_puff'], { goods: ['mushroom_caps'] });
-M('deep_bat', 'Deep Glowbat', 'bird', 'dun_fungal_deeps', [10, 11], N, ['bite', 'screech'], { model: 'mon_bat', tint: '#7ad0a0', goods: ['bat_wings'] });
+M('deep_sporeling', 'Deep Sporeling', 'fungal', 'dun_fungal_deeps', [10, 11], N, ['slam', 'spore_puff'], { model: 'mon_deep_sporeling', goods: ['mushroom_caps'] });
+M('deep_bat', 'Deep Glowbat', 'bird', 'dun_fungal_deeps', [10, 11], N, ['bite', 'screech'], { model: 'mon_deep_glowbat', goods: ['bat_wings'] });
+M('morel_stalker', 'Morel Stalker', 'fungal', 'dun_fungal_deeps', [11, 12], N, ['claw', 'cleave', 'gnaw'], { model: 'mon_morel_stalker', aggro: 6, goods: ['mushroom_caps'], text: 'Stands with the other mushrooms until you are close enough to regret it. The morel of the story: count the mushrooms.' });
 M('returns_clerk', 'Unreturned Clerk', 'humanoid', 'dun_fungal_deeps', [10, 12], N, ['shadow_bolt', 'heal_other'], { model: 'mon_bandit', tint: '#8a50c8', text: 'Mosskin clerks of the Returns desk, mad with waiting. Mez target, two per pack.' });
-M('spore_hulk', 'Spore Hulk', 'fungal', 'dun_fungal_deeps', [11, 12], N, ['slam', 'spore_cloud', 'burst'], { model: 'mon_sporeling', scale: 1.8 });
+M('spore_hulk', 'Spore Hulk', 'fungal', 'dun_fungal_deeps', [11, 12], N, ['slam', 'spore_cloud', 'burst'], { model: 'mon_spore_hulk' });
 M('gillmaster_fenn', 'Gillmaster Fenn', 'humanoid', 'dun_fungal_deeps', [12, 12], B, ['shadow_bolt', 'heal_other', 'lullaby', 'summon'], { tint: '#8a50c8' });
 M('puffball_choir', 'The Puffball Choir', 'fungal', 'dun_fungal_deeps', [12, 12], B, ['spore_cloud', 'lullaby', 'burst'], { model: 'mon_sporeling', scale: 1.5 });
 M('boss_mother_mycel', 'Mother Mycel', 'fungal', 'dun_fungal_deeps', [12, 12], B, ['slam', 'spore_cloud', 'summon', 'drain'], { goods: ['mushroom_caps', 'spore_flour'],
@@ -684,9 +685,9 @@ export const DUNGEONS = [
     lore: 'Old Returns\' desk, where everything given away comes back. Nothing has come back in a year, and the Returns steward has gone mad waiting.',
     recommended: { tank: 1, healer: 1, dps: 4, note: 'Two Unreturned Clerks per pack: bring a mezzer.' },
     rooms: [
-      { id: 'drain_tunnels', name: 'The Drain Tunnels', encounters: [{ monsters: [['deep_bat', 4]] }, { monsters: [['returns_clerk', 2], ['deep_sporeling', 2]], note: 'Mez one clerk, interrupt the other' }], boss: 'gillmaster_fenn' },
-      { id: 'choir_cavern', name: 'The Choir Cavern', encounters: [{ monsters: [['spore_hulk', 1], ['deep_sporeling', 3]], note: 'Hulks explode on death: tank faces it away' }], boss: 'puffball_choir' },
-      { id: 'returns_desk', name: 'The Returns Desk', encounters: [{ monsters: [['returns_clerk', 2], ['spore_hulk', 1]] }], boss: 'boss_mother_mycel' },
+      { id: 'drain_tunnels', name: 'The Drain Tunnels', encounters: [{ monsters: [['deep_bat', 4]] }, { monsters: [['returns_clerk', 2], ['deep_sporeling', 2]], note: 'Mez one clerk, interrupt the other' }, { monsters: [['morel_stalker', 1], ['deep_sporeling', 2]], note: 'One of these mushrooms is not a mushroom' }], boss: 'gillmaster_fenn' },
+      { id: 'choir_cavern', name: 'The Choir Cavern', encounters: [{ monsters: [['spore_hulk', 1], ['deep_sporeling', 3]], note: 'Hulks explode on death: tank faces it away' }, { monsters: [['morel_stalker', 2], ['deep_bat', 2]] }], boss: 'puffball_choir' },
+      { id: 'returns_desk', name: 'The Returns Desk', encounters: [{ monsters: [['returns_clerk', 2], ['spore_hulk', 1]] }, { monsters: [['spore_hulk', 1], ['morel_stalker', 1], ['deep_sporeling', 2]] }], boss: 'boss_mother_mycel' },
     ],
     bosses: [
       { monster: 'gillmaster_fenn', enrageSec: 240, mechanics: [
