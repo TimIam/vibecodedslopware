@@ -291,6 +291,11 @@ one model with a `tint` and `scale` from world.js, so each entry here covers a w
 | mon_ember_hound | A burning pallet as a dog: charred slats over fire, nail teeth and claws, a mane and tail of smoke |
 | mon_night_crew | Vane Night Crew: welding mask with a chalk grin, leather apron, gas bottles, blue cutting torch (`mflame`) and a mug it never spills |
 | mon_vane_enforcer | Vane Consolidated security: shared rig, red-and-gold uniform, riot shield with the Vane logo (a roof over a V) |
+| mon_shutter_guard | Closing-Time Guard: a roller shutter with arms, padlock for a mace, CLOSED sign [Grand Closing] |
+| mon_bargain_fiend | Doorbuster Devotee: starved queuer in pyjamas, floor-length arms, carrier bags for wings [Grand Closing] |
+| mon_shadow_shopper | Hooded thief with a barcode grin and a basket of stolen light [Grand Closing] |
+| mon_clearance_mannequin | Jointed shop dummy, a % sticker for a face, wields its own left arm [Grand Closing] |
+| mon_feral_cart | Shopping trolley with jaws in its basket [Grand Closing] |
 | mon_lost_umbrella | A flock of broken umbrellas that flap like bats |
 | mon_pantry_skeleton | Bone Pantry shelf-stocker: a plank of tins for shoulders, tins in the ribs, bean-tin hat, can opener and tin-lid shield (`tools/art/mon_pantry.py`, as the next three) |
 | mon_pantry_ghoul | Long-armed ghoul trussed like a roast in butcher's paper and twine, a jaw that opens too far on a violet light |

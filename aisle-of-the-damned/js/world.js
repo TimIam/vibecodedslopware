@@ -609,9 +609,11 @@ M('odd_sock', 'The Odd Sock', 'spirit', 'dun_lost_and_found', [27, 27], B, ['dra
 M('heap_of_unclaimed', 'The Heap of Unclaimed Things', 'mimic', 'dun_lost_and_found', [27, 27], B, ['slam', 'stomp', 'summon', 'burst'], { model: 'mon_mimic', scale: 3 });
 M('madam_claimtag', 'Madam Claimtag', 'spirit', 'dun_lost_and_found', [27, 27], B, ['drain', 'shrink', 'fear_caw', 'summon', 'shadow_bolt'], { model: 'boss_lost_and_found', goods: ['vanishing_crumbs', 'golden_coupon'] });
 // The Grand Closing (25 raid), Vane Consolidated's flagship
-M('closing_guard', 'Closing-Time Guard', 'construct', 'raid_grand_closing', [26, 27], N, ['slam', 'headbutt', 'harden'], { model: 'mon_golem', tint: '#7a2ac0' });
-M('doorbuster_devotee', 'Doorbuster Devotee', 'humanoid', 'raid_grand_closing', [26, 27], N, ['cleave', 'heal_other', 'roar'], { text: 'Mez target.' });
-M('shadow_shopper', 'Shadow Shopper', 'spirit', 'raid_grand_closing', [26, 27], N, ['drain', 'shrink'], { tint: '#18181c' });
+M('closing_guard', 'Closing-Time Guard', 'construct', 'raid_grand_closing', [26, 27], N, ['slam', 'headbutt', 'harden'], { model: 'mon_shutter_guard' });
+M('doorbuster_devotee', 'Doorbuster Devotee', 'humanoid', 'raid_grand_closing', [26, 27], N, ['cleave', 'heal_other', 'roar'], { model: 'mon_bargain_fiend', text: 'Mez target.' });
+M('shadow_shopper', 'Shadow Shopper', 'spirit', 'raid_grand_closing', [26, 27], N, ['drain', 'shrink'], { model: 'mon_shadow_shopper', scale: 1.15 });
+M('clearance_mannequin', 'Clearance Mannequin', 'construct', 'raid_grand_closing', [26, 27], N, ['slam', 'markdown'], { model: 'mon_clearance_mannequin', scale: 1.12, text: 'Marked down so often the stickers do the seeing. Hits you with its own left arm.' });
+M('feral_cart', 'Feral Cart', 'construct', 'raid_grand_closing', [26, 27], N, ['bite', 'gore'], { model: 'mon_feral_cart', text: 'Broke its coin chain on the first night of the sale.' });
 M('the_doorbuster', 'The Doorbuster', 'construct', 'raid_grand_closing', [28, 28], B, ['gore', 'stomp', 'harden', 'summon'], { model: 'boss_doorbuster' });
 M('loss_leader', 'The Loss Leader', 'spirit', 'raid_grand_closing', [28, 28], B, ['shrink', 'drain', 'ambush', 'fear_caw'], { model: 'boss_loss_leader' });
 M('the_liquidator', 'The Liquidator', 'construct', 'raid_grand_closing', [28, 28], B, ['cleave', 'markdown', 'roar', 'summon', 'stomp'], { model: 'boss_liquidator', goods: ['golden_coupon', 'crater_glass'],
@@ -834,9 +836,9 @@ export const DUNGEONS = [
     lore: 'Vane Consolidated\'s flagship, where the Liquidator has been running a closing-down sale on the whole world. The deals are to die for.',
     recommended: { tank: 2, healer: 3, dps: 7, note: 'Two groups of six. Two tanks, three healers, at least two mezzers.' },
     rooms: [
-      { id: 'front_doors', name: 'The Front Doors', encounters: [{ monsters: [['closing_guard', 3], ['doorbuster_devotee', 2]] }], boss: 'the_doorbuster' },
-      { id: 'stockroom_dark', name: 'The Dark Stockroom', encounters: [{ monsters: [['shadow_shopper', 4], ['doorbuster_devotee', 2]] }], boss: 'loss_leader' },
-      { id: 'liquidation_floor', name: 'The Liquidation Floor', encounters: [{ monsters: [['closing_guard', 2], ['doorbuster_devotee', 3]] }], boss: 'the_liquidator' },
+      { id: 'front_doors', name: 'The Front Doors', encounters: [{ monsters: [['feral_cart', 2], ['closing_guard', 1], ['doorbuster_devotee', 2]] }], boss: 'the_doorbuster' },
+      { id: 'stockroom_dark', name: 'The Dark Stockroom', encounters: [{ monsters: [['clearance_mannequin', 2], ['shadow_shopper', 2], ['doorbuster_devotee', 2]] }], boss: 'loss_leader' },
+      { id: 'liquidation_floor', name: 'The Liquidation Floor', encounters: [{ monsters: [['closing_guard', 1], ['clearance_mannequin', 1], ['feral_cart', 1], ['doorbuster_devotee', 2]] }], boss: 'the_liquidator' },
     ],
     bosses: [
       { monster: 'the_doorbuster', enrageSec: 420, mechanics: [
