@@ -13,7 +13,8 @@ import * as Prefs from './ui-prefs.js';
 import * as Keys from './ui-keys.js';
 import { glyph, emoteIcon, classCrest, legendaryIcon } from './ui-icons.js';
 import { LEGENDARIES, LEGENDARY_CHAINS } from './story.js';
-import { CLASSES } from './classes.js';
+import { CLASSES, COMBAT } from './classes.js';
+import { RESPAWN } from './camps.js';
 import { FIXTURES } from './data.js';
 import { KITS } from './field-kits.js';
 import { moveIcon, moveHint, moveStats } from './ui-pvp.js';
@@ -41,13 +42,15 @@ export const TOPICS = [
     body: () => 'Outside safe towns, anyone can attack you. Right-click a nearby player or choose <b>Attack</b>. Your field skills appear when combat starts. See the PvP page in the Handbook {help}. Lock your valuables first. You start with <b>6 locks</b>. In exchange you find about 30% more loot, and better loot.',
     when: c => c.pvp && c.mode === 'field', hold: 26 },
   { id: 'quest', cat: 'basics', title: 'Work for hire', icon: ['scroll', 'amber'],
-    body: () => 'Anyone with a gold <b class="qm">!</b> has a job for you. Walk up and press {interact}, or click them. Quests pay gold and goods for your shelves; killing monsters is how you level.',
+    body: () => 'Walk up to a gold <b class="qm">!</b> and press {interact}. Select an objective in the tracker or press {quests} and choose <b>Pin</b> to aim the arrow. Unpin to resume automatic guidance.',
     when: c => (c.mode === 'field' || c.mode === 'town') && c.G.interactables().some(i => /\[!\]/.test(i.label || '') && c.dist(i) < 16), start: c => ({ n: count(c.ch.quests.active) }), done: (c, s) => count(c.ch.quests.active) > s.n },
   { id: 'target', cat: 'combat', title: 'Pick a fight', icon: ['sword', 'crimson'],
     body: () => '<b>Right-click a monster to attack it.</b> Left-click only selects it, and {target} selects the nearest one; any skill starts the fight too. Its level is on its nameplate: a few levels above yours is a bad idea. {esc} lets go of a target.',
     when: c => c.mode !== 'town' && c.G.world?.ents.some(e => hostile(c.G, e) && !e.grubb && c.dist(e) < 16), done: c => hostile(c.G, c.G.target) },
   { id: 'skills', cat: 'combat', title: 'Skills', icon: ['bolt', 'buff'],
-    body: c => `{skills} use your skills: hover one to read what it does. Grey ones are learned at later levels. Each costs ${esc(c.h.resName || 'your resource')} and has a cooldown, so open with the big one and keep swinging.`,
+    body: c => c.ch.cls === 'butcher' ? 'Right-click a monster to swing for free. Dealing or taking damage builds Rage. Spend 25 Rage on {skill1} Prime Cut.' :
+      c.ch.cls === 'greeter' ? 'While alone in the field, target a monster and press {skill7} for Door Chime. Press {skill1} to heal yourself or a friendly target.' :
+      `{skills} use your skills. Hover over one to see its ${esc(c.h.resName || 'resource')} cost and cooldown. Grey ones unlock at later levels.`,
     when: c => hostile(c.G, c.G.target), start: c => ({ k: c.ch.kills || 0 }), done: (c, s) => (c.ch.kills || 0) > s.k },
   { id: 'loot', cat: 'loot', title: 'Loot', icon: ['crate', 'crate'],
     body: () => 'Monsters drop gear for you and goods for your store. Click a drop to pick it up. The beam is its rarity: grey, white, <span class="r-uncommon">green</span>, <span class="r-rare">blue</span>, <span class="r-epic">purple</span>, <span class="r-legendary">orange</span>.',
@@ -71,7 +74,7 @@ export const TOPICS = [
     body: () => 'You may hold one primary craft at a time ({craft}). Crafted gear rolls a quality from 94 to 101, and 100 or better is yellow masterwork. Switching crafts throws the old skill away, so choose once.',
     when: c => panelOpen('craft') || (c.ch.prof.known.length > 0 && !c.ch.prof.primary), done: c => !!c.ch.prof.primary, hold: 45 },
   { id: 'map', cat: 'basics', title: 'The Long Counter', icon: ['map', 'sand'],
-    body: () => '{map} opens the world map. Roads you can take right now are green: click one to travel, when you are out of combat. Scroll to zoom the map and drag to move it.',
+    body: () => 'Click the minimap or open {map} and choose Local. Walking reveals nearby ground. Click explored ground to set a flag on the compass. Scroll to zoom and drag to pan. Choose World to travel along a green road out of combat.',
     when: c => c.ch.level >= 2 && c.mode === 'field' && !c.G.inCombat(), done: () => panelOpen('map'), hold: 40 },
   { id: 'town', cat: 'store', title: 'Brindlemarket', icon: ['sign', 'amber'],
     body: () => 'The trade city, and nobody can be attacked inside it. Every building here can be rented or bought: walk up to any door and press {interact}. The Market Square has the pawnbroker (15% of an item\'s worth), the Lettings office and the stalls; the Guild Hall forms groups. <kbd>P</kbd> opens the Property page.',
@@ -249,6 +252,10 @@ const RULES = [
   ['Town markets', 'Gold dots on the compass mark traders. Every town and field hub has eleven trades. Choose <b>Find a trade</b> at any counter to walk to another shopkeeper. Unleased buildings also have shops inside. Weapons and armor match the local level range. Later towns carry better gear and stronger brews.'],
   ['Rarity', '<span class="r-poor">poor</span> &middot; <span class="r-common">common</span> &middot; <span class="r-uncommon">uncommon</span> &middot; <span class="r-rare">rare</span> &middot; <span class="r-epic">epic</span> &middot; <span class="r-legendary">legendary</span> &middot; <span class="r-masterwork">masterwork</span> (crafted, quality 100+). Nothing binds: anything can be sold, shelved or traded.'],
   ['Levels', 'Level 25 is the cap. Killing monsters is how you level; quests mostly pay gold and goods. Dungeons open at 5, 10, 15, 20 and 25 and want a group of six.'],
+  ['Monster camps', `Red rings on the minimap show nearby camps. Ordinary monsters return after ${RESPAWN.normal} seconds and champions after ${RESPAWN.champion} seconds. Move at least ${RESPAWN.clearance} m from the marked spawn point. Outside the ring you can wait or hunt elsewhere. The timer keeps running while you explore this zone.`],
+  ['Butcher Rage', `Right-click for free cleaver swings. Every 100 damage dealt earns ${COMBAT.rageFromDealt*100} Rage and every 100 taken earns ${COMBAT.rageFromTaken*100}. Prime Cut costs 25. After ${COMBAT.outOfCombat} seconds out of combat, Rage drains at ${COMBAT.rageDecay} per second.`],
+  ['Health recovery', `After ${COMBAT.healDelay} seconds without combat you recover ${COMBAT.healRate*100}% of maximum health per second. You can keep moving. Attacking or getting hit restarts the timer.`],
+  ['Solo Greeter', 'Door Chime hits one monster from up to 18 m away every 4 seconds. Use its extra button while alone in the field. Have a Nice Day remains your heal.'],
   ['Crowd control', 'Lasts 2.5 times as long on monsters as on players. Diminishing returns per kind: full, half, a quarter, then immune for 15 seconds.'],
   ['PvE servers', 'Players cannot attack each other. Dying sends you back with everything you carried.'],
   ['PvP servers', 'Brindlemarket and the green circles around starting plazas are safe. Outside them, any player can attack. Right-click a nearby player or choose Attack. See the PvP page for each class’s four field skills. You have 100 PvP health, even against several enemies. Escape beyond 15 m or return to safety. You drop unlocked items when killed. The Duel Post in town offers practice against a computer rival. Equipped gear stays with you. You start with 6 locks and 25 slots. The Bag of Holding On adds two slots and a seventh lock for goods or materials.'],

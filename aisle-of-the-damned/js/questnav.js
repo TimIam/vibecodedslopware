@@ -12,6 +12,8 @@
 // nothing else is left (they never run out).
 //
 // pickQuestTarget(ctx) -> { kind: 'objective' | 'turnin' | 'offer', x, z, label, quest, questId, zone, via? } or null
+//   ctx.pin (from resolvePin) restricts the result to one quest. For an unmapped
+//   step it returns {kind:'hint', quest, questId, label} without coordinates.
 //   ctx: { level, quests (quests.js state), counts ({ itemId: qty } in the bag), zone ('town', a zone id, or null
 //          where there is nothing to point at), x, z (the hero),
 //          npcs: [{ id, x, z, name? }], mobs: [{ mon, x, z }], nodes: [{ mat, x, z }], exits: [{ to, x, z, label? }],
@@ -79,8 +81,17 @@ function objectiveSpot(q) {
     default: return null;   // a delivery you do not carry yet: nothing on the map to walk to
   }
 }
-function storySpot(step) {
+function storySpot(step,ctx) {
   if (!step) return null;
+  if (step.type === 'gather') {
+    const material = Q.storyFindFor(ctx.quests,step.profession);
+    if (material?.item === step.item) return { type:'profession', id:step.profession, name:material.name };
+    return { type:'node', id:step.item, name:W.ALL_NODES.find(n=>n.id===step.item)?.name || step.item.replaceAll('_',' ') };
+  }
+  if (step.type === 'sell_in_shop') {
+    if (step.orVendor && !ctx.store && ctx.npcs?.some(n=>n.id==='vendor')) return {type:'npc',id:'vendor',name:'Pawnbroker'};
+    return {type:'store', name:'Your store', home:ctx.storeZone};
+  }
   if (step.type === 'talk' || step.type === 'deliver') { const id = step.npc || step.to; return id ? { type: 'npc', id, name: npcName(id), home: npcHome(id) } : null; }
   if (step.type === 'kill' && step.target) { const m = W.monsterById(step.target); return m ? { type: 'mon', id: m.id, name: m.name, home: monHome(m.id) } : null; }
   if (step.type === 'dungeon' && step.dungeon && W.DUNGEON[step.dungeon]) return { type: 'dungeon', id: step.dungeon, name: W.DUNGEON[step.dungeon].name, home: W.DUNGEON[step.dungeon].entrances?.[0] || null };
@@ -94,15 +105,17 @@ function findHere(spot, ctx) {
   if (spot.type === 'npc') list = (ctx.npcs || []).filter(n => n.id === spot.id);
   else if (spot.type === 'mon') {
     list = (ctx.mobs || []).filter(m => m.mon === spot.id);
+    if (list.some(m => !m.respawn)) list = list.filter(m => !m.respawn);
     // a dungeon boss: its door, when it is here
     const m = W.monsterById(spot.id);
     if (!list.length && m && W.DUNGEON[m.zone]) list = (ctx.dungeons || []).filter(x => x.dungeon === m.zone);
   } else if (spot.type === 'node') list = (ctx.nodes || []).filter(n => n.mat === spot.id);
+  else if (spot.type === 'profession') list = (ctx.nodes || []).filter(n=>n.prof === spot.id);
   else if (spot.type === 'dungeon') list = (ctx.dungeons || []).filter(x => x.dungeon === spot.id);
   else if (spot.type === 'store' && ctx.store) list = [ctx.store];
   let best = null, bd = Infinity;
   for (const p of list) { const k = d(p); if (k < bd) { bd = k; best = p; } }
-  return best ? { x: best.x, z: best.z, dist: bd } : null;
+  return best ? { x: best.x, z: best.z, dist: bd, ...(best.respawn && { respawn:best.respawn }) } : null;
 }
 // The exit toward a zone, with the hop count, or null.
 function exitToward(home, ctx) {
@@ -120,10 +133,12 @@ export function questCandidates(ctx) {
   const add = (tier, spot, base) => {
     if (!spot) return;
     const here = findHere(spot, ctx);
-    if (here) { out.push({ ...base, tier, x: here.x, z: here.z, rank: here.dist, label: base.label || spot.name, zone: ctx.zone }); return; }
-    if (!spot.home || spot.home === ctx.zone) return;
-    const ex = exitToward(spot.home, ctx);
-    if (ex) out.push({ ...base, tier: tier + 3, x: ex.x, z: ex.z, rank: ex.hops * HOP + ex.dist, label: `${base.label || spot.name} (${placeName(spot.home)})`, zone: spot.home, via: ex.via });
+    if (here) { out.push({ ...base, tier, x: here.x, z: here.z, rank: here.dist, label: base.label || spot.name, zone: ctx.zone,
+      ...(here.respawn && { respawn:here.respawn }) }); return; }
+    const home = spot.type === 'store' ? ctx.storeZone : spot.home;
+    if (!home || home === ctx.zone) return;
+    const ex = exitToward(home, ctx);
+    if (ex) out.push({ ...base, tier: tier + 3, x: ex.x, z: ex.z, rank: ex.hops * HOP + ex.dist, label: `${base.label || spot.name} (${placeName(home)})`, zone: home, via: ex.via });
   };
   // accepted world quests: objectives (tier 1) and hand-ins (tier 2)
   for (const id of Object.keys(st.active || {})) {
@@ -143,10 +158,11 @@ export function questCandidates(ctx) {
   }
   // the story: the step you are on
   for (const s of Q.storyActive(st)) {
-    const spot = storySpot(s.step);
+    const spot = storySpot(s.step,ctx);
     if (spot) add(1, spot, { kind: 'objective', quest: s.line.title, questId: s.line.id, label: spot.type === 'npc' ? `Talk to ${spot.name}` : spot.name });
   }
   // quests on offer that suit the level (tier 3 here, tier 5 elsewhere); repeatables trail by a tier band
+  if (ctx.pin) return out.filter(o=>o.questId === ctx.pin.id);
   const day = Math.floor((ctx.now ?? Date.now()) / 86400000);
   for (const q of W.QUESTS) {
     if (st.active?.[q.id] || level < q.minLevel) continue;
@@ -167,7 +183,19 @@ export function questCandidates(ctx) {
 export function pickQuestTarget(ctx) {
   if (!ctx || !ctx.zone) return null;
   const c = questCandidates(ctx)[0];
-  if (!c) return null;
+  // A shop task, a depleted node or a level gate has no point to aim at.
+  // Keep the player's objective visible without sending them on a different quest.
+  if (!c) return ctx.pin ? { kind:'hint', questId:ctx.pin.id, quest:ctx.pin.title, label:ctx.pin.hint } : null;
   const { tier, rank, ...t } = c;
   return t;
+}
+
+// Resolve against the current log on every quest update so a pin follows the
+// whole chain, including hand-ins, and expires on completion or abandonment.
+export function resolvePin(log, id) {
+  if (!id) return null;
+  const s = log.story.find(s=>s.id === id);
+  if (s) return {id, title:s.title, hint:s.step.text};
+  const q = log.quests.find(q=>q.quest.id === id);
+  return q ? {id, title:q.quest.title, hint:q.done ? 'Hand in to '+q.turnIn : q.text} : null;
 }

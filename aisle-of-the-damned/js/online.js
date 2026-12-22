@@ -132,8 +132,11 @@ export async function joinServer({ ruleset, name, cls, race }) {
 export async function loadCharacter(name) {
   try { const all = JSON.parse(localStorage.getItem(SAVE_KEY) || '{}'); return all[name] || null; } catch { return null; }
 }
-export async function saveCharacter(ch) {
+export function saveLocalCharacter(ch) {
   try { const all = JSON.parse(localStorage.getItem(SAVE_KEY) || '{}'); all[ch.name] = ch; localStorage.setItem(SAVE_KEY, JSON.stringify(all)); } catch { }
+}
+export async function saveCharacter(ch) {
+  saveLocalCharacter(ch);
   if (charId && ch.pos && !(isOnline() && server.ruleset === 'pvp')) await tryNet('heartbeat', charId, [ch.pos.x, 0, ch.pos.z], ch.zone || null);
 }
 

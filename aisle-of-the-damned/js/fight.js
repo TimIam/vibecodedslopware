@@ -8,7 +8,7 @@
 // Grubb's encounter lives in js/grubb.js. Pure: no DOM, no three.
 import * as C from './combat.js';
 import { STATUS_SPEED } from './projectiles.js';
-import { CLASSES, CC_RULES, ARMOR, MAX_LEVEL } from './classes.js';
+import { CLASSES, CC_RULES, ARMOR, MAX_LEVEL, COMBAT } from './classes.js';
 import { ABILITIES as MON_ABILITIES, CC_RESIST_MULT } from './world.js';
 import { CONSUMABLES, consumableUse, STAT_NAMES } from './items.js';
 import { wearFactor } from './economy.js';
@@ -565,10 +565,11 @@ export function dressPets(w) {
 // Advance the fight: AI first (done by the caller), then combat.js, then events -> w.fx for the renderer.
 // Movement is the caller's (collision-aware); combat.js only moves dashes, leaps, pulls and pets.
 // The caller empties w.fx at the start of its frame (AI may add events before this runs).
+export function recoveryDelay(w,e) { return Math.max(0, COMBAT.healDelay - (w.t - e.lastCombatAt)); }
 export function stepWorld(w, dt) {
   for (const e of w.entities) { if (e.swing > 0) e.swing = Math.max(0, e.swing - dt); }
   // out-of-combat regeneration for players and companions (combat.js has none)
-  for (const e of w.entities) if (e.alive && !e.isMonster && !e.isPet && w.t - e.lastCombatAt > 6 && e.hp < e.maxHp) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * 0.04 * dt);
+  for (const e of w.entities) if (e.alive && !e.isMonster && !e.isPet && w.t - e.lastCombatAt > COMBAT.healDelay && e.hp < e.maxHp) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * COMBAT.healRate * dt);
   const held = w.entities.filter(e => e.move).map(e => [e, e.x, e.y]);
   C.step(w, dt);
   for (const [e, x, y] of held) { e.x = x; e.y = y; }          // the caller already moved these with collision

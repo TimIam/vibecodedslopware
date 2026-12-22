@@ -295,6 +295,7 @@ const ABILITY = {
   family_pack: g.basket,
   // greeter
   have_a_nice_day: g.smiley,
+  door_chime: at(-3, 1, 0.93, -16, g.bell) + at(8, -4, 0.72, 10, g.bolt),
   song_free_samples: g.notes + sparkle(-12, -12, 0.55, '#ffe27a') + sparkle(13, 12, 0.45, '#ffe27a'),
   welcome_mat: g.mat,
   song_express_lane: at(-6, 0, 0.95, 0, g.note) + at(8, 2, 0.62, 0, P('yellow', CHEV)) + at(14, 2, 0.62, 0, P('yellow', CHEV)),

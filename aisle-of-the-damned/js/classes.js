@@ -78,6 +78,15 @@ export const COMBAT = {
   rageFromDealt: 0.22,
   rageFromTaken: 0.12,
   rageDecay: 3,
+  healDelay: 6,
+  healRate: 0.04,
+};
+
+// An extra field action, outside the six class slots used in duels and groups.
+export const SOLO_CHIME = {
+  id: 'door_chime', name: 'Door Chime', unlock: 1, type: 'attack', target: 'enemy',
+  range: 18, cooldown: 4, cost: 32, damage: 62, school: 'magic',
+  description: 'Strike one monster with a burst of sound from up to 18 m away. Available while adventuring alone in the field.',
 };
 
 // --------------------------------------------------------------------------------------
@@ -148,7 +157,7 @@ export const CLASSES = {
     abilities: [
       { id: 'prime_cut', name: 'Prime Cut', unlock: 1, type: 'attack', target: 'enemy', range: 3.5, cooldown: 7, cost: 25,
         damage: 95, school: 'physical',
-        description: 'The big chop. Heavy single hit.' },
+        description: 'Heavy single hit. Right-click to swing for free. Dealing and taking damage build the 25 Rage you need.' },
       { id: 'hamstring_hook', name: 'Hamstring Hook', unlock: 3, type: 'attack', target: 'enemy', range: 3.5, cooldown: 10, cost: 10,
         damage: 25, school: 'physical', cc: { kind: 'snare', duration: 7, slow: 0.45 },
         description: 'Hook the back of the knee. SNARE: 45% slower for 7 s.' },

@@ -277,7 +277,9 @@ function applyHp(w, src, tgt, v, school) {
   if (tgt.isMonster && v > 0) { const b = tgt.dmgBy ||= { player: 0, guard: 0 }; b[src.kind === 'guard' ? 'guard' : 'player'] += took; }
   if (src.res.type === 'rage') src.res.cur = Math.min(src.res.max, src.res.cur + v * COMBAT.rageFromDealt);
   if (tgt.res.type === 'rage') tgt.res.cur = Math.min(tgt.res.max, tgt.res.cur + v * COMBAT.rageFromTaken);
-  if (tgt.hp <= 0) kill(w, tgt, src);
+  // Fractional damage must not leave a monster standing with less than one
+  // point. Use the normal death event for loot, XP, quests and respawns.
+  if (tgt.hp <= 0 || (tgt.isMonster && tgt.hp < 1 && !(tgt.hpFloor > 0))) kill(w, tgt, src);
 }
 
 function endCC(w, f, kind, why) {

@@ -27,7 +27,10 @@ import * as Net from './online.js';
 import { connectField, exposed } from './field-session.js';
 import { PLAZA_R } from './zone.js';
 import { lakeRadius } from './water.js';
-import { pickQuestTarget } from './questnav.js';   // the quest arrow's target: next objective, hand-in or quest for your level
+import { pickQuestTarget, resolvePin } from './questnav.js';
+import { questMobs, spawnHint, distanceToSpawn, RESPAWN } from './camps.js';
+import { COMBAT } from './classes.js';
+import { localChart } from './ui-local-map.js';
 import { init as initPvP } from './pvp.js';
 import { KITS, hasSight } from './field-kits.js';
 import { moveIcon, moveHint, moveStats } from './ui-pvp.js';
@@ -63,6 +66,9 @@ if (['vibecodedslopware.com', 'www.vibecodedslopware.com', 'vibecodedslopware.ve
 await Net.init();
 const URLP = new URLSearchParams(location.search);   // tests: ?seed=N fixes the game seed, ?frozen starts with the real-time sim held (see __ad.freeze)
 const G = createGame({ seed: Number(URLP.get('seed')) || (Date.now() % 100000) + 1 });
+window.addEventListener('pagehide', () => {
+  if (G.mode !== 'title' && G.char && G.hero && G.shop) Net.saveLocalCharacter(G.snapshot());
+});
 G.ui = null;
 UIProp.init({ G, num: UI.num });
 
@@ -603,7 +609,7 @@ function renderHud(force) {
   showOpponents();
   if (!G.hero || !G.char) return;
   const h = G.hero, c = G.char, w = G.world;
-  if (c.level !== lastLevel) {
+  if (c.level !== lastLevel || $('#skillbar').childElementCount !== G.abilityList().length) {
     const was = lastLevel; lastLevel = c.level; buildSkillbar();
     if (was && c.level > was) { if (UI.automated) { const ns = G.abilityList().filter(a => a.unlock > was && a.unlock <= c.level).map(a => a.name); UI.banner(`Level ${c.level}`, ns.length ? `New skill${ns.length > 1 ? 's' : ''}: ${ns.join(', ')}` : '', 'gold'); } else UI.Toasts.levelUp(was); }   // the level-up card: what grew, new skills, what opens (js/ui-toasts.js)
   }
@@ -613,7 +619,9 @@ function renderHud(force) {
   setBar('#me .hp', h.hp, h.maxHp);
   $('#hud').classList.toggle('lowhp', h.hp > 0 && h.hp < h.maxHp * 0.3);
   const rb = $('#me .res'); rb.className = 'bar res ' + (h.res.type || '');
-  setBar('#me .res', h.res.cur, h.res.max, `${Math.round(h.res.cur)} ${h.resName || ''}`);
+  const rage = h.res.type === 'rage';
+  setBar('#me .res', h.res.cur, h.res.max, `${rage ? Math.floor(h.res.cur) : Math.round(h.res.cur)} ${h.resName || ''}`);
+  combatInfo(w,h);
   setBar('#me .xp', c.xp, G.xpToNext(c.level));
   setBar('#xpbar', c.xp, G.xpToNext(c.level));
   $('#gold').textContent = UI.fmtPurse(c.gold);
@@ -679,7 +687,9 @@ function renderHud(force) {
   // quest tracker
   const ql = G.questLog();
   UI.hudTick(G, ql);   // toasts, handbook tips, changing tooltips (js/ui.js)
-  const tr = ql.story.map(s => `<div class="t">${esc(s.title)} (${s.stepNo}/${s.steps})</div><div class="s">${esc(s.step.text)}${s.n > 1 ? ` ${s.count}/${s.n}` : ''}</div>`).join('') + ql.quests.slice(0, 5).map(q => `<div class="t">${esc(q.quest.title)}</div><div class="s ${q.done ? 'done' : ''}">${esc(q.text)}: ${q.have}/${q.n}${q.done ? ` - turn in to ${esc(q.turnIn)}` : ''}</div>`).join('');
+  const pin = resolvePin(ql, c.flags.questPin);
+  if (!pin) delete c.flags.questPin;
+  const tr = trackerRows(ql,pin);
   const bod = G.bodyHere?.(), here = G.mode === 'field' ? G.zoneId : G.mode;
   const trB = bod ? `<div class="t body">Your body (${bod.items.length} stack${bod.items.length > 1 ? 's' : ''})</div><div class="s">${esc(G.zoneName(bod.zone))}${bod.zone === here && G.hero ? ', ' + Math.round(Math.hypot(bod.x - G.hero.x, bod.z - G.hero.z)) + ' m' : ''} · ${Corpse.clock(bod)} left${bod.ruleset === 'pvp' ? ' · anyone can loot it' : ''}</div>` : '';
   const trEl = $('#tracker'); if (trEl._h !== trB + tr) { trEl.innerHTML = trB + tr; trEl._h = trB + tr; }
@@ -700,7 +710,7 @@ function renderHud(force) {
     [...$('#buildbtns').children].forEach(b => b.classList.toggle('on', build.type === b.dataset.type));
   }
   renderPanels(force);
-  questArrow();
+  questArrow(pin);
   drawCompass();
   if (G.deathReport && ($('#death').classList.contains('hidden') || $('#death')._sig !== deathSig(G.deathReport))) showDeath(G.deathReport);   // again when the server's body comes back
   if (G.popup && UI.Cards.story(G.popup)) { G.popup = UI.Cards.reading(); if (!G.popup) $('#popup').classList.add('hidden'); }   // in a fight a story page waits as a card (js/ui-cards.js)
@@ -725,6 +735,26 @@ function hudPortrait(sel, key, make, lvl) {
   if (p._k !== key) { p._k = key; p.querySelector('.pic').innerHTML = make(); }
   const l = p.querySelector('.lvl'); if (l.textContent !== String(lvl)) l.textContent = lvl;
 }
+function combatInfo(w,h) {
+  const lines = [];
+  if (h.alive && !G.pvp?.active && (G.mode === 'field' || G.mode === 'dungeon')) {
+    const enemy = G.target?.kind === 'monster' && G.target.alive;
+    if (enemy && h.res.type === 'rage') {
+      const cut = G.abilityList()[0];
+      if (h.res.cur < cut.cost) lines.push('Right-click to swing · Deal or take damage for Rage',
+        `Prime Cut needs ${Math.ceil(cut.cost-h.res.cur)} more Rage`);
+      else if (!F.cooldownLeft(w,h,cut.id)) lines.push(`[${UI.Keys.label('skill1')}] Prime Cut ready`);
+    } else if (G.canChime() && G.char.level < 4 && (enemy || !G.char.kills)) {
+      lines.push(`[${UI.Keys.label('skill7')}] Door Chime · Solo ranged attack`);
+    }
+    if (h.hp < h.maxHp) {
+      const left = Math.ceil(F.recoveryDelay(w,h));
+      lines.push(left ? `Healing in ${left}s without combat` : `Recovering ${COMBAT.healRate*100}% health per second`);
+    }
+  }
+  const box = $('#combat-info'), text = lines.join('\n');
+  if (box.textContent !== text) box.textContent = text;
+}
 function drawCompass() {
   const cv = $('#compass'), cx = cv.getContext('2d'), Wd = 120, R = 56;
   cx.setTransform(cv.width / Wd, 0, 0, cv.width / Wd, 0, 0);
@@ -734,6 +764,39 @@ function drawCompass() {
   const mark = (wx, wz, color, txt) => { const [dx, dy] = dirOf(wx, wz); cx.fillStyle = color; cx.font = 'bold 11px sans-serif'; cx.textAlign = 'center'; cx.fillText(txt, dx * (R - 9), dy * (R - 9) + 4); };
   mark(0, -1, '#fff', 'N');
   const scale = R / 30;
+  // Match the ring to the nearest defeated monster's home, even after a chase.
+  const camp = $('#camp-info');
+  let info = '', waiting = null, best = 30;
+  if (G.mode === 'field' && !G.pvp?.active) {
+    for (const rs of G.respawns) {
+      const d = distanceToSpawn(G.hero,rs.m);
+      if (d <= best) { best = d; waiting = rs; }
+    }
+    const nearby = new Set();
+    cx.save(); cx.beginPath(); cx.arc(0,0,R,0,Math.PI*2); cx.clip();
+    const ring = (p,r,color) => {
+      const d = distanceToSpawn(G.hero,p), [x,z] = dirOf(p.x-G.hero.x,p.z-G.hero.z);
+      cx.beginPath(); cx.arc(x*d*scale,z*d*scale,r*scale,0,Math.PI*2);
+      cx.fillStyle = color+'22'; cx.fill(); cx.strokeStyle = color; cx.lineWidth = 1.2; cx.stroke();
+    };
+    for (const e of G.world.ents) {
+      const c = e.spawn?.camp;
+      if (!e.alive || !c || nearby.has(c) || distanceToSpawn(G.hero,c)>30) continue;
+      nearby.add(c);
+      ring(c,5,'#ec8268');
+    }
+    if (waiting) {
+      const color = best < RESPAWN.clearance ? '#ffbe55' : '#9ee790';
+      ring(waiting.m,RESPAWN.clearance,color);
+      ring(waiting.m,1.9,color);
+      const name = W.MONSTER[waiting.m.def]?.name || 'Monster';
+      info = name+' · '+Math.round(best)+' m\n'+spawnHint(waiting,G.hero,G.time);
+    } else if (nearby.size) {
+      info = 'Monster camp'+(nearby.size>1?'s':'')+' nearby · Red rings on map';
+    }
+    cx.restore();
+  }
+  if (camp.textContent !== info) camp.textContent = info;
   const dot = (x, z, col, r = 2.5) => { const dx = x - G.hero.x, dz = z - G.hero.z; if (Math.hypot(dx, dz) > 30) return; const [sx, sy] = dirOf(dx, dz); const l = Math.hypot(dx, dz) * scale; cx.fillStyle = col; cx.beginPath(); cx.arc(sx * l, sy * l, r, 0, 7); cx.fill(); };
   for (const p of G.nearMarket(30)) if (p.trade) dot(p.x,p.z,'#ffcb61',2.2);
   // a chevron on the rim pointing at something farther than the map shows (at the spot itself when it is on the map)
@@ -773,8 +836,13 @@ function drawCompass() {
   }
   for (const o of G.otherBodies || []) if (G.mode === 'field' && o.zone === G.zoneId) dot(o.x, o.z, '#ff9a9a', 3);
   if (G.mode === 'dungeon' && G.floor) { const b = G.floor.rooms.at(-1); arrow(b.cx, b.cz, '#ff9a40', 'boss'); arrow(G.portal.x, G.portal.z, '#60ffff', 'exit'); for (const e of G.world.ents) if (e.kind === 'monster' && e.alive) dot(e.x, e.z, e.boss ? '#ffb040' : '#ff4a4a'); for (const g of G.ground) dot(g.x, g.z, D.RARITY[g.item.rarity]?.color || '#fff', 1.5); }
-  const qt = QA.on && QA.target;
+  const qt = QA.on && !G.pvp?.active && QA.target?.kind !== 'hint' && QA.target;
   if (qt && (G.mode === 'field' || G.mode === 'town')) quest(qt);
+  const flag = G.survey?.waypoint;
+  if (flag) {
+    if (Math.hypot(flag.x-G.hero.x,flag.z-G.hero.z)>26) arrow(flag.x,flag.z,'#6ceaf3','flag');
+    else dot(flag.x,flag.z,'#6ceaf3',4);
+  }
   cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(0, 0, 3, 0, 7); cx.fill();
   cx.restore();
 }
@@ -807,31 +875,43 @@ function townMark(zone) {
 // when you are walking toward it and red when it is behind you, shows the name and the distance in metres.
 // The x and J (rebindable) hide it; Settings > Interface has the same switch.
 const QA = { el: $('#questarrow'), at: -1e9, key: '', target: null, on: true, h: '' };
-function questCtx() {
+function questCtx(pin) {
   const zone = G.mode === 'town' ? 'town' : G.mode === 'field' && G.zone ? G.zoneId : null;
   if (!zone || !G.char) return null;
-  const its = G.interactables(), npcs = [], exits = [], dungeons = [], mobs = [], nodes = [];
+  const its = G.interactables(), npcs = [], exits = [], dungeons = [], nodes = [];
+  const storeZone = G.store?.city === 'brindlemarket' ? 'town' : W.CITIES.find(c=>c.id===G.store?.city)?.zone;
   let store = null;
   for (const o of its) {
-    if (o.npc) { npcs.push({ id: o.npc, x: o.x, z: o.z }); if (o.npc === 'stall') store = { x: o.x, z: o.z }; }
+    if (o.npc) npcs.push({ id: o.npc, x: o.x, z: o.z });
+    else if (o.kind === 'vendor') npcs.push({id:'vendor', x:o.x, z:o.z});
+    else if (o.kind === 'store' || (o.kind==='home' && G.store?.id===G.home?.id)) store = {x:o.x,z:o.z};
     else if (o.kind === 'exit' && o.to) exits.push({ to: o.to, x: o.x, z: o.z });
     else if (o.kind === 'gate') exits.push({ to: 'middling_wood', x: o.x, z: o.z });
     else if (o.kind === 'dungeon') dungeons.push({ dungeon: o.dungeon, x: o.x, z: o.z });
   }
-  if (zone === 'town' && G.store?.city === 'brindlemarket') store = { x: G.store.door[0], z: G.store.door[1] };
   if (G.mode === 'field') {
-    for (const c of G.zone.camps) for (const m of c.members) mobs.push({ mon: m.def, x: m.x, z: m.z });
-    for (const e of G.world?.ents || []) if (e.kind === 'monster' && e.alive && e.monId) mobs.push({ mon: e.monId, x: e.x, z: e.z });
-    for (const n of G.zone.nodes) if (G.nodeReady(n)) nodes.push({ mat: n.mat, x: n.x, z: n.z });
+    for (const n of G.zone.nodes) if (G.nodeReady(n)) nodes.push({ mat:n.mat, prof:n.prof, x:n.x, z:n.z });
   }
-  return { level: G.char.level, quests: G.char.quests, counts: G.counts(), zone, x: G.hero.x, z: G.hero.z, npcs, mobs, nodes, exits, dungeons, store };
+  const mobs = G.zone ? questMobs(G.zone,G.world.ents,G.respawns) : [];
+  return { pin, level: G.char.level, quests: G.char.quests, counts: G.counts(), zone, x: G.hero.x, z: G.hero.z, npcs, mobs, nodes, exits, dungeons, store, storeZone };
 }
-function questArrow() {
+function questArrow(pin) {
   QA.on = UI.Prefs.get('questArrow') !== false;
-  const where = G.mode + ':' + G.zoneId, now = performance.now();
-  if (QA.on && (now - QA.at > 400 || QA.key !== where)) { QA.at = now; QA.key = where; try { const c = questCtx(); QA.target = c ? pickQuestTarget(c) : null; } catch (e) { console.error(e); QA.target = null; } }
+  const where = [G.mode, G.zoneId, G.char.name, pin?.id, pin?.hint, G.respawns.length].join('|'), now = performance.now();
+  if (QA.on && (now - QA.at > 400 || QA.key !== where)) { QA.at = now; QA.key = where; try { const c = questCtx(pin); QA.target = c ? pickQuestTarget(c) : null; } catch (e) { console.error(e); QA.target = null; } }
   const t = QA.on && (G.mode === 'field' || G.mode === 'town') && !G.pvp?.active ? QA.target : null;
   QA.el.classList.toggle('hidden', !t);
+  QA.el.classList.toggle('pinned', !!pin);
+  QA.el.dataset.quest = t?.questId || '';
+  if (t?.kind === 'hint') {
+    QA.el.classList.remove('waiting');
+    QA.h = '';
+    QA.el.dataset.kind = 'hint';
+    QA.el.querySelector('.qa-name').textContent = t.quest;
+    QA.el.querySelector('.qa-sub').textContent = t.label;
+    QA.el.querySelector('.qa-dist').textContent = 'Pinned · No map marker';
+    return;
+  }
   if (!t) return;
   const dx = t.x - G.hero.x, dz = t.z - G.hero.z, d = Math.hypot(dx, dz), l = d || 1;
   const a = toScreen(G.hero.x, 0, G.hero.z), b = toScreen(G.hero.x + dx / l, 0, G.hero.z + dz / l);
@@ -840,13 +920,16 @@ function questArrow() {
   const tone = d < 4 ? 'here' : off < 35 ? 'ahead' : off > 120 ? 'behind' : 'side';
   QA.el.querySelector('.qa-rot').setAttribute('transform', `rotate(${deg.toFixed(1)})`);
   const what = t.kind === 'turnin' ? 'Ready to hand in' : t.kind === 'offer' ? 'New quest for your level' : 'Objective';
-  const h = `${tone}|${t.label}|${t.quest}|${Math.round(d)}`;
+  const wait = t.respawn && d <= 30 ? spawnHint(t.respawn,G.hero,G.time) : '';
+  QA.el.classList.toggle('waiting', !!wait);
+  const h = [tone,t.kind,t.label,t.quest,t.via?.to,Math.round(d),pin?.id,wait].join('|');
   if (QA.h === h) return;
   QA.h = h;
   QA.el.dataset.tone = tone; QA.el.dataset.kind = t.kind;
   QA.el.querySelector('.qa-name').textContent = t.label;
-  QA.el.querySelector('.qa-sub').textContent = t.via ? `${t.quest} · ${what.toLowerCase()} · road to ${t.via.to === 'town' ? 'Brindlemarket' : W.ZONE[t.via.to]?.name || t.via.to}` : `${t.quest} · ${what.toLowerCase()}`;
-  QA.el.querySelector('.qa-dist').textContent = d >= 4 ? `${Math.round(d)} m` : t.via ? 'Take the road' : 'You are here';
+  const route = t.via ? ' · road to '+(t.via.to === 'town' ? 'Brindlemarket' : W.ZONE[t.via.to]?.name || t.via.to) : '';
+  QA.el.querySelector('.qa-sub').textContent = (pin ? 'Pinned · ' : '') + t.quest + (route || ' · '+what.toLowerCase());
+  QA.el.querySelector('.qa-dist').textContent = wait || (d >= 4 ? `${Math.round(d)} m` : t.via ? 'Take the road' : 'You are here');
 }
 function toggleQuestArrow(on = UI.Prefs.get('questArrow') === false) {
   UI.Prefs.set('questArrow', on);
@@ -957,14 +1040,18 @@ function renderPanels(force) {
   if (isOpen('hire')) { const s = [G.shop.cashier?.id, ...G.shop.staff.map(x => x.id), G.shop.returnsDesk, G.shop.fixtures.length, G.char.gold].join(); if (force || panelSig.hire !== s) { panelSig.hire = s; renderHire(); } }
   if (isOpen('ledger')) { const s = JSON.stringify(G.shop.ledger); if (force || panelSig.ledger !== s) { panelSig.ledger = s; renderLedger(); } }
   if (isOpen('party')) { const s = JSON.stringify(G.party) + G.others.map(o => o.id).join(); if (force || panelSig.party !== s) { panelSig.party = s; renderParty(); } }
-  const qSig = JSON.stringify(G.char.quests) + bagSig;
+  const qSig = JSON.stringify(G.char.quests) + (G.char.flags.questPin || '') + bagSig;
   if (isOpen('quests') && (force || panelSig.quests !== qSig)) { panelSig.quests = qSig; renderQuests(); }
   if (isOpen('npc') && G.dialog) {
     const npc = G.interactables().find(it => it.npc === G.dialog.npc);
     if (npc && Math.hypot(npc.x - G.hero.x, npc.z - G.hero.z) > 4) closePanels(['npc']);
     else if (force || panelSig.npc !== qSig + G.dialog.npc) { panelSig.npc = qSig + G.dialog.npc; renderNpc(); }
   }
-  if (isOpen('map')) { const s = G.mode + G.zoneId + G.char.level + JSON.stringify(G.char.quests.active) + JSON.stringify(G.char.quests.story); if (force || panelSig.map !== s) { panelSig.map = s; renderMap(); } }
+  if (isOpen('map')) {
+    const s = G.mode + G.zoneId + G.char.level + JSON.stringify(G.char.quests.active) + JSON.stringify(G.char.quests.story);
+    if (force || panelSig.map !== s) { panelSig.map = s; renderMap(); }
+    else if (localOpen && G.survey) chart.update(G,QA.on && QA.target);
+  }
   if (isOpen('craft')) { const s = JSON.stringify(G.char.prof) + bagSig + selRecipe + recipeFilter + (G.craftResult?.item?.uid || '') + G.char.gold + craftPage + (craftPage === 'fishing' ? JSON.stringify(((w) => w && [w.water, w.tier])(G.waterNear?.()) || 0) : ''); if (force || panelSig.craft !== s) { panelSig.craft = s; renderCraft(); } }
 }
 function renderBag() {
@@ -1300,12 +1387,42 @@ function renderParty() {
   $('#partyboard').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { G.leaveParty(b.dataset.rm); renderPanels(true); });
 }
 const payLine = q => `Pays ${UI.coins(q.rewards.gold)}${q.rewards.goods.length ? ' + ' + q.rewards.goods.map(([g, n]) => `${n} ${esc(D.GOODS[g]?.name || g)}`).join(', ') : ''}${q.rewards.xp ? ` · ${UI.short(q.rewards.xp)} XP` : ''}`;
+function pinButton(id,title,content = '') {
+  const active = G.char.flags.questPin === id;
+  const action = active ? 'Unpin' : 'Pin';
+  const label = esc(action+' '+title+(active ? ' and resume automatic navigation' : ' to the quest arrow'));
+  return `<button type="button" class="quest-pin" data-pin="${esc(id)}" aria-pressed="${active}" aria-label="${label}"><span class="pin-tag">${content && active ? 'Pinned' : action}</span>${content}</button>`;
+}
+function trackerRows(log,pin) {
+  // A pinned side quest stays visible even if it was below the five-quest cutoff.
+  const rows = [...log.story.map(s=>({id:s.id,title:s.title,heading:s.title+' ('+s.stepNo+'/'+s.steps+')',
+    text:s.step.text+(s.n>1 ? ' '+s.count+'/'+s.n : '')})),
+    ...log.quests.map(q=>({id:q.quest.id,title:q.quest.title,heading:q.quest.title,done:q.done,
+      text:q.text+' '+q.have+'/'+q.n+(q.done ? ' · Return to '+q.turnIn : '')}))];
+  if (pin) rows.sort((a,b)=>Number(b.id===pin.id)-Number(a.id===pin.id));
+  return rows.slice(0,log.story.length+5).map(row=>pinButton(row.id,row.title,
+    `<span class="t">${esc(row.heading)}</span><span class="s${row.done ? ' done' : ''}">${esc(row.text)}</span>`)).join('');
+}
+for (const panel of [$('#tracker'),$('#questlog')]) panel.addEventListener('click', ev => {
+  const button = ev.target.closest('[data-pin]');
+  if (!button || !G.char) return;
+  const pin = resolvePin(G.questLog(),button.dataset.pin);
+  if (!pin) return;
+  if (G.char.flags.questPin === pin.id) delete G.char.flags.questPin;
+  else {
+    G.char.flags.questPin = pin.id;
+    if (UI.Prefs.get('questArrow') === false) toggleQuestArrow(true);
+  }
+  QA.at = -1e9;
+  renderHud(true);
+  if (ev.detail === 0) [...panel.querySelectorAll('[data-pin]')].find(b=>b.dataset.pin===pin.id)?.focus();
+});
 function renderQuests() {
   const ql = G.questLog();
-  $('#questlog').innerHTML = `${ql.story.map(s => `<div class="qline story"><b>${esc(s.title)}</b><small>Story · step ${s.stepNo} of ${s.steps}</small><div class="obj">${esc(s.step.text)}${s.n > 1 ? ` <b>${s.count}/${s.n}</b>` : ''}</div></div>`).join('')}
-  ${ql.quests.map(q => `<div class="qline${q.done ? ' ready' : ''}"><b>${esc(q.quest.title)}</b><small>${esc(W.ZONE[q.quest.zone]?.name || '')} · level ${q.quest.level}</small><div class="obj ${q.done ? 'ok' : ''}">${esc(q.text)}: ${q.have}/${q.n}${q.done ? ` - turn in to ${esc(q.turnIn)}` : ''}</div><div class="pay"><span>${payLine(q.quest)}</span><button data-ab="${q.quest.id}">Abandon</button></div></div>`).join('') || '<p>No quests. Townsfolk with a gold <b>!</b> over their heads have work; finishing it makes them customers of your store.</p>'}
+  $('#questlog').innerHTML = `${ql.story.map(s => `<div class="qline story">${pinButton(s.id,s.title)}<b>${esc(s.title)}</b><small>Story · step ${s.stepNo} of ${s.steps}</small><div class="obj">${esc(s.step.text)}${s.n > 1 ? ` <b>${s.count}/${s.n}</b>` : ''}</div></div>`).join('')}
+  ${ql.quests.map(q => `<div class="qline${q.done ? ' ready' : ''}">${pinButton(q.quest.id,q.quest.title)}<b>${esc(q.quest.title)}</b><small>${esc(W.ZONE[q.quest.zone]?.name || '')} · level ${q.quest.level}</small><div class="obj ${q.done ? 'ok' : ''}">${esc(q.text)}: ${q.have}/${q.n}${q.done ? ` - turn in to ${esc(q.turnIn)}` : ''}</div><div class="pay"><span>${payLine(q.quest)}</span><button data-ab="${q.quest.id}">Abandon</button></div></div>`).join('') || '<p>No quests. Townsfolk with a gold <b>!</b> over their heads have work; finishing it makes them customers of your store.</p>'}
   ${ql.items.length ? `<p style="color:var(--dim)">Story items: ${ql.items.map(id => esc(id.replace(/^qi_/, '').replace(/_/g, ' '))).join(', ')}</p>` : ''}`;
-  $('#questlog').querySelectorAll('[data-ab]').forEach(b => b.onclick = () => { delete G.char.quests.active[b.dataset.ab]; renderPanels(true); });
+  $('#questlog').querySelectorAll('[data-ab]').forEach(b => b.onclick = () => { delete G.char.quests.active[b.dataset.ab]; renderHud(true); });
 }
 function renderNpc() {
   const id = G.dialog.npc;
@@ -1324,7 +1441,28 @@ function renderNpc() {
   $('#npc').querySelectorAll('[data-ti]').forEach(x => x.onclick = () => { G.turnInQuest(x.dataset.ti, id); renderPanels(true); });
 }
 const describe = q => { try { return G.describeQuest ? G.describeQuest(q) : ''; } catch { return ''; } };
-function renderMap() {   // terrain, coast, regions, quests, dungeons: js/ui-map.js
+const chart = localChart($('#localmap'),CITY);
+let localOpen = false;
+function showMap(local) {
+  localOpen = local && !!G.survey;
+  openPanel('map');
+}
+$('#show-world').onclick = () => showMap(false);
+$('#show-local').onclick = () => showMap(true);
+$('#compass').onclick = () => showMap(true);
+$('#compass').onkeydown = e => {
+  if (e.key==='Enter' || e.key===' ') { e.preventDefault(); e.stopPropagation(); showMap(true); }
+};
+function renderMap() {
+  const local = localOpen && !!G.survey;
+  $('#show-local').disabled = !G.survey;
+  $('#show-local').setAttribute('aria-pressed',String(local));
+  $('#show-world').setAttribute('aria-pressed',String(!local));
+  $('#worldmap').classList.toggle('hidden',local);
+  $('#localmap').classList.toggle('hidden',!local);
+  $('#panel-map h3').textContent = local ? G.zone?.name || CITY.name : 'The Long Counter';
+  if (local) { chart.update(G,QA.on && QA.target,true); return; }
+  $('#map-note').textContent = 'Click a neighbouring zone to travel out of combat.';
   UI.Map.render($('#worldmap'), { G, onTravel: z => { const r = G.travel(z); if (!r.ok) G.say(r.reason, 'warn'); else closePanels(['map']); renderPanels(true); } });
 }
 function recipeIcon(r) {
