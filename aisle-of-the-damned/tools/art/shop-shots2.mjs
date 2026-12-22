@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Shots of shops of every size, people and state, straight from js/shop-view.js on a made-up store (no save needed).
-//   node aisle-of-the-damned/tools/art/shop-shots2.mjs --out DIR [--only name,name] [--zoom 1.6] [--gfx high] [--gpu] [--time]   (--time: median ms of a finished frame; use it with --gpu)
+//   node aisle-of-the-damned/tools/art/shop-shots2.mjs --out DIR [--only name,name] [--zoom 1.6] [--gfx high] [--gpu] [--time]   (--time: ms of a finished frame as [near-best, quarter, median]; use it with --gpu)
 // Each shot: size[,race][,stocked|empty][,busy][,day][,loft][,at=x/z][,zoom=n][,neighbor]; without --only, a standard set. Prints draws and triangles.
 import http from 'node:http';
 import fs from 'node:fs';
@@ -79,7 +79,7 @@ try {
     if (zoom) { await page.mouse.move(640, 420); for (let i = 0; i < zoom; i++) await page.mouse.wheel(0, -100); }
     await page.evaluate(() => window.__ad.closeModals()); await page.waitForTimeout(+opt('wait', 3500));
     const st = await page.evaluate(() => { const i = window.__ad.env.post.renderer.info; i.autoReset = false; i.reset(); window.__ad.render(); const r = { calls: i.render.calls, tris: i.render.triangles, geo: i.memory.geometries, tex: i.memory.textures }; i.autoReset = true; return r; });
-    if (opt('time', false)) st.ms = await page.evaluate(() => { const A = window.__ad, gl = A.env.post.renderer.getContext(), px = new Uint8Array(4), T = []; for (let i = 0; i < 40; i++) { const t = performance.now(); A.step(16); A.render(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); T.push(performance.now() - t); } T.sort((a, b) => a - b); return +T[20].toFixed(2); });
+    if (opt('time', false)) st.ms = await page.evaluate(() => { const A = window.__ad, gl = A.env.post.renderer.getContext(), px = new Uint8Array(4), T = []; for (let i = 0; i < 40; i++) { const t = performance.now(); A.step(16); A.render(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); T.push(performance.now() - t); } T.sort((a, b) => a - b); return [T[2], T[10], T[20]].map(v => +v.toFixed(1)); });   // near-best, quarter, median: other programs on the machine spoil the median first
     const f = path.join(out, `${opt('prefix', 'v')}-${String(n++).padStart(2, '0')}-${spec.replace(/[^a-z0-9.]+/gi, '-')}.png`); await page.screenshot({ path: f });
     if (zoom) for (let i = 0; i < zoom; i++) await page.mouse.wheel(0, 100);          // (put zoomed shots last: the wheel stops at its end)
     console.log(r, JSON.stringify(st), f);

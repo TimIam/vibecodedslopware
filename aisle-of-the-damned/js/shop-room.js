@@ -11,7 +11,7 @@
 // Models: tools/art/shop_decor.py. Textures are drawn here on canvases.
 import * as THREE from 'three';
 import { spawn, keep } from './models.js';
-import { dress as dressSurface } from './surfaces.js';
+import { dress as dressSurface, surfaceState } from './surfaces.js';
 import { dressAll } from './shop-labels.js';
 import { rng } from './rng.js';
 
@@ -177,6 +177,42 @@ function surf(name, color = '#ffffff', { vertexColors = false } = {}) {
   if (!surfMats.has(k)) { const m = stdMat(color, { vertexColors }); m.name = name; surfMats.set(k, dressSurface(m)); }
   return surfMats.get(k);
 }
+// With graphics on 'soft' (no graphics card) the surface library is off, and a floor of bare colour reads as unfinished:
+// the boards, the pavement and the cobbles then wear a small drawn tile instead. floorMesh() makes such a ground.
+const PLAIN = {
+  srf_planks: { size: 2.4, draw(g, W, H) {
+    const r = rng(5), n = 12, h = H / n;
+    for (let j = 0; j < n; j++) {
+      const cut = r() * W, v = [0.84 + r() * 0.16, 0.84 + r() * 0.16];
+      for (let i = 0; i < 2; i++) { g.fillStyle = tone(v[i]); g.fillRect(i ? 0 : cut, j * h, i ? cut : W - cut, h); }
+      for (let i = 0; i < 7; i++) { g.fillStyle = 'rgba(70,40,24,0.10)'; g.fillRect(r() * W, j * h + 2 + r() * (h - 4), 40 + r() * 150, 1.2); }
+      g.fillStyle = 'rgba(46,24,16,0.62)'; g.fillRect(0, j * h, W, 1.6); g.fillRect(cut, j * h, 1.8, h); g.fillRect(0, j * h, 1.8, h);
+    }
+  } },
+  srf_stone_block: { size: 2, draw(g, W, H) { stones(g, W, H, 4, 6, 7); } },
+  srf_cobble: { size: 2, draw(g, W, H) { stones(g, W, H, 8, 10, 14); } },
+};
+const tone = k => { const v = Math.round(255 * Math.min(1, k)); return `rgb(${v},${v},${v})`; };
+function stones(g, W, H, n, m, round) {
+  const r = rng(9), w = W / n, h = H / m; g.fillStyle = tone(0.5); g.fillRect(0, 0, W, H);
+  for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) {
+    const x = (i + (j % 2) * 0.5) * w, k = tone(0.78 + r() * 0.22), a = 2 + r() * 2;
+    for (const q of [x, x - W]) { g.fillStyle = k; g.beginPath(); g.roundRect(q + a, j * h + 2, w - a - 2, h - 4, round); g.fill(); }      // the half stone at the edge comes back on the other side
+  }
+}
+const grounds = new Set(), plainMats = new Map();
+const libraryOff = () => surfaceState().quality < 1;
+function plain(name, color, vertexColors) {
+  const k = name + color + vertexColors, p = PLAIN[name];
+  if (!plainMats.has(k)) { const t = canvasTex('plain' + name, 512, 512, p.draw, { repeat: true }); t.repeat.set(1 / p.size, 1 / p.size); plainMats.set(k, stdMat(color, { vertexColors, map: t })); }
+  return plainMats.get(k);
+}
+function floorMesh(geo, name, color, vertexColors = false) {
+  const m = new THREE.Mesh(geo, null), pick = () => { m.material = libraryOff() ? plain(name, color, vertexColors) : surf(name, color, { vertexColors }); };
+  pick(); m.userData.pick = pick; grounds.add(m); return m;
+}
+/** The player changed the graphics while inside (called now and then by tick). */
+function repick() { for (const m of grounds) { if (m.parent) m.userData.pick(); else grounds.delete(m); } }
 export function boxAt(parent, w, h, d, x, y, z, m) { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = b.receiveShadow = true; parent.add(b); return b; }
 // a beam or a slab with its UVs in metres, the grain along its length
 function slab(parent, w, h, d, x, y, z, m) {
@@ -340,7 +376,7 @@ export function buildShell({ S, root, shop, st, r, xW, zN, x0, z0, x1, z1, dx, l
     fg.attributes.uv.setXY(i, x, z);
   }
   fg.setAttribute('color', new THREE.Float32BufferAttribute(fc, 3));
-  const fl = new THREE.Mesh(fg, surf('srf_planks', '#ffffff', { vertexColors: true })); fl.rotation.x = -Math.PI / 2; fl.position.set(xW + W / 2, 0, zN + Dp / 2); fl.receiveShadow = true; root.add(fl);
+  grounds.clear(); const fl = floorMesh(fg, 'srf_planks', '#ffffff', true); fl.rotation.x = -Math.PI / 2; fl.position.set(xW + W / 2, 0, zN + Dp / 2); fl.receiveShadow = true; root.add(fl);
   // a tiled aisle from the door to the back wall (and across, in a big store), so the floor has a street plan
   if (big && !loft) {
     const pos = [], col = [], uv = [], a = new THREE.Color('#e2cfa8'), b = new THREE.Color(st.wall).lerp(new THREE.Color('#90806c'), 0.25), line = new THREE.Color(dk), T = 0.5;
@@ -363,7 +399,7 @@ export function buildShell({ S, root, shop, st, r, xW, zN, x0, z0, x1, z1, dx, l
 
   // ---- the street: a pavement along the front, a kerb, cobbles, and dark beyond
   if (!loft) {
-    const ground = (w, d, cx, cz, y, name, color) => { const g = new THREE.PlaneGeometry(w, d), u = g.attributes.uv, p = g.attributes.position; for (let i = 0; i < u.count; i++) u.setXY(i, p.getX(i) + cx, p.getY(i) - cz); const m = new THREE.Mesh(g, surf(name, color)); m.rotation.x = -Math.PI / 2; m.position.set(cx, y, cz); m.receiveShadow = true; root.add(m); };
+    const ground = (w, d, cx, cz, y, name, color) => { const g = new THREE.PlaneGeometry(w, d), u = g.attributes.uv, p = g.attributes.position; for (let i = 0; i < u.count; i++) u.setXY(i, p.getX(i) + cx, p.getY(i) - cz); const m = floorMesh(g, name, color); m.rotation.x = -Math.PI / 2; m.position.set(cx, y, cz); m.receiveShadow = true; root.add(m); };
     const wet = weather === 1 ? '#50526e' : weather === 2 ? '#a8aeca' : '#66627a', wet2 = weather === 1 ? '#3c3e5a' : weather === 2 ? '#8a90b4' : '#504c66';
     const kerb = weather === 1 ? '#565876' : weather === 2 ? '#a4a8c4' : '#6c687e';
     ground(W + 5, 2.5, xW + W / 2 + 2.5, z1 + 1.25, -0.06, 'srf_stone_block', wet); ground(2.5, Dp + 1, x1 + 1.25, zN + Dp / 2 - 0.5, -0.062, 'srf_stone_block', wet);
@@ -476,7 +512,8 @@ export function buildShell({ S, root, shop, st, r, xW, zN, x0, z0, x1, z1, dx, l
   glow.done(root); dark.done(root); S.put = put;
   return { hot, bays: [bn, bw] };
 }
-export const tick = t => { uTime.value = t % 3600; };
+let picked = 0;
+export const tick = t => { uTime.value = t % 3600; if (Math.abs(t - picked) > 1) { picked = t; repick(); } };
 
 // ---------------------------------------------------------------- hanging signs that name what is under them
 const DEPT = { fix_fridge: ['COLD & DAMP', 'KEEPS (LONGER)', 'THE CHILL AISLE'], fix_bin: ['FRESH-ISH', 'STILL MOVING', 'LOCALLY DUG'], fix_armor_rack: ['ARMS & ARMOUR', 'LIGHTLY HAUNTED'], fix_shelf: ['DRY & CURSED', 'POWDERS & BITS', 'JARS, MOSTLY', 'BOXED REGRETS'], none: ['COMING SOON', 'HAUNTED AISLE', 'MIND THE GAP'] };

@@ -177,7 +177,7 @@ export function buildLoft({ scene, zone, hemi, sun, renderer, room, owner, race,
   const bed = new THREE.Group(); bed.position.set(bx, 0, bz); root.add(bed);
   bed.add(spawn('shop_bed'));
   const [cx, cz] = at(LOFT.chest[0] + 0.5, LOFT.chest[1] + 0.5);
-  prop(root, 'shop_bank_chest', cx, 0, cz - 0.05, 0, 1.05);
+  prop(root, 'shop_bank_chest', cx, 0, cz - 0.05, 0, 1.05); dressAll(['shop_bank_chest']);
   const tag = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.34), new THREE.MeshBasicMaterial({ map: texSign(['BANK', 'CHEST'], { w: 256, h: 78, bg: '#3a2416', fg: '#f4dc98' }) }));
   const [, zN] = at(0, 0); tag.position.set(cx, 1.42, zN - STRIP + 0.1); root.add(tag);
   const [dx, dz] = at(LOFT.desk[0] + 0.5, LOFT.desk[1] + 0.5);
