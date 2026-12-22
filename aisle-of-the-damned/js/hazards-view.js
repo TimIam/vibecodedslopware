@@ -26,7 +26,7 @@ export function createGroundFx(K, { scene, G, SP, DC }) {
     leave(); hz = G.haz; if (!hz) return;
     group = new THREE.Group(); group.name = 'ground-things'; scene.add(group); lx = G.hero?.x || 0; lz = G.hero?.z || 0;
     if (hz.puffs.length) {
-      const m = caveMaterial(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.62 }), { key: 'puffball', fragment: 'diffuseColor.rgb *= 0.72 + 0.4 * caveNoise(vCave.xz * 9.0 + vCave.y * 7.0); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.95, 0.8), smoothstep(0.62, 0.7, caveNoise(vCave.xz * 14.0 + vCave.y * 11.0)) * 0.6);', emissive: 'totalEmissiveRadiance += vColor * vColor * 0.55 * smoothstep(0.05, 0.7, vCave.y);' });
+      const m = caveMaterial(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.62 }), { key: 'puffball', fragment: 'diffuseColor.rgb *= 0.72 + 0.4 * caveNoise(vCave.xz * 9.0 + vCave.y * 7.0); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.95, 0.8), smoothstep(0.62, 0.7, caveNoise(vCave.xz * 14.0 + vCave.y * 11.0)) * 0.6);', emissive: 'totalEmissiveRadiance += vColor.rgb * vColor.rgb * 0.55 * smoothstep(0.05, 0.7, vCave.y);' });
       puffM = new THREE.InstancedMesh(puffGeo(), m, hz.puffs.length); puffM.castShadow = puffM.receiveShadow = true; puffM.frustumCulled = false; puffM.name = 'puffballs';
       hz.puffs.forEach((p, i) => puffM.setColorAt(i, C.set(0x4fae90))); group.add(puffM);
     }
@@ -44,7 +44,7 @@ export function createGroundFx(K, { scene, G, SP, DC }) {
       case 'enter':
         if (ev.ground === 'mud') { stain(DC.splat, x, z, 1.3, 0x3a2414, 4); spray(x, 0.15, z, 0, 0, 7, 0x4a2e1a, 3, 0.13); }
         else if (ev.ground === 'ice') flakes(x, 0.05, z, 5, 0, 0);
-        else if (ev.ground === 'lint') puffs(x, 0.12, z, 3, 0xb8b4c8, 0.9, 0.8, 0.5, 0.5, 0.7);
+        else if (ev.ground === 'lint') puffs(x, 0.12, z, 3, 0xf2eefc, 0.9, 0.8, 0.5, 0.5, 0.7);
         break;
       case 'bump': {                                    // into the wall: a puff of frost off it, and a few splinters
         const c = ev.ground === 'wax' ? 0xe8d8b8 : 0xe4f4ff, k = 0.6 + ev.s * 0.7;
@@ -107,7 +107,7 @@ export function createGroundFx(K, { scene, G, SP, DC }) {
       case 'bones': if (v > TUNE.bones.quiet) { chunks(x, 0.08, z, 3, 0xe6dcc6, 1.8, 0.06); ringG(x, z, 0.3, 1.2 + v * 0.25, 0xffecc0, 0.3, 0.35 + 0.4 * hz.noise); } break;
       case 'spores': rise(x, z, 3, SP.dot, 0x90f0c8, 0.25, 0.05, 0.2, 0.09, 1.1, -1, 0.7, 0.7); break;
       case 'embers': sparks(x, 0.08, z, 5, 0xffe080, 0xff5010, 2.2, 0.07, 0.5); puffs(x, 0.1, z, 1, 0x4a4040, 0.6, 0.6, 0.2, 0.8, 0.5); break;
-      case 'lint': puffs(x, 0.1, z, 2, 0xc0bcd0, 0.65, 0.9, 0.3, 0.5, 0.65); break;
+      case 'lint': puffs(x, 0.1, z, 2, 0xf2eefc, 0.65, 0.9, 0.3, 0.5, 0.65); break;
       default: break;
     }
   }
@@ -160,7 +160,7 @@ export function createGroundFx(K, { scene, G, SP, DC }) {
   function sleep(dt, h) {
     zt -= dt; if (zt > 0) return; zt = 0.42;
     const n = hz.noise;
-    for (const m of G.world.ents) if (m.sleeping && m.alive && Math.hypot(m.x - h.x, m.z - h.z) < 26 && Math.random() < 0.4) { const i = spr(SP.zzz, m.x + 0.25, headY(m), m.z, 0.25, 0.65, 0, 1.7, 0.22, 0.62, n > 0.5 ? 0xffd080 : 0xcfe0ff, 0x8aa8ff, 0.95, 0.15); PS.rot[i] = rs(0.3); PS.fin[i] = 0.2; }
+    for (const m of G.world.ents) if (m.sleeping && m.alive && Math.hypot(m.x - h.x, m.z - h.z) < 26 && Math.random() < 0.4) { const i = spr(SP.zzz, m.x + 0.25, headY(m), m.z, 0.25, 0.6, 0, 2, 0.4, 0.95, n > 0.5 ? 0xffd080 : 0xcfe0ff, 0x8aa8ff, 0.95, 0.15); PS.rot[i] = rs(0.3); PS.fin[i] = 0.2; }
   }
   return { event, frame, clear: () => { tracks = []; } };
 }

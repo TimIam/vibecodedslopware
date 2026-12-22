@@ -9,7 +9,7 @@ export function groundLook(kind) {
     lint: `float n = caveNoise(p * 2.2) * 0.5 + caveNoise(p * 7.0) * 0.5; vec3 q = mix(vec3(0.27, 0.26, 0.33), vec3(0.6, 0.58, 0.66), n); gr = 1.0;`,
     spores: `float n = caveNoise(p * 2.0) * 0.55 + caveNoise(p * 6.0) * 0.45; vec3 q = mix(vec3(0.05, 0.13, 0.12), vec3(0.16, 0.36, 0.3), n); gr = 0.85;`,
     bones: `vec2 w = p * 3.2; float a = abs(caveNoise(w * vec2(0.5, 2.6)) - 0.5), b = abs(caveNoise((w + 5.0) * vec2(2.6, 0.5)) - 0.5); vec3 q = mix(vec3(0.2, 0.16, 0.12), vec3(0.78, 0.71, 0.56), smoothstep(0.12, 0.02, min(a, b))); gr = 0.7;`,
-    embers: `float n = caveNoise(p * 1.7) * 0.5 + caveNoise(p * 5.0 + 3.0) * 0.5; vec3 q = mix(vec3(0.03, 0.025, 0.025), vec3(0.12, 0.09, 0.08), n); gr = 0.95; float hot = smoothstep(0.13, 0.0, abs(caveNoise(p * 2.4 + 11.0) - 0.5)) * (0.45 + 0.55 * caveNoise(p * 0.8 + uTimeC * 0.35)); groundGlow = vec3(1.7, 0.36, 0.05) * hot * on;`,
+    embers: `float n = caveNoise(p * 1.7) * 0.5 + caveNoise(p * 5.0 + 3.0) * 0.5; vec3 q = mix(vec3(0.03, 0.025, 0.025), vec3(0.12, 0.09, 0.08), n); gr = 0.95; float hot = smoothstep(0.075, 0.0, abs(caveNoise(p * 2.4 + 11.0) - 0.5)) * (0.45 + 0.55 * caveNoise(p * 0.8 + uTimeC * 0.35)); groundGlow = vec3(1.5, 0.3, 0.04) * hot * on;`,
   }[kind];
   // (in the emissive step, which comes after the floor's own texture has coloured and bent everything: this lies on top of it)
   return L ? { emissive: `{ vec3 cf = caveField(vCave.xz), groundGlow = vec3(0.0); vec2 p = vCave.xz; float on = smoothstep(-0.12, 0.22, cf.b + (caveNoise(p * 3.0) - 0.5) * 0.3), gr = 0.9;

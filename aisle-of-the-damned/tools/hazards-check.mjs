@@ -1,5 +1,6 @@
 // Plays each dungeon's special ground in the real game with a script and takes pictures while it happens.
 //   node tools/hazards-check.mjs --d ice,mud --out <dir> [--modes classic,third,first] [--seed 7] [--size 1000x640]
+// --hud: one more picture with the whole screen: the buff row and the tip for that ground.
 // --d: ice, bridge, wax, mud, lint, embers, spores, bones. Prints what the run measured, page errors, and exits 1 on a failed check.
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module'; import { fileURLToPath } from 'node:url';
 const a = process.argv.slice(2), opt = (k, d) => { const i = a.indexOf('--' + k); return i < 0 ? d : a[i + 1]; };
@@ -13,6 +14,10 @@ await new Promise(r => server.listen(0, '127.0.0.1', r));
 const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'] });
 const p = await b.newPage({ viewport: { width: W, height: H } }); let bad = 0;
 p.on('pageerror', e => { bad++; console.log('ERROR', e.message, (e.stack || '').split('\n')[1]); }); p.on('console', m => { const t = m.text(); if (/error|warn/.test(m.type()) && !/404/.test(t)) { bad++; console.log(m.type(), t.slice(0, 1500)); } });
+if (a.includes('--hud')) {      // tips are off in an automated browser; the general ones count as read, so what comes up is the ground's own
+  const ids = [...fs.readFileSync(path.join(root, 'aisle-of-the-damned/js/ui-tutorial.js'), 'utf8').matchAll(/^ {2}\{ id: '(\w+)'/gm)].map(m => m[1]).filter(i => !i.startsWith('ground_'));
+  await p.addInitScript(ids => { Object.defineProperty(navigator, 'webdriver', { get: () => false }); localStorage.setItem('aotd.tips.v1', JSON.stringify(Object.fromEntries(ids.map(i => [i, 1])))); }, ids);
+}
 await p.goto(`http://127.0.0.1:${server.address().port}/aisle-of-the-damned/?offline&seed=5&nointro=1`); await p.waitForFunction(() => window.__ad?.ready, null, { timeout: 60000 });
 await p.evaluate(async cls => { const A = window.__ad; await A.newChar({ name: 'Cleaver', cls, race: 'hearthfolk', ruleset: 'pve' }); A.closeModals(); A.setLevel(30); A.heal(); }, opt('cls', 'butcher'));
 
@@ -51,7 +56,7 @@ const play = async ({ kind, mode }) => {
     }
     case 'bridge': {
       quiet(); const br = f.bridges.find(q => q.kind === 'clear'); if (!br) { num.none = true; break; }
-      const d = Math.atan2(br.b[0] - br.a[0], br.b[1] - br.a[1]), L = Math.hypot(br.b[0] - br.a[0], br.b[1] - br.a[1]); put(br.a[0] - Math.sin(d) * 0.7, br.a[1] - Math.cos(d) * 0.7); cam(d + Math.PI + 0.25); run(0.35, d); snap('on'); run(Math.min(2.4, L / 6 - 0.6), d); snap('across'); cam(d + 0.3); snap('back'); num.creak = count('creak'); num.prints = count('print'); break;
+      const d = Math.atan2(br.b[0] - br.a[0], br.b[1] - br.a[1]), L = Math.hypot(br.b[0] - br.a[0], br.b[1] - br.a[1]); let back = 0.5; while (back < 3 && Cave.bridgeAt(f, br.a[0] - Math.sin(d) * back, br.a[1] - Math.cos(d) * back, 0.2)) back += 0.1; put(br.a[0] - Math.sin(d) * back, br.a[1] - Math.cos(d) * back); log.length = 0; cam(d + Math.PI + 0.25); run(0.6, d); snap("on"); run(Math.min(2.4, L / 6 - 0.6), d); snap('across'); cam(d + 0.3); snap('back'); num.creak = count('creak'); num.prints = count('print'); break;
     }
     case 'mud': quiet(); put(x, z); cam(dir + Math.PI); { const q = [h.x, h.z]; run(1, dir); num.mudSpeed = +Math.hypot(h.x - q[0], h.z - q[1]).toFixed(2); } snap('wade'); G.haz.dashed(h, h.x - 5, h.z, { dash: true }); { const q = [h.x, h.z]; run(0.2, dir); snap('free'); run(0.8, dir); num.freeSpeed = +Math.hypot(h.x - q[0], h.z - q[1]).toFixed(2); } break;
     case 'embers': { quiet(); put(x, z); cam(dir + Math.PI); run(0.5, null); snap('warn'); const hp = h.hp; num.before = log.filter(e => e.type === 'dmg').length; run(0.2, null); run(1.6, null); snap('burn'); num.lost = +((hp - h.hp) / h.maxHp * 100).toFixed(1); G.haz.dashed(h, h.x - 5, h.z, { dash: true }); run(0.12, null); snap('douse'); break; }
@@ -85,6 +90,8 @@ for (const kind of list) for (const mode of modes) {
   const r = await p.evaluate(`(${play})(${JSON.stringify({ kind, mode })})`), ok = need[kind](r.num); if (!ok) fails++;
   console.log(ok ? 'ok  ' : 'FAIL', kind, mode, JSON.stringify(r.num), r.auras.join(', '));
   for (const [name, url] of r.pics) fs.writeFileSync(path.join(out, `${kind}-${mode}-${name}.jpg`), Buffer.from(url.split(',')[1], 'base64'));
-  if (a.includes('--hud')) await p.screenshot({ path: path.join(out, `${kind}-${mode}-hud.png`) });
+  if (a.includes('--hud')) { await p.evaluate(async () => { const A = window.__ad; A.G.hero.cc = {}; for (let i = 0; i < 5; i++) { A.G.hero.hp = A.G.hero.maxHp; A.step(17); A.render(); await new Promise(r => setTimeout(r, 60)); } });
+    const b = p.locator('.auras > *, #auras > *, [class*=aura]').first(); if (await b.count()) await b.hover().catch(() => { });
+    await p.screenshot({ path: path.join(out, `${kind}-${mode}-hud.png`) }); }
 }
 await b.close(); server.close(); console.log(bad ? bad + ' problems on the page' : 'no page errors'); process.exit(bad || fails ? 1 : 0);

@@ -50,7 +50,7 @@ export const WORDS = {
   ice: { name: 'Slippery', text: 'Ice. You keep sliding: turn early, let go early. Dashes carry you further.', glyph: 'boots', pal: 'frost' },
   wax: { name: 'Fresh wax', text: 'A polished floor. A short glide, and loose carts roll a long way: shove one into something.', glyph: 'cart', pal: 'amber' },
   mud: { name: 'Stuck in the mud', text: 'You wade. A dash pulls you free.', glyph: 'boots', pal: 'rust' },
-  lint: { name: 'Knee-deep in lint', text: 'You wade through lint, and it builds up static.', glyph: 'thread', pal: 'violet' },
+  lint: { name: 'Knee-deep in lint', text: 'You wade through lint, and it builds up static.', glyph: 'spool', pal: 'violet' },
   static: { name: 'Static', text: 'Walk through lint to charge up. At 5, your next hit jumps to nearby enemies.', glyph: 'bolt', pal: 'util' },
   hot: { name: 'Hot soles', text: 'Embers underfoot. Move on, or you start to burn.', glyph: 'flame', pal: 'amber' },
   burn: { name: 'Burning', text: 'Small burns while you stand in embers. A dash or a cleanse puts you out.', glyph: 'flame', pal: 'crimson' },
