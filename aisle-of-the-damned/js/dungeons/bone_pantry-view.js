@@ -67,7 +67,7 @@ function material(ctx, name, mode = '', turn = false) {
   else if (name === 'print') { m = new THREE.MeshStandardMaterial({ map: printed(), vertexColors: true, roughness: 0.9, alphaTest: 0.5, side: THREE.DoubleSide }); }
   else { m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: s[1], metalness: 0 }); o.surface = 'srfw_' + s[0]; }
   // (three's shader is instanced here: transformed is still the model's own space)
-  if (mode === 'gone') o.vertex = '{ float gk = caveCut(aN); transformed.y /= max(gk, 0.01); transformed *= smoothstep(0.45, 0.98, gk); }';
+  if (mode === 'gone') o.vertex = '{ float gk = caveCut(aN, (modelMatrix * cutP).xz); transformed.y /= max(gk, 0.01); transformed *= smoothstep(0.45, 0.98, gk); }';
   if (turn) o.vertex = `#ifdef USE_INSTANCING\n { vec3 io = (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz; vec2 to = uHero.xy - io.xz; float dd = length(to), sc = length(instanceMatrix[0].xyz); vec2 lo = vec2(dot(to, instanceMatrix[0].xz), dot(to, instanceMatrix[2].xz)) / sc;
       float an = clamp(atan(lo.x, max(lo.y, 0.02)), -1.25, 1.25) * smoothstep(7.5, 4.0, dd); an += 0.05 * sin(uTimeC * 0.7 + io.x * 3.0 + io.z * 5.0); float ca = cos(an), sa = sin(an); mat3 ry = mat3(ca, 0.0, -sa, 0.0, 1.0, 0.0, sa, 0.0, ca); transformed = ry * transformed; vNormal = normalize(normalMatrix * (mat3(instanceMatrix) * (ry * objectNormal)));
       transformed.y += smoothstep(3.2, 1.6, dd) * 0.05 * max(0.0, sin(uTimeC * 26.0 + io.x * 7.0)) * step(0.72, fract(uTimeC * 0.37 + io.x * 1.7 + io.z)); }\n#endif\n` + (o.vertex || '');
@@ -75,7 +75,7 @@ function material(ctx, name, mode = '', turn = false) {
 }
 
 const sprite = { v: /* glsl */`attribute vec3 iPos, iCol; attribute vec4 iS; attribute vec2 aN; varying vec2 vQ; varying vec3 vCol; varying float vSeed, vK;
-  void main() { vQ = position.xy; vCol = iCol; vSeed = iS.y; vK = iS.z; float cut = mix(1.0, smoothstep(0.45, 0.98, caveCut(aN)), iS.w); vec4 mv = modelViewMatrix * vec4(iPos, 1.0); vec3 up = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz); vec3 side = vec3(1.0, 0.0, 0.0);
+  void main() { vQ = position.xy; vCol = iCol; vSeed = iS.y; vK = iS.z; float cut = mix(1.0, smoothstep(0.45, 0.98, caveCut(aN, iPos.xz)), iS.w); vec4 mv = modelViewMatrix * vec4(iPos, 1.0); vec3 up = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz); vec3 side = vec3(1.0, 0.0, 0.0);
     mv.xyz += (side * position.x + (isOrthographic ? vec3(0.0, 1.0, 0.0) : up) * position.y) * iS.x * cut; gl_Position = projectionMatrix * mv; }`,
 f: /* glsl */`varying vec2 vQ; varying vec3 vCol; varying float vSeed, vK; uniform float uHalo;
   void main() { float t = uTimeC * (vK > 1.5 ? 0.7 : 1.0) + vSeed * 7.0; vec2 p = vQ; float fl = 0.82 + 0.10 * sin(t * 9.0) + 0.08 * sin(t * 23.0 + vSeed);
@@ -297,7 +297,7 @@ function mist(ctx, m, y, dens, dir, sc, spill) {
 }
 function clothMesh(ctx, q, N, W) {
   const g = ctx.keep(geometry(q)); g.setAttribute('aN', new THREE.Float32BufferAttribute(N, 2)); g.setAttribute('aW', new THREE.Float32BufferAttribute(W, 2));
-  const m = ctx.keep(ctx.lit(new THREE.MeshStandardMaterial({ map: printed(), vertexColors: true, roughness: 0.92, alphaTest: 0.5, side: THREE.DoubleSide }), { key: 'bpcloth', pars: '#ifdef CLOTHV\n attribute vec2 aN, aW;\n#endif', vertex: '{ float k = mix(1.0, smoothstep(0.45, 0.98, caveCut(aN)), aW.y); transformed.y = mix(-0.2, transformed.y, k); vec3 on = objectNormal; float t = uTimeC * 1.1 + transformed.x * 0.8 + transformed.z * 0.6; transformed += on * (sin(t + aW.x * 2.6) * 0.09 + sin(t * 2.3 + aW.x * 5.0) * 0.03 + 0.04) * aW.x * k; }' }));
+  const m = ctx.keep(ctx.lit(new THREE.MeshStandardMaterial({ map: printed(), vertexColors: true, roughness: 0.92, alphaTest: 0.5, side: THREE.DoubleSide }), { key: 'bpcloth', pars: '#ifdef CLOTHV\n attribute vec2 aN, aW;\n#endif', vertex: '{ float k = mix(1.0, smoothstep(0.45, 0.98, caveCut(aN, position.xz)), aW.y); transformed.y = mix(-0.2, transformed.y, k); vec3 on = objectNormal; float t = uTimeC * 1.1 + transformed.x * 0.8 + transformed.z * 0.6; transformed += on * (sin(t + aW.x * 2.6) * 0.09 + sin(t * 2.3 + aW.x * 5.0) * 0.03 + 0.04) * aW.x * k; }' }));
   const prev = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { prev(s, r); s.vertexShader = '#define CLOTHV\n' + s.vertexShader; }; const o = new THREE.Mesh(g, m); o.castShadow = false; o.receiveShadow = true; o.frustumCulled = false; o.matrixAutoUpdate = false; o.name = 'bone:cloth'; ctx.add(o);
 }
 function sprites(ctx, list) {

@@ -125,7 +125,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
     f.t += dt;
     const u = f.t / f.dur;
     if (u >= 1) { f.on = false; f.d.style.display = 'none'; return; }
-    _v.set(f.x, f.y, f.z).project(camera);
+    _v.set(f.x, f.y, f.z).project(camera); if (!camera.isOrthographicCamera && _v.z >= 1) _v.set(-9, -9, 0);      // behind the eye
     const e = 1 - (1 - u) * (1 - u);
     const sx = (_v.x + 1) * 0.5 * innerWidth + f.ox + f.vx * f.t, sy = (1 - _v.y) * 0.5 * innerHeight + f.oy - f.rise * e;
     const s = f.t < 0.07 ? 0.35 + (f.pop - 0.35) * (f.t / 0.07) : f.t < 0.24 ? f.pop + (f.hold - f.pop) * ((f.t - 0.07) / 0.17) : f.hold;
@@ -1210,7 +1210,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
   const api = {
     manual: false, pools: { PS, PD, RB, SD, ZN },
     advance(s) { queued += s; },
-    screen(x, y, z) { camera.updateMatrixWorld(); _v.set(x, y, z).project(camera); return [(_v.x + 1) * 0.5 * innerWidth, (1 - _v.y) * 0.5 * innerHeight]; },
+    screen(x, y, z) { camera.updateMatrixWorld(); _v.set(x, y, z).project(camera); if (!camera.isOrthographicCamera && _v.z >= 1) return [-1e5, -1e5]; return [(_v.x + 1) * 0.5 * innerWidth, (1 - _v.y) * 0.5 * innerHeight]; },
     stats() { return { sprites: PS.n, decals: PD.n, drawn: PS.count + PD.count, floaters: FT.filter(f => f.on).length, projectiles: PR.filter(p => p.on).length, deferred: Q.filter(q => q.on).length, recs: recs.size, trauma: +feel.trauma.toFixed(3), stop: +Math.max(0, feel.stop).toFixed(3), breaths: BR.filter(b => b.on).length, ribbons: RB.stats().live, solids: SD.stats().live, shells: SD.stats().shells, zones: ZN.count, load: +qk.toFixed(2), light: +POOL_U.uAdd.value.toFixed(2) }; },
     // true while the simulation should hold for a hit (the renderer and the effects keep running)
     hitstop(dt) { return feel.hold(dt); },
@@ -1222,7 +1222,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
       feel.step(dt);
       if (!feel.sx && !feel.sy && !feel.wx && !feel.wz) { shakeOff.set(0, 0, 0); return; }
       // the feel is in shares of the view height, so a hit moves the picture the same number of pixels at any zoom
-      const H = camera.isOrthographicCamera ? (camera.top - camera.bottom) / (camera.zoom || 1) : 14;
+      const H = camera.isOrthographicCamera ? (camera.top - camera.bottom) / (camera.zoom || 1) : Math.hypot(camera.position.x - (hero?.x ?? 0), camera.position.z - (hero?.z ?? 0)) < 1 ? 2.6 : 6.5;      // from the ground: metres in view where the hero is
       _right.set(1, 0, 0).applyQuaternion(camera.quaternion); _up.set(0, 1, 0).applyQuaternion(camera.quaternion);
       shakeOff.copy(_right).multiplyScalar(feel.sx * H).addScaledVector(_up, feel.sy * H);   // the rattle, in screen axes
       shakeOff.x += feel.wx * H; shakeOff.z += feel.wz * H;                                  // the kick, along the blow

@@ -105,7 +105,7 @@ function flesh(ctx, opts = {}) {
     }` : ''}
     float sw = transformed.y; transformed.x += sin(uTimeC * 0.9 + fo.x + sw * 0.6) * 0.008 * sw * ${opts.hang ? 'sw * 1.6' : 'sw'}; transformed.z += cos(uTimeC * 0.7 + fo.y + sw * 0.5) * 0.007 * sw * sw;
     ${opts.tiny ? 'transformed *= 0.82 + 0.3 * vNear;' : ''}
-    ${opts.wall ? `transformed *= mix(1.0, ${n(opts.wall)}, uCut * smoothstep(0.32, -0.05, dot(fn, uCam)));` : ''}
+    ${opts.wall ? `transformed *= mix(1.0, ${n(opts.wall)}, 1.0 - smoothstep(0.45, 0.95, caveCut(fn, fo)));` : ''}
     ${opts.high ? 'transformed *= step(0.98, caveCut(fn, fo));' : ''}`;
   const m = ctx.material({ surface: opts.surface || 'srfw_mushroom_cap', key, cut: !!opts.cut, uniforms: U, vertex,
     pars: `${PARS}\n#ifdef attribute\n attribute vec3 aG; attribute vec4 aC;\n#endif\n varying vec3 vG, vHueA, vHueB; varying float vNear, vBr, vDist, vBig;`,
@@ -359,7 +359,7 @@ function build(ctx) {
   { const it = []; for (const p of floor.props) if (p.name === 'giant') it.push({ x: p.x + Math.sin(p.rot) * 0.8 * p.s, z: p.z + Math.cos(p.rot) * 0.8 * p.s, rot: p.rot, s: p.s, y: 0 }); else if (p.name === 'umbrella') it.push({ x: p.x + 0.3, z: p.z - 0.2, rot: p.rot, s: p.s * 1.1, y: 0 });
     const g = keep(new THREE.CylinderGeometry(1.55, 2.5, 3.3, 26, 1, true).translate(0, 1.7, 0));
     const m = keep(new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { ...ctx.U, ...U },
-      vertexShader: `${GL(ctx)}\n varying vec3 vH, vN, vV; varying float vY, vB, vFar; void main() { vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0); vec2 o = instanceMatrix[3].xz, fn = normalize(instanceMatrix[2].xz); vH = fungA(o).gba; vB = fungBreath(o); vFar = isOrthographic ? 1.0 : smoothstep(2.6, 5.5, distance(cameraPosition.xz, o)); vY = uv.y * (1.0 - uCut * smoothstep(0.32, -0.05, dot(fn, uCam))); vec4 v = viewMatrix * w; vN = normalize(mat3(viewMatrix) * mat3(instanceMatrix) * normal); vV = isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(-v.xyz); gl_Position = projectionMatrix * v; }`,
+      vertexShader: `${GL(ctx)}\n varying vec3 vH, vN, vV; varying float vY, vB, vFar; void main() { vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0); vec2 o = instanceMatrix[3].xz, fn = normalize(instanceMatrix[2].xz); vH = fungA(o).gba; vB = fungBreath(o); vFar = isOrthographic ? 1.0 : smoothstep(2.6, 5.5, distance(cameraPosition.xz, o)); vY = uv.y * smoothstep(0.45, 0.95, caveCut(fn, o)); vec4 v = viewMatrix * w; vN = normalize(mat3(viewMatrix) * mat3(instanceMatrix) * normal); vV = isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(-v.xyz); gl_Position = projectionMatrix * v; }`,
       fragmentShader: 'varying vec3 vH, vN, vV; varying float vY, vB, vFar; void main() { float e = pow(abs(dot(normalize(vN), normalize(vV))), 1.7); gl_FragColor = vec4(vH * e * vY * vY * smoothstep(1.0, 0.62, vY) * 1.5 * vFar * (0.05 + 0.15 * vB), 1.0); }' }));
     ctx.instances('shaft', [{ geometry: g, material: m, order: 4, receive: false }], it, { cast: false });
     const P = [], S = [], n = low ? 9 : 26; for (const p of it) for (let i = 0; i < n; i++) { P.push(p.x, p.s, p.z); S.push(r(), r(), r()); }

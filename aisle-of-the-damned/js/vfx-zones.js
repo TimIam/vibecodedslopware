@@ -17,7 +17,7 @@ void main() {
   float R = iB.x + 0.7;
   if (iA.w > 1.5) p = vec2(position.x * 2.0 * (iB.y + 0.7), mix(-iB.z - 0.7, R, position.y + 0.5)); else p = position.xy * 2.0 * R;
   vP = p; float s = sin(iA.z), c = cos(iA.z);
-  vec4 mv = viewMatrix * vec4(iA.x + p.x * c + p.y * s, iD.w, iA.y - p.x * s + p.y * c, 1.0); mv.z += uBias; gl_Position = projectionMatrix * mv;
+  vec4 mv = viewMatrix * vec4(iA.x + p.x * c + p.y * s, iD.w, iA.y - p.x * s + p.y * c, 1.0); if (projectionMatrix[3][3] > 0.5) mv.z += uBias; else if (mv.z < -0.01) mv.xyz *= 1.0 - min(uBias, -mv.z * 0.5) / -mv.z; gl_Position = projectionMatrix * mv;
 }`;
 const FRAG = /* glsl */`
 uniform float uGhost; uniform vec3 uLight;
