@@ -64,6 +64,11 @@ GRAIN = {'srf_timber', 'srf_bark'}                 # U runs along the longest si
 METAL = {'iron', 'brass', 'copper', 'gold', 'rust'}
 
 
+def wobble(q):
+    """A noise vector that is the same in every run (Blender's own noise_vector is seeded anew each time it starts)."""
+    return Vector((noise.noise(q + Vector((13.7, 5.1, 9.3))), noise.noise(q + Vector((71.9, 33.4, 2.6))), noise.noise(q + Vector((4.4, 58.2, 47.5)))))
+
+
 class Piece:
     __slots__ = ('v', 'f', 'mat', 'col', 'o', 'uv')
 
@@ -388,7 +393,7 @@ class Prop:
 
     def _rough(s, p, amp, freq=2.2):
         off = Vector((s.rnd.random() * 99, s.rnd.random() * 99, 0))
-        p.v = [tuple(Vector(q) + noise.noise_vector(Vector(q) * freq + off) * amp) for q in p.v]
+        p.v = [tuple(Vector(q) + wobble(Vector(q) * freq + off) * amp) for q in p.v]
         return p
 
     def rough(s, amp, start=0, freq=2.2, keep_floor=True):
@@ -782,18 +787,27 @@ def write_glb(path, items, first=()):
     return os.path.getsize(path)
 
 
-def from_model(m):
-    """A prop of the first edition (an envkit.Model) as primitives, painted as it was: trees, plants and rocks until NATURE's own file lands."""
-    bm = m.bm; bm.normal_update(); cl = m.col; prims = {}
-    for f in bm.faces:
-        mn = m.mats[f.material_index]; P = prims.setdefault(mn, dict(key={}, pos=[], nor=[], col=[], uv=[], idx=[], has=False)); ids = []
-        for l in f.loops:
-            v = l.vert.co; n = l.vert.normal if f.smooth else f.normal; c = l[cl]
-            k = ((round(v.x, 4), round(v.z, 4), round(-v.y, 4)), tuple(int(round(x * 127)) for x in (n.x, n.z, -n.y)), tuple(int(round(max(0, min(1, x)) * 255)) for x in c[:3]))
-            e = P['key'].get(k)
-            if e is None:
-                e = P['key'][k] = len(P['pos']); P['pos'].append(k[0]); P['nor'].append(k[1]); P['col'].append(k[2]); P['uv'].append((0, 0))
-            ids.append(e)
-        for k in range(1, len(ids) - 1): P['idx'] += (ids[0], ids[k], ids[k + 1])
-    bm.free()
-    return prims
+def from_natkit(m):
+    """A prop made with NATURE's kit (natkit.Prop), as primitives."""
+    out = {}
+    for mn, q in m.prims.items():
+        if not q['i']: continue
+        out[mn] = dict(pos=[(round(v.x, 4), round(v.z, 4), round(-v.y, 4)) for v in q['p']], nor=[tuple(int(round(max(-1, min(1, x)) * 127)) for x in (n.x, n.z, -n.y)) for n in q['n']],
+                       col=[tuple(int(x) for x in np.round(lin(np.asarray(c, float)) * 255)) for c in q['c']], uv=[tuple(u) for u in q['u']], idx=list(q['i']), has=mn.startswith('srf_'))
+    return out
+
+
+def read_glb(path):
+    """A file of write_glb's back as [(name, prims)]: props that are not being rebuilt keep the shape they have."""
+    b = open(path, 'rb').read(); n = struct.unpack_from('<I', b, 12)[0]; j = json.loads(b[20:20 + n]); o = 28 + n
+    def acc(i):
+        a = j['accessors'][i]; v = j['bufferViews'][a['bufferView']]; dt = np.dtype({5120: 'i1', 5121: 'u1', 5123: '<u2', 5125: '<u4', 5126: '<f4'}[a['componentType']]); k = dict(SCALAR=1, VEC2=2, VEC3=3, VEC4=4)[a['type']]
+        return np.ndarray((a['count'], k), dt, b, o + v.get('byteOffset', 0) + a.get('byteOffset', 0), (v.get('byteStride') or k * dt.itemsize, dt.itemsize))
+    out = []
+    for i in j['scenes'][0]['nodes']:
+        nd = j['nodes'][i]; prims = {}
+        for p in j['meshes'][nd['mesh']]['primitives']:
+            at = p['attributes']; pos = acc(at['POSITION']); uv = acc(at['TEXCOORD_0']) if 'TEXCOORD_0' in at else np.zeros((len(pos), 2), '<f4')
+            prims[j['materials'][p['material']]['name']] = dict(pos=pos.tolist(), nor=acc(at['NORMAL']).tolist(), col=acc(at['COLOR_0'])[:, :3].tolist(), uv=uv.tolist(), idx=acc(p['indices'])[:, 0].tolist(), has='TEXCOORD_0' in at)
+        out.append((nd['name'], prims))
+    return out
