@@ -38,6 +38,7 @@ import * as Corpse from './corpse.js';
 import { standing } from './clearance.js';
 import * as Folk from './townsfolk.js';   // townsfolk on the streets and guards at the gates (decoration with a sword arm)
 import { buildMarket, stock } from './market.js';
+import { createShare } from './dungeon-share.js';   // a group in one dungeon: the same monsters for all of them
 
 const C = F.C;
 // Brindlemarket is js/city.js's trade city: ~350 buildings on 17 streets in six districts, every one a property
@@ -134,7 +135,7 @@ export function newCharacter({ name, race, cls, ruleset }, r = rng(hashStr(name 
     wear: 0, quick: [null, null, null, null], buffs: [], rocks: [null, null], cart: Cart.hasCart(cls) ? Cart.newCart() : null };
 }
 
-export function createGame({ seed = 1 } = {}) {
+export function createGame({ seed = 1, share = {} } = {}) {      // share: how a shared dungeon talks (tests: a clock and a wire of their own)
   D.setItemsModule(I);
   const classes = Object.fromEntries(Object.entries(CLASSES).map(([id, c]) => [id, { id, name: c.name, roles: c.roles, desc: c.fantasy, armorType: c.armor, resource: c.resource.type, abilities: c.abilities }]));
   const G = {
@@ -353,6 +354,7 @@ export function createGame({ seed = 1 } = {}) {
     if (mode === 'shop' && (!G.store || G.shop?.packed)) { say('You have no store yet: rent a stall or buy a building first (press E at any door in a city, or ask at the Lettings office on the Market Square).', 'warn'); G.ui = 'properties'; return G.mode; }
     const prev = G.mode, prevZone = G.zoneId;
     if (G.char && G.hero && (prev === 'field' || prev === 'town')) { G.char.zone = prev === 'town' ? 'town' : prevZone; G.char.pos = { x: G.hero.x, z: G.hero.z }; }
+    opts = G.share.door(mode, opts);                // out of a shared run, or into the one your group has open
     G.mode = mode; G.target = null; G.moveTo = null; G.pending = null; G.ground = []; G.chests = []; G.corpses = []; G.respawns = []; G.stream = null;
     G.stopFishing(null); G.stopEating(null);        // the line and the plate stay behind
     // the pet comes through every door with you, except into a duel: there it waits outside, basket and all
@@ -494,8 +496,8 @@ export function createGame({ seed = 1 } = {}) {
     G.survey?.reveal(h.x,h.z);
     if (opts.fullHp) h.hp = h.maxHp;
     if (mode !== 'duel' && G.petPack) { C.unpackPet(G.world, h, G.petPack, ...besideHero(h)); F.dressPets(G.world); G.petPack = null; }
-    if (mode === 'dungeon' || mode === 'field') G.party.filter(p => !p.me && !p.real).forEach((p, i) => makeAlly(p, x + 1.2 + i * 0.6, z + 1.2));
-    if (mode === 'dungeon' && G.party.some(p => p.real)) say('This dungeon is your own copy: your group cannot join you in it yet. Computer companions can.', 'sys');
+    if (mode === 'field' || (mode === 'dungeon' && !opts.run)) G.hireParty();        // in a run somebody else opened, only their help comes along
+    G.share.entered(mode, opts);
     if (mode === 'town') G.refreshNeighbors().catch(() => {});
     Net.setRoomGate?.(mode === 'loft' || (mode === 'shop' && Home.isStudio(G.store?.id)) ? Home.FLATS_GATE : mode === 'shop' ? G.store?.id : mode === 'visit' ? G.visit?.plotId : mode === 'dungeon' ? (prev === 'town' ? 'cellar' : opts.dungeon) : mode === 'duel' ? 'duel' : null);
     if (mode === 'town' || (mode === 'field' && G.zone?.city)) G.loadProps(mode === 'town' ? 'brindlemarket' : G.zone.city.id).catch(() => {});
@@ -511,6 +513,7 @@ export function createGame({ seed = 1 } = {}) {
     }
     return [h.x, h.z];
   }
+  G.hireParty = () => G.party.filter(p => !p.me && !p.real).forEach((p, i) => makeAlly(p, G.hero.x + 1.2 + i * 0.6, G.hero.z + 1.2));
   function spawnCampMonster(camp, m) {
     const def = W.MONSTER[m.def];
     const e = F.makeMonster(G.world, def, { x: m.x, z: m.z, level: m.level, camp: camp.id, champion: def.rank === 'champion' || !!m.champion });   // m.champion: an elite of a normal kind (zone.js)
@@ -875,7 +878,7 @@ export function createGame({ seed = 1 } = {}) {
   G.openChest = id => {
     const c = G.chests.find(o => o.id === id);
     if (!c || c.opened) return false;
-    c.opened = true;
+    c.opened = true; G.share.opened(id);
     const r = G.r, lvl = G.inst?.level || G.char.level;
     const goods = Object.keys(D.GOODS);
     const items = [D.makeGood(goods[Math.floor(r() * 7)], 1 + Math.floor(r() * 3)), lootGear(r, lvl, c.kind === 'chest' ? 'champion' : 'normal', G.char.cls)];
@@ -1907,6 +1910,7 @@ export function createGame({ seed = 1 } = {}) {
       out.push({ id: 'portal', kind: 'portal', label: 'Leave the dungeon', x: G.portal.x, z: G.portal.z });
       if (G.dungeonCleared) out.push({ id: 'exit', kind: 'dexit', label: 'Way out (cleared)', x: G.inst.exit[0], z: G.inst.exit[1] });
       for (const c of G.chests) if (!c.opened) out.push({ id: 'chest:' + c.id, kind: 'chest', label: c.kind === 'chest' ? 'Treasure chest' : 'Loot crate', x: c.x, z: c.z, chest: c.id });
+      G.share.things(out);
     } else if (G.mode === 'shop' || G.mode === 'visit') {
       const shop = G.mode === 'shop' ? G.shop : G.visit.shop;
       const [x, z] = shopToWorld(shop.door + 0.5, shop.d + 0.8);
@@ -1984,8 +1988,9 @@ export function createGame({ seed = 1 } = {}) {
       case 'node': G.gather(it.node); break;
       case 'skin': G.skin(it.id); break;
       case 'fish': if (G.fishing) G.reelIn(); else if (Craft.knows(G.char.prof, 'fishing')) G.castLine(); else G.ui = 'craft'; break;
-      case 'portal': case 'dexit': leaveDungeon(); break;
+      case 'portal': case 'dexit': leaveDungeon(); break;    // (js/dungeon-share.js: a group's run goes on without you)
       case 'chest': G.openChest(it.chest); break;
+      case 'helpup': case 'release': return G.share.use(it);
       case 'exit-shop': {
         if (G.visit?.entry) {
           const {mode,zone,x,z} = G.visit.entry;
@@ -2011,7 +2016,9 @@ export function createGame({ seed = 1 } = {}) {
     }
     return true;
   };
-  function leaveDungeon() {
+  G.leaveDungeon = leaveDungeon;
+  function leaveDungeon(died = false) {
+    if (G.share.goBack(died)) return;              // you came by the card: back to where you stood
     const did = G.inst?.id;
     const z = DUNGEON_ZONE[did];
     if (did === 'dun_root_cellar' || !z) G.enter('town', { from: 'dungeon' });
@@ -2237,7 +2244,7 @@ export function createGame({ seed = 1 } = {}) {
         return { ok: false, reason: 'blocked' };
       }
     }
-    const r = F.cast(G.world, h, ab.id, ab.target === 'ally' ? (tgt && tgt.team === h.team ? tgt.id : h.id) : ab.target === 'deadAlly' ? G.target?.id : tgt?.id);
+    const r = F.cast(G.world, h, ab.id, ab.target === 'ally' ? (tgt && tgt.team === h.team ? tgt.id : h.id) : ab.target === 'deadAlly' ? (G.target && !G.target.alive ? G.target : G.share.fallen(ab.range))?.id : tgt?.id);
     // Vanish still cleanses PvE effects and spends its own cooldown. Only a
     // server-approved cloak can also hide the character from other players.
     if (r.ok && ab.vanish && G.pvp?.canHide && !G.pvp.hidden) G.pvp.hide();
@@ -2361,6 +2368,8 @@ export function createGame({ seed = 1 } = {}) {
       const started = refreshStory();
       if (started.length) { const l = Q.storyLine(started[0]); say(`New chapter: ${l.title}.`, 'quest'); if (!G.popup) G.popup = { title: l.title, text: l.steps[0].text, kind: 'story' }; }
     }
+    G.share.before();                                // what the others in a shared dungeon did
+    if (G.world !== Wd) return;
     if (G.char.quests.owed?.length && (G.time % 2) < dt) deliverOwed();
     h.purse = G.char.gold;                            // Loss Prevention detains whoever carries the most
     if (G.channel) stepChannel();
@@ -2450,7 +2459,7 @@ export function createGame({ seed = 1 } = {}) {
     // ---- AI
     const hostileNear = () => Wd.ents.filter(o => o.alive && o.kind === 'monster' && o.team !== h.team && o.autoTarget != null && Math.hypot(o.x - h.x, o.z - h.z) < 16).sort((a, b) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(b.x - h.x, b.z - h.z))[0];
     for (const e of [...Wd.ents]) {
-      if (!e.alive || e === h) continue;
+      if (!e.alive || e === h || e.puppet) continue;
       if (e.kind === 'monster') { F.stepMonster(Wd, e, dt, move, AI_HOOKS); if (e.wb) WBoss.stepWorldBoss(Wd, e, dt, WB_HOOKS); }
       else if (e.kind === 'ally') { const t = G.fightTarget() || hostileNear(); F.stepCompanion(Wd, e, dt, move, { leader: h, target: t }); }
       else if (e.kind === 'bot') F.stepCompanion(Wd, e, dt, move, { target: h.alive ? h : null });
@@ -2459,6 +2468,7 @@ export function createGame({ seed = 1 } = {}) {
     F.separateMonsters(Wd, dt, move);   // fighting monsters do not stand inside each other (fight.js)
     if (G.enc) stepTwoRocks(G.enc, Wd, dt, move, ENC_HOOKS);
     F.stepWorld(Wd, dt);
+    G.share.after();
     if (G.enc) noteEvents(G.enc, Wd, Wd.fx, ENC_HOOKS);
     // ---- events: floating text, xp, loot, deaths
     for (const ev of Wd.fx) {
@@ -2469,9 +2479,9 @@ export function createGame({ seed = 1 } = {}) {
       if (!e) continue;
       if (e.kind === 'monster' && !e.repo) onMonsterDeath(e, ev.killer);
       else if (e.repo) { e.diedAt = Wd.t; onMonsterDeath(e, ev.killer, true); }
-      if (e.kind === 'ally' && G.inst) G.inst.deaths++;
+      if (e.kind === 'ally' && G.inst) G.inst.deaths++;      // the others in a shared run count too: a clean run is everybody's
       if (e.kind === 'pet' && e.ownerId === h.id && !e.stationary) { G.petPack = null; if (G.char.cart) spillCart(e); }     // the Cart Golem's basket falls with it
-      if (e === h) onHeroDeath(Wd.byId(ev.killer));
+      if (e === h) { if (G.share.down(Wd.byId(ev.killer))) wearGear(ECON.repair.perDeath); else onHeroDeath(Wd.byId(ev.killer)); }
       if (G.duel && e === G.duel.bot) onBotDeath();
       if (G.world !== Wd) return;   // died and respawned elsewhere
     }
@@ -2555,8 +2565,9 @@ export function createGame({ seed = 1 } = {}) {
     if (G.target === e) G.target = null;
     // Tim: a monster the town guards did 30% or more of the damage to pays nothing: no XP, coins, drops, skin,
     // quest or story kill credit. It still counts as dead for respawns, rares and world bosses.
-    const stolen = guardTook(e);
-    if (stolen) say('The guards took that one: no reward.', 'warn');
+    // e.unpaid: a shared run's monster you were nowhere near, or were paid for before (js/dungeon-share.js).
+    const stolen = e.unpaid || guardTook(e);
+    if (stolen) { if (!e.unpaid) say('The guards took that one: no reward.', 'warn'); }
     else G.char.kills++;
     const rank = e.boss ? 'boss' : e.champion ? 'champion' : 'normal';
     const group = 1 + G.world.ents.filter(o => o.kind === 'ally' && o.alive).length;
@@ -2571,7 +2582,7 @@ export function createGame({ seed = 1 } = {}) {
     if (!repo && !stolen) storyEvt({ type: 'kill', id: e.monId });
     if (e.def.skin && G.mode === 'field' && !stolen) G.corpses.push({ id: 'corpse:' + e.id, name: e.name, skin: e.def.skin, tier: I.MATERIALS[e.def.skin]?.tier || 1, x: e.x, z: e.z, until: G.time + 60 });
     // on-death specials
-    for (const s of e.specials || []) {
+    if (!e.puppet) for (const s of e.specials || []) {
       if (s.special === 'onDeath' && s.id === 'burst') { for (const o of G.world.ents) if (o.alive && o.team !== e.team && Math.hypot(o.x - e.x, o.z - e.z) < (s.radius || 4)) C.dealDamage(G.world, e, o, e.hit * 1.5, { school: 'physical', direct: false, ability: 'burst' }); G.fx.push({ type: 'text', id: e.id, text: 'EXPIRED! (explodes)', x: e.x, z: e.z, t: G.time }); }
       if (s.special === 'onDeath' && s.id === 'split' && !e.isSplit) for (let k = 0; k < 2; k++) { const c = F.makeMonster(G.world, e.def, { x: e.x + (k ? 0.8 : -0.8), z: e.z, level: Math.max(1, e.level - 1), hp: Math.round(e.maxHp * 0.3), camp: e.camp }); c.isSplit = true; c.scale *= 0.6; c.noLoot = true; c.autoTarget = G.hero.id; }
     }
@@ -2590,7 +2601,7 @@ export function createGame({ seed = 1 } = {}) {
     if (G.mode === 'dungeon' && e.monId === G.inst?.finalBoss) {
       G.dungeonCleared = true;
       say(`${e.name} falls. ${W.DUNGEON[G.inst.id].name}${G.inst.overtime ? ' (Overtime)' : ''} is cleared: the way out is open behind the throne.`, 'loot');
-      storyEvt({ type: 'dungeon', id: G.inst.id, mode: G.inst.overtime ? 'overtime' : 'normal', deaths: G.inst.deaths || 0 });
+      if (!e.unpaid) storyEvt({ type: 'dungeon', id: G.inst.id, mode: G.inst.overtime ? 'overtime' : 'normal', deaths: G.inst.deaths || 0 });
     } else if (e.dungeonBoss) say(`${e.name} falls.`, 'loot');
   }
   function gainXp(n) {
@@ -2620,13 +2631,16 @@ export function createGame({ seed = 1 } = {}) {
   }
   G.zoneName = z => (z === 'town' ? 'Brindlemarket' : W.ZONE[z]?.name || z);
   G.bodiesShown = () => [...G.bodies(), ...(G.otherBodies || [])].filter(b => b.items.length && b.zone === (G.mode === 'field' ? G.zoneId : G.mode));
-  function onHeroDeath(killer) {
+  // Helped up, or awake again at the entrance: the bottles you drank still work.
+  G.risen = () => { for (const b of liveBuffs()) F.addConsumableAura(G.world, G.hero, b.item, b.until - G.time); };
+  G.giveUp = killer => onHeroDeath(killer, true);
+  function onHeroDeath(killer, worn = false) {
     const killerIsPlayer = !!killer && (killer.kind === 'player' || killer.kind === 'bot');
     if (G.mode === 'duel') return duelDeath(killer, killerIsPlayer);
     // corpse runs (js/corpse.js): the unprotected stacks stay in your body where you fell, and you run back for them
     const spot = deathSpot(), lost = Bag.dropOnDeath(G.char.bag);
     const body = G.leaveBody(spot, lost, killer);
-    wearGear(ECON.repair.perDeath);
+    if (!worn) wearGear(ECON.repair.perDeath);
     G.channel = null; G.stopFishing(null); G.stopEating(null);
     const kept = G.char.bag.slots.filter(Boolean).length;
     F.revive(G.hero, 1);
@@ -2651,7 +2665,7 @@ export function createGame({ seed = 1 } = {}) {
   }
   function respawn() {
     if (G.mode === 'field') { const z = G.zoneId; G.enter('field', { zone: z, at: G.zone.city ? [0, 4] : Z.arrivalPoint(G.zone, null), fullHp: true }); }
-    else if (G.mode === 'dungeon' && G.fieldStep) leaveDungeon();
+    else if (G.mode === 'dungeon' && G.fieldStep) leaveDungeon(true);
     else G.enter('town', { at: [...CITY.spawn], fullHp: true });
     G.hero.hp = G.hero.maxHp;
   }
@@ -2673,6 +2687,7 @@ export function createGame({ seed = 1 } = {}) {
   G.repossessors = () => (G.enc ? repossessors(G.world, G.enc) : []);
   G.encounterStatus = () => (G.enc ? encounterStatus(G.world, G.enc) : null);
   attachTravel(G, { say, online: () => Net.isOnline(), townSpawn: () => CITY.spawn });   // the trolley mount and the loading docks (js/travel.js)
+  G.share = createShare(G, { say, ...share });
   attachCorpseRun(G, { say, addToBag, flushClaim });   // death leaves a body to run back to (js/corpse-run.js, js/corpse.js)
   return G;
 }
