@@ -50,7 +50,7 @@ export function init(c) {
     if (a?.dataset.act === 'defaults') { Prefs.reset(); Win.resetAll(); render(); }
     if (a?.dataset.act === 'keys') { Keys.reset(); notice = { text: 'Every key is back where it started.' }; render(); }
   });
-  box.addEventListener('input', ev => { if (Gfx.slide(ev, false)) return; const s = ev.target.closest('input[type=range]'); if (!s) return; const v = +s.value / 100; s.parentElement.querySelector('output').textContent = s.value + '%'; s.style.setProperty('--v', pct(s)); if (s.dataset.k !== 'uiScale') Prefs.set(s.dataset.k, v); });
+  box.addEventListener('input', ev => { if (Gfx.slide(ev, false)) return; const s = ev.target.closest('input[type=range]'); if (!s) return; const v = +s.value / 100; s.parentElement.querySelector('output').textContent = s.value + (s.dataset.u ?? '%'); s.style.setProperty('--v', pct(s)); if (s.dataset.k !== 'uiScale') Prefs.set(s.dataset.k, v); });
   box.addEventListener('change', ev => { if (Gfx.slide(ev, true)) return; const s = ev.target.closest('input[type=range]'); if (s) { if (!byKey) s.blur(); Prefs.set(s.dataset.k, +s.value / 100); if (s.dataset.k === 'music' && Prefs.get('musicMute') === true) Prefs.set('musicMute', false); } });   // the UI scale applies on release, so the slider does not move under the pointer; moving the music slider unmutes it
   // rebinding: the next key pressed anywhere goes to the waiting button, and to nothing else
   addEventListener('keydown', ev => {
@@ -79,8 +79,16 @@ const slider = (key, label, hint, min, max, step, extra = '', cls = '') => { con
 // the music row's mute: the slider keeps its level, so unmuting brings the same volume back (also the N key in game)
 const muteBtn = () => { const m = Prefs.get('musicMute') === true; return `<button class="tog mute ${m ? 'on' : ''}" data-set="musicMute=${!m}" aria-pressed="${m}" title="${m ? 'Turn the music back on' : 'Silence the music only'} (N)">${m ? 'Muted' : 'Mute'}</button>`; };
 
+const CAMS = [['classic', 'Above', 'From above, as always.'], ['third', 'Third person', 'Behind your hero, with the world round you.'], ['first', 'First person', 'Through your hero\'s own eyes.']];
 function general() {
   return `<h4>Camera</h4>
+    <div class="srow"><div><b>View</b><small>${esc(CAMS.find(c => c[0] === Prefs.get('camMode'))?.[2] || '')} ${esc(Keys.label('camera'))} changes it in the game. Shops are always seen from above.</small></div>${seg('camMode', CAMS)}</div>
+    ${slider('camSens', 'Mouse sensitivity', 'How far the camera turns when you hold Alt, the middle button or a right drag and move the mouse.', 20, 300, 10)}
+    ${slider('camFov', 'Field of view', 'How much you see at once in third and first person.', 50, 100, 1).replace(/%<\/output>/, '\u00b0</output>').replace('<input ', '<input data-u="\u00b0" ')}
+    ${toggle('camInvert', 'Invert look', 'Mouse up looks down.')}
+    ${toggle('camLook', 'Always mouse look', 'In third and first person the mouse turns the camera without a button. Click the world to start; Esc or any window gives the pointer back. Left click selects and right click attacks what the crosshair is on.')}
+    ${toggle('camDrift', 'Camera turns by itself', 'Behind you, it comes round after you as you walk to a click, and keeps a boss in the picture. Your own turning always comes first.')}
+    ${slider('camBob', 'Head bob', 'The nod of your steps in first person. 0% switches it off.', 0, 150, 10)}
     ${slider('shakeAmt', 'Camera shake', 'How hard the camera kicks on big hits, boss stomps and your own death. 0% switches it off.', 0, 150, 10)}
     ${slider('hitstop', 'Hit pause', 'The split-second freeze when a heavy blow lands. 0% switches it off.', 0, 150, 10)}
     ${toggle('fade', 'Zone fade', 'Fade through black with a tip when you change zone.')}

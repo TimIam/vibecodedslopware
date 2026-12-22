@@ -102,6 +102,6 @@ export const ICE_GLSL = /* glsl */`
 export const LOW_GLSL = /* glsl */`
   float iceLow(vec2 q) {
     vec3 f = caveField(q); vec2 g = vec2(caveField(q + vec2(0.6, 0.0)).r - caveField(q - vec2(0.6, 0.0)).r, caveField(q + vec2(0.0, 0.6)).r - caveField(q - vec2(0.0, 0.6)).r);
-    float w = f.r < 2.4 && dot(g, g) > 0.01 ? caveCut(normalize(g)) : 1.0; vec2 h = q - uHero.xy; float a = dot(h, uCam), s = abs(dot(h, vec2(-uCam.y, uCam.x)));
+    float w = f.r < 2.4 && dot(g, g) > 0.01 ? caveCut(normalize(g), q) : 1.0; vec2 h = q - uHero.xy; float a = dot(h, uCam), s = abs(dot(h, vec2(-uCam.y, uCam.x)));
     return min(w, mix(1.0, 0.24, uCut * smoothstep(0.2, 1.0, a) * smoothstep(7.5, 5.5, a) * smoothstep(2.2, 1.3, s)));
   }`;

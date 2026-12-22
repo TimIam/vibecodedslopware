@@ -48,7 +48,7 @@ export function material(ctx, o = {}) {
     vertex: `vM = aM; vAu = uv; vL = aL; vSeed = 0.0;
       #ifdef USE_INSTANCING
         vSeed = fract(dot(instanceMatrix[3].xz, vec2(0.731, 0.417)));
-        ${o.wall ? 'transformed.y *= caveCut(normalize((instanceMatrix * vec4(0.0, 0.0, 1.0, 0.0)).xz));' : ''}
+        ${o.wall ? 'transformed.y *= caveCut(normalize((instanceMatrix * vec4(0.0, 0.0, 1.0, 0.0)).xz), (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xz);' : ''}
       #endif
       ${o.tall ? `transformed.y *= mix(1.0, ${o.tall.toFixed(2)}, uCut);` : ''}\n${o.vertex || ''}`,
     fragment: `${o.hole === false ? '' : 'gcHole(vCave);'} float gInk = 0.0; if (vM.w > 0.5) { gInk = texture2D(uAtlas, vAu).r; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.76, 0.66), gInk); }
