@@ -588,9 +588,10 @@ M('kindling_foreman', 'Kindling Foreman Skorch', 'elemental', 'dun_ember_warehou
 M('pallet_colossus', 'The Pallet Colossus', 'construct', 'dun_ember_warehouse', [22, 22], B, ['slam', 'stomp', 'harden'], { model: 'mon_golem', scale: 3 });
 M('boss_forklift_wyrm', 'The Forklift Wyrm', 'dragonkin', 'dun_ember_warehouse', [22, 22], B, ['bite', 'fire_breath', 'tail_sweep', 'gore'], { goods: ['dragon_pepper', 'ember_coals'] });
 // The Freezer Aisle (25), the Walk-In at the edge of the world
-M('freezer_frostling', 'Freezer Frostling', 'elemental', 'dun_freezer_aisle', [25, 26], N, ['frostbolt', 'freeze'], { model: 'mon_frostling', goods: ['ice_cubes'] });
-M('freezer_yeti', 'Freezer-Burned Yeti', 'beast', 'dun_freezer_aisle', [25, 26], N, ['claw', 'stomp'], { model: 'mon_yeti', goods: ['frost_cream'] });
-M('icebound_cultist', 'Held-for-Later', 'humanoid', 'dun_freezer_aisle', [25, 26], N, ['frostbolt', 'heal_other'], { text: 'People "held for later" who thawed out wrong. Mez target.' });
+M('freezer_frostling', 'Freezer Frostling', 'elemental', 'dun_freezer_aisle', [25, 26], N, ['frostbolt', 'freeze'], { model: 'mon_freezer_frostling', scale: 1.15, goods: ['ice_cubes'] });
+M('freezer_yeti', 'Freezer-Burned Yeti', 'beast', 'dun_freezer_aisle', [25, 26], N, ['claw', 'stomp'], { model: 'mon_freezer_yeti', goods: ['frost_cream'] });
+M('icebound_cultist', 'Held-for-Later', 'humanoid', 'dun_freezer_aisle', [25, 26], N, ['frostbolt', 'heal_other'], { model: 'mon_icebound_cultist', text: 'People "held for later" who thawed out wrong. Mez target.' });
+M('glacial_skitterer', 'Glacial Skitterer', 'spider', 'dun_freezer_aisle', [25, 26], N, ['pinch', 'web'], { model: 'mon_glacial_skitterer', goods: ['ice_cubes'], text: 'Hangs from the ceiling like any other icicle. Count the icicles.' });
 M('rimejaw', 'Rimejaw', 'beast', 'dun_freezer_aisle', [27, 27], B, ['claw', 'stomp', 'roar', 'enrage'], { model: 'mon_yeti', scale: 2.4 });
 M('sister_slush', 'Sister Slush', 'humanoid', 'dun_freezer_aisle', [27, 27], B, ['frostbolt', 'freeze', 'heal_other', 'summon'], { tint: '#a0d8f0' });
 M('boss_freezerburn', 'Old Freezerburn', 'elemental', 'dun_freezer_aisle', [27, 27], B, ['slam', 'freeze', 'frostbolt', 'stomp'], { goods: ['ice_cubes', 'frost_cream'],
@@ -771,9 +772,9 @@ export const DUNGEONS = [
     lore: 'Where things are "held for later". Old Freezerburn guards it, and past him Prosper Vane sits frozen solid with both arms around Other Rock.',
     recommended: { tank: 1, healer: 1, dps: 4, note: 'Frost resist helps; one mezzer and one cleanser.' },
     rooms: [
-      { id: 'cold_hall', name: 'The Cold Hall', encounters: [{ monsters: [['freezer_frostling', 3], ['icebound_cultist', 1]] }], boss: 'rimejaw' },
-      { id: 'slush_chapel', name: 'The Slush Chapel', encounters: [{ monsters: [['icebound_cultist', 2], ['freezer_yeti', 1]] }], boss: 'sister_slush' },
-      { id: 'deep_freeze', name: 'The Deep Freeze', encounters: [{ monsters: [['freezer_yeti', 2], ['freezer_frostling', 2]] }], boss: 'boss_freezerburn' },
+      { id: 'cold_hall', name: 'The Cold Hall', encounters: [{ monsters: [['freezer_frostling', 2], ['glacial_skitterer', 1], ['icebound_cultist', 1]] }], boss: 'rimejaw' },
+      { id: 'slush_chapel', name: 'The Slush Chapel', encounters: [{ monsters: [['icebound_cultist', 2], ['freezer_yeti', 1], ['glacial_skitterer', 1]] }], boss: 'sister_slush' },
+      { id: 'deep_freeze', name: 'The Deep Freeze', encounters: [{ monsters: [['freezer_yeti', 2], ['freezer_frostling', 1], ['glacial_skitterer', 2]] }], boss: 'boss_freezerburn' },
     ],
     bosses: [
       { monster: 'rimejaw', enrageSec: 300, mechanics: [

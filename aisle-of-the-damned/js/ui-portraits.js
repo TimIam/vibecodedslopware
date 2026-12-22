@@ -39,7 +39,7 @@ export function createPortraits({ renderer, objOf, soft = false }) {
       box.getSize(size);
       m = o.userData._pm = { n, sc, h: Math.max(0.3, box.max.y - o.position.y), w: Math.max(0.3, Math.min(size.x, size.z)), wide: Math.max(size.x, size.z) };
     }
-    const at = (y, half) => ({ x: o.position.x, y: o.position.y + y, z: o.position.z, half });
+    const at = (y, half) => ({ x: o.position.x, y: o.position.y + y + (o.userData.lift || 0) * sc, z: o.position.z, half });
     if (mode === 'body') return at(m.h * 0.52, Math.max(m.h * 0.56, m.wide * 0.5));
     if (HUMAN.test(o.userData.model || '')) {
       // characters are posed bone by bone every frame: follow the head itself, so a swing or a stagger stays in frame

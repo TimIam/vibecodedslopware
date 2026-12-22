@@ -7,6 +7,7 @@ import { clone as skelClone } from 'three/addons/utils/SkeletonUtils.js';
 import { isChar, attachChar } from './chars.js';   // heroes, staff, customers: skinned, posed at run time
 import { dressScene } from './surfaces.js';        // srf_* / srfw_* materials: the shared material library
 import { dress as dressLabels } from './shop-labels.js';
+import { dressIce } from './mon-ice.js';           // clear ice, and light that runs through it (the Freezer Aisle's monsters)
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { watch, isOut, shadowOnly } from './cull.js';       // out of the picture, out of the frame's work
 import * as Warm from './warm.js';                          // shaders ready before they are drawn
@@ -51,7 +52,7 @@ function load(name) {
       if (o?.show) g.scene.traverse(m => { if (m.isMesh) m.visible = o.show(m.name) && (!m.parent || m.parent.isScene || o.show(m.parent.name)); });
       g.scene.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } if (m.geometry) { keep(m.geometry); floatBones(m.geometry); } });   // every instance shares this geometry
       dressLabels(g.scene);                            // printed labels on goods and signs (shop-labels.js)
-      if (!isChar(name)) dressScene(g.scene);          // characters put the surface inside their own shader (chars.js, applySurface)
+      if (!isChar(name)) dressIce(dressScene(g.scene));          // characters put the surface inside their own shader (chars.js, applySurface)
       status.loaded.push(name);
       res({ scene: g.scene, animations: g.animations || [], ok: true });
     }, undefined, () => { status.missing.push(name); res({ scene: null, animations: [], ok: false }); });
