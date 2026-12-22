@@ -81,8 +81,10 @@ export function init({ renderer, scene, camera, hemi, sun }) {
   // A shop interior is lit by shop-view.js's own lights and turns this sun down to zero. A light at zero still gets
   // its shadow map drawn (the whole room again, into 2048 px, every frame), so the sun casts nothing indoors.
   let indoors = false;
+  let shadowTurn = 0;       // on low the shadows are drawn every other frame (they are half of all draw calls); a frame's lag does not show
   function applyQuality() {
     const q = Q[quality] || Q.high;
+    renderer.shadowMap.autoUpdate = quality !== 'low'; shadowTurn = 0;
     renderer.shadowMap.enabled = q.shadow > 0; sun.castShadow = q.shadow > 0 && !indoors;
     renderer.setPixelRatio(Math.min(q.dpr, window.devicePixelRatio || 1));
     renderer.setSize(innerWidth, innerHeight, false);
@@ -122,7 +124,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
     // free what the last scene made for itself (shared atlas and kit geometry stays)
     // Detach the streamed ground before the old group is swept: its tiles and near layer stay cached (scenery-tiles.js)
     if (S.ctx) { for (const m of S.ctx.nearMeshes) m.removeFromParent(); S.ctx = null; S.ctxId = null; S.poolMat = null; }
-    tiles.deactivate(); cityQuality(quality);
+    shadowTurn = 0; tiles.deactivate(); cityQuality(quality);
     S.group?.traverse(o => { if (o.isInstancedMesh || o.isBatchedMesh) o.dispose(); });
     for (const d of S.trash) d.dispose?.();
     S.trash = [];
@@ -841,6 +843,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
   const tweaked = () => Object.keys(LOOK0).some(k => tweak[k] !== LOOK0[k]);
   function render(dt, hero) {
     update(Math.min(0.1, dt || 0), hero);
+    if (!renderer.shadowMap.autoUpdate) renderer.shadowMap.needsUpdate = shadowTurn++ % 2 === 0;
     if (!tweaked()) { post.render(scene, camera, cur); }
     else {
       const s0 = sun.intensity, h0 = hemi.intensity, e0 = scene.environmentIntensity, fn = fog.near, ff = fog.far;

@@ -463,6 +463,8 @@ async function join(opts) {
   const o = opts || { name: $('#cname').value.trim(), race: pick.race, cls: pick.cls, ruleset: pick.ruleset };
   $('#join-status').textContent = 'Finding a server...';
   UI.Loading.show('Aisle of the Damned', 'Finding a server');
+  // the ground's pictures come behind the title screen: wait a moment for them when Play was pressed at once
+  await Promise.race([env.groundReady, new Promise(r => setTimeout(r, 1500))]);
   // Give the selected race's actual mesh priority over scenery and later zones.
   preload([heroFile('hero_' + o.cls, o.race)]);
   try {
