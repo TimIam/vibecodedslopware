@@ -15,10 +15,11 @@
 // come from the worker (scenery-worker.js) when there is one; everything else is a generator here that yields
 // often, run by pump() within a per-frame budget. Every step is timed (stats().maxStep).
 import * as THREE from 'three';
-import { CHUNK, VIEW_R } from './scale.js';
+import { CHUNK, VIEW_R, PLAZA_R } from './scale.js';
 import { tileRange, tileGeometry, tileImages, maskSamplers, tileMaterial, tileMeshes, windowTexture, makeRelief } from './scenery-ground.js';
 import { bakeJob, bakePost, bakeAvailable } from './scenery-bake.js';
 import { setSurfaceQuality } from './surfaces.js';
+import { setSquare } from './scenery-detail.js';
 
 export const NEAR_R = 96;               // a tile closer than this to the focus gets full detail and the small scatter
 const IN_FLIGHT = 2;
@@ -33,6 +34,15 @@ const now = () => performance.now();
 // distance from (x, z) to a tile's square (0 inside)
 const rectDist = (t, x, z) => Math.hypot(Math.max(t.x0 - x, 0, x - t.x0 - CHUNK), Math.max(t.z0 - z, 0, z - t.z0 - CHUNK));
 
+// the square in the middle of the place on show: whose town it is, how wide, and where its streets come in
+function squareOf(ctx) {
+  const { zone, city: town } = ctx.extra || {}, c = town || zone?.cityLayout || null, s = c?.squares?.find(q => Math.hypot(q.x, q.z) < 0.5);
+  const R = s ? s.r || Math.min(s.hw, s.hd) : PLAZA_R - 0.3, lanes = [];
+  for (const { pts } of (c ? c.streets : zone?.roads) || []) for (const p of [pts[0], pts[pts.length - 1]]) if (Math.hypot(p[0], p[1]) < R * 1.45 && Math.hypot(p[0], p[1]) > 4) lanes.push([+p[0].toFixed(1), +p[1].toFixed(1)]);
+  if (!c) for (const e of zone?.exits || []) if (lanes.length < 6) lanes.push([+(e.x / 20).toFixed(1), +(e.z / 20).toFixed(1)]);
+  lanes.sort((a, b) => Math.atan2(a[1], a[0]) - Math.atan2(b[1], b[0]));
+  return { style: c?.race || (c ? 'market' : 'hub'), R, lanes, seed: ctx.spec.seed || 0 };
+}
 export function createTiles({ renderer, quality }) {
   const ctxs = new Map();               // key -> ctx, least recently used first
   let active = null, frame = 0, inflight = 0, taskSerial = 0;
@@ -62,6 +72,7 @@ export function createTiles({ renderer, quality }) {
     ctx.dispose?.();
   }
   function activate(ctx, group) {
+    if (!ctx.spec.simple) setSquare(squareOf(ctx));
     active = ctx; ctx.group = group; wantKey = ''; hx.on = false;
     ctxs.delete(ctx.key); ctxs.set(ctx.key, ctx);
   }

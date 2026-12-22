@@ -115,7 +115,7 @@ export const surfaceGLSL = {
         ss = length(instanceMatrix[0].xyz); so = instanceMatrix[3].xyz;
       #endif
       ${projected ? 'vSrfP = sp * ss + fract(so * 0.137) * 3.0; vSrfO = normal;' : 'vSrfUv = vec2(uv.x, uv.y - 1.0);'}
-      vSrfW = sp * ss + so + modelMatrix[3].xyz; }`,
+      vSrfW = sp * ss + so; }`,                    // never modelMatrix: a walker (or what it carries) would change tone at every step
   // fragment: declare, then sample() before the lights, colour() on diffuseColor, rough() / metal(), normal()
   fragmentPars: projected => (projected ? 'varying vec3 vSrfP, vSrfO;' : 'varying vec2 vSrfUv;') + ' varying vec3 vSrfW;' + COMMON,
   sample: projected => /* glsl */`
