@@ -195,14 +195,15 @@ export function createFishingView({ scene, G, camera, env, viewOf }) {
   let bendNow = 0, pitchNow = 55;
   const boneAt = (char, name, out) => { const o = bones(char)[name]?.b; if (!o) return false; o.updateWorldMatrix(true, false); out.setFromMatrixPosition(o.matrixWorld); return true; };
   function drawLine(sag) {
-    const P = kit.lp, w = Math.max(0.006, 0.8 * viewOf() / Math.max(200, innerHeight));     // half of 1.6 pixels, in metres
+    const P = kit.lp, flat = camera.isOrthographicCamera, one = flat ? 0.8 * viewOf() / Math.max(200, innerHeight) : 1.6 * Math.tan(camera.fov * Math.PI / 360) / Math.max(200, innerHeight);     // half of 1.6 pixels, in metres (through a lens: at one metre)
     camera.getWorldDirection(cam);
     mid.copy(tip).add(end).multiplyScalar(0.5); mid.y -= sag;
     for (let i = 0; i <= LINE_N; i++) {
       const t = i / LINE_N, u = 1 - t;
       a.set(0, 0, 0).addScaledVector(tip, u * u).addScaledVector(mid, 2 * u * t).addScaledVector(end, t * t);
       b.set(0, 0, 0).addScaledVector(tip, -2 * u).addScaledVector(mid, 2 * (u - t)).addScaledVector(end, 2 * t);     // tangent
-      t3.crossVectors(b, cam).normalize().multiplyScalar(w);
+      if (!flat) cam.copy(a).sub(camera.position);
+      t3.crossVectors(b, cam).normalize().multiplyScalar(Math.max(flat ? 0.006 : 0.003, one * (flat ? 1 : cam.length())));
       const o = i * 6; P[o] = a.x + t3.x; P[o + 1] = a.y + t3.y; P[o + 2] = a.z + t3.z; P[o + 3] = a.x - t3.x; P[o + 4] = a.y - t3.y; P[o + 5] = a.z - t3.z;
     }
     kit.line.geometry.attributes.position.needsUpdate = true; kit.line.visible = true;
