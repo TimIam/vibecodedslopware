@@ -4,7 +4,7 @@ import math, random
 from monlib_b import *
 from monlib_b import _wm, _eul, _frame, _resample
 from monlib import _rotm, _align
-from monlib_d import FONT
+from monlib_d import FONT, scatter2
 
 FONT = dict(FONT, **{'2': [(0, 1.5, 1, 1.5), (1, 1.5, 1, .8), (1, .8, 0, .7), (0, .7, 0, 0), (0, 0, 1, 0)], '?': [(0, 1.5, 1, 1.5), (1, 1.5, 1, .8), (1, .8, .5, .7), (.5, .7, .5, .45), (.5, .1, .5, 0)]})
 CREAM = C('#f6ecd4'); INK = C('#241c2c'); MANILA = C('#f0cd85')
@@ -143,7 +143,7 @@ def boss_odd_sock(m):
     b(m)
     ROSE = C('#e23a62'); ROSED = C('#8f1d44'); WOOL = C('#fbf0d8'); TEAL = C('#1f9a9c'); MUST = C('#f5b22e'); NAVY = C('#34448f'); LILAC = C('#a884dc'); DARK = C('#0d0714'); GHOST = C('#66f0ff'); PALE = C('#a9eef2'); PINK = C('#ff9fb4'); LINT = C('#b9b2c8')
     m.alias = {'srfw_canvas': 'srfw_cloth', 'srfw_paper': 'srfw_cloth'}
-    m.ao = 0.5; m.cool = 0.14; up = 0.72; O = lambda x, y, z: V((x, y, z + up))
+    m.ao = 0.5; m.cool = 0.14; up = 0.56; O = lambda x, y, z: V((x, y, z + up))
     # ---- skeleton
     m.bone('body', O(0, 0.38, 1.75)); m.bone('cuff', O(0, 0.32, 1.45), 'body'); m.bone('hem', O(0, 0.2, 0.75), 'cuff'); m.bone('chest', O(0, 0.5, 2.4), 'body'); m.bone('neck', O(0, 0.45, 3.0), 'chest'); m.bone('head', O(0, 0.1, 3.5), 'neck'); m.bone('jaw', O(0, 0.05, 3.32), 'head')
     m.bone('btnL', O(0.42, -1.24, 4.38), 'head'); m.bone('btnR', O(-0.40, -1.32, 4.24), 'head'); m.bone('tag', O(0.05, -0.38, 2.36), 'chest'); m.bone('peg', O(0.12, 0.62, 4.0), 'head')
@@ -197,7 +197,7 @@ def boss_odd_sock(m):
     knit(m, jp, [0.62, 0.70, 0.70, 0.60, 0.36, 0.05], 20, 18, jcol, JW, relief=0.03, shape=jshape)
     m.ball(O(0, -0.04, 3.32), (0.60, 0.34, 0.32), DARK, 'head', mat='srfw_cloth', sub=2)
     for sx, r in ((0.17, 0.085), (-0.13, 0.066)):                                                    # it has always been in there
-        m.ball(O(sx, -0.52, 3.26 + 0.03 * (sx > 0)), r, C('#ffd84a'), 'head', mat='glow', sub=1)
+        m.ball(O(sx, -0.66, 3.07 + 0.03 * (sx > 0)), r, C('#ffd84a'), 'head', mat='glow', sub=1)
     # somebody sewed the mouth shut once
     for i, x in enumerate((-0.52, -0.2, 0.14, 0.5)):
         y = -1.50 + 0.5 * abs(x) ** 1.7; L = (0.34, 0.2, 0.42, 0.26)[i]
@@ -279,7 +279,7 @@ def boss_odd_sock(m):
     for i, (p, q) in enumerate((((0.8, -0.2, 1.4), (1.7, -0.6, 2.2)), ((-0.8, 0.0, 1.2), (-1.7, -0.5, 1.7)), ((0.5, -0.7, 0.8), (0.0, -0.5, 1.9)), ((0.7, 0.9, 2.2), (0.5, 0.9, 3.4)), ((-0.8, 0.6, 2.6), (-1.0, -0.4, 3.6)), ((0.9, -0.9, 3.4), (1.2, -0.4, 2.6)))):
         bolt(m, O(*p), O(*q), 0.032, GHOST, 'zap', seed=i + 3, amp=0.15)
 
-    _scale(m, 0.9); _tally(m)
+    _scale(m, 0.87); _tally(m)
     # ---- motion
     TINY = 0.001; OFF = {'zap': P(s=TINY)}
 
@@ -297,12 +297,12 @@ def boss_odd_sock(m):
 
     def idle(t):                                           # it sighs, and its hands talk about you
         sob = bump(t, 0.60, 0.63, 0.67) + 0.7 * bump(t, 0.68, 0.71, 0.76); look = seg(t, 0.12, 0.2) - seg(t, 0.44, 0.52)
-        return merge({'body': T(0, 0, 0.10 * sn(t * 2) + 0.07 * sob), 'head': R(8 - 6 * sob, 0, 14 * look), 'neck': R(4 - 3 * sob, 0, 6 * look), 'jaw': R(5 + 4 * sn(t * 2, 0.2) + 14 * sob, 0, 0),
+        return merge({'body': T(0, 0, 0.10 * sn(t * 2) + 0.07 * sob), 'head': R(15 - 6 * sob, 0, 14 * look), 'neck': R(4 - 3 * sob, 0, 6 * look), 'jaw': R(8 + 4 * sn(t * 2, 0.2) + 14 * sob, 0, 0),
                       'armL': R(4 * sn(t * 2, 0.1), -5 * sn(t * 2), 0), 'foreL': R(6 * sn(t * 2, 0.2), 0, -16 * look), 'handL': R(5 * sn(t * 3), 0, -20 * look), 'armR': R(5 * sn(t * 2, 0.6), 5 * sn(t * 2, 0.5), 0), 'foreR': R(6 * sn(t * 2, 0.7), 0, 14 * look), 'handR': R(-6 * look + 5 * sn(t * 3, 0.4), 0, 22 * look)},
                      wave(t, 3.0, 2), loose(t, 4, 9), strays(t, 3), nip(t, 0, 24, 6), OFF)
 
     def move(t):
-        return merge({'body': T(0, 0, 0.12 * sn(t * 2), 16, 0, 0), 'chest': R(6), 'head': R(-16), 'jaw': R(10 + 5 * sn(t * 4)), 'cuff': R(8), 'hem': R(12), 'armL': R(-10 + 10 * sn(t * 2), 0, 0), 'armR': R(-10 + 10 * sn(t * 2, 0.5), 0, 0), 'foreL': R(8 * sn(t * 2, -0.1)), 'foreR': R(8 * sn(t * 2, 0.4))},
+        return merge({'body': T(0, 0, 0.12 * sn(t * 2), 16, 0, 0), 'chest': R(6), 'head': R(-9), 'jaw': R(10 + 5 * sn(t * 4)), 'cuff': R(8), 'hem': R(12), 'armL': R(-10 + 10 * sn(t * 2), 0, 0), 'armR': R(-10 + 10 * sn(t * 2, 0.5), 0, 0), 'foreL': R(8 * sn(t * 2, -0.1)), 'foreR': R(8 * sn(t * 2, 0.4))},
                      wave(t, 5.0, 2, 5.0), loose(t, 4, 14), strays(t, 4), nip(t, 4, 16, 4), OFF)
 
     def attack(t):                                         # rears back and swallows
@@ -352,3 +352,298 @@ def _scale(m, k):
             if id(v) not in seen:
                 seen.add(id(v)); v *= k
     m.bones = {b_: (hd * k, par) for b_, (hd, par) in m.bones.items()}
+
+
+# ------------------------------------------------------------------ boss_heap_of_unclaimed
+# Everything nobody came back for, in the order it was handed in, stood up one night and started asking for people instead.
+# The wardrobe does the eating (the hangers are its teeth, and there is still a sleeve in there feeling about for the owner),
+# two lamps that were never a pair do the looking, a steamer trunk does the hitting, and a bear on top thinks he is driving.
+def case(m, c, size, rot, col, bone, strap=None, trim=C('#e9b84a'), stick=(), handle=True, seam=True):
+    """A suitcase: w wide, d deep (thin), h high, the handle on top (+z), the face at -y."""
+    F = Fr(c, rot); w, d, h = size; dk = dark(col, 0.45); bx = lambda p, s, cc, mat='srfw_leather', **k: m.bx(F.p(*p), s, cc, bone, rot=F.R, mat=mat, **k)
+    bx((0, 0, 0), (w, d, h), col, bevel=min(w, d, h) * 0.12, edge=1.3, vc=lambda v: mix(dark(col, 0.68), light(col, 0.06), min(1, max(0, 0.5 + (F.R.transposed() @ (v - V(c))).z / h))))
+    if seam:
+        bx((0, d * 0.10, 0), (w + 0.022, 0.05, h + 0.022), dk, bevel=0)
+    for x in (-1, 1):
+        for y in (-1, 1):
+            for z in (-1, 1):
+                k = min(w, d, h) * 0.24; bx((x * (w - k) / 2 + x * 0.010, y * (d - k) / 2 + y * 0.010, z * (h - k) / 2 + z * 0.010), (k, k, k), trim, 'gloss', bevel=0)
+    if strap:
+        for x in (-0.27, 0.27):
+            bx((x * w, 0, 0), (w * 0.085, d + 0.035, h + 0.035), strap, bevel=0); bx((x * w, -d / 2 - 0.02, h * 0.16), (w * 0.12, 0.03, h * 0.12), trim, 'gloss', bevel=0)
+    else:
+        for x in (-0.28, 0.28):
+            bx((x * w, -d * 0.12, h / 2 + 0.012), (w * 0.1, d * 0.28, 0.03), trim, 'gloss', bevel=0)
+    if handle:
+        m.tube([F.p(-w * 0.13, 0, h / 2 - 0.01), F.p(-w * 0.11, 0, h / 2 + 0.10), F.p(w * 0.11, 0, h / 2 + 0.10), F.p(w * 0.13, 0, h / 2 - 0.01)], 0.028, dk, bone, fuse=None, mat='srfw_leather', n=5, sub=1)
+    for x, z, s, cc, r in stick:                                                                   # where it has been
+        a = [(F.p(x * w + s * (px * math.cos(r) - pz * math.sin(r)), -d / 2 - 0.006, z * h + s * (px * math.sin(r) + pz * math.cos(r)))) for px, pz in ((-1, -.62), (1, -.62), (1, .62), (-1, .62))]; n = F.d(0, -1, 0)
+        raw(m, a + [q.lerp(sum(a, V((0, 0, 0))) / 4, 0.42) + n * 0.006 for q in a], [(0, 1, 2, 3), (4, 5, 6, 7)], cc, bone, 'srfw_paper', 30, vc=[cc] * 4 + [light(cc, 0.65)] * 4)
+    return F
+
+
+def brolly_shut(m, a, b_, r, col, bone, hook=True, hcol=C('#8a4f26'), band=CREAM):
+    """A rolled umbrella with its spike at b_ and its crook behind a."""
+    a, b_ = V(a), V(b_); d = (b_ - a).normalized(); L = (b_ - a).length; s = d.orthogonal().normalized(); u = d.cross(s)
+    pc = m.lathe([(r * 0.35, 0), (r * 1.15, L * 0.05), (r, L * 0.30), (r * 0.8, L * 0.55), (r * 0.36, L * 0.82), (0.018, L * 0.86), (0.014, L)], col, bone, base=a, axis=d, n=8, mat='srfw_cloth', thr=60)
+    pc['vc'] = [tuple(x * (1.15 if i % 2 else 0.68) for x in (col if (v - a).dot(d) < L * 0.83 else STEEL)) for i, v in enumerate(pc['v'])]
+    m.torus(a + d * L * 0.32, r * 1.0, r * 0.22, band, bone, rot=_align(d), mat='srfw_cloth', n=8, m=4)
+    if hook:
+        m.tube([a + d * 0.02, a - d * 0.16, a - d * 0.27 + s * 0.05, a - d * 0.27 + s * 0.15, a - d * 0.17 + s * 0.18], 0.032, hcol, bone, fuse=None, mat='srfw_timber', n=5, sub=2)
+
+
+@model('boss_heap_of_unclaimed', tris=27900, size=4.6)
+def boss_heap_of_unclaimed(m):
+    b(m)
+    WOOD = C('#a8622e'); WOODL = C('#d18f4a'); WOODD = C('#5d2f18'); BRS = C('#f0bd4a'); DARK = C('#0c0610'); BULB = C('#ffc23a'); RED_ = C('#d8383a'); TEAL = C('#1f9a94'); MUST = C('#efaf2f'); NAVY = C('#35508f'); PLUM = C('#7c3f8c'); MINT = C('#8fd6b4'); CORAL = C('#f2755a'); TAN = C('#c98a4c'); COCOA = C('#7a4526'); PINK = C('#f59ab0'); OLIVE = C('#7f8f3a'); BEAR = C('#c9914e'); GREEN = C('#2f8f56')
+    m.alias = {'srfw_canvas': 'srfw_cloth', 'srfw_paper': 'srfw_cloth'}; m.ao = 0.5; m.cool = 0.14; m.dirt = (C('#4a3a4c'), 0.5, 0.35)
+    # ---- skeleton
+    m.bone('body', (0, 0.35, 1.05)); m.bone('top', (0, 0.55, 2.45), 'body'); m.bone('ward', (0, -0.40, 0.85), 'body')
+    for k, sx in (('L', 1), ('R', -1)):
+        m.bone('door' + k, (sx * 0.82, -1.22, 1.9), 'ward'); m.bone('leg' + k, (sx * 0.80, 0.30, 1.0), 'body')
+    m.bone('t1', (0.04, -0.95, 1.38), 'ward'); m.bone('t2', (0.06, -1.62, 1.24), 't1'); m.bone('t3', (0.10, -1.92, 0.80), 't2'); m.bone('glim', (0, -0.66, 1.9), 'ward')
+    m.bone('stL', (0.92, 0.20, 2.75), 'top'); m.bone('eyeL', (0.92, -0.72, 3.62), 'stL'); m.bone('bulbL', (0.90, -0.98, 3.56), 'eyeL')
+    m.bone('stR', (-0.95, 0.10, 2.70), 'top'); m.bone('stR2', (-1.42, 0.0, 3.28), 'stR'); m.bone('eyeR', (-0.92, -0.70, 3.36), 'stR2'); m.bone('bulbR', (-0.90, -0.94, 3.28), 'eyeR')
+    m.bone('bear', (0.0, -0.40, 3.12), 'top'); m.bone('bhead', (0.0, -0.42, 3.62), 'bear'); m.bone('barmL', (0.2, -0.48, 3.48), 'bear'); m.bone('barmR', (-0.2, -0.48, 3.48), 'bear')
+    m.bone('tree', (0.42, 0.95, 2.9), 'top'); m.bone('brol', (-0.95, 1.0, 2.7), 'top')
+    m.bone('armL', (1.30, 0.25, 2.25), 'body'); m.bone('foreL', (2.02, -0.02, 1.72), 'armL'); m.bone('handL', (2.02, -0.72, 1.55), 'foreL'); m.bone('fg1', (1.86, -0.95, 1.52), 'handL'); m.bone('fg2', (2.24, -0.95, 1.52), 'handL')
+    m.bone('armR', (-1.30, 0.25, 2.25), 'body'); m.bone('foreR', (-2.00, -0.02, 1.62), 'armR'); m.bone('fistR', (-2.00, -0.80, 1.05), 'foreR'); m.bone('tag', (0.62, -1.42, 0.0 + 1.02), 'ward')
+
+    # ---- the clothes in the middle, and what they are stuffed into
+    LUMP = [((0, 0.60, 1.55), (1.20, 0.95, 0.85), PLUM, 'body'), ((0.95, 0.35, 1.35), (0.62, 0.66, 0.55), NAVY, 'body'), ((-0.95, 0.40, 1.30), (0.62, 0.66, 0.55), TEAL, 'body'), ((0.15, 1.20, 1.20), (0.85, 0.55, 0.60), CORAL, 'body'),
+            ((0.98, 0.35, 2.15), (0.58, 0.62, 0.50), MUST, 'body'), ((-1.00, 0.35, 2.10), (0.58, 0.60, 0.52), RED_, 'body'), ((0.1, 0.95, 2.20), (0.85, 0.62, 0.55), OLIVE, 'top'), ((0.55, 0.15, 2.72), (0.52, 0.52, 0.34), MINT, 'top'), ((-0.55, 0.15, 2.68), (0.55, 0.52, 0.36), PINK, 'top'),
+            ((0.62, -0.15, 0.95), (0.45, 0.5, 0.34), RED_, 'body'), ((-0.62, -0.15, 0.95), (0.45, 0.5, 0.34), MUST, 'body')]
+    m.group('cl', voxel=0.05, tris=5200, smooth=2)
+    for c, r, col, bn in LUMP:
+        m.ell(c, r, col, bn, fuse='cl', mat='srfw_cloth', sub=3, rot=(c[0] * 12, c[1] * 20, c[0] * 25))
+    for k, sx, c1, c2 in (('L', 1, OLIVE, NAVY), ('R', -1, COCOA, PLUM)):                                # trouser-leg legs
+        m.ell((sx * 0.80, 0.30, 0.86), (0.44, 0.46, 0.36), c1, 'leg' + k, fuse='cl', mat='srfw_cloth'); m.cap((sx * 0.82, 0.28, 0.80), (sx * 0.84, 0.18, 0.46), 0.36, 0.34, c2, 'leg' + k, fuse='cl', mat='srfw_cloth')
+    m.sculpt('cl', s_ridge(2.1, 0.085)); m.sculpt('cl', s_ridge(4.6, 0.040, seed=5)); m.sculpt('cl', s_lumps(1.3, 0.05))
+    m.pattern('cl', lambda P_, C_: C_ * np.where((np.abs(P_[:, 0]) > 0.5) & (P_[:, 2] > 1.75) & (np.sin(P_[:, 2] * 26 + P_[:, 1] * 6) > 0.45), 1.55, 1.0)[:, None])
+
+    # sleeves that still hold out hope
+    for pts, c1, c2, n_ in (([(0.95, 0.62, 2.30), (1.42, 0.66, 1.95), (1.58, 0.60, 1.40), (1.50, 0.50, 0.98)], CORAL, CREAM, 3), ([(-0.95, 0.75, 2.25), (-1.38, 0.92, 1.85), (-1.48, 0.90, 1.30), (-1.36, 0.80, 0.92)], NAVY, MUST, 4), ([(0.50, -0.05, 3.00), (0.86, -0.12, 2.72), (1.10, -0.16, 2.30), (1.06, -0.20, 1.98)], TEAL, CREAM, 2)):
+        knit(m, pts, [0.21, 0.20, 0.18, 0.16], 7, 15, lambda row, s, a, c1=c1, c2=c2, n_=n_: c2 if row > 12 or row % n_ == 0 else c1, lambda s: {'body': 1.0}, relief=0.016)
+
+    # ---- feet: a wheeled case and a trunk
+    case(m, (0.86, -0.02, 0.29), (0.82, 1.10, 0.42), (0, 0, 6), C('#2f7fc0'), 'legL', None, STEEL, ((-0.2, 0.05, 0.12, RED_, 0.2),), handle=False)
+    for x in (0.55, 1.17):
+        for y in (-0.44, 0.40):
+            m.cyl((x - 0.05, y, 0.085), (x + 0.05, y, 0.085), 0.085, INK, 'legL', n=9, mat='gloss')
+    case(m, (-0.86, -0.04, 0.26), (0.84, 1.14, 0.50), (0, 0, -7), COCOA, 'legR', TAN, BRS, handle=False)
+
+    # ---- the wardrobe
+    Y0, Y1, Z0, Z1, W2 = -1.20, -0.40, 0.72, 2.86, 0.86; tb = lambda c, s, col, bone='ward', **k: m.bx(c, s, col, bone, **{**dict(mat='srfw_timber', bevel=0.022, edge=1.35), **k})
+    with m.st(aok=0.7):
+        for sx in (1, -1):
+            tb((sx * (W2 - 0.04), (Y0 + Y1) / 2, (Z0 + Z1) / 2), (0.09, Y1 - Y0, Z1 - Z0), WOOD, vc=lambda v: mix(WOODD, WOOD, min(1, 0.35 + (v.z - Z0) / 1.6)))
+            m.lathe([(0, 0), (0.09, 0.0), (0.12, 0.07), (0.07, 0.15), (0.10, 0.24), (0, 0.24)], WOODD, 'ward', base=(sx * 0.70, Y0 + 0.10, Z0 - 0.22), n=8, mat='srfw_timber')
+        tb((0, (Y0 + Y1) / 2, Z1), (2 * W2, Y1 - Y0, 0.10), WOOD); tb((0, Y0 + 0.02, Z1 + 0.08), (2 * W2 + 0.16, 0.24, 0.10), WOODL); tb((0, Y0 + 0.0, Z1 + 0.17), (2 * W2 + 0.30, 0.34, 0.08), WOOD)
+        crest = [(-0.95, 0), (0.95, 0), (0.92, 0.10), (0.60, 0.16), (0.34, 0.36), (0, 0.44), (-0.34, 0.36), (-0.60, 0.16), (-0.92, 0.10)]
+        m.fin([V((x, Y0 - 0.04, Z1 + 0.20 + z)) for x, z in crest], 0.11, WOODL, 'ward', mat='srfw_timber', thr=30); m.ball((0, Y0 - 0.12, Z1 + 0.38), (0.12, 0.05, 0.12), BRS, 'ward', mat='gloss', sub=1)
+        for sx in (1, -1):
+            m.torus((sx * 0.34, Y0 - 0.10, Z1 + 0.30), 0.10, 0.028, BRS, 'ward', rot=(90, 0, 0), mat='gloss', n=10, m=4)
+        # the drawer is the lower lip
+        tb((0, Y0 + 0.12, 0.94), (2 * W2 - 0.10, 0.62, 0.38), WOOD, vc=lambda v: mix(WOODD, WOOD, 0.7)); tb((0, Y0 - 0.21, 0.94), (2 * W2 - 0.02, 0.09, 0.42), WOODL); tb((0, Y0 - 0.265, 0.94), (2 * W2 - 0.34, 0.03, 0.24), WOOD)
+        for sx in (1, -1):
+            m.ball((sx * 0.40, Y0 - 0.33, 0.95), (0.075, 0.07, 0.075), BRS, 'ward', mat='gloss', sub=1)
+    m.bx((0, Y1 - 0.02, 1.95), (2 * W2 - 0.1, 0.06, 1.7), DARK, 'ward', bevel=0, mat='srfw_timber'); m.bx((0, -0.78, 1.17), (2 * W2 - 0.1, 0.7, 0.04), C('#d8581c'), 'ward', bevel=0, mat='srfw_timber')
+    m.ball((0, -0.50, 1.80), (0.76, 0.08, 0.80), C('#ff5a24'), 'glim', mat='ember', sub=2)
+    # what hangs in the back of the throat: coats, seen dark against the glow
+    for x, c, z in ((-0.50, C('#3a1a34'), 1.52), (0.16, C('#1f2440'), 1.72), (0.56, C('#4a2a1c'), 1.40)):
+        m.sheet(lambda u, v, x=x, z=z: V((x + (u - 0.5) * (0.20 + 0.12 * v), -0.80 + 0.05 * math.sin(u * 9 + v * 3), 2.50 - (2.50 - z) * v)), 5, 3, 0.05, c, 'ward', mat='srfw_cloth')
+    m.cyl((-W2 + 0.08, -0.98, 2.64), (W2 - 0.08, -0.98, 2.64), 0.03, BRS, 'ward', n=6, mat='gloss')
+    for i, x in enumerate((-0.62, -0.31, 0.02, 0.34, 0.63)):                                         # the upper teeth
+        s = (1.0, 1.15, 0.95, 1.2, 1.0)[i]; y = -1.02 - 0.03 * (i % 2); top = V((x, y, 2.66)); c = (WOODL, C('#f3e6cc'), CORAL, C('#f3e6cc'), WOODL)[i]
+        m.tube([top + V((0, 0, 0.03)), top + V((0.03, 0, -0.01)), top + V((0, 0, -0.12))], 0.014, STEEL, 'ward', fuse=None, mat='gloss', n=4, sub=1)
+        m.fin([top + V((q[0] * s, 0, q[1] * s)) for q in ((0, -0.08), (0.15, -0.20), (0.13, -0.24), (0.0, -0.62), (-0.13, -0.24), (-0.15, -0.20))], 0.05, c, 'ward', mat='srfw_timber', thr=30)
+    for i, x in enumerate((-0.66, -0.40, -0.14, 0.36, 0.64)):                                          # the lower ones are umbrella spikes and a shoe tree
+        z = (0.42, 0.55, 0.34, 0.50, 0.40)[i]; m.lathe([(0, 0), (0.085, 0), (0.10, 0.08), (0.05, z * 0.6), (0.02, z * 0.66), (0.012, z)], (NAVY, RED_, C('#f3e6cc'), TEAL, MUST)[i], 'ward', base=(x, -1.20, 1.15), n=7, mat='srfw_cloth', thr=50)
+    for k, sx in (('L', 1), ('R', -1)):                                                                 # doors
+        with m.st(aok=0.25):
+            c = V((sx * 0.425, Y0 - 0.05, 1.94)); bn = 'door' + k; tb(c, (0.83, 0.08, 1.46), WOOD, bn, vc=lambda v: mix(WOODD, WOOD, min(1, 0.5 + (v.z - 1.2) / 1.6)))
+            for z, h in ((0.36, 0.56), (-0.36, 0.56)):
+                for sy in (-1, 1):
+                    if k == 'L' and sy < 0:
+                        continue
+                    tb(c + V((0, sy * 0.045, z)), (0.60, 0.05, h), WOODL, bn, bevel=0.03); tb(c + V((0, sy * 0.066, z)), (0.40, 0.03, h - 0.2), WOOD, bn, bevel=0.014)
+            m.ball((sx * 0.09, Y0 - 0.15, 1.94), 0.06, BRS, bn, mat='gloss', sub=1)
+            if k == 'L':                                                                                # the mirror
+                tb(c + V((0, -0.05, 0)), (0.62, 0.05, 1.24), BRS, bn, bevel=0.03); m.bx(c + V((0, -0.08, 0)), (0.50, 0.012, 1.10), C('#a9d4e6'), bn, mat='gloss', bevel=0.0, vc=lambda v: mix(C('#5f86b8'), C('#e4f6fb'), min(1, max(0, 0.5 + (v.x - 0.42) + (v.z - 1.94) * 0.6))))
+                for a, b_ in (((0.30, 2.30), (0.46, 2.02)), ((0.46, 2.02), (0.40, 1.78)), ((0.46, 2.02), (0.62, 1.90)), ((0.46, 2.02), (0.60, 2.22))):
+                    q, w_ = V((a[0], Y0 - 0.140, a[1])), V((b_[0], Y0 - 0.140, b_[1])); m.cone(q, w_, 0.008, 0.012, C('#38507a'), bn, n=3, mat='gloss')
+            for z in (0.5, -0.5):
+                m.cyl((sx * 0.85, Y0 - 0.09, 1.94 + z - 0.08), (sx * 0.85, Y0 - 0.09, 1.94 + z + 0.08), 0.03, BRS, bn, n=6, mat='gloss')
+
+    # ---- a sleeve with somebody's glove on the end
+    TW = chainw([(0.0, 't1'), (0.3, 't1'), (0.55, 't2'), (0.8, 't3')])
+    VEL = C('#b01f4a'); knit_ = lambda row, s, a: BRS if row in (13, 14) else mix(VEL, C('#5a0f30'), 0.4 * (0.5 + 0.5 * math.cos(a * 3)))
+    knit(m, [(0.02, -0.70, 1.32), (0.05, -1.15, 1.42), (0.06, -1.52, 1.34), (0.08, -1.80, 1.02), (0.10, -1.98, 0.72)], [0.17, 0.18, 0.17, 0.17, 0.22], 7, 15, knit_, TW, relief=0.014)
+    H = V((0.10, -2.0, 0.70)); hd = V((0.02, -0.35, -0.9)).normalized(); fw = V((0, -0.94, 0.36)); GL = C('#fbf6ea')
+    m.ell(H + hd * 0.14, (0.15, 0.09, 0.17), GL, 't3', rot=(-20, 0, 0), fuse=None, mat='srfw_cloth', sub=2)
+    for i in range(4):
+        p = H + hd * 0.26 + V((-0.12 + 0.08 * i, 0, 0)); L = (0.16, 0.2, 0.19, 0.15)[i]; q = p + (hd * 0.7 + fw * 0.4).normalized() * L * 0.6 + V(((i - 1.5) * 0.03, 0, 0)); m.tube([p, q, q + (fw * 0.9 + hd * 0.1).normalized() * L * 0.7], [0.046, 0.044, 0.034], GL, 't3', fuse=None, mat='srfw_cloth', n=6, sub=1)
+    p = H + hd * 0.1 + V((0.13, -0.02, 0)); m.tube([p, p + V((0.10, -0.05, -0.05)), p + V((0.13, -0.14, -0.08))], [0.048, 0.044, 0.034], GL, 't3', fuse=None, mat='srfw_cloth', n=6, sub=1)
+
+    # ---- the eyes: a standard lamp and a desk lamp
+    def pole(pts, bones, r=0.045, col=BRS):
+        for (a, b_), bn in zip(zip(pts, pts[1:]), bones):
+            m.cyl(a, b_, r, col, bn, n=7, mat='gloss'); m.ball(b_, r * 1.7, light(col, 0.15), bn, mat='gloss', sub=1)
+    pole([(0.92, 0.25, 2.55), (1.02, 0.22, 3.10), (1.02, -0.05, 3.62), (0.93, -0.50, 3.68)], ['stL'] * 3)
+    def eye_(k, c, d, R, col, col2, pleat, pup, tilt):
+        c = V(c); d = V(d).normalized(); F = _frame(d, (tilt, 0, 1)); bn = 'eye' + k; n = 24 if pleat else 16; L = R * (1.15 if pleat else 0.95)
+        prof = (lambda v: 0.52 + 0.48 * v ** 0.9) if pleat else (lambda v: 0.25 + 0.75 * math.sin(math.pi / 2 * min(1, v * 1.02)) ** 0.8)
+        pc = m.sheet(lambda u, v: c + F @ V((math.cos(math.tau * u) * R * prof(v) * (1 + (0.035 if pleat and int(round(u * n)) % 2 else 0)), math.sin(math.tau * u) * R * prof(v) * (1 + (0.035 if pleat and int(round(u * n)) % 2 else 0)), L * (v - 1))), n, 4, 0.035, col, bn, closed=True, mat='srfw_cloth' if pleat else 'gloss', thr=60, back=1.0, flip=False,
+                     vc=lambda u, v: col2 if v > 0.95 or v < 0.05 else mix(col, col2, 0.25 * (int(round(u * n)) % 2)) if pleat else mix(dark(col, 0.7), light(col, 0.12), v))
+        m.lathe([(0, 0), (R * prof(0) * 0.95, 0), (R * prof(0) * 0.9, 0.05), (R * 0.2, 0.08), (0.05, 0.14)], col2, bn, base=c - d * (L - 0.01), axis=-d, n=10, mat='gloss', thr=40)
+        if pleat:                                                                                        # fringe
+            for i in range(24):
+                a = math.tau * i / 24; p = c + F @ V((math.cos(a) * R, math.sin(a) * R, 0)); m.cone(p, p + d * 0.10 + V((0, 0, -0.07)), 0.026, 0.012, (BRS, RED_)[i % 2], bn, n=3, mat='srfw_cloth')
+        else:
+            m.torus(c, R * 1.0, 0.03, light(col2, 0.2), bn, rot=F, mat='gloss', n=18, m=5)
+        m.ball(c - d * 0.03, R * 0.74, BULB, 'bulb' + k, mat='glow', sub=3)
+        pc = m.lathe([(0, 0.05), (pup * 0.9, 0.012), (pup, -0.05), (0, -0.08)], DARK, bn, base=c + d * R * 0.72 + V(((-0.05 if k == 'L' else 0.05), 0, -0.02)), axis=d, n=12, mat='gloss', thr=180)
+        # half a lid: the glass has gone brown at the top
+        m.lathe([(R * 0.80 * math.sin(rad(a)), R * 0.80 * math.cos(rad(a))) for a in (62, 45, 25, 0)], dark(col, 0.55), bn, base=c - d * 0.03, axis=F @ V((0.0, 1.0, 0.10)), n=14, mat='srfw_cloth' if pleat else 'gloss', thr=80)
+    eye_('L', (0.90, -1.02, 3.52), (-0.06, -1, 0.34), 0.52, C('#f6dfa8'), CORAL, True, 0.13, 0.30)
+    m.rope([(1.14, -1.04, 3.30), (1.15, -1.06, 3.12), (1.14, -1.06, 2.98)], 0.014, BRS, 'eyeL', n=4); m.ball((1.14, -1.06, 2.94), 0.04, BRS, 'eyeL', mat='gloss', sub=1)
+    for o in (0.05, -0.05):
+        pole([V((-0.95 + o, 0.14, 2.55)), V((-1.42 + o, 0.02, 3.28))], ['stR'], 0.026, STEEL); pole([V((-1.42 + o, 0.02, 3.28)), V((-0.96 + o, -0.52, 3.50))], ['stR2'], 0.026, STEEL)
+    coil(m, (-1.02, 0.12, 2.75), (-1.34, 0.05, 3.15), 0.055, 0.012, 7, C('#c9d0d8'), 'stR', mat='gloss', n=3, seg_=6)
+    eye_('R', (-0.90, -0.96, 3.26), (0.10, -1, 0.30), 0.42, GREEN, C('#e9c65a'), False, 0.10, -0.42)
+
+    # ---- luggage
+    ST = lambda *c: tuple((x, z, 0.10, col, r) for x, z, col, r in c)
+    case(m, (-0.05, 1.42, 1.75), (1.85, 0.72, 1.22), (-10, 0, 184), COCOA, 'body', TAN, BRS, ST((0.02, 0.2, RED_, 0.3), (-0.12, -0.2, MINT, -0.2)))
+    case(m, (0.98, 1.10, 2.50), (1.05, 0.42, 0.76), (8, 24, 205), CORAL, 'top', None, STEEL, ST((0.1, 0.1, NAVY, 0.2), (-0.2, -0.15, MUST, -0.3)))
+    case(m, (-0.72, 0.62, 2.86), (1.05, 0.80, 0.42), (4, -14, 18), TEAL, 'top', C('#f0dca8'), BRS, handle=False)
+    case(m, (0.10, 0.55, 3.10), (1.30, 0.95, 0.40), (-3, 6, -10), TAN, 'top', COCOA, BRS, ST((-0.3, 0.0, RED_, 0.0), (0.02, 0.0, NAVY, 0.1)))
+    case(m, (0.02, 0.62, 3.46), (0.92, 0.70, 0.34), (0, -5, 14), PLUM, 'top', None, BRS, ST((0.25, 0.0, MUST, 0.1),))
+    for c, r, h, col, c2, bn, ax in (((-0.34, 0.74, 3.62), 0.33, 0.36, PINK, C('#fff0f2'), 'top', (0.08, 0.02, 1)), ((1.30, 0.30, 2.42), 0.36, 0.34, C('#f3e6cc'), RED_, 'armL', (0.75, -0.1, 0.6))):       # hat boxes, striped
+        pc = m.lathe([(0, 0), (r * 0.94, 0), (r * 0.94, h * 0.72), (r, h * 0.72), (r, h), (r * 0.9, h * 1.06), (0, h * 1.08)], col, bn, base=c, axis=ax, n=16, mat='srfw_cloth', thr=40); pc['fk'] = [1.0] * len(pc['f'])
+        q = V(c) + V(ax).normalized() * h * 0.36; m.torus(q, r * 0.95, 0.035, c2, bn, rot=_align(ax), mat='srfw_cloth', n=14, m=4)
+    # ---- the arm that hits: a carpet, a golf bag, a steamer trunk
+    def roll(a, b_, r, col, c2, bn, swirl=True):
+        a, b_ = V(a), V(b_); d = (b_ - a).normalized(); L = (b_ - a).length
+        pc = m.lathe([(0, 0.02), (r * 0.5, 0.0), (r, 0.03), (r * 1.02, L * 0.18), (r, L * 0.20), (r, L * 0.80), (r * 1.02, L * 0.82), (r, L - 0.03), (r * 0.5, L), (0, L - 0.02)], col, bn, base=a, axis=d, n=12, mat='srfw_cloth', thr=70)
+        pc['vc'] = [c2 if i // 12 in (3, 6) or int((v - a).dot(d) / L * 40) in (1, 38) else col for i, v in enumerate(pc['v'])]
+        for t in (0.28, 0.72):
+            m.torus(a + d * L * t, r * 1.02, 0.035, COCOA, bn, rot=_align(d), mat='srfw_leather', n=12, m=4)
+        if swirl:
+            for o, s_ in ((a, -1), (b_, 1)):
+                F = _frame(d, (0, 0, 1)); m.tube([o + d * s_ * 0.015 + F @ V((math.cos(q * 1.1) * r * (0.92 - q * 0.075), math.sin(q * 1.1) * r * (0.92 - q * 0.075), 0)) for q in range(11)], 0.028, c2, bn, fuse=None, mat='srfw_cloth', n=4, sub=1)
+    roll((-1.10, 0.30, 2.42), (-2.05, -0.02, 1.62), 0.34, C('#b8323c'), C('#f2c56a'), 'armR')
+    a, b_ = V((-2.02, 0.12, 1.72)), V((-2.0, -0.72, 1.12)); d = (b_ - a).normalized()
+    pc = m.lathe([(0, 0), (0.24, 0.0), (0.26, 0.06), (0.24, 0.14), (0.25, 0.86), (0.29, 0.90), (0.29, 1.0), (0, 1.0)], GREEN, 'foreR', base=a, axis=d, n=12, mat='srfw_leather', thr=45); pc['vc'] = [CREAM if i // 12 in (1, 2, 4, 5) else dark(GREEN, 0.8) for i in range(len(pc['v']))][:len(pc['v'])]
+    for i, (x, z, L) in enumerate(((0.10, 0.10, 0.62), (-0.09, 0.12, 0.50), (0.0, 0.02, 0.74))):
+        F = _frame(-d, (0, 0, 1)); o = a + F @ V((x, z, 0)); e = o - d * L + F @ V((x, z, 0)) * 0.6; m.cyl(o + d * 0.1, e, 0.022, STEEL, 'foreR', n=5, mat='gloss'); m.ball(e, (0.10, 0.07, 0.07), (WOODL, STEEL, RED_)[i], 'foreR', mat='gloss', sub=1)
+    case(m, (-2.0, -1.10, 0.78), (1.12, 0.92, 0.92), (18, 4, 6), C('#8f3f2a'), 'fistR', C('#e0a860'), BRS, ST((0.02, 0.24, MINT, 0.15), (-0.02, -0.26, MUST, -0.2)), handle=True)
+    # ---- the arm that grabs: a duffel bag, a case, and four umbrellas for fingers
+    roll((1.12, 0.28, 2.36), (2.06, 0.0, 1.70), 0.31, NAVY, C('#f0e6cc'), 'armL', swirl=False)
+    case(m, (2.03, -0.34, 1.62), (0.50, 0.92, 0.62), (6, 0, 4), MUST, 'foreL', COCOA, STEEL, handle=True)
+    for i, (x, z, c, bn) in enumerate(((1.80, 1.72, RED_, 'fg1'), (2.26, 1.74, TEAL, 'fg2'), (1.86, 1.42, PLUM, 'fg1'), (2.22, 1.42, C('#3a3444'), 'fg2'))):
+        q = V((x, -0.70, z)); e = q + V(((x - 2.03) * 0.95, -1.0, -0.30 + (0.25 if z > 1.6 else -0.25))); brolly_shut(m, q, e, 0.115, c, bn, hook=False)
+
+    # ---- toys and other people's hobbies
+    c = V((-1.32, 0.72, 2.62)); r = 0.36; pc = m.ball(c, r, RED_, 'armR', mat='gloss', sub=3); pc['vc'] = [(RED_, CREAM, C('#3f7fe0'), CREAM, MUST, CREAM)[int((math.atan2((v - c).y, (v - c).x) / math.tau + 0.5) * 6) % 6] for v in pc['v']]
+    dk = V((1.36, 0.10, 2.98)); m.ball(dk, (0.20, 0.25, 0.15), C('#ffd62b'), 'armL', mat='gloss', sub=2); m.ball(dk + V((0, -0.15, 0.20)), 0.13, C('#ffd62b'), 'armL', mat='gloss', sub=2); m.cone(dk + V((0, -0.25, 0.19)), dk + V((0, -0.40, 0.17)), 0.06, 0.03, C('#f07a20'), 'armL', n=6, mat='gloss')
+    for sx in (1, -1):
+        m.ball(dk + V((sx * 0.07, -0.25, 0.25)), 0.026, INK, 'armL', mat='gloss', sub=1)
+    for x, rz, c, L in ((-0.42, 16, C('#e84a4a'), 2.2), (-0.12, 7, C('#e84a4a'), 2.3)):                          # skis
+        F = Fr((x, 1.62, 1.9), (6, -rz, 0)); m.bx(F.p(0, 0, L * 0.32), (0.14, 0.045, L), c, 'body', rot=F.R, mat='gloss', bevel=0.015, vc=lambda v: CREAM if int(v.z * 5) % 5 == 1 else c); m.bx(F.p(0, -0.05, L * 0.86), (0.14, 0.04, 0.24), c, 'body', rot=F.R @ Euler((rad(28), 0, 0)).to_matrix(), mat='gloss', bevel=0.015)
+    F = Fr((1.05, 1.42, 2.7), (12, 34, 10)); m.torus(F.p(0, 0, 0.72), 0.27, 0.035, C('#e9e0c8'), 'top', rot=F.R @ Euler((rad(90), 0, 0)).to_matrix(), mat='gloss', n=14, m=5); m.cyl(F.p(0, 0, -0.1), F.p(0, 0, 0.46), 0.04, COCOA, 'top', n=6, mat='srfw_leather')
+    for i in range(-2, 3):
+        w = math.sqrt(max(0, 0.27 ** 2 - (i * 0.09) ** 2)); m.cone(F.p(i * 0.09, 0, 0.72 - w), F.p(i * 0.09, 0, 0.72 + w), 0.008, 0.008, CREAM, 'top', n=3, mat='gloss'); m.cone(F.p(-w, 0, 0.72 + i * 0.09), F.p(w, 0, 0.72 + i * 0.09), 0.008, 0.008, CREAM, 'top', n=3, mat='gloss')
+    for a, b_, c in (((0.2, 1.4, 2.6), (0.75, 2.0, 3.5), NAVY), ((-0.9, 1.3, 2.3), (-1.65, 1.75, 3.0), C('#e0a02c')), ((1.0, 1.1, 1.9), (1.85, 1.6, 2.6), PLUM)):
+        brolly_shut(m, b_, a, 0.11, c, 'top' if a[2] > 2.4 else 'body')
+
+    # ---- the coat tree is its antlers
+    pole([(0.42, 0.95, 2.7), (0.46, 0.98, 4.55)], ['tree'], 0.05, WOODL); m.ball((0.46, 0.98, 4.66), 0.085, BRS, 'tree', mat='gloss', sub=1)
+    for i in range(6):
+        a = math.tau * i / 6 + 0.25; dx, dy = math.cos(a), math.sin(a); z = 4.40 - 0.32 * (i % 2); m.tube([(0.46, 0.98, z - 0.08), (0.46 + dx * 0.26, 0.98 + dy * 0.26, z - 0.10), (0.46 + dx * 0.46, 0.98 + dy * 0.46, z + 0.12), (0.46 + dx * 0.44, 0.98 + dy * 0.44, z + 0.30)], [0.04, 0.036, 0.032, 0.026], WOOD, 'tree', fuse=None, mat='srfw_timber', n=5, sub=2)
+        if i in (0, 3, 4):                                                                                    # hats
+            hc, hb = ((C('#3a3444'), RED_), (C('#d9b070'), TEAL), (PLUM, MUST))[(0, 3, 4).index(i)]; p = V((0.46 + dx * 0.44, 0.98 + dy * 0.44, z + 0.20)); ax = V((dx * 0.5, dy * 0.5, 1)).normalized()
+            m.lathe([(0, 0.0), (0.36, -0.02), (0.37, 0.01), (0.19, 0.035), (0.185, 0.12)], hc, 'tree', base=p, axis=ax, n=14, mat='srfw_cloth', thr=60); m.lathe([(0.192, 0.03), (0.19, 0.12)], hb, 'tree', base=p, axis=ax, n=14, mat='srfw_cloth', thr=60); m.lathe([(0.185, 0.12), (0.17, 0.26), (0.10, 0.30), (0, 0.27)], hc, 'tree', base=p, axis=ax, n=14, mat='srfw_cloth', thr=60)
+    # a scarf left on it
+    m.sheet(lambda u, v: V((0.70 + 0.35 * v + 0.05 * math.sin(v * 6), 1.10 + 0.5 * v, 4.30 - 1.25 * v + 0.25 * v * v)) + V((0.02, -0.12, 0.05)) * ((u - 0.5) * 2.2), 2, 14, 0.035, RED_, 'tree', mat='srfw_cloth', vc=lambda u, v: MUST if int(v * 14.01) % 4 < 2 else RED_)
+
+    # ---- one umbrella is open, indoors. That is where the luck went.
+    F = Fr((-0.95, 1.0, 2.7), (-16, -30, 0)); tip = 1.62; RU = 0.98
+    def can(u, v):
+        g = (u * 8) % 1.0; sc = math.sin(math.pi * g); r = RU * v * (1 - 0.10 * sc * v); a = math.tau * u; return F.p(r * math.cos(a), r * math.sin(a), tip - 0.46 * v ** 1.9 - 0.05 * sc * v)
+    m.sheet(can, 32, 4, 0.02, TEAL, 'brol', closed=True, mat='srfw_cloth', flip=True, thr=50, back=0.6, vc=lambda u, v: BRS if v > 0.96 else ((TEAL, CREAM)[int(u * 7.999) % 2]))
+    m.cyl(F.p(0, 0, -0.1), F.p(0, 0, tip + 0.18), 0.026, STEEL, 'brol', n=6, mat='gloss')
+
+    # ---- the bear
+    B0 = V((0, -0.40, 3.12)); bb = lambda x, y, z: B0 + V((x, y, z)); m.group('br', voxel=0.028, tris=1500, smooth=3)
+    fz = lambda c, r, bn, col=BEAR: m.ell(c, r, col, bn, fuse='br', mat='srfw_cloth')
+    fz(bb(0, 0, 0.26), (0.27, 0.23, 0.29), 'bear'); fz(bb(0, -0.03, 0.70), (0.26, 0.24, 0.23), 'bhead'); fz(bb(0, -0.23, 0.63), (0.12, 0.10, 0.09), 'bhead', light(BEAR, 0.45))
+    for k, sx in (('L', 1), ('R', -1)):
+        fz(bb(sx * 0.20, 0.0, 0.89), (0.10, 0.06, 0.10), 'bhead'); m.cap(bb(sx * 0.17, -0.10, 0.08), bb(sx * 0.27, -0.42, 0.06), 0.11, 0.12, BEAR, 'bear', fuse='br', mat='srfw_cloth'); m.cap(bb(sx * 0.21, -0.06, 0.40), bb(sx * 0.34, -0.33, 0.44), 0.085, 0.09, BEAR, 'barm' + k, fuse='br', mat='srfw_cloth')
+        m.lathe([(0.085, 0), (0.08, 0.02), (0, 0.025)], light(BEAR, 0.5), 'bear', base=bb(sx * 0.28, -0.535, 0.06), axis=(0.2 * sx, -1, 0.05), n=9, mat='srfw_cloth', thr=40)
+    m.paint(bb(0, -0.22, 0.26), (0.17, 0.12, 0.2), light(BEAR, 0.45), 1.0, group='br'); m.sculpt('br', s_lumps(9, 0.010))
+    m.ball(bb(0.10, -0.235, 0.765), 0.045, INK, 'bhead', mat='gloss', sub=1); button(m, bb(-0.10, -0.245, 0.77), (-0.15, -1, 0.15), 0.075, C('#e8e0f0'), 'bhead', 4, None, cross=False); m.ball(bb(0, -0.335, 0.675), (0.045, 0.03, 0.032), INK, 'bhead', mat='gloss', sub=1)
+    m.rope([bb(0.06, -0.325, 0.585), bb(0, -0.33, 0.60), bb(-0.07, -0.322, 0.565)], 0.012, INK, 'bhead', n=3)
+    pc = m.lathe([(0.22, 0), (0.24, 0.05), (0.27, 0.15), (0.20, 0.19), (0, 0.18)], NAVY, 'bhead', base=bb(0, -0.02, 0.86), axis=(0.10, -0.10, 1), n=12, mat='srfw_cloth', thr=50); m.sheet(lambda u, v: bb((u - 0.5) * 0.36, -0.20 - 0.14 * v * math.sin(math.pi * (0.15 + 0.7 * u)), 0.87 - 0.03 * v), 6, 2, 0.02, INK, 'bhead', mat='gloss'); m.ball(bb(0, -0.27, 0.97), (0.05, 0.02, 0.05), BRS, 'bhead', mat='gloss', sub=1)      # the driver's cap
+    for sx, bn, e in ((1, 'barmL', (0.80, -0.62, 3.40)), (-1, 'barmR', (-0.76, -0.55, 3.22))):                   # reins
+        p = bb(sx * 0.35, -0.36, 0.45); m.rope([p, p.lerp(V(e), 0.5) + V((0, -0.05, -0.14)), V(e)], 0.018, RED_, 'top', n=4, sub=2)
+
+    # ---- cloth round the bottom, tags
+    GAR = (RED_, NAVY, MUST, TEAL, PLUM, CORAL, OLIVE, PINK)
+    m.skirt = None
+    skirt(m, (0, 0.52, 1.22), (1.28, 0.98), (1.42, 1.18), 0.74, PLUM, 'body', n=30, rows=3, k=11, amp=0.07, rag=0.5, a0=-42, a1=222, th=0.03, seed=8, vc=lambda u, v: tuple(x * (1.05 - 0.45 * v) * (1.2 if int(u * 60) % 2 else 0.85) for x in GAR[int(u * 11.99) % 8]))
+    bigtag(m, m.bones['tag'][0], 'tag', (0.05, -1, 0.12), 0.40, 0.50, [('LOST', 0.105, 0.0, RED)], string=0.10)
+    bigtag(m, (-2.0, -1.62, 1.12), 'fistR', (0, -1, 0.25), 0.48, 0.66, [('NOT', 0.13, -0.02, INK), ('MINE', 0.13, -0.24, INK)], string=0.10)
+    bigtag(m, (1.14, -1.06, 2.95), 'eyeL', (0, -1, 0.1), 0.34, 0.42, [('?', 0.2, -0.12, RED)], string=0.06, col=C('#ffc7cf'))
+    _tally(m)
+
+    # ---- motion
+    OPEN = 74
+
+    def doors(a, b_=None):
+        return {'doorL': R(0, 0, a), 'doorR': R(0, 0, -(a if b_ is None else b_))}
+
+    def bulb(k=1.0, j=None):
+        return {'bulbL': P(s=k), 'bulbR': P(s=k if j is None else j)}
+
+    def junk(t, f=1, a=3.0):
+        return {'tree': R(a * sn(t * f, 0.1), a * 1.3 * sn(t * f, 0.35), 0), 'brol': R(a * sn(t * f, 0.5), a * sn(t * f, 0.2), a * 3 * sn(t * f, 0.4)), 'tag': R(5 * sn(t * f, 0.3), 7 * sn(t * f, 0.1), 0)}
+
+    def idle(t):                                           # it breathes through the doors; the glove feels about; the bear salutes
+        br = sn(t); look = seg(t, 0.10, 0.18) - seg(t, 0.44, 0.52); bl = 1 - 0.92 * bump(t, 0.60, 0.615, 0.63) - 0.7 * bump(t, 0.635, 0.65, 0.67); sal = bump(t, 0.68, 0.76, 0.92)
+        return merge({'body': P((0, 0, 0.02 * br), (0, 1.2 * sn(t, 0.2), 0), (1 + 0.012 * br, 1 + 0.012 * br, 1 + 0.018 * br)), 'top': R(1.5 * br, 2.0 * sn(t, 0.15), 0), 'ward': R(-3 + 1.5 * br, 0, 0), 't1': R(-4 + 4 * sn(t * 2), 0, 9 * sn(t)), 't2': R(6 * sn(t * 2, 0.2), 0, 13 * sn(t, -0.1)), 't3': R(-10 + 14 * sn(t * 2, 0.35), 0, 18 * sn(t, -0.2)),
+                      'stL': R(3 * br, 0, 0), 'eyeL': R(4 * sn(t, 0.2), 0, 20 * look), 'stR': R(0, 3 * br, 0), 'stR2': R(0, 4 * sn(t, 0.3), 0), 'eyeR': R(-4 * sn(t, 0.3), 0, 12 * look - 14 * bump(t, 0.72, 0.8, 0.95)), 'armL': R(3 * br, -2 * br, 0), 'foreL': R(4 * sn(t, 0.2), 0, 0), 'fg1': R(0, 0, 6 * sn(t * 2)), 'fg2': R(0, 0, -6 * sn(t * 2)), 'armR': R(2 * sn(t, 0.4), 2 * br, 0),
+                      'bhead': R(3 * sn(t * 2), 0, 14 * look), 'barmR': R(-105 * sal, 0, 26 * sal), 'glim': P(s=(1, 1, 1 + 0.1 * br))}, doors(OPEN + 9 * br, OPEN - 6 + 9 * sn(t, 0.1)), bulb(bl), junk(t))
+
+    def move(t):                                           # it does not so much walk as keep nearly falling over in one direction
+        s = sn(t); lift = lambda ph: max(0.0, sn(t, ph))
+        return merge({'body': T(0.10 * s, 0, 0.05 * abs(sn(t, 0.25)), 5 + 2 * sn(t * 2), 7 * s, 5 * sn(t, 0.25)), 'top': R(-2 * sn(t * 2, 0.2), -5 * sn(t, -0.05), 0), 'ward': R(-3, 2 * sn(t, 0.1), 0), 'legL': T(0, -0.30 * sn(t, 0.25) * 1.0, 0.20 * lift(0.5), 14 * sn(t, 0.25), -5 * s, 0), 'legR': T(0, 0.30 * sn(t, 0.25), 0.20 * lift(0.0), -14 * sn(t, 0.25), -5 * s, 0),
+                      'armL': R(18 * sn(t, 0.25), -4, 0), 'foreL': R(-8 + 6 * s, 0, 0), 'armR': R(-18 * sn(t, 0.25), 4, 0), 'foreR': R(-6 - 6 * s, 0, 0), 't1': R(-6, 0, 12 * sn(t, 0.1)), 't2': R(8 * sn(t * 2), 0, 16 * s), 't3': R(10 * sn(t * 2, 0.2), 0, 20 * sn(t, -0.1)), 'eyeL': R(5 * sn(t * 2, 0.2)), 'eyeR': R(5 * sn(t * 2, 0.4)), 'stL': R(4 * sn(t * 2, 0.1), 3 * s, 0), 'stR': R(4 * sn(t * 2, 0.3), 3 * s, 0),
+                      'bear': T(0, 0, 0.05 * abs(s), 0, 4 * s, 0), 'barmL': R(-30 + 22 * sn(t * 2)), 'barmR': R(-30 + 22 * sn(t * 2)), 'bhead': R(5 * sn(t * 2, 0.2))}, doors(OPEN - 14 + 22 * sn(t * 2), OPEN - 14 + 22 * sn(t * 2, 0.15)), bulb(), junk(t, 1, 6))
+
+    def attack(t):                                         # trunk up, trunk down, and the doors go bang
+        w = bump(t, 0.0, 0.14, 0.32); k = seg(t, 0.15, 0.33) * (1 - seg(t, 0.55, 1.0)); shut = bump(t, 0.20, 0.33, 0.62)
+        return merge({'body': T(0, 0.10 * w - 0.42 * k, 0.05 * w - 0.05 * k, -9 * w + 15 * k, 0, -10 * w + 12 * k), 'top': R(-6 * w + 9 * k), 'ward': R(-10 * w + 9 * k), 'armR': R(-120 * w + 14 * k, 14 * w, 0), 'foreR': R(-30 * w + 8 * k), 'armL': R(-62 * w + 10 * k, -16 * w, -22 * k), 'foreL': R(-20 * w, 0, -16 * k), 'fg1': R(0, 0, -16 * w + 14 * k), 'fg2': R(0, 0, 16 * w - 14 * k),
+                      't1': R(-20 * w - 16 * k), 't2': R(-26 * k), 't3': R(-30 * k), 'eyeL': R(-12 * w + 8 * k), 'eyeR': R(-12 * w + 8 * k), 'barmL': R(-80 * w), 'barmR': R(-80 * w), 'tree': R(-8 * w + 12 * k), 'brol': R(-8 * w + 14 * k)}, doors(OPEN + 34 * w - 66 * shut), bulb(1 + 0.12 * k))
+
+    def hit(t):
+        k = bump(t, 0, 0.22, 1.0)
+        return merge({'body': T(0.04 * k, 0.16 * k, 0, -8 * k, 3 * k, 7 * k), 'top': R(-7 * k, 5 * k, 0), 'ward': R(-5 * k), 'stL': R(-14 * k), 'stR': R(-12 * k), 'eyeL': R(-14 * k, 0, 12 * k), 'eyeR': R(-10 * k, 0, -14 * k), 'armL': R(-16 * k, -12 * k, 0), 'armR': R(-14 * k, 10 * k, 0), 't1': R(-22 * k), 't2': R(-20 * k), 'bear': T(0, 0, 0.12 * k, -8 * k), 'barmL': R(-110 * k), 'barmR': R(-110 * k), 'tree': R(-14 * k, 10 * k, 0), 'brol': R(-12 * k, -10 * k, 0)}, doors(OPEN - 40 * k), bulb(1 - 0.5 * k, 1 - 0.8 * k))
+
+    def cast(t):                                           # everything in the wardrobe wants out at once
+        q = 0.5 + 0.5 * sn(t * 2); z = sn(t * 8)
+        return merge({'body': T(0.012 * z, 0.06, 0.02 * q, -7), 'top': R(-3 + 1.2 * z, 1.2 * sn(t * 8, 0.3), 0), 'ward': R(-6 + 1.5 * z, 0.8 * z, 0), 'armL': R(-58 + 6 * sn(t), -26, 0), 'foreL': R(-18), 'armR': R(-58 + 6 * sn(t, 0.5), 26, 0), 'foreR': R(-14), 'fg1': R(0, 0, -14 + 8 * z), 'fg2': R(0, 0, 14 - 8 * z), 't1': R(-34 + 6 * sn(t * 4), 0, 20 * sn(t)), 't2': R(-40 + 10 * sn(t * 4, 0.2), 0, 20 * sn(t, -0.1)), 't3': R(-34 + 14 * sn(t * 4, 0.4), 0, 24 * sn(t, -0.2)),
+                      'eyeL': R(-8 + 4 * z), 'eyeR': R(-8 - 4 * z), 'glim': P(s=1.12 + 0.12 * q), 'barmL': R(-120 + 14 * sn(t * 4)), 'barmR': R(-120 + 14 * sn(t * 4, 0.5)), 'bear': T(0, 0, 0.03 * abs(z))}, doors(112 + 5 * z, 112 - 5 * z), bulb(1.05 + 0.08 * z), junk(t, 4, 4))
+
+    def rage(t):
+        s = sn(t * 2)
+        return merge({'body': T(0.05 * s, 0, 0.04 * abs(s), 3, 4 * s, 3 * sn(t)), 'top': R(2 * sn(t * 4), -4 * s, 0), 'ward': R(-4 + 3 * sn(t * 4)), 'armL': R(-30 + 14 * s, -10, 0), 'armR': R(-30 - 14 * s, 10, 0), 't1': R(-16, 0, 16 * s), 't2': R(-12, 0, 20 * sn(t * 2, -0.1)), 't3': R(-10, 0, 24 * sn(t * 2, -0.2)), 'eyeL': R(0, 0, 10 * s), 'eyeR': R(0, 0, -10 * s), 'barmL': R(-100 + 20 * sn(t * 4)), 'barmR': R(-100 + 20 * sn(t * 4, 0.5))},
+                     doors(58 + 34 * sn(t * 4), 58 + 34 * sn(t * 4)), bulb(1 + 0.1 * sn(t * 6)), junk(t, 2, 6))
+    m.clip('idle', 4.0, idle, True); m.clip('move', 1.5, move, True); m.clip('attack', 0.62, attack, False); m.clip('hit', 0.36, hit, False); m.clip('cast', 1.6, cast, True); m.clip('rage', 1.2, rage, True)
+
+    def last(t):                                           # the lights go first
+        fl = 1.0 if t < 0.05 else (0.15 if int(t * 60) % 2 else 1.0) if t < 0.22 else 0.001
+        return merge({'body': R(-7 * bump(t, 0, 0.1, 0.24), 5 * sn(t * 7) * (1 - seg(t, 0, 0.25)), 0), 'doorL': R(0, 0, OPEN + 60 * seg(t, 0.1, 0.4)), 'doorR': R(0, 0, -(OPEN + 40 * seg(t, 0.12, 0.45))), 'bulbL': P(s=fl), 'bulbR': P(s=fl), 'glim': P(s=max(0.001, 1 - seg(t, 0.2, 0.5))), 't1': R(-20 * bump(t, 0, 0.15, 0.5) + 14 * seg(t, 0.4, 0.7)), 't2': R(10 * seg(t, 0.4, 0.7)), 'barmL': R(-120 * bump(t, 0.05, 0.25, 0.62)), 'barmR': R(-120 * bump(t, 0.05, 0.25, 0.62)), 'fg1': R(0, 0, -30 * seg(t, 0.3, 0.6)), 'fg2': R(0, 0, 34 * seg(t, 0.3, 0.6))})
+    scatter2(m, {'body': ((0, 0.45, 0.10), (4, -6, 8), 0.20, 0.50), 'top': ((0.15, 0.75, 1.10), (-12, 14, -18), 0.24, 0.56), 'ward': ((0.05, -1.15, 0.42), (-58, 6, -8), 0.18, 0.48, dict(hop=0.08)), 'legL': ((1.25, 0.1, 0.62), (0, 32, 26), 0.18, 0.40), 'legR': ((-1.25, 0.1, 0.62), (0, -30, -24), 0.18, 0.40),
+                 'armL': ((1.55, 0.35, 1.05), (10, 24, 20), 0.18, 0.48), 'foreL': ((2.35, 0.0, 0.42), (6, 10, 28), 0.18, 0.44), 'handL': ((2.55, -0.75, 0.30), (-4, 0, 30), 0.2, 0.46), 'armR': ((-1.55, 0.35, 1.0), (8, -26, -16), 0.16, 0.46), 'foreR': ((-2.35, 0.1, 0.40), (30, -8, -24), 0.16, 0.42), 'fistR': ((-2.55, -0.95, 0.76), (-18, 0, -30), 0.14, 0.38, dict(hop=0.12)),
+                 'stL': ((1.45, -0.5, 1.05), (38, 16, 14), 0.24, 0.60), 'stR': ((-1.4, -0.5, 1.0), (30, -18, -10), 0.22, 0.58), 'tree': ((0.75, 1.2, 1.0), (-52, 40, 0), 0.26, 0.62), 'brol': ((-1.5, 1.35, 0.8), (-10, -40, 0), 0.26, 0.66), 'bear': ((0.05, 0.05, 1.62), (-6, 5, 10), 0.34, 0.66, dict(arc=0.45, hop=0.10))}, 2.0, extra=last)
