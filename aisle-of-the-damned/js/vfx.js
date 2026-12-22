@@ -36,6 +36,7 @@ import { createZones } from './vfx-zones.js';
 import { createSkills } from './vfx-skills.js';
 import { createFeel, FEEL } from './vfx-feel.js';
 import { flightTime } from './projectiles.js';
+import { createGroundFx } from './hazards-view.js';
 
 const TAU = Math.PI * 2;
 const rnd = (a, b) => (b === undefined ? Math.random() * a : a + Math.random() * (b - a));
@@ -330,7 +331,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
 
   // ---------------------------------------------------------------- effect routines (monsters, pets and anything without its own look)
   const K = { PS, PD, RB, SD, spr, dec, flash, burst, flare, ringB, ringG, sparks, puffs, debris, rise, iconPop, stain, spray, splash, card, chunks, pop: iconPop, dust, after, mark, react, shake, amt, tall, chestY, headY, bodyR, ent, lamp, now: () => now, right: () => _right, rec: id => recs.get(id), zone: (x, z, r, p, c) => ZN.circle(x, z, r, p, c, 0.9, 0.12, now) };
-  const SK = createSkills(K);
+  const SK = createSkills(K), ground = createGroundFx(K, { scene, G, SP, DC });   // what the dungeon floors do (js/hazards-view.js)
   const UC = {};   // the "use" context handed to a skill's look (reused)
   function useCtx(src, tgt, ab, st) {
     const u = UC; u.src = src; u.tgt = tgt && tgt !== src ? tgt : null; u.ab = ab; u.st = st; u.x = src.x; u.z = src.z; u.y = chestY(src); u.R = recs.get(src.id); u.T = u.tgt ? recs.get(tgt.id) : null;
@@ -574,6 +575,9 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
     expired_goods: (x, y, z) => { puffs(x, y, z, 2, 0xa8cc38, 1, 0.7, 0.4, 0.8, 0.8); spray(x, y, z, 0, 0, 2, 0xb8d84a, 2, 0.13); },
     late_fee: (x, y, z, t) => { const i = spr(SP.coin, x, y * 1.4, z, rs(0.6), 3.4, rs(0.6), 0.6, 0.42, 0.34, 0xffffff, COL.gold, 1, 0); PS.grav[i] = -8; PS.vr[i] = 9; splash(x, y, z, 0.8, 0x9a38f0, 0.26); },
     compound_interest: (x, y, z) => { const i = spr(SP.pct, x + rs(0.3), y * 1.3, z, 0, 2, 0, 0.6, 0.35, 0.65, 0xffffff, 0x30d8a0, 1, 0); PS.drag[i] = 2; PS.grow[i] = 5; PS.fin[i] = 0; ringB(x, y, z, 0.3, 1.3, 0x30d8a0, 0.22, 0.7); },
+    ember_burn: (x, y, z) => { const i = spr(SP.fire1, x, y * 0.5, z, 0, 1.4, 0, 0.35, 0.5, 1, 0xff9428, 0xc01806, 1, 0.12); PS.fout[i] = 0.7; },
+    spore_burst: (x, y, z) => puffs(x, y, z, 2, 0x90e8b8, 0.9, 0.7, 0.4, 0.6, 0.7),
+    static_chain: (x, y, z) => sparks(x, y, z, 5, 0xffffff, 0x70b8ff, 4, 0.08, 0.3),
     burn: (x, y, z) => { const i = spr(SP.fire1, x, y, z, 0, 1.4, 0, 0.4, 0.7, 1.4, 0xff9428, 0xc01806, 1, 0.12); PS.fout[i] = 0.7; },
   };
   function onHeal(ev, late) {
@@ -840,6 +844,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
     switch (ev.type) {
       case 'fn': rel = ev.rel; ev.fn(); break;
       case 'dmg': onDmg(ev, late); break;
+      case 'ground': ground.event(ev); break;
       case 'heal': onHeal(ev, late); break;
       case 'cc': onCC(ev, late); break;
       case 'ccEnd': onCCEnd(ev); break;
@@ -1174,7 +1179,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
     const mv = G.moveTo;
     if (mv !== lastMove) { lastMove = mv; if (mv && !mv.follow && !G.pending && worldAge > 0.2) { const i = ringG(mv.x, mv.z, 1.7, 0.4, 0xc8ffa8, 0.32, 0.95, DC.ring); PD.grow[i] = 1; const j = dec(DC.arrows, mv.x, mv.z, 0.32, 2.2, 0.9, 0xc8ffa8, 0xc8ffa8, 0.9, 0.15); PD.grow[j] = 1; } }
     // running dust under the hero
-    if (hero.alive && hero.moving && !hero.stealthed) { stepT -= dt; if (stepT <= 0) { stepT = 0.2; const i = spr(SP.smokeB, hero.x + rs(0.15), 0.12, hero.z + rs(0.15), rs(0.3), 0.5, rs(0.3), 0.5, 0.25, 0.7, COL.dust, dim(COL.dust, 0.75), 0.5, 0); PS.rot[i] = rnd(TAU); PS.fin[i] = 0.1; } }
+    if (hero.alive && hero.moving && !hero.stealthed && !G.haz?.under) { stepT -= dt; if (stepT <= 0) { stepT = 0.2; const i = spr(SP.smokeB, hero.x + rs(0.15), 0.12, hero.z + rs(0.15), rs(0.3), 0.5, rs(0.3), 0.5, 0.25, 0.7, COL.dust, dim(COL.dust, 0.75), 0.5, 0); PS.rot[i] = rnd(TAU); PS.fin[i] = 0.1; } }
   }
   const HZN = new WeakMap();
   const MUSH = [0xffd8a0, 0xc8a0ff, 0x90ffc0, 0xff9a50, 0x90dcff];     // a mushroom patch glints by its tier
@@ -1270,7 +1275,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
       dangers();
       statuses(dt);
       lootFx(dt);
-      worldFx(dt);
+      worldFx(dt); ground.frame(dt);
       PD.upload(); PS.upload(); RB.upload(); SD.upload(); ZN.upload();
       for (let n = 0; n < FT.length; n++) if (FT[n].on) stepFloater(FT[n], dt);
       // the screen
