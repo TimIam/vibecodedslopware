@@ -24,6 +24,18 @@ function blobFor(o) {
   o.add(blob); o.userData.blob = blob;
 }
 
+// Metres a second the feet of a walk clip cover, for models whose legs you can see: the clip is played as fast as they go.
+const STRIDE = { boss_gillmaster_fenn: 4.4, boss_puffball_choir: 4.4 };
+// Light with a gradient in it (materials named *_flare, tools/art/mon_deeps.py) burns with what the monster is doing.
+function burn(o, a, e, st, dt) {
+  if (!a.lit) { a.lit = []; o.traverse(m => { if (m.isMesh && /_flare$/.test(m.material?.name)) { m.material = m.material.clone(); a.lit.push([m, m.material.color.r]); } }); a.glow = 1; a.t = 0; }
+  if (!a.lit.length) return;
+  a.t += dt;
+  const to = st === 'death' ? 0.28 : st === 'attack' ? 1.55 : st === 'cast' ? 1.4 + 0.2 * Math.sin(a.t * 21) : st === 'rage' ? 1.3 + 0.12 * Math.sin(a.t * 26) : 0.92 + 0.08 * Math.sin(a.t * 3.5);
+  a.glow += (to - a.glow) * Math.min(1, dt * (st === 'death' ? 2 : 9));
+  for (const [m, k] of a.lit) m.material.color.setScalar(k * a.glow);
+}
+
 export function driveAnim(o, e, x, z, dt) {
   const u = o.userData;
   if (!u.anim) blobFor(o);
@@ -41,6 +53,8 @@ export function driveAnim(o, e, x, z, dt) {
   const has = c => !!u.clips?.[c];
   const st = e.dead ? 'death' : a.atk > 0 ? 'attack' : e.casting && has('cast') ? 'cast' : a.hurt > 0 ? 'hit' : a.spd > 0.5 ? 'move'
     : (e.enraged || e.hardEnraged) && has('rage') ? 'rage' : 'idle';
+  if (STRIDE[u.model]) u.clips.move?.setEffectiveTimeScale(Math.min(1.8, Math.max(0.8, a.spd / STRIDE[u.model])));
+  burn(o, a, e, st, dt);
   u.play(st, restart && st !== 'death' && st !== 'move' && st !== 'idle');
   return st;
 }
