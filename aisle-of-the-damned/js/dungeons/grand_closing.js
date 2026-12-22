@@ -69,9 +69,9 @@ function pieces(floor, r) {
     for (const { v, run } of rows) {
       run.forEach(([x, z], i) => put((i * 7 + Math.round(v)) % 3 ? 'gondola' : 'gondola_b', x, z, rot + (r() < 0.5 ? Math.PI : 0), [[-0.375, 0, 0.53], [0.375, 0, 0.53]]));
       for (const [e, d] of [[run[0], -1], [run.at(-1), 1]]) { const [x, z] = at(e[0], e[1], rot, d * 1.02, 0); if (R(x, z) > 1.75 && way(x, z) > 1.6 && !floor.busy.some(b => Math.hypot(b[0] - x, b[1] - z) < b[2] * 0.6 + 0.5)) put('endcap', x, z, rot + d * Math.PI / 2, [[0, -0.02, 0.45]]); }
-      const m = run[run.length >> 1]; lanes.push([...at(m[0], m[1], rot, 0, lane / 2), rot]);
+      const m = run[run.length >> 1]; const a = run[0], b = run.at(-1); lanes.push([...at(m[0], m[1], rot, 0, lane / 2), rot, at((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, rot, 0, lane / 2), run.length * 1.5]);
     }
-    (floor.gc.lanes ||= []).push(...lanes.map(([x, z, a]) => ({ x, z, rot: a, room: n.i })));
+    (floor.gc.lanes ||= []).push(...lanes.map(([x, z, a, mid, long]) => ({ x, z, rot: a, room: n.i, mid, long })));
     // one run has gone over and leans on its neighbour
     for (const { run } of rows) { let done = false; for (const side of r() < 0.5 ? [1, -1] : [-1, 1]) { const on = run.map(([x, z]) => at(x, z, rot, 0, side * 2.32)).filter(([x, z]) => R(x, z) > 1.7 && way(x, z) > 1.9 && !floor.busy.some(b => Math.hypot(b[0] - x, b[1] - z) < b[2] * 0.6 + 0.6) && mine.filter(b => Math.hypot(b[0] - x, b[1] - z) < b[2] + 1.2).length === 0); if (on.length < 3) continue;
       for (const [x, z] of on.slice(0, 5)) put('gondola_lean', x, z, rot + (side > 0 ? Math.PI : 0), [[-0.375, 0, 0.53], [0.375, 0, 0.53], [0, 1.1, 0.7]]); done = true; break; } if (done) break; }

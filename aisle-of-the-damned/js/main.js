@@ -454,7 +454,7 @@ function camFollow(dt, snap) {
   if (!G.hero) return;
   const cine = UI.Intro.cam(dt); if (cine) { RIG.follow(dt, { ...cine, flat: true }); return; }   // the opening fly-in (js/ui-intro.js)
   const h = G.hero;
-  camFrame = fightFrame();
+  camFrame = fightFrame() || (G.mode === 'dungeon' && env.S.cave?.shot) || null;      // (a room may ask to be looked at as you come in)
   const shopCam = (G.mode === 'shop' || G.mode === 'visit' || G.mode === 'loft') && ShopView.framing(h, innerWidth / innerHeight, VIEW);   // the shop is framed whole
   if (G.mode === 'dungeon' && env.S.cave) for (const o of objs.values()) if (o.userData.ent && o.userData.ent !== h) { const v = env.S.cave.sees(o.position.x, o.position.z); if (o.userData.hid === v) o.visible = v; o.userData.hid = !v; }      // nobody is drawn round a corner
   const ho = objs.get('e' + h.id), high = ho?.userData.char ? ho.userData.char.height() : 1.75 * (h.scale || 1);
@@ -463,7 +463,7 @@ function camFollow(dt, snap) {
   const step = G.moveTo && h.moving && h.move ? [h.move.x, h.move.y] : null;
   if (stepOut !== !!outside(h)) { stepOut = !stepOut; if (RIG.mode === (stepOut ? 'first' : 'third') && UI.Prefs.get('camMode') === 'first') RIG.setMode(stepOut ? 'third' : 'first', snap); }
   RIG.shoulder = LOOK.locked ? 0.62 : 0;
-  RIG.follow(dt, { hero: from, eye: inEyes() ? Math.min(2.1, high * 0.93) : Math.min(2.2, high * 0.96 + 0.1), travel: step, shop: shopCam || null, snap, frame: camFrame && { pts: camFrame.pts, bias: FRAME.bias, margin: FRAME.margin, minZoom: FRAME.minZoom } });
+  RIG.follow(dt, { hero: from, eye: inEyes() ? Math.min(2.1, high * 0.93) : Math.min(2.2, high * 0.96 + 0.1), travel: step, shop: shopCam || null, snap, frame: camFrame && { pts: camFrame.pts, bias: camFrame.bias ?? FRAME.bias, margin: FRAME.margin, minZoom: camFrame.zoom ?? FRAME.minZoom } });
   const eyes = inEyes(), near = inPlace() && RIG.reach < 0.95;            // backed against a wall the camera is as good as inside the hero's head
   FP.update(dt, ho, { gone: (eyes && !RIG.swooping) || near, show: eyes && !RIG.swooping && !outside(h), moving: h.moving, look: [RIG.yaw, RIG.pitch] });
 }
