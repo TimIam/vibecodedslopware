@@ -14,11 +14,11 @@ const TAU = Math.PI * 2, clamp = (v, a, b) => v < a ? a : v > b ? b : v, smooth 
 const AURORA = ['#2fe0a4', '#2fb8f0', '#7a5cff'];
 // Where light sifts down through a crack in the roof: one or two a room. The same list feeds the lamps, the shafts and the roof.
 const spotsOf = new WeakMap();
-function shafts(floor) {
+function shafts(floor) {      // (never in front of a set piece: it would be seen through a curtain)
   if (spotsOf.has(floor)) return spotsOf.get(floor); const r = rng((floor.seed * 37 + 11) | 0), out = [];
   for (const n of floor.rooms) {
     const k = n.type === 'boss' ? 5 : n.type === 'gulf' ? 2 : n.type === 'lair' ? 2 : 1, a0 = r() * TAU;
-    for (let i = 0; i < k; i++) { const a = a0 + i / k * TAU, d = n.r * (n.type === 'boss' ? 0.5 : n.type === 'gulf' ? 0.3 : 0.42), x = n.cx + Math.cos(a) * d, z = n.cz + Math.sin(a) * d; if (rockAt(floor, x, z) < 1.6) continue; out.push({ x, z, color: AURORA[n.type === 'boss' ? i % 3 : (n.i + i) % 2], room: n, s: 0.8 + r() * 0.5 }); }
+    for (let i = 0; i < k; i++) { const a = a0 + i / k * TAU, d = n.r * (n.type === 'boss' ? 0.5 : n.type === 'gulf' ? 0.3 : 0.42), x = n.cx + Math.cos(a) * d, z = n.cz + Math.sin(a) * d; if (rockAt(floor, x, z) < 1.6 || floor.props.some(p => (p.name === 'throne' && Math.hypot(p.x - x, p.z - z) < 7) || (p.name === 'monolith' && Math.hypot(p.x - x, p.z - z) < 5))) continue; out.push({ x, z, color: AURORA[n.type === 'boss' ? i % 3 : (n.i + i) % 2], room: n, s: 0.8 + r() * 0.5 }); }
   }
   spotsOf.set(floor, out); return out;
 }
@@ -92,8 +92,9 @@ const CAP = /* glsl */`{
     vec2 o = q - vec2(fract(h * 17.0), fract(h * 41.0)) * 0.5 + 0.25; b += (h > 0.6 ? vec3(1.0, 0.42, 0.09) : vec3(0.02, 0.55, 0.62)) * exp(-dot(o, o) * 26.0) * step(0.3, h) * (0.42 + 0.05 * sin(uTimeC * 1.3 + h * 30.0)); vec3 s = iceHeld(mat2(cos(an), -sin(an), sin(an), cos(an)) * q * 1.75, floor(fract(h * 13.0) * 7.99)); b *= 1.0 - 0.88 * s.x;
     b += vec3(0.10, 0.34, 0.42) * (texture2D(uIce, p / 8.6).a * 0.45 + texture2D(uIce, (p + sh * 0.2) / 8.6).a * 0.2); glow = mix(glow, b * mix(0.45, 1.0, fade), pane); bare = pane; }
   // crevasses: wide in the middle, closing at both ends, lit from far down
-  vec2 cq = p + (vec2(caveNoise(p * 0.21), caveNoise(p * 0.21 + 31.0)) - 0.5) * 5.0; float ca = dot(cq, vec2(0.86, -0.51)), cv = abs(fract(ca / 9.5) - 0.5) * 9.5, cb = abs(fract((ca + dot(sh, vec2(0.86, -0.51)) * 1.1) / 9.5) - 0.5) * 9.5, wd = 0.95 * smoothstep(0.42, 0.85, caveNoise(vec2(dot(p, vec2(0.51, 0.86)) * 0.16, floor(ca / 9.5 + 0.5) * 7.1))) * smoothstep(0.9, 1.8, r) + (caveNoise(p * 2.3) - 0.5) * 0.10, crev = smoothstep(0.0, 0.10, wd - cv) * step(0.12, wd);
-  if (crev > 0.0) { float side = smoothstep(wd * 0.9, wd * 0.15, cb); vec3 k = mix(vec3(0.012, 0.21, 0.27), vec3(0.0008, 0.010, 0.028), side) * mix(0.5, 1.15, fade) * (0.7 + 0.5 * texture2D(uIce, p / 4.0).g); glow = mix(glow, k, crev); bare = max(bare, crev); }
+  vec2 cq = p + (vec2(caveNoise(p * 0.21), caveNoise(p * 0.21 + 31.0)) - 0.5) * 5.0; float ca = dot(cq, vec2(0.86, -0.51)), cv = abs(fract(ca / 9.5) - 0.5) * 9.5, wd = 0.95 * smoothstep(0.42, 0.85, caveNoise(vec2(dot(p, vec2(0.51, 0.86)) * 0.16, floor(ca / 9.5 + 0.5) * 7.1))) * smoothstep(0.9, 1.8, r) + (caveNoise(p * 2.3) - 0.5) * 0.10, crev = smoothstep(0.0, 0.10, wd - cv) * step(0.12, wd);
+  if (crev > 0.0) { float tt = clamp(0.5 - 0.5 * (fract(ca / 9.5) - 0.5) * 9.5 / wd * sign(dot(e.xz, vec2(0.86, -0.51))), 0.0, 1.0), al = dot(p, vec2(0.51, 0.86)), str = caveNoise(vec2(al * 2.2, tt * 3.0)) * 0.6 + caveNoise(vec2(al * 6.0, tt * 9.0)) * 0.4;      // one sees the far side of it, bright at its brink, going down into the dark
+    vec3 k = mix(vec3(0.0006, 0.006, 0.018), vec3(0.010, 0.17, 0.225), pow(tt, 1.7) * (0.45 + 0.9 * str)) * mix(0.45, 1.1, fade); glow = mix(glow, k, crev); bare = max(bare, crev); }
   float lipc = smoothstep(0.55, 0.0, abs(cv - wd - 0.12)) * step(0.12, wd) * (1.0 - crev), lip = smoothstep(0.75, 0.05, r + (caveNoise(p * 2.2) - 0.5) * 0.5);
   diffuseColor.rgb = mix(snow * (1.0 + lipc * 0.5), vec3(0.008, 0.02, 0.03), bare); roughnessFactor = mix(0.95, 0.2, bare); metalnessFactor = 0.0; if (bare > 0.5) wn = normalize(vec3(wn.x * 0.2, 1.0, wn.z * 0.2));
   totalEmissiveRadiance += glow + snow * vec3(0.018, 0.045, 0.085) + vec3(0.02, 0.22, 0.30) * lip * (0.05 + lum * 0.9) + iceSpark(vCave, e) * fade * 0.12; ${VN('normalize(wn)')} }`;
@@ -109,7 +110,7 @@ const CEIL = /* glsl */`{
 const PIT = /* glsl */`{
   vec3 e = iceEye(vCave), wn = ${WN}; float y = -vCave.y, al = dot(vCave.xz, vec2(wn.z, -wn.x) / max(0.2, length(wn.xz))); vec3 q = vCave; vec4 s1 = texture2D(uDish, vec2(al, q.y * 0.8) / 9.0); vec2 tl = (s1.rg * 2.0 - 1.0) * 0.8; wn = normalize(wn + vec3(wn.z * tl.x, tl.y, -wn.x * tl.x));
   vec3 L = caveLight(vec3(q.x, 0.5, q.z), wn) * exp(-y * 0.38); vec3 c = iceBody(vCave, wn, e, L, 0.7 * exp(-y * 0.45));
-  float band = smoothstep(0.5, 0.8, caveNoise(vec2(y * 1.9 + caveNoise(q.xz * 0.5) * 1.2, 3.0))); c += vec3(0.004, 0.06, 0.09) * band * exp(-y * 0.2) + vec3(0.02, 0.28, 0.34) * exp(-y * 1.2) * 0.4 + ICE_BLUE * s1.b * s1.b * exp(-y * 0.25) * 0.5;      // years of snow, pressed into bands
+  float band = smoothstep(0.5, 0.8, caveNoise(vec2(y * 1.9 + caveNoise(q.xz * 0.5) * 1.2, 3.0))); c += vec3(0.003, 0.035, 0.055) * band * exp(-y * 0.2) + vec3(0.02, 0.28, 0.34) * exp(-y * 1.2) * 0.4 + ICE_BLUE * s1.b * s1.b * exp(-y * 0.25) * 0.5;      // years of snow, pressed into bands
   c = mix(c, vec3(0.006, 0.044, 0.092), smoothstep(3.0, 13.0, y)); float sn = smoothstep(0.45, 0.1, y + (caveNoise(q.xz * 2.0) - 0.5) * 0.4);
   diffuseColor.rgb = mix(vec3(0.015, 0.035, 0.05), snowCol(q.xz, 0.0), sn) * exp(-y * 0.3); roughnessFactor = mix(0.28, 0.9, sn); metalnessFactor = 0.0; totalEmissiveRadiance += c * (1.0 - sn); ${VN('wn')} }`;
 // far down: mist that turns, and lights nobody has ever been able to explain
@@ -136,7 +137,10 @@ function mats(ctx) {
   return ctx.iceMats = {
     prop: std({ key: 'faprop', emissive: PROP() }), tall: std({ key: 'fatall', pars: LOW_GLSL, vertex: LOWV, emissive: NEAR + PROP() }, { side: THREE.DoubleSide }),
     // light that has got into the foot of the greatest ones
-    titan: std({ key: 'fatitan', pars: LOW_GLSL, vertex: LOWV, emissive: NEAR + PROP('{ float up = exp(-vCave.y * 0.55) * (0.8 + 0.2 * sin(uTimeC * 0.8 + vCave.x)); c += (vec3(0.012, 0.42, 0.46) + ICE_BLUE) * up * (0.35 + 0.65 * pow(max(dot(wn, e), 0.0), 1.5)) * (0.6 + 0.8 * texture2D(uIce, vCave.xy * 0.2 + vCave.z * 0.13).g); }') }, { side: THREE.DoubleSide }),
+    titan: std({ key: 'fatitan', pars: LOW_GLSL, vertex: LOWV, emissive: NEAR + PROP('{ float up = exp(-vCave.y * 0.55) * (0.8 + 0.2 * sin(uTimeC * 0.8 + vCave.x)); c += (vec3(0.012, 0.42, 0.46) + ICE_BLUE) * up * 0.62 * (0.25 + 0.75 * pow(max(dot(wn, e), 0.0), 1.5)) * (0.6 + 0.8 * texture2D(uIce, vCave.xy * 0.2 + vCave.z * 0.13).g); }') }, { side: THREE.DoubleSide }),
+    throne: std({ key: 'fathrone', pars: LOW_GLSL, vertex: LOWV, emissive: NEAR + PROP('{ c += (vec3(0.010, 0.34, 0.40) + ICE_BLUE) * exp(-abs(vCave.y - 2.6) * 0.42) * (0.88 + 0.12 * sin(uTimeC * 0.8)) * 0.55 * (0.3 + 0.7 * max(dot(wn, e), 0.0)) * (0.5 + texture2D(uIce, vCave.xy * 0.2 + vCave.z * 0.13).g); }') }, { side: THREE.DoubleSide }),
+    // frozen water: where there is a roof it comes out of it
+    flow: std({ key: 'faflow', pars: LOW_GLSL, vertex: '{ float up = smoothstep(2.7, 4.2, transformed.y) * (1.0 - uCut); transformed.y += up * 2.4; transformed.z -= up * 0.25; } ' + LOWV, emissive: NEAR + PROP() }, { side: THREE.DoubleSide }),
     // a column goes up to the roof; where there is no roof to be seen (from above) it comes to a point instead
     col: std({ key: 'facol', pars: LOW_GLSL, vertex: 'transformed.xz *= mix(1.0, 0.06 + 0.94 * smoothstep(1.0, 0.25, transformed.y / 4.4), uCut); ' + LOWV, emissive: NEAR + PROP() }, { side: THREE.DoubleSide }),
     fringe: std({ key: 'fafringe', pars: LOW_GLSL, vertex: small, emissive: PROP() }), roof: std({ key: 'faroof', emissive: NEAR + PROP() }),
@@ -174,7 +178,7 @@ const FACE = claw => /* glsl */`{ vec3 e = iceEye(vCave), wn = ${WN}; vec2 q = v
   float n = texture2D(uIce, q / 7.0).g, clr = smoothstep(1.08, 0.62, length(vec2(vMu.x / 0.80, (vMu.y - 0.44) / 0.52)) + (n - 0.5) * 0.7);
   float ray = an * 11.0 / 6.2832 + caveNoise(vec2(d * 1.7, floor(an * 11.0 / 6.2832 + 0.5) * 3.0)) * 0.55, len = 0.7 + 2.3 * caveHash(vec2(floor(ray + 0.5), 4.0)), line = smoothstep(0.055 / max(0.25, d), 0.0, abs(fract(ray) - 0.5) * 0.55 - 0.0) * 0.0 + smoothstep(0.022, 0.004, abs(fract(ray + 0.5) - 0.5) * 6.2832 / 11.0 * d) * smoothstep(len, len * 0.4, d), rings = smoothstep(0.03, 0.0, abs(d - 0.62 - 0.22 * caveNoise(vec2(an * 3.0, 1.0)))) * 0.7 + smoothstep(0.025, 0.0, abs(d - 1.25 - 0.4 * caveNoise(vec2(an * 2.6, 7.0)))) * 0.5 * step(0.4, caveNoise(vec2(an * 4.0, 2.0))), brk = max(line, rings) + exp(-d * d * 7.0) * 0.7;
   vec3 in_ = texture2D(uIce, (q - e.xy * 0.3) / 4.0).rgb, body = iceBody(vCave, wn, e, L, 0.35), pane = ICE_BLUE * 0.10 + L * vec3(0.03, 0.05, 0.05);
-  vec3 col = mix(body + (ICE_BLUE * 0.4 + ICE_TURQ * lum * 0.6) * s1.b * s1.b, pane, clr) + (vec3(0.10, 0.42, 0.48) + L * 0.35) * brk + vec3(0.12, 0.4, 0.46) * (in_.b * 0.5 + in_.r * 0.3) * (0.10 + lum) + fr * (vec3(0.01, 0.10, 0.14) + iceSky(vCave, reflect(-e, wn)) * 0.6 + L * 0.25); float cap = smoothstep(0.5, 0.8, wn.y + (n - 0.5) * 0.4);
+  vec3 col = mix(body + (ICE_BLUE * 0.4 + ICE_TURQ * lum * 0.6) * s1.b * s1.b, pane, clr) + (vec3(0.07, 0.32, 0.37) + L * 0.25) * brk + vec3(0.12, 0.4, 0.46) * (in_.b * 0.5 + in_.r * 0.3) * (0.10 + lum) + fr * (vec3(0.01, 0.10, 0.14) + iceSky(vCave, reflect(-e, wn)) * 0.6 + L * 0.25); float cap = smoothstep(0.5, 0.8, wn.y + (n - 0.5) * 0.4);
   diffuseColor.rgb = mix(vec3(0.015, 0.035, 0.05), snowCol(vCave.xz, 0.1), cap); roughnessFactor = mix(0.12, 0.9, cap); totalEmissiveRadiance += col * (1.0 - cap); diffuseColor.a = clamp(mix(0.985, 0.07 + smoothstep(0.55, 0.85, n) * 0.3, clr) + brk * 0.75 + fr * 0.55 + in_.b * 0.35 + cap, 0.0, 0.985); }`;
 // what is behind it: the glacier's own light, brightest round its shoulders
 const BACK = /* glsl */`{ vec3 e = iceEye(vCave), wn = ${WN}; vec2 q = vec2(vMu.x * 1.15, (vMu.y - 0.50) * 1.55); float d = length(q), n = texture2D(uIce, vMu * vec2(1.0, 0.7)).g, c = texture2D(uIce, vMu * vec2(0.6, 0.42) + 0.3).r; totalEmissiveRadiance = (vec3(0.02, 0.62, 0.68) * exp(-d * d * 2.4) * (0.45 + 0.9 * n) + ICE_BLUE * 1.2 * exp(-d * 0.8) + vec3(0.2, 0.8, 0.85) * c * exp(-d * d * 1.6) * 0.5) * (0.92 + 0.08 * sin(uTimeC * 0.9)); diffuseColor.rgb = vec3(0.0); roughnessFactor = 1.0; }`;
@@ -187,8 +191,8 @@ const models = {
   monolith: ctx => { const m = mats(ctx), g = P.monolith(), mk = (key, emissive, o) => ctx.material({ key, uniforms: uni(ctx), pars: PARS + LOW_GLSL + 'varying vec2 vMu;', vertex: 'vMu = uv;' + LOWV, emissive }, { side: THREE.DoubleSide, ...o }); return [part(ctx, g.back, mk('faback', BACK), { cast: false }), part(ctx, g.inside, m.held, { cast: false }), part(ctx, g.snow, m.tall), thru(ctx, g.ice, mk('faface', NEAR + FACE(g.claw), { transparent: true, depthWrite: false }), 2)]; },
   snowman: ctx => { const m = mats(ctx), g = P.snowman(); return [part(ctx, g.body, m.prop), part(ctx, g.sign, m.sign, { cast: false })]; },
   coldstore: ctx => { const m = mats(ctx), g = P.coldstore(); return [part(ctx, g.body, m.tall), part(ctx, g.glow, m.warm, { cast: false }), part(ctx, g.sign, m.sign, { cast: false }), thru(ctx, pour(1.5, 3.2, 0.4), m.mist)]; },
-  throne: ctx => { const m = mats(ctx), g = P.throne(); return [part(ctx, g.body, m.tall), part(ctx, g.glow, m.steady, { cast: false }), part(ctx, g.sign, m.sign, { cast: false }), thru(ctx, g.glass, m.glass, 3), thru(ctx, pour(4.2, 4.2, 0.6), m.mist)]; },
-  falls: ctx => { const m = mats(ctx); return [part(ctx, P.curtain(401, 2.7, 4.3, -9, 17, 1.7), m.tall, { cast: false })]; },
+  throne: ctx => { const m = mats(ctx), g = P.throne(); return [part(ctx, g.body, m.throne), part(ctx, g.glow, m.steady, { cast: false }), part(ctx, g.sign, m.sign, { cast: false }), thru(ctx, g.glass, m.glass, 3), thru(ctx, pour(4.2, 4.2, 0.6), m.mist)]; },
+  falls: ctx => { const m = mats(ctx); return [part(ctx, P.curtain(401, 2.7, 4.3, -9, 17, 1.7), m.flow, { cast: false })]; },
   lamp: ctx => { const m = mats(ctx), g = P.lantern(); return [part(ctx, g.body, m.lamp, { cast: false }), part(ctx, g.glow, m.warm, { cast: false })]; },
 };
 // ------------------------------------------------------------------ the doors inside: a walk-in's frame, and strips that part for you
@@ -253,7 +257,7 @@ function build(ctx) {
   // ---- the props that come in several shapes
   const cols = deal(ctx, 'column', 2), spires = deal(ctx, 'spire', 1)[0], giants = deal(ctx, 'giant', 2), titans = deal(ctx, 'titan', 1)[0];
   cols.forEach((it, i) => I('column', P.column(101 + i), m.col, it.map(p => ({ ...p, sy: 1 / p.s })), NC)); I('spire', P.spire(105), m.tall, spires, NC); giants.forEach((it, i) => I('giant', P.giant(107 + i), m.tall, it, { cast: !low, chunk: 48 })); I('titan', P.titan(171), m.titan, titans, NC);
-  deal(ctx, 'stalagmite', 2).forEach((it, i) => I('stalagmite', P.stalagmites(111 + i), m.tall, it, NC)); I('curtain', P.curtain(121), m.tall, deal(ctx, 'curtain', 1)[0].map(p => ({ ...p, sy: 1 / p.s })), NC);
+  deal(ctx, 'stalagmite', 2).forEach((it, i) => I('stalagmite', P.stalagmites(111 + i), m.tall, it, NC)); I('curtain', P.curtain(121), m.flow, deal(ctx, 'curtain', 1)[0].map(p => ({ ...p, sy: 1 / p.s })), NC);
   I('shard', P.shards(131), m.tall, deal(ctx, 'shard', 1)[0], NC); I('drift', P.drift(141), m.prop, deal(ctx, 'drift', 1)[0], { cast: false, chunk: 48 });
   I('rubble', P.rubble(151), m.prop, deal(ctx, 'rubble', 1)[0], { cast: false, chunk: 48 }); I('boxes', P.boxes(161), m.prop, deal(ctx, 'boxes', 1)[0], { cast: false, chunk: 48 });
   deal(ctx, 'frozen_shopper', 2).forEach((it, i) => { if (!it.length) return; const g = P.frozenShopper(i); ctx.instances('shopper', [part(ctx, g.inside, m.held), part(ctx, g.snow, m.tall, NC), thru(ctx, g.ice, m.clear, 2)], it); });
@@ -296,6 +300,11 @@ function build(ctx) {
   // ---- on the glacier's back, over the shop: what was too tall to be buried, and what was carried up
   { const it = [[], [], []]; for (let t = 0, got = []; t < 9000 && got.length < (low ? 26 : 60); t++) { const k = Math.floor(r() * floor.w * floor.h), v = floor.rock[k]; if (v > -1.7 || v < -3.8) continue; const x = floor.ox + (k % floor.w) * 0.5, z = floor.oz + Math.floor(k / floor.w) * 0.5; if (got.some(q => Math.hypot(q[0] - x, q[1] - z) < 5.2)) continue; got.push([x, z]); const w = r(); it[w < 0.27 ? 0 : w < 0.6 ? 1 : 2].push({ x, z, rot: Math.PI / 4 + (r() - 0.5) * 0.9, s: 0.85 + r() * 0.35 }); }
     if (it[0].length) { const g = P.relicSign(); above_.push(...ctx.instances('relic', [part(ctx, g.body, m.relic), part(ctx, g.sign, m.relicSign, NC)], it[0], { cast: false, chunk: 48 })); } above_.push(...I('relic', P.relicShelf(), m.relic, it[1], { cast: false, chunk: 48 }), ...I('relic', P.relicIce(), m.relic, it[2], { cast: false, chunk: 48 })); }
+  // ---- the glacier goes on under and beyond all that, to where no camera looks
+  { const { w, h, ox, oz, rock } = floor, p = [], ix = [], Y = 0.3, B = 45, quad = (a, b, c, d) => { const o = p.length / 3; p.push(a, Y, b, c, Y, b, a, Y, d, c, Y, d); ix.push(o, o + 2, o + 1, o + 1, o + 2, o + 3); }, x1 = ox + (w - 1) / 2, z1 = oz + (h - 1) / 2;
+    for (let j = 0; j < h; j += 2) for (let i = 0, a = -1; i <= w; i++) { const deep = i < w && rock[j * w + i] < -4.2; if (deep && a < 0) a = i; if (!deep && a >= 0) { quad(ox + a / 2 - 0.25, oz + j / 2 - 0.55, ox + i / 2 - 0.25, oz + j / 2 + 0.55); a = -1; } }
+    for (const q of [[ox - B, oz - B, x1 + B, oz], [ox - B, z1, x1 + B, z1 + B], [ox - B, oz, ox, z1], [x1, oz, x1 + B, z1]]) quad(...q);
+    above_.push(ctx.outer = ctx.mesh(p, ix, new Array(p.length).fill(1), null, ctx.material({ key: 'faouter', uniforms: uni(ctx), pars: PARS + TOP_GLSL, emissive: CAP }), { receive: false, name: 'glacier' })); }
   // ---- the roof. Over each great stalagmite hangs what it grew from; between them small ones, never low over anyone's head
   { const small = [], big = [], twin = []; const over = (p, k, h) => { const y = ceilingAt(floor, p.x, p.z) + 0.5, gap = y - h * p.s - 0.15 - r() * 0.3; if (gap > 0.6) twin.push({ x: p.x, z: p.z, y, rot: r() * TAU, s: p.s * k, sy: gap / 4.4 / (p.s * k) }); };
     for (const p of spires) over(p, 0.8, 2.9); for (const p of giants.flat()) over(p, 1.05, 3.9); for (const p of titans) if (p.s > 0.7) over(p, 1.3, 7.5);
@@ -348,15 +357,22 @@ function build(ctx) {
     if (t > 5) { fall.on = false; fall.t = -4 - r() * 7; bits.visible = false; }
   };
 
+  // ---- what the rock hides is not drawn: rays through the field mark the ground one can see, in squares of 4 m
+  const TW = Math.ceil(floor.w / 8) + 2, TH = Math.ceil(floor.h / 8) + 2, seen = new Uint8Array(TW * TH), tile = (x, z) => clamp(Math.floor((z - floor.oz) / 4) + 1, 0, TH - 1) * TW + clamp(Math.floor((x - floor.ox) / 4) + 1, 0, TW - 1), M0 = new THREE.Matrix4();
+  const hid = []; for (const o of ctx.made) { const s = new Set(); for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, M0); s.add(tile(M0.elements[12], M0.elements[14])); } hid.push([o, [...s]]); }
+  for (const m of [ctx.parts.floor, ctx.parts.wall, ctx.parts.ceiling, ctx.parts.pit, ...ground]) for (const o of m?.chunks || []) { const s = new Set(), p = o.geometry.attributes.position, ix = o.geometry.index.array; for (let i = 0; i < ix.length; i += 3) s.add(tile(p.getX(ix[i]), p.getZ(ix[i]))); hid.push([o, [...s]]); }
+  const cast = (x, z) => { for (let i = 0; i < 144; i++) { const a = i / 144 * TAU, c = Math.cos(a), s = Math.sin(a); for (let t = 0; t < 58;) { const X = x + c * t, Z = z + s * t, d = rockAt(floor, X, Z); const k = tile(X, Z); for (const n of [k, k - 1, k + 1, k - TW, k + TW, k - TW - 1, k - TW + 1, k + TW - 1, k + TW + 1]) if (n >= 0 && n < seen.length) seen[n] = 1; if (d < -0.4) break; t += clamp(d, 0.4, 2.5); } } }; let look = 9, lastAbove = null, sx = 1e9, sz = 1e9;
   const small = ctx.made.filter(o => o.boundingSphere), cabs = floor.props.filter(p => p.name === 'cabinet').map(p => ({ x: p.x + Math.sin(p.rot) * 0.75, z: p.z + Math.cos(p.rot) * 0.75, h: (v => v - Math.floor(v))(p.x * 0.37 + p.z * 0.73), d: 0 })), near = /icicles|lip|rubble|boxes|drift|stalactite$|gate/;
   // ---- what the clear bridge remembers of your feet: [x, z, how much is left, how far it has spread]
   const trail = ctx.trail?.value; let lx = 1e9, lz = 1e9, head = 1;
   return {
-    update(dt, { hero, above, time }) {
+    update(dt, { hero, above, time, camera }) {
       if (hero) for (const o of small) o.visible = Math.hypot(o.boundingSphere.center.x - hero.x, o.boundingSphere.center.z - hero.z) - o.boundingSphere.radius < (above ? 24 : near.test(o.name) ? 20 : 36);      // the haze has the rest
-      if (above) for (const o of ground) o.visible = false; else for (const o of ground) if (!o.boundingSphere) o.visible = true; ctx.parts.cap.visible = above || ctx.U.uCut.value > 0.02; if (above) for (const o of sky) o.visible = false; else for (const o of above_) o.visible = false;
+      if (above) for (const o of ground) o.visible = false; else for (const o of ground) if (!o.boundingSphere) o.visible = true; ctx.parts.cap.visible = above || ctx.U.uCut.value > 0.02; if (above) for (const o of sky) o.visible = false; else for (const o of above_) o.visible = false; ctx.outer.visible = above;
       if (hero && cabs.length) { for (const c of cabs) c.d = Math.hypot(c.x - hero.x, c.z - hero.z); cabs.sort((a, b) => a.d - b.d); u.uCab.value.forEach((v, i) => { const c = cabs[i]; if (c) v.set(c.x, c.z, tube(time || 0, c.h) * 0.55 * smooth(22, 14, c.d), 0); }); }
       drop(dt, hero);
+      look += dt; if (!above && hero && (look > 0.15 || lastAbove !== above || Math.hypot(hero.x - sx, hero.z - sz) > 1)) { look = 0; sx = hero.x; sz = hero.z; seen.fill(0); cast(hero.x, hero.z); const e = camera.matrixWorld.elements; if (rockAt(floor, e[12], e[14]) > 0) cast(e[12], e[14]); } lastAbove = above;
+      for (const [o, at] of hid) { if (above) { if (o.count === undefined) o.visible = true; } else if (hero) { const v = at.some(k => seen[k]); if (o.count !== undefined) { if (!v) o.visible = false; } else { const c = o.geometry.boundingSphere; o.visible = v && Math.hypot(c.center.x - hero.x, c.center.z - hero.z) - c.radius < 54; } } }
       if (!trail || !hero) return; const h = trail[0]; h.set(hero.x, hero.z, 1, 1 + 0.06 * Math.sin(ctx.U.uTimeC.value * 2));
       for (let i = 1; i < TRAIL; i++) { const s = trail[i]; if (s.z > 0) { s.z = Math.max(0, s.z - dt * 0.34); s.w = Math.min(1.15, s.w + dt * 0.7); } }
       if (Math.hypot(hero.x - lx, hero.z - lz) > 0.75) { trail[head].set(hero.x, hero.z, 0.95, 0.7); head = head % (TRAIL - 1) + 1; lx = hero.x; lz = hero.z; }
@@ -372,13 +388,13 @@ const profile = (x, y, z) => { const k = Math.sin(Math.min(1, y * 1.08 + 0.05) *
 const spotU = { value: Array.from({ length: 16 }, () => new THREE.Vector4()) };
 export default {
   look: {
-    theme: { hemi: ['#5f8ad0', '#12294e', 0.36], key: ['#a8ccff', 0.5], sunEl: 60, exposure: 1.0, sat: 1.12, contrast: 1.08, vignette: 0.34, bloom: 0.6, bg: '#02050c', fog: '#04101f', fogTop: 0.5, fogNear: 10, fogFar: 54 },
+    theme: { hemi: ['#5f8ad0', '#12294e', 0.36], key: ['#a8ccff', 0.5], sunEl: 60, exposure: 1.0, sat: 1.12, contrast: 1.08, vignette: 0.34, bloom: 0.6, bg: '#02050c', fog: '#04101f', fogTop: 0.5, fogNear: 10, fogFar: 48 },
     hero: ['#ffe0b8', 3.6],
     light: { shafts: false, power: 3.4, reach: 8, ambient: '#050d1c', bounceColor: '#7fa6d8', real: 16, realReach: 10, rim: ['#d4ecff', 2.4] },
     portal: '#4fd8f0', door: '#ffb870',
   },
   surfaces: {
-    floor: { surface: 'snow', color: '#ffffff', material: ctx => { ctx.spots = spotU; const put = ctx.instances; ctx.made = []; Object.defineProperty(ctx, 'instances', { configurable: true, get: () => put, set: f => Object.defineProperty(ctx, 'instances', { value: (...a) => { const o = f(...a); ctx.made.push(...o); return o; } }) }); return ctx.material({ surface: 'srfw_snow', key: 'fafloor', uniforms: { ...uni(ctx), uSpot: spotU }, pars: PARS + GAP, fragment: 'vec3 cf = caveField(vCave.xz); diffuseColor.rgb *= mix(0.42, 1.0, smoothstep(-0.1, 1.5, cf.r)) * mix(0.6, 1.0, smoothstep(0.0, 0.7, cf.g));', emissive: FLOOR }); } },
+    floor: { surface: 'snow', color: '#ffffff', material: ctx => { ctx.spots = spotU; const put = ctx.instances; ctx.made = []; Object.defineProperty(ctx, 'instances', { configurable: true, get: () => put, set: f => Object.defineProperty(ctx, 'instances', { value: (n, q, its, op) => { const o = f(n, q, its, { chunk: 72, ...op }); ctx.made.push(...o); return o; } }) }); return ctx.material({ surface: 'srfw_snow', key: 'fafloor', uniforms: { ...uni(ctx), uSpot: spotU }, pars: PARS + GAP, fragment: 'vec3 cf = caveField(vCave.xz); diffuseColor.rgb *= mix(0.42, 1.0, smoothstep(-0.1, 1.5, cf.r)) * mix(0.6, 1.0, smoothstep(0.0, 0.7, cf.g));', emissive: FLOOR }); } },
     wall: { color: '#59636c', skirt: 0, profile, material: ctx => ctx.material({ cut: true, key: 'fawall', uniforms: uni(ctx), pars: PARS + 'varying vec2 vIceUv;', vertex: 'vIceUv = uv; transformed.xz -= aN * 0.9 * smoothstep(3.0, 4.3, position.y) * (1.0 - uCut);', emissive: WALL(false) }, { side: THREE.DoubleSide }) },
     cap: { color: '#ffffff', dark: '#ffffff', rough: 1.0, material: ctx => ctx.material({ cut: true, key: 'facap', uniforms: uni(ctx), pars: PARS + TOP_GLSL, vertex: CAPV, emissive: CAP }) },
     ceiling: { color: '#ffffff', material: ctx => ctx.material({ key: 'faceil', uniforms: { ...uni(ctx), uSpot: spotU }, pars: PARS + 'uniform vec4 uSpot[16];', vertex: 'transformed.y += 1.7 * smoothstep(1.4, 0.35, caveField(position.xz).r);', emissive: CEIL }) },

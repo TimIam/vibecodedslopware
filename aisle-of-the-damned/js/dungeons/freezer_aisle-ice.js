@@ -89,8 +89,8 @@ export const ICE_GLSL = /* glsl */`
   // curtains of light, as they hang over the point q of the ground: a sharp hem, rays going up from it, green to violet
   vec3 iceAurora(vec2 q) {
     float a = dot(q, vec2(0.83, 0.56)), b = dot(q, vec2(-0.56, 0.83)), d = a * 0.17 + sin(b * 0.15 + caveNoise(q * 0.06 + uTimeC * 0.02) * 6.0) * 0.55 + caveNoise(q * 0.12 - uTimeC * 0.03) * 1.1 - uTimeC * 0.012, i = floor(d), f = d - i;
-    float hem = smoothstep(0.0, 0.10, f) * pow(1.0 - f, 1.9), rays = 0.45 + 0.55 * caveNoise(vec2(b * 1.6 + i * 7.0 + uTimeC * 0.12, f * 1.4)) + 0.25 * caveNoise(vec2(b * 5.0 - uTimeC * 0.2, i)), on = smoothstep(0.34, 0.66, caveNoise(vec2(b * 0.09 + uTimeC * 0.03, i * 5.3)));
-    return mix(mix(vec3(0.03, 0.95, 0.50), vec3(0.03, 0.62, 0.85), smoothstep(0.1, 0.4, f)), vec3(0.42, 0.16, 0.95), smoothstep(0.35, 0.8, f)) * hem * rays * on;
+    float hem = smoothstep(0.0, 0.17, f) * pow(1.0 - f, 1.9), rays = 0.45 + 0.55 * caveNoise(vec2(b * 1.6 + i * 7.0 + uTimeC * 0.12, f * 1.4)) + 0.25 * caveNoise(vec2(b * 5.0 - uTimeC * 0.2, i)), on = smoothstep(0.34, 0.66, caveNoise(vec2(b * 0.09 + uTimeC * 0.03, i * 5.3)));
+    return 0.82 * mix(mix(vec3(0.03, 0.95, 0.50), vec3(0.03, 0.62, 0.85), smoothstep(0.1, 0.4, f)), vec3(0.42, 0.16, 0.95), smoothstep(0.35, 0.8, f)) * hem * rays * on;
   }
   // what the ice sees overhead from p looking along d: strongest over the boss's lake
   vec3 iceSky(vec3 p, vec3 d) {
