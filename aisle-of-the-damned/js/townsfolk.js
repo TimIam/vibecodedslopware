@@ -203,7 +203,7 @@ export function buildPlan(place) {
 }
 
 // Two at each gate, either side of the road just inside it, facing out (out: the way out of town).
-function guardPosts(place) {
+export function guardPosts(place) {
   const posts = [];
   for (const g of place.gates) {
     const [ox, oz] = g.out, px = -oz, pz = ox;     // across the road

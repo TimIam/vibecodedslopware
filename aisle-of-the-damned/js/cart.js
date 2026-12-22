@@ -6,7 +6,9 @@
 //   alive        open: items move between bag and cart; loot that does not fit the bag goes in the cart (offline)
 //   killed       every item spills as ground loot at the golem's body (anyone may pick it up; online the server
 //                turns the cart into a corpse: aotd.spill_cart in 20261221140000_aotd_cart.sql)
-//   dismissed, logged out, zone changed, owner died
+//   through a door, a road to another zone or a respawn
+//                the golem comes along, basket and all (game.js G.enter); it waits outside a duel
+//   dismissed, logged out
 //                nothing is lost: the items stay in the cart (saved with the character) and are there again on
 //                the next Call the Cart. The cart is closed (no moves) until the golem is out again.
 // A PvP death of the owner takes only the bag (js/bag.js resolveDeath); the cart is the golem's, not the owner's

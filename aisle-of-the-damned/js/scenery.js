@@ -18,6 +18,7 @@ import * as THREE from 'three';
 import { cityQuality, houseGlow, landmarkModel, tickCity } from './scenery-city.js';
 import { spawn, status as modelStatus } from './models.js';
 import { rng, hashStr } from './rng.js';
+import { standing } from './clearance.js';
 import { TILE } from './dungeon.js';
 import { PLAZA_R, TOWN_SCENERY, buildZone } from './zone.js';
 import { CHUNK, CAPITAL_R } from './scale.js';
@@ -58,7 +59,8 @@ const DAY_START = 0.16;
 const loadKit = name => loadParts(name).then(m => [...m.values()].flat());
 
 // ---------------------------------------------------------------- init
-export function init({ renderer, scene, camera, hemi, sun }) {
+// whoIn(zone, null for Brindlemarket): everybody who stands there, for js/clearance.js
+export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
   const params = new URLSearchParams(location.search);
   const software = (() => { try { const gl = renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); return /swiftshader|llvmpipe|software/i.test(e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''); } catch { return false; } })();
   // quality tiers. 'soft' is for software GL (no GPU, headless test runs): no shadows, sparse scatter, a plain ground.
@@ -214,16 +216,18 @@ export function init({ renderer, scene, camera, hemi, sun }) {
     const push = (t, st, name, it) => {
       if (it.y === undefined) it.y = Math.max(0, heightAt(it.x, it.z));
       let a = st.bins.get(name); if (!a) st.bins.set(name, a = []); a.push(it);
-      const g = GLOW_OF[name]; if (g) t.pools.push({ x: it.x, z: it.z, y: (it.y || 0) + 0.07, r: g[1] * 0.72 * (it.s || 1), color: g[0] });
+      const g = GLOW_OF[name]; if (g) t.pools.push({ of: it, x: it.x, z: it.z, y: (it.y || 0) + 0.07, r: g[1] * 0.72 * (it.s || 1), color: g[0] });
     };
     // instance what a pass placed (one call per prop name, the grass a 24 m column at a time) and refresh the tile's pools
     function* finish(t, st) {
+      ctx.who ||= standing(o.who?.() || []);
       for (const [name, items] of st.bins) {
         if (name === 'grass') {
           const cols = new Map(); for (const it of items) { const k = Math.floor(it.x / 24); let a = cols.get(k); if (!a) cols.set(k, a = []); a.push(it); }
-          for (const list of cols.values()) { t.root.add(scatter('grass', list, { cast: false, geometry: grassGeometry(), material: MATS.grass, chunk: 24 })); yield; }
-        } else { t.root.add(scatter(name, items, { cast: !/^(flowers|pebbles|lilypad|shells|glowshrooms|mushrooms|fern)$/.test(name) })); yield; }
+          for (const list of cols.values()) { t.root.add(scatter('grass', list, { cast: false, geometry: grassGeometry(), material: MATS.grass, chunk: 24, who: ctx.who })); yield; }
+        } else { t.root.add(scatter(name, items, { cast: !/^(flowers|pebbles|lilypad|shells|glowshrooms|mushrooms|fern)$/.test(name), who: ctx.who })); yield; }
       }
+      t.pools = t.pools.filter(p => !p.of?.gone);
       if (ctx.poolMat && t.pools.length) {
         if (t.poolMesh) { t.poolMesh.removeFromParent(); t.poolMesh.geometry.dispose(); t.own.splice(t.own.indexOf(t.poolMesh.geometry), 1); t.poolMesh.dispose(); }
         const pm = lightPools(t.pools, ctx.poolMat); pm.frustumCulled = true; pm.computeBoundingSphere(); t.poolMesh = pm; t.root.add(pm); t.own.push(pm.geometry);
@@ -468,7 +472,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
       const vital = occupancy([...Zn.npcs.map(n => ({ x: n.x, z: n.z, r: 1.2 })), ...Zn.exits.map(e => ({ x: e.x, z: e.z, r: 2.2 })), ...Zn.dungeons.map(d => ({ x: d.x, z: d.z, r: 2.4 })), ...Zn.nodes.map(n => ({ x: n.x, z: n.z, r: 0.9 })),
         ...Zn.camps.flatMap(c => c.members.map(m => ({ x: m.x, z: m.z, r: 1.4 })))]);
       const roads = [...(T.road !== 'dirt' ? Zn.roads.map(rd => ({ kind: T.road, pts: rd.pts, w: rd.w - 0.5 })) : []), ...(city ? cityPave(city, T) : [])];
-      return makeCtx({ T, spec, seed, free, vital, decor: Zn.decor, props, roads, extra: { zone: Zn } });
+      return makeCtx({ T, spec, seed, free, vital, who: () => whoIn(Zn), decor: Zn.decor, props, roads, extra: { zone: Zn } });
     });
   }
   function field(Zn, planning = false) {
@@ -573,7 +577,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
       spec.rows.push({ x, z, w, d, rot: r() < 0.5 ? 0 : Math.PI / 2, alt: r() < 0.4 ? '#8fb04a' : null }); ringFree.add(x, z, rad + 2); free.add(x, z, rad); i++;
     }
     spec.size = q().paint; spec.cells = q().cells; spec.simple = quality === 'soft';
-    return makeCtx({ T: { ...T, treeN: 40, trees: [['tree_oak', 4], ['tree_birch', 2]] }, spec, seed, free, vital: null, decor: [], props: [], roads: cityPave(c, T),
+    return makeCtx({ T: { ...T, treeN: 40, trees: [['tree_oak', 4], ['tree_birch', 2]] }, spec, seed, free, vital: null, who: () => whoIn(null), decor: [], props: [], roads: cityPave(c, T),
       wild: (x, z) => !inCity(x, z, 4) && !wet(x, z, 3), extra: { city: c } });
   }
   function oldTownCtx(TOWN) {

@@ -1791,13 +1791,14 @@ test('cart: the golem holds items, loot overflows into it, dismissing keeps them
   G.ground.push({ id: 'gtest', x: G.hero.x, z: G.hero.z, looted: true, item: { ...D.makeGood('rat_tails', 4), uid: 'rt' } });
   assert.ok(G.pickup('gtest'), 'a full bag sends loot to the cart');
   assert.equal(G.char.cart.slots.filter(Boolean).length, 2);
-  // the save keeps the cart; a zone change (the golem left behind) keeps it too
+  // the save keeps the cart; a zone change (the golem comes along) keeps it too
   const saved = JSON.parse(JSON.stringify(G.char));
   assert.equal(saved.cart.slots.filter(Boolean).length, 2);
-  G.enter('town'); assert.equal(G.pet(), null, 'the golem stayed behind');
-  assert.equal(G.char.cart.slots.filter(Boolean).length, 2, 'changing zone (golem dismissed) loses nothing');
+  G.enter('town'); assert.ok(G.pet(), 'the golem came along'); assert.ok(G.cartOpen(), 'and its basket is open');
+  assert.equal(G.char.cart.slots.filter(Boolean).length, 2, 'changing zone loses nothing');
   assert.equal(G.ground.filter(g => g.item.id === 'rat_tails' || g.item.id === 'mimic_teeth').length, 0, 'and nothing was dropped');
-  // summon again, then the golem dies
+  // the golem is gone for another reason, is summoned again, then dies
+  G.pet().alive = false; G.hero.petId = null;
   G.hero.cooldowns.call_the_cart = 0; G.hero.res.cur = G.hero.res.max;
   assert.ok(G.cast(0).ok); for (let k = 0; k < 150; k++) G.step(1 / 60);
   const pet = G.pet(); assert.ok(pet);

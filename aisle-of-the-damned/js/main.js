@@ -3,7 +3,8 @@
 import * as THREE from 'three';
 import { spawn, preload, heroFile, release, status as modelStatus } from './models.js';
 import { driveAnim } from './monanim.js';
-import { createGame, TOWN, CITY, shopToWorld, worldToShop } from './game.js';
+import { createGame, standingIn, TOWN, CITY, shopToWorld, worldToShop } from './game.js';
+import { standing } from './clearance.js';
 import * as City from './city.js';
 import { TRADES } from './market.js';
 import { marketFigure } from './market-view.js';
@@ -76,7 +77,7 @@ const hemi = new THREE.HemisphereLight(0xfff2dd, 0x40304a, 1.6);
 const sun = new THREE.DirectionalLight(0xffffff, 1.6);
 sun.position.set(20, 40, 10);
 scene.add(hemi, sun, sun.target);
-const env = Env.init({ renderer, scene, camera, hemi, sun });   // frame pipeline, light, time of day, scenery (scenery.js)
+const env = Env.init({ renderer, scene, camera, hemi, sun, whoIn: standingIn });   // frame pipeline, light, time of day, scenery (scenery.js)
 function resize() {
   const w = innerWidth, h = innerHeight;
   renderer.setSize(w, h, false);
@@ -155,7 +156,7 @@ function buildCity(city) {
   const y = (x, z) => env.heightAt?.(x, z) || 0;   // the ground under each building (scenery.js)
   for (const p of city.plots) { const o = put(houseModel(p, city), p.x, p.z, { rot: p.rot, y: y(p.x, p.z) }); o.scale.set(...p.mscale); o.userData.plot = p.id; }
   for (const cv of city.civic) if (cv.model && cv.w) { const o = put(cv.model, cv.x, cv.z, { rot: cv.rot, y: y(cv.x, cv.z) }); o.scale.set(...cv.mscale); }
-  dressCity(city, { zone, y, people: [...(G.mode === 'field' ? G.zone.npcs : TOWN.spots.filter(s => !s.w)), ...G.interactables().filter(i => i.model)], lots: id => G.props.get(id) });   // walls, gates, lamps, the plaza, the streets (js/scenery-city.js)
+  dressCity(city, { zone, y, people: [...(G.mode === 'field' ? G.zone.npcs : TOWN.spots.filter(s => !s.w)), ...G.interactables().filter(i => i.model)], who: standing(standingIn(G.mode === 'field' ? G.zone : null)), lots: id => G.props.get(id) });   // walls, gates, lamps, the plaza, the streets (js/scenery-city.js)
 }
 function buildFountain() {}   // js/scenery-city.js draws it with the rest of the square
 // Kept for the tools that look for it: the neighbours' stores are city buildings now (buildCity).

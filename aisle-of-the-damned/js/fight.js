@@ -554,6 +554,14 @@ export function ropeBlocks(w, e, dx, dz) { return w.barriers.length > 0 && C.bar
 
 // ------------------------------------------------------------------ the step
 
+// A pet fresh out of combat.js gets what the renderer needs.
+export function dressPets(w) {
+  for (const e of w.entities) if (e.isPet && !e.kind) {
+    const turret = /turret/i.test(e.name);
+    decorate(e, { kind: 'pet', model: turret ? 'loot_crate' : 'fix_cart', owner: e.ownerId, scale: turret ? 0.6 : 1 });
+  }
+}
+
 // Advance the fight: AI first (done by the caller), then combat.js, then events -> w.fx for the renderer.
 // Movement is the caller's (collision-aware); combat.js only moves dashes, leaps, pulls and pets.
 // The caller empties w.fx at the start of its frame (AI may add events before this runs).
@@ -573,10 +581,7 @@ export function stepWorld(w, dt) {
     for (const o of w.entities) if (o.alive && src && o.team !== src.team && Math.hypot(o.x - h.x, o.y - h.z) <= h.r) C.dealDamage(w, src, o, h.dps, { school: 'magic', direct: false, ability: h.label || 'burn' });
   }
   w.hazards = w.hazards.filter(h => h.until > w.t);
-  for (const e of w.entities) if (e.isPet && !e.kind) {
-    const pm = /turret/i.test(e.name) ? 'loot_crate' : 'fix_cart';
-    decorate(e, { kind: 'pet', model: pm, owner: e.ownerId, scale: /turret/i.test(e.name) ? 0.6 : 1 });
-  }
+  dressPets(w);
   for (const ev of w.events) {
     const t = ev.tgt != null ? C.byId(w, ev.tgt) : null, s = ev.src != null ? C.byId(w, ev.src) : null;
     const at = t || s;
