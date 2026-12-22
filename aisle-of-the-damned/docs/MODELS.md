@@ -286,6 +286,10 @@ one model with a `tint` and `scale` from world.js, so each entry here covers a w
 | mon_drake | Wingless lizard-dragon on four legs: ember drakes, rime drakes, Ashmaw (scaled up) |
 | mon_shrunken | A Shrunken: thin grey hollow humanoid, too-long arms, a sack over one shoulder, no color at all |
 | mon_repossessor | A Repossessor: Shrunken in a long debt-collector's coat and hat, carrying chains with a padlock |
+| mon_warehouse_imp | The Ember Warehouse's furnace imp: stove door for a belly, horns through a yellow hard hat, hot box cutter, lit fuse for a tail. `cast` loop with a hand of fire |
+| mon_slag_golem | Stacked cinder blocks and lava, rebar out of its back, caution tape, a traffic cone on its head. Falls apart; the cone lands upright |
+| mon_ember_hound | A burning pallet as a dog: charred slats over fire, nail teeth and claws, a mane and tail of smoke |
+| mon_night_crew | Vane Night Crew: welding mask with a chalk grin, leather apron, gas bottles, blue cutting torch (`mflame`) and a mug it never spills |
 | mon_vane_enforcer | Vane Consolidated security: shared rig, red-and-gold uniform, riot shield with the Vane logo (a roof over a V) |
 | mon_lost_umbrella | A flock of broken umbrellas that flap like bats |
 | mon_pantry_skeleton | Bone Pantry shelf-stocker: a plank of tins for shoulders, tins in the ribs, bean-tin hat, can opener and tin-lid shield (`tools/art/mon_pantry.py`, as the next three) |

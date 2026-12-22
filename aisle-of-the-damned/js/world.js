@@ -582,9 +582,10 @@ M('marrow', 'Marrow', 'undead', 'dun_bone_pantry', [17, 17], B, ['claw', 'drain'
 M('boss_lich', 'Osric, the Lich of the Late Shift', 'undead', 'dun_bone_pantry', [17, 17], B, ['shadow_bolt', 'drain', 'summon', 'fear_caw'], { goods: ['bone_meal', 'ecto_soda'],
   text: 'The First Market\'s last clerk. Never clocked out. Beaten, his ghost stays on in Brindlemarket.' });
 // The Ember Warehouse (20), Vane Consolidated Lot 1
-M('warehouse_imp', 'Warehouse Imp', 'elemental', 'dun_ember_warehouse', [20, 21], N, ['firebolt', 'burst'], { goods: ['ember_coals'] });
-M('pallet_golem', 'Pallet Golem', 'construct', 'dun_ember_warehouse', [20, 22], N, ['slam', 'harden'], { goods: ['ember_coals'] });
-M('kindling_crew', 'Vane Night Crew', 'humanoid', 'dun_ember_warehouse', [20, 21], N, ['firebolt', 'heal_other'], { model: 'mon_vane_enforcer', tint: '#2a50e0', text: 'Mez target: they heal and they shield the imps.' });
+M('warehouse_imp', 'Warehouse Imp', 'elemental', 'dun_ember_warehouse', [20, 21], N, ['firebolt', 'burst'], { model: 'mon_warehouse_imp', goods: ['ember_coals'] });
+M('pallet_golem', 'Slag Golem', 'construct', 'dun_ember_warehouse', [20, 22], N, ['slam', 'harden'], { model: 'mon_slag_golem', goods: ['ember_coals'] });
+M('kindling_crew', 'Vane Night Crew', 'humanoid', 'dun_ember_warehouse', [20, 21], N, ['firebolt', 'heal_other'], { model: 'mon_night_crew', text: 'Mez target: they heal and they shield the imps.' });
+M('ember_hound', 'Ember Hound', 'elemental', 'dun_ember_warehouse', [20, 21], N, ['bite', 'gnaw', 'howl'], { model: 'mon_ember_hound', goods: ['ember_coals'], text: 'A pallet that caught fire and took it personally.' });
 M('ember_whelp', 'Ember Whelp', 'dragonkin', 'dun_ember_warehouse', [20, 21], N, ['bite', 'fire_breath'], { scale: 0.7, goods: ['dragon_pepper'] });
 M('kindling_foreman', 'Kindling Foreman Skorch', 'elemental', 'dun_ember_warehouse', [22, 22], B, ['firebolt', 'fire_breath', 'summon'], { model: 'mon_imp', scale: 2.4 });
 M('pallet_colossus', 'The Pallet Colossus', 'construct', 'dun_ember_warehouse', [22, 22], B, ['slam', 'stomp', 'harden'], { model: 'mon_golem', scale: 3 });
@@ -745,9 +746,9 @@ export const DUNGEONS = [
     lore: 'Vane Consolidated Lot 1, in the Cogspire foothills. Vane\'s forklift has grown wings, and the warehouse has been burning since.',
     recommended: { tank: 1, healer: 1, dps: 4, note: 'Fire resist helps. Night Crews must be mezzed.' },
     rooms: [
-      { id: 'loading_dock', name: 'The Loading Dock', encounters: [{ monsters: [['warehouse_imp', 3], ['kindling_crew', 1]] }], boss: 'kindling_foreman' },
-      { id: 'pallet_maze', name: 'The Pallet Maze', encounters: [{ monsters: [['pallet_golem', 2]] }, { monsters: [['ember_whelp', 3], ['kindling_crew', 1]] }], boss: 'pallet_colossus' },
-      { id: 'forklift_bay', name: 'The Forklift Bay', encounters: [{ monsters: [['ember_whelp', 2], ['pallet_golem', 1]] }], boss: 'boss_forklift_wyrm' },
+      { id: 'loading_dock', name: 'The Loading Dock', encounters: [{ monsters: [['warehouse_imp', 3], ['kindling_crew', 1]] }, { monsters: [['ember_hound', 2]] }], boss: 'kindling_foreman' },
+      { id: 'pallet_maze', name: 'The Pallet Maze', encounters: [{ monsters: [['pallet_golem', 2]] }, { monsters: [['ember_hound', 2], ['kindling_crew', 1]] }, { monsters: [['ember_whelp', 3], ['kindling_crew', 1]] }], boss: 'pallet_colossus' },
+      { id: 'forklift_bay', name: 'The Forklift Bay', encounters: [{ monsters: [['ember_whelp', 2], ['pallet_golem', 1]] }, { monsters: [['ember_hound', 2], ['warehouse_imp', 2]] }], boss: 'boss_forklift_wyrm' },
     ],
     bosses: [
       { monster: 'kindling_foreman', enrageSec: 270, mechanics: [
@@ -758,7 +759,7 @@ export const DUNGEONS = [
       { monster: 'pallet_colossus', enrageSec: 300, mechanics: [
         { name: 'Crush', needs: ['tank'], text: 'A huge hit that needs a tank cooldown every third swing.' },
         { name: 'Avalanche of Crates', needs: ['healer'], text: 'Falling crates hit random players hard.' },
-        { name: 'Shed Pallets', adds: 'pallet_golem', addCount: 2, ccKind: 'stun', needs: ['cc'], text: 'At 50% two Pallet Golems break off. No mez: stun-lock and root them.' },
+        { name: 'Shed Pallets', adds: 'pallet_golem', addCount: 2, ccKind: 'stun', needs: ['cc'], text: 'At 50% two Slag Golems break off. No mez: stun-lock and root them.' },
       ] },
       { monster: 'boss_forklift_wyrm', enrageSec: 360, mechanics: [
         { name: 'Tines', needs: ['tank'], text: 'Lifts the tank and throws them; a second player must taunt or the Wyrm runs free.' },
