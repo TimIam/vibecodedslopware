@@ -23,7 +23,7 @@ export async function open({ size = '1280x720', cls = 'butcher', race = 'hearthf
       await settle(9000);
     },
     shot: (m, yaw, pitch, phase, js) => p.evaluate(async ({ m, yaw, pitch, phase, js }) => {
-      const A = window.__ad; A.camMode(m, yaw ?? undefined, pitch); if (A.env.S.clock !== -1) A.env.setClock?.(phase); if (js) (0, eval)(js); A.render(); A.closeModals();
+      const A = window.__ad; A.camMode(m, yaw ?? undefined, pitch); if (A.env.S.clock !== -1) A.env.setClock?.(phase); A.render(); if (js) await (0, eval)(js); A.render(); A.closeModals();
       for (let i = 0; i < 25; i++) { A.render(); await new Promise(r => setTimeout(r, 30)); }
       const gl = A.renderer.getContext(), px = new Uint8Array(4), done = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); done();
       const t = performance.now(); for (let k = 0; k < 8; k++) A.render(); done(); const ms = +((performance.now() - t) / 16).toFixed(1), i = A.renderer.info.render; return { ms, calls: i.calls, tris: i.triangles };      // (A.render draws twice)

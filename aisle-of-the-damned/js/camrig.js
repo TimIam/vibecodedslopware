@@ -53,7 +53,7 @@ export function createRig({ camera, view }) {
   const focus = new THREE.Vector3(), aim = new THREE.Vector3(), lead = new THREE.Vector3(), d = new THREE.Vector3(), nowDir = dir.clone();
   const vx = { v: 0 }, vz = { v: 0 };
   let mode = 'classic', lens = 'classic', yaw = YAW0, pitch = LENS.third.pitch, dist = LENS.third.dist, room = 1, eye = LENS.third.eye, still = 9, stride = 0, step = 0, fovUser = FOV.def, fov = 60;
-  let go = null;                // a swoop in progress: { t, to, p0, d0, f0 (where it started), out }
+  let over = 0, go = null;                // a swoop in progress: { t, to, p0, d0, f0 (where it started), out }
   const eyeAt = new THREE.Vector3(), prev = new THREE.Vector3();
   const flat = camera.updateProjectionMatrix;
   camera.updateProjectionMatrix = function () {
@@ -82,12 +82,15 @@ export function createRig({ camera, view }) {
     // main.js: how much of the way from the eyes to the camera is open, 0..1 (cave walls, buildings), and how high the ground is
     clear: null, ground: null,
     onMode: null,                              // (mode) => {}: the wheel went in or out of first person
+    shoulder: 0,                               // third person: metres the camera stands to the right, so the crosshair is not on the hero's back
     turn: true, bob: 1,                        // settings: may the camera drift by itself, and how much the head bobs
     get mode() { return mode; }, get lens() { return lens; }, get yaw() { return yaw; }, get pitch() { return pitch; }, get dist() { return dist; }, get swooping() { return !!go; },
     get reach() { return dist * room; },       // how far from the eyes the camera really is
     get fov() { return fovUser; }, set fov(v) { fovUser = clamp(+v || FOV.def, FOV.min, FOV.max); if (lens !== 'classic' && !go) { camera.fov = fov = fovOf(lens); rig.project(); } },
     /** The way "forward" is on the ground: [x, z]. */
     get heading() { return [-Math.sin(yaw), -Math.cos(yaw)]; },
+    /** The keys as a step on the ground: sx right, sy back (toward the player). */
+    step(sx, sy) { const [fx, fz] = rig.heading; return [-fz * sx - fx * sy, fx * sx - fz * sy]; },
     /** Which way on the screen something lies: a step (dx, dz) on the ground as a direction [right, down], length 1. */
     onScreen(dx, dz) {
       const s = Math.sin(yaw), c = Math.cos(yaw), r = dx * c - dz * s, f = (dx * s + dz * c) * (lens === 'classic' ? Math.sin(ELEV) : 1), l = Math.hypot(r, f) || 1; return [r / l, f / l];
@@ -170,7 +173,7 @@ export function createRig({ camera, view }) {
   };
   // third and first: round the hero's eyes
   function orbit(dt, s) {
-    const h = s.hero, first = mode === 'first'; still += dt;
+    const h = s.hero, first = mode === 'first'; still += dt; over += (rig.shoulder - over) * (s.snap ? 1 : Math.min(1, dt * 7));
     if (s.eye) eye = s.snap || !started ? s.eye : eye + (s.eye - eye) * Math.min(1, dt * 8);
     if (s.snap || !started || Math.hypot(eyeAt.x - h.x, eyeAt.z - h.z) > 8) { eyeAt.set(h.x, 0, h.z); prev.copy(eyeAt); started = true; if (s.snap) { go = null; dist = distWant; room = 1; } }
     else { const k = first ? 1 : 1 - Math.exp(-dt * 24); eyeAt.x += (h.x - eyeAt.x) * k; eyeAt.z += (h.z - eyeAt.z) * k; }
@@ -195,11 +198,12 @@ export function createRig({ camera, view }) {
     // the way out from the eyes to the camera: shorter where a wall, a roof or the ground is in it. In at once, out again gently
     let open = 1;
     if (sp < 0) { const g = (rig.ground?.(eyeAt.x + sx * cp * D, eyeAt.z + cz * cp * D) || 0) + 0.3; if (y0 + sp * D < g) open = Math.max(0.05, (y0 - g) / (-sp * D)); }
-    if (rig.clear) open = Math.min(open, rig.clear(eyeAt.x, y0, eyeAt.z, eyeAt.x + sx * cp * D, y0 + sp * D, eyeAt.z + cz * cp * D));
+    const ox = cz * over * Math.min(1, D / 3), oz = -sx * over * Math.min(1, D / 3);
+    if (rig.clear) open = Math.min(open, rig.clear(eyeAt.x, y0, eyeAt.z, eyeAt.x + sx * cp * D + ox, y0 + sp * D, eyeAt.z + cz * cp * D + oz));
     open = clamp(open, Math.min(1, 0.55 / D), 1);
     room = s.snap || !(dt > 0) ? open : room + (open - room) * (1 - Math.exp(-dt * (open < room ? 26 : 3.2)));
     const R = D * room;
-    camera.position.set(eyeAt.x + sx * cp * R, y0 + sp * R, eyeAt.z + cz * cp * R);
+    camera.position.set(eyeAt.x + sx * cp * R + ox * room, y0 + sp * R, eyeAt.z + cz * cp * R + oz * room);
     if (sp > 0) { const g = (rig.ground?.(camera.position.x, camera.position.z) || 0) + 0.3; if (camera.position.y < g) camera.position.y = g; }
     camera.lookAt(d.set(camera.position.x - sx * cp, camera.position.y - sp, camera.position.z - cz * cp));
   }

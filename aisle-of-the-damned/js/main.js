@@ -436,10 +436,14 @@ function fightFrame() {
   }
   return null;
 }
+// From first person the camera steps out behind the hero for what it cannot show through its eyes: a rod and its line, a
+// meal, the trolley, and its own death. Then it goes back in.
+let stepOut = false;
+const outside = h => G.fishing || G.eating || G.riding?.() || !h.alive;
 let camFrame = null;
 function camFollow(dt, snap) {
   if (!G.hero) return;
-  const cine = UI.Intro.cam(dt); if (cine) { RIG.follow(dt, cine); return; }   // the opening fly-in (js/ui-intro.js)
+  const cine = UI.Intro.cam(dt); if (cine) { RIG.follow(dt, { ...cine, flat: true }); return; }   // the opening fly-in (js/ui-intro.js)
   const h = G.hero;
   camFrame = fightFrame();
   const shopCam = (G.mode === 'shop' || G.mode === 'visit' || G.mode === 'loft') && ShopView.framing(h, innerWidth / innerHeight, VIEW);   // the shop is framed whole
@@ -447,9 +451,11 @@ function camFollow(dt, snap) {
   if (ho && Math.hypot(ho.position.x - h.x, ho.position.z - h.z) > 6) ho.position.set(h.x, 0, h.z);      // a jump through a door, not a walk
   const from = !snap && ho && (inPlace() || RIG.mode !== 'classic') && !shopCam ? ho.position : h;            // from the ground the camera rides on the model, or the two would shiver against each other
   const step = G.moveTo && h.moving && h.move ? [h.move.x, h.move.y] : null;
+  if (stepOut !== !!outside(h)) { stepOut = !stepOut; if (RIG.mode === (stepOut ? 'first' : 'third') && UI.Prefs.get('camMode') === 'first') RIG.setMode(stepOut ? 'third' : 'first', snap); }
+  RIG.shoulder = LOOK.locked ? 0.62 : 0;
   RIG.follow(dt, { hero: from, eye: inEyes() ? Math.min(2.1, high * 0.93) : Math.min(2.2, high * 0.96 + 0.1), travel: step, shop: shopCam || null, snap, frame: camFrame && { pts: camFrame.pts, bias: FRAME.bias, margin: FRAME.margin, minZoom: FRAME.minZoom } });
   const eyes = inEyes(), near = inPlace() && RIG.reach < 0.95;            // backed against a wall the camera is as good as inside the hero's head
-  FP.update(dt, ho, { gone: (eyes && !RIG.swooping) || near, show: eyes && !RIG.swooping && h.alive && !G.fishing && !G.riding?.(), eye: Math.min(2.1, high * 0.93), moving: h.moving, look: [RIG.yaw, RIG.pitch] });
+  FP.update(dt, ho, { gone: (eyes && !RIG.swooping) || near, show: eyes && !RIG.swooping && !outside(h), moving: h.moving, look: [RIG.yaw, RIG.pitch] });
 }
 const inEyes = () => RIG.lens === 'first';
 // Seen from the ground, the hero faces where the player looks: always in first person, in third while the mouse turns it.
@@ -1817,7 +1823,7 @@ if (!navigator.webdriver || URLP.has('fullflow')) camPrefs(); else { UI.Prefs.se
 UI.Prefs.onChange(k => { if (/^cam/.test(k)) camPrefs(k); });
 function nextCam() {
   if (RIG.lens === 'classic' && G.hero && ['shop', 'visit', 'loft'].includes(G.mode)) { G.say('The camera is fixed indoors. Your own view comes back outside.', 'info'); return; }
-  const m = MODES[(MODES.indexOf(RIG.mode) + 1) % MODES.length]; UI.Prefs.set('camMode', m);
+  const m = MODES[(MODES.indexOf(UI.Prefs.get('camMode')) + 1) % MODES.length]; UI.Prefs.set('camMode', m);
   G.say({ classic: 'Camera: from above.', third: 'Camera: behind you. Drag with the right button to look around.', first: 'Camera: through your own eyes. Drag with the right button to look around.' }[m], 'info');
 }
 const CROSS = el('div', 'crosshair'); CROSS.innerHTML = '<i></i>'; $('#hud').appendChild(CROSS);
@@ -1882,7 +1888,7 @@ function readKeys() {
   if (UI.Keys.held('left', keys)) sx -= 1;
   if (UI.Keys.held('right', keys)) sx += 1;
   // forward is away from the camera, whichever way it looks (camrig.js)
-  const [fx, fz] = RIG.heading; G.input.dx = -fz * sx - fx * sy; G.input.dz = fx * sx - fz * sy;
+  [G.input.dx, G.input.dz] = RIG.step(sx, sy);
 }
 
 // ---------------------------------------------------------------- loop
