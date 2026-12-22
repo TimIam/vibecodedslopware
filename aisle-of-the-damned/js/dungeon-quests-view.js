@@ -140,15 +140,17 @@ export function createQuestView({ scene, G, spawn, release, camera, mode }) {
       else {
         const wood = new THREE.MeshStandardMaterial({ color: l.carry === 'bucket' ? '#8a6a44' : l.carry === 'spark jar' ? '#cfe8ee' : '#6a4a2c', roughness: 0.8, transparent: l.carry === 'spark jar', opacity: l.carry === 'spark jar' ? 0.55 : 1 });
         const m = new THREE.Mesh(l.carry === 'bucket' ? new THREE.CylinderGeometry(0.19, 0.14, 0.28, 10) : l.carry === 'spark jar' ? new THREE.CylinderGeometry(0.11, 0.12, 0.26, 10) : new THREE.CylinderGeometry(l.carry === 'taper' ? 0.022 : 0.045, 0.03, 0.7, 7), wood); m.userData.own = true; g.add(m);
-        const c = l.carry === 'bucket' ? '#5aa8d0' : l.carry === 'spark jar' ? '#7af4ff' : '#ff9a3c';
-        hand.flame = sprite(art().soft, c, l.carry === 'bucket' ? 0.34 : 0.75, true); hand.flame.position.y = l.carry === 'bucket' ? 0.14 : l.carry === 'spark jar' ? 0.02 : 0.42;
+        const c = l.carry === 'bucket' ? '#5aa8d0' : l.carry === 'spark jar' ? '#7af4ff' : '#ff7a18';
+        hand.flame = sprite(art().soft, c, l.carry === 'bucket' ? 0.34 : 0.75);      // not additive: the caves are bright, and a flame has to show
+        if (l.carry !== 'bucket') { const core = sprite(art().soft, '#fff0a0', 0.55); core.position.y = -0.1; core.renderOrder = 1; hand.flame.add(core); }
+        hand.flame.position.y = l.carry === 'bucket' ? 0.14 : l.carry === 'spark jar' ? 0.02 : 0.42;
         hand.halo = flat(art().soft, c, l.carry === 'bucket' ? 1.4 : 6); g.add(hand.flame); root.add(hand.halo); hand.low = l.carry === 'bucket';
       }
       root.add(g);
     }
     const h = G.hero, f = h.face || 0, first = mode?.() === 'first', sx = Math.sin(f), sz = Math.cos(f), bob = h.moving ? Math.abs(Math.sin(clock * (hand.heavy ? 5 : 8))) * 0.05 : 0, g = hand.g;
     if (hand.key[0] === 'o') { const out = first ? 1.05 : 0.62; g.position.set(h.x + sx * out, (hand.heavy ? first ? 0.5 : 0.72 : first ? 0.95 : 1.05) + bob, h.z + sz * out); g.rotation.y = first ? f + Math.PI : f; if (hand.model === 'door') { g.rotation.set(0, f, 0); g.position.y = 0.25 + bob; } }
-    else { const out = first ? 0.85 : 0.3, side = first ? 0.45 : 0.72;      // in the free hand: the weapon has the right one
+    else { const out = first ? 0.85 : 0.3, side = first ? 0.45 : 0.8;      // in the free hand: the weapon has the right one
       g.position.set(h.x + sx * out + sz * side, (hand.low ? 0.72 : first ? 1.3 : 1.25) + bob, h.z + sz * out - sx * side); g.rotation.set(0.25, f, 0); hand.halo.position.set(h.x, 0.06, h.z);
       const left = l.left / Q.CARRY_SECS, fl = 0.9 + 0.12 * Math.sin(clock * 17) + 0.08 * Math.sin(clock * 29); if (hand.flame && !hand.low) hand.flame.scale.set(0.5 * fl, 0.85 * fl * (0.45 + 0.55 * left), 1); hand.halo.material.opacity = 0.26 * (0.35 + 0.65 * left) * fl; }
     g.visible = h.alive;

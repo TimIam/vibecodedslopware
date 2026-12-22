@@ -9,7 +9,7 @@ import { SWEPT } from './dungeon-quests-run.js';
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const ICON = { free: ['lock', 'forest'], gather: ['magnifier', 'sand'], light: ['flame', 'rust'], hunt: ['skull', 'rust'], carry: ['box', 'sand'], wreck: ['anvil', 'slate'], switch: ['gear', 'navy'], return: ['scroll', 'amber'], wave: ['bell', 'violet'], hidden: ['door', 'dark'] };
 const SHOWN = 16000;
-let G, card, timer = 0, run = null, swept = false, noteT = 0;
+let G, card, timer = 0, run = null, swept = false, noteT = 0, from = null;
 
 export function init(o) {
   G = o.G;
@@ -33,6 +33,10 @@ export function tick() {
   const r = G.mode === 'dungeon' ? G.dq.run() : null;
   if (r !== run) { run = r; swept = false; noteT = 0; close(true); Cards.remove('dunjobs'); if (r && Cards.enabled()) show(); }
   if (!r) return;
+  if (card.dataset.kind === 'jobs' && !card.classList.contains('hidden') && !card.classList.contains('out')) {      // read, and on the way: out of the way of what comes next
+    const at = [G.hero.x, G.hero.z, G.dq.quests().reduce((n, q) => n + (q.state.have || 0) + (q.state.done ? 9 : 0), 0)]; from ||= at;
+    if (Math.hypot(at[0] - from[0], at[1] - from[1]) > 14 || at[2] !== from[2]) close();
+  } else from = null;
   if (r.note && r.note.t !== noteT) { noteT = r.note.t; put(`<button type="button" class="dj-x" aria-label="Close">&#10005;</button><small>${esc(r.note.title)}</small><p class="dj-note">${esc(r.note.text)}</p>`, 'note', 12000); }
   if (r.bonus && !swept) { swept = true; if (Cards.enabled() && !r.bonus.opened) Toasts.toast({ kind: 'questdone', title: SWEPT, text: 'All the jobs are done', sub: 'A chest has been left for you', icon: glyph('chalice', 'buff'), ttl: 7000 }); }
 }

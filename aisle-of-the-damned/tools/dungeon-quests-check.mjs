@@ -39,7 +39,7 @@ for (const kind of kinds) {
   if (opt('flow', false) && kind === kinds[0]) {
     const card = () => p.evaluate(() => { const c = document.querySelector('#dunjobs'); return { on: !c.classList.contains('hidden'), jobs: c.querySelectorAll('li').length, chip: document.body.innerText.includes('Jobs in this dungeon') }; });
     const c1 = await card(); if (!c1.on || c1.jobs < 2) fail('no card on entering ' + JSON.stringify(c1)); await shot('flow-card');
-    await p.evaluate(async () => { const G = window.__ad.G; const m = G.world.ents.find(e => e.kind === 'monster' && !e.quest && !e.dungeonBoss); m.alive = true; m.despawn = false; m.hp = m.maxHp; m.x = G.hero.x + 2; m.z = G.hero.z; window.__ad.hit(m.id, 1); await J.run(1500); }); const c2 = await card(); if (c2.on) fail('the card stays up in a fight'); await shot('flow-fight'); console.log('ok the card on entering and in a fight', JSON.stringify([c1, c2])); await p.evaluate(() => { J.calm(); }); await p.evaluate(() => J.run(400));
+    await p.evaluate(async () => { const G = window.__ad.G; G.hero.lastCombatAt = G.world.t; await J.run(1500); }); const c2 = await card(); if (c2.on) fail('the card stays up in a fight'); await shot('flow-fight'); console.log('ok the card on entering and in a fight', JSON.stringify([c1, c2])); await p.evaluate(() => { J.calm(); }); await p.evaluate(() => J.run(400));
   }
   let s = await state(kind); const goals = s.objs.filter(o => o.role === 'goal'), before = await p.evaluate(() => ({ gold: window.__ad.G.char.gold, bag: window.__ad.G.char.bag.slots.filter(Boolean).length }));
   if (kind === 'free') for (const o of goals) { await press(kind, 'use', o.i, o.i ? '' : 'before'); await p.evaluate(() => J.run(1700)); if (!o.i) await shot('free-after'); }
