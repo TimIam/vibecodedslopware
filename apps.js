@@ -52,6 +52,19 @@ window.SLOPWARE = {
     }
    ]
   },
+  "the-endgame-is-we": {
+   "visits": 0,
+   "prompts": null,
+   "tokens": null,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-21T16:08:30-07:00",
+     "note": "online co-op love story for two raid bosses, ten levels, each player in their own graphics style"
+    }
+   ]
+  },
   "dreidel": {
    "visits": 0,
    "prompts": 2,
@@ -224,6 +237,21 @@ window.SLOPWARE = {
      "n": 29,
      "date": "2026-12-21T13:07:37-07:00",
      "note": "Add lakes, rivers and bridges throughout the lands"
+    },
+    {
+     "n": 30,
+     "date": "2026-12-21T13:22:03-07:00",
+     "note": "Add the fishing and cooking rules"
+    },
+    {
+     "n": 31,
+     "date": "2026-12-21T14:39:27-07:00",
+     "note": "Add fishing and cooking, new water, popup cards, and keep looted gear"
+    },
+    {
+     "n": 32,
+     "date": "2026-12-21T14:41:38-07:00",
+     "note": "Write the style guide for the second art pass"
     }
    ]
   },
@@ -1947,7 +1975,7 @@ window.SLOPWARE = {
   "dead-air-opus56": {
    "visits": 0,
    "prompts": 5,
-   "tokens": 587804,
+   "tokens": 601393,
    "sharedWith": null,
    "versions": [
     {
@@ -1962,7 +1990,7 @@ window.SLOPWARE = {
      "date": "2026-12-21T14:12:14-07:00",
      "note": "Move Dead Air to /dead-air-opus56/",
      "prompts": 3,
-     "tokens": 45130
+     "tokens": 58719
     }
    ]
   },
