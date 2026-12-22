@@ -95,7 +95,7 @@ function flesh(ctx, opts = {}) {
     { vec4 a = fungA(fo), b = fungB(fo); vHueA = a.gba; vHueB = b.rgb; ${opts.cord ? 'vNear = 0.0; vBig = b.a;' : ''} ${opts.mixed ? 'if (caveHash(fo) < 0.24) { vHueA = b.rgb; vHueB = a.gba; }' : ''} vNear = fungNear(fo, ${opts.tiny ? '3.4' : '4.5'}); vBr = fungBreath(fo); vDist = a.r; }
     // the cap swells and lets its rim down, and draws in again
     if (aC.w > 0.0) { vec3 cq = transformed - aC.xyz; float ck = vBr * 2.0 - 1.0; transformed = aC.xyz + cq * vec3(1.0 + 0.04 * ck, 1.0 + 0.03 * ck, 1.0 + 0.04 * ck); transformed.y -= 0.085 * aC.w * vBr * min(1.0, dot(cq.xz, cq.xz) / (aC.w * aC.w)); }
-    ${opts.cord ? '' : 'vBig = 1.0;'} ${opts.whole ? /* glsl */`if (!isOrthographic) { vec2 bd = cameraPosition.xz - uHero.xy; float bl = length(bd), bR = ${n(opts.whole)} * fs; vBig = smoothstep(bR + 0.95, bR + 1.1, distance(cameraPosition.xz, fo)); if (bl > 1.5) vBig = min(vBig, smoothstep(bR * 0.92, bR * 1.1, distance(fo, uHero.xy + bd * clamp(dot(fo - uHero.xy, bd) / (bl * bl), 0.0, 1.0)))); }` : ''} ${opts.big ? /* glsl */`if (aC.w > 1.0) {
+    ${opts.cord ? '' : 'vBig = 1.0;'} ${opts.frill ? 'if (isOrthographic) vBig = 1.0 - smoothstep(4.3, 5.2, length(position.xz));      // from above, the end that leans over the hall would hang in the air\n' : ''} ${opts.whole ? /* glsl */`if (!isOrthographic) { vec2 bd = cameraPosition.xz - uHero.xy; float bl = length(bd), bR = ${n(opts.whole)} * fs; vBig = smoothstep(bR + 0.95, bR + 1.1, distance(cameraPosition.xz, fo)); if (bl > 1.5) vBig = min(vBig, smoothstep(bR * 0.92, bR * 1.1, distance(fo, uHero.xy + bd * clamp(dot(fo - uHero.xy, bd) / (bl * bl), 0.0, 1.0)))); }` : ''} ${opts.big ? /* glsl */`if (aC.w > 1.0) {
       vec3 bc = vec3(${opts.big.slice(0, 3).map(n).join(', ')}); float bR = ${n(opts.big[3])} * fs;
       #ifdef USE_INSTANCING
         bc = (instanceMatrix * vec4(bc, 1.0)).xyz;
@@ -109,7 +109,7 @@ function flesh(ctx, opts = {}) {
     ${opts.high ? 'transformed *= step(0.98, caveCut(fn, fo));' : ''}`;
   const m = ctx.material({ surface: opts.surface || 'srfw_mushroom_cap', key, cut: !!opts.cut, uniforms: U, vertex,
     pars: `${PARS}\n#ifdef attribute\n attribute vec3 aG; attribute vec4 aC;\n#endif\n varying vec3 vG, vHueA, vHueB; varying float vNear, vBr, vDist, vBig;`,
-    fragment: `${opts.veil ? `{ float ab = step(0.5, uCut), v = fungVeil(vCave, ab, mix(0.3, ${n(opts.veil)}, ab), mix(0.85, ${n(opts.veil + 1)}, ab)); ${opts.tall ? `v = min(v, 1.0 - uCut * smoothstep(${n(opts.tall)}, ${n(opts.tall + 1)}, vCave.y));` : ''} ${opts.whole ? 'if (ab < 0.5) v = vBig;' : ''} ${opts.big ? 'if (vBig < 0.999 || (ab < 0.5 && vCave.y > 2.6)) v = vBig; else v = min(v, 1.0);' : ''} if (v < 0.98 && v <= fungDither(gl_FragCoord.xy)) discard; }` : ''}
+    fragment: `${opts.veil ? `{ float ab = step(0.5, uCut), v = fungVeil(vCave, ab, mix(0.3, ${n(opts.veil)}, ab), mix(0.85, ${n(opts.veil + 1)}, ab)); ${opts.tall ? `v = min(v, 1.0 - uCut * smoothstep(${n(opts.tall)}, ${n(opts.tall + 1)}, vCave.y));` : ''} ${opts.whole ? 'if (ab < 0.5) v = vBig;' : ''} ${opts.frill ? 'v = min(v, vBig);' : ''} ${opts.big ? 'if (vBig < 0.999 || (ab < 0.5 && vCave.y > 2.6)) v = vBig; else v = min(v, 1.0);' : ''} if (v < 0.98 && v <= fungDither(gl_FragCoord.xy)) discard; }` : ''}
       vec3 fHue = mix(vHueA, vHueB, vG.y), fSkin = mix(vHueA, vHueB, vG.y * 0.55); ${opts.lamp ? '' : 'diffuseColor.rgb *= mix(vec3(1.0), 0.34 + fSkin * 1.25, vG.z);'}`,
     rough: 'roughnessFactor = min(roughnessFactor, 0.6);',
     emissive: (opts.cord ? '{ vec3 tx = max(srfCol.rgb, vec3(0.04)); diffuseColor.rgb *= mix(tx, vec3(0.42), 0.72) / tx; normal = normalize(mix(normal, nonPerturbedNormal, 0.6)); }\n' : '') + (opts.lamp ? 'totalEmissiveRadiance += diffuseColor.rgb * vG.x * (1.2 + 0.7 * vBr);'
@@ -202,7 +202,7 @@ const view = {
     puffs: ctx => grow(ctx, Geo.puffs, {}, { cast: false }),
     lantern: ctx => grow(ctx, Geo.lantern, { lamp: 1, wall: 0.45, veil: 0.3 }, { cast: false }),
     pillar: ctx => grow(ctx, Geo.pillar, { veil: 1.4, tall: 4.3, whole: 1.2, heart: 1 }),
-    mother: ctx => { const n = ctx.floor.rooms.at(-1), p = ctx.floor.props.find(p => p.name === 'mother'), len = Math.hypot(n.cx - p.x, n.cz - p.z); p.rot = Math.atan2(n.cx - p.x, n.cz - p.z); return [{ geometry: Geo.motherStem(rng(5), len, 10.4).geometry(ctx.keep), material: flesh(ctx, { veil: 2.2, tall: 7.2, wall: 0.02 }) }]; },
+    mother: ctx => { const n = ctx.floor.rooms.at(-1), p = ctx.floor.props.find(p => p.name === 'mother'), len = Math.hypot(n.cx - p.x, n.cz - p.z); p.rot = Math.atan2(n.cx - p.x, n.cz - p.z); return [{ geometry: Geo.motherStem(rng(5), len, 10.4).geometry(ctx.keep), material: flesh(ctx, { veil: 2.2, tall: 7.2, wall: 0.02, frill: 1 }) }]; },
     parcels: ctx => { const [box, g] = Geo.parcels(rng(77)); return [{ geometry: box.geometry(ctx.keep), material: paper(ctx) }, { geometry: g.geometry(ctx.keep), material: flesh(ctx, {}), cast: false }]; },
     desk: ctx => { const [w, p, g] = Geo.desk(rng(99)); return [{ geometry: w.geometry(ctx.keep), material: ctx.parts.fwood ||= ctx.material({ surface: 'srfw_timber', key: 'fwood' }, { side: THREE.DoubleSide }) }, { geometry: p.geometry(ctx.keep), material: paper(ctx) }, { geometry: g.geometry(ctx.keep), material: flesh(ctx, {}), cast: false }, sign(ctx)]; },
   },
@@ -400,7 +400,7 @@ function build(ctx) {
 // The gills overhead: waves of light run out from the stalk. aG: how bright, what it is (0 the skin between, 1 a gill, 2 the rim); aC.x: how far out, 0..1.
 // From above only the far side of the rim is there, hanging over the back wall.
 function gills(ctx) {
-  return ctx.material({ key: 'fgills', uniforms: U, pars: `${PARS}\n#ifdef attribute\n attribute vec3 aG; attribute vec4 aC;\n#endif\n varying vec3 vG; varying float vU;`, vertex: 'vG = aG; vU = aC.x; transformed.y += (fungBreath(uBoss.xy) - 0.5) * 0.34 * vU * vU;',
+  return ctx.material({ key: 'fgills', uniforms: U, pars: `${PARS}\n#ifdef attribute\n attribute vec3 aG; attribute vec4 aC;\n#endif\n varying vec3 vG; varying float vU;`, vertex: 'vG = aG; vU = aC.x; transformed.y += (fungBreath(uBoss.xy) - 0.95) * 0.34 * vU * vU;',
     fragment: `{ float gv = smoothstep(1.2, 3.0, distance(cameraPosition, vCave)); if (uCut < 0.5) { if (gv < 0.98 && gv <= fungDither(gl_FragCoord.xy)) discard; } else { float back = dot(normalize(vCave.xz - uBoss.xy), -uCam), ga = smoothstep(0.1, 0.45, back) * smoothstep(0.76, 0.93, vU); if (ga < 0.98 && ga <= fungDither(gl_FragCoord.xy)) discard; } }`,      // (a blade at the eye would fill the picture)
     emissive: /* glsl */`vec2 gq = vCave.xz - uBoss.xy; float gd = length(gq), ga2 = atan(gq.y, gq.x), gb = fungBreath(uBoss.xy); vec3 gm = fungA(uBoss.xy).gba, cold = gm * vec3(0.9, 1.45, 1.0) + vec3(0.0, 0.10, 0.06), vio = vec3(0.30, 0.09, 0.95), hot = vec3(1.0, 0.16, 0.42);
       float gw = pow(0.5 + 0.5 * sin(gd * 0.62 - uTimeC * 1.35 + 0.6 * sin(ga2 * 3.0)), 3.0), rib2 = caveNoise(vec2(ga2 * 40.0, gd * 0.35)); vec3 gc = mix(cold, vio, smoothstep(0.12, 0.80, vU)); gc = mix(gc, hot, smoothstep(0.86, 1.0, vU) * 0.75);
