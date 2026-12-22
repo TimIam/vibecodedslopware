@@ -565,8 +565,8 @@ M('deep_sporeling', 'Deep Sporeling', 'fungal', 'dun_fungal_deeps', [10, 11], N,
 M('deep_bat', 'Deep Glowbat', 'bird', 'dun_fungal_deeps', [10, 11], N, ['bite', 'screech'], { model: 'mon_bat', tint: '#7ad0a0', goods: ['bat_wings'] });
 M('returns_clerk', 'Unreturned Clerk', 'humanoid', 'dun_fungal_deeps', [10, 12], N, ['shadow_bolt', 'heal_other'], { model: 'mon_bandit', tint: '#8a50c8', text: 'Mosskin clerks of the Returns desk, mad with waiting. Mez target, two per pack.' });
 M('spore_hulk', 'Spore Hulk', 'fungal', 'dun_fungal_deeps', [11, 12], N, ['slam', 'spore_cloud', 'burst'], { model: 'mon_sporeling', scale: 1.8 });
-M('gillmaster_fenn', 'Gillmaster Fenn', 'humanoid', 'dun_fungal_deeps', [12, 12], B, ['shadow_bolt', 'heal_other', 'lullaby', 'summon'], { tint: '#8a50c8' });
-M('puffball_choir', 'The Puffball Choir', 'fungal', 'dun_fungal_deeps', [12, 12], B, ['spore_cloud', 'lullaby', 'burst'], { model: 'mon_sporeling', scale: 1.5 });
+M('gillmaster_fenn', 'Gillmaster Fenn', 'humanoid', 'dun_fungal_deeps', [12, 12], B, ['shadow_bolt', 'heal_other', 'lullaby', 'summon'], { model: 'boss_gillmaster_fenn', scale: 1.12 });
+M('puffball_choir', 'The Puffball Choir', 'fungal', 'dun_fungal_deeps', [12, 12], B, ['spore_cloud', 'lullaby', 'burst'], { model: 'boss_puffball_choir', scale: 1.4 });
 M('boss_mother_mycel', 'Mother Mycel', 'fungal', 'dun_fungal_deeps', [12, 12], B, ['slam', 'spore_cloud', 'summon', 'drain'], { goods: ['mushroom_caps', 'spore_flour'],
   text: 'The Returns steward, gone mad waiting at an empty desk.' });
 // The Bone Pantry (15), Shrinking Marches
