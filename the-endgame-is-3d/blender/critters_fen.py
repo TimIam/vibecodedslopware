@@ -82,7 +82,7 @@ def build_steer():
     k.ball((6.0, 0, 4.8), (0.8, 0.82, 0.68), 'nose', 'head', seg=(6, 4))
     for s in (1, -1):
         k.ball((5.53, 0.84 * s, 5.64), (0.21, 0.21, 0.24), 'sclera', 'head', seg=(6, 3))
-        k.ball((5.69, 0.93 * s, 5.66), 0.1, 'eye', 'head', seg=(4, 3))
+        k.ball((5.69, 0.93 * s, 5.66), 0.1, 'eye', 'head', seg=(8, 6))
         k.ball((4.5, 1.3 * s, 5.55), (0.3, 0.62, 0.34), 'fur_spot', 'head', rot=(-20 * s, 0, 0), seg=(6, 3))
         k.cone((4.7, 0.7 * s, 5.95), (5.0, 1.55 * s, 6.7), 0.34, 'horn', 'head', seg=5)
     # legs: white thigh, black sock, hoof
@@ -186,7 +186,7 @@ MINO_MATS = {
     'fur': '#5e3c28', 'fur_dark': '#38221a', 'skin': '#a8744e', 'cloth': '#6a2c20', 'leather': '#2e1c12',
     'horn': '#e8dcc0', 'hoof': '#1a120c', 'nose': '#e0a898', 'brass': ('#c8a050', {'rough': 0.4, 'metal': 0.5}),
     'wood': '#8e6436', 'metal': ('#aeb4c0', {'rough': 0.4, 'metal': 0.6}), 'metal_dark': '#5a6070',
-    'glow': ('#ff3a1a', {'emit': '#ff3a1a', 'strength': 4.0}), 'eye': '#14100c',
+    'glow': ('#ff3a1a', {'emit': '#ff3a1a', 'strength': 4.0}), 'nostril': '#14100c',
 }
 FIST = Vector((3.3, -4.9, 11.7))
 
@@ -255,7 +255,7 @@ def build_mino():
     k.ball((-0.2, 0, 21.5), (1.5, 1.5, 0.9), 'fur_dark', 'head', seg=(6, 3))     # forelock
     for s in (1, -1):
         k.ball((2.55, 1.2 * s, 19.75), (0.46, 0.55, 0.5), 'glow', 'head', seg=(4, 3))
-        k.ball((4.75, 0.55 * s, 18.1), (0.15, 0.22, 0.2), 'eye', 'head', seg=(4, 2))
+        k.ball((4.75, 0.55 * s, 18.1), (0.15, 0.22, 0.2), 'nostril', 'head', seg=(6, 4))
         k.ball((-0.1, 2.7 * s, 20.1), (0.5, 1.1, 0.55), 'fur', 'head', rot=(-25 * s, 0, 0), seg=(4, 3))
         k.tube((0.4, 1.8 * s, 20.9), (0.5, 4.3 * s, 21.4), 0.95, 0.82, 'horn', 'head', seg=6, caps=False)
         k.tube((0.5, 4.2 * s, 21.3), (0.9, 5.0 * s, 23.2), 0.82, 0.55, 'horn', 'head', seg=6, caps=False)

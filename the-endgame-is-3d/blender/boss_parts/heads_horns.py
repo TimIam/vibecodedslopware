@@ -43,37 +43,9 @@ def _loft(B, st, sides=8, tip=None):
     return vs, fs, ts
 
 
-def _eye(B, E, sy, k=None, look=None, style='amber', lid=0.3, pupil=1.0):
-    """B.eye at a third of the triangles (about 150), same sizes: k = B.EK is the default eye's scale.
-    style 'amber': cream white, amber iris, dark pupil (the default); 'round': a white with a dark pupil only (the
-    2D turtle, bird and cyclops eyes). lid: how low the fur lid comes (None = no lid; bigger = more open)."""
-    V = B.V
-    k = B.EK if k is None else k
-    E = B.Vector(E)
-    R = 1.5 * k
-    look = (B.Vector(look) if look is not None else V(0.86, 0.44 * sy, 0.1)).normalized()
-    v, f = B.sphere(E, (R, R, R), 8, 5)
-    B.add(v, f, 'sclera', B.HEAD)
-    if style == 'amber':
-        v, f = B.sphere(E + look * 0.5 * k, (1.14 * k,) * 3, 8, 4)
-        B.add(v, f, 'eye', B.HEAD)
-        v, f = B.sphere(E + look * 1.08 * k, (0.6 * k,) * 3, 6, 3)
-        B.add(v, f, 'pupil', B.HEAD)
-        G = E + (look * 1.36 + V(0, 0, 0.5) + V(0, 0.12 * sy, 0)) * k
-    else:
-        v, f = B.sphere(E + look * 0.78 * k, (0.86 * k * pupil,) * 3, 8, 4)
-        B.add(v, f, 'pupil', B.HEAD)
-        G = E + (look * 1.34 + V(0, 0, 0.46) + V(0, 0.14 * sy, 0)) * k
-    v, f = B.sphere(G, (0.3 * k,) * 3, 4, 2)
-    B.add(v, f, 'glint', B.HEAD)
-    if lid is not None:
-        lax = (V(0, 0, 1) + look * 0.42 + V(0, -0.38 * sy, 0)).normalized()
-        vs, fs = B.sphere((0, 0, 0), (R * 1.1,) * 3, 8, 6)
-        keep = [i for i, p in enumerate(vs) if p.dot(lax) > R * lid]
-        remap = {i: j for j, i in enumerate(keep)}
-        lv = [vs[i] + E for i in keep]
-        lf = [tuple(remap[i] for i in fc) for fc in fs if all(i in remap for i in fc)]
-        B.add(lv, lf, 'fur', B.HEAD, 0.8, spots=False)
+def _eye(B, E, sy, k=None, look=None, style='amber', lid=57, pupil=1.0):
+    """B.eye with fewer sides (k = B.EK is the default eye's scale); see there for the rest."""
+    B.eye(E, sy, B.EK if k is None else k, look, lid, style, pupil, seg=12, ball=(8, 5), lid_rings=2)
 
 
 def _ears(B):
@@ -133,7 +105,7 @@ def head_cyclops(B):
     # little up so it reads from the game camera
     E = V(12.45, 0, 13.1)
     K = B.EK * 1.9
-    _eye(B, E, 0, K, look=V(0.86, 0, 0.3), style='round', lid=0.5, pupil=0.92)
+    _eye(B, E, 0, K, look=V(0.86, 0, 0.3), style='round', lid=40, pupil=0.92)
     R = 1.5 * K
     for sy in (1, -1):         # one brow over it, in two locks meeting in a frown
         B.clump(E + V(-0.5, 0.25 * sy, R * 0.86), V(0.5, 0.85 * sy, 0.12), 3.1, 1.8,
@@ -197,7 +169,7 @@ def head_croc(B):
         E = V(11.45, 1.95 * sy, 13.05)
         v, f = B.sphere(E + V(-0.5, 0.0, -0.45), (1.55, 1.3, 1.15), 6, 4)
         B.add(v, f, 'fur', B.HEAD, 0.8)
-        _eye(B, E, sy, look=V(0.72, 0.62 * sy, 0.2), lid=0.22)
+        _eye(B, E, sy, look=V(0.72, 0.62 * sy, 0.2), lid=60)
     _ears(B)
     _ruffs(B)
     return {'mouth': (22.2, 0, 9.6)}
@@ -213,7 +185,7 @@ def _beak_col(B, ts, tip_from, tip_col):
 def _round_eyes(B, E, look_y, k=None):
     for sy in (1, -1):
         e = B.V(E[0], E[1] * sy, E[2])
-        _eye(B, e, sy, k, look=B.V(0.7, look_y * sy, 0.12), style='round', lid=0.5)
+        _eye(B, e, sy, k, look=B.V(0.7, look_y * sy, 0.12), style='round', lid=52)
         B.brow(e, sy)
 
 

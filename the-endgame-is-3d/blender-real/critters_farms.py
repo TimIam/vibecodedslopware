@@ -220,7 +220,7 @@ def build_pig():
         ep = Hd.side(0.52, 46, s, -0.03)
         k.ball(ep, (0.075, 0.06, 0.075), 'eye', 'head', seg=(6, 4), cull=False)
         k.ball(ep + Hd.U * 0.075 - Hd.T * 0.01, (0.14, 0.075, 0.06), 'skin', 'head', rot=(0, 17, 0), seg=(5, 3), soft=('b', 0.12))
-        k.ball(ep + V((0.025, 0.045 * s, 0.03)), 0.016, 'eye_hi', 'head', seg=(4, 3), cull=False)
+        k.ball(ep, (0.075, 0.06, 0.075), 'eye_hi', 'head', on=((0.35, 0.8 * s, 0.42), 14), cull=False)
         # nostrils on the disc, the line of the mouth
         k.ball(Hd.A + Hd.T * 1.665 + Hd.U * 0.03 + Y * (0.13 * s), (0.03, 0.055, 0.085), 'nostril', 'head', seg=(5, 3), cull=False)
         lp = [Hd.side(sv, a, s, 0.006) for sv, a in ((0.72, 132), (1.05, 136), (1.38, 142), (1.60, 152))]

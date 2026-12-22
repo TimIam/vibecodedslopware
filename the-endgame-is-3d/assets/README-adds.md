@@ -23,8 +23,8 @@ transforms. All clips are 24 fps and in place (no root travel).
 
 | file | rules kind | what | rules size | model size L x W x H | tris | bones | bytes |
 |---|---|---|---|---|---|---|---|
-| `add_gnasher.glb` | `gnasher` | a small toothy beast: all underbite, horn nubs, yellow eyes | r 2.5 | 5.9 x 4.4 x 4.7 | 1038 | 11 | 86536 |
-| `add_spitter.glb` | `spitter` | a rooted pod that spits: fat lips, cheek sacs, two eyes on stalks, a sprout | r 3 | 7.1 x 7.1 x 6.0 | 1134 | 12 | 94752 |
+| `add_gnasher.glb` | `gnasher` | a small toothy beast: all underbite, horn nubs, yellow eyes | r 2.5 | 5.9 x 4.4 x 4.7 | 1222 | 11 | 91996 |
+| `add_spitter.glb` | `spitter` | a rooted pod that spits: fat lips, cheek sacs, two eyes on stalks, a sprout | r 3 | 7.1 x 7.1 x 6.0 | 1262 | 12 | 98608 |
 | `add_necro.glb` | `necro` | the necromancer: hooded robe, two green lights for a face, bone hands, a staff | r 3 | 7.4 x 4.9 x 8.0 | 1212 | 11 | 102256 |
 | `add_skeleton.glb` | `skeleton` | a dead civilian: flat cap, neckerchief, patched trousers, one shoe | r 2 | 2.4 x 2.7 x 5.7 | 1178 | 11 | 97428 |
 | `add_skel_tank.glb` | `skel_tank` | from a warrior: dented helm with a crest, the round shield | r 2 | 2.7 x 3.4 x 6.1 | 1250 | 11 | 99076 |
@@ -35,7 +35,7 @@ transforms. All clips are 24 fps and in place (no root travel).
 | `add_skel_king.glb` | `skel_king` | the Bone King: crown with the red stone, gold breastplate, red cape | r 2 | 2.8 x 3.0 x 6.2 | 1338 | 11 | 106536 |
 | `add_skel_cow.glb` | `skel_cow` | a cow in bones: horns, see-through ribs, her bell | r 3 (11 x 4 x 7) | 10.5 x 3.1 x 7.0 | 1240 | 10 | 92400 |
 | `add_skel_pig.glb` | `skel_pig` | a pig in bones: flat snout, tusks, a curly tail, the apple | r 2.5 (7 x 3.5 x 4) | 7.3 x 2.9 x 3.8 | 1218 | 10 | 88596 |
-| `hero_king.glb` | unit `cls: 'king'` | the king: gold plate, crown with the red stone, red cape with an ermine collar, a big white moustache | hero, 3 px tall | 4.1 x 3.8 x 7.6 | 3498 | 10 | 203348 |
+| `hero_king.glb` | unit `cls: 'king'` | the king: gold plate, crown with the red stone, red cape with an ermine collar, a big white moustache | hero, 3 px tall | 4.1 x 3.8 x 7.6 | 3650 | 10 | 207880 |
 
 Budget: adds <= 1400 triangles and <= 12 bones each; the king is built as a hero (heroes are 2.5k-3.5k, 10 bones).
 

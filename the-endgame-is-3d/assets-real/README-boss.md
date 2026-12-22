@@ -4,7 +4,7 @@ Written by `the-endgame-is-3d/blender-real/boss.py` on every build; do not edit 
 `assets/boss.glb`: the same armature, clips, mesh node names, extras and sockets (contract:
 `docs/boss-rig.md`, `assets/README-boss.md`), so `js/boss3d.js` runs it unchanged. Art contract: `docs/SPEC-REAL.md`.
 
-File: 8249152 bytes (8056 KB). 43 meshes, 53 bones, 26 clips.
+File: 8224596 bytes (8032 KB). 43 meshes, 53 bones, 26 clips.
 
 ## What it is
 
@@ -68,17 +68,17 @@ it stops if that script's sections are renamed.
 
 ## Meshes
 
-Default look (`core`, `head_0_snout`, `horns_0_bull`, `neck_0_bare`, `back_0_shag`, `tail_0_tuft`, `limbs_0_claws__legs0`, `legs_0_four`): **46868 triangles** (budget 35 000 to 50 000).
+Default look (`core`, `head_0_snout`, `horns_0_bull`, `neck_0_bare`, `back_0_shag`, `tail_0_tuft`, `limbs_0_claws__legs0`, `legs_0_four`): **46552 triangles** (budget 35 000 to 50 000).
 
 | mesh | triangles | toon twin | materials | fur UV | built by |
 |---|---|---|---|---|---|
 | `core` | 17445 | 2357 | fur fur_spot | yes | blender-real/boss.py |
-| `head_0_snout` | 11637 | 2116 | fur fur_spot nose eye sclera pupil glint mouth tooth tongue | yes | blender-real/boss.py |
-| `head_1_cyclops` | 5954 | 1041 | fur fur_spot nose eye sclera pupil glint mouth tooth tongue | yes | blender-real/boss_parts_real/heads.py |
-| `head_2_croc` | 5666 | 1110 | fur fur_spot eye sclera pupil glint mouth tooth tongue | yes | blender-real/boss_parts_real/heads.py |
-| `head_3_turtle` | 5880 | 911 | fur fur_spot eye sclera pupil glint mouth tongue beak | yes | blender-real/boss_parts_real/heads.py |
-| `head_4_bird` | 5901 | 1037 | fur fur_spot eye sclera pupil glint mouth tongue beak_yellow | yes | blender-real/boss_parts_real/heads.py |
-| `head_5_booper` | 5946 | 1091 | fur fur_spot eye sclera pupil glint mouth tongue muzzle | yes | blender-real/boss_parts_real/heads.py |
+| `head_0_snout` | 11321 | 1972 | fur fur_spot nose eye sclera pupil glint mouth tooth tongue | yes | blender-real/boss.py |
+| `head_1_cyclops` | 5888 | 1149 | fur fur_spot nose eye sclera pupil glint mouth tooth tongue | yes | blender-real/boss_parts_real/heads.py |
+| `head_2_croc` | 5534 | 1258 | fur fur_spot eye sclera pupil glint mouth tooth tongue | yes | blender-real/boss_parts_real/heads.py |
+| `head_3_turtle` | 5748 | 1131 | fur fur_spot eye sclera pupil glint mouth tongue beak | yes | blender-real/boss_parts_real/heads.py |
+| `head_4_bird` | 5769 | 1257 | fur fur_spot eye sclera pupil glint mouth tongue beak_yellow | yes | blender-real/boss_parts_real/heads.py |
+| `head_5_booper` | 5630 | 1251 | fur fur_spot eye sclera pupil glint mouth tongue muzzle | yes | blender-real/boss_parts_real/heads.py |
 | `horns_0_bull` | 1366 | 460 | fur fur_spot horn | yes | blender-real/boss_parts_real/parts.py |
 | `horns_1_ram` | 2774 | 768 | fur fur_spot horn | yes | blender-real/boss_parts_real/horns.py |
 | `horns_2_antlers` | 1892 | 632 | fur fur_spot horn | yes | blender-real/boss_parts_real/horns.py |
@@ -199,13 +199,13 @@ The name decides the surface in the engine (`js/look3d.js`). `fur`, `fur_spot` a
 | `plate_light` | #aab2ac | bone | back_1_plates |
 | `shell` | #66703a | stone | back_2_shell |
 | `shell_seam` | #3b4224 | stone | back_2_shell |
-| `cap` | #a53d2e | cloth | back_3_mushrooms |
-| `cap_dot` | #d8d2c2 | cloth | back_3_mushrooms |
-| `stem` | #cdc4ac | wood | back_3_mushrooms |
+| `cap` | #a53d2e | leaf | back_3_mushrooms |
+| `cap_dot` | #d8d2c2 | leaf | back_3_mushrooms |
+| `stem` | #cdc4ac | leaf | back_3_mushrooms |
 | `wing` | #5c4962 | skin | back_4_batwings |
 | `wing_bone` | #34283a | bone | back_4_batwings |
-| `club` | #8b7c66 | wood | tail_1_club |
-| `sting` | #a5443b | metal | tail_2_stinger |
+| `club` | #8b7c66 | bone | tail_1_club |
+| `sting` | #a5443b | bone | tail_2_stinger |
 | `tail_tip` | #d8d2c4 | fur | tail_4_fox |
 | `hoof` | #3b342f | bone | limbs_1_hooves__legs0 limbs_1_hooves__legs1 limbs_1_hooves__legs2 |
 | `talon` | #b7a268 | bone | limbs_2_talons__legs0 limbs_2_talons__legs1 limbs_2_talons__legs2 |

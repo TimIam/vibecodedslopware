@@ -89,7 +89,7 @@ def build_pet():
         k.ball(pet_head_pt(0.30, 90 - 112 * s, -0.08), (0.20, 0.12, 0.20), 'fur', 'head', seg=(8, 5), soft=('b', 0.12), tint=0.95)
         ep = pet_head_pt(0.44, 90 - 52 * s, -0.028)
         k.ball(ep, (0.052, 0.05, 0.052), 'eye', 'head', seg=(6, 4), cull=False)
-        k.ball(ep + V((0.02, 0.022 * s, 0.022)), 0.013, 'eye_hi', 'head', seg=(4, 3), cull=False)
+        k.ball(ep, (0.052, 0.05, 0.052), 'eye_hi', 'head', on=((0.55, 0.6 * s, 0.55), 15), cull=False)
         k.ball(ep + PH_U * 0.06 - PH_T * 0.02, (0.12, 0.07, 0.05), 'fur', 'head', rot=(0, 19, -20 * s), seg=(6, 4), soft=('b', 0.12))
         # the lip line
         lp = [pet_head_pt(sv, 90 - s * (128 + 8 * i), 0.006) for i, sv in enumerate((0.58, 0.72, 0.88, 1.0))]
