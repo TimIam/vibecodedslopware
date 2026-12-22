@@ -17,7 +17,7 @@ _GLB = {}
 # ------------------------------------------------------------------ materials of our own, and smaller files
 # iris: a lit eye that keeps its paint; brine: wet and solid; core: the light in the jar; film: glass, alpha by place.
 monlib.MATS.update(iris=(0.18, 0.0), brine=(0.16, 0.0), core=(0.3, 0.0), film=(0.06, 0.0), wet=(0.2, 0.0))
-EXTRA = {'mon_hollow_tater': {'aotd_iris': dict(emissiveFactor=[0.02, 0.34, 0.42])},
+EXTRA = {'mon_hollow_tater': {'aotd_iris': dict(emissiveFactor=[0.01, 0.2, 0.26])},
          'mon_spud_brute': {'aotd_iris': dict(emissiveFactor=[0.5, 0.2, 0.0])},
          'mon_sproutling_guard': {},
          'mon_brine_slime': {'aotd_brine': dict(emissiveFactor=[0.012, 0.03, 0.0]), 'aotd_core': dict(emissiveFactor=[0.19, 0.27, 0.0]), 'aotd_film': dict(alphaMode='BLEND')}}
@@ -133,7 +133,7 @@ def grid(nu, nv, closed=False, drop=()):
     return [(i * (nv + 1) + j, ((i + 1) % k) * (nv + 1) + j, ((i + 1) % k) * (nv + 1) + j + 1, i * (nv + 1) + j + 1) for i in range(nu) for j in range(nv) if (i, j) not in drop]
 
 
-def eye3(m, p, r, d, bone, iris, scl, ti=0.64, pupil=0.5, n=12, lid=None, drop=0.3, tilt=0, bag=None, lidmat='srfw_skin', imat='iris', blood=0, hl=0.2, slit=1.0, ink=C('#0b0910'), red=C('#b8261c')):
+def eye3(m, p, r, d, bone, iris, scl, ti=0.64, pupil=0.5, n=12, lid=None, drop=0.3, tilt=0, bag=None, bagcol=None, lidmat='srfw_skin', imat='iris', blood=0, hl=0.17, slit=1.0, ink=C('#0b0910'), red=C('#b8261c')):
     """An eye in layers: a shaded ball that darkens to its back, a dished iris painted (rim, dark, light) with the light pooled at
     the bottom, a pupil, one highlight. blood = how many veins. Lids as eyeball()'s."""
     p, d = V(p), V(d).normalized(); up = V((0, 0, 1)); up = (up - d * up.dot(d)).normalized(); s = d.cross(up)
@@ -149,7 +149,7 @@ def eye3(m, p, r, d, bone, iris, scl, ti=0.64, pupil=0.5, n=12, lid=None, drop=0
     raw(m, ring_(tp * 1.04, 1.012, slit) + [p + d * r * 1.02], [(k, (k + 1) % n, n) for k in range(n)], ink, bone, 'gloss', toward=d)
     if hl:
         h = (d * 0.86 + up * 0.36 + V((0.26, 0, 0))).normalized(); a = h.orthogonal().normalized(); b_ = h.cross(a)
-        raw(m, [p + h * r * 1.04 + (a * math.cos(math.tau * k / 6) + b_ * math.sin(math.tau * k / 6)) * r * hl for k in range(6)], [(0, 1, 2, 3, 4, 5)], (1, 1, 1), bone, 'gloss', toward=h)
+        raw(m, [p + h * r * 1.04 + (a * math.cos(math.tau * k / 8) + b_ * math.sin(math.tau * k / 8)) * r * hl for k in range(8)], [tuple(range(8))], (1, 1, 1), bone, 'gloss', toward=h)
     for i in range(blood):
         a = math.tau * (i + 0.3 * math.sin(i * 7)) / blood; w = 0.09; q = [at_(1.7, a - w, 1.012), at_(1.7, a + w, 1.012), at_(1.2, a + 0.12, 1.012), at_(1.2, a + 0.03, 1.012), at_(ti * 1.12, a - 0.05, 1.012)]
         raw(m, q, [(0, 1, 2, 3), (3, 2, 4)], red, bone, 'gloss', away=p)
@@ -159,7 +159,7 @@ def eye3(m, p, r, d, bone, iris, scl, ti=0.64, pupil=0.5, n=12, lid=None, drop=0
                 continue
             nn = Matrix.Rotation(rad(tilt), 3, d) @ (up * sgn); ed = math.degrees(math.acos(max(-1.0, min(1.0, 1 - 2 * dr)))); R_ = r * 1.17
             prof = [(0.0, R_ * math.cos(rad(ed)) + r * 0.05)] + [(R_ * math.sin(rad(ed * (1 - i / 3))), R_ * math.cos(rad(ed * (1 - i / 3)))) for i in range(4)]
-            m.lathe(prof, lid, bone, base=p - d * r * 0.03, axis=nn, n=max(8, n), mat=lidmat, thr=60)
+            m.lathe(prof, bagcol if sgn < 0 and bagcol else lid, bone, base=p - d * r * 0.03, axis=nn, n=max(8, n), mat=lidmat, thr=60)
 
 
 def place(m, pose, bone, head, z, y):
@@ -433,11 +433,11 @@ def mon_spud_brute(m):
     wd = lambda t: 0.27 + 0.1 * ease(t); band(m, g, PATH, wd, 'gloss', fv, th=0.012, nv=5, step=0.085)
     for a, b_ in ((-0.6, -0.46), (0.46, 0.6)):          # the cut edge of the skin, standing up on both sides
         band(m, g, PATH, wd, SK, lambda t, u, a=a: mix(TANL, TAND, 0.15 + 0.6 * (abs(u) > 0.53)), th=0.03, nv=2, step=0.085, u0=a, u1=b_)
-    m.sculpt(g, s_groove([(-0.25, -0.63, 1.555), (-0.1, -0.7, 1.54), (0.1, -0.7, 1.54), (0.25, -0.63, 1.555)], 0.045, 0.06))
-    maw(m, g, 0.0, lambda x: 1.535 + 0.5 * x * x, lambda x: 0.062 * max(0.0, 1 - (x / 0.262) ** 2) ** 0.4, 0.26, 'head', GUM, C('#4a1a1c'), TAND, TAN, SK, 0.028, n=12)
+    m.sculpt(g, s_groove([(-0.27, -0.6, 1.585), (-0.13, -0.7, 1.545), (0, -0.72, 1.54), (0.13, -0.7, 1.545), (0.27, -0.6, 1.585)], 0.05, 0.1)); m.paint((0, -0.62, 1.55), (0.3, 0.16, 0.05), GUM, 1.0, 0.75, group=g)
+    m.ell((0, -0.5, 1.552), (0.262, 0.185, 0.05), GUM, 'head', fuse=None, mat='gloss', sub=2); m.ell((0, -0.49, 1.51), (0.225, 0.165, 0.05), GUM, 'jaw', fuse=None, mat='gloss', sub=2)          # and nothing at all behind the teeth
     # ---- face: small eyes, a brow you could stand on, four teeth that never met
     for sx in (1, -1):
-        eye3(m, (sx * 0.138, -0.662, 1.7), 0.092, (sx * 0.1, -1, 0.05), 'head', (C('#6a2606'), C('#d06c0c'), C('#ffe07a')), C('#cbb98a'), ti=0.72, pupil=0.5, n=14, lid=TAND, drop=0.36, tilt=sx * 22, lidmat=SK, bag=0.16, blood=6, slit=0.7)
+        eye3(m, (sx * 0.138, -0.662, 1.7), 0.092, (sx * 0.1, -1, 0.05), 'head', (C('#6a2606'), C('#d06c0c'), C('#ffe07a')), C('#cbb98a'), ti=0.72, pupil=0.5, n=14, lid=TAND, drop=0.36, tilt=sx * 22, lidmat=SK, bag=0.1, bagcol=TAN, blood=6, slit=0.7)
     for x, h, w in ((-0.2, 0.15, 0.075), (-0.085, 0.085, 0.07), (0.08, 0.1, 0.075), (0.2, 0.17, 0.08)):
         m.bx((x, -0.70 + abs(x) * 0.25, 1.47 + h / 2), (w, 0.055, h), TOOTH, 'jaw', rot=(6, x * 40, x * 60), mat='srfw_bone', bevel=0.018, taper=(0.62, 0.7))
     # ---- sprouts in the pits
@@ -751,7 +751,7 @@ ALPHA['mon_brine_slime'] = _glass_alpha
 @model('mon_brine_slime', tris=8900, size=1.25)
 def mon_brine_slime(m):
     b(m)
-    BR = C('#6f9f16'); BRL = C('#a9d22c'); BRD = C('#33500a'); BRX = C('#1f3206'); GL = C('#3f9a6a'); GLL = C('#8fd8ae'); GLE = C('#e8fff0'); PK = C('#3f6d16'); PKL = C('#8fb53a'); PKD = C('#1f3a0a'); ON = C('#f6f0dc'); LIDC = C('#d8a83e'); RUSTC = C('#8a4420'); PAP = C('#f2e6c4'); INKR = C('#c2281e'); MOUTH = C('#141c04'); DILL = C('#3f7d2a'); CORE = C('#c3e028'); COREB = C('#477a08'); FRO = C('#a3c926')
+    BR = C('#5f9414'); BRL = C('#93c224'); BRD = C('#33500a'); BRX = C('#1f3206'); GL = C('#3f9a6a'); GLL = C('#8fd8ae'); GLE = C('#e8fff0'); PK = C('#3f6d16'); PKL = C('#8fb53a'); PKD = C('#1f3a0a'); ON = C('#f6f0dc'); LIDC = C('#d8a83e'); RUSTC = C('#8a4420'); PAP = C('#f2e6c4'); INKR = C('#c2281e'); MOUTH = C('#141c04'); DILL = C('#3f7d2a'); CORE = C('#c3e028'); COREB = C('#477a08'); FRO = C('#a3c926')
     m.dirt = None; m.noise = 0.05; m.hue = 0.03; m.wsmooth = 14; m.ao = 0.45; m.cool = 0.0; m.tint = 0.0
     F = _JF; FM = Matrix.Translation(F.o) @ F.R.to_4x4(); Rj = lambda z: 0.4 if z < 0.67 else 0.4 - (z - 0.67) * 0.21 if z < 0.74 else 0.385 - (z - 0.74) * 0.92
     m.bone('body', (0, 0, 0.0)); m.bone('jar', (0, 0.16, 0.05), 'body'); m.bone('lid', F.p(0, 0.31, 0.985), 'jar'); m.bone('face', (0, -0.24, 0.3), 'body'); m.bone('jaw', (0, -0.62, 0.36), 'face'); m.bone('pour', (0, -0.14, 0.05), 'body')
@@ -805,7 +805,7 @@ def mon_brine_slime(m):
     def paint(P_, C_):
         z = P_[:, 2]; x, y = P_[:, 0], P_[:, 1] + 0.1; r = np.hypot(x, y); n = fbm(P_, 5, 3, 4)
         C_ = np.outer(np.ones(len(P_)), BRD); C_ = C_ + (np.array(BR) - C_) * sstep(z + 0.05 * n, 0.03, 0.3)[:, None]          # deep where it lies, green where it stands
-        C_ = C_ + (np.array(BRL) - C_) * (0.8 * sstep(z + 0.06 * n, 0.42, 0.86))[:, None]
+        C_ = C_ + (np.array(BRL) - C_) * (0.6 * sstep(z + 0.06 * n, 0.46, 0.9))[:, None]
         C_ = C_ + (np.array(BRL) - C_) * (0.4 * sstep(vnoise(P_ * (1, 1, 0.5), 9, 8), 0.35, 0.7))[:, None]
         C_ = C_ + (np.array(BRX) - C_) * (0.85 * (1 - sstep(z, 0.0, 0.032)) * sstep(r, 0.35, 0.5))[:, None]                    # a thick dark rim to the puddle
         C_ = C_ + (np.array(CORE) - C_) * (0.75 * np.exp(-((np.linalg.norm((P_ - np.array(tuple(F.p(0, -0.36, 0.34)))) * (1, 1, 0.8), axis=1) / 0.24) ** 2)))[:, None]      # the light of the jar comes through at the hole
@@ -813,11 +813,12 @@ def mon_brine_slime(m):
     m.pattern(g, paint)
     # ---- the brine inside: two thirds full, lit from within, and a neck of it that holds the lid up
     with m.st(aok=0.12):
-        N = 22; rows = [(0.06, 0.30), (0.1, 0.335), (0.22, 0.34), (0.36, 0.34), (0.5, 0.34), (0.63, 0.34), (0.655, 0.352), (0.675, 0.33), (0.68, 0.0)]; v, vc = [], []
+        N = 22; rows = [(0.058, 0.0), (0.06, 0.30), (0.1, 0.335), (0.22, 0.34), (0.36, 0.34), (0.5, 0.34), (0.63, 0.34), (0.655, 0.352), (0.675, 0.33), (0.68, 0.0)]; v, vc = [], []
         for z, r in rows:
             for k in range(N):
                 a = math.tau * k / N; q = z + (0.012 * math.sin(a * 3) if 0.6 < z < 0.679 else 0); v.append(F.p(math.cos(a) * r, math.sin(a) * r, q)); h = max(0.0, 1 - math.hypot((a - math.pi * 1.5) / 1.5, (z - 0.36) / 0.4)); vc.append(mix(COREB, CORE, min(1.0, 0.04 + 0.35 * (z / 0.65) ** 2 + 0.85 * h + 0.18 * math.sin(a * 3 + z * 7))) if z < 0.65 else light(FRO, 0.45))
         raw(m, v, [(i * N + k, i * N + (k + 1) % N, (i + 1) * N + (k + 1) % N, (i + 1) * N + k) for i in range(len(rows) - 1) for k in range(N)], vc, 'jar', 'core', away=F.p(0, 0, 0.35))
+        m.pieces[-1]['f'] = [f for f in m.pieces[-1]['f'] if len(set(f)) > 2]
         m.lathe([(0.15, 0.66), (0.075, 0.72), (0.06, 0.8), (0.1, 0.88), (0.2, 0.93), (0.262, 0.95), (0.262, 0.975), (0.2, 1.03), (0, 1.06)], FRO, 'jar', base=F.o, axis=F.d(0, 0, 1), n=14, mat='core', thr=180)
         for i in range(4):
             q = F.p((0.13, -0.17, 0.05, -0.06)[i], (-0.31, -0.29, -0.34, -0.33)[i], 0.2); m.bone('bub%d' % i, q, 'jar'); m.ball(q, 0.03 + 0.009 * (i % 2), light(CORE, 0.6), 'bub%d' % i, mat='core', sub=1)
