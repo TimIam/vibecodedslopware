@@ -946,7 +946,7 @@ def build_d(m, out_dir=OUT):
             ck = (vi, fedge[pi], tuple(col), round(n.x, 2), round(n.y, 2), round(n.z, 2))
             c = cache.get(ck)
             if c is None:
-                c = cache[ck] = tone(d, col, verts[vi], n, occ[vi], fedge[pi], key, (verts[vi].z - mnz) / H, pc.get('wear', 1.0), pc.get('grime', 1.0))
+                c = cache[ck] = tone(d, col, verts[vi], n, occ[vi] * pc.get('shade', 1.0), fedge[pi], key, (verts[vi].z - mnz) / H, pc.get('wear', 1.0), pc.get('grime', 1.0))
             buf.append((li, c))
     flat = [0.0] * (4 * len(me.loops))
     for li, c in buf:

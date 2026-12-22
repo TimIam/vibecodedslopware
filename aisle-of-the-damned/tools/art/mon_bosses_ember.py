@@ -443,6 +443,7 @@ def boss_pallet_colossus(m):
             return v
         base = base or (PINE, PINE2, PINE3)[rnd.randrange(3)]; Rm = f.r(rot); o = f.p(*c); d = Rm @ Vector([1.0 if i == ax else 0.0 for i in range(3)])
         pc = rbox(m, o, size, base, bn, rot=Rm, bevel=bevel, seg=seg, mat=TM, fn=bend); char(pc, base, jit(9), k, (o - d * h, o + d * h) if seg and seg * 2.5 < size[ax] else None)      # without corners between the ends all of it would be burnt
+        pc['shade'] = 0.4                                                    # the same with shade: its few corners all sit under a batten
         for s in (1, -1):
             if rnd.random() < ember:
                 sz = [x * 0.86 for x in size]; sz[ax] = 0.05; e = o + d * s * (h - 0.012 + (max(j[2:]) if s > 0 else -min(j[:2]))); hot(rbox(m, e, sz, ORA, bn, rot=Rm, bevel=0.012, mat='fire'), lambda v, q=jit(5): ramp([DEEP, REDF, ORA, YEL], 0.5 + 0.6 * noise.noise(v * 6 + Vector((q, 0, 0)))))
