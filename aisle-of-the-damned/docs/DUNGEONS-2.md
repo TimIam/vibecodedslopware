@@ -130,9 +130,10 @@ Files: `js/dungeon-quests.js` the jobs and their rules (pure: `applyQuestEvent(i
 `js/dungeon-quests-run.js` what the hero does with them (`G.dq`: prompts, channels, carrying, the arrow, pay), `js/dungeon-quests-view.js` the things
 in the world (`assets/blockout/dun_quest_props.glb`, built by `tools/art/quest_props.py`), `js/ui-dungeon-quests.js` the card, the panel and the log.
 
-Playing them together: `G.dq.onEvent = ev => send(ev)` hears every event of this player; hand what a friend sends to
-`G.questEvent(ev, { remote: true })`. Everyone is paid by their own game, once a run (`char.flags.dunPaid`). When somebody who carries a thing leaves,
-send `{ q, t: 'drop', x, z }` for them. Someone who comes in late needs `inst.quests.map(q => q.state)`. Spawns with `hold` sleep until their quest wakes them.
+Playing them together (`js/dungeon-share-jobs.js`): `G.dq.onEvent` hears every event of this player and the others get it at once; the host also sends how every job
+stands every 1.5 s, and `G.dq.adopt(q, state, { quiet })` makes it so here (a wave, a wall, the pay). A new field in `state` has to be added to `pack` / `unpack` there and to
+the list in `adopt`. Everyone is paid by their own game, once a run (`char.flags.dunPaid`), for what was done while they were in the run; the chest is for who was there for
+all of it. What somebody carried when they left lies where they were last seen. Spawns with `hold` sleep until their quest wakes them.
 
 Pay goes through `claim_loot` like any loot: no server change. Checks: `tools/dungeon-quests.test.mjs [seeds]`, `tools/dungeon-quests-play.mjs` (every
 kind in the real game, no browser), `tools/dungeon-quests-check.mjs --kinds free,gather` (in a browser), `tools/dungeon-quests-server.test.mjs` (PGlite).
@@ -148,7 +149,7 @@ owns the target. Experience and loot are each player's own. If the host leaves, 
   `tell(name, data)` / `hear(name, fn)`: something that happened, once for everybody, also for those who come later. Check the data in `fn`: it is from the net.
 - New monsters: `F.makeMonster` on the host is enough. Monsters every client makes itself (a held wave) need the same `nid` everywhere, under 1000.
 - A death pays through `onMonsterDeath` on every client that was near; `ent.unpaid` means it does not pay this player.
-- The group's fake for tests: `createGame({ share: { plug, direct, now, timers } })` (tools/share.test.mjs), `__ad.group(me, name, others)` (tools/share-check.mjs).
+- The group's fake for tests: `createGame({ share: { plug, direct, now, timers } })` (tools/share-lab.mjs; tools/share.test.mjs, tools/share-jobs.test.mjs), `__ad.group(me, name, others)` (tools/share-check.mjs).
 - A dungeon entered before there was a group is offered as soon as there is one, as it stands (`solo` in dungeon-share.js). When a group ends, each keeps the run and
   goes on alone; formed again, they find each other in it. Look up a word from the net with `entry(table, word)`, never `table[word]`.
 - Change what is on the wire: raise `PROTO` in dungeon-net.js, so old and new pages refuse each other politely.

@@ -2,6 +2,7 @@
 // Three pages of the real game (offline world, a group over BroadcastChannel, real WebRTC between them) share a dungeon:
 // one opens it, one joins by the card, one at the door; they fight, kill the first boss, the host leaves, the others go on.
 //   node tools/share-check.mjs [--shots <dir>] [--headed] [--relay]      --relay: no direct lines, everything over the channel
+//   node tools/share-check.mjs --jobs      the dungeon's jobs: the host walks out with a thing in hand, somebody comes when the work is done
 //   AOTD_PGLITE=... node tools/share-check.mjs --online      two real accounts on the real migrations, grouped by a real invite
 import http from 'node:http';
 import fs from 'node:fs';
@@ -50,13 +51,34 @@ async function online() {
   await agree([A, B], 'inside'); check(await A.page.evaluate(() => document.querySelectorAll('#party .frame').length) === 1, 'one frame for Bob, not two');
   const nid = await B.page.evaluate(() => { const G = window.__ad.G, m = G.world.ents.find(e => e.kind === 'monster' && !e.boss); G.hero.x = m.x + 1.5; G.hero.z = m.z; const h = m.hp; window.__ad.hit(m.id, 60); return { nid: m.nid, hp: h, max: m.maxHp }; });
   await until(A, n => { const m = window.__ad.G.world.ents.find(e => e.nid === n.nid); return m && m.hp < n.hp - 5 && m.hp > n.hp - 90; }, nid, 'Bob\'s blow lands once at Ann\'s');
-  const hps = await Promise.all([A, B].map(p => p.page.evaluate(n => window.__ad.G.world.ents.find(e => e.nid === n.nid)?.hp, nid))); check(Math.abs(hps[0] - hps[1]) < 1.5, `and both see ${Math.round(hps[1])} of ${nid.max} left`);
+  // the two pages are not asked in the same instant, and the monster may be biting or healing: a few looks, until they say the same
+  let hps; for (let i = 0; i < 20; i++) { hps = await Promise.all([A, B].map(p => p.page.evaluate(n => window.__ad.G.world.ents.find(e => e.nid === n.nid)?.hp, nid))); if (Math.abs(hps[0] - hps[1]) < 1.5) break; await A.page.waitForTimeout(150); }
+  check(Math.abs(hps[0] - hps[1]) < 1.5, `and both see ${Math.round(hps[1])} of ${nid.max} left`);
   await B.page.evaluate(() => window.__ad.G.leaveDungeon()); await until(B, () => window.__ad.G.mode === 'field', null, 'Bob goes home'); const b = (await look(B)).hero; check(Math.hypot(b[0] - home[0], b[1] - home[1]) < 0.1, 'to where he stood'); await until(A, () => window.__ad.G.share.players.length === 1, null, 'Ann goes on alone');
   const back = await B.page.evaluate(async () => { const G = window.__ad.G; G.hero.x += 3; return G.log.slice(-6).map(l => l.msg); }); await B.page.waitForTimeout(3000);
   check(await B.page.evaluate(() => window.__ad.G.mode === 'field' && window.__ad.G.hero.alive), 'and the server lets him walk on: ' + back.at(-1).slice(0, 60));
   await sim.stop?.();
 }
 const names = { a: 'Ann', b: 'Bob', c: 'Cat' };
+// One is asked to carry something, hosts, and leaves by the portal with it; the others find it and bring it home. The third comes after that.
+async function jobs() {
+  const P = await Promise.all([player('a', 'bouncer', 'hearthfolk', 'rare'), player('b', 'mender', 'mosskin', 'uncommon'), player('c', 'hexer', 'tuskling', 'epic')]), [A, B, C] = P;
+  const q = () => { const G = window.__ad.G, q = G.inst?.quests?.find(q => q.kind === 'return' || q.kind === 'carry'); return q ? { id: q.id, name: q.name, state: q.state, item: q.objects.find(o => o.role === 'item'), place: q.objects.find(o => o.role === 'place'), acts: G.interactables().filter(i => i.dq === q.id).map(i => i.act) } : null; };
+  let job = null; for (let k = 0; k < 14 && !job; k++) { await A.page.evaluate(() => { const G = window.__ad.G; if (G.mode === 'dungeon') G.leaveDungeon(); G.enter('dungeon', { dungeon: 'dun_fungal_deeps' }); }); job = await A.page.evaluate(q); }
+  check(!!job, 'a dungeon with something to carry: ' + job?.name);
+  const goTo = (p, o, act) => p.page.evaluate(([id, o, act]) => { const G = window.__ad.G; for (const e of G.world.ents) if (e.kind === 'monster') e.ai = 'scripted'; G.hero.x = o.x; G.hero.z = o.z; for (let k = 0; k < 24 && !G.world.canStand(G.hero.x, G.hero.z); k++) { G.hero.x = o.x + Math.sin(k) * (1 + k / 12); G.hero.z = o.z + Math.cos(k) * (1 + k / 12); } const i = G.interactables().find(i => i.dq === id && i.act === act); return !!i && G.interact(i.id) !== false; }, [job.id, o, act]);
+  await until(B, run => window.__ad.G.share.offers().length === 1, null, 'Bob gets the card', 20000); await B.page.evaluate(() => window.__ad.G.share.join(window.__ad.G.share.offers()[0].run));
+  for (const p of [A, B]) await until(p, () => window.__ad.G.share.players.length === 2 && window.__ad.G.world.ents.some(e => e.real), null, p.name + ' sees the other', 14000);
+  const host = await A.page.evaluate(() => window.__ad.G.share.hosting) ? A : B, stays = host === A ? B : A;
+  await goTo(host, job.item, 'lift'); await until(stays, ([id, n]) => window.__ad.G.inst.quests.find(q => q.id === id).state.held === n, [job.id, host.name], `${host.name} (the host) carries it, ${stays.name} sees that`);
+  await host.page.evaluate(() => window.__ad.G.interact('portal')); await until(stays, () => window.__ad.G.share.players.length === 1, null, host.name + ' walks out with it');
+  await until(stays, id => !window.__ad.G.inst.quests.find(q => q.id === id).state.held && window.__ad.G.interactables().some(i => i.dq === id && i.act === 'lift'), job.id, 'it lies there to be picked up again', 4000);
+  const s = (await stays.page.evaluate(q)).state; check(Math.hypot(s.x - job.item.x, s.z - job.item.z) < 4, 'where it was carried last'); await shot(stays, 'left-behind');
+  await goTo(stays, s, 'lift'); await stays.page.waitForTimeout(300); await goTo(stays, job.place, 'place'); await until(stays, id => window.__ad.G.inst.quests.find(q => q.id === id).state.done, job.id, 'and it can be brought home'); await shot(stays, 'brought-home');
+  const has = () => { const c = window.__ad.G.char; return [c.gold, c.xp, c.level, c.bag.slots.filter(Boolean).length].join(); }, was = await C.page.evaluate(has);
+  await C.page.evaluate(() => window.__ad.G.share.join(window.__ad.G.share.offers()[0].run)); await until(C, id => window.__ad.G.share.players.length === 2 && window.__ad.G.inst.quests.find(q => q.id === id)?.state.done, job.id, 'Cat comes later and sees it done', 14000);
+  await C.page.waitForTimeout(800); check(await C.page.evaluate(has) === was, 'and is not paid for it'); await shot(C, 'came-late'); await agree([stays, C], 'the same dungeon');
+}
 async function player(id, cls, race, rarity) {
   const page = await ctx.newPage(), name = names[id]; page.setDefaultTimeout(15000);
   page.on('pageerror', e => errors.push(name + ': ' + e.message));
@@ -85,6 +107,7 @@ async function agree(ps, what, tries = 5) {      // the pages are not asked in t
 }
 
 if (args.includes('--online')) { try { await online(); check(!errors.length, 'no page errors'); for (const e of errors.slice(0, 9)) console.log('       ' + e); } catch (e) { bad++; console.log('  FAIL ' + e.message.split('\n').slice(0, 3).join(' ')); } }
+else if (args.includes('--jobs')) { try { await jobs(); check(!errors.length, 'no page errors'); for (const e of [...new Set(errors)].slice(0, 9)) console.log('       ' + e); } catch (e) { bad++; console.log('  FAIL ' + e.message.split('\n').slice(0, 3).join(' ')); } }
 else try {
   const [A, B, C] = await Promise.all([player('a', 'bouncer', 'hearthfolk', 'rare'), player('b', 'mender', 'mosskin', 'uncommon'), player('c', 'hexer', 'tuskling', 'epic')]), P = [A, B, C];
   console.log('going in');

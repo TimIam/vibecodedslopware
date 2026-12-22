@@ -85,10 +85,12 @@ export function createJobs(G, { run, now, post, nameAt, heroAt }) {
       if (s.done) { to = { ...s, on: { ...c.on, ...s.on } }; who = -1; }
       else if (ONES.has(q.kind)) { Object.assign(to.on, s.on); if (s.roused) to.roused = { ...c.roused, ...s.roused }; to.have = keys(to.on).length; to.done = to.have >= q.n; }
       else if (q.kind === 'switch') { if (s.have > c.have) to = s; }
-      else if (q.kind === 'wave') { if (s.wave && !c.wave) { to = s; for (const n of keys(s.dead)) if (!R.dead.has(n)) R.dead.set(n, { at: now(), by: null }); } }      // of a wave that runs here, we know best who is dead
+      else if (q.kind === 'wave') { if (s.wave > (c.wave || 0)) to = s; }      // of a wave that runs here, we know best who is dead
       else if (q.kind === 'hidden') { Object.assign(to.on, s.on); if (s.open) to.open = true; }
       else if (!c.held && by === from) { to.held = s.held; to.found = true; who = from; }
       else if (!c.held && c.x == null && s.x != null) { to.x = s.x; to.z = s.z; to.found = true; }
+      // their dead of a wave that never came here stay dead; what stands here goes on standing
+      if (to === s || s.done) for (const n of q.kind !== 'wave' ? [] : s.done ? q.nids.flat() : keys(s.dead)) if (!R.byNid.has(n) && !R.dead.has(n)) R.dead.set(n, { at: now(), by: null });
       if (JSON.stringify(pack(q, to, who)) !== was) { adopt(q, to, who, false); news = true; }
     }
     if (news) R.full = 0;
