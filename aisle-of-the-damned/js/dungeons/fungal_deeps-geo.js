@@ -28,7 +28,7 @@ export class Shape {
   /** A stalk that leans: feet at 0, top at (dx, h, dz), r0 at the foot, r1 at the top. Returns where it ends. */
   stem({ h, r0, r1, dx = 0, dz = 0, seg = 9, rows = 7, low = '#2a2440', high = '#8f86b8', hue = 0.45, glow = 0.05, foot = 1.5, x = 0, z = 0, y = -0.08, ribs = 0.05, n = 5 }) {
     const a = rgb(low), b = rgb(high), at = t => ({ x: x + dx * t * t * (1.6 - 0.6 * t), z: z + dz * t * t * (1.6 - 0.6 * t), y: y + (h - y) * t, r: lerp(r0, r1, Math.pow(t, 0.7)) * (1 + (foot - 1) * Math.pow(1 - t, 6)) });
-    this.tube(rows, seg, at, t => mix3(a, b, Math.pow(t, 0.8)), t => [glow * smooth(0.25, 1, t), 0, hue], { lobe: (t, q) => 1 + ribs * Math.sin(q * n + t * 3) + ribs * 0.7 * Math.sin(q * 3 - t * 5) });
+    this.tube(rows, seg, at, t => mix3(a, b, Math.pow(t, 0.8)), t => [glow * smooth(0.25, 1, t) + 0.55 * smooth(0.74, 1, t), 0, hue + (1 - hue) * smooth(0.74, 1, t)], { lobe: (t, q) => 1 + ribs * Math.sin(q * n + t * 3) + ribs * 0.7 * Math.sin(q * 3 - t * 5) });
     return at(1);
   }
   /** A cap with its apex at (0, H, 0), rim at y = 0 - droop, gills beneath. bump: how pointed. */
@@ -42,10 +42,10 @@ export class Shape {
     const N = 5, pale = [0.6, 0.6, 0.7];
     for (let k = 0; k < blades; k++) {
       const q = (k + 0.5) / blades * TAU, s = Math.sin(q), c = Math.cos(q), b0 = this.n, from = k % 2 ? 0.45 : rs / R;
-      for (let m = 0; m <= N; m++) { const u = lerp(from, 0.96, m / N), d = Math.min(deep * R * 0.62 * Math.sin(Math.PI * Math.pow(m / N, 0.7)), deep * R * Math.pow(1 - u, 0.8) * 0.92) + 0.004, rr = R * u * lerp(1, edge(q), u), y = inY(u); this.vert(s * rr, y + 0.01, c * rr, pale, [gill * 0.35, accent, 1]); this.vert(s * rr, y - d, c * rr, pale, [gill * lerp(1.25, 0.85, m / N), accent, 1]); }
+      for (let m = 0; m <= N; m++) { const u = lerp(from, 0.89, m / N), d = Math.min(deep * R * 0.62 * Math.sin(Math.PI * Math.pow(m / N, 0.7)), deep * R * Math.pow(1 - u, 0.8) * 0.92) + 0.004, rr = R * u * lerp(1, edge(q), u), y = inY(u); this.vert(s * rr, y + 0.01, c * rr, pale, [gill * 0.35, accent, 1]); this.vert(s * rr, y - d, c * rr, pale, [gill * lerp(1.25, 0.85, m / N), accent, 1]); }
       for (let m = 0; m < N; m++) this.quad(b0 + m * 2, b0 + m * 2 + 1, b0 + m * 2 + 3, b0 + m * 2 + 2);
     }
-    if (R > 1 && rs > 0.15 && inner > 2) this.tube(4, seg, t => ({ y: inY(rs / R) - 0.42 + t * 0.46, r: rs * (1.02 + 1.5 * t * t) }), t => mix3(rgb('#8f86b8'), pale, t), t => [gill * 0.5 * t, accent, 0.7 + 0.3 * t]);
+    if (R > 1 && rs > 0.15 && inner > 2) this.tube(4, seg, t => ({ y: inY(rs / R) - 0.42 + t * 0.46, r: rs * (1.02 + 1.5 * t * t) }), t => mix3(rgb('#8f86b8'), pale, t), t => [gill * (0.5 + 0.3 * t), accent, 1]);
     // warts: flat drops of the other colour
     for (let k = 0; k < spots; k++) { const u = Math.sqrt(0.06 + r() * 0.72), q = k * 2.4 + r() * 0.8, rr = R * u, sz = spotR * (0.5 + r() * 0.9) * (1.15 - u * 0.5); const m0 = this.m.clone(), sl = Math.atan2(yAt(u - 0.04) - yAt(u + 0.04), 0.08 * R); this.m.multiply(new THREE.Matrix4().makeTranslation(Math.sin(q) * rr, yAt(u), Math.cos(q) * rr)).multiply(new THREE.Matrix4().makeRotationY(q)).multiply(new THREE.Matrix4().makeRotationX(sl)); this.drop(0, -sz * 0.06, 0, sz, 0.42, pale, [0.5, 1, 1], R > 1 ? 14 : 9, R > 1 ? 4 : 2); this.m.copy(m0); }
     this.cap3 = [0, 0, 0, 0]; return this;
@@ -53,7 +53,7 @@ export class Shape {
   /** Half a ball, flattened: warts, pebbles, buttons. */
   drop(x, y, z, R, flat, col, glow, seg = 7, rows = 3) { const c = rgb(col); return this.tube(rows, seg, t => { const a = t * Math.PI / 2; return { x, z, y: y + Math.cos(a) * R * flat, r: Math.sin(a) * R + 1e-4 }; }, () => c, () => glow, { flip: true }); }
   /** A torn veil round a stalk. */
-  skirt(o, r, w, h, col, glow, k = 7) { const c = rgb(col); return this.tube(3, 42, t => ({ x: o.x, z: o.z, y: o.y - t * h, r: r + w * Math.pow(t, 1.6) }), () => c, t => [glow * t * t, 0, 0.7], { lobe: (t, q) => 1 + 0.12 * t * Math.sin(q * k), sag: (t, q) => t * h * 0.35 * Math.sin(q * k + 1) }); }
+  skirt(o, r, w, h, col, glow, k = 7) { const c = rgb(col); return this.tube(4, 84, t => ({ x: o.x, z: o.z, y: o.y - t * h, r: r + w * Math.pow(t, 1.6) }), () => c, t => [glow * t * t, 0, 0.7], { lobe: (t, q) => 1 + 0.12 * t * Math.sin(q * k), sag: (t, q) => t * h * 0.26 * Math.sin(q * k + 1) }); }
   box(sx, sy, sz, col, glow = [0, 0, 0], shade = 0.12) {
     const c = rgb(col), q = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
     q.forEach(([x, y, z], k) => { const u = x ? [0, 0, -x] : [y ? 1 : z, 0, 0], v = y ? [0, 0, -y] : [0, 1, 0], b = this.n, m = 1 - shade * [1, 1.6, 0, 3, 0.4, 2][k]; for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) this.vert((x + u[0] * i + v[0] * j) * sx / 2, (y + v[1] * j) * sy / 2, (z + u[2] * i + v[2] * j) * sz / 2, c.map(w => w * m), glow); this.quad(b, b + 1, b + 2, b + 3); });
@@ -160,7 +160,7 @@ export function lantern(r) {
 export function pillar(r) {
   const S = new Shape(), H = 8.2, tw = 1.5;
   for (let k = 0; k < 7; k++) { const a0 = k / 7 * TAU, pts = []; for (let i = 0; i <= 14; i++) { const t = i / 14, a = a0 + t * tw * (k % 2 ? 1 : 1.25), R = 0.5 + 0.55 * Math.pow(1 - t, 5) + 0.5 * Math.pow(t, 4) + 0.07 * Math.sin(t * 9 + k); pts.push([Math.cos(a) * R, -0.1 + t * H, Math.sin(a) * R]); } S.limb(pts, 0.34, 0.2, '#6a5c98', t => [0.06 + 0.1 * Math.sin(t * 20 + k) ** 2, 0, 0.55], 8, '#241c3c'); }
-  for (let k = 0; k < 15; k++) { const a = k * 0.83, y = 0.7 + k * 0.42, R = 0.68 - k * 0.012; S.at(place(Math.cos(a) * 0.52, y, Math.sin(a) * 0.52, 0, 0, 0)).cap({ R, H: 0.2, droop: 0.05, rs: 0.1, seg: 18, rows: 4, blades: 22, r, deep: 0.16, power: 1.7, accent: k % 4 === 3 ? 1 : 0, top: '#4a357c', rimGlow: 0.9 }); }
+  for (let k = 0; k < 15; k++) { const a = k * 0.83, y = 0.7 + k * 0.42, R = 0.68 - k * 0.012; S.at(place(Math.cos(a) * 0.52, y, Math.sin(a) * 0.52, 0, 0, 0)).cap({ R, H: 0.2, droop: 0.05, rs: 0.1, seg: 18, rows: 4, blades: 22, r, deep: 0.16, power: 1.7, accent: k % 2, top: '#4a357c', rimGlow: 0.9 }); }
   return S.at(null);
 }
 /** The stalk of the mother: a trunk that leaves the wall and leans over the hall to the middle of her cap. len, top: how far, how high. */
@@ -202,8 +202,8 @@ export function threads(r, n, w, L, depth = 0.2) {
 /** What hangs over the edge where a wall meets the roof: a roll of moss with roots and a few shelves let down out of it. */
 export function brow(r) {
   const S = new Shape();
-  for (let k = 0; k < 6; k++) { const x = (k / 5 - 0.5) * 2.3, R = 0.42 + r() * 0.26; S.at(place(x, 0.02 + r() * 0.18, -0.22 + r() * 0.12, 0.5)).tube(4, 11, t => { const a = 0.15 + t * Math.PI * 0.8; return { y: Math.cos(a) * R * 0.8, r: Math.sin(a) * R + 1e-3 }; }, t => mix3([0.10, 0.16, 0.17], [0.035, 0.05, 0.075], t), () => [0.012, 0, 0.35], { flip: true, lobe: (t, a) => 1 + 0.13 * Math.sin(a * 3 + k) + 0.07 * Math.sin(a * 7 - k) }); }
-  S.at(null); for (let k = 0; k < 9; k++) { const x = (k / 8 - 0.5) * 2.5 + (r() - 0.5) * 0.2, l = 0.45 + r() * r() * 1.7, f = 0.022 + r() * 0.045, ph = r() * 9, pts = []; for (let i = 0; i <= 6; i++) { const t = i / 6; pts.push([x + (0.07 * Math.sin(t * 6 + ph) + 0.16 * Math.sin(t * 2.5 + ph * 2)) * t, 0.05 - t * l, 0.12 + 0.12 * Math.sin(t * 3) + 0.05 * Math.cos(t * 7 + ph) * t]); } S.limb(pts, t => f * Math.pow(1 - t, 0.6) + 0.002, 0, k % 3 ? '#4a4268' : '#2f4a50', t => [0.006 + 0.14 * Math.pow(t, 4), 0, 0.2], 7, '#1c1830'); }
+  for (let k = 0; k < 6; k++) { const x = (k / 5 - 0.5) * 2.3, R = 0.42 + r() * 0.26; S.at(place(x, 0.02 + r() * 0.18, -0.22 + r() * 0.12, 0.5)).tube(3, 9, t => { const a = 0.15 + t * Math.PI * 0.8; return { y: Math.cos(a) * R * 0.8, r: Math.sin(a) * R + 1e-3 }; }, t => mix3([0.10, 0.16, 0.17], [0.035, 0.05, 0.075], t), () => [0.012, 0, 0.35], { flip: true, lobe: (t, a) => 1 + 0.13 * Math.sin(a * 3 + k) + 0.07 * Math.sin(a * 7 - k) }); }
+  S.at(null); for (let k = 0; k < 9; k++) { const x = (k / 8 - 0.5) * 2.5 + (r() - 0.5) * 0.2, l = 0.45 + r() * r() * 1.7, f = 0.022 + r() * 0.045, ph = r() * 9, pts = []; for (let i = 0; i <= 5; i++) { const t = i / 5; pts.push([x + (0.07 * Math.sin(t * 6 + ph) + 0.16 * Math.sin(t * 2.5 + ph * 2)) * t, 0.05 - t * l, 0.12 + 0.12 * Math.sin(t * 3) + 0.05 * Math.cos(t * 7 + ph) * t]); } S.limb(pts, t => f * Math.pow(1 - t, 0.6) + 0.002, 0, k % 3 ? '#4a4268' : '#2f4a50', t => [0.006 + 0.14 * Math.pow(t, 4), 0, 0.2], 5, '#1c1830'); }
   return S;
 }
 /** Bells let down from the roof on long stalks: what lights the vault. */

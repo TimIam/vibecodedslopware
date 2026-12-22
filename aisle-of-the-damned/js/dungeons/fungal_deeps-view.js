@@ -18,9 +18,9 @@ const { clamp, lerp, smooth, place } = Geo, TAU = Math.PI * 2, TRAIL = 10, FOES 
 // a lamp is never one pure hue, or what it lights loses all its form
 const soft = (c, k = 0.16) => '#' + new THREE.Color(c).lerp(new THREE.Color('#ffffff'), k).getHexString();
 
-const U = { uFlowA: { value: null }, uFlowB: { value: null }, uVein: { value: null }, uTrail: { value: Array.from({ length: TRAIL }, () => new THREE.Vector3(0, 0, 0)) }, uFoes: { value: Array.from({ length: FOES }, () => new THREE.Vector3(0, 0, 0)) }, uBoss: { value: new THREE.Vector4() }, uPpm: { value: 40 } };
+const U = { uFlowA: { value: null }, uFlowB: { value: null }, uVein: { value: null }, uTrail: { value: Array.from({ length: TRAIL }, () => new THREE.Vector3(0, 0, 0)) }, uFoes: { value: Array.from({ length: FOES }, () => new THREE.Vector3(0, 0, 0)) }, uBoss: { value: new THREE.Vector4() }, uHearts: { value: Array.from({ length: 4 }, () => new THREE.Vector3()) }, uPpm: { value: 40 } };
 const PARS = /* glsl */`
-  uniform sampler2D uFlowA, uFlowB, uVein; uniform vec3 uTrail[${TRAIL}], uFoes[${FOES}]; uniform vec4 uBoss; uniform float uPpm;
+  uniform sampler2D uFlowA, uFlowB, uVein; uniform vec3 uTrail[${TRAIL}], uFoes[${FOES}]; uniform vec4 uBoss; uniform vec3 uHearts[4]; uniform float uPpm;
   vec4 fungA(vec2 p) { return texture2D(uFlowA, caveUv(p)); }
   vec4 fungB(vec2 p) { return texture2D(uFlowB, caveUv(p)); }
   float fungPhase(vec2 p) { return uTimeC * 1.35 + caveNoise(p * 0.05) * 9.0; }                                      // a breath takes four and a half seconds; never two rooms at once
@@ -62,6 +62,7 @@ function flowMaps(ctx) {
   }
   const tex = (d, w, h, type) => { const t = new THREE.DataTexture(d, w, h, THREE.RGBAFormat, type); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return ctx.keep(t); };
   U.uFlowA.value = tex(A, W, H, THREE.HalfFloatType); U.uFlowB.value = tex(B, W, H, THREE.HalfFloatType); U.uBoss.value.set(boss.cx, boss.cz, boss.r, 0);
+  { const hot = floor.props.filter(p => p.name === 'pillar'); U.uHearts.value.forEach((v, i) => hot[i] ? v.set(hot[i].x, hot[i].z, hot[i].s) : v.set(0, 0, 0)); }
   // ---- the roots of the mother: from anywhere, downhill in that map is the way to her. One great one from the door, thin ones from everywhere else that join it
   const r = rng(floor.seed + 77), seen = new Uint8Array(W * H), paths = [];
   const trace = (x, z, big, w) => { let k = cell(x, z); if (dist[k] > 9e5 || seen[k]) return; const pts = [], mine = []; for (let n = 0; n < 700; n++) { pts.push([floor.ox + (k % W) * T, floor.oz + ((k / W) | 0) * T]); if (seen[k] || dist[k] < boss.r * 0.7) break; mine.push(k); let b = k; for (const q of [-1, 1, -W, W, -W - 1, -W + 1, W - 1, W + 1]) if (dist[k + q] < dist[b]) b = k + q; if (b === k) break; k = b; }
@@ -94,13 +95,13 @@ function flesh(ctx, opts = {}) {
     { vec4 a = fungA(fo), b = fungB(fo); vHueA = a.gba; vHueB = b.rgb; ${opts.cord ? 'vNear = 0.0; vBig = b.a;' : ''} ${opts.mixed ? 'if (caveHash(fo) < 0.24) { vHueA = b.rgb; vHueB = a.gba; }' : ''} vNear = fungNear(fo, ${opts.tiny ? '3.4' : '4.5'}); vBr = fungBreath(fo); vDist = a.r; }
     // the cap swells and lets its rim down, and draws in again
     if (aC.w > 0.0) { vec3 cq = transformed - aC.xyz; float ck = vBr * 2.0 - 1.0; transformed = aC.xyz + cq * vec3(1.0 + 0.04 * ck, 1.0 + 0.03 * ck, 1.0 + 0.04 * ck); transformed.y -= 0.085 * aC.w * vBr * min(1.0, dot(cq.xz, cq.xz) / (aC.w * aC.w)); }
-    ${opts.cord ? '' : 'vBig = 1.0;'} ${opts.whole ? /* glsl */`if (!isOrthographic) { vec2 bd = cameraPosition.xz - uHero.xy; float bl = length(bd), bR = ${n(opts.whole)} * fs; vBig = smoothstep(bR + 0.7, bR + 1.1, distance(cameraPosition.xz, fo)); if (bl > 1.5) vBig = min(vBig, smoothstep(bR * 0.92, bR * 1.1, distance(fo, uHero.xy + bd * clamp(dot(fo - uHero.xy, bd) / (bl * bl), 0.0, 1.0)))); }` : ''} ${opts.big ? /* glsl */`if (aC.w > 1.0) {
+    ${opts.cord ? '' : 'vBig = 1.0;'} ${opts.whole ? /* glsl */`if (!isOrthographic) { vec2 bd = cameraPosition.xz - uHero.xy; float bl = length(bd), bR = ${n(opts.whole)} * fs; vBig = smoothstep(bR + 0.95, bR + 1.1, distance(cameraPosition.xz, fo)); if (bl > 1.5) vBig = min(vBig, smoothstep(bR * 0.92, bR * 1.1, distance(fo, uHero.xy + bd * clamp(dot(fo - uHero.xy, bd) / (bl * bl), 0.0, 1.0)))); }` : ''} ${opts.big ? /* glsl */`if (aC.w > 1.0) {
       vec3 bc = vec3(${opts.big.slice(0, 3).map(n).join(', ')}); float bR = ${n(opts.big[3])} * fs;
       #ifdef USE_INSTANCING
         bc = (instanceMatrix * vec4(bc, 1.0)).xyz;
       #endif
       if (isOrthographic) { vec3 bd = normalize(vec3(uCam.x, uPitch, uCam.y)); for (int i = 0; i < ${FOES}; i++) if (uFoes[i].z > 0.5) { vec3 bq = bc - vec3(uFoes[i].x, 0.9, uFoes[i].y); float bt = dot(bq, bd); if (bt > 0.0) vBig = min(vBig, smoothstep(bR * 0.9, bR * 1.25, length(bq - bd * bt))); } vBig = mix(0.2, 1.0, vBig); }
-      else { vec3 bq = (cameraPosition - bc) * vec3(1.0, 2.1, 1.0); vBig = smoothstep(bR + 0.35, bR + 0.9, length(bq)); vec3 ba = vec3(uHero.x, 1.3, uHero.y), bd = cameraPosition - ba; float bl = length(bd); if (bl > 1.5) { vec3 bn = (bc - (ba + bd * clamp(dot(bc - ba, bd) / (bl * bl), 0.0, 1.0))) * vec3(1.0, 1.7, 1.0); vBig = min(vBig, smoothstep(bR * 0.98, bR * 1.12, length(bn))); } }
+      else { vec3 bq = (cameraPosition - bc) * vec3(1.0, 2.1, 1.0); vBig = smoothstep(bR + 0.7, bR + 0.85, length(bq)); vec3 ba = vec3(uHero.x, 1.3, uHero.y), bd = cameraPosition - ba; float bl = length(bd); if (bl > 1.5) { vec3 bn = (bc - (ba + bd * clamp(dot(bc - ba, bd) / (bl * bl), 0.0, 1.0))) * vec3(1.0, 1.7, 1.0); vBig = min(vBig, smoothstep(bR * 1.04, bR * 1.1, length(bn))); } }
     }` : ''}
     float sw = transformed.y; transformed.x += sin(uTimeC * 0.9 + fo.x + sw * 0.6) * 0.008 * sw * ${opts.hang ? 'sw * 1.6' : 'sw'}; transformed.z += cos(uTimeC * 0.7 + fo.y + sw * 0.5) * 0.007 * sw * sw;
     ${opts.tiny ? 'transformed *= 0.82 + 0.3 * vNear;' : ''}
@@ -114,7 +115,7 @@ function flesh(ctx, opts = {}) {
     emissive: (opts.cord ? '{ vec3 tx = max(srfCol.rgb, vec3(0.04)); diffuseColor.rgb *= mix(tx, vec3(0.42), 0.72) / tx; normal = normalize(mix(normal, nonPerturbedNormal, 0.6)); }\n' : '') + (opts.lamp ? 'totalEmissiveRadiance += diffuseColor.rgb * vG.x * (1.2 + 0.7 * vBr);'
       : opts.tiny ? 'totalEmissiveRadiance += fHue * vG.x * (0.06 + 0.10 * vBr + 1.7 * vNear);'
       : opts.cord ? 'totalEmissiveRadiance += fHue * vG.x * (0.12 + 2.4 * fungPulse(vDist) + 0.4 * vNear + vBig * (0.35 + 1.6 * fungPulse(vDist * 2.0 + 9.0)));'
-      : 'totalEmissiveRadiance += fHue * vG.x * (0.38 + 1.0 * vBr + 0.4 * vNear + 0.3 * fungPulse(vDist));'),
+      : 'totalEmissiveRadiance += fHue * vG.x * (0.38 + 1.0 * vBr + 0.4 * vNear + 0.3 * fungPulse(vDist));') + (opts.heart ? ' totalEmissiveRadiance += vec3(1.0, 0.22, 0.08) * (0.55 + 0.6 * vBr) * (0.75 * exp(-max(vCave.y, 0.0) * 1.1) + 0.5 * smoothstep(0.08, 0.0, abs(caveNoise(vec2(atan(vCave.x - vCave.z, vCave.x) * 6.0, vCave.y * 0.9)) - 0.5)) * smoothstep(3.6, 0.4, vCave.y));' : ''),
     // thin flesh lets the light under it through, and its edge catches what glows behind
     light: 'vec3 fV = normalize(vViewPosition); float fr = pow(1.0 - clamp(abs(dot(fV, normal)), 0.0, 1.0), 3.0); reflectedLight.indirectDiffuse += (caveLight(vCave, -caveN) * 0.35 + mix(fHue, vec3(0.6, 0.75, 1.0), 0.35) * fr * 0.20) * diffuseColor.rgb;',
   }, { side: THREE.DoubleSide, roughness: 0.6 });
@@ -138,6 +139,7 @@ const GROUND = /* glsl */`
   vec2 fPod = vec2(9.0, 0.0);
   if (fSp > 0.01) { vec2 q = fp * 2.3, i0 = floor(q); for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 i = i0 + vec2(float(x), float(y)), o = i + 0.5 + (vec2(caveHash(i), caveHash(i + 5.3)) - 0.5) * 0.75; float h = caveHash(i + 11.0) * step(0.28, caveHash(i + 2.0)), d = length(q - o) / (0.05 + 0.26 * h * h); if (d < fPod.x) fPod = vec2(d, h); } diffuseColor.rgb = mix(diffuseColor.rgb, (vec3(0.05, 0.035, 0.065) + fB.rgb * 0.03) * (0.6 + 0.8 * fn2), fSp * 0.85); }`;
 const ROCK = /* glsl */`
+  if (!isOrthographic && distance(cameraPosition.xz, uHero.xy) > 1.5) { float wd = distance(cameraPosition, vCave); if (wd < 2.6 && wd - 1.5 < fungDither(gl_FragCoord.xy) * 1.1) discard; }
   vec4 fA = fungA(vCave.xz), fB = fungB(vCave.xz); vec2 fq = vec2(vAl.x, vCave.y); float fn1 = caveNoise(fq * vec2(0.22, 0.5) + 3.0), fn2 = caveNoise(fq * 1.8), fn3 = caveNoise(fq * vec2(0.16, 0.32) + 40.0);
   // three grounds in great patches: bare stone, moss that lies on whatever leans back, and wet rock with water running down it
   float fUp = smoothstep(-0.25, 0.45, normalize(cross(dFdx(vCave), dFdy(vCave))).y * (gl_FrontFacing ? 1.0 : -1.0)), fMoss = smoothstep(0.5, 0.66, fn1 * 0.72 + fn2 * 0.3 + smoothstep(1.1, 0.0, vCave.y) * 0.3 + smoothstep(3.2, 4.4, vCave.y) * 0.25), fRun = smoothstep(0.52, 0.66, fn3 * 0.85 + fn2 * 0.15) * (1.0 - fMoss);
@@ -165,6 +167,8 @@ const view = {
       rough: 'roughnessFactor = mix(mix(roughnessFactor, 0.62, 0.4), 0.12, fWet);',
       emissive: `{ float soft = mix(0.45, 1.0, fWet); vec3 tx = max(srfCol.rgb, vec3(0.04)); diffuseColor.rgb *= mix(tx, vec3(1.0), soft) / tx; srfNrm.w = mix(srfNrm.w, 1.0, soft); normal = normalize(mix(normal, nonPerturbedNormal, soft * 0.9)); }      // moss, but not so rough; none of it under water
         totalEmissiveRadiance += fA.gba * fPit * (exp(-fR * 2.6) * (0.030 + fPl * 0.42 + fN * 0.10 + fB.a * (0.05 + 0.4 * fungPulse(fA.r * 2.0 + 9.0))) + exp(-fr * 7.0) * (0.03 + fPl * 0.35 + fN * 0.25));
+        // the lair's pillars burn in their roots: embers in the cracks, and the ground round them hot
+        for (int i = 0; i < 4; i++) if (uHearts[i].z > 0.0) { float hd = distance(fp, uHearts[i].xy) - 0.8 * uHearts[i].z; if (hd < 6.0) { float hb = 0.55 + 0.6 * fungBreath(uHearts[i].xy), cr = smoothstep(0.10, 0.0, abs(caveNoise(fp * 1.3 + 7.0) - 0.5)); totalEmissiveRadiance += (vec3(1.0, 0.20, 0.07) * (0.30 * exp(-max(hd, 0.0) * 0.55) + 0.9 * cr * exp(-max(hd, 0.0) * 0.8)) + vec3(0.9, 0.08, 0.22) * 0.10 * smoothstep(6.0, 1.0, hd)) * hb * (0.45 + 0.9 * fn2) * smoothstep(6.0, 3.0, hd); } }
         if (fSp > 0.01) { float pod = smoothstep(1.0, 0.2, fPod.x) * smoothstep(-0.3, 0.8, fPod.x + 0.25), halo = exp(-fPod.x * 1.1); totalEmissiveRadiance += fB.rgb * fSp * (pod * (0.10 + 0.35 * fungBreath(fp + fPod.y * 90.0) + 1.1 * fN) * (0.35 + fPod.y) + halo * 0.07 + 0.008); }
         float fE = smoothstep(1.1, 0.0, cf.g); totalEmissiveRadiance += mix(fB.rgb, vec3(1.0, 0.25, 0.10), 0.5) * fE * fE * (0.12 + 0.28 * fn2);`,
       light: /* glsl */`{ vec3 V = isOrthographic ? normalize(vec3(uCam.x, uPitch, uCam.y)) : normalize(cameraPosition - vCave);
@@ -192,12 +196,12 @@ const view = {
   models: {
     giant: ctx => grow(ctx, Geo.giant, { wall: 0.3, veil: 0.9, big: [0.35, 3.7, 0.75, 1.95] }),
     umbrella: ctx => grow(ctx, Geo.umbrella, { veil: 0.5, big: [0.4, 4.0, -0.25, 2.25] }),
-    trio: ctx => grow(ctx, Geo.trio, { wall: 0.6, veil: 0.6, mixed: 1 }, { cast: false }),
+    trio: ctx => grow(ctx, Geo.trio, { wall: 0.6, veil: 0.6, mixed: 1, whole: 0.75 }, { cast: false }),
     shelves: ctx => grow(ctx, Geo.shelves, { wall: 0.3, veil: 0.6 }, { cast: false }),
     coral: ctx => grow(ctx, Geo.coral, { wall: 0.7 }, { cast: false }),
     puffs: ctx => grow(ctx, Geo.puffs, {}, { cast: false }),
     lantern: ctx => grow(ctx, Geo.lantern, { lamp: 1, wall: 0.45, veil: 0.3 }, { cast: false }),
-    pillar: ctx => grow(ctx, Geo.pillar, { veil: 1.4, tall: 4.3, whole: 1.2 }),
+    pillar: ctx => grow(ctx, Geo.pillar, { veil: 1.4, tall: 4.3, whole: 1.2, heart: 1 }),
     mother: ctx => { const n = ctx.floor.rooms.at(-1), p = ctx.floor.props.find(p => p.name === 'mother'), len = Math.hypot(n.cx - p.x, n.cz - p.z); p.rot = Math.atan2(n.cx - p.x, n.cz - p.z); return [{ geometry: Geo.motherStem(rng(5), len, 10.4).geometry(ctx.keep), material: flesh(ctx, { veil: 2.2, tall: 7.2, wall: 0.02 }) }]; },
     parcels: ctx => { const [box, g] = Geo.parcels(rng(77)); return [{ geometry: box.geometry(ctx.keep), material: paper(ctx) }, { geometry: g.geometry(ctx.keep), material: flesh(ctx, {}), cast: false }]; },
     desk: ctx => { const [w, p, g] = Geo.desk(rng(99)); return [{ geometry: w.geometry(ctx.keep), material: ctx.parts.fwood ||= ctx.material({ surface: 'srfw_timber', key: 'fwood' }, { side: THREE.DoubleSide }) }, { geometry: p.geometry(ctx.keep), material: paper(ctx) }, { geometry: g.geometry(ctx.keep), material: flesh(ctx, {}), cast: false }, sign(ctx)]; },
@@ -209,11 +213,11 @@ const view = {
     CALM.clear(); for (const p of [...floor.lights.map(l => [l, 1.7]), ...floor.props.filter(p => /shelves|desk|mother|giant/.test(p.name)).map(p => [p, p.name === 'mother' ? 4.5 : p.name === 'shelves' ? 2.2 : 1.8])]) { const [o, R] = p, q = Math.ceil(R + 1.5); for (let j = -q; j <= q; j++) for (let i = -q; i <= q; i++) { const x = Math.round(o.x) + i, z = Math.round(o.z) + j, v = smooth(R, R + 1.5, Math.hypot(x - o.x, z - o.z)), k = calmKey(x, z); if (v < (CALM.get(k) ?? 1)) CALM.set(k, v); } }
     // one great pool a room under its giant; the rest is there to be seen, not to light
     for (const p of floor.props) { const n = roomAt(floor, p.x, p.z), fx = Math.sin(p.rot), fz = Math.cos(p.rot), add = (d, y, color, power, reach, more) => out.push({ x: p.x + fx * d, z: p.z + fz * d, y, color, power, reach, steady: true, ...more });
-      if (p.name === 'giant') p.key ? add(1.9, 3.2, c(n, 0), 3.1, 11.5) : add(1.3, 3.3 * p.s, c(n, 0), 0.55, 6);
+      if (p.name === 'giant') p.key ? add(1.9, 3.2, c(n, 0), n.type === 'lair' ? 2.5 : 3.1, n.type === 'lair' ? 9.5 : 11.5) : add(1.3, 3.3 * p.s, c(n, 0), 0.55, 6);
       else if (p.name === 'umbrella') out.push({ x: p.x + 0.6, z: p.z, y: 3.4, color: c(n, 0), power: 0.95, reach: 7, steady: true });
       else if (p.name === 'coral') add(0.5, 0.8, c(n, 1), 0.55, 5.5);
       else if (p.name === 'puffs') out.push({ x: p.x, z: p.z, y: 0.7, color: c(n, 1), power: 0.18, reach: 3.5, steady: true, real: false });
-      else if (p.name === 'pillar') { for (const a of [0.8, 3.9]) out.push({ x: p.x + Math.cos(a) * 1.8, z: p.z + Math.sin(a) * 1.8, y: 1.6, color: c(n, 1), power: 3.2, reach: 8.5, steady: true }); }
+      else if (p.name === 'pillar') { for (const a of [0.8, 3.9]) out.push({ x: p.x + Math.cos(a) * 1.8, z: p.z + Math.sin(a) * 1.8, y: 1.6, color: c(n, 1), power: 5, reach: 7.5, steady: true }); }
       else if (p.name === 'desk') add(1.4, 2.4, '#ffb070', 1.1, 7);
       else if (p.name === 'mother') { add(3.4, 3, c(n, 0), 2.6, 13); }
     }
@@ -356,7 +360,7 @@ function build(ctx) {
     const g = keep(new THREE.CylinderGeometry(1.55, 2.5, 3.3, 26, 1, true).translate(0, 1.7, 0));
     const m = keep(new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { ...ctx.U, ...U },
       vertexShader: `${GL(ctx)}\n varying vec3 vH, vN, vV; varying float vY, vB, vFar; void main() { vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0); vec2 o = instanceMatrix[3].xz, fn = normalize(instanceMatrix[2].xz); vH = fungA(o).gba; vB = fungBreath(o); vFar = isOrthographic ? 1.0 : smoothstep(2.6, 5.5, distance(cameraPosition.xz, o)); vY = uv.y * (1.0 - uCut * smoothstep(0.32, -0.05, dot(fn, uCam))); vec4 v = viewMatrix * w; vN = normalize(mat3(viewMatrix) * mat3(instanceMatrix) * normal); vV = isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(-v.xyz); gl_Position = projectionMatrix * v; }`,
-      fragmentShader: 'varying vec3 vH, vN, vV; varying float vY, vB, vFar; void main() { float e = pow(abs(dot(normalize(vN), normalize(vV))), 1.7); gl_FragColor = vec4(vH * e * vY * vY * vFar * (0.05 + 0.15 * vB), 1.0); }' }));
+      fragmentShader: 'varying vec3 vH, vN, vV; varying float vY, vB, vFar; void main() { float e = pow(abs(dot(normalize(vN), normalize(vV))), 1.7); gl_FragColor = vec4(vH * e * vY * vY * smoothstep(1.0, 0.62, vY) * 1.5 * vFar * (0.05 + 0.15 * vB), 1.0); }' }));
     ctx.instances('shaft', [{ geometry: g, material: m, order: 4, receive: false }], it, { cast: false });
     const P = [], S = [], n = low ? 9 : 26; for (const p of it) for (let i = 0; i < n; i++) { P.push(p.x, p.s, p.z); S.push(r(), r(), r()); }
     dots(ctx, 'puffs', P.length / 3, { position: [P, 3], aS: [S, 3] }, /* glsl */`attribute vec3 aS; varying vec3 vC; varying float vA; void main() {
