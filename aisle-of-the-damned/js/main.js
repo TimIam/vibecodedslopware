@@ -41,6 +41,8 @@ import * as UIDebug from './ui-debug.js';     // F9 debug menu with ?debug: look
 import { createFolkView } from './townsfolk-view.js';   // townsfolk and gate guards near the camera (js/townsfolk.js)
 import * as UIFish from './ui-fishing.js';   // Fishing and Cooking: the panel, the eating bar, the craft window's pages (js/ui-fishing.js)
 import { createFishingView } from './fishing-view.js';   // the rod, the bobber, the camp fire (js/fishing-view.js)
+import { buildPatch, buildMushroom } from './mushroom-models.js';   // the wild mushrooms on the ground
+import { hashStr } from './rng.js';
 import * as UITravel from './ui-travel.js';   // the Loading Dock window and the trolley under the hero (js/ui-travel.js)   // sound: the adaptive score, ambience and every effect, all synthesized (js/audio*.js)
 
 const $ = s => document.querySelector(s);
@@ -301,12 +303,12 @@ function syncEntities(dt) {
   for (const g of G.ground) keep('g' + g.id, () => {
     const grp = new THREE.Group();
     const model = g.item.type === 'good' ? D.GOODS[g.item.id] && 'good_' + g.item.id : g.item.type === 'mat' ? 'good_bone_meal' : 'loot_crate';
-    grp.add(spawn(model || 'loot_crate', { scale: g.item.type === 'gear' ? 0.45 : 1 }));
+    grp.add(g.item.type === 'mat' && (I.isUnidentified(g.item) || I.isMushroom(g.item.id)) ? buildMushroom(g.item) : spawn(model || 'loot_crate', { scale: g.item.type === 'gear' ? 0.45 : 1 }));   // a mushroom lies there as itself, not in a sack
     grp.position.set(g.x, 0, g.z); return grp;   // the rarity beam is drawn by js/vfx.js
   });
   for (const c of G.chests) { const o = keep('ch' + c.id, () => { const o = spawn(c.kind === 'chest' ? 'loot_chest' : 'loot_crate'); o.position.set(c.x, 0, c.z); return o; }); o.visible = !c.opened; }
   if (G.mode === 'field' && G.zone) for (const n of G.zone.nodes) {
-    const o = keep('n' + n.id, () => { const m = spawn(n.kind === 'herb' ? 'node_herb' : n.kind === 'mushroom' ? 'good_mushroom_caps' : 'node_ore', { scale: n.kind === 'herb' ? 1.7 : n.kind === 'mushroom' ? 2.6 : 1.25 }); m.position.set(n.x, 0, n.z); m.rotation.y = n.x * 1.7; return m; });   // mushroom: a placeholder until Codex's node_mushroom
+    const o = keep('n' + n.id, () => { const m = n.kind === 'mushroom' ? buildPatch(n.tier, hashStr(G.zoneId + n.id)) : spawn(n.kind === 'herb' ? 'node_herb' : 'node_ore', { scale: n.kind === 'herb' ? 1.7 : 1.25 }); m.position.set(n.x, 0, n.z); m.rotation.y = n.x * 1.7; return m; });
     o.visible = G.nodeReady(n);
   }
   for (const b of G.bodiesShown?.() || []) { const o = keep('body' + b.id, () => bodyMarker(G.bodies().includes(b))); o.position.set(b.x, 0, b.z); o.userData.beam.material.opacity = 0.28 + 0.12 * Math.sin(G.time * 3); }

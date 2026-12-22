@@ -1134,8 +1134,8 @@ export function createVfx({ scene, camera, G, objOf, quality = null }) {
         if (!N) { N = { ready: G.nodeReady(o) }; nodeRec.set(o, N); }
         else if (check) { const r = G.nodeReady(o); if (N.ready && !r && d2 < 25) gatherFx(o); N.ready = r; }
         if (!N.ready) continue;
-        const herb = o.kind === 'herb'; PD.immFlat(DC.ring, o.x, 0.055, o.z, 1.7, 1.7, now * 0.3, herb ? 0x9cff7a : 0xc8e4ff, 0.42 + 0.14 * Math.sin(now * 2.2 + o.x), 0.3);
-        for (let k = 0; k < 2; k++) glint(o.x, 0.35, 1.2, o.z, 1.1, herb ? 0xe4ffb0 : 0xe8f6ff, 0.62, k, 0.85);
+        const herb = o.kind === 'herb', mush = o.kind === 'mushroom' && MUSH[o.tier - 1]; PD.immFlat(DC.ring, o.x, 0.055, o.z, mush ? 2.3 : 1.7, mush ? 2.3 : 1.7, now * 0.3, mush || (herb ? 0x9cff7a : 0xc8e4ff), 0.42 + 0.14 * Math.sin(now * 2.2 + o.x), 0.3);
+        for (let k = 0; k < 2; k++) glint(o.x, 0.35, 1.2, o.z, 1.1, mush || (herb ? 0xe4ffb0 : 0xe8f6ff), 0.62, k, 0.85);
       }
     }
     // skinnable corpses glint too
@@ -1177,9 +1177,11 @@ export function createVfx({ scene, camera, G, objOf, quality = null }) {
     if (hero.alive && hero.moving && !hero.stealthed) { stepT -= dt; if (stepT <= 0) { stepT = 0.2; const i = spr(SP.smokeB, hero.x + rs(0.15), 0.12, hero.z + rs(0.15), rs(0.3), 0.5, rs(0.3), 0.5, 0.25, 0.7, COL.dust, dim(COL.dust, 0.75), 0.5, 0); PS.rot[i] = rnd(TAU); PS.fin[i] = 0.1; } }
   }
   const HZN = new WeakMap();
+  const MUSH = [0xffd8a0, 0xc8a0ff, 0x90ffc0, 0xff9a50, 0x90dcff];     // a mushroom patch glints by its tier
   function gatherFx(o) {
-    const herb = o.kind === 'herb', c = herb ? 0x9cff7a : 0xc8e4ff; rel = 1;
-    if (herb) { flutter(o.x, 0.6, o.z, 12, SP.leaf, 0x8ee060, 3.4, 0.28, 1.4); chunks(o.x, 0.3, o.z, 5, 0x6a4a30, 3, 0.1); puffs(o.x, 0.2, o.z, 3, 0x9a8a60, 1, 0.5); }
+    const mush = o.kind === 'mushroom' && MUSH[o.tier - 1], herb = o.kind === 'herb', c = mush || (herb ? 0x9cff7a : 0xc8e4ff); rel = 1;
+    if (mush) { chunks(o.x, 0.3, o.z, 5, 0x6a4a30, 3, 0.1); puffs(o.x, 0.35, o.z, 7, c, 1.3, 0.6); }      // a breath of spores, not splinters of rock
+    else if (herb) { flutter(o.x, 0.6, o.z, 12, SP.leaf, 0x8ee060, 3.4, 0.28, 1.4); chunks(o.x, 0.3, o.z, 5, 0x6a4a30, 3, 0.1); puffs(o.x, 0.2, o.z, 3, 0x9a8a60, 1, 0.5); }
     else { for (let k = 0; k < 9; k++) SD.throw(k % 3 ? 'chunk' : 'shard', SP.white, o.x, 0.7, o.z, rs(4), rnd(3, 6), rs(4), k % 3 ? 0.2 : 0.4, k % 3 ? 0x8a90a0 : 0xbfe4ff, rnd(1.2, 1.8)); sparks(o.x, 0.6, o.z, 10, 0xffffff, 0xffd070, 7, 0.1, 0.4); puffs(o.x, 0.3, o.z, 4, 0xb8b2a6, 1.2, 0.6, 0.5, 0.5, 0.9); }
     burst(o.x, 0.7, o.z, 1.9, c, 0.2); ringG(o.x, o.z, 0.5, 4, c, 0.45, 0.9);
     rise(o.x, o.z, 8, SP.sparkle, c, 0.8, 0.3, 1.2, 0.36, 0.9, -1, 0.4, 2);
