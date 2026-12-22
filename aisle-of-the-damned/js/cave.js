@@ -341,7 +341,7 @@ function attempt(seed, k, spec, plan) {
 //   spec.props  [{ name, r, where, per, s: [min, max], rooms: ['den', ...], cluster, face }]
 //     r      what stops feet, in metres at scale 1 (0: walk through it)      per   how many on 100 m2 of floor
 //     where  'wall' (its back to the rock), 'floor' (anywhere but the middle of the way), 'edge' (along a pit), 'tunnel'
-//     cluster  how many stand together (default 1)
+//     cluster  how many stand together (default 1)      tries  look this hard, and until it stands (else 40 looks each, and a blocked spot counts)
 //   spec.lights { every, y, out, colors: [..], name }     lamps along the walls, one each `every` metres
 // Boss rooms keep their middle clear. Whatever would close the way is taken out again.
 export function dressCave(floor, spec) {
@@ -364,7 +364,7 @@ export function dressCave(floor, spec) {
   const area = floor.rooms.reduce((a, n) => a + n.area, 0);
   for (const P of spec.props || []) {
     let want = Math.round((P.per ?? 1) * area / 100);
-    for (let t = 0; t < want * 40 && want > 0; t++) {
+    for (let t = 0; t < want * (P.tries || 40) && want > 0; t++) {
       const n0 = P.where === 'tunnel' ? null : r.pick(floor.rooms); let x, z;
       if (n0) { const a = r() * TAU, q = Math.sqrt(r()) * (n0.r + 1); x = n0.cx + Math.cos(a) * q; z = n0.cz + Math.sin(a) * q; }
       else { const l = r.pick(floor.links), m = r.int(0, l.pts.length - 2), u = r(), a = l.pts[m], b = l.pts[m + 1]; x = lerp(a[0], b[0], u) + (r() - 0.5) * l.w; z = lerp(a[1], b[1], u) + (r() - 0.5) * l.w; }
@@ -375,6 +375,7 @@ export function dressCave(floor, spec) {
       const back = P.where === 'wall' ? (P.gap ?? Math.max(0.35, R * 0.9)) : 0;
       if (P.where === 'wall' || (P.where === 'tunnel' && P.r)) { const d = rockAt(floor, x, z); if (d < 0 || d > 5) continue; const [gx, gz] = gradient(floor, floor.rock, x, z); if (!gx && !gz) continue; const m = back || R + 0.15; x += gx * (m - d); z += gz * (m - d); if (Math.abs(rockAt(floor, x, z) - m) > 0.5) continue; rot = Math.atan2(gx, gz) + (P.face === false ? (r() - 0.5) * 6 : (r() - 0.5) * 0.4); }
       if (P.where === 'edge') { const d = pitAt(floor, x, z); if (d < 0 || d > 3.5) continue; const [gx, gz] = gradient(floor, floor.pit, x, z), m = R + 0.3; x += gx * (m - d); z += gz * (m - d); if (rockAt(floor, x, z) < 0.4) continue; rot = Math.atan2(-gx, -gz); }
+      const had = floor.props.length;
       for (let c = 0; c < (P.cluster || 1); c++) {
         const cx = x + (c ? (r() - 0.5) * 2.4 : 0), cz = z + (c ? (r() - 0.5) * 2.4 : 0), cs = c ? s * (0.5 + r() * 0.4) : s, cR = (P.r || 0) * cs;
         if (rockAt(floor, cx, cz) < (P.where === 'wall' ? 0.1 : 0.2) || pitAt(floor, cx, cz) < cR + 0.2 || !free(cx, cz, Math.max(0.25, cR))) continue;
@@ -384,7 +385,7 @@ export function dressCave(floor, spec) {
         if (cR > 0) { addSolid(floor, { x: cx, z: cz, r: cR, prop: floor.props.length - 1 }); }
         if (cR > 0 || P.space) floor.busy.push([cx, cz, Math.max(cR, P.space || 0)]);
       }
-      want--;
+      if (!P.tries || floor.props.length > had) want--;
     }
   }
   // the test: everything that could be walked to before must still be (a square metre here or there behind a prop is fine)
