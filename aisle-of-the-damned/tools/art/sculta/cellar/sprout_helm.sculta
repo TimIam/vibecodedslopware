@@ -1,0 +1,5 @@
+# Sproutling Guard: the visor, a curved plate with an eye slit and breathing holes. Faces -y, wraps radius 0.27 about z.
+_s = cyl(0.285,0.3,28) | cut(cyl(0.25,0.4,28)) | cut(box(0.8,0.6,0.5), at=(0,0.24,0)) 
+visor = _s | cut(box(0.44,0.5,0.052), at=(0,-0.25,0.045)) | cut(box(0.03,0.4,0.11), at=[(0.0,-0.25,-0.055),(0.075,-0.25,-0.05),(-0.075,-0.25,-0.05),(0.148,-0.25,-0.04),(-0.148,-0.25,-0.04)])
+nose = extrude2d([(-0.032,0.17),(0.032,0.17),(0.045,0.05),(0.012,-0.14),(-0.012,-0.14),(-0.045,0.05)],0.0,0.045) | bevel(top_rim,0.012) | rot(90,0,0) | move(0,-0.265,0)
+hinges = cyl(0.05,0.03,10,axis=x) | bevel(sharp,0.008) | move(0.283,-0.03,0.02) | mirror(x)

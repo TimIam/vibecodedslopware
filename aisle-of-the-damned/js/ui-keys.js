@@ -17,7 +17,9 @@ export const ACTIONS = [
   { id: 'down', label: 'Walk down', group: 'Movement', keys: ['s', 'arrowdown'] },
   { id: 'left', label: 'Walk left', group: 'Movement', keys: ['a', 'arrowleft'] },
   { id: 'right', label: 'Walk right', group: 'Movement', keys: ['d', 'arrowright'] },
+  { id: 'careful', label: 'Tread carefully (hold, in dungeons)', group: 'Movement', keys: ['z'] },
   { id: 'mount', label: 'Ride the trolley', group: 'Movement', keys: ['x'] },
+  { id: 'camera', label: 'Camera: above / behind / first person', group: 'Movement', keys: ['v'] },
   { id: 'skill1', label: 'Skill 1', group: 'Combat', keys: ['1'] },
   { id: 'skill2', label: 'Skill 2', group: 'Combat', keys: ['2'] },
   { id: 'skill3', label: 'Skill 3', group: 'Combat', keys: ['3'] },
@@ -50,7 +52,7 @@ export const ACTIONS = [
   { id: 'mutemusic', label: 'Mute music', group: 'Sound', keys: ['n'] },
 ];
 // shown in the key list, not rebindable
-export const FIXED = [['Chat', ['Enter'], '/ starts a command'], ['Close windows, drop target', ['Esc'], 'then the game menu'], ['Walk, attack, use', ['Click'], ''], ['Zoom', ['Wheel'], ''], ['Cards held back in a fight', ['Shift+Tab'], 'arrows, Enter opens, Del dismisses']];
+export const FIXED = [['Chat', ['Enter'], '/ starts a command'], ['Close windows, drop target', ['Esc'], 'then the game menu'], ['Walk, attack, use', ['Click'], ''], ['Zoom', ['Wheel'], 'all the way in from behind you: first person'], ['Turn the camera', ['Alt', 'Middle button'], 'hold and move the mouse; tap Alt twice for the usual view'], ['Look around', ['Right drag'], 'in third and first person'], ['Cards held back in a fight', ['Shift+Tab'], 'arrows, Enter opens, Del dismisses']];
 const RESERVED = new Set(['escape', 'enter', '/', 'shift', 'control', 'alt', 'altgraph', 'meta', 'capslock', 'numlock', 'scrolllock', 'contextmenu', 'dead', 'unidentified', 'process', 'os', '']);
 const ACT = Object.fromEntries(ACTIONS.map(a => [a.id, a]));
 const NAMES = { space: 'Space', arrowup: '\u2191', arrowdown: '\u2193', arrowleft: '\u2190', arrowright: '\u2192', tab: 'Tab', backspace: 'Bksp', delete: 'Del', insert: 'Ins', pageup: 'PgUp', pagedown: 'PgDn', home: 'Home', end: 'End', '`': '`' };
@@ -101,6 +103,8 @@ export function chord(ev) {
   if (m) b = m[1].toLowerCase();
   return [...MODS.filter(x => ev[x + 'Key']), b].join('+');
 }
+/** The bare key of an event whose letter Alt may have changed (a Mac's Option + W is a sum sign). */
+export const plain = ev => { const m = String(ev?.code || '').match(/^(?:Digit|Numpad|Key)([0-9A-Z])$/); return m && ev.altKey ? m[1].toLowerCase() : norm(ev); };
 const isChord = k => split(k)[0].length > 0;
 export const actionOf = key => rev.get(key) || null;
 export const keysOf = id => (binds[id] || []).filter(Boolean);

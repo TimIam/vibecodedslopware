@@ -23,13 +23,16 @@ const RES_LABEL = { mana: 'Mana', stamina: 'Stamina', energy: 'Energy', rage: 'R
 // Models that exist in assets/blockout (anything else a world.js monster names gets a tinted stand-in, so the
 // client never asks the server for a GLB that is not there).
 export const BLOCKOUT_MODELS = new Set(['boss_forklift_wyrm', 'boss_freezerburn', 'boss_lich', 'boss_mother_mycel', 'boss_root_king',
+  'mon_freezer_frostling', 'mon_freezer_yeti', 'mon_icebound_cultist', 'mon_glacial_skitterer',      // the Freezer Aisle's own (tools/art/mon_freezer.py)
   'mon_bat', 'mon_frostling', 'mon_ghoul', 'mon_golem', 'mon_imp', 'mon_mimic', 'mon_rat', 'mon_skeleton', 'mon_slime', 'mon_sporeling',
   'mon_turnip', 'customer_adventurer', 'customer_disguised', 'customer_villager', 'staff_barker', 'staff_cashier', 'staff_guard',
   'staff_janitor', 'staff_stocker', 'reuse_endgame_boss', 'loot_crate', 'fix_cart',
+  'boss_odd_sock', 'boss_heap_of_unclaimed',      // tools/art/mon_bosses_lost.py
   // the finished monster pass (tools/art/monsters.py) covers every family model, so none of these need a stand-in now
   'mon_wolf', 'mon_boar', 'mon_crow', 'mon_wasp', 'mon_spider', 'mon_crab', 'mon_scarecrow', 'mon_shrunken', 'mon_repossessor', 'mon_bandit',
   'mon_vane_enforcer', 'mon_clockwork', 'mon_gremlin', 'mon_dustling', 'mon_wisp', 'mon_eel', 'mon_treant', 'mon_yeti', 'mon_drake',
-  'mon_lost_umbrella', 'boss_lost_and_found', 'boss_doorbuster', 'boss_loss_leader', 'boss_liquidator']);
+  'mon_deep_sporeling', 'mon_spore_hulk', 'mon_deep_glowbat', 'mon_morel_stalker',      // the Fungal Deeps (tools/art/mon_deeps.py)
+  'mon_lost_umbrella', 'boss_lost_and_found', 'boss_doorbuster', 'boss_loss_leader', 'boss_liquidator', 'mon_pantry_skeleton', 'mon_pantry_ghoul', 'mon_ecto_spill', 'mon_marrow_hound', 'mon_warehouse_imp', 'mon_slag_golem', 'mon_ember_hound', 'mon_night_crew', 'mon_umbrella', 'mon_suitcase', 'mon_dust_bunnies', 'mon_forgotten_coat', 'mon_sock_serpent', 'mon_shutter_guard', 'mon_bargain_fiend', 'mon_shadow_shopper', 'mon_clearance_mannequin', 'mon_feral_cart', 'mon_hollow_tater', 'mon_spud_brute', 'mon_sproutling_guard', 'mon_brine_slime', 'old_spudsworth', 'mama_brine', 'boss_gillmaster_fenn', 'boss_puffball_choir', 'boss_shelf_sentinel', 'boss_gristle', 'boss_kindling_foreman', 'boss_pallet_colossus', 'boss_rimejaw', 'boss_sister_slush']);
 const STAND_IN = {
   mon_wolf: ['mon_rat', 1.6], mon_boar: ['mon_rat', 1.7], mon_crow: ['mon_bat', 1], mon_wasp: ['mon_bat', 0.7], mon_spider: ['mon_rat', 1.1],
   mon_crab: ['mon_mimic', 0.7], mon_scarecrow: ['mon_skeleton', 1.1], mon_shrunken: ['customer_disguised', 1], mon_repossessor: ['customer_disguised', 1.1],
@@ -98,6 +101,7 @@ export function nearby(w, x, z, r) {
 // Every entity of a camp (a world.js camp id), wherever it has wandered.
 export const campMembers = (w, camp) => grid(w).camps.get(camp) || [];
 
+export { decorate as dress };
 function decorate(e, extra = {}) {
   if (!Object.getOwnPropertyDescriptor(e, 'z')) {
     Object.defineProperty(e, 'z', { get() { return this.y; }, set(v) { this.y = v; }, enumerable: true, configurable: true });
@@ -309,7 +313,7 @@ export function makeMonster(w, def, { x = 0, z = 0, level, team = TEAM.monsters,
     kind: 'monster', def, monId: def.id, rank: champion ? 'champion' : (rank || def.rank || 'normal'), boss: (rank || def.rank) === 'boss', champion: champion || def.rank === 'champion',
     model: cm.model, scale: (def.scale || 1) * cm.scale, tint: def.tint || null, hit: st.hit, specials: abil.filter(a => a.special), cdx: {},
     ccResist: Object.fromEntries(Object.entries(def.cc || {}).map(([k, v]) => [k, CC_RESIST_MULT[v] ?? 1])),
-    home: [x, z], camp, aggroR: ranged ? 12 : 9, dungeon, ranged,
+    home: [x, z], camp, aggroR: def.aggro || (ranged ? 12 : 9), dungeon, ranged,
   });
 }
 
@@ -352,7 +356,7 @@ export const REASONS = { cooldown: 'Not ready yet', gcd: null, resource: 'Not en
 
 // Monster AI: aggro the nearest visible enemy, call the camp, chase, use skills, flee/enrage/summon, leash home.
 export function stepMonster(w, m, dt, move, hooks = {}) {
-  if (!m.alive || m.ai === 'scripted') return;
+  if (!m.alive || m.puppet || m.ai === 'scripted') return;      // puppet: another player's game runs it (js/dungeon-share.js)
   if (m.evading) {
     const [hx, hz] = m.home, d = Math.hypot(hx - m.x, hz - m.z);
     if (d < 0.5) { m.evading = false; m.hp = m.maxHp; m.auras = m.auras.filter(a => a.key !== 'evade'); m.cdx = {}; m.fled = m.enraged = m.summoned = false; return; }
@@ -447,7 +451,7 @@ const bodyR = e => Math.min(1.6, Math.max(0.45, 0.55 * (e.def?.scale || 1)));
 export function separateMonsters(w, dt, move, maxSpeed = 2.5) {
   const all = w.entities.filter(e => e.alive && e.kind === 'monster');
   for (const m of all) {
-    if (m.autoTarget == null || m.ai === 'scripted' || m.boss || m.dungeonBoss || m.evading || m.casting || m.fleeT > 0 || C.isImmobile(w, m) || C.hasCC(w, m, 'fear')) continue;
+    if (m.puppet || m.autoTarget == null || m.ai === 'scripted' || m.boss || m.dungeonBoss || m.evading || m.casting || m.fleeT > 0 || C.isImmobile(w, m) || C.hasCC(w, m, 'fear')) continue;
     // the direction along the circle around its target (none: no target to keep a distance to, push freely)
     const t = C.byId(w, m.autoTarget);
     const rx = t && t.alive ? m.x - t.x : 0, rz = t && t.alive ? m.z - t.z : 0, rl = Math.hypot(rx, rz);
@@ -570,14 +574,14 @@ export function recoveryDelay(w,e) { return Math.max(0, COMBAT.healDelay - (w.t 
 export function stepWorld(w, dt) {
   for (const e of w.entities) { if (e.swing > 0) e.swing = Math.max(0, e.swing - dt); }
   // out-of-combat regeneration for players and companions (combat.js has none)
-  for (const e of w.entities) if (e.alive && !e.isMonster && !e.isPet && w.t - e.lastCombatAt > COMBAT.healDelay && e.hp < e.maxHp) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * COMBAT.healRate * dt);
+  for (const e of w.entities) if (e.alive && !e.puppet && !e.isMonster && !e.isPet && w.t - e.lastCombatAt > COMBAT.healDelay && e.hp < e.maxHp) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * COMBAT.healRate * dt);
   const held = w.entities.filter(e => e.move).map(e => [e, e.x, e.y]);
   C.step(w, dt);
   for (const [e, x, y] of held) { e.x = x; e.y = y; }          // the caller already moved these with collision
   // hazards on the ground (Fire Breath's burning path ...)
   for (const h of w.hazards) {
     h.tick = (h.tick || 0) - dt;
-    if (h.tick > 0) continue;
+    if (h.tick > 0 || h.puppet) continue;
     h.tick = 1;
     const src = C.byId(w, h.src);
     for (const o of w.entities) if (o.alive && src && o.team !== src.team && Math.hypot(o.x - h.x, o.y - h.z) <= h.r) C.dealDamage(w, src, o, h.dps, { school: 'magic', direct: false, ability: h.label || 'burn' });
@@ -595,8 +599,8 @@ export function stepWorld(w, dt) {
         if (s && t && ev.direct !== false && ev.ability !== 'fire_breath' && !STATUS_SPEED[ev.ability]) {
           s.face = Math.atan2(t.x - s.x, t.y - s.y); s.swing = Math.max(s.swing, 0.3);
         }
-        w.fx.push({ type: 'dmg', id: ev.tgt, src: ev.src, amount: ev.amount, crit: ev.crit, ability: ev.ability, direct: ev.direct, ...p }); break;
-      case 'heal': if (ev.amount >= 1) w.fx.push({ type: 'heal', id: ev.tgt, src: ev.src, amount: ev.amount, ...p }); break;
+        w.fx.push({ type: 'dmg', id: ev.tgt, src: ev.src, amount: ev.amount, crit: ev.crit, ability: ev.ability, direct: ev.direct, pre: ev.pre, ...p }); break;
+      case 'heal': if (ev.amount >= 1) w.fx.push({ type: 'heal', id: ev.tgt, src: ev.src, amount: ev.amount, pre: ev.pre, ...p }); break;
       case 'cc': w.fx.push({ type: 'cc', id: ev.tgt, src: ev.src, kind: ev.kind, dur: ev.dur, dr: ev.dr, ...p }); break;
       case 'immune': w.fx.push({ type: 'text', id: ev.tgt, text: ev.why === 'dr' ? 'IMMUNE (DR)' : 'IMMUNE', ...p }); break;
       case 'dodge': w.fx.push({ type: 'text', id: ev.tgt, text: 'DODGE', ...p }); break;

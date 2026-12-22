@@ -6,7 +6,7 @@
 // (or false: none), surfaces.wall.skirt (0: none, 1: as here), surfaces.wall.pilasters: false, look.light.shafts: false,
 // surfaces.pit.mist: false, pack.bridge. look.portal / look.exit / look.door / look.light.shaft are colours.
 import * as THREE from 'three';
-import { sample, gradient, segDist, pitAt, rockAt, bridgeAt } from './cave.js';
+import { sample, pitAt, rockAt, doorOf } from './cave.js';
 import { caveU, CAVE_GLSL, caveMaterial, TRAIL } from './cave-light.js';
 
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, TAU = Math.PI * 2;
@@ -48,7 +48,7 @@ const POINTS = { vertex: /* glsl */`
     void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float a; vec3 c = vC;
       #ifdef FLAME
         float y = (1.0 - gl_PointCoord.y), t = uTimeC * 2.4 + vS * 17.0, w = (nz(vec2(p.x * 2.2, y * 3.0 - t)) - 0.5) * y * 1.1, x = p.x + w; float body = 1.0 - smoothstep(0.0, 0.48 * pow(1.0 - y, 0.65) * smoothstep(0.02, 0.2, y) + 0.02, abs(x)); float core = 1.0 - smoothstep(0.0, 0.3 * pow(1.0 - y, 1.1) * smoothstep(0.03, 0.18, y) + 0.01, abs(x));
-        a = body * smoothstep(1.0, 0.5, y + nz(vec2(x * 4.0, y * 5.0 - t * 1.5)) * 0.35); c = mix(vC, vC * 0.45 + vec3(0.55), core) * (3.2 + core * 3.4); a += 0.13 * pow(max(0.0, 1.0 - length(p)), 2.0);
+        a = body * smoothstep(1.0, 0.5, y + nz(vec2(x * 4.0, y * 5.0 - t * 1.5)) * 0.35); c = mix(vC * vC, vC * 0.6 + vec3(0.4), core * core) * (2.0 + core * 2.6); a += 0.13 * pow(max(0.0, 1.0 - length(p)), 2.0);
       #else
         a = pow(max(0.0, 1.0 - length(p)), 1.8); c *= 5.0;
       #endif
@@ -66,25 +66,15 @@ export function points(ctx, items, kind = 'FLAME') {
 }
 
 // ------------------------------------------------------------------ the ways through, decided before the light is baked
-/** The mouth of a hall where it comes into a room: { x, z, rot (the way in), w, boss, room }, at its narrowest, or null. */
-export function doorOf(floor, link, room) {
-  const p = link.b === room.i ? link.pts : [...link.pts].reverse(); let best = null, bs = 1e9;
-  for (let i = p.length - 1; i > 0; i--) { const a = p[i - 1], b = p[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]), dx = (b[0] - a[0]) / L, dz = (b[1] - a[1]) / L;
-    for (let t = 0; t < L; t += 0.25) { const x = a[0] + dx * t, z = a[1] + dz * t, d = Math.hypot(x - room.cx, z - room.cz); if (d < room.r * 0.75 || d > room.r + 6 || pitAt(floor, x, z) < 2.4) continue; const s = rockAt(floor, x, z) + 0.14 * Math.abs(d - room.r - 0.5); if (s < bs) { bs = s; best = [x, z, dx, dz]; } } }
-  if (!best) return null; let [x, z, dx, dz] = best, w = 0;
-  for (let t = 0; t < 3; t++) {      // square to the hall: across from one wall to the other the shortest way
-    let bw = 1e9, ba = 0, bm = 0; const a0 = Math.atan2(dx, dz); for (let q = -4; q <= 4; q++) { const a = a0 + q * 0.12, nx = Math.cos(a), nz = -Math.sin(a), go = s => { let u = 0; while (u < 6 && rockAt(floor, x + nx * u * s, z + nz * u * s) > 0) u += 0.1; return u; }, l = go(-1), g = go(1); if (l + g < bw) { bw = l + g; ba = a; bm = (g - l) / 2; } }
-    x += Math.cos(ba) * bm; z -= Math.sin(ba) * bm; dx = Math.sin(ba); dz = Math.cos(ba); w = bw;
-  }
-  return w > 2.2 && w < 7.5 ? { x, z, rot: Math.atan2(dx, dz), w, boss: room.type === 'boss', room } : null;
-}
-export function plan(floor, { theme, look, pack }) {
+export function plan(floor, { theme, look, pack, arena = false }) {      // arena: the duel's ring, where nothing leads home
   const out = { doors: [], lights: [], shafts: [] }, warm = look.door || theme.torch || '#ffb060', cold = look.portal || '#58dcff';
   if (!floor.links) return out;
   if (pack.door !== false) for (const l of floor.links) { const n = floor.rooms[l.b]; if (l.loop || !n || (n.type !== 'boss' && n.type !== 'lair')) continue; const d = doorOf(floor, l, n); if (!d) continue; d.color = d.boss ? look.door || '#ff5a2a' : warm; out.doors.push(d);
     const c = Math.cos(d.rot), s = Math.sin(d.rot), y = d.boss ? 2.6 : 2.3; for (const k of [-1, 1]) for (const f of d.boss ? [-1, 1] : [-1]) out.lights.push({ x: d.x + c * (d.w / 2 - 0.25) * k + s * f * 0.7, z: d.z - s * (d.w / 2 - 0.25) * k + c * f * 0.7, y, color: d.color, power: d.boss ? 0.85 : 0.6, reach: d.boss ? 9 : 7, door: true, seed: k * 7 + f }); }
-  if (floor.portal && pack.portal !== false) out.lights.push({ x: floor.portal[0], z: floor.portal[1], y: 1.7, color: cold, power: 1.15, reach: 8.5, steady: true, gate: 'portal' });
+  if (floor.portal && pack.portal !== false && !arena) out.lights.push({ x: floor.portal[0], z: floor.portal[1], y: 1.7, color: cold, power: 1.15, reach: 8.5, steady: true, gate: 'portal' });
   if (floor.exit && pack.exit !== false) out.lights.push({ x: floor.exit[0], z: floor.exit[1], y: 1.8, color: look.exit || '#ffd890', power: 0.5, reach: 7, steady: true, gate: 'exit', real: false });
+  // the middle of a great room lies far from every lamp: a breath of its own light, or one looks through its door into a black hole
+  if (look.light?.fill !== 0) for (const n of floor.rooms) if (n.r > 9) out.lights.push({ x: n.cx, z: n.cz, y: 7, color: look.light?.fillColor || theme.key?.[0] || '#c8d4ff', power: (look.light?.fill ?? 1) * (n.type === 'boss' ? 0.6 : 0.4), reach: n.r * 0.85, steady: true, real: false });
   // shafts of light in the tall rooms, where the roof is broken: they stand on open ground or fall into the deep
   if (look.light?.shafts !== false) for (const n of floor.rooms) {
     if (n.type !== 'boss' && n.type !== 'gulf' && n.type !== 'lair') continue; const k = n.type === 'boss' ? 3 : n.type === 'gulf' ? 2 : 1;
@@ -196,7 +186,7 @@ function portal(ctx) {
   const m = new THREE.Mesh(ctx.keep(B.geometry()), gateMat(ctx)); m.castShadow = m.receiveShadow = true;
   const disc = new THREE.Mesh(ctx.keep(new THREE.CircleGeometry(1.2, 40).scale(1, 1.13, 1).translate(0, 1.45, 0)), swirlMat(ctx, color)), pool = new THREE.Mesh(ctx.keep(new THREE.PlaneGeometry(6.4, 5.4).rotateX(-Math.PI / 2).translate(0, 0.045, 0.2)), swirlMat(ctx, new THREE.Color(color).multiplyScalar(0.55), true)), R = [];
   for (let i = 0; i < 9; i++) if (i !== 4) { const a = Math.PI * (i + 0.5) / 9; for (const z of [-0.31, 0.31]) R.push([Math.cos(a) * 1.41, 1.5 + Math.sin(a) * 1.47, z, 0.05, 0.2, 0.02, a + 0.6 * (i % 2 ? 1 : -1)], [Math.cos(a) * 1.41 + 0.03, 1.5 + Math.sin(a) * 1.47, z, 0.05, 0.13, 0.02, a - 0.9]); }
-  const run = new THREE.Mesh(runes(ctx, R), runeMat(ctx, color)); disc.renderOrder = 5; pool.renderOrder = 1; o.add(m, disc, pool, run); o.name = 'cave-portal'; ctx.add(o); points(ctx, Array.from({ length: ctx.low ? 8 : 26 }, () => ({ x: floor.portal[0] + (ctx.r() - 0.5) * 3, y: 0, z: floor.portal[1] + (ctx.r() - 0.5) * 3, s: 0.09, color, k: 0.9 })), 'MOTES');
+  const run = new THREE.Mesh(runes(ctx, R), runeMat(ctx, color)); disc.renderOrder = 5; pool.renderOrder = 1; o.add(m, disc, pool, run); if (ctx.id === 'default') { disc.visible = pool.visible = run.visible = false; ctx.add(o); return null; } o.name = 'cave-portal'; ctx.add(o); points(ctx, Array.from({ length: ctx.low ? 8 : 26 }, () => ({ x: floor.portal[0] + (ctx.r() - 0.5) * 3, y: 0, z: floor.portal[1] + (ctx.r() - 0.5) * 3, s: 0.09, color, k: 0.9 })), 'MOTES');
   return { update(time) { run.material.color.set(color).multiplyScalar(1.15 + 0.35 * Math.sin(time * 1.6)); } };
 }
 function wayOut(ctx) {      // shut and dark until the last boss falls; then it opens and gold light pours out

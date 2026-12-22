@@ -1,0 +1,119 @@
+// The camera's rules without a browser: the rig (js/camrig.js), the hand that turns it (js/cam-input.js) and what it leaves out (js/cull.js).
+//   node --test tools/camera.test.mjs
+import test from 'node:test'; import assert from 'node:assert/strict'; import { registerHooks } from 'node:module';
+const three = new URL('../../the-endgame-is-3d/vendor/three/build/three.module.js', import.meta.url).href;
+registerHooks({ resolve: (s, c, next) => (s === 'three' ? { url: three, shortCircuit: true } : next(s, c)) });
+globalThis.innerWidth = 1600; globalThis.innerHeight = 900;
+const THREE = await import('three'), { createRig, LENS, MODES, ZOOM, FOV } = await import('../js/camrig.js'), { createLook, SPEED } = await import('../js/cam-input.js'), Cull = await import('../js/cull.js');
+
+const VIEW = 26, near = (a, b, e = 1e-6, m = '') => assert.ok(Math.abs(a - b) <= e, `${m} ${a} is not ${b}`), wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+function make(mode = 'classic', at = { x: 12, z: -7 }) {
+  const camera = new THREE.OrthographicCamera(-20, 20, 11, -11, 0.1, 400), rig = createRig({ camera, view: VIEW }), hero = { ...at };
+  rig.project(); rig.follow(0, { hero, snap: true }); rig.setMode(mode); const s = (o = {}) => { rig.follow(o.dt ?? 0, { hero, eye: 1.62, snap: true, ...o }); camera.updateMatrixWorld(); }; s();
+  return { camera, rig, hero, follow: s, run(t, o = {}) { for (let i = 0; i < t * 60; i++) s({ dt: 1 / 60, snap: false, ...o }); } };
+}
+const screen = (c, x, y, z) => { const v = new THREE.Vector3(x, y, z).project(c); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight, v.z]; };
+const YAWS = [0, 0.4, Math.PI / 4, 1.9, Math.PI, -2.2, -0.7];
+
+test('each mode has its lens, and the hero is in the picture or behind the eye', () => {
+  for (const m of MODES) {
+    const { camera, rig, hero } = make(m); assert.equal(rig.mode, m); assert.equal(rig.lens, m); assert.equal(camera.isOrthographicCamera, m === 'classic'); assert.equal(!!camera.isPerspectiveCamera, m !== 'classic');
+    if (m === 'first') { near(camera.position.x, hero.x); near(camera.position.z, hero.z); near(camera.position.y, 1.62); continue; }
+    const [x, y, z] = screen(camera, hero.x, 1, hero.z); assert.ok(z < 1 && x > 600 && x < 1000 && y > 200 && y < 760, `${m}: ${x}, ${y}`);
+  }
+});
+test('W walks up the screen, D to the right, in every mode at any yaw', () => {
+  for (const m of MODES) for (const yaw of YAWS) {
+    const { camera, rig, hero, follow } = make(m); rig.face(yaw, m === 'classic' ? null : 0.3); follow();
+    const c = [hero.x + rig.heading[0] * 6, hero.z + rig.heading[1] * 6], from = screen(camera, c[0], 0, c[1]);
+    for (const [sx, sy, name] of [[0, -1, 'W'], [0, 1, 'S'], [1, 0, 'D'], [-1, 0, 'A']]) {
+      const [dx, dz] = rig.step(sx, sy); near(Math.hypot(dx, dz), 1); const to = screen(camera, c[0] + dx, 0, c[1] + dz), ex = to[0] - from[0], ey = to[1] - from[1];
+      if (sx) assert.ok(Math.sign(ex) === sx && Math.abs(ey) < 0.02 * Math.abs(ex) + 0.5, `${m} ${yaw} ${name}: ${ex}, ${ey}`); else assert.ok(Math.sign(ey) === sy && Math.abs(ex) < 0.02 * Math.abs(ey) + 0.5, `${m} ${yaw} ${name}: ${ex}, ${ey}`);
+    }
+  }
+});
+test('the arrows on the screen (minimap, quest arrow) point where the thing is', () => {
+  for (const m of MODES) for (const yaw of YAWS) { const { rig } = make(m); rig.face(yaw); const [fx, fz] = rig.heading; let [r, d] = rig.onScreen(fx * 9, fz * 9); near(r, 0); near(d, -1); [r, d] = rig.onScreen(-fz * 9, fx * 9); near(r, 1); near(d, 0); }
+});
+test('a point on the ground goes to the screen and comes back the same', () => {
+  const ray = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit = new THREE.Vector3();
+  for (const m of MODES) for (const yaw of YAWS) {
+    const { camera, rig, hero, follow } = make(m); rig.face(yaw, m === 'classic' ? null : 0.35); follow(); const [fx, fz] = rig.heading;
+    for (const [ahead, side] of [[4, 0], [7, 2], [9, -3]]) {
+      const x = hero.x + fx * ahead - fz * side, z = hero.z + fz * ahead + fx * side, [sx, sy] = screen(camera, x, 0, z);
+      ray.setFromCamera(new THREE.Vector2(sx / innerWidth * 2 - 1, 1 - sy / innerHeight * 2), camera); assert.ok(ray.ray.intersectPlane(plane, hit)); near(hit.x, x, 1e-3, m); near(hit.z, z, 1e-3, m);
+    }
+  }
+});
+test('turning: right looks right, down looks down, and never over the top', () => {
+  for (const m of ['third', 'first']) {
+    const { rig, follow, camera } = make(m), y = rig.yaw, d0 = new THREE.Vector3(), d1 = new THREE.Vector3(); camera.getWorldDirection(d0); rig.look(0.3, 0); near(wrap(rig.yaw - y), -0.3); follow(); camera.getWorldDirection(d1);
+    assert.ok(new THREE.Vector3().crossVectors(d0, d1).y < 0, 'to the right'); const h = d1.y; rig.look(0, 0.2); follow(); camera.getWorldDirection(d1); assert.ok(d1.y < h);
+    rig.look(0, 99); near(rig.pitch, LENS[m].hi); rig.look(0, -99); near(rig.pitch, LENS[m].lo); follow(); assert.ok(Number.isFinite(camera.position.y));
+  }
+  const { rig, run } = make('classic'); rig.look(1.4, 0.5); near(wrap(rig.yaw - Math.PI / 4), -1.4); rig.north(); run(1); near(wrap(rig.yaw - Math.PI / 4), 0, 1e-3);
+});
+test('the wheel: zoom from above, distance behind, all the way in to the eyes and out again', () => {
+  const a = make('classic'); for (let i = 0; i < 40; i++) a.rig.wheel(-100); a.run(2); near(a.rig.zoom, ZOOM.max, 1e-3); assert.equal(a.rig.mode, 'classic');
+  const { rig, run, camera, hero } = make('third'), said = []; rig.onMode = m => said.push(m);
+  for (let i = 0; i < 40 && rig.mode === 'third'; i++) { rig.wheel(-100); run(0.1); } assert.equal(rig.mode, 'first'); run(1); near(Math.hypot(camera.position.x - hero.x, camera.position.z - hero.z), 0, 1e-3);
+  rig.wheel(100); assert.equal(rig.mode, 'third'); run(1); assert.ok(rig.reach >= LENS.third.min); for (let i = 0; i < 40; i++) rig.wheel(100); run(2); near(rig.dist, LENS.third.max, 0.01); assert.deepEqual(said, ['first', 'third']);
+});
+test('a swoop from one mode to another arrives, without a jump on the way', () => {
+  for (const from of MODES) for (const to of MODES) if (from !== to) {
+    const { rig, run, camera, follow } = make(from); rig.setMode(to, false); let last = null;
+    for (let i = 0; i < 60; i++) { follow({ dt: 1 / 60, snap: false }); if (rig.lens !== 'classic') { if (last) assert.ok(camera.position.distanceTo(last) < 6, `${from} to ${to}: ${camera.position.distanceTo(last)} m in a frame`); last = camera.position.clone(); } else last = null; }
+    run(0.5); assert.equal(rig.lens, to); assert.equal(rig.swooping, false);
+  }
+});
+test('a shop keeps its framed camera and gives the player back his own', () => {
+  for (const m of MODES) {
+    const { rig, follow } = make(m); rig.look(1, 0); follow(); const y = rig.yaw, shop = { x: 0, z: 0, zoom: 1 };
+    follow({ shop }); assert.equal(rig.lens, 'classic'); near(rig.yaw, Math.PI / 4); rig.look(0.5, 0); near(rig.yaw, Math.PI / 4); assert.equal(rig.mode, m); follow(); assert.equal(rig.lens, m); near(rig.yaw, y);
+  }
+});
+test('a wall behind the hero brings the camera in at once and lets it out slowly; it never goes under the ground', () => {
+  const { rig, run, hero, camera } = make('third'); rig.clear = () => 0.4; run(0.5); assert.ok(rig.reach < rig.dist * 0.45); rig.clear = null; run(0.1); assert.ok(rig.reach < rig.dist * 0.75); run(3); near(rig.reach, rig.dist, 0.05);
+  rig.ground = () => 0; rig.look(0, -99); run(1); assert.ok(camera.position.y > 0.2, 'y ' + camera.position.y); assert.ok(Math.hypot(camera.position.x - hero.x, camera.position.z - hero.z) > 0.3);
+});
+test('left alone the camera brings a boss into view, and never while the player turns it', () => {
+  const { rig, run, hero } = make('third'); rig.face(0, 0.3); const frame = { pts: [{ x: hero.x, y: 2, z: hero.z + 12 }], bias: 0, margin: 4, minZoom: 0.85 };      // right behind the player
+  for (let i = 0; i < 180; i++) { rig.look(1e-9, 0); run(1 / 60, { frame }); } near(rig.yaw, 0, 1e-4); run(8, { frame }); const off = Math.abs(wrap(rig.yaw - Math.atan2(0, -12))); assert.ok(off < 0.6, 'off by ' + off);
+  const b = make('third'); b.rig.turn = false; b.rig.face(0, 0.3); b.run(6, { frame }); near(b.rig.yaw, 0);
+});
+test('the field of view stays in its limits', () => { const { rig, camera } = make('first'); rig.fov = 300; near(camera.fov, FOV.max); rig.fov = 10; near(camera.fov, FOV.min); rig.fov = 74; near(camera.fov, 74); });
+
+function hand(mode, prefs = {}) {
+  const on = {}, win = { innerWidth: 1600, innerHeight: 900, addEventListener: (k, f) => (on[k] ??= []).push(f) }, taps = [], turns = []; let north = 0, t = 0, busy = false, lock = null;
+  const doc = { get pointerLockElement() { return lock; }, addEventListener: win.addEventListener, exitPointerLock() { lock = null; fire('pointerlockchange'); } }, canvas = { classList: { toggle() {} }, requestPointerLock() { lock = canvas; fire('pointerlockchange'); } };
+  const fire = (k, e = {}) => { for (const f of on[k] || []) f({ preventDefault() {}, ...e }); };
+  const look = createLook({ canvas, doc, win, now: () => t, rig: { lens: mode, look: (x, y) => turns.push([x, y]), north: () => north++ }, prefs: { get: k => prefs[k] }, busy: () => busy, tap: e => taps.push(e) });
+  return { look, fire, taps, turns, later: ms => (t += ms), busy: v => (busy = v), north: () => north, move: (x, buttons = 0, y = 0) => fire('mousemove', { movementX: x, movementY: y, clientX: 500 + x, clientY: 400 + y, buttons }) };
+}
+test('a right click without a drag is a click; a drag turns and clicks nothing', () => {
+  for (const m of ['third', 'first']) {
+    const h = hand(m); assert.equal(h.look.down({ button: 2, clientX: 500, clientY: 400 }), true); h.move(2, 2); h.fire('mouseup', { button: 2 }); assert.equal(h.taps.length, 1); assert.equal(h.taps[0].button, 2); assert.equal(h.turns.length, 0);
+    h.look.down({ button: 2, clientX: 500, clientY: 400 }); h.move(30, 2); h.move(10, 2); assert.ok(h.look.turning); h.fire('mouseup', { button: 2 }); assert.equal(h.taps.length, 1); assert.ok(h.turns.length >= 2); assert.equal(h.look.turning, false);
+    assert.equal(h.look.down({ button: 0 }), false);
+  }
+  assert.equal(hand('classic').look.down({ button: 2 }), false, 'from above the right button attacks at once');
+});
+test('Alt turns the camera in every mode, and a double tap goes back north', () => {
+  for (const m of MODES) {
+    const h = hand(m); h.fire('keydown', { key: 'Alt' }); h.move(20); h.fire('keyup', { key: 'Alt' }); h.move(20); assert.equal(h.turns.length, 1); near(h.turns[0][0], 20 * SPEED);
+    h.later(1000); for (let i = 0; i < 2; i++) { h.fire('keydown', { key: 'Alt' }); h.fire('keyup', { key: 'Alt' }); h.later(120); } assert.equal(h.north(), 1); h.fire('keydown', { key: 'Alt' }); h.fire('blur'); h.move(9); assert.equal(h.turns.length, 1);
+  }
+});
+test('mouse look takes the pointer and gives it to an open window; sensitivity and invert count', () => {
+  const h = hand('first', { camLook: true, camSens: 2, camInvert: true }); assert.equal(h.look.down({ button: 0 }), true); assert.ok(h.look.locked); h.move(10, 0, 10); near(h.turns[0][0], 20 * SPEED); near(h.turns[0][1], -20 * SPEED); assert.deepEqual(h.look.at({ clientX: 3, clientY: 3 }), [800, 450]);
+  assert.equal(h.look.down({ button: 0 }), false, 'then a click is a click'); h.busy(true); h.look.tick(0.1); assert.equal(h.look.locked, false); h.busy(false); h.look.tick(0.1); assert.ok(h.look.locked);
+  assert.equal(hand('classic', { camLook: true }).look.down({ button: 0 }), false);
+});
+test('culling keeps what is in the picture, and what throws a shadow into it', () => {
+  const sun = new THREE.Vector3(0.5, 0.6, 0.3).normalize();
+  for (const m of MODES) for (const yaw of YAWS) {
+    const { camera, rig, hero, follow } = make(m); rig.face(yaw, m === 'classic' ? null : 0.1); follow(); Cull.aim(camera, sun, false, 120); assert.equal(Cull.inWorld(), true); const [fx, fz] = rig.heading, box = (a, s) => { const g = new THREE.Group(), o = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1)); g.add(o); g.position.set(hero.x + fx * a - fz * s, 0.5, hero.z + fz * a + fx * s); Cull.watch(g, o, new THREE.Vector3(), 0.9); g.updateMatrixWorld(true); return g; };
+    assert.equal(Cull.isOut(box(5, 0)), false, m + ' ahead'); assert.equal(Cull.isOut(box(-60, 0)), true, m + ' behind'); assert.equal(Cull.isOut(box(300, 0)), true, m + ' beyond the haze'); assert.equal(Cull.isOut(box(5, 60)), true, m + ' far aside');
+  }
+  Cull.aim(null); assert.equal(Cull.inWorld(), false);
+});

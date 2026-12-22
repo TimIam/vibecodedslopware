@@ -31,6 +31,7 @@ import { pickQuestTarget, resolvePin } from './questnav.js';
 import { questMobs, spawnHint, distanceToSpawn, RESPAWN } from './camps.js';
 import { COMBAT } from './classes.js';
 import { localChart } from './ui-local-map.js';
+import { caveMap } from './ui-cave-map.js';
 import { init as initPvP } from './pvp.js';
 import { fieldBar, hasSight, AMBUSH } from './field-kits.js';
 import { moveIcon, moveHint, moveStats } from './ui-pvp.js';
@@ -40,7 +41,12 @@ import { dressCity, houseModel, cityFloor } from './scenery-city.js';
 import { createPortraits } from './ui-portraits.js';   // live unit-frame portraits (render-to-texture head shots)
 import * as Chars from './chars.js';        // the fight's events pose the characters (which skill, which blow)
 import * as Cave from './cave.js';
-import { createRig } from './camrig.js';   // the camera rig: damped follow, look-ahead, target lean, eased wheel zoom
+import { createRig, MODES } from './camrig.js';   // the camera rig: from above, behind the hero, through its eyes
+import { createLook } from './cam-input.js';     // turning the camera with the mouse
+import { createFpBody } from './fp-body.js';     // the hero's own hands in first person
+import { outdoorSurface } from './nav.js';
+import { createQuestView } from './dungeon-quests-view.js';      // the jobs of a dungeon: their things in the world
+import * as UIJobs from './ui-dungeon-quests.js';                 // ... and on the screen
 import { createAudio } from './audio.js';
 import * as UIDebug from './ui-debug.js';     // F9 debug menu with ?debug: look sliders, teleports, cheats (js/ui-debug.js)
 import { createFolkView } from './townsfolk-view.js';   // townsfolk and gate guards near the camera (js/townsfolk.js)
@@ -70,7 +76,8 @@ await Net.init();
 const URLP = new URLSearchParams(location.search);   // tests: ?seed=N fixes the game seed, ?frozen starts with the real-time sim held (see __ad.freeze)
 const G = createGame({ seed: Number(URLP.get('seed')) || (Date.now() % 100000) + 1 });
 window.addEventListener('pagehide', G.saveLocal);
-document.addEventListener('visibilitychange', () => { if (document.hidden) G.saveLocal(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) G.saveLocal(); G.share.hide(document.hidden); });      // a shared dungeon does not wait for a page nobody looks at
+window.addEventListener('pagehide', () => G.share.quit());
 G.ui = null;
 UIProp.init({ G, num: UI.num });
 
@@ -85,7 +92,24 @@ const VIEW = 24;
 const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 400);
 const RIG = createRig({ camera, view: VIEW });   // js/camrig.js. RIG.zoom = the player's wheel zoom, RIG.fightZoom = extra zoom-out for a framed fight
 const CAM_DIR = RIG.dir;
-RIG.clear = (x0, z0, x1, z1) => { const f = G.floor; if (!f?.cave || G.mode !== 'dungeon') return 1; const n = 14; for (let i = 1; i <= n; i++) if (Cave.rockAt(f, x0 + (x1 - x0) * i / n, z0 + (z1 - z0) * i / n) < 0.35) return (i - 1) / n; return 1; };
+// How much of the straight way between two points is open, 0..1: the rock and the roof of a cave, the buildings outdoors
+// (trees and rocks only thin out in front of the hero: scenery-scatter.js seeThrough).
+const HOUSE_H = 5.5, houses = new WeakMap(), housesOf = zone => { let f = houses.get(zone); if (!f) houses.set(zone, f = outdoorSurface([], 1e5, 1e5, 0.3, { boxes: (zone.boxes || []).filter(b => !b.low) })); return f; };
+RIG.clear = (x0, y0, z0, x1, y1, z1) => {
+  const cave = G.mode === 'dungeon' && G.floor?.cave ? G.floor : null, out = !cave && (G.mode === 'field' || G.mode === 'town') ? housesOf(G.mode === 'town' ? CITY : G.zone) : null;
+  if (!cave && !out) return 1;
+  if (out && out.clearLine(x0, z0, x1, z1)) return 1;
+  const n = Math.max(6, Math.ceil(Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 0.3));
+  for (let i = 1; i <= n; i++) {
+    const t = i / n, x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t, z = z0 + (z1 - z0) * t;
+    if (cave ? Cave.rockAt(cave, x, z) < 0.35 || Cave.ceilingAt(cave, x, z) - 0.35 < y : y < HOUSE_H && !out(x, z)) return (i - 1) / n;
+  }
+  return 1;
+};
+RIG.ground = (x, z) => (G.mode === 'field' || G.mode === 'town' ? env.heightAt?.(x, z) || 0 : 0);
+const inPlace = () => RIG.lens !== 'classic';      // seen from the ground, not from above
+/** Is this point behind a wall, seen from the camera? (Only from the ground: from above the rock is cut away.) */
+const walled = (x, y, z) => inPlace() && RIG.clear(camera.position.x, camera.position.y, camera.position.z, x, y, z) < 0.97;
 const hemi = new THREE.HemisphereLight(0xfff2dd, 0x40304a, 1.6);
 const sun = new THREE.DirectionalLight(0xffffff, 1.6);
 sun.position.set(20, 40, 10);
@@ -103,9 +127,11 @@ let zone = null, zoneMode = null, zoneKey = '';
 const objs = new Map();      // entity/customer id -> Object3D
 const extras = new Map();    // ground loot, chests, nodes, corpses ...
 const FX = createVfx({ scene, camera, G, objOf: id => objs.get('e' + id), quality: () => (env.rich ? 'high' : 'low'), amount: () => env.gfx().fx });   // js/vfx.js: every effect, floating text, shake, hitstop
+const FP = createFpBody({ scene, camera, renderer });      // the hero's own hands in first person (js/fp-body.js)
 const PORT = createPortraits({ renderer, objOf: id => objs.get('e' + id), soft: !!env.state?.().software });
 const FOLKV = createFolkView({ scene, heightAt: (x, z) => env.heightAt?.(x, z) || 0 });
-const FISHV = createFishingView({ scene, G, camera, env, viewOf: () => VIEW / RIG.effective });
+const FISHV = createFishingView({ scene, G, camera, env, viewOf: () => (inPlace() ? camera.top - camera.bottom : VIEW / RIG.effective) });
+const JOBSV = createQuestView({ scene, G, spawn, release, camera, mode: () => RIG.mode });
 const FISHUI = UIFish.init({ G, UI, project: toScreen, bobber: v => FISHV.bobber(v) });
 const AUD = createAudio({ G, camera, env, Prefs: UI.Prefs, shopToWorld });   // listens to G.fx, the log, the zone and the till (js/audio.js); window.__aud
 UI.Settings.init({ env, rescale: UI.applyScale, feel: o => FX.setFeel(o) });   // settings window: graphics tier, UI size, shake and hit-pause strength, nameplates, keys (js/ui-settings.js)
@@ -118,6 +144,7 @@ let fixGroup = null, fixSig = '', otherRockMesh = null;
 Net.setLookSource(() => G.char ? { ...G.char.equip, legendBag: G.hasLegendary('leg_bag_holding_on') } : null);
 const knownOthers = new Map(Net.companions().map(c => [c.id, c])), wornLooks = new WeakMap(), npcObjs = new Map();   // player id -> last seen in town; fighter -> its look; interactable id -> its townsperson
 function wornBy(e) {
+  if (e.puppet) return e.gear;                   // a groupmate in a shared dungeon: what they told us they wear
   let l = wornLooks.get(e);
   if (!l) { l = knownOthers.get(e.partyId)?.look || (e.gear && Object.keys(e.gear).length ? e.gear : Chars.classLook(e.cls, e.kind === 'bot' ? Math.min(3, Math.floor(((e.level || 1) + 1) / 6)) : 1, (e.id | 0) * 7919 + (e.level | 0))); if (l) wornLooks.set(e, l); }
   return l || null;
@@ -231,7 +258,7 @@ function buildFixtures(shop) { fixGroup = ShopView.syncFixtures(shop); }
 
 const havenMaterial = new THREE.MeshBasicMaterial({ color: 0x71ffd4, transparent: true, opacity: .7, depthWrite: false });
 function ensureZone(entering = false) {
-  const key = G.mode + ':' + (G.zoneId || '') + ':' + (G.floor?.seed ?? '') + ':' + (G.inst?.id || '') + ':' + (G.visit?.ownerId ?? '') + ':' + [...G.LATE_CAST].filter(G.storyNeeds).join();
+  const key = G.mode + ':' + (G.zoneId || '') + ':' + (G.floor?.seed ?? '') + '.' + (G.floor?.rev || 0) + ':' + (G.inst?.id || '') + ':' + (G.visit?.ownerId ?? '') + ':' + [...G.LATE_CAST].filter(G.storyNeeds).join();
   if (G.mode === zoneMode && G.world === ensureZone.world && key === zoneKey) {
     if (G.mode === 'town') syncHouses();
     // Online, G.start awaits a save after entering the world, so the frame loop can build the zone before join()
@@ -384,7 +411,7 @@ function syncEntities(dt) {
   for (const [k, o] of extras) if (!want.has(k)) { release(o); scene.remove(o); extras.delete(k); }
   if (shop) { const sig = fixtureSig(shop); if (sig !== fixSig) { fixSig = sig; buildFixtures(shop); } ShopView.update(dt, { shop, objs, visiting: G.mode === 'visit', register: G.mode === 'shop' && G.hasLegendary('leg_register_first_sale') }); }
   if (syncEntities.zone !== zone) { syncEntities.zone = zone; syncEntities.hl = zone?.getObjectByName('herolight'); }      // (looked for once: it walks the whole zone)
-  const hl = syncEntities.hl; if (hl && G.hero) hl.position.set(G.hero.x, 3, G.hero.z);
+  const hl = syncEntities.hl; if (hl && G.hero) { const low = RIG.mode !== 'classic', b = low ? 1.5 : 0; hl.position.set(G.hero.x + Math.sin(RIG.yaw) * b, low ? 4.4 : 3, G.hero.z + Math.cos(RIG.yaw) * b); }      // from behind the hero it hangs higher and toward the camera, or it burns out the top of the hat
 }
 // Boss fights are framed: the camera stays on you and zooms out (down to
 // FRAME.minZoom) until everything that matters is on screen. The Two Rocks: Grubb, both rocks (and Other Rock's
@@ -418,18 +445,39 @@ function fightFrame() {
   }
   return null;
 }
+// From first person the camera steps out behind the hero for what it cannot show through its eyes: a rod and its line, a
+// meal, the trolley, and its own death. Then it goes back in.
+let stepOut = false;
+const outside = h => G.fishing || G.eating || G.riding?.() || !h.alive;
 let camFrame = null;
 function camFollow(dt, snap) {
   if (!G.hero) return;
-  const cine = UI.Intro.cam(dt); if (cine) { RIG.follow(dt, cine); return; }   // the opening fly-in (js/ui-intro.js)
+  const cine = UI.Intro.cam(dt); if (cine) { RIG.follow(dt, { ...cine, flat: true }); return; }   // the opening fly-in (js/ui-intro.js)
   const h = G.hero;
   camFrame = fightFrame();
   const shopCam = (G.mode === 'shop' || G.mode === 'visit' || G.mode === 'loft') && ShopView.framing(h, innerWidth / innerHeight, VIEW);   // the shop is framed whole
-  const ho = objs.get('e' + h.id); if (ho) ho.visible = RIG.mode !== 'first' || !!shopCam;
-  RIG.follow(dt, { hero: h, shop: shopCam || null, snap, frame: camFrame && { pts: camFrame.pts, bias: FRAME.bias, margin: FRAME.margin, minZoom: FRAME.minZoom } });
+  if (G.mode === 'dungeon' && env.S.cave) for (const o of objs.values()) if (o.userData.ent && o.userData.ent !== h) { const v = env.S.cave.sees(o.position.x, o.position.z); if (o.userData.hid === v) o.visible = v; o.userData.hid = !v; }      // nobody is drawn round a corner
+  const ho = objs.get('e' + h.id), high = ho?.userData.char ? ho.userData.char.height() : 1.75 * (h.scale || 1);
+  if (ho && Math.hypot(ho.position.x - h.x, ho.position.z - h.z) > 6) ho.position.set(h.x, 0, h.z);      // a jump through a door, not a walk
+  const from = !snap && ho && (inPlace() || RIG.mode !== 'classic') && !shopCam ? ho.position : h;            // from the ground the camera rides on the model, or the two would shiver against each other
+  const step = G.moveTo && h.moving && h.move ? [h.move.x, h.move.y] : null;
+  if (stepOut !== !!outside(h)) { stepOut = !stepOut; if (RIG.mode === (stepOut ? 'first' : 'third') && UI.Prefs.get('camMode') === 'first') RIG.setMode(stepOut ? 'third' : 'first', snap); }
+  RIG.shoulder = LOOK.locked ? 0.62 : 0;
+  RIG.follow(dt, { hero: from, eye: inEyes() ? Math.min(2.1, high * 0.93) : Math.min(2.2, high * 0.96 + 0.1), travel: step, shop: shopCam || null, snap, frame: camFrame && { pts: camFrame.pts, bias: FRAME.bias, margin: FRAME.margin, minZoom: FRAME.minZoom } });
+  const eyes = inEyes(), near = inPlace() && RIG.reach < 0.95;            // backed against a wall the camera is as good as inside the hero's head
+  FP.update(dt, ho, { gone: (eyes && !RIG.swooping) || near, show: eyes && !RIG.swooping && !outside(h), moving: h.moving, look: [RIG.yaw, RIG.pitch] });
+}
+const inEyes = () => RIG.lens === 'first';
+// Seen from the ground, the hero faces where the player looks: always in first person, in third while the mouse turns it.
+// A blow or a cast at somebody turns it to them (js/fight.js), and a walk to a click goes its own way.
+function faceAhead() {
+  const h = G.hero; if (!h?.alive || !inPlace() || G.fishing) return;
+  if (!(inEyes() || LOOK.locked || (LOOK.turning && !LOOK.alt)) || h.swing > 0 || h.casting || (G.moveTo && !inEyes())) return;
+  const [x, z] = RIG.heading; h.face = Math.atan2(x, z);
 }
 function toScreen(x, y, z) {
   tmp.set(x, y, z).project(camera);
+  if (tmp.z >= 1 && inPlace()) return [-1e5, -1e5, false];      // behind the camera: a lens would show it mirrored
   return [(tmp.x + 1) / 2 * innerWidth, (1 - tmp.y) / 2 * innerHeight, tmp.z < 1];
 }
 
@@ -441,7 +489,8 @@ function label(key, html, x, y, z, cls = '') {
   if (!d) { d = el('div', 'lbl ' + cls); labelLayer.appendChild(d); labels.set(key, d); }
   if (d._h !== html) { d.innerHTML = html; d._h = html; }
   const [sx, sy, ok] = toScreen(x, y, z);
-  const on = ok && sx > -100 && sx < innerWidth + 100 && sy > -50 && sy < innerHeight + 50;
+  if (ok && inPlace() && (d._look = (d._look || 0) - 1) <= 0) { d._wall = walled(x, Math.min(y, 1.4), z); d._look = 7 + (sx & 3); } else if (!inPlace()) d._wall = false;      // a name is not to be read through a wall
+  const on = ok && !d._wall && sx > -100 && sx < innerWidth + 100 && sy > -50 && sy < innerHeight + 50;
   d.style.left = sx + 'px'; d.style.top = sy + 'px'; d.style.display = on ? '' : 'none';
   d._seen = true; d._x = sx; d._y = sy; d._on = on;
   return d;
@@ -461,8 +510,10 @@ function syncLabels() {
   const shop = G.mode === 'shop' ? G.shop : G.mode === 'visit' ? G.visit?.shop : null;
   if (shop) for (const c of shop.customers) if (c.emote) { const [x, z] = shopToWorld(c.x, c.z); label('m' + c.id, UI.emoteIcon(c.emote.type) || EMO[c.emote.type] || '', x, topOf(objs.get('c' + c.id), 2.4, 0.5), z, 'emote'); }
   if (G.mode === 'town' || G.mode === 'field' || G.mode === 'dungeon' || G.visit?.merchant) {
+    const by = G.mode === 'dungeon' && G.nearest()?.id;
     for (const it of G.interactables()) {
       if (Math.hypot(it.x - G.hero.x, it.z - G.hero.z) > 30) continue;
+      if (it.kind === 'dq') { if (it.seen && !it.hide && ((it.x - G.hero.x) ** 2 + (it.z - G.hero.z) ** 2) ** 0.5 < 11 && by !== it.id) label('p' + it.id, esc(it.label), it.x, it.y, it.z, 'place'); continue; }      // the prompt says it when you are beside it
       if (it.kind === 'fish') { if (!G.fishing) label('p' + it.id, esc(it.label), it.x, 0.5, it.z, 'place'); continue; }      // on the water; the panel takes over once the line is in
       if (it.figure) {
         const near = Math.hypot(it.x-G.hero.x, it.z-G.hero.z);
@@ -483,6 +534,7 @@ function syncLabels() {
   }
   if (G.enc && G.zone?.twoRocks) { label('rockA', 'Rock', G.enc.rock.x, 3.2, G.enc.rock.z, 'place'); label('rockB', 'Other Rock', G.enc.other.x, 3, G.enc.other.z, 'place'); }
   if (G.mode === 'duel' && G.duel?.over) label('leave', 'Press E to leave', G.hero.x, 2.6, G.hero.z, 'place');
+  for (const b of JOBSV.bubbles()) label('dq' + b.id, esc(b.text), b.x, b.y, b.z, 'bubble');
   for (const b of FOLKV.barks()) label('tf' + b.id, esc(b.text), b.x, topOf(b.obj, 2.4, 0.9), b.z, 'bubble');   // townsfolk chatter, a guard's word
   const said = UI.Chat.saying(); if (said && G.hero) label('tsay', esc(said), G.hero.x, topOf(objs.get('e' + G.hero.id), 3.1, 1.1), G.hero.z, 'bubble');
   for (const [k, d] of labels) if (!d._seen) { d.remove(); labels.delete(k); }
@@ -740,8 +792,8 @@ function renderHud(force) {
   }
   // party
   const pf = $('#party');
-  const members = G.world ? G.world.ents.filter(e => (e.kind === 'ally' || (e.kind === 'pet' && e.ownerId === h.id) || (e.grubb && e.team === h.team)) && e.alive) : [];
-  members.unshift(...SOC.members().map(m => { const f = SOC.frame(m); return { id: 'g' + m.id, friend: m, away: f.away, name: f.name, kind: 'ally', classId: f.cls, level: f.level, hp: f.hp, maxHp: f.max, auras: [] }; }));
+  const members = G.world ? G.world.ents.filter(e => (e.kind === 'ally' || (e.kind === 'pet' && e.ownerId === h.id) || (e.grubb && e.team === h.team)) && (e.alive || e.real)) : [];
+  members.unshift(...SOC.members().filter(m => !members.some(e => e.real && e.partyId === m.id)).map(m => { const f = SOC.frame(m); return { id: 'g' + m.id, friend: m, away: f.away, name: f.name, kind: 'ally', classId: f.cls, level: f.level, hp: f.hp, maxHp: f.max, auras: [] }; }));
   Social.tick();
   UI.Auras.partyFrames(pf, members, { w, classes: G.classes, target: G.target,
     select: (e, ev) => { if (e.friend) { const r = ev.currentTarget.getBoundingClientRect(); Social.menu(e.friend, ev.clientX ? ev : { clientX: r.right, clientY: r.top }); } else if (e.alive) G.selectTarget(e); }, portrait: (pic, e) => PORT.attach(pic, e, { every: 1.2 }) });
@@ -757,7 +809,8 @@ function renderHud(force) {
   const tr = trackerRows(ql,pin);
   const bod = G.bodyHere?.(), here = G.mode === 'field' ? G.zoneId : G.mode;
   const trB = bod ? `<div class="t body">Your body (${bod.items.length} stack${bod.items.length > 1 ? 's' : ''})</div><div class="s">${esc(G.zoneName(bod.zone))}${bod.zone === here && G.hero ? ', ' + Math.round(Math.hypot(bod.x - G.hero.x, bod.z - G.hero.z)) + ' m' : ''} · ${Corpse.clock(bod)} left${bod.ruleset === 'pvp' ? ' · anyone can loot it' : ''}</div>` : '';
-  const trEl = $('#tracker'); if (trEl._h !== trB + tr) { trEl.innerHTML = trB + tr; trEl._h = trB + tr; }
+  UIJobs.tick();
+  const trEl = $('#tracker'), trH = trB + UIJobs.tracker() + tr; if (trEl._h !== trH) { trEl.innerHTML = trH; trEl._h = trH; }
   // prompt
   const nr = G.nearest();
   const pr = $('#prompt');
@@ -833,10 +886,11 @@ function drawCompass() {
   cx.setTransform(cv.width / Wd, 0, 0, cv.width / Wd, 0, 0);
   cx.clearRect(0, 0, Wd, Wd);
   cx.save(); cx.translate(Wd / 2, Wd / 2);
-  const dirOf = (wx, wz) => { const a = toScreen(G.hero.x, 0, G.hero.z), b = toScreen(G.hero.x + wx, 0, G.hero.z + wz); const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1; return [dx / l, dy / l]; };
+  const dirOf = (wx, wz) => RIG.onScreen(wx, wz);
   const mark = (wx, wz, color, txt) => { const [dx, dy] = dirOf(wx, wz); cx.fillStyle = color; cx.font = 'bold 11px sans-serif'; cx.textAlign = 'center'; cx.fillText(txt, dx * (R - 9), dy * (R - 9) + 4); };
-  mark(0, -1, '#fff', 'N');
   const scale = R / 30;
+  if (G.mode === 'dungeon' && G.floor?.cave) { caves.step(G.floor, G.hero.x, G.hero.z); caves.mini(cx, G.hero.x, G.hero.z, dirOf, scale, R); }
+  mark(0, -1, '#fff', 'N');
   // Match the ring to the nearest defeated monster's home, even after a chase.
   const camp = $('#camp-info');
   let info = '', waiting = null, best = 30;
@@ -908,9 +962,10 @@ function drawCompass() {
     else { cx.fillStyle = '#c8e8ff'; cx.font = 'bold 8px sans-serif'; cx.textAlign = 'center'; cx.fillText('body: ' + G.zoneName(bd.zone).replace(/^The /, '').slice(0, 18), 0, R - 14); }
   }
   for (const o of G.otherBodies || []) if (G.mode === 'field' && o.zone === G.zoneId) dot(o.x, o.z, '#ff9a9a', 3);
-  if (G.mode === 'dungeon' && G.floor) { const b = G.floor.rooms.at(-1); arrow(b.cx, b.cz, '#ff9a40', 'boss'); arrow(G.portal.x, G.portal.z, '#60ffff', 'exit'); for (const e of G.world.ents) if (e.kind === 'monster' && e.alive) dot(e.x, e.z, e.boss ? '#ffb040' : '#ff4a4a'); for (const g of G.ground) dot(g.x, g.z, D.RARITY[g.item.rarity]?.color || '#fff', 1.5); }
+  if (G.mode === 'dungeon' && G.floor) { const b = G.floor.rooms.at(-1); if (!G.dungeonCleared) arrow(b.cx, b.cz, '#ff9a40', 'boss'); arrow(G.portal.x, G.portal.z, '#60ffff', 'portal'); if (G.dungeonCleared) arrow(G.inst.exit[0], G.inst.exit[1], '#ffd84a', 'exit'); for (const q of caveMarks().quests) if (!q.done) quest(q); for (const m of caveMarks().mates) dot(m.x, m.z, '#7dffb0', 3); for (const e of G.world.ents) if (e.kind === 'monster' && e.alive) dot(e.x, e.z, e.boss ? '#ffb040' : '#ff4a4a'); for (const g of G.ground) dot(g.x, g.z, D.RARITY[g.item.rarity]?.color || '#fff', 1.5); }
   const qt = QA.on && !G.pvp?.active && QA.target?.kind !== 'hint' && QA.target;
   if (qt && (G.mode === 'field' || G.mode === 'town')) quest(qt);
+  const jt = QA.on && G.mode === 'dungeon' && G.dq.target(); if (jt) quest({ x: jt.gx, z: jt.gz });
   const flag = G.survey?.waypoint;
   if (flag) {
     if (Math.hypot(flag.x-G.hero.x,flag.z-G.hero.z)>26) arrow(flag.x,flag.z,'#6ceaf3','flag');
@@ -972,8 +1027,10 @@ function questArrow(pin) {
   QA.on = UI.Prefs.get('questArrow') !== false;
   const where = [G.mode, G.zoneId, G.char.name, pin?.id, pin?.hint, G.respawns.length].join('|'), now = performance.now();
   if (QA.on && (now - QA.at > 400 || QA.key !== where)) { QA.at = now; QA.key = where; try { const c = questCtx(pin); QA.target = c ? pickQuestTarget(c) : null; } catch (e) { console.error(e); QA.target = null; } }
-  const t = QA.on && (G.mode === 'field' || G.mode === 'town') && !G.pvp?.active ? QA.target : null;
+  const jobs = G.mode === 'dungeon';                          // the jobs of a dungeon have their own way finding (js/dungeon-quests-run.js)
+  const t = !QA.on ? null : jobs ? G.dq.target() : (G.mode === 'field' || G.mode === 'town') && !G.pvp?.active ? QA.target : null;
   QA.el.classList.toggle('hidden', !t);
+  if (jobs) pin = null;
   QA.el.classList.toggle('pinned', !!pin);
   QA.el.dataset.quest = t?.questId || '';
   if (t?.kind === 'hint') {
@@ -986,13 +1043,12 @@ function questArrow(pin) {
     return;
   }
   if (!t) return;
-  const dx = t.x - G.hero.x, dz = t.z - G.hero.z, d = Math.hypot(dx, dz), l = d || 1;
-  const a = toScreen(G.hero.x, 0, G.hero.z), b = toScreen(G.hero.x + dx / l, 0, G.hero.z + dz / l);
-  const deg = Math.atan2(b[0] - a[0], -(b[1] - a[1])) * 180 / Math.PI;
+  const dx = t.x - G.hero.x, dz = t.z - G.hero.z, l = Math.hypot(dx, dz) || 1, d = t.d ?? Math.hypot(dx, dz);      // t.d: the length of the real way there
+  const [ax, ay] = RIG.onScreen(dx / l, dz / l), deg = Math.atan2(ax, -ay) * 180 / Math.PI;
   const off = Math.abs(((Math.atan2(dx, dz) - (G.hero.face || 0)) * 180 / Math.PI + 540) % 360 - 180);   // 0 ahead .. 180 behind
   const tone = d < 4 ? 'here' : off < 35 ? 'ahead' : off > 120 ? 'behind' : 'side';
   QA.el.querySelector('.qa-rot').setAttribute('transform', `rotate(${deg.toFixed(1)})`);
-  const what = t.kind === 'turnin' ? 'Ready to hand in' : t.kind === 'offer' ? 'New quest for your level' : 'Objective';
+  const what = t.kind === 'explore' ? 'look around' : t.kind === 'dungeon' ? 'job' : t.kind === 'turnin' ? 'Ready to hand in' : t.kind === 'offer' ? 'New quest for your level' : 'Objective';
   const wait = t.respawn && d <= 30 ? spawnHint(t.respawn,G.hero,G.time) : '';
   QA.el.classList.toggle('waiting', !!wait);
   const h = [tone,t.kind,t.label,t.quest,t.via?.to,Math.round(d),pin?.id,wait].join('|');
@@ -1122,7 +1178,7 @@ function renderPanels(force) {
   }
   if (isOpen('map')) {
     const s = G.mode + G.zoneId + G.char.level + JSON.stringify(G.char.quests.active) + JSON.stringify(G.char.quests.story);
-    if (force || panelSig.map !== s) { panelSig.map = s; renderMap(); }
+    if (force || panelSig.map !== s || G.mode === 'dungeon') { panelSig.map = s; renderMap(); }
     else if (localOpen && G.survey) chart.update(G,QA.on && QA.target);
   }
   if (isOpen('craft')) { const s = JSON.stringify(G.char.prof) + bagSig + selRecipe + recipeFilter + (G.craftResult?.item?.uid || '') + G.char.gold + craftPage + (craftPage === 'fishing' ? JSON.stringify(((w) => w && [w.water, w.tier])(G.waterNear?.()) || 0) : ''); if (force || panelSig.craft !== s) { panelSig.craft = s; renderCraft(); } }
@@ -1469,6 +1525,7 @@ function trackerRows(log,pin) {
     `<span class="t">${esc(row.heading)}</span><span class="s${row.done ? ' done' : ''}">${esc(row.text)}</span>`)).join('');
 }
 for (const panel of [$('#tracker'),$('#questlog')]) panel.addEventListener('click', ev => {
+  if (UIJobs.click(ev)) { renderHud(true); return; }
   const button = ev.target.closest('[data-pin]');
   if (!button || !G.char) return;
   const pin = resolvePin(G.questLog(),button.dataset.pin);
@@ -1485,7 +1542,7 @@ for (const panel of [$('#tracker'),$('#questlog')]) panel.addEventListener('clic
 });
 function renderQuests() {
   const ql = G.questLog();
-  $('#questlog').innerHTML = `${ql.story.map(s => `<div class="qline story">${pinButton(s.id,s.title)}<b>${esc(s.title)}</b><small>Story · step ${s.stepNo} of ${s.steps}</small><div class="obj">${esc(s.step.text)}${s.n > 1 ? ` <b>${s.count}/${s.n}</b>` : ''}</div></div>`).join('')}
+  $('#questlog').innerHTML = `${UIJobs.log()}${ql.story.map(s => `<div class="qline story">${pinButton(s.id,s.title)}<b>${esc(s.title)}</b><small>Story · step ${s.stepNo} of ${s.steps}</small><div class="obj">${esc(s.step.text)}${s.n > 1 ? ` <b>${s.count}/${s.n}</b>` : ''}</div></div>`).join('')}
   ${ql.quests.map(q => `<div class="qline${q.done ? ' ready' : ''}">${pinButton(q.quest.id,q.quest.title)}<b>${esc(q.quest.title)}</b><small>${esc(W.ZONE[q.quest.zone]?.name || '')} · level ${q.quest.level}</small><div class="obj ${q.done ? 'ok' : ''}">${esc(q.text)}: ${q.have}/${q.n}${q.done ? ` - turn in to ${esc(q.turnIn)}` : ''}</div><div class="pay"><span>${payLine(q.quest)}</span><button data-ab="${q.quest.id}">Abandon</button></div></div>`).join('') || '<p>No quests. Townsfolk with a gold <b>!</b> over their heads have work; finishing it makes them customers of your store.</p>'}
   ${ql.items.length ? `<p style="color:var(--dim)">Story items: ${ql.items.map(id => esc(id.replace(/^qi_/, '').replace(/_/g, ' '))).join(', ')}</p>` : ''}`;
   $('#questlog').querySelectorAll('[data-ab]').forEach(b => b.onclick = () => { G.abandonQuest(b.dataset.ab); renderHud(true); });
@@ -1508,6 +1565,9 @@ function renderNpc() {
 }
 const describe = q => { try { return G.describeQuest ? G.describeQuest(q) : ''; } catch { return ''; } };
 const chart = localChart($('#localmap'),CITY);
+const caves = caveMap(), caveEl = $('#cavemap');      // the map of a dungeon (js/ui-cave-map.js) takes the panel over while you are in one
+const caveMarks = () => ({ hero: { x: G.hero.x, z: G.hero.z, a: Math.PI - (G.hero.face || 0) }, portal: [G.portal.x, G.portal.z], exit: G.inst.exit, open: !!G.dungeonCleared, boss: [G.floor.rooms.at(-1).cx, G.floor.rooms.at(-1).cz], chests: G.chests.filter(c => !c.opened),
+  quests: (G.inst.quests || []).filter(q => q.found && q.x != null).map(q => ({ x: q.x, z: q.z, done: q.done })), mates: [...G.world.ents.filter(e => e.kind === 'ally' && e.alive), ...G.others.filter(o => SOC.inGroup(o.id))], foes: G.world.ents.filter(e => e.kind === 'monster' && e.alive && Math.hypot(e.x - G.hero.x, e.z - G.hero.z) < 26) });
 let localOpen = false;
 function showMap(local) {
   localOpen = local && !!G.survey;
@@ -1520,6 +1580,8 @@ $('#compass').onkeydown = e => {
   if (e.key==='Enter' || e.key===' ') { e.preventDefault(); e.stopPropagation(); showMap(true); }
 };
 function renderMap() {
+  const cave = G.mode === 'dungeon' && G.floor?.cave; $('.map-switch').classList.toggle('hidden', !!cave); caveEl.classList.toggle('hidden', !cave);
+  if (cave) { $('#worldmap').classList.add('hidden'); $('#localmap').classList.add('hidden'); $('#panel-map h3').textContent = G.inst.name; caves.render(caveEl, caveMarks()); return; }
   const local = localOpen && !!G.survey;
   $('#show-local').disabled = !G.survey;
   $('#show-local').setAttribute('aria-pressed',String(local));
@@ -1661,10 +1723,36 @@ const ray = new THREE.Raycaster(), groundPlane = new THREE.Plane(new THREE.Vecto
 function groundAt(cx, cy) {
   mouse.set(cx / innerWidth * 2 - 1, -(cy / innerHeight) * 2 + 1);
   ray.setFromCamera(mouse, camera);
-  const p = new THREE.Vector3();
-  return ray.ray.intersectPlane(groundPlane, p) ? p : null;
+  const p = new THREE.Vector3(), hit = ray.ray.intersectPlane(groundPlane, p);
+  if (!hit || !inPlace()) return hit ? p : null;
+  return G.hero && Math.hypot(p.x - G.hero.x, p.z - G.hero.z) > 60 ? null : p;      // near the horizon a pixel is a street away
 }
+// The enemy (or friend) under the pointer, seen from the ground: near ones are big, so a click counts anywhere on the body, and the nearest one is meant
+function pickBody(cx, cy, friendly) {
+  let best = null, bd = 1e9;
+  for (const e of G.world?.ents || []) {
+    if (e === G.hero || !e.alive || (friendly ? e.team !== G.hero.team : e.team === G.hero.team)) continue;
+    const top = topOf(objs.get('e' + e.id), 1.8 * (e.scale || 1), 0), [x0, y0, a] = toScreen(e.x, 0.1, e.z), [x1, y1, b] = toScreen(e.x, top, e.z); if (!a || !b) continue;
+    const dx = x1 - x0, dy = y1 - y0, l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((cx - x0) * dx + (cy - y0) * dy) / l2)), off = Math.hypot(cx - x0 - dx * t, cy - y0 - dy * t), r = Math.max(22, Math.sqrt(l2) * 0.33);
+    if (off > r) continue;
+    const d = Math.hypot(e.x - camera.position.x, e.z - camera.position.z) + off / r * 1.5; if (d < bd && !walled(e.x, top * 0.6, e.z)) { bd = d; best = e; }
+  }
+  return best;
+}
+// what a skill goes for when nothing is selected: the one under the pointer, or whoever is nearest to where the camera looks
+G.sight = range => {
+  if (!inPlace() || !G.hero) return null;
+  const e = pickBody(...LOOK.at({ clientX: G.pointer?.[0] ?? innerWidth / 2, clientY: G.pointer?.[1] ?? innerHeight / 2 })); if (e && Math.hypot(e.x - G.hero.x, e.z - G.hero.z) < Math.max(range, 25)) return e;
+  const [fx, fz] = RIG.heading; let best = null, bs = 1e9;
+  for (const o of G.world.ents) {
+    if (!o.alive || o.team === G.hero.team || o.kind === 'npc' || !F.C.canSee(G.hero, o)) continue;
+    const dx = o.x - G.hero.x, dz = o.z - G.hero.z, d = Math.hypot(dx, dz) || 1e-6, ahead = (dx * fx + dz * fz) / d; if (d > range || (ahead < 0.55 && d > 2.5) || walled(o.x, 1, o.z)) continue;
+    const s = d * (1 + (1 - ahead) * 3); if (s < bs) { bs = s; best = o; }
+  }
+  return best;
+};
 function pickEntity(cx, cy, friendly = false) {
+  if (inPlace()) return pickBody(cx, cy, friendly);
   let best = null, bd = 34;
   for (const e of G.world?.ents || []) {
     if (e === G.hero || !e.alive || (friendly ? e.team !== G.hero.team : e.team === G.hero.team)) continue;
@@ -1674,12 +1762,15 @@ function pickEntity(cx, cy, friendly = false) {
   return best;
 }
 // heights: where on the body a click counts (metres off the ground)
-function pickNear(list, cx, cy, r = 40, heights = [0.6]) { let best = null, bd = r; for (const o of list) for (const y of heights) { const [sx, sy] = toScreen(o.x, y, o.z), d = Math.hypot(sx - cx, sy - cy); if (d < bd) { bd = d; best = o; } } return best; }
+function pickNear(list, cx, cy, r = 40, heights = [0.6]) { let best = null, bd = r; for (const o of list) for (const y of heights) { const [sx, sy] = toScreen(o.x, y, o.z), d = Math.hypot(sx - cx, sy - cy); if (d < bd && !walled(o.x, y, o.z)) { bd = d; best = o; } } return best; }
 function fixtureAtCell(shop, cx, cz) { return shop.fixtures.find(f => Shop.cellsOf(f).some(([x, z]) => x === Math.floor(cx) && z === Math.floor(cz))); }
 
 canvas.addEventListener('contextmenu', ev => ev.preventDefault());
-canvas.addEventListener('mousedown', async ev => {
-  if (!G.hero || G.mode === 'title') return;
+// js/cam-input.js: Alt, the middle button and a right drag turn the camera; a right click it did not need comes back to press()
+const LOOK = createLook({ canvas, rig: RIG, prefs: UI.Prefs, tap: ev => press(ev),
+  busy: () => !G.hero || G.mode === 'title' || panels.some(isOpen) || UI.Menu.sysOpen() || ['popup', 'death', 'confirm'].some(id => !$('#' + id).classList.contains('hidden')) || !!document.activeElement?.matches('input, textarea, select') || UI.Intro.active() });
+canvas.addEventListener('mousedown', ev => { if (!G.hero || G.mode === 'title') return; const [x, y] = LOOK.at(ev); if (!LOOK.down(ev)) press({ clientX: x, clientY: y, button: ev.button }); });
+async function press(ev) {
   const p = groundAt(ev.clientX, ev.clientY);
   if (fieldSession?.dangerous && ev.button === 2) {
     const foe = pickNear(opponents(), ev.clientX, ev.clientY, 36);
@@ -1728,10 +1819,11 @@ canvas.addEventListener('mousedown', async ev => {
     if (f) { if (G.mode === 'shop') { selFix = f.id; openPanel('fixture'); openPanel('bag'); } else openPanel('visit'); return; }
   }
   if (G.mode === 'town' || (G.mode === 'field' && !G.inCombat())) { const o = pickNear(G.others.filter(o => visiblePeer(o) && (o.real || G.mode === 'town')), ev.clientX, ev.clientY, 24, [0.3, 0.9, 1.5]); if (o) { if (o.real) Social.menu(o, ev); else openPanel('party'); return; } }
-  if (p) { G.moveTo = { x: p.x, z: p.z }; G.pending = null; }
-});
+  if (p && !LOOK.locked) { G.moveTo = { x: p.x, z: p.z }; G.pending = null; }      // with the pointer taken a click is at the crosshair, and nobody means to walk there
+}
 canvas.addEventListener('mousemove', ev => {
-  const p = groundAt(ev.clientX, ev.clientY);
+  G.pointer = [ev.clientX, ev.clientY];
+  const p = groundAt(...LOOK.at(ev));
   if (p) G.aim = { x: p.x, z: p.z };
   if (G.mode === 'shop' && build.type && p) {
     const [cx, cz] = worldToShop(p.x, p.z), fp = Shop.footprint(build.type, build.rot);
@@ -1742,6 +1834,31 @@ canvas.addEventListener('mousemove', ev => {
   }
 });
 canvas.addEventListener('wheel', ev => RIG.wheel(ev.deltaY), { passive: true });
+// The player's camera (settings, V, the wheel): one value in the preferences, so all three agree and it is there next time
+RIG.onMode = m => UI.Prefs.set('camMode', m);
+function camPrefs(k) {
+  const P = UI.Prefs;
+  if (!k || k === 'camMode') RIG.setMode(P.get('camMode'), !k || !G.hero);
+  if (!k || k === 'camFov') RIG.fov = P.get('camFov') * 100;
+  if (!k || k === 'camBob') RIG.bob = P.get('camBob');
+  if (!k || k === 'camDrift') RIG.turn = P.get('camDrift') !== false;
+}
+if (!navigator.webdriver || URLP.has('fullflow')) camPrefs(); else { UI.Prefs.set('camMode', 'classic'); camPrefs('camFov'); }
+UI.Prefs.onChange(k => { if (/^cam/.test(k)) camPrefs(k); });
+function nextCam() {
+  if (RIG.lens === 'classic' && G.hero && ['shop', 'visit', 'loft'].includes(G.mode)) { G.say('The camera is fixed indoors. Your own view comes back outside.', 'info'); return; }
+  const m = MODES[(MODES.indexOf(UI.Prefs.get('camMode')) + 1) % MODES.length]; UI.Prefs.set('camMode', m);
+  G.say({ classic: 'Camera: from above.', third: 'Camera: behind you. Drag with the right button to look around.', first: 'Camera: through your own eyes. Drag with the right button to look around.' }[m], 'info');
+}
+const CROSS = el('div', 'crosshair'); CROSS.innerHTML = '<i></i>'; $('#hud').appendChild(CROSS);
+let crossT = 0;
+function crosshair(dt) {
+  const on = !!G.hero?.alive && !RIG.swooping && (LOOK.locked || (inEyes() && !G.fishing)) && !UI.Menu.sysOpen();
+  if (CROSS._on !== on) CROSS.classList.toggle('on', CROSS._on = on);
+  if (!on || (crossT -= dt) > 0) return; crossT = 0.08;
+  const foe = pickEntity(innerWidth / 2, innerHeight / 2), friend = !foe && pickNear(G.interactables(), innerWidth / 2, innerHeight / 2, 46, [0.6, 1.4]);
+  CROSS.classList.toggle('foe', !!foe); CROSS.classList.toggle('use', !!friend);
+}
 canvas.addEventListener('dragover', ev => { if (G.mode === 'shop') ev.preventDefault(); });
 canvas.addEventListener('drop', async ev => {
   ev.preventDefault(); dragging = null;
@@ -1759,15 +1876,17 @@ addEventListener('keydown', ev => {
   if (UI.modalKeys(ev)) return;            // a modal, the game menu, the opening or a key being rebound has the keyboard (js/ui.js)
   if (!G.hero) return;
   const ch = UI.Keys.chord(ev), cact = ch ? UI.Keys.actionOf(ch) : null;   // a chord binding (Shift+1 ...) wins over the bare key
-  if (!cact && (ev.ctrlKey || ev.metaKey || ev.altKey)) return;
-  const k = UI.Keys.norm(ev), act = cact || UI.Keys.actionOf(k);   // which action this key is bound to (js/ui-keys.js; the settings window rebinds)
+  if (!cact && (ev.ctrlKey || ev.metaKey)) return;
+  if (ev.altKey && ev.key !== 'Alt') ev.preventDefault();      // Alt holds the camera: walking and skills go on under it, the browser's Alt keys do not
+  const k = ev.altKey ? UI.Keys.plain(ev) : UI.Keys.norm(ev), act = cact || UI.Keys.actionOf(k);   // which action this key is bound to (js/ui-keys.js; the settings window rebinds)
   if (cact) ev.preventDefault(); else keys.add(k);
   if (G.pvp?.active) {
     const exit = act === 'interact' && G.nearest();
     if (exit?.kind === 'exit') G.interact(exit.id);
     return;
   }
-  if (act && act.startsWith('skill')) G.cast(+act.slice(5) - 1);
+  if (act === 'camera') { if (!ev.repeat) nextCam(); return; }
+  if (act && act.startsWith('skill')) { if (inPlace() && !G.target && G.hero.alive && !G.hero.moving) { const [x, z] = RIG.heading; G.hero.face = Math.atan2(x, z); } G.cast(+act.slice(5) - 1); }
   else if (act === 'interact') { const n = G.nearest(); if (n && !(ev.repeat && n.kind === 'fish')) G.interact(n.id); }   // a held key must not cast and reel, cast and reel
   else if (act && panels.includes(act)) togglePanel(act);   // bag, char, quests, map, craft, help, settings
   else if (act === 'rotate' && build.type) build.rot = (build.rot + 1) % 2;
@@ -1780,9 +1899,9 @@ addEventListener('keydown', ev => {
   else if (act === 'target') { if (UI.focusInUi()) return; ev.preventDefault(); const e = ev.shiftKey ? null : pickTab(); if (e) G.selectTarget(e, { keep: true }); else if (!UI.focusFrontWindow() && ev.shiftKey) UI.Cards.focus(); }   // no enemy in reach (or Shift): Tab walks the front window instead
   else if (k === 'escape') { const busy = panels.some(isOpen) || build.type || G.target || G.fishing; if (G.fishing && !panels.some(isOpen)) G.stopFishing?.('stopped'); closePanels(); build.type = null; ghost.visible = false; G.selectTarget(null); UI.hideTip(); if (!busy) UI.Menu.toggleSys(true); }   // nothing left to close: the game menu
 });
-addEventListener('keyup', ev => keys.delete(UI.Keys.norm(ev)));
+addEventListener('keyup', ev => { keys.delete(UI.Keys.norm(ev)); keys.delete(UI.Keys.plain(ev)); });
 addEventListener('blur', () => keys.clear());
-function pickTab() { let best = null, bd = 25; for (const e of G.world?.ents || []) { if (e.dead || e.team === G.hero.team) continue; const d = Math.hypot(e.x - G.hero.x, e.z - G.hero.z); if (d < bd && e !== G.target) { bd = d; best = e; } } return best; }
+function pickTab() { const s = G.sight(25); if (s && s !== G.target) return s; let best = null, bd = 25; for (const e of G.world?.ents || []) { if (e.dead || e.team === G.hero.team) continue; const d = Math.hypot(e.x - G.hero.x, e.z - G.hero.z); if (d < bd && e !== G.target) { bd = d; best = e; } } return best; }
 function readKeys() {
   if (UI.Menu.sysOpen() || document.activeElement?.matches('input, textarea, select')) {
     keys.clear(); G.input.dx = G.input.dz = 0; return;
@@ -1792,8 +1911,9 @@ function readKeys() {
   if (UI.Keys.held('down', keys)) sy += 1;
   if (UI.Keys.held('left', keys)) sx -= 1;
   if (UI.Keys.held('right', keys)) sx += 1;
+  G.input.careful = UI.Keys.held('careful', keys);
   // forward is away from the camera, whichever way it looks (camrig.js)
-  const [fx, fz] = RIG.heading; G.input.dx = -fz * sx - fx * sy; G.input.dz = fx * sx - fz * sy;
+  [G.input.dx, G.input.dz] = RIG.step(sx, sy);
 }
 
 // ---------------------------------------------------------------- loop
@@ -1805,7 +1925,7 @@ function frame(now) {
   AUD.frame(real);                              // music, ambience and effects follow the game (the title screen has a theme too)
   if (G.mode !== 'title') {
     fieldSession?.tick();
-    readKeys();
+    LOOK.tick(real); readKeys();
     if (!frozen && !Warm.holding() && !UI.Intro.active() && !FX.hitstop(real)) { acc += real; while (acc >= DT) { G.step(DT); acc -= DT; } }   // hitstop: the fight holds a few frames on a big hit
     render(real, true);
     if (Warm.holding() && UI.Loading.visible()) UI.Loading.done(UI.Prefs.get('fade') ? 420 : 0);      // the cover lifts once there is a picture under it
@@ -1817,17 +1937,19 @@ let camOverride = null;
 function applyCamOverride() {
   const { x, z, span } = camOverride, a = innerWidth / innerHeight;
   Object.assign(camera, { left: -span * a / 2, right: span * a / 2, top: span / 2, bottom: -span / 2, far: 4000 });
-  camera.position.set(x + CAM_DIR.x * 700, CAM_DIR.y * 700, z + CAM_DIR.z * 700); camera.lookAt(x, 0, z); camera.updateProjectionMatrix();
+  RIG.setMode('classic'); camera.position.set(x + CAM_DIR.x * 700, CAM_DIR.y * 700, z + CAM_DIR.z * 700); camera.lookAt(x, 0, z); camera.updateProjectionMatrix();
   scene.fog = null;                             // the fog is tuned for the game camera's distance
 }
 function render(dt, live = false) {
   ensureZone();
+  faceAhead();
   Chars.events(G.fx, id => objs.get('e' + id));   // which skill was used, which blow landed (before the models are posed)
   syncEntities(dt);
   if (G.folk && (render.nightT = (render.nightT || 0) - dt) <= 0) { render.nightT = 1; G.folk.night = env.S?.dayNight || 0; }   // most townsfolk go in at night
   if (G.folk?.place.city) { const things = cityFloor(G.folk.place.city); if (things && G.folk.floor !== things) { G.folk.floor = things; G.folk.avoid({ things, who: G.folkWho }); } }      // they walk round what stands in the streets
   FOLKV.sync(G.mode === 'town' || G.mode === 'field' ? G.folk : null, G.hero, dt);
   FISHV.sync(G.hero && objs.get('e' + G.hero.id), dt);      // after the poses, before the picture
+  JOBSV.sync(dt);
   const shk = UI.Prefs.get('shake');
   if (shk) FX.camPre(); camFollow(dt); FX.camPost(dt); if (!shk) FX.camPre();
   if (camOverride) applyCamOverride();          // tools/city-shots.mjs: a high view over a city (__ad.overview)   // camera shake rides on top of the follow (settings can switch it off: applied, then taken straight back out)
@@ -1835,7 +1957,7 @@ function render(dt, live = false) {
   env.render(dt, G.hero, live);                       // scene -> bloom -> tone map and grade (scenery.js)
   if (!Warm.holding()) PORT.frame(dt);                               // at most one live portrait per frame (js/ui-portraits.js)
   TRAVEL.sync(G.hero && objs.get('e' + G.hero.id)); DEBUG?.tick();   // the dock window, the trolley; the debug menu's place list
-  syncLabels(); FISHUI.frame();
+  syncLabels(); FISHUI.frame(); crosshair(dt);
   hudT -= dt; if (hudT <= 0) { hudT = 0.1; renderHud(); }
 }
 // a debug jump, not a level-up: no card (__ad.setLevel, the debug menu)
@@ -1850,6 +1972,7 @@ UI.Menu.init({ G, Net, classes: G.classes, join: o => join(o), validate, confirm
 UI.Tips.init({ G, canWear: it => D.canEquip(G.char.cls, it), openHandbook: () => openPanel('help') });
 UI.Toasts.init({ G });
 Social.init({ G, Net, S: SOC, openPanel, confirm: confirmBox, zoneName: z => G.zoneName(z) });
+UIJobs.init({ G });
 UI.Cards.init({ G, openPanel, showPopup });   // popups that wait while you fight (js/ui-cards.js)
 UI.Pet.init({ G, showTip, hideTip, openCart: () => { openPanel('bag'); renderPanels(true); $('#bag-cart')?.classList.add('flash'); setTimeout(() => $('#bag-cart')?.classList.remove('flash'), 900); } });   // the pet bar over the action bar (js/ui-pet.js)
 UI.Keys.onChange(() => { if (G.char) buildSkillbar(); });
@@ -1863,6 +1986,12 @@ if (navigator.webdriver || ['localhost', '127.0.0.1', '[::1]'].includes(location
   models: modelStatus, net: Net,
   folk: () => ({ ...FOLKV.stats(), place: G.folk?.place.id || null, kills: G.folk?.kills || 0, strikes: G.folk?.strikes || 0, night: G.folk?.night ?? null }),
   async newChar(o = {}) { await join({ name: o.name || 'Tester', race: o.race || 'hearthfolk', cls: o.cls || 'bouncer', ruleset: o.ruleset || 'pve' }); return this.state(); },
+  // a group without a server: pages of one browser that name the same group and each other share dungeons (tools/share-check.mjs)
+  group(me, name, others) {
+    const bc = new BroadcastChannel('aotd:test-group:' + name), fs = []; bc.onmessage = ({ data }) => fs.forEach(f => f(data));
+    const ch = { on: (ev, f) => fs.push(f), send: (ev, p) => bc.postMessage({ ...p, c: me }) };
+    G.share.plug({ me: () => me, channel: () => ch, inGroup: id => Object.hasOwn(others, id), name: id => others[id] }); return true;
+  },
   state() {
     const h = G.hero, s = G.shop, enc = G.enc, g = G.grubb();
     return {
@@ -1897,6 +2026,7 @@ if (navigator.webdriver || ['localhost', '127.0.0.1', '[::1]'].includes(location
   },
   render() { render(1 / 60); camFollow(0, true); render(0); renderHud(); },
   overview(x, z, span) { camOverride = span ? { x, z, span } : null; if (!span) { camera.far = 400; RIG.project(); } },
+  jobs: () => JOBSV.info(),      // the dungeon jobs' view (tools/dungeon-quests-check.mjs)
   closeModals() { for (const id of ['popup', 'death', 'confirm']) $('#' + id).classList.add('hidden'); G.popup = null; G.deathReport = null; },
   teleport(where, opts = {}) {
     if (typeof where === 'object') { G.hero.x = where.x; G.hero.z = where.z; return this.state(); }
@@ -1940,7 +2070,7 @@ if (navigator.webdriver || ['localhost', '127.0.0.1', '[::1]'].includes(location
   mount: () => G.mountUp(), mountState: () => G.mountState(), docks: () => G.dockList(), dock: () => G.dockHere(), ship: to => G.shipTo(to), debug: () => DEBUG,
   heal() { G.hero.hp = G.hero.maxHp; G.hero.res.cur = G.hero.res.max; },
   // character-art hooks: where a world point is on screen, the hero's model, the camera rig, a full set of gear of one rarity
-  project: (x, y, z) => toScreen(x, y, z), heroObj: () => objs.get('e' + G.hero?.id), objOf: key => objs.get(key), rig: RIG,
+  project: (x, y, z) => toScreen(x, y, z), heroObj: () => objs.get('e' + G.hero?.id), objOf: key => objs.get(key), rig: RIG, look: LOOK, fp: FP, pick: pickEntity, groundAt, walled, scene, cam: camera, renderer,
   dress(rarity = 'rare', level = G.char.level, slots) {
     for (const s of slots || I.slotsForClass(G.char.cls)) {
       const cg = I.CLASS_GEAR[G.char.cls], base = cg[s] ? cg[s][0] : I.ARMOR_SLOTS.includes(s) ? `${cg.armor}_${s}` : s.replace(/_\d$/, '');
