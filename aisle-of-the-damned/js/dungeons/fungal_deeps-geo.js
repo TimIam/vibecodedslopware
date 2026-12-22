@@ -16,7 +16,7 @@ export class Shape {
   get n() { return this.p.length / 3; }
   /** Where the next parts go: a Matrix4, or null for the origin. */
   at(m) { this.m.copy(m || new THREE.Matrix4()); return this; }
-  vert(x, y, z, c, g) { const v = this.v.set(x, y, z).applyMatrix4(this.m); this.p.push(v.x, v.y, v.z); this.c.push(...c); this.g.push(...g); this.k.push(...this.cap3); return this.n - 1; }
+  vert(x, y, z, c, g) { const m = this.m.elements, k = this.cap3; this.p.push(m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]); this.c.push(c[0], c[1], c[2]); this.g.push(g[0], g[1], g[2]); this.k.push(k[0], k[1], k[2], k[3]); return this.p.length / 3 - 1; }
   quad(a, b, c, d) { this.i.push(a, b, c, a, c, d); }
   /** Rings: ring(t) -> { x, z, y, r } for t 0..1 in `rows` steps; col(t, a), glow(t, a) -> colour, [glow, accent, hue]; lobe(t, a) -> times r. */
   tube(rows, seg, ring, col, glow, { lobe = null, arc = TAU, start = 0, flip = false, sag = null } = {}) {
@@ -75,11 +75,18 @@ export class Shape {
     return this;
   }
   geometry(keep, weld = true) {
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3)); g.setAttribute('aG', new THREE.Float32BufferAttribute(this.g, 3)); while (this.k.length < this.n * 4) this.k.push(0); g.setAttribute('aC', new THREE.Float32BufferAttribute(this.k, 4)); g.setIndex(this.i); g.computeVertexNormals();
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3)); g.setAttribute('aG', new THREE.Float32BufferAttribute(this.g, 3)); while (this.k.length < this.n * 4) this.k.push(0); g.setAttribute('aC', new THREE.Float32BufferAttribute(this.k, 4)); g.setIndex(this.i); normals(g);
     // the seam of a ring has two rows of points: give both the same normal
     if (weld) { const P = this.p, N = g.attributes.normal.array, map = new Map(), R = v => Math.round(v * 400) + 65536; for (let i = 0, n = P.length; i < n; i += 3) { const k = (R(P[i]) * 262144 + R(P[i + 1])) * 32768 + (R(P[i + 2]) & 32767), o = map.get(k); if (o === undefined) { map.set(k, i); continue; } if (N[o] * N[i] + N[o + 1] * N[i + 1] + N[o + 2] * N[i + 2] < 0.25) continue; const x = N[o] + N[i], y = N[o + 1] + N[i + 1], z = N[o + 2] + N[i + 2], q = Math.hypot(x, y, z) || 1; N[o] = N[i] = x / q; N[o + 1] = N[i + 1] = y / q; N[o + 2] = N[i + 2] = z / q; } }
     g.computeBoundingSphere(); return keep ? keep(g) : g;
   }
+}
+/** computeVertexNormals, several times as fast: no vectors, no accessors. */
+export function normals(g) {
+  const P = g.attributes.position.array, I = g.index.array, N = new Float32Array(P.length);
+  for (let i = 0; i < I.length; i += 3) { const a = I[i] * 3, b = I[i + 1] * 3, c = I[i + 2] * 3, x1 = P[c] - P[b], y1 = P[c + 1] - P[b + 1], z1 = P[c + 2] - P[b + 2], x2 = P[a] - P[b], y2 = P[a + 1] - P[b + 1], z2 = P[a + 2] - P[b + 2], x = y1 * z2 - z1 * y2, y = z1 * x2 - x1 * z2, z = x1 * y2 - y1 * x2; N[a] += x; N[a + 1] += y; N[a + 2] += z; N[b] += x; N[b + 1] += y; N[b + 2] += z; N[c] += x; N[c + 1] += y; N[c + 2] += z; }
+  for (let i = 0; i < N.length; i += 3) { const l = Math.hypot(N[i], N[i + 1], N[i + 2]) || 1; N[i] /= l; N[i + 1] /= l; N[i + 2] /= l; }
+  if (g.attributes.normal) { g.attributes.normal.array.set(N); g.attributes.normal.needsUpdate = true; } else g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); return g;
 }
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler();
 export const place = (x, y, z, rx = 0, ry = 0, rz = 0, s = 1) => M.clone().compose(new THREE.Vector3(x, y, z), Q.setFromEuler(E.set(rx, ry, rz)), new THREE.Vector3(s, s, s));
@@ -216,12 +223,12 @@ export function motherStem(r, len, top) {
   const S = new Shape(), at = t => [0.5 * Math.sin(t * 4), -0.25 + (top + 0.25) * Math.sin(Math.min(1, t * 1.02) * Math.PI / 2), len * Math.pow(t, 2.1)];
   // round the way it goes at t: a out from the middle, R metres
   const skin = (t, a, R) => { const p = at(t), tilt = smooth(0.1, 0.8, t) * 1.15, u = Math.cos(a) * R, v = Math.sin(a) * R; return [p[0] + u, p[1] + v * Math.sin(tilt), p[2] + v * Math.cos(tilt)]; };
-  const rad = t => 1.35 + 1.15 * Math.pow(1 - t, 6) + 0.12 * Math.sin(t * 11) + 2.6 * Math.pow(t, 8), low = [0.055, 0.04, 0.105], high = [0.33, 0.27, 0.5], rows = 40, seg = 96, b = S.n;
+  const rad = t => 1.35 + 1.15 * Math.pow(1 - t, 6) + 0.12 * Math.sin(t * 11) + 2.6 * Math.pow(t, 8), low = [0.055, 0.04, 0.105], high = [0.33, 0.27, 0.5], rows = 34, seg = 80, b = S.n;
   for (let q = 0; q <= rows; q++) for (let s = 0; s <= seg; s++) { const t = q / rows, a = (s % seg) / seg * TAU, tw = a + t * 1.9, f1 = Math.sin(tw * 11 + Math.sin(t * 9 + a) * 0.5), f2 = Math.sin(tw * 5 - t * 6), f3 = Math.sin(a * 29 + t * 14), up = Math.pow(0.5 + 0.5 * f1, 0.7);
     const [x, y, z] = skin(t, a, rad(t) * (0.9 + 0.14 * up + 0.06 * f2 + 0.012 * f3)); S.vert(x, y, z, mix3(low, high, up * (0.55 + 0.25 * t) + 0.1 * f3), [0.75 * Math.pow(1 - up, 3) * (0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(t * 16 + a * 3), 2)) + 0.5 * smooth(0.82, 1, t), 0, 0.5]); }
   for (let q = 0; q < rows; q++) for (let s = 0; s < seg; s++) { const k = b + q * (seg + 1) + s; S.quad(k, k + seg + 1, k + seg + 2, k + 1); }
   // the torn veil: two frills round the trunk
-  for (const [t0, w, h, g] of [[0.30, 1.1, 1.2, 1], [0.36, 0.75, 0.8, 0.8]]) { const c = S.n, n = 108; for (let q = 0; q <= 5; q++) for (let s = 0; s <= n; s++) { const v = q / 5, a = (s % n) / n * TAU, R = rad(t0) * 1.02 + w * Math.pow(v, 0.75) * (1 + 0.1 * Math.sin(a * 13)), [x, y, z] = skin(t0, a, R); S.vert(x, y - h * v * v * (1 + 0.22 * Math.sin(a * 7 + 1) + 0.12 * Math.sin(a * 17)), z, mix3([0.42, 0.36, 0.6], [0.7, 0.66, 0.85], v), [g * (0.10 + 0.9 * v * v * v), 0, 0.8]); } for (let q = 0; q < 5; q++) for (let s = 0; s < n; s++) { const k = c + q * (n + 1) + s; S.quad(k, k + n + 1, k + n + 2, k + 1); } }
+  for (const [t0, w, h, g] of [[0.30, 1.1, 1.2, 1], [0.36, 0.75, 0.8, 0.8]]) { const c = S.n, n = 90; for (let q = 0; q <= 5; q++) for (let s = 0; s <= n; s++) { const v = q / 5, a = (s % n) / n * TAU, R = rad(t0) * 1.02 + w * Math.pow(v, 0.75) * (1 + 0.1 * Math.sin(a * 13)), [x, y, z] = skin(t0, a, R); S.vert(x, y - h * v * v * (1 + 0.22 * Math.sin(a * 7 + 1) + 0.12 * Math.sin(a * 17)), z, mix3([0.42, 0.36, 0.6], [0.7, 0.66, 0.85], v), [g * (0.10 + 0.9 * v * v * v), 0, 0.8]); } for (let q = 0; q < 5; q++) for (let s = 0; s < n; s++) { const k = c + q * (n + 1) + s; S.quad(k, k + n + 1, k + n + 2, k + 1); } }
   // a stair of shelves going round and up it
   for (let k = 0; k < 13; k++) { const t = 0.05 + k * 0.024, a = 0.3 + k * 0.42, R = 0.95 - k * 0.035 + r() * 0.15, [x, y, z] = skin(t, a, rad(t) * 1.02); S.at(place(x, y, z, 0.1, 0, 0)).cap({ R, H: 0.2, droop: 0.06, rs: 0.1, seg: 22, rows: 6, blades: 26, r, accent: k % 3 === 1 ? 1 : 0, rimGlow: 1, power: 1.8 }); }
   // and the young that crowd its foot
