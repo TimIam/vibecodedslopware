@@ -823,7 +823,7 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
     if (S.clouds) { S.clouds.visible = flat; S.clouds.position.set(focus.x, 0, focus.z); }      // (a sheet laid over the picture from above; from the ground the air pass has them)
     camera.getWorldDirection(tmpV); const yaw = Math.atan2(-tmpV.x, -tmpV.z);
     if (flat || !hero) tickCity(S.time, S.night, renderer.domElement.height / viewH, focus, viewW / 2, viewH / CAM_PITCH_SIN / 2, yaw);
-    else { tmpV2.set(hero.x, 0, hero.z).addScaledVector(ahead, 50); tickCity(S.time, S.night, renderer.domElement.height / viewH, tmpV2, 84, 78, yaw, hero); }
+    else { tmpV2.set(hero.x, 0, hero.z).addScaledVector(ahead, 50); tickCity(S.time, S.night, renderer.domElement.height / viewH, tmpV2, 84, 78, yaw, { x: hero.x, z: hero.z, side: 1.15 / camera.projectionMatrix.elements[0] }); }
     S.cave?.update(dt, { hero, camera, time: S.time });
     // torches: the six nearest the hero burn as real lights, fading out with distance so they never pop
     if (S.torchLights.length) {

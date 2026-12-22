@@ -512,6 +512,7 @@ export function waterMaterial(colors, frozen = false) {
         vec3 R = reflect(-V, N); float tilt = 1.0 - clamp(dot(N, V), 0.0, 1.0);
         float cloud = smoothstep(0.42, 0.78, n(p * 0.06 + R.xz * 1.4 + vec2(uTime * 0.035, 0.0)) * 0.7 + 0.3 * n(p * 0.15 + R.xz * 2.2 - uTime * 0.03));
         vec3 sky = mix(mix(uShallow, uFoam, 0.45), uFoam, clamp(1.15 - R.y, 0.0, 1.0) * 0.7 + cloud * 0.5) * uLight * clamp(0.3 + 2.2 * dot(uShallow, vec3(0.3, 0.6, 0.1)), 0.4, 1.0);   // murky water under a murky sky
+        if (!isOrthographic) sky = mix(uHaze.rgb, uHaze.rgb * vec3(0.42, 0.66, 1.0), smoothstep(0.02, 0.55, R.y)) * (0.9 + 0.35 * cloud);      // from the ground the real sky is in the picture: the same one lies in the water
         float fres = clamp(0.02 + 1.55 * tilt * tilt + 0.12 * cloud, 0.0, 0.55) * mix(0.35, 1.0, calm);
         col = mix(col, sky, fres);
 

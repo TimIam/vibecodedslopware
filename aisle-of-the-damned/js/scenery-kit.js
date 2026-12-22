@@ -85,9 +85,11 @@ export function batcher(group) {
   };
   const set = h => { const v = h.on && h.near; if (v !== h.drawn) { h.drawn = v; h.b.mesh.setVisibleAt(h.id, v); h.b.count += v ? 1 : -1; } };
   return {
-    look(x, z, hw, hd, yaw = Math.PI / 4, eye = null) {      // eye: where it is seen from on the ground: small things far from there are left out
+    look(x, z, hw, hd, yaw = Math.PI / 4, eye = null) {      // eye { x, z, side }: where it is seen from on the ground, and how wide (metres to a side for each ahead): small things far from there are left out, and what is not in front
       const c = Math.cos(yaw), s = Math.sin(yaw);
-      for (const b of built) { for (const h of b.items) { const dx = h.it.x - x, dz = h.it.z - z; h.near = Math.abs(dx * c - dz * s) < hw + h.pad && Math.abs(dx * s + dz * c) < hd + h.pad && (!eye || Math.hypot(h.it.x - eye.x, h.it.z - eye.z) < 34 + h.pad * 16); set(h); } b.mesh.visible = b.count > 0; }
+      // near by everything stays, seen or not: it may throw a shadow into the picture
+      const ahead = (dx, dz, pad) => { const d = Math.hypot(dx, dz); return d < 26 + pad * 13 && (d < 36 + pad || Math.abs(dx * c - dz * s) < (-dx * s - dz * c) * eye.side + 20 + pad); };
+      for (const b of built) { for (const h of b.items) { const dx = h.it.x - x, dz = h.it.z - z; h.near = Math.abs(dx * c - dz * s) < hw + h.pad && Math.abs(dx * s + dz * c) < hd + h.pad && (!eye || ahead(h.it.x - eye.x, h.it.z - eye.z, h.pad)); set(h); } b.mesh.visible = b.count > 0; }
     },
     add(parts, it, cast = true) {
       const ids = [];
