@@ -15,7 +15,11 @@ Read `docs/ART-2.md` too: surfaces, material names, triangle budgets, and "nothi
 | `js/cave.js` | the layout: distance fields, walking, paths, `generateCave`, `dressCave`, `pickSpots`. Pure, seeded, same everywhere | core |
 | `js/dungeons/<name>.js` | one dungeon's layout numbers: style, sizes, pits, bridges, special ground, props and lamps tables. Pure (Node loads it) | that biome |
 | `js/dungeons/<name>-view.js` | that dungeon's look. Browser only | that biome |
-| `js/cave-view.js` | draws any cave: walls, ground, top, ceiling, pits, bridges, baked lamp light, real lights | light |
+| `js/cave-view.js` | draws any cave: walls, ground, top, ceiling, pits, instances; what can be seen from where one stands | light |
+| `js/cave-light.js` | the baked lamp light with its soft shadows, the lantern, the cut walls, `caveMaterial` | light |
+| `js/cave-bits.js` | what stands in every cave unless its look replaces it: rubble, pilasters, bridges, water, mist, shafts, lamps, portal, way out, doors | light |
+| `js/ui-cave-map.js` | the dungeon on the minimap ring and the map panel (M), uncovered as one walks | light |
+| `tools/cave.test.mjs` | 40 seeds of every dungeon: reachable, sizes, halls, bridges, map | light |
 | `js/camrig.js`, input in `js/main.js` | the three cameras | camera |
 | `js/hazards.js` | what the ground does to you (ice, mud, spores, embers...) | hazards |
 | `js/dungeon-quests.js` | the quests of a run | quests |
@@ -72,6 +76,23 @@ runs(mesh) (its outline), add, own, keep (freed with the scene), ceilingAt(x, z)
 Seen two ways: from above (`above`: no ceiling, walls on the camera's side cut down to a kerb) and from the ground (full walls, ceiling). Both must
 look great. Things that hang from the ceiling are hidden or faded from above unless they clearly read as hanging (a few big ones at the back wall are fine).
 Nothing tall may hide the hero from above: keep tall things against walls that face the camera, or give them the cut (`cut: true` with an `aN` attribute).
+
+### What every cave has by itself, and how to change it
+Without a `<name>-view.js` a cave still has shaped rock, baked shadows, bridges, doors and a portal. Each can be tuned, replaced or left out:
+- Light. `look.light` also takes `bounce` (0.32) and `bounceColor` (what the floor throws back), `rim: [color, strength]` (the edge light on people only),
+  `fill` (1; 0 = the middle of great rooms stays black) and `fillColor`, `shaft` (colour) and `shafts: false`. A light in `extraLights` with `real: false` is only baked: use it for
+  the many small glows, the few real lights go to the strongest near the hero and fade in and out by themselves.
+  Props cast baked shadows and dark contact rings on the floor from their `r` in the spec.
+- `surfaces.wall`: `skirt` (rubble at the foot, 0 to 2, default 1), `pilasters: false` (built halls), `rows` (14 points up the wall), `uv: true` (use the uv: metres along and up, not projected).
+  A `profile` of your own replaces strata, overhangs and pilasters. Its hollows are darkened for you except in built halls.
+- `surfaces.pit`: `mist: false` leaves out the drifting sheets, `glow` and `glowI` light the deep. A pit with a `level` gets moving water in `glow`'s colour.
+- `look.portal`, `look.exit`, `look.door`: the colours of the way home, the way out (dark until the last boss falls) and the doors of lairs and boss.
+  `portal(ctx)`, `exit(ctx)`, `door(ctx, d)` beside `bridge` in the pack replace them: return an Object3D (you place it), or `{ update(time, dt, ...) }` after `ctx.add`
+  (exit: `update(time, dt, open)`, door: `update(time, dt, hero, above)`), or set them to `false`. The feet of portal and exit are solid in the layout: keep yours there
+  (portal +-1.42 m, exit +-1.75 m across). `ctx.gates.doors`: { x, z, rot (the way in), w, boss, room }. `bridgeKind: 'plank' | 'stone'` picks the kind of bridge.
+- `ctx.points([{ x, y, z, s, color, k }], 'FLAME' | 'MOTES' | 'glow')`: flames, drifting motes and soft halos that are right in all three cameras.
+- GLSL has `caveSolid(xz)` too: metres to the nearest thing that stands on the floor (contact dirt, puddles round a pillar).
+- What you add with `ctx.instances` and `ctx.mesh(..., { chunk })` is not drawn when it lies round a corner in third and first person; one big mesh of your own always is.
 
 ### What makes it good
 - One strong idea a room, seen at once; rooms differ (den, lair, gulf, side, boss each have a set piece). The boss room is a stage: something huge and unforgettable.

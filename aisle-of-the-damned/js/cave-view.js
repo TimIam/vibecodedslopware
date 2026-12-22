@@ -73,7 +73,7 @@ function rockProfile(N, style) {
 // ------------------------------------------------------------------ the view
 const CHUNK = 26;      // metres: the big meshes are cut into squares of this, so what is out of sight is not drawn
 export function createCaveView({ floor, id, theme, add, own, trash, quality = 'high', pack = {}, kit = null, scatter = null }) {
-  const t0 = performance.now(), look = pack.look || {}, S = { floor: {}, wall: {}, cap: {}, ceiling: {}, pit: {}, ...(pack.surfaces || {}) }, low = quality === 'low' || quality === 'soft';
+  const t0 = performance.now(), look = pack.look || {}, stone = floor.style === 'built' ? 'stone_block' : 'stone_smooth', own0 = pack.surfaces || {}, S = { floor: { surface: floor.style === 'built' ? 'cobble' : 'stone_rubble', ...own0.floor }, wall: { surface: stone, ...own0.wall }, cap: { surface: own0.wall?.surface || 'stone_smooth', ...own0.cap }, ceiling: { surface: own0.wall?.surface || 'stone_smooth', ...own0.ceiling }, pit: { surface: own0.wall?.surface || 'stone_smooth', ...own0.pit } }, low = quality === 'low' || quality === 'soft';
   const r = rng((floor.seed * 13 + 5) | 0), N = noise3((floor.seed * 7 + 3) | 0), col = c => new THREE.Color(c), keep = o => { trash.push(o); return o; };
   const { rock, pit } = floor, light = { ...(look.light || {}) }, wallH = floor.wallH, built = floor.style === 'built';
   SHADE.steps = quality === 'soft' ? 0 : low ? 4 : quality === 'medium' ? 6 : 9; SHADE.cut = low ? 4 : 7; caveU.uWallH.value = wallH;
@@ -125,7 +125,7 @@ export function createCaveView({ floor, id, theme, add, own, trash, quality = 'h
   }
   const up = (x, z) => built ? 0 : Math.max(0, N(x / 2.6, 9, z / 2.6) + 0.15) * 0.6 * (S.cap.rough ?? 1);      // the top edge is broken, never lower than the ceiling's
   {
-    const P = [], idx = [], C = [], A = [], UV = [], cLow = col(S.wall.low || theme.wall).multiplyScalar(S.wall.low ? 1 : 0.4), cHi = col(S.wall.color || theme.wall).multiplyScalar(S.wall.color ? 1 : 0.78), R = rows + LIP, seams = [], push = S.wall.profile || rockProfile(N, floor.style);
+    const P = [], idx = [], C = [], A = [], UV = [], cLow = col(S.wall.low || theme.wall).multiplyScalar(S.wall.low ? 1 : 0.4), cHi = col(S.wall.color || theme.wall).multiplyScalar(S.wall.color ? 1 : 0.66), R = rows + LIP, seams = [], push = S.wall.profile || rockProfile(N, floor.style);
     for (const run of runsW) {
       const n = run.v.length, base = P.length / 3, G = run.v.map(v => { const g = gradient(floor, rock, O[v * 2], O[v * 2 + 1], 0.6); return g[0] || g[1] ? g : [1, 0]; }); let along = 0;
       if (!built) for (let t = 0; t < 2; t++) { const H = G.map(g => [...g]); for (let i = 0; i < n; i++) { const a = H[run.closed ? (i + n - 1) % n : Math.max(0, i - 1)], b = H[run.closed ? (i + 1) % n : Math.min(n - 1, i + 1)], x = H[i][0] * 2 + a[0] + b[0], z = H[i][1] * 2 + a[1] + b[1], l = Math.hypot(x, z); if (l > 0.4) G[i] = [x / l, z / l]; } }
@@ -149,7 +149,7 @@ export function createCaveView({ floor, id, theme, add, own, trash, quality = 'h
   }
   // ---- on top of the rock: joined to the lip, broken stone near the edge, then down and away into the dark
   {
-    const m = fill(floor, k => rock[k] < -6.5 ? -1 : -rock[k]), P = [], C = [], A = [], cap = col(S.cap.color || theme.rock), edgeC = col(S.wall.color || theme.wall).multiplyScalar(S.wall.color ? 0.85 : 0.6), dark = col(S.cap.dark || theme.bg || '#050508'), k0 = deep + 0.25;
+    const m = fill(floor, k => rock[k] < -7.5 ? -1 : -rock[k]), P = [], C = [], A = [], cap = col(S.cap.color || theme.rock), edgeC = col(S.wall.color || theme.wall).multiplyScalar(S.wall.color ? 0.85 : 0.6), dark = col(S.cap.dark || theme.bg || '#050508'), k0 = deep + 0.25;
     if (!S.cap.color) cap.multiplyScalar(1.6);
     for (let i = 0; i < m.pos.length; i += 2) {
       let x = m.pos[i], z = m.pos[i + 1], y, d = 0; const q = rim.get(m.key[i / 2]); let g;
@@ -157,13 +157,13 @@ export function createCaveView({ floor, id, theme, add, own, trash, quality = 'h
       else {
         d = Math.max(0, -sample(floor, rock, x, z)); g = gradient(floor, rock, x, z, 0.6); if (d < 1.6) { let s = k0 * (1 - d / 1.6); while (s > 0.05 && -sample(floor, rock, x - g[0] * s, z - g[1] * s) < d + s * 0.6) s *= 0.5;      /* (never past the middle of a thin rib) */
           x -= g[0] * s; z -= g[1] * s; d += s; }      // out from under the lip
-        const rough = (S.cap.rough ?? 1) * (built ? 0.25 : 1); y = wallH + up(x, z) + (built ? 0.02 : 0.3) + (0.12 + N(x / 2.2, 5, z / 2.2) * 0.75 + Math.abs(N(x / 0.9, 8, z / 0.9)) * 0.45) * Math.min(1, (d - deep * 0.6) / 1.1) * rough - Math.max(0, d - 2.2) * 0.55;
+        const rough = (S.cap.rough ?? 1) * (built ? 0.25 : 1); y = wallH + up(x, z) + (built ? 0.02 : 0.3) + (0.12 + N(x / 2.2, 5, z / 2.2) * 0.75 + Math.abs(N(x / 0.9, 8, z / 0.9)) * 0.45) * Math.min(1, (d - deep * 0.6) / 1.1) * rough - Math.max(0, d - 2.2) * 0.8; y = Math.max(0.05, y);
       }
       P.push(x, y, z); A.push(g[0], g[1]); tc.copy(cap).lerp(edgeC, clamp(1.15 - d / 1.5, 0, 1) * 0.8).multiplyScalar(1 + N(x / 2, 1, z / 2) * 0.3).lerp(dark, clamp((d - 0.6) / 3.4, 0, 1)); C.push(tc.r, tc.g, tc.b);
     }
     // the heart of the rock and the world beyond the grid: big dark tiles, so that nobody looks down past the rock into a pit's depths
-    const { w, h, ox, oz } = floor, y = wallH - 2.6, tile = (x0, z0, x1, z1) => { const b = P.length / 3; for (const [x, z] of [[x0, z0], [x1, z0], [x1, z1], [x0, z1]]) { P.push(x, y, z); A.push(0, 0); C.push(dark.r, dark.g, dark.b); } m.tri.push(b, b + 3, b + 2, b, b + 2, b + 1); };
-    for (let j = 0; j < h - 1; j += 4) { let from = -1; for (let i = 0; i <= w - 1; i += 4) { let solid = i < w - 1; for (let b = 0; solid && b <= 4; b += 2) for (let a = 0; a <= 4; a += 2) if (rock[Math.min(h - 1, j + b) * w + Math.min(w - 1, i + a)] > -4.6) { solid = false; break; } if (solid && from < 0) from = i; if (!solid && from >= 0) { tile(ox + from * CELL, oz + j * CELL, ox + Math.min(w - 1, i) * CELL, oz + Math.min(h - 1, j + 4) * CELL); from = -1; } } }
+    const { w, h, ox, oz } = floor, y = 0.02 /* (nothing for the cut to lower: rows of tiles would come apart) */, tile = (x0, z0, x1, z1) => { const b = P.length / 3; for (const [x, z] of [[x0, z0], [x1, z0], [x1, z1], [x0, z1]]) { P.push(x, y, z); A.push(0, 0); C.push(dark.r, dark.g, dark.b); } m.tri.push(b, b + 3, b + 2, b, b + 2, b + 1); };
+    for (let j = 0; j < h - 1; j += 2) { let from = -1; for (let i = 0; i <= w + 1; i += 2) { let solid = i < w - 1; for (let b = 0; solid && b <= 2; b++) for (let a = 0; a <= 2; a++) if (rock[Math.min(h - 1, j + b) * w + Math.min(w - 1, i + a)] > -4.6) { solid = false; break; } if (solid && from < 0) from = i; if (!solid && from >= 0) { tile(ox + from * CELL, oz + j * CELL, ox + Math.min(w - 1, i) * CELL, oz + Math.min(h - 1, j + 2) * CELL); from = -1; } } }
     { const x0 = ox + 0.5, z0 = oz + 0.5, x1 = ox + (w - 1) * CELL - 0.5, z1 = oz + (h - 1) * CELL - 0.5, B = 70; tile(x0 - B, z0 - B, x1 + B, z0); tile(x0 - B, z1, x1 + B, z1 + B); tile(x0 - B, z0, x0, z1); tile(x1, z0, x1 + B, z1); }
     ctx.parts.cap = mesh(P, m.tri, C, { aN: [A, 2] }, S.cap.material?.(ctx) || std({ surface: 'srfw_' + (S.cap.surface || S.wall.surface || 'stone_rubble'), cut: true, cap: true, key: 'cap' + id, fragment: `float capD = caveField(vCave.xz).r; diffuseColor.rgb *= smoothstep(-5.0, -0.6, capD) * 0.95 + 0.05;\n${S.cap.fragment || ''}`,
       light: `{ float cd = smoothstep(-4.6, -1.0, caveField(vCave.xz).r); reflectedLight.indirectDiffuse *= cd; reflectedLight.directDiffuse *= cd; reflectedLight.directSpecular *= cd; reflectedLight.indirectSpecular *= cd; }\n${S.cap.light || ''}` }, S.cap.params), { name: 'cave-cap', chunk: CHUNK });
@@ -186,6 +186,7 @@ export function createCaveView({ floor, id, theme, add, own, trash, quality = 'h
     ctx.parts.fluid = mesh(P5, b.tri, null, null, S.pit.fluid?.(ctx) || Bits.fluid(ctx), { receive: fluid, name: 'cave-fluid' });
     if (!fluid && S.pit.mist !== false) Bits.deep(ctx);
   }
+  ctx.points = (items, kind) => Bits.points(ctx, items, kind); ctx.gates = gates;
   // ---- bridges
   for (const b of floor.bridges) { const made = pack.bridge?.(ctx, b) || Bits.bridge(ctx, b); if (made) add(made); }
   // ---- props and lamps: pack.models[name] = (ctx) => [{ geometry, material, cast }] or a kit name (the atlas)
