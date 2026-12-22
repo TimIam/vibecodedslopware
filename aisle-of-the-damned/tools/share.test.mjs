@@ -189,6 +189,9 @@ test('down, a hand up, and a wipe that starts the fight over', async () => {
   const help = A.interactables().find(o => o.kind === 'helpup'); assert.ok(help, 'Ann can help'); assert.match(help.label, /Bob/);
   A.interact(help.id); assert.ok(A.hero.casting); L.run(SHARE.help.cast + 1);
   assert.ok(B.hero.alive); assert.ok(B.hero.hp < B.hero.maxHp * 0.8);
+  // Bob is down and Ann's line hangs for five seconds: he keeps lying there, and she can still help him
+  C.slay(B.world, B.hero, null); L.run(0.5); L.cut.add('a'); L.run(5); assert.equal(B.mode, 'dungeon'); assert.ok(!B.hero.alive && B.share.run); L.cut.clear(); L.run(5);
+  const again = A.interactables().find(o => o.kind === 'helpup'); assert.ok(again, 'he is still there'); at(A, again.x, again.z); A.interact(again.id); L.run(SHARE.help.cast + 1.5); assert.ok(B.hero.alive);
   // both fall: what lives patches itself up and they wake at the door
   hurt.hp = hurt.maxHp * 0.3; hurt.lastCombatAt = A.world.t + 3; at(B, sx + 6, sz);
   C.slay(B.world, B.hero, null); L.run(0.4); C.slay(A.world, A.hero, null); L.run(SHARE.wipe + 1.5);

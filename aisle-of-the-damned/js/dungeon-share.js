@@ -797,10 +797,10 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
     // a pet or a hired hand its owner no longer sends has left
     for (const [k, e] of R.units) if (!k.endsWith('.0') && now() - (e.unitAt ?? now()) > 2500) forget(k, e);
     for (const [e, by] of R.deaths.splice(0)) { e.unpaid = !credit(e); w.fx.push({ type: 'death', id: e.id, killer: local(by), x: e.x, z: e.z, away: true }); }
-    // down with nobody left who could help
-    if (R.down && !G.hero.alive && !others().some(p => { const h = R.units.get(p.s + '.0'); return h && now() - player(p.s).seen < SHARE.gone; })) release();
+    // down with nobody left who could help (a line that is quiet for a moment is not a groupmate who left: the host strikes those off)
+    if (R.down && !G.hero.alive && !others().length) return release();
     if (R.hosting && !G.hero.alive) {
-      const all = others().every(p => { const h = R.units.get(p.s + '.0'); return h ? !h.alive : now() - player(p.s).seen > SHARE.still; });
+      const all = others().every(p => { const h = R.units.get(p.s + '.0') || player(p.s).ghost; return !!h && !h.alive; });
       if (!all || R.roster.length < 2) R.wipeAt = 0; else if (!R.wipeAt) R.wipeAt = w.t + SHARE.wipe; else if (w.t > R.wipeAt) { R.wipeAt = 0; wipe(); }
     }
   }

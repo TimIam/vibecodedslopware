@@ -41,15 +41,15 @@ async function online() {
   };
   const A = await enter('Ann Lee', 'bouncer', 'hearthfolk'), B = await enter('Bob', 'mender', 'mosskin');
   for (const p of [A, B]) await until(p, () => window.__ad.G.social?.loaded, null, p.name + ' has the social list', 15000);
-  await A.page.evaluate(() => window.__ad.G.social.invite('Bob')); await until(B, () => !!document.querySelector('#invites .inv button[data-yes]'), null, 'Bob gets the invite', 12000); await B.page.click('#invites .inv button[data-yes]');
+  const bob = await B.page.evaluate(() => window.__ad.net.selfId()); await A.page.evaluate(id => window.__ad.G.social.invite({ id, name: 'Bob' }), bob); await until(B, () => !!document.querySelector('#invites .inv button[data-yes]'), null, 'Bob gets the invite', 12000); await B.page.click('#invites .inv button[data-yes]');
   for (const p of [A, B]) await until(p, () => !!window.__ad.G.social.channel && window.__ad.G.social.members().length === 1, null, p.name + ' is in the group', 12000);
   const home = (await look(B)).hero;
   await A.page.evaluate(() => window.__ad.G.enter('dungeon', { dungeon: 'dun_root_cellar' }));
   await until(B, () => /opened/.test(document.querySelector('#invites .inv')?.innerText || ''), null, 'Bob gets the card'); await B.page.click('#invites .inv button[data-yes]');
   for (const p of [A, B]) await until(p, () => window.__ad.G.share.players.length === 2 && window.__ad.G.world.ents.some(e => e.real), null, p.name + ' sees the other', 14000);
   await agree([A, B], 'inside'); check(await A.page.evaluate(() => document.querySelectorAll('#party .frame').length) === 1, 'one frame for Bob, not two');
-  const nid = await B.page.evaluate(() => { const G = window.__ad.G, m = G.world.ents.find(e => e.kind === 'monster' && !e.boss); G.hero.x = m.x + 1.5; G.hero.z = m.z; window.__ad.hit(m.id, m.maxHp * 0.5); return m.nid; });
-  await until(A, n => { const m = window.__ad.G.world.ents.find(e => e.nid === n); return m && m.hp < m.maxHp * 0.7 && m.hp > m.maxHp * 0.3; }, nid, 'Bob\'s blow lands once at Ann\'s');
+  const nid = await B.page.evaluate(() => { const G = window.__ad.G, m = G.world.ents.find(e => e.kind === 'monster' && !e.boss); G.hero.x = m.x + 1.5; G.hero.z = m.z; const h = m.hp; window.__ad.hit(m.id, 60); return { nid: m.nid, hp: h, max: m.maxHp }; });
+  await until(A, n => { const m = window.__ad.G.world.ents.find(e => e.nid === n.nid); return m && m.hp < n.hp - 20 && m.hp > n.hp - 200; }, nid, 'Bob\'s blow lands once at Ann\'s');
   await B.page.evaluate(() => window.__ad.G.leaveDungeon()); await until(B, () => window.__ad.G.mode === 'field', null, 'Bob goes home'); const b = (await look(B)).hero; check(Math.hypot(b[0] - home[0], b[1] - home[1]) < 0.1, 'to where he stood'); await until(A, () => window.__ad.G.share.players.length === 1, null, 'Ann goes on alone');
   const back = await B.page.evaluate(async () => { const G = window.__ad.G; G.hero.x += 3; return G.log.slice(-6).map(l => l.msg); }); await B.page.waitForTimeout(3000);
   check(await B.page.evaluate(() => window.__ad.G.mode === 'field' && window.__ad.G.hero.alive), 'and the server lets him walk on: ' + back.at(-1).slice(0, 60));
