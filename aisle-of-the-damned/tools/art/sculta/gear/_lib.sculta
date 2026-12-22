@@ -1,34 +1,39 @@
 # Shared shapes and materials of the gear. gear.py puts this in front of every file in this folder.
 # The hold frame: the fist is the origin, +Z runs up the haft or blade, -Y is forward (the cutting edge).
 # A flat outline is given as (y, z) points: y across the blade, z along it. Part names are l<look>_<part>.
-def ball(r,n=8,m=5)=revolve([(r*sin(pi*i/m),0-r*cos(pi*i/m)) for i in range(m+1)],segs=n)
-def ring(R,r,n=12,m=4)=sweep([(r*cos(2*pi*i/m),r*sin(2*pi*i/m)) for i in range(m)],[(R*cos(2*pi*i/n),R*sin(2*pi*i/n),0) for i in range(n)],closed=true)
-def post(z0,r0,z1,r1,n=8)=revolve([(0,z0),(r0,z0),(r1,z1),(0,z1)],segs=n)
-def collar(z0,z1,r,b=0.006,n=8)=revolve([(0,z0),(r-b,z0),(r,z0+b),(r,z1-b),(r-b,z1),(0,z1)],segs=n)
+# round things ask for at least this many points; gear.py then smooths them once more and spends the triangle budget
+def more(a,b)=(a+b+abs(a-b))/2
+def ball0(r,n,m)=revolve([(r*sin(pi*i/m),0-r*cos(pi*i/m)) for i in range(m+1)],segs=n)
+def ball(r,n=8,m=5)=ball0(r,more(n,12),more(m,6))
+def ring(R,r,n=12,m=4)=ring0(R,r,more(n,16),more(m,6))
+def ring0(R,r,n,m)=sweep([(r*cos(2*pi*i/m),r*sin(2*pi*i/m)) for i in range(m)],[(R*cos(2*pi*i/n),R*sin(2*pi*i/n),0) for i in range(n)],closed=true)
+def post(z0,r0,z1,r1,n=8)=revolve([(0,z0),(r0,z0),(r1,z1),(0,z1)],segs=more(n,12))
+def collar(z0,z1,r,b=0.006,n=8)=revolve([(0,z0),(r-b,z0),(r,z0+b),(r,z1-b),(r-b,z1),(0,z1)],segs=more(n,14))
 def p8(x)=x*x*x*x*x*x*x*x
 def ends(t)=1-p8(p8(abs(2*t-1)))
-def wrap(z0,z1,r,k,n=7)=revolve([(r*(0.93-0.07*cos(pi*i))*ends(i/(2*k)),z0+(z1-z0)*i/(2*k)) for i in range(2*k+1)],segs=n)
+def wrap(z0,z1,r,k,n=7)=revolve([(r*(0.91-0.11*cos(pi*i))*ends(i/(2*k)),z0+(z1-z0)*i/(2*k)) for i in range(2*k+1)],segs=more(n,12))
 # a slab with chamfered rims standing in the blade plane: t thick, b the chamfer's width
 def slab(p,t,b)=extrude2d(p,0-t/2,t/2)|bevel(top_rim,b)|bevel(bottom_rim,b)|rot(90,0,90)
 # a blade: the same with long shallow bevels that meet in a thin edge
 def blade(p,t,b)=extrude2d(p,0-b*1.1,b*1.1)|bevel(top_rim,b)|bevel(bottom_rim,b)|scale(1,1,t/(2.2*b))|rot(90,0,90)
 def bar(sx,sy,sz,b)=box(sx,sy,sz)|bevel(all,b)
-def disc(r,t,n=12,b=0.004)=revolve([(0,0-t/2),(r-b,0-t/2),(r,b-t/2),(r,t/2-b),(r-b,t/2),(0,t/2)],segs=n)
+def disc(r,t,n=12,b=0.004)=revolve([(0,0-t/2),(r-b,0-t/2),(r,b-t/2),(r,t/2-b),(r-b,t/2),(0,t/2)],segs=more(n,18))
 # a rivet, a peg, a button: few points
-def pip(r,t,n=6)=revolve([(0,0-t/2),(r,0-t/2),(r*0.86,t/2),(0,t/2)],segs=n)
+def pip(r,t,n=6)=revolve([(0,0-t/2),(r,0-t/2),(r*0.86,t/2),(0,t/2)],segs=more(n,10))
 def gem(r,h,n=6)=revolve([(0,0-h*0.45),(r,0-h*0.1),(r*0.7,h*0.3),(0,h*0.55)],segs=n)
 def shard(r,h,n=5)=revolve([(0,0),(r,h*0.12),(r*0.8,h*0.6),(0,h)],segs=n)
-def flame(r,h,n=6)=revolve([(0,0),(r*0.75,h*0.08),(r,h*0.28),(r*0.55,h*0.62),(0,h)],segs=n)
+def flame(r,h,n=6)=revolve([(0,0),(r*0.75,h*0.08),(r,h*0.28),(r*0.55,h*0.62),(0,h)],segs=more(n,10))
 # a slab that faces forward (-Y): the outline is given as (x, z)
 def panel(p,t,b)=extrude2d(p,0-t/2,t/2)|bevel(top_rim,b)|bevel(bottom_rim,b)|rot(90,0,0)
 def round(r,n,a=0)=[(r*cos(2*pi*i/n+a),r*sin(2*pi*i/n+a)) for i in range(n)]
-def cord(path,r,m=5,e=1.0)=sweep([(r*cos(2*pi*i/m),r*sin(2*pi*i/m)) for i in range(m)],path,scale_end=e)
+def cord(path,r,m=5,e=1.0)=cord0(path,r,more(m,6),e)
+def cord0(path,r,m,e)=sweep([(r*cos(2*pi*i/m),r*sin(2*pi*i/m)) for i in range(m)],path,scale_end=e)
 # a lock of cords seen from above: a ring of lobes, for mops, brushes and brooms
 def lobes(r,d,n)=[(r*(1+d*cos(pi*i))*cos(pi*i/n),r*(1+d*cos(pi*i))*sin(pi*i/n)) for i in range(2*n)]
-def mound(r,h,n=8)=revolve([(0,0-h*0.12),(r*0.82,0-h*0.12),(r,h*0.08),(r*0.86,h*0.48),(r*0.5,h*0.86),(0,h)],segs=n)
+def mound(r,h,n=8)=revolve([(0,0-h*0.12),(r*0.82,0-h*0.12),(r,h*0.08),(r*0.86,h*0.48),(r*0.5,h*0.86),(0,h)],segs=more(n,14))
 # materials: <surface>_<paint>, with _T for the trim that takes the rarity colour, _W for a wrap laid on the slant
-def steel(m)=m|mat("iron_steel",color=(0.66,0.70,0.77),metallic=0.6,roughness=0.34)
-def edge(m)=m|mat("iron_blade",color=(0.66,0.71,0.79),metallic=0.6,roughness=0.28)
+def steel(m)=m|mat("iron_steel",color=(0.72,0.76,0.83),metallic=0.6,roughness=0.34)
+def edge(m)=m|mat("iron_blade",color=(0.88,0.92,0.99),metallic=0.6,roughness=0.28)
 def iron(m)=m|mat("iron_dark",color=(0.36,0.37,0.42),metallic=0.55,roughness=0.5)
 def black(m)=m|mat("iron_black",color=(0.19,0.18,0.21),metallic=0.5,roughness=0.55)
 def rust(m)=m|mat("rust_old",color=(0.52,0.30,0.17),metallic=0.2,roughness=0.8)
@@ -83,4 +88,4 @@ def mail(m)=m|mat("iron_mail",color=(0.52,0.58,0.68),metallic=0.5,roughness=0.45
 def oval(a,b,n=12)=[(a*cos(2*pi*i/n),b*sin(2*pi*i/n)) for i in range(n)]
 def torso(k,n=12)=(revolve([(0,0.150),(0.104*k,0.150),(0.096*k,0.235),(0.136*k,0.345),(0.122*k,0.405),(0.054*k,0.445),(0,0.445)],segs=n)|scale(1,0.680,1))
 def pair(m)=m|move(0.095,0,0)|mirror(x)
-def rib(z0,z1,r,n)=revolve([(0,z0),(r,z0),(r*0.985,z1),(0,z1)],segs=n)
+def rib(z0,z1,r,n)=revolve([(0,z0),(r,z0),(r*0.985,z1),(0,z1)],segs=more(n,16))

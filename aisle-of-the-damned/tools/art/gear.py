@@ -8,12 +8,12 @@ l<look>_<part>, material names are <surface>_<paint> (see _lib). This script run
 every part is cleaned, its colour is moved about by noise, hollows are darkened (baked occlusion, leaning cool),
 chamfers and worn corners are lightened, and the lot is written as small GLBs by the writer at the bottom.
 
-  char_gear.glb    gear_<type> (look 1) and gear_<type>_2 .. _5, one look for each item tier (items.js tierOf). In the
+  char_gear.glb    gear_<type> (look 1); char_gear_2.glb .. _5.glb: gear_<type>_2 .. _5, one look for each item tier (items.js tierOf). In the
                    hold frame: the fist is the origin, +Z up the blade, -Y forward. UV0 carries the gear slot and "is trim"
                    the way charlib.py does it, so chars.js colours the trim by rarity.
   shop_gear_*.glb  the same weapons on a stand, plus armour and jewels: material "tint" takes the rarity colour.
 """
-import bpy, bmesh, json, math, os, shutil, struct, subprocess, sys, tempfile
+import bpy, bmesh, json, math, os, re, shutil, struct, subprocess, sys, tempfile
 import numpy as np
 from mathutils import Matrix, Vector, noise
 from mathutils.bvhtree import BVHTree
@@ -27,37 +27,59 @@ ONLY = (opt("only") or "").split(",") if opt("only") else None
 TMP = tempfile.mkdtemp(prefix="gear_")
 os.makedirs(OUT, exist_ok=True)
 
-HELD = {"sword", "mace", "dagger", "wand", "tome", "relic", "bow", "thrown", "lute", "drum"}      # drawn from the kit; the other four are always the class's own (part of the hero model)
 WEAPONS = ["sword", "mace", "dagger", "great_weapon", "wand", "staff", "shield", "tome", "relic", "bow", "thrown", "lute", "horn", "drum"]
 
 # How big each type is made, from the fist out: chunkier than life, so it reads at 110 pixels of hero.
-SCALE = {"sword": 1.2, "dagger": 1.45, "mace": 1.1, "wand": 1.25, "relic": 1.25, "tome": 1.1}
+SCALE = {"sword": 1.2, "dagger": 1.45, "mace": 1.1, "wand": 1.25, "relic": 1.5, "tome": 1.3, "thrown": 1.25, "lute": 1.12, "drum": 1.1, "horn": 1.15, "shield": 1.04, "bow": 1.1}
+# ... and in the hand its business end is bolder still: from this height up, so much wider, so much longer (the grip stays a grip)
+GROW = {"sword": (0.075, 1.32, 1.08), "mace": (0.36, 1.32, 1.22), "dagger": (0.07, 1.62, 1.42), "wand": (0.22, 1.42, 1.32), "great_weapon": (0.36, 1.26, 1.12), "staff": (0.42, 1.36, 1.18)}
+FAT = {"bow": 0.011, "lute": 0.003}           # thin things, thickened all round
 
 # surface -> the material it ends up in. Metals share one material (the hue is in the paint): fewer draw calls.
 MERGE = {"brass": "iron", "copper": "iron", "gold": "iron", "rust": "iron"}
 PBR = {  # roughness, metalness, emission
     "iron": (0.36, 0.5, None), "leather": (0.7, 0, None), "timber": (0.68, 0, None), "bark": (0.9, 0, None), "moss": (0.95, 0, None),
     "bone": (0.6, 0, None), "cloth": (0.85, 0, None), "paper": (0.85, 0, None), "mushroom": (0.5, 0, None), "ice": (0.2, 0, None),
-    "crystal": (0.15, 0, None), "paint": (0.45, 0.05, None), "rubber": (0.8, 0, None), "fur": (0.95, 0, None), "wax": (0.5, 0, None), "stone": (0.85, 0, None), "tint": (0.34, 0.45, None),
+    "crystal": (0.15, 0, None), "paint": (0.45, 0.05, None), "rubber": (0.8, 0, None), "fur": (0.95, 0, None), "wax": (0.5, 0, None), "stone": (0.85, 0, None), "scales": (0.45, 0.4, None), "tint": (0.34, 0.45, None),
     "glow_r": (0.6, 0, (1.0, 0.26, 0.03)), "glow_b": (0.4, 0, (0.12, 0.50, 0.95)), "glow": (0.5, 0, (0.22, 0.85, 0.22)), "glow_w": (0.5, 0, (1.0, 0.80, 0.40)),
 }
 # how much finer than life the pattern is on a shelf piece
-FINE = {"leather": 2.6, "cloth": 2.2, "iron": 1.7}
+FINE = {"iron": 3.0, "scales": 3.4}
+PLAIN = {"leather", "cloth"}           # the shared tiles of these are far too coarse on a boot: their grain and folds are shape and paint here
 NAME = {"paint": "srfw_paint_worn", "mushroom": "srfw_mushroom_cap", "stone": "srfw_stone_smooth"}
 # what a worn edge of a surface looks like: how far it goes to this colour (linear) and how bright
 WORN = {"paint": ((0.90, 0.88, 0.84), 0.4), "rubber": ((0.4, 0.4, 0.42), 0.4), "iron": ((0.80, 0.84, 0.90), 0.55), "leather": ((0.62, 0.42, 0.25), 0.42), "timber": ((0.80, 0.56, 0.32), 0.45), "bark": ((0.45, 0.36, 0.22), 0.3),
         "bone": ((1.0, 0.95, 0.80), 0.5), "ice": ((1.0, 1.0, 1.0), 0.6), "paper": ((1, 0.97, 0.88), 0.35), "cloth": ((0.9, 0.7, 0.6), 0.22), "mushroom": ((1, 0.8, 0.6), 0.2)}
 DIRS = []
-for i in range(28):       # cosine-weighted directions over a hemisphere
-    r = math.sqrt((i + 0.5) / 28); a = i * 2.399963
+for i in range(22):       # cosine-weighted directions over a hemisphere
+    r = math.sqrt((i + 0.5) / 22); a = i * 2.399963
     DIRS.append(Vector((r * math.cos(a), r * math.sin(a), math.sqrt(1 - r * r))))
+
+
+FACETED = re.compile(r"^l\d+_\w+ = (?:\w+\()*?(?:ice|frost|cold)\(")
+
+
+TURNED = re.compile(r"^(l\d+_\w+) = .*\b(?:collar|ring|cord|disc|pip|post|round|rib|revolve)\(", re.M)
+REGULAR = set()                                # parts of the file at hand that are turned or swept: they keep their own even sides
+
+
+def rounder(src):
+    """More points on every turned shape, except ice and crystal, which keep their facets."""
+    out = []
+    for line in src.split("\n"):
+        if not FACETED.match(line):
+            line = re.sub(r"segs=(\d+)", lambda m: "segs=%d" % (int(m[1]) if int(m[1]) < 5 else 12 if int(m[1]) < 12 else 16), line)
+            line = re.sub(r"(cone\([^()]*,)([5-9])\)", r"\g<1>10)", line)
+        out.append(line)
+    return "\n".join(out)
 
 
 def sculta(name):
     """Run one source through Sculta and import it: {look: [(part, material name, colour, verts, faces)]}."""
     src = "".join(open(os.path.join(SRC, f), encoding="utf8").read() + "\n" for f in ("_lib.sculta", name + ".sculta"))
     a, b = os.path.join(TMP, name + ".sculta"), os.path.join(TMP, name + ".glb")
-    open(a, "w", encoding="utf8").write(src)
+    REGULAR.clear(); REGULAR.update(TURNED.findall(src) if name not in ("neck", "ring", "trinket") else ())      # one jewel has triangles enough to be made finer instead
+    open(a, "w", encoding="utf8").write(rounder(src))
     r = subprocess.run("sculta eval --scene --out \"%s\" \"%s\"" % (b, a), shell=True, capture_output=True, text=True, encoding="utf8", errors="replace")
     if r.returncode or not os.path.exists(b):
         lib = open(os.path.join(SRC, "_lib.sculta"), encoding="utf8").read().count("\n") + 1
@@ -78,51 +100,212 @@ def sculta(name):
         bm.transform(Matrix.Scale(k, 4))
         bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=2e-5)
         bmesh.ops.dissolve_degenerate(bm, dist=1e-5, edges=bm.edges)
-        bmesh.ops.dissolve_limit(bm, angle_limit=math.radians(1.2), verts=bm.verts, edges=bm.edges)
+        if o.name.split(".")[0] not in REGULAR:          # (the flat side of a ring would close into a lid)
+            bmesh.ops.dissolve_limit(bm, angle_limit=math.radians(1.2), verts=bm.verts, edges=bm.edges)
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
         mname = mat.name.split(".")[0]
         if mname.endswith("_W"):          # a wrap: lay its turns on the slant
             for v in bm.verts:
                 v.co.z += v.co.y * 0.32
+        bm = refine(o.name.split(".")[0], mname, bm, len(looks) * 7 + len(looks.get(head, [])))
         looks.setdefault(head, []).append((part, mname, col, bm))
     return looks
 
 
-SOFT = {"bone", "mushroom", "cloth", "bark", "moss", "ice", "wax", "fur"}      # round things: no facets
+SOFT = {"bone", "mushroom", "cloth", "bark", "moss", "wax", "fur", "leather", "rubber", "stone"}      # soft and grown things: no hard edge anywhere
+SHARP = {"ice", "glow_b"}                     # crystal and ice: facets, as they are
+# folds and grain in the shape: how deep (m), and how often per metre along x, y, z
+FOLDS = {"cloth": (0.0042, 26, 26, 5), "leather": (0.0020, 16, 16, 30), "bone": (0.0024, 13, 13, 8), "bark": (0.0045, 60, 60, 9), "moss": (0.0060, 45, 45, 45), "mushroom": (0.0022, 15, 15, 15), "stone": (0.0030, 18, 18, 18)}
 
 
 def tri_count(bm):
     return sum(len(f.verts) - 2 for f in bm.faces)
 
 
-def lighten(parts, budget):
-    """Bring a look down to its triangle budget: every part gives up the same share of its smallest edges (tiny chamfers go first), small parts keep what they have."""
-    n = [tri_count(p[3]) for p in parts]
-    small = [t if t <= 30 else 20 for t in n]                  # a plain slab or bar is all outline: leave it whole
-    size = lambda f: sum(max(min(t, s), t * f) for t, s in zip(n, small))
-    if size(1) <= budget:
-        return [(a, b, c, bm.copy()) for a, b, c, bm in parts]
-    lo, hi = 0.1, 1.0
-    for _ in range(20):
-        mid = (lo + hi) / 2
-        lo, hi = (mid, hi) if size(mid) < budget else (lo, mid)
-    out = []
-    for (part, mname, col, bm), t, s in zip(parts, n, small):
-        keep = max(min(t, s), t * lo) / max(t, 1)
-        if keep > 0.97:
-            out.append((part, mname, col, bm.copy())); continue
-        me = bpy.data.meshes.new("t"); tmp = bm.copy()
-        bmesh.ops.triangulate(tmp, faces=tmp.faces); tmp.to_mesh(me); tmp.free()
-        o = bpy.data.objects.new("t", me); bpy.context.scene.collection.objects.link(o)
-        d = o.modifiers.new("d", "DECIMATE"); d.ratio = keep
-        dg = bpy.context.evaluated_depsgraph_get(); got = o.evaluated_get(dg).to_mesh()
-        nb = bmesh.new(); nb.from_mesh(got)
-        bpy.data.objects.remove(o, do_unlink=True); bpy.data.meshes.remove(me)
-        bmesh.ops.dissolve_limit(nb, angle_limit=math.radians(1.2), verts=nb.verts, edges=nb.edges)
+def modified(bm, *mods):
+    """bm through some modifiers: [(type, {setting: value})]."""
+    me = bpy.data.meshes.new("t"); bm.to_mesh(me)
+    o = bpy.data.objects.new("t", me); bpy.context.scene.collection.objects.link(o)
+    for t, kw in mods:
+        m = o.modifiers.new(t, t)
+        for k, v in kw.items():
+            setattr(m, k, v)
+    got = o.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
+    nb = bmesh.new(); nb.from_mesh(got)
+    bpy.data.objects.remove(o, do_unlink=True); bpy.data.meshes.remove(me)
+    return nb
+
+
+def refine(name, mname, bm, seed):
+    """Low-poly in, smooth out: shallow angles become curves, real edges stay (and get a bevel), soft things lose their corners and gain folds."""
+    glow = mname.startswith("glow"); surf = mname if glow else mname.split("_")[0]
+    if surf in SHARP or not bm.faces:
+        return bm
+    if name in REGULAR and 40 <= tri_count(bm) / len(islands(bm)) <= 300:
+        for one in islands(bm) if tri_count(bm) < 200 else ():         # a long haft needs points along it, or its buried ends darken all of it
+            d = [max(v.co[i] for v in one) - min(v.co[i] for v in one) for i in range(3)]; ax = d.index(max(d))
+            if d[ax] > 0.12 and d[ax] > 3 * sorted(d)[1]:
+                lo = min(v.co[ax] for v in one); no = Vector((0, 0, 0)); no[ax] = 1
+                for t in (0.025 / d[ax], 0.5, 1 - 0.025 / d[ax]):
+                    co = Vector((0, 0, 0)); co[ax] = lo + d[ax] * t
+                    fs = [f for f in bm.faces if any(v.co[ax] < co[ax] - 0.012 for v in f.verts) and any(v.co[ax] > co[ax] + 0.012 for v in f.verts)]
+                    if fs:
+                        bmesh.ops.bisect_plane(bm, geom=fs + list({e for f in fs for e in f.edges}) + list({v for f in fs for v in f.verts}), plane_co=co, plane_no=no, dist=1e-5)
+                break
+        bm.verts.layers.int.new("own")                                # thin rings, collars and cords: thinning one makes it crooked, so it stays as it was turned
+        return bm
+    dim = sorted(max(v.co[i] for v in bm.verts) - min(v.co[i] for v in bm.verts) for i in range(3))
+    soft = surf in SOFT or glow
+    bits = islands(bm); one = sorted(max(v.co[i] for v in bits[0]) - min(v.co[i] for v in bits[0]) for i in range(3))
+    if len(bm.faces) <= 8 * len(bits) and one[1] < (0.012 if soft else 0.05):             # small slabs, rows of print, pins: nothing to gain
+        return bm
+    bad = [f for f in bm.faces if len(f.verts) > 4]                    # big flat outlines: triangles, so a hollow outline cannot fold over itself
+    if bad:
+        bmesh.ops.triangulate(bm, faces=bad)
+    cr = bm.edges.layers.float.get("crease_edge") or bm.edges.layers.float.new("crease_edge")
+    for e in bm.edges:
+        a = e.calc_face_angle(3.0) if len(e.link_faces) == 2 else 3.0
+        e[cr] = 0.0 if a < math.radians(52) else (0.42 if a < math.radians(100) else 0.6) if soft else 1.0
+    n = tri_count(bm); level = 2 if n < 500 else 1
+    out = modified(bm, ("SUBSURF", dict(levels=level, render_levels=level, quality=3)))
+    if not soft and dim[0] > 0.016:                                    # the sharp edges that are left: a narrow round bevel
+        out2 = modified(out, ("BEVEL", dict(width=min(0.0045, dim[0] * 0.09), segments=2, limit_method="ANGLE", angle_limit=math.radians(48), use_clamp_overlap=True)))
         box = lambda b: [max(v.co[i] for v in b.verts) - min(v.co[i] for v in b.verts) for i in range(3)]
-        if len(nb.faces) < 4 or any(x < 0.88 * y - 0.002 for x, y in zip(box(nb), box(bm))):
-            nb = bm.copy()                                          # it lost its shape: keep the full one
-        out.append((part, mname, col, nb))
+        if all(abs(x - y) < 0.004 for x, y in zip(box(out), box(out2))):
+            out.free(); out = out2
+    fold = FOLDS.get(surf)
+    if fold and dim[1] > 0.045 and "W" not in mname.split("_")[1:]:
+        out.normal_update()
+        deep = min(fold[0], dim[0] * 0.10); off = Vector((seed * 1.3, seed * 0.7, seed * 2.1))
+        shift = [v.normal * (deep * 1.7 * noise.noise(Vector((v.co.x * fold[1], v.co.y * fold[2], v.co.z * fold[3])) + off)) for v in out.verts]
+        for v, d in zip(out.verts, shift):
+            v.co += d
+    bmesh.ops.dissolve_degenerate(out, dist=2e-5, edges=out.edges)
+    bmesh.ops.dissolve_limit(out, angle_limit=math.radians(0.6), verts=out.verts, edges=out.edges)
+    bm.free()
+    return out
+
+
+def uncover(parts, floor=None):
+    """The parts without what is hidden inside other parts, so the triangle budget goes to what shows. One row of hidden faces stays, so no gap opens."""
+    vv, ff = [], []
+    for p in parts:
+        if p[0] == "stand_form":                     # the icons are taken without the block a belt sits on: what it covers must stay whole
+            continue
+        base = len(vv); p[3].verts.index_update()
+        vv += [v.co.copy() for v in p[3].verts]; ff += [[base + v.index for v in f.verts] for f in p[3].faces]
+    tree = BVHTree.FromPolygons(vv, ff); out = []
+    for part, mname, col, bm in parts:
+        bm = bm.copy(); bm.normal_update(); bm.faces.index_update()
+        under = lambda f: floor is not None and f.normal.z < -0.6 and f.calc_center_median().z < floor + 0.02      # what lies on the shelf
+        hid = {f.index for f in bm.faces if under(f) or buried(tree, f)}
+        gone = [f for f in bm.faces if f.index in hid and all(g.index in hid for v in f.verts for g in v.link_faces)]
+        if len(gone) == len(bm.faces):
+            continue
+        if gone:
+            bmesh.ops.delete(bm, geom=gone, context="FACES")
+        out.append((part, mname, col, bm))
+    return out
+
+
+def islands(bm):
+    """The separate pieces of a part (four rivets are one part, four pieces): lists of vertices."""
+    left = set(bm.verts); out = []
+    while left:
+        go = [left.pop()]; one = []
+        while go:
+            v = go.pop(); one.append(v)
+            for e in v.link_edges:
+                w = e.other_vert(v)
+                if w in left:
+                    left.discard(w); go.append(w)
+        out.append(one)
+    return out
+
+
+def thin(bm, tris):
+    n = tri_count(bm)
+    if n <= tris * 1.03:
+        return bm.copy()
+    tmp = bm.copy(); bmesh.ops.triangulate(tmp, faces=tmp.faces)
+    nb = modified(tmp, ("DECIMATE", dict(ratio=tris / n))); tmp.free()
+    return nb
+
+
+def lighten(parts, budget):
+    """Bring a look down to its triangle budget. Rivets and other small pieces keep a few each; all the rest is thinned as one mesh, so
+    the triangles go where the shape would suffer most: to round edges, not to flat sides."""
+    span = lambda vs: sorted(max(v.co[i] for v in vs) - min(v.co[i] for v in vs) for i in range(3))
+    kept, rest, used, own, finer = {}, [], 0, [], {}
+    for k, (part, mname, col, bm) in enumerate(parts):
+        bits = islands(bm); d = span(bits[0]); t = tri_count(bm)
+        if bm.verts.layers.int.get("own") and d[2] >= 0.024:
+            kept[k] = bm.copy(); used += t; own.append(k); continue
+        each = (12 if d[2] < 0.012 else 26 if d[2] < 0.024 else 44) * (2 if len(bits) <= 2 else 1)
+        if d[2] < 0.042 or t <= 14 * len(bits):
+            kept[k] = thin(bm, each * len(bits)) if d[2] < 0.042 else bm.copy(); used += tri_count(kept[k])
+        else:
+            rest.append(k)
+    own.sort(key=lambda k: tri_count(kept[k]) / len(islands(kept[k])))
+    while own and used > budget * 0.56:                      # no room for them all as they are: the densest join the rest
+        k = own.pop(); used -= tri_count(kept.pop(k)); rest.append(k); finer[k] = modified(parts[k][3], ("SUBSURF", dict(levels=1, render_levels=1, quality=3)))
+    rest.sort()
+    if used > budget * 0.56:                                # too many rivets: they make do with less
+        f = budget * 0.5 / used
+        for k in kept:
+            t = tri_count(kept[k])
+            if k not in own and t > 14 * len(islands(kept[k])):
+                kept[k] = thin(kept[k], t * f)
+        used = sum(tri_count(b) for b in kept.values())
+    if rest:
+        whole = bmesh.new(); me = bpy.data.meshes.new("w"); me.materials.clear()
+        for k in rest:
+            tmp = finer.get(k, parts[k][3]).copy(); bmesh.ops.triangulate(tmp, faces=tmp.faces)
+            for f in tmp.faces:
+                f.material_index = k
+            tmp.to_mesh(me); whole.from_mesh(me); tmp.free()
+        for _ in range(len(parts)):
+            me.materials.append(None)
+        have = len(whole.faces); want = max(200, budget - used)
+        if want < have:
+            whole.to_mesh(me)                                # the material number is the part's: it needs that many slots
+            o = bpy.data.objects.new("w", me); bpy.context.scene.collection.objects.link(o)
+            m = o.modifiers.new("d", "DECIMATE"); m.ratio = want / have
+            whole.free(); whole = bmesh.new(); whole.from_mesh(o.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh())
+            bpy.data.objects.remove(o, do_unlink=True)
+        for k in rest:
+            nb = whole.copy()
+            bmesh.ops.delete(nb, geom=[f for f in nb.faces if f.material_index != k], context="FACES")
+            kept[k] = nb
+        whole.free(); bpy.data.meshes.remove(me)
+    out = []
+    for k, (part, mname, col, bm) in enumerate(parts):
+        nb = kept[k]
+        if nb.faces:
+            if not parts[k][3].verts.layers.int.get("own"):
+                bmesh.ops.dissolve_limit(nb, angle_limit=math.radians(0.8), verts=nb.verts, edges=nb.edges)
+            out.append((part, mname, col, nb))
+    return out
+
+
+def grow(w, parts):
+    """The hand's version: the business end larger than life."""
+    g, fat = GROW.get(w), FAT.get(w)
+    if not g and not fat:
+        return parts
+    out = []; k0 = SCALE.get(w, 1.0)
+    for part, mname, col, bm in parts:
+        bm = bm.copy(); bm.normal_update()
+        if fat:
+            for v, d in [(v, v.normal * fat) for v in bm.verts]:
+                v.co += d
+        if g:
+            z0, wide, long = g[0] * k0, g[1], g[2]
+            for v in bm.verts:
+                if v.co.z > z0:
+                    t = min(1.0, (v.co.z - z0) / 0.05); k = 1 + (wide - 1) * t * t * (3 - 2 * t)
+                    v.co.x *= k; v.co.y *= k; v.co.z = z0 + (v.co.z - z0) * long
+        out.append((part, mname, col, bm))
     return out
 
 
@@ -177,7 +360,7 @@ def paint(parts, seed=0, floor=None, tintable=False):
     size = max((max(v[i] for v in vv) - min(v[i] for v in vv)) for i in range(3))
     tree = BVHTree.FromPolygons(vv, ff)
     reach = min(0.16, size * 0.22)
-    out = {}
+    out = {}; formed = any(p[0] == "stand_form" for p in parts)
     for pi, (part, mname, col, bm) in enumerate(parts):
         glow = mname.startswith("glow")
         surf = mname if glow else mname.split("_")[0]
@@ -189,7 +372,7 @@ def paint(parts, seed=0, floor=None, tintable=False):
         rows = out.setdefault("stand:" + fin if part.startswith("stand_") else fin, [])
         bm.normal_update()
         off = Vector((pi * 3.1 + seed, pi * 1.7, seed * 0.7))
-        cosmax = 0.17 if surf in SOFT else 0.75
+        cosmax = 0.17 if surf in SOFT or glow else 0.94 if surf in SHARP else 0.5
         rad = max((Vector((v.co.x, v.co.y)).length for v in bm.verts), default=1)
         phase = pi * 1.9 + seed
         # occlusion per vertex and normal cluster: once per vertex is enough at this size
@@ -207,14 +390,17 @@ def paint(parts, seed=0, floor=None, tintable=False):
             occ[v.index] = min(1.0, hit / len(DIRS) * 1.25)
             if shut >= len(DIRS) - 2:
                 inside.add(v)
-        wide = {f: f.calc_area() / max(max(e.calc_length() for e in f.edges), 1e-6) for f in bm.faces}
+        ridge = {}
+        for v in bm.verts:                      # how much the shape bends outward here: 0 flat or hollow, 1 a real edge
+            s = m = 0.0
+            for e in v.link_edges:
+                if len(e.link_faces) == 2:
+                    a = e.calc_face_angle_signed(0.0); s += max(0.0, a); m = max(m, a)
+            ridge[v.index] = min(1.0, max(0.0, (m - 0.35) / 0.75)) if surf not in SOFT else min(1.0, max(0.0, (s / max(len(v.link_edges), 1) - 0.12) / 0.5)) * 0.6
         for f in bm.faces:
-            if all(v in inside for v in f.verts) and buried(tree, f):
+            if all(v in inside for v in f.verts) and not (formed and part != "stand_form") and buried(tree, f):
                 continue                                              # nobody will ever see it
-            a = f.calc_area(); longest = max(e.calc_length() for e in f.edges); width = a / max(longest, 1e-6)
-            convex = [e.calc_face_angle_signed(0.0) for e in f.edges if len(e.link_faces) == 2]
-            chamfer = width < 0.0145 and sum(1 for x in convex if x > 0.25) >= 1 and any(wide.get(g, 0) > width * 2 for e in f.edges for g in e.link_faces if g is not f and e.calc_length() > longest * 0.4)
-            honed = "blade" in flags and abs(f.normal.x) < 0.985 and width >= 0.008
+            honed = "blade" in flags and abs(f.normal.x if not tintable else f.normal.y) < 0.985
             corner = []
             for lp in f.loops:
                 v = lp.vert
@@ -241,12 +427,12 @@ def paint(parts, seed=0, floor=None, tintable=False):
                         w = tuple(min(1.0, x * 3.2 + 0.035) for x in col)
                     elif surf in ("brass", "gold", "copper"):
                         w = tuple(min(1.0, x * 1.7 + 0.12) for x in col)
-                    if chamfer:
-                        c = lerp(c, w, s * (0.75 + 0.5 * n2))
-                    elif honed:
-                        c = lerp(c, w, 0.42 + 0.3 * n2)
-                    else:
-                        c = tone(c, 0.93)
+                    if surf in ("cloth", "leather"):                  # their grain, in the paint: a fine mottle, and dust on the high places
+                        c = tone(c, 1.0 + 0.16 * noise.noise(v.co * 75 + off) + 0.10 * noise.noise(v.co * 34 + off))
+                    e = ridge[v.index] * (0.8 + 0.5 * n2)
+                    if honed:
+                        e = max(e, 0.8 + 0.3 * n2)
+                    c = lerp(tone(c, 0.94), w, min(1.0, max(0.0, s * e)))
                     k = occ[v.index]
                     c = (c[0] * (1 - 0.72 * k), c[1] * (1 - 0.68 * k), c[2] * (1 - 0.56 * k))
                     sky = 0.90 + 0.14 * (nn.z * 0.5 + 0.5)
@@ -318,7 +504,7 @@ class Glb:
     def mat(self, k, metres=False):
         if k not in self.mats:
             r, m, e = PBR[k]
-            d = dict(name=k if k.startswith("glow") or k == "tint" else NAME.get(k, "srfw_" + k).replace("srfw_", "srf_" if metres else "srfw_"), pbrMetallicRoughness=dict(baseColorFactor=[1, 1, 1, 1], metallicFactor=m, roughnessFactor=r))
+            d = dict(name=k if k.startswith("glow") or k == "tint" or k in PLAIN else NAME.get(k, "srfw_" + k).replace("srfw_", "srf_" if metres else "srfw_"), pbrMetallicRoughness=dict(baseColorFactor=[1, 1, 1, 1], metallicFactor=m, roughnessFactor=r))
             if e:
                 d["emissiveFactor"] = list(e)
             self.mats[k] = len(self.j["materials"]); self.j["materials"].append(d)
@@ -421,29 +607,33 @@ def on_shelf(w, parts):
 
 
 def shelf_glb(name, parts, stand, stands, seed, larger=1.0):
-    for budget in (480, 445, 410, 375, 340):          # a shelf piece may weigh 40 KB
+    parts = uncover(parts, 0.0 if not stand else None)
+    base = uncover(stands["l%d" % stand], 0.0) if stand else []; share = {9: 760, 11: 820}.get(stand, 440)      # a cushion and a bust show more than what lies on them
+    for budget in ([k * (1960 - share) // 100 for k in (100, 92, 84, 75, 65)] if stand else (1950, 1800, 1600, 1400)):          # a shelf piece may weigh 90 KB and have 2,000 triangles, stand and all
         g = Glb()
         every = lighten(parts, budget)
         if stand:
-            every += [("stand_" + p, m, c, bm.copy()) for p, m, c, bm in stands["l%d" % stand]]
-            for p in every[-len(stands["l%d" % stand]):]:
-                p[3].transform(Matrix.Scale(larger, 4))
+            every += [("stand_" + p, m, c, bm) for p, m, c, bm in lighten(base, share)]
+            for p in every:
+                if p[0].startswith("stand_") and p[0] != "stand_form":
+                    p[3].transform(Matrix.Scale(larger, 4))
         groups = paint(every, seed=seed, tintable=True, floor=0.0)
         g.add(name, limit({k: r for k, r in groups.items() if not k.startswith("stand:")}, 4), metres=True)
         st = {k[6:]: r for k, r in groups.items() if k.startswith("stand:")}
         if st:
+            st = limit(st, 2)
             g.add("stand", st, metres=True)
         size = g.save(os.path.join(OUT, name + ".glb")) / 1024
-        if size <= 40:
+        if size <= 90 and sum(a for a, _ in g.tris.values()) <= 2000:
             break
     t = sum(a for a, _ in g.tris.values()); m = sum(b for _, b in g.tris.values())
     z = max(v.co.z for p in every for v in p[3].verts); x = max(abs(v.co.x) for p in every for v in p[3].verts)
-    print("SHOP %-28s %5d tris %d materials %5.1f KB  %.2f tall %.2f wide%s" % (name, t, m, size, z, 2 * x, "  OVER" if size > 40 or t > 660 or m > 6 else ""))
+    print("SHOP %-28s %5d tris %d materials %5.1f KB  %.2f tall %.2f wide%s" % (name, t, m, size, z, 2 * x, "  OVER" if size > 90 or t > 2000 or m > 6 else ""))
     return t, size
 
 
 def main():
-    kit = Glb(); shop = []
+    kits = {k: Glb() for k in range(1, 6)}; shop = []
     want = lambda k: not ONLY or k in ONLY
     stands = sculta("stands") if not ONLY or "shop" in ONLY or any(k in WORN_ON for k in ONLY) else None
     shelf = stands is not None
@@ -456,14 +646,16 @@ def main():
             if shelf:
                 parts, stand = on_shelf(w, looks[i])
                 shop.append(shelf_glb("shop_gear_" + w + tail, parts, stand, stands, k * 7 + len(w)))
-            if w not in HELD:
-                continue
-            name = "gear_" + w + tail; parts = lighten(looks[i], 620)
-            for p in parts:
-                slice_up(p[3])
+            kit = kits[k]; name = "gear_" + w + tail; big = uncover(grow(w, looks[i]))
+            for budget in (1350, 1240, 1130, 1010, 890, 770, 660, 560):          # slicing up the length adds some: stay inside 1,500
+                parts = lighten(big, budget)
+                for p in parts:
+                    slice_up(p[3])
+                if sum(tri_count(p[3]) for p in parts) <= 1490:
+                    break
             kit.add(name, paint(parts, seed=k * 7 + len(w)))
             t, m = kit.tris[name]
-            print("GEAR %-22s %5d tris %d materials%s" % (name, t, m, "  ONE MATERIAL: chars.js needs two" if m < 2 else ""))
+            print("GEAR %-22s %5d tris %d materials%s%s" % (name, t, m, "  ONE MATERIAL: chars.js needs two" if m < 2 else "", "  OVER" if t > 1500 else ""))
     for w in WORN_ON if shelf else ():
         if ONLY and w not in ONLY and "shop" not in ONLY:
             continue
@@ -479,8 +671,10 @@ def main():
     if shelf and not ONLY:             # the names the shop used before there was one for every type
         for old, new in (("blade", "sword"), ("jewel", "ring")):
             shutil.copyfile(os.path.join(OUT, "shop_gear_%s.glb" % new), os.path.join(OUT, "shop_gear_%s.glb" % old))
-    if kit.tris:
-        print("KIT %d looks, %d tris, %.0f KB" % (len(kit.tris), sum(t for t, _ in kit.tris.values()), kit.save(os.path.join(OUT, "char_gear.glb")) / 1024))
+    for k, kit in kits.items():         # one file for each item tier, so only what is worn is loaded
+        if kit.tris:
+            f = "char_gear%s.glb" % ("" if k == 1 else "_%d" % k)
+            print("KIT %s: %d looks, %d tris, %.0f KB" % (f, len(kit.tris), sum(t for t, _ in kit.tris.values()), kit.save(os.path.join(OUT, f)) / 1024))
     if shop:
         print("SHOP TOTAL %d pieces, %.0f tris each, %.0f KB" % (len(shop), sum(t for t, _ in shop) / len(shop), sum(k for _, k in shop)))
 
