@@ -15,7 +15,6 @@
 // The outdoor ground streams in CHUNK-metre tiles round the camera (scenery-tiles.js, scenery-ground.js); ?half=N
 // (tests only) makes a field's terrain N metres in half-size whatever zone.js says.
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { spawn, status as modelStatus } from './models.js';
 import { rng, hashStr } from './rng.js';
 import { TILE } from './dungeon.js';
@@ -28,6 +27,7 @@ import { groundMaterial, nearLayer, nearTiles, uNear, contactBlobs, contactMater
 import { Post } from './scenery-post.js';
 import { PAD, makeHeight, paveRibbon, paveDisc, paveRect, roadPieces, halfXZ, waterMaterial, groundQuality, updateWater, trackWater, forgetWater, fbm, WATER_Y } from './scenery-ground.js';
 import { buildBridges } from './bridges.js';
+import { loadParts } from './scenery-kit.js';
 import { lakeRadius } from './water.js';
 import { scatter, grassGeometry, MATS, particles, lightPools, poolMaterial, cloudShadows, loadAtlas, glowMats, uTime, uWind, uFade, seeThrough } from './scenery-scatter.js';
 
@@ -73,18 +73,8 @@ export const DAY_LENGTH = 24 * 60;         // seconds for a full day and night
 const DAY_START = 0.16;
 
 // ---------------------------------------------------------------- model parts for instancing kit pieces
-const kitCache = new Map();
-function loadKit(name) {
-  if (kitCache.has(name)) return kitCache.get(name);
-  const p = new Promise(res => new GLTFLoader().load(new URL(`../assets/blockout/${name}.glb`, import.meta.url).href, g => {
-    const list = [];
-    g.scene.updateMatrixWorld(true);
-    g.scene.traverse(m => { if (m.isMesh) list.push({ geometry: m.geometry, material: m.material }); });
-    res(list);
-  }, undefined, () => res([])));
-  kitCache.set(name, p);
-  return p;
-}
+// every part of a one-model file, whatever its nodes are called: [{ geometry, material, glow, src }]
+const loadKit = name => loadParts(name).then(m => [...m.values()].flat());
 
 // ---------------------------------------------------------------- init
 export function init({ renderer, scene, camera, hemi, sun }) {
@@ -665,7 +655,9 @@ export function init({ renderer, scene, camera, hemi, sun }) {
     // floor
     const fl = tiles.map(([x, z]) => ({ x: x * TILE + TILE / 2, z: z * TILE + TILE / 2, rot: Math.floor(r() * 4) * Math.PI / 2, color: vary(fTint, 0.07) }));
     const here = live();
-    loadKit('dun_floor').then(parts => { if (parts.length && here()) add(scatter('dun_floor', fl, { cast: false, geometry: parts[0].geometry, material: MATS.env, chunk: 40 })); });
+    // all of a kit piece's parts, each in the material its file asks for (a glow casts no shadow)
+    const kit = (name, items, opts = {}, mat = p => p.material) => loadKit(name).then(parts => { if (here()) for (const p of parts) add(scatter(name, items, { chunk: 40, ...opts, ...(p.glow ? { cast: false } : {}), geometry: p.geometry, material: mat(p) })); });
+    kit('dun_floor', fl, { cast: false });
     // walls: full height on the far sides, a kerb on the two sides nearest the camera
     const tall = [], low = [], torches = [];
     for (const w of floor.walls) {
@@ -673,7 +665,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
       (front ? low : tall).push({ x: cx + dx * TILE / 2, z: cz + dz * TILE / 2, rot: dx ? Math.PI / 2 : 0, color: vary(wTint, 0.06) });
       if (w.torch && !front) torches.push({ x: cx + dx * (TILE / 2 - 0.62), z: cz + dz * (TILE / 2 - 0.62), rot: dx ? Math.PI / 2 : 0, lx: cx + dx * 0.9, lz: cz + dz * 0.9 });
     }
-    loadKit('dun_wall').then(parts => { if (parts.length && here()) add(scatter('dun_wall', tall, { geometry: parts[0].geometry, material: MATS.env, chunk: 40 })); });
+    kit('dun_wall', tall);
     add(scatter('d_wall_low', low, { chunk: 40 }));
     // the rock the dungeon is cut from: solid to the back, a low ledge to the front, then the dark
     rockC.multiplyScalar(1 / 3);
@@ -695,7 +687,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
     // zone.js dressFloor (the rules need to know what is solid), drawn here
     const props = (floor.props || []).map(p => ({ ...p })), pillars = (floor.pillars || []).map(p => ({ x: p.x, z: p.z, color: vary(wTint, 0.05) }));
     const doors = (floor.doors || []).map(d => ({ x: d.x, z: d.z, rot: d.rot, color: vary(wTint, 0.04) }));
-    loadKit('dun_door').then(parts => { if (here()) for (const p of parts) add(scatter('dun_door', doors, { geometry: p.geometry, material: MATS.env, chunk: 60 })); });
+    kit('dun_door', doors, { chunk: 60 });
     // what lies about on the floor: stains, cracks, spills (flat decals) and small litter you walk over
     const busy = [[floor.start[0], floor.start[1], 2.5], [floor.stairs[0], floor.stairs[1], 3], ...floor.chests.map(c => [c.x, c.z, 1.2])];
     const clear = (x, z, rad) => !busy.some(([bx, bz, br]) => Math.hypot(x - bx, z - bz) < br + rad);
@@ -710,7 +702,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
       if (inRoom && r() < 0.34) { const px = x * TILE + 0.6 + r() * (TILE - 1.2), pz = z * TILE + 0.6 + r() * (TILE - 1.2); if (clear(px, pz, 0.6)) props.push({ name: pickW(r, T.litter || DUN_LITTER), x: px, z: pz, rot: r() * 6.28, s: 0.55 + r() * 0.35 }); }
     }
     for (const [kind, items] of decals) add(scatter('decal:' + kind, items, { geometry: decalGeo(kind), material: decalMat(), cast: false, chunk: 60 }));
-    loadKit('dun_pillar').then(parts => { if (parts.length && here()) add(scatter('dun_pillar', pillars, { geometry: parts[0].geometry, material: MATS.env, chunk: 60 })); });
+    kit('dun_pillar', pillars, { chunk: 60 });
     // boss room: braziers by the far wall
     const last = floor.rooms[floor.rooms.length - 1];
     if (last) for (const sx of [-1, 1]) { const x = last.cx + sx * (last.w * TILE / 2 - 1.6), z = last.cz - (last.h * TILE / 2 - 1.4); if (has(Math.floor(x / TILE), Math.floor(z / TILE))) { props.push({ name: 'd_brazier', x, z, rot: 0, s: 1.1 }); torches.push({ x, z, lx: x, lz: z + 0.6, brazier: true }); } }
@@ -718,7 +710,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
     for (const p of props) { let a = bins.get(p.name); if (!a) bins.set(p.name, a = []); a.push(p); const g = GLOW_OF[p.name]; if (g) pools.push({ x: p.x, z: p.z, r: g[1] * 0.8, color: g[0] }); }
     for (const [name, items] of bins) add(scatter(name, items, { chunk: 60, cast: !/^(pebbles|bones|mushrooms|glowshrooms|d_roots|snow_drift)$/.test(name) }));
     // torches: the model, a soft halo, a pool of light on the floor, and real lights for the ones near the hero
-    loadKit('dun_torch').then(parts => { if (here()) for (const p of parts) add(scatter('dun_torch', torches.filter(t => !t.brazier), { geometry: p.geometry, material: p.material.name?.startsWith('glow_') ? torchGlow(p.material, T.torch) : MATS.env, cast: false, chunk: 60 })); });
+    kit('dun_torch', torches.filter(t => !t.brazier), { cast: false, chunk: 60 }, p => p.glow ? torchGlow(p.src, T.torch) : p.material);
     for (const t of torches) pools.push({ x: t.lx, z: t.lz, r: 5.2, color: T.torch });
     pools.push({ x: floor.start[0], z: floor.start[1], r: 5, color: '#60f0ff' });
     S.torches = torches.map(t => ({ ...t, seed: r() * 100 }));
@@ -769,7 +761,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
     return g;
   }
   const torchMats = new Map();
-  function torchGlow(src, color) { const k = src.name + color; if (!torchMats.has(k)) { const m = src.clone(); m.emissive = C(color); if (/warm/.test(src.name)) m.emissive.lerp(C('#ffffff'), 0.5); m.color = m.emissive.clone(); torchMats.set(k, m); } return torchMats.get(k); }
+  function torchGlow(src, color) { const k = src.name + color; if (!torchMats.has(k)) { const m = src.clone(); m.emissiveIntensity = src.userData.base ?? src.emissiveIntensity; m.emissive = C(color); if (/warm/.test(src.name)) m.emissive.lerp(C('#ffffff'), 0.5); m.color = m.emissive.clone(); torchMats.set(k, m); } return torchMats.get(k); }
   let _halo = null;
   function haloTex() { if (_halo) return _halo; const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, 'rgba(255,255,255,0.4)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); _halo = new THREE.CanvasTexture(c); return _halo; }
 
