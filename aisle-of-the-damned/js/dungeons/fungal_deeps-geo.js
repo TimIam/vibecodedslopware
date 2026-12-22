@@ -42,9 +42,10 @@ export class Shape {
     const N = 5, pale = [0.6, 0.6, 0.7];
     for (let k = 0; k < blades; k++) {
       const q = (k + 0.5) / blades * TAU, s = Math.sin(q), c = Math.cos(q), b0 = this.n, from = k % 2 ? 0.45 : rs / R;
-      for (let m = 0; m <= N; m++) { const u = lerp(from, 0.96, m / N), d = deep * R * 0.62 * Math.sin(Math.PI * Math.pow(m / N, 0.7)) + 0.004, rr = R * u * lerp(1, edge(q), u), y = inY(u); this.vert(s * rr, y + 0.01, c * rr, pale, [gill * 0.35, accent, 1]); this.vert(s * rr, y - d, c * rr, pale, [gill * lerp(1.25, 0.85, m / N), accent, 1]); }
+      for (let m = 0; m <= N; m++) { const u = lerp(from, 0.96, m / N), d = Math.min(deep * R * 0.62 * Math.sin(Math.PI * Math.pow(m / N, 0.7)), deep * R * Math.pow(1 - u, 0.8) * 0.92) + 0.004, rr = R * u * lerp(1, edge(q), u), y = inY(u); this.vert(s * rr, y + 0.01, c * rr, pale, [gill * 0.35, accent, 1]); this.vert(s * rr, y - d, c * rr, pale, [gill * lerp(1.25, 0.85, m / N), accent, 1]); }
       for (let m = 0; m < N; m++) this.quad(b0 + m * 2, b0 + m * 2 + 1, b0 + m * 2 + 3, b0 + m * 2 + 2);
     }
+    if (R > 1 && rs > 0.15 && inner > 2) this.tube(4, seg, t => ({ y: inY(rs / R) - 0.42 + t * 0.46, r: rs * (1.02 + 1.5 * t * t) }), t => mix3(rgb('#8f86b8'), pale, t), t => [gill * 0.5 * t, accent, 0.7 + 0.3 * t]);
     // warts: flat drops of the other colour
     for (let k = 0; k < spots; k++) { const u = Math.sqrt(0.06 + r() * 0.72), q = k * 2.4 + r() * 0.8, rr = R * u, sz = spotR * (0.5 + r() * 0.9) * (1.15 - u * 0.5); const m0 = this.m.clone(), sl = Math.atan2(yAt(u - 0.04) - yAt(u + 0.04), 0.08 * R); this.m.multiply(new THREE.Matrix4().makeTranslation(Math.sin(q) * rr, yAt(u), Math.cos(q) * rr)).multiply(new THREE.Matrix4().makeRotationY(q)).multiply(new THREE.Matrix4().makeRotationX(sl)); this.drop(0, -sz * 0.06, 0, sz, 0.42, pale, [0.5, 1, 1], R > 1 ? 14 : 9, R > 1 ? 4 : 2); this.m.copy(m0); }
     this.cap3 = [0, 0, 0, 0]; return this;
@@ -88,7 +89,7 @@ export const place = (x, y, z, rx = 0, ry = 0, rz = 0, s = 1) => M.clone().compo
 export function giant(r) {
   const S = new Shape(), o = S.stem({ h: 3.75, r0: 0.4, r1: 0.23, dx: 0.35, dz: 0.75, seg: 16, rows: 11, foot: 1.75 });
   S.skirt({ x: o.x * 0.62, z: o.z * 0.62, y: 2.95 }, 0.3, 0.42, 0.45, '#8f86b8', 0.7);
-  S.at(place(o.x, o.y - 0.12, o.z, 0.16, 0, -0.07)).cap({ R: 1.95, H: 1.05, droop: 0.42, rs: 0.22, seg: 40, rows: 10, power: 2.0, blades: 46, spots: 13, spotR: 0.21, r, deep: 0.2, wave: 0.035 });
+  S.at(place(o.x, o.y - 0.12, o.z, 0.16, 0, -0.07)).cap({ R: 1.95, H: 1.05, droop: 0.42, rs: 0.22, seg: 40, rows: 10, power: 2.0, blades: 46, spots: 13, spotR: 0.21, r, deep: 0.3, wave: 0.035 });
   // two young ones at its foot
   S.at(null); for (const [x, z, h, R] of [[-0.62, 0.42, 1.15, 0.42], [0.58, 0.5, 0.7, 0.3]]) { const p = S.stem({ h, r0: 0.1, r1: 0.055, dx: x * 0.35, dz: 0.1, x, z, seg: 7, rows: 5 }); S.at(place(p.x, p.y - 0.03, p.z, 0.1, 0, -x * 0.2)).cap({ R, H: R * 0.75, droop: R * 0.2, rs: 0.05, seg: 14, rows: 5, blades: 14, spots: 3, spotR: 0.08, r }).at(null); }
   return S;
@@ -96,7 +97,7 @@ export function giant(r) {
 /** The umbrella: wide and flat, a lamp over the middle of a room. */
 export function umbrella(r) {
   const S = new Shape(), o = S.stem({ h: 4.1, r0: 0.33, r1: 0.17, dx: 0.4, dz: -0.25, seg: 11, rows: 10, foot: 1.9, high: '#a59cc8' });
-  S.at(place(o.x, o.y - 0.1, o.z, -0.05, 0, -0.08)).cap({ R: 2.25, H: 0.62, droop: 0.12, rs: 0.16, seg: 42, rows: 9, power: 1.5, blades: 60, spots: 8, spotR: 0.15, r, deep: 0.13, wave: 0.055, waves: 6, top: '#57408c' });
+  S.at(place(o.x, o.y - 0.1, o.z, -0.05, 0, -0.08)).cap({ R: 2.25, H: 0.62, droop: 0.12, rs: 0.16, seg: 42, rows: 9, power: 1.5, blades: 60, spots: 8, spotR: 0.15, r, deep: 0.17, wave: 0.055, waves: 6, top: '#57408c' });
   S.at(null); const p = S.stem({ h: 0.85, r0: 0.09, r1: 0.05, dx: 0.12, dz: 0.15, x: 0.4, z: 0.25, seg: 7, rows: 5 }); S.at(place(p.x, p.y - 0.02, p.z)).cap({ R: 0.36, H: 0.2, droop: 0.04, rs: 0.05, seg: 14, rows: 4, blades: 14, r });
   return S.at(null);
 }
@@ -181,8 +182,8 @@ export function motherStem(r, len, top) {
 }
 /** A little one: they light when you come near. */
 export function tiny(r, k) {
-  const S = new Shape(); if (k === 1) { for (let i = 0; i < 4; i++) { const a = i * 1.7 + 0.4, h = 0.16 + r() * 0.2, x = Math.cos(a) * 0.1, z = Math.sin(a) * 0.1, p = S.stem({ h, r0: 0.018, r1: 0.01, x, z, dx: x * 0.5, dz: z * 0.5, seg: 4, rows: 1 }); S.at(place(p.x, p.y, p.z)).cap({ R: 0.055, H: 0.075, droop: 0.015, rs: 0.01, seg: 8, rows: 3, blades: 0, inner: 1, r, skinGlow: 0.8, rimGlow: 0.5 }).at(null); } return S; }
-  for (const [x, z, h, R] of [[0, 0, 0.3, 0.13], [0.13, 0.08, 0.17, 0.085]]) { const p = S.stem({ h, r0: 0.03, r1: 0.017, x, z, dx: 0.03, seg: 5, rows: 2 }); S.at(place(p.x, p.y - 0.01, p.z, 0.1)).cap({ R, H: R * 0.7, droop: R * 0.2, rs: 0.02, seg: 10, rows: 4, blades: 0, inner: 1, r, skinGlow: 0.55, rimGlow: 0.8 }).at(null); }
+  const S = new Shape(); if (k === 1) { for (let i = 0; i < 4; i++) { const a = i * 1.7 + 0.4, h = 0.16 + r() * 0.2, x = Math.cos(a) * 0.1, z = Math.sin(a) * 0.1, p = S.stem({ h, r0: 0.018, r1: 0.01, x, z, dx: x * 0.5, dz: z * 0.5, seg: 4, rows: 1 }); S.at(place(p.x, p.y, p.z)).cap({ R: 0.055, H: 0.075, droop: 0.015, rs: 0.01, seg: 11, rows: 4, blades: 0, inner: 1, r, skinGlow: 0.8, rimGlow: 0.5 }).at(null); } return S; }
+  for (const [x, z, h, R] of [[0, 0, 0.3, 0.13], [0.13, 0.08, 0.17, 0.085]]) { const p = S.stem({ h, r0: 0.03, r1: 0.017, x, z, dx: 0.03, seg: 5, rows: 2 }); S.at(place(p.x, p.y - 0.01, p.z, 0.1)).cap({ R, H: R * 0.7, droop: R * 0.2, rs: 0.02, seg: 12, rows: 4, blades: 0, inner: 1, r, skinGlow: 0.55, rimGlow: 0.8 }).at(null); }
   return S;
 }
 /** Spore cups. */
@@ -202,7 +203,7 @@ export function threads(r, n, w, L, depth = 0.2) {
 export function brow(r) {
   const S = new Shape();
   for (let k = 0; k < 6; k++) { const x = (k / 5 - 0.5) * 2.3, R = 0.42 + r() * 0.26; S.at(place(x, 0.02 + r() * 0.18, -0.22 + r() * 0.12, 0.5)).tube(4, 11, t => { const a = 0.15 + t * Math.PI * 0.8; return { y: Math.cos(a) * R * 0.8, r: Math.sin(a) * R + 1e-3 }; }, t => mix3([0.10, 0.16, 0.17], [0.035, 0.05, 0.075], t), () => [0.012, 0, 0.35], { flip: true, lobe: (t, a) => 1 + 0.13 * Math.sin(a * 3 + k) + 0.07 * Math.sin(a * 7 - k) }); }
-  S.at(null); for (let k = 0; k < 9; k++) { const x = (k / 8 - 0.5) * 2.5 + (r() - 0.5) * 0.2, l = 0.55 + r() * r() * 1.9, f = 0.03 + r() * 0.055, ph = r() * 9, pts = []; for (let i = 0; i <= 6; i++) { const t = i / 6; pts.push([x + 0.10 * Math.sin(t * 5 + ph) * t, 0.05 - t * l, 0.12 + 0.12 * Math.sin(t * 3) + 0.05 * Math.cos(t * 7 + ph) * t]); } S.limb(pts, t => f * Math.pow(1 - t, 0.6) + 0.002, 0, k % 3 ? '#4a4268' : '#2f4a50', t => [0.01 + 0.5 * Math.pow(t, 6), k % 4 === 1 ? 1 : 0, 0.4], 6, '#1c1830'); }
+  S.at(null); for (let k = 0; k < 9; k++) { const x = (k / 8 - 0.5) * 2.5 + (r() - 0.5) * 0.2, l = 0.45 + r() * r() * 1.7, f = 0.022 + r() * 0.045, ph = r() * 9, pts = []; for (let i = 0; i <= 6; i++) { const t = i / 6; pts.push([x + (0.07 * Math.sin(t * 6 + ph) + 0.16 * Math.sin(t * 2.5 + ph * 2)) * t, 0.05 - t * l, 0.12 + 0.12 * Math.sin(t * 3) + 0.05 * Math.cos(t * 7 + ph) * t]); } S.limb(pts, t => f * Math.pow(1 - t, 0.6) + 0.002, 0, k % 3 ? '#4a4268' : '#2f4a50', t => [0.006 + 0.14 * Math.pow(t, 4), 0, 0.2], 7, '#1c1830'); }
   return S;
 }
 /** Bells let down from the roof on long stalks: what lights the vault. */
@@ -211,7 +212,7 @@ export function bells(r) {
   for (const [x, z, l, R] of [[0, 0, 2.3, 0.62], [0.95, 0.35, 1.35, 0.42], [-0.7, 0.55, 1.7, 0.36], [-0.25, -0.85, 0.95, 0.5]]) {
     const pts = []; for (let i = 0; i <= 7; i++) { const t = i / 7; pts.push([x * (0.35 + 0.65 * t) + 0.06 * Math.sin(t * 6 + x), 0.4 - t * (l + 0.4), z * (0.35 + 0.65 * t)]); }
     S.limb(pts, t => lerp(0.11, 0.035, Math.pow(t, 0.5)), 0, '#8a80b0', t => [0.05 + 0.2 * t * t, 0, 0.6], 7, '#241c3c'); const e = pts[7], hot = R === 0.42 ? 1 : 0;
-    S.at(place(e[0], e[1] - R * 0.86, e[2], 0.1 * x, 0, 0.1 * z)).cap({ R, H: R * 0.95, droop: R * 0.3, rs: 0.05, seg: 26, rows: 9, power: 2.7, blades: 22, r, deep: 0.35, skinGlow: 0.10, rimGlow: 0.9, gill: 1.25, hue: 0.9, accent: hot }); S.at(null); S.beads.push([e[0], e[1] - R * 1.25, e[2], 2.6, hot]);
+    S.at(place(e[0], e[1] - R * 0.86, e[2], 0.1 * x, 0, 0.1 * z)).cap({ R, H: R * 0.95, droop: R * 0.3, rs: 0.05, seg: 26, rows: 9, power: 2.7, blades: 36, r, deep: 0.22, skinGlow: 0.10, rimGlow: 0.9, gill: 1.25, hue: 0.9, accent: hot }); S.at(null); S.beads.push([e[0], e[1] - R * 1.25, e[2], 2.6, hot]);
   }
   return S;
 }
