@@ -94,7 +94,7 @@ export const ICE_GLSL = /* glsl */`
     vec3 c = mix(deep, blue, smoothstep(0.25, 0.75, cloud)) * (0.75 + 0.5 * thin);
     c += (mix(blue, turq, smoothstep(0.35, 0.8, cloud + thin * 0.35)) * lum * 1.25 + L * vec3(0.10, 0.16, 0.16)) * (0.3 + 0.9 * thin + 0.5 * cloud);
     c += vec3(0.36, 0.72, 0.85) * (a.r * 0.5 + b.r * 0.26 + a.b * 0.16) * (0.05 + lum * 0.5);
-    return c + pow(1.0 - ne, 3.0) * (vec3(0.02, 0.10, 0.16) + vec3(0.25, 0.6, 0.7) * lum * 0.7);
+    return c + pow(max(0.0, 1.0 - ne), 3.0) * (vec3(0.02, 0.10, 0.16) + vec3(0.25, 0.6, 0.7) * lum * 0.7);
   }
   float iceSpark(vec3 p, vec3 e) { vec2 g = p.xz * 13.0 + p.y * 5.0, i = floor(g); float h = caveHash(i); return step(0.93, h) * smoothstep(0.17, 0.05, length(fract(g) - vec2(0.3 + 0.4 * fract(h * 91.0), 0.3 + 0.4 * fract(h * 57.0)))) * 2.0 * pow(max(0.0, sin(h * 7000.0 + dot(e.xz, vec2(31.0, 47.0)) + p.y + uTimeC * 0.9)), 14.0); }`;
 // Things that stand in front of the hero are lowered like the walls are: those with a wall behind them by the way it faces,
