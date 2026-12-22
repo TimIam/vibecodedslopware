@@ -157,8 +157,41 @@ test('somebody without a dash is told another way out', () => {
 });
 test('wax: a loose cart you walk into rolls far and floors what it meets', () => {
   const f = Z.buildDungeon(D.wax, 3).floor, c = placeCarts(f, 3); assert.ok(c.length >= 2, `${c.length} carts`);
-  const a = rig('wax', { monsters: [[14, 0.2]] }), K = a.g.carts; K.length = 0; K.push({ x: 4, z: 0, vx: 0, vz: 0, yaw: 0, spin: 0, by: null, hit: new Set(), dist: 0 });
+  const a = rig('wax', { monsters: [[14, 0.2]] }), K = a.g.carts; K.length = 0; K.push({ x: 4, z: 0, vx: 0, vz: 0, yaw: 0, spin: 0, by: null, dist: 0 });
   a.run(0.8, 1, 0); a.run(3); assert.equal(a.of('crash').length, 1); assert.ok(a.dmg(a.ms[0].id) > 20 && a.ms[0].cc.stun, 'hit and stunned'); assert.ok(K[0].dist > 8, `rolled ${K[0].dist}`);
+});
+// leaning on a cart (against a boss, a wall, a monster at a wall) is not a machine gun: one player's walking stays a nudge
+const cart = (x, z = 0) => ({ x, z, vx: 0, vz: 0, yaw: 0, spin: 0, by: null, dist: 0 });
+for (const fps of [30, 60, 144]) test(`wax: walking a cart into things for 20 s stays a nudge at ${fps} steps a second`, () => {
+  const dt = 1 / fps, tough = { hp: 1e6, maxHp: 1e6 }, load = (a, ...c) => { a.g.carts.length = 0; a.g.carts.push(...c); return a; };
+  let a = load(rig('wax', { monsters: [[10, 0, { ...tough, boss: true }]] }), cart(4), cart(5, 0.6), cart(6, -0.6));
+  for (let k = 0; k < 20 * fps; k++) a.run(dt, a.h.x < 9 ? 1 : 0, 0, { dt });
+  let n = a.of('crash').length; assert.ok(n >= 1 && n <= 3, `three carts hit the boss ${n} times`); assert.ok(a.dmg(a.ms[0].id) < 280 * TUNE.cart.dmg * 1.2 * 3 + 1);
+  a = load(rig('wax', { monsters: [[48.2, 0, tough]] }), cart(46)); a.h.x = 42; a.run(20, 1, 0, { dt });
+  n = a.of('crash').length; assert.ok(n >= 1 && n <= 7, `${n} crashes at a wall`);
+  a = load(rig('wax'), cart(47)); a.h.x = 42; a.run(5, 1, 0, { dt });
+  assert.ok(a.of('shove').length <= 2 && a.of('clang').length >= 1 && a.of('clang').length <= 3, `pinned: ${a.of('shove').length} shoves, ${a.of('clang').length} clangs`);
+});
+test('wax: let go for a moment and the same cart can be shoved again', () => {
+  const a = rig('wax'); a.g.carts.length = 0; a.g.carts.push(cart(3)); a.run(0.7, 1, 0); assert.equal(a.of('shove').length, 1);
+  a.run(12); const c = a.g.carts[0]; a.h.x = c.x - 2.5; a.h.z = c.z; a.run(0.1); a.run(1, 1, 0); assert.equal(a.of('shove').length, 2);
+});
+test('the real game: a cart is no weapon against the raid boss, even with somebody tanking it', async () => {
+  const { createGame } = await import('../js/game.js');
+  for (const seed of [3, 4, 5]) {
+    const G = createGame({ seed: 21 }); await G.start({ name: 'Dasher', race: 'mosskin', cls: 'stocker', ruleset: 'pve' }); G.char.level = 25; G.rebuildHero();
+    G.enter('dungeon', { dungeon: D.wax, seed }); const f = G.floor, h = G.hero, b = G.world.ents.find(m => /Loss Leader/.test(m.name)), spot = (a, d) => [b.x + Math.sin(a) * d, b.z + Math.cos(a) * d];
+    F.prune(G.world, e => e === h || e === b); h.maxHp = h.hp = 1e7; let a = 0; while (a < 6.3 && !Cave.clearLine(f, ...spot(a, 7), b.x, b.z, 0.6)) a += 0.1;
+    const [tx, tz] = spot(a, -2), t = F.makeHero(G.world, 'bouncer', { x: tx, z: tz, level: 25, kind: 'ally' }); t.maxHp = t.hp = 1e7; t.threatMult = 50;
+    [h.x, h.z] = spot(a, 7); const c = G.haz.carts[0]; G.haz.carts.splice(1); [c.x, c.z] = spot(a, 4);
+    let hits = 0, dmg = 0;
+    for (let k = 0; k < 1200; k++) {
+      const x = b.x - h.x, z = b.z - h.z, l = Math.hypot(x, z); G.input.dx = l > 1 ? x / l : 0; G.input.dz = l > 1 ? z / l : 0; G.step(1 / 60);
+      for (const e of G.world.fx) if (e.type === 'dmg' && e.id === b.id && e.ability === 'loose_cart') { hits++; dmg += e.amount; }
+    }
+    if (process.argv.includes('--feel')) console.log(`raid boss, seed ${seed}: ${hits} cart hits in 20 s, ${Math.round(dmg)} damage, ${(dmg / b.maxHp * 100).toFixed(2)}% of it`);
+    assert.ok(hits <= 3 && dmg < b.maxHp * 0.004, `seed ${seed}: ${hits} hits, ${dmg}`);
+  }
 });
 test('clear bridges creak and take footprints', () => {
   const f = field('ice'); f.bridges = [{ a: [5, 0], b: [15, 0], w: 3, kind: 'clear' }, { a: [5, 20], b: [15, 20], w: 3, kind: 'solid' }];
@@ -168,6 +201,11 @@ test('clear bridges creak and take footprints', () => {
 test('a puppet (somebody else\'s) is never moved or hurt here', () => {
   const sent = [], a = rig('spores', { monsters: [[1, 0, { puppet: true }]], opts: { remote: (e, n, ab) => sent.push(ab) } }), hp = a.ms[0].hp; a.g.puffs.length = 0; a.g.puffs.push({ x: 0.5, z: 0, s: 1, state: 'ready', t: 0 }); a.run(2);
   assert.equal(a.ms[0].hp, hp); assert.equal(a.ms[0].auras.length, 0); assert.deepEqual(sent, ['spore_burst']);
+});
+test('a shared run: a blow on somebody else\'s monster goes to its owner, and so does waking it', () => {
+  const a = rig('wax', { monsters: [[8, 0, { puppet: true }]] }), acts = [], m = a.ms[0], hp = m.hp; a.w.share = { act: (k, s, t, d) => acts.push([k, s.id, t.id, d.ability || d.kind]) };
+  a.g.carts.length = 0; a.g.carts.push(cart(4)); a.run(1.5, 1, 0); assert.equal(m.hp, hp); assert.deepEqual(acts, [['hurt', a.h.id, m.id, 'loose_cart'], ['cc', a.h.id, m.id, 'stun']]);
+  const b = rig('bones', { monsters: [[3, 5, { puppet: true }]] }), up = []; b.ms[0].sleeping = true; b.w.share = { act: (k, s, t) => up.push(k + t.id) }; b.run(3, 1, 0); assert.ok(up.includes('wake' + b.ms[0].id));
 });
 test('the real game: a dash from the skill key is seen and heard, once, on ice, embers and mud', async () => {
   const { createGame } = await import('../js/game.js');
