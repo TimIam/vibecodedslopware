@@ -33,6 +33,7 @@ import * as Prop from './property.js';
 import { attachTravel, dockPoint } from './travel.js';
 import { attachCorpseRun, retryable } from './corpse-run.js';
 import * as Corpse from './corpse.js';
+import { standing } from './clearance.js';
 import * as Folk from './townsfolk.js';   // townsfolk on the streets and guards at the gates (decoration with a sword arm)
 import { buildMarket, stock } from './market.js';
 
@@ -2452,7 +2453,8 @@ export function createGame({ seed = 1 } = {}) {
     if (G.folkKey !== key) {
       G.folkKey = key;
       const pl = key && Folk.placeOfGame(G.mode, G.zone, CITY, G.mode === 'town' ? townNpcs().map(n => [n.x, n.z]) : []);
-      G.folk = pl ? Folk.createFolk(pl) : null;
+      G.folk = pl ? Folk.createFolk(pl) : null; G.folkWho = pl && standing(standingIn(G.mode === 'field' ? G.zone : null));
+      G.folk?.avoid({ who: G.folkWho });      // main.js adds what the scenery put down, once it is there (js/scenery-city.js cityFloor)
     }
     if (G.folk) G.folk.step(dt, { hero: h, ents: G.mode === 'field' ? Wd.ents : null, canStand: Wd.canStand, strike: G.mode === 'field' && !G.pvp?.active ? guardStrike : null });
   }

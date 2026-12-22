@@ -14,6 +14,10 @@
 // health each blow. They never touch players (towns are PvP-safe anyway) and nothing targets them: they are not
 // fighters in the world, just decoration with a sword arm.
 //
+// The graph knows the town's solid things. What the scenery sets down on top (trees in their pits, stalls, crates,
+// benches) and who stands about is told to the sim by avoid(): from then on every leg is walked round it (a search on a
+// small grid, once per leg, the first time somebody takes it), and a leg with no way round is closed.
+//
 //   placeFor({ zone }) | placeFor({ town, npcs })  -> place: { id, kind: 'capital'|'trade'|'hub', home, share, free, inside }
 //   buildPlan(place)  -> { nodes: [{ x, z, look, door, w }], adj: [[i...]], posts: [{ x, z, face, gate }], patrols: [[[x, z]...]] }
 //   createFolk(place, { seed }) -> sim: { walkers, guards, plan, step(dt, ctx), night }
@@ -193,13 +197,17 @@ export function buildPlan(place) {
   nodes.forEach((n, i) => { if (comp[i] === bestC) { remap[i] = keep.length; keep.push(n); } });
   const kadj = keep.map(() => []);
   nodes.forEach((n, i) => { if (remap[i] >= 0) kadj[remap[i]] = adj[i].map(u => remap[u]).filter(u => u >= 0); });
-  // the way in at night: from every node, the neighbour one step nearer a door (one search from all the doors)
-  const toDoor = new Int32Array(keep.length).fill(-1), seen = new Uint8Array(keep.length), queue = [];
-  keep.forEach((n, i) => { if (n.door) { seen[i] = 1; queue.push(i); } });
-  for (let q = 0; q < queue.length; q++) for (const u of kadj[queue[q]]) if (!seen[u]) { seen[u] = 1; toDoor[u] = queue[q]; queue.push(u); }
-  const plan = { nodes: keep, adj: kadj, toDoor, posts: guardPosts(place), patrols: patrolRoutes(place) };
+  const plan = { nodes: keep, adj: kadj, toDoor: doorward(keep, kadj), posts: guardPosts(place), patrols: patrolRoutes(place) };
   planCache.set(place.id, plan);
   return plan;
+}
+
+// the way in at night: from every node, the neighbour one step nearer a door (one search from all the doors)
+function doorward(nodes, adj) {
+  const to = new Int32Array(nodes.length).fill(-1), seen = new Uint8Array(nodes.length), queue = [];
+  nodes.forEach((n, i) => { if (n.door) { seen[i] = 1; queue.push(i); } });
+  for (let q = 0; q < queue.length; q++) for (const u of adj[queue[q]]) if (!seen[u]) { seen[u] = 1; to[u] = queue[q]; queue.push(u); }
+  return to;
 }
 
 // Two at each gate, either side of the road just inside it, facing out (out: the way out of town).
@@ -255,10 +263,46 @@ function patrolRoutes(place) {
   return routes;
 }
 
+// ------------------------------------------------------------------ round what is in the way
+const BODY = 0.3, FINE = 0.35, DETOUR = 3.2;
+// ok(x, z): may somebody be there? The nearest such spot within R, or null.
+function clearSpot(ok, x, z, R = 2.4) {
+  if (ok(x, z)) return [x, z];
+  for (let q = 0.3; q <= R; q += 0.3) { const n = Math.max(8, Math.ceil(q * 14)); for (let k = 0; k < n; k++) { const a = k / n * Math.PI * 2, X = x + Math.cos(a) * q, Z = z + Math.sin(a) * q; if (ok(X, Z)) return [X, Z]; } }
+  return null;
+}
+const clearLine = (ok, ax, az, bx, bz) => { const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 0.15)); for (let k = 0; k <= n; k++) if (!ok(ax + (bx - ax) * k / n, az + (bz - az) * k / n)) return false; return true; };
+// From a to b (both clear) as [[x, z]...] without a itself, no further than DETOUR off to the side; null: no way.
+export function wayRound(ok, [ax, az], [bx, bz]) {
+  if (clearLine(ok, ax, az, bx, bz)) return [[bx, bz]];
+  const x0 = Math.min(ax, bx) - DETOUR, z0 = Math.min(az, bz) - DETOUR, w = Math.ceil((Math.abs(ax - bx) + 2 * DETOUR) / FINE) + 1, h = Math.ceil((Math.abs(az - bz) + 2 * DETOUR) / FINE) + 1;
+  const px = i => i % w * FINE + x0, pz = i => Math.floor(i / w) * FINE + z0, can = new Int8Array(w * h), g = new Float32Array(w * h).fill(Infinity), from = new Int32Array(w * h).fill(-1), done = new Uint8Array(w * h);
+  const open = i => can[i] ? can[i] > 0 : (can[i] = ok(px(i), pz(i)) ? 1 : -1) > 0, est = i => Math.hypot(px(i) - bx, pz(i) - bz);
+  const list = [];      // cells reached, by estimate: a leg is short, a plain list will do
+  const ci = Math.round((ax - x0) / FINE), cj = Math.round((az - z0) / FINE);
+  for (let j = cj - 1; j <= cj + 1; j++) for (let i = ci - 1; i <= ci + 1; i++) { const k = j * w + i; if (i >= 0 && j >= 0 && i < w && j < h && open(k) && clearLine(ok, ax, az, px(k), pz(k))) { g[k] = Math.hypot(px(k) - ax, pz(k) - az); list.push(k); } }
+  while (list.length) {
+    let b = 0, bf = Infinity; for (let q = 0; q < list.length; q++) { const f = g[list[q]] + est(list[q]); if (f < bf) { bf = f; b = q; } }
+    const c = list[b]; list[b] = list[list.length - 1]; list.pop(); if (done[c]) continue; done[c] = 1;
+    if (est(c) < FINE * 1.5 && clearLine(ok, px(c), pz(c), bx, bz)) {
+      const back = [[bx, bz]]; for (let k = c; k >= 0; k = from[k]) back.push([px(k), pz(k)]); back.push([ax, az]); back.reverse();
+      const out = []; for (let i = 0; i < back.length - 1;) { let j = back.length - 1; while (j > i + 1 && !clearLine(ok, ...back[i], ...back[j])) j--; out.push(back[j]); i = j; }      // pull the string tight
+      return out;
+    }
+    const i = c % w, j = Math.floor(c / w);
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      const I = i + di, J = j + dj, k = J * w + I; if (!di && !dj || I < 0 || J < 0 || I >= w || J >= h || done[k] || !open(k)) continue;
+      const v = g[c] + FINE * (di && dj ? 1.4142 : 1); if (v >= g[k] || !clearLine(ok, px(c), pz(c), px(k), pz(k))) continue; g[k] = v; from[k] = c; list.push(k);
+    }
+  }
+  return null;
+}
+
 // ------------------------------------------------------------------ the simulation
 const turnTo = (x, z, tx, tz) => Math.atan2(tx - x, tz - z);
 export function createFolk(place, { seed = 0 } = {}) {
-  const plan = buildPlan(place), N = plan.nodes, A = plan.adj;
+  const plan = buildPlan(place), N = plan.nodes.map(n => ({ ...n }));      // (a node steps aside when something stands on it)
+  let A = plan.adj, toDoor = plan.toDoor;
   const r = rng(hashStr(place.id) + seed * 7919 + 1);
   const count = N.length ? FOLK[place.kind] : 0;
   const pickModel = () => { let t = r() * 100; for (const [m, w] of MODELS) if ((t -= w) <= 0) return m; return MODELS[0][0]; };
@@ -280,16 +324,52 @@ export function createFolk(place, { seed = 0 } = {}) {
     x: p.x, z: p.z, face: p.face, post: p, patrol: null, state: 'post', target: null, cd: 0, swing: 0, scan: r(), say: null, greeted: false }));
   plan.patrols.forEach((pr, k) => { const i = pr.start % pr.pts.length, [x, z] = pr.pts[i];
     guards.push({ id: 'p' + k, kind: 'guard', model: 'staff_guard', race: npcRace(`patrol:${place.id}:${k}`, place.home, place.home ? 0.9 : 0.4),
-      x, z, face: 0, post: null, patrol: { ...pr, i, dir: 1, wait: 0 }, state: 'patrol', target: null, cd: 0, swing: 0, scan: r(), say: null, greeted: false }); });
+      x, z, face: 0, post: null, patrol: { ...pr, home: pr.pts, path: null, i, dir: 1, wait: 0 }, state: 'patrol', target: null, cd: 0, swing: 0, scan: r(), say: null, greeted: false }); });
   const sim = { place, plan, walkers, guards, t: 0, night: 0, barkT: 4, scanT: 0, kills: 0, strikes: 0 };
 
+  // ---- what is in the way (see the top). things: { hit(x, z, r) } or null; who: { near(x, z, r) } or null
+  let ok = null, ways = new Map();
+  const spot = (x, z) => ok && clearSpot(ok, x, z) || [x, z];
+  // the way from node a to node b: [[x, z]...], or null when it is shut
+  function way(a, b) {
+    if (!ok) return [[N[b].x, N[b].z]];
+    const k = a * N.length + b; if (ways.has(k)) return ways.get(k);
+    const p = [N[a].x, N[a].z], q = [N[b].x, N[b].z], w = ok(...p) && ok(...q) ? wayRound(ok, p, q) : null;
+    ways.set(k, w); ways.set(b * N.length + a, w && [...w.slice(0, -1).reverse(), p]);
+    return w;
+  }
+  function shut(a, b) {
+    A[a] = A[a].filter(u => u !== b); A[b] = A[b].filter(u => u !== a);
+    toDoor = doorward(N, A);
+  }
+  sim.avoid = ({ things = null, who = null }) => {
+    const near = (x, z) => things?.hit(x, z, BODY) || who?.near(x, z, BODY).length > 0;
+    ok = (x, z) => place.inside(x, z) && place.free(x, z) && !near(x, z); ways = new Map();
+    A = plan.adj.map(l => [...l]); toDoor = plan.toDoor;
+    plan.nodes.forEach((n, i) => { [N[i].x, N[i].z] = spot(n.x, n.z); });
+    for (const w of walkers) { [w.x, w.z] = spot(w.x, w.z); w.crumbs.length = 0; if (w.state === 'walk' && !w.lead) w.path = wayRound(ok, [w.x, w.z], [N[w.next].x, N[w.next].z]) || [[N[w.next].x, N[w.next].z]]; }
+    for (const g of guards) if (g.patrol) { g.patrol.pts = g.patrol.home.map(p => spot(...p)); g.patrol.path = null; if (g.state === 'patrol') [g.x, g.z] = spot(g.x, g.z); }
+  };
+  sim.way = way;
+  sim.route = (p, q) => ok ? wayRound(ok, spot(...p), spot(...q)) : [q];
+
+  // on to the next node, by a way that is open
+  function setOff(w) {
+    w.state = 'walk';
+    for (let k = 0; k < 9; k++) {
+      w.next = chooseNext(w); w.path = w.next === w.node ? [[N[w.node].x, N[w.node].z]] : way(w.node, w.next)?.slice();
+      if (w.path) { w.prev = w.node; return; }
+      shut(w.node, w.next);
+    }
+    w.prev = -1; w.next = w.node; w.path = [[N[w.node].x, N[w.node].z]];
+  }
   // the next node: not straight back unless it is a dead end; drift home when far; at night look for a door
   function chooseNext(w) {
     const nb = A[w.node];
     if (!nb.length) return w.node;
     let opts = nb.length > 1 ? nb.filter(u => u !== w.prev) : nb;
     const goingIn = sim.night > FOLK.nightOn && !w.owl;
-    if (goingIn) { const d = opts.filter(u => N[u].door); if (d.length) return d[Math.floor(r() * d.length)]; if (plan.toDoor[w.node] >= 0) return plan.toDoor[w.node]; }
+    if (goingIn) { const d = opts.filter(u => N[u].door); if (d.length) return d[Math.floor(r() * d.length)]; if (toDoor[w.node] >= 0) return toDoor[w.node]; }
     const h = N[w.home];
     if (Math.hypot(N[w.node].x - h.x, N[w.node].z - h.z) > FOLK.roam && r() < 0.7) return opts.reduce((a, b) => dist(N[a], h) < dist(N[b], h) ? a : b);
     // keep going roughly straight more often than not
@@ -302,11 +382,11 @@ export function createFolk(place, { seed = 0 } = {}) {
   function arrive(w) {
     const n = N[w.node], goingIn = sim.night > FOLK.nightOn && !w.owl;
     if (goingIn && n.door) { w.hidden = true; w.state = 'gone'; w.until = sim.t + 8 + r() * 30; if (w.mate) { w.mate.hidden = true; w.mate.state = 'gone'; } return; }
-    if (goingIn) { w.prev = w.node; w.next = chooseNext(w); w.state = 'walk'; return; }
+    if (goingIn) return setOff(w);
     if (n.look && r() < (n.door ? 0.22 : 0.45)) { w.state = 'pause'; w.look = n.look; w.until = sim.t + 2.5 + r() * 6; return; }
     if (w.mate && r() < 0.07) { w.state = 'chat'; w.look = null; w.until = sim.t + 4 + r() * 6; return; }
     if (!w.mate && r() < 0.03) { w.state = 'pause'; w.look = null; w.until = sim.t + 1.5 + r() * 3; return; }
-    w.prev = w.node; w.next = chooseNext(w); w.state = 'walk';
+    setOff(w);
   }
   function stepWalker(w, dt) {
     if (w.lead) return stepFollower(w, dt);
@@ -317,11 +397,11 @@ export function createFolk(place, { seed = 0 } = {}) {
     if (w.state === 'pause' || w.state === 'chat') {
       if (w.look) w.face = turnTo(w.x, w.z, ...w.look);
       else if (w.state === 'chat' && w.mate) w.face = turnTo(w.x, w.z, w.mate.x, w.mate.z);
-      if (sim.t >= w.until) { w.look = null; w.prev = w.node; w.next = chooseNext(w); w.state = 'walk'; }
+      if (sim.t >= w.until) { w.look = null; setOff(w); }
       return;
     }
-    const n = N[w.next], dx = n.x - w.x, dz = n.z - w.z, d = Math.hypot(dx, dz), s = w.speed * dt;
-    if (d <= s) { w.x = n.x; w.z = n.z; w.node = w.next; arrive(w); }
+    const [nx, nz] = w.path[0], dx = nx - w.x, dz = nz - w.z, d = Math.hypot(dx, dz), s = w.speed * dt;
+    if (d <= s) { w.x = nx; w.z = nz; w.path.shift(); if (!w.path.length) { w.node = w.next; arrive(w); } }
     else { w.x += dx / d * s; w.z += dz / d * s; w.face = Math.atan2(dx, dz); }
     if ((w.crumbT = (w.crumbT || 0) - dt) <= 0 && w.mate) { w.crumbT = 0.2; w.crumbs.push(w.x, w.z); if (w.crumbs.length > 24) w.crumbs.splice(0, 2); }
   }
@@ -428,7 +508,7 @@ export function createFolk(place, { seed = 0 } = {}) {
       const [ax, az] = anchor(g);
       const [wx, wz] = via(g, ax, az);
       moveGuard(g, wx, wz, G.speed * 0.6, dt, ctx.canStand);
-      if (Math.hypot(g.x - ax, g.z - az) < 0.1 || (g.stuck || 0) > 4) { g.x = ax; g.z = az; g.stuck = 0; g.gate = null; g.state = g.post ? 'post' : 'patrol'; }
+      if (Math.hypot(g.x - ax, g.z - az) < 0.1 || (g.stuck || 0) > 4) { g.x = ax; g.z = az; g.stuck = 0; g.gate = null; g.state = g.post ? 'post' : 'patrol'; if (g.patrol) g.patrol.path = null; }
       return;
     }
     if (g.post) {
@@ -440,8 +520,8 @@ export function createFolk(place, { seed = 0 } = {}) {
     }
     const P = g.patrol;
     if (P.wait > 0) { P.wait -= dt; return; }
-    const [tx, tz] = P.pts[P.i];
-    if (moveGuard(g, tx, tz, G.patrolSpeed, dt, null) < 0.05) {
+    if (!P.path?.length) P.path = (ok && wayRound(ok, spot(g.x, g.z), P.pts[P.i])) || [P.pts[P.i]];
+    if (moveGuard(g, ...P.path[0], G.patrolSpeed, dt, null) < 0.05 && (P.path.shift(), !P.path.length)) {
       let ni = P.i + P.dir;
       if (ni >= P.pts.length || ni < 0) { if (P.loop) ni = (ni + P.pts.length) % P.pts.length; else { P.dir = -P.dir; ni = P.i + P.dir; P.wait = 3; } }
       P.i = ni;

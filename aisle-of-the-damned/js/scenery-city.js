@@ -13,7 +13,7 @@
 // Models: assets/blockout/cty_*.glb (tools/art/cty.py), plants and props by name from env_props.glb.
 import * as THREE from 'three';
 import { hashStr, rng } from './rng.js';
-import { clashes } from './clearance.js';
+import { clashes, floorPlan } from './clearance.js';
 import { batcher, loadParts, partMaterial, propParts } from './scenery-kit.js';
 import { uTime, lightPools, poolMaterial } from './scenery-scatter.js';
 import { fountainWater } from './scenery-fountain.js';
@@ -115,6 +115,9 @@ function place(group, parts, items, cast) {
     group.add(im);
   }
 }
+
+// what the dressing of this city takes up on the ground, for whoever walks about in it; null until it is all there
+export const cityFloor = city => (cur?.city === city ? cur.floor || null : null);
 
 // who: everybody who stands in this city (js/clearance.js standing): furniture and plants that would stand in one are left out
 export function dressCity(city, { zone, y = () => 0, people = [], lots = null, who = null }) {
@@ -293,21 +296,30 @@ export function dressCity(city, { zone, y = () => 0, people = [], lots = null, w
   const files = [...new Set([S, ...[...kit.keys()].map(k => k.split('/')[0])])], low = /^(drain|cat|baskets|wares|bunting|lights|laundry|hatch|planter|bed|bollard)/;
   Promise.all([propParts([...plants.keys()]), ...files.map(async f => [f, await loadParts(f)])]).then(([props, ...list]) => {
     if (!alive()) return;
-    const parts = new Map(list), out = batcher(group);
-    const inSomeone = (model, it) => !!model && clashes(who, model.map(p => p.geometry), M.compose(P.set(it.x, it.y || 0, it.z), Q.setFromEuler(E.set(it.tilt || 0, it.rot || 0, it.roll || 0, 'YXZ')), Sc.set(it.sx ?? 1, it.sy ?? 1, it.sz ?? 1)).elements, y(it.x, it.z));
+    const parts = new Map(list), out = batcher(group), [bx, bz] = trade ? city.half : [city.r + 4, city.r + 4], floor = floorPlan([-bx, -bz, bx, bz]);
+    const elements = it => M.compose(P.set(it.x, it.y || 0, it.z), Q.setFromEuler(E.set(it.tilt || 0, it.rot || 0, it.roll || 0, 'YXZ')), Sc.set(it.sx ?? 1, it.sy ?? 1, it.sz ?? 1)).elements;
+    const laid = [], lay = (model, it, cast) => { if (model) laid.push([model, it]); return out.add(model, it, cast); };
+    const inSomeone = (model, it) => !!model && clashes(who, model.map(p => p.geometry), elements(it), y(it.x, it.z));
     // a lamp is needed where it is: it steps aside instead
     const aside = (m, it) => { for (const d of [0.7, 1.1, 1.5]) for (let k = 0; k < 8; k++) { const x = it.x + Math.cos(k * Math.PI / 4) * d, z = it.z + Math.sin(k * Math.PI / 4) * d, to = { ...it, x, z, y: y(x, z) }; if (!inBuilding(x, z, 0.3) && !inSomeone(m, to)) return to; } return it; };
     const stays = /^(mon_|fountain|mast_|wall|tower|gate|wicket|post|gantry)/;                 // the town itself; market.js keeps off it
-    for (const [k, items] of kit) { const [file, name] = k.split('/'), m = parts.get(file).get(name); for (const it of items) if (!k.startsWith(S) || stays.test(name) || !inSomeone(m, it)) out.add(m, it, !low.test(name)); }
-    for (const [name, items] of plants) for (const { s = 1, ...o } of items) { let it = { ...o, sx: s, sy: s, sz: s }; const m = props.get(name), hit = inSomeone(m, it); if (hit && name === L.lamp) it = aside(m, it); if (!hit || name === L.lamp) out.add(props.get(name), it, !SMALL.test(name)); }
+    for (const [k, items] of kit) { const [file, name] = k.split('/'), m = parts.get(file).get(name); for (const it of items) if (!k.startsWith(S) || stays.test(name) || !inSomeone(m, it)) lay(m, it, !low.test(name)); }
+    for (const [name, items] of plants) for (const { s = 1, ...o } of items) { let it = { ...o, sx: s, sy: s, sz: s }; const m = props.get(name), hit = inSomeone(m, it); if (hit && name === L.lamp) it = aside(m, it); if (!hit || name === L.lamp) lay(m, it, !SMALL.test(name)); }
     // a shop's sign stands clear of whoever works at its door: along the front until it does, and the goods there make room
     for (const l of lotItems) if (l.sale) {
       const { x, z, rot } = l.it, m = parts.get(S).get(l.name), at = d => ({ ...l.it, x: x - d * Math.cos(rot), z: z + d * Math.sin(rot) });
       const d = [0, 0.35, 0.6, 0.9, 1.3, 1.7].find(q => !inSomeone(m, at(q))) ?? 0; if (!d) continue;
       l.it = at(d); for (const o of lotItems) if (o.id === l.id && !o.sale && Math.hypot(o.it.x - l.it.x, o.it.z - l.it.z) < 1.1) o.gone = true;
     }
-    me.lots = lotItems.filter(l => !l.gone).filter(l => l.sale || !inSomeone(parts.get(S).get(l.name), l.it)).map(l => ({ ...l, on: true, part: out.add(parts.get(S).get(l.name), l.it, !low.test(l.name)) }));
+    me.lots = lotItems.filter(l => !l.gone).filter(l => l.sale || !inSomeone(parts.get(S).get(l.name), l.it)).map(l => ({ ...l, on: true, part: lay(parts.get(S).get(l.name), l.it, !low.test(l.name)) }));
     out.build(); me.batch = out; me.next = 0;
+    // the floor plan of it all (cityFloor), a few milliseconds at a time: Brindlemarket has 35,000 things
+    const survey = i => {
+      if (!alive()) return;
+      for (const t = performance.now(); i < laid.length && performance.now() - t < 3;) for (let k = 0; k < 40 && i < laid.length; k++, i++) { const [model, it] = laid[i]; floor.add(model.map(p => p.geometry), elements(it), y(it.x, it.z)); }
+      if (i < laid.length) setTimeout(survey, 8, i); else me.floor = floor;
+    };
+    survey(0);
   });
 }
 
