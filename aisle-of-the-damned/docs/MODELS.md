@@ -210,6 +210,8 @@ node aisle-of-the-damned/tools/art/char-check.mjs        # now also: looks on th
 | boss_lich | Lich of the Late Shift: robed lich with a manager's lanyard and PA mic |
 | boss_forklift_wyrm | Forklift Wyrm: serpent fused with a forklift, tines for jaws |
 | boss_freezerburn | Old Freezerburn: frost giant in a chest freezer |
+| boss_kindling_foreman | Kindling Foreman Skorch: oil-drum fire promoted to foreman, hard hat, burning clipboard, hot crowbar (`fire` material: js/fire-mat.js) |
+| boss_pallet_colossus | The Pallet Colossus: stack of burning pallets, furnace chest, crate head, forklift tines for hands |
 
 ## Goods (shop stock and dungeon drops)
 
