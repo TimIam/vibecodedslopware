@@ -1,6 +1,8 @@
 // The jobs of a dungeon in the real game, in a real browser: finds a run that has a job of each kind, walks the hero to its
 // things, presses the interact key, and sees it done, paid and drawn.
-//   node aisle-of-the-damned/tools/dungeon-quests-check.mjs --kinds free,gather [--out <dir>] [--modes classic,third,first] [--from 1] [--card] [--d dungeon --seed n]
+//   node aisle-of-the-damned/tools/dungeon-quests-check.mjs --kinds free,gather [--out <dir>] [--modes classic,third,first] [--from 1] [--card] [--flow] [--all] [--d dungeon --seed n]
+// --card: a picture of the card. --flow: the cards and toasts a player gets (off in tests otherwise): the card on entering, tucked away when a fight starts.
+// --all: ends every job and opens the chest that is left at the end.
 // Kinds: free gather light hunt carry wreck switch return wave hidden. Two or three kinds a run keep it under a minute.
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module'; import { fileURLToPath } from 'node:url';
 import * as Z from '../js/zone.js'; import * as W from '../js/world.js'; import * as Q from '../js/dungeon-quests.js';
@@ -15,25 +17,30 @@ const find = kind => { const D = W.DUNGEONS.filter(d => Q.JOBS[d.id].some(j => j
 const t0 = Date.now(), b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'] });
 const p = await b.newPage({ viewport: { width: W_, height: H_ } }); let bad = 0; const fail = m => { bad++; console.log('FAIL', m); };
 p.on('pageerror', e => fail(e.message)); p.on('console', m => { if (/error|warn/.test(m.type()) && !/404/.test(m.text())) fail(m.type() + ' ' + m.text().slice(0, 900)); });
-await p.goto(`http://127.0.0.1:${server.address().port}/aisle-of-the-damned/?offline&seed=5&nointro=1`); await p.waitForFunction(() => window.__ad?.ready, null, { timeout: 60000 });
+await p.goto(`http://127.0.0.1:${server.address().port}/aisle-of-the-damned/?offline&seed=5&nointro=1${opt('flow', false) ? '&fullflow&nomenu=1&notutorial' : ''}`); await p.waitForFunction(() => window.__ad?.ready, null, { timeout: 60000 });
 await p.evaluate(async () => { const A = window.__ad; await A.newChar({ name: 'Cleaver', cls: 'butcher', race: 'hearthfolk', ruleset: 'pve' }); A.closeModals(); });
 await p.evaluate(async () => {                                   // the helper the page keeps: stand by a thing, press the key, let time pass
   const { nearest } = await import('/aisle-of-the-damned/js/cave.js'), A = window.__ad, G = A.G, J = window.J = {};
   J.q = kind => G.inst.quests.find(q => q.kind === kind);
   J.stand = (x, z, face = null) => { const n = nearest(G.floor, x, z, 0.42) || [x, z]; G.hero.x = n[0]; G.hero.z = n[1]; if (face != null) G.hero.face = face; };
   J.by = (q, act, i = null, back = 0) => { const it = G.interactables().find(t => t.kind === 'dq' && t.dq === q.id && t.act === act && (i == null || t.o === i)); if (!it) return null;
-    const c = G.floor.rooms[q.objects[it.o].room]; const a2 = Math.atan2(c.cx - it.x, c.cz - it.z), d = Math.min(Math.hypot(c.cx - it.x, c.cz - it.z), 1.7 + back); J.stand(it.x + Math.sin(a2) * d, it.z + Math.cos(a2) * d); G.hero.face = Math.atan2(it.x - G.hero.x, it.z - G.hero.z); return it.id; };
+    const c = G.floor.rooms[q.objects[it.o].room]; const a2 = Math.atan2(c.cx - it.x, c.cz - it.z), d = Math.min(Math.hypot(c.cx - it.x, c.cz - it.z), 1.7 + back); for (const k of [1, 0.6, 0.2]) { J.stand(it.x + Math.sin(a2) * d * k, it.z + Math.cos(a2) * d * k); if (G.nearest()?.id === it.id) break; } G.hero.face = Math.atan2(it.x - G.hero.x, it.z - G.hero.z); return it.id; };
   J.run = async (ms, every = 40) => { for (let t = 0; t < ms; t += every) { A.step(every); if (t % 120 === 0) A.render(); } A.render(); };
   J.calm = () => { for (const e of G.world.ents) if (e.kind === 'monster' && e.alive && !e.quest) { e.alive = false; e.despawn = true; e.hp = 0; } };
 });
 let n = 0; const shot = async (name, back = 0) => { if (!out) return; for (const m of modes) { await p.evaluate(([m, back]) => { const A = window.__ad, h = A.G.hero; A.camMode(m, h.face + Math.PI); for (let i = 0; i < 12; i++) A.render(); }, [m, back]); await p.waitForTimeout(250); await p.evaluate(() => window.__ad.render()); await p.screenshot({ path: path.join(out, `${String(++n).padStart(2, '0')}-${name}-${m}.png`) }); } await p.evaluate(() => window.__ad.camMode('classic')); };
-const near = (q, act, i = null) => p.evaluate(async ([k, act, i]) => { const id = J.by(J.q(k), act, i); await J.run(720); return id && window.__ad.G.nearest()?.kind === 'dq' ? window.__ad.G.nearest().label : `!${id} ${window.__ad.G.nearest()?.label}`; }, [q, act, i]);
+const near = (q, act, i = null) => p.evaluate(async ([k, act, i]) => { const id = J.by(J.q(k), act, i); await J.run(720); return id && window.__ad.G.nearest()?.id === id ? window.__ad.G.nearest().label : `!${id} ${window.__ad.G.nearest()?.label}`; }, [q, act, i]);
 const press = async (kind, act, i = null, snap = '') => { const l = await near(kind, act, i); if (!l || l[0] === '!') fail(`${kind}: no prompt to ${act} ${i}: ${l}`); if (snap) await shot(`${kind}-${snap}`); await p.keyboard.press('e'); await p.evaluate(() => J.run(160)); return l; };
 const state = kind => p.evaluate(k => { const q = J.q(k); return { state: q.state, objs: q.objects.map(o => ({ i: o.i, role: o.role, mark: o.mark, pocket: o.pocket, nid: o.nid })), order: q.order, name: q.name, view: window.__ad.jobs?.() }; }, kind);
 for (const kind of kinds) {
   const run = find(kind);
   await p.evaluate(async r => { const A = window.__ad; A.setLevel(r.level); A.camMode('classic'); A.teleport('dungeon', { dungeon: r.dungeon, seed: r.seed }); A.freeze(true); await A.env.S.caveReady; J.calm(); A.G.hero.maxHp = A.G.hero.hp = 1e7; for (let i = 0; i < 100 && !(A.jobs().ready && i > 12); i++) { A.render(); await new Promise(r => setTimeout(r, 60)); } A.closeModals(); await J.run(400); }, run);
   if (opt('card', false) && kind === kinds[0]) { await p.evaluate(async () => { const U = await import('/aisle-of-the-damned/js/ui-dungeon-quests.js'); U.show(); window.__ad.render(); }); await shot('card'); await p.evaluate(async () => (await import('/aisle-of-the-damned/js/ui-dungeon-quests.js')).close(true)); }
+  if (opt('flow', false) && kind === kinds[0]) {
+    const card = () => p.evaluate(() => { const c = document.querySelector('#dunjobs'); return { on: !c.classList.contains('hidden'), jobs: c.querySelectorAll('li').length, chip: document.body.innerText.includes('Jobs in this dungeon') }; });
+    const c1 = await card(); if (!c1.on || c1.jobs < 2) fail('no card on entering ' + JSON.stringify(c1)); await shot('flow-card');
+    await p.evaluate(async () => { const G = window.__ad.G; const m = G.world.ents.find(e => e.kind === 'monster' && !e.quest && !e.dungeonBoss); m.alive = true; m.despawn = false; m.hp = m.maxHp; m.x = G.hero.x + 2; m.z = G.hero.z; window.__ad.hit(m.id, 1); await J.run(1500); }); const c2 = await card(); if (c2.on) fail('the card stays up in a fight'); await shot('flow-fight'); console.log('ok the card on entering and in a fight', JSON.stringify([c1, c2])); await p.evaluate(() => { J.calm(); }); await p.evaluate(() => J.run(400));
+  }
   let s = await state(kind); const goals = s.objs.filter(o => o.role === 'goal'), before = await p.evaluate(() => ({ gold: window.__ad.G.char.gold, bag: window.__ad.G.char.bag.slots.filter(Boolean).length }));
   if (kind === 'free') for (const o of goals) { await press(kind, 'use', o.i, o.i ? '' : 'before'); await p.evaluate(() => J.run(1700)); if (!o.i) await shot('free-after'); }
   if (kind === 'gather') for (const o of goals) await press(kind, 'use', o.i, o.i ? '' : 'before');

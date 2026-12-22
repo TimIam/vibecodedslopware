@@ -76,7 +76,7 @@ export function createQuestView({ scene, G, spawn, release, camera, mode }) {
     const L = LOOK[o.model]; if (!L) return null;
     const g = new THREE.Group(), it = { q, o, g, L, t: 0, glow: [], done: false, open: 0, hp: 1, shake: 0 }, room = run.inst.floor.rooms[o.room];
     const toMid = Math.atan2(room.cx - o.x, room.cz - o.z);
-    g.position.set(o.x, 0, o.z); g.rotation.y = o.nx != null ? Math.atan2(o.nx, o.nz) : Math.max(-1.15, Math.min(1.15, toMid));      // turned to the room, and never its back to the classic camera
+    g.position.set(o.x, 0, o.z); g.rotation.y = o.nx != null ? Math.atan2(o.nx, o.nz) : Math.max(-0.8, Math.min(0.8, toMid));      // turned to the room, and never its back to the classic camera
     if (o.nx != null) g.position.set(o.wx + o.nx * 0.24, 0, o.wz + o.nz * 0.24);
     const body = it.body = new THREE.Group(); g.add(body);
     for (const n of L.kit || []) body.add(kit(n, { scale: L.s || 1, color: o.model === 'cage' ? '#' + new THREE.Color(o.color).lerp(new THREE.Color('#fff'), 0.55).getHexString() : null }));
@@ -101,7 +101,7 @@ export function createQuestView({ scene, G, spawn, release, camera, mode }) {
     root.add(g); Warm.add(g); return it;
   }
   let _ice = null;
-  const iceMat = () => _ice ||= caveMaterial(new THREE.MeshStandardMaterial({ color: '#bfe8ff', transparent: true, opacity: 0.5, roughness: 0.12, metalness: 0.05, emissive: '#1c4a66', emissiveIntensity: 0.55, depthWrite: false, flatShading: true }));
+  const iceMat = () => _ice ||= caveMaterial(new THREE.MeshStandardMaterial({ color: '#8fd2ff', transparent: true, opacity: 0.6, roughness: 0.12, metalness: 0.05, emissive: '#1c4a66', emissiveIntensity: 0.55, depthWrite: false, flatShading: true }));
 
   // ---------------------------------------------------------------- bits that fly
   function burst(x, y, z, color, n = 18, { up = 3, out = 1.8, size = 0.22, life = 0.9, add = true } = {}) {
@@ -147,9 +147,10 @@ export function createQuestView({ scene, G, spawn, release, camera, mode }) {
       root.add(g);
     }
     const h = G.hero, f = h.face || 0, first = mode?.() === 'first', sx = Math.sin(f), sz = Math.cos(f), bob = h.moving ? Math.abs(Math.sin(clock * (hand.heavy ? 5 : 8))) * 0.05 : 0, g = hand.g;
-    if (hand.key[0] === 'o') { const out = first ? 1.05 : 0.62; g.position.set(h.x + sx * out, (hand.heavy ? first ? 0.5 : 0.72 : first ? 0.95 : 1.05) + bob, h.z + sz * out); g.rotation.y = hand.model === 'door' ? f + Math.PI / 2 : f; if (hand.model === 'door') { g.rotation.set(0, f, 0); g.position.y = 0.25 + bob; } }
-    else { const out = first ? 0.75 : 0.42, side = first ? 0.42 : 0.44; g.position.set(h.x + sx * out - sz * side, (hand.low ? 0.72 : 1.18) + bob, h.z + sz * out + sx * side); g.rotation.set(0.25, f, 0); hand.halo.position.set(h.x, 0.06, h.z);
-      const left = l.left / Q.CARRY_SECS, fl = 0.9 + 0.12 * Math.sin(clock * 17) + 0.08 * Math.sin(clock * 29); if (hand.flame && !hand.low) hand.flame.scale.set(0.5 * fl, 0.85 * fl * (0.45 + 0.55 * left), 1); hand.halo.material.opacity = 0.55 * (0.35 + 0.65 * left) * fl; }
+    if (hand.key[0] === 'o') { const out = first ? 1.05 : 0.62; g.position.set(h.x + sx * out, (hand.heavy ? first ? 0.5 : 0.72 : first ? 0.95 : 1.05) + bob, h.z + sz * out); g.rotation.y = first ? f + Math.PI : f; if (hand.model === 'door') { g.rotation.set(0, f, 0); g.position.y = 0.25 + bob; } }
+    else { const out = first ? 0.85 : 0.3, side = first ? 0.45 : 0.72;      // in the free hand: the weapon has the right one
+      g.position.set(h.x + sx * out + sz * side, (hand.low ? 0.72 : first ? 1.3 : 1.25) + bob, h.z + sz * out - sx * side); g.rotation.set(0.25, f, 0); hand.halo.position.set(h.x, 0.06, h.z);
+      const left = l.left / Q.CARRY_SECS, fl = 0.9 + 0.12 * Math.sin(clock * 17) + 0.08 * Math.sin(clock * 29); if (hand.flame && !hand.low) hand.flame.scale.set(0.5 * fl, 0.85 * fl * (0.45 + 0.55 * left), 1); hand.halo.material.opacity = 0.26 * (0.35 + 0.65 * left) * fl; }
     g.visible = h.alive;
   }
 
@@ -185,8 +186,8 @@ export function createQuestView({ scene, G, spawn, release, camera, mode }) {
         if (L.turn) { it.part.rotation.y = it.open * 4.2; it.part.position.y = L.at[1] - it.open * 0.1; } else { const out = L.slide < 0 ? 1 - it.open : it.open; it.part.position.z = L.at[2] + Math.abs(L.slide) * out; }
       }
       const burning = L.lamp ? on : L.fire ? !on : true; if (L.lamp || L.fire) for (const m of it.glow) m.visible = burning;
-      if (it.halo) { it.halo.visible = burning; it.halo.material.opacity = 0.5 + 0.12 * Math.sin(clock * 9 + o.x); }
-      if (it.pool) { it.pool.visible = burning && !(on && (q.kind === 'gather' || o.role === 'item')); it.pool.material.opacity = q.kind === 'gather' || o.role === 'item' ? 0.35 + 0.2 * pulse : 0.42 + 0.05 * Math.sin(clock * 11 + o.z); }
+      if (it.halo) { it.halo.visible = burning; it.halo.material.opacity = 0.42 + 0.12 * Math.sin(clock * 9 + o.x); }
+      if (it.pool) { it.pool.visible = burning && !(on && (q.kind === 'gather' || o.role === 'item')); it.pool.material.opacity = q.kind === 'gather' || o.role === 'item' ? 0.35 + 0.2 * pulse : 0.24 + 0.03 * Math.sin(clock * 11 + o.z); }
       if (o.nid != null) thing(it, dt, on);
       if (o.model === 'crack') wall(it, dt);
       const open = want.has(q.id + ':' + o.i) && (seen.has(o.room) || o.role === 'item') && !on, show = open && near && d < 34 && !(q.kind === 'wave' && s.wave) && !(q.kind === 'hidden' && s.open);
