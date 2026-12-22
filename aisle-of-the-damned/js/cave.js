@@ -360,6 +360,7 @@ export function dressCave(floor, spec) {
       if ((L.r || 0) > 0) { const q = floor.lights.at(-1); addSolid(floor, { x: q.x, z: q.z, r: L.r, light: true }); floor.busy.push([q.x, q.z, L.r]); }
     }
   }
+  spec.dress?.(floor, { r, free });                                   // a dungeon's own set pieces, before the tables: it may addSolid and mark busy
   const typeOf = (x, z) => { const n = roomAt(floor, x, z); return Math.hypot(x - n.cx, z - n.cz) < n.r + 0.5 ? n : null; };
   const area = floor.rooms.reduce((a, n) => a + n.area, 0);
   for (const P of spec.props || []) {
