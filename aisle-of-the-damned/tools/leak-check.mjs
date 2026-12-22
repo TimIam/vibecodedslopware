@@ -4,7 +4,7 @@
 // renderer.info.programs) after every lap. The first lap fills the caches (models, kit pieces, atlases); after
 // that a lap must end where the lap before it ended. Exit code 1 when a counter keeps growing.
 //
-//   node aisle-of-the-damned/tools/leak-check.mjs [--laps 5] [--gfx soft|low|medium|high] [--gpu] [--slack 4] [--verbose]
+//   node aisle-of-the-damned/tools/leak-check.mjs [--laps 8] [--gfx soft|low|medium|high] [--gpu] [--slack 4] [--verbose]
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -18,7 +18,7 @@ const { chromium } = await loadPlaywright();
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.glb': 'model/gltf-binary', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml' };
 const server = http.createServer((req, res) => { const u = decodeURIComponent(new URL(req.url, 'http://x').pathname); let f = path.join(root, u); if (!f.startsWith(root)) { res.writeHead(403); return res.end(); } if (fs.existsSync(f) && fs.statSync(f).isDirectory()) f = path.join(f, 'index.html'); if (!fs.existsSync(f)) { res.writeHead(404); return res.end('nf'); } res.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(res); });
 await new Promise(r => server.listen(0, r));
-const gfx = opt('gfx', null), laps = Number(opt('laps', 5)), slack = Number(opt('slack', 4)), verbose = !!opt('verbose', false);
+const gfx = opt('gfx', null), laps = Number(opt('laps', 8)), slack = Number(opt('slack', 4)), verbose = !!opt('verbose', false);
 const url = `http://localhost:${server.address().port}/aisle-of-the-damned/?seed=7&frozen${gfx ? '&gfx=' + gfx : ''}`;
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: [...(opt('gpu', false) ? ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']), '--mute-audio'] });
 let code = 0;
