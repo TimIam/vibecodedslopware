@@ -43,7 +43,7 @@ export default {
   radius: { start: [7.6, 8.6], den: [8, 11.2], side: [5.6, 7.6], gulf: [12.5, 14.5], lair: [10.4, 11.8], boss: [17, 18.5] },
   tunnel: [1.75, 2.7],
   pit: { kind: 'brine', bridges: ['solid'], width: [7, 10], pools: 0.5 },
-  surface: { kind: 'mud', share: 0.24 },
+  surface: { kind: 'mud', share: 0.17 },
   lights: { name: 'candles', every: 9.5, y: 2.15, colors: ['#ff9c42', '#ffa64e', '#ff9238'] },
   place(floor, r, free) {
     const out = [], put = (name, p, R, more) => { if (!p) return null; const q = { name, r: R, space: R + 0.5, v: r.int(0, 999), ...p, ...more }; out.push(q); floor.busy.push([q.x, q.z, R + 0.5]); return q; };
