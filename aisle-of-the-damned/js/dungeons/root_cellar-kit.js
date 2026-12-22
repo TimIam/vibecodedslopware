@@ -92,7 +92,7 @@ const PARS = /* glsl */`
   vec3 gN; vec2 gB = vec2(0.0), gU = vec2(0.0); float gR = 0.85, gH = 1.0, gK = 1.0; vec3 gE = vec3(0.0);
   vec4 tC(float l, vec2 uv) { vec4 c = texture(uSrfC, vec3(uv, l)); c.rgb *= 4.0; return c; }
   vec4 tN(float l, vec2 uv) { vec4 c = texture(uSrfN, vec3(uv, l)); c.xy = c.xy * 2.0 - 1.004; return c; }
-  vec3 lean(vec3 n, vec2 uv, vec2 b, float side) { vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition); vec2 s0 = dFdx(uv), s1 = dFdy(uv); vec3 a = cross(q1, n), c = cross(n, q0), T = a * s0.x + c * s1.x, B = a * s0.y + c * s1.y; float d = max(dot(T, T), dot(B, B)); return d == 0.0 ? n : normalize(n + (T * b.x + B * b.y) * inversesqrt(d) * side * gK); }`;
+  vec3 lean(vec3 n, vec2 uv, vec2 b, float side) { vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition); vec2 s0 = dFdx(uv), s1 = dFdy(uv); vec3 a = cross(q1, n), c = cross(n, q0), T = a * s0.x + c * s1.x, B = a * s0.y + c * s1.y; float d = max(dot(T, T), dot(B, B)); return d == 0.0 ? n : normalize(n + (T * b.x + B * b.y) * inversesqrt(max(d, 1e-30)) * side * gK); }`;
 export const WILD = /* glsl */`uniform sampler2D uWild; vec4 wildMap(vec2 p) { return texture2D(uWild, caveUv(p)); } vec2 wildAt(vec2 p) { return wildMap(p).rg; }
   float heart() { float p = fract(uTimeC / 3.6); return exp(-pow((p - 0.10) / 0.045, 2.0)) + 0.7 * exp(-pow((p - 0.25) / 0.06, 2.0)); }                         // the root's heart: two knocks, then a long wait
   vec3 brineUp(vec3 p, vec3 n) { float g = caveField(p.xz).g; return vec3(0.24, 0.36, 0.030) * smoothstep(1.4, -2.6, g) * (0.35 + 0.65 * max(0.0, -n.y)) * smoothstep(9.0, 0.0, p.y) * (0.8 + 0.35 * caveNoise(p.xz * 0.8 + uTimeC * 0.35)); }     // what the brine throws up at whatever hangs over it

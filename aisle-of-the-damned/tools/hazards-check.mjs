@@ -1,12 +1,12 @@
 // Plays each dungeon's special ground in the real game with a script and takes pictures while it happens.
-//   node tools/hazards-check.mjs --d ice,mud --out <dir> [--modes classic,third,first] [--seed 7] [--size 1000x640]
+//   node tools/hazards-check.mjs --d ice,mud --out <dir> [--modes classic,third,first] [--seed 3] [--size 1000x640]
 // --hud: one more picture with the whole screen: the buff row and the tip for that ground.
 // --d: ice, bridge, wax, mud, lint, embers, spores, bones. Prints what the run measured, page errors, and exits 1 on a failed check.
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module'; import { fileURLToPath } from 'node:url';
 const a = process.argv.slice(2), opt = (k, d) => { const i = a.indexOf('--' + k); return i < 0 ? d : a[i + 1]; };
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..'), out = path.resolve(opt('out', 'hazard-shots')); fs.mkdirSync(out, { recursive: true });
 const D = { ice: 'dun_freezer_aisle', bridge: 'dun_freezer_aisle', wax: 'raid_grand_closing', mud: 'dun_root_cellar', lint: 'dun_lost_and_found', embers: 'dun_ember_warehouse', spores: 'dun_fungal_deeps', bones: 'dun_bone_pantry' };
-const list = opt('d', Object.keys(D).join(',')).split(','), modes = opt('modes', 'classic').split(','), seed = +opt('seed', 7), [W, H] = opt('size', '1000x640').split('x').map(Number);
+const list = opt('d', Object.keys(D).join(',')).split(','), modes = opt('modes', 'classic').split(','), seed = +opt('seed', 3), [W, H] = opt('size', '1000x640').split('x').map(Number);
 const { chromium } = createRequire(path.join(root, 'package.json'))('playwright-core');
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.glb': 'model/gltf-binary', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.mp3': 'audio/mpeg', '.wasm': 'application/wasm', '.ktx2': 'image/ktx2', '.bin': 'application/octet-stream' };
 const server = http.createServer((q, r) => { let f = path.join(root, decodeURIComponent(new URL(q.url, 'http://x').pathname)); if (f.endsWith(path.sep)) f += 'index.html'; if (!f.startsWith(root) || !types[path.extname(f)] || !fs.existsSync(f)) return r.writeHead(404).end(); r.writeHead(200, { 'content-type': types[path.extname(f)] }); fs.createReadStream(f).pipe(r); });
