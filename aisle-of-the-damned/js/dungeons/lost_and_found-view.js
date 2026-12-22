@@ -330,9 +330,9 @@ function build(ctx) {
   // ---- paper planes, two or three to a room
   const pl = floor.rooms.flatMap((n, i) => Array.from({ length: i === floor.rooms.length - 1 ? 5 : 2 }, (_, k) => ({ n, a: r() * TAU, v: (0.22 + r() * 0.16) * (k % 2 ? 1 : -1), R: n.r * (0.42 + r() * 0.3), y: 2.3 + r() * 1.1, e: 0.6 + r() * 0.4 }))), planes = new THREE.InstancedMesh(G(K.plane), lost(ctx, 'plane', {}, { side: THREE.DoubleSide }), pl.length); planes.frustumCulled = false; planes.name = 'cave:planes'; ctx.add(planes);
 
-  if (typeof window !== 'undefined') window.__lfms = [Math.round(performance.now() - t0), heap.n, Math.round(heap.t / 1000), still.n, Math.round(still.t / 1000)].join(' ');
+
   return { update(dt, { hero, time, above }) {
-    skyU.uT.value = time; if (hero) for (const o of chunks) { const c = o.geometry.boundingSphere.center, d = above ? 0 : Math.hypot(c.x - hero.x, c.z - hero.z) - 10, n = o.geometry.index.count; o.geometry.setDrawRange(0, d > 38 ? n * 0.06 : d > 22 ? n * 0.24 : d > 10 ? n * 0.36 : d > 3 ? n * 0.7 : n); o.visible = d < 75; } for (const o of sky) o.visible = !above;
+    skyU.uT.value = time; if (hero) for (const o of chunks) { const c = o.geometry.boundingSphere.center, d = above ? 0 : Math.hypot(c.x - hero.x, c.z - hero.z) - (Math.hypot(c.x - peak.x, c.z - peak.z) < 17 ? 22 : 10), n = o.geometry.index.count; o.geometry.setDrawRange(0, d > 38 ? n * 0.06 : d > 22 ? n * 0.24 : d > 10 ? n * 0.36 : d > 3 ? n * 0.7 : n); o.visible = d < 75; } for (const o of sky) o.visible = !above;
     if (hero) for (const o of solids) { const c = o.geometry.boundingSphere; o.castShadow = Math.hypot(c.center.x - hero.x, c.center.z - hero.z) - c.radius < 9; }      // a shadow far off is not worth drawing everything twice
     if (ctx.far) ctx.far.position.y = Math.sin(time * 0.12) * 0.8;
     ringA.rotation.y = time * 0.22; ask.visible = !above || peak.gx * ctx.U.uCam.value.x + peak.gz * ctx.U.uCam.value.y > -0.2; ringA.visible = ask.visible;
