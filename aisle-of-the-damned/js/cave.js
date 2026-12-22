@@ -140,6 +140,27 @@ export function reach(floor, rad = 0.45) {
 export const reached = (floor, seen, x, z) => { const i = Math.round((x - floor.ox) / CELL), j = Math.round((z - floor.oz) / CELL); for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (seen[(j + b) * floor.w + i + a]) return true; return false; };
 export function connected(floor) { const s = reach(floor); return [...floor.rooms.map(r => [r.px ?? r.cx, r.pz ?? r.cz]), floor.exit, ...floor.chests.map(c => [c.x, c.z]), ...(floor.spots || []).map(c => [c.x, c.z])].every(p => reached(floor, s, ...p)); }
 
+/** Can a person really play this floor? Everything on one piece of ground, every bridge crossed in a straight walk from both
+ *  sides, every hall walked along and not round. Returns what is wrong, or null. */
+export function flaw(floor, things = []) {
+  floor._reach = null; const s = reach(floor);
+  const far = (x, z) => { for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) if (reached(floor, s, x + i * 0.5, z + j * 0.5)) return false; return true; };
+  if (!connected(floor)) return 'connected'; for (const t of things) if (far(t.x, t.z)) return 'thing';
+  for (const b of floor.bridges) {
+    const ends = landings(floor, b); if (!ends) return 'bridge end';
+    for (const [p, to] of [ends, [ends[1], ends[0]]]) {
+      let [x, z] = p, g = 1; for (let i = 0; i < 900 && (g = Math.hypot(to[0] - x, to[1] - z)) > 0.7; i++) { const m = slide(floor, x, z, (to[0] - x) / g * 0.1, (to[1] - z) / g * 0.1); if (!Array.isArray(m) || (Math.abs(m[0] - x) + Math.abs(m[1] - z) < 1e-4)) break; [x, z] = m; }
+      if (Math.hypot(to[0] - x, to[1] - z) > 0.7) return 'bridge';
+    }
+  }
+  for (const l of floor.links) {
+    let len = 0; for (let i = 1; i < l.pts.length; i++) len += Math.hypot(l.pts[i][0] - l.pts[i - 1][0], l.pts[i][1] - l.pts[i - 1][1]);
+    const u = nearest(floor, ...l.pts[0], 0.45, 6), w = nearest(floor, ...l.pts.at(-1), 0.45, 6), path = u && w && findPath(floor, ...u, ...w); if (!path) return 'hall';
+    let go = 0, at = u; for (const n of path) { go += Math.hypot(n[0] - at[0], n[1] - at[1]); at = n; } if (go > len * 1.6 + 14) return 'hall round';
+  }
+  return null;
+}
+
 /** Something solid put down after the layout was made (a quest object). */
 export function addSolid(floor, s) {
   (floor.solids ||= []).push(s); floor._open = null;
