@@ -574,8 +574,8 @@ M('pantry_skeleton', 'Shelf-Stocker Skeleton', 'undead', 'dun_bone_pantry', [15,
 M('pantry_ghoul', 'Pantry Ghoul', 'undead', 'dun_bone_pantry', [15, 16], N, ['claw', 'gnaw'], { model: 'mon_ghoul', goods: ['bone_meal'] });
 M('late_shift_clerk', 'Late-Shift Temp', 'humanoid', 'dun_bone_pantry', [15, 17], N, ['shadow_bolt', 'heal_other', 'fear_caw'], { tint: '#1c2c6a', text: 'Living temps Vane hired to clear the Pantry, now working for Osric. Mez them; the undead can\'t be.' });
 M('ecto_spill', 'Ectoplasm Spill', 'ooze', 'dun_bone_pantry', [15, 16], N, ['slam', 'burst'], { tint: '#6ff0d8', goods: ['ecto_soda'] });
-M('shelf_stable_sentinel', 'The Shelf-Stable Sentinel', 'undead', 'dun_bone_pantry', [17, 17], B, ['cleave', 'shield_bash', 'harden'], { model: 'mon_skeleton', scale: 2.2 });
-M('gristle', 'Gristle', 'undead', 'dun_bone_pantry', [17, 17], B, ['claw', 'gnaw', 'enrage'], { model: 'mon_ghoul', scale: 1.8 });
+M('shelf_stable_sentinel', 'The Shelf-Stable Sentinel', 'undead', 'dun_bone_pantry', [17, 17], B, ['cleave', 'shield_bash', 'harden'], { model: 'boss_shelf_sentinel', scale: 1.5 });
+M('gristle', 'Gristle', 'undead', 'dun_bone_pantry', [17, 17], B, ['claw', 'gnaw', 'enrage'], { model: 'boss_gristle', scale: 1.5 });
 M('marrow', 'Marrow', 'undead', 'dun_bone_pantry', [17, 17], B, ['claw', 'drain', 'enrage'], { model: 'mon_ghoul', scale: 1.8, tint: '#fff4d8' });
 M('boss_lich', 'Osric, the Lich of the Late Shift', 'undead', 'dun_bone_pantry', [17, 17], B, ['shadow_bolt', 'drain', 'summon', 'fear_caw'], { goods: ['bone_meal', 'ecto_soda'],
   text: 'The First Market\'s last clerk. Never clocked out. Beaten, his ghost stays on in Brindlemarket.' });

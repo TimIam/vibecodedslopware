@@ -7,6 +7,7 @@
 //       [--zoom 1.7]     camera zoom (1.7 = the game's default)      [--turn 0,60,180]   extra turns of the boss, degrees
 //       [--tile 900x800] size of a tile in screen pixels             [--cols 3]          tiles per row
 //       [--dungeon id]   another dungeon                             [--gfx high]        quality tier
+//       [--first 3.2]    through the hero's own eyes, from that many metres in front of it
 //       [--hero 2.4,3.2] where the hero stands from the boss (x,z)   [--scale 0.6]       sheet scale
 import http from 'node:http';
 import fs from 'node:fs';
@@ -18,7 +19,7 @@ const here = path.dirname(fileURLToPath(import.meta.url)), root = path.resolve(h
 const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf('--' + k); return i < 0 ? d : (args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : true); };
 const HOME = { boss_root_king: 'dun_root_cellar', boss_mother_mycel: 'dun_fungal_deeps', boss_lich: 'dun_bone_pantry', boss_freezerburn: 'dun_freezer_aisle', boss_lost_and_found: 'dun_lost_and_found',
-  boss_forklift_wyrm: 'dun_ember_warehouse', boss_doorbuster: 'raid_grand_closing', boss_loss_leader: 'raid_grand_closing', boss_liquidator: 'raid_grand_closing' };
+  boss_forklift_wyrm: 'dun_ember_warehouse', boss_doorbuster: 'raid_grand_closing', boss_loss_leader: 'raid_grand_closing', boss_liquidator: 'raid_grand_closing', boss_shelf_sentinel: 'dun_bone_pantry', boss_gristle: 'dun_bone_pantry' };
 async function loadPlaywright() {
   try { return await import('playwright-core'); } catch { }
   for (const t of [root, path.resolve(root, '..', '..', '..'), 'C:/Projects/vibecodedslopware']) { try { return createRequire(path.join(t, 'package.json'))('playwright-core'); } catch { } }
@@ -49,7 +50,7 @@ try {
   const boss = String(opt('boss', 'boss_root_king')), dungeon = opt('dungeon', HOME[boss]);
   const poses = String(opt('poses', 'idle:0.1,move:0.3,attack:0.28,attack:0.5,hit:0.3,death:1')).split(',').map(s => { const [c, t] = s.split(':'); return { clip: c, t: Number(t) }; });
   const turns = String(opt('turn', '0')).split(',').map(Number);
-  const [hx, hz] = String(opt('hero', '2.4,3.2')).split(',').map(Number);
+  const first = Number(opt('first', 0)), [hx, hz] = first ? [first * Math.SQRT1_2, first * Math.SQRT1_2] : String(opt('hero', '2.4,3.2')).split(',').map(Number);
   const [tw, th] = String(opt('tile', '900x800')).split('x').map(Number);
   const info = await page.evaluate(async ({ boss, dungeon, hx, hz }) => {
     const A = window.__ad, G = A.G, F = await import('./js/fight.js'), W = await import('./js/world.js');
@@ -60,12 +61,13 @@ try {
     F.prune(G.world, e => !e.despawn);
     const def = W.MONSTERS.find(m => m.id === boss) || W.MONSTERS.find(m => m.model === boss);
     const m = F.makeMonster(G.world, def, { x: rm.cx, z: rm.cz - 1, level: 25, rank: 'boss' });
-    m.model = boss; m.scale = 1; m.ai = 'scripted'; m.aggroR = 0; m.speed = 0; m.face = Math.atan2(1, 1);
+    m.model = boss; m.scale = def.model === boss && def.scale || 1; m.ai = 'scripted'; m.aggroR = 0; m.speed = 0; m.face = Math.atan2(1, 1);
     A.teleport({ x: m.x + hx, z: m.z + hz }); G.hero.face = Math.atan2(-hx, -hz);
     A.freeze(true); A.closeModals(); A.heal(); A.render();
     window.__boss = { id: m.id, x: m.x, z: m.z };
     return window.__boss;
   }, { boss, dungeon, hx, hz });
+  if (first) await page.evaluate(() => { window.__ad.camMode('first', Math.PI * 0.25, 0.1); });
   const zoom = Number(opt('zoom', 1.7));
   if (Math.abs(zoom - 1.7) > 0.01) { await page.evaluate(z => { const n = Math.round(Math.abs(Math.log(z / 1.7)) / Math.log(1.1)); for (let i = 0; i < n; i++) document.querySelector('#view').dispatchEvent(new WheelEvent('wheel', { deltaY: z < 1.7 ? 100 : -100 })); }, zoom); }
   await page.waitForTimeout(2500);
@@ -93,7 +95,7 @@ try {
     }, { b: info });
     void at;
     await page.waitForTimeout(200);
-    const cx = 960 - 60, cy = 540 - 90;
+    const cx = first ? 960 : 960 - 60, cy = first ? 540 : 540 - 90;
     const x = Math.max(0, Math.min(1920 - tw, cx - tw / 2 + Number(opt('dx', 0)))), y = Math.max(0, Math.min(1080 - th, cy - th / 2 + Number(opt('dy', 0))));
     tiles.push({ label: `${p.clip} ${p.t}${turn ? ' turn ' + turn : ''}`, png: (await page.screenshot({ clip: { x, y, width: tw, height: th } })).toString('base64') });
   }
