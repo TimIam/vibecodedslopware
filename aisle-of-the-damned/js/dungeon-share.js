@@ -627,7 +627,8 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
     }
     if (fresh) {
       pl.n = n;
-      if (R.host === s && p.ro) { const ro = roster(p.ro); if (ro.some(q => q.s === R.slot)) { const was = R.roster; for (const q of was) if (!ro.some(x => x.s === q.s)) drop(q.s); for (const q of ro) if (!was.some(x => x.s === q.s) && q.s !== R.slot) say(`${nameOf(q.id)} joined the dungeon.`, 'party'); R.roster = ro; meet(); } }
+      if (R.host === s && p.ro) { const ro = roster(p.ro); if (p.hs === s && ro.length && !ro.some(q => q.s === R.slot && q.id === link.me())) return again(id);      // struck off while our line was down: take a seat again
+        if (ro.some(q => q.s === R.slot)) { const was = R.roster; for (const q of was) if (!ro.some(x => x.s === q.s)) drop(q.s); for (const q of ro) if (!was.some(x => x.s === q.s) && q.s !== R.slot) say(`${nameOf(q.id)} joined the dungeon.`, 'party'); R.roster = ro; meet(); } }
       if (Array.isArray(p.pf)) for (const u of list(p.pf, 12)) profileIn(s, u);
       for (const u of list(p.u, 12)) unitIn(s, u, at);
       if (s === R.host && !R.hosting) picture(p, at);
@@ -809,7 +810,7 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
       R.byNid.set(e.nid, e); e.baseHp ??= e.maxHp; if (!R.hosting) e.puppet = true;
     }
     jobs();
-    for (const [id, p] of R.inbox.splice(0)) { read(id, p); if (!live()) return; }
+    for (const [id, p] of R.inbox.splice(0)) { read(id, p); if (!live() || R.joining) return; }
     for (const e of w.ents) {
       if (!e.puppet) continue;
       glide(e, e.uref ? slotOfRef(e.uref) : R.host);
