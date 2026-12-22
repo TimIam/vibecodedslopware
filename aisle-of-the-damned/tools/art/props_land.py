@@ -479,18 +479,9 @@ def register(prop, kit):
         for x, y in ((0.55, -1.05), (0.42, -0.9), (0.68, -0.86), (0.2, -1.4)): p.dome(0.075, (x, y, 0.03), 'env', 'apple', seg=6, rows=1)
         p.tuft((-1.3, 0.8, 0), 4, 0.35); p.fold['env_ds'] = 'env'
 
-    @prop('fallen_tree', ao_d=0.8, **MOSSY)
+    @prop('fallen_tree')
     def _(p):
-        B = 'srf_bark'
-        i = len(p.p); p.tube([(-1.7, 0, 0.62), (-0.9, 0.05, 0.5), (0.2, 0.0, 0.42), (1.3, -0.1, 0.36), (2.3, -0.12, 0.3)], [0.52, 0.44, 0.39, 0.33, 0.27], B, '#8a7458', seg=11, caps=False); p._rough(p.p[i], 0.05, 1.6)
-        p.lathe([(0, 0), (0.12, 0.0), (0.125, 0.004), (0.2, 0.004), (0.27, 0.0)][::-1], 11, 'env', '#d2ab74', loc=(2.31, -0.12, 0.3), rot=(0, 90, 0)); p.lathe([(0.1, 0.012), (0.15, 0.012)][::-1], 11, 'env', '#a87c4c', loc=(2.31, -0.12, 0.3), rot=(0, 90, 0))
-        for k in range(9):                                                      # the root plate, torn out of the ground
-            a = tau * k / 9; L = 0.75 + 0.35 * ((k * 5) % 3) / 2; p.tube([(-1.6, 0, 0.62), (-1.95, math.cos(a) * L * 0.55, 0.62 + math.sin(a) * L * 0.55), (-2.2 - 0.25 * (k % 2), math.cos(a + 0.2) * L, 0.62 + math.sin(a + 0.2) * L)], [0.24, 0.14, 0], B, '#6e5a44', seg=5, caps=False)
-        p.lathe([(0, 0.04), (0.45, 0.02), (0.62, -0.08), (0.4, -0.2)][::-1], 9, 'env', 'dirt', loc=(-1.86, 0, 0.62), rot=(0, -90, 0)); p.dome(0.7, (-2.1, 0, -0.02), 'env', 'dirt', h=0.2, seg=8, rows=1, sy=1.5, amp=0.15)
-        for a, b, c, r in (((0.6, 0.2, 0.55), (0.8, 0.75, 0.95), (0.7, 1.15, 1.5), 0.13), ((1.3, -0.3, 0.45), (1.55, -0.85, 0.5), (1.9, -1.2, 0.85), 0.11), ((-0.1, 0.1, 0.75), (0.1, 0.15, 1.15), (0.05, 0.3, 1.5), 0.1)): p.tube([a, b, c], [r, r * 0.75, r * 0.2], B, '#7c6850', seg=5)
-        p.moss((-0.5, 0.05, 0.92), 0.42, 0.1, sx=1.7); p.moss((0.8, -0.05, 0.74), 0.34, 0.08, sx=1.6)
-        for x, y, s in ((-0.2, -0.38, 1.0), (0.05, -0.38, 0.75), (-0.42, -0.4, 0.7)): p.lathe([(0.17 * s, 0), (0.16 * s, 0.05), (0.05 * s, 0.075), (0, 0.075)], 7, 'env', 'cap_r' if False else 'orange', loc=(x, y, 0.55 + s * 0.06), sy=0.8)
-        with p.at((-1.05, -0.42, 0.52), rot=(-12, 0, 0)): p.tag((0, -0.05, 0), k=2.2, col='yellow')
+        import props_fallen, propkit; return propkit.from_natkit(props_fallen.build('fallen_tree'))          # NATURE's kit: it has to pass for one of their trees
 
     @prop('bedroll')
     def _(p):

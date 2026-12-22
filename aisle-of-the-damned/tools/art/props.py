@@ -2,10 +2,10 @@
 the dungeon kit (dun_*) and the loot (loot_*).
 
   "C:\\Program Files\\Blender Foundation\\Blender 5.1\\blender.exe" --background --factory-startup --python aisle-of-the-damned/tools/art/props.py
-  options after `--`:  --only name,name   build just these (the rest of the atlas is kept from the file)    --stats   print every row
+  options after `--`:  --only name,name   build just these (the rest of the atlas is kept from the file)    --tidy   pack the rows kept from the file again too
 
 Hard-surface pieces come from tools/art/sculta/props/*.sculta (needs `sculta` on the PATH), the rest from propkit.py.
-Trees, plants and rocks are still the first edition's (envprops.py) until NATURE's own file replaces them.
+Trees, plants, rocks and ice are NATURE's (nature.py, env_nature.glb): any name found in that file is left out of this one.
 """
 import os, sys, time, json, struct, importlib
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -37,23 +37,19 @@ def kit(name, **kw):
 def build(name, table):
     fn, kw = table[name]; t0 = time.time(); p = K.Prop(name); p.near = name in NEAR
     for k, v in kw.items(): setattr(p, k, v)
-    fn(p); prims = K.finish(p)
+    made = fn(p); prims = made if isinstance(made, dict) else K.finish(p)
+    if isinstance(made, dict):
+        q = [v for x in prims.values() for v in x['pos']]; lo, hi = [min(v[k] for v in q) for k in range(3)], [max(v[k] for v in q) for k in range(3)]
+        print(f'PROP {name:16s} {K.tris(prims):5d} tris {len(q):5d} verts  mats {len(prims)} {",".join(sorted(prims))}  x {lo[0]:.2f}..{hi[0]:.2f} y {-hi[2]:.2f}..{-lo[2]:.2f} z {lo[1]:.2f}..{hi[1]:.2f}', flush=True); return prims
     zs = [q[2] for x in p.p for q in x.v]; xs = [q[0] for x in p.p for q in x.v]; ys = [q[1] for x in p.p for q in x.v]
     print(f'PROP {name:16s} {K.tris(prims):5d} tris {sum(len(q["pos"]) for q in prims.values()):5d} verts  mats {len(prims)} {",".join(sorted(prims))}  x {min(xs):.2f}..{max(xs):.2f} y {min(ys):.2f}..{max(ys):.2f} z {min(zs):.2f}..{max(zs):.2f}  {time.time() - t0:.1f}s', flush=True)
     return prims
 
 
-def nature():
-    """The first edition's trees, plants and rocks, as they were."""
-    argv = sys.argv; sys.argv = [argv[0], '--', '--only', '__none__']
-    try:
-        import environment as E
-    finally:
-        sys.argv = argv
-    out = {}
-    for name, fn in E.NATURE.items():
-        m = E.Model(name); fn(m); out[name] = K.from_model(m)
-    return out
+def nature_names():
+    """What NATURE's atlas holds (env_nature.glb, tools/art/nature.py): trees, plants, rocks and ice. Those stay out of this one."""
+    with open(os.path.join(OUT, 'env_nature.glb'), 'rb') as f: b = f.read()
+    j = json.loads(b[20:20 + struct.unpack_from('<I', b, 12)[0]]); return {j['nodes'][i]['name'] for i in j['scenes'][0]['nodes']}
 
 
 def main():
@@ -65,15 +61,12 @@ def main():
         print('PROP wrote', name, n)
     want = [n for n in ATLAS if not ONLY or n in ONLY]
     if ONLY and not want: return
-    # finished rows are cached between runs (temp folder), so that one prop can be rebuilt without the others
-    import pickle, tempfile
-    cf = os.path.join(tempfile.gettempdir(), 'aotd_props_cache.pkl'); cache = {}
-    if ONLY and os.path.exists(cf): cache = pickle.load(open(cf, 'rb'))
-    if not cache.get('__nature__'): cache['__nature__'] = nature()
-    for n in want: cache[n] = build(n, ATLAS)
-    pickle.dump(cache, open(cf, 'wb'))
-    items = list(cache['__nature__'].items()) + [(n, cache[n]) for n in ATLAS if n in cache]
-    size = K.write_glb(os.path.join(OUT, 'env_props.glb'), items)
+    # a prop that is not being rebuilt keeps the very data it has in the file
+    path = os.path.join(OUT, 'env_props.glb'); have = dict(K.read_glb(path)) if ONLY and os.path.exists(path) else {}
+    for n in want: have[n] = K.tidy(build(n, ATLAS))
+    if '--tidy' in ARGS: have = {n: K.tidy(p) for n, p in have.items()}
+    theirs = nature_names(); items = [(n, have[n]) for n in ATLAS if n in have and n not in theirs]
+    size = K.write_glb(path, items)
     print('PROP atlas', len(items), 'props', sum(K.tris(p) for _, p in items), 'tris', size, 'bytes')
 
 
