@@ -167,7 +167,7 @@ def mon_shutter_guard(m):
     m.lathe([(0, 0), (0.095, 0), (0.09, 0.03), (0.07, 0.04), (0, 0.04)], BLK, 'chest', base=B, n=12, mat='srfw_leather'); m.lathe([(0.066, 0.035), (0.07, 0.11), (0.052, 0.155), (0, 0.17)], C('#ffa012'), 'chest', base=B, n=10, mat='glow', thr=180)
     m.lathe([(0.0, 0), (0.05, 0), (0.04, 0.02), (0.018, 0.03), (0.018, 0.17), (0, 0.17)], STEELD, 'chest', base=(-0.42, 0.03, 2.08), n=8, mat='srfw_iron')
     c = Fr((-0.42, 0.02, 2.29), (14, 0, -18)); m.bx(c.o, (0.11, 0.25, 0.1), PAPERW, 'cam', rot=c.r(), mat=PW, bevel=0.018); m.bx(c.p(0, -0.03, 0.062), (0.14, 0.3, 0.018), RED_, 'cam', rot=c.r(), mat=PW, bevel=0.006)
-    m.lathe([(0.0, 0), (0.044, 0), (0.05, 0.05), (0.038, 0.05), (0.034, 0.03), (0, 0.03)], BLK, 'cam', base=c.p(0, -0.12, 0), axis=c.d(0, -1, 0), n=10, mat='srfw_leather'); m.lathe([(0.03, 0.025), (0.02, 0.045), (0, 0.05)], C('#ff3a1c'), 'cam', base=c.p(0, -0.12, 0), axis=c.d(0, -1, 0), n=8, mat='glow', thr=180)
+    m.lathe([(0.0, 0), (0.044, 0), (0.05, 0.05), (0.038, 0.05), (0.034, 0.03), (0, 0.03)], BLK, 'cam', base=c.p(0, -0.12, 0), axis=c.d(0, -1, 0), n=10, mat='srfw_leather'); m.lathe([(0.03, 0.025), (0.02, 0.045), (0, 0.05)], C('#ff5a2e'), 'cam', base=c.p(0, -0.12, 0), axis=c.d(0, -1, 0), n=8, mat='glow', thr=180)
     # ---- arms: crash bollards
     for sx in (1, -1):
         nm = r.side(sx); a, e, w, d1, d2 = r.sh[sx], r.el[sx], r.wr[sx], r.d1[sx], r.d2[sx]
