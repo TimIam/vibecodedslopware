@@ -332,6 +332,7 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
     const t = now(), to = others().find(p => t - (R.players.get(p.s)?.seen ?? -1e9) < 1500 && !R.players.get(p.s).hidden);
     if (!R.hosting || !to) return false;
     R.full = 0;
+    for (const e of R.w.ents) if (e.kind === 'monster' && e.nid != null && !e.alive && !R.dead.has(e.nid)) R.dead.set(e.nid, { at: t, by: null });      // fallen this very moment, before after() could note it
     R.epoch++; R.host = to.s; R.giving = 3;          // this and the next packets carry the whole picture with the new host's name on it
     R.heardHost = t;
     if (line) line.pump(packet, true);

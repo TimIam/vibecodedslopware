@@ -212,6 +212,13 @@ test('a host whose page is hidden, or who walks out, hands the monsters over at 
   B.interact('portal'); L.run(0.6); assert.ok(A.share.hosting && !C3.share.hosting); assert.equal(inRun(A), 'a,c'); assert.deepEqual(living(A), living(C3));
 });
 
+test('a kill in the very moment the monsters change hands: dead for all, paid once, told once', async () => {
+  const { L, G: [A, B, C3] } = await party({}, 3), all = [A, B, C3], boss = A.world.ents.find(e => e.boss);
+  for (const G of all) { strong(G); at(G, boss.x + 1, boss.z); } L.run(0.4); const k = all.map(G => G.char.kills);
+  C.slay(A.world, mon(A, boss.nid), A.hero); A.share.hide(true); L.run(2); assert.ok(!A.share.hosting);
+  for (const [i, G] of all.entries()) { assert.ok(!mon(G, boss.nid)); assert.equal(G.char.kills - k[i], 1); assert.equal(G.log.filter(l => l.msg.startsWith(boss.name + ' falls')).length, 1); }
+});
+
 test('down, a hand up, and a wipe that starts the fight over', async () => {
   const { L, P, G: [A, B] } = await party({ loss: 0.1 }, 2);
   const s = A.inst.spawns.find(s => !s.boss), hurt = mon(A, s.nid);
