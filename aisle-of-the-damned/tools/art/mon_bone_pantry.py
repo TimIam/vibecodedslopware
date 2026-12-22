@@ -737,17 +737,17 @@ def boss_gristle(m):
     def ap(i, j, off):
         u = -1 + 2 * i / (NU - 1); v = j / 9
         if v < 0.56:
-            k = v / 0.56; z = 1.92 - 0.8 * k; w_ = 0.36 + 0.42 * _sm(0.2, 0.75, k); a = u * w_ * 1.12; q, n = girth(ax(z), (math.sin(a), -math.cos(a), 0), 0.085, 1.05); return q + n * off
+            k = v / 0.56; z = 1.92 - 0.8 * k; w_ = 0.36 + 0.42 * _sm(0.2, 0.75, k); a = u * w_ * 1.12; q, n = girth(ax(z), (math.sin(a), -math.cos(a), 0), 0.1, 1.06); return q + n * off
         k = (v - 0.56) / 0.44; q = ap(i, 5, off) if j > 5 else V((0, 0, 0)); rag = 0.10 * math.sin(i * 2.7) + (0.14 if i in (3, 9) else 0)
-        return q + V((0.10 * u * k, -0.15 * k + 0.05 * math.sin(i * 1.9) * k + 0.10 * u * u * k, -(0.62 + (rag if j == 9 else 0)) * k))
+        return q + V((0.10 * u * k, -0.24 * k + 0.04 * math.sin(i * 1.9) * k + 0.08 * u * u * k, -(0.62 + (rag if j == 9 else 0)) * k))
 
     def apc(i, j):
         return WHT if (i // 1) % 2 else BLUE if j != 5 else WHT
     grid(m, ap, NU - 1, 9, WHT, 'belly', CL, 0.022, keep=lambda i, j: not (i == 4 and j in (6, 7, 8)) and not (i in (8, 9) and j == 8), colf=apc, inner=dark(WHT, 0.6), thr=70,
          w=lambda i, j: {'chest': 1.0} if j < 1 else {'chest': 0.7, 'belly': 0.3} if j < 2 else {'chest': 0.35, 'belly': 0.65} if j < 3 else {'belly': 1.0} if j < 6 else {'ap0': 1.0} if j < 7 else {'ap0': 0.4, 'ap1': 0.6} if j < 8 else {'ap1': 1.0})
-    onap = lambda v: girth(ax(v.z), (math.sin(v.x), -math.cos(v.x), 0), 0.112, 1.08)[0]     # (angle, height) on the bib
+    onap = lambda v: girth(ax(v.z), (math.sin(v.x), -math.cos(v.x), 0), 0.132, 1.1)[0]     # (angle, height) on the bib
     for a0, z0, r0, sd in ((-0.28, 1.52, 0.19, 1), (0.42, 1.38, 0.12, 5), (0.05, 1.3, 0.08, 9)):
-        ring = [(a0 + 1.15 * r0 * (0.8 + 0.3 * math.sin(sd + 2.3 * k)) * math.cos(math.tau * k / 14), z0 + r0 * (0.8 + 0.3 * math.sin(sd + 2.3 * k)) * math.sin(math.tau * k / 14)) for k in range(14)]
+        ring = [(a0 + 1.15 * r0 * (0.86 + 0.09 * math.sin(sd + 1.35 * k) + 0.07 * math.sin(sd + 2.24 * k)) * math.cos(math.tau * k / 14), z0 + r0 * (0.86 + 0.09 * math.sin(sd + 1.35 * k) + 0.07 * math.sin(sd + 2.24 * k)) * math.sin(math.tau * k / 14)) for k in range(14)]
         flat(m, Fr((0, 0, 0)), [[(a0, z0), ring[k], ring[(k + 1) % 14]] for k in range(14)] + [[(a0 + dx * r0 - 0.02, z0 - 0.5 * r0), (a0 + dx * r0 + 0.02, z0 - 0.5 * r0), (a0 + dx * r0 + 0.012, z0 - (1.2 + dl) * r0), (a0 + dx * r0 - 0.012, z0 - (1.2 + dl) * r0)] for dx, dl in ((-0.4, 0.3), (0.35, 0.1))], BLOOD, 'belly', CL, 0, onap)
     dangle(m, ['ap0', 'ap1'], (0, -0.8, 0.5), freq=1.5, damp=0.22, hang=0.3, lim=45, hinge=(1, 0, 0))
     for s in (1, -1):                                                      # straps
