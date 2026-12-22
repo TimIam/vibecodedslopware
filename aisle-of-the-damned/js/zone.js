@@ -65,6 +65,7 @@ export const STORY_SPOTS = {
   // Nox sits on Rock at the Two Rocks (Grubb itself is talked to where it walks: game.js interactables).
   npc_prosper_vane: ['town', 5, 13], npc_clerk_osric: ['wilted_orchard', 'dungeon:dun_bone_pantry', 8, 6], npc_nox: ['middling_wood', 'twoRocks', -17, 3],
 };
+export const storyInTown = id => STORY_SPOTS[id]?.[0] === 'town' ? STORY_SPOTS[id] : null;      // storyNpcSpot, for who asks about the town only: no zone has to be built for it
 export function storyNpcSpot(id) {
   const s = STORY_SPOTS[id];
   if (!s) return null;
@@ -131,7 +132,7 @@ function circleGrid(cell = 16) {
   const nearest = (x, z, maxR) => {
     let best = maxR;
     for (let i = Math.floor((x - maxR) / cell), i1 = Math.floor((x + maxR) / cell); i <= i1; i++) for (let j = Math.floor((z - maxR) / cell), j1 = Math.floor((z + maxR) / cell); j <= j1; j++) {
-      const a = m.get(KEY(i, j)); if (a) for (const it of a) { const d = Math.hypot(x - it.x, z - it.z); if (d < best) best = d; }
+      const a = m.get(KEY(i, j)); if (a) for (const it of a) { const dx = x - it.x, dz = z - it.z; if (dx >= best || dx <= -best || dz >= best || dz <= -best) continue; const d = Math.hypot(dx, dz); if (d < best) best = d; }
     }
     return best;
   };

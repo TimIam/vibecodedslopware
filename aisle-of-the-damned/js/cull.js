@@ -7,6 +7,7 @@
 //   aim(camera, sunDir, shadows)   scenery.js, right before it draws the world, and aim(null) right after: any other scene (the live
 //                         portraits, the wardrobe) shows a model whole. sunDir: from the ground to the sun; null: hide nothing
 //   watch(g, node, ...)   models.js: g is the model's group, node the child that holds the parts
+//   solidOrder            for renderer.setOpaqueSort
 //   castersOf(light)      marks a light whose shadow pass draws the shadow-only meshes (see shadowOnly)
 import * as THREE from 'three';
 
@@ -62,6 +63,13 @@ export function watch(g, node, centre, radius, still = false) {
 export const isOut = g => g.userData.cull?.out === true;      // was it out of the picture when the last frame was drawn?
 
 export const shadowsOn = () => V.shadows;                    // are there real shadows, or blobs?
+
+// ---------------------------------------------------------------- the order solid things are drawn in
+// three's own order (material, then front to back), with one thing more: meshes of one material that need different
+// programs (tinted instances or not, colours with alpha or not) stay together. Mixed by distance, three worked the
+// program out again at every change, 180 times a frame in a dungeon.
+const kindOf = o => (o.isSkinnedMesh ? 1 : 0) + (o.isInstancedMesh ? 2 : 0) + (o.isBatchedMesh ? 4 : 0) + (o.instanceColor || o._colorsTexture ? 8 : 0) + (o.morphTexture ? 16 : 0) + (o.geometry.attributes.color?.itemSize === 4 ? 32 : 0);
+export const solidOrder = (a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || a.material.id - b.material.id || (a.object === b.object ? 0 : kindOf(a.object) - kindOf(b.object)) || a.z - b.z || a.id - b.id;
 
 // ---------------------------------------------------------------- one mesh for the whole of a model's shadow
 // A model is several meshes because it is several materials; its shadow is one shape. shadowOnly() makes a mesh that

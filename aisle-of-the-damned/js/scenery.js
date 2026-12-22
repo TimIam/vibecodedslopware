@@ -17,7 +17,7 @@
 import * as THREE from 'three';
 import { cityQuality, houseGlow, landmarkModel, tickCity } from './scenery-city.js';
 import { spawn, status as modelStatus } from './models.js';
-import { aim, castersOf } from './cull.js';
+import { aim, castersOf, solidOrder } from './cull.js';
 import * as Warm from './warm.js';
 import { rng, hashStr } from './rng.js';
 import { standing } from './clearance.js';
@@ -77,7 +77,7 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
   const HALF_OVR = Math.max(0, Number(params.get('half')) || 0);
   const tiles = createTiles({ renderer, quality: () => E.stream, surface: () => E.surface });
   const post = new Post(renderer);
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = true; renderer.setOpaqueSort(solidOrder);
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.NoToneMapping;
   sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.045; sun.shadow.radius = 2.5;

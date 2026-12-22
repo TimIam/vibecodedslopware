@@ -81,7 +81,7 @@ const STEP_HINT = {
 // The town's NPCs: Act 1 cast and Brindlemarket's quest givers.
 function townNpcs() {
   const out = [];
-  for (const [id, n] of Object.entries(Z.STORY_NPC_NAMES)) { const s = Z.storyNpcSpot(id); if (s && s[0] === 'town') { const at = CITY.npcSpots[id] || [s[1], s[2]]; out.push({ id, kind: 'story', name: n, x: at[0], z: at[1] }); } }
+  for (const [id, n] of Object.entries(Z.STORY_NPC_NAMES)) { const s = Z.storyInTown(id); if (s) { const at = CITY.npcSpots[id] || [s[1], s[2]]; out.push({ id, kind: 'story', name: n, x: at[0], z: at[1] }); } }
   Z.townQuestGivers().forEach((n, i) => { const at = CITY.npcSpots['giver_' + i] || [i * 3 - 6, 6]; out.push({ id: n.id, kind: 'giver', name: n.name, role: n.role, x: at[0], z: at[1] }); });
   return out;
 }

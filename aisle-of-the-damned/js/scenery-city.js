@@ -127,7 +127,7 @@ export function dressCity(city, { zone, y = () => 0, people = [], lots = null, w
   const spots = [...people.filter(n => n.x != null).map(n => [n.x, n.z]), ...Object.values(city.npcSpots || {}), ...city.civic.filter(c => !c.r).map(c => c.door || [c.x, c.z]), ...city.civic.filter(c => !c.w && !c.r).map(c => [c.x, c.z]), city.spawn, city.arrival].filter(Boolean);
   me.spots = spots;
   const doors = [...city.plots.map(p => p.step), ...city.gates.map(g => g.door)];
-  const near = (list, x, z, d) => list.some(([a, b]) => Math.hypot(a - x, b - z) < d);
+  const near = (list, x, z, d) => { for (const p of list) { const a = p[0] - x, b = p[1] - z; if (a < d && a > -d && b < d && b > -d && Math.hypot(a, b) < d) return true; } return false; };      // (asked tens of thousands of times: hypot only for what is close)
   const covers = (list, x, z, h, w) => list.some(([a, b]) => { const back = -(a - x + b - z) * Math.SQRT1_2, side = Math.abs(a - x - b + z) * Math.SQRT1_2; return side < w + 0.5 && back > -w && back < h * TILT - 0.6 + w; });
   const inBuilding = (x, z, pad = 0) => boxes.some(b => { const dx = x - b.x, dz = z - b.z, c = Math.cos(b.rot || 0), s = Math.sin(b.rot || 0); return Math.abs(dx * c - dz * s) < b.hw + pad && Math.abs(dx * s + dz * c) < b.hd + pad; });
   const boxes = [...city.plots.map(p => ({ x: p.x, z: p.z, rot: p.rot, hw: p.w / 2, hd: p.d / 2 })), ...city.civic.filter(c => c.w).map(c => ({ x: c.x, z: c.z, rot: c.rot, hw: c.w / 2, hd: c.d / 2 }))];
@@ -135,7 +135,7 @@ export function dressCity(city, { zone, y = () => 0, people = [], lots = null, w
   const street = (x, z, pad = 0) => segs.some(({ st, a, b, len }) => { const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (len * len))); return Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz) < st.w / 2 + pad; });
   const square = (x, z, pad = 0) => city.squares.some(s => s.r ? Math.hypot(x - s.x, z - s.z) < s.r + pad : Math.abs(x - s.x) < s.hw + pad && Math.abs(z - s.z) < s.hd + pad);
   const taken = [];
-  const free = (x, z, d) => !taken.some(t => Math.hypot(t[0] - x, t[1] - z) < d + t[2]);
+  const free = (x, z, d) => { for (const t of taken) { const a = t[0] - x, b = t[1] - z, R = d + t[2]; if (a < R && a > -R && b < R && b > -R && Math.hypot(a, b) < R) return false; } return true; };
   const ok = (x, z, h, w) => !near(spots, x, z, w + 1.7) && !near(doors, x, z, w + 1.1) && !covers(spots, x, z, h, w) && (h < 1 || !covers(doors, x, z, h, w)) && free(x, z, w);
   const kit = new Map(), plants = new Map();             // model -> items; 'file/model'
   const add = (file, name, it) => { const k = file + '/' + name; (kit.get(k) || kit.set(k, []).get(k)).push({ y: y(it.x, it.z), ...it, ...(it.dy ? { y: y(it.x, it.z) + it.dy } : {}) }); };
