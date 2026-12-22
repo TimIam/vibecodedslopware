@@ -15,7 +15,7 @@
 // The outdoor ground streams in CHUNK-metre tiles round the camera (scenery-tiles.js, scenery-ground.js); ?half=N
 // (tests only) makes a field's terrain N metres in half-size whatever zone.js says.
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { cityQuality, houseGlow, landmarkModel, tickCity } from './scenery-city.js';
 import { spawn, status as modelStatus } from './models.js';
 import { rng, hashStr } from './rng.js';
 import { TILE } from './dungeon.js';
@@ -23,11 +23,13 @@ import { PLAZA_R, TOWN_SCENERY, buildZone } from './zone.js';
 import { CHUNK, CAPITAL_R } from './scale.js';
 import { createTiles } from './scenery-tiles.js';
 import { THEMES, TOWN_THEME, DUNGEON_THEMES } from './scenery-themes.js';
-import { createSky } from './scenery-sky.js';
+import { createSky, hallSky, waterLit, dayAt, FIXED_DAY } from './scenery-sky.js';
 import { groundMaterial, nearLayer, nearTiles, uNear, contactBlobs, contactMaterial } from './scenery-detail.js';
 import { Post } from './scenery-post.js';
 import { PAD, makeHeight, paveRibbon, paveDisc, paveRect, roadPieces, halfXZ, waterMaterial, groundQuality, updateWater, trackWater, forgetWater, fbm, WATER_Y } from './scenery-ground.js';
 import { buildBridges } from './bridges.js';
+import { loadParts } from './scenery-kit.js';
+import { preloadSurfaces, groundLayer } from './surfaces.js';
 import { lakeRadius } from './water.js';
 import { scatter, grassGeometry, MATS, particles, lightPools, poolMaterial, cloudShadows, loadAtlas, glowMats, uTime, uWind, uFade, seeThrough } from './scenery-scatter.js';
 
@@ -47,44 +49,13 @@ function tuned(T) {
 }
 
 // ---------------------------------------------------------------- time of day
-// phase 0..1: morning, noon, afternoon, dusk, night, dawn. Each key: [phase, sun elevation factor, azimuth (deg),
-// sun tint, sun gain, sky tint, sky gain, fog/background tint, night amount]
-const DAY = [
-  [0.00, 0.62, -42, [1.0, 0.86, 0.68], 0.9, [1.0, 0.95, 0.9], 0.95, [1.0, 0.95, 0.9], 0],
-  [0.10, 0.85, -36, [1.0, 0.97, 0.9], 1.0, [1, 1, 1], 1.0, [1, 1, 1], 0],
-  [0.30, 1.00, -22, [1, 1, 1], 1.0, [1, 1, 1], 1.0, [1, 1, 1], 0],
-  [0.50, 0.80, -6, [1.0, 0.95, 0.84], 1.0, [1, 1, 1], 1.0, [1, 1, 1], 0],
-  [0.60, 0.48, 6, [1.0, 0.74, 0.5], 0.9, [1.0, 0.86, 0.8], 0.9, [1.0, 0.82, 0.7], 0.15],
-  [0.66, 0.26, 14, [1.0, 0.5, 0.34], 0.5, [0.8, 0.66, 0.84], 0.72, [0.72, 0.5, 0.56], 0.55],
-  [0.70, 0.9, -30, [0.5, 0.62, 1.0], 0.34, [0.42, 0.52, 0.92], 0.55, [0.2, 0.26, 0.44], 1],
-  [0.92, 0.9, -30, [0.5, 0.62, 1.0], 0.34, [0.42, 0.52, 0.92], 0.55, [0.2, 0.26, 0.44], 1],
-  [0.97, 0.3, -46, [1.0, 0.6, 0.44], 0.5, [0.8, 0.7, 0.8], 0.72, [0.8, 0.6, 0.6], 0.5],
-  [1.00, 0.62, -42, [1.0, 0.86, 0.68], 0.9, [1.0, 0.95, 0.9], 0.95, [1.0, 0.95, 0.9], 0],
-];
-const FIXED_DAY = [0, 1, -32, [1, 1, 1], 1, [1, 1, 1], 1, [1, 1, 1], 0];
-function dayAt(p) {
-  p = ((p % 1) + 1) % 1;
-  let i = 0; while (i < DAY.length - 2 && DAY[i + 1][0] <= p) i++;
-  const a = DAY[i], b = DAY[i + 1], t = (p - a[0]) / Math.max(1e-6, b[0] - a[0]), out = [p];
-  for (let k = 1; k < a.length; k++) out.push(Array.isArray(a[k]) ? a[k].map((v, j) => lerp(v, b[k][j], t)) : lerp(a[k], b[k], t));
-  return out;
-}
+// (what each hour does to the light: scenery-sky.js dayAt)
 export const DAY_LENGTH = 24 * 60;         // seconds for a full day and night
 const DAY_START = 0.16;
 
 // ---------------------------------------------------------------- model parts for instancing kit pieces
-const kitCache = new Map();
-function loadKit(name) {
-  if (kitCache.has(name)) return kitCache.get(name);
-  const p = new Promise(res => new GLTFLoader().load(new URL(`../assets/blockout/${name}.glb`, import.meta.url).href, g => {
-    const list = [];
-    g.scene.updateMatrixWorld(true);
-    g.scene.traverse(m => { if (m.isMesh) list.push({ geometry: m.geometry, material: m.material }); });
-    res(list);
-  }, undefined, () => res([])));
-  kitCache.set(name, p);
-  return p;
-}
+// every part of a one-model file, whatever its nodes are called: [{ geometry, material, glow, src }]
+const loadKit = name => loadParts(name).then(m => [...m.values()].flat());
 
 // ---------------------------------------------------------------- init
 export function init({ renderer, scene, camera, hemi, sun }) {
@@ -110,8 +81,10 @@ export function init({ renderer, scene, camera, hemi, sun }) {
   // A shop interior is lit by shop-view.js's own lights and turns this sun down to zero. A light at zero still gets
   // its shadow map drawn (the whole room again, into 2048 px, every frame), so the sun casts nothing indoors.
   let indoors = false;
+  let shadowTurn = 0;       // on low the shadows are drawn every other frame (they are half of all draw calls); a frame's lag does not show
   function applyQuality() {
     const q = Q[quality] || Q.high;
+    renderer.shadowMap.autoUpdate = quality !== 'low'; shadowTurn = 0;
     renderer.shadowMap.enabled = q.shadow > 0; sun.castShadow = q.shadow > 0 && !indoors;
     renderer.setPixelRatio(Math.min(q.dpr, window.devicePixelRatio || 1));
     renderer.setSize(innerWidth, innerHeight, false);
@@ -126,6 +99,12 @@ export function init({ renderer, scene, camera, hemi, sun }) {
   const cur = { exposure: 1, sat: 1.1, contrast: 1.04, vignette: 0.26, bloom: 0.5, tint: [1, 1, 1], threshold: 1.0 };
   const fog = new THREE.Fog(0x000000, 50, 120);
   const tmpC = new THREE.Color(), tmpC2 = new THREE.Color(), tmpV = new THREE.Vector3(), focus = new THREE.Vector3(), sunDir = new THREE.Vector3(), lr = new THREE.Vector3(), lu = new THREE.Vector3();
+  // Fetched behind the title screen, one picture at a time and in this order: the ground of the five first fields and of
+  // the town, then what their houses are made of, then a dungeon's walls. Anything later comes when it is first dressed.
+  // (groundLayer() puts each one at the head of the queue: hence backwards. No more names than this: with what a first
+  // field asks for itself, one more would grow the texture arrays by another dozen layers.)
+  for (const n of ['stone_block', 'brick', 'tile_clay', 'thatch', 'plaster', 'timber', 'stone_smooth', 'gnd_grass', 'gnd_gravel', 'gnd_moss', 'pave_band', 'pave_cobble', 'gnd_rock', '_drift', 'gnd_litter', 'gnd_soil', 'gnd_meadow']) groundLayer(n);
+  const groundReady = preloadSurfaces();
   const sky = createSky(renderer), skySun = new THREE.Color(), bounce = new THREE.Color();
   const waterLight = new THREE.Color(), waterSun = new THREE.Color();
   const SHOP_LOOK = { sky: '#1a1820', fogTop: 0, fog: '#1a1820', hemi: ['#fff2dd', '#40304a', 1.5], sun: ['#ffffff', 1.2], sunEl: 62, exposure: 1.0, sat: 1.0, contrast: 1.0, tint: [1, 1, 1], vignette: 0.22, bloom: 0.3, aces: 0, tod: 0, night: 0, clouds: 0 };   // shops keep their own light: no tone map
@@ -145,8 +124,8 @@ export function init({ renderer, scene, camera, hemi, sun }) {
     // free what the last scene made for itself (shared atlas and kit geometry stays)
     // Detach the streamed ground before the old group is swept: its tiles and near layer stay cached (scenery-tiles.js)
     if (S.ctx) { for (const m of S.ctx.nearMeshes) m.removeFromParent(); S.ctx = null; S.ctxId = null; S.poolMat = null; }
-    tiles.deactivate();
-    S.group?.traverse(o => { if (o.isInstancedMesh) o.dispose(); });
+    shadowTurn = 0; tiles.deactivate(); cityQuality(quality);
+    S.group?.traverse(o => { if (o.isInstancedMesh || o.isBatchedMesh) o.dispose(); });
     for (const d of S.trash) d.dispose?.();
     S.trash = [];
     indoors = mode === 'shop' || mode === 'visit' || mode === 'loft'; sun.castShadow = q().shadow > 0 && !indoors;
@@ -505,7 +484,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
     if (city) for (const m of citySquares(city, T)) add(own(m));
     // landmarks (single models) and the exits
     const pools = [];
-    for (const l of Zn.landmarks) { if (l.model === 'dun_entrance' || l.model === 'crypt') continue; put(l.model, l.x, l.z, l.rot, l.s, 0); if (/capital|store|warehouse|house/.test(l.model)) pools.push({ x: l.x, z: l.z, r: /house/.test(l.model) ? 6 : 9, color: l.model.includes('mosskin') ? '#70ffb0' : l.model.includes('glimmer') ? '#70e8ff' : l.model.includes('tusk') ? '#ff9040' : '#ffc070' }); }
+    for (const l of Zn.landmarks) { if (l.model === 'dun_entrance' || l.model === 'crypt') continue; put(landmarkModel(l, Zn.landmarks), l.x, l.z, l.rot, l.s, 0); if (/capital|store|warehouse|house/.test(l.model)) pools.push({ x: l.x, z: l.z, r: /house/.test(l.model) ? 6 : 9, color: l.model.includes('mosskin') ? '#70ffb0' : l.model.includes('glimmer') ? '#70e8ff' : l.model.includes('tusk') ? '#ff9040' : '#ffc070' }); }
     for (const e of Zn.exits) {
       if (e.to !== 'town' && e.kind === 'ferry') { const [ox, oz] = e.out || [0, 1]; put('bld_ferry_dock', e.x + ox * 4.2, e.z + oz * 4.2, Math.atan2(ox, oz), 1, -0.4); pools.push({ x: e.x + ox * 6, z: e.z + oz * 6, r: 6, color: '#70e8ff' }); }
     }
@@ -520,7 +499,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
       dent.rotation.x = -Math.PI / 2; dent.position.set(t.otherRock[0], 0.04, t.otherRock[1]); dent.receiveShadow = true; add(own(dent)); S.trash.push(dent.material);
     }
     const spans = buildBridges(Zn.water?.bridges, T, { simple: quality === 'soft' });
-    if (spans) { add(own(spans)); S.trash.push(spans.material); }
+    if (spans) { add(spans); if (quality === 'soft') own(spans.children[0]); }      // the soft box is this field's own; the kit pieces are shared
     atmosphere(T, pools);
     return { otherRock, heightAt: ctx.heightAt };
   }
@@ -665,7 +644,9 @@ export function init({ renderer, scene, camera, hemi, sun }) {
     // floor
     const fl = tiles.map(([x, z]) => ({ x: x * TILE + TILE / 2, z: z * TILE + TILE / 2, rot: Math.floor(r() * 4) * Math.PI / 2, color: vary(fTint, 0.07) }));
     const here = live();
-    loadKit('dun_floor').then(parts => { if (parts.length && here()) add(scatter('dun_floor', fl, { cast: false, geometry: parts[0].geometry, material: MATS.env, chunk: 40 })); });
+    // all of a kit piece's parts, each in the material its file asks for (a glow casts no shadow)
+    const kit = (name, items, opts = {}, mat = p => p.material) => loadKit(name).then(parts => { if (here()) for (const p of parts) add(scatter(name, items, { chunk: 40, ...opts, ...(p.glow ? { cast: false } : {}), geometry: p.geometry, material: mat(p) })); });
+    kit('dun_floor', fl, { cast: false });
     // walls: full height on the far sides, a kerb on the two sides nearest the camera
     const tall = [], low = [], torches = [];
     for (const w of floor.walls) {
@@ -673,7 +654,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
       (front ? low : tall).push({ x: cx + dx * TILE / 2, z: cz + dz * TILE / 2, rot: dx ? Math.PI / 2 : 0, color: vary(wTint, 0.06) });
       if (w.torch && !front) torches.push({ x: cx + dx * (TILE / 2 - 0.62), z: cz + dz * (TILE / 2 - 0.62), rot: dx ? Math.PI / 2 : 0, lx: cx + dx * 0.9, lz: cz + dz * 0.9 });
     }
-    loadKit('dun_wall').then(parts => { if (parts.length && here()) add(scatter('dun_wall', tall, { geometry: parts[0].geometry, material: MATS.env, chunk: 40 })); });
+    kit('dun_wall', tall);
     add(scatter('d_wall_low', low, { chunk: 40 }));
     // the rock the dungeon is cut from: solid to the back, a low ledge to the front, then the dark
     rockC.multiplyScalar(1 / 3);
@@ -695,7 +676,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
     // zone.js dressFloor (the rules need to know what is solid), drawn here
     const props = (floor.props || []).map(p => ({ ...p })), pillars = (floor.pillars || []).map(p => ({ x: p.x, z: p.z, color: vary(wTint, 0.05) }));
     const doors = (floor.doors || []).map(d => ({ x: d.x, z: d.z, rot: d.rot, color: vary(wTint, 0.04) }));
-    loadKit('dun_door').then(parts => { if (here()) for (const p of parts) add(scatter('dun_door', doors, { geometry: p.geometry, material: MATS.env, chunk: 60 })); });
+    kit('dun_door', doors, { chunk: 60 });
     // what lies about on the floor: stains, cracks, spills (flat decals) and small litter you walk over
     const busy = [[floor.start[0], floor.start[1], 2.5], [floor.stairs[0], floor.stairs[1], 3], ...floor.chests.map(c => [c.x, c.z, 1.2])];
     const clear = (x, z, rad) => !busy.some(([bx, bz, br]) => Math.hypot(x - bx, z - bz) < br + rad);
@@ -710,7 +691,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
       if (inRoom && r() < 0.34) { const px = x * TILE + 0.6 + r() * (TILE - 1.2), pz = z * TILE + 0.6 + r() * (TILE - 1.2); if (clear(px, pz, 0.6)) props.push({ name: pickW(r, T.litter || DUN_LITTER), x: px, z: pz, rot: r() * 6.28, s: 0.55 + r() * 0.35 }); }
     }
     for (const [kind, items] of decals) add(scatter('decal:' + kind, items, { geometry: decalGeo(kind), material: decalMat(), cast: false, chunk: 60 }));
-    loadKit('dun_pillar').then(parts => { if (parts.length && here()) add(scatter('dun_pillar', pillars, { geometry: parts[0].geometry, material: MATS.env, chunk: 60 })); });
+    kit('dun_pillar', pillars, { chunk: 60 });
     // boss room: braziers by the far wall
     const last = floor.rooms[floor.rooms.length - 1];
     if (last) for (const sx of [-1, 1]) { const x = last.cx + sx * (last.w * TILE / 2 - 1.6), z = last.cz - (last.h * TILE / 2 - 1.4); if (has(Math.floor(x / TILE), Math.floor(z / TILE))) { props.push({ name: 'd_brazier', x, z, rot: 0, s: 1.1 }); torches.push({ x, z, lx: x, lz: z + 0.6, brazier: true }); } }
@@ -718,14 +699,14 @@ export function init({ renderer, scene, camera, hemi, sun }) {
     for (const p of props) { let a = bins.get(p.name); if (!a) bins.set(p.name, a = []); a.push(p); const g = GLOW_OF[p.name]; if (g) pools.push({ x: p.x, z: p.z, r: g[1] * 0.8, color: g[0] }); }
     for (const [name, items] of bins) add(scatter(name, items, { chunk: 60, cast: !/^(pebbles|bones|mushrooms|glowshrooms|d_roots|snow_drift)$/.test(name) }));
     // torches: the model, a soft halo, a pool of light on the floor, and real lights for the ones near the hero
-    loadKit('dun_torch').then(parts => { if (here()) for (const p of parts) add(scatter('dun_torch', torches.filter(t => !t.brazier), { geometry: p.geometry, material: p.material.name?.startsWith('glow_') ? torchGlow(p.material, T.torch) : MATS.env, cast: false, chunk: 60 })); });
+    kit('dun_torch', torches.filter(t => !t.brazier), { cast: false, chunk: 60 }, p => p.glow ? torchGlow(p.src, T.torch) : p.material);
     for (const t of torches) pools.push({ x: t.lx, z: t.lz, r: 5.2, color: T.torch });
-    pools.push({ x: floor.start[0], z: floor.start[1], r: 5, color: '#60f0ff' });
+    pools.push({ x: floor.start[0], z: floor.start[1], r: 2.2, color: '#4fb8c0' });
     S.torches = torches.map(t => ({ ...t, seed: r() * 100 }));
     for (let i = 0; i < 6; i++) { const l = new THREE.PointLight(T.torch, 0, 15, 1.5); l.position.set(0, -50, 0); add(l); S.torchLights.push(l); }
     S.torchBase = T.torchI;
     const hl = new THREE.PointLight(T.hero[0], T.hero[1], 15, 1.2); hl.name = 'herolight'; add(hl);
-    const pl = new THREE.PointLight(0x80ffff, 5, 9, 1.5); pl.position.set(floor.start[0], 2, floor.start[1]); add(pl);
+    const pl = new THREE.PointLight(0x9fe8e0, 1.2, 5, 1.8); pl.position.set(floor.start[0], 2, floor.start[1]); add(pl);
     // halos
     const halo = new THREE.SpriteMaterial({ map: haloTex(), color: T.torch, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.5 });
     S.trash.push(halo);
@@ -769,7 +750,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
     return g;
   }
   const torchMats = new Map();
-  function torchGlow(src, color) { const k = src.name + color; if (!torchMats.has(k)) { const m = src.clone(); m.emissive = C(color); if (/warm/.test(src.name)) m.emissive.lerp(C('#ffffff'), 0.5); m.color = m.emissive.clone(); torchMats.set(k, m); } return torchMats.get(k); }
+  function torchGlow(src, color) { const k = src.name + color; if (!torchMats.has(k)) { const m = src.clone(); m.emissiveIntensity = src.userData.base ?? src.emissiveIntensity; m.emissive = C(color); if (/warm/.test(src.name)) m.emissive.lerp(C('#ffffff'), 0.5); m.color = m.emissive.clone(); torchMats.set(k, m); } return torchMats.get(k); }
   let _halo = null;
   function haloTex() { if (_halo) return _halo; const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, 'rgba(255,255,255,0.4)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); _halo = new THREE.CanvasTexture(c); return _halo; }
 
@@ -779,7 +760,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
   function sweepFade() {
     if (!S.group || (modelStatus.loaded.length === S.fadeSeen && S.tick > 240)) return;
     S.fadeSeen = modelStatus.loaded.length;
-    for (const o of S.group.children) if (FADE_RX.test(o.userData.model || '')) o.traverse(m => { if (m.isMesh && !m.isSkinnedMesh) for (const mt of [].concat(m.material)) seeThrough(mt); });
+    for (const o of S.group.children) if (FADE_RX.test(o.userData.model || '')) o.traverse(m => { if (m.isMesh && !m.isSkinnedMesh) { for (const mt of [].concat(m.material)) seeThrough(mt); if (/^(town_|bld_)/.test(o.userData.model) && !Array.isArray(m.material)) houseGlow(m); } });
   }
   function update(dt, hero) {
     S.time += dt; uTime.value = S.time;
@@ -805,7 +786,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
     if (S.managed) {
       const phase = S.clock === -1 ? null : (S.clock ?? (DAY_START + S.time / DAY_LENGTH));
       if (phase != null && T.tod) day = dayAt(phase);
-      const night = Math.max(day[8], T.night || 0); S.night = night; S.dayNight = day[8];   // the clock alone, not a dark theme (js/townsfolk.js: who is out at night)
+      const night = Math.max(day[8], T.night || 0); S.night = night; S.dayNight = cur.night = day[8]; cur.dusk = day[9] || 0;   // the clock alone, not a dark theme (js/townsfolk.js: who is out at night)
       const el = (T.sunEl || 50) * day[1] * Math.PI / 180, az = day[2] * Math.PI / 180;
       sunDir.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
       const sc = T.sun || T.key;
@@ -820,14 +801,14 @@ export function init({ renderer, scene, camera, hemi, sun }) {
           sunDir, clouds: (T.clouds || 0) * (1 - night * 0.8) }, S.time, !scene.environment);
         scene.environmentIntensity = 0.48;
         hemi.intensity *= 0.8;
-      } else if (scene.environment) sky.off(scene);
+      } else if (T.key && q().extras) { sky.update(scene, hallSky(T), S.time, !scene.environment); scene.environmentIntensity = 0.48; }
+      else { if (scene.environment) sky.off(scene); hemi.intensity *= T.key ? 1.25 : 1.8; }      // no sky to mirror on the soft setting: the fill does its work
       // glows burn brighter after dark, light pools come up
-      for (const m of glowMats.values()) m.emissiveIntensity = m.userData.base * (0.75 + night * 0.9);
+      for (const m of glowMats.values()) m.emissiveIntensity = m.userData.base * (m.name === 'glow_warm' ? 0.4 + night * 1.25 : 0.75 + night * 0.9);      // lamps and candles are out of a job by day
       const pm = S.poolMat || S.pools?.material;
-      if (pm && S.mode !== 'dungeon' && S.mode !== 'duel') pm.opacity = 0.05 + night * 0.19;
+      if (pm && S.mode !== 'dungeon' && S.mode !== 'duel') pm.opacity = 0.04 + night * 0.32;
       if (S.clouds) S.clouds.material.uniforms.uAmt.value = 0.34 * (T.clouds || 0) * (1 - night * 0.7);
-      waterLight.copy(hemi.color).lerp(tmpC2.set(1, 1, 1), 0.45).multiplyScalar(hemi.intensity * 0.3).add(tmpC2.copy(sun.color).multiplyScalar(sun.intensity * 0.16));
-      waterSun.copy(sun.color).multiplyScalar(sun.intensity * 0.5);
+      if (T.sun) waterLit(T, day, waterLight, waterSun);
       updateWater(S.time, waterLight, waterSun, sunDir);
     } else sunDir.set(20, 40, 10).normalize();
     // the sun follows the view; its shadow box covers what the camera sees, snapped to shadow texels
@@ -842,6 +823,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
     if (S.fx) { const u = S.fx.material.uniforms; u.uCenter.value.copy(focus); const span = Math.max(46, viewW * 1.25); u.uBox.value.x = span; u.uBox.value.z = span; u.uScale.value = renderer.getPixelRatio() * Math.min(1.6, 24 / viewH) ; u.uGain.value = S.mode === 'dungeon' || S.mode === 'duel' ? 0.3 : 0.55 + S.night * 0.7; }
     if (S.fxNight) { const u = S.fxNight.material.uniforms; u.uCenter.value.copy(focus); const span = Math.max(46, viewW * 1.25); u.uBox.value.x = span; u.uBox.value.z = span; u.uScale.value = renderer.getPixelRatio() * Math.min(1.6, 24 / viewH); u.uGain.value = smooth((S.night - 0.3) / 0.6) * 1.2; S.fxNight.visible = S.night > 0.3; }
     if (S.clouds) S.clouds.position.set(focus.x, 0, focus.z);
+    tickCity(S.time, S.night, renderer.domElement.height / viewH, focus, viewW / 2, viewH / CAM_PITCH_SIN / 2);
     // torches: the six nearest the hero burn as real lights, fading out with distance so they never pop
     if (S.torchLights.length) {
       const hx = hero ? hero.x : focus.x, hz = hero ? hero.z : focus.z;
@@ -861,6 +843,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
   const tweaked = () => Object.keys(LOOK0).some(k => tweak[k] !== LOOK0[k]);
   function render(dt, hero) {
     update(Math.min(0.1, dt || 0), hero);
+    if (!renderer.shadowMap.autoUpdate) renderer.shadowMap.needsUpdate = shadowTurn++ % 2 === 0;
     if (!tweaked()) { post.render(scene, camera, cur); }
     else {
       const s0 = sun.intensity, h0 = hemi.intensity, e0 = scene.environmentIntensity, fn = fog.near, ff = fog.far;
@@ -912,7 +895,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
   if (globalThis.requestIdleCallback) requestIdleCallback(prepareOutdoors);
   else setTimeout(prepareOutdoors, 0);
   return {
-    begin, field, town, dungeon, render, prepareTerrain, tiles,
+    begin, field, town, dungeon, render, prepareTerrain, tiles, groundReady,
     heightAt: (x, z) => tiles.heightAt(x, z),
     get quality() { return quality; }, setQuality(q) { quality = q; applyQuality(); },
     // time of day: 0..1 (0.3 noon, 0.62 dusk, 0.8 night); null runs the clock

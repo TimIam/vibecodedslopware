@@ -25,6 +25,7 @@
 // 10. Corpse runs (tools/backend-corpse.mjs): report_death, owner-only PvE bodies, the Lost and Found, offline and on PGlite.
 // 11. The studio flat (tools/backend-home.mjs): every character's home, its 8-fixture cap and its bank chest, on PGlite.
 // 12. Fishing and Cooking (tools/backend-fishing.mjs): the data against items.js, catch_fish, cooking, dishes, and what a cheater would try, on PGlite.
+// 13. Town merchants (tools/backend-market.mjs): every offer of every counter bought once, and what must be refused, on PGlite.
 // 6. The massive world (tools/backend-world.mjs): static checks on the two massive-world migrations, then every
 //    migration in order on PGlite and the property RPCs played as players, plus the one-time save conversion.
 //      npm i --prefix <scratch dir> @electric-sql/pglite
@@ -49,6 +50,7 @@ import { checkCart } from './backend-cart.mjs';
 import { checkCorpseRun, CORPSE_MIGRATION } from './backend-corpse.mjs';
 import { checkHome } from './backend-home.mjs';
 import { checkFishingCooking } from './backend-fishing.mjs';
+import { checkMarket } from './backend-market.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const sql1 = fs.readFileSync(MIGRATION, 'utf8'), sql2 = fs.readFileSync(SEED_MIGRATION, 'utf8');
@@ -908,6 +910,13 @@ else {
   const before = pass + failed;
   await checkFishingCooking({ ok, eq, PGlite });
   console.log(`fishing and cooking: ${pass + failed - before} checks${PGlite ? '' : ' (static only: no PGlite)'}`);
+}
+
+// ---- 13. town merchants (tools/backend-market.mjs; all migrations in order) ----
+{
+  const before = pass + failed;
+  await checkMarket({ ok, eq, PGlite });
+  console.log(`town merchants: ${pass + failed - before} checks${PGlite ? "" : " (static only: no PGlite)"}`);
 }
 
 console.log(`${pass} passed, ${failed} failed`);

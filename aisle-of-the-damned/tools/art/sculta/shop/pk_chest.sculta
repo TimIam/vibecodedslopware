@@ -1,0 +1,4 @@
+# a very small chest: base and lid, the lid hinged at y 0.07 z 0.085 (opened by shop_goods.py)
+base = box(0.2,0.14,0.085,at=(0,0,0.0425)) | bevel(all,0.008) | mat("o-8a5430")
+_b = box(0.022,0.148,0.09,at=(0,0,0.0435)) | bevel(all,0.003) | mat("o-e0a83c")
+b = inst(_b, at=[(-0.072,0,0),(0.072,0,0)], name="b")

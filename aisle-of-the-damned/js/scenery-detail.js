@@ -1,9 +1,10 @@
 // Close-up detail for the outdoor ground (round 3: the camera sits much nearer, a hero is ~100 px tall).
-//   - tiling detail tiles painted in code (grass blades, soil, gravel, snow, sand, cracked earth, asphalt), each
-//     with a normal map, laid over the painted ground map by world position
-//   - groundMaterial(): the terrain material. A splat map (scenery-ground.js splatWindow) says where the ground
-//     is worn to dirt; the edge between the two is cut by the detail itself, so a road edge stays crisp however
-//     far the painted map is magnified. Steep ground (cliffs, risers) turns to banded rock, mapped from the side.
+//   - groundMaterial(): the terrain material. The painted ground map carries the colour; painted tiles (js/surfaces.js)
+//     give it blades, crumbs, ripples and bumps. A splat map (scenery-ground.js splatWindow) says where the ground is
+//     worn to dirt; the edge between the two wanders and is cut by the tiles themselves, so it stays crisp however far
+//     the painted map is magnified. Steep ground (cliffs, risers) turns to bedded rock, mapped from the side.
+//   - paveSurface(): cobbles, flagstones, boards and asphalt, with worn lanes, mossy joints, damp, blown leaves, inlaid
+//     patterns, and edges that lose their stones one by one.
 //   - nearLayer(): thousands of blades / flowers / pebbles / fallen leaves that live in a box round the camera
 //     and wrap as it moves (one draw call each, no CPU per frame). They take their colour from the painted map
 //     and keep off roads, water and paving through the splat map: the 2 x 2 block of ground tiles round the camera
@@ -12,157 +13,34 @@
 // Nothing here knows about zones; scenery.js decides what a theme gets.
 // Module workers do not inherit the document's import map. Use the same module URL.
 import * as THREE from '../../the-endgame-is-3d/vendor/three/build/three.module.js';
-import { bakeTile, replaceTile } from './scenery-bake.js';
 import { rng } from './rng.js';
+import { GROUND, SURFACES } from './surface-list.js';
+import { SQUARES, drawSquare } from './scenery-marks.js';
+import { groundUniforms, groundLayer } from './surfaces.js';
 
 function canvas(w, h) { if (typeof document === 'undefined') return new OffscreenCanvas(w, h); const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
-// draw fn at (x, y) and at its wrapped copies, so a texture tiles
-function wrapDraw(S, x, y, rad, fn) { for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) { if (x + ox + rad < 0 || x + ox - rad > S || y + oy + rad < 0 || y + oy - rad > S) continue; fn(x + ox, y + oy); } }
-function dataTex(c) {
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.NoColorSpace;
-  t.anisotropy = 8; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter;
-  return t;
-}
-// height (the red channel) -> tangent-space normal map
-export function normalFrom(c, strength = 2.2) {
-  const S = c.width, src = c.getContext('2d').getImageData(0, 0, S, S).data, out = canvas(S, S), g = out.getContext('2d'), img = g.createImageData(S, S);
-  const H = (x, y) => { const i = (((y + S) % S) * S + ((x + S) % S)) * 4; return (src[i] + src[i + 1] + src[i + 2]) / 765; };
-  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-    const dx = (H(x + 1, y) - H(x - 1, y)) * strength, dy = (H(x, y + 1) - H(x, y - 1)) * strength, l = Math.hypot(dx, dy, 1), i = (y * S + x) * 4;
-    img.data[i] = (-dx / l * 0.5 + 0.5) * 255; img.data[i + 1] = (dy / l * 0.5 + 0.5) * 255; img.data[i + 2] = (1 / l * 0.5 + 0.5) * 255; img.data[i + 3] = 255;
-  }
-  g.putImageData(img, 0, 0);
-  return out;
-}
 
-// ---------------------------------------------------------------- detail tiles
-// Every tile is an overlay: mid grey (128) leaves the painted colour alone, lighter and darker (and a little
-// warmer / cooler) paint the grain. size = metres one repeat covers.
-export const TILE_M = { grass: 3.6, meadow: 3.6, soil: 3.2, gravel: 3.4, snow: 5.0, sand: 4.2, earth: 4.6, asphalt: 4.0, moss: 3.8 };
-const grey = (v, a = 1, warm = 0) => `rgba(${Math.max(0, Math.min(255, Math.round(v + warm)))},${Math.max(0, Math.min(255, Math.round(v)))},${Math.max(0, Math.min(255, Math.round(v - warm)))},${a})`;
-function speckle(g, S, r, n, lo, hi, a0, a1, s0 = 1, s1 = 2.5) { for (let i = 0; i < n; i++) { const v = r() < 0.5 ? lo : hi; g.fillStyle = grey(v, a0 + r() * (a1 - a0)); const s = s0 + r() * (s1 - s0); g.fillRect(r() * S, r() * S, s, s); } }
-function blotches(g, S, r, n, r0, r1, a) {
-  for (let i = 0; i < n; i++) {
-    const x = r() * S, y = r() * S, rad = r0 + r() * (r1 - r0), v = r() < 0.5 ? 255 : 0, al = a * (0.5 + r() * 0.5);
-    wrapDraw(S, x, y, rad, (px, py) => { const gr = g.createRadialGradient(px, py, 0, px, py, rad); gr.addColorStop(0, grey(v, al)); gr.addColorStop(1, grey(v, 0)); g.fillStyle = gr; g.fillRect(px - rad, py - rad, rad * 2, rad * 2); });
-  }
-}
-function stones(g, S, r, n, r0, r1, lo, hi) {
-  for (let i = 0; i < n; i++) {
-    const x = r() * S, y = r() * S, rx = r0 + r() * (r1 - r0), ry = rx * (0.6 + r() * 0.4), a = r() * Math.PI, v = lo + r() * (hi - lo), warm = (r() - 0.5) * 14;
-    wrapDraw(S, x, y, rx + 4, (px, py) => {
-      g.fillStyle = grey(30, 0.5); g.beginPath(); g.ellipse(px + rx * 0.22, py + rx * 0.28, rx, ry, a, 0, 6.3); g.fill();          // its shadow
-      g.fillStyle = grey(v, 1, warm); g.beginPath(); g.ellipse(px, py, rx, ry, a, 0, 6.3); g.fill();
-      g.fillStyle = grey(255, 0.22); g.beginPath(); g.ellipse(px - rx * 0.22, py - ry * 0.26, rx * 0.55, ry * 0.5, a, 0, 6.3); g.fill();   // the lit side
-    });
-  }
-}
-function cracks(g, S, r, n, len, w, dark = 40, a = 0.7) {
-  g.lineCap = 'round'; g.lineJoin = 'round';
-  for (let i = 0; i < n; i++) {
-    let x = r() * S, y = r() * S, ang = r() * 6.28; const pts = [[x, y]];
-    for (let k = 0; k < len; k++) { ang += (r() - 0.5) * 1.3; x += Math.cos(ang) * (7 + r() * 9) * S / 1024; y += Math.sin(ang) * (7 + r() * 9) * S / 1024; pts.push([x, y]); }
-    wrapDraw(S, pts[0][0], pts[0][1], len * 18, (px, py) => {
-      const ox = px - pts[0][0], oy = py - pts[0][1];
-      for (const [d, col, lw] of [[1.4, grey(235, 0.22), w], [0, grey(dark, a), w]]) { g.strokeStyle = col; g.lineWidth = lw; g.beginPath(); pts.forEach(([qx, qy], j) => j ? g.lineTo(qx + ox + d, qy + oy + d) : g.moveTo(qx + ox + d, qy + oy + d)); g.stroke(); }
-    });
-  }
-}
-function paintTile(kind, S) {
-  const c = canvas(S, S), g = c.getContext('2d'), r = rng(9000 + kind.length * 131 + kind.charCodeAt(0)), k = S / 1024;
-  g.fillStyle = '#808080'; g.fillRect(0, 0, S, S);
-  if (kind === 'grass' || kind === 'meadow' || kind === 'moss') {
-    blotches(g, S, r, 260, 30 * k, 110 * k, 0.1);
-    speckle(g, S, r, 5000 * k * k * 4 / 4, 60, 96, 0.25, 0.5, 1.5 * k, 4 * k);                       // soil showing between the blades
-    g.lineCap = 'round';
-    const n = (kind === 'moss' ? 9000 : 30000) * k * k;
-    for (let i = 0; i < n; i++) {
-      const x = r() * S, y = r() * S, ang = -Math.PI / 2 + (r() - 0.5) * 2.6, l = (7 + r() * 17) * k, light = r() < 0.56;
-      const v = light ? 150 + r() * 62 : 52 + r() * 50, warm = light ? 5 + r() * 9 : -6;
-      g.strokeStyle = grey(v, 0.42 + r() * 0.4, warm); g.lineWidth = (1.1 + r() * 1.7) * k;
-      const bx = Math.cos(ang) * l, by = Math.sin(ang) * l, cx = bx * 0.5 + (r() - 0.5) * l * 0.5, cy = by * 0.5;
-      wrapDraw(S, x, y, l + 2, (px, py) => { g.beginPath(); g.moveTo(px, py); g.quadraticCurveTo(px + cx, py + cy, px + bx, py + by); g.stroke(); });
-    }
-    if (kind !== 'grass') {                                        // clover and small leaves (meadow), cushions (moss)
-      for (let i = 0; i < (kind === 'moss' ? 2600 : 900) * k * k; i++) {
-        const x = r() * S, y = r() * S, rad = (kind === 'moss' ? 3 + r() * 7 : 2.5 + r() * 3.5) * k, v = 130 + r() * 70;
-        wrapDraw(S, x, y, rad * 3, (px, py) => { for (let q = 0; q < 3; q++) { const a = q * 2.1 + x; g.fillStyle = grey(v, 0.7, 4); g.beginPath(); g.arc(px + Math.cos(a) * rad * 0.7, py + Math.sin(a) * rad * 0.7, rad, 0, 6.3); g.fill(); } g.fillStyle = grey(60, 0.35); g.beginPath(); g.arc(px, py, rad * 0.35, 0, 6.3); g.fill(); });
-      }
-    }
-  } else if (kind === 'soil') {
-    blotches(g, S, r, 200, 24 * k, 90 * k, 0.12);
-    speckle(g, S, r, 26000 * k * k, 66, 190, 0.1, 0.3, 1 * k, 3 * k);
-    stones(g, S, r, 300 * k * k, 2.5 * k, 8 * k, 120, 200);
-    cracks(g, S, r, 34, 5, 1.2 * k, 60, 0.45);
-    g.lineCap = 'round';
-    for (let i = 0; i < 260 * k * k; i++) { const x = r() * S, y = r() * S, a = r() * 6.28, l = (6 + r() * 12) * k; g.strokeStyle = grey(196, 0.3 + r() * 0.3, 12); g.lineWidth = 1.2 * k; wrapDraw(S, x, y, l, (px, py) => { g.beginPath(); g.moveTo(px, py); g.lineTo(px + Math.cos(a) * l, py + Math.sin(a) * l); g.stroke(); }); }   // straw, twigs
-  } else if (kind === 'gravel') {
-    g.fillStyle = '#585858'; g.fillRect(0, 0, S, S);
-    speckle(g, S, r, 12000 * k * k, 50, 150, 0.2, 0.4, 1 * k, 3 * k);
-    stones(g, S, r, 2300 * k * k, 4 * k, 15 * k, 96, 196);
-    stones(g, S, r, 900 * k * k, 2 * k, 5 * k, 120, 210);
-  } else if (kind === 'snow') {
-    blotches(g, S, r, 150, 40 * k, 150 * k, 0.1);
-    g.lineCap = 'round';
-    for (let i = 0; i < 520 * k * k; i++) {                     // wind ripples, all one way
-      const x = r() * S, y = r() * S, l = (40 + r() * 110) * k, a = 0.35 + (r() - 0.5) * 0.3, light = r() < 0.55;
-      g.strokeStyle = grey(light ? 186 : 92, 0.1 + r() * 0.14); g.lineWidth = (2 + r() * 5) * k;
-      wrapDraw(S, x, y, l, (px, py) => { g.beginPath(); g.moveTo(px, py); g.quadraticCurveTo(px + Math.cos(a) * l * 0.5, py + Math.sin(a) * l * 0.5 + (r() - 0.5) * 14 * k, px + Math.cos(a) * l, py + Math.sin(a) * l); g.stroke(); });
-    }
-    speckle(g, S, r, 9000 * k * k, 104, 150, 0.2, 0.45, 1 * k, 2.4 * k);
-    speckle(g, S, r, 2600 * k * k, 250, 255, 0.5, 0.95, 1 * k, 1.8 * k);                              // sparkle
-  } else if (kind === 'sand') {
-    blotches(g, S, r, 140, 30 * k, 120 * k, 0.09);
-    for (let j = 0; j < 46; j++) {                               // ripples
-      const y0 = (j + r() * 0.6) * S / 46, ph = r() * 6.28, light = j % 2;
-      g.strokeStyle = grey(light ? 172 : 96, 0.2); g.lineWidth = (3 + r() * 4) * k; g.beginPath();
-      for (let x = -8; x <= S + 8; x += 8) { const y = y0 + Math.sin(x / S * 6.2832 * 3 + ph) * 7 * k + Math.sin(x / S * 6.2832 * 7 + ph * 2) * 3 * k; x === -8 ? g.moveTo(x, y) : g.lineTo(x, y); }
-      g.stroke();
-    }
-    speckle(g, S, r, 30000 * k * k, 74, 186, 0.12, 0.34, 1 * k, 2.4 * k);
-    stones(g, S, r, 110 * k * k, 2 * k, 6 * k, 150, 225);
-  } else if (kind === 'earth') {
-    blotches(g, S, r, 180, 30 * k, 110 * k, 0.11);
-    speckle(g, S, r, 20000 * k * k, 70, 184, 0.1, 0.3, 1 * k, 2.6 * k);
-    cracks(g, S, r, 90, 9, 2.2 * k, 44, 0.7);
-    cracks(g, S, r, 120, 4, 1.1 * k, 60, 0.5);
-    stones(g, S, r, 150 * k * k, 2.5 * k, 7 * k, 110, 190);
-  } else {                                                      // asphalt
-    blotches(g, S, r, 120, 40 * k, 150 * k, 0.1);
-    speckle(g, S, r, 46000 * k * k, 56, 204, 0.12, 0.36, 1 * k, 2.6 * k);
-    cracks(g, S, r, 16, 12, 1.6 * k, 30, 0.75);
-    blotches(g, S, r, 30, 20 * k, 60 * k, 0.14);
-  }
-  return c;
-}
-const tiles = new Map();
-const NRM_K = { grass: 2.0, meadow: 2.0, moss: 1.8, soil: 2.4, gravel: 3.4, snow: 1.6, sand: 2.0, earth: 2.8, asphalt: 1.8 };
-export function makeDetailImages(kind, size) {
-  const map = paintTile(kind, size);
-  return [map, normalFrom(map, NRM_K[kind] || 2)];
-}
-export function detailTile(kind, S = 1024) {
-  const key = kind + S;
-  if (!tiles.has(key)) {
-    const baking = bakeTile('detail', kind, S, images => replaceTile(tiles.get(key), images || makeDetailImages(kind, S)));
-    const [c, n] = makeDetailImages(kind, baking ? 128 : S);
-    tiles.set(key, { map: dataTex(c), normal: dataTex(n), size: TILE_M[kind] || 4 });
-  }
-  return tiles.get(key);
-}
+// ---------------------------------------------------------------- the tiles
+// Painted by tools/art/surfaces.ground.js, kept in the layers of js/surfaces.js. Colour x 4 is a multiplier that averages
+// 1; the other layer holds the slope (xy), roughness (z) and how open the spot lies (w: joints and roots are low).
+const kindOf = k => 'gnd_' + (GROUND['gnd_' + k] ? k : 'grass');
+const layerOf = name => { const s = (GROUND[name] || SURFACES[name])?.size || [9, 9]; return new THREE.Vector4(groundLayer(name), 1 / s[0], 1 / s[1], 0); };
+const COMMON = /* glsl */`
+  uniform sampler2DArray uSrfC, uSrfN;
+  vec4 gC(vec4 L, vec2 p) { vec4 c = texture(uSrfC, vec3(p * L.yz, L.x)); return vec4(c.rgb * 4.0, c.a); }
+  vec4 gN(vec4 L, vec2 p) { vec4 n = texture(uSrfN, vec3(p * L.yz, L.x)); return vec4(n.xy * 2.0 - 1.004, n.zw); }`;
+// scenery-worker.js still imports this; nothing is painted at run time any more
+export const makeDetailImages = () => [];
 
 // ---------------------------------------------------------------- the terrain material
 // o: { paint (painted colour map), splat (R dirt, G shore / water bed), surf: [ground kind, worn kind], pathColor,
-//      rockColor, res (tile px), edge (how ragged the dirt edge is) }
+//      rockColor, edge (how ragged the dirt edge is), gainA, gainB (how strong each tile shows), nrm, pathMix }
 export function groundMaterial(o) {
-  const A = detailTile(o.surf[0], o.res), B = detailTile(o.surf[1], o.res), R = detailTile('gravel', o.res);
   const mat = new THREE.MeshStandardMaterial({ map: o.paint, roughness: 0.95, metalness: 0 });
   const U = {
-    uSplat: { value: o.splat }, uDetA: { value: A.map }, uDetB: { value: B.map }, uNrmA: { value: A.normal }, uNrmB: { value: B.normal }, uDetR: { value: R.map },
-    uTile: { value: new THREE.Vector4(1 / A.size, 1 / B.size, 1 / R.size, o.edge ?? 0.5) },
+    ...groundUniforms, uSplat: { value: o.splat }, uLA: { value: layerOf(kindOf(o.surf[0])) }, uLB: { value: layerOf(kindOf(o.surf[1])) }, uLR: { value: layerOf('gnd_rock') }, uLD: { value: layerOf('_drift') },
     uPathCol: { value: new THREE.Color(o.pathColor) }, uRockCol: { value: new THREE.Color(o.rockColor || '#8a8478') },
-    uGain: { value: new THREE.Vector4(o.gainA ?? 1, o.gainB ?? 1, o.nrm ?? 0.55, o.pathMix ?? 0.3) },
+    uGain: { value: new THREE.Vector4(o.gainA ?? 0.85, o.gainB ?? 0.8, o.nrm ?? 0.9, o.pathMix ?? 0.3) }, uEdge: { value: o.edge ?? 0.5 },
   };
   mat.userData.uniforms = U;
   mat.onBeforeCompile = s => {
@@ -171,63 +49,190 @@ export function groundMaterial(o) {
       .replace('#include <project_vertex>', '#include <project_vertex>\n  vGPos = (modelMatrix * vec4(transformed, 1.0)).xyz; vGNrm = normalize(mat3(modelMatrix) * objectNormal);');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
       varying vec3 vGPos; varying vec3 vGNrm;
-      uniform sampler2D uSplat, uDetA, uDetB, uNrmA, uNrmB, uDetR; uniform vec4 uTile, uGain; uniform vec3 uPathCol, uRockCol;
-      float gDirt = 0.0, gRock = 0.0;`)
+      uniform sampler2D uSplat; uniform vec4 uLA, uLB, uLR, uLD, uGain; uniform vec3 uPathCol, uRockCol; uniform float uEdge; ${COMMON}
+      vec4 gBump = vec4(0.0, 0.0, 0.95, 1.0); float gWet = 0.0;`)
       .replace('#include <map_fragment>', `#include <map_fragment>
       {
         vec2 wp = vGPos.xz;
         vec3 sp = texture2D(uSplat, vMapUv).rgb;
-        vec3 dA = texture2D(uDetA, wp * uTile.x).rgb, dM = texture2D(uDetA, wp * uTile.x * 0.21 + 0.37).rgb, dB = texture2D(uDetB, wp * uTile.y).rgb;
-        float lumA = dot(dA, vec3(0.333));
-        // the worn edge: the splat value pushed about by the blades themselves and by a slower clump noise
-        gDirt = smoothstep(0.44, 0.56, sp.r + (lumA - 0.5) * uTile.w + (dM.g - 0.5) * uTile.w * 0.8);
+        // two slow washes of tone, turned against each other, so neither ever reads as a repeat
+        vec3 d1 = gC(uLD, wp).rgb, d2 = gC(uLD, vec2(wp.x * 0.27 - wp.y * 0.13, wp.x * 0.13 + wp.y * 0.27) + 3.1).rgb;
+        vec4 cA = gC(uLA, wp), cB = gC(uLB, wp + 1.7), nA = gN(uLA, wp), nB = gN(uLB, wp + 1.7);
+        // the worn edge wanders with the slow wash, and is cut by the ground itself: what stands high stays longest
+        float wander = (d1.g - 1.0) * 1.7 + (d2.r - 1.0) * 1.1;
+        float stand = (dot(cA.rgb, vec3(0.333)) - 0.9) * 0.34 - (nB.w - 0.8) * 0.3;
+        float k = sp.r + (wander - stand) * uEdge * 1.15;
+        float dirt = smoothstep(0.42, 0.56, k);
         vec3 base = diffuseColor.rgb;
-        vec3 cA = base * mix(vec3(1.0), dA * 2.0, uGain.x) * mix(1.0, dM.g * 2.0, 0.42);
-        vec3 cB = mix(base, uPathCol, uGain.w) * mix(vec3(1.0), dB * 2.0, uGain.y) * mix(1.0, dM.g * 2.0, 0.22);
-        // the blades at the edge stand a little dark against the dirt (their own shadow)
-        float lip = smoothstep(0.3, 0.5, sp.r) * (1.0 - gDirt);
-        cA *= 1.0 - lip * 0.2;
-        vec3 col = mix(cA, cB, gDirt);
-        // wet ground by the water: darker, cooler
-        col *= mix(vec3(1.0), vec3(0.72, 0.78, 0.8), smoothstep(0.25, 0.9, sp.g) * 0.7);
-        // steep ground is rock: banded, mapped from the side so it never smears
-        float slope = 1.0 - clamp(vGNrm.y, 0.0, 1.0);
-        gRock = smoothstep(0.2, 0.42, slope + (dM.r - 0.5) * 0.12);
-        if (gRock > 0.001) {
-          vec3 an = abs(vGNrm); float wx = an.x / max(1e-4, an.x + an.z);
-          vec3 dR = mix(texture2D(uDetR, vGPos.xy * uTile.z).rgb, texture2D(uDetR, vGPos.zy * uTile.z).rgb, wx);
-          float band = 0.86 + 0.14 * sin(vGPos.y * 3.1 + dM.g * 5.0) + 0.08 * sin(vGPos.y * 9.7 + wp.x * 0.3);
-          vec3 rock = mix(uRockCol, base, 0.25) * (dR * 2.0) * band;
-          col = mix(col, rock, gRock);
+        vec3 gA = base * 1.1 * mix(vec3(1.0), cA.rgb, uGain.x);
+        vec3 gB = mix(base, uPathCol, uGain.w) * mix(vec3(1.0), cB.rgb, uGain.y);
+        gA *= 1.0 - smoothstep(0.24, 0.44, k) * (1.0 - dirt) * 0.24;                        // the last tufts throw a little shade on the bare ground
+        gB = mix(gB, gB * vec3(0.9, 0.93, 0.84), (1.0 - smoothstep(0.55, 0.95, k)));          // and the bare ground is duller where they still hold it
+        vec3 col = mix(gA, gB, dirt) * mix(vec3(1.0), d1, 0.6) * mix(vec3(1.0), d2, 0.75);
+        gWet = smoothstep(0.2, 0.85, sp.g + (d1.g - 1.0) * 0.2);
+        col *= mix(vec3(1.0), vec3(0.66, 0.72, 0.75), gWet * 0.8);                               // wet ground by the water: darker, cooler, smoother
+        gBump = mix(nA, nB, dirt); gBump.xy *= uGain.z;
+        // steep ground is rock: laid in beds, mapped from the side so it never smears
+        float rock = smoothstep(0.2, 0.4, 1.0 - clamp(vGNrm.y, 0.0, 1.0) + (nA.w - 0.8) * 0.12);
+        if (rock > 0.001) {
+          vec3 an = abs(vGNrm); float side = smoothstep(0.35, 0.65, an.x / max(1e-4, an.x + an.z));
+          vec3 cR = mix(gC(uLR, vec2(vGPos.x, -vGPos.y)).rgb, gC(uLR, vec2(vGPos.z + 2.3, -vGPos.y)).rgb, side);
+          col = mix(col, mix(uRockCol, base, 0.22) * cR * mix(vec3(1.0), d1, 0.7), rock); gBump.xy *= 1.0 - rock;
         }
         diffuseColor.rgb = col;
       }`)
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-      {
-        vec2 wp = vGPos.xz;
-        vec2 nA = texture2D(uNrmA, wp * uTile.x).xy * 2.0 - 1.0, nB = texture2D(uNrmB, wp * uTile.y).xy * 2.0 - 1.0;
-        vec2 dn = mix(nA, nB, gDirt) * (1.0 - gRock) * uGain.z;
-        normal = normalize(normal + mat3(viewMatrix) * vec3(dn.x, 0.0, dn.y));
-      }`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, 0.82, gDirt * 0.5);');
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize(normal + mat3(viewMatrix) * vec3(gBump.x, 0.0, gBump.y));')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(gBump.z, 0.42, gWet * 0.7);')
+      .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n  reflectedLight.indirectDiffuse *= gBump.w; reflectedLight.indirectSpecular *= gBump.w;');
   };
-  mat.customProgramCacheKey = () => 'aotd-ground3';
+  mat.customProgramCacheKey = () => 'aotd-ground4';
   return mat;
 }
 
-// a paving material gets grit and a slow change of tone, so cobbles hold up close and never show their repeat
-export function paveDetail(mat, res = 1024) {
-  const D = detailTile('gravel', res), M = detailTile('soil', res);
+// ---------------------------------------------------------------- paving
+// One material per kind, whatever town or road it lies in: what differs comes with the mesh (scenery-ground.js):
+//   aPv (vec4)  a road: metres along it, metres across, half its width, 0
+//               a disc: x, z from the middle, its radius, 1        a rectangle: x, z from the middle, half x, 2 + half z
+//   aInk (vec4) the colour of the inlaid stones, and what is laid there (0 nothing, 1 rings, 2 the town's own square: setSquare())
+export const PAVE = {
+  cobble: { tile: 'pave_cobble', color: '#94866e', ink: 1 }, pave: { tile: 'pave_flag', color: '#928977', ink: 1 },
+  plank: { tile: 'pave_plank', color: '#94704a', ink: 2 }, asphalt: { tile: 'gnd_asphalt', color: '#5a5b60', ink: 0 },
+};
+// The square of the town on show: its emblem, sectors and worn lanes (scenery-marks.js). Shared by every paving material;
+// scenery-tiles.js sets it when a place is shown.
+const white = () => new THREE.Color(1, 1, 1);
+const square = { uMark: { value: null }, uSq: { value: new THREE.Vector4(1, 0, 0, 0) }, uRing: { value: new THREE.Vector3(1, 1, 1) }, uMA: { value: new THREE.Vector4() }, uMB: { value: new THREE.Vector4() }, uMF: { value: new THREE.Vector4() },
+  uInkA: { value: white() }, uInkB: { value: white() }, uInkF: { value: white() }, uInkR: { value: white() }, uAlt: { value: white() }, uTrim: { value: new THREE.Vector4() } };
+square.uMark.value = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); square.uMark.value.needsUpdate = true;
+let squareKey = '';
+export function setSquare(o) {                                                               // { style, R, lanes, seed }
+  const key = JSON.stringify(o); if (key === squareKey) return; squareKey = key;
+  const S = SQUARES[o.style] || SQUARES.hub, d = drawSquare({ ...o, style: SQUARES[o.style] ? o.style : 'hub' }), t = new THREE.CanvasTexture(d.canvas);
+  t.flipY = false; t.anisotropy = 4; t.colorSpace = THREE.NoColorSpace; square.uMark.value.dispose(); square.uMark.value = t;
+  const tile = (u, [, name, fine]) => { u.value.copy(layerOf(name)); u.value.y *= fine; u.value.z *= fine; };
+  tile(square.uMA, S.a); tile(square.uMB, S.b); if (S.field) square.uMF.value.copy(layerOf(S.field[1]));
+  square.uInkA.value.set(S.a[0]); square.uInkB.value.set(S.b[0]); square.uInkR.value.set(S.ink); square.uInkF.value.set(S.field ? S.field[0] : '#fff');
+  const a = square.uAlt.value.set(S.alt), l = a.r * 0.21 + a.g * 0.72 + a.b * 0.07; a.multiplyScalar(1 / l);      // a hue, no lighter and no darker
+  square.uSq.value.set(0.5 / d.half, d.n, S.field ? 1 : 0, 0); square.uRing.value.set(d.r0, d.r1, d.r2); square.uTrim.value.set(S.a[3], S.b[3], S.straw, S.moss);
+}
+// the weakest machines: the tile's colour and nothing else
+export function paveSimple(mat, kind) {
+  const D = PAVE[kind] || PAVE.cobble, U = { uSrfC: groundUniforms.uSrfC, uLP: { value: layerOf(D.tile) } };
+  mat.color.set(D.color);
   mat.onBeforeCompile = s => {
-    s.uniforms.uDetP = { value: D.map }; s.uniforms.uDetM = { value: M.map };
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGPos;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\n  vGPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGPos; uniform sampler2D uDetP, uDetM;')
-      .replace('#include <map_fragment>', `#include <map_fragment>
-      { vec2 wp = vGPos.xz; float fine = texture2D(uDetP, wp * 1.9).g, slow = texture2D(uDetM, wp * 0.047 + 0.21).g, mid = texture2D(uDetM, wp * 0.31).g;
-        diffuseColor.rgb *= mix(1.0, fine * 2.0, 0.2) * mix(1.0, slow * 2.0, 0.55) * mix(1.0, mid * 2.0, 0.3); }`);
+    Object.assign(s.uniforms, U);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aPv; varying vec2 vPv;').replace('#include <project_vertex>', `#include <project_vertex>\n  vPv = ${kind === 'plank' ? 'aPv.w < 0.5 ? aPv.yx : aPv.xy' : '(modelMatrix * vec4(transformed, 1.0)).xz'};`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vPv; uniform sampler2DArray uSrfC; uniform vec4 uLP;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb *= texture(uSrfC, vec3(vPv * uLP.yz, uLP.x)).rgb * 4.0;');
   };
-  mat.customProgramCacheKey = () => 'aotd-pave3';
+  mat.customProgramCacheKey = () => 'aotd-pave-simple' + (kind === 'plank');
+  return mat;
+}
+export function paveSurface(mat, kind) {
+  const D = PAVE[kind] || PAVE.cobble, wood = kind === 'plank', tar = kind === 'asphalt';
+  mat.color.set(D.color);
+  const U = { ...groundUniforms, ...square, uLP: { value: layerOf(D.tile) }, uLK: { value: layerOf('pave_band') }, uLL: { value: layerOf('gnd_litter') }, uLS: { value: layerOf('gnd_soil') }, uLD: { value: layerOf('_drift') } };
+  mat.onBeforeCompile = s => {
+    Object.assign(s.uniforms, U);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aPv, aInk; varying vec3 vGPos; varying vec4 vPv, vInk;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\n  vGPos = (modelMatrix * vec4(transformed, 1.0)).xyz; vPv = aPv; vInk = aInk;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec3 vGPos; varying vec4 vPv, vInk; uniform vec4 uLP, uLK, uLL, uLS, uLD, uSq, uMA, uMB, uMF, uTrim; uniform vec3 uRing, uInkA, uInkB, uInkF, uInkR, uAlt; uniform sampler2D uMark; ${COMMON}
+      vec4 gBump = vec4(0.0, 0.0, 0.9, 1.0);`)
+      .replace('#include <color_fragment>', `
+      {
+        vec2 wp = vGPos.xz, p = wp; mat2 turn = mat2(1.0);
+        float kind = min(vPv.w, 2.0), edge = vColor.a, wear = 0.0, rad = length(vPv.xy), cut = 0.0;
+        vec3 d1 = gC(uLD, wp + 4.0).rgb, d2 = gC(uLD, vec2(wp.x * 0.31 + wp.y * 0.19, wp.y * 0.31 - wp.x * 0.19)).rgb;
+        ${wood ? `
+        if (kind < 0.5) { p = vPv.yx; vec2 t = normalize(vec2(dFdx(vPv.y), dFdy(vPv.y)) + 1e-6); vec2 ax = normalize(vec2(dot(t, vec2(dFdx(wp.x), dFdy(wp.x))), dot(t, vec2(dFdx(wp.y), dFdy(wp.y)))) + 1e-6); turn = mat2(ax, vec2(-ax.y, ax.x)); }                    // a road's boards lie across it
+        else if (kind < 1.5) { float n = 0.785398, a = atan(vPv.y, vPv.x), q = floor(a / n + 0.5) * n, c = cos(q), z = sin(q); turn = mat2(-z, c, -c, -z); p = vPv.xy * turn; p.x += q * 3.0; float off = abs(a - q); cut = smoothstep(0.045, 0.02, rad * sin(max(0.0, n * 0.5 - off))); }   // a round deck: eight fields of boards
+        else p = vPv.xy;` : tar ? '' : `
+        p += ${kind === 'pave' ? '0.05' : '0.16'} * sin(wp.yx * 0.61 + 1.0) + ${kind === 'pave' ? '0.012' : '0.05'} * sin(wp.yx * 1.9);                          // no mason lays a square to a ruler`}
+        ${D.ink ? `
+        // what lies here: which tile, laid which way, in which colour. All of it is settled before the one fetch
+        vec2 gx = dFdx(p), gy = dFdy(p), wx = dFdx(wp), wy = dFdy(wp), q = vPv.xy; vec4 L = uLP; vec3 base = diffuseColor.rgb * vColor.rgb, tone = vec3(1.0), mk = vec3(0.0); float laid = 0.0, gloss = -1.0, soft = 0.0, sett = 0.0;
+        bool own = vInk.w > 1.5, inlaid = false;
+        if (own) mk = texture2D(uMark, q * uSq.x + 0.5).rgb;
+        ${wood ? '' : `
+        if (vInk.w > 0.5) {
+          const float W = 0.5; vec2 kuv = vec2(-1.0), kx = vec2(1.0, 0.0); float R = vPv.z, an = atan(q.y, q.x);
+          if (own && uSq.z > 0.5) { L = uMF; p = wp; gx = wx; gy = wy; base = uInkF; soft = 1.0; }
+          if (kind > 1.5) {                                                                      // a square's border runs along its sides
+            vec2 h = vec2(vPv.z, vPv.w - 2.0), e = h - abs(q); R = min(h.x, h.y);
+            float b = e.x < e.y ? e.x : e.y, at = b < 1.7 ? 1.15 : 2.6; if (abs(b - at) < W * 0.5) { kuv = vec2(e.x < e.y ? q.y : q.x, b - at + W * 0.5); kx = e.x < e.y ? vec2(0.0, 1.0) : vec2(1.0, 0.0); }
+            R = min(R * 0.56, 9.0);
+          }
+          vec3 rr = own ? uRing : vec3(R - (kind > 1.5 ? 0.0 : 0.9), R * 0.66, max(1.7, R * 0.3));
+          float at = rad > (rr.x + rr.y) * 0.5 ? rr.x : rad > (rr.y + rr.z) * 0.5 ? rr.y : rr.z;
+          if (kuv.x < 0.0 && kuv.y < 0.0 && abs(rad - at) < W * 0.5) { float N = floor(6.2832 * at / 2.4 + 0.5); kuv = vec2(an / 6.2832 * N * 2.4, rad - at + W * 0.5); kx = vec2(-q.y, q.x) / rad; }
+          if (own && uSq.y > 0.5 && rad > rr.z && rad < rr.y && kuv.y < 0.0) {
+            // the sectors: each is laid square to its own middle line, every other one in rows of setts, with a course between them
+            float step8 = 6.2832 / uSq.y, sec = floor(an / step8 + 0.5), a = an - sec * step8, qa = sec * step8, half8 = step8 * 0.5; vec2 dir = vec2(cos(qa), sin(qa)), per = vec2(-dir.y, dir.x);
+            float o = rad * sin(half8 - abs(a));
+            if (o < W * 0.5) { float ea = qa + sign(a) * half8; kx = vec2(cos(ea), sin(ea)); kuv = vec2(dot(q, kx), W * 0.5 + sign(a) * -o); }
+            else {
+              mat2 M = mat2(per.x, dir.x, per.y, dir.y); vec2 s = M * q; turn = mat2(per, dir); gx = M * wx; gy = M * wy;
+              if (mod(sec, 2.0) > 0.5) { L = uLK; float row = floor(s.y / 0.5); s.x += row * 0.93 + sec * 3.7; sett = 1.0 + fract(sin(row * 12.99 + floor(s.x / 2.4) * 78.23) * 437.58); tone = mix(vec3(1.0), uAlt, 0.5) * 0.97; } else { s += sec * 5.3; tone = mix(vec3(1.0), uAlt, -0.12) * 1.03; }
+              p = s;
+            }
+          }
+          if (kuv.y >= 0.0) { L = uLK; p = kuv; turn = mat2(kx, vec2(-kx.y, kx.x)); mat2 M = transpose(turn); gx = M * wx; gy = M * wy; base = own ? uInkR : vInk.rgb; tone = vec3(1.0); laid = 1.0; soft = 0.0; }
+        }`}
+        if (own) {                                                                               // the emblem, set in with a joint all round it
+          float m = max(mk.r, mk.g);
+          if (m > 0.5) { bool second = mk.g > mk.r; L = second ? uMB : uMA; p = q; gx = wx; gy = wy; turn = mat2(1.0); base = mix(second ? uInkB : uInkA, base, clamp(0.1 + (d1.g - 1.0) * 1.7 + (d2.b - 1.0) * 1.2 + mk.b * 0.3, 0.04, 0.6)); gloss = second ? uTrim.y : uTrim.x; tone = vec3(1.0); inlaid = true; laid = 1.0; soft = 0.0; }
+          cut = max(inlaid ? 0.0 : cut, smoothstep(0.34, 0.12, abs(m - 0.5)) * 0.8);
+        }
+        gx *= L.yz; gy *= L.yz;
+        vec4 c = textureGrad(uSrfC, vec3(p * L.yz, L.x), gx, gy), n = textureGrad(uSrfN, vec3(p * L.yz, L.x), gx, gy); c.rgb *= 4.0; n.xy = n.xy * 2.0 - 1.004;` : `
+        vec4 c = gC(uLP, p), n = gN(uLP, p); vec3 base = diffuseColor.rgb * vColor.rgb, tone = vec3(1.0), mk = vec3(0.0); float laid = 0.0, gloss = -1.0, soft = 0.0, sett = 0.0; const bool own = false, inlaid = false;`}
+        ${tar ? `float id = 0.5;
+        { vec2 g = wp / 4.3, i = floor(g), h = fract(sin(vec2(dot(i, vec2(127.1, 311.7)), dot(i, vec2(269.5, 183.3)))) * 43758.5453), e = abs(g - i - 0.3 - 0.4 * h) - (0.1 + 0.16 * h.yx); float m = max(e.x, e.y) * 4.3 + (c.g - 1.0) * 0.03, on = step(0.8, fract(h.x * 7.3 + h.y * 3.1)), pa = on * smoothstep(0.02, -0.02, m); c.rgb *= mix(vec3(1.0), vec3(0.72, 0.73, 0.76), pa) * (1.0 - on * 0.4 * smoothstep(0.05, 0.0, abs(m))); }      // squares of newer tar`: `
+        // every stone has its number: a slow wave runs through them, so the same stone a tile further on has another tone
+        float id = inlaid || soft > 0.5 ? 0.5 : sett > 0.5 ? fract(c.a + sett) * 0.9 + 0.1 : c.a, ph = sin(6.2832 * (id * 3.0 + d2.g * 1.7 + wp.x * 0.031)), ph2 = sin(6.2832 * (id * 7.0 + d1.g * 1.3 - wp.y * 0.027));
+        c.rgb *= (1.0 + ph * ${wood ? '0.12' : '0.13'}) * (1.0 + vec3(0.05, 0.0, -0.06) * ph2);
+        n.xy += vec2(ph, ph2) * ${wood ? '0.02' : '0.045'};`}
+        n.xy = turn * n.xy;
+        c.rgb *= mix(tone, tone * 0.25, cut);
+        // feet and wheels: two lanes down a road, a wandering track over a square. Worn stone is paler and smoother
+        float lane = kind < 0.5 ? smoothstep(0.42, 0.1, abs(abs(vPv.y) / vPv.z - 0.34)) : smoothstep(1.02, 1.3, d1.r * 0.6 + d2.r * 0.55);
+        float rim = kind < 0.5 ? smoothstep(0.55, 1.05, abs(vPv.y) / vPv.z) : kind < 1.5 ? smoothstep(0.72, 1.02, rad / vPv.z) : smoothstep(3.0, 0.4, min(vPv.z - abs(vPv.x), vPv.w - 2.0 - abs(vPv.y)));
+        wear = max(lane * (1.0 - rim * 0.7) * (own ? 0.4 : 1.0), smoothstep(0.15, 0.85, mk.b + (d1.g - 1.0) * 0.9));
+        if (gloss > 0.0) n.z = mix(gloss, n.z, 0.35);
+        c.rgb *= 1.0 + wear * ${tar ? '-0.12' : '0.1'}; n.z -= wear * 0.14;
+        float open = smoothstep(0.5, 0.86, n.w), shut = 1.0 - open;
+        vec3 col = base * c.rgb * mix(vec3(1.0), d1, 0.75) * mix(vec3(1.0), d2, 0.75);
+        ${tar ? '' : `
+        // the joints: moss where it is quiet, damp in the low places
+        float quiet = clamp((own ? uTrim.w * 0.5 - 0.12 : 0.0) + rim * 0.8 + (d2.b - 1.0) * 2.4 + (d1.g - 1.0) * 1.2 - wear * 0.5 + 0.1, 0.0, 1.0);
+        if (own) col = mix(col, vec3(0.3, 0.225, 0.14) * (0.7 + 0.3 * c.rgb), smoothstep(0.12, 0.7, mk.b + (d1.g - 1.0) * 0.9) * (0.46 + shut * 0.4) * (1.0 - laid * 0.55));      // feet bring the road in with them
+        float mossy = (1.0 - soft) * quiet * smoothstep(0.35 + 0.4 * (1.0 - quiet), 0.95, shut + quiet * 0.35 + (d1.g - 1.0));
+        col = mix(col, vec3(0.115, 0.15, 0.05) * (0.75 + 0.5 * c.g), mossy * ${wood ? '0.55' : '0.8'});`}
+        float damp = smoothstep(0.16, 0.42, (1.0 - d1.r) + (1.0 - d2.b) * 0.7 + shut * 0.12) * (1.0 - wear * 0.6);
+        col *= mix(vec3(1.0), vec3(0.68, 0.72, 0.76), damp); n.z = mix(n.z, 0.45, damp * 0.75);
+        ${wood ? '' : `
+        // the lowest places hold a puddle after rain: a dark wet rim, and the sky lying in the middle
+        vec2 pq = wp * 0.052; vec3 lo = texture(uSrfC, vec3(pq + pq.yx * vec2(0.3, -0.3), uLD.x), 3.5).rgb * 4.0;
+        float low = (1.0 - lo.g) + (1.0 - lo.b) * 0.7 + (1.0 - d1.r) * 0.16 - open * 0.012 - wear * 0.05 - rim * 0.1;
+        float wetrim = smoothstep(0.13, 0.2, low), pool = smoothstep(0.2, 0.215, low);
+        col *= 1.0 - wetrim * 0.2; col = mix(col, col * 0.55 + vec3(0.075, 0.095, 0.115), pool * 0.75); n = mix(n, vec4(0.0, 0.0, 0.08, 1.0), pool * 0.92);`}
+        // leaves and straw that blew in, thickest along the edges
+        vec4 l = gC(uLL, wp + 2.0); float lit = l.a * smoothstep(${tar ? '0.72, 1.0' : '0.5, 0.8'}, rim * 0.45 + d2.g * 0.5 + (d1.b - 1.0) * 1.2);
+        if (lit > 0.01) { vec4 ln = gN(uLL, wp + 2.0); col = mix(col, vec3(0.27, 0.16, 0.06) * l.rgb, lit); n = mix(n, ln, lit); }
+        if (own && uTrim.z > 0.0) { vec4 st = gC(uLL, vec2(wp.x * 0.34 + wp.y * 0.12, wp.y * 2.1 - wp.x * 0.7)); float sw = st.a * uTrim.z * smoothstep(0.5, 0.95, (d2.r - 1.0) * 2.6 + (d1.g - 1.0) * 2.4 + 0.42); col = mix(col, vec3(0.46, 0.32, 0.12) * st.rgb, sw * 0.9); }
+        // the edge: stones go missing one by one and earth lies between the last of them; here and there one is gone further in
+        float gone = edge + (id - 0.5) * 0.62 + (open - 0.6) * 0.34 + (d1.g - 1.0) * 0.6;
+        ${tar || wood ? '' : `float hole = (1.0 - max(laid, soft)) * step(0.004, id) * smoothstep(0.03, 0.02, id) * smoothstep(1.06, 1.17, d2.g) * smoothstep(0.55, 0.7, n.w);
+        if (hole > 0.01) { vec3 so = gC(uLS, wp).rgb; col = mix(col, vec3(0.105, 0.07, 0.038) * so, hole); n = mix(n, vec4(0.0, 0.0, 0.95, 0.75), hole); }`}
+        diffuseColor.rgb = col; diffuseColor.a *= smoothstep(0.4, 0.62, gone) * smoothstep(0.0, 0.08, edge);
+        gBump = n;
+      }`)
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize(normal + mat3(viewMatrix) * vec3(gBump.x, 0.0, gBump.y));')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = clamp(gBump.z, 0.08, 1.0);')
+      .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n  reflectedLight.indirectDiffuse *= gBump.w; reflectedLight.indirectSpecular *= gBump.w;');
+  };
+  mat.customProgramCacheKey = () => 'aotd-pave5' + kind;
   return mat;
 }
 

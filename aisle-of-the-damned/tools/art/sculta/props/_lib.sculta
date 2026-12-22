@@ -1,0 +1,10 @@
+# Shared macros of the set dressing (tools/art/propkit.py puts this file in front of every other .sculta here).
+# A part is called <prop>__<part>; its material is "<surface>:<palette colour>:<flags>" (propkit.PAL, Piece flags).
+def bb(sx,sy,sz,b=0.02)=box(sx,sy,sz)|bevel(all,b)
+def bt(sx,sy,sz,b=0.02)=box(sx,sy,sz)|bevel(top_rim,b)
+def bv(sx,sy,sz,b=0.02)=box(sx,sy,sz)|bevel(vertical,b)
+def post(h,w=0.1,b=0.02)=box(w,w,h,z0=0)|bevel(vertical,b)
+def ring(ro,ri,h,n=12)=pipe(ro,ri,h,segs=n)
+def rod(r,h,n=6)=cyl(r,h,segs=n)
+def rodx(r,h,n=6)=cyl(r,h,segs=n,axis=x)
+def rody(r,h,n=6)=cyl(r,h,segs=n,axis=y)

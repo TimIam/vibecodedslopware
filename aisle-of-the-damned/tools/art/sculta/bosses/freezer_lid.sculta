@@ -1,0 +1,7 @@
+lid = box(2.82, 1.72, 0.20, z0=0.0) | bevel(vertical, 0.23, segs=3) | bevel(top_rim, 0.07, segs=2) | cut(sphere(0.9), at=(0.72, 0.35, 1.02)) | cut(sphere(0.6), at=(-0.9, -0.5, 0.735)) | mat("enamel", color=(0.9,0.85,0.7))
+band = box(2.85, 1.75, 0.07, z0=0.03) | bevel(vertical, 0.24, segs=3) | cut(box(2.6, 1.5, 0.5, z0=-0.2)) | mat("trim", color=(0.7,0.7,0.7))
+gasket = box(2.62, 1.52, 0.06, z0=-0.06) | bevel(vertical, 0.18, segs=2) | cut(box(2.38, 1.28, 0.3, z0=-0.2)) | mat("dark", color=(0.2,0.2,0.2))
+liner = box(2.36, 1.26, 0.06, z0=-0.05) | bevel(vertical, 0.12, segs=2) | bevel(bottom_rim, 0.03) | mat("enamel", color=(0.9,0.85,0.7))
+grip = box(0.86, 0.10, 0.10) | bevel(all, 0.03) | move(0, -0.96, 0.10) | mat("trim", color=(0.7,0.7,0.7))
+posts = box(0.10, 0.16, 0.08) | move(0.34, -0.89, 0.10) | mirror(x) | mat("trim", color=(0.7,0.7,0.7))
+hinge = box(0.22, 0.10, 0.16) | bevel(all, 0.02) | move(0.82, 0.88, 0.05) | mirror(x) | mat("dark", color=(0.2,0.2,0.2))

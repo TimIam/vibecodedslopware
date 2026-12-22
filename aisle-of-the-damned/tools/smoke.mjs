@@ -377,6 +377,16 @@ try {
     const A = window.__ad, item = A.G.char.bag.slots[26];
     return A.net._net()._world().items[item.netId]?.slot === 26;
   }));
+  // general button styles once pushed the lit pet-bar icons out of their frames and shrank the autocast ring
+  const pb = await ev(() => {
+    const bar = document.querySelector('#petbar'), hid = bar.hidden, box = document.createElement('div');
+    box.className = 'pslots'; box.innerHTML = ['on', 'auto'].map(c => `<button class="pslot ${c}"><span class="k">1</span><svg viewBox="0 0 1 1"></svg><div class="cd"></div><i class="ring"></i></button>`).join('');
+    bar.hidden = false; bar.append(box);
+    const [on, auto] = [...box.children].map(b => { const r = b.getBoundingClientRect(), i = b.querySelector('svg').getBoundingClientRect(), g = b.querySelector('.ring').getBoundingClientRect(); return { w: r.width, dx: i.x - r.x, dy: i.y - r.y, ring: g.width }; });
+    box.remove(); bar.hidden = hid;
+    return { on, auto };
+  });
+  check('pet bar: a lit icon stays in its frame and the autocast ring goes around the button', pb.on.w > 0 && Math.abs(pb.on.dx) < 1 && Math.abs(pb.on.dy) < 1 && pb.auto.ring > pb.auto.w, JSON.stringify(pb));
   report.models.missing.push(...await ev(() => window.__ad.models.missing));
   check('every requested model loaded', report.models.missing.length === 0, JSON.stringify(report.models));
 } catch (e) {

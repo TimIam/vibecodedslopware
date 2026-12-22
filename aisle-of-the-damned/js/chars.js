@@ -31,6 +31,8 @@
 // Bone axes (all rest rotations are identity under the root): X = the character's left, Y = behind, Z = up.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { applySurface, surfaceKey } from './surfaces.js';
+import { loadLegends, legendModel } from './legend-models.js';
 
 export const isChar = name => /^(hero|staff|customer)_/.test(name);
 
@@ -74,9 +76,10 @@ const HOLD = {
   bell: [28, 18, 0, 92, 0, 0.2],
   pen: [22, 7, 24, 96, 0, 0.2],
   light: [14, 9, 16, 70, 0, 0.3],
+  wand: [12, 17, 2, 66, 0, 0.3],
   dagger: [14, 15, 12, 62, 0, 0.5],
   hang: [2, 9, 0, 10, 0, 0.8],
-  hip: [-14, 34, -40, 96, 0, 0.3],
+  hip: [-20, 40, 58, 96, 0, 0.2],
   bow: [30, 16, 4, 52, 0, 0.12],
   lute: [8, 12, 6, 40, 0, 0.3],
   lantern: [30, 16, 0, 80, 0, 0.15],
@@ -86,7 +89,7 @@ const HOLD = {
 const LOCK = {
   weapon: [30, 10, 0, 0.85], staff: [5, 5, 0, 0.95], shield: [-6, 0, 30, 0.95], shoulder: [-58, 12, 0, 0.9],
   clipboard: [0, 0, -24, 0.9], megaphone: [-14, 0, -6, 0.9], basket: [0, 0, 0, 0.95], bell: [0, 0, 0, 0.5],
-  pen: [-24, 0, 0, 0.8], light: [10, 0, -10, 0.9], dagger: [38, 12, 0, 0.8], bow: [8, 8, 20, 0.95], lute: [14, 12, 0, 0.9],
+  pen: [24, 34, 0, 0.8], light: [10, 0, -10, 0.9], wand: [36, 30, 0, 0.85], dagger: [38, 12, 0, 0.8], bow: [8, 8, 20, 0.95], lute: [14, 12, 0, 0.9],
   lantern: [0, 0, 0, 0.95],
 };
 // Per model: what each hand holds, how it attacks and casts, and its idle business.
@@ -115,6 +118,16 @@ const DEFAULT_STYLE = { R: 'free', L: 'free', attack: 'punch' };
 // Attacks: a wind-up pose and a strike pose; the controller blends base -> wind -> strike -> base.
 // dur = seconds (default 0.46). P[SPIN] turns the whole body (a full 360 comes back to where it started).
 const ATTACKS = {
+  price: { // Stocker's price gun: lift the left wrist, punch forward, kick back.
+    wind(P) { arm(P, 'L', 32, 19, 12, 78, -17); add(P, 'chest', -4, 0, 12); },
+    strike(P, k, x) { arm(P, 'L', 70, 7, 12, 15, -10 * Math.sin(x * 16)); add(P, 'chest', 5, 0, -14); add(P, 'head', -3, 0, 10); },
+    dur: .47,
+  },
+  ringBell: {
+    wind(P) { arm(P, 'R', 48, 45, 0, 91, 24); add(P, 'chest', -8, 0, -12); },
+    strike(P, k, x) { arm(P, 'R', 82, 21, 10, 21, 27 * Math.sin(21 * x)); add(P, 'chest', 8, 0, 9); },
+    dur: .68, hold: .78,
+  },
   chop: {
     wind(P) { arm(P, 'R', 150, 22, 0, 86, -20); add(P, 'chest', -8, 0, -20); add(P, 'spine', -4, 0, -8); add(P, 'head', 4, 0, 14); },
     strike(P) { arm(P, 'R', 58, 4, 26, 14, 20); add(P, 'chest', 18, 0, 24); add(P, 'spine', 8, 0, 8); add(P, 'head', -10, 0, -16); P[DY] -= 0.1; P[DZ] -= 0.05; lunge(P, 'L', 22); },
@@ -382,6 +395,7 @@ const CASTS = {
 };
 // Which attack a class skill plays when it goes off (classes.js ids), and how its cast is channelled.
 const ABILITY = {
+  guest_list: 'bash', override: 'ward',
   // bouncer
   shield_bash: 'bash', velvet_rope: 'lasso', not_on_the_list: 'objection', escort_out: 'shove', bum_rush: 'charge', hold_the_line: 'roar',
   // butcher
@@ -431,16 +445,19 @@ const PART_OF = { main_hand: 'p_prop_main', off_hand: 'p_prop_off', ranged: 'p_p
 const OWN_SHOULDERS = new Set(['bouncer', 'butcher', 'shift_lead']);
 const TWO_HANDED = new Set(['great_weapon', 'staff', 'bow']);
 // How a hand holds a plain kit weapon, and the attack / cast that goes with it when it differs from the class's own.
-const KIT_HOLD = { sword: 'weapon', mace: 'weapon', dagger: 'dagger', wand: 'light', tome: 'clipboard', relic: 'lantern', bow: 'bow', thrown: 'weapon', lute: 'lute', drum: 'megaphone' };
+// (great_weapon has no entry: the butcher shoulders it and the wrangler leans on it, so the class's own hold stays.)
+const KIT_HOLD = { staff: 'staff', shield: 'shield', horn: 'megaphone', sword: 'weapon', mace: 'weapon', dagger: 'dagger', wand: 'wand', tome: 'clipboard', relic: 'lantern', bow: 'bow', thrown: 'weapon', lute: 'lute', drum: 'megaphone' };
 const KIT_ATTACK = { bow: 'shoot' };
 const KIT_CAST = { lute: 'strum', drum: 'drum' };
 // Where a weapon that is not in a hand hangs: bone, position (m, at scale 1, from the bone), attitude (degrees, X Y Z).
 const MOUNT = {
   hip: { bone: 'hips', pos: [0.235, 0.02, 0.0], rot: [-168, 0, 6],       // grip up at the belt, the blade down along the thigh
     by: { mace: { pos: [0.245, 0.02, -0.44], rot: [-10, 0, 6] } } },      // a mace hangs by its head from a belt loop, the haft down
-  back: { bone: 'chest', pos: [-0.02, 0.24, 0.0], rot: [0, 40, 90] },      // flat across the back, clear of the coat, its top below a hat brim
+  back: { bone: 'chest', pos: [-0.02, 0.24, 0.0], rot: [0, 40, 90],      // flat across the back, clear of the coat, its top below a hat brim
+    by: { thrown: { bone: 'hips', pos: [0.245, -0.03, -0.02], rot: [-168, 0, 8] } } },      // small things hang at the belt, where they show from the front
 };
-const REGIONS = ['none', 'chest', 'legs', 'feet', 'hands', 'waist', 'head', 'shoulders', 'main_hand', 'off_hand', 'ranged', 'instrument'];
+const REGIONS = ['none', 'chest', 'legs', 'feet', 'hands', 'waist', 'head', 'shoulders', 'main_hand', 'off_hand', 'ranged', 'instrument', 'glow'];      // glow: no slot, the parts of a model that shine (charlib.py economise)
+const GLOW = 12;
 const SLOT_REGION = Object.fromEntries(REGIONS.map((r, i) => [r, i]));
 // What a slot looks like by the rarity of what is in it: [base brightness, base saturation, trim colour (null = as
 // painted), how much of the trim it takes, glow]. An empty slot is plain, worn cloth.
@@ -462,7 +479,20 @@ const _c = new THREE.Color();
 // Every character material gets (a) a soft rim that lifts the silhouette off the ground under the high camera and
 // (b) the gear style: geometry carries its gear slot in uv.x and "is trim" in uv.y (charlib.py); per material two
 // small uniform arrays say how each slot is drawn. Shared materials (staff, customers) use the neutral defaults.
-const NEUTRAL = { a: { value: REGIONS.map(() => new THREE.Vector4(1, 1, 1, 0)) }, b: { value: REGIONS.map(() => new THREE.Vector4(1, 1, 0, 0)) } };
+const NEUTRAL = { a: { value: REGIONS.map(() => new THREE.Vector4(1, 1, 1, 0)) }, b: { value: REGIONS.map((r, i) => new THREE.Vector4(1, 1, i === GLOW ? 1 : 0, 0)) } };
+// Characters wear the shared surfaces (js/surfaces.js), projected from the rest pose so nothing swims when a limb
+// bends. Tiles are made for walls: a hero is 110 px tall, so each surface gets its own scale (tiles per metre
+// multiplied: under 1 = coarser), bump strength and share of the tile's colour here; the slow drift of tone across a wall would crawl over someone who walks, so it is off,
+// and what shows where a tile wears through is a darker metal, not rust.
+const WEAR = { cloth: [1.7, 0.45, 0.5], leather: [1.5, 0.55, 0.45], skin: [1, 0.35, 0.6], fur: [1.3, 0.6, 0.6], iron: [1.1, 0.7, 0.8], brass: [1.1, 0.7, 0.8] };
+function wearSurface(sh, name) {
+  if (!applySurface(sh, name, true)) return;
+  const [k, bump, col] = WEAR[name.replace(/^srfw_/, '')] || [1, 1, 1], a = sh.uniforms.uSrfA.value, b = sh.uniforms.uSrfB.value;
+  sh.uniforms.uSrfA = { value: new THREE.Vector4(a.x, a.y * k, a.z * k, a.w * bump) };
+  sh.uniforms.uSrfB = { value: new THREE.Vector4(0, b.y, 0.6, b.y) };
+  sh.uniforms.uSrfU = { value: new THREE.Color('#54443a') };
+  sh.fragmentShader = sh.fragmentShader.replace('diffuseColor.rgb = mix(diffuseColor.rgb * srfCol.rgb', `srfCol = mix( vec4( 1.0, 1.0, 1.0, 0.0 ), srfCol, ${col.toFixed(2)} ); diffuseColor.rgb = mix(diffuseColor.rgb * srfCol.rgb`);
+}
 const gearU = new WeakMap();      // material -> { a: { value: [vec4 trim rgb + mix] }, b: { value: [vec4 brightness, saturation, glow, 0] } }
 const rimmed = new WeakSet();
 function onCompile(sh) {
@@ -476,23 +506,28 @@ function onCompile(sh) {
     { int gi = int( clamp( floor( uv.x * 16.0 ), 0.0, ${REGIONS.length - 1}.0 ) );
       vec4 ga = uGearA[ gi ]; vec4 gb = uGearB[ gi ];
       float gl = dot( vColor.rgb, vec3( 0.3, 0.59, 0.11 ) );
+      if ( gb.w != 0.0 ) vColor.rgb = max( vec3( 0.0 ), mix( vec3( dot( vColor.rgb, vec3( 0.3333 ) ) ), vColor.rgb, cos( gb.w ) ) + cross( vec3( 0.57735 ), vColor.rgb ) * sin( gb.w ) );      // dyed cloth (townsfolk)
       vColor.rgb = max( vec3( 0.0 ), mix( vec3( gl ), vColor.rgb, gb.y ) * gb.x );
       float gt = step( uv.y, 0.5 ) * ga.a;      // trim: v = 0.75 in Blender, 0.25 here (glTF flips v)
       vColor.rgb = mix( vColor.rgb, ga.rgb * clamp( gl * 2.0 + 0.45, 0.58, 1.2 ), gt );
-      vGearGlow = ga.rgb * ( gt * gb.z ); }
+      vGearGlow = gi == ${GLOW} ? vColor.rgb * gb.z : ga.rgb * ( gt * gb.z ); }
     #endif`);
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
     varying vec3 vGearGlow;`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       { vec3 rimV = isOrthographic ? vec3( 0.0, 0.0, 1.0 ) : normalize( vViewPosition );
         float rimF = pow( 1.0 - clamp( dot( normal, rimV ), 0.0, 1.0 ), 2.6 ) * ( 0.3 + 0.7 * clamp( normal.y * 0.6 + 0.5, 0.0, 1.0 ) );
-        totalEmissiveRadiance += ( diffuseColor.rgb * 0.6 + vec3( 0.05, 0.06, 0.08 ) ) * rimF * 0.8 + vGearGlow
+        totalEmissiveRadiance += ( diffuseColor.rgb * 0.6 + vec3( 0.05, 0.06, 0.08 ) ) * rimF * ( 0.8 - 0.5 * metalnessFactor ) + vGearGlow
           + diffuseColor.rgb * vec3( 0.085, 0.075, 0.065 ); }      // a little warm fill: in tree shade or a dark cellar a character keeps its own colours`);
+  // skin: light goes a little way in and comes out red, so the shadow side stays warm and the cheeks and ears glow
+  if (/skin$/.test(this.name)) sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3( 0.12, 0.045, 0.025 ) * ( 0.6 + 0.8 * pow( 1.0 - clamp( dot( normal, geometryViewDir ), 0.0, 1.0 ), 1.5 ) );`);
+  wearSurface(sh, this.name);
 }
 function rim(mat) {
   if (rimmed.has(mat) || !mat.isMeshStandardMaterial) return mat;
   rimmed.add(mat);
   mat.onBeforeCompile = onCompile;
-  mat.customProgramCacheKey = () => 'aotd-char-rim4';
+  mat.customProgramCacheKey = () => 'aotd-char-rim7' + surfaceKey(mat.name, true) + '|' + mat.name;
   return mat;
 }
 // A material of its own for one character (so it can carry that character's gear style, skin tint, stealth fade).
@@ -501,28 +536,111 @@ function ownMat(mat, uni) {
   gearU.set(c, uni);
   return rim(c);
 }
-const newUni = () => ({ a: { value: REGIONS.map(() => new THREE.Vector4(1, 1, 1, 0)) }, b: { value: REGIONS.map(() => new THREE.Vector4(1, 1, 0, 0)) } });
+const newUni = () => ({ a: { value: REGIONS.map(() => new THREE.Vector4(1, 1, 1, 0)) }, b: { value: REGIONS.map((r, i) => new THREE.Vector4(1, 1, i === GLOW ? 1 : 0, 0)) } });
 function styleSlot(uni, region, rarity) {
   const L = LOOK[rarity] || LOOK.common, a = uni.a.value[region], b = uni.b.value[region];
   if (L[2] != null) { _c.setHex(L[2]); a.set(_c.r, _c.g, _c.b, L[3]); } else a.set(1, 1, 1, 0);
   b.set(L[0], L[1], L[4], 0);
 }
+// Townsfolk: one model, many wardrobes. A few shared dye lots turn the hue of what is worn on the chest, legs and head
+// (cloth) and lighten, darken or grey the hair; who gets which follows from where they first stand, so the woman by the
+// well keeps her dress. [hue turn of the clothes (degrees), of the headgear, saturation, brightness; hair brightness, saturation]
+const DYES = [[0, 0, 1, 1, 1, 1], [-68, 170, 0.8, 0.9, 1.9, 1.1], [142, -140, 0.78, 0.95, 0.5, 0.8], [172, 40, 0.72, 1.05, 2.4, 0.1], [84, 100, 0.62, 0.8, 1.2, 1.5], [-30, -60, 0.45, 1.2, 0.75, 0.9]];
+const DYED = new Set(['customer_villager', 'customer_adventurer']), lots = new Map();
+function dyeLot(mat, i) {
+  const hair = /fur$/.test(mat.name);
+  if (!i || !(hair || /cloth$/.test(mat.name))) return mat;
+  const key = mat.uuid + i;
+  if (!lots.has(key)) {
+    const [w, hw, s, b, hb, hs] = DYES[i], uni = newUni();
+    REGIONS.forEach((r, k) => { if (hair) uni.b.value[k].set(hb, hs, 0, 0); else if (r === 'chest' || r === 'legs') uni.b.value[k].set(b, s, 0, w * D2R); else if (r === 'head') uni.b.value[k].set(0.86, 0.66, 0, hw * D2R); });
+    lots.set(key, ownMat(mat, uni));
+  }
+  return lots.get(key);
+}
 const skinOf = tint => new THREE.Color(tint || '#e0b080').lerp(new THREE.Color('#ffffff'), 0.22);
 
-// ---------------------------------------------------------------- the gear kit (plain weapons), loaded on first use
-let kit = null, kitWait = null;
-const kitWaiters = new Set();
-function loadKit() {
-  if (kitWait) return kitWait;
-  kitWait = new Promise(res => new GLTFLoader().load(new URL('../assets/blockout/char_gear.glb', import.meta.url).href, g => {
-    kit = {};
-    g.scene.traverse(m => { if (m.isMesh) { m.castShadow = true; (kit[m.parent?.name?.startsWith('gear_') ? m.parent.name : m.name.replace(/_\d+$/, '')] ||= []).push(m); } });
-    for (const c of kitWaiters) c.lookSig = null;      // re-dress everyone who was waiting
-    kitWaiters.clear();
-    res(kit);
-  }, undefined, () => { kit = {}; res(kit); }));
-  return kitWait;
+// ---------------------------------------------------------------- life: what a body does by itself (art pass 2)
+// Kept apart from the poses above: small layers added to P. k = how much (0..1), x = how far through (0..1).
+// WEIGHT: how heavy somebody moves (1 = average): a big one bobs less often but deeper and leans later.
+const WEIGHT = { hero_bouncer: 1.5, hero_butcher: 1.55, hero_shift_lead: 1.25, hero_shoplifter: 0.6, hero_hexer: 0.85, hero_auditor: 0.9, hero_mender: 1.05, hero_greeter: 0.85, staff_guard: 1.3, customer_adventurer: 1.2 };
+const FIDGET = {
+  roll: { dur: 2.2, f(P, k, x) { const a = Math.sin(x * Math.PI * 2); add(P, 'head', 8 * k, 16 * a * k, 10 * a * k); add(P, 'chest', -5 * k, -4 * a * k); add(P, 'upperarm_L', 0, -5 * k); add(P, 'upperarm_R', 0, 5 * k); } },       // rolls the neck
+  heft: { dur: 1.5, f(P, k, x) { const b = Math.sin(x * Math.PI * 3) * k; add(P, 'upperarm_R', -9 * b); add(P, 'forearm_R', -7 * b); add(P, 'chest', -2 * b); add(P, 'head', 0, 0, -14 * k); P[DZ] -= 0.012 * k * Math.abs(b); } },        // bounces the weapon in the grip and looks at it
+  study: { dur: 2.6, f(P, k) { add(P, 'head', 12 * k, 0, -20 * k); add(P, 'neck', 4 * k); add(P, 'forearm_R', -14 * k); add(P, 'chest', 3 * k, 0, -6 * k); } },                       // reads what the staff says
+  glance: { dur: 1.7, f(P, k, x) { const s = x < 0.5 ? 1 : -1, q = Math.min(1, Math.abs(Math.sin(x * Math.PI * 2)) * 2.2); add(P, 'head', -2 * k, 0, 48 * s * q * k); add(P, 'chest', 5 * k, 0, 12 * s * q * k); P[DZ] -= 0.02 * k; } },   // over one shoulder, then the other
+  tick: { dur: 2.0, f(P, k, x) { add(P, 'head', 13 * k); add(P, 'forearm_R', Math.sin(x * 44) * 7 * k); add(P, 'hand_R', Math.sin(x * 44 + 1) * 14 * k); add(P, 'upperarm_R', -8 * k, 0, 16 * k); add(P, 'forearm_L', -10 * k); } },      // writes somebody up
+  wave: { dur: 1.9, f(P, k, x) { const w = Math.sin(x * 30); add(P, 'upperarm_L', -112 * k, 24 * k); add(P, 'forearm_L', (34 + 16 * w) * k, 0, 16 * w * k); add(P, 'head', -5 * k, -6 * k); add(P, 'chest', -3 * k, 4 * k); P[DZ] += 0.008 * k * Math.abs(w); } },
+  stretch: { dur: 2.2, f(P, k) { add(P, 'chest', -13 * k); add(P, 'spine', -6 * k); add(P, 'head', -7 * k); add(P, 'upperarm_L', 22 * k, -16 * k); add(P, 'upperarm_R', 10 * k, 12 * k); add(P, 'forearm_L', -24 * k); } },                // a hand to the small of the back
+  shrug: { dur: 1.3, f(P, k) { add(P, 'chest', -3 * k); add(P, 'head', 5 * k, 10 * k); add(P, 'upperarm_L', -8 * k, -18 * k); add(P, 'upperarm_R', -4 * k, 12 * k); add(P, 'forearm_L', -26 * k, 0, -20 * k); P[DZ] += 0.006 * k; } },
+};
+const FIDGETS = {
+  hero_bouncer: ['roll', 'heft'], hero_butcher: ['heft', 'roll'], hero_shift_lead: ['glance', 'heft'], hero_shoplifter: ['glance', 'glance', 'shrug'], hero_stocker: ['stretch', 'heft'],
+  hero_hexer: ['study', 'roll'], hero_auditor: ['tick', 'tick', 'glance'], hero_mender: ['heft', 'stretch'], hero_greeter: ['wave', 'shrug'], hero_wrangler: ['study', 'stretch'],
+  staff_guard: ['roll', 'glance'], staff_janitor: ['stretch'], customer_villager: ['shrug', 'wave'], customer_adventurer: ['stretch', 'roll'], customer_disguised: ['glance'],
+};
+// Standing: the weight goes over to one leg, the other knee gives; now and then a bit of business.
+function lifeIdle(c, P, dt, t, still, busy) {
+  const L = c.life ||= { next: 2 + (c.seed % 1) * 6, f: null, x: 0, i: Math.floor(c.seed * 7) }, w = c.weight;
+  const q = Math.sin(t * 0.31 + c.seed * 5), shift = Math.sign(q) * Math.min(1, Math.abs(q) * 2.4) * still, on = Math.max(0, shift), off = Math.max(0, -shift);
+  P[DX] += 0.020 * shift; P[DZ] -= 0.006 * Math.abs(shift);
+  add(P, 'hips', 0, 2.6 * shift, 3 * shift); add(P, 'spine', 0, -2.0 * shift); add(P, 'chest', 0, -1.4 * shift, -3 * shift); add(P, 'head', 0, 1.6 * shift);
+  add(P, 'thigh_L', -7 * on, -2.6 * shift); add(P, 'shin_L', 13 * on); add(P, 'foot_L', -6 * on); add(P, 'thigh_R', -7 * off, -2.6 * shift); add(P, 'shin_R', 13 * off); add(P, 'foot_R', -6 * off);
+  if (busy || still < 0.6) { L.f = null; L.next = Math.max(L.next, 1.5); return; }
+  if (!L.f) { if ((L.next -= dt) < 0) { const set_ = FIDGETS[c.name] || ['shrug', 'stretch']; L.f = FIDGET[set_[L.i++ % set_.length]]; L.x = 0; } return; }
+  L.x += dt / (L.f.dur * (0.85 + 0.15 * w));
+  if (L.x >= 1) { L.f = null; L.next = 6 + ((L.i * 0.618 + c.seed) % 1) * 8; return; }
+  L.f.f(P, sstep(0, 0.22, L.x) * (1 - sstep(0.72, 1, L.x)) * still, L.x);
 }
+// Moving: lean into a start, sit back into a stop, bank into a turn, and land each step with the weight one has.
+function lifeMove(c, P, dt, walk, run, ph) {
+  const w = c.weight, acc = clamp((c.vF - (c.vSlow ?? c.vF)) * 3.2, -13, 13);
+  c.vSlow = (c.vSlow ?? c.vF) + (c.vF - (c.vSlow ?? c.vF)) * Math.min(1, dt * (5.5 / Math.sqrt(w)));
+  c.bank = (c.bank || 0) + (clamp(c.yawV * 2.4, -12, 12) * run - (c.bank || 0)) * Math.min(1, dt * 8);
+  add(P, 'hips', acc * 0.55, -c.bank * 0.5); add(P, 'chest', acc * 0.45, -c.bank * 0.5); add(P, 'head', -acc * 0.6, c.bank * 0.6);
+  if (walk < 0.01) return;
+  const land = Math.pow(Math.max(0, -Math.cos(ph * 2 + 0.5)), 3) * walk * w;             // just after each foot comes down
+  P[DZ] -= (0.010 + 0.014 * run) * land; add(P, 'chest', 2.4 * land); add(P, 'head', -2.0 * land);
+  add(P, 'hips', 0, 2.2 * Math.sin(ph) * walk * w); add(P, 'spine', 0, -2.4 * Math.sin(ph) * walk * w);
+  add(P, 'upperarm_L', 0, -3 * run); add(P, 'upperarm_R', 0, 3 * run);
+}
+// The strike: a last dip back before it goes, a little too far when it lands, then it settles.
+function strikeCurve(x, at) {
+  const s = sstep(at - 0.08, at + 0.06, x);
+  return s - 0.10 * Math.exp(-(((x - at + 0.11) / 0.045) ** 2)) + (x > at + 0.02 ? 0.13 * Math.exp(-(x - at - 0.02) * 13) * Math.sin((x - at - 0.02) * 24 + 0.3) : 0);
+}
+
+// ---------------------------------------------------------------- the gear kit (plain weapons), loaded on first use
+// Five looks per type, one per item tier: char_gear.glb holds tier 1 (gear_sword), char_gear_2.glb .. _5.glb the others
+// (gear_sword_2 ...). A tier's file is fetched when somebody first wears it; until it is here, or if it is missing,
+// the tier 1 look (or the class's signature piece) stands in.
+const kits = {}, kitFiles = {};                     // tier -> { type: [meshes] }, tier -> 'wait' | 'done'
+export const gearTier = it => Math.min(5, Math.max(1, Math.ceil((it?.level || 1) / 5)));
+const kitWaiters = new Set();
+function loadKit(tier) {
+  if (kitFiles[tier]) return;
+  kitFiles[tier] = 'wait';
+  const done = () => { kitFiles[tier] = 'done'; for (const c of kitWaiters) c.lookSig = null; kitWaiters.clear(); };      // re-dress everyone who was waiting
+  new GLTFLoader().load(new URL(`../assets/blockout/char_gear${tier > 1 ? '_' + tier : ''}.glb`, import.meta.url).href, g => {
+    g.scene.traverse(m => {
+      if (!m.isMesh) return;
+      const name = /^gear_/.test(m.parent?.name || '') ? m.parent.name : m.name, id = /^gear_([a-z_]+?)(?:_(\d))?$/.exec(name);
+      if (!id) return;
+      m.castShadow = true;
+      const set = kits[+id[2] || tier] ||= {}; (set[id[1]] ||= []).push(m);
+    });
+    done();
+  }, undefined, done);
+}
+// The meshes for a weapon type at a tier: { src } to draw now, wait: a better one is on its way.
+function kitLook(type, tier) {
+  const best = kits[tier]?.[type];
+  if (best) return { src: best, own: true, wait: false };
+  loadKit(tier);
+  if (tier > 1 && !kits[1]) loadKit(1);
+  return { src: kits[1]?.[type], own: false, wait: kitFiles[tier] === 'wait' || kitFiles[1] === 'wait' };
+}
+export const kitState = () => ({ ...kitFiles, waiting: Object.values(kitFiles).includes('wait') });
 
 // ---------------------------------------------------------------- spring bones
 // [stiffness, damping, drag (rad per m/s of travel), hang (0..1: stay vertical when the parent leans), pitch limits
@@ -603,6 +721,12 @@ const live = new Set();
 let ticking = false, lastTick = 0, sweep = 0, wired = false;
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q = new THREE.Quaternion(), _qp = new THREE.Quaternion(), _qt = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'XYZ'), _s = new THREE.Vector3();
 const HOLD_FRAME = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI, 0, 0));   // kit mesh (y-up file) -> the fist's hold frame
+const LEGEND_HOLD = {
+  leg_final_cut: { turn: -90 }, leg_override_key: { turn: -34 },
+  leg_tagwell_price_gun: { turn: -90, grip: 'megaphone', attack: 'price' },
+  leg_first_morning_chime: { attack: 'ringBell' },
+  leg_lost_and_found: { grip: 'lantern' }, leg_ledger_abridged: { tilt: -22 },
+};
 let blobTex = null;
 function blobTexture() {
   if (blobTex) return blobTex;
@@ -630,7 +754,7 @@ class Char {
     this.tall = [0, 1, 2, 3, 4].reduce((a, i) => a + (this.bones[i]?.position.z || 0), 0) + 0.34 * this.h;   // floor to the top of the head
     this.Q = BONES.map(() => new THREE.Quaternion());
     this.P = new Float32Array(SIZE); this.A = new Float32Array(SIZE); this.B = new Float32Array(SIZE);
-    this.seed = Math.random() * 100; this.t = this.seed;
+    this.seed = Math.random() * 100; this.t = this.seed; this.weight = WEIGHT[name] || 1;
     this.phase = Math.random() * 6.28; this.speed = 0; this.walk = 0; this.run = 0;
     this.last = null; this.lastYaw = null; this.vF = 0; this.vS = 0; this.yawV = 0;
     this.atk = 1; this.atkAlt = 0; this.atkStyle = null; this.atkDur = 0.46; this.lastSwing = 0; this.useAt = -9;
@@ -649,7 +773,7 @@ class Char {
       const mat = m.material;
       if (hero) {                                  // heroes get their own materials: gear style, race skin, stealth fade, glow pulse
         const c = m.material = ownMat(mat, uni);
-        if (mat.name === 'skin' && !opts?.raced) c.color.copy(skinOf(opts?.tint));
+        if (/skin$/.test(mat.name) && !opts?.raced) c.color.copy(skinOf(opts?.tint));
         else c.color.set('#ffffff');
         if (/^glow/.test(mat.name)) this.glow.push(c);
       } else rim(m.material);
@@ -660,6 +784,7 @@ class Char {
     });
     // extra bones: the skirt pair, springs, wings, the wind-up key
     this.skirtF = inst.getObjectByName('skirt_F') || null; this.skirtB = inst.getObjectByName('skirt_B') || null;
+    this.skK = name === 'hero_mender' || name === 'hero_hexer' ? 0.92 : 0.66;             // a closed robe must go with the knee; an open coat or an apron lags
     this.wings = ['wing_L', 'wing_R'].map(n => inst.getObjectByName(n)).filter(Boolean);
     this.key = inst.getObjectByName('key') || null;
     this.springs = [];
@@ -681,16 +806,44 @@ class Char {
   }
 
   // ---- what it wears. equip: { slot: item } (the game's equip map), or null for the full class kit.
-  dress(equip) {
+  wearLegend(id, slot, boneName, pos, hold) {
+    const bone = this.inst.getObjectByName(boneName);
+    if (!bone) return false;
+    const piece = legendModel(id);
+    if (!piece) {
+      if (!this.legendRequest) this.legendRequest = loadLegends().then(ok => { if (ok) this.lookSig = null; });
+      return false;
+    }
+    const node = piece.node;
+    node.position.fromArray(pos).multiplyScalar(this.h);
+    node.scale.setScalar(this.h);
+    if (hold) {
+      node.quaternion.copy(HOLD_FRAME);
+      node.rotateY((hold.turn || 0) * D2R);
+      node.rotateX((hold.tilt || 0) * D2R);
+    } else {
+      node.rotation.x = Math.PI / 2;
+      if (slot === 'bag') node.rotateY(Math.PI);
+      else node.rotateY(.65);
+    }
+    bone.add(node);
+    this.kitOn[slot] = piece;
+    this.legends.push(piece);
+    return true;
+  }
+  dress(equip, bag) {
     const gear = GEAR[this.cls] || {}, uni = this.unis[0];
     const show = (p, on) => { this.partVis[p] = on; for (const m of this.parts[p] || []) m.visible = on; };
     const rar = s => equip ? (equip[s] ? equip[s].rarity || 'common' : 'empty') : 'common';
     if (this.skillOn) this.setSkillProp(null);
-    for (const r of REGIONS) if (r !== 'none') styleSlot(uni, SLOT_REGION[r], rar(r));
+    for (const r of REGIONS) if (r !== 'none' && r !== 'glow') styleSlot(uni, SLOT_REGION[r], rar(r));
     show('p_hat', !(equip && equip.head)); show('p_helm', !!(equip && equip.head)); show('p_shoulders', equip ? !!equip.shoulders || OWN_SHOULDERS.has(this.cls) : true);
     // weapons: the signature part, or a plain one from the kit in the hand / on the hip / on the back
     for (const k of Object.keys(this.kitOn)) { this.kitOn[k].node.parent?.remove(this.kitOn[k].node); delete this.kitOn[k]; }
     this.kitGlow.length = 0;
+    this.legends = [];
+    if (bag) this.wearLegend('leg_bag_holding_on', 'bag', 'chest', [0,.32,-.08]);
+    if (equip?.trinket?.legendary === 'leg_pocket_rocks') this.wearLegend('leg_pocket_rocks', 'trinket', 'hips', [.2,-.18,.04]);
     const st = this.style = { ...this.base };
     const main = equip?.main_hand ? equip.main_hand.base : null;
     let needKit = false;
@@ -699,12 +852,24 @@ class Char {
       if (!cfg) { show(part, !equip); continue; }
       const it = equip ? equip[slot] : null, type = it ? it.base : null;
       const hidden = equip && (!it || (slot === 'off_hand' && TWO_HANDED.has(main)));
-      const sig = !equip || (!hidden && type === cfg.sig);
+      if (!hidden && it?.legendary && cfg.hand) {
+        const hold = LEGEND_HOLD[it.legendary] || {};
+        if (this.wearLegend(it.legendary, slot, 'hand_' + cfg.hand, [0,0,-.05], hold)) {
+          show(part, false);
+          if (hold.grip) st[cfg.hand] = hold.grip;
+          if (hold.attack) st.attack = hold.attack;
+          continue;
+        }
+      }
+      // the signature piece is a new character's; from tier 2 on the kit's look for that tier takes its place
+      const tier = it ? gearTier(it) : 1, better = !hidden && it && tier > 1 && type === cfg.sig ? kitLook(type, tier) : null;
+      if (better?.wait) needKit = true;
+      const sig = !equip || (!hidden && type === cfg.sig && !better?.own);
       show(part, sig);
-      if (cfg.hand && equip && !sig) st[cfg.hand] = hidden ? 'free' : KIT_HOLD[type] || 'weapon';
+      if (cfg.hand && equip && !sig) st[cfg.hand] = hidden ? 'free' : KIT_HOLD[type] || (type === cfg.sig ? this.base[cfg.hand] : 'weapon');
       if (hidden || sig) continue;
-      if (!kit) { needKit = true; continue; }
-      const src = kit['gear_' + type];
+      const { src, wait } = better || kitLook(type, tier);
+      if (wait) needKit = true;
       if (!src) continue;
       const node = new THREE.Group(), ku = newUni();
       styleSlot(ku, SLOT_REGION.main_hand, it.rarity || 'common');      // the kit is all region "main_hand"
@@ -719,11 +884,11 @@ class Char {
       this.kitOn[slot] = { node, uni: ku, rarity: it.rarity };
       if (cfg.hand) { if (KIT_ATTACK[type]) st.attack = KIT_ATTACK[type]; if (KIT_CAST[type]) st.cast = KIT_CAST[type]; }
     }
-    if (needKit) { kitWaiters.add(this); loadKit(); }
+    if (needKit) kitWaiters.add(this);
     if (this.g.userData.ghost) this.g.userData.ghost = undefined;      // main.js re-applies the stealth fade to the new materials
     // slots whose trim glows (pulsed in update)
     this.glowSlots = [];
-    if (equip) for (const r of REGIONS) { const L = LOOK[rar(r)]; if (r !== 'none' && L && L[4] > 0) this.glowSlots.push([uni.b.value[SLOT_REGION[r]], L[4]]); }
+    if (equip) for (const r of REGIONS) { const L = LOOK[rar(r)]; if (r !== 'none' && r !== 'glow' && L && L[4] > 0) this.glowSlots.push([uni.b.value[SLOT_REGION[r]], L[4]]); }
     for (const k of Object.values(this.kitOn)) { const L = LOOK[k.rarity]; if (L && L[4] > 0) this.glowSlots.push([k.uni.b.value[SLOT_REGION.main_hand], L[4]]); }
   }
 
@@ -743,7 +908,7 @@ class Char {
 
   // The fight said this character used a skill: play that skill's attack now.
   onUse(ability) {
-    const s = ABILITY[ability];
+    const s = this.style.attack === 'ringBell' && ability === 'song_free_samples' ? 'ringBell' : ABILITY[ability];
     if (!s || !ATTACKS[s]) return;
     this.startAttack(s); this.useAt = this.t;
   }
@@ -764,12 +929,22 @@ class Char {
     this.t += dt;
     const t = this.t;
 
+    const fly = this.parts.p_flyers;      // the greeter's flyers go away with the megaphone (js/fishing-view.js needs both hands)
+    if (fly) { const horn = this.parts.p_prop_instrument?.[0], out = this.partVis.p_prop_instrument && horn && !horn.visible; for (const m of fly) m.visible = !out; }
+    if (DYED.has(this.name) && !this.dyed && t > this.seed + 0.12) {      // (once it stands where it belongs)
+      this.dyed = true;
+      const i = Math.abs(Math.round(g.position.x * 7) * 31 + Math.round(g.position.z * 7) * 17) % DYES.length;
+      this.inst.traverse(m => { if (m.isMesh) m.material = dyeLot(m.material, i); });
+    }
+
     // ---- what it wears (a hero only; the equip map is edited in place, so compare what is in it)
     if (this.cls) {
       const look = f && f.look !== undefined ? f.look : g.userData.look || null;
       let sig = 'kit';
-      if (look) { sig = ''; for (const s of REGIONS) { const it = look[s]; sig += it ? it.base + ':' + (it.rarity || '') + ';' : ';'; } }
-      if (sig !== this.lookSig) { this.lookSig = sig; this.dress(look); }
+      const bag = !!(g.userData.legendBag || look?.legendBag);
+      if (look) { sig = ''; for (const s of REGIONS) { const it = look[s]; sig += it ? it.base + ':' + (it.rarity || '') + ':' + gearTier(it) + (it.legendary || '') + ';' : ';'; } }
+      sig += (look?.trinket?.legendary || '') + (bag ? '+bag' : '');
+      if (sig !== this.lookSig) { this.lookSig = sig; this.dress(look, bag); }
       if (this.glowSlots.length) { const p = 0.75 + 0.25 * Math.sin(t * 3.2); for (const [v, a] of this.glowSlots) v.z = a * p; }
     }
     const st = this.style;
@@ -842,6 +1017,8 @@ class Char {
     const look = Math.sin(t * 0.37 + this.seed * 3) * Math.sin(t * 0.21 + this.seed);
     add(P, 'head', Math.sin(t * 0.9) * 1.5, 0, look * (st.idle === 'look' ? 38 : 16) * still); add(P, 'neck', 0, 0, look * 6 * still);
     this.idle(P, t, still, e);
+    lifeIdle(this, P, f?.speed != null || f?.atk != null ? 0 : dt, f && !f.life ? 0 : t, still * (1 - this.deadW), casting || this.atk < 1 || this.carried || g.userData.sv);
+    lifeMove(this, P, dt, walk, run, ph);
 
     // ---- walk / run
     if (walk > 0.01) {
@@ -888,7 +1065,7 @@ class Char {
     let loose = 0;
     if (this.atk < 1) {
       const a = this.atkStyle || ATTACKS[st.attack] || ATTACKS.punch, x = this.atk, at = a.at || 0.34, hold = a.hold || 0.62;
-      const env = sstep(0, 0.14, x) * (1 - sstep(hold, 1, x)), s = sstep(at - 0.08, at + 0.08, x);
+      const env = sstep(0, 0.14, x) * (1 - sstep(hold, 1, x)), s = strikeCurve(x, at);
       const A = this.A, B = this.B;
       A.set(P); a.wind(A, this.atkAlt, x); B.set(P); a.strike(B, this.atkAlt, x);
       const spin = (1 - s) * A[SPIN] + s * B[SPIN];
@@ -974,7 +1151,9 @@ class Char {
     if (this.blob) { const lie = sstep(0.2, 0.9, Math.abs(P[DY])); this.blob.position.set(P[DX], 0.035, -P[DY]); this.blob.scale.set(1 + 0.25 * lie, 1 + 0.7 * lie, 1); this.blob.material.opacity = 0.75 * (1 - 0.6 * this.stealthW); }
     const gi = 1 + 0.25 * Math.sin(t * 3) + 1.6 * this.castW + (this.atk < 1 ? 1.2 * (1 - this.atk) : 0);
     for (const m of this.glow) m.emissiveIntensity = gi;
+    for (const u of this.unis) u.b.value[GLOW].z = gi;
     for (const m of this.kitGlow) m.emissiveIntensity = gi;
+    if (this.legends?.length) for (const l of this.legends) l.animate(t, walk, this.atk, this.castW);
     if (this.carried) this.holdCarried();
   }
 
@@ -994,7 +1173,7 @@ class Char {
       }
       // (the cloth gives way: it follows about two thirds of the leg, so a long stride shows a boot rather than a bell)
       const hang = P[IDX.hips] * 0.7, k = Math.min(1, dt * 16), drag = clamp(this.vF * 1.5, -5, 8) * alive;
-      this.skF += (clamp(F * 0.66 - hang - drag * 0.4 + Math.sin(t * 9.1) * 1.2 * run, -9, 30) * alive - this.skF) * k;
+      this.skF += (clamp(F * this.skK - hang - drag * 0.4 + Math.sin(t * 9.1) * 1.2 * run, -9, this.skK > 0.7 ? 46 : 30) * alive - this.skF) * k;
       this.skB += (clamp(B * 0.6 - hang - drag - Math.sin(t * 8.3) * 1.6 * run, -27, 9) * alive - this.skB) * k;
       const roll = -P[IDX.hips + 1] * 0.6 * D2R;
       _e.set(-this.skF * D2R, roll, 0); this.skirtF.quaternion.setFromEuler(_e);

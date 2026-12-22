@@ -5,6 +5,8 @@ import { spawn, preload, heroFile, release, status as modelStatus } from './mode
 import { driveAnim } from './monanim.js';
 import { createGame, TOWN, CITY, shopToWorld, worldToShop } from './game.js';
 import * as City from './city.js';
+import { TRADES } from './market.js';
+import { marketFigure } from './market-view.js';
 import * as UIProp from './ui-property.js';   // the property panel and the Property page (js/ui-property.js)
 import * as D from './data.js';
 import * as Shop from './shop.js';
@@ -30,6 +32,7 @@ import { KITS, hasSight } from './field-kits.js';
 import { moveIcon, moveHint, moveStats } from './ui-pvp.js';
 import * as UI from './ui.js';
 import * as Env from './scenery.js';
+import { dressCity, houseModel } from './scenery-city.js';
 import { createPortraits } from './ui-portraits.js';   // live unit-frame portraits (render-to-texture head shots)
 import * as Chars from './chars.js';        // the fight's events pose the characters (which skill, which blow)
 import { createRig } from './camrig.js';   // the camera rig: damped follow, look-ahead, target lean, eased wheel zoom
@@ -95,7 +98,7 @@ UI.Chat.init({ G, Net, where: () => zoneTitle() });  // chat input and slash com
 let fixGroup = null, fixSig = '', otherRockMesh = null;
 // Characters, round 3 (js/chars.js). Everyone shows what they wear: your look goes out with your position, other
 // players' come back with theirs, group members wear their real kit and the duel bot one for its level.
-Net.setLookSource(() => G.char?.equip || null);
+Net.setLookSource(() => G.char ? { ...G.char.equip, legendBag: G.hasLegendary('leg_bag_holding_on') } : null);
 const knownOthers = new Map(), wornLooks = new WeakMap(), npcObjs = new Map();   // player id -> last seen in town; fighter -> its look; interactable id -> its townsperson
 function wornBy(e) {
   let l = wornLooks.get(e);
@@ -147,26 +150,13 @@ function npcRing(x, z, color) { const r = new THREE.Mesh(new THREE.RingGeometry(
 // A city's buildings (js/city.js): every plot a stand-in model chosen by its tier, stretched to its footprint
 // (Codex makes the real shells: docs/MASSIVE-WORLD.md section 8), the civic buildings, the walls and the fountain.
 // Signs (for sale, to let, whose store) are labels over the doors near you (the label loop below).
-const wallMat = mat('#8a7f70');
 function buildCity(city) {
   const y = (x, z) => env.heightAt?.(x, z) || 0;   // the ground under each building (scenery.js)
-  for (const p of city.plots) { const o = put(p.model, p.x, p.z, { rot: p.rot, y: y(p.x, p.z) }); o.scale.set(...p.mscale); o.userData.plot = p.id; }
+  for (const p of city.plots) { const o = put(houseModel(p, city), p.x, p.z, { rot: p.rot, y: y(p.x, p.z) }); o.scale.set(...p.mscale); o.userData.plot = p.id; }
   for (const cv of city.civic) if (cv.model && cv.w) { const o = put(cv.model, cv.x, cv.z, { rot: cv.rot, y: y(cv.x, cv.z) }); o.scale.set(...cv.mscale); }
-  for (const [x, z, rot] of city.lamps) put('shop_streetlamp', x, z, { rot, y: y(x, z) });   // scenery.js draws their pools of light
-  for (const w of city.walls) {
-    const len = Math.hypot(w.x1 - w.x0, w.z1 - w.z0), m = new THREE.Mesh(new THREE.BoxGeometry(len + 0.6, 2.4, 1.2), wallMat);
-    m.position.set((w.x0 + w.x1) / 2, 1.2, (w.z0 + w.z1) / 2); m.rotation.y = Math.atan2(-(w.z1 - w.z0), w.x1 - w.x0); m.userData.own = true; zone.add(m);
-  }
-  for (const g of city.gates) { const o = put('town_gate', g.x, g.z, { rot: g.rot, y: y(g.x, g.z) }); o.userData.gate = g.id; }
+  dressCity(city, { zone, y, people: [...(G.mode === 'field' ? G.zone.npcs : TOWN.spots.filter(s => !s.w)), ...G.interactables().filter(i => i.model)], lots: id => G.props.get(id) });   // walls, gates, lamps, the plaza, the streets (js/scenery-city.js)
 }
-function buildFountain(cv) {
-  const g = new THREE.Group(); g.userData.own = true; g.position.set(cv.x, 0, cv.z);
-  const basin = new THREE.Mesh(new THREE.CylinderGeometry(cv.r, cv.r + 0.3, 0.7, 28), mat('#a39684')); basin.position.y = 0.35; g.add(basin);
-  const water = new THREE.Mesh(new THREE.CylinderGeometry(cv.r - 0.35, cv.r - 0.35, 0.08, 28), new THREE.MeshStandardMaterial({ color: '#4f8fb8', roughness: 0.15, metalness: 0.1 })); water.position.y = 0.62; g.add(water);
-  const col = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.7, 2.6, 12), mat('#b5a892')); col.position.y = 1.3; g.add(col);
-  const bowl = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 0.6, 0.5, 18), mat('#b5a892')); bowl.position.y = 2.6; g.add(bowl);
-  zone.add(g);
-}
+function buildFountain() {}   // js/scenery-city.js draws it with the rest of the square
 // Kept for the tools that look for it: the neighbours' stores are city buildings now (buildCity).
 function syncHouses() { zone.userData.houses ||= []; }
 
@@ -217,7 +207,8 @@ function buildField(Zn) {
 }
 function buildDungeon(floor) { env.dungeon(floor, G.mode === 'dungeon' ? G.inst?.id : null); }   // tiles, walls, rock, props, torches (scenery.js)
 // The shop interior (room, light, decor, stock on the shelves, lively customers) lives in shop-view.js.
-function buildShopRoom(shop, mine) { ShopView.buildRoom({ scene, zone, hemi, sun, renderer, shop, mine, owner: mine ? G.char?.name : G.visit?.name, race: homeRace() }); }
+const daylight = () => 1 - (env.S?.dayNight ?? 1);          // what the shop's windows show: the clock outside when you came in
+function buildShopRoom(shop, mine) { ShopView.buildRoom({ scene, zone, hemi, sun, renderer, day: daylight(), shop, mine, owner: mine ? G.char?.name : G.visit?.name, race: homeRace() }); }
 function fixtureSig(shop) { return shop.fixtures.map(f => `${f.id}:${f.x},${f.z},${f.rot}:${f.slots.map(s => s.item ? s.item.uid + (s.item.qty || 1) : '-').join('')}`).join('|') + (shop.cashier ? 'C' : ''); }
 function buildFixtures(shop) { fixGroup = ShopView.syncFixtures(shop); }
 
@@ -242,12 +233,12 @@ function ensureZone(entering = false) {
   else if (G.mode === 'dungeon' || G.mode === 'duel') buildDungeon(G.floor);
   else if (G.mode === 'shop') buildShopRoom(G.shop, true);
   else if (G.mode === 'visit') buildShopRoom(G.visit.shop, false);
-  else if (G.mode === 'loft') ShopView.buildLoft({ scene, zone, hemi, sun, renderer, room: G.loft, owner: G.char?.name, race: homeRace() });
+  else if (G.mode === 'loft') ShopView.buildLoft({ scene, zone, hemi, sun, renderer, day: daylight(), room: G.loft, owner: G.char?.name, race: homeRace() });
   if (G.mode === 'town') env.prepareTerrain('middling_wood');
   else if (entering && G.mode === 'field') env.prepareTerrain('town', TOWN);
   build.type = null; ghost.visible = false;
   closePanels(['fixture', 'visit', 'vendor', 'hire', 'ledger', 'party', 'npc']);
-  if (G.mode === 'visit') openPanel('visit');
+  if (G.mode === 'visit' && !G.visit.merchant) openPanel('visit');
   renderHud(true);
   // Joining has a real loading screen, including a saved game in town. Once in
   // the world, the zone heading updates without another full-screen pause.
@@ -265,7 +256,7 @@ const visiblePeer = o => G.mode === 'town' || (G.mode === 'field' && o.real && o
 function syncEntities(dt) {
   const seen = new Set();
   const list = [];
-  if (G.world) for (const e of G.world.ents) if (!e.despawn) list.push({ key: 'e' + e.id, model: e.model, x: e.x, z: e.z, face: e.face, scale: e.scale || 1, e });
+  if (G.world) for (const e of G.world.ents) if (!e.despawn && e.model) list.push({ key: 'e' + e.id, model: e.model, x: e.x, z: e.z, face: e.face, scale: e.scale || 1, e });
   const shop = G.mode === 'shop' ? G.shop : G.mode === 'visit' ? G.visit.shop : null;
   if (shop) for (const c of shop.customers) { const [x, z] = shopToWorld(c.x, c.z); list.push({ key: 'c' + c.id, model: c.model, x, z, face: c.face, scale: 1, c }); }
   for (const o of G.others) if (visiblePeer(o)) { knownOthers.set(o.id, o); list.push({ key: 'o' + o.id, model: 'hero_' + o.cls, x: o.x, z: o.z, face: o.face, scale: 1, o }); }
@@ -280,7 +271,10 @@ function syncEntities(dt) {
     o.scale.setScalar(it.scale);
     const e = it.e;
     o.userData.ent = e || null;   // chars.js reads the fighter (swing, casting, hp, dead) to pose heroes and townsfolk
-    if (e && e === G.hero) o.userData.look = G.char.equip;   // ... and what you wear: weapons, helmet, shoulders, rarity trim
+    if (e && e === G.hero) {
+      o.userData.look = G.char.equip;
+      o.userData.legendBag = G.hasLegendary('leg_bag_holding_on');
+    }
     else if (it.o) o.userData.look = it.o.look || null;      // another player: the look they sent (none from an old client = the class kit)
     else if (e?.kind === 'rival') o.userData.look = e.look || null;
     else if (e && (e.kind === 'ally' || e.kind === 'bot')) o.userData.look = wornBy(e);   // a group member's real kit, the duel bot's for its level
@@ -301,9 +295,12 @@ function syncEntities(dt) {
   // ground loot, chests, nodes, corpses, hazards, chains
   const want = new Set();
   const keep = (k, make) => { want.add(k); if (!extras.has(k)) { const o = make(); scene.add(o); extras.set(k, o); } return extras.get(k); };
+  // Stream only the current street. Brindlemarket alone has over 700 jobs.
+  for (const p of G.nearMarket(35)) if (!p.inside || !p.trade)
+    keep(p.id, () => marketFigure(p,folkRace(p.id),p.inside ? 0 : env.heightAt?.(p.x,p.z) || 0));
   for (const g of G.ground) keep('g' + g.id, () => {
     const grp = new THREE.Group();
-    const model = g.item.type === 'good' ? D.GOODS[g.item.id]?.model : g.item.type === 'mat' ? 'good_bone_meal' : 'loot_crate';
+    const model = g.item.type === 'good' ? D.GOODS[g.item.id] && 'good_' + g.item.id : g.item.type === 'mat' ? 'good_bone_meal' : 'loot_crate';
     grp.add(spawn(model || 'loot_crate', { scale: g.item.type === 'gear' ? 0.45 : 1 }));
     grp.position.set(g.x, 0, g.z); return grp;   // the rarity beam is drawn by js/vfx.js
   });
@@ -328,7 +325,7 @@ function syncEntities(dt) {
     if (G.dungeonCleared) keep('exit', () => { const o = spawn('dun_stairs'); o.position.set(G.inst.exit[0], 0, G.inst.exit[1]); return o; });
   }
   for (const [k, o] of extras) if (!want.has(k)) { release(o); scene.remove(o); extras.delete(k); }
-  if (shop) { const sig = fixtureSig(shop); if (sig !== fixSig) { fixSig = sig; buildFixtures(shop); } ShopView.update(dt, { shop, objs, visiting: G.mode === 'visit' }); }
+  if (shop) { const sig = fixtureSig(shop); if (sig !== fixSig) { fixSig = sig; buildFixtures(shop); } ShopView.update(dt, { shop, objs, visiting: G.mode === 'visit', register: G.mode === 'shop' && G.hasLegendary('leg_register_first_sale') }); }
   const hl = zone?.getObjectByName('herolight'); if (hl && G.hero) hl.position.set(G.hero.x, 3, G.hero.z);
 }
 // Boss fights are framed: the camera still follows you, but leans toward the fight and zooms out (down to
@@ -405,10 +402,18 @@ function syncLabels() {
   }
   const shop = G.mode === 'shop' ? G.shop : G.mode === 'visit' ? G.visit?.shop : null;
   if (shop) for (const c of shop.customers) if (c.emote) { const [x, z] = shopToWorld(c.x, c.z); label('m' + c.id, UI.emoteIcon(c.emote.type) || EMO[c.emote.type] || '', x, topOf(objs.get('c' + c.id), 2.4, 0.5), z, 'emote'); }
-  if (G.mode === 'town' || G.mode === 'field' || G.mode === 'dungeon') {
+  if (G.mode === 'town' || G.mode === 'field' || G.mode === 'dungeon' || G.visit?.merchant) {
     for (const it of G.interactables()) {
       if (Math.hypot(it.x - G.hero.x, it.z - G.hero.z) > 30) continue;
       if (it.kind === 'fish') { if (!G.fishing) label('p' + it.id, esc(it.label), it.x, 0.5, it.z, 'place'); continue; }      // on the water; the panel takes over once the line is in
+      if (it.figure) {
+        const near = Math.hypot(it.x-G.hero.x, it.z-G.hero.z);
+        if (near > (it.trade ? 19 : 4)) continue;
+        const obj = extras.get(it.id);
+        const height = (obj?.position.y || 0) + (it.stall ? 3.1 : topOf(obj?.children[0],2.5,.4));
+        label('p'+it.id, esc(it.role), it.x,height,it.z,it.trade ? 'place tradesign' : 'place');
+        continue;
+      }
       if (it.kind === 'plot' || (it.kind === 'store' && it.plot)) { label('p' + it.id, plotSign(it.plot), it.x, 4.2, it.z, 'place sign'); continue; }
       label('p' + it.id, esc(it.label).replace(/\s*\[!\]/, '<b class="qm">!</b>'), it.x, it.kind === 'node' || it.kind === 'skin' || it.kind === 'chest' ? 1.4 : it.kind === 'store' && G.mode === 'town' ? 3.2 : topOf(npcObjs.get(it.id), 2.6, 0.5), it.z, 'place');
     }
@@ -474,6 +479,8 @@ async function join(opts) {
   const o = opts || { name: $('#cname').value.trim(), race: pick.race, cls: pick.cls, ruleset: pick.ruleset };
   $('#join-status').textContent = 'Finding a server...';
   UI.Loading.show('Aisle of the Damned', 'Finding a server');
+  // the ground's pictures come behind the title screen: wait a moment for them when Play was pressed at once
+  await Promise.race([env.groundReady, new Promise(r => setTimeout(r, 1500))]);
   // Give the selected race's actual mesh priority over scenery and later zones.
   preload([heroFile('hero_' + o.cls, o.race)]);
   try {
@@ -717,6 +724,7 @@ function drawCompass() {
   mark(0, -1, '#fff', 'N');
   const scale = R / 30;
   const dot = (x, z, col, r = 2.5) => { const dx = x - G.hero.x, dz = z - G.hero.z; if (Math.hypot(dx, dz) > 30) return; const [sx, sy] = dirOf(dx, dz); const l = Math.hypot(dx, dz) * scale; cx.fillStyle = col; cx.beginPath(); cx.arc(sx * l, sy * l, r, 0, 7); cx.fill(); };
+  for (const p of G.nearMarket(30)) if (p.trade) dot(p.x,p.z,'#ffcb61',2.2);
   // a chevron on the rim pointing at something farther than the map shows (at the spot itself when it is on the map)
   const arrow = (x, z, col, txt) => {
     const dx = x - G.hero.x, dz = z - G.hero.z, d = Math.hypot(dx, dz); if (d < 3) return;
@@ -918,7 +926,7 @@ function slotHtml(it) { return it ? UI.itemTile(it, itemMeta(it)) : ''; }
 function renderPanels(force) {
   if (dragging && !force) return;
   UIProp.tick();
-  if (G.ui === 'vendor') { G.ui = null; openPanel('vendor'); openPanel('bag'); }
+  if (G.ui === 'vendor') { G.ui = null; vendorPage = G.vendor && !G.vendor.plaza ? 'buy' : 'sell'; openPanel('vendor'); openPanel('bag'); }
   if (G.ui === 'party') { G.ui = null; openPanel('party'); }
   if (G.ui === 'craft') { G.ui = null; const w = G.waterNear?.(); if (w && G.nearest()?.kind === 'fish') craftPage = 'fishing'; openPanel('craft'); }
   if (G.ui === 'npc') { G.ui = null; openPanel('npc'); }
@@ -928,7 +936,11 @@ function renderPanels(force) {
   const bagSig = JSON.stringify(G.char.bag) + G.mode + JSON.stringify(G.char.cart) + G.cartOpen() + JSON.stringify(G.char.bank) + G.bankOpen();
   if (isOpen('bag') && (force || panelSig.bag !== bagSig)) { panelSig.bag = bagSig; renderBag(); }
   if (isOpen('char')) { const s = JSON.stringify(G.char.equip) + G.char.level + ':' + G.char.wear + ':' + !!(G.nearVendor() || G.nearSmith()); if (force || panelSig.char !== s) { panelSig.char = s; renderChar(); } }
-  if (isOpen('vendor')) { if (!G.nearVendor()) $('#panel-vendor').classList.add('hidden'); else if (force || panelSig.vendor !== bagSig) { panelSig.vendor = bagSig; renderVendor(); } }
+  if (isOpen('vendor')) {
+    const v = G.vendor, sig = bagSig + G.char.gold + (v?.id || '') + G.buying;
+    if (G.pvp?.active || !G.hero.alive || (v ? Math.hypot(G.hero.x-v.x,G.hero.z-v.z) >= 4 : !G.nearVendor())) closePanels(['vendor']);
+    else if (force || panelSig.vendor !== sig) { panelSig.vendor = sig; renderVendor(); }
+  }
   if (isOpen('fixture') && selFix != null) { const f = G.shop.fixtures.find(x => x.id === selFix); const s = JSON.stringify(f?.slots) + bagSig; if (force || panelSig.fixture !== s) { panelSig.fixture = s; renderFixture(); } }
   if (isOpen('visit') && G.visit) { const s = JSON.stringify(Shop.listings(G.visit.shop).map(l => l.listingId + l.qty)) + G.char.gold + ':' + (G.mycoRevision || 0); if (force || panelSig.visit !== s) { panelSig.visit = s; renderVisit(); } }
   if (isOpen('hire')) { const s = [G.shop.cashier?.id, ...G.shop.staff.map(x => x.id), G.shop.returnsDesk, G.shop.fixtures.length, G.char.gold].join(); if (force || panelSig.hire !== s) { panelSig.hire = s; renderHire(); } }
@@ -1089,7 +1101,7 @@ function renderChar() {
   repairControl($('#charsheet'));
   const skill = G.legendarySkill();
   if (skill) {
-    const use = el('button', '', esc(skill.name) + ' · ' + esc(UI.Keys.label('legendary')));
+    const use = el('button', 'legend-action', UI.legendaryIcon(skill.legendary) + esc(skill.name) + ' · ' + esc(UI.Keys.label('legendary')));
     use.onclick = () => G.castLegendary();
     $('#charsheet').append(use);
   }
@@ -1111,9 +1123,76 @@ function renderChar() {
   });
 }
 const itemRowIcon = it => `<td class="ic"><div class="itag sm has${UI.rarityClass(it)}">${slotHtml(it)}</div></td>`;
+let vendorPage = 'sell';
 function renderVendor() {
+  const v = G.vendor, panel = $('#panel-vendor'), dest = $('#vendor');
+  panel.querySelector('header h3').textContent = v ? v.role : 'Pawnbroker Quill';
+  const hint = panel.querySelector('.hint');
+  const town = v && (W.ZONE[v.area]?.hub || W.CITIES.find(city=>city.zone===v.area)?.name || 'Brindlemarket');
+  hint.innerHTML = (v ? `<strong>${esc(v.name)}</strong> &middot; ${esc(town)}` : 'Pawnbroker Quill') +
+    `<span class="purse">${UI.coins(G.char.gold)}</span>`;
+  const tabs = el('div','market-tabs');
+  for (const [key,name] of [['buy','Buy'],['sell','Sell'],['find','Find a trade']]) {
+    if (!v && key === 'buy') continue;
+    if (v?.inside && key === 'find') continue;
+    const b = el('button',vendorPage === key ? 'on' : '',name);
+    b.dataset.page = key;
+    b.onclick = () => { vendorPage = key; hideTip(); renderVendor(); };
+    tabs.append(b);
+  }
+  if (vendorPage === 'find') {
+    const best = new Map();
+    for (const p of G.market) if (p.trade) {
+      const d = Math.hypot(G.hero.x-p.x,G.hero.z-p.z);
+      if (d < (best.get(p.trade)?.d ?? Infinity)) best.set(p.trade,{ p,d });
+    }
+    dest.innerHTML = '<p class="hint">Choose a trade to walk to its nearest counter.</p>';
+    const list = el('div','market-dir');
+    for (const trade of Object.keys(TRADES)) {
+      const here = best.get(trade);
+      if (!here) continue;
+      const {p,d} = here;
+      const go = el('button','',`<span>${esc(p.role)}</span><small>${Math.ceil(d)} m</small>`);
+      go.style.setProperty('--cloth',TRADES[trade].color);
+      go.dataset.trade = trade;
+      go.onclick = () => {
+        closePanels(['vendor','bag']);
+        G.pending = {interact:p.id}; G.moveTo = {x:p.x,z:p.z,range:1.5};
+        G.say(`Walking to ${p.name}, ${p.role.toLowerCase()}.`);
+      };
+      list.append(go);
+    }
+    dest.append(list);
+  } else if (v && vendorPage === 'buy') {
+    const rows = v.stock.map(({key,item,price}) => {
+      const compatible = item.type !== 'gear' || D.canEquip(G.char.cls,item);
+      const detail = item.type === 'gear' ? (compatible ? item.slot.replaceAll('_',' ') : 'Other classes') :
+        item.type === 'consumable' ? `${item.effect} +${item.potency}` : item.type === 'good' ? 'Shop goods' : 'Crafting material';
+      return `<tr data-product="${key}">${itemRowIcon(item)}<td><span class="r-${item.rarity}">${esc(item.name)}</span>
+        <div class="shelf${compatible ? '' : ' other-class'}">${item.level ? 'Lv '+item.level+' &middot; ' : ''}${esc(detail)}</div></td>
+        <td class="num">${UI.coins(price)}</td><td><button data-purchase="${key}" ${G.buying || G.char.gold < price ? 'disabled' : ''}>Buy</button></td></tr>`;
+    });
+    dest.innerHTML = `<div class="market-stock"><table class="list">${rows.join('')}</table></div>`;
+    dest.querySelectorAll('[data-product]').forEach((tr,i) => {
+      const row = v.stock[i];
+      tr.onmouseenter = ev => itemTip(ev,row.item);
+      tr.onmousemove = moveTip; tr.onmouseleave = hideTip;
+      tr.querySelector('button').onclick = async () => {
+        hideTip();
+        const scroll = dest.querySelector('.market-stock')?.scrollTop;
+        await G.buyMarket(row.key,v.id);
+        renderPanels(true);
+        const list = dest.querySelector('.market-stock');
+        if (list && scroll && G.vendor === v) list.scrollTop = scroll;
+      };
+    });
+    if (G.char.wear > 0) repairControl(dest);
+  } else renderVendorSell();
+  dest.prepend(tabs);
+}
+function renderVendorSell() {
   const rows = G.char.bag.slots.map((it, i) => it ? `<tr data-i="${i}">${itemRowIcon(it)}<td><span class="r-${it.rarity}">${esc(it.name)}</span>${Bag.isProtected(G.char.bag, i) ? ' <small>(locked)</small>' : ''}<div class="shelf">a shelf gets ~${Math.round((Shop.ledgerGuess(G.shop.ledger, it) ?? (it.type === 'good' ? D.stickerOf(it) : D.fairPriceOf(it))) * (it.type === 'gear' ? 1 : it.qty || 1))}g</div></td><td class="num">${UI.coins(G.vendorPrice(it))}</td><td><button data-i="${i}">Sell</button></td></tr>` : '').join('');
-  $('#vendor').innerHTML = `<p class="say">"Fifteen percent, take it or leave it. Your own shelves will do better, if you can wait for customers."</p><table class="list">${rows || '<tr><td>Your bag is empty.</td></tr>'}</table>`;
+  $('#vendor').innerHTML = `<p class="say">"I pay ${G.char.race === 'hearthfolk' ? 'sixteen' : 'fifteen'} percent. Your own shelves will do better, if you can wait for customers."</p><table class="list">${rows || '<tr><td>Your bag is empty.</td></tr>'}</table>`;
   $('#vendor').querySelectorAll('button').forEach(b => b.onclick = () => { G.sellToVendor(+b.dataset.i); hideTip(); renderPanels(true); });
   if (G.char.wear > 0) repairControl($('#vendor'));
   $('#vendor').querySelectorAll('tr[data-i]').forEach(tr => { const it = G.char.bag.slots[+tr.dataset.i]; if (it) { tr.onmouseenter = ev => itemTip(ev, it); tr.onmousemove = moveTip; tr.onmouseleave = hideTip; } });
@@ -1222,7 +1301,7 @@ function renderNpc() {
   const name = W.NPC[id]?.name || id.replace(/^npc_/, '').replace(/_/g, ' ');
   $('#npcname').textContent = name;
   const b = G.npcBoard(id);
-  const legOffers = G.storyOffers(id).map(l => `<div class="qline story"><b>${esc(l.title)}</b><small>Legendary chain · ${esc(G.legendaryName(l))} · ${l.steps.length} steps</small><div class="obj">${esc(l.steps[0].text)}</div><div class="pay"><span>Level 25</span><button data-accs="${l.id}">Accept</button></div></div>`).join('');
+  const legOffers = G.storyOffers(id).map(l => `<div class="qline story"><i class="legend-offer">${UI.legendaryIcon(l.legendary)}</i><b>${esc(l.title)}</b><small>Legendary chain · ${esc(G.legendaryName(l))} · ${l.steps.length} steps</small><div class="obj">${esc(l.steps[0].text)}</div><div class="pay"><span>Level 25</span><button data-accs="${l.id}">Accept</button></div></div>`).join('');
   const story = (G.dialog.story || []).map(x => x.finishedStep ? `<div class="qline story"><b>${esc(x.line.title)}</b><div class="obj">${esc(x.finishedStep.text)}</div></div>` : '').join('');
   const nextStory = G.questLog().story.filter(s => s.step.npc === id || s.step.to === id).map(s => `<div class="qline story"><b>${esc(s.title)}</b><div class="obj">${esc(s.step.text)}</div></div>`).join('');
   $('#npc').innerHTML = `${W.NPC[id]?.role ? `<p class="hint">${esc(W.NPC[id].role)}</p>` : ''}${story}${nextStory}${legOffers}${b.active.map(a => `<div class="qline${a.ready ? ' ready' : ''}"><b>${esc(a.quest.title)}</b><div class="obj ${a.ready ? 'ok' : ''}">${a.have}/${a.n} ${a.ready ? '' : '(not done yet)'}</div>${a.ready ? `<div class="pay"><span>${payLine(a.quest)}</span><button data-ti="${a.quest.id}">Hand in (+${a.quest.rewards.gold}g)</button></div>` : ''}</div>`).join('')}
@@ -1287,7 +1366,7 @@ function renderCraft() {
     const id = b.dataset.prim; if (p.primary === id) return;
     const lost = Craft.switchCost(p, id);
     const doIt = () => { G.choosePrimary(id); selRecipe = null; renderPanels(true); };
-    if (p.primary) confirmBox(`Become a ${I.PROFESSIONS[id].name}?`, `You can only have one primary craft. Switching from ${I.PROFESSIONS[p.primary].name} throws away your ${lost} skill points in it. This cannot be undone.`, doIt);
+    if (p.primary) confirmBox(`Become ${/^[AEIOU]/i.test(I.PROFESSIONS[id].name) ? 'an' : 'a'} ${I.PROFESSIONS[id].name}?`, `You can only have one primary craft. Switching from ${I.PROFESSIONS[p.primary].name} throws away your ${lost} skill points in it. This cannot be undone.`, doIt);
     else doIt();
   });
   // Fishing and Cooking have a page of their own: learning one opens it, and a click on a known one goes there
@@ -1407,6 +1486,12 @@ canvas.addEventListener('mousedown', async ev => {
     const shop = G.mode === 'shop' ? G.shop : G.visit.shop;
     const [cx, cz] = worldToShop(p.x, p.z);
     const f = fixtureAtCell(shop, cx, cz);
+    if (f && G.visit?.merchant) {
+      const p = G.visit.merchant;
+      if (Math.hypot(p.x-G.hero.x,p.z-G.hero.z)<4) G.interact(p.id);
+      else { G.pending = {interact:p.id}; G.moveTo = {x:p.x,z:p.z,range:1.9}; }
+      return;
+    }
     if (f) { if (G.mode === 'shop') { selFix = f.id; openPanel('fixture'); openPanel('bag'); } else openPanel('visit'); return; }
   }
   if (G.mode === 'town') { const o = pickNear(G.others, ev.clientX, ev.clientY, 26); if (o) { openPanel('party'); return; } }

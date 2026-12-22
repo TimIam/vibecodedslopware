@@ -433,3 +433,25 @@ one small canvas atlas made in `js/scenery.js`) picked per dungeon in `scenery-t
 
 Checks and screenshots for this pass: `node aisle-of-the-damned/tools/art/layout-check.mjs` (nothing a zone needs
 is blocked or walled off), `tools/art/world-shots.mjs` (in-game screenshots), `tools/art/perf.mjs` (frame cost).
+
+## Second edition (2026-12-21): where every model comes from now
+
+The whole game was remade in one pass (brief: `docs/ART-2.md`). Where a section above disagrees with this table, this
+table is right. Each file's header says how to run it and how to build only some names. Sculta sources are in `tools/art/sculta/`.
+
+| Files in `assets/blockout/` | Built by |
+|---|---|
+| `hero_*`, `staff_*`, `customer_*` | `characters.py` with `charlib.py`, `charforms.py`, `charsdf.py` |
+| `char_gear.glb`, `char_gear_2` to `_5` (one per weapon tier, `gearTier` in `js/chars.js`), `shop_gear_*` | `gear.py`, `sculta/gear/` |
+| `mon_*` | `monsters.py` with `mon_critters.py`, `mon_beasts.py`, `mon_folk.py`, `mon_things.py` and `monlib*.py` |
+| `boss_*` | `mon_bosses_a.py` to `_d.py`, `sculta/bosses/`. The Loss Leader is `_d.py`'s; the one in `_b.py` is no longer used |
+| `bld_*` of the hearthfolk and brassborn, and the town, with their `_b` and `_c` variants | `bld_a*.py`, `sculta/houses-a/` |
+| `bld_*` of the mosskin, tusklings, glimmerfae and Vane, with variants | `bld_b*.py`, `sculta/houses-b/`; keep the seeds in `WOBBLE` (`bld_b_kit.py`) |
+| `cty_*`: walls, street furniture, monuments, bridges, harbour | `cty.py`, `sculta/city/` (drawn by `js/scenery-city.js`) |
+| `env_nature.glb`: trees, plants, rocks, gathering nodes | `nature.py`, `natkit.py` (pictures: `nature-shots.mjs`) |
+| `env_props.glb`, `dun_*`, `loot_*` | `props.py` with `props_*.py`, `propkit.py`, `sculta/props/` |
+| `fix_*`, `good_*`, `shop_*` | `shop.py` with `shop_fix.py`, `shop_goods.py`, `shop_decor.py`, `shopkit.py`, `sculta/shop/` |
+| `legends.glb`: the 13 unique items, a `__body` and a `__motion` mesh each | `legends.mjs` (worn and animated by `js/legend-models.js`) |
+
+After art work run `tools/art/char-check.mjs`, `tools/art/layout-check.mjs` and `tools/leak-check.mjs` (with and without `--gpu`).
+If zones or roads in `js/world.js` change, also run `node tools/art/ui-map.mjs`.

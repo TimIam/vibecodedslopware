@@ -1,0 +1,7 @@
+# One vertebra of the mast neck: two C channels, a cross member with a lightening hole, lift-chain rollers.
+# Long axis z, 0.40 tall, channels open inward (toward x = 0), back of the neck toward +y.
+_u = extrude2d([(0.0,-0.11),(0.10,-0.11),(0.10,-0.075),(0.035,-0.075),(0.035,0.075),(0.10,0.075),(0.10,0.11),(0.0,0.11)],-0.19,0.19)
+rails = _u | move(-0.36,0,0) | mirror(x)
+cross = extrude2d([(-0.32,-0.07),(0.32,-0.07),(0.32,0.09),(0.16,0.09),(0.10,0.02),(-0.10,0.02),(-0.16,0.09),(-0.32,0.09)],-0.03,0.03) | rot(90,0,0) | move(0,0.125,0)
+roller = cyl(0.062,0.09,10,axis=x) | move(-0.2,-0.02,0.1)
+roller2 = cyl(0.062,0.09,10,axis=x) | move(0.2,-0.02,0.1)
