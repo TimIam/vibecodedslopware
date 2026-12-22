@@ -746,14 +746,12 @@ def write_glb(path, items, first=()):
     """items: [(node name, prims)]. first: materials to put first in a node (the dungeon loader once drew only that one)."""
     J = dict(asset=dict(version='2.0', generator='aisle-of-the-damned propkit'), scene=0, scenes=[dict(nodes=[])], nodes=[], meshes=[], materials=[], accessors=[], bufferViews=[],
              extensionsUsed=['KHR_mesh_quantization', 'KHR_materials_emissive_strength'], extensionsRequired=['KHR_mesh_quantization'])
-    buf = bytearray(); mats = {}
-    def view(arr, target):
-        while len(buf) % 4: buf.append(0)
-        J['bufferViews'].append(dict(buffer=0, byteOffset=len(buf), byteLength=arr.nbytes, target=target)); buf.extend(arr.tobytes()); return len(J['bufferViews']) - 1
+    mats = {}; views = {}                             # one buffer view per kind of number, shared by every prop: less to describe, and it packs better
     def acc(arr, ct, ty, n, stride=None, norm=False, mm=False):
-        v = view(arr, 34962 if ty != 'SCALAR' else 34963)
-        if stride: J['bufferViews'][v]['byteStride'] = stride
-        a = dict(bufferView=v, componentType=ct, count=n, type=ty)
+        key = (ct, ty); v = views.setdefault(key, (len(views), bytearray(), stride, 34962 if ty != 'SCALAR' else 34963))
+        a = dict(bufferView=v[0], componentType=ct, count=n, type=ty)
+        if v[1]: a['byteOffset'] = len(v[1])
+        v[1].extend(arr.tobytes())
         if norm: a['normalized'] = True
         if mm: a['min'] = [float(x) for x in arr.min(0)]; a['max'] = [float(x) for x in arr.max(0)]
         J['accessors'].append(a); return len(J['accessors']) - 1
@@ -778,13 +776,58 @@ def write_glb(path, items, first=()):
             big = n > 65535; ix = acc(np.array(p['idx'], '<u4' if big else '<u2'), 5125 if big else 5123, 'SCALAR', len(p['idx']))
             ps.append(dict(attributes=at, indices=ix, material=material(mn)))
         J['meshes'].append(dict(name=name, primitives=ps)); J['nodes'].append(dict(name=name, mesh=len(J['meshes']) - 1)); J['scenes'][0]['nodes'].append(len(J['nodes']) - 1)
-    while len(buf) % 4: buf.append(0)
+    buf = bytearray()
+    for i, b, stride, target in views.values():
+        J['bufferViews'].append(dict(buffer=0, byteOffset=len(buf), byteLength=len(b), target=target, **({'byteStride': stride} if stride else {}))); buf.extend(b)
+        while len(buf) % 4: buf.append(0)
     J['buffers'] = [dict(byteLength=len(buf))]
     js = json.dumps(J, separators=(',', ':')).encode()
     js += b' ' * (-len(js) % 4)
     with open(path, 'wb') as fo:
         fo.write(struct.pack('<4sII', b'glTF', 2, 28 + len(js) + len(buf))); fo.write(struct.pack('<I4s', len(js), b'JSON')); fo.write(js); fo.write(struct.pack('<I4s', len(buf), b'BIN\0')); fo.write(buf)
     return os.path.getsize(path)
+
+
+def tidy(prims, near=False):
+    """The same picture in fewer bytes: numbers on a 1/2048 m grid, corners that look alike shared, and triangles that are sealed
+    inside other pieces left out (nothing outside can see them, and the piece round them throws the same shadow)."""
+    G = 2048.0; snap = lambda v: tuple(round(x * G) / G for x in v)
+    solid = {m: P for m, P in prims.items() if not m.startswith('glow_') and m != 'water'}
+    vs, fs = [], []
+    for P in solid.values():
+        o = len(vs); vs += [Vector(q) for q in P['pos']]; fs += [tuple(o + i for i in P['idx'][k:k + 3]) for k in range(0, len(P['idx']), 3)]
+    bvh = BVHTree.FromPolygons(vs, fs) if fs else None
+    dirs = []
+    for k in range(40): z = 1 - 2 * (k + 0.5) / 40; q = math.sqrt(1 - z * z); dirs.append(Vector((math.cos(k * 2.39996) * q, math.sin(k * 2.39996) * q, z)))
+    def sealed(p, n):
+        """Every way out of here meets the back of a face first."""
+        p = p + n * 0.004
+        for d in dirs:
+            if d.dot(n) < 0.05: continue
+            h = bvh.ray_cast(p, d)
+            if h[0] is None or h[1].dot(d) <= 0: return False
+        return True
+    out = {}
+    for m, P in prims.items():
+        pos = [Vector(q) for q in P['pos']]; seen = {}; N = dict(pos=[], nor=[], col=[], uv=[], idx=[], has=P['has'])
+        srgb8 = lambda c: tuple(255 * (1.055 * (x / 255) ** (1 / 2.4) - 0.055 if x > 0.8 else 12.92 * x / 255) for x in c)
+        def corner(i):
+            p, n, c, u = snap(P['pos'][i]), P['nor'][i], P['col'][i], tuple(round(x * 1024) / 1024 for x in P['uv'][i]) if P['has'] else (0.0, 0.0)
+            sc = srgb8(c); at = seen.setdefault(p, [])
+            for j, nj, cj, uj in at:
+                if n[0] * nj[0] + n[1] * nj[1] + n[2] * nj[2] > 0.9986 * math.sqrt((n[0] ** 2 + n[1] ** 2 + n[2] ** 2) * (nj[0] ** 2 + nj[1] ** 2 + nj[2] ** 2)) and max(abs(a - b) for a, b in zip(sc, cj)) <= 3.0 and max(abs(a - b) for a, b in zip(u, uj)) <= 0.0021: return j
+            j = len(N['pos']); at.append((j, n, sc, u)); N['pos'].append(p); N['nor'].append(tuple(n)); N['col'].append(tuple(c)); N['uv'].append(u); return j
+        for k in range(0, len(P['idx']), 3):
+            t = P['idx'][k:k + 3]; a, b, c = (pos[i] for i in t)
+            if m in solid:
+                fn = (b - a).cross(c - a)
+                if fn.length < 1e-9: continue
+                fn.normalize(); mid = (a + b + c) / 3
+                if all(sealed(q, fn) for q in (mid, a.lerp(mid, 0.03), b.lerp(mid, 0.03), c.lerp(mid, 0.03), a.lerp(b, 0.5).lerp(mid, 0.03), b.lerp(c, 0.5).lerp(mid, 0.03), c.lerp(a, 0.5).lerp(mid, 0.03))): continue
+            t = tuple(corner(i) for i in t)
+            if len(set(t)) == 3: N['idx'] += t
+        if N['idx']: out[m] = N
+    return out
 
 
 def from_natkit(m):

@@ -2,7 +2,7 @@
 the dungeon kit (dun_*) and the loot (loot_*).
 
   "C:\\Program Files\\Blender Foundation\\Blender 5.1\\blender.exe" --background --factory-startup --python aisle-of-the-damned/tools/art/props.py
-  options after `--`:  --only name,name   build just these (the rest of the atlas is kept from the file)    --stats   print every row
+  options after `--`:  --only name,name   build just these (the rest of the atlas is kept from the file)    --tidy   pack the rows kept from the file again too
 
 Hard-surface pieces come from tools/art/sculta/props/*.sculta (needs `sculta` on the PATH), the rest from propkit.py.
 Trees, plants, rocks and ice are NATURE's (nature.py, env_nature.glb): any name found in that file is left out of this one.
@@ -63,7 +63,8 @@ def main():
     if ONLY and not want: return
     # a prop that is not being rebuilt keeps the very data it has in the file
     path = os.path.join(OUT, 'env_props.glb'); have = dict(K.read_glb(path)) if ONLY and os.path.exists(path) else {}
-    for n in want: have[n] = build(n, ATLAS)
+    for n in want: have[n] = K.tidy(build(n, ATLAS))
+    if '--tidy' in ARGS: have = {n: K.tidy(p) for n, p in have.items()}
     theirs = nature_names(); items = [(n, have[n]) for n in ATLAS if n in have and n not in theirs]
     size = K.write_glb(path, items)
     print('PROP atlas', len(items), 'props', sum(K.tris(p) for _, p in items), 'tris', size, 'bytes')
