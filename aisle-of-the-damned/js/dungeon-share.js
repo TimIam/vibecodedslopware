@@ -21,7 +21,8 @@ import * as F from './fight.js';
 import * as W from './world.js';
 import * as Net from './online.js';
 import { CLASSES, CC_RULES, COMBAT } from './classes.js';
-import { createLine, layoutSig, sameLayout, num, word, plain, list, PROTO } from './dungeon-net.js';
+import { createLine, layoutSig, sameLayout, num, word, plain, list, entry, PROTO } from './dungeon-net.js';
+import { createJobs } from './dungeon-share-jobs.js';
 
 const C = F.C;
 export const SHARE = {
@@ -33,10 +34,12 @@ export const SHARE = {
   near: 60,               // m from a dying monster that still counts as having been there
   hpTrash: 0.3, hpBoss: 0.4,   // more health per real player after the first. A person is worth more than the hired help
                           // the dungeons are sized for, so the help that a full group sends home is counted in this
+  units: 16,              // figures one player may bring: themselves, hired help, pets, traps
   help: { cast: 4, hp: 0.35, range: 3 },
   wipe: 2.5, wipeHp: 0.6,
   offer: 9000,            // ms a run is offered after its last announcement
 };
+const MODELS = new Set(Object.values(W.MONSTER).map(m => m.model).filter(Boolean));
 export const crowdHp = (n, boss) => 1 + (boss ? SHARE.hpBoss : SHARE.hpTrash) * (Math.max(1, Math.min(SHARE.places, n)) - 1);
 const HELP = { id: 'help_up', name: 'Help up', unlock: 1, type: 'utility', target: 'deadAlly', range: SHARE.help.range, cast: SHARE.help.cast, cooldown: 0, cost: 0, spell: false, steady: true, resurrect: { hpPct: SHARE.help.hp } };
 const KINDS = CC_RULES.kinds;
@@ -47,6 +50,7 @@ const cm = v => Math.round(v * 100), r1 = v => Math.round(v * 10) / 10;
 export function createShare(G, { say = () => { }, now = () => (globalThis.performance?.now() ?? Date.now()), plug = null, direct = undefined, timers = typeof document !== 'undefined' } = {}) {
   let R = null;                       // the run we are in (see begin)
   let line = null, lineCh = null;     // the wire over the group's channel
+  let solo = null;                    // a dungeon walked into without a group: what a group formed inside has to know of it
   let hidden = false, from = null, timer = 0, lastBg = 0, uids = 1, asked = -1e9;
   const heard = new Map();            // runs others have open: id -> { run, did, seed, ot, sig, host, name, n, at, ... }
   const hears = new Map();            // tell / hear
@@ -56,6 +60,9 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
   const nameOf = id => plain(link.name?.(id) || heard.get([...heard.keys()].find(k => heard.get(k).host === id))?.name || 'Somebody', 16);
   const dname = did => W.DUNGEON[did]?.name || 'a dungeon';
   const live = () => !!R && G.mode === 'dungeon' && G.world === R.w;
+  // the jobs of the dungeon (js/dungeon-quests.js): what one player does, the others' games do too
+  const heroAt = s => R.units.get(s + '.0') || R.players.get(s)?.ghost || null;
+  const J = createJobs(G, { run: () => R, now, post: (...a) => post(...a), nameAt: s => heroAt(s)?.name || nameOf(idOf(s)), heroAt });
 
   // ---------------------------------------------------------------- the wire
   function wire() {
@@ -64,11 +71,15 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
     line?.close(); line = null; lineCh = ch; heard.clear();
     if (R) alone();                    // the group is gone (or another one): whoever was here goes on by themselves
     if (ch) {
-      line = createLine({ ch, me: link.me(), ok: id => link.inGroup(id), now, ...(direct === undefined ? {} : { direct }), onPacket, onLobby });
+      line = createLine({ ch, me: link.me(), ok: id => link.inGroup(id), now, ...(direct === undefined ? {} : { direct }), onPacket, onLobby: (id, m) => guard(id, () => onLobby(id, m)) });
       line.say('ask');
+      if (R) { R.roster = [{ s: R.slot, id: link.me() }]; R.saidAt = -1e9; line.connect(R.id, []); }      // a new group can come in to us, and whoever was here before finds the same run again
     }
     return line;
   }
+  // Whatever a page sends, ours goes on: a throw in here would stop the frame loop for good. One line a player in the log.
+  const blamed = new Set();
+  function guard(id, f) { try { return f(); } catch (e) { if (!blamed.has(id) && blamed.size < 50) { blamed.add(id); console.warn('[aotd] shared run:', e?.message || e); } } }
   function announce(to) {
     if (!live() || !R.hosting || !line) return;
     R.saidAt = now();
@@ -86,10 +97,10 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
     }
   }
   function hearRun(id, m) {
-    const run = word(m.run), did = W.DUNGEON[m.did] ? m.did : null, seed = num(m.seed, -2147483648, 4294967295);
+    const run = word(m.run), did = entry(W.DUNGEON, m.did) ? m.did : null, seed = num(m.seed, -2147483648, 4294967295);
     if (!run || !did || seed == null) return;
     const was = heard.get(run); if (!was && heard.size >= 12) return;
-    const o = { run, did, seed: Math.round(seed), ot: !!m.ot, sig: plain(String(m.sig), 40), v: m.v, host: id, name: plain(link.name?.(id) || m.name, 16) || 'Somebody', n: num(m.n, 1, SHARE.places, 1), age: num(m.age, 0, 1e9, 0), fin: !!m.fin, at: now(), no: was?.no };
+    const o = { run, did, seed: Math.round(seed), ot: !!m.ot, sig: plain(m.sig, 40), v: m.v, host: id, name: plain(link.name?.(id) || m.name, 16) || 'Somebody', n: num(m.n, 1, SHARE.places, 1), age: num(m.age, 0, 1e9, 0), fin: !!m.fin, at: now(), no: was?.no };
     heard.set(run, o);
     if (R && run === R.id) return rival(id, num(m.ep, 1, 1e9, 1), o.n);
     // two of us opened the same dungeon in the same breath: the older one stands, the younger one's player steps over
@@ -99,7 +110,7 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
       return;
     }
     if (!was && !live()) say(`${o.name} opened ${dname(did)}${o.ot ? ' (Overtime)' : ''}. Join from the card, or walk in at the door.`, 'party');
-    else if (!was && G.inst?.id !== did) say(`${o.name} opened ${dname(did)}.`, 'party');
+    else if (!was) say(G.inst?.id === did ? `${o.name} is in ${dname(did)} too, but not in yours. Leave this one to join them.` : `${o.name} opened ${dname(did)}. Leave this one to join them.`, 'party');
   }
   // Somebody else hosts the run we are in. Mostly we are about to hear it from them; if they still say so at their next
   // announcement, a bad line has split us in two: the half with the later host (then the bigger one) stays, the other steps over.
@@ -167,15 +178,17 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
   function begin(id, o = {}) {
     const w = G.world;
     R = { id, w, at: now(), slot: 0, host: 0, epoch: 1, hosting: true, joining: false, roster: [{ s: 0, id: link.me() }], sig: layoutSig(G.inst), n: 0, players: new Map(),
-      byNid: new Map(), dead: new Map(), goneAdds: new Map(), nextAdd: 1, units: new Map(), msgs: [], mid: 1, taken: new Map(), hostAcks: new Map(), sent: new Map(), events: [], ev: 1, inbox: [], deaths: [], told: [], saidAt: -1e9, extras: {}, ...o };
+      byNid: new Map(), dead: new Map(), goneAdds: new Map(), nextAdd: 1, units: new Map(), msgs: [], mid: 1, taken: new Map(), hostAcks: new Map(), sent: new Map(), events: [], ev: 1, inbox: [], deaths: [], told: [], knows: new Set(), saidAt: -1e9, extras: {}, ...o };
     if (!memory.has(id)) memory.set(id, { chests: new Set(), kills: new Set() });
     if (memory.size > 12) memory.delete(memory.keys().next().value);
     for (const e of w.ents) if (e.kind === 'monster' && e.nid != null) { R.byNid.set(e.nid, e); e.baseHp ??= e.maxHp; }
+    for (const t of R.told) R.knows.add(t[0]);
     for (const c of G.chests) if (memory.get(id).chests.has(c.id)) c.opened = true;
     w.share = { act, get hosting() { return !R || R.hosting; } };
     return R;
   }
   function entered(mode, opts) {
+    solo = null;
     if (mode !== 'dungeon') return;
     wire();
     if (opts.run && line) {
@@ -187,10 +200,19 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
       if (G.party.some(p => !p.me && !p.real)) say('Your hired help waits outside: this dungeon is somebody else\'s run.', 'sys');
       pump();
     } else if (line) open();
+    else solo = { w: G.world, at: now(), dead: new Set(), told: [], extras: {}, resets: [] };
     startTimer();
   }
+  // solo: the group came later than we did. It is offered the dungeon as it stands: what is dead stays dead, what is done is done.
   function open() {
-    begin(`${String(link.me()).slice(0, 8)}-${Date.now().toString(36)}-${uids++}`);
+    const late = solo?.w === G.world ? solo : null; solo = null;
+    begin(`${String(link.me()).slice(0, 8)}-${Date.now().toString(36)}-${uids++}`, late ? { at: late.at, told: late.told, extras: late.extras, resets: late.resets } : {});
+    if (late) {
+      const mem = memory.get(R.id);
+      for (const nid of late.dead) { R.dead.set(nid, { at: now(), by: null }); mem.kills.add(nid); }
+      for (const c of G.chests) if (c.opened) mem.chests.add(c.id);
+      say('Your group can join you in here: they get a card.', 'party');
+    }
     line.connect(R.id, []);
     announce();
   }
@@ -198,6 +220,7 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
   function refuse(why) {
     const o = heard.get(R?.id), n = o?.name || 'the host'; if (o && why !== 'full') o.no = true;
     say({ layout: `${n} is playing another version of the game: your dungeons do not match. Reload the page (both of you) to play together.`, version: `${n} is playing another version of the game. Reload the page (both of you) to play together.`, full: `${n}'s run is full: a group holds ${SHARE.places}.` }[why] || `${n}'s run is closed.`, 'warn');
+    if (R?.down) return release();
     R = null;
     if (!goBack()) G.leaveDungeon();
   }
@@ -211,14 +234,15 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
     line?.connect(null, []);
     R = null;
   }
-  // The others are gone for good (the group broke up): what is left of the dungeon is ours.
+  // The others are gone for good (the group broke up): what is left of the dungeon is ours. It stays the same run, so a
+  // group that forms again finds it (rival: the bigger half goes on, which is why the epoch stays), and whoever is down
+  // here wakes outside at the next step (before).
   function alone() {
     if (!R) return;
-    if (R.joining) return refuse('closed');
-    for (const p of R.roster) if (p.s !== R.slot) drop(p.s);
-    if (!R.hosting) host(R.epoch + 1);
-    if (R.w) R.w.share = null;
-    R = null;
+    if (R.slot < 0) return refuse('closed');
+    R.joining = false; R.rival = null;
+    for (const p of others()) drop(p.s);
+    if (!R.hosting) host(R.epoch);
   }
 
   // ---------------------------------------------------------------- who is in it
@@ -232,7 +256,6 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
     if (m.v !== PROTO) return no('version');
     if (!sameLayout(m.sig, R.sig)) return no('layout');
     let p = R.roster.find(p => p.id === id);
-    const news = !p;
     if (!p) {
       if (R.roster.length >= SHARE.places) return no('full');
       let s = 0; while (R.roster.some(p => p.s === s) || (R.left?.get(s) ?? -1e9) > now() - 20000) s++;      // a place is not handed on while its last player's words may still be under way
@@ -244,7 +267,7 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
       R.players.delete(s); R.taken.delete(s);
     }
     player(p.s).seen = now();
-    for (const [name, d] of news ? R.told : []) post('ev', p.s, name, d);
+    for (const [uid, name, d] of R.told) post('ev', p.s, name, d, uid);
     meet(); R.full = 0; R.profAt = 0; resize();
     line.say('ok', { run: R.id, s: p.s, ep: R.epoch, hs: R.host, ro: R.roster, p: packet(true, true) }, id);
   }
@@ -266,21 +289,22 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
       R.dead.delete(nid); const e = R.byNid.get(nid);
       if (e && nid < 1000) rise(e);
     }
-    R.silent = first; read(id, m.p); R.silent = false;      // what was already dead when we came pays nothing
+    if (!first) for (const e of R.w.ents.filter(e => e.nid >= 1000)) { R.byNid.delete(e.nid); if (G.target === e) G.target = null; F.prune(R.w, o => o !== e); }      // what was called up in our half: theirs comes with the picture
+    if (!first) handIn();
+    R.silent = first; guard(id, () => read(id, m.p)); R.silent = false;      // what was already dead, or done, when we came pays nothing
     if (first) say(`You are in ${dname(G.inst.id)} with ${others().map(p => nameOf(p.id)).join(', ')}. The monsters are the same for all of you.`, 'party');
     pump();
   }
   const roster = l => list(l, SHARE.places).map(p => ({ s: num(p?.s, 0, 63), id: typeof p?.id === 'string' ? p.id.slice(0, 64) : null })).filter(p => p.s != null && p.id);
   function drop(s) {
     if (s === R.slot) return;
-    const hero = R.units.get(s + '.0') || R.players.get(s)?.ghost, p = R.roster.find(p => p.s === s);
+    const hero = heroAt(s), p = R.roster.find(p => p.s === s);
+    J.left(s);                 // what they carried for a dungeon job stays where they were
     R.roster = R.roster.filter(p => p.s !== s); R.rosterAt = now(); (R.left ||= new Map()).set(s, now());
     R.players.delete(s); R.taken.delete(s); R.hostAcks.delete(s);
     for (const [k, e] of R.units) if (k.startsWith(s + '.')) forget(k, e);
     R.msgs = R.msgs.filter(m => m[1] !== s);
-    if (p) say(`${nameOf(p.id)} left the dungeon.`, 'party');
-    // what they carried for a dungeon job stays where they were
-    if (R.hosting && G.questEvent) for (const q of G.inst.quests || []) if (hero && q.state?.held === hero.name) G.questEvent({ q: q.id, t: 'drop', x: hero.x, z: hero.z });
+    if (p) say(`${hero?.name || nameOf(p.id)} left the dungeon.`, 'party');
     meet(); if (R.hosting) resize();
   }
   function forget(k, e) { R.units.delete(k); if (G.target === e) G.target = null; F.prune(R.w, o => o !== e); }
@@ -312,10 +336,12 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
     if (hs === R.slot) { host(ep); say('You are hosting the dungeon now.', 'sys'); return; }
     R.epoch = ep; R.host = hs; R.heardHost = now();
     if (was) guest();
-    tellDead();
+    tellDead(); handIn();
   }
   // Tell a new host which monsters we saw die: its last picture may be older than ours.
   function tellDead() { if (R.dead.size) post('dead', R.host, [...R.dead.keys()].slice(-240)); }
+  // What we know of the jobs and have heard told, for a host who may have been away: they pick out what is new to them.
+  function handIn() { J.upload(); for (const [uid, name, d] of R.told) post('ev', -1, name, d, uid, 1); }
   // The host has gone quiet: the first of us who can still be heard goes on.
   function succeed() {
     if (!R || R.joining || R.hosting) return;
@@ -419,11 +445,13 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
     }
   }
   // Small plain news for everybody in the run, and for whoever comes later: tell(name, data) here, hear(name, fn) there.
-  function tell(name, data) { if (!live()) return; R.told.push([name, data]); if (R.told.length > 300) R.told.shift(); for (const p of others()) post('ev', p.s, name, data); }
-  // The jobs of the dungeon (js/dungeon-quests-run.js), once they are there: what one player does, the others' games do too.
+  function tell(name, data) {
+    const uid = `${String(link.me() ?? 'me').replace(/[^a-z0-9]/gi, '').slice(0, 12)}-${Date.now().toString(36)}-${uids++}`, to = live() ? R : solo?.w === G.world ? solo : null; if (!to) return;
+    to.told.push([uid, name, data]); if (to.told.length > 300) to.told.shift();
+    if (to === R) { R.knows.add(uid); for (const p of others()) post('ev', p.s, name, data, uid); }
+  }
   function jobs() { if (G.dq && G.dq.onEvent !== jobOut) G.dq.onEvent = jobOut; }
-  const jobOut = ev => { if (R && R.w === G.world) tell('job', ev); };
-  hears.set('job', ev => G.questEvent?.(ev, { remote: true }));
+  const jobOut = ev => { if (!live()) return; J.did(ev); if (ev.t !== 'dead') for (const p of others()) post('jb', p.s, ev); };      // a death everybody sees for themselves
   const takenBy = s => { let m = R.taken.get(s); if (!m) R.taken.set(s, m = new Map()); return m; };
   function cap(from) {           // the biggest blow a fighter of this level can honestly land
     const lv = Math.max(1, Math.min(W.MAX_LEVEL, from?.level || 1));
@@ -435,10 +463,13 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
     // only just after the monsters changed hands: at any other time the host knows best who is dead
     if (kind === 'dead') { if (R.hosting && now() - (R.hostAt ?? -1e9) < 5000) for (const n of list(a[0], 240)) { const e = R.byNid.get(n); if (e?.alive && !e.puppet && (!e.boss || e.hp < e.maxHp * 0.25)) { e.hp = 0; C.slay(w, e, null); } } return; }
     if (kind === 'ev') {
-      const name = word(a[0]), d = a[1]; if (!name || !hears.has(name) || JSON.stringify(d ?? null).length > 600) return;
-      R.told.push([name, d]); if (R.told.length > 300) R.told.shift();
+      const name = word(a[0]), d = a[1], uid = word(a[2], 60); if (!name || !uid || R.knows.has(uid) || !hears.has(name) || JSON.stringify(d ?? null).length > 600) return;
+      R.knows.add(uid); R.told.push([uid, name, d]); if (R.told.length > 300) R.told.shift(); if (R.knows.size > 1200) R.knows = new Set([...R.knows].slice(-600));
+      if (a[3] && R.hosting) for (const p of others()) if (p.s !== s) post('ev', p.s, name, d, uid);      // handed in after a split: the rest of us may not know either
       return hears.get(name)(d, idOf(s));
     }
+    if (kind === 'jb') { if (a[0] && typeof a[0] === 'object') J.hear(a[0], s); return; }
+    if (kind === 'js') { if (R.hosting && s !== R.slot) J.merge(s, a[0]); return; }
     if (kind === 'wipe') { if (s === R.host) wake(); return; }
     if (kind === 'wb') { if (t === G.hero && t.ps) { t.ps.wbUntil = 0; t.ps.wbReadyAt = w.t + 600; } return; }
     if (kind === 'vn') { const v = entOf(a[0]); if (R.hosting && v && slotOfRef(a[0]) === s) C.lose(w, v); return; }
@@ -501,7 +532,7 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
   const ccOut = e => { const o = []; for (const [k, c] of Object.entries(e.cc)) if (c.until > R.w.t) o.push([KINDS.indexOf(k), Math.round((c.until - R.w.t) * 1000), c.slow || 0, refOf(C.byId(R.w, c.src)), Math.round(c.soaked || 0)]); return o.length ? o : 0; };
   function ccIn(v) {
     const o = {};
-    for (const c of list(v, 8)) { const k = KINDS[c?.[0]], ms = num(c?.[1], 0, 60000); if (k && ms) o[k] = { until: R.w.t + ms / 1000, src: local(c[3]), slow: num(c[2], 0, 0.9, 0), soaked: num(c[4], 0, 1e7, 0) }; }
+    for (const c of list(v, 8)) { const k = KINDS[num(c?.[0], 0, 99, 99) | 0], ms = num(c?.[1], 0, 60000); if (k && ms) o[k] = { until: R.w.t + ms / 1000, src: local(c[3]), slow: num(c[2], 0, 0.9, 0), soaked: num(c[4], 0, 1e7, 0) }; }
     return o;
   }
   const castOut = e => (e.casting ? [e.casting.ab.id, Math.max(0, Math.round((e.casting.endsAt - R.w.t) * 1000)), refOf(C.byId(R.w, e.casting.targetId))] : 0);
@@ -546,7 +577,7 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
       const g = []; for (const [nid, at] of R.goneAdds) if (t - at < 8000) g.push(nid); if (g.length) p.g = g;
       if (w.hazards.length || t - (R.hazAt || -1e9) < 1500) { if (w.hazards.length) R.hazAt = t; p.z = w.hazards.slice(0, 40).map(h => [cm(h.x), cm(h.z), r1(h.r), Math.max(0, Math.round((h.until - w.t) * 1000)), r1(h.dps || 0), refOf(C.byId(w, h.src)), h.label || 0]); }
       if (every || t - (R.rosterAt || -1e9) < 1500) p.ro = R.roster;
-      if (every) { if (G.dungeonCleared) p.fin = 1; const x = {}; for (const [k, f] of Object.entries(R.extras)) x[k] = f.read(); if (Object.keys(x).length) p.x = x; }
+      if (every) { if (G.inst.quests?.length) p.j = J.out(); if (G.dungeonCleared) p.fin = 1; const x = {}; for (const [k, f] of Object.entries(R.extras)) x[k] = f.read(); if (Object.keys(x).length) p.x = x; }
       if (R.giving > 0) R.giving--;
     }
     return p;
@@ -569,6 +600,7 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
   }
   function pump(force = false) {
     if (!wire()) return;
+    if (!R && solo && solo.w === G.world && G.mode === 'dungeon') open();
     if (!live()) { if (heard.size === 0 && now() - asked > 60000) { asked = now(); line.say('ask'); } return; }
     const t = now();
     if (R.joining) {
@@ -580,22 +612,24 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
     if (R.roster.length > 1) line.pump(packet, force);
     keep(t);
   }
-  // Nobody opened the door: the run is over, but the dungeon is still here.
+  // Nobody opened the door: the run is over, but the dungeon is still here. Whoever had a seat before goes on in what they have seen.
   function unanswered() {
+    if (R.slot >= 0) { alone(); say('Nobody answered: you go on alone.', 'warn'); return; }
     heard.delete(R.id);
     for (const e of G.world.ents) if (e.kind === 'monster') e.puppet = false;
     say('Nobody answered: you are in a dungeon of your own.', 'warn');
     open(); G.hireParty?.();
   }
   let kept = 0;
+  const KEPT = new Set(['ev', 'jb', 'js']), slotOnList = s => R.roster.some(p => p.s === s);
   function keep(t) {
     if (t - kept < 200) return; kept = t;
-    R.msgs = R.msgs.filter(m => t - m[4] < 6000);
+    R.msgs = R.msgs.filter(m => t - m[4] < 6000 || (KEPT.has(m[2]) && (m[1] === -1 ? !R.hosting : slotOnList(m[1]))));      // a blow is stale after a while; news waits until its reader has it or has left
     R.events = R.events.filter(e => t - e[0] < 1200);
     for (const ids of R.taken.values()) for (const [id, at] of ids) if (t - at > 12000) ids.delete(id);
     if (R.hosting) {
       for (const p of others()) if (t - player(p.s).seen > SHARE.gone || !link.inGroup(p.id)) drop(p.s);
-      resize();
+      J.watch(); resize();
     } else {
       if (t - R.heardHost > SHARE.quiet) succeed();
       for (const p of others()) if (p.s !== R.host && t - player(p.s).seen > SHARE.gone * 1.5) for (const [k, e] of R.units) if (k.startsWith(p.s + '.')) forget(k, e);
@@ -652,6 +686,12 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
   // The host's monsters.
   function picture(p, at) {
     const w = R.w;
+    // the jobs first: a wave we missed has to be here before its monsters can be told where they are (and which of them are dead)
+    if (Array.isArray(p.j)) {
+      for (const d of list(p.d, 400)) if (Array.isArray(d) && !R.byNid.has(d[0])) died(d[0], d[1]);
+      const old = J.picture(p.j, R.silent); if (old.length) say(`Already done before you came: ${old.join(', ')}.`, 'quest');
+      meetNew();
+    }
     for (const m of list(p.m, 400)) monIn(m, at);
     for (const d of list(p.d, 400)) if (Array.isArray(d)) died(d[0], d[1]);
     for (const n of list(p.g, 200)) { const e = R.byNid.get(n); if (e && n >= 1000) { R.byNid.delete(n); if (G.target === e) G.target = null; F.prune(w, o => o !== e); } }
@@ -682,7 +722,7 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
   // Something the host's monsters called up, or split into.
   function addIn(nid, d, x, z) {
     if (!d || typeof d !== 'object') return null;
-    const def = W.MONSTER[d.d] || { id: word(d.d) || 'add', name: plain(d.n, 40) || 'Something', family: 'beast', levels: [1, 1], abilities: [], model: word(d.m) || 'mon_rat', cc: {} };
+    const def = entry(W.MONSTER, d.d) || { id: word(d.d) || 'add', name: plain(d.n, 40) || 'Something', family: 'beast', levels: [1, 1], abilities: [], model: MODELS.has(d.m) ? d.m : 'mon_rat', cc: {} };
     const level = num(d.l, 1, 60, 1), st = F.monsterStats(def, level, { rank: 'normal', dungeon: true });
     const e = F.makeMonster(R.w, def, { x, z, level, dungeon: true, rank: ['normal', 'champion', 'boss'].includes(d.r) ? d.r : 'normal', champion: !!d.c, dmgMult: num((num(d.h, 0, 5000, st.hit)) / st.hit, 0.05, 6, 1) });
     if (d.n) e.name = plain(d.n, 40) || e.name;
@@ -711,6 +751,7 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
     const i = num(u[0], 0, 9999), kind = u[1], key = `${s}.${i}`; if (i == null || !['h', 'a', 'p'].includes(kind) || (kind === 'h') !== (i === 0)) return;
     const sig = JSON.stringify(u), was = R.units.get(key);
     if (was && was.prof === sig) return;
+    if (!was && [...R.units.keys()].filter(k => k.startsWith(s + '.')).length >= SHARE.units) return;
     const name = plain(u[3], 24) || 'Somebody', level = Math.round(num(u[4], 1, W.MAX_LEVEL, 1)), at = was || G.hero;
     let e;
     if (kind === 'p') {
@@ -719,7 +760,7 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
       F.dress(e, { kind: 'pet', model: u[5] === 'loot_crate' ? 'loot_crate' : 'fix_cart', scale: num(u[6], 0.3, 2, 1) });
       e.isPet = true; e.classId = null; e.abilities = []; e.stationary = !!u[7]; e.ownerId = R.units.get(`${s}.0`)?.id ?? null; e.owner = e.ownerId; e.basic = null;
     } else {
-      if (!CLASSES[u[2]] || (was && was.classId !== u[2])) return;
+      if (!entry(CLASSES, u[2]) || (was && was.classId !== u[2])) return;
       const look = Net.decodeLook(u[6], u[7], u[8]) || {};
       const fresh = F.makeHero(R.w, u[2], { x: at.x, z: at.z, name, kind: 'ally', level, equip: look });
       e = fresh;
@@ -728,9 +769,9 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
         F.prune(R.w, o => o !== fresh); e = was; e.name = name;
       }
       e.partyId = kind === 'h' ? idOf(s) : `${idOf(s)}:${i}`; e.real = kind === 'h';
-      e.race = W.RACE[u[5]] ? u[5] : null; e.res.max = num(u[9], 0, 5000, e.res.max);
+      e.race = entry(W.RACE, u[5]) ? u[5] : null; e.res.max = num(u[9], 0, 5000, e.res.max);
     }
-    e.puppet = true; e.uref = key; e.prof = sig;
+    e.puppet = true; e.uref = key; e.prof = sig; e.unitAt ??= now();
     if (!was) { R.units.set(key, e); if (kind === 'p') { const o = R.units.get(`${s}.0`); if (o && !e.stationary) o.petId = e.id; } }
   }
   function unitIn(s, u, at) {
@@ -779,7 +820,7 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
     if (R.events.length > 160) R.events.shift();
   }
   function eventIn(s, v) {
-    const type = TYPES[v[1]]; if (!type || R.silent) return;
+    const type = TYPES[num(v[1], 0, 99, 99) | 0]; if (!type || R.silent) return;
     const w = R.w, e = entOf(v[2]), src = entOf(v[3]), tgt = entOf(v[4]);
     if (!e || !e.puppet || (typeof v[2] === 'number' ? s !== R.host : slotOfRef(v[2]) !== s)) return;
     const ev = { type, id: e.id, away: true, x: e.x, z: e.z };
@@ -801,17 +842,20 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
   }
 
   // ---------------------------------------------------------------- around the fight
-  function before() {
-    if (!live()) { if (R && !R.joining && G.mode !== 'dungeon') R = null; return; }
-    const w = R.w;
-    // somebody new on the list (a wave of a dungeon job): the host's, like the others
-    for (const e of w.ents) if (e.kind === 'monster' && e.nid != null && !e.known) {
+  // somebody new on the list (a wave of a dungeon job): the host's, like the others
+  function meetNew() {
+    for (const e of R.w.ents) if (e.kind === 'monster' && e.nid != null && !e.known) {
       e.known = true; if (R.byNid.get(e.nid) === e) continue;
       if (R.dead.has(e.nid)) { e.alive = false; e.despawn = true; continue; }
       R.byNid.set(e.nid, e); e.baseHp ??= e.maxHp; if (!R.hosting) e.puppet = true;
     }
+  }
+  function before() {
+    if (!live()) { if (R && !R.joining && G.mode !== 'dungeon') R = null; if (solo) jobs(); return; }
+    const w = R.w;
     jobs();
-    for (const [id, p] of R.inbox.splice(0)) { read(id, p); if (!live() || R.joining) return; }
+    for (const [id, p] of R.inbox.splice(0)) { guard(id, () => read(id, p)); if (!live() || R.joining) return; }
+    meetNew();
     for (const e of w.ents) {
       if (!e.puppet) continue;
       glide(e, e.uref ? slotOfRef(e.uref) : R.host);
@@ -832,7 +876,7 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
   }
   // after F.stepWorld: what we saw happen to our own, and the deaths among the monsters we run
   function after() {
-    if (!live()) return;
+    if (!live()) { if (solo?.w === G.world) for (const ev of G.world.fx) if (ev.type === 'death') { const e = C.byId(G.world, ev.id); if (e?.kind === 'monster' && e.nid != null) solo.dead.add(e.nid); } return; }
     const w = R.w;
     for (const ev of w.fx) {
       if (ev.type === 'death' && !ev.away && !ev.puppet) { const e = C.byId(w, ev.id); if (e?.kind === 'monster') { if (e.nid == null) { e.nid = 1000 + (R.epoch % 1000) * 1000 + R.nextAdd++; } if (R.hosting) R.dead.set(e.nid, { at: now(), by: refOf(C.byId(w, ev.killer)) }); e.unpaid = !credit(e); } }
@@ -905,7 +949,7 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
     // extra(name, read, write) carries a small piece of plain data from the host to the others every 1.5 s;
     // onReset(fn): everybody fell, the fight starts over.
     get hosting() { return !live() || R.hosting; }, get sharing() { return live() && R.roster.length > 1; }, get run() { return R; },
-    extra(name, read, write) { if (R) R.extras[name] = { read, write }; }, onReset(f) { if (R) (R.resets ||= []).push(f); },
+    extra(name, read, write) { const o = R || solo; if (o) o.extras[name] = { read, write }; }, onReset(f) { const o = R || solo; if (o) (o.resets ||= []).push(f); },
     tell, hear(name, f) { hears.set(name, f); }, wake: e => act('wake', G.hero, e),
     get players() { return R ? R.roster.map(p => ({ id: p.id, place: p.s, host: p.s === R.host, me: p.s === R.slot, ent: p.s === R.slot ? G.hero : R.units.get(p.s + '.0') || null, direct: !!line?.isDirect(p.id) })) : []; },
     stop() { clearInterval(timer); timer = 0; bye(); line?.close(); line = null; lineCh = null; },

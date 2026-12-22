@@ -37,6 +37,20 @@ function caveLit(mat, color) {
   if (!m) { m = mat.clone(); m.name = mat.name; if (color) m.color.copy(new THREE.Color(color)); m = caveMaterial(m); lit.set(k, m); }
   return m;
 }
+// The Freezer Aisle's walled-up doorway: the same courses laid in blocks of ice and snow. Stone and mortar take ice colours by
+// their lightness; the note pinned to the front and the light behind the cracks stay as they are.
+let frozen = null;
+function iceWall(list) {
+  if (frozen) return frozen;
+  const block = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.16, metalness: 0.02, emissive: '#1d5f8c', emissiveIntensity: 0.32, flatShading: true }), snow = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 });
+  const deep = new THREE.Color('#3d86b8'), pale = new THREE.Color('#d9f1ff'), white = new THREE.Color('#dcebf5'), c = new THREE.Color();
+  return frozen = list.map(p => {
+    if (p.glow) return p;
+    const stone = p.src?.name?.startsWith('srf_'), geometry = p.geometry.clone(), at = geometry.attributes.position, from = geometry.attributes.color, out = new Float32Array(at.count * 3);
+    for (let i = 0; i < at.count; i++) { c.fromBufferAttribute(from, i); const l = Math.min(1, Math.sqrt(c.r * 0.3 + c.g * 0.59 + c.b * 0.11) * 1.25); if (stone) c.lerpColors(deep, pale, l * l); else if (at.getZ(i) < 0.24) c.copy(white); c.toArray(out, i * 3); }
+    geometry.setAttribute('color', new THREE.BufferAttribute(out, 3)); return { ...p, geometry, material: stone ? block : snow };
+  });
+}
 const canvas = (n, draw) => { const c = document.createElement('canvas'); c.width = c.height = n; draw(c.getContext('2d'), n); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
 let T = null;
 function art() {
@@ -79,7 +93,8 @@ export function createQuestView({ scene, G, spawn, release, camera, mode }) {
     g.position.set(o.x, 0, o.z); g.rotation.y = o.nx != null ? Math.atan2(o.nx, o.nz) : Math.max(-0.8, Math.min(0.8, toMid));      // turned to the room, and never its back to the classic camera
     if (o.nx != null) g.position.set(o.wx + o.nx * 0.24, 0, o.wz + o.nz * 0.24);
     const body = it.body = new THREE.Group(); g.add(body);
-    for (const n of L.kit || []) body.add(kit(n, { scale: L.s || 1, color: o.model === 'cage' ? '#' + new THREE.Color(o.color).lerp(new THREE.Color('#fff'), 0.55).getHexString() : null }));
+    if (o.model === 'crack' && run.inst.id === 'dun_freezer_aisle') body.add(meshes(iceWall(parts.kit.get('q_crack'))));
+    else for (const n of L.kit || []) body.add(kit(n, { scale: L.s || 1, color: o.model === 'cage' ? '#' + new THREE.Color(o.color).lerp(new THREE.Color('#fff'), 0.55).getHexString() : null }));
     for (const [n, s] of L.atlas || []) body.add(atlas(n, s));
     body.traverse(m => { if (m.userData.glow) it.glow.push(...m.userData.glow); });
     if (L.door) { it.door = kit('q_cage_door'); it.door.position.set(-0.7, 0.06, 0.76); g.add(it.door); }

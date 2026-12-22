@@ -504,7 +504,7 @@ function syncLabels() {
     const hp = `<div class="hpb"><i style="width:${(100 * e.hp / e.maxHp).toFixed(0)}%"></i></div>`;
     const col = e.grubb ? '#ffb040' : e.boss ? '#ffb040' : e.rare ? '#e8eef8' : e.champion ? '#7ab0ff' : e.kind === 'bot' ? '#ff6050' : e.team === G.hero.team ? '#9eff9e' : '#ffdede';
     const lv = e.kind === 'monster' ? ` <small>L${e.level}</small>` : '';
-    label('n' + e.id, `<span style="color:${col}">${e.rare ? '<b class="rare-star">&#9733;</b> ' : ''}${esc(e.name)}${lv}${e.rare ? ' <small class="rare-tag">RARE</small>' : ''}${e.kind === 'bot' ? ' [PvP]' : ''}${e.holding ? ' (chained to Other Rock)' : ''}</span>${hp}`, e.x, e.grubb ? 4.8 : e.boss ? 4.2 : topOf(objs.get('e' + e.id), 2.3 * Math.max(0.7, e.scale || 1)), e.z, (e.team === G.hero.team ? 'ally' : '') + (e.grubb || e.boss ? ' boss' : e.rare ? ' elite rare' : e.champion ? ' elite' : ''))._e = e;
+    label('n' + e.id, `<span style="color:${col}">${e.rare ? '<b class="rare-star">&#9733;</b> ' : ''}${esc(e.name)}${lv}${e.rare ? ' <small class="rare-tag">RARE</small>' : ''}${e.kind === 'bot' ? ' [PvP]' : ''}${e.holding ? ' (chained to Other Rock)' : ''}</span>${hp}`, e.x, e.grubb ? 4.8 : e.boss ? Math.max(4.2, topOf(objs.get('e' + e.id), 4.2)) : topOf(objs.get('e' + e.id), 2.3 * Math.max(0.7, e.scale || 1)), e.z, (e.team === G.hero.team ? 'ally' : '') + (e.grubb || e.boss ? ' boss' : e.rare ? ' elite rare' : e.champion ? ' elite' : ''))._e = e;
     if (e.thought) label('t' + e.id, esc(e.thought.text), e.x, 6, e.z, 'bubble');
   }
   const shop = G.mode === 'shop' ? G.shop : G.mode === 'visit' ? G.visit?.shop : null;
@@ -1801,7 +1801,7 @@ async function press(ev) {
   // The drop and the skinnable corpse often occupy the same spot. Loot first.
   const g = pickNear(G.ground, ev.clientX, ev.clientY, 26);
   if (g) { G.pending = { pickup: g.id }; G.moveTo = { x: g.x, z: g.z, range: 0.9 }; return; }
-  const it = pickNear(G.interactables(), ev.clientX, ev.clientY);
+  const it = pickNear(G.interactables().filter(o => !o.hide), ev.clientX, ev.clientY);      // hide: a prompt for the key only (putting down what you carry), nothing stands there
   if (it?.kind === 'fish') { G.interact(it.id); return; }      // the spot is out on the water: cast or reel from here, do not walk to it
   if (it) { G.pending = { interact: it.id }; G.moveTo = { x: it.x, z: it.z, range: 1.6 }; return; }
   const ally = pickEntity(ev.clientX, ev.clientY, true);
@@ -1904,7 +1904,7 @@ addEventListener('blur', () => keys.clear());
 function pickTab() { const s = G.sight(25); if (s && s !== G.target) return s; let best = null, bd = 25; for (const e of G.world?.ents || []) { if (e.dead || e.team === G.hero.team) continue; const d = Math.hypot(e.x - G.hero.x, e.z - G.hero.z); if (d < bd && e !== G.target) { bd = d; best = e; } } return best; }
 function readKeys() {
   if (UI.Menu.sysOpen() || document.activeElement?.matches('input, textarea, select')) {
-    keys.clear(); G.input.dx = G.input.dz = 0; return;
+    keys.clear(); G.input.dx = G.input.dz = 0; G.input.careful = false; return;
   }
   let sx = 0, sy = 0;
   if (UI.Keys.held('up', keys)) sy -= 1;
