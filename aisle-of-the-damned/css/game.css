@@ -1489,9 +1489,32 @@ table.list td { background: var(--well); border-color: var(--rule) !important; c
 .local-key { position:absolute; inset:auto 0 0; display:flex; justify-content:center; gap:clamp(6px,2vw,25px); flex-wrap:wrap; padding:6px 4px; background:#092328dc; color:white; font:700 13px/1.2 var(--f-cond); pointer-events:none; }
 .local-key span:nth-child(2) { color:#ffe167; } .local-key span:nth-child(3) { color:#ffc074; }
 .local-key span:nth-child(4) { color:#ff957a; } .local-key span:last-child { color:#74f3ff; }
-.local-tools { margin-top:10px; }
+.local-tools { margin-top:10px; } .cave-key { background:#1a0f06d8; }
 #map-readout { margin-right:auto; }
 .local-tools button { flex-shrink:0; }
 @media (max-height:620px) {
   #objectives #tracker { max-height:130px; }
 }
+
+/* The jobs of a dungeon (js/ui-dungeon-quests.js) */
+#dunjobs { position:absolute; left:50%; top:118px; translate:-50% 0; z-index:22; width:min(560px, calc(100% - 640px)); min-width:400px; padding:14px 18px 14px; color:#3a2814; font:500 13px/1.38 var(--f-ui); background:linear-gradient(#f7ecd0, #ead7ae); border-radius:8px; box-shadow:0 0 0 1px #2a1a0a, 0 0 0 4px #7a5227, 0 0 0 5px #2a1a0a, 0 14px 34px #000b; pointer-events:auto; animation:dunjobs .34s cubic-bezier(.2,1.2,.4,1); }
+#dunjobs.out { opacity:0; transition:opacity .28s; }
+@keyframes dunjobs { from { opacity:0; transform:translateY(-16px) rotate(-.6deg); } }
+#dunjobs > small { display:block; font:700 11px/1 var(--f-cond); letter-spacing:2.2px; text-transform:uppercase; color:#8a5a22; }
+#dunjobs h3 { margin:4px 0 8px; font:600 20px/1.1 var(--f-title); color:#4a2c0c; text-shadow:none; }
+#dunjobs ol { margin:0; padding:0; list-style:none; display:grid; gap:9px; }
+#dunjobs li { display:grid; grid-template-columns:38px 1fr; gap:11px; padding-top:9px; border-top:1px dashed #a9824a88; }
+#dunjobs li > i { width:38px; height:38px; border-radius:50%; overflow:hidden; box-shadow:0 0 0 1px #2a1a0a, 0 0 0 3px #b98a3c; }
+#dunjobs li b { font:600 15px/1.2 var(--f-title); color:#3a2208; } #dunjobs li em { float:right; font:italic 500 12px/1.5 var(--f-ui); color:#7a5a30; }
+#dunjobs li p { margin:2px 0 3px; color:#4c3a22; } #dunjobs li span { display:block; font:700 13px/1.2 var(--f-cond); letter-spacing:.3px; color:#8a3a12; } #dunjobs li.done span { color:#2f6b2a; }
+#dunjobs .dj-x { float:right; width:24px; height:24px; margin:-6px -8px 0 6px; padding:0; border:0; border-radius:50%; background:#7a522733; color:#4a2c0c; font:700 12px/24px var(--f-ui); box-shadow:none; text-shadow:none; cursor:pointer; }
+#dunjobs .dj-x:is(:hover,:focus-visible) { background:#7a5227; color:#fff3d8; }
+#dunjobs[data-kind=note] { width:min(430px, calc(100% - 640px)); rotate:-.7deg; } #dunjobs .dj-note { margin:9px 0 2px; font:italic 500 16px/1.45 Georgia, serif; color:#33220e; }
+#tracker .dj-head { display:flex; justify-content:space-between; align-items:baseline; gap:8px; width:100%; margin:4px 0 0; padding:3px 6px 4px; border:0; border-radius:5px; background:linear-gradient(90deg, #8a3a1266, #8a3a1210); box-shadow:none; color:#ffc98a; font:700 13px/1.2 var(--f-cond); letter-spacing:.8px; text-align:left; text-shadow:inherit; cursor:pointer; }
+#tracker .dj-head em { font:700 12px/1 var(--f-cond); color:#ffe2a8; }
+#tracker .dj-hint { display:block; margin:3px 0 0 32px; font:italic 500 11.5px/1.35 Georgia, serif; color:#f3e2b8; }
+#tracker .dj-last { display:block; margin:5px 0 2px; color:#ffe08a; }
+#questarrow[data-kind=explore] .qa-head { fill:#c9d6e2; }
+@media (max-width: 1080px) { #dunjobs { width:min(480px, calc(100% - 24px)); min-width:0; } }
+@media (max-width: 760px) { #dunjobs { top:70px; max-height:calc(100vh / var(--ui) - 200px); overflow-y:auto; } #dunjobs[data-kind=note] { width:calc(100% - 24px); } }
+@media (prefers-reduced-motion: reduce) { #dunjobs { animation:none; } }

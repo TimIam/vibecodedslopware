@@ -23,14 +23,16 @@ const RES_LABEL = { mana: 'Mana', stamina: 'Stamina', energy: 'Energy', rage: 'R
 // Models that exist in assets/blockout (anything else a world.js monster names gets a tinted stand-in, so the
 // client never asks the server for a GLB that is not there).
 export const BLOCKOUT_MODELS = new Set(['boss_forklift_wyrm', 'boss_freezerburn', 'boss_lich', 'boss_mother_mycel', 'boss_root_king',
+  'mon_freezer_frostling', 'mon_freezer_yeti', 'mon_icebound_cultist', 'mon_glacial_skitterer',      // the Freezer Aisle's own (tools/art/mon_freezer.py)
   'mon_bat', 'mon_frostling', 'mon_ghoul', 'mon_golem', 'mon_imp', 'mon_mimic', 'mon_rat', 'mon_skeleton', 'mon_slime', 'mon_sporeling',
   'mon_turnip', 'customer_adventurer', 'customer_disguised', 'customer_villager', 'staff_barker', 'staff_cashier', 'staff_guard',
   'staff_janitor', 'staff_stocker', 'reuse_endgame_boss', 'loot_crate', 'fix_cart',
+  'boss_odd_sock', 'boss_heap_of_unclaimed',      // tools/art/mon_bosses_lost.py
   // the finished monster pass (tools/art/monsters.py) covers every family model, so none of these need a stand-in now
   'mon_wolf', 'mon_boar', 'mon_crow', 'mon_wasp', 'mon_spider', 'mon_crab', 'mon_scarecrow', 'mon_shrunken', 'mon_repossessor', 'mon_bandit',
   'mon_vane_enforcer', 'mon_clockwork', 'mon_gremlin', 'mon_dustling', 'mon_wisp', 'mon_eel', 'mon_treant', 'mon_yeti', 'mon_drake',
   'mon_deep_sporeling', 'mon_spore_hulk', 'mon_deep_glowbat', 'mon_morel_stalker',      // the Fungal Deeps (tools/art/mon_deeps.py)
-  'mon_lost_umbrella', 'boss_lost_and_found', 'boss_doorbuster', 'boss_loss_leader', 'boss_liquidator']);
+  'mon_lost_umbrella', 'boss_lost_and_found', 'boss_doorbuster', 'boss_loss_leader', 'boss_liquidator', 'mon_pantry_skeleton', 'mon_pantry_ghoul', 'mon_ecto_spill', 'mon_marrow_hound', 'mon_warehouse_imp', 'mon_slag_golem', 'mon_ember_hound', 'mon_night_crew', 'mon_umbrella', 'mon_suitcase', 'mon_dust_bunnies', 'mon_forgotten_coat', 'mon_sock_serpent', 'mon_shutter_guard', 'mon_bargain_fiend', 'mon_shadow_shopper', 'mon_clearance_mannequin', 'mon_feral_cart', 'mon_hollow_tater', 'mon_spud_brute', 'mon_sproutling_guard', 'mon_brine_slime', 'old_spudsworth', 'mama_brine', 'boss_gillmaster_fenn', 'boss_puffball_choir', 'boss_shelf_sentinel', 'boss_gristle', 'boss_kindling_foreman', 'boss_pallet_colossus', 'boss_rimejaw', 'boss_sister_slush']);
 const STAND_IN = {
   mon_wolf: ['mon_rat', 1.6], mon_boar: ['mon_rat', 1.7], mon_crow: ['mon_bat', 1], mon_wasp: ['mon_bat', 0.7], mon_spider: ['mon_rat', 1.1],
   mon_crab: ['mon_mimic', 0.7], mon_scarecrow: ['mon_skeleton', 1.1], mon_shrunken: ['customer_disguised', 1], mon_repossessor: ['customer_disguised', 1.1],

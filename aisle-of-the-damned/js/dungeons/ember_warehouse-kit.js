@@ -1,0 +1,203 @@
+// The Ember Warehouse's workshop: a small mesh builder and everything made with it (racks, crates, the forklift, the
+// furnace ...). ember_warehouse-view.js places the results. Browser only, no Math.random.
+//
+//   const b = new B(THREE, rng)     b.box(w, h, d, x, y, z, { c, e, bevel, rx, ry, rz })   y is the bottom; colours are sRGB
+//   b.at(x, y, z, ry, fn)           everything fn makes, moved and turned
+//   b.geo()                         position, normal, colour, aE (heat 0..1: 0 cold steel, 0.4 dull red, 0.8 orange, 1 white-hot)
+const TAU = Math.PI * 2, lerp = (a, b, t) => a + (b - a) * t;
+const HEX = new Map();
+
+export class B {
+  constructor(THREE, r) { this.T = THREE; this.r = r; this.p = []; this.n = []; this.c = []; this.e = []; this.w = null; this.wn = null; this.m = new THREE.Matrix4(); this.l = new THREE.Matrix4(); this.k = new THREE.Matrix4(); this.v = new THREE.Vector3(); this.u = new THREE.Vector3(); this.eu = new THREE.Euler(); this.heat = null; this.dirt = 0.5; }
+  // which way the wall behind it faces: with it the piece sinks with the wall when seen from above
+  wall(nx, nz) { this.w ||= []; this.wn = [nx, nz]; return this; }
+  at(x, y, z, ry, fn, rx = 0, rz = 0) { const old = this.m.clone(); this.m.multiply(new this.T.Matrix4().makeRotationFromEuler(this.eu.set(rx, ry, rz, 'YXZ')).setPosition(x, y, z)); fn(this); this.m.copy(old); return this; }
+  col(hex) { let c = HEX.get(hex); if (!c) { const q = new this.T.Color(hex); HEX.set(hex, c = [q.r, q.g, q.b]); } const j = 1 + (this.r() - 0.5) * 0.16; return [c[0] * j, c[1] * j, c[2] * j]; }
+  frame(x, y, z, o) { this.l.makeRotationFromEuler(this.eu.set(o.rx || 0, o.ry || 0, o.rz || 0, 'YXZ')).setPosition(x, y, z); this.k.multiplyMatrices(this.m, this.l); }
+  // one flat face: corners in turn (seen from outside, anticlockwise), local to the frame
+  face(pts, c, e, nrm) {
+    const { v, u } = this, q = pts.map(p => { v.set(p[0], p[1], p[2]).applyMatrix4(this.k); return [v.x, v.y, v.z]; }); let N = null;
+    if (!nrm) { const [a, b, d] = q, ax = b[0] - a[0], ay = b[1] - a[1], az = b[2] - a[2], bx = d[0] - a[0], by = d[1] - a[1], bz = d[2] - a[2]; N = [ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx]; const l = Math.hypot(...N) || 1; N = N.map(x => x / l); }
+    for (let i = 1; i < q.length - 1; i++) for (const j of [0, i, i + 1]) {
+      const s = q[j]; this.p.push(s[0], s[1], s[2]); let nn = N; if (nrm) { u.set(...nrm[j]).transformDirection(this.k); nn = [u.x, u.y, u.z]; } this.n.push(nn[0], nn[1], nn[2]);
+      const a = lerp(this.dirt, 1, Math.min(1, Math.max(0, s[1] * 1.6))), h = e ?? 0; this.c.push(c[0] * a, c[1] * a, c[2] * a); this.e.push(this.heat ? Math.max(h, this.heat(s[0], s[1], s[2])) : h); if (this.w) this.w.push(this.wn[0], this.wn[1]);
+    }
+  }
+  box(w, h, d, x, y, z, o = {}) {
+    this.frame(x, y + h / 2, z, o); const X = w / 2, Y = h / 2, Z = d / 2, c = this.col(o.c || '#5c6a7a'), e = o.e, b = Math.min(o.bevel || 0, X * 0.8, Y * 0.8, Z * 0.8), tx = o.tx ?? 1, tz = o.tz ?? 1;      // tx, tz: the top is this much narrower
+    const P = (a, b2, c2) => [a * (b2 > 0 ? tx : 1), b2, c2 * (b2 > 0 ? tz : 1)];
+    if (!b) { const F = (...q) => this.face(q.map(p => P(...p)), c, e);
+      F([-X, -Y, Z], [X, -Y, Z], [X, Y, Z], [-X, Y, Z]); F([X, -Y, -Z], [-X, -Y, -Z], [-X, Y, -Z], [X, Y, -Z]); F([X, -Y, Z], [X, -Y, -Z], [X, Y, -Z], [X, Y, Z]); F([-X, -Y, -Z], [-X, -Y, Z], [-X, Y, Z], [-X, Y, -Z]); F([-X, Y, Z], [X, Y, Z], [X, Y, -Z], [-X, Y, -Z]); if (!o.nb) F([-X, -Y, -Z], [X, -Y, -Z], [X, -Y, Z], [-X, -Y, Z]); return this; }
+    const x1 = X - b, y1 = Y - b, z1 = Z - b, lit = c.map(q => q * 1.22), F = (q, k = c) => this.face(q.map(p => P(...p)), k, e);
+    for (const s of [1, -1]) { const f = q => s > 0 ? q : q.slice().reverse();
+      F(f([[-x1, -y1, s * Z], [x1, -y1, s * Z], [x1, y1, s * Z], [-x1, y1, s * Z]])); F(f([[s * X, -y1, z1], [s * X, -y1, -z1], [s * X, y1, -z1], [s * X, y1, z1]])); if (s > 0 || !o.nb) F(f([[-x1, s * Y, z1], [x1, s * Y, z1], [x1, s * Y, -z1], [-x1, s * Y, -z1]]));
+      for (const t of [1, -1]) { const g = q => s * t > 0 ? q : q.slice().reverse();           // the twelve worn edges
+        F(g([[s * X, -y1, t * z1], [s * X, y1, t * z1], [s * x1, y1, t * Z], [s * x1, -y1, t * Z]]), lit); if (s > 0 || !o.nb) { F(g([[-x1, s * y1, t * Z], [x1, s * y1, t * Z], [x1, s * Y, t * z1], [-x1, s * Y, t * z1]]), lit); F(g([[t * X, s * y1, z1], [t * X, s * y1, -z1], [t * x1, s * Y, -z1], [t * x1, s * Y, z1]]), lit); }
+        for (const u of [1, -1]) { const q = [[s * X, t * y1, u * z1], [s * x1, t * Y, u * z1], [s * x1, t * y1, u * Z]]; F(s * t * u > 0 ? q : q.reverse(), lit); } } }
+    return this;
+  }
+  // a tapered cylinder standing on y (axis 'x' | 'z' lies it down, centred on x, y, z)
+  cyl(r0, r1, h, x, y, z, o = {}) {
+    const n = o.n || 12, c = this.col(o.c || '#5c6a7a'), e = o.e, ax = o.axis; this.frame(x, ax ? y : y + h / 2, z, ax === 'x' ? { rz: Math.PI / 2, ...o } : ax === 'z' ? { rx: Math.PI / 2, ...o } : o);
+    const H = h / 2, sl = (r0 - r1) / h, a0 = o.a0 || 0, arc = o.arc || TAU; const at = i => { const a = a0 + i / n * arc; return [Math.sin(a), Math.cos(a)]; };
+    for (let i = 0; i < n; i++) { const [s, k] = at(i), [s2, k2] = at(i + 1), f = o.flat ? null : [[s, sl, k], [s2, sl, k2], [s2, sl, k2], [s, sl, k]]; this.face([[s * r0, -H, k * r0], [s2 * r0, -H, k2 * r0], [s2 * r1, H, k2 * r1], [s * r1, H, k * r1]], c, e, f);
+      if (o.cap !== false && r1 > 0) this.face([[0, H, 0], [s * r1, H, k * r1], [s2 * r1, H, k2 * r1]], o.top ? this.col(o.top) : c, o.te ?? e); if (o.foot) this.face([[0, -H, 0], [s2 * r0, -H, k2 * r0], [s * r0, -H, k * r0]], c, e); }
+    return this;
+  }
+  // a ring lying flat (or standing, with rx): r to the middle of the band, t its thickness, h its height
+  ring(r, t, h, x, y, z, o = {}) { const n = o.n || 14, c = this.col(o.c || '#5c6a7a'); this.frame(x, y + h / 2, z, o); const H = h / 2, a = r - t / 2, b = r + t / 2; for (let i = 0; i < n; i++) { const p = i / n * TAU, q = (i + 1) / n * TAU, s = Math.sin(p), k = Math.cos(p), s2 = Math.sin(q), k2 = Math.cos(q); this.face([[s * b, -H, k * b], [s2 * b, -H, k2 * b], [s2 * b, H, k2 * b], [s * b, H, k * b]], c, o.e, [[s, 0, k], [s2, 0, k2], [s2, 0, k2], [s, 0, k]]); this.face([[s2 * a, -H, k2 * a], [s * a, -H, k * a], [s * a, H, k * a], [s2 * a, H, k2 * a]], c, o.e); this.face([[s * a, H, k * a], [s * b, H, k * b], [s2 * b, H, k2 * b], [s2 * a, H, k2 * a]], c, o.e); } return this; }
+  // a bar from one point to another
+  bar(a, b, w, o = {}) { const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], L = Math.hypot(dx, dy, dz) || 1e-3; return this.at((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, Math.atan2(dx, dz), () => this.box(w, o.h || w, L, 0, -(o.h || w) / 2, 0, o), -Math.asin(dy / L)); }
+  // links of chain hanging down from y
+  chain(x, y, z, len, o = {}) { const s = o.s || 0.075, n = Math.max(1, Math.round(len / (s * 1.7))); for (let i = 0; i < n; i++) { const yy = y - (i + 1) * len / n; if (i % 2) this.box(s * 0.36, s * 2, s, x, yy, z, { c: '#4a525e', ...o }); else this.box(s, s * 2, s * 0.36, x, yy, z, { c: '#3e454f', ...o }); } return this; }
+  geo(keep) {
+    const T = this.T, g = new T.BufferGeometry(), f = (k, a, n) => g.setAttribute(k, new T.Float32BufferAttribute(a, n)); f('position', this.p, 3); f('normal', this.n, 3); f('color', this.c, 3); f('aE', this.e, 1); if (this.w) f('aW', this.w, 2);
+    g.computeBoundingSphere(); return keep ? keep(g) : g;
+  }
+}
+
+// ------------------------------------------------------------------ colours
+export const C = { steel: '#54657a', steelDark: '#343f4d', steelLight: '#8496a8', beam: '#a8542a', yellow: '#d6a22a', black: '#1c1a1e', red: '#8c2f26', wood: '#a07a52', wood2: '#7e5c3e', card: '#b08a5e', teal: '#3f7480', blue: '#3c5a86', bone: '#cfc9bc', char: '#241c1a' };
+
+// ------------------------------------------------------------------ goods
+export function pallet(b, x, y, z, ry = 0, w = 1.1, d = 0.95) { b.at(x, y, z, ry, () => { for (const k of [-1, 0, 1]) b.box(0.09, 0.09, d, k * (w / 2 - 0.06), 0, 0, { c: C.wood2, nb: 1 }); for (let i = 0; i < 5; i++) b.box(w, 0.03, d / 5 * 0.78, 0, 0.09, (i - 2) * d / 5 * 1.05, { c: i % 2 ? C.wood : C.wood2, nb: 1 }); }); return 0.12; }
+export function crate(b, x, y, z, s, ry = 0, o = {}) {
+  const h = o.h || s; b.at(x, y, z, ry, () => { b.box(s * 0.94, h * 0.96, s * 0.94, 0, h * 0.02, 0, { c: o.c || C.wood, nb: 1 }); const k = s / 2, t = s * 0.09, c = o.c2 || C.wood2;
+    for (const a of [-1, 1]) { for (const e of [-1, 1]) b.box(t, h, t, a * (k - t / 2), 0, e * (k - t / 2), { c, nb: 1 }); for (const yy of [0, h - t]) { b.box(s - t * 2, t, t * 0.7, 0, yy, a * (k - t * 0.4), { c, nb: 1 }); b.box(t * 0.7, t, s - t * 2, a * (k - t * 0.4), yy, 0, { c, nb: 1 }); } }
+    if (o.brace !== false) b.box(t * 0.9, Math.hypot(h, s) * 0.8, t * 0.5, 0, h / 2 - Math.hypot(h, s) * 0.4, k - t * 0.3, { c, rz: Math.atan2(s, h) * 0.95 }); });
+}
+export function carton(b, x, y, z, w, h, d, ry = 0) { b.at(x, y, z, ry, () => { b.box(w, h, d, 0, 0, 0, { c: C.card, bevel: 0.015, nb: 1 }); b.box(w * 0.14, h * 0.4 + 0.004, d + 0.012, 0, h * 0.6, 0, { c: '#d6c39a', nb: 1 }); b.box(w * 0.26, h * 0.24, 0.012, w * 0.24, h * 0.18, d / 2, { c: C.bone, nb: 1 }); }); }
+export function drum(b, x, y, z, s = 1, o = {}) { const c = o.c || C.blue, r = 0.29 * s, h = 0.86 * s; b.at(x, y, z, o.ry || 0, () => { b.cyl(r, r, h, 0, 0, 0, { c, n: 12, top: C.steelDark }); for (const k of [0.33, 0.66, 0.95]) b.ring(r, 0.05 * s, 0.045 * s, 0, h * k, 0, { c: o.c2 || c, n: 12 }); b.cyl(0.04 * s, 0.04 * s, 0.03, r * 0.55, h, 0, { c: C.steelLight, n: 7 }); if (o.band) b.cyl(r * 1.012, r * 1.012, h * 0.2, 0, h * 0.4, 0, { c: C.yellow, n: 14, cap: false }); }, o.rx || 0, o.rz || 0); }
+
+// ------------------------------------------------------------------ what stands in the walls: one bay is 2.5 m long, front at z = 0, back at -1.1
+// steel and wood go into two builders, so a bay is two draws whatever is on it
+export function rackBay(b, w, r, { melt = 0, deep = 1.0, top = 4.4, end = true } = {}) {
+  const X = 1.2, lv = [0.14, 1.52, 2.9], col = [C.wood, C.wood2, '#8a7048', '#6c5a4c'], hot = y => melt ? Math.max(0, 0.75 - y * 0.42) * melt : 0; b.heat = melt ? (x, y) => hot(y) * (0.75 + 0.25 * Math.sin(x * 7)) : null;
+  const sag = melt ? 0.16 : 0;
+  for (const s of end ? [-1, 1] : [1]) { for (const z of [-0.07, -deep]) { b.box(0.1, top, 0.085, s * X, 0, z, { c: C.steel, rz: s * -sag * 0.35, nb: 1 }); b.box(0.2, 0.035, 0.2, s * X, 0, z, { c: C.steelDark, nb: 1 }); } for (let i = 0; i < 4; i++) b.bar([s * X, 0.25 + i, i % 2 ? -0.09 : -deep], [s * X, 1.2 + i, i % 2 ? -deep : -0.09], 0.04, { c: C.steelDark }); b.box(0.13, 0.55, 0.13, s * X, 0, -0.05, { c: C.yellow, nb: 1 }); }
+  for (const [i, y] of lv.entries()) {
+    const dy = melt && i ? 0.12 * i : 0;
+    if (i) for (const z of [-0.06, -deep]) { if (melt) { b.bar([-X, y - 0.02, z], [0.1, y - 0.3 - dy, z], 0.05, { c: C.beam, h: 0.13 }); b.bar([0.1, y - 0.3 - dy, z], [X, y - 0.05, z], 0.05, { c: C.beam, h: 0.13 }); } else { b.box(X * 2, 0.13, 0.05, 0, y - 0.14, z, { c: C.beam, nb: 0 }); for (const s of [-1, 1]) b.box(0.05, 0.2, 0.07, s * (X - 0.07), y - 0.18, z, { c: C.steelLight }); } }
+    if (i && !melt) b.box(0.34, 0.1, 0.014, (r() - 0.5) * 1.6, y - 0.125, -0.03, { c: C.bone, nb: 1 });              // a price rail
+    // the goods: two loads a shelf
+    for (const s of [-1, 1]) {
+      if (r() < (melt ? 0.4 : 0.1)) continue; const x = s * 0.59 + (r() - 0.5) * 0.06, ry = (r() - 0.5) * 0.14, yy = y - (melt ? 0.2 + dy : 0), t = r(), z = -deep / 2 - 0.05, h = yy + pallet(w, x, yy, z, ry, 1.05, 0.86);
+      if (t < 0.34) { crate(w, x, h, z, 0.86, ry, { h: 0.7 + r() * 0.2, c: r.pick(col) }); if (r() < 0.5 && i < 2) crate(w, x + (r() - 0.5) * 0.2, h + 0.9, z, 0.36, r() * 2, { brace: false }); }
+      else if (t < 0.7) for (let q = 0; q < 5; q++) { const row = q > 2 ? 1 : 0; carton(w, x + ((q % 3) - (row ? 0.5 : 1)) * 0.34, h + row * 0.36, z + (r() - 0.5) * 0.1, 0.32, 0.35, 0.62 + r() * 0.12, (r() - 0.5) * 0.1); }
+      else if (t < 0.88) for (const q of [-0.26, 0.26]) drum(b, x + q, h, z + 0.05, 0.86, { c: r.pick([C.blue, C.teal, C.red, C.steel]), band: r() < 0.4 });
+      else for (let q = 0; q < 3; q++) w.box(0.96, 0.17, 0.7, x, h + q * 0.18, z, { c: q % 2 ? '#8c8478' : '#a59a88', bevel: 0.06, ry: ry + (r() - 0.5) * 0.1 });       // sacks
+    }
+  }
+  b.box(X * 2, 0.1, 0.05, 0, top - 0.12, -0.07, { c: C.steel }); b.heat = null;
+}
+// six-sided columns of basalt, the cavern the building fell into
+export function basaltBay(b, r) {
+  const cols = []; for (let i = 0; i < 9; i++) { const row = i < 5 ? 0 : 1, x = row ? -0.95 + (i - 5) * 0.63 : -1.14 + i * 0.57; cols.push([x + (r() - 0.5) * 0.12, row ? -0.95 : -0.42 + (r() - 0.5) * 0.24, 0.33 + r() * 0.06, row ? 4.2 + r() * 0.7 : 2.6 + r() * 1.9]); }
+  for (const [x, z, R, h] of cols) { b.cyl(R * 1.05, R * 0.97, h, x, 0, z, { c: r.pick(['#4c4a55', '#41404b', '#57515a']), n: 6, a0: r() * 0.3, flat: true }); }
+  for (let i = 0; i < 4; i++) b.cyl(0.26, 0.2, 0.2 + r() * 0.7, -1 + i * 0.62 + r() * 0.3, 0, -0.02 - r() * 0.1, { c: '#3a3841', n: 6, a0: r(), flat: true });
+}
+// corrugated siding between two posts, kick plate striped
+export function panelBay(b, r) {
+  for (const s of [-1, 1]) { b.box(0.16, 4.3, 0.1, s * 1.19, 0, -0.07, { c: C.steelDark }); b.box(0.06, 4.3, 0.18, s * 1.19, 0, -0.08, { c: C.steel }); }
+  for (let i = 0; i < 12; i++) { const x = -1.02 + i * 0.186; b.box(0.1, 3.7, 0.05, x, 0.5, -0.1, { c: r() < 0.12 ? '#6c5a50' : '#5f7184', nb: 1, tx: 0.96 }); }
+  b.box(2.3, 3.8, 0.04, 0, 0.45, -0.15, { c: '#3f4c5b', nb: 1 }); b.box(2.3, 0.5, 0.07, 0, 0, -0.08, { c: C.black, nb: 1 }); for (let i = 0; i < 7; i++) b.box(0.16, 0.5, 0.02, -1 + i * 0.33, 0, -0.045, { c: C.yellow, rz: 0, nb: 1 });
+  for (const y of [1.45, 2.85, 4.1]) b.box(2.4, 0.12, 0.08, 0, y, -0.07, { c: C.steelDark });
+}
+// a loading dock: the shutter half up, a cold-lit trailer behind it
+export function dockBay(b, w, r) {
+  for (const s of [-1, 1]) { b.box(0.2, 3.5, 0.24, s * 1.13, 0, -0.08, { c: C.yellow, nb: 1 }); for (let i = 0; i < 5; i++) b.box(0.21, 0.32, 0.25, s * 1.13, 0.2 + i * 0.66, -0.079, { c: C.black }); b.box(0.24, 0.5, 0.2, s * 0.9, 0, 0.02, { c: '#26242a', bevel: 0.04 }); }
+  b.box(2.5, 0.8, 0.4, 0, 3.45, -0.2, { c: C.steelDark, bevel: 0.04 }); b.cyl(0.2, 0.2, 2.2, 0, 3.6, 0.02, { axis: 'x', c: C.steel, n: 10, foot: true });
+  for (let i = 0; i < 7; i++) b.box(2.06, 0.15, 0.05, 0, 2.35 + i * 0.165, -0.12 - (i % 2) * 0.012, { c: i ? C.steelLight : C.red, bevel: 0.02 });
+  for (const s of [-1, 1]) b.box(0.05, 2.5, 1.0, s * 1.0, 0.05, -0.62, { c: '#8ea0b4' }); b.box(2.05, 0.1, 1.0, 0, 0.02, -0.62, { c: '#4c5a6a' });
+  crate(w, -0.5, 0.12, -0.75, 0.8, 0.1); carton(w, 0.42, 0.12, -0.8, 0.6, 0.5, 0.5, -0.1); carton(w, 0.5, 0.62, -0.8, 0.45, 0.4, 0.42, 0.2);
+}
+
+// ------------------------------------------------------------------ props on the floor
+export function forklift(b, r) {
+  const Y = '#c98f22', Y2 = '#a87418';
+  b.box(0.98, 0.5, 1.25, 0, 0.26, -0.18, { c: Y, bevel: 0.07 }); b.box(1.02, 0.78, 0.42, 0, 0.24, -0.86, { c: Y2, bevel: 0.13, tx: 0.92 }); b.box(0.7, 0.24, 0.5, 0, 0.74, -0.52, { c: C.black, bevel: 0.05 }); b.box(0.52, 0.42, 0.12, 0, 0.92, -0.72, { c: C.black, bevel: 0.05, rx: -0.15 });
+  for (let i = 0; i < 4; i++) b.box(0.12, 0.16, 0.02, -0.33 + i * 0.22, 0.36, -1.075, { c: C.black, rz: 0.5 });
+  for (const s of [-1, 1]) { b.cyl(0.28, 0.28, 0.2, s * 0.5, 0.28, 0.32, { axis: 'x', c: '#201d22', n: 14, foot: true }); b.cyl(0.13, 0.13, 0.22, s * 0.51, 0.28, 0.32, { axis: 'x', c: C.steelLight, n: 8, foot: true }); b.cyl(0.21, 0.21, 0.17, s * 0.48, 0.21, -0.72, { axis: 'x', c: '#201d22', n: 12, foot: true }); b.cyl(0.09, 0.09, 0.19, s * 0.49, 0.21, -0.72, { axis: 'x', c: C.steel, n: 8, foot: true });
+    b.bar([s * 0.42, 0.74, 0.34], [s * 0.4, 1.98, 0.12], 0.06, { c: C.steelDark }); b.bar([s * 0.42, 0.8, -0.86], [s * 0.4, 1.98, -0.62], 0.06, { c: C.steelDark }); b.box(0.09, 1.9, 0.12, s * 0.31, 0.1, 0.6, { c: C.steel }); b.box(0.05, 1.5, 0.08, s * 0.2, 0.16, 0.62, { c: C.steelLight }); b.box(0.12, 0.05, 0.95, s * 0.24, 0.1, 1.15, { c: C.steelLight, tx: 0.9, e: 0.18 }); b.box(0.12, 0.5, 0.06, s * 0.24, 0.1, 0.7, { c: C.steelLight }); }
+  b.box(0.88, 0.05, 0.86, 0, 1.96, -0.25, { c: C.steelDark }); for (let i = 0; i < 5; i++) b.box(0.84, 0.05, 0.05, 0, 2.0, -0.6 + i * 0.18, { c: Y2 }); b.box(0.74, 0.1, 0.1, 0, 1.94, 0.6, { c: C.steel }); b.box(0.66, 0.4, 0.05, 0, 0.28, 0.68, { c: C.steelDark });
+  b.cyl(0.02, 0.02, 0.4, 0, 0.95, 0.12, { c: C.black, n: 6, rx: 0.5 }); b.ring(0.13, 0.03, 0.03, 0, 1.3, 0.0, { c: C.black, n: 10, rx: 0.5 }); b.cyl(0.07, 0.055, 0.12, 0.28, 2.05, -0.45, { c: '#ff9a20', e: 0.85, n: 8 }); b.cyl(0.13, 0.13, 0.62, 0, 1.12, -0.98, { axis: 'x', c: '#8a9aa8', n: 10, foot: true });       // beacon, gas bottle
+  for (const s of [-1, 1]) b.cyl(0.075, 0.075, 0.04, s * 0.3, 1.86, 0.38, { axis: 'z', c: '#ffe6b0', e: s > 0 ? 0.95 : 0, n: 8 });
+}
+export function rackIsland(b, w, r) {              // half a bay of rack standing alone, low enough to see over
+  const X = 0.86; for (const s of [-1, 1]) { for (const z of [-0.42, 0.42]) { b.box(0.09, 2.3, 0.08, s * X, 0, z, { c: C.steel, nb: 1 }); b.box(0.18, 0.03, 0.18, s * X, 0, z, { c: C.steelDark }); b.box(0.12, 0.42, 0.11, s * X, 0, z, { c: C.yellow }); } b.bar([s * X, 0.2, -0.42], [s * X, 1.1, 0.42], 0.04, { c: C.steelDark }); b.bar([s * X, 1.1, 0.42], [s * X, 2.1, -0.42], 0.04, { c: C.steelDark }); }
+  for (const y of [0.98, 2.02]) for (const z of [-0.42, 0.42]) b.box(X * 2, 0.12, 0.05, 0, y, z, { c: C.beam });
+  for (const [y, k] of [[0.02, 1], [1.1, 1]]) for (const s of [-1, 1]) { const h = y + pallet(w, s * 0.42, y, 0, 0, 0.78, 0.8); if (r() < 0.55) crate(w, s * 0.42, h, 0, 0.7, (r() - 0.5) * 0.2, { h: 0.62 * k }); else for (let q = 0; q < 3; q++) carton(w, s * 0.42 + (q - 1) * 0.24 * (q < 2 ? 1 : 0.4), h + (q > 1 ? 0.32 : 0), (r() - 0.5) * 0.1, 0.3, 0.31, 0.6, (r() - 0.5) * 0.2); }
+  crate(w, -0.35, 2.14, 0, 0.5, 0.4, { h: 0.4 });
+}
+export function crates(w, r) { pallet(w, 0, 0, 0, 0.05, 1.25, 1.15); crate(w, -0.26, 0.12, 0.06, 0.72, 0.08); crate(w, 0.42, 0.12, -0.16, 0.5, -0.2, { h: 0.55 }); crate(w, -0.16, 0.84, -0.02, 0.5, 0.5, { h: 0.45 }); carton(w, 0.36, 0.67, -0.14, 0.4, 0.3, 0.36, 0.5); w.box(1.1, 0.05, 0.12, 0.1, 0.02, 0.68, { c: C.wood, ry: 0.35 }); w.box(0.7, 0.05, 0.12, 0.5, 0.0, 0.62, { c: C.wood2, ry: -0.6 }); }
+export function crucible(b) {                       // a ladle of molten metal on its stand
+  b.cyl(0.5, 0.68, 0.95, 0, 0.42, 0, { c: '#4a4a55', n: 16, cap: false }); b.cyl(0.6, 0.44, 0.9, 0, 0.44, 0, { c: '#2c2226', n: 16, top: '#ffb040', te: 0.92, cap: true }); b.ring(0.66, 0.14, 0.12, 0, 1.3, 0, { c: '#5f6673', n: 16, e: 0.3 }); b.ring(0.6, 0.08, 0.08, 0, 0.82, 0, { c: C.steel, n: 16 }); b.box(0.26, 0.12, 0.34, 0, 1.29, 0.7, { c: '#5f6673', e: 0.55, tx: 0.7 });
+  for (const s of [-1, 1]) { b.cyl(0.1, 0.1, 0.3, s * 0.72, 0.98, 0, { axis: 'x', c: C.steelLight, n: 8, foot: true }); b.box(0.12, 1.16, 0.16, s * 0.84, 0, 0, { c: C.yellow }); b.bar([s * 0.84, 0.9, 0], [s * 0.84, 0.05, 0.5], 0.09, { c: C.steelDark }); b.bar([s * 0.84, 0.9, 0], [s * 0.84, 0.05, -0.5], 0.09, { c: C.steelDark }); b.box(0.14, 0.08, 1.2, s * 0.84, 0, 0, { c: C.steelDark }); } b.box(1.7, 0.08, 0.14, 0, 0, 0.5, { c: C.steelDark }); b.box(1.7, 0.08, 0.14, 0, 0, -0.5, { c: C.steelDark });
+}
+export function ingots(b, r) { b.box(1.15, 0.1, 0.95, 0, 0, 0, { c: C.steelDark }); let h = 0.1; for (const [n, turn] of [[4, 0], [3, 1], [3, 0], [2, 1]]) { for (let i = 0; i < n; i++) { const k = (i - (n - 1) / 2) * 0.255; b.box(turn ? 0.9 : 0.23, 0.16, turn ? 0.23 : 0.82, turn ? 0 : k * 1.05, h, turn ? k : 0, { c: '#6a6470', bevel: 0.035, tx: 0.86, tz: 0.9, e: 0.2 + r() * 0.42, ry: (r() - 0.5) * 0.08 }); } h += 0.165; } }
+export function slag(b, r) { for (let i = 0; i < 7; i++) { const a = i / 7 * TAU + r(), d = i ? 0.2 + r() * 0.35 : 0, s = i ? 0.24 + r() * 0.2 : 0.46; b.cyl(s, s * 0.45, s * (i ? 1.1 : 1.7), Math.cos(a) * d, -0.05, Math.sin(a) * d, { c: r.pick(['#4a434b', '#3a353e', '#554a4c']), n: 6, a0: r() * 3, flat: true, rx: (r() - 0.5) * 0.7, rz: (r() - 0.5) * 0.7 }); } }
+export function rubble(b, r) { for (let i = 0; i < 6; i++) { const s = 0.1 + r() * 0.2; b.box(s * (1 + r()), s * (0.6 + r() * 0.5), s * (1 + r() * 0.6), (r() - 0.5) * 0.9, -0.02, (r() - 0.5) * 0.5, { c: r.pick(['#5e6068', '#4b4d57', '#6b665f']), bevel: s * 0.25, ry: r() * 3, rx: (r() - 0.5) * 0.8, rz: (r() - 0.5) * 0.6 }); } b.bar([-0.3, 0.03, 0.1], [0.42, 0.24, -0.12], 0.025, { c: '#7a4a34' }); }
+export function debris(w, r) { for (let i = 0; i < 6; i++) w.box(0.5 + r() * 0.6, 0.03, 0.1, (r() - 0.5) * 0.9, 0.005 + i * 0.012, (r() - 0.5) * 0.9, { c: i % 2 ? C.wood : C.wood2, ry: r() * 3 }); w.box(0.3, 0.03, 0.34, 0.1, 0.05, -0.2, { c: C.card, ry: 0.7, rz: 0.1 }); }
+export function girder(b) {                         // a roof column that lost its roof
+  b.box(0.7, 0.34, 0.7, 0, 0, 0, { c: '#62646c', bevel: 0.06 }); b.box(0.34, 0.05, 0.34, 0, 0.34, 0, { c: C.steelDark }); b.heat = (x, y) => Math.max(0, Math.min(0.6, (y - 2.2) * 0.9)); for (const [y, h] of [[0.36, 1.8], [2.16, 0.7]]) { b.box(0.06, h, 0.26, 0, y, 0, { c: C.steel, nb: 1 }); for (const s of [-1, 1]) b.box(0.28, h, 0.05, 0, y, s * 0.14, { c: C.steel, nb: 1 }); } b.at(0, 2.8, 0, 0.3, () => { b.box(0.05, 0.6, 0.22, 0, 0, 0, { c: C.steel }); for (const s of [-1, 1]) b.box(0.24, 0.55, 0.05, 0, 0, s * 0.12, { c: C.steel }); }, 0.5, 0.5); b.heat = null;
+  for (let i = 0; i < 3; i++) b.box(0.3, 0.13, 0.31, 0, 0.5 + i * 0.27, 0, { c: C.yellow }); for (const [x, z] of [[-0.24, -0.24], [0.24, -0.24], [-0.24, 0.24], [0.24, 0.24]]) b.cyl(0.035, 0.035, 0.06, x, 0.34, z, { n: 6, c: C.steelLight });
+}
+export function bollard(b) { b.cyl(0.18, 0.17, 0.05, 0, 0, 0, { c: C.steelDark, n: 10 }); b.cyl(0.105, 0.1, 0.92, 0, 0.03, 0, { c: C.yellow, n: 10 }); b.cyl(0.1, 0.05, 0.05, 0, 0.95, 0, { c: C.yellow, n: 10 }); for (const y of [0.25, 0.6]) b.cyl(0.109, 0.106, 0.15, 0, y, 0, { c: C.black, n: 10, cap: false }); }
+export function cone(b) { b.box(0.42, 0.045, 0.42, 0, 0, 0, { c: '#2a2426', bevel: 0.02 }); b.cyl(0.15, 0.1, 0.24, 0, 0.04, 0, { c: '#e0561c', n: 12, cap: false }); b.cyl(0.101, 0.07, 0.14, 0, 0.28, 0, { c: '#e6ddd0', n: 12, cap: false }); b.at(0.0, 0.42, 0, 0.8, () => b.cyl(0.07, 0.035, 0.2, 0.03, 0, 0, { c: '#e0561c', n: 10 }), 0.45); b.cyl(0.24, 0.2, 0.03, 0.1, 0.03, 0.1, { c: '#c8481a', n: 9 }); }          // half melted
+export function wetfloor(b) { for (const s of [-1, 1]) b.at(0, 0, 0, 0, () => { b.box(0.34, 0.68, 0.03, 0, 0.02, s * 0.15, { c: '#e2b420', bevel: 0.012, tx: 0.7 }); b.box(0.16, 0.2, 0.034, 0, 0.3, s * 0.15 + s * 0.002, { c: C.black }); b.box(0.2, 0.05, 0.034, 0, 0.16, s * 0.15 + s * 0.002, { c: C.black }); }, s * -0.17); }
+export function worklight(b) {                      // stands against the wall; the bulb is a part of its own
+  b.box(0.34, 0.05, 0.26, 0, 0, 0, { c: C.steelDark, bevel: 0.015 }); b.box(0.07, 2.3, 0.07, 0, 0.04, -0.02, { c: C.steel }); for (let i = 0; i < 3; i++) b.box(0.085, 0.16, 0.085, 0, 0.35 + i * 0.32, -0.02, { c: C.yellow }); b.bar([0, 2.25, -0.02], [0, 2.62, 0.18], 0.05, { c: C.steel });
+  b.box(0.5, 0.24, 0.12, 0, 2.42, 0.13, { c: C.steelDark, bevel: 0.03, rx: 0.35 }); for (const s of [-1, 0, 1]) b.box(0.015, 0.2, 0.02, s * 0.12, 2.42, 0.25, { c: C.steelLight, rx: 0.35 }); b.box(0.44, 0.015, 0.02, 0, 2.52, 0.25, { c: C.steelLight, rx: 0.35 });
+}
+
+// ------------------------------------------------------------------ overhead
+export function truss(b, L = 1.5) { b.box(L, 0.1, 0.12, 0, 0, 0, { c: C.steelDark }); b.box(L, 0.1, 0.12, 0, 0.72, 0, { c: C.steelDark }); b.bar([-L / 2, 0.08, 0], [0, 0.74, 0], 0.06, { c: C.steel }); b.bar([0, 0.74, 0], [L / 2, 0.08, 0], 0.06, { c: C.steel }); }
+export function hook(b) { b.box(0.16, 0.22, 0.12, 0, -0.22, 0, { c: C.yellow, bevel: 0.03 }); for (let i = 0; i < 7; i++) { const a = -0.3 + i * 0.62, a2 = a + 0.62, q = t => [Math.sin(t) * 0.15, -0.42 + Math.cos(t) * 0.15, 0]; b.bar(q(a), q(a2), 0.055 - i * 0.004, { c: C.steelLight }); } }
+export function chainHook(b, len) { b.chain(0, 0, 0, len); b.at(0, -len, 0, 0, () => hook(b)); }
+export function ladle(b) {                          // the crucible that hangs from the crane, its rim at y = 0
+  b.cyl(0.62, 0.95, 1.5, 0, -1.5, 0, { c: '#4c4d59', n: 18, cap: false, foot: true }); b.cyl(0.9, 0.86, 0.1, 0, -0.22, 0, { c: '#ffb040', n: 18, e: 0.95 }); b.ring(0.95, 0.16, 0.16, 0, -0.1, 0, { c: '#666c78', n: 18, e: 0.28 }); b.ring(0.84, 0.1, 0.14, 0, -0.85, 0, { c: C.yellow, n: 18 });
+  for (const s of [-1, 1]) { b.cyl(0.14, 0.14, 0.32, s * 1.02, -0.5, 0, { axis: 'x', c: C.steelLight, n: 10, foot: true }); b.box(0.12, 1.5, 0.22, s * 1.12, -0.6, 0, { c: C.steelDark }); } b.box(2.4, 0.2, 0.26, 0, 0.85, 0, { c: C.yellow, bevel: 0.05 }); b.box(0.4, 0.3, 0.36, 0, 0.98, 0, { c: C.steelDark, bevel: 0.05 });
+}
+
+// ------------------------------------------------------------------ the furnace: 11 m wide, 9 m high, its face at z = 0, a face indeed
+export const FURN = { mouthY: 1.0, mouthW: 5.6, mouthH: 3.0, eyeX: 2.3, eyeY: 5.75, eyeR: 0.72 };
+export function furnace(b, r) {
+  const F = FURN, dark = '#39363f', plate = '#4d5563', hot = (x, y, z) => { const dx = Math.abs(x) / (F.mouthW / 2 + 0.2), dy = (y - F.mouthY - 1.0) / (F.mouthH / 2 + 0.55), d = Math.hypot(dx, dy); return z > -0.7 ? Math.max(0, 0.62 - (d - 1) * 2.1) : 0; };
+  // the body, in tiers that lean back; the mouth is a hole in the first
+  const side = (F.mouthW / 2 + 5.1) / 2, sw = 5.1 - F.mouthW / 2; b.heat = hot;
+  for (const s of [-1, 1]) { b.box(sw, 5.0, 2.6, s * side, -1.3, -1.3, { c: plate, bevel: 0.16 }); for (let i = 0; i < 4; i++) b.box(sw + 0.1, 0.14, 0.12, s * side, -0.4 + i * 1.2, 0.02, { c: dark, bevel: 0.03 }); }
+  b.box(F.mouthW + 0.5, 1.95, 2.4, 0, -1.3, -1.25, { c: dark, bevel: 0.12 });
+  b.box(10.6, 0.5, 2.9, 0, 3.7, -1.35, { c: dark, bevel: 0.14 }); b.box(9.6, 3.2, 2.5, 0, 4.1, -1.35, { c: plate, bevel: 0.2, tx: 0.82, tz: 0.8 }); b.box(8.2, 0.42, 2.4, 0, 7.2, -1.35, { c: dark, bevel: 0.12 }); b.box(6.4, 1.2, 1.9, 0, 7.55, -1.4, { c: plate, bevel: 0.2, tx: 0.72 });
+  // the arch: wedge stones round the mouth, glowing on the inside
+  const n = 13; for (let i = 0; i <= n; i++) { const a = -0.12 + i / n * (Math.PI + 0.24), x = -Math.cos(a) * (F.mouthW / 2 + 0.18), y = F.mouthY + 0.55 + Math.sin(a) * (F.mouthH - 0.4); b.at(x, y, 0.06, 0, () => b.box(0.66, 0.78, 0.62, 0, -0.39, 0, { c: i % 2 ? '#5b4a46' : '#4b4148', bevel: 0.09, tx: 0.86 }), 0, Math.atan2(-x, (y - F.mouthY) * 1.3)); }
+  // corners above the arch, so no hole shows behind it
+  for (const s of [-1, 1]) b.box(1.5, 1.35, 1.2, s * 2.45, 2.75, -0.75, { c: dark, bevel: 0.1 }); b.box(F.mouthW, 0.5, 1.2, 0, 3.5, -0.75, { c: dark });
+  // teeth: bars of a grate, bent by the heat, black against it
+  b.heat = null;
+  for (let i = 0; i < 7; i++) { const x = (i - 3) * 0.76, up = Math.sqrt(Math.max(0, 1 - (x / 3.1) ** 2)); b.at(x, F.mouthY + 0.55 + up * (F.mouthH - 0.55), 0.12, 0, () => b.cyl(0.03, 0.25, 0.95 + (i % 2) * 0.3, 0, -0.95 - (i % 2) * 0.3, 0, { c: '#3c3a44', n: 5, flat: true }), (r() - 0.5) * 0.2, (r() - 0.5) * 0.14); if (i % 2 === 0) b.at(x * 0.98, F.mouthY - 0.4, 0.2, 0, () => b.cyl(0.27, 0.04, 0.95 + (i % 4) * 0.12, 0, 0, 0, { c: '#3c3a44', n: 5, flat: true }), (r() - 0.5) * 0.2, (r() - 0.5) * 0.2); }
+  b.heat = hot;
+  b.box(F.mouthW + 0.9, 0.34, 1.1, 0, F.mouthY - 0.66, 0.3, { c: '#585a66', bevel: 0.08 });                                     // the lip
+  b.heat = null;
+  // eyes: portholes with a hood drawn down over them
+  for (const s of [-1, 1]) { const x = s * F.eyeX, y = F.eyeY; for (const [R, t, z, c] of [[F.eyeR + 0.24, 0.3, 0.02, '#5f6673'], [F.eyeR + 0.08, 0.14, 0.14, '#8a6a3a']]) b.ring(R, t, 0.3, x, y - 0.15, z, { c, n: 18, rx: Math.PI / 2 }); for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; b.cyl(0.06, 0.05, 0.1, x + Math.cos(a) * (F.eyeR + 0.26), y + Math.sin(a) * (F.eyeR + 0.26), 0.22, { axis: 'z', c: C.steelLight, n: 6 }); }
+    b.box(2.5, 0.42, 0.85, x, y + 0.5, 0.18, { c: dark, bevel: 0.1, rz: s * 0.36 }); b.box(0.62, 0.42, 0.5, x + s * 1.5, y - 0.9, 0.1, { c: C.steel, bevel: 0.08 }); }
+  b.box(0.9, 1.5, 0.5, 0, 4.35, 0.0, { c: dark, bevel: 0.12, tx: 0.6 }); b.cyl(0.36, 0.36, 0.2, 0, 5.05, 0.3, { axis: 'z', c: '#8a6a3a', n: 16, foot: true }); b.cyl(0.29, 0.29, 0.22, 0, 5.05, 0.31, { axis: 'z', c: C.bone, n: 16 }); b.box(0.035, 0.3, 0.03, 0.06, 5.0, 0.44, { c: C.red, rz: -0.9 });      // its nose is a pressure gauge, in the red
+  // chimneys with bands, pipes down the sides
+  for (const [x, R, h] of [[-3.1, 0.62, 5.2], [0.2, 0.8, 4.4], [3.2, 0.55, 5.8]]) { b.cyl(R * 1.1, R, h, x, 6.6, -1.6, { c: '#4a4650', n: 14 }); for (let i = 0; i < 4; i++) b.ring(R * 1.06, 0.14, 0.16, x, 7.4 + i * h * 0.2, -1.6, { c: i % 2 ? C.steel : '#7c4028', n: 14 }); b.ring(R + 0.1, 0.24, 0.3, x, 6.5 + h, -1.6, { c: dark, n: 14, e: 0.35 }); }
+  for (const s of [-1, 1]) { b.cyl(0.32, 0.32, 5.4, s * 5.35, -1.2, -0.7, { c: '#6c3e2a', n: 12 }); b.cyl(0.32, 0.32, 1.5, s * 4.75, 4.3, -0.7, { axis: 'x', c: '#6c3e2a', n: 12, foot: true }); b.cyl(0.44, 0.44, 0.24, s * 5.35, 3.7, -0.7, { c: C.steelDark, n: 12, foot: true }); b.cyl(0.44, 0.44, 0.24, s * 5.35, 1.2, -0.7, { c: C.steelDark, n: 12, foot: true }); b.ring(0.34, 0.07, 0.08, s * 5.35, 2.35, -0.28, { c: C.red, n: 12, rx: Math.PI / 2 }); b.cyl(0.18, 0.18, 4.6, s * 4.55, -1.2, 0.18, { c: C.steel, n: 10 }); }
+  for (let i = 0; i < 17; i++) b.cyl(0.07, 0.05, 0.08, -4.8 + i * 0.6, 3.95, 0.13, { axis: 'z', c: C.steelLight, n: 6 });
+}
+// a dozen pallets somebody stacked and lit: the den's bonfire
+export function pyre(b, w, r) {
+  for (let i = 0; i < 5; i++) pallet(w, (r() - 0.5) * 0.18, 0.02 + i * 0.13, (r() - 0.5) * 0.18, r() * 0.7, 1.3, 1.15);
+  for (let i = 0; i < 7; i++) { const a = i / 7 * TAU + r() * 0.3, R = 0.98; w.at(Math.cos(a) * R, 0.62, Math.sin(a) * R, Math.atan2(-Math.cos(a), -Math.sin(a)), () => { for (let k = 0; k < 3; k++) w.box(0.15, 1.7, 0.035, (k - 1) * 0.24, -0.72, 0, { c: k % 2 ? C.wood : C.wood2, nb: 1 }); for (const y of [-0.5, 0.4]) w.box(0.72, 0.1, 0.05, 0, y, -0.03, { c: C.wood2 }); }, 0.42 + r() * 0.12, (r() - 0.5) * 0.2); }
+  crate(w, 0.1, 0.72, 0, 0.6, 0.6); for (let i = 0; i < 8; i++) { const a = r() * TAU; b.cyl(0.13, 0.05, 0.16, Math.cos(a) * 1.0, -0.02, Math.sin(a) * 1.0, { c: '#3a3036', n: 5, flat: true, e: 0.25 + r() * 0.35 }); } b.cyl(1.2, 1.15, 0.03, 0, 0, 0, { c: '#1c181c', n: 18, e: 0.12 });
+}
+// a smaller furnace that is still learning the trade
+export function kiln(b, r) {
+  b.box(1.9, 0.22, 1.7, 0, 0, 0, { c: C.steelDark, bevel: 0.05 }); b.cyl(0.92, 0.98, 0.9, 0, 0.2, 0, { c: '#4f5866', n: 18 }); b.cyl(0.98, 0.62, 0.95, 0, 1.1, 0, { c: '#59616e', n: 18 }); b.cyl(0.62, 0.3, 0.3, 0, 2.05, 0, { c: '#454b57', n: 18 }); b.cyl(0.24, 0.24, 1.0, 0, 2.3, 0, { c: '#6c3e2a', n: 12 }); b.ring(0.27, 0.12, 0.1, 0, 3.25, 0, { c: C.steelDark, n: 12, e: 0.35 }); b.cyl(0.42, 0.06, 0.2, 0, 3.42, 0, { c: C.steelDark, n: 12, foot: true });
+  for (const y of [0.32, 1.06, 1.5]) b.ring(y > 1.2 ? 0.86 : 0.98, 0.09, 0.09, 0, y, 0, { c: y > 1 ? '#8a6a3a' : C.steelDark, n: 18 }); for (let i = 0; i < 12; i++) { const a = i / 12 * TAU; b.cyl(0.03, 0.03, 0.06, Math.sin(a) * 1.0, 0.36, Math.cos(a) * 1.0, { c: C.steelLight, n: 5 }); }
+  b.box(1.02, 0.62, 0.2, 0, 0.42, 0.9, { c: '#5b4a46', bevel: 0.1 }); b.box(0.78, 0.42, 0.22, 0, 0.52, 0.92, { c: '#ff9a30', e: 0.9, nb: 1 }); for (let i = 0; i < 4; i++) { b.cyl(0.02, 0.085, 0.17, -0.27 + i * 0.18, 0.77, 1.04, { c: '#3c3a44', n: 4, flat: true }); } b.box(0.95, 0.08, 0.34, 0, 0.4, 1.0, { c: C.steel, bevel: 0.02 });
+  for (const s of [-1, 1]) { b.cyl(0.15, 0.15, 0.1, s * 0.3, 1.36, 0.88, { axis: 'z', c: '#8a6a3a', n: 14, foot: true }); b.cyl(0.115, 0.115, 0.11, s * 0.3, 1.36, 0.89, { axis: 'z', c: '#ffd080', n: 14, e: 0.97 }); b.box(0.05, 0.13, 0.02, s * 0.3, 1.29, 0.95, { c: '#120a0a' }); b.box(0.32, 0.06, 0.12, s * 0.3, 1.53, 0.9, { c: C.steelDark, rz: s * -0.28 }); b.cyl(0.1, 0.1, 0.5, s * 1.0, 0.9, 0.1, { c: C.steel, n: 8, rz: s * 0.5 }); }
+  b.box(0.42, 0.16, 0.03, 0, 1.12, 1.0, { c: C.bone, bevel: 0.01 }); b.box(0.3, 0.04, 0.034, 0, 1.18, 1.0, { c: C.red }); b.at(0.75, 0, 0.75, 0.6, () => { b.box(0.05, 1.3, 0.05, 0, 0.1, 0, { c: C.wood2, rz: 0.25 }); b.box(0.3, 0.36, 0.04, 0.16, 0.05, 0, { c: C.steelLight, rz: 0.25, tx: 0.8 }); });
+}
