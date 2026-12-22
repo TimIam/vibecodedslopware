@@ -332,7 +332,7 @@ function attempt(seed, k, spec, plan) {
   // ---- special ground: patches, never at the door or on a bridge
   if (spec.surface) {
     const sf = floor.surf = new Float32Array(w * h).fill(-FAR), n2 = noise((seed * 131 + 77) | 0), share = spec.surface.share ?? 0.3; floor.surface = { ...spec.surface };
-    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const q = j * w + i; if (rock[q] <= -1) continue; const x = ox + i * CELL, z = oz + j * CELL; sf[q] = Math.min((n2(x / 11, z / 11) - lerp(0.42, -0.35, share)) * 9, Math.hypot(x - S.cx, z - S.cz) - 6, pitF[q] - 0.4, 40); }
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const q = j * w + i; if (rock[q] <= -1) continue; const x = ox + i * CELL, z = oz + j * CELL; sf[q] = Math.min((n2(x / 11, z / 11) - lerp(0.42, -0.35, share)) * 9, Math.hypot(x - S.cx, z - S.cz) - 6, pitF[q] - 0.4, spec.surface.clear ? Math.hypot(x - boss.cx, z - boss.cz) - boss.r * spec.surface.clear : 40); }
   }
   floor.busy.push([...floor.start, 3], [...floor.portal, 1.6], [...floor.exit, 2.6]);
   for (const b of bridges) for (const e of [b.a, b.b]) floor.busy.push([e[0], e[1], 1.8]);

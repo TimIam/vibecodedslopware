@@ -407,6 +407,7 @@ function fightFrame() {
     }
   }
   if (G.mode === 'dungeon') {
+    const lm = G.floor?.landmark, inLm = lm && Math.hypot(h.x - lm.room.cx, h.z - lm.room.cz) < lm.room.r + 1; if (inLm) add('Landmark', lm.x, lm.z, lm.y);      // what a boss room is built round (its look says so)
     const boss = G.world.ents.filter(e => e.alive && e.dungeonBoss && Math.hypot(e.x - h.x, e.z - h.z) < FRAME.nearBoss)
       .sort((a, b) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(b.x - h.x, b.z - h.z))[0];
     if (boss && (boss.autoTarget != null || Math.hypot(boss.x - h.x, boss.z - h.z) < 16)) {
@@ -415,6 +416,7 @@ function fightFrame() {
       for (const e of G.world.ents) if (e.alive && e.kind === 'ally' && Math.hypot(e.x - h.x, e.z - h.z) < 22) add(e.name, e.x, e.z);
       return { kind: 'dungeon_boss', boss: boss.name, pts };
     }
+    if (inLm) return { kind: 'landmark', pts };
   }
   return null;
 }
