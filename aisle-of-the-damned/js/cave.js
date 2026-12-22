@@ -297,6 +297,8 @@ function attempt(seed, k, spec, plan) {
       const a = r() * TAU, q = n.r * (0.16 + r() * 0.12), e = n.r * (n.type === 'boss' ? 0.72 : 0.62); pools.push({ x: n.cx + Math.cos(a) * e, z: n.cz + Math.sin(a) * e, r: q });
       const p = pools.at(-1); paint(pitRaw, p.x - q - 3, p.z - q - 3, p.x + q + 3, p.z + q + 3, (x, z) => Math.hypot(x - p.x, z - p.z) - q - nz(x / 3, z / 3) * 0.9, 1);
     }
+    // a ring of it along the boss room's walls (pit.moat: how wide, in metres; the doors stay dry)
+    if (pit.moat) for (const n of nodes) if (n.type === 'boss') { const R = n.r + 1.5; paint(pitRaw, n.cx - R, n.cz - R, n.cx + R, n.cz + R, (x, z) => Math.hypot(x - n.cx, z - n.cz) > R ? FAR : sample({ w, h, ox, oz }, rock, x, z) - pit.moat * (1 + nz(x / 6 + 40, z / 6) * 0.9), 0); }
   }
   // the way itself stays dry, except across a gulf
   if (pit) for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const q = j * w + i, x = ox + i * CELL, z = oz + j * CELL; if (pitRaw[q] > 3 || pitted.some(n => Math.hypot(x - n.cx, z - n.cz) < n.r + 2)) continue; for (const l of links) for (let m = 0; m < l.pts.length - 1; m++) pitRaw[q] = Math.max(pitRaw[q], 1.9 - segDist(x, z, l.pts[m], l.pts[m + 1])); }
