@@ -58,7 +58,7 @@
         <button id="quick" type="button">Meet a stranger</button>
         <button id="solo" type="button">Blind date <small>play with a bot</small></button>
       </div>
-      <div class="go small"><button id="openLook" type="button" class="quiet">Your boss &amp; graphics</button><button id="openHow" type="button" class="quiet">How to play</button><button id="openSound" type="button" class="quiet">Sound</button></div>
+      <div class="go small"><button id="openLook" type="button" class="quiet">Your boss &amp; graphics</button><button id="openHow" type="button" class="quiet">How to play</button><button id="openKeys" type="button" class="quiet">Controls</button><button id="openSound" type="button" class="quiet">Sound</button></div>
     </section>
 
     <section id="look" class="panel" hidden>
@@ -95,6 +95,14 @@
       <div class="card"><h2>Sound</h2><label class="row">Music <input id="vMusic" type="range" min="0" max="10"></label><label class="row">Effects <input id="vSfx" type="range" min="0" max="10"></label><label class="row"><input id="calm" type="checkbox"> Less shaking and flashing</label><button data-back type="button">Back</button></div>
     </section>
 
+    <section id="keys" class="panel" hidden>
+      <div class="card"><h2>Controls</h2><p class="note">The mouse aims. Left click swipes, <b>F</b> is the WE attack.</p><div id="keyList"></div><p id="keyNote" class="note" role="status"></p><div class="go"><button data-back type="button">Back</button><button id="keysReset" type="button" class="quiet">Usual keys</button></div></div>
+    </section>
+
+    <section id="gfx" class="panel" hidden>
+      <div class="card"><h2>Graphics on this computer</h2><div id="styles2" class="chips" role="radiogroup" aria-label="Graphics"></div><p id="gfxNote" class="note"></p><button data-back type="button">Back</button></div>
+    </section>
+
     <section id="joinBox" class="panel" hidden>
       <form class="card" id="joinForm"><h2>Join a friend</h2><p>Type the five letters they gave you.</p><input id="code" maxlength="8" autocomplete="off" spellcheck="false" aria-label="Code"><p id="joinErr" class="err" role="alert"></p><div class="go"><button type="submit">Join</button><button data-back type="button" class="quiet">Back</button></div></form>
     </section>
@@ -125,7 +133,7 @@
     </section>
 
     <section id="over" class="panel" hidden><div class="card"><h2>You both went down</h2><p id="overBy"></p><div class="go"><button id="again" type="button">Try that level again</button><button data-quit type="button" class="quiet">Quit to title</button></div><p id="overNote" role="status"></p></div></section>
-    <section id="paused" class="panel" hidden><div class="card"><h2>Taking a moment</h2><p id="pauseNote"></p><div class="go"><button id="unpause" type="button">Back to it</button><button id="pauseSound" type="button" class="quiet">Sound</button><button data-quit type="button" class="quiet">Quit to title</button></div></div></section>
+    <section id="paused" class="panel" hidden><div class="card"><h2>Taking a moment</h2><p id="pauseNote"></p><div class="go"><button id="unpause" type="button">Back to it</button><button id="pauseGfx" type="button" class="quiet">Graphics</button><button id="pauseKeys" type="button" class="quiet">Controls</button><button id="pauseSound" type="button" class="quiet">Sound</button><button id="pauseHow" type="button" class="quiet">How to play</button><button data-quit type="button" class="quiet">Quit to title</button></div></div></section>
     <section id="gone" class="panel" hidden><div class="card"><h2 id="goneHead"></h2><p id="goneNote"></p><div class="go"><button id="goneBot" type="button">Carry on with a bot</button><button data-quit type="button" class="quiet">Quit to title</button></div></div></section>
     <section id="credits" class="panel" hidden><div class="card"><h2>The end is We</h2><p id="credNote"></p><dl id="stats"></dl><p class="note">Original game, story, models and music by vibecodedslopware. The cows were not harmed permanently.</p><div class="go"><button id="plus" type="button">Renew your vows <small>New Game +</small></button><button data-quit type="button" class="quiet">Title</button></div></div></section>
 
