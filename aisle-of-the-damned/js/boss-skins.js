@@ -54,7 +54,7 @@ const SKINS = {
     uniforms: () => ({ uSkTile: { value: creases() } }),
     pars: NOISE + /* glsl */`uniform sampler2D uSkTile; float skLine = 0.0, skSteel = 0.0;
       vec3 skRoom(vec3 w) {                                    // a cellar out of focus: dim warm floor, soft pale vault, one lamp. Big quiet shapes, so a fold is one gradient
-        float a = atan(w.z, w.x), e = 0.50 + 0.36 * smoothstep(-0.55, 0.85, w.y) + 0.20 * sin(a * 2.0 + 0.7) * smoothstep(1.0, 0.3, abs(w.y));
+        float a = atan(w.z, w.x), e = 0.46 + 0.36 * smoothstep(-0.55, 0.85, w.y) + 0.30 * sin(a * 2.0 + 0.7) * smoothstep(1.0, 0.3, abs(w.y));
         e += 0.42 * smoothstep(0.55, 0.97, dot(w, normalize(vec3(-0.45, 0.62, 0.64)))) + 0.26 * smoothstep(0.60, 0.97, dot(w, normalize(vec3(0.1, 0.55, -0.83))));
         return mix(vec3(0.52, 0.40, 0.29), vec3(1.0, 0.985, 0.95), smoothstep(0.25, 0.95, e)) * e;
       }`,
@@ -67,14 +67,14 @@ const SKINS = {
         if (dt > 0.0) normal = normalize(normal - (T * s.x + B * s.y) * inversesqrt(dt));
       }`,
     out: /* glsl */`
-      vec3 skL = totalDiffuse / max(diffuseColor.rgb, vec3(0.02)); float skG = dot(skL, vec3(0.3, 0.55, 0.15)); skL = mix(vec3(skG), skL, 0.55) * 0.85 + 0.12;
-      vec3 skV = -normalize(vViewPosition), skE = skRoom(inverseTransformDirection(reflect(skV, normalize(skN0 + normal * 0.9)), viewMatrix));
-      if (skSteel < 0.5) skE = skE * (1.0 + 0.30 * min(skLine, 0.0)) + vec3(0.62, 0.61, 0.58) * smoothstep(0.30, 0.85, skLine);          // only the ridge of a crease is sharp and white
+      vec3 skL = totalDiffuse / max(diffuseColor.rgb, vec3(0.02)); float skG = dot(skL, vec3(0.3, 0.55, 0.15)); skL = min(mix(vec3(skG), skL, 0.55) * 0.80 + 0.14, vec3(1.0));
+      vec3 skV = -normalize(vViewPosition), skE = skRoom(inverseTransformDirection(reflect(skV, normalize(skN0 + normal * 0.6)), viewMatrix));
+      if (skSteel < 0.5) skE = skE * (1.0 + 0.30 * min(skLine, 0.0)) + vec3(0.58, 0.57, 0.54) * smoothstep(0.18, 0.95, skLine);          // only the ridge of a crease is sharp and white
       else {
         float sc = smoothstep(0.80, 0.97, skN(vec3(dot(vSkP, vec3(17.0, 5.0, 9.0)), dot(vSkP, vec3(-70.0, 118.0, 30.0)), 3.0))) + smoothstep(0.84, 0.98, skN(vec3(dot(vSkP, vec3(90.0, 40.0, -66.0)), dot(vSkP, vec3(6.0, -12.0, 9.0)), 8.0)));
         skE = mix(skE, vec3(0.62, 0.61, 0.60), 0.25) * (0.80 + 0.30 * skN(vSkP * 9.0)) + vec3(0.30) * min(sc, 1.0) + vec3(0.22) * pow(1.0 - max(dot(normal, -skV), 0.0), 2.0);
       }
-      outgoingLight = diffuseColor.rgb * skL * min(skE * 1.22, vec3(1.5)) + totalSpecular * 0.22 + totalEmissiveRadiance;`,
+      outgoingLight = diffuseColor.rgb * skL * min(skE * 1.22, vec3(1.5)) + totalSpecular * 0.34 + totalEmissiveRadiance;`,
   },
   aotd_spud: {
     pars: NOISE + /* glsl */`float skH1 = 0.0, skFl = 0.0, skPor = 0.0;
@@ -90,10 +90,10 @@ const SKINS = {
       if (vSk.x < 4.0) {
         float lum = dot(vColor.rgb, vec3(0.3, 0.55, 0.15)), peelC = smoothstep(0.40, 0.62, lum) * smoothstep(0.9, 1.6, vColor.r / max(vColor.b * 1.5, 0.02));       // where the paint says he is already peeled there is no skin to draw
         float net = skNet(vSkP * 23.0) * smoothstep(0.25, 0.70, skN(vSkP * 2.1 + 5.0) + 0.12); vec2 po = skPore(vSkP * 9.0);
-        float fl = skN(vSkP * 2.5 + 60.0) + 0.20 * (skN(vSkP * 13.0) - 0.5); skFl = smoothstep(0.835, 0.862, fl); float curl = smoothstep(0.77, 0.835, fl) * (1.0 - skFl);
+        float fl = skN(vSkP * 2.5 + 91.0) + 0.20 * (skN(vSkP * 13.0) - 0.5); skFl = smoothstep(0.835, 0.862, fl); float curl = smoothstep(0.77, 0.835, fl) * (1.0 - skFl);
         net *= 1.0 - peelC; po *= 1.0 - peelC; skFl *= 1.0 - peelC;
         diffuseColor.rgb *= 0.80 + 0.42 * skN(vSkP * vec3(5.0, 3.0, 5.0) + 3.0);                                       // blotches
-        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.42, 1.36, 1.26) + vec3(0.030, 0.022, 0.012), 0.62 * net);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.42, 1.36, 1.26) + vec3(0.030, 0.022, 0.012), 0.78 * net);
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.45, 0.8 * po.y); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.42, 0.20), 0.85 * po.x);
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.38, 0.85 * curl); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.66, 0.47, 0.20) * (0.80 + 0.35 * skN(vSkP * 21.0)), 0.92 * skFl);
         float soil = smoothstep(0.62, 0.30, skN(vSkP * 6.5 + 80.0) + 1.6 * lum + 0.10 * vSkP.y); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.055, 0.030, 0.016) * (0.7 + 0.8 * skN(vSkP * 40.0)), 0.60 * soil);
@@ -135,7 +135,7 @@ const SKINS = {
         diffuseColor.a = clamp(0.46 + 0.50 * edge + 0.35 * smoothstep(0.45, 0.95, vColor.g), 0.0, 0.94);
       } else if (vSk.x > 0.5) {                                // the light itself
         float k = vSk.x > 1.5 ? smoothstep(0.12, 0.95, skV) * (0.38 + 0.85 * smoothstep(0.2, 0.8, skN(vec3(vSkP.xz * 3.4, vSkP.y * 2.2 - uSkT * 0.35)))) * smoothstep(1.75, 0.85, vSkP.y) : pow(skV, 2.1) * (0.80 + 0.40 * skN(vec3(vSkP.xz * 2.0, vSkP.y * 2.0 - uSkT * 0.3))) * mix(0.55, 1.0, smoothstep(1.95, 2.45, vSkP.y));
-        k = clamp(k, 0.0, 1.0); outgoingLight = mix(mix(skDeep, skMid, smoothstep(0.0, 0.42, k)), skCore, smoothstep(0.34, 0.95, k)) * skBeat;
+        k = clamp(k, 0.0, 1.0); outgoingLight = mix(mix(skDeep, skMid, smoothstep(0.0, 0.42, k)), skCore, smoothstep(0.24, 0.85, k)) * skBeat;
         if (vSk.x < 1.5) { vec4 b = skBits(vSkP * vec3(3.4, 3.4, 3.4) - vec3(0.0, uSkT * 0.55, 0.0)); outgoingLight += b.rgb * 0.7; }                 // bubbles going up, far side
         diffuseColor.a = 1.0;
       } else {

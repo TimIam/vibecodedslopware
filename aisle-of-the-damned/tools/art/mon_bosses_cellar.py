@@ -232,7 +232,7 @@ def foil(m, fn, nu, nv, size, bone, paint, skin=None, keep=None, thick=0.022, th
 @boss('old_spudsworth', tris=27500, size=3.8)
 def old_spudsworth(m):
     SK = C('#a06c3a'); SKL = C('#cf9f62'); SKD = C('#5a3822'); PEEL = C('#f0d489'); GREEN = C('#7f8f3c'); ROOT = C('#c9a982'); ROOTL = C('#f4e6c6'); ROOTD = C('#6d3f4c')
-    LIMB = C('#87502f'); LIMBL = C('#b07a4c'); LIMBD = C('#3f2119'); SOIL = C('#2b1a12'); FOIL = C('#c3cad6'); FOILD = C('#66718b'); SOCK = C('#3a2030'); BUT = C('#ffcf3a'); BUTL = C('#ffe88a'); GOLDC = C('#ffc93a'); WOODR = C('#8e2f22'); STEELC = C('#a9b0b8')
+    LIMB = C('#83563a'); LIMBL = C('#b07a4c'); LIMBD = C('#3f2119'); SOIL = C('#2b1a12'); FOIL = C('#c3cad6'); FOILD = C('#66718b'); SOCK = C('#3a2030'); BUT = C('#ffcf3a'); BUTL = C('#ffe88a'); GOLDC = C('#ffc93a'); WOODR = C('#8e2f22'); STEELC = C('#a9b0b8')
     IRIS = C('#ff9a14'); WHT = C('#fff9ec'); VEIN = C('#c8503a'); MOUTH = C('#1d0a0a'); FANG = C('#e6cf8c'); VIO = C('#8d4fa0'); SPR = C('#e9e2b8'); MASH = C('#f6e6ae')
     m.finish = dict(size=1.14)
     m.dirt = C('#3a2616'); m.dirt_h = 0.5; m.hue = 0.09; m.ao = 0.40
@@ -257,7 +257,7 @@ def old_spudsworth(m):
     def flesh(p):
         """Ochre on the crown, russet round the middle, red-brown where he goes into the ground; green where the light got at him."""
         c = mix(C('#a87440'), C('#c9a05a'), smooth(1.9, 3.1, p.z + 0.25 * nz(p, 1.3, 40)))
-        c = mix(c, C('#8f5530'), smooth(1.8, 0.9, p.z + 0.3 * nz(p, 1.1, 66)))
+        c = mix(c, C('#8c5c3b'), smooth(1.8, 0.9, p.z + 0.3 * nz(p, 1.1, 66)))
         c = mix(c, C('#7d4c2a'), 0.45 * smooth(0.15, 0.6, nz(p, 1.7, 12)))
         return mix(c, C('#7f8a34'), 0.70 * smooth(0.22, 0.60, nz(p, 0.8, 88) + 0.35 * (p.z - 2.5)))
     body = [m.ell(q, r, SK, 'spud', rot=rot, sub=3, mat='spud') for q, r, rot in parts]
@@ -306,7 +306,7 @@ def old_spudsworth(m):
         m.paint(e, r * 1.95, (SOCK, 'a'), 0.94, hard=0.62)
     p, n = B.at(74, -6, 0.0); m.paint(p, (0.34, 0.34, 0.42), (PEEL, 'a'), 1.0, hard=0.8)                                                      # where a peeler once got him
     p, n = B.at(-70, 52, 0.0); m.paint(p, (0.26, 0.26, 0.24), (PEEL, 'a'), 1.0, hard=0.8)
-    m.share['a'] = 3500
+    m.share['a'] = 3250
     # ---- the eyes
     for nm, p, n, r, op, az, el in EY:
         big = r > 0.2; look = (n + V((0, -0.35 if abs(az) < 100 else 0, 0.10))).normalized(); w = mix(WHT, C('#efe3b4'), 0.35 * ((int(az * 7) % 3) / 2))
@@ -383,7 +383,7 @@ def old_spudsworth(m):
         """The value plan of the foil: soot (lo) to bright rim (hi), warm grey in the dark, singed where burn says."""
         def f(u, v, p):
             k = lo + (hi - lo) * smooth(0.0, 1.0, v) + 0.12 * nz(p, 1.6, 9)
-            c = mix(mix(C('#5d5046'), C('#918b84'), smooth(0.0, 0.5, k)), C('#d6d2cb'), smooth(0.45, 1.1, k))
+            c = mix(mix(C('#5f5349'), C('#a6a29d'), smooth(0.0, 0.5, k)), C('#e6e4df'), smooth(0.45, 1.05, k))
             return mix(c, C('#6a3a18'), 0.55 * burn * smooth(0.75, 1.0, v) * smooth(0.05, 0.40, nz(p, 2.6, 61)))
         return f
 
@@ -396,7 +396,7 @@ def old_spudsworth(m):
             g0, g1 = ((1.5 + 12 * smooth(0.12, 1.0, v) + (5 * (rnd01(j, k, i) - 0.5) if 0 < j else 0)) if torn(q) else -2.0 for q in (a0, a1))
             az = a0 + g0 + (a1 - a0 - g0 - g1) * (u + w); el = -86 + (RIM(az) + 86) * v ** 0.82 * (1 + (0.05 * (rnd01(i, k, 7) - 0.5) if j == nv else 0))
             return F.at(az, el, 0.035 + pleat(i, k, nu) * smooth(0.0, 0.4, v) * smooth(1.05, 0.80, v) + (0.13 * smooth(0.25, 0.9, v) if (i == 0 and torn(a0)) or (i == nu and torn(a1)) else 0))[0]
-        foil(m, cup, nu, nv, (2.3 * (a1 - a0) / 90, 1.5), 'body', silver(-0.10, 0.62), keep=lambda p, n: n.dot(p - V((0.02, 0.1, 1.7))) > 0 or p.z > 1.50)
+        foil(m, cup, nu, nv, (2.3 * (a1 - a0) / 90, 1.5), 'body', silver(0.05, 0.75), thr=110, keep=lambda p, n: n.dot(p - V((0.02, 0.1, 1.7))) > 0 or p.z > 1.50)
     # the flaps it was opened by, turned down in front for a ruff. (azimuth, length, kind, half width, which way it starts and ends up pointing: 90 = up, 0 = out)
     PET = [(7, 0.60, 'd', 21, 48, -100), (-33, 0.78, 'd', 22, 50, -92), (-70, 0.66, 's', 19, 62, -64), (62, 0.74, 'd', 20, 52, -90), (93, 0.60, 's', 15, 66, -50)]
     for i, (az, L, kind, hw, th0, th1) in enumerate(PET):
@@ -412,7 +412,7 @@ def old_spudsworth(m):
             v = min(1.0, max(0.0, v * 0.93)); a = az + hw * (1.18 - 0.30 * v - 0.28 * v ** 3) * (s + (0.10 * R(5) if 0 < ci < nu else 0)); r_, z_, th = path[int(v * 36)]; o = az_dir(a); n = o * -math.sin(th) + V((0, 0, math.cos(th)))
             f = ((0.050 if ci % 2 else -0.040) * (1.7 * rnd01(ci, i, 8)) + 0.03 * R(1)) * smooth(0, 0.25, v) - 0.05 * s * s * v + 0.05 * math.sin(v * 7 + i) * v
             return F.at(a, RIM(a) - 5 * (1 - smooth(0, 0.2, v)), 0.10 - 0.05 * smooth(0, 0.3, v))[0] + o * r_ + V((0, 0, z_)) + n * f
-        foil(m, pet, nu, nv, (2.1 * hw / 57.3 * 1.35, L), bn, silver(0.45, 1.05, 1.0), skin=lambda p, b=base, n_=bn: (lambda h: {'body': 1 - h, n_: h})(smooth(0.02, 0.28, max(0.0, (p - b).length - 0.40))))
+        foil(m, pet, nu, nv, (2.1 * hw / 57.3 * 1.35, L), bn, silver(0.22, 0.86, 1.0), thr=110, skin=lambda p, b=base, n_=bn: (lambda h: {'body': 1 - h, n_: h})(smooth(0.02, 0.28, max(0.0, (p - b).length - 0.40))))
     # the cape: one great sheet off the end of the roll, shoulder to shoulder. It hangs in broad folds to his knees, and above
     # the shoulders stands up into a collar with a rolled lip, torn into two points with a dip between them for an eye to look over
     NECK, HEM = 2.22, 0.60; CA, CW = 102.0, 156.0
@@ -427,7 +427,7 @@ def old_spudsworth(m):
     def hang(az, z):
         """How far out the cape hangs at this height: off the widest thing above it, folds and all."""
         t = max(0.0, (NECK - z) / (NECK - HEM)); u = (az - CA) / CW; r = max(rb(az, z + (NECK - z) * k / 6) for k in range(7)) if t > 0 else rb(az, NECK)
-        return r + 0.13 + 0.34 * t ** 1.5 + (0.045 + 0.10 * t) * math.cos(math.tau * (u - 0.1) / 0.2) * (0.15 + 0.85 * smooth(0.12, 0.22, abs(u - 0.5)))
+        return r + 0.15 + 0.32 * t ** 1.5 + (0.065 + 0.125 * t) * math.cos(math.tau * (u - 0.1) / 0.2) * (0.15 + 0.85 * smooth(0.12, 0.22, abs(u - 0.5)))
     def crest(u):
         pk = lambda c, h, w: h * math.exp(-(abs(u - c) / w) ** 1.25)
         return 2.50 + pk(0.20, 1.18, 0.115) + pk(0.79, 1.55, 0.125) - 0.12 * smooth(0.12, 0.0, min(u, 1 - u))
@@ -442,7 +442,7 @@ def old_spudsworth(m):
             return c + o * r + V((0, 0, z))
         H = crest(u) + (0.12 * R(2) if t > 0.5 else 0); s = min(t, 0.90) / 0.90; z = NECK + (H - NECK) * s; h = max(0.0, z - NECK); lip = max(0.0, (t - 0.76) / 0.24)
         f = 0.055 * math.cos(math.tau * (u - 0.1) / 0.2) * (1 - 0.6 * s); r = hang(az, NECK) + 0.06 * h + 0.20 * h * h + f - 0.045 * math.cos(math.tau * (u - 0.1) / 0.2) * s
-        return c + o * (r + 0.15 * lip ** 1.2 + 0.02 * R(5) * s) + V((0, 0, z - 0.13 * max(0.0, lip - 0.45) ** 1.3)) + V((-1 if u < 0.5 else 1, 0, 0)) * -0.10 * h * h
+        return c + o * (r + 0.23 * lip ** 1.2 + 0.02 * R(5) * s) + V((0, 0, z - 0.26 * max(0.0, lip - 0.35) ** 1.3)) + V((-1 if u < 0.5 else 1, 0, 0)) * -0.10 * h * h
     CAZ = [CA + CW * k for k in (0.17, 0.5, 0.83)]
     for i, a in enumerate(CAZ):
         o = az_dir(a); at_ = lambda z, r: V((0.02, 0.10, z)) + o * r
@@ -457,9 +457,9 @@ def old_spudsworth(m):
 
     def cpaint(u, v, p):
         up, t = ROWS[int(round(v * (len(ROWS) - 1)))]; c = 0.5 + 0.5 * math.cos(math.tau * (u - 0.1) / 0.2)
-        k = (0.42 + 0.10 * c) * (1 - 0.75 * t) + 0.16 * c * t if not up else 0.50 + 0.12 * c + 0.70 * smooth(0.45, 1.0, t)
-        return silver(k, k, 1.0 if up else 0.0)(u, v if up else 0.0, p)
-    foil(m, cape, NU, len(ROWS) - 1, (3.6, 3.1), 'body', cpaint, skin=cskin, thr=70, thick=0.026)
+        k = 0.30 + 0.42 * c * (0.5 + 0.5 * t) - 0.22 * t * (1 - c) + 0.20 * (1 - t) if not up else 0.42 + 0.22 * c + 0.75 * smooth(0.60, 0.92, t)
+        return silver(k, k, 0.35 if up else 0.0)(u, v if up else 0.0, p)
+    foil(m, cape, NU, len(ROWS) - 1, (3.6, 3.1), 'body', cpaint, skin=cskin, thr=100, thick=0.026)
     # the sticker he has never been told about
     SA = 180; so = lambda x, y, o: (lambda a, z: V((0.02, 0.10, z)) + az_dir(a) * (hang(a, z) + 0.040 + o))(SA + math.degrees(x / 1.50), 1.50 + y)
     edge = lambda k, f: so((0.27 if k % 2 else 0.33) * 1.42 * f * math.cos(math.tau * k / 24), (0.27 if k % 2 else 0.33) * 0.96 * f * math.sin(math.tau * k / 24), 0.012)
@@ -473,7 +473,7 @@ def old_spudsworth(m):
     m.pieces.append(dict(v=[v.co.copy() for v in bm.verts], f=[[v.index for v in f.verts] for f in bm.faces], col=C('#ff7a1a'), bone='body', mat='gloss', fuse=None, thr=60, tint=0.0)); bm.free(); m.skin(m.pieces[-1], cskin)
     for t, y, h, c in (('REDUCED', 0.10, 0.098, C('#fffbe8')), ('2 for 1', -0.085, 0.15, C('#fff04a'))):
         pc = m.text(t, (0, y, 0), Matrix.Identity(3), h, c, 'body', mat='gloss', font_w=2.0)
-        pc['v'] = [so(v.x, v.y, 0.026) for v in pc['v']]; m.skin(pc, cskin)
+        pc['v'] = [so(v.x, v.y, 0.036) for v in pc['v']]; m.skin(pc, cskin)
 
     # ---- arms: potato root, dark and earthy, knotted at the joints; potatoes for fists
     ridges = lambda p, n: 0.030 * nz(p, 3.0, 21) + 0.014 * nz(p, 7, 5) - 0.018 * smooth(0.55, 1.0, abs(math.sin(9 * (p.z + 0.6 * p.y + 0.5 * abs(p.x)) + 2 * nz(p, 1.6, 4)))) - 0.034 * smooth(0.62, 0.98, abs(math.sin(23 * p.z + 9 * math.hypot(abs(p.x) - 0.66, p.y) + 2 * nz(p, 2.0, 14)))) * smooth(0.95, 0.7, p.z) * smooth(0.02, 0.10, p.z)
@@ -648,7 +648,7 @@ def old_spudsworth(m):
         p = merge({'body': P(loc=(0.05 * w - 0.05 * k, 0.20 * w - 0.46 * k - 0.10 * j, -0.10 * g_ + 0.03 * w - 0.14 * j), rot=(6 * g_ - 13 * w + 25 * k + 7 * j, 6 * w - 3 * k, -13 * w + 18 * k)), 'spud': P(s=(1 + 0.08 * g_ + 0.03 * w + 0.09 * j, 1 + 0.08 * g_ + 0.03 * w + 0.09 * j, 1 - 0.12 * g_ - 0.03 * w - 0.13 * j)), 'jaw': P(rot=(26 * w + 16 * k, 0, 0)),
                       'armR': P(rot=(-138 * up_ - 42 * k, 6 * up_ + 6 * k, 0)), 'foreR': P(rot=(44 * up_ + 4 * k, 0, 0)), 'handR': P(rot=(120 * k, 0, 0)), 'armL': P(rot=(26 * w - 34 * k, 26 * w, 0)), 'foreL': P(rot=(-24 * w + 24 * k, 0, 0)),
                       'butter': P(loc=(0, 0.05 * w - 0.12 * j, 0.20 * bump(t, 0.40, 0.52, 0.72)), rot=(-8 * w + 16 * j, 0, 6 * j)), 'browL': P(loc=(0, -0.02, 0.09 * w - 0.07 * k), rot=(0, 16 * k, 0)), 'browR': P(loc=(0, -0.02, 0.09 * w - 0.09 * k), rot=(0, -16 * k, 0))},
-                     eyes(0.1, 1, 0.3, 1 + 0.34 * max(w, 0.7 * k)), {'eR': P(s=0.88)}, pets(-6 * w + 24 * j, 0, 0, -10 * w + 34 * late - 12 * back, cape=-14 * w + 74 * late, collar=20 * w - 58 * late + 16 * back), spr(0, 0, 1, -18 * w + 40 * whip + 20 * j), tash(-16 * w + 26 * j, None, -28 * w + 62 * whip + 16 * j))
+                     eyes(0.1, 1, 0.3, 1 + 0.34 * max(w, 0.7 * k)), {'eR': P(s=0.88)}, pets(-6 * w + 24 * j, 0, 0, -10 * w + 34 * late - 12 * back, cape=-14 * w + 74 * late, collar=20 * w - 58 * late + 16 * back), spr(0, 0, 1, -18 * w + 40 * whip + 20 * j), tash(-16 * w + 12 * j, None, -28 * w + 24 * whip + 8 * j))
         return aim(p, 'handR', Quaternion((1, 0, 0), rad(16)) @ Quaternion((0, 1, 0), rad(14)), up_)
     def hit(t):
         k = bump(t, 0.0, 0.22, 1.0); r = sn(t * 3) * (1 - t)
@@ -855,7 +855,7 @@ def mama_brine(m):
             m.tube([q, q + d * L * 0.30 + V((0, 0, 0.03)), q + d * L * 0.55 + V((0, 0, 0.035)), q + d * L + V((0, 0, -0.05)), q + d * (L + 0.035) + V((0, 0, -0.17))], [0.095, 0.074, 0.088, 0.062, 0.03], BR, bone='hand' + s, fuse='arm', **J); m.ell(q + d * (L + 0.04) + V((0, 0, -0.21)), (0.045, 0.045, 0.06), BR, 'hand' + s, fuse='arm', **J)
             if sx > 0 and k == 1:                                          # her wedding ring: a slice of red onion. Mr Brine is in here somewhere
                 e = q + d * L * 0.48 + V((0, 0, 0.03)); R_ = _align(d); m.torus(e, 0.104, 0.026, C('#fbeef6'), 'handL', rot=R_, mat='gloss', n=14, m=6); m.torus(e + d * 0.022, 0.114, 0.016, C('#9b2a6a'), 'handL', rot=R_, mat='gloss', n=14, m=5)
-    m.share['j'] = 9300; m.share['arm'] = 1300; m.voxel = {'j': 0.040, 'arm': 0.029, 'pud': 0.03}; m.wsmooth = 5
+    m.share['j'] = 8450; m.share['arm'] = 1150; m.voxel = {'j': 0.040, 'arm': 0.029, 'pud': 0.03}; m.wsmooth = 5
 
     def runny(p, n):
         """Brine never hangs smooth: slow lumps, long runs down whatever is steep, a dimple at each elbow."""
@@ -870,7 +870,7 @@ def mama_brine(m):
         """Light sits on top of her and drains out underneath: at the rim, in the folds, under the chin."""
         if q.z > 3.02:
             L = sorted(((V(((q.x - c[0]) / r[0], (q.y - c[1]) / r[1], (q.z - c[2]) / r[2])).length, i) for i, (c, r) in enumerate(HEADS))); f, i = L[0]; c, r = HEADS[i]
-            k = smooth(-0.55, 0.75, V(((q.x - c[0]) / r[0] ** 2, (q.y - c[1]) / r[1] ** 2, (q.z - c[2]) / r[2] ** 2)).normalized().z); col = mix(mix(DEEP, MID, smooth(0.0, 0.5, k)), TOPC, smooth(0.45, 1.0, k))
+            k = smooth(-0.55, 0.75, V(((q.x - c[0]) / r[0] ** 2, (q.y - c[1]) / r[1] ** 2, (q.z - c[2]) / r[2] ** 2)).normalized().z); col = mix(mix(DEEP, MID, 0.35 + 0.65 * smooth(0.0, 0.5, k)), TOPC, smooth(0.45, 1.0, k))
             return mix(col, BRL, 0.35 * smooth(3.55, 4.0, q.z))
         if q.z <= 1.85:                                                     # the spill: dark where it leaves her, bright in the drop
             return mix(mix(DEEP, MID, 0.45), mix(MID, TOPC, 0.65), smooth(1.78, 0.9, q.z))
@@ -898,7 +898,7 @@ def mama_brine(m):
             """Up from a flat foot in one curve, leaning out, and over at the rim."""
             a = math.tau * u; H_ = wall(a); r = 0.10 + 0.34 * smooth(0, 0.30, v) + 0.05 * v + 0.15 * v ** 2.2 + 0.03 * math.sin(3 * a); z = H_ * smooth(0.12, 0.90, v) - 0.030 * smooth(0.88, 1.0, v)
             return c + V((math.cos(a) * r, math.sin(a) * r, z))
-        tag(m.sheet(crown, 30, 6, lambda u, v: 0.022 + 0.022 * v ** 4, lambda u, v: mix(MID, BRL, 0.1 + 0.9 * v ** 2.5), bone='spl' + s, mat='jelly', closed=True, thr=180), 3)
+        tag(m.sheet(crown, 27, 5, lambda u, v: 0.022 + 0.022 * v ** 4, lambda u, v: mix(MID, BRL, 0.1 + 0.9 * v ** 2.5), bone='spl' + s, mat='jelly', closed=True, thr=180), 3)
         for a, L in zip(FA, FL):                                                                # thin where it left the wall, thinner in the neck, a drop about to go
             u = V((math.cos(a), math.sin(a), 0)); q = crown(a / math.tau % 1.0, 0.86); e = q + u * L * 0.62 + V((0, 0, L * 0.92))
             tag(m.shade(m.rope([q - u * 0.05 - V((0, 0, 0.05)), q + u * L * 0.14 + V((0, 0, L * 0.34)), q + u * L * 0.38 + V((0, 0, L * 0.72)), e, e + u * 0.035 + V((0, 0, 0.03))], [0.075, 0.036, 0.017, 0.034, 0.008], BRL, w='spf' + s, mat='jelly', n=5, sub=2), lambda q, z=c.z: mix(MID, BRL, smooth(0.10, 0.55, q.z - z))), 3)
