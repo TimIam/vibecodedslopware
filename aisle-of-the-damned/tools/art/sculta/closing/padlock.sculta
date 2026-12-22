@@ -1,0 +1,8 @@
+# Closing-Time Guard: the padlock it swings. Origin at the top of the shackle, hangs down -z, face at -y.
+body = box(0.36,0.17,0.30) | bevel(vertical,0.045,2) | bevel(top_rim,0.02) | bevel(bottom_rim,0.02) | move(0,0,-0.37)
+band = box(0.375,0.185,0.05) | bevel(vertical,0.05,2) | move(0,0,-0.27)
+band2 = box(0.375,0.185,0.04) | bevel(vertical,0.05,2) | move(0,0,-0.48)
+shackle = tube([(-0.115,0,-0.24),(-0.115,0,-0.10),(-0.08,0,-0.03),(0,0,0.0),(0.08,0,-0.03),(0.115,0,-0.10),(0.115,0,-0.24)],r=0.03)
+plate = cyl(0.075,0.02,12) | rot(90,0,0) | move(0,-0.092,-0.375)
+hole = box(0.024,0.02,0.07) | move(0,-0.102,-0.39)
+hole2 = cyl(0.022,0.02,8) | rot(90,0,0) | move(0,-0.102,-0.36)

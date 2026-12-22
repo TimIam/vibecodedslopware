@@ -1,7 +1,7 @@
 // Pictures of the dungeons in the real game, from all three cameras. For whoever builds their look (docs/DUNGEONS-2.md).
 //   node tools/dungeon-shots.mjs --d freezer_aisle --out <dir> [--seed 7] [--modes classic,third,first] [--rooms start,den,gulf,boss]
 //        [--yaw 0.8] [--clean] (no interface) [--gfx high] [--empty] (no monsters) [--size 1280x720] [--at x,z] [--js "code run in the page before each picture"]
-// Prints page errors and, for each place, draw calls, triangles and the time of a frame. --rooms also takes lair, side and tunnel.
+// Prints page errors and, for each place, draw calls, triangles and the time of a frame. --rooms also takes lair, side, tunnel, door (the boss's), lairdoor and exit (open).
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module'; import { fileURLToPath } from 'node:url';
 const a = process.argv.slice(2), opt = (k, d) => { const i = a.indexOf('--' + k); return i < 0 ? d : a[i + 1] === undefined || a[i + 1].startsWith('--') ? true : a[i + 1]; };
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..'), out = path.resolve(opt('out', 'dungeon-shots')); fs.mkdirSync(out, { recursive: true });
@@ -20,11 +20,14 @@ if (opt('clean', false)) await p.addStyleTag({ content: 'body > *:not(#view):not
 for (const d of list) for (const seed of seeds) {
   await p.evaluate(({ d, seed, empty }) => { const A = window.__ad; A.camMode('classic'); A.teleport('dungeon', { dungeon: d, seed }); A.freeze(true); if (empty) A.G.world.ents = A.G.world.ents.filter(e => e.team === A.G.hero.team); A.closeModals(); A.render(); }, { d: id(d), seed: +seed, empty: !!opt('empty', false) });
   await p.evaluate(async () => { const A = window.__ad; await A.env.S.caveReady; const { surfaceState } = await import('/aisle-of-the-damned/js/surfaces.js'); for (let i = 0; i < 80; i++) { A.render(); await new Promise(r => setTimeout(r, 150)); if (i > 8 && !surfaceState().waiting && !A.models.pending) break; } });
+  console.log(d, seed, 'build ms', JSON.stringify(await p.evaluate(() => window.__ad.env.S.cave?.ms)));
   for (const place of opt('at', null) ? ['at'] : rooms) {
     const found = await p.evaluate(({ place, at }) => {
       const A = window.__ad, f = A.G.floor; let x, z, yaw = null;
       if (place === 'at') [x, z] = at.split(',').map(Number);
       else if (place === 'tunnel') { const l = f.links.find(l => !l.loop && l.pts.length > 4) || f.links[0], m = Math.floor(l.pts.length / 2); [x, z] = l.pts[m]; const n = l.pts[m + 1] || l.pts[m - 1]; yaw = Math.atan2(x - n[0], z - n[1]); }
+      else if (place === 'door' || place === 'lairdoor') { const d = A.env.S.cave.gates.doors.find(d => d.boss === (place === 'door')); if (!d) return null; [x, z] = [d.x - Math.sin(d.rot) * 7, d.z - Math.cos(d.rot) * 7]; yaw = d.rot + Math.PI; }
+      else if (place === 'exit') { const b = f.rooms.at(-1), a = Math.atan2(b.cx - f.exit[0], b.cz - f.exit[1]); [x, z] = [f.exit[0] + Math.sin(a) * 6, f.exit[1] + Math.cos(a) * 6]; yaw = a; A.G.dungeonCleared = true; }
       else { const r = f.rooms.find(r => r.type === place); if (!r) return null; [x, z] = [r.cx, r.cz]; if (r.type === 'gulf' && f.bridges.length) { const b = f.bridges.find(b => b.room === r.i) || f.bridges[0]; [x, z] = [b.a[0] + (b.b[0] - b.a[0]) * 0.2, b.a[1] + (b.b[1] - b.a[1]) * 0.2]; yaw = Math.atan2(b.a[0] - b.b[0], b.a[1] - b.b[1]); } else if (r.type === 'boss') { z += r.r * 0.55; yaw = 0; } }
       if (!A.G.world.canStand(x, z)) { const s = f.spots?.[0]; for (let q = 0.5; q < 8; q += 0.5) { let ok = false; for (let k = 0; k < 12 && !ok; k++) { const X = x + Math.cos(k) * q, Z = z + Math.sin(k) * q; if (A.G.world.canStand(X, Z)) { x = X; z = Z; ok = true; } } if (ok) break; } }
       A.G.hero.x = x; A.G.hero.z = z; A.heal(); return { yaw };

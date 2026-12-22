@@ -24,6 +24,9 @@ function blobFor(o) {
   o.add(blob); o.userData.blob = blob;
 }
 
+// 'wait': what an ambusher does until somebody comes (a skitterer hangs from the roof like an icicle)
+const calm = e => !e.dead && !e.autoTarget && e.hp >= e.maxHp;
+
 export function driveAnim(o, e, x, z, dt) {
   const u = o.userData;
   if (!u.anim) blobFor(o);
@@ -37,10 +40,12 @@ export function driveAnim(o, e, x, z, dt) {
   if (e.hp < a.hp - e.maxHp * 0.02 && a.atk <= 0 && a.hurt <= 0.1) { a.hurt = 0.34; restart = true; }
   a.hp = e.hp;
   a.atk = Math.max(0, a.atk - dt); a.hurt = Math.max(0, a.hurt - dt);
+  a.calm = e.autoTarget != null || e.casting || a.atk > 0 || a.hurt > 0 || a.spd > 0.5 ? 0 : (a.calm ?? 9) + dt;      // how long it has had nothing to do
   // bosses also bring 'cast' and 'rage' loops; everything else falls through to the five shared clips
   const has = c => !!u.clips?.[c];
   const st = e.dead ? 'death' : a.atk > 0 ? 'attack' : e.casting && has('cast') ? 'cast' : a.hurt > 0 ? 'hit' : a.spd > 0.5 ? 'move'
-    : (e.enraged || e.hardEnraged) && has('rage') ? 'rage' : 'idle';
+    : (e.enraged || e.hardEnraged) && has('rage') ? 'rage' : has('wait') && calm(e) ? 'wait' : a.calm > 2.5 && has('lurk') ? 'lurk' : 'idle';      // lurk: an ambusher playing dead (the morel stalker)
+  u.lift = st === 'wait' ? 0.95 : 0;         // it hangs: the portrait looks higher (ui-portraits.js)
   u.play(st, restart && st !== 'death' && st !== 'move' && st !== 'idle');
   return st;
 }
