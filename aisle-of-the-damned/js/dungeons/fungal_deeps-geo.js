@@ -86,7 +86,7 @@ export const place = (x, y, z, rx = 0, ry = 0, rz = 0, s = 1) => M.clone().compo
 export function giant(r) {
   const S = new Shape(), o = S.stem({ h: 3.75, r0: 0.4, r1: 0.23, dx: 0.35, dz: 0.75, seg: 12, rows: 10, foot: 1.75 });
   S.skirt({ x: o.x * 0.62, z: o.z * 0.62, y: 2.95 }, 0.3, 0.42, 0.45, '#8f86b8', 0.7);
-  S.at(place(o.x, o.y - 0.12, o.z, 0.16, 0, -0.07)).cap({ R: 1.95, H: 1.05, droop: 0.42, rs: 0.22, seg: 32, rows: 9, power: 2.0, blades: 46, spots: 13, spotR: 0.21, r, deep: 0.2, wave: 0.035 });
+  S.at(place(o.x, o.y - 0.12, o.z, 0.16, 0, -0.07)).cap({ R: 1.95, H: 1.05, droop: 0.42, rs: 0.22, seg: 28, rows: 7, power: 2.0, blades: 34, spots: 13, spotR: 0.21, r, deep: 0.2, wave: 0.035 });
   // two young ones at its foot
   S.at(null); for (const [x, z, h, R] of [[-0.62, 0.42, 1.15, 0.42], [0.58, 0.5, 0.7, 0.3]]) { const p = S.stem({ h, r0: 0.1, r1: 0.055, dx: x * 0.35, dz: 0.1, x, z, seg: 7, rows: 5 }); S.at(place(p.x, p.y - 0.03, p.z, 0.1, 0, -x * 0.2)).cap({ R, H: R * 0.75, droop: R * 0.2, rs: 0.05, seg: 14, rows: 5, blades: 14, spots: 3, spotR: 0.08, r }).at(null); }
   return S;
@@ -101,8 +101,8 @@ export function umbrella(r) {
 /** Three or four together, knee to chest high. */
 export function trio(r) {
   const S = new Shape(); for (const [x, z, h, R, k] of [[0.02, -0.05, 1.75, 0.62, 1.15], [-0.38, 0.2, 1.05, 0.46, 0.8], [0.4, 0.16, 0.72, 0.4, 0.62], [0.05, 0.42, 0.36, 0.22, 0.9]]) {
-    const p = S.stem({ h, r0: 0.13 * h ** 0.5, r1: 0.06 * h ** 0.5, dx: x * 0.55, dz: 0.18 * h, x, z, seg: 8, rows: 6, foot: 1.6 });
-    S.at(place(p.x, p.y - 0.03, p.z, 0.14, 0, -x * 0.3)).cap({ R, H: R * k, droop: R * 0.22, rs: 0.06, seg: 20, rows: 6, blades: 22, spots: h > 0.6 ? 6 : 0, spotR: 0.085, r, deep: 0.2 }).at(null);
+    const p = S.stem({ h, r0: 0.13 * h ** 0.5, r1: 0.06 * h ** 0.5, dx: x * 0.55, dz: 0.18 * h, x, z, seg: 7, rows: 4, foot: 1.6 });
+    S.at(place(p.x, p.y - 0.03, p.z, 0.14, 0, -x * 0.3)).cap({ R, H: R * k, droop: R * 0.22, rs: 0.06, seg: 16, rows: 5, blades: 15, spots: h > 0.6 ? 6 : 0, spotR: 0.085, r, deep: 0.2 }).at(null);
   }
   return S;
 }

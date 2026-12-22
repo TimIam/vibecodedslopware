@@ -35,7 +35,7 @@ const PARS = /* glsl */`
   float fungDither(vec2 s) { return fract(52.9829189 * fract(dot(s, vec2(0.06711056, 0.00583715)))); }`;
 
 // what is too far to matter through the haze is not drawn: every chunk is remembered with how far it shows on the ground
-const SHOW = { tiny0: 24, tiny1: 24, pod: 24, seam: 22, puffs: 34, coral: 34, trio: 38, parcels: 34, drape: 40, hang: 34, roots: 40, lantern: 44, shaft: 40, shelves: 42 };
+const SHOW = { tiny0: 24, tiny1: 24, pod: 24, seam: 22, puffs: 34, coral: 30, trio: 30, parcels: 34, drape: 36, hang: 34, roots: 32, lantern: 38, shaft: 40, shelves: 42 };
 function watch(ctx) {
   if (ctx.far) return;
   const make = ctx.instances; ctx.far = []; ctx.see = (m, name) => { ctx.far.push({ m, s: m.boundingSphere || m.geometry.boundingSphere, d: SHOW[name] || 50 }); return m; };
@@ -127,7 +127,7 @@ const view = {
       rough: 'roughnessFactor = mix(mix(roughnessFactor, 0.55, 0.5), 0.09, fWet);',
       emissive: `{ float soft = mix(0.68, 1.0, fWet); vec3 tx = max(srfCol.rgb, vec3(0.04)); diffuseColor.rgb *= mix(tx, vec3(1.0), soft) / tx; srfNrm.w = mix(srfNrm.w, 1.0, soft); normal = normalize(mix(normal, nonPerturbedNormal, soft * 0.9)); }      // moss, but not so rough; none of it under water
         totalEmissiveRadiance += fA.gba * fV * (0.10 + fPl * 0.95 + fN * 0.6);
-        if (fSp > 0.01) { float pod = smoothstep(1.0, 0.2, fPod.x) * smoothstep(-0.3, 0.8, fPod.x + 0.25), halo = exp(-fPod.x * 1.1); totalEmissiveRadiance += fB.rgb * fSp * (pod * (0.12 + 0.4 * fungBreath(fp + fPod.y * 40.0) + 1.1 * fN) * (0.35 + fPod.y) + halo * 0.10 + 0.075); }
+        if (fSp > 0.01) { float pod = smoothstep(1.0, 0.2, fPod.x) * smoothstep(-0.3, 0.8, fPod.x + 0.25), halo = exp(-fPod.x * 1.1); totalEmissiveRadiance += fB.rgb * fSp * (pod * (0.12 + 0.4 * fungBreath(fp + fPod.y * 40.0) + 1.1 * fN) * (0.35 + fPod.y) + halo * 0.10 + 0.018); }
         float fE = smoothstep(0.9, 0.0, cf.g); totalEmissiveRadiance += fB.rgb * fE * fE * (0.10 + 0.25 * fn2);
         // under the mother: the light falls through her gills and turns with them
         { vec2 q = fp - uBoss.xy; float d = length(q) / uBoss.z, a = atan(q.y, q.x); if (d < 1.1) { float g = pow(0.5 + 0.5 * sin(a * 30.0 + sin(d * 5.0) * 1.2), 3.0) * smoothstep(1.05, 0.7, d) * smoothstep(0.06, 0.3, d), w = 0.35 + 0.65 * pow(0.5 + 0.5 * sin(d * 9.0 + uTimeC * 1.1), 2.0); totalEmissiveRadiance += mix(fA.gba, vec3(0.45, 0.16, 1.0), smoothstep(0.2, 0.9, d)) * g * w * 0.085; } }`,
@@ -253,8 +253,8 @@ function build(ctx) {
       cells(3, (x, z, k) => { const v = floor.rock[k]; if (v < 0 || v > 1.4 || r() > (low ? 0.25 : 0.55)) return; const [X, Z, gx, gz] = foot(x, z); if ((gx || gz) && pitAt(floor, X, Z) > 0.6 && !at.some(p => Math.hypot(p[0] - X, p[1] - Z) < 1.9)) at.push([X, Z, gx, gz]); });
       for (const [X, Z, gx, gz] of at) { const key = Math.floor(X / 34) + ',' + Math.floor(Z / 34); if (!chunks.has(key)) chunks.set(key, Object.assign(new Geo.Shape(), { a: [] })); const S = chunks.get(key);
         for (let k = 0, n = low ? 3 : 6; k < n; k++) { const s0 = (r() - 0.5) * 2.1, top = r() < 0.6 ? 4.25 : 1.6 + r() * 2.2, fat = k ? 0.035 + r() * 0.05 : 0.13, ph = r() * 9, run = 0.15 + r() * 0.55, [ax, az, hx, hz] = foot(X - gz * s0, Z + gx * s0), pts = [], b = S.n; if (Math.hypot(ax - X, az - Z) > 2.4) continue;
-          for (let i = 0; i <= 10; i++) { const t = i / 10, y = top * Math.pow(1 - t, 0.85), out = smooth(0.8, 1, t), w = 0.17 * Math.sin(t * 6 + ph) + 0.05 * Math.sin(t * 17 + ph), d = fold(ax, clamp(y / 4.2), az) + fat * 0.45 + out * run; pts.push([ax + hx * d - hz * w, i === 10 ? -0.06 : y + 0.02, az + hz * d + hx * w]); }
-          S.limb(pts, fat * 0.55, fat, k % 2 ? '#5a5080' : '#473c66', t => [k % 3 === 1 ? 0.55 * Math.pow(0.5 + 0.5 * Math.sin(t * 11 + ph), 9) + 0.05 : 0.015, 0, 0.35], fat > 0.1 ? 7 : 4); while (S.a.length < S.n * 2) S.a.push(hx, hz); } }
+          for (let i = 0; i <= 8; i++) { const t = i / 8, y = top * Math.pow(1 - t, 0.85), out = smooth(0.8, 1, t), w = 0.17 * Math.sin(t * 6 + ph) + 0.05 * Math.sin(t * 17 + ph), d = fold(ax, clamp(y / 4.2), az) + fat * 0.45 + out * run; pts.push([ax + hx * d - hz * w, i === 8 ? -0.06 : y + 0.02, az + hz * d + hx * w]); }
+          S.limb(pts, fat * 0.55, fat, k % 2 ? '#5a5080' : '#473c66', t => [k % 3 === 1 ? 0.55 * Math.pow(0.5 + 0.5 * Math.sin(t * 11 + ph), 9) + 0.05 : 0.015, 0, 0.35], fat > 0.1 ? 6 : 3); while (S.a.length < S.n * 2) S.a.push(hx, hz); } }
       const mt = flesh(ctx, { cut: 1, surface: 'srfw_bark' }); for (const S of chunks.values()) { const g = S.geometry(keep, false); g.setAttribute('aN', new THREE.Float32BufferAttribute(S.a, 2)); const m = new THREE.Mesh(g, mt); m.receiveShadow = true; m.name = 'cave:roots'; add(m); ctx.see(m, 'roots'); } }
     // moss cushions and pebbles where the wall meets the floor
     const S = new Geo.Shape(), q = rng(8); for (let i = 0; i < 5; i++) S.drop((q() - 0.5) * 1.5, -0.03, (q() - 0.5) * 0.5, 0.12 + q() * 0.24, 0.55 + q() * 0.3, i % 3 ? '#223c40' : '#3c3858', [0.02, 0, 0.35], 8, 3);
