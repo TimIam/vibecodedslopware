@@ -338,13 +338,13 @@ def boss_odd_sock(m):
     knit(m, jp, [0.62, 0.74, 0.78, 0.70, 0.42, 0.05], 20, 17, jcol, JW, relief=0.03, shape=jshape)
     m.ball(O(0, -0.40, 2.19), (0.52, 0.48, 0.07), DARK, 'jaw', mat='srfw_cloth', sub=1, rot=(23, 0, 0))                 # (and the chest under it stays out of sight)
     m.ball(O(0, -0.02, 2.78), (0.70, 0.38, 0.38), DARK, 'head', mat='srfw_cloth', sub=1)
-    PLUM, MAROON = C('#3c1030'), C('#8e2440'); v, f, vc, NU, NV = [], [], [], 10, 13                          # its tongue: a long one, creased, wet along the edge with the cold light
+    PLUM, MAROON = C('#3c1030'), C('#8e2440'); v, f, vc, NU, NV = [], [], [], 8, 12                          # its tongue: a long one, creased, wet along the edge with the cold light
     for j in range(NV + 1):
         t = j / NV; y = -0.06 - 1.20 * t; z = 2.385 - 0.33 * t - 0.22 * t * t + 0.10 * math.sin(math.pi * t) + 0.09 * max(0, t - 0.72) / 0.28; wd = 0.40 * (1 - t ** 5) ** 0.5 * (0.86 + 0.20 * math.sin(math.pi * t)) + 0.004
         for i in range(NU + 1):
             u = 2 * i / NU - 1; k = abs(u); v.append(O(u * wd, y - 0.05 * (1 - u * u) * t, z - 0.10 * k ** 3 - 0.055 * math.exp(-(u / 0.16) ** 2) * (1 - t ** 4))); c = mix(PLUM, MAROON, ease(t * 1.1) * (1 - 0.35 * k)); c = mix(c, DARK, 0.70 * math.exp(-(u / 0.13) ** 2)); vc.append(mix(c, GHOST, 0.42 * ease((k - 0.66) / 0.34) + 0.25 * ease((t - 0.90) / 0.1)))
     f = [(j * (NU + 1) + i, (j + 1) * (NU + 1) + i, (j + 1) * (NU + 1) + i + 1, j * (NU + 1) + i + 1) for j in range(NV) for i in range(NU)]; f = f if (v[NU + 2] - v[0]).cross(v[1] - v[0]).z < 0 else [q[::-1] for q in f]
-    if (v[f[60][1]] - v[f[60][0]]).cross(v[f[60][2]] - v[f[60][0]]).z < 0:
+    if (v[f[44][1]] - v[f[44][0]]).cross(v[f[44][2]] - v[f[44][0]]).z < 0:
         f = [q[::-1] for q in f]
     raw(m, v, f, MAROON, 'jaw', 'gloss', 180, vc=vc, aok=0.25)
     for sx, r in ((0.23, 0.165), (-0.21, 0.130)):                                                        # it has always been in there
@@ -374,7 +374,7 @@ def boss_odd_sock(m):
     TR = []                                                                                             # tears: they gather under a button, slide, and let go when it sobs
     for i, (p, L, z_) in enumerate(((lo(e0, d0, R0, 0.15), 0.34, 1.0), (lo(e0, d0, R0, -0.08), 0.20, 0.68), (lo(e1, d1, R1, -0.06), 0.28, 1.0))):
         q = p + V((0.02 * (1 - i), -0.07, -L)); m.bone('tr%d' % i, q, 'head'); TR.append(('tr%d' % i, L)); pr = [(0, -0.100), (0.040, -0.090), (0.068, -0.058), (0.074, -0.018), (0.060, 0.030), (0.036, 0.078), (0.014, 0.125), (0, 0.160)]
-        pc = m.lathe([(a * z_, b_ * z_) for a, b_ in pr], VEIL, 'tr%d' % i, base=q, n=12, mat='lamp', thr=180); pc['vc'] = [tuple(x * 0.92 for x in VEIL)] * len(pc['v'])
+        pc = m.lathe([(a * z_, b_ * z_) for a, b_ in pr], VEIL, 'tr%d' % i, base=q, n=10, mat='lamp', thr=180); pc['vc'] = [tuple(x * 0.92 for x in VEIL)] * len(pc['v'])
         m.lathe([(a * z_ * 0.50, b_ * z_ * 0.50 - 0.022 * z_) for a, b_ in pr[::2] + pr[-1:]], GHOST, 'tr%d' % i, base=q + V((0.008, -0.03, 0)) * z_, n=8, mat='glow', thr=180)
         pc = m.tube([p, p.lerp(q, 0.5) + V((0, -0.025, 0)), q + V((0, 0, 0.05))], [0.010, 0.013, 0.016], VEIL, 'head', fuse=None, mat='lamp', n=5, sub=2); pc['vc'] = [tuple(x * (0.12 + 0.45 * min(1, (p - v).length / L)) for x in VEIL) for v in pc['v']]
     # a peg nobody took off
@@ -524,7 +524,7 @@ def boss_odd_sock(m):
     def attack(t):                                         # rears back with its mouth wide, comes in level, and shuts it on you
         w = bump(t, 0.0, 0.12, 0.27); k = seg(t, 0.12, 0.30) * (1 - seg(t, 0.52, 1.0)); op = seg(t, 0.0, 0.12) * (1 - seg(t, 0.29, 0.36)); sh = seg(t, 0.29, 0.36) * (1 - seg(t, 0.49, 0.66)); ch = bump(t, 0.35, 0.39, 0.49)
         return merge({'body': T(0, 0.26 * w - 1.50 * k, 0.16 * w - 0.17 * k, -9 * w + 14 * k), 'chest': R(-12 * w + 10 * k), 'neck': R(-12 * w + 4 * k - 5 * ch), 'head': P(rot=(-18 * w - 14 * k + 21 * sh, 0, 7 * ch), s=(1 + 0.08 * ch, 1 + 0.02 * ch, 1 - 0.10 * ch)), 'jaw': P(rot=(27 * op - 47 * sh, 0, 0), s=(1, 1 - 0.10 * sh, 1)), 'cuff': R(8 * w + 8 * k), 'hem': R(8 * w + 14 * k),
-                      'armL': R(-34 * w - 4 * k, -18 * w - 8 * k, 16 * w - 4 * k), 'armR': R(-34 * w - 14 * k, 18 * w + 8 * k, -16 * w + 4 * k), 'foreL': R(0, 0, -12 * k), 'foreR': R(0, 0, 12 * k), 'nipL': R(34 * op - 20 * sh), 'nipR': R(34 * op - 20 * sh), 'btnL': P(s=1 + 0.06 * op)}, loose(t, 2, 6 * k, 34 * k), brow(max(w, k)), {'orb': R(0, 0, 70 * k)}, OFF)
+                      'armL': R(-34 * w - 4 * k, -18 * w - 8 * k, 16 * w - 4 * k), 'armR': R(-34 * w - 14 * k, 18 * w + 8 * k, -16 * w + 4 * k), 'foreL': R(0, 0, -12 * k), 'foreR': R(0, 0, 12 * k), 'nipL': R(34 * op - 20 * sh), 'nipR': R(34 * op - 20 * sh), 'btnL': P(s=1 + 0.06 * op)}, loose(t, 2, 6 * k, 34 * k), brow(max(w, k)), {'o%d' % i: T(1.7 * max(w, k) * math.cos(math.tau * i / 6), 0, 0.2 * k, 20 * k, 0, 0) for i in range(6)}, OFF)            # the stray ones get out of the way of the mouth
 
     def hit(t):
         k = bump(t, 0, 0.22, 1.0)
