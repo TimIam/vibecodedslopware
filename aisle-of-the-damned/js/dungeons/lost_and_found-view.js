@@ -284,7 +284,7 @@ function build(ctx) {
   const sway = `if (aM.w > 0.02) { vec4 wp = vec4(transformed, 1.0); float hn = smoothstep(4.0, 0.5, distance(wp.xz, uHero.xy)), ph = uTimeC * (1.1 + hn * 2.2) + wp.x * 1.3 + wp.z * 0.9; transformed.x += sin(ph) * aM.w * (0.07 + hn * 0.10); transformed.z += cos(ph * 0.8) * aM.w * (0.07 + hn * 0.10); }`;
   ctx.lostMat ||= lost(ctx, 'still'); const swayMat = lost(ctx, 'sway', { vertex: sway });
   const chunks = heap.build(ctx, lost(ctx, 'heap', { cut: true, fragment: DUST, vertex: 'if (position.y < 0.0) transformed.y = position.y;' }), { name: 'heap' });
-  still.build(ctx, swayMat, { cast: true, name: 'things', cut: false });
+  const solids = still.build(ctx, swayMat, { cast: true, name: 'things', cut: false });
   // ---- doors that open on nothing: they open a little further when you come near
   const leafM = lost(ctx, 'leaf'), leaf = new THREE.InstancedMesh(G(K.doorLeaf), leafM, Math.max(1, doors.length)), hole = new THREE.InstancedMesh(ctx.keep(new THREE.PlaneGeometry(1.08, 2.32).translate(0, 1.22, 0)), behindDoor(ctx), Math.max(1, doors.length)); leaf.count = hole.count = doors.length; leaf.castShadow = true; leaf.frustumCulled = hole.frustumCulled = false; leaf.name = hole.name = 'cave:door';
   doors.forEach((d, i) => { hole.setMatrixAt(i, M.compose(V.set(d.x, 0, d.z), Q.setFromEuler(E.set(0, d.rot, 0)), S.set(d.s, d.s, d.s))); leaf.setColorAt(i, d.tint); }); ctx.add(leaf); ctx.add(hole);
@@ -332,7 +332,8 @@ function build(ctx) {
 
   if (typeof window !== 'undefined') window.__lfms = [Math.round(performance.now() - t0), heap.n, Math.round(heap.t / 1000), still.n, Math.round(still.t / 1000)].join(' ');
   return { update(dt, { hero, time, above }) {
-    skyU.uT.value = time; if (hero) for (const o of chunks) { const c = o.geometry.boundingSphere.center, d = above ? 0 : Math.hypot(c.x - hero.x, c.z - hero.z) - 10, n = o.geometry.index.count; o.geometry.setDrawRange(0, d > 38 ? n * 0.1 : d > 22 ? n * 0.25 : d > 10 ? n * 0.45 : n); o.visible = d < 75; } for (const o of sky) o.visible = !above;
+    skyU.uT.value = time; if (hero) for (const o of chunks) { const c = o.geometry.boundingSphere.center, d = above ? 0 : Math.hypot(c.x - hero.x, c.z - hero.z) - 10, n = o.geometry.index.count; o.geometry.setDrawRange(0, d > 38 ? n * 0.06 : d > 22 ? n * 0.24 : d > 10 ? n * 0.36 : d > 3 ? n * 0.7 : n); o.visible = d < 75; } for (const o of sky) o.visible = !above;
+    if (hero) for (const o of solids) { const c = o.geometry.boundingSphere; o.castShadow = Math.hypot(c.center.x - hero.x, c.center.z - hero.z) - c.radius < 9; }      // a shadow far off is not worth drawing everything twice
     if (ctx.far) ctx.far.position.y = Math.sin(time * 0.12) * 0.8;
     ringA.rotation.y = time * 0.22; ask.visible = !above || peak.gx * ctx.U.uCam.value.x + peak.gz * ctx.U.uCam.value.y > -0.2; ringA.visible = ask.visible;
     if (hero) { const d = Math.atan2(hero.x - ask.position.x, hero.z - ask.position.z) - peak.rot, w = peak.rot + clamp(Math.atan2(Math.sin(d), Math.cos(d)), -1.1, 1.1); ask.rotation.y += (w - ask.rotation.y) * Math.min(1, dt * 1.5); ask.rotation.z = Math.sin(time * 0.6) * 0.05; }      // the question is always for you ringB.rotation.y = -time * 0.07;
