@@ -82,7 +82,7 @@ export function caveMaterial(mat, o = {}) {
       transformed.y *= caveCut(aN, (modelMatrix * cutP).xz); vCaveN = aN; }` : ''}\n${o.vertex || ''}\n vec4 cw = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\n cw = instanceMatrix * cw;\n#endif\n vCave = (modelMatrix * cw).xyz;`);
     s.fragmentShader = after(s.fragmentShader, 'common', `varying vec3 vCave; ${o.cut ? 'varying vec2 vCaveN;' : ''}\n${glsl()}\n${o.pars || ''}`);
     // what is cut is drawn at another height than it was made: its stone is laid over what one sees, not squeezed with it
-    if (o.cut && o.surface) s.fragmentShader = s.fragmentShader.replace(/\bvSrfP\b(?!,)/g, 'vCave').replace('abs(vSrfO)', o.cap ? 'abs(mix(vSrfO, normalize(cross(dFdx(vCave), dFdy(vCave))), uCut))' : 'abs(vSrfO)');
+    if (o.cut && o.surface) s.fragmentShader = s.fragmentShader.replace(/\bvSrfP\b(?!,)/g, 'vCave').replace('abs(vSrfO)', o.cap ? 'abs(normalize(cross(dFdx(vCave), dFdy(vCave)) + 1e-9))' : 'abs(vSrfO)');
     if (o.fragment) s.fragmentShader = after(s.fragmentShader, 'color_fragment', o.fragment);
     if (o.emissive) s.fragmentShader = after(s.fragmentShader, 'emissivemap_fragment', o.emissive);
     if (o.rough) s.fragmentShader = after(s.fragmentShader, 'roughnessmap_fragment', o.rough);
