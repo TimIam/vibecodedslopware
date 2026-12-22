@@ -18,6 +18,7 @@ import { CELL, sample, ceilingAt, gradient } from './cave.js';
 import { rng } from './rng.js';
 import { caveU, CAVE_GLSL, caveMaterial, bakeField, bakeLights, createLamps, SHADE, TRAIL } from './cave-light.js';
 import * as Bits from './cave-bits.js';
+import { groundLook } from './ground-look.js';
 export { caveU, CAVE_GLSL, caveMaterial };
 
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -112,6 +113,7 @@ export function createCaveView({ floor, id, theme, add, own, trash, quality = 'h
 
   // ---- the ground: darker where it meets the rock and round what stands on it
   {
+    if (!S.floor.fragment && !S.floor.material) S.floor = { ...S.floor, ...groundLook(floor.surface?.kind) };   // a pack with no floor of its own still shows its special ground
     const m = fill(floor, k => Math.min(rock[k] + 0.3, pit[k])), P = [], c0 = col(S.floor.color || theme.floor), c1 = col(S.floor.color2 || S.floor.color || theme.floor).multiplyScalar(S.floor.color2 ? 1 : 0.72), C = [];
     if (!S.floor.color) { c0.multiplyScalar(0.62); c1.multiplyScalar(0.62); }      // a floor is quieter than what stands on it
     for (let i = 0; i < m.pos.length; i += 2) { const x = m.pos[i], z = m.pos[i + 1], n = clamp(N(x / 6, 0, z / 6) * 0.7 + N(x / 1.9, 3, z / 1.9) * 0.3 + 0.5, 0, 1); P.push(x, 0, z); tc.copy(c0).lerp(c1, n); C.push(tc.r, tc.g, tc.b); }

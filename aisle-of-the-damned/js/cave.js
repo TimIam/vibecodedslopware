@@ -316,6 +316,8 @@ function attempt(seed, k, spec, plan) {
       const a = r() * TAU, q = n.r * (0.16 + r() * 0.12), e = n.r * (n.type === 'boss' ? 0.72 : 0.62); pools.push({ x: n.cx + Math.cos(a) * e, z: n.cz + Math.sin(a) * e, r: q });
       const p = pools.at(-1); paint(pitRaw, p.x - q - 3, p.z - q - 3, p.x + q + 3, p.z + q + 3, (x, z) => Math.hypot(x - p.x, z - p.z) - q - nz(x / 3, z / 3) * 0.9, 1);
     }
+    // a ring of it along the boss room's walls (pit.moat: how wide, in metres; the doors stay dry)
+    if (pit.moat) for (const n of nodes) if (n.type === 'boss') { const R = n.r + 1.5; paint(pitRaw, n.cx - R, n.cz - R, n.cx + R, n.cz + R, (x, z) => Math.hypot(x - n.cx, z - n.cz) > R ? FAR : sample({ w, h, ox, oz }, rock, x, z) - pit.moat * (1 + nz(x / 6 + 40, z / 6) * 0.9), 0); }
   }
   // the way itself stays dry, except across a gulf
   if (pit) for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const q = j * w + i, x = ox + i * CELL, z = oz + j * CELL; if (pitRaw[q] > 3 || pitted.some(n => Math.hypot(x - n.cx, z - n.cz) < n.r + 2)) continue; for (const l of links) for (let m = 0; m < l.pts.length - 1; m++) pitRaw[q] = Math.max(pitRaw[q], 1.9 - segDist(x, z, l.pts[m], l.pts[m + 1])); }
@@ -362,10 +364,11 @@ function attempt(seed, k, spec, plan) {
 }
 
 // ------------------------------------------------------------------ dressing: props and lights, from the spec's tables
-//   spec.props  [{ name, r, where, per, s: [min, max], rooms: ['den', ...], cluster, face }]
+//   spec.props  [{ name, r, where, per, s: [min, max], rooms: ['den', ...], acts: [0, ...], cluster, face }]
 //     r      what stops feet, in metres at scale 1 (0: walk through it)      per   how many on 100 m2 of floor
 //     where  'wall' (its back to the rock), 'floor' (anywhere but the middle of the way), 'edge' (along a pit), 'tunnel'
-//     cluster  how many stand together (default 1)
+//     cluster  how many stand together (default 1)      tries  look this hard, and until it stands (else 40 looks each, and a blocked spot counts)
+//     row  the cluster is a straight line, this many metres apart; on the floor all rows of a room run its way (across: square to it)
 //   spec.lights { every, y, out, colors: [..], name }     lamps along the walls, one each `every` metres
 // Boss rooms keep their middle clear. Whatever would close the way is taken out again.
 export function dressCave(floor, spec) {
@@ -384,31 +387,46 @@ export function dressCave(floor, spec) {
       if ((L.r || 0) > 0) { const q = floor.lights.at(-1); addSolid(floor, { x: q.x, z: q.z, r: L.r, light: true }); floor.busy.push([q.x, q.z, L.r]); }
     }
   }
+  // set pieces a dungeon stands in its own rooms before the table is dealt out (it may rename or recolour floor.lights too):
+  // spec.place(floor, r, free) -> [{ name, x, z, rot, s, r, space }]
+  for (const p of spec.place?.(floor, r, free) || []) {
+    floor.props.push({ rot: 0, s: 1, r: 0, v: 0, ...p }); if (p.r > 0) addSolid(floor, { x: p.x, z: p.z, r: p.r, prop: floor.props.length - 1 });
+    floor.busy.push([p.x, p.z, p.space ?? p.r ?? 0.3]);
+  }
+  spec.dress?.(floor, { r, free });                                   // a dungeon's own set pieces, before the tables: it may addSolid and mark busy
   const typeOf = (x, z) => { const n = roomAt(floor, x, z); return Math.hypot(x - n.cx, z - n.cz) < n.r + 0.5 ? n : null; };
   const area = floor.rooms.reduce((a, n) => a + n.area, 0);
+  // a dungeon may put down set pieces of its own first: spec.place(floor, r, put), put(name, x, z, { r, rot, s, space })
+  spec.place?.(floor, r, (name, x, z, { r: R = 0, rot = 0, s = 1, space = 0 } = {}) => { floor.props.push({ name, x, z, rot, s, r: R * s, v: r.int(0, 999) }); if (R) addSolid(floor, { x, z, r: R * s, prop: floor.props.length - 1 }); if (R || space) floor.busy.push([x, z, Math.max(R * s, space)]); });
   for (const P of spec.props || []) {
     let want = Math.round((P.per ?? 1) * area / 100);
-    for (let t = 0; t < want * 40 && want > 0; t++) {
+    for (let t = 0; t < want * (P.tries || 40) && want > 0; t++) {
       const n0 = P.where === 'tunnel' ? null : r.pick(floor.rooms); let x, z;
       if (n0) { const a = r() * TAU, q = Math.sqrt(r()) * (n0.r + 1); x = n0.cx + Math.cos(a) * q; z = n0.cz + Math.sin(a) * q; }
       else { const l = r.pick(floor.links), m = r.int(0, l.pts.length - 2), u = r(), a = l.pts[m], b = l.pts[m + 1]; x = lerp(a[0], b[0], u) + (r() - 0.5) * l.w; z = lerp(a[1], b[1], u) + (r() - 0.5) * l.w; }
       const s = lerp(...(P.s || [0.85, 1.15]), r()), R = (P.r || 0) * s, inR = typeOf(x, z);
       if (P.rooms && !(inR && P.rooms.includes(inR.type))) continue;
+      if (P.acts && !P.acts.includes(roomAt(floor, x, z).act)) continue;
       if (P.where === 'tunnel' && inR) continue;
       let rot = r() * TAU;
       const back = P.where === 'wall' ? (P.gap ?? Math.max(0.35, R * 0.9)) : 0;
       if (P.where === 'wall' || (P.where === 'tunnel' && P.r)) { const d = rockAt(floor, x, z); if (d < 0 || d > 5) continue; const [gx, gz] = gradient(floor, floor.rock, x, z); if (!gx && !gz) continue; const m = back || R + 0.15; x += gx * (m - d); z += gz * (m - d); if (Math.abs(rockAt(floor, x, z) - m) > 0.5) continue; rot = Math.atan2(gx, gz) + (P.face === false ? (r() - 0.5) * 6 : (r() - 0.5) * 0.4); }
       if (P.where === 'edge') { const d = pitAt(floor, x, z); if (d < 0 || d > 3.5) continue; const [gx, gz] = gradient(floor, floor.pit, x, z), m = R + 0.3; x += gx * (m - d); z += gz * (m - d); if (rockAt(floor, x, z) < 0.4) continue; rot = Math.atan2(-gx, -gz); }
+      const had = floor.props.length;
+      if (P.row && P.where === 'floor' && inR) rot = (inR.i ? -inR.dir : floor.face - Math.PI / 2) + (P.across ? Math.PI / 2 : 0);
+      const mine = [];
       for (let c = 0; c < (P.cluster || 1); c++) {
-        const cx = x + (c ? (r() - 0.5) * 2.4 : 0), cz = z + (c ? (r() - 0.5) * 2.4 : 0), cs = c ? s * (0.5 + r() * 0.4) : s, cR = (P.r || 0) * cs;
+        const u = P.row ? (c - ((P.cluster || 1) - 1) / 2) * P.row : 0, cx = P.row ? x + Math.cos(rot) * u : x + (c ? (r() - 0.5) * 2.4 : 0), cz = P.row ? z - Math.sin(rot) * u : z + (c ? (r() - 0.5) * 2.4 : 0), cs = c && !P.row ? s * (0.5 + r() * 0.4) : s, cR = (P.r || 0) * cs;
+        if (P.row && (P.where === 'wall' ? Math.abs(rockAt(floor, cx, cz) - back) > 0.3 : rockAt(floor, cx, cz) < cR + 0.1)) continue;
         if (rockAt(floor, cx, cz) < (P.where === 'wall' ? 0.1 : 0.2) || pitAt(floor, cx, cz) < cR + 0.2 || !free(cx, cz, Math.max(0.25, cR))) continue;
         if (cR > 0 && inR === boss && Math.hypot(cx - boss.cx, cz - boss.cz) < boss.r * 0.62) continue;
         if (cR > 0 && P.where !== 'wall' && floor.links.some(l => l.pts.some((p, i) => i && segDist(cx, cz, l.pts[i - 1], p) < cR + 1.1))) continue;
-        floor.props.push({ name: P.name, x: cx, z: cz, rot: c ? r() * TAU : rot, s: cs, r: cR, v: r.int(0, 999) });
+        floor.props.push({ name: P.name, x: cx, z: cz, rot: c && !P.row ? r() * TAU : rot, s: cs, r: cR, v: r.int(0, 999) });
         if (cR > 0) { addSolid(floor, { x: cx, z: cz, r: cR, prop: floor.props.length - 1 }); }
-        if (cR > 0 || P.space) floor.busy.push([cx, cz, Math.max(cR, P.space || 0)]);
+        if (cR > 0 || P.space) (P.row ? mine : floor.busy).push([cx, cz, Math.max(cR, P.space || 0)]);
       }
-      want--;
+      floor.busy.push(...mine);
+      if (!P.tries || floor.props.length > had) want--;
     }
   }
   // the test: everything that could be walked to before must still be (a square metre here or there behind a prop is fine)

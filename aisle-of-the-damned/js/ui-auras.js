@@ -92,8 +92,8 @@ export function list(w, e) {
     lines.push(...modLines(a.mods));
     if (a.radius) lines.push(`Group ${a.group || 'aura'}: reaches allies within ${a.radius} m.`);
     const from = nameOf(a.src); if (from && a.src !== e.id) lines.push(`From ${from}.`);
-    rows.push({ id: 'a:' + a.key + ':' + a.src, type: harmful ? 'debuff' : 'buff', name, left: perm ? Infinity : left, total: perm ? Infinity : total(a, left), lines,
-      icon: a.wellFed ? UI.itemIcon({ type: 'consumable', id: a.key }) : hit ? UI.abilityIcon(hit.ab, hit.cid) : null, glyph: sp?.glyph || (potion ? ['potion', 'heal', 'green'] : harmful ? ['skull', 'blood'] : ['heart', 'buff']), badge: a.stacks > 1 ? String(a.stacks) : '' });
+    rows.push({ id: 'a:' + a.key + ':' + a.src, type: harmful ? 'debuff' : 'buff', name, left: perm ? Infinity : left, until: a.ground ? 'you step off it' : '', total: perm ? Infinity : total(a, left), lines,
+      icon: a.wellFed ? UI.itemIcon({ type: 'consumable', id: a.key }) : hit ? UI.abilityIcon(hit.ab, hit.cid) : null, glyph: sp?.glyph || (a.glyph ? [a.glyph, a.pal || 'slate'] : null) || (potion ? ['potion', 'heal', 'green'] : harmful ? ['skull', 'blood'] : ['heart', 'buff']), badge: a.stacks > 1 ? String(a.stacks) : '' });
   }
   if (e.stealthed) rows.push({ id: 'stealth', type: 'buff', name: SPECIAL.stealth.name, left: Infinity, total: Infinity, lines: [SPECIAL.stealth.text], glyph: SPECIAL.stealth.glyph, badge: '' });
   rows.sort((a, b) => (a.type === b.type ? 0 : a.type === 'debuff' ? -1 : 1) || a.left - b.left);
@@ -106,7 +106,7 @@ const fmt = s => !isFinite(s) ? '' : s >= 90 ? Math.ceil(s / 60) + 'm' : s >= 9.
 let hover = null;   // { el, item } the icon under the pointer: its tooltip is refreshed as the timer runs
 function tipLines(it) {
   return [{ text: it.name, color: TYPE_COL[it.type] }, { text: TYPE_LABEL[it.type], color: '#ccc' }, ...it.lines.filter(Boolean).map((text, i) => ({ text, cls: i ? 'fine' : 'desc' })),
-    it.dr && { text: it.dr, cls: 'gold' }, { rule: true }, { row: ['Time left', isFinite(it.left) ? fmt(it.left) + (it.left >= 90 ? '' : 's') : 'until cancelled'] }].filter(Boolean);
+    it.dr && { text: it.dr, cls: 'gold' }, { rule: true }, { row: ['Time left', isFinite(it.left) ? fmt(it.left) + (it.left >= 90 ? '' : 's') : 'until ' + (it.until || 'cancelled')] }].filter(Boolean);
 }
 const iconOf = it => it.icon || UI.glyph(it.glyph[0], it.glyph[1], it.glyph[2]);
 export function sync(box, w, e, { max = 12 } = {}) {
