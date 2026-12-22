@@ -225,7 +225,7 @@ def boss_kindling_foreman(m):
         pc = push(m, vs, fs, COAL, bone, BK, 42); pc['vc'] = vc
         if any(hr):
             us = [i / rows for i in range(rows + 1) if any(hr[i * n:(i + 1) * n])]; u0, u1 = max(0.03, us[0] - 0.1), min(0.97, us[-1] + 0.1)
-            hot(rings(m, a + B @ Vector((0, 0, Ln * u0)), b - a, [(prof(u0 + (u1 - u0) * j / 4) * 0.84, Ln * (u1 - u0) * j / 4) for j in range(5)], None, ORA, bone, n=9, mat='fire', thr=180), lambda v: ramp([REDF, C('#ff7414'), C('#ffa226')], 0.5 + 0.8 * noise.noise(v * 4)))
+            hot(rings(m, a + B @ Vector((0, 0, Ln * u0)), b - a, [(prof(u0 + (u1 - u0) * j / 4) * 0.84, Ln * (u1 - u0) * j / 4) for j in range(5)], None, ORA, bone, n=9, mat='fire', thr=180), lambda v: ramp([C('#7a1a06'), DEEP, REDF, C('#ff7414')], 0.42 + 0.8 * noise.noise(v * 4)))
         return pc
 
     # ---- boots, wide apart, and two burnt trees to stand on
@@ -518,7 +518,7 @@ def boss_kindling_foreman(m):
 
 @model('boss_pallet_colossus', tris=27800, size=5.0)
 def boss_pallet_colossus(m):
-    PINE, PINE2, PINE3 = C('#d79c5a'), C('#bd8044'), C('#e6b877'); BLU, BLUD = C('#3b92ea'), C('#1f4a80'); CH = C('#30231d'); FYEL = C('#eea80e'); BLK = C('#1b1a1e'); STL = C('#a4abb2'); IRN = C('#4a4c55'); RED = C('#cc2a20'); WHT = C('#f1eadb'); STR = C('#ffcf12')
+    PINE, PINE2, PINE3 = C('#d79c5a'), C('#bd8044'), C('#e6b877'); FRSH = C('#f6d49a'); BLU, BLUD = C('#3b92ea'), C('#1f4a80'); CH = C('#30231d'); FYEL = C('#eea80e'); BLK = C('#1b1a1e'); STL = C('#a4abb2'); IRN = C('#4a4c55'); RED = C('#cc2a20'); WHT = C('#f1eadb'); STR = C('#ffcf12')
     TM, PW, FE, CL = 'srfw_timber', 'srfw_paint_worn', 'srfw_iron', 'srfw_cloth'
     d_style(m, {'matte': TM}, low=0.12, ao=0.34, dirt=C('#2a1a12'))
     rbox = functools.partial(globals()['rbox'], thr=80)                    # hundreds of planks: soft corners share their vertices, which is a third of the file
@@ -562,13 +562,13 @@ def boss_pallet_colossus(m):
         bw = d / top
         for i in range(top):
             if i not in miss:
-                board(f, (jit(0.03), -d / 2 + bw * (i + 0.5), 0.085 + jit(0.006)), (w * rnd.uniform(0.95, 1.04), bw * 0.8, 0.045), bn, paint and mix(paint, PINE2, rnd.uniform(0, 0.25)), broke=broke, k=k, ember=ember, rot=(jit(1.5), 0, jit(1.5)), seg=0.72)
+                board(f, (jit(0.03), -d / 2 + bw * (i + 0.5), 0.085 + jit(0.006)), (w * rnd.uniform(0.95, 1.04), bw * 0.8, 0.045), bn, paint and mix(paint, PINE2, rnd.uniform(0, 0.25)), broke=broke, k=k, ember=ember, rot=(jit(1.5), 0, jit(1.5)), seg=0.9)
         for x in (-w / 2 + 0.07, 0, w / 2 - 0.07):
             board(f, (x, 0, 0), (0.12, d * 0.98, 0.13), bn, paint and mix(paint, PINE2, 0.2), k=k, ember=0, seg=0.8)
         for i in range(bot):
             board(f, (0, (-d / 2 + bw * 0.45) * (1 - 2 * i / max(1, bot - 1)), -0.085), (w * rnd.uniform(0.96, 1.02), bw * 0.8, 0.04), bn, paint, k=k, ember=ember * 0.5, broke=broke * 0.5, seg=0.95)
 
-    def crate(f, size, bn, base=PINE, k=0.0, brace=True, lid=True, sides='xXyY', fine=0.6):
+    def crate(f, size, bn, base=PINE, k=0.0, brace=True, lid=True, sides='xXyY', fine=0.95):
         """A slatted crate: a dark box, boards on it, battens round the edges, one brace across."""
         x, y, z = (q / 2 for q in size); t = 0.045
         rbox(m, f.o, (2 * x - 0.06, 2 * y - 0.06, 2 * z - 0.05), CH, bn, rot=f.R, bevel=0.01, mat=TM)
@@ -631,11 +631,10 @@ def boss_pallet_colossus(m):
         b = 'pl%d' % i; m.bone(b, (x, CY, z), 'chest'); f = Fr((x, CY, z), (0, jit(1.2), a))
         pallet(f, w, d, b, top=6 if i == 4 else 5, bot=2, paint=BLU if i == 2 else None, k=(0.0, 0.05, -0.55, 0.02, -0.02)[i], broke=0.10 if i == 4 else 0.06, miss=(2,) if i < 4 else ())
     FC = V((0, -0.5, 2.6)); hot(rbox(m, (0, 0.2, 2.62), (1.34, 0.96, 1.15), ORA, 'chest', bevel=0.1, mat='fire', seg=0.3), lambda v: ramp([C('#ff9a26'), ORA, REDF, DEEP, C('#4a0e05')], ((v - FC).length - 0.45) / 1.0 + 0.35 * noise.noise(v * 3)))      # hottest behind the furnace, dying toward the edges
-    for k in range(11):                                                      # coals between the decks
+    for k in range(10):                                                      # coals between the decks
         a = math.tau * (k + 0.5) / 11; x, y = math.sin(a), -math.cos(a); lump(m, (x * 0.76, 0.24 + y * 0.56, 2.2 + 0.28 * (k % 4)), (0.23, 0.23, 0.11), COAL, 'chest', seed=90 + k, sub=1, cut=0.85)
     for s in (1, -1):                                                        # two broad straps, drawn tight over the lot
         x = 0.84 * s; strap([(x * 0.98, -0.66, 1.80), (x, -0.70, 2.2), (x * 1.02, -0.74, 2.65), (x * 1.04, -0.76, 3.1), (x * 1.04, -0.72, 3.37), (x * 1.04, 0.24, 3.40), (x * 1.04, 1.24, 3.37), (x, 1.22, 2.7), (x * 0.96, 1.08, 1.80)], 'chest', X, 0.21); ratchet(Fr((x * 1.03, -0.79, 2.95), (0, 0, 0)), 'chest')
-        bn = 'stA' if s > 0 else 'stB'; m.bone(bn, (x * 1.03, -0.80, 2.88), 'chest'); strap([(x * 1.03, -0.83, 2.88), (x * 1.06, -0.86, 2.6), (x * 1.03, -0.86, 2.34)], bn, X, 0.17); dangle(m, [bn], (x * 1.03, -0.86, 2.4), freq=1.1, damp=0.14, hang=0.9, lim=40)
     strap([(-1.10, -0.55, 2.10), (-0.62, -0.72, 2.07), (0, -0.74, 2.05), (0.62, -0.72, 2.07), (1.10, -0.55, 2.10)], 'chest', Z, 0.19)
 
     # ---- the furnace in its chest
@@ -709,9 +708,9 @@ def boss_pallet_colossus(m):
     lb = Fr(c1.p(0.02, -0.5, 0.0), c1.r((0, 8, 0))); plate(m, lb, [(-0.3, -0.13), (0.3, -0.13), (0.3, 0.13), (-0.3, 0.13)], 0.02, RED, 'cr0', 0.006, mat=CL); txt(m, Fr(lb.p(0, 0, -0.065), lb.R), 'FRAGILE', 0.13, WHT, 'cr0', mat=CL, lift=0.026, w=0.54, th=0.026)
     c2 = Fr((-1.1, 0.16, 3.66), (-2, 3, -9)); m.bone('cr1', c2.p(0, 0, -0.28), 'pl4'); crate(c2, (0.94, 0.86, 0.5), 'cr1', base=PINE2, k=0.12, brace=False)
     c3 = Fr((-0.92, 0.05, 4.18), (4, -7, 24)); m.bone('cr2', c3.p(0, 0, -0.24), 'cr1'); crate(c3, (0.54, 0.54, 0.44), 'cr2', base=BLU, k=-0.5)
-    n0 = fb('kf0', (1.25, 0.35, 4.1), 'cr0', 0.5); tongue(m, [(1.14, 0.18, 4.02), (1.24, 0.28, 4.40), (1.10, 0.38, 4.85), (1.34, 0.50, 5.40)], 0.40, n0, n=10, st=9, loose=True, forks=((0.35, (0.8, 0.1, 0.6), 0.62, 0.6), (0.5, (-0.6, 0, 0.7), 0.5, 0.55)))
+    n0 = fb('kf0', (1.25, 0.35, 4.1), 'cr0', 0.5); tongue(m, [(1.14, 0.18, 4.02), (1.24, 0.28, 4.40), (1.10, 0.38, 4.85), (1.34, 0.50, 5.40)], 0.40, n0, n=8, st=8, loose=True, flat=0.8, forks=((0.30, (0.7, -0.6, 0.6), 0.66, 0.6), (0.5, (-0.5, 0.7, 0.7), 0.56, 0.55)))
     tongue(m, [(0.90, 0.02, 4.05), (0.82, 0.10, 4.32), (0.98, 0.16, 4.55), (0.88, 0.22, 4.86)], 0.22, n0, loose=True)
-    n0 = fb('kf1', (-1.45, 0.4, 3.9), 'cr1', 0.5); tongue(m, [(-1.36, 0.26, 3.78), (-1.50, 0.36, 4.16), (-1.40, 0.46, 4.58), (-1.68, 0.58, 5.08)], 0.36, n0, n=10, st=9, loose=True, forks=((0.4, (-0.8, 0.1, 0.5), 0.55, 0.6), (0.55, (0.6, 0.1, 0.7), 0.5, 0.55)))
+    n0 = fb('kf1', (-1.45, 0.4, 3.9), 'cr1', 0.5); tongue(m, [(-1.36, 0.26, 3.78), (-1.50, 0.36, 4.16), (-1.40, 0.46, 4.58), (-1.68, 0.58, 5.08)], 0.36, n0, n=8, st=8, loose=True, flat=0.8, forks=((0.32, (-0.7, -0.6, 0.5), 0.62, 0.6), (0.5, (0.5, 0.7, 0.7), 0.56, 0.55)))
     curtain(m, c1.p(-0.40, -0.44, 0.40), c1.p(0.40, -0.44, 0.40), 0.24, 'cr0', nx=6, seed=5); curtain(m, c2.p(-0.46, -0.46, 0.27), c2.p(-0.1, -0.46, 0.27), 0.22, 'cr1', nx=3, seed=8)
 
     # ---- two whole pallets strapped upright on its back, like wings nobody asked for
@@ -722,7 +721,7 @@ def boss_pallet_colossus(m):
         curtain(m, f.p(-0.62, 0.90 * (1 if f.d(0, 1, 0).z > 0 else -1), 0.0), f.p(0.62, 0.90 * (1 if f.d(0, 1, 0).z > 0 else -1), 0.0), 0.42, b, nx=7, seed=12 + s, lean=(0.08 * s, 0.1, 0)); curtain(m, f.p(-0.5, 0, 0.12), f.p(0.3, 0, 0.12), 0.26, b, nx=5, seed=15 + s, lean=(0, 0.06, 0))
         q = [f.p(-0.68, 0.30 * (1 if f.d(0, 1, 0).z > 0 else -1), 0.13), f.p(0.68, 0.30 * (1 if f.d(0, 1, 0).z > 0 else -1), 0.13)]; strap(q, b, f.d(0, 1, 0), 0.17)
     m.cyl((0, 1.28, 2.1), (0, 1.32, 3.95), 0.15, IRN, 'chest', n=12, mat=FE, bevel=0.02); rings(m, (0, 1.32, 2.9), Z, [(0.15, 0), (0.2, 0.02), (0.2, 0.12), (0.15, 0.14)], None, STL, 'chest', n=12, mat=FE); rings(m, (0, 1.32, 3.90), V((0, 0.35, 1)), [(0.15, 0), (0.20, 0.02), (0.20, 0.34), (0.15, 0.35), (0, 0.1)], None, IRN, 'chest', n=10, mat=FE)         # exhaust stack
-    n0 = fb('ex', (0, 1.40, 4.15), 'chest', 0.8); tongue(m, [(0, 1.40, 4.10), (0.10, 1.52, 4.45), (-0.08, 1.62, 4.85), (0.08, 1.80, 5.3)], 0.25, n0, forks=((0.45, (0.6, 0.3, 0.7), 0.45, 0.6),))
+    n0 = fb('ex', (0, 1.40, 4.15), 'chest', 0.8); tongue(m, [(0, 1.40, 4.10), (0.10, 1.52, 4.45), (-0.08, 1.62, 4.85), (0.08, 1.80, 5.3)], 0.25, n0, forks=((0.35, (0.5, 0.8, 0.7), 0.5, 0.65),))
     for k, (i, a0, a1, h_) in enumerate(((1, 60, 100, 0.30), (3, 78, 118, 0.34), (3, 250, 290, 0.34), (1, 262, 300, 0.28), (4, 95, 125, 0.4), (4, 235, 265, 0.4))):      # and what licks out between the decks
         z, w, d, _, _ = ST[i]; p = [V((max(-1, min(1, 1.25 * math.sin(rad(q)))) * w * 0.49, CY + max(-1, min(1, -1.25 * math.cos(rad(q)))) * d * 0.49, z + 0.06)) for q in (a0, a1)]; curtain(m, p[0], p[1], h_, 'pl%d' % i, nx=5, seed=20 + k, lean=(0.12 * (1 if a0 < 180 else -1), 0, 0))
 
@@ -733,24 +732,24 @@ def boss_pallet_colossus(m):
     for sd, r in (('X', 90), ('x', -90), ('Y', 180)):                       # sides and back
         q = Fr(HF.p(0, 0.06, 0.08), HF.r((0, 0, r))); hw, hd = (0.33, 0.43) if sd != 'Y' else (0.43, 0.33)
         for i in range(3):
-            board(q, (0, -hd - 0.01, -0.22 + 0.22 * i), (2 * hw, 0.05, 0.185), 'head', PINE3, seg=0.7, ember=0)
+            board(q, (0, -hd - 0.01, -0.22 + 0.22 * i), (2 * hw, 0.05, 0.185), 'head', FRSH, seg=0.7, ember=0)
         for s in (1, -1):
-            board(q, (s * (hw - 0.02), -hd - 0.05, 0), (0.12, 0.05, 0.74), 'head', PINE, seg=0.8, ember=0)
+            board(q, (s * (hw - 0.02), -hd - 0.05, 0), (0.12, 0.05, 0.74), 'head', PINE3, seg=0.8, ember=0)
     Fz = Fr(HF.p(0, -0.29, 0.08), HF.R)
-    board(Fz, (0, 0, 0.27), (0.94, 0.07, 0.17), 'head', PINE3, seg=0.3, k=-0.1, ember=0); board(Fz, (0, 0, -0.135), (0.9, 0.06, 0.15), 'head', PINE3, seg=0.3, k=-0.12, ember=0)
+    board(Fz, (0, 0, 0.27), (0.94, 0.07, 0.17), 'head', FRSH, seg=0.3, k=-0.1, ember=0); board(Fz, (0, 0, -0.135), (0.9, 0.06, 0.15), 'head', FRSH, seg=0.3, k=-0.12, ember=0)
     for x, w in ((0, 0.15), (0.41, 0.13), (-0.41, 0.13)):
-        board(Fz, (x, -0.035 if x else -0.01, 0.06), (w, 0.07, 0.5 if x else 0.3), 'head', PINE, seg=0.3, k=-0.1, ember=0)
+        board(Fz, (x, -0.035 if x else -0.01, 0.06), (w, 0.07, 0.5 if x else 0.3), 'head', PINE3, seg=0.3, k=-0.1, ember=0)
     rbox(m, Fz.p(0, 0.03, 0.06), (0.8, 0.03, 0.3), BLK, 'head', rot=HF.R, bevel=0.005, mat=FE)
     for s in (1, -1):                                                        # eyes: what shows through the gap
         hot(plate(m, Fr(Fz.p(0.215 * s, -0.0, 0.06), HF.R), [(-0.14, 0.07 - 0.07 * s), (-0.12, -0.10 + 0.01 * s), (0.12, -0.10 - 0.01 * s), (0.14, 0.07 + 0.07 * s)], 0.05, WHITEHOT, 'eyes', 0.012, mat='fire'), lambda v: WHITEHOT)
-        board(Fz, (0.24 * s, -0.09, 0.2), (0.46, 0.09, 0.12), 'head', PINE2, rot=(0, -20 * s, 0), broke=0.05, seg=0.25, k=0.55, ember=0.6)
+        board(Fz, (0.24 * s, -0.09, 0.2), (0.46, 0.09, 0.12), 'head', PINE3, rot=(0, -20 * s, 0), broke=0.05, seg=0.25, k=0.55, ember=0.6)
         for x, z in ((0.41 * s, 0.26), (0.41 * s, -0.13)):
             m.ball(Fz.p(x, -0.075, z), 0.025, STL, 'head', mat=FE, sub=1)
     # the jaw: the crate's other half, nails up
     J = Fr(HF.p(0, -0.02, -0.36), HF.r((9, 0, 0)))
-    board(J, (0, -0.36, 0.0), (0.92, 0.06, 0.2), 'jaw', PINE3, seg=0.3, k=-0.06, ember=0); board(J, (0, 0, -0.1), (0.9, 0.7, 0.05), 'jaw', PINE2, seg=0.3, ember=0)
+    board(J, (0, -0.36, 0.0), (0.92, 0.06, 0.2), 'jaw', FRSH, seg=0.3, k=-0.06, ember=0); board(J, (0, 0, -0.1), (0.9, 0.7, 0.05), 'jaw', PINE3, seg=0.3, ember=0)
     for s in (1, -1):
-        board(J, (0.44 * s, 0, 0.0), (0.06, 0.7, 0.2), 'jaw', PINE, seg=0.3, ember=0); board(J, (0.41 * s, -0.4, 0.0), (0.12, 0.05, 0.26), 'jaw', PINE, seg=0.3, k=-0.05, ember=0)
+        board(J, (0.44 * s, 0, 0.0), (0.06, 0.7, 0.2), 'jaw', PINE3, seg=0.3, ember=0); board(J, (0.41 * s, -0.4, 0.0), (0.12, 0.05, 0.26), 'jaw', PINE3, seg=0.3, k=-0.05, ember=0)
     for k in range(7):                                                       # teeth
         x = -0.33 + 0.11 * k; q = J.p(x, -0.35, 0.09); d_ = HF.d(0.12 * jit(1), -0.08, 1).normalized(); L_ = 0.15 + 0.05 * (k % 2); m.cone(q, q + d_ * L_, 0.026, 0.006, STL, 'jaw', n=5, mat=FE)
         if k < 6:
@@ -760,10 +759,10 @@ def boss_pallet_colossus(m):
     flat(m, lb, [[(-0.14, -0.05), (-0.13, -0.05), (-0.13, 0.05), (-0.14, 0.05)]] + [[(-0.1 + 0.035 * k, -0.05), (-0.1 + 0.035 * k + 0.012 + 0.008 * (k % 3), -0.05), (-0.1 + 0.035 * k + 0.012 + 0.008 * (k % 3), 0.05), (-0.1 + 0.035 * k, 0.05)] for k in range(7)], BLK, 'head', CL, 0.019)
     ar = Fr(HF.p(0, 0.4, 0.42), HF.r((-90, 0, 0)))
     for i in range(3):                                                       # lid, ajar
-        board(Fr(HF.p(0, 0.4, 0.42), HF.r((9, 0, 0))), (0, -0.62 + 0.27 * i, 0.03), (0.98, 0.24, 0.05), 'lid', PINE3, seg=0.3, k=-0.12, ember=0.2, broke=0.03)
+        board(Fr(HF.p(0, 0.4, 0.42), HF.r((9, 0, 0))), (0, -0.62 + 0.27 * i, 0.03), (0.98, 0.24, 0.05), 'lid', FRSH, seg=0.3, k=-0.12, ember=0.2, broke=0.03)
     lf = Fr(HF.p(0, 0.06, 0.535), HF.r((-81, 0, 180))); flat(m, lf, [[(-0.06, -0.16), (0.06, -0.16), (0.06, 0.04), (-0.06, 0.04)], [(-0.16, 0.04), (0.16, 0.04), (0.0, 0.22)]], RED, 'lid', CL, 0.012); flat(m, lf, [[(-0.2, -0.22), (0.2, -0.22), (0.2, -0.185), (-0.2, -0.185)]], RED, 'lid', CL, 0.012)
     n0 = fb('hf0', HF.p(0.05, 0.4, 0.3), 'head', 0.5)                          # one great fire behind the head, the crate itself left clean
-    tongue(m, [HF.p(0.10, 0.36, 0.22), HF.p(0.22, 0.52, 0.62), HF.p(0.02, 0.62, 1.02), HF.p(0.20, 0.80, 1.55)], 0.42, n0, n=10, st=9, loose=True, forks=((0.35, (0.7, 0.1, 0.6), 0.6, 0.6), (0.5, (-0.7, 0.1, 0.6), 0.6, 0.6)))
+    tongue(m, [HF.p(0.10, 0.36, 0.22), HF.p(0.22, 0.52, 0.62), HF.p(0.02, 0.62, 1.02), HF.p(0.20, 0.80, 1.55)], 0.42, n0, n=8, st=8, loose=True, flat=0.8, forks=((0.35, (0.7, 0.1, 0.6), 0.6, 0.6), (0.5, (-0.7, 0.1, 0.6), 0.6, 0.6)))
     tongue(m, [HF.p(-0.30, 0.38, 0.18), HF.p(-0.44, 0.50, 0.46), HF.p(-0.38, 0.58, 0.76), HF.p(-0.62, 0.70, 1.08)], 0.26, n0)
     # reversing beacon
     bc = Fr(HF.p(-0.3, 0.02, 0.5), HF.R); m.bone('beac', bc.o, 'lid'); rings(m, bc.o, bc.d(0, 0, 1), [(0.13, 0), (0.13, 0.05), (0.1, 0.06)], None, BLK, 'lid', n=12, mat=PW); hot(rings(m, bc.p(0, 0, 0.05), bc.d(0, 0, 1), [(0.1, 0), (0.105, 0.1), (0.08, 0.17), (0, 0.2)], None, ORA, 'beac', n=10, mat='fire', thr=60), lambda v: C('#ff9a14'))
