@@ -1801,7 +1801,7 @@ async function press(ev) {
   // The drop and the skinnable corpse often occupy the same spot. Loot first.
   const g = pickNear(G.ground, ev.clientX, ev.clientY, 26);
   if (g) { G.pending = { pickup: g.id }; G.moveTo = { x: g.x, z: g.z, range: 0.9 }; return; }
-  const it = pickNear(G.interactables(), ev.clientX, ev.clientY);
+  const it = pickNear(G.interactables().filter(o => !o.hide), ev.clientX, ev.clientY);      // hide: a prompt for the key only (putting down what you carry), nothing stands there
   if (it?.kind === 'fish') { G.interact(it.id); return; }      // the spot is out on the water: cast or reel from here, do not walk to it
   if (it) { G.pending = { interact: it.id }; G.moveTo = { x: it.x, z: it.z, range: 1.6 }; return; }
   const ally = pickEntity(ev.clientX, ev.clientY, true);

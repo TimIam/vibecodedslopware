@@ -2240,7 +2240,6 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (!h?.alive) return { ok: false };
     const ab = G.abilityList()[i];
     if (!ab) return { ok: false, reason: 'no skill' };
-    if (G.mode === 'dungeon' && G.dq.heavy()) G.dq.putDown('You put the {} down to fight.');
     if (ab.unlock > G.char.level) { if (!quiet) say(`${ab.name} is learned at level ${ab.unlock}.`, 'warn'); return { ok: false, reason: 'locked' }; }
     if (G.pvp?.canHide && ab === fieldKit[1]) return G.pvp.hide();
     if (ab.rearOnly && G.pvp?.aim) return { ok: G.pvp.attack(G.pvp.aim) };
@@ -2287,7 +2286,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
       else if (msg) say(r.reason === 'resource' ? msg + (h.resName || 'resource') : msg, 'warn');
     }
     if (r.ok && tgt && ab.target === 'enemy') { h.autoTarget = tgt.id; if (tgt === G.looking) G.looking = null; }   // a skill starts the fight
-    if (r.ok) { G.stopFishing('casting'); G.stopEating('casting'); }
+    if (r.ok) { G.stopFishing('casting'); G.stopEating('casting'); if (G.mode === 'dungeon' && G.dq.heavy()) G.dq.putDown('You put the {} down to fight.', x, z); }      // only a skill that went off
     return r;
   };
   function autoTarget(range = 16) {
@@ -2329,6 +2328,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   G.attack = ent => {
     G.selectTarget(ent);
     if (!ent?.alive || ent.team === G.hero.team) return;
+    if (G.mode === 'dungeon' && G.dq.heavy()) G.dq.putDown('You put the {} down to fight.');
     G.looking = null; G.pending = null; G.hero.autoTarget = ent.id;
     G.stopFishing('fighting'); G.stopEating('fighting');
     G.moveTo = { x: ent.x, z: ent.z, follow: ent, range: Math.max(1.2, (G.hero.basic?.range || 2.8) - 0.4) };
@@ -2464,7 +2464,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
       else if (l > 0 && h.casting) { C.cancelCast(Wd, h, 'moved'); h.move = null; h.moving = false; }
       else { h.moving = false; h.move = null; }
       if (G.target && (!G.target.alive || G.target.team === h.team)) { if (!G.target.alive) G.target = null; h.autoTarget = null; }
-      else if (G.target) h.autoTarget = G.fightTarget()?.id ?? null;
+      else if (G.target) h.autoTarget = G.mode === 'dungeon' && G.dq.heavy() ? null : G.fightTarget()?.id ?? null;      // both arms full: no swinging
     }
     stepFolk(dt, Wd, h);
     // PvP uses ordinary field movement and collision. Hold the local PvE

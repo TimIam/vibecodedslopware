@@ -77,10 +77,11 @@ export function attachDungeonQuests(G, { say, wake, lootGear, dropAt, addToBag, 
     if (done) finish(q);
   }
   const cap = s => s[0].toUpperCase() + s.slice(1);
+  const finalBoss = () => G.world.ents.find(e => e.dungeonBoss && e.alive && e.monId === run.inst.finalBoss);
   // Something set down before a boss that is still alive: it stops, for once.
   function answer(q, place) {
     if (q.kind !== 'return') return;
-    const b = G.world.ents.find(e => e.dungeonBoss && e.alive && e.monId === run.inst.finalBoss); if (!b) return;
+    const b = finalBoss(); if (!b) return;
     b.casting = null; b.cc.stun = { until: G.world.t + 6, src: G.hero.id, slow: 0, soaked: 0 };
     b.hp = Math.max(1, b.hp - Math.round(b.maxHp * 0.08));
     say(`${b.name} stops, and looks at it.`, 'loot'); floaty('...', b.x, b.z);
@@ -95,7 +96,7 @@ export function attachDungeonQuests(G, { say, wake, lootGear, dropAt, addToBag, 
   // ---------------------------------------------------------------- the pay: each player their own, once a run
   function finish(q) {
     if (run.hands?.q === q.id) run.hands = null;
-    say(`Quest complete: ${q.name}. ${q.done}`, 'quest');
+    say(`Quest complete: ${q.name}. ${Q.endOf(q)}`, 'quest');
     const rw = Q.rewardOf(run.inst, G.char.level); pay(q.id, rw, 'champion'); chest();
   }
   // for whoever was there for all of them: not for somebody who came when the work was done
@@ -167,15 +168,15 @@ export function attachDungeonQuests(G, { say, wake, lootGear, dropAt, addToBag, 
     if (it.act === 'need') { say(`You need a ${q.carry} for that. There is one to be had from the ${q.objects.find(b => b.role === 'source').label.toLowerCase()}.`, 'warn'); return false; }
     if (it.act === 'read') { q.state.read = true; run.note = { q: q.id, title: o.label, text: q.hint, t: G.time }; say(`${o.label}: ${q.hint}`, 'quest'); run.targetT = 0; return true; }
     if (it.act === 'lift') return !!G.questEvent({ q: q.id, t: 'lift', by: me() });
-    if (it.act === 'place') return !!G.questEvent({ q: q.id, t: 'place' });
+    if (it.act === 'place') return !!G.questEvent({ q: q.id, t: 'place', ...(q.kind === 'return' && !finalBoss() ? { late: 1 } : {}) });
     if (o.channel) { if (run.chan) return false; run.chan = { q: q.id, o: o.i, from: G.time, secs: o.channel, x: G.hero.x, z: G.hero.z, taken: G.hero.stats.dmgTaken }; return true; }
     return !!G.questEvent({ q: q.id, t: 'use', o: o.i });
   };
-  // Put down what is carried, on purpose or not. Casting puts it down too (game.js G.cast).
-  dq.putDown = (why = '') => {
+  // Put down what is carried, on purpose or not. A skill or an attack puts it down too (game.js G.cast, G.attack); x, z: where a leap began.
+  dq.putDown = (why = '', x = G.hero.x, z = G.hero.z) => {
     const q = carried(); if (!q) return false;
     run.liftAt = G.time + 0.8;
-    G.questEvent({ q: q.id, t: 'drop', x: +G.hero.x.toFixed(2), z: +G.hero.z.toFixed(2) });
+    G.questEvent({ q: q.id, t: 'drop', x: +x.toFixed(2), z: +z.toFixed(2) });
     if (why) say(why.replace('{}', q.carry), 'warn');
     return true;
   };
@@ -241,7 +242,7 @@ export function attachDungeonQuests(G, { say, wake, lootGear, dropAt, addToBag, 
 
   // ---------------------------------------------------------------- for the panels and the view
   dq.quests = quests;
-  dq.rows = () => quests().map(q => ({ id: q.id, name: q.name, giver: q.giver, story: q.story, kind: q.kind, done: q.state.done, pinned: G.char.flags.dunPin === q.id, text: q.state.done ? 'Done' : Q.line(q, run.hands?.q), count: q.n > 1 && !q.state.done ? Q.progress(q).join('/') : '', end: q.done, hint: q.state.read && !q.state.done ? q.hint : '' }));
+  dq.rows = () => quests().map(q => ({ id: q.id, name: q.name, giver: q.giver, story: q.story, kind: q.kind, done: q.state.done, pinned: G.char.flags.dunPin === q.id, text: q.state.done ? 'Done' : Q.line(q, run.hands?.q), count: q.n > 1 && !q.state.done ? Q.progress(q).join('/') : '', end: Q.endOf(q), hint: q.state.read && !q.state.done ? q.hint : '' }));
   dq.pin = id => { if (!quests().some(q => q.id === id)) return false; if (G.char.flags.dunPin === id) delete G.char.flags.dunPin; else G.char.flags.dunPin = id; if (run) run.targetT = 0; return true; };
   dq.hands = () => run?.hands || null;
   dq.carried = carried;
