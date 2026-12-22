@@ -265,7 +265,7 @@ const visiblePeer = o => G.mode === 'town' || (G.mode === 'field' && o.real && o
 function syncEntities(dt) {
   const seen = new Set();
   const list = [];
-  if (G.world) for (const e of G.world.ents) if (!e.despawn) list.push({ key: 'e' + e.id, model: e.model, x: e.x, z: e.z, face: e.face, scale: e.scale || 1, e });
+  if (G.world) for (const e of G.world.ents) if (!e.despawn && e.model) list.push({ key: 'e' + e.id, model: e.model, x: e.x, z: e.z, face: e.face, scale: e.scale || 1, e });
   const shop = G.mode === 'shop' ? G.shop : G.mode === 'visit' ? G.visit.shop : null;
   if (shop) for (const c of shop.customers) { const [x, z] = shopToWorld(c.x, c.z); list.push({ key: 'c' + c.id, model: c.model, x, z, face: c.face, scale: 1, c }); }
   for (const o of G.others) if (visiblePeer(o)) { knownOthers.set(o.id, o); list.push({ key: 'o' + o.id, model: 'hero_' + o.cls, x: o.x, z: o.z, face: o.face, scale: 1, o }); }
