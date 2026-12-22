@@ -1,0 +1,17 @@
+# Arched window for a wall: back at y 0, origin at the bottom middle of the opening (1.0 wide, arch from z 1.15, top 1.65).
+# js/shop-room.js puts the night and the weather behind it, 0.012 in front of the wall.
+def bd(sx,sy,sz,x,y,z,b=0.012) = box(sx,sy,sz,at=(x,y,z)) | bevel(all,b)
+sill = bd(1.36,0.24,0.08,0,-0.09,-0.04,0.018) | mat("timber-8a5a38")
+_cor = extrude2d([(0,0),(0.12,0),(0.1,-0.04),(0.03,-0.12),(0,-0.14)],-0.04,0.04) | rot(90,0,-90) | mat("timber-6b4629")
+cor = inst(_cor, at=[(-0.45,0,-0.08),(0.45,0,-0.08)], name="cor")
+_jam = bd(0.11,0.14,1.15,0,-0.06,0.575,0.014) | mat("timber-7a5030")
+jam = inst(_jam, at=[(-0.55,0,0),(0.55,0,0)], name="jam")
+_vou = extrude2d([(0.5*cos(0),0.5*sin(0)),(0.615*cos(0),0.615*sin(0)),(0.615*cos(0.3),0.615*sin(0.3)),(0.5*cos(0.3),0.5*sin(0.3))],-0.07,0.07) | rot(90,0,0) | bevel(all,0.008) | mat("timber-7a5030")
+v = inst(_vou, at=[(0,-0.06,1.15) for i in range(10)], rot=[(0,-18*i,0) for i in range(10)], name="v")
+key = extrude2d([(-0.06,0),(0.06,0),(0.09,0.2),(-0.09,0.2)],-0.09,0.09) | rot(90,0,0) | move(0,-0.07,1.62) | bevel(all,0.01) | mat("timber-a87040")
+_mun = box(0.022,0.03,1.62,at=(0,-0.035,0.81)) | mat("iron-565a66")
+_mu2 = box(0.022,0.03,1.42,at=(0,-0.035,0.71)) | mat("iron-565a66")
+m0 = _mun
+m1 = inst(_mu2, at=[(-0.25,0,0),(0.25,0,0)], name="m1")
+_bar = box(1.0,0.03,0.022) | mat("iron-565a66")
+bars = inst(_bar, at=[(0,-0.035,0.38),(0,-0.035,0.76),(0,-0.035,1.15)], name="bars")
