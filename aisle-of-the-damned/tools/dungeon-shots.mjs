@@ -20,6 +20,7 @@ if (opt('clean', false)) await p.addStyleTag({ content: 'body > *:not(#view):not
 for (const d of list) for (const seed of seeds) {
   await p.evaluate(({ d, seed, empty }) => { const A = window.__ad; A.camMode('classic'); A.teleport('dungeon', { dungeon: d, seed }); A.freeze(true); if (empty) A.G.world.ents = A.G.world.ents.filter(e => e.team === A.G.hero.team); A.closeModals(); A.render(); }, { d: id(d), seed: +seed, empty: !!opt('empty', false) });
   await p.evaluate(async () => { const A = window.__ad; await A.env.S.caveReady; const { surfaceState } = await import('/aisle-of-the-damned/js/surfaces.js'); for (let i = 0; i < 80; i++) { A.render(); await new Promise(r => setTimeout(r, 150)); if (i > 8 && !surfaceState().waiting && !A.models.pending) break; } });
+  console.log(d, seed, 'build ms', JSON.stringify(await p.evaluate(() => window.__ad.env.S.cave?.ms)));
   for (const place of opt('at', null) ? ['at'] : rooms) {
     const found = await p.evaluate(({ place, at }) => {
       const A = window.__ad, f = A.G.floor; let x, z, yaw = null;

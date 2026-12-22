@@ -36,6 +36,8 @@ SURF = {
     'srfw_stone_rubble': (0.9, None, 0.5, 0.6, 0.0), 'srfw_glass': (0.2, None, 0.6, 0.3, 0.0),
     'srfw_crystal': (0.2, None, 0.6, 0.3, 0.0),
 }
+# 'fire' burns by its own paint (js/fire-mat.js): one material whatever the colours, painted per vertex with push(vc=...)
+monlib.GLOW_PEAK['fire'] = 0.8; monlib.GLOW_BASE['fire'] = 1.0
 DIRT = C('#2e241c'); RUSTC = C('#7a3a18')
 
 
@@ -855,7 +857,9 @@ def build_d(m, out_dir=OUT):
         k = pc['mat']
         if k in gl:
             c = pc['col']
-            nm = k + "_%02x%02x%02x" % tuple(int(min(1, x) ** (1 / 2.2) * 255) for x in c)
+            if k == 'fire':
+                c = C('#ff6a14')
+            nm = k if k == 'fire' else k + "_%02x%02x%02x" % tuple(int(min(1, x) ** (1 / 2.2) * 255) for x in c)
             monlib._material(nm, 'glow', emis=glow_rgb(c, k), strength=1.0)
         else:
             nm = k
@@ -878,10 +882,10 @@ def build_d(m, out_dir=OUT):
     for pc in detail:
         o = len(verts)
         glow = pc['mat'] in gl; gk = monlib.GLOW_BASE.get(pc['mat'], 1.0)
-        verts += pc['v']; vcol += [[x * gk for x in pc['col']]] * len(pc['v'])
+        verts += pc['v']; vcol += [[x * gk for x in c] for c in pc['vc']] if pc.get('vc') else [[x * gk for x in pc['col']]] * len(pc['v'])
         vtint += [m._tint_of(pc['col'], pc.get('tint'), pc['mat'], False)] * len(pc['v'])
         wts += pc.get('w') or [{pc['bone']: 1.0} for _ in pc['v']]
-        vglow += [glow] * len(pc['v']); vfix += [None] * len(pc['v'])
+        vglow += [glow] * len(pc['v']); vfix += pc.get('vn') or [None] * len(pc['v'])
         mi = mat_index(pc)
         e, fc = pc.get('e'), pc.get('fc')
         for k, f in enumerate(pc['f']):
@@ -942,7 +946,7 @@ def build_d(m, out_dir=OUT):
             ck = (vi, fedge[pi], tuple(col), round(n.x, 2), round(n.y, 2), round(n.z, 2))
             c = cache.get(ck)
             if c is None:
-                c = cache[ck] = tone(d, col, verts[vi], n, occ[vi], fedge[pi], key, (verts[vi].z - mnz) / H, pc.get('wear', 1.0), pc.get('grime', 1.0))
+                c = cache[ck] = tone(d, col, verts[vi], n, occ[vi] * pc.get('shade', 1.0), fedge[pi], key, (verts[vi].z - mnz) / H, pc.get('wear', 1.0), pc.get('grime', 1.0))
             buf.append((li, c))
     flat = [0.0] * (4 * len(me.loops))
     for li, c in buf:
