@@ -190,6 +190,8 @@ def uncover(parts, floor=None):
     """The parts without what is hidden inside other parts, so the triangle budget goes to what shows. One row of hidden faces stays, so no gap opens."""
     vv, ff = [], []
     for p in parts:
+        if p[0] == "stand_form":                     # the icons are taken without the block a belt sits on: what it covers must stay whole
+            continue
         base = len(vv); p[3].verts.index_update()
         vv += [v.co.copy() for v in p[3].verts]; ff += [[base + v.index for v in f.verts] for f in p[3].faces]
     tree = BVHTree.FromPolygons(vv, ff); out = []
@@ -358,7 +360,7 @@ def paint(parts, seed=0, floor=None, tintable=False):
     size = max((max(v[i] for v in vv) - min(v[i] for v in vv)) for i in range(3))
     tree = BVHTree.FromPolygons(vv, ff)
     reach = min(0.16, size * 0.22)
-    out = {}
+    out = {}; formed = any(p[0] == "stand_form" for p in parts)
     for pi, (part, mname, col, bm) in enumerate(parts):
         glow = mname.startswith("glow")
         surf = mname if glow else mname.split("_")[0]
@@ -396,7 +398,7 @@ def paint(parts, seed=0, floor=None, tintable=False):
                     a = e.calc_face_angle_signed(0.0); s += max(0.0, a); m = max(m, a)
             ridge[v.index] = min(1.0, max(0.0, (m - 0.35) / 0.75)) if surf not in SOFT else min(1.0, max(0.0, (s / max(len(v.link_edges), 1) - 0.12) / 0.5)) * 0.6
         for f in bm.faces:
-            if all(v in inside for v in f.verts) and buried(tree, f):
+            if all(v in inside for v in f.verts) and not (formed and part != "stand_form") and buried(tree, f):
                 continue                                              # nobody will ever see it
             honed = "blade" in flags and abs(f.normal.x if not tintable else f.normal.y) < 0.985
             corner = []
