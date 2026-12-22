@@ -86,7 +86,7 @@ const CSS = `
 .vfx-ft.level { font-size: 54px; color: #ffe27a; letter-spacing: 3px; -webkit-text-stroke: 7px #5a2c00; text-shadow: 0 3px 0 #5a2c00, 0 0 22px rgba(255,200,60,.9); }
 `;
 
-export function createVfx({ scene, camera, G, objOf, quality = null }) {
+export function createVfx({ scene, camera, G, objOf, quality = null, amount = null }) {
   const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const atlas = paintSprites();
   const PD = new Pool({ cap: 420, imm: 520, map: paintDecals(), cols: DC_COLS, rows: DC_ROWS, cells: DCELLS, order: 4, bias: 0.3 });
@@ -1199,7 +1199,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null }) {
   }
   function newRec(e) { return { lx: e.x, lz: e.z, px: e.x, pz: e.z, dx: 0, dz: 0, seen: 0, obj: null, sig: -1, mats: null, h: 0, r: 0, fl: 0, fr: 1, fg: 1, fb: 1, tr: 0, tg: 0, tb: 0, lit: false, kx: 0, kz: 0, sqT: 1, sqD: 0.32, sqA: 0, off: false, swing: 1 }; }
 
-  let low = lowGfx(); const LK = 0.3;   // LK: how scene light units map to the 0..1 the sprites are lit with
+  let low = lowGfx(), much = 1; const LK = 0.3;   // LK: how scene light units map to the 0..1 the sprites are lit with
   const api = {
     manual: false, pools: { PS, PD, RB, SD, ZN },
     advance(s) { queued += s; },
@@ -1241,8 +1241,8 @@ export function createVfx({ scene, camera, G, objOf, quality = null }) {
       }
       if (frameNo % 240 === 0) for (const [id, R] of recs) if (R.seen !== frameNo) recs.delete(id);
       // how much there is to draw this frame: quality and reduced motion, then how full the screen already is
-      if (frameNo % 60 === 1) low = lowGfx();
-      { const want = (calm || low ? 0.6 : 1) * (1 - 0.6 * clamp((PS.n - 700) / 1500, 0, 1)); qk += (want - qk) * (want < qk ? 1 : Math.min(1, dt * 3)); }
+      if (frameNo % 60 === 1) { low = lowGfx(); much = amount?.() ?? 1; }
+      { const want = (calm || low ? 0.6 : 1) * much * (1 - 0.6 * clamp((PS.n - 700) / 1500, 0, 1)); qk += (want - qk) * (want < qk ? 1 : Math.min(1, dt * 3)); }
       if (hemi && sun) { const L = POOL_U.uLight.value; L.setRGB(hemi.color.r * hemi.intensity + sun.color.r * sun.intensity * 0.75, hemi.color.g * hemi.intensity + sun.color.g * sun.intensity * 0.75, hemi.color.b * hemi.intensity + sun.color.b * sun.intensity * 0.75).multiplyScalar(LK); const m = Math.max(L.r, L.g, L.b, 1e-3), s = clamp(m, 0.62, 1.05) / m; L.multiplyScalar(s); }
       // light added to the picture is held under a budget, so a crowd may flash at once and never whites the screen out
       POOL_U.uAdd.value = Math.min(1, 46 / Math.max(1, PS.energy + PD.energy * 0.5));

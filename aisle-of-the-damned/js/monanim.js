@@ -18,7 +18,7 @@ function blobFor(o) {
   o.children[0].traverse(m => { if (m.isMesh) { if (!m.geometry.boundingBox) m.geometry.computeBoundingBox(); box.union(m.geometry.boundingBox); } });
   const sz = box.getSize(new THREE.Vector3()), d = Math.min(9, Math.max(0.7, Math.max(sz.x, sz.z) * 0.95));
   const blob = new THREE.Mesh(new THREE.PlaneGeometry(d, d), blobMat);
-  blob.rotation.x = -Math.PI / 2; blob.position.y = 0.04; blob.renderOrder = 1; blob.name = 'mon_blob';
+  blob.rotation.x = -Math.PI / 2; blob.position.y = 0.04; blob.renderOrder = 2; blob.name = 'mon_blob';
   blob.onBeforeRender = r => { blobMat.opacity = r.shadowMap?.enabled ? 0 : 0.8; };
   o.add(blob);
 }
