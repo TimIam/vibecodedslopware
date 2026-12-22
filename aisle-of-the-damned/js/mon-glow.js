@@ -18,7 +18,7 @@ function within(mat) {
     sh.uniforms.uGlowT = clock;
     sh.vertexShader = after(after(sh.vertexShader, 'common', 'attribute float _glow; varying vec2 vGlowK;'), 'begin_vertex', 'vGlowK = vec2(_glow, position.y * 2.6 + position.x);');
     sh.fragmentShader = after(after(sh.fragmentShader, 'common', 'varying vec2 vGlowK; uniform float uGlowT;'), 'emissivemap_fragment', `
-    { vec3 gc = vColor.rgb / max(0.004, max(vColor.r, max(vColor.g, vColor.b)));
+    { vec3 gl = max(vColor.rgb, vec3(0.0)), gc = gl / max(0.004, max(gl.r, max(gl.g, gl.b)));      // MSAA extrapolates paint below zero at small triangles, and pow of that is NaN
       totalEmissiveRadiance += pow(gc, vec3(1.6)) * vGlowK.x * vGlowK.x * (0.9 + 0.1 * sin(uGlowT * 2.1 - vGlowK.y)); }`);
   };
   mat.customProgramCacheKey = () => 'glow-in';
