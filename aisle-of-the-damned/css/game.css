@@ -1128,8 +1128,9 @@ body.cine #hud * { pointer-events: none !important; }
 #petbar .pslot .k { position: absolute; left: 2px; top: 1px; z-index: 3; font: 700 10px/1 var(--f-cond); color: #fff; text-shadow: 0 0 2px #000, 0 1px 0 #000, 1px 0 0 #000, -1px 0 0 #000; }
 #petbar .pslot .cd { position: absolute; inset: 0; z-index: 1; border-radius: 4px; pointer-events: none; background: conic-gradient(#0000 calc((1 - var(--p, 0)) * 360deg), #000000c8 0); }
 #petbar .pslot.on { box-shadow: 0 0 0 1px #000, 0 0 0 2px #ffd84a, 0 0 0 3px #000, 0 0 10px #ffc83a; }
+#petbar .pslot.on::before { content: none; }   /* no tick from button.on: it pushed the icon out of its frame */
 #petbar .pslot.on::after { content: ""; position: absolute; inset: 0; border-radius: 4px; pointer-events: none; box-shadow: inset 0 0 0 2px #ffe68a, inset 0 0 10px #ffd84a90; }
-#petbar .pslot .ring { display: none; position: absolute; inset: -4px; z-index: 2; border-radius: 7px; pointer-events: none;
+#petbar .pslot .ring { display: none; position: absolute; inset: -4px; width: auto; height: auto; margin: 0; z-index: 2; border-radius: 7px; pointer-events: none;
   background: conic-gradient(from var(--a, 0deg), #ffe27a 0 18%, #0000 18% 50%, #ffe27a 50% 68%, #0000 68%);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; padding: 2px; animation: petauto 1.6s linear infinite; }
 #petbar .pslot.auto .ring { display: block; }
