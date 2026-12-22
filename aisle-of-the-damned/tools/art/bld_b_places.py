@@ -215,7 +215,8 @@ def register(model):
                 b.surf(1, 1, q, ROOFG, out=(1.2, -4.5, 6))
                 b.surf(1, 1, lambda u, v: tuple(Vector(q(u, 0)) - Vector((0, 0, 0.12 * v))), ROOFG.but(grad=(0.6, 0.6)), out=(1.2, -4.5, 8.2))
             b.beam((ax, ay, 8.05), (dx, dy, 9.1), 0.12, 0.1, BEAMO, bev=0)
-        b.ngon([(x, y, 7.93) for x, y in A], BEAMO, out=(0, 0, -1))
+        with b.quiet():
+            b.ngon([(x, y, 7.93) for x, y in A], BEAMO, out=(0, 0, -1))
         b.beam((0.45, -4.5, 9.1), (1.95, -4.5, 9.1), 0.16, 0.14, BEAMO, bev=0.02)
         b.tube([(1.2, -6.5, 7.15), (1.2, -6.5, 6.55)], 0.04, CORD.but(mat=OAKB), seg=4)
         for sx in (-1, 1):

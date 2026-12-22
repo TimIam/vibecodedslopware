@@ -66,7 +66,7 @@ def sail(b, c, belly, paints, n=6, per=1, nv=5, scallop=0.0, thick=0.03, out='ke
             if v < 0.01 and scallop:
                 p = p + (c[0] - c[3]).normalized() * scallop * math.sin(math.pi * u)
             return p
-        fs = b.surf(max(per, 2 if scallop else 1), nv, f, paints[i % len(paints)], out=out, thick=thick, crease=80)
+        fs = b.surf(max(per, 2 if scallop else 1), nv, f, paints[i % len(paints)], out=out, thick=thick or 0.03, crease=80, ghost=not thick)
         if not thick:
             b.open_ok(fs)
 
@@ -86,7 +86,8 @@ def parasol(b, r0, z0, r1, z1, n, paints, sag=0.14, nv=4, nu=3, val=0.3, sq=1.0,
             b.tube([f(i, 0, t) + Vector((0, 0, 0.03)) for t in (0, 0.35, 0.7, 1)], 0.05, seam or CORD, seg=5, caps=(False, False))
             e = f(i, 0, 0)
             b.lathe([(0.0, -0.09), (0.1, 0), (0.0, 0.1)], BRASS, seg=6, loc=e)
-    _parasol_lid(b, f, n)
+    with b.quiet():
+        _parasol_lid(b, f, n)
 
 
 def _parasol_lid(b, f, n):
@@ -623,6 +624,8 @@ def register(model):
         with b.at((0, -1.78, 7.75), rot=(-6, 0, 0)):
             with b.at(rot=(90, 0, 0)):
                 b.lathe([(1.18, -0.3), (1.2, 0.1), (1.08, 0.17), (1.02, 0.08)], BRASS, seg=24, crease=35, out=(0, 0, -2))
+                with b.quiet():
+                    b.disc(1.15, (0, 0, -0.25), DRIFT_D, seg=12, out=(0, 0, -1))
                 b.disc(1.05, (0, 0, 0.07), P(G_WOOD, '#f0e6cc', alt='#dccda6', dirt=0), seg=24)
                 for a0, a1, q, z in ((-200, 20, P(G_WOOD, '#2f4a72', dirt=0, grad=(1, 1)), 0.09), (-160, -20, P(G_WOOD, '#e2a83c', alt='#cf8e2c', dirt=0, grad=(1, 1)), 0.1)):
                     b.surf(12, 1, lambda u, v: (lambda a: (math.cos(a) * (0.05 + 0.78 * v), math.sin(a) * (0.05 + 0.78 * v), z))(math.radians(a0 + (a1 - a0) * u)), q, out=(0, 0, -9), crease=80)
@@ -665,7 +668,8 @@ def register(model):
             with b.at((math.cos(q) * r, math.sin(q) * r, z), rz=a + 90):
                 b.floor(w, -d / 2, d / 2)
                 for sy in (-1, 1):                                           # a coarse lining under each sail: the shadow needs an underside, the eye does not
-                    b.open_ok(b.surf(4, 2, lambda u, v: ((u - 0.5) * (w + 0.6), sy * (d / 2 + 0.43) * (1 - v), h - 0.22 + (d * 0.5 + 0.17) * v - 0.1 * math.sin(math.pi * u) * math.sin(math.pi * (0.15 + 0.83 * v))), DRIFT_D, out='down'))
+                    with b.quiet():
+                        b.open_ok(b.surf(4, 2, lambda u, v: ((u - 0.5) * (w + 0.6), sy * (d / 2 + 0.43) * (1 - v), h - 0.22 + (d * 0.5 + 0.17) * v - 0.1 * math.sin(math.pi * u) * math.sin(math.pi * (0.15 + 0.83 * v))), DRIFT_D, out='down'))
                 for sy in (-1, 1):
                     b.surf(2, 1, lambda u, v: (-w / 2 + w * u, sy * d / 2, h * v), wall, out=(0, 0, h / 2))
                 for sx in (-1, 1):
