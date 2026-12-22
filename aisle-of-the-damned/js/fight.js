@@ -23,6 +23,7 @@ const RES_LABEL = { mana: 'Mana', stamina: 'Stamina', energy: 'Energy', rage: 'R
 // Models that exist in assets/blockout (anything else a world.js monster names gets a tinted stand-in, so the
 // client never asks the server for a GLB that is not there).
 export const BLOCKOUT_MODELS = new Set(['boss_forklift_wyrm', 'boss_freezerburn', 'boss_lich', 'boss_mother_mycel', 'boss_root_king',
+  'mon_freezer_frostling', 'mon_freezer_yeti', 'mon_icebound_cultist', 'mon_glacial_skitterer',      // the Freezer Aisle's own (tools/art/mon_freezer.py)
   'mon_bat', 'mon_frostling', 'mon_ghoul', 'mon_golem', 'mon_imp', 'mon_mimic', 'mon_rat', 'mon_skeleton', 'mon_slime', 'mon_sporeling',
   'mon_turnip', 'customer_adventurer', 'customer_disguised', 'customer_villager', 'staff_barker', 'staff_cashier', 'staff_guard',
   'staff_janitor', 'staff_stocker', 'reuse_endgame_boss', 'loot_crate', 'fix_cart',
