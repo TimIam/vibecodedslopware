@@ -780,7 +780,7 @@ def mon_sproutling_guard(m):
     for i in range(6):
         a = rad(i * 60 + 30); d = V((math.cos(a), math.sin(a), 0)); bn = 'tasF' if math.sin(a) < -0.4 else 'tasB' if math.sin(a) > 0.4 else 'body'
         cup(d * 0.245 + V((0, 0.02, 0.64)), d * 0.5 + V((0, 0, -1)), V((-d.y, d.x, 0)), 0.31, 0.175, LEAF if i % 2 else mix(LEAFD, LEAF, 0.35), bn, 0.16, i, (6, 3))
-    rope_belt(m, (0, 0.0, 0.655), 0.3, 0.3, 0.024, TW, 'body', n=12)
+    rope_belt(m, (0, 0.01, 0.655), 0.318, 0.318, 0.026, TW, 'body', n=12)
     m.lathe([(0.075, 0), (0.08, 0.02), (0.055, 0.034), (0, 0.036)], RED, 'body', base=(0, -0.335, 0.645), axis=(0, -1, 0.05), n=12, mat=SK); m.lathe([(0.056, 0.03), (0.056, 0.04), (0, 0.043)], FLE, 'body', base=(0, -0.335, 0.645), axis=(0, -1, 0.05), n=12, mat=SK)         # buckle: another slice
     for z, r, bn in ((0.86, 0.082, None),):
         pass
