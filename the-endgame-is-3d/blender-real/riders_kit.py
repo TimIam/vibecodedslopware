@@ -23,7 +23,9 @@ from mathutils.bvhtree import BVHTree
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
+sys.path.append(os.path.join(os.path.dirname(HERE), 'blender'))
 import common_real as cr  # noqa: E402
+import eyecap  # noqa: E402  (the toon folder's: a catch-light that lies on the eye)
 
 FPS = 30
 V = Vector
@@ -301,9 +303,11 @@ class Kit:
         kw.setdefault('sharp', 60)
         return self.loft(secs, m, w, 'flat', 'flat', **kw)
 
-    def ball(self, c, r, m, w, rot=(0, 0, 0), seg=(8, 6), **kw):
+    def ball(self, c, r, m, w, rot=(0, 0, 0), seg=(8, 6), on=None, **kw):
         bm = bmesh.new()
-        bmesh.ops.create_uvsphere(bm, u_segments=seg[0], v_segments=seg[1], radius=1.0)
+        eyecap.unit(bm, seg, on)
+        if on:
+            kw.setdefault('closed', False)
         r = (r, r, r) if isinstance(r, (int, float)) else r
         M = Matrix.Translation(c) @ euler(rot) @ Matrix.Diagonal((r[0], r[1], r[2], 1))
         bmesh.ops.transform(bm, matrix=M, verts=bm.verts)

@@ -12,6 +12,8 @@
 
 import bpy, bmesh, math, os, sys, json, struct
 from mathutils import Matrix, Vector, Euler
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import eyecap  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ASSETS = os.path.normpath(os.path.join(HERE, '..', 'assets'))
@@ -109,11 +111,11 @@ class Body:
         self.bm.verts.ensure_lookup_table()
         self.tag(self.bm.verts[n0:], mat, bone, smooth)
 
-    def sphere(self, c, s, mat, bone, seg=(8, 5), rot=(0, 0, 0), cut=None, thick=0.0, smooth=True):
+    def sphere(self, c, s, mat, bone, seg=(8, 5), rot=(0, 0, 0), cut=None, thick=0.0, smooth=True, on=None):
         s = (s, s, s) if isinstance(s, (int, float)) else s
         m = self.M @ Matrix.LocRotScale(Vector(c), emat(rot), Vector(s))
         bm2 = bmesh.new()
-        bmesh.ops.create_uvsphere(bm2, u_segments=seg[0], v_segments=seg[1], radius=1.0)
+        eyecap.unit(bm2, seg, on)
         if cut:   # cut(v) on the unit sphere -> True to remove that vertex
             bmesh.ops.delete(bm2, geom=[v for v in bm2.verts if cut(v.co)], context='VERTS')
             if thick:
@@ -931,8 +933,8 @@ def build_gnasher():
     for s in (1, -1):
         B.cone((2.2, 0.72 * s, 2.52), (2.3, 0.74 * s, 1.98), 0.17, 'tooth', 'head', seg=4)
         y = 0.64 * s
-        B.sphere((hx(y, 3.36) - 0.1, y, 3.36), (0.3, 0.36, 0.38), 'eye', 'head', seg=(6, 4))
-        B.sphere((hx(y, 3.36) + 0.14, y * 0.93, 3.33), (0.1, 0.14, 0.2), 'pupil', 'head', seg=(4, 3))
+        B.sphere((hx(y, 3.36) - 0.1, y, 3.36), (0.3, 0.36, 0.38), 'eye', 'head', seg=(10, 7))
+        B.sphere((hx(y, 3.36) - 0.1, y, 3.36), (0.3, 0.36, 0.38), 'pupil', 'head', on=((1, -0.12 * s, -0.04), 22, 1.05, 1.4))
         B.box((hx(y, 3.72) - 0.02, y, 3.74), (0.4, 0.8, 0.2), 'fur_dark', 'head', rot=(24 * s, 12, 0), smooth=True)
         B.cone((0.95, 0.8 * s, 3.85), (0.8, 1.1 * s, 4.65), 0.3, 'horn', 'head', seg=6)
         B.tube([(0.6, 1.25 * s, 3.5), (0.3, 1.8 * s, 3.85), (0.0, 2.2 * s, 3.7)], [0.3, 0.34, 0.0], 'fur', 'ear_L' if s > 0 else 'ear_R',
@@ -1029,8 +1031,8 @@ def build_spitter():
     for s, ch, ey in ((1, 'cheek_L', 'eye_L'), (-1, 'cheek_R', 'eye_R')):
         B.sphere((1.2, 1.65 * s, 2.95), (0.95, 0.85, 0.95), 'blob_light', ch, seg=(8, 5))
         B.sphere((0.25, 0.9 * s, 4.8), 0.6, 'blob', ey, seg=(6, 4))
-        B.sphere((0.5, 0.9 * s, 4.95), 0.5, 'eye_white', ey, seg=(8, 5))
-        B.sphere((0.92, 0.9 * s, 4.98), (0.13, 0.2, 0.28), 'pupil', ey, seg=(4, 3))
+        B.sphere((0.5, 0.9 * s, 4.95), 0.5, 'eye_white', ey, seg=(10, 7))
+        B.sphere((0.5, 0.9 * s, 4.95), 0.5, 'pupil', ey, on=((1, 0, 0.06), 22, 1.05, 1.35))
     for d in ((0.2, 0.7, 0.8), (0.1, -0.8, 0.6)):
         B.leaf((-0.4, 0, 4.95), d, 1.3, 0.34, 'leaf', 'head')
     for a, bone, ln in ((60, 'tendril_1', 1.0), (180, 'tendril_2', 1.0), (300, 'tendril_3', 1.0),

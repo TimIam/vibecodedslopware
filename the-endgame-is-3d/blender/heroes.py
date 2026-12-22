@@ -14,6 +14,8 @@ import bpy, bmesh, math, os, sys
 from mathutils import Matrix, Vector, Euler, Quaternion
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import eyecap  # noqa: E402
 ASSETS = os.path.normpath(os.path.join(HERE, '..', 'assets'))
 FPS = 24
 
@@ -92,11 +94,11 @@ class Body:
         for v in verts:
             v[self.dl][bi] = 1.0
 
-    def sphere(self, c, s, mat, bone, seg=(12, 8), rot=(0, 0, 0), cut=None, thick=0.0, smooth=True):
+    def sphere(self, c, s, mat, bone, seg=(12, 8), rot=(0, 0, 0), cut=None, thick=0.0, smooth=True, on=None):
         s = (s, s, s) if isinstance(s, (int, float)) else s
         m = self.M @ Matrix.LocRotScale(Vector(c), Euler([math.radians(a) for a in rot]), Vector(s))
         bm2 = bmesh.new()
-        bmesh.ops.create_uvsphere(bm2, u_segments=seg[0], v_segments=seg[1], radius=1.0)
+        eyecap.unit(bm2, seg, on)
         if cut:   # cut(v) on the unit sphere -> True to remove that vertex (opens hoods, helmets)
             bmesh.ops.delete(bm2, geom=[v for v in bm2.verts if cut(v.co)], context='VERTS')
             if thick:
@@ -245,9 +247,9 @@ def face(B, o):
     EK = 0.72   # eye scale: Tim found the eyes too bugged out (2026-12-07), same as the boss
     for s in (1, -1):
         y = 0.52 * s
-        B.sphere((hx(y, ez) - 0.07, y, ez), (0.12, 0.25 * EK, 0.36 * EK), 'eye', 'head', seg=(8, 6))
-        y2 = y + (-0.08 * s + 0.05) * EK
-        B.sphere((hx(y2, ez + 0.13 * EK) - 0.01, y2, ez + 0.13 * EK), (0.05, 0.08 * EK, 0.1 * EK), 'eye_hi', 'head', seg=(6, 4))
+        B.sphere((hx(y, ez) - 0.07, y, ez), (0.12, 0.25 * EK, 0.36 * EK), 'eye', 'head', seg=(12, 8))
+        # the catch-light lies on the eye, the same side on both (one sun)
+        B.sphere((hx(y, ez) - 0.07, y, ez), (0.12, 0.25 * EK, 0.36 * EK), 'eye_hi', 'head', on=((0.85, 0.16, 0.42), 19))
         if not o.get('mask'):
             yb = 0.9 * s
             B.sphere((hx(yb, 4.2) - 0.04, yb, 4.2), (0.07, 0.24, 0.13), 'blush', 'head', seg=(8, 5))

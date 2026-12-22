@@ -945,6 +945,11 @@ body.cine #hud * { pointer-events: none !important; }
 .slide input[type=range]::-moz-range-track { height: 8px; border-radius: 4px; background: linear-gradient(90deg, #f0b93a var(--v, 50%), #0a0605 var(--v, 50%)); box-shadow: 0 0 0 1px #000, 0 0 0 2px #5a432c; }
 .slide input[type=range]::-moz-range-thumb { width: 16px; height: 20px; border: 0; border-radius: 4px; background: linear-gradient(#fff1a8, #f0b93a 50%, #a8690f); box-shadow: 0 0 0 1px #2a1404, 0 2px 4px #000; }
 .slide input[type=range]:hover::-webkit-slider-thumb { filter: brightness(1.2); }
+/* settings, every page: a row's control drops under its text when the window is too narrow for both (js/ui-gfx.js has the Graphics page) */
+#settings .srow { display: flex; flex-wrap: wrap; gap: 6px 14px; } #settings .srow > :first-child { flex: 1 1 190px; min-width: 0; } #settings .srow > :last-child { margin-left: auto; max-width: 100%; }
+#settings .srow.gfx-top { display: block; } .gfx-top .seg button { flex: 1 1 auto; padding: 9px 6px; } .gfx-top small { margin-top: 7px; min-height: 2.6em; } .gfx-now { color: var(--gold); white-space: nowrap; }
+.gfx-rows .seg button { padding: 7px 9px; } .gfx-rows.locked, .gfx-top.locked .seg { opacity: .5; }
+#fps { position: fixed; left: 4px; top: 2px; z-index: 40; padding: 1px 5px; border-radius: 4px; zoom: var(--ui); font: 700 11px/1.3 var(--f-cond); letter-spacing: .5px; color: #d8f5c8; background: #0009; pointer-events: none; }
 .kb-help { margin: 0 0 6px !important; text-align: left !important; }
 .kb-note { min-height: 28px; margin-bottom: 4px; padding: 6px 10px; border-radius: 6px; font: 600 12.5px/1.3 var(--f-ui); color: var(--dim); background: #0b080666; box-shadow: inset 0 0 0 1px #3a2c1c; }
 .kb-note.ok { color: #b6f58a; box-shadow: inset 0 0 0 1px #3d6a40; } .kb-note.warn { color: #ffb0a0; box-shadow: inset 0 0 0 1px #8a3a30; background: #2a100c88; }

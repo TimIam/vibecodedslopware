@@ -8,8 +8,9 @@
 //     p.tint is [r, g, b, mood]: the fourth entry is the zone's mood from scenery-themes.js (what the light, the air
 //     and the weather do there). Without one (the shop, which has its own lights) only the contact shade is added and
 //     the grade is the plain one. p.aces 0 turns the tone map off. p.night 0..1 (optional) is how dark the hour is.
-//   post.samples, post.bloomOn        set by the graphics tier; no bloom means the light version of the air pass, and a
-//                                     renderer without shadow maps (the 'soft' tier) gets no air at all.
+//   post.samples, bloomOn, taps, thin, soft     set by the graphics settings (scenery.js applyQuality): multisampling,
+//                                     bloom, looks a pixel for the contact shade (0: mist and light shafts only), the
+//                                     share of the weather, and no air at all (the 'soft' tier).
 // The camera is orthographic, so a pixel's place in the world is a straight sum: no matrix inverse is needed.
 import * as THREE from 'three';
 import { LEVELS } from './scenery-themes.js';
@@ -161,7 +162,7 @@ const size = new THREE.Vector2(), v3 = new THREE.Vector3(), focus = new THREE.Ve
 export class Post {
   constructor(renderer) {
     this.renderer = renderer;
-    this.w = 0; this.h = 0; this.samples = 4; this.bloomOn = true; this.levels = 5;
+    this.w = 0; this.h = 0; this.samples = 4; this.bloomOn = true; this.levels = 5; this.taps = 8; this.thin = 1; this.soft = false;
     this.scene = new THREE.Scene();
     this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), null);
@@ -173,7 +174,7 @@ export class Post {
     this.up = mk(UP, { tMap: { value: null }, uTexel: { value: new THREE.Vector2() } }, { blending: THREE.AdditiveBlending, transparent: true });
     const air = { tDepth: { value: null }, uHalf: { value: new THREE.Vector2() }, uTexel: { value: new THREE.Vector2() }, uNear: { value: 0 }, uSpan: { value: 1 }, uTime: { value: 0 }, uMistH: { value: 1 }, uSeed: { value: 0 },
       uOrigin: V3(), uRight: V3(), uUp: V3(), uFwd: V3(), uSunDir: V3(), uAmt: { value: new THREE.Vector4() }, uReach: { value: 1 } };
-    this.air = {}; for (const taps of [0, 6, 8]) this.air[taps] = mk(AIR, air, { defines: { TAPS: taps } });
+    this.air = {}; for (const taps of [0, 8]) this.air[taps] = mk(AIR, air, { defines: { TAPS: taps } });
     this.soften = mk(SOFTEN, { tMap: { value: null }, tDepth: { value: null }, uTexel: { value: new THREE.Vector2() }, uSpan: { value: 1 } });
     this.final = mk(FINAL, { tScene: { value: null }, tBloom: { value: null }, tAir: { value: null }, uBloom: { value: 0.6 }, uExposure: { value: 1 }, uSat: { value: 1.1 }, uContrast: { value: 1.04 },
       uVignette: { value: 0.25 }, uAces: { value: 1 }, uAspect: { value: 1.6 }, uFlash: { value: 0 }, uMood: { value: 0 }, uCurve: { value: 0 }, uSplit: { value: 0 }, uFloor: { value: 0 }, uGreen: { value: 0 }, uMoon: { value: 0 }, uAmber: { value: 0 },
@@ -208,7 +209,7 @@ export class Post {
     r.getDrawingBufferSize(size);
     this.setSize(Math.max(2, size.x), Math.max(2, size.y));
     if (this.sunIn !== scene || !this.sun?.parent) { this.sunIn = scene; this.sun = scene.children.find(o => o.isDirectionalLight) || null; }
-    const sun = this.sun, soft = !r.shadowMap.enabled, full = this.bloomOn, time = still ? 40 : uTime.value;
+    const sun = this.sun, soft = this.soft, time = still ? 40 : uTime.value;
     // where the view is, and how much of the hour's and the city's mood applies
     camera.updateMatrixWorld();
     const e = camera.matrixWorld.elements, hw = (camera.right - camera.left) / 2 / (camera.zoom || 1), hh = (camera.top - camera.bottom) / 2 / (camera.zoom || 1);
@@ -218,7 +219,7 @@ export class Post {
     const M = (k, d = 0) => { const a = mood?.[k] ?? d, b = mood?.city?.[k]; return b === undefined || !city ? a : a + (b - a) * city; };
     const tone = (out, k) => { lean(out, mood[k]); if (city && mood.city[k]) out.lerp(lean(cityCol, mood.city[k]), city); return out; };
 
-    this.weather.update(scene, mood, { focus, hw, hh, px: size.y / (hh * 2), time: uTime.value, night, still, thin: full ? 1 : 0.55, off: soft, sun });
+    this.weather.update(scene, mood, { focus, hw, hh, px: size.y / (hh * 2), time: uTime.value, night, still, thin: this.thin, off: soft, sun });
 
     const autoClear = r.autoClear;
     r.autoClear = true;
@@ -232,7 +233,7 @@ export class Post {
     const u = this.final.uniforms, hasSun = !!sun && sun.intensity > 0;
     u.tAir.value = this.clear;
     if (!soft) {
-      const taps = !full ? 0 : this.samples >= 4 ? 8 : 6, clouds = mood ? M('clouds') * (1 - night * 0.6) * L.clouds : 0, shafts = mood && hasSun ? M('shafts') * L.shafts * (1 - night * 0.5) : 0, mist = mood ? Math.min(L.mistMax, M('mist') * L.mist * (1 + night * 0.35)) : 0;
+      const taps = this.taps, clouds = mood ? M('clouds') * (1 - night * 0.6) * L.clouds : 0, shafts = mood && hasSun ? M('shafts') * L.shafts * (1 - night * 0.5) : 0, mist = mood ? Math.min(L.mistMax, M('mist') * L.mist * (1 + night * 0.35)) : 0;
       if (taps || clouds || shafts || mist) {
         const m = this.air[taps], a = m.uniforms;
         a.tDepth.value = this.rt.depthTexture; a.uHalf.value.set(hw, hh); a.uTexel.value.set(1 / this.airA.width, 1 / this.airA.height); a.uNear.value = camera.near; a.uSpan.value = camera.far - camera.near; a.uTime.value = time;

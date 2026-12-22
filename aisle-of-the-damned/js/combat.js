@@ -521,7 +521,7 @@ function leapAway(w, f, distance) {
   clampArena(w, f);
 }
 
-function summon(w, owner, def) {
+function summon(w, owner, def, quiet = false) {
   if (owner.petId && !def.stationary) {
     const old = byId(w, owner.petId);
     if (old && old.alive) kill(w, old, null);
@@ -531,14 +531,14 @@ function summon(w, owner, def) {
   p.autoTarget = owner.autoTarget;
   if (!def.stationary && owner.powers?.pet) { p.maxHp = Math.round(p.maxHp * owner.powers.pet.hp); p.hp = p.maxHp; }
   if (!def.stationary) {
-    owner.petId = p.id;
+    owner.petId = p.id; p.petDef = def;
     // the pet bar (js/ui-pet.js): stance and autocast carry over from the last pet; orders start fresh
     p.stance = PET_STANCES.includes(owner.petStance) ? owner.petStance : 'defensive';
     p.order = 'follow'; p.orderTarget = null; p.stayAt = null; p.recallUntil = 0;
     p.petSkills = def.petSkills || [];
     p.autocast = Object.fromEntries(p.petSkills.map(k => [k.id, owner.petAutocast?.[k.id] ?? k.autocast !== false]));
   }
-  emit(w, 'summon', { src: owner.id, pet: p.id, name: def.name });
+  if (!quiet) emit(w, 'summon', { src: owner.id, pet: p.id, name: def.name });
   return p;
 }
 
@@ -669,12 +669,31 @@ export function step(w, dt) {
 // Leash: a pet more than PET.leash m from its owner drops a fight it picked itself and comes back.
 export const PET_STANCES = ['aggressive', 'defensive', 'passive'];
 export const PET_ORDERS = ['attack', 'follow', 'stay'];
-export const PET = { aggroR: 12, helpR: 20, leash: 40, recall: 4, follow: 3 };
+// Following, a pet farther than PET.hurry m runs PET.hurryMult as fast (its owner may be riding), and one that has lost
+// its owner altogether (PET.lost m) is put back beside them.
+export const PET = { aggroR: 12, helpR: 20, leash: 40, recall: 4, follow: 3, hurry: 7, hurryMult: 1.6, lost: 48 };
 
 /** The owner's live controllable pet, or null. */
 export function petOf(w, owner) {
   const p = owner?.petId != null ? byId(w, owner.petId) : null;
   return p && p.alive && !p.stationary ? p : null;
+}
+
+/** The owner's pet, packed for a door or a zone line (every place is a world of its own); null without a live one. */
+export function packPet(w, owner) {
+  const p = petOf(w, owner);
+  return p && p.petDef ? { def: p.petDef, name: p.name, hp: p.hp / p.maxHp, stance: p.stance, autocast: { ...p.autocast },
+    cooldowns: Object.fromEntries(Object.entries(p.cooldowns).map(([k, at]) => [k, at - w.t]).filter(([, left]) => left > 0)) } : null;
+}
+/** ... and out again beside its owner in the new world w, at (x, y): as hurt, as tired and in the same stance. It follows. */
+export function unpackPet(w, owner, pack, x, y) {
+  if (!pack || petOf(w, owner)) return null;
+  owner.petStance = pack.stance; owner.petAutocast = { ...pack.autocast };
+  const p = summon(w, owner, pack.def, true);
+  p.name = pack.name; p.x = x; p.y = y; p.autoTarget = null;
+  p.hp = Math.max(1, Math.min(p.maxHp, Math.round(p.maxHp * pack.hp)));
+  for (const [k, left] of Object.entries(pack.cooldowns)) p.cooldowns[k] = w.t + left;
+  return p;
 }
 
 const petCanHit = (p, e) => e && e.alive && isEnemy(p, e) && canSee(p, e) && e.kind !== 'npc' && !e.calm && !e.evading;
@@ -765,9 +784,11 @@ function stepPet(w, p, owner, dt) {
   p.move = null;
   if (!goal) return;
   const d = dist(p, goal);
+  if (goal === owner && d > PET.lost) { [p.x, p.y] = w.besideOwner?.(owner) || [owner.x, owner.y]; p.nav = null; return; }
   if (d > want && !isImmobile(w, p) && !hasCC(w, p, 'fear')) {
-    const s = Math.min(moveSpeed(w, p) * dt, d - want);
-    p.x += ((goal.x - p.x) / d) * s; p.y += ((goal.y - p.y) / d) * s;
+    const s = Math.min(moveSpeed(w, p) * (goal === owner && d > PET.hurry ? PET.hurryMult : 1) * dt, d - want);
+    if (w.walkPet && p.kind) w.walkPet(p, goal.x, goal.y, s, want);     // the game's way: round walls and shelves (js/steer.js)
+    else { p.x += ((goal.x - p.x) / d) * s; p.y += ((goal.y - p.y) / d) * s; }
   }
 }
 

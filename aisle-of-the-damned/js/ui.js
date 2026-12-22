@@ -11,6 +11,7 @@ export * as Auras from './ui-auras.js';
 export * as Chat from './ui-chat.js';
 export * as Map from './ui-map.js';
 export * as Settings from './ui-settings.js';
+export * as Gfx from './ui-gfx.js';
 export * as Pet from './ui-pet.js';
 export { Loading } from './ui-settings.js';
 // round 3: the front end and game menu, the opening, the handbook tips, toasts and the level-up card, key

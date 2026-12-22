@@ -89,7 +89,7 @@ export function buildRoom({ scene, zone, hemi, sun, renderer, shop, mine, owner,
   const xW = x0 - STRIP, zN = z0 - STRIP, W = x1 - xW, Dp = z1 - zN;
   const root = new THREE.Group(); root.name = 'shop-room'; zone.add(root);
   if (!staging) retire(S);
-  S = { inst: [], dead: false, put: null, signs: null, signSpots: null, signKey: null, st, shop, mine, zone, root, t: 0, fix: new Map(), fixGroup: null, lamps: [], spots: null, pool: [], focus: null, blobs: new Map(), cashier: null, cashierId: null, openSign: null, openState: null, x0, z0, x1, z1, queue: [], queueKey: null, motes: null, shadows: !!renderer?.shadowMap?.enabled, race: race || null };   // race: whose capital the store stands in
+  S = { inst: [], dead: false, put: null, signs: null, signSpots: null, signKey: null, st, shop, mine, zone, root, t: 0, fix: new Map(), fixGroup: null, lamps: [], spots: null, pool: [], focus: null, blobs: new Map(), cashier: null, cashierId: null, openSign: null, openState: null, x0, z0, x1, z1, queue: [], queueKey: null, motes: null, get shadows() { return !!renderer?.shadowMap?.enabled; }, race: race || null };   // race: whose capital the store stands in
 
   // ---- light: violet ambient, a warm key from the front left, a cold moon rim from the windows
   // big: how much bigger than a stall's 12 x 10 floor this one is across (1 for a stall, 4 for a grand house)
@@ -97,9 +97,10 @@ export function buildRoom({ scene, zone, hemi, sun, renderer, shop, mine, owner,
   const amb = new THREE.HemisphereLight(0xb0a6e0, 0x4a3840, (big > 1.6 ? 1.75 : 2.0) + 0.45 * day); root.add(amb);
   const key = new THREE.DirectionalLight(0xffdfb4, big > 1.6 ? 1.75 : 2.5); key.target.position.set((x0 + x1) / 2, 0, (z0 + z1) / 2);
   key.position.copy(key.target.position).add(new THREE.Vector3(-5, 14, 9).setLength(Math.max(17.5, half + 6))); root.add(key, key.target);
-  if (S.shadows) {      // the shadow box holds the whole floor (a stall's was 22 m across)
+  {      // the shadow box holds the whole floor (a stall's was 22 m across)
     const e = Math.max(11, half), c = key.shadow.camera;
-    castersOf(key).castShadow = true; key.shadow.mapSize.set(big > 2 ? 4096 : 2048, big > 2 ? 4096 : 2048);
+    castersOf(key).castShadow = S.shadows; key.userData.shadowFull = big > 2 ? 4096 : 2048;      // the map's size at High: scenery.js fits it to the settings
+    key.shadow.mapSize.set(big > 2 ? 4096 : 2048, big > 2 ? 4096 : 2048);
     c.left = -e; c.right = e; c.top = e; c.bottom = -e; c.near = 1; c.far = Math.max(40, key.position.distanceTo(key.target.position) + half + 4);
     key.shadow.bias = -0.0015; key.shadow.normalBias = 0.03;
   }
@@ -433,7 +434,7 @@ export function update(dt, { shop, objs, visiting = false, register = false }) {
     if (!b) { b = decal(S.root, texBlob(), 1.25, 1.25, 0, 0, 0.02, { order: 3 }); S.blobs.set(k, b); }
     b.position.x = o.position.x + 0.05; b.position.z = o.position.z - 0.05; b.visible = o.visible;
   }
-  for (const [k, b] of S.blobs) if (!objs.has(k)) { release(b); S.root.remove(b); S.blobs.delete(k); }
+  for (const [k, b] of S.blobs) if (!objs.has(k) || S.shadows) { release(b); S.root.remove(b); S.blobs.delete(k); }
 }
 
 // ---------------------------------------------------------------- camera: hold the whole room, lean toward the player

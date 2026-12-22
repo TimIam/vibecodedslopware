@@ -401,6 +401,19 @@ try {
     return { on, auto };
   });
   check('pet bar: a lit icon stays in its frame and the autocast ring goes around the button', pb.on.w > 0 && Math.abs(pb.on.dx) < 1 && Math.abs(pb.on.dy) < 1 && pb.auto.ring > pb.auto.w, JSON.stringify(pb));
+  // the Graphics page. Software GL keeps the basic picture, so its choices are locked here; tools/gfx-check.mjs uses them on a real card
+  const gx = await ev(() => {
+    const A = window.__ad, $$ = s => [...document.querySelectorAll('#settings ' + s)], click = s => document.querySelector('#settings ' + s).click();
+    A.closeModals(); if (document.querySelector('#panel-settings').classList.contains('hidden')) A.panel('settings');
+    click('[data-tab="graphics"]');
+    const out = { presets: $$('[data-gfx^="preset="]').map(b => b.textContent), rows: $$('.gfx-rows .srow b').map(b => b.textContent), locked: $$('.gfx-rows button, .gfx-rows input, [data-gfx^="preset="]').every(b => b.disabled), note: document.querySelector('#settings .gfx-top small').textContent, look: A.env.quality };
+    click('[data-gfx="counter=on"]'); click('[data-gfx="limit=60"]');
+    const saved = JSON.parse(localStorage.getItem('aotd.prefs.v1'));
+    out.counter = !!document.querySelector('#fps') && saved.fpsShow === true && saved.fpsLimit === 60;
+    click('[data-gfx="reset=1"]'); out.reset = !document.querySelector('#fps') && document.querySelector('#settings [data-gfx="limit=0"]').classList.contains('on') && A.env.quality === out.look;
+    A.closeModals(); A.panel('settings'); return out;
+  });
+  check('settings have a Graphics page, locked when the picture is fixed, with a counter and a limit that are saved', gx.presets.join() === 'Auto,Low,Medium,High,Ultra,Custom' && gx.rows.length === 8 && gx.locked && /^Fixed at /.test(gx.note) && gx.counter && gx.reset, JSON.stringify(gx));
   report.models.missing.push(...await ev(() => window.__ad.models.missing));
   check('every requested model loaded', report.models.missing.length === 0, JSON.stringify(report.models));
 } catch (e) {

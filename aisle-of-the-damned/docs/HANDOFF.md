@@ -18,7 +18,7 @@ URL flags:
 
 | Flag | Effect |
 |---|---|
-| `?gfx=high` / `medium` / `low` / `soft` | graphics tier |
+| `?gfx=ultra` / `high` / `medium` / `low` / `soft` | graphics preset; wins over the settings and locks them (js/gfx.js, js/ui-gfx.js; check with tools/gfx-check.mjs) |
 | `?seed=N&frozen` | deterministic run (the sim does not step on its own) |
 | `?notutorial` | skips the tutorial. Tutorials also skip under `navigator.webdriver`. |
 

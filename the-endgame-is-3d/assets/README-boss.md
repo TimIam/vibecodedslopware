@@ -4,7 +4,7 @@ Written by `the-endgame-is-3d/blender/boss.py` on every build; do not edit by ha
 hand. The rig, the plug-in interface for look options, the attachment frames and what the engine must do are in
 `the-endgame-is-3d/docs/boss-rig.md`.
 
-File: 2335172 bytes (2280 KB). 43 meshes, 53 bones (44 deform), 26 clips.
+File: 2365728 bytes (2310 KB). 43 meshes, 53 bones (44 deform), 26 clips.
 
 ## Rebuild and preview
 
@@ -19,17 +19,17 @@ Every mesh is skinned to the one armature `Boss`. Show `core` plus, for each slo
 `look[slot]`; a `limbs_*` mesh also carries `__legs<j>` and shows only when `j == look.legs`. Units: 1 = 1 world px;
 the boss faces +X, Blender +Z up, its left is Blender +Y (three -Z).
 
-Default look (`core`, `head_0_snout`, `horns_0_bull`, `neck_0_bare`, `back_0_shag`, `tail_0_tuft`, `limbs_0_claws__legs0`, `legs_0_four`): **8485 triangles** (budget 9000).
+Default look (`core`, `head_0_snout`, `horns_0_bull`, `neck_0_bare`, `back_0_shag`, `tail_0_tuft`, `limbs_0_claws__legs0`, `legs_0_four`): **8313 triangles** (budget 9000).
 
 | mesh | triangles | materials | bones it rides | size x, y, z | built by |
 |---|---|---|---|---|---|
 | `core` | 2357 | fur fur_spot | body spine neck head coat leg_FL_up leg_FL_low ... (13) | 20.1 x 15.6 x 11.3 | boss.py |
-| `head_0_snout` | 2116 | fur fur_spot skin nose horn eye sclera pupil glint mouth | body spine neck head jaw ear_L leg_FL_up ... (9) | 11.4 x 12.1 x 9.1 | boss.py |
-| `head_1_cyclops` | 1041 | fur fur_spot skin nose horn sclera pupil glint mouth | body spine neck head jaw ear_L leg_FL_up ... (9) | 11.3 x 12.0 x 9.1 | boss_parts/heads_horns.py |
-| `head_2_croc` | 1110 | fur fur_spot nose eye sclera pupil glint mouth tooth | body spine neck head jaw ear_L leg_FL_up ... (9) | 15.3 x 12.0 x 7.2 | boss_parts/heads_horns.py |
-| `head_3_turtle` | 911 | fur fur_spot sclera pupil glint mouth beak | body spine neck head jaw ear_L leg_FL_up ... (9) | 13.3 x 12.0 x 8.1 | boss_parts/heads_horns.py |
-| `head_4_bird` | 1037 | fur fur_spot nose sclera pupil glint mouth beak_yellow | body spine neck head jaw ear_L leg_FL_up ... (9) | 17.7 x 12.0 x 8.1 | boss_parts/heads_horns.py |
-| `head_5_booper` | 1091 | fur fur_spot nose eye sclera pupil glint mouth muzzle | body spine neck head jaw ear_L leg_FL_up ... (9) | 11.4 x 12.0 x 8.1 | boss_parts/heads_horns.py |
+| `head_0_snout` | 1944 | fur fur_spot skin nose horn eye sclera pupil glint mouth | body spine neck head jaw ear_L leg_FL_up ... (9) | 11.4 x 12.1 x 9.1 | boss.py |
+| `head_1_cyclops` | 1113 | fur fur_spot skin nose horn eye sclera pupil glint mouth | body spine neck head jaw ear_L leg_FL_up ... (9) | 11.3 x 12.0 x 9.1 | boss_parts/heads_horns.py |
+| `head_2_croc` | 1186 | fur fur_spot nose eye sclera pupil glint mouth tooth | body spine neck head jaw ear_L leg_FL_up ... (9) | 15.3 x 12.0 x 7.2 | boss_parts/heads_horns.py |
+| `head_3_turtle` | 1059 | fur fur_spot eye sclera pupil glint mouth beak | body spine neck head jaw ear_L leg_FL_up ... (9) | 13.3 x 12.0 x 8.1 | boss_parts/heads_horns.py |
+| `head_4_bird` | 1185 | fur fur_spot nose eye sclera pupil glint mouth beak_yellow | body spine neck head jaw ear_L leg_FL_up ... (9) | 17.7 x 12.0 x 8.1 | boss_parts/heads_horns.py |
+| `head_5_booper` | 1179 | fur fur_spot nose eye sclera pupil glint mouth muzzle | body spine neck head jaw ear_L leg_FL_up ... (9) | 11.4 x 12.0 x 8.1 | boss_parts/heads_horns.py |
 | `horns_0_bull` | 460 | fur fur_spot horn | head | 5.9 x 16.0 x 5.5 | boss_parts/default_parts.py |
 | `horns_1_ram` | 768 | fur fur_spot horn | head | 6.5 x 14.5 x 5.8 | boss_parts/heads_horns.py |
 | `horns_2_antlers` | 632 | fur fur_spot horn | head | 8.1 x 20.9 x 8.0 | boss_parts/heads_horns.py |
@@ -84,7 +84,7 @@ the coat.
 | `nose` | #3a2620 | head_0_snout head_1_cyclops head_2_croc head_4_bird head_5_booper |
 | `horn` | #efe0bc | head_0_snout head_1_cyclops horns_0_bull horns_1_ram horns_2_antlers ... (7 meshes) |
 | `claw` | #e9dcc0 | back_4_batwings limbs_0_claws__legs0 limbs_0_claws__legs1 limbs_0_claws__legs2 |
-| `eye` | #ffcf3a | head_0_snout head_2_croc head_5_booper |
+| `eye` | #ffcf3a | head_0_snout head_1_cyclops head_2_croc head_3_turtle head_4_bird head_5_booper |
 | `sclera` | #f6ecd2 | head_0_snout head_1_cyclops head_2_croc head_3_turtle head_4_bird head_5_booper |
 | `pupil` | #1d1410 | head_0_snout head_1_cyclops head_2_croc head_3_turtle head_4_bird head_5_booper |
 | `glint` | #ffffff | head_0_snout head_1_cyclops head_2_croc head_3_turtle head_4_bird head_5_booper |

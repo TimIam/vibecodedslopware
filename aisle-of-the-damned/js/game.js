@@ -14,6 +14,7 @@ import { bridgeEnds, fishingWater, castSpot } from './water.js';
 import { createStream, streamPoints } from './stream.js';
 import { SLEEP_R } from './scale.js';
 import * as F from './fight.js';
+import { steer } from './steer.js';
 import * as D from './data.js';
 import * as Net from './online.js';
 import * as W from './world.js';
@@ -29,7 +30,7 @@ import * as WBoss from './worldboss.js';
 import { ECON, repairCost, PROPERTY } from './economy.js';
 import * as City from './city.js';
 import * as Prop from './property.js';
-import { attachTravel } from './travel.js';
+import { attachTravel, dockPoint } from './travel.js';
 import { attachCorpseRun, retryable } from './corpse-run.js';
 import * as Corpse from './corpse.js';
 import * as Folk from './townsfolk.js';   // townsfolk on the streets and guards at the gates (decoration with a sword arm)
@@ -89,6 +90,19 @@ function townNpcs() {
 export function marketFor(zone, canStand) {
   if (!zone) return buildMarket(null, CITY, townFree, townNpcs());
   return buildMarket(zone, zone.cityLayout, canStand || outdoorSurface(zone.blockers,zone.half,zone.half,{radius:.4,boxes:zone.boxes}), zone.npcs);
+}
+// What the hero walks on in a field.
+const fieldSurface = zone => outdoorSurface(zone.blockers, zone.half, zone.half, { radius: .4, boxes: zone.boxes, portals: zone.water?.bridges.map(bridgeEnds) });
+// Everybody who stands somewhere in a field zone, or (null) in Brindlemarket, as [{ x, z, rot, trade }]: the scenery keeps
+// out of them (js/clearance.js). It can be asked before the zone is entered: the ground ahead is dressed early.
+const stood = new Map();
+export function standingIn(zone) {
+  const key = zone?.id || 'town'; if (stood.has(key)) return stood.get(key);
+  const canStand = zone ? fieldSurface(zone) : townFree, npcs = zone ? zone.npcs : townNpcs(), at = ([x, z]) => ({ x, z });
+  const dock = dockPoint(canStand, zone ? (zone.city ? [0, 4] : [0, 0]) : CITY.spawn), place = Folk.placeOfGame(zone ? 'field' : 'town', zone, CITY, npcs.map(n => [n.x, n.z]));
+  const all = [...npcs, ...marketFor(zone, canStand), ...(place ? Folk.guardPosts(place) : []), ...(dock ? [at(dock)] : []), ...(zone ? [] : TOWN.spots.filter(s => !s.w && !/^(fountain|gate|cellar)$/.test(s.kind)))];
+  stood.set(key, all);
+  return all;
 }
 // Quill already has a model and an interaction in the old town squares.
 // Give that same NPC a catalogue without spawning a second person there.
@@ -304,7 +318,11 @@ export function createGame({ seed = 1 } = {}) {
     if (G.char && G.hero && (prev === 'field' || prev === 'town')) { G.char.zone = prev === 'town' ? 'town' : prevZone; G.char.pos = { x: G.hero.x, z: G.hero.z }; }
     G.mode = mode; G.target = null; G.moveTo = null; G.pending = null; G.ground = []; G.chests = []; G.corpses = []; G.respawns = []; G.stream = null;
     G.stopFishing(null); G.stopEating(null);        // the line and the plate stay behind
+    // the pet comes through every door with you, except into a duel: there it waits outside, basket and all
+    const pack = G.hero && G.world ? C.packPet(G.world, G.hero) : null;
+    if (prev !== 'duel' || pack) G.petPack = prev === 'title' ? null : pack;
     G.world = F.newWorld(G.seed + Math.floor(G.time * 10));
+    { const w = G.world; w.walkPet = (p, tx, tz, s, range) => steer(w, p, tx, tz, s, move, range); w.besideOwner = o => besideHero(o); }
     G.floor = null; G.visit = null; G.duel = null; G.enc = null; G.inst = null; G.dungeonCleared = false; G.loft = null;
     if (mode !== 'field') { G.zone = null; }
     let x = 0, z = 0;
@@ -320,7 +338,7 @@ export function createGame({ seed = 1 } = {}) {
       const zid = opts.zone || G.char.zone || W.RACE[G.char.race].startZone;
       G.zoneId = zid; G.zone = Z.buildZone(zid); G.char.zone = zid;
       [x, z] = opts.at || Z.arrivalPoint(G.zone, opts.from);
-      G.world.canStand = outdoorSurface(G.zone.blockers, G.zone.half, G.zone.half, { radius: .4, boxes: G.zone.boxes, portals: G.zone.water?.bridges.map(bridgeEnds) });   // boxes: a capital's city buildings and walls (zone.js)
+      G.world.canStand = fieldSurface(G.zone);   // boxes: a capital's city buildings and walls (zone.js)
       // camps stream in and out around the players (js/stream.js); a zone no bigger than SLEEP_R corner to corner spawns them all
       const camps = [...G.zone.camps];
       if (G.zone.twoRocks) {
@@ -433,6 +451,7 @@ export function createGame({ seed = 1 } = {}) {
     G.market = mode === 'town' || mode === 'field' ? marketFor(G.zone,G.world.canStand) : G.visit?.crew || [];
     const h = spawnHero(x, z);
     if (opts.fullHp) h.hp = h.maxHp;
+    if (mode !== 'duel' && G.petPack) { C.unpackPet(G.world, h, G.petPack, ...besideHero(h)); F.dressPets(G.world); G.petPack = null; }
     if (mode === 'dungeon' || mode === 'field') G.party.filter(p => !p.me).forEach((p, i) => makeAlly(p, x + 1.2 + i * 0.6, z + 1.2));
     if (mode === 'town') G.refreshNeighbors().catch(() => {});
     Net.setRoomGate?.(mode === 'loft' || (mode === 'shop' && Home.isStudio(G.store?.id)) ? Home.FLATS_GATE : mode === 'shop' ? G.store?.id : mode === 'visit' ? G.visit?.plotId : mode === 'dungeon' ? (prev === 'town' ? 'cellar' : opts.dungeon) : mode === 'duel' ? 'duel' : null);
@@ -441,6 +460,14 @@ export function createGame({ seed = 1 } = {}) {
     if (G.char && prev !== 'title') G.save();
     return mode;
   };
+  // Somewhere free within reach of the hero, behind them if it can be: where the pet comes in.
+  function besideHero(h) {
+    for (const r of [1.8, 2.4, 1.2]) for (const a of [Math.PI, 2.4, -2.4, 1.6, -1.6, 0.8, -0.8, 0]) {
+      const x = h.x + Math.sin(h.face + a) * r, z = h.z + Math.cos(h.face + a) * r;
+      if (G.world.canStand?.(x, z) !== false && G.world.canStand?.((x + h.x) / 2, (z + h.z) / 2) !== false) return [x, z];
+    }
+    return [h.x, h.z];
+  }
   function spawnCampMonster(camp, m) {
     const def = W.MONSTER[m.def];
     const e = F.makeMonster(G.world, def, { x: m.x, z: m.z, level: m.level, camp: camp.id, champion: def.rank === 'champion' || !!m.champion });   // m.champion: an elite of a normal kind (zone.js)
@@ -2350,7 +2377,7 @@ export function createGame({ seed = 1 } = {}) {
       if (e.kind === 'monster' && !e.repo) onMonsterDeath(e, ev.killer);
       else if (e.repo) { e.diedAt = Wd.t; onMonsterDeath(e, ev.killer, true); }
       if (e.kind === 'ally' && G.inst) G.inst.deaths++;
-      if (e.kind === 'pet' && e.ownerId === h.id && !e.stationary && G.char.cart) spillCart(e);     // the Cart Golem's basket falls with it
+      if (e.kind === 'pet' && e.ownerId === h.id && !e.stationary) { G.petPack = null; if (G.char.cart) spillCart(e); }     // the Cart Golem's basket falls with it
       if (e === h) onHeroDeath(Wd.byId(ev.killer));
       if (G.duel && e === G.duel.bot) onBotDeath();
       if (G.world !== Wd) return;   // died and respawned elsewhere

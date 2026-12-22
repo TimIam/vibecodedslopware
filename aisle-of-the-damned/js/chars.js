@@ -750,7 +750,7 @@ function blobTexture() {
   if (blobTex) return blobTex;
   const c = document.createElement('canvas'); c.width = c.height = 64;
   const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 4, 32, 32, 32);
-  g.addColorStop(0, 'rgba(0,0,0,0.55)'); g.addColorStop(0.6, 'rgba(0,0,0,0.28)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+  g.addColorStop(0, 'rgba(0,0,0,0.95)'); g.addColorStop(0.5, 'rgba(0,0,0,0.7)'); g.addColorStop(1, 'rgba(0,0,0,0)');
   x.fillStyle = g; x.fillRect(0, 0, 64, 64);
   blobTex = new THREE.CanvasTexture(c);
   return blobTex;
@@ -817,8 +817,8 @@ class Char {
     });
     for (const s of this.springs) if (s.b.name === 'sp_board_b') { s.k = SPRING.board.slice(); s.k[4] = -3; s.k[5] = 30; } else if (s.b.name === 'sp_board_f') { s.k = SPRING.board.slice(); s.k[4] = -30; s.k[5] = 3; }
     // a soft contact shadow under the feet (hidden if the renderer turns real shadow maps on)
-    const blob = new THREE.Mesh(new THREE.PlaneGeometry(1.35, 1.35), new THREE.MeshBasicMaterial({ map: blobTexture(), transparent: true, depthWrite: false, opacity: 0.8 }));
-    blob.rotation.x = -Math.PI / 2; blob.position.y = 0.035; blob.renderOrder = 1; blob.name = 'char_blob';
+    const blob = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 1.7), new THREE.MeshBasicMaterial({ map: blobTexture(), transparent: true, depthWrite: false, opacity: 0.8 }));
+    blob.rotation.x = -Math.PI / 2; blob.position.y = 0.035; blob.renderOrder = 2; blob.name = 'char_blob';      // over the paving, which is 1
     blob.onBeforeRender = r => { if (r.shadowMap?.enabled) blob.visible = false; };
     blob.userData.noFlash = true;
     inst.parent.add(blob); this.blob = blob;
