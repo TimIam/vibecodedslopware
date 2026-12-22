@@ -911,6 +911,8 @@ def build_b(m, out_dir=OUT, keep_scene=False):
         al = np.ones(len(verts), np.float32); al[list(valpha)] = list(valpha.values()); buf[:, 3] = al[lv]
     ca.data.foreach_set('color', buf.ravel())
     me.color_attributes.active_color = ca; me.color_attributes.render_color_index = 0
+    if valpha:                                                        # Blender's exporter drops paint alpha: it rides along as _FA and _pack puts it back
+        fa = me.attributes.new(name="_FA", type='FLOAT', domain='POINT'); fa.data.foreach_set('value', al)
     ta = me.attributes.new(name="_TINT", type='FLOAT', domain='POINT'); ta.data.foreach_set('value', [max(0.0, min(1.0, x)) for x in vtint])
     me.normals_split_custom_set([tuple(n) for n in loopn])
     ob = bpy.data.objects.new(m.name, me); scene.collection.objects.link(ob)
@@ -960,6 +962,11 @@ def _pack(path):
     for me in js['meshes']:
         for p in me['primitives']:
             at = p['attributes']
+            if '_FA' in at:
+                i, c = at.pop('_FA'), at['COLOR_0']; fa = arr[i].reshape(-1, 1)
+                if fa.min() < 0.999:                                  # only what burns has any
+                    arr[c] = np.concatenate([arr[c][:, :3], fa], 1).astype(np.float32); js['accessors'][c]['type'] = 'VEC4'
+                arr[i] = fa[:1]; js['accessors'][i]['count'] = 1; js['accessors'][i].pop('min', None); js['accessors'][i].pop('max', None)
             if 'NORMAL' in at:
                 i = at['NORMAL']; n = arr[i]; q = np.zeros((len(n), 4), np.int8); q[:, :3] = np.clip(np.round(n * 127), -127, 127); arr[i] = q
                 js['accessors'][i].update(componentType=5120, normalized=True, _stride=4)
