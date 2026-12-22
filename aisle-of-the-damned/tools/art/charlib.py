@@ -73,7 +73,7 @@ def mixc(a, b, t):
 
 
 # ------------------------------------------------------------------ geometry accumulator
-REGIONS = ["none", "chest", "legs", "feet", "hands", "waist", "head", "shoulders", "main_hand", "off_hand", "ranged", "instrument"]
+REGIONS = ["none", "chest", "legs", "feet", "hands", "waist", "head", "shoulders", "main_hand", "off_hand", "ranged", "instrument", "glow"]      # glow: not a slot, chars.js lights it up
 
 
 TALLY = {} if os.environ.get("AOTD_TALLY") else None      # triangles by the line that made them
@@ -600,7 +600,7 @@ def _mesh(name, g, d, scale, ao, occluders):
                 hit += 1.0 - 0.6 * (best / reach)
         occ = min(1.0, hit / len(dirs) * 1.4)
         mk = MATS[mats[i]] if mats[i] else MATS["cloth"]
-        glow = "emit" in mk
+        glow = "emit" in mk or g.vr[d["verts"][i]][0] == GLOW
         k = 1.0 if glow else 1.0 - ao * occ
         if not glow:
             k *= 0.86 + 0.18 * (n.z * 0.5 + 0.5)                       # sky light
@@ -633,10 +633,34 @@ def _mesh(name, g, d, scale, ao, occluders):
     return me, bvh
 
 
+GLOW = REGIONS.index("glow")
+
+
+def economise(g, drop=()):
+    """At most 6 materials per character (a draw call each, per part): what glows becomes gloss in the "glow" region,
+    lit by chars.js in its vertex colour; a few scraps of fur (brows) or metal (a buckle) borrow a neighbour's surface."""
+    for i, m in enumerate(g.fm):
+        if m and m.startswith("glow"):
+            for vi in g.f[i]:
+                if g.vr[vi][0] != GLOW:
+                    g.vr[vi] = (GLOW, False)
+                    g.c[vi] = tuple(0.85 * e + 0.15 * c for e, c in zip(MATS[m]["emit"], g.c[vi]))
+            g.fm[i] = "gloss"
+    n = {}
+    for i, m in enumerate(g.fm):
+        if g.fp[i] not in drop:
+            k = {None: "cloth", "brass": "metal"}.get(m, m)
+            n[k] = n.get(k, 0) + len(g.f[i]) - 2
+    for frm, to, most in (("hair", "skin", 200), ("metal", "gloss", 360)):
+        if len(n) > 6 and 0 < n.get(frm, 0) <= most:
+            g.fm[:] = [to if (m == frm or (frm == "metal" and m == "brass")) else m for m in g.fm]; del n[frm]
+
+
 def build_character(name, joints, scale=1.0, ao=0.62, drop=()):
     """Turn the accumulated geometry into skinned Blender objects (one per part) on one armature.
     The body mesh is called <name>, the others p_<part>. Returns (objects, armature, {part: tris})."""
     g = G
+    economise(g, drop)
     # armature: every bone points +Y with no roll, so its rest orientation is the identity
     ad = bpy.data.armatures.new(name + "_rig")
     arm = bpy.data.objects.new(name + "_rig", ad)

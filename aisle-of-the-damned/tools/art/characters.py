@@ -516,7 +516,7 @@ def fae_wing(s, ln, wd, deg, y, c0, c1, seed):
     for r0, r1 in zip(rows, rows[1:]):
         for j in range(2):
             L.G.face((r0[j], r0[j + 1], r1[j + 1], r1[j]), "wing")
-    vein = lambda pts, r: pipe(pts, r, "#f2ecff", seg=4, m="glow_b")
+    vein = lambda pts, r: pipe(pts, r, "#f2ecff", seg=4, m="wing")
     vein([P(t / 6, 0.75 * hw(t / 6)) for t in range(7)], [0.013, 0.012, 0.010, 0.009, 0.007, 0.005, 0.003])
     for t0, t1, k in ((0.02, 0.92, 0.12), (0.12, 0.66, -0.98), (0.4, 0.88, -0.82)):
         vein([P(t0, 0.05), P((t0 + t1) / 2, k * hw((t0 + t1) / 2) * 0.62), P(t1, k * hw(t1))], [0.007, 0.005, 0.0025])

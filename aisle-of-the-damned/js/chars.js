@@ -444,7 +444,8 @@ const MOUNT = {
   back: { bone: 'chest', pos: [-0.02, 0.24, 0.0], rot: [0, 40, 90],      // flat across the back, clear of the coat, its top below a hat brim
     by: { thrown: { bone: 'hips', pos: [0.245, -0.03, -0.02], rot: [-168, 0, 8] } } },      // small things hang at the belt, where they show from the front
 };
-const REGIONS = ['none', 'chest', 'legs', 'feet', 'hands', 'waist', 'head', 'shoulders', 'main_hand', 'off_hand', 'ranged', 'instrument'];
+const REGIONS = ['none', 'chest', 'legs', 'feet', 'hands', 'waist', 'head', 'shoulders', 'main_hand', 'off_hand', 'ranged', 'instrument', 'glow'];      // glow: no slot, the parts of a model that shine (charlib.py economise)
+const GLOW = 12;
 const SLOT_REGION = Object.fromEntries(REGIONS.map((r, i) => [r, i]));
 // What a slot looks like by the rarity of what is in it: [base brightness, base saturation, trim colour (null = as
 // painted), how much of the trim it takes, glow]. An empty slot is plain, worn cloth.
@@ -466,7 +467,7 @@ const _c = new THREE.Color();
 // Every character material gets (a) a soft rim that lifts the silhouette off the ground under the high camera and
 // (b) the gear style: geometry carries its gear slot in uv.x and "is trim" in uv.y (charlib.py); per material two
 // small uniform arrays say how each slot is drawn. Shared materials (staff, customers) use the neutral defaults.
-const NEUTRAL = { a: { value: REGIONS.map(() => new THREE.Vector4(1, 1, 1, 0)) }, b: { value: REGIONS.map(() => new THREE.Vector4(1, 1, 0, 0)) } };
+const NEUTRAL = { a: { value: REGIONS.map(() => new THREE.Vector4(1, 1, 1, 0)) }, b: { value: REGIONS.map((r, i) => new THREE.Vector4(1, 1, i === GLOW ? 1 : 0, 0)) } };
 // Characters wear the shared surfaces (js/surfaces.js), projected from the rest pose so nothing swims when a limb
 // bends. Tiles are made for walls: a hero is 110 px tall, so each surface gets its own scale (tiles per metre
 // multiplied: under 1 = coarser), bump strength and share of the tile's colour here; the slow drift of tone across a wall would crawl over someone who walks, so it is off,
@@ -497,7 +498,7 @@ function onCompile(sh) {
       vColor.rgb = max( vec3( 0.0 ), mix( vec3( gl ), vColor.rgb, gb.y ) * gb.x );
       float gt = step( uv.y, 0.5 ) * ga.a;      // trim: v = 0.75 in Blender, 0.25 here (glTF flips v)
       vColor.rgb = mix( vColor.rgb, ga.rgb * clamp( gl * 2.0 + 0.45, 0.58, 1.2 ), gt );
-      vGearGlow = ga.rgb * ( gt * gb.z ); }
+      vGearGlow = gi == ${GLOW} ? vColor.rgb * gb.z : ga.rgb * ( gt * gb.z ); }
     #endif`);
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
     varying vec3 vGearGlow;`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -514,7 +515,7 @@ function rim(mat) {
   if (rimmed.has(mat) || !mat.isMeshStandardMaterial) return mat;
   rimmed.add(mat);
   mat.onBeforeCompile = onCompile;
-  mat.customProgramCacheKey = () => 'aotd-char-rim6' + surfaceKey(mat.name, true) + '|' + mat.name;
+  mat.customProgramCacheKey = () => 'aotd-char-rim7' + surfaceKey(mat.name, true) + '|' + mat.name;
   return mat;
 }
 // A material of its own for one character (so it can carry that character's gear style, skin tint, stealth fade).
@@ -523,7 +524,7 @@ function ownMat(mat, uni) {
   gearU.set(c, uni);
   return rim(c);
 }
-const newUni = () => ({ a: { value: REGIONS.map(() => new THREE.Vector4(1, 1, 1, 0)) }, b: { value: REGIONS.map(() => new THREE.Vector4(1, 1, 0, 0)) } });
+const newUni = () => ({ a: { value: REGIONS.map(() => new THREE.Vector4(1, 1, 1, 0)) }, b: { value: REGIONS.map((r, i) => new THREE.Vector4(1, 1, i === GLOW ? 1 : 0, 0)) } });
 function styleSlot(uni, region, rarity) {
   const L = LOOK[rarity] || LOOK.common, a = uni.a.value[region], b = uni.b.value[region];
   if (L[2] != null) { _c.setHex(L[2]); a.set(_c.r, _c.g, _c.b, L[3]); } else a.set(1, 1, 1, 0);
@@ -792,7 +793,7 @@ class Char {
     const show = (p, on) => { this.partVis[p] = on; for (const m of this.parts[p] || []) m.visible = on; };
     const rar = s => equip ? (equip[s] ? equip[s].rarity || 'common' : 'empty') : 'common';
     if (this.skillOn) this.setSkillProp(null);
-    for (const r of REGIONS) if (r !== 'none') styleSlot(uni, SLOT_REGION[r], rar(r));
+    for (const r of REGIONS) if (r !== 'none' && r !== 'glow') styleSlot(uni, SLOT_REGION[r], rar(r));
     show('p_hat', !(equip && equip.head)); show('p_helm', !!(equip && equip.head)); show('p_shoulders', equip ? !!equip.shoulders || OWN_SHOULDERS.has(this.cls) : true);
     // weapons: the signature part, or a plain one from the kit in the hand / on the hip / on the back
     for (const k of Object.keys(this.kitOn)) { this.kitOn[k].node.parent?.remove(this.kitOn[k].node); delete this.kitOn[k]; }
@@ -832,7 +833,7 @@ class Char {
     if (this.g.userData.ghost) this.g.userData.ghost = undefined;      // main.js re-applies the stealth fade to the new materials
     // slots whose trim glows (pulsed in update)
     this.glowSlots = [];
-    if (equip) for (const r of REGIONS) { const L = LOOK[rar(r)]; if (r !== 'none' && L && L[4] > 0) this.glowSlots.push([uni.b.value[SLOT_REGION[r]], L[4]]); }
+    if (equip) for (const r of REGIONS) { const L = LOOK[rar(r)]; if (r !== 'none' && r !== 'glow' && L && L[4] > 0) this.glowSlots.push([uni.b.value[SLOT_REGION[r]], L[4]]); }
     for (const k of Object.values(this.kitOn)) { const L = LOOK[k.rarity]; if (L && L[4] > 0) this.glowSlots.push([k.uni.b.value[SLOT_REGION.main_hand], L[4]]); }
   }
 
@@ -1093,6 +1094,7 @@ class Char {
     if (this.blob) { const lie = sstep(0.2, 0.9, Math.abs(P[DY])); this.blob.position.set(P[DX], 0.035, -P[DY]); this.blob.scale.set(1 + 0.25 * lie, 1 + 0.7 * lie, 1); this.blob.material.opacity = 0.75 * (1 - 0.6 * this.stealthW); }
     const gi = 1 + 0.25 * Math.sin(t * 3) + 1.6 * this.castW + (this.atk < 1 ? 1.2 * (1 - this.atk) : 0);
     for (const m of this.glow) m.emissiveIntensity = gi;
+    for (const u of this.unis) u.b.value[GLOW].z = gi;
     for (const m of this.kitGlow) m.emissiveIntensity = gi;
     if (this.carried) this.holdCarried();
   }
