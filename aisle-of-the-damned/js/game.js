@@ -9,6 +9,7 @@ import * as Cart from './cart.js';
 import * as Home from './home.js';
 import * as Shop from './shop.js';
 import { slide, findPath, walker } from './dungeon.js';
+import { createGround } from './hazards.js';
 import { outdoorSurface, pathTo, navCache } from './nav.js';
 import { bridgeEnds, fishingWater, castSpot } from './water.js';
 import { createStream, streamPoints } from './stream.js';
@@ -38,6 +39,8 @@ import * as Corpse from './corpse.js';
 import { standing } from './clearance.js';
 import * as Folk from './townsfolk.js';   // townsfolk on the streets and guards at the gates (decoration with a sword arm)
 import { buildMarket, stock } from './market.js';
+import { attachDungeonQuests } from './dungeon-quests-run.js';
+import { THINGS } from './dungeon-quests.js';
 
 const C = F.C;
 // Brindlemarket is js/city.js's trade city: ~350 buildings on 17 streets in six districts, every one a property
@@ -352,6 +355,7 @@ export function createGame({ seed = 1 } = {}) {
       Net.beatNow({ x: G.hero.x, z: G.hero.z, face: G.hero.face, zone: G.zoneId });     // the server sees you at the Studio Flats door (the bank chest's rule)
     if (mode === 'shop' && (!G.store || G.shop?.packed)) { say('You have no store yet: rent a stall or buy a building first (press E at any door in a city, or ask at the Lettings office on the Market Square).', 'warn'); G.ui = 'properties'; return G.mode; }
     const prev = G.mode, prevZone = G.zoneId;
+    if (prev === 'dungeon') G.dq.end();
     if (G.char && G.hero && (prev === 'field' || prev === 'town')) { G.char.zone = prev === 'town' ? 'town' : prevZone; G.char.pos = { x: G.hero.x, z: G.hero.z }; }
     G.mode = mode; G.target = null; G.moveTo = null; G.pending = null; G.ground = []; G.chests = []; G.corpses = []; G.respawns = []; G.stream = null;
     G.stopFishing(null); G.stopEating(null);        // the line and the plate stay behind
@@ -360,6 +364,7 @@ export function createGame({ seed = 1 } = {}) {
     if (prev !== 'duel' || pack) G.petPack = prev === 'title' ? null : pack;
     G.world = F.newWorld(G.seed + Math.floor(G.time * 10));
     { const w = G.world; w.walkPet = (p, tx, tz, s, range) => steer(w, p, tx, tz, s, move, range); w.besideOwner = o => besideHero(o); }
+    G.haz?.leave(G.hero); G.haz = null;             // what the ground did to you stays there (js/hazards.js)
     G.floor = null; G.visit = null; G.duel = null; G.enc = null; G.inst = null; G.dungeonCleared = false; G.loft = null;
     if (mode !== 'field') { G.zone = null; }
     let x = 0, z = 0;
@@ -400,12 +405,8 @@ export function createGame({ seed = 1 } = {}) {
       G.floor = G.inst.floor;
       [x, z] = G.floor.start;
       G.world.canStand = walker(G.floor);
-      for (const s of G.inst.spawns) {
-        const def = s.overtimeDef || W.MONSTER[s.def];
-        const m = F.makeMonster(G.world, def, { x: s.x, z: s.z, level: s.level, dungeon: true, rank: s.boss ? 'boss' : 'normal', hp: s.boss ? s.hp : undefined, camp: s.pack });
-        m.nid = s.nid;
-        if (s.boss) { m.dungeonBoss = true; m.enrageSec = s.enrageSec; m.mechanics = s.mechanics; m.aggroR = 7; }
-      }
+      for (const s of G.inst.spawns) if (!s.hold) wakeSpawn(s);        // hold: a wave of a dungeon job, called later (js/dungeon-quests.js)
+      G.haz = createGround(G.floor, G.world, { seed: G.inst.seed, monsters: G.world.ents.filter(e => e.kind === 'monster'), careful: () => G.input.careful });
       G.chests = G.floor.chests.map((c, i) => ({ ...c, id: i }));
       G.portal = { x: G.floor.portal[0], z: G.floor.portal[1] };
       const D_ = W.DUNGEON[did];
@@ -488,6 +489,7 @@ export function createGame({ seed = 1 } = {}) {
     G.vendor = null;
     G.market = mode === 'town' || mode === 'field' ? marketFor(G.zone,G.world.canStand) : G.visit?.crew || [];
     const h = spawnHero(x, z);
+    if (mode === 'dungeon') G.dq.begin(G.inst);
     G.survey?.save();
     G.survey = mode === 'town' ? explore(G.char.flags,'town',CITY.half) :
       mode === 'field' ? explore(G.char.flags,G.zoneId,[G.zone.half,G.zone.half]) : null;
@@ -542,6 +544,16 @@ export function createGame({ seed = 1 } = {}) {
     e.worldBoss = wb.id; e.enrageSec = def.enrageSec; e.aggroR = 8;
     WBoss.armWorldBoss(e, wb.id);          // its own mechanics (js/worldboss.js)
     return e;
+  }
+  // One monster of a dungeon's list (zone.js). rare: a job's named one; thing: something to be wrecked, which never moves.
+  function wakeSpawn(s) {
+    const def = s.overtimeDef || W.MONSTER[s.def] || THINGS[s.def];
+    const m = F.makeMonster(G.world, def, { x: s.x, z: s.z, level: s.level, dungeon: true, champion: !!s.rare, rank: s.boss ? 'boss' : 'normal', hp: s.boss ? s.hp : undefined, camp: s.pack });
+    m.nid = s.nid;
+    if (s.boss) { m.dungeonBoss = true; m.enrageSec = s.enrageSec; m.mechanics = s.mechanics; m.aggroR = 7; }
+    if (s.rare) { m.name = s.rare; m.scale *= s.scale || 1; m.quest = s.quest; }
+    if (s.thing) Object.assign(m, { ai: 'scripted', model: null, thing: s.def, noLoot: true, basic: null, speed: 0, quest: s.quest });
+    return m;
   }
   // A rare (zone.js out.rares) at one of its spots: a named, tougher champion that drops like a boss.
   function spawnRare(r, spot) {
@@ -1906,6 +1918,7 @@ export function createGame({ seed = 1 } = {}) {
     } else if (G.mode === 'dungeon') {
       out.push({ id: 'portal', kind: 'portal', label: 'Leave the dungeon', x: G.portal.x, z: G.portal.z });
       if (G.dungeonCleared) out.push({ id: 'exit', kind: 'dexit', label: 'Way out (cleared)', x: G.inst.exit[0], z: G.inst.exit[1] });
+      G.dq.interactables(out);
       for (const c of G.chests) if (!c.opened) out.push({ id: 'chest:' + c.id, kind: 'chest', label: c.kind === 'chest' ? 'Treasure chest' : 'Loot crate', x: c.x, z: c.z, chest: c.id });
     } else if (G.mode === 'shop' || G.mode === 'visit') {
       const shop = G.mode === 'shop' ? G.shop : G.visit.shop;
@@ -1986,6 +1999,7 @@ export function createGame({ seed = 1 } = {}) {
       case 'fish': if (G.fishing) G.reelIn(); else if (Craft.knows(G.char.prof, 'fishing')) G.castLine(); else G.ui = 'craft'; break;
       case 'portal': case 'dexit': leaveDungeon(); break;
       case 'chest': G.openChest(it.chest); break;
+      case 'dq': return G.dq.use(it);
       case 'exit-shop': {
         if (G.visit?.entry) {
           const {mode,zone,x,z} = G.visit.entry;
@@ -2219,6 +2233,7 @@ export function createGame({ seed = 1 } = {}) {
     if (!h?.alive) return { ok: false };
     const ab = G.abilityList()[i];
     if (!ab) return { ok: false, reason: 'no skill' };
+    if (G.mode === 'dungeon' && G.dq.heavy()) G.dq.putDown('You put the {} down to fight.');
     if (ab.unlock > G.char.level) { if (!quiet) say(`${ab.name} is learned at level ${ab.unlock}.`, 'warn'); return { ok: false, reason: 'locked' }; }
     if (G.pvp?.canHide && ab === fieldKit[1]) return G.pvp.hide();
     if (ab.rearOnly && G.pvp?.aim) return { ok: G.pvp.attack(G.pvp.aim) };
@@ -2255,6 +2270,7 @@ export function createGame({ seed = 1 } = {}) {
         h.x = x + dx * lo; h.z = z + dz * lo;
       }
       G.fieldStep?.(h, h.x, h.z, ab.id);
+      G.haz?.dashed(h, x, z, ab);
     }
     if (!r.ok && r.reason === 'range' && tgt && ab.target === 'enemy') { G.pending = { cast: i, rearOnly: ab.rearOnly }; G.moveTo = { x: tgt.x, z: tgt.z, follow: tgt, range: r.needRange }; }
     else if (!r.ok && !quiet) {
@@ -2313,7 +2329,7 @@ export function createGame({ seed = 1 } = {}) {
   // ---------- the step ----------
   const move = (e, dx, dz) => {
     if (F.ropeBlocks(G.world, e, dx, dz)) return;      // a Velvet Rope in the way (monsters stop; players cross, snared)
-    if (G.floor && (G.mode === 'dungeon' || G.mode === 'duel')) { const [x, z] = slide(G.floor, e.x, e.z, dx, dz, 0.4); e.x = x; e.z = z; }
+    if (G.floor && (G.mode === 'dungeon' || G.mode === 'duel')) { const [x, z] = slide(G.floor, e.x, e.z, ...(G.haz?.carry(e, dx, dz) || [dx, dz]), 0.4); e.x = x; e.z = z; }
     else if (e === G.hero && G.world.canStand?.step) {
       const [x, z] = G.world.canStand.step(e.x, e.z, dx, dz);
       if (G.fieldStep?.(e, x, z) === false) return false;
@@ -2364,6 +2380,7 @@ export function createGame({ seed = 1 } = {}) {
     if (G.char.quests.owed?.length && (G.time % 2) < dt) deliverOwed();
     h.purse = G.char.gold;                            // Loss Prevention detains whoever carries the most
     if (G.channel) stepChannel();
+    if (G.mode === 'dungeon') G.dq.step(dt);
     if (G.hero !== h) return;                         // the path took you somewhere else
     if (G.fishing) stepFishing();
     if (G.eating) stepEating();
@@ -2417,10 +2434,11 @@ export function createGame({ seed = 1 } = {}) {
         }
       }
       const l = Math.hypot(mx, mz), speed = G.mountSpeed ? G.mountSpeed(F.moveSpeed(Wd, h)) : F.moveSpeed(Wd, h);   // riding the trolley (js/travel.js)
-      const sp = speed > 0 && l && G.pvp?.active ? speed + (G.pvp.chase?.(mx,mz) || 0) : speed;
+      const sp = G.haz ? G.haz.pace(speed * (G.mode === 'dungeon' ? G.dq.slow : 1)) : speed > 0 && l && G.pvp?.active ? speed + (G.pvp.chase?.(mx,mz) || 0) : speed;
+      const go = l > 0 && !h.casting ? 1 / l : 0, slid = G.haz?.walk(h, mx * go, mz * go, sp, dt, { left: G.moveTo ? Math.max(0.01, Math.hypot(G.moveTo.x - h.x, G.moveTo.z - h.z) - (G.moveTo.range ?? 0)) : 0, held: C.hasCC(Wd, h, 'root') });   // ice and wax carry you on
       if (l > 0 && sp > 0 && !h.casting) {
         const x = h.x, z = h.z;
-        const waiting = move(h, mx / l * sp * dt, mz / l * sp * dt) === false;
+        const waiting = !slid && move(h, mx / l * sp * dt, mz / l * sp * dt) === false;
         h.face = Math.atan2(mx, mz); h.moving = true; h.move = { x: mx, y: mz };
         // A reachable grid cell can still leave an interaction beyond a solid wall.
         // Allow a fresh path search before giving up. Immobilized time never counts.
@@ -2449,6 +2467,7 @@ export function createGame({ seed = 1 } = {}) {
     }
     // ---- AI
     const hostileNear = () => Wd.ents.filter(o => o.alive && o.kind === 'monster' && o.team !== h.team && o.autoTarget != null && Math.hypot(o.x - h.x, o.z - h.z) < 16).sort((a, b) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(b.x - h.x, b.z - h.z))[0];
+    G.haz?.step(dt);
     for (const e of [...Wd.ents]) {
       if (!e.alive || e === h) continue;
       if (e.kind === 'monster') { F.stepMonster(Wd, e, dt, move, AI_HOOKS); if (e.wb) WBoss.stepWorldBoss(Wd, e, dt, WB_HOOKS); }
@@ -2459,6 +2478,7 @@ export function createGame({ seed = 1 } = {}) {
     F.separateMonsters(Wd, dt, move);   // fighting monsters do not stand inside each other (fight.js)
     if (G.enc) stepTwoRocks(G.enc, Wd, dt, move, ENC_HOOKS);
     F.stepWorld(Wd, dt);
+    G.haz?.after(dt);
     if (G.enc) noteEvents(G.enc, Wd, Wd.fx, ENC_HOOKS);
     // ---- events: floating text, xp, loot, deaths
     for (const ev of Wd.fx) {
@@ -2587,6 +2607,7 @@ export function createGame({ seed = 1 } = {}) {
       say(`${e.name} can return after ${WORLD_BOSS_RESPAWN/60} minutes. Stay at least 30 m from its spawn point.`, 'loot');
       storyEvt({ type: 'world_boss', id: e.worldBoss, phase: 1 });
     }
+    if (G.mode === 'dungeon') G.dq.died(e);
     if (G.mode === 'dungeon' && e.monId === G.inst?.finalBoss) {
       G.dungeonCleared = true;
       say(`${e.name} falls. ${W.DUNGEON[G.inst.id].name}${G.inst.overtime ? ' (Overtime)' : ''} is cleared: the way out is open behind the throne.`, 'loot');
@@ -2673,6 +2694,7 @@ export function createGame({ seed = 1 } = {}) {
   G.repossessors = () => (G.enc ? repossessors(G.world, G.enc) : []);
   G.encounterStatus = () => (G.enc ? encounterStatus(G.world, G.enc) : null);
   attachTravel(G, { say, online: () => Net.isOnline(), townSpawn: () => CITY.spawn });   // the trolley mount and the loading docks (js/travel.js)
+  attachDungeonQuests(G, { say, wake: wakeSpawn, lootGear, dropAt, addToBag, gainXp, queueClaim });   // the jobs of a dungeon (js/dungeon-quests-run.js)
   attachCorpseRun(G, { say, addToBag, flushClaim });   // death leaves a body to run back to (js/corpse-run.js, js/corpse.js)
   return G;
 }
