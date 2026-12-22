@@ -56,8 +56,8 @@ def mist(m, bone, at, seed, col=C('#e6f8ff'), n=5, glow=C('#58dcff'), mat=GLASS)
     """A small cloud and a few ice splinters, packed pea-sized at `at`: a clip blows the bone up to show it."""
     rnd = random.Random(seed); at = V(at)
     for i in range(n):
-        o = V([rnd.uniform(-1, 1) for _ in range(3)]) * 0.016; m.ball(at + o, rnd.uniform(0.010, 0.017), col, bone, mat=mat, sub=1)
-    for i in range(6):
+        o = V([rnd.uniform(-1, 1) for _ in range(3)]) * 0.016; m.ball(at + o, rnd.uniform(0.012, 0.022), col, bone, mat=mat, sub=1)
+    for i in range(8):
         d = V([rnd.uniform(-1, 1) for _ in range(3)]).normalized(); m.cone(at + d * 0.012, at + d * 0.036, 0.0045, 0, glow, bone, n=3, mat='glow')
 
 
@@ -176,7 +176,7 @@ def boss_rimejaw(m):
         for i in range(7): a = rad(20 + 47 * i); m.paint(HD + V((sx * 0.22 + 0.11 * math.cos(a), -0.68, -0.06 + 0.08 * math.sin(a))), (0.022, 0.05, 0.022), PADD, 1.0, group=g)
     # eyes: small, deep, lit from inside; frozen eyebrows that act
     for sx, s_ in ((1, 'L'), (-1, 'R')):
-        eyeball(m, HD + V((sx * 0.22, -0.4, 0.165)), 0.078, (sx * 0.28, -1, 0.42), 'eyes', glow=GLOW, lid=HIDED, lid_ang=sx * 26, lid_drop=0.42, lidmat=H_, bag=0.14); rivet(m, HD + V((sx * 0.24, -0.483, 0.196)), (sx * 0.28, -1, 0.42), 0.022, MOUTH, 'eyes', mat=H_)
+        eyeball(m, HD + V((sx * 0.22, -0.4, 0.165)), 0.078, (sx * 0.28, -1, 0.42), 'eyes', glow=GLOW, lid=HIDED, lid_ang=sx * 26, lid_drop=0.42, lidmat=H_, bag=0.14); rivet(m, HD + V((sx * 0.232, -0.478, 0.158)), (sx * 0.28, -1, 0.42), 0.024, MOUTH, 'eyes', mat=H_)
         bp = HD + V((sx * 0.24, -0.38, 0.33))
         for i in range(6):
             u = i / 5; icicle(m, bp + V((sx * (-0.16 + 0.34 * u), 0.02, -0.03 + 0.05 * u)), (sx * (0.35 + 0.9 * u), -0.62, 0.35 + 0.35 * u), 0.2 + 0.08 * (i % 2) + 0.06 * u, 0.055, 'brow' + s_, SNOW, ICEL, mat=S_)
@@ -198,7 +198,7 @@ def boss_rimejaw(m):
         icicle(m, p, (0.75 * math.sin(a), -0.75 * math.cos(a), 1), L, 0.06, 'jaw', SNOW, ICEL if i % 2 else ICE)
     for i in range(6): a = rad(-75 + 30 * i); icicle(m, J + V((0.27 * math.sin(a), -0.38 - 0.36 * math.cos(a), -0.26)), (0.1 * math.sin(a), -0.1, -1), 0.2 + 0.13 * ((i * 5) % 3) / 2, 0.045, 'jaw', SNOW, ICE)      # a beard of them
     m.tube([J + V((0, -0.12, -0.1)), J + V((0, -0.4, -0.02)), J + V((0.03, -0.62, -0.04)), J + V((0.07, -0.76, -0.12))], [0.11, 0.13, 0.11, 0.05], C('#5a86d8'), 'jaw', fuse=None, mat=W_, n=8, sub=2)      # blue from all the slush
-    m.ball((0, -1.27, 1.1), (0.19, 0.12, 0.12), GLOW, 'throat', mat='glow', sub=2)
+    m.ball((0, -1.27, 1.1), (0.13, 0.12, 0.1), GLOW, 'throat', mat='glow', sub=2)
     # ---- the coat: a frosted ruff round neck and shoulders
     FURC = C('#2c3458')
     def flow(p, n): return V((p.x * 0.7, 0.55 if p.y > -0.6 else 0.25, -0.8))
@@ -215,7 +215,7 @@ def boss_rimejaw(m):
         cuts = [((0, -d * 0.5, h * 0.12), (0, -0.9, 0.5)), ((w * 0.4, 0, h * 0.18), (0.85, 0, 0.55)), ((-w * 0.32, 0, h * 0.26), (-0.72, 0, 0.72))]
         m.chunk(c, s, ICE, bone, rot=F.R.to_4x4(), cuts=cuts, n=n, seed=seed, mat=GLASS, bevel=0.022, low=low, edge=1.9, depth=(0.05, 0.14))
         for j in range(5):                                                     # rooted in a broken collar of darker ice
-            u = (j - 2) / 2; m.chunk(F.p(u * w * 0.46, (0.1 if j % 2 else -0.16) * d, -h * (0.4 + 0.05 * (j % 2))), (w * 0.34, d * 1.05, h * (0.42 - 0.12 * abs(u))), mix(ICED, ICE, 0.25 * (j % 2)), bone, rot=(F.R @ Euler((0, u * 0.5, 0.3 * (j % 2))).to_matrix()).to_4x4(), n=5, seed=seed + 50 + j, mat=I_, bevel=0.016, low=dark(ICED, 0.4), edge=1.7)
+            u = (j - 2) / 2; m.chunk(F.p(u * w * 0.46, (0.1 if j % 2 else -0.16) * d, -h * (0.4 + 0.05 * (j % 2))), (w * 0.34, d * 1.05, h * (0.42 - 0.12 * abs(u))), mix(C('#2f86bd'), ICE, 0.5 * (j % 2)), bone, rot=(F.R @ Euler((0, u * 0.5, 0.3 * (j % 2))).to_matrix()).to_4x4(), n=8, seed=seed + 50 + j, mat=I_, bevel=0.022, low=ICED, edge=1.7)
         return F
     A = slab((0.03, -0.36, 2.32), (0.95, 0.52, 1.08), (-20, 4, 6), 'chest', 3); turkey(m, Fr(A.p(-0.16, -0.12, 0.06), A.R @ Euler((0.4, 0.3, 0.5)).to_matrix()), 1.05, 'chest'); lolly(m, Fr(A.p(0.24, -0.16, 0.3), A.R @ Euler((0, 0.5, 0)).to_matrix()), 1.5, C('#ff2a50'), C('#ffd23a'), 'chest')
     B = slab((-0.08, 0.34, 2.12), (1.0, 0.5, 0.98), (-26, -6, -5), 'chest', 14); carton(m, Fr(B.p(-0.26, 0.06, 0.2), B.R @ Euler((0, -0.35, 0.3)).to_matrix()), (0.32, 0.15, 0.46), C('#ff7a10'), C('#1c56b8'), 'chest'); peas(m, Fr(B.p(0.24, 0.06, 0.12), B.R @ Euler((0, 0.4, 0)).to_matrix()), 1.2, 'chest')
@@ -242,12 +242,12 @@ def boss_rimejaw(m):
     m.sculpt(g, s_lumps(5, 0.03, seed=6)); m.paint((0, 0.2, 1.2), (1.5, 2.5, 0.62), SNOWD, 0.7, group=g)
     # a yellow markdown sticker nobody dared to peel off
     m.stud('hide', (0.7, 0.75, 1.1), (1, 0.15, 0.35), lambda p, n: burst(m, p + n * 0.02, n, 0.2, C('#ffd42a'), C('#d3202c'), 'body', k=10, th=0.02, mat=W_))
-    for k in range(6): mist(m, 'br%d' % k, (0, -1.4, 1.1), 70 + k, col=C('#ffffff'), n=4, mat=S_)
+    for k in range(6): mist(m, 'br%d' % k, (0, -1.4, 1.1), 70 + k, col=C('#ffffff'), n=6)
 
     # ---- motion
     small = {'br%d' % k: P(s=0.3) for k in range(6)}
     L4 = lambda p: legs(m, merge(small, p), sides=QUAD)
-    def breath(t, n=6, reach=2.7, wide=19, aim=0.0):
+    def breath(t, n=6, reach=2.7, wide=24, aim=0.0):
         out = {}
         for k in range(n):
             u = (t + k / n) % 1.0; s = max(0.02, (4 + wide * u ** 0.7) * (1 - seg(u, 0.72, 1.0)))
@@ -278,7 +278,7 @@ def boss_rimejaw(m):
     m.clip('hit', 0.38, lambda t: L4(seq(t, [(0, {}), (0.25, {'body': T(0, 0.1, -0.03, -4, -3, 5), 'chest': R(-6, 0, 6), 'neck': R(-10, 0, 10), 'head': R(-14, 12, 14), 'jaw': R(26, 0, 0), 'cart': R(-12, 8, 0), 'tail': R(18, 0, 0), 'browL': R(-16, 0, 0), 'browR': R(-16, 0, 0)}, 'o'), (1, {})])), False)
     def roar(t, wild=1.0):
         q = sn(t * 6) * 1.4 * wild
-        return L4(merge({'body': T(0, 0.12, -0.06, -4, q * 0.4, 0), 'chest': R(-7 + q * 0.5, 0, 6 * sn(t) * wild), 'neck': R(-4, 0, 10 * sn(t)), 'head': R(-8 + q, 6 * sn(t, 0.2), 8 * sn(t, 0.05)), 'jaw': R(38 + 2 * q, 0, 0), 'throat': P(s=1.35 + 0.15 * sn(t * 6)), 'browL': R(12, 0, 0), 'browR': R(12, 0, 0),
+        return L4(merge({'body': T(0, 0.12, -0.06, -4, q * 0.4, 0), 'chest': R(-7 + q * 0.5, 0, 6 * sn(t) * wild), 'neck': R(-4, 0, 10 * sn(t)), 'head': R(-8 + q, 6 * sn(t, 0.2), 8 * sn(t, 0.05)), 'jaw': R(38 + 2 * q, 0, 0), 'throat': P(s=1.12 + 0.1 * sn(t * 6)), 'browL': R(12, 0, 0), 'browR': R(12, 0, 0),
             'tail': R(22 + 3 * q, 0, 8 * sn(t * 2)), 'cart': R(3 * sn(t * 6), 4 * sn(t * 6, 0.25), 0), '@FL': T(0.14, -0.1, 0), '@FR': T(-0.14, -0.1, 0)}, breath(t, aim=1.25)))
     m.clip('cast', 1.5, roar)
     m.clip('rage', 2.0, lambda t: merge(idle(t), {'jaw': R(16, 0, 0), 'head': R(3 * sn(t * 8), 0, 0), 'chest': R(2 * sn(t * 4), 0, 0), 'throat': P(s=1.3), 'browL': R(14, 0, 0), 'browR': R(14, 0, 0), 'cart': R(3 * sn(t * 8), 0, 0)}))

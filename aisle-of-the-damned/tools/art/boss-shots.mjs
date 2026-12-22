@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url)), root = path.resolve(here, '..', '..', '..');
 const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf('--' + k); return i < 0 ? d : (args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : true); };
-const HOME = { boss_root_king: 'dun_root_cellar', boss_mother_mycel: 'dun_fungal_deeps', boss_lich: 'dun_bone_pantry', boss_freezerburn: 'dun_freezer_aisle', boss_lost_and_found: 'dun_lost_and_found',
+const HOME = { boss_root_king: 'dun_root_cellar', boss_mother_mycel: 'dun_fungal_deeps', boss_lich: 'dun_bone_pantry', boss_freezerburn: 'dun_freezer_aisle', boss_rimejaw: 'dun_freezer_aisle', boss_sister_slush: 'dun_freezer_aisle', boss_lost_and_found: 'dun_lost_and_found',
   boss_forklift_wyrm: 'dun_ember_warehouse', boss_doorbuster: 'raid_grand_closing', boss_loss_leader: 'raid_grand_closing', boss_liquidator: 'raid_grand_closing' };
 async function loadPlaywright() {
   try { return await import('playwright-core'); } catch { }
