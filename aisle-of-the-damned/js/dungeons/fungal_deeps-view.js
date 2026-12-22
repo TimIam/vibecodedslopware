@@ -288,7 +288,7 @@ function build(ctx) {
 }
 // the gills overhead: waves of light run out from the stalk
 function gills(ctx) {
-  return ctx.material({ key: 'fgills', uniforms: U, pars: `${PARS}\n#ifdef attribute\n attribute vec3 aG;\n#endif\n varying vec3 vG;`, vertex: 'vG = aG; transformed.y += sin(uTimeC * 0.5 + position.x * 0.3) * 0.05;', fragment: '',
+  return ctx.material({ key: 'fgills', uniforms: U, pars: `${PARS}\n#ifdef attribute\n attribute vec3 aG;\n#endif\n varying vec3 vG;`, vertex: 'vG = aG; transformed.y += sin(uTimeC * 0.5 + position.x * 0.3) * 0.05;', fragment: '{ float gv = smoothstep(1.2, 3.0, distance(cameraPosition, vCave)); if (uCut < 0.5 && gv < 0.98 && gv <= fungDither(gl_FragCoord.xy)) discard; }', // (a blade at the eye would fill the picture)
     emissive: 'float gd = distance(vCave.xz, uBoss.xy); vec4 gA = fungA(uBoss.xy); float gw = pow(0.5 + 0.5 * sin(gd * 0.62 - uTimeC * 1.1), 3.0); vec3 gc = mix(gA.gba * vec3(0.7, 1.5, 1.0), vec3(0.42, 0.13, 1.0), clamp(vG.y * 1.8, 0.0, 1.0)); totalEmissiveRadiance += gc * vG.x * (0.35 + 0.95 * gw);' }, { side: THREE.DoubleSide, roughness: 0.6 });
 }
 // ------------------------------------------------------------------ spores: a cloud that wraps round the eye, turns away from the hero and rises out of the pits
