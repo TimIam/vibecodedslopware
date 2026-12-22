@@ -3,6 +3,7 @@
 // into with a parallax march, so they have depth from every camera without a triangle; the skulls on the middle shelf are real
 // and turn to watch you.
 import * as THREE from 'three';
+import { sight } from '../cave.js';
 import { PARTS, TEX, UV, C, part, box, tube, merge, geometry, mx, along, bag, printed, print } from './bone_pantry-kit.js';
 
 const TAU = Math.PI * 2, clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t, smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -53,7 +54,7 @@ const FLOOR_BONES = /* glsl */`
     float heap = max(smoothstep(-0.9, 1.1, F.b + rag - 0.6), smoothstep(1.05, 0.0, F.r + rag * 1.1 - 0.35) * 0.95), m = smoothstep(0.0, 0.10, heap - (1.0 - ln.b) * 0.92 - 0.02) * step(0.05, ln.b); float dustK = smoothstep(0.05, 0.7, heap);
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.135, 0.115, 0.135) * (0.7 + 0.7 * worn), dustK * 0.7); vec2 lxy = (ln.xy * 2.0 - 1.0) * rt; vec3 LN = normalize(vec3(lxy.x, sqrt(max(0.05, 1.0 - dot(lxy, lxy))), lxy.y)); diffuseColor.rgb = mix(diffuseColor.rgb, lc * vec3(0.60, 0.56, 0.58) * (0.65 + 0.6 * ln.b), m); N3 = mix(N3, LN, m); roughnessFactor = mix(roughnessFactor, 0.6, m);
     diffuseColor.rgb *= mix(0.42, 1.0, smoothstep(-0.1, 1.3, F.r)) * mix(0.5, 1.0, smoothstep(0.0, 0.5, F.g)); vec3 nv = (viewMatrix * vec4(normalize(N3), 0.0)).xyz; normal = normalize(normal * 0.6 + nv - (viewMatrix * vec4(0.0, 0.6, 0.0, 0.0)).xyz * 0.6 + nv * 0.3); }`;
-const MOONLIGHT = /* glsl */`if (uMoonS > 0.0) { vec2 d = vCave.xz - uMoon.xy; vec2 q = vec2(d.x * uMoon.w - d.y * uMoon.z, dot(d, uMoon.zw) / 1.35) / uMoonS; float r = length(q); if (r < 1.3) { float g = roseG(vec2(q.x, -q.y), 0.030) * (0.8 + 0.2 * caveNoise(vCave.xz * 0.7 + uTimeC * 0.15)); reflectedLight.indirectDiffuse += (diffuseColor.rgb * 0.75 + 0.035) * roseC(q) * (g * 3.1 + 0.16 * smoothstep(1.3, 0.6, r)); } }`;
+const MOONLIGHT = /* glsl */`if (uMoonS > 0.0) { vec2 d = vCave.xz - uMoon.xy; vec2 q = vec2(d.x * uMoon.w - d.y * uMoon.z, dot(d, uMoon.zw) / 1.35) / uMoonS; float r = length(q); if (r < 1.3) { float g = roseG(vec2(q.x, -q.y), 0.030) * (0.8 + 0.2 * caveNoise(vCave.xz * 0.7 + uTimeC * 0.15)); reflectedLight.indirectDiffuse += (min(diffuseColor.rgb, vec3(0.16)) * 0.75 + 0.035) * roseC(q) * (g * 3.1 + 0.16 * smoothstep(1.3, 0.6, r)); } }`;
 
 // ------------------------------------------------------------------ materials (one of each a dungeon)
 const SURF = { bone: ['bone', 0.68], stone_smooth: ['stone_smooth', 0.92], timber: ['timber', 0.85], brass: ['brass', 0.42], iron: ['iron', 0.55], wax: ['wax', 0.5], leather: ['leather', 0.8] };
@@ -85,7 +86,7 @@ f: /* glsl */`varying vec2 vQ; varying vec3 vCol; varying float vSeed, vK; unifo
 
 // ------------------------------------------------------------------ the build
 function build(ctx) {
-  const { floor, r, low } = ctx, { rock, pit } = floor, wallH = floor.wallH, group = [], above = [], live = [];       // group: only from the ground, above: only from above
+  const { floor, r, low } = ctx, { rock, pit } = floor, wallH = floor.wallH, group = {}, above = {}, live = [];       // group: only from the ground, above: only from above
   const sample = ctx.sample, grad = (x, z, e = 0.5) => { const gx = sample(rock, x + e, z) - sample(rock, x - e, z), gz = sample(rock, x, z + e) - sample(rock, x, z - e), l = Math.hypot(gx, gz); return l > 1e-6 && l < 100 ? [gx / l, gz / l] : [0, 1]; };
   const flames = [], flame = (x, y, z, s, color, { n = null, kind = 1, k = 1 } = {}) => flames.push({ x, y, z, s, c: C(color).map(v => v * k), n, kind });       // kind 1 candle, 2 soul (slower), 3 only a glow
   const nave = floor.nave, NC = nave && Math.cos(nave.rot), NS = nave && Math.sin(nave.rot), local = (x, z) => { const dx = x - nave.x, dz = z - nave.z; return [dx * NC - dz * NS, dx * NS + dz * NC]; };
@@ -93,11 +94,17 @@ function build(ctx) {
   const ceilY = (x, z) => { let y = ctx.ceilingAt(x, z) + 0.05; if (nave) { const [lx, lz] = local(x, z), w = smooth(14, 10.5, Math.abs(lx)) * smooth(13, 6, lz) * smooth(-3, -0.5, lz); if (w > 0) { const d = Math.max(0, sample(rock, x, z)); y = Math.max(y, lerp(y, wallH + 8.6 * (1 - Math.exp(-d / 0.35)), w)); } } return y; };
   { const p = ctx.parts.ceiling.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), d = sample(rock, x, z), l = nave && d < 0.9 ? local(x, z) : null; p.setY(i, l && Math.abs(l[0]) < 8 && l[1] < 6 ? wallH + 9 : d <= 0.05 ? wallH - 0.12 : ceilY(x, z)); } p.needsUpdate = true; ctx.parts.ceiling.geometry.computeVertexNormals(); }
 
-  const addMesh = (q, mode = '', { n = null, cast = true, only = null, turn } = {}) => {        // one part, in the world's space
-    const g = ctx.keep(geometry(q)); if (mode) { const a = new Float32Array(q.p.length / 3 * 2); for (let i = 0; i < a.length; i += 2) { a[i] = n[0]; a[i + 1] = n[1]; } g.setAttribute('aN', new THREE.BufferAttribute(a, 2)); } g.computeBoundingSphere();
-    const m = new THREE.Mesh(g, material(ctx, q.mat, mode, turn)); m.castShadow = cast && q.mat !== 'glass'; m.receiveShadow = q.mat !== 'glass'; m.matrixAutoUpdate = false; m.name = 'bone:' + q.mat; if (q.mat === 'glass') m.renderOrder = 3; ctx.add(m); (only || []).push?.(m); return m;
+  // What no one can see is not drawn: from the ground, every bunch of things is asked now and then whether rock hides all of it.
+  const seen = [], see = (m, only, items) => { let pts = null; if (items) { const n = Math.min(9, items.length); pts = Array.from({ length: n }, (_, i) => { const it = items[Math.floor(i * items.length / n)]; return it.nx === undefined ? [it.x, it.z] : [it.x + it.nx * 0.7, it.z + it.nz * 0.7]; }); } seen.push({ m, only, pts, until: 0 }); };
+  let turnOf = 0; const lookFor = (up, time, x, z, cx, cz) => {
+    if (!up) for (let k = Math.min(seen.length, Math.max(40, Math.ceil(seen.length / 8))); k > 0; k--) { const o = seen[turnOf = (turnOf + 1) % seen.length]; if (o.pts && o.pts.some(p => { const d = Math.hypot(p[0] - x, p[1] - z); return d < 9 || (d < 50 && (sight(floor, x, z, p[0], p[1]) || sight(floor, cx, cz, p[0], p[1]))); })) o.until = time + 1.5; }
+    for (const o of seen) o.m.visible = (o.only === group ? !up : o.only === above ? up : true) && (up || !o.pts || o.until > time);
   };
-  const addBag = (b, mode, o) => b.parts().map(q => addMesh(q, mode, o));
+  const addMesh = (q, mode = '', { n = null, cast = true, only = null, turn, pts = null } = {}) => {        // one part, in the world's space
+    const g = ctx.keep(geometry(q)); if (mode) { const a = new Float32Array(q.p.length / 3 * 2); for (let i = 0; i < a.length; i += 2) { a[i] = n[0]; a[i + 1] = n[1]; } g.setAttribute('aN', new THREE.BufferAttribute(a, 2)); } g.computeBoundingSphere();
+    const m = new THREE.Mesh(g, material(ctx, q.mat, mode, turn)); m.castShadow = cast && q.mat !== 'glass'; m.receiveShadow = q.mat !== 'glass'; m.matrixAutoUpdate = false; m.name = 'bone:' + q.mat; if (q.mat === 'glass') m.renderOrder = 3; ctx.add(m); see(m, only, pts); return m;
+  };
+  const addBag = (b, mode, o = {}) => b.parts().map(q => addMesh(q, mode, o));
   /** Many of one thing. items [{ x, y, z, rot, s, nx, nz, tint }]; a mode wants nx, nz: the way its wall faces. */
   const many = (name, parts, items, mode = '', { chunk = 26, cast = true, only = null, turn = false, rx = false } = {}) => {
     if (!items.length) return; const cells = new Map(); for (const it of items) { const k = Math.floor(it.x / chunk) + ',' + Math.floor(it.z / chunk); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(it); }
@@ -105,14 +112,14 @@ function build(ctx) {
     for (const arr of cells.values()) parts.forEach((q, pi) => {
       let g = base[pi]; if (mode) { g = ctx.keep(new THREE.BufferGeometry()); for (const [k, a] of Object.entries(base[pi].attributes)) g.setAttribute(k, a); g.setIndex(base[pi].index); g.setAttribute('aN', new THREE.InstancedBufferAttribute(Float32Array.from(arr.flatMap(i => [i.nx, i.nz])), 2)); }
       const im = new THREE.InstancedMesh(g, material(ctx, q.mat, mode, turn && q.mat === 'bone'), arr.length); arr.forEach((it, i) => { im.setMatrixAt(i, it.m || mx(it.x, it.y || 0, it.z, it.rx || 0, it.rot || 0, it.rz || 0, it.s ?? 1)); if (it.tint) im.setColorAt(i, t.setRGB(...(Array.isArray(it.tint) ? it.tint : [it.tint, it.tint, it.tint]))); });
-      im.castShadow = cast && q.mat !== 'glass'; im.receiveShadow = q.mat !== 'glass'; im.matrixAutoUpdate = false; im.name = 'bone:' + name; if (q.mat === 'glass') im.renderOrder = 3; im.computeBoundingSphere(); ctx.add(im); only?.push(im);
+      im.castShadow = cast && q.mat !== 'glass'; im.receiveShadow = q.mat !== 'glass'; im.matrixAutoUpdate = false; im.name = 'bone:' + name; if (q.mat === 'glass') im.renderOrder = 3; im.computeBoundingSphere(); ctx.add(im); see(im, only, name === 'stuck' ? null : arr);
     });
   };
   const setOf = kind => floor.sets.filter(s => s.kind === kind), place = (s, lx, lz) => { const c = Math.cos(s.rot), q = Math.sin(s.rot); return [s.x + lx * c + lz * q, s.z - lx * q + lz * c]; }, root = (s, y = 0) => mx(s.x, y, s.z, 0, s.rot, 0);
   const busyWall = [...floor.lights.map(l => [l.x, l.z, 0.75]), ...floor.sets.filter(s => /shelf|coffin|titan|dragon/.test(s.kind)).map(s => [s.x, s.z, { shelf: 1.3, coffin: 0.75, titan: 2.2, dragon: 5.5 }[s.kind]])], clear = (x, z, R = 0) => busyWall.every(b => Math.hypot(b[0] - x, b[1] - z) > b[2] + R);
 
   // ---- along the walls: pillars of long bones where the bays meet, a rib from each into the vault, watching skulls on the middle shelf
-  const pillar = bag(); { const F = 'femur'; for (const x of [-0.16, 0.16]) for (let k = 0; k < 3; k++) pillar.add(F, mx(x, 0.45 + k * 1.18, 0.07, 0, x > 0 ? 0.4 : Math.PI - 0.4, 0, [1.35, 1.14, 1.35]), 0.86 + 0.1 * ((k + (x > 0)) % 2)); for (let k = 0; k < 2; k++) pillar.add('longbone', mx(0, 0.5 + k * 1.75, 0.20, 0, k, 0, [1.7, 1.7, 1.7]), 0.95); pillar.add(box(0.74, 0.46, 0.44, 'stone_smooth', '#5b5566'), mx(0, 0.22, 0.04)).add(box(0.62, 0.12, 0.38, 'stone_smooth', '#6b6478'), mx(0, 0.50, 0.04)).add(box(0.8, 0.2, 0.5, 'stone_smooth', '#5b5566'), mx(0, 4.12, 0.06)).add('skull_jaw', mx(0, 3.50, 0.24, 0.12, 0, 0, 0.50)); }
+  const pillar = bag(); { const F = 'femur'; for (const x of [-0.16, 0.16]) for (let k = 0; k < 3; k++) pillar.add(F, mx(x, 0.45 + k * 1.18, 0.07, 0, x > 0 ? 0.4 : Math.PI - 0.4, 0, [1.35, 1.14, 1.35]), 0.86 + 0.1 * ((k + (x > 0)) % 2)); for (let k = 0; k < 2; k++) pillar.add('longbone', mx(0, 0.5 + k * 1.75, 0.20, 0, k, 0, [1.7, 1.7, 1.7]), 0.95); pillar.add(box(0.74, 0.46, 0.44, 'stone_smooth', '#5b5566'), mx(0, 0.22, 0.04)).add(box(0.62, 0.12, 0.38, 'stone_smooth', '#6b6478'), mx(0, 0.50, 0.04)).add(box(0.8, 0.2, 0.5, 'stone_smooth', '#5b5566'), mx(0, 4.12, 0.06)).add('skull_lo', mx(0, 3.54, 0.24, 0.12, 0, 0, 0.50)); }
   const pillars = [], ribs = new Map(), stubs = [], watch = [], cloths = [], outline = ctx.fill(k => rock[k]); let bays = 0;
   for (const run of ctx.runs(outline)) {
     let dist = 0; const P = run.v.map(v => [outline.pos[v * 2], outline.pos[v * 2 + 1]]); if (run.closed) P.push(P[0]);
@@ -122,7 +129,7 @@ function build(ctx) {
       for (let a = i === 1 ? 0 : Math.ceil(dist / BAY + 1e-6) * BAY; a < dist + l; a += BAY) {          // a bay begins: its pillar and its rib
         const [x, z] = at(a), [nx, nz] = grad(x, z); bays++; if (clear(x, z, 0.35)) { pillars.push({ x, z, nx, nz, rot: Math.atan2(nx, nz), tint: 0.9 + 0.2 * hash(x, z) }); }
         if (clear(x, z, -0.4)) { const pts = [[x + nx * 0.1, 4.0, z + nz * 0.1]]; let px = x + nx * 0.3, pz = z + nz * 0.3, d0 = 0, len = 0; for (let k = 0; k < 24 && len < 8; k++) { const d = sample(rock, px, pz); if (d < d0 + 0.05) { pts.push([px, ceilY(px, pz) - 0.13, pz]); break; } d0 = d; pts.push([px, ceilY(px, pz) - 0.16, pz]); const [gx, gz] = grad(px, pz, 0.4); px += gx * 0.45; pz += gz * 0.45; len += 0.45; }
-          if (pts.length > 3) { const key = Math.floor(x / 26) + ',' + Math.floor(z / 26); if (!ribs.has(key)) ribs.set(key, []); ribs.get(key).push([tube(pts, t => 0.18 * (1 - 0.82 * t * t) + 0.02 * Math.sin(t * 9), 'bone', '#b9a685', '#d9c9a6', { seg: Math.min(16, pts.length + 2), sides: low ? 5 : 7, flat: 0.62 }), mx(), 0.82]); } }
+          if (pts.length > 3) { const key = Math.floor(x / 26) + ',' + Math.floor(z / 26); if (!ribs.has(key)) { const a = []; a.at = []; ribs.set(key, a); } ribs.get(key).at.push({ x, z, nx, nz }); ribs.get(key).push([tube(pts, t => 0.18 * (1 - 0.82 * t * t) + 0.02 * Math.sin(t * 9), 'bone', '#b9a685', '#d9c9a6', { seg: Math.min(16, pts.length + 2), sides: low ? 5 : 7, flat: 0.62 }), mx(), 0.82]); } }
         if (hash(x + 2, z) < 0.6) stubs.push({ x, z, nx, nz, rot: Math.atan2(nx, nz), s: 0.85 + 0.35 * hash(z, x), tint: 0.9 });
       }
       for (let k = Math.ceil((dist / BAY * 15) - 0.5); (k + 0.5) / 15 * BAY < dist + l; k++) {                // the skulls that turn: over the painted ones of the lower shelf
@@ -133,7 +140,7 @@ function build(ctx) {
     }
   }
   many('pillar', pillar.parts(), pillars, 'cut', { cast: false }); many('watch', PARTS.skull_lo, watch.filter(w => stoneBay(w.bay) < 0.5), 'gone', { cast: false, turn: true });
-  for (const list of ribs.values()) addMesh(merge(list, 'bone'), '', { cast: false, only: group });
+  for (const list of ribs.values()) addMesh(merge(list, 'bone'), '', { cast: false, only: group, pts: list.at });
   { const s = tube([[0, 4.0, 0.05], [0, 4.9, 0.12], [0, 5.55, 0.5], [0, 5.85, 1.05]], t => 0.17 * (1 - 0.75 * t), 'bone', '#a8946f', '#d9c9a6', { seg: 8, sides: 6, flat: 0.65 }); many('stub', [s], stubs, 'gone', { cast: false, only: above }); }
 
   // ---- the lamps: a shrine of candles, or a skull that burns violet on a bracket of arm bones
@@ -183,20 +190,20 @@ function build(ctx) {
   const lampLit = (s, lx, y, lz, q, col, o) => { const [x, z] = place(s, lx, lz); flame(x, y, z, q, col, o); };
   const signs = [], sign = (s, lx, y, lz, w, h, uv, ry = 0) => { const [x, z] = place(s, lx, lz); signs.push([part(print(w, h, uv), 'print'), mx(x, y, z, 0, s.rot + ry, 0), 1]); };
   for (const s of setOf('gate')) {                 // where you came in: two tusks and a shop sign
-    const b = bag(root(s)); for (const k of [-1, 1]) b.add(tube([[1.75 * k, 0, 0], [1.95 * k, 1.3, 0], [1.55 * k, 2.7, 0.02], [0.35 * k, 3.62, 0.05]], t => 0.27 * (1 - 0.72 * t) + 0.02, 'bone', '#9c8661', '#eadcb8', { seg: 14, sides: 9 }), mx()).add('vertebra', mx(1.75 * k, 0.1, 0, -Math.PI / 2, 0, 0, 0.75), 0.8).add('skull_jaw', mx(1.72 * k, 0.32, 0.32, 0, 0, 0.05 * k, 0.42)); b.add('skull_jaw', mx(0, 3.42, 0.16, 0.2, 0, 0, 0.62)); b.add('longbone', along([-1.55, 2.62, 0.06], [1.55, 2.62, 0.06], 1.6)); addBag(b);
+    const b = bag(root(s)); for (const k of [-1, 1]) b.add(tube([[1.75 * k, 0, 0], [1.95 * k, 1.3, 0], [1.55 * k, 2.7, 0.02], [0.35 * k, 3.62, 0.05]], t => 0.27 * Math.pow(1 - t, 0.62) + 0.015, 'bone', '#9c8661', '#eadcb8', { seg: 14, sides: 9 }), mx()).add('vertebra', mx(1.75 * k, 0.1, 0, -Math.PI / 2, 0, 0, 0.75), 0.8).add('skull_jaw', mx(1.72 * k, 0.32, 0.32, 0, 0, 0.05 * k, 0.42)); b.add('skull_jaw', mx(0, 3.42, 0.16, 0.2, 0, 0, 0.62)); b.add('longbone', along([-1.55, 2.62, 0.06], [1.55, 2.62, 0.06], 1.6)); addBag(b, '', { pts: [s] });
     const [x, z] = place(s, 0, 0.10); cloths.push({ x, y: 2.6, z, rot: s.rot, n: null, uv: UV.banner(0), w: 1.3, h: 1.3 * 0.92, crop: 0.5 }); for (const k of [-1, 1]) lampLit(s, 1.15 * k, 2.35, 0.1, 0.9, WARM);
   }
   const drawers = []; for (const s of setOf('till')) {      // a counter of bones and the till that rings by itself
-    const b = bag(root(s)); counter(b, 1.9, 0.8); b.add('till', mx(0.05, 0.98, 0, 0, 0, 0, 0.92)).add('skull_jaw', mx(-0.68, 1.0, 0.1, 0, 0.5, 0, 0.32)).add('candle', mx(0.72, 0.98, 0.12, 0, 0, 0, 0.7)).add('candle', mx(0.80, 0.98, -0.12, 0, 2, 0, 0.45)).add('candle', mx(-0.82, 0.98, -0.18, 0, 2, 0, 0.55)); addBag(b);
+    const b = bag(root(s)); counter(b, 1.9, 0.8); b.add('till', mx(0.05, 0.98, 0, 0, 0, 0, 0.92)).add('skull_jaw', mx(-0.68, 1.0, 0.1, 0, 0.5, 0, 0.32)).add('candle', mx(0.72, 0.98, 0.12, 0, 0, 0, 0.7)).add('candle', mx(0.80, 0.98, -0.12, 0, 2, 0, 0.45)).add('candle', mx(-0.82, 0.98, -0.18, 0, 2, 0, 0.55)); addBag(b, '', { pts: [s] });
     lampLit(s, 0.72, 1.34, 0.12, 0.6, WARM); lampLit(s, 0.80, 1.22, -0.12, 0.5, WARM); lampLit(s, -0.82, 1.27, -0.18, 0.55, WARM); const g = new THREE.Group(); g.applyMatrix4(root(s)); for (const q of PARTS.till_drawer) { const m = new THREE.Mesh(ctx.keep(geometry(q)), material(ctx, q.mat)); m.scale.setScalar(0.92); m.position.set(0.05, 0.98, 0); g.add(m); } ctx.add(g); const [gx, gz] = place(s, 0.05, 0.42); drawers.push({ g, s, i: flames.length }); flame(gx, 1.12, gz, 1.6, VIOLET, { kind: 3 });
   }
-  for (const s of setOf('pyramid')) { const b = pile([[0, 13, 0.95, 0.46], [0.36, 9, 0.66, 0.44], [0.70, 5, 0.36, 0.43], [1.02, 1, 0, 0.5]], s.seed % 97), B = bag(root(s)); for (const q of b.parts()) B.add(q, mx()); B.add('longbone', along([0.75, 0.3, 0.55], [0.86, 2.15, 0.62], 1.2)); addBag(B); sign(s, 0.86, 2.0, 0.70, 1.1, 0.55, UV.sale, 0); }
+  for (const s of setOf('pyramid')) { const b = pile([[0, 13, 0.95, 0.46], [0.36, 9, 0.66, 0.44], [0.70, 5, 0.36, 0.43], [1.02, 1, 0, 0.5]], s.seed % 97), B = bag(root(s)); for (const q of b.parts()) B.add(q, mx()); B.add('longbone', along([0.75, 0.3, 0.55], [0.86, 2.15, 0.62], 1.2)); addBag(B, '', { pts: [s] }); sign(s, 0.86, 2.0, 0.70, 1.1, 0.55, UV.sale, 0); }
   for (const s of [...setOf('tomb_a'), ...setOf('tomb_b')]) {
-    const a = s.kind === 'tomb_a', b = bag(root(s)).add('sarcophagus', mx(0, 0, 0, 0, 0, 0, 0.95)); for (let i = 0; i < 5; i++) for (const z of [1, -1]) b.add('skull_lo', mx(-0.817 + i * 0.4085, 0.29, 0.47 * z, 0.05, z > 0 ? 0 : Math.PI, 0, 0.27)); if (a) b.add('hand', mx(-0.95, 0.52, 0.40, 0.5, 0.2, 0.3, 0.62)).add('candles', mx(0.55, 0.93, -0.15, 0, 0, 0, 0.8)); else b.add('torso', mx(0.45, 0.93, 0.12, -Math.PI / 2 + 0.05, 0, Math.PI / 2 - 0.16, 0.95)).add('skull_jaw', mx(-0.55, 1.03, 0.25, -Math.PI / 2 + 0.6, 0.2, 1.4, 0.34)).add('candle', mx(-0.95, 0.93, 0.35, 0, 0, 0, 0.7)).add('candle', mx(0.95, 0.93, -0.25, 0, 0, 0, 0.8)); for (const [x, z, h] of [[-1.25, -0.75, 0.5], [1.25, 0.75, 0.42], [1.2, -0.8, 0.36]]) b.add('skull_lo', mx(x, 0, z, -0.1, x + z, 0, h), 0.9); addBag(b);
+    const a = s.kind === 'tomb_a', b = bag(root(s)).add('sarcophagus', mx(0, 0, 0, 0, 0, 0, 0.95)); for (let i = 0; i < 5; i++) for (const z of [1, -1]) b.add('skull_lo', mx(-0.817 + i * 0.4085, 0.29, 0.47 * z, 0.05, z > 0 ? 0 : Math.PI, 0, 0.27)); if (a) b.add('hand', mx(-0.95, 0.52, 0.40, 0.5, 0.2, 0.3, 0.62)).add('candles', mx(0.55, 0.93, -0.15, 0, 0, 0, 0.8)); else b.add('torso', mx(0.45, 0.93, 0.12, -Math.PI / 2 + 0.05, 0, Math.PI / 2 - 0.16, 0.95)).add('skull_jaw', mx(-0.55, 1.03, 0.25, -Math.PI / 2 + 0.6, 0.2, 1.4, 0.34)).add('candle', mx(-0.95, 0.93, 0.35, 0, 0, 0, 0.7)).add('candle', mx(0.95, 0.93, -0.25, 0, 0, 0, 0.8)); for (const [x, z, h] of [[-1.25, -0.75, 0.5], [1.25, 0.75, 0.42], [1.2, -0.8, 0.36]]) b.add('skull_lo', mx(x, 0, z, -0.1, x + z, 0, h), 0.9); addBag(b, '', { pts: [s] });
     if (a) for (const [x, z, h] of [[0, 0, 0.44], [0.13, 0.05, 0.27], [-0.13, 0.03, 0.33], [0.03, -0.13, 0.20]]) lampLit(s, 0.55 + x * 0.8, 0.93 + (h + 0.075) * 0.8, -0.15 + z * 0.8, 0.5, WARM); else { lampLit(s, -0.95, 1.30, 0.35, 0.6, WARM); lampLit(s, 0.95, 1.35, -0.25, 0.6, WARM); } lampLit(s, 0, 1.3, 0, 2.6, a ? WARM : VIOLET, { kind: 3, k: 0.5 });
   }
   const eyes = []; for (const s of setOf('titan')) {      // somebody very large shopped here once
-    const n = [Math.sin(s.rot), Math.cos(s.rot)], S = 3.3, b = bag(root(s)).add('titan', mx(0, 0.26, 0.42, 0.10, 0, 0.05, S)); for (const [x, z, q] of [[-1.35, 1.1, 0.5], [1.4, 0.95, 0.46], [-1.7, 0.6, 0.4], [1.75, 0.5, 0.42]]) b.add('skull_lo', mx(x, 0, z, -0.15, x * 0.4, 0, q), 0.9); for (const [x, y, z, q] of [[-0.55, 3.45, 0.55, 1.2], [-0.2, 3.62, 0.35, 0.9], [0.35, 3.58, 0.45, 1.3], [0.75, 3.35, 0.2, 0.8], [0, 3.6, 0.75, 0.7]]) { b.add('candle', mx(x, y, z, 0, x * 9, 0, q)); lampLit(s, x, y + 0.52 * q, z, 0.8, WARM, { n }); } addBag(b, 'cut', { n });
+    const n = [Math.sin(s.rot), Math.cos(s.rot)], S = 3.3, b = bag(root(s)).add('titan', mx(0, 0.26, 0.42, 0.10, 0, 0.05, S)); for (const [x, z, q] of [[-1.35, 1.1, 0.5], [1.4, 0.95, 0.46], [-1.7, 0.6, 0.4], [1.75, 0.5, 0.42]]) b.add('skull_lo', mx(x, 0, z, -0.15, x * 0.4, 0, q), 0.9); for (const [x, y, z, q] of [[-0.55, 3.45, 0.55, 1.2], [-0.2, 3.62, 0.35, 0.9], [0.35, 3.58, 0.45, 1.3], [0.75, 3.35, 0.2, 0.8], [0, 3.6, 0.75, 0.7]]) { b.add('candle', mx(x, y, z, 0, x * 9, 0, q)); lampLit(s, x, y + 0.52 * q, z, 0.8, WARM, { n }); } addBag(b, 'cut', { n, pts: [{ x: s.x, z: s.z, nx: n[0], nz: n[1] }] });
     for (const k of [-1, 1]) { eyes.push({ i: flames.length, s, lx: 0.44 * k, y: 1.72, lz: 1.25 }); lampLit(s, 0.44 * k, 1.72, 1.25, 1.1, VIOLET, { n, kind: 3, k: 1.3 }); lampLit(s, 0.44 * k, 1.66, 1.15, 1.3, VIOLET, { n, kind: 2 }); } lampLit(s, 0, 0.62, 1.4, 1.5, WARM, { n, kind: 3, k: 0.4 });
   }
   const bossRoom = floor.rooms.at(-1), tall = []; if (nave) dragon(setOf('dragon')[0]);
@@ -216,9 +223,9 @@ function build(ctx) {
   // ---- all the flames in one draw
   const fx = sprites(ctx, flames), ceilingFlames = flames.map((f, i) => f.ground ? i : -1).filter(i => i >= 0), wasUp = { v: null };
   return {
-    update(dt, { hero, time, above: up }) {
-      if (wasUp.v !== up) { wasUp.v = up; for (const m of group) m.visible = !up; for (const m of above) m.visible = up; for (const i of ceilingFlames) fx.size(i, up ? 0 : flames[i].s); }
-      const hx = hero?.x ?? 0, hz = hero?.z ?? 0;
+    update(dt, { hero, camera, time, above: up }) {
+      if (wasUp.v !== up) { wasUp.v = up; for (const o of seen) o.until = time + 0.4; for (const i of ceilingFlames) fx.size(i, up ? 0 : flames[i].s); }
+      const hx = hero?.x ?? 0, hz = hero?.z ?? 0; lookFor(up, time, hx, hz, camera.position.x, camera.position.z);
       if (tall.length) { const near = !up || Math.hypot(hx - bossRoom.cx, hz - bossRoom.cz) < bossRoom.r + 2; for (const m of tall) m.visible = near; }
       for (const d of drawers) { const q = Math.hypot(hx - d.s.x, hz - d.s.z), beat = (time * 0.13 + hash(d.s.seed)) % 1, ring = Math.max(smooth(5, 2.6, q), beat < 0.12 ? Math.sin(beat / 0.12 * Math.PI) : 0); d.o = lerp(d.o || 0, ring, Math.min(1, dt * 14)); const c = Math.cos(d.s.rot), s = Math.sin(d.s.rot), k = d.o * 0.30; d.g.position.set(d.s.x + s * k, Math.sin(time * 60) * 0.006 * (d.o > 0.05 && d.o < 0.95), d.s.z + c * k); fx.size(d.i, 0.4 + 1.6 * d.o); }
       for (const e of eyes) { const [x, z] = place(e.s, 0, e.lz), a = Math.atan2(hx - x, hz - z) - e.s.rot, k = clamp(Math.atan2(Math.sin(a), Math.cos(a)), -1, 1) * 0.16 * (e.k || 1), [px, pz] = place(e.s, e.lx + k, e.lz); fx.move(e.i, px, e.y, pz); }
@@ -286,7 +293,7 @@ function mist(ctx, m, y, dens, dir, sc, spill) {
   if (!m.tri.length) return; const P = []; for (let i = 0; i < m.pos.length; i += 2) P.push(m.pos[i], y, m.pos[i + 1]); const g = ctx.keep(new THREE.BufferGeometry()); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(m.tri);
   const mt = ctx.keep(new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...ctx.U }, vertexShader: 'varying vec3 vW; void main() { vW = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: `varying vec3 vW; ${ctx.GLSL} void main() { vec3 f = caveField(vW.xz); vec2 p = vW.xz * ${sc.toFixed(2)}, w = vec2(uTimeC * ${(0.07 * dir).toFixed(3)}, uTimeC * 0.05); float n = caveNoise(p * 1.7 + w + caveNoise(p * 3.1 - w) * 1.4) * 0.6 + caveNoise(p * 5.3 - w * 2.0) * 0.4;
     float a = ${spill ? 'smoothstep(2.4, 0.0, f.g + n * 1.2) * smoothstep(0.25, 0.7, n) * smoothstep(-0.25, 0.15, f.g)' : 'smoothstep(0.38, 0.78, n) * smoothstep(0.3, -0.5, f.g)'} * ${dens.toFixed(2)}; a *= mix(0.35, 1.0, smoothstep(0.5, 2.0, distance(vW.xz, uHero.xy))) * smoothstep(-0.4, 0.3, f.r);
-    vec3 c = mix(vec3(0.20, 0.13, 0.40), vec3(0.58, 0.50, 0.92), n * n * 1.3) * 0.38 + caveLight(vec3(vW.x, 0.4, vW.z), vec3(0.0, 1.0, 0.0)) * 0.12; gl_FragColor = vec4(c, a); }` })); const o = new THREE.Mesh(g, mt); o.renderOrder = 4 + y * 0.1; o.matrixAutoUpdate = false; o.name = 'bone:mist'; ctx.add(o);
+    vec3 c = mix(vec3(0.20, 0.13, 0.40), vec3(0.58, 0.50, 0.92), n * n * 1.3) * 0.30 + caveLight(vec3(vW.x, 0.4, vW.z), vec3(0.0, 1.0, 0.0)) * 0.12; gl_FragColor = vec4(c, a); }` })); const o = new THREE.Mesh(g, mt); o.renderOrder = 4 + y * 0.1; o.matrixAutoUpdate = false; o.name = 'bone:mist'; ctx.add(o);
 }
 function clothMesh(ctx, q, N, W) {
   const g = ctx.keep(geometry(q)); g.setAttribute('aN', new THREE.Float32BufferAttribute(N, 2)); g.setAttribute('aW', new THREE.Float32BufferAttribute(W, 2));
