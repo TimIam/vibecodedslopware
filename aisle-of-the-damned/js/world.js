@@ -605,8 +605,8 @@ M('claim_clerk', 'Forgotten Coat', 'shrunken', 'dun_lost_and_found', [25, 26], N
 M('unclaimed_horror', 'Suitcase Mimic', 'mimic', 'dun_lost_and_found', [25, 26], N, ['bite', 'ambush', 'burst'], { model: 'mon_suitcase', goods: ['mimic_teeth'] });
 M('lost_dust_bunnies', 'Dryer-Lint Bunnies', 'elemental', 'dun_lost_and_found', [25, 26], N, ['slam', 'split'], { model: 'mon_dust_bunnies', scale: 1.2, goods: ['dust_fluff'], text: 'A swarm of lint with other people\'s buttons for eyes.' });
 M('sock_serpent', 'Sock Serpent', 'beast', 'dun_lost_and_found', [25, 26], N, ['bite', 'slow_spit'], { model: 'mon_sock_serpent', scale: 1.1, text: 'One sock from every pair in the realm. They found each other.' });
-M('odd_sock', 'The Odd Sock', 'spirit', 'dun_lost_and_found', [27, 27], B, ['drain', 'shrink', 'summon'], { model: 'mon_wisp', scale: 2.5, tint: '#e06a8a' });
-M('heap_of_unclaimed', 'The Heap of Unclaimed Things', 'mimic', 'dun_lost_and_found', [27, 27], B, ['slam', 'stomp', 'summon', 'burst'], { model: 'mon_mimic', scale: 3 });
+M('odd_sock', 'The Odd Sock', 'spirit', 'dun_lost_and_found', [27, 27], B, ['drain', 'shrink', 'summon'], { model: 'boss_odd_sock' });
+M('heap_of_unclaimed', 'The Heap of Unclaimed Things', 'mimic', 'dun_lost_and_found', [27, 27], B, ['slam', 'stomp', 'summon', 'burst'], { model: 'boss_heap_of_unclaimed' });
 M('madam_claimtag', 'Madam Claimtag', 'spirit', 'dun_lost_and_found', [27, 27], B, ['drain', 'shrink', 'fear_caw', 'summon', 'shadow_bolt'], { model: 'boss_lost_and_found', goods: ['vanishing_crumbs', 'golden_coupon'] });
 // The Grand Closing (25 raid), Vane Consolidated's flagship
 M('closing_guard', 'Closing-Time Guard', 'construct', 'raid_grand_closing', [26, 27], N, ['slam', 'headbutt', 'harden'], { model: 'mon_shutter_guard' });

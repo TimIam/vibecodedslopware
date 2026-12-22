@@ -27,6 +27,7 @@ export const BLOCKOUT_MODELS = new Set(['boss_forklift_wyrm', 'boss_freezerburn'
   'mon_bat', 'mon_frostling', 'mon_ghoul', 'mon_golem', 'mon_imp', 'mon_mimic', 'mon_rat', 'mon_skeleton', 'mon_slime', 'mon_sporeling',
   'mon_turnip', 'customer_adventurer', 'customer_disguised', 'customer_villager', 'staff_barker', 'staff_cashier', 'staff_guard',
   'staff_janitor', 'staff_stocker', 'reuse_endgame_boss', 'loot_crate', 'fix_cart',
+  'boss_odd_sock', 'boss_heap_of_unclaimed',      // tools/art/mon_bosses_lost.py
   // the finished monster pass (tools/art/monsters.py) covers every family model, so none of these need a stand-in now
   'mon_wolf', 'mon_boar', 'mon_crow', 'mon_wasp', 'mon_spider', 'mon_crab', 'mon_scarecrow', 'mon_shrunken', 'mon_repossessor', 'mon_bandit',
   'mon_vane_enforcer', 'mon_clockwork', 'mon_gremlin', 'mon_dustling', 'mon_wisp', 'mon_eel', 'mon_treant', 'mon_yeti', 'mon_drake',
