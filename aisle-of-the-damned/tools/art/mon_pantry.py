@@ -268,7 +268,10 @@ def mon_pantry_ghoul(m):
     m.bone('gull', Hc + V((0, -0.06, -0.06)), 'head'); m.ell(Hc + V((0, -0.115, -0.065)), (0.055, 0.03, 0.042), VIO, 'gull', fuse=None, mat='glow', sub=2)
     for sx in (1, -1):
         for a, e, rr in ((Hc + V((sx * 0.125, -0.06, 0.02)), J(sx * 0.14, -0.06, -0.01), 0.026), (Hc + V((sx * 0.12, -0.14, 0.03)), J(sx * 0.15, -0.16, -0.03), 0.018), (Hc + V((sx * 0.13, 0.01, 0.0)), J(sx * 0.135, 0.02, 0.0), 0.034)):
-            m.tube([a, a.lerp(e, 0.33), a.lerp(e, 0.67), e], [rr * 1.3, rr * 0.7, rr * 0.7, rr * 1.3], C('#a4566a'), fuse=None, mat=M_, n=6, sub=1, bones=['head', 'head', 'jaw', 'jaw'])
+            def wf(p, a=a, e=e):                                    # one string of cheek: skull at the top, jaw at the bottom, stretch between
+                k = min(1, max(0, (V(p) - a).dot(e - a) / max(1e-6, (e - a).length_squared))); return {'head': 1 - k, 'jaw': k}
+            with m.weights(wf):
+                m.tube([a, a.lerp(e, 0.33), a.lerp(e, 0.67), e], [rr * 1.3, rr * 0.8, rr * 0.8, rr * 1.3], C('#a4566a'), 'jaw', fuse=None, mat=M_, n=6, sub=1)
     for x, h, rr in ((-0.12, 0.05, 0.02), (-0.075, 0.09, 0.024), (-0.025, 0.04, 0.02), (0.03, 0.075, 0.022), (0.08, 0.045, 0.02), (0.12, 0.1, 0.024)):
         p = Hc + V((x, -0.27 + 3.6 * x * x, -0.01)); m.cone(p, p + V((0, -0.012, -h)), rr, rr * 0.3, TOOTH, 'head', n=5, mat=B_)
     for x, h, rr in ((-0.13, 0.08, 0.024), (-0.07, 0.06, 0.023), (-0.015, 0.1, 0.025), (0.05, 0.05, 0.022), (0.1, 0.11, 0.026)):
@@ -311,7 +314,7 @@ def mon_pantry_ghoul(m):
           vc=lambda u, v: mix(mix(PAP, PAPD, 0.5 * abs(math.sin(u * 31 + v * 4)) + 0.15 * v), C('#8c2430'), 0.75 if v > 0.9 else 0))
     for sx in (1, -1):
         m.tube([ap(0.5 + 0.49 * sx, 0.42), Q(0.1, 0.04, sx * 0.25), Q(0.14, 0.27, sx * 0.1, 0.08)], 0.014, TWINE, 'body', fuse=None, mat=PA, n=4, sub=3)
-        m.tube([ap(0.5 + 0.45 * sx, 0.0), Q(1.0, -0.1, sx * 0.17, 0.04), Q(1.0, 0.06, sx * 0.12, 0.1)], 0.014, TWINE, 'chest', fuse=None, mat=PA, n=4, sub=3)
+        m.tube([ap(0.5 + 0.45 * sx, 0.0), Q(0.98, -0.1, sx * 0.17, 0.02), Q(0.94, 0.03, sx * 0.15, 0.06), Q(0.8, 0.1, sx * 0.1, 0.0)], 0.014, TWINE, 'chest', fuse=None, mat=PA, n=4, sub=3)
 
     # ---- moves
     m.clip('idle', 2.8, lambda t: legs(m, {
