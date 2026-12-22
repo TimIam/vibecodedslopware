@@ -44,7 +44,7 @@ export class Shape {
       for (let m = 0; m < N; m++) this.quad(b0 + m * 2, b0 + m * 2 + 1, b0 + m * 2 + 3, b0 + m * 2 + 2);
     }
     // warts: flat drops of the other colour
-    for (let k = 0; k < spots; k++) { const u = Math.sqrt(0.06 + r() * 0.72), q = k * 2.4 + r() * 0.8, rr = R * u, sz = spotR * (0.5 + r() * 0.9) * (1.15 - u * 0.5); const m0 = this.m.clone(), sl = Math.atan2(yAt(u - 0.04) - yAt(u + 0.04), 0.08 * R); this.m.multiply(new THREE.Matrix4().makeTranslation(Math.sin(q) * rr, yAt(u), Math.cos(q) * rr)).multiply(new THREE.Matrix4().makeRotationY(q)).multiply(new THREE.Matrix4().makeRotationX(sl)); this.drop(0, -sz * 0.06, 0, sz, 0.42, pale, [0.5, 1, 1], R > 1 ? 9 : 6, R > 1 ? 3 : 1); this.m.copy(m0); }
+    for (let k = 0; k < spots; k++) { const u = Math.sqrt(0.06 + r() * 0.72), q = k * 2.4 + r() * 0.8, rr = R * u, sz = spotR * (0.5 + r() * 0.9) * (1.15 - u * 0.5); const m0 = this.m.clone(), sl = Math.atan2(yAt(u - 0.04) - yAt(u + 0.04), 0.08 * R); this.m.multiply(new THREE.Matrix4().makeTranslation(Math.sin(q) * rr, yAt(u), Math.cos(q) * rr)).multiply(new THREE.Matrix4().makeRotationY(q)).multiply(new THREE.Matrix4().makeRotationX(sl)); this.drop(0, -sz * 0.06, 0, sz, 0.42, pale, [0.5, 1, 1], R > 1 ? 9 : 8, R > 1 ? 3 : 2); this.m.copy(m0); }
     return this;
   }
   /** Half a ball, flattened: warts, pebbles, buttons. */
@@ -71,10 +71,10 @@ export class Shape {
     for (let i = 0; i < n - 1; i++) for (let s = 0; s < seg; s++) { const k = b + i * (seg + 1) + s; this.quad(k, k + 1, k + seg + 2, k + seg + 1); }
     return this;
   }
-  geometry(keep) {
+  geometry(keep, weld = true) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3)); g.setAttribute('aG', new THREE.Float32BufferAttribute(this.g, 3)); g.setIndex(this.i); g.computeVertexNormals();
     // the seam of a ring has two rows of points: give both the same normal
-    const P = g.attributes.position, N = g.attributes.normal, map = new Map(); for (let i = 0; i < P.count; i++) { const k = P.getX(i).toFixed(3) + ',' + P.getY(i).toFixed(3) + ',' + P.getZ(i).toFixed(3); const o = map.get(k); if (o === undefined) map.set(k, i); else { const d = N.getX(o) * N.getX(i) + N.getY(o) * N.getY(i) + N.getZ(o) * N.getZ(i); if (d > 0.25) { const x = N.getX(o) + N.getX(i), y = N.getY(o) + N.getY(i), z = N.getZ(o) + N.getZ(i), l = Math.hypot(x, y, z) || 1; N.setXYZ(o, x / l, y / l, z / l); N.setXYZ(i, x / l, y / l, z / l); } } }
+    if (weld) { const P = this.p, N = g.attributes.normal.array, map = new Map(), R = v => Math.round(v * 400) + 65536; for (let i = 0, n = P.length; i < n; i += 3) { const k = (R(P[i]) * 262144 + R(P[i + 1])) * 32768 + (R(P[i + 2]) & 32767), o = map.get(k); if (o === undefined) { map.set(k, i); continue; } if (N[o] * N[i] + N[o + 1] * N[i + 1] + N[o + 2] * N[i + 2] < 0.25) continue; const x = N[o] + N[i], y = N[o + 1] + N[i + 1], z = N[o + 2] + N[i + 2], q = Math.hypot(x, y, z) || 1; N[o] = N[i] = x / q; N[o + 1] = N[i + 1] = y / q; N[o + 2] = N[i + 2] = z / q; } }
     g.computeBoundingSphere(); return keep ? keep(g) : g;
   }
 }
