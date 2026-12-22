@@ -108,15 +108,16 @@ export function propMaterial(ctx, { inst = true, over = false } = {}) {
   const key = 'prop' + (inst ? 'i' : 's') + (over ? 'o' : ''), mine = made.get(ctx) || made.set(ctx, {}).get(ctx);
   return mine[key] ||= withLayer(skin(ctx, {
     key, cut: !inst && !over,
-    pars: 'varying vec4 vL; varying vec2 vU; varying vec3 vC0;',
-    vertex: /* glsl */`vL = aL0; vU = uv; vC0 = vec3(0.0);
+    pars: 'varying vec4 vL; varying vec2 vU; varying vec3 vC0; varying float vH;',
+    vertex: /* glsl */`vL = aL0; vU = uv; vH = position.y; vC0 = vec3(0.0);
       #ifdef USE_INSTANCING
         vC0 = instanceMatrix[3].xyz; vec2 fw = normalize(instanceMatrix[2].xz + 1e-5); transformed.y -= uCut * smoothstep(0.15, -0.45, dot(fw, uCam)) * max(aL0.w, 0.0);
       #endif
       if (aL0.x < -2.5) { float ph = vC0.x * 3.1 + vC0.z * 1.7 + position.x * 5.0 + position.z * 3.0; transformed.xz += vec2(sin(uTimeC * 9.0 + ph), cos(uTimeC * 7.3 + ph * 1.3)) * 0.018 * uv.y; transformed.y += sin(uTimeC * 13.0 + ph) * 0.02 * uv.y; }`,
     body: /* glsl */`
       if (vL.x > -0.5) { vec4 c = tC(vL.x, vU), n = tN(vL.x, vU); diffuseColor.rgb *= c.rgb; gU = vU; gB = n.xy; gR = vL.z * (0.55 + 0.5 * n.z); gH = n.w; } else gR = vL.z;
-      ${over ? '' : 'if (uCut > 0.02 && vCave.y > 1.0) { float f0 = vL.w < 0.0 ? -vL.w : 4.0, fd = smoothstep(f0, f0 + 1.8, vCave.y) * uCut; if (fd > caveHash(floor(gl_FragCoord.xy)) * 0.98 + 0.01) discard; }'}
+      ${inst || over ? '' : 'if (uCut > 0.02) { float lo = 1.0 - caveCut(vCaveN); if (vH > mix(40.0, 2.6 + caveNoise(vCave.xz * 3.0), smoothstep(0.1, 0.45, lo))) discard; }'}
+      ${over ? 'if (uCut < 0.5 && length(vViewPosition) < 2.3 + 0.35 * caveHash(floor(gl_FragCoord.xy))) discard;' : 'if (uCut > 0.02 && vCave.y > 1.0) { float f0 = vL.w < 0.0 ? -vL.w : 4.4, fd = smoothstep(f0, f0 + 2.4, vCave.y) * uCut; if (fd > caveHash(floor(gl_FragCoord.xy)) * 0.98 + 0.01) discard; }'}
       gE = diffuseColor.rgb * max(vL.y, 0.0);`,
     late: /* glsl */`
       if (vL.x < -2.5) { float h = vU.y; diffuseColor.rgb = vec3(0.0); gE = mix(mix(vec3(0.25, 0.3, 1.4), vec3(3.4, 1.15, 0.16), smoothstep(0.0, 0.22, h)), vec3(4.2, 2.6, 0.9), smoothstep(0.75, 0.25, h) * smoothstep(0.05, 0.3, h)) * vL.y; }
@@ -126,7 +127,7 @@ export function propMaterial(ctx, { inst = true, over = false } = {}) {
         vec2 bq = vec2(vU.x * 14.0, up * 9.0 - uTimeC * (0.25 + 0.2 * sd)); float bh = caveHash(floor(bq)); float bb = smoothstep(0.16, 0.05, length(fract(bq) - 0.5)) * step(0.86, bh) * step(up, 0.84);
         float lv = smoothstep(0.88, 0.84, up); vec3 lq = diffuseColor.rgb; gE = lq * vL.y * (shade * (0.55 + 0.6 * up) * lv + 0.08 + bb * 0.8) * (0.88 + 0.12 * sin(uTimeC * 1.3 + sd * 20.0)) + mix(lq, vec3(1.0), 0.5) * fr * 0.28 * vL.y; diffuseColor.rgb = lq * 0.12; }
       else if (vL.y < 0.0) {                                    // root with rot in its veins: light that crawls along the cracks of the bark
-        float a = caveNoise(vU * vec2(4.0, 1.4) + vCave.y * 0.4), v = smoothstep(0.075, 0.0, abs(a - 0.5)) * smoothstep(0.35, 0.65, caveNoise(vCave.xz * 0.5 + vCave.y * 0.35)); float pu = 0.35 + 0.65 * pow(0.5 + 0.5 * sin(uTimeC * 1.1 - vU.y * 1.5 + vCave.x * 0.3), 2.0); gE = vec3(0.62, 0.86, 0.10) * v * pu * -vL.y * 1.5; }`,
+        float a = caveNoise(vU * vec2(2.6, 0.9) + vCave.y * 0.25), v = smoothstep(0.085, 0.0, abs(a - 0.5)) * smoothstep(0.35, 0.65, caveNoise(vCave.xz * 0.5 + vCave.y * 0.35)); float pu = 0.35 + 0.65 * pow(0.5 + 0.5 * sin(uTimeC * 1.1 - vU.y * 1.5 + vCave.x * 0.3), 2.0); gE = vec3(0.62, 0.86, 0.10) * v * pu * -vL.y * 1.5; }`,
   }, { side: THREE.DoubleSide }));
 }
 // aL is declared here because only the vertex side has it (the cave's pars go into both).

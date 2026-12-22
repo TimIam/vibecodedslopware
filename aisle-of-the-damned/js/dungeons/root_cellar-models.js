@@ -5,9 +5,9 @@ import { JAR, FLAME } from './root_cellar-kit.js';
 const OAK = { c: '#4e3322', c2: '#8a6040', s: 'planks', g: 0.8 }, DARKOAK = { c: '#33211a', c2: '#5e4130', s: 'timber', g: 0.85 }, IRON = { c: '#38343a', c2: '#5c565c', s: 'iron', g: 0.55 }, BRASS = { c: '#b08030', c2: '#e0b050', s: 'brass', g: 0.35 };
 const WAX = { c: '#cdb888', c2: '#fff0c4', s: 'wax', g: 0.5, e: 0.25 }, GLASS = { c: '#1d3a24', c2: '#3f6a3a', g: 0.12 }, ROPE = { c: '#7d6238', c2: '#a8884e', s: 'cloth' };
 export const ROOT = { c: '#4a3626', c2: '#8c6c4a', s: 'bark', g: 0.9 }, ROOTPALE = { c: '#6d5440', c2: '#c8a884', s: 'bark', g: 0.8 }, ROOTROT = { c: '#3c2d22', c2: '#7a5c40', s: 'bark', g: 0.8, e: -1 };
-export const EARTH = { c: '#2a1c14', c2: '#4e3626', s: 'gnd_soil', g: 1 };
+export const EARTH = { c: '#3a261a', c2: '#6e4c34', s: 'gnd_soil', g: 1 };
 const BRICK = { c: '#6e3a28', c2: '#a8623e', s: 'stone_smooth', g: 0.95 }, STONE = { c: '#4e443c', c2: '#8a7a68', s: 'stone_block', g: 0.9 }, SPUD = [{ c: '#6a4626', c2: '#b98a52', s: 'hide', g: 0.75 }, { c: '#5e3c24', c2: '#a87446', s: 'hide', g: 0.75 }, { c: '#7a4a38', c2: '#c0805c', s: 'hide', g: 0.7 }, { c: '#7a5e30', c2: '#d0a866', s: 'hide', g: 0.7 }];
-const LIQ = ['#8fbe16', '#c8c020', '#e0962a', '#7fae22', '#c4384a', '#a8c828', '#d8a820'];
+const LIQ = ['#8fbe16', '#d0a020', '#e0822a', '#7fae22', '#c4384a', '#b0c028', '#d86a20', '#9a2a5a'];
 
 const pick = (b, a) => a[Math.floor(b.r() * a.length) % a.length], rr = (b, a, c) => a + b.r() * (c - a);
 /** A jar with something in it. h: height, R: radius, glow. */
@@ -23,7 +23,7 @@ export function candle(b, h = 0.2, R = 0.035, lit = true) {
 /** A candle stuck in a bottle, wax run down its neck. */
 export function bottle(b, h = 0.3) { b.lathe([[0.062, 0], [0.07, 0.015], [0.07, h * 0.55], [0.03, h * 0.74], [0.026, h * 0.98], [0.034, h]], 8, GLASS); b.lathe([[0.034, h * 0.72], [0.045, h * 0.8], [0.036, h * 1.02]], 7, WAX); b.at(0, h * 0.98, 0, null, 1, () => candle(b, rr(b, 0.09, 0.18), 0.024)); }
 export function potato(b, s = 1, eyes = 1, seg = 8) {
-  b.at(0, 0, 0, [rr(b, -0.5, 0.5), rr(b, 0, 6), rr(b, -0.5, 0.5)], s, () => b.lump(0.17, 0.125, 0.12, seg, pick(b, SPUD), { n: 0.16 }));
+  b.at(0, 0, 0, [rr(b, -0.5, 0.5), rr(b, 0, 6), rr(b, -0.5, 0.5)], s, () => b.lump(0.17, 0.125, 0.12, seg, pick(b, SPUD), { n: 0.1 }));
   for (let k = 0; k < eyes; k++) { const a = rr(b, -0.95, 0.95), e = rr(b, 0.15, 0.95), nx = Math.sin(a) * Math.cos(e), ny = Math.sin(e), nz = Math.cos(a) * Math.cos(e), q = 0.118 * s; b.eye(nx * q, ny * q, nz * q, nx, ny, nz, rr(b, 0.032, 0.05) * s); }
 }
 function onion(b, R, c = pick(b, [{ c: '#8a4a1e', c2: '#d8924a', g: 0.35, s: 'skin' }, { c: '#7a2440', c2: '#b85a78', g: 0.35, s: 'skin' }, { c: '#b8a888', c2: '#f0e6cc', g: 0.45, s: 'skin' }])) { b.lathe([[0.001, -R * 0.95], [R * 0.6, -R * 0.75], [R, -R * 0.05], [R * 0.72, R * 0.6], [R * 0.2, R * 0.98], [R * 0.1, R * 1.5]], 8, c); }
@@ -106,7 +106,10 @@ const knee = v => b => {
 function heap(b, n, W, D, H, seg = 8) {             // potatoes on a slope that comes down from the wall
   for (let k = 0; k < n; k++) { const t = Math.sqrt(b.r()), a = rr(b, -1, 1), x = a * W * (0.45 + 0.55 * t), z = -D * 0.5 + t * D, q = Math.max(0, 1 - Math.hypot(a * 0.72, t * 0.9)), s = rr(b, 0.85, 1.7); b.at(x, H * Math.pow(q, 0.8) + 0.07 * s, z, null, s, () => potato(b, 1, b.r() < 0.5 ? 1 : b.r() < 0.35 ? 2 : 0, seg)); }
 }
-function spudheap(b) { b.sink = 0.3; b.at(0, -0.1, -0.15, null, 1, () => b.lump(0.8, 0.62, 0.6, 10, EARTH, { n: 0.2, half: true })); heap(b, 19, 0.75, 1.15, 0.62); for (let k = 0; k < 4; k++) sprout(b, rr(b, -0.5, 0.5), 0.45, rr(b, -0.3, 0.2), rr(b, 0.3, 0.5)); }
+function over(b, n, A, B, C, z0, seg = 8) {          // potatoes packed over the front of a mound of those half sizes
+  for (let k = 0; k < n; k++) { const a = rr(b, -1.45, 1.45), e = Math.pow(b.r(), 1.25) * 1.45, s = rr(b, 1.0, 2.0), c = Math.cos(e); b.at(Math.sin(a) * c * A, Math.sin(e) * B, Math.cos(a) * c * C + z0, [0, a * 0.8, 0], s, () => potato(b, 1, b.r() < 0.5 ? 1 : b.r() < 0.3 ? 2 : 0, seg)); }
+}
+function spudheap(b) { b.sink = 0.3; b.at(0, -0.1, -0.15, null, 1, () => b.lump(0.8, 0.62, 0.6, 10, EARTH, { n: 0.2, half: true })); over(b, 24, 0.72, 0.52, 0.55, -0.15); heap(b, 6, 0.8, 1.2, 0.1); for (let k = 0; k < 4; k++) sprout(b, rr(b, -0.5, 0.5), 0.45, rr(b, -0.3, 0.2), rr(b, 0.3, 0.5)); }
 const SPROUT = { c: '#8a6a7a', c2: '#dcea9a', g: 0.5, e: 0.16, s: 'skin' };
 function sprout(b, x, y, z, h) { const a = rr(b, 0, 6.28), q = rr(b, 0.04, 0.14); b.tube([[x, y - 0.05, z, 0.022], [x + Math.cos(a) * q * 0.4, y + h * 0.4, z + Math.sin(a) * q * 0.4, 0.02], [x + Math.cos(a) * q, y + h * 0.8, z + Math.sin(a) * q, 0.017], [x + Math.cos(a) * q * 1.7, y + h, z + Math.sin(a) * q * 1.7, 0.022], [x + Math.cos(a) * q * 2, y + h * 0.95, z + Math.sin(a) * q * 2, 0.004]], 5, SPROUT); if (b.r() < 0.6) for (const s of [-1, 1]) b.blade([[x + Math.cos(a) * q, y + h * 0.8, z + Math.sin(a) * q, 0.01], [x + Math.cos(a) * q + Math.cos(a + s) * 0.07, y + h * 0.87, z + Math.sin(a) * q + Math.sin(a + s) * 0.07, 0.03], [x + Math.cos(a) * q + Math.cos(a + s) * 0.13, y + h * 0.82, z + Math.sin(a) * q + Math.sin(a + s) * 0.13, 0.004]], { c: '#6a7a48', c2: '#c0d878', e: 0.06, s: 'leaf' }); }
 const sprouts = v => b => { for (let k = 0; k < 6; k++) sprout(b, rr(b, -0.28, 0.28), 0.02, rr(b, -0.22, 0.22), rr(b, 0.16, v ? 0.5 : 0.34)); if (v) b.at(0, 0.06, 0, null, 0.9, () => potato(b, 1, 1)); b.lump(0.24, 0.05, 0.2, 7, EARTH, { n: 0.2, half: true }); };
@@ -134,13 +137,13 @@ function column(b) {                                  // one root as thick as a 
   for (let k = 0; k < 5; k++) { const a = rr(b, 0, 6.28), y = rr(b, 0.6, 1.8); b.at(Math.cos(a) * 0.86, y, Math.sin(a) * 0.86, [0, Math.PI / 2 - a, 0], 1.2, () => potato(b, 1, 2)); }
 }
 function mound(b) {                                   // the potato the others bow to
-  b.at(0, 0.0, 0, null, 1, () => b.lump(1.25, 0.42, 1.2, 14, EARTH, { n: 0.16, half: true })); b.at(0, 1.15, 0, [0.0, 0, 0.1], 1, () => b.lump(0.86, 1.02, 0.78, 22, { c: '#6a4626', c2: '#c0925a', s: 'hide', g: 0.75 }, { n: 0.13 }));
+  b.at(0, 0.0, 0, null, 1, () => b.lump(1.25, 0.42, 1.2, 14, EARTH, { n: 0.16, half: true })); b.at(0, 1.15, 0, [0.0, 0, 0.1], 1, () => b.lump(0.86, 1.02, 0.78, 22, { c: '#6a4626', c2: '#c0925a', s: 'gnd_sand', g: 0.75 }, { n: 0.09 }));
   for (const [a, y, r] of [[0, 0.42, 0.17], [0.55, 0.55, 0.11], [-0.6, 0.35, 0.13], [0.35, 0.05, 0.1], [-0.3, -0.02, 0.09], [0.95, 0.2, 0.09], [-1.1, 0.1, 0.1], [0.1, 0.78, 0.09], [-0.45, 0.72, 0.07], [2.4, 0.4, 0.12], [-2.5, 0.3, 0.1]]) { const c = Math.sqrt(1 - y * y * 0.8); b.eye(Math.sin(a) * c * 0.85, 1.15 + y * 0.98, Math.cos(a) * c * 0.78, Math.sin(a) * c, y, Math.cos(a) * c, r); }
   b.at(0.1, 2.0, 0, [0, 0, 0.1], 1, () => { b.lathe([[0.42, 0], [0.44, 0.03], [0.43, 0.13], [0.4, 0.14]], 16, BRASS); for (let k = 0; k < 7; k++) { const a = k * 0.9; b.at(Math.cos(a) * 0.42, 0.12, Math.sin(a) * 0.42, [0, -a, 0], 1, () => { b.tube([[0, 0, 0, 0.035], [0, 0.12, 0, 0.02], [0, 0.14, 0, 0.04]], 6, BRASS); b.at(0, 0.15, 0, null, 0.9, () => candle(b, 0.12, 0.026)); }); } });
   for (let k = 0; k < 15; k++) { const a = k * 0.42, q = rr(b, 1.0, 1.35), s = rr(b, 0.9, 1.5); b.at(Math.cos(a) * q, 0.12 * s, Math.sin(a) * q, null, s, () => potato(b, 1, b.r() < 0.6 ? 1 : 0)); } for (let k = 0; k < 7; k++) sprout(b, rr(b, -0.6, 0.6), rr(b, 0.5, 1.4), rr(b, 0.5, 0.75), 0.35);
 }
 function spudfall(b) {                                // the wall gave way and the harvest came through
-  b.sink = 1.2; b.at(0, -0.1, -0.9, null, 1, () => b.lump(1.9, 2.5, 1.9, 18, EARTH, { n: 0.14, half: true })); heap(b, 44, 1.75, 2.5, 2.3, 7);
+  b.sink = 1.2; b.at(0, -0.1, -0.9, null, 1, () => b.lump(1.9, 2.5, 1.9, 18, EARTH, { n: 0.14, half: true })); over(b, 74, 1.86, 2.42, 1.86, -0.9, 7); for (let k = 0; k < 16; k++) b.at(rr(b, -1.8, 1.8), 0.13, rr(b, 0.75, 1.5), null, rr(b, 0.9, 1.5), () => potato(b, 1, 1, 7));
   for (let k = 0; k < 12; k++) { const a = -1.5 + k * 0.27; b.at(Math.sin(a) * rr(b, 1.7, 2.1), Math.cos(a) * 2.4 + 0.3, -0.95, [rr(b, -0.4, 0.4), rr(b, -0.3, 0.3), -a], 1.25, () => b.box(0.28, 0.12, 0.22, { ...BRICK, k: rr(b, 0.8, 1.1) }, { warp: 0.03 })); }
   for (let k = 0; k < 6; k++) rootTo(b, [rr(b, -1.6, 1.6), 3.1, -0.9], [rr(b, -1.7, 1.7), rr(b, 0.1, 0.7), rr(b, 0.2, 1.1)], 0.13, 0.03, k % 2 ? ROOT : ROOTPALE, { wig: 0.35, sag: -0.35, seg: 6 }); for (let k = 0; k < 9; k++) sprout(b, rr(b, -1.2, 1.2), rr(b, 0.6, 1.8), rr(b, -0.2, 0.5), rr(b, 0.3, 0.6));
 }
@@ -149,7 +152,7 @@ function vat(b) {                                     // a vat as tall as a room
   for (let k = 0; k < N; k++) { const a = (k + 0.5) / N * 6.283, f = Math.cos(a - Math.PI / 2), open = f > 0.86, bent = f > 0.6, h = open ? rr(b, 0.35, 0.8) : H * rr(b, 0.93, 1.02); b.at(Math.cos(a) * R, 0, Math.sin(a) * R, [0, Math.PI / 2 - a, 0], 1, () => b.at(0, 0, 0, [bent ? rr(b, 0.1, 0.32) : 0.05, 0, bent ? rr(b, -0.12, 0.12) : 0], 1, () => b.box(R * 6.4 / N, h, 0.09, { ...OAK, k: rr(b, 0.8, 1.1) }, { b: 0.02 }))); }
   for (const y of [0.35, 1.35, 2.35]) { const p = [], q = R + 0.06 + y * 0.05; for (let i = 0; i <= 20; i++) { const a = 2.15 + i / 20 * 5.12; p.push([Math.cos(a) * q, y, Math.sin(a) * q, 0.035]); } const e = p.at(-1), s = p[0]; p.push([e[0] + 0.25, y - 0.12, e[2] + 0.35, 0.03]); p.unshift([s[0] - 0.2, y + 0.2, s[2] + 0.3, 0.03]); b.tube(p, 5, IRON); }
   b.at(0, 1.55, 0, null, 1, () => disc(b, R * 0.99, 0, BRINE, 22)); b.at(0, 0.1, 0, null, 1, () => b.lathe([[R * 0.97, 0], [R * 0.97, 1.44]], 20, { ...BRINE, c: '#4a6a08', c2: '#b8d020', e: 0.6 }));
-  b.sheet(6, 9, (i, j) => { const x = (i - 0.5) * (0.95 + j * 1.2), y = j < 0.35 ? 1.52 - j * 0.9 : Math.max(0.03, 1.2 * Math.pow(1 - (j - 0.35) / 0.4, 1.4) * (j < 0.75 ? 1 : 0) + 0.035), z = R * 0.8 + j * 1.55; return [x + Math.sin(j * 9) * 0.03, y, z + (1 - Math.pow(Math.abs(i - 0.5) * 2, 2)) * 0.35, x, -j, 1 - j]; }, { ...BRINE, e: 0.8 }, { flip: true });
+  b.sheet(6, 9, (i, j) => { const x = (i - 0.5) * (0.95 + j * 1.2), y = j < 0.35 ? 1.52 - j * 0.9 : Math.max(0.03, 1.2 * Math.pow(Math.max(0, 1 - (j - 0.35) / 0.4), 1.4) + 0.035), z = R * 0.8 + j * 1.55; return [x + Math.sin(j * 9) * 0.03, y, z + (1 - Math.pow(Math.abs(i - 0.5) * 2, 2)) * 0.35, x, -j, 1 - j]; }, { ...BRINE, e: 0.8 }, { flip: true });
   for (let k = 0; k < 9; k++) b.at(rr(b, -1, 1), k < 5 ? 1.6 : 0.09, k < 5 ? rr(b, -1, 1) : rr(b, 1.9, 2.7), [0, rr(b, 0, 6), rr(b, -0.2, 0.2)], 1.8, () => pickle(b));
   for (let k = 0; k < 5; k++) rootTo(b, [rr(b, -1.7, 1.7), 3.6, -1.3], [(k % 2 ? 1 : -1) * rr(b, 1.4, 1.9), 0, rr(b, 0.3, 1.4)], 0.2, 0.07, ROOTROT, { wig: 0.4, sag: -0.4, seg: 7, n: 12 });
 }
@@ -157,7 +160,7 @@ function shrine(b) {                                  // somebody has been prayi
   b.sink = 0.8; const CLOTH = { c: '#4a1820', c2: '#8a2c34', s: 'cloth', g: 0.95 };
   b.box(1.7, 0.42, 0.85, OAK); b.at(0, 0.42, -0.1, null, 1, () => b.box(1.05, 0.36, 0.6, DARKOAK)); b.at(0, 0.78, -0.1, null, 1, () => b.box(0.62, 0.05, 0.64, CLOTH));
   b.sheet(6, 5, (i, j) => { const x = (i - 0.5) * 0.7, d = j * 5; return [x, d < 1 ? 0.835 : 0.835 - (d - 1) * 0.17, d < 1 ? -0.1 + d * 0.33 : 0.23 + Math.sin(i * 12) * 0.02 * d + (d > 2.9 ? 0.0 : 0), x, -d * 0.2, 1 - j * 0.6]; }, CLOTH, { flip: true });
-  b.at(0, 1.06, -0.08, null, 1, () => { b.lump(0.24, 0.27, 0.2, 14, { c: '#8a5e34', c2: '#e0b478', s: 'hide', g: 0.6 }, { n: 0.12 }); b.eye(0, 0.07, 0.19, 0, 0.2, 1, 0.075); b.eye(-0.13, -0.02, 0.15, -0.6, 0, 0.8, 0.04); b.eye(0.14, 0.02, 0.14, 0.7, 0.05, 0.75, 0.045); b.at(0, 0.23, 0, null, 1, () => { b.lathe([[0.12, 0], [0.13, 0.05], [0.11, 0.06]], 10, BRASS); for (let k = 0; k < 5; k++) { const a = k * 1.257; b.tube([[Math.cos(a) * 0.12, 0.04, Math.sin(a) * 0.12, 0.02], [Math.cos(a) * 0.14, 0.13, Math.sin(a) * 0.14, 0.004]], 4, BRASS); } }); });
+  b.at(0, 1.06, -0.08, null, 1, () => { b.lump(0.24, 0.27, 0.2, 14, { c: '#8a5e34', c2: '#e0b478', s: 'gnd_sand', g: 0.6 }, { n: 0.12 }); b.eye(0, 0.07, 0.19, 0, 0.2, 1, 0.075); b.eye(-0.13, -0.02, 0.15, -0.6, 0, 0.8, 0.04); b.eye(0.14, 0.02, 0.14, 0.7, 0.05, 0.75, 0.045); b.at(0, 0.23, 0, null, 1, () => { b.lathe([[0.12, 0], [0.13, 0.05], [0.11, 0.06]], 10, BRASS); for (let k = 0; k < 5; k++) { const a = k * 1.257; b.tube([[Math.cos(a) * 0.12, 0.04, Math.sin(a) * 0.12, 0.02], [Math.cos(a) * 0.14, 0.13, Math.sin(a) * 0.14, 0.004]], 4, BRASS); } }); });
   // rays of cutlery behind its head
   for (let k = 0; k < 11; k++) { const a = -1.35 + k * 0.27; b.at(0, 1.12, -0.32, [0, 0, -a], 1, () => b.at(0, 0.32, 0, null, 1, () => { b.tube([[0, 0, 0, 0.014], [0, 0.42, 0, 0.011]], 5, BRASS); if (k % 2) b.at(0, 0.44, 0, null, 1, () => b.lump(0.045, 0.07, 0.015, 7, BRASS, { n: 0 })); else for (const s of [-1, 0, 1]) b.tube([[s * 0.02, 0.4, 0, 0.008], [s * 0.026, 0.53, 0, 0.005]], 4, BRASS); })); }
   for (let k = 0; k < 17; k++) { const s = k % 2 ? 1 : -1, w = k < 9 ? rr(b, 0.32, 0.5) : rr(b, 0.55, 0.8), y = k < 9 ? 0.78 : 0.42; b.at(s * w, y, k < 9 ? rr(b, -0.3, 0.1) : rr(b, -0.3, 0.33), null, rr(b, 0.9, 1.3), () => candle(b, rr(b, 0.08, 0.34), rr(b, 0.03, 0.05))); }
