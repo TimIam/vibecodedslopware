@@ -5,7 +5,7 @@ grain or course, V up) and paint per corner: hue drift, a warm top and a dirty f
 with a cool shadow. Material names follow docs/ART-2.md: srf_<surface> (UV) and srfw_<surface> (projected), glow_*,
 glass_*. Blender space: Z up, the front is -Y, 1 unit = 1 m.
 """
-import bpy, bmesh, math, os, random, subprocess, tempfile, zlib
+import bpy, bmesh, contextlib, math, os, random, subprocess, tempfile, zlib
 from mathutils import Vector, Matrix, Euler, noise
 from mathutils.bvhtree import BVHTree
 
@@ -110,7 +110,7 @@ class B:
         s.bm = bmesh.new()
         s.col = s.bm.loops.layers.float_color.new('Col')
         s.uv = s.bm.loops.layers.uv.new('UVMap')
-        s.noao = s.bm.faces.layers.int.new('noao')
+        s.noao = s.bm.faces.layers.int.new('noao')                         # 1: the bake does not see it (hidden pieces, see quiet), 2: only the bake sees it (see ghost)
         s.nolid = s.bm.faces.layers.int.new('nolid')                       # shells close_shells leaves open: something else shuts them
         s.mats = []
         s.glow = {}                                                         # glow material -> strength, for this model only
@@ -118,8 +118,10 @@ class B:
         s.stack = [Matrix.Identity(4)]
         s.seed = zlib.crc32(name.encode()) % 100000
         s.rnd = random.Random(s.seed)
+        noise.seed_set(WOBBLE.get(name, WOBBLE['']))                         # Blender seeds noise_vector from the clock: every build bent its timbers another way
         s.dirtcol = srgb(dirt)
         s.sharp = []
+        s.trim = 0                                                          # drop the undersides that rest on something, of parts up to this many metres (see resting)
         s.capture = None
 
     # ---- transforms
@@ -153,7 +155,7 @@ class B:
         if not faces:
             return faces
         mi = s._mi(P_.mat)
-        vs = {v for f in faces for v in f.verts}
+        vs = uniq(v for f in faces for v in f.verts)
         zs = [v.co.z for v in vs]
         z0, z1 = min(zs), max(zs); sp = max(1e-5, z1 - z0)
         j = 1 + (s.rnd.random() * 2 - 1) * P_.jit
@@ -194,16 +196,16 @@ class B:
                     c = mix(c, s.dirtcol, clamp(d, 0, 0.85))
                 l[s.col] = (*c, 1.0)
         # sharp edges where the surface really turns
-        for e in {e for f in faces for e in f.edges}:
+        for e in uniq(e for f in faces for e in f.edges):
             lf = [f for f in e.link_faces if f in fs]
             if len(lf) == 2 and lf[0].normal.dot(lf[1].normal) < cosc:
                 s.sharp.append(e)
         return faces
 
     # ---- surfaces
-    def surf(s, nu, nv, f, paint, cu=False, crease=48, out=None, uvm=None, swap=False, flip=False, thick=0.0, t=None, rim=None, uvo=None):
+    def surf(s, nu, nv, f, paint, cu=False, crease=48, out=None, uvm=None, swap=False, flip=False, thick=0.0, t=None, rim=None, uvo=None, ghost=False):
         """A grid surface f(u, v) -> point, u and v in 0..1. cu: closed in u. out: a local point it faces away from
-        (default its middle), 'up', or None with flip. thick: a second skin that far behind, with rims."""
+        (default its middle), 'up', or None with flip. thick: a second skin that far behind, with rims (ghost: for the bake only)."""
         M = s.stack[-1]
         nuv = nu if cu else nu + 1
         pts = [[M @ Vector(f(i / nu, j / nv)) for i in range(nuv)] for j in range(nv + 1)]
@@ -310,6 +312,9 @@ class B:
                 strip([r[0] for r in vs], [r[0] for r in bv]); strip([r[-1] for r in vs], [r[-1] for r in bv])
             s.paint(bf, rim.but(grad=(0.6, 0.7)) if rim else paint.but(grad=(paint.grad[0] * 0.7, paint.grad[1] * 0.72), up=None), crease)
             s.paint(rims, rim or paint, crease)
+            if ghost:
+                for fc in bf + rims:
+                    fc[s.noao] = 2
         s.paint(fs, paint, crease, ts)
         return vs, fs
 
@@ -470,7 +475,7 @@ class B:
             if flat is not None and q.z < flat:
                 q.z = flat
             v.co = M @ q
-        fs = list({f for v in vs for f in v.link_faces})
+        fs = uniq(f for v in vs for f in v.link_faces)
         return s.paint(fs, paint, crease)
 
     def slab(s, pts, z0, z1, paint, bev=0.02, side=None, back=True):
@@ -579,11 +584,11 @@ class B:
                 fc.normal_update()
                 out.append(fc)
             # flat neighbours become one face again, so the normals and the paint are clean
-            es = [e for e in {e for f in out for e in f.edges} if len(e.link_faces) == 2 and e.link_faces[0].normal.dot(e.link_faces[1].normal) > 0.9998]
+            es = [e for e in uniq(e for f in out for e in f.edges) if len(e.link_faces) == 2 and e.link_faces[0].normal.dot(e.link_faces[1].normal) > 0.9998]
             if es:
-                keep = set(v for f in out for v in f.verts)
+                keep = uniq(v for f in out for v in f.verts)
                 bmesh.ops.dissolve_edges(s.bm, edges=es, use_verts=False)
-                out = list({f for v in keep if v.is_valid for f in v.link_faces})
+                out = uniq(f for v in keep if v.is_valid for f in v.link_faces)
             s.boxuv(out)
             s.paint(out, pt, 40)
 
@@ -602,7 +607,7 @@ class B:
         bm = s.bm
         bm.verts.ensure_lookup_table(); bm.faces.ensure_lookup_table()
         glow = {i for i, m in enumerate(s.mats) if m.startswith('glass_')}
-        solid = [f for f in bm.faces if f.material_index not in glow]
+        solid = [f for f in bm.faces if f.material_index not in glow and f[s.noao] != 1]
         vi = {v: i for i, v in enumerate(bm.verts)}
         tree = BVHTree.FromPolygons([v.co.copy() for v in bm.verts], [[vi[v] for v in f.verts] for f in solid])
         rr = random.Random(5)
@@ -617,7 +622,8 @@ class B:
             f.normal_update()
         for v in bm.verts:
             v.normal_update()
-        for f in bm.faces:
+        first = [bm.faces[i] for i in BAKE.get(s.name, ()) if i < len(bm.faces)]
+        for f in uniq(first + list(bm.faces)):
             gl = f.material_index in skip
             for l in f.loops:
                 c = l[s.col]
@@ -645,6 +651,59 @@ class B:
                     c = [clamp(c[i] * max(0.12, k[i]) * e) for i in range(3)]
                 l[s.col] = (lin(c[0]), lin(c[1]), lin(c[2]), 1.0)
 
+    @contextlib.contextmanager
+    def quiet(s):
+        """Add hidden pieces without using up the model's dice: everything built after them keeps its colours and places."""
+        st, had = s.rnd.getstate(), set(s.bm.faces)
+        yield
+        s.rnd.setstate(st)
+        for f in s.bm.faces:
+            if f not in had:
+                f[s.noao] = 1
+
+    def burn(s, n):
+        """Roll the dice a removed piece used to roll (see quiet)."""
+        for _ in range(n):
+            s.rnd.random()
+
+    @contextlib.contextmanager
+    def ghost(s):
+        """Pieces that shade their neighbours in the bake and are then thrown away."""
+        had = set(s.bm.faces)
+        yield
+        for f in s.bm.faces:
+            if f not in had:
+                f[s.noao] = 2
+
+    def resting(s, gap=0.05):
+        """Undersides lying on the ground or on another part, and what is buried deeper than `gap`: neither the eye nor
+        the shadow map needs them."""
+        s.bm.normal_update(); tree = BVHTree.FromBMesh(s.bm); out = []
+        big, seen = set(), set()                                                   # a large part's own underside is what casts its shadow
+        for f0 in s.bm.faces:
+            if f0 in seen:
+                continue
+            isl, stack = [], [f0]; seen.add(f0)
+            while stack:
+                f = stack.pop(); isl.append(f)
+                for g in (g for e in f.edges for g in e.link_faces if g not in seen):
+                    seen.add(g); stack.append(g)
+            P3 = [v.co for f in isl for v in f.verts]
+            if max(max(p[i] for p in P3) - min(p[i] for p in P3) for i in range(3)) > s.trim:
+                big.update(isl)
+        for f in s.bm.faces:
+            if f in big:
+                continue
+            if all(v.co.z < -gap for v in f.verts):
+                out.append(f); continue
+            if f.normal.z > -0.9:
+                continue
+            c = f.calc_center_median()
+            if all(v.co.z < 0.12 for v in f.verts) or all(tree.ray_cast(c.lerp(v.co, 0.8) + Vector((0, 0, -1e-3)), Vector((0, 0, -1)), gap)[0] is not None for v in f.verts):
+                out.append(f)
+        print(f'LIDS {s.name}: {sum(len(f.verts) - 2 for f in out)} triangles rest on something, dropped', flush=True)
+        return out
+
     def open_ok(s, faces):
         if isinstance(faces, tuple):                                               # surf gives (rows of verts, faces)
             faces = faces[1]
@@ -654,7 +713,8 @@ class B:
 
     def floor(s, w, y0, y1, x=0.0, z=0.09):
         """A floor nobody sees, facing down, for buildings put together from one-sided walls (see close_shells)."""
-        s.ngon([(x - w / 2, y0, z), (x + w / 2, y0, z), (x + w / 2, y1, z), (x - w / 2, y1, z)], P(s.mats[0], '#3a322a', dirt=0), out=(0, 0, -1))
+        with s.quiet():
+            s.ngon([(x - w / 2, y0, z), (x + w / 2, y0, z), (x + w / 2, y1, z), (x - w / 2, y1, z)], P(s.mats[0], '#3a322a', dirt=0), out=(0, 0, -1))
 
     def close_shells(s, area=0.15, lift=0.07):
         """Give every open shell a downward underside, never seen but drawn into the shadow map: three.js casts shadows
@@ -694,13 +754,17 @@ class B:
                     nr += p.cross(q) * 0.5
                 if isl[0][s.nolid] or nr.z > -area or s.mats[isl[0].material_index].startswith('glass_'):
                     continue
-                todo.append((isl[0].material_index, P3, [v.co for v in {v for f in isl for v in f.verts}], nr.normalized()))
+                todo.append((isl[0].material_index, P3, [v.co for v in uniq(v for f in isl for v in f.verts)], nr.normalized()))
+        lids = []
         for mi, P3, body, nr in todo:
+            foot = [p for p in P3 if p.z < 0.25]
+            if len(foot) >= 3 and max(p.z for p in P3) > 0.6:                      # a vault: only its floor, never its open front (a wall stands in there)
+                P3 = [Vector((p.x, p.y, lift)) for p in foot]; nr = Vector((0, 0, -1))
             i = 1                                                                  # drop the points an edge can do without
             while i < len(P3) and len(P3) > 5:
                 p, q, r = P3[i - 1], P3[i], P3[(i + 1) % len(P3)]
                 d = r - p
-                if (q - p).cross(d).length < 0.05 * d.length:
+                if (q - p).cross(d).length < (0.09 if s.trim else 0.05) * d.length:
                     del P3[i]
                 i += 1
             k = len(P3)
@@ -724,6 +788,17 @@ class B:
                 f.material_index = mi; f.smooth = True
                 for l in f.loops:
                     l[s.col] = (0.06, 0.05, 0.05, 1.0)
+            lids += fs
+        # a lid is for the shadow map only: drop every piece the game camera (38 degrees up, any side) could see
+        bm.normal_update(); tree = BVHTree.FromBMesh(bm); gone = []
+        dirs = [Vector((math.cos(tau * a / 24) * math.cos(e), math.sin(tau * a / 24) * math.cos(e), math.sin(e))) for a in range(24) for e in (0.55, 0.67)]
+        for f in lids:
+            q = f.calc_center_median(); pts = [q] + [q.lerp(v.co, k) for v in f.verts for k in (0.5, 0.9)]
+            if any(f.normal.dot(d) > 0.02 and tree.ray_cast(p + d * 0.01, d)[0] is None for d in dirs for p in pts):
+                gone.append(f)
+        if gone:
+            print(f'LIDS {s.name}: {len(gone)} of {len(lids)} pieces could be seen, dropped ({sum(f.calc_area() for f in gone):.2f} m2)', flush=True)
+            bmesh.ops.delete(bm, geom=gone, context='FACES')
         return len(todo)
 
     def finish(s, rays=28, ao=0.72):
@@ -738,7 +813,20 @@ class B:
         for f in s.bm.faces:
             if len(f.verts) > 4:
                 pass
+        turned = TURN.get(s.name, {}); s.bm.faces.index_update()
+        for f, k in [(f, turned[f.index]) for f in s.bm.faces if f.index in turned]:
+            L = list(f.loops); L = L[k:] + L[:k]; at = [(l[s.col].copy(), l[s.uv].uv.copy()) for l in L]; vs = [l.vert for l in L]
+            sm, mi = f.smooth, f.material_index
+            s.bm.faces.remove(f); g = s.bm.faces.new(vs); g.smooth, g.material_index = sm, mi
+            for l, (c, u) in zip(g.loops, at):
+                l[s.col] = c; l[s.uv].uv = u
+        gone = [f for f in s.bm.faces if f[s.noao] == 2]
+        if gone:
+            bmesh.ops.delete(s.bm, geom=gone, context='FACES')
+        spare = s.resting() if s.trim else []
         s.close_shells()
+        if spare:
+            bmesh.ops.delete(s.bm, geom=[f for f in spare if f.is_valid], context='FACES')
         me = bpy.data.meshes.new(s.name)
         s.bm.to_mesh(me); s.bm.free()
         for m in s.mats:
@@ -758,6 +846,25 @@ class B:
 
 
 _SC = {}
+# Corners shared by flat neighbours take the shade of whichever face is baked first. These go first (by index), in this order,
+# so the two warehouses keep the shading they were accepted with.
+BAKE = {
+    'bld_vane_warehouse': [13, 17, 19, 40, 46, 48, 49, 73, 82, 83, 84, 88, 136, 138, 163, 186, 199, 229, 622, 3691, 5, 6, 22, 24, 27, 33, 34, 68, 74, 89, 140, 158, 164, 170, 4, 8, 9, 56, 61, 66, 69, 78, 92, 110, 111, 147, 152, 47, 64, 80, 86, 112],
+    'bld_vane_warehouse_b': [25, 31, 39, 40, 45, 47, 68, 73, 74, 78, 81, 82, 83, 86, 88, 136, 151, 157, 163, 191, 217, 223, 233, 1581, 6, 7, 22, 24, 42, 76, 89, 143, 158, 173, 184, 219, 225, 1, 9, 21, 62, 66, 69, 87, 92, 110, 111, 152, 154, 56, 65, 80, 138, 57],
+}
+WOBBLE = {'': 1797893447, 'bld_house_mosskin_b': 1797893583}              # the seeds the accepted models were made with
+
+
+# The corner a many-sided face starts from decides how it is cut into triangles, and so how its shade runs: {face: corner}.
+TURN = {
+    'bld_vane_warehouse': {16: 1, 30: 2, 80: 2, 82: 1, 143: 3, 212: 1, 3383: 4, 3411: 4},
+    'bld_vane_warehouse_b': {16: 1, 30: 2, 80: 2, 82: 1, 143: 3, 212: 1},
+}
+
+
+def uniq(xs):
+    """Each thing once, in order. A Python set of mesh parts comes out in a different order every run, and the model with it."""
+    return list(dict.fromkeys(xs))
 
 
 def clear_scene():

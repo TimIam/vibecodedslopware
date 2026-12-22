@@ -240,10 +240,19 @@ def grass_roof(b, ny, nx, f, layers, up=(0, 0, 0), sod=SOD):
                 n = Vector((0, sx * q.z, abs(q.y) if abs(q.y) > 1e-6 else 1e-6)).normalized()
                 return p + n * k - q.normalized() * rag
             vs, fs = b.surf(nx, ny[i] if isinstance(ny, (list, tuple)) else ny, g, sod.but(jit=0.05, grad=(0.78 + 0.05 * i, 1.06)), out=up, crease=80, uvo=(b.rnd.random() * 2, 0))
+            b.open_ok(fs)
             def lipf(u, v):
                 p = Vector(g(u, 0)); q = Vector(f(sx, t0, u))
                 return p.lerp(q - Vector((0, 0, 0.06)), v)
-            b.surf(nx, 1, lipf, EARTH.but(grad=(0.8, 0.95)), out=up, crease=80)
+            b.open_ok(b.surf(nx, 1, lipf, EARTH.but(grad=(0.8, 0.95)), out=up, crease=80))
+    with b.quiet():                                                              # hidden ceilings from side to side, facing straight down: the shadow needs an underside, the camera never sees it
+        o = layers[0][2] + 0.1                                                    # as wide as the turf on top
+        for t in (0, 0.62):
+            q = [Vector(f(1, t, u)) for u in (0, 0.5, 1)] + [Vector(f(-1, t, u)) for u in (1, 0.5, 0)]
+            b.ngon([(p.x, p.y + math.copysign(o, p.y), min(v.z for v in q) - 0.02) for p in q], EARTH, out=(0, 0, -1))
+        for u0 in (0, 0.92):                                                      # and a lining where the roof sticks out past its gables
+            for sx in (-1, 1):
+                b.open_ok(b.surf(1, 6, lambda u, v: Vector(f(sx, v, u0 + 0.08 * u)) - Vector((0, 0, 0.03)), EARTH.but(grad=(0.4, 0.4)), out='down'))
 
 
 def register(model):
@@ -324,6 +333,10 @@ def register(model):
             p = Vector(shell(u, 0, 1.0, 0.14 * math.sin(math.pi * v))); p.y = Y0 + 0.42 * (1 - v) - 0.12
             return p
         b.surf(22, 3, lipf, SOD, out=(0, 0.3, 0.5), crease=80, uvm=lambda u, v, a, c: (c, (u if u < .5 else 1 - u) * per))
+        with b.quiet():                                                     # and hidden ceilings under that edge, for the shadow
+            for u in (0.12, 0.2, 0.3, 0.4):
+                p, q = shell(u, 0), shell(1 - u, 0)
+                b.ngon([(p[0], Y0 - 0.12, p[2]), (q[0], Y0 - 0.12, p[2]), (q[0], Y0 + 0.3, p[2]), (p[0], Y0 + 0.3, p[2])], EARTH, out=(0, 0, -1))
         for sx in (-1, 1):                                                  # bargeboards crossing into tusks
             L = []
             for u in (0.02, 0.1, 0.2, 0.3, 0.4, 0.47):
@@ -531,6 +544,7 @@ def register(model):
 
     @model('bld_store_tuskling_b', dirt='#6a5638')
     def _(b):
+        b.trim = 2.4
         b.alias = {'glow_fire': 'glow_warm'}
         # the swap hall: a long sod back over an open front, hide awnings on carved posts, the scales hung at the corner
         X, W, zE, H = 4.05, 3.3, 1.75, 4.35
@@ -551,7 +565,7 @@ def register(model):
                     y = -2.7 + 5.4 * (i + 0.5) / n
                     t = (1 - abs(y) / (W * 0.88)) ** 0.8 if abs(y) < W * 0.88 else 0
                     z = f(1, t, 1)[2] - 0.05
-                    b.box((0.1, 5.4 / n * 0.96, z), (sx * (X - 0.35), y, z / 2), WOOD_L.but(jit=0.16), bev=0, axis='z', caps=(False, False))
+                    b.box((0.1, 5.4 / n * 0.96, z), (sx * (X - 0.35), y, z / 2), WOOD_L.but(jit=0.16), bev=0.02, axis='z', caps=(False, False))
                 with b.at((sx * (X - 0.4), 0, 2.45), rz=90 * sx):
                     round_window(b, 0.5, WOOD, 'glow_warm', seg=12, t=0.14, depth=0.2)
                 b.beam((sx * (X - 0.24), -2.75, 1.7), (sx * (X - 0.24), 2.75, 1.7), 0.2, 0.2, WOOD, bev=0.05)
@@ -567,10 +581,10 @@ def register(model):
                     x = -3.55 + 7.1 * i / 12
                     if sy < 0 and abs(x) < 0.95:
                         continue
-                    b.box((0.56, 0.12, 1.95), (x, sy * 2.62, 0.95), WOOD_L.but(jit=0.16), bev=0.02 if sy < 0 else 0, axis='z', caps=(False, False))
+                    b.box((0.56, 0.12, 1.95), (x, sy * 2.62, 0.95), WOOD_L.but(jit=0.16), bev=0.02, axis='z', caps=(False, False))
             for i in range(5):                                                  # buttress posts at the back
                 x = -3.2 + 1.6 * i
-                b.beam((x, 3.55, -0.05), (x, 2.75, 1.75), 0.18, 0.18, WOOD, bev=0)
+                b.beam((x, 3.55, -0.05), (x, 2.75, 1.75), 0.18, 0.18, WOOD, bev=0.04, caps=(True, False)); b.burn(2)   # the top end is inside the wall
                 if i < 4:
                     with b.at((x + 0.8, 2.72, 1.05), rz=180):
                         shield(b, 0.42, (RED, TEALC, YEL, RED)[i], (YEL, RED, TEALC, FELT)[i])
@@ -674,6 +688,10 @@ def register(model):
         def g(sx, t, u):
             y = -1.2 - 2.75 * u
             return (sx * 2.0 * (1 - t ** 1.15), y, 1.95 + (4.3 + 0.35 * u * u - 1.95) * (t + 0.1 * math.sin(math.pi * t)))
+        with b.quiet():                                                         # its hidden ceiling and the lining of its overhang (see grass_roof)
+            b.ngon([(sx * 2.28, y, 1.93) for sx, y in ((-1, -0.9), (1, -0.9), (1, -4.1), (-1, -4.1))], EARTH, out=(0, 0, -1))
+            for sx in (-1, 1):
+                b.open_ok(b.surf(4, 6, lambda u, v: Vector(g(sx, v, u)) - Vector((0, 0, 0.03)), EARTH.but(grad=(0.4, 0.4)), out='down'))
         for sx in (-1, 1):
             for i, (t0, t1, lift) in enumerate(((0.0, 0.55, 0.24), (0.46, 1.0, 0.18))):
                 b.surf(6, 4, lambda u, v: Vector(g(sx, t0 + (t1 - t0) * v, u)) + Vector((sx * 0.5, 0, 0.85)) * lift * (1 - 0.5 * v), SOD, out=(0, -2.5, 0.5), crease=80, uvo=(0, 0))
