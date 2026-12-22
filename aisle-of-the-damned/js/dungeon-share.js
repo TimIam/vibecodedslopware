@@ -113,14 +113,18 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
     if (!canEnter(o)) return no('That is an Overtime run, and Overtime is not open to you yet.');
     if (G.mode === 'dungeon') return no('Leave this dungeon first.');
     if (G.mode !== 'field' && G.mode !== 'town') return no('Step outside first.');
+    if (Net.isOnline?.() && G.char.ruleset === 'pvp' && !atDoor(o)) return no(`On a PvP server you walk in at the door. The way to ${dname(o.did)}: ${doorOf(o.did)}.`);      // the server lets nobody through a door they are not at
     if (!G.hero?.alive || G.pvp?.active || G.inCombat()) return no('Not in the middle of a fight.');
     return enterRun(o);
   }
+  const atDoor = o => G.interactables().some(i => (i.dungeon === o.did || (i.kind === 'cellar' && o.did === 'dun_root_cellar')) && Math.hypot(i.x - G.hero.x, i.z - G.hero.z) < 8);
+  const doorOf = did => { const z = W.DUNGEON[did]?.entrances?.[0]; return did === 'dun_root_cellar' || !W.ZONE[z] ? 'Brindlemarket' : W.ZONE[z].name; };
   function enterRun(o) {
     if (o.v !== PROTO) { o.no = true; say(`${o.name} is playing another version of the game. Reload the page (both of you) to play together.`, 'warn'); return { ok: false, reason: 'version' }; }
     G.enter('dungeon', { dungeon: o.did, seed: o.seed, overtime: o.ot, run: o, card: true });
     return { ok: live(), run: o.run };
   }
+  const where = o => `${dname(o.did)}${o.ot ? ' (Overtime)' : ''}`;
   const dismiss = run => { const o = heard.get(run); if (o) o.no = true; };
 
   // ---------------------------------------------------------------- doors
@@ -581,6 +585,7 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
     pl.seen = now(); pl.hidden = !!p.hd;
     if (s === R.host) R.heardHost = now();
     if (R.inbox.length < 200) R.inbox.push([id, p]);
+    if (hidden && timers) queueMicrotask(alive);        // timers in a hidden page run once a second; what arrives does not wait for them
   }
   function read(id, p) {
     if (!p || typeof p !== 'object') return;
@@ -836,6 +841,15 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
 
   // ---------------------------------------------------------------- a page nobody looks at
   // Its frames stop, so it gives the monsters away and then keeps its own hero going a few times a second.
+  // The page is closing: the others get the monsters and hear goodbye. Should it come back, this dungeon is our own.
+  function quit() {
+    if (!live()) return;
+    const mates = [...R.units.values()], w = R.w;
+    bye();
+    for (const e of w.ents) if (e.kind === 'monster') mine(e);
+    for (const h of w.hazards) h.puppet = false;
+    F.prune(w, e => !mates.includes(e));
+  }
   function hide(on) {
     hidden = !!on; lastBg = now();
     if (hidden && live() && R.hosting && R.roster.length > 1) handOver();
@@ -843,18 +857,19 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
   }
   function startTimer() {
     if (!timers || timer) return;
-    timer = setInterval(() => {
-      pump();
-      if (!hidden || !live() || R.roster.length < 2) { lastBg = now(); return; }
-      const t = now(), n = Math.min(90, Math.floor((t - lastBg) * 0.06)); if (n < 1) return;
-      lastBg = t; for (let i = 0; i < n && live(); i++) G.step(1 / 60);
-    }, 50);
+    timer = setInterval(alive, 50);
+  }
+  function alive() {
+    pump();
+    if (!hidden || !live() || R.roster.length < 2) { lastBg = now(); return; }
+    const t = now(), n = Math.min(90, Math.floor((t - lastBg) * 0.06)); if (n < 6) return;
+    lastBg = t; for (let i = 0; i < n && live(); i++) G.step(1 / 60);
   }
   if (timers) startTimer();
 
   const S = {
     door, entered, before, after, pump, offers, join, dismiss, goBack, down, release, things, use, fallen, hide, mayHire,
-    leave: bye, opened: id => { if (R) memory.get(R.id)?.chests.add(id); },
+    leave: bye, quit, where, opened: id => { if (R) memory.get(R.id)?.chests.add(id); },
     plug(l) { link = l; wire(); }, act,
     // For whoever scripts a boss or a dungeon: only the host runs it (hosting is true when you are alone), and
     // extra(name, read, write) carries a small piece of plain data from the host to the others every 1.5 s;
