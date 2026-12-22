@@ -591,8 +591,8 @@ M('boss_forklift_wyrm', 'The Forklift Wyrm', 'dragonkin', 'dun_ember_warehouse',
 M('freezer_frostling', 'Freezer Frostling', 'elemental', 'dun_freezer_aisle', [25, 26], N, ['frostbolt', 'freeze'], { model: 'mon_frostling', goods: ['ice_cubes'] });
 M('freezer_yeti', 'Freezer-Burned Yeti', 'beast', 'dun_freezer_aisle', [25, 26], N, ['claw', 'stomp'], { model: 'mon_yeti', goods: ['frost_cream'] });
 M('icebound_cultist', 'Held-for-Later', 'humanoid', 'dun_freezer_aisle', [25, 26], N, ['frostbolt', 'heal_other'], { text: 'People "held for later" who thawed out wrong. Mez target.' });
-M('rimejaw', 'Rimejaw', 'beast', 'dun_freezer_aisle', [27, 27], B, ['claw', 'stomp', 'roar', 'enrage'], { model: 'mon_yeti', scale: 2.4 });
-M('sister_slush', 'Sister Slush', 'humanoid', 'dun_freezer_aisle', [27, 27], B, ['frostbolt', 'freeze', 'heal_other', 'summon'], { tint: '#a0d8f0' });
+M('rimejaw', 'Rimejaw', 'beast', 'dun_freezer_aisle', [27, 27], B, ['claw', 'stomp', 'roar', 'enrage'], { model: 'boss_rimejaw', scale: 1.3 });
+M('sister_slush', 'Sister Slush', 'humanoid', 'dun_freezer_aisle', [27, 27], B, ['frostbolt', 'freeze', 'heal_other', 'summon'], { model: 'boss_sister_slush', scale: 1.1 });
 M('boss_freezerburn', 'Old Freezerburn', 'elemental', 'dun_freezer_aisle', [27, 27], B, ['slam', 'freeze', 'frostbolt', 'stomp'], { goods: ['ice_cubes', 'frost_cream'],
   text: 'The oldest thing in cold storage, a frost giant asleep in a chest freezer.' });
 // The Lost & Found (25), the Vanishing Quarter
