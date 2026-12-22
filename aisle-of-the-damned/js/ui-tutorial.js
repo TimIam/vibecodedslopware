@@ -14,6 +14,7 @@ import * as Keys from './ui-keys.js';
 import { glyph, emoteIcon, classCrest, legendaryIcon } from './ui-icons.js';
 import { LEGENDARIES, LEGENDARY_CHAINS } from './story.js';
 import { CLASSES, COMBAT } from './classes.js';
+import { hasDash } from './hazards.js';
 import { RESPAWN } from './camps.js';
 import { FIXTURES } from './data.js';
 import { KITS, fieldBar } from './field-kits.js';
@@ -27,6 +28,7 @@ const CATS = { basics: 'Basics', combat: 'Combat', loot: 'Loot and your bag', cr
 const panelOpen = id => { const p = document.querySelector('#panel-' + id); return !!p && !p.classList.contains('hidden'); };
 const count = o => Object.keys(o || {}).length;
 const stocked = shop => (shop?.fixtures || []).reduce((n, f) => n + f.slots.filter(s => s.item).length, 0);
+const canDash = c => hasDash(CLASSES[c.G?.char?.cls]?.abilities, c.G?.char?.level);
 const hostile = (G, e) => e && e.alive && !e.dead && e.kind === 'monster' && e.team !== G.hero.team;
 
 // body text: {action} becomes that action's keycap, {move} the four walk keys
@@ -105,13 +107,13 @@ export const TOPICS = [
     when: c => c.mode === 'dungeon', hold: 28 },
   // the ground of each dungeon, the first time you stand on it (js/hazards.js)
   { id: 'ground_ice', cat: 'combat', title: 'Ice', icon: ['boots', 'frost'],
-    body: () => 'You keep sliding when you let go of the keys. Steer early, and use the walls: they only nudge you back. Dashes carry you further here, and big things that charge slide right past you. Hold {careful} to dig your heels in. You cannot slide off an edge.',
+    body: () => 'You keep sliding when you let go of the keys. Steer early, and use the walls: they only nudge you back. Dashes carry you further here. Hold {careful} to dig your heels in. You cannot slide off an edge.',
     when: c => c.G.haz?.seen.has('ice'), hold: 22 },
   { id: 'ground_bridge', cat: 'combat', title: 'Clear bridges', icon: ['eye', 'frost'],
     body: () => 'Some bridges are ice so clear you barely see them. They creak, and your footprints freeze where you step. They hold.',
     when: c => c.G.haz?.seen.has('bridge'), hold: 16 },
   { id: 'ground_mud', cat: 'combat', title: 'Mud', icon: ['boots', 'rust'],
-    body: () => 'Mud slows you down. A dash pulls you free for a moment; going round it is free all day.',
+    body: c => 'Mud slows you down. ' + (canDash(c) ? 'A dash pulls you free for a moment; going round it is free all day.' : 'Go round it, or cross where it is narrow, and do not pick a fight in the middle.'),
     when: c => c.G.haz?.seen.has('mud'), hold: 16 },
   { id: 'ground_spores', cat: 'combat', title: 'Puffballs', icon: ['mushroom', 'teal'],
     body: () => 'Step near a puffball and it swells, then bursts: the circle shows how far. It stings you, but it hurts monsters more, slows them and makes them easier to hit. Set one off and step back.',
@@ -120,13 +122,13 @@ export const TOPICS = [
     body: () => 'Running over bones is loud, and some of the packs here are asleep. Go round, stop and listen, or hold {careful} to tread carefully. They wake if you come very close, too.',
     when: c => c.G.haz?.seen.has('bones'), hold: 22 },
   { id: 'ground_embers', cat: 'combat', title: 'Embers', icon: ['flame', 'amber'],
-    body: () => 'Embers warm your soles first, then you burn, a little at a time. Keep moving. A dash or a cleanse puts you out at once.',
+    body: c => 'Embers warm your soles first, then you burn, a little at a time. Keep moving. ' + (canDash(c) ? 'A dash or a cleanse puts you out at once.' : 'Off the embers the fire soon goes out, and a cleanse puts it out at once.'),
     when: c => c.G.haz?.seen.has('embers'), hold: 18 },
   { id: 'ground_lint', cat: 'combat', title: 'Static', icon: ['bolt', 'util'],
-    body: () => 'Lint slows you, but wading through it charges you up. At five, your next hit jumps from enemy to enemy.',
+    body: () => 'Lint slows you, but wading through it charges you up. At five, your next hit jumps from enemy to enemy. It passes over anything mezzed and packs that have not noticed you.',
     when: c => c.G.haz?.seen.has('lint'), hold: 18 },
   { id: 'ground_wax', cat: 'combat', title: 'Fresh wax', icon: ['cart', 'amber'],
-    body: () => 'The floor is polished: you glide a little. So do shopping carts. Walk into a loose one and it rolls until it hits something.',
+    body: () => 'The floor is polished: you glide a little. So do shopping carts. Walk into a loose one and it rolls until it hits something. Whatever charges at you here slides right past.',
     when: c => c.G.haz?.seen.has('wax'), hold: 18 },
   { id: 'death', cat: 'rules', title: 'Back on your feet', icon: ['revive', 'heal'],
     body: c => 'You wake in the nearest town. Your unlocked items stay in your body where you fell: follow the body arrow on the minimap and press the interact key by it. ' + (c.pvp ? 'Anyone can loot it, so hurry: in 30 minutes it rots away.' : 'Only you can loot it. After 30 minutes the Counting House in Brindlemarket keeps it in its Lost and Found.') + ' Death wears down your gear. A vendor or smith can mend it.',

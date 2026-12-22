@@ -110,7 +110,7 @@ Without a `<name>-view.js` a cave still has shaped rock, baked shadows, bridges,
 
 `createGround(floor, world, opts)` is one run's rules (`G.haz`): `under` (what the hero stands on, 'bridge' on a clear one), `seen`, `noise` 0..1, `puffs`, `carts`. It writes
 `e.skid` 0..1 (sliding: `js/chars.js` skates), `m.sleeping`, auras with `ground: true`, and events `{ type: 'ground', what, x, z }` that `js/hazards-view.js` draws and
-`js/audio.js` plays. All numbers are in `TUNE`. `opts.remote` / `remoteWake`, and `puppet` on an entity somebody else runs, are for shared runs: hero effects are local, effects
+`js/audio.js` plays. All numbers are in `TUNE`. In a shared run hero effects are local; blows, stuns and waking on a `puppet` go to its owner through combat.js and `world.share` (`opts.remote` / `remoteWake` replace that), effects
 on monsters are applied by whoever runs them. A pack without `floor.fragment` or `floor.material` gets a plain look for its special ground from `js/ground-look.js`.
 Checks: `node tools/hazards.test.mjs [--feel]`, `node tools/hazards-check.mjs --d ice,bridge,wax,mud,lint,embers,spores,bones --modes classic,third,first --out <dir>`.
 
