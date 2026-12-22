@@ -49,7 +49,7 @@ async function online() {
   await until(B, () => /opened/.test(document.querySelector('#invites .inv')?.innerText || ''), null, 'Bob gets the card'); await B.page.click('#invites .inv button[data-yes]');
   for (const p of [A, B]) await until(p, () => window.__ad.G.share.players.length === 2 && window.__ad.G.world.ents.some(e => e.real), null, p.name + ' sees the other', 14000);
   await agree([A, B], 'inside'); check(await A.page.evaluate(() => document.querySelectorAll('#party .frame').length) === 1, 'one frame for Bob, not two');
-  const nid = await B.page.evaluate(() => { const G = window.__ad.G, m = G.world.ents.find(e => e.kind === 'monster' && !e.boss); G.hero.x = m.x + 1.5; G.hero.z = m.z; const h = m.hp; window.__ad.hit(m.id, 60); return { nid: m.nid, hp: h, max: m.maxHp }; });
+  const nid = await B.page.evaluate(() => { const G = window.__ad.G, m = G.world.ents.find(e => e.kind === 'monster' && !e.boss); let a = 0; do { G.hero.x = m.x + Math.cos(a) * 1.5; G.hero.z = m.z + Math.sin(a) * 1.5; a += 0.5; } while (!G.world.canStand(G.hero.x, G.hero.z) && a < 6.3); const h = m.hp; window.__ad.hit(m.id, 60); return { nid: m.nid, hp: h, max: m.maxHp }; });
   await until(A, n => { const m = window.__ad.G.world.ents.find(e => e.nid === n.nid); return m && m.hp < n.hp - 5 && m.hp > n.hp - 90; }, nid, 'Bob\'s blow lands once at Ann\'s');
   // the two pages are not asked in the same instant, and the monster may be biting or healing: a few looks, until they say the same
   let hps; for (let i = 0; i < 20; i++) { hps = await Promise.all([A, B].map(p => p.page.evaluate(n => window.__ad.G.world.ents.find(e => e.nid === n.nid)?.hp, nid))); if (Math.abs(hps[0] - hps[1]) < 1.5) break; await A.page.waitForTimeout(150); }
