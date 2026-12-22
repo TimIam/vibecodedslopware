@@ -38,6 +38,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from common import hex_rgb  # noqa: E402
 import boss_parts  # noqa: E402
+import eyecap  # noqa: E402
 
 ROOT = os.path.dirname(HERE)
 ARGS = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
@@ -916,33 +917,33 @@ def eye_centre(sy, depth=2.45):
     return HC + V(0.66, 0.58 * sy, 0.47).normalized() * depth   # a little deep in the head, so less eyeball bulges out
 
 
-def eye(E, sy, k=EK, look=None, lid=True):
-    """One eye at E: a cream white, an amber iris looking along `look`, a dark pupil, two white catch-lights, and (lid)
-    a heavy fur lid over the top, leaning forward and in, for the frown. k scales it (the default eye is k = 0.72)."""
+def eye(E, sy, k=EK, look=None, lid=57, style='amber', pupil=1.0, seg=14, ball=(10, 7),
+        lid_rings=3):
+    """One eye at E: a cream white with an amber iris in a thin dark rim, a dark pupil and one catch-light, all lying on
+    the ball as clean circles (eyecap.py), looking along `look`; and a heavy fur lid over the top, leaning forward and
+    in, for the frown. k scales it (the default eye is k = 0.72). lid: how far down the lid comes, in degrees (None =
+    no lid; less = more open). style 'round': a big pupil in a narrow amber ring (the 2D turtle, bird and cyclops
+    eyes); pupil scales it."""
     E = Vector(E)
     R = 1.5 * k
     look = (Vector(look) if look is not None else V(0.86, 0.44 * sy, 0.1)).normalized()
-    v, f = uv_sphere(E, (R, R, R), 10, 7)
+    v, f = uv_sphere(E, (R, R, R), *ball)
     add_part(v, f, 'sclera', HEAD)
-    v, f = uv_sphere(E + look * 0.5 * k, (1.14 * k,) * 3, 10, 7)
-    add_part(v, f, 'eye', HEAD)
-    v, f = uv_sphere(E + look * 1.08 * k, (0.6 * k,) * 3, 8, 5)
-    add_part(v, f, 'pupil', HEAD)
-    G = E + (look * 1.36 + V(0, 0, 0.5) + V(0, 0.12 * sy, 0)) * k
-    v, f = uv_sphere(G, (0.3 * k,) * 3, 6, 4)
-    add_part(v, f, 'glint', HEAD)
-    v, f = uv_sphere(E + (look * 1.46 + V(0, 0, -0.42) + V(0, -0.2 * sy, 0)) * k, (0.13 * k,) * 3, 5, 3)
-    add_part(v, f, 'glint', HEAD)
-    if lid:
-        # lid: a cap of a slightly bigger sphere over the top of the eye, leaning forward and in (towards the nose), so
-        # it cuts the top of the eye in a frown: grumpy-menacing, while the big round eye under it keeps the charm
-        lax = (V(0, 0, 1) + look * 0.42 + V(0, -0.38 * sy, 0)).normalized()
-        vs, fs = uv_sphere((0, 0, 0), (R * 1.1, R * 1.1, R * 1.1), 10, 8)
-        keep = [i for i, p in enumerate(vs) if p.dot(lax) > R * 0.3]
-        remap = {i: j for j, i in enumerate(keep)}
-        lv = [vs[i] + E for i in keep]
-        lf = [tuple(remap[i] for i in fc) for fc in fs if all(i in remap for i in fc)]
-        add_part(lv, lf, 'fur', HEAD, 0.8, spots=False)
+
+    def on(d, deg, lift, role, shade=1.0, rings=2, rim=False, **kw):
+        v, f = eyecap.cap(d, deg, seg, rings, lift)
+        if rim:         # (only its outer band: the rest is under the iris)
+            v, f = v[1:], [[i - 1 for i in x] for x in f if 0 not in x]
+        add_part([E + p * R for p in v], f, role, HEAD, shade, fix_winding=False, **kw)
+    ri, rp = (39, 21) if style == 'amber' else (31 * pupil, 25 * pupil)
+    on(look, ri + 4, 1.015, 'pupil', rim=True)
+    on(look, ri, 1.03, 'eye')
+    on(look, rp, 1.045, 'pupil')
+    side = V(0, 0, 1).cross(look).normalized()
+    on(look + look.cross(side) * 0.13 + side * 0.17 * (sy or 1), 7.5, 1.06, 'glint', rings=1)
+    if lid is not None:
+        # the lid cuts the top of the eye in a frown: grumpy-menacing, while the round eye under it keeps the charm
+        on(V(0, 0, 1) + look * 0.42 + V(0, -0.38 * sy, 0), lid, 1.12, 'fur', 0.8, rings=lid_rings, spots=False)
 
 
 def brow(E, sy, k=EK):

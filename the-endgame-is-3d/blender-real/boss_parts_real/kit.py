@@ -14,6 +14,7 @@ import tempfile
 import numpy as np
 from mathutils import Vector, Quaternion
 
+import eyecap
 from . import body as BODY
 from .coat import lerp, smooth01, tint, fbm, noise3, MID, fur_uv_body
 from .sdf import Ell, Cone, Grid, chain, to_mesh, unit, smin
@@ -433,25 +434,19 @@ def eye(E, sy, R=None, look=None, iris=1.0, pupil=0.42, open_up=12, open_low=23,
         hx, vy = q @ hx, q @ vy
     v, f = T.uv_sphere(E, (R, R, R), 10, 7)
     T.add_part(v, f, 'sclera', w, (0.5, 0.36, 0.3) if iris == 1.0 else (0.72, 0.66, 0.6))
-    C = E + look * 0.16 * R
-    v, f = T.uv_sphere(C, (0.9 * R,) * 3, 12, 8)
+
+    def on(d, deg, lift, role, col=1.0, rings=2, seg=16, tall=1.0):     # (circles lying on the ball: blender/eyecap.py)
+        v, f = eyecap.cap(d, deg, seg, rings, lift, tall)
+        T.add_part([E + p * R for p in v], f, role, w, col, fix_winding=False)
     ic = iris if isinstance(iris, tuple) else (iris, iris * 0.96, iris * 0.9)
 
     def iris_col(i, co):
-        a = math.degrees(math.acos(max(-1, min(1, (co - C).normalized().dot(look)))))
-        k = lerp(1.0, 0.36, smooth01(34, 52, a)) * lerp(0.72, 1.0, smooth01(8, 30, a))
+        a = math.degrees(math.acos(max(-1, min(1, (co - E).normalized().dot(look)))))
+        k = lerp(1.0, 0.36, smooth01(32, 44, a)) * lerp(0.72, 1.0, smooth01(10, 28, a))
         return (k * ic[0], k * ic[1], k * ic[2])
-    T.add_part(v, f, mat_iris, w, iris_col)
-    pr = pupil * R
-    v, f = T.uv_sphere((0, 0, 0), (pr * (0.42 if slit else 1.0), pr, pr * (1.5 if slit else 1.0)), 8, 5)
-    c = E + look * (0.67 * R if not slit else 0.6 * R)
-    if slit:
-        v = [c + hx * p.x * 1.0 + look * p.y + vy * p.z for p in v]
-    else:
-        v = [c + p for p in v]
-    T.add_part(v, f, 'pupil', w)
-    v, f = T.uv_sphere(E + (look * 1.0 + vy * 0.34 + hx * 0.2 * (sy or 1)) * R, (0.1 * R,) * 3, 6, 4)
-    T.add_part(v, f, 'glint', w)
+    on(look, 45, 1.02, mat_iris, iris_col, 5)
+    on(look, 48 * pupil * (0.42 if slit else 1.0), 1.04, 'pupil', tall=3.2 if slit else 1.0)
+    on(look + vy * 0.17 + hx * 0.15 * (sy or 1), 5.5, 1.055, 'glint', rings=1, seg=10)
     NA = 18
     A_, BU, BL = math.radians(wide), math.radians(open_up), math.radians(open_low)
     OUT = math.radians(112)

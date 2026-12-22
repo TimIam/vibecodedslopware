@@ -21,6 +21,8 @@ import sys
 from mathutils import Vector, Quaternion, Matrix, noise
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import eyecap  # noqa: E402
 ROOT = os.path.dirname(HERE)
 ASSETS = os.path.join(ROOT, 'assets')
 README = os.path.join(ASSETS, 'README-wall.md')
@@ -98,9 +100,9 @@ class Kit:
         self.parts.append(ob)
         return ob
 
-    def ball(self, c, r, m, bone, rot=(0, 0, 0), seg=(10, 6), **kw):
+    def ball(self, c, r, m, bone, rot=(0, 0, 0), seg=(10, 6), on=None, **kw):
         bm = bmesh.new()
-        bmesh.ops.create_uvsphere(bm, u_segments=seg[0], v_segments=seg[1], radius=1.0)
+        eyecap.unit(bm, seg, on)
         r = (r, r, r) if isinstance(r, (int, float)) else r
         bmesh.ops.transform(bm, matrix=Matrix.Translation(c) @ euler(rot) @ Matrix.Diagonal((r[0], r[1], r[2], 1)),
                             verts=bm.verts)
@@ -319,8 +321,8 @@ def build_cow():
     k.ball((7.6, 0, 6.45), (1.15, 1.1, 0.95), 'nose', 'head', seg=(6, 5))
     k.ball((6.5, 0, 7.75), (1.5, 0.6, 0.62), 'fur_light', 'head', rot=(0, 18, 0), seg=(6, 4))    # blaze and forelock
     for sy in (-1, 1):
-        k.ball((6.9, sy * 1.02, 7.25), (0.3, 0.2, 0.34), 'eye', 'head', seg=(4, 3))
-        k.ball((7.0, sy * 1.15, 7.36), 0.1, 'eye_hi', 'head', seg=(4, 3))
+        k.ball((6.9, sy * 1.02, 7.25), (0.3, 0.2, 0.34), 'eye', 'head', seg=(10, 7))
+        k.ball((6.9, sy * 1.02, 7.25), (0.3, 0.2, 0.34), 'eye_hi', 'head', on=((0.6, 0.65 * sy, 0.46), 19))
         k.ball((5.5, sy * 1.75, 7.45), (0.5, 0.95, 0.32), 'fur_dark', 'head', rot=(sy * -18, 0, 0), seg=(6, 4))
         # horns: out, then up and a little forward
         k.tube((5.5, sy * 0.85, 8.1), (5.6, sy * 1.75, 8.6), 0.36, 0.28, 'horn', 'head', seg=5, caps=False)
