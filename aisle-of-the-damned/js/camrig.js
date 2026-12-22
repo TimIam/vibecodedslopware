@@ -6,9 +6,9 @@
 // view did for free:
 //   - a damped follow instead of a plain lerp (no rubber band at a run, no jitter when the hero stops)
 //   - a short look-ahead in the direction of travel
-//   - a lean toward the current target, and a zoom-out when the target is too far to fit (ranged classes reach
-//     25-30 m; the view is ~25 m wide), never wider than the old default
 //   - an eased mouse wheel (ZOOM.min .. ZOOM.max)
+// The camera stays on the hero whatever is targeted: it used to lean toward a far target and zoom out to fit it, so
+// a monster running home (evade) dragged the view away from the player.
 // Boss framing (main.js fightFrame) and the shop (shop-view.js framing) keep their old absolute sizes: both
 // were tuned against the old view, so they are computed against zoom 1 and are not affected by the closer default.
 import * as THREE from 'three';
@@ -17,8 +17,6 @@ export const ZOOM = { def: 1.7, min: 0.85, max: 3.4, step: 1.1 };
 const PITCH = 1.12;          // camera direction (1, PITCH, 1): ~38 degrees above the ground (was 1.35, ~44)
 const SHOP_PITCH = 1.35;     // the shop room is framed whole by shop-view.js at the old pitch
 const LEAD = { time: 0.34, max: 2.3, ease: 2.6 };            // look-ahead: seconds of travel, metres, how fast it builds
-const LEAN = { from: 5, full: 20, share: 0.45, margin: 3 };   // target lean: starts / is full at these distances
-const FIT_MIN = 1.0;         // the target fit never zooms out past the old default view
 const DIST = 60;
 
 function smoothDamp(cur, tgt, vel, time, dt) {     // critically damped spring (Game Programming Gems 4, 1.10)
@@ -40,7 +38,7 @@ export function createRig({ camera, view }) {
   const rig = {
     dir, fwd, right, up,
     get zoom() { return zoom; },                 // the player's wheel zoom (eased)
-    get fightZoom() { return fit; },             // extra zoom-out for a framed fight / a far target / the shop
+    get fightZoom() { return fit; },             // extra zoom-out for a framed fight / the shop
     get effective() { return (inShop ? zoom / ZOOM.def : zoom) * fit; },
     wheel(deltaY) { zoomWant = Math.max(ZOOM.min, Math.min(ZOOM.max, zoomWant * (deltaY > 0 ? 1 / ZOOM.step : ZOOM.step))); },
     setZoom(z, snap) { zoomWant = Math.max(ZOOM.min, Math.min(ZOOM.max, z)); if (snap) { zoom = zoomWant; rig.project(); } },
@@ -49,7 +47,7 @@ export function createRig({ camera, view }) {
       camera.left = -v * a / 2; camera.right = v * a / 2; camera.top = v / 2; camera.bottom = -v / 2;
       camera.updateProjectionMatrix();
     },
-    // s: { hero, target, frame: { pts: [{ x, y, z }], bias, margin, minZoom } | null, shop: { x, z, zoom } | null, snap }
+    // s: { hero, frame: { pts: [{ x, y, z }], bias, margin, minZoom } | null, shop: { x, z, zoom } | null, snap }
     follow(dt, s) {
       const h = s.hero;
       const z0 = rig.effective;
@@ -76,19 +74,6 @@ export function createRig({ camera, view }) {
       } else {
         lead.lerp(d, 1 - Math.exp(-dt * LEAD.ease));
         aim.add(lead);
-        const t = s.target;
-        if (t && t !== h && t.alive !== false) {
-          const tx = t.x - h.x, tz = t.z - h.z, len = Math.hypot(tx, tz);
-          const k = Math.min(1, Math.max(0, (len - LEAN.from) / (LEAN.full - LEAN.from)));
-          const share = k * k * (3 - 2 * k) * LEAN.share;
-          aim.x += tx * share; aim.z += tz * share;
-          if (len > LEAN.from) {
-            let half = 0;
-            for (const p of [[h.x, 1.2, h.z], [t.x, 1.4, t.z]]) { d.set(p[0] - aim.x, p[1], p[2] - aim.z); half = Math.max(half, Math.abs(d.dot(up)) + LEAN.margin, (Math.abs(d.dot(right)) + LEAN.margin) / aspect); }
-            want = Math.max(Math.min(1, FIT_MIN / zoom), Math.min(1, (view / zoom / 2) / half));
-          }
-          time = 0.2;
-        }
       }
       fit = s.snap ? want : fit + (want - fit) * Math.min(1, dt * 2.5);
       if (Math.abs(fit - want) < 1e-4) fit = want;

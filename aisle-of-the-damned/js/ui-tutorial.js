@@ -44,7 +44,7 @@ export const TOPICS = [
     body: () => 'Anyone with a gold <b class="qm">!</b> has a job for you. Walk up and press {interact}, or click them. Quests pay gold and goods for your shelves; killing monsters is how you level.',
     when: c => (c.mode === 'field' || c.mode === 'town') && c.G.interactables().some(i => /\[!\]/.test(i.label || '') && c.dist(i) < 16), start: c => ({ n: count(c.ch.quests.active) }), done: (c, s) => count(c.ch.quests.active) > s.n },
   { id: 'target', cat: 'combat', title: 'Pick a fight', icon: ['sword', 'crimson'],
-    body: () => 'Click a monster to attack it, or press {target} for the nearest one. Its level is on its nameplate: a few levels above yours is a bad idea. {esc} lets go of a target.',
+    body: () => '<b>Right-click a monster to attack it.</b> Left-click only selects it, and {target} selects the nearest one; any skill starts the fight too. Its level is on its nameplate: a few levels above yours is a bad idea. {esc} lets go of a target.',
     when: c => c.mode !== 'town' && c.G.world?.ents.some(e => hostile(c.G, e) && !e.grubb && c.dist(e) < 16), done: c => hostile(c.G, c.G.target) },
   { id: 'skills', cat: 'combat', title: 'Skills', icon: ['bolt', 'buff'],
     body: c => `{skills} use your skills: hover one to read what it does. Grey ones are learned at later levels. Each costs ${esc(c.h.resName || 'your resource')} and has a cooldown, so open with the big one and keep swinging.`,

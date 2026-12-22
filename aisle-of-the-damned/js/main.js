@@ -41,6 +41,7 @@ import * as UIDebug from './ui-debug.js';     // F9 debug menu with ?debug: look
 import { createFolkView } from './townsfolk-view.js';   // townsfolk and gate guards near the camera (js/townsfolk.js)
 import * as UIFish from './ui-fishing.js';   // Fishing and Cooking: the panel, the eating bar, the craft window's pages (js/ui-fishing.js)
 import { createFishingView } from './fishing-view.js';   // the rod, the bobber, the camp fire (js/fishing-view.js)
+import { isCart, rollCart } from './cart-rig.js';   // the Cart Golem rolls and steers like a shopping cart
 import * as UITravel from './ui-travel.js';   // the Loading Dock window and the trolley under the hero (js/ui-travel.js)   // sound: the adaptive score, ambience and every effect, all synthesized (js/audio*.js)
 
 const $ = s => document.querySelector(s);
@@ -264,10 +265,13 @@ function syncEntities(dt) {
     seen.add(it.key);
     let o = objs.get(it.key);
     if (!o) { o = spawn(it.model, { tint: it.e?.tint || (it.e?.race ? D.RACES[it.e.race]?.tint : null), race: it.e?.race || it.o?.race || (it.e?.kind === 'ally' ? knownOthers.get(it.e.partyId)?.race : it.c ? folkRace('cust' + it.c.id) : undefined) }); scene.add(o); objs.set(it.key, o); o.position.set(it.x, 0, it.z); }
-    o.position.x += (it.x - o.position.x) * Math.min(1, dt * 20);
-    o.position.z += (it.z - o.position.z) * Math.min(1, dt * 20);
-    let dy = it.face - o.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
-    o.rotation.y += dy * Math.min(1, dt * 12);
+    if (isCart(it.e)) rollCart(o, it.e, dt, it.e.autoTarget != null ? G.world.byId(it.e.autoTarget) : null, G.world.byId(it.e.ownerId));
+    else {
+      o.position.x += (it.x - o.position.x) * Math.min(1, dt * 20);
+      o.position.z += (it.z - o.position.z) * Math.min(1, dt * 20);
+      let dy = it.face - o.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+      o.rotation.y += dy * Math.min(1, dt * 12);
+    }
     o.scale.setScalar(it.scale);
     const e = it.e;
     o.userData.ent = e || null;   // chars.js reads the fighter (swing, casting, hp, dead) to pose heroes and townsfolk
@@ -328,10 +332,10 @@ function syncEntities(dt) {
   if (shop) { const sig = fixtureSig(shop); if (sig !== fixSig) { fixSig = sig; buildFixtures(shop); } ShopView.update(dt, { shop, objs, visiting: G.mode === 'visit', register: G.mode === 'shop' && G.hasLegendary('leg_register_first_sale') }); }
   const hl = zone?.getObjectByName('herolight'); if (hl && G.hero) hl.position.set(G.hero.x, 3, G.hero.z);
 }
-// Boss fights are framed: the camera still follows you, but leans toward the fight and zooms out (down to
+// Boss fights are framed: the camera stays on you and zooms out (down to
 // FRAME.minZoom) until everything that matters is on screen. The Two Rocks: Grubb, both rocks (and Other Rock's
 // home dent while it is dragged) and every Repossessor. Dungeon bosses: the boss and whatever is fighting.
-const FRAME = { bias: 0.85, margin: 4, minZoom: 0.4, nearRocks: 32, nearBoss: 30 };
+const FRAME = { bias: 0, margin: 4, minZoom: 0.85, nearRocks: 32, nearBoss: 30 };
 function fightFrame() {
   const h = G.hero;
   if (!h || !G.world || !h.alive) return null;
@@ -340,7 +344,7 @@ function fightFrame() {
   const enc = G.enc, g = enc && G.grubb();
   if (g && G.mode === 'field') {
     const c = G.zone?.twoRocks?.center || [(enc.rock.x + enc.other.hx) / 2, (enc.rock.z + enc.other.hz) / 2];
-    const fighting = enc.phase !== 1 || G.world.t - enc.hitAt < 30 || enc.evading;
+    const fighting = !enc.evading && (enc.phase !== 1 || G.world.t - enc.hitAt < 30);   // not while he walks home
     if (Math.hypot(h.x - c[0], h.z - c[1]) < FRAME.nearRocks || (fighting && Math.hypot(h.x - g.x, h.z - g.z) < 45)) {
       add('Grubb', g.x, g.z, 2); add('Rock', enc.rock.x, enc.rock.z); add('Other Rock', enc.other.x, enc.other.z);
       if (enc.phase === 2) add('Other Rock home', enc.other.hx, enc.other.hz, 0);
@@ -367,8 +371,7 @@ function camFollow(dt, snap) {
   const h = G.hero;
   camFrame = fightFrame();
   const shopCam = (G.mode === 'shop' || G.mode === 'visit' || G.mode === 'loft') && ShopView.framing(h, innerWidth / innerHeight, VIEW);   // the shop is framed whole
-  const tgt = G.target && G.target.alive && G.world && G.mode !== 'town' && G.target.team !== h.team ? G.target : null;   // lean toward a far target
-  RIG.follow(dt, { hero: h, target: tgt, shop: shopCam || null, snap, frame: camFrame && { pts: camFrame.pts, bias: FRAME.bias, margin: FRAME.margin, minZoom: FRAME.minZoom } });
+  RIG.follow(dt, { hero: h, shop: shopCam || null, snap, frame: camFrame && { pts: camFrame.pts, bias: FRAME.bias, margin: FRAME.margin, minZoom: FRAME.minZoom } });
 }
 function toScreen(x, y, z) {
   tmp.set(x, y, z).project(camera);
@@ -1473,7 +1476,7 @@ canvas.addEventListener('mousedown', async ev => {
     return;
   }
   const e = pickEntity(ev.clientX, ev.clientY);
-  if (e) { G.attack(e); return; }
+  if (e) { G.selectTarget(e); return; }        // left-click only selects; right-click (above) attacks
   // The drop and the skinnable corpse often occupy the same spot. Loot first.
   const g = pickNear(G.ground, ev.clientX, ev.clientY, 26);
   if (g) { G.pending = { pickup: g.id }; G.moveTo = { x: g.x, z: g.z, range: 0.9 }; return; }
@@ -1544,7 +1547,7 @@ addEventListener('keydown', ev => {
   else if (act === 'mount' && !ev.repeat) G.mountUp();   // the Runaway Trolley (js/travel.js)
   else if (act === 'legendary' && !ev.repeat) G.castLegendary();
   else if (act?.startsWith('pet') && !ev.repeat) UI.Pet.action(act);   // the pet bar (js/ui-pet.js)
-  else if (act === 'target') { if (UI.focusInUi()) return; ev.preventDefault(); const e = ev.shiftKey ? null : pickTab(); if (e) G.selectTarget(e); else if (!UI.focusFrontWindow() && ev.shiftKey) UI.Cards.focus(); }   // no enemy in reach (or Shift): Tab walks the front window instead
+  else if (act === 'target') { if (UI.focusInUi()) return; ev.preventDefault(); const e = ev.shiftKey ? null : pickTab(); if (e) G.selectTarget(e, { keep: true }); else if (!UI.focusFrontWindow() && ev.shiftKey) UI.Cards.focus(); }   // no enemy in reach (or Shift): Tab walks the front window instead
   else if (k === 'escape') { const busy = panels.some(isOpen) || build.type || G.target || G.fishing; if (G.fishing && !panels.some(isOpen)) G.stopFishing?.('stopped'); closePanels(); build.type = null; ghost.visible = false; G.selectTarget(null); UI.hideTip(); if (!busy) UI.Menu.toggleSys(true); }   // nothing left to close: the game menu
 });
 addEventListener('keyup', ev => keys.delete(UI.Keys.norm(ev)));
