@@ -103,7 +103,7 @@ export async function joinServer({ ruleset, name, cls, race }) {
       channel.on('pos', m => {
         if (!m || m.c === me.c || typeof m.c !== 'string' || !/^[\w-]{1,64}$/.test(m.c) || !Number.isFinite(m.x) || !Number.isFinite(m.z)) return;
         const was = remote.get(m.c);
-        remote.set(m.c, { ...was, ...m, look: m.l !== undefined ? (was && was.l === m.l ? was.look : decodeLook(m.l)) : was?.look, seen: Date.now() });
+        remote.set(m.c, { ...was, ...m, look: m.l !== undefined ? (was && was.l === m.l && was.lt === m.lt ? was.look : decodeLook(m.l, m.lt)) : was?.look, seen: Date.now() });
       });
       channel.on('shop', m => { if (m?.c !== me.c && Number.isSafeInteger(m?.house)) for (const cb of shopListeners) cb(m.house); });
       channel.on('presence', st => { for (const [k, v] of Object.entries(st || {})) { const p = Array.isArray(v) ? v[0] : v; if (p && k !== me.c) roster.set(k, p); } });   // who is here: name, class, race (old clients never put them in pos)
@@ -638,7 +638,7 @@ export function sendPosition(p) {
     const shared = /^[a-z_]+$/.test(p.zone || '') && !['shop', 'visit', 'dungeon', 'duel', 'loft'].includes(p.zone);
     tryNet('heartbeat', charId, shared ? [p.x, 0, p.z] : [null, null, null], shared ? p.zone : null);
   }
-  if (channel && me) { try { channel.sendPos({ x: p.x, y: 0, z: p.z, f: p.face, a: p.zone, n: me.n, cls: me.cls, race: me.race, l: encodeLook(lookSource ? lookSource() : null) || undefined }); } catch { } } }
+  if (channel && me) { try { channel.sendPos({ x: p.x, y: 0, z: p.z, f: p.face, a: p.zone, n: me.n, cls: me.cls, race: me.race, l: encodeLook(lookSource ? lookSource() : null) || undefined, lt: encodeTiers(lookSource ? lookSource() : null) || undefined }); } catch { } } }
 // ---- looks on the wire. A look is what chars.js needs of an equip map: { slot: { base, rarity } }.
 // Seven armour slots, one character each for the rarity ('-' = empty), then four weapon slots, two characters each:
 // rarity and weapon type. 'cc-c---umuh----' = a bouncer in three common pieces with an uncommon mace and shield.
@@ -653,12 +653,16 @@ export function encodeLook(equip) {
   for (const k of LOOK_WEAPON) { const it = equip[k], t = it && TYPE_CODE[it.weaponType || it.base]; s += t ? (RARITY_CODE[it.rarity] || 'c') + t : '--'; }
   return s;
 }
+// The four weapons' tiers (levels 1-5, 6-10 ...: which of its five looks a weapon shows, chars.js gearTier), one digit
+// each, 0 = empty hand. It travels beside the look and not in it, so a client that has never heard of it reads the look as before.
+export const encodeTiers = equip => equip ? LOOK_WEAPON.map(k => equip[k] ? Math.min(5, Math.max(1, Math.ceil((equip[k].level || 1) / 5))) : 0).join('') : '';
 // null for anything that is not a look (an old client, a damaged message): the caller then draws the class kit.
-export function decodeLook(s) {
+export function decodeLook(s, tiers) {
   if (typeof s !== 'string' || s.length !== LOOK_ARMOR.length + 2 * LOOK_WEAPON.length) return null;
   const look = {};
   LOOK_ARMOR.forEach((k, i) => { const r = LOOK_RARITY[s[i]]; if (r) look[k] = { base: 'armor', rarity: r }; });
   LOOK_WEAPON.forEach((k, i) => { const j = LOOK_ARMOR.length + i * 2, r = LOOK_RARITY[s[j]], t = LOOK_TYPE[s[j + 1]]; if (r && t) look[k] = { base: t, rarity: r }; });
+  if (typeof tiers === 'string' && /^[0-5]{4}$/.test(tiers)) LOOK_WEAPON.forEach((k, i) => { if (look[k] && +tiers[i]) look[k].level = +tiers[i] * 5; });
   // Reject unknown armour codes and half-present weapon pairs. An intentionally
   // empty outfit is still a valid look and different from an old client.
   return encodeLook(look) === s ? look : null;
