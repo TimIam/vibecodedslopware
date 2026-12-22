@@ -338,7 +338,7 @@ function attempt(seed, k, spec, plan) {
 }
 
 // ------------------------------------------------------------------ dressing: props and lights, from the spec's tables
-//   spec.props  [{ name, r, where, per, s: [min, max], rooms: ['den', ...], cluster, face }]
+//   spec.props  [{ name, r, where, per, s: [min, max], rooms: ['den', ...], acts: [0, ...], cluster, face }]
 //     r      what stops feet, in metres at scale 1 (0: walk through it)      per   how many on 100 m2 of floor
 //     where  'wall' (its back to the rock), 'floor' (anywhere but the middle of the way), 'edge' (along a pit), 'tunnel'
 //     cluster  how many stand together (default 1)
@@ -360,6 +360,12 @@ export function dressCave(floor, spec) {
       if ((L.r || 0) > 0) { const q = floor.lights.at(-1); addSolid(floor, { x: q.x, z: q.z, r: L.r, light: true }); floor.busy.push([q.x, q.z, L.r]); }
     }
   }
+  // set pieces a dungeon stands in its own rooms before the table is dealt out (it may rename or recolour floor.lights too):
+  // spec.place(floor, r, free) -> [{ name, x, z, rot, s, r, space }]
+  for (const p of spec.place?.(floor, r, free) || []) {
+    floor.props.push({ rot: 0, s: 1, r: 0, v: 0, ...p }); if (p.r > 0) addSolid(floor, { x: p.x, z: p.z, r: p.r, prop: floor.props.length - 1 });
+    floor.busy.push([p.x, p.z, p.space ?? p.r ?? 0.3]);
+  }
   const typeOf = (x, z) => { const n = roomAt(floor, x, z); return Math.hypot(x - n.cx, z - n.cz) < n.r + 0.5 ? n : null; };
   const area = floor.rooms.reduce((a, n) => a + n.area, 0);
   for (const P of spec.props || []) {
@@ -370,6 +376,7 @@ export function dressCave(floor, spec) {
       else { const l = r.pick(floor.links), m = r.int(0, l.pts.length - 2), u = r(), a = l.pts[m], b = l.pts[m + 1]; x = lerp(a[0], b[0], u) + (r() - 0.5) * l.w; z = lerp(a[1], b[1], u) + (r() - 0.5) * l.w; }
       const s = lerp(...(P.s || [0.85, 1.15]), r()), R = (P.r || 0) * s, inR = typeOf(x, z);
       if (P.rooms && !(inR && P.rooms.includes(inR.type))) continue;
+      if (P.acts && !P.acts.includes(roomAt(floor, x, z).act)) continue;
       if (P.where === 'tunnel' && inR) continue;
       let rot = r() * TAU;
       const back = P.where === 'wall' ? (P.gap ?? Math.max(0.35, R * 0.9)) : 0;
