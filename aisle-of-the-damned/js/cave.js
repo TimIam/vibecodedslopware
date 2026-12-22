@@ -91,16 +91,20 @@ export function clearLine(floor, ax, az, bx, bz, rad = 0.35, f = floor.walk) {
 export const sight = (floor, ax, az, bx, bz) => clearLine(floor, ax, az, bx, bz, 0.05, floor.rock);
 
 // A* on a 1 m lattice, keeping off the walls where there is room, then pulled straight. Way points, the last = the goal
-// (or, when the goal is inside something, the nearest standable spot to it).
+// (or, when the goal is inside something, the nearest standable spot to it). A gap too narrow for that lattice is looked for
+// again on a half metre one.
 export function findPath(floor, ax, az, bx, bz, rad = 0.4) {
   if (clearLine(floor, ax, az, bx, bz, rad - 0.05)) return [[bx, bz]];
   if (!canStand(floor, bx, bz, rad)) { const n = nearest(floor, bx, bz, rad); if (n) [bx, bz] = n; }
-  const W = Math.ceil(floor.w * CELL), H = Math.ceil(floor.h * CELL), at = (x, z) => clamp(Math.round(z - floor.oz), 0, H - 1) * W + clamp(Math.round(x - floor.ox), 0, W - 1);
-  const px = k => floor.ox + k % W, pz = k => floor.oz + Math.floor(k / W);
-  const open = floor._open ||= new Float32Array(W * H).fill(-1);
+  return latticePath(floor, ax, az, bx, bz, rad, 1) || latticePath(floor, ax, az, bx, bz, rad, CELL) || [[bx, bz]];
+}
+function latticePath(floor, ax, az, bx, bz, rad, st) {
+  const W = Math.ceil(floor.w * CELL / st), H = Math.ceil(floor.h * CELL / st), at = (x, z) => clamp(Math.round((z - floor.oz) / st), 0, H - 1) * W + clamp(Math.round((x - floor.ox) / st), 0, W - 1);
+  const px = k => floor.ox + k % W * st, pz = k => floor.oz + Math.floor(k / W) * st;
+  const open = (floor._open ||= {})[st] ||= new Float32Array(W * H).fill(-1);
   const room = k => { if (open[k] === -1) open[k] = Math.max(0, walkAt(floor, px(k), pz(k))); return open[k]; };
   const from = (x, z) => { let best = -1, bd = Infinity; const c = at(x, z); for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) { const k = c + dz * W + dx; if (k < 0 || k >= W * H || room(k) < rad) continue; const d = Math.hypot(px(k) - x, pz(k) - z) + (clearLine(floor, x, z, px(k), pz(k), rad - 0.1) ? 0 : 9); if (d < bd) { bd = d; best = k; } } return best; };
-  const s = from(ax, az), g = from(bx, bz); if (s < 0 || g < 0) return [[bx, bz]];
+  const s = from(ax, az), g = from(bx, bz); if (s < 0 || g < 0) return null;
   const cost = new Float32Array(W * H).fill(Infinity), prev = new Int32Array(W * H).fill(-1), heap = [[0, s]]; cost[s] = 0;
   const gx = g % W, gz = Math.floor(g / W);
   const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { let i = 0; for (;;) { let c = 2 * i + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[c][0] >= last[0]) break; heap[i] = heap[c]; i = c; } heap[i] = last; } return top; };
@@ -118,7 +122,7 @@ export function findPath(floor, ax, az, bx, bz, rad = 0.4) {
       cost[n] = c; prev[n] = k; push([c + Math.hypot(X - gx, Z - gz), n]);
     }
   }
-  if (g !== s && prev[g] < 0) return [[bx, bz]];
+  if (g !== s && prev[g] < 0) return null;
   const pts = [[bx, bz]]; for (let k = g; k !== s; k = prev[k]) pts.unshift([px(k), pz(k)]);
   const out = []; let cur = [ax, az];
   for (let i = 0; i < pts.length;) { let j = Math.min(pts.length - 1, i + 40); while (j > i && !clearLine(floor, cur[0], cur[1], pts[j][0], pts[j][1], rad - 0.05)) j--; out.push(pts[j]); cur = pts[j]; i = j + 1; }
@@ -147,7 +151,8 @@ export function passable(floor, spawns = []) {
   for (const b of floor.bridges) { const E = landings(floor, b); if (!E) return false;
     for (const [p, q] of [E, [E[1], E[0]]]) { let [x, z] = p, g = 9; for (let i = 0; i < 400 && (g = Math.hypot(q[0] - x, q[1] - z)) > 0.6; i++) [x, z] = slide(floor, x, z, (q[0] - x) / g * 0.1, (q[1] - z) / g * 0.1) || [x, z]; if (g > 0.6) return false; } }
   for (const l of floor.links) { const u = nearest(floor, ...l.pts[0], 0.45, 6), w = nearest(floor, ...l.pts.at(-1), 0.45, 6); if (!u || !w) return false;
-    let len = 0, go = 0, at = u; l.pts.forEach((p, i) => { if (i) len += Math.hypot(p[0] - l.pts[i - 1][0], p[1] - l.pts[i - 1][1]); }); for (const n of findPath(floor, ...u, ...w)) { go += Math.hypot(n[0] - at[0], n[1] - at[1]); at = n; } if (go > len * 1.5 + 12) return false; }
+    let len = 0, go = 0, at = u; const way = findPath(floor, ...u, ...w); if (way.length === 1 && !clearLine(floor, ...u, ...w, 0.35)) return false;
+    l.pts.forEach((p, i) => { if (i) len += Math.hypot(p[0] - l.pts[i - 1][0], p[1] - l.pts[i - 1][1]); }); for (const n of way) { go += Math.hypot(n[0] - at[0], n[1] - at[1]); at = n; } if (go > len * 1.5 + 12) return false; }
   return true;
 }
 
