@@ -304,6 +304,7 @@ function wallSpot(floor, n, r, deep) {
   }
   return null;
 }
+const addTable = (floor, [x, z]) => Cave.addSolid(floor, { x, z, r: 0.75 });                              // somebody's table, a kettle on it
 /** Take the wall away: the pocket and its doorway become floor. Everybody in the group does this for themselves. */
 export function openPocket(inst, o) {
   const { floor } = inst, p = o.pocket; if (!p || p.open) return false; p.open = true;
@@ -315,6 +316,7 @@ export function openPocket(inst, o) {
     const d = Math.max(p.r - Math.hypot(x - p.x, z - p.z) + Math.sin(ang * 3 + p.x) * 0.22 + Math.sin(ang * 7 + p.z) * 0.1, DOOR - Cave.segDist(x, z, a, b));
     if (d > floor.rock[k]) { if (floor.walk[k] >= floor.rock[k] - 0.01 || d > 0.3) floor.walk[k] = Math.max(floor.walk[k], d); floor.rock[k] = d; }
   }
+  { const dx = p.x - o.wx, dz = p.z - o.wz, l = Math.hypot(dx, dz); p.table = [p.x + dx / l * 1.35, p.z + dz / l * 1.35]; addTable(floor, p.table); }
   const lamp = floor.lights[0], [gx, gz] = [-o.nz, o.nx];                                                  // one lamp, on the side wall
   if (lamp) floor.lights.push({ ...lamp, x: p.x + gx * (p.r - 0.35), z: p.z + gz * (p.r - 0.35), nx: -gx, nz: -gz, rot: Math.atan2(-gx, -gz), seed: 7 });
   floor._open = floor._reach = null; floor.rev = (floor.rev || 0) + 1;                                     // rev: the view builds the cave again (main.js)

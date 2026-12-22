@@ -224,7 +224,7 @@ export function attachDungeonQuests(G, { say, wake, lootGear, dropAt, addToBag, 
 
   // ---------------------------------------------------------------- for the panels and the view
   dq.quests = quests;
-  dq.rows = () => quests().map(q => ({ id: q.id, name: q.name, giver: q.giver, story: q.story, kind: q.kind, done: q.state.done, pinned: G.char.flags.dunPin === q.id, text: q.state.done ? 'Done' : Q.line(q, run.hands?.q), count: q.n > 1 && !q.state.done ? Q.progress(q).join('/') : '', end: q.done }));
+  dq.rows = () => quests().map(q => ({ id: q.id, name: q.name, giver: q.giver, story: q.story, kind: q.kind, done: q.state.done, pinned: G.char.flags.dunPin === q.id, text: q.state.done ? 'Done' : Q.line(q, run.hands?.q), count: q.n > 1 && !q.state.done ? Q.progress(q).join('/') : '', end: q.done, hint: q.state.read && !q.state.done ? q.hint : '' }));
   dq.pin = id => { if (!quests().some(q => q.id === id)) return false; if (G.char.flags.dunPin === id) delete G.char.flags.dunPin; else G.char.flags.dunPin = id; if (run) run.targetT = 0; return true; };
   dq.hands = () => run?.hands || null;
   dq.carried = carried;
