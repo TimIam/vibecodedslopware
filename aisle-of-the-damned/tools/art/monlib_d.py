@@ -850,6 +850,7 @@ def build_d(m, out_dir=OUT):
         gsize[g] = sum((max(v[i] for v in vs) - min(v[i] for v in vs)) ** 2 for i in range(3))
     tot = sum(gsize.values()) or 1
     verts, faces, wts, vtint, vglow, vfix, vcol = [], [], [], [], [], [], []
+    va = []                                                                # alpha per vertex: below 1 only in flames (js/fire-mat.js)
     fmat, fthr, fcol, fedge, fpiece = [], [], [], [], []
     matnames, matkey = [], []
 
@@ -876,6 +877,7 @@ def build_d(m, out_dir=OUT):
             C_ = [[x * gk for x in c] for c in C_]
         o = len(verts)
         verts += V_; vcol += C_; wts += W_; vglow += [gk is not None] * len(V_); vfix += N_; vtint += T_
+        va += [1.0] * len(V_)
         mi = mat_index(ps[0])
         for f in F_:
             faces.append([i + o for i in f]); fmat.append(mi); fthr.append(180); fcol.append(None); fedge.append(False); fpiece.append(ps[0])
@@ -884,6 +886,7 @@ def build_d(m, out_dir=OUT):
         glow = pc['mat'] in gl; gk = monlib.GLOW_BASE.get(pc['mat'], 1.0)
         verts += pc['v']; vcol += [[x * gk for x in c] for c in pc['vc']] if pc.get('vc') else [[x * gk for x in pc['col']]] * len(pc['v'])
         vtint += [m._tint_of(pc['col'], pc.get('tint'), pc['mat'], False)] * len(pc['v'])
+        va += pc.get('va') or [1.0] * len(pc['v'])
         wts += pc.get('w') or [{pc['bone']: 1.0} for _ in pc['v']]
         vglow += [glow] * len(pc['v']); vfix += pc.get('vn') or [None] * len(pc['v'])
         mi = mat_index(pc)
@@ -941,7 +944,7 @@ def build_d(m, out_dir=OUT):
         for li, vi in zip(p.loop_indices, p.vertices):
             col = fcol[pi] or vcol[vi]
             if vglow[vi]:
-                buf.append((li, col)); continue
+                buf.append((li, (col[0], col[1], col[2], va[vi]))); continue
             n = loopn[li]
             ck = (vi, fedge[pi], tuple(col), round(n.x, 2), round(n.y, 2), round(n.z, 2))
             c = cache.get(ck)
@@ -950,11 +953,11 @@ def build_d(m, out_dir=OUT):
             buf.append((li, c))
     flat = [0.0] * (4 * len(me.loops))
     for li, c in buf:
-        flat[4 * li:4 * li + 4] = [c[0], c[1], c[2], 1.0]
+        flat[4 * li:4 * li + 4] = [c[0], c[1], c[2], c[3] if len(c) > 3 else 1.0]
     ca.data.foreach_set('color', flat)
     me.color_attributes.active_color = ca; me.color_attributes.render_color_index = 0
     ta = me.attributes.new(name="_TINT", type='FLOAT', domain='POINT')
-    ta.data.foreach_set('value', [max(0.0, min(1.0, x)) for x in vtint])
+    ta.data.foreach_set('value', [a if g and a < 1 else 1.0 if g else max(0.0, min(1.0, x)) for x, g, a in zip(vtint, vglow, va)])      # flames send their alpha this way: Blender writes paint without it, _pack puts it back
     me.normals_split_custom_set([tuple(n) for n in loopn])
     ob = bpy.data.objects.new(m.name, me); scene.collection.objects.link(ob)
     arm = bpy.data.armatures.new(m.name + "_rig"); ao = bpy.data.objects.new(m.name + "_rig", arm)
@@ -1002,18 +1005,23 @@ def _pack(path):
     """Rewrite the GLB with byte normals (KHR_mesh_quantization, which three reads without a decoder) and byte weights."""
     data = open(path, 'rb').read()
     jl = struct.unpack_from('<I', data, 12)[0]; js = json.loads(data[20:20 + jl]); o = 20 + jl; b = data[o + 8:]
-    want = {}
+    want = {}; tint = {}
     for me in js['meshes']:
         for p in me['primitives']:
             for k, ai in p['attributes'].items():
-                if k in ('NORMAL', 'WEIGHTS_0'):
+                if k in ('NORMAL', 'WEIGHTS_0', 'COLOR_0'):
                     want[ai] = k
+            if js['materials'][p['material']]['name'].startswith('fire') and '_TINT' in p['attributes']:
+                tint[p['attributes']['COLOR_0']] = p['attributes']['_TINT']
     out = bytearray(); bvs = []
     def put(raw, **kw):
         while len(out) % 4:
             out.append(0)
         bvs.append(dict(buffer=0, byteOffset=len(out), byteLength=len(raw), **kw)); out.extend(raw); return len(bvs) - 1
     size = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4, 'MAT4': 16}; cs = {5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4}
+    src_acc = {}
+    for i in tint.values():                                                # read before anything moves
+        a = js['accessors'][i]; bv = js['bufferViews'][a['bufferView']]; o_ = bv.get('byteOffset', 0) + a.get('byteOffset', 0); src_acc[i] = b[o_:o_ + 4 * a['count']]
     for i, a in enumerate(js['accessors']):
         bv = js['bufferViews'][a['bufferView']]; off = bv.get('byteOffset', 0) + a.get('byteOffset', 0)
         n = a['count']; nb = size[a['type']] * cs[a['componentType']]; st = bv.get('byteStride') or nb
@@ -1025,6 +1033,14 @@ def _pack(path):
                 q += struct.pack('<4b', *[max(-127, min(127, int(round(x * 127)))) for x in fl[3 * k:3 * k + 3]], 0)
             a['componentType'] = 5120; a['normalized'] = True; a.pop('min', None); a.pop('max', None)
             a['bufferView'] = put(bytes(q), byteStride=4, target=34962)
+        elif want.get(i) == 'COLOR_0' and a['componentType'] == 5126 and a['type'] == 'VEC3':      # paint as 16-bit numbers, with alpha for what burns
+            fl = struct.unpack('<%df' % (3 * n), raw); ti = src_acc.get(tint.get(i)); q = bytearray(); al = [1.0] * n
+            if ti:
+                al = struct.unpack('<%df' % n, ti)
+            for k in range(n):
+                q += struct.pack('<4H', *[max(0, min(65535, int(round(x * 65535)))) for x in (*fl[3 * k:3 * k + 3], al[k])])
+            a['componentType'] = 5123; a['normalized'] = True; a['type'] = 'VEC4' if ti else 'VEC3'; a.pop('min', None); a.pop('max', None)
+            a['bufferView'] = put(bytes(q), byteStride=8, target=34962)
         elif want.get(i) == 'WEIGHTS_0' and a['componentType'] == 5126:
             fl = struct.unpack('<%df' % (4 * n), raw); q = bytearray()
             for k in range(n):
