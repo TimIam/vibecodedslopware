@@ -47,6 +47,8 @@ export default {
   lights: { name: 'candles', every: 9.5, y: 2.15, colors: ['#ff9c42', '#ffa64e', '#ff9238'] },
   place(floor, r, free) {
     const out = [], put = (name, p, R, more) => { if (!p) return null; const q = { name, r: R, space: R + 0.5, v: r.int(0, 999), ...p, ...more }; out.push(q); floor.busy.push([q.x, q.z, R + 0.5]); return q; };
+    // the ways through stay clear of everything the table deals out: two barrels and a shelf can shut a tunnel
+    for (const l of floor.links) for (let i = 1; i < l.pts.length; i++) { const [a, b] = [l.pts[i - 1], l.pts[i]], m = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 1.2); for (let k = 0; k <= m; k++) floor.busy.push([a[0] + (b[0] - a[0]) * k / m, a[1] + (b[1] - a[1]) * k / m, 0.95]); }
     // the deeper you go the more of the light is brine caught in the roots
     for (const l of floor.lights) { const w = wildAt(floor, l.x, l.z); if (w > 0.3 && r() < w * 0.75) { l.name = 'brinelamp'; l.color = r.pick(['#b4d83a', '#a2cf34', '#c4da48']); l.y = 2.0; } }
     const wide = (p, off, R) => { for (const k of [-1, 1]) out.push({ name: 'solid', r: R, x: p.x + Math.cos(p.rot) * off * k, z: p.z - Math.sin(p.rot) * off * k }); };
