@@ -25,9 +25,9 @@ const E_GLSL = /* glsl */`
   vec3 emberRamp(float h) { h = clamp(h, 0.0, 1.0); return vec3(0.85, 0.045, 0.004) * smoothstep(0.0, 0.42, h) + vec3(1.35, 0.36, 0.02) * smoothstep(0.3, 0.75, h) + vec3(0.6, 0.72, 0.2) * smoothstep(0.7, 1.0, h); }
   float lavaHeat(vec2 p, float t) {
     vec2 q = p * 0.3, w = vec2(caveNoise(q + vec2(t * 0.05, 3.1)), caveNoise(q + vec2(7.3, -t * 0.04))); p += (w - 0.5) * 3.4 + vec2(t * 0.10, t * 0.06);
-    vec3 v = eVor(p * 0.62), v2 = eVor(p * 1.9 + 4.0); float n = caveNoise(p * 2.3), hot = smoothstep(0.5, 0.95, caveNoise(q * 1.3 - t * 0.03) * 0.8 + n * 0.3);
+    vec3 v = eVor(p * 0.62), v2 = eVor(p * 1.9 + 4.0); float n = caveNoise(p * 2.3), hot = smoothstep(0.54, 1.0, caveNoise(q * 1.3 - t * 0.03) * 0.8 + n * 0.3);
     float seam = smoothstep(0.17 + hot * 0.25, 0.0, v.y) * (0.72 + 0.28 * n) + smoothstep(0.1, 0.0, v2.y) * 0.3 * (0.3 + hot);
-    return clamp(max(seam, hot * (0.62 + 0.3 * n)), 0.0, 1.0); }`;
+    return clamp(max(seam, hot * (0.5 + 0.34 * n)), 0.0, 1.0); }`;
 const FADE = /* glsl */`
   if (uCut > 0.02 && vCave.y > 1.3) { vec2 fg = vCave.xz - uCam * vCave.y * ${SLOPE.toFixed(3)} - uHero.xy; float fu = dot(fg, -uCam), fs = length(fg + uCam * clamp(fu, 0.0, 2.3)), nearer = smoothstep(-0.2, 0.6, dot(vCave.xz - uHero.xy, uCam));
     float dn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); if (dn < uCut * nearer * smoothstep(2.6, 1.2, fs) * 0.86) discard; }`;
