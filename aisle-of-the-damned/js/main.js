@@ -88,7 +88,7 @@ const mat = c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85 });
 let zone = null, zoneMode = null, zoneKey = '';
 const objs = new Map();      // entity/customer id -> Object3D
 const extras = new Map();    // ground loot, chests, nodes, corpses ...
-const FX = createVfx({ scene, camera, G, objOf: id => objs.get('e' + id) });   // js/vfx.js: every effect, floating text, shake, hitstop
+const FX = createVfx({ scene, camera, G, objOf: id => objs.get('e' + id), quality: () => (env.rich ? 'high' : 'low'), amount: () => env.gfx().fx });   // js/vfx.js: every effect, floating text, shake, hitstop
 const PORT = createPortraits({ renderer, objOf: id => objs.get('e' + id), soft: !!env.state?.().software });
 const FOLKV = createFolkView({ scene, heightAt: (x, z) => env.heightAt?.(x, z) || 0 });
 const FISHV = createFishingView({ scene, G, camera, env, viewOf: () => VIEW / RIG.effective });
@@ -1571,6 +1571,7 @@ function readKeys() {
 let frozen = URLP.has('frozen'), last = performance.now(), acc = 0;
 const DT = 1 / 60;
 function frame(now) {
+  if (!UI.Gfx.tick(now, G.mode !== 'title' && !UI.Loading.visible())) { requestAnimationFrame(frame); return; }   // the frame rate limit, the FPS counter, automatic graphics (js/ui-gfx.js)
   const real = Math.min(0.1, (now - last) / 1000); last = now;
   AUD.frame(real);                              // music, ambience and effects follow the game (the title screen has a theme too)
   if (G.mode !== 'title') {
