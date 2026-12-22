@@ -47,8 +47,12 @@ const PARS = `varying vec4 vM;
 `;
 const FINISH = `roughnessFactor = clamp(vM.x * (0.75 + 0.25 * roughnessFactor), 0.08, 1.0); metalnessFactor = vM.y; totalEmissiveRadiance += diffuseColor.rgb * vM.z * GLOW;`;
 const RIM = `float rm = pow(1.0 - clamp(dot(normal, geometryViewDir), 0.0, 1.0), 3.0); reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.85, 0.6, 1.25) * rm * 0.55;`;
-const DUST = `float du = smoothstep(-1.6, -7.2, vCave.y); if (du > 0.0) { vec3 dc = floor(vCave * 9.0); if (caveHash(dc.xz + dc.y * 7.3) < du) discard; diffuseColor.rgb *= 1.0 - du * 0.5; }`;
-const lost = (ctx, key, o = {}, params = {}) => ctx.material({ surface: 'srfw_leather', key: 'laf-' + key, cut: o.cut, uniforms: o.uniforms, pars: PARS + (o.pars || ''), vertex: 'vM = aM;\n' + (o.vertex || ''), fragment: o.fragment || '', emissive: FINISH.replace('GLOW', (o.glow ?? 2.2).toFixed(2)) + (o.emissive || ''), light: RIM + (o.light || '') }, params);
+const DUST = `float du = smoothstep(-1.6, -7.2, vCave.y); if (du > 0.0) { vec2 dq = vCave.xz + vCave.y * vec2(0.63, 0.81); if (caveNoise(dq * 5.0) * 0.6 + caveNoise(dq * 13.0) * 0.4 < du * 1.1 - 0.05) discard; diffuseColor.rgb *= 1.0 - du * 0.5; }`;
+// the depth of a heap, between the things that stick out of it: more things, too far in to make out
+const PILE = `vec3 pile(vec2 p, vec2 w) { vec2 i = floor(p), f = fract(p); float d1 = 9.0, d2 = 9.0; vec2 id = i; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = vec2(x, y), c = i + g; vec2 q = g + 0.15 + 0.7 * vec2(caveHash(c), caveHash(c + 17.0)) - f; float a = caveHash(c + 5.0) * 3.0; q = mat2(cos(a), -sin(a), sin(a), cos(a)) * q; float d = max(abs(q.x) * (0.8 + caveHash(c + 3.0) * 0.6), abs(q.y)) * 0.6 + length(q) * 0.4; if (d < d1) { d2 = d1; d1 = d; id = c; } else if (d < d2) d2 = d; }
+  float h = caveHash(id + 41.0), e = smoothstep(0.02, 0.22, d2 - d1); vec3 k = h < 0.3 ? vec3(0.115, 0.075, 0.235) : h < 0.55 ? vec3(0.225, 0.090, 0.170) : h < 0.75 ? vec3(0.070, 0.090, 0.215) : h < 0.9 ? vec3(0.17, 0.13, 0.27) : vec3(0.31, 0.17, 0.085); float s = step(0.6, fract(h * 13.0)) * step(0.5, fract(d1 * 7.0 + h * 5.0)); return k * (0.75 + 0.5 * fract(h * 7.0)) * (1.0 - s * 0.35) * mix(0.16, 1.0, e); }
+`;
+const lost = (ctx, key, o = {}, params = {}) => ctx.material({ surface: 'srfw_canvas', key: 'laf-' + key, cut: o.cut, uniforms: o.uniforms, pars: PARS + (o.pars || ''), vertex: 'vM = aM;\n' + (o.vertex || ''), fragment: o.fragment || '', emissive: FINISH.replace('GLOW', (o.glow ?? 2.2).toFixed(2)) + (o.emissive || ''), light: RIM + (o.light || '') }, params);
 
 // a sky without a ground: from above layers of stars deep under the islands, from the ground a whole sphere of them
 const SKY = /* glsl */`
@@ -63,10 +67,14 @@ const SKY = /* glsl */`
   vec3 dome(vec3 d, float t) {
     float ca = cos(t * 0.006), sa = sin(t * 0.006); vec3 r = vec3(d.x * ca - d.z * sa, d.y, d.x * sa + d.z * ca);
     float up = d.y, neb = (fb(r.xy * 2.3 + 3.0) + fb(r.yz * 2.3 + 9.0) + fb(r.zx * 2.3)) / 3.0, band = exp(-abs(up - 0.06 - 0.12 * (neb - 0.5)) * 3.6);
-    vec3 c = mix(vec3(0.014, 0.010, 0.050), vec3(0.030, 0.018, 0.085), smoothstep(-0.6, 0.9, up)); c += vec3(0.30, 0.105, 0.21) * band * (0.4 + neb * 0.9); c += vec3(0.42, 0.20, 0.16) * pow(band, 5.0) * 0.45; c += vec3(0.10, 0.045, 0.20) * smoothstep(0.46, 0.72, neb) * 1.5;
-    c += domeStars(r, 26.0, 0.16, t) * 1.5 + domeStars(r.yzx, 52.0, 0.2, t) * 0.8 + domeStars(r.zxy, 13.0, 0.09, t) * 2.6; return c; }
+    vec3 c = mix(vec3(0.012, 0.009, 0.045), vec3(0.016, 0.012, 0.062), smoothstep(-0.6, 0.9, up)); c += vec3(0.30, 0.10, 0.17) * band * (0.4 + neb * 0.9); c += vec3(0.42, 0.20, 0.16) * pow(band, 5.0) * 0.45; c += vec3(0.10, 0.045, 0.20) * smoothstep(0.46, 0.72, neb) * 1.5;
+    c += domeStars(r, 26.0, 0.16, t) * 1.5 + domeStars(r.yzx, 52.0, 0.2, t) * 0.8 + domeStars(r.zxy, 13.0, 0.09, t) * 2.6;
+    // the moon is somebody's watch
+    vec3 m = normalize(vec3(-0.62, 0.40, -0.80)), mx = normalize(cross(vec3(0, 1, 0), m)), my = cross(m, mx); vec2 q = vec2(dot(d, mx), dot(d, my)) / 0.155; float l = length(q), fr = step(0.0, dot(d, m)); if (fr > 0.5 && l < 5.0) { c += vec3(0.42, 0.20, 0.22) * exp(-max(l - 1.0, 0.0) * 1.5) * 0.55; float disc = smoothstep(1.0, 0.97, l); vec3 f = mix(vec3(0.95, 0.70, 0.50), vec3(0.62, 0.40, 0.50), fb(q * 1.6 + 4.0)) * (1.0 - 0.35 * l * l); float a = atan(q.x, q.y), tk = abs(fract(a / 6.2832 * 12.0 + 0.5) - 0.5) * l * 0.52; f *= 1.0 - 0.72 * smoothstep(0.035, 0.015, tk) * step(0.76, l) * step(l, 0.88); f *= 1.0 - 0.7 * smoothstep(0.03, 0.0, abs(l - 0.94));
+      vec2 h = vec2(q.x * 0.5 + q.y * 0.866, q.y * 0.5 - q.x * 0.866), w = vec2(q.x * 0.94 - q.y * -0.34, q.y * 0.94 - q.x * 0.34); f *= 1.0 - 0.75 * max(smoothstep(0.045, 0.02, abs(h.y)) * step(0.0, h.x) * step(h.x, 0.5), smoothstep(0.035, 0.015, abs(w.x)) * step(0.0, w.y) * step(w.y, 0.72)); c = mix(c, f, disc); }
+    return c; }
   vec3 deep(vec3 o, vec3 d, float t) { vec3 c = vec3(0.012, 0.009, 0.040);
-    vec2 a = o.xz + d.xz * ((-34.0 - o.y) / d.y); float neb = fb(a / 17.0 + t * 0.008), n = fb(a / 7.0 - t * 0.012 + 5.0); c += mix(vec3(0.045, 0.022, 0.135), vec3(0.20, 0.062, 0.145), smoothstep(0.35, 0.7, n)) * smoothstep(0.36, 0.78, neb) * 1.1;
+    vec2 a = o.xz + d.xz * ((-34.0 - o.y) / d.y); float neb = fb(a / 17.0 + t * 0.008), n = fb(a / 7.0 - t * 0.012 + 5.0); c += mix(vec3(0.045, 0.022, 0.135), vec3(0.20, 0.062, 0.145), smoothstep(0.35, 0.7, n)) * smoothstep(0.36, 0.78, neb) * 1.9;
     c += cellStars((o.xz + d.xz * ((-40.0 - o.y) / d.y)) / 1.1 + t * 0.010, 0.05, t) * 0.8; c += cellStars((o.xz + d.xz * ((-22.0 - o.y) / d.y)) / 2.3 - t * 0.016 + 9.0, 0.045, t) * 1.5; c += cellStars((o.xz + d.xz * ((-11.0 - o.y) / d.y)) / 5.0 + t * 0.012 + 4.0, 0.035, t) * 2.4; return c; }`;
 const skyU = { uT: { value: 0 } };
 const nothing = ctx => ctx.keep(new THREE.ShaderMaterial({ uniforms: skyU, depthTest: false, depthWrite: false, fog: false,
@@ -89,10 +97,10 @@ const FLOORS = [
     vec3 k = base; k = mix(k, base * 1.9 + vec3(0.03, 0.01, 0.03), smoothstep(fw, 0.0, abs(rr - pet) - 0.018)); k = mix(k, vec3(0.42, 0.235, 0.13), smoothstep(fw, 0.0, abs(rr - 0.15) - 0.012)); k = mix(k, vec3(0.36, 0.13, 0.19), smoothstep(fw, 0.0, rr - 0.075));
     k = mix(k, vec3(0.34, 0.20, 0.13), smoothstep(fw, 0.0, abs(di - 0.46) - 0.010)); k = mix(k, vec3(0.30, 0.22, 0.42), smoothstep(fw, 0.0, length(abs(f) - 0.5) - 0.07)); diffuseColor.rgb = k * (0.72 + 0.4 * caveNoise(vCave.xz / 1.9)); diffuseColor.rgb = mix(diffuseColor.rgb, base * 0.75, smoothstep(0.55, 0.85, caveNoise(vCave.xz / 3.1 + 11.0)) * 0.7);` },
   { surface: 'srfw_stone_smooth', params: { roughness: 0.4 }, code: `
-    vec2 q = vCave.xz / 0.95, g = floor(q), f = fract(q); float ed = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)), hh = caveHash(g), ck = mod(g.x + g.y, 2.0); vec3 k = mix(vec3(0.105, 0.085, 0.215), vec3(0.42, 0.33, 0.46), ck) * (0.78 + 0.35 * hh);
+    vec2 q = vCave.xz / 0.95, g = floor(q), f = fract(q); float ed = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)), hh = caveHash(g), ck = mod(g.x + g.y, 2.0); vec3 k = mix(vec3(0.105, 0.085, 0.215), vec3(0.27, 0.205, 0.33), ck) * (0.78 + 0.35 * hh);
     vec2 bd = vCave.xz - uBoss.xy; float br = length(bd);
     if (br < uBoss.z) { float a = atan(bd.y, bd.x) / 6.2832 + 0.5, R = br / uBoss.z, ring = floor(R * 7.0), fr = fract(R * 7.0), seg = ring < 1.0 ? 1.0 : ring < 2.0 ? 12.0 : ring < 4.0 ? 24.0 : 48.0, sa = fract(a * seg), si = floor(a * seg); hh = caveHash(vec2(ring, si)); ck = mod(si + ring, 2.0);
-      float arc = min(sa, 1.0 - sa) / seg * 6.2832 * br; ed = min(arc, min(fr, 1.0 - fr) * uBoss.z / 7.0) ; k = mix(vec3(0.095, 0.070, 0.215), vec3(0.40, 0.27, 0.40), ck) * (0.8 + 0.3 * hh); if (ring == 3.0) k = mix(vec3(0.36, 0.13, 0.20), vec3(0.22, 0.075, 0.16), ck); if (ring == 6.0) k = mix(vec3(0.42, 0.24, 0.12), vec3(0.09, 0.066, 0.2), ck);
+      float arc = min(sa, 1.0 - sa) / seg * 6.2832 * br; ed = min(arc, min(fr, 1.0 - fr) * uBoss.z / 7.0) ; k = mix(vec3(0.095, 0.070, 0.215), vec3(0.30, 0.20, 0.32), ck) * (0.8 + 0.3 * hh); if (ring == 3.0) k = mix(vec3(0.36, 0.13, 0.20), vec3(0.22, 0.075, 0.16), ck); if (ring == 6.0) k = mix(vec3(0.42, 0.24, 0.12), vec3(0.09, 0.066, 0.2), ck);
       if (ring < 1.0) { vec2 u = vec2(bd.x - bd.y, bd.x + bd.y) * 0.7071 / uBoss.z * 7.0; u.y = -u.y; k = vec3(0.085, 0.060, 0.20); float an = atan(u.y - 0.26, u.x), qd = abs(length(u - vec2(0.0, 0.26)) - 0.3); if (an < -1.2 && an > -3.3 + 0.0) qd = min(length(u - vec2(-0.3, 0.26)), length(u - vec2(0.1, -0.02))); qd = min(qd, max(abs(u.x), abs(u.y + 0.14) - 0.13)); qd = min(qd, length(u - vec2(0.0, -0.5)) - 0.03); k = mix(vec3(0.75, 0.42, 0.16), k, smoothstep(0.07, 0.09, qd)); ed = 1.0; } }
     diffuseColor.rgb = mix(vec3(0.040, 0.030, 0.075), k, smoothstep(0.012, 0.035, ed)) * (0.8 + 0.3 * caveNoise(vCave.xz / 2.4));`,
     light: `vec2 bl = vCave.xz - uBoss.xy; float lr = length(bl); if (lr < uBoss.z * 1.25) { float A = atan(bl.y, bl.x) + uTimeC * 0.07, q1 = A / 6.2832 * 9.0, s1 = fract(q1) - 0.5, wv = lr - uBoss.z * (0.62 + 0.12 * sin(floor(q1) * 2.4)); vec2 sp = vec2(s1 / 9.0 * 6.2832 * lr, wv); float aa = atan(sp.y, sp.x) + uTimeC * 0.2, sh = length(sp) - (0.62 + 0.24 * cos(aa * 5.0)); float hot = smoothstep(0.10, -0.12, sh) * 0.75 + smoothstep(0.8, 0.0, abs(sh)) * 0.12; reflectedLight.indirectDiffuse += (diffuseColor.rgb * 0.8 + 0.04) * vec3(1.0, 0.62, 0.28) * hot; }` },
@@ -107,12 +115,13 @@ const floorMat = (ctx, t) => { const F = FLOORS[t], b = ctx.floor.rooms.at(-1); 
 
 // ------------------------------------------------------------------ stamping: many things into a few big meshes
 class Stamps {
-  constructor(size = 26) { this.size = size; this.cells = new Map(); this.n = 0; }
+  constructor(size = 15) { this.size = size; this.cells = new Map(); this.n = 0; }
   /** g: a geometry of the kit. m: Matrix4. tint: Color. sh: how dark. a: [nx, nz] of the wall it lies on. sway 0..1. */
-  put(g, m, tint, sh = 1, a = null, sway = 0) { const e = m.elements, k = Math.floor(e[12] / this.size) + ',' + Math.floor(e[14] / this.size); let c = this.cells.get(k); if (!c) this.cells.set(k, c = []); c.push({ g, e: [...e], r: tint ? tint.r : 1, gg: tint ? tint.g : 1, b: tint ? tint.b : 1, sh, a, sway }); this.n++; }
+  put(g, m, tint, sh = 1, a = null, sway = 0, big = false) { const e = m.elements, k = Math.floor(e[12] / this.size) + ',' + Math.floor(e[14] / this.size); let c = this.cells.get(k); if (!c) this.cells.set(k, c = []); c.push({ g, e: [...e], r: tint ? tint.r : 1, gg: tint ? tint.g : 1, b: tint ? tint.b : 1, sh, a, sway, o: big ? -1 : (Math.imul(this.n * 7919 + 13, 2654435761) >>> 0) / 4294967296 }); this.n++; this.t = (this.t || 0) + g.index.count / 3; }
   build(ctx, material, { cast = false, name = 'lost', cut = true } = {}) {
     const out = [];
     for (const list of this.cells.values()) {
+      if (cut) list.sort((a, b) => a.o - b.o);              // far away only the first part of a heap is drawn: a fair pick of it
       let nv = 0, ni = 0; for (const s of list) { nv += s.g.attributes.position.count; ni += s.g.index.count; }
       const P = new Float32Array(nv * 3), N = new Int8Array(nv * 4), Q = new Uint16Array(nv * 4), A = cut ? new Int8Array(nv * 4) : null, Z = new Uint8Array(nv * 4), I = new Uint32Array(ni); let v = 0, i = 0;
       for (const s of list) {
@@ -138,13 +147,13 @@ const props = Object.fromEntries(['claims_counter', 'luggage_tower', 'lone_door'
 const unseen = ctx => ctx.keep(new THREE.MeshBasicMaterial({ visible: false }));
 export default {
   look: {
-    theme: { hemi: ['#8f7fd0', '#5a3352', 1.0], key: ['#c9b0f0', 1.05], sunEl: 52, exposure: 1.04, sat: 1.08, contrast: 1.04, vignette: 0.3, bloom: 0.5, bg: '#0b0820', fog: '#4a2a58', fogTop: 0.0001, fogNear: 14, fogFar: 95 },
+    theme: { hemi: ['#7480d0', '#4a2c4c', 0.78], key: ['#b4b8f6', 0.9], sunEl: 52, exposure: 1.04, sat: 1.0, contrast: 1.04, vignette: 0.3, bloom: 0.42, bg: '#0b0820', fog: '#43264c', fogTop: 0.0001, fogNear: 14, fogFar: 95 },
     hero: ['#ffe2c4', 5.2],
-    light: { power: 1.55, reach: 11.5, ambient: '#1a1238', real: 15, realReach: 11, steady: true },
+    light: { power: 2.0, reach: 11, ambient: '#1a1238', real: 9, realReach: 11, steady: true },
   },
   surfaces: {
     floor: { material: ctx => floorMat(ctx, 0) },
-    wall: { surface: 'cloth', color: '#5a4480', low: '#2c1f48', profile: lean, light: RIM },
+    wall: { surface: 'cloth', color: '#ffffff', low: '#8d84a4', profile: lean, light: RIM, pars: PILE, fragment: 'diffuseColor.rgb *= pile(vec2(dot(vCave.xz, vec2(-vCaveN.y, vCaveN.x)), vCave.y / max(caveCut(vCaveN), 0.1)) * 1.55, vCave.xz);' },
     cap: { surface: 'cloth', color: '#4c3a70', dark: '#4c3a70', rough: 1.3, fragment: `if (caveField(vCave.xz).r < ${(-EDGE).toFixed(2)}) discard;` },
     ceiling: { material: unseen },
     pit: { depth: 8, top: '#6a4a78', deep: '#241a48', surface: 'planks', fragment: DUST, light: 'reflectedLight.indirectDiffuse += diffuseColor.rgb * 0.12;', fluid: unseen },
@@ -193,8 +202,10 @@ function build(ctx) {
   const at = (f, x, z) => sample(floor, f, x, z), dyes = DYES.map(c => col(c)), warm = WARM.map(c => col(c)), geoOf = new Map(), G = (fn, ...a) => { const k = fn.name + a; let g = geoOf.get(k); if (!g) geoOf.set(k, g = ctx.keep(make(fn, ...a).geometry())); return g; };
   function dye(x, z) { if (r() < 0.13) return warm[Math.floor(r() * warm.length)]; const k = wav(x * 0.5 + 9, z * 0.5) * 0.5 + 0.5; return dyes[clamp(Math.floor((k * 0.62 + r() * 0.38) * dyes.length), 0, dyes.length - 1)]; }      // the hue drifts from place to place
 
+  // the wall steps back where a set piece stands in it
+  const alcove = (x, z) => { for (const a of P.anchor) { const d = Math.hypot(a.x - x, a.z - z); if (d > 4.6) continue; const deep = Math.max(0, -(x - a.x) * a.gx - (z - a.z) * a.gz), k = 2.1 * step(4.6, 3.2, d) - deep; return k > 0 ? [a.gx * k, a.gz * k] : null; } return null; };
   // ---- the heaps' heights: walls and what is on top of them go up and down together
-  for (const m of [ctx.parts.wall, ctx.parts.cap]) { const p = m.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y > 0) p.setY(i, y * high(p.getX(i), p.getZ(i))); } p.needsUpdate = true; m.geometry.computeVertexNormals(); m.geometry.computeBoundingSphere(); }
+  for (const m of [ctx.parts.wall, ctx.parts.cap]) { const p = m.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i); const x = p.getX(i), z = p.getZ(i); if (y > 0) { p.setY(i, y * high(x, z)); const n = y > 0.3 ? alcove(x, z) : null; if (n) p.setXYZ(i, x - n[0], p.getY(i), z - n[1]); } } p.needsUpdate = true; m.geometry.computeVertexNormals(); m.geometry.computeBoundingSphere(); }
   // ---- behind them the island ends, and goes to dust below
   {
     const o = ctx.fill(k => rock[k] + EDGE), pos = [], idx = [], cs = [], aN = [], c0 = col('#54406f'), c1 = col('#2b2050'), rows = [[1, 0], [0, 0.1], [-1.6, 0.35], [-3.4, 1.0], [-5.4, 1.9], [-7.4, 3.0]];
@@ -204,17 +215,17 @@ function build(ctx) {
     ctx.mesh(pos, idx, cs, { aN: [aN, 2] }, ctx.material({ surface: 'srfw_cloth', cut: true, key: 'laf-skirt', vertex: 'if (position.y < 0.0) transformed.y = position.y;', fragment: DUST, light: 'reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.10, 0.08, 0.16);' }, { side: THREE.DoubleSide }), { name: 'cave-skirt' });
   }
   // ---- what the heaps are made of
-  const heap = new Stamps(), still = new Stamps(), kinds = K.HEAP.map(([fn, w, h]) => ({ g: ctx.keep(make(fn).geometry()), w, h })), sum = kinds.reduce((a, k) => a + k.w, 0), one = () => { let t = r() * sum; for (const k of kinds) if ((t -= k.w) < 0) return k; return kinds[0]; };
-  const things = Object.fromEntries(['suitcase', 'trunk', 'umbrellaShut', 'umbrella', 'book', 'books', 'teddy', 'sock', 'glove', 'key', 'clock', 'phone', 'mobile', 'glasses', 'shoe', 'hat', 'ballToy', 'duck', 'blockToy', 'frame', 'lantern', 'radio'].map((k, i) => [k, kinds[[0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22][i]].g]));
+  const heap = new Stamps(), still = new Stamps(), kinds = K.HEAP.map(([fn, w, h]) => ({ g: ctx.keep(K.rough(fn).geometry()), w, h })), sum = kinds.reduce((a, k) => a + k.w, 0), one = () => { let t = r() * sum; for (const k of kinds) if ((t -= k.w) < 0) return k; return kinds[0]; };
+  const things = Object.fromEntries(['suitcase', 'trunk', 'umbrellaShut', 'umbrella', 'book', 'books', 'teddy', 'sock', 'glove', 'key', 'clock', 'phone', 'mobile', 'glasses', 'shoe', 'hat', 'ballToy', 'duck', 'blockToy', 'frame', 'lantern', 'radio'].map((k, i) => [k, ctx.keep(make(K[k]).geometry())]));
   const lay = (list, g, x, y, z, rot, s, tint, o = {}) => list.put(g, M.compose(V.set(x, y, z), Q.setFromEuler(E.set(o.rx || 0, rot, o.rz || 0, 'YXZ')), S.set(s, s * (o.sy || 1), s)), tint, o.sh ?? 1, o.a || null, o.sway || 0);
-  const free = (x, z, d) => P.anchor.every(a => Math.hypot(a.x - x, a.z - z) > d), gap = low ? 0.95 : 0.6, tierN = low ? 0.8 : 0.52;
+  const free = (x, z, d) => P.anchor.every(a => Math.hypot(a.x - x, a.z - z) > d), gap = low ? 1.1 : 0.72, tierN = low ? 0.95 : 0.58;
   {
     const o = ctx.fill(k => rock[k]);
     for (const run of ctx.runs(o)) {
       const n = run.v.length; let acc = r() * gap, along = 0;
       for (let i = 1; i < n + (run.closed ? 1 : 0); i++) {
         const u = run.v[i - 1], v = run.v[i % n], ax = o.pos[u * 2], az = o.pos[u * 2 + 1], bx = o.pos[v * 2], bz = o.pos[v * 2 + 1], l = Math.hypot(bx - ax, bz - az); along += l; acc -= l; if (acc > 0) continue; acc += gap;
-        const x = bx, z = bz, [gx, gz] = gradient(floor, rock, x, z, 0.6), ry = Math.atan2(gx, gz), H = wallH * high(x, z), a = [gx, gz], shelf = wav(x * 1.1 + 70, z * 1.1) > 0.3 && H > 2.6, near = !free(x, z, 2.4), tx = -gz, tz = gx;
+        const x = bx, z = bz, [gx, gz] = gradient(floor, rock, x, z, 0.6), ry = Math.atan2(gx, gz), H = wallH * high(x, z), a = [gx, gz], shelf = wav(x * 1.1 + 70, z * 1.1) > 0.3 && H > 2.6, near = !free(x, z, 2.9), tx = -gz, tz = gx;
         if (near) continue;
         if (shelf) {                                       // here somebody once began to sort them
           for (let k = 0, y = 0.12; y < H - 0.6; k++, y += 1.02) {
@@ -222,23 +233,27 @@ function build(ctx) {
             const t = one(); lay(heap, t.g, x + gx * (f + 0.02) + tx * (r() - 0.5) * 0.2, y + 0.05, z + gz * (f + 0.02) + tz * (r() - 0.5) * 0.2, ry + (r() - 0.5) * 0.9, Math.min(0.95, 0.82 / t.h) * (0.85 + r() * 0.2), dye(x, z), { a, sh: 0.8 + r() * 0.3 });
           }
         } else for (let y = -0.1 + r() * 0.3; y < H - 0.15; y += tierN * (0.8 + r() * 0.5)) {
-          const t = one(), y1 = clamp(y / H, 0, 1), f = lean(x, y1, z) - 0.12 + r() * 0.12, big = 1.15 - y1 * 0.15 + r() * 0.35, up = r() < 0.4, j = (r() - 0.5) * 0.5;
+          const t = one(), y1 = clamp(y / H, 0, 1), f = lean(x, y1, z) - 0.12 + r() * 0.12, big = 1.32 - y1 * 0.15 + r() * 0.4, up = r() < 0.4, j = (r() - 0.5) * 0.5;
           lay(heap, t.g, x + gx * f + tx * j, y, z + gz * f + tz * j, ry + (r() - 0.5) * 1.5, big, dye(x, z), { a, rx: up ? (r() - 0.5) * 0.5 : (r() - 0.5) * 1.6, rz: up ? (r() - 0.5) * 0.6 : (r() - 0.5) * 3, sh: (0.55 + 0.5 * y1) * (0.75 + r() * 0.45) });
         }
         // the top of the heap, against the stars
-        for (let q = 0; q < (low ? 1 : 3); q++) { const d = 0.15 + r() * (EDGE - 0.4), X = x - gx * d + tx * (r() - 0.5) * 0.7, Z = z - gz * d + tz * (r() - 0.5) * 0.7; if (at(rock, X, Z) > -0.1) continue; const t = one(), tall = r(); lay(heap, tall < 0.05 ? G(K.tallClock) : tall < 0.1 ? things.umbrella : t.g, X, wallH * high(X, Z) + 0.1 + r() * 0.15, Z, r() * TAU, tall < 0.05 ? 0.8 : 1.1 + r() * 0.45, dye(x, z), { a, rx: (r() - 0.5) * 0.9, rz: (r() - 0.5) * 0.9, sh: 0.8 + r() * 0.35 }); }
+        for (let q = 0; q < (low ? 1 : 2); q++) { const d = 0.15 + r() * (EDGE - 0.4), X = x - gx * d + tx * (r() - 0.5) * 0.7, Z = z - gz * d + tz * (r() - 0.5) * 0.7; if (at(rock, X, Z) > -0.1) continue; const t = one(), tall = r(); lay(heap, tall < 0.05 ? G(K.tallClock) : tall < 0.09 ? things.umbrella : t.g, X, wallH * high(X, Z) + 0.1 + r() * 0.15, Z, r() * TAU, tall < 0.05 ? 0.8 : 1.1 + r() * 0.45, dye(x, z), { a, rx: (r() - 0.5) * 0.9, rz: (r() - 0.5) * 0.9, sh: 0.8 + r() * 0.35 }); }
       }
     }
     // and its outside, down into the dust
     const e = ctx.fill(k => rock[k] + EDGE); let acc = 0;
     for (const run of ctx.runs(e)) for (let i = 1; i < run.v.length; i++) {
-      const u = run.v[i - 1], v = run.v[i], x = e.pos[v * 2], z = e.pos[v * 2 + 1]; acc -= Math.hypot(x - e.pos[u * 2], z - e.pos[u * 2 + 1]); if (acc > 0) continue; acc += low ? 1.7 : 0.95; const [gx, gz] = gradient(floor, rock, x, z, 0.8), ry = Math.atan2(-gx, -gz), H = wallH * high(x, z);
-      for (let y = -5.2 + r(); y < H; y += 0.9 + r() * 0.5) { const t = one(), f = y < 0 ? 0.1 + (y * y) * 0.055 : 0; lay(heap, t.g, x + gx * f, y, z + gz * f, ry + (r() - 0.5) * 1.6, 1.2 + r() * 0.5, dye(x, z), { a: y > 0 ? [gx, gz] : null, rx: (r() - 0.5) * 1.5, rz: (r() - 0.5) * 2.6, sh: 0.6 + r() * 0.35 }); }
+      const u = run.v[i - 1], v = run.v[i], x = e.pos[v * 2], z = e.pos[v * 2 + 1]; acc -= Math.hypot(x - e.pos[u * 2], z - e.pos[u * 2 + 1]); if (acc > 0) continue; acc += low ? 2.2 : 1.35; const [gx, gz] = gradient(floor, rock, x, z, 0.8), ry = Math.atan2(-gx, -gz), H = wallH * high(x, z);
+      for (let y = -5.2 + r(); y < H; y += 1.1 + r() * 0.5) { const t = one(), f = y < 0 ? 0.1 + (y * y) * 0.055 : 0; lay(heap, t.g, x + gx * f, y, z + gz * f, ry + (r() - 0.5) * 1.6, 1.4 + r() * 0.6, dye(x, z), { a: y > 0 ? [gx, gz] : null, rx: (r() - 0.5) * 1.5, rz: (r() - 0.5) * 2.6, sh: 0.6 + r() * 0.35 }); }
     }
+  }
+  if (floor.pitKind) {                                     // the sides of the holes are heaps too
+    const e = ctx.fill(k => Math.min(pit[k], rock[k] + 0.6)); let acc = 0;
+    for (const run of ctx.runs(e)) for (let i = 1; i < run.v.length; i++) { const u = run.v[i - 1], v = run.v[i], x = e.pos[v * 2], z = e.pos[v * 2 + 1]; acc -= Math.hypot(x - e.pos[u * 2], z - e.pos[u * 2 + 1]); if (acc > 0) continue; acc += low ? 1.8 : 1.0; if (at(pit, x, z) > 0.4) continue; const [gx, gz] = gradient(floor, pit, x, z, 0.8), ry = Math.atan2(-gx, -gz); for (let y = -0.95 - r() * 0.5; y > -5.5; y -= 1.0 + r() * 0.4) { const t = one(), f = -0.05 - y * 0.02; lay(heap, t.g, x + gx * f, y, z + gz * f, ry + (r() - 0.5) * 1.6, 1.25 + r() * 0.5, dye(x, z), { rx: (r() - 0.5) * 1.5, rz: (r() - 0.5) * 2.6, sh: 0.7 + r() * 0.35 }); } }
   }
   // ---- one big thing in every room, on the wall you see first
   const SETS = { start: [arrivals], den: [giantTeddy, sockLine, clockWall], side: [reading, umbrellaTree], lair: [stairWell, doorStack], gulf: [umbrellaTree], boss: [lanternPeak] }, turn = {};
-  for (const a of P.anchor) { const t = a.room.type, list = SETS[t]; turn[t] ??= r.int(0, list.length - 1); const S = make(list[turn[t]++ % list.length], r), g = ctx.keep(S.geometry()); heap.put(g, new THREE.Matrix4().compose(new THREE.Vector3(a.x, 0, a.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, a.rot, 0)), new THREE.Vector3(1, 1, 1)), null, 1, [a.gx, a.gz]); }
+  for (const a of P.anchor) { const t = a.room.type, list = SETS[t]; turn[t] ??= r.int(0, list.length - 1); const S = make(list[turn[t]++ % list.length], r), g = ctx.keep(S.geometry()); heap.put(g, new THREE.Matrix4().compose(new THREE.Vector3(a.x, 0, a.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, a.rot, 0)), new THREE.Vector3(1, 1, 1)), null, 1, [a.gx, a.gz], 0, true); }
   // ---- what stands in the rooms
   const doors = [], litter = ['sock', 'key', 'glove', 'book', 'shoe', 'hat', 'glasses', 'ballToy', 'duck', 'blockToy', 'mobile', 'clock'], towers = [0, 1, 2].map(k => ctx.keep(make(S => { K.luggageTower(S, rng(k * 77 + 5), 6 + k); }).geometry())), big = c => dyes[c % dyes.length], bunnies = [];
   for (const p of floor.props) {
@@ -263,7 +278,7 @@ function build(ctx) {
   for (const l of floor.lights) { const x = l.x, z = l.z; lay(still, body, x, 0, z, l.rot, 1, null); const c = col(l.color); still.put(ctx.shadeT ||= whiteTint(ctx, shade), M.compose(V.set(x, 0, z), Q.setFromEuler(E.set(0, l.rot, 0)), S.set(1, 1, 1)), c, 1); }
   const sway = `if (aM.w > 0.02) { vec4 wp = vec4(transformed, 1.0); float hn = smoothstep(4.0, 0.5, distance(wp.xz, uHero.xy)), ph = uTimeC * (1.1 + hn * 2.2) + wp.x * 1.3 + wp.z * 0.9; transformed.x += sin(ph) * aM.w * (0.07 + hn * 0.10); transformed.z += cos(ph * 0.8) * aM.w * (0.07 + hn * 0.10); }`;
   ctx.lostMat ||= lost(ctx, 'still'); const swayMat = lost(ctx, 'sway', { vertex: sway });
-  heap.build(ctx, lost(ctx, 'heap', { cut: true, fragment: DUST, vertex: 'if (position.y < 0.0) transformed.y = position.y;' }), { name: 'heap' });
+  const chunks = heap.build(ctx, lost(ctx, 'heap', { cut: true, fragment: DUST, vertex: 'if (position.y < 0.0) transformed.y = position.y;' }), { name: 'heap' });
   still.build(ctx, swayMat, { cast: true, name: 'things', cut: false });
   // ---- doors that open on nothing: they open a little further when you come near
   const leafM = lost(ctx, 'leaf'), leaf = new THREE.InstancedMesh(G(K.doorLeaf), leafM, Math.max(1, doors.length)), hole = new THREE.InstancedMesh(ctx.keep(new THREE.PlaneGeometry(1.08, 2.32).translate(0, 1.22, 0)), behindDoor(ctx), Math.max(1, doors.length)); leaf.count = hole.count = doors.length; leaf.castShadow = true; leaf.frustumCulled = hole.frustumCulled = false; leaf.name = hole.name = 'cave:door';
@@ -280,7 +295,7 @@ function build(ctx) {
   // ---- rugs, each lying a little wrong
   {
     const list = []; for (const n of floor.rooms) { if (n.type === 'gulf' || n.type === 'boss') continue; for (let t = 0, k = 0; t < 30 && k < (n.r > 9 ? 2 : 1); t++) { const w = 2.2 + r() * 1.2, h = w * (1.35 + r() * 0.3), a = r() * TAU, q = Math.sqrt(r()) * n.r * 0.6, x = n.cx + Math.cos(a) * q, z = n.cz + Math.sin(a) * q, rot = r() * TAU, c = Math.cos(rot), s = Math.sin(rot); let ok = !list.some(l => Math.hypot(l.x - x, l.z - z) < (l.h + h) * 0.45); for (const u of [-1, 0, 1]) for (const v of [-1, 0, 1]) { const X = x + c * u * w / 2 + s * v * h / 2, Z = z - s * u * w / 2 + c * v * h / 2; if (at(rock, X, Z) < 0.5 || at(pit, X, Z) < 0.4) ok = false; } if (ok) { list.push({ x, z, w, h, rot }); k++; } } }
-    if (list.length) { const im = new THREE.InstancedMesh(ctx.keep(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)), rugMat(ctx), list.length); list.forEach((l, i) => { im.setMatrixAt(i, M.compose(V.set(l.x, 0.014, l.z), Q.setFromEuler(E.set(0, l.rot, 0)), S.set(l.w, 1, l.h))); im.setColorAt(i, col([C.rose, C.indigo, C.teal, C.plum][i % 4])); }); im.receiveShadow = true; im.name = 'cave:rug'; ctx.add(im); }
+    if (list.length) { const im = new THREE.InstancedMesh(ctx.keep(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).setAttribute('color', new THREE.Float32BufferAttribute(new Array(12).fill(1), 3))), rugMat(ctx), list.length); list.forEach((l, i) => { im.setMatrixAt(i, M.compose(V.set(l.x, 0.014, l.z), Q.setFromEuler(E.set(0, l.rot, 0)), S.set(l.w, 1, l.h))); im.setColorAt(i, col([C.rose, C.indigo, C.teal, C.plum][i % 4])); }); im.receiveShadow = true; im.name = 'cave:rug'; ctx.add(im); }
   }
   // ---- the nothing, and what is adrift in it
   const back = new THREE.Mesh(ctx.keep(new THREE.PlaneGeometry(2, 2)), nothing(ctx)); back.frustumCulled = false; back.renderOrder = -1000; back.name = 'cave-void'; ctx.add(back);
@@ -295,11 +310,11 @@ function build(ctx) {
   afloat(G(K.balloon), many(46, () => inRoom(4.6, 7.5, 0.8, 1.2, flat)), true); afloat(G(K.umbrella, 8, {}), many(34, () => inRoom(4.4, 10, 1, 1.9, { rx: (r() - 0.5) * 0.5, rz: (r() - 0.5) * 0.5 })), true); for (const k of ['suitcase', 'key', 'glove', 'shoe']) afloat(things[k], many(14, () => inRoom(5.5, 11, 0.9, 1.6)), true);
   { // far off: whole rooms, doors, beds and stairs, half lost in the dusk
     const all = new K.Shape(), far = [[K.roomBit, 1.5, 3], [K.doorFrame, 2, 4], [K.umbrella, 4, 9], [K.tallClock, 2, 4], [K.bed, 1.5, 3], [K.teddy, 3, 7], [s => K.stairs(s, 11), 1.2, 2.2], [s => K.suitcase(s), 4, 8], [K.roomBit, 1.5, 3]]; let n = 0;
-    for (let t = 0; t < 400 && n < (low ? 22 : 52); t++) { const x = lerp(x0 - 34, x1 + 34, r()), z = lerp(z0 - 34, z1 + 34, r()), y = lerp(-6, 24, r()), d = x > x0 && x < x1 && z > z0 && z < z1 ? at(rock, x, z) : -20; if (y < 13 && d > -5.5) continue; const [fn, a, b] = far[n++ % far.length], k = lerp(a, b, r()), c = dye(x, z), base = all.verts; all.at(mat(x, y, z, (r() - 0.5) * 0.5, r() * TAU, (r() - 0.5) * 0.5, k), fn); for (let i = base; i < all.verts; i++) if (all.m[i * 4 + 3]) { all.c[i * 3] *= c.r; all.c[i * 3 + 1] *= c.g; all.c[i * 3 + 2] *= c.b; } }
+    for (let t = 0; t < 400 && n < (low ? 22 : 52); t++) { const x = lerp(x0 - 34, x1 + 34, r()), z = lerp(z0 - 34, z1 + 34, r()), y = lerp(-6, 24, r()), d = x > x0 && x < x1 && z > z0 && z < z1 ? at(rock, x, z) : -20; const [fn, a, b] = far[n % far.length], k = lerp(a, b, r()); if (y - k < 10 && d > -6 - k) continue; n++; const c = dye(x, z), base = all.verts; all.at(mat(x, y, z, (r() - 0.5) * 0.5, r() * TAU, (r() - 0.5) * 0.5, k), fn); for (let i = base; i < all.verts; i++) if (all.m[i * 4 + 3]) { all.c[i * 3] *= c.r; all.c[i * 3 + 1] *= c.g; all.c[i * 3 + 2] *= c.b; } }
     const o = new THREE.Mesh(ctx.keep(all.geometry()), ctx.lostMat); o.name = 'cave:far'; ctx.add(o); sky.push(o); ctx.far = o;
   }
   { // claim tags on strings from heap to heap
-    const all = new K.Shape(); for (const n of floor.rooms) for (let t = 0, k = 0; t < 14 && k < (low ? 2 : 4); t++) { const ends = [r() * TAU]; ends.push(ends[0] + 1.6 + r() * 2.4); const p = ends.map(a => { let d = 1; while (d < n.r + 4 && at(rock, n.cx + Math.cos(a) * d, n.cz + Math.sin(a) * d) > 0) d += 0.25; const x = n.cx + Math.cos(a) * (d + 0.3), z = n.cz + Math.sin(a) * (d + 0.3); return [x, wallH * high(x, z) - 0.1, z, d]; }); if (p.some(q => q[1] < 3.4 || q[3] > n.r + 3)) continue; k++; const L = Math.hypot(p[0][0] - p[1][0], p[0][2] - p[1][2]), sag = 0.5 + L * 0.05, f = u => [lerp(p[0][0], p[1][0], u), Math.min(5.6, lerp(p[0][1], p[1][1], u)) - Math.sin(u * Math.PI) * sag + 0.9 * Math.sin(u * Math.PI), lerp(p[0][2], p[1][2], u)], pts = []; for (let i = 0; i <= 8; i++) pts.push(f(i / 8)); all.tube(pts, 0.014, C.cream, { k: 3, n: 12 }); const ry = Math.atan2(p[1][0] - p[0][0], p[1][2] - p[0][2]) + Math.PI / 2, m = Math.floor(L / 0.75); for (let i = 1; i < m; i++) K.tag(all, ...f(i / m), 1 + r() * 0.8, { ry: ry + (r() - 0.5) * 0.8, glow: 0.12 }); }
+    const all = new K.Shape(); for (const n of floor.rooms) for (let t = 0, k = 0; t < 14 && k < (low ? 2 : 4); t++) { const ends = [r() * TAU]; ends.push(ends[0] + 1.6 + r() * 2.4); const p = ends.map(a => { let d = 1; while (d < n.r + 4 && at(rock, n.cx + Math.cos(a) * d, n.cz + Math.sin(a) * d) > 0) d += 0.25; const x = n.cx + Math.cos(a) * (d + 0.3), z = n.cz + Math.sin(a) * (d + 0.3); return [x, wallH * high(x, z) + 0.5, z, d]; }); if (p.some(q => q[1] < 4 || q[3] > n.r + 3)) continue; k++; const L = Math.hypot(p[0][0] - p[1][0], p[0][2] - p[1][2]), sag = 0.5 + L * 0.05, f = u => [lerp(p[0][0], p[1][0], u), Math.min(6.4, lerp(p[0][1], p[1][1], u)) - Math.sin(u * Math.PI) * sag + 0.9 * Math.sin(u * Math.PI), lerp(p[0][2], p[1][2], u)], pts = []; for (let i = 0; i <= 8; i++) pts.push(f(i / 8)); all.tube(pts, 0.014, C.cream, { k: 3, n: 12 }); const ry = Math.atan2(p[1][0] - p[0][0], p[1][2] - p[0][2]) + Math.PI / 2, m = Math.floor(L / 1.05); for (let i = 1; i < m; i++) K.tag(all, ...f(i / m), 0.8 + r() * 0.6, { ry: ry + (r() - 0.5) * 0.8, glow: 0.12 }); }
     if (all.verts) { const g = all.geometry(), a = g.attributes.aM, p = g.attributes.position; for (let i = 0; i < a.count; i++) a.setW(i, 0.9); const o = new THREE.Mesh(ctx.keep(g), swayMat); o.name = 'cave:strings'; ctx.add(o); sky.push(o); }
   }
   // ---- the claims desk's carousel: what nobody came back for goes round and round the lantern, and high over the desk
@@ -308,9 +323,9 @@ function build(ctx) {
   // ---- paper planes, two or three to a room
   const pl = floor.rooms.flatMap((n, i) => Array.from({ length: i === floor.rooms.length - 1 ? 5 : 2 }, (_, k) => ({ n, a: r() * TAU, v: (0.22 + r() * 0.16) * (k % 2 ? 1 : -1), R: n.r * (0.42 + r() * 0.3), y: 2.3 + r() * 1.1, e: 0.6 + r() * 0.4 }))), planes = new THREE.InstancedMesh(G(K.plane), lost(ctx, 'plane', {}, { side: THREE.DoubleSide }), pl.length); planes.frustumCulled = false; planes.name = 'cave:planes'; ctx.add(planes);
 
-  if (typeof window !== 'undefined') window.__lfms = Math.round(performance.now() - t0);
+  if (typeof window !== 'undefined') window.__lfms = [Math.round(performance.now() - t0), heap.n, Math.round(heap.t / 1000), still.n, Math.round(still.t / 1000)].join(' ');
   return { update(dt, { hero, time, above }) {
-    skyU.uT.value = time; for (const o of sky) o.visible = !above;
+    skyU.uT.value = time; if (hero) for (const o of chunks) { const c = o.geometry.boundingSphere.center, d = above ? 0 : Math.hypot(c.x - hero.x, c.z - hero.z) - 10, n = o.geometry.index.count; o.geometry.setDrawRange(0, d > 46 ? n * 0.16 : d > 26 ? n * 0.36 : d > 13 ? n * 0.7 : n); } for (const o of sky) o.visible = !above;
     if (ctx.far) ctx.far.position.y = Math.sin(time * 0.12) * 0.8;
     ringA.rotation.y = time * 0.22; ringB.rotation.y = -time * 0.07;
     pl.forEach((p, i) => { const a = p.a + time * p.v, d = Math.sign(p.v), x = p.n.cx + Math.cos(a) * p.R, z = p.n.cz + Math.sin(a) * p.R * p.e, vx = -Math.sin(a) * p.R * d, vz = Math.cos(a) * p.R * p.e * d; planes.setMatrixAt(i, M.compose(V.set(x, p.y + Math.sin(a * 3 + i) * 0.45, z), Q.setFromEuler(E.set(-Math.cos(a * 3 + i) * 0.25 * d, Math.atan2(vx, vz), d * -0.45, 'YXZ')), S.setScalar(0.62))); }); planes.instanceMatrix.needsUpdate = true;
@@ -322,8 +337,8 @@ function board(s) { s.box(0, 0, -0.1, 0.72, 0.06, 0.62, '#ffffff', { tint: true,
 function upright(s) { s.box(0, 0.5, 0.17, 0.09, 1.02, 0.08, '#ffffff', { tint: true, b: 0.015 }); }
 function bunny(s) { s.ball(0, 0.14, 0, 0.13, '#ffffff', { tint: true, n: 8, rough: 1 }); for (let i = 0; i < 9; i++) { const a = i * 2.4, y = 0.05 + (i % 3) * 0.08; s.ball(Math.cos(a) * 0.1, y, Math.sin(a) * 0.1, 0.075, i % 2 ? '#ffffff' : '#d8cfe6', { tint: true, n: 5, rough: 1 }); } for (const k of [-1, 1]) s.ball(k * 0.05, 0.19, 0.115, 0.022, '#fff4d8', { n: 5, glow: 0.6 }).ball(k * 0.05, 0.19, 0.133, 0.011, C.night, { n: 4 }); }
 function rugMat(ctx) { return ctx.material({ surface: 'srfw_cloth', key: 'laf-rug', pars: 'varying vec2 vRug, vRs;', vertex: 'vRs = vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[2].xyz)); vRug = position.xz * vRs;',
-  fragment: `vec3 cf = caveField(vCave.xz); vec3 bc = diffuseColor.rgb; vec2 hs = vRs * 0.5, q = abs(vRug), e = hs - q; float fr = e.y < 0.14 ? step(0.45, fract(vRug.x * 13.0)) : 1.0; if (fr < 0.5) discard; float ed = min(e.x, e.y - 0.14); vec3 k = bc * 0.30; float mo = max(q.x / (hs.x - 0.5), q.y / (hs.y - 0.7));
-    vec2 z = abs(fract(vRug * 2.6) - 0.5); k = mix(k, bc * 0.55, step(z.x + z.y, 0.26)); float dm = q.x / hs.x + q.y / hs.y; k = mix(k, vec3(0.40, 0.24, 0.13), step(abs(dm - 0.62), 0.025)); k = mix(k, bc * 0.62 + 0.03, step(dm, 0.55)); k = mix(k, vec3(0.10, 0.06, 0.19), step(dm, 0.36)); k = mix(k, vec3(0.46, 0.28, 0.15), step(dm, 0.14));
+  fragment: `vec3 cf = caveField(vCave.xz); vec3 bc = diffuseColor.rgb; vec2 hs = vRs * 0.5, q = abs(vRug), e = hs - q; float fr = e.y < 0.14 ? step(0.45, fract(vRug.x * 13.0)) : 1.0; if (fr < 0.5) discard; float ed = min(e.x, e.y - 0.14); vec3 k = bc * 0.42; float mo = max(q.x / (hs.x - 0.5), q.y / (hs.y - 0.7));
+    vec2 z = abs(fract(vRug * 2.6) - 0.5); k = mix(k, bc * 0.62, step(z.x + z.y, 0.26)); float dm = q.x / hs.x + q.y / hs.y; k = mix(k, vec3(0.40, 0.24, 0.13), step(abs(dm - 0.62), 0.025)); k = mix(k, bc * 0.8 + 0.03, step(dm, 0.55)); k = mix(k, vec3(0.10, 0.06, 0.19), step(dm, 0.36)); k = mix(k, vec3(0.46, 0.28, 0.15), step(dm, 0.14));
     if (ed < 0.42) { k = vec3(0.095, 0.060, 0.18); float zz = abs(fract((e.x < e.y - 0.14 ? vRug.y : vRug.x) * 3.2) - 0.5) * 0.36 + 0.12; k = mix(k, bc * 0.7, step(abs(ed - zz), 0.045)); } if (abs(ed - 0.42) < 0.03 || ed < 0.04) k = vec3(0.42, 0.26, 0.14); if (e.y < 0.14) k = vec3(0.50, 0.42, 0.34);
     float li = smoothstep(-0.2, 0.8, cf.b); diffuseColor.rgb = k * (0.75 + 0.4 * caveNoise(vCave.xz * 1.3)) * mix(1.0, 0.7, li);` }, { roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); }
 

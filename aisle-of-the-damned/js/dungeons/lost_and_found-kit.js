@@ -34,10 +34,10 @@ export class Shape {
     const I = g.index; for (let k = 0; k < I.count; k += 3) { const a = I.getX(k) + base, b = I.getX(k + 1) + base, d = I.getX(k + 2) + base; flip ? this.i.push(a, d, b) : this.i.push(a, b, d); }
     return this;
   }
-  box(x, y, z, w, h, d, c, o = {}) { const b = o.b ?? Math.min(w, h, d) * 0.18; return this.add(b ? geo(`c${w},${h},${d},${b}`, () => chamfer(w, h, d, b)) : geo(`b${w},${h},${d}`, () => new THREE.BoxGeometry(w, h, d)), mat(x, y, z, o.rx, o.ry, o.rz), c, o); }
-  cyl(x, y, z, r0, r1, h, c, o = {}) { const n = o.n || 10; return this.add(geo(`y${r0},${r1},${h},${n},${!!o.open}`, () => new THREE.CylinderGeometry(r1, r0, h, n, 1, !!o.open)), mat(x, y + (o.mid ? 0 : h / 2), z, o.rx, o.ry, o.rz), c, o); }
-  ball(x, y, z, r, c, o = {}) { const n = o.n || 8; return this.add(geo(`s${n}`, () => new THREE.SphereGeometry(1, n, Math.max(4, Math.round(n * 0.7)))), mat(x, y, z, o.rx, o.ry, o.rz, r * (o.sx || 1), r * (o.sy || 1), r * (o.sz || 1)), c, o); }
-  ring(x, y, z, r, t, c, o = {}) { const n = o.n || 12, k = o.k || 5; return this.add(geo(`t${r},${t},${n},${k},${o.arc || 0}`, () => new THREE.TorusGeometry(r, t, k, n, o.arc || TAU)), mat(x, y, z, o.rx, o.ry, o.rz), c, o); }
+  box(x, y, z, w, h, d, c, o = {}) { let b = o.b ?? Math.min(w, h, d) * 0.18; if (this.lite && Math.min(w, h, d) < 0.2) b = 0; return this.add(b ? geo(`c${w},${h},${d},${b}`, () => chamfer(w, h, d, b)) : geo(`b${w},${h},${d}`, () => new THREE.BoxGeometry(w, h, d)), mat(x, y, z, o.rx, o.ry, o.rz), c, o); }
+  cyl(x, y, z, r0, r1, h, c, o = {}) { const n = this.lite ? Math.min(o.n || 10, o.n > 12 ? 10 : 6) : o.n || 10; return this.add(geo(`y${r0},${r1},${h},${n},${!!o.open}`, () => new THREE.CylinderGeometry(r1, r0, h, n, 1, !!o.open)), mat(x, y + (o.mid ? 0 : h / 2), z, o.rx, o.ry, o.rz), c, o); }
+  ball(x, y, z, r, c, o = {}) { const n = this.lite ? Math.min(o.n || 8, r > 0.15 ? 7 : 5) : o.n || 8; return this.add(geo(`s${n}`, () => new THREE.SphereGeometry(1, n, Math.max(4, Math.round(n * 0.7)))), mat(x, y, z, o.rx, o.ry, o.rz, r * (o.sx || 1), r * (o.sy || 1), r * (o.sz || 1)), c, o); }
+  ring(x, y, z, r, t, c, o = {}) { const n = this.lite ? Math.min(o.n || 12, 9) : o.n || 12, k = this.lite ? 3 : o.k || 5; return this.add(geo(`t${r},${t},${n},${k},${o.arc || 0}`, () => new THREE.TorusGeometry(r, t, k, n, o.arc || TAU)), mat(x, y, z, o.rx, o.ry, o.rz), c, o); }
   lathe(pts, c, o = {}) { const n = o.n || 12; return this.add(geo('l' + pts + n, () => new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(...p)), n)), mat(o.x, o.y, o.z, o.rx, o.ry, o.rz), c, o); }
   tube(pts, r, c, o = {}) { return this.add(geo('u' + pts + r + (o.k || 5) + (o.n || 0), () => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))), o.n || pts.length * 3, r, o.k || 5, false)), mat(o.x, o.y, o.z, o.rx, o.ry, o.rz), c, o); }
   get verts() { return this.p.length / 3; }
@@ -45,6 +45,8 @@ export class Shape {
     const g = raw(this.p, this.n, this.i); g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3)); g.setAttribute('aM', new THREE.Uint8BufferAttribute(this.m.map(v => Math.round(v * 255)), 4, true)); g.computeBoundingSphere(); return g;
   }
 }
+/** The same with fewer corners, for what is only one of ten thousand in a heap. */
+export const rough = (fn, ...a) => { const s = new Shape(); s.lite = true; fn(s, ...a); return s; };
 export const make = (fn, ...a) => { const s = new Shape(); fn(s, ...a); return s; };
 
 // ------------------------------------------------------------------ the palette
