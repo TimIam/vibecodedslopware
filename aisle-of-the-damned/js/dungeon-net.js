@@ -10,7 +10,7 @@
 // came over. What the fields may hold is checked where they are read (num, word, ref ... below). No DOM.
 import { hashStr } from './rng.js';
 
-export const PROTO = 1;                                   // raise it when the messages change: other versions refuse politely
+export const PROTO = 2;                                   // raise it when the messages change: other versions refuse politely
 export const FAST = 80, SLOW = 210;                       // ms between packets on a direct line / over the channel
 const STUN = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
 const MAX_PACKET = 60000, MAX_RATE = 60;                  // characters a packet, packets a second from one player

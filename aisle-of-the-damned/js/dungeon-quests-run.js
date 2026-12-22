@@ -39,6 +39,20 @@ export function attachDungeonQuests(G, { say, wake, lootGear, dropAt, addToBag, 
     react(r, ev, remote); run.targetT = 0;
     return r;
   };
+  // A shared run (js/dungeon-share-jobs.js): the job stands like this now, whatever we saw of it. What we missed happens here
+  // too. quiet: it stood like this before we came, so it is news to nobody and pays nothing.
+  dq.adopt = (q, next, { quiet = false } = {}) => {
+    if (!run || G.inst !== run.inst) return;
+    const s = q.state, was = { ...s }, had = mine(q);
+    for (const k of ['have', 'done', 'on', 'held', 'x', 'z', 'found', 'wave', 'dead', 'roused', 'open', 'late']) if (next[k] === undefined) delete s[k]; else s[k] = next[k];
+    if (s.open && !was.open) Q.openPocket(run.inst, q.objects.find(o => o.pocket));
+    for (let k = (was.wave || 0) + 1; k <= (s.wave || 0) && !s.done; k++) send(q, k);
+    for (const k of Object.keys(s.roused || {})) if (!was.roused?.[k]) send(q, k);
+    if (had && !mine(q) && !s.done) say(`You do not have the ${q.carry} any more.`, 'warn');
+    if (s.done && !was.done && !quiet) finish(q);
+    if (quiet) chest();
+    run.targetT = 0;
+  };
   const groupOf = (q, k) => run.inst.spawns.filter(s => s.hold === `${q.id}:${k}`);
   function send(q, k) { for (const s of groupOf(q, k)) if (!G.world.ents.some(e => e.nid === s.nid)) { const m = wake(s); m.aggroR = 26; m.quest = q.id; floaty('!', s.x, s.z); } }
   function react({ q, did, o, done }, ev, remote) {
@@ -82,8 +96,11 @@ export function attachDungeonQuests(G, { say, wake, lootGear, dropAt, addToBag, 
   function finish(q) {
     if (run.hands?.q === q.id) run.hands = null;
     say(`Quest complete: ${q.name}. ${q.done}`, 'quest');
-    const rw = Q.rewardOf(run.inst, G.char.level); pay(q.id, rw, 'champion');
-    if (Q.allDone(run.inst) && !run.bonus) {
+    const rw = Q.rewardOf(run.inst, G.char.level); pay(q.id, rw, 'champion'); chest();
+  }
+  // for whoever was there for all of them: not for somebody who came when the work was done
+  function chest() {
+    if (Q.allDone(run.inst) && !run.bonus && run.inst.quests.every(q => G.char.flags.dunPaid?.includes(key(q.id)))) {
       const [x, z] = Cave.nearest(run.inst.floor, G.hero.x + Math.sin(G.hero.face || 0) * 2.4, G.hero.z + Math.cos(G.hero.face || 0) * 2.4, 0.6) || [G.hero.x, G.hero.z];
       run.bonus = { x, z, opened: G.char.flags.dunPaid?.includes(key('all')) || false, t: G.time };
       say(`${SWEPT}: all ${run.inst.quests.length} jobs are done. A chest has been left for you.`, 'loot');
