@@ -155,6 +155,7 @@ def register(model):
                 m.panel(-s, s, 0.6, 2.3, LIME2, 'srf_plaster', hue=LIME, bulge=0.04)
                 posts(m, (-s + 0.09, s - 0.09), 0.65, 2.2, w=0.26)
         # the jetty: joist ends, then the wider upper room
+        m.under(-2.12, 2.12, -2.08, 1.88, 2.27)
         for x in (-1.6, -0.8, 0, 0.8, 1.6):
             m.beam((x, -2.12, 2.18), (x, 1.9, 2.18), 0.18, 0.2, OAK2, ch=0.03)
         top = lambda x: 2.75 + 3.0 * (1 - abs(x) / 2.45) - 0.22
@@ -181,6 +182,7 @@ def register(model):
         # lean-to on the side for the hens, with nest holes and a ramp
         with m.wall('+x', 1.8):
             Sx = m.Slope(3.0, 2.5, 0.75, sag=0.04, puff=0.0, wave=0.02, seed=5)
+            m.under(-1.25, 1.25, -0.72, 0.0, 0.07)
             m.panel(-1.25, 1.25, 0.0, 1.55, '#8a6238', 'srf_planks', y=-0.72, bulge=0.0, step=1.2)
             for s in (-1, 1):
                 q = [(s * 1.25, -0.72, 0), (s * 1.25, 0, 0), (s * 1.25, 0, 2.05), (s * 1.25, -0.72, 1.55)]
@@ -366,6 +368,7 @@ def register(model):
         """The mill that feeds the Vale. Its wheel is hung with shopping baskets: nobody ever brought them back."""
         # --- the mill: stone below, two framed floors, a steep hipped hat
         mx, my, W, D = -0.25, 0.55, 4.4, 4.6
+        m.under(mx - 2.2, mx + 2.2, my - 2.3, my + 2.3, 0.07); m.under(mx - 2.4, mx + 2.4, my - 2.5, my + 2.5, 2.45)
         with m.at((mx, my, 0)):
             for f, span, off in (('-y', W, D / 2), ('+y', W, D / 2), ('+x', D, W / 2), ('-x', D, W / 2)):
                 with m.wall(f, off):
@@ -400,7 +403,7 @@ def register(model):
             for x in (-2.0, 0, 2.0):
                 m.beam((x, -2.75, 2.36), (x, -2.3, 2.36), 0.2, 0.22, OAK2)
             S = m.Slope(5.4, 5.75, 3.95, sag=0.22, puff=0.11, wave=0.08, seed=61, hip=1.55, hip_t=0.3)
-            m.thatch(S, (0, 0, Z), thick=0.42, nx=10, col=STRAW, old=STRAW_OLD, moss=MOSS, mossy=0.36, scal=4, ridge_w=0.7, lip=0.1)
+            m.thatch(S, (0, 0, Z), inner=3, thick=0.42, nx=10, col=STRAW, old=STRAW_OLD, moss=MOSS, mossy=0.36, scal=4, ridge_w=0.7, lip=0.1)
             with m.wall('-y', D / 2):
                 m.door(0.25, 0.16, 1.35, 2.1, col='#7a4a2c', frame=OAK3, arch=0.16, planks=5)
                 m.lantern(1.25, -0.42, 1.95, arm=0.4)
@@ -417,7 +420,7 @@ def register(model):
                 m.beam((s * 0.6, -2.4, 4.35), (s * 0.6, -1.7, 3.55), 0.15, 0.17, OAK2)
             m.poly([(-0.75, -1.2, 4.35), (0.75, -1.2, 4.35), (0.75, -2.45, 4.35), (-0.75, -2.45, 4.35)], '#6b4a28', 'srf_planks')
             L = m.Slope(3.0, 2.3, 1.15, sag=0.05, puff=0.14, wave=0.03, seed=66)
-            m.thatch(L, (0, -1.35, 5.72), rz=90, thick=0.26, nx=5, col=mul(STRAW, 1.05), old=STRAW_OLD, moss=MOSS, mossy=0.18, scal=3, ridge_w=0.36, rods=False, lip=0.07)
+            m.thatch(L, (0, -1.35, 5.72), inner=2, rz=90, thick=0.26, nx=5, col=mul(STRAW, 1.05), old=STRAW_OLD, moss=MOSS, mossy=0.18, scal=3, ridge_w=0.36, rods=False, lip=0.07)
             m.beam((0, -3.35, 6.0), (0, -1.8, 6.0), 0.17, 0.19, OAK2)
             m.part('pulley', (0, -3.15, 5.82), OAK3, 'srf_timber', s=0.9)
             rope(m, (0, -3.15, 5.8), (0, -3.15, 3.9))
@@ -425,6 +428,7 @@ def register(model):
         # --- the bakery, low and warm, its oven a brick dome like a proud loaf
         bx, by = -4.05, 0.7
         with m.at((bx, by, 0)):
+            m.under(-1.78, 1.7, -2.03, 2.03, 0.07)
             base(m, 3.4, 3.9, 0.7, n=5, skip=('+x',))
             for f, span, off in (('-y', 3.4, 1.95), ('+y', 3.4, 1.95), ('-x', 3.9, 1.7)):
                 with m.wall(f, off):
@@ -446,6 +450,7 @@ def register(model):
             m.thatch(BS, (0.25, 0, 2.3), thick=0.36, nx=8, col=mul(STRAW, 0.97), old=STRAW_OLD, moss=MOSS, mossy=0.51, scal=4, ridge_w=0.55, ends=True)
         BR = ('#a8563a', '#934a32', '#b8684a', '#8a4630')
         with m.at((-5.25, -1.75, 0)):
+            m.under(-1.5, 1.5, -0.62, 0.62, 0.07); m.under(-1.1, 1.1, -1.1, 1.1, 0.07); m.under(-0.62, 0.62, -1.5, 1.5, 0.07)
             def dome(u, v):
                 a = u * TAU - math.pi / 2
                 r = 1.42 * math.cos(v * math.pi / 2 * 0.93) ** 0.55
@@ -469,6 +474,7 @@ def register(model):
         # --- the wheelhouse behind the wheel
         wx = 4.45
         with m.at((wx, 1.75, 0)):
+            m.under(-2.1, 2.1, -1.6, 1.6, 0.07)
             for f, span, off in (('-y', 4.2, 1.6), ('+y', 4.2, 1.6), ('+x', 3.2, 2.1)):
                 with m.wall(f, off):
                     s = span / 2
@@ -504,9 +510,11 @@ def register(model):
         with m.wall('-y', -wy + 1.13):
             m.stones(9, 2.3, 6.7, 0.0, 0.6, STONE, 'srf_stone_smooth', smin=0.3, smax=0.6, d=0.08)
         water = lambda u, v: mix('#2f6a78', '#d6ecea', min(1.0, max(0, 0.9 * ns(u * 11, v * 5) - 0.25 + (0.75 if abs(u - 0.5) < 0.16 else 0.0) + (0.5 if min(v, 1 - v) < 0.1 else 0.0))))
+        m.under(2.25, 6.75, wy - 0.8, wy + 0.8, 0.34)
         m.sheet(lambda u, v: (2.25 + 4.5 * u, wy + 0.8 - 1.6 * v, 0.42 + 0.05 * ns(u * 6, v * 5)), 9, 3, 4.5, 1.6, water, 'water', flip=True)
         # the flume over the wheel, on trestles, and the water it lets go
         fz = 5.0
+        m.under(4.62, 6.8, wy - 0.36, wy + 0.36, fz + 0.21)
         m.poly([(4.7, wy - 0.42, fz), (6.8, wy - 0.42, fz + 0.06), (6.8, wy + 0.42, fz + 0.06), (4.7, wy + 0.42, fz)], '#6b4a28', 'srf_timber')
         m.poly([(4.7, wy + 0.42, fz - 0.05), (6.8, wy + 0.42, fz), (6.8, wy - 0.42, fz), (4.7, wy - 0.42, fz - 0.05)], '#4b3218', 'srf_timber')
         for s in (-1, 1):
