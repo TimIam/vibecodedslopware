@@ -878,10 +878,10 @@ def build_d(m, out_dir=OUT):
     for pc in detail:
         o = len(verts)
         glow = pc['mat'] in gl; gk = monlib.GLOW_BASE.get(pc['mat'], 1.0)
-        verts += pc['v']; vcol += [[x * gk for x in pc['col']]] * len(pc['v'])
+        verts += pc['v']; vcol += pc.get('vc') or [[x * gk for x in pc['col']]] * len(pc['v'])       # pc['vc'] / pc['vn']: colour and normal per vertex
         vtint += [m._tint_of(pc['col'], pc.get('tint'), pc['mat'], False)] * len(pc['v'])
         wts += pc.get('w') or [{pc['bone']: 1.0} for _ in pc['v']]
-        vglow += [glow] * len(pc['v']); vfix += [None] * len(pc['v'])
+        vglow += [glow] * len(pc['v']); vfix += pc.get('vn') or [None] * len(pc['v'])
         mi = mat_index(pc)
         e, fc = pc.get('e'), pc.get('fc')
         for k, f in enumerate(pc['f']):
