@@ -30,7 +30,7 @@ def facets(pc, paint, keep=None):
     """Cuts a sheet into flat triangles, each with a colour of its own: paint(centre, normal, number, smallness) -> rgb."""
     v0, f0 = pc['v'], pc['f']; pc['v'], pc['f'], pc['vc'] = [], [], []; pc['thr'] = 1; pc.pop('cf', None); pc.pop('w', None); n = 0
     for f in f0:
-        tris = [f] if len(f) == 3 else [(f[0], f[1], f[2]), (f[0], f[2], f[3])] if rnd01(n, 3) < 0.5 else [(f[0], f[1], f[3]), (f[1], f[2], f[3])]
+        tris = [f] if len(f) == 3 else [(f[0], f[1], f[2]), (f[0], f[2], f[3])] if rnd01(n, 3) < 0.82 else [(f[0], f[1], f[3]), (f[1], f[2], f[3])]
         for t in tris:
             a, b, c = (v0[i] for i in t); x = (b - a).cross(c - a); n += 1
             if x.length < 1e-10 or (keep and not keep((a + b + c) / 3, x)):
@@ -169,6 +169,22 @@ def finish(path, alpha=None, emis=(0, 0, 0), rough=0.1, size=1.0, rig='', glow=N
                 new += struct.pack('<4H', *(int(min(1.0, x / dc) * 65535 + 0.5) for x in struct.unpack_from('<3' + fc, b, oc + i * sc)), int(al * 65535 + 0.5))
             b += b'\0' * (-len(b) % 4); js['bufferViews'].append(dict(buffer=0, byteOffset=len(b), byteLength=len(new), target=34962)); b += new
             js['accessors'].append(dict(bufferView=len(js['bufferViews']) - 1, componentType=5123, normalized=True, count=ap['count'], type='VEC4')); A['COLOR_0'] = len(js['accessors']) - 1
+    solid = next((i for i, x in enumerate(js['materials']) if x['name'] == 'aotd_gloss'), None)
+    for me in js['meshes']:                                         # what nobody can see through is drawn solid (and sorted by depth): only the windows blend
+        for pr in list(me['primitives']):
+            if pr.get('material') not in ids or solid is None:
+                continue
+            js['materials'][solid]['pbrMetallicRoughness']['roughnessFactor'] = rough
+            _, oa, sa, _, _, _, _ = acc(pr['attributes']['COLOR_0']); I = js['accessors'][pr['indices']]; vw = js['bufferViews'][I['bufferView']]; fi, si, _ = CT.get(I['componentType'], ('I', 4, 1))
+            ix = struct.unpack_from('<%d%s' % (I['count'], fi), b, vw.get('byteOffset', 0) + I.get('byteOffset', 0)); full = lambda i: struct.unpack_from('<H', b, oa + i * sa + 6)[0] >= 65000; sets = ([], [])
+            for k in range(0, len(ix), 3):
+                sets[all(full(i) for i in ix[k:k + 3])].extend(ix[k:k + 3])
+            for q, mt in zip(sets, (pr['material'], solid)):
+                if not q:
+                    continue
+                b += b'\0' * (-len(b) % 4); js['bufferViews'].append(dict(buffer=0, byteOffset=len(b), byteLength=4 * len(q), target=34963)); b += struct.pack('<%dI' % len(q), *q)
+                js['accessors'].append(dict(bufferView=len(js['bufferViews']) - 1, componentType=5125, count=len(q), type='SCALAR')); me['primitives'].append(dict(pr, indices=len(js['accessors']) - 1, material=mt))
+            me['primitives'].remove(pr)
     b = slim(js, b); js['buffers'][0]['byteLength'] = len(b)
     jb = json.dumps(js, separators=(',', ':')).encode('utf8'); jb += b' ' * (-len(jb) % 4)
     open(path, 'wb').write(struct.pack('<III', 0x46546C67, 2, 28 + len(jb) + len(b)) + struct.pack('<II', len(jb), 0x4E4F534A) + jb + struct.pack('<II', len(b), 0x004E4942) + bytes(b))
@@ -196,7 +212,7 @@ ML.build = _with_finish
 @boss('old_spudsworth', tris=27500, size=3.8)
 def old_spudsworth(m):
     SK = C('#a06c3a'); SKL = C('#cf9f62'); SKD = C('#5a3822'); PEEL = C('#f0d489'); GREEN = C('#7f8f3c'); ROOT = C('#c9a982'); ROOTL = C('#f4e6c6'); ROOTD = C('#6d3f4c')
-    LIMB = C('#7c432c'); LIMBL = C('#a8694a'); LIMBD = C('#3f2119'); SOIL = C('#2b1a12'); FOIL = C('#c3cad6'); FOILD = C('#525d78'); SOCK = C('#3a2030'); BUT = C('#ffcf3a'); BUTL = C('#ffe88a'); GOLDC = C('#ffc93a'); WOODR = C('#8e2f22'); STEELC = C('#e9eef4')
+    LIMB = C('#7c432c'); LIMBL = C('#a8694a'); LIMBD = C('#3f2119'); SOIL = C('#2b1a12'); FOIL = C('#c3cad6'); FOILD = C('#66718b'); SOCK = C('#3a2030'); BUT = C('#ffcf3a'); BUTL = C('#ffe88a'); GOLDC = C('#ffc93a'); WOODR = C('#8e2f22'); STEELC = C('#e9eef4')
     IRIS = C('#ff9a14'); WHT = C('#fff9ec'); VEIN = C('#c8503a'); MOUTH = C('#1d0a0a'); FANG = C('#e6cf8c'); VIO = C('#8d4fa0'); SPR = C('#e9e2b8'); MASH = C('#f6e6ae')
     m.finish = dict(size=1.14)
     m.dirt = C('#3a2616'); m.dirt_h = 0.5; m.hue = 0.09; m.ao = 0.40
@@ -266,12 +282,17 @@ def old_spudsworth(m):
         m.paint(e, r * 1.95, (SOCK, 'a'), 0.94, hard=0.62)
     p, n = B.at(74, -6, 0.0); m.paint(p, (0.34, 0.34, 0.42), (PEEL, 'a'), 1.0, hard=0.8)                                                      # where a peeler once got him
     p, n = B.at(-70, 52, 0.0); m.paint(p, (0.26, 0.26, 0.24), (PEEL, 'a'), 1.0, hard=0.8)
-    m.share['a'] = 6200
+    m.share['a'] = 4850
     # ---- the eyes
     for nm, p, n, r, op, az, el in EY:
-        big = r > 0.2; look = (n + V((0, -0.35 if abs(az) < 100 else 0, 0.28))).normalized(); w = mix(WHT, C('#efe3b4'), 0.35 * ((int(az * 7) % 3) / 2))
+        big = r > 0.2; look = (n + V((0, -0.35 if abs(az) < 100 else 0, 0.10))).normalized(); w = mix(WHT, C('#efe3b4'), 0.35 * ((int(az * 7) % 3) / 2))
         peeper(m, p, look, r, nm, IRIS, w, VEIN, pupil=0.30 if big else 0.46, ring=0.50 if big else 0.62, n=16 if r > 0.25 else 12 if big else 9)
         m.shade(hood(m, p, look, r, SK, 'spud', open_=op, tilt=0.25 * math.sin(az), n=12 if big else 8), lambda q: mix(SK, SKD, 0.35))
+        # the lid is always there, a little smaller than the eyeball: shut the eye (shrink the ball) and what is left is a closed lid
+        lid = m.lathe([(0.91 * r * math.sin(rad(x)), 0.91 * r * math.cos(rad(x))) for x in (112, 72, 34)] + [(0, 0.91 * r)], SK, 'spud', base=p, axis=look, n=14 if big else 8, thr=180, mat='skin')
+        lu = V((0, 0, 1)); lu = (lu - look * lu.dot(look)).normalized(); ls = look.cross(lu); m.shade(lid, lambda q, p=p, lu=lu, r=r: mix(mix(SK, SKL, 0.45 * smooth(-0.2, 0.7, (q - p).dot(lu) / r)), SOCK, 0.7 * smooth(-0.25, -0.8, (q - p).dot(lu) / r)))
+        if r > 0.14:
+            m.rope([p + (look * math.cos(rad(x)) + ls * math.sin(rad(x)) - lu * (0.32 - 0.20 * (x / 62) ** 2)).normalized() * 0.925 * r for x in (-62, -30, 0, 30, 62)], [0.01 * r, 0.05 * r, 0.06 * r, 0.05 * r, 0.01 * r], SOCK, w='spud', mat='skin', n=4, sub=1)
         if big:
             m.ball(p + look * r * 0.92 + V((r * 0.32, 0, r * 0.38)), r * 0.13, (1, 1, 1), nm, mat='gloss', sub=1)
     # brows: bristling root hairs
@@ -294,7 +315,7 @@ def old_spudsworth(m):
             c = (ROOTL, mix(ROOTL, WHT, 0.5), ROOT, ROOT, mix(ROOTL, WHT, 0.3))[k]
             m.shade(m.rope(pts, [r * 0.7, r * 1.15, r * 1.1, r * 0.85, r * 0.6, r * 0.42, r * 0.26, 0.006], c, w=MC[sx], mat='bark', n=6, sub=2), lambda q, c=c, e=e: mix(mix(c, ROOT, 0.35 * smooth(0, 0.6, nz(q, 5))), ROOTD, 0.92 * smooth(0.10, 0.44, (q - e).z)))
     # ---- the monocle: brass, cracked right across, on a chain
-    e = EY[0]; look = (e[2] + V((0, -0.35, 0.28))).normalized(); mc = e[1] + look * 0.20; MM = basis(look, V((0, 0, 1)).cross(look))
+    e = EY[0]; look = (e[2] + V((0, -0.35, 0.16))).normalized(); mc = e[1] + look * 0.20; MM = basis(look, V((0, 0, 1)).cross(look))
     m.torus(mc, 0.425, 0.055, GOLDC, 'monocle', rot=MM, mat='gold', n=22, m=6)
     for a in (28, 152, 270):
         q = mc + MM @ V((0.43 * math.cos(rad(a)), 0.43 * math.sin(rad(a)), 0)); m.ball(q, 0.072, light(GOLDC, 0.2), 'monocle', mat='gold', sub=1)
@@ -302,8 +323,8 @@ def old_spudsworth(m):
     for q in ([(0.21, 0.17), (0.10, 0.13), (0.03, 0.02), (-0.12, -0.02), (-0.33, -0.10)], [(0.21, 0.17), (0.17, 0.02), (0.20, -0.10), (0.13, -0.30)], [(0.21, 0.17), (0.09, 0.21), (-0.02, 0.32)], [(0.03, 0.02), (0.02, -0.12), (-0.09, -0.21), (-0.11, -0.32)],
               [(0.21, 0.17), (0.31, 0.13)], [(0.21, 0.17), (0.25, 0.25)], [(-0.12, -0.02), (-0.18, 0.12), (-0.30, 0.17)]):
         ribbon(m, [dome(v) for v in q], [look] * len(q), [0.009] + [0.008] * (len(q) - 2) + [0.003], 0.006, GL, 'monocle', mat='gloss')
-    for k, w in ((0.27, 0.030), (0.215, 0.012)):                                                                      # the glint that says glass
-        q = [(k * math.cos(rad(a)), k * math.sin(rad(a))) for a in (112, 126, 140, 154, 168)]; ribbon(m, [dome(v) for v in q], [look] * 5, [0.004, w, w * 1.15, w, 0.004], 0.006, C('#ffffff'), 'monocle', mat='gloss')
+    for k, w in ((0.262, 0.017),):                                                                      # the glint that says glass
+        q = [(k * math.cos(rad(a)), k * math.sin(rad(a))) for a in (104, 114, 125, 137, 150, 162, 174)]; ribbon(m, [dome(v) for v in q], [look] * 7, [0.003, w * 0.8, w, w * 1.1, w, w * 0.8, 0.003], 0.006, C('#ffffff'), 'monocle', mat='gloss')
     ce = B.at(-66, -14, 0.10)[0]; c0 = mc + MM @ V((-0.43, -0.10, 0))
     m.chain([c0, c0.lerp(ce, 0.33) + V((-0.16, -0.12, -0.10)), c0.lerp(ce, 0.7) + V((-0.12, -0.10, -0.08)), ce], link=0.045, r=0.014, col=GOLDC, bone='spud')
     for pc in m.pieces:
@@ -315,7 +336,7 @@ def old_spudsworth(m):
     for (az, e0, e1, r) in ((-4, 76, 66, 0.095), (-26, 75, 64, 0.075), (30, 76, 60, 0.085), (75, 74, 48, 0.10), (-80, 78, 62, 0.08), (140, 74, 60, 0.09), (-165, 74, 24, 0.10)):
         q = [B.at(az, 82, 0.03)[0], B.at(az, (e0 + e1) / 2, 0.035)[0], B.at(az, e1, 0.05)[0]]
         bu.append(m.tube(q, [r * 0.8, r * 0.75, r], BUT, 'butter', fuse='butter', mat='gloss')); bu.append(m.ell(q[-1], r * 1.18, BUT, 'butter', fuse='butter', mat='gloss'))
-    m.shade(bu, lambda q: mix(BUT, BUTL, smooth(0.1, 0.4, (q - top).dot(tn)))); m.share['butter'] = 1100
+    m.shade(bu, lambda q: mix(BUT, BUTL, smooth(0.1, 0.4, (q - top).dot(tn)))); m.share['butter'] = 950
     for i in range(12):
         az = i * 30 + 11 * math.sin(i * 2.1); b0, bn = B.at(az, 66 + 6 * math.sin(i * 1.7), -0.02); L = 0.46 + 0.22 * math.sin(i * 2.9); o = az_dir(az); bn_ = 'spr%d' % (i % 4)
         if i < 4:
@@ -348,7 +369,7 @@ def old_spudsworth(m):
     def cup(u, v):
         i = int(round(u * NC)) % NC; j = int(round(v * 5)); a = math.tau * (u + (0.008 * (rnd01(i, j, 3) - 0.5) if 0 < j else 0)); d = V((math.sin(a), -math.cos(a) * 0.93, 0)); f = min(1, v * 1.02)
         r = 0.16 + 1.23 * math.sin(f * math.pi * 0.5) ** 0.62 + 0.05 * v; z = 0.43 + 0.95 * f ** 1.75
-        k = smooth(0.0, 0.35, v); r += k * ((0.062 if i % 2 else -0.062) * (0.6 + 0.8 * rnd01(i, 9)) + 0.045 * (rnd01(i, j, 1) - 0.5) + 0.035 * math.sin(a * 5 + 1)); z += 0.05 * k * (rnd01(i, j, 2) - 0.5)
+        k = smooth(0.0, 0.35, v); r += k * ((0.062 if i % 2 else -0.062) * (0.6 + 0.8 * rnd01(i, 9)) + 0.035 * (rnd01(i, j, 1) - 0.5) + 0.035 * math.sin(a * 5 + 1)); z += 0.05 * k * (rnd01(i, j, 2) - 0.5)
         return V((-0.03, 0.07, z)) + d * r
     facets(m.sheet(cup, NC, 5, 0.025, FOIL, bone='body', mat='foil', closed=True), fcol, keep=lambda q, x: x.dot(V((q.x + 0.03, q.y - 0.07, min(0.0, (q.z - 1.4) * 1.2)))) > 0)
     # petals: (azimuth, length, kind, half width). Two tall horns of a royal collar, and a wide tear behind so the back can keep an eye on you
@@ -377,7 +398,7 @@ def old_spudsworth(m):
         facets(pc, lambda p, n, k, w, b=base, L=L: burnt(p, n, k, w, smooth(0.45 * L, 0.95 * L, (p - b).length)))
     # the sticker he has never been told about
     SA = 171; so = lambda x, y, o: V((-0.03, 0.07, 0)) + az_dir(SA + math.degrees(x / 1.30)) * (1.405 + 0.16 * y + o) + V((0, 0, 1.08 + y))
-    st = [so(0, 0, 0.012)] + [so((0.27 if k % 2 else 0.33) * 1.18 * math.cos(math.tau * k / 24), (0.27 if k % 2 else 0.33) * 0.92 * math.sin(math.tau * k / 24), 0.0) for k in range(24)]
+    st = [so(0, 0, 0.012)] + [so((0.27 if k % 2 else 0.33) * 1.42 * math.cos(math.tau * k / 24), (0.27 if k % 2 else 0.33) * 0.96 * math.sin(math.tau * k / 24), 0.0) for k in range(24)]
     bm = bmesh.new(); vs = [bm.verts.new(p) for p in st]
     for k in range(24):
         bm.faces.new((vs[0], vs[1 + (k + 1) % 24], vs[1 + k]))
@@ -385,7 +406,7 @@ def old_spudsworth(m):
     if sum((f.normal.dot(outw) for f in bm.faces)) < 0:
         bmesh.ops.reverse_faces(bm, faces=bm.faces)
     m.pieces.append(dict(v=[v.co.copy() for v in bm.verts], f=[[v.index for v in f.verts] for f in bm.faces], col=C('#ff7a1a'), bone='body', mat='gloss', fuse=None, thr=60, tint=0.0)); bm.free()
-    for t, y, h, c in (('REDUCED', 0.10, 0.115, C('#fffbe8')), ('2 for 1', -0.09, 0.165, C('#fff04a'))):
+    for t, y, h, c in (('REDUCED', 0.10, 0.098, C('#fffbe8')), ('2 for 1', -0.085, 0.15, C('#fff04a'))):
         pc = m.text(t, (0, y, 0), Matrix.Identity(3), h, c, 'body', mat='gloss', font_w=2.0)
         pc['v'] = [so(v.x, v.y, 0.022) for v in pc['v']]
 
@@ -419,7 +440,7 @@ def old_spudsworth(m):
     for (x, z, L, up) in ((-0.17, 0.05, 0.40, -0.25), (0.00, 0.10, 0.62, 0.75), (0.18, 0.02, 0.38, -0.20)):
         d = V((x * 1.1, -1, up)).normalized(); a = lh + V((x, -0.14, z)); finger([a - d * 0.08, a + d * L * 0.35 + V((0, 0, 0.03)), a + d * L * 0.68 + V((0, 0, 0.03 if up > 0.3 else -0.02)), a + d * L + V((0, 0, 0.05 if up > 0.3 else -0.13))], [0.10, 0.092, 0.095, 0.03], 'handL')
     finger([lh + V((-0.16, 0.02, 0.0)), lh + V((-0.33, -0.08, 0.05)), lh + V((-0.40, -0.24, 0.12)), lh + V((-0.36, -0.36, 0.16))], [0.10, 0.09, 0.085, 0.03], 'handL')
-    m.share['arm'] = 2900
+    m.share['arm'] = 2650
     # ---- legs: two stout taproots with toes, still wearing the field
     for sx, s in ((1, 'L'), (-1, 'R')):
         hip, ft = m.bones['leg' + s][0], m.bones['foot' + s][0]
@@ -457,7 +478,7 @@ def old_spudsworth(m):
         for i, b in enumerate(EN):
             ph = (i * 0.381966) % 1.0; k = max(bump((t * f + ph) % 1.0, 0.40, 0.43, 0.47), bump((t * f + ph * 1.7) % 1.0, 0.80, 0.83, 0.86) if i % 3 == 0 else 0)
             a = 13 if i < 2 else 20; sx = sn(t * f, ph); st = 1 if sx > 0.35 else -1 if sx < -0.35 else sx / 0.35                       # glances, not drifts
-            p[b] = P(rot=(look[0] + a * 0.5 * amp * sn(t * f, ph * 2.3), 0, look[1] + a * amp * st), s=(open_, open_, max(0.06, open_ * (1 - k))))
+            p[b] = P(rot=(look[0] + a * 0.5 * amp * sn(t * f, ph * 2.3), 0, look[1] + a * amp * st), s=(open_ * (1 - 0.2 * k), open_ * (1 - 0.2 * k), max(0.06, open_ * (1 - k))))
         p['monocle'] = P()
         return p
 
@@ -526,9 +547,9 @@ def old_spudsworth(m):
             k = seg(t, 0.17, 0.36); p['leg' + b] = P(loc=(sx * 0.10 * k, -0.78 * k, -0.47 * k + 0.22 * bump(t, 0.17, 0.29, 0.40)), rot=(-84 * k, 0, sx * 16 * k)); p['foot' + b] = P(rot=(66 * k + 12 * sn(t * 5, 0.25 * sx) * k * (1 - seg(t, 0.55, 0.8)), 0, 0))
         for i, (az, L, k, hw) in enumerate(PET):
             o = seg(t, 0.37 + 0.02 * (i % 4), 0.60 + 0.03 * (i % 4)) ** 1.5; p['pet%d' % i] = P(rot=lift(az, 16 * fl + 22 * j - {'u': 100, 'c': 80, 's': 30, 'd': 16}[k] * o))
-        p = merge(p, spr(0, 0, 1, 14 * wob + 16 * j - 34 * lean), tash(16 * fl + 14 * j - 6 * lean, None, 20 * fl - 34 * lean))
+        p = merge(p, spr(0, 0, 1, 14 * wob + 16 * j - 44 * lean), {'spr%d' % i: P(s=(1, 1, 1 - 0.38 * lean)) for i in range(4)}, tash(16 * fl + 14 * j - 6 * lean, None, 20 * fl - 34 * lean))
         for i, b in enumerate(ORDER):
-            t0 = 0.50 + 0.40 * i / len(ORDER) + (0.03 if b == 'eR' else 0); sc = 1 + 0.35 * fl; p[b] = P(s=(sc, sc, max(0.05, sc * (1 - seg(t, t0, t0 + 0.05)))))
+            t0 = 0.50 + 0.40 * i / len(ORDER) + (0.03 if b == 'eR' else 0); sc = 1 + 0.35 * fl; k = seg(t, t0, t0 + 0.05); p[b] = P(s=(sc * (1 - 0.2 * k), sc * (1 - 0.2 * k), max(0.05, sc * (1 - k))))
         f = seg(t, 0.24, 0.50) ** 1.6; place(m, p, 'masher', (-2.02, -0.95, 0.42 + 0.10 * bump(t, 0.48, 0.54, 0.62)), MQ, f)
         f = seg(t, 0.20, 0.44) ** 1.8; place(m, p, 'monocle', (0.98, -2.25, 0.07 + 0.20 * bump(t, 0.43, 0.50, 0.58)), Quaternion((0, 0, 1), rad(200 * f)) @ GQ, f)
         return p
@@ -544,14 +565,14 @@ def old_spudsworth(m):
 
 def gherkin(m, c, ax, L, r, bone, col=None, up=(0, -1, 0), face=True, bonnet=None, mood=1, k=0, rim=False):
     """A baby pickle: warty, bent, with a small face on the side that looks along `up`."""
-    G = col or C('#1f4a12'); c = V(c); ax = V(ax).normalized(); f = V(up); f = (f - ax * f.dot(ax)).normalized(); s = ax.cross(f)
+    G = col or C('#2c6117'); c = V(c); ax = V(ax).normalized(); f = V(up); f = (f - ax * f.dot(ax)).normalized(); s = ax.cross(f)
     prof = [(0, -0.5), (0.55, -0.44), (0.92, -0.26), (1.0, 0.0), (0.95, 0.22), (0.62, 0.42), (0, 0.5)]
     pc = m.lathe([(x * r, z * L) for x, z in prof], G, bone, base=c, axis=ax, n=9, thr=180, mat='gloss')
     for i, v in enumerate(pc['v']):
         h = (v - c).dot(ax) / L; pc['v'][i] = v + f * (0.35 * r * (4 * h * h - 0.5)) + (v - c - ax * h * L) * 0.10 * math.sin(i * 2.7)
     m.shade(pc, lambda q: mix(mix(G, C('#9fca4a'), 0.75 * smooth(-0.2, -0.5, (q - c).dot(ax) / L)), dark(G, 0.55), 0.5 * smooth(0.1, 0.6, nz(q, 9, k * 3))))
     if rim:                                                                    # a hull turned inside out: from anywhere, only its edge shows
-        hull = m.lathe([(x * r * 1.0 + 0.017, z * (L + 0.03)) for x, z in prof[1:-1]], C('#dcef86'), bone, base=c, axis=ax, n=9, thr=180, mat='gloss'); hull['f'] = [q[::-1] for q in hull['f']]
+        hull = m.lathe([(x * r * 1.0 + 0.021, z * (L + 0.03)) for x, z in prof[1:-1]], C('#dcef86'), bone, base=c, axis=ax, n=9, thr=180, mat='gloss'); hull['f'] = [q[::-1] for q in hull['f']]
         for i, v in enumerate(hull['v']):
             h = (v - c).dot(ax) / L; hull['v'][i] = v + f * (0.35 * r * (4 * h * h - 0.5))
     for i in range(6):
@@ -559,7 +580,7 @@ def gherkin(m, c, ax, L, r, bone, col=None, up=(0, -1, 0), face=True, bonnet=Non
         if d.dot(f) < 0.55:
             m.ball(c + ax * h * L + d * r * 0.93, r * 0.17, light(G, 0.12), bone, mat='gloss', sub=0)
     if face:
-        m.shade(m.ell(c + ax * 0.09 * L + f * r * 0.36, (r * 0.80, r * 0.64, L * 0.25), light(G, 0.4), bone, rot=Matrix((s, -f, ax)).transposed(), fuse=None, mat='gloss', sub=2), lambda q: C('#a5cb55'))
+        m.shade(m.ell(c + ax * 0.09 * L + f * r * 0.36, (r * 0.80, r * 0.64, L * 0.25), light(G, 0.4), bone, rot=Matrix((s, -f, ax)).transposed(), fuse=None, mat='gloss', sub=2), lambda q: C('#c6e272'))
         for sx in (1, -1):
             e = c + ax * 0.17 * L + s * sx * r * 0.42 + f * r * 0.74
             m.ball(e, r * 0.30, C('#fbf8e6'), bone, mat='gloss', sub=1); m.ball(e + f * r * 0.21, r * 0.16, C('#14100c'), bone, mat='gloss', sub=1)
@@ -571,7 +592,7 @@ def gherkin(m, c, ax, L, r, bone, col=None, up=(0, -1, 0), face=True, bonnet=Non
 
 @boss('mama_brine', tris=27500, size=4.4)
 def mama_brine(m):
-    BR = C('#b9c61e'); BRL = C('#e6ee7a'); BRD = C('#5f7a12'); CORE = C('#a9c91c'); WD = C('#94602f'); WDL = C('#c08d50'); WDD = C('#4f2f18'); HOOP = C('#8a6a34'); LID = C('#f0b72c')
+    BR = C('#b9c61e'); BRL = C('#e6ee7a'); BRD = C('#5f7a12'); CORE = C('#86a814'); WD = C('#94602f'); WDL = C('#c08d50'); WDD = C('#4f2f18'); HOOP = C('#8a6a34'); LID = C('#f0b72c')
     RED_ = C('#c22a2a'); CRM = C('#f6eeda'); LIPS = C('#c4142e'); RIND = C('#2f5f18'); FLESH = C('#cfe07a'); INK = C('#161009'); SHAD = C('#7a4fb0'); ONION = C('#f7f1e2'); DILL = C('#4e9a34'); TW = C('#b08a4a')
     m.dirt = C('#33280f'); m.dirt_h = 0.35; m.hue = 0.06; m.ao = 0.5
     ZT = 1.72; RB = lambda z: 1.10 + 0.17 * math.sin(math.pi * max(0, min(1, z / ZT)))
@@ -638,7 +659,7 @@ def mama_brine(m):
     for i, (az, L, r) in enumerate(((-3, 0.30, 0.16), (-62, 0.34, 0.15), (-88, 0.68, 0.19), (66, 0.60, 0.18), (92, 0.36, 0.15), (126, 0.7, 0.19), (168, 0.45, 0.17), (-150, 0.66, 0.18), (-118, 0.32, 0.15), (38, 1.0, 0.13))):      # spilling over the rim
         d = az_dir(az); q = [O + d * 1.10 + V((0, 0, 1.92)), O + d * 1.36 + V((0, 0, 1.74)), O + d * (RB(1.74 - L) + 0.17) + V((0, 0, 1.74 - L * 0.6)), O + d * (RB(1.74 - L) + 0.16) + V((0, 0, 1.74 - L))]
         m.tube(q, [r * 1.3, r, r * 0.62, r * 0.8], BR, 'spill', fuse='j', **J); m.ell(q[-1], r * 0.95, BR, 'spill', fuse='j', **J)
-    m.share['j'] = 5600
+    m.share['j'] = 6900
     for i in range(12):                                                    # and pooling round her feet
         a = i * 30 + 10 * math.sin(i * 3.3); r = 1.28 + 0.16 * math.sin(i * 2.1) + (0.28 if 20 < a < 50 else 0); m.ell(O + az_dir(a) * r + V((0, 0, 0.05)), (0.42 + 0.08 * math.sin(i * 1.3), 0.36, 0.065), BR, 'root', fuse='pud', **J)
     m.share['pud'] = 700
@@ -646,6 +667,9 @@ def mama_brine(m):
     for sx, s in ((1, 'L'), (-1, 'R')):
         m.bone('arm' + s, SH[sx], 'torso'); m.bone('fore' + s, EL[sx], 'arm' + s); m.bone('hand' + s, HA[sx], 'fore' + s); sh, el, ha = SH[sx], EL[sx], HA[sx]
         m.tube([sh, sh.lerp(el, 0.5) + V((0, 0, 0.09)), el, el.lerp(ha, 0.55) + V((sx * 0.05, 0, 0)), ha], [0.38, 0.33, 0.27, 0.25, 0.20], BR, bones=['arm' + s, 'arm' + s, 'fore' + s, 'fore' + s], fuse='arm', n=12, **J)
+        for q in m.pieces[-4:-2]:                                          # the shoulder grows out of her in one skin: the join is down at the elbow, where she is solid
+            q['fuse'] = 'j'; q['limb'] = True
+        m.ell(el, (0.285, 0.285, 0.285), BR, 'fore' + s, fuse='arm', **J)
         m.ell(ha + V((0, -0.04, 0)), (0.23, 0.23, 0.17), BR, 'hand' + s, fuse='arm', **J)
         for k in range(4):                                                 # four short fingers, spread on the rim, a drop at the end of each
             a = rad(-104 + 40 * k); d = V((-sx * math.cos(a) * 0.9, math.sin(a) if k < 3 else 0.25, 0)); d = V((-sx * (-0.35, 0.30, 0.86, 1.0)[k], (-0.95, -0.95, -0.52, 0.22)[k], -0.10)).normalized(); q = ha + V((0, -0.04, 0)) + d * 0.17; L = (0.30, 0.36, 0.35, 0.27)[k]
@@ -655,7 +679,7 @@ def mama_brine(m):
         for u, az, br in ((0.18, 40, 0.060), (0.42, -50, 0.045), (0.62, 100, 0.052), (0.80, 10, 0.036)):        # a few fat bubbles in the forearm
             c = el.lerp(ha, u); t_ = (ha - el).normalized(); e1 = t_.cross(V((0, 0, 1))).normalized(); e2 = t_.cross(e1); m.ball(c + (e1 * math.cos(rad(az)) - e2 * math.sin(rad(az))) * (0.27 - 0.07 * u), (br, br, br), C('#f2fbc0'), 'fore' + s, mat='gloss', sub=1)
         m.tube([el + V((0, 0.1, -0.05)), el + V((sx * 0.02, 0.12, -0.30)), el + V((sx * 0.02, 0.12, -0.48))], [0.13, 0.05, 0.075], BR, bone='fore' + s, fuse='arm', **J)        # drips at the elbow
-    m.share['arm'] = 2700; m.voxel = {'j': 0.05, 'arm': 0.029, 'pud': 0.03}
+    m.share['arm'] = 2100; m.voxel = {'j': 0.042, 'arm': 0.029, 'pud': 0.03}
     PARTS = BD + [((sx * 0.40, -0.52, 2.62), (0.47, 0.40, 0.40)) for sx in (1, -1)] + [((0, 0.05, 3.55), (0.70, 0.62, 0.60)), ((0, -0.06, 3.30), (0.64, 0.54, 0.34))]
     DEEP, MID, TOPC = C('#1d3a0a'), C('#6d9012'), C('#cfe03a')
 
@@ -668,15 +692,15 @@ def mama_brine(m):
             k = smooth(-0.55, 0.75, up); col = mix(mix(DEEP, MID, smooth(0.0, 0.5, k)), TOPC, smooth(0.45, 1.0, k))
             if i in (3, 4) or L[1][1] in (3, 4) or q.z < 2.2 or 2.9 < q.z < 3.3:
                 col = mix(col, DEEP, 0.62 * smooth(0.30, 0.02, near))
-            return mix(mix(col, DEEP, 0.75 * smooth(2.10, 1.82, q.z)), BRL, 0.45 * smooth(3.55, 4.0, q.z) + 0.10 * smooth(0, 0.5, nz(q, 1.6, 3)))
+            return mix(mix(col, DEEP, 0.75 * smooth(2.02, 1.82, q.z)), BRL, 0.45 * smooth(3.55, 4.0, q.z) + 0.10 * smooth(0, 0.5, nz(q, 1.6, 3)))
         if q.z <= 1.85:                                                     # the spill: dark where it leaves her, bright in the drop
             return mix(mix(DEEP, MID, 0.45), mix(MID, TOPC, 0.65), smooth(1.78, 0.9, q.z))
         return MID
 
     def limbt(q):
-        ax = abs(q.x); k = smooth(-0.20, 0.24, q.z - (2.90 - 0.55 * smooth(0.8, 1.6, ax) - 0.32 * smooth(0.0, -0.6, q.y)))
-        return mix(mix(mix(DEEP, MID, smooth(0, 0.5, k)), TOPC, smooth(0.45, 1.0, k)), DEEP, 0.75 * smooth(1.12, 0.80, ax) * smooth(3.02, 2.75, q.z))
-    m.shade([p for p in m.pieces if p['mat'] == 'jelly' and p['fuse'] != 'arm'], tone); m.shade([p for p in m.pieces if p['mat'] == 'jelly' and p['fuse'] == 'arm'], limbt); m.shade([p for p in m.pieces if p['fuse'] == 'pud'], lambda q: mix(MID, TOPC, 0.4 + 0.3 * nz(q, 2)))
+        ax = abs(q.x); k = smooth(-0.20, 0.24, q.z - (2.84 - 0.55 * smooth(0.8, 1.6, ax) - 0.43 * smooth(0.0, -0.6, q.y)))
+        return mix(mix(mix(DEEP, MID, smooth(0, 0.5, k)), TOPC, smooth(0.45, 1.0, k)), DEEP, 0.75 * smooth(1.12, 0.80, ax) * smooth(3.02, 2.75, q.z) * smooth(-0.50, -0.25, q.y))
+    m.shade([p for p in m.pieces if p['mat'] == 'jelly' and p['fuse'] != 'arm' and not p.get('limb')], tone); m.shade([p for p in m.pieces if p['mat'] == 'jelly' and (p['fuse'] == 'arm' or p.get('limb'))], limbt); m.shade([p for p in m.pieces if p['fuse'] == 'pud'], lambda q: mix(MID, TOPC, 0.4 + 0.3 * nz(q, 2)))
     deep = lambda q: mix(mix(C('#b9d21c'), C('#4d7212'), smooth(1.55, 2.15, q.z)), C('#16300a'), 0.92 * smooth(2.0, 2.65, q.z))      # lit from the barrel up
     # what is inside: her dark heart, and the far walls of her seen through the near ones
     def inside(c, r, b, k=0.84):
@@ -687,8 +711,8 @@ def mama_brine(m):
     for (x, y, z, r) in ((0.62, -0.42, 2.10, 0.06), (-0.66, -0.35, 2.55, 0.05), (0.10, -0.55, 2.15, 0.045), (-0.25, -0.60, 2.95, 0.04), (0.55, -0.30, 3.00, 0.05), (0.30, -0.35, 3.85, 0.045), (-0.15, -0.75, 2.40, 0.035), (-0.80, -0.55, 2.00, 0.055)):
         m.ball((x, y, z), r, C('#f8ffd0'), 'torso' if z < 3.2 else 'head', mat='gloss', sub=1)
     # ---- the little ones
-    PK = [((-0.36, -0.42, 2.34), (0.5, 0.1, 1), .52, .15, None, 1), ((0.40, -0.44, 2.36), (-0.35, 0.1, 1), .48, .145, CRM, 1), ((0.02, -0.52, 1.98), (1, 0, 0.25), .48, .14, None, -1), ((-0.72, -0.40, 1.95), (0.3, 0, 1), .36, .11, C('#e8a0b0'), 1),
-          ((0.74, -0.38, 2.00), (-0.6, 0, 1), .36, .11, None, 1), ((0.0, 0.52, 2.45), (0.4, 0, 1), .44, .125, None, 1)]
+    PK = [((-0.34, -0.56, 2.50), (0.5, 0.1, 1), .56, .165, None, 1), ((0.38, -0.56, 2.52), (-0.35, 0.1, 1), .52, .16, CRM, 1), ((0.03, -0.80, 2.13), (1, 0, 0.25), .54, .155, None, -1), ((-0.62, -0.62, 2.12), (0.3, 0, 1), .40, .125, C('#e8a0b0'), 1),
+          ((0.66, -0.60, 2.13), (-0.6, 0, 1), .40, .125, None, 1), ((-0.30, 0.52, 2.50), (0.4, 0, 1), .52, .15, None, 1), ((0.36, 0.56, 2.20), (-0.7, 0, 1), .46, .14, C('#e8a0b0'), 1)]
     for i, (c, ax, L, r, bn, mood) in enumerate(PK):
         c = V(c); m.bone('pk%d' % i, c); gherkin(m, c, ax, L, r, 'pk%d' % i, up=(0, -1 if c.y < 0 else 1, 0.35), bonnet=bn, mood=mood, k=i, rim=True)
     c = O + az_dir(20) * 1.20 + V((0, 0, 1.08)); m.bone('peek', c, 'barrel'); gherkin(m, c, (0.15, 0, 1), 0.60, 0.165, 'peek', up=az_dir(20), k=9)              # this one has found the crack
@@ -751,13 +775,11 @@ def mama_brine(m):
 
     def alpha(p, n):
         if p.z < 0.12 and abs(p.x) + abs(p.y) > 1.0:
-            return 0.72
-        side = 1 - smooth(0.45, 0.85, abs(n.y))                             # thin where you look into her, thick at the edges
-        a = 0.40 + 0.40 * side + 0.34 * smooth(3.02, 3.30, p.z) + 0.35 * smooth(2.0, 1.75, p.z) + 0.25 * smooth(0.5, 1.0, abs(n.z))
-        arm = smooth(0.72, 1.12, abs(p.x)) if p.z > 1.80 else 0             # 0.4 m of shoulder to go from one to the other
-        a = a + (0.93 - a) * arm - 0.16 * smooth(1.15, 1.6, math.hypot(p.x, 1.4 * p.y)) * arm * smooth(0.0, -0.45, p.y)
-        return min(0.95, a)
-    m.finish = dict(alpha=alpha, emis=(0.036, 0.050, 0.003), rough=0.08, glow={'glow_': 0.17})
+            return 0.80
+        # she is solid but for a window over her dark heart, before and behind: that is where the little ones are
+        w = smooth(0.42, 0.80, abs(n.y)) * smooth(0.78, 0.56, abs(p.x)) * smooth(2.02, 2.16, p.z) * smooth(3.05, 2.86, p.z)
+        return 1 - 0.66 * w
+    m.finish = dict(alpha=alpha, emis=(0, 0, 0), rough=0.14, glow={'glow_': 0.13})
 
     # ---------------------------------------------------------------- animation
     PB = ['pk%d' % i for i in range(len(PK))]
@@ -832,7 +854,7 @@ def mama_brine(m):
 
     # death: the hoops let go, the staves fall open like a flower, and she goes everywhere. The lid spins down last, on top of
     # what is left of her face, and the little ones slide out onto the floor, delighted.
-    LAND = [V((-0.95, -1.75, 0.13)), V((0.85, -1.95, 0.13)), V((-0.10, -2.15, 0.13)), V((-1.95, -0.95, 0.12)), V((1.95, -0.85, 0.12)), V((0.5, 1.9, 0.13))]
+    LAND = [V((-0.55, -1.80, 0.13)), V((0.85, -1.95, 0.13)), V((-0.10, -2.15, 0.13)), V((-1.95, -0.95, 0.12)), V((1.95, -0.85, 0.12)), V((0.5, 1.9, 0.13)), V((-0.7, 2.0, 0.13))]
 
     def death(t):
         sw = bump(t, 0.0, 0.14, 0.26); op = seg(t, 0.18, 0.42) ** 1.5; j = bump(t, 0.42, 0.47, 0.56); a = seg(t, 0.20, 0.62); wb = sn(t * 5) * bump(t, 0.35, 0.55, 0.9)
@@ -841,7 +863,7 @@ def mama_brine(m):
              'armL': P(rot=(-70 * sw - 20 * a, -30 * sw + 26 * a, 0)), 'armR': P(rot=(-70 * sw - 20 * a, 30 * sw - 26 * a, 0)), 'browL': P(loc=(0, 0, 0.08 * sw)), 'browR': P(loc=(0, 0, 0.08 * sw)), 'peek': P(loc=tuple(az_dir(20) * 1.45 * op + V((0, 0, -0.88 * op))), rot=(-84 * op, 0, 20 * op))}
         for i in range(18):                                                 # flat on their backs, each its own way
             d = 0.014 * ((i * 7) % 9); o = seg(t, 0.16 + d, 0.40 + d) ** 1.8; az = i * 20 + 10; g = rnd01(i, 4); p['st%d' % i] = P(loc=tuple(az_dir(az) * (0.10 + 0.34 * g) * o), rot=lift(az, -(90 + 3 * g) * o + 5 * j, (g - 0.5) * 26 * o))
-        f = seg(t, 0.20, 0.62); place(m, p, 'label', (-1.02, -2.62, 0.10 + 1.1 * 4 * f * (1 - f) * 0.4), Quaternion((0, 0, 1), rad(-16)) @ Quaternion((1, 0, 0), rad(-88 * f)) @ Quaternion((0, 0, 1), rad(30 * f)), f)
+        f = seg(t, 0.20, 0.62); place(m, p, 'label', (-1.25, -3.05, 0.10 + 1.1 * 4 * f * (1 - f) * 0.4), Quaternion((0, 0, 1), rad(-16)) @ Quaternion((1, 0, 0), rad(-88 * f)) @ Quaternion((0, 0, 1), rad(30 * f)), f)
         for i, z in enumerate((0.24, 0.80, 1.38)):
             f = seg(t, 0.14 + 0.03 * (2 - i), 0.36 + 0.03 * i) ** 1.7; p['hoop%d' % i] = P(loc=(0.12 * i * f, -0.10 * i * f, -(z - 0.12 - 0.05 * i) * f), rot=(4 * i * f, -5 * i * f + 6 * j, 20 * f), s=(1 + 0.22 * f, 1 + 0.22 * f, 1))
         p = merge(p, talk(1.1 * sw + 0.5 * a), lids(-0.3 * sw + 0.9 * seg(t, 0.55, 0.8))); inner(p, t, amt=0.0)
