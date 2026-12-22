@@ -7,6 +7,7 @@ import { closeChannel } from '../js/online.js';
 import * as Z from '../js/zone.js';
 import * as W from '../js/world.js';
 import * as C from '../js/combat.js';
+import * as F from '../js/fight.js';
 import * as Cave from '../js/cave.js';
 import * as Q from '../js/dungeon-quests.js';
 
@@ -45,9 +46,15 @@ export const PLAY = {
     assert.equal(G.world.ents.filter(e => e.quest === q.id && !e.thing && e.alive).length, 2, 'two come to its help'); assert.ok(Math.hypot(m.x - o.x, m.z - o.z) < 0.01); G.world.ents.forEach(e => { if (e.quest === q.id && !e.thing) e.alive = false; }); kill(G, m); } },
   carry(G, q) {
     press(G, q, 'lift'); assert.equal(G.dq.slow, 0.6); G.hero.stats.dmgTaken += 5; secs(G, 0.1); assert.ok(!q.state.held, 'a hit makes you drop it'); secs(G, 1); press(G, q, 'lift');
+    // both arms full: standing beside something you fight, you do not swing; a skill you cannot use leaves it in your arms; one that goes off, or an attack, puts it down
+    const foe = F.makeMonster(G.world, W.MONSTER.freezer_yeti, { x: G.hero.x + 1.2, z: G.hero.z, level: 1 }); foe.hp = foe.maxHp = 1e7; foe.dmgMult = 0; foe.cc.stun = { until: 1e9, src: G.hero.id, slow: 0, soaked: 0 }; foe.nid = null;
+    G.selectTarget(foe); G.looking = null; secs(G, 5); assert.equal(foe.hp, foe.maxHp, 'no swinging with it in your arms'); assert.ok(q.state.held);
+    const level = G.char.level; G.char.level = 1; assert.equal(G.cast(5).reason, 'locked'); assert.ok(q.state.held, 'a locked skill does not drop it'); G.char.level = level;
+    const i = G.abilityList().findIndex(a => a.target === 'enemy' && !(a.unlock > level)); G.hero.res.v = G.hero.res.max; const r = G.cast(i); assert.ok(r.ok, r.reason); assert.ok(!q.state.held, 'a skill that goes off puts it down');
+    secs(G, 1); G.attack(null); foe.alive = false; secs(G, 0.1); press(G, q, 'lift'); foe.alive = true; G.attack(foe); assert.ok(!q.state.held, 'an attack puts it down'); foe.alive = false; G.target = null; secs(G, 1); press(G, q, 'lift');
     G.interact(`dq:${q.id}:down`); assert.ok(!q.state.held); secs(G, 1); press(G, q, 'lift'); press(G, q, 'place'); assert.equal(G.dq.slow, 1);
   },
-  return(G, q) { press(G, q, 'lift'); G.hero.stats.dmgTaken += 5; secs(G, 0.1); assert.ok(q.state.held, 'small things stay in the hand'); const b = G.world.ents.find(e => e.dungeonBoss && e.monId === G.inst.finalBoss); b.alive = true; press(G, q, 'place'); assert.ok(C.isHardCC(G.world, b), 'the boss stops'); },
+  return(G, q) { press(G, q, 'lift'); G.hero.stats.dmgTaken += 5; secs(G, 0.1); assert.ok(q.state.held, 'small things stay in the hand'); const b = G.world.ents.find(e => e.dungeonBoss && e.monId === G.inst.finalBoss); b.alive = true; press(G, q, 'place'); assert.ok(C.isHardCC(G.world, b), 'the boss stops'); assert.ok(!q.state.late); },
   switch(G, q) { press(G, q, 'read'); const by = q.order.map(m => Q.goalsOf(q).find(o => o.mark === m)); press(G, q, 'use', by[1].i); assert.equal(q.state.have, 0); for (const o of by) press(G, q, 'use', o.i); },
   wave(G, q) { press(G, q, 'use'); for (let w = 0; w < 3; w++) { const l = G.world.ents.filter(e => e.quest === q.id && e.alive); assert.equal(l.length, Q.PER_WAVE[w]); l.forEach(e => kill(G, e)); } },
   hidden(G, q) { const real = q.objects.find(o => o.pocket); press(G, q, 'use', q.objects.find(o => !o.pocket).i); press(G, q, 'use', real.i); assert.ok(q.state.open); stand(G, real.pocket.x, real.pocket.z); secs(G, 0.1); },

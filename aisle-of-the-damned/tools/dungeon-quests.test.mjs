@@ -19,8 +19,9 @@ test('the texts fit and every dungeon has five jobs of five kinds', () => {
       const at = `${id}/${j.id}`; assert.ok(KINDS.includes(j.kind), at); assert.ok(!names.has(j.name), `${at}: name used twice`); names.add(j.name);
       for (const [k, max] of [['name', 30], ['story', 215], ['objective', 44], ['done', 150], ['giver', 24]]) assert.ok(j[k]?.length && j[k].length <= max, `${at}: ${k} is ${j[k]?.length} letters, ${max} fit`);
       for (const t of [j.label, j.place, j.source, j.rare, j.note, ...(j.marks || [])]) assert.ok(!t || t.length <= 28, `${at}: label "${t}"`);
-      for (const t of [...(j.each || []), j.hint].filter(Boolean)) assert.ok(t.length <= 150, `${at}: line "${t}"`);
+      for (const t of [...(j.each || []), j.hint, j.late].filter(Boolean)) assert.ok(t.length <= 150, `${at}: line "${t}"`);
       assert.ok(!/[\u2013\u2014]/.test(JSON.stringify(j)), `${at}: plain dashes only`);
+      if (j.kind === 'return') assert.ok(j.late, `${at}: what is said when the boss is already dead`);
       if (j.monster) assert.ok(W.MONSTER[j.monster] || Q.THINGS[j.monster], `${at}: monster ${j.monster}`);
     }
   }
@@ -79,6 +80,27 @@ test(`${SEEDS} seeds over all dungeons`, () => {
 });
 test('the same seed gives everyone the same jobs, places and monsters', () => {
   for (const id of ids) { const a = Z.buildDungeon(id, 4242), b = Z.buildDungeon(id, 4242); assert.deepEqual(a.quests, b.quests); assert.deepEqual(a.spawns, b.spawns); assert.deepEqual(a.quests, structuredClone(a.quests)); }
+});
+// A job that found no room is taken back whole: a post nobody draws once stayed behind (these three seeds, and about 1 run in 100).
+test('nothing solid is left of a job that was not used', () => {
+  const alone = (id, seed) => { const inst = Z.buildDungeon(id, seed), f = inst.floor, own = inst.quests.flatMap(q => q.objects), posts = f.solids.filter(s => s.job);
+    for (const s of posts) assert.ok(own.some(o => o.x === s.x && o.z === s.z), `${id} seed ${seed}: a post at ${s.x.toFixed(1)}, ${s.z.toFixed(1)} that nothing stands on`); return posts.length; };
+  let n = 0; for (const [id, seed] of [['dun_bone_pantry', 604736], ['dun_bone_pantry', 2101427], ['dun_root_cellar', 2584486]]) n += alone(id, seed);
+  for (let k = 0; k < 60; k++) n += alone(ids[k % ids.length], 9001 + k * 131);
+  assert.ok(n > 60);                              // the filter does find the posts
+  // by force: no third act and no boss room, so most jobs fail after they have put some of their things down
+  const { floor, spawns } = Z.buildDungeon('dun_bone_pantry', 5), D = W.DUNGEONS.find(d => d.id === 'dun_bone_pantry'), walk = floor.walk.slice(), had = floor.solids.length;
+  floor.rooms = floor.rooms.map(m => m.act === 2 || m.type === 'boss' ? { ...m, type: 'none' } : m);
+  const q = Q.questsFor({ id: D.id, level: 15, spawns, floor }, D), own = q.flatMap(b => b.objects); assert.ok(q.every(b => !['light', 'free', 'gather', 'wreck', 'return'].includes(b.kind)));
+  for (const p of floor.solids.slice(had)) assert.ok(own.some(o => o.x === p.x && o.z === p.z), 'a post left behind');
+  floor.walk.forEach((v, k) => { if (v !== walk[k]) { const x = floor.ox + k % floor.w * floor.cell, z = floor.oz + Math.floor(k / floor.w) * floor.cell; assert.ok(own.some(o => Math.hypot(o.x - x, o.z - z) < 5), 'the way is still blocked where nothing stands'); } });
+});
+test('a thing brought to a boss who is already dead has its own ending', () => {
+  let n = 0; for (let s = 1; n < 3 && s < 200; s++) for (const id of ['dun_fungal_deeps', 'dun_bone_pantry', 'dun_lost_and_found']) {
+    const inst = Z.buildDungeon(id, s), q = inst.quests.find(b => b.kind === 'return'); if (!q || q.state.done) continue; n++;
+    Q.applyQuestEvent(inst, { q: q.id, t: 'lift', by: 'a' }); assert.equal(Q.endOf(q), q.done); Q.applyQuestEvent(inst, { q: q.id, t: 'place', late: 1 }); assert.ok(q.state.done); assert.equal(Q.endOf(q), q.late); break;
+  }
+  assert.equal(n, 3);
 });
 test('nonsense from the network does nothing', () => {
   const inst = Z.buildDungeon('dun_root_cellar', 9), before = JSON.stringify(inst.quests);
