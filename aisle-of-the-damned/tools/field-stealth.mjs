@@ -61,9 +61,12 @@ export async function exercise(a,b,mark) {
 }
 
 export async function removeTestCharacter(p, simulated) {
-  // Stop movement and allow the server's post-combat deletion lock to expire.
-  await p.page.evaluate(()=>{ window.__ad.freeze(true); window.__ad.G.mode='title'; });
-  await p.page.waitForTimeout(13000);
+  // Return to the launcher before deletion. Freezing frames leaves the field
+  // session polling a deleted character. The server also has a 12s combat lock.
+  const started = Date.now();
+  await p.page.reload({ waitUntil: 'domcontentloaded' });
+  await p.page.waitForFunction(()=>window.__ad?.ready, null, { timeout:30000 });
+  await p.page.waitForTimeout(Math.max(0, 13000 - (Date.now() - started)));
   await p.page.evaluate(async ({id,name,user,simulated})=>{
     const api=window.__ad.net._net(), auth=await api.signIn();
     if (!auth.is_anonymous || auth.id!==user || !/^(Dawn|Dusk)[a-z]{9}$/.test(name)) throw Error('Unexpected test identity');

@@ -175,7 +175,10 @@ async function open(p, url) {
   page.on('pageerror', e => report.errors.push(p.spec.name + ' page error: ' + e.message.split('\n')[0]));
   page.on('response', res => {
     const route = new URL(res.url()).pathname;
-    if (res.status() >= 400 && /^\/(rest|auth)\/v1\//.test(route)) report.errors.push(p.spec.name + ' HTTP ' + res.status() + ' ' + route);
+    if (res.status() >= 400 && /^\/(rest|auth)\/v1\//.test(route)) {
+      const action = route.endsWith('/field_combat') ? ' ' + res.request().postDataJSON()?.p_action : '';
+      report.errors.push(p.spec.name + ' HTTP ' + res.status() + ' ' + route + action + (p.cleaning ? ' during cleanup' : ''));
+    }
     if (res.ok() && route === '/rest/v1/rpc/buy_at_price' && res.request().method() === 'POST') p.receipt = res.request().postDataJSON();
   });
   await page.goto(url.href, { waitUntil: 'domcontentloaded' });
@@ -644,6 +647,7 @@ catch (e) {
 finally {
   if (options.stealth) {
     const { removeTestCharacter } = await import('./field-stealth.mjs');
+    for (const p of players) p.cleaning = true;
     await Promise.all(players.filter(p => p.id).map(p => removeTestCharacter(p, options.simulate)
       .catch(e => report.errors.push('Test character cleanup failed: ' + e.message))));
   }
