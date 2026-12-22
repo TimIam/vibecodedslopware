@@ -302,7 +302,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null }) {
     if (!o) return;
     const holder = o.children[0], sig = holder ? holder.children.length : 0;
     if (R.h === 0 && sig > 0 && e.alive) {      // measure the loaded model once: effects sit at its real chest and head
-      _box.setFromObject(o);
+      o.updateMatrixWorld(); _box.setFromObject(o);      // (its bones are not kept up while it is out of the picture: js/cull.js)
       const h = _box.max.y - _box.min.y;
       if (h > 0.15 && h < 40) { R.h = h; R.r = clamp(Math.max(_box.max.x - _box.min.x, _box.max.z - _box.min.z) * 0.42, 0.4, 3.6); } else R.h = -1;
     }

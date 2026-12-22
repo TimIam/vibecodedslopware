@@ -15,6 +15,7 @@ import { Batch, Tags } from './shop-batch.js';                 // shelves, stock
 import { dressAll } from './shop-labels.js';                   // preload + the printed labels
 import { buildCatch } from './fish-models.js';
 import { buildDish } from './dish-models.js';
+import { castersOf } from './cull.js';
 import { carry as carryInHands, npcRace } from './chars.js';   // a rigged customer holds what it picked in its two hands; staff come in every race
 
 const STRIP = 0.8;        // decor strip behind the back walls' grid edge (nobody walks there)
@@ -96,7 +97,7 @@ export function buildRoom({ scene, zone, hemi, sun, renderer, shop, mine, owner,
   key.position.copy(key.target.position).add(new THREE.Vector3(-5, 14, 9).setLength(Math.max(17.5, half + 6))); root.add(key, key.target);
   if (S.shadows) {      // the shadow box holds the whole floor (a stall's was 22 m across)
     const e = Math.max(11, half), c = key.shadow.camera;
-    key.castShadow = true; key.shadow.mapSize.set(big > 2 ? 4096 : 2048, big > 2 ? 4096 : 2048);
+    castersOf(key).castShadow = true; key.shadow.mapSize.set(big > 2 ? 4096 : 2048, big > 2 ? 4096 : 2048);
     c.left = -e; c.right = e; c.top = e; c.bottom = -e; c.near = 1; c.far = Math.max(40, key.position.distanceTo(key.target.position) + half + 4);
     key.shadow.bias = -0.0015; key.shadow.normalBias = 0.03;
   }

@@ -17,6 +17,7 @@
 import * as THREE from 'three';
 import { cityQuality, houseGlow, landmarkModel, tickCity } from './scenery-city.js';
 import { spawn, status as modelStatus } from './models.js';
+import { aim, castersOf } from './cull.js';
 import { rng, hashStr } from './rng.js';
 import { TILE } from './dungeon.js';
 import { PLAZA_R, TOWN_SCENERY, buildZone } from './zone.js';
@@ -77,7 +78,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.NoToneMapping;
   sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.045; sun.shadow.radius = 2.5;
-  sun.shadow.camera.near = 1; sun.shadow.camera.far = 260;
+  sun.shadow.camera.near = 1; sun.shadow.camera.far = 260; castersOf(sun);
   // A shop interior is lit by shop-view.js's own lights and turns this sun down to zero. A light at zero still gets
   // its shadow map drawn (the whole room again, into 2048 px, every frame), so the sun casts nothing indoors.
   let indoors = false;
@@ -844,6 +845,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
   function render(dt, hero) {
     update(Math.min(0.1, dt || 0), hero);
     if (!renderer.shadowMap.autoUpdate) renderer.shadowMap.needsUpdate = shadowTurn++ % 2 === 0;
+    aim(camera, S.managed ? sunDir : null, renderer.shadowMap.enabled);
     if (!tweaked()) { post.render(scene, camera, cur); }
     else {
       const s0 = sun.intensity, h0 = hemi.intensity, e0 = scene.environmentIntensity, fn = fog.near, ff = fog.far;
@@ -853,6 +855,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
         vignette: cur.vignette * tweak.vignette, threshold: (cur.threshold ?? 1) * tweak.threshold, aces: tweak.aces ?? cur.aces });
       sun.intensity = s0; hemi.intensity = h0; scene.environmentIntensity = e0; fog.near = fn; fog.far = ff;
     }
+    aim(null);
     // drop a quality step if frames are slow for a while (never on an explicit ?gfx=)
     if (!params.get('gfx') && !software && quality !== 'low') {
       S.frames++; if (dt > 0.034) S.slow++;

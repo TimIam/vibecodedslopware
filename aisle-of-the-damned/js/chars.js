@@ -33,6 +33,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { applySurface, surfaceKey } from './surfaces.js';
 import { loadLegends, legendModel } from './legend-models.js';
+import { isOut } from './cull.js';
 
 export const isChar = name => /^(hero|staff|customer)_/.test(name);
 
@@ -536,6 +537,23 @@ function ownMat(mat, uni) {
   gearU.set(c, uni);
   return rim(c);
 }
+// A see-through part with two sides (wings) is drawn back faces first, then front faces. Left to itself three does that by
+// changing the material twice for every draw, and works the whole shader choice out again each time; two meshes with a
+// material each draw the very same thing for nothing.
+const halves = new WeakMap();
+function twoSided(inst, c) {
+  const list = [];
+  inst.traverse(m => { if (m.isMesh && m.material.transparent && m.material.side === THREE.DoubleSide && !m.material.forceSinglePass) list.push(m); });
+  for (const m of list) {
+    const mat = m.material;
+    if (!halves.has(mat)) halves.set(mat, [THREE.BackSide, THREE.FrontSide].map(side => { const h = mat.clone(); if (gearU.has(mat)) gearU.set(h, gearU.get(mat)); rim(h); h.side = side; h.shadowSide = THREE.DoubleSide; return h; }));
+    const [back, front] = halves.get(mat), f = m.clone(false);
+    m.material = back; f.material = front; f.castShadow = false; m.parent.add(f);
+    if (m.isSkinnedMesh && m.boundingSphere) f.boundingSphere = m.boundingSphere;
+    for (const p of Object.values(c.parts)) if (p.includes(m)) p.push(f);
+    for (const p of [c.glow]) if (p.includes(mat)) p.push(back, front);
+  }
+}
 const newUni = () => ({ a: { value: REGIONS.map(() => new THREE.Vector4(1, 1, 1, 0)) }, b: { value: REGIONS.map((r, i) => new THREE.Vector4(1, 1, i === GLOW ? 1 : 0, 0)) } });
 function styleSlot(uni, region, rarity) {
   const L = LOOK[rarity] || LOOK.common, a = uni.a.value[region], b = uni.b.value[region];
@@ -740,6 +758,7 @@ function blobTexture() {
 
 class Char {
   constructor(g, inst, name, opts) {
+    this.owe = 0;
     this.g = g; this.inst = inst; this.name = name;
     this.cls = name.startsWith('hero_') ? name.slice(5) : null;
     this.base = STYLE[name] || DEFAULT_STYLE;
@@ -768,7 +787,7 @@ class Char {
     const uni = hero ? newUni() : null;
     if (uni) this.unis.push(uni);
     inst.traverse(m => {
-      if (!m.isMesh) return;
+      if (!m.isMesh || m.name === 'shadow') return;      // (models.js oneShadow)
       m.frustumCulled = false;
       const mat = m.material;
       if (hero) {                                  // heroes get their own materials: gear style, race skin, stealth fade, glow pulse
@@ -782,6 +801,7 @@ class Char {
       if (/^p_skill_/.test(pn)) m.visible = false;            // a skill's own prop: shown only while that skill plays
       else { const top = headTop(m), k = /^p_(hat|helm)$/.test(pn) ? pn : 'body'; if (top > (this.tops[k] || 0)) this.tops[k] = top; }
     });
+    twoSided(inst, this);
     // extra bones: the skirt pair, springs, wings, the wind-up key
     this.skirtF = inst.getObjectByName('skirt_F') || null; this.skirtB = inst.getObjectByName('skirt_B') || null;
     this.skK = name === 'hero_mender' || name === 'hero_hexer' ? 0.92 : 0.66;             // a closed robe must go with the knee; an open coat or an apron lags
@@ -923,7 +943,8 @@ class Char {
   update(dt, byGame) {
     if (byGame) { this.explicit = 3; if (!live.has(this)) { this.orphan = 0; live.add(this); startTicking(); } }
     if (!this.hips || dt <= 0) return;
-    dt = Math.min(dt, 0.1);
+    if (isOut(this.g) && !this.force) { this.owe += dt; if (this.owe < 0.066) return; dt = 0; }      // out of the picture: a few times a second will do (js/cull.js)
+    dt = Math.min(dt + this.owe, 0.1); this.owe = 0;
     const g = this.g, P = this.P, f = this.force;
     const e = g.userData.ent || null;
     this.t += dt;

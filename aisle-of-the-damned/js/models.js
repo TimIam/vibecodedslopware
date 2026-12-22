@@ -7,6 +7,8 @@ import { clone as skelClone } from 'three/addons/utils/SkeletonUtils.js';
 import { isChar, attachChar } from './chars.js';   // heroes, staff, customers: skinned, posed at run time
 import { dressScene } from './surfaces.js';        // srf_* / srfw_* materials: the shared material library
 import { dress as dressLabels } from './shop-labels.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { watch, isOut, shadowOnly } from './cull.js';       // out of the picture, out of the frame's work
 
 const BASE = new URL('../assets/blockout/', import.meta.url).href;
 // name -> { url, scale, rotY, show(meshName) } for models that live elsewhere.
@@ -107,6 +109,71 @@ function tintGlow(mat, tint) {
   if (!m) { m = mat.clone(); m.emissive.lerp(new THREE.Color(tint), 0.4); tinted.set(key, m); }
   return m;
 }
+// ---------------------------------------------------------------- lighter to draw, the same to look at
+// A glTF mesh with six materials is six skinned meshes, and SkeletonUtils.clone gives each its own skeleton: the same
+// bones worked out and sent to the GPU six times a frame. One is enough.
+function oneSkeleton(inst) {
+  const have = [];
+  inst.traverse(m => {
+    if (!m.isSkinnedMesh || !m.skeleton) return;
+    const s = m.skeleton, twin = have.find(t => t.bones.length === s.bones.length && t.bones.every((b, i) => b === s.bones[i]) && (t.boneInverses === s.boneInverses || t.boneInverses.every((x, i) => x.equals(s.boneInverses[i]))));
+    if (twin) m.skeleton = twin; else have.push(s);
+  });
+}
+// The shadow of a model is one shape however many materials it has: the meshes that are always there (same parent, same
+// skeleton, nothing see-through by its texture) are merged, position only, into one that only the shadow pass draws.
+// Parts that come and go (a hero's p_* parts) keep casting their own.
+const shapes = new Map();      // model file -> [{ of: [mesh numbers], geo, side }]
+const castMats = new Map();
+const castMat = side => castMats.get(side) || castMats.set(side, new THREE.MeshBasicMaterial({ side, shadowSide: side })).get(side);
+const FACE = { [THREE.FrontSide]: THREE.BackSide, [THREE.BackSide]: THREE.FrontSide, [THREE.DoubleSide]: THREE.DoubleSide };      // which faces three draws into a shadow map unless told
+function oneShadow(file, inst) {
+  const ms = []; inst.traverse(m => { if (m.isMesh) ms.push(m); });
+  let plan = shapes.get(file);
+  if (!plan) {
+    const bins = new Map(), par = new Map(), id = o => par.get(o) ?? par.set(o, par.size).get(o);
+    ms.forEach((m, i) => {
+      const t = m.material, g = m.geometry;
+      if (!m.castShadow || !m.visible || !t || Array.isArray(t) || !t.visible || t.alphaTest > 0 || t.alphaToCoverage || t.displacementMap || m.customDepthMaterial || /^p_/.test(m.name) || /^p_/.test(m.parent.name) || g.groups.length || Object.keys(g.morphAttributes).length) return;
+      const side = t.shadowSide ?? FACE[t.side], k = [id(m.parent), m.isSkinnedMesh ? id(m.skeleton) : '-', side, m.position.toArray(), m.quaternion.toArray(), m.scale.toArray(), m.bindMatrix?.elements.join()].join('|');
+      (bins.get(k) || bins.set(k, { of: [], side, skin: !!m.isSkinnedMesh }).get(k)).of.push(i);
+    });
+    plan = [];
+    for (const b of bins.values()) if (b.of.length > 1) {
+      const geo = mergeGeometries(b.of.map(i => {
+        const g = ms[i].geometry, o = new THREE.BufferGeometry(), n = g.attributes.position.count;
+        for (const a of b.skin ? ['position', 'skinIndex', 'skinWeight'] : ['position']) o.setAttribute(a, g.attributes[a]);
+        o.setIndex(g.index || Array.from({ length: n }, (_, k) => k)); return o;
+      }));
+      if (geo) plan.push({ of: b.of, side: b.side, geo: keep(geo) });
+    }
+    shapes.set(file, plan);
+  }
+  for (const { of, side, geo } of plan) {
+    const a = ms[of[0]], m = a.isSkinnedMesh ? new THREE.SkinnedMesh(geo, castMat(side)) : new THREE.Mesh(geo, castMat(side));
+    m.position.copy(a.position); m.quaternion.copy(a.quaternion); m.scale.copy(a.scale);
+    if (a.isSkinnedMesh) { m.bindMode = a.bindMode; m.bind(a.skeleton, a.bindMatrix); m.boundingBox = new THREE.Box3(); m.boundingSphere = new THREE.Sphere(); }
+    for (const i of of) ms[i].castShadow = false;
+    a.parent.add(shadowOnly(m));
+  }
+}
+// How much room a model takes, for js/cull.js: a sphere in the group's own space. What bends, swings or leaps gets half
+// as much again and a step beyond that.
+const STILL = /^(town|bld|node|good)_/;
+function giveRoom(g, holder, inst, name, lively) {
+  const box = new THREE.Box3(), b = new THREE.Box3(), inv = new THREE.Matrix4();
+  g.updateWorldMatrix(true, true); inv.copy(g.matrixWorld).invert();
+  inst.traverse(m => {
+    if (!m.isMesh || m.name === 'shadow') return;
+    if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+    b.copy(m.geometry.boundingBox).applyMatrix4(m.isSkinnedMesh ? holder.matrixWorld : m.matrixWorld).applyMatrix4(inv); box.union(b);
+    // the renderer sorts skinned meshes by a sphere it would find by bending every vertex on the first frame: the shape at rest will do
+    if (m.isSkinnedMesh) { if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere(); m.boundingSphere = m.geometry.boundingSphere.clone(); m.frustumCulled = false; }
+  });
+  if (box.isEmpty()) return;
+  const r = box.min.distanceTo(box.max) / 2;
+  watch(g, holder, box.getCenter(new THREE.Vector3()), OVERRIDES[name] ? Infinity : lively ? r * 1.5 + 1.5 : r + 0.8, !lively && STILL.test(name));
+}
 const ONCE = new Set(['attack', 'hit', 'death']);   // clips that play through once and hold their last frame
 
 // Make an instance. Returns a Group right away; the model fills in when loaded.
@@ -132,7 +199,8 @@ export function spawn(name, opts = {}) {
     a.reset().fadeIn(current === clip ? 0 : 0.2).play();
     current = clip;
   };
-  g.userData.update = dt => mixer?.update(dt);
+  let owed = 0;      // out of the picture, it moves ten times a second instead of every frame
+  g.userData.update = dt => { if (!mixer) return; owed += dt; if (owed < 0.1 && isOut(g)) return; mixer.update(owed); owed = 0; };
   const file = heroFile(name, opts.race);
   load(file).then(({ scene, animations, ok }) => {
     if (!ok) { holder.add(fallbackBox(name, opts.color)); g.userData.fallback = true; opts.onLoad?.(null); return; }
@@ -144,7 +212,10 @@ export function spawn(name, opts = {}) {
       if (m.geometry.attributes.color) { if (m.material.emissive?.getHex()) m.material = tintGlow(m.material, opts.tint); else m.geometry = tintGeo(m.geometry, opts.tint); }
       else { m.material = m.material.clone(); m.material.color?.lerp(new THREE.Color(opts.tint), 0.45); }
     });
+    oneSkeleton(inst);
+    if (!o && name !== 'fix_cart') oneShadow(file, inst);      // (the Cart Golem's body is cut about by js/cart-rig.js)
     holder.add(inst);
+    giveRoom(g, holder, inst, name, animations.length > 0 || isChar(name));
     if (isChar(name)) attachChar(g, inst, name, file === name ? opts : { ...opts, raced: true });   // raced: its skin is painted in
     opts.onLoad?.(inst);
     if (animations.length) {

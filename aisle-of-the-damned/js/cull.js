@@ -1,0 +1,76 @@
+// What is out of the picture costs nothing. Every model from models.js gets watch(): once a frame, while three works
+// out the matrices, the model asks whether any of it, or any of the shadow it throws, can be on the screen. If not, its
+// parts are hidden for this frame and nobody walks its bones, meshes or matrices; js/chars.js and models.js then pose
+// it only a few times a second. The test is a sphere round the whole model with room to spare, so what it leaves out
+// could not have changed a pixel.
+//
+//   aim(camera, sunDir, shadows)   scenery.js, right before it draws the world, and aim(null) right after: any other scene (the live
+//                         portraits, the wardrobe) shows a model whole. sunDir: from the ground to the sun; null: hide nothing
+//   watch(g, node, ...)   models.js: g is the model's group, node the child that holds the parts
+//   castersOf(light)      marks a light whose shadow pass draws the shadow-only meshes (see shadowOnly)
+import * as THREE from 'three';
+
+const FLOOR = -10;          // no ground lies lower than this: how far down a shadow has to be followed
+const V = { on: false, m: new THREE.Matrix4(), l: 0, r: 0, b: 0, t: 0, dx: 0, dy: 0, sy: 1, shadows: true };
+const c = new THREE.Vector3(), d = new THREE.Vector3();
+
+export function aim(camera, sunDir, shadows) {
+  V.on = !!camera?.isOrthographicCamera && !!sunDir;
+  if (camera) V.shadows = shadows;
+  if (!V.on) return;
+  camera.updateMatrixWorld();
+  V.m.copy(camera.matrixWorldInverse);
+  const z = camera.zoom || 1, cx = (camera.right + camera.left) / 2, cy = (camera.top + camera.bottom) / 2, hw = (camera.right - camera.left) / 2 / z, hh = (camera.top - camera.bottom) / 2 / z;
+  V.l = cx - hw; V.r = cx + hw; V.b = cy - hh; V.t = cy + hh;
+  d.copy(sunDir).transformDirection(V.m); V.dx = -d.x; V.dy = -d.y; V.sy = Math.max(0.04, sunDir.y);      // the way a shadow falls, on the screen
+}
+// can a sphere, or the shadow it throws, be seen?
+function seen(p, r) {
+  const y = p.y; c.copy(p).applyMatrix4(V.m);
+  const s = Math.max(0, (y + r - FLOOR) / V.sy), x2 = c.x + V.dx * s, y2 = c.y + V.dy * s;
+  return Math.max(c.x, x2) + r > V.l && Math.min(c.x, x2) - r < V.r && Math.max(c.y, y2) + r > V.b && Math.min(c.y, y2) - r < V.t;
+}
+
+const same = (a, o) => { const p = o.position, q = o.quaternion, s = o.scale; return a[0] === p.x && a[1] === p.y && a[2] === p.z && a[3] === q.x && a[4] === q.y && a[5] === q.z && a[6] === q.w && a[7] === s.x && a[8] === s.y && a[9] === s.z; };
+const note = (a, o) => { const p = o.position, q = o.quaternion, s = o.scale; a[0] = p.x; a[1] = p.y; a[2] = p.z; a[3] = q.x; a[4] = q.y; a[5] = q.z; a[6] = q.w; a[7] = s.x; a[8] = s.y; a[9] = s.z; };
+
+// stands in for g.updateMatrixWorld, which three calls on everything in the scene before it draws it
+function update(force) {
+  const w = this.userData.cull, n = w.node;
+  let moved = force || w.stale || !w.still;
+  if (w.still && (!same(w.a, this) || !same(w.b, n) || w.n !== n.children.length)) { note(w.a, this); note(w.b, n); w.n = n.children.length; moved = true; }      // furniture of the world: nothing in it moves but the whole
+  if (moved) {
+    if (this.matrixAutoUpdate) this.updateMatrix();
+    if (this.matrixWorldAutoUpdate) { if (this.parent) this.matrixWorld.multiplyMatrices(this.parent.matrixWorld, this.matrix); else this.matrixWorld.copy(this.matrix); }
+    this.matrixWorldNeedsUpdate = false;
+    w.p.copy(w.c).applyMatrix4(this.matrixWorld); w.pr = w.r * this.matrixWorld.getMaxScaleOnAxis();
+  }
+  const on = !V.on || w.r === Infinity || seen(w.p, w.pr);
+  n.visible = on; w.out = !on;
+  if (!on) w.stale = w.stale || moved;
+  else if (moved) { n.updateMatrixWorld(true); w.stale = false; }
+  const k = this.children;      // whatever else hangs on the group (a marker, something held)
+  if (k.length > 1) for (let i = 0; i < k.length; i++) if (k[i] !== n) k[i].updateMatrixWorld(moved);
+}
+
+// still: nothing inside the model ever moves (a building), so it is looked at again only when the whole of it moves.
+export function watch(g, node, centre, radius, still = false) {
+  g.userData.cull = { node, c: centre, r: radius, p: new THREE.Vector3(), pr: 0, still, out: false, stale: true, a: new Float64Array(10), b: new Float64Array(10), n: -1 };
+  node.traverse(m => { if (m.intersectsFrustum === inShadowPass) m.room = g.userData.cull; });
+  g.updateMatrixWorld = update;
+}
+export const isOut = g => g.userData.cull?.out === true;      // was it out of the picture when the last frame was drawn?
+
+export const shadowsOn = () => V.shadows;                    // are there real shadows, or blobs?
+
+// ---------------------------------------------------------------- one mesh for the whole of a model's shadow
+// A model is several meshes because it is several materials; its shadow is one shape. shadowOnly() makes a mesh that
+// only the shadow pass draws, in place of the meshes it was merged from.
+export function castersOf(light) { const f = light.shadow?.getFrustum?.(); if (f) f.casts = true; return light; }
+const ball = new THREE.Sphere();
+function inShadowPass(f) { const w = this.room; return f.casts === true && (!w || (ball.center.copy(w.p), ball.radius = w.pr, f.intersectsSphere(ball))); }      // and inside the light's box, as three itself would ask
+export function shadowOnly(mesh) {
+  mesh.castShadow = true; mesh.receiveShadow = false; mesh.frustumCulled = true; mesh.intersectsFrustum = inShadowPass;
+  mesh.raycast = () => {}; mesh.userData.noFlash = mesh.userData.noPortrait = true; mesh.name = 'shadow';
+  return mesh;
+}

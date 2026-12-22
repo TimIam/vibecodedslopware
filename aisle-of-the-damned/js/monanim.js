@@ -2,6 +2,7 @@
 // doing. Used by main.js for every model that carries those clips (tools/art/monsters.py bakes them in).
 // o is the Group from models.spawn, e the fighter, (x, z) where it is this frame.
 import * as THREE from 'three';
+import { shadowsOn } from './cull.js';
 
 // A soft contact shadow under each monster, for the quality levels that run without shadow maps (it fades
 // itself out when the renderer has real shadows on). One texture and material for all of them.
@@ -20,12 +21,13 @@ function blobFor(o) {
   const blob = new THREE.Mesh(new THREE.PlaneGeometry(d, d), blobMat);
   blob.rotation.x = -Math.PI / 2; blob.position.y = 0.04; blob.renderOrder = 1; blob.name = 'mon_blob';
   blob.onBeforeRender = r => { blobMat.opacity = r.shadowMap?.enabled ? 0 : 0.8; };
-  o.add(blob);
+  o.add(blob); o.userData.blob = blob;
 }
 
 export function driveAnim(o, e, x, z, dt) {
   const u = o.userData;
   if (!u.anim) blobFor(o);
+  u.blob.visible = !shadowsOn();
   const a = u.anim || (u.anim = { x, z, spd: 0, sw: 0, hp: e.hp, atk: 0, hurt: 0 });
   if (dt > 0) a.spd += (Math.hypot(x - a.x, z - a.z) / dt - a.spd) * Math.min(1, dt * 10);
   a.x = x; a.z = z;
