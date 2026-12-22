@@ -8,7 +8,7 @@ import * as Bag from './bag.js';
 import * as Cart from './cart.js';
 import * as Home from './home.js';
 import * as Shop from './shop.js';
-import { canStand, slide, findPath } from './dungeon.js';
+import { slide, findPath, walker } from './dungeon.js';
 import { outdoorSurface, pathTo, navCache } from './nav.js';
 import { bridgeEnds, fishingWater, castSpot } from './water.js';
 import { createStream, streamPoints } from './stream.js';
@@ -399,14 +399,15 @@ export function createGame({ seed = 1 } = {}) {
       G.inst.deaths = 0;
       G.floor = G.inst.floor;
       [x, z] = G.floor.start;
-      G.world.canStand = (px, pz) => canStand(G.floor, px, pz);
+      G.world.canStand = walker(G.floor);
       for (const s of G.inst.spawns) {
         const def = s.overtimeDef || W.MONSTER[s.def];
         const m = F.makeMonster(G.world, def, { x: s.x, z: s.z, level: s.level, dungeon: true, rank: s.boss ? 'boss' : 'normal', hp: s.boss ? s.hp : undefined, camp: s.pack });
+        m.nid = s.nid;
         if (s.boss) { m.dungeonBoss = true; m.enrageSec = s.enrageSec; m.mechanics = s.mechanics; m.aggroR = 7; }
       }
       G.chests = G.floor.chests.map((c, i) => ({ ...c, id: i }));
-      G.portal = { x: G.floor.start[0], z: G.floor.start[1] - 3.5 };
+      G.portal = { x: G.floor.portal[0], z: G.floor.portal[1] };
       const D_ = W.DUNGEON[did];
       say(`${D_.name}${G.inst.overtime ? ' - OVERTIME' : ''} (level ${G.inst.level}, built for ${D_.recommended.tank} tank, ${D_.recommended.healer} healer, ${D_.recommended.dps} DPS). ${D_.recommended.note}`, 'warn');
       if (G.inst.overtime) say('Overtime: everything here is level 25 and every boss has one more trick than you remember.', 'warn');
@@ -466,7 +467,7 @@ export function createGame({ seed = 1 } = {}) {
       G.floor = Z.buildDungeon('dun_root_cellar', 77).floor;
       const c = G.floor.rooms[0];
       x = c.cx - 3; z = c.cz;
-      G.world.canStand = (px, pz) => canStand(G.floor, px, pz);
+      G.world.canStand = walker(G.floor);
       const ids = Object.keys(G.classes);
       const botCls = G.classes[opts.botClass] ? opts.botClass : ids[(hashStr(G.char.name) + G.char.level) % ids.length];
       const bot = F.makeHero(G.world, botCls, { x: c.cx + 3, z: c.cz, team: F.TEAM.rivals, kind: 'bot', name: 'Skarn the Ganker', level: Math.max(1, G.char.level) });

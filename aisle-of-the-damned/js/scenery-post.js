@@ -225,14 +225,14 @@ export class Post {
     r.autoClear = true;
     r.setRenderTarget(this.rt);
     // the haze starts well above the middle of the view (scenery.js measures it from below the middle)
-    const fog = scene.fog, near = fog?.near; if (mood && fog) fog.near = Math.min(near + (hh / Math.max(0.3, -v3.y)) * 0.724 * (0.25 + LEVELS.hazeFrom), near + (fog.far - near) * 0.8);
+    const fog = scene.fog, near = fog?.near; if (mood && fog && camera.isOrthographicCamera) fog.near = Math.min(near + (hh / Math.max(0.3, -v3.y)) * 0.724 * (0.25 + LEVELS.hazeFrom), near + (fog.far - near) * 0.8);
     r.render(scene, camera);
     if (mood && fog) fog.near = near;
 
     // ---- the air
     const u = this.final.uniforms, hasSun = !!sun && sun.intensity > 0;
     u.tAir.value = this.clear;
-    if (!soft) {
+    if (!soft && camera.isOrthographicCamera) {
       const taps = this.taps, clouds = mood ? M('clouds') * (1 - night * 0.6) * L.clouds : 0, shafts = mood && hasSun ? M('shafts') * L.shafts * (1 - night * 0.5) : 0, mist = mood ? Math.min(L.mistMax, M('mist') * L.mist * (1 + night * 0.35)) : 0;
       if (taps || clouds || shafts || mist) {
         const m = this.air[taps], a = m.uniforms;

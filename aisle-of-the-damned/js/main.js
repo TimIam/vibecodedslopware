@@ -39,6 +39,7 @@ import * as Env from './scenery.js';
 import { dressCity, houseModel, cityFloor } from './scenery-city.js';
 import { createPortraits } from './ui-portraits.js';   // live unit-frame portraits (render-to-texture head shots)
 import * as Chars from './chars.js';        // the fight's events pose the characters (which skill, which blow)
+import * as Cave from './cave.js';
 import { createRig } from './camrig.js';   // the camera rig: damped follow, look-ahead, target lean, eased wheel zoom
 import { createAudio } from './audio.js';
 import * as UIDebug from './ui-debug.js';     // F9 debug menu with ?debug: look sliders, teleports, cheats (js/ui-debug.js)
@@ -84,6 +85,7 @@ const VIEW = 24;
 const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 400);
 const RIG = createRig({ camera, view: VIEW });   // js/camrig.js. RIG.zoom = the player's wheel zoom, RIG.fightZoom = extra zoom-out for a framed fight
 const CAM_DIR = RIG.dir;
+RIG.clear = (x0, z0, x1, z1) => { const f = G.floor; if (!f?.cave || G.mode !== 'dungeon') return 1; const n = 14; for (let i = 1; i <= n; i++) if (Cave.rockAt(f, x0 + (x1 - x0) * i / n, z0 + (z1 - z0) * i / n) < 0.35) return (i - 1) / n; return 1; };
 const hemi = new THREE.HemisphereLight(0xfff2dd, 0x40304a, 1.6);
 const sun = new THREE.DirectionalLight(0xffffff, 1.6);
 sun.position.set(20, 40, 10);
@@ -420,6 +422,7 @@ function camFollow(dt, snap) {
   const h = G.hero;
   camFrame = fightFrame();
   const shopCam = (G.mode === 'shop' || G.mode === 'visit' || G.mode === 'loft') && ShopView.framing(h, innerWidth / innerHeight, VIEW);   // the shop is framed whole
+  const ho = objs.get('e' + h.id); if (ho) ho.visible = RIG.mode !== 'first' || !!shopCam;
   RIG.follow(dt, { hero: h, shop: shopCam || null, snap, frame: camFrame && { pts: camFrame.pts, bias: FRAME.bias, margin: FRAME.margin, minZoom: FRAME.minZoom } });
 }
 function toScreen(x, y, z) {
@@ -1786,9 +1789,8 @@ function readKeys() {
   if (UI.Keys.held('down', keys)) sy += 1;
   if (UI.Keys.held('left', keys)) sx -= 1;
   if (UI.Keys.held('right', keys)) sx += 1;
-  // The camera sits on the +x +z side looking back (camrig.js dir (1, pitch, 1)): screen up is (-x, -z), screen right (+x, -z).
-  G.input.dx = (sx + sy) * Math.SQRT1_2 * (sx || sy ? 1 : 0);
-  G.input.dz = (-sx + sy) * Math.SQRT1_2 * (sx || sy ? 1 : 0);
+  // forward is away from the camera, whichever way it looks (camrig.js)
+  const [fx, fz] = RIG.heading; G.input.dx = -fz * sx - fx * sy; G.input.dz = fx * sx - fz * sy;
 }
 
 // ---------------------------------------------------------------- loop
@@ -1883,6 +1885,7 @@ if (navigator.webdriver || ['localhost', '127.0.0.1', '[::1]'].includes(location
   freeze(on = true) { frozen = !!on; },
   fxFeel: o => FX.setFeel(o),   // { shake, hitstop } strength multipliers, 0..1.5 (js/vfx.js; the settings window can call this)
   // The framed fight: which points the camera is keeping on screen, and whether each one is.
+  camMode(m, yaw, pitch) { RIG.setMode(m); if (yaw != null) RIG.face(yaw, pitch); return RIG.mode; },
   camera() {
     camera.updateMatrixWorld();
     const f = camFrame || fightFrame();
