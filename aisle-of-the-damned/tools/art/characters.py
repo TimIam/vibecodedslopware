@@ -1124,7 +1124,8 @@ def helm_leather(B, c="leather", c2="leather_d", goggles=True, feather=False, ov
     if B.o.race == "mosskin":
         return _helm_moss(B, c, "leather")
     k, kz = (1.27, 1.26) if over_hood else (1.0, 1.0)
-    with at(B.headM, "head"), part("helm"), reg("head"):
+    # pushed back like the caps: the camera looks down 38 degrees, a level band hides the eyes
+    with at(B.headM, "head"), at(T((0, 0.004, 0.014), (-14, 0, 0))), part("helm"), reg("head"):
         seams = lambda P: 0.007 * np.exp(-(P[:, 0] / 0.013) ** 2) - 0.005 * np.exp(-((np.abs(P[:, 0]) - 0.095) / 0.008) ** 2) + 0.007 * (fbm(P, 9, 18, 2) - 0.5)
         _dome([(0.0, 0.192 * k, 0.203 * k, 0.012), (0.07 * kz, 0.196 * k, 0.207 * k, 0.012), (0.13 * kz, 0.174 * k, 0.188 * k, 0.014), (0.18 * kz, 0.124 * k, 0.136 * k, 0.018), (0.215 * kz, 0.05 * k, 0.056 * k, 0.02)], c, seams, m="leather", tris=360)
         loft([R(0.006, 0.186 * k, 0.196 * k, c2, y=0.012, t=True), R(0.011, 0.205 * k, 0.215 * k, c2, y=0.012, t=True), R(0.066, 0.205 * k, 0.215 * k, tone(c2, 1.25), y=0.012, t=True), R(0.072, 0.19 * k, 0.2 * k, c2, y=0.012, t=True)], seg=16, caps="nn", m="leather")
