@@ -146,7 +146,7 @@ def boss_odd_sock(m):
     m.ao = 0.5; m.cool = 0.14; up = 0.56; O = lambda x, y, z: V((x, y, z + up))
     # ---- skeleton
     m.bone('body', O(0, 0.38, 1.75)); m.bone('cuff', O(0, 0.32, 1.45), 'body'); m.bone('hem', O(0, 0.2, 0.75), 'cuff'); m.bone('chest', O(0, 0.5, 2.4), 'body'); m.bone('neck', O(0, 0.45, 3.0), 'chest'); m.bone('head', O(0, 0.1, 3.5), 'neck'); m.bone('jaw', O(0, 0.05, 3.32), 'head')
-    m.bone('btnL', O(0.42, -1.24, 4.38), 'head'); m.bone('btnR', O(-0.40, -1.32, 4.24), 'head'); m.bone('tag', O(0.05, -0.38, 2.36), 'chest'); m.bone('peg', O(0.12, 0.62, 4.0), 'head')
+    m.bone('btnL', O(0.42, -1.24, 4.38), 'head'); m.bone('btnR', O(-0.40, -1.32, 4.24), 'head'); m.bone('tag', O(0.05, -0.40, 2.18), 'chest'); m.bone('peg', O(0.12, 0.62, 4.0), 'head')
     SH = {'L': O(0.52, 0.42, 2.52), 'R': O(-0.52, 0.42, 2.44)}; EL = {'L': O(1.28, 0.16, 2.20), 'R': O(-1.22, 0.2, 1.94)}; WR = {'L': O(1.62, -0.52, 2.62), 'R': O(-1.52, -0.42, 1.80)}
     HD = {'L': O(1.52, -1.35, 2.86), 'R': O(-1.40, -1.28, 1.92)}
     for k in 'LR':
@@ -327,7 +327,7 @@ def boss_odd_sock(m):
         g = bump(t, 0.0, 0.10, 0.26); a = seg(t, 0.16, 0.50); c = seg(t, 0.26, 0.62); f = seg(t, 0.36, 0.74); fl = seg(t, 0.3, 0.8)
         p = {'root': P(s=(1 + 0.14 * fl, 1 + 0.10 * fl, 1 - 0.52 * fl)), 'body': T(0.1 * a, 0.75 * a, 0.25 * g - 1.75 * a * a, -8 * g + 38 * a, 0, 8 * a), 'cuff': P((0, 0, 0), (-14 * a, 0, 0), (1 + 0.12 * fl, 1 + 0.1 * fl, 1 - 0.35 * fl)), 'hem': P((0, 0, 0), (-14 * a, 0, 0), (1.08, 1.05, 1 - 0.3 * fl)),
              'chest': R(-16 * g + 26 * c, 0, 8 * c), 'neck': R(-18 * g + 6 * c, 6 * f, 12 * f), 'head': P((0, 0, 0), (-14 * g - 18 * f, 8 * f, 16 * f), 1), 'jaw': R(40 * g - 4 * f), 'armL': R(-50 * g + 40 * a, 24 * c, 0), 'armR': R(-50 * g + 44 * a, -24 * c, 0), 'foreL': R(20 * c), 'foreR': R(26 * c),
-             'btnR': R(0, 0, 0), 'zap': P(s=TINY), 'orb': R(0, 0, 40 * seg(t, 0, 0.4))}
+             'peg': T(0, -0.25 * f, -0.95 * f, -62 * f), 'zap': P(s=TINY), 'orb': R(0, 0, 40 * seg(t, 0, 0.4))}
         for i in range(6):
             h = m.bones['o%d' % i][0].z; u = seg(t, 0.10 + 0.05 * i, 0.44 + 0.05 * i); p['o%d' % i] = T(0, 0, -(h - 0.20) * u * u, (60, -70, 80, 64, -80, 72)[i] * u, 30 * u, 0)
         return p
