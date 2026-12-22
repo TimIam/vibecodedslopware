@@ -29,7 +29,8 @@ export function sameLayout(a, b) {
 
 // ---- reading what others sent: a value in range, or the fallback
 export const num = (v, lo, hi, or = null) => (typeof v === 'number' && v === v ? Math.max(lo, Math.min(hi, v)) : or);
-export const word = (v, max = 40) => (typeof v === 'string' && v.length <= max && /^[a-z0-9_:-]+$/i.test(v) ? v : null);
+export const entry = (t, k) => (typeof k === 'string' && Object.hasOwn(t, k) ? t[k] : null);      // a table entry somebody else names: 'constructor' is not one
+export const word = (v, max = 40) => (typeof v === 'string' && v.length <= max && /^[a-z0-9_:-]+$/i.test(v) && !(v in {}) ? v : null);
 export const plain = (v, max = 60) => (typeof v === 'string' ? v.replace(/[<>&"\\\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e]/g, '').slice(0, max) : '');
 export const list = (v, max) => (Array.isArray(v) ? v.slice(0, max) : []);
 

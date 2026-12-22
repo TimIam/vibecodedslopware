@@ -7,7 +7,7 @@ import { closeChannel } from '../js/online.js';
 import * as F from '../js/fight.js';
 import * as C from '../js/combat.js';
 import { rng } from '../js/rng.js';
-import { layoutSig, sameLayout, num, word, plain, PROTO } from '../js/dungeon-net.js';
+import { layoutSig, sameLayout, num, word, plain, entry, PROTO } from '../js/dungeon-net.js';
 import { crowdHp, SHARE } from '../js/dungeon-share.js';
 after(() => closeChannel?.());
 
@@ -22,6 +22,7 @@ function lab(net = {}) {
   const subs = new Map();                 // id -> [f]
   const channel = id => ({ on: (ev, f) => { if (!subs.has(id)) subs.set(id, []); subs.get(id).push(f); },
     send: (ev, p) => { const s = JSON.stringify({ ...p, c: id }); L.taps.forEach(f => f(id, JSON.parse(s), s.length, 'relay')); for (const [k, l] of subs) if (k !== id && !down(k, id) && r() >= o.relayLoss) later(wait(o.relay), () => l.forEach(f => f(JSON.parse(s)))); } });
+  L.wire = id => { subs.delete(id); return channel(id); };      // a new group's channel
   L.shout = (id, p) => channel(id).send('dun', p);
   const ends = new Map();
   const direct = me => ({ caller, signal, onData, onState, peer }) => {
@@ -65,7 +66,7 @@ async function party(net, n = 2, dungeon = 'dun_root_cellar') {
 
 test('reading the wire: numbers in range, plain words, no markup', () => {
   assert.equal(num(5, 0, 3), 3); assert.equal(num(NaN, 0, 3), null); assert.equal(num('5', 0, 3, 1), 1); assert.equal(num(Infinity, 0, 3), 3);
-  assert.equal(word('fire_breath'), 'fire_breath'); assert.equal(word('<b>'), null); assert.equal(word('x'.repeat(99)), null);
+  assert.equal(word('fire_breath'), 'fire_breath'); assert.equal(word('<b>'), null); assert.equal(word('x'.repeat(99)), null); for (const k of ['constructor', '__proto__', 'toString']) { assert.equal(word(k), null); assert.equal(entry({ a: 1 }, k), null); } assert.equal(entry({ a: 1 }, 'a'), 1);
   assert.equal(plain('<img src=x onerror=1>'), 'img src=x onerror=1');
   assert.equal(crowdHp(1, true), 1); assert.ok(crowdHp(6, true) > crowdHp(3, true)); assert.equal(crowdHp(99, false), crowdHp(6, false));
   assert.ok(sameLayout('12.5.6', '12.6.5')); assert.ok(!sameLayout('12.5.6', '13.5.6')); assert.ok(!sameLayout('junk', '12.5.6'));
@@ -281,6 +282,61 @@ test('nonsense from a guest does nothing, and strangers are not heard', async ()
   const e = mon(A, A.inst.spawns.filter(s => !s.boss)[3].nid); e.maxHp = e.hp = 1e7; e.ai = 'scripted'; e.lastCombatAt = A.world.t + 99; const bobs = A.world.ents.find(o => o.name === 'Bob'); bobs.x = e.x; bobs.z = e.z; bobs.trail = null;
   for (let i = 0; i < 400; i++) send({ r: Array.from({ length: 80 }, () => [id++, -1, 'dm', e.nid, me, 1, 0, 4]) });
   L.run(0.3); assert.ok(1e7 - e.hp < 200, `${1e7 - e.hp} of 32000 got through`);
+});
+
+test('words every object knows (constructor, __proto__) and broken packets stop nobody\'s game', async () => {
+  const { L, P, G: Gs } = await party({ loss: 0, relayLoss: 0 }, 3), [A, B, C3] = Gs, run = A.share.run, slot = B.share.run.slot, was = errs.length; let n = 5e6, id = 5e6; P[1].on = false;
+  const nid = A.inst.spawns.find(s => !s.boss).nid, me = slot + '.0', t0 = [A.world.t, C3.world.t], thing = { toString: 5, valueOf: 5 };
+  const send = extra => { L.shout('b', { k: 'pk', p: { v: PROTO, run: run.id, s: slot, n: n++, t: L.t, ep: run.epoch, hs: run.host, ...extra } }); L.run(0.05); };
+  for (const k of ['constructor', '__proto__', 'toString', 'length', thing, null, 1e999]) {
+    send({ pf: [[3, 'a', k, 'x', 5, 0, 0, 0, 0, 10]] }); send({ pf: [[4, 'a', 'mender', k, k, k, k, k, k, k]], u: [[4, 0, 0, 0, 5, 5, 1, [k, 5, k], [[k, 500, 0, k]], [[k, 5, k, k, k, [k, k, k, k, k]]], k, k, k, k]] });
+    send({ e: [[n, k, me, null, null, k], [n + 1, 12, me, me, me, k, k, k, k, k]] }); send({ r: [[id++, -1, k, nid, me], [id++, -1, 'au', nid, me, [k, 500, k, k, k, [k, k]]], [id++, -1, 'cc', nid, me, k, 5], [id++, 0, 'ev', 'job', { q: k, t: k, o: k }], [k, k, k]] });
+    send({ a: k, u: k, pf: k, e: k, r: k, m: k, z: k, x: k, ep: k, hs: k, ro: k, d: k }); send({ t: k, n: k }); send({ u: [k], pf: [k], e: [k], r: [k] });
+    // the same from the host, to the third player
+    for (const p of [{ m: [[1000001, 0, 0, 0, 5, 5, 1, 0, 0, 0, 0, 0, { d: k, l: k, r: k, s: k, h: k, n: k, m: k }]] }, { m: [[nid, 0, 0, 0, 5, 5, k, [k, 1, k], [[k, 9, 9]], [k], k, k]] }, { z: [k, [k, k, k, k, k, k, k]] }, { d: [k, [k, k]], g: [k] }, { ro: [k, { s: k, id: k }] }, { x: { [typeof k === 'string' ? k : 'a']: k }, fin: 0 }])
+      L.shout('a', { k: 'pk', to: 'c', p: { v: PROTO, run: run.id, s: run.slot, n: C3.share.run.players.get(run.slot).n + 1, t: L.t, ep: run.epoch, hs: run.host, ...p } });
+    for (const m of [{ k: 'run', run: 'zz', did: k, seed: 4, v: PROTO, sig: k, name: k, n: k }, { k: 'run', run: 'zy', did: 'dun_freezer_aisle', seed: 4, v: k, sig: thing, name: k, n: 1 }, { k: 'join', run: run.id, v: PROTO, sig: k }, { k, run: k }]) L.shout('b', m);
+    L.run(0.1);
+  }
+  assert.ok(A.world.t - t0[0] > 2.5 && C3.world.t - t0[1] > 2.5, 'time goes on'); assert.ok(!A.share.offers().some(o => o.run === 'zz')); assert.ok(errs.length - was <= 4, 'the log is not flooded'); errs.length = was;
+  assert.ok(A.world.ents.every(e => ['x', 'y', 'z', 'hp', 'maxHp', 'power'].every(k => e[k] == null || Number.isFinite(e[k])))); assert.equal(inRun(A), 'a,b,c');
+  // no army out of one page
+  for (let i = 5; i < 80; i++) send({ pf: Array.from({ length: 10 }, (_, j) => [i * 10 + j, 'a', 'mender', 'x', 5, 0, 0, 0, 0, 10]) }); assert.ok(A.world.ents.filter(e => e.uref?.startsWith(slot + '.')).length <= SHARE.units);
+});
+
+test('a dungeon entered before there was a group: they can come in, to what is left of it', async () => {
+  const L = lab(), a = await L.join('a', 'Ann'), b = await L.join('b', 'Bob', 'mender'), [A, B] = [a.G, b.G], ch = [a.ch, b.ch]; a.lonely = b.lonely = true; a.ch = b.ch = null; L.run(0.5);
+  A.enter('dungeon', { dungeon: 'dun_root_cellar' }); strong(A); L.run(1); assert.equal(A.share.run, null);
+  const [s1, s2] = A.inst.spawns.filter(s => !s.boss), hold = A.inst.spawns.filter(s => s.hold).length; at(A, s1.x + 1, s1.z); C.slay(A.world, mon(A, s1.nid), A.hero); L.run(20); const kills = A.char.kills, m = mon(A, s2.nid); m.ai = 'scripted'; m.lastCombatAt = 1e9; m.hp = m.maxHp * 0.5;
+  let bits = 0; A.share.extra('door', () => 7, v => { bits = v; }); if (A.chests[0]) A.chests[0].opened = true;
+  [a.ch, b.ch] = ch; a.lonely = b.lonely = false; L.run(5);
+  assert.equal(B.share.offers().length, 1, 'Bob gets the card'); assert.ok(A.log.some(l => /can join you/.test(l.msg))); assert.equal(A.share.run.extras.door.read(), 7);
+  m.hp = m.maxHp * 0.5; m.lastCombatAt = A.world.t + 99;
+  B.enter('dungeon', { dungeon: 'dun_root_cellar' }); L.run(4);                 // at the door
+  for (const G of [A, B]) assert.equal(inRun(G), 'a,b'); assert.equal(A.inst.seed, B.inst.seed); assert.deepEqual(living(A), living(B)); assert.ok(!mon(B, s1.nid)); assert.equal(A.inst.spawns.filter(s => s.hold).length, hold);
+  assert.ok(Math.abs(mon(B, s2.nid).hp / mon(B, s2.nid).maxHp - 0.5) < 0.05); assert.equal(B.char.kills, 0); assert.equal(A.char.kills, kills);
+  // the group breaks up and forms again: still the same dungeon, both keep playing in between, nothing pays twice
+  a.ch = b.ch = null; a.lonely = b.lonely = true; L.run(2); for (const G of [A, B]) { strong(G); assert.equal(inRun(G).length, 1); assert.ok(G.share.hosting); assert.ok(!G.world.ents.some(e => e.puppet || e.real)); }
+  const x0 = A.hero.x; at(A, x0, A.hero.z); C.slay(A.world, mon(A, s2.nid), A.hero); at(B, s2.x + 1, s2.z); C.slay(B.world, mon(B, s2.nid), B.hero); L.run(1); const k2 = [A.char.kills, B.char.kills];
+  [a.ch, b.ch] = [L.wire('a'), L.wire('b')]; a.lonely = b.lonely = false; L.run(9);
+  for (const G of [A, B]) assert.equal(inRun(G), 'a,b'); assert.equal([A, B].filter(G => G.share.hosting).length, 1); assert.deepEqual(living(A), living(B)); assert.deepEqual([A.char.kills, B.char.kills], k2);
+});
+
+test('both inside dungeons of their own when the group forms: they are told, and leaving leads to the card', async () => {
+  const L = lab(), a = await L.join('a', 'Ann'), b = await L.join('b', 'Bob', 'mender'), [A, B] = [a.G, b.G], ch = [a.ch, b.ch]; a.lonely = b.lonely = true; a.ch = b.ch = null; L.run(0.5);
+  A.enter('dungeon', { dungeon: 'dun_root_cellar' }); L.run(3); B.enter('dungeon', { dungeon: 'dun_root_cellar' }); L.run(20); const seed = B.inst.seed; assert.notEqual(A.inst.seed, seed);
+  [a.ch, b.ch] = ch; a.lonely = b.lonely = false; L.run(6); assert.equal(B.inst.seed, seed, 'nobody is pulled out of a dungeon they are in the middle of'); assert.ok(B.log.some(l => /Leave this one to join/.test(l.msg)));
+  B.interact('portal'); L.run(1); B.share.join(B.share.offers()[0].run); L.run(3); assert.equal(inRun(A), 'a,b'); assert.equal(A.inst.seed, B.inst.seed);
+});
+
+test('down when the group ends, or when nobody gives the seat back: awake outside, not on the floor for good', async () => {
+  for (const [who, how] of [[1, 'ends'], [0, 'ends'], [1, 'silent'], [1, 'refused']]) {
+    const { L, P, G } = await party({ relayLoss: 0 }, 2), D = G[who], what = who + ' ' + how; for (const e of G[0].world.ents) if (e.kind === 'monster') e.ai = 'scripted';
+    const s = D.inst.spawns.find(s => s.boss); at(D, s.x, s.z); L.run(0.5); C.slay(D.world, D.hero, null); L.run(1); assert.ok(!D.hero.alive && D.mode === 'dungeon', what);
+    if (how === 'ends') { P[0].ch = P[1].ch = null; P[0].lonely = P[1].lonely = true; L.run(1); }
+    else { L.shout('a', { k: 'gone', run: D.share.run.id, to: 'b' }); L.run(0.06); if (how === 'silent') { L.cut.add('a'); L.run(12); } else { L.shout('a', { k: 'no', run: D.share.run.id, why: 'full', to: 'b' }); L.cut.add('b'); L.run(1); } }
+    assert.ok(D.hero.alive, what); assert.notEqual(D.mode, 'dungeon', what); assert.ok(D.hero.hp > 0); D.input.dz = -1; const z = D.hero.z; L.run(1); assert.notEqual(D.hero.z, z, what + ': can walk');
+  }
 });
 
 test('another version of the game is turned away politely', async () => {
