@@ -33,7 +33,7 @@ export class Shape {
   /** A cap with its apex at (0, H, 0), rim at y = 0 - droop, gills beneath. bump: how pointed. */
   cap({ R, H, droop = 0.1, rs = 0.1, seg = 22, rows = 7, power = 2.2, blades = 26, top = '#3a2c6a', rim = '#7a6cc0', hue = 0.7, gill = 1, spots = 0, spotR = 0.12, r, wave = 0.04, waves = 5, deep = 0.16, skinGlow = 0.05, rimGlow = 0.5, accent = 0 }) {
     const a = rgb(top), b = rgb(rim), ph = r() * TAU, edge = q => 1 + wave * Math.sin(q * waves + ph) + wave * 0.6 * Math.sin(q * (waves + 3) - ph), yAt = u => H * (1 - Math.pow(u, power)) - droop * Math.pow(u, 6);
-    this.tube(rows, seg, t => { const u = Math.sin(t * Math.PI / 2); return { y: yAt(u), r: R * u + 1e-4 }; }, t => mix3(a, b, Math.pow(t, 2.5)), t => [skinGlow + rimGlow * Math.pow(t, 9), accent, hue], { lobe: (t, q) => lerp(1, edge(q), t), flip: true });
+    this.tube(rows, seg, t => { const u = Math.sin(t * Math.PI / 2); return { y: yAt(u), r: R * u + 1e-4 }; }, (t, q) => { const s = 0.86 + 0.14 * Math.sin(q * 17 + ph) * Math.sin(q * 7 - ph), m = mix3(a, b, Math.pow(t, 2.2)); return m.map(v => v * lerp(1, s, t)); }, t => [skinGlow + rimGlow * Math.pow(t, 9), Math.max(accent, 0.55 * (1 - smooth(0.05, 0.75, t))), hue], { lobe: (t, q) => lerp(1, edge(q), t), flip: true });
     // the rim curls under, then the flesh runs in to the stalk
     const lip = R * 0.05 + 0.015, inY = u => -droop - lip + deep * R * Math.pow(1 - u, 0.8);
     this.tube(3, seg, t => ({ y: t < 0.34 ? -droop : inY(lerp(1, rs / R, (t - 0.34) / 0.66)), r: t < 0.34 ? R : lerp(R * 0.955, rs, (t - 0.34) / 0.66) }), t => mix3(b, [0.5, 0.5, 0.6], t), t => [gill * lerp(0.35, 0.62, t), accent, 1], { lobe: (t, q) => lerp(edge(q), 1, t), flip: true });
@@ -44,13 +44,13 @@ export class Shape {
       for (let m = 0; m < N; m++) this.quad(b0 + m * 2, b0 + m * 2 + 1, b0 + m * 2 + 3, b0 + m * 2 + 2);
     }
     // warts: flat drops of the other colour
-    for (let k = 0; k < spots; k++) { const u = Math.sqrt(0.06 + r() * 0.72), q = k * 2.4 + r() * 0.8, rr = R * u, sz = spotR * (0.5 + r() * 0.9) * (1.15 - u * 0.5); this.drop(Math.sin(q) * rr, yAt(u) - sz * 0.12, Math.cos(q) * rr, sz, 0.45, pale, [0.75, 1, 1], 6, 2); }
+    for (let k = 0; k < spots; k++) { const u = Math.sqrt(0.06 + r() * 0.72), q = k * 2.4 + r() * 0.8, rr = R * u, sz = spotR * (0.5 + r() * 0.9) * (1.15 - u * 0.5); this.drop(Math.sin(q) * rr, yAt(u) - sz * 0.12, Math.cos(q) * rr, sz, 0.45, pale, [0.5, 1, 1], R > 1 ? 11 : 7, R > 1 ? 4 : 2); }
     return this;
   }
   /** Half a ball, flattened: warts, pebbles, buttons. */
   drop(x, y, z, R, flat, col, glow, seg = 7, rows = 3) { const c = rgb(col); return this.tube(rows, seg, t => { const a = t * Math.PI / 2; return { x, z, y: y + Math.cos(a) * R * flat, r: Math.sin(a) * R + 1e-4 }; }, () => c, () => glow, { flip: true }); }
   /** A torn veil round a stalk. */
-  skirt(o, r, w, h, col, glow, k = 7) { const c = rgb(col); return this.tube(2, 16, t => ({ x: o.x, z: o.z, y: o.y - t * h, r: r + w * Math.pow(t, 1.6) }), () => c, t => [glow * t * t, 0, 0.7], { lobe: (t, q) => 1 + 0.12 * t * Math.sin(q * k), sag: (t, q) => t * h * 0.35 * Math.sin(q * k + 1) }); }
+  skirt(o, r, w, h, col, glow, k = 7) { const c = rgb(col); return this.tube(3, 42, t => ({ x: o.x, z: o.z, y: o.y - t * h, r: r + w * Math.pow(t, 1.6) }), () => c, t => [glow * t * t, 0, 0.7], { lobe: (t, q) => 1 + 0.12 * t * Math.sin(q * k), sag: (t, q) => t * h * 0.35 * Math.sin(q * k + 1) }); }
   box(sx, sy, sz, col, glow = [0, 0, 0], shade = 0.12) {
     const c = rgb(col), q = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
     q.forEach(([x, y, z], k) => { const u = x ? [0, 0, -x] : [y ? 1 : z, 0, 0], v = y ? [0, 0, -y] : [0, 1, 0], b = this.n, m = 1 - shade * [1, 1.6, 0, 3, 0.4, 2][k]; for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) this.vert((x + u[0] * i + v[0] * j) * sx / 2, (y + v[1] * j) * sy / 2, (z + u[2] * i + v[2] * j) * sz / 2, c.map(w => w * m), glow); this.quad(b, b + 1, b + 2, b + 3); });
@@ -110,11 +110,11 @@ export function trio(r) {
 export function shelves(r) {
   const S = new Shape(), n = 8;
   for (let k = 0; k < n; k++) {
-    const t = k / (n - 1), x = Math.sin(k * 1.35 + 0.4) * 0.55, y = 0.28 + t * 3.25, R = lerp(0.98, 0.5, t) * (0.9 + r() * 0.22), T = 0.12 + R * 0.12, z = -0.42, sq = 0.78, b = [0.075, 0.05, 0.16];
+    const t = k / (n - 1), x = Math.sin(k * 1.35 + 0.4) * 0.62, y = 0.25 + t * 3.3, R = lerp(1.18, 0.62, t) * (0.9 + r() * 0.22), T = 0.17 + R * 0.17, z = -0.62, sq = 0.84, b = [0.075, 0.05, 0.16];
     const at = (u, s) => { const e = 1 + 0.06 * Math.sin(s * 5 + k); return [x + Math.sin(s) * R * u * e, z + Math.cos(s) * R * u * e * sq]; }, arc = Math.PI * 1.16, seg = 15, rows = 5, i0 = S.n;
-    for (let q = 0; q <= rows; q++) for (let s = 0; s <= seg; s++) { const u = q / rows, a = -arc / 2 + s / seg * arc, [X, Z] = at(u, a), band = 0.5 + 0.5 * Math.sin(u * 19); S.vert(X, y + T * (1 - u ** 2.4) + 0.03 * Math.sin(a * 5 + k) * u, Z, mix3([0.10, 0.06, 0.2], [0.42, 0.34, 0.62], u * u * 0.7 + band * 0.18), [0.03 + 0.95 * u ** 14, k % 3 === 2 ? 1 : 0, 0.6]); }
+    for (let q = 0; q <= rows; q++) for (let s = 0; s <= seg; s++) { const u = q / rows, a = -arc / 2 + s / seg * arc, [X, Z] = at(u, a), band = 0.5 + 0.5 * Math.sin(u * 19); S.vert(X, y + T * (1 - u ** 2.4) + 0.03 * Math.sin(a * 5 + k) * u, Z, mix3([0.10, 0.06, 0.2], [0.42, 0.34, 0.62], u * u * 0.7 + band * 0.18), [0.03 + 0.7 * u ** 14, 0.5 * (1 - u), 0.7]); }
     for (let q = 0; q < rows; q++) for (let s = 0; s < seg; s++) { const a = i0 + q * (seg + 1) + s; S.quad(a, a + seg + 1, a + seg + 2, a + 1); }
-    const i1 = S.n; for (let q = 0; q <= 2; q++) for (let s = 0; s <= seg; s++) { const u = 1 - q / 2, a = -arc / 2 + s / seg * arc, [X, Z] = at(u * 0.985, a); S.vert(X, y - 0.025 - (1 - u) * T * 1.1 + 0.03 * Math.sin(a * 5 + k) * u, Z, [0.5, 0.5, 0.6], [lerp(0.95, 0.35, q / 2), k % 3 === 2 ? 1 : 0, 1]); }
+    const i1 = S.n; for (let q = 0; q <= 2; q++) for (let s = 0; s <= seg; s++) { const u = 1 - q / 2, a = -arc / 2 + s / seg * arc, [X, Z] = at(u * 0.985, a); S.vert(X, y - 0.025 - (1 - u) * T * 1.1 + 0.03 * Math.sin(a * 5 + k) * u, Z, [0.5, 0.5, 0.6], [lerp(0.8, 0.3, q / 2), 0, 1]); }
     for (let q = 0; q < 2; q++) for (let s = 0; s < seg; s++) { const a = i1 + q * (seg + 1) + s; S.quad(a, a + seg + 1, a + seg + 2, a + 1); }
   }
   return S;
@@ -133,7 +133,7 @@ export function coral(r) {
 /** Puffballs about to go off: glowing skins with a mouth. */
 export function puffs(r) {
   const S = new Shape(); for (const [x, z, R] of [[0, 0, 0.44], [0.42, 0.16, 0.28], [-0.32, 0.3, 0.24], [-0.24, -0.34, 0.19], [0.24, 0.46, 0.13]])
-    S.tube(9, 14, t => { const a = t * Math.PI * 0.94; return { x, z, y: R * 0.9 - Math.cos(a) * R * -1 + (t < 0.12 ? (0.12 - t) * R * -1.4 : 0), r: Math.sin(a) * R + (t < 0.03 ? R * 0.13 : 0) }; }, t => mix3([0.55, 0.4, 0.6], [0.22, 0.14, 0.34], t), t => [t < 0.1 ? 1.7 : 0.5 * Math.pow(1 - t, 1.6) + 0.06, 1, 0.8], { lobe: (t, q) => 1 + 0.05 * Math.sin(q * 7) * Math.sin(t * Math.PI), flip: true });
+    S.tube(9, 14, t => { const a = t * Math.PI * 0.94; return { x, z, y: R * 0.9 - Math.cos(a) * R * -1 + (t < 0.12 ? (0.12 - t) * R * -1.4 : 0), r: Math.sin(a) * R + (t < 0.03 ? R * 0.13 : 0) }; }, t => mix3([0.3, 0.2, 0.36], [0.13, 0.08, 0.22], t), t => [t < 0.1 ? 1.2 : 0.26 * Math.pow(1 - t, 1.6) + 0.03, 1, 0.8], { lobe: (t, q) => 1 + 0.05 * Math.sin(q * 7) * Math.sin(t * Math.PI), flip: true });
   return S;
 }
 /** A lantern mushroom: a crook out of the wall with a bright bell hanging from it. Hue 0 = the lamp's own colour (instance colour). */
@@ -155,7 +155,8 @@ export function pillar(r) {
 /** The stalk of the mother: a trunk that leaves the wall and leans over the hall to the middle of her cap. len, top: how far, how high. */
 export function motherStem(r, len, top) {
   const S = new Shape(), at = t => { const y = -0.2 + (top + 0.2) * Math.sin(Math.min(1, t * 1.02) * Math.PI / 2), z = len * Math.pow(t, 2.1); return [0.5 * Math.sin(t * 4), y, z]; };
-  const strands = 11; for (let k = 0; k < strands; k++) { const pts = []; for (let i = 0; i <= 18; i++) { const t = i / 18, p = at(t), a = k / strands * TAU + t * 2.2, R = 1.25 + 1.0 * Math.pow(1 - t, 5) + 2.2 * Math.pow(t, 7), tilt = smooth(0.1, 0.8, t) * 1.15; const u = Math.cos(a) * R, v = Math.sin(a) * R; pts.push([p[0] + u, p[1] + v * Math.sin(tilt), p[2] + v * Math.cos(tilt)]); } S.limb(pts, 0.62, 0.4, k % 3 ? '#7a6cae' : '#9a8ccc', t => [0.05 + 0.22 * Math.sin(t * 16 + k * 2) ** 4 + 0.3 * smooth(0.75, 1, t), k % 4 === 0 ? 1 : 0, 0.6], 8, '#221a3a'); }
+  const strands = 15; for (let k = 0; k < strands; k++) { const pts = []; for (let i = 0; i <= 18; i++) { const t = i / 18, p = at(t), a = k / strands * TAU + t * 2.2, R = 1.25 + 1.0 * Math.pow(1 - t, 5) + 2.2 * Math.pow(t, 7), tilt = smooth(0.1, 0.8, t) * 1.15; const u = Math.cos(a) * R, v = Math.sin(a) * R; pts.push([p[0] + u, p[1] + v * Math.sin(tilt), p[2] + v * Math.cos(tilt)]); } S.limb(pts, 0.56, 0.34, k % 3 ? '#6e6298' : '#8a7eb4', t => [0.02 + 0.10 * Math.sin(t * 22 + k * 2) ** 6 + 0.35 * smooth(0.78, 1, t), 0, 0.5], 10, '#2a2244'); }
+  for (let k = 0; k < 14; k++) { const pts = []; for (let i = 0; i <= 26; i++) { const t = i / 26, p = at(t), a = k / 14 * TAU - t * 3.4, R = 1.72 + 1.15 * Math.pow(1 - t, 5) + 2.3 * Math.pow(t, 7) + 0.08 * Math.sin(t * 30 + k), tilt = smooth(0.1, 0.8, t) * 1.15, u = Math.cos(a) * R, v = Math.sin(a) * R; pts.push([p[0] + u, p[1] + v * Math.sin(tilt), p[2] + v * Math.cos(tilt)]); } S.limb(pts, 0.13, 0.07, '#a99cd4', t => [0.05 + 0.4 * Math.sin(t * 18 + k * 2.4) ** 12, 0, 0.5], 6, '#4a3c70'); }
   for (let k = 0; k < 9; k++) { const a = -1.3 + k * 0.33 + r() * 0.2, y = 0.5 + r() * 3.4; S.at(place(Math.sin(a) * 1.75, y, Math.cos(a) * 1.75 + len * 0.02)).cap({ R: 0.5 + r() * 0.35, H: 0.2, droop: 0.05, rs: 0.1, seg: 16, rows: 4, blades: 18, r, accent: k % 2, rimGlow: 1 }); }
   return S.at(null);
 }
@@ -163,6 +164,11 @@ export function motherStem(r, len, top) {
 export function tiny(r, k) {
   const S = new Shape(); if (k === 1) { for (let i = 0; i < 4; i++) { const a = i * 1.7 + 0.4, h = 0.16 + r() * 0.2, x = Math.cos(a) * 0.1, z = Math.sin(a) * 0.1, p = S.stem({ h, r0: 0.018, r1: 0.01, x, z, dx: x * 0.5, dz: z * 0.5, seg: 4, rows: 2 }); S.at(place(p.x, p.y, p.z)).cap({ R: 0.055, H: 0.075, droop: 0.015, rs: 0.01, seg: 7, rows: 3, blades: 0, r, skinGlow: 0.8, rimGlow: 0.5 }).at(null); } return S; }
   for (const [x, z, h, R] of [[0, 0, 0.3, 0.13], [0.13, 0.08, 0.17, 0.085]]) { const p = S.stem({ h, r0: 0.03, r1: 0.017, x, z, dx: 0.03, seg: 5, rows: 3 }); S.at(place(p.x, p.y - 0.01, p.z, 0.1)).cap({ R, H: R * 0.7, droop: R * 0.2, rs: 0.02, seg: 9, rows: 3, blades: 0, r, skinGlow: 0.55, rimGlow: 0.8 }).at(null); }
+  return S;
+}
+/** Spore cups. */
+export function pod(r) {
+  const S = new Shape(); for (const [x, z, h] of [[0, 0, 0.2], [0.11, 0.05, 0.12]]) { const p = S.stem({ h, r0: 0.02, r1: 0.013, x, z, dx: x * 0.4, seg: 5, rows: 2 }), R = h * 0.42; S.tube(5, 9, t => { const a = t * Math.PI * 0.8 + 0.35; return { x: p.x, z: p.z, y: p.y + R * 0.7 + Math.cos(a) * R, r: Math.sin(a) * R * 0.92 }; }, () => [0.45, 0.35, 0.5], t => [0.75 - t * 0.5, 1, 1], { flip: true }); S.drop(p.x, p.y + R * 1.2, p.z, R * 0.42, 0.9, '#ffffff', [1.5, 1, 1], 6, 2); }
   return S;
 }
 /** A veil of threads, 0 at the top and hanging down; drops of light sit on them. */
