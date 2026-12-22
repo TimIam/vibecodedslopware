@@ -32,7 +32,7 @@ import { questMobs, spawnHint, distanceToSpawn, RESPAWN } from './camps.js';
 import { COMBAT } from './classes.js';
 import { localChart } from './ui-local-map.js';
 import { init as initPvP } from './pvp.js';
-import { KITS, hasSight } from './field-kits.js';
+import { fieldBar, hasSight, AMBUSH } from './field-kits.js';
 import { moveIcon, moveHint, moveStats } from './ui-pvp.js';
 import * as UI from './ui.js';
 import * as Env from './scenery.js';
@@ -66,9 +66,8 @@ if (['vibecodedslopware.com', 'www.vibecodedslopware.com', 'vibecodedslopware.ve
 await Net.init();
 const URLP = new URLSearchParams(location.search);   // tests: ?seed=N fixes the game seed, ?frozen starts with the real-time sim held (see __ad.freeze)
 const G = createGame({ seed: Number(URLP.get('seed')) || (Date.now() % 100000) + 1 });
-window.addEventListener('pagehide', () => {
-  if (G.mode !== 'title' && G.char && G.hero && G.shop) Net.saveLocalCharacter(G.snapshot());
-});
+window.addEventListener('pagehide', G.saveLocal);
+document.addEventListener('visibilitychange', () => { if (document.hidden) G.saveLocal(); });
 G.ui = null;
 UIProp.init({ G, num: UI.num });
 
@@ -266,7 +265,39 @@ function ensureZone(entering = false) {
 const tmp = new THREE.Vector3();
 const chainMat = new THREE.LineBasicMaterial({ color: '#c0c0c8' });
 const visiblePeer = o => G.mode === 'town' || (G.mode === 'field' && o.real && o.zone === G.zoneId && !G.pvp?.hasOpponent(o.id));
+// This marker follows the combat heading, independent of camera rotation and mesh easing.
+// Local +Z is the enemy's nose. The arc is centred on -Z and matches combat.behind.
+const facingGuide = new THREE.Group();
+function markerPart(geometry, color, order) {
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
+    color, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide, toneMapped: false
+  }));
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.renderOrder = order;
+  facingGuide.add(mesh);
+  return mesh;
+}
+const arrowShape = new THREE.Shape();
+arrowShape.moveTo(0, -2.15);
+arrowShape.lineTo(.56, -1.35);
+arrowShape.lineTo(0, -1.54);
+arrowShape.lineTo(-.56, -1.35);
+arrowShape.closePath();
+const arrowGeometry = new THREE.ShapeGeometry(arrowShape);
+markerPart(arrowGeometry, 0x29150c, 5);
+const arrow = markerPart(arrowGeometry, 0xffcb49, 6);
+arrow.scale.setScalar(.71); arrow.position.z = .48;
+markerPart(new THREE.RingGeometry(1.26, 1.64, 42, 1, Math.PI / 6, 2 * Math.PI / 3), 0x172022, 5);
+const rearArc = markerPart(new THREE.RingGeometry(1.34, 1.56, 42, 1, Math.PI / 6, 2 * Math.PI / 3), 0xf7c780, 6);
+scene.add(facingGuide);
 function syncEntities(dt) {
+  const t = G.pvp?.aim || G.target, h = G.hero;
+  facingGuide.visible = !!(h?.alive && h.stealthed && h.classId === 'shoplifter' && (t?.real || t?.alive && t.team !== h.team));
+  if (facingGuide.visible) {
+    facingGuide.position.set(t.x, .12, t.z);
+    facingGuide.rotation.y = t.face || 0;
+    rearArc.material.color.setHex(F.C.behind(h, t) ? 0x48ffaf : 0xe2c0ff);
+  }
   const seen = new Set();
   const list = [];
   if (G.world) for (const e of G.world.ents) if (!e.despawn && e.model) list.push({ key: 'e' + e.id, model: e.model, x: e.x, z: e.z, face: e.face, scale: e.scale || 1, e });
@@ -477,7 +508,7 @@ function showPick() {
     ? `<div class="pd-top"><b>${esc(r?.name || '')} ${esc(c.name)}</b><span class="pd-meta">${esc(c.armorType || '')} · ${esc(c.resource || '')}</span></div><p>${esc(c.desc || '')}</p><div class="pd-abil">${(c.abilities || []).map(a => `<span title="${esc(a.name)} (level ${a.unlock}): ${esc(a.description || '')}">${UI.abilityIcon(a, pick.cls)}</span>`).join('')}<em>six skills by level 20</em></div>`
     : `<div class="pd-top"><b>${esc(r?.name || '')}</b><span class="pd-meta">${esc(W.REGIONS.find(x => x.id === r?.region)?.name || '')}</span></div><p>${esc(r?.lore || '')}</p><div class="pd-abil"><em>Pick a class to see its skills.</em></div>`;
   if (c && pick.ruleset === 'pvp' && Net.isOnline()) {
-    $('#pick-detail .pd-abil').innerHTML = KITS[pick.cls].map(m => `<span title="${esc(m.title + ' · ' + moveStats(m) + ' — ' + moveHint(m))}">${moveIcon(pick.cls, m)}</span>`).join('') + '<em>Field PvP skills · available immediately</em>';
+    $('#pick-detail .pd-abil').innerHTML = fieldBar(pick.cls).map(m => `<span title="${esc(m.title + ' · ' + moveStats(m) + ' — ' + moveHint(m))}">${moveIcon(pick.cls, m)}</span>`).join('') + '<em>Field PvP skills · available immediately</em>';
   }
 }
 function validate() {
@@ -527,11 +558,12 @@ async function join(opts) {
     notice.setAttribute('role', 'alert');
     notice.textContent = err.message || 'Unable to enter this server. Please retry.';
     $('#title').append(notice);
+    if (/four characters per server/i.test(err.message)) UI.Menu.showFullRoster();
     setTimeout(() => notice.remove(), 9000);
     return;
   } finally {
     joining = false;
-    $('#join').disabled = false;
+    if (opts) $('#join').disabled = false; else validate();
   }
   $('#join-status').textContent = '';
   $('#title').classList.add('hidden');
@@ -565,11 +597,13 @@ function opponents() {
 function showOpponents() {
   const peers = opponents();
   const clear = peers.map(o => hasSight(G.zone, G.hero, o));
-  const ids = peers.map((o, i) => o.id + ':' + clear[i]).join(',');
+  const verb = G.pvp?.hidden ? 'Backstab' : 'Attack';
+  const rear = peers.map(o => G.pvp.hidden && F.C.behind(G.hero,o));
+  const ids = verb + peers.map((o, i) => o.id + ':' + clear[i] + ':' + rear[i]).join(',');
   if (nearby.dataset.ids === ids) return;
   nearby.dataset.ids = ids;
   nearby.hidden = !peers.length;
-  nearby.innerHTML = peers.map((o, i) => `<button data-attack="${esc(o.id)}" aria-label="Attack ${esc(o.name)}"${clear[i] ? '' : ' disabled title="Move around the obstacle to attack"'}><i>${UI.classCrest(o.cls)}</i><span>${esc(o.name)}</span><b>${clear[i] ? 'Attack' : 'Blocked'}</b></button>`).join('');
+  nearby.innerHTML = peers.map((o, i) => `<button data-attack="${esc(o.id)}" class="${rear[i] && clear[i] ? 'rear-ready' : ''}" aria-label="${verb} ${esc(o.name)}"${clear[i] ? '' : ' disabled title="Move around the obstacle to attack"'}><i>${UI.classCrest(o.cls)}</i><span>${esc(o.name)}</span><b>${!clear[i] ? 'Blocked' : G.pvp.hidden && !rear[i] ? 'Move behind' : verb}</b></button>`).join('');
 }
 nearby.onclick = ev => {
   const id = ev.target.closest('[data-attack]')?.dataset.attack;
@@ -578,18 +612,32 @@ nearby.onclick = ev => {
   else G.say(`Move within ${G.pvp.range} m of the player outside town.`, 'warn');
 };
 function abilityLines(a) {
+  if (a.rearOnly && G.pvp?.aim) return [
+    { text: 'Backstab · PvP', color: '#ffd36b' }, { text: moveHint(AMBUSH), cls: 'desc' },
+    { row: ['Range', AMBUSH.range + ' m'] }, { row: ['Cooldown', AMBUSH.cd + 's'] },
+  ];
   const ccTxt = a.cc ? `${a.cc.kind}: ${a.cc.duration}s on players, ${a.cc.duration * F.CC_PVE_MULT}s on monsters` : '';
   return [{ text: a.name, color: '#ffd36b' }, { text: `${a.type}${a.cast ? ` · ${a.cast}s cast` : ' · instant'}`, color: '#ccc' }, { text: a.description || '', cls: 'desc' }, ccTxt && { text: ccTxt, cls: 'gold' }, { rule: true },
     { row: ['Cost', `${a.cost || 0} ${G.hero?.resName || ''}`.trim()] }, { row: ['Cooldown', `${a.cooldown || 0}s`] }, { row: ['Learned at', `level ${a.unlock}`], cls: 'dim' }].filter(Boolean);
 }
+function paintSkill(s, a, i) {
+  s.innerHTML = `<span class="k">${esc(UI.Keys.label('skill' + (i + 1)))}</span>${UI.abilityIcon(a, G.char.cls)}<div class="cd"></div><div class="cdn"></div><i class="lk">${UI.menuIcon('lock')}</i>`;
+  s.dataset.skill = a.name;
+  s.setAttribute('aria-label', a.name + '. ' + a.description);
+  s.onmouseenter = ev => {
+    s.hoverEvent = ev;
+    showTip(ev, abilityLines(a), { icon: UI.abilityIcon(a, G.char.cls), foot: `skill ${i + 1}` });
+  };
+  if (s.hoverEvent) s.onmouseenter(s.hoverEvent);
+}
 function buildSkillbar() {
   const bar = $('#skillbar'); bar.innerHTML = '';
   G.abilityList().forEach((a, i) => {
-    const s = el('div', 'slot kind-' + abilityKind(a), `<span class="k">${esc(UI.Keys.label('skill' + (i + 1)))}</span>${UI.abilityIcon(a, G.char.cls)}<div class="cd"></div><div class="cdn"></div><i class="lk">${UI.menuIcon('lock')}</i>`);
+    const s = el('div', 'slot kind-' + abilityKind(a));
+    paintSkill(s, a, i);
     s.dataset.lv = 'Lv ' + a.unlock;
     s.onclick = () => G.cast(i);
-    s.onmouseenter = ev => showTip(ev, abilityLines(a), { icon: UI.abilityIcon(a, G.char.cls), foot: `skill ${i + 1}` });
-    s.onmouseleave = hideTip;
+    s.onmouseleave = () => { s.hoverEvent = null; hideTip(); };
     bar.appendChild(s);
   });
 }
@@ -633,12 +681,15 @@ function renderHud(force) {
   const slots = $('#skillbar').children;
   G.abilityList().forEach((a, i) => {
     const s = slots[i]; if (!s) return;
+    if (s.dataset.skill !== a.name) paintSkill(s, a, i);
+    const peer = a.rearOnly && G.pvp?.aim;
+    s.classList.toggle('rear-ready', !!a.rearOnly && (peer ? !G.pvp.backstabIssue(peer) : F.C.canUse(w, h, a.id, G.target?.id).ok));
     const locked = c.level < a.unlock;
     s.classList.toggle('locked', locked);
-    const cd = locked ? 0 : F.cooldownLeft(w, h, a.id);
-    s.querySelector('.cd').style.setProperty('--p', locked ? '0' : Math.min(1, cd / Math.max(0.01, a.cooldown || 1)).toFixed(3));
+    const cd = locked ? 0 : G.pvp?.canHide && a.stealth && !a.vanish ? G.pvp.cooldown : peer ? G.pvp.strikeCooldown : F.cooldownLeft(w, h, a.id);
+    s.querySelector('.cd').style.setProperty('--p', locked ? '0' : Math.min(1, cd / Math.max(0.01, peer ? AMBUSH.cd : a.cooldown || 1)).toFixed(3));
     s.querySelector('.cdn').textContent = cd > 0.5 && !locked ? Math.ceil(cd) : '';
-    s.classList.toggle('oom', !locked && h.res.cur < (a.cost || 0));
+    s.classList.toggle('oom', !peer && !locked && h.res.cur < (a.cost || 0));
   });
   UI.Pet.sync();
   // cast bar
@@ -739,7 +790,15 @@ function combatInfo(w,h) {
   const lines = [];
   if (h.alive && !G.pvp?.active && (G.mode === 'field' || G.mode === 'dungeon')) {
     const enemy = G.target?.kind === 'monster' && G.target.alive;
-    if (enemy && h.res.type === 'rage') {
+    if (h.stealthed && h.classId === 'shoplifter') {
+      const peer = G.pvp?.aim, t = peer || G.target, key = UI.Keys.label('skill1');
+      const reason = peer ? G.pvp.backstabIssue(peer) : F.C.canUse(w, h, F.C.BACKSTAB.id, t?.id).reason;
+      if (G.pvp?.hidden) lines.push(`Hidden · ${G.pvp.remaining}s${peer ? ' · ' + peer.name : ''}`);
+      lines.push(`[${key}] Backstab · ${!reason ? 'Ready' : reason === 'range' ? 'Move within 3 m' : reason === 'cover' ? 'Move around cover' :
+        reason === 'behind' ? 'Move behind the target' : reason === 'bad target' ? 'Select an enemy' :
+        reason === 'resource' ? 'Needs 40 energy' : 'Not ready'}`);
+      if (peer || t?.alive && t.team !== h.team) lines.push('Arrow faces forward · Strike from the rear arc');
+    } else if (enemy && h.res.type === 'rage') {
       const cut = G.abilityList()[0];
       if (h.res.cur < cut.cost) lines.push('Right-click to swing · Deal or take damage for Rage',
         `Prime Cut needs ${Math.ceil(cut.cost-h.res.cur)} more Rage`);
@@ -1414,6 +1473,7 @@ for (const panel of [$('#tracker'),$('#questlog')]) panel.addEventListener('clic
     if (UI.Prefs.get('questArrow') === false) toggleQuestArrow(true);
   }
   QA.at = -1e9;
+  G.saveLocal();
   renderHud(true);
   if (ev.detail === 0) [...panel.querySelectorAll('[data-pin]')].find(b=>b.dataset.pin===pin.id)?.focus();
 });
@@ -1422,7 +1482,7 @@ function renderQuests() {
   $('#questlog').innerHTML = `${ql.story.map(s => `<div class="qline story">${pinButton(s.id,s.title)}<b>${esc(s.title)}</b><small>Story · step ${s.stepNo} of ${s.steps}</small><div class="obj">${esc(s.step.text)}${s.n > 1 ? ` <b>${s.count}/${s.n}</b>` : ''}</div></div>`).join('')}
   ${ql.quests.map(q => `<div class="qline${q.done ? ' ready' : ''}">${pinButton(q.quest.id,q.quest.title)}<b>${esc(q.quest.title)}</b><small>${esc(W.ZONE[q.quest.zone]?.name || '')} · level ${q.quest.level}</small><div class="obj ${q.done ? 'ok' : ''}">${esc(q.text)}: ${q.have}/${q.n}${q.done ? ` - turn in to ${esc(q.turnIn)}` : ''}</div><div class="pay"><span>${payLine(q.quest)}</span><button data-ab="${q.quest.id}">Abandon</button></div></div>`).join('') || '<p>No quests. Townsfolk with a gold <b>!</b> over their heads have work; finishing it makes them customers of your store.</p>'}
   ${ql.items.length ? `<p style="color:var(--dim)">Story items: ${ql.items.map(id => esc(id.replace(/^qi_/, '').replace(/_/g, ' '))).join(', ')}</p>` : ''}`;
-  $('#questlog').querySelectorAll('[data-ab]').forEach(b => b.onclick = () => { delete G.char.quests.active[b.dataset.ab]; renderHud(true); });
+  $('#questlog').querySelectorAll('[data-ab]').forEach(b => b.onclick = () => { G.abandonQuest(b.dataset.ab); renderHud(true); });
 }
 function renderNpc() {
   const id = G.dialog.npc;
@@ -1555,7 +1615,24 @@ $('#death-ok').onclick = () => { $('#death').classList.add('hidden'); G.deathRep
 function showPopup(p) { $('#popup').classList.remove('hidden'); $('#popup-title').textContent = p.title; $('#popup-body').textContent = p.text; }
 $('#popup-ok').onclick = () => { $('#popup').classList.add('hidden'); G.popup = null; };
 let confirmFn = null;
-function confirmBox(title, body, fn, yes = 'Yes') { confirmFn = fn; $('#confirm-title').textContent = title; $('#confirm-body').textContent = body; $('#confirm-yes').textContent = yes; $('#confirm').classList.remove('hidden'); }
+function confirmBox(title, body, fn, yes = 'Yes', exactName = null) {
+  const prompt = $('#confirm-body'), button = $('#confirm-yes');
+  confirmFn = fn;
+  $('#confirm-title').textContent = title;
+  prompt.textContent = body;
+  button.textContent = yes;
+  button.disabled = !!exactName;
+  $('#confirm').classList.remove('hidden');
+  if (exactName) {
+    const label = el('label', 'confirm-name');
+    label.textContent = `Type ${exactName} to confirm.`;
+    const input = document.createElement('input');
+    input.autocomplete = 'off'; input.spellcheck = false; input.maxLength = 16;
+    input.oninput = () => { button.disabled = input.value !== exactName; };
+    label.append(input); prompt.append(label); input.focus();
+    confirmFn = () => { if (input.value === exactName) fn(input.value); };
+  }
+}
 $('#confirm-yes').onclick = () => { $('#confirm').classList.add('hidden'); const f = confirmFn; confirmFn = null; f?.(); };
 $('#confirm-no').onclick = () => { $('#confirm').classList.add('hidden'); confirmFn = null; };
 

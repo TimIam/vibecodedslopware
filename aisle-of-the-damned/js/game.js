@@ -179,11 +179,14 @@ export function createGame({ seed = 1 } = {}) {
     }).finally(() => { refreshing = null; });
     return refreshing;
   };
-  G.start = async ({ name, race, cls, ruleset }) => {
+  G.start = async ({ name, race, cls, ruleset, serverId, serverCharacterId }) => {
     stopPositions?.(); stopShop?.();
     const saved = await Net.loadCharacter(name);
-    G.char = saved && saved.cls === cls && saved.ruleset === ruleset && saved.quests ? reviveChar(saved) : newCharacter({ name, race, cls, ruleset }, G.r);
-    G.server = await Net.joinServer({ ruleset, name, cls, race: G.char.race });
+    race ||= saved?.race || W.RACES[0].id;
+    G.server = await Net.joinServer({ ruleset, name, cls, race, serverId, serverCharacterId });
+    const matches = saved && saved.cls === cls && saved.race === race && saved.ruleset === ruleset &&
+      (!Net.isOnline() || (saved.serverCharacterId ? saved.serverCharacterId === Net.selfId() : !saved.server || saved.server === G.server.name));
+    G.char = matches && saved.quests ? reviveChar(saved) : newCharacter({ name, race, cls, ruleset }, G.r);
     G.shop = G.char.shop ? reviveShop(G.char.shop) : starterShop();
     // Offline cooldowns use simulation seconds, just like the buffs saved below.
     G.itemCd = {};
@@ -233,6 +236,7 @@ export function createGame({ seed = 1 } = {}) {
       G.char.flags.introSeen = true;
     }
     if (Net.isOnline()) await G.save();
+    else G.saveLocal();
     return G.char;
   };
   function reviveChar(c) {
@@ -282,6 +286,23 @@ export function createGame({ seed = 1 } = {}) {
     };
   };
   G.save = () => Net.saveCharacter(G.snapshot());
+  G.saveLocal = () => {
+    if (G.mode !== 'title' && G.char && G.hero && G.shop) Net.saveLocalCharacter(G.snapshot());
+  };
+  // A single kill can advance several objectives and a level. Save once after
+  // the event settles, without a heartbeat or a dependency on pagehide firing.
+  let checkpointQueued = false;
+  function checkpoint() {
+    if (checkpointQueued) return;
+    checkpointQueued = true;
+    queueMicrotask(() => { checkpointQueued = false; G.saveLocal(); });
+  }
+  function saveQuest(id) {
+    checkpoint();
+    if (!Net.isOnline()) return;
+    const progress = Q.checkpoint(G.char.quests, id);
+    if (progress) Net.saveQuestProgress(id, progress);
+  }
 
   // ---------- modes ----------
   function addFieldSkill(h) {
@@ -719,8 +740,11 @@ export function createGame({ seed = 1 } = {}) {
         G.shop.sales = s.sales.slice().reverse().map(row => ({ id: row.id, by: row.kind, name: row.item, qty: row.qty, price: row.price, paid: row.paid, t: row.at }));
       }
       if (initial) {
+        G.char.serverCharacterId = Net.selfId();
         G.char.level = G.party[0].level = s.level;
-        G.char.xp = s.xp;
+        // The server counts lifetime XP. The bar and gainXp both use XP within this level.
+        G.char.xp = Math.max(0, s.xp - W.totalXpTo(s.level));
+        for (const id of Q.restoreProgress(G.char.quests, s.quests, G.char.ruleset)) saveQuest(id);
         if ((s.zone === 'town' || W.ZONE[s.zone]) && Array.isArray(s.pos) && s.pos.every(Number.isFinite)) {
           G.char.zone = s.zone;
           G.char.pos = { x: s.pos[0], z: s.pos[2] };
@@ -1212,7 +1236,7 @@ export function createGame({ seed = 1 } = {}) {
   };
   function onShopSale(s) {
     if (G.mode !== 'shop' || s.by !== 'you') say(`Sold ${s.name} for ${s.price}g (${s.by}).`, 'gold'); else say(`Rang up ${s.name}: ${s.price}g.`, 'gold');
-    for (const qid of Q.onSale(G.char.quests, s.id, 1)) { const p = Q.progress(G.char.quests, qid); say(`${Q.quest(qid).title}: ${p.have}/${p.n}`, 'quest'); }
+    for (const qid of Q.onSale(G.char.quests, s.id, 1)) reportProgress(qid);
     if (s.tip) say(`The Register of First Sale: a ${s.tip}g tip.`, 'gold');
     storyEvt({ type: 'sell', id: s.id, itemType: s.type, price: s.price, fair: s.fair, wage: s.wage || 0, qty: 1,
       guard: !!s.guard, staff: s.staff || 0, returned: !!s.returned, selfLooted: !!s.lootedBy && s.lootedBy === G.char.name, day: G.shop.day });
@@ -1250,9 +1274,15 @@ export function createGame({ seed = 1 } = {}) {
   };
 
   // ---------- quests and story ----------
+  function reportProgress(id) {
+    const p = Q.progress(G.char.quests, id);
+    say(`${Q.quest(id).title}: ${p.have}/${p.n}`, 'quest');
+    saveQuest(id);
+  }
   function storyEvt(ev) {
     const res = Q.storyEvent(G.char.quests, ev);
     for (const x of res) {
+      saveQuest(x.line.id);
       if (x.progress != null) { say(`${x.line.title}: ${x.progress}/${Q.stepCount(Q.effectiveStep(x.line.steps[G.char.quests.story[x.line.id].step], G.char.ruleset))}`, 'quest'); continue; }
       say(`${x.line.title}: done - ${x.finishedStep.text.split('.')[0]}.`, 'quest');
       if (x.finishedLine) grantStoryRewards(x.line);
@@ -1265,6 +1295,7 @@ export function createGame({ seed = 1 } = {}) {
   function refreshStory() {
     const started = Q.storyRefresh(G.char.quests, G.char.race, G.char.ruleset, G.char.level);
     for (const id of started) Net.acceptQuest(id);
+    if (started.length) checkpoint();
     G.storyLevel = G.char.level;
     return started;
   }
@@ -1356,6 +1387,7 @@ export function createGame({ seed = 1 } = {}) {
     const r = Q.storyAccept(G.char.quests, id, { cls: G.char.cls, level: G.char.level });
     if (!r.ok) { say(r.reason, 'warn'); return r; }
     Net.acceptQuest(id);
+    checkpoint();
     say(`Accepted: ${r.line.title} (${LEGENDARIES[r.line.legendary]?.name || 'legendary'}).`, 'quest');
     G.popup = { title: r.line.title, text: `${LEGENDARIES[r.line.legendary]?.fantasy || ''}\n\n${r.line.steps[0].text}`, kind: 'story' };
     if (G.dialog?.npc === Q.offerNpc(r.line)) G.dialog.story = storyEvt({ type: 'talk', id: G.dialog.npc });   // you are already talking to them
@@ -1390,10 +1422,16 @@ export function createGame({ seed = 1 } = {}) {
     return G.dialog;
   };
   G.acceptQuest = qid => {
+    const abandoned = G.char.quests.abandoned?.[qid];
     const r = Q.accept(G.char.quests, qid);
-    if (r.ok) { say(`Quest accepted: ${r.quest.title} - ${Q.describe(r.quest)}.`, 'quest'); Net.acceptQuest(qid); }
+    if (r.ok) {
+      say(`Quest accepted: ${r.quest.title} - ${Q.describe(r.quest)}.`, 'quest');
+      Net.acceptQuest(qid);
+      if (abandoned) saveQuest(qid); else checkpoint();
+    }
     return r;
   };
+  G.abandonQuest = id => { Q.abandon(G.char.quests, id); saveQuest(id); };
   G.turnInQuest = (qid, npcId) => {
     const r = Q.turnIn(G.char.quests, qid, npcId, G.counts());
     if (!r.ok) { say(r.reason, 'warn'); return r; }
@@ -1403,6 +1441,7 @@ export function createGame({ seed = 1 } = {}) {
     for (const [id, n] of r.goods || []) if (D.GOODS[id]) addToBag(D.makeGood(id, n));
     gainXp(r.xp);
     Net.turnInQuest(qid);
+    checkpoint();
     say(`Quest complete: ${r.quest.title}. +${r.gold}g${r.goods?.length ? ', ' + r.goods.map(([id, n]) => `${n} ${D.GOODS[id]?.name || id}`).join(', ') : ''}${r.xp ? `, +${r.xp} XP` : ''}.`, 'loot');
     return r;
   };
@@ -2159,7 +2198,14 @@ export function createGame({ seed = 1 } = {}) {
   // ---------- combat input ----------
   const soloGreeter = [...CLASSES.greeter.abilities, SOLO_CHIME];
   G.canChime = () => G.char.cls === 'greeter' && G.mode === 'field' && G.party.length === 1 && !G.pvp?.active;
-  G.abilityList = () => G.canChime() ? soloGreeter : CLASSES[G.char.cls].abilities;
+  const hiddenKit = [C.BACKSTAB, ...CLASSES.shoplifter.abilities.slice(1)];
+  const fieldKit = [...CLASSES.shoplifter.abilities];
+  fieldKit[1] = { ...fieldKit[1], name: 'PvP Stealth', unlock: 1, cooldown: 20,
+    description: 'Hide from players for 5s. Garrote becomes Backstab. Strike from behind within 3 m to open PvP for 24 damage. Attacking reveals you.' };
+  const hiddenFieldKit = [C.BACKSTAB, ...fieldKit.slice(1)];
+  G.abilityList = () => G.pvp?.canHide ? (G.hero.stealthed ? hiddenFieldKit : fieldKit) :
+    G.char.cls === 'shoplifter' && G.hero?.stealthed ? hiddenKit :
+    G.canChime() ? soloGreeter : CLASSES[G.char.cls].abilities;
   G.cast = (i, quiet = false) => {
     if (G.pvp?.active) return i < 6 ? G.pvp.cast(i) : {ok:false,reason:'no skill'};
     const h = G.hero;
@@ -2167,6 +2213,8 @@ export function createGame({ seed = 1 } = {}) {
     const ab = G.abilityList()[i];
     if (!ab) return { ok: false, reason: 'no skill' };
     if (ab.unlock > G.char.level) { if (!quiet) say(`${ab.name} is learned at level ${ab.unlock}.`, 'warn'); return { ok: false, reason: 'locked' }; }
+    if (G.pvp?.canHide && ab === fieldKit[1]) return G.pvp.hide();
+    if (ab.rearOnly && G.pvp?.aim) return { ok: G.pvp.attack(G.pvp.aim) };
     let tgt = G.target && G.target.alive ? G.target : null;
     if (ab.target === 'enemy' && (!tgt || tgt.team === h.team)) { tgt = autoTarget(ab === SOLO_CHIME ? ab.range : 16); if (tgt) G.target = tgt; }
     if (ab === SOLO_CHIME && tgt?.kind !== 'monster') {
@@ -2183,6 +2231,9 @@ export function createGame({ seed = 1 } = {}) {
       }
     }
     const r = F.cast(G.world, h, ab.id, ab.target === 'ally' ? (tgt && tgt.team === h.team ? tgt.id : h.id) : ab.target === 'deadAlly' ? G.target?.id : tgt?.id);
+    // Vanish still cleanses PvE effects and spends its own cooldown. Only a
+    // server-approved cloak can also hide the character from other players.
+    if (r.ok && ab.vanish && G.pvp?.canHide && !G.pvp.hidden) G.pvp.hide();
     if (r.ok && clearLine && (ab.dash || ab.leapBack)) {
       // PvE leaps are instantaneous. Stop at the first wall, even if the
       // intended landing point beyond that wall is clear.
@@ -2198,7 +2249,7 @@ export function createGame({ seed = 1 } = {}) {
       }
       G.fieldStep?.(h, h.x, h.z, ab.id);
     }
-    if (!r.ok && r.reason === 'range' && tgt && ab.target === 'enemy') { G.pending = { cast: i }; G.moveTo = { x: tgt.x, z: tgt.z, follow: tgt, range: r.needRange }; }
+    if (!r.ok && r.reason === 'range' && tgt && ab.target === 'enemy') { G.pending = { cast: i, rearOnly: ab.rearOnly }; G.moveTo = { x: tgt.x, z: tgt.z, follow: tgt, range: r.needRange }; }
     else if (!r.ok && !quiet) {
       const msg = F.REASONS[r.reason];
       if (r.reason === 'resource' && h.res.type === 'rage')
@@ -2349,7 +2400,10 @@ export function createGame({ seed = 1 } = {}) {
             G.moveTo = null; G.pending = null;
           } else if (d <= (G.moveTo.range ?? 0.15)) {
             G.moveTo = null;
-            if (G.pending?.cast != null) { const c = G.pending.cast; G.pending = null; G.cast(c); }
+            if (G.pending?.cast != null) {
+              const { cast, rearOnly } = G.pending; G.pending = null;
+              if (!rearOnly || h.stealthed) G.cast(cast);
+            }
             else if (G.pending?.interact) { const id = G.pending.interact; G.pending = null; G.interact(id); return; }
             else if (G.pending?.pickup) { G.pickup(G.pending.pickup); G.pending = null; }
           } else { const wl = Math.hypot(wx - h.x, wz - h.z) || 1; mx = (wx - h.x) / wl; mz = (wz - h.z) / wl; }
@@ -2464,7 +2518,7 @@ export function createGame({ seed = 1 } = {}) {
     if (G.netPending.t > 10) { G.netPending.t = 0; flushClaim(); }
     if ((G.time % 30) < dt && G.soldListings.length) { const ids = G.soldListings.splice(0); Net.settleShop(ids, !!G.store); }
     Net.tickFake(dt, G.mode === 'field' ? G.zoneId : G.mode === 'town' ? 'town' : null);
-    if ((G.time % (Net.isOnline() ? 0.2 : 1)) < dt) Net.sendPosition({ x: h.x, z: h.z, face: h.face, zone: G.mode === 'field' ? G.zoneId : G.mode, name: G.char.name, cls: G.char.cls });
+    if ((G.time % (Net.isOnline() ? 0.2 : 1)) < dt) Net.sendPosition({ x: h.x, z: h.z, face: h.face, zone: G.mode === 'field' ? G.zoneId : G.mode, name: G.char.name, cls: G.char.cls, hidden: G.pvp?.hidden });
   };
   // ---- townsfolk and gate guards (js/townsfolk.js): one sim per city or hub, rebuilt when the place changes.
   // Guards hit monsters that come near a town through the normal damage path (fixed damage from a stand-in source
@@ -2506,7 +2560,7 @@ export function createGame({ seed = 1 } = {}) {
     if (coins) G.char.gold += coins;
     if (!stolen) queueClaim([], coins, xp);
     if (!nothing) dropAt(rollDrops(e), e.x, e.z);
-    if (!stolen) for (const qid of Q.onKill(G.char.quests, e.monId)) { const p = Q.progress(G.char.quests, qid); say(`${Q.quest(qid).title}: ${p.have}/${p.n}`, 'quest'); }
+    if (!stolen) for (const qid of Q.onKill(G.char.quests, e.monId)) reportProgress(qid);
     if (!repo && !stolen) storyEvt({ type: 'kill', id: e.monId });
     if (e.def.skin && G.mode === 'field' && !stolen) G.corpses.push({ id: 'corpse:' + e.id, name: e.name, skin: e.def.skin, tier: I.MATERIALS[e.def.skin]?.tier || 1, x: e.x, z: e.z, until: G.time + 60 });
     // on-death specials
@@ -2541,6 +2595,7 @@ export function createGame({ seed = 1 } = {}) {
       const learned = G.abilityList().filter(a => a.unlock === G.char.level).map(a => a.name);
       say(`Level ${G.char.level}!${learned.length ? ' Learned ' + learned.join(', ') + '.' : ''}`, 'loot');
       G.party[0].level = G.char.level;
+      checkpoint();
     }
   }
   G.gainXp = gainXp;

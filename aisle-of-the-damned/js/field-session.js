@@ -9,7 +9,8 @@ export function exposed(G, player = G.hero) {
 
 export function connectField(G, net, init, { warn, onFight, ready }) {
   const me = net.selfId();
-  const ui = init(G, { send, selfId: () => me });
+  const ui = init(G, { send, selfId: () => me, exposed: () => dangerous && exposed(G),
+    broadcast: p => net.sendPosition?.(p) });
   const live = () => !disposed && net.selfId() === me;
   let disposed = false, current, timer, polling = false, wake = false;
   let serial = 0, applied = 0, failures = 0, nextHint = 0, sending = false;
@@ -84,6 +85,7 @@ export function connectField(G, net, init, { warn, onFight, ready }) {
     if (changed) {
       locationKey = key;
       dangerous = false;
+      ui.clearVeil?.();
       epoch++;
       warn(outside, zone);
       if (current && (!outside || current.zone !== zone)) {
@@ -222,10 +224,12 @@ export function connectField(G, net, init, { warn, onFight, ready }) {
 
   function apply(s, order, at) {
     if (!live() || !s) return;
+    if (s.veil && at === epoch && dangerous && order >= applied) ui.syncVeil?.(s.veil);
     if (s.status === 'idle') {
-      if (order < applied || !current) return;
-      current = null;
+      if (order < applied || at !== epoch) return;
       applied = order;
+      if (!current) return;
+      current = null;
       ui.update(s);
       return;
     }
@@ -252,6 +256,7 @@ export function connectField(G, net, init, { warn, onFight, ready }) {
 
   async function poll() {
     if (!live() || polling) return;
+    if (sending) return; // send reschedules after its own snapshot
     if (!dangerous && !current && serial && !wake) return;
     polling = true;
     wake = false;
@@ -282,7 +287,7 @@ export function connectField(G, net, init, { warn, onFight, ready }) {
     try {
       if (moving) await moving;
       if (!live() || !dangerous || epoch !== at || retryAfter) throw new Error('Position sync unavailable. Try again.');
-      if (Date.now() - lastBeat > 180) await heartbeat(true);
+      if (action === 'ambush' || Date.now() - lastBeat > 180) await heartbeat(true);
       if (retryAfter) throw new Error('Position sync unavailable. Try again.');
       if (!live() || !dangerous || epoch !== at || !exposed(G)) throw new Error('You left the field.');
       const order = ++serial;

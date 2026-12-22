@@ -51,6 +51,7 @@ import { checkCorpseRun, CORPSE_MIGRATION } from './backend-corpse.mjs';
 import { checkHome } from './backend-home.mjs';
 import { checkFishingCooking } from './backend-fishing.mjs';
 import { checkMarket } from './backend-market.mjs';
+import { checkCharacters } from './backend-characters.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const sql1 = fs.readFileSync(MIGRATION, 'utf8'), sql2 = fs.readFileSync(SEED_MIGRATION, 'utf8');
@@ -919,5 +920,6 @@ else {
   console.log(`town merchants: ${pass + failed - before} checks${PGlite ? "" : " (static only: no PGlite)"}`);
 }
 
+await checkCharacters({ ok, eq, PGlite });
 console.log(`${pass} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

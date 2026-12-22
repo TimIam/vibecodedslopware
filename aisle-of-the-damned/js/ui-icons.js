@@ -260,6 +260,10 @@ const ABILITY = {
   mandatory_meeting: g.bell + T('M-17-8L-13.4-5M17-8L13.4-5M-18 1H-14.4M18 1H14.4', 1.6, '#fff', 0.85),
   // shoplifter
   backstab: at(1, -1, 1.02, 215, g.dagger) + P('red', 'M-12 9Q-9 14-12 16.6Q-15 14-12 9Z'),
+  garrote: L('#e3faff', 'M-14 3C-21-17 9-22 12-10C15 2-8 4-9-7C-10-17 17-14 15 5', 2.1)
+    + [-1, 1].map(side => at(side * 12, 9, 1, side * 19,
+      P('gold', 'M-4-8H4V8Q0 11-4 8Z') + P('#794021', 'M-4-5H4V6H-4Z') + T('M-3-1L3-4M-3 3L3 0M-3 6L3 3', 1.4, '#ffcf78', 1))).join('')
+    + P('#fff7c7', 'M10-20L11-15L16-14L11-13L10-8L9-13L4-14L9-15Z', 'stroke="none"'),
   five_finger_discount: g.mask,
   sucker_punch: at(8, -8, 0.82, 0, P('yellow', BURST)) + at(-3, 3, 0.92, -20, g.fist),
   expired_goods: g.potion('green') + at(0, 8, 0.36, 0, g.skull),
@@ -319,8 +323,9 @@ export function abilityPalette(a, clsId) {
 export function abilityIcon(a, clsId) {
   const art = a.legendary && legendaryIcon(a.legendary);
   if (art) return art;
-  const pic = Art.ability(a.id); if (pic) return pic;
-  return tile(abilityPalette(a, clsId), ABILITY[a.id] || KIND_GLYPH[a.heal ? 'heal' : a.type] || g.question);
+  const icon = a.icon || a.id;
+  const pic = Art.ability(icon); if (pic) return pic;
+  return tile(abilityPalette(a, clsId), ABILITY[icon] || KIND_GLYPH[a.heal ? 'heal' : a.type] || g.question);
 }
 
 // ---------------------------------------------------------------- classes, races, monsters

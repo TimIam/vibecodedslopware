@@ -134,7 +134,7 @@ const AI = {
     if ((c.hp < 0.8 || c.foeMelee) && c.d < 4 && !c.hard(c.foe) && !c.foe.classId?.match(/hexer|auditor/) && c.readySelf('dodge_the_clerk')) c.use('dodge_the_clerk', me.id);
     if (!c.visible) return c.hold();
     if (c.d <= 3) {
-      // Spend the stun window on Backstab; poison when they are up and about.
+      // Spend the stun window on Garrote; poison when they are up and about.
       if (c.ready('backstab')) c.use('backstab');
       if (!c.hard(c.foe) && !c.has(c.foe, 'expired_goods') && c.ready('expired_goods')) c.use('expired_goods');
     }

@@ -344,6 +344,7 @@ export function cast(w, e, abilityId, targetId) {
   return r;
 }
 export const REASONS = { cooldown: 'Not ready yet', gcd: null, resource: 'Not enough ', cc: 'You can\'t do that right now', silenced: 'Silenced',
+  behind: 'Move behind the target to use Backstab.',
   lockout: 'Locked out', rooted: 'Rooted', 'needs stealth': 'Needs stealth', 'in combat': 'Only out of combat', 'no pet': 'No pet', 'pet out': 'Pet already out',
   'bad target': 'Invalid target', 'not visible': 'Can\'t see the target', range: 'Out of range', 'too close': 'Too close', casting: null, unknown: null, 'not learned': 'Not learned yet' };
 

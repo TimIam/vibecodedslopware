@@ -75,7 +75,7 @@ but selling **Bat Wings (2 for $5)** does.
   | Bouncer | Shield tank, guards allies | **Snare** |
   | Butcher | Two-hand warrior, top melee damage | **Snare** |
   | Shift Lead | Heavy hybrid, auras, off-heal | **Snare** |
-  | Shoplifter | Stealth rogue: opener stun, backstab, poisons, vanish | Stun from stealth |
+  | Shoplifter | Stealth rogue: opener stun, Garrote, poisons, vanish | Stun from stealth |
   | Stocker | Ranged physical, kiting, crate turret | Knockback |
   | Hexer | Caster nuker, curses and DoTs | — |
   | Auditor | Crowd-control caster | Mesmerize, interrupt |

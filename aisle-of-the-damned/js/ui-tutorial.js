@@ -16,7 +16,7 @@ import { LEGENDARIES, LEGENDARY_CHAINS } from './story.js';
 import { CLASSES, COMBAT } from './classes.js';
 import { RESPAWN } from './camps.js';
 import { FIXTURES } from './data.js';
-import { KITS } from './field-kits.js';
+import { KITS, fieldBar } from './field-kits.js';
 import { moveIcon, moveHint, moveStats } from './ui-pvp.js';
 import { emit, on, automated, flag } from './ui-events.js';
 import * as Cards from './ui-cards.js';   // in a fight a tip waits as a small card at the left
@@ -258,7 +258,7 @@ const RULES = [
   ['Solo Greeter', 'Door Chime hits one monster from up to 18 m away every 4 seconds. Use its extra button while alone in the field. Have a Nice Day remains your heal.'],
   ['Crowd control', 'Lasts 2.5 times as long on monsters as on players. Diminishing returns per kind: full, half, a quarter, then immune for 15 seconds.'],
   ['PvE servers', 'Players cannot attack each other. Dying sends you back with everything you carried.'],
-  ['PvP servers', 'Brindlemarket and the green circles around starting plazas are safe. Outside them, any player can attack. Right-click a nearby player or choose Attack. See the PvP page for each class’s four field skills. You have 100 PvP health, even against several enemies. Escape beyond 15 m or return to safety. You drop unlocked items when killed. The Duel Post in town offers practice against a computer rival. Equipped gear stays with you. You start with 6 locks and 25 slots. The Bag of Holding On adds two slots and a seventh lock for goods or materials.'],
+  ['PvP servers', 'Brindlemarket and the green circles around starting plazas are safe. Outside them, any player can attack. Right-click a nearby player or choose Attack. See the PvP page for each class’s field skills. You have 100 PvP health, even against several enemies. Escape beyond 15 m or return to safety. You drop unlocked items when killed. The Duel Post in town offers practice against a computer rival. Equipped gear stays with you. You start with 6 locks and 25 slots. The Bag of Holding On adds two slots and a seventh lock for goods or materials.'],
   ['Quick items', 'Double-click a consumable in your bag to use it. Drag it onto one of the four buttons under the bag to assign a shortcut. Change the keys in Settings.'],
   ['Repairs', 'Kills and deaths wear down your gear. Worn-out gear gives half its usual bonuses. Visit a vendor or smith to pay for repairs.'],
   ['Job board', 'Choose Hire inside your store to manage staff and the returns desk. Cashiers take a fee per sale. Other staff earn daily wages. The legendary Register can run the till on its own.'],
@@ -284,13 +284,14 @@ export function renderCodex() {
   } else if (tab === 'pvp') {
     const mine = G?.char?.cls;
     body = `<div class="cx-rule"><b>Open PvP</b>
-      <p>In a live PvP field, right-click another player or choose Attack to open with your basic attack. Use the four skills below as soon as combat starts. Each action starts a one-second cooldown on all four skills.</p>
+      <p>In a live PvP field, right-click another player or choose Attack to open with your basic attack. Attacks start a one-second cooldown on your field skills.</p>
+      <p>Shoplifters can use ${kbd('skill2')} Stealth before or during combat. For five seconds, ${kbd('skill1')} Garrote becomes Backstab. Approach within 3 m and stand inside the green rear arc to hit for 24 damage. Attacking reveals you. Both strikes share a six-second cooldown.</p>
       <p>When you see <b>Cover</b>, move around the obstacle to land a hit. You can still heal or defend yourself behind cover. Bouncers, Butchers, Shift Leads and Shoplifters move 1.2 m/s faster while closing on a target more than 5 m away.</p>
       <p>Stuns stop actions but you can still move. A stun grants four seconds of Ward from the moment it hits. Wait for Ward to end before trying another stun.</p>
       <p>Escape by moving more than 15 m from every opponent, returning to a safe town or going 12 seconds without dealing or taking damage. A defeat costs you your unlocked items.</p></div>` +
-      Object.entries(KITS).sort(([a], [b]) => Number(b === mine) - Number(a === mine)).map(([cls, moves]) => `
+      Object.keys(KITS).sort((a, b) => Number(b === mine) - Number(a === mine)).map(cls => `
         <details class="cx-kit"${cls === mine ? ' open' : ''}><summary><i>${classCrest(cls)}</i>${esc(CLASSES[cls].name)}</summary>
-          ${moves.map((m, i) => `<div class="cx-tip"><i>${moveIcon(cls, m)}</i>
+          ${fieldBar(cls).map((m, i) => `<div class="cx-tip"><i>${moveIcon(cls, m)}</i>
             <div><b>${kbd('skill' + (i + 1))} ${esc(m.title)} <em>${moveStats(m)}</em></b><p>${esc(moveHint(m))}</p></div>
           </div>`).join('')}
         </details>`).join('');

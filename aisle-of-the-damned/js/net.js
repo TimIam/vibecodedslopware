@@ -394,6 +394,19 @@ async function onlineNet(cfg) {
   return api(call, {
     mode: 'online',
     supabase: sb,
+    // Read the signed-in player's roster without joining a server or reserving a seat.
+    async characterRoster() {
+      const { data: { session } } = await sb.auth.getSession();
+      if (!session) throw new Error('Sign in to load your characters.');
+      const query = sb.schema('aotd').from('characters')
+        .select('id,name,race,class,level,gold,zone,server_id,servers!inner(name,ruleset)').eq('user_id', session.user.id);
+      if (globalThis.AbortSignal?.timeout) query.abortSignal(AbortSignal.timeout(5000));
+      const { data, error } = await query;
+      if (error) throw error;
+      return data.map(c => ({ serverCharacterId: c.id, serverId: c.server_id, server: c.servers.name, ruleset: c.servers.ruleset,
+        name: c.name, race: c.race, cls: c.class, level: c.level, gold: c.gold, zone: c.zone }));
+    },
+    deleteCharacter: (id, name) => call('delete_character', { p_character: id, p_confirm_name: name }),
     fieldCombat: (c, action, target = null, id = null) => call('field_combat', { p_character: c, p_action: action, p_target: target, p_id: id }),
     // gate: the property or civic id of the door walked through into a room (shop, visit, dungeon, duel)
     fieldHeartbeat: (c, zone, x, z, warned, move, points = [], gate = null) => call('field_path',

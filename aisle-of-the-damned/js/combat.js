@@ -311,12 +311,27 @@ function kill(w, f, by) {
 
 const isSpell = ab => ab.spell ?? ((ab.cast || 0) > 0 || ab.school === 'magic');
 
-export function findAbility(f, id) { return f.abilities.find(a => a.id === id) || null; }
+// A single key, energy cost and cooldown. The saved ID predates the Garrote name.
+const garrote = CLASSES.shoplifter.abilities[0];
+export const BACKSTAB = { ...garrote, icon: 'backstab', name: 'Backstab', requires: 'stealth', rearOnly: true,
+  damage: garrote.damage * 1.5, bonusVsCC: 1,
+  description: 'Strike from behind within 3 m for 50% more damage than Garrote. Reveals you. Shares Garrote’s cooldown.' };
+export function findAbility(f, id) {
+  const ab = f.abilities.find(a => a.id === id) || null;
+  return ab && f.stealthed && f.classId === 'shoplifter' && id === garrote.id ? BACKSTAB : ab;
+}
+// face = 0 looks down +z (combat's y). The rear arc spans 60 degrees either side of directly behind.
+export function behind(attacker, target) {
+  const dx = attacker.x - target.x, dz = (attacker.z ?? attacker.y) - (target.z ?? target.y), d = Math.hypot(dx, dz);
+  const face = target.face || 0;
+  return d > 0.01 && dx * Math.sin(face) + dz * Math.cos(face) <= -0.5 * d + 1e-8;
+}
 
 /** Can f see target? Stealthed enemies are only visible inside COMBAT.stealthDetect. */
 export function canSee(f, tgt) {
   if (!tgt || !tgt.alive) return false;
   if (!tgt.stealthed || tgt.team === f.team) return true;
+  if (tgt.classId === 'shoplifter' && behind(tgt, f)) return false;
   return dist(f, tgt) <= COMBAT.stealthDetect;
 }
 
@@ -350,6 +365,7 @@ export function canUse(w, f, id, targetId) {
     const d = dist(from, target);
     if (d > (ab.range || 0) + 0.01) return { ok: false, reason: 'range' };
     if (ab.minRange && d < ab.minRange) return { ok: false, reason: 'too close' };
+    if (ab.rearOnly && !behind(f, target)) return { ok: false, reason: 'behind' };
   } else if (ab.target === 'ally') {
     target = targetId != null ? byId(w, targetId) : f;
     if (!target || !target.alive || target.team !== f.team) return { ok: false, reason: 'bad target' };

@@ -334,7 +334,7 @@ try {
     cells.push(await crop(page, 'duel: trading blows in the dark', { mid: true }));
     await page.evaluate(() => { const A = window.__ad; A.cc(A.G.duel.bot.id, 'stun', 3); A.cast(0); });
     await frames(page, 6, { heal: true });
-    cells.push(await crop(page, 'duel: backstab on a stunned player', { mid: true }));
+    cells.push(await crop(page, 'duel: Garrote on a stunned player', { mid: true }));
     await page.evaluate(() => { const A = window.__ad, b = A.G.duel.bot; A.hit(b.id, 1e9); });
     await frames(page, 8, { heal: true });
     cells.push(await crop(page, 'PvP kill +0.13s', { mid: true }));

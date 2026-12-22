@@ -73,7 +73,7 @@ export function markField(zone, x, z, warned, move, points) {
 
 // tools: drop the server channel (an open BroadcastChannel keeps node from exiting after the tests)
 export function closeChannel() { channel?.close(); channel = null; clearInterval(positionTimer); }
-export async function joinServer({ ruleset, name, cls, race }) {
+export async function joinServer({ ruleset, name, cls, race, serverId, serverCharacterId }) {
   channel?.close();
   channel = me = charId = netHouse = null;
   localName = String(name || 'you');
@@ -82,12 +82,13 @@ export async function joinServer({ ruleset, name, cls, race }) {
   lastPosition = null;
   remote.clear(); roster.clear(); neighbors.clear();
   const online = net?.mode === 'online';
-  const r = online ? await net.joinServer(ruleset) : await tryNet('joinServer', ruleset);
+  const r = online ? await net.joinServer(ruleset, serverId) : await tryNet('joinServer', ruleset);
   if (r?.server) {
     mode = net.mode === 'online' ? 'online' : 'netoffline';
     const s = r.server;
     server = { id: s.id, name: s.name, ruleset: s.ruleset || ruleset, pop: s.population ?? 1, cap: s.capacity ?? SERVER_CAP, online: net.mode === 'online', backend: net.mode };
     const mine = (r.characters || []).find(c => c.name?.toLowerCase() === String(name).toLowerCase());
+    if (online && serverCharacterId && mine?.id !== serverCharacterId) throw new Error('This character is unavailable. Refresh the character list and try again.');
     if (online && mine && (mine.class !== cls || mine.race !== race)) throw new Error('That character already exists with a different race or class.');
     const made = mine ? null : online ? await net.createCharacter(s.id, name, race, cls) : await tryNet('createCharacter', s.id, name, race, cls);
     const character = mine || made?.character;
@@ -102,7 +103,9 @@ export async function joinServer({ ruleset, name, cls, race }) {
     try {
       channel = net.openServerChannel(s.id, me);
       channel.on('pos', m => {
-        if (!m || m.c === me.c || typeof m.c !== 'string' || !/^[\w-]{1,64}$/.test(m.c) || !Number.isFinite(m.x) || !Number.isFinite(m.z)) return;
+        if (!m || m.c === me.c || typeof m.c !== 'string' || !/^[\w-]{1,64}$/.test(m.c)) return;
+        if (m.hidden) { remote.delete(m.c); return; }
+        if (!Number.isFinite(m.x) || !Number.isFinite(m.z)) return;
         const was = remote.get(m.c);
         const same = !!was && was.l === m.l && was.lt === m.lt && was.v === m.v;
         remote.set(m.c, { ...was, ...m, ...(m.l === undefined ? {} : { lt: m.lt, v: m.v }), look: m.l === undefined || same ? was?.look : decodeLook(m.l, m.lt, m.v), seen: Date.now() });
@@ -543,7 +546,7 @@ export async function syncCharacter() {
   }
   return { ...r, sync: { authoritative: mode === 'online', bag, equip, rows, cart, cartRows, bank, bankRows, home: d.home || null, gold: c.gold, protected: c.protected_slots || null,
     bagSlots: bag.length, goodsSlot: c.goods_slot ?? null, unlocks: d.unlocks || [], cooldowns: d.cooldowns || {},
-    professions: d.professions || [], level: c.level, xp: c.xp, zone: c.zone, pos: c.pos,
+    professions: d.professions || [], quests: d.quests || [], level: c.level, xp: c.xp, zone: c.zone, pos: c.pos,
     shop: mode === 'online' && d.house ? shopFromHouse(d.house) : null, sales: d.house?.sales || [] } };
 }
 // Pure: line the local bag up with the server's rows. Matches by netId first, then by the same item without a
@@ -591,8 +594,21 @@ export async function identifyMushroom(it) {
 }
 // A mycologist's read of an unidentified mushroom on any shelf (or in their own bag): { known, def?, name?, fair?, req }.
 export const inspectMushroom = it => it?.netId ? rpc('inspectMushroom', it.netId) : note('inspectMushroom', { ok: false, skipped: 'item has no server id' });
-export const acceptQuest = qid => rpc('acceptQuest', qid);
-export const turnInQuest = qid => rpc('turnInQuest', qid);
+// Acceptance must land before the first kill, and an older counter must never
+// arrive after a newer one. Serialize just the writes for this character and quest.
+const questWrites = new Map();
+function questWrite(op, id, ...args) {
+  if (!isOnline()) return rpc(op, id, ...args);
+  const who = charId, key = who + ':' + id, previous = questWrites.get(key);
+  const send = () => who === charId ? rpc(op, id, ...args) : { ok: false, skipped: 'character changed' };
+  const result = previous ? previous.then(send) : send();
+  questWrites.set(key, result);
+  result.then(() => { if (questWrites.get(key) === result) questWrites.delete(key); });
+  return result;
+}
+export const acceptQuest = id => questWrite('acceptQuest', id);
+export const saveQuestProgress = (id, progress) => questWrite('saveQuestProgress', id, progress);
+export const turnInQuest = id => questWrite('turnInQuest', id);
 // Crafting: craft_item(recipe id, for class) takes the materials from the server's bag and rolls everything
 // itself (quality 94-101 on the server's 0-500 skill). When it answers, its item and skill win (game.js).
 export async function craftItem(recipeId, forClass, mats = []) {
@@ -654,6 +670,7 @@ export function sendPosition(p) {
   }
   if (channel && me) {
     try {
+      if (p.hidden) { channel.sendPos({ hidden: true }); return; }
       const look = lookSource?.();
       channel.sendPos({ x: p.x, y: 0, z: p.z, f: p.face, a: p.zone, n: me.n, cls: me.cls, race: me.race,
         l: encodeLook(look) || undefined, lt: encodeTiers(look) || undefined, v: encodeLegends(look) || undefined });
