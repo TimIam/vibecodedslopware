@@ -16,7 +16,7 @@ function stage(floor, n, r, d, { keep = 2.6, off = 3.4 } = {}) {
   for (let i = 0; i < 40; i++) {
     const p = toWall(floor, n.cx, n.cz, a0 + i / 40 * 6.283, d, n.r + 5); if (!p || pitAt(floor, p.x, p.z) < d + 0.4 || p.t < d + 2.6) continue;
     if (floor.links.some(l => l.pts.some((q, k) => k && segDist(p.x, p.z, l.pts[k - 1], q) < keep)) || floor.busy.some(b => Math.hypot(b[0] - p.x, b[1] - p.z) < b[2] + off - 1)) continue;
-    const f = facing(floor, p), v = f.see + r() * 0.25; if (!best || v > best.v) best = { ...p, ...f, v };
+    const f = facing(floor, p), v = f.see + r() * 0.25 - Math.max(0, p.t - 6.5) * 0.12; if (!best || v > best.v) best = { ...p, ...f, v };
   }
   return best;
 }
@@ -33,7 +33,8 @@ function relay(floor, r) {
       const ta = i ? (r() - 0.5) * n.r * 1.7 : v0, tb = ta + (i ? (r() - 0.5) * 2.6 : 0), A = end(ta, -1), B = end(tb, 1); if (!A || !B) continue;
       if (other) { const o = [other.a, other.b]; if ([A.e, B.e].some(p => o.some(q => Math.hypot(p[0] - q[0], p[1] - q[1]) < 3.6 - slack * 0.5))) continue; }
       if (![[A, way[0]], [B, way[1]]].every(([q, w]) => clearLine(floor, ...q.st, ...w, 0.8 - slack * 0.15, floor.rock) && clearLine(floor, ...q.st, ...w, 0.8 - slack * 0.3, floor.pit))) continue;
-      const v = -Math.abs((ta + tb) / 2 - v0) - Math.abs(ta - tb) * 0.3 - (A.u + B.u) * 0.25; if (!best || v > best.v) best = { v, A, B };
+      const run = [[A, -1], [B, 1]].reduce((k, [q, d]) => { let u = 0; while (u < 3 && Math.min(rockAt(floor, q.e[0] + c * d * u, q.e[1] + s * d * u), pitAt(floor, q.e[0] + c * d * u, q.e[1] + s * d * u)) > (u < 1.4 ? 0.75 : 0.5)) u += 0.3; return Math.min(k, u); }, 3);      // free ground straight on, for the feet and for the camera behind them
+      const v = -Math.abs((ta + tb) / 2 - v0) - Math.abs(ta - tb) * 0.3 - (A.u + B.u) * 0.25 - (3 - run) * 1.6; if (!best || v > best.v) best = { v, A, B };
     }
     if (!best) continue; for (const [p, q] of [[b.a, best.A.e], [b.b, best.B.e]]) { const w = floor.busy.find(o => o[0] === p[0] && o[1] === p[1]); if (w) { w[0] = q[0]; w[1] = q[1]; } } b.a = best.A.e; b.b = best.B.e; moved = true;
   }
@@ -51,7 +52,7 @@ function place(floor, r, put) {
   }
   const throne = stage(floor, boss, r, 2.15, { keep: 3.8, off: 4.8 }); if (throne) { put('throne', throne.x, throne.z, { r: 2.1, rot: throne.rot }); for (const k of [-1, 1]) put('block', throne.x + Math.cos(throne.rot) * 2.3 * k, throne.z - Math.sin(throne.rot) * 2.3 * k, { r: 1.05 }); }
   // the ring: titans in twos and threes, a great one with its young, their backs to the wall
-  const clear = (x, z, R) => rockAt(floor, x, z) > 0.45 && pitAt(floor, x, z) > R + 0.4 && !(throne && Math.hypot(x - throne.x, z - throne.z) < 4.2 + R) && !floor.links.some(l => l.pts.some((q, k) => k && segDist(x, z, l.pts[k - 1], q) < 1.9 + R)) && !floor.busy.some(b => Math.hypot(b[0] - x, b[1] - z) < b[2] + R * 0.8);
+  const clear = (x, z, R) => rockAt(floor, x, z) > 0.45 && pitAt(floor, x, z) > R + 0.4 && !(throne && Math.hypot(x - throne.x, z - throne.z) < 4.2 + R) && !floor.links.some(l => l.pts.some((q, k) => k && segDist(x, z, l.pts[k - 1], q) < 3 + R * 0.8)) && !floor.busy.some(b => Math.hypot(b[0] - x, b[1] - z) < b[2] + R * 0.8);
   for (let i = 0; i < 9; i++) {
     const a = i / 9 * 6.283 + r() * 0.35, s0 = 0.8 + r() * 0.35, p = toWall(floor, boss.cx, boss.cz, a, 1.2 * s0, boss.r + 5); if (!p || p.t < boss.r * 0.62 || !clear(p.x, p.z, 1.3 * s0)) continue;
     put('titan', p.x, p.z, { r: 1.3 * s0, rot: r() * 6.283, s: s0 });
@@ -63,7 +64,7 @@ function place(floor, r, put) {
     if (n.type === 'side') { const p = stage(floor, n, r, 1.3, { keep: 2, off: 1.6 }); if (p) put('snowman', p.x, p.z, { r: 0.6, rot: p.rot }); }
     if (n.type === 'den') {                                    // what is left of the aisle: freezer cabinets in a row along the wall
       const p = stage(floor, n, r, 0.72, { keep: 2.2, off: 2 });
-      if (p) for (const k of [0, 1, -1, 2]) { const a = Math.atan2(p.z - n.cz, p.x - n.cx) + k * 1.95 / Math.max(4, p.t), q = toWall(floor, n.cx, n.cz, a, 0.72, n.r + 5); if (!q || pitAt(floor, q.x, q.z) < 1.2 || floor.busy.some(o => Math.hypot(o[0] - q.x, o[1] - q.z) < o[2] + (o[2] === 1.1 ? 0.75 : 0.1)) || floor.links.some(l => l.pts.some((c, i) => i && segDist(q.x, q.z, l.pts[i - 1], c) < 1.9))) continue; put('cabinet', q.x, q.z, { r: 0.72, rot: facing(floor, q).rot, space: 0.6 }); }
+      let row = 0; if (p) for (const k of [0, 1, -1, 2]) { const a = Math.atan2(p.z - n.cz, p.x - n.cx) + k * 1.95 / Math.max(4, p.t), q = toWall(floor, n.cx, n.cz, a, 0.72, n.r + 5); if (!q || pitAt(floor, q.x, q.z) < 1.2 || floor.busy.some(o => Math.hypot(o[0] - q.x, o[1] - q.z) < o[2] + (o[2] === 1.1 ? 0.75 : 0.1)) || floor.links.some(l => l.pts.some((c, i) => i && segDist(q.x, q.z, l.pts[i - 1], c) < 1.9))) continue; put('cabinet', q.x, q.z, { s: row++ === 1 ? 1.002 : 1, r: 0.72, rot: facing(floor, q).rot, space: 0.6 }); }
     }
     if (n.type === 'gulf') {                                   // a frozen waterfall where the rock goes straight down into the chasm
       let best = null;

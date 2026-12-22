@@ -27,7 +27,7 @@ function paintIce(N) {
     for (const d of [2, 4]) for (let j = 0; j < n; j++) { const p = ray[j][Math.min(d, ray[j].length - 1)], q = ray[(j + 1) % n][Math.min(d + (r() < 0.3 ? 1 : 0), ray[(j + 1) % n].length - 1)]; if (r() < 0.8) taper(s, [p, [(p[0] + q[0]) / 2 + (r() - 0.5) * 8 * k, (p[1] + q[1]) / 2 + (r() - 0.5) * 8 * k], q], 2.6 * k, 0.6, 0.6); }
     wrap(s, x - 60 * k, y - 60 * k, x + 60 * k, y + 60 * k, () => { const q = s.createRadialGradient(x, y, 0, x, y, 46 * k); q.addColorStop(0, 'rgba(255,255,255,0.55)'); q.addColorStop(1, 'rgba(255,255,255,0)'); s.fillStyle = q; s.fillRect(x - 60 * k, y - 60 * k, 120 * k, 120 * k); });
   }
-  for (let i = 0; i < 20; i++) { let x = r() * N, y = r() * N, q = (3 + r() * 9) * k; const n = r.int(3, 11); for (let m = 0; m < n; m++) { const X = x, Y = y, Q = q; wrap(b, X - Q * 2, Y - Q * 2, X + Q * 2, Y + Q * 2, () => { b.fillStyle = 'rgba(255,255,255,0.28)'; b.beginPath(); b.arc(X, Y, Q, 0, 7); b.fill(); b.strokeStyle = 'rgba(255,255,255,0.8)'; b.lineWidth = Math.max(1, Q * 0.22); b.stroke(); }); x += (r() - 0.5) * 12 * k; y += q * 2.1 + 5 * k; q *= 0.72 + r() * 0.3; } }
+  for (let i = 0; i < 26; i++) { let x = r() * N, y = r() * N, q = (3 + r() * r() * 11) * k; const n = r.int(4, 16), lean = (r() - 0.5) * 10; for (let m = 0; m < n; m++) { const X = x, Y = y, Q = Math.max(1.6, q); wrap(b, X - Q * 2, Y - Q * 2, X + Q * 2, Y + Q * 2, () => { const l = b.createRadialGradient(X, Y - Q * 0.2, Q * 0.1, X, Y, Q); l.addColorStop(0, 'rgba(255,255,255,0.16)'); l.addColorStop(0.75, 'rgba(255,255,255,0.34)'); l.addColorStop(1, 'rgba(255,255,255,0.05)'); b.fillStyle = l; b.beginPath(); b.ellipse(X, Y, Q, Q * 0.72, 0, 0, 7); b.fill(); b.fillStyle = 'rgba(255,255,255,0.95)'; b.beginPath(); b.arc(X - Q * 0.32, Y - Q * 0.26, Math.max(0.8, Q * 0.17), 0, 7); b.fill(); }); x += lean * k + (r() - 0.5) * 26 * k; y += (q * 2 + (8 + r() * 26) * k); q *= 0.8 + r() * 0.32; } }
   const lat = Float32Array.from({ length: 1024 }, () => r()), at = (i, j, m) => lat[((i % m + m) % m) + ((j % m + m) % m) * 32], sm = t => t * t * (3 - 2 * t);
   const cloud = (x, y, m) => { const i = Math.floor(x * m), j = Math.floor(y * m), u = sm(x * m - i), v = sm(y * m - j); return (at(i, j, m) * (1 - u) + at(i + 1, j, m) * u) * (1 - v) + (at(i, j + 1, m) * (1 - u) + at(i + 1, j + 1, m) * u) * v; };
   const A = g.getImageData(0, 0, N, N).data, B = b.getImageData(0, 0, N, N).data, L = s.getImageData(0, 0, N, N).data, out = new Uint8Array(N * N * 4), q = 4, M = N / q, C = new Float32Array(M * M);
@@ -88,8 +88,8 @@ export const ICE_GLSL = /* glsl */`
   vec3 iceCab(vec3 p) { float s = 0.0; for (int i = 0; i < 4; i++) { vec2 d = p.xz - uCab[i].xy; s += uCab[i].z / (1.0 + dot(d, d) * 0.55); } return vec3(0.30, 0.78, 1.0) * s * smoothstep(3.4, 1.0, p.y); }
   // curtains of light, as they hang over the point q of the ground: a sharp hem, rays going up from it, green to violet
   vec3 iceAurora(vec2 q) {
-    float a = dot(q, vec2(0.83, 0.56)), b = dot(q, vec2(-0.56, 0.83)), d = a * 0.17 + sin(b * 0.15 + caveNoise(q * 0.06 + uTimeC * 0.02) * 6.0) * 0.55 + caveNoise(q * 0.12 - uTimeC * 0.03) * 1.1 - uTimeC * 0.012, i = floor(d), f = d - i;
-    float hem = smoothstep(0.0, 0.17, f) * pow(1.0 - f, 1.9), rays = 0.45 + 0.55 * caveNoise(vec2(b * 1.6 + i * 7.0 + uTimeC * 0.12, f * 1.4)) + 0.25 * caveNoise(vec2(b * 5.0 - uTimeC * 0.2, i)), on = smoothstep(0.34, 0.66, caveNoise(vec2(b * 0.09 + uTimeC * 0.03, i * 5.3)));
+    float a = dot(q, vec2(0.83, 0.56)), b = dot(q, vec2(-0.56, 0.83)), d = a * 0.17 + sin(b * 0.15 + caveNoise(q * 0.06 + uTimeC * 0.02) * 6.0) * 0.55 + caveNoise(q * 0.12 - uTimeC * 0.04) * 1.1 - uTimeC * 0.135, i = floor(d), f = d - i;
+    float hem = smoothstep(0.0, 0.17, f) * pow(1.0 - f, 1.9), rays = 0.45 + 0.55 * caveNoise(vec2(b * 1.6 + i * 7.0 + uTimeC * 0.55, f * 1.4)) + 0.25 * caveNoise(vec2(b * 5.0 - uTimeC * 0.2, i)), on = smoothstep(0.34, 0.66, caveNoise(vec2(b * 0.09 + uTimeC * 0.03, i * 5.3)));
     return 0.82 * mix(mix(vec3(0.03, 0.95, 0.50), vec3(0.03, 0.62, 0.85), smoothstep(0.1, 0.4, f)), vec3(0.42, 0.16, 0.95), smoothstep(0.35, 0.8, f)) * hem * rays * on;
   }
   // what the ice sees overhead from p looking along d: strongest over the boss's lake
@@ -105,22 +105,52 @@ export const ICE_GLSL = /* glsl */`
     vec3 a = iceIn(p + d * 0.12, n, 0.42), b = iceIn(p + d * 0.6, n, 0.27); float cloud = b.g * 0.65 + a.g * 0.35, milk = smoothstep(0.35, 0.75, cloud + thin * 0.25);
     vec3 c = mix(ICE_DEEP, ICE_BLUE, smoothstep(0.3, 0.75, cloud)) * (0.6 + 0.8 * thin);
     c += ICE_TURQ * lum * (0.18 + 0.95 * milk) * (0.35 + 0.95 * thin) + L * vec3(0.07, 0.10, 0.085) * (0.35 + 0.7 * thin + 0.4 * cloud);
-    c += vec3(0.30, 0.72, 0.85) * (a.r * 0.4 + b.r * 0.2 + a.b * 0.16) * (0.012 + lum * 0.5);
+    c += vec3(0.30, 0.72, 0.85) * (a.r * 0.10 + b.r * 0.12 + a.b * 0.30) * (0.012 + lum * 0.5);
     return c + pow(max(0.0, 1.0 - ne), 3.0) * (vec3(0.006, 0.045, 0.078) + vec3(0.2, 0.6, 0.7) * lum * 0.6 + L * 0.12);
   }
+  // A crack is a plane that goes in at a slant: a thin bright edge (x), and a milky sheet beside it (y) that slides about as
+  // one passes. uv: metres along the wall and up it, sh: how far things slide for each metre they lie deep. At most one in 'per' metres.
+  vec2 iceCrack(vec2 uv, vec2 sh, float per) {
+    float id = floor(uv.x / per), h = caveHash(vec2(id, 41.0)); if (h < 0.4) return vec2(0.0);
+    float a = (fract(h * 57.0) - 0.5) * 1.7, len = 1.1 + fract(h * 71.0) * 1.3; vec2 d = uv - vec2((id + 0.5 + (fract(h * 9.1) - 0.5) * 0.3) * per, 1.0 + fract(h * 23.0) * 1.7), T = vec2(sin(a), cos(a)), N = vec2(cos(a), -sin(a));
+    float al = dot(d, T), w = dot(d, N) + (caveNoise(vec2(al * 1.1, h * 90.0)) - 0.5) * 0.8 + (caveNoise(vec2(al * 4.3, h * 70.0)) - 0.5) * 0.18, tap = smoothstep(len, len * 0.2, abs(al)); if (tap < 0.01) return vec2(0.0);
+    float z = w / ((h > 0.7 ? 0.62 : -0.62) - dot(sh, N) * 0.8), far = 0.85 * tap; return vec2(smoothstep(0.016 * tap + 0.004, 0.0, abs(w)) * tap, step(0.0, z) * smoothstep(far, 0.0, z) * tap * (0.35 + 0.65 * caveNoise(vec2(al * 2.6 + z * 3.0, z * 7.0 + h * 9.0)))); }
   // something dark, held in a cell of the sheet of shapes: q in -0.5 .. 0.5 (y down), k which. x: the shape, y: its shade, z: warm
   vec3 iceHeld(vec2 q, float k) { return max(abs(q.x), abs(q.y)) < 0.494 ? texture2D(uShapes, (vec2(mod(k, 4.0), floor(k / 4.0)) + q + 0.5) / vec2(4.0, 2.0)).rgb : vec3(0.0); }
   float iceSpark(vec3 p, vec3 e) { vec2 g = p.xz * 13.0 + p.y * 5.0, i = floor(g); float h = caveHash(i); return step(0.93, h) * smoothstep(0.17, 0.05, length(fract(g) - vec2(0.3 + 0.4 * fract(h * 91.0), 0.3 + 0.4 * fract(h * 57.0)))) * 2.0 * pow(max(0.0, sin(h * 7000.0 + dot(e.xz, vec2(31.0, 47.0)) + p.y + uTimeC * 0.9)), 14.0); }
-  // snow is white; what makes it blue is the light. Darker where it is packed.
-  vec3 snowCol(vec2 p, float k) { float a = texture2D(uIce, p / 9.0).g, b = caveNoise(p * 1.7); return mix(vec3(0.155, 0.20, 0.27), vec3(0.50, 0.56, 0.62), smoothstep(0.2, 0.95, a * 0.75 + b * 0.25 + k)); }`;
+  // Snow, in three clear scales: drifts some metres across (light and shade, not colour), ripples a hand's breadth apart that
+  // bend with them, only here and there, and grain close to the eye. n: the way it faces. packed: 0 powder .. 1 worn hard.
+  float gRip = 1.0, gSnow = 0.0;                                     // how much of this point is snow: SNOW_LIGHT reads it
+  float snowDrift(vec2 p) { return caveNoise(p * 0.26 + 2.0) * 0.80 + caveNoise(p * 0.66 + 9.0) * 0.26; }
+  vec3 snowAt(vec2 p, float near, float packed, out vec3 n) {
+    float h = snowDrift(p); vec2 g = vec2(snowDrift(p + vec2(0.35, 0.0)) - h, snowDrift(p + vec2(0.0, 0.35)) - h) / 0.35, w = vec2(caveNoise(p * 0.36 + 3.0), caveNoise(p * 0.36 + 23.0)) - 0.5, dir = vec2(0.87, 0.49);
+    float th = dot(p + w * 2.6, dir) * 19.0, m = gRip * smoothstep(0.56, 0.76, caveNoise(p * 0.24 + 40.0) + (caveNoise(p * 1.4) - 0.5) * 0.20) * (1.0 - packed) * (0.4 + 0.6 * caveNoise(p * 1.9 + 7.0)); g += dir * cos(th + 0.9 * sin(th)) * 0.17 * m;
+    if (near > 0.01) { vec2 q = p * 34.0; float a = caveNoise(q); g += (vec2(caveNoise(q + vec2(0.7, 0.0)), caveNoise(q + vec2(0.0, 0.7))) - a) * 0.75 * near; q = p * 9.0; a = caveNoise(q); g += (vec2(caveNoise(q + vec2(0.6, 0.0)), caveNoise(q + vec2(0.0, 0.6))) - a) * 0.35 * near; }
+    n = normalize(vec3(-g.x, 1.0, -g.y)); float sh = smoothstep(0.66, 0.97, dot(n, vec3(-0.47, 0.83, -0.30)));
+    vec3 c = vec3(0.30, 0.405, 0.50) * (0.80 + 0.30 * h) * (0.52 + 0.62 * sh);
+    return mix(c, vec3(0.13, 0.235, 0.31) * (0.8 + 0.4 * caveNoise(p * 5.0)), packed); }
+  vec3 snowCol(vec2 p, float k) { vec3 n; return snowAt(p, 0.0, 0.0, n) * clamp(1.0 + k * 1.2, 0.4, 1.5); }
+  // Lamplight on snow. Blue shade and a yellow flame mix to mauve if one lets them: here they meet in a pale straw instead.
+  vec3 snowHue(vec3 c) { float l = iceLum(c), x = (c.r - c.b) / max(c.r + c.b, 1e-4); vec3 t = x < 0.14 ? mix(vec3(0.60, 1.05, 1.48), vec3(1.10, 1.00, 0.80), smoothstep(-0.24, 0.14, x)) : mix(vec3(1.10, 1.00, 0.80), vec3(1.72, 0.89, 0.30), smoothstep(0.14, 0.50, x)); return mix(c, t * l, smoothstep(-0.36, -0.14, x)); }`;
+export const SNOW_LIGHT = 'if (gSnow > 0.01) { vec3 sD = reflectedLight.indirectDiffuse + reflectedLight.directDiffuse; reflectedLight.indirectDiffuse += (snowHue(sD) - sD) * gSnow; }';
 // Things that stand in front of the hero are lowered like the walls are: those with a wall behind them by the way it faces,
 // those in the open by where the hero is. Vertex GLSL: iceLow() is how much of the height stays.
 export const LOW_GLSL = /* glsl */`
+  varying float vStump;
   float iceLow(vec2 q) {
     vec3 f = caveField(q); vec2 g = vec2(caveField(q + vec2(0.6, 0.0)).r - caveField(q - vec2(0.6, 0.0)).r, caveField(q + vec2(0.0, 0.6)).r - caveField(q - vec2(0.0, 0.6)).r);
     float w = f.r < 2.4 && dot(g, g) > 0.01 ? caveCut(normalize(g), q - normalize(g) * max(0.0, f.r - 0.1)) : 1.0; vec2 h = q - uHero.xy; float a = dot(h, uCam), s = abs(dot(h, vec2(-uCam.y, uCam.x)));
     return min(max(w, 0.16), mix(1.0, 0.24, uCut * smoothstep(0.2, 1.0, a) * smoothstep(7.5, 5.5, a) * smoothstep(2.2, 1.3, s)));
   }`;
+// A spike in the way is cut down to a stump with snow on it (squeezed, it would be a tent); anything else is lowered.
+export const LOWV = 'transformed.y *= iceLow(instanceMatrix[3].xz); vStump = 0.0;', CLIPV = '{ float k = iceLow(instanceMatrix[3].xz), top = 0.42 + k * k * 11.0, y = transformed.y; vStump = 0.0; if (k < 0.98 && y > top) { transformed.y = top + min(0.3, (y - top) * 0.10); vStump = 1.0; } }';
+// Whatever stands between the eye and the hero, or right before the eye, goes away as a whole. aR: how wide the thing is.
+export const NEARV = /* glsl */`
+  vAway = 1.0;
+  #ifdef USE_INSTANCING
+    if (!isOrthographic) { vec2 o = instanceMatrix[3].xz - cameraPosition.xz, ab = uHero.xy - cameraPosition.xz; float l = length(ab), R = aR * length(instanceMatrix[0].xyz); if (l > 1.2) { float t = dot(o, ab) / (l * l); vAway = min(smoothstep(0.05, 0.45, length(o - ab * clamp(t, 0.0, 1.0)) - R + smoothstep(0.75, 1.1, t) * 3.0), smoothstep(1.1, 1.6, length(o) - R)); } }
+  #endif
+`;
 // The glacier's back, seen from above: level with the lip at the edge, then a low swell. Nothing on it ever hides the ground behind it.
 export const TOP_GLSL = /* glsl */`
   vec2 iceUp(vec2 q) { vec2 g = vec2(0.0); for (int i = 1; i < 4; i++) { float s = float(i) * 0.9; g += vec2(caveField(q + vec2(s, 0.0)).r - caveField(q - vec2(s, 0.0)).r, caveField(q + vec2(0.0, s)).r - caveField(q - vec2(0.0, s)).r) / (6.0 * s); } return g; }
