@@ -30,6 +30,7 @@ input[type=range]{padding:0;accent-color:var(--hot);width:14em}input[type=color]
 .how{margin:.6em 0;padding:0;list-style:none;text-align:left;display:grid;gap:.6em}.how b{color:var(--a)}
 .cols{display:grid;grid-template-columns:minmax(0,15em) 1fr;gap:1.3em;text-align:left}
 .preview canvas{width:100%;display:block;border-radius:.6em;background:radial-gradient(circle at 50% 40%,color-mix(in srgb,var(--b) 60%,#fff),var(--panel))}.preview label{display:grid;gap:.2em;margin-top:.6em;font-size:.9em}
+#keyList{display:grid;grid-template-columns:repeat(auto-fit,minmax(14em,1fr));gap:.45em 1.2em;margin:.6em 0}#keyList div{display:flex;justify-content:space-between;align-items:center;gap:.6em}#keyList button{min-width:7em;margin:0}#gfx .chips{justify-content:center;margin:.8em 0}#gfx .chips button{min-height:2.2em}
 .chips{display:flex;flex-wrap:wrap;gap:.35em}.chips button{font-size:.85em;margin:0;background:var(--c1);color:#fff;box-shadow:0 0 0 .13em var(--ink)}.chips button[aria-checked=true]{box-shadow:0 0 0 .13em var(--ink),0 0 0 .32em var(--paper)}
 #parts{display:grid;grid-template-columns:repeat(auto-fill,minmax(12em,1fr));gap:.3em .8em}
 .part{display:grid;grid-template-columns:3.4em 1.7em 1fr 1.7em;align-items:center;gap:.3em;font-size:.86em}.part button{padding:.1em 0;font-size:1em;margin:0}.part span{text-align:center}

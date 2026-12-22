@@ -2,7 +2,7 @@
 // rules are world.js run by session.js; the picture is the 3D game's renderer (render3d.js here), always drawn as this
 // page's own player sees it: g.who is only ever anything but 0 inside asMe().
 import * as W from './world.js';
-import { newWorld, createSession, DT } from './session.js';
+import { newWorld, createSession, pack, unpack, DT } from './session.js';
 import { createBot, botShop } from './bot.js';
 import { duoReady } from './pair.js';
 import { lastLevel, CAMPAIGN } from './levels/index.js';
@@ -18,7 +18,7 @@ import { style } from '/the-endgame-is-3d/js/style3d.js';
 import * as moonHud from '/the-endgame-is-3d/js/hud.js';
 import * as storyHud from '/the-endgame-is-3d/js/storybookHud.js';
 import { createAudio } from '/the-endgame-is-me/js/audio.js';
-import { controls, keyAction, keyName, poll, hit, held, stick, dpad, setMode, SLOTS } from '/the-endgame-is-me/js/controls.js';
+import { controls, keyAction, keyName, poll, hit, held, stick, dpad, setMode, bindKey, resetKeys, SLOTS } from '/the-endgame-is-me/js/controls.js';
 
 const $ = id => document.getElementById(id), root = document.documentElement, { W: VW, H: VH } = W;
 const q = new URLSearchParams(location.search), F = flat(mine), art = style === 'storybook' ? storyHud : moonHud;
@@ -53,8 +53,9 @@ const G = () => S?.g || null, asMe = f => { const g = G(); if (!g) return; const
 const MUSIC = { booked: 1, orchard: 3, tunnel: 5, lighthouse: 4, wedding: 6, distance: 2, retreat: 4, breakup: 5, merger: 6, altar: 7 };
 function music(g) { if (!g) { audio.stopMusic(); return; } g.map.level.secret ? audio.setStage('secret', 5) : audio.setStage(MUSIC[g.map.level.id] || 1, g.map.n); }
 
+let binding = null;   // the action whose new key is being waited for
 function show(id) {
-  panel = id; for (const p of document.querySelectorAll('.panel')) p.hidden = p.id !== id;
+  panel = id; binding = null; for (const p of document.querySelectorAll('.panel')) p.hidden = p.id !== id;
   root.classList.toggle('play', mode === 'play' && !id);
   if (id) { keys.clear(); mouse.l = false; if (id !== 'menu') $(id).querySelector('button:not([hidden]):not(:disabled), input')?.focus({ preventScroll: true }); } else if (mode === 'play') view.focus({ preventScroll: true });
 }
@@ -119,13 +120,15 @@ async function openLobby(code, quick) {
   lobby('Finding the room...', code); 
   let r; try { r = await openRoom(code, name); } catch (e) { toTitle(true); show('joinBox'); $('joinErr').textContent = e.message || 'Could not get online.'; return; }
   if (panel !== 'lobby') { r.leave(); return; }
-  room = r; r.quick = quick;
+  room = r; r.quick = quick; const since = performance.now(); let again = 0;
   const seen = () => {
     if (room !== r) return;
     const others = [...r.members.keys()].filter(id => id !== r.me).sort((a, b) => r.members.get(a).jt - r.members.get(b).jt), all = [...r.members.values()].sort((a, b) => a.jt - b.jt);
-    if (all.findIndex(m => m.id === r.me) > 1) { toTitle(true); show('joinBox'); $('joinErr').textContent = 'That room already has two bosses in it.'; return; }
+    if (all.findIndex(m => m.id === r.me) > 1) {   // full: but a player who has just reloaded is counted twice until their old line is let go
+      if (performance.now() - since < 8000) { $('lobbyNote').textContent = 'Finding your place...'; clearTimeout(again); again = setTimeout(seen, 500); return; }
+      toTitle(true); show('joinBox'); $('joinErr').textContent = 'That room already has two bosses in it.'; return; }
     const id = others[0] || null;
-    if (id !== link) { const had = link; link = id; if (id) { hello(); if (S) back(); } else if (had) { if (S) away(); else peer = null; } }
+    if (id !== link) { const had = link; link = id; if (id) { if (S && had) away();   /* (back on a new line before the old one was let go: they did leave) */ if (room !== r) return; hello(); if (S) back(); } else if (had) { if (S) away(); else peer = null; } }
     drawLobby();
   };
   r.on('members', seen); r.on('host', seen); r.on('down', () => { if (S) away(); else { toTitle(true); show('joinBox'); $('joinErr').textContent = 'The connection dropped.'; } });
@@ -150,13 +153,14 @@ function startOnline(from) {
 }
 // the other player's line went: hold everything a moment, then offer a bot
 function away() {
-  if (!S || S.gone) return; S.gone = true; if (!S.host) { if (!S.g) { toTitle(true); return; } S.takeOver(); } S.away = true;
+  if (!S || S.gone) return; S.gone = true; if (!S.host) { if (!S.g) { toTitle(true); return; } S.takeOver(); S.paused = paused; } S.away = true;
   $('goneHead').textContent = `${G().kits[1 - me].boss.name} has gone`; $('goneNote').textContent = room ? `They can come straight back with the code ${room.code}. The world is waiting for them.` : 'The line dropped.'; show('gone');
 }
 function back() { /* their hello brings them the world (returned) */ }
 function returned() { if (!S) return; S.gone = false; S.host = true; room.send('go', { me: 1 - me }, link); S.peerBack(); lastUi = ''; show(null); }
 function useBot() { if (!S) return; const g = G(); if (room) { room.leave(); room = null; } link = null; begin(g, { me, host: true, partner: mate() }); S.away = false; }
-function setPause(on, theirs) { if (!S || !G()) return; paused = on; if (S.host) S.paused = on; if (!theirs && room && link) room.send('pz', { on }, link); $('pauseNote').textContent = theirs ? 'Your partner needs a minute.' : room ? 'Paused for both of you.' : 'The heroes are also having a sandwich.'; lastUi = ''; if (on) show('paused'); else if (panel === 'paused' || panel === 'sound') show(null); }
+const ASIDE = new Set(['paused', 'sound', 'how', 'keys', 'gfx']);   // the pause menu and what opens from it
+function setPause(on, theirs) { if (!S || !G()) return; paused = on; if (S.host) S.paused = on; if (!theirs && room && link) room.send('pz', { on }, link); $('pauseNote').textContent = theirs ? 'Your partner needs a minute.' : room ? 'Paused for both of you.' : 'The heroes are also having a sandwich.'; lastUi = ''; if (on) show('paused'); else if (ASIDE.has(panel)) show(null); }
 
 // ------------------------------------------------------------------------------------------------ menus
 
@@ -173,7 +177,7 @@ function drawLobby() {
   if (room) $('lobbyNote').textContent = !peer ? 'Send them the link, or read them the code.' : peer.v !== HI ? 'One of you has an older copy of the game. Reload both pages.' : host ? 'Ready when you are.' : `Waiting for ${peer.name} to start.`;
 }
 function stylesUi() {
-  $('styles').innerHTML = STYLES.map(s => `<button type="button" role="radio" aria-checked="${s === mine}" data-style="${s}" style="--c1:${flat(s).a};font-family:'${flat(s).font}',sans-serif;color:${flat(s).ink}">${styleName(s)}</button>`).join('');
+  $('styles').innerHTML = $('styles2').innerHTML = STYLES.map(s => `<button type="button" role="radio" aria-checked="${s === mine}" data-style="${s}" style="--c1:${flat(s).a};font-family:'${flat(s).font}',sans-serif;color:${flat(s).ink}">${styleName(s)}</button>`).join('');
   const label = { head: 'Head', horns: 'Horns', neck: 'Neck', back: 'Back', tail: 'Tail', limbs: 'Limbs', legs: 'Legs' };
   $('parts').innerHTML = Object.keys(label).map(k => `<div class="part"><b>${label[k]}</b><button type="button" class="quiet" data-part="${k}" data-d="-1" aria-label="Previous ${label[k]}">&lt;</button><span>${W.LOOKS[k][look[k]]}</span><button type="button" class="quiet" data-part="${k}" data-d="1" aria-label="Next ${label[k]}">&gt;</button></div>`).join('');
   $('name').value = name; if (look.fur) $('fur').value = look.fur;
@@ -208,12 +212,31 @@ on('quick', async () => {
 on('leave', () => toTitle(true)); on('begin', () => startOnline()); on('resume', () => startOnline(savedRun()));
 on('copy', async () => { const u = `${location.origin}${location.pathname}?join=${lobbyCode}`; try { await navigator.clipboard.writeText(u); $('copy').textContent = 'Copied'; } catch { $('copy').textContent = u; } setTimeout(() => { $('copy').textContent = 'Copy invite link'; }, 2500); });
 $('joinForm').addEventListener('submit', e => { e.preventDefault(); const c = cleanCode($('code').value); if (c.length < 4) { $('joinErr').textContent = 'The code is five letters and numbers.'; return; } openLobby(c); });
-on('openLook', () => { stylesUi(); show('look'); }); on('openHow', () => { $('kMove').textContent = ['up', 'left', 'down', 'right'].map(a => keyName(controls.kb[a])).join(' '); $('kAct').textContent = W.SLOT_KEYS.join(', '); $('kRoar').textContent = keyName(controls.kb.space); show('how'); });
-let soundFrom = 'menu'; const openSound = from => { soundFrom = from; $('vMusic').value = audio.isMuted('music') ? 0 : audio.level('music'); $('vSfx').value = audio.isMuted('sfx') ? 0 : audio.level('sfx'); $('calm').checked = calm; show('sound'); };
-on('openSound', () => openSound('menu')); on('pauseSound', () => openSound('paused'));
+on('openLook', () => { stylesUi(); show('look'); }); const openHow = () => { $('kMove').textContent = ['up', 'left', 'down', 'right'].map(a => keyName(controls.kb[a])).join(' '); $('kAct').textContent = W.SLOT_KEYS.join(', '); $('kRoar').textContent = keyName(controls.kb.space); show('how'); }; on('openHow', openHow); on('pauseHow', openHow);
+const ACTS = [['up', 'Walk up'], ['left', 'Walk left'], ['down', 'Walk down'], ['right', 'Walk right'], ['slot1', 'Ability 2'], ['slot2', 'Ability 3'], ['slot3', 'Ability 4'], ['slot4', 'Ability 5'], ['space', 'Roar, shake']];
+function drawKeys() { $('keyList').innerHTML = ACTS.map(([a, n]) => `<div><span>${n}</span><button type="button" class="quiet" data-bind="${a}">${binding === a ? 'Press a key' : (a === 'slot1' ? 'Right click / ' : '') + keyName(controls.kb[a])}</button></div>`).join(''); }
+const openKeys = () => { $('keyNote').textContent = ''; show('keys'); drawKeys(); $('keyList').querySelector('button').focus({ preventScroll: true }); }; on('openKeys', openKeys); on('pauseKeys', openKeys); on('keysReset', () => { resetKeys(); binding = null; $('keyNote').textContent = 'Back to the usual keys.'; drawKeys(); });
+$('keyList').addEventListener('click', e => { const a = e.target.closest('[data-bind]')?.dataset.bind; if (!a) return; binding = a; $('keyNote').textContent = 'Esc to leave it as it was.'; drawKeys(); $('keyList').querySelector(`[data-bind=${a}]`).focus({ preventScroll: true }); });
+function bindTo(code) {   // F and the numbers are the WE attack and the four things to say
+  const a = binding; if (code !== 'Escape' && (/^(KeyF|Digit[1-4])$/.test(code) || !bindKey(a, code))) { $('keyNote').textContent = `${keyName(code)} is taken by the game. Try another.`; return; }
+  binding = null; $('keyNote').textContent = ''; audio.play('menuGo'); drawKeys(); $('keyList').querySelector(`[data-bind=${a}]`).focus({ preventScroll: true });
+}
+on('pauseGfx', () => { $('gfxNote').textContent = room ? 'The picture reloads and you join your partner again by yourself. It takes a few seconds.' : 'The picture reloads and you carry on from this exact spot.'; stylesUi(); show('gfx'); });
+// another style in the middle of a level: the page reloads (each style is its own set of models), and the fight is still there
+$('styles2').addEventListener('click', e => {
+  const s = e.target.closest('[data-style]')?.dataset.style; if (!s || s === mine || !S || !G()) return;
+  const u = new URL(location.href); u.searchParams.set('graphics', s);
+  if (room) { const code = room.code; setPause(false); u.searchParams.set('join', code); mode = 'load'; Promise.race([room.leave(), new Promise(r => setTimeout(r, 1200))]).then(() => location.replace(u)); return; }
+  else { const g = G(); try { sessionStorage.setItem(BACK, JSON.stringify({ s: pack(g), me, peer })); } catch { return; } u.searchParams.delete('join'); u.searchParams.set('back', '1'); }
+  location.replace(u);
+});
+const BACK = 'endgamewe.back';
+function comeBack() { try { const b = JSON.parse(sessionStorage.getItem(BACK)); sessionStorage.removeItem(BACK); const g = unpack(b.s); setPartner(b.peer.style); peer = b.peer; begin(g, { me: b.me, host: true, partner: mate() }); setPause(true); return true; } catch (e) { console.warn('[we] could not carry on', e); return false; } }
+const upFrom = () => mode === 'play' ? 'paused' : 'menu', openSound = () => { $('vMusic').value = audio.isMuted('music') ? 0 : audio.level('music'); $('vSfx').value = audio.isMuted('sfx') ? 0 : audio.level('sfx'); $('calm').checked = calm; show('sound'); };
+on('openSound', openSound); on('pauseSound', openSound);
 for (const [id, k] of [['vMusic', 'music'], ['vSfx', 'sfx']]) $(id).addEventListener('input', e => { audio.setMuted(k, +e.target.value === 0); audio.setLevel(k, +e.target.value); if (k === 'sfx') audio.play('menuMove'); });
 $('calm').addEventListener('change', e => { calm = e.target.checked; put('bosshours.calm', calm ? '1' : '0'); });
-for (const b of document.querySelectorAll('[data-back]')) b.addEventListener('click', () => { audio.play('menuMove'); show(b.closest('#sound') ? soundFrom : 'menu'); });
+for (const b of document.querySelectorAll('[data-back]')) b.addEventListener('click', () => { audio.play('menuMove'); show(upFrom()); });
 for (const b of document.querySelectorAll('[data-quit]')) b.addEventListener('click', () => toTitle(true));
 $('styles').addEventListener('click', e => { const s = e.target.closest('[data-style]')?.dataset.style; if (!s || s === mine) return; keepLook(); const u = new URL(location.href); u.searchParams.set('graphics', s); u.searchParams.set('look', '1'); location.replace(u); });
 $('parts').addEventListener('click', e => { const b = e.target.closest('[data-part]'); if (!b) return; const k = b.dataset.part, n = W.LOOKS[k].length; look = { ...look, [k]: (look[k] + +b.dataset.d + n) % n }; audio.play('menuMove'); stylesUi(); });
@@ -231,14 +254,17 @@ on('skip', () => { anime.skip(); });
 // ------------------------------------------------------------------------------------------------ input
 
 const WALK = new Set(['up', 'down', 'left', 'right']);
+// Esc: the pause menu from anywhere in a run (a fight, the shop, an episode, a defeat), then back out of it a step at a time
+function escape() { if (paused) { if (panel === 'paused') setPause(false); else show('paused'); } else if (!['gone', 'credits'].includes(panel)) setPause(true); }
 addEventListener('keydown', e => {
-  if (e.target.closest?.('input,select')) return;
+  if (binding) { e.preventDefault(); if (!e.repeat) bindTo(e.code); return; }
+  if (e.target.closest?.('input:not([type=range],[type=checkbox]),select') && e.code !== 'Escape') return;
   if (mode === 'title' && !title.done && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { title.skip(); return; }
-  if (mode !== 'play') { if (e.code === 'Escape' && panel && !['menu', 'lobby'].includes(panel)) show(panel === 'sound' ? soundFrom : 'menu'); return; }
+  if (mode !== 'play') { if (e.code === 'Escape' && panel && !['menu', 'lobby'].includes(panel)) show('menu'); return; }
   if (e.code === 'KeyM' && !e.repeat) { audio.toggleMute(); return; }
-  if (anime.on) { if (['Space', 'Enter'].includes(e.code)) { e.preventDefault(); if (!e.repeat) anime.next(); } if (e.code === 'Escape') anime.skip(); return; }
-  if (['Escape', 'KeyP'].includes(e.code) && !e.repeat) { if (panel === 'sound') show('paused'); else if (paused) setPause(false); else if (!panel) setPause(true); return; }
+  if (['Escape', 'KeyP'].includes(e.code)) { e.preventDefault(); if (!e.repeat) escape(); return; }
   if (panel) return;
+  if (anime.on) { if (['Space', 'Enter'].includes(e.code)) { e.preventDefault(); if (!e.repeat) anime.next(); } return; }
   const a = keyAction(e.code); if (a || ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   if (!e.repeat) { if (a && !WALK.has(a)) press[a] = true; if (e.code === 'KeyF') press.duo = true; const d = /^Digit([1-4])$/.exec(e.code); if (d) S?.command('say', +d[1] - 1); }
   keys.add(e.code);
@@ -249,7 +275,7 @@ addEventListener('pointermove', e => { if (e.pointerType === 'touch' && e.target
 $('stage').addEventListener('pointerdown', e => {
   if (e.target.closest('button,input,select,.card,#touch')) return;
   if (mode === 'title' && !title.done) { title.skip(); return; }
-  if (anime.on) { anime.next(); return; }
+  if (anime.on && !panel) { anime.next(); return; }
   if (mode !== 'play' || panel) return;
   toView(e); setMode('keyboard'); view.focus({ preventScroll: true });
   if (mouse.y >= 155 && mouse.x >= 109 && mouse.x < 211) { const i = Math.floor((mouse.x - 109) / 17); press[i === 5 ? 'space' : 'slot' + i] = true; return; }
@@ -280,8 +306,9 @@ function readInput(g) {
 function padMenus() {
   if (!controls.gamepad.connected) return;
   if (mode === 'title' && !title.done && (hit(0) || hit(9))) { title.skip(); return; }
-  if (mode === 'play' && !panel && !anime.on) { for (const s of [...SLOTS, 'space']) if (hit(controls.pad[s])) press[s] = true; if (hit(3)) press.duo = true; if (hit(controls.pad.pause)) setPause(true); return; }
-  if (anime.on) { if (hit(0)) anime.next(); if (hit(1)) anime.skip(); return; }
+  if (mode === 'play' && hit(controls.pad.pause)) { escape(); return; }
+  if (mode === 'play' && !panel && !anime.on) { for (const s of [...SLOTS, 'space']) if (hit(controls.pad[s])) press[s] = true; if (hit(3)) press.duo = true; return; }
+  if (anime.on && !panel) { if (hit(0)) anime.next(); if (hit(1)) anime.skip(); return; }
   if (!panel) return;
   const L = [...$(panel).querySelectorAll('button:not([hidden]):not(:disabled),select,input')].filter(e => e.offsetParent), i = L.indexOf(document.activeElement);
   if (hit(13) || hit(15)) { L[(i + 1) % L.length]?.focus(); audio.play('menuMove'); } if (hit(12) || hit(14)) { L[(i - 1 + L.length) % L.length]?.focus(); audio.play('menuMove'); }
@@ -331,13 +358,13 @@ function ui(g) {
   }
   // the episode
   if (g.hold && !g.hold.ok[me] && levelOk) {
-    if (wantHold !== g.hold.id) { wantHold = g.hold.id; if (panel) show(null); if (anime.start(g, g.hold.id)) { audio.setCombat(false); audio.stopMusic(); theme.play(anime.mood); } else S.command('seen', g.hold.id); }
+    if (wantHold !== g.hold.id) { wantHold = g.hold.id; if (panel && !paused) show(null); if (anime.start(g, g.hold.id)) { audio.setCombat(false); audio.stopMusic(); theme.play(anime.mood); } else S.command('seen', g.hold.id); }
   }
   if (anime.on && anime.done && sentSeen !== wantHold) { sentSeen = wantHold; S.command('seen', wantHold); }
   if (!g.hold && (anime.on || wantHold)) { anime.stop(); theme.stop(); wantHold = sentSeen = null; if (!g.credits) music(g); if (panel === null) show(null); }
-  const sk = !(anime.on && !anime.done); if ($('skip').hidden !== sk) $('skip').hidden = sk;
+  const sk = !(anime.on && !anime.done) || paused; if ($('skip').hidden !== sk) $('skip').hidden = sk;
   // the panels
-  const want = S.gone ? 'gone' : paused ? (panel === 'sound' ? 'sound' : 'paused') : g.credits ? 'credits' : g.over ? 'over' : g.store && !g.scene ? 'store' : null;
+  const want = S.gone ? 'gone' : paused ? (ASIDE.has(panel) ? panel : 'paused') : g.credits ? 'credits' : g.over ? 'over' : g.store && !g.scene ? 'store' : null;
   const key = JSON.stringify([want, g.store && [g.kits.map(k => [Math.floor(k.points), k.boss.hp | 0, k.slots, [...k.owned].length, k.lvl]), g.ready], g.map.n]);
   if (key !== lastUi) {
     if (want === 'store') { const f = document.activeElement, k = f?.dataset?.id || f?.id; drawStore(); if (panel === 'store' && k) ($('abils').querySelector(`[data-id="${k}"]`) || $(k))?.focus({ preventScroll: true }); }
@@ -391,14 +418,15 @@ function draw(now, dt) {
     return;
   }
   if (mode !== 'play') return;
-  { const p = R.pick?.(mouse.x, mouse.y); if (p && Number.isFinite(p.x)) { aim.x = p.x; aim.y = p.y; } }
+  { const r = view.getBoundingClientRect(), p = R.pick(r.left + mouse.x / VW * r.width, r.top + mouse.y / VH * r.height);   // (the picker wants page px, the mouse is kept in overlay px)
+    if (p && Number.isFinite(p.x)) { aim.x = p.x; aim.y = p.y; } }
   sim(dt); if (mode !== 'play' || !S) return;
   const g = G(); $('load').hidden = !!g && levelOk; if (!g) { fc.clearRect(0, 0, w, h); return; }
   ui(g); if (mode !== 'play') return;
   if (!levelOk) { fc.fillStyle = F.ink; fc.fillRect(0, 0, w, h); $('load').querySelector('i').style.width = '60%'; return; }
   out.clearRect(0, 0, VW, VH);
   if (anime.on) {
-    anime.update(dt); g.who = me; try { anime.world({ calm }); } finally { g.who = 0; } anime.draw(fc, w, h);
+    if (!paused) anime.update(dt); g.who = me; try { anime.world({ calm }); } finally { g.who = 0; } anime.draw(fc, w, h);
     if (anime.done && g.hold && room) text(fc, `WAITING FOR ${g.kits[1 - me].boss.name}`, w / 2, h * .5, h * .04, F.paper); return;
   }
   R.debugCam = null; fc.clearRect(0, 0, w, h);
@@ -418,14 +446,14 @@ async function soundBlocked() { const AC = window.AudioContext || window.webkitA
 window.__we = { auto: null, createBot, get G() { return G(); }, get S() { return this._S; }, set S(v) { this._S = v; }, frozen: false, get mode() { return mode; }, get panel() { return panel; }, title, anime, R, get me() { return me; }, get room() { return room; }, get peer() { return peer; }, get stats() { return S?.stats; }, solo, draw: dt => draw(performance.now(), dt), get levelOk() { return levelOk; } };
 (async () => {
   requestAnimationFrame(frame);
-  const quick = q.has('look') || q.get('skip') === '1';
+  const quick = q.has('look') || q.has('back') || q.get('skip') === '1';
   const files = (async () => { await prepareStyle?.(style); await loadAssets((n, of) => { $('load').querySelector('i').style.width = Math.round(n / Math.max(1, of) * 90) + '%'; }); await R.ensureLevel('booked'); })();
   loadTwin();
   if (!quick) { if (await soundBlocked()) { $('load').hidden = true; $('gate').hidden = false; await new Promise(r => { const go = e => { if (e.type === 'keydown' && /^(Escape|Tab|Shift|Control|Alt|Meta|F\d+)$/.test(e.key)) return; removeEventListener('pointerup', go); removeEventListener('keydown', go); r(); }; addEventListener('pointerup', go); addEventListener('keydown', go); }); $('gate').hidden = true; audio.arm(); } $('load').hidden = true; await window.SlopwareSplash?.start(); $('load').hidden = false; }
   await files.catch(e => console.warn('[we] files', e)); await Promise.race([document.fonts?.ready, new Promise(r => setTimeout(r, 1500))]);
   $('load').hidden = true; last = performance.now(); audio.unlock();
-  const code = cleanCode(q.get('join')); if (q.has('look')) { const u = new URL(location.href); u.searchParams.delete('look'); history.replaceState(null, '', u); }
+  const code = cleanCode(q.get('join')); if (q.has('look') || q.has('back')) { const u = new URL(location.href); u.searchParams.delete('look'); u.searchParams.delete('back'); history.replaceState(null, '', u); }
   toTitle(quick || !!code);
-  if (code) openLobby(code); else if (q.has('look')) { stylesUi(); show('look'); }
+  if (code) openLobby(code); else if (q.has('back')) comeBack(); else if (q.has('look')) { stylesUi(); show('look'); }
   window.READY = true;
 })();
