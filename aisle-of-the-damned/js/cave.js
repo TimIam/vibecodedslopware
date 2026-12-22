@@ -342,6 +342,7 @@ function attempt(seed, k, spec, plan) {
 //     r      what stops feet, in metres at scale 1 (0: walk through it)      per   how many on 100 m2 of floor
 //     where  'wall' (its back to the rock), 'floor' (anywhere but the middle of the way), 'edge' (along a pit), 'tunnel'
 //     cluster  how many stand together (default 1)
+//     row  the cluster is a straight line, this many metres apart; on the floor all rows of a room run its way (across: square to it)
 //   spec.lights { every, y, out, colors: [..], name }     lamps along the walls, one each `every` metres
 // Boss rooms keep their middle clear. Whatever would close the way is taken out again.
 export function dressCave(floor, spec) {
@@ -375,16 +376,19 @@ export function dressCave(floor, spec) {
       const back = P.where === 'wall' ? (P.gap ?? Math.max(0.35, R * 0.9)) : 0;
       if (P.where === 'wall' || (P.where === 'tunnel' && P.r)) { const d = rockAt(floor, x, z); if (d < 0 || d > 5) continue; const [gx, gz] = gradient(floor, floor.rock, x, z); if (!gx && !gz) continue; const m = back || R + 0.15; x += gx * (m - d); z += gz * (m - d); if (Math.abs(rockAt(floor, x, z) - m) > 0.5) continue; rot = Math.atan2(gx, gz) + (P.face === false ? (r() - 0.5) * 6 : (r() - 0.5) * 0.4); }
       if (P.where === 'edge') { const d = pitAt(floor, x, z); if (d < 0 || d > 3.5) continue; const [gx, gz] = gradient(floor, floor.pit, x, z), m = R + 0.3; x += gx * (m - d); z += gz * (m - d); if (rockAt(floor, x, z) < 0.4) continue; rot = Math.atan2(-gx, -gz); }
+      if (P.row && P.where === 'floor' && inR) rot = (inR.i ? -inR.dir : floor.face - Math.PI / 2) + (P.across ? Math.PI / 2 : 0);
+      const mine = [];
       for (let c = 0; c < (P.cluster || 1); c++) {
-        const cx = x + (c ? (r() - 0.5) * 2.4 : 0), cz = z + (c ? (r() - 0.5) * 2.4 : 0), cs = c ? s * (0.5 + r() * 0.4) : s, cR = (P.r || 0) * cs;
+        const u = P.row ? (c - ((P.cluster || 1) - 1) / 2) * P.row : 0, cx = P.row ? x + Math.cos(rot) * u : x + (c ? (r() - 0.5) * 2.4 : 0), cz = P.row ? z - Math.sin(rot) * u : z + (c ? (r() - 0.5) * 2.4 : 0), cs = c && !P.row ? s * (0.5 + r() * 0.4) : s, cR = (P.r || 0) * cs;
+        if (P.row && (P.where === 'wall' ? Math.abs(rockAt(floor, cx, cz) - back) > 0.3 : rockAt(floor, cx, cz) < cR + 0.1)) continue;
         if (rockAt(floor, cx, cz) < (P.where === 'wall' ? 0.1 : 0.2) || pitAt(floor, cx, cz) < cR + 0.2 || !free(cx, cz, Math.max(0.25, cR))) continue;
         if (cR > 0 && inR === boss && Math.hypot(cx - boss.cx, cz - boss.cz) < boss.r * 0.62) continue;
         if (cR > 0 && P.where !== 'wall' && floor.links.some(l => l.pts.some((p, i) => i && segDist(cx, cz, l.pts[i - 1], p) < cR + 1.1))) continue;
-        floor.props.push({ name: P.name, x: cx, z: cz, rot: c ? r() * TAU : rot, s: cs, r: cR, v: r.int(0, 999) });
+        floor.props.push({ name: P.name, x: cx, z: cz, rot: c && !P.row ? r() * TAU : rot, s: cs, r: cR, v: r.int(0, 999) });
         if (cR > 0) { addSolid(floor, { x: cx, z: cz, r: cR, prop: floor.props.length - 1 }); }
-        if (cR > 0 || P.space) floor.busy.push([cx, cz, Math.max(cR, P.space || 0)]);
+        if (cR > 0 || P.space) (P.row ? mine : floor.busy).push([cx, cz, Math.max(cR, P.space || 0)]);
       }
-      want--;
+      floor.busy.push(...mine); want--;
     }
   }
   // the test: everything that could be walked to before must still be (a square metre here or there behind a prop is fine)
