@@ -16,7 +16,7 @@ import { B, C } from './ember_warehouse-kit.js';
 
 const LEVEL = -1.15, BAY = 2.5, SLOPE = 1.263;          // where the lava lies; a bay of wall; metres on the ground behind which one metre of height hides (the classic camera's pitch)
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
-const DEPTH = { rack: 1.12, basalt: 0.75, panel: 0.2, dock: 1.15, fall: 0.3, furnace: 0.25, plain: 0 };
+const DEPTH = { rack: 1.12, basalt: 0.75, panel: 0.2, dock: 1.15, fall: 0.3, furnace: 2.4, plain: 0 };
 
 const E_GLSL = /* glsl */`
   vec2 eH2(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
@@ -25,12 +25,13 @@ const E_GLSL = /* glsl */`
   vec3 emberRamp(float h) { h = clamp(h, 0.0, 1.0); return vec3(0.85, 0.045, 0.004) * smoothstep(0.0, 0.42, h) + vec3(1.35, 0.36, 0.02) * smoothstep(0.3, 0.75, h) + vec3(0.6, 0.72, 0.2) * smoothstep(0.7, 1.0, h); }
   float lavaHeat(vec2 p, float t) {
     vec2 q = p * 0.3, w = vec2(caveNoise(q + vec2(t * 0.05, 3.1)), caveNoise(q + vec2(7.3, -t * 0.04))); p += (w - 0.5) * 3.4 + vec2(t * 0.10, t * 0.06);
-    vec3 v = eVor(p * 0.62), v2 = eVor(p * 1.9 + 4.0); float n = caveNoise(p * 2.3), hot = smoothstep(0.42, 0.85, caveNoise(q * 1.3 - t * 0.03) * 0.8 + n * 0.3);
+    vec3 v = eVor(p * 0.62), v2 = eVor(p * 1.9 + 4.0); float n = caveNoise(p * 2.3), hot = smoothstep(0.5, 0.95, caveNoise(q * 1.3 - t * 0.03) * 0.8 + n * 0.3);
     float seam = smoothstep(0.17 + hot * 0.25, 0.0, v.y) * (0.72 + 0.28 * n) + smoothstep(0.1, 0.0, v2.y) * 0.3 * (0.3 + hot);
     return clamp(max(seam, hot * (0.62 + 0.3 * n)), 0.0, 1.0); }`;
 const FADE = /* glsl */`
   if (uCut > 0.02 && vCave.y > 1.3) { vec2 fg = vCave.xz - uCam * vCave.y * ${SLOPE.toFixed(3)} - uHero.xy; float fu = dot(fg, -uCam), fs = length(fg + uCam * clamp(fu, 0.0, 2.3)), nearer = smoothstep(-0.2, 0.6, dot(vCave.xz - uHero.xy, uCam));
     float dn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); if (dn < uCut * nearer * smoothstep(2.6, 1.2, fs) * 0.86) discard; }`;
+const NEAR = 'if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > smoothstep(1.2, 3.4, distance(vCave, cameraPosition))) discard;';
 
 // ------------------------------------------------------------------ what stands along the walls
 const PLANS = new WeakMap();
@@ -59,7 +60,7 @@ export function plan(floor) {
       const bow = Math.hypot(mid[0] - cx, mid[1] - cz), turn = prev[2] * next[2] + prev[3] * next[3], straight = ch > 2.1 && bow < 0.34 && turn > 0.72, deep = d => sample(floor, rock, cx - nx * d, cz - nz * d) < -d * 0.82, hot = lava(mid[0] + nx * 0.8, mid[1] + nz * 0.8) < 0, room = inRoom(cx, cz), zone = N(cx / 12, 1.5, cz / 12);
       let kind = 'plain';
       if (F && Math.hypot(cx - F.x, cz - F.z) < 7 && nx * F.nx + nz * F.nz > 0.5) kind = 'furnace';
-      else if (straight && hot && deep(1.2) && !lastFall.some(f => Math.hypot(f[0] - cx, f[1] - cz) < (room?.type === 'boss' ? 9 : 7))) { kind = 'fall'; lastFall.push([cx, cz]); }
+      else if (straight && hot && deep(1.2) && !lastFall.some(f => Math.hypot(f[0] - cx, f[1] - cz) < (room?.type === 'boss' ? 9 : 7)) && !(F && Math.hypot(cx - F.x, cz - F.z) < 10.5)) { kind = 'fall'; lastFall.push([cx, cz]); }
       else if (straight && room === start && docks < 3 && nx * 0.7 + nz * 0.7 > 0.25 && deep(1.3)) { kind = 'dock'; docks++; }
       else if (deep(1.3) && straight && zone < 0.13) kind = r() < 0.1 ? 'panel' : 'rack';
       else if (deep(1.0) && ch > 1.7) kind = zone < 0.13 && straight ? 'panel' : 'basalt';
@@ -78,15 +79,17 @@ export function plan(floor) {
   if (floor.pitKind) for (let j = 2; j < floor.h - 2; j += 2) for (let i = 2; i < floor.w - 2; i += 2) { const k = j * floor.w + i; if (pit[k] < -0.35 && rock[k] > -0.2) P.pools.push([floor.ox + i * 0.5, floor.oz + j * 0.5, -pit[k]]); }
   P.list = list; return P;
 }
+const GLOW = { crucible: 1.0, ingots: 0.6, pyre: 1.9, kiln: 1.4 };        // props that light what is near them
+const STAGE = { uStage: { value: { x: 0, y: 0, z: 1 } } };
 const kindAt = (x, z) => NOW?.depth.get(x.toFixed(3) + ',' + z.toFixed(3)) || 'plain';
 let NOW = null, NZ = null;                              // the plan of the floor being built (extraLights runs first, the wall's profile after it)
 
 // ------------------------------------------------------------------ materials
 const GLSL_IN = (cut, more = '') => `${E_GLSL}\n#ifdef attribute\n attribute float aE; ${cut ? 'attribute vec2 aW;' : ''}\n#endif\n varying float vE; ${more}`;
 const SINK = `{ float H = mix(99.0, uLow * 4.2, uCut * smoothstep(0.3, -0.25, dot(aW, uCam))); if (transformed.y > H) transformed.y = H + (transformed.y - H) * 0.01; }`;
-// mode: 'wall' sinks with the wall it stands in (aW), 'tall' melts away where it hides the hero, '' neither
+// mode: 'hang' melts away right in front of the lens, 'wall' sinks with the wall it stands in (aW), 'tall' melts away where it hides the hero, '' neither
 function mats(ctx) {
-  const make = (name, surface, mode, o, m) => ctx.material({ surface: 'srfw_' + surface, key: 'ew_' + name + mode, pars: GLSL_IN(mode === 'wall'), vertex: 'vE = aE;' + (mode === 'wall' ? SINK : ''), fragment: mode === 'tall' ? FADE : '', ...o }, m);
+  const make = (name, surface, mode, o, m) => ctx.material({ surface: 'srfw_' + surface, key: 'ew_' + name + mode, pars: GLSL_IN(mode === 'wall'), vertex: 'vE = aE;' + (mode === 'wall' ? SINK : ''), fragment: mode === 'tall' ? FADE : mode === 'hang' ? NEAR : '', ...o }, m);
   const bounce = 'float under = 1.0 - smoothstep(-1.0, 1.6, caveField(vCave.xz).g); reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(1.5, 0.36, 0.05) * under * smoothstep(4.0, -1.0, vCave.y) * (0.45 + 0.55 * smoothstep(0.5, -0.8, caveN.y));';
   const steel = { emissive: 'if (vE > 0.001) { float fl = 0.88 + 0.12 * sin(uTimeC * 2.1 + vCave.x * 1.7 + vCave.y * 2.3 + vCave.z); diffuseColor.rgb *= 1.0 - 0.75 * smoothstep(0.1, 0.6, vE); totalEmissiveRadiance += emberRamp(vE * fl * (0.8 + 0.2 * srfCol.g)) * 1.15; } roughnessFactor = max(roughnessFactor * 0.9, 0.34);', light: bounce };
   const wood = { emissive: /* glsl */`{ vec2 wp = vec2(vCave.x + vCave.z * 0.6, vCave.y * 1.4 - vCave.z * 0.5); float region = caveNoise(vCave.xz * 0.23 + 3.7), n = caveNoise(wp * 1.6) * 0.65 + caveNoise(wp * 5.1) * 0.35, th = mix(0.1, 0.56, smoothstep(0.42, 0.85, region)), fr = n - th;
@@ -96,7 +99,7 @@ function mats(ctx) {
   const rock = { emissive: /* glsl */`{ vec3 rv = eVor(vec2(vCave.x + vCave.y * 0.7, vCave.z - vCave.y * 0.6) * 1.7 + (caveNoise(vCave.xz * 2.0 + vCave.y) - 0.5) * 0.7); float rh = smoothstep(0.075, 0.0, rv.y) * smoothstep(2.6, -0.2, vCave.y + caveNoise(vCave.xz * 0.8) * 1.6 - 0.2) * RHEAT; totalEmissiveRadiance += emberRamp(rh * (0.75 + 0.25 * sin(uTimeC * 0.9 + rv.z * 20.0))); }`, light: bounce };
   const heat = (o, k) => ({ ...o, emissive: o.emissive.replace('RHEAT', k) });
   return {
-    steel: make('steel', 'paint_worn', '', steel, { metalness: 0.35 }), steelT: make('steel', 'paint_worn', 'tall', steel, { metalness: 0.35 }), steelW: make('steel', 'paint_worn', 'wall', steel, { metalness: 0.35 }),
+    steel: make('steel', 'iron', '', steel, { metalness: 0.35 }), steelT: make('steel', 'iron', 'tall', steel, { metalness: 0.35 }), steelW: make('steel', 'iron', 'wall', steel, { metalness: 0.35 }), steelH: make('steel', 'iron', 'hang', steel, { metalness: 0.35 }),
     wood: make('wood', 'timber', '', wood), woodT: make('wood', 'timber', 'tall', wood), woodW: make('wood', 'timber', 'wall', wood),
     slag: make('slag', 'stone_smooth', '', heat(rock, '1.0')), rubble: make('rubble', 'stone_smooth', '', { light: bounce }), rockW: make('basalt', 'stone_smooth', 'wall', heat(rock, '0.72')),
   };
@@ -115,7 +118,7 @@ export default {
   },
   surfaces: {
     floor: {
-      surface: 'stone_smooth', color: '#6d727e', color2: '#51545f', pars: E_GLSL + '\n vec3 eGlow = vec3(0.0);',
+      surface: 'stone_smooth', color: '#6d727e', color2: '#51545f', pars: E_GLSL + '\n uniform vec3 uStage; vec3 eGlow = vec3(0.0);', uniforms: STAGE,
       fragment: /* glsl */`
         vec2 fp = vCave.xz; float fn = caveNoise(fp * 0.21 + 11.0), f2 = caveNoise(fp * 1.7), f3 = caveNoise(fp * 7.0);
         // poured slabs, three metres and a bit, with tarred joints; each slab a tone of its own
@@ -128,9 +131,11 @@ export default {
         float hd = distance(fp, uHero.xy), wake = smoothstep(3.4, 0.4, hd), beat = 0.72 + 0.28 * sin(uTimeC * 1.1 + fn * 9.0);
         vec3 cr = eVor(fp * 0.5 + (vec2(caveNoise(fp * 3.1), caveNoise(fp * 3.1 + 9.0)) - 0.5) * 0.3); float where_ = smoothstep(0.62, 0.8, caveNoise(fp * 0.13 + 2.0)) * 0.7 + smoothstep(-1.8, 0.2, cf.b) + smoothstep(1.7, 0.3, cf.g) * 0.4; where_ *= smoothstep(0.25, 0.6, caveNoise(fp * 0.9 + 31.0)); float cw = mix(0.008, 0.042, caveNoise(fp * 1.3 + 17.0) * where_);
         float crack = smoothstep(cw, cw * 0.15, cr.y) * clamp(where_, 0.0, 1.0); diffuseColor.rgb *= 1.0 - 0.8 * smoothstep(cw * 2.6 + 0.01, cw * 0.5, cr.y) * clamp(where_, 0.0, 1.0);
+        // the boss room's floor: a steel ring let into the slab with a thread of metal in it, and bolts round it
+        { vec2 sd = fp - uStage.xy; float sr = length(sd), R = uStage.z * 0.5; if (sr < R + 1.0) { float an = atan(sd.y, sd.x), rim = smoothstep(0.34, 0.3, abs(sr - R)), bolt = smoothstep(0.075, 0.05, length(vec2((fract(an * 7.639) - 0.5) / 7.639 * sr, abs(sr - R) - 0.2))), spoke = smoothstep(0.17, 0.13, abs(sin(an * 3.0)) * sr / 3.0) * step(uStage.z * 0.17, sr) * step(sr, R), hub = smoothstep(0.24, 0.2, abs(sr - uStage.z * 0.17)); float inl = max(rim, max(spoke, hub)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.030, 0.038, 0.052) * (0.7 + 0.6 * f2) * (1.0 + bolt * 5.0), inl * 0.9); eGlow += emberRamp((smoothstep(0.055, 0.02, abs(sr - R)) + smoothstep(0.04, 0.015, abs(sr - uStage.z * 0.17)) * 0.8) * (0.42 + 0.2 * sin(an * 2.0 - uTimeC * 0.9) + 0.12 * f3)) * 0.8; } }
         eGlow += emberRamp(crack * (0.55 + 0.25 * beat + 0.35 * wake) * smoothstep(0.1, 0.6, where_)) * 0.8;
         if (bed > 0.01) { vec3 co = eVor(fp * 2.7), c2 = eVor(fp * 6.1 + 3.0); float gap = smoothstep(0.24, 0.0, co.y) * (0.5 + 0.5 * caveNoise(fp * 1.1 + uTimeC * 0.22)), lump = 1.0 - co.x * 0.9;
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.055, 0.048, 0.052) * (0.35 + lump * 1.6) * (0.8 + 0.4 * co.z), bed); eGlow = mix(eGlow, emberRamp(clamp(gap * (0.62 + 0.3 * wake) + smoothstep(0.1, 0.0, c2.y) * 0.18 + smoothstep(0.8, 1.0, co.z) * 0.28 * beat, 0.0, 0.86)) * 0.85, bed); }`,
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.055, 0.048, 0.052) * (0.35 + lump * 1.6) * (0.8 + 0.4 * co.z), bed); eGlow = mix(eGlow, emberRamp(clamp(gap * (0.5 + 0.34 * wake) + smoothstep(0.1, 0.0, c2.y) * 0.16 + smoothstep(0.8, 1.0, co.z) * 0.24 * beat, 0.0, 0.86)) * 0.78, bed); }`,
       emissive: 'totalEmissiveRadiance += eGlow; roughnessFactor = clamp(roughnessFactor - 0.12, 0.3, 1.0);',
       light: 'reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(1.7, 0.42, 0.06) * smoothstep(1.9, 0.0, cf.g) * 0.55;',
     },
@@ -139,29 +144,31 @@ export default {
       profile: (x, y, z) => { const kind = kindAt(x, z), D = DEPTH[kind]; if (kind === 'rack' || kind === 'dock') return -D; const a = NZ(x / 2.1, y * 1.8, z / 2.1), b = NZ(x / 0.8 + 9, y * 4, z / 0.8); return kind === 'plain' ? -0.12 + (a * 0.34 + b * 0.16) * Math.sin(Math.min(1, y + 0.1) * Math.PI) : -D + a * 0.12; },
       pars: `${E_GLSL}\n#ifdef attribute\n attribute float aKind;\n#endif\n varying float vKind, vAl;`, vertex: 'vKind = aKind; vAl = uv.x;',
       emissive: /* glsl */`{ float wy = vCave.y; if (vKind > 0.5) { float rib = abs(fract(vAl * 5.0) - 0.5) * 2.0; diffuseColor.rgb = vec3(0.045, 0.055, 0.07) * (0.5 + 0.8 * rib) * (0.7 + 0.5 * srfCol.g); float gl = caveNoise(vec2(vAl * 0.5, wy * 0.7 - uTimeC * 0.35)); totalEmissiveRadiance += vec3(0.5, 0.09, 0.01) * smoothstep(0.62, 1.0, gl) * smoothstep(3.6, 0.2, wy) * 0.8; }
-        else { vec3 wv = eVor(vec2(vAl * 0.55, wy * 0.7) + (caveNoise(vec2(vAl, wy) * 1.4) - 0.5) * 0.8); float wh = smoothstep(0.06, 0.0, wv.y) * smoothstep(2.8, 0.0, wy + caveNoise(vec2(vAl * 0.4, 3.0)) * 1.8 - 0.4); totalEmissiveRadiance += emberRamp(wh * 0.72); } }`,
+        else { vec3 wv = eVor(vec2(vAl * 0.55, wy * 0.7) + (caveNoise(vec2(vAl, wy) * 2.6) - 0.5) * 0.22); float wh = smoothstep(0.045, 0.0, wv.y) * smoothstep(2.8, 0.0, wy + caveNoise(vec2(vAl * 0.4, 3.0)) * 1.8 - 0.4); totalEmissiveRadiance += emberRamp(wh * 0.72); } }`,
       light: 'reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(1.5, 0.36, 0.05) * (1.0 - smoothstep(-1.0, 1.6, caveField(vCave.xz + caveN.xz).g)) * smoothstep(4.0, -0.5, vCave.y);',
     },
     cap: { surface: 'stone_smooth', color: '#2b2932', dark: '#0a080c', rough: 1.1 },
-    ceiling: { surface: 'paint_worn', color: '#46515f', light: 'reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(1.6, 0.4, 0.06) * smoothstep(3.0, -2.0, caveField(vCave.xz).g) * 0.7;' },
+    ceiling: { surface: 'stone_smooth', color: '#465364', fragment: 'float cb = abs(fract((vCave.x + vCave.z * 0.25) * 2.4) - 0.5) * 2.0; diffuseColor.rgb *= mix(0.95, 0.62 + 0.5 * smoothstep(0.1, 0.7, cb), smoothstep(30.0, 8.0, distance(vCave, cameraPosition))); float cj = abs(fract((vCave.z - vCave.x * 0.25) / 3.0) - 0.5) * 3.0; diffuseColor.rgb *= 1.0 - 0.6 * smoothstep(0.07, 0.03, cj); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.075, 0.045), 0.6 * smoothstep(0.55, 0.75, caveNoise(vCave.xz * vec2(0.5, 0.35))));', light: 'reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(1.6, 0.4, 0.06) * smoothstep(3.0, -2.0, caveField(vCave.xz).g) * 0.7;' },
     pit: {
       level: LEVEL, surface: 'stone_smooth', top: '#4e4a52', deep: '#2a1c1c', light: `reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(3.4, 0.75, 0.08) * smoothstep(0.1, ${LEVEL.toFixed(2)}, vCave.y) + vec3(1.5, 0.3, 0.03) * smoothstep(${(LEVEL + 0.42).toFixed(2)}, ${LEVEL.toFixed(2)}, vCave.y);`,
-      fluid: ctx => ctx.material({ key: 'ew_lava', pars: E_GLSL, emissive: /* glsl */`{ vec2 lp = vCave.xz; vec3 lf = caveField(lp); float lh = lavaHeat(lp, uTimeC); lh = max(lh, smoothstep(0.55, 0.05, -lf.g + (caveNoise(lp * 2.2 + uTimeC * 0.2) - 0.5) * 0.5) * 0.85);
+      fluid: ctx => ctx.material({ key: 'ew_lava', pars: E_GLSL, emissive: /* glsl */`{ vec2 lp = vCave.xz; vec3 lf = caveField(lp); float lh = lavaHeat(lp, uTimeC); lh = max(lh * 0.93, smoothstep(0.34, 0.02, -lf.g + (caveNoise(lp * 2.2 + uTimeC * 0.2) - 0.5) * 0.4) * 0.72);
         float crust = 1.0 - smoothstep(0.12, 0.4, lh); diffuseColor.rgb = vec3(0.022, 0.017, 0.021) * (0.55 + 0.9 * caveNoise(lp * 3.1 + uTimeC * vec2(0.3, 0.18))) * crust; roughnessFactor = 0.62; totalEmissiveRadiance += emberRamp(lh) * 0.92 + vec3(0.05, 0.006, 0.001) * crust; }` }, { vertexColors: false, color: 0x1a1214, roughness: 0.6 }),
     },
   },
   models: {
-    forklift: PROP(K.forklift, 'steelT'), rack: PROP(K.rackIsland, 'steelT', 'woodT'), crucible: PROP(K.crucible, 'steel'), crates: PROP(K.crates, 'wood'), ingots: PROP(K.ingots, 'steel'), slag: PROP(K.slag, 'slag'), rubble: PROP(K.rubble, 'rubble'), debris: PROP(K.debris, 'wood'), girder: PROP(K.girder, 'steelT'), bollard: PROP(K.bollard, 'steel'), cone: PROP(K.cone, 'steel'), wetfloor: PROP(K.wetfloor, 'steel'),
+    pyre: PROP(K.pyre, 'steel', 'woodT'), kiln: PROP(K.kiln, 'steelT'), forklift: PROP(K.forklift, 'steelT'), rack: PROP(K.rackIsland, 'steelT', 'woodT'), crucible: PROP(K.crucible, 'steel'), crates: PROP(K.crates, 'wood'), ingots: PROP(K.ingots, 'steel'), slag: PROP(K.slag, 'slag'), rubble: PROP(K.rubble, 'rubble'), debris: PROP(K.debris, 'wood'), girder: PROP(K.girder, 'steelT'), bollard: PROP(K.bollard, 'steel'), cone: PROP(K.cone, 'steel'), wetfloor: PROP(K.wetfloor, 'steel'),
     drum: PROP((b, r) => K.drum(b, 0, 0, 0, 1, { c: C.blue, band: true }), 'steel'),
     worklight: ctx => { const T = ctx.THREE, g = ctx.keep(new T.BoxGeometry(0.42, 0.17, 0.03)); g.rotateX(0.35); g.translate(0, 2.53, 0.19); return [...PROP(K.worklight, 'steelT')(ctx), { geometry: g, material: ctx.keep(new T.MeshBasicMaterial({ color: new T.Color(2.6, 2.6, 2.6) })), cast: false, receive: false }]; },
   },
   extraLights: floor => {
-    const P = NOW = plan(floor); NZ = noise3((floor.seed * 11 + 5) | 0); const out = [];
-    for (const [x, z, d] of P.pools) if (d > 0.7 && !out.some(l => Math.hypot(l.x - x, l.z - z) < 4.6)) out.push({ x, z, y: -0.3, color: '#ff6a1c', power: 1.45, reach: 9.5, steady: true, seed: x });
+    const P = NOW = plan(floor); NZ = noise3((floor.seed * 11 + 5) | 0); const out = []; { const n = floor.rooms.at(-1); Object.assign(STAGE.uStage.value, { x: n.cx, y: n.cz, z: n.r }); }
+    for (const [x, z, d] of P.pools) if (d > 0.7 && !out.some(l => Math.hypot(l.x - x, l.z - z) < 4.6)) out.push({ x, z, y: -0.3, color: '#ff6a1c', power: Math.hypot(x - floor.rooms.at(-1).cx, z - floor.rooms.at(-1).cz) < floor.rooms.at(-1).r + 2 ? 0.95 : 1.4, reach: 9.5, steady: true, seed: x });
     for (const f of P.falls) out.push({ x: f.x + f.nx * 0.9, z: f.z + f.nz * 0.9, y: 2.0, color: '#ff8a30', power: 1.5, reach: 11, steady: true, seed: f.x });
     for (const [i, d] of P.docks.entries()) if (i % 2 === 0) out.push({ x: d.x + d.nx * 0.7, z: d.z + d.nz * 0.7, y: 1.5, color: '#a8d4ff', power: 1.7, reach: 10, steady: true });
-    if (P.furnace) { const F = P.furnace; out.push({ x: F.x + F.nx * 2.2, z: F.z + F.nz * 2.2, y: 2.4, color: '#ff7a24', power: 3.4, reach: 21, steady: true, seed: 4, furnace: true }); }
-    for (const p of floor.props) if (p.name === 'crucible' || p.name === 'ingots') out.push({ x: p.x, z: p.z, y: 1.7, color: '#ff8c34', power: p.name === 'crucible' ? 1.0 : 0.6, reach: 6, steady: true, seed: p.v });
+    if (P.furnace) { const F = P.furnace; out.push({ x: F.x + F.nx * 2.2, z: F.z + F.nz * 2.2, y: 2.4, color: '#ff7a24', power: 2.7, reach: 17, steady: true, seed: 4, furnace: true }); }
+    // cold floodlights in the roof of the boss room: the stage is steel blue, its ring is fire
+    { const n = floor.rooms.at(-1); for (let i = 0; i < 4; i++) { const a = i / 4 * 6.283 + (n.dir || 0) + 0.8; out.push({ x: n.cx + Math.cos(a) * n.r * 0.42, z: n.cz + Math.sin(a) * n.r * 0.42, y: 5.2, color: '#86bcff', power: 1.25, reach: 13, steady: true, flood: true }); } }
+    for (const p of floor.props) if (GLOW[p.name]) out.push({ x: p.x + Math.sin(p.rot) * 0.9, z: p.z + Math.cos(p.rot) * 0.9, y: 1.7, color: '#ff8c34', power: GLOW[p.name], reach: 5 + GLOW[p.name] * 3, steady: true, seed: p.v });
     return out;
   },
   bridge: (ctx, b) => {                                // steel grating between two girders; the light comes up through it
@@ -280,33 +287,32 @@ function conveyors(ctx, P, M, put, live, r) {
 function overhead(ctx, P, M, put, under, live, r) {
   const { THREE: T, floor, low } = ctx, rockAt = (x, z) => sample(floor, floor.rock, x, z), s = new B(T, r), heads = []; P.heads = heads;
   // sprinkler mains along every hall, a head every three metres. They drip, just not water
-  for (const l of floor.links) for (let i = 1; i < l.pts.length; i++) { const [ax, az] = l.pts[i - 1], [bx, bz] = l.pts[i], L = Math.hypot(bx - ax, bz - az); if (L < 0.5) continue; const nx = -(bz - az) / L * 0.7, nz = (bx - ax) / L * 0.7; s.at((ax + bx) / 2 + nx, 4.42, (az + bz) / 2 + nz, Math.atan2(bx - ax, bz - az), () => { s.cyl(0.065, 0.065, L, 0, 0, 0, { axis: 'z', c: C.red, n: 8 }); s.cyl(0.09, 0.09, 0.16, 0, 0, L / 2, { axis: 'z', c: C.steelDark, n: 8 }); }); for (let d = 1.2; d < L; d += 3) { const x = ax + (bx - ax) * d / L + nx, z = az + (bz - az) * d / L + nz; s.at(x, 0, z, 0, () => { s.cyl(0.03, 0.03, 0.2, 0, 4.18, 0, { c: C.steelLight, n: 6 }); s.cyl(0.11, 0.05, 0.03, 0, 4.15, 0, { c: '#a88440', n: 8, foot: true }); }); if (hash(x, z) < 0.55) heads.push([x, 4.12, z]); } }
-  under.push(put(s.geo(ctx.keep), M.steel, { name: 'ember-pipes' }));
+  for (const l of floor.links) for (let i = 1; i < l.pts.length; i++) { const [ax, az] = l.pts[i - 1], [bx, bz] = l.pts[i], L = Math.hypot(bx - ax, bz - az); if (L < 0.5 || Math.hypot(bx - floor.rooms.at(-1).cx, bz - floor.rooms.at(-1).cz) < floor.rooms.at(-1).r - 1) continue; const nx = -(bz - az) / L * 0.7, nz = (bx - ax) / L * 0.7; s.at((ax + bx) / 2 + nx, 4.42, (az + bz) / 2 + nz, Math.atan2(bx - ax, bz - az), () => { s.cyl(0.065, 0.065, L, 0, 0, 0, { axis: 'z', c: C.red, n: 8 }); s.cyl(0.09, 0.09, 0.16, 0, 0, L / 2, { axis: 'z', c: C.steelDark, n: 8 }); }); for (let d = 1.2; d < L; d += 3) { const x = ax + (bx - ax) * d / L + nx, z = az + (bz - az) * d / L + nz; s.at(x, 0, z, 0, () => { s.cyl(0.03, 0.03, 0.2, 0, 4.18, 0, { c: C.steelLight, n: 6 }); s.cyl(0.11, 0.05, 0.03, 0, 4.15, 0, { c: '#a88440', n: 8, foot: true }); }); if (hash(x, z) < 0.55) heads.push([x, 4.12, z]); } }
+  under.push(put(s.geo(ctx.keep), M.steelH, { name: 'ember-pipes' }));
   if (!low) {                                              // trusses across each room and hall, wall to wall
-    const tr = [], line = (x, z, dx, dz, y) => { for (const k of [1, -1]) for (let d = k > 0 ? 0.75 : -0.75; Math.abs(d) < 20; d += 1.5 * k) { const X = x + dx * d, Z = z + dz * d; if (rockAt(X, Z) < -0.3) break; tr.push({ x: X, z: Z, y, rot: Math.atan2(-dz, dx) }); } };
-    for (const n of floor.rooms) { const c = Math.cos(n.dir || 0), q = Math.sin(n.dir || 0); for (let u = -Math.floor(n.r / 4.2) * 4.2; u <= n.r; u += 4.2) { const x = n.cx + c * u, z = n.cz + q * u; if (rockAt(x, z) > 1 && !(P.furnace && Math.hypot(P.furnace.x - x, P.furnace.z - z) < 10)) line(x, z, -q, c, n.type === 'boss' ? 6.1 : 4.8); } }
+    const tr = [], line = (x, z, dx, dz, y) => { for (const k of [1, -1]) for (let d = k > 0 ? 0.75 : -0.75; Math.abs(d) < 20; d += 1.5 * k) { const X = x + dx * d, Z = z + dz * d; if (rockAt(X, Z) < -0.3) break; if (P.furnace && Math.hypot(P.furnace.x - X, P.furnace.z - Z) < 13) continue; tr.push({ x: X, z: Z, y, rot: Math.atan2(-dz, dx) }); } };
+    for (const n of floor.rooms) { const c = Math.cos(n.dir || 0), q = Math.sin(n.dir || 0); for (let u = -Math.floor(n.r / 4.2) * 4.2; u <= n.r; u += 4.2) { const x = n.cx + c * u, z = n.cz + q * u; if (rockAt(x, z) > 1 && true) line(x, z, -q, c, n.type === 'boss' ? 6.1 : 4.8); } }
     for (const l of floor.links) for (let i = 1; i < l.pts.length; i++) { const a = l.pts[i - 1], b = l.pts[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]), x = (a[0] + b[0]) / 2, z = (a[1] + b[1]) / 2; if (floor.rooms.some(n => Math.hypot(n.cx - x, n.cz - z) < n.r)) continue; line(x, z, -(b[1] - a[1]) / L, (b[0] - a[0]) / L, 4.5); }
-    const b = new B(T, r); K.truss(b, 1.5); under.push(...ctx.instances('ember-truss', [{ geometry: b.geo(ctx.keep), material: M.steel, cast: false }], tr, { cast: false, chunk: 60 }));
+    const b = new B(T, r); K.truss(b, 1.5); under.push(...ctx.instances('ember-truss', [{ geometry: b.geo(ctx.keep), material: M.steelH, cast: false }], tr, { cast: false, chunk: 60 }));
     // chains and hooks
     const hooks = [[], []]; for (const n of floor.rooms) for (let i = 0; i < n.r * 0.55; i++) { const a = r() * 6.28, d = Math.sqrt(r()) * n.r * 0.85, x = n.cx + Math.cos(a) * d, z = n.cz + Math.sin(a) * d; if (rockAt(x, z) > 0.8) hooks[i % 2].push({ x, z, y: n.type === 'boss' ? 6.2 : 4.85, rot: r() * 6, s: 1 }); }
-    [1.15, 1.9].forEach((len, i) => { const h = new B(T, r); K.chainHook(h, len); under.push(...ctx.instances('ember-hook', [{ geometry: h.geo(ctx.keep), material: M.steel, cast: false }], hooks[i], { cast: false, chunk: 60 })); });
+    [0.4, 0.85].forEach((len, i) => { const h = new B(T, r); K.chainHook(h, len); under.push(...ctx.instances('ember-hook', [{ geometry: h.geo(ctx.keep), material: M.steelH, cast: false }], hooks[i], { cast: false, chunk: 60 })); });
   }
   // the crane: a yellow girder over the lair, its ladle swinging a little, a bright drip now and then
   const cranes = floor.rooms.filter(n => n.type === 'lair'); if (!cranes.length) return;
   for (const n of cranes) {
     const c = Math.cos(n.dir), q = Math.sin(n.dir), dx = -q, dz = c, back = (dx * 0.7 + dz * 0.7) > 0 ? -1 : 1, u = -n.r * 0.12, cx = n.cx + c * u, cz = n.cz + q * u, reach = k => { let d = 0; while (d < 16 && rockAt(cx + dx * d * k, cz + dz * d * k) > 0.25) d += 0.25; return d; }, a = reach(1), b0 = reach(-1), L = a + b0, mx = cx + dx * (a - b0) / 2, mz = cz + dz * (a - b0) / 2, b = new B(T, r), G = 4.95;
     b.at(mx, 0, mz, Math.atan2(dx, dz), () => { for (const k of [-0.55, 0.55]) { b.box(0.24, 0.5, L, k, G, 0, { c: C.yellow }); b.box(0.36, 0.06, L, k, G + 0.5, 0, { c: '#a87418' }); b.box(0.36, 0.06, L, k, G - 0.05, 0, { c: '#a87418' }); for (let z = -L / 2 + 0.4; z < L / 2; z += 1.1) b.box(0.26, 0.5, 0.34, k, G + 0.001, z, { c: C.black }); } for (const e of [-1, 1]) b.box(1.8, 0.42, 0.4, 0, G - 0.3, e * (L / 2 - 0.25), { c: C.steelDark, bevel: 0.05 }); });
-    const m = put(b.geo(ctx.keep), M.steelT, { name: 'ember-crane', cast: false });
+    under.push(put(b.geo(ctx.keep), M.steelH, { name: 'ember-crane', cast: false }));
     const g = new T.Group(), la = new B(T, r); K.ladle(la); for (const k of [-0.5, 0.5]) la.chain(k, 2.15, 0, 1.1); la.box(1.5, 0.3, 0.9, 0, 2.1, 0, { c: C.steelDark, bevel: 0.05 }); const lm = new T.Mesh(la.geo(ctx.keep), M.steelT); lm.castShadow = true; g.add(lm); g.name = 'ember-ladle'; ctx.add(ctx.own(g));
     const reachB = back > 0 ? a : b0, home = reachB * 0.62; live.push((dt, { time }) => { const t = Math.sin(time * 0.17 + n.i) * reachB * 0.18, w = back * (home + t); g.position.set(cx + dx * w, 4.05 - 0.1, cz + dz * w); g.rotation.set(Math.sin(time * 0.9 + n.i) * 0.035, Math.atan2(dx, dz), Math.cos(time * 0.7) * 0.03); });
-    void m;
   }
 }
 
 // ---- the furnace that runs the place. It watches you.
 function furnace(ctx, F, M, put, live, fallMat) {
   const { THREE: T } = ctx, r = rng(99), g = new T.Group(), f = new B(T, r), Q = K.FURN; K.furnace(f, r); const body = new T.Mesh(f.geo(ctx.keep), M.steel); body.castShadow = true; body.receiveShadow = true; g.add(body);
-  const uB = { uBreath: { value: 0 } }, fire = ctx.material({ key: 'ew_maw', uniforms: uB, pars: `${E_GLSL} varying vec2 vM; uniform float uBreath;`, vertex: 'vM = uv;', emissive: /* glsl */`{ vec2 mp = vM * vec2(5.6, 3.6); float up = caveNoise(vec2(mp.x * 1.4, mp.y * 1.1 - uTimeC * 1.5)) * 0.6 + caveNoise(vec2(mp.x * 3.6, mp.y * 2.4 - uTimeC * 2.9)) * 0.4; float mid = 1.0 - length((vM - vec2(0.5, 0.32)) * vec2(1.25, 1.25)); float mh = clamp(0.12 + mid * 0.72 + (up - 0.5) * 0.95 + uBreath * 0.22, 0.05, 1.0); diffuseColor.rgb = vec3(0.02); totalEmissiveRadiance += emberRamp(mh) * (0.9 + 0.35 * uBreath); }` }, { vertexColors: false, color: 0x100808 });
+  const uB = { uBreath: { value: 0 } }, fire = ctx.material({ key: 'ew_maw', uniforms: uB, pars: `${E_GLSL} varying vec2 vM; uniform float uBreath;`, vertex: 'vM = uv;', emissive: /* glsl */`{ vec2 mp = vM * vec2(5.6, 3.6); float up = caveNoise(vec2(mp.x * 1.4, mp.y * 1.1 - uTimeC * 1.5)) * 0.6 + caveNoise(vec2(mp.x * 3.6, mp.y * 2.4 - uTimeC * 2.9)) * 0.4; float mid = 1.0 - length((vM - vec2(0.5, 0.32)) * vec2(1.25, 1.25)); float mh = clamp(0.12 + mid * 0.62 + (up - 0.5) * 1.25 + uBreath * 0.16, 0.05, 0.93); diffuseColor.rgb = vec3(0.02); totalEmissiveRadiance += emberRamp(mh) * (0.9 + 0.35 * uBreath); }` }, { vertexColors: false, color: 0x100808 });
   const maw = new T.Mesh(ctx.keep(new T.PlaneGeometry(6.2, 4.4)), fire); maw.position.set(0, 2.5, -0.95); g.add(maw);
   const eye = ctx.material({ key: 'ew_eye', uniforms: uB, pars: `${E_GLSL} varying vec2 vM; uniform float uBreath;`, vertex: 'vM = uv;', emissive: 'float er = length(vM - 0.5) * 2.0; diffuseColor.rgb = vec3(0.02); totalEmissiveRadiance += emberRamp(0.98 - er * 0.42 + 0.1 * sin(uTimeC * 7.0 + er * 9.0) * uBreath) * 0.95;' }, { vertexColors: false, color: 0x100808 }), eg = ctx.keep(new T.CircleGeometry(Q.eyeR + 0.06, 24)), pm = ctx.keep(new T.MeshBasicMaterial({ color: 0x120606 })), pg = ctx.keep(new T.CircleGeometry(0.25, 18)); pg.scale(0.62, 1.25, 1); const pupils = [];
   for (const s of [-1, 1]) { const e = new T.Mesh(eg, eye); e.position.set(s * Q.eyeX, Q.eyeY, 0.1); g.add(e); const p = new T.Mesh(pg, pm); p.position.set(s * Q.eyeX, Q.eyeY, 0.13); g.add(p); pupils.push(p); }
@@ -330,7 +336,7 @@ function air(ctx, P, put, live, r) {
   pts(dr, 'float k = fract(aS * 91.7), nr = smoothstep(7.0, 2.0, distance(position.xz, uHero.xy)), t = fract(uTimeC * 0.42 + aS), f = t * 2.4; float on = step(k, 0.35 + 0.65 * nr); float fall = max(0.0, f - 0.5), y = position.y - 4.9 * fall * fall; float hit = step(y, 0.03); float after = max(0.0, fall - 0.915); p.y = mix(y, 0.04 + sin(min(1.0, after * 2.2) * 3.1416) * 0.35 * k, hit); float an = k * 40.0 + aS * 9.0; p.xz += vec2(cos(an), sin(an)) * mix(0.03, after * 0.9, hit); sz = mix(0.13 * min(1.0, f * 2.0 + 0.2), 0.08, hit); vA = on * mix(1.0, smoothstep(0.55, 0.0, after), hit); vH = mix(1.0, 0.5, hit);', 'mix(vec3(1.4, 0.2, 0.02), vec3(2.0, 0.95, 0.28), vH)', 'ember-drips');
   // flames: upright cards that lick, on some of the racks, the wrecks and the crates
   const fl = []; for (const b of P.bays) if (b.kind === 'rack' && b.v % (low ? 7 : 4) === 0) { const a = (hash(b.x, b.z) - 0.5) * 1.5, y = [0.95, 2.3, 3.7][b.v % 3]; fl.push([b.x + b.nz * a - b.nx * 0.45, y, b.z - b.nx * a - b.nz * 0.45, 0.8 + hash(b.z, b.x) * 0.6, b.nx, b.nz]); }
-  for (const p of floor.props) { const h = hash(p.x, p.z); if (p.name === 'forklift') fl.push([p.x - Math.sin(p.rot) * 0.75, 0.75, p.z - Math.cos(p.rot) * 0.75, 1.1, 0, 0]); else if (p.name === 'crates' && h < 0.45) fl.push([p.x, 1.0 * p.s, p.z, 0.75 + h, 0, 0]); else if (p.name === 'rack' && h < 0.5) fl.push([p.x + 0.2, 1.35, p.z, 0.9, 0, 0]); else if (p.name === 'debris' && h < 0.35) fl.push([p.x, 0.02, p.z, 0.45 + h * 0.6, 0, 0]); else if (p.name === 'crucible') fl.push([p.x, 1.25 * p.s, p.z, 0.5, 0, 0]); }
+  for (const p of floor.props) { const h = hash(p.x, p.z); if (p.name === 'pyre') { for (let i = 0; i < 6; i++) fl.push([p.x + Math.cos(i * 2.4) * (i ? 0.42 : 0), 0.55 + (i % 3) * 0.25, p.z + Math.sin(i * 2.4) * (i ? 0.42 : 0), i ? 1.2 + (i % 2) * 0.4 : 2.1, 0, 0]); } else if (p.name === 'forklift') fl.push([p.x - Math.sin(p.rot) * 0.75, 0.75, p.z - Math.cos(p.rot) * 0.75, 1.1, 0, 0]); else if (p.name === 'crates' && h < 0.45) fl.push([p.x, 1.0 * p.s, p.z, 0.75 + h, 0, 0]); else if (p.name === 'rack' && h < 0.5) fl.push([p.x + 0.2, 1.35, p.z, 0.9, 0, 0]); else if (p.name === 'debris' && h < 0.35) fl.push([p.x, 0.02, p.z, 0.45 + h * 0.6, 0, 0]); else if (p.name === 'crucible') fl.push([p.x, 1.25 * p.s, p.z, 0.5, 0, 0]); }
   if (fl.length) {
     const g = ctx.keep(new T.InstancedBufferGeometry()); g.setAttribute('position', new T.Float32BufferAttribute([-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('aP', new T.InstancedBufferAttribute(new Float32Array(fl.flatMap(f => f.slice(0, 4))), 4)); g.setAttribute('aW', new T.InstancedBufferAttribute(new Float32Array(fl.flatMap(f => f.slice(4, 6))), 2)); g.instanceCount = fl.length;
     const m = ctx.keep(new T.ShaderMaterial({ uniforms: share, transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide, vertexShader: 'attribute vec4 aP; attribute vec2 aW; uniform float uCut, uLow; uniform vec2 uCam; varying vec2 vU; varying float vS, vA; void main() { vU = position.xy + vec2(0.5, 0.0); vS = fract(aP.x * 3.17 + aP.z * 1.37) * 20.0; float s = aP.w; vec3 rt = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]); vec3 p = aP.xyz + rt * position.x * s * 0.95 + vec3(0.0, position.y * s * 1.45, 0.0); vA = 1.0 - uCut * smoothstep(0.3, -0.25, dot(aW, uCam)) * step(0.01, dot(aW, aW)) * step(0.9, aP.y); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); if (gl_Position.w > 1.01) vA *= smoothstep(46.0, 24.0, gl_Position.w); }',

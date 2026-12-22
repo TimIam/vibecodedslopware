@@ -7,9 +7,12 @@ export default {
   tunnel: [1.9, 3.0],
   gap: [5, 11],
   pit: { kind: 'lava', bridges: ['solid', 'solid'], pools: 0.65, width: [7, 10], moat: 2.5 },
-  surface: { kind: 'embers', share: 0.17 },
+  surface: { kind: 'embers', share: 0.14 },
   lights: { name: 'worklight', every: 11.5, y: 2.55, out: 0.32, colors: ['#8fc4ff', '#8fc4ff', '#ff9a4a'] },
   props: [
+    // the set pieces first, while there is room: a bonfire in the dens, a small furnace in the side rooms
+    { name: 'pyre', r: 1.3, where: 'floor', per: 0.3, s: [0.95, 1.1], rooms: ['den'], space: 2.6 },
+    { name: 'kiln', r: 1.08, where: 'wall', per: 0.17, s: [1.0, 1.15], gap: 1.6, rooms: ['side'], space: 2.4 },
     { name: 'forklift', r: 1.05, where: 'wall', per: 0.32, s: [0.95, 1.05], gap: 1.5, rooms: ['start', 'den', 'lair', 'side', 'gulf'], face: false },
     { name: 'rack', r: 1.0, where: 'floor', per: 0.55, s: [0.95, 1.1], rooms: ['den', 'lair', 'side', 'gulf'] },
     { name: 'crucible', r: 0.85, where: 'wall', per: 0.28, s: [0.9, 1.15], gap: 1.2, rooms: ['lair', 'side', 'boss', 'gulf'] },
