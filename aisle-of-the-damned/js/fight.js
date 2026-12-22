@@ -31,7 +31,7 @@ export const BLOCKOUT_MODELS = new Set(['boss_forklift_wyrm', 'boss_freezerburn'
   'mon_wolf', 'mon_boar', 'mon_crow', 'mon_wasp', 'mon_spider', 'mon_crab', 'mon_scarecrow', 'mon_shrunken', 'mon_repossessor', 'mon_bandit',
   'mon_vane_enforcer', 'mon_clockwork', 'mon_gremlin', 'mon_dustling', 'mon_wisp', 'mon_eel', 'mon_treant', 'mon_yeti', 'mon_drake',
   'mon_deep_sporeling', 'mon_spore_hulk', 'mon_deep_glowbat', 'mon_morel_stalker',      // the Fungal Deeps (tools/art/mon_deeps.py)
-  'mon_lost_umbrella', 'boss_lost_and_found', 'boss_doorbuster', 'boss_loss_leader', 'boss_liquidator', 'mon_pantry_skeleton', 'mon_pantry_ghoul', 'mon_ecto_spill', 'mon_marrow_hound', 'mon_warehouse_imp', 'mon_slag_golem', 'mon_ember_hound', 'mon_night_crew']);
+  'mon_lost_umbrella', 'boss_lost_and_found', 'boss_doorbuster', 'boss_loss_leader', 'boss_liquidator', 'mon_pantry_skeleton', 'mon_pantry_ghoul', 'mon_ecto_spill', 'mon_marrow_hound', 'mon_warehouse_imp', 'mon_slag_golem', 'mon_ember_hound', 'mon_night_crew', 'mon_umbrella', 'mon_suitcase', 'mon_dust_bunnies', 'mon_forgotten_coat', 'mon_sock_serpent']);
 const STAND_IN = {
   mon_wolf: ['mon_rat', 1.6], mon_boar: ['mon_rat', 1.7], mon_crow: ['mon_bat', 1], mon_wasp: ['mon_bat', 0.7], mon_spider: ['mon_rat', 1.1],
   mon_crab: ['mon_mimic', 0.7], mon_scarecrow: ['mon_skeleton', 1.1], mon_shrunken: ['customer_disguised', 1], mon_repossessor: ['customer_disguised', 1.1],

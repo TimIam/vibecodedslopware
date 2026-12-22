@@ -600,9 +600,11 @@ M('sister_slush', 'Sister Slush', 'humanoid', 'dun_freezer_aisle', [27, 27], B, 
 M('boss_freezerburn', 'Old Freezerburn', 'elemental', 'dun_freezer_aisle', [27, 27], B, ['slam', 'freeze', 'frostbolt', 'stomp'], { goods: ['ice_cubes', 'frost_cream'],
   text: 'The oldest thing in cold storage, a frost giant asleep in a chest freezer.' });
 // The Lost & Found (25), the Vanishing Quarter
-M('lost_umbrella', 'Lost Umbrella Swarm', 'construct', 'dun_lost_and_found', [25, 26], N, ['stab', 'swoop'], { model: 'mon_lost_umbrella' });
-M('claim_clerk', 'Claim-Check Clerk', 'shrunken', 'dun_lost_and_found', [25, 26], N, ['shadow_bolt', 'heal_other', 'chain_drag'], { model: 'mon_shrunken', text: 'Mez target.' });
-M('unclaimed_horror', 'Unclaimed Horror', 'mimic', 'dun_lost_and_found', [25, 26], N, ['bite', 'ambush', 'burst'], { goods: ['mimic_teeth'] });
+M('lost_umbrella', 'Lost Umbrella', 'construct', 'dun_lost_and_found', [25, 26], N, ['bite', 'swoop'], { model: 'mon_umbrella', text: 'Hops on one boot and bites with its ribs.' });
+M('claim_clerk', 'Forgotten Coat', 'shrunken', 'dun_lost_and_found', [25, 26], N, ['shadow_bolt', 'heal_other', 'chain_drag'], { model: 'mon_forgotten_coat', text: 'An empty coat that clerks for Madam Claimtag. Mez target.' });
+M('unclaimed_horror', 'Suitcase Mimic', 'mimic', 'dun_lost_and_found', [25, 26], N, ['bite', 'ambush', 'burst'], { model: 'mon_suitcase', goods: ['mimic_teeth'] });
+M('lost_dust_bunnies', 'Dryer-Lint Bunnies', 'elemental', 'dun_lost_and_found', [25, 26], N, ['slam', 'split'], { model: 'mon_dust_bunnies', scale: 1.2, goods: ['dust_fluff'], text: 'A swarm of lint with other people\'s buttons for eyes.' });
+M('sock_serpent', 'Sock Serpent', 'beast', 'dun_lost_and_found', [25, 26], N, ['bite', 'slow_spit'], { model: 'mon_sock_serpent', scale: 1.1, text: 'One sock from every pair in the realm. They found each other.' });
 M('odd_sock', 'The Odd Sock', 'spirit', 'dun_lost_and_found', [27, 27], B, ['drain', 'shrink', 'summon'], { model: 'mon_wisp', scale: 2.5, tint: '#e06a8a' });
 M('heap_of_unclaimed', 'The Heap of Unclaimed Things', 'mimic', 'dun_lost_and_found', [27, 27], B, ['slam', 'stomp', 'summon', 'burst'], { model: 'mon_mimic', scale: 3 });
 M('madam_claimtag', 'Madam Claimtag', 'spirit', 'dun_lost_and_found', [27, 27], B, ['drain', 'shrink', 'fear_caw', 'summon', 'shadow_bolt'], { model: 'boss_lost_and_found', goods: ['vanishing_crumbs', 'golden_coupon'] });
@@ -803,9 +805,9 @@ export const DUNGEONS = [
     lore: 'Everything that goes missing on the Long Counter ends up here: socks, umbrellas, keys, whole streets, and lately people. Madam Claimtag keeps it all.',
     recommended: { tank: 1, healer: 1, dps: 4, note: 'Spirits ignore roots and snares: bring stuns and a mezzer.' },
     rooms: [
-      { id: 'umbrella_stand', name: 'The Umbrella Stand', encounters: [{ monsters: [['lost_umbrella', 4]] }, { monsters: [['claim_clerk', 2], ['unclaimed_horror', 1]] }], boss: 'odd_sock' },
-      { id: 'heap', name: 'The Heap', encounters: [{ monsters: [['unclaimed_horror', 2], ['claim_clerk', 1]] }], boss: 'heap_of_unclaimed' },
-      { id: 'claim_desk', name: 'The Claim Desk', encounters: [{ monsters: [['claim_clerk', 2], ['lost_umbrella', 2]] }], boss: 'madam_claimtag' },
+      { id: 'umbrella_stand', name: 'The Umbrella Stand', encounters: [{ monsters: [['lost_umbrella', 3], ['lost_dust_bunnies', 1]] }, { monsters: [['claim_clerk', 2], ['unclaimed_horror', 1]] }], boss: 'odd_sock' },
+      { id: 'heap', name: 'The Heap', encounters: [{ monsters: [['unclaimed_horror', 1], ['lost_dust_bunnies', 1], ['sock_serpent', 1]] }], boss: 'heap_of_unclaimed' },
+      { id: 'claim_desk', name: 'The Claim Desk', encounters: [{ monsters: [['claim_clerk', 2], ['lost_umbrella', 1], ['sock_serpent', 1]] }], boss: 'madam_claimtag' },
     ],
     bosses: [
       { monster: 'odd_sock', enrageSec: 300, mechanics: [
