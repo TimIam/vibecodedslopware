@@ -13,8 +13,8 @@ export default {
   lights: { name: 'lamp', every: 13, y: 2.9, out: 0.22, colors: ['#cfffe4', '#cfffe4', '#e6fff2', '#7fa8ff', '#ff2c1c'] },
   // big things first: they need the room. row: that many metres apart in a straight line (shelving, checkouts), all rows of a room side by side.
   props: [
-    { name: 'fountain', r: 2.2, where: 'floor', per: 0.05, rooms: ['lair'], s: [0.95, 1.1], space: 3 },
-    { name: 'checkout', r: 0.72, where: 'floor', per: 0.09, rooms: ['start'], s: [1, 1], cluster: 4, row: 2.7, across: true, space: 1.3 },
+    { name: 'fountain', r: 2.2, where: 'floor', per: 0.04, rooms: ['lair'], s: [0.95, 1.05], space: 6 },
+    { name: 'checkout', r: 0.82, where: 'floor', per: 0.09, rooms: ['start'], s: [1, 1], cluster: 4, row: 2.7, across: true, space: 1.3 },
     { name: 'gondola', r: 0.74, where: 'floor', per: 0.85, rooms: ['den', 'side'], s: [1, 1], cluster: 5, row: 1.5, space: 1.9 },
     { name: 'gondola', r: 0.74, where: 'floor', per: 0.16, rooms: ['lair', 'start'], s: [1, 1], cluster: 3, row: 1.5, space: 1.9 },
     { name: 'wallshelf', r: 0.5, where: 'wall', per: 0.8, s: [1, 1], cluster: 4, row: 1.5 },

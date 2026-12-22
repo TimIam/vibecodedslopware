@@ -2,6 +2,7 @@
 // A dead megastore on the night of its last sale. Three lights against each other: cold fluorescent green-white over
 // your head (tubes strike as you come and die behind you), moon blue through the skylights, and the red of the closing
 // sale, which is spreading. The shaders are in grand_closing-glsl.js, the fixtures in grand_closing-models.js.
+import { sample as caveSample, gradient } from '../cave.js';
 import { FLOOR, WALL, CAP, CEIL, PIT, PARS, BAY, NT, NM, NN, ND, gcU } from './grand_closing-glsl.js';
 import { Kit, MODELS, material, neon, head, tube, glass, bigShutter, fountain, escalator, step, lettering, floorPrint, signSheet, wide, tallC } from './grand_closing-models.js';
 
@@ -38,7 +39,7 @@ function plan(floor, sample, r) {
   plans.set(floor, P); return P;
 }
 
-const RED = '#ff2a1a', MOON = '#5f86ff';
+const LOW = { value: null }, RED = '#ff2a1a', MOON = '#5f86ff';
 export default {
   look: {
     theme: { hemi: ['#6f86a6', '#1c2426', 0.34], key: ['#8fb0ff', 0.42], sunEl: 64, exposure: 1.5, contrast: 1.1, sat: 1.06, vignette: 0.42, bloom: 0.85, bg: '#030507', fog: '#0a1114', fogTop: 0.5, fogNear: 12, fogFar: 85, ao: 1.4, mist: 0.10, mistColor: '#6f8f98', weather: [['motes', '#dff4ff', 70]], glow: '#eafff4', shade: '#1f3048' },
@@ -49,7 +50,9 @@ export default {
     pit: { ...PIT, fluid: ctx => ctx.keep(ctx.lit(new ctx.THREE.MeshStandardMaterial({ color: '#8a9796', roughness: 0.3 }), { key: 'gclow', uniforms: { ...gcU, uLowC: LOW }, pars: PARS + '\nuniform vec4 uLowC;', fragment: 'diffuseColor.rgb *= mix(0.62, 1.1, mod(floor(vCave.x / 1.2) + floor(vCave.z / 1.2), 2.0)) * (0.45 + 0.55 * smoothstep(15.0, 3.0, length(vCave.xz - uLowC.xy))) * (0.85 + 0.3 * caveNoise(vCave.xz * 0.8));', light: 'reflectedLight.indirectDiffuse += diffuseColor.rgb * (gcLight(vCave, vec3(0.0, 1.0, 0.0)) + vec3(0.10, 0.19, 0.20));' })) } },
   models: Object.fromEntries(Object.entries(MODELS).filter(([k]) => k[0] !== '_')),
   extraLights: (floor, r) => {
-    const P = plan(floor, (f, x, z) => S2(floor, f, x, z), r), out = [];
+    const P = plan(floor, (f, x, z) => caveSample(floor, f, x, z), r), out = [];
+    const hid = l => Math.hypot(l.x - P.sign.x, l.z - P.sign.z) < 10.5;      // wall lamps the stage stands in front of go out
+    for (let i = floor.lights.length - 1; i >= 0; i--) if (hid(floor.lights[i])) floor.lights.splice(i, 1);
     for (const m of P.moons) out.push({ x: m.x, z: m.z, y: 5, color: MOON, power: m.room.type === 'boss' ? 0.8 : 0.65, reach: m.half * 2.6, steady: true });
     for (const n of P.neon) out.push({ x: n.x + n.nx * 0.8, z: n.z + n.nz * 0.8, y: 3.6, color: n.kind === 'dead' ? '#7dffc8' : RED, power: 0.9, reach: 9, steady: true });
     const s = P.sign; for (const t of [-6, 0, 6]) out.push({ x: s.x + s.nx * 1.5 - s.nz * t, z: s.z + s.nz * 1.5 + s.nx * t, y: 6, color: RED, power: 0.6, reach: 15, steady: true });
@@ -57,20 +60,18 @@ export default {
     return out;
   },
   bridge: (ctx, b) => {          // a skywalk: steel ribs, dark glass treads, a line of light down each side
-    const { THREE } = ctx, L = Math.hypot(b.b[0] - b.a[0], b.b[1] - b.a[1]), k = new Kit(), n = Math.round(L / 0.62), hw = b.w / 2;
+    const { THREE } = ctx, L = Math.hypot(b.b[0] - b.a[0], b.b[1] - b.a[1]), k = new Kit(), n = Math.round(L / 0.62), hw = b.w / 2, dx = (b.b[0] - b.a[0]) / L, dz = (b.b[1] - b.a[1]) / L;
+    const span = [-1, 1].map(s => { let lo = 9, hi = -9; for (let z = -L / 2; z <= L / 2; z += 0.1) if (caveSample(ctx.floor, ctx.floor.pit, (b.a[0] + b.b[0]) / 2 + dx * z + dz * s * hw, (b.a[1] + b.b[1]) / 2 + dz * z - dx * s * hw) < 0.2) { lo = Math.min(lo, z); hi = Math.max(hi, z); } return hi > lo ? [lo, hi] : [-1, 1]; });      // (a rail only where there is a drop beside it)
     for (let i = 0; i < n; i++) { const z = -L / 2 + (i + 0.5) * L / n; k.box(b.w - 0.18, 0.06, L / n - 0.03, 0, -0.07, z, i % 2 ? '#465458' : '#3d4a4e', { m: [0.5, 0.3, 0], shade: 0, b: 0.01 }); if (i % 2) k.box(b.w - 0.2, 0.26, 0.08, 0, -0.36, z, '#2f3a3e', { m: [0.5, 0.5, 0], shade: 0, b: 0 }); }
-    for (const s of [-1, 1]) { k.box(0.16, 0.42, L, s * hw, -0.44, 0, '#56666a', { m: [0.4, 0.6, 0], shade: 0.3, b: 0.02 }); k.box(0.05, 0.03, L - 0.2, s * (hw - 0.09), -0.005, 0, '#9dffdc', { m: [0.4, 0, 1.7], shade: 0, b: 0 }); k.box(0.07, 0.05, L, s * (hw + 0.02), 0.98, 0, '#aab6b6', { m: [0.25, 0.85, 0], shade: 0, b: 0.015 }); for (let i = 0; i <= 6; i++) k.box(0.06, 1.0, 0.06, s * (hw + 0.02), 0, -L / 2 + i * L / 6, '#7b898b', { m: [0.3, 0.8, 0], b: 0 }); }
-    const o = new THREE.Mesh(ctx.keep(k.done()), ctx.gcMain ||= material(ctx, { key: 'main' })); o.position.set((b.a[0] + b.b[0]) / 2, 0, (b.a[1] + b.b[1]) / 2); o.rotation.y = Math.atan2(b.b[0] - b.a[0], b.b[1] - b.a[1]); o.receiveShadow = true; o.castShadow = true; o.name = 'gc-skywalk'; for (const s of [-1, 1]) { const q = new THREE.Mesh(ctx.gcPane ||= ctx.keep(new THREE.BoxGeometry(0.02, 0.86, 1).translate(0, 0.52, 0)), glass(ctx)); q.scale.z = L; q.position.x = s * (hw + 0.02); q.renderOrder = 3; o.add(q); } return o;
+    for (const s of [-1, 1]) { const [z0, z1] = span[s < 0 ? 0 : 1], zl = z1 - z0, zm = (z0 + z1) / 2; k.box(0.16, 0.42, L, s * hw, -0.44, 0, '#56666a', { m: [0.4, 0.6, 0], shade: 0.3, b: 0.02 }); k.box(0.05, 0.03, L - 0.2, s * (hw - 0.09), -0.005, 0, '#9dffdc', { m: [0.4, 0, 1.7], shade: 0, b: 0 }); k.box(0.07, 0.05, zl, s * (hw + 0.02), 0.98, zm, '#aab6b6', { m: [0.25, 0.85, 0], shade: 0, b: 0.015 }); for (let i = 0; i <= 6; i++) k.box(0.06, 1.0, 0.06, s * (hw + 0.02), 0, z0 + i * zl / 6, '#7b898b', { m: [0.3, 0.8, 0], b: 0 }); }
+    const o = new THREE.Mesh(ctx.keep(k.done()), ctx.gcMain ||= material(ctx, { key: 'main' })); o.position.set((b.a[0] + b.b[0]) / 2, 0, (b.a[1] + b.b[1]) / 2); o.rotation.y = Math.atan2(b.b[0] - b.a[0], b.b[1] - b.a[1]); o.receiveShadow = true; o.castShadow = true; o.name = 'gc-skywalk'; for (const s of [-1, 1]) { const q = new THREE.Mesh(ctx.gcPane ||= ctx.keep(new THREE.BoxGeometry(0.02, 0.86, 1).translate(0, 0.52, 0)), glass(ctx)); const [z0, z1] = span[s < 0 ? 0 : 1]; q.scale.z = z1 - z0; q.position.set(s * (hw + 0.02), 0, (z0 + z1) / 2); q.renderOrder = 3; o.add(q); } return o;
   },
   build,
 };
-const LOW = { value: null };
-let S2 = null;      // (cave.js sample, handed over below: this file is loaded with it)
-import { sample as caveSample, gradient } from '../cave.js';
-S2 = (floor, f, x, z) => caveSample(floor, f, x, z);
 
 function build(ctx) {
-  const { THREE, floor, r, low } = ctx, S = (f, x, z) => caveSample(floor, f, x, z), P = plan(floor, S, r), U = gcU, boss = floor.rooms.at(-1), keep = ctx.keep, V3 = THREE.Vector3;
+  const { THREE, floor, r, low } = ctx, lampsLeft = new Set(floor.lights.map(l => l.x + ',' + l.z)); for (let i = ctx.lamps.length - 1; i >= 0; i--) if (ctx.lamps[i].name && !lampsLeft.has(ctx.lamps[i].x + ',' + ctx.lamps[i].z)) ctx.lamps.splice(i, 1);
+  const S = (f, x, z) => caveSample(floor, f, x, z), P = plan(floor, S, r), U = gcU, boss = floor.rooms.at(-1), keep = ctx.keep, V3 = THREE.Vector3;
   const ground = [], main = ctx.gcMain ||= material(ctx, { key: 'main' }), one = (g, m, name, o = {}) => { const q = new THREE.Mesh(keep(g), m); q.name = 'gc-' + name; q.castShadow = !!o.cast; q.receiveShadow = o.receive !== false; if (o.order) q.renderOrder = o.order; ctx.add(q); return q; };
   const many = (g, m, items, name, o = {}) => { const im = new THREE.InstancedMesh(keep(g), m, Math.max(1, items.length)), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(); items.forEach((t, i) => im.setMatrixAt(i, M.compose(new V3(t.x, t.y || 0, t.z), Q.setFromEuler(E.set(t.rx || 0, t.rot || 0, t.rz || 0, 'YXZ')), new V3(t.s ?? 1, t.sy ?? t.s ?? 1, t.s ?? 1)))); im.count = items.length; im.name = 'gc-' + name; im.castShadow = !!o.cast; im.receiveShadow = o.receive !== false; im.frustumCulled = false; if (o.order) im.renderOrder = o.order; ctx.add(im); return im; };
   // ---- the sheets and the second field map
@@ -133,8 +134,8 @@ function build(ctx) {
   for (const run of ctx.runs(out)) { let along = 0; const n = run.v.length; for (let i = 1; i < n + (run.closed ? 1 : 0); i++) { const a = run.v[i - 1], b = run.v[i % n], x0 = out.pos[a * 2], z0 = out.pos[a * 2 + 1], x1 = out.pos[b * 2], z1 = out.pos[b * 2 + 1], L = Math.hypot(x1 - x0, z1 - z0); const q = Math.ceil(along / BAY - 1e-6) * BAY; if (q < along + L) { const t = (q - along) / (L || 1), x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t, [gx, gz] = gradient(floor, floor.rock, x, z, 0.6); if (gx || gz) piers.push({ x: x + gx * 0.02, z: z + gz * 0.02, rot: Math.atan2(gx, gz), gx, gz }); } along += L; } }
   { const k = new Kit(); k.box(0.62, 0.34, 0.34, 0, 0, 0.0, '#3b4649', { m: [0.5, 0.2, 0], b: 0.03 }); k.box(0.5, 3.1, 0.24, 0, 0.34, 0, '#8b9895', { m: [0.55, 0.05, 0], b: 0.03, shade: 0.35 }); k.box(0.3, 2.7, 0.03, 0, 0.55, 0.125, '#66736f', { m: [0.6, 0, 0], b: 0.01, shade: 0.35 }); k.box(0.64, 0.2, 0.36, 0, 3.4, 0, '#5a6769', { m: [0.45, 0.3, 0], b: 0.03 }); k.box(0.56, 0.98, 0.5, 0, 3.6, 0, '#4a5658', { m: [0.5, 0.2, 0], b: 0.03 }); ctx.instances('pier', [{ geometry: keep(k.done()), material: material(ctx, { key: 'pier', wall: true, hole: false, stick: 1.05, surface: 'srfw_paint_worn' }) }], piers, { cast: false }); }
   { const busy = floor.props.filter(p => p.name === 'wallshelf' || p.name === 'pallet'); for (const p of piers) if (r() < 0.36 && S(floor.rock, p.x + p.gx * 1.2, p.z + p.gz * 1.2) > 0.9 && !bans.some(b => Math.hypot(b.x - p.x, b.z - p.z) < 7) && !busy.some(b => Math.hypot(b.x - p.x, b.z - p.z) < 1.3) && !signs.some(s => Math.hypot(s.x - p.x, s.z - p.z) < 5)) bans.push({ ...p, x: p.x + p.gx * 0.36, z: p.z + p.gz * 0.36, cell: r.int(0, 7) });
-    const by = new Map(); for (const b of bans) (by.get(b.cell) || by.set(b.cell, []).get(b.cell)).push(b); const M = ctx.gcCloth = material(ctx, { key: 'cloth', wall: true, hole: false, params: { side: THREE.DoubleSide }, vertex: 'float bw = (4.2 - position.y) * 0.03; transformed.z += sin(uTimeC * 0.9 + position.y * 1.7 + position.x * 1.4 + instanceMatrix[3].x) * bw;' });
-    for (const [c, items] of by) { const k = new Kit(), g = new THREE.PlaneGeometry(1.05, 3.3, 3, 10); k.geo(g, '#a8120a', { at: [0, 2.5, 0], cell: tallC(c), m: [0.85, 0, 0.05], shade: 0.35 }); k.bar([-0.6, 4.18, 0], [0.6, 4.18, 0], 0.028, '#8a9698', { m: [0.3, 0.8, 0] }); many(k.done(), M, items, 'banner' + c, { cast: false }); } }
+    const k = new Kit(); k.geo(new THREE.PlaneGeometry(1.05, 3.3, 3, 8), '#a8120a', { at: [0, 2.5, 0], cell: tallC(0), m: [0.85, 0, 0.05], shade: 0.35 }); k.bar([-0.6, 4.18, 0], [0.6, 4.18, 0], 0.028, '#8a9698', { m: [0.3, 0.8, 0] }); const g = k.done(); g.setAttribute('aCell', new THREE.InstancedBufferAttribute(new Float32Array(bans.length ? bans.map(b => b.cell / 8) : [0]), 1));
+    many(g, material(ctx, { key: 'cloth', wall: true, hole: false, params: { side: THREE.DoubleSide }, pars: '#ifdef attribute\nattribute float aCell;\n#endif', vertex: 'vAu.x += aCell; float bw = (4.2 - position.y) * 0.03; transformed.z += sin(uTimeC * 0.9 + position.y * 1.7 + position.x * 1.4 + instanceMatrix[3].x) * bw;' }), bans, 'banners'); }
 
   // ---- hung over the middle of the rooms, for those who walk among it: aisle numbers, long banners, half-lowered shutters
   { const k = new Kit(); let n = 1; for (const m of floor.rooms) { const top = TALL[m.type], c = Math.cos(m.dir || 0), s = Math.sin(m.dir || 0); if (m.type === 'den' || m.type === 'lair' || m.type === 'start') for (const [u, v] of [[-0.35, 0.36], [0.4, -0.32]]) { const x = m.cx + (u * c - v * s) * m.r, z = m.cz + (u * s + v * c) * m.r; if (S(floor.rock, x, z) < 1.6 || signs.some(q => Math.hypot(q.x - x, q.z - z) < 6)) continue; const g = new THREE.Matrix4().makeRotationY(Math.atan2(c, s) + (n % 3 - 1) * 0.06).setPosition(x, 3.6, z), o = { group: g }; k.box(2.0, 0.86, 0.09, 0, 0, 0, '#93100a', { ...o, b: 0.02, shade: 0.2, m: [0.5, 0, 0.05] }); for (const q of [1, -1]) k.card(1.9, 0.8, 0, 0.43, q * 0.055, '#93100a', wide([15, 12, 11, 13, 14, 10][n % 6]), { ...o, rot: [0, q > 0 ? 0 : Math.PI, 0], m: [0.5, 0, 0.06] }); for (const q of [-0.9, 0.9]) k.bar([q, 0.86, 0], [q, top - 3.6, 0], 0.008, '#59666a', { ...o, n: 4 }); n++; }
@@ -148,7 +149,7 @@ function build(ctx) {
   // ---- the atrium: a glass rail round the pit, an escalator down, and what waits at the bottom
   const crowd = []; LOW.value = new THREE.Vector4(0, 0, 0, 0);
   if (floor.pitKind) {
-    const n = floor.rooms.find(q => q.type === 'gulf'), rim = ctx.fill(k => Math.min(floor.pit[k], floor.rock[k] + 0.6)), k = new Kit(), gl = new Kit(); LOW.value.set(n.cx, n.cz, 0, 0);
+    const n = floor.rooms.find(q => q.type === 'gulf'), rim = ctx.fill(k => Math.min(floor.pit[k], floor.rock[k] + 0.04)), k = new Kit(), gl = new Kit(); LOW.value.set(n.cx, n.cz, 0, 0);
     const c = Math.cos(n.dir), s = Math.sin(n.dir), half = n.gulf.half, W = (u, v) => [n.cx + u * c - v * s, n.cz + u * s + v * c], L = 7.8, e = W(-half * 0.45, -n.r * 0.42 + 3.2), eg = new THREE.Matrix4().makeRotationY(-(n.dir + Math.PI / 2)).setPosition(e[0], -0.02, e[1]);
     const off = (x, z) => !floor.bridges.some(b => { const dx = b.b[0] - b.a[0], dz = b.b[1] - b.a[1], t = clamp(((x - b.a[0]) * dx + (z - b.a[1]) * dz) / (dx * dx + dz * dz), 0, 1); return Math.hypot(x - b.a[0] - dx * t, z - b.a[1] - dz * t) < b.w / 2 + 0.25; });
     for (const run of ctx.runs(rim)) { const m = run.v.length; let last = null, acc = 9; for (let i = 0; i < m + (run.closed ? 1 : 0); i++) { const v = run.v[i % m], x = rim.pos[v * 2], z = rim.pos[v * 2 + 1]; if (S(floor.pit, x, z) > 0.4 || S(floor.rock, x, z) < 0.05 || !off(x, z)) { last = null; continue; } if (!last) { last = [x, z]; continue; } const d = Math.hypot(x - last[0], z - last[1]); if (d < 1.15) continue; const a = -Math.atan2(z - last[1], x - last[0]), g = new THREE.Matrix4().makeRotationY(a).setPosition((x + last[0]) / 2, 0, (z + last[1]) / 2), o = { group: g };
@@ -172,6 +173,8 @@ function build(ctx) {
   const paperM = keep(ctx.lit(new THREE.MeshStandardMaterial({ color: '#b9b6a8', roughness: 0.9, side: THREE.DoubleSide }), { key: 'gcpaper', uniforms: gcU, pars: PARS + '\n#ifdef attribute\nattribute vec4 aR;\n#endif', vertex: `float pt = aR.y * 9.0 + uTimeC * (0.42 + aR.z * 0.3), ph = 5.4 - mod(pt, 5.4); float pa = uTimeC * (0.8 + aR.w * 1.4) + aR.x * 40.0; if (ph < 0.02) ph = 0.02; vec2 pc = vec2(aR.x, aR.z) * 26.0; pc = mod(pc - uHero.xy + 13.0, 26.0) - 13.0 + uHero.xy; vec3 lp = transformed; lp.z += sin(lp.y * 14.0 + pa) * 0.02; float cx = cos(pa), sx = sin(pa); lp = vec3(lp.x, lp.y * cx - lp.z * sx, lp.y * sx + lp.z * cx); lp = vec3(lp.x * cos(aR.w * 6.3), lp.y, lp.z) + vec3(-lp.z * sin(aR.w * 6.3), 0.0, lp.x * sin(aR.w * 6.3)); transformed = lp * step(0.15, caveField(pc).r) + vec3(pc.x + sin(pa * 0.7) * 0.35, ph, pc.y + cos(pa * 0.6) * 0.3);`, light: 'reflectedLight.indirectDiffuse += diffuseColor.rgb * gcLight(vCave, caveN);' }));
   const paper = new THREE.InstancedMesh(keep(paperG), paperM, papers); { const I = new THREE.Matrix4(); for (let i = 0; i < papers; i++) paper.setMatrixAt(i, I); } paper.frustumCulled = false; paper.name = 'gc-receipts'; ctx.add(paper);
 
+  // what is too far away to matter: whole chunks of fixtures, and all of the storey below
+  let chunks = null; const gulf = floor.rooms.find(q => q.type === 'gulf'), below = new Set(['gc-crowd', 'gc-crowdheads', 'gc-stairs', 'gc-escalator', 'gc-lowfountain', 'gc-rail', 'gc-glass', 'cave-pit', 'cave-fluid']), stage = new Set(['gc-stage0', 'gc-stage1', 'gc-gantry']);
   // ------------------------------------------------------------ every frame
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), O = new V3(), Sc = new V3(), fr = new THREE.Frustum(), PM = new THREE.Matrix4(), pt = new V3(), A = new V3(), last = { x: 1e9, z: 0, dx: 0, dz: 1 };
   const flick = (t, s) => { const q = Math.sin(t * 31 + s * 7) * Math.sin(t * 47.3 + s * 3) * Math.sin(t * 13.1 + s); return q > -0.12 ? 1 : 0.12; };
@@ -181,6 +184,8 @@ function build(ctx) {
     update(dt, { hero, camera, time, above }) {
       const hx = hero ? hero.x : 0, hz = hero ? hero.z : 0, mv = Math.hypot(hx - last.x, hz - last.z), jump = mv > 6; if (mv > 0.02 && !jump) { last.dx += ((hx - last.x) / mv - last.dx) * 0.15; last.dz += ((hz - last.z) / mv - last.dz) * 0.15; } last.x = hx; last.z = hz;
       for (const g of ground) g.visible = !above; U.uTall.value = above ? 1.65 : 2.6; shaftM.uniforms.uT.value = time; shaftM.uniforms.uK.value = above ? 0.075 : 0.16;
+      chunks ||= (paper.parent?.children || []).filter(o => o.isInstancedMesh && o.name.startsWith('cave:') && o.boundingSphere || below.has(o.name) || stage.has(o.name)).map(o => below.has(o.name) ? [o, gulf.cx, gulf.cz, gulf.r + 6] : stage.has(o.name) ? [o, P.sign.x, P.sign.z, 26] : [o, o.boundingSphere.center.x, o.boundingSphere.center.z, o.boundingSphere.radius]);
+      for (const [o, x, z, q] of chunks) o.visible = Math.hypot(x - hx, z - hz) - q < 21;
       // tubes strike ahead of you and die behind
       const act = [];
       tubes.forEach((t, i) => { const dx = t.x - hx, dz = t.z - hz, d = Math.hypot(dx, dz), ahead = d > 0.1 ? (dx * last.dx + dz * last.dz) / d : 0, want = t.kind !== 'dead' && d < 11.5 + ahead * 3; if (jump) { t.t = 9; t.lit = want; } else if (want !== t.lit) { t.lit = want; t.t = 0; } t.t += dt; const u = t.t; let v = t.lit ? (u < 0.85 ? (Math.sin(u * 38 + t.seed) > 0.25 ? 0.25 + u * 0.6 : 0.03) : 1) : (u < 0.5 ? (Math.sin(u * 55 + t.seed) > -0.2 ? 0.7 - u : 0) : 0.0); if (t.kind === 'bad' && t.lit) v *= flick(time, t.seed); if (t.kind === 'red') v *= -0.9; t.on = v; aOn.array[i] = v; if (Math.abs(v) > 0.01) act.push({ t, d }); });
@@ -194,7 +199,7 @@ function build(ctx) {
       // heads: only while nobody sees it (from above: only while you walk away)
       PM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); fr.setFromProjectionMatrix(PM); let turned = false;
       heads.forEach((h, i) => { const dx = hx - h.x, dz = hz - h.z, d = Math.hypot(dx, dz); if (d > 22) return; const seen = above ? (dx * last.dx + dz * last.dz) < 0.2 * d : fr.containsPoint(pt.set(h.x, h.y, h.z)); if (seen && !jump) return; let a = Math.atan2(dx, dz) - h.base; a = Math.atan2(Math.sin(a), Math.cos(a)); const want = h.base + clamp(a, -2.4, 2.4), q = Math.atan2(Math.sin(want - h.yaw), Math.cos(want - h.yaw)); if (Math.abs(q) < 0.01) return; h.yaw += q * (jump ? 1 : Math.min(1, dt * (above ? 2.2 : 9))); headI.setMatrixAt(i, M.compose(O.set(h.x, h.y, h.z), Q.setFromEuler(E.set(0, h.yaw, 0)), Sc.setScalar(h.s))); turned = true; }); if (turned) headI.instanceMatrix.needsUpdate = true;
-      if (stepM) { const { g, L } = ctx.gcSteps, n = floor.rooms.find(q => q.type === 'gulf'); stepM.visible = Math.hypot(n.cx - hx, n.cz - hz) < 34; if (stepM.visible) { for (let k = 0; k < 2; k++) for (let j = 0; j < stepN; j++) { const t = ((j + (k ? 1 - time * 0.9 % 1 : time * 0.9 % 1)) / stepN); M.makeTranslation(t * L, -t * 4.7 + 0.12, k * 1.75).premultiply(g); stepM.setMatrixAt(k * stepN + j, M); } stepM.instanceMatrix.needsUpdate = true; } }
+      if (stepM) { const { g, L } = ctx.gcSteps, n = floor.rooms.find(q => q.type === 'gulf'); if (stepM.visible) { for (let k = 0; k < 2; k++) for (let j = 0; j < stepN; j++) { const t = ((j + (k ? 1 - time * 0.9 % 1 : time * 0.9 % 1)) / stepN); M.makeTranslation(t * L, -t * 4.7 + 0.12, k * 1.75).premultiply(g); stepM.setMatrixAt(k * stepN + j, M); } stepM.instanceMatrix.needsUpdate = true; } }
     },
     dispose() { U.uAtlas.value = U.uPrint.value = U.uMap2.value = U.uSgTex.value = null; U.uSg.value[2].w = 0; },
   };

@@ -85,7 +85,7 @@ function checkout() {
   return k.done();
 }
 function cart(down) {
-  const k = new Kit(), g = new THREE.Matrix4(), W = '#a9b5b6', o = { m: [0.3, 0.85, 0], group: g, n: 5 }; if (down) g.compose(new THREE.Vector3(0.3, 0.28, 0), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.05, 0.2, 1.62)), new THREE.Vector3(1, 1, 1));
+  const k = new Kit(), g = new THREE.Matrix4(), W = '#a9b5b6', o = { m: [0.3, 0.85, 0], group: g, n: 4 }; if (down) g.compose(new THREE.Vector3(0.3, 0.28, 0), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.05, 0.2, 1.62)), new THREE.Vector3(1, 1, 1));
   const y0 = 0.52, y1 = 0.98, P = (u, w, y) => { const t = (y - y0) / (y1 - y0); return [u * (0.21 + 0.06 * t), y, w > 0 ? 0.40 + 0.08 * t : -0.40]; };
   for (let i = 0; i <= 5; i++) { const y = y0 + (y1 - y0) * i / 5, r = i === 5 ? 0.017 : 0.006; k.bar(P(-1, 1, y), P(1, 1, y), r, W, o); k.bar(P(-1, -1, y), P(1, -1, y), r, W, o); for (const s of [-1, 1]) k.bar(P(s, -1, y), P(s, 1, y), r, W, o); }
   for (let i = 0; i <= 8; i++) { const t = i / 8; for (const s of [-1, 1]) { const a = P(s, -1, y0), b = P(s, 1, y0), c = P(s, -1, y1), d = P(s, 1, y1); k.bar([a[0], y0, a[2] + (b[2] - a[2]) * t], [c[0], y1, c[2] + (d[2] - c[2]) * t], 0.006, W, o); } k.bar([-0.21 + 0.42 * t, y0, -0.4], [-0.21 + 0.42 * t, y0, 0.4], 0.006, W, o); if (i < 6) { const u = -1 + i * 0.4; k.bar(P(u, 1, y0), P(u, 1, y1), 0.006, W, o); k.bar(P(u, -1, y0), P(u, -1, y1), 0.006, W, o); } }
@@ -125,13 +125,13 @@ function planter() {
   return k.done();
 }
 export function fountain() {
-  const k = new Kit(), T = '#87938f', L = (pts, col, o) => k.geo(new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(...p)), 32), col, o);
-  L([[2.2, 0], [2.24, 0.1], [2.1, 0.16], [2.1, 0.46], [2.26, 0.5], [2.26, 0.6], [1.84, 0.6], [1.84, 0.3], [0, 0.3]], T, { m: [0.4, 0, 0], shade: 0.35 }); L([[0.52, 0.3], [0.4, 0.42], [0.26, 0.6], [0.22, 1.1], [0.34, 1.22], [1.05, 1.42], [1.12, 1.5], [1.02, 1.5], [0.3, 1.34], [0.2, 1.4], [0.15, 1.95], [0.24, 2.04], [0.55, 2.16], [0.58, 2.22], [0.1, 2.16], [0, 2.3]], '#9aa5a0', { m: [0.35, 0.05, 0], shade: 0.3 });
-  for (let i = 0; i < 24; i++) { const a = i / 24 * 6.28; k.box(0.44, 0.24, 0.04, Math.cos(a) * 2.11, 0.19, Math.sin(a) * 2.11, i % 2 ? '#5b7c80' : '#77928f', { rot: [0, Math.PI / 2 - a, 0], m: [0.25, 0, 0], b: 0 }); } const r = rng(8); for (let i = 0; i < 60; i++) { const a = r() * 6.28, d = 0.6 + r() * 1.15; k.geo(new THREE.CylinderGeometry(0.035, 0.035, 0.012, 8), r() < 0.5 ? '#b08a3a' : '#8c8f90', { at: [Math.cos(a) * d, 0.31, Math.sin(a) * d], rot: [r() * 0.4, 0, 0], m: [0.3, 0.9, 0] }); }
+  const k = new Kit(), T = '#5d6a68', L = (pts, col, o) => k.geo(new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(...p)), 32), col, o);
+  L([[2.2, 0], [2.24, 0.1], [2.1, 0.16], [2.1, 0.46], [2.26, 0.5], [2.26, 0.6], [1.84, 0.6], [1.84, 0.3], [0, 0.3]], T, { m: [0.4, 0, 0], shade: 0.35 }); L([[0.52, 0.3], [0.4, 0.42], [0.26, 0.6], [0.22, 1.1], [0.34, 1.22], [1.05, 1.42], [1.12, 1.5], [1.02, 1.5], [0.3, 1.34], [0.2, 1.4], [0.15, 1.95], [0.24, 2.04], [0.55, 2.16], [0.58, 2.22], [0.1, 2.16], [0, 2.3]], '#6d7976', { m: [0.35, 0.05, 0], shade: 0.4 });
+  for (let i = 0; i < 24; i++) { const a = i / 24 * 6.28; k.box(0.44, 0.24, 0.04, Math.cos(a) * 2.11, 0.19, Math.sin(a) * 2.11, i % 2 ? '#2f5a5e' : '#7d1a14', { rot: [0, Math.PI / 2 - a, 0], m: [0.25, 0, 0], b: 0 }); } const r = rng(8); for (let i = 0; i < 60; i++) { const a = r() * 6.28, d = 0.6 + r() * 1.15; k.geo(new THREE.CylinderGeometry(0.035, 0.035, 0.012, 8), r() < 0.5 ? '#b08a3a' : '#8c8f90', { at: [Math.cos(a) * d, 0.31, Math.sin(a) * d], rot: [r() * 0.4, 0, 0], m: [0.3, 0.9, 0] }); }
   return k.done();
 }
 // ---- mannequins: the body here, the head by itself (it turns)
-const SK = '#b9bfb6', limb = (k, a, b, r0, r1, col, g) => { const d = new THREE.Vector3(...b).sub(new THREE.Vector3(...a)), l = d.length(), q = new THREE.CylinderGeometry(r1, r0, l, 9, 1); q.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); k.geo(q, col, { at: a.map((x, i) => (x + b[i]) / 2), m: [0.28, 0, 0], shade: 0.1, group: g }); k.geo(new THREE.SphereGeometry(r1 * 1.04, 9, 7), col, { at: b, m: [0.28, 0, 0], shade: 0, group: g }); };
+const SK = '#b9bfb6', limb = (k, a, b, r0, r1, col, g) => { const d = new THREE.Vector3(...b).sub(new THREE.Vector3(...a)), l = d.length(), q = new THREE.CylinderGeometry(r1, r0, l, 8, 1, true); q.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); k.geo(q, col, { at: a.map((x, i) => (x + b[i]) / 2), m: [0.28, 0, 0], shade: 0.1, group: g }); k.geo(new THREE.SphereGeometry(r1 * 1.04, 8, 5), col, { at: b, m: [0.28, 0, 0], shade: 0, group: g }); };
 function mannequin(kind) {
   const k = new Kit(); k.geo(new THREE.CylinderGeometry(0.27, 0.29, 0.03, 20), '#4c575a', { at: [0, 0.015, 0], m: [0.2, 0.7, 0] }); k.bar([0, 0.03, -0.09], [0, 0.5, -0.07], 0.014, '#8a9698', { m: [0.3, 0.8, 0] });
   k.geo(new THREE.LatheGeometry([[0.001, 0.86], [0.12, 0.88], [0.165, 0.97], [0.14, 1.1], [0.125, 1.18], [0.16, 1.34], [0.185, 1.44], [0.14, 1.52], [0.06, 1.56], [0.045, 1.62], [0.001, 1.63]].map(p => new THREE.Vector2(...p)), 14), SK, { s: [1, 1, 0.66], m: [0.28, 0, 0], shade: 0.2 }); k.geo(new THREE.TorusGeometry(0.125, 0.012, 5, 16), '#6b7270', { at: [0, 1.16, 0], rot: [Math.PI / 2, 0, 0], s: [1, 0.68, 1], m: [0.5, 0, 0] });
@@ -140,7 +140,7 @@ function mannequin(kind) {
   // what it was selling: a sash, a price tag on a string
   if (kind !== 'c') { k.geo(new THREE.TorusGeometry(0.205, 0.035, 4, 20), RED, { at: [0, 1.25, 0], rot: [Math.PI / 2, 0.62, 0], s: [1, 0.76, 1.6], m: [0.7, 0, 0.05] }); } k.box(0.1, 0.16, 0.008, 0.08, 1.2, 0.13, CREAM, { rot: [0, 0, 0.12], m: [0.8, 0, 0.05], b: 0 }); return k.done();
 }
-export function head() { const k = new Kit(); k.geo(new THREE.SphereGeometry(0.112, 16, 14), SK, { at: [0, 0.13, 0.01], s: [0.84, 1.22, 1], m: [0.24, 0, 0], shade: 0.15 }); k.geo(new THREE.ConeGeometry(0.022, 0.07, 5), SK, { at: [0, 0.115, 0.115], rot: [0.25, 0, 0], m: [0.24, 0, 0] }); for (const s of [-1, 1]) k.geo(new THREE.SphereGeometry(0.026, 8, 6), '#4d5553', { at: [s * 0.036, 0.145, 0.095], s: [1, 0.6, 0.55], m: [0.5, 0, 0] }); k.box(0.05, 0.008, 0.01, 0, 0.062, 0.1, '#5d3a36', { b: 0 }); return k.done(); }
+export function head() { const k = new Kit(); k.geo(new THREE.SphereGeometry(0.112, 14, 10), SK, { at: [0, 0.13, 0.01], s: [0.84, 1.22, 1], m: [0.24, 0, 0], shade: 0.15 }); k.geo(new THREE.ConeGeometry(0.022, 0.07, 5), SK, { at: [0, 0.115, 0.115], rot: [0.25, 0, 0], m: [0.24, 0, 0] }); for (const s of [-1, 1]) k.geo(new THREE.SphereGeometry(0.026, 8, 6), '#4d5553', { at: [s * 0.036, 0.145, 0.095], s: [1, 0.6, 0.55], m: [0.5, 0, 0] }); k.box(0.05, 0.008, 0.01, 0, 0.062, 0.1, '#5d3a36', { b: 0 }); return k.done(); }
 /** One fluorescent fitting: aL is 1 on the tubes themselves. */
 export function tube() { const k = new Kit(); k.box(0.34, 0.07, 1.62, 0, 0.02, 0, '#8d9894', { m: [0.5, 0.2, 0], b: 0.015 }); for (const x of [-0.085, 0.085]) k.geo(new THREE.CylinderGeometry(0.026, 0.026, 1.5, 8), '#e4fff0', { at: [x, -0.02, 0], rot: [Math.PI / 2, 0, 0], letter: 1, m: [0.4, 0, 1], shade: 0 }); for (const z of [-0.6, 0.6]) k.bar([0, 0.08, z], [0, 1.2, z], 0.006, '#59666a', { n: 4 }); return k.done(); }
 /** Glass: seen best at a glance, and it holds the light of what is near. */
@@ -198,14 +198,14 @@ export const MODELS = {
   wallshelf: ctx => [{ geometry: ctx.keep(shelving(3.2, false)), material: ctx.gcWall ||= material(ctx, { key: 'wall', wall: true, stick: 1.0, surface: 'srfw_plaster' }) }],
   checkout: ctx => [{ geometry: ctx.keep(checkout()), material: material(ctx, { key: 'lane', surface: 'srfw_plaster', stick: 0.4, glow: 'if (vCave.y > 2.0) { float q = caveNoise(vec2(uTimeC * 6.0 + vSeed * 50.0, vSeed * 9.0)); gl *= vSeed > 0.35 ? step(0.38, q) * (0.7 + 0.3 * q) : 0.03; } else if (gl > 5.0) gl *= smoothstep(6.0, 3.0, distance(vCave.xz, uHero.xy)) * (0.7 + 0.3 * sin(uTimeC * 30.0)) + 0.05;' }) }],
   cart: ctx => [{ geometry: ctx.keep(cart(false)), material: ctx.gcMain ||= material(ctx, { key: 'main' }) }],
-  cart_down: ctx => [{ geometry: ctx.keep(cart(true)), material: ctx.gcMain ||= material(ctx, { key: 'main' }) }],
+  cart_down: ctx => [{ geometry: ctx.keep(cart(true)), material: ctx.gcMain ||= material(ctx, { key: 'main' }), cast: false }],
   heap: ctx => [{ geometry: ctx.keep(heap()), material: ctx.gcMain ||= material(ctx, { key: 'main' }) }],
   bin: ctx => [{ geometry: ctx.keep(bin()), material: ctx.gcMain ||= material(ctx, { key: 'main' }) }],
-  aboard: ctx => [{ geometry: ctx.keep(aboard()), material: ctx.gcMain ||= material(ctx, { key: 'main' }) }],
+  aboard: ctx => [{ geometry: ctx.keep(aboard()), material: ctx.gcMain ||= material(ctx, { key: 'main' }), cast: false }],
   planter: ctx => [{ geometry: ctx.keep(planter()), material: ctx.gcMain ||= material(ctx, { key: 'main' }) }],
   spill: ctx => [{ geometry: ctx.keep(spill()), material: ctx.gcMain ||= material(ctx, { key: 'main' }), cast: false }],
   pallet: ctx => [{ geometry: ctx.keep(pallet()), material: ctx.gcBox ||= material(ctx, { key: 'box', stick: 0.7, surface: 'srfw_paper' }) }],
-  boxes: ctx => [{ geometry: ctx.keep(boxesG()), material: ctx.gcBox ||= material(ctx, { key: 'box', stick: 0.7, surface: 'srfw_paper' }) }],
+  boxes: ctx => [{ geometry: ctx.keep(boxesG()), material: ctx.gcBox ||= material(ctx, { key: 'box', stick: 0.7, surface: 'srfw_paper' }), cast: false }],
   fountain: ctx => [{ geometry: ctx.keep(fountain()), material: ctx.gcStone ||= material(ctx, { key: 'stone', stick: 0.35, surface: 'srfw_stone_smooth' }) }],
   mannequin_a: ctx => [{ geometry: ctx.keep(mannequin('a')), material: ctx.gcMain ||= material(ctx, { key: 'main' }) }],
   mannequin_b: ctx => [{ geometry: ctx.keep(mannequin('b')), material: ctx.gcMain ||= material(ctx, { key: 'main' }) }],
