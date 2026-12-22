@@ -418,20 +418,20 @@ def mon_spore_hulk(m):
         c = mix(BRU, OCH, float(sstep(np.array(z + 0.1 * f), 1.44, 1.62))); c = mix(c, PUFF, float(sstep(np.array(z + 0.16 * f), 1.58, 1.95)))
         c = mix(c, C('#b0743c'), 0.75 * float(sstep(np.array(f), 0.22, 0.5))); c = mix(c, C('#8f6a78'), 0.35 * float(sstep(np.array(f2), 0.3, 0.7)))
         for q, n, r in vents:
-            d = (p - q).length; c = mix(c, C('#c8d858'), 0.7 * math.exp(-(d / (r * 1.9)) ** 2))
+            d = (p - q).length; c = mix(c, C('#c8d858'), 0.42 * math.exp(-(d / (r * 1.9)) ** 2))
         return c
     P0 = turned(m, [(r, z) for r, z in PR], [ONE], 'puff', (0, 0.3, 0), (0, 0, 1), NP, SKINM, wob=lambda i, k: (1 + (0.035 if i < 4 else 0.012) * math.sin(k * math.tau / NP * 11 + 0.6 * i) * (1 - i / 11) + 0.02 * n1((math.cos(k * math.tau / NP) * 1.2, math.sin(k * math.tau / NP) * 1.2, i * 0.35), 1.6, 6), 0.0), aok=0.8)
     P0['vc'] = [ripe(p) for p in P0['v']]
-    rnd = random.Random(12); W_ = 62
+    rnd = random.Random(12); W_ = 54
     for i in range(W_):                                                                               # warts: dense on the crown, few and small below
         z = 1 - (i + 0.5) / W_ * 1.06; a = i * 2.39996 + rnd.uniform(-0.25, 0.25); q = math.sqrt(max(0, 1 - z * z)); p = on((q * math.cos(a), q * math.sin(a), z)); n = (p - O).normalized()
         if any((p - v).length < r * 1.75 for v, _, r in vents): continue
         s = (0.056 - 0.032 * (1 - z) / 1.1) * rnd.uniform(0.7, 1.25); c = ripe(p)
-        turned(m, [(s, -0.012), (s * 0.62, s * 0.42), (0, s * 0.95)], [dark(c, 0.78), mix(c, C('#a8743a'), 0.35), C('#7a4a22')], 'puff', p, n + V((0, 0, 0.25)), 5, SKINM, aok=0.5)
+        turned(m, [(s * 1.12, -0.01), (s * 0.78, s * 0.42), (0, s * 0.72)], [dark(c, 0.86), mix(c, C('#c89a5c'), 0.3), mix(c, C('#a8703a'), 0.5)], 'puff', p, n, 7, SKINM, aok=0.35)
     for j, (p, n, r) in enumerate(vents):                                                             # torn craters with something bright at the bottom
         c = ripe(p + n * 0.01); tear = lambda k, j=j: 0.5 + 0.5 * math.sin(k * 2.6 + j) ; 
-        turned(m, [(r * 1.75, -0.012 - r * r * 1.9), (r * 1.3, 0.022), (r * 1.0, 0.075), (r * 0.72, 0.04)], [lambda k, c=c: mix(c, C('#c8d858'), 0.15), lambda k, c=c: mix(mix(c, C('#c0c850'), 0.45), C('#6a4420'), 0.75 if k % 4 == 0 else 0.12), lambda k: mix(C('#f4ecb0'), C('#8a5a28'), 0.15 + 0.45 * (k % 2)), C('#1c1a08')], 'puff', p, n, 14, SKINM, wob=lambda i, k, j=j, r=r: (1 + 0.1 * math.sin(k * 1.9 + j), r * 0.45 * (tear(k) - 0.4) if i == 2 else 0.0), aok=0.2, thr=70)
-        turned(m, [(r * 0.8, 0.046), (r * 0.5, 0.022), (0, 0.014)], [lit(GL, 0.12), lit(GL, 0.8), lit(C('#f4ff9a'), 1.0)], 'puff', p, n, 10)
+        turned(m, [(r * 1.5, -0.014 - r * r * 1.5), (r * 1.18, 0.02), (r * 0.98, 0.05), (r * 0.74, 0.024)], [lambda k, c=c: c, lambda k, c=c: mix(mix(c, C('#b0a850'), 0.3), C('#6a4420'), 0.5 if k % 4 == 0 else 0.15), lambda k: mix(C('#f4ecb0'), C('#8a5a28'), 0.15 + 0.45 * (k % 2)), C('#1c1a08')], 'puff', p, n, 14, SKINM, wob=lambda i, k, j=j, r=r: (1 + 0.1 * math.sin(k * 1.9 + j), r * 0.45 * (tear(k) - 0.4) if i == 2 else 0.0), aok=0.2, thr=70)
+        turned(m, [(r * 0.8, 0.026), (r * 0.5, 0.014), (0, 0.01)], [lit(GL, 0.12), lit(GL, 0.8), lit(C('#f4ff9a'), 1.0)], 'puff', p, n, 10)
     for p, d, s in (((0.36, 0.52, 1.5), (0.6, 0.7, 0.5), 1.25), ((0.47, 0.42, 1.42), (0.9, 0.4, 0.5), 0.85), ((-0.4, 0.5, 1.46), (-0.7, 0.7, 0.5), 1.15), ((-0.3, 0.62, 1.36), (-0.3, 1, 0.4), 0.85)):
         tiny(m, p, d, s, 'chest', C('#b8431c') if s > 0.9 else GL, glow=s <= 0.9)
 
@@ -568,12 +568,12 @@ def mon_morel_stalker(m):
     eyes = lambda k, pop=1.0: {'eye%d' % i: P(s=(pop, pop, max(0.04, (k[i % len(k)] if isinstance(k, (list, tuple)) else k) * pop))) for i in range(6)}
     # lurk: everything that is not mushroom is drawn up inside the bag, the holes shut, the bag on the ground. A morel, honestly.
     # Legs, arms and scythes shrink into the stem behind the bag: at 0.2 s of unfolding nobody sees where they come from.
-    TUCK = {**{x + s_: P(s=0.3) for x in ('leg', 'arm') for s_ in 'LR'}, 'tag': P((-0.12, 0.16, 0), (0, 0, 0), 0.1), 'teeth': P((0, 0.12, 0), (0, 0, 0), 0.1)}
+    TUCK = {**{x + s_: P(s=k_) for x, k_ in (('leg', 0.3), ('arm', 0.04)) for s_ in 'LR'}, 'tag': P((-0.12, 0.16, 0), (0, 0, 0), 0.1), 'teeth': P((0, 0.12, 0), (0, 0, 0), 0.1)}
 
     def lurk(t):
         w = pulse_(t, 0.6, 0.64, 0.74, 0.78)                                                         # once in a while it peeks over its shoulder
         return merge({k: list(v) for k, v in TUCK.items()}, {'body': P((0, 0, -0.6), (0, 0, 0), (1 + 0.012 * sn(t), 1 + 0.012 * sn(t), 1)), 'chest': T(0, 0, -0.06), 'head': P((0, 0, -0.1), (1.2 * sn(t, 0.1), 1.6 * sn(t * 2, 0.3), 172 - 62 * w)), 'skirt': P((0, 0, 0.02), (0, 0, 40), (1.12, 1.12, 1.06)), 'thread': P((0, 0, 0.05), (0, 0, 0), (1, 1, 0.1)),
-                      'armL': P((-0.1, 0.02, -0.12), (0, 60, 0)), 'armR': P((0.1, 0.02, -0.12), (0, -60, 0)), 'foreL': R(70, 60, 0), 'foreR': R(70, -60, 0), 'legL': P((-0.06, 0, 0.1)), 'legR': P((0.06, 0, 0.1))}, {'eye%d' % i: P((0, 0.012 * (1 - w), 0), (0, 0, 0), (1, 1, 0.04 + (0.7 if i < 3 else 0.9) * w)) for i in range(6)})
+                      'armL': P((-0.1, 0.02, -0.12), (0, 60, 0)), 'armR': P((0.1, 0.02, -0.12), (0, -60, 0)), 'foreL': R(70, 60, 0), 'foreR': R(70, -60, 0), 'legL': P((-0.06, 0, 0.1)), 'legR': P((0.06, 0, 0.1))}, {'eye%d' % i: P((0, 0.07 * (1 - w), 0), (0, 0, 0), (0.05 + 0.95 * w, 0.05 + 0.95 * w, 0.04 + (0.7 if i < 3 else 0.9) * w)) for i in range(6)})
     m.clip('lurk', 4.0, lurk, True)
     tw = lambda t, a: bump(t, a, a + 0.03, a + 0.09)
     m.clip('idle', 2.6, lambda t: legs(m, merge(eyes([1 - 0.95 * tw(t, a) for a in (0.55, 0.57, 0.3, 0.75, 0.15, 0.6)]), {'body': T(0.03 * sn(t), 0, -0.07 + 0.015 * sn(t * 2), 6, 0, 0), 'chest': R(6 + 2 * sn(t * 2, 0.1), 3 * sn(t, 0.1), 0), 'head': R(-8 + 3 * sn(t * 2, 0.2), 16 * pulse_(t, 0.2, 0.23, 0.5, 0.54) - 12 * pulse_(t, 0.7, 0.73, 0.9, 0.94), 0),
@@ -622,7 +622,7 @@ def mon_deep_sporeling(m):
     for sx, nm in ((1, 'L'), (-1, 'R')):
         m.bone('arm' + nm, (sx * 0.25, -0.02, 0.44), 'body'); m.bone('fore' + nm, (sx * 0.39, -0.09, 0.36), 'arm' + nm)
     # ---- a pear of a body
-    g = m.group('stem', voxel=0.0125, tris=2450, smooth=4, cavity=0.5)
+    g = m.group('stem', voxel=0.0125, tris=3300, smooth=4, cavity=0.5)
     m.lathe([(0, 0.14), (0.2, 0.15), (0.3, 0.24), (0.31, 0.34), (0.27, 0.46), (0.235, 0.58), (0.2, 0.72), (0.17, 0.86), (0, 0.9)], STEM, 'body', n=20, fuse=g, mat=SKINM, thr=180)
     m.ell((0, -0.2, 0.335), (0.19, 0.1, 0.075), STEM, 'jaw', fuse=g, mat=SKINM)                      # the under lip
     for sx, nm in ((1, 'L'), (-1, 'R')):
@@ -653,12 +653,12 @@ def mon_deep_sporeling(m):
     for sx, r in ((1, 0.08), (-1, 0.066)):                                                            # big, round, wet, and not the same size
         eye(m, (sx * 0.102, -0.205, 0.525), (sx * 0.2, -1, 0.1), r, r * 1.04, GL, 'eyes', 'body', C('#9a80b8'), roll=-sx * 14, top=0.6, bot=0.74, pupil=(0.4, 0.44), look=(-sx * 0.12, -0.02), core=C('#c8ffe8'), glint=0.17, n=14)
     # a torn ring where the veil let go
-    NR = 24; ring = lambda i, j: V(((0.215 + 0.075 * j / 2 * (1 + 0.25 * math.sin(i * 2.1))) * math.cos(math.tau * i / NR), 0.02 + (0.215 + 0.075 * j / 2 * (1 + 0.25 * math.sin(i * 2.1))) * math.sin(math.tau * i / NR), 0.655 - 0.03 * j / 2 - (0.012 + 0.028 * abs(math.sin(i * 1.7))) * (j / 2) ** 2))
+    NR = 24; ring = lambda i, j: V(((0.215 + 0.075 * j / 2 * (1 + 0.25 * math.sin(i * 2.1))) * math.cos(math.tau * i / NR), 0.02 + (0.215 + 0.075 * j / 2 * (1 + 0.25 * math.sin(i * 2.1))) * math.sin(math.tau * i / NR), 0.655 - 0.03 * j / 2 - (0.01 + 0.05 * abs(math.sin(i * 1.7))) * (j / 2) ** 2))
     for up_, k in ((1, 1.0), (-1, 0.6)):
-        raw(m, [ring(i, j) for i in range(NR) for j in range(3)], grid(NR, 2, True), [dark(mix(LILAC, light(STEM, 0.3), j / 2), k * (1.0 if i % 2 else 0.8)) for i in range(NR) for j in range(3)], 'body', SKINM, out=lambda c, u=up_: V((0, 0, u)), aok=0.4)
+        raw(m, [ring(i, j) for i in range(NR) for j in range(3)], grid(NR, 2, True), [dark(mix(LILAC, C('#c4a8dc'), j / 2), k * (1.0 if i % 2 else 0.72)) for i in range(NR) for j in range(3)], 'body', SKINM, out=lambda c, u=up_: V((0, 0, u)), aok=0.4)
     # ---- the hat: a drooping bell with a bent tip
     CT = Euler((rad(-31), rad(6), 0)).to_matrix(); O = V((0, 0.1, 0.775)); cq = lambda p: O + CT @ V(p); A = CT @ V((0, 0, 1))
-    g = m.group('cap', voxel=0.0165, tris=2150, smooth=3)
+    g = m.group('cap', voxel=0.0165, tris=3000, smooth=3)
     PR = [(0.0, 0.05), (0.2, 0.03), (0.36, -0.05), (0.455, -0.15), (0.505, -0.185), (0.53, -0.13), (0.505, 0.0), (0.425, 0.14), (0.3, 0.26), (0.18, 0.35), (0.1, 0.44), (0, 0.47)]
     m.lathe(PR, CAPC, 'cap', base=O, axis=A, n=30, fuse=g, mat=CAPM, thr=180)
     m.tube([cq((0, 0.0, 0.3)), cq((0, 0.03, 0.44)), cq((0.03, 0.13, 0.55)), cq((0.06, 0.24, 0.53))], [0.17, 0.105, 0.062, 0.04], CAPC, fuse=g, mat=CAPM, n=9, bones=['cap', 'tip', 'tip', 'tip'])
@@ -707,7 +707,7 @@ def mon_deep_sporeling(m):
         hp = {}
         for s_, ph in (('L', t), ('R', t + 0.5)):
             h = 0.52 * feet_at(ph, SP_, 0.1, ST)[1]; hp['leg' + s_] = P((0, h, 0)); hp['@' + s_] = P((0, -h, 0))
-        return merge(hp, {'cap': T(0, 0, 0.03 * sn(t * 2, 0.3), 5 * sn(t * 2, 0.3) - 13, -11 * sn(t, 0.42), 0), 'tip': R(12 * sn(t * 2, 0.1), 16 * sn(t, 0.2), 0), 'armL': R(-14, -50 - 14 * sn(t * 2), 0), 'armR': R(-14, 50 + 14 * sn(t * 2), 0)}, lights(t, 2.6))
+        return merge(hp, {'cap': T(0, 0, 0.03 * sn(t * 2, 0.3), 5 * sn(t * 2, 0.3) - 13, -11 * sn(t, 0.42), 0), 'tip': R(12 * sn(t * 2, 0.1), 16 * sn(t, 0.2), 0), 'armL': R(24, -34 - 14 * sn(t * 2), 0), 'armR': R(24, 34 + 14 * sn(t * 2), 0)}, lights(t, 2.6))
     gait(m, dur=0.36, step=SP_, lift=0.1, stance=ST, bob=-0.035, crouch=-0.012, sway=0.03, lean=5, roll=9, yaw=12, arm=24, fore=10, bend=6, heel=10, toe=30, extra=scurry)
     # throws its whole hat at you, face first, mouth open
     WIND = {'body': T(0, 0.1, -0.07, -24, 0, 0), 'cap': T(0, 0, -0.05, -22, 0, 0), 'tip': R(18, 0, 0), 'jaw': R(16, 0, 0), 'armL': R(30, -60, 0), 'armR': R(30, 60, 0)}
