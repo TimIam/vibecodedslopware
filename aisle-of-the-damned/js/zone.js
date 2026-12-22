@@ -963,7 +963,7 @@ function furnish(D, spec, seed, overtime) {
   floor.spawns = [];
   const inst = { id: D.id, name: D.name, level: overtime ? OVERTIME.level : D.level, overtime: !!overtime, floor, spawns, finalBoss: D.rooms.at(-1).boss, exit: floor.exit, lore: D.lore, recommended: D.recommended };
   inst.quests = questsFor(inst, D);
-  if (!Cave.passable(floor, spawns)) return null;
+  if (!Cave.passable(floor, spawns)) return null;      // laid out anew, from the same seed: a group still gets one dungeon
   return inst;
 }
 

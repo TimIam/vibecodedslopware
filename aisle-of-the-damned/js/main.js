@@ -100,9 +100,11 @@ RIG.clear = (x0, y0, z0, x1, y1, z1) => {
   if (!cave && !out) return 1;
   if (out && out.clearLine(x0, z0, x1, z1)) return 1;
   const n = Math.max(6, Math.ceil(Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 0.3));
+  // the great things of a cave (a throne, a furnace) are walls to a camera as well; the small ones only thin out
+  const big = cave ? cave.props.filter(p => p.r >= 1.2 && Math.hypot(p.x - x0, p.z - z0) > p.r && Math.min(Math.hypot(p.x - x0, p.z - z0), Math.hypot(p.x - x1, p.z - z1)) < p.r + 8) : [];
   for (let i = 1; i <= n; i++) {
     const t = i / n, x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t, z = z0 + (z1 - z0) * t;
-    if (cave ? Cave.rockAt(cave, x, z) < 0.35 || Cave.ceilingAt(cave, x, z) - 0.35 < y : y < HOUSE_H && !out(x, z)) return (i - 1) / n;
+    if (cave ? Cave.rockAt(cave, x, z) < 0.35 || Cave.ceilingAt(cave, x, z) - 0.35 < y || big.some(p => y < p.r * 2.4 && Math.hypot(p.x - x, p.z - z) < p.r + 0.3) : y < HOUSE_H && !out(x, z)) return (i - 1) / n;
   }
   return 1;
 };
