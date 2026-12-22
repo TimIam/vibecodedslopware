@@ -29,7 +29,8 @@ export const BLOCKOUT_MODELS = new Set(['boss_forklift_wyrm', 'boss_freezerburn'
   // the finished monster pass (tools/art/monsters.py) covers every family model, so none of these need a stand-in now
   'mon_wolf', 'mon_boar', 'mon_crow', 'mon_wasp', 'mon_spider', 'mon_crab', 'mon_scarecrow', 'mon_shrunken', 'mon_repossessor', 'mon_bandit',
   'mon_vane_enforcer', 'mon_clockwork', 'mon_gremlin', 'mon_dustling', 'mon_wisp', 'mon_eel', 'mon_treant', 'mon_yeti', 'mon_drake',
-  'mon_lost_umbrella', 'boss_lost_and_found', 'boss_doorbuster', 'boss_loss_leader', 'boss_liquidator']);
+  'mon_lost_umbrella', 'boss_lost_and_found', 'boss_doorbuster', 'boss_loss_leader', 'boss_liquidator',
+  'boss_kindling_foreman', 'boss_pallet_colossus']);
 const STAND_IN = {
   mon_wolf: ['mon_rat', 1.6], mon_boar: ['mon_rat', 1.7], mon_crow: ['mon_bat', 1], mon_wasp: ['mon_bat', 0.7], mon_spider: ['mon_rat', 1.1],
   mon_crab: ['mon_mimic', 0.7], mon_scarecrow: ['mon_skeleton', 1.1], mon_shrunken: ['customer_disguised', 1], mon_repossessor: ['customer_disguised', 1.1],

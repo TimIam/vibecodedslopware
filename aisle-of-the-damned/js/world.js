@@ -584,8 +584,8 @@ M('warehouse_imp', 'Warehouse Imp', 'elemental', 'dun_ember_warehouse', [20, 21]
 M('pallet_golem', 'Pallet Golem', 'construct', 'dun_ember_warehouse', [20, 22], N, ['slam', 'harden'], { goods: ['ember_coals'] });
 M('kindling_crew', 'Vane Night Crew', 'humanoid', 'dun_ember_warehouse', [20, 21], N, ['firebolt', 'heal_other'], { model: 'mon_vane_enforcer', tint: '#2a50e0', text: 'Mez target: they heal and they shield the imps.' });
 M('ember_whelp', 'Ember Whelp', 'dragonkin', 'dun_ember_warehouse', [20, 21], N, ['bite', 'fire_breath'], { scale: 0.7, goods: ['dragon_pepper'] });
-M('kindling_foreman', 'Kindling Foreman Skorch', 'elemental', 'dun_ember_warehouse', [22, 22], B, ['firebolt', 'fire_breath', 'summon'], { model: 'mon_imp', scale: 2.4 });
-M('pallet_colossus', 'The Pallet Colossus', 'construct', 'dun_ember_warehouse', [22, 22], B, ['slam', 'stomp', 'harden'], { model: 'mon_golem', scale: 3 });
+M('kindling_foreman', 'Kindling Foreman Skorch', 'elemental', 'dun_ember_warehouse', [22, 22], B, ['firebolt', 'fire_breath', 'summon'], { model: 'boss_kindling_foreman' });
+M('pallet_colossus', 'The Pallet Colossus', 'construct', 'dun_ember_warehouse', [22, 22], B, ['slam', 'stomp', 'harden'], { model: 'boss_pallet_colossus' });
 M('boss_forklift_wyrm', 'The Forklift Wyrm', 'dragonkin', 'dun_ember_warehouse', [22, 22], B, ['bite', 'fire_breath', 'tail_sweep', 'gore'], { goods: ['dragon_pepper', 'ember_coals'] });
 // The Freezer Aisle (25), the Walk-In at the edge of the world
 M('freezer_frostling', 'Freezer Frostling', 'elemental', 'dun_freezer_aisle', [25, 26], N, ['frostbolt', 'freeze'], { model: 'mon_frostling', goods: ['ice_cubes'] });

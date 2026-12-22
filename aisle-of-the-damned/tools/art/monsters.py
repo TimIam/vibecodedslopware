@@ -11,7 +11,7 @@ import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import monlib
 import mon_critters      # noqa: F401  small beasts, bugs, birds, blobs
-for _mod in ('mon_folk', 'mon_beasts', 'mon_things', 'mon_bosses_a', 'mon_bosses_b', 'mon_bosses_c', 'mon_bosses_d'):
+for _mod in ('mon_folk', 'mon_beasts', 'mon_things', 'mon_bosses_a', 'mon_bosses_b', 'mon_bosses_c', 'mon_bosses_d', 'mon_bosses_ember'):
     try:
         __import__(_mod)
     except ModuleNotFoundError as e:
