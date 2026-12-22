@@ -18,6 +18,7 @@ import * as THREE from 'three';
 import { cityQuality, houseGlow, landmarkModel, tickCity } from './scenery-city.js';
 import { spawn, status as modelStatus } from './models.js';
 import { aim, castersOf } from './cull.js';
+import * as Warm from './warm.js';
 import { rng, hashStr } from './rng.js';
 import { TILE } from './dungeon.js';
 import { PLAZA_R, TOWN_SCENERY, buildZone } from './zone.js';
@@ -137,7 +138,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
     setLook(SHOP_LOOK, false);
     sun.position.set(20, 40, 10); sun.target.position.set(0, 0, 0);
   }
-  const add = o => { S.group.add(o); return o; };
+  const add = o => { S.group.add(o); Warm.add(o); return o; };
   const own = o => { if (o.geometry) S.trash.push(o.geometry); return o; };            // a mesh whose geometry dies with the scene
   const live = () => { const t = S.built; return () => S.built === t; };              // is the scene that asked still the one on screen?
   const put = (name, x, z, rot = 0, s = 1, y = 0) => { const o = spawn(name); o.position.set(x, y, z); o.rotation.y = rot; if (s !== 1) o.scale.setScalar(s); S.group.add(o); return o; };
@@ -222,8 +223,8 @@ export function init({ renderer, scene, camera, hemi, sun }) {
       for (const [name, items] of st.bins) {
         if (name === 'grass') {
           const cols = new Map(); for (const it of items) { const k = Math.floor(it.x / 24); let a = cols.get(k); if (!a) cols.set(k, a = []); a.push(it); }
-          for (const list of cols.values()) { t.root.add(scatter('grass', list, { cast: false, geometry: grassGeometry(), material: MATS.grass, chunk: 24 })); yield; }
-        } else { t.root.add(scatter(name, items, { cast: !/^(flowers|pebbles|lilypad|shells|glowshrooms|mushrooms|fern)$/.test(name) })); yield; }
+          for (const list of cols.values()) { const g = scatter('grass', list, { cast: false, geometry: grassGeometry(), material: MATS.grass, chunk: 24 }); t.root.add(g); Warm.add(g); yield; }
+        } else { const g = scatter(name, items, { cast: !/^(flowers|pebbles|lilypad|shells|glowshrooms|mushrooms|fern)$/.test(name) }); t.root.add(g); Warm.add(g); yield; }
       }
       if (ctx.poolMat && t.pools.length) {
         if (t.poolMesh) { t.poolMesh.removeFromParent(); t.poolMesh.geometry.dispose(); t.own.splice(t.own.indexOf(t.poolMesh.geometry), 1); t.poolMesh.dispose(); }
@@ -842,8 +843,10 @@ export function init({ renderer, scene, camera, hemi, sun }) {
   const LOOK0 = { exposure: 1, sat: 1, contrast: 1, bloom: 1, vignette: 1, threshold: 1, sun: 1, hemi: 1, env: 1, fog: 1, aces: null };
   const tweak = { ...LOOK0 };
   const tweaked = () => Object.keys(LOOK0).some(k => tweak[k] !== LOOK0[k]);
-  function render(dt, hero) {
+  Warm.setup({ renderer, scene, camera, target: () => post.target(), on: () => quality !== 'soft' });
+  function render(dt, hero, live = false) {
     update(Math.min(0.1, dt || 0), hero);
+    if (Warm.flush(live)) return;      // the shaders of a new place are still being made: keep the last picture (warm.js)
     if (!renderer.shadowMap.autoUpdate) renderer.shadowMap.needsUpdate = shadowTurn++ % 2 === 0;
     aim(camera, S.managed ? sunDir : null, renderer.shadowMap.enabled);
     if (!tweaked()) { post.render(scene, camera, cur); }

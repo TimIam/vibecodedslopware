@@ -5,6 +5,8 @@
 // frame at most; the crest that was there before stays underneath as the fallback until the first image lands.
 import * as THREE from 'three';
 
+import { ready } from './warm.js';
+
 const SIZE = 144, FOV = 24;
 const HUMAN = /^(hero|staff|customer)_/;
 
@@ -53,7 +55,7 @@ export function createPortraits({ renderer, objOf, soft = false }) {
     const o = objOf(slot.ent);
     if (!o || !o.parent) return false;
     const f = frameOf(o, slot.mode);
-    if (!f) return false;
+    if (!f || !ready(o, scene, cam, rt)) return false;      // its shaders in this light are still being made (warm.js)
     const t0 = performance.now();
     const yaw = o.rotation.y + slot.side * 0.5, dist = f.half / Math.tan(FOV * Math.PI / 360) * 1.08;
     ctr.set(f.x, f.y, f.z);

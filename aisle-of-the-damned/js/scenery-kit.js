@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MATS, glowMats, loadAtlas, scatter, seeThrough } from './scenery-scatter.js';
 import { dress, surfaceOf } from './surfaces.js';
+import * as Warm from './warm.js';
 
 const byName = new Map();
 export function partMaterial(mat) {
@@ -37,7 +38,9 @@ function forBatch(mat) {
 const files = new Map();
 export function loadParts(file) {
   if (files.has(file)) return files.get(file);
+  Warm.loads(1);
   const p = new Promise(res => new GLTFLoader().load(new URL(`../assets/blockout/${file}.glb`, import.meta.url).href, res, undefined, () => res(null))).then(g => {
+    Warm.loads(-1);
     const out = new Map();
     if (!g) return out;
     for (const node of g.scene.children) {
@@ -104,7 +107,7 @@ export function batcher(group) {
           m.setMatrixAt(h.id, mtx.compose(vp.set(it.x, it.y || 0, it.z), quat.setFromEuler(euler), vs.set(it.sx ?? 1, it.sy ?? 1, it.sz ?? 1)));
           if (tinted) m.setColorAt(h.id, tint.set(it.color || '#fff'));
         }
-        m.sortObjects = m.perObjectFrustumCulled = m.frustumCulled = false; b.count = b.items.length; built.push(b); m.castShadow = b.cast; m.receiveShadow = true; m.name = 'batch'; if (b.depth) m.customDepthMaterial = forBatch(b.depth); group.add(m);
+        m.sortObjects = m.perObjectFrustumCulled = m.frustumCulled = false; b.count = b.items.length; built.push(b); m.castShadow = b.cast; m.receiveShadow = true; m.name = 'batch'; if (b.depth) m.customDepthMaterial = forBatch(b.depth); group.add(m); Warm.add(m);
       }
       bins.clear(); clean.clear();
     },

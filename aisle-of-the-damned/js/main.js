@@ -42,6 +42,7 @@ import { createFolkView } from './townsfolk-view.js';   // townsfolk and gate gu
 import * as UIFish from './ui-fishing.js';   // Fishing and Cooking: the panel, the eating bar, the craft window's pages (js/ui-fishing.js)
 import { createFishingView } from './fishing-view.js';   // the rod, the bobber, the camp fire (js/fishing-view.js)
 import { isCart, rollCart } from './cart-rig.js';   // the Cart Golem rolls and steers like a shopping cart
+import * as Warm from './warm.js';             // a new place waits for its shaders instead of freezing
 import * as UITravel from './ui-travel.js';   // the Loading Dock window and the trolley under the hero (js/ui-travel.js)   // sound: the adaptive score, ambience and every effect, all synthesized (js/audio*.js)
 
 const $ = s => document.querySelector(s);
@@ -237,6 +238,7 @@ function ensureZone(entering = false) {
   else if (G.mode === 'loft') ShopView.buildLoft({ scene, zone, hemi, sun, renderer, day: daylight(), room: G.loft, owner: G.char?.name, race: homeRace() });
   if (G.mode === 'town') env.prepareTerrain('middling_wood');
   else if (entering && G.mode === 'field') env.prepareTerrain('town', TOWN);
+  Warm.place();
   build.type = null; ghost.visible = false;
   closePanels(['fixture', 'visit', 'vendor', 'hire', 'ledger', 'party', 'npc']);
   if (G.mode === 'visit' && !G.visit.merchant) openPanel('visit');
@@ -330,7 +332,8 @@ function syncEntities(dt) {
   }
   for (const [k, o] of extras) if (!want.has(k)) { release(o); scene.remove(o); extras.delete(k); }
   if (shop) { const sig = fixtureSig(shop); if (sig !== fixSig) { fixSig = sig; buildFixtures(shop); } ShopView.update(dt, { shop, objs, visiting: G.mode === 'visit', register: G.mode === 'shop' && G.hasLegendary('leg_register_first_sale') }); }
-  const hl = zone?.getObjectByName('herolight'); if (hl && G.hero) hl.position.set(G.hero.x, 3, G.hero.z);
+  if (syncEntities.zone !== zone) { syncEntities.zone = zone; syncEntities.hl = zone?.getObjectByName('herolight'); }      // (looked for once: it walks the whole zone)
+  const hl = syncEntities.hl; if (hl && G.hero) hl.position.set(G.hero.x, 3, G.hero.z);
 }
 // Boss fights are framed: the camera stays on you and zooms out (down to
 // FRAME.minZoom) until everything that matters is on screen. The Two Rocks: Grubb, both rocks (and Other Rock's
@@ -1576,8 +1579,9 @@ function frame(now) {
   if (G.mode !== 'title') {
     fieldSession?.tick();
     readKeys();
-    if (!frozen && !UI.Intro.active() && !FX.hitstop(real)) { acc += real; while (acc >= DT) { G.step(DT); acc -= DT; } }   // hitstop: the fight holds a few frames on a big hit
-    render(real);
+    if (!frozen && !Warm.holding() && !UI.Intro.active() && !FX.hitstop(real)) { acc += real; while (acc >= DT) { G.step(DT); acc -= DT; } }   // hitstop: the fight holds a few frames on a big hit
+    render(real, true);
+    if (Warm.holding() && UI.Loading.visible()) UI.Loading.done(UI.Prefs.get('fade') ? 420 : 0);      // the cover lifts once there is a picture under it
   }
   requestAnimationFrame(frame);
 }
@@ -1589,7 +1593,7 @@ function applyCamOverride() {
   camera.position.set(x + CAM_DIR.x * 700, CAM_DIR.y * 700, z + CAM_DIR.z * 700); camera.lookAt(x, 0, z); camera.updateProjectionMatrix();
   scene.fog = null;                             // the fog is tuned for the game camera's distance
 }
-function render(dt) {
+function render(dt, live = false) {
   ensureZone();
   Chars.events(G.fx, id => objs.get('e' + id));   // which skill was used, which blow landed (before the models are posed)
   syncEntities(dt);
@@ -1600,8 +1604,8 @@ function render(dt) {
   if (shk) FX.camPre(); camFollow(dt); FX.camPost(dt); if (!shk) FX.camPre();
   if (camOverride) applyCamOverride();          // tools/city-shots.mjs: a high view over a city (__ad.overview)   // camera shake rides on top of the follow (settings can switch it off: applied, then taken straight back out)
   FX.frame(dt);                                 // effects, hit reactions on the models, floating text
-  env.render(dt, G.hero);                       // scene -> bloom -> tone map and grade (scenery.js)
-  PORT.frame(dt);                               // at most one live portrait per frame (js/ui-portraits.js)
+  env.render(dt, G.hero, live);                       // scene -> bloom -> tone map and grade (scenery.js)
+  if (!Warm.holding()) PORT.frame(dt);                               // at most one live portrait per frame (js/ui-portraits.js)
   TRAVEL.sync(G.hero && objs.get('e' + G.hero.id)); DEBUG?.tick();   // the dock window, the trolley; the debug menu's place list
   syncLabels(); FISHUI.frame();
   hudT -= dt; if (hudT <= 0) { hudT = 0.1; renderHud(); }

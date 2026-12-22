@@ -16,6 +16,7 @@ import { dressAll } from './shop-labels.js';                   // preload + the 
 import { buildCatch } from './fish-models.js';
 import { buildDish } from './dish-models.js';
 import { castersOf } from './cull.js';
+import { holding } from './warm.js';
 import { carry as carryInHands, npcRace } from './chars.js';   // a rigged customer holds what it picked in its two hands; staff come in every race
 
 const STRIP = 0.8;        // decor strip behind the back walls' grid edge (nobody walks there)
@@ -65,6 +66,7 @@ export function prepareRoom({ renderer, camera, shop, race, owner, customerRace,
       await new Promise(res => setTimeout(res)); // let models already in the GLB cache attach
       { const now = S; S = stage; try { syncFixtures(shop); } finally { S = now; } }        // and the stock on their slots
       await new Promise(res => setTimeout(res));
+      while (holding()) await new Promise(res => setTimeout(res, 60)); await new Promise(res => setTimeout(res, 1500)); while (holding()) await new Promise(res => setTimeout(res, 60));      // the place you are entering comes first (warm.js)
       const old = renderer.getRenderTarget();
       let compiled;
       try { renderer.setRenderTarget(target()); compiled = renderer.compileAsync(scene, camera); }

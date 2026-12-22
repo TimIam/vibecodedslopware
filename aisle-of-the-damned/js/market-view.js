@@ -9,6 +9,7 @@ import { keep, spawn } from './models.js';
 import { loadParts } from './scenery-kit.js';
 import { glowMats, seeThrough } from './scenery-scatter.js';
 import { applySurface, surfaceOf } from './surfaces.js';
+import * as Warm from './warm.js';
 import { TRADES } from './market.js';
 
 // ---------------------------------------------------------------- the sculpted counters
@@ -136,7 +137,7 @@ export function marketFigure(person, race, ground) {
   const set = () => {
     const stand = kit ? new THREE.Mesh(sculpted(person.trade,person.stall),made) : new THREE.Mesh(counter(person.trade,person.stall),paint);
     stand.castShadow = true; stand.receiveShadow = true;
-    root.add(stand);
+    root.add(stand); Warm.add(stand);
   };
   if (kit !== undefined) set();
   else loadKit().then(() => { if (root.parent) set(); });      // unless they left before their counter came

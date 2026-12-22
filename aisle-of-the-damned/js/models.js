@@ -9,6 +9,7 @@ import { dressScene } from './surfaces.js';        // srf_* / srfw_* materials: 
 import { dress as dressLabels } from './shop-labels.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { watch, isOut, shadowOnly } from './cull.js';       // out of the picture, out of the frame's work
+import * as Warm from './warm.js';                          // shaders ready before they are drawn
 
 const BASE = new URL('../assets/blockout/', import.meta.url).href;
 // name -> { url, scale, rotY, show(meshName) } for models that live elsewhere.
@@ -32,6 +33,15 @@ const loader = new GLTFLoader();
 const cache = new Map();   // name -> Promise<{ scene, animations, ok }>
 export const status = { loaded: [], missing: [] };
 
+// Bone numbers come as bytes, which the shader reads as floats: on Windows (ANGLE on Direct3D) every program then has its
+// vertex shader built a second time at its first draw, 40 ms each. As floats they fit as they are.
+function floatBones(geo) {
+  const a = geo.attributes.skinIndex; if (!a || a.array instanceof Float32Array) return;
+  const f = new Float32Array(a.count * 4);
+  for (let i = 0; i < a.count; i++) { f[i * 4] = a.getX(i); f[i * 4 + 1] = a.getY(i); f[i * 4 + 2] = a.getZ(i); f[i * 4 + 3] = a.getW(i); }
+  geo.setAttribute('skinIndex', new THREE.BufferAttribute(f, 4));
+}
+
 function load(name) {
   if (cache.has(name)) return cache.get(name);
   const o = OVERRIDES[name];
@@ -39,7 +49,7 @@ function load(name) {
   const p = new Promise(res => {
     loader.load(url, g => {
       if (o?.show) g.scene.traverse(m => { if (m.isMesh) m.visible = o.show(m.name) && (!m.parent || m.parent.isScene || o.show(m.parent.name)); });
-      g.scene.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } if (m.geometry) keep(m.geometry); });   // every instance shares this geometry
+      g.scene.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } if (m.geometry) { keep(m.geometry); floatBones(m.geometry); } });   // every instance shares this geometry
       dressLabels(g.scene);                            // printed labels on goods and signs (shop-labels.js)
       if (!isChar(name)) dressScene(g.scene);          // characters put the surface inside their own shader (chars.js, applySurface)
       status.loaded.push(name);
@@ -202,7 +212,9 @@ export function spawn(name, opts = {}) {
   let owed = 0;      // out of the picture, it moves ten times a second instead of every frame
   g.userData.update = dt => { if (!mixer) return; owed += dt; if (owed < 0.1 && isOut(g)) return; mixer.update(owed); owed = 0; };
   const file = heroFile(name, opts.race);
+  Warm.loads(1);
   load(file).then(({ scene, animations, ok }) => {
+    Warm.loads(-1);
     if (!ok) { holder.add(fallbackBox(name, opts.color)); g.userData.fallback = true; opts.onLoad?.(null); return; }
     const o = OVERRIDES[name];
     const inst = animations.length || o || isChar(name) ? skelClone(scene) : scene.clone(true);
@@ -217,6 +229,7 @@ export function spawn(name, opts = {}) {
     holder.add(inst);
     giveRoom(g, holder, inst, name, animations.length > 0 || isChar(name));
     if (isChar(name)) attachChar(g, inst, name, file === name ? opts : { ...opts, raced: true });   // raced: its skin is painted in
+    Warm.add(inst);
     opts.onLoad?.(inst);
     if (animations.length) {
       mixer = new THREE.AnimationMixer(inst);

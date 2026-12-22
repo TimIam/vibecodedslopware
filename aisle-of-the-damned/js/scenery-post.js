@@ -201,6 +201,8 @@ export class Post {
   dispose() { this.rt?.depthTexture?.dispose(); this.rt?.dispose(); for (const m of this.mips) m.dispose(); this.airA?.dispose(); this.airB?.dispose(); this.mips = []; this.rt = this.airA = this.airB = null; }
   pass(mat, target) { this.quad.material = mat; this.renderer.setRenderTarget(target); this.renderer.render(this.scene, this.cam); }
 
+  target() { this.renderer.getDrawingBufferSize(size); this.setSize(Math.max(2, size.x), Math.max(2, size.y)); return this.rt; }      // where the world is drawn (made by now or not)
+
   render(scene, camera, p) {
     const r = this.renderer, L = LEVELS, mood = p.tint[3] || null, still = stillAir();
     r.getDrawingBufferSize(size);
