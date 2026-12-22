@@ -61,7 +61,8 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
   const dname = did => W.DUNGEON[did]?.name || 'a dungeon';
   const live = () => !!R && G.mode === 'dungeon' && G.world === R.w;
   // the jobs of the dungeon (js/dungeon-quests.js): what one player does, the others' games do too
-  const heroAt = s => R.units.get(s + '.0') || R.players.get(s)?.ghost || null;
+  const lastAt = e => ({ x: e.last?.[0] ?? e.x, z: e.last?.[1] ?? e.z });        // where its owner last said it is: the figure on our screen is a moment behind
+  const heroAt = s => { const e = R.units.get(s + '.0') || R.players.get(s)?.ghost; return e ? { name: e.name, ...lastAt(e) } : null; };
   const J = createJobs(G, { run: () => R, now, post: (...a) => post(...a), nameAt: s => heroAt(s)?.name || nameOf(idOf(s)), heroAt });
 
   // ---------------------------------------------------------------- the wire
@@ -478,7 +479,7 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
     if (a[1] != null && (!src || (srcMon ? s !== R.host : slotOfRef(a[1]) !== s))) return;        // you act for your own, the host for the monsters
     if (!src) return;
     if (src && src.team === t.team ? srcMon : false) return;
-    if (src && Math.hypot(src.x - t.x, src.z - t.z) > 70) return;
+    { const p = src.puppet ? lastAt(src) : src; if (Math.hypot(p.x - t.x, p.z - t.z) > 70) return; }
     const foe = src && src.team !== t.team, friend = !foe;
     switch (kind) {
       case 'dm': {
@@ -851,7 +852,7 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
     }
   }
   function before() {
-    if (!live()) { if (R && !R.joining && G.mode !== 'dungeon') R = null; if (solo) jobs(); return; }
+    if (!live()) { if (R && !R.joining && G.mode !== 'dungeon') R = null; return; }
     const w = R.w;
     jobs();
     for (const [id, p] of R.inbox.splice(0)) { guard(id, () => read(id, p)); if (!live() || R.joining) return; }
