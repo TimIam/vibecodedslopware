@@ -756,7 +756,7 @@ def mon_pantry_ghoul(m):
             if u < HS:
                 k_ = u / HS; p['@H' + nm] = (sx * -0.05, mid + VD * HS * (k_ - 0.5), 0.004, -4 + 18 * k_ * k_)
             else:
-                k_ = (u - HS) / (1 - HS); e = k_ * k_ * (3 - 2 * k_); p['@H' + nm] = (sx * (-0.05 + 0.1 * math.sin(math.pi * k_)), mid + VD * HS * (0.5 - e), 0.004 + 0.3 * math.sin(math.pi * k_ ** 0.85), 14 + 34 * math.sin(math.pi * min(1, k_ * 1.6)) * (k_ < 0.625) - 18 * e)
+                k_ = (u - HS) / (1 - HS); e = k_ * k_ * (3 - 2 * k_); p['@H' + nm] = (sx * (-0.05 + 0.1 * math.sin(math.pi * k_)), mid + VD * HS * (0.5 - e), 0.004 + 0.3 * max(0.0, math.sin(math.pi * k_ ** 0.9)) ** 0.6, 14 + 34 * math.sin(math.pi * min(1, k_ * 1.6)) * (k_ < 0.625) - 18 * e)
         return reach(p)
     m.clip('move', 0.62, lope, True)
     WIND = {'body': T(0, 0.14, -0.02, -26, 0, 0), 'chest': R(-26, 0, 0), 'head': R(-20, 0, 0), 'jaw': R(78, 0, 0), 'gull': P(s=1.45), 'ton1': R(-24, 0, 0), 'ton2': R(-50, 0, 0), 'armR': R(-92, 46, 0), 'foreR': R(-46, 0, 0), 'armL': R(-84, -46, 0), 'foreL': R(-46, 0, 0), 'apron': R(26, 0, 0), '@R': T(0, -0.06, 0), 'etag': R(60, 0, 0)}
