@@ -19,7 +19,8 @@ function stageAt(floor, r, want, half, off) {
     const a = i / 64 * TAU, ux = Math.cos(a), uz = Math.sin(a), face = -(ux + uz) * FACE; if (face < 0.3) continue;
     let D = r.r * 1.15; const ok = d => [-1, -0.5, 0, 0.5, 1].every(t => R(r.cx + ux * d - uz * half * t, r.cz + uz * d + ux * half * t) > off); while (D > r.r * 0.3 && !ok(D)) D -= 0.2;
     const x = r.cx + ux * D, z = r.cz + uz * D; let hall = 9; for (const p of mouths) for (let k = 1; k < p.length; k++) hall = Math.min(hall, segDist(x, z, p[k - 1], p[k]));
-    const back = R(x + ux, z + uz) < off ? 0 : -0.5, s = D / r.r + face * 0.35 + back + (want ? (ux * want[0] + uz * want[1]) * 0.45 : 0) - Math.max(0, half + 1.8 - hall) * 0.5; if (!best || s > best.s) best = { s, x, z, nx: -ux, nz: -uz, rot: Math.atan2(-ux, -uz) };
+    const back = R(x + ux, z + uz) < off ? 0 : -0.5, s = D / r.r + face * 0.35 + back + (want ? (ux * want[0] + uz * want[1]) * 0.45 : 0) - Math.max(0, half + 1.8 - hall) * 0.5 - (floor.exit ? Math.max(0, half + 3.4 - Math.hypot(x - floor.exit[0], z - floor.exit[1])) * 0.16 : 0);      // (never hung in front of the way out)
+    if (!best || s > best.s) best = { s, x, z, nx: -ux, nz: -uz, rot: Math.atan2(-ux, -uz) };
   }
   return best;
 }
