@@ -48,7 +48,7 @@ const POINTS = { vertex: /* glsl */`
     void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float a; vec3 c = vC;
       #ifdef FLAME
         float y = (1.0 - gl_PointCoord.y), t = uTimeC * 2.4 + vS * 17.0, w = (nz(vec2(p.x * 2.2, y * 3.0 - t)) - 0.5) * y * 1.1, x = p.x + w; float body = 1.0 - smoothstep(0.0, 0.48 * pow(1.0 - y, 0.65) * smoothstep(0.02, 0.2, y) + 0.02, abs(x)); float core = 1.0 - smoothstep(0.0, 0.3 * pow(1.0 - y, 1.1) * smoothstep(0.03, 0.18, y) + 0.01, abs(x));
-        a = body * smoothstep(1.0, 0.5, y + nz(vec2(x * 4.0, y * 5.0 - t * 1.5)) * 0.35); c = mix(vC, vC * 0.45 + vec3(0.55), core) * (3.2 + core * 3.4); a += 0.13 * pow(max(0.0, 1.0 - length(p)), 2.0);
+        a = body * smoothstep(1.0, 0.5, y + nz(vec2(x * 4.0, y * 5.0 - t * 1.5)) * 0.35); c = mix(vC * vC, vC * 0.6 + vec3(0.4), core * core) * (2.0 + core * 2.6); a += 0.13 * pow(max(0.0, 1.0 - length(p)), 2.0);
       #else
         a = pow(max(0.0, 1.0 - length(p)), 1.8); c *= 5.0;
       #endif
@@ -73,6 +73,8 @@ export function plan(floor, { theme, look, pack }) {
     const c = Math.cos(d.rot), s = Math.sin(d.rot), y = d.boss ? 2.6 : 2.3; for (const k of [-1, 1]) for (const f of d.boss ? [-1, 1] : [-1]) out.lights.push({ x: d.x + c * (d.w / 2 - 0.25) * k + s * f * 0.7, z: d.z - s * (d.w / 2 - 0.25) * k + c * f * 0.7, y, color: d.color, power: d.boss ? 0.85 : 0.6, reach: d.boss ? 9 : 7, door: true, seed: k * 7 + f }); }
   if (floor.portal && pack.portal !== false) out.lights.push({ x: floor.portal[0], z: floor.portal[1], y: 1.7, color: cold, power: 1.15, reach: 8.5, steady: true, gate: 'portal' });
   if (floor.exit && pack.exit !== false) out.lights.push({ x: floor.exit[0], z: floor.exit[1], y: 1.8, color: look.exit || '#ffd890', power: 0.5, reach: 7, steady: true, gate: 'exit', real: false });
+  // the middle of a great room lies far from every lamp: a breath of its own light, or one looks through its door into a black hole
+  if (look.light?.fill !== 0) for (const n of floor.rooms) if (n.r > 9) out.lights.push({ x: n.cx, z: n.cz, y: 7, color: look.light?.fillColor || theme.key?.[0] || '#c8d4ff', power: (look.light?.fill ?? 1) * (n.type === 'boss' ? 0.6 : 0.4), reach: n.r * 0.85, steady: true, real: false });
   // shafts of light in the tall rooms, where the roof is broken: they stand on open ground or fall into the deep
   if (look.light?.shafts !== false) for (const n of floor.rooms) {
     if (n.type !== 'boss' && n.type !== 'gulf' && n.type !== 'lair') continue; const k = n.type === 'boss' ? 3 : n.type === 'gulf' ? 2 : 1;

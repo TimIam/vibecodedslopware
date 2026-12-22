@@ -834,7 +834,7 @@ function drawCompass() {
   cx.setTransform(cv.width / Wd, 0, 0, cv.width / Wd, 0, 0);
   cx.clearRect(0, 0, Wd, Wd);
   cx.save(); cx.translate(Wd / 2, Wd / 2);
-  const dirOf = (wx, wz) => { const a = toScreen(G.hero.x, 0, G.hero.z), b = toScreen(G.hero.x + wx, 0, G.hero.z + wz); const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1; return [dx / l, dy / l]; };
+  const dirOf = (wx, wz) => { const u = 0.5 / (Math.hypot(wx, wz) || 1); wx *= u; wz *= u; const a = toScreen(G.hero.x, 0, G.hero.z), b = toScreen(G.hero.x + wx, 0, G.hero.z + wz); const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1; return [dx / l, dy / l]; };
   const mark = (wx, wz, color, txt) => { const [dx, dy] = dirOf(wx, wz); cx.fillStyle = color; cx.font = 'bold 11px sans-serif'; cx.textAlign = 'center'; cx.fillText(txt, dx * (R - 9), dy * (R - 9) + 4); };
   const scale = R / 30;
   if (G.mode === 'dungeon' && G.floor?.cave) { caves.step(G.floor, G.hero.x, G.hero.z); caves.mini(cx, G.hero.x, G.hero.z, dirOf, scale, R); }

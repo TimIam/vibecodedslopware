@@ -62,9 +62,9 @@ function rockProfile(N, style) {
   if (style === 'built') return (x, y) => (y < 0.12 ? 0.16 : y < 0.16 ? 0.1 : y > 0.93 ? 0.24 : y > 0.86 ? 0.14 : 0) + N(x / 1.1, y * 3, x / 3) * 0.02;
   const k = style === 'mixed' ? 0.72 : 1;
   return (x, y, z) => {
-    const big = N(x / 3.4, y * 0.8, z / 3.4) * 0.62, rib = 0.2 - Math.abs(N(x / 1.5 + 7, y * 0.55, z / 1.5)) * 0.62;      // bulges, and buttresses standing out between hollows
+    const big = N(x / 3.4, y * 0.8, z / 3.4) * 0.8, rib = 0.24 - Math.abs(N(x / 1.5 + 7, y * 0.55, z / 1.5)) * 0.85;      // bulges, and buttresses standing out between hollows
     const hgt = y * 4.2 + N(x / 6, 1, z / 6) * 1.1, bed = hgt / 0.82, st = bed - Math.floor(bed), hard = 0.55 + N(Math.floor(bed) * 3.1, 2, 5) * 0.9;
-    const ledge = (st < 0.72 ? st / 0.72 : (1 - st) / 0.28) * 0.24 * hard;                                                 // beds of harder and softer stone, each leaning out over the last
+    const ledge = (st < 0.72 ? st / 0.72 : (1 - st) / 0.28) * 0.34 * hard;                                                 // beds of harder and softer stone, each leaning out over the last
     const over = Math.max(0, N(x / 5 + 3, 4, z / 5) + 0.25) * 0.75 * clamp((y - 0.5) / 0.3, 0, 1), foot = 0.3 * clamp(1 - y / 0.13, 0, 1);
     return Math.min(y < 0.5 ? 0.34 : 0.34 + (y - 0.5) * 1.6, (big + rib + ledge) * k + over + foot - 0.2 + N(x / 0.6, y * 7, z / 0.6) * 0.07);
   };
@@ -136,7 +136,7 @@ export function createCaveView({ floor, id, theme, add, own, trash, quality = 'h
         for (let q = 0; q < R; q++) {
           const lip = q - rows + 1, y = Math.min(1, q / (rows - 1)); let d = lip > 0 ? last - (built ? 0.3 : 0.2) * lip * (lip > 1 ? 1.25 : 1) : q === 0 ? Math.max(-0.05, push(x, 0, z, along)) : push(x, y, z, along); if (lip === 0) last = d;
           const Y = lip > 0 ? wallH + u + (built ? 0.02 : 0.15 * lip) : y * (wallH + u * y) - (q ? 0 : 0.06);
-          P.push(x + gx * d, Y, z + gz * d); A.push(gx, gz); UV.push(along, Y - Math.min(0, lip > 0 ? d - last : 0)); tc.copy(cLow).lerp(cHi, Math.min(1, y * 1.7)); const m = (1 + N(x / 3, y * 2, z / 3) * 0.2) * (lip >= 0 ? 1.12 : 1); C.push(tc.r * m, tc.g * m, tc.b * m);
+          P.push(x + gx * d, Y, z + gz * d); A.push(gx, gz); UV.push(along, Y - Math.min(0, lip > 0 ? d - last : 0)); tc.copy(cLow).lerp(cHi, Math.min(1, y * 1.7)); const m = (1 + N(x / 3, y * 2, z / 3) * 0.2) * (lip >= 0 ? 1.12 : built ? 1 : clamp(0.86 + d * 0.75, 0.42, 1.3));      /* hollows are dark, what stands out has caught the light and lost its dirt */ C.push(tc.r * m, tc.g * m, tc.b * m);
           if (q === R - 1) { rim.set(outline.key[v], [x + gx * d, Y, z + gz * d, gx, gz]); deep = Math.max(deep, -d); }
         }
         if (i) { const a = base + (i - 1) * R, b = base + i * R; for (let q = 0; q < R - 1; q++) idx.push(a + q, a + q + 1, b + q, b + q, a + q + 1, b + q + 1); }
