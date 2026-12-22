@@ -2,8 +2,11 @@
 // material, js/models.js hands every loaded model to dressSkins, and anything else goes through untouched.
 //   aotd_foil    crumpled kitchen foil: creases from a tile drawn here once, and a room to mirror that is not there, lit by the
 //                light that is. UV0 in metres (u round the sheet, v from the waist to the rim); u < -4 is polished steel instead.
-//   aotd_jelly   glowing brine: lit from inside, bubbles and dill in it. UV0.x says what a vertex is: 0 her skin (COLOR_0's alpha
-//                is the window), 1 the glow seen through it (shells turned inside out), 2 brine behind the seams of a barrel.
+//   aotd_spud    the skin of an old russet potato: netting, pores, peeling, soil in the creases, green where the sun got in, all from
+//                the rest position. UV0.x = 5: something growing on him that is not his skin.
+//   aotd_jelly   glowing brine: lit from inside, bubbles and dill in it. UV0.x says what a vertex is: 0 her skin (with a window in
+//                the belly, front and back), 1 the glow seen through it (shells turned inside out), 2 brine behind the seams of a
+//                barrel, 3 a splash (seen through, bright at the rim), 4 what floats inside her: the deeper in, the more brine is over it.
 import * as THREE from 'three';
 
 const time = { get value() { return performance.now() / 1000 % 3600; } };
@@ -49,31 +52,67 @@ const VERT = ['varying vec2 vSk; varying vec3 vSkP; varying float vSkF;', `vSk =
 const SKINS = {
   aotd_foil: {
     uniforms: () => ({ uSkTile: { value: creases() } }),
-    pars: /* glsl */`uniform sampler2D uSkTile; float skLine = 0.0, skSteel = 0.0;
-      vec3 skRoom(vec3 w) {                                    // a kitchen: dark counter, strip lights, a warm floor
-        float a = atan(w.z, w.x), e = 0.24 + 0.34 * smoothstep(-0.35, 0.75, w.y);
-        e += 0.62 * smoothstep(0.05, 0.30, w.y) * smoothstep(0.62, 0.34, w.y) * smoothstep(-0.15, 0.45, sin(a * 2.0 + 0.7));
-        e += 1.05 * smoothstep(0.80, 0.93, dot(w, normalize(vec3(-0.45, 0.62, 0.64)))) + 0.8 * smoothstep(0.86, 0.95, dot(w, normalize(vec3(0.75, 0.40, 0.52)))) + 0.7 * smoothstep(0.80, 0.95, dot(w, normalize(vec3(0.1, 0.55, -0.83))));
-        return vec3(1.0, 1.0, 1.02) * e + vec3(0.62, 0.34, 0.12) * smoothstep(-0.10, -0.75, w.y) * (0.45 + 0.3 * sin(a * 3.0));
+    pars: NOISE + /* glsl */`uniform sampler2D uSkTile; float skLine = 0.0, skSteel = 0.0;
+      vec3 skRoom(vec3 w) {                                    // a cellar out of focus: dim warm floor, soft pale vault, one lamp. Big quiet shapes, so a fold is one gradient
+        float a = atan(w.z, w.x), e = 0.46 + 0.36 * smoothstep(-0.55, 0.85, w.y) + 0.30 * sin(a * 2.0 + 0.7) * smoothstep(1.0, 0.3, abs(w.y));
+        e += 0.42 * smoothstep(0.55, 0.97, dot(w, normalize(vec3(-0.45, 0.62, 0.64)))) + 0.26 * smoothstep(0.60, 0.97, dot(w, normalize(vec3(0.1, 0.55, -0.83))));
+        return mix(vec3(0.52, 0.40, 0.29), vec3(1.0, 0.985, 0.95), smoothstep(0.25, 0.95, e)) * e;
       }`,
     normal: /* glsl */`
-      skSteel = step(vSk.x, -4.0);
+      skSteel = step(vSk.x, -4.0); vec3 skN0 = normal;
       if (skSteel < 0.5) {
-        vec2 tc = vSk / vec2(1.6, 3.6); vec4 cr = texture2D(uSkTile, tc); vec2 s = (cr.rg - 0.5) * 2.3; skLine = (cr.b - 0.5) * 2.0;
+        vec2 tc = vSk / vec2(2.5, 4.6); vec4 cr = texture2D(uSkTile, tc); vec2 s = (cr.rg - 0.5) * 1.35; skLine = (cr.b - 0.5) * 2.0;
         vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition), a = cross(q1, normal), b = cross(normal, q0); vec2 s0 = dFdx(vSk), s1 = dFdy(vSk);
         vec3 T = a * s0.x + b * s1.x, B = a * s0.y + b * s1.y; float dt = max(dot(T, T), dot(B, B));
         if (dt > 0.0) normal = normalize(normal - (T * s.x + B * s.y) * inversesqrt(dt));
       }`,
     out: /* glsl */`
-      vec3 skL = totalDiffuse / max(diffuseColor.rgb, vec3(0.02)); float skG = dot(skL, vec3(0.3, 0.55, 0.15)); skL = mix(vec3(skG), skL, 0.42) * 0.9 + 0.13;
-      vec3 skW = inverseTransformDirection(reflect(-normalize(vViewPosition), normal), viewMatrix), skE = skRoom(skW);
-      if (skSteel < 0.5) skE = skE * (1.0 + 0.6 * min(skLine, 0.0)) + vec3(0.40, 0.42, 0.45) * max(skLine, 0.0);
-      else skE = mix(skE, vec3(0.42, 0.44, 0.47), 0.35);
-      outgoingLight = diffuseColor.rgb * skL * min(skE * 1.2, vec3(1.45)) + totalSpecular * 0.35 + totalEmissiveRadiance;`,
+      vec3 skL = totalDiffuse / max(diffuseColor.rgb, vec3(0.02)); float skG = dot(skL, vec3(0.3, 0.55, 0.15)); skL = min(mix(vec3(skG), skL, 0.55) * 0.80 + 0.14, vec3(1.0));
+      vec3 skV = -normalize(vViewPosition), skE = skRoom(inverseTransformDirection(reflect(skV, normalize(skN0 + normal * 0.6)), viewMatrix));
+      if (skSteel < 0.5) skE = skE * (1.0 + 0.30 * min(skLine, 0.0)) + vec3(0.58, 0.57, 0.54) * smoothstep(0.18, 0.95, skLine);          // only the ridge of a crease is sharp and white
+      else {
+        float sc = smoothstep(0.80, 0.97, skN(vec3(dot(vSkP, vec3(17.0, 5.0, 9.0)), dot(vSkP, vec3(-70.0, 118.0, 30.0)), 3.0))) + smoothstep(0.84, 0.98, skN(vec3(dot(vSkP, vec3(90.0, 40.0, -66.0)), dot(vSkP, vec3(6.0, -12.0, 9.0)), 8.0)));
+        skE = mix(skE, vec3(0.62, 0.61, 0.60), 0.25) * (0.80 + 0.30 * skN(vSkP * 9.0)) + vec3(0.30) * min(sc, 1.0) + vec3(0.22) * pow(1.0 - max(dot(normal, -skV), 0.0), 2.0);
+      }
+      outgoingLight = diffuseColor.rgb * skL * min(skE * 1.22, vec3(1.5)) + totalSpecular * 0.34 + totalEmissiveRadiance;`,
+  },
+  aotd_spud: {
+    pars: NOISE + /* glsl */`float skH1 = 0.0, skFl = 0.0, skPor = 0.0;
+      float skNet(vec3 p) {                                    // russet netting: a mesh of fine raised corky lines, broken up
+        float a = abs(skN(p * vec3(1.0, 0.45, 1.0)) - 0.5), b = abs(skN(p * vec3(0.7, 1.9, 0.7) + 31.0) - 0.5), c = abs(skN(p * vec3(2.3, 1.9, 2.3) + 57.0) - 0.5);
+        return max(max(smoothstep(0.11, 0.0, a), 0.8 * smoothstep(0.11, 0.0, b)), 0.6 * smoothstep(0.13, 0.0, c));
+      }
+      vec2 skPore(vec3 p) {                                    // a lenticel: x the pale dot, y the dark ring it sits in
+        vec3 i = floor(p), f = fract(p) - 0.5; float h = skH(i + 0.5); if (h > 0.55) return vec2(0.0);
+        f -= (vec3(fract(h * 13.1), fract(h * 31.7), fract(h * 57.3)) - 0.5) * 0.5; float d = length(f * vec3(1.0, 1.7, 1.0)) / (0.10 + 0.13 * fract(h * 7.3)); return vec2(smoothstep(0.85, 0.45, d), smoothstep(1.7, 1.0, d));
+      }`,
+    colour: /* glsl */`
+      if (vSk.x < 4.0) {
+        float lum = dot(vColor.rgb, vec3(0.3, 0.55, 0.15)), peelC = smoothstep(0.40, 0.62, lum) * smoothstep(0.9, 1.6, vColor.r / max(vColor.b * 1.5, 0.02));       // where the paint says he is already peeled there is no skin to draw
+        float net = skNet(vSkP * 23.0) * smoothstep(0.25, 0.70, skN(vSkP * 2.1 + 5.0) + 0.12); vec2 po = skPore(vSkP * 9.0);
+        float fl = skN(vSkP * 2.5 + 91.0) + 0.20 * (skN(vSkP * 13.0) - 0.5); skFl = smoothstep(0.835, 0.862, fl); float curl = smoothstep(0.77, 0.835, fl) * (1.0 - skFl);
+        net *= 1.0 - peelC; po *= 1.0 - peelC; skFl *= 1.0 - peelC;
+        diffuseColor.rgb *= 0.80 + 0.42 * skN(vSkP * vec3(5.0, 3.0, 5.0) + 3.0);                                       // blotches
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.42, 1.36, 1.26) + vec3(0.030, 0.022, 0.012), 0.78 * net);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.45, 0.8 * po.y); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.42, 0.20), 0.85 * po.x);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.38, 0.85 * curl); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.66, 0.47, 0.20) * (0.80 + 0.35 * skN(vSkP * 21.0)), 0.92 * skFl);
+        float soil = smoothstep(0.62, 0.30, skN(vSkP * 6.5 + 80.0) + 1.6 * lum + 0.10 * vSkP.y); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.055, 0.030, 0.016) * (0.7 + 0.8 * skN(vSkP * 40.0)), 0.60 * soil);
+        skH1 = 0.40 * net - 0.45 * po.y + 0.5 * po.x + 0.35 * curl - 0.35 * skFl + 0.45 * skN(vSkP * 17.0); skPor = 1.0;
+      }`,
+    rough: 'if (skPor > 0.5) roughnessFactor = clamp(mix(0.93, 0.58, smoothstep(0.30, 0.55, dot(vColor.rgb, vec3(0.3, 0.55, 0.15)))) - 0.18 * skFl, 0.3, 1.0); else roughnessFactor = 0.55;',
+    normal: /* glsl */`
+      if (skPor > 0.5) {
+        vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition), r1 = cross(q1, normal), r2 = cross(normal, q0); float dt = dot(q0, r1), px = length(q0) + length(q1); vec2 dh = vec2(dFdx(skH1), dFdy(skH1)) * 0.009 * smoothstep(0.024, 0.005, px);
+        normal = normalize(abs(dt) * normal - sign(dt) * (dh.x * r1 + dh.y * r2));
+      }`,
+    out: 'outgoingLight -= 0.5 * totalSpecular;',
   },
   aotd_jelly: {
     uniforms: () => ({ uSkT: time }),
-    pars: NOISE + /* glsl */`uniform float uSkT; vec3 skGlow = vec3(0.0); float skIn = 0.0;
+    pars: NOISE + /* glsl */`uniform float uSkT; const vec3 skBC = vec3(0.0, 2.40, 0.08), skBR = vec3(1.09, 0.64, 1.09);       // her belly (glTF axes)
+      float skWindow(vec3 p, float g) {                        // the window, front and back: an oval whose edge the rolled lip follows. 1 inside, 0 outside, g how soft
+        vec3 q = p - skBC; float az = atan(q.x, abs(q.z)); return smoothstep(1.0 + g, 1.0 - g, length(vec2(az / 1.02, (q.y - 0.02) / 0.345)));
+      }
       vec4 skBits(vec3 p) {                                    // one bubble (or a frond of dill) to a cell: rgb what it adds, a how much it hides
         vec3 i = floor(p), f = fract(p) - 0.5; float h = skH(i + 0.5), r = 0.07 + 0.15 * fract(h * 7.3); f -= (vec3(fract(h * 13.1), fract(h * 31.7), fract(h * 57.3)) - 0.5) * (1.0 - 2.0 * r);
         if (h < 0.42) { float d = length(f) / r; return vec4(vec3(0.72, 0.85, 0.30) * (smoothstep(0.66, 0.9, d) * smoothstep(1.06, 0.94, d) * 0.22 + smoothstep(0.34, 0.1, length(f / r - vec3(-0.35, 0.45, 0.35)))), 0.0); }
@@ -81,20 +120,35 @@ const SKINS = {
         return vec4(0.0);
       }`,
     colour: /* glsl */`if (vSk.x < 0.5) { float n = skN(vSkP * 3.1); diffuseColor.rgb *= 0.82 + 0.36 * n; }`,
-    rough: 'roughnessFactor = mix(0.07, 0.46, smoothstep(0.35, 0.75, skN(vSkP * vec3(4.6, 4.6, 2.2) + 7.0)));',
+    rough: 'roughnessFactor = vSk.x > 3.5 ? 0.6 : vSk.x > 2.5 ? 0.12 : mix(0.09, 0.50, smoothstep(0.35, 0.75, skN(vSkP * vec3(4.6, 4.6, 2.2) + 7.0)));',
     out: /* glsl */`
-      float skV = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), skBeat = 1.0 + 0.10 * sin(uSkT * 2.1) + 0.05 * sin(uSkT * 5.3 + 1.0) + vSkF;
-      if (vSk.x > 0.5) {                                       // the light itself
-        float k = vSk.x > 1.5 ? smoothstep(0.12, 0.95, skV) * (0.38 + 0.85 * smoothstep(0.2, 0.8, skN(vec3(vSkP.xz * 3.4, vSkP.y * 2.2 - uSkT * 0.35)))) * smoothstep(1.75, 0.85, vSkP.y) : pow(skV, 1.45) * (0.86 + 0.28 * skN(vec3(vSkP.xz * 2.0, vSkP.y * 2.0 - uSkT * 0.3)));
-        outgoingLight = mix(vec3(0.09, 0.19, 0.008), vec3(0.98, 0.93, 0.16), clamp(k, 0.0, 1.0)) * (0.72 * skBeat);
+      float skV = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), skBeat = 1.0 + 0.10 * sin(uSkT * 2.1) + 0.05 * sin(uSkT * 5.3 + 1.0) + max(vSkF, -0.5);
+      vec3 skDeep = vec3(0.020, 0.060, 0.004), skMid = vec3(0.30, 0.42, 0.015), skCore = vec3(1.25, 0.98, 0.20);
+      if (vSk.x > 3.5) {                                       // afloat in her: soft light, no shine, and brine between it and you
+        float in_ = 1.0 - clamp(vSkF, 0.0, 1.0), e = length((vSkP - skBC) / skBR), dp = clamp((0.98 - e) / 0.55, 0.0, 1.0), low = smoothstep(2.50, 2.12, vSkP.y); vec3 lit = diffuseColor.rgb * (0.55 + 0.75 * skV);
+        lit += skCore * 0.20 * pow(1.0 - skV, 2.5) * in_;                                                                    // the light behind comes round the edge
+        lit = mix(lit, lit * vec3(0.62, 0.72, 0.28), in_ * dp); lit = mix(lit, skMid * 1.15 * skBeat, in_ * clamp(0.44 * dp + 0.55 * low, 0.0, 0.72));
+        outgoingLight = mix(outgoingLight, lit, in_); diffuseColor.a = 1.0;
+      } else if (vSk.x > 2.5) {                                // a splash: thin in the middle, thick and bright where it turns away from you
+        float edge = pow(1.0 - skV, 1.6);
+        outgoingLight = mix(skMid * 1.1, vec3(0.86, 0.95, 0.36), clamp(edge + 0.55 * smoothstep(0.35, 0.95, vColor.g), 0.0, 1.0)) * (0.62 + 0.45 * dot(totalDiffuse / max(diffuseColor.rgb, vec3(0.05)), vec3(0.33))) + totalSpecular * 1.4;
+        diffuseColor.a = clamp(0.46 + 0.50 * edge + 0.35 * smoothstep(0.45, 0.95, vColor.g), 0.0, 0.94);
+      } else if (vSk.x > 0.5) {                                // the light itself
+        float k = vSk.x > 1.5 ? smoothstep(0.12, 0.95, skV) * (0.38 + 0.85 * smoothstep(0.2, 0.8, skN(vec3(vSkP.xz * 3.4, vSkP.y * 2.2 - uSkT * 0.35)))) * smoothstep(1.75, 0.85, vSkP.y) : pow(skV, 2.1) * (0.80 + 0.40 * skN(vec3(vSkP.xz * 2.0, vSkP.y * 2.0 - uSkT * 0.3))) * mix(0.55, 1.0, smoothstep(1.95, 2.45, vSkP.y));
+        k = clamp(k, 0.0, 1.0); outgoingLight = mix(mix(skDeep, skMid, smoothstep(0.0, 0.42, k)), skCore, smoothstep(0.24, 0.85, k)) * skBeat;
+        if (vSk.x < 1.5) { vec4 b = skBits(vSkP * vec3(3.4, 3.4, 3.4) - vec3(0.0, uSkT * 0.55, 0.0)); outgoingLight += b.rgb * 0.7; }                 // bubbles going up, far side
         diffuseColor.a = 1.0;
       } else {
-        vec3 up = inverseTransformDirection(normal, viewMatrix); vec4 bits = skBits(vSkP * 4.3);
-        float heart = smoothstep(1.75, 0.25, distance(vSkP, vec3(0.0, 2.35, 0.0)));              // how near the glowing belly this bit of her is (glTF axes: y up)
-        outgoingLight = outgoingLight * (0.44 + 0.60 * smoothstep(-0.70, 0.75, up.y)) * (1.0 - 0.6 * bits.a) + bits.rgb * dot(totalDiffuse, vec3(0.5)) * skV;
-        outgoingLight += vec3(0.62, 0.80, 0.07) * vColor.rgb * skBeat * (0.20 * heart + 0.03) * (0.35 + pow(skV, 2.0));
-        outgoingLight += vec3(0.50, 0.68, 0.10) * pow(1.0 - skV, 3.0) * dot(totalDiffuse, vec3(0.45));            // light bends round the edge of her
-        diffuseColor.a = mix(1.0, diffuseColor.a, smoothstep(0.26, 0.66, skV));                      // seen aslant, brine is thick
+        vec3 up = inverseTransformDirection(normal, viewMatrix); float win = skWindow(vSkP, 0.10) * step(0.78, length((vSkP - skBC) / skBR)) * step(length((vSkP - skBC) / skBR), 1.22), rim = skWindow(vSkP, 0.34);
+        vec4 bits = skBits(vSkP * 4.3), rise = skBits(vSkP * vec3(5.2, 5.2, 5.2) - vec3(0.0, uSkT * 0.9, 0.0));
+        float heart = smoothstep(1.35, 0.25, distance(vSkP, skBC));                               // how near the glowing belly this bit of her is
+        outgoingLight = outgoingLight * (0.40 + 0.50 * smoothstep(-0.70, 0.75, up.y)) * (1.0 - 0.6 * bits.a) + bits.rgb * dot(totalDiffuse, vec3(0.4)) * skV;
+        outgoingLight += vec3(0.62, 0.74, 0.07) * vColor.rgb * skBeat * (0.16 * heart + 0.02) * (0.35 + pow(skV, 2.0));
+        outgoingLight += vec3(0.50, 0.68, 0.10) * pow(1.0 - skV, 3.0) * dot(totalDiffuse, vec3(0.40));            // light bends round the edge of her
+        float dn = smoothstep(0.35, 0.62, inverseTransformDirection(normalize(vViewPosition), viewMatrix).y) * skWindow(vSkP, 0.50);          // from high up the glass is seen edge on: there it is lit from within instead
+        float hz = smoothstep(2.52, 2.10, vSkP.y), aw = clamp(0.10 + 0.42 * hz * (0.6 + 0.6 * skN(vec3(vSkP.xz * 3.0, vSkP.y * 4.0 - uSkT * 0.12))) + 0.75 * pow(1.0 - skV, 1.5) + 0.55 * (1.0 - skWindow(vSkP, 0.42)) + 0.85 * smoothstep(2.56, 2.74, vSkP.y), 0.0, 0.97);
+        vec3 glass = mix(mix(skMid * 0.95, skDeep * 1.6, clamp(pow(1.0 - skV, 1.2) + 0.75 * (1.0 - skWindow(vSkP, 0.42)) + 0.35 * smoothstep(2.56, 2.74, vSkP.y), 0.0, 1.0)), skCore * 0.62, 0.30 * hz * skV) * skBeat + totalSpecular * 0.9 + rise.rgb * 0.55 * skV; aw *= 1.0 - 0.38 * dn; glass += skCore * 0.55 * dn * skBeat;
+        outgoingLight = mix(outgoingLight, glass, win); diffuseColor.a = mix(1.0, clamp(aw + dot(rise.rgb, vec3(0.3)), 0.0, 1.0), win);
       }`,
   },
 };
@@ -104,11 +158,11 @@ const done = new WeakSet();
 export function dressSkins(root) {
   root.traverse(o => {
     const m = o.isMesh && !Array.isArray(o.material) ? o.material : null, k = m && SKINS[m.name];
-    if (!k || done.has(m) || !m.isMeshStandardMaterial || !o.geometry.attributes.uv) return;
+    if (!k || done.has(m) || !m.isMeshStandardMaterial ) return;
     done.add(m);
-    if (m.transparent) m.depthWrite = true;                 // all of her but the window is solid
+    if (m.transparent) { m.depthWrite = true; o.renderOrder = 3; }     // all of her but the window is solid, and she is drawn after the rings on the floor
     m.onBeforeCompile = s => {
-      Object.assign(s.uniforms, k.uniforms());
+      Object.assign(s.uniforms, k.uniforms?.() || {});
       s.vertexShader = after(after(s.vertexShader, 'common', VERT[0]), 'skinning_vertex', VERT[1]);
       let f = after(s.fragmentShader, 'common', VERT[0] + '\n' + k.pars);
       f = after(f, 'color_fragment', k.colour); f = after(f, 'roughnessmap_fragment', k.rough); f = after(f, 'normal_fragment_maps', k.normal);
