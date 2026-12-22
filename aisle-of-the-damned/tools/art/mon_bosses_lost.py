@@ -175,6 +175,48 @@ def bigtag(m, top, bone, d, w, h, lines, col=MANILA, string=0.2, side=(1, 0, 0),
     return F
 
 
+def reach(m, p, up, lo, tip, goal, Rf, pole):
+    """Two-bone arm: turn up and lo so that the tip bone sits at goal (world) with rotation Rf (world), the elbow toward pole.
+    The tip never leaves the arm: a goal out of reach is simply not reached. Returns how far off it is."""
+    A, B, C_ = (m.bones[k][0] for k in (up, lo, tip)); par = m.bones[up][1]; Mp = _wm(m, p, par); Rp = Mp.to_3x3().normalized(); T_ = Mp.inverted() @ V(goal) + m.bones[par][0]
+    a, b_ = B - A, C_ - B; la, lb = a.length, b_.length; d = T_ - A; dist = max(abs(la - lb) + 0.02, min((la + lb) * 0.995, d.length)); dn = d.normalized(); q = Rp.transposed() @ V(pole); q = (q - dn * q.dot(dn)).normalized()
+    ca = max(-1.0, min(1.0, (la * la + dist * dist - lb * lb) / (2 * la * dist))); K = dn * la * ca + q * la * math.sqrt(1 - ca * ca); E = dn * dist
+
+    def Fm(x, n):
+        x = x.normalized(); n = (n - x * n.dot(x)).normalized(); return Matrix((x, n, x.cross(n))).transposed()
+    n0, n1 = a.cross(b_), K.cross(E - K); R1 = Fm(K, n1) @ Fm(a, n0).transposed(); R2 = Fm(E - K, n1) @ Fm(b_, n0).transposed()
+    p[up] = P(rot=_eul(R1)); p[lo] = P(rot=_eul(R1.transposed() @ R2)); p[tip] = P(rot=_eul((Rp @ R2).transposed() @ Rf)); return (d - E).length
+
+
+def check(m, grips, soles, speed, floor=0.035):
+    """What a still cannot show, measured on the frames as they are baked. grips = [(bone a, bone b, point)]: a point both
+    bones must agree on in every clip but death. soles = {bone: [points]}: a point that stands on the floor in the move
+    clip must stay where it was put while the monster travels at speed (m/s)."""
+    from monlib import _clip_frames
+    def posed(c, i, n):
+        q = {k: list(v) for k, v in m.pose_at(c, i / (n - 1)).items()}
+        for b_, d in m._lift[c][i].items():
+            o = q.setdefault(b_, P()); o[0] += d[0]; o[1] += d[1]; o[2] += d[2]
+        return q
+    at_ = lambda q, b_, x: _wm(m, q, b_) @ (V(x) - m.bones[b_][0]); worst = {}
+    for c, (dur, fn, loop) in m.clips.items():
+        n = _clip_frames(dur, 30)
+        for i in range(n if c != 'death' and grips else 0):
+            q = posed(c, i, n)
+            for a, b_, x in grips:
+                worst[c] = max(worst.get(c, 0), (at_(q, a, x) - at_(q, b_, x)).length)
+    dur = m.clips['move'][0]; n = _clip_frames(dur, 30); slip = {}; lows = {}
+    for b_, pts in soles.items():
+        w = [[at_(posed('move', i, n), b_, x) for x in pts] for i in range(n)]; run = 0; most = 0; lows[b_] = min(p.z for r_ in w for p in r_)
+        for i in range(1, n):
+            k = min(range(len(pts)), key=lambda k: w[i][k].z + w[i - 1][k].z); a, c = w[i - 1][k], w[i][k]
+            run = run + math.hypot(c.x - a.x, c.y - a.y - speed * dur / (n - 1)) if max(a.z, c.z) < floor else 0; most = max(most, run)
+        slip[b_] = most
+    print('MON check %s  grip %s  slip per step %s  lowest %s' % (m.name, {k: round(v, 3) for k, v in worst.items()}, {k: round(v, 3) for k, v in slip.items()}, {k: round(v, 3) for k, v in lows.items()}))
+    if max(list(worst.values()) + [0]) > 0.08 or max(slip.values()) > 0.10:
+        raise RuntimeError(m.name + ': something came apart or a foot slides, see the line above')
+
+
 # ------------------------------------------------------------------ boss_odd_sock
 # Half of a pair. Somebody lost it in the year of the First Sale, the other one was found, and nobody told it. From the
 # chest up it is still wool, with the knuckles of the hand that used to wear it pushing up behind two buttons that never
@@ -537,12 +579,12 @@ def boss_heap_of_unclaimed(m):
     for k, sx in (('L', 1), ('R', -1)):
         m.bone('door' + k, (sx * 0.82, -1.22, 1.9), 'ward'); m.bone('leg' + k, (sx * 0.98, 0.10, 0.98), 'body')
     m.bone('t1', (0.04, -0.95, 1.38), 'ward'); m.bone('t2', (0.06, -1.62, 1.24), 't1'); m.bone('t3', (0.10, -1.92, 0.80), 't2'); m.bone('glim', (0, -0.62, 1.16), 'ward')
-    m.bone('stL', (0.92, 0.20, 2.75), 'top'); m.bone('eyeL', (0.92, -0.72, 3.62), 'stL'); m.bone('lidL', (0.90, -0.99, 3.52), 'eyeL'); m.bone('bulbL', (0.90, -0.98, 3.56), 'eyeL')
-    m.bone('stR', (-0.95, 0.10, 2.70), 'top'); m.bone('stR2', (-1.42, 0.0, 3.28), 'stR'); m.bone('eyeR', (-0.92, -0.70, 3.36), 'stR2'); m.bone('lidR', (-0.90, -0.93, 3.26), 'eyeR'); m.bone('bulbR', (-0.90, -0.94, 3.28), 'eyeR')
+    m.bone('stL', (0.92, 0.20, 2.75), 'top'); EC = {'L': V((0.93, -1.17, 3.56)), 'R': V((-0.93, -1.11, 3.30))}; ED = {'L': V((0.17, -1, 0.62)).normalized(), 'R': V((-0.20, -1, 0.56)).normalized()}; m.bone('eyeL', (0.92, -0.74, 3.62), 'stL'); m.bone('lidL', EC['L'] - ED['L'] * 0.03, 'eyeL'); m.bone('bulbL', EC['L'] - ED['L'] * 0.03, 'eyeL')
+    m.bone('stR', (-0.95, 0.10, 2.70), 'top'); m.bone('stR2', (-1.42, 0.0, 3.28), 'stR'); m.bone('eyeR', (-0.92, -0.70, 3.36), 'stR2'); m.bone('lidR', EC['R'] - ED['R'] * 0.03, 'eyeR'); m.bone('bulbR', EC['R'] - ED['R'] * 0.03, 'eyeR')
     m.bone('bear', (0.0, -0.40, 3.12), 'top'); m.bone('bhead', (0.0, -0.42, 3.62), 'bear'); m.bone('barmL', (0.2, -0.48, 3.48), 'bear'); m.bone('barmR', (-0.2, -0.48, 3.48), 'bear')
     m.bone('tree', (0.42, 0.95, 2.9), 'top'); m.bone('brol', (-0.95, 1.0, 2.7), 'top')
     m.bone('armL', (1.30, 0.25, 2.25), 'body'); m.bone('foreL', (2.02, -0.02, 1.72), 'armL'); m.bone('handL', (2.02, -0.72, 1.55), 'foreL'); m.bone('fg1', (1.86, -0.95, 1.52), 'handL'); m.bone('fg2', (2.24, -0.95, 1.52), 'handL')
-    m.bone('armR', (-1.30, 0.25, 2.25), 'body'); m.bone('foreR', (-2.00, -0.02, 1.62), 'armR'); m.bone('fistR', (-2.10, -0.80, 1.05), 'foreR'); m.bone('tag', (0.62, -1.42, 0.0 + 1.02), 'ward')
+    m.bone('armR', (-1.30, 0.25, 2.25), 'body'); m.bone('foreR', (-2.06, 0.12, 1.66), 'armR'); GRIP = V((-2.16, -0.86, 0.95)); m.bone('fistR', GRIP, 'foreR'); m.bone('tag', (0.62, -1.42, 0.0 + 1.02), 'ward')
 
     # ---- the clothes in the middle, and what they are stuffed into
     LUMP = [((0, 0.60, 1.55), (1.20, 0.95, 0.85), PLUM, 'body'), ((0.95, 0.35, 1.35), (0.62, 0.66, 0.55), NAVY, 'body'), ((-0.95, 0.40, 1.30), (0.62, 0.66, 0.55), TEAL, 'body'), ((0.15, 1.20, 1.20), (0.85, 0.55, 0.60), CORAL, 'body'),
@@ -591,11 +633,22 @@ def boss_heap_of_unclaimed(m):
         m.sheet(lambda u, v, x=x, z=z: V((x + (u - 0.5) * (0.20 + 0.12 * v), -0.80 + 0.05 * math.sin(u * 9 + v * 3), 2.50 - (2.50 - z) * v)), 5, 3, 0.05, c, 'ward', mat='srfw_cloth')
     m.cyl((-W2 + 0.08, -0.98, 2.64), (W2 - 0.08, -0.98, 2.64), 0.03, BRS, 'ward', n=6, mat='gloss')
     BONE_ = C('#f7edd2')
-    for i, x in enumerate((-0.63, -0.33, 0.0, 0.32, 0.63)):                                          # the upper teeth: hangers, filed
-        q = (1.05, 1.0, 1.22, 0.96, 1.10)[i]; y = -1.04 - 0.05 * (i % 2); top = V((x, y, 2.70))
+    for i, x in enumerate((-0.63, -0.33, 0.0, 0.32, 0.63)):                                          # the upper teeth: hangers, filed, no two the same and two of them broken
+        L = (0.80, 0.98, 1.08, 0.70, 0.90)[i]; q = (0.98, 0.92, 1.12, 0.94, 1.02)[i]; tl = rad((5, -4, 2, 6, -7)[i]); chip = (None, None, 1, -1, None)[i]; top = V((x, -1.05 - 0.05 * (i % 2), 2.70)); G_ = lambda a_, z, y=0.0: top + V((a_ * math.cos(tl) + z * math.sin(tl), y, z * math.cos(tl) - a_ * math.sin(tl) * 0.5))
         m.tube([top + V((0, 0, 0.02)), top + V((0.04, 0, -0.02)), top + V((0, 0, -0.10))], 0.016, STEEL, 'ward', fuse=None, mat='gloss', n=4, sub=1)
-        pc = m.fin([top + V((a_ * q, 0, b_ * q)) for a_, b_ in ((0.0, -0.07), (0.17, -0.17), (0.175, -0.24), (0.09, -0.46), (0.0, -0.80), (-0.09, -0.46), (-0.175, -0.24), (-0.17, -0.17))], 0.075, BONE_, 'ward', mat='gloss', thr=30)
-        pc['vc'] = [mix(BONE_, C('#a8764a'), min(1, max(0, 0.95 - (top.z - v.z) / 0.24))) for v in pc['v']]
+        side = lambda sg: [(sg * a_ * q, z) for a_, z in ((0.17, -0.17), (0.178, -0.25), (0.135, -0.25 - (L - 0.25) * 0.34), (0.080, -0.25 - (L - 0.25) * 0.66))]; tip = [(0.0, -L)] if not chip else [(0.052 * chip, -L * 0.80), (0.012 * chip, -L * 0.74), (-0.030 * chip, -L * 0.91), (-0.068 * chip, -L * 0.72)]
+        ring = [(0.0, -0.07)] + side(1) + (tip[::-1] if chip == -1 else tip) + side(-1)[::-1]; ridge = [(0.0, -0.14), (0.012, -0.30), (-0.006, -L * 0.62), (0.0, -L * (0.90 if not chip else 0.70))]; n = len(ring)
+        vs = [G_(*p) for p in ring] + [G_(a_, z, -d_) for (a_, z), d_ in zip(ridge, (0.035, 0.072, 0.055, 0.012 if not chip else 0.045))] + [G_(a_, z, 0.045) for a_, z in ridge]; fs = []
+        near = [min(range(4), key=lambda k: abs(ridge[k][1] - (ring[j][1] + ring[(j + 1) % n][1]) / 2)) for j in range(n)]
+        for o in (n, n + 4):
+            tri = [(j, (j + 1) % n, o + near[j]) for j in range(n)]
+            for j in range(n):                                        # close the fan where the nearest ridge point changes
+                k0, k1 = near[j], near[(j + 1) % n]; st = 1 if k1 > k0 else -1
+                tri += [((j + 1) % n, o + k + st, o + k) for k in range(k0, k1, st)] if k0 != k1 else []
+            for f_ in tri:
+                nn = (vs[f_[1]] - vs[f_[0]]).cross(vs[f_[2]] - vs[f_[0]]); fs.append(f_ if (nn.y < 0) == (o == n) else f_[::-1])
+        tone = lambda v: mix(mix(C('#7a4a1c'), C('#e2b45c'), ease((top.z - 0.08 - v.z) / 0.24)), C('#fff8e6'), ease((top.z - 0.26 - v.z) / (L * 0.42)))
+        raw(m, vs, fs, BONE_, 'ward', 'gloss', 22, aok=0.22, vc=[mix(tone(v), C('#a87a48'), 0.35 if j < n and 0 < j < n - 1 else 0.0) for j, v in enumerate(vs)])
     for i, x in enumerate((-0.68, -0.46, -0.24, 0.32, 0.52, 0.70)):                                     # the lower ones: coat hooks, broken off sharp
         z = (0.40, 0.56, 0.38, 0.40, 0.58, 0.42)[i]; c = (BONE_, BRS)[i % 2]; m.cyl((x, -1.25, 1.12), (x, -1.25, 1.17), 0.085, dark(c, 0.7), 'ward', n=7, mat='gloss' if i % 2 else 'srfw_timber'); m.tube([(x, -1.25, 1.14), (x, -1.33, 1.14 + z * 0.35), (x, -1.27, 1.14 + z * 0.72), (x, -1.15, 1.14 + z)], [0.072, 0.066, 0.042, 0.006], c, 'ward', fuse=None, mat='gloss' if i % 2 else 'srfw_timber', n=6, sub=2)
     for k, sx in (('L', 1), ('R', -1)):                                                                 # doors
@@ -609,8 +662,15 @@ def boss_heap_of_unclaimed(m):
             m.ball((sx * 0.09, Y0 - 0.15, 1.94), 0.06, BRS, bn, mat='gloss', sub=1)
             if k == 'L':                                                                                # the mirror
                 tb(c + V((0, 0.05, 0)), (0.62, 0.05, 1.24), BRS, bn, bevel=0.03); m.bx(c + V((0, 0.08, 0)), (0.50, 0.012, 1.10), C('#a9d4e6'), bn, mat='gloss', bevel=0.0, vc=lambda v: mix(C('#5f86b8'), C('#e4f6fb'), min(1, max(0, 0.5 + (v.x - 0.42) + (v.z - 1.94) * 0.6))))
-                for a, b_ in (((0.30, 2.30), (0.46, 2.02)), ((0.46, 2.02), (0.40, 1.78)), ((0.46, 2.02), (0.62, 1.90)), ((0.46, 2.02), (0.60, 2.22))):
-                    q, w_ = V((a[0], Y0 + 0.040, a[1])), V((b_[0], Y0 + 0.040, b_[1])); m.cone(q, w_, 0.008, 0.012, C('#38507a'), bn, n=3, mat='gloss')
+                O_ = (0.45, 2.02); FA = [(18, 0.24), (52, 0.42), (97, 0.40), (131, 0.31), (168, 0.23), (212, 0.29), (251, 0.47), (287, 0.40), (326, 0.27)]; Y_ = Y0 + 0.0385; pt_ = lambda a_, r_, y=0.0: V((min(0.660, max(0.180, O_[0] + r_ * math.cos(rad(a_)))), Y_ + y, min(2.48, max(1.40, O_[1] + r_ * math.sin(rad(a_))))))
+                face = lambda vs, c_: raw(m, vs, [tuple(range(len(vs))) if (vs[1] - vs[0]).cross(vs[2] - vs[0]).y > 0 else tuple(range(len(vs)))[::-1]], c_, bn, 'gloss', 30, aok=0.1)
+                for (a0, a1), rr, c_ in (((52, 97), (0.30, 0.31), C('#f4fdff')), ((212, 251), (0.25, 0.33), C('#4d6fa6')), ((287, 326), (0.24, 0.20), C('#cfe6f2'))):       # bits that have moved and catch another light
+                    face([pt_(a0 + 3, 0.07), pt_(a0 + 2, rr[0]), pt_((a0 + a1) / 2, max(rr) * 0.93), pt_(a1 - 2, rr[1]), pt_(a1 - 3, 0.07)], c_)
+                for i, (a_, L) in enumerate(FA):                                                       # where something hit it: a star of thin lines
+                    a2 = a_ + (9, -7, 6, -10, 8, -6, 7, -8, 10)[i]; p0, p1, p2 = pt_(a_, 0.012, 0.002), pt_(a2, L * 0.5, 0.002), pt_(a_, L, 0.002); d_ = (p1 - p0).normalized(); w_ = V((d_.z, 0, -d_.x))
+                    face([p0 + w_ * 0.011, p1 + w_ * 0.006, p1 - w_ * 0.006, p0 - w_ * 0.011], C('#22365c')); face([p1 + w_ * 0.006, p2, p1 - w_ * 0.006], C('#22365c'))
+                for i, r_ in enumerate((0.115, 0.10, 0.125, 0.105, 0.12)):                            # and the ring round it, not quite joined up
+                    a0, a1 = FA[(i * 2) % 9][0], FA[(i * 2 + 1) % 9][0] + (360 if (i * 2 + 1) % 9 < (i * 2) % 9 else 0); face([pt_(a0, r_ + 0.006, 0.002), pt_(a1, r_ * 0.9 + 0.003, 0.002), pt_(a1, r_ * 0.9 - 0.003, 0.002), pt_(a0, r_ - 0.004, 0.002)], C('#22365c'))
             for z in (0.5, -0.5):
                 m.cyl((sx * 0.85, Y0 - 0.09, 1.94 + z - 0.08), (sx * 0.85, Y0 - 0.09, 1.94 + z + 0.08), 0.03, BRS, bn, n=6, mat='gloss')
 
@@ -628,9 +688,10 @@ def boss_heap_of_unclaimed(m):
     def pole(pts, bones, r=0.045, col=BRS):
         for (a, b_), bn in zip(zip(pts, pts[1:]), bones):
             m.cyl(a, b_, r, col, bn, n=7, mat='gloss'); m.ball(b_, r * 1.7, light(col, 0.15), bn, mat='gloss', sub=1)
-    pole([(0.92, 0.25, 2.55), (1.02, 0.22, 3.10), (1.02, -0.05, 3.62), (0.93, -0.50, 3.68)], ['stL'] * 3)
+    pole([(0.92, 0.25, 2.55), (1.02, 0.22, 3.10), (1.02, -0.05, 3.62), (0.92, -0.72, 3.40)], ['stL'] * 3)
     def eye_(k, c, d, R, col, col2, pleat, pup, tilt):
-        c = V(c); d = V(d).normalized(); F = _frame(d, (tilt, 0, 1)); bn = 'eye' + k; n = 24 if pleat else 16; L = R * (1.15 if pleat else 0.95)
+        c = V(c); d = V(d).normalized(); F = _frame(d, (tilt, 0, 1)); bn = 'eye' + k; b0 = c - d * 0.03; gz = V((-0.16 if k == 'L' else 0.18, -1, 0.10)).normalized()        # the lamp is tipped up to the room, the eye in it looks at you
+        n = 24 if pleat else 16; L = R * (1.15 if pleat else 0.95)
         prof = (lambda v: 0.52 + 0.48 * v ** 0.9) if pleat else (lambda v: 0.25 + 0.75 * math.sin(math.pi / 2 * min(1, v * 1.02)) ** 0.8)
         pc = m.sheet(lambda u, v: c + F @ V((math.cos(math.tau * u) * R * prof(v) * (1 + (0.035 if pleat and int(round(u * n)) % 2 else 0)), math.sin(math.tau * u) * R * prof(v) * (1 + (0.035 if pleat and int(round(u * n)) % 2 else 0)), L * (v - 1))), n, 4, 0.035, col, bn, closed=True, mat='srfw_cloth' if pleat else 'gloss', thr=60, back=1.0, flip=False,
                      vc=lambda u, v: col2 if v > 0.95 or v < 0.05 else mix(col, col2, 0.25 * (int(round(u * n)) % 2)) if pleat else mix(dark(col, 0.7), light(col, 0.12), v))
@@ -641,16 +702,16 @@ def boss_heap_of_unclaimed(m):
         else:
             m.torus(c, R * 1.0, 0.03, light(col2, 0.2), bn, rot=F, mat='gloss', n=18, m=5)
         m.ball(c - d * 0.03, R * 0.74, BULB, 'bulb' + k, mat='glow', sub=3)
-        pc = m.lathe([(0, 0.05), (pup * 0.9, 0.012), (pup, -0.05), (pup * 0.9, -0.12), (0, -0.14)], DARK, bn, base=c + d * R * 0.80 + V(((-0.05 if k == 'L' else 0.05), 0, -0.02)), axis=d, n=12, mat='gloss', thr=180)
+        pc = m.lathe([(0, 0.05), (pup * 0.9, 0.012), (pup, -0.05), (pup * 0.9, -0.12), (0, -0.14)], DARK, bn, base=b0 + gz * (R * 0.74 + 0.03), axis=gz, n=16, mat='gloss', thr=180); m.ball(b0 + gz * (R * 0.74 + 0.065) + V((pup * 0.35, 0, pup * 0.42)), pup * 0.20, C('#ffffff'), bn, mat='gloss', sub=1)
         # the lids: the shade's own lining, drawn down when it does not like you (their own bones, clear of the bulb at any size)
         with m.st(aok=0.5):
-            m.lathe([(R * 0.80 * math.sin(rad(64)), R * 0.80 * math.cos(rad(64)))] + [(R * k_ * math.sin(rad(a)), R * k_ * math.cos(rad(a))) for a, k_ in ((66, 0.93), (58, 0.91), (42, 0.90), (22, 0.90), (0, 0.90))], dark(col, 0.62), 'lid' + k, base=c - d * 0.03, axis=F @ V((0.0, 1.0, 0.10)), n=16, mat='srfw_cloth' if pleat else 'gloss', thr=60)
-    eye_('L', (0.90, -1.02, 3.52), (-0.06, -1, 0.34), 0.52, C('#f6dfa8'), CORAL, True, 0.15, 0.30)
-    m.rope([(1.14, -1.04, 3.30), (1.15, -1.06, 3.12), (1.14, -1.06, 2.98)], 0.014, BRS, 'eyeL', n=4); m.ball((1.14, -1.06, 2.94), 0.04, BRS, 'eyeL', mat='gloss', sub=1)
+            m.lathe([(R * 0.80 * math.sin(rad(50)), R * 0.80 * math.cos(rad(50)))] + [(R * k_ * math.sin(rad(a)), R * k_ * math.cos(rad(a))) for a, k_ in ((52, 0.92), (45, 0.90), (32, 0.89), (16, 0.89), (0, 0.89))], dark(col, 0.62), 'lid' + k, base=c - d * 0.03, axis=F @ V((0.0, 1.0, 0.10)), n=16, mat='srfw_cloth' if pleat else 'gloss', thr=60)
+    eye_('L', EC['L'], ED['L'], 0.52, C('#f6dfa8'), CORAL, True, 0.15, 0.30)
+    m.rope([(1.17, -1.02, 3.26), (1.18, -1.04, 3.12), (1.17, -1.04, 2.98)], 0.014, BRS, 'eyeL', n=4); m.ball((1.17, -1.04, 2.94), 0.04, BRS, 'eyeL', mat='gloss', sub=1)
     for o in (0.05, -0.05):
-        pole([V((-0.95 + o, 0.14, 2.55)), V((-1.42 + o, 0.02, 3.28))], ['stR'], 0.026, STEEL); pole([V((-1.42 + o, 0.02, 3.28)), V((-0.96 + o, -0.52, 3.50))], ['stR2'], 0.026, STEEL)
+        pole([V((-0.95 + o, 0.14, 2.55)), V((-1.42 + o, 0.02, 3.28))], ['stR'], 0.026, STEEL); pole([V((-1.42 + o, 0.02, 3.28)), V((-0.95 + o, -0.78, 3.22))], ['stR2'], 0.026, STEEL)
     coil(m, (-1.02, 0.12, 2.75), (-1.34, 0.05, 3.15), 0.055, 0.012, 7, C('#c9d0d8'), 'stR', mat='gloss', n=3, seg_=6)
-    eye_('R', (-0.90, -0.96, 3.26), (0.10, -1, 0.30), 0.42, GREEN, C('#e9c65a'), False, 0.12, -0.42)
+    eye_('R', EC['R'], ED['R'], 0.42, GREEN, C('#e9c65a'), False, 0.12, -0.42)
 
     # ---- luggage
     ST = lambda *c: tuple((x, z, 0.10, col, r) for x, z, col, r in c)
@@ -672,12 +733,14 @@ def boss_heap_of_unclaimed(m):
         if swirl:
             for o, s_ in ((a, -1), (b_, 1)):
                 F = _frame(d, (0, 0, 1)); m.tube([o + d * s_ * 0.015 + F @ V((math.cos(q * 1.1) * r * (0.92 - q * 0.075), math.sin(q * 1.1) * r * (0.92 - q * 0.075), 0)) for q in range(11)], 0.028, c2, bn, fuse=None, mat='srfw_cloth', n=4, sub=1)
-    roll((-1.10, 0.30, 2.42), (-2.05, -0.02, 1.62), 0.34, C('#b8323c'), C('#f2c56a'), 'armR')
-    a, b_ = V((-2.02, 0.12, 1.72)), V((-2.12, -0.74, 1.12)); d = (b_ - a).normalized()
-    pc = m.lathe([(0, 0), (0.24, 0.0), (0.26, 0.06), (0.24, 0.14), (0.25, 0.86), (0.29, 0.90), (0.29, 1.0), (0, 1.0)], GREEN, 'foreR', base=a, axis=d, n=12, mat='srfw_leather', thr=45); pc['vc'] = [CREAM if i // 12 in (1, 2, 4, 5) else dark(GREEN, 0.8) for i in range(len(pc['v']))][:len(pc['v'])]
+    EL = m.bones['foreR'][0]; roll((-1.08, 0.27, 2.42), EL + V((-0.10, -0.02, -0.08)), 0.34, C('#b8323c'), C('#f2c56a'), 'armR')
+    d = (GRIP - EL).normalized(); a = EL - d * 0.16; L_ = (GRIP - a).length
+    pc = m.lathe([(0, 0), (0.24, 0.0), (0.26, 0.06), (0.24, 0.14), (0.25, L_ - 0.24), (0.29, L_ - 0.20), (0.29, L_ - 0.10), (0.16, L_ - 0.02)], GREEN, 'foreR', base=a, axis=d, n=12, mat='srfw_leather', thr=45); pc['vc'] = [CREAM if i // 12 in (1, 2, 4, 5) else dark(GREEN, 0.8) for i in range(len(pc['v']))][:len(pc['v'])]
+    pc = m.ball(GRIP, (0.25, 0.25, 0.22), CREAM, 'foreR', mat='srfw_cloth', sub=2); pc['vc'] = [mix(CREAM, C('#a88a70'), 0.5 * max(0, math.sin(math.atan2(v.y - GRIP.y, v.x - GRIP.x) * 7))) for v in pc['v']]        # the wrist: a stuffed joint that sits in the lid, so the two never part
     for i, (x, z, L) in enumerate(((0.10, 0.10, 0.62), (-0.09, 0.12, 0.50), (0.0, 0.02, 0.74))):
         F = _frame(-d, (0, 0, 1)); o = a + F @ V((x, z, 0)); e = o - d * L + F @ V((x, z, 0)) * 0.6; m.cyl(o + d * 0.1, e, 0.022, STEEL, 'foreR', n=5, mat='gloss'); m.ball(e, (0.10, 0.07, 0.07), (WOODL, STEEL, RED_)[i], 'foreR', mat='gloss', sub=1)
-    case(m, (-2.20, -1.16, 0.80), (1.16, 0.96, 0.96), (14, 4, 6), C('#8f3f2a'), 'fistR', C('#e0a860'), BRS, ST((0.02, 0.24, MINT, 0.15), (-0.02, -0.26, MUST, -0.2)), handle=True)
+    case(m, (-2.21, -1.03, 0.51), (1.14, 0.98, 0.96), (0, 0, 5), C('#8f3f2a'), 'fistR', C('#e0a860'), BRS, ST((0.02, 0.24, MINT, 0.15), (-0.02, -0.26, MUST, -0.2)), handle=False)
+    m.tube([GRIP + V(q) for q in ((-0.37, -0.02, 0.02), (-0.33, -0.05, 0.20), (0, -0.07, 0.27), (0.33, -0.05, 0.20), (0.37, -0.02, 0.02))], 0.040, COCOA, 'fistR', fuse=None, mat='srfw_leather', n=6, sub=2)
     # ---- the arm that grabs: a duffel bag, a case, and four umbrellas for fingers
     roll((1.12, 0.28, 2.36), (2.06, 0.0, 1.70), 0.31, NAVY, C('#f0e6cc'), 'armL', swirl=False)
     case(m, (2.03, -0.34, 1.62), (0.50, 0.92, 0.62), (6, 0, 4), MUST, 'foreL', COCOA, STEEL, handle=True)
@@ -733,8 +796,8 @@ def boss_heap_of_unclaimed(m):
     m.skirt = None
     skirt(m, (0, 0.52, 1.22), (1.28, 0.98), (1.42, 1.18), 0.74, PLUM, 'body', n=30, rows=3, k=11, amp=0.07, rag=0.5, a0=-42, a1=222, th=0.03, seed=8, vc=lambda u, v: tuple(x * (1.05 - 0.45 * v) * (1.2 if int(u * 60) % 2 else 0.85) for x in GAR[int(u * 11.99) % 8]))
     bigtag(m, m.bones['tag'][0], 'tag', (0.05, -1, 0.12), 0.40, 0.50, [('LOST', 0.105, 0.0, RED)], string=0.10)
-    bigtag(m, (-2.2, -1.70, 1.16), 'fistR', (0, -1, 0.25), 0.48, 0.66, [('NOT', 0.112, 0.0, INK), ('MINE', 0.112, -0.20, INK)], string=0.10)
-    bigtag(m, (1.14, -1.06, 2.95), 'eyeL', (0, -1, 0.1), 0.34, 0.42, [('?', 0.2, -0.12, RED)], string=0.06, col=C('#ffc7cf'))
+    bigtag(m, (-2.24, -1.59, 0.93), 'fistR', (0.02, -1, 0.10), 0.48, 0.66, [('NOT', 0.112, 0.0, INK), ('MINE', 0.112, -0.20, INK)], string=0.10)
+    bigtag(m, (1.17, -1.04, 2.95), 'eyeL', (0, -1, 0.1), 0.34, 0.42, [('?', 0.2, -0.12, RED)], string=0.06, col=C('#ffc7cf'))
     # ---- the pile goes back into the dark behind the face: full colour is for the wardrobe, the eyes, the fists and one umbrella
     def dusk(c, v):
         k = 0.38 * max(0.30, ease((v.y + 0.1) / 1.3), ease((2.1 - v.z) / 1.3)); g = 0.3 * c[0] + 0.55 * c[1] + 0.15 * c[2]; q = mix(c, (g * 0.95, g * 0.88, g * 1.12), 0.9 * k); return tuple(x * (1 - k) for x in q)
@@ -743,10 +806,14 @@ def boss_heap_of_unclaimed(m):
             foot = pc['bone'].startswith('leg') and not pc['fuse']
             if not foot:
                 pc['vc'] = [dusk(c, v) for c, v in zip(pc.get('vc') or [pc['col']] * len(pc['v']), pc['v'])]
+    for pc in m.pieces:                       # and what stands right beside it steps back: the sleeve on the cornice, the ball, the hat box, the duck
+        q = sum(pc['v'], V((0, 0, 0))) / len(pc['v'])
+        if pc['bone'] in ('body', 'top', 'armL', 'armR') and pc['mat'] in ('srfw_cloth', 'gloss') and not pc['fuse'] and 0.7 < abs(q.x) < 1.75 and q.y < 0.85 and q.z > 2.0 and not (pc['bone'] == 'armR' and pc['mat'] == 'srfw_cloth'):
+            pc['vc'] = [tuple(x * 0.76 for x in c) for c in (pc.get('vc') or [pc['col']] * len(pc['v']))]
     _tally(m)
 
     # ---- motion
-    OL, OR = 156, 104                      # the doors at rest: the mirror folded back beside the cabinet like an ear, the other one wide
+    OL, OR = 158, 132                      # the doors at rest: both folded back past the cabinet like ears, so the teeth show from the side too
 
     def doors(a=OL, b_=OR):
         return {'doorL': R(0, 0, a), 'doorR': R(0, 0, -b_)}
@@ -759,55 +826,59 @@ def boss_heap_of_unclaimed(m):
 
     def junk(t, f=1, a=3.0):
         return {'tree': R(a * sn(t * f, 0.1), a * 1.3 * sn(t * f, 0.35), 0), 'brol': R(a * sn(t * f, 0.5), a * sn(t * f, 0.2), a * 3 * sn(t * f, 0.4)), 'tag': R(5 * sn(t * f, 0.3), 7 * sn(t * f, 0.1), 0)}
-    FT = {'legL': (0.46, -1.0), 'legR': (0.46, -1.04)}                       # where a foot case rolls: its heel edge, its toe edge (y)
+    FT = {'legL': (0.46, -1.0), 'legR': (0.46, -1.04), 'fistR': (-0.54, -1.52)}                       # where a foot case rolls: its heel edge, its toe edge (y)
 
-    def stand(p, feet=None, fist=None):
-        """The feet (and the trunk, when it is walked on) stand where the floor says, whatever the body does: feet = {bone: (y, z, rx)}, rx + rolls onto the toe, - onto the heel."""
-        for bn in ('legL', 'legR') + (('fistR',) if fist else ()):
-            y, z, rx = fist if bn == 'fistR' else (feet or {}).get(bn, (0, 0, 0)); hd, par = m.bones[bn]; M = _wm(m, p, par); Ri = M.to_3x3().inverted(); Rf = Euler((rad(rx), 0, 0)).to_matrix()
-            piv = V((hd.x, (FT.get(bn) or (-0.7, -1.6))[1 if rx > 0 else 0], 0)); tgt = Rf @ (hd - piv) + piv + V((0, y, z)); lo = Ri @ (tgt - M.translation) - (hd - m.bones[par][0]); p[bn] = P(loc=tuple(lo), rot=_eul((Ri @ Rf).normalized()))
+    def stand(p, feet=None, fist=(0, 0, 0, 0)):
+        """The feet stand where the floor says, whatever the body does: feet = {bone: (y, z, rx)}, rx + rolls onto the toe, - onto the heel.
+        The trunk is put where fist = (x, y, z, rx) says (from its rest place on the floor) and the arm is worked out from there: carpet, golf bag, cuff in the lid."""
+        for bn in ('legL', 'legR'):
+            y, z, rx = (feet or {}).get(bn, (0, 0, 0)); hd, par = m.bones[bn]; M = _wm(m, p, par); Ri = M.to_3x3().inverted(); Rf = Euler((rad(rx), 0, 0)).to_matrix()
+            piv = V((hd.x, FT[bn][1 if rx > 0 else 0], 0)); tgt = Rf @ (hd - piv) + piv + V((0, y, z)); lo = Ri @ (tgt - M.translation) - (hd - m.bones[par][0]); p[bn] = P(loc=tuple(lo), rot=_eul((Ri @ Rf).normalized()))
+        if fist:
+            x, y, z, rx = fist; hd = GRIP; Rf = Euler((rad(rx), 0, 0)).to_matrix(); piv = V((hd.x, FT['fistR'][1 if rx > 0 else 0], 0)); reach(m, p, 'armR', 'foreR', 'fistR', Rf @ (hd - piv) + piv + V((x, y, z)), Rf, (-1, 0.75, 0.35))
         return p
 
     def idle(t):                                           # it breathes through the doors; the glove feels about; the bear salutes
         br = sn(t); look = seg(t, 0.10, 0.18) - seg(t, 0.44, 0.52); bl = bump(t, 0.60, 0.615, 0.64); sal = bump(t, 0.68, 0.76, 0.92)
         return stand(merge({'body': P((0, 0, 0.02 * br), (0, 1.2 * sn(t, 0.2), 0), (1 + 0.012 * br, 1 + 0.012 * br, 1 + 0.018 * br)), 'top': R(1.5 * br, 2.0 * sn(t, 0.15), 0), 'ward': R(-3 + 1.5 * br, 0, 0), 't1': R(-4 + 4 * sn(t * 2), 0, 9 * sn(t)), 't2': R(6 * sn(t * 2, 0.2), 0, 13 * sn(t, -0.1)), 't3': R(-10 + 14 * sn(t * 2, 0.35), 0, 18 * sn(t, -0.2)),
-                      'stL': R(3 * br, 0, 0), 'eyeL': R(11 + 4 * sn(t, 0.2), 0, 20 * look), 'stR': R(0, 3 * br, 0), 'stR2': R(0, 4 * sn(t, 0.3), 0), 'eyeR': R(10 - 4 * sn(t, 0.3), 0, 12 * look - 14 * bump(t, 0.72, 0.8, 0.95)), 'armL': R(3 * br, -2 * br, 0), 'foreL': R(4 * sn(t, 0.2), 0, 0), 'fg1': R(0, 0, 6 * sn(t * 2)), 'fg2': R(0, 0, -6 * sn(t * 2)), 'armR': R(2 * sn(t, 0.4), 2 * br, 0),
-                      'bhead': R(3 * sn(t * 2), 0, 14 * look), 'barmR': R(-105 * sal, 0, 26 * sal), 'glim': P(s=(1, 1, 1 + 0.14 * br))}, doors(OL + 4 * br, OR + 7 * sn(t, 0.1)), bulb(1 - 0.25 * bl), lids(-26 + 2 * br + 92 * bl, -18 + 2 * br + 88 * bump(t, 0.605, 0.63, 0.66)), junk(t)))
+                      'stL': R(3 * br, 0, 0), 'eyeL': R(3 * sn(t, 0.2), 0, 16 * look), 'stR': R(0, 3 * br, 0), 'stR2': R(0, 4 * sn(t, 0.3), 0), 'eyeR': R(-3 * sn(t, 0.3), 0, 12 * look - 12 * bump(t, 0.72, 0.8, 0.95)), 'armL': R(3 * br, -2 * br, 0), 'foreL': R(4 * sn(t, 0.2), 0, 0), 'fg1': R(0, 0, 6 * sn(t * 2)), 'fg2': R(0, 0, -6 * sn(t * 2)), 'armR': R(2 * sn(t, 0.4), 2 * br, 0),
+                      'bhead': R(3 * sn(t * 2), 0, 14 * look), 'barmR': R(-105 * sal, 0, 26 * sal), 'glim': P(s=(1, 1, 1 + 0.14 * br))}, doors(OL + 4 * br, OR + 7 * sn(t, 0.1)), bulb(1 - 0.25 * bl), lids(-38 + 2 * br + 78 * bl, -30 + 2 * br + 72 * bump(t, 0.605, 0.63, 0.66)), junk(t)))
 
     def move(t):                                           # a mountain in a hurry: foot, foot, and the trunk put down like a knuckle
-        ST, SW = 0.38, 1.40; u = (t * 2) % 1.0; land = bump(u, 0.0, 0.20, 0.80); late = bump((u - 0.14) % 1.0, 0.0, 0.22, 0.86); s = sn(t, 0.06)              # 4.4 m/s x 0.84 s x stance = the stride
+        ST, SW = 0.375, 1.32; u = (t * 2) % 1.0; land = bump(u, 0.0, 0.20, 0.80); late = bump((u - 0.14) % 1.0, 0.0, 0.22, 0.86); s = sn(t, 0.06)              # 4.4 m/s x 0.8 s x stance = the stride, on whole frames
         side = 1 if (t % 1.0) < 0.5 else -1; bz = 0.10 - 0.20 * land; f = {}
         for bn, ph in (('legL', t), ('legR', t + 0.5)):
             o = feet_at(ph, SW, 0.40, ST, 15, 20); f[bn] = (o[1], o[2], o[3])
-        o = feet_at(t + 0.02, 1.30, 0.42, ST, 8, 14); sw = -sn(t, 0.25 - ST / 2)
-        p = merge({'body': T(0.09 * s, 0, bz, 5 + 3 * land, 5.5 * s, 5 * sn(t, 0.25)), 'top': R(3.5 * late, -4.5 * sn(t, -0.05), 0), 'ward': R(-4 + 4 * late, 2 * sn(t, 0.1), 0),
-                   'armL': R(20 * sn(t, 0.25), -4, 0), 'foreL': R(-8 + 6 * s, 0, 0), 'armR': R(12 - 22 * sw - 26 * max(0.0, o[2]), 0, 0), 'foreR': R(6 - 8 * sw, 0, 0), 't1': R(-6 + 8 * late, 0, 12 * sn(t, 0.1)), 't2': R(8 * sn(t * 2), 0, 16 * s), 't3': R(10 * sn(t * 2, 0.2), 0, 20 * sn(t, -0.1)), 'eyeL': R(5 + 9 * late), 'eyeR': R(5 + 9 * bump((u - 0.2) % 1.0, 0, 0.22, 0.86)), 'stL': R(-3 + 8 * late, 3 * s, 0), 'stR': R(-3 + 8 * bump((u - 0.2) % 1.0, 0, 0.22, 0.86), 3 * s, 0),
-                   'bear': T(0, 0, 0.12 * (1 - land), 0, 4 * s, 0), 'barmL': R(-30 + 22 * sn(t * 2)), 'barmR': R(-30 + 22 * sn(t * 2)), 'bhead': R(5 * sn(t * 2, 0.2)), 'tree': R(-4 + 11 * late, 6 * sn(t, -0.1), 0), 'brol': R(-4 + 10 * bump((u - 0.22) % 1.0, 0, 0.22, 0.86), 6 * sn(t, -0.14), 5 * s), 'tag': R(12 * late, 9 * s, 0)}, doors(OL - 16 * land, OR - 22 * late), bulb(), lids(-16 + 6 * land, -10 + 6 * land, 6))
-        return stand(p, f, (o[1], o[2] - 0.29, -10 + o[3]))
+        o = feet_at(t + 1 / 24, SW, 0.36, ST, 8, 12)
+        p = merge({'body': T(0.09 * s, 0, bz, 5 + 3 * land, 5.5 * s, 9 * sn(t, 0.25)), 'top': R(3.5 * late, -4.5 * sn(t, -0.05), 0), 'ward': R(-4 + 4 * late, 2 * sn(t, 0.1), 0),
+                   'armL': R(20 * sn(t, 0.25), -4, 0), 'foreL': R(-8 + 6 * s, 0, 0), 't1': R(-6 + 8 * late, 0, 12 * sn(t, 0.1)), 't2': R(8 * sn(t * 2), 0, 16 * s), 't3': R(10 * sn(t * 2, 0.2), 0, 20 * sn(t, -0.1)), 'eyeL': R(-4 + 9 * late), 'eyeR': R(-4 + 9 * bump((u - 0.2) % 1.0, 0, 0.22, 0.86)), 'stL': R(-3 + 8 * late, 3 * s, 0), 'stR': R(-3 + 8 * bump((u - 0.2) % 1.0, 0, 0.22, 0.86), 3 * s, 0),
+                   'bear': T(0, 0, 0.12 * (1 - land), 0, 4 * s, 0), 'barmL': R(-30 + 22 * sn(t * 2)), 'barmR': R(-30 + 22 * sn(t * 2)), 'bhead': R(5 * sn(t * 2, 0.2)), 'tree': R(-4 + 11 * late, 6 * sn(t, -0.1), 0), 'brol': R(-4 + 10 * bump((u - 0.22) % 1.0, 0, 0.22, 0.86), 6 * sn(t, -0.14), 5 * s), 'tag': R(12 * late, 9 * s, 0)}, doors(OL - 14 * land, OR - 16 * late), bulb(), lids(-24 + 6 * land, -18 + 6 * land, 8))
+        return stand(p, f, (0.02, o[1] + 0.42, o[2], o[3]))
 
     def attack(t):                                         # trunk up, trunk down, and the doors go bang
-        w = bump(t, 0.0, 0.14, 0.32); k = seg(t, 0.15, 0.33) * (1 - seg(t, 0.55, 1.0)); shut = bump(t, 0.23, 0.35, 0.66); hit_ = bump(t, 0.32, 0.37, 0.55)
-        return stand(merge({'body': T(0, 0.10 * w - 0.50 * k, 0.05 * w - 0.08 * k - 0.06 * hit_, -9 * w + 15 * k, 0, -10 * w + 12 * k), 'top': R(-6 * w + 9 * k), 'ward': R(-12 * w + 7 * k), 'armR': R(-120 * w + 14 * k, 14 * w, 0), 'foreR': R(-30 * w + 8 * k), 'armL': R(-62 * w + 10 * k, -16 * w, -14 * k), 'foreL': R(-20 * w, 0, -10 * k), 'fg1': R(0, 0, -16 * w + 14 * k), 'fg2': R(0, 0, 16 * w - 14 * k),
-                      't1': R(-20 * w - 16 * k), 't2': R(-26 * k), 't3': R(-30 * k), 'eyeL': R(8 + 6 * w - 14 * k), 'eyeR': R(8 + 6 * w - 14 * k), 'barmL': R(-80 * w), 'barmR': R(-80 * w), 'tree': R(-8 * w + 12 * k + 6 * hit_), 'brol': R(-8 * w + 14 * k + 6 * hit_), 'glim': P(s=(1, 1, 1 + 0.9 * w))}, doors(OL + 8 * w - 146 * shut, OR + 22 * w - 94 * shut), bulb(1.03), lids(4 + 26 * max(w, k), 6 + 26 * max(w, k), 16 * max(w, k))), {'legL': (-0.42 * k, 0.10 * bump(t, 0.15, 0.24, 0.33), 0)})
+        w = bump(t, 0.0, 0.14, 0.32); k = seg(t, 0.15, 0.33) * (1 - seg(t, 0.55, 1.0)); shut = bump(t, 0.27, 0.36, 0.48); hit_ = bump(t, 0.32, 0.37, 0.55)
+        return stand(merge({'body': T(0, 0.10 * w - 0.50 * k, 0.05 * w - 0.08 * k - 0.06 * hit_, -9 * w + 15 * k, 0, -10 * w + 12 * k), 'top': R(-6 * w + 9 * k), 'ward': R(-12 * w + 7 * k), 'armL': R(-62 * w + 10 * k, -16 * w, -14 * k), 'foreL': R(-20 * w, 0, -10 * k), 'fg1': R(0, 0, -16 * w + 14 * k), 'fg2': R(0, 0, 16 * w - 14 * k),
+                      't1': R(-20 * w - 16 * k), 't2': R(-26 * k), 't3': R(-30 * k), 'eyeL': R(6 * w - 20 * k), 'eyeR': R(6 * w - 20 * k), 'barmL': R(-80 * w), 'barmR': R(-80 * w), 'tree': R(-8 * w + 12 * k + 6 * hit_), 'brol': R(-8 * w + 14 * k + 6 * hit_), 'glim': P(s=(1, 1, 1 + 0.9 * w))}, doors(OL + 8 * w - 148 * shut, OR + 14 * w - 122 * shut), bulb(1.03), lids(-34 + 54 * max(w, k), -28 + 48 * max(w, k), 24 * max(w, k))), {'legL': (-0.42 * k, 0.10 * bump(t, 0.15, 0.24, 0.33), 0)}, (0.38 * w + 0.40 * k, 0.78 * w - 0.92 * k, 2.95 * w + 0.10 * bump(t, 0.36, 0.41, 0.48), -62 * w))
 
     def hit(t):
         k = bump(t, 0, 0.22, 1.0)
-        return stand(merge({'body': T(0.04 * k, 0.16 * k, 0, -8 * k, 3 * k, 7 * k), 'top': R(-7 * k, 5 * k, 0), 'ward': R(-5 * k), 'stL': R(-14 * k), 'stR': R(-12 * k), 'eyeL': R(11 + 20 * k, 0, 12 * k), 'eyeR': R(10 + 22 * k, 0, -14 * k), 'armL': R(-16 * k, -12 * k, 0), 'armR': R(-14 * k, 10 * k, 0), 't1': R(-22 * k), 't2': R(-20 * k), 'bear': T(0, 0, 0.12 * k, -8 * k), 'barmL': R(-110 * k), 'barmR': R(-110 * k), 'tree': R(-14 * k, 10 * k, 0), 'brol': R(-12 * k, -10 * k, 0)}, doors(OL - 20 * k, OR - 40 * k), bulb(1 - 0.12 * k, 1 - 0.18 * k), lids(5 - 38 * k, 12 - 44 * k)))
+        return stand(merge({'body': T(0.04 * k, 0.16 * k, 0, -8 * k, 3 * k, 7 * k), 'top': R(-7 * k, 5 * k, 0), 'ward': R(-5 * k), 'stL': R(-14 * k), 'stR': R(-12 * k), 'eyeL': R(16 * k, 0, 12 * k), 'eyeR': R(18 * k, 0, -14 * k), 'armL': R(-16 * k, -12 * k, 0), 't1': R(-22 * k), 't2': R(-20 * k), 'bear': T(0, 0, 0.12 * k, -8 * k), 'barmL': R(-110 * k), 'barmR': R(-110 * k), 'tree': R(-14 * k, 10 * k, 0), 'brol': R(-12 * k, -10 * k, 0)}, doors(OL - 20 * k, OR - 40 * k), bulb(1 - 0.12 * k, 1 - 0.18 * k), lids(-34 + 46 * k, -28 + 10 * k, 14 * k)), None, (0, 0.10 * k, 0, -9 * k))
 
     def cast(t):                                           # everything in the wardrobe wants out at once
         q = 0.5 + 0.5 * sn(t * 2); z = sn(t * 8)
         return stand(merge({'body': T(0.012 * z, 0.06, 0.02 * q, -7), 'top': R(-3 + 1.2 * z, 1.2 * sn(t * 8, 0.3), 0), 'ward': R(-6 + 1.5 * z, 0.8 * z, 0), 'armL': R(-58 + 6 * sn(t), -26, 0), 'foreL': R(-18), 'armR': R(-58 + 6 * sn(t, 0.5), 26, 0), 'foreR': R(-14), 'fg1': R(0, 0, -14 + 8 * z), 'fg2': R(0, 0, 14 - 8 * z), 't1': R(-34 + 6 * sn(t * 4), 0, 20 * sn(t)), 't2': R(-40 + 10 * sn(t * 4, 0.2), 0, 20 * sn(t, -0.1)), 't3': R(-34 + 14 * sn(t * 4, 0.4), 0, 24 * sn(t, -0.2)),
-                      'eyeL': R(13 + 4 * z), 'eyeR': R(13 - 4 * z), 'glim': P(s=(1.0, 1.1, 2.2 + 0.5 * q)), 'barmL': R(-120 + 14 * sn(t * 4)), 'barmR': R(-120 + 14 * sn(t * 4, 0.5)), 'bear': T(0, 0, 0.03 * abs(z))}, doors(OL + 6 + 4 * z, 122 - 5 * z), bulb(1.02 + 0.02 * z), lids(-24 + 3 * z, -20 - 3 * z), junk(t, 4, 4)))
+                      'eyeL': R(2 + 4 * z), 'eyeR': R(2 - 4 * z), 'glim': P(s=(1.0, 1.1, 2.2 + 0.5 * q)), 'barmL': R(-120 + 14 * sn(t * 4)), 'barmR': R(-120 + 14 * sn(t * 4, 0.5)), 'bear': T(0, 0, 0.03 * abs(z))}, doors(OL + 6 + 4 * z, 138 - 5 * z), bulb(1.02 + 0.02 * z), lids(-40 + 3 * z, -36 - 3 * z), junk(t, 4, 4)), None, None)
 
     def rage(t):
         s = sn(t * 2)
-        return stand(merge({'body': T(0.05 * s, 0, 0.04 * abs(s), 3, 4 * s, 3 * sn(t)), 'top': R(2 * sn(t * 4), -4 * s, 0), 'ward': R(-4 + 3 * sn(t * 4)), 'armL': R(-30 + 14 * s, -10, 0), 'armR': R(-30 - 14 * s, 10, 0), 't1': R(-16, 0, 16 * s), 't2': R(-12, 0, 20 * sn(t * 2, -0.1)), 't3': R(-10, 0, 24 * sn(t * 2, -0.2)), 'eyeL': R(9, 0, 10 * s), 'eyeR': R(9, 0, -10 * s), 'barmL': R(-100 + 20 * sn(t * 4)), 'barmR': R(-100 + 20 * sn(t * 4, 0.5)), 'glim': P(s=(1, 1, 1.7 + 0.4 * sn(t * 4)))},
-                     doors(118 + 38 * sn(t * 2), 72 + 34 * sn(t * 2)), bulb(1.02), lids(30, 32, 18), junk(t, 2, 6)))
-    m.clip('idle', 4.0, idle, True); m.clip('move', 0.84, move, True); m.clip('attack', 0.62, attack, False); m.clip('hit', 0.36, hit, False); m.clip('cast', 1.6, cast, True); m.clip('rage', 1.2, rage, True)
+        return stand(merge({'body': T(0.05 * s, 0, 0.04 * abs(s), 3, 4 * s, 3 * sn(t)), 'top': R(2 * sn(t * 4), -4 * s, 0), 'ward': R(-4 + 3 * sn(t * 4)), 'armL': R(-30 + 14 * s, -10, 0), 't1': R(-16, 0, 16 * s), 't2': R(-12, 0, 20 * sn(t * 2, -0.1)), 't3': R(-10, 0, 24 * sn(t * 2, -0.2)), 'eyeL': R(-2, 0, 10 * s), 'eyeR': R(-2, 0, -10 * s), 'barmL': R(-100 + 20 * sn(t * 4)), 'barmR': R(-100 + 20 * sn(t * 4, 0.5)), 'glim': P(s=(1, 1, 1.7 + 0.4 * sn(t * 4)))},
+                     doors(132 + 26 * sn(t * 2), 112 + 26 * sn(t * 2)), bulb(1.02), lids(4, 6, 20), junk(t, 2, 6)), None, (0.05, -0.12, 0.55 * max(0.0, s), -16 * max(0.0, s)))
+    m.clip('idle', 4.0, idle, True); m.clip('move', 0.8, move, True); m.clip('attack', 0.62, attack, False); m.clip('hit', 0.36, hit, False); m.clip('cast', 1.6, cast, True); m.clip('rage', 1.2, rage, True)
 
     def last(t):                                           # the lights go first
         fl = 1.0 if t < 0.05 else (0.15 if int(t * 60) % 2 else 1.0) if t < 0.22 else 0.001
-        return merge({'body': R(-7 * bump(t, 0, 0.1, 0.24), 5 * sn(t * 7) * (1 - seg(t, 0, 0.25)), 0), 'doorL': R(0, 0, OL + 14 * seg(t, 0.1, 0.4)), 'doorR': R(0, 0, -(OR + 30 * seg(t, 0.12, 0.45))), 'lidL': R(30 * bump(t, 0.02, 0.08, 0.14) + 52 * seg(t, 0.24, 0.5)), 'lidR': R(52 * seg(t, 0.2, 0.42)), 'bulbL': P(s=fl), 'bulbR': P(s=fl), 'glim': P(s=max(0.001, 1 - seg(t, 0.2, 0.5))), 't1': R(-20 * bump(t, 0, 0.15, 0.5) + 14 * seg(t, 0.4, 0.7)), 't2': R(10 * seg(t, 0.4, 0.7)), 'barmL': R(-120 * bump(t, 0.05, 0.25, 0.62)), 'barmR': R(-120 * bump(t, 0.05, 0.25, 0.62)), 'fg1': R(0, 0, -30 * seg(t, 0.3, 0.6)), 'fg2': R(0, 0, 34 * seg(t, 0.3, 0.6))})
+        return merge({'body': R(-7 * bump(t, 0, 0.1, 0.24), 5 * sn(t * 7) * (1 - seg(t, 0, 0.25)), 0), 'doorL': R(0, 0, OL + 14 * seg(t, 0.1, 0.4)), 'doorR': R(0, 0, -(OR + 30 * seg(t, 0.12, 0.45))), 'lidL': R(-34 + 50 * bump(t, 0.02, 0.08, 0.14) + 80 * seg(t, 0.24, 0.5)), 'lidR': R(-28 + 74 * seg(t, 0.2, 0.42)), 'bulbL': P(s=fl), 'bulbR': P(s=fl), 'glim': P(s=max(0.001, 1 - seg(t, 0.2, 0.5))), 't1': R(-20 * bump(t, 0, 0.15, 0.5) + 14 * seg(t, 0.4, 0.7)), 't2': R(10 * seg(t, 0.4, 0.7)), 'barmL': R(-120 * bump(t, 0.05, 0.25, 0.62)), 'barmR': R(-120 * bump(t, 0.05, 0.25, 0.62)), 'fg1': R(0, 0, -30 * seg(t, 0.3, 0.6)), 'fg2': R(0, 0, 34 * seg(t, 0.3, 0.6))})
     scatter2(m, {'body': ((0, 0.45, 0.10), (4, -6, 8), 0.20, 0.50), 'top': ((0.15, 0.75, 1.10), (-12, 14, -18), 0.24, 0.56), 'ward': ((0.05, -1.15, 0.42), (-58, 6, -8), 0.18, 0.48, dict(hop=0.08)), 'legL': ((1.25, 0.1, 0.62), (0, 32, 26), 0.18, 0.40), 'legR': ((-1.25, 0.1, 0.62), (0, -30, -24), 0.18, 0.40),
-                 'armL': ((1.55, 0.35, 1.05), (10, 24, 20), 0.18, 0.48), 'foreL': ((2.35, 0.0, 0.42), (6, 10, 28), 0.18, 0.44), 'handL': ((2.55, -0.75, 0.30), (-4, 0, 30), 0.2, 0.46), 'armR': ((-1.55, 0.35, 1.0), (8, -26, -16), 0.16, 0.46), 'foreR': ((-2.35, 0.1, 0.40), (30, -8, -24), 0.16, 0.42), 'fistR': ((-2.55, -0.95, 0.76), (-18, 0, -30), 0.14, 0.38, dict(hop=0.12)),
+                 'armL': ((1.55, 0.35, 1.05), (10, 24, 20), 0.18, 0.48), 'foreL': ((2.35, 0.0, 0.42), (6, 10, 28), 0.18, 0.44), 'handL': ((2.55, -0.75, 0.30), (-4, 0, 30), 0.2, 0.46), 'armR': ((-1.55, 0.35, 1.0), (8, -26, -16), 0.16, 0.46), 'foreR': ((-2.45, 0.45, 0.32), (-34, -8, -20), 0.16, 0.42), 'fistR': ((-2.65, -0.85, 0.37), (-88, 0, -26), 0.14, 0.42, dict(hop=0.12)),
                  'stL': ((1.45, -0.5, 1.05), (38, 16, 14), 0.24, 0.60), 'stR': ((-1.4, -0.5, 1.0), (30, -18, -10), 0.22, 0.58), 'tree': ((0.75, 1.2, 1.0), (-52, 40, 0), 0.26, 0.62), 'brol': ((-1.5, 1.35, 0.8), (-10, -40, 0), 0.26, 0.66), 'bear': ((0.05, 0.05, 1.62), (-6, 5, 10), 0.34, 0.66, dict(arc=0.45, hop=0.10))}, 2.0, extra=last)
+    m.post = lambda path: check(m, [('foreR', 'fistR', GRIP)], {'legL': [(1.13, 0.46, 0), (1.13, -1.0, 0)], 'legR': [(-1.13, 0.46, 0), (-1.13, -1.04, 0)], 'fistR': [(-2.21, -0.54, 0), (-2.21, -1.52, 0)]}, 4.4)
