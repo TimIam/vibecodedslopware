@@ -72,7 +72,7 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
   function announce(to) {
     if (!live() || !R.hosting || !line) return;
     R.saidAt = now();
-    line.say('run', { run: R.id, did: G.inst.id, seed: G.inst.seed, ot: G.inst.overtime ? 1 : 0, sig: R.sig, v: PROTO, n: R.roster.length, name: G.char.name, age: Math.round(now() - R.at), fin: G.dungeonCleared ? 1 : 0 }, to);
+    line.say('run', { run: R.id, did: G.inst.id, seed: G.inst.seed, ot: G.inst.overtime ? 1 : 0, sig: R.sig, v: PROTO, n: R.roster.length, ep: R.epoch, name: G.char.name, age: Math.round(now() - R.at), fin: G.dungeonCleared ? 1 : 0 }, to);
   }
   function onLobby(id, m) {
     switch (m.k) {
@@ -81,7 +81,7 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
       case 'join': return admit(id, m);
       case 'ok': if (R?.joining && m.run === R.id && R.asked === id) seat(id, m); break;
       case 'no': if (R?.joining && m.run === R.id) refuse(m.why); break;
-      case 'gone': if (R && !R.joining && m.run === R.id && slotOf(id) === R.host && R.host !== R.slot) { R.joining = true; R.asked = id; R.since = now(); } break;      // it had given us up for lost: take a seat again
+      case 'gone': if (R && !R.joining && m.run === R.id && slotOf(id) === R.host && R.host !== R.slot) again(id); break;      // it had given us up for lost: take a seat again
       case 'bye': if (R && m.run === R.id) { const s = slotOf(id); if (s != null) { drop(s); if (s === R.host) succeed(); } } else if (heard.get(m.run)?.host === id) heard.delete(m.run); break;
     }
   }
@@ -91,7 +91,7 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
     const was = heard.get(run); if (!was && heard.size >= 12) return;
     const o = { run, did, seed: Math.round(seed), ot: !!m.ot, sig: plain(String(m.sig), 40), v: m.v, host: id, name: plain(link.name?.(id) || m.name, 16) || 'Somebody', n: num(m.n, 1, SHARE.places, 1), age: num(m.age, 0, 1e9, 0), fin: !!m.fin, at: now(), no: was?.no };
     heard.set(run, o);
-    if (R && run === R.id) return;
+    if (R && run === R.id) return rival(id, num(m.ep, 1, 1e9, 1), o.n);
     // two of us opened the same dungeon in the same breath: the older one stands, the younger one's player steps over
     if (live() && !R.joining && R.hosting && R.roster.length === 1 && G.inst.id === did && !!G.inst.overtime === o.ot && now() - R.at < 15000 && !o.fin && !G.inCombat()) {
       const mine = now() - R.at, diff = o.age - mine;
@@ -100,6 +100,23 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
     }
     if (!was && !live()) say(`${o.name} opened ${dname(did)}${o.ot ? ' (Overtime)' : ''}. Join from the card, or walk in at the door.`, 'party');
     else if (!was && G.inst?.id !== did) say(`${o.name} opened ${dname(did)}.`, 'party');
+  }
+  // Somebody else hosts the run we are in. Mostly we are about to hear it from them; if they still say so at their next
+  // announcement, a bad line has split us in two: the half with the later host (then the bigger one) stays, the other steps over.
+  function rival(id, ep, n) {
+    if (R.joining) { R.asked = id; return; }
+    const h = idOf(R.host);
+    if (!live() || id === h || id === link.me() || ep > R.epoch + 40) return;
+    if (!(ep !== R.epoch ? ep > R.epoch : n !== R.roster.length ? n > R.roster.length : id < h)) return;
+    if (R.rival !== id) { R.rival = id; return; }
+    again(id);
+  }
+  // Take a seat again, at whoever hosts now. Their picture counts; the places are dealt anew.
+  function again(id) {
+    guest();
+    for (const [k, e] of R.units) forget(k, e);
+    R.joining = true; R.asked = id; R.since = now(); R.knock = -1e9; R.rival = null; R.msgs = []; R.inbox = [];
+    R.players.clear(); R.taken.clear(); R.hostAcks.clear();
   }
   // the runs we could go to
   function offers() {
@@ -243,7 +260,13 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
     R.joining = false; R.slot = s; R.roster = ro; R.epoch = num(m.ep, 1, 1e9, 1); R.host = num(m.hs, 0, 63, 0); R.hosting = false; R.profAt = 0;
     R.players.delete(R.host); R.heardHost = now();
     meet();
-    R.silent = true; read(id, m.p); R.silent = false;      // what was already dead when we came pays nothing
+    // back after a split: what we saw die and they did not is up again (it never pays twice: credit)
+    const dead = new Set(list(m.p?.d, 400).map(d => d?.[0]));
+    for (const nid of [...R.dead.keys()]) if (!dead.has(nid)) {
+      R.dead.delete(nid); const e = R.byNid.get(nid);
+      if (e && nid < 1000) rise(e);
+    }
+    R.silent = first; read(id, m.p); R.silent = false;      // what was already dead when we came pays nothing
     if (first) say(`You are in ${dname(G.inst.id)} with ${others().map(p => nameOf(p.id)).join(', ')}. The monsters are the same for all of you.`, 'party');
     pump();
   }
@@ -548,7 +571,7 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
     if (!live()) { if (heard.size === 0 && now() - asked > 60000) { asked = now(); line.say('ask'); } return; }
     const t = now();
     if (R.joining) {
-      if (t - R.since > 7000) return unanswered();
+      if (t - R.since > 10000) return unanswered();
       if (t - R.knock > 700) { R.knock = t; line.say('join', { run: R.id, v: PROTO, sig: R.sig }, R.asked); }
       return;
     }
@@ -585,7 +608,7 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
     if (s == null || s !== p.s) { if (s == null && R.hosting && now() - (R.toldGone || -1e9) > 1000) { R.toldGone = now(); line.say('gone', { run: R.id }, id); } return; }
     const pl = player(s);
     pl.seen = now(); pl.hidden = !!p.hd;
-    if (s === R.host) R.heardHost = now();
+    if (s === R.host && p.hs === s) R.heardHost = now();      // one who is there but does not say they host is not our host
     if (R.inbox.length < 200) R.inbox.push([id, p]);
     if (hidden && timers) queueMicrotask(alive);        // timers in a hidden page run once a second; what arrives does not wait for them
   }
@@ -636,13 +659,14 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
     if (p.fin && !G.dungeonCleared) G.dungeonCleared = true;
     if (p.x && typeof p.x === 'object') for (const [k, f] of Object.entries(R.extras)) if (Object.hasOwn(p.x, k)) try { f.write(p.x[k]); } catch { }
   }
+  const rise = e => { e.alive = e.puppet = true; e.diedAt = null; e.despawn = e.unpaid = e.looted = false; e.trail = null; e.auras = []; e.cc = {}; if (!R.w.ents.includes(e)) R.w.ents.push(e); };
   function monIn(m, at) {
     if (!Array.isArray(m)) return;
     const w = R.w, nid = num(m[0], 0, 1e7), x = num(m[1], -1e5, 1e5), z = num(m[2], -1e5, 1e5), max = num(m[5], 1, 2e7), hp = num(m[4], 0, 2e7);
     if (nid == null || x == null || z == null || max == null || hp == null || R.dead.has(nid)) return;
     let e = R.byNid.get(nid);
     if (!e) { if (nid < 1000 || R.byNid.size > 700 || !(e = addIn(nid, m[12], x / 100, z / 100))) return; }
-    if (!e.alive) return;
+    if (!e.alive) { if (nid >= 1000) return; rise(e); }        // we thought so, at the very moment the monsters changed hands; the host knows better
     const fl = m[6] | 0;
     track(e, at, x / 100, z / 100, num(m[3], -1000, 1000, 0) / 100);
     e.maxHp = max; e.hp = Math.min(max, hp);
@@ -809,7 +833,7 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
     if (!live()) return;
     const w = R.w;
     for (const ev of w.fx) {
-      if (ev.type === 'death' && R.hosting && !ev.away) { const e = C.byId(w, ev.id); if (e?.kind === 'monster') { if (e.nid == null) { e.nid = 1000 + (R.epoch % 1000) * 1000 + R.nextAdd++; } R.dead.set(e.nid, { at: now(), by: refOf(C.byId(w, ev.killer)) }); e.unpaid = !credit(e); } }
+      if (ev.type === 'death' && !ev.away && !ev.puppet) { const e = C.byId(w, ev.id); if (e?.kind === 'monster') { if (e.nid == null) { e.nid = 1000 + (R.epoch % 1000) * 1000 + R.nextAdd++; } if (R.hosting) R.dead.set(e.nid, { at: now(), by: refOf(C.byId(w, ev.killer)) }); e.unpaid = !credit(e); } }
       else if (R.roster.length > 1) eventOut(ev);
     }
     if (R.roster.length > 1) pump();

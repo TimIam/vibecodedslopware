@@ -172,6 +172,39 @@ test('the host drops out: the next one takes over in 3 seconds, nothing healed a
   assert.equal([A, B, C3].filter(G => G.share.hosting).length, 1); assert.ok(B.share.hosting); assert.ok(Math.abs(mon(A, boss.nid).hp - mon(B, boss.nid).hp) < 200);
 });
 
+test('a split group finds itself again: one host, one picture, nobody paid twice', async () => {
+  const { L, P, G: [A, B, C3] } = await party({}, 3), all = [A, B, C3];
+  const [s1, s2, s3] = A.inst.spawns.filter(s => !s.boss); for (const G of all) { strong(G); for (const e of G.world.ents) if (e.kind === 'monster') e.ai = 'scripted'; }
+  L.cut.add('a'); L.run(14); assert.ok(A.share.hosting && B.share.hosting && !C3.share.hosting, 'two halves');
+  C.slay(A.world, mon(A, s1.nid), A.hero); C.slay(B.world, mon(B, s2.nid), B.hero); L.run(0.5);
+  const kills = all.map(G => G.char.kills); L.cut.clear(); L.run(9);
+  assert.equal(all.filter(G => G.share.hosting).length, 1); for (const G of all) assert.equal(inRun(G), 'a,b,c');
+  assert.deepEqual(living(A), living(B)); assert.deepEqual(living(C3), living(B)); assert.ok(mon(A, s1.nid), 'the later half counts');
+  for (const G of all) assert.equal(G.world.ents.filter(e => e.real).length, 2);
+  for (const s of [s1, s3]) { const m = mon(B, s.nid); for (const G of all) at(G, m.x + 1, m.z); L.run(0.3); C.dealDamage(A.world, A.hero, mon(A, s.nid), 900, { fixed: true, direct: true }); C.slay(B.world, mon(B, s.nid), B.hero); L.run(1); }
+  assert.equal(A.char.kills - kills[0], 2, 'what Bob killed beside her meanwhile, and the new one; not the first one again'); assert.equal(B.char.kills - kills[1], 2); assert.deepEqual(living(A), living(B));
+});
+
+test('a storm: pages freeze, lines drop, tabs hide, people come and go; it always ends in one run and one picture', async () => {
+  for (let k = 0; k < +(process.env.STORMS || 6); k++) {
+    const r = rng(1000 + k), L = lab({ loss: 0.15 }), P = []; for (let i = 0; i < 3; i++) P.push(await L.join('abc'[i], ['Ann', 'Bob', 'Cat'][i], ['bouncer', 'mender', 'hexer'][i])); L.run(0.4);
+    P[0].G.enter('dungeon', { dungeon: 'dun_root_cellar' }); L.run(0.4);
+    for (let i = 0; i < 14; i++) {
+      const p = P[Math.floor(r() * 3)], G = p.G, x = r();
+      if (x < 0.3) p.on = !p.on; else if (x < 0.5) L.cut.has(p.id) ? L.cut.delete(p.id) : L.cut.add(p.id); else if (x < 0.65) G.share.hide(r() < 0.5); else if (x < 0.75 && G.mode === 'dungeon') G.interact('portal'); else if (x < 0.85 && G.mode === 'dungeon') { const m = G.world.ents.find(e => e.kind === 'monster' && e.alive && !e.boss); if (m && !m.puppet) C.slay(G.world, m, G.hero); else if (m) C.dealDamage(G.world, G.hero, m, 400, { fixed: true, direct: true }); }
+      for (const q of P) { heal(q.G); if (q.G.mode !== 'dungeon' && r() < 0.6) { const o = q.G.share.offers()[0]; o ? q.G.share.join(o.run) : q.G.enter('dungeon', { dungeon: 'dun_root_cellar' }); } }
+      L.run(r() * 3.5, (q, G) => { heal(G); });
+    }
+    L.cut.clear(); for (const p of P) { p.on = true; p.G.share.hide(false); }
+    L.run(22, (q, G) => heal(G));
+    // whoever ended up in a run of their own goes out and takes the card
+    for (const p of P) if (p.G.mode !== 'dungeon' || p.G.share.players.length === 1) { const big = P.find(q => q.G.mode === 'dungeon' && q.G.share.players.length > 1) || P[0]; if (big === p) continue; if (p.G.mode === 'dungeon') p.G.interact('portal'); L.run(3, (q, G) => heal(G)); if (big.G.mode !== 'dungeon') { big.G.enter('dungeon', { dungeon: 'dun_root_cellar' }); L.run(3); } const o = p.G.share.offers().find(o => o.run === big.G.share.run.id); assert.ok(o, `storm ${k}: ${p.name} is offered the run`); p.G.share.join(o.run); L.run(4, (q, G) => heal(G)); }
+    const all = P.map(p => p.G), tell = `storm ${k}: ${all.map(G => G.mode + ' ' + G.share.run?.id + ' ' + inRun(G) + ' ' + G.share.hosting).join(' | ')}`;
+    for (const G of all) { assert.equal(inRun(G), 'a,b,c', tell); assert.deepEqual(living(G), living(all[0]), tell); assert.equal(G.world.ents.filter(e => e.real).length, 2, tell); }
+    assert.equal(all.filter(G => G.share.hosting).length, 1, tell); assert.deepEqual(errs, []);
+  }
+});
+
 test('a host whose page is hidden, or who walks out, hands the monsters over at once', async () => {
   const { L, P, G: [A, B, C3] } = await party({}, 3);
   A.share.hide(true); L.run(0.5); assert.ok(!A.share.hosting && B.share.hosting && !C3.share.hosting);

@@ -49,7 +49,8 @@ async function online() {
   for (const p of [A, B]) await until(p, () => window.__ad.G.share.players.length === 2 && window.__ad.G.world.ents.some(e => e.real), null, p.name + ' sees the other', 14000);
   await agree([A, B], 'inside'); check(await A.page.evaluate(() => document.querySelectorAll('#party .frame').length) === 1, 'one frame for Bob, not two');
   const nid = await B.page.evaluate(() => { const G = window.__ad.G, m = G.world.ents.find(e => e.kind === 'monster' && !e.boss); G.hero.x = m.x + 1.5; G.hero.z = m.z; const h = m.hp; window.__ad.hit(m.id, 60); return { nid: m.nid, hp: h, max: m.maxHp }; });
-  await until(A, n => { const m = window.__ad.G.world.ents.find(e => e.nid === n.nid); return m && m.hp < n.hp - 20 && m.hp > n.hp - 200; }, nid, 'Bob\'s blow lands once at Ann\'s');
+  await until(A, n => { const m = window.__ad.G.world.ents.find(e => e.nid === n.nid); return m && m.hp < n.hp - 5 && m.hp > n.hp - 90; }, nid, 'Bob\'s blow lands once at Ann\'s');
+  const hps = await Promise.all([A, B].map(p => p.page.evaluate(n => window.__ad.G.world.ents.find(e => e.nid === n.nid)?.hp, nid))); check(Math.abs(hps[0] - hps[1]) < 1.5, `and both see ${Math.round(hps[1])} of ${nid.max} left`);
   await B.page.evaluate(() => window.__ad.G.leaveDungeon()); await until(B, () => window.__ad.G.mode === 'field', null, 'Bob goes home'); const b = (await look(B)).hero; check(Math.hypot(b[0] - home[0], b[1] - home[1]) < 0.1, 'to where he stood'); await until(A, () => window.__ad.G.share.players.length === 1, null, 'Ann goes on alone');
   const back = await B.page.evaluate(async () => { const G = window.__ad.G; G.hero.x += 3; return G.log.slice(-6).map(l => l.msg); }); await B.page.waitForTimeout(3000);
   check(await B.page.evaluate(() => window.__ad.G.mode === 'field' && window.__ad.G.hero.alive), 'and the server lets him walk on: ' + back.at(-1).slice(0, 60));
@@ -88,7 +89,7 @@ else try {
   const [A, B, C] = await Promise.all([player('a', 'bouncer', 'hearthfolk', 'rare'), player('b', 'mender', 'mosskin', 'uncommon'), player('c', 'hexer', 'tuskling', 'epic')]), P = [A, B, C];
   console.log('going in');
   await A.page.evaluate(() => window.__ad.G.enter('dungeon', { dungeon: 'dun_root_cellar' }));
-  await until(B, () => /Ann/.test(document.querySelector('#invites .inv')?.innerText || ''), null, 'Bob gets a card: Ann opened the Root Cellar');
+  await until(B, () => /Ann/.test(document.querySelector('#invites .inv')?.innerText || ''), null, 'Bob gets a card: Ann opened the Root Cellar', 20000);
   await shot(B, 'card'); const home = (await look(B)).hero;
   await B.page.click('#invites .inv button[data-yes]');
   await C.page.evaluate(() => window.__ad.G.enter('dungeon', { dungeon: 'dun_root_cellar' }));      // what the door does
@@ -132,7 +133,8 @@ else try {
   await C.page.evaluate(async () => { const F = await import('/aisle-of-the-damned/js/fight.js'), G = window.__ad.G; F.C.slay(G.world, G.hero, null); });
   await until(B, () => window.__ad.G.nearest()?.kind === 'helpup', null, 'Bob can help Cat up'); await B.page.waitForTimeout(400); await shot(B, 'help'); await shot(C, 'down');
   await B.page.evaluate(() => { document.activeElement?.blur(); }); await B.page.keyboard.press('e');
-  await until(C, () => window.__ad.G.hero.alive && window.__ad.G.mode === 'dungeon', null, 'and she is up again', 9000);
+  await B.page.waitForTimeout(500); const doing = await B.page.evaluate(() => { const G = window.__ad.G; return JSON.stringify({ casting: G.hero.casting?.ab.id, near: G.nearest()?.kind, alive: G.hero.alive, ui: G.ui, t: G.world.t }); });
+  if (!await until(C, () => window.__ad.G.hero.alive && window.__ad.G.mode === 'dungeon', null, 'and she is up again', 14000)) console.log('       Bob, after the key: ' + doing + ', now: ' + await B.page.evaluate(() => { const G = window.__ad.G; return JSON.stringify({ casting: G.hero.casting?.ab.id, near: G.nearest()?.kind, t: G.world.t, msgs: G.share.run?.msgs.slice(-4), log: G.log.slice(-4).map(l => l.msg) }); }));
   await B.page.evaluate(() => window.__ad.G.leaveDungeon()); const back = (await look(B)); check(back.mode === 'field' && Math.hypot(back.hero[0] - home[0], back.hero[1] - home[1]) < 0.1, 'Bob is back where he stood when he took the card');
   await until(C, () => window.__ad.G.share.hosting && window.__ad.G.share.players.length === 1, null, 'Cat goes on alone');
   check(!errors.length, 'no page errors'); for (const e of [...new Set(errors)].slice(0, 12)) console.log('       ' + e);

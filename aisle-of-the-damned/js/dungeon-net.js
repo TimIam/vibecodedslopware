@@ -57,14 +57,16 @@ export function createLine({ ch, me, ok, now = () => performance.now(), direct =
     if (m.k === 'rtc') { if (m.run === run && peers.has(m.c)) signal(m.c, m); return; }
     if (allowed(m.c)) onLobby(m.c, m);
   });
+  // A direct line is one we hear them on: the other end may be gone long before the browser says so.
+  const DEAF = 2600, up = p => !!p?.open && now() - p.got < DEAF;
   function open(id, caller) {
     const p = peers.get(id);
     if (!p || !direct) return null;
     p.link?.close(); p.open = false; p.at = now(); p.tries++;
     return p.link = direct({
       caller, signal: d => say('rtc', { run, ...d }, id),
-      onData: s => { if (typeof s !== 'string' || s.length > MAX_PACKET || !ok(id)) return; let m; try { m = JSON.parse(s); } catch { return; } take(id, m); },
-      onState: up => { if (peers.get(id) === p) p.open = up; }, peer: id,
+      onData: s => { if (typeof s !== 'string' || s.length > MAX_PACKET || !ok(id)) return; if (peers.get(id) === p) { p.got = now(); p.tries = 1; } let m; try { m = JSON.parse(s); } catch { return; } take(id, m); },
+      onState: on => { if (peers.get(id) === p) { p.open = on; if (on) p.got = now(); } }, peer: id,
     });
   }
   function signal(id, d) {
@@ -75,13 +77,13 @@ export function createLine({ ch, me, ok, now = () => performance.now(), direct =
   return {
     say, now,
     get peers() { return [...peers.keys()]; },
-    isDirect: id => !!peers.get(id)?.open,
+    isDirect: id => up(peers.get(id)),
     // who is in the run with us; of two players the one with the smaller id makes the call
     connect(id, ids) {
       if (run !== id) { for (const p of peers.values()) p.link?.close(); peers.clear(); run = id; }
       const want = new Set(ids.filter(x => x !== me));
       for (const [k, p] of peers) if (!want.has(k)) { p.link?.close(); peers.delete(k); }
-      for (const k of want) if (!peers.has(k)) { peers.set(k, { link: null, open: false, tries: 0, at: -1e9 }); if (me < k) open(k, true); }
+      for (const k of want) if (!peers.has(k)) { peers.set(k, { link: null, open: false, tries: 0, at: -1e9, got: -1e9 }); if (me < k) open(k, true); }
     },
     // make(slow): the packet for the direct lines (slow false) or for the channel (true: what happened lately goes back further)
     pump(make, force = false) {
@@ -89,12 +91,12 @@ export function createLine({ ch, me, ok, now = () => performance.now(), direct =
       if (!all.length || closed) return 0;
       let sent = 0;
       if (force || t - fastAt >= FAST - 4) {
-        const up = all.filter(([, p]) => p.open);
-        if (up.length) { fastAt = t; const s = JSON.stringify(make(false)); for (const [, p] of up) if (!p.link.send(s)) p.jam = t; else sent++; }
+        const l = all.filter(([, p]) => up(p));
+        if (l.length) { fastAt = t; const s = JSON.stringify(make(false)); for (const [, p] of l) if (!p.link.send(s)) p.jam = t; else sent++; }
       }
-      if ((force || t - slowAt >= SLOW) && all.some(([, p]) => !p.open || t - (p.jam ?? -1e9) < 1000)) { slowAt = t; say('pk', { p: make(true) }); sent++; }
+      if ((force || t - slowAt >= SLOW) && all.some(([, p]) => !up(p) || t - (p.jam ?? -1e9) < 1000)) { slowAt = t; say('pk', { p: make(true) }); sent++; }
       // no answer to the call: ring again a few times, then leave it to the channel
-      for (const [k, p] of all) if (!p.open && me < k && p.tries < 4 && t - p.at > 9000 * p.tries) open(k, true);
+      for (const [k, p] of all) if (!up(p) && me < k && p.tries < 4 && t - p.at > 9000 * p.tries) open(k, true);
       return sent;
     },
     close() { closed = true; for (const p of peers.values()) p.link?.close(); peers.clear(); },
