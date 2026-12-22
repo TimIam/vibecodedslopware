@@ -41,7 +41,7 @@ export function init({ G, env, Net, TOWN, snap, setLevel, openPanel }) {
   let god = false, lastKey = '', lastPlaces = '', held = null;   // held: the time of day the menu holds (zone entry resets scenery's clock; tick() puts it back)
   // ---- the sliders, remembered in this browser
   try { const saved = JSON.parse(store.get(LOOK_KEY) || 'null'); if (saved) { env.tweakLook(saved.look || {}); if (saved.clock != null) held = saved.clock; if (saved.quality) env.setQuality(saved.quality); } } catch { }
-  const saveLook = () => store.set(LOOK_KEY, JSON.stringify({ look: env.lookTweak(), clock: held, quality: env.quality }));
+  const saveLook = () => store.set(LOOK_KEY, JSON.stringify({ look: env.lookTweak(), clock: held, quality: env.gfxHeld ? env.quality : null }));
 
   // ---- invincible: health can't drop (combat.js hpFloor) and is topped up every step
   const baseStep = G.step;
@@ -104,7 +104,7 @@ export function init({ G, env, Net, TOWN, snap, setLevel, openPanel }) {
       <label class="dbg-sl"><span>Tone mapping</span><select data-aces><option value="">theme's own</option><option value="1"${lt.aces === 1 ? ' selected' : ''}>ACES (filmic)</option><option value="0"${lt.aces === 0 ? ' selected' : ''}>none</option></select><b></b></label>
       <label class="dbg-sl"><span>Time of day</span><input type="range" data-clock min="0" max="1" step="0.005" value="${clk == null ? 0.3 : clk}"${clk == null ? ' disabled' : ''}><b data-clockval>${clk == null ? (noDay ? 'fixed' : 'runs') : clk.toFixed(2)}</b></label>
       <label class="dbg-chk"><input type="checkbox" data-hold${clk != null ? ' checked' : ''}> Hold the clock (0.3 noon, 0.62 dusk, 0.8 night)${noDay ? ' <i>- this place has no day and night</i>' : ''}</label>
-      <label class="dbg-sl"><span>Graphics tier</span><select data-quality>${['high', 'medium', 'low', 'soft'].map(q => `<option${env.quality === q ? ' selected' : ''}>${q}</option>`).join('')}</select><b></b></label>
+      <label class="dbg-sl"><span>Graphics tier</span><select data-quality>${['ultra', 'high', 'medium', 'low', 'soft', ...(env.quality === 'custom' ? ['custom'] : [])].map(q => `<option${env.quality === q ? ' selected' : ''}>${q}</option>`).join('')}</select><b></b></label>
       <div class="dbg-row"><button data-act="copy">Copy values</button><button data-act="reset">Reset look</button></div>
       <pre class="dbg-base"></pre>
       <h4>Teleport <small>${esc(where())}</small></h4>

@@ -1,43 +1,43 @@
-// Aisle of the Damned: the settings window (graphics tier, camera shake and hit pause strength, UI scale,
+// Aisle of the Damned: the settings window (the Graphics page is js/ui-gfx.js; camera shake and hit pause strength, UI scale,
 // nameplates, tutorial tips, volume, key bindings) and the loading screen / zone-transition fade with gameplay
 // tips. Settings live in js/ui-prefs.js, key bindings in js/ui-keys.js.
 import * as Prefs from './ui-prefs.js';
 import * as Win from './ui-windows.js';
 import * as Keys from './ui-keys.js';
 import * as Tips from './ui-tutorial.js';
+import * as Gfx from './ui-gfx.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-let ctx = { env: null, rescale: null, feel: null }, autoTier = 'high', lockedTier = null;
+let ctx = { env: null, rescale: null, feel: null }, byKey = false;   // byKey: the last thing touched was the keyboard
 let tab = 'general', listen = null, notice = null;   // which page is showing; the key button waiting for a press; the last rebind message
 
-const GFX = [['auto', 'Auto', 'Starts high and steps down by itself if frames run slow.'], ['low', 'Low', 'No bloom, short grass, small shadows. For laptops and integrated graphics.'],
-  ['medium', 'Medium', 'Bloom and full scenery at a lower resolution.'], ['high', 'High', 'Everything on, at your screen\'s full resolution.']];
 const PLATES = [['smart', 'Smart', 'Names fade with distance; far monsters at full health are hidden.'], ['all', 'All', 'Every nameplate in range, stacked so none overlap.'], ['minimal', 'Minimal', 'Only your target, bosses, and what is fighting you.']];
-const TABS = [['general', 'Game'], ['sound', 'Sound'], ['keys', 'Keys']];
+const TABS = [['general', 'Game'], ['graphics', 'Graphics'], ['sound', 'Sound'], ['keys', 'Keys']];
 // the current key list, as [what, [keys], note] rows (the handbook prints the same list)
 export const keyRows = () => [...Keys.ACTIONS.map(a => [a.label, Keys.keysOf(a.id).map(Keys.pretty), '']), ...Keys.FIXED];
 
-function applyGfx() {
-  const env = ctx.env; if (!env?.setQuality || lockedTier) return;
-  const want = Prefs.get('gfx');
-  const tier = want === 'auto' ? autoTier : want;
-  if (env.quality !== tier) { try { env.setQuality(tier); } catch (e) { console.warn('settings: quality', e); } }
-}
 // camera shake and hit pause strength go straight to the effects (js/vfx.js setFeel): 0 = off, 1 = as tuned, 1.5 = the most
 function applyFeel() { try { ctx.feel?.({ shake: +Prefs.get('shakeAmt'), hitstop: +Prefs.get('hitstop') }); } catch (e) { console.warn('settings: feel', e); } }
 const DRAGGED = new Set(['volume', 'music', 'sfx', 'ambience', 'uiVol', 'shakeAmt', 'hitstop']);   // sliders that apply while they move (the window is not redrawn under the pointer)
 export function init(c) {
   ctx = { ...ctx, ...c };
-  const env = ctx.env;
-  autoTier = env?.quality || 'high';
-  // an explicit ?gfx= in the address, or software rendering, wins over the saved choice
-  try { lockedTier = new URLSearchParams(location.search).get('gfx') || (env?.state?.().software ? 'soft' : null); } catch { lockedTier = null; }
-  applyGfx(); applyFeel();
-  Prefs.onChange(k => { if (k === 'gfx') applyGfx(); if (k === 'uiScale') ctx.rescale?.(); if (k === 'shakeAmt' || k === 'hitstop') applyFeel(); if (!DRAGGED.has(k)) render(); });
+  Gfx.init({ env: ctx.env, redraw: () => { if (tab === 'graphics') render(); } });
+  applyFeel();
+  Prefs.onChange(k => { if (k === 'uiScale') ctx.rescale?.(); if (k === 'shakeAmt' || k === 'hitstop') applyFeel(); if (k === 'gfxAuto' || (tab === 'graphics' && k === 'gfxCustom' && Prefs.get('gfx') !== 'custom')) return; if (!DRAGGED.has(k)) render(); });
   Keys.onChange(() => render());
   const box = document.querySelector('#settings');
   if (!box) return;
+  addEventListener('keydown', () => { byKey = true; }, true); addEventListener('pointerdown', () => { byKey = false; }, true);
+  // The keyboard inside the window: Tab walks it, the arrows walk a row of choices, Enter and Space press. None of
+  // those reach the game while the focus is here (Enter would open the chat, the arrows would walk the hero).
+  box.addEventListener('keydown', ev => {
+    if (listen || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    const b = ev.target.closest('.seg button, .set-tabs button'), step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[ev.key];
+    if (b && step) { const all = [...b.parentElement.children].filter(x => !x.disabled); all[(all.indexOf(b) + step + all.length) % all.length].focus(); ev.preventDefault(); ev.stopPropagation(); }
+    else if (ev.key === 'Enter' || (ev.key === ' ' && ev.target.matches('button'))) ev.stopPropagation();
+  });
   box.addEventListener('click', ev => {
+    if (Gfx.click(ev)) return;
     const kb = ev.target.closest('[data-kb]');
     if (kb) { const [id, slot] = kb.dataset.kb.split(':'); listen = listen && listen.id === id && listen.slot === +slot ? null : { id, slot: +slot }; notice = null; render(); return; }
     const t = ev.target.closest('[data-tab]');
@@ -50,8 +50,8 @@ export function init(c) {
     if (a?.dataset.act === 'defaults') { Prefs.reset(); Win.resetAll(); render(); }
     if (a?.dataset.act === 'keys') { Keys.reset(); notice = { text: 'Every key is back where it started.' }; render(); }
   });
-  box.addEventListener('input', ev => { const s = ev.target.closest('input[type=range]'); if (!s) return; const v = +s.value / 100; s.parentElement.querySelector('output').textContent = s.value + '%'; s.style.setProperty('--v', pct(s)); if (s.dataset.k !== 'uiScale') Prefs.set(s.dataset.k, v); });
-  box.addEventListener('change', ev => { const s = ev.target.closest('input[type=range]'); if (s) { s.blur(); Prefs.set(s.dataset.k, +s.value / 100); if (s.dataset.k === 'music' && Prefs.get('musicMute') === true) Prefs.set('musicMute', false); } });   // the UI scale applies on release, so the slider does not move under the pointer; moving the music slider unmutes it
+  box.addEventListener('input', ev => { if (Gfx.slide(ev, false)) return; const s = ev.target.closest('input[type=range]'); if (!s) return; const v = +s.value / 100; s.parentElement.querySelector('output').textContent = s.value + '%'; s.style.setProperty('--v', pct(s)); if (s.dataset.k !== 'uiScale') Prefs.set(s.dataset.k, v); });
+  box.addEventListener('change', ev => { if (Gfx.slide(ev, true)) return; const s = ev.target.closest('input[type=range]'); if (s) { if (!byKey) s.blur(); Prefs.set(s.dataset.k, +s.value / 100); if (s.dataset.k === 'music' && Prefs.get('musicMute') === true) Prefs.set('musicMute', false); } });   // the UI scale applies on release, so the slider does not move under the pointer; moving the music slider unmutes it
   // rebinding: the next key pressed anywhere goes to the waiting button, and to nothing else
   addEventListener('keydown', ev => {
     if (!listen) return;
@@ -80,9 +80,7 @@ const slider = (key, label, hint, min, max, step, extra = '', cls = '') => { con
 const muteBtn = () => { const m = Prefs.get('musicMute') === true; return `<button class="tog mute ${m ? 'on' : ''}" data-set="musicMute=${!m}" aria-pressed="${m}" title="${m ? 'Turn the music back on' : 'Silence the music only'} (N)">${m ? 'Muted' : 'Mute'}</button>`; };
 
 function general() {
-  const q = ctx.env?.quality, gf = Prefs.get('gfx');
-  return `<h4>Graphics</h4>
-    <div class="srow"><div><b>Quality</b><small>${lockedTier ? `Fixed at "${esc(lockedTier)}" for this session (${lockedTier === 'soft' ? 'software rendering' : 'set in the address bar'}).` : esc(GFX.find(g => g[0] === gf)?.[2] || '')}${!lockedTier && q ? ` Now: ${esc(q)}.` : ''}</small></div>${seg('gfx', GFX)}</div>
+  return `<h4>Camera</h4>
     ${slider('shakeAmt', 'Camera shake', 'How hard the camera kicks on big hits, boss stomps and your own death. 0% switches it off.', 0, 150, 10)}
     ${slider('hitstop', 'Hit pause', 'The split-second freeze when a heavy blow lands. 0% switches it off.', 0, 150, 10)}
     ${toggle('fade', 'Zone fade', 'Fade through black with a tip when you change zone.')}
@@ -114,8 +112,9 @@ function keysPage() {
 export function show(which) { if (which && which !== tab) { tab = which; listen = null; render(); } }
 export function render() {
   const box = document.querySelector('#settings'); if (!box) return;
-  const top = box.parentElement?.scrollTop || 0;
-  box.innerHTML = `<div class="set-tabs" role="tablist">${TABS.map(([id, label]) => `<button data-tab="${id}" role="tab" aria-selected="${tab === id}" class="${tab === id ? 'on' : ''}">${label}</button>`).join('')}</div>${tab === 'keys' ? keysPage() : tab === 'sound' ? soundPage() : general()}`;
+  const top = box.parentElement?.scrollTop || 0, all = () => [...box.querySelectorAll('button, input')], at = box.contains(document.activeElement) ? all().indexOf(document.activeElement) : -1;
+  box.innerHTML = `<div class="set-tabs" role="tablist">${TABS.map(([id, label]) => `<button data-tab="${id}" role="tab" aria-selected="${tab === id}" class="${tab === id ? 'on' : ''}">${label}</button>`).join('')}</div>${tab === 'keys' ? keysPage() : tab === 'graphics' ? Gfx.page() : tab === 'sound' ? soundPage() : general()}`;
+  if (at >= 0) all()[at]?.focus({ preventScroll: true });        // the page is new, the keyboard is where it was
   if (box.parentElement) box.parentElement.scrollTop = top;
 }
 

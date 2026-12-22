@@ -1,12 +1,14 @@
 // Ground streaming. A zone's ground is cut into CHUNK-metre tiles (js/scale.js); only the tiles within VIEW_R of
 // the camera's focus exist, the nearest first, built a slice at a time so no frame waits on them.
 //
-//   const tiles = createTiles({ renderer, quality: () => 'high' });
+//   const tiles = createTiles({ renderer, quality: () => 'high', surface: () => 'high' });
 //   const ctx = tiles.context(key, () => ({ spec, heightAt, waterMat, dress: { big, small }, dispose }))
 //                                       one per zone layout (and quality): cached, rebuilt deterministically
 //   tiles.activate(ctx, group)          the zone on screen; tiles.deactivate() before the scene changes
 //   tiles.update(focus, hero)           every frame: choose, build, install, evict, feed the near layer
 //   tiles.prepare(ctx, x, z)            build the arrival tiles of a zone you are walking toward (idle time)
+//   tiles.redress(ctx)                  take the plants off its tiles and let them grow back (the settings changed)
+//   tiles.forget(ctx)                   drop every other cached zone
 //   tiles.idle() / tiles.stats()        for tools: nothing queued or in flight; per-frame cost
 //
 // A tile: its mesh (full detail near the focus, half far away, with skirts), its own paint and splat (today's px
@@ -43,7 +45,7 @@ function squareOf(ctx) {
   lanes.sort((a, b) => Math.atan2(a[1], a[0]) - Math.atan2(b[1], b[0]));
   return { style: c?.race || (c ? 'market' : 'hub'), R, lanes, seed: ctx.spec.seed || 0 };
 }
-export function createTiles({ renderer, quality }) {
+export function createTiles({ renderer, quality, surface }) {
   const ctxs = new Map();               // key -> ctx, least recently used first
   let active = null, frame = 0, inflight = 0, taskSerial = 0;
   const tasks = [];                     // { tile, kind, pri, it }
@@ -70,6 +72,21 @@ export function createTiles({ renderer, quality }) {
     for (const t of [...ctx.tiles.values()]) dispose(t);
     ctxs.delete(ctx.key);
     ctx.dispose?.();
+  }
+  function forget(keep) { for (const c of [...ctxs.values()]) if (c !== keep) dropContext(c); }
+  // Everything a dressing pass put on a tile comes off; the ground, its water and its paving stay. update() dresses it
+  // again (the tiles under the hero in that same frame). A tile still being dressed by prepare() is simply made again.
+  function redress(ctx) {
+    for (const t of [...ctx.tiles.values()]) {
+      if (!t.big && !t.small) continue;
+      if (t.queued.has('install')) { dispose(t); continue; }
+      for (let i = tasks.length - 1; i >= 0; i--) if (tasks[i].tile === t && (tasks[i].kind === 'big' || tasks[i].kind === 'small')) { t.queued.delete(tasks[i].kind); tasks.splice(i, 1); }
+      for (const o of t.root.children.filter(o => o !== t.mesh && o !== t.water && !o.userData.ground)) {
+        o.removeFromParent();
+        o.traverse(m => { if (m.isInstancedMesh || m.isBatchedMesh) m.dispose(); const i = m.geometry ? t.own.indexOf(m.geometry) : -1; if (i >= 0) { t.own.splice(i, 1); m.geometry.dispose(); } });
+      }
+      t.big = t.small = false; t.free = t.pools = t.contacts = null; t.poolMesh = null; t.dressN = 0;
+    }
   }
   function activate(ctx, group) {
     if (!ctx.spec.simple) setSquare(squareOf(ctx));
@@ -235,7 +252,7 @@ export function createTiles({ renderer, quality }) {
   const viewR = () => Math.max(L().view, seen + 24);
   function update(focus, hero, sees = 0) {
     frame++;
-    const ql = quality(); setSurfaceQuality(ql === 'soft' ? 'off' : ql === 'low' ? 'low' : 'high');      // the models' surfaces step down with everything else
+    setSurfaceQuality(surface());      // the models' surfaces step down with everything else
     if (Math.abs(sees - seen) > 8) { seen = sees; wantKey = ''; }
     let spent = 0;
     if (active) {
@@ -319,7 +336,7 @@ export function createTiles({ renderer, quality }) {
     return n;
   }
   return {
-    context, activate, deactivate, update, prepare,
+    context, activate, deactivate, update, prepare, redress, forget,
     get active() { return active; },
     heightAt: (x, z) => active ? active.heightAt(x, z) : 0,
     // tools: is everything the view wants built and nothing in flight?
