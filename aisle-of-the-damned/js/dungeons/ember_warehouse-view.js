@@ -133,7 +133,7 @@ function mats(ctx) {
   const rock = { emissive: /* glsl */`{ vec3 rv = eVor(vec2(vCave.x + vCave.y * 0.7, vCave.z - vCave.y * 0.6) * 1.7 + (caveNoise(vCave.xz * 2.0 + vCave.y) - 0.5) * 0.7); float rh = smoothstep(0.075, 0.0, rv.y) * smoothstep(2.6, -0.2, vCave.y + caveNoise(vCave.xz * 0.8) * 1.6 - 0.2) * RHEAT; totalEmissiveRadiance += emberRamp(rh * (0.75 + 0.25 * sin(uTimeC * 0.9 + rv.z * 20.0))); }`, light: bounce };
   const heat = (o, k) => ({ ...o, emissive: o.emissive.replace('RHEAT', k) });
   return {
-    steel: make('steel', 'iron', '', steel, { metalness: 0.35 }), steelT: make('steel', 'iron', 'tall', steel, { metalness: 0.35 }), steelW: make('steel', 'iron', 'wall', steel, { metalness: 0.35 }), steelH: make('steel', 'iron', 'hang', steel, { metalness: 0.35 }),
+    steel: make('steel', 'iron', '', steel, { metalness: 0.35 }), gate: make('gate', 'iron', '', steel, { metalness: 0.35, transparent: true }), steelT: make('steel', 'iron', 'tall', steel, { metalness: 0.35 }), steelW: make('steel', 'iron', 'wall', steel, { metalness: 0.35 }), steelH: make('steel', 'iron', 'hang', steel, { metalness: 0.35 }),
     wood: make('wood', 'timber', '', wood), woodT: make('wood', 'timber', 'tall', wood), woodW: make('wood', 'timber', 'wall', wood),
     slag: make('slag', 'stone_smooth', '', heat(rock, '1.0')), rubble: make('rubble', 'stone_smooth', '', { light: bounce }), rockW: make('basalt', 'stone_smooth', 'wall', heat(rock, '0.62')),
     roof: make('steel', 'iron', 'roof', { light: ROOFLIGHT }, { metalness: 0.15 }),

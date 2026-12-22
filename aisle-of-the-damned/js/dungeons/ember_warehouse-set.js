@@ -6,6 +6,7 @@
 //       still, join, fallMat, E_GLSL, SINK, LEVEL, segD, hash, r }
 import { sample, gradient } from '../cave.js';
 import { rng } from '../rng.js';
+import { thinner } from '../cave-bits.js';
 import * as K from './ember_warehouse-kit.js';
 import { B, C } from './ember_warehouse-kit.js';
 
@@ -17,14 +18,15 @@ export function door(ctx, d, M) {
 }
 /** Shut until the boss is down (cleared): then the shutter goes up and daylight, of all things, comes down the stairs. */
 export function exit(ctx, M) {
-  const { THREE: T, floor } = ctx, h = floor.rooms.at(-1), o = new T.Group(), b = new B(T, rng(31)); K.exitFrame(b); const frame = new T.Mesh(b.geo(ctx.keep), M.steelT); frame.castShadow = frame.receiveShadow = true;
+  const { THREE: T, floor } = ctx, h = floor.rooms.at(-1), o = new T.Group(), b = new B(T, rng(31)); K.exitFrame(b); const frame = new T.Mesh(b.geo(ctx.keep), M.gate); frame.castShadow = frame.receiveShadow = true;
   o.position.set(floor.exit[0], 0, floor.exit[1]); o.rotation.y = Math.atan2(h.cx - floor.exit[0], h.cz - floor.exit[1]); o.name = 'ember-exit';
-  const s = new B(T, rng(32)); for (let i = 0; i < 13; i++) s.box(2.4, 0.21, 0.05, 0, i * 0.225, -0.45 - (i % 2) * 0.012, { c: i ? '#7d8c9c' : C.yellow, bevel: 0.02 }); const shut = new T.Mesh(s.geo(ctx.keep), M.steelT);
+  const s = new B(T, rng(32)); for (let i = 0; i < 13; i++) s.box(2.4, 0.21, 0.05, 0, i * 0.225, -0.45 - (i % 2) * 0.012, { c: i ? '#7d8c9c' : C.yellow, bevel: 0.02 }); const shut = new T.Mesh(s.geo(ctx.keep), M.gate);
   const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64; const g = cv.getContext('2d'); g.fillStyle = '#0d3a22'; g.fillRect(0, 0, 256, 64); g.fillStyle = '#d8ffe4'; g.font = '900 40px Arial Black, Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('FIRE EXIT', 128, 34); const tex = ctx.keep(new T.CanvasTexture(cv)); tex.colorSpace = T.SRGBColorSpace;
-  const lampM = ctx.keep(new T.MeshBasicMaterial({ map: tex })), lamp = new T.Mesh(ctx.keep(new T.PlaneGeometry(1.7, 0.42)), lampM); lamp.position.set(0, 3.32, 0.07);
+  const lampM = ctx.keep(new T.MeshBasicMaterial({ map: tex, transparent: true })), lamp = new T.Mesh(ctx.keep(new T.PlaneGeometry(1.7, 0.42)), lampM); lamp.position.set(0, 3.32, 0.07);
   const u = { uOn: { value: 0 }, uTimeC: ctx.U.uTimeC }, light = new T.Mesh(ctx.keep(new T.PlaneGeometry(7, 7).rotateX(-Math.PI / 2).translate(0, 0.05, 2.2)), ctx.keep(new T.ShaderMaterial({ uniforms: u, transparent: true, depthWrite: false, blending: T.AdditiveBlending, vertexShader: 'varying vec2 vU; void main() { vU = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'uniform float uOn, uTimeC; varying vec2 vU; void main() { float d = 1.0 - vU.y, a = smoothstep(0.0, 0.25, d) * smoothstep(2.0, 0.3, d) * smoothstep(0.42 + d * 0.3, 0.1 + d * 0.1, abs(vU.x)); gl_FragColor = vec4(vec3(1.0, 0.86, 0.55) * a * uOn * (0.62 + 0.05 * sin(uTimeC * 1.3)), 1.0); }' })));
   const veil = new T.Mesh(ctx.keep(new T.PlaneGeometry(2.4, 2.95).translate(0, 1.5, -0.62)), ctx.keep(new T.MeshBasicMaterial({ color: '#ffe6ac', transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending }))); light.renderOrder = 3; veil.renderOrder = 5; o.add(frame, shut, lamp, light, veil); ctx.add(ctx.own(o)); let on = 0;
-  return { update(time, dt, open) { on = dt === 0 && open ? 1 : clamp(on + (open ? dt * 0.6 : -dt), 0, 1); u.uOn.value = on; light.visible = veil.visible = on > 0.01; veil.material.opacity = on * 0.55; shut.position.y = on * 2.9; shut.scale.y = 1 - on * 0.93; lampM.color.setScalar(on > 0 ? 1.7 : Math.sin(time * 2.1) > 0.94 ? 0.25 : 0.85); } };
+  const thin = thinner(o, [1.75, 0, 3.6, -0.7, 0.3], [M.gate, lampM], k => { ctx.gates.seen.exit = k; });
+  return { update(time, dt, open, hero, camera, above) { thin(dt, hero, camera, above); on = dt === 0 && open ? 1 : clamp(on + (open ? dt * 0.6 : -dt), 0, 1); u.uOn.value = on; light.visible = veil.visible = on > 0.01; veil.material.opacity = on * 0.55; shut.position.y = on * 2.9; shut.scale.y = 1 - on * 0.93; lampM.color.setScalar(on > 0 ? 1.7 : Math.sin(time * 2.1) > 0.94 ? 0.25 : 0.85); } };
 }
 
 // ------------------------------------------------------------------ pictures: one sheet for the walls and the floors
