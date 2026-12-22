@@ -35,11 +35,11 @@ function dress(floor, { r, free }) {
   };
   let dens = 0, sides = 0;
   for (const n of floor.rooms) {
-    if (n.type === 'start') { const [px, pz] = floor.portal, a = Math.atan2(n.cx - px, n.cz - pz); if (rockAt(floor, px, pz) > 1.2) put('gate', n.i, px - Math.sin(a) * 0.2, pz - Math.cos(a) * 0.2, a, [[-1.75, 0, 0.35], [1.75, 0, 0.35]]); }
+    if (n.type === 'start') { const [px, pz] = floor.portal, a = Math.atan2(n.cx - px, n.cz - pz); if (rockAt(floor, px, pz) > 0.85) put('gate', n.i, px - Math.sin(a) * 0.2, pz - Math.cos(a) * 0.2, a, [[-1.75, 0, 0.35], [1.75, 0, 0.35]]); }
     else if (n.type === 'boss') {
       const w = onWall(n, 6); if (!w) continue; const [x, z, nx, nz] = w, l = Math.hypot(n.cx - x, n.cz - z), ix = (n.cx - x) / l, iz = (n.cz - z) / l;
       const rot = Math.atan2(nx * 0.4 + ix * 0.6, nz * 0.4 + iz * 0.6); floor.nave = { x, z, rot };
-      put('dragon', n.i, x, z, rot, [[-4.0, 1.9, 0.95], [4.0, 1.9, 0.95], [-4.0, 0.7, 0.8], [4.0, 0.7, 0.8], ...[-2.1, -1.4, -0.7, 0, 0.7, 1.4, 2.1].map(q => [q, 4.6, 0.62])]);
+      put('dragon', n.i, x, z, rot, [[-4.0, 1.9, 0.95], [4.0, 1.9, 0.95], [-4.0, 0.7, 0.8], [4.0, 0.7, 0.8], ...[-2.1, -1.4, -0.7, 0, 0.7, 1.4, 2.1].map(q => [q, 4.6, 0.62])]); floor.busy.push([x + ix * 2, z + iz * 2, 4.5]);
     } else if (n.type === 'lair') { const w = onWall(n, 2.4); if (w) put('titan', n.i, w[0], w[1], Math.atan2(w[2], w[3]), [[0, 0.5, 1.55], [-0.75, 0.9, 0.85], [0.75, 0.9, 0.85]]); }
     else if (n.type === 'den') { const k = dens++ % 3; const p = onFloor(n, k === 1 ? 1.4 : 1.25); if (p) put(['till', 'pyramid', 'till'][k], n.i, p[0], p[1], Math.PI / 4 + (r() - 0.5) * 0.9, k === 1 ? [[0, 0, 1.15]] : [[-0.62, 0, 0.55], [0, 0, 0.55], [0.62, 0, 0.55]]); }
     else if (n.type === 'side') { const p = onFloor(n, 1.7, 0.1, 0.7) || onFloor(n, 1.35, 0.1, 0.8); if (p) put('tomb_' + 'ab'[sides++ % 2], n.i, p[0], p[1], r() * TAU, [[-0.75, 0, 0.66], [0, 0, 0.66], [0.75, 0, 0.66]]); }
