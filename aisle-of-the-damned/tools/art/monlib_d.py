@@ -684,6 +684,15 @@ def txt(m, f, s, h, col, bone, mat='srfw_paint_worn', w=None, th=None, gap=0.32,
     return flat(m, f, out, col, bone, mat, lift, fn) if out else None
 
 
+def word(m, f, s, h, col, bone, edge=None, w=None, th=None, mat='srfw_cloth', lift=.006, fat=.2):
+    """Letters you can read across a room: thick strokes with open counters, a contrasting edge behind them, on a surface
+    that does not chip (the wear belongs on the board, never on the word)."""
+    n = len(s); th = th or h * fat; full = (n * 1.4 - .4) * h / 1.5; k = min(1.0, (w or full) / full); th = min(th, h / 1.5 * k * .36)
+    if edge:
+        txt(m, f, s, h, edge, bone, mat=mat, lift=lift, w=w, th=th * 1.75, gap=.4)
+    txt(m, f, s, h, col, bone, mat=mat, lift=lift + .007, w=w, th=th, gap=.4)
+
+
 def haz(m, f, w, h, bone, a=C('#f2ae0c'), b=C('#1b1a1e'), sw=None, th=0.03, slant=1.0, base=True, mat='srfw_paint_worn', bevel=0.012):
     """Hazard-striped panel: a bevelled plate (back at local y = 0) with painted diagonal stripes."""
     if base:
@@ -878,7 +887,7 @@ def build_d(m, out_dir=OUT):
     for pc in detail:
         o = len(verts)
         glow = pc['mat'] in gl; gk = monlib.GLOW_BASE.get(pc['mat'], 1.0)
-        verts += pc['v']; vcol += [[x * gk for x in pc['col']]] * len(pc['v'])
+        verts += pc['v']; vcol += pc.get('vc') or [[x * gk for x in pc['col']]] * len(pc['v'])          # vc: a colour per vertex, for a run with no cell edges
         vtint += [m._tint_of(pc['col'], pc.get('tint'), pc['mat'], False)] * len(pc['v'])
         wts += pc.get('w') or [{pc['bone']: 1.0} for _ in pc['v']]
         vglow += [glow] * len(pc['v']); vfix += [None] * len(pc['v'])
