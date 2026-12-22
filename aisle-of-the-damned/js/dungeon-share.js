@@ -859,7 +859,9 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
   function use(it) {
     if (it.kind === 'release') { if (now() - R.down.at < 2000) return false; release(); return true; }      // you were still hammering that key
     const h = G.hero, e = R?.units.get(it.unit), w = G.world;
-    if (!e || e.alive || !h.alive || h.casting || C.isHardCC(w, h)) return false;
+    if (!e || e.alive || !h.alive || h.casting?.ab === HELP) return false;
+    if (C.isHardCC(w, h)) { say('You cannot do that while you are held.', 'warn'); return false; }
+    if (h.casting) C.cancelCast(w, h, 'moved');                // a friend on the floor comes before the snack
     h.stealthed = false; h.move = null; G.moveTo = null; G.pending = null; G.stopEating?.(null);
     h.casting = { ab: HELP, targetId: e.id, endsAt: w.t + HELP.cast }; h.face = Math.atan2(e.x - h.x, e.z - h.z);
     w.fx.push({ type: 'cast', id: h.id, ability: HELP.id, x: h.x, z: h.z });

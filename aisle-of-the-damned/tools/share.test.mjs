@@ -220,7 +220,8 @@ test('down, a hand up, and a wipe that starts the fight over', async () => {
   C.slay(B.world, B.hero, null); L.run(0.6);
   assert.equal(B.mode, 'dungeon'); assert.ok(!B.hero.alive); assert.equal(B.char.bag.slots.filter(Boolean).length, bag, 'nothing is lost yet');
   const help = A.interactables().find(o => o.kind === 'helpup'); assert.ok(help, 'Ann can help'); assert.match(help.label, /Bob/);
-  A.interact(help.id); assert.ok(A.hero.casting); L.run(SHARE.help.cast + 1);
+  A.hero.casting = { ab: A.hero.abilities[0], targetId: A.hero.id, endsAt: A.world.t + 3 };      // in the middle of something else
+  A.interact(help.id); assert.equal(A.hero.casting.ab.id, 'help_up'); L.run(SHARE.help.cast + 1);
   assert.ok(B.hero.alive); assert.ok(B.hero.hp < B.hero.maxHp * 0.8);
   // Bob is down and Ann's line hangs for five seconds: he keeps lying there, and she can still help him
   C.slay(B.world, B.hero, null); L.run(0.5); L.cut.add('a'); L.run(5); assert.equal(B.mode, 'dungeon'); assert.ok(!B.hero.alive && B.share.run); L.cut.clear(); L.run(5);
