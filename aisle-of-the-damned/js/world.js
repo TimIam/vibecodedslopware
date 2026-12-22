@@ -570,10 +570,11 @@ M('puffball_choir', 'The Puffball Choir', 'fungal', 'dun_fungal_deeps', [12, 12]
 M('boss_mother_mycel', 'Mother Mycel', 'fungal', 'dun_fungal_deeps', [12, 12], B, ['slam', 'spore_cloud', 'summon', 'drain'], { goods: ['mushroom_caps', 'spore_flour'],
   text: 'The Returns steward, gone mad waiting at an empty desk.' });
 // The Bone Pantry (15), Shrinking Marches
-M('pantry_skeleton', 'Shelf-Stocker Skeleton', 'undead', 'dun_bone_pantry', [15, 16], N, ['stab', 'shield_bash'], { goods: ['bone_meal'] });
-M('pantry_ghoul', 'Pantry Ghoul', 'undead', 'dun_bone_pantry', [15, 16], N, ['claw', 'gnaw'], { model: 'mon_ghoul', goods: ['bone_meal'] });
+M('pantry_skeleton', 'Shelf-Stocker Skeleton', 'undead', 'dun_bone_pantry', [15, 16], N, ['stab', 'shield_bash'], { model: 'mon_pantry_skeleton', scale: 1.12, goods: ['bone_meal'] });
+M('pantry_ghoul', 'Pantry Ghoul', 'undead', 'dun_bone_pantry', [15, 16], N, ['claw', 'gnaw'], { model: 'mon_pantry_ghoul', scale: 1.1, goods: ['bone_meal'] });
+M('marrow_hound', 'Marrow Hound', 'undead', 'dun_bone_pantry', [15, 16], N, ['bite', 'howl'], { model: 'mon_marrow_hound', scale: 1.2, goods: ['bone_meal'], text: 'Built at the bone counter out of whatever was left. Fetches. Does not bring back.' });
 M('late_shift_clerk', 'Late-Shift Temp', 'humanoid', 'dun_bone_pantry', [15, 17], N, ['shadow_bolt', 'heal_other', 'fear_caw'], { tint: '#1c2c6a', text: 'Living temps Vane hired to clear the Pantry, now working for Osric. Mez them; the undead can\'t be.' });
-M('ecto_spill', 'Ectoplasm Spill', 'ooze', 'dun_bone_pantry', [15, 16], N, ['slam', 'burst'], { tint: '#6ff0d8', goods: ['ecto_soda'] });
+M('ecto_spill', 'Ectoplasm Spill', 'ooze', 'dun_bone_pantry', [15, 16], N, ['slam', 'burst'], { model: 'mon_ecto_spill', scale: 1.1, goods: ['ecto_soda'] });
 M('shelf_stable_sentinel', 'The Shelf-Stable Sentinel', 'undead', 'dun_bone_pantry', [17, 17], B, ['cleave', 'shield_bash', 'harden'], { model: 'mon_skeleton', scale: 2.2 });
 M('gristle', 'Gristle', 'undead', 'dun_bone_pantry', [17, 17], B, ['claw', 'gnaw', 'enrage'], { model: 'mon_ghoul', scale: 1.8 });
 M('marrow', 'Marrow', 'undead', 'dun_bone_pantry', [17, 17], B, ['claw', 'drain', 'enrage'], { model: 'mon_ghoul', scale: 1.8, tint: '#fff4d8' });
@@ -713,8 +714,8 @@ export const DUNGEONS = [
     lore: 'The First Market\'s emergency larder, under the orchard crypt in the Shrinking Marches. Osric, the last clerk, is still on shift.',
     recommended: { tank: 1, healer: 1, dps: 4, note: 'Undead cannot be mezzed: stuns, roots and the living temps are your CC work.' },
     rooms: [
-      { id: 'stockroom', name: 'The Cold Stockroom', encounters: [{ monsters: [['pantry_skeleton', 3], ['late_shift_clerk', 1]], note: 'Mez the temp' }], boss: 'shelf_stable_sentinel' },
-      { id: 'meat_locker', name: 'The Meat Locker', encounters: [{ monsters: [['pantry_ghoul', 3]] }, { monsters: [['ecto_spill', 2], ['late_shift_clerk', 1]] }], boss: 'gristle' },
+      { id: 'stockroom', name: 'The Cold Stockroom', encounters: [{ monsters: [['pantry_skeleton', 3], ['late_shift_clerk', 1]], note: 'Mez the temp' }, { monsters: [['marrow_hound', 2], ['pantry_skeleton', 1]] }], boss: 'shelf_stable_sentinel' },
+      { id: 'meat_locker', name: 'The Meat Locker', encounters: [{ monsters: [['pantry_ghoul', 2], ['marrow_hound', 1]] }, { monsters: [['ecto_spill', 2], ['late_shift_clerk', 1]] }], boss: 'gristle' },
       { id: 'the_till', name: 'The Last Till', encounters: [{ monsters: [['late_shift_clerk', 2], ['pantry_skeleton', 2]] }], boss: 'boss_lich' },
     ],
     bosses: [

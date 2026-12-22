@@ -280,6 +280,10 @@ one model with a `tint` and `scale` from world.js, so each entry here covers a w
 | mon_repossessor | A Repossessor: Shrunken in a long debt-collector's coat and hat, carrying chains with a padlock |
 | mon_vane_enforcer | Vane Consolidated security: shared rig, red-and-gold uniform, riot shield with the Vane logo (a roof over a V) |
 | mon_lost_umbrella | A flock of broken umbrellas that flap like bats |
+| mon_pantry_skeleton | Bone Pantry shelf-stocker: a plank of tins for shoulders, tins in the ribs, bean-tin hat, can opener and tin-lid shield (`tools/art/mon_pantry.py`, as the next three) |
+| mon_pantry_ghoul | Long-armed ghoul trussed like a roast in butcher's paper and twine, a jaw that opens too far on a violet light |
+| mon_ecto_spill | Violet ghost pouring out of a tipped mop bucket, mop for hair, WET FLOOR sign for a weapon |
+| mon_marrow_hound | Dog of mismatched bones lashed with twine, wishbone ears, a violet flame in its ribs |
 
 ### Bosses
 
