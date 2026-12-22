@@ -39,6 +39,9 @@ export const CAVE_GLSL = /* glsl */`
   }
   float caveFacing(vec3 n, vec3 L) { return 0.26 + 0.86 * max(0.0, dot(n, L) + 0.08); }
   vec3 caveLight(vec3 p, vec3 n) { vec3 L; vec3 c = caveLamp(p, n, L); return c * caveFacing(n, L); }
+  #ifndef CAVE_STEPS
+    #define CAVE_STEPS 0
+  #endif
   // can the lantern see p? A walk through the distance field, soft at the edges (Quilez). Things on the floor shade the floor only.
   float caveSeen(vec3 p) {
     vec2 a = p.xz, d = uLantern.xz - a; float len = length(d), res = 1.0; if (len < 0.9) return 1.0; d /= len;
@@ -54,6 +57,9 @@ export const CAVE_GLSL = /* glsl */`
     #endif
     return uLanternC * k;
   }
+  #ifndef CAVE_CUT
+    #define CAVE_CUT 4
+  #endif
   // How tall a wall may stand here, 0..1 of its height: never so tall that it hides ground from the camera above. n: away from the rock.
   float caveCut(vec2 n, vec2 p) {
     if (uCut < 0.004) return 1.0; vec2 q = p - n * 0.35; float lim = 9.0;
@@ -75,11 +81,11 @@ export function caveMaterial(mat, o = {}) {
     prev?.call(mat, s, r); if (o.surface) applySurface(s, o.surface);
     Object.assign(s.uniforms, caveU, o.uniforms || {});
     s.vertexShader = after(s.vertexShader, 'common', `varying vec3 vCave; ${o.cut ? 'attribute vec2 aN; varying vec2 vCaveN;' : ''}\n${glsl()}\n${o.pars || ''}`);
-    s.vertexShader = after(s.vertexShader, 'begin_vertex', `${o.cut ? /* glsl */`{ vec4 cutP = vec4(transformed, 1.0);
+    s.vertexShader = after(s.vertexShader, 'begin_vertex', `${o.cut ? /* glsl */`vec4 cutP = vec4(transformed, 1.0);
       #ifdef USE_INSTANCING
         cutP = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
       #endif
-      transformed.y *= caveCut(aN, (modelMatrix * cutP).xz); vCaveN = aN; }` : ''}\n${o.vertex || ''}\n vec4 cw = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\n cw = instanceMatrix * cw;\n#endif\n vCave = (modelMatrix * cw).xyz;`);
+      transformed.y *= caveCut(aN, (modelMatrix * cutP).xz); vCaveN = aN;` : ''}\n${o.vertex || ''}\n vec4 cw = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\n cw = instanceMatrix * cw;\n#endif\n vCave = (modelMatrix * cw).xyz;`);
     s.fragmentShader = after(s.fragmentShader, 'common', `varying vec3 vCave; ${o.cut ? 'varying vec2 vCaveN;' : ''}\n${glsl()}\n${o.pars || ''}`);
     // what is cut is drawn at another height than it was made: its stone is laid over what one sees, not squeezed with it
     if (o.cut && o.surface) s.fragmentShader = s.fragmentShader.replace(/\bvSrfP\b(?!,)/g, 'vCave').replace('abs(vSrfO)', o.cap ? 'abs(mix(vSrfO, normalize(cross(dFdx(vCave), dFdy(vCave))), uCut))' : 'abs(vSrfO)');

@@ -158,7 +158,7 @@ export default {
   },
   surfaces: {
     floor: { material: ctx => floorMat(ctx, 0) },
-    wall: { surface: 'cloth', color: '#ffffff', low: '#8d84a4', profile: lean, light: RIM, pars: PILE, fragment: NEAR + 'diffuseColor.rgb *= pile(vec2(abs(vCaveN.x) > abs(vCaveN.y) ? vCave.z : vCave.x, vCave.y / max(caveCut(vCaveN), 0.1)), vCave.xz) * 0.8;' },
+    wall: { surface: 'cloth', color: '#ffffff', low: '#8d84a4', profile: lean, light: RIM, pars: PILE, fragment: NEAR + 'diffuseColor.rgb *= pile(vec2(abs(vCaveN.x) > abs(vCaveN.y) ? vCave.z : vCave.x, vCave.y / max(caveCut(vCaveN, vCave.xz), 0.1)), vCave.xz) * 0.8;' },
     cap: { surface: 'cloth', color: '#4c3a70', dark: '#4c3a70', rough: 1.3, fragment: NEAR + `if (caveField(vCave.xz).r < ${(-EDGE).toFixed(2)}) discard;` },
     ceiling: { material: unseen },
     pit: { depth: 8, top: '#6a4a78', deep: '#241a48', surface: 'planks', fragment: DUST, light: 'reflectedLight.indirectDiffuse += diffuseColor.rgb * 0.12;', fluid: unseen },

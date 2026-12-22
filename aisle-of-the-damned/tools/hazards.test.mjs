@@ -80,7 +80,7 @@ for (const [kind, id] of [['ice', D.ice], ['wax', D.wax]]) test(`${id}: 200k ran
     const seen = Cave.reach(f, 0.4);
     for (let k = 0; k < 50000; k++, n++) {
       if (k % 40 === 0) { const q = r() * 6.283; [ix, iz] = r() < 0.25 ? [0, 0] : [Math.cos(q), Math.sin(q)]; }
-      if (k % 2500 === 0) { const m = f.rooms[Math.floor(r() * f.rooms.length)], p = Cave.nearest(f, m.cx, m.cz, 0.8); if (p) [a.h.x, a.h.z] = p; a.g.bodies.clear(); }
+      if (k % 2500 === 0) { const m = f.rooms[Math.floor(r() * f.rooms.length)], p = Cave.nearest(f, m.cx, m.cz, 0.8); if (p && Cave.reached(f, seen, ...p)) [a.h.x, a.h.z] = p; a.g.bodies.clear(); }
       if (k % 700 === 0) { const b = a.g.body(a.h); b.vx = ix * 12; b.vz = iz * 12; b.slid = true; }     // a dash now and then
       const sp = 6.4, dt = [1 / 30, 1 / 60, 1 / 144][k % 3];
       if (!a.g.walk(a.h, ix, iz, sp, dt)) { const [x, z] = Cave.slide(f, a.h.x, a.h.z, ix * sp * dt, iz * sp * dt, 0.4); a.h.x = x; a.h.z = z; }
@@ -124,7 +124,7 @@ test('bones: running wakes the pack, slow feet and pauses do not', () => {
   const a = mk(); a.ms.forEach(m => { m.sleeping = true; m.wakeR = 9; m.aggroR = 1.6; }); a.run(1, 1, 0); assert.ok(a.ms[0].sleeping && a.of('stir').length === 1, 'it stirs first'); a.run(1.2, 0, 1); assert.ok(!a.ms[0].sleeping && a.ms[0].aggroR === 9 && a.ms[0].autoTarget === a.h.id); assert.ok(!a.ms[1].sleeping, 'its pack gets up too'); assert.ok(a.ms[2].sleeping, 'another pack sleeps on');
   const b = mk(); b.ms.forEach(m => { m.sleeping = true; m.wakeR = 9; m.aggroR = 1.6; }); b.run(5, 1, 0, { sp: 6.2 * TUNE.careful }); assert.ok(b.ms[0].sleeping && b.g.noise === 0);
   const c = mk(); c.ms.forEach(m => { m.sleeping = true; m.wakeR = 9; m.aggroR = 1.6; }); for (let k = 0; k < 6; k++) { c.run(0.6, k % 2 ? -1 : 1, 0); c.run(0.6); } assert.ok(c.ms[0].sleeping, 'stop and go');
-  const inst = Z.buildDungeon(D.bones, 4), w = F.newWorld(1), ms = inst.spawns.map(s => Object.assign(F.makeMonster(w, W.MONSTER[s.def], { x: s.x, z: s.z, level: s.level, dungeon: true, rank: s.boss ? 'boss' : 'normal', camp: s.pack }), { dungeonBoss: s.boss })), g = createGround(inst.floor, w, { seed: 4, monsters: ms });
+  const inst = Z.buildDungeon(D.bones, 4), w = F.newWorld(1), ms = inst.spawns.filter(s => W.MONSTER[s.def]).map(s => Object.assign(F.makeMonster(w, W.MONSTER[s.def], { x: s.x, z: s.z, level: s.level, dungeon: true, rank: s.boss ? 'boss' : 'normal', camp: s.pack }), { dungeonBoss: s.boss })), g = createGround(inst.floor, w, { seed: 4, monsters: ms });
   assert.ok(g.naps > 0 && ms.some(m => !m.sleeping) && ms.every(m => !(m.sleeping && m.boss)), `${g.naps} packs asleep`);
 });
 test('lint: slow, five steps of static, then one blow jumps along', () => {

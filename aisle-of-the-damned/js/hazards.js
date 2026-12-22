@@ -311,7 +311,7 @@ export function createGround(floor, w, o = {}) {
   if (kind === 'bones') {
     const naps = new Map(), r = rng((seed * 3571 + 5) | 0);
     for (const m of o.monsters || []) {
-      if (m.boss || m.dungeonBoss || m.rank !== 'normal') continue;
+      if (m.boss || m.dungeonBoss || m.rank !== 'normal' || m.ai === 'scripted') continue;      // scripted: a thing of a dungeon job
       if (!naps.has(m.camp)) naps.set(m.camp, r() < TUNE.bones.share);
       if (naps.get(m.camp)) { m.sleeping = true; m.wakeR = m.aggroR; m.aggroR = TUNE.bones.napR; }
     }
