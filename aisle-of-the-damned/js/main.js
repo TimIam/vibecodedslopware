@@ -67,7 +67,7 @@ UIProp.init({ G, num: UI.num });
 // ---------------------------------------------------------------- three setup
 const canvas = $('#view');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, preserveDrawingBuffer: true });      // only the finished picture is drawn to the canvas: its edges are smoothed before that (scenery-post.js)
-renderer.debug.checkShaderErrors = new URLSearchParams(location.search).has('offline') && !/[?&]nolog/.test(location.search);      // reading every program's log back is a wait of its own: the tests do it, players need not
+renderer.debug.checkShaderErrors = !window.AOTD_SUPABASE && !/[?&]nolog\b/.test(location.search);      // reading every program's log back is a wait of its own: the tests do it, players need not
 renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 const scene = new THREE.Scene();

@@ -84,6 +84,7 @@ export function flush(live) {
 const own = new WeakMap();      // scene -> what has been submitted for it
 export function ready(o, scene, camera, target) {
   if (!able()) return true;
+  for (const l of W.late) for (let k = l.o; k; k = k.parent) if (k === o) return false;      // still hidden for the world's own sake: nothing to see yet
   let s = own.get(scene); if (!s) own.set(scene, s = { seen: new WeakMap(), wait: [], t: 0 });
   const ms = []; o.traverse(m => { if (drawn(m) && m.visible && fresh(s.seen, m)) ms.push(m); });
   if (ms.length) { s.wait.push(...submit(ms, scene, camera, target)); s.t = performance.now(); }
