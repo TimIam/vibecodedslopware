@@ -362,6 +362,7 @@ export function dressCave(floor, spec) {
     }
   }
   const typeOf = (x, z) => { const n = roomAt(floor, x, z); return Math.hypot(x - n.cx, z - n.cz) < n.r + 0.5 ? n : null; };
+  spec.pieces?.(floor, r);      // what a table cannot say (js/dungeons/grand_closing.js): it adds props, solids and busy ground itself
   const area = floor.rooms.reduce((a, n) => a + n.area, 0);
   for (const P of spec.props || []) {
     let want = Math.round((P.per ?? 1) * area / 100);
