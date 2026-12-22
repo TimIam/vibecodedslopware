@@ -41,6 +41,7 @@ import * as UIDebug from './ui-debug.js';     // F9 debug menu with ?debug: look
 import { createFolkView } from './townsfolk-view.js';   // townsfolk and gate guards near the camera (js/townsfolk.js)
 import * as UIFish from './ui-fishing.js';   // Fishing and Cooking: the panel, the eating bar, the craft window's pages (js/ui-fishing.js)
 import { createFishingView } from './fishing-view.js';   // the rod, the bobber, the camp fire (js/fishing-view.js)
+import { isCart, rollCart } from './cart-rig.js';   // the Cart Golem rolls and steers like a shopping cart
 import * as UITravel from './ui-travel.js';   // the Loading Dock window and the trolley under the hero (js/ui-travel.js)   // sound: the adaptive score, ambience and every effect, all synthesized (js/audio*.js)
 
 const $ = s => document.querySelector(s);
@@ -264,10 +265,13 @@ function syncEntities(dt) {
     seen.add(it.key);
     let o = objs.get(it.key);
     if (!o) { o = spawn(it.model, { tint: it.e?.tint || (it.e?.race ? D.RACES[it.e.race]?.tint : null), race: it.e?.race || it.o?.race || (it.e?.kind === 'ally' ? knownOthers.get(it.e.partyId)?.race : it.c ? folkRace('cust' + it.c.id) : undefined) }); scene.add(o); objs.set(it.key, o); o.position.set(it.x, 0, it.z); }
-    o.position.x += (it.x - o.position.x) * Math.min(1, dt * 20);
-    o.position.z += (it.z - o.position.z) * Math.min(1, dt * 20);
-    let dy = it.face - o.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
-    o.rotation.y += dy * Math.min(1, dt * 12);
+    if (isCart(it.e)) rollCart(o, it.e, dt, it.e.autoTarget != null ? G.world.byId(it.e.autoTarget) : null, G.world.byId(it.e.ownerId));
+    else {
+      o.position.x += (it.x - o.position.x) * Math.min(1, dt * 20);
+      o.position.z += (it.z - o.position.z) * Math.min(1, dt * 20);
+      let dy = it.face - o.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+      o.rotation.y += dy * Math.min(1, dt * 12);
+    }
     o.scale.setScalar(it.scale);
     const e = it.e;
     o.userData.ent = e || null;   // chars.js reads the fighter (swing, casting, hp, dead) to pose heroes and townsfolk
