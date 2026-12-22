@@ -56,7 +56,7 @@ export function material(ctx, o = {}) {
       diffuseColor.rgb *= 0.78 + 0.36 * caveNoise(vCave.xz * 2.1 + vCave.y * vec2(1.7, 2.3)) * (1.0 - step(0.5, vM.z)); diffuseColor.rgb *= mix(0.55, 1.0, smoothstep(0.0, 0.5, vCave.y + step(vCave.y, -0.2) * 9.0));\n${o.fragment || ''}`,
     rough: 'roughnessFactor = clamp(roughnessFactor * vM.x, 0.05, 1.0);',
     emissive: `metalnessFactor = vM.y; { float gl = vM.z; ${o.glow || ''} totalEmissiveRadiance += vColor.rgb * gl; }`,
-    light: 'reflectedLight.indirectDiffuse += diffuseColor.rgb * gcLight(vCave, caveN);',
+    light: 'reflectedLight.indirectDiffuse += diffuseColor.rgb * gcLight(vCave, caveN);' + (o.light || ''),
   }));
 }
 
@@ -173,7 +173,7 @@ function curve(pts, h) { const q = []; for (let i = 0; i < pts.length; i++) { co
 
 // ------------------------------------------------------------------ the lettering sheets
 const FONT = '"Barlow Condensed", Impact, "Arial Narrow", sans-serif';
-function sheet(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, w, h); draw(g); const t = new THREE.CanvasTexture(c); t.anisotropy = 4; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; return t; }
+function sheet(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, w, h); draw(g); const t = new THREE.CanvasTexture(c); t.anisotropy = 8; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; return t; }
 const fit = (g, t, x, y, w, h) => { let s = h; g.font = `700 ${s}px ${FONT}`; const m = g.measureText(t).width; if (m > w) { s *= w / m; g.font = `700 ${s}px ${FONT}`; } g.fillText(t, x, y + s * 0.04); };
 export function lettering() {      // red: the ink, green: its glow
   const WIDE = ['CUT RATE', 'LAST ORDERS', 'BARGAIN PIT', 'NO REFUNDS', 'PENNYWORTH', 'SHELF LIFE', 'THE RETURNS', 'DEAD STOCK', 'VANE & SON', 'PRICE DROP', 'EVERYTHING|MUST GO', '90% OFF', 'FINAL DAYS', 'ALL SALES|FINAL', 'WE ARE|CLOSING', 'LANE 13'], TALL = ['EVERY|THING|MUST|GO', 'LAST|DAY|EVER', '90%|OFF|YOU', 'FINAL|SALE', 'CLOSED|FOR|GOOD', 'BYE|BYE', 'NO|LIMIT|NO|EXIT', 'SOLD'];

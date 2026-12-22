@@ -32,8 +32,8 @@ export const PARS = /* glsl */`
   // red clearance stickers: overlapping, curling, two sizes. rgb their colour, a: covered
   vec4 gcStick(vec2 uv, float dens) { vec4 o = vec4(0.0); for (int k = 0; k < 2; k++) { float S = k == 0 ? 0.62 : 0.36; vec2 u = uv / S + float(k) * 7.3, id = floor(u); vec2 f = fract(u) - 0.5; float h = caveHash(id + 3.1), h2 = caveHash(id + 41.7); if (h > dens) continue;
       f += (vec2(h2, fract(h * 17.0)) - 0.5) * 0.36; float r = 0.30 + 0.12 * h2, a = h2 * 6.28, d = length(f); vec2 g = vec2(f.x * cos(a) - f.y * sin(a), f.x * sin(a) + f.y * cos(a)); float edge = r * (1.0 + 0.05 * sin(atan(g.y, g.x) * 14.0)); if (d > edge) continue;
-      vec3 c = mix(vec3(0.62, 0.015, 0.01), vec3(0.85, 0.05, 0.02), fract(h * 9.0)); c *= 0.72 + 0.6 * smoothstep(-r, r, g.y); c = mix(c, vec3(0.9, 0.86, 0.75), smoothstep(0.02, 0.0, abs(d - r * 0.86)) * 0.7);
-      vec2 n = g / r; float ink = step(abs(n.y), 0.26) * step(abs(n.x), 0.62) * step(0.34, fract(n.x * 1.9 + 0.2)); c = mix(c, vec3(0.93, 0.9, 0.8), ink * 0.85); o = vec4(c, 1.0); } return o; }
+      vec3 c = mix(vec3(0.62, 0.015, 0.01), vec3(0.85, 0.05, 0.02), fract(h * 9.0)); c *= 0.72 + 0.6 * smoothstep(-r, r, g.y); c = mix(c, vec3(0.78, 0.70, 0.58), smoothstep(0.012, 0.0, abs(d - r * 0.84)) * 0.45);
+      vec2 n = g / r; float ink = max(smoothstep(0.10, 0.06, abs(n.x * 0.8 - n.y * 0.6)) * step(abs(n.y), 0.52), smoothstep(0.045, 0.0, abs(length(abs(n - vec2(-0.02, 0.0)) - vec2(0.36, 0.26)) - 0.13)) * step(n.x * n.y, 0.0)); c = mix(c, vec3(0.85, 0.80, 0.68), ink * 0.8); o = vec4(c, 1.0); } return o; }
   vec4 gcMap(vec2 p) { return texture2D(uMap2, caveUv(p)); }
 #endif
 `;
@@ -60,7 +60,7 @@ export const FLOOR = {
       // the marked way: two worn lines that still hold a little light
       float way = abs(mp.r * 4.0 - 1.3), ln = smoothstep(0.075 + wide * 0.4, 0.05, way) * step(0.3, mp.a) * smoothstep(0.75, 0.45, n2 * 0.6 + n1 * 0.4) * step(mp.r, 0.6); c = mix(c, vec3(0.45, 0.75, 0.55), ln * 0.7); gInk = ln;
       for (int i = 0; i < ${ND}; i++) { vec4 D = uDc[i]; if (D.z <= 0.0) continue; vec2 q = (p - D.xy) * D.z; if (max(abs(q.x), abs(q.y)) > 1.45) continue; float co = cos(D.w), si = sin(D.w); q = vec2(q.x * co - q.y * si, q.x * si + q.y * co); if (max(abs(q.x), abs(q.y)) > 0.99) continue;
-        vec2 uv = (vec2(q.x, -q.y) * 0.5 + 0.5 + vec2(mod(uDr[i].x, 2.0), floor(uDr[i].x / 2.0))) * 0.5; vec4 k = texture2D(uPrint, uv); float worn = smoothstep(0.92, 0.55, n2 * 0.55 + n1 * 0.45) * uDr[i].y * (1.0 - gGro * 0.6); c = mix(c, vec3(0.42, 0.022, 0.018), k.r * worn); c = mix(c, vec3(0.62, 0.62, 0.55), k.g * worn); gInk *= 1.0 - max(k.r, k.g) * worn; }
+        vec2 uv = (vec2(q.x, -q.y) * 0.5 + 0.5 + vec2(mod(uDr[i].x, 2.0), floor(uDr[i].x / 2.0))) * 0.5; vec4 k = smoothstep(0.32, 0.68, texture2D(uPrint, uv)); float worn = smoothstep(0.92, 0.55, n2 * 0.55 + n1 * 0.45) * uDr[i].y * (1.0 - gGro * 0.6); c = mix(c, vec3(0.42, 0.022, 0.018), k.r * worn); c = mix(c, vec3(0.62, 0.62, 0.55), k.g * worn); gInk *= 1.0 - max(k.r, k.g) * worn; }
       vec4 st = gcStick(p + 0.3 * n1, mp.b * mp.b * 0.75 * smoothstep(2.6, 0.2, cf.r)); c = mix(c, st.rgb * 0.8, st.a); gWax *= 1.0 - st.a * 0.8; gWax *= 1.0 - clamp(grime, 0.0, 1.0) * 0.6; gWax *= 1.0 - lost; diffuseColor.rgb = c; }`,
   rough: /* glsl */`roughnessFactor = mix(0.62, 0.16, gWax) + gGro * 0.2;`,
   emissive: /* glsl */`normal = normalize(mix(normal, ${UP}, 0.75 + 0.2 * gWax)); totalEmissiveRadiance += vec3(0.25, 0.85, 0.45) * gInk * 0.10;`,
@@ -130,7 +130,7 @@ export const PIT = {
   material: ctx => ctx.material({ key: 'gcpit', surface: 'srfw_plaster', uniforms: gcU, pars: PARS + '\nvarying vec2 vPt; vec3 gPt;', vertex: 'vPt = uv;',
     fragment: /* glsl */`{ float y = -vCave.y, k = vPt.x / 3.4, u = fract(k), h = caveHash(vec2(floor(k), 7.0)); vec3 c = vec3(0.27, 0.32, 0.33); gPt = vec3(0.0);
       if (y < 0.42) { c *= 0.9; gPt = vec3(0.5, 1.0, 0.82) * smoothstep(0.05, 0.02, abs(y - 0.36)) * 1.1; } else if (u < 0.09 || y < 0.7) c *= 0.75; else { float e = smoothstep(0.09, 0.14, u) * smoothstep(1.0, 0.95, u);
-        if (h < 0.5) c *= (0.65 + 0.45 * fract(y * 8.0)) * mix(0.6, 1.0, e); else { c = vec3(0.012); vec2 q = vec2((u - 0.55) * 3.1, y - 2.9); gPt = mix(vec3(0.10, 0.20, 0.42), vec3(0.42, 0.05, 0.03), step(0.8, h)) * (0.06 + 0.7 * exp(-1.1 * length(q))) * (0.5 + 0.5 * smoothstep(0.03, 0.10, abs(fract(y / 0.6) - 0.5))) * e; } }
+        if (h < 0.5) c *= (0.65 + 0.45 * fract(y * 8.0)) * mix(0.6, 1.0, e); else { c = vec3(0.012); vec2 q = vec2((u - 0.55) * 3.1, y - 2.9); gPt = mix(vec3(0.10, 0.20, 0.42), vec3(0.42, 0.05, 0.03), step(0.8, h)) * (0.06 + 0.7 * exp(-1.1 * length(q))) * (0.5 + 0.5 * smoothstep(0.02, 0.07, abs(fract(y / 0.6) - 0.5))) * e; } }
       diffuseColor.rgb = c * (0.8 + 0.3 * caveNoise(vPt * 1.3)); }`,
     emissive: 'totalEmissiveRadiance += gPt;', light: 'reflectedLight.indirectDiffuse += diffuseColor.rgb * (gcLight(vCave, caveN) + vec3(0.13, 0.19, 0.21));' }, { side: THREE.DoubleSide }),
 };
