@@ -374,9 +374,12 @@ function syncEntities(dt) {
     }
   }
   if (G.mode === 'dungeon') {
+    if (env.S.cave) env.S.cave.cleared = !!G.dungeonCleared;      // (its portal and stairs: js/cave-bits.js)
+    else if (!G.floor.cave) {
     const p = keep('portal', () => { const r = new THREE.Mesh(new THREE.TorusGeometry(1, 0.15, 8, 24), new THREE.MeshBasicMaterial({ color: '#60ffff' })); r.position.set(G.portal.x, 1.2, G.portal.z); return r; });
     p.rotation.y += dt;
     if (G.dungeonCleared) keep('exit', () => { const o = spawn('dun_stairs'); o.position.set(G.inst.exit[0], 0, G.inst.exit[1]); return o; });
+    }
   }
   for (const [k, o] of extras) if (!want.has(k)) { release(o); scene.remove(o); extras.delete(k); }
   if (shop) { const sig = fixtureSig(shop); if (sig !== fixSig) { fixSig = sig; buildFixtures(shop); } ShopView.update(dt, { shop, objs, visiting: G.mode === 'visit', register: G.mode === 'shop' && G.hasLegendary('leg_register_first_sale') }); }
