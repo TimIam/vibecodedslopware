@@ -9,7 +9,7 @@ export default {
   tunnel: [2.1, 3.3],
   gap: [6, 13],
   pit: { kind: 'atrium', bridges: ['solid', 'solid'], width: [9, 11.5], pools: 0 },
-  surface: { kind: 'wax', share: 0.34 },
+  surface: { kind: 'wax', share: 0.4 },
   lights: { name: 'lamp', every: 13, y: 2.9, out: 0.22, colors: ['#cfffe4', '#cfffe4', '#e6fff2', '#7fa8ff', '#ff2c1c'] },
   // big things first: they need the room. row: that many metres apart in a straight line (shelving, checkouts), all rows of a room side by side.
   props: [
