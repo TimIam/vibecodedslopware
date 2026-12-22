@@ -298,7 +298,7 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
     R.players.delete(s); R.taken.delete(s); R.hostAcks.delete(s);
     for (const [k, e] of R.units) if (k.startsWith(s + '.')) forget(k, e);
     R.msgs = R.msgs.filter(m => m[1] !== s);
-    if (p) say(`${nameOf(p.id)} left the dungeon.`, 'party');
+    if (p) say(`${hero?.name || nameOf(p.id)} left the dungeon.`, 'party');
     // what they carried for a dungeon job stays where they were
     if (R.hosting && G.questEvent) for (const q of G.inst.quests || []) if (hero && q.state?.held === hero.name) G.questEvent({ q: q.id, t: 'drop', x: hero.x, z: hero.z });
     meet(); if (R.hosting) resize();

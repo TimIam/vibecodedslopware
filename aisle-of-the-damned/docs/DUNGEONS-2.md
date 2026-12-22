@@ -112,7 +112,6 @@ send `{ q, t: 'drop', x, z }` for them. Someone who comes in late needs `inst.qu
 Pay goes through `claim_loot` like any loot: no server change. Checks: `tools/dungeon-quests.test.mjs [seeds]`, `tools/dungeon-quests-play.mjs` (every
 kind in the real game, no browser), `tools/dungeon-quests-check.mjs --kinds free,gather` (in a browser), `tools/dungeon-quests-server.test.mjs` (PGlite).
 
-## Sharing a run (`js/dungeon-net.js`)
 ## Sharing a run (`js/dungeon-net.js` the wire, `js/dungeon-share.js` `G.share`)
 The seed makes the same dungeon for everyone. One player hosts: their game runs the monsters and streams them. The others show puppets
 (`ent.nid` is the spawn's number, the same everywhere). Each player's own game owns their hero; damage, crowd control and heals go to whoever
@@ -125,5 +124,7 @@ owns the target. Experience and loot are each player's own. If the host leaves, 
 - New monsters: `F.makeMonster` on the host is enough. Monsters every client makes itself (a held wave) need the same `nid` everywhere, under 1000.
 - A death pays through `onMonsterDeath` on every client that was near; `ent.unpaid` means it does not pay this player.
 - The group's fake for tests: `createGame({ share: { plug, direct, now, timers } })` (tools/share.test.mjs), `__ad.group(me, name, others)` (tools/share-check.mjs).
+- A dungeon entered before there was a group is offered as soon as there is one, as it stands (`solo` in dungeon-share.js). When a group ends, each keeps the run and
+  goes on alone; formed again, they find each other in it. Look up a word from the net with `entry(table, word)`, never `table[word]`.
 - Change what is on the wire: raise `PROTO` in dungeon-net.js, so old and new pages refuse each other politely.
 - On a PvP server the card only lets you in from the door (the server moves nobody through a gate they are not at); elsewhere from anywhere.
