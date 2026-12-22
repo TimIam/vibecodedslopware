@@ -815,11 +815,13 @@ def build_b(m, out_dir=OUT, keep_scene=False):
     share = max(400, int(m.tris * 0.98) - dtris - fixed)
     area = {g: sk.diag ** 2 for g, sk in skins.items() if g not in m.gtri}; tot = sum(area.values()) or 1
     verts, faces, cols, wts, fmat, fthr, vglow, vfix, vtint, vaok, ffk, fsoft = [], [], [], [], [], [], [], [], [], [], [], []
-    matnames = []
+    matnames, valpha = [], {}                   # valpha: paint alpha below 1, only in flames
 
     def mat_index(mat, col):
         mat = m.alias.get(mat, mat)
-        if mat in GLOW_PEAK:
+        if mat in monlib.PAINTED:
+            nm = mat; _material(nm, 'glow', emis=glow_rgb(C('#ff6a14'), mat), strength=1.0)
+        elif mat in GLOW_PEAK:
             nm = mat + "_%02x%02x%02x" % tuple(int(min(1, x) ** (1 / 2.2) * 255) for x in col)
             _material(nm, 'glow', emis=glow_rgb(col, mat), strength=1.0)
         elif mat.startswith('srfw_') or mat.startswith('srf_'):
@@ -841,6 +843,8 @@ def build_b(m, out_dir=OUT, keep_scene=False):
             faces.append([i + o for i in f]); fmat.append(mi); fthr.append(180); ffk.append(1.0); fsoft.append(False)
     for pc in detail:
         o = len(verts); verts += pc['v']; n = len(pc['v'])
+        if pc.get('va'):
+            valpha.update({o + i: a for i, a in enumerate(pc['va'])})
         glow = pc['mat'] in GLOW_PEAK; gk = GLOW_BASE.get(pc['mat'], 1.0)
         vc = pc.get('vc') or [pc['col']] * n
         cols += [[x * gk for x in c] for c in vc]
@@ -903,6 +907,8 @@ def build_b(m, out_dir=OUT, keep_scene=False):
     cool = np.stack([1 - m.cool * oc, 1 - m.cool * 0.35 * oc, 1 + m.cool * 0.9 * oc], 1)
     Cn = np.where(gl[:, None], Cn, Cn * shade[:, None] * cool)
     buf[:, :3] = np.clip(Cn[lv] * np.where(gl[lv], 1.0, np.array(ffk)[loopf])[:, None], 0, 1)
+    if valpha:
+        al = np.ones(len(verts), np.float32); al[list(valpha)] = list(valpha.values()); buf[:, 3] = al[lv]
     ca.data.foreach_set('color', buf.ravel())
     me.color_attributes.active_color = ca; me.color_attributes.render_color_index = 0
     ta = me.attributes.new(name="_TINT", type='FLOAT', domain='POINT'); ta.data.foreach_set('value', [max(0.0, min(1.0, x)) for x in vtint])
