@@ -41,7 +41,7 @@ export function init(c) {
   // Esc closes the menu and nothing behind it, whoever has the keyboard
   addEventListener('keydown', ev => { if (ev.key === 'Escape' && !menuEl.hidden) { ev.stopImmediatePropagation(); ev.preventDefault(); close(); } }, true);
   addEventListener('mousedown', ev => { if (!menuEl.hidden && !menuEl.contains(ev.target)) close(); }, true);
-  invEl.addEventListener('click', ev => { const b = ev.target.closest('button'); if (!b) return; const i = invites().find(x => key(x) === b.dataset.key); if (i) S().answer(i, b.dataset.yes === '1'); });
+  invEl.addEventListener('click', ev => { const b = ev.target.closest('button'); if (!b) return; const i = invites().find(x => key(x) === b.dataset.key); if (i) answer(i, b.dataset.yes === '1'); });
   Cards.onFight(() => { for (const i of invites()) hold(i); });
 }
 export function show(t) { if (t) tab = t; ctx.openPanel('party'); }
@@ -57,7 +57,7 @@ function groupPage() {
   const spare = ctx.Net.companions().filter(o => !g.party.some(p => p.id === o.id));
   return `<h4>Your group (${g.party.length}/${GROUP})</h4><table class="list">${rows.join('')}</table>
     ${s.live ? (lead ? sform('invite', "Player's name", 'invite', 'Invite', 'maxlength="16"') : '<p class="snote">Only the leader can invite.</p>') : '<p class="snote">You are playing offline: only computer companions can join you here.</p>'}
-    ${real.length ? `<p class="snote">Talk with /p. Each of you fights your own monsters and enters your own copy of a dungeon.</p>${tiny('leave', null, 'Leave the group')}` : ''}
+    ${real.length ? `<p class="snote">Talk with /p. Out in the fields each of you fights your own monsters. A dungeon you share: when one of you goes in, the others get a card to join, and you all fight the same monsters and bosses.</p>${tiny('leave', null, 'Leave the group')}` : ''}
     <h4>Computer companions</h4><table class="list">${spare.map(o => `<tr>${crest(o.cls)}<td>${esc(o.name)}</td><td>${esc(cls(o.cls))}</td><td><button type="button" data-inv="${esc(o.id)}"${free ? '' : ' disabled'}>Invite</button></td></tr>`).join('') || '<tr><td>All of them are with you.</td></tr>'}</table>
     <p class="snote">Companions fight beside you in the fields and in dungeons. A dungeon wants a tank, a healer and damage: nobody clears one alone at its level.</p>`;
 }
@@ -189,27 +189,31 @@ const close = () => { menuEl.hidden = true; };
 export const menuOpen = () => !!menuEl && !menuEl.hidden;
 
 // ---------------------------------------------------------------- "Bob invites you"
-const invites = () => (S().live ? [...S().data.invites, ...S().data.offers] : []);
-const key = i => 'invite|' + (i.group_id ? 'g' + i.group_id : 's' + i.syndicate_id);
-const text = i => (i.group_id ? `<b>${esc(i.from)}</b> invites you to ${i.size > 1 ? `a group of ${i.size}` : 'a group'}<small>${esc(cls(i.class))}, level ${i.level}</small>`
+// The dungeons your group has open are cards of the same kind (js/dungeon-share.js).
+const runs = () => (G()?.mode === 'field' || G()?.mode === 'town' ? G().share?.offers() || [] : []);
+const invites = () => [...(S().live ? [...S().data.invites, ...S().data.offers] : []), ...runs()];
+const answer = (i, yes) => i.run ? (yes ? G().share.join(i.run) : G().share.dismiss(i.run), draw()) : S().answer(i, yes);
+const key = i => i.run ? 'run|' + i.run : 'invite|' + (i.group_id ? 'g' + i.group_id : 's' + i.syndicate_id);
+const text = i => i.run ? `<b>${esc(i.name)}</b> opened <b>${esc(G().share.where(i))}</b><small>${i.n} of ${GROUP} inside. You fight the same monsters.${i.fin ? ' Its last boss is down.' : ''}</small>` : (i.group_id ? `<b>${esc(i.from)}</b> invites you to ${i.size > 1 ? `a group of ${i.size}` : 'a group'}<small>${esc(cls(i.class))}, level ${i.level}</small>`
   : `<b>${esc(i.from)}</b> invites you to join <b>${esc(i.name)}</b><small>&lt;${esc(i.tag)}&gt;, a syndicate of ${i.size}</small>`);
 const known = new Set();
 // while fighting it is a card in the column like every other popup (js/ui-cards.js); a click on that brings it up
 function hold(i) {
   const k = key(i); if (held.has(k)) return;
   held.add(k);
+  if (i.run) return Cards.push({ key: k, kind: 'invite', title: 'Dungeon open', text: `${i.name}: ${G().share.where(i)}`, icon: glyph('person', 'navy'), weight: 'story', hint: 'Join them', open: () => { held.delete(k); draw(); }, drop: () => answer(i, false) });
   Cards.push({ key: k, kind: 'invite', title: i.group_id ? 'Group invite' : 'Syndicate invite', text: i.from, sub: i.name || '', icon: glyph('person', 'navy'), weight: 'story', hint: 'Answer it', open: () => { held.delete(k); draw(); }, drop: () => S().answer(i, false) });
 }
 export function tick() {
   if (!invEl || !G()?.char) return;
   const l = invites(), keys = new Set(l.map(key));
   for (const k of known) if (!keys.has(k)) { known.delete(k); if (held.delete(k)) Cards.remove(k); }
-  for (const i of l) if (!known.has(key(i))) { known.add(key(i)); G().say(i.group_id ? `${i.from} invites you to a group. /accept or /decline.` : `${i.from} invites you to join ${i.name}. /accept or /decline.`, 'sys'); if (Cards.holding()) hold(i); }
+  for (const i of l) if (!known.has(key(i))) { known.add(key(i)); if (!i.run) G().say(i.group_id ? `${i.from} invites you to a group. /accept or /decline.` : `${i.from} invites you to join ${i.name}. /accept or /decline.`, 'sys'); if (Cards.holding()) hold(i); }
   draw();
 }
 let invHtml = '';
 function draw() {
   const l = invites().filter(i => !held.has(key(i))).slice(0, 3);
-  const h = l.map(i => `<div class="inv"><i>${classCrest(i.class || 'greeter')}</i><p>${text(i)}</p><button type="button" class="primary" data-key="${key(i)}" data-yes="1">Accept</button><button type="button" data-key="${key(i)}">Decline</button><s style="animation-duration:${i.group_id ? 120 : 600}s;animation-delay:-${(i.group_id ? 120 : 600) - i.left}s"></s></div>`).join('');
+  const h = l.map(i => `<div class="inv"><i>${classCrest(i.class || 'greeter')}</i><p>${text(i)}</p><button type="button" class="primary" data-key="${key(i)}" data-yes="1">${i.run ? 'Join' : 'Accept'}</button><button type="button" data-key="${key(i)}">${i.run ? 'Not now' : 'Decline'}</button>${i.run ? '' : `<s style="animation-duration:${i.group_id ? 120 : 600}s;animation-delay:-${(i.group_id ? 120 : 600) - i.left}s"></s>`}</div>`).join('');
   if (h !== invHtml) { invHtml = h; invEl.innerHTML = h; }
 }

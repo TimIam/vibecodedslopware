@@ -76,7 +76,8 @@ await Net.init();
 const URLP = new URLSearchParams(location.search);   // tests: ?seed=N fixes the game seed, ?frozen starts with the real-time sim held (see __ad.freeze)
 const G = createGame({ seed: Number(URLP.get('seed')) || (Date.now() % 100000) + 1 });
 window.addEventListener('pagehide', G.saveLocal);
-document.addEventListener('visibilitychange', () => { if (document.hidden) G.saveLocal(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) G.saveLocal(); G.share.hide(document.hidden); });      // a shared dungeon does not wait for a page nobody looks at
+window.addEventListener('pagehide', () => G.share.quit());
 G.ui = null;
 UIProp.init({ G, num: UI.num });
 
@@ -143,6 +144,7 @@ let fixGroup = null, fixSig = '', otherRockMesh = null;
 Net.setLookSource(() => G.char ? { ...G.char.equip, legendBag: G.hasLegendary('leg_bag_holding_on') } : null);
 const knownOthers = new Map(Net.companions().map(c => [c.id, c])), wornLooks = new WeakMap(), npcObjs = new Map();   // player id -> last seen in town; fighter -> its look; interactable id -> its townsperson
 function wornBy(e) {
+  if (e.puppet) return e.gear;                   // a groupmate in a shared dungeon: what they told us they wear
   let l = wornLooks.get(e);
   if (!l) { l = knownOthers.get(e.partyId)?.look || (e.gear && Object.keys(e.gear).length ? e.gear : Chars.classLook(e.cls, e.kind === 'bot' ? Math.min(3, Math.floor(((e.level || 1) + 1) / 6)) : 1, (e.id | 0) * 7919 + (e.level | 0))); if (l) wornLooks.set(e, l); }
   return l || null;
@@ -790,8 +792,8 @@ function renderHud(force) {
   }
   // party
   const pf = $('#party');
-  const members = G.world ? G.world.ents.filter(e => (e.kind === 'ally' || (e.kind === 'pet' && e.ownerId === h.id) || (e.grubb && e.team === h.team)) && e.alive) : [];
-  members.unshift(...SOC.members().map(m => { const f = SOC.frame(m); return { id: 'g' + m.id, friend: m, away: f.away, name: f.name, kind: 'ally', classId: f.cls, level: f.level, hp: f.hp, maxHp: f.max, auras: [] }; }));
+  const members = G.world ? G.world.ents.filter(e => (e.kind === 'ally' || (e.kind === 'pet' && e.ownerId === h.id) || (e.grubb && e.team === h.team)) && (e.alive || e.real)) : [];
+  members.unshift(...SOC.members().filter(m => !members.some(e => e.real && e.partyId === m.id)).map(m => { const f = SOC.frame(m); return { id: 'g' + m.id, friend: m, away: f.away, name: f.name, kind: 'ally', classId: f.cls, level: f.level, hp: f.hp, maxHp: f.max, auras: [] }; }));
   Social.tick();
   UI.Auras.partyFrames(pf, members, { w, classes: G.classes, target: G.target,
     select: (e, ev) => { if (e.friend) { const r = ev.currentTarget.getBoundingClientRect(); Social.menu(e.friend, ev.clientX ? ev : { clientX: r.right, clientY: r.top }); } else if (e.alive) G.selectTarget(e); }, portrait: (pic, e) => PORT.attach(pic, e, { every: 1.2 }) });
@@ -1984,6 +1986,12 @@ if (navigator.webdriver || ['localhost', '127.0.0.1', '[::1]'].includes(location
   models: modelStatus, net: Net,
   folk: () => ({ ...FOLKV.stats(), place: G.folk?.place.id || null, kills: G.folk?.kills || 0, strikes: G.folk?.strikes || 0, night: G.folk?.night ?? null }),
   async newChar(o = {}) { await join({ name: o.name || 'Tester', race: o.race || 'hearthfolk', cls: o.cls || 'bouncer', ruleset: o.ruleset || 'pve' }); return this.state(); },
+  // a group without a server: pages of one browser that name the same group and each other share dungeons (tools/share-check.mjs)
+  group(me, name, others) {
+    const bc = new BroadcastChannel('aotd:test-group:' + name), fs = []; bc.onmessage = ({ data }) => fs.forEach(f => f(data));
+    const ch = { on: (ev, f) => fs.push(f), send: (ev, p) => bc.postMessage({ ...p, c: me }) };
+    G.share.plug({ me: () => me, channel: () => ch, inGroup: id => Object.hasOwn(others, id), name: id => others[id] }); return true;
+  },
   state() {
     const h = G.hero, s = G.shop, enc = G.enc, g = G.grubb();
     return {
