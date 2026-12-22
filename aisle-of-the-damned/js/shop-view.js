@@ -241,7 +241,13 @@ const LAYOUT = {
   fix_endcap: { spots: [[0, 0.05], [-0.16, -0.05], [0.16, -0.05]], pick: true },
   fix_armor_rack: { spots: [[0, 0]], tag: [0, -0.04, 0.13], tilt: 0, tags: { 2: [0, -0.04, 0.19], 3: [0, -0.04, 0.19] } },
 };
-const flatDecal = (tex, o) => { const g = new THREE.Group(); decal(g, tex(), 1, 1, 0, 0, 0, o); keep(g.children[0].geometry); return fn => fn(g); };      // one soft patch, for the batch
+// one soft patch, for the batch: made once per picture and look (its geometry is kept, so a new one a visit would pile up)
+const patches = new Map();
+const flatDecal = (tex, o) => {
+  const k = tex.name + JSON.stringify(o || null); let g = patches.get(k);
+  if (!g) { g = new THREE.Group(); decal(g, tex(), 1, 1, 0, 0, 0, o); keep(g.children[0].geometry); patches.set(k, g); }
+  return fn => fn(g);
+};
 const stick = (() => { const g = new THREE.Group(), m = new THREE.Mesh(keep(new THREE.BoxGeometry(0.012, 0.3, 0.012)), new THREE.MeshStandardMaterial({ color: '#7a5030' })); g.add(m); return fn => fn(g); })();
 // one slot's units and price tag, placed in the store by the slot's own frame (base)
 function stockSlotView(sid, type, idx, s, base) {

@@ -499,7 +499,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
       dent.rotation.x = -Math.PI / 2; dent.position.set(t.otherRock[0], 0.04, t.otherRock[1]); dent.receiveShadow = true; add(own(dent)); S.trash.push(dent.material);
     }
     const spans = buildBridges(Zn.water?.bridges, T, { simple: quality === 'soft' });
-    if (spans) add(spans);
+    if (spans) { add(spans); if (quality === 'soft') own(spans.children[0]); }      // the soft box is this field's own; the kit pieces are shared
     atmosphere(T, pools);
     return { otherRock, heightAt: ctx.heightAt };
   }
