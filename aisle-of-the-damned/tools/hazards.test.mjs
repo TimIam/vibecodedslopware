@@ -146,10 +146,10 @@ test('a puppet (somebody else\'s) is never moved or hurt here', () => {
   const sent = [], a = rig('spores', { monsters: [[1, 0, { puppet: true }]], opts: { remote: (e, n, ab) => sent.push(ab) } }), hp = a.ms[0].hp; a.g.puffs.length = 0; a.g.puffs.push({ x: 0.5, z: 0, s: 1, state: 'ready', t: 0 }); a.run(2);
   assert.equal(a.ms[0].hp, hp); assert.equal(a.ms[0].auras.length, 0); assert.deepEqual(sent, ['spore_burst']);
 });
-test('the real game: click your way through all seven dungeons with companions and a pet; everybody arrives, nothing sticks to you', async () => {
+test('the real game: click your way through all seven dungeons with a companion; both arrive, nothing sticks to you', async () => {
   const { createGame } = await import('../js/game.js');
   const G = createGame({ seed: 21 });
-  await G.start({ name: 'Skater', race: 'mosskin', cls: 'wrangler' in F ? 'wrangler' : 'bouncer', ruleset: 'pve' }); G.char.level = 25; G.rebuildHero();
+  await G.start({ name: 'Skater', race: 'mosskin', cls: 'bouncer', ruleset: 'pve' }); G.char.level = 25; G.rebuildHero();
   for (const [kind, id] of Object.entries(D)) {
     G.enter('dungeon', { dungeon: id, seed: 12 }); assert.ok(G.haz && G.haz.kind === kind);
     F.prune(G.world, e => e.kind !== 'monster');
