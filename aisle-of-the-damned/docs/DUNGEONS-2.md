@@ -90,6 +90,10 @@ Without a `<name>-view.js` a cave still has shaped rock, baked shadows, bridges,
   `portal(ctx)`, `exit(ctx)`, `door(ctx, d)` beside `bridge` in the pack replace them: return an Object3D (you place it), or `{ update(time, dt, ...) }` after `ctx.add`
   (exit: `update(time, dt, open)`, door: `update(time, dt, hero, above)`), or set them to `false`. The feet of portal and exit are solid in the layout: keep yours there
   (portal +-1.42 m, exit +-1.75 m across). `ctx.gates.doors`: { x, z, rot (the way in), w, boss, room }. `bridgeKind: 'plank' | 'stone'` picks the kind of bridge.
+  The portal, the way out and the tops of the doors go thin when they stand between the camera and the hero (`thinner` in js/cave-bits.js).
+  `ctx.gates.seen.portal` and `.exit` say how solid they are now, 1 to 0.14: whatever you hang on an arch should follow that number.
+  Their glow is set against `theme.exposure` (`glowGain`), so do not dim or brighten them for a light or dark dungeon.
+- `ctx.wallRuns`: { runs, O }, the lines the walls were built along, for things set into a wall.
 - `ctx.points([{ x, y, z, s, color, k }], 'FLAME' | 'MOTES' | 'glow')`: flames, drifting motes and soft halos that are right in all three cameras.
 - GLSL has `caveSolid(xz)` too: metres to the nearest thing that stands on the floor (contact dirt, puddles round a pillar).
 - What you add with `ctx.instances` and `ctx.mesh(..., { chunk })` is not drawn when it lies round a corner in third and first person; one big mesh of your own always is.

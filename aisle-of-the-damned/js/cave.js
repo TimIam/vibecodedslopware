@@ -140,6 +140,17 @@ export function reach(floor, rad = 0.45) {
 export const reached = (floor, seen, x, z) => { const i = Math.round((x - floor.ox) / CELL), j = Math.round((z - floor.oz) / CELL); for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (seen[(j + b) * floor.w + i + a]) return true; return false; };
 export function connected(floor) { const s = reach(floor); return [...floor.rooms.map(r => [r.px ?? r.cx, r.pz ?? r.cz]), floor.exit, ...floor.chests.map(c => [c.x, c.z]), ...(floor.spots || []).map(c => [c.x, c.z])].every(p => reached(floor, s, ...p)); }
 
+/** The furnished place as feet find it: every monster can be got at, every bridge walked from both sides, and no hall is so full that one
+ *  goes round by another. A set piece now and then stands where it should not; the caller then lays the place out anew. */
+export function passable(floor, spawns = []) {
+  const s = reach(floor); if (!connected(floor) || !spawns.every(m => reached(floor, s, m.x, m.z))) return false;
+  for (const b of floor.bridges) { const E = landings(floor, b); if (!E) return false;
+    for (const [p, q] of [E, [E[1], E[0]]]) { let [x, z] = p, g = 9; for (let i = 0; i < 400 && (g = Math.hypot(q[0] - x, q[1] - z)) > 0.6; i++) [x, z] = slide(floor, x, z, (q[0] - x) / g * 0.1, (q[1] - z) / g * 0.1) || [x, z]; if (g > 0.6) return false; } }
+  for (const l of floor.links) { const u = nearest(floor, ...l.pts[0], 0.45, 6), w = nearest(floor, ...l.pts.at(-1), 0.45, 6); if (!u || !w) return false;
+    let len = 0, go = 0, at = u; l.pts.forEach((p, i) => { if (i) len += Math.hypot(p[0] - l.pts[i - 1][0], p[1] - l.pts[i - 1][1]); }); for (const n of findPath(floor, ...u, ...w)) { go += Math.hypot(n[0] - at[0], n[1] - at[1]); at = n; } if (go > len * 1.5 + 12) return false; }
+  return true;
+}
+
 /** Something solid put down after the layout was made (a quest object). */
 export function addSolid(floor, s) {
   (floor.solids ||= []).push(s); floor._open = null;

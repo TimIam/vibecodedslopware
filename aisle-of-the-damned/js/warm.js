@@ -36,10 +36,11 @@ function fresh(seen, m) {      // drawn before in this light, as this kind of me
   for (const mat of Array.isArray(m.material) ? m.material : [m.material]) { let s = seen.get(mat); if (!s) seen.set(mat, s = new Set()); if (!s.has(k)) { s.add(k); any = true; } }
   return any;
 }
-// The shadow pass draws everything with materials of its own, one program for each kind of mesh. A stand-in for each.
+// The shadow pass draws everything with materials of its own, one program for each kind of mesh. A stand-in for each
+// (also of those that cast none now: that can change later).
 const FACE = { [THREE.FrontSide]: THREE.BackSide, [THREE.BackSide]: THREE.FrontSide, [THREE.DoubleSide]: THREE.DoubleSide }, depths = new Map();
 function shadowOf(m) {
-  const t = m.material; if (!m.castShadow || !t || Array.isArray(t) || t.alphaTest > 0) return null;
+  const t = m.material; if (!m.isMesh || !t || Array.isArray(t) || t.alphaTest > 0) return null;
   let d = m.customDepthMaterial; const side = t.shadowSide ?? FACE[t.side], k = (kindOf(m) & 15) + '|' + (kindOf(m) & 512) + '|' + (d ? d.uuid : side);
   if (W.casts.has(k)) return null; W.casts.add(k);
   if (!d) { d = depths.get(k); if (!d) { depths.set(k, d = new THREE.MeshDepthMaterial()); d.side = side; } }
@@ -71,9 +72,9 @@ export function flush(live) {
   }
   if (W.list.length) {
     for (const o of W.list) {
-      const ms = []; o.traverse(m => { if (drawn(m) && fresh(W.seen, m)) ms.push(m); });
-      if (!ms.length) continue;
-      const mats = submit(ms, W.scene, W.camera, W.target());
+      const ms = [], ds = [], dark = W.r.shadowMap.enabled; o.traverse(m => { if (!drawn(m)) return; if (fresh(W.seen, m)) ms.push(m); const s = dark && shadowOf(m); if (s) ds.push(s); });
+      if (!ms.length && !ds.length) continue;
+      const mats = [...(ds.length ? submit(ds, gloom, W.camera, W.target()) : []), ...(ms.length ? submit(ms, W.scene, W.camera, W.target()) : [])];
       if (live && o.visible && !done(mats)) { o.visible = false; W.late.push({ o, mats, t: now }); stats.late++; }
     }
     W.list.length = 0;
