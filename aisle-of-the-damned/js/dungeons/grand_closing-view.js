@@ -191,7 +191,7 @@ function build(ctx) {
   const paper = new THREE.InstancedMesh(keep(paperG), paperM, papers); { const I = new THREE.Matrix4(); for (let i = 0; i < papers; i++) paper.setMatrixAt(i, I); } paper.frustumCulled = false; paper.name = 'gc-receipts'; ctx.add(paper);
 
   // what is too far away to matter: whole chunks of fixtures, and all of the storey below
-  let chunks = null; const gulf = floor.rooms.find(q => q.type === 'gulf'), below = new Set(['gc-crowd', 'gc-crowdheads', 'gc-stairs', 'gc-escalator', 'gc-lowfountain', 'gc-rail', 'gc-glass', 'gc-lid', 'cave-pit', 'cave-fluid']), stage = new Set(['gc-stage0', 'gc-stage1', 'gc-gantry']);
+  let chunks = null, gates = null, far = null; const gulf = floor.rooms.find(q => q.type === 'gulf'), below = new Set(['gc-crowd', 'gc-crowdheads', 'gc-stairs', 'gc-escalator', 'gc-lowfountain', 'gc-rail', 'gc-glass', 'gc-lid', 'cave-pit', 'cave-fluid']), stage = new Set(['gc-stage0', 'gc-stage1', 'gc-gantry']);
   // ------------------------------------------------------------ every frame
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), O = new V3(), Sc = new V3(), fr = new THREE.Frustum(), PM = new THREE.Matrix4(), pt = new V3(), A = new V3(), last = { x: 1e9, z: 0, dx: 0, dz: 1 };
   const flick = (t, s) => { const q = Math.sin(t * 31 + s * 7) * Math.sin(t * 47.3 + s * 3) * Math.sin(t * 13.1 + s); return q > -0.12 ? 1 : 0.12; };
@@ -200,7 +200,9 @@ function build(ctx) {
   return {
     update(dt, { hero, camera, time, above }) {
       const hx = hero ? hero.x : 0, hz = hero ? hero.z : 0, mv = Math.hypot(hx - last.x, hz - last.z), jump = mv > 6; if (mv > 0.02 && !jump) { last.dx += ((hx - last.x) / mv - last.dx) * 0.15; last.dz += ((hz - last.z) / mv - last.dz) * 0.15; } last.x = hx; last.z = hz;
-      for (const g of ground) g.visible = !above; ctx.parts.cap.visible = above;      // (from inside, the ceiling is all there is of the roof)
+      for (const g of ground) g.visible = !above; ctx.parts.cap.visible = above; for (const g of gates ||= (paper.parent?.children || []).filter(o => o.name === 'gc-portal' || o.name === 'gc-exit')) g.visible = Math.hypot(g.position.x - hero.x, g.position.z - hero.z) < 34;
+      // (from inside, squares of floor and wall far down the halls are as black as nothing at all, and cost a call each)
+      for (const [g, b] of far ||= [...ctx.parts.floor.children, ...ctx.parts.wall.children, ...(paper.parent?.children || []).filter(o => o.name === 'gc-skywalk')].map(o => [o, o.name === 'gc-skywalk' ? { center: o.position, radius: 6 } : o.geometry.boundingSphere])) g.visible = !g.userData.gone && (above || Math.hypot(b.center.x - hero.x, b.center.z - hero.z) - b.radius < 38);      // (from inside, the ceiling is all there is of the roof)
       U.uTall.value = above ? 1.65 : 2.6; shaftM.uniforms.uT.value = time; shaftM.uniforms.uK.value = above ? 0.075 : 0.16;
       chunks ||= (paper.parent?.children || []).filter(o => (o.isInstancedMesh && o.name.startsWith('cave:') || batches.includes(o)) || below.has(o.name) || stage.has(o.name)).map(o => below.has(o.name) ? [o, gulf.cx, gulf.cz, gulf.r + 6] : stage.has(o.name) ? [o, P.sign.x, P.sign.z, 26] : (b => [o, b.center.x, b.center.z, b.radius, o.castShadow])((o.isInstancedMesh ? o : o.geometry).boundingSphere));
       for (const [o, x, z, q, cast] of chunks) { const d = Math.hypot(x - hx, z - hz) - q; o.visible = d < 21; if (cast) o.castShadow = d < 7; }
