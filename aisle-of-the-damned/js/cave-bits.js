@@ -6,7 +6,7 @@
 // (or false: none), surfaces.wall.skirt (0: none, 1: as here), surfaces.wall.pilasters: false, look.light.shafts: false,
 // surfaces.pit.mist: false, pack.bridge. look.portal / look.exit / look.door / look.light.shaft are colours.
 import * as THREE from 'three';
-import { sample, gradient, segDist, pitAt, rockAt, bridgeAt } from './cave.js';
+import { sample, pitAt, rockAt, doorOf } from './cave.js';
 import { caveU, CAVE_GLSL, caveMaterial, TRAIL } from './cave-light.js';
 
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, TAU = Math.PI * 2;
@@ -66,18 +66,6 @@ export function points(ctx, items, kind = 'FLAME') {
 }
 
 // ------------------------------------------------------------------ the ways through, decided before the light is baked
-/** The mouth of a hall where it comes into a room: { x, z, rot (the way in), w, boss, room }, at its narrowest, or null. */
-export function doorOf(floor, link, room) {
-  const p = link.b === room.i ? link.pts : [...link.pts].reverse(); let best = null, bs = 1e9;
-  for (let i = p.length - 1; i > 0; i--) { const a = p[i - 1], b = p[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]), dx = (b[0] - a[0]) / L, dz = (b[1] - a[1]) / L;
-    for (let t = 0; t < L; t += 0.25) { const x = a[0] + dx * t, z = a[1] + dz * t, d = Math.hypot(x - room.cx, z - room.cz); if (d < room.r * 0.75 || d > room.r + 6 || pitAt(floor, x, z) < 2.4) continue; const s = rockAt(floor, x, z) + 0.14 * Math.abs(d - room.r - 0.5); if (s < bs) { bs = s; best = [x, z, dx, dz]; } } }
-  if (!best) return null; let [x, z, dx, dz] = best, w = 0;
-  for (let t = 0; t < 3; t++) {      // square to the hall: across from one wall to the other the shortest way
-    let bw = 1e9, ba = 0, bm = 0; const a0 = Math.atan2(dx, dz); for (let q = -4; q <= 4; q++) { const a = a0 + q * 0.12, nx = Math.cos(a), nz = -Math.sin(a), go = s => { let u = 0; while (u < 6 && rockAt(floor, x + nx * u * s, z + nz * u * s) > 0) u += 0.1; return u; }, l = go(-1), g = go(1); if (l + g < bw) { bw = l + g; ba = a; bm = (g - l) / 2; } }
-    x += Math.cos(ba) * bm; z -= Math.sin(ba) * bm; dx = Math.sin(ba); dz = Math.cos(ba); w = bw;
-  }
-  return w > 2.2 && w < 7.5 ? { x, z, rot: Math.atan2(dx, dz), w, boss: room.type === 'boss', room } : null;
-}
 export function plan(floor, { theme, look, pack }) {
   const out = { doors: [], lights: [], shafts: [] }, warm = look.door || theme.torch || '#ffb060', cold = look.portal || '#58dcff';
   if (!floor.links) return out;

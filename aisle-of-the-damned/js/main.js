@@ -31,6 +31,7 @@ import { pickQuestTarget, resolvePin } from './questnav.js';
 import { questMobs, spawnHint, distanceToSpawn, RESPAWN } from './camps.js';
 import { COMBAT } from './classes.js';
 import { localChart } from './ui-local-map.js';
+import { caveMap } from './ui-cave-map.js';
 import { init as initPvP } from './pvp.js';
 import { fieldBar, hasSight, AMBUSH } from './field-kits.js';
 import { moveIcon, moveHint, moveStats } from './ui-pvp.js';
@@ -835,8 +836,9 @@ function drawCompass() {
   cx.save(); cx.translate(Wd / 2, Wd / 2);
   const dirOf = (wx, wz) => { const a = toScreen(G.hero.x, 0, G.hero.z), b = toScreen(G.hero.x + wx, 0, G.hero.z + wz); const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1; return [dx / l, dy / l]; };
   const mark = (wx, wz, color, txt) => { const [dx, dy] = dirOf(wx, wz); cx.fillStyle = color; cx.font = 'bold 11px sans-serif'; cx.textAlign = 'center'; cx.fillText(txt, dx * (R - 9), dy * (R - 9) + 4); };
-  mark(0, -1, '#fff', 'N');
   const scale = R / 30;
+  if (G.mode === 'dungeon' && G.floor?.cave) { caves.step(G.floor, G.hero.x, G.hero.z); caves.mini(cx, G.hero.x, G.hero.z, dirOf, scale, R); }
+  mark(0, -1, '#fff', 'N');
   // Match the ring to the nearest defeated monster's home, even after a chase.
   const camp = $('#camp-info');
   let info = '', waiting = null, best = 30;
@@ -908,7 +910,7 @@ function drawCompass() {
     else { cx.fillStyle = '#c8e8ff'; cx.font = 'bold 8px sans-serif'; cx.textAlign = 'center'; cx.fillText('body: ' + G.zoneName(bd.zone).replace(/^The /, '').slice(0, 18), 0, R - 14); }
   }
   for (const o of G.otherBodies || []) if (G.mode === 'field' && o.zone === G.zoneId) dot(o.x, o.z, '#ff9a9a', 3);
-  if (G.mode === 'dungeon' && G.floor) { const b = G.floor.rooms.at(-1); arrow(b.cx, b.cz, '#ff9a40', 'boss'); arrow(G.portal.x, G.portal.z, '#60ffff', 'exit'); for (const e of G.world.ents) if (e.kind === 'monster' && e.alive) dot(e.x, e.z, e.boss ? '#ffb040' : '#ff4a4a'); for (const g of G.ground) dot(g.x, g.z, D.RARITY[g.item.rarity]?.color || '#fff', 1.5); }
+  if (G.mode === 'dungeon' && G.floor) { const b = G.floor.rooms.at(-1); if (!G.dungeonCleared) arrow(b.cx, b.cz, '#ff9a40', 'boss'); arrow(G.portal.x, G.portal.z, '#60ffff', 'portal'); if (G.dungeonCleared) arrow(G.inst.exit[0], G.inst.exit[1], '#ffd84a', 'exit'); for (const q of caveMarks().quests) if (!q.done) quest(q); for (const m of caveMarks().mates) dot(m.x, m.z, '#7dffb0', 3); for (const e of G.world.ents) if (e.kind === 'monster' && e.alive) dot(e.x, e.z, e.boss ? '#ffb040' : '#ff4a4a'); for (const g of G.ground) dot(g.x, g.z, D.RARITY[g.item.rarity]?.color || '#fff', 1.5); }
   const qt = QA.on && !G.pvp?.active && QA.target?.kind !== 'hint' && QA.target;
   if (qt && (G.mode === 'field' || G.mode === 'town')) quest(qt);
   const flag = G.survey?.waypoint;
@@ -1122,7 +1124,7 @@ function renderPanels(force) {
   }
   if (isOpen('map')) {
     const s = G.mode + G.zoneId + G.char.level + JSON.stringify(G.char.quests.active) + JSON.stringify(G.char.quests.story);
-    if (force || panelSig.map !== s) { panelSig.map = s; renderMap(); }
+    if (force || panelSig.map !== s || G.mode === 'dungeon') { panelSig.map = s; renderMap(); }
     else if (localOpen && G.survey) chart.update(G,QA.on && QA.target);
   }
   if (isOpen('craft')) { const s = JSON.stringify(G.char.prof) + bagSig + selRecipe + recipeFilter + (G.craftResult?.item?.uid || '') + G.char.gold + craftPage + (craftPage === 'fishing' ? JSON.stringify(((w) => w && [w.water, w.tier])(G.waterNear?.()) || 0) : ''); if (force || panelSig.craft !== s) { panelSig.craft = s; renderCraft(); } }
@@ -1508,6 +1510,9 @@ function renderNpc() {
 }
 const describe = q => { try { return G.describeQuest ? G.describeQuest(q) : ''; } catch { return ''; } };
 const chart = localChart($('#localmap'),CITY);
+const caves = caveMap(), caveEl = $('#cavemap');      // the map of a dungeon (js/ui-cave-map.js) takes the panel over while you are in one
+const caveMarks = () => ({ hero: { x: G.hero.x, z: G.hero.z, a: Math.PI - (G.hero.face || 0) }, portal: [G.portal.x, G.portal.z], exit: G.inst.exit, open: !!G.dungeonCleared, boss: [G.floor.rooms.at(-1).cx, G.floor.rooms.at(-1).cz], chests: G.chests.filter(c => !c.opened),
+  quests: (G.inst.quests || []).filter(q => q.found && q.x != null).map(q => ({ x: q.x, z: q.z, done: q.done })), mates: [...G.world.ents.filter(e => e.kind === 'ally' && e.alive), ...G.others.filter(o => SOC.inGroup(o.id))], foes: G.world.ents.filter(e => e.kind === 'monster' && e.alive && Math.hypot(e.x - G.hero.x, e.z - G.hero.z) < 26) });
 let localOpen = false;
 function showMap(local) {
   localOpen = local && !!G.survey;
@@ -1520,6 +1525,8 @@ $('#compass').onkeydown = e => {
   if (e.key==='Enter' || e.key===' ') { e.preventDefault(); e.stopPropagation(); showMap(true); }
 };
 function renderMap() {
+  const cave = G.mode === 'dungeon' && G.floor?.cave; $('.map-switch').classList.toggle('hidden', !!cave); caveEl.classList.toggle('hidden', !cave);
+  if (cave) { $('#worldmap').classList.add('hidden'); $('#localmap').classList.add('hidden'); $('#panel-map h3').textContent = G.inst.name; caves.render(caveEl, caveMarks()); return; }
   const local = localOpen && !!G.survey;
   $('#show-local').disabled = !G.survey;
   $('#show-local').setAttribute('aria-pressed',String(local));
