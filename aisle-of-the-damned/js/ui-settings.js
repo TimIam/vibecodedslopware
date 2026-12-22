@@ -128,6 +128,7 @@ export const TIPS = [
   'Customers show what they think of a price on their faces. The ledger remembers what it learned.',
   'Hire a cashier and your store keeps selling while you are in a dungeon.',
   'Tab picks the nearest enemy. Esc lets go of it.',
+  'Left-click selects an enemy, right-click attacks it. Select one first to send only your pet in.',
   'A mesmerized monster wakes up the moment anything hits it. Do not hit it.',
   'Dungeons want a tank, a healer and three or four damage dealers. None of them can be soloed at their level.',
   'You can learn every gathering skill, but only one primary craft at a time. Switching throws the old skill away.',

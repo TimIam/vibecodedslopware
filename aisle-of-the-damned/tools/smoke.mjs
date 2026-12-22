@@ -115,6 +115,20 @@ try {
   s = await ev(() => window.__ad.state());
   check('fought in the field', s.hero.xp > 0 || s.ground > 0, `xp ${s.hero.xp} ground ${s.ground}`);
 
+  // real mouse clicks: left selects, right attacks; and the camera stays on you while a targeted monster runs home
+  const spot = await ev(() => {
+    const A = window.__ad, G = A.G, h = G.hero; A.closeModals(); A.heal(); G.selectTarget(null); h.autoTarget = null;
+    const m = G.world.ents.filter(e => e.kind === 'monster' && e.alive && !e.grubb && !e.boss).sort((p, q) => Math.hypot(p.x - h.x, p.z - h.z) - Math.hypot(q.x - h.x, q.z - h.z))[0];
+    for (const e of G.world.ents) if (e !== m && e.kind === 'monster' && Math.hypot(e.x - m.x, e.z - m.z) < 12) e.calmUntil = 1e9;
+    window.__m = m; m.maxHp = m.hp = 1e6; m.x = h.x + 2.5; m.z = h.z - 2.5; m.home = [m.x, m.z]; m.autoTarget = null; m.aggroR = 0.01; A.freeze(true); A.render(); const [x, y] = A.project(m.x, 0.9 * (m.scale || 1), m.z); return { x, y };
+  });
+  const clicked = () => ev(() => { const G = window.__ad.G; return { target: G.target === window.__m, attacking: G.hero.autoTarget === window.__m.id }; });
+  await page.mouse.click(spot.x, spot.y); const left = await clicked();
+  await page.mouse.click(spot.x, spot.y, { button: 'right' }); const right = await clicked();
+  check('left-click selects an enemy, right-click attacks it', left.target && !left.attacking && right.target && right.attacking, JSON.stringify({ spot, left, right }));
+  const away = await ev(() => { const A = window.__ad, h = A.G.hero, m = window.__m; m.evading = true; m.x = h.x + 28; m.z = h.z + 20; A.render(); const c = A.camera(), y = c.points[0]; m.evading = false; m.despawn = true; A.G.selectTarget(null); A.freeze(false); return { zoom: c.fightZoom, dx: y.sx - innerWidth / 2, dy: y.sy - innerHeight / 2 }; });
+  check('the camera stays on the hero while its target runs off', away.zoom === 1 && Math.abs(away.dx) < 5 && Math.abs(away.dy) < 80, JSON.stringify(away));
+
   // gathering: learn herbalism, walk to a node, pick it
   const gather = await ev(() => { const A = window.__ad, G = A.G; G.learnSecondary('herbalism'); const n = G.zone.nodes.find(x => x.kind === 'herb' && x.tier === 1 && G.nodeReady(x)); if (!n) return { ok: false, why: 'no node' }; A.teleport({ x: n.x + 0.8, z: n.z }); const before = JSON.stringify(G.counts()); const near = G.nearest(); const ok = near?.kind === 'node' && A.interact(near.id); return { ok, mat: n.mat, gained: (G.counts()[n.mat] || 0), before }; });
   await settle(400);

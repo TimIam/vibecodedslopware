@@ -122,7 +122,7 @@ export function createGame({ seed = 1 } = {}) {
   const classes = Object.fromEntries(Object.entries(CLASSES).map(([id, c]) => [id, { id, name: c.name, roles: c.roles, desc: c.fantasy, armorType: c.armor, resource: c.resource.type, abilities: c.abilities }]));
   const G = {
     mode: 'title', classes, time: 0, seed, r: rng(seed), char: null, server: null, hero: null, world: null, floor: null, zone: null, zoneId: null, inst: null,
-    ground: [], chests: [], corpses: [], nodeCd: {}, target: null, moveTo: null, pending: null, input: { dx: 0, dz: 0 }, log: [], shop: null, visit: null, neighbors: [],
+    ground: [], chests: [], corpses: [], nodeCd: {}, target: null, looking: null, moveTo: null, pending: null, input: { dx: 0, dz: 0 }, log: [], shop: null, visit: null, neighbors: [],
     others: [], party: [], duel: null, deathReport: null, fx: [], built: 0, enc: null, dialog: null, popup: null, ui: null, returnTo: null, respawns: [],
     netPending: { items: [], gold: 0, xp: 0, t: 0 }, soldListings: [], dungeonCleared: false, craftResult: null, wbDown: {}, rareDown: {}, storyLevel: 0,
     itemCd: {}, channel: null, lastPlayerDmg: -999, rocksReadyAt: 0, fishing: null, eating: null,
@@ -2147,7 +2147,7 @@ export function createGame({ seed = 1 } = {}) {
     }
     if (!r.ok && r.reason === 'range' && tgt && ab.target === 'enemy') { G.pending = { cast: i }; G.moveTo = { x: tgt.x, z: tgt.z, follow: tgt, range: r.needRange }; }
     else if (!r.ok && !quiet) { const msg = F.REASONS[r.reason]; if (msg) say(r.reason === 'resource' ? msg + (h.resName || 'resource') : msg, 'warn'); }
-    if (r.ok && tgt && ab.target === 'enemy') h.autoTarget = tgt.id;
+    if (r.ok && tgt && ab.target === 'enemy') { h.autoTarget = tgt.id; if (tgt === G.looking) G.looking = null; }   // a skill starts the fight
     if (r.ok) { G.stopFishing('casting'); G.stopEating('casting'); }
     return r;
   };
@@ -2156,10 +2156,17 @@ export function createGame({ seed = 1 } = {}) {
     for (const o of G.world.ents) { if (!o.alive || o.team === G.hero.team || !C.canSee(G.hero, o) || o.kind === 'npc') continue; const d = Math.hypot(o.x - G.hero.x, o.z - G.hero.z); if (d < bd) { bd = d; best = o; } }
     return best;
   }
-  G.selectTarget = ent => {
-    G.pending = null; G.moveTo = null;
+  // Selecting is not attacking: G.looking is the enemy that is only selected (left-click, Tab), so the hero, the pet and
+  // the party leave it alone until G.attack (right-click), a skill or the pet's Attack order. keep: a fight already going
+  // carries on against the new target (Tab in the middle of one).
+  G.fightTarget = () => (G.target && G.target.alive && G.target.team !== G.hero.team && G.target !== G.looking ? G.target : null);
+  G.selectTarget = (ent, { keep = false } = {}) => {
+    const foe = ent?.alive && ent.team !== G.hero.team, fighting = G.fightTarget();
+    if (foe && ent === fighting) return;                       // already fighting it: a click changes nothing
+    if (!foe || G.pending || G.moveTo?.follow) { G.pending = null; G.moveTo = null; }   // a plain walk goes on
     G.target = ent;
-    G.hero.autoTarget = ent?.alive && ent.team !== G.hero.team ? ent.id : null;
+    G.looking = foe && !(keep && fighting) ? ent : null;
+    G.hero.autoTarget = G.fightTarget()?.id ?? null;
   };
   // the pet bar (js/ui-pet.js): stances, orders and the pet's own skills, on the rules in combat.js (petCommand)
   G.pet = () => (G.hero && G.world && !G.pvp?.active ? C.petOf(G.world, G.hero) : null);
@@ -2182,6 +2189,7 @@ export function createGame({ seed = 1 } = {}) {
   G.attack = ent => {
     G.selectTarget(ent);
     if (!ent?.alive || ent.team === G.hero.team) return;
+    G.looking = null; G.pending = null; G.hero.autoTarget = ent.id;
     G.stopFishing('fighting'); G.stopEating('fighting');
     G.moveTo = { x: ent.x, z: ent.z, follow: ent, range: Math.max(1.2, (G.hero.basic?.range || 2.8) - 0.4) };
   };
@@ -2308,7 +2316,7 @@ export function createGame({ seed = 1 } = {}) {
       else if (l > 0 && h.casting) { C.cancelCast(Wd, h, 'moved'); h.move = null; h.moving = false; }
       else { h.moving = false; h.move = null; }
       if (G.target && (!G.target.alive || G.target.team === h.team)) { if (!G.target.alive) G.target = null; h.autoTarget = null; }
-      else if (G.target) h.autoTarget = G.target.id;
+      else if (G.target) h.autoTarget = G.fightTarget()?.id ?? null;
     }
     stepFolk(dt, Wd, h);
     // PvP uses ordinary field movement and collision. Hold the local PvE
@@ -2324,7 +2332,7 @@ export function createGame({ seed = 1 } = {}) {
     for (const e of [...Wd.ents]) {
       if (!e.alive || e === h) continue;
       if (e.kind === 'monster') { F.stepMonster(Wd, e, dt, move, AI_HOOKS); if (e.wb) WBoss.stepWorldBoss(Wd, e, dt, WB_HOOKS); }
-      else if (e.kind === 'ally') { const t = G.target && G.target.alive && G.target.team !== h.team ? G.target : hostileNear(); F.stepCompanion(Wd, e, dt, move, { leader: h, target: t }); }
+      else if (e.kind === 'ally') { const t = G.fightTarget() || hostileNear(); F.stepCompanion(Wd, e, dt, move, { leader: h, target: t }); }
       else if (e.kind === 'bot') F.stepCompanion(Wd, e, dt, move, { target: h.alive ? h : null });
       if (e.enrageSec && !e.enrageAt && Wd.t - e.lastCombatAt < 0.5) e.enrageAt = Wd.t + e.enrageSec;
     }
