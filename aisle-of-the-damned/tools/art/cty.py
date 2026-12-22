@@ -17,6 +17,11 @@ In a .sculta file every part is in a group("<model>") and has a material mat("<s
      sub cut long edges, so paint and shade have somewhere to live
      top grow moss on what faces up
      gore  every other side of a round thing is cream (parasols)     strip  every other 0.4 m along X is cream (awnings)
+     text lettering on a board, facing -Y: no backs
+     laid it lies on something: no underside
+     lean flat faces in one piece (loft() cuts them up)
+{{cog(teeth, r, tooth, bore)}} is a gear's outline for extrude2d; letters("TEXT",height=,depth=,x=,y=,z=) is a line of
+signwriter's capitals facing -Y, y their front and (x, z) their middle.
 {{...}} is a Python expression (see expand): lists of positions with nested loops.
 """
 import bpy, bmesh, math, os, random, re, subprocess, sys, tempfile, zlib
@@ -104,6 +109,9 @@ def finish_part(ob, rnd):
     if 'strip' in tags:
         xs = [v.co.x for v in bm.verts]; k = math.ceil(min(xs) / 0.4 + 0.01)
         while k * 0.4 < max(xs) - 0.01: bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(k * 0.4, 0, 0), plane_no=(1, 0, 0)); k += 1
+    if 'text' in tags: bm.normal_update(); bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.normal.y > 0.9], context='FACES')
+    if 'laid' in tags: bm.normal_update(); bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.normal.z < -0.9], context='FACES')
+    if 'lean' in tags or 'text' in tags: bmesh.ops.dissolve_limit(bm, angle_limit=math.radians(0.6), verts=bm.verts[:], edges=bm.edges[:])
     if 'j' in tags:
         for isl in islands(bm):
             c = sum((v.co for v in isl), Vector()) / len(isl)
@@ -212,15 +220,52 @@ def build_model(name, parts):
     return bpy.data.objects.new(name, me)
 
 
+_E = [(0, 0), (0, 7), (4, 7), (4, 5.7), (1.4, 5.7), (1.4, 4.2), (3.4, 4.2), (3.4, 2.9), (1.4, 2.9), (1.4, 1.3), (4, 1.3), (4, 0)]
+_M = [(0, 0), (0, 7), (1.3, 7), (2.7, 4.4), (4.1, 7), (5.4, 7), (5.4, 0), (4.1, 0), (4.1, 4.2), (2.7, 1.8), (1.3, 4.2), (1.3, 0)]
+_O = [(0, 1), (0, 6), (1, 7), (3.4, 7), (4.4, 6), (4.4, 1), (3.4, 0), (1, 0)]
+_box = lambda x0, y0, x1, y1: [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+FONT = {                                               # a capital seven units high: its outline, then its holes
+    'A': [[(0, 0), (0, 5.6), (1.2, 7), (3.2, 7), (4.4, 5.6), (4.4, 0), (3, 0), (3, 2.1), (1.4, 2.1), (1.4, 0)], _box(1.4, 3.3, 3, 5.6)],
+    'E': [_E], 'F': [_E[:9] + [(1.4, 0)]], 'I': [_box(0, 0, 1.5, 7)], 'L': [[(0, 0), (0, 7), (1.4, 7), (1.4, 1.3), (4, 1.3), (4, 0)]],
+    'M': [_M], 'W': [[(x, 7 - y) for x, y in _M]], 'O': [_O, _box(1.4, 1.4, 3, 5.6)], '0': [_O, _box(1.4, 1.4, 3, 5.6)],
+    'R': [[(0, 0), (0, 7), (3.4, 7), (4.4, 6.1), (4.4, 4), (3.6, 3.2), (4.5, 0), (3, 0), (2.2, 2.9), (1.4, 2.9), (1.4, 0)], _box(1.4, 4.2, 3, 5.7)],
+    'S': [[(0, 0), (0, 1.3), (3, 1.3), (3, 2.9), (1, 2.9), (0, 3.8), (0, 6.1), (1, 7), (4.3, 7), (4.3, 5.7), (1.4, 5.7), (1.4, 4.2), (3.4, 4.2), (4.4, 3.3), (4.4, 0.9), (3.5, 0)]],
+    'T': [[(1.5, 0), (1.5, 5.7), (0, 5.7), (0, 7), (4.4, 7), (4.4, 5.7), (2.9, 5.7), (2.9, 0)]],
+    '1': [[(0.9, 0), (0.9, 5.2), (0, 4.6), (0, 6), (1.4, 7), (2.4, 7), (2.4, 0)]],
+    '2': [[(0, 0), (0, 1.4), (2.9, 4.3), (2.9, 5.7), (1.4, 5.7), (1.4, 4.9), (0, 4.9), (0, 6), (1, 7), (3.4, 7), (4.3, 6), (4.3, 3.8), (1.9, 1.3), (4.4, 1.3), (4.4, 0)]],
+    '3': [[(0, 0), (0, 1.3), (3, 1.3), (3, 2.9), (1.2, 2.9), (1.2, 4.1), (3, 4.1), (3, 5.7), (0, 5.7), (0, 7), (3.4, 7), (4.4, 6.1), (4.4, 4.2), (3.8, 3.5), (4.4, 2.8), (4.4, 0.9), (3.4, 0)]],
+    '4': [[(2.6, 0), (2.6, 1.4), (0, 1.4), (0, 2.6), (2, 7), (3.5, 7), (1.6, 2.7), (2.6, 2.7), (2.6, 4.2), (4, 4.2), (4, 0)]],
+    '7': [[(0, 7), (4.4, 7), (4.4, 5.8), (2, 0), (0.5, 0), (2.8, 5.7), (0, 5.7)]],
+    '8': [_O, _box(1.4, 1.3, 3, 2.9), _box(1.4, 4.1, 3, 5.7)],
+}
+
+
+def ccw(p): return p if sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(p, p[1:] + p[:1])) > 0 else p[::-1]
+
+
+def letters(m, lit):
+    """name=letters("TEXT",height=h,depth=d,x=0,y=front,z=middle)|rest  ->  one extrude2d a letter"""
+    name, text, args, rest = m.groups(); o = {'x': 0.0, **{k: float(v) for k, v in re.findall(r'(\w+)=(-?[\d.]+)', args)}}
+    s = o['height'] / 7; w = [max(x for x, _ in FONT[c][0]) if c != ' ' else 1.8 for c in text]; x = o['x'] - (sum(w) + 1.1 * (len(w) - 1)) * s / 2; out = []
+    for i, c in enumerate(text):
+        if c != ' ':
+            q = [ccw([(a * s, b * s) for a, b in p]) for p in FONT[c]]; holes = f',holes={lit(q[1:])}' if len(q) > 1 else ''
+            out.append(f'{name}x{i}=extrude2d({lit(q[0])},0,{o["depth"]}{holes})|rot(90,0,0)|move({x:.4f},{o["y"] + o["depth"]:.4f},{o["z"] - o["height"] / 2:.4f}){rest}')
+        x += (w[i] + 1.1) * s
+    return '\n'.join(out)
+
+
 def expand(text):
     """{{python expression}} in a .sculta file becomes its value: Sculta has no nested loops, positions often want them"""
     env = {k: getattr(math, k) for k in ('sin', 'cos', 'tan', 'pi', 'sqrt', 'atan2', 'hypot', 'floor')}
     env['rn'] = lambda i: (math.sin(i * 12.9898) * 43758.5453) % 1.0
     env['ring'] = lambda n, r, z=0, a0=0: [(r * math.cos(a0 + 2 * math.pi * k / n), r * math.sin(a0 + 2 * math.pi * k / n), z) for k in range(n)]
+    env['cog'] = lambda n, r, t, bore=0: [((r + d) * math.cos(2 * math.pi * (k + f) / n), (r + d) * math.sin(2 * math.pi * (k + f) / n)) for k in range(n) for f, d in ((0.0, -t), (0.38, -t), (0.50, 0), (0.88, 0))]
     def lit(v):
         if isinstance(v, (list, tuple)): return ('[%s]' if isinstance(v, list) else '(%s)') % ','.join(lit(x) for x in v)
         return f'{v:.4f}'.rstrip('0').rstrip('.') if isinstance(v, float) else str(v)
     text = re.sub(r'\{\{(.+?)\}\}', lambda m: lit(eval(m.group(1), env)), text, flags=re.S)
+    text = re.sub(r'^(\w+)=letters\("([^"]+)",([^)]*)\)(.*)$', lambda m: letters(m, lit), text, flags=re.M)
     # Sculta 0.4.6 files instances under their prototype's name, so a second inst() of one prototype replaces the
     # first: every inst() gets a prototype of its own.
     out, n = [], 0

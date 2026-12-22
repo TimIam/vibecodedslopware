@@ -15,6 +15,7 @@ import * as THREE from 'three';
 import { hashStr, rng } from './rng.js';
 import { batcher, loadParts, partMaterial, propParts } from './scenery-kit.js';
 import { uTime, lightPools, poolMaterial } from './scenery-scatter.js';
+import { fountainWater } from './scenery-fountain.js';
 
 const CHUNK = 90, TILT = 1.28;      // the camera's pitch: something h metres tall hides the ground for TILT * h behind it
 const LOOK = {
@@ -192,7 +193,7 @@ export function dressCity(city, { zone, y = () => 0, people = [], lots = null })
       }
     }
     const fo = city.civic.find(c => c.id === 'fountain'), masts = [];
-    if (fo) add('cty_monuments', 'fountain', { x: fo.x, z: fo.z, rot: Math.PI / 4 });
+    if (fo) { add('cty_monuments', 'fountain', { x: fo.x, z: fo.z, rot: Math.PI / 4 }); const w = fountainWater(); w.position.set(fo.x, y(fo.x, fo.z), fo.z); w.rotation.y = Math.PI / 4; group.add(w); }
     if (fo) {
       const ring = (q, n, a0) => Array.from({ length: n }, (_, k) => {
         for (const da of [0, 0.12, -0.12, 0.22]) { const a = a0 + k / n * Math.PI * 2 + da, x = fo.x + Math.cos(a) * q, z = fo.z + Math.sin(a) * q; if (!near(spots, x, z, 1.5) && !inBuilding(x, z, 0.6)) { add(S, 'mast_' + RACES[k % 5], { x, z, rot: -0.5 }); return [x, z]; } }

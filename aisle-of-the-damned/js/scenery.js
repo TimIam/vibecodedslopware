@@ -29,7 +29,7 @@ import { Post } from './scenery-post.js';
 import { PAD, makeHeight, paveRibbon, paveDisc, paveRect, roadPieces, halfXZ, waterMaterial, groundQuality, updateWater, trackWater, forgetWater, fbm, WATER_Y } from './scenery-ground.js';
 import { buildBridges } from './bridges.js';
 import { loadParts } from './scenery-kit.js';
-import { preloadSurfaces } from './surfaces.js';
+import { preloadSurfaces, groundLayer } from './surfaces.js';
 import { lakeRadius } from './water.js';
 import { scatter, grassGeometry, MATS, particles, lightPools, poolMaterial, cloudShadows, loadAtlas, glowMats, uTime, uWind, uFade, seeThrough } from './scenery-scatter.js';
 
@@ -97,7 +97,12 @@ export function init({ renderer, scene, camera, hemi, sun }) {
   const cur = { exposure: 1, sat: 1.1, contrast: 1.04, vignette: 0.26, bloom: 0.5, tint: [1, 1, 1], threshold: 1.0 };
   const fog = new THREE.Fog(0x000000, 50, 120);
   const tmpC = new THREE.Color(), tmpC2 = new THREE.Color(), tmpV = new THREE.Vector3(), focus = new THREE.Vector3(), sunDir = new THREE.Vector3(), lr = new THREE.Vector3(), lu = new THREE.Vector3();
-  preloadSurfaces(['stone_block']);      // a dungeon's walls must not be plain the first time one is seen
+  // Fetched behind the title screen, one picture at a time and in this order: the ground of the five first fields and of
+  // the town, then what their houses are made of, then a dungeon's walls. Anything later comes when it is first dressed.
+  // (groundLayer() puts each one at the head of the queue: hence backwards. No more names than this: with what a first
+  // field asks for itself, one more would grow the texture arrays by another dozen layers.)
+  for (const n of ['stone_block', 'brick', 'tile_clay', 'thatch', 'plaster', 'timber', 'stone_smooth', 'gnd_grass', 'gnd_gravel', 'gnd_moss', 'pave_band', 'pave_cobble', 'gnd_rock', '_drift', 'gnd_litter', 'gnd_soil', 'gnd_meadow']) groundLayer(n);
+  const groundReady = preloadSurfaces();
   const sky = createSky(renderer), skySun = new THREE.Color(), bounce = new THREE.Color();
   const waterLight = new THREE.Color(), waterSun = new THREE.Color();
   const SHOP_LOOK = { sky: '#1a1820', fogTop: 0, fog: '#1a1820', hemi: ['#fff2dd', '#40304a', 1.5], sun: ['#ffffff', 1.2], sunEl: 62, exposure: 1.0, sat: 1.0, contrast: 1.0, tint: [1, 1, 1], vignette: 0.22, bloom: 0.3, aces: 0, tod: 0, night: 0, clouds: 0 };   // shops keep their own light: no tone map
@@ -887,7 +892,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
   if (globalThis.requestIdleCallback) requestIdleCallback(prepareOutdoors);
   else setTimeout(prepareOutdoors, 0);
   return {
-    begin, field, town, dungeon, render, prepareTerrain, tiles,
+    begin, field, town, dungeon, render, prepareTerrain, tiles, groundReady,
     heightAt: (x, z) => tiles.heightAt(x, z),
     get quality() { return quality; }, setQuality(q) { quality = q; applyQuality(); },
     // time of day: 0..1 (0.3 noon, 0.62 dusk, 0.8 night); null runs the clock

@@ -262,9 +262,9 @@ export function createTiles({ renderer, quality }) {
         evict();
       }
       for (const w of want) { const t = tileOf(active, w.tx, w.tz); attach(t); advance(t, w.d); }
-      nearBlock();
     }
     spent += pump(L().budget);
+    if (active) nearBlock();              // after pump(): a paint it has just replaced is gone, and drawing with it would upload it again for good
     stats.lastFrame = spent; if (spent > stats.maxFrame) stats.maxFrame = spent;
   }
   // feed the near layer the 2 x 2 tiles round the focus
