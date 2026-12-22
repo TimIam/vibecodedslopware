@@ -1,19 +1,20 @@
 // The Root Cellar's modelling kit: shapes made in code, and the one material they all share.
 // Build collects shapes (boxes, turned things, tubes, lumps) into one geometry, each vertex with its own paint, its own
 // tile from the surface library and its own shine and glow. So a whole shelf of jars, or every root in a room, is one mesh
-// and one draw call. aL = [tile layer (< 0: see below), glow, roughness, how far it sinks when it stands in the camera's way].
+// and one draw call. aL = [tile layer (< 0: see below), glow, roughness, how it is cut from above (> 0: down to a stump where it
+// stands with its back to the camera, 4: all of it; < 0: it fades that high up)]. aW = how far it may swing, in metres.
 import * as THREE from 'three';
 import { groundLayer, groundUniforms } from '../surfaces.js';
 import { SURFACES, GROUND } from '../surface-list.js';
 
-export const JAR = -2, FLAME = -3, PLAIN = -1;
+export const JAR = -2, FLAME = -3, WET = -4, PLAIN = -1;
 const V = new THREE.Vector3(), V2 = new THREE.Vector3(), col = new Map();
 const C = c => { if (typeof c !== 'string') return c; if (!col.has(c)) col.set(c, new THREE.Color(c)); return col.get(c); };
 export const tile = n => { const s = SURFACES[n] || GROUND[n]; return { layer: groundLayer(n), size: s.size }; };
 const tiles = new Map(), T = n => { if (!tiles.has(n)) tiles.set(n, tile(n)); return tiles.get(n); };
 
 export class Build {
-  constructor(r) { this.r = r; this.p = []; this.c = []; this.u = []; this.l = []; this.n = []; this.i = []; this.seam = []; this.m = new THREE.Matrix4(); this.face = null; this.sink = 0; }
+  constructor(r) { this.r = r; this.p = []; this.c = []; this.u = []; this.l = []; this.w = []; this.hang = null; this.n = []; this.i = []; this.seam = []; this.m = new THREE.Matrix4(); this.face = null; this.sink = 0; }
   /** Put what fn makes at a place: position, rotation (y, x, z order), size. */
   at(x, y, z, rot, s, fn) { const m = this.m.clone(), q = new THREE.Quaternion().setFromEuler(new THREE.Euler(rot?.[0] || 0, rot?.[1] || 0, rot?.[2] || 0, 'YXZ')); this.m.multiply(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q, typeof s === 'number' ? new THREE.Vector3(s, s, s) : new THREE.Vector3(...(s || [1, 1, 1])))); fn(this); this.m = m; return this; }
   // one vertex. paint: { c, c2 (at t = 1), s: tile name or a flag, e: glow, g: roughness, v: how much the tone varies }
@@ -21,7 +22,7 @@ export class Build {
     if (P.sw) { const q = u; u = v; v = q; }
     V.set(x, y, z).applyMatrix4(this.m); this.p.push(V.x, V.y, V.z);
     const a = C(P.c), b = P.c2 ? C(P.c2) : a, k = P.k ?? 1, L = typeof P.s === 'number' ? P.s : P.s ? T(P.s).layer : PLAIN, z2 = typeof P.s === 'string' ? T(P.s).size : [1, 1];
-    this.c.push((a.r + (b.r - a.r) * t) * k, (a.g + (b.g - a.g) * t) * k, (a.b + (b.b - a.b) * t) * k); this.u.push(u / z2[0], v / z2[1]); this.l.push(L, P.e || 0, P.g ?? 0.85, this.sink); if (this.face) this.n.push(...this.face);
+    this.c.push((a.r + (b.r - a.r) * t) * k, (a.g + (b.g - a.g) * t) * k, (a.b + (b.b - a.b) * t) * k); this.u.push(u / z2[0], v / z2[1]); this.l.push(L, P.e || 0, P.g ?? 0.85, this.sink); this.w.push((P.w ? P.w * t * t : 0) + (this.hang === null ? 0 : Math.max(0, this.hang - V.y))); if (this.face) this.n.push(...this.face);
     return this.p.length / 3 - 1;
   }
   // a sheet of nu x nv squares: fn(a 0..1, b 0..1) -> [x, y, z, u metres, v metres, t]. closed: a = 1 joins a = 0
@@ -64,14 +65,18 @@ export class Build {
     const H = h / 2; face([0, H, 0], [0, 0, 1], [1, 0, 0], Z, X); face([0, -H, 0], [1, 0, 0], [0, 0, 1], X, Z); face([X, 0, 0], [0, 1, 0], [0, 0, 1], H, Z); face([-X, 0, 0], [0, 0, 1], [0, 1, 0], Z, H); face([0, 0, Z], [1, 0, 0], [0, 1, 0], X, H); face([0, 0, -Z], [0, 1, 0], [1, 0, 0], H, X);
     return this;
   }
+  /** A plain block, no bevel (ten triangles): bricks by the hundred. Its back is left out. */
+  block(w, h, d, P) { const X = w / 2, Y = h / 2, Z = d / 2, q = (o, U, W) => { const k = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, c]) => { const p = [0, 1, 2].map(m => (o[m] + U[m] * a + W[m] * c) * [X, Y, Z][m]); return this.put(p[0], p[1], p[2], p[0] + p[2], p[1], 0.5 + p[1] / h, P); }); this.i.push(k[0], k[1], k[2], k[0], k[2], k[3]); }; q([0, 1, 0], [0, 0, 1], [1, 0, 0]); q([0, -1, 0], [1, 0, 0], [0, 0, 1]); q([1, 0, 0], [0, 1, 0], [0, 0, 1]); q([-1, 0, 0], [0, 0, 1], [0, 1, 0]); q([0, 0, 1], [1, 0, 0], [0, 1, 0]); return this; }
   /** A leaf or blade: a strip along points with a width at each, folded along its middle. */
   blade(pts, P, { fold = 0.25 } = {}) { const n = pts.length - 1; return this.sheet(2, n, (a, b) => { const q = pts[Math.round(b * n)], p0 = pts[Math.max(0, Math.round(b * n) - 1)], p1 = pts[Math.min(n, Math.round(b * n) + 1)]; V2.set(p1[2] - p0[2], 0, -(p1[0] - p0[0])); if (V2.lengthSq() < 1e-6) V2.set(1, 0, 0); V2.normalize(); const k = (a - 0.5) * 2 * q[3]; return [q[0] + V2.x * k, q[1] - Math.abs(k) * fold, q[2] + V2.z * k, k, -b * 0.6, b]; }, P, { flip: true }); }
   /** An eye that looks at the hero (drawn apart, see eyeMaterial): where, which way out, how big. */
   eye(x, y, z, nx, ny, nz, r) { const p = new THREE.Vector3(x, y, z).applyMatrix4(this.m), d = new THREE.Vector3(nx, ny, nz).transformDirection(this.m); (this.eyes ||= []).push([p.x, p.y, p.z, d.x, d.y, d.z, r * this.m.getMaxScaleOnAxis()]); return this; }
+  /** How high a point y of the piece being built will stand. */
+  top(y) { return V.set(0, y, 0).applyMatrix4(this.m).y; }
   get empty() { return !this.i.length; }
   get tris() { return this.i.length / 3; }
   done() {
-    const g = new THREE.BufferGeometry(), f = (n, a, s) => g.setAttribute(n, new THREE.Float32BufferAttribute(a, s)); f('position', this.p, 3); f('color', this.c, 3); f('uv', this.u, 2); f('aL', this.l, 4); if (this.n.length) f('aN', this.n, 2);
+    const g = new THREE.BufferGeometry(), f = (n, a, s) => g.setAttribute(n, new THREE.Float32BufferAttribute(a, s)); f('position', this.p, 3); f('color', this.c, 3); f('uv', this.u, 2); f('aL', this.l, 4); f('aW', this.w, 1); if (this.n.length) f('aN', this.n, 2);
     g.setIndex(this.i); g.computeVertexNormals(); const N = g.attributes.normal;
     for (let k = 0; k < this.seam.length; k += 2) { const a = this.seam[k], b = this.seam[k + 1]; V.fromBufferAttribute(N, a).add(V2.fromBufferAttribute(N, b)).normalize(); N.setXYZ(a, V.x, V.y, V.z); N.setXYZ(b, V.x, V.y, V.z); }
     g.computeBoundingSphere(); return g;
@@ -80,7 +85,7 @@ export class Build {
 const clamp01 = v => v < 0 ? 0 : v > 1 ? 1 : v;
 
 // ------------------------------------------------------------------ shaders
-export const uWild = { value: null };            // r: how far gone (root_cellar.js wildAt), g: brine spilled on the ground here
+export const uWild = { value: null };            // r: how far gone (root_cellar.js wildAt), g: brine spilled on the ground here, b: how trodden, a: 1 in a room, 0 in a hall
 // Fragment helpers: a tile by its layer, leaning a normal by it, and how far gone a place is.
 const PARS = /* glsl */`
   uniform sampler2DArray uSrfC, uSrfN;
@@ -88,7 +93,10 @@ const PARS = /* glsl */`
   vec4 tC(float l, vec2 uv) { vec4 c = texture(uSrfC, vec3(uv, l)); c.rgb *= 4.0; return c; }
   vec4 tN(float l, vec2 uv) { vec4 c = texture(uSrfN, vec3(uv, l)); c.xy = c.xy * 2.0 - 1.004; return c; }
   vec3 lean(vec3 n, vec2 uv, vec2 b, float side) { vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition); vec2 s0 = dFdx(uv), s1 = dFdy(uv); vec3 a = cross(q1, n), c = cross(n, q0), T = a * s0.x + c * s1.x, B = a * s0.y + c * s1.y; float d = max(dot(T, T), dot(B, B)); return d == 0.0 ? n : normalize(n + (T * b.x + B * b.y) * inversesqrt(d) * side * gK); }`;
-export const WILD = /* glsl */`uniform sampler2D uWild; vec2 wildAt(vec2 p) { return texture2D(uWild, caveUv(p)).rg; }`;
+export const WILD = /* glsl */`uniform sampler2D uWild; vec4 wildMap(vec2 p) { return texture2D(uWild, caveUv(p)); } vec2 wildAt(vec2 p) { return wildMap(p).rg; }
+  float heart() { float p = fract(uTimeC / 3.6); return exp(-pow((p - 0.10) / 0.045, 2.0)) + 0.7 * exp(-pow((p - 0.25) / 0.06, 2.0)); }                         // the root's heart: two knocks, then a long wait
+  vec3 brineUp(vec3 p, vec3 n) { float g = caveField(p.xz).g; return vec3(0.50, 0.72, 0.06) * smoothstep(1.6, -2.2, g) * (0.35 + 0.65 * max(0.0, -n.y)) * smoothstep(9.0, 0.0, p.y) * (0.8 + 0.35 * caveNoise(p.xz * 0.8 + uTimeC * 0.35)); }     // what the brine throws up at whatever hangs over it
+  vec3 brineGlow(vec2 p, float k) { float a = caveNoise(p * 5.0 + uTimeC * 0.4), b = caveNoise(p * 13.0 - uTimeC * 0.6); return mix(vec3(0.10, 0.15, 0.012), vec3(0.66, 0.74, 0.10), smoothstep(0.35, 0.85, a * 0.7 + b * 0.3)) * k; }`;
 const put = (s, chunk, add) => { s.fragmentShader = s.fragmentShader.replace(`#include <${chunk}>`, `#include <${chunk}>\n${add}`); };
 /** A material of our own on the cave's hooks. body: GLSL that sets diffuseColor, gB (bump) with gU (its uv), gR, gH, gE. late: after the
  *  normal is known. Everything else as in ctx.lit. */
@@ -108,30 +116,35 @@ export function propMaterial(ctx, { inst = true, over = false } = {}) {
   const key = 'prop' + (inst ? 'i' : 's') + (over ? 'o' : ''), mine = made.get(ctx) || made.set(ctx, {}).get(ctx);
   return mine[key] ||= withLayer(skin(ctx, {
     key, cut: !inst && !over,
-    pars: 'varying vec4 vL; varying vec2 vU; varying vec3 vC0; varying float vH;',
-    vertex: /* glsl */`vL = aL0; vU = uv; vH = position.y; vC0 = vec3(0.0);
+    pars: 'varying vec4 vL; varying vec2 vU; varying vec3 vC0; varying float vH, vLo, vStump;',
+    vertex: /* glsl */`vL = aL0; vU = uv; vH = position.y; vC0 = vec3(0.0); vStump = 0.0; vLo = 0.0; float sw = aW0;
+      ${inst || over ? '' : 'vLo = position.y > 0.05 ? 1.0 - transformed.y / position.y : 0.0;'}
       #ifdef USE_INSTANCING
-        vC0 = instanceMatrix[3].xyz; vec2 fw = normalize(instanceMatrix[2].xz + 1e-5); transformed.y -= uCut * smoothstep(0.15, -0.45, dot(fw, uCam)) * max(aL0.w, 0.0);
+        vC0 = instanceMatrix[3].xyz; vec2 fw = normalize(instanceMatrix[2].xz + 1e-5); vStump = uCut * smoothstep(0.1, -0.35, dot(fw, uCam)) * step(0.01, aL0.w);
       #endif
-      if (aL0.x < -2.5) { float ph = vC0.x * 3.1 + vC0.z * 1.7 + position.x * 5.0 + position.z * 3.0; transformed.xz += vec2(sin(uTimeC * 9.0 + ph), cos(uTimeC * 7.3 + ph * 1.3)) * 0.018 * uv.y; transformed.y += sin(uTimeC * 13.0 + ph) * 0.02 * uv.y; }`,
+      if (sw > 0.001) { vec2 hp = position.xz + vC0.xz, to = hp - uHero.xy; float nr = exp(-dot(to, to) * 0.22), ph = hp.x * 0.8 + hp.y * 0.6; sw = min(sw, 1.4); transformed.xz += vec2(sin(uTimeC * 1.5 + ph), cos(uTimeC * 1.25 + ph * 1.3)) * sw * (0.045 + 0.13 * nr) ${inst ? '' : '+ to * nr * sw * 0.4'}; }
+      if (aL0.x < -2.5 && aL0.x > -3.5) { float ph = vC0.x * 3.1 + vC0.z * 1.7 + position.x * 5.0 + position.z * 3.0; transformed.xz += vec2(sin(uTimeC * 9.0 + ph), cos(uTimeC * 7.3 + ph * 1.3)) * 0.018 * uv.y; transformed.y += sin(uTimeC * 13.0 + ph) * 0.02 * uv.y; }`,
     body: /* glsl */`
       if (vL.x > -0.5) { vec4 c = tC(vL.x, vU), n = tN(vL.x, vU); diffuseColor.rgb *= c.rgb; gU = vU; gB = n.xy; gR = vL.z * (0.55 + 0.5 * n.z); gH = n.w; } else gR = vL.z;
-      ${inst || over ? '' : 'if (uCut > 0.02) { float lo = 1.0 - caveCut(vCaveN); if (vH > mix(40.0, 2.6 + caveNoise(vCave.xz * 3.0), smoothstep(0.1, 0.45, lo))) discard; }'}
+      ${inst || over ? '' : 'if (vLo > 0.02 && vH > mix(40.0, 2.6 + caveNoise(vCave.xz * 3.0), smoothstep(0.1, 0.45, vLo))) discard;'}
+      if (vStump > 0.01) { float top = mix(7.0, vL.w > 3.5 ? -1.0 : 0.55, vStump); if (vCave.y > top + 0.3 * caveHash(floor(gl_FragCoord.xy))) discard; if (!gl_FrontFacing) diffuseColor.rgb *= 0.12; }
       ${over ? 'if (uCut < 0.5 && length(vViewPosition) < 2.3 + 0.35 * caveHash(floor(gl_FragCoord.xy))) discard;' : 'if (uCut > 0.02 && vCave.y > 1.0) { float f0 = vL.w < 0.0 ? -vL.w : 4.4, fd = smoothstep(f0 + 0.4, f0 + 1.7, vCave.y) * uCut; diffuseColor.rgb *= 1.0 - 0.9 * smoothstep(f0 - 1.8, f0 + 0.5, vCave.y) * uCut; if (fd > caveHash(floor(gl_FragCoord.xy)) * 0.98 + 0.01) discard; }'}
       gE = diffuseColor.rgb * max(vL.y, 0.0);`,
     late: /* glsl */`
-      if (vL.x < -2.5) { float h = vU.y; diffuseColor.rgb = vec3(0.0); gE = mix(mix(vec3(0.25, 0.3, 1.4), vec3(3.4, 1.15, 0.16), smoothstep(0.0, 0.22, h)), vec3(4.2, 2.6, 0.9), smoothstep(0.75, 0.25, h) * smoothstep(0.05, 0.3, h)) * vL.y; }
+      if (vL.x < -3.5) { gE = brineGlow(vCave.xz + vCave.y * vec2(0.3, 0.9), vL.y); diffuseColor.rgb = vec3(0.03, 0.045, 0.004); }
+      else if (vL.x < -2.5) { float h = vU.y; diffuseColor.rgb = vec3(0.0); gE = mix(mix(vec3(0.25, 0.3, 1.4), vec3(3.4, 1.15, 0.16), smoothstep(0.0, 0.22, h)), vec3(4.2, 2.6, 0.9), smoothstep(0.75, 0.25, h) * smoothstep(0.05, 0.3, h)) * vL.y; }
       else if (vL.x < -1.5) {                                    // a jar of something, lit from inside: pickles, bubbles, a bright rim
         float sd = fract(vC0.x * 0.37 + vC0.z * 0.71 + diffuseColor.r * 7.0), up = vU.y; vec3 V0 = normalize(vViewPosition); float fr = pow(1.0 - abs(dot(normal, V0)), 2.2);
         float shade = 1.0; for (int k = 0; k < 2; k++) { float fk = float(k); vec2 q = vec2(vU.x * 6.0 + fk * 0.5 + sd * 6.0 + dot(normal, vec3(1.0, 0.0, 0.0)) * (0.25 + fk * 0.35), up * 2.0 + fk * 0.45); vec2 id = floor(q); float hh = caveHash(id + sd * 17.0 + fk * 9.0); q = fract(q) - 0.5; q.x += (q.y * (hh - 0.5)) * 0.9 + (hh - 0.5) * 0.2; float dd = length(vec2(q.x, max(abs(q.y) - 0.26, 0.0))) - 0.24; float in1 = smoothstep(0.06, -0.06, dd) * step(up, 0.84) * step(0.12, hh); shade *= 1.0 - in1 * (0.62 - fk * 0.27) * (0.75 + 0.25 * sin(q.x * 9.0 + hh * 6.0)); }
         vec2 bq = vec2(vU.x * 14.0, up * 9.0 - uTimeC * (0.25 + 0.2 * sd)); float bh = caveHash(floor(bq)); float bb = smoothstep(0.16, 0.05, length(fract(bq) - 0.5)) * step(0.86, bh) * step(up, 0.84);
         float lv = smoothstep(0.88, 0.84, up); vec3 lq = diffuseColor.rgb; gE = lq * vL.y * (shade * (0.55 + 0.6 * up) * lv + 0.08 + bb * 0.8) * (0.88 + 0.12 * sin(uTimeC * 1.3 + sd * 20.0)) + mix(lq, vec3(1.0), 0.5) * fr * 0.28 * vL.y; diffuseColor.rgb = lq * 0.12; }
       else if (vL.y < 0.0) {                                    // root with rot in its veins: light that crawls along the cracks of the bark
-        float a = caveNoise(vU * vec2(2.6, 0.9) + vCave.y * 0.25), v = smoothstep(0.085, 0.0, abs(a - 0.5)) * smoothstep(0.35, 0.65, caveNoise(vCave.xz * 0.5 + vCave.y * 0.35)); float pu = 0.35 + 0.65 * pow(0.5 + 0.5 * sin(uTimeC * 1.1 - vU.y * 1.5 + vCave.x * 0.3), 2.0); gE = vec3(0.62, 0.86, 0.10) * v * pu * -vL.y * 1.5; }`,
+        float a = caveNoise(vU * vec2(2.6, 0.9) + vCave.y * 0.25), v = smoothstep(0.085, 0.0, abs(a - 0.5)) * smoothstep(0.35, 0.65, caveNoise(vCave.xz * 0.5 + vCave.y * 0.35)); float pu = 0.22 + 0.16 * sin(uTimeC * 1.1 - vU.y * 1.5 + vCave.x * 0.3) + 1.1 * heart(); gE = vec3(0.62, 0.86, 0.10) * v * pu * -vL.y * 1.5; }`,
+    light: 'reflectedLight.indirectDiffuse += diffuseColor.rgb * brineUp(vCave, caveN) * step(0.0, vL.x + 1.5);',
   }, { side: THREE.DoubleSide }));
 }
 // aL is declared here because only the vertex side has it (the cave's pars go into both).
-function withLayer(m) { const p = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { p.call(m, s, r); s.vertexShader = 'attribute vec4 aL;\n' + s.vertexShader.replace(/aL0/g, 'aL'); }; return m; }
+function withLayer(m) { const p = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { p.call(m, s, r); s.vertexShader = 'attribute vec4 aL; attribute float aW;\n' + s.vertexShader.replace(/aL0/g, 'aL').replace(/aW0/g, 'aW'); }; return m; }
 
 // Eyes. One little ball each; the shader turns the iris to the hero, blinks, and only opens when the hero is near.
 export function eyeMaterial(ctx) {

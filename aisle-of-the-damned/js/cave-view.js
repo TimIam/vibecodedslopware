@@ -147,6 +147,7 @@ export function createCaveView({ floor, id, theme, add, own, trash, quality = 'h
     ctx.parts.wall = mesh(P, idx, C, { aN: [A, 2], uv: [UV, 2] }, S.wall.material?.(ctx) || std({ surface: (S.wall.uv ? 'srf_' : 'srfw_') + (S.wall.surface || 'stone_rubble'), cut: true, key: 'wall' + id, uniforms: S.wall.uniforms, pars: S.wall.pars, vertex: S.wall.vertex, rough: S.wall.rough, light: S.wall.light, emissive: S.wall.emissive,
       fragment: `diffuseColor.rgb *= mix(0.42, 1.0, smoothstep(-0.05, 0.75, vCave.y));\n${S.wall.fragment || ''}` }, { side: THREE.DoubleSide, ...S.wall.params }), { name: 'cave-wall', chunk: CHUNK, normals: fix });
   }
+  ctx.wallRuns = { runs: runsW, O };      // (a look that sets things into the walls needs the very line they were built on)
   // ---- on top of the rock: joined to the lip, broken stone near the edge, then down and away into the dark
   {
     const m = fill(floor, k => rock[k] < -6.5 ? -1 : -rock[k]), P = [], C = [], A = [], cap = col(S.cap.color || theme.rock), edgeC = col(S.wall.color || theme.wall).multiplyScalar(S.wall.color ? 0.85 : 0.6), dark = col(S.cap.dark || theme.bg || '#050508'), k0 = deep + 0.25;
