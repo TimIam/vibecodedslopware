@@ -33,10 +33,10 @@ export class Build {
     return this;
   }
   /** Turned on a lathe: prof [[radius, height], ...] from the bottom up. rib: how deep n ribs are cut ([n, depth]). P.sw: the tile's run goes up instead of round. */
-  lathe(prof, seg, P, { rib = null, uv1 = false } = {}) {
+  lathe(prof, seg, P, { rib = null, uv1 = false, rep = 1 } = {}) {
     let len = 0; const at = [0]; for (let i = 1; i < prof.length; i++) at.push(len += Math.hypot(prof[i][0] - prof[i - 1][0], prof[i][1] - prof[i - 1][1]));
     const rm = Math.max(...prof.map(q => q[0]));
-    return this.sheet(seg, prof.length - 1, (a, b) => { const j = Math.round(b * (prof.length - 1)), [r0, y] = prof[j], t = a * 6.28319, r = r0 * (rib ? 1 - rib[1] * Math.pow(Math.abs(Math.cos(t * rib[0] / 2)), 6) : 1); return [Math.cos(t) * r, y, Math.sin(t) * r, uv1 ? a : a * 6.28319 * rm, uv1 ? at[j] / len : -at[j], b]; }, P, { closed: true });
+    return this.sheet(seg, prof.length - 1, (a, b) => { const j = Math.round(b * (prof.length - 1)), [r0, y] = prof[j], t = a * 6.28319, r = r0 * (rib ? 1 - rib[1] * Math.pow(Math.abs(Math.cos(t * rib[0] / 2)), 6) : 1); return [Math.cos(t) * r, y, Math.sin(t) * r, uv1 ? a * rep : a * 6.28319 * rm, uv1 ? at[j] / len : -at[j], b]; }, P, { closed: true });
   }
   /** A tube along points [[x, y, z, radius], ...]. knob: how lumpy. The run of the tile goes along it. */
   tube(pts, seg, P, { knob = 0, cap = false, twist = 0 } = {}) {
@@ -95,7 +95,7 @@ const PARS = /* glsl */`
   vec3 lean(vec3 n, vec2 uv, vec2 b, float side) { vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition); vec2 s0 = dFdx(uv), s1 = dFdy(uv); vec3 a = cross(q1, n), c = cross(n, q0), T = a * s0.x + c * s1.x, B = a * s0.y + c * s1.y; float d = max(dot(T, T), dot(B, B)); return d == 0.0 ? n : normalize(n + (T * b.x + B * b.y) * inversesqrt(d) * side * gK); }`;
 export const WILD = /* glsl */`uniform sampler2D uWild; vec4 wildMap(vec2 p) { return texture2D(uWild, caveUv(p)); } vec2 wildAt(vec2 p) { return wildMap(p).rg; }
   float heart() { float p = fract(uTimeC / 3.6); return exp(-pow((p - 0.10) / 0.045, 2.0)) + 0.7 * exp(-pow((p - 0.25) / 0.06, 2.0)); }                         // the root's heart: two knocks, then a long wait
-  vec3 brineUp(vec3 p, vec3 n) { float g = caveField(p.xz).g; return vec3(0.50, 0.72, 0.06) * smoothstep(1.6, -2.2, g) * (0.35 + 0.65 * max(0.0, -n.y)) * smoothstep(9.0, 0.0, p.y) * (0.8 + 0.35 * caveNoise(p.xz * 0.8 + uTimeC * 0.35)); }     // what the brine throws up at whatever hangs over it
+  vec3 brineUp(vec3 p, vec3 n) { float g = caveField(p.xz).g; return vec3(0.24, 0.36, 0.030) * smoothstep(1.4, -2.6, g) * (0.35 + 0.65 * max(0.0, -n.y)) * smoothstep(9.0, 0.0, p.y) * (0.8 + 0.35 * caveNoise(p.xz * 0.8 + uTimeC * 0.35)); }     // what the brine throws up at whatever hangs over it
   vec3 brineGlow(vec2 p, float k) { float a = caveNoise(p * 5.0 + uTimeC * 0.4), b = caveNoise(p * 13.0 - uTimeC * 0.6); return mix(vec3(0.10, 0.15, 0.012), vec3(0.66, 0.74, 0.10), smoothstep(0.35, 0.85, a * 0.7 + b * 0.3)) * k; }`;
 const put = (s, chunk, add) => { s.fragmentShader = s.fragmentShader.replace(`#include <${chunk}>`, `#include <${chunk}>\n${add}`); };
 /** A material of our own on the cave's hooks. body: GLSL that sets diffuseColor, gB (bump) with gU (its uv), gR, gH, gE. late: after the
@@ -120,7 +120,7 @@ export function propMaterial(ctx, { inst = true, over = false } = {}) {
     vertex: /* glsl */`vL = aL0; vU = uv; vH = position.y; vC0 = vec3(0.0); vStump = 0.0; vLo = 0.0; float sw = aW0;
       ${inst || over ? '' : 'vLo = position.y > 0.05 ? 1.0 - transformed.y / position.y : 0.0;'}
       #ifdef USE_INSTANCING
-        vC0 = instanceMatrix[3].xyz; vec2 fw = normalize(instanceMatrix[2].xz + 1e-5); vStump = uCut * smoothstep(0.1, -0.35, dot(fw, uCam)) * step(0.01, aL0.w);
+        vC0 = instanceMatrix[3].xyz; vec2 fw = normalize(instanceMatrix[2].xz + 1e-5); vStump = uCut * smoothstep(0.1, -0.35, dot(fw, uCam)) * step(0.5, aL0.w);
       #endif
       if (sw > 0.001) { vec2 hp = position.xz + vC0.xz, to = hp - uHero.xy; float nr = exp(-dot(to, to) * 0.22), ph = hp.x * 0.8 + hp.y * 0.6; sw = min(sw, 1.4); transformed.xz += vec2(sin(uTimeC * 1.5 + ph), cos(uTimeC * 1.25 + ph * 1.3)) * sw * (0.045 + 0.13 * nr) ${inst ? '' : '+ to * nr * sw * 0.4'}; }
       if (aL0.x < -2.5 && aL0.x > -3.5) { float ph = vC0.x * 3.1 + vC0.z * 1.7 + position.x * 5.0 + position.z * 3.0; transformed.xz += vec2(sin(uTimeC * 9.0 + ph), cos(uTimeC * 7.3 + ph * 1.3)) * 0.018 * uv.y; transformed.y += sin(uTimeC * 13.0 + ph) * 0.02 * uv.y; }`,
@@ -135,11 +135,11 @@ export function propMaterial(ctx, { inst = true, over = false } = {}) {
       else if (vL.x < -2.5) { float h = vU.y; diffuseColor.rgb = vec3(0.0); gE = mix(mix(vec3(0.25, 0.3, 1.4), vec3(3.4, 1.15, 0.16), smoothstep(0.0, 0.22, h)), vec3(4.2, 2.6, 0.9), smoothstep(0.75, 0.25, h) * smoothstep(0.05, 0.3, h)) * vL.y; }
       else if (vL.x < -1.5) {                                    // a jar of something, lit from inside: pickles, bubbles, a bright rim
         float sd = fract(vC0.x * 0.37 + vC0.z * 0.71 + diffuseColor.r * 7.0), up = vU.y; vec3 V0 = normalize(vViewPosition); float fr = pow(1.0 - abs(dot(normal, V0)), 2.2);
-        float shade = 1.0; for (int k = 0; k < 2; k++) { float fk = float(k); vec2 q = vec2(vU.x * 6.0 + fk * 0.5 + sd * 6.0 + dot(normal, vec3(1.0, 0.0, 0.0)) * (0.25 + fk * 0.35), up * 2.0 + fk * 0.45); vec2 id = floor(q); float hh = caveHash(id + sd * 17.0 + fk * 9.0); q = fract(q) - 0.5; q.x += (q.y * (hh - 0.5)) * 0.9 + (hh - 0.5) * 0.2; float dd = length(vec2(q.x, max(abs(q.y) - 0.26, 0.0))) - 0.24; float in1 = smoothstep(0.06, -0.06, dd) * step(up, 0.84) * step(0.12, hh); shade *= 1.0 - in1 * (0.62 - fk * 0.27) * (0.75 + 0.25 * sin(q.x * 9.0 + hh * 6.0)); }
+        float shade = 1.0; for (int k = 0; k < 2; k++) { float fk = float(k); vec2 q = vec2(vU.x * 6.0 + fk * 0.5 + sd * 6.0 + dot(normal, vec3(1.0, 0.0, 0.0)) * (0.25 + fk * 0.35), up * 2.0 + fk * 0.45); vec2 id = floor(q); float hh = caveHash(id + sd * 17.0 + fk * 9.0); q = fract(q) - 0.5; q.x += (q.y * (hh - 0.5)) * 0.9 + (hh - 0.5) * 0.2; float dd = length(vec2(q.x, max(abs(q.y) - 0.26, 0.0))) - 0.24; float in1 = smoothstep(0.06, -0.06, dd) * step(up, 0.84) * step(0.12, hh); shade *= 1.0 - in1 * (0.86 - fk * 0.30) * (0.75 + 0.25 * sin(q.x * 9.0 + hh * 6.0)); }
         vec2 bq = vec2(vU.x * 14.0, up * 9.0 - uTimeC * (0.25 + 0.2 * sd)); float bh = caveHash(floor(bq)); float bb = smoothstep(0.16, 0.05, length(fract(bq) - 0.5)) * step(0.86, bh) * step(up, 0.84);
         float lv = smoothstep(0.88, 0.84, up); vec3 lq = diffuseColor.rgb; gE = lq * vL.y * (shade * (0.55 + 0.6 * up) * lv + 0.08 + bb * 0.8) * (0.88 + 0.12 * sin(uTimeC * 1.3 + sd * 20.0)) + mix(lq, vec3(1.0), 0.5) * fr * 0.28 * vL.y; diffuseColor.rgb = lq * 0.12; }
       else if (vL.y < 0.0) {                                    // root with rot in its veins: light that crawls along the cracks of the bark
-        float a = caveNoise(vU * vec2(2.6, 0.9) + vCave.y * 0.25), v = smoothstep(0.085, 0.0, abs(a - 0.5)) * smoothstep(0.35, 0.65, caveNoise(vCave.xz * 0.5 + vCave.y * 0.35)); float pu = 0.22 + 0.16 * sin(uTimeC * 1.1 - vU.y * 1.5 + vCave.x * 0.3) + 1.1 * heart(); gE = vec3(0.62, 0.86, 0.10) * v * pu * -vL.y * 1.5; }`,
+        float a = caveNoise(vU * vec2(2.6, 0.9) + vCave.y * 0.25), v = smoothstep(0.055, 0.0, abs(a - 0.5)) * smoothstep(0.35, 0.65, caveNoise(vCave.xz * 0.5 + vCave.y * 0.35)); float pu = 0.22 + 0.16 * sin(uTimeC * 1.1 - vU.y * 1.5 + vCave.x * 0.3) + 1.1 * heart(); gE = vec3(0.62, 0.86, 0.10) * v * pu * -vL.y * 1.5; }`,
     light: 'reflectedLight.indirectDiffuse += diffuseColor.rgb * brineUp(vCave, caveN) * step(0.0, vL.x + 1.5);',
   }, { side: THREE.DoubleSide }));
 }

@@ -11,8 +11,8 @@ const LIQ = ['#8fbe16', '#d0a020', '#e0822a', '#7fae22', '#c4384a', '#b0c028', '
 
 const pick = (b, a) => a[Math.floor(b.r() * a.length) % a.length], rr = (b, a, c) => a + b.r() * (c - a);
 /** A jar with something in it. h: height, R: radius, glow. */
-export function jar(b, R, h, liq, glow = 0.9, { seg = 9, lid = true, knobs = false } = {}) {
-  b.lathe([[R * 0.86, 0], [R, h * 0.05], [R, h * 0.72], [R * 0.93, h * 0.8], [R * 0.72, h * 0.87], [R * 0.72, h * 0.93]], seg, { c: liq, s: JAR, e: glow, g: 0.08 }, { uv1: true });
+export function jar(b, R, h, liq, glow = 0.9, { seg = 9, lid = true, rep = 1 } = {}) {
+  b.lathe([[R * 0.86, 0], [R, h * 0.05], [R, h * 0.72], [R * 0.93, h * 0.8], [R * 0.72, h * 0.87], [R * 0.72, h * 0.93]], seg, { c: liq, s: JAR, e: glow, g: 0.08 }, { uv1: true, rep });
   if (lid) { b.lathe([[R * 0.8, h * 0.9], [R * 0.82, h], [R * 0.76, h * 1.02], [0.001, h * 1.03]], seg, pick(b, [IRON, BRASS, { c: '#7a2e22', c2: '#a84432', s: 'cloth', g: 0.9 }])); }
 }
 export function flame(b, h = 0.13) { b.lathe([[0.001, 0], [h * 0.2, h * 0.16], [h * 0.24, h * 0.3], [h * 0.14, h * 0.62], [0.001, h]], 6, { c: '#ffffff', s: FLAME, e: 1 }, { uv1: true }); }
@@ -120,6 +120,7 @@ function brokenjar(b) {
   b.lathe([[0.95, 0.012], [0.6, 0.03], [0.001, 0.035]], 14, { ...BRINE, e: 0.45 }); for (let k = 0; k < 4; k++) b.at(rr(b, -0.9, -0.3), 0.08, rr(b, -0.4, 0.6), [0, rr(b, 0, 6), 0], 1.2, () => pickle(b));
   for (let k = 0; k < 3; k++) rootTo(b, [rr(b, -0.5, 0.8), 0.0, -0.6], [rr(b, -0.4, 0.7), 0.03, 0.75], 0.08, 0.03, ROOT, { sag: -0.95, wig: 0.12, seg: 6, n: 10 });
 }
+const rubble = v => b => { for (let k = 0; k < 8; k++) { const a = rr(b, 0, 6.28), q = Math.sqrt(b.r()) * 0.75, s = rr(b, 0.05, k < 2 ? 0.26 : 0.13); b.at(Math.cos(a) * q, s * 0.35, Math.sin(a) * q * 0.45, [rr(b, -0.5, 0.5), rr(b, 0, 6), 0], s, () => b.lump(1, 0.7, 0.8, 6, { c: v ? '#2e2018' : '#38302a', c2: v ? '#5c4230' : '#6a5c4e', s: 'stone_smooth', g: 0.95 }, { n: 0.22 })); } };
 function straw(b) { for (let k = 0; k < 26; k++) { const a = rr(b, 0, 6.28), q = Math.sqrt(b.r()) * 0.7, x = Math.cos(a) * q, z = Math.sin(a) * q * 0.7, t = rr(b, 0, 3.14), L = rr(b, 0.08, 0.2), y = rr(b, 0.012, 0.04); b.blade([[x - Math.cos(t) * L, y, z - Math.sin(t) * L, 0.009], [x + Math.cos(t) * L, y + rr(b, 0, 0.05), z + Math.sin(t) * L, 0.007]], { c: '#6e5628', c2: '#a8883e', k: rr(b, 0.6, 1) }, { fold: 0 }); } }
 function stray(b) { b.at(0, 0.12, 0, null, 1.05, () => potato(b, 1, 2)); for (let k = 0; k < 3; k++) { const a = k * 2.1; b.tube([[Math.cos(a) * 0.08, 0.1, Math.sin(a) * 0.08, 0.014], [Math.cos(a) * 0.17, 0.09, Math.sin(a) * 0.17, 0.01], [Math.cos(a) * 0.2, 0, Math.sin(a) * 0.2, 0.006]], 4, ROOTPALE); } }
 
@@ -175,6 +176,7 @@ function shrine(b) {                                  // somebody has been prayi
 function throne(b) {                                  // seven metres of somebody's harvest, on three broad steps of packed root
   b.sink = 0; const STEP = { c: '#241812', c2: '#7c5c3e', s: 'bark', g: 0.85 };
   [[4.1, 0, 0.24], [3.45, 0.24, 0.26], [2.85, 0.5, 0.26]].forEach(([R, y, h], q) => { b.at(0, y, 0.25, null, 1, () => { b.lathe([[R, -0.05], [R * 1.01, h * 0.5], [R * 0.985, h * 0.9], [R * 0.95, h], [R * 0.6, h * 1.02]], 34, STEP, { rib: [17, 0.035] }); for (let k = 0; k < 9; k++) { const a = -0.1 + k * 0.42 + q * 0.2, p = []; for (let i = 0; i <= 6; i++) { const t = a + i * 0.085; p.push([Math.cos(t) * R * 0.99, h * 0.55 + Math.sin(i * 1.7 + k) * 0.05, Math.sin(t) * R * 0.99, 0.1 + 0.05 * Math.sin(i * 0.52)]); } b.tube(p, 6, k % 3 ? ROOT : ROOTPALE, { knob: 0.12 }); } }); });
+  for (let k = 0; k < 9; k++) { const x = -3.4 + k * 0.85; rootTo(b, [x * 0.55, 3.4 - Math.abs(x) * 0.5, -1.9], [x * 1.15, -0.1 + (k % 3) * 1.1, -5.6], 0.34, 0.5, k % 2 ? ROOT : { ...ROOT, e: -0.6 }, { n: 10, wig: 0.45, sag: -0.5, seg: 8 }); }      // the hall holds it up from behind
   b.at(0, 0.76, 0, null, 1.32, () => seat(b));
 }
 function seat(b) {
@@ -199,7 +201,7 @@ function brinelamp(b) { b.sink = 4; b.at(0, 1.62, 0.06, [0.06, 0, 0.05], 1, () =
 
 export const MODELS = {
   shelf: [b => shelf(b, 1), b => shelf(b, 1), b => shelf(b, 0.72)], tun: [tun], barrel: [barrel(0), barrel(1), barrel(0)], spudcrate: [spudcrate], sack: [sack(0), sack(1)], hamrack: [hamrack, hamrack], candlefloor: [candlefloor, candlefloor], bricks: [bricks(0), bricks(1)],
-  knee: [knee(0), knee(1)], spudheap: [spudheap, spudheap], brokenjar: [brokenjar], sprouts: [sprouts(0), sprouts(1), sprouts(0)], stray: [stray], straw: [straw, straw], press: [press], column: [column], mound: [mound], spudfall: [spudfall], vat: [vat], shrine: [shrine], throne: [throne], candles: [candles, candles], brinelamp: [brinelamp],
+  knee: [knee(0), knee(1)], spudheap: [spudheap, spudheap], brokenjar: [brokenjar], sprouts: [sprouts(0), sprouts(1), sprouts(0)], stray: [stray], straw: [straw, straw], rubble: [rubble(0), rubble(1)], press: [press], column: [column], mound: [mound], spudfall: [spudfall], vat: [vat], shrine: [shrine], throne: [throne], candles: [candles, candles], brinelamp: [brinelamp],
   solid: [], rib: [],                                  // (rib: root_cellar-view.js grows each one to fit its place)
 };
 export { OAK, DARKOAK, IRON, STONE, BRINE };
