@@ -4,6 +4,7 @@
 // sheet painted in js/scenery-foliage.js; glow_* and water as ever; anything else is plain vertex colour (MATS.env).
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clashes } from './clearance.js';
 import { leafSheet, CELL } from './scenery-foliage.js';
 import { dress, surfaceOf } from './surfaces.js';
 
@@ -197,18 +198,22 @@ const thin = (r, o, c, sc, g, dm, part) => {
   const start = part ? part.start : 0, n = part ? part.count : g.index.count; g.setDrawRange(start, Math.floor(n / 3 * 0.35) * 3);
 }, whole = (r, o, c, sc, g) => { g.setDrawRange(0, Infinity); };
 // items: [{ x, y, z, rot, s, sy, color, tilt }]. Returns a Group (filled when the atlas has loaded).
-export function scatter(name, items, { cast = true, receive = true, chunk = CHUNK, geometry = null, material = null } = {}) {
+export function scatter(name, items, { cast = true, receive = true, chunk = CHUNK, geometry = null, material = null, who = null } = {}) {
   const group = new THREE.Group(); group.name = 'scatter:' + name;
   if (!items.length) return group;
   const cap = KNEE[name]; if (cap) for (const it of items) { const h = cap[0] * (it.s ?? 1) * (it.sy ?? 1); if (h > cap[1]) it.sy = (it.sy ?? 1) * cap[1] / h; }
   if (name === 'grass' && geometry === tufts[0]) {           // a meadow is several plants: which one grows here comes in drifts
     const kinds = [[], [], []];
     for (const it of items) kinds[tuftOf(it.x, it.z)].push(it);
-    kinds.forEach((list, k) => { if (list.length) group.add(...scatter('tuft', list, { cast, receive, chunk: k ? chunk * 2 : chunk, geometry: tufts[k], material }).children); });
+    kinds.forEach((list, k) => { if (list.length) group.add(...scatter('tuft', list, { cast, receive, chunk: k ? chunk * 2 : chunk, geometry: tufts[k], material, who }).children); });
     return group;
   }
   const build = list => {
     if (!list || !list.length) return;
+    if (who?.size) {                                          // nothing grows in a person (js/clearance.js)
+      const geos = list.map(p => p.geometry);
+      items = items.filter(it => { const s = it.s ?? 1; _m.compose(_p.set(it.x, it.y || 0, it.z), _q.setFromEuler(_e.set(it.tilt || 0, it.rot || 0, it.tiltZ || 0, 'YXZ')), _s.set(s, s * (it.sy ?? 1), s)); it.gone = clashes(who, geos, _m.elements); return !it.gone; });
+    }
     const cells = new Map();
     for (const it of items) { const k = Math.floor(it.x / chunk) + ',' + Math.floor(it.z / chunk); let a = cells.get(k); if (!a) cells.set(k, a = []); a.push(it); }
     for (const arr of cells.values()) for (const part of list) {
