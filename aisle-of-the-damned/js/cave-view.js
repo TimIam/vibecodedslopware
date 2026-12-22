@@ -149,6 +149,7 @@ export function createCaveView({ floor, id, theme, add, own, trash, quality = 'h
     ctx.parts.wall = mesh(P, idx, C, { aN: [A, 2], uv: [UV, 2] }, S.wall.material?.(ctx) || std({ surface: (S.wall.uv ? 'srf_' : 'srfw_') + (S.wall.surface || 'stone_rubble'), cut: true, cap: true, key: 'wall' + id, uniforms: S.wall.uniforms, pars: S.wall.pars, vertex: S.wall.vertex, rough: S.wall.rough, light: S.wall.light, emissive: S.wall.emissive,
       fragment: `diffuseColor.rgb *= mix(0.42, 1.0, smoothstep(-0.05, 0.75, vCave.y));\n${S.wall.fragment || ''}` }, { side: THREE.DoubleSide, ...S.wall.params }), { name: 'cave-wall', chunk: CHUNK, normals: fix });
   }
+  ctx.wallRuns = { runs: runsW, O };      // (a look that sets things into the walls needs the very line they were built on)
   // ---- on top of the rock: joined to the lip, broken stone near the edge, then down and away into the dark
   {
     const m = fill(floor, k => rock[k] < -7.5 ? -1 : -rock[k]), P = [], C = [], A = [], cap = col(S.cap.color || theme.rock), edgeC = col(S.wall.color || theme.wall).multiplyScalar(S.wall.color ? 0.85 : 0.6), dark = col(S.cap.dark || theme.bg || '#050508'), k0 = deep + 0.25;
@@ -159,7 +160,7 @@ export function createCaveView({ floor, id, theme, add, own, trash, quality = 'h
       else {
         d = Math.max(0, -sample(floor, rock, x, z)); g = gradient(floor, rock, x, z, 0.6); if (d < 1.6) { let s = k0 * (1 - d / 1.6); while (s > 0.05 && -sample(floor, rock, x - g[0] * s, z - g[1] * s) < d + s * 0.6) s *= 0.5;      /* (never past the middle of a thin rib) */
           x -= g[0] * s; z -= g[1] * s; d += s; }      // out from under the lip
-        const rough = (S.cap.rough ?? 1) * (built ? 0.25 : 1); y = wallH + up(x, z) + (built ? 0.02 : 0.3) + (0.12 + N(x / 2.2, 5, z / 2.2) * 0.75 + Math.abs(N(x / 0.9, 8, z / 0.9)) * 0.45) * Math.min(1, (d - deep * 0.6) / 1.1) * rough - Math.max(0, d - 2.2) * 0.8; y = Math.max(0.05, y);
+        const rough = (S.cap.rough ?? 1) * (built ? 0.25 : 1); y = wallH + up(x, z) + (built ? 0.02 : 0.3) + (0.12 + N(x / 2.2, 5, z / 2.2) * 0.75 + Math.abs(N(x / 0.9, 8, z / 0.9)) * 0.45) * Math.min(1, (d - deep * 0.6) / 1.1) * rough; y -= clamp((d - 4.4) / 3, 0, 1) * (y - 0.05);      /* it goes down only where it is black already: sooner, and a rock one walks round is a crater */
       }
       P.push(x, y, z); A.push(g[0], g[1]); tc.copy(cap).lerp(edgeC, clamp(1.15 - d / 1.5, 0, 1) * 0.8).multiplyScalar(1 + N(x / 2, 1, z / 2) * 0.3).lerp(dark, clamp((d - 0.6) / 3.4, 0, 1)); C.push(tc.r, tc.g, tc.b);
     }

@@ -62,8 +62,8 @@ export const CAVE_GLSL = /* glsl */`
   #endif
   // How tall a wall may stand here, 0..1 of its height: never so tall that it hides ground from the camera above. n: away from the rock.
   float caveCut(vec2 n, vec2 p) {
-    if (uCut < 0.004) return 1.0; vec2 q = p - n * 0.35; float lim = 9.0;
-    for (int i = 0; i < CAVE_CUT; i++) { float s = 0.3 + float(i) * (6.4 / float(CAVE_CUT)); lim = min(lim, max(0.0, s - 1.3) * uPitch * 0.9 + 8.0 * smoothstep(0.6, -1.5, caveField(q - uCam * s).r)); }
+    if (uCut < 0.004) return 1.0; vec2 q = p - n * 0.35; float k = uPitch * mix(0.9, 0.62, smoothstep(0.7, 1.9, -caveField(p).r)), lim = 6.0 * k;      // (the top of the rock stays well under the line of sight over the kerb: just under it, it would hide the kerb in teeth. And no jump to full height where the samples end)
+    for (int i = 0; i < CAVE_CUT; i++) { float s = 0.3 + float(i) * (6.4 / float(CAVE_CUT)); lim = min(lim, max(0.0, s - 1.3) * k + 8.0 * smoothstep(0.6, -1.5, caveField(q - uCam * s + vec2(-uCam.y, uCam.x) * (mod(float(i), 2.0) - 0.5) * 1.1).r)); }      // (a little to the left, a little to the right: a thin tongue of rock is no spike)
     return mix(1.0, clamp(lim / uWallH, uLow, 1.0), uCut);
   }`;
 const glsl = () => `#define CAVE_STEPS ${SHADE.steps}\n#define CAVE_CUT ${SHADE.cut}\n${CAVE_GLSL}`;
@@ -80,7 +80,7 @@ export function caveMaterial(mat, o = {}) {
   mat.onBeforeCompile = (s, r) => {
     prev?.call(mat, s, r); if (o.surface) applySurface(s, o.surface);
     Object.assign(s.uniforms, caveU, o.uniforms || {});
-    s.vertexShader = after(s.vertexShader, 'common', `varying vec3 vCave; ${o.cut ? 'attribute vec2 aN; varying vec2 vCaveN;' : ''}\n${glsl()}\n${o.pars || ''}`);
+    s.vertexShader = after(s.vertexShader, 'common', `varying vec3 vCave; ${o.cut ? 'attribute vec2 aN; varying vec2 vCaveN;' : ''}\n${glsl()}\n#define dFdx(v) ((v) * 0.0)\n#define dFdy(v) ((v) * 0.0)\n${o.pars || ''}`);      // (pars go into both shaders: slopes on the screen are only known in the second)
     s.vertexShader = after(s.vertexShader, 'begin_vertex', `${o.cut ? /* glsl */`vec4 cutP = vec4(transformed, 1.0);
       #ifdef USE_INSTANCING
         cutP = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
