@@ -54,7 +54,7 @@ const SKINS = {
         float a = atan(w.z, w.x), e = 0.24 + 0.34 * smoothstep(-0.35, 0.75, w.y);
         e += 0.62 * smoothstep(0.05, 0.30, w.y) * smoothstep(0.62, 0.34, w.y) * smoothstep(-0.15, 0.45, sin(a * 2.0 + 0.7));
         e += 1.05 * smoothstep(0.80, 0.93, dot(w, normalize(vec3(-0.45, 0.62, 0.64)))) + 0.8 * smoothstep(0.86, 0.95, dot(w, normalize(vec3(0.75, 0.40, 0.52)))) + 0.7 * smoothstep(0.80, 0.95, dot(w, normalize(vec3(0.1, 0.55, -0.83))));
-        return vec3(0.94, 0.99, 1.08) * e + vec3(0.62, 0.34, 0.12) * smoothstep(-0.10, -0.75, w.y) * (0.45 + 0.3 * sin(a * 3.0));
+        return vec3(1.0, 1.0, 1.02) * e + vec3(0.62, 0.34, 0.12) * smoothstep(-0.10, -0.75, w.y) * (0.45 + 0.3 * sin(a * 3.0));
       }`,
     normal: /* glsl */`
       skSteel = step(vSk.x, -4.0);
@@ -65,7 +65,7 @@ const SKINS = {
         if (dt > 0.0) normal = normalize(normal - (T * s.x + B * s.y) * inversesqrt(dt));
       }`,
     out: /* glsl */`
-      vec3 skL = totalDiffuse / max(diffuseColor.rgb, vec3(0.02)); float skG = dot(skL, vec3(0.3, 0.55, 0.15)); skL = mix(vec3(skG), skL, 0.42);
+      vec3 skL = totalDiffuse / max(diffuseColor.rgb, vec3(0.02)); float skG = dot(skL, vec3(0.3, 0.55, 0.15)); skL = mix(vec3(skG), skL, 0.42) * 0.9 + 0.13;
       vec3 skW = inverseTransformDirection(reflect(-normalize(vViewPosition), normal), viewMatrix), skE = skRoom(skW);
       if (skSteel < 0.5) skE = skE * (1.0 + 0.6 * min(skLine, 0.0)) + vec3(0.40, 0.42, 0.45) * max(skLine, 0.0);
       else skE = mix(skE, vec3(0.42, 0.44, 0.47), 0.35);
@@ -75,9 +75,9 @@ const SKINS = {
     uniforms: () => ({ uSkT: time }),
     pars: NOISE + /* glsl */`uniform float uSkT; vec3 skGlow = vec3(0.0); float skIn = 0.0;
       vec4 skBits(vec3 p) {                                    // one bubble (or a frond of dill) to a cell: rgb what it adds, a how much it hides
-        vec3 i = floor(p), f = fract(p) - 0.5; float h = skH(i + 0.5), r = 0.10 + 0.22 * fract(h * 7.3); f -= (vec3(fract(h * 13.1), fract(h * 31.7), fract(h * 57.3)) - 0.5) * (1.0 - 2.0 * r);
-        if (h < 0.42) { float d = length(f) / r; return vec4(vec3(0.72, 0.85, 0.30) * (smoothstep(0.66, 0.9, d) * smoothstep(1.06, 0.94, d) * 0.55 + smoothstep(0.34, 0.1, length(f / r - vec3(-0.35, 0.45, 0.35)))), 0.0); }
-        if (h > 0.80) { float a = h * 60.0, x = f.x * cos(a) + f.y * sin(a), y = -f.x * sin(a) + f.y * cos(a); return vec4(0.0, 0.0, 0.0, smoothstep(0.045, 0.02, abs(y + 0.05 * sin(x * 60.0)) + 0.4 * abs(f.z)) * smoothstep(0.34, 0.25, abs(x))); }
+        vec3 i = floor(p), f = fract(p) - 0.5; float h = skH(i + 0.5), r = 0.07 + 0.15 * fract(h * 7.3); f -= (vec3(fract(h * 13.1), fract(h * 31.7), fract(h * 57.3)) - 0.5) * (1.0 - 2.0 * r);
+        if (h < 0.42) { float d = length(f) / r; return vec4(vec3(0.72, 0.85, 0.30) * (smoothstep(0.66, 0.9, d) * smoothstep(1.06, 0.94, d) * 0.22 + smoothstep(0.34, 0.1, length(f / r - vec3(-0.35, 0.45, 0.35)))), 0.0); }
+        if (h > 0.80) { float a = h * 60.0, x = f.x * cos(a) + f.y * sin(a), y = -f.x * sin(a) + f.y * cos(a); return vec4(0.0, 0.0, 0.0, smoothstep(0.075, 0.03, abs(y + 0.05 * sin(x * 24.0)) + 0.25 * abs(f.z)) * smoothstep(0.34, 0.25, abs(x))); }
         return vec4(0.0);
       }`,
     colour: /* glsl */`if (vSk.x < 0.5) { float n = skN(vSkP * 3.1); diffuseColor.rgb *= 0.82 + 0.36 * n; }`,
@@ -85,14 +85,14 @@ const SKINS = {
     out: /* glsl */`
       float skV = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), skBeat = 1.0 + 0.10 * sin(uSkT * 2.1) + 0.05 * sin(uSkT * 5.3 + 1.0) + vSkF;
       if (vSk.x > 0.5) {                                       // the light itself
-        float k = vSk.x > 1.5 ? 0.45 + 0.55 * skN(vec3(vSkP.xz * 2.4, vSkP.y * 1.5 - uSkT * 0.35)) : pow(skV, 1.5) * (0.86 + 0.28 * skN(vec3(vSkP.xz * 2.0, vSkP.y * 2.0 - uSkT * 0.3)));
-        outgoingLight = mix(vec3(0.035, 0.085, 0.004), vec3(0.98, 0.93, 0.16), clamp(k, 0.0, 1.0)) * (0.72 * skBeat) * vColor.rgb;
+        float k = vSk.x > 1.5 ? smoothstep(0.12, 0.95, skV) * (0.38 + 0.85 * smoothstep(0.2, 0.8, skN(vec3(vSkP.xz * 3.4, vSkP.y * 2.2 - uSkT * 0.35)))) * smoothstep(1.75, 0.85, vSkP.y) : pow(skV, 1.45) * (0.86 + 0.28 * skN(vec3(vSkP.xz * 2.0, vSkP.y * 2.0 - uSkT * 0.3)));
+        outgoingLight = mix(vec3(0.09, 0.19, 0.008), vec3(0.98, 0.93, 0.16), clamp(k, 0.0, 1.0)) * (0.72 * skBeat);
         diffuseColor.a = 1.0;
       } else {
         vec3 up = inverseTransformDirection(normal, viewMatrix); vec4 bits = skBits(vSkP * 4.3);
         float heart = smoothstep(1.75, 0.25, distance(vSkP, vec3(0.0, 2.35, 0.0)));              // how near the glowing belly this bit of her is (glTF axes: y up)
-        outgoingLight = outgoingLight * (0.50 + 0.58 * smoothstep(-0.75, 0.55, up.y)) * (1.0 - 0.6 * bits.a) + bits.rgb * dot(totalDiffuse, vec3(0.5)) * skV;
-        outgoingLight += vec3(0.62, 0.80, 0.07) * vColor.rgb * skBeat * (0.30 * heart + 0.07) * (0.35 + pow(skV, 2.0));
+        outgoingLight = outgoingLight * (0.44 + 0.60 * smoothstep(-0.70, 0.75, up.y)) * (1.0 - 0.6 * bits.a) + bits.rgb * dot(totalDiffuse, vec3(0.5)) * skV;
+        outgoingLight += vec3(0.62, 0.80, 0.07) * vColor.rgb * skBeat * (0.20 * heart + 0.03) * (0.35 + pow(skV, 2.0));
         outgoingLight += vec3(0.50, 0.68, 0.10) * pow(1.0 - skV, 3.0) * dot(totalDiffuse, vec3(0.45));            // light bends round the edge of her
         diffuseColor.a = mix(1.0, diffuseColor.a, smoothstep(0.26, 0.66, skV));                      // seen aslant, brine is thick
       }`,

@@ -305,7 +305,7 @@ def old_spudsworth(m):
         m.paint(e, r * 1.95, (SOCK, 'a'), 0.94, hard=0.62)
     p, n = B.at(74, -6, 0.0); m.paint(p, (0.34, 0.34, 0.42), (PEEL, 'a'), 1.0, hard=0.8)                                                      # where a peeler once got him
     p, n = B.at(-70, 52, 0.0); m.paint(p, (0.26, 0.26, 0.24), (PEEL, 'a'), 1.0, hard=0.8)
-    m.share['a'] = 3900
+    m.share['a'] = 3500
     # ---- the eyes
     for nm, p, n, r, op, az, el in EY:
         big = r > 0.2; look = (n + V((0, -0.35 if abs(az) < 100 else 0, 0.10))).normalized(); w = mix(WHT, C('#efe3b4'), 0.35 * ((int(az * 7) % 3) / 2))
@@ -486,7 +486,7 @@ def old_spudsworth(m):
     for (x, z, L, up) in ((-0.17, 0.05, 0.42, -0.25), (0.00, 0.10, 0.68, 0.75), (0.18, 0.02, 0.42, -0.20)):
         d = V((x * 1.1, -1, up)).normalized(); a = lh + V((x, -0.14, z)); finger([a - d * 0.08, a + d * L * 0.35 + V((0, 0, 0.04)), a + d * L * 0.68 + V((0, 0, 0.03 if up > 0.3 else -0.01)), a + d * L + V((0.02, 0, 0.05 if up > 0.3 else -0.15))], [0.098, 0.088, 0.078, 0.012], 'handL')
     finger([lh + V((-0.16, 0.02, 0.0)), lh + V((-0.33, -0.08, 0.05)), lh + V((-0.40, -0.24, 0.12)), lh + V((-0.36, -0.40, 0.17))], [0.10, 0.09, 0.080, 0.014], 'handL', kn=(0.52,), hair=1)
-    m.share['arm'] = 2300
+    m.share['arm'] = 1950
     # ---- legs: two stout taproots with great splayed toes, still wearing the field
     for sx, s in ((1, 'L'), (-1, 'R')):
         hip, ft = m.bones['leg' + s][0], m.bones['foot' + s][0]
@@ -664,7 +664,9 @@ def gherkin(m, c, ax, L, r, bone, col=None, up=(0, -1, 0), face=True, bonnet=Non
             e = c + ax * 0.17 * L + s * sx * r * 0.42 + f * r * 0.74
             m.ball(e, r * 0.30, C('#fbf8e6'), bone, mat='gloss', sub=1); m.ball(e + f * r * 0.21, r * 0.16, C('#14100c'), bone, mat='gloss', sub=1)
         a0 = c - ax * 0.05 * L + f * r * 0.92
-        m.rope([a0 + s * r * 0.36 + ax * r * 0.14 * mood, a0 - ax * r * 0.10 * mood + f * r * 0.05, a0 - s * r * 0.36 + ax * r * 0.14 * mood], [r * 0.05, r * 0.09, r * 0.05], C('#14100c'), w=bone, mat='gloss', n=4, sub=2)
+        if not mood:                                                           # oh no
+            m.ell(a0 - ax * r * 0.10 - f * r * 0.02, (r * 0.20, r * 0.10, r * 0.27), C('#14100c'), bone, rot=Matrix((s, -f, ax)).transposed(), fuse=None, mat='gloss', sub=1)
+        else: m.rope([a0 + s * r * 0.36 + ax * r * 0.14 * mood, a0 - ax * r * 0.10 * mood + f * r * 0.05, a0 - s * r * 0.36 + ax * r * 0.14 * mood], [r * 0.05, r * 0.09, r * 0.05], C('#14100c'), w=bone, mat='gloss', n=4, sub=2)
     if bonnet:
         m.lathe([(r * 0.98, 0.30 * L), (r * 0.85, 0.40 * L), (r * 0.45, 0.52 * L), (0, 0.55 * L)], bonnet, bone, base=c, axis=ax, n=8, thr=180, mat='canvas')
 
@@ -680,37 +682,52 @@ def mama_brine(m):
     HB = Lump((0, 0.0, 3.52), [((0, 0.0, 3.55), (0.70, 0.62, 0.60), (-12, 0, 0)), ((0, -0.10, 3.32), (0.66, 0.56, 0.38), (0, 0, 0))])
     m.bone('jaw', HB.at(0, -26)[0] + V((0, 0.2, 0.06)), 'head'); m.bone('mouth', HB.at(0, -22)[0], 'head')
     m.bone('spill', (0, 0.06, 1.74), 'hips')
-    # ---- the barrel
+    # ---- the barrel, and what her temper has done to it: a jagged V from the rim halfway down, one stave burst out of it and
+    # hanging on by a hoop, the top hoop snapped and curled back, the next one bent over the hole, and brine running out
     CR = 22                                                                # where it cracked (azimuth)
     for i in range(18):
-        m.bone('st%d' % i, O + az_dir(i * 20 + 10) * 1.13, 'barrel')
-    m.bone('label', O + az_dir(-30) * 1.42 + V((0, 0, 1.06)), 'barrel')
+        m.bone('st%d' % i, O + az_dir(i * 20 + 2) * 1.13, 'barrel')
+    m.bone('label', O + az_dir(-32) * 1.42 + V((0, 0, 1.06)), 'barrel')
     for i, z in enumerate((0.24, 0.80, 1.38)):
         m.bone('hoop%d' % i, O + V((0, 0, z)), 'barrel')
-    NS = 18; rnd = random.Random(7)
-    zig = lambda v, s: (1.3 + 4.6 * smooth(0.10, 1.0, v) + 1.9 * math.sin(v * 17 + s) * smooth(0.05, 0.3, v)) if v > 0.08 else 0.3
+    NS = 18; rnd = random.Random(7); zig = lambda v, s: 1.0 + 8.5 * smooth(0.40, 1.0, v) + 2.2 * math.sin(v * 21 + s) * smooth(0.25, 0.5, v)
+    grain = lambda col: lambda u, v, c=col: mix(mix(c, WDL, 0.42 * abs(u * 2 - 1) ** 2), WDD, 0.55 * smooth(0.25, 0.0, v) + 0.35 * smooth(0.93, 1.0, v))
     for k in range(NS):
-        ac = (k + 0.5) * 360 / NS; hw = 180 / NS; b = 'st%d' % k; t0 = rnd.random(); topz = ZT + rnd.uniform(-0.07, 0.05); bow = rnd.uniform(-0.012, 0.02)
-        near = min(abs(ac + s * hw - CR) for s in (1, -1)) < 8.5; right = near and ac < CR
-        if near:
-            topz -= 0.10 if right else 0.30
-        col = mix(mix(WD, WDL, t0 * 0.7), WDD, 0.45 * (rnd.random() < 0.3))
+        ac = k * 20 + 2; hw = 180 / NS; b = 'st%d' % k; t0 = rnd.random(); topz = ZT + rnd.uniform(-0.07, 0.05); bow = rnd.uniform(-0.012, 0.02); col = mix(mix(WD, WDL, t0 * 0.7), WDD, 0.45 * (rnd.random() < 0.3))
 
-        def stave(u, v, ac=ac, near=near, right=right, topz=topz, bow=bow, hw=hw):
-            lo, hi = ac - hw - 0.12, ac + hw + 0.12
-            if near and right:
-                hi -= zig(v, 0.0)
-            elif near:
-                lo += zig(v, 2.2)
-            a = lo + (hi - lo) * u; z = 0.0 + topz * v + (0.07 * math.sin(u * 9 + ac) if v > 0.99 else 0)
-            return O + az_dir(a) * (RB(z) + 0.05 + bow - 0.02 * abs(u * 2 - 1)) + V((0, 0, z))
-        m.sheet(stave, 2, 7, 0.10, lambda u, v, c=col: mix(mix(c, WDL, 0.7 * abs(u * 2 - 1) ** 2 * 0.6), WDD, 0.55 * smooth(0.25, 0.0, v) + 0.35 * smooth(0.93, 1.0, v)), bone=b, mat='timber', thr=40)
-    m.lathe([(0, 0.05), (0.98, 0.05), (1.06, 0.5), (1.12, 0.9), (1.08, 1.4), (1.0, 1.6)], CORE, 'core', base=O, n=24, thr=180, mat='lamp')      # brine behind the seams
-    for i, z in enumerate((0.24, 0.80, 1.38)):
+        def stave(u, v, ac=ac, k=k, topz=topz, bow=bow, hw=hw):
+            lo, hi = ac - hw - 0.12, ac + hw + 0.12; out = 0.0
+            if k == 0:
+                hi -= zig(v, 0.0); topz -= 0.05; out = 0.05 * u * smooth(0.5, 1.0, v)
+            elif k == 2:
+                lo += zig(v, 2.2); topz -= 0.12; out = 0.07 * (1 - u) * smooth(0.5, 1.0, v)
+            elif k == 1:                                                   # snapped off short, all splinters
+                i = int(round(u * 6)); topz = (1.12, 0.80, 0.62, 0.44, 0.70, 0.66, 1.02)[i]
+            a = lo + (hi - lo) * u; z = topz * v + (0.07 * math.sin(u * 9 + ac) if v > 0.99 and k != 1 else 0)
+            return O + az_dir(a) * (RB(z) + 0.05 + bow + out - 0.02 * abs(u * 2 - 1)) + V((0, 0, z))
+        m.sheet(stave, 6 if k == 1 else 2, 7, 0.10, grain(col), bone=b, mat='timber', thr=40)
+
+    def sprung(u, v):
+        i = int(round(u * 4)); z = 0.70 + (0.98 + (0.0, 0.10, -0.08, 0.06, -0.12)[i] * 1.2) * v + (0.0, -0.10, 0.04, -0.14, 0.02)[i] * (1 - v); o = az_dir(39 + 9 * v); sd = V((0, 0, 1)).cross(o)
+        return O + o * (RB(z) + 0.13 + 0.46 * v ** 1.6) + sd * ((u - 0.5) * 0.42 - 0.12 * v) + V((0, 0, z - 0.22 * v * v)) + o * 0.05 * math.sin((u - 0.5) * 5) * v
+    m.sheet(sprung, 4, 6, 0.09, grain(mix(WD, WDL, 0.5)), bone='st1', mat='timber', thr=40)
+    tag(m.lathe([(0, 0.05), (0.98, 0.05), (1.06, 0.5), (1.12, 0.9), (1.08, 1.4), (1.0, 1.6)], CORE, 'core', base=O, n=24, thr=180, mat='jelly'), 2)      # brine behind the seams
+    rusty = lambda q: mix(mix(HOOP, C('#5a3018'), 0.8 * smooth(0.0, 0.5, nz(q, 2.6, 7))), LID, 0.35 * smooth(0.2, 0.6, nz(q, 4, 31)))
+    for i, z in enumerate((0.24, 0.80)):
         r = RB(z) + 0.115; pc = m.lathe([(r - 0.05, -0.075), (r + 0.012, -0.075), (r + 0.03, -0.05), (r + 0.03, 0.05), (r + 0.012, 0.075), (r - 0.05, 0.075)], HOOP, 'hoop%d' % i, base=O + V((0, 0, z)), n=30, thr=40, mat='brass')
-        m.shade(pc, lambda q: mix(mix(HOOP, C('#5a3018'), 0.8 * smooth(0.0, 0.5, nz(q, 2.6, 7))), LID, 0.35 * smooth(0.2, 0.6, nz(q, 4, 31))))
+        if i:
+            for j, v in enumerate(pc['v']):                                # strained out over the burst stave, and twisted
+                a = math.degrees(math.atan2(v.x - O.x, -(v.y - O.y))); g = math.exp(-((a - 30) / 15) ** 2); pc['v'][j] = v + az_dir(a) * 0.13 * g + V((0, 0, -0.10 * g + 0.05 * math.exp(-((a - 10) / 8) ** 2)))
+        m.shade(pc, rusty)
         for a in (74, 160, 250):
             m.ball(O + az_dir(a) * (r + 0.03) + V((0, 0, z)), 0.045, light(HOOP, 0.2), 'hoop%d' % i, mat='brass', sub=1)
+
+    def snapped(u, v):
+        a = 50 + 314 * u; e = min(a - 50, 364 - a); w = 1 - smooth(0, 26, e); s_ = 1 if a < 180 else -1; r = RB(1.38) + 0.125 + 0.42 * w ** 2; z = 1.38 + (v - 0.5) * 0.15 * (1 - 0.3 * w) + (0.20 if s_ > 0 else -0.24) * w ** 1.6
+        return O + az_dir(a - s_ * 7 * w) * r + V((0, 0, z))
+    m.shade(m.sheet(snapped, 34, 1, 0.055, HOOP, bone='hoop2', mat='brass', thr=40), rusty)
+    for a in (74, 160, 250):
+        m.ball(O + az_dir(a) * (RB(1.38) + 0.16) + V((0, 0, 1.38)), 0.045, light(HOOP, 0.2), 'hoop2', mat='brass', sub=1)
     # the label, stuck on by hand
     def wrap(pc, a0, z0, out, roll=-5):
         c, s = math.cos(rad(roll)), math.sin(rad(roll))
@@ -718,83 +735,102 @@ def mama_brine(m):
             x, y = v.x * c - v.y * s, v.x * s + v.y * c; z = z0 + y; R_ = RB(z) + out + v.z
             pc['v'][i] = O + az_dir(a0 + math.degrees(x / 1.3)) * R_ + V((0, 0, z))
         m.skin(pc, lambda p: {'label': 1.0}); return pc
-    LA = -30
+    LA = -32
     pc = m.sheet(lambda u, v: ((u - 0.5) * 1.02, (v - 0.5) * 0.74, 0.0), 8, 5, 0.012, lambda u, v: mix(CRM, C('#b98d4a'), 0.75 * smooth(0.38, 0.5, max(abs(u - 0.5), abs(v - 0.5))) + 0.1), bone='label', mat='canvas'); wrap(pc, LA, 1.06, 0.172)
     I3 = Matrix.Identity(3)
     for s, y, h, c in (("MAMA'S", 0.20, 0.20, LIPS), ('PICKLES', -0.02, 0.15, RIND), ('BEST BEFORE: YOU', -0.21, 0.07, INK)):
         wrap(m.text(s, (0, y, 0), I3, h, c, 'label', mat='canvas', font_w=1.6), LA, 1.06, 0.186)
 
-    # ---- herself
-    J = dict(mat='jelly')
-    BD = [((0, 0.06, 1.90), (1.30, 1.24, 0.46)), ((0, 0.10, 2.38), (1.02, 0.90, 0.66)), ((0, 0.12, 2.85), (0.86, 0.66, 0.42))]
+    # ---- herself: one great round belly like a preserving jar, and over it, where a matron would wear a shawl, a thick fold of brine
+    J = dict(mat='jelly'); BEL = (V((0, -0.08, 2.40)), V((1.09, 1.09, 0.64)))
+    BD = [((0, 0.06, 1.84), (1.29, 1.23, 0.32)), (BEL[0], BEL[1]), ((0, 0.12, 2.86), (0.84, 0.64, 0.36))]
     for (c, r), b in zip(BD, ('hips', 'torso', 'torso')):
         m.ell(c, r, BR, b, sub=3, fuse='j', **J)
-    for sx in (1, -1):
-        m.ell((sx * 0.40, -0.52, 2.62), (0.47, 0.40, 0.40), BR, 'torso', sub=3, fuse='j', **J)
     m.ell((0, 0.05, 3.55), (0.70, 0.62, 0.60), BR, 'head', rot=(-12, 0, 0), sub=3, fuse='j', **J); m.ell((0, -0.06, 3.30), (0.64, 0.54, 0.34), BR, 'head', sub=3, fuse='j', **J)
     for sx in (1, -1):
         m.ell(HB.at(sx * 38, -14, -0.12)[0], (0.27, 0.25, 0.25), BR, 'head', fuse='j', **J)
     p, n = HB.at(0, 0, -0.02); m.ell(p, (0.11, 0.13, 0.10), BR, 'head', fuse='j', **J)
-    for i, (az, L, r) in enumerate(((-3, 0.30, 0.16), (-62, 0.34, 0.15), (-88, 0.68, 0.19), (66, 0.60, 0.18), (92, 0.36, 0.15), (126, 0.7, 0.19), (168, 0.45, 0.17), (-150, 0.66, 0.18), (-118, 0.32, 0.15), (38, 1.0, 0.13))):      # spilling over the rim
+    for i, (az, L, r) in enumerate(((-10, 0.30, 0.16), (-62, 0.34, 0.15), (-88, 0.68, 0.19), (70, 0.60, 0.18), (94, 0.36, 0.15), (126, 0.7, 0.19), (168, 0.45, 0.17), (-150, 0.66, 0.18), (-118, 0.32, 0.15))):      # spilling over the rim
         d = az_dir(az); q = [O + d * 1.10 + V((0, 0, 1.92)), O + d * 1.36 + V((0, 0, 1.74)), O + d * (RB(1.74 - L) + 0.17) + V((0, 0, 1.74 - L * 0.6)), O + d * (RB(1.74 - L) + 0.16) + V((0, 0, 1.74 - L))]
         m.tube(q, [r * 1.3, r, r * 0.62, r * 0.8], BR, 'spill', fuse='j', **J); m.ell(q[-1], r * 0.95, BR, 'spill', fuse='j', **J)
-    m.share['j'] = 6900
+    for a0, a1, z0, r in ((21, 17, 0.58, 0.115), (28, 33, 0.74, 0.075)):     # and out of the crack, over the splinters and down
+        q = [O + az_dir(a0) * 1.06 + V((0, 0, z0 + 0.12)), O + az_dir(a0) * (RB(z0) + 0.13) + V((0, 0, z0)), O + az_dir((a0 + a1) / 2) * (RB(0.36) + 0.17) + V((0, 0, z0 * 0.55)), O + az_dir(a1) * (RB(0.1) + 0.18) + V((0, 0, 0.10)), O + az_dir(a1) * 1.44 + V((0, 0, 0.03))]
+        m.shade(m.tube(q, [r * 1.3, r, r * 0.75, r * 1.1, r * 1.9], BR, 'barrel', fuse='pud', **J), lambda q: mix(MID, TOPC, 0.7))
     for i in range(12):                                                    # and pooling round her feet
-        a = i * 30 + 10 * math.sin(i * 3.3); r = 1.28 + 0.16 * math.sin(i * 2.1) + (0.28 if 20 < a < 50 else 0); m.ell(O + az_dir(a) * r + V((0, 0, 0.05)), (0.42 + 0.08 * math.sin(i * 1.3), 0.36, 0.065), BR, 'root', fuse='pud', **J)
-    m.share['pud'] = 700
-    SH = {sx: V((sx * 0.80, 0.10, 2.90)) for sx in (1, -1)}; EL = {sx: V((sx * 1.62, 0.22, 2.42)) for sx in (1, -1)}; HA = {sx: V((sx * 1.36, -0.62, 2.06)) for sx in (1, -1)}
+        a = i * 30 + 10 * math.sin(i * 3.3); r = 1.28 + 0.16 * math.sin(i * 2.1) + (0.34 if 4 < a < 44 else 0); m.ell(O + az_dir(a) * r + V((0, 0, 0.05)), (0.42 + 0.08 * math.sin(i * 1.3), 0.36, 0.065), BR, 'root', fuse='pud', **J)
+    m.share['pud'] = 900
+    DEEP, MID, TOPC = C('#2f520c'), C('#6f9014'), C('#adc428'); SH = {sx: V((sx * 0.84, 0.10, 2.86)) for sx in (1, -1)}; EL = {sx: V((sx * 1.60, 0.24, 2.38)) for sx in (1, -1)}; HA = {sx: V((sx * 1.36, -0.62, 2.06)) for sx in (1, -1)}
+    drip = lambda q0, L, r, bone, sw=0.0: [m.tube([q0, q0 + V((sw * 0.4, 0, -L * 0.45)), q0 + V((sw, 0, -L * 0.82))], [r * 1.25, r * 0.60, r * 0.55], BR, bone, fuse='j', **J), m.ell(q0 + V((sw, 0, -L)), (r * 0.85, r * 0.85, r * 1.1), BR, bone, fuse='j', **J)]
+    SHAWL = [m.tube([(1.00, 0.06, 2.92), (0.84, -0.44, 2.88), (0.46, -0.78, 2.81), (-0.06, -0.88, 2.76), (-0.50, -0.77, 2.82), (-0.84, -0.44, 2.87), (-1.00, 0.06, 2.92)], [0.12, 0.14, 0.115, 0.14, 0.105, 0.135, 0.12], BR, 'torso', fuse='j', n=10, sub=4, **J),
+             m.tube([(1.02, 0.06, 2.96), (0.78, 0.62, 2.84), (0, 0.90, 2.74), (-0.78, 0.62, 2.84), (-1.02, 0.06, 2.96)], [0.13, 0.17, 0.17, 0.17, 0.13], BR, 'torso', fuse='j', n=10, sub=4, **J)]
+    for x, L, r in ((-0.68, 0.26, 0.085), (-0.24, 0.17, 0.07), (0.13, 0.30, 0.095), (0.55, 0.20, 0.075), (0.80, 0.30, 0.08)):                                # its hem has run
+        SHAWL += drip(V((x, -0.98 * math.sqrt(1 - (x / 1.14) ** 2) - 0.01, 2.74 + 0.16 * x * x)), L, r, 'torso')
+    for x, L, r in ((-0.55, 0.30, 0.09), (0.10, 0.24, 0.085), (0.62, 0.36, 0.09)):
+        SHAWL += drip(V((x, 0.93 * math.sqrt(1 - (x / 1.14) ** 2), 2.70)), L, r, 'torso')
+    LIMBS = []
     for sx, s in ((1, 'L'), (-1, 'R')):
         m.bone('arm' + s, SH[sx], 'torso'); m.bone('fore' + s, EL[sx], 'arm' + s); m.bone('hand' + s, HA[sx], 'fore' + s); sh, el, ha = SH[sx], EL[sx], HA[sx]
-        m.tube([sh, sh.lerp(el, 0.5) + V((0, 0, 0.09)), el, el.lerp(ha, 0.55) + V((sx * 0.05, 0, 0)), ha], [0.38, 0.33, 0.27, 0.25, 0.20], BR, bones=['arm' + s, 'arm' + s, 'fore' + s, 'fore' + s], fuse='arm', n=12, **J)
-        for q in m.pieces[-4:-2]:                                          # the shoulder grows out of her in one skin: the join is down at the elbow, where she is solid
-            q['fuse'] = 'j'; q['limb'] = True
-        m.ell(el, (0.285, 0.285, 0.285), BR, 'fore' + s, fuse='arm', **J)
-        m.ell(ha + V((0, -0.04, 0)), (0.23, 0.23, 0.17), BR, 'hand' + s, fuse='arm', **J)
+        aw = chain([(V((sx * 0.46, 0.10, 2.86)), 'torso'), (sh + V((sx * 0.14, 0, -0.04)), 'arm' + s), (el, 'arm' + s)]); ew = chain([(sh.lerp(el, 0.5), 'arm' + s), (el, 'fore' + s), (ha, 'fore' + s)])
+        LIMBS += [m.skin(m.ell(sh + V((sx * 0.02, 0, -0.02)), (0.42, 0.42, 0.40), BR, fuse='j', sub=3, rot=(0, sx * 25, 0), **J), aw),                                              # shoulder: it starts well inside her and hangs
+                  m.skin(m.tube([V((sx * 0.35, 0.10, 2.84)), sh, sh.lerp(el, 0.55) + V((0, 0, 0.02)), el], [0.36, 0.38, 0.32, 0.27], BR, fuse='j', n=12, **J), aw),
+                  m.skin(m.ell(sh.lerp(el, 0.56) + V((0, 0.02, -0.13)), (0.30, 0.27, 0.30), BR, fuse='j', rot=(0, sx * 32, 0), **J), aw),                                                  # the heavy underside of a cook's arm
+                  m.skin(m.ell(el, (0.27, 0.29, 0.27), BR, fuse='j', **J), ew), m.skin(m.tube([el, el.lerp(ha, 0.35) + V((sx * 0.05, 0, -0.02)), el.lerp(ha, 0.72) + V((sx * 0.03, 0, 0)), ha], [0.26, 0.275, 0.205, 0.17], BR, fuse='j', n=12, **J), ew)]
+        fd = (ha - el).normalized(); w0 = el.lerp(ha, 0.80)
+        for t_, r_, k_ in ((0.80, 0.185, 0.058), (0.91, 0.165, 0.045)):                                                                                                      # the folds of a wrist
+            LIMBS.append(m.torus(el.lerp(ha, t_) + V((sx * 0.02, 0, 0)), r_, k_, BR, 'fore' + s, rot=_align(fd), mat='jelly', n=16, m=8)); LIMBS[-1]['fuse'] = 'j'
+        SHAWL += [m.tube([V((sx * 0.66, -0.10, 3.04)), V((sx * 1.02, -0.20, 2.98)), V((sx * 1.24, -0.22, 2.74))], [0.13, 0.15, 0.10], BR, 'arm' + s, fuse='j', **J), m.tube([V((sx * 0.66, 0.22, 3.04)), V((sx * 1.04, 0.32, 2.96)), V((sx * 1.22, 0.34, 2.72))], [0.13, 0.15, 0.10], BR, 'arm' + s, fuse='j', **J)]
+        for q0, L, r, b in ((V((sx * 1.25, -0.23, 2.72)), 0.24, 0.085, 'arm'), (V((sx * 1.23, 0.36, 2.70)), 0.30, 0.085, 'arm'), (sh.lerp(el, 0.72) + V((0, 0.05, -0.30)), 0.26, 0.09, 'arm'), (el + V((0, 0.10, -0.20)), 0.42, 0.105, 'fore'), (el.lerp(ha, 0.42) + V((sx * 0.04, 0, -0.20)), 0.24, 0.075, 'fore'), (el.lerp(ha, 0.66) + V((0, 0, -0.16)), 0.15, 0.055, 'fore')):
+            LIMBS += drip(q0, L, r, b + s, sx * 0.02)
+        m.ell(ha + V((0, -0.04, 0)), (0.23, 0.23, 0.17), BR, 'hand' + s, fuse='arm', **J); m.ell(ha - fd * 0.10, (0.165, 0.165, 0.165), BR, 'hand' + s, fuse='arm', **J)
         for k in range(4):                                                 # four short fingers, spread on the rim, a drop at the end of each
-            a = rad(-104 + 40 * k); d = V((-sx * math.cos(a) * 0.9, math.sin(a) if k < 3 else 0.25, 0)); d = V((-sx * (-0.35, 0.30, 0.86, 1.0)[k], (-0.95, -0.95, -0.52, 0.22)[k], -0.10)).normalized(); q = ha + V((0, -0.04, 0)) + d * 0.17; L = (0.30, 0.36, 0.35, 0.27)[k]
-            m.tube([q, q + d * L * 0.55 + V((0, 0, 0.035)), q + d * L + V((0, 0, -0.05)), q + d * (L + 0.035) + V((0, 0, -0.17))], [0.085, 0.082, 0.062, 0.03], BR, bone='hand' + s, fuse='arm', **J); m.ell(q + d * (L + 0.04) + V((0, 0, -0.21)), (0.045, 0.045, 0.06), BR, 'hand' + s, fuse='arm', **J)
+            d = V((-sx * (-0.35, 0.30, 0.86, 1.0)[k], (-0.95, -0.95, -0.52, 0.22)[k], -0.10)).normalized(); q = ha + V((0, -0.04, 0)) + d * 0.17; L = (0.30, 0.36, 0.35, 0.27)[k]
+            m.tube([q, q + d * L * 0.30 + V((0, 0, 0.03)), q + d * L * 0.55 + V((0, 0, 0.035)), q + d * L + V((0, 0, -0.05)), q + d * (L + 0.035) + V((0, 0, -0.17))], [0.095, 0.074, 0.088, 0.062, 0.03], BR, bone='hand' + s, fuse='arm', **J); m.ell(q + d * (L + 0.04) + V((0, 0, -0.21)), (0.045, 0.045, 0.06), BR, 'hand' + s, fuse='arm', **J)
             if sx > 0 and k == 1:                                          # her wedding ring: a slice of red onion. Mr Brine is in here somewhere
-                e = q + d * L * 0.48 + V((0, 0, 0.03)); R_ = _align(d); m.torus(e, 0.098, 0.026, C('#fbeef6'), 'handL', rot=R_, mat='gloss', n=14, m=6); m.torus(e + d * 0.022, 0.108, 0.016, C('#9b2a6a'), 'handL', rot=R_, mat='gloss', n=14, m=5)
-        for u, az, br in ((0.18, 40, 0.060), (0.42, -50, 0.045), (0.62, 100, 0.052), (0.80, 10, 0.036)):        # a few fat bubbles in the forearm
-            c = el.lerp(ha, u); t_ = (ha - el).normalized(); e1 = t_.cross(V((0, 0, 1))).normalized(); e2 = t_.cross(e1); m.ball(c + (e1 * math.cos(rad(az)) - e2 * math.sin(rad(az))) * (0.27 - 0.07 * u), (br, br, br), C('#f2fbc0'), 'fore' + s, mat='gloss', sub=1)
-        m.tube([el + V((0, 0.1, -0.05)), el + V((sx * 0.02, 0.12, -0.30)), el + V((sx * 0.02, 0.12, -0.48))], [0.13, 0.05, 0.075], BR, bone='fore' + s, fuse='arm', **J)        # drips at the elbow
-    m.share['arm'] = 2100; m.voxel = {'j': 0.042, 'arm': 0.029, 'pud': 0.03}
-    PARTS = BD + [((sx * 0.40, -0.52, 2.62), (0.47, 0.40, 0.40)) for sx in (1, -1)] + [((0, 0.05, 3.55), (0.70, 0.62, 0.60)), ((0, -0.06, 3.30), (0.64, 0.54, 0.34))]
-    DEEP, MID, TOPC = C('#1d3a0a'), C('#6d9012'), C('#cfe03a')
+                e = q + d * L * 0.48 + V((0, 0, 0.03)); R_ = _align(d); m.torus(e, 0.104, 0.026, C('#fbeef6'), 'handL', rot=R_, mat='gloss', n=14, m=6); m.torus(e + d * 0.022, 0.114, 0.016, C('#9b2a6a'), 'handL', rot=R_, mat='gloss', n=14, m=5)
+    m.share['j'] = 9300; m.share['arm'] = 1300; m.voxel = {'j': 0.040, 'arm': 0.029, 'pud': 0.03}; m.wsmooth = 5
+
+    def runny(p, n):
+        """Brine never hangs smooth: slow lumps, long runs down whatever is steep, a dimple at each elbow."""
+        d = 0.022 * nz(p, 2.4, 5) + 0.030 * (1 - abs(n.z)) * nz(V((p.x * 1.6, p.y * 1.6, p.z * 0.35)), 3.2, 11) * (0.25 if 2.05 < p.z < 2.70 and abs(p.x) < 0.95 else 1.0) * (0.3 if p.z > 3.15 else 1.0)
+        for sx in (1, -1):
+            d -= 0.075 * math.exp(-((p - EL[sx] - V((sx * 0.20, -0.12, 0.13))).length / 0.10) ** 2)
+        return d
+    m.disp('j', runny)
+    HEADS = [((0, 0.05, 3.55), (0.70, 0.62, 0.60)), ((0, -0.06, 3.30), (0.64, 0.54, 0.34))]
 
     def tone(q):
-        """Light sits on top of her and drains out underneath: under the bosom, in the armpits, at the rim and wherever two parts of her meet."""
-        L = sorted(((V(((q.x - c[0]) / r[0], (q.y - c[1]) / r[1], (q.z - c[2]) / r[2])).length, i) for i, (c, r) in enumerate(PARTS)))
-        f, i = L[0]; c, r = PARTS[i]
-        if q.z > 1.80 and f < 1.22:
-            up = V(((q.x - c[0]) / r[0] ** 2, (q.y - c[1]) / r[1] ** 2, (q.z - c[2]) / r[2] ** 2)).normalized().z; near = L[1][0] - f
-            k = smooth(-0.55, 0.75, up); col = mix(mix(DEEP, MID, smooth(0.0, 0.5, k)), TOPC, smooth(0.45, 1.0, k))
-            if i in (3, 4) or L[1][1] in (3, 4) or q.z < 2.2 or 2.9 < q.z < 3.3:
-                col = mix(col, DEEP, 0.62 * smooth(0.30, 0.02, near))
-            return mix(mix(col, DEEP, 0.75 * smooth(2.02, 1.82, q.z)), BRL, 0.45 * smooth(3.55, 4.0, q.z) + 0.10 * smooth(0, 0.5, nz(q, 1.6, 3)))
+        """Light sits on top of her and drains out underneath: at the rim, in the folds, under the chin."""
+        if q.z > 3.02:
+            L = sorted(((V(((q.x - c[0]) / r[0], (q.y - c[1]) / r[1], (q.z - c[2]) / r[2])).length, i) for i, (c, r) in enumerate(HEADS))); f, i = L[0]; c, r = HEADS[i]
+            k = smooth(-0.55, 0.75, V(((q.x - c[0]) / r[0] ** 2, (q.y - c[1]) / r[1] ** 2, (q.z - c[2]) / r[2] ** 2)).normalized().z); col = mix(mix(DEEP, MID, smooth(0.0, 0.5, k)), TOPC, smooth(0.45, 1.0, k))
+            return mix(col, BRL, 0.35 * smooth(3.55, 4.0, q.z))
         if q.z <= 1.85:                                                     # the spill: dark where it leaves her, bright in the drop
             return mix(mix(DEEP, MID, 0.45), mix(MID, TOPC, 0.65), smooth(1.78, 0.9, q.z))
-        return MID
-
-    def limbt(q):
-        ax = abs(q.x); k = smooth(-0.20, 0.24, q.z - (2.84 - 0.55 * smooth(0.8, 1.6, ax) - 0.43 * smooth(0.0, -0.6, q.y)))
-        return mix(mix(mix(DEEP, MID, smooth(0, 0.5, k)), TOPC, smooth(0.45, 1.0, k)), DEEP, 0.75 * smooth(1.12, 0.80, ax) * smooth(3.02, 2.75, q.z) * smooth(-0.50, -0.25, q.y))
-    m.shade([p for p in m.pieces if p['mat'] == 'jelly' and p['fuse'] != 'arm' and not p.get('limb')], tone); m.shade([p for p in m.pieces if p['mat'] == 'jelly' and (p['fuse'] == 'arm' or p.get('limb'))], limbt); m.shade([p for p in m.pieces if p['fuse'] == 'pud'], lambda q: mix(MID, TOPC, 0.4 + 0.3 * nz(q, 2)))
-    deep = lambda q: mix(mix(C('#b9d21c'), C('#4d7212'), smooth(1.55, 2.15, q.z)), C('#16300a'), 0.92 * smooth(2.0, 2.65, q.z))      # lit from the barrel up
-    # what is inside: her dark heart, and the far walls of her seen through the near ones
-    def inside(c, r, b, k=0.84):
-        pc = m.ball(c, tuple(x * k for x in r), BRD, b, mat='gloss', sub=3); pc['f'] = [f[::-1] for f in pc['f']]; m.shade(pc, deep)
-    for (c, r), b in zip(BD, ('hips', 'torso', 'torso')):
-        inside(c, r, b)
-    inside((0, 0.05, 3.52), (0.68, 0.60, 0.60), 'head')
-    for (x, y, z, r) in ((0.62, -0.42, 2.10, 0.06), (-0.66, -0.35, 2.55, 0.05), (0.10, -0.55, 2.15, 0.045), (-0.25, -0.60, 2.95, 0.04), (0.55, -0.30, 3.00, 0.05), (0.30, -0.35, 3.85, 0.045), (-0.15, -0.75, 2.40, 0.035), (-0.80, -0.55, 2.00, 0.055)):
-        m.ball((x, y, z), r, C('#f8ffd0'), 'torso' if z < 3.2 else 'head', mat='gloss', sub=1)
+        return mix(MID, TOPC, 0.30 + 0.35 * smooth(-0.2, 0.5, nz(q, 1.6, 3)))
+    limbt = lambda q: mix(mix(MID, TOPC, 0.5 + 0.5 * smooth(-0.4, 0.5, nz(V((q.x, q.y, q.z * 0.45)), 3.0, 8))), DEEP, 0.55 * smooth(0.10, 0.50, nz(V((q.x, q.y, q.z * 0.4)), 4.2, 40)))
+    m.shade([p for p in m.pieces if p['mat'] == 'jelly' and p['fuse'] == 'j'], tone); m.shade([p for p in m.pieces if p['mat'] == 'jelly' and p['fuse'] == 'arm'] + LIMBS, limbt); m.shade(SHAWL, lambda q: mix(mix(MID, TOPC, 0.75), BRL, 0.35 * smooth(0, 0.5, nz(q, 3, 19))))
+    # ---- the light in her: a shell turned inside out, so it is always behind the little ones wherever you stand (js/boss-skins.js lights it)
+    m.bone('lit', BEL[0], 'torso'); pc = tag(m.ball(BEL[0], tuple(x * 0.95 for x in BEL[1]), CORE, 'lit', mat='jelly', sub=3), 1); pc['f'] = [f[::-1] for f in pc['f']]
     # ---- the little ones
-    PK = [((-0.34, -0.56, 2.50), (0.5, 0.1, 1), .56, .165, None, 1), ((0.38, -0.56, 2.52), (-0.35, 0.1, 1), .52, .16, CRM, 1), ((0.03, -0.80, 2.13), (1, 0, 0.25), .54, .155, None, -1), ((-0.62, -0.62, 2.12), (0.3, 0, 1), .40, .125, C('#e8a0b0'), 1),
-          ((0.66, -0.60, 2.13), (-0.6, 0, 1), .40, .125, None, 1), ((-0.30, 0.52, 2.50), (0.4, 0, 1), .52, .15, None, 1), ((0.36, 0.56, 2.20), (-0.7, 0, 1), .46, .14, C('#e8a0b0'), 1)]
+    PINK = C('#e8a0b0')
+    PK = [((-0.40, -0.58, 2.46), (0.35, 0.1, 1), .74, .215, None, 1), ((0.42, -0.56, 2.49), (-0.45, 0.1, 1), .70, .205, CRM, 1), ((0.02, -0.80, 2.27), (1, 0, 0.22), .62, .17, None, -1), ((-0.80, -0.28, 2.34), (0.25, 0, 1), .46, .135, PINK, 0),
+          ((0.82, -0.24, 2.34), (-0.3, 0, 1), .46, .135, None, 0), ((-0.34, 0.54, 2.42), (0.4, 0, 1), .66, .19, None, 1), ((0.40, 0.54, 2.36), (-0.6, 0, 1), .54, .16, PINK, 1)]
     for i, (c, ax, L, r, bn, mood) in enumerate(PK):
-        c = V(c); m.bone('pk%d' % i, c); gherkin(m, c, ax, L, r, 'pk%d' % i, up=(0, -1 if c.y < 0 else 1, 0.35), bonnet=bn, mood=mood, k=i, rim=True)
-    c = O + az_dir(20) * 1.20 + V((0, 0, 1.08)); m.bone('peek', c, 'barrel'); gherkin(m, c, (0.15, 0, 1), 0.60, 0.165, 'peek', up=az_dir(20), k=9)              # this one has found the crack
+        c = V(c); m.bone('pk%d' % i, c); gherkin(m, c, ax, L, r, 'pk%d' % i, C('#3d8420'), up=(0, -1 if c.y < 0 else 1, 0.35), bonnet=bn, mood=mood, k=i)
+    c = O + az_dir(23) * 1.18 + V((0, 0, 1.06)); m.bone('peek', c, 'barrel'); gherkin(m, c, (0.12, 0, 1), 0.76, 0.215, 'peek', up=az_dir(16), k=9)              # this one has found the crack
+    # ---- what flies up where her hands come down (kept folded away inside the barrel until then)
+    for sx, s in ((1, 'L'), (-1, 'R')):
+        c = V((sx * 0.45, 0.06, 0.45)); m.bone('spl' + s, c)
+        HT = [0.30 + 0.42 * rnd01(k, 8 + sx) for k in range(7)]
+
+        def crown(u, v, c=c, HT=HT):                                       # a splash: seven tongues of it, thin sheets between, a fat bead on every tip
+            a = math.tau * u; k = u * 7; w = 0.5 + 0.5 * math.cos(math.tau * k); H_ = 0.17 + HT[int(round(k)) % 7] * w ** 2.2; r = 0.015 + 0.235 * smooth(0, 0.25, v) + 0.07 * v + (0.20 + 0.30 * w * H_) * v ** 2.4
+            return c + V((math.cos(a + 0.12 * v * w) * r, math.sin(a + 0.12 * v * w) * r, H_ * v ** 0.85))
+        m.sheet(crown, 35, 4, lambda u, v: 0.035 + 0.05 * (1 - v), lambda u, v: mix(MID, BRL, 0.15 + 0.85 * v * v), bone='spl' + s, mat='jelly', closed=True, thr=180)
+        for k in range(7):
+            m.shade(m.ell(crown(k / 7, 1.0), (0.06, 0.06, 0.075), BRL, 'spl' + s, fuse=None, mat='jelly', sub=1), lambda q: mix(TOPC, BRL, 0.8))
+        for k in range(7):
+            a = rad(51 * k + 15 * math.sin(k * 2.3)); q = 0.55 + 0.45 * rnd01(k, 5 + sx); m.shade(m.ell(c + V((math.cos(a) * q * 0.85, math.sin(a) * q * 0.85, 0.30 + 0.62 * rnd01(k, 12))), (0.045, 0.045, 0.065 + 0.03 * q), BRL, 'spl' + s, fuse=None, mat='jelly', sub=1), lambda q: mix(TOPC, BRL, 0.7))
     # ---- her face
     for sx, s in ((1, 'L'), (-1, 'R')):
         p, n = HB.at(sx * 25, 17, 0.02); look = (n + V((0, -0.35, 0.34))).normalized(); M = basis(look, V((0, 0, 1)).cross(look)); q = lambda x, y, z=0: p + M @ V((x, y, z)); b = 'ey' + s; m.bone(b, p, 'head'); m.bone('lid' + s, p, 'head')
@@ -855,10 +891,10 @@ def mama_brine(m):
     def alpha(p, n):
         if p.z < 0.12 and abs(p.x) + abs(p.y) > 1.0:
             return 0.80
-        # she is solid but for a window over her dark heart, before and behind: that is where the little ones are
-        w = smooth(0.42, 0.80, abs(n.y)) * smooth(0.78, 0.56, abs(p.x)) * smooth(2.02, 2.16, p.z) * smooth(3.05, 2.86, p.z)
-        return 1 - 0.66 * w
-    m.finish = dict(alpha=alpha, emis=(0, 0, 0), rough=0.14, glow={'glow_': 0.13})
+        # she is solid but for her belly, all the way round, and that thins out slowly: the shader makes it thicker again wherever you see it aslant
+        e = V(((p.x - BEL[0].x) / BEL[1].x, (p.y - BEL[0].y) / BEL[1].y, (p.z - BEL[0].z) / BEL[1].z)).length
+        return 1 - 0.80 * smooth(1.13, 1.04, e) * smooth(1.98, 2.20, p.z) * smooth(2.90, 2.70, p.z)
+    m.finish = dict(alpha=alpha, emis=(0, 0, 0), rough=0.2)
 
     # ---------------------------------------------------------------- animation
     PB = ['pk%d' % i for i in range(len(PK))]
@@ -869,10 +905,14 @@ def mama_brine(m):
         if ba:                                                              # a barrel that tips stands on its rim
             ba[2] += 1.14 * math.hypot(math.sin(rad(ba[3])), math.sin(rad(ba[4])))
         for i, b in enumerate(PB):
-            follow(m, p, b, 'torso'); q = p[b]; f = 1 if i % 2 else 2
+            follow(m, p, b, 'torso'); q = p[b]; f = 1 if i % 2 else 2; amt = (0.7 if i < 3 else 1.0) * amt
             q[0] += 0.05 * amt * sn(t, i * 0.21) + lag[0] * (0.6 + 0.12 * i); q[1] += 0.04 * amt * sn(t, i * 0.37 + 0.2) + lag[1] * (0.6 + 0.1 * i); q[2] += 0.07 * amt * sn(t * f, i * 0.29) + lag[2] * (0.6 + 0.12 * i)
             q[3] += 9 * amt * sn(t, i * 0.4); q[4] += 16 * amt * sn(t, i * 0.27) + spin * (1 if i % 2 else -1); q[5] += 14 * amt * sn(t, i * 0.33)
-        return p
+        p.setdefault('splL', P(s=0.4)); p.setdefault('splR', P(s=0.4)); return p
+
+    def beat(k):
+        """How brightly the light in her burns: the shader reads it off the size of the shell. 0 = as usual, 1 = twice that."""
+        return {'lit': P(s=1 + 0.12 * k)}
 
     def hat(p, up=0.0, tip=(0, 0, 0)):
         h = p.get('head') or P(); follow(m, p, 'bonnet', 'head'); q = p['bonnet']
@@ -889,7 +929,7 @@ def mama_brine(m):
 
     def idle(t):
         bl = max(bump(t, 0.22, 0.25, 0.29), bump(t, 0.70, 0.73, 0.77)); tap = max(0, sn(t * 4)) * smooth(0.45, 0.5, t) * (1 - smooth(0.85, 0.9, t))
-        p = merge(wob(1, t), {'torso': P(rot=(1.5 * sn(t, 0.1), 3 * sn(t, 0.2), 4 * sn(t, 0.3))), 'head': P(rot=(3 * sn(t, 0.0), -5 * sn(t, 0.12), 6 * sn(t, 0.4))), 'armL': P(rot=(2 * sn(t, 0.3), -3 * sn(t), 0)), 'armR': P(rot=(2 * sn(t, 0.3), 3 * sn(t), 0)), 'handR': P(rot=(-14 * tap, 0, 0)),
+        p = merge(wob(1, t), beat(0.35 * bump(t, 0.05, 0.3, 0.6)), {'torso': P(rot=(1.5 * sn(t, 0.1), 3 * sn(t, 0.2), 4 * sn(t, 0.3))), 'head': P(rot=(3 * sn(t, 0.0), -5 * sn(t, 0.12), 6 * sn(t, 0.4))), 'armL': P(rot=(2 * sn(t, 0.3), -3 * sn(t), 0)), 'armR': P(rot=(2 * sn(t, 0.3), 3 * sn(t), 0)), 'handR': P(rot=(-14 * tap, 0, 0)),
                               'eyL': P(loc=(0.012 * sn(t), 0, 0)), 'eyR': P(loc=(0.012 * sn(t), 0, 0)), 'browR': P(loc=(0, 0, 0.05 * smooth(0.45, 0.5, t) * (1 - smooth(0.85, 0.9, t)))), 'peek': P(loc=(0, 0, 0.03 * sn(t * 2)), rot=(0, 8 * sn(t), 0))}, lids(bl), talk(0.25 * max(0, sn(t * 3)) * bump(t, 0.4, 0.6, 0.9)))
         return hat(inner(p, t), 0.02 * sn(t, -0.1), (2 * sn(t, -0.1), 2 * sn(t, 0.05), 0))
     m.clip('idle', 3.4, idle, True)
@@ -906,8 +946,14 @@ def mama_brine(m):
         p = {'barrel': P(rot=(-5 * w + 6 * k, 0, 0)), 'hips': P(rot=(-8 * w + 16 * k, 0, 0), s=(1 - 0.06 * w + 0.05 * k, 1 - 0.06 * w + 0.05 * k, 1 + 0.16 * w - 0.05 * j)), 'torso': P(loc=(0, 0.05 * w - 0.35 * k, 0), rot=(-14 * w + 38 * k, 0, 0), s=(1 - 0.05 * w + 0.08 * j, 1, 1 + 0.12 * w - 0.10 * j + 0.05 * r)),
              'head': P(rot=(-10 * w - 24 * k, 0, 0)), 'armL': P(rot=(-150 * w - 42 * k, 10 * w - 14 * k, 0), s=(1, 1, 1 + 0.35 * k)), 'armR': P(rot=(-150 * w - 42 * k, -10 * w + 14 * k, 0), s=(1, 1, 1 + 0.35 * k)), 'foreL': P(rot=(-10 * w + 46 * k, 0, 0)), 'foreR': P(rot=(-10 * w + 46 * k, 0, 0)), 'handL': P(rot=(-30 * w + 20 * k, 0, 0)), 'handR': P(rot=(-30 * w + 20 * k, 0, 0)),
              'browL': P(loc=(0, 0, -0.07 * (w + k)), rot=(0, 18 * (w + k), 0)), 'browR': P(loc=(0, 0, -0.07 * (w + k)), rot=(0, -18 * (w + k), 0)), 'peek': P(loc=(0, 0, -0.35 * (w + k)))}
-        p = merge(p, talk(1.1 * max(w, k)), lids(-0.2 * w))
-        return hat(inner(p, 0, (0, 0.10 * w - 0.14 * k, -0.06 * w + 0.05 * k), 0.0, 40 * j), 0.05 * w + 0.22 * bump(t, 0.40, 0.50, 0.68), (-6 * w + 10 * j, 0, 0))
+        p = merge(p, talk(1.1 * max(w, k)), lids(-0.2 * w), beat(0.5 * w + 1.0 * j + 0.3 * k)); late = seg(t, 0.34, 0.50) * (1 - seg(t, 0.62, 0.95))
+        p = inner(p, 0, (0, 0.10 * w - 0.20 * late, -0.06 * w + 0.05 * k), 0.0, 40 * j)
+        for i, (b, sx) in enumerate((('pk3', -1), ('pk4', 1), ('pk5', 0.1))):                      # everyone who was not holding on
+            u = bump(t, 0.40 + 0.03 * i, 0.53 + 0.03 * i, 0.86 + 0.03 * i); follow(m, p, b, 'torso', seg(t, 0.38, 0.46) * (1 - seg(t, 0.86, 0.98)), (V((1.02 * sx, 0.34 if i < 2 else 0.95, 2.35 + 1.45 * u)), Quaternion((0, 0, 1), rad(-14 * sx)) @ Quaternion((0, 1, 0), rad(20 * sx)))); g = 1 + 0.95 * u; p[b][6:9] = [g * (1 - 0.12 * u), g * (1 - 0.12 * u), g * (1 + 0.15 * u)]
+        for sx, b in ((1, 'splL'), (-1, 'splR')):
+            u = seg(t, 0.40, 0.50); f_ = 1 - seg(t, 0.55, 0.74); on = 1.0 if 0.395 < t < 0.75 else 0.0; c = m.bones[b][0]; p[b] = P(loc=tuple(on * (V((HIT[sx][0], HIT[sx][1], 0.03)) - c)), rot=(0, 0, 40 * t), s=(0.5 + 1.1 * u, 0.5 + 1.1 * u, max(0.05, (0.3 + 1.0 * u) * f_)) if on else 0.4)
+        return hat(p, 0.05 * w + 0.22 * bump(t, 0.40, 0.50, 0.68), (-6 * w + 10 * j, 0, 0))
+    HIT = {1: (1.55, -1.75), -1: (-1.55, -1.75)}
     m.clip('attack', 0.62, attack, False)
 
     def hit(t):
@@ -919,7 +965,7 @@ def mama_brine(m):
 
     def cast(t):                    # the Vinegar Bath: arms up, everything in her coming to the boil
         q = sn(t); b = sn(t * 4)
-        p = merge({'barrel': P(rot=(1.5 * sn(t * 4), 1.5 * sn(t * 4, 0.25), 0)), 'hips': P(s=(1.05 + 0.02 * b, 1.05 + 0.02 * b, 1.05 - 0.02 * b)), 'torso': P(rot=(-9 + 2 * q, 2 * sn(t * 2), 0), s=(1.05 - 0.02 * b, 1.05 - 0.02 * b, 1.06 + 0.03 * b)), 'head': P(rot=(-9 + 3 * q, 3 * sn(t * 2, 0.2), 0)),
+        p = merge(beat(0.7 + 0.3 * sn(t * 4)), {'barrel': P(rot=(1.5 * sn(t * 4), 1.5 * sn(t * 4, 0.25), 0)), 'hips': P(s=(1.05 + 0.02 * b, 1.05 + 0.02 * b, 1.05 - 0.02 * b)), 'torso': P(rot=(-9 + 2 * q, 2 * sn(t * 2), 0), s=(1.05 - 0.02 * b, 1.05 - 0.02 * b, 1.06 + 0.03 * b)), 'head': P(rot=(-9 + 3 * q, 3 * sn(t * 2, 0.2), 0)),
                    'armL': P(rot=(-118 + 5 * q, -46 + 5 * sn(t * 2), 0)), 'armR': P(rot=(-118 - 5 * q, 46 + 5 * sn(t * 2), 0)), 'foreL': P(rot=(-34 + 8 * sn(t * 2, 0.3), 0, 0)), 'foreR': P(rot=(-34 + 8 * sn(t * 2, 0.8), 0, 0)), 'handL': P(rot=(20 * sn(t * 2, 0.4), 0, 0)), 'handR': P(rot=(20 * sn(t * 2, 0.9), 0, 0)),
                    'browL': P(loc=(0, 0, 0.07)), 'browR': P(loc=(0, 0, 0.07)), 'peek': P(loc=(0, 0, 0.06 * abs(b)))}, talk(1.0 + 0.25 * sn(t * 3)), lids(-0.25))
         return hat(inner(p, t, (0, 0, 0.08), 2.4), 0.05 + 0.03 * abs(b), (0, 3 * b, 0))
@@ -927,7 +973,7 @@ def mama_brine(m):
 
     def rage(t):
         b = sn(t * 4)
-        p = merge(wob(2.2, t, 2), {'barrel': P(rot=(3, 1.4 * b, 0)), 'torso': P(rot=(8, 0, 2 * b)), 'head': P(rot=(4, 2 * b, 0)), 'armL': P(rot=(-16, -16 + 3 * b, 0)), 'armR': P(rot=(-16, 16 + 3 * b, 0)), 'browL': P(loc=(0, 0, -0.07), rot=(0, 18, 0)), 'browR': P(loc=(0, 0, -0.07), rot=(0, -18, 0)), 'peek': P(loc=(0, 0, -0.25))}, talk(0.5 + 0.2 * b), lids(0.12))
+        p = merge(wob(2.2, t, 2), beat(0.35 + 0.25 * b), {'barrel': P(rot=(3, 1.4 * b, 0)), 'torso': P(rot=(8, 0, 2 * b)), 'head': P(rot=(4, 2 * b, 0)), 'armL': P(rot=(-16, -16 + 3 * b, 0)), 'armR': P(rot=(-16, 16 + 3 * b, 0)), 'browL': P(loc=(0, 0, -0.07), rot=(0, 18, 0)), 'browR': P(loc=(0, 0, -0.07), rot=(0, -18, 0)), 'peek': P(loc=(0, 0, -0.25))}, talk(0.5 + 0.2 * b), lids(0.12))
         return hat(inner(p, t, amt=1.6), 0.02, (0, 2 * b, 0))
     m.clip('rage', 1.2, rage, True)
 
@@ -939,9 +985,9 @@ def mama_brine(m):
         sw = bump(t, 0.0, 0.14, 0.26); op = seg(t, 0.18, 0.42) ** 1.5; j = bump(t, 0.42, 0.47, 0.56); a = seg(t, 0.20, 0.62); wb = sn(t * 5) * bump(t, 0.35, 0.55, 0.9)
         p = {'core': P(s=(1 + 0.35 * a, 1 + 0.35 * a, 1 - 0.93 * a)), 'spill': P(loc=(0, 0, 0.05 * a), s=(1 + 0.22 * a, 1 + 0.22 * a, 1 - 0.93 * a)), 'hips': P(loc=(0, 0, 0.08 * sw - 1.53 * a), s=(1 + 0.06 * sw + 0.42 * a + 0.04 * wb, 1 + 0.06 * sw + 0.42 * a + 0.04 * wb, 1 + 0.08 * sw - 0.62 * a - 0.04 * wb)),
              'torso': P(loc=(0, -0.10 * a, -0.22 * a), rot=(-8 * sw, 0, 0), s=(1 + 0.14 * a, 1 + 0.14 * a, 1 - 0.42 * a)), 'head': P(loc=(0, -0.14 * a, -0.42 * a), rot=(-14 * sw - 22 * a, 0, 6 * a), s=(1 + 0.02 * a, 1 + 0.02 * a, 1 + 0.35 * a)),
-             'armL': P(rot=(-70 * sw - 20 * a, -30 * sw + 26 * a, 0)), 'armR': P(rot=(-70 * sw - 20 * a, 30 * sw - 26 * a, 0)), 'browL': P(loc=(0, 0, 0.08 * sw)), 'browR': P(loc=(0, 0, 0.08 * sw)), 'peek': P(loc=tuple(az_dir(20) * 1.45 * op + V((0, 0, -0.88 * op))), rot=(-84 * op, 0, 20 * op))}
+             'armL': P(rot=(-70 * sw - 20 * a, -30 * sw + 26 * a, 0)), 'armR': P(rot=(-70 * sw - 20 * a, 30 * sw - 26 * a, 0)), 'browL': P(loc=(0, 0, 0.08 * sw)), 'browR': P(loc=(0, 0, 0.08 * sw)), 'peek': P(loc=tuple(az_dir(CR) * 1.45 * op + V((0, 0, -0.88 * op))), rot=(-84 * op, 0, 20 * op))}
         for i in range(18):                                                 # flat on their backs, each its own way
-            d = 0.014 * ((i * 7) % 9); o = seg(t, 0.16 + d, 0.40 + d) ** 1.8; az = i * 20 + 10; g = rnd01(i, 4); p['st%d' % i] = P(loc=tuple(az_dir(az) * (0.10 + 0.34 * g) * o), rot=lift(az, -(90 + 3 * g) * o + 5 * j, (g - 0.5) * 26 * o))
+            d = 0.014 * ((i * 7) % 9); o = seg(t, 0.16 + d, 0.40 + d) ** 1.8; az = i * 20 + 2; g = rnd01(i, 4); p['st%d' % i] = P(loc=tuple(az_dir(az) * (0.10 + 0.34 * g) * o), rot=lift(az, -(90 + 3 * g) * o + 5 * j, (g - 0.5) * 26 * o))
         f = seg(t, 0.20, 0.62); place(m, p, 'label', (-1.25, -3.05, 0.10 + 1.1 * 4 * f * (1 - f) * 0.4), Quaternion((0, 0, 1), rad(-16)) @ Quaternion((1, 0, 0), rad(-88 * f)) @ Quaternion((0, 0, 1), rad(30 * f)), f)
         for i, z in enumerate((0.24, 0.80, 1.38)):
             f = seg(t, 0.14 + 0.03 * (2 - i), 0.36 + 0.03 * i) ** 1.7; p['hoop%d' % i] = P(loc=(0.12 * i * f, -0.10 * i * f, -(z - 0.12 - 0.05 * i) * f), rot=(4 * i * f, -5 * i * f + 6 * j, 20 * f), s=(1 + 0.22 * f, 1 + 0.22 * f, 1))
