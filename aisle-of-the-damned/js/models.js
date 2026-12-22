@@ -29,6 +29,14 @@ const FALLBACK = {
   good: ['#e0d060', [0.35, 0.35, 0.35]], dun: ['#4a4450', [4, 0.2, 4]], town: ['#a08060', [6, 5, 6]], staff: ['#4080c0', [0.7, 1.7, 0.5]],
   customer: ['#b08050', [0.7, 1.7, 0.5]], loot: ['#a8773d', [0.8, 0.6, 0.6]], reuse: ['#6b4a2a', [3, 2.5, 4]],
 };
+// 'glowv_*': one material for every light of a model (tools/art/mon_deeps.py). Its vertex paint is the light: a hot core, a
+// deep rim, any hue; it also falls off where the surface turns away, so an eye is a lamp and not a sticker.
+function litByPaint(mat) {
+  if (mat.userData.byPaint) return; mat.userData.byPaint = true;
+  mat.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+    { float gk = abs(dot(normalize(normal), normalize(vViewPosition))); totalEmissiveRadiance *= pow(max(vColor.rgb, vec3(0.0005)), vec3(1.35 - 0.35 * gk)) * mix(0.5, 1.0, gk); diffuseColor.rgb *= 0.22; }`); };
+  mat.customProgramCacheKey = () => 'glowv';
+}
 const loader = new GLTFLoader();
 const cache = new Map();   // name -> Promise<{ scene, animations, ok }>
 export const status = { loaded: [], missing: [] };
@@ -51,6 +59,7 @@ function load(name) {
       if (o?.show) g.scene.traverse(m => { if (m.isMesh) m.visible = o.show(m.name) && (!m.parent || m.parent.isScene || o.show(m.parent.name)); });
       g.scene.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } if (m.geometry) { keep(m.geometry); floatBones(m.geometry); } });   // every instance shares this geometry
       dressLabels(g.scene);                            // printed labels on goods and signs (shop-labels.js)
+      g.scene.traverse(m => { if (/^glowv/.test(m.material?.name)) litByPaint(m.material); });
       if (!isChar(name)) dressScene(g.scene);          // characters put the surface inside their own shader (chars.js, applySurface)
       status.loaded.push(name);
       res({ scene: g.scene, animations: g.animations || [], ok: true });
