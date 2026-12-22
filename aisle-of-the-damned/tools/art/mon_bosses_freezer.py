@@ -417,6 +417,7 @@ def boss_rimejaw(m):
         k = 8 if h > 0.8 else 6
         for i in range(k): a = math.tau * (i + 0.5 * (h > 1.2)) / k; q = 1 + 0.12 * math.sin(i * 2.3 + h * 7); m.ell(F.p(0.5 * w * q * math.cos(a), 0.62 * d * q * math.sin(a), -h * (0.36 + 0.03 * math.sin(i * 1.7))), (0.16 * w ** 0.5 * q, 0.13, 0.085 + 0.03 * (i % 2)), SNOW, par, rot=F.R.to_4x4(), fuse=g, mat=S_, sub=1)
         if bn in ('slB', 'slA', 'slR'):
+            if bn == 'slB': bn = 'capB'; m.bone(bn, F.p(-0.2 * w * L, 0.05 * d, 0.36 * h), 'slB')      # its own bone: the snow is shaken off when the slab splits
             m.ell(F.p(-0.14 * w * L, 0.08 * d, 0.47 * h), (w * 0.16, d * 0.32, 0.075), SNOW, bn, rot=F.R.to_4x4(), fuse=g, mat=S_); m.ell(F.p(-0.31 * w * L, 0.02 * d, 0.38 * h), (w * 0.18, d * 0.32, 0.055), SNOW, bn, rot=(F.R @ Euler((0, -0.78 * L, 0)).to_matrix()).to_4x4(), fuse=g, mat=S_)
     m.ell(HD + V((0.0, 0.04, 0.42)), (0.28, 0.22, 0.08), SNOW, 'head', fuse=g, mat=S_)
     m.sculpt(g, s_lumps(5, 0.03, seed=6)); m.paint((0, 0.2, 1.2), (1.5, 2.5, 0.62), C('#7fa6cf'), 0.85, group=g)
@@ -476,7 +477,7 @@ def boss_rimejaw(m):
         if 0 < u < 1: h_ = 0.25 + 0.75 * bump(u, 0, 0.3, 1.0); r_ = (0.5 + (r1 - 0.5) * (1 - (1 - u) ** 2.2)) / KR; put(m, p, 'ring', (0, y, 0.012 - 1.1 * h_ * seg(u, 0.5, 1)), (0, 0, 14), 1.0, (r_, r_, h_ / KR))
         return p
     # rears up on its behind, then the whole freezer section comes down tusks first
-    UP_ = {'body': T(0, 0.2, 0.08, -20, 0, 0), 'chest': R(-22, 0, 0), 'neck': R(-12, 0, 0), 'head': R(-8, 0, 0), 'jaw': R(34, 0, 0), '@FL': T(0.12, -0.35, 0.95, 40, 0, 0), '@FR': T(-0.12, -0.35, 0.85, 40, 0, 0), 'tail': R(20, 0, 0), 'browL': R(-14, 0, 0), 'browR': R(-14, 0, 0)}
+    UP_ = {'body': T(0, 0.2, 0.08, -20, 0, 0), 'chest': R(-22, 0, 0), 'neck': R(2, 0, 0), 'head': R(17, 0, 0), 'jaw': R(24, 0, 0), '@FL': T(0.12, -0.35, 0.95, 40, 0, 0), '@FR': T(-0.12, -0.35, 0.85, 40, 0, 0), 'tail': R(20, 0, 0), 'browL': R(-14, 0, 0), 'browR': R(-14, 0, 0)}
     DN_ = {'body': T(0, -0.2, -0.1, 10, 0, 0), 'chest': R(13, 0, 0), 'neck': R(12, 0, 0), 'head': R(-4, 0, 0), 'jaw': R(20, 0, 0), '@FL': T(0.08, -0.32, 0, 0, 0, 0), '@FR': T(-0.08, -0.32, 0, 0, 0, 0), 'tail': R(-16, 0, 0), 'fluke': R(-14, 0, 0), 'browL': R(10, 0, 0), 'browR': R(10, 0, 0)}
     def attack(t):
         p = seq(t, [(0, {}), (0.34, UP_, 'o'), (0.5, DN_, 'I'), (0.58, {**DN_, 'chest': R(9, 0, 0), 'jaw': R(4, 0, 0)}, 'o'), (0.68, DN_, 's'), (1, {})])
@@ -517,7 +518,7 @@ def boss_rimejaw(m):
         d = seg(t, 0.6, 0.86); e = seg(t, 0.45, 0.69); p = legs(m, p, sides=('FL', 'FR')); p['throat'] = P(s=max(0.03, 1 - e)); p = {**{k: list(v) for k, v in small.items()}, **p}
         p['eyes'] = P(loc=(0, 0.06 * e, 0), s=max(0.03, 1 - 0.97 * seg(e, 0.6, 1))); p['lidL'] = R(66 * seg(e, 0, 0.75), 0, 0); p['lidR'] = R(66 * seg(e, 0.1, 0.85), 0, 0)
         for i in range(6): p['gl%d' % i] = P(s=max(0.01, 0.9 * bump(t, 0.02, 0.1, 0.5) * abs(math.cos(t * 40 + i))))                                             # it gutters, and goes
-        cr = seg(t, 0.6, 0.72); st = 0.12 * bump(t, 0.72, 0.76, 0.84); p['slB'] = P(loc=(-0.1 * cr, 0, -0.04 * cr), rot=(-4 * cr, -13 * cr * (1 - st), 0)); p['slB2'] = P(loc=(0.14 * cr, 0, -0.1 * cr), rot=(6 * cr, 42 * cr * (1 - st), 12 * cr)); p['slD'] = R(-7 * cr, 0, 0)
+        cr = seg(t, 0.6, 0.72); st = 0.12 * bump(t, 0.72, 0.76, 0.84); p['slB'] = P(loc=(-0.1 * cr, 0, -0.04 * cr), rot=(-4 * cr, -13 * cr * (1 - st), 0)); p['capB'] = P(loc=(0, 0, -0.1 * cr), s=max(0.04, 1 - seg(t, 0.58, 0.68))); p['slB2'] = P(loc=(0.14 * cr, 0, -0.1 * cr), rot=(6 * cr, 42 * cr * (1 - st), 12 * cr)); p['slD'] = R(-7 * cr, 0, 0)
         p['ruff'] = P(rot=(6 * d, 0, 0), s=1 + 0.1 * bump(t, 0.3, 0.38, 0.5) + 0.1 * bump(t, 0.6, 0.66, 0.8)); u = max(0.0, min(1.0, (t - 0.64) / 0.2)); v = seg(t, 0.84, 0.95)
         if u > 0:
             p['cart'] = P(); a = _wm(m, p, 'cart').translation; w = V((1.15, -3.0, 0.31)); q = a.lerp(w, u); put(m, p, 'cart', (q.x + 0.12 * v, q.y - 0.06 * v, a.z + (w.z - a.z) * u * u + 3.0 * u * (1 - u) + 0.1 * math.sin(math.pi * min(1, v * 1.4)) * (v < 0.72)), (-90 * u, -360 * u * u, 34 * u + 14 * v), 1.0)
