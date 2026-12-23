@@ -55,6 +55,13 @@ def hot(pc, fn):
     return pc
 
 
+def coals(pc, soft=False):
+    """A bed of coals: js/fire-mat.js breaks its paint up into black crust and glowing cracks; soft: a thin skin on something molten."""
+    for q in (pc if isinstance(pc, list) else [pc]):
+        q['va'] = [0.996 if soft else 0.992] * len(q['v'])
+    return pc
+
+
 def fbox(m, c, size, col, bone, rot=None, bevel=0.01):
     return rbox(m, c, size, col, bone, rot=rot, bevel=bevel, mat='fire')
 
@@ -188,6 +195,7 @@ def boss_kindling_foreman(m):
     """Three masses you can tell apart from the far side of the hall: a bright head, a hi-vis vest, dark limbs and drum."""
     LIME, LIMED = C('#a9cc22'), C('#6f8a1c'); SILV = C('#b9bcb8'); WHT = C('#f1ece0'); TEAL = C('#1c5f6a'); TEALD = C('#103c46'); RED = C('#c9281e'); REDD = C('#7c1512')
     TAN = C('#b98244'); TAND = C('#7e5526'); BOOT = C('#4e3324'); STL = C('#a9b0b6'); BLK = C('#1b191c'); PAP = C('#efe6cd'); CHAR = C('#1a1412'); BRK = C('#4a3426')
+    m.fire_name = 'fire_rich'
     BK, PW, CL = 'srfw_bark', 'srfw_paint_worn', 'srfw_cloth'
     d_style(m, {'matte': CL}, low=0.25, dirt=C('#1d1512'))
     rnd = random.Random(4); FL = {}
@@ -225,16 +233,16 @@ def boss_kindling_foreman(m):
         pc = push(m, vs, fs, COAL, bone, BK, 42); pc['vc'] = vc
         if any(hr):
             us = [i / rows for i in range(rows + 1) if any(hr[i * n:(i + 1) * n])]; u0, u1 = max(0.03, us[0] - 0.1), min(0.97, us[-1] + 0.1)
-            hot(rings(m, a + B @ Vector((0, 0, Ln * u0)), b - a, [(prof(u0 + (u1 - u0) * j / 4) * 0.84, Ln * (u1 - u0) * j / 4) for j in range(5)], None, ORA, bone, n=9, mat='fire', thr=180), lambda v: ramp([C('#7a1a06'), DEEP, REDF, C('#ff7414')], 0.42 + 0.8 * noise.noise(v * 4)))
+            coals(hot(rings(m, a + B @ Vector((0, 0, Ln * u0)), b - a, [(prof(u0 + (u1 - u0) * j / 4) * 0.84, Ln * (u1 - u0) * j / 4) for j in range(5)], None, ORA, bone, n=9, mat='fire', thr=180), lambda v: ramp([REDF, C('#ff6a12'), C('#ff8a1e')], 0.5 + 0.8 * noise.noise(v * 4))))
         return pc
 
     # ---- boots, wide apart, and two burnt trees to stand on
     for s, L in ((1, 'L'), (-1, 'R')):
         b = 'foot' + L; f = Fr((0.70 * s, -0.02, 0), (0, 0, 13 * s)); K = 1.2
         plate(m, Fr(f.o, f.r((-90, 0, 0))), [(x * K, y * K) for x, y in [(0.21, 0.42), (0.17, 0.12), (0.25, -0.2), (0.27, -0.42), (0.18, -0.62), (0, -0.7), (-0.18, -0.62), (-0.27, -0.42), (-0.25, -0.2), (-0.17, 0.12), (-0.21, 0.42), (-0.12, 0.5), (0.12, 0.5)]], 0.15, BLK, b, 0.035, mat=CL)
-        m.ell(f.p(0, 0.30, 0.30), (0.27, 0.27, 0.23), BOOT, b, rot=f.R, fuse=None, sub=2); m.ell(f.p(0, -0.29, 0.29), (0.30, 0.44, 0.24), BOOT, b, rot=f.R, fuse=None, sub=2)
+        m.ell(f.p(0, 0.30, 0.30), (0.27, 0.27, 0.23), BOOT, b, rot=f.R, fuse=None, sub=2); m.ell(f.p(0, -0.29, 0.26), (0.30, 0.42, 0.215), BOOT, b, rot=f.R, fuse=None, sub=2)
         rings(m, f.p(0, 0.11, 0.12), Z, [(0.32, 0), (0.35, 0.14), (0.31, 0.34), (0.32, 0.50), (0.365, 0.55), (0.365, 0.64), (0.32, 0.65), (0.2, 0.6), (0, 0.58)], [BOOT, BOOT, BOOT, BOOT, TAND, TAND, CHAR, CHAR], BOOT, b, n=14, mat=CL, thr=60)
-        rings(m, f.p(0, -0.31, 0.29), f.d(0, -1, 0.12), [(0.32, 0.02), (0.315, 0.17), (0.27, 0.33), (0.155, 0.43), (0, 0.47)], None, C('#747b82'), b, n=12, mat=PW, x=f.d(1, 0, 0), sq=0.82, thr=60)
+        rings(m, f.p(0, -0.40, 0.245), f.d(0, -1, 0.04), [(0.325, 0.0), (0.325, 0.035), (0.30, 0.05), (0.292, 0.13), (0.245, 0.27), (0.15, 0.35), (0, 0.385)], [C('#8a9198'), C('#8a9198'), C('#3e4046'), C('#3e4046'), C('#4a4c52'), C('#4a4c52')], C('#3e4046'), b, n=14, mat='srfw_iron', x=f.d(1, 0, 0), sq=0.70, thr=60)      # a dull steel cap with a worn rim, no higher than the boot
         for k in range(3):
             rbox(m, f.p(0, -0.24 + 0.085 * k, 0.5 + 0.075 * k), (0.34, 0.055, 0.045), TAN, b, rot=f.r((-35, 0, (-12, 12)[k % 2])), bevel=0.012, mat=CL)
         log(AN[s] + V((0, 0, 0.06)), KN[s] + V((0, 0, 0.1)), lambda u: 0.31 - 0.03 * u, 'shin' + L, 3.1 + s, None, rows=5)
@@ -265,7 +273,7 @@ def boss_kindling_foreman(m):
 
     # ---- chest: four great plates of charcoal with the fire showing between them
     cy = lambda z: 0.05 - 0.22 * _sm(2.3, 3.2, z)                             # he hunches: the higher, the further forward
-    pc = hot(rings(m, (0, 0, 1.98), Z, [(0.5, 0), (0.6, 0.15), (0.82, 0.5), (0.98, 0.85), (0.9, 1.15), (0.55, 1.4), (0.3, 1.5)], None, ORA, 'chest', n=16, mat='fire', sq=0.6, thr=180), lambda v: ramp([C('#ff8a1c'), C('#ff6a12'), REDF], (v.z - 1.98) / 1.2))
+    pc = coals(hot(rings(m, (0, 0, 1.98), Z, [(0.5, 0), (0.6, 0.15), (0.82, 0.5), (0.98, 0.85), (0.9, 1.15), (0.55, 1.4), (0.3, 1.5)], None, ORA, 'chest', n=16, mat='fire', sq=0.6, thr=180), lambda v: ramp([C('#ff8a1c'), C('#ff6a12'), REDF], (v.z - 1.98) / 1.2)))
     pc['v'] = [V((v.x, v.y + cy(v.z), v.z)) for v in pc['v']]
     for k, (x, z, r, y) in enumerate(((0.33, 2.86, (0.36, 0.2, 0.29), -0.60), (-0.33, 2.84, (0.36, 0.2, 0.30), -0.60), (0.24, 2.36, (0.255, 0.18, 0.22), -0.46), (-0.25, 2.35, (0.26, 0.18, 0.23), -0.46))):
         lump(m, (x, y, z), r, COAL, 'chest', seed=k + 1, rot=(-14 if k < 2 else 8, 0, 9 * (-1) ** k), sub=2, cut=0.70, rough=0.10)
@@ -292,7 +300,9 @@ def boss_kindling_foreman(m):
     def scorch(a, j):
         b = noise.noise(Vector((a * 0.05, j * 0.8, 3.3))); hole = max(math.exp(-((a - h[0]) / 13) ** 2 - ((j - h[1]) / 0.8) ** 2) for h in HOLES); arm = max(math.exp(-((a - q) / 14) ** 2) for q in (92, 268)) * _sm(4.6, 5.6, j)
         return max(0, min(0.97, _sm(2.4, 0.2, j + 1.6 * b) + 1.1 * hole + 0.8 * arm + 0.55 * _sm(5.8, 7, j)))
-    sheet(m, g, 0.05, LIME, 'chest', mat=CL, colf=lambda i, j: mix(LIME if (i + j) % 2 else dark(LIME, 0.93), mix(C('#4a2a14'), CHAR, _sm(0.3, 0.8, scorch(A0 + (A1 - A0) * (i + 0.5) / NA, j + 0.5))), scorch(A0 + (A1 - A0) * (i + 0.5) / NA, j + 0.5)), hem=CHAR)
+    burnt = lambda c, q: mix(mix(c, C('#8a4a14'), _sm(0.05, 0.45, q)), CHAR, _sm(0.28, 0.72, q))      # it browns before it blackens
+    pc = sheet(m, g, 0.05, LIME, 'chest', mat=CL); pc.pop('fc', None); nr = len(g[0]); no = (NA + 1) * nr
+    pc['vc'] = [tuple(x * (0.45 if k >= no else 1) for x in burnt(mix(LIME, LIMED, 0.5 + 0.8 * noise.noise(pc['v'][k] * 2.3)), scorch(A0 + (A1 - A0) * (k % no // nr) / NA, k % nr) + 0.26 * noise.noise(pc['v'][k] * 5.1) - 0.04)) for k in range(len(pc['v']))]
     hot(m.tube([g[i][0] + V((0, 0, -0.005)) for i in range(0, NA + 1)], [0.022 + 0.012 * math.sin(i * 2.1) for i in range(NA + 1)], ORA, 'chest', fuse=None, mat='fire', n=3, sub=1), lambda v: ramp([DEEP, REDF, C('#ff8a1c')], 0.5 + 1.1 * noise.noise(v * 3.3)))      # the hem still smoulders
     tape = lambda pts, wfn: sheet(m, [[vs_(*wfn(p, -1), 0.036), vs_(*wfn(p, 1), 0.036)] for p in pts], 0.03, SILV, 'chest', mat=CL, colf=lambda i, j: mix(SILV, CHAR, min(0.95, 0.25 + 0.3 * noise.noise(Vector((pts[i][0] * 0.09, pts[i][1], 7))) + 0.9 * scorch(*pts[i]))), hem=ORAV)
     ORAV = C('#e4601c')
@@ -318,7 +328,9 @@ def boss_kindling_foreman(m):
         for k, (o, r) in enumerate((((0.10, 0, 0.04), (0.38, 0.40, 0.33)), ((0.22, -0.16, -0.16), (0.27, 0.29, 0.27)), ((0.10, 0.22, -0.12), (0.29, 0.28, 0.27)))):
             lump(m, S0 + V((o[0] * s, o[1], o[2])), r, COAL, 'arm' + L, seed=20 + 5 * k + s, rot=(0, 25 * s, 0))
         so = V((0.72 * s, -0.05, 0.70)).normalized(); pc = rings(m, S0 + V((0.09 * s, 0, 0.0)) + so * 0.02, so, [(q_ * (1 if s > 0 else 0.9), z_ * (1 if s > 0 else 0.86)) for q_, z_ in ((0.47, -0.10), (0.49, -0.02), (0.47, 0.13), (0.42, 0.24), (0.27, 0.39), (0.0, 0.45))], [CHAR, mix(LIME, CHAR, 0.45), SILV, LIME, LIME], LIME, 'arm' + L, n=14, mat=CL, thr=70, cap=False)      # what is left of the sleeves
-        pc['v'] = [v + so * (0.07 * math.sin(i * 2.4 + s)) if i < 14 else v for i, v in enumerate(pc['v'])]
+        pc['v'] = [v + so * (0.07 * math.sin(i * 2.4 + s)) if i < 14 else v for i, v in enumerate(pc['v'])]; soot = lambda c, v, S0=S0, so=so, s=s: burnt(c, 0.95 * _sm(0.26, -0.12, (v - S0).dot(so)) + 0.9 * noise.noise(v * 3.1 + Vector((s, 0, 0))) + 0.10)
+        hot(pc, lambda v: soot(LIME, v)); k_ = 1 if s > 0 else 0.9               # soot in patches, up from the torn edge; the reflective band is its own strip
+        hot(rings(m, S0 + V((0.09 * s, 0, 0.0)) + so * 0.02, so, [(0.492 * k_, 0.035 * k_), (0.488 * k_, 0.135 * k_), (0.462 * k_, 0.175 * k_)], None, SILV, 'arm' + L, n=14, mat=CL, thr=70, cap=False), lambda v: soot(SILV, v))
         log(S0, E0 + d1 * 0.06, lambda u: 0.26 - 0.03 * u, 'arm' + L, 7.7 + s, None, rows=5)
         log(E0 - d2 * 0.16, H0 - d2 * 0.16, lambda u: 0.24 + 0.09 * math.sin(math.pi * min(1, u * 1.15)) ** 1.0, 'fore' + L, 9.1 + 3 * s, lambda u: bump(u, -0.05, 0.22, 0.62), rows=8, ck=0.36)
         lump(m, E0, 0.27, COAL, 'fore' + L, seed=70 + s, cut=0.8)
@@ -362,11 +374,11 @@ def boss_kindling_foreman(m):
 
     # ---- head: a face of embers with charcoal brows
     pc = rings(m, HF.p(0, 0.02, -0.46), HF.d(0, 0, 1), [(0.22, -0.05), (0.33, 0.06), (0.43, 0.25), (0.455, 0.45), (0.42, 0.65), (0.36, 0.86), (0.0, 0.95)], None, ORA, 'core', n=18, mat='fire', x=HF.d(1, 0, 0), sq=0.95, thr=180)
-    hot(pc, lambda v: ramp([REDF, C('#ff7614'), C('#ff8a1e'), C('#f2560e'), DEEP], (HF.R.transposed() @ (v - HF.o)).z + 0.5))
+    coals(hot(pc, lambda v: ramp([REDF, C('#ff7614'), C('#ff8a1e'), C('#f2560e'), DEEP], (HF.R.transposed() @ (v - HF.o)).z + 0.5)), soft=True)
     for s in (1, -1):
         lump(m, HF.p(0.22 * s, -0.345, 0.045), (0.225, 0.085, 0.135), C('#5a1406'), 'head', seed=40 + s, rot=HF.R, sub=2, mat='fire', cut=1.1, rough=0.05)      # sockets, a dull red
         q = [(0.045, -0.045), (0.19, -0.085), (0.34, -0.02), (0.40, 0.115), (0.30, 0.12), (0.055, 0.03)]
-        hot(plate(m, Fr(HF.p(0, -0.415, 0.06), HF.r((-6, 0, 9 * s))), [(x * s, z) for x, z in q], 0.07, WHITEHOT, 'eyes', 0.014, mat='fire'), lambda v: C('#fff6d8'))
+        hot(plate(m, Fr(HF.p(0, -0.415, 0.06), HF.r((-6, 0, 9 * s))), [(x * s, z) for x, z in q], 0.07, WHITEHOT, 'eyes', 0.014, mat='fire', cells=0.07), lambda v, c=HF.p(0.20 * s, -0.45, 0.075): ramp([C('#fffbe6'), C('#fff4c8'), C('#ffd23c'), C('#ff8a14')], (((v - c).dot(X) / 0.20) ** 2 + ((v - c).z / 0.105) ** 2) ** 0.5 * 0.52))      # white heat, amber at the lids
         pb = [HF.p(0.0, -0.50, 0.075), HF.p(0.17 * s, -0.51, 0.165), HF.p(0.36 * s, -0.44, 0.275), HF.p(0.53 * s, -0.27, 0.40)]      # brows down to the nose
         m.tube(pb, [0.07, 0.085, 0.075, 0.025], COALD, 'brows', fuse=None, mat=BK, n=6, sub=2, thr=40)
         for k in range(2):                                                   # walrus moustache, singed at the ends, clear of the beard
@@ -375,7 +387,7 @@ def boss_kindling_foreman(m):
             hot(pc, lambda v, tp=tp: ramp([C('#ff8a1c'), DEEP, C('#2a1a16'), C('#1c1413'), C('#1c1413'), C('#1c1413')], (v - tp).length / 0.45))
         lump(m, HF.p(0.33 * s, -0.17, -0.42), (0.17, 0.26, 0.20), COAL, 'jaw', seed=53 + s, rot=HF.R)
     lump(m, HF.p(0, -0.50, 0.0), (0.085, 0.12, 0.09), COAL, 'head', seed=50, rot=HF.R)
-    hot(rings(m, HF.p(0, -0.30, -0.31), HF.d(0, -1, 0), [(0.0, 0.0), (0.30, 0.0), (0.285, 0.10), (0.18, 0.15), (0, 0.16)], None, YEL, 'head', n=12, mat='fire', x=HF.d(1, 0, 0), sq=0.62), lambda v: ramp([WHITEHOT, YEL], (HF.p(0, 0, -0.2) - v).length / 0.5))      # the furnace behind the teeth
+    coals(hot(rings(m, HF.p(0, -0.30, -0.31), HF.d(0, -1, 0), [(0.0, 0.0), (0.30, 0.0), (0.285, 0.10), (0.18, 0.15), (0, 0.16)], None, YEL, 'head', n=12, mat='fire', x=HF.d(1, 0, 0), sq=0.62), lambda v: ramp([WHITEHOT, YEL, ORA], (HF.p(0, -0.42, -0.28) - v).length / 0.36)), soft=True)      # the furnace behind the teeth
     lump(m, HF.p(0, -0.30, -0.56), (0.38, 0.27, 0.17), COAL, 'jaw', seed=51, rot=HF.R); lump(m, HF.p(0.0, -0.50, -0.55), (0.21, 0.12, 0.15), COAL, 'jaw', seed=52, rot=HF.R)
     for k in range(5):
         x = -0.24 + 0.12 * k; q = HF.p(x, -0.47 + 0.35 * x * x, -0.43); m.cone(q, q + HF.d(0.05 * jig(k), 0, 1) * (0.13 + 0.05 * (k % 2)), 0.055, 0.012, COALD, 'jaw', n=5, mat=BK)      # lower teeth, black against the fire
@@ -435,7 +447,7 @@ def boss_kindling_foreman(m):
     ARM = {s: Reach(m, 'arm' + L, 'fore' + L, 'hand' + L, pole=(0.8 * s, 0.35, -0.75)) for s, L in ((1, 'L'), (-1, 'R'))}
     hold = lambda ax1, fw1: frame2(V(ax1), V(fw1)) @ frame2(ax, fw).transposed()
     RB = ARM[-1].rest
-    WIND = (V((-1.28, 0.06, 4.18)), hold((-0.42, 0.10, 0.90), (-0.55, -0.80, 0.0))); BLOW = (V((-0.42, -1.62, 2.30)), hold((0.16, -0.90, -0.42), (0.0, -0.42, -0.9)))
+    WIND = (V((-1.28, 0.06, 4.18)), hold((-0.46, -0.30, 0.84), (-0.55, -0.80, 0.0))); BLOW = (V((-0.42, -1.62, 2.30)), hold((0.16, -0.90, -0.42), (0.0, -0.42, -0.9)))
     nofx = {'hitfx': P(s=0.02)}
     orb = lambda t, k=1, z=0.0: {'orb0': P(loc=(0, 0, 0.12 * sn(t) + z), rot=(0, 0, 72 * k * t)), 'orb1': P(loc=(0, 0, 0.12 * sn(t, 0.5) + z), rot=(0, 0, 72 * k * t))}
     grow = lambda k: {b: P(s=(1 + 0.25 * (k - 1), 1 + 0.25 * (k - 1), k)) for b in FL if b in ('hsL', 'hsR', 'mn0', 'mn2', 'mn3', 'mn4', 'rf0', 'rf1', 'rf2', 'sfL', 'sfR')}
@@ -519,6 +531,7 @@ def boss_kindling_foreman(m):
 @model('boss_pallet_colossus', tris=27800, size=5.0)
 def boss_pallet_colossus(m):
     PINE, PINE2, PINE3 = C('#d79c5a'), C('#bd8044'), C('#e6b877'); FRSH = C('#f6d49a'); BLU, BLUD = C('#3b92ea'), C('#1f4a80'); CH = C('#30231d'); FYEL = C('#eea80e'); BLK = C('#1b1a1e'); STL = C('#a4abb2'); IRN = C('#4a4c55'); RED = C('#cc2a20'); WHT = C('#f1eadb'); STR = C('#ffcf12')
+    m.fire_name = 'fire_rich'
     TM, PW, FE, CL = 'srfw_timber', 'srfw_paint_worn', 'srfw_iron', 'srfw_cloth'
     d_style(m, {'matte': TM}, low=0.12, ao=0.34, dirt=C('#2a1a12'))
     rbox = functools.partial(globals()['rbox'], thr=80)                    # hundreds of planks: soft corners share their vertices, which is a third of the file
@@ -568,10 +581,12 @@ def boss_pallet_colossus(m):
         for i in range(bot):
             board(f, (0, (-d / 2 + bw * 0.45) * (1 - 2 * i / max(1, bot - 1)), -0.085), (w * rnd.uniform(0.96, 1.02), bw * 0.8, 0.04), bn, paint, k=k, ember=ember * 0.5, broke=broke * 0.5, seg=0.95)
 
-    def crate(f, size, bn, base=PINE, k=0.0, brace=True, lid=True, sides='xXyY', fine=0.95):
+    def crate(f, size, bn, base=PINE, k=0.0, brace=True, lid=True, sides='xXyY', fine=0.95, lit=False):
         """A slatted crate: a dark box, boards on it, battens round the edges, one brace across."""
         x, y, z = (q / 2 for q in size); t = 0.045
-        rbox(m, f.o, (2 * x - 0.06, 2 * y - 0.06, 2 * z - 0.05), CH, bn, rot=f.R, bevel=0.01, mat=TM)
+        pc = rbox(m, f.o, (2 * x - 0.06, 2 * y - 0.06, 2 * z - 0.05), ORA if lit else CH, bn, rot=f.R, bevel=0.01, mat='fire' if lit else TM)
+        if lit:                                                              # its contents are burning: coals behind the slats
+            coals(hot(pc, lambda v: C('#ff7a18')))
         n = max(2, int(round(2 * z / 0.24))); hgt = 2 * z / n
         for sd in sides:
             r = {'y': 0, 'X': 90, 'Y': 180, 'x': -90}[sd]; q = Fr(f.o, f.r((0, 0, r))); hw, hd = (x, y) if sd in 'yY' else (y, x)
@@ -586,7 +601,7 @@ def boss_pallet_colossus(m):
                 board(f, (0, -y + 2 * y * (i + 0.5) / 3, z), (2 * x + 0.05, 2 * y / 3 * 0.88, t), bn, mix(base, PINE3, 0.5), seg=0.6, k=k, ember=0.2, broke=0.02)
 
     def strap(pts, bn, side, w=0.1, col=STR):
-        pts = [V(p) for p in pts]; sheet(m, [[p + V(side) * w * 0.5, p - V(side) * w * 0.5] for p in pts], 0.03, col, bn, mat=CL, hem=dark(col, 0.6), thr=50)
+        pts = [V(p) for p in pts]; sheet(m, [[p + V(side) * w * q for q in (0.5, 0.34, -0.34, -0.5)] for p in pts], 0.03, col, bn, mat=CL, hem=dark(col, 0.45), thr=50, colf=lambda i, j: col if j == 1 else dark(col, 0.42))      # webbing: a dark woven edge
 
     def ratchet(f, bn):
         rbox(m, f.o, (0.17, 0.07, 0.2), STL, bn, rot=f.R, bevel=0.018, mat=PW); rbox(m, f.p(0, -0.05, 0.05), (0.2, 0.05, 0.05), BLK, bn, rot=f.r((20, 0, 0)), bevel=0.012, mat=PW)
@@ -608,13 +623,13 @@ def boss_pallet_colossus(m):
             rbox(m, f.p(x, 0, -0.235), (0.2, 1.1, 0.07), PINE2, b, rot=f.R, bevel=0.012, mat=TM)
         strap([f.p(-0.47, -0.3, -0.2), f.p(-0.47, -0.3, 0.24), f.p(0.47, -0.3, 0.24), f.p(0.47, -0.3, -0.2)], b, f.d(0, 1, 0), 0.11); ratchet(Fr(f.p(0.12, -0.3, 0.29), f.r((-90, 0, 0))), b)
         K0, A0 = V((0.82 * s, -0.36, 1.0)), V((0.84 * s, 0.06, 0.45)); B = basis(K0 - A0); mid = (K0 + A0) / 2; ff = Fr(mid, B)
-        hot(rbox(m, mid, (0.36, 0.36, 0.62), ORA, 'shin' + L, rot=B, bevel=0.05, mat='fire', seg=0.32), lambda v: ramp([C('#2a0a06'), C('#4a0e05'), C('#8a1c08')], 0.45 + 0.9 * noise.noise(v * 3)))
+        coals(hot(rbox(m, mid, (0.36, 0.36, 0.62), ORA, 'shin' + L, rot=B, bevel=0.05, mat='fire', seg=0.32), lambda v: ramp([DEEP, REDF], 0.45 + 0.9 * noise.noise(v * 3))))
         for (x, y) in ((-0.2, -0.2), (0.2, -0.2), (-0.2, 0.2), (0.2, 0.2)):
             board(ff, (x, y, 0), (0.19, 0.19, 0.78), 'shin' + L, seg=0.39, k=0.05, ember=0)
         board(ff, (0, -0.3, 0.12), (0.62, 0.05, 0.16), 'shin' + L, rot=(0, 5, 0), k=0.0); board(ff, (0, -0.3, -0.1), (0.58, 0.05, 0.14), 'shin' + L, rot=(0, -6, 0), k=0.06)
-        H0 = V((0.62 * s, 0.1, 1.5)); tf = Fr((K0 + H0) / 2 + V((0.02 * s, 0, 0.0)), basis(H0 - K0)); hot(m.cap(K0, H0 - V((0, 0, 0.12)), 0.22, 0.2, ORA, 'leg' + L, fuse=None, mat='fire', n=8), lambda v: ramp([C('#2a0a06'), C('#5a1005')], (v.z - 0.9) / 0.8))
-        for q in range(3):
-            lump(m, K0.lerp(H0, 0.05 + 0.3 * q) + V((0.05 * s, 0.17, 0)), 0.2, COAL, 'leg' + L, seed=80 + q, sub=1, cut=0.8)
+        H0 = V((0.62 * s, 0.1, 1.5)); tf = Fr((K0 + H0) / 2 + V((0.02 * s, 0, 0.0)), basis(H0 - K0)); coals(hot(m.cap(K0, H0 - V((0, 0, 0.12)), 0.22, 0.2, ORA, 'leg' + L, fuse=None, mat='fire', n=8), lambda v: ramp([DEEP, REDF], (v.z - 0.9) / 0.8)))
+        for q in range(2):
+            lump(m, K0.lerp(H0, 0.05 + 0.5 * q) + V((0.05 * s, 0.17, 0)), 0.2, COAL, 'leg' + L, seed=80 + q, sub=1, cut=0.8)
         crate(tf, (0.66, 0.70, 0.56), 'leg' + L, base=PINE2, k=0.08, brace=False, lid=False, fine=1)
         kf = Fr(K0 + V((0, -0.3, 0.02)), (-12, 0, 0)); plate(m, kf, [(-0.2, -0.2), (0.2, -0.2), (0.26, 0.05), (0.14, 0.22), (-0.14, 0.22), (-0.26, 0.05)], 0.07, FYEL, 'shin' + L, 0.02, mat=PW); haz(m, Fr(kf.p(0, -0.07, -0.02), kf.R), 0.34, 0.16, 'shin' + L, sw=0.07, base=False)
 
@@ -630,11 +645,11 @@ def boss_pallet_colossus(m):
     for i, (z, w, d, a, x) in enumerate(ST):
         b = 'pl%d' % i; m.bone(b, (x, CY, z), 'chest'); f = Fr((x, CY, z), (0, jit(1.2), a))
         pallet(f, w, d, b, top=6 if i == 4 else 5, bot=2, paint=BLU if i == 2 else None, k=(0.0, 0.05, -0.55, 0.02, -0.02)[i], broke=0.10 if i == 4 else 0.06, miss=(2,) if i < 4 else ())
-    FC = V((0, -0.5, 2.6)); hot(rbox(m, (0, 0.2, 2.62), (1.34, 0.96, 1.15), ORA, 'chest', bevel=0.1, mat='fire', seg=0.3), lambda v: ramp([C('#ff9a26'), ORA, REDF, DEEP, C('#4a0e05')], ((v - FC).length - 0.45) / 1.0 + 0.35 * noise.noise(v * 3)))      # hottest behind the furnace, dying toward the edges
-    for k in range(10):                                                      # coals between the decks
-        a = math.tau * (k + 0.5) / 11; x, y = math.sin(a), -math.cos(a); lump(m, (x * 0.76, 0.24 + y * 0.56, 2.2 + 0.28 * (k % 4)), (0.23, 0.23, 0.11), COAL, 'chest', seed=90 + k, sub=1, cut=0.85)
+    FC = V((0, -0.5, 2.6)); coals(hot(rbox(m, (0, 0.2, 2.62), (1.34, 0.96, 1.15), ORA, 'chest', bevel=0.1, mat='fire', seg=0.3), lambda v: ramp([C('#ffb030'), C('#ff8a1c'), C('#ff6410'), REDF, DEEP], ((v - FC).length - 0.45) / 1.0 + 0.35 * noise.noise(v * 3))))      # hottest behind the furnace, dying toward the edges
+    for k in range(4):                                                       # coals between the decks
+        a = math.tau * (k + 0.5) / 4; x, y = math.sin(a), -math.cos(a); lump(m, (x * 0.76, 0.24 + y * 0.56, 2.2 + 0.28 * (k % 4)), (0.23, 0.23, 0.11), COAL, 'chest', seed=90 + k, sub=1, cut=0.85)
     for s in (1, -1):                                                        # two broad straps, drawn tight over the lot
-        x = 0.84 * s; strap([(x * 0.98, -0.66, 1.80), (x, -0.70, 2.2), (x * 1.02, -0.74, 2.65), (x * 1.04, -0.76, 3.1), (x * 1.04, -0.72, 3.37), (x * 1.04, 0.24, 3.40), (x * 1.04, 1.24, 3.37), (x, 1.22, 2.7), (x * 0.96, 1.08, 1.80)], 'chest', X, 0.21); ratchet(Fr((x * 1.03, -0.79, 2.95), (0, 0, 0)), 'chest')
+        x = 0.84 * s; strap([(x * 0.95, 0.10, 1.90), (x * 0.96, -0.42, 1.90), (x * 0.97, -0.60, 1.98), (x, -0.70, 2.2), (x * 1.02, -0.74, 2.65), (x * 1.04, -0.76, 3.1), (x * 1.04, -0.72, 3.37), (x * 1.04, 0.24, 3.40), (x * 1.04, 1.24, 3.37), (x, 1.22, 2.7), (x * 0.97, 1.10, 2.0), (x * 0.96, 0.90, 1.90), (x * 0.95, 0.45, 1.90)], 'chest', X, 0.21); ratchet(Fr((x * 1.03, -0.79, 2.95), (0, 0, 0)), 'chest')
     strap([(-1.10, -0.55, 2.10), (-0.62, -0.72, 2.07), (0, -0.74, 2.05), (0.62, -0.72, 2.07), (1.10, -0.55, 2.10)], 'chest', Z, 0.19)
 
     # ---- the furnace in its chest
@@ -649,7 +664,7 @@ def boss_pallet_colossus(m):
         x = -0.3 + 0.2 * k; m.cyl(W.p(x, -0.33, -0.46), W.p(x, -0.33, 0.12 + 0.32 * math.sqrt(max(0, 1 - (x / 0.5) ** 2))), 0.032, IRN, 'chest', n=6, mat=FE)
     for z in (-0.46, -0.12):
         rbox(m, W.p(0, -0.33, z), (1.06, 0.07, 0.075), IRN, 'chest', rot=W.R, bevel=0.015, mat=FE)
-    m.bone('door', W.p(0.6, -0.2, 0), 'chest'); df = Fr(W.p(0.6, -0.22, 0), W.r((0, 0, -112)))                          # its door, long since off the latch
+    m.bone('door', W.p(0.6, -0.2, 0), 'chest'); df = Fr(W.p(0.6, -0.22, 0), W.r((0, 0, -36)))                          # its door, long since off the latch
     plate(m, df, [(-x if False else x + 0.0, z) for x, z in [(0.02, -0.44), (0.9, -0.44), (0.9, 0.1), (0.8, 0.34), (0.6, 0.46), (0.32, 0.46), (0.1, 0.34), (0.02, 0.1)]], 0.07, IRN, 'door', 0.02, mat=FE)
     for z in (-0.3, 0.1):
         rbox(m, df.p(0.42, -0.08, z), (0.8, 0.03, 0.08), STL, 'door', rot=df.R, bevel=0.01, mat=FE)
@@ -661,9 +676,9 @@ def boss_pallet_colossus(m):
     for s, L in ((1, 'L'), (-1, 'R')):
         S0, E0, H0 = SH[s], EL[s], HA[s]; d1 = (E0 - S0).normalized(); d2 = (H0 - E0).normalized(); a, fo, h = 'arm' + L, 'fore' + L, 'hand' + L
         af = Fr((S0 + E0) / 2, basis(-d1, (0, -1, 0))); Ln = (E0 - S0).length
-        hot(m.cap(S0, E0, 0.2, 0.2, ORA, a, fuse=None, mat='fire', n=8), lambda v, S0=S0: ramp([C('#a02408'), C('#5a1005'), C('#2a0a06')], (v - S0).length / 0.8 + 0.5 * noise.noise(v * 3)))
-        for q in range(3):
-            lump(m, S0.lerp(E0, 0.15 + 0.33 * q) + V((0.1 * s, -0.12 + 0.12 * q, 0.05)), 0.2, COAL, a, seed=60 + q, sub=1, cut=0.85)
+        coals(hot(m.cap(S0, E0, 0.2, 0.2, ORA, a, fuse=None, mat='fire', n=8), lambda v, S0=S0: ramp([C('#ff7a18'), REDF, DEEP], (v - S0).length / 0.8 + 0.5 * noise.noise(v * 3))))
+        for q in range(2):
+            lump(m, S0.lerp(E0, 0.25 + 0.5 * q) + V((0.1 * s, -0.12 + 0.12 * q, 0.05)), 0.2, COAL, a, seed=60 + q, sub=1, cut=0.85)
         for (x, y) in ((-0.2, -0.2), (0.2, -0.2), (-0.2, 0.2), (0.2, 0.2)):
             board(af, (x, y * 1.35, jit(0.04)), (0.18, 0.18, Ln + 0.12), a, seg=0.5, k=0.02, ember=0.4)
         sg = -s
@@ -704,9 +719,9 @@ def boss_pallet_colossus(m):
             p0, p1 = af.p(-0.34, 0.40 * sg, z), af.p(0.34, 0.40 * sg, z); curtain(m, p0, p1, h_, a, nx=5, seed=q + s, lean=(0.1 * s, 0.06, 0))
 
     # ---- what it carries on its shoulders
-    c1 = Fr((1.12, 0.12, 3.78), (3, -4, 12)); m.bone('cr0', c1.p(0, 0, -0.4), 'pl4'); crate(c1, (0.82, 0.82, 0.76), 'cr0', base=PINE2, k=0.10)
+    c1 = Fr((1.12, 0.12, 3.78), (3, -4, 12)); m.bone('cr0', c1.p(0, 0, -0.4), 'pl4'); crate(c1, (0.82, 0.82, 0.76), 'cr0', base=PINE2, k=0.10, lit=True)
     lb = Fr(c1.p(0.02, -0.5, 0.0), c1.r((0, 8, 0))); plate(m, lb, [(-0.3, -0.13), (0.3, -0.13), (0.3, 0.13), (-0.3, 0.13)], 0.02, RED, 'cr0', 0.006, mat=CL); txt(m, Fr(lb.p(0, 0, -0.065), lb.R), 'FRAGILE', 0.13, WHT, 'cr0', mat=CL, lift=0.026, w=0.54, th=0.026)
-    c2 = Fr((-1.1, 0.16, 3.66), (-2, 3, -9)); m.bone('cr1', c2.p(0, 0, -0.28), 'pl4'); crate(c2, (0.94, 0.86, 0.5), 'cr1', base=PINE2, k=0.12, brace=False)
+    c2 = Fr((-1.1, 0.16, 3.66), (-2, 3, -9)); m.bone('cr1', c2.p(0, 0, -0.28), 'pl4'); crate(c2, (0.94, 0.86, 0.5), 'cr1', base=PINE2, k=0.12, brace=False, lit=True)
     c3 = Fr((-0.92, 0.05, 4.18), (4, -7, 24)); m.bone('cr2', c3.p(0, 0, -0.24), 'cr1'); crate(c3, (0.54, 0.54, 0.44), 'cr2', base=BLU, k=-0.5)
     n0 = fb('kf0', (1.25, 0.35, 4.1), 'cr0', 0.5); tongue(m, [(1.14, 0.18, 4.02), (1.24, 0.28, 4.40), (1.10, 0.38, 4.85), (1.34, 0.50, 5.40)], 0.40, n0, n=8, st=8, loose=True, flat=0.8, forks=((0.30, (0.7, -0.6, 0.6), 0.66, 0.6), (0.5, (-0.5, 0.7, 0.7), 0.56, 0.55)))
     tongue(m, [(0.90, 0.02, 4.05), (0.82, 0.10, 4.32), (0.98, 0.16, 4.55), (0.88, 0.22, 4.86)], 0.22, n0, loose=True)
@@ -717,7 +732,7 @@ def boss_pallet_colossus(m):
     for s, L in ((1, 'L'), (-1, 'R')):
         b = 'wing' + L; o = V((0.86 * s, 1.42, 3.02)); m.bone(b, (0.55 * s, 1.25, 2.3), 'chest')
         f = Fr(o, Matrix.Rotation(rad(13 * s), 3, 'Y') @ Matrix.Rotation(rad(-13 * s), 3, 'Z') @ Euler((rad(84), 0, 0), 'XYZ').to_matrix())      # its deck faces away from him, boards level
-        pallet(f, 1.30, 1.86, b, top=7, bot=2, broke=0.05, k=0.03, ember=0.45, paint=None if s > 0 else mix(PINE, CH, 0.1), miss=(4,) if s > 0 else ())
+        pallet(f, 1.30, 1.86, b, top=7, bot=2, broke=0.05, k=0.03, ember=0.45, paint=None if s > 0 else BLU, miss=(4,) if s > 0 else ())
         curtain(m, f.p(-0.62, 0.90 * (1 if f.d(0, 1, 0).z > 0 else -1), 0.0), f.p(0.62, 0.90 * (1 if f.d(0, 1, 0).z > 0 else -1), 0.0), 0.42, b, nx=7, seed=12 + s, lean=(0.08 * s, 0.1, 0)); curtain(m, f.p(-0.5, 0, 0.12), f.p(0.3, 0, 0.12), 0.26, b, nx=5, seed=15 + s, lean=(0, 0.06, 0))
         q = [f.p(-0.68, 0.30 * (1 if f.d(0, 1, 0).z > 0 else -1), 0.13), f.p(0.68, 0.30 * (1 if f.d(0, 1, 0).z > 0 else -1), 0.13)]; strap(q, b, f.d(0, 1, 0), 0.17)
     m.cyl((0, 1.28, 2.1), (0, 1.32, 3.95), 0.15, IRN, 'chest', n=12, mat=FE, bevel=0.02); rings(m, (0, 1.32, 2.9), Z, [(0.15, 0), (0.2, 0.02), (0.2, 0.12), (0.15, 0.14)], None, STL, 'chest', n=12, mat=FE); rings(m, (0, 1.32, 3.90), V((0, 0.35, 1)), [(0.15, 0), (0.20, 0.02), (0.20, 0.34), (0.15, 0.35), (0, 0.1)], None, IRN, 'chest', n=10, mat=FE)         # exhaust stack
@@ -770,8 +785,8 @@ def boss_pallet_colossus(m):
 
     # ---- splinters and sparks for the slam
     hc = V((0, -2.25, 0.3)); m.bone('hitfx', hc, 'root')
-    for k in range(14):
-        a = math.tau * k / 14; dd = V((math.cos(a), math.sin(a) * 0.9, 0.55 + 0.55 * (k % 2))).normalized(); flame(m, hc + V((dd.x, dd.y, 0)) * 0.3, dd, 0.95 + 0.4 * (k % 3), 0.18, 'hitfx', curl=0.0, n=5, st=4, cols=[WHITEHOT, YEL, ORA, REDF])
+    for k in range(8):
+        a = math.tau * k / 8; dd = V((math.cos(a), math.sin(a) * 0.9, 0.55 + 0.55 * (k % 2))).normalized(); flame(m, hc + V((dd.x, dd.y, 0)) * 0.3, dd, 0.95 + 0.4 * (k % 3), 0.18, 'hitfx', curl=0.0, n=5, st=4, cols=[WHITEHOT, YEL, ORA, REDF])
 
     # ---- motion
     nofx = {'hitfx': P(s=0.02)}
