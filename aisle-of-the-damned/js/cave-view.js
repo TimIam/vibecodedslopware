@@ -253,7 +253,7 @@ export function createCaveView({ floor, id, theme, add, own, trash, quality = 'h
     /** (x, y, z) => metres of room there between the rock and the roof as they are drawn, for the camera (main.js: RIG.clear), or null. */
     get free() { return own2?.free || null; },
     /** (x, y, z) => is the wall there, as it is drawn (cam-solid.js)? Made when the camera first comes down to the ground. */
-    get solid() { return solid ||= solidOf(made0, { w: floor.w, h: floor.h, cell: CELL, ox: floor.ox, oz: floor.oz }); },
+    get solid() { if (!solid) { const t = performance.now(); solid = solidOf([ctx.parts.wall, ...made0], { w: floor.w, h: floor.h, cell: CELL, ox: floor.ox, oz: floor.oz }); this.ms.solid = Math.round(performance.now() - t); } return solid; },
     foe: null,      // the boss near the hero, if any (main.js): a look may light it
     /** camera: any three camera. An orthographic one (from above) gets the cut walls and no ceiling. */
     update(dt, { hero: hr, camera, time = 0 }) {
