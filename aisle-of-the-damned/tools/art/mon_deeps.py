@@ -275,7 +275,7 @@ def mon_deep_glowbat(m):
         for i in range(NC + 1):
             for t in RV:
                 q4, q2 = 0.5 + 0.5 * math.cos(math.tau * (i - 2) / 4), 0.5 + 0.5 * math.cos(math.tau * (i - 1) / 2); k = float(sstep(np.array(t), 0.36, 0.6)); h = (q4 * (1 - k) + q2 * k) * min(1, t * 5)
-                v.append(ear(2 * i / NC - 1, t, -0.017 * h * (1 - 0.5 * t))); c = mix(ROOT_, C('#7a2238'), min(1, t / 0.55)); c = mix(c, C('#ee7a34'), max(0, min(1, (t - 0.32) / 0.3))); c = mix(c, APR, max(0, (t - 0.6) / 0.3) if t < 0.9 else 1.0); cs.append(dark(c, 0.55 + 0.6 * h))
+                v.append(ear(2 * i / NC - 1, t, -0.017 * h * (1 - 0.5 * t))); c = mix(ROOT_, C('#7a2238'), min(1, t / 0.55)); c = mix(c, C('#ee7a34'), max(0, min(1, (t - 0.32) / 0.3))); c = mix(c, APR, max(0, (t - 0.6) / 0.3) if t < 0.9 else 1.0); cs.append(dark(c, 0.3 + 0.95 * h))
         raw(m, v, grid(NC, len(RV) - 1), cs, e, SKINM, out=lambda c, F=F: F @ V((0, -1, 0)), aok=0.5)
         v = [ear(2 * i / 6 - 1, t, 0.014 * (abs(i - 3) < 3)) for i in range(7) for t in RV[1::2]]; raw(m, v, grid(6, 3), [mix(dark(FUZZ, 0.9), C('#8a4a4a'), 0.8 * t) for i in range(7) for t in RV[1::2]], e, SKINM, out=lambda c, F=F: F @ V((0, 1, 0)), aok=0.5)
         LIP = [(-1, t) for t in (0.04, 0.2, 0.31, 0.37, 0.46, 0.62, 0.78, 0.92)] + [(0, 1.0)] + [(1, t) for t in (0.92, 0.78, 0.66, 0.56, 0.47, 0.3, 0.14, 0.02)]; LP = [ear(*q) for q in LIP]; v, cs = [], []
@@ -316,7 +316,7 @@ def mon_deep_glowbat(m):
             q = np.hypot(np.abs(P_[:, 0]) - S.x, P_[:, 1] - S.y); a_ = np.clip((np.arctan2(P_[:, 1] - S.y, np.abs(P_[:, 0]) - S.x) - A0) / (A1 - A0), 0, 1)
             V_ = np.array([max((k / 24 for k in range(25) if (k / 24) * ((1 - (k / 24) ** 1.5) * 0.72 * (1 - 0.25 * (u - 0.4) ** 2) + (k / 24) ** 1.5 * rim_(u)) * 0.92 <= r + 0.012), default=0) for u, r in zip(a_, q)])
             f_ = np.array([fing(u) for u in a_]); gill = 0.5 - 0.5 * np.cos(math.pi * a_ * 28); return (1 - 0.92 * f_) * (0.62 + 0.38 * gill) * (0.9 * np.exp(-(np.maximum(0, V_ - 0.2) / 0.42) ** 2) + 0.24) * (1 - 0.8 * sstep(V_, 0.76, 0.92)) * (np.abs(P_[:, 0]) > 0.12)      # the gills stand as faint rays in it
-        inner(m, {CAPM: through, SKINM: lambda P_: 0.72 * sstep(P_[:, 2], 1.6, 1.8) * (np.abs(P_[:, 0]) < 0.42) * (P_[:, 1] < 0.12),
+        inner(m, {CAPM: through, SKINM: lambda P_: 0.4 * sstep(P_[:, 2], 1.68, 1.92) * (np.abs(P_[:, 0]) < 0.42) * (P_[:, 1] < 0.12),
                   FM: lambda P_: (1 - np.exp(-(((P_ - np.array(tuple(B(0, -0.24, 1.368)))) / np.array((0.12, 0.12, 0.045))) ** 2).sum(1))) * (0.17 + 0.3 * sstep(np.abs(P_[:, 0]), 0.1, 0.24) * (1 - sstep(P_[:, 2], 1.45, 1.6)))
                   + 0.42 * np.exp(-(((P_ - np.array(tuple(B(0, -0.2, 1.366)))) / np.array((0.06, 0.055, 0.028))) ** 2).sum(1))})      # a red throat, seen when it opens;      # and on the coat, most where the wings begin
         # the lamp, and a hotter one that slides out from under it (flare bones)
