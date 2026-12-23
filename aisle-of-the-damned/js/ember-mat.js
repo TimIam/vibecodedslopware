@@ -3,21 +3,22 @@
 //           light in its cracks, dark red paint is nearly rock. The plates creep, slowly. Worked out per pixel, no texture.
 //   'jet'   a gas flame under pressure: paint is its colour, 1 - alpha is how far along it we are. The mantle's faces look inward: the white cone in it
 //           always shows. It thins out along its length and where you look along its skin, and its end flickers.
-//   'smoke' a plume of smoke: 1 - alpha is how far along it we are. Its first quarter is alight (one run from yellow through red to charcoal, eaten
-//           at the edge by the billows), the rest is charcoal going to warm ash, and it thins to nothing at the rim and over the last half.
-//           Paint that is strongly orange is a soft ball of light instead (the halo of a spark).
+//   'smoke' puffs: soft round billboards that drift up a plume one after the other, each a tiny quad in the file (ember_kit.py wisp).
+//           Paint: red = which side, and how far it is to the next puff; green = which way up, and how big; blue = how much of the plume
+//           a puff covers; 1 - alpha = how far along it sits. The lowest fifth is alight, then charcoal, then a cool grey that thins to nothing.
+//           Blue near 1 is a spark instead: a white-hot core, a soft halo and streaks that are never the same twice.
 //   'twill' work cloth: a fine diagonal weave that fades out with distance, rubbed paler in patches. It keeps its paint.
 //   'hide'  thick work leather: smooth, with broad rubbed patches that shine, dark creases and a grain you only see close up.
 const clock = { value: 0 };
 const PARS = /* glsl */`
-  varying vec3 vEmb, vEmbN; uniform float uEmbT;
+  varying vec3 vEmb, vEmbN; varying vec4 vPuff; uniform float uEmbT;
   vec3 emH(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }
-  float emN(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  uniform float uHeat; float emN(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
     return mix(mix(mix(emH(i).x, emH(i + vec3(1, 0, 0)).x, f.x), mix(emH(i + vec3(0, 1, 0)).x, emH(i + vec3(1, 1, 0)).x, f.x), f.y),
       mix(mix(emH(i + vec3(0, 0, 1)).x, emH(i + vec3(1, 0, 1)).x, f.x), mix(emH(i + vec3(0, 1, 1)).x, emH(i + vec3(1, 1, 1)).x, f.x), f.y), f.z); }`;
 const LAVA = /* glsl */`
   { float hot = clamp(dot(vColor.rgb, vec3(0.42, 0.72, 0.5)), 0.0, 1.0);                      // red 0.3, orange 0.6, yellow-white 1
-    vec3 q = vEmb * 11.0; q += 0.55 * (vec3(emN(q * 0.6 + uEmbT * 0.05), emN(q * 0.6 + 9.0 - uEmbT * 0.06), emN(q * 0.6 + 21.0)) - 0.5) * 2.0;
+    vec3 q = vEmb * 14.0; q += 0.55 * (vec3(emN(q * 0.6 + uEmbT * 0.05), emN(q * 0.6 + 9.0 - uEmbT * 0.06), emN(q * 0.6 + 21.0)) - 0.5) * 2.0;
     vec3 ci = floor(q), cf = q - ci; float d1 = 9.0, d2 = 9.0;
     for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) {
       vec3 o = vec3(float(x), float(y), float(z)), r = o + emH(ci + o) - cf; float d = dot(r, r);
@@ -25,7 +26,7 @@ const LAVA = /* glsl */`
     float gap = sqrt(d2) - sqrt(d1), breath = 0.86 + 0.14 * sin(uEmbT * 1.7 + vEmb.x * 5.0 + vEmb.y * 4.0) + 0.12 * (emN(vEmb * 5.0 + uEmbT * 0.35) - 0.5);
     float wide = mix(0.07, 0.9, smoothstep(0.22, 0.95, hot)) * breath, melt = 1.0 - smoothstep(wide * 0.25, wide, gap);
     vec3 lit = vColor.rgb * mix(vec3(0.85, 0.20, 0.06), vec3(1.25, 1.22, 1.15), melt * melt);
-    totalEmissiveRadiance += lit * mix(0.10 + 0.25 * hot, 1.0, melt) * breath;
+    totalEmissiveRadiance += lit * mix(0.10 + 0.25 * hot, 1.0, melt) * breath * uHeat;
     diffuseColor.rgb = mix(vec3(0.045, 0.034, 0.036), vec3(0.02), melt); }`;
 const VIEW = 'abs(dot(normal, isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vViewPosition)))';
 const JET = /* glsl */`
@@ -40,24 +41,23 @@ const JET = /* glsl */`
     totalEmissiveRadiance += vColor.rgb * (0.8 + 0.5 * n);
     diffuseColor = vec4(vColor.rgb * 0.04, a); }`;
 const SMOKE = /* glsl */`
-  { float up = 0.0;
-    #ifdef USE_COLOR_ALPHA
-      up = 1.0 - vColor.a;
-    #endif
-    float face = ${VIEW}, ball = smoothstep(0.35, 0.6, vColor.r - vColor.b);
-    vec3 q = vEmb * 6.0 - vec3(0.0, uEmbT * 1.0, -uEmbT * 1.5); float n1 = emN(q), n2 = emN(q * 2.2 + 5.0), n3 = emN(q * 4.9 + 11.0), n = n1 * 0.5 + n2 * 0.32 + n3 * 0.18;
-    float left = 1.2 - 1.1 * smoothstep(0.38, 1.0, up) + (n - 0.5) * (0.8 + 2.4 * up) - (1.0 - face) * (0.75 + 0.75 * up);
-    float a = mix(smoothstep(0.0, 0.5 + 0.7 * up, left), 0.62 * pow(face, 2.5) * (0.75 + 0.5 * n1), ball);
-    if (a < 0.07) discard;
-    float h = up / 0.27 + (n - 0.5) * 0.9, lit = 1.0 - smoothstep(0.72, 1.0, h);                 // the one fire: at the root
-    vec3 fire = mix(mix(vec3(1.05, 0.62, 0.13), vec3(1.0, 0.24, 0.02), smoothstep(0.05, 0.42, h)), vec3(0.34, 0.025, 0.008), smoothstep(0.42, 0.85, h));
-    float edge = smoothstep(0.09, 0.0, abs(h - 0.98)) * smoothstep(0.5, 0.7, n3);                // and a thin glowing line where the soot begins
-    vec3 soot = mix(vec3(0.062, 0.054, 0.062), vec3(0.40, 0.335, 0.30), smoothstep(0.38, 0.98, up + (n1 - 0.5) * 0.35));
-    soot *= 0.4 + 1.5 * smoothstep(0.3, 0.7, n);
-    { vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1), bn = n1 * 0.62 + n2 * 0.38;      // the billows stand out and catch the light
-      normal = normalize(abs(det) * normal - 0.10 * (1.0 - ball) * sign(det) * (dFdx(bn) * r1 + dFdy(bn) * r2)); }
-    diffuseColor = vec4(mix(soot * smoothstep(0.45, 1.0, h), vec3(0.0), ball), a);
-    totalEmissiveRadiance += mix(fire * lit * (0.75 + 0.6 * n2) + vec3(0.9, 0.2, 0.02) * edge * 0.6, vColor.rgb * (0.8 + 0.4 * n1), ball); }`;
+  { vec2 p = vPuff.xy; float d = length(p), up = vPuff.z, a, tk = floor(uEmbT * 17.0);
+    if (d > 1.0) discard;
+    if (vColor.b > 0.8) {
+      float k = smoothstep(0.17, 0.08, d) * 1.6 + 0.55 * pow(1.0 - d, 3.0) * (0.8 + 0.4 * emH(vec3(tk, 1.0, 2.0)).x);
+      for (int i = 0; i < 7; i++) { vec3 h = emH(vec3(float(i) * 3.7, tk, 5.0)); float an = 6.2832 * (float(i) + h.x * 0.9) / 7.0; vec2 e = vec2(cos(an), sin(an)); float al = dot(p, e), ln = mix(0.3, 1.0, h.y * h.y);
+        k += 1.5 * smoothstep(0.045 * (1.15 - al / ln), 0.0, abs(p.x * e.y - p.y * e.x)) * step(0.0, al) * smoothstep(ln, ln * 0.25, al); }
+      a = clamp(k, 0.0, 1.0); totalEmissiveRadiance = mix(vec3(1.0, 0.24, 0.02), vec3(1.5, 1.25, 0.75), smoothstep(0.35, 1.0, k)) * 1.25; diffuseColor = vec4(0.0, 0.0, 0.0, a);
+    } else {
+      vec3 q = vec3(p * 1.5 + vPuff.w * 2.7, vPuff.w * 5.1 + uEmbT * 0.5); float n1 = emN(q), n2 = emN(q * 2.3 + 4.0), n3 = emN(q * 5.1 + 9.0), n = n1 * 0.5 + n2 * 0.32 + n3 * 0.18;
+      float body = 1.0 - smoothstep(0.1, 0.95, d + (n - 0.5) * 0.9), thin = smoothstep(0.32, 1.0, up);                      // ragged at the rim, holes further up
+      a = body * smoothstep(0.62 * thin, 0.62 * thin + 0.5, n + 0.28 * (1.0 - thin)) * mix(0.9, 0.0, thin * thin) * smoothstep(0.0, 0.05, up);
+      if (a < 0.01) discard;
+      float h = up / 0.2 + (n - 0.5) * 1.1, lit = 1.0 - smoothstep(0.35, 1.0, h);
+      vec3 soot = mix(vec3(0.030, 0.026, 0.034), vec3(0.20, 0.235, 0.34), smoothstep(0.15, 0.85, up)) * (0.55 + 0.9 * smoothstep(0.3, 0.7, n));
+      normal = normalize(vec3(p * 1.1 + (vec2(n1, n2) - 0.5) * 1.3, 0.75)); soot *= 0.75 + 0.55 * clamp(normal.y, -0.6, 1.0);
+      totalEmissiveRadiance = mix(vec3(1.25, 0.52, 0.07), vec3(0.75, 0.10, 0.01), smoothstep(0.0, 0.7, h)) * lit * (0.6 + 0.8 * n2) + soot * 0.62;
+      diffuseColor = vec4(soot * 0.45, a); } }`;
 const TWILL = /* glsl */`
   { vec3 w = abs(vEmbN); vec2 p = w.x > w.y && w.x > w.z ? vEmb.zy : w.y > w.z ? vEmb.xz : vEmb.xy;
     float u = (p.x + p.y) * 95.0, v = p.x * 210.0, fade = 1.0 - smoothstep(0.25, 0.8, fwidth(u)), m = emN(vEmb * 4.5) * 0.6 + emN(vEmb * 13.0 + 3.0) * 0.4;
@@ -71,17 +71,22 @@ const HIDE = /* glsl */`
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.35 + vec3(0.035, 0.024, 0.014), worn * 0.75);
     roughnessFactor = mix(0.74, 0.46, worn); }`;
 const SWAY = /* glsl */`
-  #ifdef USE_COLOR_ALPHA
-  { float up = 1.0 - color.a; float puff = sin(position.x * 17.0 + uEmbT * 1.3) * sin(position.y * 19.0 - uEmbT * 2.2) * sin(position.z * 15.0 + uEmbT * 2.6);
-    transformed += normal * puff * 0.05 * smoothstep(0.02, 0.3, up); up *= up; transformed += up * 0.09 * vec3(sin(uEmbT * 2.7 + position.z * 5.0 + position.x * 3.0), sin(uEmbT * 3.3 + position.z * 6.0), 0.0); }
-  #endif`;
+  float puR = 0.0;
+  { float up = 1.0 - color.a, st = abs(color.r - 0.5) * 0.5, du = color.b, beat = uEmbT * 1.5 + du * 37.0, k = color.b > 0.8 ? 0.0 : fract(beat), u1 = up + du * k;
+    puR = abs(color.g - 0.5); vPuff = vec4(color.r > 0.5 ? 1.0 : -1.0, color.g > 0.5 ? 1.0 : -1.0, u1, color.b > 0.8 ? 0.0 : mod(floor(up / max(du, 0.01) + 0.5) - floor(beat) + 4000.0, 97.0) + du * 60.0);
+    if (color.b < 0.8) { transformed += normal * (st * k) + u1 * u1 * 0.13 * vec3(sin(uEmbT * 1.7 + du * 90.0 - u1 * 5.0), 0.0, sin(uEmbT * 1.3 + du * 70.0 - u1 * 4.0)); puR *= mix(0.42, 1.0, smoothstep(0.0, 0.4, u1)) * (1.0 + 0.45 * u1); } }`;
+const PUFF = /* glsl */`
+  { float sc = length((modelViewMatrix * vec4(objectNormal, 0.0)).xyz);
+    mvPosition.xy += vPuff.xy * puR * sc; gl_Position = projectionMatrix * mvPosition; }`;
 const after = (src, chunk, add) => src.replace(`#include <${chunk}>`, `#include <${chunk}>\n${add}`);
 const KIND = { lava: LAVA, jet: JET, smoke: SMOKE, twill: TWILL, hide: HIDE };
 
 function hook(mat, body, kind) {
+  mat.userData.heat = { value: 1 };                          // js/monanim.js turns it down and up
   mat.onBeforeCompile = s => {
-    s.uniforms.uEmbT = clock;
-    s.vertexShader = after(after(s.vertexShader, 'common', 'varying vec3 vEmb, vEmbN; uniform float uEmbT;'), 'begin_vertex', 'vEmb = position; vEmbN = normal;' + (kind === 'smoke' ? SWAY : ''));       // the rest pose: nothing swims
+    s.uniforms.uEmbT = clock; s.uniforms.uHeat = mat.userData.heat;
+    s.vertexShader = after(after(s.vertexShader, 'common', 'varying vec3 vEmb, vEmbN; varying vec4 vPuff; uniform float uEmbT;'), 'begin_vertex', 'vEmb = position; vEmbN = normal; vPuff = vec4(0.0);' + (kind === 'smoke' ? SWAY : ''));       // the rest pose: nothing swims
+    if (kind === 'smoke') s.vertexShader = after(s.vertexShader, 'project_vertex', PUFF);
     s.fragmentShader = after(after(s.fragmentShader, 'common', PARS), 'emissivemap_fragment', body);
   };
   mat.customProgramCacheKey = () => '|ember-' + kind;
@@ -96,8 +101,7 @@ export function dressEmber(root) {
       const kind = /^(?:aotd_)?(lava|jet|smoke|twill|hide)(?![a-z])/.exec(mat?.name || '')?.[1];
       if (!kind || !mat.isMeshStandardMaterial || mat.userData.ember) continue;
       mat.userData.ember = kind; mat.emissive.setRGB(0, 0, 0); hook(mat, KIND[kind], kind); mat.needsUpdate = true;
-      if (kind === 'jet' || kind === 'smoke') { mat.transparent = true; mat.depthWrite = kind === 'smoke'; }        // smoke keeps its depth: the near plume hides the far one, and only its rim is soft
-      if (kind === 'jet') m.castShadow = false;
+      if (kind === 'jet' || kind === 'smoke') { mat.transparent = true; mat.depthWrite = false; m.castShadow = false; }
     }
   });
   return root;
