@@ -205,28 +205,33 @@ export const TOP_GLSL = /* glsl */`
   vec2 iceUp(vec2 q) { vec2 g = vec2(0.0); for (int i = 1; i < 4; i++) { float s = float(i) * 0.9; g += vec2(caveField(q + vec2(s, 0.0)).r - caveField(q - vec2(s, 0.0)).r, caveField(q + vec2(0.0, s)).r - caveField(q - vec2(0.0, s)).r) / (6.0 * s); } return g; }
   // The back of the glacier d metres in from its edge. h1: how high the edge there is, h2: the edge across, T: how thick the ice
   // is between them. A thick piece goes down to a low swell; a thin one is a single ridge of snow from lip to lip, never a hollow.
-  float iceBack(float d, float h1, float h2, float T, float sw) {
-    float w = clamp(d / max(T, 0.3), 0.0, 1.0), rib = mix(h1, h2, smoothstep(0.0, 1.0, w)) + 0.30 * min(1.0, T * 0.3) * 4.0 * w * (1.0 - w);
-    return mix(rib, mix(h1, sw, smoothstep(0.35, mix(2.2, 4.2, h1 / uWallH), d)), smoothstep(4.4, 5.6, T)); }
+  // Its crest is off the middle: o says to which side, -1 .. 1, seen from the nearest edge.
+  float iceRib(float T) { return smoothstep(10.4, 8.4, T); }
+  float iceCrest(vec2 n1) { return 0.5 + 0.17 * clamp(dot(n1, vec2(0.94, 0.34)) * 3.0, -1.0, 1.0); }
+  float iceBack(float d, float h1, float h2, float T, float sw, float w0) {
+    float w = clamp(d / max(T, 0.3), 0.0, 1.0), up = min(w / w0, (1.0 - w) / (1.0 - w0)), rib = mix(h1, h2, smoothstep(0.0, 1.0, w)) + min(0.95, 0.10 + T * 0.17) * mix(0.35, 1.0, min(1.0, max(h1, h2) / uWallH)) * (up * 0.75 + 0.25 * (1.0 - (1.0 - up) * (1.0 - up)));
+    return mix(mix(h1, sw, smoothstep(0.35, mix(2.2, 4.2, h1 / uWallH), d)), rib, iceRib(T)); }
   float iceSwell(vec2 q, float d) { return 0.78 + (caveNoise(q * 0.3) * 0.9 + caveNoise(q * 0.8) * 0.3 - 0.35) * smoothstep(6.2, 4.4, d); }
   // the height at q and the way it faces. n1, p1: the nearest edge, p2: the one across (across() in freezer_aisle-view.js)
   float backHere(vec2 q, vec2 n1, vec2 p1, vec2 p2, float d, float T, out vec3 N) {
-    float h1 = iceCut(n1, p1) * uWallH, h2 = T < 5.6 ? iceCut(normalize(p2 - q + 1e-4), p2) * uWallH : h1, sw = iceSwell(q, d), a = iceBack(max(d - 0.2, 0.0), h1, h2, T, sw), b = iceBack(d + 0.2, h1, h2, T, sw), s = (b - a) / (min(d, 0.2) + 0.2); vec2 t = vec2(-n1.y, n1.x);
+    float w0 = iceCrest(n1), h1 = iceCut(n1, p1) * uWallH, h2 = T < 10.4 ? iceCut(normalize(p2 - q + 1e-4), p2) * uWallH : h1, sw = iceSwell(q, d), a = iceBack(max(d - 0.2, 0.0), h1, h2, T, sw, w0), b = iceBack(d + 0.2, h1, h2, T, sw, w0), s = (b - a) / (min(d, 0.2) + 0.2); vec2 t = vec2(-n1.y, n1.x);
     float al = (iceCut(n1, p1 + t * 0.7) * uWallH - h1) / 0.7 * smoothstep(3.0, 0.0, d), far = smoothstep(1.0, 3.5, d); vec2 g = clamp(-n1 * s + t * al, -1.6, 1.6) + vec2(iceSwell(q + vec2(0.4, 0.0), d) - sw, iceSwell(q + vec2(0.0, 0.4), d) - sw) * 2.5 * far;
-    N = normalize(vec3(-g.x, 1.0, -g.y)); return iceClear(q, iceBack(d, h1, h2, T, sw)); }
+    N = normalize(vec3(-g.x, 1.0, -g.y)); return iceClear(q, iceBack(d, h1, h2, T, sw, w0)); }
   // Its snow: packed by the wind into long low ridges, blue, bright only along the lip. gVein: light that comes up out of a crack.
-  vec3 gVein = vec3(0.0);
+  // gThick: how thick the ice is here (a thin piece has no night in its middle), gCrest: how far up to its crest, 0 .. 1
+  vec3 gVein = vec3(0.0); float gThick = 14.0, gCrest = 0.0;
   vec3 backSnow(vec2 p, float r, vec3 up, out vec3 wn) {
-    vec3 sN, c = snowAt(p, 0.0, 0.0, sN); float a = dot(p, vec2(0.87, 0.49)), v = dot(p, vec2(-0.49, 0.87)) + (caveNoise(p * 0.5) - 0.5) * 1.4, q = caveNoise(vec2(a * 0.55, v * 2.3)), q2 = caveNoise(vec2(a * 0.55, v * 2.3 + 0.3)); gCold = 0.80;
-    wn = normalize(up + vec3(sN.x, 0.0, sN.z) * 0.8 + vec3(-0.49, 0.0, 0.87) * (q - q2) * 0.75);
+    vec3 sN, c = snowAt(p, 0.0, 0.0, sN); float rib = iceRib(gThick), a = dot(p, vec2(0.87, 0.49)), v = dot(p, vec2(-0.49, 0.87)) + (caveNoise(p * 0.5) - 0.5) * 1.4, q = caveNoise(vec2(a * 0.55, v * 2.3)) + 0.4 * caveNoise(vec2(a * 1.7, v * 6.1)), q2 = caveNoise(vec2(a * 0.55, v * 2.3 + 0.3)) + 0.4 * caveNoise(vec2(a * 1.7, v * 6.1 + 0.35)); gCold = 0.80;
+    wn = normalize(up + vec3(sN.x, 0.0, sN.z) * 0.8 + vec3(-0.49, 0.0, 0.87) * (q - q2) * 0.85);
     // the lip: a slab the wind has laid, 0.4 to 0.8 m wide, that has broken off along straight edges; here and there a block of it is gone. A second, older one lies further in
     vec2 g = vec2(caveField(p + vec2(0.35, 0.0)).r - caveField(p - vec2(0.35, 0.0)).r, caveField(p + vec2(0.0, 0.35)).r - caveField(p - vec2(0.0, 0.35)).r); g /= max(length(g), 0.2);
-    vec4 d1 = texture2D(uDish, p / 5.4 + 0.13), d2 = texture2D(uDish, p / 8.8 + 0.57); float torn = smoothstep(0.36, 0.60, caveNoise(p * 0.27 + 5.0)), f1 = 0.30 + 0.42 * caveNoise(p * 0.35 + 11.0) + (d1.a - 0.5) * mix(0.10, 0.62, torn) + (caveNoise(p * 1.9) - 0.5) * 0.22 - r, f2 = 1.55 + 0.9 * caveNoise(p * 0.22 + 31.0) + (d2.a - 0.5) * 0.8 + (caveNoise(p * 1.3) - 0.5) * 0.35 - r + 9.0 * smoothstep(0.42, 0.30, caveNoise(p * 0.17 + 77.0));
-    float s1 = smoothstep(-0.15, -0.11, f1) * smoothstep(0.015, -0.015, f1), s2 = smoothstep(-0.13, -0.09, f2) * smoothstep(0.015, -0.015, f2), under = smoothstep(-0.65, -0.12, f1) * step(f1, -0.11) + smoothstep(-0.55, -0.10, f2) * step(f2, -0.09) * 0.8, rim = smoothstep(0.07, 0.02, abs(f1 - 0.03)) + smoothstep(0.06, 0.02, abs(f2 - 0.03)) * 0.6, top = step(0.0, f1);
+    vec4 d1 = texture2D(uDish, p / 5.4 + 0.13), d2 = texture2D(uDish, p / 8.8 + 0.57); float torn = smoothstep(0.36, 0.60, caveNoise(p * 0.27 + 5.0)), cut = smoothstep(0.60, 0.70, caveNoise(p * 0.085 + 3.0)) * (1.0 - rib), f1 = 0.18 + 1.05 * smoothstep(0.25, 0.75, caveNoise(p * 0.42 + 11.0)) - 0.9 * smoothstep(0.66, 0.74, caveNoise(p * 0.62 + 71.0)) + (d1.a - 0.5) * mix(0.10, 0.62, torn) + (caveNoise(p * 1.9) - 0.5) * 0.22 - r, f2 = 1.55 + 0.9 * caveNoise(p * 0.22 + 31.0) + (d2.a - 0.5) * 0.8 + (caveNoise(p * 1.3) - 0.5) * 0.35 - r + 9.0 * smoothstep(0.42, 0.30, caveNoise(p * 0.17 + 77.0)); // (one wall in four has broken along such a line; the rest is one bank of packed snow)
+    float s1 = smoothstep(-0.15, -0.11, f1) * smoothstep(0.015, -0.015, f1) * cut, s2 = cut * smoothstep(-0.13, -0.09, f2) * smoothstep(0.015, -0.015, f2), under = cut * (smoothstep(-0.65, -0.12, f1) * step(f1, -0.11) + smoothstep(-0.55, -0.10, f2) * step(f2, -0.09) * 0.8), rim = cut * (smoothstep(0.07, 0.02, abs(f1 - 0.03)) + smoothstep(0.06, 0.02, abs(f2 - 0.03)) * 0.6), top = cut * step(0.0, f1), pack = smoothstep(-0.35, 0.10, f1) * (1.0 - cut), nt = mix(iceNight(r), 0.80, rib), clods = smoothstep(0.56, 0.72, caveNoise(p * 2.7 + 9.0) * 0.6 + caveNoise(p * 6.3) * 0.4) * (1.0 - pack);
     wn = normalize(mix(wn, vec3(-g.x * 1.5, 0.55, -g.y * 1.5) + vec3((d1.r - 0.5) * 0.8, 0.0, (d1.g - 0.5) * 0.8), max(s1, s2 * 0.8))); wn = normalize(wn + vec3(d1.r - 0.5, 0.0, d1.g - 0.5) * 0.22 * top);
     // seldom a crack, where a slab leans out: it wanders in from the edge, forks, and ends; light from below in it, snow on the lip it left
     float on = smoothstep(0.64, 0.72, caveNoise(p * 0.11 + 14.0)), c1 = r - 1.5 - (caveNoise(p * 0.40) - 0.5) * 2.6 - (caveNoise(p * 2.1) - 0.5) * 0.34 - (caveNoise(p * 6.0) - 0.5) * 0.09, c2 = c1 + (caveNoise(p * 0.55 + 31.0) - 0.44) * 1.8, hw = 0.15 * smoothstep(0.32, 0.72, caveNoise(p * 0.7 + 3.0)) * on, h2 = hw * 0.55 * smoothstep(0.35, 0.6, caveNoise(p * 0.8 + 50.0));
     float k1 = smoothstep(hw, hw * 0.6, abs(c1)) * step(0.015, hw), k2 = smoothstep(h2, h2 * 0.5, abs(c2)) * step(0.015, h2), cr = max(k1, k2), lee = smoothstep(0.16, 0.0, abs(c1 - hw - 0.07)) * step(0.015, hw) * (1.0 - cr);
-    gVein = vec3(0.004, 0.105, 0.145) * cr * (0.35 + 0.9 * smoothstep(-hw, hw, c1)) * smoothstep(0.02, 0.12, hw) + vec3(0.003, 0.022, 0.040) * max(s1, s2 * 0.7) * iceNight(r);
-    return c * (0.34 + 0.86 * smoothstep(0.05, 1.0, dot(wn, vec3(-0.47, 0.83, -0.30)))) * iceNight(r) * (1.0 - 0.85 * cr) * (1.0 - 0.38 * clamp(under, 0.0, 1.0)) * (1.0 + 0.45 * rim + 0.12 * top + 0.5 * lee); }
+    gVein = vec3(0.004, 0.105, 0.145) * cr * (0.35 + 0.9 * smoothstep(-hw, hw, c1)) * smoothstep(0.02, 0.12, hw) + vec3(0.004, 0.090, 0.125) * max(s1, s2 * 0.7) * mix(0.35, 1.0, smoothstep(0.4, 0.7, caveNoise(p * 0.9 + 17.0)));
+    float cr0 = rib * smoothstep(0.80, 0.97, gCrest + (caveNoise(p * 2.1) - 0.5) * 0.10);      // the crest: the one bright line on it
+    return c * (0.30 + 0.92 * smoothstep(0.05, 1.0, dot(wn, vec3(-0.47, 0.83, -0.30)))) * nt * (1.0 + 0.30 * cr0 + 0.16 * pack * (0.4 + q) - 0.20 * clods) * (1.0 - 0.85 * cr) * (1.0 - 0.38 * clamp(under, 0.0, 1.0)) * (1.0 + 0.45 * rim + 0.12 * top + 0.5 * lee); }
   float iceTop(vec2 q) { float d = -caveField(q).r; vec2 g = iceUp(q); float c = iceCut(g, q + g * d); return iceClear(q, mix(c * uWallH * 1.03, iceSwell(q, d), smoothstep(0.4, mix(2.2, 4.2, c), d))); }`;
