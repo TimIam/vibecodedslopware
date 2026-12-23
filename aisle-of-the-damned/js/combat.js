@@ -106,7 +106,7 @@ export function aurasOn(w, f) {
   const out = [];
   for (const a of f.auras) if (!a.radius) out.push(a);
   for (const e of w.entities) {
-    if (!e.alive || e.team !== f.team) continue;
+    if (!e.auras.length || !e.alive || e.team !== f.team) continue;
     for (const a of e.auras) if (a.radius && (e === f || dist(e, f) <= a.radius * (e.powers?.auraRadius || 1))) out.push(a);
   }
   return out;
@@ -555,8 +555,9 @@ export function lose(w, f) {
   }
 }
 
+const grazing = e => !!e.def?.livestock && e.autoTarget == null;      // a cow or a sheep nobody has hurt: no foe to mind
 function leapAway(w, f, distance) {
-  const foes = w.entities.filter(e => e.alive && isEnemy(f, e) && !e.isPet);
+  const foes = w.entities.filter(e => e.alive && isEnemy(f, e) && !e.isPet && !grazing(e));
   let dx = 0, dy = 0;
   if (foes.length) {
     const near = foes.reduce((a, b) => (dist(a, f) < dist(b, f) ? a : b));
@@ -1053,7 +1054,7 @@ export function overrideCooldown(w, f, tgt) {
 }
 // The Velvet Rope: a line across the way, in front of the bouncer, square to whoever it is facing down.
 function plantRope(w, f, rope) {
-  const foe = byId(w, f.autoTarget) || w.entities.filter(e => e.alive && isEnemy(f, e)).sort((a, b) => dist(a, f) - dist(b, f))[0];
+  const foe = byId(w, f.autoTarget) || w.entities.filter(e => e.alive && isEnemy(f, e) && !grazing(e)).sort((a, b) => dist(a, f) - dist(b, f))[0];
   let dx = foe ? foe.x - f.x : 1, dy = foe ? foe.y - f.y : 0;
   const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
   const ahead = Math.min(rope.ahead, foe ? l / 2 : rope.ahead);

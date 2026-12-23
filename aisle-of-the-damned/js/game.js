@@ -633,7 +633,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     const pvp = G.char.ruleset === 'pvp', mult = pvp ? I.PVP.dropMult : 1, r = G.r;
     const rank = m.boss || m.rare ? 'boss' : m.champion ? 'champion' : 'normal';     // a rare drops like a boss
     const out = [], L = m.def;
-    if (L.livestock) { const [use, p] = L.drops; return r() < p * mult ? [I.makeMat(I.matOf(use, use === 'string' ? 0 : I.tierOf(m.level)), 1 + (r() < 0.3 ? 1 : 0))] : []; }
+    if (L.livestock) { const [use, p] = L.drops; return r() < p * mult ? [I.makeMat(I.matOf(use, I.tierOf(m.level)), 1 + (r() < 0.3 ? 1 : 0))] : []; }
     const goods = (m.def.goods || []).filter(g => D.GOODS[g]);
     if (goods.length && r() < Math.min(1, (m.boss ? 1 : 0.55) * mult)) out.push(D.makeGood(goods[Math.floor(r() * goods.length)], 1 + (r() < 0.35 ? 1 : 0) + (m.boss ? 2 : 0)));
     const res = I.rollLoot({ monsterLevel: m.level, monsterRank: m.dungeon && rank === 'normal' ? (r() < 0.3 ? 'champion' : 'normal') : rank, ruleset: G.char.ruleset, rng: r, forClass: r() < 0.6 ? G.char.cls : undefined });
@@ -2477,7 +2477,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
       return;
     }
     // ---- AI
-    const hostileNear = () => Wd.ents.filter(o => o.alive && o.kind === 'monster' && o.team !== h.team && o.autoTarget != null && !o.def?.livestock && Math.hypot(o.x - h.x, o.z - h.z) < 16).sort((a, b) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(b.x - h.x, b.z - h.z))[0];
+    const hostileNear = () => Wd.ents.filter(o => o.alive && o.kind === 'monster' && o.team !== h.team && o.autoTarget != null && !(o.def?.livestock && o.bolt) && Math.hypot(o.x - h.x, o.z - h.z) < 16).sort((a, b) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(b.x - h.x, b.z - h.z))[0];
     G.haz?.step(dt);
     for (const e of [...Wd.ents]) {
       if (!e.alive || e === h || e.puppet) continue;

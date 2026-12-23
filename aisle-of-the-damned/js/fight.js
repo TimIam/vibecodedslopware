@@ -436,7 +436,7 @@ export function stepMonster(w, m, dt, move, hooks = {}) {
 // turns on whoever did it; a sheep bolts first, and butts only when it is caught up with. The rest of the herd scatters.
 function stepStock(w, m, dt, move) {
   const K = m.def, by = m.provokedBy != null ? C.byId(w, m.provokedBy) : null; m.provokedBy = null;
-  const away = (o, secs) => { m.bolt = { x: o.x, z: o.z, until: w.t + secs, turn: (w.rng() - 0.5) * 1.1 }; m.graze = false; };
+  const away = (o, secs) => { m.bolt = { x: o.x, z: o.z, until: w.t + secs, turn: (w.rng() - 0.5) * 1.1 }; m.graze = false; m.swingAt = Math.max(m.swingAt || 0, w.t + secs); };      // no butting while it runs
   let tgt = m.autoTarget != null ? C.byId(w, m.autoTarget) : null;
   if (!tgt && by?.alive && by.team !== m.team) {
     tgt = by; if (K.nerve === 'run') away(by, 2.6);
@@ -470,9 +470,10 @@ function stepStock(w, m, dt, move) {
   if (!m.stroll) return;
   const [x, z] = m.stroll, d = Math.hypot(x - m.x, z - m.z);
   if (d < 0.25 || w.t > m.strollEnd) { m.stroll = null; m.strollAt = w.t + 5 + w.rng() * 11; m.graze = w.rng() < 0.75; navReset(m); return; }
+  if (C.isImmobile(w, m)) return;
   const want = Math.atan2(x - m.x, z - m.z), turn = Math.atan2(Math.sin(want - m.face), Math.cos(want - m.face)), k = 2.2 * dt;
   m.face += Math.max(-k, Math.min(k, turn)); if (Math.abs(turn) > 0.7) return;      // an animal that size comes round first
-  const s = Math.min(d, K.walk * dt), x0 = m.x, z0 = m.z; move(m, (x - m.x) / d * s, (z - m.z) / d * s);
+  const s = Math.min(d, K.walk * C.moveSpeed(w, m) / (m.speed || 4) * dt), x0 = m.x, z0 = m.z; move(m, (x - m.x) / d * s, (z - m.z) / d * s);
   if (Math.hypot(m.x - x0, m.z - z0) < s * 0.3) m.strollEnd = Math.min(m.strollEnd, w.t + 0.5);
 }
 // Drop the fight and walk home at full health, untouchable (the leash, and a chase that cannot get through).

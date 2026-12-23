@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as W from '../js/world.js';
+import * as I from '../js/items.js';
 import * as F from '../js/fight.js';
 import * as C from '../js/combat.js';
 import { buildZone, fieldFree, EYES } from '../js/zone.js';
@@ -40,7 +41,12 @@ test('herds: on the farms and downs only, on open ground, never in MONSTERS', ()
     const kinds = new Set(herds.map(c => c.members[0].def)); assert.deepEqual([...kinds].sort(), ['cow', 'sheep']); assert.ok(herds.length > 30, `${z.id}: ${herds.length} herds`);
     for (const c of herds) { assert.ok(c.members.length >= 2); for (const m of c.members) assert.ok(fieldFree(buildZone(z.id), m.x, m.z, 0.6)); }
   }
-  for (const id of ['cow', 'sheep']) { assert.ok(!W.MONSTER[id]); assert.equal(W.creature(id).id, id); }
+  for (const id of ['cow', 'sheep']) { assert.ok(!W.MONSTER[id]); assert.equal(W.creature(id).id, id); for (let t = 1; t <= 2; t++) assert.equal(I.MATERIALS[I.matOf(W.LIVESTOCK[id].drops[0], t)].source, 'drop', 'the server grants it to anybody'); }
+});
+test('no two monsters of a camp stand in one spot, and none of the new ones in a pond', () => {
+  let twins = 0;
+  for (const z of W.ZONES) { const f = buildZone(z.id); for (const c of f.camps) { c.members.forEach((m, i) => { if (c.members.some((o, j) => j < i && far(o, m) < 0.3)) twins++; }); if (c.fill) for (const m of c.members) assert.ok(f.ponds.every(p => far(p, m) > p.r * 1.25), z.id); } }
+  assert.ok(twins < 60, twins + ' pairs');
 });
 
 const world = () => { const w = F.newWorld(5), h = F.makeHero(w, 'butcher', { x: 0, z: 0 }), mv = (e, dx, dz) => { e.x += dx; e.z += dz; }; return { w, h, run(list, s) { for (let i = 0; i < s * 20; i++) { for (const m of list) F.stepMonster(w, m, 0.05, mv); w.fx.length = 0; F.stepWorld(w, 0.05); } } }; };
@@ -55,6 +61,15 @@ test('a cow that is hit fights back and its herd scatters; a sheep bolts first, 
   assert.equal(cow.autoTarget, h.id); assert.equal(mate.autoTarget, null); assert.ok(mate.x > 7, 'the other one ran: ' + mate.x);
   run([cow, mate], 6); assert.ok(h.hp < h.maxHp, 'it butted');
   h.z = 38; C.dealDamage(w, h, sheep, 1, { school: 'physical', direct: true }); run([sheep], 2); assert.ok(far(sheep, h) > 8, 'it bolted: ' + far(sheep, h)); run([sheep], 7); assert.ok(far(sheep, h) < 4, 'and came back for it: ' + far(sheep, h));
+});
+test('a rooted cow stays put; leaping back minds the monster and not the cow; a sheep does not butt on the run', () => {
+  let moved = 0;
+  for (let i = 0; i < 12; i++) { const { w, h, run } = world(), cow = F.makeMonster(w, W.LIVESTOCK.cow, { x: 3, z: 0, level: 3, camp: 1 }); cow.strollAt = 0; cow.face = i; C.applyCC(w, h, cow, { kind: 'root', duration: 8 }); assert.ok(C.hasCC(w, cow, 'root')); run([cow], 1.5); if (Math.hypot(cow.x - 3, cow.z) > 0.01) moved++; }
+  assert.equal(moved, 0);
+  { const { w, run } = world(), s = F.makeHero(w, 'stocker', { x: 0, z: 0, level: 30 }), rat = F.makeMonster(w, W.MONSTERS[0], { x: 5, z: 0, level: 3, camp: 3 }), cow = F.makeMonster(w, W.LIVESTOCK.cow, { x: -3, z: 0, level: 3, camp: 1 });
+    s.resource = s.maxResource; const r = C.useAbility(w, s, 'back_stock', rat.id); assert.ok(r.ok, r.reason); run([cow], 1.5); assert.ok(s.x < -6, 'away from the monster, over the cow: ' + s.x); }
+  const { w, h, run } = world(), sheep = F.makeMonster(w, W.LIVESTOCK.sheep, { x: 1.8, z: 0, level: 3, camp: 2 });
+  C.dealDamage(w, h, sheep, 1, { school: 'physical', direct: true }); run([sheep], 1.5); assert.equal(h.hp, h.maxHp);
 });
 test('in the game: a herd wakes, a kill pays a little XP, no coins, a hide to skin, and it comes back', async () => {
   const G = createGame({ seed: 11 }); await G.start({ name: 'Herder', race: 'hearthfolk', cls: 'butcher', ruleset: 'pve' }); G.popup = null;

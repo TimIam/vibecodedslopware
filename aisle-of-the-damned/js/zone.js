@@ -36,7 +36,7 @@ export { PLAZA_R, CAPITAL_R };
 export const HALF = FIELD_HALF;             // a field spans [-HALF, HALF] on x and z
 // How much of everything a field holds, per km² of field outside the plaza or city (champions: per zone).
 // How near the packs between the camps let you come [m] (a camp's own monsters: 9, or 12 for one that shoots): seen from above
-// the screen ends 10 to 12 m from the hero, so these are on it well before they mind. By a road they mind least.
+// the screen ends 10 to 12 m from the hero, so these are on it well before they mind. By a road, and in the first zones, they mind least.
 export const EYES = { road: 5.5, wild: 7.5 };
 // fill: packs added last of all between the camps and along the roads (Tim, 2026-12-23: the world feels a little empty).
 export const DENSITY = { camps: 400, nodes: 120, decor: 240, champions: 8, fill: 1050 };
@@ -587,11 +587,11 @@ export function buildZone(zoneId) {
     const off = (list, x, zz, d) => !list.some(p => Math.hypot(p.x - x, p.z - zz) < d);
     const spots = out.pois.filter(p => p.spot).map(p => ({ x: p.spot[0], z: p.spot[1] })), rare = out.rares.flatMap(r => r.spots.map(([x, z]) => ({ x, z })));
     let fid = 20000;
-    const put = (x, zz, gap, eye = EYES.wild) => {
+    const put = (x, zz, gap, eye = lo < 4 ? EYES.road : EYES.wild) => {
       if (!campOk(x, zz, 9) || campGrid.nearest(x, zz, gap) < gap || start && !off([start], x, zz, 26) || !off(far, x, zz, 22) || !off(out.worldBosses, x, zz, 34) || !off(rare, x, zz, 18) || !off(spots, x, zz, 15) || !off(out.npcs, x, zz, 16)) return false;
       const u = band(x, zz), [def, lv] = pickDef(u, null, rf), room = eye + 0.7, n = 1 + Math.floor(rf() * (lo < 4 ? 1.7 : 2.5 + 0.8 * u)), a0 = rf() * 6.28;
-      const at = Array.from({ length: n }, (_, k) => ({ def: def.id, level: lv, x: x + (n > 1 ? Math.cos(a0 + k * 2.1) * 2.1 : 0), z: zz + (n > 1 ? Math.sin(a0 + k * 2.1) * 2.1 : 0) }))
-        .filter(m => fieldFree(out, m.x, m.z, 0.8) && dry(m.x, m.z, 2) && !roads.on(m.x, m.z, room) && nodeGrid.nearest(m.x, m.z, 6) >= 6);
+      const at = Array.from({ length: n }, (_, k) => ({ def: def.id, level: lv, x: x + (n > 1 ? Math.cos(a0 + k * 6.283 / n) * 2.1 : 0), z: zz + (n > 1 ? Math.sin(a0 + k * 6.283 / n) * 2.1 : 0) }))
+        .filter(m => fieldFree(out, m.x, m.z, 0.8) && dry(m.x, m.z, 2) && out.ponds.every(p => Math.hypot(p.x - m.x, p.z - m.z) > p.r * 1.25 + 0.5) && !roads.on(m.x, m.z, room) && nodeGrid.nearest(m.x, m.z, 6) >= 6);
       if (!at.length) return false;
       addCamp(fid++, x, zz, at, { fill: true, eye });
       return true;
@@ -623,6 +623,8 @@ export function buildZone(zoneId) {
       addCamp(hid++, x, zz, at, { herd: true, fill: true }); i++;
     }
   }
+  // a fourth in a ring of three used to stand inside the first: it takes the middle
+  for (const c of out.camps) c.members.forEach((m, i) => { if (c.members.some((o, j) => j < i && Math.hypot(o.x - m.x, o.z - m.z) < 0.3) && fieldFree(out, c.x, c.z, 0.6) && !c.members.some(o => o !== m && Math.hypot(o.x - c.x, o.z - c.z) < 1)) { m.x = c.x; m.z = c.z; } });
   zoneCache.set(zoneId, out);
   return out;
 }
