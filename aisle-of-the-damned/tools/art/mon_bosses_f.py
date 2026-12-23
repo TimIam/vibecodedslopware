@@ -178,7 +178,7 @@ def boss_liquidator(m):
         for t, in_ in SEC:
             r_ = .78 + .34 * t ** 1.3 + hn * .3 * t ** 3; p = V((math.sin(a) * r_, .3 + math.cos(a) * r_ * .62 + .1 * t + .2 * hn * t ** 3, 3.08 + (pk + .04) * (t - .22 * hn * max(0, t - .62) ** 1.5)))
             k = min(1, rb_(t)); p = p + (d_ * (.034 * k * (1 - .5 * t)) if in_ == 0 else -d_ * th * in_ if in_ == 1 else -d_ * th * .5); vs.append(p)
-            c = mix(BLD2, BLD, t) if in_ == 1 else mix(GLDD, GLD, .7) if in_ == .5 else mix(INK if t < .3 else INK2, BLD, min(1, max(ease((t * pk - .16) / .42), .85 * k * ease((t - .1) / .3)))); vc.append(list(c))
+            c = mix(BLD2, BLD, t) if in_ == 1 else mix(GLDD, GLD, .7) if in_ == .5 else mix(INK if t < .3 else INK2, mix(BLD, BLD3, max(0, t * pk - .5)), min(1, max(ease((t * pk - .1) / .34), k * ease((t - .05) / .25)))); vc.append(list(c))
     ns_ = len(SEC); fs = [[i * ns_ + j, (i + 1) * ns_ + j, (i + 1) * ns_ + j + 1, i * ns_ + j + 1] for i in range(NK) for j in range(ns_ - 1)]
     o_ = sum((vs[x_] for x_ in fs[NK // 2 * (ns_ - 1)]), Vector()) / 4; q_ = fs[NK // 2 * (ns_ - 1)]
     if (vs[q_[1]] - vs[q_[0]]).cross(vs[q_[2]] - vs[q_[0]]).dot(o_ - V((0, 0, o_.z))) < 0:

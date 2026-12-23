@@ -346,8 +346,8 @@ def boss_doorbuster(m):
             m.ell(e, (.07, .06, .085), SKN[(3, 0)[s > 0]], gp, fuse=None, mat=SK, sub=1)
             for i in range(4):
                 z = z_ - .085 + .066 * i; rings4(m, [HD(.86 * s, .47, z), HD(.95 * s, .4, z), HD(.93 * s, .24, z)], [.036, .042, .026], [SKN[(3, 0)[s > 0]], light(SKN[(3, 0)[s > 0]], .15)], gp, SK, HF.d(0, 0, 1), n=3)
-        hump(m, (.26 * s, .44, 1.44), (.46 * s, -.34, 1.5), (.75 * s, 0, -.6), .3, .33, cc_, dark(cc_, .6), 'mchest', bow=.05)
-        hump(m, (.42 * s, .62, 1.32), (.46 * s, .58, 2.12), (.35 * s, 1, .1), .36, .3, (C('#9a5a34'), C('#7a3f5c'))[s > 0], CREAM, 'mchest')
+        hump(m, (.26 * s, .44, 1.44), (.46 * s, -.34, 1.5), (.75 * s, 0, -.6), .3, .33, light(cc_, .22), CREAM, 'mchest', bow=.05)
+        hump(m, (.42 * s, .62, 1.32), (.46 * s, .58, 2.12), (.35 * s, 1, .1), .36, .3, (C('#c07a3e'), C('#a8527c'))[s > 0], CREAM, 'mchest')
     # its own two sleeves are one big warm colour, so that from above there is one animal and not twenty people
     SLV = C('#eba233')
     for s, L in ((1, 'L'), (-1, 'R')):
