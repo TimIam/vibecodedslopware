@@ -8,6 +8,7 @@
 //   aotd_lit       paint with some light of its own: a face behind ice
 //   aotd_rime      freezer frost: furry, white, sparkling, never grey
 //   flick_<hex>    a freezer lamp on its way out: steady, then a fit of blinking. Its paint is its colour, so one lamp can run from white to blue
+// Paint alpha below 1 makes it milk (0.5 = none to see through); a window can fade into it.
 // The paint says how thick clear ice is: pale = a window, blue = you look through a hand's breadth of it, white = frost.
 // Every edge of the deep and the clear ice is worn round and chipped here: the corner normals say where the edges are.
 // material.iceHang (js/monanim.js) 0..1: it hangs from the roof and is as dark as the stalactites round it.
@@ -34,6 +35,7 @@ const BEVEL = `{
   normal = normalize(normal + 0.16 * iG + 0.34 * iB2);       // not glass out of a mould: it was hacked, it melted and it froze again
 }`;
 const CLEAR = `{
+  float iMk = saturate((1.0 - diffuseColor.a / max(opacity, 0.01)) * 2.0); iMk = smoothstep(0.0, 1.0, iMk * (0.78 + 0.5 * iceN(vIceP * 7.0 + 2.0)));      // paint alpha 1 .. 0.5: from clear to milk
   float iA2, iLum = dot(diffuseColor.rgb, vec3(0.333)), iTh = smoothstep(0.45, 0.96, 1.0 - diffuseColor.r / max(0.02, diffuseColor.b));              // painted white (a bevel, a crack) it is frost, not glass
   vec3 iV = normalize(vViewPosition); float iF = pow(1.0 - saturate(dot(normal, iV)), 1.7);
   vec3 iQ = vIceP * 6.0 + normal * 0.5;                                   // leans with the view: the cracks lie under the surface
@@ -46,8 +48,9 @@ const CLEAR = `{
   float iD2 = iceN(iQ * 0.45 + 11.0);
   outgoingLight += iL * iTh * mix(vec3(0.03, 0.16, 0.36), vec3(0.34, 0.72, 0.95), iD2 * iD2) * 0.42 + vec3(0.75, 0.93, 1.0) * iL * iEdge * (0.25 + 0.5 * iceN(vIceP * 26.0));      // thick ice holds light: blue in the deep of it, cloudy in places
   outgoingLight *= 1.0 - 0.62 * uIceHang;
+  outgoingLight = mix(outgoingLight, iL * (diffuseColor.rgb * 0.6 + vec3(0.17, 0.36, 0.5)) * (0.82 + 0.4 * iD2 + 0.35 * iW + 0.25 * iC) + iL * vec3(0.5, 0.8, 0.98) * (0.3 * iF + 0.35 * iEdge + 0.12 * iB), 0.92 * iMk);
   iA2 = 0.5 * smoothstep(0.62, 1.0, iLum) + (0.66 + 0.2 * iD2) * iTh + 0.32 * iEdge;
-  diffuseColor.a = clamp(uIceA + iA2 + 0.62 * iF + 0.16 * iC + 0.1 * iW + 0.3 * iB, 0.0, 0.97) * opacity;
+  diffuseColor.a = clamp(uIceA + iA2 + 0.62 * iF + 0.16 * iC + 0.1 * iW + 0.3 * iB + 0.9 * iMk, 0.0, 0.985) * opacity;
   if (diffuseColor.a < 0.03) discard;
 }`;
 const DEEP = `{
