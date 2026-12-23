@@ -51,7 +51,7 @@ const PARS = /* glsl */`
   float fungDither(vec2 s) { return fract(52.9829189 * fract(dot(s, vec2(0.06711056, 0.00583715)))); }`;
 
 // what is too far to matter through the haze is not drawn: every chunk is remembered with how far it shows on the ground
-const SHOW = { stud: 26, bracket: 26, mound: 24, pebbles: 18, fan: 26, tiny0: 20, tiny1: 20, pod: 20, seam: 20, pins: 28, lip: 32, brow: 32, bells: 40, puffs: 30, coral: 30, trio: 30, parcels: 30, drape: 32, hang: 32, roots: 28, cords: 36, lantern: 38, shaft: 40, shelves: 38 };
+const SHOW = { stud: 26, bracket: 26, mound: 24, pebbles: 18, fan: 26, tiny0: 20, tiny1: 20, pod: 20, seam: 20, pins: 23, lip: 28, brow: 27, bells: 40, puffs: 30, coral: 30, trio: 30, parcels: 30, drape: 32, hang: 32, roots: 28, cords: 36, lantern: 38, shaft: 40, shelves: 34 };
 function watch(ctx) {
   if (ctx.far) return;
   const make = ctx.instances; ctx.far = []; ctx.see = (m, name) => { ctx.far.push({ m, s: m.boundingSphere || m.geometry.boundingSphere, d: SHOW[name] || 50 }); return m; };
@@ -123,7 +123,7 @@ function flesh(ctx, opts = {}) {
     float sw = transformed.y; transformed.x += sin(uTimeC * 0.9 + fo.x + sw * 0.6) * 0.008 * sw * ${opts.hang ? 'sw * 1.6' : 'sw'}; transformed.z += cos(uTimeC * 0.7 + fo.y + sw * 0.5) * 0.007 * sw * sw;
     ${opts.tiny ? 'transformed *= 0.82 + 0.3 * vNear;' : ''}
     ${opts.wall ? `transformed *= mix(1.0, ${n(opts.wall)}, ${opts.free ? 'uCut * smoothstep(0.32, -0.05, dot(fn, uCam))' : '1.0 - smoothstep(0.45, 0.95, caveCut(fn, fo))'});` : ''}
-    ${opts.trim ? 'vCutH = isOrthographic ? caveCut(fn, fo) * uWallH - 0.1 : 99.0; if (vCutH > uWallH - 0.3) vCutH = 99.0;' : ''} ${opts.moss ? 'if (!isOrthographic) transformed *= smoothstep(1.2, 1.9, distance(cameraPosition.xz, fo));' : ''} ${opts.small ? 'transformed *= smoothstep(0.9, 1.4, fungPath(fo)); if (!isOrthographic && distance(cameraPosition.xz, uHero.xy) > 0.7) transformed *= smoothstep(2.2, 3.0, distance(cameraPosition.xz, fo));' : ''}
+    ${opts.trim ? 'vCutH = isOrthographic ? caveCut(fn, fo) * uWallH - 0.1 : 99.0; if (vCutH > uWallH - 0.3) vCutH = 99.0;' : ''} ${opts.moss ? 'if (!isOrthographic) transformed *= smoothstep(0.0, 0.15, distance(cameraPosition.xz, fo) - (distance(cameraPosition.xz, uHero.xy) > 0.7 ? 3.4 : 1.5));' : ''} ${opts.small ? 'transformed *= smoothstep(1.10, 1.25, fungPath(fo)); if (!isOrthographic && distance(cameraPosition.xz, uHero.xy) > 0.7) transformed *= smoothstep(2.5, 2.7, distance(cameraPosition.xz, fo));' : ''}
     ${opts.high ? 'transformed *= step(0.98, caveCut(fn, fo)); if (!isOrthographic && distance(cameraPosition.xz, uHero.xy) > 0.7) transformed *= smoothstep(2.7, 3.3, distance(cameraPosition.xz, fo));' : ''}`;
   const m = ctx.material({ surface: opts.surface || 'srfw_mushroom_cap', key, cut: !!opts.cut, uniforms: U, vertex,
     pars: `${PARS}\n#ifdef attribute\n attribute vec3 aG; attribute vec4 aC;\n#endif\n varying vec3 vG, vHueA, vHueB; varying vec2 vFo; varying float vNear, vBr, vDist, vBig, vCapU, vCutH, vCalm, vGone;${opts.moss ? '\n varying vec2 vSt;' : ''}`,
@@ -153,7 +153,7 @@ ${opts.veil ? `{ float ab = step(0.5, uCut), v = fungVeil(vCave, ab, mix(${n(opt
   return (ctx.parts[key] = m);
 }
 // (a shape is made once and kept: leaving the dungeon frees it on the card, coming back sends it up again)
-const SHAPES = new Map(), shape = (ctx, name, make) => { let g = SHAPES.get(name); if (!g) { const s = make(); SHAPES.set(name, g = s.geometry()); g.userData.beads = s.beads; } return ctx.keep(g); };
+const SHAPES = new Map(), shape = (ctx, name, make) => { if (ctx.low) name += ' low'; let g = SHAPES.get(name); if (!g) { Geo.detail(ctx.low ? 0.6 : 1); const s = make(); Geo.detail(1); SHAPES.set(name, g = s.geometry()); g.userData.beads = s.beads; } return ctx.keep(g); };
 const grow = (ctx, make, opts, more = {}) => [{ geometry: shape(ctx, make.name, () => make(rng(11))), material: flesh(ctx, opts), ...more }];
 
 // ------------------------------------------------------------------ ground, rock and roof
@@ -356,7 +356,7 @@ function build(ctx) {
   // ---- along the top of the walls: rolls of moss and roots that hang over the line where rock meets roof, with veils of threads between them
   { const drape = [], hang = [], brows = [], bell = [], head = (X, Z, gx, gz) => Math.min(roofAt(X + gx * 0.5, Z + gz * 0.5), roofAt(X + gx * 1.1, Z + gz * 1.1), roofAt(X + gx * 0.8 - gz, Z + gz * 0.8 + gx), roofAt(X + gx * 0.8 + gz, Z + gz * 0.8 - gx));
     cells(3, (x, z, k) => { const v = floor.rock[k]; if (v < 0 || v > 1.4) return; const [X, Z, gx, gz] = onWall(x, z); if ((!gx && !gz) || inBoss(X, Z, 1.15)) return;
-      if (!brows.some(b => Math.hypot(b.x - X, b.z - Z) < 3.1) && wn(X / 5, 60, Z / 5) > -0.16 && !floor.lights.some(l => Math.hypot(l.x - X, l.z - Z) < 1.5)) { const d = Math.max(...[-0.8, 0, 0.8].map(q => fold(X - gz * q, 0.82, Z + gx * q))), top = head(X, Z, gx, gz) - 0.2; brows.push({ x: X + gx * (d - 0.06), z: Z + gz * (d - 0.06), y: Math.min(3.0 + r() * 1.6, top), rot: Math.atan2(gx, gz) + (r() - 0.5) * 0.25, s: 0.85 + r() * 0.35, k: r() < 0.6 ? 0 : 1 }); }
+      if (!brows.some(b => Math.hypot(b.x - X, b.z - Z) < (low ? 5 : 3.1)) && wn(X / 5, 60, Z / 5) > -0.16 && !floor.lights.some(l => Math.hypot(l.x - X, l.z - Z) < 1.5)) { const d = Math.max(...[-0.8, 0, 0.8].map(q => fold(X - gz * q, 0.82, Z + gx * q))), top = head(X, Z, gx, gz) - 0.2; brows.push({ x: X + gx * (d - 0.06), z: Z + gz * (d - 0.06), y: Math.min(3.0 + r() * 1.6, top), rot: Math.atan2(gx, gz) + (r() - 0.5) * 0.25, s: 0.85 + r() * 0.35, k: r() < 0.6 ? 0 : 1 }); }
       else if (r() < (low ? 0.1 : 0.22) && !floor.lights.some(l => Math.hypot(l.x - X, l.z - Z) < 1.6) && !drape.some(b => Math.hypot(b.x - X, b.z - Z) < 2.4)) { const d = fold(X, 0.95, Z) + 0.12; drape.push({ x: X + gx * d, z: Z + gz * d, y: Math.min(4.5, 0.25 + Math.max(...[-0.8, 0, 0.8].map(q => roofAt(X + gx * d - gz * q, Z + gz * d + gx * q)))), rot: Math.atan2(gx, gz), s: 0.8 + r() * 0.5 }); } });
     cells(4, (x, z, k) => { const v = floor.rock[k]; if (v < 1 || inBoss(x, z, 1)) return; const top = roofAt(x, z), s = Math.min(1.7, (top - 2.5) / 2.5); if (s < 0.4) return;
       if (v > 1.5 && top > 5.6 && r() < 0.06 && !bell.some(b => Math.hypot(b.x - x, b.z - z) < 7) && !floor.props.some(p => /giant|umbrella|pillar/.test(p.name) && Math.hypot(p.x - x, p.z - z) < 4)) return bell.push({ x, z, y: top - 0.15, rot: r() * TAU, s: Math.min(1.25, (top - 2.9) / 2.7) * (0.9 + r() * 0.2) }); if (r() < (low ? 0.04 : 0.08)) hang.push({ x, z, y: top + 0.25, rot: r() * TAU, s }); });
