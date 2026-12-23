@@ -129,7 +129,7 @@ export function propMaterial(ctx, { inst = true, over = false } = {}) {
         if (abs(vL.x - ${T('bark').layer.toFixed(1)}) < 0.5) { float g1 = caveNoise(vec2(vU.x * 9.0, vU.y * 0.55) + 11.0), g2 = caveNoise(vec2(vU.x * 23.0, vU.y * 1.3)); c.rgb = mix(c.rgb, vec3(0.95), 0.55) * mix(0.50, 1.22, smoothstep(0.22, 0.68, g1 * 0.7 + g2 * 0.3)); n.xy *= 0.55; }      // long folds along a root, not scales
         diffuseColor.rgb *= c.rgb; gU = vU; gB = n.xy; gR = vL.z * (0.55 + 0.5 * n.z); gH = n.w; } else gR = vL.z;
       ${inst || over ? '' : 'if (vLo > 0.02 && vH > mix(40.0, 2.6 + caveNoise(vCave.xz * 3.0), smoothstep(0.1, 0.45, vLo))) discard;'}
-      if (vStump > 0.01) { float top = mix(7.0, vL.w > 3.5 ? -1.0 : abs(vL.w - 1.5) < 0.05 ? 1.0 : 0.55, vStump); if (vCave.y > top + 0.3 * caveHash(floor(gl_FragCoord.xy))) discard; if (!gl_FrontFacing) diffuseColor.rgb *= 0.12; }
+      if (vStump > 0.01) { float top = mix(7.0, vL.w > 3.5 ? -1.0 : abs(vL.w - 1.5) < 0.05 ? 1.35 : 0.55, vStump); if (vCave.y > top + 0.3 * caveHash(floor(gl_FragCoord.xy))) discard; if (!gl_FrontFacing) diffuseColor.rgb *= 0.12; }
       ${over ? 'if (uCut < 0.5 && length(vViewPosition) < 2.3 + 0.35 * caveHash(floor(gl_FragCoord.xy))) discard;' : 'if (uCut > 0.02 && vCave.y > 1.0) { float f0 = vL.w < 0.0 ? -vL.w : abs(vL.w - 1.5) < 0.05 ? 6.6 : 4.4, fd = smoothstep(f0 + 0.4, f0 + 1.7, vCave.y) * uCut; diffuseColor.rgb *= 1.0 - 0.9 * smoothstep(f0 - 1.8, f0 + 0.5, vCave.y) * uCut; if (fd > caveHash(floor(gl_FragCoord.xy)) * 0.98 + 0.01) discard; }'}
       gE = diffuseColor.rgb * max(vL.y, 0.0);`,
     late: /* glsl */`
