@@ -415,8 +415,7 @@ def lit(m, vs, fs, vc, bone, w=None, out=None):
     """A piece that shines by its paint. out: a way all its faces should look."""
     vs = [V(p) for p in vs]
     if out is not None:
-        f = fs[len(fs) // 2]
-        if (vs[f[1]] - vs[f[0]]).cross(vs[f[2]] - vs[f[0]]).dot(V(out)) < 0:
+        if sum((vs[f[1]] - vs[f[0]]).cross(vs[f[2]] - vs[f[0]]).dot(V(out)) for f in fs) < 0:
             fs = [f[::-1] for f in fs]
     raw(m, vs, fs, ONE, bone, LIT, vc=vc, thr=180, w=w); m.pieces[-1]['tint'] = 0.0; return m.pieces[-1]
 
@@ -998,7 +997,8 @@ def mon_clearance_mannequin(m):
     TW = {'body': T(0, 0.12, -0.03, -12, 0, 8), 'chest': R(-22, -10, 20), 'head': R(4, 30, -8), 'wig': R(50, 0, 0), 'armR': R(-20, 26, 0), 'club': R(-20, 0, 0), 'tag': R(-60, 0, 0), 'tag2': R(-30, 0, 0), '@L': T(0, 0.12, 0)}
     m.clip('hit', 0.38, lambda t: legs(m, merge(ST_, seq(t, [(0, {}), (0.14, TW, 'o'), (0.36, TW), (0.42, {**TW, 'head': R(-4, 78, 0), 'wig': R(-20, 0, 0)}), (0.58, {**TW, 'head': R(-4, 78, 0), 'tag': R(30, 0, 0)}), (0.75, {'body': T(0, 0.04, 0)}, 'o'), (1, {})]))), False)
     from mon_things import fall_apart
-    fall_apart(m, {'body': ((0.05, 0.12, 0.17), (84, 0, 24), 0.0), 'chest': ((-0.14, -0.42, 0.15), (-78, 0, -30), 0.05), 'head': ((0.62, -0.62, 0.17), (-84, 0, -24), 0.12), 'wig': ((0.98, -0.30, 0.09), (0, -78, 40), 0.2), 'armR': ((-0.55, -0.36, 0.07), (86, 0, 70), 0.08), 'foreR': ((-0.84, -0.3, 0.07), (170, 0, 160), 0.12), 'club': ((-0.62, -0.95, 0.09), (-50, 0, -70), 0.14),
+    lie = lambda a, b_: tuple(math.degrees(x) for x in V(a).normalized().rotation_difference(V(b_).normalized()).to_euler('XYZ'))
+    fall_apart(m, {'body': ((0.05, 0.12, 0.17), (84, 0, 24), 0.0), 'chest': ((-0.14, -0.42, 0.0), (-78, 0, -30), 0.05), 'head': ((0.62, -0.62, 0.04), (-84, 0, -24), 0.12), 'wig': ((0.98, -0.30, -0.02), (0, -78, 40), 0.2), 'armR': ((-0.55, -0.36, 0.0), (86, 0, 70), 0.08), 'foreR': ((-0.84, -0.3, -0.05), lie(r.d2[-1], (-0.75, -0.6, 0.03)), 0.12), 'club': ((-0.62, -0.95, 0.0), (-50, 0, -70), 0.14),
                     'legL': ((0.38, 0.05, 0.11), (86, 0, 70), 0.03), 'shinL': ((0.80, 0.42, 0.08), (86, 0, 10), 0.09), 'legR': ((-0.3, 0.3, 0.11), (86, 0, -50), 0.02), 'tag2': ((0.1, -0.95, 0.02), (90, 0, 20), 0.16)}, dur=1.25, wobble='chest')
     glow_clips(m, 'lampF', dict(idle=0.6, move=0.7, attack=lambda t: flare_up(t, 0.05, 0.2, 0.55, 0.9, 0.6, 1.3), hit=0.5, death=lambda t: 0.6 * (1 - 0.7 * bump(t, 0.6, 0.66, 0.72)) * (1 - seg(t, 0.78, 0.95))))
 
@@ -1113,7 +1113,7 @@ def mon_bargain_fiend(m):
     m.fin([K.p(x, y, 0) for x, y in edge], 0.012, dark(GOLDC, 0.6), 'deal', mat=PP); k = len(edge)
     for s_ in (1, -1):
         vs = [K.p(x * 0.99, y * 0.99, s_ * 0.0135) for x, y in edge] + [K.p(x * 0.8, y * 0.74, s_ * 0.0145) for x, y in edge] + [K.p(0, 0, s_ * 0.015)]
-        lit(m, vs, [[i, (i + 1) % k, k + (i + 1) % k, k + i] for i in range(k)] + [[k + i, k + (i + 1) % k, 2 * k] for i in range(k)], [C('#8a3c06')] * k + [C('#ffb020')] * k + [C('#ffe88a')], 'deal', out=K.d(0, 0, s_))
+        lit(m, vs, [[i, (i + 1) % k, k + (i + 1) % k, k + i] for i in range(k)] + [[k + i, k + (i + 1) % k, 2 * k] for i in range(k)], [C('#6a2c04')] * k + [C('#dc8c18')] * k + [C('#f0b848')], 'deal', out=K.d(0, 0, s_))
         words(m, Fr(K.p(0, 0, s_ * 0.0185), K.R.to_4x4() @ Matrix.Rotation(rad(-90 * s_), 4, 'X') if s_ > 0 else K.R.to_4x4() @ Matrix.Rotation(rad(90), 4, 'X') @ Matrix.Rotation(rad(180), 4, 'Y') @ Matrix.Rotation(rad(180), 4, 'Y')), '-90%', 0.1, C('#7a1408'), 'deal', PP, w=0.22)
     # ---- pyjamas: it only came down for a minute
     g4 = m.group('pj', voxel=0.016, tris=900); m.ell(Pc + V((0, 0, -0.01)), (0.18, 0.148, 0.12), PJ, 'body', fuse=g4, mat='srfw_canvas'); m.torus(Pc + r.u * 0.085, 0.142, 0.022, HATW, 'body', rot=(33, 0, 0), fuse=g4, mat='srfw_canvas')
@@ -1184,18 +1184,18 @@ def mon_shadow_shopper(m):
     m.alias = {'srfw_leather': M_, 'srfw_canvas': M_, 'srfw_skin': H_, 'srfw_iron': W_, 'srfw_paint_worn': W_, 'srfw_paper': H_}; m.cool = 0.02; m.hue = 0.05; m.ao = 0.4
     B0, C0, H0 = V((0, 0.02, 0.98)), V((0, 0.0, 1.22)), V((0, -0.04, 1.56)); Hc = V((0, -0.10, 1.74))
     m.bone('body', B0); m.bone('chest', C0, 'body'); m.bone('head', H0, 'chest'); m.bone('peak', Hc + V((0.02, 0.28, 0.09)), 'head'); m.bone('tail1', (0, 0.06, 0.82), 'body'); m.bone('tail2', (0, 0.16, 0.52), 'tail1'); m.bone('tail3', (0, 0.32, 0.3), 'tail2')
-    m.bone('ctop', C0, 'chest'); m.bone('cmid', B0, 'body')                 # the cloth itself: in the end it falls while nobody is left inside
+    m.bone('ctop', C0, 'chest'); m.bone('cmid', B0, 'body'); m.bone('t1c', (0, 0.06, 0.82), 'tail1'); m.bone('t2c', (0, 0.16, 0.52), 'tail2')                 # the cloth itself: in the end it falls while nobody is left inside
     speck = lambda p, f=8, s=5: float(vnoise(np.array([tuple(p)]), f, s)[0])
     # ---- a coat with nobody in it, running out before it reaches the floor
     g = m.group('coat', voxel=0.018, tris=1250, smooth=3)
     m.ell((0, 0.02, 1.36), (0.23, 0.155, 0.17), CLM, 'ctop', fuse=g, mat=M_); m.cap((0, 0.02, 1.02), (0, 0.02, 1.32), 0.15, 0.15, CLD, 'cmid', fuse=g, mat=M_); m.cap((0, -0.02, 1.44), Hc + V((0, 0.08, -0.1)), 0.13, 0.12, CLM, 'ctop', fuse=g, mat=M_)
-    m.tube([(0, 0.02, 1.02), (0, 0.05, 0.8), (0.02, 0.14, 0.54), (-0.02, 0.3, 0.32), (0.05, 0.52, 0.26), (0.12, 0.7, 0.33)], [0.15, 0.17, 0.14, 0.10, 0.055, 0.012], CLD, None, fuse=g, mat=M_, n=12, bones=['cmid', 'tail1', 'tail2', 'tail3', 'tail3', 'tail3'])
+    m.tube([(0, 0.02, 1.02), (0, 0.05, 0.8), (0.02, 0.14, 0.54), (-0.02, 0.3, 0.32), (0.05, 0.52, 0.26), (0.12, 0.7, 0.33)], [0.15, 0.17, 0.14, 0.10, 0.055, 0.012], CLD, None, fuse=g, mat=M_, n=12, bones=['cmid', 't1c', 't2c', 'tail3', 'tail3', 'tail3'])
     # the cloak: seven deep folds that start as shoulders and end as nothing much
     rnd = random.Random(12); NU = 42; rag = [rnd.random() for _ in range(NU)]; fold = lambda a, k=7: math.sin(k * a + 0.7 * math.sin(2 * a + 1))
     def cloak(a, v, off=0.0, cut=0.0):
         rx = _lerpk(v, (0.215, 0.24, 0.27, 0.335, 0.42, 0.50)); ry = _lerpk(v, (0.155, 0.19, 0.225, 0.29, 0.375, 0.44)); q = 0.07 * min(1, v * 1.6) * fold(a) + off
         return V(((rx + q) * math.cos(a), 0.03 + 0.17 * v * v + (ry + q) * math.sin(a), 1.47 - (1.12 - cut) * v))
-    cw_ = lambda v: _tw(('ctop', 'cmid', 'tail1', 'tail2'), v * 3.0)
+    cw_ = lambda v: _tw(('ctop', 'cmid', 't1c', 't2c'), v * 3.0)
     def ccol(a, v):                                                        # dust on the shoulders, night at the hem, and wear along every fold
         f = fold(a); p = cloak(a, v); c = mix(CL, CLM, min(1, v / 0.38)); c = mix(c, CLD, min(1, max(0, (v - 0.3) / 0.45)) ** 0.8)
         c = mix(c, CLD, (0.80 - 0.2 * v) * max(0, -f - 0.1) * min(1, v * 5)); c = mix(c, DUST, min(0.85, 0.66 * max(0, f - 0.25) ** 1.6 * (1 - 0.78 * v) * (0.7 + 0.8 * max(0, speck(p, 11, 2)))))
@@ -1235,11 +1235,11 @@ def mon_shadow_shopper(m):
         def bag(u, v, o=0.0, a0=a0, v0=v0, L=L, wd=wd, i=i):
             a = a0 + (u - 0.5) * wd * (1 - 0.12 * v); p = cloak(a, v0, 0.02 + o); d = V((math.cos(a), math.sin(a), 0)); return p + V((0, 0.10 * v * v, -L * v * (1 - 0.3 * abs(math.sin(u * 9 + i * 2)) * (v > 0.99)))) + d * (0.05 * math.sin(math.pi * min(1, v * 1.1)) * (0.4 + math.sin(math.pi * u)) + 0.012 * math.sin(u * 17 + i) * v)
         for k in (1, -1):
-            pc = shell(m, lambda u, v: bag(u, v, 0.0 if k > 0 else -0.012), 5, 3, V((math.cos(a0), math.sin(a0), 0)) * k, c, 'tail1', mat=M_, vc=lambda u, v: tuple(x * (0.16 + 0.8 * v ** 1.3) * (1 + 0.25 * math.sin(u * 11 + i)) * (1 if k > 0 else 0.5) for x in c)); pc['w'] = [_tw(('cmid', 'tail1', 'tail2'), 1.25 + 0.75 * (q % 4) / 3) for q in range(24)]
+            pc = shell(m, lambda u, v: bag(u, v, 0.0 if k > 0 else -0.012), 5, 3, V((math.cos(a0), math.sin(a0), 0)) * k, c, 'tail1', mat=M_, vc=lambda u, v: tuple(x * (0.16 + 0.8 * v ** 1.3) * (1 + 0.25 * math.sin(u * 11 + i)) * (1 if k > 0 else 0.5) for x in c)); pc['w'] = [_tw(('cmid', 't1c', 't2c'), 1.25 + 0.75 * (q % 4) / 3) for q in range(24)]
         if mk:
             mp = lambda x, y: (bag(0.5 + x / W0, 0.55 - y / L, 0.0), V((math.cos(a0), math.sin(a0), 0.1)).normalized()); n0 = len(m.pieces); sticker(m, mp, 0.085, 'tail1', col=C('#2f8f9c') if c is PINK else PINK, ink=VOID if c is PINK else PAPERW, edge=light(c, 0.4), k=8, mat=M_, off=0.012)
             for pc in m.pieces[n0:]:
-                pc['w'] = [{'tail1': 0.35, 'tail2': 0.65}] * len(pc['v'])
+                pc['w'] = [{'t1c': 0.35, 't2c': 0.65}] * len(pc['v'])
     # a barcode for a backbone
     v = 0.30; k = 0
     for h, w_ in ((0.012, 0.8), (0.03, 1.0), (0.01, 0.9), (0.018, 1.0), (0.04, 1.0), (0.01, 0.8), (0.014, 0.95), (0.03, 0.9), (0.01, 0.75), (0.022, 0.8), (0.012, 0.65), (0.028, 0.6)):
@@ -1362,12 +1362,11 @@ def mon_shadow_shopper(m):
     m.clip('hit', 0.36, lambda t: seq(t, [(0, {}), (0.22, {'body': T(0.05, 0.16, 0.03, -16, 10, -14), 'head': R(-14, -26, -10), 'armL': R(-6, -44, 0), 'foreL': R(-24, 0, 0), 'armR': R(-30, 30, 0), 'basket': R(-40, 0, 0), 'tail1': R(20, 0, 10), 'tail2': R(26, 0, 16), 'rc1': R(30, 0, 0), 'peak': R(-50, 0, 20)}, 'o'), (1, {})]), False)
     # ---- lets go of the basket, and is then only a coat that somebody dropped. The grin goes last
     LET = {'body': T(0.0, 0.10, 0.10, -12, 0, -8), 'chest': R(-10, 0, 0), 'head': R(-16, 14, 0), 'armL': R(-40, -46, 0), 'foreL': R(-30, 0, 0), 'armR': R(-24, 24, 0), 'peak': R(-30, 0, 0), 'tail1': R(8, 0, 0)}
-    bz = ct.z - 0.5 * h0; BK = {'basket': (b0 + V((-0.34, -0.16, 0.115 - bz)), (0, 0, -34))}
+    bz = ct.z - 0.5 * h0; BK = {'basket': (b0 + V((-0.34, -0.16, 0.022 - bz)), (0, 0, -34))}
     cl_ = lambda bn, z, s=1.0, dx=0.0, dy=0.0: (V((m.bones[bn][0].x + dx, m.bones[bn][0].y + dy, 0)) + V((0, 0, z)), (0, 0, 0), s)
-    zc = lambda v: 1.47 - 1.12 * v
     HEAP = land(m, {'body': (V((0, 0.02, 0.5)), (0, 0, 0)), 'chest': (V((0, 0, 0.6)), (0, 0, 0)),
-                    'ctop': cl_('ctop', C0.z - (zc(0) - 0.24), 1.0), 'cmid': cl_('cmid', B0.z - (zc(1 / 3) - 0.19), (1.12, 1.12, 1)), 'tail1': cl_('tail1', 0.82 - (zc(2 / 3) - 0.115), (1.15, 1.15, 1)), 'tail2': cl_('tail2', 0.52 - (0.35 - 0.02), (1.1, 1.1, 1)), 'tail3': cl_('tail3', 0.02, (1, 1, 0.3)),
-                    'head': (V((0.04, -0.02, 0.20)), (-46, 16, 14), 0.9), 'armL': (V((0.27, -0.02, 0.16)), (52, 0, 24)), 'foreL': (V((0.44, -0.26, 0.10)), (-8, -84, 16)), 'armR': (V((-0.26, 0.0, 0.15)), (-30, 30, 0)), 'foreR': (V((-0.42, -0.10, 0.07)), (-50, 10, 30)), **BK,
+                    'ctop': cl_('ctop', 0.115, (1.12, 1.12, 0.42)), 'cmid': cl_('cmid', 0.115, (1.18, 1.18, 0.36)), 't1c': cl_('t1c', 0.13, (1.2, 1.2, 0.34)), 't2c': cl_('t2c', 0.085, (1.15, 1.15, 0.34)), 'tail3': cl_('tail3', 0.02, (1, 1, 0.3)),
+                    'head': (V((0.04, -0.02, 0.085)), (-46, 16, 14), 0.9), 'armL': (V((0.27, -0.02, 0.16)), (52, 0, 24)), 'foreL': (V((0.44, -0.26, 0.10)), (-8, -84, 16)), 'armR': (V((-0.26, 0.0, 0.15)), (-30, 30, 0)), 'foreR': (V((-0.42, -0.10, 0.19)), (-50, 10, 30)), **BK,
                     'bt0': (V((-0.92, -0.80, 0.088)), (86, 0, 60)), 'bt1': (V((-0.30, -0.78, 0.10)), (0, 84, 200)), 'bt2': (V((-0.95, 0.12, 0.09)), (80, 0, -120)), 'rc1': (V((-0.62, 0.30, 0.03)), (0, 0, 20)), 'rc2': (V((-0.7, 0.62, 0.02)), (0, 0, 30)), 'rc3': (V((-0.8, 0.95, 0.02)), (0, 0, 10))})
     HEAP['peak'] = R(26, 0, 30)
     def dead(t):
