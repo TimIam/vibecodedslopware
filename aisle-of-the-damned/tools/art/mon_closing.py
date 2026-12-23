@@ -1179,7 +1179,8 @@ def mon_bargain_fiend(m):
 def mon_shadow_shopper(m):
     b(m); m.slim = True
     CL = C('#5c4468'); CLM = C('#3a2542'); CLD = C('#0b0711'); DUST = C('#b0a2ae'); RIM = C('#d2c4dc'); VOID = C('#07050d'); HAND = C('#d8d0c4'); BSK = C('#c02a9a'); PAP = C('#cfe6f4'); CY = C('#6cf4ff'); GLS = C('#12343f'); PLAS = C('#b9b2c6'); PINK = C('#c8488f')
-    CORE = C('#eaffff'); CYB = C('#3fdcf0'); DEEP = C('#075668'); ABYSS = C('#022028')
+    CORE = C('#eaffff'); CYB = C('#3fdcf0'); DEEP = C('#075668'); ABYSS = C('#022028'); VAL = C('#120a20'); RDG = C('#a295c4'); COOL = C('#6e74bc'); MAG = C('#b03a98')
+    ss = lambda x, a, b_: (lambda k: k * k * (3 - 2 * k))(max(0.0, min(1.0, (x - a) / (b_ - a))))
     M_ = 'srfw_cloth'; W_ = 'srfw_wax'; H_ = 'srfw_bone'
     m.alias = {'srfw_leather': M_, 'srfw_canvas': M_, 'srfw_skin': H_, 'srfw_iron': W_, 'srfw_paint_worn': W_, 'srfw_paper': H_}; m.cool = 0.02; m.hue = 0.05; m.ao = 0.4
     B0, C0, H0 = V((0, 0.02, 0.98)), V((0, 0.0, 1.22)), V((0, -0.04, 1.56)); Hc = V((0, -0.10, 1.74))
@@ -1187,7 +1188,7 @@ def mon_shadow_shopper(m):
     m.bone('ctop', C0, 'chest'); m.bone('cmid', B0, 'body'); m.bone('t1c', (0, 0.06, 0.82), 'tail1'); m.bone('t2c', (0, 0.16, 0.52), 'tail2')                 # the cloth itself: in the end it falls while nobody is left inside
     speck = lambda p, f=8, s=5: float(vnoise(np.array([tuple(p)]), f, s)[0])
     # ---- a coat with nobody in it, running out before it reaches the floor
-    g = m.group('coat', voxel=0.018, tris=1250, smooth=3)
+    g = m.group('coat', voxel=0.018, tris=700, smooth=3)
     m.ell((0, 0.02, 1.36), (0.23, 0.155, 0.17), CLM, 'ctop', fuse=g, mat=M_); m.cap((0, 0.02, 1.02), (0, 0.02, 1.32), 0.15, 0.15, CLD, 'cmid', fuse=g, mat=M_); m.cap((0, -0.02, 1.44), Hc + V((0, 0.08, -0.1)), 0.13, 0.12, CLM, 'ctop', fuse=g, mat=M_)
     m.tube([(0, 0.02, 1.02), (0, 0.05, 0.8), (0.02, 0.14, 0.54), (-0.02, 0.3, 0.32), (0.05, 0.52, 0.26), (0.12, 0.7, 0.33)], [0.15, 0.17, 0.14, 0.10, 0.055, 0.012], CLD, None, fuse=g, mat=M_, n=12, bones=['cmid', 't1c', 't2c', 'tail3', 'tail3', 'tail3'])
     # the cloak: seven deep folds that start as shoulders and end as nothing much
@@ -1196,10 +1197,11 @@ def mon_shadow_shopper(m):
         rx = _lerpk(v, (0.215, 0.24, 0.27, 0.335, 0.42, 0.50)); ry = _lerpk(v, (0.155, 0.19, 0.225, 0.29, 0.375, 0.44)); q = 0.07 * min(1, v * 1.6) * fold(a) + off
         return V(((rx + q) * math.cos(a), 0.03 + 0.17 * v * v + (ry + q) * math.sin(a), 1.47 - (1.12 - cut) * v))
     cw_ = lambda v: _tw(('ctop', 'cmid', 't1c', 't2c'), v * 3.0)
-    def ccol(a, v):                                                        # dust on the shoulders, night at the hem, and wear along every fold
-        f = fold(a); p = cloak(a, v); c = mix(CL, CLM, min(1, v / 0.38)); c = mix(c, CLD, min(1, max(0, (v - 0.3) / 0.45)) ** 0.8)
-        c = mix(c, CLD, (0.80 - 0.2 * v) * max(0, -f - 0.1) * min(1, v * 5)); c = mix(c, DUST, min(0.85, 0.66 * max(0, f - 0.25) ** 1.6 * (1 - 0.78 * v) * (0.7 + 0.8 * max(0, speck(p, 11, 2)))))
-        c = mix(c, DUST, 0.34 * max(0, 0.22 - v) / 0.22); c = tuple(x * (1 + 0.24 * speck(p, 5, 8)) for x in c); return mix(c, DUST, 0.42) if v > 0.985 else c
+    def ccol(a, v):                                                        # dust on the shoulders, night in the folds, and wear along every ridge; its own face lights the chest
+        f = fold(a); p = cloak(a, v); fr = max(0, -math.sin(a)); c = mix(CL, CLM, min(1, v / 0.45)); c = mix(c, C('#1d1530'), 0.75 * ss(v, 0.35, 0.85))
+        c = mix(c, VAL, 0.92 * max(0, -f + 0.1) * min(1, v * 5)); c = mix(c, COOL, (0.62 - 0.26 * v) * max(0, f) ** 1.5 * (0.75 + 0.7 * max(0, speck(p, 11, 2)))); c = mix(c, DUST, 0.45 * max(0, f - 0.45) * (1 - 0.6 * v))
+        c = mix(c, DUST, 0.34 * max(0, 0.22 - v) / 0.22); c = mix(c, C('#58c4da'), 0.6 * fr ** 4 * math.exp(-((v - 0.2) / 0.2) ** 2) * (0.35 + 0.65 * max(0, f))); c = mix(c, MAG, 0.55 * ss(v, 0.68, 1.0) * (0.3 + 0.7 * max(0, f)))
+        c = tuple(x * (1 + 0.24 * speck(p, 5, 8)) for x in c); return mix(c, DUST, 0.42) if v > 0.985 else c
     ang = lambda i: math.tau * i / NU
     for sgn in (1, -1):
         vs, vc, w, nv = [], [], [], 8
@@ -1235,7 +1237,7 @@ def mon_shadow_shopper(m):
         def bag(u, v, o=0.0, a0=a0, v0=v0, L=L, wd=wd, i=i):
             a = a0 + (u - 0.5) * wd * (1 - 0.12 * v); p = cloak(a, v0, 0.02 + o); d = V((math.cos(a), math.sin(a), 0)); return p + V((0, 0.10 * v * v, -L * v * (1 - 0.3 * abs(math.sin(u * 9 + i * 2)) * (v > 0.99)))) + d * (0.05 * math.sin(math.pi * min(1, v * 1.1)) * (0.4 + math.sin(math.pi * u)) + 0.012 * math.sin(u * 17 + i) * v)
         for k in (1, -1):
-            pc = shell(m, lambda u, v: bag(u, v, 0.0 if k > 0 else -0.012), 5, 3, V((math.cos(a0), math.sin(a0), 0)) * k, c, 'tail1', mat=M_, vc=lambda u, v: tuple(x * (0.16 + 0.8 * v ** 1.3) * (1 + 0.25 * math.sin(u * 11 + i)) * (1 if k > 0 else 0.5) for x in c)); pc['w'] = [_tw(('cmid', 't1c', 't2c'), 1.25 + 0.75 * (q % 4) / 3) for q in range(24)]
+            pc = shell(m, lambda u, v: bag(u, v, 0.0 if k > 0 else -0.012), 5, 3, V((math.cos(a0), math.sin(a0), 0)) * k, c, 'tail1', mat=M_, vc=lambda u, v: tuple(x * (0.2 + 0.85 * v ** 1.1) * (1 + 0.25 * math.sin(u * 11 + i)) * (1 if k > 0 else 0.5) for x in mix(c, MAG, 0.6 * ss(v, 0.35, 1.0)))); pc['w'] = [_tw(('cmid', 't1c', 't2c'), 1.25 + 0.75 * (q % 4) / 3) for q in range(24)]
         if mk:
             mp = lambda x, y: (bag(0.5 + x / W0, 0.55 - y / L, 0.0), V((math.cos(a0), math.sin(a0), 0.1)).normalized()); n0 = len(m.pieces); sticker(m, mp, 0.085, 'tail1', col=C('#2f8f9c') if c is PINK else PINK, ink=VOID if c is PINK else PAPERW, edge=light(c, 0.4), k=8, mat=M_, off=0.012)
             for pc in m.pieces[n0:]:
@@ -1248,26 +1250,42 @@ def mon_shadow_shopper(m):
             for i in range(5):
                 a = math.pi / 2 + (i / 4 - 0.5) * ws / 0.3; c0 = cloak(a, vv); pts.append(V((c0.x, max(c0.y, cloak(math.pi / 2, vv).y - 0.02) + 0.016, c0.z)))
         dim = 1 - 0.75 * (v - 0.3) / 0.55; lit(m, pts, [[i, 5 + i, 6 + i, i + 1] for i in range(4)], [tuple(x * dim for x in q) for q in (DEEP, CYB, mix(CYB, CORE, 0.75), CYB, DEEP)] * 2, 'cmid', w=[cw_(v)] * 10, out=(0, 1, 0)); v += dv + 0.026
-    # the shoulder cape, where the dust of the top shelf has settled
+    # the shoulder cape, where the dust of the top shelf has settled: seven points, one out over each arm, and they go up with it
+    pts7 = [0.72, 1.0, 0.8, 0.95, 0.7, 1.0, 0.85]
+    def capp(u, v):
+        a = rad(360 * u - 4); f = math.sin(7 * a + 0.5 * math.sin(2 * a)); w = (u * 7 + 0.5) % 1.0; tip = 1 - abs(2 * w - 1); k_ = pts7[int(u * 7 + 0.5) % 7]; side = math.cos(a) ** 2
+        e = v ** 0.72; q = 0.066 * v * f + 0.05 * v * v * (tip - 0.4); return V((math.cos(a) * (0.13 + 0.30 * e + q), 0.01 + math.sin(a) * (0.125 + 0.21 * e + q), 1.60 - 0.40 * v * (0.58 + 0.42 * tip * k_) + 0.05 * side * v * (1 - v) * 4))
     def capc(u, v):
-        a = rad(360 * u); f = math.sin(6 * a + 1.1 * math.sin(3 * math.tau * u + 5)); p = V((math.cos(a) * (0.13 + 0.27 * v), math.sin(a) * (0.125 + 0.2 * v), 1.6 - 0.36 * v)); c = mix(mix(DUST, CL, 0.35), CL, min(1, v * 1.3)); c = mix(c, CLD, 0.72 * max(0, -f) * min(1, v * 2)); c = mix(c, DUST, 0.5 * max(0, f) ** 2 * (1 - 0.4 * v)); return mix(c, RIM, 0.72) if v > 0.98 else tuple(x * (1 + 0.3 * speck(p, 9, 4)) for x in c)
-    skirt(m, (0, 0.01, 1.60), (0.13, 0.125), (0.40, 0.32), 0.36, CL, 'ctop', n=26, rows=3, k=6, amp=0.05, rag=0.6, seed=5, bell=0.6, back=0.25, vc=capc)
-    # ---- the hood: too much cloth, and the end of it has given up
-    sp = [V(q) for q in ((0, -0.20, 0.0), (0, -0.06, 0.035), (0, 0.10, 0.075), (0.02, 0.30, 0.10), (0.07, 0.47, 0.0), (0.11, 0.53, -0.24))]; RX = (0.228, 0.262, 0.235, 0.145, 0.085, 0.012); RZ = (0.272, 0.292, 0.245, 0.135, 0.08, 0.012)
+        a = rad(360 * u - 4); f = math.sin(7 * a + 0.5 * math.sin(2 * a)); p = capp(u, v); c = mix(mix(DUST, CL, 0.35), CL, min(1, v * 1.3)); c = mix(c, RDG, 0.6 * max(0, f) ** 2 * (1 - 0.4 * v))
+        c = mix(c, C('#58c4da'), 0.62 * max(0, -math.sin(a)) ** 3 * (0.45 + 0.55 * max(0, f)) * (1 - 0.6 * v)); c = mix(c, VAL, 0.95 * max(0, -f - 0.05) ** 0.8 * min(1, v * 2)); return mix(c, RIM, 0.72) if v > 0.98 else tuple(x * (1 + 0.3 * speck(p, 9, 4)) for x in c)
+    def capw(u, v):
+        k_ = min(1, max(0, abs(math.cos(rad(360 * u - 4))) - 0.45) / 0.45) * v * 0.6; return {'ctop': 1 - k_, 'armL' if math.cos(rad(360 * u - 4)) > 0 else 'armR': k_} if k_ > 0.02 else {'ctop': 1.0}
+    for sx in (1, -1):
+        m.bone('arm' + r_side(sx), V((sx * 0.215, 0.0, 1.40)), 'chest')
+    m.sheet(capp, 35, 3, 0.018, CL, 'ctop', mat=M_, closed=True, wfn=capw, thr=60, back=0.35, flip=True, vc=capc)
+    # ---- the hood: too much cloth on too little head. It hangs over the brow, runs to a crooked point, and is full of folds
+    sp = [V(q) for q in ((0, -0.20, 0.0), (0, -0.06, 0.03), (0, 0.10, 0.06), (0.03, 0.29, 0.08), (0.09, 0.45, -0.03), (0.13, 0.50, -0.27))]; RX = (0.246, 0.272, 0.24, 0.155, 0.088, 0.012); RZ = (0.262, 0.285, 0.245, 0.142, 0.082, 0.012)
+    FOLDS = ((14, 15, 0.02, 0.86, 26, 0.75), (55, 12, 0.0, 0.80, 24, 1.0), (97, 11, 0.10, 0.84, -4, 0.9), (131, 12, 0.0, 0.78, -22, 1.0), (170, 15, 0.03, 0.86, -30, 0.8), (-26, 13, 0.08, 0.72, 24, 0.85), (207, 13, 0.06, 0.72, -24, 0.85), (252, 12, 0.12, 0.6, -10, 0.6))
+    turn = lambda x: (x + 180) % 360 - 180
+    def gut(td, v):                                                        # how deep in a fold: 0 on a ridge, 1 at the bottom
+        return max(k_ * math.exp(-(turn(td - a_ - dr * v) / (w_ * (1 - 0.25 * v))) ** 2) * (0.35 + 0.65 * ss(v, v0, v0 + 0.16)) * (1 - ss(v, v1 - 0.2, v1 + 0.08)) for a_, w_, v0, v1, dr, k_ in FOLDS)
     def hood(u, v, off=0.0):
-        t = math.tau * u - math.pi / 2; c = _curve(sp, v); d = (_curve(sp, min(1, v + 0.02)) - _curve(sp, max(0, v - 0.02))).normalized(); N_ = V((1, 0, 0)).cross(d).normalized() * -1
-        N_ = N_ if N_.z > 0 or v > 0.75 else -N_; s, k = math.sin(t), math.cos(t); en = min(1, v * 5) * min(1, (1 - v) * 4)
-        f = 1 + en * (0.1 * math.sin(4 * t + 5 * v + 0.6) + 0.07 * math.sin(v * 30 + 1.6 * k) * math.exp(-((v - 0.62) / 0.16) ** 2)); rx, rz = _lerpk(v, RX) * f + off, _lerpk(v, RZ) * f + off
-        q = c + V((1, 0, 0)) * rx * k * (1 - 0.1 * max(0, s) ** 2) + N_ * rz * s * (1.05 if s > 0 else 0.92); q.y += max(0, 1 - v * 4) * 0.34 * (q.z - c.z); return Hc + q
-    NH = 28; HV = [0, 0.035, 0.09, 0.18, 0.28, 0.38, 0.48, 0.56, 0.64, 0.72, 0.8, 0.88, 0.95, 1.0]
+        t = math.tau * u - math.pi / 2; td = math.degrees(t); s, k = math.sin(t), math.cos(t); up_ = max(0, s); nt = 0.17 * math.exp(-(turn(td - 146) / 9) ** 2) + 0.06 * math.exp(-(turn(td - 28) / 8) ** 2) + 0.05 * math.exp(-(turn(td + 50) / 9) ** 2)      # three tears in the rim
+        v = v + nt * (1 - v) ** 3; c = _curve(sp, v); d = (_curve(sp, min(1, v + 0.02)) - _curve(sp, max(0, v - 0.02))).normalized(); N_ = V((1, 0, 0)).cross(d).normalized() * -1
+        N_ = N_ if N_.z > 0 or v > 0.75 else -N_; pn = 1 - ss(v, 0.0, 0.62); hem = 0.012 * math.exp(-((v - 0.02) / 0.022) ** 2)
+        rx, rz = _lerpk(v, RX), _lerpk(v, RZ); dp = min(0.046, 0.26 * rz) * gut(td, v) - 0.012 * min(1, (1 - v) * 4); wob = 0.013 * math.sin(5 * t + 1.0) * (1 - ss(v, 0.0, 0.3)); rx += off + hem * (0.5 + 0.8 * abs(math.sin(2.5 * t))) - dp + wob; rz += off + hem * (0.5 + 0.8 * abs(math.sin(2.5 * t))) - dp + wob
+        rag_ = 0.05 * math.sin(v * 34 + 1.6 * k) * math.exp(-((v - 0.66) / 0.12) ** 2); nape = 0.40 * ss(v, 0.06, 0.3) * (1 - ss(v, 0.5, 0.78))
+        q = c + V((1, 0, 0)) * (rx * (1 + rag_) * k * (1 - 0.30 * pn * up_ ** 2) + 0.05 * pn * up_ ** 3) + N_ * rz * (1 + rag_) * s * (1 + 0.24 * pn * up_ ** 7 if s > 0 else 0.93 + nape)
+        fr = max(0, 1 - v * 3.0); q.y += fr * (0.045 * k * k - 0.075 * up_ ** 1.5 + 0.018 * math.sin(3 * t + 0.6)); q.z -= fr * 0.022 * up_ * (1 + math.sin(2 * t + 2.2)); return Hc + q
+    NH = 34; HV = [0, 0.025, 0.06, 0.13, 0.21, 0.30, 0.39, 0.48, 0.57, 0.66, 0.75, 0.84, 0.93, 1.0]
     def hcol(u, v):
-        t = math.tau * u - math.pi / 2; s = math.sin(t); f = math.sin(4 * t + 5 * v + 0.6) * min(1, v * 5); p = hood(u, v); c = mix(CL, CLM, 0.3 + 0.6 * v); c = mix(c, CLD, min(1, 0.85 * max(0, -s * 0.8 + 0.1) + 0.7 * max(0, -f) + 0.5 * max(0, v - 0.7) / 0.3))
-        c = mix(c, DUST, min(0.9, max(0, s) ** 1.5 * 0.55 + 0.5 * max(0, f) ** 2 * max(0.15, s))); c = tuple(x * (1 + 0.32 * speck(p, 8, 9)) for x in c)
-        return RIM if v < 0.01 else mix(c, RIM, 0.6) if v < 0.05 else c
+        t = math.tau * u - math.pi / 2; s = math.sin(t); td = math.degrees(t); g_ = gut(td, v); p = hood(u, v); c = mix(light(CL, 0.1), CLM, 0.1 + 0.4 * v); c = mix(c, C('#1d1530'), min(1, 0.55 * max(0, -s * 0.9 - 0.05) + 0.3 * max(0, v - 0.7) / 0.3))
+        rd = (1 - g_) ** 3 * ss(s, -0.95, 0.0); c = mix(c, RDG, min(0.94, rd * (0.72 + 0.22 * max(0, s)) * (0.8 + 0.7 * max(0, speck(p, 12, 3))))); c = mix(c, VAL, min(0.97, 1.2 * g_ ** 1.5)); c = tuple(x * (1 + 0.3 * speck(p, 8, 9)) for x in c)
+        wear = 0.6 + 0.4 * math.sin(u * 47); return mix(c, RIM, 0.75 * wear) if v < 0.01 else mix(c, RIM, 0.5 * wear) if v < 0.03 else c
     vs = [hood(i / NH, v) for v in HV for i in range(NH)]; fs = [[j * NH + i, j * NH + (i + 1) % NH, (j + 1) * NH + (i + 1) % NH, (j + 1) * NH + i] for j in range(len(HV) - 1) for i in range(NH)]; q = fs[NH // 2]
     if (vs[q[1]] - vs[q[0]]).cross(vs[q[2]] - vs[q[0]]).z < 0:
         fs = [f[::-1] for f in fs]
-    raw(m, vs, fs, CL, 'head', M_, vc=[hcol(i / NH, v) for v in HV for i in range(NH)], w=[_tw(('head', 'peak'), max(0, min(1, (v - 0.52) * 4))) for v in HV for i in range(NH)], thr=70, aok=0.6)
+    raw(m, vs, fs, CL, 'head', M_, vc=[hcol(i / NH, v) for v in HV for i in range(NH)], w=[_tw(('head', 'peak'), max(0, min(1, (v - 0.52) * 4))) for v in HV for i in range(NH)], thr=62, aok=0.7)
     IV_ = (0.0, 0.0, 0.07, 0.15, 0.26); vs = [hood(i / NH, v, -0.004 if j == 0 else -0.03 - 0.01 * j) for j, v in enumerate(IV_) for i in range(NH)]
     fs = [[j * NH + i, j * NH + (i + 1) % NH, (j + 1) * NH + (i + 1) % NH, (j + 1) * NH + i] for j in range(4) for i in range(NH)]
     if (vs[fs[NH + NH // 2][1]] - vs[fs[NH + NH // 2][0]]).cross(vs[fs[NH + NH // 2][2]] - vs[fs[NH + NH // 2][0]]).z > 0:
@@ -1275,10 +1293,14 @@ def mon_shadow_shopper(m):
     low = lambda i: 0.25 + 0.75 * max(0, -math.sin(math.tau * i / NH - math.pi / 2)) ** 0.8                   # its own face lights the lining, most of all under the grin
     raw(m, vs[:2 * NH], [f for f in fs if max(f) < 2 * NH], CL, 'head', M_, vc=[mix(RIM, CYB, 0.25)] * NH + [mix(CL, CYB, 0.4)] * NH, thr=80, aok=0.15)
     lit(m, vs[NH:], [[i - NH for i in f] for f in fs if min(f) >= NH], [tuple(x * k * low(i) * (0.72 + 0.28 * math.sin(i * 2.7)) for x in C('#2f9fd0')) for k in (0.13, 0.26, 0.2, 0.05) for i in range(NH)], 'head')
+    for a_, L_, w_, dx in ((142, 0.12, 0.035, 0.02), (150, 0.075, 0.02, -0.01), (30, 0.06, 0.022, 0.012)):                 # what is left of the rim where it tore
+        u_ = (a_ + 90) / 360; p0, p1 = hood(u_ - w_, 0.0), hood(u_ + w_, 0.0); mid_ = (p0 + p1) * 0.5; tip_ = mid_ + V((dx, -0.012, -L_)); vs = [p0, p1, mid_.lerp(tip_, 0.55) + V((0.012, 0, 0)), mid_.lerp(tip_, 0.55) - V((0.012, 0, 0)), tip_]
+        for sg in (1, -1):
+            fs = [[0, 1, 2, 3], [3, 2, 4]]; o = (vs[1] - vs[0]).cross(vs[2] - vs[0]).y * sg; raw(m, [q + V((0, -0.002 * sg, 0)) for q in vs], fs if o < 0 else [f[::-1] for f in fs], RIM, 'head', M_, vc=[RIM, RIM, CL, CL, DUST] if sg > 0 else [mix(CL, CYB, 0.4)] * 5, thr=60, aok=0.2)
     A_ = Fr(Hc + V((0, -0.005, -0.005)), (-17, 0, 0)); m.bone('grin', A_.p(0, -0.09, -0.02), 'head'); m.bone('lampF', A_.p(0, -0.2, -0.05), 'head')
-    vs, vc, n = [A_.p(0, -0.035, -0.06)], [C('#06343f')], 20                  # the dark it looks out of, a little less dark in the middle
-    for r_, y, c in ((0.12, -0.04, C('#041c24')), (0.2, -0.045, C('#020a0f')), (0.262, -0.07, INK)):
-        vs += [A_.p(r_ * math.cos(math.tau * i / n), y, r_ * 1.1 * math.sin(math.tau * i / n)) for i in range(n)]; vc += [c] * n
+    n = NH; edge = [hood(i / n, 0.21, -0.05) for i in range(n)]; mid0 = A_.p(0, -0.035, -0.06); vs, vc = [mid0], [C('#06343f')]                  # the dark it looks out of, a little less dark in the middle, sewn to the lining
+    for k_, c in ((0.45, C('#041c24')), (0.75, C('#020a0f')), (1.0, INK)):
+        vs += [mid0.lerp(p, k_) for p in edge]; vc += [c] * n
     lit(m, vs, [[1 + j * n + i, 1 + (j + 1) * n + i, 1 + (j + 1) * n + (i + 1) % n, 1 + j * n + (i + 1) % n] for j in (0, 1) for i in range(n)] + [[0, 1 + i, 1 + (i + 1) % n] for i in range(n)], vc, 'head', out=A_.d(0, -1, 0))
     if m.pieces[-1]['f'][0]:
         P_ = m.pieces[-1]
@@ -1302,16 +1324,27 @@ def mon_shadow_shopper(m):
     m.bx(tg.p(0, 0, 0), (0.085, 0.22, 0.045), PAP, 'head', rot=tg.r(), mat=W_, bevel=0.016); m.lathe([(0, 0), (0.05, 0.0), (0.046, 0.022), (0.02, 0.036), (0, 0.038)], light(PAP, 0.4), 'head', base=tg.p(0, -0.055, 0.018), axis=nn, n=10, mat=W_); lit_lathe(m, [(0.024, 0.0, C('#5a0a06')), (0.015, 0.015, C('#ff3a28')), (0, 0.021, C('#ffd0b0'))], tg.p(0, 0.07, 0.02), nn, 'head', n=8)
     # ---- sleeves like church bells, and hands that have not seen daylight since the last receipt
     for sx in (1, -1):
-        nm = r_side(sx); sh = V((sx * 0.25, 0.0, 1.44)); el = sh + (V((sx * 0.2, -0.16, -0.22)) if sx > 0 else V((sx * 0.17, -0.06, -0.28))); wr = el + (V((sx * 0.06, -0.33, 0.06)) if sx > 0 else V((sx * 0.02, -0.17, -0.22)))
-        m.bone('arm' + nm, sh, 'chest'); m.bone('fore' + nm, el, 'arm' + nm)
-        g = 'coat'; m.tube([sh, sh.lerp(el, 0.5), el], [0.105, 0.09, 0.08], CL, 'arm' + nm, fuse=g, mat=M_, n=9); m.tube([el, el.lerp(wr, 0.5)], [0.08, 0.075], CL, 'fore' + nm, fuse=g, mat=M_, n=9); m.sculpt(g, s_wrinkle(el, (el - sh).normalized(), 0.055, 0.018, 0.13, seed=5 + sx)); m.paint(sh + V((0, 0, 0.06)), (0.13, 0.12, 0.09), DUST, 0.75, group=g); m.paint(el + V((0, 0.06, 0)), 0.085, RIM, 0.45, group=g); m.paint(el + V((0, -0.05, -0.05)), 0.09, CLD, 0.75, group=g)
+        nm = r_side(sx); s0_ = V((sx * 0.25, 0.0, 1.44)); el = s0_ + (V((sx * 0.2, -0.16, -0.22)) if sx > 0 else V((sx * 0.17, -0.06, -0.28))); wr = el + (V((sx * 0.06, -0.33, 0.06)) if sx > 0 else V((sx * 0.02, -0.17, -0.22))); sh = V((sx * 0.215, 0.0, 1.40))
+        m.bone('fore' + nm, el, 'arm' + nm)
+        path = [sh, sh.lerp(el, 0.5) + V((0, 0.0, -0.012)), el, el.lerp(wr, 0.42)]; NS, JS = 11, 12                       # the sleeve: thin at the shoulder, so the cape can lie over it, and all its slack hangs at the elbow
+        def slv(i, j, sh=sh, el=el, path=path):
+            v = j / JS; c = _curve(path, v); d_ = (_curve(path, min(1, v + 0.03)) - _curve(path, max(0, v - 0.03))).normalized(); y_ = frame_zy(d_, (0, 0, 1)); a = math.tau * i / NS; s_ = math.sin(a); at_ = math.exp(-((v - 0.64) / 0.2) ** 2)
+            f = math.sin(v * 44 + 1.1 * math.cos(a) + sx); r_ = _lerpk(v, (0.05, 0.066, 0.078, 0.088, 0.074, 0.066)) + 0.017 * f * at_; return c + y_ @ V((r_ * math.cos(a), r_ * s_, 0)) + V((0, 0, -0.045 * max(0, -s_) * math.exp(-((v - 0.52) / 0.18) ** 2))), f * at_, s_
+        S_ = [[slv(i, j) for i in range(NS)] for j in range(JS + 1)]; vs = [q[0] for r_ in S_ for q in r_]; vc = []
+        for j, r_ in enumerate(S_):
+            for p, f, s_ in r_:
+                c = mix(CL, CLM, 0.5 - 0.4 * s_); c = mix(c, VAL, min(0.9, 0.9 * max(0, -f) + 0.45 * max(0, -s_))); c = mix(c, RDG, 0.6 * max(0, f) + 0.28 * max(0, s_) ** 2); vc.append(tuple(x * (1 + 0.25 * speck(p, 10, 6)) for x in c))
+        fs = [[j * NS + i, j * NS + (i + 1) % NS, (j + 1) * NS + (i + 1) % NS, (j + 1) * NS + i] for j in range(JS) for i in range(NS)]; q = fs[0]
+        if (vs[q[1]] - vs[q[0]]).cross(vs[q[2]] - vs[q[0]]).dot(vs[q[0]] - sh) < 0:
+            fs = [f[::-1] for f in fs]
+        raw(m, vs, fs, CL, 'arm' + nm, M_, vc=vc, w=[_tw(('arm' + nm, 'fore' + nm), ss(j / JS, 0.5, 0.82)) for j in range(JS + 1) for i in range(NS)], thr=75, aok=0.7)
         d = (wr - el).normalized(); y = frame_zy(d, (0, 0, 1)); Lb = (wr - el).length * 0.78; hang = 0.26 if sx > 0 else 0.10; flare = 0.085 if sx > 0 else 0.07
         def cuff(u, v, k=0.0, y=y, wr=wr, d=d, Lb=Lb, hang=hang, flare=flare):       # u = 0.25 on top, 0.75 below: the mouth of the bell leans back and its lip hangs
             a = math.tau * u; s_ = math.sin(a); f = math.sin(4 * a + 0.7) + 0.4 * math.sin(7 * a + 2); rr = 0.076 + flare * v ** 1.5 + k + 0.021 * f * v ** 1.3; dn = max(0, -s_)
             return wr + d * (-Lb + (Lb + 0.02) * v - 0.05 * dn * v) + y @ V((rr * math.cos(a) * (1 + 0.1 * v), rr * s_, 0)) + V((0, 0, -hang * v ** 1.8 * dn ** 1.2 * (0.86 + 0.14 * math.sin(u * 60))))
         def cufc(u, v):
             a = math.tau * u; f = math.sin(4 * a + 0.7) + 0.4 * math.sin(7 * a + 2); c = mix(CL, CLM, 0.5 * v + 0.3 * max(0, -math.sin(a))); c = mix(c, CLD, 0.8 * max(0, -f) * min(1, v * 2)); c = mix(c, DUST, 0.55 * max(0, f - 0.2) * (0.5 + 0.5 * max(0, math.sin(a)))); return RIM if v > 0.97 else c
-        NC = 20
+        NC = 24
         for sg in (1, -1):                                                 # outside, and a lining that goes dark at once
             KC = 5 if sg > 0 else 2
             vs = [cuff(i / NC, j / KC if sg > 0 else 0.4 + 0.3 * j, 0.0 if sg > 0 else -0.012) for j in range(KC + 1) for i in range(NC)]; fs = [[j * NC + i, j * NC + (i + 1) % NC, (j + 1) * NC + (i + 1) % NC, (j + 1) * NC + i] for j in range(KC) for i in range(NC)]
@@ -1324,6 +1357,18 @@ def mon_shadow_shopper(m):
         for q, r_, c, k in ((wr + d * 0.02, 0.085, C('#4a4250'), 0.85), (wr + d * 0.4, 0.13, C('#4d4453'), 0.7)):
             m.paint(q, r_, c, k, group='hands')
     m.group('hands', voxel=0.0105, tris=900); m.paint((0, 0.1, 0.85), (0.6, 0.7, 0.55), CLD, 0.6, group='coat')
+    # ---- its card, stamped nine times out of ten, and the price tags it pulled off everything
+    cp = V((0.0, -0.315, 1.30)); m.bone('card', cp, 'chest'); K = Fr((0.015, -0.36, 1.0), (-4, 5, 7)); kw, kh = 0.105, 0.135
+    for sx in (1, -1):
+        m.fin([V((sx * 0.13, -0.27, 1.34)), V((sx * 0.105, -0.275, 1.34)), K.p(-0.012 + sx * 0.012, 0.0, kh + 0.03), K.p(0.012 + sx * 0.012, 0.0, kh + 0.03)], 0.008, MAG, 'card', mat=M_)
+    m.bx(K.p(0, 0, kh + 0.02), (0.05, 0.022, 0.04), C('#c9d2de'), 'card', rot=K.r(), mat=W_, bevel=0.004); m.bx(K.p(0, 0, 0), (2 * kw, 0.014, 2 * kh), C('#ffe9a8'), 'card', rot=K.r(), mat=H_, bevel=0.012); kf = flat(Fr(K.p(0, -0.0072, 0), K.R.to_4x4()))
+    bar = lambda x0, z0, x1, z1, c, o=0.002: poly_on(m, kf, [(x0, z0), (x1, z0), (x1, z1), (x0, z1)], o, c, 'card', H_)
+    bar(-kw * 0.94, kh * 0.52, kw * 0.94, kh * 0.94, C('#d8248c')); words(m, Fr(K.p(0, -0.0125, kh * 0.73), K.R.to_4x4()), '-90%', 0.06, PAPERW, 'card', H_, w=0.24)
+    for i in range(10):
+        x, z = (-0.76 + 0.38 * (i % 5)) * kw, (0.2 - 0.62 * (i // 5)) * kh; poly_on(m, kf, [(x + 0.0175 * math.cos(math.tau * k / 7), z + 0.0175 * math.sin(math.tau * k / 7)) for k in range(7)], 0.002, SALE if i < 9 else C('#c9a860'), 'card', H_)
+    tp = cloak(rad(-28), 0.36, 0.05); m.bone('tags', tp, 'tail1'); m.lathe([(0.03, -0.007), (0.042, 0), (0.03, 0.007), (0.022, 0), (0.03, -0.007)], C('#d8dde6'), 'tags', base=tp, axis=(0.6, -0.6, 0.5), n=10, mat=W_)
+    for i, (dx, dz, c, k_) in enumerate(((0.72, -0.8, STICK, SALE), (0.2, -1.05, SALE, PAPERW), (-0.36, -0.95, STICK, SALE))):
+        tagcard(m, tp + V((0, -0.012 * i, -0.02)), 'tags', d=V((dx * 0.85, -0.35 - 0.1 * i, dz)), side=(0.8, 0.5, 0.2 * (i - 1)), s=0.95 + 0.12 * (i % 2), col=c, ink=k_, string=0.05 + 0.03 * i, mat=H_)
     # ---- a basket of things that used to be in the shop: lights, mostly
     b0 = hr + V((0, 0, 0.0)); m.bone('basket', b0, 'foreR'); ct = b0 + V((-0.02, 0, -0.33)); w0, l0, h0 = 0.2, 0.29, 0.2
     pt = lambda x, y, z: ct + V((x * w0 * (1 + 0.14 * z), y * l0 * (1 + 0.12 * z), z * h0 * 0.5))
@@ -1352,14 +1397,14 @@ def mon_shadow_shopper(m):
         m.bone('rc%d' % (i + 1), rp[i + 1], 'rc%d' % i if i else 'basket')
     m.sheet(lambda u, v: _curve(rp, v) + V(((u - 0.5) * 0.15, 0, 0.012 * math.sin(v * 30))), 2, 18, 0.008, PAP, None, mat=H_, back=0.85, thr=80, vc=lambda u, v: mix(PAP, C('#5a5a80'), 0.55 if int(v * 36) % 2 and 0.1 < v < 0.9 else 0.0), wfn=lambda u, v: _tw(('basket', 'rc1', 'rc2', 'rc3'), v * 3.6))
 
-    wave = lambda t, k=1.0, n=1: {'tail1': R(3 * k * sn(t * n), 3 * k * sn(t * n, 0.2), 4 * k * sn(t * n)), 'tail2': R(6 * k * sn(t * n, -0.15), 0, 9 * k * sn(t * n, -0.15)), 'tail3': R(9 * k * sn(t * n, -0.3), 0, 16 * k * sn(t * n, -0.3)), 'rc1': R(7 * k * sn(t * n, -0.1), 0, 8 * k * sn(t * n, 0.1)), 'rc2': R(10 * k * sn(t * n, -0.25), 0, 10 * k * sn(t * n, -0.1)), 'rc3': R(14 * k * sn(t * n, -0.4), 0, 14 * k * sn(t * n, -0.25)), 'peak': R(9 * k * sn(t * n, -0.2), 0, 11 * k * sn(t * n, 0.1))}
+    wave = lambda t, k=1.0, n=1: {'tail1': R(3 * k * sn(t * n), 3 * k * sn(t * n, 0.2), 4 * k * sn(t * n)), 'tail2': R(6 * k * sn(t * n, -0.15), 0, 9 * k * sn(t * n, -0.15)), 'tail3': R(9 * k * sn(t * n, -0.3), 0, 16 * k * sn(t * n, -0.3)), 'rc1': R(7 * k * sn(t * n, -0.1), 0, 8 * k * sn(t * n, 0.1)), 'rc2': R(10 * k * sn(t * n, -0.25), 0, 10 * k * sn(t * n, -0.1)), 'rc3': R(14 * k * sn(t * n, -0.4), 0, 14 * k * sn(t * n, -0.25)), 'peak': R(9 * k * sn(t * n, -0.2), 0, 11 * k * sn(t * n, 0.1)), 'card': R(-3 + 3 * k * sn(t * n, -0.2), 0, 7 * k * sn(t * n, -0.12)), 'tags': R(4 * k * sn(t * n, 0.3), 0, 10 * k * sn(t * n, -0.2))}
     m.clip('idle', 3.0, lambda t: merge({'body': T(0.03 * sn(t), 0, 0.045 * sn(t, 0.1), 2 * sn(t), 3 * sn(t, 0.2), 0), 'chest': R(2 * sn(t, 0.2), 0, 4 * sn(t)), 'head': R(-4 + 4 * sn(t, 0.3), 22 * (seg(t, 0.3, 0.42) - seg(t, 0.72, 0.86)), 10 * sn(t, 0.4)), 'armL': R(-6 * sn(t), 0, 5 * sn(t)), 'foreL': R(-10 * bump(t, 0.4, 0.6, 0.8), 0, 0), 'armR': R(3 * sn(t, 0.3), 0, 0), 'basket': R(6 * sn(t, 0.1), 5 * sn(t, 0.4), 0)}, wave(t)), True)
     m.clip('move', 0.9, lambda t: merge({'body': T(0, 0, 0.02 + 0.035 * sn(t), 17, 4 * sn(t), 0), 'chest': R(4, 0, 5 * sn(t)), 'head': R(-40 + 3 * sn(t, 0.2), 10 * sn(t, 0.2), 14 * sn(t, 0.1)), 'peak': R(-26, 0, 0), 'armL': R(-30 + 6 * sn(t), 0, 0), 'foreL': R(6, 0, 0), 'armR': R(10, 0, 0), 'basket': R(16 + 8 * sn(t, 0.2), 5 * sn(t), 0)}, {'tail1': R(10, 0, 0), 'tail2': R(14, 0, 0), 'tail3': R(8, 0, 0)}, wave(t, 1.3)), True)
-    WIND = {'body': T(0, 0.14, 0.12, -16, 0, 18), 'chest': R(-14, 0, 22), 'head': R(-2, 0, -32), 'armL': R(-60, -40, 0), 'foreL': R(-50, 0, 0), 'armR': R(-20, 20, 0), 'basket': R(-20, 0, 0), 'tail1': R(16, 0, 0), 'tail2': R(20, 0, 0), 'peak': R(20, 0, 0)}
-    HIT = {'body': T(0, -0.38, -0.04, 24, 0, -20), 'chest': R(16, 0, -26), 'head': R(-44, 0, 34), 'armL': R(-10, 14, 0), 'foreL': R(34, 0, 0), 'armR': R(34, 16, 0), 'basket': R(40, 0, 0), 'tail1': R(-14, 0, 0), 'tail2': R(-20, 0, 0), 'tail3': R(-20, 0, 0), 'rc1': R(-20, 0, 0), 'peak': R(-40, 0, 0)}
+    WIND = {'body': T(0, 0.14, 0.12, -16, 0, 18), 'chest': R(-14, 0, 22), 'head': R(-2, 0, -32), 'armL': R(-60, -40, 0), 'foreL': R(-50, 0, 0), 'armR': R(-20, 20, 0), 'basket': R(-20, 0, 0), 'tail1': R(16, 0, 0), 'tail2': R(20, 0, 0), 'peak': R(20, 0, 0), 'card': R(14, 0, -14), 'tags': R(20, 0, -20)}
+    HIT = {'body': T(0, -0.38, -0.04, 24, 0, -20), 'chest': R(16, 0, -26), 'head': R(-44, 0, 34), 'armL': R(-10, 14, 0), 'foreL': R(34, 0, 0), 'armR': R(34, 16, 0), 'basket': R(40, 0, 0), 'tail1': R(-14, 0, 0), 'tail2': R(-20, 0, 0), 'tail3': R(-20, 0, 0), 'rc1': R(-20, 0, 0), 'peak': R(-40, 0, 0), 'card': R(-46, 0, 18), 'tags': R(-50, 0, 24)}
     m.clip('attack', 0.62, lambda t: seq(t, [(0, {}), (0.3, WIND, 'o'), (0.48, HIT, 'I'), (0.62, {**HIT, 'armL': R(20, 24, 0), 'peak': R(-60, 0, 0)}, 'o'), (1, {})]), False)
     m.clip('cast', 1.2, lambda t: merge({'body': T(0, 0, 0.08 + 0.02 * sn(t * 2), -8, 0, 0), 'head': R(2, 5 * sn(t * 4), 0), 'armL': R(-4 + 4 * sn(t * 2), 14, 0), 'foreL': R(-4, 0, 6 * sn(t * 2)), 'armR': R(-50, 14, 0), 'foreR': R(-30, 0, 0), 'basket': R(70 + 8 * sn(t * 4), 6 * sn(t * 4, 0.2), 0)}, wave(t, 1.6, 2)), True)
-    m.clip('hit', 0.36, lambda t: seq(t, [(0, {}), (0.22, {'body': T(0.05, 0.16, 0.03, -16, 10, -14), 'head': R(-14, -26, -10), 'armL': R(-6, -44, 0), 'foreL': R(-24, 0, 0), 'armR': R(-30, 30, 0), 'basket': R(-40, 0, 0), 'tail1': R(20, 0, 10), 'tail2': R(26, 0, 16), 'rc1': R(30, 0, 0), 'peak': R(-50, 0, 20)}, 'o'), (1, {})]), False)
+    m.clip('hit', 0.36, lambda t: seq(t, [(0, {}), (0.22, {'body': T(0.05, 0.16, 0.03, -16, 10, -14), 'head': R(-14, -26, -10), 'armL': R(-6, -44, 0), 'foreL': R(-24, 0, 0), 'armR': R(-30, 30, 0), 'basket': R(-40, 0, 0), 'tail1': R(20, 0, 10), 'tail2': R(26, 0, 16), 'rc1': R(30, 0, 0), 'peak': R(-50, 0, 20), 'card': R(-34, 0, 26), 'tags': R(-24, 0, -30)}, 'o'), (1, {})]), False)
     # ---- lets go of the basket, and is then only a coat that somebody dropped. The grin goes last
     LET = {'body': T(0.0, 0.10, 0.10, -12, 0, -8), 'chest': R(-10, 0, 0), 'head': R(-16, 14, 0), 'armL': R(-40, -46, 0), 'foreL': R(-30, 0, 0), 'armR': R(-24, 24, 0), 'peak': R(-30, 0, 0), 'tail1': R(8, 0, 0)}
     bz = ct.z - 0.5 * h0; BK = {'basket': (b0 + V((-0.34, -0.16, 0.022 - bz)), (0, 0, -34))}
@@ -1367,7 +1412,7 @@ def mon_shadow_shopper(m):
     HEAP = land(m, {'body': (V((0, 0.02, 0.5)), (0, 0, 0)), 'chest': (V((0, 0, 0.6)), (0, 0, 0)),
                     'ctop': cl_('ctop', 0.115, (1.12, 1.12, 0.42)), 'cmid': cl_('cmid', 0.115, (1.18, 1.18, 0.36)), 't1c': cl_('t1c', 0.13, (1.2, 1.2, 0.34)), 't2c': cl_('t2c', 0.085, (1.15, 1.15, 0.34)), 'tail3': cl_('tail3', 0.02, (1, 1, 0.3)),
                     'head': (V((0.04, -0.02, 0.085)), (-46, 16, 14), 0.9), 'armL': (V((0.27, -0.02, 0.16)), (52, 0, 24)), 'foreL': (V((0.44, -0.26, 0.10)), (-8, -84, 16)), 'armR': (V((-0.26, 0.0, 0.15)), (-30, 30, 0)), 'foreR': (V((-0.42, -0.10, 0.19)), (-50, 10, 30)), **BK,
-                    'bt0': (V((-0.92, -0.80, 0.088)), (86, 0, 60)), 'bt1': (V((-0.30, -0.78, 0.10)), (0, 84, 200)), 'bt2': (V((-0.95, 0.12, 0.09)), (80, 0, -120)), 'rc1': (V((-0.62, 0.30, 0.03)), (0, 0, 20)), 'rc2': (V((-0.7, 0.62, 0.02)), (0, 0, 30)), 'rc3': (V((-0.8, 0.95, 0.02)), (0, 0, 10))})
+                    'bt0': (V((-0.92, -0.80, 0.088)), (86, 0, 60)), 'bt1': (V((-0.30, -0.78, 0.10)), (0, 84, 200)), 'bt2': (V((-0.95, 0.12, 0.09)), (80, 0, -120)), 'rc1': (V((-0.62, 0.30, 0.03)), (0, 0, 20)), 'rc2': (V((-0.7, 0.62, 0.02)), (0, 0, 30)), 'rc3': (V((-0.8, 0.95, 0.02)), (0, 0, 10)), 'card': (V((0.12, -0.36, 0.05)), (-87, 0, 24)), 'tags': (V((0.52, 0.16, 0.04)), (-84, 0, 60))})
     HEAP['peak'] = R(26, 0, 30)
     def dead(t):
         p = seq(t, [(0, {}), (0.14, LET, 'o'), (0.22, LET), (0.62, HEAP, 'I'), (1, HEAP)]); bk = seq(t, [(0, {}), (0.14, LET, 'o'), (0.46, HEAP, 'I'), (0.52, {**HEAP}, 'o'), (1, HEAP)])
