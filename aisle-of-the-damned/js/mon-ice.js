@@ -10,7 +10,8 @@
 //   flick_<hex>    a freezer lamp on its way out: steady, then a fit of blinking. Its paint is its colour, so one lamp can run from white to blue
 // The paint says how thick clear ice is: pale = a window, blue = you look through a hand's breadth of it, white = frost.
 // Every edge of the deep and the clear ice is worn round and chipped here: the corner normals say where the edges are.
-// userData.ice.hang (js/monanim.js) 0..1: it hangs from the roof and is as dark as the stalactites round it.
+// material.iceHang (js/monanim.js) 0..1: it hangs from the roof and is as dark as the stalactites round it.
+// material.iceCut: ice above that height fades away, for the camera that looks through where the roof would be.
 import * as THREE from 'three';
 
 const uIceT = { get value() { return (performance.now() / 1000) % 3600; } };      // one clock for all of them
@@ -18,7 +19,7 @@ const after = (src, chunk, add) => src.replace(`#include <${chunk}>`, `#include 
 const VERT = 'varying vec3 vIceP; varying float vIceS; varying float vIceUp; varying vec3 vIceN;';
 const PLACE = 'vIceP = position; vIceS = fract(modelMatrix[3].x * 0.37 + modelMatrix[3].z * 0.73) * 6.283; vIceUp = 0.0;';
 const TALL = 'vIceUp = transformed.y;', HIGH = 'vIceUp = smoothstep(1.4, 1.65, transformed.y);';
-const NOISE = `varying vec3 vIceP; varying float vIceS; varying float vIceUp; varying vec3 vIceN; uniform float uIceT; uniform float uIceHang; float iEdge = 0.0;
+const NOISE = `varying vec3 vIceP; varying float vIceS; varying float vIceUp; varying vec3 vIceN; uniform float uIceT; uniform float uIceHang; uniform float uIceCut; float iEdge = 0.0;
 float iceH(vec3 p) { p = fract(p * 0.3183 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float iceN(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(iceH(i), iceH(i + vec3(1,0,0)), f.x), mix(iceH(i + vec3(0,1,0)), iceH(i + vec3(1,1,0)), f.x), f.y),
@@ -60,8 +61,8 @@ const DEEP = `{
   float iSt = iceN(vec3(vIceP.x * 34.0, vIceP.y * 9.0, vIceP.z * 34.0)), iFr = smoothstep(0.42, 0.9, iUp + 0.55 * (iceN(vIceP * 15.0) - 0.5) + 0.35 * (iceN(vIceP * 46.0) - 0.5));      // melt streaks; frost lies on what faces up
   outgoingLight = outgoingLight * (0.62 + 0.45 * iW + 0.22 * iSt) * iS + iL * (vec3(0.34, 0.66, 0.86) * (0.42 * iF + 0.12 * iB + 0.16 * iC + 0.22 * smoothstep(0.15, 1.0, iUp) * iS)) + diffuseColor.rgb * vec3(0.17, 0.23, 0.27) * iS;      // a little of its own: the cave is dark
   outgoingLight = mix(outgoingLight, iL * vec3(0.66, 0.84, 0.98) * (0.72 + 0.4 * iceN(vIceP * 60.0)), 0.5 * iFr) + iL * vec3(0.5, 0.74, 0.92) * iEdge * (0.12 + 0.5 * smoothstep(0.35, 0.8, iceN(vIceP * 22.0 + 3.0)));
-  outgoingLight *= 1.0 - 0.72 * uIceHang;
-  if (uIceHang > 0.5 && vIceUp > 0.0 && iceN(vIceP * 11.0 + 2.0) < smoothstep(3.9, 4.5, vIceUp)) discard;      // its root is lost in the roof
+  outgoingLight = mix(outgoingLight, outgoingLight * vec3(0.3, 0.46, 0.56), uIceHang);
+  if (iceN(vIceP * 90.0 + 2.0) < smoothstep(uIceCut - 0.7, uIceCut, vIceUp)) discard;
 }`;
 const RUN = `{ totalEmissiveRadiance *= 1.0 - 0.7 * uIceHang; float iR = length(vIceP.xz), iS = fract(iR * 0.62 - uIceT * 0.75 + atan(vIceP.z, vIceP.x) * 0.9 + vIceS);
   float iK = smoothstep(0.0, 0.2, iS) * (1.0 - smoothstep(0.24, 0.3, iS)), iT = fract(uIceT * 0.28 + vIceS);
@@ -81,9 +82,9 @@ function dress(m) {
   if (deep) { m.roughness = 0.24; m.flatShading = true; }
   if (rime) m.roughness = 0.95;
   if (clear) { m.flatShading = true; m.transparent = true; m.depthWrite = true; m.roughness = 0.12; m.forceSinglePass = true; }
-  const uIceA = { value: 0.12 }, uIceHang = { value: 0 }; m.iceHang = uIceHang;
+  const uIceA = { value: 0.12 }, uIceHang = { value: 0 }, uIceCut = { value: 1e3 }; m.iceHang = uIceHang; m.iceCut = uIceCut;
   m.onBeforeCompile = sh => {
-    sh.uniforms.uIceT = uIceT; sh.uniforms.uIceA = uIceA; sh.uniforms.uIceHang = uIceHang;
+    sh.uniforms.uIceT = uIceT; sh.uniforms.uIceA = uIceA; sh.uniforms.uIceHang = uIceHang; sh.uniforms.uIceCut = uIceCut;
     sh.vertexShader = after(after(sh.vertexShader, 'common', VERT), 'begin_vertex', PLACE); sh.vertexShader = after(sh.vertexShader, 'normal_vertex', 'vIceN = normalize(transformedNormal);'); if (run || deep) sh.vertexShader = after(sh.vertexShader, 'skinning_vertex', run ? HIGH : TALL);
     let f = after(sh.fragmentShader, 'common', NOISE + (clear ? '\nuniform float uIceA;' : ''));
     if (clear || deep) f = after(f, 'normal_fragment_maps', BEVEL);
@@ -97,4 +98,47 @@ function dress(m) {
 export function dressIce(root) {
   root?.traverse(o => { if (o.isMesh && o.material) { dress(o.material); if (o.material.name === 'aotd_clear') o.renderOrder = 1; } });
   return root;
+}
+
+// ---- what the four of them stand on and hang from; js/monanim.js calls these
+// Pale things float on an ice floor. Under each lies a navy shade, tight round the body and dark right under every foot
+// that is down: one mesh, one draw call, with or without real shadows.
+const FEET = {      // [foot bones, the size of the dark under one of them (m), the shade of the body (m)]
+  mon_freezer_frostling: [['footL', 'footR'], 0.44, 1.25],
+  mon_freezer_yeti: [['footL', 'footR'], 0.78, 2.1],
+  mon_icebound_cultist: [['footL', 'footR'], 0.62, 1.35],
+  mon_glacial_skitterer: [['footL0', 'footR0', 'footL1', 'footR1', 'footL2', 'footR2'], 0.26, 1.35],
+};
+let shadeMat = null; const _v = new THREE.Vector3();
+export function iceShade(o) {
+  if (!shadeMat) {
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 1, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.45, 'rgba(255,255,255,0.82)'); gr.addColorStop(0.75, 'rgba(255,255,255,0.3)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+    shadeMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), color: 0x030a24, vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  }
+  const [feet] = FEET[o.userData.model] || [[]], n = 1 + feet.length, geo = new THREE.BufferGeometry(), uv = [], idx = [];
+  for (let i = 0; i < n; i++) { uv.push(0, 0, 1, 0, 1, 1, 0, 1); idx.push(i * 4, i * 4 + 2, i * 4 + 1, i * 4, i * 4 + 3, i * 4 + 2); }
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 12), 3)); geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 16), 4)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx);
+  const m = new THREE.Mesh(geo, shadeMat); m.name = 'mon_blob'; m.renderOrder = 2; m.frustumCulled = false; m.raycast = () => {}; m.userData.icy = true; m.userData.noPortrait = true;
+  m.userData.bones = ['body', ...feet].map(b => o.getObjectByName(b));
+  return m;
+}
+/** each frame: the shade follows body and feet; whoever hangs from the roof is as dark as the stalactites round it. st: the clip that plays. */
+export function iceTick(o, blob, st, dt) {
+  const u = o.userData, F = FEET[u.model]; if (!F) return;
+  const { position: P, color: C } = blob.geometry.attributes;
+  blob.userData.bones.forEach((b, i) => {
+    if (!b) return;
+    o.worldToLocal(b.getWorldPosition(_v)); const y = _v.y, foot = i > 0, s = 0.5 * (foot ? F[1] : F[2]) * (foot ? 1 : 1 + 0.12 * Math.max(0, y - 1)), up = foot ? Math.max(0, 1 - Math.max(0, y - 0.24) / 0.22) : y > 2 ? 0.3 : 0.78;
+    for (let k = 0; k < 4; k++) { P.setXYZ(i * 4 + k, _v.x + (k === 1 || k === 2 ? s : -s), foot ? 0.045 : 0.04, _v.z + (k > 1 ? s : -s)); C.setXYZW(i * 4 + k, 1, 1, 1, foot ? 0.85 * up : up); }
+  });
+  P.needsUpdate = C.needsUpdate = true;
+  if (!u.clips?.wait) return;
+  if (!u.hangs) {                       // its own copies of the materials: the one beside it may be down already
+    u.hangs = { k: st === 'wait' ? 1 : 0, m: [] };
+    o.traverse(m => { if (m.isMesh && m.material?.iceHang) { const mat = m.material = m.material.clone(); u.hangs.m.push(mat); if (mat.name === 'aotd_deep') m.onBeforeRender = (r, s, cam) => { mat.iceCut.value = cam.isOrthographicCamera ? 4.5 : 1e3; }; } });
+  }
+  const H = u.hangs, w = u.clips.wait, up = w.isRunning() && w.getEffectiveWeight() > 0.6 ? 1 : 0; H.k += (up - H.k) * Math.min(1, dt * (up ? 3 : 22)); for (const m of H.m) m.iceHang.value = H.k;
 }

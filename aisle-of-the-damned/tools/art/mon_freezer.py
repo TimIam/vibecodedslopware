@@ -48,6 +48,13 @@ def shard(m, p0, p1, r, bone, root=DEEP, mid=MIDB, tip=FROST, n=6, mat='deep', w
     return grad(m, knap(pc, p0, p1 - p0, seed + int(tw)), p0, p1, (0.0, root), (w + 0.05, mid), (w + (1 - w) * 0.5, mix(mid, tip, 0.45)), (1.0, tip))
 
 
+def ishard(m, p0, p1, r, bone, seed=0, w=0.3, back=0.25, n=6, tw=0.0):
+    """The same crystal, but one looks into it: a skin of clear ice, blue at the root and a window toward the tip, round a dark heart."""
+    p0, p1 = V(p0), V(p1); d = p1 - p0
+    shard(m, p0 - d * 0.05, p0 + d * 0.6, r * 0.6, bone, INKB, DEEP, MIDB, n=4, seed=seed + 3, w=0.25, back=back, tw=tw)
+    return shard(m, p0, p1, r, bone, C('#3f8fd0'), C('#8ecbee'), FROST, n=n, mat='clear', seed=seed, w=w, back=back, tw=tw)
+
+
 def limb(m, a, b_, r0, r1, bone, c0=DEEP, c1=MIDB, over=0.16, sides=2, seed=0, n=6, tip=FROST, out=(0, 0, 1)):
     """One bone of an arm or leg: a long shard that runs past both joints, and splinters lying along it."""
     a, b_ = V(a), V(b_); L = (b_ - a).length; u = (b_ - a) / L; rnd = random.Random(seed)
@@ -578,7 +585,7 @@ def mon_icebound_cultist(m):
 def mon_glacial_skitterer(m):
     b(m); m.cavity = 0.4; m.dirt = (DEEP, 0, 0); m.cool = 0.04; m.sole = (0.0, 0.0); m.alias = {'srfw_crystal': 'deep', IC: 'deep'}; m.airborne = {'wait', 'drop'}
     MIT = C('#e0342a'); FISH = C('#f0a03a'); AMB = C('#ffa21e')
-    BZ = 0.68; m.bone('body', (0, 0, BZ)); m.bone('abd', (0, 0.28, BZ + 0.05), 'body'); m.bone('head', (0, -0.34, BZ + 0.05), 'body'); m.bone('thread', (0, -0.3, BZ), 'body')
+    BZ = 0.68; m.bone('body', (0, 0, BZ)); m.bone('abd', (0, 0.28, BZ + 0.05), 'body'); m.bone('head', (0, -0.34, BZ + 0.05), 'body'); m.bone('plug', (0, 0, 0.2))
     Z = V((0, 0, 1))
     # ---- the thorax: a dark arrowhead, with a rim of clear ice standing off it
     ccut = lambda w, l: [((w * 0.3, -l * 0.3, 0), (0.8, -0.62, 0)), ((-w * 0.3, -l * 0.3, 0), (-0.8, -0.62, 0)), ((w * 0.3, 0, 0.05), (0.62, 0, 0.78)), ((-w * 0.3, 0, 0.05), (-0.62, 0, 0.78)), ((w * 0.33, 0, -0.05), (0.7, 0, -0.7)), ((-w * 0.33, 0, -0.05), (-0.7, 0, -0.7))]
@@ -586,10 +593,10 @@ def mon_glacial_skitterer(m):
     m.chunk((0, 0.02, BZ + 0.0), (0.84, 0.9, 0.2), PALE, 'body', cuts=ccut(0.84, 0.9), n=4, seed=12, bevel=0.014, mat='clear', depth=(0.03, 0.1), edge=1.5)
     # what is seen from above: one broad ridge of stalactites, great to small, and a lower row either side
     for i, (y, L_, r) in enumerate(((-0.27, 0.17, 0.062), (-0.17, 0.28, 0.085), (-0.04, 0.42, 0.112), (0.1, 0.52, 0.125), (0.23, 0.42, 0.105), (0.33, 0.3, 0.08), (0.4, 0.2, 0.06))):
-        p = V((0.018 * (-1) ** i, y, BZ + 0.1)); shard(m, p, p + V((0.05 * (-1) ** i, 0.42 + 0.1 * i / 6, 1)).normalized() * L_ * 1.1, r, 'body', seed=i, tw=i * 33, back=0.25)
+        p = V((0.018 * (-1) ** i, y, BZ + 0.1)); (ishard if L_ > 0.25 else shard)(m, p, p + V((0.05 * (-1) ** i, 0.42 + 0.1 * i / 6, 1)).normalized() * L_ * 1.1, r, 'body', seed=i, tw=i * 33, back=0.25)
     for sx in (1, -1):
         for i, (y, L_, r) in enumerate(((-0.17, 0.2, 0.06), (0.0, 0.29, 0.078), (0.18, 0.33, 0.082), (0.32, 0.22, 0.06))):
-            p = V((sx * (0.17 - 0.012 * i), y, BZ + 0.08)); shard(m, p, p + V((sx * 0.8, 0.55, 0.75)).normalized() * L_ * (1.0 if sx > 0 else 0.88), r, 'body', seed=20 + i + sx, tw=i * 50, back=0.25)
+            p = V((sx * (0.17 - 0.012 * i), y, BZ + 0.08)); (ishard if L_ > 0.25 else shard)(m, p, p + V((sx * 0.8, 0.55, 0.75)).normalized() * L_ * (1.0 if sx > 0 else 0.88), r, 'body', seed=20 + i + sx, tw=i * 50, back=0.25)
         # the belly is shingled the same way: it is what faces the room when the thing hangs
         for i in range(3):
             p = V((sx * 0.1, -0.26 + 0.17 * i, BZ - 0.1)); shard(m, p, p + V((sx * 0.06, 0.32, -0.05)), 0.085, 'body', INKB, DEEP, ICE, n=5, seed=40 + i + sx, tw=i * 30)
@@ -638,27 +645,41 @@ def mon_glacial_skitterer(m):
         m.bone('spk' + nm, s2 + dd * 0.42, 'fore' + nm)
         for d in ((1, 0, 0), (0, 0, 1), (0.6, 0.5, 0.6), (-0.6, 0.5, 0.6)):
             d = V(d).normalized(); m.lathe([(0, -0.19), (0.036, 0), (0, 0.19)], C('#ffffff'), 'spk' + nm, base=s2 + dd * 0.42, axis=d, n=4, mat='glow', thr=40)
-    # ---- six legs: thick shards that thin to a white point, the light in a vein along the top of each
+    # ---- six legs in three lengths each: clear ice round a dark bone, the light in a strand between the two, and a white claw
     LEGS = []
     for i, (ang, kr, kz, ar) in enumerate(((-32, 0.6, 1.03, 1.02), (8, 0.62, 1.09, 1.0), (48, 0.6, 1.02, 1.06))):
         for sx in (1, -1):
             nm = '%s%d' % ('L' if sx > 0 else 'R', i); d = V((sx * math.cos(rad(ang)), math.sin(rad(ang)), 0)); sd = 100 + i * 10 + sx
             hip, knee, ank, tip = d * 0.26 + V((0, 0.02, BZ)), d * kr + V((0, 0.02, kz)), d * ar + V((0, 0.02, 0.2)), d * (ar + 0.05) + V((0, 0.02, 0.004))
             m.bone('leg' + nm, hip, 'body'); m.bone('shin' + nm, knee, 'leg' + nm); m.bone('foot' + nm, ank, 'shin' + nm); LEGS.append((nm, sx, i, d))
-            limb(m, hip, knee, 0.078, 0.066, 'leg' + nm, seed=sd, sides=1, over=0.14, out=-d); u = (knee - hip).normalized(); w = (ank - knee); wn = w.normalized(); L_ = w.length
-            pc = m.lathe([(0, -0.06), (0.062, 0.0), (0.074, 0.13), (0.05, 0.5), (0.032, 0.84), (0, L_ + 0.05)], MIDB, 'shin' + nm, base=knee, axis=wn, n=6, mat='deep', thr=12, rot=(0, 0, 17 * i))
-            grad(m, knap(pc, knee, wn, sd), knee, ank, (0, DEEP), (0.35, MIDB), (0.75, ICE), (1, PALE))
-            shard(m, knee - u * 0.1, knee + (u * 0.5 + Z * 0.75).normalized() * 0.23, 0.098, 'shin' + nm, MIDB, ICE, FROST, n=7, seed=sd + 1, w=0.36, back=0.3); shard(m, knee + wn * 0.02, knee + wn * 0.34 + d * 0.05, 0.075, 'shin' + nm, MIDB, ICE, FROST, n=5, seed=sd + 2, back=0.3, w=0.25)
-            for a_, b2, un, r0, r1, bn in ((hip.lerp(knee, 0.16), hip.lerp(knee, 0.8), u, 0.075, 0.066, 'leg' + nm), (knee.lerp(ank, 0.2), knee.lerp(ank, 0.86), wn, 0.062, 0.028, 'shin' + nm)):
-                up = (Z - un * Z.dot(un)).normalized(); rod(m, a_ + up * r0, b2 + up * r1, 0.024, 0.017, COLD, bn, n=4, mat='run')
-            pts = [ank + V((0, 0, 0.13)) - d * 0.03, ank, tip]; grad(m, m.lathe([(0, 0), (0.024, 0.0), (0.04, 0.12), (0.02, 0.24), (0, (tip - pts[0]).length)], FROST, 'foot' + nm, base=pts[0], axis=tip - pts[0], n=5, mat='deep', thr=30), pts[0], tip, (0, ICE), (0.35, FROST), (1, FROST))
-            for k in (0.42, 0.62):
-                p = knee.lerp(ank, k); shard(m, p, p + d * 0.12 + V((0, 0, 0.09)), 0.028, 'shin' + nm, MIDB, PALE, FROST, n=4, seed=sd + 5)
-    pc = m.lathe([(0, 0), (0.03, 0), (0.05, 0.02), (0.13, 0.05), (0, 0.05)], PALE, 'thread', base=(0, -0.3, BZ), axis=(0, -1, 0), n=7, mat='clear', thr=30)
+            u = (knee - hip).normalized(); w = (ank - knee); wn = w.normalized(); L_ = w.length; bow = lambda k: knee.lerp(ank, k) + d * 0.07 * math.sin(math.pi * max(0, min(1, k)))
+            shard(m, hip - u * 0.06, hip.lerp(knee, 0.62), 0.1, 'leg' + nm, INKB, DEEP, MIDB, n=6, seed=sd, w=0.3, back=0.2)          # the hip: thick, opaque, one of the shards of the body
+            def seg_(pts, rad_, cs, bn, mt, n, k0=0.0):
+                pc = m.tube(pts, rad_, ICE, bn, fuse=None, mat=mt, n=n, sub=1)
+                for q in (pc if isinstance(pc, list) else [pc]):
+                    knap(q, pts[0], pts[-1] - pts[0], sd + n, 0.1); grad(m, q, pts[0], pts[-1], *cs)
+            seg_([hip.lerp(knee, k) for k in (0.12, 0.4, 0.75, 1.04)], [0.07, 0.092, 0.08, 0.05], ((0, C('#3f8fd0')), (0.6, C('#86c4ea')), (1, PALE)), 'leg' + nm, 'clear', 6)
+            seg_([bow(k) for k in (-0.05, 0.14, 0.42, 0.72, 1.0)], [0.062, 0.1, 0.084, 0.058, 0.034], ((0, C('#3a88cc')), (0.45, C('#80c2ea')), (0.75, C('#b9e2f6')), (1, FROST)), 'shin' + nm, 'clear', 6)
+            m.tube([bow(k) - d * 0.022 for k in (0.0, 0.3, 0.72)], [0.045, 0.036, 0.004], INKB, 'shin' + nm, fuse=None, mat='deep', n=4, sub=1)
+            m.tube([hip.lerp(knee, 0.4) + d * 0.02 + Z * 0.03, hip.lerp(knee, 0.98) + Z * 0.02], [0.02, 0.022], COLD, 'leg' + nm, fuse=None, mat='run', n=4, sub=1)
+            m.tube([bow(k) + d * 0.022 for k in (0.03, 0.35, 0.65, 0.94)], [0.024, 0.021, 0.016, 0.006], COLD, 'shin' + nm, fuse=None, mat='run', n=4, sub=1)
+            ishard(m, knee - u * 0.12, knee + (u * 0.6 + Z * 0.7).normalized() * 0.25, 0.115, 'shin' + nm, seed=sd + 1, w=0.38, back=0.25, n=7)
+            shard(m, bow(0.93), bow(0.86) + d * 0.1 + Z * 0.07, 0.05, 'foot' + nm, MIDB, ICE, FROST, n=5, seed=sd + 2, back=0.4, w=0.3)                                # the ankle
+            p0 = ank + V((0, 0, 0.09)) - d * 0.01; grad(m, m.lathe([(0, 0), (0.034, 0.02), (0.046, 0.1), (0.022, 0.2), (0, (tip - p0).length)], FROST, 'foot' + nm, base=p0, axis=tip - p0, n=5, mat='deep', thr=30), p0, tip, (0, ICE), (0.3, FROST), (1, FROST))
+            p = bow(0.45); shard(m, p + d * 0.05, p + d * 0.19 + V((0, 0, 0.1)), 0.034, 'shin' + nm, MIDB, PALE, FROST, n=4, seed=sd + 5)
+    # ---- the root it hangs from: a stalactite like the others, rough, wider the nearer to the roof. A tenth of its size here, out of the way in the body; 'wait' makes it grow
+    PL = 0.1; rnd = random.Random(7)
+    with m.st(aok=0):
+        pr = V((0, 0, 0.2)); prof = ((0.0, 0.16), (0.2, 0.0), (0.33, 0.34), (0.37, 0.9), (0.5, 1.7), (0.72, 2.7), (1.1, 3.7), (1.7, 4.7), (2.6, 5.6)); pc = m.lathe([(a * PL, z * PL) for a, z in prof], MIDB, 'plug', base=pr, n=11, mat='deep', thr=180)
+        for i, v in enumerate(pc['v']):
+            a = math.atan2(v.y, v.x); k = 1 + 0.13 * math.sin(3 * a + 1.0) + 0.09 * math.sin(5 * a + v.z * 60) + rnd.uniform(-0.07, 0.07); pc['v'][i] = V((v.x * k, v.y * k, v.z + rnd.uniform(-0.05, 0.05) * PL))
+        grad(m, pc, pr, pr + V((0, 0, 3 * PL)), (0, ICE), (0.15, MIDB), (0.5, DEEP), (1, DEEP))
+        for i in range(9):                                                      # lesser ones round its foot: between them it has its claws
+            a = i * 2.4; rr = 0.2 + 0.05 * (i % 3); L_ = (0.95, 0.6, 0.75)[i % 3]; p = pr + V((math.cos(a) * rr, math.sin(a) * rr, 0.62 + 0.1 * (i % 2))) * PL; shard(m, p, p + V((math.cos(a) * 0.07, math.sin(a) * 0.07, -L_)) * PL, 0.115 * PL, 'plug', DEEP, MIDB, ICE, n=5, seed=130 + i, back=0.5, w=0.15)
     facet(m); NM = [l[0] for l in LEGS]; REST = {}
     for nm, sx, i, d in LEGS:
         h, kn, an = (m.bones[x + nm][0] for x in ('leg', 'shin', 'foot')); a, e = kn - h, (an - h).normalized(); REST[nm] = (an, (a - e * a.dot(e)).normalized())
-    hide = {'thread': P(s=0.01), 'spkL': P(s=0.01), 'spkR': P(s=0.01)}
+    hide = {'plug': P(s=0.01), 'spkL': P(s=0.01), 'spkR': P(s=0.01)}
     ik = lambda pose: legs(m, merge(pose, hide), sides=NM)
 
     def idle(t):              # the eyes look at different things; now and then a leg tests the ice
@@ -672,7 +693,7 @@ def mon_glacial_skitterer(m):
     def move(t):              # three down, three up, and all of it too fast
         p = {'body': T(0.012 * sn(t), 0, -0.05 + 0.02 * sn(t * 2), 5, 3 * sn(t), 5 * sn(t)), 'abd': R(5 * sn(t * 2, 0.2), 0, -9 * sn(t)), 'head': R(-6, -4 * sn(t), -5 * sn(t)), 'eyeL': R(-8, 5 * sn(t * 2), 0), 'eyeR': R(-8, 5 * sn(t * 2, 0.3), 0), 'armL': R(-10 + 8 * sn(t), 0, 0), 'armR': R(-10 - 8 * sn(t), 0, 0), 'jawL': R(0, -8 - 8 * sn(t * 2), 0), 'jawR': R(0, 8 + 8 * sn(t * 2), 0)}
         for nm, sx, i, d in LEGS:
-            ph = ((i + (0 if sx > 0 else 1)) % 2) * 0.5 + 0.04 * i; f = feet_at(t + ph, 0.6, 0.2, 0.48, 0, 0); p['@' + nm] = f
+            ph = ((i + (0 if sx > 0 else 1)) % 2) * 0.5 + 0.04 * i; f = feet_at(t + ph, 0.62, 0.2, 0.5, 0, 0); p['@' + nm] = f
         return ik(p)
     m.clip('move', 0.3, move, True)
 
@@ -694,29 +715,29 @@ def mon_glacial_skitterer(m):
     m.clip('hit', 0.36, hit, False)
 
     # waiting: head up against the roof, claws round the root, legs folded down along the tail, a very slow turn
-    UP = 2.2; AR = {}
+    UP = 3.35; AR = {}; ROOT = T(0, 0, UP + 0.42 - 0.2, 0, 0, 0, 1 / PL)
     for nm, sx in (('L', 1), ('R', -1)):
         a, f = m.bones['fore' + nm][0] - m.bones['arm' + nm][0], m.bones['pin' + nm][0] - m.bones['fore' + nm][0]
-        e1, M1 = turnto(a, (sx * 0.22, -1, 0.2)); e2, _ = turnto(f, M1.transposed() @ V((-sx * 0.34, -1, 0.0))); AR['arm' + nm] = R(*e1); AR['fore' + nm] = R(*e2)
+        e1, M1 = turnto(a, (sx * 0.12, -1, 0.1)); e2, _ = turnto(f, M1.transposed() @ V((-sx * 0.3, -1, 0.0))); AR['arm' + nm] = R(*e1); AR['fore' + nm] = R(*e2)
 
     def hung(t, k=0.0, z=UP, rx=-90.0, spin=180.0, y=0.0):
         """k = 0 folded, 1 standing; the feet go from the tail to where they stand."""
         S_ = Matrix.Rotation(rad(spin), 3, 'Z')
-        p = {'body': T(0, y, z - BZ, rx, 0, spin), 'abd': R(-34.8 * (1 - k), 0, 0), 'head': R(14 * (1 - k), 0, 0), 'thread': P(s=(1, max(0.01, 110 * (1 - 8 * k)), 1)), 'spkL': P(s=0.01), 'spkR': P(s=0.01)}
+        p = {'body': T(0, y, z - BZ, rx, 0, spin), 'abd': R(-34.8 * (1 - k), 0, 0), 'head': R(14 * (1 - k), 0, 0), 'plug': ROOT, 'spkL': P(s=0.01), 'spkR': P(s=0.01)}
         for b_, e in AR.items():
             p[b_] = [x * (1 - k) if j < 6 else x for j, x in enumerate(e)]
         for nm, sx, i, d in LEGS:
             an, bend = REST[nm]; th = rad((-62, -14, 34)[i]); o = V((sx * math.cos(th), math.sin(th), 0)); tw = 0.035 * bump(t, 0.3 + 0.1 * i, 0.34 + 0.1 * i, 0.4 + 0.1 * i) * (sx > 0)
-            g_ = S_ @ (o * (0.1 + tw)) + V((0, y, z - 1.33 - d.y * 0.26 - 0.03 * i)); g_ = g_.lerp(an, k)
+            g_ = S_ @ (o * (0.085 + tw)) + V((0, y, z - 1.42 - d.y * 0.2 - 0.03 * i)); g_ = g_.lerp(an, k)
             pole = V((o.x, -0.35, o.y)).lerp(bend, k); pose = dict(p); pose['@' + nm] = T(*(g_ - an)); pose['@pole'] = T(*pole); p = legs(m, pose, sides=[nm])
         return p
     m.clip('wait', 3.6, lambda t: merge(hung(t, spin=180 + 7 * sn(t)), {'eyeL': R(118 - 118 * bump(t, 0.55, 0.62, 0.8), 0, 0), 'eyeR': R(118, 0, 0)}), True)
 
     def drop(t):              # lets go, turns over like a cat, lands on all six
-        f = min(1.0, t / 0.4); a = seg(t, 0.06, 0.4); la = bump(t, 0.38, 0.5, 0.95)
-        p = hung(0, k=a, z=UP + (BZ - UP) * f * f - 0.27 * la, rx=-90 + 90 * a, spin=180 * (1 - a))
+        f = min(1.0, t / 0.56); a = seg(t, 0.14, 0.54); la = bump(t, 0.54, 0.64, 0.97)
+        p = hung(0, k=a, z=UP + (BZ - UP) * f * f - 0.27 * la, rx=-90 + 90 * a, spin=180 * (1 - a)); p['plug'] = T(0, 0, ROOT[2], 0, 0, 0, max(0.01, ROOT[6] * (1 - seg(t, 0.7, 0.98))))
         return merge(p, {'head': R(-16 * la, 0, 0), 'abd': R(-22 * la, 0, 0), 'armL': R(-24 * la, 0, 26 * la), 'armR': R(-24 * la, 0, -26 * la), 'pinL': R(30 * la, 0, 0), 'pinR': R(30 * la, 0, 0), 'jawL': R(0, -26 * la, 0), 'jawR': R(0, 26 * la, 0)})
-    m.clip('drop', 0.62, drop, False)
+    m.clip('drop', 0.8, drop, False)
 
     def death(t):             # rolls over and folds like a clothes airer; the tail rings on the floor
         up = bump(t, 0.0, 0.14, 0.34); a = seg(t, 0.1, 0.42); c = seg(t, 0.3, 0.6); bo = bump(t, 0.42, 0.5, 0.6)
