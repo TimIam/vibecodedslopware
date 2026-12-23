@@ -150,6 +150,13 @@ let fixGroup = null, fixSig = '', otherRockMesh = null;
 // Characters, round 3 (js/chars.js). Everyone shows what they wear: your look goes out with your position, other
 // players' come back with theirs, group members wear their real kit and the duel bot one for its level.
 Net.setLookSource(() => G.char ? { ...G.char.equip, legendBag: G.hasLegendary('leg_bag_holding_on') } : null);
+// In a fight, or about to swing at something: chars.js stands them in their combat stance.
+function onGuard(e) {
+  if (!e?.alive || e.kind === 'monster' || e.isPet) return false;
+  if (G.world.t - (e.lastCombatAt ?? -99) < 4 || (e === G.hero && G.pvp?.active)) return true;
+  const foe = e.autoTarget != null ? G.world.byId(e.autoTarget) : null;
+  return !!foe?.alive && foe.team !== e.team && Math.hypot(foe.x - e.x, foe.z - e.z) < 16;
+}
 const knownOthers = new Map(Net.companions().map(c => [c.id, c])), wornLooks = new WeakMap(), npcObjs = new Map();   // player id -> last seen in town; fighter -> its look; interactable id -> its townsperson
 function wornBy(e) {
   if (e.puppet) return e.gear;                   // a groupmate in a shared dungeon: what they told us they wear
@@ -358,6 +365,7 @@ function syncEntities(dt) {
     }
     o.scale.setScalar(it.scale);
     const e = it.e;
+    o.userData.guard = onGuard(e); o.userData.eyes = e === G.hero && RIG.mode === 'first';      // through its own eyes a raised shield is in the way
     o.userData.ent = e || null;   // chars.js reads the fighter (swing, casting, hp, dead) to pose heroes and townsfolk
     if (e && e === G.hero) {
       o.userData.look = G.char.equip;
@@ -1097,7 +1105,10 @@ function mushroomLines(it) {
   if (Craft.knows(G.char.prof, 'mycology') && G.char.bag.slots.includes(it)) lines.push({ text: 'Double-click to identify', color: '#9eff9e' });
   return lines;
 }
-function itemLines(it) {
+// The slots this character could wear it in (none: not theirs), and what is there now.
+const wornNow = it => (it.type !== 'gear' ? null : UI.wornFor(it, G.char.equip, (it.base ? I.fitsSlots(it) : it.slot === 'ring' ? ['ring_1', 'ring_2'] : [it.slot]).filter(s => D.canEquip(G.char.cls, it, s))));
+// card: only what the piece itself is, for the one you wear beside the one you look at
+function itemLines(it, card = false) {
   let lines;
   if ((it.type === 'gear' && it.base) || it.type === 'consumable') { try { lines = I.itemTooltip(it).filter(l => !/^Fair price /.test(l.text)); } catch { lines = null; } }
   if (it.type === 'mat' && (I.isUnidentified(it) || I.isMushroom(it.id))) lines = mushroomLines(it);
@@ -1109,8 +1120,9 @@ function itemLines(it) {
     else if (it.type === 'gear') { lines.push({ text: `${it.armorType || ''} ${it.slot || ''} · item level ${it.level || 1}`.trim(), color: '#ccc' }); for (const [s, v] of Object.entries(it.stats || {})) lines.push({ text: `+${v} ${I.STAT_NAMES[s] || s}`, color: '#1eff00' }); }
   }
   if (lines[1] && lines[1].color === '#ccc') lines[1] = { ...lines[1], text: `${D.RARITY[it.rarity]?.name || ''} · ${lines[1].text}` };
+  if (card) return lines;
   if (it.type === 'gear') lines.push({ text: D.canEquip(G.char.cls, it) ? 'You can wear this (double-click)' : `${G.clsDef().name} can't use this`, color: D.canEquip(G.char.cls, it) ? '#9eff9e' : '#ff6a5a' });
-  if (it.type === 'gear') lines.push(...UI.compareLines(it, G.char.equip, I.STAT_NAMES));   // green / red deltas against the equipped piece
+  if (it.type === 'gear') lines.push(...UI.compareLines(it, wornNow(it), I.STAT_NAMES));   // green / red deltas against the equipped piece
   if (it.type === 'consumable') {
     const binding = G.quickSlots().find(q => q.id === it.id);
     lines.push({ text: (I.isDish(it) ? 'Eat: click' : 'Double-click to use') + (binding ? ' · ' + UI.Keys.label('quick' + binding.slot) : ''), color: '#9eff9e' });
@@ -1123,14 +1135,17 @@ function itemLines(it) {
   else lines.push({ row: ['On a shop shelf', `~${UI.num(Math.round(D.fairPriceOf(it) * (it.type === 'gear' ? 1 : it.qty || 1)))}g`], cls: 'total' });
   return lines;
 }
-function showTip(ev, lines, o) {
-  tip.innerHTML = UI.receipt(lines, o);
+function showTip(ev, lines, o, beside = '') {
+  tip.innerHTML = UI.receipt(lines, o) + beside;
   tip.classList.remove('hidden');
   UI.placeTip(tip, ev);
 }
 function itemTip(ev, it) {
   if (dragging || (lastDrop && ev.clientX === lastDrop.x && ev.clientY === lastDrop.y)) return;
-  showTip(ev, itemLines(it), { icon: UI.itemIcon(it, itemMeta(it)), foot: 'no returns · never binds' });
+  // gear you could put on: what you wear there now stands beside it, whole
+  const worn = wornNow(it) || [];
+  const beside = worn.map(w => UI.receipt(itemLines(w.item, true), { icon: UI.itemIcon(w.item, itemMeta(w.item)), tab: 'You are wearing' + (worn.length < 2 ? '' : w.off ? ' · comes off' : ' · stays on'), foot: w.slot.replace('_', ' ') })).join('');
+  showTip(ev, itemLines(it), { icon: UI.itemIcon(it, itemMeta(it)), foot: 'no returns · never binds' }, beside);
 }
 const moveTip = ev => UI.placeTip(tip, ev);
 function hideTip() { tip.classList.add('hidden'); }

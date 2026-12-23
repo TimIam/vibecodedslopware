@@ -4,7 +4,7 @@
 // Same sim + same seed = same decisions. Nothing here is saved: after a change of host new minds take over in mid-stride.
 import { TICK, DT, TEAMS, MATCH, MOVE, ROLL, THROW, PACK, WALL } from './tune.js';
 import { rng, hash } from './rng.js';
-import { throwSpeed, stepBall, windAt, solveAim } from './physics.js';
+import { throwSpeed, ballProps, makeBall, stepBall, windAt, solveAim } from './physics.js';
 import { BTN, aimThrow, lookFor, wallSpot, bodyHeight } from './sim.js';
 
 const PI = Math.PI, EYE = 1.6, EYE_LOW = 1.36;
@@ -562,11 +562,30 @@ export function createBots(sim, seed = 1) {
     return true;
   }
 
+  // Would this throw get there, or end in the hedge in front of our nose? Flies the ball we are about to throw, from the hand
+  // the game will really use, until it touches something. Anything that stops it near the target is fair: that keeps heads down.
+  function reaches(m, p, charge) {
+    const q = p.ammo.length ? p.ammo[0] : p.q, r = ballProps(q).radius, storm = sim.state.storm;
+    aimBody.x = p.x; aimBody.y = p.y; aimBody.z = p.z; aimBody.view = p.view; aimBody.q = q; aimBody.yaw = m.wy; aimBody.pitch = m.wp; aimBody.charge = charge;
+    aimThrow(aimBody, q, charge, hand);
+    if (world.sweep(p.x, hand.y, p.z, hand.x, hand.y, hand.z, r + 0.02)) return false;      // the arm itself is in the hedge
+    const v = throwSpeed(q, charge), b = makeBall({ x: hand.x, y: hand.y, z: hand.z, vx: hand.dx * v, vy: hand.dy * v, vz: hand.dz * v, q, seed: 1 });
+    const d = dist2(p.x, p.z, goal.x, goal.z), enough = d - Math.min(m.lob ? 3 : 1.6, d * 0.3);
+    for (let i = 0; i < 100; i++) {
+      const x = b.x, y = b.y, z = b.z;
+      stepBall(b, 1 / 20, windAt(level, tick + i * 3, x, y, z, storm, air));
+      const hit = world.sweep(x, y, z, b.x, b.y, b.z, r + 0.03);
+      if (hit) return dist2(p.x, p.z, x + (b.x - x) * hit.t, z + (b.z - z) * hit.t) >= enough;
+      if (dist2(p.x, p.z, b.x, b.z) >= enough && (!m.lob || b.vy < 0)) return true;
+    }
+    return true;
+  }
+
   // ------------------------------------------------------------------------------------------------------- the fight
 
   function startAim(m, p, e, lob) {
     const s = skillOf(p), R = m.R, k = known[p.team][e.slot], d = dist2(p.x, p.z, k.x, k.z), wide = lerp(0.048, 0.0155, s) * m.k.sloppy;
-    m.mode = 'aim'; m.target = e.slot; m.lob = lob; m.fired = false; m.t0 = tick; m.clear = 0; m.clearAt = 0; m.solveAt = 0;
+    m.mode = 'aim'; m.target = e.slot; m.lob = lob; m.fired = false; m.t0 = tick; m.clear = 0; m.clearAt = 0; m.solveAt = 0; m.blocked = 0;
     m.want = d < 6 ? 0.45 : d < 10 ? 0.75 : 1;
     m.ey = gauss(R) * wide * (d < 7 ? 1.3 : 1); m.ep = gauss(R) * wide * (lob ? 0.35 : 0.5); m.lead = 1 + gauss(R) * lerp(0.5, 0.15, s);
     m.until = tick + T(THROW.chargeTime * m.want + m.k.hold * (0.4 + R() * 0.9));
@@ -624,17 +643,26 @@ export function createBots(sim, seed = 1) {
     }
     if (fire) {
       solve(m, p, e, soon);
+      if (!reaches(m, p, Math.min(1, p.charge + 0.022))) {   // something is in the way: wait for a better moment, then give it up
+        m.blocked = (m.blocked || 0) + 1;
+        if (m.blocked > 12 || tick > m.until + T(0.35)) { m.blocked = 0; cancel(m); endAim(m, p, 0.3 + m.R() * 0.5); m.spot = null; }
+        return;
+      }
+      m.blocked = 0;
       m.btn &= ~BTN.fire; m.fired = true; m.gain = 0.4; m.crouch = false;
     }
   }
   // A high arc needs a soft throw, and a soft throw is a short wind-up: look up first, then swing, then let go on time.
   function lob(m, p, e) {
-    if (p.act === 'windup') { if (p.charge + 0.024 < m.want) m.btn |= BTN.fire; else m.fired = true; return; }
+    if (p.act === 'windup') { if (p.charge + 0.024 < m.want) m.btn |= BTN.fire; else if (reaches(m, p, p.charge)) m.fired = true; else { cancel(m); endAim(m, p, 0.3); } return; }
     if (tick >= m.solveAt) {
       m.solveAt = tick + 10;
       if (!solve(m, p, e, 0.4)) { m.lob = false; if (++m.fails > 2) { m.fails = 0; endAim(m, p, 0.3); } return; }
     }
-    if (p.act === 'free' && Math.abs(wrap(m.wy - m.yaw)) < 0.012 && Math.abs(m.wp - m.pitch) < 0.012) m.btn |= BTN.fire;
+    if (p.act === 'free' && Math.abs(wrap(m.wy - m.yaw)) < 0.012 && Math.abs(m.wp - m.pitch) < 0.012) {
+      if (reaches(m, p, m.want)) m.btn |= BTN.fire;
+      else { endAim(m, p, 0.2 + m.R() * 0.4); if (m.R() < 0.4) m.spot = null; }      // our own cover is too tall for this arc: something else
+    }
   }
   function retarget(m, e) {
     if (crowd[m.target] > 0) crowd[m.target]--;

@@ -360,7 +360,7 @@ export function createAudio(opt = {}) {
     if (act === 'pack') {
       // Pitch and squeak climb without a break; the grades are where the ball changes name
       const T = [PACK.powder * 0.8, PACK.packed * 0.62, PACK.packed, (PACK.packed + PACK.ice) / 2], k = T.filter(q => held >= q).length, span = clamp((held - (T[k - 1] || 0)) / ((T[k] || PACK.ice) - (T[k - 1] || 0)), 0, 1);
-      if ((s.next -= dt) <= 0) { s.next += 0.30 + rand() * 0.04; if (s.next < 0) s.next = 0.3; play('pack-' + k, { ...pos, rate: 0.95 + 0.12 * span, gain: own ? 0.8 : 0.9, own }); }
+      if ((s.next -= dt) <= 0) { s.next += 0.42 + rand() * 0.10; if (s.next < 0) s.next = 0.42; play('pack-' + k, { ...pos, rate: 0.97 + 0.06 * span, gain: (own ? 0.8 : 0.6) * (0.85 + rand() * 0.15), own }); }
       const g = held >= PACK.ice - 0.02 ? 3 : held >= PACK.packed ? 2 : held >= PACK.powder ? 1 : 0; if (own && !backstage && g > (s.grade || 0) && g < 3) play('pack-grade', { rate: g === 1 ? 0.75 : 1, exact: true }); s.grade = g;
     } else s.grade = 0;
     if (act === 'build' && (s.next -= dt) <= 0) { s.next = 0.42 + rand() * 0.08; play('wall-pat', { ...pos, gain: own ? 0.8 : 1, own }); }

@@ -148,8 +148,12 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     netPending: { items: [], gold: 0, xp: 0, t: 0 }, soldListings: [], dungeonCleared: false, craftResult: null, wbDown: {}, rareDown: {}, storyLevel: 0,
     itemCd: {}, channel: null, lastPlayerDmg: -999, rocksReadyAt: 0, fishing: null, eating: null,
   };
-  const say = (msg, kind = 'info') => { const last = G.log.at(-1); if (last && last.msg === msg && G.time - last.t < 1.5) return; G.log.push({ t: G.time, msg, kind }); if (G.log.length > 80) G.log.shift(); };
+  const say = (msg, kind = 'info', pressed = false) => { const last = G.log.at(-1); if (last && last.msg === msg && G.time - last.t < 1.5) return; G.log.push({ t: G.time, msg, kind, pressed }); if (G.log.length > 80) G.log.shift(); };
   G.say = say;
+  // A skill, bottle or pet button that did nothing this time: the line says why, and it sounds like any other press
+  // (js/audio.js counts these), never like an error.
+  G.refusals = 0;
+  const refuse = G.refuse = msg => { G.refusals++; say(msg, 'warn', true); };
   G.xpToNext = L => (L >= W.MAX_LEVEL ? Infinity : W.xpToLevel(L));
 
   // ---------- character ----------
@@ -1115,7 +1119,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     const q = G.quickSlots()[i];
     if (!q) return { ok: false, reason: 'no such slot' };
     const idx = consumableIdx(q.id);
-    if (idx < 0) { say(`No ${q.name} in your bag.`, 'warn'); return { ok: false, reason: 'none' }; }
+    if (idx < 0) { refuse(`No ${q.name} in your bag.`); return { ok: false, reason: 'none' }; }
     return G.useConsumable(idx);
   };
   G.useConsumable = (bagIdx, quiet = false) => {
@@ -1125,9 +1129,9 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     const rule = I.consumableUse(it);
     if (!rule) return { ok: false, reason: 'not a consumable' };
     const left = (G.itemCd[rule.category] || 0) - G.time;
-    if (left > 0) { if (!quiet) say(`${it.name} is not ready (${Math.ceil(left)} s).`, 'warn'); return { ok: false, reason: 'cooldown', left }; }
+    if (left > 0) { if (!quiet) refuse(`${it.name} is not ready (${Math.ceil(left)} s).`); return { ok: false, reason: 'cooldown', left }; }
     let tgt = null;
-    if (rule.category === 'flask') { tgt = G.target && G.target.alive && G.target.team !== h.team ? G.target : autoTarget(); if (!tgt) { if (!quiet) say('Nothing to throw it at.', 'warn'); return { ok: false, reason: 'bad target' }; } }
+    if (rule.category === 'flask') { tgt = G.target && G.target.alive && G.target.team !== h.team ? G.target : autoTarget(); if (!tgt) { if (!quiet) refuse('Nothing to throw it at.'); return { ok: false, reason: 'bad target' }; } }
     if (rule.category === 'meal') {
       const no = (reason, msg) => { if (!quiet) say(msg, 'warn'); return { ok: false, reason }; };
       if (rule.peace && G.inCombat()) return no('combat', 'You cannot sit down to eat in the middle of a fight.');
@@ -1200,7 +1204,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (!ab || !h || !h.alive) return { ok: false, reason: 'no legendary skill' };
     const ally = ab.target === 'ally' ? (G.target && G.target.alive && G.target.team === h.team ? G.target : h) : null;
     const r = F.cast(G.world, h, ab.id, ally ? ally.id : G.target?.id);
-    if (!r.ok && !quiet) { const msg = F.REASONS[r.reason]; if (msg) say(r.reason === 'cooldown' ? `${ab.name}: ${Math.ceil(F.cooldownLeft(G.world, h, ab.id))} s.` : msg, 'warn'); }
+    if (!r.ok && !quiet) { const msg = F.REASONS[r.reason]; if (msg) refuse(r.reason === 'cooldown' ? `${ab.name}: ${Math.ceil(F.cooldownLeft(G.world, h, ab.id))} s.` : msg); }
     else if (r.ok) { G.stopFishing('casting'); G.stopEating('casting'); say(`${ab.name}!`, 'loot'); }
     return r;
   };
@@ -1228,7 +1232,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (!P) return { ok: false, reason: 'you are not wearing the pocket rocks' };
     const from = nearRock(0) ? 0 : nearRock(1) ? 1 : -1, to = G.char.rocks?.[1 - from];
     if (from < 0 || !to) { say('Stand by one of your pocket rocks, with the other set down somewhere.', 'warn'); return { ok: false, reason: 'stand by one rock with the other set' }; }
-    if (G.rocksReadyAt > G.time) { say(`The path is not ready (${Math.ceil((G.rocksReadyAt - G.time) / 60)} min).`, 'warn'); return { ok: false, reason: 'cooldown', left: G.rocksReadyAt - G.time }; }
+    if (G.rocksReadyAt > G.time) { refuse(`The path is not ready (${Math.ceil((G.rocksReadyAt - G.time) / 60)} min).`); return { ok: false, reason: 'cooldown', left: G.rocksReadyAt - G.time }; }
     if (G.time - G.lastPlayerDmg < P.pvpDamageLock) { say('Not while a player is on you.', 'warn'); return { ok: false, reason: 'player damage' }; }
     const point = { zone: hereKey(), x: G.hero.x, z: G.hero.z };
     G.moveTo = null;
@@ -2241,13 +2245,13 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (!h?.alive) return { ok: false };
     const ab = G.abilityList()[i];
     if (!ab) return { ok: false, reason: 'no skill' };
-    if (ab.unlock > G.char.level) { if (!quiet) say(`${ab.name} is learned at level ${ab.unlock}.`, 'warn'); return { ok: false, reason: 'locked' }; }
+    if (ab.unlock > G.char.level) { if (!quiet) refuse(`${ab.name} is learned at level ${ab.unlock}.`); return { ok: false, reason: 'locked' }; }
     if (G.pvp?.canHide && ab === fieldKit[1]) return G.pvp.hide();
     if (ab.rearOnly && G.pvp?.aim) return { ok: G.pvp.attack(G.pvp.aim) };
     let tgt = G.target && G.target.alive ? G.target : null;
     if (ab.target === 'enemy' && (!tgt || tgt.team === h.team)) { tgt = autoTarget(ab === SOLO_CHIME ? ab.range : 16); if (tgt) G.target = tgt; }
     if (ab === SOLO_CHIME && tgt?.kind !== 'monster') {
-      if (!quiet) say('Choose a monster for Door Chime.', 'warn');
+      if (!quiet) refuse('Choose a monster for Door Chime.');
       return {ok:false, reason:'target'};
     }
     const { clearLine } = G.world.canStand || {};
@@ -2255,7 +2259,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (clearLine && ab.dash && tgt && F.dist(h, tgt) <= ab.range) {
       const k = Math.max(0, 1 - 1.5 / F.dist(h, tgt));
       if (!clearLine(x, z, x + (tgt.x - x) * k, z + (tgt.z - z) * k)) {
-        if (!quiet) say('Move around the obstacle before charging.', 'warn');
+        if (!quiet) refuse('Move around the obstacle before charging.');
         return { ok: false, reason: 'blocked' };
       }
     }
@@ -2283,8 +2287,8 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     else if (!r.ok && !quiet) {
       const msg = F.REASONS[r.reason];
       if (r.reason === 'resource' && h.res.type === 'rage')
-        say(`Right-click to swing for free. Dealing and taking damage build Rage. ${ab.name} needs ${ab.cost}.`, 'warn');
-      else if (msg) say(r.reason === 'resource' ? msg + (h.resName || 'resource') : msg, 'warn');
+        refuse(`Right-click to swing for free. Dealing and taking damage build Rage. ${ab.name} needs ${ab.cost}.`);
+      else if (msg) refuse(r.reason === 'resource' ? msg + (h.resName || 'resource') : msg);
     }
     if (r.ok && tgt && ab.target === 'enemy') { h.autoTarget = tgt.id; if (tgt === G.looking) G.looking = null; }   // a skill starts the fight
     if (r.ok) { G.stopFishing('casting'); G.stopEating('casting'); if (G.mode === 'dungeon' && G.dq.heavy()) G.dq.putDown('You put the {} down to fight.', x, z); }      // only a skill that went off
@@ -2312,17 +2316,17 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   G.pet = () => (G.hero && G.world && !G.pvp?.active ? C.petOf(G.world, G.hero) : null);
   G.petCommand = (cmd, quiet = false) => {
     const h = G.hero, p = G.pet();
-    if (!p) { if (!quiet) say('You have no pet out.', 'warn'); return { ok: false, reason: 'no pet' }; }
+    if (!p) { if (!quiet) refuse('You have no pet out.'); return { ok: false, reason: 'no pet' }; }
     const t = G.target && G.target.alive && G.target.team !== h.team ? G.target : null;
-    if (cmd === 'attack' && !t) { if (!quiet) say('Pick a target for your pet first.', 'warn'); return { ok: false, reason: 'bad target' }; }
+    if (cmd === 'attack' && !t) { if (!quiet) refuse('Pick a target for your pet first.'); return { ok: false, reason: 'bad target' }; }
     const r = C.petCommand(G.world, h, cmd, t?.id);
-    if (!r.ok && !quiet) say(F.REASONS[r.reason] || 'Your pet can\'t do that.', 'warn');
+    if (!r.ok && !quiet) refuse(F.REASONS[r.reason] || 'Your pet can\'t do that.');
     return r;
   };
   G.petSkill = (id, quiet = false) => {
     if (!G.pet()) return { ok: false, reason: 'no pet' };
     const r = C.petSkill(G.world, G.hero, id);
-    if (!r.ok && !quiet) { const m = r.reason === 'bad target' ? 'Your pet has nothing to use that on.' : F.REASONS[r.reason]; if (m) say(m, 'warn'); }
+    if (!r.ok && !quiet) { const m = r.reason === 'bad target' ? 'Your pet has nothing to use that on.' : F.REASONS[r.reason]; if (m) refuse(m); }
     return r;
   };
   G.petAutocast = (id, on) => C.petAutocast(G.world, G.hero, id, on);

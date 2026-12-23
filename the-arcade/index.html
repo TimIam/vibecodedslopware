@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>The Arcade · Vibe Coded Slopware</title>
+<meta name="description" content="Walk into the Vibe Coded Slopware arcade: every game on the site on its own cabinet, in 3D, in your browser.">
+<link rel="canonical" href="https://vibecodedslopware.com/the-arcade/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Vibe Coded Slopware">
+<meta property="og:url" content="https://vibecodedslopware.com/the-arcade/">
+<meta property="og:title" content="The Arcade · Vibe Coded Slopware">
+<meta property="og:description" content="Every game on the site on its own cabinet. Walk up and insert a coin.">
+<meta property="og:image" content="https://vibecodedslopware.com/the-arcade/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🕹️</text></svg>">
+<link rel="stylesheet" href="/site-nav.css">
+<link rel="stylesheet" href="arcade.css">
+<script type="importmap">{"imports":{"three":"./vendor/three/build/three.module.js","three/addons/":"./vendor/three/addons/"}}</script>
+</head>
+<body>
+<nav class="site-topbar" aria-label="Site">
+  <a class="site-home" href="/" aria-label="Vibe Coded Slopware home">← <span class="site-long">vibe coded </span>slopware</a>
+  <a class="site-coffee" href="https://buymeacoffee.com/twilliamja0" target="_blank" rel="noopener" aria-label="Support my streams via Buy Me a Coffee (opens in a new tab)" title="Support my streams on Buy Me a Coffee"><span aria-hidden="true">☕</span> Support<span class="site-long"> my streams</span></a>
+</nav>
+<script src="/site-nav.js"></script>
+<script src="/apps.js"></script>
+
+<main id="stage">
+  <div id="hud" hidden>
+    <div id="where" aria-live="polite"></div>
+    <div class="tools">
+      <button type="button" id="btn-list" aria-expanded="false" aria-controls="directory">☰ <span>Machines</span></button>
+      <button type="button" id="btn-surprise">🎲 <span>Surprise me</span></button>
+      <button type="button" id="btn-sound" aria-label="Sound" title="Sound"></button>
+      <button type="button" id="btn-hd" aria-label="Reflections and smooth edges" title="Reflections and smooth edges">HD</button>
+    </div>
+    <div id="hint"></div>
+    <div id="stick" hidden aria-hidden="true"><i></i></div>
+
+    <section id="panel" hidden aria-live="polite">
+      <button type="button" class="arrow" id="panel-prev" aria-label="Previous machine">‹</button>
+      <div class="info">
+        <p id="panel-zone"></p>
+        <h2 id="panel-name"></h2>
+        <p id="panel-blurb"></p>
+        <p id="panel-tag"></p>
+        <div class="actions">
+          <button type="button" id="panel-play"></button>
+          <a id="panel-page" href="/">Open full page</a>
+          <button type="button" id="panel-back">Step back</button>
+        </div>
+      </div>
+      <button type="button" class="arrow" id="panel-next" aria-label="Next machine">›</button>
+    </section>
+
+    <aside id="directory" hidden aria-label="All machines">
+      <header>
+        <input id="search" type="search" placeholder="Find a machine…" aria-label="Find a machine" autocomplete="off">
+        <button type="button" id="btn-close-list" aria-label="Close the list">✕</button>
+      </header>
+      <div id="list"></div>
+      <p id="none" hidden>No machine by that name. Yet.</p>
+    </aside>
+  </div>
+  <div id="tip" hidden></div>
+
+  <div id="loading">
+    <div class="marquee"><span>VIBE CODED</span><strong>ARCADE</strong></div>
+    <div class="track"><div id="bar"></div></div>
+    <p id="loading-note">Unlocking the doors…</p>
+  </div>
+  <div id="fallback" hidden></div>
+  <noscript><p class="noscript">The arcade needs JavaScript. Every game is also listed on <a href="/">the home page</a>.</p></noscript>
+</main>
+
+<div id="player" hidden role="dialog" aria-modal="true" aria-labelledby="player-name">
+  <header>
+    <button type="button" id="player-close">← Back to the arcade</button>
+    <strong id="player-name"></strong>
+    <a id="player-full" href="/">Full page ↗</a>
+  </header>
+  <div id="player-screen"></div>
+</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

@@ -68,26 +68,32 @@ const roll = (k, hard) => {
 def('roll-snow', { n: 4, mix: -10, ref: 3, cap: 4, pri: 3 }, k => roll(k, false));
 def('roll-hard', { n: 4, mix: -10, ref: 3, cap: 4, pri: 3 }, k => roll(k, true));
 
-/* ---------- packing: the signature ---------- */
-// Cold snow squeaks because grains stick, load up and break in step. Loose snow only crunches; as it gets denser the
-// breaks fall into rhythm, the rhythm climbs in pitch, and the rustle thins out until it is nearly glass.
-for (let s = 0; s < 5; s++) def('pack-' + s, { n: 5, mix: -9 + s * 0.4, ref: 2.2, cap: 4, pri: 3, vary: 0.035 }, k => {
-  const d = s / 4, L = k.u(0.27, 0.33) - d * 0.03, b = k.buf(L + 0.05), push = k.u(0.42, 0.55);
-  const press = t => { const x = t / L; return x < push ? Math.pow(Math.sin(Math.PI * x / push), 0.8) : 0.72 * Math.pow(Math.sin(Math.PI * clamp((x - push) / (1 - push), 0, 1)), 0.9); };   // squeeze, then twist
-  k.grains(b, { n: Math.round(420 - 250 * d), t0: 0, t1: L, f: [500 + 900 * d, 2800 + 4200 * d], d: [0.0012, 0.006 - 0.003 * d], shape: u => press(u * L), g: 0.50 - 0.12 * d, pow: 2.6 + d });
-  k.add(b, k.env(k.svf(k.noise(L), 'bp', 900 + 1100 * d, 0.7), t => press(t) * (0.24 - 0.16 * d)));
-  const f0 = (150 + 330 * Math.pow(d, 1.25)) * k.u(0.93, 1.07), bend = k.wander(22), jitter = 0.17 - 0.125 * d;
-  const sq = k.slip(L, t => f0 * (0.82 + 0.45 * press(t) + 0.06 * bend(t)), t => Math.pow(press(t), 1.5), jitter), m = 1 + 0.62 * d;
-  const voice = k.body(sq, [[980 * m, 0.016, .7], [1720 * m, 0.013, 1], [2650 * m, 0.010, .75], [3900 * m, 0.007, .4]]);
-  k.add(b, voice, 0, 0.35 + 3.0 * Math.pow(d, 0.8));
-  if (s >= 3) k.grains(b, { n: 14 * (s - 2), t0: L * 0.1, t1: L, f: [4200, 9000], d: [0.003, 0.012], g: 0.22, pow: 2 });
-  k.add(b, k.svf(cloth(k, L, 0.35, 300, 900), 'lp', 1300));                                                     // mitten
-  return k.fade(b, 0.004, 0.05);
+/* ---------- packing: mittens on snow ---------- */
+// Soft and close: one slow squeeze of loose snow, then a smaller turn of the hands. No squeak and no ring, because this plays
+// over and over. As the ball gets denser the crunch gets shorter, drier and a little lighter; that is all it says.
+for (let s = 0; s < 5; s++) def('pack-' + s, { n: 7, mix: -21 + s * 0.3, ref: 1.6, cap: 3, pri: 1, vary: 0.07 }, k => {
+  const d = s / 4, L = k.u(0.30, 0.37) - d * 0.07, b = k.buf(L + 0.06), push = k.u(0.52, 0.64), turn = k.u(0.3, 0.5);
+  const hump = (x, p) => Math.pow(Math.sin(Math.PI * clamp(x, 0, 1)), p);
+  const press = t => { const x = t / L; return x < push ? hump(x / push, 1.3) : turn * hump((x - push) / (1 - push), 1.4); };
+  k.grains(b, { n: Math.round(620 - 260 * d), t0: 0, t1: L, f: [280 + 160 * d, 1500 + 900 * d], d: [0.003, 0.010 - 0.004 * d], shape: u => press(u * L), g: 0.42, pow: 2.2 });
+  k.add(b, k.env(k.svf(k.svf(k.noise(L), 'lp', 850 + 450 * d, 0.6), 'hp', 160), t => press(t) * (0.42 - 0.14 * d)));      // the snow giving way
+  k.add(b, cloth(k, L, 0.16, 260, 700));                                                                                   // mitten
+  return k.fade(k.svf(k.svf(b, 'lp', 2600 + 900 * d, 0.6), 'hp', 110), 0.02, 0.07);
 });
-def('pack-done-powder', { n: 3, mix: -10, ref: 2.2, pri: 4 }, k => { const b = k.buf(0.3); for (const t of [0, 0.115]) { k.thump(b, t, 170, 95, 0.09, 0.4); k.add(b, puff(k, 0.09, 1700, 500, 0.002, 0.08, 0.5), t); k.grains(b, { n: 60, t0: t, t1: t + 0.07, f: [600, 2600], d: [0.002, 0.005], g: 0.3 }); } return k.fade(b, 0.001, 0.05); });
-def('pack-done-packed', { n: 3, mix: -9, ref: 2.2, pri: 4 }, k => { const b = k.buf(0.32); for (const t of [0, 0.12]) { k.thump(b, t, 220, 125, 0.08, 0.5); k.strike(b, t, [[540, 0.04, .5], [1050, 0.03, .4], [1900, 0.02, .3]], 0.5, 0.05); k.grains(b, { n: 45, t0: t, t1: t + 0.05, f: [1000, 4200], d: [0.001, 0.004], g: 0.35 }); } return k.fade(b, 0.001, 0.05); });
-def('pack-done-ice', { n: 3, mix: -9, ref: 2.2, pri: 4 }, k => { const b = k.buf(0.7); k.thump(b, 0, 260, 160, 0.06, 0.45); k.strike(b, 0, [[1240, 0.10, .4], [2210, 0.22, .5], [3370, 0.34, .45], [4890, 0.40, .35], [6900, 0.25, .2]], 0.7, 0.01); k.strike(b, 0.09, [[2480, 0.3, .3], [3710, 0.36, .3], [5600, 0.35, .25]], 0.5, 0.01); k.grains(b, { n: 20, t0: 0, t1: 0.06, f: [3000, 9000], d: [0.001, 0.004], g: 0.3 }); return k.fade(b, 0.0005, 0.15); });
-def('pack-grade', { n: 1, mix: -21, cap: 2, pri: 4, vary: 0, bus: 'ui' }, k => { const b = k.buf(0.2); k.strike(b, 0, [[1318, 0.16, .7], [2637, 0.10, .25], [3951, .06, .1]], 0.7, 0); return k.fade(b, 0.001, 0.04); });
+// Done: two soft pats, firmer for a firmer ball. Ice gets a small, short tick on top.
+const pats = (k, f, low, tick) => {
+  const b = k.buf(0.34);
+  for (const [t, g] of [[0, 1], [k.u(0.12, 0.14), 0.7]]) {
+    k.thump(b, t, low, low * 0.6, 0.08, 0.34 * g); k.add(b, puff(k, 0.08, f, f * 0.4, 0.004, 0.07, 0.5 * g), t);
+    k.grains(b, { n: 50, t0: t, t1: t + 0.06, f: [350, f * 1.3], d: [0.002, 0.006], g: 0.2 * g });
+    if (tick) k.strike(b, t, [[1240, 0.05, .3], [2210, 0.06, .22], [3370, 0.05, .1]], 0.3 * g, 0.02);
+  }
+  return k.fade(k.svf(b, 'lp', tick ? 4200 : 2800, 0.6), 0.002, 0.06);
+};
+def('pack-done-powder', { n: 3, mix: -19, ref: 1.8, pri: 3 }, k => pats(k, 1100, 130, false));
+def('pack-done-packed', { n: 3, mix: -18, ref: 1.8, pri: 3 }, k => pats(k, 1500, 155, false));
+def('pack-done-ice', { n: 3, mix: -18, ref: 1.8, pri: 3 }, k => pats(k, 1900, 185, true));
+def('pack-grade', { n: 1, mix: -28, cap: 2, pri: 4, vary: 0, bus: 'ui' }, k => { const b = k.buf(0.16); k.strike(b, 0, [[880, 0.12, .7], [1760, 0.06, .15]], 0.7, 0); return k.fade(b, 0.004, 0.05); });
 def('wall-pat', { n: 5, mix: -11, ref: 3, cap: 4, pri: 2 }, k => {         // scoop, drop, slap
   const b = k.buf(0.42);
   k.add(b, k.env(k.svf(k.noise(0.16), 'bp', t => 900 + 6000 * t, 1.1), t => 0.28 * Math.sin(Math.PI * t / 0.16)));
