@@ -40,6 +40,8 @@ open, - inside rock; `pit` + on solid ground, - over a pit; `surf` + inside the 
 the boss room is last and biggest. `links[]` { a, b, pts, w, loop } are the halls. `bridges[]` { a:[x,z], b:[x,z], w, kind: 'solid' | 'clear', room }.
 `props[]` { name, x, z, rot, s, r, v } and `lights[]` { name, x, z, y, nx, nz (away from the wall), rot, color, seed } come from the spec's tables.
 `start, exit, portal, face, wallH (4.2), pitKind, surface: { kind, share }, style: 'cave' | 'mixed' | 'built'`.
+A dungeon's own set pieces: `place(floor, r, free, put)` in the spec, called once before the tables. `free(x, z, R)` asks for room; stand things with
+`put(name, x, z, { r, rot, s, space })`, or return them as `[{ name, x, z, rot, s, r, space }]`, not both.
 Anything solid you add must go in through the spec's tables (they keep the way open), never only in the view: what is seen is what is bumped into.
 Feet cannot go over an edge, so nobody falls. +x is east, +z is south. `entity.y` is an alias of z in the fight code: height is never `ent.y`.
 
@@ -96,6 +98,7 @@ Without a `<name>-view.js` a cave still has shaped rock, baked shadows, bridges,
 - `ctx.wallRuns`: { runs, O }, the lines the walls were built along, for things set into a wall.
 - `ctx.points([{ x, y, z, s, color, k }], 'FLAME' | 'MOTES' | 'glow')`: flames, drifting motes and soft halos that are right in all three cameras.
 - GLSL has `caveSolid(xz)` too: metres to the nearest thing that stands on the floor (contact dirt, puddles round a pillar).
+- What is added while the dungeon is built throws a shadow only within 11 m of the hero (17 from above). Set `castShadow` yourself every frame to decide otherwise.
 - What you add with `ctx.instances` and `ctx.mesh(..., { chunk })` is not drawn when it lies round a corner in third and first person; one big mesh of your own always is.
 
 ### What makes it good

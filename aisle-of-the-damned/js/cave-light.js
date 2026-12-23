@@ -114,7 +114,7 @@ export function caveMaterial(mat, o = {}) {
 /** The fields as a texture, one texel a cell: metres / 16 + 0.5 to rock, pit and special ground, and (metres + 1) / 4 to what stands on the floor. */
 export function bakeField(floor) {
   const { w, h, ox, oz, rock, pit, surf } = floor, F = new Uint8Array(w * h * 4), enc = v => clamp(Math.round((v / 16 + 0.5) * 255), 0, 255), solid = new Float32Array(w * h).fill(3);
-  for (const s of floor.solids || []) { if (s.light || s.r < 0.12) continue; const R = s.r + 3; grid(floor, s.x, s.z, R, (k, x, z) => { const d = Math.hypot(x - s.x, z - s.z) - s.r; if (d < solid[k]) solid[k] = d; }); }
+  for (const s of floor.solids || []) { if (s.light || s.r < 0.12) continue; const R = s.r + 3; grid(floor, s.x, s.z, R, (k, x, z) => { const u = x - s.x, v = z - s.z, d = Math.sqrt(u * u + v * v) - s.r; if (d < solid[k]) solid[k] = d; }); }
   for (let k = 0; k < w * h; k++) { F[k * 4] = enc(rock[k]); F[k * 4 + 1] = enc(pit[k]); F[k * 4 + 2] = enc(surf ? surf[k] : -8); F[k * 4 + 3] = clamp(Math.round((solid[k] + 1) / 4 * 255), 0, 255); }
   const t = new THREE.DataTexture(F, w, h); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true;
   caveU.uField.value = t; caveU.uBox.value.set(ox - CELL / 2, oz - CELL / 2, 1 / (w * CELL), 1 / (h * CELL));
