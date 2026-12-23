@@ -65,7 +65,7 @@ const DEEP = `{
   float iSt = iceN(vec3(vIceP.x * 34.0, vIceP.y * 9.0, vIceP.z * 34.0)), iFr = smoothstep(0.42, 0.9, iUp + 0.55 * (iceN(vIceP * 15.0) - 0.5) + 0.35 * (iceN(vIceP * 46.0) - 0.5));      // melt streaks; frost lies on what faces up
   outgoingLight = outgoingLight * (0.62 + 0.45 * iW + 0.22 * iSt) * iS + iL * (vec3(0.34, 0.66, 0.86) * (0.42 * iF + 0.12 * iB + 0.16 * iC + 0.22 * smoothstep(0.15, 1.0, iUp) * iS)) + diffuseColor.rgb * vec3(0.17, 0.23, 0.27) * iS;      // a little of its own: the cave is dark
   outgoingLight = mix(outgoingLight, iL * vec3(0.66, 0.84, 0.98) * (0.72 + 0.4 * iceN(vIceP * 60.0)), 0.5 * iFr) + iL * vec3(0.5, 0.74, 0.92) * iEdge * (0.12 + 0.5 * smoothstep(0.35, 0.8, iceN(vIceP * 22.0 + 3.0)));
-  outgoingLight = mix(outgoingLight, outgoingLight * vec3(0.3, 0.46, 0.56), uIceHang);
+  outgoingLight = mix(outgoingLight, outgoingLight * vec3(0.62, 0.86, 0.88), uIceHang);
   if (iceN(vIceP * 90.0 + 2.0) < smoothstep(uIceCut - 0.7, uIceCut, vIceUp)) discard;
 }`;
 const RUN = `{ totalEmissiveRadiance *= (1.0 - 0.7 * uIceHang) * (1.0 - 0.9 * uIceDim); float iR = length(vIceP.xz), iS = fract(iR * 0.62 - uIceT * 0.75 + atan(vIceP.z, vIceP.x) * 0.9 + vIceS);

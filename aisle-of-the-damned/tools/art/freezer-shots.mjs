@@ -35,7 +35,7 @@ try {
     const ok = await p.evaluate(({ ids, i, row, name, t, hero }) => {
       const A = window.__ad, G = A.G; let n = 0;
       const pose = () => ids.forEach((id, k) => { const e = G.world.ents.find(e => e.id === id), o = A.objOf('e' + id); if (!o) return; const on = row || k === i; o.visible = on; if (!on) return;
-        const c = o.userData.clips?.[name] || o.userData.clips?.idle; if (!c) return; n++; for (const q of Object.values(o.userData.clips)) { q.stop(); q.enabled = true; } c.reset(); c.setEffectiveWeight(1); c.play(); c.time = c.getClip().duration * t; c.paused = true; const mx = c.getMixer(); mx.update(0); });
+        const c = o.userData.clips?.[name] || o.userData.clips?.idle; if (!c) return; n++; for (const q of Object.values(o.userData.clips)) { q.stop(); q.enabled = true; } c.reset(); c.setEffectiveWeight(1); c.play(); c.time = c.getClip().duration * t; (name === 'wait' ? c.timeScale = 1e-6 : c.paused = true); const mx = c.getMixer(); mx.update(0); });
             window.__pose = () => { pose(); const h2 = A.heroObj?.(); if (h2 && !hero) h2.visible = false; }; pose(); return n;
     }, { ids, i, row: !!opt('row', false), name, t: +t || 0, hero: !!opt('hero', false) });
     // the game's own frame would move the clip on: draw once more with the pose put back right before three draws

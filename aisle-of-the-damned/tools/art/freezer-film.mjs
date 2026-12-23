@@ -22,12 +22,12 @@ for (const mon of String(opt('mons', 'glacial_skitterer,freezer_frostling,icebou
   }, { mon, dist: +opt('dist', 7), mode: opt('mode', 'third'), at: opt('at', 'boss') });
   const pics = [], every = +opt('every', 0.25), log = [];
   for (let t = 0; t < +opt('secs', 3); t += every) {
-    const s = await p.evaluate(({ id, every, t, walk, lead }) => {
-      const A = window.__ad, G = A.G, m = G.world.ents.find(e => e.id === id), o = A.objOf('e' + id); if (t >= walk && t >= every) { m.team = m.__t; m.aggroR = 40; m.hp = Math.min(m.hp, m.maxHp - 1); m.target = m.target || G.hero.id; if (m.__s) { m.speed = m.__s; m.ai = m.__ai; m.__s = 0; } } else if (t < walk && !m.__s) { m.__s = m.speed; m.__ai = m.ai; m.speed = 0; m.ai = 'scripted'; } A.heal(); const S = [];
+    const s = await p.evaluate(({ id, every, t, walk, lead, kill }) => {
+      const A = window.__ad, G = A.G, m = G.world.ents.find(e => e.id === id), o = A.objOf('e' + id); if (t >= kill && !m.dead) { m.dead = true; m.hp = 0; } /* --kill s: it dies there */ if (t >= walk && t >= every) { m.team = m.__t; m.aggroR = 40; m.hp = Math.min(m.hp, m.maxHp - 1); m.target = m.target || G.hero.id; if (m.__s) { m.speed = m.__s; m.ai = m.__ai; m.__s = 0; } } else if (t < walk && !m.__s) { m.__s = m.speed; m.__ai = m.ai; m.speed = 0; m.ai = 'scripted'; } A.heal(); const S = [];
       let R = o; while (R.parent) R = R.parent; R.onBeforeRender = () => { const h = A.heroObj?.(); if (h) h.visible = false; };
       for (let i = 0; i < Math.round(every * 60); i++) { if (t < walk) { m.x += Math.sin(m.face = Math.PI / 4) * lead / 60; m.z += Math.cos(m.face) * lead / 60; } A.step(1000 / 60); o.updateMatrixWorld(true); const q = {}; o.traverse(b => { if (b.isBone && /^foot/.test(b.name)) { const e = b.matrixWorld.elements; q[b.name] = [e[12], e[13], e[14]]; } }); S.push({ clip: o.userData.anim?.st || '', spd: o.userData.anim?.spd, x: m.x, z: m.z, q }); }
       return S;
-    }, { id, every, t, walk: +opt("walk", 0), lead: +opt("lead", 4.4) }); log.push(...s); pics.push([`${mon} ${(t + every).toFixed(2)} s ${s.at(-1).clip} ${(+s.at(-1).spd).toFixed(1)} m/s`, await p.screenshot({ clip: { x: 225, y: 100, width: 450, height: 400 } })]);
+    }, { id, every, t, walk: +opt("walk", 0), lead: +opt("lead", 4.4), kill: +opt("kill", 1e9) }); log.push(...s); pics.push([`${mon} ${(t + every).toFixed(2)} s ${s.at(-1).clip} ${(+s.at(-1).spd).toFixed(1)} m/s`, await p.screenshot({ clip: { x: 225, y: 100, width: 450, height: 400 } })]);
   }
   // slide: how fast a foot travels over the floor while it is at its lowest
   const mv = log.filter(s => s.clip === 'move' && s.spd > 0.8), feet = Object.keys(log[0].q), sl = [], ln = [];
