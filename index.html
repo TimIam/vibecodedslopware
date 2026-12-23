@@ -78,6 +78,11 @@ a.card:has(.sig){padding-bottom:32px}
 .star[aria-pressed="true"] svg{fill:#f2b01e;opacity:1;filter:drop-shadow(0 1px 1px rgba(0,0,0,.3))}
 a.card:hover~.star,.star:hover{transform:translateY(-2px)}
 .app:has(.star:hover) a.card{transform:translateY(-2px);border-color:var(--accent)}
+.idea{position:absolute;top:3px;left:38px;display:grid;place-items:center;width:34px;height:34px;border-radius:9px;color:var(--fg);transition:transform .15s}
+.idea svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;opacity:.3;transition:opacity .15s,color .15s,fill .15s}
+.idea:hover svg,.idea:focus-visible svg{color:#d99a0b;fill:rgba(242,176,30,.35);opacity:1}
+a.card:hover~.idea,.idea:hover{transform:translateY(-2px)}
+.app:has(.idea:hover) a.card:not(.soon){transform:translateY(-2px);border-color:var(--accent)}
 .favs{grid-column:1;grid-row:1/span 6;justify-self:end;align-self:start;position:sticky;top:68px;width:260px;max-height:calc(100vh - 84px);display:flex;flex-direction:column;padding:12px;border:1px solid var(--line);border-radius:14px}
 .favs h2{margin:0 0 10px;font-size:15px}
 .favs-hint{display:none;margin:0;color:var(--dim);font-size:13.5px}
@@ -1099,6 +1104,27 @@ a.card:hover~.star,.star:hover{transform:translateY(-2px)}
     a.card.after(a.star);
   }
   paintFavs();
+
+  // The lightbulb: off to the Crowd Slop idea form, already filled in with this card's name.
+  // "Next thing" has no name to fill in, so its form starts empty.
+  const showIdea = (a) => {
+    tip.replaceChildren(el("b", "", "Submit Idea"));
+    tip.hidden = false;
+    const r = a.getBoundingClientRect(), t = tip.getBoundingClientRect();
+    tip.style.left = Math.max(8, Math.min(innerWidth - t.width - 8, r.left + r.width / 2 - t.width / 2)) + "px";
+    tip.style.top = (r.top - t.height - 6 < 8 ? r.bottom + 6 : r.top - t.height - 6) + "px";
+  };
+  for (const a of apps) {
+    const idea = el("a", "idea");
+    idea.href = "/crowd/?for=" + (a.soon ? "" : encodeURIComponent(a.name));
+    idea.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17.5c0-2-3.5-3.7-3.5-8a6.5 6.5 0 0 1 13 0c0 4.3-3.5 6-3.5 8zM9.5 21h5"/></svg>';
+    idea.setAttribute("aria-label", a.soon ? "Submit an idea for the next thing" : "Submit an idea for " + a.name);
+    idea.addEventListener("mouseenter", () => showIdea(idea));
+    idea.addEventListener("focus", () => showIdea(idea));
+    idea.addEventListener("mouseleave", hideTip);
+    idea.addEventListener("blur", hideTip);
+    (a.star || a.card).after(idea);
+  }
 })();
 </script>
 <script>
