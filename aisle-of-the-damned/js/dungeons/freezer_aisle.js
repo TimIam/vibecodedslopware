@@ -1,7 +1,7 @@
 // dun_freezer_aisle: how its random layouts are shaped and dressed (docs/DUNGEONS-2.md). Pure data: no DOM, no three.
 // A glacier has swallowed a supermarket's frozen section. Every kind of room gets one set piece of its own from place(),
 // always against a wall that faces the classic camera, so it is seen in every view; the tables below fill in the rest.
-import { CELL, rockAt, pitAt, gradient, segDist, clearLine } from '../cave.js';
+import { CELL, rockAt, pitAt, gradient, segDist, clearLine, connected, redistance } from '../cave.js';
 
 const CAMX = Math.SQRT1_2, CAMZ = Math.SQRT1_2;       // where the classic camera stands, seen from the hero
 // The spot `d` metres off the rock, going out from (x, z) at angle a. Null when there is none, or a pit lies there.
@@ -38,7 +38,9 @@ function relay(floor, r) {
     }
     if (!best) continue; for (const [p, q] of [[b.a, best.A.e], [b.b, best.B.e]]) { const w = floor.busy.find(o => o[0] === p[0] && o[1] === p[1]); if (w) { w[0] = q[0]; w[1] = q[1]; } } b.a = best.A.e; b.b = best.B.e; moved = true;
   }
-  if (!moved) return;
+  if (moved) rewalk(floor);
+}
+function rewalk(floor) {
   for (let j = 0; j < floor.h; j++) for (let i = 0; i < floor.w; i++) { const q = j * floor.w + i; let v = floor.pit[q]; if (v < 4) for (const b of floor.bridges) v = Math.max(v, b.w / 2 - segDist(floor.ox + i * CELL, floor.oz + j * CELL, b.a, b.b)); floor.walk[q] = Math.min(floor.rock[q], v); }
   floor._open = floor._reach = null;
 }
@@ -51,8 +53,24 @@ function dim(floor) {
     l.power = n.d < 1.5 ? LEAD[n.q.type] ?? 2 : n.d < 5 ? 3.2 : 1.5;
   }
 }
+// Ice does not break along a ruler: each lip of a chasm wanders a metre or two, has two bites out of it and one shelf that juts out.
+// The bridges are laid after it. Should a bank come out too narrow to walk, it is tried again gentler, and at last left as it was.
+function fray(floor, r) {
+  const gulfs = floor.rooms.filter(n => n.gulf); if (!gulfs.length) return relay(floor, r);
+  const pit0 = floor.pit, walk0 = floor.walk, bridges = floor.bridges.map(b => [b.a, b.b]), busy = floor.busy.map(b => [...b]), smooth = t => t * t * (3 - 2 * t);
+  const sides = gulfs.map(n => [0, 1].map(() => { const v = Array.from({ length: 40 }, r), line = t => { t += 16; const i = Math.floor(t), a = v[((i % 40) + 40) % 40], b = v[(((i + 1) % 40) + 40) % 40]; return a + (b - a) * smooth(t - i); }, spots = [-0.62, -0.05, 0.5].map(k => (k + (r() - 0.5) * 0.3) * n.r), jut = r() < 0.5 ? 0 : r() < 0.5 ? 1 : 2;
+    return t => (line(t / 2.7) - 0.5) * 2.3 + (line(t / 1.1 + 7) - 0.5) * 0.7 + spots.reduce((a, c, i) => a + (i === jut ? -1.7 : 1.15) * Math.exp(-(((t - c) / (i === jut ? 1.5 : 0.85)) ** 4)), 0); }));      // how much further the hole reaches at t along the lip
+  for (const k of [1, 0.65, 0.35]) {
+    const raw = pit0.slice();
+    gulfs.forEach((n, g) => { const c = Math.cos(n.gulf.dir), s = Math.sin(n.gulf.dir); for (let j = 0; j < floor.h; j++) for (let i = 0; i < floor.w; i++) { const q = j * floor.w + i, x = floor.ox + i * CELL - n.cx, z = floor.oz + j * CELL - n.cz; if (raw[q] > 4 || Math.hypot(x, z) > n.r + 4) continue; const u = x * c + z * s, t = -x * s + z * c, off = sides[g][u < 0 ? 0 : 1](t) * k; if (Math.abs(u) > 1.6) raw[q] -= off; } });
+    floor.pit = redistance(raw, floor.w, floor.h); floor.walk = new Float32Array(walk0.length); rewalk(floor); relay(floor, r);
+    if (connected(floor) && floor.bridges.every(b => [b.a, b.b].every(e => pitAt(floor, ...e) > 0.5 && rockAt(floor, ...e) > 0.5))) return;
+    floor.bridges.forEach((b, i) => { [b.a, b.b] = bridges[i]; }); floor.busy.forEach((b, i) => { b.splice(0, b.length, ...busy[i]); });
+  }
+  floor.pit = pit0; floor.walk = walk0; floor._open = floor._reach = null; relay(floor, r);
+}
 function place(floor, r, free, put) {
-  relay(floor, r); dim(floor);
+  fray(floor, r); dim(floor);
   const boss = floor.rooms.at(-1);
   // the boss fights on a frozen lake: black ice from the middle out, snow round the shore
   for (let j = 0; j < floor.h; j++) for (let i = 0; i < floor.w; i++) {
