@@ -405,8 +405,8 @@ def mon_pantry_skeleton(m):
         m.bx(F.p(x, -0.153, 0.004), (0.1, 0.01, 0.05), YEL if i % 2 else TEAL, 'shelf', rot=F.R.to_4x4(), mat=PA, bevel=0.0); m.bx(F.p(x - 0.01, -0.16, 0.004), (0.05, 0.006, 0.018), DK if i % 2 else CREAM, 'shelf', rot=F.R.to_4x4(), mat=PA, bevel=0.0)
     for sx in (1, -1):
         a, e = F.p(sx * 0.3, 0.0, -0.02), Q(0.62, 0.1, sx * 0.08); m.cone(a, e, 0.014, 0.014, STLD, 'chest', n=5, mat=FE)
-    for i, (x, y, tr, th_, col, bn) in enumerate(((0.33, 0.0, 0.085, 0.19, TEAL, 'can1'), (0.49, -0.02, 0.06, 0.13, YEL, 'can2'), (-0.3, 0.02, 0.07, 0.15, BLU, 'can3'), (-0.46, 0.0, 0.075, 0.17, RED2, 'can4'))):
-        p = F.p(x, y, 0.021); m.bone(bn, p, 'shelf'); tin(m, p, tr, th_, col, bn, ax=F.d(0.03 * (-1) ** i, 0.02, 1), n=7)
+    for i, (x, y, tr, th_, col, bn) in enumerate(((0.33, 0.0, 0.085, 0.19, TEAL, 'can1'), (0.49, -0.02, 0.06, 0.13, YEL, 'can2'), (-0.3, 0.02, 0.07, 0.15, BLU, 'can3'), (-0.46, 0.0, 0.075, 0.17, RED2, 'can4'))):      # only the outer two show their badge
+        p = F.p(x, y, 0.021); m.bone(bn, p, 'shelf'); tin(m, p, tr, th_, col, bn, ax=F.d(0.03 * (-1) ** i, 0.02, 1), n=7, badge=CREAM if i in (0, 3) else None, top=i > 0)
     p = F.p(0.33, 0.0, 0.215); tin(m, p, 0.06, 0.12, RED2, 'can1', ax=F.d(-0.08, 0.05, 1), badge=None, n=7)
     # ---- clip-on bow tie: company policy
     p = Q(0.99, -0.16)
@@ -423,8 +423,29 @@ def mon_pantry_skeleton(m):
         m.bx(f.p(x, 0, 0.17), (0.028, 0.026, 0.74), STL, 'opR', rot=fr, mat=FE, bevel=0.007)
         m.tube([f.p(x * 1.8, 0, l0), f.p(x * 1.3, 0, -0.07), f.p(x, 0, 0.12)], [0.03, 0.032, 0.028], TEAL, 'opR', fuse=None, mat=PA, n=7, sub=2)
     m.fin([f.p(x, -0.02, z) for x, z in ((-0.075, 0.44), (0.07, 0.44), (0.1, 0.56), (0.075, 0.7), (-0.06, 0.72), (-0.1, 0.6))], 0.036, STLD, 'opR', mat=FE)
-    # the hook: one curved beak of steel, bright along its edge
-    m.fin([f.p(x, -0.005, z) for x, z in ((0.05, 0.68), (0.2, 0.74), (0.33, 0.68), (0.4, 0.53), (0.385, 0.42), (0.3, 0.54), (0.2, 0.6), (0.08, 0.58))], 0.034, ST2, 'opR', mat=FE)
+    # the hook: a real tin-opener's beak, forged. A thick dark back, flat cheeks, a ground bevel down to a thin bright edge
+    # with four bites out of it, and what was in the last tin dried on at the root
+    BK = ((0.03, 0.725), (0.13, 0.775), (0.235, 0.785), (0.33, 0.75), (0.4, 0.68), (0.437, 0.585), (0.437, 0.485), (0.402, 0.385)); ED = ((0.045, 0.55), (0.115, 0.572), (0.185, 0.585), (0.245, 0.575), (0.295, 0.545), (0.33, 0.5), (0.355, 0.45), (0.392, 0.38))
+    NB, BITE = 19, {4: 0.02, 8: 0.026, 11: 0.018, 14: 0.022}
+
+    def along(P2, t):
+        t *= len(P2) - 1; i = min(len(P2) - 2, int(t)); u = t - i; a, b_, c, d = (V((*P2[max(0, min(len(P2) - 1, j))], 0)) for j in (i - 1, i, i + 1, i + 2)); return 0.5 * (2 * b_ + (c - a) * u + (2 * a - 5 * b_ + 4 * c - d) * u * u + (3 * b_ - a - 3 * c + d) * u ** 3)
+    import bmesh
+    rows, bev = [], []; bA, bB = bmesh.new(), bmesh.new(); cA, cB = [], []; GORE = C('#8c2412'); BACK, CHEEK, GRIND, EDGE = C('#2b2a33'), C('#5a5d6a'), C('#6c7382'), C('#f4f8ff')
+    for i in range(NB):
+        t = i / (NB - 1); k_, e_ = along(BK, t), along(ED, t); dv = k_ - e_; e2 = e_ + dv * min(0.5, BITE.get(i, 0) / max(dv.length, 0.01)); g_ = k_.lerp(e_, 0.6); th = 0.024 * (1 - 0.72 * t ** 2.2); go = max(0.0, 1 - t / 0.42) * (0.75 + 0.25 * math.sin(i * 2.3))
+        w = lambda q, y: f.p(q.x, y - 0.005, q.y)
+        rows.append([bA.verts.new(w(k_, -th * 0.6)), bA.verts.new(w(k_.lerp(e_, 0.14), -th)), bA.verts.new(w(g_, -th * 0.8)), bA.verts.new(w(g_, th * 0.8)), bA.verts.new(w(k_.lerp(e_, 0.14), th)), bA.verts.new(w(k_, th * 0.6))]); cA += [mix(c, GORE, go * x) for c, x in ((BACK, 0.3), (CHEEK, 0.5), (CHEEK, 0.9), (CHEEK, 0.9), (CHEEK, 0.5), (BACK, 0.3))]
+        bev.append([bB.verts.new(w(q, y)) for q, y in ((g_, -th * 0.8), (e2, -0.0015), (e2, 0.0015), (g_, th * 0.8))]); cB += [mix(c, GORE, go * x) for c, x in ((GRIND, 0.9), (EDGE, 0.7), (EDGE, 0.7), (GRIND, 0.9))]
+    for bm_, rr_, ring in ((bA, rows, ((0, 1), (1, 2), (3, 4), (4, 5), (5, 0))), (bB, bev, ((0, 1), (2, 3)))):
+        for r0, r1 in zip(rr_, rr_[1:]):
+            for a, b_ in ring:
+                bm_.faces.new((r0[a], r0[b_], r1[b_], r1[a]))
+    bA.faces.new(rows[-1])
+    for bm_, cc in ((bA, cA), (bB, cB)):
+        pc = m._add(bm_, CHEEK, 'opR', FE, None, 42); assert len(pc['v']) == len(cc), (len(pc['v']), len(cc)); pc['vc'] = cc
+    n0 = f.d(0, 1, 0)                                                # the bevel is two open strips: face each one out from the middle of the blade
+    pc['f'] = [q if (V(pc['v'][q[1]]) - V(pc['v'][q[0]])).cross(V(pc['v'][q[2]]) - V(pc['v'][q[0]])).dot(n0) * (1 if any(j % 4 == 3 for j in q) else -1) > 0 else q[::-1] for q in pc['f']]
     wc = f.p(-0.12, 0.045, 0.6); m.bone('wheel', wc, 'opR')            # the wheel is on the side he shows you
     m.lathe([(0, -0.012), (0.12, -0.012), (0.165, 0.0), (0.12, 0.012), (0.055, 0.012), (0.045, 0.03), (0, 0.03)], ST2, 'wheel', base=wc, axis=f.d(0, 1, 0), n=16, mat=FE, thr=25)
     cog(m, wc - f.d(0, 0.03, 0), f.d(0, 1, 0), 0.115, 10, 0.03, C('#b08a3a'), 'wheel', mat=FE, hub=False)
@@ -450,9 +471,15 @@ def mon_pantry_skeleton(m):
     # 4.4 m/s in the game at his size of 1.12: 0.836 m of ground under each planted foot
     # hips one way, ribs the other, the lid swinging through, the opener nodding a beat late, the plank seesawing with the stock on it
     pl = lambda t, d=0.0: 0.5 + 0.5 * math.cos(2 * math.tau * (t - 0.03 - d))                    # 1 as each heel lands
-    gait(m, dur=0.56, step=0.836, lift=0.2, stance=0.38, bob=0.05, crouch=0.06, sway=0.03, lean=8, roll=6, yaw=10, arm=22, fore=12, bend=2, armk=(1.25, 0.45), extra=lambda t: {
+    # the opener goes ahead of him at chest height, a quarter turned out, hook down: never between you and his face
+    ew = lambda *a: Euler([rad(x) for x in a], 'XYZ').to_matrix()
+
+    def carry(nod):
+        z_ = V((-0.44, -0.9, 0.46 + nod)).normalized(); x_ = V((-0.62, 0.1, -0.8)); x_ = (x_ - z_ * x_.dot(z_)).normalized(); fr_ = lambda x, z: Matrix((x, z.cross(x), z)).transposed()
+        return [math.degrees(a) for a in ((ew(10, 0, 0) @ ew(10, -2, -4) @ ew(4, 0, 0)).inverted() @ fr_(x_, z_) @ fr_(OPN.d(1, 0, 0), OPN.d(0, 0, 1)).inverted()).to_euler('XYZ')]
+    gait(m, dur=0.56, step=0.836, lift=0.2, stance=0.38, bob=0.05, crouch=0.06, sway=0.03, lean=8, roll=6, yaw=10, arm=22, fore=12, bend=2, armk=(1.25, 0.25), extra=lambda t: {
         'chest': R(0, 0, 5 * math.cos(math.tau * t)), 'armL': R(-6, 0, 0), 'shield': R(9 * sn(t, 0.05), 0, 0),
-        'armR': R(10, 20, 0), 'foreR': R(-10 + 8 * pl(t, 0.14), 0, 0), 'opR': T(0, 0, 0.0 + 0.04 * pl(t, 0.27), 2 + 8 * pl(t, 0.25), -20, 0),
+        'armR': R(10, -2, -4), 'foreR': R(6 + 4 * pl(t, 0.14), 0, 0), 'opR': R(*carry(0.06 * pl(t, 0.27))),
         'jaw': R(4 + 16 * pl(t, 0.05) ** 2, 0, 0), 'head': R(9 * pl(t, 0.06) ** 2 - 3, 6 * sn(t, 0.3), 0), 'lid': R(-16 + 20 * pl(t, 0.2), 0, 0), 'shelf': T(0, 0, 0.012 * pl(t, 0.2), 3 * sn(t * 2, 0.2), 9 * sn(t, 0.12), 0),
         **{c_: T(0, 0, 0.035 * max(0.0, math.sin(math.tau * (t * 2 + i * 0.31))), 6 * sn(t * 2, i * 0.37), 9 * sn(t * 3, i * 0.29), 0) for i, c_ in enumerate(CANS)},
         'tag1': R(26 * sn(t * 2), 0, 0), 'tag2': R(-14 + 16 * sn(t * 2, 0.3), 0, 0), 'tag3': R(10 + 18 * sn(t, 0.2), 8 * sn(t, 0.1), 0), 'heart': P(s=1 + 0.1 * sn(t * 2))})
