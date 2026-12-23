@@ -14,7 +14,8 @@ const clamp = (v, a, b) => v < a ? a : v > b ? b : v, TAU = Math.PI * 2;
 
 // ------------------------------------------------------------------ ways through
 export function door(ctx, d, M) {
-  const T = ctx.THREE, b = new B(T, rng(d.boss ? 21 : 12)); K.gate(b, b.r, d.w, d.boss); const o = new T.Mesh(b.geo(ctx.keep), M.steelT); o.position.set(d.x, 0, d.z); o.rotation.y = d.rot; o.castShadow = o.receiveShadow = true; o.name = 'ember-gate'; return ctx.own(o);
+  const T = ctx.THREE, b = new B(T, rng(d.boss ? 21 : 12)); K.gate(b, b.r, d.w, d.boss); const fade = { value: 1 }, o = new T.Mesh(b.geo(ctx.keep), M.gated(fade)); o.position.set(d.x, 0, d.z); o.rotation.y = d.rot; o.castShadow = o.receiveShadow = true; o.name = 'ember-gate'; ctx.add(ctx.own(o));
+  const thin = thinner(o, [d.w / 2, 2.4, d.boss ? 4.4 : 3.5, -0.5, 0.5], [{ userData: {} }]); return { update(time, dt, hero, above, camera) { fade.value = above ? 1 : thin(dt, hero, camera, false); } };
 }
 /** Shut until the boss is down (cleared): then the shutter goes up and daylight, of all things, comes down the stairs. */
 export function exit(ctx, M) {

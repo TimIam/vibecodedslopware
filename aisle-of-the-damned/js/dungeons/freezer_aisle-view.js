@@ -9,6 +9,7 @@ import * as P from './freezer_aisle-props.js';
 import { gradient, ceilingAt, rockAt, pitAt, sample } from '../cave.js';
 import { caveU } from '../cave-light.js';
 import { rng } from '../rng.js';
+import { thinner } from '../cave-bits.js';
 
 const TAU = Math.PI * 2, clamp = (v, a, b) => v < a ? a : v > b ? b : v, smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const AURORA = ['#2fe0a4', '#2fb8f0', '#7a5cff'];
@@ -288,7 +289,9 @@ function door(ctx, d) {
     vertex: `vSt = vec3(uv, color.r); { float t = uv.y; vec2 c = instanceMatrix[3].xz + (mat3(instanceMatrix) * vec3(color.g, 0.0, 0.0)).xz, h = uHero.xy - c, ax = (mat3(instanceMatrix) * vec3(1.0, 0.0, 0.0)).xz, az = (mat3(instanceMatrix) * vec3(0.0, 0.0, 1.0)).xz; float near = smoothstep(1.5, 0.35, length(h)), s = dot(h, ax) > 0.0 ? -1.0 : 1.0, w = sin(uTimeC * (0.8 + color.r * 0.7) + color.r * 30.0) * 0.06 + sin(uTimeC * 2.3 + color.g * 2.0) * 0.02;
       transformed.z += (w - dot(h, az) * near * 0.7) * t * t; transformed.x += s * near * 0.75 * t; transformed.y += near * 0.3 * t; }` }, { transparent: true, depthWrite: false, side: THREE.DoubleSide });
   const o = [...ctx.instances('door', [part(ctx, g.frame, m.tall)], at), ...ctx.instances('door', [part(ctx, g.top, top), ...g.signs.map(s => part(ctx, s, sign, { cast: false })), thru(ctx, g.strips, strips, 3)], at)];
-  return { update(time, dt, hero, above) { const near = hero ? Math.hypot(hero.x - d.x, hero.z - d.z) : 99, k = above ? clamp((near - 3.5) / 3, 0, 1) : 1; fade.value = k; for (let i = 1; i < o.length; i++) o[i].visible = k > 0.01; o[1].castShadow = !above; } };
+  // from the ground the frame's head and the strips thin out while they hang between him and the camera (the jambs stay)
+  const aside = thinner({ position: d, rotation: { y: d.rot } }, [d.w / 2 + 0.5, 0, d.boss ? 5.2 : 3.9, -0.35, 0.35], [{ userData: {} }]);
+  return { update(time, dt, hero, above, camera) { const near = hero ? Math.hypot(hero.x - d.x, hero.z - d.z) : 99, k = above ? clamp((near - 3.5) / 3, 0, 1) : aside(dt, hero, camera, false); fade.value = k; for (let i = 1; i < o.length; i++) o[i].visible = k > 0.01; o[1].castShadow = !above; } };
 }
 
 // ------------------------------------------------------------------ the two bridges

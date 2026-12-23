@@ -4,7 +4,7 @@ import test from 'node:test'; import assert from 'node:assert/strict'; import { 
 const three = new URL('../../the-endgame-is-3d/vendor/three/build/three.module.js', import.meta.url).href;
 registerHooks({ resolve: (s, c, next) => (s === 'three' ? { url: three, shortCircuit: true } : next(s, c)) });
 globalThis.innerWidth = 1600; globalThis.innerHeight = 900;
-const THREE = await import('three'), { createRig, LENS, MODES, ZOOM, FOV } = await import('../js/camrig.js'), { createLook, SPEED } = await import('../js/cam-input.js'), Cull = await import('../js/cull.js');
+const THREE = await import('three'), { createRig, LENS, MODES, ZOOM, FOV } = await import('../js/camrig.js'), { createLook, SPEED } = await import('../js/cam-input.js'), Cull = await import('../js/cull.js'), { under } = await import('../js/pick.js'), { solidOf, wayOut } = await import('../js/cam-solid.js');
 
 const VIEW = 26, near = (a, b, e = 1e-6, m = '') => assert.ok(Math.abs(a - b) <= e, `${m} ${a} is not ${b}`), wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 function make(mode = 'classic', at = { x: 12, z: -7 }) {
@@ -76,6 +76,30 @@ test('a wall behind the hero brings the camera in at once and lets it out slowly
   const { rig, run, hero, camera } = make('third'); rig.clear = () => 0.4; run(0.5); assert.ok(rig.reach < rig.dist * 0.45); rig.clear = null; run(0.1); assert.ok(rig.reach < rig.dist * 0.75); run(3); near(rig.reach, rig.dist, 0.05);
   rig.ground = () => 0; rig.look(0, -99); run(1); assert.ok(camera.position.y > 0.2, 'y ' + camera.position.y); assert.ok(Math.hypot(camera.position.x - hero.x, camera.position.z - hero.z) > 0.3);
 });
+test('with no room behind it the camera goes up over the hero, who stays in the picture', () => {
+  for (const at of [{}, { pitch: -0.3 }, { shoulder: 0.6 }]) {
+    const { rig, run, hero, camera } = make('third'); rig.face(0, at.pitch ?? 0.3); rig.shoulder = at.shoulder || 0;
+    rig.clear = (x0, y0, z0, x1, y1, z1) => { return Math.min(1, 0.08 / Math.max(1e-6, z1 - z0), 2.88 / Math.max(1e-6, y1 - y0)); };      // a wall a hand behind him, a roof at 4.5 m
+    run(1.5); if (at.pitch || at.shoulder) { assert.ok(rig.reach < 0.95, 'not when he looks up, nor at a crosshair'); continue; }
+    assert.ok(rig.reach > 1.1, 'reach ' + rig.reach); assert.ok(camera.position.z - hero.z < 0.2 && camera.position.y > 2.6 && camera.position.y < 4.6, `camera ${camera.position.z - hero.z} back, ${camera.position.y} up`); const [x, y, z] = screen(camera, hero.x, 1.5, hero.z); assert.ok(z < 1 && Math.abs(x - 800) < 60 && y > 450 && y < 880, `hero at ${x}, ${y}`);
+    const [, ahead] = screen(camera, hero.x, 0, hero.z - 4); assert.ok(ahead > 0 && ahead < 450, 'the way ahead at ' + ahead); assert.equal(rig.pitch, 0.3); rig.clear = null; run(3); near(rig.reach, rig.dist, 0.05); near(camera.position.y, 1.62 + rig.dist * Math.sin(0.3), 0.05);
+  }
+});
+test('a level view counts as looking ahead, and a pixel of the mouse at the edge does not throw the camera to and fro', () => {
+  const { rig, run } = make('third'); rig.clear = (x0, y0, z0, x1, y1, z1) => Math.min(1, 0.08 / Math.max(1e-6, z1 - z0), 2.88 / Math.max(1e-6, y1 - y0)); rig.face(0, 0); run(1); assert.ok(rig.reach > 1.1, 'level: ' + rig.reach);
+  rig.look(0, -0.1); run(1); assert.ok(rig.reach > 1.1, 'a little up: ' + rig.reach); rig.look(0, -0.4); run(1); assert.ok(rig.reach < 0.95, 'up on purpose: ' + rig.reach); rig.look(0, 0.3); run(1); assert.ok(rig.reach < 0.95, 'and it does not come back at once');
+});
+test('no room behind and none overhead: the camera goes round to the open side, and back when there is room', () => {
+  const { rig, run, hero, camera } = make('third'); rig.face(0, 0.3); rig.clear = (x0, y0, z0, x1, y1, z1) => (Math.atan2(x1 - x0, z1 - z0) > 0.4 && y1 - y0 < 2.5 ? 1 : 0.05); run(1.5);
+  assert.ok(rig.reach > 1.1, 'reach ' + rig.reach); const [x, y, z] = screen(camera, hero.x, 1.2, hero.z); assert.ok(z < 1 && Math.abs(x - 800) < 60 && y > 300 && y < 880, `hero at ${x}, ${y}`); assert.equal(rig.yaw, 0, 'forward stays'); rig.clear = null; run(3); near(camera.position.x, hero.x, 0.05);
+});
+test('the walls as they are drawn stop the camera, a root over its way too, and what is no wall does not', () => {
+  const box = (name, w, h, d, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial()); m.name = name; m.position.set(x, y, z); return m; };
+  const at = { w: 40, h: 40, cell: 0.5, ox: -10, oz: -10 }, s = solidOf([box('cave-wall', 20, 4, 0.02, 0, 2, 3), null, box('cave:barrel', 1, 4, 1, 0, 2, -3)], at);
+  assert.ok(s(0, 1, 3)); assert.ok(s(1.3, 3.8, 3)); assert.ok(!s(0, 1, 2)); assert.ok(!s(0, 1, -2.5), 'a barrel thins out by itself'); assert.ok(!s(0, 9, 3)); assert.ok(!s(99, 1, 99));
+  for (let k = 0; k < 60; k++) { const a = -1 + k / 30, d = 5 * wayOut(s, 0, 1.7, 0, Math.sin(a) * 5, 2.4, Math.cos(a) * 5), wall = 3 / Math.cos(a) * Math.hypot(5, 0.7) / 5; if (wall < 5) assert.ok(d < wall && d > wall - 0.9, `at ${a}: ${d} of ${wall}`); }
+  assert.equal(wayOut(s, 0, 1.7, 0, 0, 2.4, -5), 1); const low = solidOf([box('cave:roots', 6, 0.1, 0.1, 0, 2.1, 2)], at), q = 5 * wayOut(low, 0, 1.7, 0, 0, 3.4, 4.7); assert.ok(q < 5, 'the eyes see over the root, the shoulders do not: ' + q);
+});
 test('left alone the camera brings a boss into view, and never while the player turns it', () => {
   const { rig, run, hero } = make('third'); rig.face(0, 0.3); const frame = { pts: [{ x: hero.x, y: 2, z: hero.z + 12 }], bias: 0, margin: 4, minZoom: 0.85 };      // right behind the player
   for (let i = 0; i < 180; i++) { rig.look(1e-9, 0); run(1 / 60, { frame }); } near(rig.yaw, 0, 1e-4); run(8, { frame }); const off = Math.abs(wrap(rig.yaw - Math.atan2(0, -12))); assert.ok(off < 0.6, 'off by ' + off);
@@ -108,6 +132,22 @@ test('mouse look takes the pointer and gives it to an open window; sensitivity a
   const h = hand('first', { camLook: true, camSens: 2, camInvert: true }); assert.equal(h.look.down({ button: 0 }), true); assert.ok(h.look.locked); h.move(10, 0, 10); near(h.turns[0][0], 20 * SPEED); near(h.turns[0][1], -20 * SPEED); assert.deepEqual(h.look.at({ clientX: 3, clientY: 3 }), [800, 450]);
   assert.equal(h.look.down({ button: 0 }), false, 'then a click is a click'); h.busy(true); h.look.tick(0.1); assert.equal(h.look.locked, false); h.busy(false); h.look.tick(0.1); assert.ok(h.look.locked);
   assert.equal(hand('classic', { camLook: true }).look.down({ button: 0 }), false);
+});
+test('the browser menu stays shut over the game, wherever a right drag ends, and open in a text field', () => {
+  const h = hand('third'), menu = field => { let shut = false; h.fire('contextmenu', { target: { closest: q => (field && q.includes('input') ? {} : null) }, preventDefault: () => (shut = true) }); return shut; };
+  h.later(5000); assert.equal(menu(false), true); assert.equal(menu(true), false); h.look.down({ button: 2, clientX: 500, clientY: 400 }); h.move(30, 2); h.fire('mouseup', { button: 2 }); assert.equal(menu(true), true, 'the end of a drag');
+  const heard = () => { let on = true; h.fire('contextmenu', { target: { closest: () => null }, stopPropagation: () => (on = false) }); return on; }; assert.equal(heard(), false, 'the slot it ends on hears nothing'); h.later(1000); assert.equal(heard(), true); h.look.down({ button: 2, clientX: 500, clientY: 400 }); h.fire('mouseup', { button: 2 }); assert.equal(heard(), true, 'a click is a click'); h.later(1000); assert.equal(menu(true), false);
+});
+test('a click counts anywhere on a body, the nearer of two is meant, and never one behind a wall', () => {
+  for (const m of ['third', 'first']) {
+    const { camera, rig, hero, follow } = make(m); rig.face(0, 0.05); follow(); const project = (x, y, z) => { const [a, b, c] = screen(camera, x, y, z); return [a, b, c < 1]; };
+    const near1 = { id: 'near', z: hero.z - 3 }, far = { id: 'far', z: hero.z - 7 }, side = { id: 'side', x: hero.x + 2.5, z: hero.z - 4 }, list = [far, near1, side], bodies = o => [{ x: o.x ?? hero.x, z: o.z, top: 1.8 }];
+    const at = (o, y, more = {}, l = list) => under(l, ...project(o.x ?? hero.x, y, o.z).slice(0, 2), { bodies, project, eye: camera.position, ...more })?.it.id;
+    for (const y of [0.2, 0.6, 1.3, 1.7]) { assert.equal(at(near1, y), 'near', `${m} at ${y} m`); assert.equal(at(side, y), 'side', `${m} at ${y} m`); }
+    assert.equal(at(near1, 1.2, { blocked: (x, y, z) => z === near1.z }), 'far', 'a wall in front of the nearer one'); assert.equal(at(far, 1.2, { far: 1 }), undefined, 'too far off'); assert.equal(at(near1, 1.2, { near: camera.position.z - near1.z + 0.5 }), 'far', 'one right at the camera'); assert.equal(at(near1, 5), undefined, 'over its head');
+    assert.equal(at(near1, 1.2, { bodies: o => (o.id === 'near' ? [] : bodies(o)) }), 'far', 'what has no body (a hidden prompt) is not there'); const tiny = { id: 'tiny', z: hero.z - 40 }; assert.equal(under([tiny], project(hero.x, 0.3, tiny.z)[0] + 18, project(hero.x, 0.3, tiny.z)[1], { bodies: o => [{ x: hero.x, z: o.z, top: 0.4 }], project, eye: camera.position })?.it.id, 'tiny', 'a small thing far off keeps its few pixels');
+    assert.equal(at({ z: hero.z + 9 }, 1, {}, [{ id: 'behind', z: hero.z + 9 }]), undefined, 'behind the camera');
+  }
 });
 test('culling keeps what is in the picture, and what throws a shadow into it', () => {
   const sun = new THREE.Vector3(0.5, 0.6, 0.3).normalize();
