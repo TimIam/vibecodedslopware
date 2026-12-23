@@ -3,8 +3,11 @@
 import * as THREE from 'three';
 import { spawn, preload, heroFile, release, status as modelStatus } from './models.js';
 import { driveAnim } from './monanim.js';
-import { createGame, TOWN, CITY, shopToWorld, worldToShop } from './game.js';
+import { createGame, standingIn, TOWN, CITY, shopToWorld, worldToShop } from './game.js';
+import { standing } from './clearance.js';
 import * as City from './city.js';
+import { TRADES } from './market.js';
+import { marketFigure } from './market-view.js';
 import * as UIProp from './ui-property.js';   // the property panel and the Property page (js/ui-property.js)
 import * as D from './data.js';
 import * as Shop from './shop.js';
@@ -24,18 +27,37 @@ import * as Net from './online.js';
 import { connectField, exposed } from './field-session.js';
 import { PLAZA_R } from './zone.js';
 import { lakeRadius } from './water.js';
-import { pickQuestTarget } from './questnav.js';   // the quest arrow's target: next objective, hand-in or quest for your level
+import { pickQuestTarget, resolvePin } from './questnav.js';
+import { questMobs, spawnHint, distanceToSpawn, RESPAWN } from './camps.js';
+import { COMBAT } from './classes.js';
+import { localChart } from './ui-local-map.js';
+import { caveMap } from './ui-cave-map.js';
 import { init as initPvP } from './pvp.js';
-import { KITS, hasSight } from './field-kits.js';
+import { fieldBar, hasSight, AMBUSH } from './field-kits.js';
 import { moveIcon, moveHint, moveStats } from './ui-pvp.js';
 import * as UI from './ui.js';
 import * as Env from './scenery.js';
+import { dressCity, houseModel, cityFloor } from './scenery-city.js';
 import { createPortraits } from './ui-portraits.js';   // live unit-frame portraits (render-to-texture head shots)
 import * as Chars from './chars.js';        // the fight's events pose the characters (which skill, which blow)
-import { createRig } from './camrig.js';   // the camera rig: damped follow, look-ahead, target lean, eased wheel zoom
+import * as Cave from './cave.js';
+import { createRig, MODES } from './camrig.js';   // the camera rig: from above, behind the hero, through its eyes
+import { createLook } from './cam-input.js';     // turning the camera with the mouse
+import { createFpBody } from './fp-body.js';     // the hero's own hands in first person
+import { outdoorSurface } from './nav.js';
+import { createQuestView } from './dungeon-quests-view.js';      // the jobs of a dungeon: their things in the world
+import * as UIJobs from './ui-dungeon-quests.js';                 // ... and on the screen
 import { createAudio } from './audio.js';
 import * as UIDebug from './ui-debug.js';     // F9 debug menu with ?debug: look sliders, teleports, cheats (js/ui-debug.js)
 import { createFolkView } from './townsfolk-view.js';   // townsfolk and gate guards near the camera (js/townsfolk.js)
+import * as UIFish from './ui-fishing.js';   // Fishing and Cooking: the panel, the eating bar, the craft window's pages (js/ui-fishing.js)
+import { createFishingView } from './fishing-view.js';   // the rod, the bobber, the camp fire (js/fishing-view.js)
+import { isCart, rollCart } from './cart-rig.js';   // the Cart Golem rolls and steers like a shopping cart
+import * as Warm from './warm.js';             // a new place waits for its shaders instead of freezing
+import { buildPatch, buildMushroom } from './mushroom-models.js';   // the wild mushrooms on the ground
+import { hashStr } from './rng.js';
+import { createSocial } from './social.js';      // groups, whispers, friends, syndicates (js/ui-social.js draws them)
+import * as Social from './ui-social.js';
 import * as UITravel from './ui-travel.js';   // the Loading Dock window and the trolley under the hero (js/ui-travel.js)   // sound: the adaptive score, ambience and every effect, all synthesized (js/audio*.js)
 
 const $ = s => document.querySelector(s);
@@ -53,12 +75,16 @@ if (['vibecodedslopware.com', 'www.vibecodedslopware.com', 'vibecodedslopware.ve
 await Net.init();
 const URLP = new URLSearchParams(location.search);   // tests: ?seed=N fixes the game seed, ?frozen starts with the real-time sim held (see __ad.freeze)
 const G = createGame({ seed: Number(URLP.get('seed')) || (Date.now() % 100000) + 1 });
+window.addEventListener('pagehide', G.saveLocal);
+document.addEventListener('visibilitychange', () => { if (document.hidden) G.saveLocal(); G.share.hide(document.hidden); });      // a shared dungeon does not wait for a page nobody looks at
+window.addEventListener('pagehide', () => G.share.quit());
 G.ui = null;
 UIProp.init({ G, num: UI.num });
 
 // ---------------------------------------------------------------- three setup
 const canvas = $('#view');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, preserveDrawingBuffer: true });      // only the finished picture is drawn to the canvas: its edges are smoothed before that (scenery-post.js)
+renderer.debug.checkShaderErrors = !window.AOTD_SUPABASE && !/[?&]nolog\b/.test(location.search);      // reading every program's log back is a wait of its own: the tests do it, players need not
 renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 const scene = new THREE.Scene();
@@ -66,11 +92,32 @@ const VIEW = 24;
 const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 400);
 const RIG = createRig({ camera, view: VIEW });   // js/camrig.js. RIG.zoom = the player's wheel zoom, RIG.fightZoom = extra zoom-out for a framed fight
 const CAM_DIR = RIG.dir;
+// How much of the straight way between two points is open, 0..1: the rock and the roof of a cave, the buildings outdoors
+// (trees and rocks only thin out in front of the hero: scenery-scatter.js seeThrough).
+const HOUSE_H = 5.5, houses = new WeakMap(), housesOf = zone => { let f = houses.get(zone); if (!f) houses.set(zone, f = outdoorSurface([], 1e5, 1e5, 0.3, { boxes: (zone.boxes || []).filter(b => !b.low) })); return f; };
+RIG.clear = (x0, y0, z0, x1, y1, z1) => {
+  const cave = G.mode === 'dungeon' && G.floor?.cave ? G.floor : null, out = !cave && (G.mode === 'field' || G.mode === 'town') ? housesOf(G.mode === 'town' ? CITY : G.zone) : null;
+  if (!cave && !out) return 1;
+  if (out && out.clearLine(x0, z0, x1, z1)) return 1;
+  const n = Math.max(6, Math.ceil(Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 0.3));
+  // the great things of a cave (a throne, a furnace) are walls to a camera as well; the small ones only thin out
+  const big = cave ? cave.props.filter(p => p.r >= 1.2 && Math.hypot(p.x - x0, p.z - z0) > p.r && Math.min(Math.hypot(p.x - x0, p.z - z0), Math.hypot(p.x - x1, p.z - z1)) < p.r + 8) : [];
+  const len = Math.hypot(x1 - x0, y1 - y0, z1 - z0), flat = cave?.screens?.filter(p => Math.min(Math.hypot(p.x - x0, p.z - z0), Math.hypot(p.x - x1, p.z - z1)) < 9) || [];      // shelves in rows are, too, but never nearer than over the shoulder
+  for (let i = 1; i <= n; i++) {
+    const t = i / n, x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t, z = z0 + (z1 - z0) * t;
+    if (cave ? Cave.rockAt(cave, x, z) < 0.35 || Cave.ceilingAt(cave, x, z) - 0.35 < y || big.some(p => y < p.r * 2.4 && Math.hypot(p.x - x, p.z - z) < p.r + 0.3) || (t * len > 2.2 && flat.some(p => { const a = x - p.x, b = z - p.z; return y < p.h && Math.abs(a * p.c - b * p.s) < p.hx + 0.15 && Math.abs(a * p.s + b * p.c) < p.hz + 0.15; })) : y < HOUSE_H && !out(x, z)) return (i - 1) / n;
+  }
+  return 1;
+};
+RIG.ground = (x, z) => (G.mode === 'field' || G.mode === 'town' ? env.heightAt?.(x, z) || 0 : 0);
+const inPlace = () => RIG.lens !== 'classic';      // seen from the ground, not from above
+/** Is this point behind a wall, seen from the camera? (Only from the ground: from above the rock is cut away.) */
+const walled = (x, y, z) => inPlace() && RIG.clear(camera.position.x, camera.position.y, camera.position.z, x, y, z) < 0.97;
 const hemi = new THREE.HemisphereLight(0xfff2dd, 0x40304a, 1.6);
 const sun = new THREE.DirectionalLight(0xffffff, 1.6);
 sun.position.set(20, 40, 10);
 scene.add(hemi, sun, sun.target);
-const env = Env.init({ renderer, scene, camera, hemi, sun });   // frame pipeline, light, time of day, scenery (scenery.js)
+const env = Env.init({ renderer, scene, camera, hemi, sun, whoIn: standingIn });   // frame pipeline, light, time of day, scenery (scenery.js)
 function resize() {
   const w = innerWidth, h = innerHeight;
   renderer.setSize(w, h, false);
@@ -82,18 +129,25 @@ const mat = c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85 });
 let zone = null, zoneMode = null, zoneKey = '';
 const objs = new Map();      // entity/customer id -> Object3D
 const extras = new Map();    // ground loot, chests, nodes, corpses ...
-const FX = createVfx({ scene, camera, G, objOf: id => objs.get('e' + id) });   // js/vfx.js: every effect, floating text, shake, hitstop
+const FX = createVfx({ scene, camera, G, objOf: id => objs.get('e' + id), quality: () => (env.rich ? 'high' : 'low'), amount: () => env.gfx().fx });   // js/vfx.js: every effect, floating text, shake, hitstop
+const FP = createFpBody({ scene, camera, renderer });      // the hero's own hands in first person (js/fp-body.js)
 const PORT = createPortraits({ renderer, objOf: id => objs.get('e' + id), soft: !!env.state?.().software });
 const FOLKV = createFolkView({ scene, heightAt: (x, z) => env.heightAt?.(x, z) || 0 });
+const FISHV = createFishingView({ scene, G, camera, env, viewOf: () => (inPlace() ? camera.top - camera.bottom : VIEW / RIG.effective) });
+const JOBSV = createQuestView({ scene, G, spawn, release, camera, mode: () => RIG.mode, sees: (x, z) => env.S.cave?.sees(x, z) ?? true });
+const FISHUI = UIFish.init({ G, UI, project: toScreen, bobber: v => FISHV.bobber(v) });
 const AUD = createAudio({ G, camera, env, Prefs: UI.Prefs, shopToWorld });   // listens to G.fx, the log, the zone and the till (js/audio.js); window.__aud
 UI.Settings.init({ env, rescale: UI.applyScale, feel: o => FX.setFeel(o) });   // settings window: graphics tier, UI size, shake and hit-pause strength, nameplates, keys (js/ui-settings.js)
-UI.Chat.init({ G, Net, where: () => zoneTitle() });  // chat input and slash commands (js/ui-chat.js)
+const SOC = G.social = createSocial(G, Net, { onChat: m => UI.Chat.receive(m) });
+Net.setTagSource(() => SOC.syndicate?.tag);
+UI.Chat.init({ G, Net, S: SOC, where: () => zoneTitle(), social: t => Social.show(t), onName: (n, ev) => { const p = SOC.find(n); if (p) Social.menu(p, ev); else G.say(`${n} is not online.`, 'sys'); } });  // chat input and slash commands (js/ui-chat.js)
 let fixGroup = null, fixSig = '', otherRockMesh = null;
 // Characters, round 3 (js/chars.js). Everyone shows what they wear: your look goes out with your position, other
 // players' come back with theirs, group members wear their real kit and the duel bot one for its level.
-Net.setLookSource(() => G.char?.equip || null);
-const knownOthers = new Map(), wornLooks = new WeakMap(), npcObjs = new Map();   // player id -> last seen in town; fighter -> its look; interactable id -> its townsperson
+Net.setLookSource(() => G.char ? { ...G.char.equip, legendBag: G.hasLegendary('leg_bag_holding_on') } : null);
+const knownOthers = new Map(Net.companions().map(c => [c.id, c])), wornLooks = new WeakMap(), npcObjs = new Map();   // player id -> last seen in town; fighter -> its look; interactable id -> its townsperson
 function wornBy(e) {
+  if (e.puppet) return e.gear;                   // a groupmate in a shared dungeon: what they told us they wear
   let l = wornLooks.get(e);
   if (!l) { l = knownOthers.get(e.partyId)?.look || (e.gear && Object.keys(e.gear).length ? e.gear : Chars.classLook(e.cls, e.kind === 'bot' ? Math.min(3, Math.floor(((e.level || 1) + 1) / 6)) : 1, (e.id | 0) * 7919 + (e.level | 0))); if (l) wornLooks.set(e, l); }
   return l || null;
@@ -143,26 +197,13 @@ function npcRing(x, z, color) { const r = new THREE.Mesh(new THREE.RingGeometry(
 // A city's buildings (js/city.js): every plot a stand-in model chosen by its tier, stretched to its footprint
 // (Codex makes the real shells: docs/MASSIVE-WORLD.md section 8), the civic buildings, the walls and the fountain.
 // Signs (for sale, to let, whose store) are labels over the doors near you (the label loop below).
-const wallMat = mat('#8a7f70');
 function buildCity(city) {
   const y = (x, z) => env.heightAt?.(x, z) || 0;   // the ground under each building (scenery.js)
-  for (const p of city.plots) { const o = put(p.model, p.x, p.z, { rot: p.rot, y: y(p.x, p.z) }); o.scale.set(...p.mscale); o.userData.plot = p.id; }
+  for (const p of city.plots) { const o = put(houseModel(p, city), p.x, p.z, { rot: p.rot, y: y(p.x, p.z) }); o.scale.set(...p.mscale); o.userData.plot = p.id; }
   for (const cv of city.civic) if (cv.model && cv.w) { const o = put(cv.model, cv.x, cv.z, { rot: cv.rot, y: y(cv.x, cv.z) }); o.scale.set(...cv.mscale); }
-  for (const [x, z, rot] of city.lamps) put('shop_streetlamp', x, z, { rot, y: y(x, z) });   // scenery.js draws their pools of light
-  for (const w of city.walls) {
-    const len = Math.hypot(w.x1 - w.x0, w.z1 - w.z0), m = new THREE.Mesh(new THREE.BoxGeometry(len + 0.6, 2.4, 1.2), wallMat);
-    m.position.set((w.x0 + w.x1) / 2, 1.2, (w.z0 + w.z1) / 2); m.rotation.y = Math.atan2(-(w.z1 - w.z0), w.x1 - w.x0); m.userData.own = true; zone.add(m);
-  }
-  for (const g of city.gates) { const o = put('town_gate', g.x, g.z, { rot: g.rot, y: y(g.x, g.z) }); o.userData.gate = g.id; }
+  dressCity(city, { zone, y, people: [...(G.mode === 'field' ? G.zone.npcs : TOWN.spots.filter(s => !s.w)), ...G.interactables().filter(i => i.model)], who: standing(standingIn(G.mode === 'field' ? G.zone : null)), lots: id => G.props.get(id) });   // walls, gates, lamps, the plaza, the streets (js/scenery-city.js)
 }
-function buildFountain(cv) {
-  const g = new THREE.Group(); g.userData.own = true; g.position.set(cv.x, 0, cv.z);
-  const basin = new THREE.Mesh(new THREE.CylinderGeometry(cv.r, cv.r + 0.3, 0.7, 28), mat('#a39684')); basin.position.y = 0.35; g.add(basin);
-  const water = new THREE.Mesh(new THREE.CylinderGeometry(cv.r - 0.35, cv.r - 0.35, 0.08, 28), new THREE.MeshStandardMaterial({ color: '#4f8fb8', roughness: 0.15, metalness: 0.1 })); water.position.y = 0.62; g.add(water);
-  const col = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.7, 2.6, 12), mat('#b5a892')); col.position.y = 1.3; g.add(col);
-  const bowl = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 0.6, 0.5, 18), mat('#b5a892')); bowl.position.y = 2.6; g.add(bowl);
-  zone.add(g);
-}
+function buildFountain() {}   // js/scenery-city.js draws it with the rest of the square
 // Kept for the tools that look for it: the neighbours' stores are city buildings now (buildCity).
 function syncHouses() { zone.userData.houses ||= []; }
 
@@ -213,13 +254,14 @@ function buildField(Zn) {
 }
 function buildDungeon(floor) { env.dungeon(floor, G.mode === 'dungeon' ? G.inst?.id : null); }   // tiles, walls, rock, props, torches (scenery.js)
 // The shop interior (room, light, decor, stock on the shelves, lively customers) lives in shop-view.js.
-function buildShopRoom(shop, mine) { ShopView.buildRoom({ scene, zone, hemi, sun, renderer, shop, mine, owner: mine ? G.char?.name : G.visit?.name, race: homeRace() }); }
+const daylight = () => 1 - (env.S?.dayNight ?? 1);          // what the shop's windows show: the clock outside when you came in
+function buildShopRoom(shop, mine) { ShopView.buildRoom({ scene, zone, hemi, sun, renderer, day: daylight(), shop, mine, owner: mine ? G.char?.name : G.visit?.name, race: homeRace() }); }
 function fixtureSig(shop) { return shop.fixtures.map(f => `${f.id}:${f.x},${f.z},${f.rot}:${f.slots.map(s => s.item ? s.item.uid + (s.item.qty || 1) : '-').join('')}`).join('|') + (shop.cashier ? 'C' : ''); }
 function buildFixtures(shop) { fixGroup = ShopView.syncFixtures(shop); }
 
 const havenMaterial = new THREE.MeshBasicMaterial({ color: 0x71ffd4, transparent: true, opacity: .7, depthWrite: false });
 function ensureZone(entering = false) {
-  const key = G.mode + ':' + (G.zoneId || '') + ':' + (G.floor?.seed ?? '') + ':' + (G.inst?.id || '') + ':' + (G.visit?.ownerId ?? '') + ':' + [...G.LATE_CAST].filter(G.storyNeeds).join();
+  const key = G.mode + ':' + (G.zoneId || '') + ':' + (G.floor?.seed ?? '') + '.' + (G.floor?.rev || 0) + ':' + (G.inst?.id || '') + ':' + (G.visit?.ownerId ?? '') + ':' + [...G.LATE_CAST].filter(G.storyNeeds).join();
   if (G.mode === zoneMode && G.world === ensureZone.world && key === zoneKey) {
     if (G.mode === 'town') syncHouses();
     // Online, G.start awaits a save after entering the world, so the frame loop can build the zone before join()
@@ -238,12 +280,13 @@ function ensureZone(entering = false) {
   else if (G.mode === 'dungeon' || G.mode === 'duel') buildDungeon(G.floor);
   else if (G.mode === 'shop') buildShopRoom(G.shop, true);
   else if (G.mode === 'visit') buildShopRoom(G.visit.shop, false);
-  else if (G.mode === 'loft') ShopView.buildLoft({ scene, zone, hemi, sun, renderer, room: G.loft, owner: G.char?.name, race: homeRace() });
+  else if (G.mode === 'loft') ShopView.buildLoft({ scene, zone, hemi, sun, renderer, day: daylight(), room: G.loft, owner: G.char?.name, race: homeRace() });
   if (G.mode === 'town') env.prepareTerrain('middling_wood');
   else if (entering && G.mode === 'field') env.prepareTerrain('town', TOWN);
+  Warm.place();
   build.type = null; ghost.visible = false;
   closePanels(['fixture', 'visit', 'vendor', 'hire', 'ledger', 'party', 'npc']);
-  if (G.mode === 'visit') openPanel('visit');
+  if (G.mode === 'visit' && !G.visit.merchant) openPanel('visit');
   renderHud(true);
   // Joining has a real loading screen, including a saved game in town. Once in
   // the world, the zone heading updates without another full-screen pause.
@@ -258,10 +301,42 @@ function ensureZone(entering = false) {
 const tmp = new THREE.Vector3();
 const chainMat = new THREE.LineBasicMaterial({ color: '#c0c0c8' });
 const visiblePeer = o => G.mode === 'town' || (G.mode === 'field' && o.real && o.zone === G.zoneId && !G.pvp?.hasOpponent(o.id));
+// This marker follows the combat heading, independent of camera rotation and mesh easing.
+// Local +Z is the enemy's nose. The arc is centred on -Z and matches combat.behind.
+const facingGuide = new THREE.Group();
+function markerPart(geometry, color, order) {
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
+    color, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide, toneMapped: false
+  }));
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.renderOrder = order;
+  facingGuide.add(mesh);
+  return mesh;
+}
+const arrowShape = new THREE.Shape();
+arrowShape.moveTo(0, -2.15);
+arrowShape.lineTo(.56, -1.35);
+arrowShape.lineTo(0, -1.54);
+arrowShape.lineTo(-.56, -1.35);
+arrowShape.closePath();
+const arrowGeometry = new THREE.ShapeGeometry(arrowShape);
+markerPart(arrowGeometry, 0x29150c, 5);
+const arrow = markerPart(arrowGeometry, 0xffcb49, 6);
+arrow.scale.setScalar(.71); arrow.position.z = .48;
+markerPart(new THREE.RingGeometry(1.26, 1.64, 42, 1, Math.PI / 6, 2 * Math.PI / 3), 0x172022, 5);
+const rearArc = markerPart(new THREE.RingGeometry(1.34, 1.56, 42, 1, Math.PI / 6, 2 * Math.PI / 3), 0xf7c780, 6);
+scene.add(facingGuide);
 function syncEntities(dt) {
+  const t = G.pvp?.aim || G.target, h = G.hero;
+  facingGuide.visible = !!(h?.alive && h.stealthed && h.classId === 'shoplifter' && (t?.real || t?.alive && t.team !== h.team));
+  if (facingGuide.visible) {
+    facingGuide.position.set(t.x, .12, t.z);
+    facingGuide.rotation.y = t.face || 0;
+    rearArc.material.color.setHex(F.C.behind(h, t) ? 0x48ffaf : 0xe2c0ff);
+  }
   const seen = new Set();
   const list = [];
-  if (G.world) for (const e of G.world.ents) if (!e.despawn) list.push({ key: 'e' + e.id, model: e.model, x: e.x, z: e.z, face: e.face, scale: e.scale || 1, e });
+  if (G.world) for (const e of G.world.ents) if (!e.despawn && e.model) list.push({ key: 'e' + e.id, model: e.model, x: e.x, z: e.z, face: e.face, scale: e.scale || 1, e });
   const shop = G.mode === 'shop' ? G.shop : G.mode === 'visit' ? G.visit.shop : null;
   if (shop) for (const c of shop.customers) { const [x, z] = shopToWorld(c.x, c.z); list.push({ key: 'c' + c.id, model: c.model, x, z, face: c.face, scale: 1, c }); }
   for (const o of G.others) if (visiblePeer(o)) { knownOthers.set(o.id, o); list.push({ key: 'o' + o.id, model: 'hero_' + o.cls, x: o.x, z: o.z, face: o.face, scale: 1, o }); }
@@ -269,14 +344,20 @@ function syncEntities(dt) {
     seen.add(it.key);
     let o = objs.get(it.key);
     if (!o) { o = spawn(it.model, { tint: it.e?.tint || (it.e?.race ? D.RACES[it.e.race]?.tint : null), race: it.e?.race || it.o?.race || (it.e?.kind === 'ally' ? knownOthers.get(it.e.partyId)?.race : it.c ? folkRace('cust' + it.c.id) : undefined) }); scene.add(o); objs.set(it.key, o); o.position.set(it.x, 0, it.z); }
-    o.position.x += (it.x - o.position.x) * Math.min(1, dt * 20);
-    o.position.z += (it.z - o.position.z) * Math.min(1, dt * 20);
-    let dy = it.face - o.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
-    o.rotation.y += dy * Math.min(1, dt * 12);
+    if (isCart(it.e)) rollCart(o, it.e, dt, it.e.autoTarget != null ? G.world.byId(it.e.autoTarget) : null, G.world.byId(it.e.ownerId));
+    else {
+      o.position.x += (it.x - o.position.x) * Math.min(1, dt * 20);
+      o.position.z += (it.z - o.position.z) * Math.min(1, dt * 20);
+      let dy = it.face - o.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+      o.rotation.y += dy * Math.min(1, dt * 12);
+    }
     o.scale.setScalar(it.scale);
     const e = it.e;
     o.userData.ent = e || null;   // chars.js reads the fighter (swing, casting, hp, dead) to pose heroes and townsfolk
-    if (e && e === G.hero) o.userData.look = G.char.equip;   // ... and what you wear: weapons, helmet, shoulders, rarity trim
+    if (e && e === G.hero) {
+      o.userData.look = G.char.equip;
+      o.userData.legendBag = G.hasLegendary('leg_bag_holding_on');
+    }
     else if (it.o) o.userData.look = it.o.look || null;      // another player: the look they sent (none from an old client = the class kit)
     else if (e?.kind === 'rival') o.userData.look = e.look || null;
     else if (e && (e.kind === 'ally' || e.kind === 'bot')) o.userData.look = wornBy(e);   // a group member's real kit, the duel bot's for its level
@@ -296,16 +377,20 @@ function syncEntities(dt) {
   for (const [k, o] of objs) if (!seen.has(k)) { release(o); scene.remove(o); objs.delete(k); }   // release: its bone texture and blob (models.js)
   // ground loot, chests, nodes, corpses, hazards, chains
   const want = new Set();
+  const warmed = m => { const g = new THREE.Group(); g.add(m); Warm.add(m); return g; };      // built in code, not by models.js: its shaders are made ready before it is drawn (js/warm.js)
   const keep = (k, make) => { want.add(k); if (!extras.has(k)) { const o = make(); scene.add(o); extras.set(k, o); } return extras.get(k); };
+  // Stream only the current street. Brindlemarket alone has over 700 jobs.
+  for (const p of G.nearMarket(35)) if (!p.inside || !p.trade)
+    keep(p.id, () => marketFigure(p,folkRace(p.id),p.inside ? 0 : env.heightAt?.(p.x,p.z) || 0));
   for (const g of G.ground) keep('g' + g.id, () => {
     const grp = new THREE.Group();
-    const model = g.item.type === 'good' ? D.GOODS[g.item.id]?.model : g.item.type === 'mat' ? 'good_bone_meal' : 'loot_crate';
-    grp.add(spawn(model || 'loot_crate', { scale: g.item.type === 'gear' ? 0.45 : 1 }));
+    const model = g.item.type === 'good' ? D.GOODS[g.item.id] && 'good_' + g.item.id : g.item.type === 'mat' ? 'good_bone_meal' : 'loot_crate';
+    grp.add(g.item.type === 'mat' && (I.isUnidentified(g.item) || I.isMushroom(g.item.id)) ? warmed(buildMushroom(g.item)) : spawn(model || 'loot_crate', { scale: g.item.type === 'gear' ? 0.45 : 1 }));   // a mushroom lies there as itself, not in a sack
     grp.position.set(g.x, 0, g.z); return grp;   // the rarity beam is drawn by js/vfx.js
   });
   for (const c of G.chests) { const o = keep('ch' + c.id, () => { const o = spawn(c.kind === 'chest' ? 'loot_chest' : 'loot_crate'); o.position.set(c.x, 0, c.z); return o; }); o.visible = !c.opened; }
   if (G.mode === 'field' && G.zone) for (const n of G.zone.nodes) {
-    const o = keep('n' + n.id, () => { const m = spawn(n.kind === 'herb' ? 'node_herb' : n.kind === 'mushroom' ? 'good_mushroom_caps' : 'node_ore', { scale: n.kind === 'herb' ? 1.7 : n.kind === 'mushroom' ? 2.6 : 1.25 }); m.position.set(n.x, 0, n.z); m.rotation.y = n.x * 1.7; return m; });   // mushroom: a placeholder until Codex's node_mushroom
+    const o = keep('n' + n.id, () => { const m = n.kind === 'mushroom' ? warmed(buildPatch(n.tier, hashStr(G.zoneId + n.id))) : spawn(n.kind === 'herb' ? 'node_herb' : 'node_ore', { scale: n.kind === 'herb' ? 1.7 : 1.25 }); m.position.set(n.x, 0, n.z); m.rotation.y = n.x * 1.7; return m; });
     o.visible = G.nodeReady(n);
   }
   for (const b of G.bodiesShown?.() || []) { const o = keep('body' + b.id, () => bodyMarker(G.bodies().includes(b))); o.position.set(b.x, 0, b.z); o.userData.beam.material.opacity = 0.28 + 0.12 * Math.sin(G.time * 3); }
@@ -319,18 +404,22 @@ function syncEntities(dt) {
     }
   }
   if (G.mode === 'dungeon') {
+    if (env.S.cave) env.S.cave.cleared = !!G.dungeonCleared;      // (its portal and stairs: js/cave-bits.js)
+    else if (!G.floor.cave) {
     const p = keep('portal', () => { const r = new THREE.Mesh(new THREE.TorusGeometry(1, 0.15, 8, 24), new THREE.MeshBasicMaterial({ color: '#60ffff' })); r.position.set(G.portal.x, 1.2, G.portal.z); return r; });
     p.rotation.y += dt;
     if (G.dungeonCleared) keep('exit', () => { const o = spawn('dun_stairs'); o.position.set(G.inst.exit[0], 0, G.inst.exit[1]); return o; });
+    }
   }
   for (const [k, o] of extras) if (!want.has(k)) { release(o); scene.remove(o); extras.delete(k); }
-  if (shop) { const sig = fixtureSig(shop); if (sig !== fixSig) { fixSig = sig; buildFixtures(shop); } ShopView.update(dt, { shop, objs, visiting: G.mode === 'visit' }); }
-  const hl = zone?.getObjectByName('herolight'); if (hl && G.hero) hl.position.set(G.hero.x, 3, G.hero.z);
+  if (shop) { const sig = fixtureSig(shop); if (sig !== fixSig) { fixSig = sig; buildFixtures(shop); } ShopView.update(dt, { shop, objs, visiting: G.mode === 'visit', register: G.mode === 'shop' && G.hasLegendary('leg_register_first_sale') }); }
+  if (syncEntities.zone !== zone) { syncEntities.zone = zone; syncEntities.hl = zone?.getObjectByName('herolight'); }      // (looked for once: it walks the whole zone)
+  const hl = syncEntities.hl; if (hl && G.hero) { const low = RIG.mode !== 'classic', b = low ? 1.5 : 0; hl.position.set(G.hero.x + Math.sin(RIG.yaw) * b, low ? 4.4 : 3, G.hero.z + Math.cos(RIG.yaw) * b); }      // from behind the hero it hangs higher and toward the camera, or it burns out the top of the hat
 }
-// Boss fights are framed: the camera still follows you, but leans toward the fight and zooms out (down to
+// Boss fights are framed: the camera stays on you and zooms out (down to
 // FRAME.minZoom) until everything that matters is on screen. The Two Rocks: Grubb, both rocks (and Other Rock's
 // home dent while it is dragged) and every Repossessor. Dungeon bosses: the boss and whatever is fighting.
-const FRAME = { bias: 0.85, margin: 4, minZoom: 0.4, nearRocks: 32, nearBoss: 30 };
+const FRAME = { bias: 0, margin: 4, minZoom: 0.85, nearRocks: 32, nearBoss: 30 };
 function fightFrame() {
   const h = G.hero;
   if (!h || !G.world || !h.alive) return null;
@@ -339,7 +428,7 @@ function fightFrame() {
   const enc = G.enc, g = enc && G.grubb();
   if (g && G.mode === 'field') {
     const c = G.zone?.twoRocks?.center || [(enc.rock.x + enc.other.hx) / 2, (enc.rock.z + enc.other.hz) / 2];
-    const fighting = enc.phase !== 1 || G.world.t - enc.hitAt < 30 || enc.evading;
+    const fighting = !enc.evading && (enc.phase !== 1 || G.world.t - enc.hitAt < 30);   // not while he walks home
     if (Math.hypot(h.x - c[0], h.z - c[1]) < FRAME.nearRocks || (fighting && Math.hypot(h.x - g.x, h.z - g.z) < 45)) {
       add('Grubb', g.x, g.z, 2); add('Rock', enc.rock.x, enc.rock.z); add('Other Rock', enc.other.x, enc.other.z);
       if (enc.phase === 2) add('Other Rock home', enc.other.hx, enc.other.hz, 0);
@@ -348,6 +437,7 @@ function fightFrame() {
     }
   }
   if (G.mode === 'dungeon') {
+    const lm = G.floor?.landmark, inLm = lm && Math.hypot(h.x - lm.room.cx, h.z - lm.room.cz) < lm.room.r + 1; if (inLm) add('Landmark', lm.x, lm.z, lm.y);      // what a boss room is built round (its look says so)
     const boss = G.world.ents.filter(e => e.alive && e.dungeonBoss && Math.hypot(e.x - h.x, e.z - h.z) < FRAME.nearBoss)
       .sort((a, b) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(b.x - h.x, b.z - h.z))[0];
     if (boss && (boss.autoTarget != null || Math.hypot(boss.x - h.x, boss.z - h.z) < 16)) {
@@ -356,21 +446,44 @@ function fightFrame() {
       for (const e of G.world.ents) if (e.alive && e.kind === 'ally' && Math.hypot(e.x - h.x, e.z - h.z) < 22) add(e.name, e.x, e.z);
       return { kind: 'dungeon_boss', boss: boss.name, pts };
     }
+    if (inLm) return { kind: 'landmark', pts };
   }
   return null;
 }
+// From first person the camera steps out behind the hero for what it cannot show through its eyes: a rod and its line, a
+// meal, the trolley, and its own death. Then it goes back in.
+let stepOut = false;
+const outside = h => G.fishing || G.eating || G.riding?.() || !h.alive;
 let camFrame = null;
 function camFollow(dt, snap) {
   if (!G.hero) return;
-  const cine = UI.Intro.cam(dt); if (cine) { RIG.follow(dt, cine); return; }   // the opening fly-in (js/ui-intro.js)
+  const cine = UI.Intro.cam(dt); if (cine) { RIG.follow(dt, { ...cine, flat: true }); return; }   // the opening fly-in (js/ui-intro.js)
   const h = G.hero;
-  camFrame = fightFrame();
+  camFrame = (G.mode === 'dungeon' && env.S.cave?.shot) || fightFrame();      // (a room may ask to be looked at as you come in, whoever wakes up in it)
   const shopCam = (G.mode === 'shop' || G.mode === 'visit' || G.mode === 'loft') && ShopView.framing(h, innerWidth / innerHeight, VIEW);   // the shop is framed whole
-  const tgt = G.target && G.target.alive && G.world && G.mode !== 'town' && G.target.team !== h.team ? G.target : null;   // lean toward a far target
-  RIG.follow(dt, { hero: h, target: tgt, shop: shopCam || null, snap, frame: camFrame && { pts: camFrame.pts, bias: FRAME.bias, margin: FRAME.margin, minZoom: FRAME.minZoom } });
+  if (G.mode === 'dungeon' && env.S.cave) env.S.cave.things = objs;      // (who is about: a look may press their shadows into its snow)
+  if (G.mode === 'dungeon' && env.S.cave) for (const o of objs.values()) if (o.userData.ent && o.userData.ent !== h) { const v = env.S.cave.sees(o.position.x, o.position.z); if (o.userData.hid === v) o.visible = v; o.userData.hid = !v; }      // nobody is drawn round a corner
+  const ho = objs.get('e' + h.id), high = ho?.userData.char ? ho.userData.char.height() : 1.75 * (h.scale || 1);
+  if (ho && Math.hypot(ho.position.x - h.x, ho.position.z - h.z) > 6) ho.position.set(h.x, 0, h.z);      // a jump through a door, not a walk
+  const from = !snap && ho && (inPlace() || RIG.mode !== 'classic') && !shopCam ? ho.position : h;            // from the ground the camera rides on the model, or the two would shiver against each other
+  const step = G.moveTo && h.moving && h.move ? [h.move.x, h.move.y] : null;
+  if (stepOut !== !!outside(h)) { stepOut = !stepOut; if (RIG.mode === (stepOut ? 'first' : 'third') && UI.Prefs.get('camMode') === 'first') RIG.setMode(stepOut ? 'third' : 'first', snap); }
+  RIG.shoulder = LOOK.locked ? 0.62 : 0;
+  RIG.follow(dt, { hero: from, eye: inEyes() ? Math.min(2.1, high * 0.93) : Math.min(2.2, high * 0.96 + 0.1), travel: step, shop: shopCam || null, snap, frame: camFrame && { pts: camFrame.pts, bias: camFrame.bias ?? FRAME.bias, margin: FRAME.margin, minZoom: camFrame.zoom ?? FRAME.minZoom } });
+  const eyes = inEyes(), near = inPlace() && RIG.reach < 0.95;            // backed against a wall the camera is as good as inside the hero's head
+  FP.update(dt, ho, { gone: (eyes && !RIG.swooping) || near, show: eyes && !RIG.swooping && !outside(h), moving: h.moving, look: [RIG.yaw, RIG.pitch] });
+}
+const inEyes = () => RIG.lens === 'first';
+// Seen from the ground, the hero faces where the player looks: always in first person, in third while the mouse turns it.
+// A blow or a cast at somebody turns it to them (js/fight.js), and a walk to a click goes its own way.
+function faceAhead() {
+  const h = G.hero; if (!h?.alive || !inPlace() || G.fishing) return;
+  if (!(inEyes() || LOOK.locked || (LOOK.turning && !LOOK.alt)) || h.swing > 0 || h.casting || (G.moveTo && !inEyes())) return;
+  const [x, z] = RIG.heading; h.face = Math.atan2(x, z);
 }
 function toScreen(x, y, z) {
   tmp.set(x, y, z).project(camera);
+  if (tmp.z >= 1 && inPlace()) return [-1e5, -1e5, false];      // behind the camera: a lens would show it mirrored
   return [(tmp.x + 1) / 2 * innerWidth, (1 - tmp.y) / 2 * innerHeight, tmp.z < 1];
 }
 
@@ -382,7 +495,8 @@ function label(key, html, x, y, z, cls = '') {
   if (!d) { d = el('div', 'lbl ' + cls); labelLayer.appendChild(d); labels.set(key, d); }
   if (d._h !== html) { d.innerHTML = html; d._h = html; }
   const [sx, sy, ok] = toScreen(x, y, z);
-  const on = ok && sx > -100 && sx < innerWidth + 100 && sy > -50 && sy < innerHeight + 50;
+  if (ok && inPlace() && (d._look = (d._look || 0) - 1) <= 0) { d._wall = walled(x, Math.min(y, 1.4), z); d._look = 7 + (sx & 3); } else if (!inPlace()) d._wall = false;      // a name is not to be read through a wall
+  const on = ok && !d._wall && sx > -100 && sx < innerWidth + 100 && sy > -50 && sy < innerHeight + 50;
   d.style.left = sx + 'px'; d.style.top = sy + 'px'; d.style.display = on ? '' : 'none';
   d._seen = true; d._x = sx; d._y = sy; d._on = on;
   return d;
@@ -396,24 +510,37 @@ function syncLabels() {
     const hp = `<div class="hpb"><i style="width:${(100 * e.hp / e.maxHp).toFixed(0)}%"></i></div>`;
     const col = e.grubb ? '#ffb040' : e.boss ? '#ffb040' : e.rare ? '#e8eef8' : e.champion ? '#7ab0ff' : e.kind === 'bot' ? '#ff6050' : e.team === G.hero.team ? '#9eff9e' : '#ffdede';
     const lv = e.kind === 'monster' ? ` <small>L${e.level}</small>` : '';
-    label('n' + e.id, `<span style="color:${col}">${e.rare ? '<b class="rare-star">&#9733;</b> ' : ''}${esc(e.name)}${lv}${e.rare ? ' <small class="rare-tag">RARE</small>' : ''}${e.kind === 'bot' ? ' [PvP]' : ''}${e.holding ? ' (chained to Other Rock)' : ''}</span>${hp}`, e.x, e.grubb ? 4.8 : e.boss ? 4.2 : topOf(objs.get('e' + e.id), 2.3 * Math.max(0.7, e.scale || 1)), e.z, (e.team === G.hero.team ? 'ally' : '') + (e.grubb || e.boss ? ' boss' : e.rare ? ' elite rare' : e.champion ? ' elite' : ''))._e = e;
+    label('n' + e.id, `<span style="color:${col}">${e.rare ? '<b class="rare-star">&#9733;</b> ' : ''}${esc(e.name)}${lv}${e.rare ? ' <small class="rare-tag">RARE</small>' : ''}${e.kind === 'bot' ? ' [PvP]' : ''}${e.holding ? ' (chained to Other Rock)' : ''}</span>${hp}`, e.x, e.grubb ? 4.8 : e.boss ? Math.max(4.2, topOf(objs.get('e' + e.id), 4.2)) : topOf(objs.get('e' + e.id), 2.3 * Math.max(0.7, e.scale || 1)), e.z, (e.team === G.hero.team ? 'ally' : '') + (e.grubb || e.boss ? ' boss' : e.rare ? ' elite rare' : e.champion ? ' elite' : ''))._e = e;
     if (e.thought) label('t' + e.id, esc(e.thought.text), e.x, 6, e.z, 'bubble');
   }
   const shop = G.mode === 'shop' ? G.shop : G.mode === 'visit' ? G.visit?.shop : null;
   if (shop) for (const c of shop.customers) if (c.emote) { const [x, z] = shopToWorld(c.x, c.z); label('m' + c.id, UI.emoteIcon(c.emote.type) || EMO[c.emote.type] || '', x, topOf(objs.get('c' + c.id), 2.4, 0.5), z, 'emote'); }
-  if (G.mode === 'town' || G.mode === 'field' || G.mode === 'dungeon') {
+  if (G.mode === 'town' || G.mode === 'field' || G.mode === 'dungeon' || G.visit?.merchant) {
+    const by = G.mode === 'dungeon' && G.nearest()?.id;
     for (const it of G.interactables()) {
       if (Math.hypot(it.x - G.hero.x, it.z - G.hero.z) > 30) continue;
+      if (it.kind === 'dq') { if (it.seen && !it.hide && ((it.x - G.hero.x) ** 2 + (it.z - G.hero.z) ** 2) ** 0.5 < 11 && by !== it.id) label('p' + it.id, esc(it.label), it.x, it.y, it.z, 'place'); continue; }      // the prompt says it when you are beside it
+      if (it.kind === 'fish') { if (!G.fishing) label('p' + it.id, esc(it.label), it.x, 0.5, it.z, 'place'); continue; }      // on the water; the panel takes over once the line is in
+      if (it.figure) {
+        const near = Math.hypot(it.x-G.hero.x, it.z-G.hero.z);
+        if (near > (it.trade ? 19 : 4)) continue;
+        const obj = extras.get(it.id);
+        const height = (obj?.position.y || 0) + (it.stall ? 3.1 : topOf(obj?.children[0],2.5,.4));
+        label('p'+it.id, esc(it.role), it.x,height,it.z,it.trade ? 'place tradesign' : 'place');
+        continue;
+      }
       if (it.kind === 'plot' || (it.kind === 'store' && it.plot)) { label('p' + it.id, plotSign(it.plot), it.x, 4.2, it.z, 'place sign'); continue; }
       label('p' + it.id, esc(it.label).replace(/\s*\[!\]/, '<b class="qm">!</b>'), it.x, it.kind === 'node' || it.kind === 'skin' || it.kind === 'chest' ? 1.4 : it.kind === 'store' && G.mode === 'town' ? 3.2 : topOf(npcObjs.get(it.id), 2.6, 0.5), it.z, 'place');
     }
   }
   for (const o of G.others) if (visiblePeer(o)) {
-    const foe = fieldSession?.dangerous && exposed(G, o);
-    label('o' + o.id, `<span style="color:${foe ? '#ff8776' : '#9ecbff'}">${foe ? '⚔ ' : ''}${esc(o.name)}</span>`, o.x, topOf(objs.get('o' + o.id), 2.3), o.z);
+    const pal = SOC.inGroup(o.id), foe = !pal && fieldSession?.dangerous && exposed(G, o), top = topOf(objs.get('o' + o.id), 2.3);
+    label('o' + o.id, `<span style="color:${foe ? '#ff8776' : pal ? '#7dffb0' : '#9ecbff'}">${foe ? '⚔ ' : ''}${esc(o.name)}${o.tag ? ` <span class="tag">&lt;${esc(o.tag)}&gt;</span>` : ''}</span>`, o.x, top, o.z);
+    const words = o.real && UI.Chat.sayingOf(o.id); if (words) label('os' + o.id, esc(words), o.x, top + 0.9, o.z, 'bubble');
   }
   if (G.enc && G.zone?.twoRocks) { label('rockA', 'Rock', G.enc.rock.x, 3.2, G.enc.rock.z, 'place'); label('rockB', 'Other Rock', G.enc.other.x, 3, G.enc.other.z, 'place'); }
   if (G.mode === 'duel' && G.duel?.over) label('leave', 'Press E to leave', G.hero.x, 2.6, G.hero.z, 'place');
+  for (const b of JOBSV.bubbles()) label('dq' + b.id, esc(b.text), b.x, b.y, b.z, 'bubble');
   for (const b of FOLKV.barks()) label('tf' + b.id, esc(b.text), b.x, topOf(b.obj, 2.4, 0.9), b.z, 'bubble');   // townsfolk chatter, a guard's word
   const said = UI.Chat.saying(); if (said && G.hero) label('tsay', esc(said), G.hero.x, topOf(objs.get('e' + G.hero.id), 3.1, 1.1), G.hero.z, 'bubble');
   for (const [k, d] of labels) if (!d._seen) { d.remove(); labels.delete(k); }
@@ -450,7 +577,7 @@ function showPick() {
     ? `<div class="pd-top"><b>${esc(r?.name || '')} ${esc(c.name)}</b><span class="pd-meta">${esc(c.armorType || '')} · ${esc(c.resource || '')}</span></div><p>${esc(c.desc || '')}</p><div class="pd-abil">${(c.abilities || []).map(a => `<span title="${esc(a.name)} (level ${a.unlock}): ${esc(a.description || '')}">${UI.abilityIcon(a, pick.cls)}</span>`).join('')}<em>six skills by level 20</em></div>`
     : `<div class="pd-top"><b>${esc(r?.name || '')}</b><span class="pd-meta">${esc(W.REGIONS.find(x => x.id === r?.region)?.name || '')}</span></div><p>${esc(r?.lore || '')}</p><div class="pd-abil"><em>Pick a class to see its skills.</em></div>`;
   if (c && pick.ruleset === 'pvp' && Net.isOnline()) {
-    $('#pick-detail .pd-abil').innerHTML = KITS[pick.cls].map(m => `<span title="${esc(m.title + ' · ' + moveStats(m) + ' — ' + moveHint(m))}">${moveIcon(pick.cls, m)}</span>`).join('') + '<em>Field PvP skills · available immediately</em>';
+    $('#pick-detail .pd-abil').innerHTML = fieldBar(pick.cls).map(m => `<span title="${esc(m.title + ' · ' + moveStats(m) + ' — ' + moveHint(m))}">${moveIcon(pick.cls, m)}</span>`).join('') + '<em>Field PvP skills · available immediately</em>';
   }
 }
 function validate() {
@@ -469,6 +596,8 @@ async function join(opts) {
   const o = opts || { name: $('#cname').value.trim(), race: pick.race, cls: pick.cls, ruleset: pick.ruleset };
   $('#join-status').textContent = 'Finding a server...';
   UI.Loading.show('Aisle of the Damned', 'Finding a server');
+  // the ground's pictures come behind the title screen: wait a moment for them when Play was pressed at once
+  await Promise.race([env.groundReady, new Promise(r => setTimeout(r, 1500))]);
   // Give the selected race's actual mesh priority over scenery and later zones.
   preload([heroFile('hero_' + o.cls, o.race)]);
   try {
@@ -498,15 +627,17 @@ async function join(opts) {
     notice.setAttribute('role', 'alert');
     notice.textContent = err.message || 'Unable to enter this server. Please retry.';
     $('#title').append(notice);
+    if (/four characters per server/i.test(err.message)) UI.Menu.showFullRoster();
     setTimeout(() => notice.remove(), 9000);
     return;
   } finally {
     joining = false;
-    $('#join').disabled = false;
+    if (opts) $('#join').disabled = false; else validate();
   }
   $('#join-status').textContent = '';
   $('#title').classList.add('hidden');
   $('#hud').classList.remove('hidden');
+  SOC.start();
   UI.Menu.entered(o); if (G.popup?.kind === 'story') UI.Intro.play({ G });   // a character's first time in the world: the fly-in, then its story page
   buildSkillbar();
   ensureZone(true); camFollow(0, true);
@@ -531,16 +662,18 @@ function fieldWarning(danger, zone) {
 }
 function opponents() {
   if (!fieldSession?.dangerous || !exposed(G) || !G.hero.alive || G.popup || G.deathReport) return [];
-  return G.pvp.fieldPeers().filter(o => o.real && o.zone === G.zoneId && exposed(G, o) && Math.hypot(o.x - G.hero.x, o.z - G.hero.z) <= G.pvp.range);
+  return G.pvp.fieldPeers().filter(o => o.real && !SOC.inGroup(o.id) && o.zone === G.zoneId && exposed(G, o) && Math.hypot(o.x - G.hero.x, o.z - G.hero.z) <= G.pvp.range);
 }
 function showOpponents() {
   const peers = opponents();
   const clear = peers.map(o => hasSight(G.zone, G.hero, o));
-  const ids = peers.map((o, i) => o.id + ':' + clear[i]).join(',');
+  const verb = G.pvp?.hidden ? 'Backstab' : 'Attack';
+  const rear = peers.map(o => G.pvp.hidden && F.C.behind(G.hero,o));
+  const ids = verb + peers.map((o, i) => o.id + ':' + clear[i] + ':' + rear[i]).join(',');
   if (nearby.dataset.ids === ids) return;
   nearby.dataset.ids = ids;
   nearby.hidden = !peers.length;
-  nearby.innerHTML = peers.map((o, i) => `<button data-attack="${esc(o.id)}" aria-label="Attack ${esc(o.name)}"${clear[i] ? '' : ' disabled title="Move around the obstacle to attack"'}><i>${UI.classCrest(o.cls)}</i><span>${esc(o.name)}</span><b>${clear[i] ? 'Attack' : 'Blocked'}</b></button>`).join('');
+  nearby.innerHTML = peers.map((o, i) => `<button data-attack="${esc(o.id)}" class="${rear[i] && clear[i] ? 'rear-ready' : ''}" aria-label="${verb} ${esc(o.name)}"${clear[i] ? '' : ' disabled title="Move around the obstacle to attack"'}><i>${UI.classCrest(o.cls)}</i><span>${esc(o.name)}</span><b>${!clear[i] ? 'Blocked' : G.pvp.hidden && !rear[i] ? 'Move behind' : verb}</b></button>`).join('');
 }
 nearby.onclick = ev => {
   const id = ev.target.closest('[data-attack]')?.dataset.attack;
@@ -549,18 +682,32 @@ nearby.onclick = ev => {
   else G.say(`Move within ${G.pvp.range} m of the player outside town.`, 'warn');
 };
 function abilityLines(a) {
+  if (a.rearOnly && G.pvp?.aim) return [
+    { text: 'Backstab · PvP', color: '#ffd36b' }, { text: moveHint(AMBUSH), cls: 'desc' },
+    { row: ['Range', AMBUSH.range + ' m'] }, { row: ['Cooldown', AMBUSH.cd + 's'] },
+  ];
   const ccTxt = a.cc ? `${a.cc.kind}: ${a.cc.duration}s on players, ${a.cc.duration * F.CC_PVE_MULT}s on monsters` : '';
   return [{ text: a.name, color: '#ffd36b' }, { text: `${a.type}${a.cast ? ` · ${a.cast}s cast` : ' · instant'}`, color: '#ccc' }, { text: a.description || '', cls: 'desc' }, ccTxt && { text: ccTxt, cls: 'gold' }, { rule: true },
     { row: ['Cost', `${a.cost || 0} ${G.hero?.resName || ''}`.trim()] }, { row: ['Cooldown', `${a.cooldown || 0}s`] }, { row: ['Learned at', `level ${a.unlock}`], cls: 'dim' }].filter(Boolean);
 }
+function paintSkill(s, a, i) {
+  s.innerHTML = `<span class="k">${esc(UI.Keys.label('skill' + (i + 1)))}</span>${UI.abilityIcon(a, G.char.cls)}<div class="cd"></div><div class="cdn"></div><i class="lk">${UI.menuIcon('lock')}</i>`;
+  s.dataset.skill = a.name;
+  s.setAttribute('aria-label', a.name + '. ' + a.description);
+  s.onmouseenter = ev => {
+    s.hoverEvent = ev;
+    showTip(ev, abilityLines(a), { icon: UI.abilityIcon(a, G.char.cls), foot: `skill ${i + 1}` });
+  };
+  if (s.hoverEvent) s.onmouseenter(s.hoverEvent);
+}
 function buildSkillbar() {
   const bar = $('#skillbar'); bar.innerHTML = '';
   G.abilityList().forEach((a, i) => {
-    const s = el('div', 'slot kind-' + abilityKind(a), `<span class="k">${esc(UI.Keys.label('skill' + (i + 1)))}</span>${UI.abilityIcon(a, G.char.cls)}<div class="cd"></div><div class="cdn"></div><i class="lk">${UI.menuIcon('lock')}</i>`);
+    const s = el('div', 'slot kind-' + abilityKind(a));
+    paintSkill(s, a, i);
     s.dataset.lv = 'Lv ' + a.unlock;
     s.onclick = () => G.cast(i);
-    s.onmouseenter = ev => showTip(ev, abilityLines(a), { icon: UI.abilityIcon(a, G.char.cls), foot: `skill ${i + 1}` });
-    s.onmouseleave = hideTip;
+    s.onmouseleave = () => { s.hoverEvent = null; hideTip(); };
     bar.appendChild(s);
   });
 }
@@ -580,7 +727,7 @@ function renderHud(force) {
   showOpponents();
   if (!G.hero || !G.char) return;
   const h = G.hero, c = G.char, w = G.world;
-  if (c.level !== lastLevel) {
+  if (c.level !== lastLevel || $('#skillbar').childElementCount !== G.abilityList().length) {
     const was = lastLevel; lastLevel = c.level; buildSkillbar();
     if (was && c.level > was) { if (UI.automated) { const ns = G.abilityList().filter(a => a.unlock > was && a.unlock <= c.level).map(a => a.name); UI.banner(`Level ${c.level}`, ns.length ? `New skill${ns.length > 1 ? 's' : ''}: ${ns.join(', ')}` : '', 'gold'); } else UI.Toasts.levelUp(was); }   // the level-up card: what grew, new skills, what opens (js/ui-toasts.js)
   }
@@ -590,7 +737,9 @@ function renderHud(force) {
   setBar('#me .hp', h.hp, h.maxHp);
   $('#hud').classList.toggle('lowhp', h.hp > 0 && h.hp < h.maxHp * 0.3);
   const rb = $('#me .res'); rb.className = 'bar res ' + (h.res.type || '');
-  setBar('#me .res', h.res.cur, h.res.max, `${Math.round(h.res.cur)} ${h.resName || ''}`);
+  const rage = h.res.type === 'rage';
+  setBar('#me .res', h.res.cur, h.res.max, `${rage ? Math.floor(h.res.cur) : Math.round(h.res.cur)} ${h.resName || ''}`);
+  combatInfo(w,h);
   setBar('#me .xp', c.xp, G.xpToNext(c.level));
   setBar('#xpbar', c.xp, G.xpToNext(c.level));
   $('#gold').textContent = UI.fmtPurse(c.gold);
@@ -602,12 +751,15 @@ function renderHud(force) {
   const slots = $('#skillbar').children;
   G.abilityList().forEach((a, i) => {
     const s = slots[i]; if (!s) return;
+    if (s.dataset.skill !== a.name) paintSkill(s, a, i);
+    const peer = a.rearOnly && G.pvp?.aim;
+    s.classList.toggle('rear-ready', !!a.rearOnly && (peer ? !G.pvp.backstabIssue(peer) : F.C.canUse(w, h, a.id, G.target?.id).ok));
     const locked = c.level < a.unlock;
     s.classList.toggle('locked', locked);
-    const cd = locked ? 0 : F.cooldownLeft(w, h, a.id);
-    s.querySelector('.cd').style.setProperty('--p', locked ? '0' : Math.min(1, cd / Math.max(0.01, a.cooldown || 1)).toFixed(3));
+    const cd = locked ? 0 : G.pvp?.canHide && a.stealth && !a.vanish ? G.pvp.cooldown : peer ? G.pvp.strikeCooldown : F.cooldownLeft(w, h, a.id);
+    s.querySelector('.cd').style.setProperty('--p', locked ? '0' : Math.min(1, cd / Math.max(0.01, peer ? AMBUSH.cd : a.cooldown || 1)).toFixed(3));
     s.querySelector('.cdn').textContent = cd > 0.5 && !locked ? Math.ceil(cd) : '';
-    s.classList.toggle('oom', !locked && h.res.cur < (a.cost || 0));
+    s.classList.toggle('oom', !peer && !locked && h.res.cur < (a.cost || 0));
   });
   UI.Pet.sync();
   // cast bar
@@ -646,9 +798,11 @@ function renderHud(force) {
   }
   // party
   const pf = $('#party');
-  const members = G.world ? G.world.ents.filter(e => (e.kind === 'ally' || (e.kind === 'pet' && e.ownerId === h.id) || (e.grubb && e.team === h.team)) && e.alive) : [];
+  const members = G.world ? G.world.ents.filter(e => (e.kind === 'ally' || (e.kind === 'pet' && e.ownerId === h.id) || (e.grubb && e.team === h.team)) && (e.alive || e.real)) : [];
+  members.unshift(...SOC.members().filter(m => !members.some(e => e.real && e.partyId === m.id)).map(m => { const f = SOC.frame(m); return { id: 'g' + m.id, friend: m, away: f.away, name: f.name, kind: 'ally', classId: f.cls, level: f.level, hp: f.hp, maxHp: f.max, auras: [] }; }));
+  Social.tick();
   UI.Auras.partyFrames(pf, members, { w, classes: G.classes, target: G.target,
-    select: e => { if (e.alive) G.selectTarget(e); }, portrait: (pic, e) => PORT.attach(pic, e, { every: 1.2 }) });
+    select: (e, ev) => { if (e.friend) { const r = ev.currentTarget.getBoundingClientRect(); Social.menu(e.friend, ev.clientX ? ev : { clientX: r.right, clientY: r.top }); } else if (e.alive) G.selectTarget(e); }, portrait: (pic, e) => PORT.attach(pic, e, { every: 1.2 }) });
 
   // log
   UI.Chat.render(G.log);
@@ -656,14 +810,17 @@ function renderHud(force) {
   // quest tracker
   const ql = G.questLog();
   UI.hudTick(G, ql);   // toasts, handbook tips, changing tooltips (js/ui.js)
-  const tr = ql.story.map(s => `<div class="t">${esc(s.title)} (${s.stepNo}/${s.steps})</div><div class="s">${esc(s.step.text)}${s.n > 1 ? ` ${s.count}/${s.n}` : ''}</div>`).join('') + ql.quests.slice(0, 5).map(q => `<div class="t">${esc(q.quest.title)}</div><div class="s ${q.done ? 'done' : ''}">${esc(q.text)}: ${q.have}/${q.n}${q.done ? ` - turn in to ${esc(q.turnIn)}` : ''}</div>`).join('');
+  const pin = resolvePin(ql, c.flags.questPin);
+  if (!pin) delete c.flags.questPin;
+  const tr = trackerRows(ql,pin);
   const bod = G.bodyHere?.(), here = G.mode === 'field' ? G.zoneId : G.mode;
   const trB = bod ? `<div class="t body">Your body (${bod.items.length} stack${bod.items.length > 1 ? 's' : ''})</div><div class="s">${esc(G.zoneName(bod.zone))}${bod.zone === here && G.hero ? ', ' + Math.round(Math.hypot(bod.x - G.hero.x, bod.z - G.hero.z)) + ' m' : ''} · ${Corpse.clock(bod)} left${bod.ruleset === 'pvp' ? ' · anyone can loot it' : ''}</div>` : '';
-  const trEl = $('#tracker'); if (trEl._h !== trB + tr) { trEl.innerHTML = trB + tr; trEl._h = trB + tr; }
+  UIJobs.tick();
+  const trEl = $('#tracker'), trH = trB + UIJobs.tracker() + tr; if (trEl._h !== trH) { trEl.innerHTML = trH; trEl._h = trH; }
   // prompt
   const nr = G.nearest();
   const pr = $('#prompt');
-  pr.classList.toggle('hidden', !nr);
+  pr.classList.toggle('hidden', !nr); pr.classList.toggle('fish', nr?.kind === 'fish');
   if (nr) { const ph = `<kbd>${esc(UI.Keys.label('interact'))}</kbd>${esc(nr.label)}`; if (pr._h !== ph) { pr.innerHTML = ph; pr._h = ph; } }
   // shop bar
   const inShop = G.mode === 'shop';
@@ -677,9 +834,10 @@ function renderHud(force) {
     [...$('#buildbtns').children].forEach(b => b.classList.toggle('on', build.type === b.dataset.type));
   }
   renderPanels(force);
-  questArrow();
+  questArrow(pin);
   drawCompass();
   if (G.deathReport && ($('#death').classList.contains('hidden') || $('#death')._sig !== deathSig(G.deathReport))) showDeath(G.deathReport);   // again when the server's body comes back
+  if (G.popup && UI.Cards.story(G.popup)) { G.popup = UI.Cards.reading(); if (!G.popup) $('#popup').classList.add('hidden'); }   // in a fight a story page waits as a card (js/ui-cards.js)
   if (G.popup && !G.pvp?.active && $('#popup').classList.contains('hidden') && !UI.Intro.active()) showPopup(G.popup);
 }
 // A body to run back to (js/corpse-run.js): a pale figure lying on a ring, under a tall beam seen from far off.
@@ -701,16 +859,79 @@ function hudPortrait(sel, key, make, lvl) {
   if (p._k !== key) { p._k = key; p.querySelector('.pic').innerHTML = make(); }
   const l = p.querySelector('.lvl'); if (l.textContent !== String(lvl)) l.textContent = lvl;
 }
+function combatInfo(w,h) {
+  const lines = [];
+  if (h.alive && !G.pvp?.active && (G.mode === 'field' || G.mode === 'dungeon')) {
+    const enemy = G.target?.kind === 'monster' && G.target.alive;
+    if (h.stealthed && h.classId === 'shoplifter') {
+      const peer = G.pvp?.aim, t = peer || G.target, key = UI.Keys.label('skill1');
+      const reason = peer ? G.pvp.backstabIssue(peer) : F.C.canUse(w, h, F.C.BACKSTAB.id, t?.id).reason;
+      if (G.pvp?.hidden) lines.push(`Hidden · ${G.pvp.remaining}s${peer ? ' · ' + peer.name : ''}`);
+      lines.push(`[${key}] Backstab · ${!reason ? 'Ready' : reason === 'range' ? 'Move within 3 m' : reason === 'cover' ? 'Move around cover' :
+        reason === 'behind' ? 'Move behind the target' : reason === 'bad target' ? 'Select an enemy' :
+        reason === 'resource' ? 'Needs 40 energy' : 'Not ready'}`);
+      if (peer || t?.alive && t.team !== h.team) lines.push('Arrow faces forward · Strike from the rear arc');
+    } else if (enemy && h.res.type === 'rage') {
+      const cut = G.abilityList()[0];
+      if (h.res.cur < cut.cost) lines.push('Right-click to swing · Deal or take damage for Rage',
+        `Prime Cut needs ${Math.ceil(cut.cost-h.res.cur)} more Rage`);
+      else if (!F.cooldownLeft(w,h,cut.id)) lines.push(`[${UI.Keys.label('skill1')}] Prime Cut ready`);
+    } else if (G.canChime() && G.char.level < 4 && (enemy || !G.char.kills)) {
+      lines.push(`[${UI.Keys.label('skill7')}] Door Chime · Solo ranged attack`);
+    }
+    if (h.hp < h.maxHp) {
+      const left = Math.ceil(F.recoveryDelay(w,h));
+      lines.push(left ? `Healing in ${left}s without combat` : `Recovering ${COMBAT.healRate*100}% health per second`);
+    }
+  }
+  const box = $('#combat-info'), text = lines.join('\n');
+  if (box.textContent !== text) box.textContent = text;
+}
 function drawCompass() {
   const cv = $('#compass'), cx = cv.getContext('2d'), Wd = 120, R = 56;
   cx.setTransform(cv.width / Wd, 0, 0, cv.width / Wd, 0, 0);
   cx.clearRect(0, 0, Wd, Wd);
   cx.save(); cx.translate(Wd / 2, Wd / 2);
-  const dirOf = (wx, wz) => { const a = toScreen(G.hero.x, 0, G.hero.z), b = toScreen(G.hero.x + wx, 0, G.hero.z + wz); const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1; return [dx / l, dy / l]; };
+  const dirOf = (wx, wz) => RIG.onScreen(wx, wz);
   const mark = (wx, wz, color, txt) => { const [dx, dy] = dirOf(wx, wz); cx.fillStyle = color; cx.font = 'bold 11px sans-serif'; cx.textAlign = 'center'; cx.fillText(txt, dx * (R - 9), dy * (R - 9) + 4); };
-  mark(0, -1, '#fff', 'N');
   const scale = R / 30;
+  if (G.mode === 'dungeon' && G.floor?.cave) { caves.step(G.floor, G.hero.x, G.hero.z); caves.mini(cx, G.hero.x, G.hero.z, dirOf, scale, R); }
+  mark(0, -1, '#fff', 'N');
+  // Match the ring to the nearest defeated monster's home, even after a chase.
+  const camp = $('#camp-info');
+  let info = '', waiting = null, best = 30;
+  if (G.mode === 'field' && !G.pvp?.active) {
+    for (const rs of G.respawns) {
+      const d = distanceToSpawn(G.hero,rs.m);
+      if (d <= best) { best = d; waiting = rs; }
+    }
+    const nearby = new Set();
+    cx.save(); cx.beginPath(); cx.arc(0,0,R,0,Math.PI*2); cx.clip();
+    const ring = (p,r,color) => {
+      const d = distanceToSpawn(G.hero,p), [x,z] = dirOf(p.x-G.hero.x,p.z-G.hero.z);
+      cx.beginPath(); cx.arc(x*d*scale,z*d*scale,r*scale,0,Math.PI*2);
+      cx.fillStyle = color+'22'; cx.fill(); cx.strokeStyle = color; cx.lineWidth = 1.2; cx.stroke();
+    };
+    for (const e of G.world.ents) {
+      const c = e.spawn?.camp;
+      if (!e.alive || !c || nearby.has(c) || distanceToSpawn(G.hero,c)>30) continue;
+      nearby.add(c);
+      ring(c,5,'#ec8268');
+    }
+    if (waiting) {
+      const color = best < RESPAWN.clearance ? '#ffbe55' : '#9ee790';
+      ring(waiting.m,RESPAWN.clearance,color);
+      ring(waiting.m,1.9,color);
+      const name = W.MONSTER[waiting.m.def]?.name || 'Monster';
+      info = name+' · '+Math.round(best)+' m\n'+spawnHint(waiting,G.hero,G.time);
+    } else if (nearby.size) {
+      info = 'Monster camp'+(nearby.size>1?'s':'')+' nearby · Red rings on map';
+    }
+    cx.restore();
+  }
+  if (camp.textContent !== info) camp.textContent = info;
   const dot = (x, z, col, r = 2.5) => { const dx = x - G.hero.x, dz = z - G.hero.z; if (Math.hypot(dx, dz) > 30) return; const [sx, sy] = dirOf(dx, dz); const l = Math.hypot(dx, dz) * scale; cx.fillStyle = col; cx.beginPath(); cx.arc(sx * l, sy * l, r, 0, 7); cx.fill(); };
+  for (const p of G.nearMarket(30)) if (p.trade) dot(p.x,p.z,'#ffcb61',2.2);
   // a chevron on the rim pointing at something farther than the map shows (at the spot itself when it is on the map)
   const arrow = (x, z, col, txt) => {
     const dx = x - G.hero.x, dz = z - G.hero.z, d = Math.hypot(dx, dz); if (d < 3) return;
@@ -729,10 +950,10 @@ function drawCompass() {
     cx.save(); cx.translate(px, py); cx.rotate(Math.PI / 4); cx.fillStyle = '#ffe14a'; cx.strokeStyle = '#000'; cx.lineWidth = 1.6; cx.fillRect(-4.5, -4.5, 9, 9); cx.strokeRect(-4.5, -4.5, 9, 9); cx.restore();
     cx.fillStyle = '#3a2200'; cx.font = 'bold 8px sans-serif'; cx.textAlign = 'center'; cx.fillText('!', px, py + 3);
   };
-  if (G.mode === 'town') { const g = TOWN.spots.find(x => x.id === 'gate'); arrow(g.x, g.z, '#7aff6a', 'wood'); if (G.store?.city === 'brindlemarket') arrow(G.store.door[0], G.store.door[1], '#ffd84a', 'store'); else { const l = TOWN.spots[0]; arrow(l.x, l.z, '#ffd84a', 'lettings'); } for (const o of G.others) dot(o.x, o.z, '#9ecbff'); }
+  if (G.mode === 'town') { const g = TOWN.spots.find(x => x.id === 'gate'); arrow(g.x, g.z, '#7aff6a', 'wood'); if (G.store?.city === 'brindlemarket') arrow(G.store.door[0], G.store.door[1], '#ffd84a', 'store'); else { const l = TOWN.spots[0]; arrow(l.x, l.z, '#ffd84a', 'lettings'); } for (const o of G.others) dot(o.x, o.z, SOC.inGroup(o.id) ? '#7dffb0' : '#9ecbff'); }
   if (G.mode === 'field' && G.zone) {
     if (G.zone.water) compassWater(cx, G.zone.water, dirOf, scale, R);
-    for (const o of G.pvp?.fieldPeers() || G.others) if (o.real && o.zone === G.zoneId) dot(o.x, o.z, fieldSession && exposed(G, o) ? '#ff6961' : '#9ecbff');
+    for (const o of G.pvp?.fieldPeers() || G.others) if (o.real && o.zone === G.zoneId) dot(o.x, o.z, SOC.inGroup(o.id) ? '#7dffb0' : fieldSession && exposed(G, o) ? '#ff6961' : '#9ecbff');
     if (G.zone.twoRocks) arrow(G.zone.twoRocks.center[0], G.zone.twoRocks.center[1], '#ffb040', 'rocks');
     const town = townMark(G.zone);   // gone while you are in the town itself
     if (town && !town.inside(G.hero.x, G.hero.z)) arrow(town.x, town.z, '#ffd84a', town.label);
@@ -747,9 +968,15 @@ function drawCompass() {
     else { cx.fillStyle = '#c8e8ff'; cx.font = 'bold 8px sans-serif'; cx.textAlign = 'center'; cx.fillText('body: ' + G.zoneName(bd.zone).replace(/^The /, '').slice(0, 18), 0, R - 14); }
   }
   for (const o of G.otherBodies || []) if (G.mode === 'field' && o.zone === G.zoneId) dot(o.x, o.z, '#ff9a9a', 3);
-  if (G.mode === 'dungeon' && G.floor) { const b = G.floor.rooms.at(-1); arrow(b.cx, b.cz, '#ff9a40', 'boss'); arrow(G.portal.x, G.portal.z, '#60ffff', 'exit'); for (const e of G.world.ents) if (e.kind === 'monster' && e.alive) dot(e.x, e.z, e.boss ? '#ffb040' : '#ff4a4a'); for (const g of G.ground) dot(g.x, g.z, D.RARITY[g.item.rarity]?.color || '#fff', 1.5); }
-  const qt = QA.on && QA.target;
+  if (G.mode === 'dungeon' && G.floor) { const b = G.floor.rooms.at(-1); if (!G.dungeonCleared) arrow(b.cx, b.cz, '#ff9a40', 'boss'); arrow(G.portal.x, G.portal.z, '#60ffff', 'portal'); if (G.dungeonCleared) arrow(G.inst.exit[0], G.inst.exit[1], '#ffd84a', 'exit'); const cm = caveMarks(); for (const q of cm.quests) if (!q.done && Math.hypot(q.x - G.hero.x, q.z - G.hero.z) * scale <= R - 8) quest(q); for (const m of cm.mates) dot(m.x, m.z, '#7dffb0', 3); for (const e of G.world.ents) if (e.kind === 'monster' && e.alive) dot(e.x, e.z, e.boss ? '#ffb040' : '#ff4a4a'); for (const g of G.ground) dot(g.x, g.z, D.RARITY[g.item.rarity]?.color || '#fff', 1.5); }
+  const qt = QA.on && !G.pvp?.active && QA.target?.kind !== 'hint' && QA.target;
   if (qt && (G.mode === 'field' || G.mode === 'town')) quest(qt);
+  const jt = QA.on && G.mode === 'dungeon' && G.dq.target(); if (jt) quest({ x: jt.gx, z: jt.gz });
+  const flag = G.survey?.waypoint;
+  if (flag) {
+    if (Math.hypot(flag.x-G.hero.x,flag.z-G.hero.z)>26) arrow(flag.x,flag.z,'#6ceaf3','flag');
+    else dot(flag.x,flag.z,'#6ceaf3',4);
+  }
   cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(0, 0, 3, 0, 7); cx.fill();
   cx.restore();
 }
@@ -782,46 +1009,62 @@ function townMark(zone) {
 // when you are walking toward it and red when it is behind you, shows the name and the distance in metres.
 // The x and J (rebindable) hide it; Settings > Interface has the same switch.
 const QA = { el: $('#questarrow'), at: -1e9, key: '', target: null, on: true, h: '' };
-function questCtx() {
+function questCtx(pin) {
   const zone = G.mode === 'town' ? 'town' : G.mode === 'field' && G.zone ? G.zoneId : null;
   if (!zone || !G.char) return null;
-  const its = G.interactables(), npcs = [], exits = [], dungeons = [], mobs = [], nodes = [];
+  const its = G.interactables(), npcs = [], exits = [], dungeons = [], nodes = [];
+  const storeZone = G.store?.city === 'brindlemarket' ? 'town' : W.CITIES.find(c=>c.id===G.store?.city)?.zone;
   let store = null;
   for (const o of its) {
-    if (o.npc) { npcs.push({ id: o.npc, x: o.x, z: o.z }); if (o.npc === 'stall') store = { x: o.x, z: o.z }; }
+    if (o.npc) npcs.push({ id: o.npc, x: o.x, z: o.z });
+    else if (o.kind === 'vendor') npcs.push({id:'vendor', x:o.x, z:o.z});
+    else if (o.kind === 'store' || (o.kind==='home' && G.store?.id===G.home?.id)) store = {x:o.x,z:o.z};
     else if (o.kind === 'exit' && o.to) exits.push({ to: o.to, x: o.x, z: o.z });
     else if (o.kind === 'gate') exits.push({ to: 'middling_wood', x: o.x, z: o.z });
     else if (o.kind === 'dungeon') dungeons.push({ dungeon: o.dungeon, x: o.x, z: o.z });
   }
-  if (zone === 'town' && G.store?.city === 'brindlemarket') store = { x: G.store.door[0], z: G.store.door[1] };
   if (G.mode === 'field') {
-    for (const c of G.zone.camps) for (const m of c.members) mobs.push({ mon: m.def, x: m.x, z: m.z });
-    for (const e of G.world?.ents || []) if (e.kind === 'monster' && e.alive && e.monId) mobs.push({ mon: e.monId, x: e.x, z: e.z });
-    for (const n of G.zone.nodes) if (G.nodeReady(n)) nodes.push({ mat: n.mat, x: n.x, z: n.z });
+    for (const n of G.zone.nodes) if (G.nodeReady(n)) nodes.push({ mat:n.mat, prof:n.prof, x:n.x, z:n.z });
   }
-  return { level: G.char.level, quests: G.char.quests, counts: G.counts(), zone, x: G.hero.x, z: G.hero.z, npcs, mobs, nodes, exits, dungeons, store };
+  const mobs = G.zone ? questMobs(G.zone,G.world.ents,G.respawns) : [];
+  return { pin, level: G.char.level, quests: G.char.quests, counts: G.counts(), zone, x: G.hero.x, z: G.hero.z, npcs, mobs, nodes, exits, dungeons, store, storeZone };
 }
-function questArrow() {
+function questArrow(pin) {
   QA.on = UI.Prefs.get('questArrow') !== false;
-  const where = G.mode + ':' + G.zoneId, now = performance.now();
-  if (QA.on && (now - QA.at > 400 || QA.key !== where)) { QA.at = now; QA.key = where; try { const c = questCtx(); QA.target = c ? pickQuestTarget(c) : null; } catch (e) { console.error(e); QA.target = null; } }
-  const t = QA.on && (G.mode === 'field' || G.mode === 'town') && !G.pvp?.active ? QA.target : null;
+  const where = [G.mode, G.zoneId, G.char.name, pin?.id, pin?.hint, G.respawns.length].join('|'), now = performance.now();
+  if (QA.on && (now - QA.at > 400 || QA.key !== where)) { QA.at = now; QA.key = where; try { const c = questCtx(pin); QA.target = c ? pickQuestTarget(c) : null; } catch (e) { console.error(e); QA.target = null; } }
+  const jobs = G.mode === 'dungeon';                          // the jobs of a dungeon have their own way finding (js/dungeon-quests-run.js)
+  const t = !QA.on ? null : jobs ? G.dq.target() : (G.mode === 'field' || G.mode === 'town') && !G.pvp?.active ? QA.target : null;
   QA.el.classList.toggle('hidden', !t);
+  if (jobs) pin = null;
+  QA.el.classList.toggle('pinned', !!pin);
+  QA.el.dataset.quest = t?.questId || '';
+  if (t?.kind === 'hint') {
+    QA.el.classList.remove('waiting');
+    QA.h = '';
+    QA.el.dataset.kind = 'hint';
+    QA.el.querySelector('.qa-name').textContent = t.quest;
+    QA.el.querySelector('.qa-sub').textContent = t.label;
+    QA.el.querySelector('.qa-dist').textContent = 'Pinned · No map marker';
+    return;
+  }
   if (!t) return;
-  const dx = t.x - G.hero.x, dz = t.z - G.hero.z, d = Math.hypot(dx, dz), l = d || 1;
-  const a = toScreen(G.hero.x, 0, G.hero.z), b = toScreen(G.hero.x + dx / l, 0, G.hero.z + dz / l);
-  const deg = Math.atan2(b[0] - a[0], -(b[1] - a[1])) * 180 / Math.PI;
+  const dx = t.x - G.hero.x, dz = t.z - G.hero.z, l = Math.hypot(dx, dz) || 1, d = t.d ?? Math.hypot(dx, dz);      // t.d: the length of the real way there
+  const [ax, ay] = RIG.onScreen(dx / l, dz / l), deg = Math.atan2(ax, -ay) * 180 / Math.PI;
   const off = Math.abs(((Math.atan2(dx, dz) - (G.hero.face || 0)) * 180 / Math.PI + 540) % 360 - 180);   // 0 ahead .. 180 behind
   const tone = d < 4 ? 'here' : off < 35 ? 'ahead' : off > 120 ? 'behind' : 'side';
   QA.el.querySelector('.qa-rot').setAttribute('transform', `rotate(${deg.toFixed(1)})`);
-  const what = t.kind === 'turnin' ? 'Ready to hand in' : t.kind === 'offer' ? 'New quest for your level' : 'Objective';
-  const h = `${tone}|${t.label}|${t.quest}|${Math.round(d)}`;
+  const what = t.kind === 'explore' ? 'look around' : t.kind === 'dungeon' ? 'job' : t.kind === 'turnin' ? 'Ready to hand in' : t.kind === 'offer' ? 'New quest for your level' : 'Objective';
+  const wait = t.respawn && d <= 30 ? spawnHint(t.respawn,G.hero,G.time) : '';
+  QA.el.classList.toggle('waiting', !!wait);
+  const h = [tone,t.kind,t.label,t.quest,t.via?.to,Math.round(d),pin?.id,wait].join('|');
   if (QA.h === h) return;
   QA.h = h;
   QA.el.dataset.tone = tone; QA.el.dataset.kind = t.kind;
   QA.el.querySelector('.qa-name').textContent = t.label;
-  QA.el.querySelector('.qa-sub').textContent = t.via ? `${t.quest} · ${what.toLowerCase()} · road to ${t.via.to === 'town' ? 'Brindlemarket' : W.ZONE[t.via.to]?.name || t.via.to}` : `${t.quest} · ${what.toLowerCase()}`;
-  QA.el.querySelector('.qa-dist').textContent = d >= 4 ? `${Math.round(d)} m` : t.via ? 'Take the road' : 'You are here';
+  const route = t.via ? ' · road to '+(t.via.to === 'town' ? 'Brindlemarket' : W.ZONE[t.via.to]?.name || t.via.to) : '';
+  QA.el.querySelector('.qa-sub').textContent = (pin ? 'Pinned · ' : '') + t.quest + (route || ' · '+what.toLowerCase());
+  QA.el.querySelector('.qa-dist').textContent = wait || (d >= 4 ? `${Math.round(d)} m` : t.via ? 'Take the road' : 'You are here');
 }
 function toggleQuestArrow(on = UI.Prefs.get('questArrow') === false) {
   UI.Prefs.set('questArrow', on);
@@ -851,6 +1094,7 @@ function itemLines(it) {
   let lines;
   if ((it.type === 'gear' && it.base) || it.type === 'consumable') { try { lines = I.itemTooltip(it).filter(l => !/^Fair price /.test(l.text)); } catch { lines = null; } }
   if (it.type === 'mat' && (I.isUnidentified(it) || I.isMushroom(it.id))) lines = mushroomLines(it);
+  if (it.type === 'mat' && I.isFish(it.id)) lines = UIFish.fishLines(it);
   if (!lines) {
     lines = [{ text: it.name + ((it.qty || 1) > 1 ? ` x${it.qty}` : ''), color: D.RARITY[it.rarity]?.color || '#fff' }];
     if (it.type === 'good') lines.push({ text: `Shop good · ${D.GOODS[it.id]?.kind || ''}`, color: '#ccc' });
@@ -862,7 +1106,7 @@ function itemLines(it) {
   if (it.type === 'gear') lines.push(...UI.compareLines(it, G.char.equip, I.STAT_NAMES));   // green / red deltas against the equipped piece
   if (it.type === 'consumable') {
     const binding = G.quickSlots().find(q => q.id === it.id);
-    lines.push({ text: 'Double-click to use' + (binding ? ' · ' + UI.Keys.label('quick' + binding.slot) : ''), color: '#9eff9e' });
+    lines.push({ text: (I.isDish(it) ? 'Eat: click' : 'Double-click to use') + (binding ? ' · ' + UI.Keys.label('quick' + binding.slot) : ''), color: '#9eff9e' });
     lines.push({ text: 'Drag onto a quick slot to assign', cls: 'dim' });
   }
   const guess = Shop.ledgerGuess(G.shop?.ledger || {}, it);
@@ -893,7 +1137,7 @@ function togglePanel(p) { const e = $('#panel-' + p); if (e.classList.contains('
 document.querySelectorAll('.panel .x').forEach(x => x.onclick = () => { x.closest('.panel').classList.add('hidden'); if (x.closest('#panel-fixture')) selFix = null; });
 document.querySelectorAll('#menubar button').forEach(b => b.onclick = () => togglePanel(b.dataset.panel));
 const isOpen = p => !$('#panel-' + p).classList.contains('hidden');
-let selFix = null, dragging = null, selRecipe = null, recipeFilter = 'all';
+let selFix = null, dragging = null, selRecipe = null, recipeFilter = 'all', craftPage = 'craft', ateAt = -1e9;      // craftPage: craft | cooking | fishing (js/ui-fishing.js)
 // Rebuilding the grid on drop can detach the drag source before dragend and
 // synthesize a fresh mouseenter over the item that just landed.
 let lastDrop = null;
@@ -911,9 +1155,9 @@ function slotHtml(it) { return it ? UI.itemTile(it, itemMeta(it)) : ''; }
 function renderPanels(force) {
   if (dragging && !force) return;
   UIProp.tick();
-  if (G.ui === 'vendor') { G.ui = null; openPanel('vendor'); openPanel('bag'); }
+  if (G.ui === 'vendor') { G.ui = null; vendorPage = G.vendor && !G.vendor.plaza ? 'buy' : 'sell'; openPanel('vendor'); openPanel('bag'); }
   if (G.ui === 'party') { G.ui = null; openPanel('party'); }
-  if (G.ui === 'craft') { G.ui = null; openPanel('craft'); }
+  if (G.ui === 'craft') { G.ui = null; const w = G.waterNear?.(); if (w && G.nearest()?.kind === 'fish') craftPage = 'fishing'; openPanel('craft'); }
   if (G.ui === 'npc') { G.ui = null; openPanel('npc'); }
   if (G.ui === 'property') { G.ui = null; UIProp.openBuilding(G.propertyAt); }
   if (G.ui === 'properties') { G.ui = null; UIProp.openPage(); }
@@ -921,21 +1165,29 @@ function renderPanels(force) {
   const bagSig = JSON.stringify(G.char.bag) + G.mode + JSON.stringify(G.char.cart) + G.cartOpen() + JSON.stringify(G.char.bank) + G.bankOpen();
   if (isOpen('bag') && (force || panelSig.bag !== bagSig)) { panelSig.bag = bagSig; renderBag(); }
   if (isOpen('char')) { const s = JSON.stringify(G.char.equip) + G.char.level + ':' + G.char.wear + ':' + !!(G.nearVendor() || G.nearSmith()); if (force || panelSig.char !== s) { panelSig.char = s; renderChar(); } }
-  if (isOpen('vendor')) { if (!G.nearVendor()) $('#panel-vendor').classList.add('hidden'); else if (force || panelSig.vendor !== bagSig) { panelSig.vendor = bagSig; renderVendor(); } }
+  if (isOpen('vendor')) {
+    const v = G.vendor, sig = bagSig + G.char.gold + (v?.id || '') + G.buying;
+    if (G.pvp?.active || !G.hero.alive || (v ? Math.hypot(G.hero.x-v.x,G.hero.z-v.z) >= 4 : !G.nearVendor())) closePanels(['vendor']);
+    else if (force || panelSig.vendor !== sig) { panelSig.vendor = sig; renderVendor(); }
+  }
   if (isOpen('fixture') && selFix != null) { const f = G.shop.fixtures.find(x => x.id === selFix); const s = JSON.stringify(f?.slots) + bagSig; if (force || panelSig.fixture !== s) { panelSig.fixture = s; renderFixture(); } }
   if (isOpen('visit') && G.visit) { const s = JSON.stringify(Shop.listings(G.visit.shop).map(l => l.listingId + l.qty)) + G.char.gold + ':' + (G.mycoRevision || 0); if (force || panelSig.visit !== s) { panelSig.visit = s; renderVisit(); } }
   if (isOpen('hire')) { const s = [G.shop.cashier?.id, ...G.shop.staff.map(x => x.id), G.shop.returnsDesk, G.shop.fixtures.length, G.char.gold].join(); if (force || panelSig.hire !== s) { panelSig.hire = s; renderHire(); } }
   if (isOpen('ledger')) { const s = JSON.stringify(G.shop.ledger); if (force || panelSig.ledger !== s) { panelSig.ledger = s; renderLedger(); } }
-  if (isOpen('party')) { const s = JSON.stringify(G.party) + G.others.map(o => o.id).join(); if (force || panelSig.party !== s) { panelSig.party = s; renderParty(); } }
-  const qSig = JSON.stringify(G.char.quests) + bagSig;
+  if (isOpen('party')) Social.render(force);
+  const qSig = JSON.stringify(G.char.quests) + (G.char.flags.questPin || '') + bagSig;
   if (isOpen('quests') && (force || panelSig.quests !== qSig)) { panelSig.quests = qSig; renderQuests(); }
   if (isOpen('npc') && G.dialog) {
     const npc = G.interactables().find(it => it.npc === G.dialog.npc);
     if (npc && Math.hypot(npc.x - G.hero.x, npc.z - G.hero.z) > 4) closePanels(['npc']);
     else if (force || panelSig.npc !== qSig + G.dialog.npc) { panelSig.npc = qSig + G.dialog.npc; renderNpc(); }
   }
-  if (isOpen('map')) { const s = G.mode + G.zoneId + G.char.level + JSON.stringify(G.char.quests.active) + JSON.stringify(G.char.quests.story); if (force || panelSig.map !== s) { panelSig.map = s; renderMap(); } }
-  if (isOpen('craft')) { const s = JSON.stringify(G.char.prof) + bagSig + selRecipe + recipeFilter + (G.craftResult?.item?.uid || '') + G.char.gold; if (force || panelSig.craft !== s) { panelSig.craft = s; renderCraft(); } }
+  if (isOpen('map')) {
+    const s = G.mode + G.zoneId + G.char.level + JSON.stringify(G.char.quests.active) + JSON.stringify(G.char.quests.story);
+    if (force || panelSig.map !== s || G.mode === 'dungeon') { panelSig.map = s; renderMap(); }
+    else if (localOpen && G.survey) chart.update(G,QA.on && QA.target);
+  }
+  if (isOpen('craft')) { const s = JSON.stringify(G.char.prof) + bagSig + selRecipe + recipeFilter + (G.craftResult?.item?.uid || '') + G.char.gold + craftPage + (craftPage === 'fishing' ? JSON.stringify(((w) => w && [w.water, w.tier])(G.waterNear?.()) || 0) : ''); if (force || panelSig.craft !== s) { panelSig.craft = s; renderCraft(); } }
 }
 function renderBag() {
   const box = $('#bag'); box.innerHTML = '';
@@ -946,6 +1198,7 @@ function renderBag() {
     ? 'Item at risk! Slot ' + (bag.goodsSlot + 1) + ' protects only goods and materials. Move this item to a regular lock.'
     : holding ? 'Right-click to set 6 locks. The seventh protects only goods and materials.'
     : 'Right-click a slot to lock it (6 max). Drag to a shelf to stock. Double-click gear to wear it.';
+  const eat = i => { if (performance.now() - ateAt < 600) return; ateAt = performance.now(); G.useConsumable(i); hideTip(); renderPanels(true); };      // the second half of a double-click is not a second helping
   G.char.bag.slots.forEach((it, i) => {
     const locked = Bag.isProtected(bag, i);
     const d = el('div', 'islot' + (locked ? ' prot' : '') + (it ? ' has' + UI.rarityClass(it) : ''), slotHtml(it) + (locked ? `<i class="lk">${UI.menuIcon('lock')}</i>` : ''));
@@ -955,8 +1208,8 @@ function renderBag() {
       d.draggable = true;
       d.ondragstart = ev => { dragging = { bag: i }; ev.dataTransfer.setData('text/plain', 'bag:' + i); hideTip(); };
       d.ondragend = () => { dragging = null; hideTip(); renderPanels(true); };
-      d.ondblclick = () => { if (it.type === 'gear') { const r = G.equip(i); if (!r.ok) G.say(r.reason, 'warn'); renderPanels(true); } else if (it.type === 'consumable') { G.useConsumable(i); renderPanels(true); } else if (I.isUnidentified(it)) { Promise.resolve(G.identify(i)).then(() => { hideTip(); renderPanels(true); }); } };
-      d.onclick = ev => { if (isOpen('vendor') && ev.shiftKey) { G.sellToVendor(i); renderPanels(true); } else if (ev.altKey) { G.salvage(i); renderPanels(true); } else if ((ev.ctrlKey || ev.metaKey) && G.bankOpen()) { G.toBank(i); renderPanels(true); } else if ((ev.ctrlKey || ev.metaKey) && G.cartOpen()) { G.toCart(i); renderPanels(true); } };
+      d.ondblclick = () => { if (it.type === 'gear') { const r = G.equip(i); if (!r.ok) G.say(r.reason, 'warn'); renderPanels(true); } else if (I.isDish(it)) eat(i); else if (it.type === 'consumable') { G.useConsumable(i); renderPanels(true); } else if (I.isUnidentified(it)) { Promise.resolve(G.identify(i)).then(() => { hideTip(); renderPanels(true); }); } };
+      d.onclick = ev => { if (isOpen('vendor') && ev.shiftKey) { G.sellToVendor(i); renderPanels(true); } else if (ev.altKey) { G.salvage(i); renderPanels(true); } else if ((ev.ctrlKey || ev.metaKey) && G.bankOpen()) { G.toBank(i); renderPanels(true); } else if ((ev.ctrlKey || ev.metaKey) && G.cartOpen()) { G.toCart(i); renderPanels(true); } else if (I.isDish(it) && !(ev.shiftKey || ev.ctrlKey || ev.metaKey)) eat(i); };
       d.onmouseenter = ev => { if (!dragging) itemTip(ev, it); };
       d.onmousemove = ev => tip.classList.contains('hidden') ? itemTip(ev, it) : moveTip(ev);
       d.onmouseleave = hideTip;
@@ -1081,7 +1334,7 @@ function renderChar() {
   repairControl($('#charsheet'));
   const skill = G.legendarySkill();
   if (skill) {
-    const use = el('button', '', esc(skill.name) + ' · ' + esc(UI.Keys.label('legendary')));
+    const use = el('button', 'legend-action', UI.legendaryIcon(skill.legendary) + esc(skill.name) + ' · ' + esc(UI.Keys.label('legendary')));
     use.onclick = () => G.castLegendary();
     $('#charsheet').append(use);
   }
@@ -1103,9 +1356,76 @@ function renderChar() {
   });
 }
 const itemRowIcon = it => `<td class="ic"><div class="itag sm has${UI.rarityClass(it)}">${slotHtml(it)}</div></td>`;
+let vendorPage = 'sell';
 function renderVendor() {
+  const v = G.vendor, panel = $('#panel-vendor'), dest = $('#vendor');
+  panel.querySelector('header h3').textContent = v ? v.role : 'Pawnbroker Quill';
+  const hint = panel.querySelector('.hint');
+  const town = v && (W.ZONE[v.area]?.hub || W.CITIES.find(city=>city.zone===v.area)?.name || 'Brindlemarket');
+  hint.innerHTML = (v ? `<strong>${esc(v.name)}</strong> &middot; ${esc(town)}` : 'Pawnbroker Quill') +
+    `<span class="purse">${UI.coins(G.char.gold)}</span>`;
+  const tabs = el('div','market-tabs');
+  for (const [key,name] of [['buy','Buy'],['sell','Sell'],['find','Find a trade']]) {
+    if (!v && key === 'buy') continue;
+    if (v?.inside && key === 'find') continue;
+    const b = el('button',vendorPage === key ? 'on' : '',name);
+    b.dataset.page = key;
+    b.onclick = () => { vendorPage = key; hideTip(); renderVendor(); };
+    tabs.append(b);
+  }
+  if (vendorPage === 'find') {
+    const best = new Map();
+    for (const p of G.market) if (p.trade) {
+      const d = Math.hypot(G.hero.x-p.x,G.hero.z-p.z);
+      if (d < (best.get(p.trade)?.d ?? Infinity)) best.set(p.trade,{ p,d });
+    }
+    dest.innerHTML = '<p class="hint">Choose a trade to walk to its nearest counter.</p>';
+    const list = el('div','market-dir');
+    for (const trade of Object.keys(TRADES)) {
+      const here = best.get(trade);
+      if (!here) continue;
+      const {p,d} = here;
+      const go = el('button','',`<span>${esc(p.role)}</span><small>${Math.ceil(d)} m</small>`);
+      go.style.setProperty('--cloth',TRADES[trade].color);
+      go.dataset.trade = trade;
+      go.onclick = () => {
+        closePanels(['vendor','bag']);
+        G.pending = {interact:p.id}; G.moveTo = {x:p.x,z:p.z,range:1.5};
+        G.say(`Walking to ${p.name}, ${p.role.toLowerCase()}.`);
+      };
+      list.append(go);
+    }
+    dest.append(list);
+  } else if (v && vendorPage === 'buy') {
+    const rows = v.stock.map(({key,item,price}) => {
+      const compatible = item.type !== 'gear' || D.canEquip(G.char.cls,item);
+      const detail = item.type === 'gear' ? (compatible ? item.slot.replaceAll('_',' ') : 'Other classes') :
+        item.type === 'consumable' ? `${item.effect} +${item.potency}` : item.type === 'good' ? 'Shop goods' : 'Crafting material';
+      return `<tr data-product="${key}">${itemRowIcon(item)}<td><span class="r-${item.rarity}">${esc(item.name)}</span>
+        <div class="shelf${compatible ? '' : ' other-class'}">${item.level ? 'Lv '+item.level+' &middot; ' : ''}${esc(detail)}</div></td>
+        <td class="num">${UI.coins(price)}</td><td><button data-purchase="${key}" ${G.buying || G.char.gold < price ? 'disabled' : ''}>Buy</button></td></tr>`;
+    });
+    dest.innerHTML = `<div class="market-stock"><table class="list">${rows.join('')}</table></div>`;
+    dest.querySelectorAll('[data-product]').forEach((tr,i) => {
+      const row = v.stock[i];
+      tr.onmouseenter = ev => itemTip(ev,row.item);
+      tr.onmousemove = moveTip; tr.onmouseleave = hideTip;
+      tr.querySelector('button').onclick = async () => {
+        hideTip();
+        const scroll = dest.querySelector('.market-stock')?.scrollTop;
+        await G.buyMarket(row.key,v.id);
+        renderPanels(true);
+        const list = dest.querySelector('.market-stock');
+        if (list && scroll && G.vendor === v) list.scrollTop = scroll;
+      };
+    });
+    if (G.char.wear > 0) repairControl(dest);
+  } else renderVendorSell();
+  dest.prepend(tabs);
+}
+function renderVendorSell() {
   const rows = G.char.bag.slots.map((it, i) => it ? `<tr data-i="${i}">${itemRowIcon(it)}<td><span class="r-${it.rarity}">${esc(it.name)}</span>${Bag.isProtected(G.char.bag, i) ? ' <small>(locked)</small>' : ''}<div class="shelf">a shelf gets ~${Math.round((Shop.ledgerGuess(G.shop.ledger, it) ?? (it.type === 'good' ? D.stickerOf(it) : D.fairPriceOf(it))) * (it.type === 'gear' ? 1 : it.qty || 1))}g</div></td><td class="num">${UI.coins(G.vendorPrice(it))}</td><td><button data-i="${i}">Sell</button></td></tr>` : '').join('');
-  $('#vendor').innerHTML = `<p class="say">"Fifteen percent, take it or leave it. Your own shelves will do better, if you can wait for customers."</p><table class="list">${rows || '<tr><td>Your bag is empty.</td></tr>'}</table>`;
+  $('#vendor').innerHTML = `<p class="say">"I pay ${G.char.race === 'hearthfolk' ? 'sixteen' : 'fifteen'} percent. Your own shelves will do better, if you can wait for customers."</p><table class="list">${rows || '<tr><td>Your bag is empty.</td></tr>'}</table>`;
   $('#vendor').querySelectorAll('button').forEach(b => b.onclick = () => { G.sellToVendor(+b.dataset.i); hideTip(); renderPanels(true); });
   if (G.char.wear > 0) repairControl($('#vendor'));
   $('#vendor').querySelectorAll('tr[data-i]').forEach(tr => { const it = G.char.bag.slots[+tr.dataset.i]; if (it) { tr.onmouseenter = ev => itemTip(ev, it); tr.onmousemove = moveTip; tr.onmouseleave = hideTip; } });
@@ -1193,28 +1513,52 @@ function renderLedger() {
   const rows = Object.entries(G.shop.ledger).map(([k, e]) => { const good = k.startsWith('good:') ? k.slice(5) : null; const name = good ? D.GOODS[good]?.name : k.startsWith('gear:') ? 'a piece of gear' : k; return `<tr>${good ? itemRowIcon({ type: 'good', id: good, rarity: 'common' }) : '<td class="ic"></td>'}<td>${esc(name || k)}</td><td class="num"><span class="pricelabel">${e.lo ? Math.ceil(e.lo) : '?'} - ${e.hi === Infinity || e.hi == null ? '?' : Math.floor(e.hi)}g</span></td><td>${e.seen} looks</td></tr>`; }).join('');
   $('#ledger').innerHTML = `<table class="list">${rows || '<tr><td>No customer has looked at anything yet.</td></tr>'}</table>`;
 }
-function renderParty() {
-  const others = G.others.filter(o => !G.party.some(p => p.id === o.id));
-  const crest = cls => `<td class="ic"><div class="itag sm has">${UI.classCrest(cls)}</div></td>`;
-  $('#partyboard').innerHTML = `<h4>Your group (${G.party.length}/${D.GROUP_SIZE})</h4><table class="list">${G.party.map(p => `<tr>${crest(p.cls)}<td>${esc(p.name)}</td><td>${esc(G.classes[p.cls]?.name || p.cls)} L${p.level}</td><td>${p.me ? '(you)' : `<button data-rm="${p.id}">Remove</button>`}</td></tr>`).join('')}</table>
-  <h4>Available party companions</h4><table class="list">${others.map(o => `<tr>${crest(o.cls)}<td>${esc(o.name)}</td><td>${esc(G.classes[o.cls]?.name || o.cls)}</td><td><button data-inv="${o.id}">Invite</button></td></tr>`).join('') || '<tr><td>Nobody right now.</td></tr>'}</table><p style="color:var(--dim)">Inviting a companion adds an AI ally to your party. Dungeons at levels 5/10/15/20/25 want a tank, a healer and 3-4 damage dealers; none of them can be soloed at their level.</p>`;
-  $('#partyboard').querySelectorAll('[data-inv]').forEach(b => b.onclick = () => { G.invite(G.others.find(o => o.id === b.dataset.inv)); renderPanels(true); });
-  $('#partyboard').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { G.leaveParty(b.dataset.rm); renderPanels(true); });
-}
 const payLine = q => `Pays ${UI.coins(q.rewards.gold)}${q.rewards.goods.length ? ' + ' + q.rewards.goods.map(([g, n]) => `${n} ${esc(D.GOODS[g]?.name || g)}`).join(', ') : ''}${q.rewards.xp ? ` · ${UI.short(q.rewards.xp)} XP` : ''}`;
+function pinButton(id,title,content = '') {
+  const active = G.char.flags.questPin === id;
+  const action = active ? 'Unpin' : 'Pin';
+  const label = esc(action+' '+title+(active ? ' and resume automatic navigation' : ' to the quest arrow'));
+  return `<button type="button" class="quest-pin" data-pin="${esc(id)}" aria-pressed="${active}" aria-label="${label}"><span class="pin-tag">${content && active ? 'Pinned' : action}</span>${content}</button>`;
+}
+function trackerRows(log,pin) {
+  // A pinned side quest stays visible even if it was below the five-quest cutoff.
+  const rows = [...log.story.map(s=>({id:s.id,title:s.title,heading:s.title+' ('+s.stepNo+'/'+s.steps+')',
+    text:s.step.text+(s.n>1 ? ' '+s.count+'/'+s.n : '')})),
+    ...log.quests.map(q=>({id:q.quest.id,title:q.quest.title,heading:q.quest.title,done:q.done,
+      text:q.text+' '+q.have+'/'+q.n+(q.done ? ' · Return to '+q.turnIn : '')}))];
+  if (pin) rows.sort((a,b)=>Number(b.id===pin.id)-Number(a.id===pin.id));
+  return rows.slice(0,log.story.length+5).map(row=>pinButton(row.id,row.title,
+    `<span class="t">${esc(row.heading)}</span><span class="s${row.done ? ' done' : ''}">${esc(row.text)}</span>`)).join('');
+}
+for (const panel of [$('#tracker'),$('#questlog')]) panel.addEventListener('click', ev => {
+  if (UIJobs.click(ev)) { renderHud(true); return; }
+  const button = ev.target.closest('[data-pin]');
+  if (!button || !G.char) return;
+  const pin = resolvePin(G.questLog(),button.dataset.pin);
+  if (!pin) return;
+  if (G.char.flags.questPin === pin.id) delete G.char.flags.questPin;
+  else {
+    G.char.flags.questPin = pin.id;
+    if (UI.Prefs.get('questArrow') === false) toggleQuestArrow(true);
+  }
+  QA.at = -1e9;
+  G.saveLocal();
+  renderHud(true);
+  if (ev.detail === 0) [...panel.querySelectorAll('[data-pin]')].find(b=>b.dataset.pin===pin.id)?.focus();
+});
 function renderQuests() {
   const ql = G.questLog();
-  $('#questlog').innerHTML = `${ql.story.map(s => `<div class="qline story"><b>${esc(s.title)}</b><small>Story · step ${s.stepNo} of ${s.steps}</small><div class="obj">${esc(s.step.text)}${s.n > 1 ? ` <b>${s.count}/${s.n}</b>` : ''}</div></div>`).join('')}
-  ${ql.quests.map(q => `<div class="qline${q.done ? ' ready' : ''}"><b>${esc(q.quest.title)}</b><small>${esc(W.ZONE[q.quest.zone]?.name || '')} · level ${q.quest.level}</small><div class="obj ${q.done ? 'ok' : ''}">${esc(q.text)}: ${q.have}/${q.n}${q.done ? ` - turn in to ${esc(q.turnIn)}` : ''}</div><div class="pay"><span>${payLine(q.quest)}</span><button data-ab="${q.quest.id}">Abandon</button></div></div>`).join('') || '<p>No quests. Townsfolk with a gold <b>!</b> over their heads have work; finishing it makes them customers of your store.</p>'}
+  $('#questlog').innerHTML = `${UIJobs.log()}${ql.story.map(s => `<div class="qline story">${pinButton(s.id,s.title)}<b>${esc(s.title)}</b><small>Story · step ${s.stepNo} of ${s.steps}</small><div class="obj">${esc(s.step.text)}${s.n > 1 ? ` <b>${s.count}/${s.n}</b>` : ''}</div></div>`).join('')}
+  ${ql.quests.map(q => `<div class="qline${q.done ? ' ready' : ''}">${pinButton(q.quest.id,q.quest.title)}<b>${esc(q.quest.title)}</b><small>${esc(W.ZONE[q.quest.zone]?.name || '')} · level ${q.quest.level}</small><div class="obj ${q.done ? 'ok' : ''}">${esc(q.text)}: ${q.have}/${q.n}${q.done ? ` - turn in to ${esc(q.turnIn)}` : ''}</div><div class="pay"><span>${payLine(q.quest)}</span><button data-ab="${q.quest.id}">Abandon</button></div></div>`).join('') || '<p>No quests. Townsfolk with a gold <b>!</b> over their heads have work; finishing it makes them customers of your store.</p>'}
   ${ql.items.length ? `<p style="color:var(--dim)">Story items: ${ql.items.map(id => esc(id.replace(/^qi_/, '').replace(/_/g, ' '))).join(', ')}</p>` : ''}`;
-  $('#questlog').querySelectorAll('[data-ab]').forEach(b => b.onclick = () => { delete G.char.quests.active[b.dataset.ab]; renderPanels(true); });
+  $('#questlog').querySelectorAll('[data-ab]').forEach(b => b.onclick = () => { G.abandonQuest(b.dataset.ab); renderHud(true); });
 }
 function renderNpc() {
   const id = G.dialog.npc;
   const name = W.NPC[id]?.name || id.replace(/^npc_/, '').replace(/_/g, ' ');
   $('#npcname').textContent = name;
   const b = G.npcBoard(id);
-  const legOffers = G.storyOffers(id).map(l => `<div class="qline story"><b>${esc(l.title)}</b><small>Legendary chain · ${esc(G.legendaryName(l))} · ${l.steps.length} steps</small><div class="obj">${esc(l.steps[0].text)}</div><div class="pay"><span>Level 25</span><button data-accs="${l.id}">Accept</button></div></div>`).join('');
+  const legOffers = G.storyOffers(id).map(l => `<div class="qline story"><i class="legend-offer">${UI.legendaryIcon(l.legendary)}</i><b>${esc(l.title)}</b><small>Legendary chain · ${esc(G.legendaryName(l))} · ${l.steps.length} steps</small><div class="obj">${esc(l.steps[0].text)}</div><div class="pay"><span>Level 25</span><button data-accs="${l.id}">Accept</button></div></div>`).join('');
   const story = (G.dialog.story || []).map(x => x.finishedStep ? `<div class="qline story"><b>${esc(x.line.title)}</b><div class="obj">${esc(x.finishedStep.text)}</div></div>` : '').join('');
   const nextStory = G.questLog().story.filter(s => s.step.npc === id || s.step.to === id).map(s => `<div class="qline story"><b>${esc(s.title)}</b><div class="obj">${esc(s.step.text)}</div></div>`).join('');
   $('#npc').innerHTML = `${W.NPC[id]?.role ? `<p class="hint">${esc(W.NPC[id].role)}</p>` : ''}${story}${nextStory}${legOffers}${b.active.map(a => `<div class="qline${a.ready ? ' ready' : ''}"><b>${esc(a.quest.title)}</b><div class="obj ${a.ready ? 'ok' : ''}">${a.have}/${a.n} ${a.ready ? '' : '(not done yet)'}</div>${a.ready ? `<div class="pay"><span>${payLine(a.quest)}</span><button data-ti="${a.quest.id}">Hand in (+${a.quest.rewards.gold}g)</button></div>` : ''}</div>`).join('')}
@@ -1226,11 +1570,38 @@ function renderNpc() {
   $('#npc').querySelectorAll('[data-ti]').forEach(x => x.onclick = () => { G.turnInQuest(x.dataset.ti, id); renderPanels(true); });
 }
 const describe = q => { try { return G.describeQuest ? G.describeQuest(q) : ''; } catch { return ''; } };
-function renderMap() {   // terrain, coast, regions, quests, dungeons: js/ui-map.js
+const chart = localChart($('#localmap'),CITY);
+const caves = caveMap(), caveEl = $('#cavemap');      // the map of a dungeon (js/ui-cave-map.js) takes the panel over while you are in one
+const caveMarks = () => ({ hero: { x: G.hero.x, z: G.hero.z, a: Math.PI - (G.hero.face || 0) }, portal: [G.portal.x, G.portal.z], exit: G.inst.exit, open: !!G.dungeonCleared, boss: [G.floor.rooms.at(-1).cx, G.floor.rooms.at(-1).cz], chests: G.chests.filter(c => !c.opened),
+  quests: G.dq.marks(), mates: [...G.world.ents.filter(e => e.kind === 'ally' && e.alive), ...G.others.filter(o => SOC.inGroup(o.id))], foes: G.world.ents.filter(e => e.kind === 'monster' && e.alive && Math.hypot(e.x - G.hero.x, e.z - G.hero.z) < 26) });
+let localOpen = false;
+function showMap(local) {
+  localOpen = local && !!G.survey;
+  openPanel('map');
+}
+$('#show-world').onclick = () => showMap(false);
+$('#show-local').onclick = () => showMap(true);
+$('#compass').onclick = () => showMap(true);
+$('#compass').onkeydown = e => {
+  if (e.key==='Enter' || e.key===' ') { e.preventDefault(); e.stopPropagation(); showMap(true); }
+};
+function renderMap() {
+  const cave = G.mode === 'dungeon' && G.floor?.cave; $('.map-switch').classList.toggle('hidden', !!cave); caveEl.classList.toggle('hidden', !cave);
+  if (cave) { $('#worldmap').classList.add('hidden'); $('#localmap').classList.add('hidden'); $('#panel-map h3').textContent = G.inst.name; caves.render(caveEl, caveMarks()); return; }
+  const local = localOpen && !!G.survey;
+  $('#show-local').disabled = !G.survey;
+  $('#show-local').setAttribute('aria-pressed',String(local));
+  $('#show-world').setAttribute('aria-pressed',String(!local));
+  $('#worldmap').classList.toggle('hidden',local);
+  $('#localmap').classList.toggle('hidden',!local);
+  $('#panel-map h3').textContent = local ? G.zone?.name || CITY.name : 'The Long Counter';
+  if (local) { chart.update(G,QA.on && QA.target,true); return; }
+  $('#map-note').textContent = 'Click a neighbouring zone to travel out of combat.';
   UI.Map.render($('#worldmap'), { G, onTravel: z => { const r = G.travel(z); if (!r.ok) G.say(r.reason, 'warn'); else closePanels(['map']); renderPanels(true); } });
 }
 function recipeIcon(r) {
   const o = r.output || {};
+  if (o.kind === 'dish') return UI.itemIcon({ type: 'consumable', id: o.id });
   if (o.kind === 'consumable') { const c = I.CONSUMABLES[o.id] || {}; return UI.itemIcon({ type: 'consumable', effect: c.effect, stat: c.stat, name: c.name }); }
   if (o.kind === 'trade') return UI.itemIcon({ type: 'mat', id: o.id }, { source: 'craft' });
   const b = I.BASE[o.base] || {};
@@ -1241,37 +1612,50 @@ function renderCraft() {
   const pb = (id, attr, on, extra = '') => `<button data-${attr}="${id}" class="${on ? 'on' : ''}" title="${esc(I.PROFESSIONS[id].makes || I.PROFESSIONS[id].gathers || '')}"><i>${UI.profIcon(id)}</i>${esc(I.PROFESSIONS[id].name)}${extra}</button>`;
   const prim = I.PRIMARY.map(id => pb(id, 'prim', p.primary === id)).join('');
   const sec = I.SECONDARY.map(id => pb(id, 'sec', p.known.includes(id), p.known.includes(id) ? ` <em>${p.secondary[id] || 0}</em>` : '')).join('');
-  let recipes = Craft.recipesFor(p);
-  if (recipeFilter === 'can') recipes = recipes.filter(r => p.primarySkill >= r.reqSkill);
+  const cooking = craftPage === 'cooking', prof = cooking ? 'cooking' : p.primary;      // the recipe list and its detail serve both
+  let recipes = Craft.recipesFor(p, prof);
+  if (cooking) recipes = [...recipes.filter(r => !r.trade), ...recipes.filter(r => r.trade)];      // dinner first, the errands under it
+  if (recipeFilter === 'can') recipes = recipes.filter(r => I.craftSkill(p, prof) >= r.reqSkill);
   const rows = recipes.map(r => { const st = Craft.recipeState(p, r, counts); return `<div class="recipe ${selRecipe === r.id ? 'sel' : ''} ${st.skillOk ? '' : 'dim'} ${st.matsOk && st.skillOk ? 'can' : ''}" data-r="${r.id}"><i>${recipeIcon(r)}</i><b>${esc(r.name)}</b><small>L${r.level} · skill ${r.reqSkill}</small></div>`; }).join('');
-  const sel = selRecipe && I.RECIPE[selRecipe] && Craft.recipeState(p, I.RECIPE[selRecipe], counts);
-  const res = G.craftResult?.ok ? G.craftResult : null;
+  const sel = selRecipe && I.RECIPE[selRecipe]?.profession === prof && Craft.recipeState(p, I.RECIPE[selRecipe], counts);
+  const res = G.craftResult?.ok && (!G.craftResult.recipe || G.craftResult.recipe.profession === prof) ? G.craftResult : null;
   const supplies = Craft.SUPPLIES.map(m => `<button data-buy="${m.id}"><i>${UI.itemIcon({ type: 'mat', id: m.id }, { source: 'vendor' })}</i>${esc(m.name)} ${UI.coins(m.fair)}</button>`).join('');
   const salv = p.known.includes('salvaging') ? G.char.bag.slots.map((it, i) => it && (it.type === 'gear' || (it.type === 'good' && I.GOOD_REAGENTS[it.id])) ? `<button data-salv="${i}" class="r-${it.rarity}"><i>${UI.itemIcon(it, itemMeta(it))}</i>${esc(it.name)}${(it.qty || 1) > 1 ? ' x' + it.qty : ''}</button>` : '').join('') : '<small>Learn Salvaging to break gear and monster goods into parts.</small>';
   const myco = p.known.includes('mycology') ? G.char.bag.slots.map((it, i) => I.isUnidentified(it) ? `<button data-ident="${i}"><i>${UI.itemIcon(it, itemMeta(it))}</i>Identify (slot ${i + 1})</button>` : '').join('') || '<small>No unidentified mushrooms in your bag. Anyone can pick them in the wild; Sporewood is full of them.</small>' : '<small>Learn Mycology to identify the mushrooms anyone picks, and to see what the ones on other shelves really are.</small>';
-  const top = sel ? Math.max(...Object.values(sel.odds), 0.0001) : 1;
+  const top = sel?.odds ? Math.max(...Object.values(sel.odds), 0.0001) : 1;      // cooking has no odds: a dish has no quality
   const detail = sel ? `<div class="rd-head"><i>${recipeIcon(sel.recipe)}</i><div><b>${esc(sel.recipe.name)}</b><small>item level ${sel.recipe.level} · needs skill ${sel.recipe.reqSkill}</small></div></div>
     <h4>Materials</h4><div class="mats">${sel.mats.map(m => `<div class="${m.have >= m.qty ? 'have' : 'miss'}"><i>${UI.itemIcon({ type: 'mat', id: m.id }, { source: I.MATERIALS[m.id]?.source })}</i><span>${esc(m.name)}${m.vendor ? ' <small>(supplies)</small>' : ''}</span><b>${m.have}/${m.qty}</b></div>`).join('')}</div>
-    ${sel.recipe.trade ? `<p class="trade-note">Trade Order: any vendor buys the crate back for <b>${I.MATERIALS[sel.recipe.output.id].fair}g</b>, ${I.tradeProfit(sel.recipe)}g more than its supplies cost. Buy the supplies from any supplier; each order takes ${I.TRADE.secs} s and pays ${W.xpForWork('craft', sel.recipe.level, G.char.level)} XP.</p>` : `<p class="trade-note">Pays ${W.xpForWork('craft', sel.recipe.level, G.char.level)} XP.</p>`}
-    <h4>Quality odds</h4><div class="odds">${Object.entries(sel.odds).map(([q, v]) => `<span style="color:${Craft.qualityColor(+q)}" title="quality ${q}"><em>${(v * 100).toFixed(v < 0.01 ? 1 : 0)}%</em><i style="height:${Math.max(3, 70 * v / top).toFixed(0)}%"></i><b>${q}</b></span>`).join('')}</div>
-    <button id="docraft" ${sel.matsOk && sel.skillOk ? '' : 'disabled'}>Craft</button>` : '<p>Pick a recipe.</p>';
-  const rolled = res ? `<div class="qroll ${res.masterwork ? 'mw' : ''}" style="color:${Craft.qualityColor(res.quality)}"><div class="itag has${UI.rarityClass(res.item)}">${slotHtml(res.item)}</div><div><b>Quality ${res.quality}${res.masterwork ? ' - MASTERWORK' : ''}</b><span class="r-${res.item.rarity}">${esc(res.item.name)}</span></div></div>` : '';
+    ${!sel.odds ? UIFish.dishDetail(sel.recipe, G, UI) : `${sel.recipe.trade ? `<p class="trade-note">Trade Order: any vendor buys the crate back for <b>${I.MATERIALS[sel.recipe.output.id].fair}g</b>, ${I.tradeProfit(sel.recipe)}g more than its supplies cost. Buy the supplies from any supplier; each order takes ${I.TRADE.secs} s and pays ${W.xpForWork('craft', sel.recipe.level, G.char.level)} XP.</p>` : `<p class="trade-note">Pays ${W.xpForWork('craft', sel.recipe.level, G.char.level)} XP.</p>`}
+    <h4>Quality odds</h4><div class="odds">${Object.entries(sel.odds).map(([q, v]) => `<span style="color:${Craft.qualityColor(+q)}" title="quality ${q}"><em>${(v * 100).toFixed(v < 0.01 ? 1 : 0)}%</em><i style="height:${Math.max(3, 70 * v / top).toFixed(0)}%"></i><b>${q}</b></span>`).join('')}</div>`}
+    <button id="docraft" ${sel.matsOk && sel.skillOk ? '' : 'disabled'}>${cooking ? 'Cook' : 'Craft'}</button>` : '<p>Pick a recipe.</p>';
+  const rolled = res && res.quality == null ? `<div class="qroll" style="color:#7dff6a"><div class="itag has">${slotHtml(res.item)}</div><div><b>${cooking ? 'Cooked' : 'Made'}</b><span>${esc(res.item.name)}</span></div></div>` : res ? `<div class="qroll ${res.masterwork ? 'mw' : ''}" style="color:${Craft.qualityColor(res.quality)}"><div class="itag has${UI.rarityClass(res.item)}">${slotHtml(res.item)}</div><div><b>Quality ${res.quality}${res.masterwork ? ' - MASTERWORK' : ''}</b><span class="r-${res.item.rarity}">${esc(res.item.name)}</span></div></div>` : '';
   const orders = G.craftOrders().map(o => `<div class="qline story"><b>${esc(o.title)}</b><small>Commission · ${esc(o.professionName)}, quality ${o.minQuality} or better</small><div class="obj">${esc(o.text)}</div><div class="pay"><span>${o.self ? 'By your own hands' : `${o.fee}g an attempt`} · ${(o.chance * 100).toFixed(0)}% each try</span><button data-order="${o.line}">${o.self ? 'Make it' : 'Commission'}</button></div></div>`).join('');
-  $('#craft').innerHTML = `${orders ? `<h4>Commissions</h4>${orders}` : ''}<h4>Primary craft ${p.primary ? '' : '- pick one'}</h4><div class="profs">${prim}</div>
+  const cols = `<div class="craftcols"><div><label><input type="checkbox" id="rf" ${recipeFilter === 'can' ? 'checked' : ''}> only what my skill allows</label><div class="recipes">${rows}</div></div>
+  <div class="rdetail">${detail}${rolled}</div></div>`;
+  const others = `<h4>Gathering, fishing and cooking (any number)</h4><div class="profs">${sec}</div>`, tabs = UIFish.tabsHtml(p, craftPage, UI);
+  const listAt = $('#craft .recipes')?.scrollTop || 0;
+  $('#craft').innerHTML = craftPage === 'fishing' ? tabs + UIFish.fishingPage(G, UI) + others
+    : cooking ? `${tabs}${Craft.knows(p, 'cooking') ? UIFish.skillBar('Cooking', p.secondary.cooking || 0) + cols : UIFish.cookingIntro(UI)}<h4>Supplies</h4><div class="supplies">${supplies}</div>${others}`
+    : `${tabs}${orders ? `<h4>Commissions</h4>${orders}` : ''}<h4>Primary craft ${p.primary ? '' : '- pick one'}</h4><div class="profs">${prim}</div>
   ${p.primary ? `<div class="skillline"><span>${esc(I.PROFESSIONS[p.primary].name)} skill</span><div class="bar"><i style="width:${(100 * p.primarySkill / I.MAX_CRAFT_SKILL).toFixed(1)}%"></i><span>${p.primarySkill} / ${I.MAX_CRAFT_SKILL}</span></div></div>` : ''}
-  <h4>Gathering (any number)</h4><div class="profs">${sec}</div>
-  ${p.primary ? `<div class="craftcols"><div><label><input type="checkbox" id="rf" ${recipeFilter === 'can' ? 'checked' : ''}> only what my skill allows</label><div class="recipes">${rows}</div></div>
-  <div class="rdetail">${detail}${rolled}</div></div>` : '<p>Primary crafts: armorsmith (plate, mail), weaponsmith, tailor (cloth), leatherworker, alchemist (potions, poisons), jeweler (rings, necks, trinkets, relics), luthier (instruments, bows, staves). Crafted gear rolls quality 94 to 101; 100 and 101 are yellow masterwork, and only a maxed crafter can roll 101.</p>'}
+  ${others}
+  ${p.primary ? cols : '<p>Primary crafts: armorsmith (plate, mail), weaponsmith, tailor (cloth), leatherworker, alchemist (potions, poisons), jeweler (rings, necks, trinkets, relics), luthier (instruments, bows, staves). Crafted gear rolls quality 94 to 101; 100 and 101 are yellow masterwork, and only a maxed crafter can roll 101.</p>'}
   <h4>Supplies</h4><div class="supplies">${supplies}</div><h4>Salvage</h4><div class="supplies">${salv}</div><h4>Mycology${p.known.includes('mycology') ? ` <em>${p.secondary.mycology || 0}</em>` : ''}</h4><div class="supplies">${myco}</div>`;
+  // the list stays where you scrolled it, and moves only if the recipe you picked would be out of sight
+  const list = $('#craft .recipes'), row = list?.querySelector('.sel');
+  if (list) { list.scrollTop = listAt; if (row) { const a = row.offsetTop - list.offsetTop, b = a + row.offsetHeight; if (a < list.scrollTop || b > list.scrollTop + list.clientHeight) list.scrollTop = a - list.clientHeight / 3; } }
   if (G.char.wear > 0 && G.nearSmith()) repairControl($('#craft'));
   $('#craft').querySelectorAll('[data-prim]').forEach(b => b.onclick = () => {
     const id = b.dataset.prim; if (p.primary === id) return;
     const lost = Craft.switchCost(p, id);
     const doIt = () => { G.choosePrimary(id); selRecipe = null; renderPanels(true); };
-    if (p.primary) confirmBox(`Become a ${I.PROFESSIONS[id].name}?`, `You can only have one primary craft. Switching from ${I.PROFESSIONS[p.primary].name} throws away your ${lost} skill points in it. This cannot be undone.`, doIt);
+    if (p.primary) confirmBox(`Become ${/^[AEIOU]/i.test(I.PROFESSIONS[id].name) ? 'an' : 'a'} ${I.PROFESSIONS[id].name}?`, `You can only have one primary craft. Switching from ${I.PROFESSIONS[p.primary].name} throws away your ${lost} skill points in it. This cannot be undone.`, doIt);
     else doIt();
   });
-  $('#craft').querySelectorAll('[data-sec]').forEach(b => b.onclick = () => { G.learnSecondary(b.dataset.sec); renderPanels(true); });
+  // Fishing and Cooking have a page of their own: learning one opens it, and a click on a known one goes there
+  $('#craft').querySelectorAll('[data-sec]').forEach(b => b.onclick = () => { const id = b.dataset.sec; if (!Craft.knows(p, id)) G.learnSecondary(id); if (UIFish.PAGES.includes(id)) craftPage = id; renderPanels(true); });
+  $('#craft').querySelectorAll('[data-page]').forEach(b => b.onclick = () => { craftPage = b.dataset.page; renderPanels(true); });
+  $('#craft').querySelectorAll('[data-fish]').forEach(b => { b.onmouseenter = ev => itemTip(ev, { type: 'mat', id: b.dataset.fish, name: I.MATERIALS[b.dataset.fish].name, qty: 1, rarity: 'common', fair: I.MATERIALS[b.dataset.fish].fair }); b.onmousemove = moveTip; b.onmouseleave = hideTip; });
   $('#craft').querySelectorAll('[data-order]').forEach(b => b.onclick = () => { G.craftOrder(b.dataset.order); renderPanels(true); });
   $('#craft').querySelectorAll('[data-r]').forEach(b => b.onclick = () => { selRecipe = b.dataset.r; renderPanels(true); });
   $('#craft').querySelectorAll('[data-buy]').forEach(b => b.onclick = () => { G.buySupply(b.dataset.buy, 1); renderPanels(true); });
@@ -1305,7 +1689,24 @@ $('#death-ok').onclick = () => { $('#death').classList.add('hidden'); G.deathRep
 function showPopup(p) { $('#popup').classList.remove('hidden'); $('#popup-title').textContent = p.title; $('#popup-body').textContent = p.text; }
 $('#popup-ok').onclick = () => { $('#popup').classList.add('hidden'); G.popup = null; };
 let confirmFn = null;
-function confirmBox(title, body, fn, yes = 'Yes') { confirmFn = fn; $('#confirm-title').textContent = title; $('#confirm-body').textContent = body; $('#confirm-yes').textContent = yes; $('#confirm').classList.remove('hidden'); }
+function confirmBox(title, body, fn, yes = 'Yes', exactName = null) {
+  const prompt = $('#confirm-body'), button = $('#confirm-yes');
+  confirmFn = fn;
+  $('#confirm-title').textContent = title;
+  prompt.textContent = body;
+  button.textContent = yes;
+  button.disabled = !!exactName;
+  $('#confirm').classList.remove('hidden');
+  if (exactName) {
+    const label = el('label', 'confirm-name');
+    label.textContent = `Type ${exactName} to confirm.`;
+    const input = document.createElement('input');
+    input.autocomplete = 'off'; input.spellcheck = false; input.maxLength = 16;
+    input.oninput = () => { button.disabled = input.value !== exactName; };
+    label.append(input); prompt.append(label); input.focus();
+    confirmFn = () => { if (input.value === exactName) fn(input.value); };
+  }
+}
 $('#confirm-yes').onclick = () => { $('#confirm').classList.add('hidden'); const f = confirmFn; confirmFn = null; f?.(); };
 $('#confirm-no').onclick = () => { $('#confirm').classList.add('hidden'); confirmFn = null; };
 
@@ -1328,10 +1729,36 @@ const ray = new THREE.Raycaster(), groundPlane = new THREE.Plane(new THREE.Vecto
 function groundAt(cx, cy) {
   mouse.set(cx / innerWidth * 2 - 1, -(cy / innerHeight) * 2 + 1);
   ray.setFromCamera(mouse, camera);
-  const p = new THREE.Vector3();
-  return ray.ray.intersectPlane(groundPlane, p) ? p : null;
+  const p = new THREE.Vector3(), hit = ray.ray.intersectPlane(groundPlane, p);
+  if (!hit || !inPlace()) return hit ? p : null;
+  return G.hero && Math.hypot(p.x - G.hero.x, p.z - G.hero.z) > 60 ? null : p;      // near the horizon a pixel is a street away
 }
+// The enemy (or friend) under the pointer, seen from the ground: near ones are big, so a click counts anywhere on the body, and the nearest one is meant
+function pickBody(cx, cy, friendly) {
+  let best = null, bd = 1e9;
+  for (const e of G.world?.ents || []) {
+    if (e === G.hero || !e.alive || (friendly ? e.team !== G.hero.team : e.team === G.hero.team)) continue;
+    const top = topOf(objs.get('e' + e.id), 1.8 * (e.scale || 1), 0), [x0, y0, a] = toScreen(e.x, 0.1, e.z), [x1, y1, b] = toScreen(e.x, top, e.z); if (!a || !b) continue;
+    const dx = x1 - x0, dy = y1 - y0, l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((cx - x0) * dx + (cy - y0) * dy) / l2)), off = Math.hypot(cx - x0 - dx * t, cy - y0 - dy * t), r = Math.max(22, Math.sqrt(l2) * 0.33);
+    if (off > r) continue;
+    const d = Math.hypot(e.x - camera.position.x, e.z - camera.position.z) + off / r * 1.5; if (d < bd && !walled(e.x, top * 0.6, e.z)) { bd = d; best = e; }
+  }
+  return best;
+}
+// what a skill goes for when nothing is selected: the one under the pointer, or whoever is nearest to where the camera looks
+G.sight = range => {
+  if (!inPlace() || !G.hero) return null;
+  const e = pickBody(...LOOK.at({ clientX: G.pointer?.[0] ?? innerWidth / 2, clientY: G.pointer?.[1] ?? innerHeight / 2 })); if (e && Math.hypot(e.x - G.hero.x, e.z - G.hero.z) < Math.max(range, 25)) return e;
+  const [fx, fz] = RIG.heading; let best = null, bs = 1e9;
+  for (const o of G.world.ents) {
+    if (!o.alive || o.team === G.hero.team || o.kind === 'npc' || !F.C.canSee(G.hero, o)) continue;
+    const dx = o.x - G.hero.x, dz = o.z - G.hero.z, d = Math.hypot(dx, dz) || 1e-6, ahead = (dx * fx + dz * fz) / d; if (d > range || (ahead < 0.55 && d > 2.5) || walled(o.x, 1, o.z)) continue;
+    const s = d * (1 + (1 - ahead) * 3); if (s < bs) { bs = s; best = o; }
+  }
+  return best;
+};
 function pickEntity(cx, cy, friendly = false) {
+  if (inPlace()) return pickBody(cx, cy, friendly);
   let best = null, bd = 34;
   for (const e of G.world?.ents || []) {
     if (e === G.hero || !e.alive || (friendly ? e.team !== G.hero.team : e.team === G.hero.team)) continue;
@@ -1340,12 +1767,16 @@ function pickEntity(cx, cy, friendly = false) {
   }
   return best;
 }
-function pickNear(list, cx, cy, r = 40) { let best = null, bd = r; for (const o of list) { const [sx, sy] = toScreen(o.x, 0.6, o.z), d = Math.hypot(sx - cx, sy - cy); if (d < bd) { bd = d; best = o; } } return best; }
+// heights: where on the body a click counts (metres off the ground)
+function pickNear(list, cx, cy, r = 40, heights = [0.6]) { let best = null, bd = r; for (const o of list) for (const y of heights) { const [sx, sy] = toScreen(o.x, y, o.z), d = Math.hypot(sx - cx, sy - cy); if (d < bd && !walled(o.x, y, o.z)) { bd = d; best = o; } } return best; }
 function fixtureAtCell(shop, cx, cz) { return shop.fixtures.find(f => Shop.cellsOf(f).some(([x, z]) => x === Math.floor(cx) && z === Math.floor(cz))); }
 
 canvas.addEventListener('contextmenu', ev => ev.preventDefault());
-canvas.addEventListener('mousedown', async ev => {
-  if (!G.hero || G.mode === 'title') return;
+// js/cam-input.js: Alt, the middle button and a right drag turn the camera; a right click it did not need comes back to press()
+const LOOK = createLook({ canvas, rig: RIG, prefs: UI.Prefs, tap: ev => press(ev),
+  busy: () => !G.hero || G.mode === 'title' || panels.some(isOpen) || UI.Menu.sysOpen() || ['popup', 'death', 'confirm'].some(id => !$('#' + id).classList.contains('hidden')) || !!document.activeElement?.matches('input, textarea, select') || UI.Intro.active() });
+canvas.addEventListener('mousedown', ev => { if (!G.hero || G.mode === 'title') return; const [x, y] = LOOK.at(ev); if (!LOOK.down(ev)) press({ clientX: x, clientY: y, button: ev.button }); });
+async function press(ev) {
   const p = groundAt(ev.clientX, ev.clientY);
   if (fieldSession?.dangerous && ev.button === 2) {
     const foe = pickNear(opponents(), ev.clientX, ev.clientY, 36);
@@ -1372,11 +1803,12 @@ canvas.addEventListener('mousedown', async ev => {
     return;
   }
   const e = pickEntity(ev.clientX, ev.clientY);
-  if (e) { G.attack(e); return; }
+  if (e) { G.selectTarget(e); return; }        // left-click only selects; right-click (above) attacks
   // The drop and the skinnable corpse often occupy the same spot. Loot first.
   const g = pickNear(G.ground, ev.clientX, ev.clientY, 26);
   if (g) { G.pending = { pickup: g.id }; G.moveTo = { x: g.x, z: g.z, range: 0.9 }; return; }
-  const it = pickNear(G.interactables(), ev.clientX, ev.clientY);
+  const it = pickNear(G.interactables().filter(o => !o.hide), ev.clientX, ev.clientY);      // hide: a prompt for the key only (putting down what you carry), nothing stands there
+  if (it?.kind === 'fish') { G.interact(it.id); return; }      // the spot is out on the water: cast or reel from here, do not walk to it
   if (it) { G.pending = { interact: it.id }; G.moveTo = { x: it.x, z: it.z, range: 1.6 }; return; }
   const ally = pickEntity(ev.clientX, ev.clientY, true);
   if (ally) { G.selectTarget(ally); return; }
@@ -1384,13 +1816,20 @@ canvas.addEventListener('mousedown', async ev => {
     const shop = G.mode === 'shop' ? G.shop : G.visit.shop;
     const [cx, cz] = worldToShop(p.x, p.z);
     const f = fixtureAtCell(shop, cx, cz);
+    if (f && G.visit?.merchant) {
+      const p = G.visit.merchant;
+      if (Math.hypot(p.x-G.hero.x,p.z-G.hero.z)<4) G.interact(p.id);
+      else { G.pending = {interact:p.id}; G.moveTo = {x:p.x,z:p.z,range:1.9}; }
+      return;
+    }
     if (f) { if (G.mode === 'shop') { selFix = f.id; openPanel('fixture'); openPanel('bag'); } else openPanel('visit'); return; }
   }
-  if (G.mode === 'town') { const o = pickNear(G.others, ev.clientX, ev.clientY, 26); if (o) { openPanel('party'); return; } }
-  if (p) { G.moveTo = { x: p.x, z: p.z }; G.pending = null; }
-});
+  if (G.mode === 'town' || (G.mode === 'field' && !G.inCombat())) { const o = pickNear(G.others.filter(o => visiblePeer(o) && (o.real || G.mode === 'town')), ev.clientX, ev.clientY, 24, [0.3, 0.9, 1.5]); if (o) { if (o.real) Social.menu(o, ev); else openPanel('party'); return; } }
+  if (p && !LOOK.locked) { G.moveTo = { x: p.x, z: p.z }; G.pending = null; }      // with the pointer taken a click is at the crosshair, and nobody means to walk there
+}
 canvas.addEventListener('mousemove', ev => {
-  const p = groundAt(ev.clientX, ev.clientY);
+  G.pointer = [ev.clientX, ev.clientY];
+  const p = groundAt(...LOOK.at(ev));
   if (p) G.aim = { x: p.x, z: p.z };
   if (G.mode === 'shop' && build.type && p) {
     const [cx, cz] = worldToShop(p.x, p.z), fp = Shop.footprint(build.type, build.rot);
@@ -1401,6 +1840,31 @@ canvas.addEventListener('mousemove', ev => {
   }
 });
 canvas.addEventListener('wheel', ev => RIG.wheel(ev.deltaY), { passive: true });
+// The player's camera (settings, V, the wheel): one value in the preferences, so all three agree and it is there next time
+RIG.onMode = m => UI.Prefs.set('camMode', m);
+function camPrefs(k) {
+  const P = UI.Prefs;
+  if (!k || k === 'camMode') RIG.setMode(P.get('camMode'), !k || !G.hero);
+  if (!k || k === 'camFov') RIG.fov = P.get('camFov') * 100;
+  if (!k || k === 'camBob') RIG.bob = P.get('camBob');
+  if (!k || k === 'camDrift') RIG.turn = P.get('camDrift') !== false;
+}
+if (!navigator.webdriver || URLP.has('fullflow')) camPrefs(); else { UI.Prefs.set('camMode', 'classic'); camPrefs('camFov'); }
+UI.Prefs.onChange(k => { if (/^cam/.test(k)) camPrefs(k); });
+function nextCam() {
+  if (RIG.lens === 'classic' && G.hero && ['shop', 'visit', 'loft'].includes(G.mode)) { G.say('The camera is fixed indoors. Your own view comes back outside.', 'info'); return; }
+  const m = MODES[(MODES.indexOf(UI.Prefs.get('camMode')) + 1) % MODES.length]; UI.Prefs.set('camMode', m);
+  G.say({ classic: 'Camera: from above.', third: 'Camera: behind you. Drag with the right button to look around.', first: 'Camera: through your own eyes. Drag with the right button to look around.' }[m], 'info');
+}
+const CROSS = el('div', 'crosshair'); CROSS.innerHTML = '<i></i>'; $('#hud').appendChild(CROSS);
+let crossT = 0;
+function crosshair(dt) {
+  const on = !!G.hero?.alive && !RIG.swooping && (LOOK.locked || (inEyes() && !G.fishing)) && !UI.Menu.sysOpen();
+  if (CROSS._on !== on) CROSS.classList.toggle('on', CROSS._on = on);
+  if (!on || (crossT -= dt) > 0) return; crossT = 0.08;
+  const foe = pickEntity(innerWidth / 2, innerHeight / 2), friend = !foe && pickNear(G.interactables(), innerWidth / 2, innerHeight / 2, 46, [0.6, 1.4]);
+  CROSS.classList.toggle('foe', !!foe); CROSS.classList.toggle('use', !!friend);
+}
 canvas.addEventListener('dragover', ev => { if (G.mode === 'shop') ev.preventDefault(); });
 canvas.addEventListener('drop', async ev => {
   ev.preventDefault(); dragging = null;
@@ -1418,16 +1882,18 @@ addEventListener('keydown', ev => {
   if (UI.modalKeys(ev)) return;            // a modal, the game menu, the opening or a key being rebound has the keyboard (js/ui.js)
   if (!G.hero) return;
   const ch = UI.Keys.chord(ev), cact = ch ? UI.Keys.actionOf(ch) : null;   // a chord binding (Shift+1 ...) wins over the bare key
-  if (!cact && (ev.ctrlKey || ev.metaKey || ev.altKey)) return;
-  const k = UI.Keys.norm(ev), act = cact || UI.Keys.actionOf(k);   // which action this key is bound to (js/ui-keys.js; the settings window rebinds)
+  if (!cact && (ev.ctrlKey || ev.metaKey)) return;
+  if (ev.altKey && ev.key !== 'Alt') ev.preventDefault();      // Alt holds the camera: walking and skills go on under it, the browser's Alt keys do not
+  const k = ev.altKey ? UI.Keys.plain(ev) : UI.Keys.norm(ev), act = cact || UI.Keys.actionOf(k);   // which action this key is bound to (js/ui-keys.js; the settings window rebinds)
   if (cact) ev.preventDefault(); else keys.add(k);
   if (G.pvp?.active) {
     const exit = act === 'interact' && G.nearest();
     if (exit?.kind === 'exit') G.interact(exit.id);
     return;
   }
-  if (act && act.startsWith('skill')) G.cast(+act.slice(5) - 1);
-  else if (act === 'interact') { const n = G.nearest(); if (n) G.interact(n.id); }
+  if (act === 'camera') { if (!ev.repeat) nextCam(); return; }
+  if (act && act.startsWith('skill')) { if (inPlace() && !G.target && G.hero.alive && !G.hero.moving) { const [x, z] = RIG.heading; G.hero.face = Math.atan2(x, z); } G.cast(+act.slice(5) - 1); }
+  else if (act === 'interact') { const n = G.nearest(); if (n && !(ev.repeat && n.kind === 'fish')) G.interact(n.id); }   // a held key must not cast and reel, cast and reel
   else if (act && panels.includes(act)) togglePanel(act);   // bag, char, quests, map, craft, help, settings
   else if (act === 'rotate' && build.type) build.rot = (build.rot + 1) % 2;
   else if (act === 'mutemusic' && !ev.repeat) { const m = UI.Prefs.get('musicMute') !== true; UI.Prefs.set('musicMute', m); G.say(m ? 'Music muted. N turns it back on.' : 'Music on.'); }
@@ -1436,37 +1902,39 @@ addEventListener('keydown', ev => {
   else if (act === 'mount' && !ev.repeat) G.mountUp();   // the Runaway Trolley (js/travel.js)
   else if (act === 'legendary' && !ev.repeat) G.castLegendary();
   else if (act?.startsWith('pet') && !ev.repeat) UI.Pet.action(act);   // the pet bar (js/ui-pet.js)
-  else if (act === 'target') { if (UI.focusInUi()) return; ev.preventDefault(); const e = ev.shiftKey ? null : pickTab(); if (e) G.selectTarget(e); else UI.focusFrontWindow(); }   // no enemy in reach (or Shift): Tab walks the front window instead
-  else if (k === 'escape') { const busy = panels.some(isOpen) || build.type || G.target; closePanels(); build.type = null; ghost.visible = false; G.selectTarget(null); UI.hideTip(); if (!busy) UI.Menu.toggleSys(true); }   // nothing left to close: the game menu
+  else if (act === 'target') { if (UI.focusInUi()) return; ev.preventDefault(); const e = ev.shiftKey ? null : pickTab(); if (e) G.selectTarget(e, { keep: true }); else if (!UI.focusFrontWindow() && ev.shiftKey) UI.Cards.focus(); }   // no enemy in reach (or Shift): Tab walks the front window instead
+  else if (k === 'escape') { const busy = panels.some(isOpen) || build.type || G.target || G.fishing; if (G.fishing && !panels.some(isOpen)) G.stopFishing?.('stopped'); closePanels(); build.type = null; ghost.visible = false; G.selectTarget(null); UI.hideTip(); if (!busy) UI.Menu.toggleSys(true); }   // nothing left to close: the game menu
 });
-addEventListener('keyup', ev => keys.delete(UI.Keys.norm(ev)));
+addEventListener('keyup', ev => { keys.delete(UI.Keys.norm(ev)); keys.delete(UI.Keys.plain(ev)); });
 addEventListener('blur', () => keys.clear());
-function pickTab() { let best = null, bd = 25; for (const e of G.world?.ents || []) { if (e.dead || e.team === G.hero.team) continue; const d = Math.hypot(e.x - G.hero.x, e.z - G.hero.z); if (d < bd && e !== G.target) { bd = d; best = e; } } return best; }
+function pickTab() { const s = G.sight(25); if (s && s !== G.target) return s; let best = null, bd = 25; for (const e of G.world?.ents || []) { if (e.dead || e.team === G.hero.team) continue; const d = Math.hypot(e.x - G.hero.x, e.z - G.hero.z); if (d < bd && e !== G.target) { bd = d; best = e; } } return best; }
 function readKeys() {
   if (UI.Menu.sysOpen() || document.activeElement?.matches('input, textarea, select')) {
-    keys.clear(); G.input.dx = G.input.dz = 0; return;
+    keys.clear(); G.input.dx = G.input.dz = 0; G.input.careful = false; return;
   }
   let sx = 0, sy = 0;
   if (UI.Keys.held('up', keys)) sy -= 1;
   if (UI.Keys.held('down', keys)) sy += 1;
   if (UI.Keys.held('left', keys)) sx -= 1;
   if (UI.Keys.held('right', keys)) sx += 1;
-  // The camera sits on the +x +z side looking back (camrig.js dir (1, pitch, 1)): screen up is (-x, -z), screen right (+x, -z).
-  G.input.dx = (sx + sy) * Math.SQRT1_2 * (sx || sy ? 1 : 0);
-  G.input.dz = (-sx + sy) * Math.SQRT1_2 * (sx || sy ? 1 : 0);
+  G.input.careful = UI.Keys.held('careful', keys);
+  // forward is away from the camera, whichever way it looks (camrig.js)
+  [G.input.dx, G.input.dz] = RIG.step(sx, sy);
 }
 
 // ---------------------------------------------------------------- loop
 let frozen = URLP.has('frozen'), last = performance.now(), acc = 0;
 const DT = 1 / 60;
 function frame(now) {
+  if (!UI.Gfx.tick(now, G.mode !== 'title' && !UI.Loading.visible())) { requestAnimationFrame(frame); return; }   // the frame rate limit, the FPS counter, automatic graphics (js/ui-gfx.js)
   const real = Math.min(0.1, (now - last) / 1000); last = now;
   AUD.frame(real);                              // music, ambience and effects follow the game (the title screen has a theme too)
   if (G.mode !== 'title') {
     fieldSession?.tick();
-    readKeys();
-    if (!frozen && !UI.Intro.active() && !FX.hitstop(real)) { acc += real; while (acc >= DT) { G.step(DT); acc -= DT; } }   // hitstop: the fight holds a few frames on a big hit
-    render(real);
+    LOOK.tick(real); readKeys();
+    if (!frozen && !Warm.holding() && !UI.Intro.active() && !FX.hitstop(real)) { acc += real; while (acc >= DT) { G.step(DT); acc -= DT; } }   // hitstop: the fight holds a few frames on a big hit
+    render(real, true);
+    if (Warm.holding() && UI.Loading.visible()) UI.Loading.done(UI.Prefs.get('fade') ? 420 : 0);      // the cover lifts once there is a picture under it
   }
   requestAnimationFrame(frame);
 }
@@ -1475,23 +1943,27 @@ let camOverride = null;
 function applyCamOverride() {
   const { x, z, span } = camOverride, a = innerWidth / innerHeight;
   Object.assign(camera, { left: -span * a / 2, right: span * a / 2, top: span / 2, bottom: -span / 2, far: 4000 });
-  camera.position.set(x + CAM_DIR.x * 700, CAM_DIR.y * 700, z + CAM_DIR.z * 700); camera.lookAt(x, 0, z); camera.updateProjectionMatrix();
+  RIG.setMode('classic'); camera.position.set(x + CAM_DIR.x * 700, CAM_DIR.y * 700, z + CAM_DIR.z * 700); camera.lookAt(x, 0, z); camera.updateProjectionMatrix();
   scene.fog = null;                             // the fog is tuned for the game camera's distance
 }
-function render(dt) {
+function render(dt, live = false) {
   ensureZone();
+  faceAhead();
   Chars.events(G.fx, id => objs.get('e' + id));   // which skill was used, which blow landed (before the models are posed)
   syncEntities(dt);
   if (G.folk && (render.nightT = (render.nightT || 0) - dt) <= 0) { render.nightT = 1; G.folk.night = env.S?.dayNight || 0; }   // most townsfolk go in at night
+  if (G.folk?.place.city) { const things = cityFloor(G.folk.place.city); if (things && G.folk.floor !== things) { G.folk.floor = things; G.folk.avoid({ things, who: G.folkWho }); } }      // they walk round what stands in the streets
   FOLKV.sync(G.mode === 'town' || G.mode === 'field' ? G.folk : null, G.hero, dt);
+  FISHV.sync(G.hero && objs.get('e' + G.hero.id), dt);      // after the poses, before the picture
+  JOBSV.sync(dt);
   const shk = UI.Prefs.get('shake');
   if (shk) FX.camPre(); camFollow(dt); FX.camPost(dt); if (!shk) FX.camPre();
   if (camOverride) applyCamOverride();          // tools/city-shots.mjs: a high view over a city (__ad.overview)   // camera shake rides on top of the follow (settings can switch it off: applied, then taken straight back out)
   FX.frame(dt);                                 // effects, hit reactions on the models, floating text
-  env.render(dt, G.hero);                       // scene -> bloom -> tone map and grade (scenery.js)
-  PORT.frame(dt);                               // at most one live portrait per frame (js/ui-portraits.js)
+  env.render(dt, G.hero, live);                       // scene -> bloom -> tone map and grade (scenery.js)
+  if (!Warm.holding()) PORT.frame(dt);                               // at most one live portrait per frame (js/ui-portraits.js)
   TRAVEL.sync(G.hero && objs.get('e' + G.hero.id)); DEBUG?.tick();   // the dock window, the trolley; the debug menu's place list
-  syncLabels();
+  syncLabels(); FISHUI.frame(); crosshair(dt);
   hudT -= dt; if (hudT <= 0) { hudT = 0.1; renderHud(); }
 }
 // a debug jump, not a level-up: no card (__ad.setLevel, the debug menu)
@@ -1505,6 +1977,9 @@ UI.Menu.init({ G, Net, classes: G.classes, join: o => join(o), validate, confirm
   setRuleset: r => { const i = document.querySelector(`input[name=ruleset][value=${r}]`); if (i && !i.checked) { i.checked = true; i.dispatchEvent(new Event('change')); } } });
 UI.Tips.init({ G, canWear: it => D.canEquip(G.char.cls, it), openHandbook: () => openPanel('help') });
 UI.Toasts.init({ G });
+Social.init({ G, Net, S: SOC, openPanel, confirm: confirmBox, zoneName: z => G.zoneName(z) });
+UIJobs.init({ G });
+UI.Cards.init({ G, openPanel, showPopup });   // popups that wait while you fight (js/ui-cards.js)
 UI.Pet.init({ G, showTip, hideTip, openCart: () => { openPanel('bag'); renderPanels(true); $('#bag-cart')?.classList.add('flash'); setTimeout(() => $('#bag-cart')?.classList.remove('flash'), 900); } });   // the pet bar over the action bar (js/ui-pet.js)
 UI.Keys.onChange(() => { if (G.char) buildSkillbar(); });
 requestAnimationFrame(frame);
@@ -1517,6 +1992,12 @@ if (navigator.webdriver || ['localhost', '127.0.0.1', '[::1]'].includes(location
   models: modelStatus, net: Net,
   folk: () => ({ ...FOLKV.stats(), place: G.folk?.place.id || null, kills: G.folk?.kills || 0, strikes: G.folk?.strikes || 0, night: G.folk?.night ?? null }),
   async newChar(o = {}) { await join({ name: o.name || 'Tester', race: o.race || 'hearthfolk', cls: o.cls || 'bouncer', ruleset: o.ruleset || 'pve' }); return this.state(); },
+  // a group without a server: pages of one browser that name the same group and each other share dungeons (tools/share-check.mjs)
+  group(me, name, others) {
+    const bc = new BroadcastChannel('aotd:test-group:' + name), fs = []; bc.onmessage = ({ data }) => fs.forEach(f => f(data));
+    const ch = { on: (ev, f) => fs.push(f), send: (ev, p) => bc.postMessage({ ...p, c: me }) };
+    G.share.plug({ me: () => me, channel: () => ch, inGroup: id => Object.hasOwn(others, id), name: id => others[id] }); return true;
+  },
   state() {
     const h = G.hero, s = G.shop, enc = G.enc, g = G.grubb();
     return {
@@ -1542,6 +2023,7 @@ if (navigator.webdriver || ['localhost', '127.0.0.1', '[::1]'].includes(location
   freeze(on = true) { frozen = !!on; },
   fxFeel: o => FX.setFeel(o),   // { shake, hitstop } strength multipliers, 0..1.5 (js/vfx.js; the settings window can call this)
   // The framed fight: which points the camera is keeping on screen, and whether each one is.
+  camMode(m, yaw, pitch) { RIG.setMode(m); if (yaw != null) RIG.face(yaw, pitch); return RIG.mode; },
   camera() {
     camera.updateMatrixWorld();
     const f = camFrame || fightFrame();
@@ -1550,6 +2032,7 @@ if (navigator.webdriver || ['localhost', '127.0.0.1', '[::1]'].includes(location
   },
   render() { render(1 / 60); camFollow(0, true); render(0); renderHud(); },
   overview(x, z, span) { camOverride = span ? { x, z, span } : null; if (!span) { camera.far = 400; RIG.project(); } },
+  jobs: () => JOBSV.info(),      // the dungeon jobs' view (tools/dungeon-quests-check.mjs)
   closeModals() { for (const id of ['popup', 'death', 'confirm']) $('#' + id).classList.add('hidden'); G.popup = null; G.deathReport = null; },
   teleport(where, opts = {}) {
     if (typeof where === 'object') { G.hero.x = where.x; G.hero.z = where.z; return this.state(); }
@@ -1587,13 +2070,13 @@ if (navigator.webdriver || ['localhost', '127.0.0.1', '[::1]'].includes(location
   rating: () => G.storeRating(), setRock: i => G.setRock(i), walkThePath: () => G.walkThePath(),
   buy: id => G.buy(id), sell: i => G.sellToVendor(i), protect: i => G.toggleProtect(i), equip: (i, s) => G.equip(i, s), invite: o => G.invite(o || G.others[0]),
   panel(p, on = true) { if (on) openPanel(p); else closePanels([p]); if (p === 'fixture') { selFix = G.shop.fixtures.find(f => D.FIXTURES[f.type].slots)?.id; openPanel('fixture'); } renderPanels(true); },
-  selectRecipe(id) { selRecipe = id; renderPanels(true); },
+  selectRecipe(id) { selRecipe = id; craftPage = I.RECIPE[id]?.profession === 'cooking' ? 'cooking' : 'craft'; renderPanels(true); }, craftPage(id) { craftPage = id; renderPanels(true); }, fishView: () => FISHV.stats(),
   confirmYes() { $('#confirm-yes').click(); }, clickPrimary(id) { $(`#craft [data-prim="${id}"]`)?.click(); return !$('#confirm').classList.contains('hidden'); },
   setLevel: l => debugSetLevel(l),
   mount: () => G.mountUp(), mountState: () => G.mountState(), docks: () => G.dockList(), dock: () => G.dockHere(), ship: to => G.shipTo(to), debug: () => DEBUG,
   heal() { G.hero.hp = G.hero.maxHp; G.hero.res.cur = G.hero.res.max; },
   // character-art hooks: where a world point is on screen, the hero's model, the camera rig, a full set of gear of one rarity
-  project: (x, y, z) => toScreen(x, y, z), heroObj: () => objs.get('e' + G.hero?.id), objOf: key => objs.get(key), rig: RIG,
+  project: (x, y, z) => toScreen(x, y, z), heroObj: () => objs.get('e' + G.hero?.id), objOf: key => objs.get(key), rig: RIG, look: LOOK, fp: FP, pick: pickEntity, groundAt, walled, scene, cam: camera, renderer,
   dress(rarity = 'rare', level = G.char.level, slots) {
     for (const s of slots || I.slotsForClass(G.char.cls)) {
       const cg = I.CLASS_GEAR[G.char.cls], base = cg[s] ? cg[s][0] : I.ARMOR_SLOTS.includes(s) ? `${cg.armor}_${s}` : s.replace(/_\d$/, '');

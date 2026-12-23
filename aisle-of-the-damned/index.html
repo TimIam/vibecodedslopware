@@ -8,6 +8,9 @@
 <link rel="preload" href="assets/fonts/barlow500.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/site-nav.css">
 <link rel="stylesheet" href="css/game.css">
+<link rel="stylesheet" href="css/fishing.css">
+<link rel="stylesheet" href="css/cards.css">
+<link rel="stylesheet" href="css/social.css">
 <script type="importmap">
 { "imports": {
   "three": "/the-endgame-is-3d/vendor/three/build/three.module.js",
@@ -87,6 +90,7 @@
       <div class="uinfo"><div class="fname"></div><div class="bar hp"><i></i><span></span></div><div class="bar res"><i></i><span></span></div><div class="bar xp"><i></i></div></div>
     </div>
     <div id="me-auras" class="auras"></div>
+    <div id="combat-info"></div>
     <div id="party"></div>
     <div id="pvp-warning" role="status" hidden></div>
     <div id="pvp-nearby" role="group" aria-label="Nearby players" hidden></div>
@@ -113,10 +117,13 @@
     <div id="encounter" class="frame hidden"></div>
   </div>
   <div id="castbar" class="bar cast hidden"><i></i><span></span></div>
-  <div id="tracker"></div>
+  <div id="objectives">
+    <div id="tracker"></div>
+    <div id="camp-info"></div>
+  </div>
   <div id="topright">
     <div id="zone"></div>
-    <div class="mapring"><canvas id="compass" width="264" height="264"></canvas></div>
+    <div class="mapring"><canvas id="compass" width="264" height="264" role="button" tabindex="0" title="Open local map" aria-label="Open local map"></canvas></div>
     <div id="server"></div>
     <button id="debugchip" hidden title="Debug menu (F9)">DEBUG F9</button>
   </div>
@@ -132,6 +139,7 @@
       <button data-panel="quests" title="Quest log (L)"><i data-ico="quests"></i><kbd>L</kbd></button>
       <button data-panel="map" title="World map and travel (M)"><i data-ico="map"></i><kbd>M</kbd></button>
       <button data-panel="craft" title="Professions and crafting (K)"><i data-ico="craft"></i><kbd>K</kbd></button>
+      <button data-panel="party" title="Social: group, friends, syndicate (U)"><i data-ico="party"></i><kbd>U</kbd></button>
       <button data-panel="help" title="Keys (H)"><i data-ico="help"></i><kbd>H</kbd></button>
       <button data-panel="settings" title="Settings (O, or Esc)"><i data-ico="settings"></i><kbd>O</kbd></button>
     </div>
@@ -152,16 +160,40 @@
 <div id="panel-visit" class="panel hidden"><header><h3 id="visitname">Shop</h3><b class="x" title="Close">&times;</b></header><div id="visit"></div></div>
 <div id="panel-hire" class="panel hidden"><header><h3>Job board</h3><b class="x" title="Close">&times;</b></header><div id="hire"></div></div>
 <div id="panel-ledger" class="panel hidden"><header><h3>Ledger</h3><b class="x" title="Close">&times;</b></header><p class="hint">What customers' faces taught you.</p><div id="ledger"></div></div>
-<div id="panel-party" class="panel hidden"><header><h3>Guild hall: party board</h3><b class="x" title="Close">&times;</b></header><p class="hint">Groups of up to 6.</p><div id="partyboard"></div></div>
+<div id="panel-party" class="panel hidden"><header><h3>Social</h3><b class="x" title="Close">&times;</b></header><div id="partyboard"></div></div>
 <div id="panel-quests" class="panel hidden"><header><h3>Quest log</h3><b class="x" title="Close">&times;</b></header><p class="hint">Quests pay gold and goods; killing monsters is how you level.</p><div id="questlog"></div></div>
 <div id="panel-npc" class="panel hidden"><header><h3 id="npcname">Townsperson</h3><b class="x" title="Close">&times;</b></header><div id="npc"></div></div>
-<div id="panel-map" class="panel hidden"><header><h3>The Long Counter</h3><b class="x" title="Close">&times;</b></header><p class="hint">Click a neighbouring zone to travel (out of combat).</p><div id="worldmap"></div></div>
-<div id="panel-craft" class="panel hidden"><header><h3>Professions</h3><b class="x" title="Close">&times;</b></header><p class="hint">One primary craft at a time, any number of gathering skills.</p><div id="craft"></div></div>
+<div id="panel-map" class="panel hidden">
+  <header><h3>The Long Counter</h3><b class="x" title="Close">&times;</b></header>
+  <div class="map-switch" role="group" aria-label="Map view">
+    <button id="show-world" aria-controls="worldmap" aria-pressed="true">World</button>
+    <button id="show-local" aria-controls="localmap" aria-pressed="false">Local</button>
+    <span id="map-note">Click a neighbouring zone to travel out of combat.</span>
+  </div>
+  <div id="worldmap"></div>
+  <div id="cavemap" class="hidden"></div>
+  <div id="localmap" class="hidden">
+    <div class="local-chart">
+      <canvas width="1480" height="900" aria-label="Local terrain and explored areas"></canvas>
+      <div class="mapctl">
+        <button data-view="in" aria-label="Zoom in">+</button>
+        <button data-view="out" aria-label="Zoom out">−</button>
+        <button data-view="all" class="mc-home" title="Show the entire zone">All</button>
+      </div>
+      <div class="local-key"><span>● You</span><span>◆ Quest</span><span>■ Trader</span><span>▲ Camp</span><span>⚑ Waypoint</span></div>
+    </div>
+    <div class="local-tools"><span id="map-readout"></span>
+      <button data-view="clear" class="hidden">Clear flag</button>
+      <button data-view="home">Find me</button>
+    </div>
+  </div>
+</div>
+<div id="panel-craft" class="panel hidden"><header><h3>Professions</h3><b class="x" title="Close">&times;</b></header><p class="hint">One primary craft at a time, and any number of the rest: gathering, fishing, cooking.</p><div id="craft"></div></div>
 <div id="panel-dock" class="panel hidden"><header><h3 id="dockname">Loading Dock</h3><b class="x" title="Close">&times;</b></header><p class="hint">Overnight Shipping: you, a produce crate, the back of a van.</p><div id="dock"></div></div>
 <div id="panel-debug" class="panel hidden"><header><h3>Debug</h3><b class="x" title="Close">&times;</b></header><div id="debugbody"></div></div>
 <div id="panel-settings" class="panel hidden"><header><h3>Settings</h3><b class="x" title="Close">&times;</b></header><div id="settings"></div></div>
 <div id="panel-help" class="panel hidden"><header><h3>Keys</h3><b class="x" title="Close">&times;</b></header><div class="help">
-  <p><kbd>Click</kbd> ground to walk, a monster to attack, a door or NPC to use it. <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walks too.</p>
+  <p><kbd>Click</kbd> ground to walk, a monster to select it, a door or NPC to use it. <kbd>Right-click</kbd> a monster to attack it. <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walks too.</p>
   <p><kbd>1</kbd>-<kbd>6</kbd> skills (grey = learned at a later level). <kbd>Tab</kbd> nearest enemy. <kbd>E</kbd> use what you're next to. <kbd>X</kbd> rides a shopping trolley (faster; you fall off when hit).</p>
   <p><kbd>B</kbd> bag, <kbd>C</kbd> character, <kbd>L</kbd> quests, <kbd>M</kbd> map and travel, <kbd>K</kbd> professions and crafting, <kbd>O</kbd> settings, <kbd>Esc</kbd> close. <kbd>Enter</kbd> chats; <kbd>/</kbd> starts a command (try /help). Drag windows by their title bars. Walk up to herbs, ore and skinnable corpses and press <kbd>E</kbd> to gather.</p>
   <p>In your store: <kbd>R</kbd> rotates a fixture you're placing, right-click a fixture to sell it back.</p>

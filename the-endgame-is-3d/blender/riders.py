@@ -19,6 +19,8 @@ import sys
 from mathutils import Vector, Quaternion, Matrix
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import eyecap  # noqa: E402
 ROOT = os.path.dirname(HERE)
 ASSETS = os.path.join(ROOT, 'assets')
 FPS = 30
@@ -99,9 +101,9 @@ class Kit:
         self.parts.append(ob)
         return ob
 
-    def ball(self, c, r, m, bone, rot=(0, 0, 0), seg=(12, 8), flat=False):
+    def ball(self, c, r, m, bone, rot=(0, 0, 0), seg=(12, 8), flat=False, on=None):
         bm = bmesh.new()
-        bmesh.ops.create_uvsphere(bm, u_segments=seg[0], v_segments=seg[1], radius=1.0)
+        eyecap.unit(bm, seg, on)
         r = (r, r, r) if isinstance(r, (int, float)) else r
         M = Matrix.Translation(c) @ euler(rot) @ Matrix.Diagonal((r[0], r[1], r[2], 1))
         bmesh.ops.transform(bm, matrix=M, verts=bm.verts)
@@ -673,8 +675,8 @@ def build_horse():
     k.ball((5.0, 0, 5.08), (0.48, 0.44, 0.4), 'muzzle', 'head', seg=(10, 8))
     k.tube((3.95, 0, 6.33), (4.85, 0, 5.62), 0.16, 0.13, 'sock', 'head', seg=6, squash=(1.0, 0.35))
     for s in (1, -1):
-        k.ball((4.1, 0.5 * s, 6.05), (0.17, 0.12, 0.22), 'eye', 'head', seg=(8, 6))
-        k.ball((4.18, 0.58 * s, 6.12), 0.055, 'eye_hi', 'head', seg=(6, 4))
+        k.ball((4.1, 0.5 * s, 6.05), (0.17, 0.12, 0.22), 'eye', 'head', seg=(10, 7))
+        k.ball((4.1, 0.5 * s, 6.05), (0.17, 0.12, 0.22), 'eye_hi', 'head', on=((0.4, 0.8 * s, 0.5), 19))
         k.ball((5.32, 0.2 * s, 5.2), (0.07, 0.07, 0.06), 'hoof', 'head', seg=(6, 4))
         k.ball((3.55, 0.36 * s, 6.72), (0.16, 0.13, 0.36), 'fur', 'head', rot=(-14 * s, -8, 0), seg=(8, 6))
         k.ball((3.6, 0.36 * s, 6.74), (0.08, 0.08, 0.24), 'ear_in', 'head', rot=(-14 * s, -8, 0), seg=(6, 4))
@@ -809,8 +811,8 @@ def build_pet():
     k.ball((1.76, 0, 1.7), (0.32, 0.25, 0.22), 'fur_light', 'head', seg=(10, 6))   # snout
     k.ball((2.05, 0, 1.76), (0.11, 0.13, 0.1), 'nose', 'head', seg=(8, 6))
     for s in (1, -1):
-        k.ball((1.66, 0.27 * s, 2.0), (0.1, 0.13, 0.18), 'eye', 'head', seg=(8, 6))
-        k.ball((1.74, 0.3 * s, 2.07), 0.045, 'eye_hi', 'head', seg=(6, 4))
+        k.ball((1.66, 0.27 * s, 2.0), (0.1, 0.13, 0.18), 'eye', 'head', seg=(10, 7))
+        k.ball((1.66, 0.27 * s, 2.0), (0.1, 0.13, 0.18), 'eye_hi', 'head', on=((0.85, 0.2 * s, 0.45), 20))
         k.ball((1.0, 0.42 * s, 2.6), (0.15, 0.32, 0.4), 'fur', 'head', rot=(-22 * s, -10, 0), seg=(10, 6))
         k.ball((1.07, 0.42 * s, 2.62), (0.06, 0.22, 0.3), 'ear_in', 'head', rot=(-22 * s, -10, 0), seg=(8, 4))
     # short sturdy legs, dark socks and round paws
@@ -908,7 +910,8 @@ def build_voidwalker():
     k.ball((0.96, 0, 2.95), (0.38, 0.82, 0.46), 'void_dark', 'chest', seg=(12, 6))
     for s in (1, -1):
         k.ball((1.25, 0.34 * s, 3.0), (0.13, 0.25, 0.34), 'glow', 'chest', rot=(-18 * s, 0, 0), seg=(8, 6))
-        k.ball((1.36, 0.28 * s, 3.12), (0.06, 0.09, 0.09), 'glint', 'chest', seg=(6, 4))
+        k.ball((1.25, 0.34 * s, 3.0), (0.13, 0.25, 0.34), 'glint', 'chest', rot=(-18 * s, 0, 0),
+               on=((0.88, -0.1 * s, 0.4), 18))
     # the soft ember in its belly
     k.ball((1.02, 0, 1.75), (0.32, 0.55, 0.62), 'void_glow', bodyw, seg=(10, 6))
     # long drooping arms with heavy fists that nearly drag

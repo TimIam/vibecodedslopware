@@ -1,0 +1,8 @@
+# Driveway hoop. The board hangs in front of the pole (-Y), the ring in front of the board.
+base = bt(0.80,1.00,0.30,0.05) | cut(bb(0.44,0.30,0.12,0.03), at=(0,-0.22,0.29)) | move(0,0.10,0.15) | mat("srf_paint", color=(0.16,0.17,0.20))
+collar = cyl(0.15,0.14,segs=12) | bevel(sharp,0.02) | move(0,0,0.36) | mat("srf_paint", color=(0.13,0.14,0.16))
+pole = cyl(0.062,3.0,segs=12) | move(0,0,1.70) | mat("srf_paint", color=(0.33,0.37,0.43))
+board = bb(1.30,0.07,0.85,0.02) | move(0,-0.85,3.175) | mat("srf_paint", color=(0.90,0.90,0.86))
+frame = box(1.18,0.05,0.05) | move(0,-0.79,2.85) | add(box(1.18,0.05,0.05), at=(0,-0.79,3.50)) | add(box(0.05,0.05,0.70), at=(0.45,-0.79,3.175)) | add(box(0.05,0.05,0.70), at=(-0.45,-0.79,3.175)) | mat("srf_paint", color=(0.24,0.26,0.30))
+plate = bb(0.26,0.05,0.20,0.012) | move(0,-0.905,2.93) | mat("srf_paint", color=(0.82,0.32,0.08))
+rung = rodx(0.02,0.34,7) | move(0,0.02,0.24) | mat("srf_paint", color=(0.5,0.52,0.56))

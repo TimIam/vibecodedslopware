@@ -13,7 +13,7 @@ sections in this file are generated from `js/classes.js`, so the two match.
 | Bouncer | shield tank | plate | str, sta | stun, **snare** | Guards an ally, taunts, bashes casters |
 | Butcher | two-hand warrior | plate | str, sta | **snare** | Highest melee damage, charge, bleeds |
 | Shift Lead | heavy hybrid | plate | str, wis | **snare** | Chants for the group, small off-heal, yanks casters in |
-| Shoplifter | stealth rogue | leather | agi | stun | Stealth opener, backstab, poison, vanish, evasion |
+| Shoplifter | stealth rogue | leather | agi | stun | Stealth opener, Garrote, poison, vanish, evasion |
 | Stocker | ranged physical | leather | agi | snare | Throws cans and cases, crate turret, leaps back |
 | Hexer | caster nuker | cloth | int | snare | Curses, DoTs, a big 2 s bill |
 | Auditor | crowd control | cloth | int | **mez**, AoE mez, silence | Mez, AoE mez, interrupt |
@@ -137,6 +137,11 @@ level gating).
 
 ### Shoplifter (`shoplifter`)
 
+In open-world PvP, slot 2 hides you for 5 seconds on a 20-second cooldown, even during a fight.
+Slot 1 switches from Garrote (16 damage from any angle) to Backstab (24 damage within 3 m in
+the 120° rear arc). Both share a 6-second cooldown. A failed attempt leaves you hidden.
+Slot 5 uses Box Cutters. These field abilities are available from level 1 outside safe areas.
+
 *Hoodie up, cameras dodged. Strikes from stealth, poisons the stock, and is gone before security turns around.*
 
 - **Role:** rogue, stealth, melee  ·  **Armor:** leather  ·  **Primary stats:** agi  ·  **Weapons:** main_hand (dagger), off_hand (dagger)
@@ -146,7 +151,8 @@ level gating).
 
 | Lvl | Skill | Cost | CD | Cast | Range | What it does |
 |---:|---|---:|---:|---:|---:|---|
-| 1 | **Backstab** | 40 | 3 s | instant | 3 m | Blade between the ribs. 50% more damage to a stunned or mezzed target. |
+| 1 | **Garrote** | 40 | 3 s | instant | 3 m | Strike from any angle. Deals 50% more damage to stunned or mesmerized targets. Becomes Backstab in stealth. |
+| Stealth | **Backstab** | 40 | 3 s | instant | 3 m | Uses Garrote’s key and cooldown. Strike inside the 120° rear arc for 50% extra damage and leave stealth. A failed approach costs nothing. |
 | 3 | **Five-Finger Discount** | — | 6 s | instant | self | Enter stealth (out of combat only). Move at 85% speed, unseen beyond 2 m. |
 | 6 | **Sucker Punch** | 30 | — | instant | 4 m | Opener from stealth: damage and a 4 s stun. |
 | 10 | **Expired Goods** | 25 | 10 s | instant | 3 m | Poison (magic): 15 damage a second for 12 s, and the target receives 40% less healing. |
@@ -156,8 +162,8 @@ level gating).
 **Talents** (3 branches):
 
 - **Sticky Fingers:** *Light Step* — Stealth speed 95%. · *Blind Spot* — Stealth detection range against you -0.5 m. · *Inside Job* — Sucker Punch stun +0.5 s. · *Grab and Go* — Lost in the Crowd cooldown -10 s. · *Heist* — Capstone: Lost in the Crowd also drops the target's DR on your stun by one step.
-- **Tampered Stock:** *Past Due* — Expired Goods +2 damage per tick. · *Mold* — Expired Goods healing reduction 50%. · *Cross-Contamination* — Backstab refreshes Expired Goods. · *Recall Notice* — Poisoned targets move 10% slower. · *Food Poisoning* — Capstone: Expired Goods spreads to one nearby enemy when it ends.
-- **Street Smarts:** *Quick Hands* — Box Cutters attack interval -0.1 s. · *Slip Away* — Dodge the Clerk also breaks snares. · *Ankle Breaker* — Backstab energy cost -5. · *Hard Target* — +5% max HP. · *Untouchable* — Capstone: Dodge the Clerk also dodges 30% of spells.
+- **Tampered Stock:** *Past Due* — Expired Goods +2 damage per tick. · *Mold* — Expired Goods healing reduction 50%. · *Cross-Contamination* — Garrote refreshes Expired Goods. · *Recall Notice* — Poisoned targets move 10% slower. · *Food Poisoning* — Capstone: Expired Goods spreads to one nearby enemy when it ends.
+- **Street Smarts:** *Quick Hands* — Box Cutters attack interval -0.1 s. · *Slip Away* — Dodge the Clerk also breaks snares. · *Ankle Breaker* — Garrote energy cost -5. · *Hard Target* — +5% max HP. · *Untouchable* — Capstone: Dodge the Clerk also dodges 30% of spells.
 
 ### Stocker (`stocker`)
 

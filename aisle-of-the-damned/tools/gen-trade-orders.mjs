@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Writes the data block of supabase/migrations/20261221160000_aotd_trade_orders.sql from js/items.js: the Trade Stock
-// suppliers sell (use 'stock'), the Trade Order crates (use 'trade') and their recipes. tools/backend-trade.mjs fails
+// suppliers sell (use 'stock'), the Trade Order crates (use 'trade') and their recipes, except cooking's, which came
+// later (tools/gen-fishing-cooking.mjs). tools/backend-trade.mjs fails
 // when the block is stale.
 //   node aisle-of-the-damned/tools/gen-trade-orders.mjs          rewrite the block
 //   node aisle-of-the-damned/tools/gen-trade-orders.mjs --check  exit 1 if it differs
@@ -13,9 +14,9 @@ const BEGIN = '-- BEGIN GENERATED TRADE ORDERS', END = '-- END GENERATED TRADE O
 const q = s => (s == null ? 'null' : `'${String(s).replace(/'/g, "''")}'`);
 
 export function tradeRows() {
-  const defs = Object.values(I.MATERIALS).filter(m => m.use === 'stock' || m.use === 'trade')
+  const defs = Object.values(I.MATERIALS).filter(m => m.use === 'stock' || (m.use === 'trade' && !m.id.startsWith('trade_cooking_')))
     .map(m => [m.id, m.name, 'material', m.fair, m.tier, m.source, m.use, I.STACK_MAX.mat]);
-  const recipes = I.RECIPES.filter(r => r.trade).map(r => [r.id, r.profession, r.name, r.level, r.reqSkill, 'trade', null, r.output.id,
+  const recipes = I.RECIPES.filter(r => r.trade && !I.isCooking(r)).map(r => [r.id, r.profession, r.name, r.level, r.reqSkill, 'trade', null, r.output.id,
     JSON.stringify(r.mats), r.yields || 1, r.mats.reduce((s, m) => s + I.MATERIALS[m.id].fair * m.qty, 0)]);
   return { defs, recipes };
 }

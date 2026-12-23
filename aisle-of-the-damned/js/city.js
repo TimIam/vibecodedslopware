@@ -319,7 +319,7 @@ function brindlemarket() {
   civ({ id: 'cellar', kind: 'cellar', label: 'Founders\' Stall trapdoor: The Root Cellar (dungeon, level 5)', x: -20, z: 24, door: [-20, 25.5], model: 'bld_cellar_hatch' });
   civ({ id: 'duel', kind: 'duel', label: 'Duel Post (PvP test fight)', x: 20, z: 24, door: [20, 25.5], model: 'fix_sign_price', pvpOnly: true });
   civ({ id: 'bank', kind: 'bank', label: 'The Counting House (bank)', x: -24, z: -48, w: 22, d: 16, model: 'town_guildhall' });
-  civ({ id: 'guild', kind: 'guild', label: 'Guild Hall (party board)', x: 24, z: -48, w: 18, d: 16, model: 'town_guildhall' });
+  civ({ id: 'guild', kind: 'guild', label: 'Guild Hall (groups and syndicates)', x: 24, z: -48, w: 18, d: 16, model: 'town_guildhall' });
   civ({ id: 'smithy', kind: 'smithy', label: 'Smithy (professions, crafting, supplies)', x: -56, z: -13, w: 12, d: 11, model: 'town_smithy' });
   civ({ id: 'inn', kind: 'inn', label: 'The Wandering Aisle (inn: rest)', x: 24, z: 54, w: 14, d: 16, rot: -Math.PI / 2, model: 'town_store' });
   // the market stalls round the square, facing the fountain

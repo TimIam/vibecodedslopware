@@ -1,12 +1,14 @@
 // Ground streaming. A zone's ground is cut into CHUNK-metre tiles (js/scale.js); only the tiles within VIEW_R of
 // the camera's focus exist, the nearest first, built a slice at a time so no frame waits on them.
 //
-//   const tiles = createTiles({ renderer, quality: () => 'high' });
+//   const tiles = createTiles({ renderer, quality: () => 'high', surface: () => 'high' });
 //   const ctx = tiles.context(key, () => ({ spec, heightAt, waterMat, dress: { big, small }, dispose }))
 //                                       one per zone layout (and quality): cached, rebuilt deterministically
 //   tiles.activate(ctx, group)          the zone on screen; tiles.deactivate() before the scene changes
 //   tiles.update(focus, hero)           every frame: choose, build, install, evict, feed the near layer
 //   tiles.prepare(ctx, x, z)            build the arrival tiles of a zone you are walking toward (idle time)
+//   tiles.redress(ctx)                  take the plants off its tiles and let them grow back (the settings changed)
+//   tiles.forget(ctx)                   drop every other cached zone
 //   tiles.idle() / tiles.stats()        for tools: nothing queued or in flight; per-frame cost
 //
 // A tile: its mesh (full detail near the focus, half far away, with skirts), its own paint and splat (today's px
@@ -15,9 +17,11 @@
 // come from the worker (scenery-worker.js) when there is one; everything else is a generator here that yields
 // often, run by pump() within a per-frame budget. Every step is timed (stats().maxStep).
 import * as THREE from 'three';
-import { CHUNK, VIEW_R } from './scale.js';
+import { CHUNK, VIEW_R, PLAZA_R } from './scale.js';
 import { tileRange, tileGeometry, tileImages, maskSamplers, tileMaterial, tileMeshes, windowTexture, makeRelief } from './scenery-ground.js';
 import { bakeJob, bakePost, bakeAvailable } from './scenery-bake.js';
+import { setSurfaceQuality } from './surfaces.js';
+import { setSquare } from './scenery-detail.js';
 
 export const NEAR_R = 96;               // a tile closer than this to the focus gets full detail and the small scatter
 const IN_FLIGHT = 2;
@@ -32,7 +36,16 @@ const now = () => performance.now();
 // distance from (x, z) to a tile's square (0 inside)
 const rectDist = (t, x, z) => Math.hypot(Math.max(t.x0 - x, 0, x - t.x0 - CHUNK), Math.max(t.z0 - z, 0, z - t.z0 - CHUNK));
 
-export function createTiles({ renderer, quality }) {
+// the square in the middle of the place on show: whose town it is, how wide, and where its streets come in
+function squareOf(ctx) {
+  const { zone, city: town } = ctx.extra || {}, c = town || zone?.cityLayout || null, s = c?.squares?.find(q => Math.hypot(q.x, q.z) < 0.5);
+  const R = s ? s.r || Math.min(s.hw, s.hd) : PLAZA_R - 0.3, lanes = [];
+  for (const { pts } of (c ? c.streets : zone?.roads) || []) for (const p of [pts[0], pts[pts.length - 1]]) if (Math.hypot(p[0], p[1]) < R * 1.45 && Math.hypot(p[0], p[1]) > 4) lanes.push([+p[0].toFixed(1), +p[1].toFixed(1)]);
+  if (!c) for (const e of zone?.exits || []) if (lanes.length < 6) lanes.push([+(e.x / 20).toFixed(1), +(e.z / 20).toFixed(1)]);
+  lanes.sort((a, b) => Math.atan2(a[1], a[0]) - Math.atan2(b[1], b[0]));
+  return { style: c?.race || (c ? 'market' : 'hub'), R, lanes, seed: ctx.spec.seed || 0 };
+}
+export function createTiles({ renderer, quality, surface }) {
   const ctxs = new Map();               // key -> ctx, least recently used first
   let active = null, frame = 0, inflight = 0, taskSerial = 0;
   const tasks = [];                     // { tile, kind, pri, it }
@@ -60,7 +73,23 @@ export function createTiles({ renderer, quality }) {
     ctxs.delete(ctx.key);
     ctx.dispose?.();
   }
+  function forget(keep) { for (const c of [...ctxs.values()]) if (c !== keep) dropContext(c); }
+  // Everything a dressing pass put on a tile comes off; the ground, its water and its paving stay. update() dresses it
+  // again (the tiles under the hero in that same frame). A tile still being dressed by prepare() is simply made again.
+  function redress(ctx) {
+    for (const t of [...ctx.tiles.values()]) {
+      if (!t.big && !t.small) continue;
+      if (t.queued.has('install')) { dispose(t); continue; }
+      for (let i = tasks.length - 1; i >= 0; i--) if (tasks[i].tile === t && (tasks[i].kind === 'big' || tasks[i].kind === 'small')) { t.queued.delete(tasks[i].kind); tasks.splice(i, 1); }
+      for (const o of t.root.children.filter(o => o !== t.mesh && o !== t.water && !o.userData.ground)) {
+        o.removeFromParent();
+        o.traverse(m => { if (m.isInstancedMesh || m.isBatchedMesh) m.dispose(); const i = m.geometry ? t.own.indexOf(m.geometry) : -1; if (i >= 0) { t.own.splice(i, 1); m.geometry.dispose(); } });
+      }
+      t.big = t.small = false; t.free = t.pools = t.contacts = null; t.poolMesh = null; t.dressN = 0;
+    }
+  }
   function activate(ctx, group) {
+    if (!ctx.spec.simple) setSquare(squareOf(ctx));
     active = ctx; ctx.group = group; wantKey = ''; hx.on = false;
     ctxs.delete(ctx.key); ctxs.set(ctx.key, ctx);
   }
@@ -221,8 +250,9 @@ export function createTiles({ renderer, quality }) {
   }
   let seen = 0;                          // how far the camera itself sees from the focus (an overview sees a lot)
   const viewR = () => Math.max(L().view, seen + 24);
-  function update(focus, hero, sees = 0) {
+  function update(focus, hero, sees = 0, close = focus) {      // close: where the ground is seen from near by (scenery-detail.js uNear), if that is not the focus: from the ground the focus lies far ahead
     frame++;
+    setSurfaceQuality(surface());      // the models' surfaces step down with everything else
     if (Math.abs(sees - seen) > 8) { seen = sees; wantKey = ''; }
     let spent = 0;
     if (active) {
@@ -249,15 +279,15 @@ export function createTiles({ renderer, quality }) {
         evict();
       }
       for (const w of want) { const t = tileOf(active, w.tx, w.tz); attach(t); advance(t, w.d); }
-      nearBlock();
     }
     spent += pump(L().budget);
+    if (active) nearBlock(close);              // after pump(): a paint it has just replaced is gone, and drawing with it would upload it again for good
     stats.lastFrame = spent; if (spent > stats.maxFrame) stats.maxFrame = spent;
   }
   // feed the near layer the 2 x 2 tiles round the focus
-  function nearBlock() {
+  function nearBlock(at) {
     const N = active.near; if (!N) return;
-    const bx = Math.floor((fx.x - CHUNK / 2) / CHUNK), bz = Math.floor((fx.z - CHUNK / 2) / CHUNK);
+    const bx = Math.floor((at.x - CHUNK / 2) / CHUNK), bz = Math.floor((at.z - CHUNK / 2) / CHUNK);
     N.block.value.set(bx * CHUNK, bz * CHUNK, CHUNK);
     for (let i = 0; i < 4; i++) {
       const t = active.tiles.get((bx + (i & 1)) + ',' + (bz + (i >> 1)));
@@ -306,7 +336,7 @@ export function createTiles({ renderer, quality }) {
     return n;
   }
   return {
-    context, activate, deactivate, update, prepare,
+    context, activate, deactivate, update, prepare, redress, forget,
     get active() { return active; },
     heightAt: (x, z) => active ? active.heightAt(x, z) : 0,
     // tools: is everything the view wants built and nothing in flight?

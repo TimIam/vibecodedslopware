@@ -9,6 +9,7 @@ import math
 import numpy as np
 from mathutils import Vector
 
+import eyecap
 from . import body as BODY
 from .coat import lerp, smooth01, tint, noise3, MID
 from .sdf import Ell, Grid, chain, to_mesh
@@ -36,18 +37,19 @@ def install(T, BD):
         hx, vy = q @ hx, q @ vy
         v, f = T.uv_sphere(E, (R, R, R), 12, 8)
         T.add_part(v, f, 'sclera', HEAD, (0.5, 0.36, 0.3))
-        C = E + look * 0.16 * R
-        v, f = T.uv_sphere(C, (0.9 * R,) * 3, 14, 9)
+
+        # iris, pupil and catch-light lie on the ball as clean circles (blender/eyecap.py)
+        def on(d, deg, lift, role, col=1.0, rings=2, seg=16):
+            v, f = eyecap.cap(d, deg, seg, rings, lift)
+            T.add_part([E + p * R for p in v], f, role, HEAD, col, fix_winding=False)
 
         def iris(i, co):
-            a = math.degrees(math.acos(max(-1, min(1, (co - C).normalized().dot(look)))))
-            k = lerp(1.0, 0.36, smooth01(34, 52, a)) * lerp(0.72, 1.0, smooth01(8, 30, a))
+            a = math.degrees(math.acos(max(-1, min(1, (co - E).normalized().dot(look)))))
+            k = lerp(1.0, 0.36, smooth01(32, 44, a)) * lerp(0.72, 1.0, smooth01(10, 28, a))
             return (k, k * 0.96, k * 0.9)
-        T.add_part(v, f, 'eye', HEAD, iris)
-        v, f = T.uv_sphere(E + look * 0.67 * R, (0.42 * R,) * 3, 10, 6)
-        T.add_part(v, f, 'pupil', HEAD)
-        v, f = T.uv_sphere(E + (look * 1.0 + vy * 0.34 + hx * 0.2 * sy) * R, (0.1 * R,) * 3, 6, 4)
-        T.add_part(v, f, 'glint', HEAD)
+        on(look, 45, 1.02, 'eye', iris, 5)
+        on(look, 20, 1.04, 'pupil')
+        on(look + vy * 0.17 + hx * 0.15 * sy, 5.5, 1.055, 'glint', rings=1, seg=10)
         # the lids: a shell round the ball with an almond opening
         NA = 20
         A_, BU, BL = math.radians(50), math.radians(12), math.radians(23)

@@ -53,6 +53,7 @@ export const RULES = Object.freeze({
   pvpDropBonus: Math.round((I.PVP.dropMult - 1) * 1000) / 1000, lootWindowSecs: 600, maxDropsPerClaim: 12,
   maxGearLevelOver: 3, maxMatsPerDrop: 4, maxGoodsPerDrop: 10,
   maxCharsPerServer: 4, maxStaff: 8, maxFixtures: MAX_FIXTURES, goldCap: 1e12,   // fixtures: shop.js MAX_FIXTURES (the SQL's place_fixture cap)
+  fishCastSecs: I.FISHING.castSecs,                         // Fishing (20261221200000_aotd_fishing_cooking.sql): one catch per castSecs
   tradeSecs: I.TRADE.secs,                                  // Trade Orders (20261221160000_aotd_trade_orders.sql): one per TRADE.secs
   mycoPickSecs: 4, mycoRareExtra: I.MYCO_CLASSES.rare.extra,  // Mycology (20261221130000_aotd_mycology.sql): one pick per 4 s; rare kinds need more skill
 });
@@ -181,6 +182,7 @@ export function fromServer(si) {
   }
   if (si.kind === 'material') return { ...I.makeMat(si.def, si.qty), db: si.id, fair: si.fair, container: si.container, slot_index: si.slot };
   if (si.kind === 'goods') return { type: 'good', id: si.def, name: si.name, qty: si.qty, fair: si.fair, rarity: si.rarity, db: si.id, container: si.container, slot_index: si.slot };
+  if (I.DISHES[si.def]) return { ...I.makeDish(si.def, si.qty), db: si.id, fair: si.fair, container: si.container, slot_index: si.slot };   // no quality, no crafter: every one alike
   return { type: 'consumable', id: si.def, name: si.name, level: si.level, quality: si.quality, crafter: si.crafter, potency: si.potency,
     crafted: true, effect: I.CONSUMABLES[si.def]?.effect, stat: I.CONSUMABLES[si.def]?.stat || null,
     qty: si.qty, rarity: si.rarity, fair: si.fair, db: si.id, container: si.container, slot_index: si.slot };
@@ -196,12 +198,14 @@ export function fairValue(si) {
   if (si.kind === 'gear') return I.fairPrice({ type: 'gear', base: si.base, level: si.level, rarity: si.rarity, quality: si.quality || undefined, stats: si.stats || {} });
   if (si.kind === 'material') return Math.max(1, (I.MATERIALS[si.def]?.fair ?? 1) * qty);
   if (si.kind === 'goods') return Math.max(1, (GOODS[si.def]?.fair ?? 1) * qty);
+  if (I.DISHES[si.def]) return Math.max(1, I.DISHES[si.def].fair * qty);
   const r = I.RECIPE[`alchemist:${si.def}:${si.level}`];
   const cost = r ? r.mats.reduce((s, m) => s + I.MATERIALS[m.id].fair * m.qty, 0) : 1;
   return qty * Math.max(2, Math.round(cost * 0.75 * (si.quality ? I.QUALITY[si.quality].mult : 1)));
 }
 // A Trade Order crate (items.js TRADE) sells at its full price; everything else at vendor_rate.
-export const vendorValue = si => Math.max(1, Math.round(fairValue(si) * (si.kind === 'material' && I.MATERIALS[si.def]?.use === 'trade' ? 1 : RULES.vendorRate)));
+// A Hearthfolk seller gets Born Haggler on top (not on crates), as game.js vendorPrice and the SQL do it.
+export const vendorValue = (si, race) => { const crate = si.kind === 'material' && I.MATERIALS[si.def]?.use === 'trade', v = Math.max(1, Math.round(fairValue(si) * (crate ? 1 : RULES.vendorRate))); return race === 'hearthfolk' && !crate ? Math.max(1, Math.round(v * 16 / 15)) : v; };
 
 // ---------------------------------------------------------------------------------------------------
 // The client.
@@ -247,10 +251,12 @@ function api(call, extra) {
     unequipItem: (c, gearSlot) => call('unequip_item', { p_character: c, p_gear_slot: gearSlot }),
     setProtectedSlots: (c, slots) => call('set_protected_slots', { p_character: c, p_slots: slots }),
     setGoodsSlot: (c, slot = null) => call('set_goods_slot', { p_character: c, p_slot: slot }),
+    catchFish: (c, tier, water) => call('catch_fish', { p_character: c, p_tier: tier, p_water: water }),
     useConsumable: (c, item) => call('use_consumable', { p_character: c, p_item: item }),
     giveItem: (c, item, to) => call('give_item', { p_character: c, p_item: item, p_to: to }),
     sellToVendor: (c, item) => call('sell_to_vendor', { p_character: c, p_item: item }),
     buySupplies: (c, def, qty) => call('buy_supplies', { p_character: c, p_def: def, p_qty: qty }),
+    buyMarket: (c, stand, key) => call('buy_market', { p_character: c, p_stand: stand, p_key: key }),
     // drops: items.js / data.js items (converted here) or claim_loot drops
     claimLoot: (c, drops, gold = 0, xp = 0) => call('claim_loot', { p_character: c, p_drops: drops.map(d => (d.type ? toDrop(d) : d)).filter(Boolean), p_gold: gold, p_xp: xp }),
     learnProfession: (c, prof) => call('learn_profession', { p_character: c, p_prof: prof }),
@@ -348,8 +354,8 @@ async function onlineNet(cfg) {
       headers: { apikey: cfg.key, ...(token ? { authorization: `Bearer ${token}` } : {}), 'content-type': 'application/json',
                  'content-profile': 'aotd', 'accept-profile': 'aotd', accept: 'application/json' },
       body: JSON.stringify(args),
-      // Never block combat updates indefinitely on a lost response.
-      ...(fn.startsWith('field_') && globalThis.AbortSignal?.timeout ? { signal: AbortSignal.timeout(3600) } : {}),
+      // Never wait for ever on a lost response, and in combat not for long.
+      ...(globalThis.AbortSignal?.timeout ? { signal: AbortSignal.timeout(fn.startsWith('field_') ? 3600 : 20000) } : {}),
     });
     const text = await res.text();
     let body = null; try { body = text ? JSON.parse(text) : null; } catch { body = text; }
@@ -388,10 +394,36 @@ async function onlineNet(cfg) {
   return api(call, {
     mode: 'online',
     supabase: sb,
+    // Read the signed-in player's roster without joining a server or reserving a seat.
+    async characterRoster() {
+      const { data: { session } } = await sb.auth.getSession();
+      if (!session) throw new Error('Sign in to load your characters.');
+      const query = sb.schema('aotd').from('characters')
+        .select('id,name,race,class,level,gold,zone,server_id,servers!inner(name,ruleset)').eq('user_id', session.user.id);
+      if (globalThis.AbortSignal?.timeout) query.abortSignal(AbortSignal.timeout(5000));
+      const { data, error } = await query;
+      if (error) throw error;
+      return data.map(c => ({ serverCharacterId: c.id, serverId: c.server_id, server: c.servers.name, ruleset: c.servers.ruleset,
+        name: c.name, race: c.race, cls: c.class, level: c.level, gold: c.gold, zone: c.zone }));
+    },
+    deleteCharacter: (id, name) => call('delete_character', { p_character: id, p_confirm_name: name }),
     fieldCombat: (c, action, target = null, id = null) => call('field_combat', { p_character: c, p_action: action, p_target: target, p_id: id }),
     // gate: the property or civic id of the door walked through into a room (shop, visit, dungeon, duel)
     fieldHeartbeat: (c, zone, x, z, warned, move, points = [], gate = null) => call('field_path',
       { p_character: c, p_zone: zone, p_x: x, p_z: z, p_warned: warned, p_move: move || null, p_points: points, ...(gate ? { p_gate: gate } : {}) }),
+    // playing together (20261222190000_aotd_social.sql; js/social.js): one read, and what changes it
+    mySocial: c => call('my_social', { p_character: c }),
+    declineInvite: (c, group) => call('decline_invite', { p_character: c, p_group: group }),
+    passLead: (c, target) => call('pass_lead', { p_character: c, p_target: target }),
+    setContact: (c, name, kind = null) => call('set_contact', { p_character: c, p_name: name, p_kind: kind }),
+    sendChat: (c, chan, text, to = null) => call('send_chat', { p_character: c, p_chan: chan, p_text: text, p_to: to }),
+    foundSyndicate: (c, name, tag) => call('found_syndicate', { p_character: c, p_name: name, p_tag: tag }),
+    syndicateInvite: (c, target) => call('syndicate_invite', { p_character: c, p_target: target }),
+    syndicateAnswer: (c, id, accept) => call('syndicate_answer', { p_character: c, p_syndicate: id, p_accept: accept }),
+    syndicateLeave: (c, target = null) => call('syndicate_leave', { p_character: c, p_target: target }),
+    syndicateRank: (c, target, rank) => call('syndicate_rank', { p_character: c, p_target: target, p_rank: rank }),
+    syndicateNotice: (c, text) => call('syndicate_notice', { p_character: c, p_text: text }),
+    syndicateBank: (c, amount) => call('syndicate_bank', { p_character: c, p_amount: amount }),
     buyAtPrice: (buyer, listing, price) => call('buy_at_price', { p_buyer: buyer, p_listing: listing, p_price: price }),
     // The victim authorizes this particular killer before reportKill can transfer any loot.
     confirmDefeat: (victim, killer) => call('confirm_defeat', { p_victim: victim, p_killer: killer }),
@@ -417,6 +449,7 @@ async function onlineNet(cfg) {
         headers: { apikey: cfg.key, authorization: `Bearer ${token}`, 'content-type': 'application/json',
                    'content-profile': 'aotd', 'accept-profile': 'aotd', prefer: 'return=representation' },
         body: JSON.stringify(rot == null ? { x, y } : { x, y, rot }),
+        ...(globalThis.AbortSignal?.timeout ? { signal: AbortSignal.timeout(20000) } : {}),
       });
       const body = await res.json().catch(() => null);
       if (!res.ok) throw new NetError(res.status, String(body?.message ?? `HTTP ${res.status}`), body?.code);
@@ -426,6 +459,7 @@ async function onlineNet(cfg) {
     openServerChannel: (serverId, me) => topicChannel(`aotd:server:${serverId}`, me),
     openHouseChannel: (houseId, me) => topicChannel(`aotd:house:${houseId}`, me),
     openGroupChannel: (groupId, me) => topicChannel(`aotd:group:${groupId}`, me),
+    openMyChannel: (characterId, me) => topicChannel(`aotd:char:${characterId}`, me),      // private: only its owner may read it
   });
 }
 
@@ -535,28 +569,31 @@ export function offlineNet(storage) {
     if (looter) i.looted_by = looter;
     W.items[i.id] = i; return i;
   };
-  const defOf = id => GOODS[id] ? { kind: 'goods', name: GOODS[id].name, max: stackMax('goods') } : I.MATERIALS[id] ? { kind: 'material', name: I.MATERIALS[id].name, max: maxQtyOf('material', id) } : null;
+  const defOf = id => GOODS[id] ? { kind: 'goods', name: GOODS[id].name, max: stackMax('goods') } : I.MATERIALS[id] ? { kind: 'material', name: I.MATERIALS[id].name, max: maxQtyOf('material', id) }
+    : I.DISHES[id] ? { kind: 'consumable', name: I.DISHES[id].name, max: stackMax('consumable'), row: { level: I.DISHES[id].level, potency: I.DISHES[id].base, quality: null } } : null;
   // Mycology's secrets: item id -> the real kind of an unidentified mushroom. Never part of an item row, so no
   // read (itemJson, list_shop, load_character) can show it; only identify_mushroom and inspect_mushroom look.
   const spores = () => (W.spores ||= {});
   const mycoReq = def => I.identifySkill(def);
+  // Returns the row the (first of the) things went to, as aotd.give_row does: the stack it topped up, or the new row.
   const giveStack = (owner, def, qty) => {
     const d = defOf(def) || fail(400, 'unknown item ' + def);
-    let left = qty;
+    let left = qty, into = null;
     // a stack is only topped up by the same kind of thing from the same looter (looted goods never blend into bought ones)
     for (const i of items().filter(i => i.owner_id === owner && i.container === 'bag' && i.def === def && !i.quality && i.rarity === 'common' && i.qty < d.max && (i.looted_by || null) === looter).sort((a, b) => a.slot - b.slot)) {
-      const add = Math.min(left, d.max - i.qty); i.qty += add; left -= add; if (!left) break;
+      const add = Math.min(left, d.max - i.qty); i.qty += add; left -= add; into ||= i; if (!left) break;
     }
     while (left > 0) {
       const slot = freeSlot(owner); if (slot == null) fail(409, 'your bag is full');
       const add = Math.min(left, d.max);
-      const i = { id: ++W.seq, kind: d.kind, def, name: d.name, level: 1, rarity: 'common', qty: add, stats: {}, owner_id: owner, container: 'bag', slot };
+      const i = { id: ++W.seq, kind: d.kind, def, name: d.name, level: 1, rarity: 'common', qty: add, stats: {}, ...d.row, owner_id: owner, container: 'bag', slot };
       if (looter) i.looted_by = looter;
-      W.items[i.id] = i; left -= add;
+      W.items[i.id] = i; left -= add; into ||= i;
     }
+    return into;
   };
   const takeStack = (owner, def, qty) => {
-    const have = items().filter(i => i.owner_id === owner && i.def === def && ['bag', 'bank'].includes(i.container)).sort((a, b) => a.qty - b.qty);
+    const have = items().filter(i => i.owner_id === owner && i.def === def && ['bag', 'bank'].includes(i.container)).sort((a, b) => a.qty - b.qty || (a.container < b.container ? -1 : a.container > b.container ? 1 : 0) || a.slot - b.slot);      // the SQL's order: qty, container, slot
     if (have.reduce((s, i) => s + i.qty, 0) < qty) fail(409, `you need ${qty} x ${defOf(def)?.name || def}`);
     let left = qty;
     for (const i of have) { if (!left) break; const t = Math.min(left, i.qty); if (t === i.qty) delete W.items[i.id]; else i.qty -= t; left -= t; }
@@ -716,7 +753,7 @@ export function offlineNet(storage) {
     sell_to_vendor({ p_character, p_item }) {
       const c = mine(p_character); const i = W.items[p_item];
       if (!i || i.owner_id !== c.id || i.container !== 'bag') fail(404, 'that item is not in your bag');
-      const pay = vendorValue(i); delete W.items[i.id]; c.gold = Math.min(c.gold + pay, RULES.goldCap);
+      const pay = vendorValue(i, c.race); delete W.items[i.id]; c.gold = Math.min(c.gold + pay, RULES.goldCap);
       W.sales.push({ id: ++W.seq, kind: 'vendor', seller_id: c.id, item: i.name, qty: i.qty, value: fairValue(i), price: pay, paid: pay, at: now() });
       return { paid: pay, gold: c.gold };
     },
@@ -754,8 +791,9 @@ export function offlineNet(storage) {
             const id = d.id || d.def; const m = I.MATERIALS[id];
             const qty = Math.min(Math.max(d.qty | 0 || 1, 1), d.kind === 'goods' ? RULES.maxGoodsPerDrop : RULES.maxMatsPerDrop);
             if (d.kind === 'goods' ? !GOODS[id] : !m) why = 'unknown item';
-            else if (m && (m.source === 'vendor' || m.use === 'reagent')) why = 'that does not drop';
+            else if (m && (['vendor', 'craft'].includes(m.source) || m.use === 'reagent')) why = 'that does not drop';
             else if (m && ['forage', 'mycology'].includes(m.source)) why = 'mushrooms are picked (pick_mushroom), not looted';
+            else if (m && m.source === 'fishing') why = 'fish are caught (catch_fish), not looted';
             else if (m && (m.tier || 0) > I.tierOf(c.level) + 1) why = 'too high a tier';
             else if (m && ['herbalism', 'mining', 'skinning'].includes(m.source) && (skill(c.id, m.source) ?? -1) < I.gatherSkill(Math.max(1, m.tier))) why = `needs ${m.source} ${I.gatherSkill(Math.max(1, m.tier))}`;
             if (!why) {
@@ -786,15 +824,15 @@ export function offlineNet(storage) {
       if (s < r.reqSkill) fail(409, `needs skill ${r.reqSkill}`);
       if (r.trade && now() - ((W.tradeAt ||= {})[c.id] || 0) < RULES.tradeSecs * 1000) fail(429, 'still filling the last order');
       for (const m of r.mats) takeStack(c.id, m.id, m.qty);
-      const crafter = { name: c.name, primary: r.profession, primarySkill: s };
+      const cooking = I.isCooking(r);         // no quality, and a gathering skill: 0..300 with the gathering skill-up
+      const crafter = cooking ? { name: c.name, secondary: { cooking: s } } : { name: c.name, primary: r.profession, primarySkill: s };
       const out = I.craft(r, crafter, Math.random, { forClass: p_for_class || undefined });
       if (!out.ok) fail(409, out.reason);
-      W.profs[c.id][r.profession] = crafter.primarySkill;
+      W.profs[c.id][r.profession] = cooking ? crafter.secondary.cooking : crafter.primarySkill;
       let made;
-      if (r.trade) {
-        giveStack(c.id, r.output.id, r.yields || 1);
-        W.tradeAt[c.id] = now();
-        made = items().filter(i => i.owner_id === c.id && i.container === 'bag' && i.def === r.output.id).sort((a, b) => b.id - a.id)[0];
+      if (r.trade || cooking) {               // a crate or a dish: onto its stack, or a new one
+        made = giveStack(c.id, r.output.id, r.yields || 1);
+        if (r.trade) W.tradeAt[c.id] = now();
       } else if (out.item.type === 'gear') {
         const d = toDrop(out.item);
         made = giveGear(c.id, { ...d, quality: out.quality, crafter: c.name.slice(0, 24) });
@@ -819,6 +857,26 @@ export function offlineNet(storage) {
       for (const m of out.mats) { giveStack(c.id, m.id, m.qty); mats[m.id] = (mats[m.id] || 0) + m.qty; }
       if (out.skillUp && s < RULES.gatherSkillMax) W.profs[c.id].salvaging = s + 1;
       return { mats, skill: W.profs[c.id].salvaging };
+    },
+    // One cast reeled in on the bite: the catch is rolled here (items.js fishOdds) and is the angler's own loot. The
+    // free slot is asked for before the roll, whatever the roll would stack onto (see the SQL for why).
+    catch_fish({ p_character, p_tier, p_water }) {
+      const c = mine(p_character); const s = skill(c.id, 'fishing');
+      if (!present(c.id)) fail(409, 'join the server first');
+      if (s == null) fail(409, 'learn fishing first');
+      if (!(Number.isInteger(p_tier) && p_tier >= 1 && p_tier <= 5)) fail(400, 'no such water');
+      const req = I.gatherSkill(p_tier);
+      if (s < req) fail(409, `needs fishing ${req}`);
+      if (p_tier > I.tierOf(c.level) + 1) fail(409, 'that water is too wild for you');
+      const casts = (W.fishAt ||= {});
+      if (now() - (casts[c.id] || 0) < RULES.fishCastSecs * 1000) fail(429, 'your line is still out');
+      if (freeSlot(c.id) == null) fail(409, 'your bag is full');
+      const out = I.catchFish({ tier: p_tier, water: p_water, skill: s, rng: Math.random });
+      let i;
+      looter = c.id; try { i = giveStack(c.id, out.mat.id, 1); } finally { looter = null; }
+      casts[c.id] = now();
+      if (out.skillUp) W.profs[c.id].fishing = Math.min(RULES.gatherSkillMax, s + 1);
+      return { item: itemJson(i), def: out.mat.id, cls: out.cls, skill: W.profs[c.id].fishing, skill_up: W.profs[c.id].fishing > s };
     },
     // Anyone picks: the kind is rolled here and kept in the secrets, the item is the same for everyone.
     pick_mushroom({ p_character, p_tier }) {
@@ -1230,7 +1288,7 @@ export function offlineNet(storage) {
   // one thing that has stood on its shelf for over a week (the Best Before chain buys the oldest stock).
   const BOTS = [['Grizelda', 'tuskling', 'butcher', 14], ['Pip', 'glimmerfae', 'greeter', 6], ['Cogsworth', 'brassborn', 'stocker', 22], ['Sella', 'mosskin', 'hexer', 9]];
   const OLD_STOCK_DAYS = 9;
-  const BOT_STOCK = { goods: ['bat_wings', 'mushroom_caps', 'slime_jelly'], consumable: 4, cloth: 2, gear: 1, mushrooms: 2, level: 7, skill: 250 };
+  const BOT_STOCK = { goods: ['bat_wings', 'mushroom_caps', 'slime_jelly'], consumable: 4, cloth: 2, gear: 1, mushrooms: 2, fish: 2, dishes: 1, level: 7, skill: 250 };
   // The bots' buildings in Brindlemarket: each keeps its store on Merchant Row; Grizelda also has a small shop
   // listed for sale to players and Cogsworth a market stall to let (so both player-to-player deals exist offline).
   const BOT_PLOTS = (() => {
@@ -1283,7 +1341,7 @@ export function offlineNet(storage) {
       };
       const gearRow = (it, quality) => ({ ...toDrop(it), quality: quality ?? null, crafter: quality ? name : null });
       for (const g of BOT_STOCK.goods) if (!listed().some(x => x.i.def === g)) shelve({ kind: 'goods', def: g, name: GOODS[g].name, qty: 3 }, 'goods');
-      for (let k = listed().filter(x => x.i.kind === 'consumable').length; k < BOT_STOCK.consumable; k++) {
+      for (let k = listed().filter(x => x.i.kind === 'consumable' && !I.DISHES[x.i.def]).length; k < BOT_STOCK.consumable; k++) {
         const out = craft('alchemist', r => r.output.kind === 'consumable'); if (!out) break;
         if (!shelve({ kind: 'consumable', def: out.item.id, name: out.item.name, level: BOT_STOCK.level, rarity: out.item.rarity, qty: 1, quality: out.quality, crafter: name, potency: out.item.potency }, 'goods')) break;
       }
@@ -1298,6 +1356,16 @@ export function offlineNet(storage) {
       for (let k = listed().filter(x => x.i.def === I.UNIDENTIFIED).length; k < BOT_STOCK.mushrooms; k++) {
         if (!shelve({ kind: 'material', def: I.UNIDENTIFIED, name: I.MATERIALS[I.UNIDENTIFIED].name, looted_by: c.id }, 'goods', 1 + Math.random())) break;
         spores()[W.seq - 1] = I.rollMushroomKind(I.tierOf(level), Math.random);    // shelve made the item (seq - 1), then its listing
+      }
+      // the catch of the day and something to eat, from the shopkeeper's own level band
+      const tier = I.tierOf(level), dishes = Object.values(I.DISHES).filter(d => d.tier === tier);
+      for (let k = listed().filter(x => I.isFish(x.i.def)).length; k < BOT_STOCK.fish; k++) {
+        const def = I.fishOf(tier, k % 2 ? 'lake' : 'river');
+        if (!shelve({ kind: 'material', def, name: I.MATERIALS[def].name, qty: 2, looted_by: c.id }, 'goods')) break;
+      }
+      for (let k = listed().filter(x => I.DISHES[x.i.def]).length; k < BOT_STOCK.dishes; k++) {
+        const d = dishes[Math.floor(Math.random() * dishes.length)];
+        if (!shelve({ kind: 'consumable', def: d.id, name: d.name, ...defOf(d.id).row }, 'goods')) break;
       }
       if (!listed().some(x => x.l.price >= fairValue(x.i) * 1.5)) {       // the tourist shelf: one thing well over fair
         const x = listed().find(y => y.i.kind === 'goods');

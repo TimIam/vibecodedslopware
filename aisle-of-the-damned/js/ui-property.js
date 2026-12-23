@@ -10,6 +10,7 @@ import * as City from './city.js';
 import * as Prop from './property.js';
 import * as Home from './home.js';
 import { PROPERTY, propertyTax } from './economy.js';
+import { menuIcon } from './ui-icons.js';
 
 let G = null, num = n => String(n), panel = null, page = null, current = null, busy = false, filter = { tier: 'all', want: 'any' };
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -44,8 +45,8 @@ export function init(opts) {
   const bar = document.querySelector('#menubar .micro');
   if (bar && !bar.querySelector('[data-prop]')) {
     const b = document.createElement('button');
-    b.dataset.prop = '1'; b.title = 'Property: your store, your buildings, what is for sale (P)'; b.innerHTML = '<i class="prop-ico">&#8962;</i><kbd>P</kbd>';
-    b.onclick = () => togglePage();
+    b.dataset.prop = '1'; b.title = 'Property: your store, your buildings, what is for sale (P)'; b.innerHTML = `<i>${menuIcon('property')}</i><kbd>P</kbd>`;
+    b.addEventListener('click', ev => { ev.stopImmediatePropagation(); togglePage(); });      // first in line: main.js gives every menu key an onclick for its own windows
     bar.insertBefore(b, bar.querySelector('[data-panel="help"]'));
   }
   addEventListener('keydown', ev => {
@@ -100,6 +101,8 @@ function renderBuilding() {
     ...(v.mine && Prop.dueText(v) ? [['You', `${Prop.dueText(v)}${v.unpaid_days ? ` (${v.unpaid_days} day${v.unpaid_days > 1 ? 's' : ''} unpaid)` : ''}`]] : []),
   ];
   const acts = [];
+  const counter = G.publicCounter(v.id);
+  if (counter) acts.push(btn('browse',v.id,`Enter ${esc(counter.role.toLowerCase())}'s shop`,{cls:'gold'}));
   if (!owner && !home && v.for_rent) acts.push(btn('rent', v.id, `Rent: ${g(v.rent)} a day`, { disabled: gold < v.rent, title: G.store ? 'Your store moves here (the building you are in now is given up)' : 'Your store opens here; the first day is paid now' }));
   if (!owner && v.for_sale) acts.push(btn('buy', v.id, `Buy: ${g(v.sale_price)}`, { disabled: gold < v.sale_price, cls: 'gold', title: G.store && !tenant ? 'You keep your store where it is; move it in from here when you like' : 'Your store moves in' }));
   if (v.hasShop && !home) acts.push(btn('visit', v.id, `Visit the shop`));
@@ -165,6 +168,9 @@ async function act(what, id, el) {
   const run = async fn => { busy = true; try { await fn(); } finally { busy = false; sig = ''; renderBuilding(); if (!page.classList.contains('hidden')) renderPage(); } };
   switch (what) {
     case 'show': openBuilding(id); break;
+    case 'browse':
+      if (G.browseBuilding(id)) { panel.classList.add('hidden'); page.classList.add('hidden'); }
+      break;
     case 'rent': return run(() => G.property.rent(id));
     case 'buy': if (confirm(`Buy ${v.name} for ${v.sale_price} gold?`)) return run(() => G.property.buy(id)); break;
     case 'visit': panel.classList.add('hidden'); return G.property.visit(id);

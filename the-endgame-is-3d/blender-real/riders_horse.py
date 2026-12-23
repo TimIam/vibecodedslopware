@@ -150,7 +150,7 @@ def build_horse():
         ep = head_pt(0.50, 90 - 66 * s, -0.035)
         k.ball(ep, (0.085, 0.07, 0.085), 'eye', 'head', seg=(6, 4), cull=False)
         k.ball(ep + HU * 0.075 + HT * -0.01, (0.15, 0.085, 0.07), 'fur', 'head', rot=(0, 47, 0), seg=(6, 4), soft='body')
-        k.ball(ep + V((0.03, 0.06 * s, 0.035)), 0.022, 'eye_hi', 'head', seg=(4, 3), cull=False)
+        k.ball(ep, (0.085, 0.07, 0.085), 'eye_hi', 'head', on=((0.35, 0.8 * s, 0.42), 14), cull=False)
         # nostrils: dark commas on the front corners of the nose
         k.ball(head_pt(1.86, 90 - 52 * s, -0.005), (0.075, 0.05, 0.10), 'nostril', 'head', rot=(0, 47, 18 * s), seg=(6, 4),
                cull=False)

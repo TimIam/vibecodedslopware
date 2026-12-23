@@ -4,11 +4,10 @@
 // planks). No DOM beyond canvas: the worker (scenery-worker.js) runs the same painting and meshing code.
 // Module workers do not inherit the document's import map. Use the same module URL.
 import * as THREE from '../../the-endgame-is-3d/vendor/three/build/three.module.js';
-import { bakeTile, replaceTile } from './scenery-bake.js';
 import { waterField, lakeRadius } from './water.js';
 import { rng } from './rng.js';
 import { CHUNK } from './scale.js';
-import { groundMaterial, paveDetail } from './scenery-detail.js';
+import { groundMaterial, paveSurface, paveSimple, PAVE } from './scenery-detail.js';
 
 export const PAD = 44;                       // how far the scenery runs past the playable square
 
@@ -26,134 +25,8 @@ const hex = c => new THREE.Color(c);
 const rgba = (c, a) => { const k = hex(c); return `rgba(${Math.round(k.r * 255)},${Math.round(k.g * 255)},${Math.round(k.b * 255)},${a})`; };
 function canvas(w, h) { if (typeof document === 'undefined') return new OffscreenCanvas(w, h); const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
 
-// ---------------------------------------------------------------- shared tiling textures (made once)
-let shared = null;
-function tex(c, repeat = true, srgb = true) {
-  const t = new THREE.CanvasTexture(c);
-  if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter;
-  return t;
-}
-// draw fn at (x, y) and at its wrapped copies, so a texture tiles
-function wrapDraw(ctx, S, x, y, rad, fn) { for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) { if (x + ox + rad < 0 || x + ox - rad > S || y + oy + rad < 0 || y + oy - rad > S) continue; fn(x + ox, y + oy); } }
-
-function makeDetail() {
-  // grey, mean ~0.5: soft blotches + short brush strokes. Multiplied over the painted map (x2).
-  const S = 512, c = canvas(S, S), g = c.getContext('2d'), r = rng(4242);
-  g.fillStyle = '#808080'; g.fillRect(0, 0, S, S);
-  for (let i = 0; i < 900; i++) {
-    const x = r() * S, y = r() * S, rad = 6 + r() * 26, v = r() < 0.5 ? 255 : 0, a = 0.03 + r() * 0.05;
-    wrapDraw(g, S, x, y, rad, (px, py) => { const gr = g.createRadialGradient(px, py, 0, px, py, rad); gr.addColorStop(0, `rgba(${v},${v},${v},${a})`); gr.addColorStop(1, `rgba(${v},${v},${v},0)`); g.fillStyle = gr; g.fillRect(px - rad, py - rad, rad * 2, rad * 2); });
-  }
-  g.lineCap = 'round';
-  for (let i = 0; i < 5200; i++) {
-    const x = r() * S, y = r() * S, l = 2 + r() * 7, a = r() * Math.PI, v = r() < 0.55 ? 255 : 0;
-    g.strokeStyle = `rgba(${v},${v},${v},${0.05 + r() * 0.1})`; g.lineWidth = 0.8 + r() * 1.6;
-    wrapDraw(g, S, x, y, l, (px, py) => { g.beginPath(); g.moveTo(px, py); g.lineTo(px + Math.cos(a) * l, py + Math.sin(a) * l * 0.6 - l * 0.5); g.stroke(); });
-  }
-  return c;
-}
-// height canvas -> tangent-space normal map
-function normalFrom(c, strength = 2.2) {
-  const S = c.width, src = c.getContext('2d').getImageData(0, 0, S, S).data, out = canvas(S, S), g = out.getContext('2d'), img = g.createImageData(S, S);
-  const H = (x, y) => src[(((y + S) % S) * S + ((x + S) % S)) * 4] / 255;
-  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-    const dx = (H(x + 1, y) - H(x - 1, y)) * strength, dy = (H(x, y + 1) - H(x, y - 1)) * strength, l = Math.hypot(dx, dy, 1), i = (y * S + x) * 4;
-    img.data[i] = (-dx / l * 0.5 + 0.5) * 255; img.data[i + 1] = (dy / l * 0.5 + 0.5) * 255; img.data[i + 2] = (1 / l * 0.5 + 0.5) * 255; img.data[i + 3] = 255;
-  }
-  g.putImageData(img, 0, 0);
-  return out;
-}
-function stonesTile(kind, preview = false) {
-  // cobble: small rounded stones; pave: big flagstones (some split in two, some cracked). Returns [albedo canvas, height canvas].
-  const S = 1024, res = preview ? 128 : S, c = canvas(res, res), g = c.getContext('2d'), h = canvas(res, res), hg = h.getContext('2d'), r = rng(kind === 'cobble' ? 77 : 99), cob = kind === 'cobble';
-  if (preview) { g.scale(res / S, res / S); hg.scale(res / S, res / S); }
-  g.fillStyle = cob ? '#42382c' : '#463f35'; g.fillRect(0, 0, S, S); hg.fillStyle = '#181818'; hg.fillRect(0, 0, S, S);
-  for (let i = 0; i < (preview ? 250 : 16000); i++) { const v = r() < 0.5 ? 255 : 0; g.fillStyle = `rgba(${v},${v},${v},${0.04 + r() * 0.08})`; g.fillRect(r() * S, r() * S, 1 + r() * 3, 1 + r() * 3); }   // grit in the joints
-  const n = cob ? 11 : 5, cell = S / n;
-  const cols = cob ? ['#948268', '#a08d70', '#84745c', '#8c7c66', '#a89274', '#786a56', '#8e775c', '#9a8a78', '#7e7466'] : ['#8a8170', '#958b78', '#7b7364', '#847c6c', '#8f8066', '#9a907e'];
-  const rr = (ctx, x, y, w, hh, rad) => { ctx.beginPath(); ctx.moveTo(x + rad, y); ctx.arcTo(x + w, y, x + w, y + hh, rad); ctx.arcTo(x + w, y + hh, x, y + hh, rad); ctx.arcTo(x, y + hh, x, y, rad); ctx.arcTo(x, y, x + w, y, rad); ctx.closePath(); };
-  const stone = (x, y, w, hh) => {
-    const col = cols[Math.floor(r() * cols.length)], rad = cob ? Math.min(w, hh) * (0.26 + r() * 0.14) : cell * (0.04 + r() * 0.05), hv = 150 + Math.floor(r() * 90), rot = (r() - 0.5) * (cob ? 0.16 : 0.03);
-    const pits = Array.from({ length: cob ? 2 + Math.floor(r() * 3) : 5 + Math.floor(r() * 6) }, () => [r(), r(), 1 + r() * (cob ? 2.5 : 4), r() < 0.6]);
-    const crack = !cob && r() < 0.34 ? [r(), r() < 0.5, (r() - 0.5) * 0.5] : cob && r() < 0.1 ? [r(), r() < 0.5, (r() - 0.5) * 0.6] : null, lichen = r() < (cob ? 0.12 : 0.2) ? [r(), r(), 6 + r() * (cob ? 10 : 26)] : null;
-    wrapDraw(g, S, x + w / 2, y + hh / 2, cell * 1.2, (px, py) => {
-      g.save(); g.translate(px, py); g.rotate(rot); const X = -w / 2, Y = -hh / 2;
-      g.fillStyle = 'rgba(0,0,0,0.35)'; rr(g, X + 2.5, Y + 3.5, w, hh, rad); g.fill();                              // the joint's shadow
-      g.fillStyle = col; rr(g, X, Y, w, hh, rad); g.fill();
-      g.save(); rr(g, X, Y, w, hh, rad); g.clip();
-      const gr = g.createLinearGradient(X, Y, X + w * 0.7, Y + hh); gr.addColorStop(0, 'rgba(255,250,235,0.2)'); gr.addColorStop(0.5, 'rgba(255,255,255,0)'); gr.addColorStop(1, 'rgba(0,0,10,0.24)'); g.fillStyle = gr; g.fillRect(X, Y, w, hh);
-      if (cob) { const rg = g.createRadialGradient(-w * 0.12, -hh * 0.14, 0, 0, 0, Math.max(w, hh) * 0.62); rg.addColorStop(0, 'rgba(255,255,255,0.13)'); rg.addColorStop(0.6, 'rgba(255,255,255,0)'); rg.addColorStop(1, 'rgba(0,0,0,0.22)'); g.fillStyle = rg; g.fillRect(X, Y, w, hh); }
-      for (const [u, v, pr, dark] of pits) { g.fillStyle = dark ? 'rgba(20,14,8,0.4)' : 'rgba(255,250,240,0.22)'; g.beginPath(); g.ellipse(X + u * w, Y + v * hh, pr * 1.3, pr, u * 3, 0, 6.3); g.fill(); }
-      if (lichen) { const lg = g.createRadialGradient(X + lichen[0] * w, Y + lichen[1] * hh, 0, X + lichen[0] * w, Y + lichen[1] * hh, lichen[2]); lg.addColorStop(0, 'rgba(150,160,96,0.4)'); lg.addColorStop(1, 'rgba(150,160,96,0)'); g.fillStyle = lg; g.fillRect(X, Y, w, hh); }
-      if (crack) { g.strokeStyle = 'rgba(22,16,10,0.7)'; g.lineWidth = cob ? 1.3 : 2; g.beginPath(); let cx = crack[1] ? X + crack[0] * w : X, cy = crack[1] ? Y : Y + crack[0] * hh; g.moveTo(cx, cy); for (let q = 0; q < 7; q++) { cx += crack[1] ? (Math.sin(q * 2.3 + crack[0] * 9) * 0.1 + crack[2] * 0.25) * w : w / 6; cy += crack[1] ? hh / 6 : (Math.sin(q * 2.3 + crack[0] * 9) * 0.1 + crack[2] * 0.25) * hh; g.lineTo(cx, cy); } g.stroke(); }
-      g.restore();
-      g.strokeStyle = 'rgba(255,246,226,0.2)'; g.lineWidth = 2; rr(g, X + 1, Y + 1, w - 2, hh - 2, rad); g.stroke();                        // worn, paler rim
-      g.restore();
-    });
-    wrapDraw(hg, S, x + w / 2, y + hh / 2, cell * 1.2, (px, py) => {
-      hg.save(); hg.translate(px, py); hg.rotate(rot);
-      if (cob) { const rg = hg.createRadialGradient(0, 0, 0, 0, 0, Math.max(w, hh) * 0.58); rg.addColorStop(0, `rgb(${hv},${hv},${hv})`); rg.addColorStop(0.7, `rgb(${hv - 26},${hv - 26},${hv - 26})`); rg.addColorStop(1, `rgb(${hv - 84},${hv - 84},${hv - 84})`); hg.fillStyle = rg; }
-      else hg.fillStyle = `rgb(${hv},${hv},${hv})`;
-      rr(hg, -w / 2 + 2, -hh / 2 + 2, w - 4, hh - 4, rad); hg.fill();
-      for (const [u, v, pr, dark] of pits) if (dark) { hg.fillStyle = 'rgba(0,0,0,0.5)'; hg.beginPath(); hg.ellipse(-w / 2 + u * w, -hh / 2 + v * hh, pr * 1.3, pr, 0, 0, 6.3); hg.fill(); }
-      hg.restore();
-    });
-  };
-  for (let j = 0; j < n; j++) {
-    const off = (j % 2) * cell * 0.5;
-    for (let i = 0; i < n; i++) {
-      const gap = cob ? 7 : 8, jx = (r() - 0.5) * cell * 0.1, jy = (r() - 0.5) * cell * 0.1;
-      const w = cell - gap - r() * cell * 0.08, hh = cell - gap - r() * cell * 0.08, x = i * cell + off + gap / 2 + jx, y = j * cell + gap / 2 + jy;
-      if (!cob && r() < 0.3) { const t = 0.38 + r() * 0.24; if (r() < 0.5) { stone(x, y, w * t - gap / 2, hh); stone(x + w * t + gap / 2, y, w * (1 - t) - gap / 2, hh); } else { stone(x, y, w, hh * t - gap / 2); stone(x, y + hh * t + gap / 2, w, hh * (1 - t) - gap / 2); } }
-      else stone(x, y, w, hh);
-    }
-  }
-  // moss and dirt gathered in the joints, fine grain over everything
-  for (let i = 0; i < (cob ? 900 : 500); i++) { const x = r() * S, y = r() * S, rad = 3 + r() * 9; const gr = g.createRadialGradient(x, y, 0, x, y, rad); const moss = r() < 0.45; gr.addColorStop(0, moss ? 'rgba(86,110,58,0.3)' : 'rgba(40,30,20,0.26)'); gr.addColorStop(1, 'rgba(60,70,40,0)'); g.fillStyle = gr; g.fillRect(x - rad, y - rad, rad * 2, rad * 2); }
-  for (let i = 0; i < (preview ? 140 : 9000); i++) { const x = r() * S, y = r() * S, v = r() < 0.5 ? 255 : 0; g.fillStyle = `rgba(${v},${v},${v},${0.03 + r() * 0.06})`; g.fillRect(x, y, 1 + r() * 2.5, 1 + r() * 2.5); }
-  return [c, h];
-}
-function asphaltTile() {
-  const S = 512, c = canvas(S, S), g = c.getContext('2d'), h = canvas(S, S), hg = h.getContext('2d'), r = rng(555);
-  g.fillStyle = '#5a5b60'; g.fillRect(0, 0, S, S); hg.fillStyle = '#808080'; hg.fillRect(0, 0, S, S);
-  for (let i = 0; i < 9000; i++) { const x = r() * S, y = r() * S, v = r() < 0.5 ? 255 : 0, a = 0.03 + r() * 0.07, s = 1 + r() * 2; g.fillStyle = `rgba(${v},${v},${v},${a})`; g.fillRect(x, y, s, s); hg.fillStyle = `rgba(${v},${v},${v},${a * 2})`; hg.fillRect(x, y, s, s); }
-  g.strokeStyle = 'rgba(20,20,24,0.5)'; g.lineWidth = 1.2; hg.strokeStyle = 'rgba(0,0,0,0.8)'; hg.lineWidth = 2;
-  for (let i = 0; i < 9; i++) { let x = r() * S, y = r() * S; g.beginPath(); hg.beginPath(); g.moveTo(x, y); hg.moveTo(x, y); for (let k = 0; k < 9; k++) { x += (r() - 0.5) * 50; y += (r() - 0.5) * 50; g.lineTo(x, y); hg.lineTo(x, y); } g.stroke(); hg.stroke(); }
-  return [c, h];
-}
-function plankTile() {
-  const S = 512, c = canvas(S, S), g = c.getContext('2d'), h = canvas(S, S), hg = h.getContext('2d'), r = rng(321);
-  const n = 8, w = S / n, cols = ['#9a7248', '#a67c50', '#8c6640', '#b08656', '#946c44'];
-  for (let i = 0; i < n; i++) {
-    g.fillStyle = cols[Math.floor(r() * cols.length)]; g.fillRect(i * w, 0, w, S); const hv = 140 + Math.floor(r() * 80); hg.fillStyle = `rgb(${hv},${hv},${hv})`; hg.fillRect(i * w, 0, w, S);
-    g.fillStyle = 'rgba(40,24,12,0.75)'; g.fillRect(i * w, 0, 3, S); hg.fillStyle = '#101010'; hg.fillRect(i * w, 0, 4, S);
-    const cut = r() * S; g.fillRect(i * w, cut, w, 3); hg.fillRect(i * w, cut, w, 3);
-    for (let k = 0; k < 26; k++) { const y = r() * S; g.fillStyle = `rgba(${r() < 0.5 ? 255 : 0},${r() < 0.5 ? 240 : 0},200,0.05)`; g.fillRect(i * w + 4 + r() * (w - 12), y, 2, 30 + r() * 80); }
-  }
-  return [c, h];
-}
-const strengths = { cobble: 3.4, pave: 3, asphalt: 1.4, plank: 2.4 };
-export function makePavingImages(kind, preview = false) {
-  const [color, height] = kind === 'asphalt' ? asphaltTile() : kind === 'plank' ? plankTile() : stonesTile(kind, preview);
-  return [color, normalFrom(height, strengths[kind])];
-}
-export function sharedTextures() {
-  if (shared) return shared;
-  shared = {};
-  for (const kind of Object.keys(strengths)) {
-    Object.defineProperty(shared, kind, { configurable: true, get() {
-      const baking = (kind === 'cobble' || kind === 'pave') && bakeTile('paving', kind, 1024, images =>
-        replaceTile(shared[kind], images || makePavingImages(kind)));
-      const [color, normal] = makePavingImages(kind, baking);
-      const tile = { map: tex(color), normal: tex(normal, true, false) };
-      Object.defineProperty(shared, kind, { value: tile });
-      return tile;
-    } });
-  }
-  return shared;
-}
+// scenery-worker.js still imports this; the paving tiles are painted beforehand (tools/art/surfaces.ground.js)
+export const makePavingImages = () => [];
 
 // ---------------------------------------------------------------- sizes, tiles and per-cell randomness
 // The ground is streamed in CHUNK-metre tiles (scenery-tiles.js). Everything a tile draws comes from world space:
@@ -597,42 +470,85 @@ export function windowTexture(image, srgb = true) {
 }
 
 const waterMats = [];
+// The camera is orthographic, so every point of the water is seen at the same angle: what makes it look like water is
+// how each wave tilts. Four sliding layers of noise give the slope, and the slope gives the sky's reflection, the sun
+// on the crests and the light on the bed.
 export function waterMaterial(colors, frozen = false) {
   const m = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false,
-    uniforms: { uTime: { value: 0 }, uShallow: { value: hex(colors[0]) }, uDeep: { value: hex(colors[1]) }, uFoam: { value: hex(colors[2]) }, uLight: { value: new THREE.Color(1, 1, 1) }, uSun: { value: new THREE.Color(1, 1, 1) }, uFrozen: { value: frozen ? 1 : 0 } },
-    vertexShader: /* glsl */`attribute float aDepth; varying float vD; varying vec3 vW; void main(){ vD = aDepth; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    uniforms: { uTime: { value: 0 }, uShallow: { value: hex(colors[0]) }, uDeep: { value: hex(colors[1]) }, uFoam: { value: hex(colors[2]) }, uLight: { value: new THREE.Color(1, 1, 1) }, uSun: { value: new THREE.Color(1, 1, 1) }, uSunDir: { value: new THREE.Vector3(0.4, 0.8, 0.3) }, uHaze: { value: new THREE.Vector4(0, 0, 0, 1e6) }, uHazeTo: { value: 2e6 }, uFrozen: { value: frozen ? 1 : 0 } },
+    vertexShader: /* glsl */`attribute float aDepth; varying float vD, vFar; varying vec3 vW; void main(){ vD = aDepth; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vec4 v = viewMatrix * w; vFar = -v.z; gl_Position = projectionMatrix * v; }`,
     fragmentShader: /* glsl */`
-      precision highp float; varying float vD; varying vec3 vW; uniform float uTime, uFrozen; uniform vec3 uShallow, uDeep, uFoam, uLight, uSun;
-      float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-      float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+      precision highp float; varying float vD, vFar; varying vec3 vW; uniform vec4 uHaze; uniform float uHazeTo; uniform float uTime, uFrozen; uniform vec3 uShallow, uDeep, uFoam, uLight, uSun, uSunDir;
+      float h(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+      // noise with its slope: x the value, yz the derivatives
+      vec3 nd(vec2 p){
+        vec2 i = floor(p), f = p - i, u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0), du = 30.0 * f * f * (f * (f - 2.0) + 1.0);
+        float a = h(i), b = h(i + vec2(1, 0)), c = h(i + vec2(0, 1)), d = h(i + vec2(1, 1)), k = a - b - c + d;
+        return vec3(a + (b - a) * u.x + (c - a) * u.y + k * u.x * u.y, du * (vec2(b - a, c - a) + k * u.yx));
+      }
+      float n(vec2 p){ return nd(p).x; }
+      float fall(float a, float b, float x){ return 1.0 - smoothstep(a, b, x); }
+      const mat2 R1 = mat2(0.8, 0.6, -0.6, 0.8), R2 = mat2(0.28, -0.96, 0.96, 0.28);
       void main(){
         vec2 p = vW.xz; float t = uTime * (1.0 - uFrozen);
-        float w1 = n(p * 0.55 + vec2(t * 0.22, t * 0.13)), w2 = n(p * 1.7 - vec2(t * 0.31, -t * 0.2));
-        float wave = w1 * 0.65 + w2 * 0.35;
-        vec3 col = mix(uShallow, uDeep, smoothstep(0.0, 0.85, vD + (wave - 0.5) * 0.18));
-        col *= 0.92 + 0.16 * n(p * 0.13 + 7.0);                                              // slow drifts of lighter and darker water
-        // light dancing on the bed in the shallows: two sliding ridge patterns crossed
-        float c1 = abs(n(p * 1.9 + vec2(t * 0.35, -t * 0.22)) - 0.5), c2 = abs(n(p * 2.3 - vec2(t * 0.27, t * 0.31) + 4.0) - 0.5);
-        float caustic = smoothstep(0.07, 0.0, c1 * c2 * 6.0) * smoothstep(0.75, 0.08, vD) * (1.0 - uFrozen);
-        float glint = smoothstep(0.86, 0.9, n(p * 5.3 + vec2(t * 0.6, t * 0.4)) * 0.62 + n(p * 9.7 - vec2(t * 0.3, t * 0.5)) * 0.42) * smoothstep(0.12, 0.5, vD);
-        float foamLine = smoothstep(0.2, 0.0, vD) * step(0.0005, vD);
-        float lap = smoothstep(0.5, 0.9, sin(vD * 34.0 - t * 1.7 + wave * 5.0) * 0.5 + 0.5) * smoothstep(0.42, 0.06, vD) * (1.0 - uFrozen * 0.7);
-        float foam = clamp(foamLine * (0.55 + wave * 0.6) + lap * 0.55, 0.0, 1.0);
-        col = col * (0.6 + wave * 0.5) * uLight + uSun * (glint * 0.38 + caustic * 0.2);
+        vec3 A = nd(p * 0.42 + vec2(t * 0.20, t * 0.12));
+        vec2 pb = R1 * p * vec2(1.0, 1.5) * 0.95 - vec2(t * 0.34, t * 0.1); vec3 B = nd(pb);
+        vec2 pc = R2 * p * vec2(1.0, 1.7) * 2.1 + vec2(t * 0.42, -t * 0.3); vec3 C = nd(pc);
+        vec3 D = nd(p * 4.6 + A.x * 1.5 - vec2(t * 0.5, t * 0.75));
+        float wave = A.x * 0.5 + B.x * 0.32 + C.x * 0.18;
+        float calm = smoothstep(0.0, 0.35, vD);                                              // waves die against the bank
+        vec2 slope = (A.yz * 0.09 + (B.yz * vec2(1.0, 1.5)) * R1 * 0.095 + (C.yz * vec2(1.0, 1.7)) * R2 * 0.07 + D.yz * 0.036) * mix(0.45, 1.0, calm);
+        vec3 N = normalize(vec3(-slope.x, 1.0, -slope.y)), V = isOrthographic ? normalize(vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2])) : normalize(cameraPosition - vW);
+        if (!isOrthographic) { float flat_ = smoothstep(10.0, 90.0, vFar); N = normalize(mix(N, vec3(0.0, 1.0, 0.0), flat_ * 0.85)); }      // far off, ripples are smaller than a pixel
+
+        // the water itself: colour drinks in with depth, and the backs of waves let light through
+        float drift = n(p * 0.09 + 7.0), deep = 1.0 - exp(-3.6 * max(0.0, vD + (wave - 0.5) * 0.14));
+        vec3 body = mix(uShallow, uDeep, deep * (0.8 + 0.2 * drift));
+        body += uShallow * (0.22 * smoothstep(0.45, 0.85, wave) * deep + 0.10 * (drift - 0.4));
+        vec3 col = body * (0.82 + 0.3 * wave) * uLight;
+
+        // the sky on it: pale low down, bluer overhead, with soft clouds sliding by
+        vec3 R = reflect(-V, N); float tilt = 1.0 - clamp(dot(N, V), 0.0, 1.0);
+        float cloud = smoothstep(0.42, 0.78, n(p * 0.06 + R.xz * 1.4 + vec2(uTime * 0.035, 0.0)) * 0.7 + 0.3 * n(p * 0.15 + R.xz * 2.2 - uTime * 0.03));
+        vec3 sky = mix(mix(uShallow, uFoam, 0.45), uFoam, clamp(1.15 - R.y, 0.0, 1.0) * 0.7 + cloud * 0.5) * uLight * clamp(0.3 + 2.2 * dot(uShallow, vec3(0.3, 0.6, 0.1)), 0.4, 1.0);   // murky water under a murky sky
+        if (!isOrthographic) sky = mix(uHaze.rgb, uHaze.rgb * vec3(0.42, 0.66, 1.0), smoothstep(0.02, 0.55, R.y)) * (0.9 + 0.35 * cloud);      // from the ground the real sky is in the picture: the same one lies in the water
+        float fres = clamp(0.02 + 1.55 * tilt * tilt + 0.12 * cloud, 0.0, 0.55) * mix(0.35, 1.0, calm);
+        col = mix(col, sky, fres);
+
+        // sun on the crests: a soft sheen, and sharp sparkles that wink as the ripples turn
+        vec3 H = normalize(normalize(V + normalize(uSunDir)) + vec3(0.0, 0.75, 0.0)); float nh = max(dot(N, H), 0.0);
+        float sheen = pow(nh, 90.0) * 0.11, spark = smoothstep(0.9965, 0.9995, nh) * smoothstep(0.46, 0.68, D.x) * smoothstep(0.35, 0.7, n(p * 0.21 - t * 0.05));
+        col += uSun * (sheen + spark * 1.1) * mix(0.3, 1.0, calm) * (1.0 - uFrozen);
+
+        // light dancing on the bed in the shallows: a net of bright threads
+        vec2 cp = p * 1.15 + slope * 0.9; float c1 = nd(cp + vec2(t * 0.24, -t * 0.17)).x, c2 = nd(R1 * cp * 1.35 - vec2(t * 0.2, t * 0.23) + 4.0).x;
+        float net = pow(1.0 - min(1.0, abs(c1 - c2) * 3.2), 5.0) * fall(0.12, 0.62, vD) * smoothstep(0.02, 0.16, vD) * (1.0 - uFrozen);
+        col += (uSun * 0.17 + uLight * uFoam * 0.09) * net;
+
+        // the edge: a wet bright lip, then soft lines that roll in and break up
+        float edge = vD + (B.x - 0.5) * 0.05 + (D.x - 0.5) * 0.035, froth = smoothstep(0.25, 0.7, C.x * 0.55 + D.x * 0.45);
+        float lip = fall(0.03, 0.10, edge) * (0.55 + 0.45 * froth);
+        float ph = edge * 4.6 + t * 0.16 + A.x * 0.8, fr = fract(ph), roll = smoothstep(0.0, 0.10, fr) * fall(0.10, 0.42, fr) * fall(0.12, 0.50, vD);
+        float foam = clamp(lip * 0.9 + roll * (0.12 + 0.55 * froth) * (1.0 - uFrozen), 0.0, 1.0);
+
         // ice: a pale sheet, dusted with snow, cracked
-        float crack = smoothstep(0.035, 0.0, abs(n(p * 0.9 + 3.0) - 0.5)) * 0.8 + smoothstep(0.03, 0.0, abs(n(p * 2.4 + 11.0) - 0.5)) * 0.45;
-        vec3 ice = mix(uShallow * 1.08, uFoam, 0.42 + 0.3 * n(p * 0.7 + 1.5)) * (uLight * 0.9 + 0.1);
-        ice = mix(ice, uDeep * uLight, clamp(crack, 0.0, 1.0) * 0.55) + uSun * glint * 0.2;
-        col = mix(col, ice, uFrozen);
+        float crack = fall(0.0, 0.035, abs(n(p * 0.9 + 3.0) - 0.5)) * 0.8 + fall(0.0, 0.03, abs(n(p * 2.4 + 11.0) - 0.5)) * 0.45;
+        if (uFrozen > 0.5) {
+          vec3 ice = mix(uShallow * 1.08, uFoam, 0.42 + 0.3 * n(p * 0.7 + 1.5)) * (uLight * 0.9 + 0.1);
+          ice = mix(ice, uDeep * uLight, clamp(crack, 0.0, 1.0) * 0.55) + uSun * (sheen * 0.8 + spark * 0.5);
+          col = mix(ice, uFoam * uLight, cloud * 0.25);
+        }
         col = mix(col, uFoam * (uLight * 0.9 + 0.1), foam * (1.0 - uFrozen * 0.4));
-        float a = smoothstep(0.0, 0.1, vD) * (0.72 + 0.2 * smoothstep(0.1, 0.8, vD)) + foam * 0.3;
-        gl_FragColor = vec4(col, clamp(mix(a, a + 0.25, uFrozen), 0.0, 0.97));
+        float al = smoothstep(0.0, 0.07, vD) * mix(0.52, 0.95, smoothstep(0.02, 0.62, vD)) + foam * 0.35 * smoothstep(0.0, 0.04, vD);
+        al = clamp(mix(al, al + 0.25, uFrozen), 0.0, 0.97);
+        if (!isOrthographic) { al = mix(al, 1.0, 0.75 * pow(tilt, 3.0) * smoothstep(0.02, 0.2, vD)); float hz = smoothstep(uHaze.w, uHazeTo, vFar); col = mix(col, uHaze.rgb, hz); }      // seen flat, water is a mirror; and it goes into the haze with the land
+        gl_FragColor = vec4(col, al);
       }`,
   });
   return m;
 }
-export function updateWater(t, light, sun) { for (const m of waterMats) { m.uniforms.uTime.value = t; m.uniforms.uLight.value.copy(light); m.uniforms.uSun.value.copy(sun); } }
+export function updateWater(t, light, sun, dir, fog = null) { for (const m of waterMats) { const u = m.uniforms; u.uTime.value = t; u.uLight.value.copy(light); u.uSun.value.copy(sun); if (dir) u.uSunDir.value.copy(dir); if (fog && u.uHaze) { u.uHaze.value.set(fog.color.r, fog.color.g, fog.color.b, fog.near); u.uHazeTo.value = fog.far; } } }
 export function trackWater(material) { waterMats.push(material); }
 export function forgetWater() { waterMats.length = 0; }
 
@@ -642,38 +558,48 @@ export const groundQuality = { simple: false };
 function paveMaterial(kind) {
   const key = groundQuality.simple ? 'simple:' + kind : kind;
   if (paveMats.has(key)) return paveMats.get(key);
-  const t = sharedTextures()[kind];
-  if (groundQuality.simple) { const m = new THREE.MeshLambertMaterial({ map: t.map, vertexColors: true, transparent: true, depthWrite: false }); paveMats.set(key, m); return m; }
-  const m = paveDetail(new THREE.MeshStandardMaterial({ map: t.map, normalMap: t.normal, roughness: 0.86, metalness: 0, vertexColors: true, transparent: true, depthWrite: false }));
-  m.normalScale = new THREE.Vector2(1.0, 1.0);
+  const o = { roughness: 0.86, metalness: 0, vertexColors: true, transparent: true, depthWrite: false };
+  const m = groundQuality.simple ? paveSimple(new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: false }), kind) : paveSurface(new THREE.MeshStandardMaterial(o), kind);
   paveMats.set(key, m);
   return m;
 }
-const TILE = { cobble: 3.4, pave: 4.2, asphalt: 5, plank: 2.4 };
-function paveMesh(kind, pos, col, idx) {
-  const g = new THREE.BufferGeometry(), uv = new Float32Array(pos.length / 3 * 2), s = TILE[kind] || 3;
-  for (let i = 0; i < pos.length / 3; i++) { uv[i * 2] = pos[i * 3] / s; uv[i * 2 + 1] = pos[i * 3 + 2] / s; }
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+// The middle of a town or hub has its own square (setSquare() in scenery-detail.js); every other one gets a ring or two,
+// in a stone drawn from where it lies and how big it is.
+const INKS = ['#4a5058', '#a89c84', '#8a5440', '#5c6a70', '#77694e', '#6a5a72'];
+function inlay(kind, x, z, r, seed) {
+  const ink = PAVE[kind]?.ink || 0; if (ink && r >= 15 && Math.hypot(x, z) < 0.5) return [0.5, 0.5, 0.5, 2];
+  if (ink !== 1 || r < 4) return [0.5, 0.5, 0.5, 0];
+  const c = hex(INKS[Math.floor(hash2(Math.round(r * 16) + 3, Math.round(seed * 3), 91) * INKS.length)]); return [c.r, c.g, c.b, 1];
+}
+function paveMesh(kind, pos, col, idx, pv, ink = [0.5, 0.5, 0.5, 0], order = 1) {
+  const g = new THREE.BufferGeometry(), n = pos.length / 3, ik = new Float32Array(n * 4); for (let i = 0; i < n; i++) ik.set(ink, i * 4);
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); g.setAttribute('aPv', new THREE.Float32BufferAttribute(pv, 4)); g.setAttribute('aInk', new THREE.BufferAttribute(ik, 4));
   g.setIndex(idx); g.computeVertexNormals();
-  const m = new THREE.Mesh(g, paveMaterial(kind)); m.receiveShadow = true; m.renderOrder = 1;
+  const m = new THREE.Mesh(g, paveMaterial(kind)); m.receiveShadow = true; m.renderOrder = order;
   return m;
 }
 // a road: pts [[x, z], ...], width w; the outer `feather` metres fade out. range: [i0, i1] builds only that run of
 // points (a tile's piece of a long road); the piece uses the whole road's neighbours and wobble, so pieces meet exactly.
 export function paveRibbon(kind, pts, w, { y = 0.012, feather = 0.7, tint = [1, 1, 1], heightAt = null, range = null } = {}) {
-  const pos = [], col = [], idx = [];
+  const pos = [], col = [], idx = [], pv = [];
   const n = pts.length, i0 = range ? range[0] : 0, i1 = range ? range[1] : n - 1;
-  for (let i = i0; i <= i1; i++) {
-    const p = pts[i], a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
-    const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1, nx = -dz / l, nz = dx / l;
-    const wob = 1 + 0.1 * Math.sin(i * 1.7) + 0.06 * Math.sin(i * 4.1);
-    for (const [off, alpha] of [[-w / 2 * wob - feather, 0], [-w / 2 * wob, 1], [w / 2 * wob, 1], [w / 2 * wob + feather, 0]]) {
+  const inner = Math.min(0.5, w * 0.12);              // the stones start to thin out this far inside the edge
+  let along = 0; for (let i = 1; i <= i0; i++) along += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+  // boards lie square across the road, so on a bend their road is rounded off between the points
+  const sub = kind === 'plank' ? 5 : 1, at = i => pts[Math.max(0, Math.min(n - 1, i))], wobAt = i => 1 + 0.1 * Math.sin(i * 1.7) + 0.06 * Math.sin(i * 4.1);
+  for (let i = i0, row = 0, last = null; i <= i1; i++) for (let q = 0; q < (i < i1 ? sub : 1); q++, row++) {
+    const t = q / sub, a = at(i - 1), b = at(i), c = at(i + 1), d = at(i + 2), S = m => 0.5 * (2 * b[m] + (c[m] - a[m]) * t + (2 * a[m] - 5 * b[m] + 4 * c[m] - d[m]) * t * t + (3 * b[m] - a[m] - 3 * c[m] + d[m]) * t * t * t);
+    const D = m => c[m] - a[m] + 2 * (2 * a[m] - 5 * b[m] + 4 * c[m] - d[m]) * t + 3 * (3 * b[m] - a[m] - 3 * c[m] + d[m]) * t * t;
+    const p = [S(0), S(1)], dx = D(0), dz = D(1), l = Math.hypot(dx, dz) || 1, nx = -dz / l, nz = dx / l, wob = wobAt(i) + (wobAt(i + 1) - wobAt(i)) * t;
+    if (last) along += Math.hypot(p[0] - last[0], p[1] - last[1]);
+    last = p;
+    for (const [off, alpha] of [[-w / 2 * wob - feather, 0], [-w / 2 * wob + inner, 1], [w / 2 * wob - inner, 1], [w / 2 * wob + feather, 0]]) {
       const x = p[0] + nx * off, z = p[1] + nz * off;
-      pos.push(x, (heightAt ? Math.max(0, heightAt(x, z)) : 0) + y, z); col.push(tint[0], tint[1], tint[2], alpha);
+      pos.push(x, (heightAt ? Math.max(0, heightAt(x, z)) : 0) + y, z); col.push(tint[0], tint[1], tint[2], alpha); pv.push(along, off, w / 2, 0);
     }
-    if (i < i1) { const k = (i - i0) * 4; for (let s = 0; s < 3; s++) idx.push(k + s, k + s + 1, k + s + 4, k + s + 1, k + s + 5, k + s + 4); }
+    if (row) { const k = (row - 1) * 4; for (let s = 0; s < 3; s++) idx.push(k + s, k + s + 1, k + s + 4, k + s + 1, k + s + 5, k + s + 4); }
   }
-  return paveMesh(kind, pos, col, idx);
+  return paveMesh(kind, pos, col, idx, pv);
 }
 // which runs of a road's points belong to which tile: each segment goes to the tile holding its midpoint.
 // Returns Map(tileKey 'tx,tz' -> [[i0, i1], ...]).
@@ -689,19 +615,20 @@ export function roadPieces(pts) {
   return out;
 }
 export function paveDisc(kind, x, z, r, { y = 0.016, feather = 1.1, tint = [1, 1, 1], seed = 1, seg = 56 } = {}) {
-  const pos = [x, y, z], col = [tint[0], tint[1], tint[2], 1], idx = [];
+  const pos = [x, y, z], col = [tint[0], tint[1], tint[2], 1], idx = [], pv = [0, 0, r, 1];
   for (let i = 0; i < seg; i++) {
     const a = i / seg * Math.PI * 2, wob = 1 + 0.035 * Math.sin(a * 5 + seed) + 0.025 * Math.sin(a * 11 + seed * 2);
-    for (const [rr, alpha] of [[r * 0.5, 1], [r * wob, 1], [r * wob + feather, 0]]) { pos.push(x + Math.cos(a) * rr, y, z + Math.sin(a) * rr); col.push(tint[0], tint[1], tint[2], alpha); }
+    for (const [rr, alpha] of [[r * 0.5, 1], [r * wob - Math.min(0.5, r * 0.1), 1], [r * wob + feather, 0]]) { pos.push(x + Math.cos(a) * rr, y, z + Math.sin(a) * rr); col.push(tint[0], tint[1], tint[2], alpha); pv.push(Math.cos(a) * rr, Math.sin(a) * rr, r, 1); }
     const k = 1 + i * 3, k2 = 1 + ((i + 1) % seg) * 3;
     idx.push(0, k2, k, k, k2, k + 1, k + 1, k2, k2 + 1, k + 1, k2 + 1, k + 2, k + 2, k2 + 1, k2 + 2);
   }
-  return paveMesh(kind, pos, col, idx);
+  return paveMesh(kind, pos, col, idx, pv, inlay(kind, x, z, r, seed), 1.1 + 1 / (r + 10));            // over the roads that run into it, small over wide
 }
 export function paveRect(kind, x, z, w, d, { y = 0.012, feather = 0.8, tint = [1, 1, 1], rot = 0 } = {}) {
-  const pos = [], col = [], idx = [], c = Math.cos(rot), s = Math.sin(rot);
-  const xs = [-w / 2 - feather, -w / 2, w / 2, w / 2 + feather], zs = [-d / 2 - feather, -d / 2, d / 2, d / 2 + feather];
-  for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { const lx = xs[i], lz = zs[j]; pos.push(x + lx * c + lz * s, y, z - lx * s + lz * c); col.push(tint[0], tint[1], tint[2], (i === 0 || i === 3 || j === 0 || j === 3) ? 0 : 1); }
+  const pos = [], col = [], idx = [], pv = [], c = Math.cos(rot), s = Math.sin(rot);
+  const e = Math.min(0.5, w * 0.1, d * 0.1);
+  const xs = [-w / 2 - feather, -w / 2 + e, w / 2 - e, w / 2 + feather], zs = [-d / 2 - feather, -d / 2 + e, d / 2 - e, d / 2 + feather];
+  for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { const lx = xs[i], lz = zs[j]; pos.push(x + lx * c + lz * s, y, z - lx * s + lz * c); col.push(tint[0], tint[1], tint[2], (i === 0 || i === 3 || j === 0 || j === 3) ? 0 : 1); pv.push(lx, lz, w / 2, 2 + d / 2); }
   for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) { const a = j * 4 + i; idx.push(a, a + 4, a + 1, a + 1, a + 4, a + 5); }
-  return paveMesh(kind, pos, col, idx);
+  return paveMesh(kind, pos, col, idx, pv, inlay(kind, x, z, Math.min(w, d) / 2 - 3, rot), 1.1);
 }

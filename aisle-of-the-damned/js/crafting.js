@@ -25,23 +25,25 @@ export function bagCounts(bag) {
   for (const s of bag.slots) if (s && (s.type === 'mat' || s.type === 'good')) c[s.id] = (c[s.id] || 0) + (s.qty || 1);
   return c;
 }
-// Take qty of item id out of the bag (across stacks). Returns how many were taken.
+// Take qty of item id out of the bag, the smallest stacks first and the first slot of equals (as the server's
+// take_stack does, so both bags are left with the same stacks). Returns how many were taken.
 export function takeFromBag(bag, id, qty) {
   let left = qty;
-  for (let i = 0; i < bag.slots.length && left > 0; i++) {
-    const s = bag.slots[i];
-    if (!s || s.id !== id || (s.type !== 'mat' && s.type !== 'good')) continue;
-    const n = Math.min(left, s.qty || 1);
+  const own = bag.slots.map((s, i) => i).filter(i => { const s = bag.slots[i]; return s && s.id === id && (s.type === 'mat' || s.type === 'good'); })
+    .sort((a, b) => (bag.slots[a].qty || 1) - (bag.slots[b].qty || 1) || a - b);
+  for (const i of own) {
+    if (left <= 0) break;
+    const s = bag.slots[i], n = Math.min(left, s.qty || 1);
     s.qty = (s.qty || 1) - n; left -= n;
     if (s.qty <= 0) bag.slots[i] = null;
   }
   return qty - left;
 }
-export function recipesFor(p) { return p.primary ? I.RECIPES.filter(r => r.profession === p.primary) : []; }
+export function recipesFor(p, prof = p.primary) { return prof && knows(p, prof) ? I.RECIPES.filter(r => r.profession === prof) : []; }   // prof: 'cooking' has recipes too
 export function recipeState(p, recipe, counts) {
   const mats = recipe.mats.map(m => ({ ...m, name: I.MATERIALS[m.id]?.name || m.id, have: counts[m.id] || 0, vendor: I.MATERIALS[m.id]?.source === 'vendor' }));
-  const skillOk = p.primarySkill >= recipe.reqSkill;
-  return { recipe, mats, skillOk, matsOk: mats.every(m => m.have >= m.qty), odds: I.qualityOdds(p.primarySkill, recipe.reqSkill) };
+  const skill = I.craftSkill(p, recipe.profession), skillOk = skill >= recipe.reqSkill;
+  return { recipe, mats, skillOk, matsOk: mats.every(m => m.have >= m.qty), odds: I.isCooking(recipe) ? null : I.qualityOdds(skill, recipe.reqSkill) };   // no quality on a dish
 }
 
 // Craft from the bag: checks skill and materials, rolls quality, takes the materials, returns the item.
@@ -65,6 +67,13 @@ export function gatherWith(p, prof, tier, r, { bonusChance = 0, mat = null } = {
   if (mat && I.MATERIALS[mat] && res.mats[0] && res.mats[0].id !== mat) { const q = res.mats[0].qty; res.mats = [I.makeMat(mat, I.MATERIALS[mat].use === 'gem' ? 1 : q), ...res.mats.slice(1).filter(m => m.id !== mat)]; }
   if (res.skillUp) p.secondary[prof] = Math.min(I.MAX_GATHER_SKILL, (p.secondary[prof] || 0) + 1);
   if (bonusChance && r() < bonusChance && res.mats[0]) res.mats.push(I.makeMat(res.mats[0].id, 1));   // Tuskling Truffle Snout
+  return res;
+}
+// Fishing: one cast that was reeled in on the bite. water: 'river' or 'lake'.
+export function catchWith(p, tier, water, r) {
+  if (!knows(p, 'fishing')) return { ok: false, reason: 'learn Fishing first' };
+  const res = I.catchFish({ tier, water, skill: p.secondary.fishing || 0, rng: r });
+  if (res.ok && res.skillUp) p.secondary.fishing = Math.min(I.MAX_GATHER_SKILL, (p.secondary.fishing || 0) + 1);
   return res;
 }
 // Salvage one bag slot into parts.

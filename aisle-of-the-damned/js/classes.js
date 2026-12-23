@@ -78,6 +78,15 @@ export const COMBAT = {
   rageFromDealt: 0.22,
   rageFromTaken: 0.12,
   rageDecay: 3,
+  healDelay: 6,
+  healRate: 0.04,
+};
+
+// An extra field action, outside the six class slots used in duels and groups.
+export const SOLO_CHIME = {
+  id: 'door_chime', name: 'Door Chime', unlock: 1, type: 'attack', target: 'enemy',
+  range: 18, cooldown: 4, cost: 32, damage: 62, school: 'magic',
+  description: 'Strike one monster with a burst of sound from up to 18 m away. Available while adventuring alone in the field.',
 };
 
 // --------------------------------------------------------------------------------------
@@ -148,7 +157,7 @@ export const CLASSES = {
     abilities: [
       { id: 'prime_cut', name: 'Prime Cut', unlock: 1, type: 'attack', target: 'enemy', range: 3.5, cooldown: 7, cost: 25,
         damage: 95, school: 'physical',
-        description: 'The big chop. Heavy single hit.' },
+        description: 'Heavy single hit. Right-click to swing for free. Dealing and taking damage build the 25 Rage you need.' },
       { id: 'hamstring_hook', name: 'Hamstring Hook', unlock: 3, type: 'attack', target: 'enemy', range: 3.5, cooldown: 10, cost: 10,
         damage: 25, school: 'physical', cc: { kind: 'snare', duration: 7, slow: 0.45 },
         description: 'Hook the back of the knee. SNARE: 45% slower for 7 s.' },
@@ -250,12 +259,12 @@ export const CLASSES = {
     fantasy: 'Hoodie up, cameras dodged. Strikes from stealth, poisons the stock, and is gone before security turns around.',
     basic: { name: 'Box Cutters', damage: 32, range: 2.8, interval: 1.5, school: 'physical' },
     abilities: [
-      { id: 'backstab', name: 'Backstab', unlock: 1, type: 'attack', target: 'enemy', range: 3, cooldown: 3, cost: 40,
+      { id: 'backstab', name: 'Garrote', icon: 'garrote', unlock: 1, type: 'attack', target: 'enemy', range: 3, cooldown: 3, cost: 40,
         damage: 110, school: 'physical', bonusVsCC: 1.5,
-        description: 'Blade between the ribs. 50% more damage to a stunned or mezzed target.' },
+        description: 'Strike from any angle. Deals 50% more damage to stunned or mesmerized targets. Becomes Backstab in stealth.' },
       { id: 'five_finger_discount', name: 'Five-Finger Discount', unlock: 3, type: 'stealth', target: 'self', range: 0, cooldown: 6, cost: 0, gcd: false,
         stealth: true, requires: 'outOfCombat',
-        description: 'Enter stealth (out of combat only). Move at 85% speed, unseen beyond 2 m.' },
+        description: 'Enter stealth out of combat. Move at 85% speed. Approach from behind to use Backstab in place of Garrote.' },
       { id: 'sucker_punch', name: 'Sucker Punch', unlock: 6, type: 'attack', target: 'enemy', range: 4, cooldown: 0, cost: 30,
         damage: 35, school: 'physical', cc: { kind: 'stun', duration: 4 }, requires: 'stealth',
         description: 'Opener from stealth: damage and a 4 s stun.' },
@@ -281,14 +290,14 @@ export const CLASSES = {
       'Tampered Stock': [
         ['Past Due', 'Expired Goods +2 damage per tick.'],
         ['Mold', 'Expired Goods healing reduction 50%.'],
-        ['Cross-Contamination', 'Backstab refreshes Expired Goods.'],
+        ['Cross-Contamination', 'Garrote refreshes Expired Goods.'],
         ['Recall Notice', 'Poisoned targets move 10% slower.'],
         ['Food Poisoning', 'Capstone: Expired Goods spreads to one nearby enemy when it ends.'],
       ],
       'Street Smarts': [
         ['Quick Hands', 'Box Cutters attack interval -0.1 s.'],
         ['Slip Away', 'Dodge the Clerk also breaks snares.'],
-        ['Ankle Breaker', 'Backstab energy cost -5.'],
+        ['Ankle Breaker', 'Garrote energy cost -5.'],
         ['Hard Target', '+5% max HP.'],
         ['Untouchable', 'Capstone: Dodge the Clerk also dodges 30% of spells.'],
       ],

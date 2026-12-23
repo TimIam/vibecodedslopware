@@ -11,6 +11,7 @@ export * as Auras from './ui-auras.js';
 export * as Chat from './ui-chat.js';
 export * as Map from './ui-map.js';
 export * as Settings from './ui-settings.js';
+export * as Gfx from './ui-gfx.js';
 export * as Pet from './ui-pet.js';
 export { Loading } from './ui-settings.js';
 // round 3: the front end and game menu, the opening, the handbook tips, toasts and the level-up card, key
@@ -21,9 +22,10 @@ import * as Menu from './ui-menu.js';
 import * as Intro from './ui-intro.js';
 import * as Tips from './ui-tutorial.js';
 import * as Toasts from './ui-toasts.js';
+import * as Cards from './ui-cards.js';   // popups that wait while you fight
 import * as Settings_ from './ui-settings.js';
 import { num, short, gold, pair, purse } from './ui-format.js';
-export { Keys, Menu, Intro, Tips, Toasts, num, short, pair };
+export { Keys, Menu, Intro, Tips, Toasts, Cards, num, short, pair };
 export const fmtGold = gold, fmtPurse = purse;
 export const on = Ev.on, off = Ev.off, emit = Ev.emit, automated = Ev.automated;
 
@@ -73,7 +75,7 @@ function shell() {
   Keys.onChange(keycaps); keycaps();
 }
 // the keycaps printed on the micro menu follow the bindings
-const MICRO = { bag: 'Bag', char: 'Character', quests: 'Quest log', map: 'World map and travel', craft: 'Professions and crafting', help: 'Handbook: tips, keys and rules', settings: 'Settings' };
+const MICRO = { bag: 'Bag', char: 'Character', quests: 'Quest log', map: 'World map and travel', craft: 'Professions and crafting', party: 'Social: group, friends, syndicate', help: 'Handbook: tips, keys and rules', settings: 'Settings' };
 function keycaps() {
   document.querySelectorAll('#menubar button[data-panel]').forEach(b => {
     const id = b.dataset.panel, k = Keys.label(id), cap = b.querySelector('kbd');
@@ -88,6 +90,12 @@ export function modalKeys(ev) {
   if (Intro.active()) { if (ev.key === 'Escape' || ev.key === ' ' || ev.key === 'Enter') { ev.preventDefault(); Intro.skip(); } return true; }
   const m = document.querySelector('.modal:not(.hidden)');
   if (!m) return false;
+  // Allow spaces, selection and editing in the deletion confirmation. Require an
+  // explicit press of the delete button, even after typing the full name.
+  if (m.contains(ev.target) && ev.target.tagName === 'INPUT' && ev.key !== 'Escape' && ev.key !== 'Tab') {
+    ev.stopImmediatePropagation();
+    return true;
+  }
   const btns = [...m.querySelectorAll('button:not(:disabled)')].filter(b => b.offsetParent !== null), i = btns.indexOf(document.activeElement);
   const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1, Tab: ev.shiftKey ? -1 : 1 }[ev.key];
   ev.stopImmediatePropagation();                 // the front end's own key handler must not also act on it (Esc there means "back")
@@ -103,7 +111,7 @@ export function focusFrontWindow() { const f = Win.top()?.querySelector('button:
 // once per HUD tick (main.js renderHud): toasts, tips, and the tooltips whose text changes
 let tipSig = '';
 export function hudTick(G, ql) {
-  Toasts.watch(ql); Tips.tick();
+  Cards.tick(); Toasts.watch(ql); Tips.tick();
   const c = G.char, h = G.hero, need = G.xpToNext(c.level), s = `${c.xp}|${c.level}|${c.gold}|${G.server?.pop}|${Math.round(h.res.max)}`;
   if (s === tipSig) return;
   tipSig = s;
@@ -127,6 +135,7 @@ export function banner(title, sub = '', cls = '') {
 export function zoneBanner(text) {
   const m = /^(.*?)\s*\((.*?)\)\s*(?:-\s*(.*))?$/.exec(text);
   if (!m) return banner(text);
+  if (Cards.hold({ key: 'place', kind: 'place', title: 'Now entering', text: m[1], sub: [m[2], m[3]].filter(Boolean).join(' · '), icon: IC.glyph('map', 'forest'), panel: 'map', hint: 'Open the map' })) return;
   const sub = [/^\d+-\d+$/.test(m[2]) ? 'Levels ' + m[2] : m[2], m[3]].filter(Boolean).join(' · ');
   banner(m[1], sub);
 }

@@ -573,6 +573,65 @@ export function tradeChecks() {
     { id: '5b crafting levels you', ok: rows.filter(r => r.L < W.MAX_LEVEL).every(r => r.xp >= TRADE_CHECK.xpMin && r.xp <= TRADE_CHECK.xpMax), text: `an hour of Trade Orders gives this share of an hour of same-level kills' XP: ${show('xp')} (${TRADE_CHECK.xpMin}-${TRADE_CHECK.xpMax})` },
   ];
 }
+// Fishing and Cooking (items.js FISHING, DISHES): an hour by the water, at each tier's own level, by someone with 60
+// skill over what the water asks (the best odds there are), who recasts at once and cooks the whole catch on the spot,
+// buying the herbs, oil, flour and salt at fair price. Three yardsticks, each against an hour of same-level kills:
+// XP (5c); gold when everything goes to a vendor, which nothing limits (5d; also against Trade Orders); and the fair
+// value of the goods, what a shop could ask, which the till limits like any other stock (5e; from tier 2: at tier 1
+// everything is worth a few gold and a dish's flat +1 is a third of its price).
+export const FISH_MODEL = { handSecs: 2.5, cookSecs: 2 };       // seeing the bite, reeling in and casting again; clicking a dish and moving on
+export const FISH_CHECK = { xpMin: 0.5, xpMax: 1.0, pawnMin: 0.15, pawnMax: 0.7, tradeMin: 0.5, tradeMax: 4, valueMax: 1.0 };
+export function fishingHour(tier, { skill = I.gatherSkill(tier) + 60, water = 'river', cook = true, handSecs = FISH_MODEL.handSecs, castSecs = (I.FISHING.waitMin + I.FISHING.waitMax) / 2 + handSecs } = {}) {
+  const L = W.TIER_LEVEL(tier), odds = I.fishOdds(tier, water, skill), sum = Object.values(odds).reduce((a, b) => a + b, 0);
+  const have = Object.fromEntries(Object.entries(odds).map(([c, w]) => [I.fishOf(tier, c), w / sum]));     // per cast
+  const pawn = fair => fair * I.VENDOR_RATE;                    // sold by the stack
+  let value = 0, sold = 0, cooked = 0;
+  if (cook) {
+    // the dearest dishes first, as many as the scarcest fish allows; a fish of the other water counts as this one's
+    const swap = id => (have[id] != null ? id : I.fishOf(tier, water));
+    const ds = Object.values(I.DISHES).filter(d => d.tier === tier && I.RECIPE[`cooking:${d.id.slice(5)}:${d.level}`].mats.some(m => I.isFish(m.id))).sort((a, b) => b.fair - a.fair);
+    for (const d of ds) {
+      const mats = I.RECIPE[`cooking:${d.id.slice(5)}:${d.level}`].mats, need = {};
+      let bought = 0;
+      for (const m of mats) if (I.isFish(m.id)) need[swap(m.id)] = (need[swap(m.id)] || 0) + m.qty; else bought += I.MATERIALS[m.id].fair * m.qty;
+      const n = Math.min(...Object.entries(need).map(([id, q]) => have[id] / q));
+      for (const [id, q] of Object.entries(need)) have[id] -= n * q;
+      cooked += n; value += n * (d.fair - bought); sold += n * Math.max(pawn(d.fair) - bought, Object.entries(need).reduce((v, [id, q]) => v + pawn(I.MATERIALS[id].fair) * q, 0));   // a vendor's customer sells the fish raw when that pays more
+    }
+  }
+  for (const [id, n] of Object.entries(have)) { value += n * I.MATERIALS[id].fair; sold += n * pawn(I.MATERIALS[id].fair); }
+  const casts = 3600 / (castSecs + cooked * FISH_MODEL.cookSecs);
+  return { tier, L, casts, dishes: casts * cooked, value: casts * value, pawned: casts * sold, xp: casts * (W.xpForWork('fish', L, L) + cooked * W.xpForWork('cook', L, L)) };
+}
+export function fightingHour(L, kills = 6000) {                 // kill coins, goods, materials and gear, as playHour makes them
+  const r = rng(L), goods = GOODS_AT[L], n = { coins: 0, value: 0, pawned: 0 };
+  for (let k = 0; k < kills; k++) {
+    const x = r(), rank = L >= 5 && x < MODEL.ranks.boss ? 'boss' : x < MODEL.ranks.boss + MODEL.ranks.champion ? 'champion' : 'normal';
+    n.coins += (1 + L * 0.8) * (rank === 'boss' ? 8 : rank === 'champion' ? 3 : 1);
+    const gl = goods[Math.floor(r() * goods.length)] || [], out = I.rollLoot({ monsterLevel: L, monsterRank: rank, ruleset: 'pve', rng: r });
+    let v = [...out.gear, ...out.mats].reduce((t, it) => t + I.fairPrice(it), 0);
+    if (gl.length && r() < (rank === 'boss' ? 1 : 0.55)) v += D.GOODS[gl[Math.floor(r() * gl.length)]].fair * (1 + (r() < 0.35 ? 1 : 0) + (rank === 'boss' ? 2 : 0));
+    n.value += v; n.pawned += v * I.VENDOR_RATE;
+  }
+  const h = KPH / kills;
+  return { coins: n.coins * h, value: (n.coins + n.value) * h, pawned: (n.coins + n.pawned) * h, xp: KPH * W.xpForKill(L, L) };
+}
+export function fishingChecks() {
+  const rows = [1, 2, 3, 4, 5].map(t => {
+    const both = fishingHour(t), raw = fishingHour(t, { cook: false }), cheat = fishingHour(t, { castSecs: I.FISHING.castSecs, cook: false }), kill = fightingHour(both.L);
+    const rec = I.RECIPES.filter(r => r.trade && r.profession === 'weaponsmith' && r.level <= both.L).at(-1), orders = 3600 / I.TRADE.secs;
+    return { t, L: both.L, both, raw, cheat, kill, tradeGold: orders * I.tradeProfit(rec), tradeXp: orders * W.xpForWork('craft', both.L, both.L), pawned: Math.max(both.pawned, raw.pawned), value: Math.max(both.value, raw.value) };
+  });
+  const C = FISH_CHECK, show = f => rows.map(r => `L${r.L} ${f(r)}`).join(', '), x = n => n.toFixed(2);
+  return [
+    { id: '5c fishing and cooking level you, slower than fighting', ok: rows.every(r => r.both.xp / r.kill.xp >= C.xpMin && r.both.xp / r.kill.xp <= C.xpMax),
+      text: `an hour of fishing and cooking the catch (${Math.round(rows[0].both.casts)} casts, ${Math.round(rows[0].both.dishes)} dishes) gives this share of an hour of same-level kills' XP: ${show(r => x(r.both.xp / r.kill.xp))} (${C.xpMin}-${C.xpMax}); fishing alone ${show(r => x(r.raw.xp / r.kill.xp))}; Trade Orders ${show(r => x(r.tradeXp / r.kill.xp))}` },
+    { id: '5d ... and pay less gold from vendors', ok: rows.every(r => r.pawned / r.kill.pawned >= C.pawnMin && r.pawned / r.kill.pawned <= C.pawnMax && r.pawned / r.tradeGold >= C.tradeMin && r.pawned / r.tradeGold <= C.tradeMax),
+      text: `everything sold to a vendor: ${show(r => `${g(r.pawned)} gold against ${g(r.kill.pawned)} from kills (${x(r.pawned / r.kill.pawned)}) and ${g(r.tradeGold)} from Trade Orders`)} (${C.pawnMin}-${C.pawnMax} of kills, ${C.tradeMin}-${C.tradeMax}x Trade Orders)` },
+    { id: '5e ... and in what a shop could ask for the goods', ok: rows.filter(r => r.t > 1).every(r => r.value / r.kill.value <= C.valueMax),
+      text: `fair value made: ${show(r => `${g(r.value)} against ${g(r.kill.value)} (${x(r.value / r.kill.value)})`)} (from tier 2 at most ${C.valueMax}); raw fish alone ${show(r => x(r.raw.value / r.kill.value))}; a script calling catch_fish every ${I.FISHING.castSecs} s: ${show(r => x(r.cheat.value / r.kill.value))}` },
+  ];
+}
 export function propertyChecks(pm) {
   const T = Object.fromEntries(pm.tiers.map(t => [t.tier, t]));
   const ten = Object.entries(pm.tenants);
@@ -657,6 +716,7 @@ if (isMain) {
     report.checks.push(...floorChecks(report.floors, report.mature));
     report.checks.push(...fixtureChecks(report.fresh, report.mature, report.floors));
     report.checks.push(...tradeChecks());
+    report.checks.push(...fishingChecks());
     if (!CFG.quiet) { printProperty(report.property); printFloors(report.floors); }
     if (!CFG.quiet) { print(report.fresh, 'fresh week'); print(report.mature, 'mature week'); }
     console.log(`\nchecks (${CFG.ruleset}, seed ${CFG.seed}):`);

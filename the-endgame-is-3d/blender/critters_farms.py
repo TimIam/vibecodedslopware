@@ -20,6 +20,8 @@ import sys
 from mathutils import Vector, Quaternion, Matrix
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import eyecap  # noqa: E402
 ROOT = os.path.dirname(HERE)
 ASSETS = os.path.join(ROOT, 'assets')
 FPS = 30
@@ -97,9 +99,9 @@ class Kit:
         self.parts.append(ob)
         return ob
 
-    def ball(self, c, r, m, bone, rot=(0, 0, 0), seg=(10, 6), flat=False, tint=1.0):
+    def ball(self, c, r, m, bone, rot=(0, 0, 0), seg=(10, 6), flat=False, tint=1.0, on=None):
         bm = bmesh.new()
-        bmesh.ops.create_uvsphere(bm, u_segments=seg[0], v_segments=seg[1], radius=1.0)
+        eyecap.unit(bm, seg, on)
         r = (r, r, r) if isinstance(r, (int, float)) else r
         c0, c1 = self.tf(c), self.tf(Vector(c) + Vector(r))
         rr = [abs(c1[i] - c0[i]) for i in range(3)]
@@ -369,7 +371,8 @@ def report(name, ao, me_ob):
 # the coat by seed by recolouring those four (README-farms.md has the table: brown, and black-and-white).
 
 COW_MATS = {'fur': '#a06a43', 'fur_spot': '#f0e8d4', 'fur_head': '#a06a43', 'fur_dark': '#4a2c1c', 'muzzle': '#e2a493',
-            'horn': '#ece0c0', 'hoof': '#4a3028', 'eye': '#1d1712', 'eye_hi': ('#ffffff', {'emit': '#ffffff', 'strength': 0.6})}
+            'horn': '#ece0c0', 'hoof': '#4a3028', 'nostril': '#1d1712', 'eye': '#1d1712',
+            'eye_hi': ('#ffffff', {'emit': '#ffffff', 'strength': 0.6})}
 COW_LEGS = {'FL': (2.1, 1.05), 'FR': (2.1, -1.05), 'HL': (-3.0, 1.05), 'HR': (-3.0, -1.05)}
 COW_PATCH = [((-1.6, 1.5, 5.0), 1.35), ((0.9, -1.6, 4.4), 1.25), ((-3.7, -1.0, 4.7), 1.15), ((2.7, 1.3, 4.9), 0.95),
              ((-0.3, -0.3, 5.9), 0.75), ((-3.2, 1.7, 3.3), 0.9), ((-1.6, -1.9, 3.2), 0.8)]
@@ -467,9 +470,9 @@ def build_cow():
     k.ball((5.5, 0, 5.08), (0.78, 0.95, 0.7), 'muzzle', 'head', seg=(8, 5))
     k.ball((4.55, 0, 6.6), (0.6, 0.55, 0.36), 'fur_spot', 'head', seg=(6, 4))          # forelock
     for s in (1, -1):
-        k.ball((6.05, 0.36 * s, 5.25), (0.1, 0.13, 0.13), 'eye', 'head', seg=(4, 3))     # nostril
-        k.ball((5.08, 0.9 * s, 5.95), (0.17, 0.14, 0.24), 'eye', 'head', seg=(6, 4))
-        k.ball((5.2, 0.96 * s, 6.06), 0.065, 'eye_hi', 'head', seg=(4, 3))
+        k.ball((6.05, 0.36 * s, 5.25), (0.1, 0.13, 0.13), 'nostril', 'head', seg=(6, 4))     # nostril
+        k.ball((5.08, 0.9 * s, 5.95), (0.17, 0.14, 0.24), 'eye', 'head', seg=(10, 7))
+        k.ball((5.08, 0.9 * s, 5.95), (0.17, 0.14, 0.24), 'eye_hi', 'head', on=((0.72, 0.5 * s, 0.48), 19))
         k.ball((4.0, 1.55 * s, 5.85), (0.36, 0.78, 0.2), 'fur_head', 'head', rot=(-18 * s, 0, -12 * s), seg=(5, 4))
         k.cone((4.3, 0.62 * s, 6.45), (4.65, 1.15 * s, 7.4), 0.27, 'horn', 'head', seg=5)
     # legs and hooves
@@ -491,7 +494,7 @@ def build_cow():
 # A plump pink pig: one round body, a big head with a flat snout, floppy forward ears, a curl of a tail, short legs
 # on dark trotters. 7.4 long, 3.3 wide, 3.7 tall.
 
-PIG_MATS = {'skin': '#f4b0a8', 'snout': '#de8c88', 'hoof': '#4a3028', 'eye': '#1d1712',
+PIG_MATS = {'skin': '#f4b0a8', 'snout': '#de8c88', 'hoof': '#4a3028', 'nostril': '#1d1712', 'eye': '#1d1712',
             'eye_hi': ('#ffffff', {'emit': '#ffffff', 'strength': 0.6})}
 PIG_LEGS = {'FL': (1.35, 0.8), 'FR': (1.35, -0.8), 'HL': (-1.7, 0.8), 'HR': (-1.7, -0.8)}
 
@@ -507,9 +510,9 @@ def build_pig():
     k.ball((2.35, 0, 2.4), (1.25, 1.25, 1.2), 'skin', 'head', seg=(10, 6))
     k.tube((3.15, 0, 2.25), (3.9, 0, 2.18), 0.66, 0.6, 'snout', 'head', seg=8)
     for s in (1, -1):
-        k.ball((3.92, 0.22 * s, 2.2), (0.06, 0.1, 0.14), 'eye', 'head', seg=(4, 3))
-        k.ball((3.2, 0.78 * s, 2.85), (0.13, 0.12, 0.18), 'eye', 'head', seg=(5, 3))
-        k.ball((3.28, 0.82 * s, 2.93), 0.05, 'eye_hi', 'head', seg=(4, 3))
+        k.ball((3.92, 0.22 * s, 2.2), (0.06, 0.1, 0.14), 'nostril', 'head', seg=(6, 4))
+        k.ball((3.2, 0.78 * s, 2.85), (0.13, 0.12, 0.18), 'eye', 'head', seg=(10, 7))
+        k.ball((3.2, 0.78 * s, 2.85), (0.13, 0.12, 0.18), 'eye_hi', 'head', on=((0.72, 0.5 * s, 0.48), 19))
         k.ball((2.7, 0.95 * s, 3.25), (0.62, 0.42, 0.16), 'snout', 'head', rot=(-25 * s, 22, 18 * s), seg=(5, 4))
     for n, (x, y) in PIG_LEGS.items():
         k.tube((x, y, 1.5), (x, y, 0.3), 0.5, 0.38, 'skin', 'leg_' + n, seg=6, tint=0.94)
@@ -557,7 +560,7 @@ def build_chicken():
     k.ball((1.5, 0, 2.45), (0.12, 0.1, 0.2), 'comb', 'head', seg=(4, 3))
     k.cone((1.5, 0, 2.78), (2.0, 0, 2.66), 0.17, 'beak', 'head', seg=4)
     for s in (1, -1):
-        k.ball((1.4, 0.34 * s, 2.88), 0.075, 'eye', 'head', seg=(4, 3))
+        k.ball((1.4, 0.34 * s, 2.88), 0.075, 'eye', 'head', seg=(8, 6))
         k.ball((-0.15, 0.8 * s, 1.5), (0.78, 0.2, 0.5), 'feather_dark', 'wing_' + ('L' if s > 0 else 'R'), rot=(0, 12, 0), seg=(6, 4))
         n = 'leg_' + ('L' if s > 0 else 'R')
         k.tube((0.0, 0.36 * s, 0.8), (0.05, 0.36 * s, 0.06), 0.1, 0.09, 'beak', n, seg=4)

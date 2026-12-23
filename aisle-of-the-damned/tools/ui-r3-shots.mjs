@@ -184,7 +184,9 @@ try {
 
   // ---------------------------------------------------------------- toasts and the level-up card
   if (part('toasts')) {
-    await closeAll();
+    // in a fight these wait as cards at the left (js/ui-cards.js, tools/cards.test.mjs): here they are wanted as toasts
+    const calm = async () => { await ev(() => { window.__ad.G.hero.lastCombatAt = -999; }); await page.waitForFunction(() => { window.__ad.G.hero.lastCombatAt = -999; return !window.__ad.ui.UI.Cards.holding(); }, null, { timeout: 8000 }); };
+    await closeAll(); await calm();
     // a kill quest from whoever offers one here
     const q = await ev(async () => {
       const A = window.__ad, G = A.G, Q = await import('./js/quests.js');
@@ -204,9 +206,9 @@ try {
       }
       await ev(() => { const A = window.__ad; A.heal(); A.closeModals(); });
       await ev(o => window.__ad.teleport({ x: o.at[0] + 2, z: o.at[1] + 2 }), q); await wait(700);
-      t = await ev(() => [...document.querySelectorAll('#toasts .toast')].map(e => e.textContent));
-      check('finishing the objective raises a toast', t.some(x => /Objective complete/.test(x)), JSON.stringify(t));
-      await wait(5200);
+      t = await ev(() => [...document.querySelectorAll('#toasts .toast, #cards .cq')].map(e => e.textContent));
+      check('finishing the objective raises a toast, or a card while the fight lasts', t.some(x => /Objective complete/.test(x)), JSON.stringify(t));
+      await wait(5200); await calm();
       await ev(o => window.__ad.turnIn(o.id, o.npc), q); await wait(500);
       t = await ev(() => [...document.querySelectorAll('#toasts .toast')].map(e => e.textContent));
       check('handing a quest in raises "Quest complete" with what it paid', t.some(x => /Quest complete/.test(x) && /gold/.test(x)), JSON.stringify(t));
@@ -215,7 +217,7 @@ try {
       check('toasts leave by themselves', await ev(() => document.querySelectorAll('#toasts .toast').length === 0));
     }
     // level 2 -> 3: a new skill. The debug setter is not a level-up; changing the level the way a kill does is.
-    await ev(() => { window.__ad.setLevel(2); }); await wait(700);
+    await ev(() => { window.__ad.setLevel(2); }); await wait(700); await calm();
     await ev(() => { const G = window.__ad.G; G.char.level = 3; G.rebuildHero(); }); await wait(700);
     let lc = await ev(() => ({ s: window.__ad.ui.toasts(), text: document.querySelector('#levelcard').textContent, fresh: document.querySelectorAll('#skillbar .slot.fresh').length, toasts: [...document.querySelectorAll('#toasts .toast')].map(e => e.textContent) }));
     check('a level-up raises the card with the new skill and what grew', lc.s.card && /Level 3/.test(lc.text) && /New skill/.test(lc.text) && /Health/.test(lc.text), lc.text.slice(0, 200));
@@ -223,7 +225,7 @@ try {
     await quiet(); await frames(3); await shot('09-levelup-skill');
     await page.click('#levelcard'); await wait(500);
     check('a click dismisses the level card', !(await ev(() => window.__ad.ui.toasts().card)));
-    await ev(() => { window.__ad.setLevel(4); }); await wait(700);
+    await ev(() => { window.__ad.setLevel(4); }); await wait(700); await calm();
     await ev(() => { const G = window.__ad.G; G.char.level = 5; G.rebuildHero(); }); await wait(700);
     lc = await ev(() => document.querySelector('#levelcard').textContent);
     check('level 5 says which dungeon opens', /Root Cellar/.test(lc), lc.slice(0, 240));

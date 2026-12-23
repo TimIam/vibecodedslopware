@@ -115,6 +115,20 @@ try {
   s = await ev(() => window.__ad.state());
   check('fought in the field', s.hero.xp > 0 || s.ground > 0, `xp ${s.hero.xp} ground ${s.ground}`);
 
+  // real mouse clicks: left selects, right attacks; and the camera stays on you while a targeted monster runs home
+  const spot = await ev(() => {
+    const A = window.__ad, G = A.G, h = G.hero; A.closeModals(); A.heal(); G.selectTarget(null); h.autoTarget = null;
+    const m = G.world.ents.filter(e => e.kind === 'monster' && e.alive && !e.grubb && !e.boss).sort((p, q) => Math.hypot(p.x - h.x, p.z - h.z) - Math.hypot(q.x - h.x, q.z - h.z))[0];
+    for (const e of G.world.ents) if (e !== m && e.kind === 'monster' && Math.hypot(e.x - m.x, e.z - m.z) < 12) e.calmUntil = 1e9;
+    window.__m = m; m.maxHp = m.hp = 1e6; m.x = h.x + 2.5; m.z = h.z - 2.5; m.home = [m.x, m.z]; m.autoTarget = null; m.aggroR = 0.01; A.freeze(true); A.render(); const [x, y] = A.project(m.x, 0.9 * (m.scale || 1), m.z); return { x, y };
+  });
+  const clicked = () => ev(() => { const G = window.__ad.G; return { target: G.target === window.__m, attacking: G.hero.autoTarget === window.__m.id }; });
+  await page.mouse.click(spot.x, spot.y); const left = await clicked();
+  await page.mouse.click(spot.x, spot.y, { button: 'right' }); const right = await clicked();
+  check('left-click selects an enemy, right-click attacks it', left.target && !left.attacking && right.target && right.attacking, JSON.stringify({ spot, left, right }));
+  const away = await ev(() => { const A = window.__ad, h = A.G.hero, m = window.__m; m.evading = true; m.x = h.x + 28; m.z = h.z + 20; A.render(); const c = A.camera(), y = c.points[0]; m.evading = false; m.despawn = true; A.G.selectTarget(null); A.freeze(false); return { zoom: c.fightZoom, dx: y.sx - innerWidth / 2, dy: y.sy - innerHeight / 2 }; });
+  check('the camera stays on the hero while its target runs off', away.zoom === 1 && Math.abs(away.dx) < 5 && Math.abs(away.dy) < 80, JSON.stringify(away));
+
   // gathering: learn herbalism, walk to a node, pick it
   const gather = await ev(() => { const A = window.__ad, G = A.G; G.learnSecondary('herbalism'); const n = G.zone.nodes.find(x => x.kind === 'herb' && x.tier === 1 && G.nodeReady(x)); if (!n) return { ok: false, why: 'no node' }; A.teleport({ x: n.x + 0.8, z: n.z }); const before = JSON.stringify(G.counts()); const near = G.nearest(); const ok = near?.kind === 'node' && A.interact(near.id); return { ok, mat: n.mat, gained: (G.counts()[n.mat] || 0), before }; });
   await settle(400);
@@ -377,6 +391,29 @@ try {
     const A = window.__ad, item = A.G.char.bag.slots[26];
     return A.net._net()._world().items[item.netId]?.slot === 26;
   }));
+  // general button styles once pushed the lit pet-bar icons out of their frames and shrank the autocast ring
+  const pb = await ev(() => {
+    const bar = document.querySelector('#petbar'), hid = bar.hidden, box = document.createElement('div');
+    box.className = 'pslots'; box.innerHTML = ['on', 'auto'].map(c => `<button class="pslot ${c}"><span class="k">1</span><svg viewBox="0 0 1 1"></svg><div class="cd"></div><i class="ring"></i></button>`).join('');
+    bar.hidden = false; bar.append(box);
+    const [on, auto] = [...box.children].map(b => { const r = b.getBoundingClientRect(), i = b.querySelector('svg').getBoundingClientRect(), g = b.querySelector('.ring').getBoundingClientRect(); return { w: r.width, dx: i.x - r.x, dy: i.y - r.y, ring: g.width }; });
+    box.remove(); bar.hidden = hid;
+    return { on, auto };
+  });
+  check('pet bar: a lit icon stays in its frame and the autocast ring goes around the button', pb.on.w > 0 && Math.abs(pb.on.dx) < 1 && Math.abs(pb.on.dy) < 1 && pb.auto.ring > pb.auto.w, JSON.stringify(pb));
+  // the Graphics page. Software GL keeps the basic picture, so its choices are locked here; tools/gfx-check.mjs uses them on a real card
+  const gx = await ev(() => {
+    const A = window.__ad, $$ = s => [...document.querySelectorAll('#settings ' + s)], click = s => document.querySelector('#settings ' + s).click();
+    A.closeModals(); if (document.querySelector('#panel-settings').classList.contains('hidden')) A.panel('settings');
+    click('[data-tab="graphics"]');
+    const out = { presets: $$('[data-gfx^="preset="]').map(b => b.textContent), rows: $$('.gfx-rows .srow b').map(b => b.textContent), locked: $$('.gfx-rows button, .gfx-rows input, [data-gfx^="preset="]').every(b => b.disabled), note: document.querySelector('#settings .gfx-top small').textContent, look: A.env.quality };
+    click('[data-gfx="counter=on"]'); click('[data-gfx="limit=60"]');
+    const saved = JSON.parse(localStorage.getItem('aotd.prefs.v1'));
+    out.counter = !!document.querySelector('#fps') && saved.fpsShow === true && saved.fpsLimit === 60;
+    click('[data-gfx="reset=1"]'); out.reset = !document.querySelector('#fps') && document.querySelector('#settings [data-gfx="limit=0"]').classList.contains('on') && A.env.quality === out.look;
+    A.closeModals(); A.panel('settings'); return out;
+  });
+  check('settings have a Graphics page, locked when the picture is fixed, with a counter and a limit that are saved', gx.presets.join() === 'Auto,Low,Medium,High,Ultra,Custom' && gx.rows.length === 8 && gx.locked && /^Fixed at /.test(gx.note) && gx.counter && gx.reset, JSON.stringify(gx));
   report.models.missing.push(...await ev(() => window.__ad.models.missing));
   check('every requested model loaded', report.models.missing.length === 0, JSON.stringify(report.models));
 } catch (e) {

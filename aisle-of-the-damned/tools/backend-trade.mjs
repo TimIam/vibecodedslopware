@@ -23,7 +23,7 @@ export async function checkTradeOrders({ ok, eq, PGlite }) {
   eq(N.RULES.tradeSecs, I.TRADE.secs, 'js/net.js RULES.tradeSecs is items.js TRADE.secs');
   ok(!/create function /.test(code) && !/create table aotd\.(?!trade_clock)/.test(code.replace(/create table if not exists/g, '')), 'trade orders: create or replace / if not exists only');
   ok(/alter table aotd\.trade_clock enable row level security/.test(code) && /revoke all on aotd\.trade_clock/.test(code), 'trade_clock has RLS and no grants');
-  const trade = I.RECIPES.filter(r => r.trade);
+  const trade = I.RECIPES.filter(r => r.trade && !I.isCooking(r));   // cooking's: tools/backend-fishing.mjs
   eq(trade.length, I.PRIMARY.length * I.RECIPE_LEVELS.length, 'a Trade Order for every primary profession at every recipe level');
   ok(trade.every(r => I.tradeProfit(r) >= 1 && r.mats.every(m => I.MATERIALS[m.id].source === 'vendor')), 'every Trade Order is all vendor stock and pays at least 1g over it');
   ok(trade.every(r => N.vendorValue({ kind: 'material', def: r.output.id, qty: 1 }) === I.MATERIALS[r.output.id].fair), 'offline: a crate sells to a vendor at its full price');
@@ -32,8 +32,10 @@ export async function checkTradeOrders({ ok, eq, PGlite }) {
 
   const db = new PGlite();
   await db.exec(STUB);
-  for (const f of allFiles()) await db.exec(fs.readFileSync(path.join(dir, f), 'utf8'));
-  await db.exec(text);     // safe to run again
+  for (const f of allFiles()) {
+    await db.exec(fs.readFileSync(path.join(dir, f), 'utf8'));
+    if (f === path.basename(TRADE_MIGRATION)) await db.exec(text);     // safe to run again (before Cooking widens the output_kind check)
+  }
   const one = async (q, p = []) => Object.values((await db.query(q, p)).rows[0] || {})[0];
   const U = 'e5555555-5555-5555-5555-555555555555';
   await db.query('insert into auth.users values ($1)', [U]);

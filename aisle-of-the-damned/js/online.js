@@ -7,6 +7,7 @@
 import * as Shop from './shop.js';
 import { NEIGHBOR_NAMES, GOODS, makeGood, FIXTURES, RACES } from './data.js';
 import { CLASSES } from './classes.js';
+import { LEGENDARIES } from './story.js';
 import { hashStr } from './rng.js';
 import * as Prop from './property.js';
 import { PROPERTY } from './economy.js';
@@ -72,7 +73,7 @@ export function markField(zone, x, z, warned, move, points) {
 
 // tools: drop the server channel (an open BroadcastChannel keeps node from exiting after the tests)
 export function closeChannel() { channel?.close(); channel = null; clearInterval(positionTimer); }
-export async function joinServer({ ruleset, name, cls, race }) {
+export async function joinServer({ ruleset, name, cls, race, serverId, serverCharacterId }) {
   channel?.close();
   channel = me = charId = netHouse = null;
   localName = String(name || 'you');
@@ -81,12 +82,13 @@ export async function joinServer({ ruleset, name, cls, race }) {
   lastPosition = null;
   remote.clear(); roster.clear(); neighbors.clear();
   const online = net?.mode === 'online';
-  const r = online ? await net.joinServer(ruleset) : await tryNet('joinServer', ruleset);
+  const r = online ? await net.joinServer(ruleset, serverId) : await tryNet('joinServer', ruleset);
   if (r?.server) {
     mode = net.mode === 'online' ? 'online' : 'netoffline';
     const s = r.server;
     server = { id: s.id, name: s.name, ruleset: s.ruleset || ruleset, pop: s.population ?? 1, cap: s.capacity ?? SERVER_CAP, online: net.mode === 'online', backend: net.mode };
     const mine = (r.characters || []).find(c => c.name?.toLowerCase() === String(name).toLowerCase());
+    if (online && serverCharacterId && mine?.id !== serverCharacterId) throw new Error('This character is unavailable. Refresh the character list and try again.');
     if (online && mine && (mine.class !== cls || mine.race !== race)) throw new Error('That character already exists with a different race or class.');
     const made = mine ? null : online ? await net.createCharacter(s.id, name, race, cls) : await tryNet('createCharacter', s.id, name, race, cls);
     const character = mine || made?.character;
@@ -101,13 +103,16 @@ export async function joinServer({ ruleset, name, cls, race }) {
     try {
       channel = net.openServerChannel(s.id, me);
       channel.on('pos', m => {
-        if (!m || m.c === me.c || typeof m.c !== 'string' || !/^[\w-]{1,64}$/.test(m.c) || !Number.isFinite(m.x) || !Number.isFinite(m.z)) return;
+        if (!m || m.c === me.c || typeof m.c !== 'string' || !/^[\w-]{1,64}$/.test(m.c)) return;
+        if (m.hidden) { remote.delete(m.c); return; }
+        if (!Number.isFinite(m.x) || !Number.isFinite(m.z)) return;
         const was = remote.get(m.c);
-        remote.set(m.c, { ...was, ...m, look: m.l !== undefined ? (was && was.l === m.l ? was.look : decodeLook(m.l)) : was?.look, seen: Date.now() });
+        const same = !!was && was.l === m.l && was.lt === m.lt && was.v === m.v;
+        remote.set(m.c, { ...was, ...m, ...(m.l === undefined ? {} : { lt: m.lt, v: m.v }), look: m.l === undefined || same ? was?.look : decodeLook(m.l, m.lt, m.v), seen: Date.now() });
       });
       channel.on('shop', m => { if (m?.c !== me.c && Number.isSafeInteger(m?.house)) for (const cb of shopListeners) cb(m.house); });
-      channel.on('presence', st => { for (const [k, v] of Object.entries(st || {})) { const p = Array.isArray(v) ? v[0] : v; if (p && k !== me.c) roster.set(k, p); } });   // who is here: name, class, race (old clients never put them in pos)
-      channel.on('chat', m => { if (m.c !== me.c) for (const cb of chatListeners) { try { cb({ from: m.n, text: m.m, chan: m.ch || 'say', zone: m.a ?? null }); } catch { } } });
+      channel.on('presence', st => { roster.clear(); for (const [k, v] of Object.entries(st || {})) { const p = Array.isArray(v) ? v[0] : v; if (p && k !== me.c) roster.set(k, p); } });   // who is here: name, class, race (old clients never put them in pos)
+      channel.on('chat', m => { if (m.c !== me.c) for (const cb of chatListeners) { try { cb({ id: m.c, from: m.n, text: m.m, chan: m.ch || 'say', zone: m.a ?? null, x: m.x, z: m.z }); } catch { } } });
     } catch (e) { channel = null; }
     if (online) {
       // Browser tabs may stop rendering while another window is focused.
@@ -130,8 +135,11 @@ export async function joinServer({ ruleset, name, cls, race }) {
 export async function loadCharacter(name) {
   try { const all = JSON.parse(localStorage.getItem(SAVE_KEY) || '{}'); return all[name] || null; } catch { return null; }
 }
-export async function saveCharacter(ch) {
+export function saveLocalCharacter(ch) {
   try { const all = JSON.parse(localStorage.getItem(SAVE_KEY) || '{}'); all[ch.name] = ch; localStorage.setItem(SAVE_KEY, JSON.stringify(all)); } catch { }
+}
+export async function saveCharacter(ch) {
+  saveLocalCharacter(ch);
   if (charId && ch.pos && !(isOnline() && server.ruleset === 'pvp')) await tryNet('heartbeat', charId, [ch.pos.x, 0, ch.pos.z], ch.zone || null);
 }
 
@@ -359,13 +367,15 @@ export function announceShop(house = netHouse?.id) {
 // purse only hears of loot claims, and its bag keeps rows the client sold, shelved or broke up without a server
 // id. Before the offline world is asked to move gold and an item (a purchase), give it the client's purse and
 // clear the bag rows the client no longer holds, so a stale copy can never refuse a real sale. Online: no-op.
-export function trustClient({ gold, netIds = [] } = {}) {
+// skills: { profession: skill } the client has reached (before the offline world is asked to fish or cook).
+export function trustClient({ gold, netIds = null, skills = null } = {}) {
   if (!net || net.mode !== 'offline' || !charId || typeof net._world !== 'function') return false;
   const Wd = net._world(), c = Wd.chars?.[charId];
   if (!c) return false;
   if (gold != null) c.gold = Math.max(0, Math.round(gold));
-  const keep = new Set(netIds);
-  for (const i of Object.values(Wd.items)) if (i.owner_id === charId && i.container === 'bag' && !keep.has(i.id)) delete Wd.items[i.id];
+  if (skills) Object.assign(((Wd.profs ||= {})[charId] ||= {}), skills);
+  const keep = netIds && new Set(netIds);
+  if (keep) for (const i of Object.values(Wd.items)) if (i.owner_id === charId && i.container === 'bag' && !keep.has(i.id)) delete Wd.items[i.id];
   return true;
 }
 
@@ -403,17 +413,47 @@ let netHouse = null;
 function note(fn, r) { syncLog.push({ fn, ok: r.ok, skipped: r.skipped || null, error: r.error || null, status: r.status || null, t: Date.now() }); if (syncLog.length > 50) syncLog.shift(); return r; }
 // PT404 'you have no store yet' from any store RPC: game.js says so and looks at its property again.
 const noStore = new Set();
+// What is being written on the server: n counts every write ever sent, open those not answered yet. A load_character
+// that ran beside one may show the bag from before it (game.js syncServer asks again).
+const READS = new Set(['loadCharacter', 'myBodies', 'inspectMushroom']);
+// A write with no answer for STUCK ms no longer holds a sync up (late() hears it if it comes back after all).
+const STUCK = 5000, openWrites = new Set();
+export const writes = { n: 0, late: null, get open() { const now = Date.now(); let k = 0; for (const w of openWrites) if (now - w.t < STUCK) k++; return k; } };
+let idle = [], moves = Promise.resolve();
+export const writesDone = (ms = STUCK) => (writes.open ? Promise.race([new Promise(res => idle.push(res)), new Promise(res => { setTimeout(res, ms); })]) : Promise.resolve());
 export const onNoStore = cb => { noStore.add(cb); return () => noStore.delete(cb); };
 async function rpc(fn, ...args) {
   if (!net || !charId) return note(fn, { ok: false, skipped: 'no server character' });
   if (typeof net[fn] !== 'function') return note(fn, { ok: false, skipped: 'net.js has no ' + fn });
-  try { return note(fn, { ok: true, data: await net[fn](charId, ...args) }); }
+  const w = READS.has(fn) ? null : { t: Date.now() };
+  if (w) { writes.n++; openWrites.add(w); }
+  try {
+    const send = () => net[fn](charId, ...args);
+    let sent;
+    if (fn === 'moveItem') { sent = moves.then(send); moves = sent.catch(() => {}); } else sent = send();      // moves name slots: one after another, in order
+    return note(fn, { ok: true, data: await sent });
+  }
   catch (e) {
     if (/no store yet|store is closed/i.test(e?.message || '')) { for (const cb of noStore) { try { cb(fn); } catch { } } return note(fn, { ok: false, error: `404 ${e.message}`, noStore: true }); }
     console.warn('[aotd] ' + fn + ' refused:', e?.status || '', e?.message || e); return note(fn, { ok: false, error: `${e?.status || ''} ${e?.message || e}`.trim(), status: e?.status || null });
+  } finally {
+    if (w) {
+      openWrites.delete(w);
+      if (!writes.open) { const wake = idle; idle = []; for (const f of wake) f(); }
+      if (Date.now() - w.t >= STUCK) writes.late?.(fn);
+    }
   }
 }
 export const hasServerCharacter = () => !!(net && charId);
+export async function buyMarket(stand, key, hero, zone) {
+  // PvP location is maintained by field_path. Refresh the slower PvE heartbeat
+  // before checkout so the server sees the stall we just walked up to.
+  if (server?.ruleset !== 'pvp') {
+    const beat = await rpc('heartbeat', [hero.x,0,hero.z], zone);
+    if (!beat.ok) return beat;
+  }
+  return rpc('buyMarket', stand, key);
+}
 // A client item in net.js's item shape (BACKEND.md "Items").
 export function itemToNet(it) {
   if (!it) return null;
@@ -428,16 +468,33 @@ export function itemToNet(it) {
   return null;
 }
 // Loot and gathering: the server clamps per time window and hands back item rows; their ids are written onto
-// the matching client items (same order, matched by name/def) so later calls can name them.
+// the matching client items (same order, matched by name/def) so later calls can name them. r.later: the items it
+// turned away only for now, because they came too fast (its budget grows by one drop every 5 s) or its copy of the
+// bag was full (a pot on the stove still holds its ingredients there): claim those again. Gear goes as it is:
+// net.js toDrop() sends the server its base, level and profile (itemToNet's shape has none, and every piece was refused).
+const FULL_TRIES = 20;
 export async function claimLoot(items, gold = 0, xp = 0) {
-  const drops = items.map(itemToNet).filter(Boolean);
+  const drops = items.map(i => (i?.type === 'gear' ? i : itemToNet(i))).filter(Boolean);
+  const sameGear = (i, d) => i.type === 'gear' && i.name === d.name && i.level === d.level && i.rarity === d.rarity;
   if (!drops.length && !gold && !xp) return { ok: false, skipped: 'nothing to claim' };
   const r = await rpc('claimLoot', drops, Math.round(gold), Math.round(xp));
   if (r.ok && Array.isArray(r.data?.items)) {
     const pool = items.filter(i => !i.netId);
     for (const row of r.data.items) {
-      const k = pool.findIndex(i => (row.kind === 'gear' ? i.type === 'gear' && i.name.replace(/[^A-Za-z0-9 '.,:-]/g, '').slice(0, 60) === row.name : i.id === row.def));
+      const k = pool.findIndex(i => (row.kind === 'gear' ? sameGear(i, row) : i.id === row.def));
       if (k >= 0) { pool[k].netId = row.id; pool.splice(k, 1); }
+    }
+  }
+  if (r.ok) {
+    // each drop comes back granted or refused, in the order sent, and once the budget is spent all the rest are
+    // refused: so the refusals are matched from the end
+    const left = items.filter(i => itemToNet(i)); r.later = [];
+    for (const { drop, why } of (r.data?.refused || []).slice().reverse()) {
+      const k = left.findLastIndex(i => { const d = itemToNet(i); return d.kind === drop?.kind && (d.kind === 'gear' ? sameGear(i, drop) : d.def === (drop.def || drop.id) && d.qty === (drop.qty || 1)); });
+      if (k < 0) continue;
+      const [it] = left.splice(k, 1);
+      if (/budget for this window/.test(why)) r.later.unshift(it);
+      else if (/bag is full/.test(why) && (it.fullTries = (it.fullTries || 0) + 1) <= FULL_TRIES) r.later.unshift(it);
     }
   }
   return r;
@@ -489,7 +546,7 @@ export async function syncCharacter() {
   }
   return { ...r, sync: { authoritative: mode === 'online', bag, equip, rows, cart, cartRows, bank, bankRows, home: d.home || null, gold: c.gold, protected: c.protected_slots || null,
     bagSlots: bag.length, goodsSlot: c.goods_slot ?? null, unlocks: d.unlocks || [], cooldowns: d.cooldowns || {},
-    professions: d.professions || [], level: c.level, xp: c.xp, zone: c.zone, pos: c.pos,
+    professions: d.professions || [], quests: d.quests || [], level: c.level, xp: c.xp, zone: c.zone, pos: c.pos,
     shop: mode === 'online' && d.house ? shopFromHouse(d.house) : null, sales: d.house?.sales || [] } };
 }
 // Pure: line the local bag up with the server's rows. Matches by netId first, then by the same item without a
@@ -522,6 +579,13 @@ export async function pickMushroom(tier, local) {
   if (r.ok && r.data?.item && local) { local.netId = r.data.item.id; local.uid = 'n' + r.data.item.id; if (isOnline()) delete local.spore; }
   return r;
 }
+// Fishing: one catch, rolled by the server and already in its bag. r.item is the whole stack it landed on (its
+// netId and quantity) and r.slot where that stack lies; data is { item, def, cls, skill, skill_up }.
+export async function catchFish(tier, water) {
+  const r = await rpc('catchFish', tier, water);
+  if (r.ok && r.data?.item) { r.item = itemFromNet(r.data.item); r.slot = r.data.item.slot; }
+  return r;
+}
 export async function identifyMushroom(it) {
   if (!it?.netId) return note('identifyMushroom', { ok: false, skipped: 'item has no server id' });
   const r = await rpc('identifyMushroom', it.netId);
@@ -530,8 +594,21 @@ export async function identifyMushroom(it) {
 }
 // A mycologist's read of an unidentified mushroom on any shelf (or in their own bag): { known, def?, name?, fair?, req }.
 export const inspectMushroom = it => it?.netId ? rpc('inspectMushroom', it.netId) : note('inspectMushroom', { ok: false, skipped: 'item has no server id' });
-export const acceptQuest = qid => rpc('acceptQuest', qid);
-export const turnInQuest = qid => rpc('turnInQuest', qid);
+// Acceptance must land before the first kill, and an older counter must never
+// arrive after a newer one. Serialize just the writes for this character and quest.
+const questWrites = new Map();
+function questWrite(op, id, ...args) {
+  if (!isOnline()) return rpc(op, id, ...args);
+  const who = charId, key = who + ':' + id, previous = questWrites.get(key);
+  const send = () => who === charId ? rpc(op, id, ...args) : { ok: false, skipped: 'character changed' };
+  const result = previous ? previous.then(send) : send();
+  questWrites.set(key, result);
+  result.then(() => { if (questWrites.get(key) === result) questWrites.delete(key); });
+  return result;
+}
+export const acceptQuest = id => questWrite('acceptQuest', id);
+export const saveQuestProgress = (id, progress) => questWrite('saveQuestProgress', id, progress);
+export const turnInQuest = id => questWrite('turnInQuest', id);
 // Crafting: craft_item(recipe id, for class) takes the materials from the server's bag and rolls everything
 // itself (quality 94-101 on the server's 0-500 skill). When it answers, its item and skill win (game.js).
 export async function craftItem(recipeId, forClass, mats = []) {
@@ -572,7 +649,25 @@ export const removeFixture = id => rpc('removeFixture', id);
 // Per-server position channel. When net.js is up, other players come from it; offline, a few wanderers.
 // Chat rides the same per-server channel (js/ui-chat.js). Returns false when there is no channel (offline: local echo only).
 const chatListeners = new Set();
-export function sendChat(text, chan = 'say', zone = null) { if (!channel || !me) return false; try { channel.send('chat', { n: me.n, m: String(text).slice(0, 200), ch: chan, a: zone }); return true; } catch { return false; } }
+// at: { x, z } where it was said (say and emotes carry about 40 m; zone and trade chat go without)
+export function sendChat(text, chan = 'say', zone = null, at = null) { if (!channel || !me) return false; try { channel.send('chat', { n: me.n, m: String(text).slice(0, 200), ch: chan, a: zone, ...(at ? { x: Math.round(at.x), z: Math.round(at.z) } : {}) }); return true; } catch { return false; } }
+// ---- playing together (js/social.js): groups, whispers, friends, syndicates. On the live server only.
+export const canSocial = () => isOnline() && !!charId;
+// { ok, data, error, status }; error is the server's own sentence, ready to show. The calls that move gold count as writes (rpc).
+const GOLD_CALLS = new Set(['foundSyndicate', 'syndicateBank', 'syndicateLeave']);
+export async function social(fn, ...args) {
+  if (!canSocial()) return { ok: false, error: 'That needs the live server.' };
+  if (GOLD_CALLS.has(fn)) { const r = await rpc(fn, ...args); return r.ok ? r : { ...r, error: String(r.error || r.skipped || '').replace(/^\d+ /, '') }; }
+  try { return { ok: true, data: await net[fn](charId, ...args) }; }
+  catch (e) { return { ok: false, error: e?.message || 'The server did not answer.', status: e?.status || null }; }
+}
+export const openMyChannel = () => (canSocial() ? net.openMyChannel(charId, me) : null);
+export const openGroupChannel = id => (canSocial() ? net.openGroupChannel(id, me) : null);
+// Everybody on this server right now, you left out: { id, name, cls, race, level, zone }. zone: where they last moved, if they do.
+export const players = () => [...roster].map(([id, p]) => ({ id, name: String(p.n || 'Player').slice(0, 16), cls: Object.hasOwn(CLASSES, p.cls) ? p.cls : 'bouncer', race: p.race, level: p.lvl || 1, zone: remote.get(id)?.a || null }));
+export const isHere = id => roster.has(id);
+// The computer companions, there for anybody to fill a group with.
+export const companions = () => FAKE;
 export function onChat(cb) { chatListeners.add(cb); return () => chatListeners.delete(cb); }
 // Who you are rides along (n, cls, race) with what you wear (l: 15 characters, encodeLook), so the others draw
 // your real gear and not the default class kit. A client that never sends l is drawn as before.
@@ -591,7 +686,15 @@ export function sendPosition(p) {
     const shared = /^[a-z_]+$/.test(p.zone || '') && !['shop', 'visit', 'dungeon', 'duel', 'loft'].includes(p.zone);
     tryNet('heartbeat', charId, shared ? [p.x, 0, p.z] : [null, null, null], shared ? p.zone : null);
   }
-  if (channel && me) { try { channel.sendPos({ x: p.x, y: 0, z: p.z, f: p.face, a: p.zone, n: me.n, cls: me.cls, race: me.race, l: encodeLook(lookSource ? lookSource() : null) || undefined }); } catch { } } }
+  if (channel && me) {
+    try {
+      if (p.hidden) { channel.sendPos({ hidden: true }); return; }
+      const look = lookSource?.(), tag = tagSource?.();
+      channel.sendPos({ x: p.x, y: 0, z: p.z, f: p.face, a: p.zone, n: me.n, cls: me.cls, race: me.race,
+        l: encodeLook(look) || undefined, lt: encodeTiers(look) || undefined, v: encodeLegends(look) || undefined, g: tag || undefined });
+    } catch { }
+  }
+}
 // ---- looks on the wire. A look is what chars.js needs of an equip map: { slot: { base, rarity } }.
 // Seven armour slots, one character each for the rarity ('-' = empty), then four weapon slots, two characters each:
 // rarity and weapon type. 'cc-c---umuh----' = a bouncer in three common pieces with an uncommon mace and shield.
@@ -606,22 +709,45 @@ export function encodeLook(equip) {
   for (const k of LOOK_WEAPON) { const it = equip[k], t = it && TYPE_CODE[it.weaponType || it.base]; s += t ? (RARITY_CODE[it.rarity] || 'c') + t : '--'; }
   return s;
 }
+// The four weapons' tiers (levels 1-5, 6-10 ...: which of its five looks a weapon shows, chars.js gearTier), one digit
+// each, 0 = empty hand. It travels beside the look and not in it, so a client that has never heard of it reads the look as before.
+export const encodeTiers = equip => equip ? LOOK_WEAPON.map(k => equip[k] ? Math.min(5, Math.max(1, Math.ceil((equip[k].level || 1) / 5))) : 0).join('') : '';
 // null for anything that is not a look (an old client, a damaged message): the caller then draws the class kit.
-export function decodeLook(s) {
+export function decodeLook(s, tiers, visuals) {
   if (typeof s !== 'string' || s.length !== LOOK_ARMOR.length + 2 * LOOK_WEAPON.length) return null;
   const look = {};
   LOOK_ARMOR.forEach((k, i) => { const r = LOOK_RARITY[s[i]]; if (r) look[k] = { base: 'armor', rarity: r }; });
   LOOK_WEAPON.forEach((k, i) => { const j = LOOK_ARMOR.length + i * 2, r = LOOK_RARITY[s[j]], t = LOOK_TYPE[s[j + 1]]; if (r && t) look[k] = { base: t, rarity: r }; });
+  if (typeof tiers === 'string' && /^[0-5]{4}$/.test(tiers)) LOOK_WEAPON.forEach((k, i) => { if (look[k] && +tiers[i]) look[k].level = +tiers[i] * 5; });
   // Reject unknown armour codes and half-present weapon pairs. An intentionally
   // empty outfit is still a valid look and different from an old client.
-  return encodeLook(look) === s ? look : null;
+  if (encodeLook(look) !== s) return null;
+  // Cosmetic extension only. Keep the fixed-width outfit readable by older clients.
+  if (typeof visuals === 'string' && visuals.length <= 160) for (const id of visuals.split(',')) {
+    if (!Object.hasOwn(LEGENDARIES, id)) continue;
+    const { slot, base } = LEGENDARIES[id];
+    if (slot === 'bag') look.legendBag = true;
+    else if (slot === 'trinket') look.trinket = { base, rarity: 'legendary', legendary: id };
+    else if (base && look[slot]?.base === base && look[slot].rarity === 'legendary') look[slot].legendary = id;
+  }
+  return look;
 }
-let lookSource = null;
+export function encodeLegends(equip) {
+  if (!equip) return '';
+  const ids = [];
+  for (const slot of LEGEND_SLOTS) if (equip[slot]?.legendary) ids.push(equip[slot].legendary);
+  if (equip.legendBag) ids.push('leg_bag_holding_on');
+  return ids.join(',');
+}
+const LEGEND_SLOTS = [...LOOK_WEAPON, 'trinket'];
+let lookSource = null, tagSource = null;
+export function setTagSource(fn) { tagSource = typeof fn === 'function' ? fn : null; }      // js/social.js: () => your syndicate's tag
 export function setLookSource(fn) { lookSource = typeof fn === 'function' ? fn : null; }   // main.js: () => the hero's equip map
 const roster = new Map();      // character id -> presence meta ({ n, cls, race, lvl })
 export function onPositions(cb) { posListeners.add(cb); return () => posListeners.delete(cb); }
 const FAKE = [{ id: 'f1', name: 'Pellwyn', cls: 'mender', race: 'glimmerfae', l: 'uuruucuumur----' }, { id: 'f2', name: 'Brakk', cls: 'butcher', race: 'tuskling', l: 'rrerurrrg------' },
-  { id: 'f3', name: 'Ozzle', cls: 'hexer', race: 'mosskin', l: '-cucc-cut------' }].map(f => ({ ...f, look: decodeLook(f.l) }));   // race: which hero model, look: what they wear (chars.js)
+  { id: 'f3', name: 'Ozzle', cls: 'hexer', race: 'mosskin', l: '-cucc-cut------' },
+  { id: 'f4', name: 'Hobb', cls: 'bouncer', race: 'hearthfolk', l: 'uuuuuuuumuh----' }, { id: 'f5', name: 'Skiv', cls: 'stocker', race: 'brassborn', l: 'uucuuuu------ub' }].map(f => ({ ...f, look: decodeLook(f.l) }));   // race: which hero model, look: what they wear (chars.js)
 export function tickFake(dt, zone = 'town') {
   fakeTimer += dt;
   const now = Date.now();
@@ -633,9 +759,9 @@ export function tickFake(dt, zone = 'town') {
     const cls = m.cls || who?.cls, race = m.race || who?.race;
     if (!Object.hasOwn(CLASSES, cls)) continue;
     real.push({ id, name: String(m.n || who?.n || 'Player').slice(0, 16), cls, race: Object.hasOwn(RACES, race) ? race : undefined,
-      look: m.look || null, x: m.x, z: m.z, face: Number.isFinite(m.f) ? m.f : 0, zone, real: true });
+      look: m.look || null, tag: /^[A-Za-z0-9]{2,5}$/.test(m.g) ? m.g : null, x: m.x, z: m.z, face: Number.isFinite(m.f) ? m.f : 0, zone, real: true });
   }
-  const fakes = real.length ? [] : FAKE.map((f, i) => {
+  const fakes = real.length ? [] : FAKE.slice(0, 3).map((f, i) => {
     const a = fakeTimer * 0.15 + i * 2.1;
     return { ...f, x: Math.cos(a) * (9 + i * 3), z: 4 + Math.sin(a * 1.3) * (6 + i), face: a + Math.PI / 2, zone: 'town' };
   });

@@ -423,7 +423,7 @@ class Bovine:
             k.ball(ep + Hd.U * (0.125 * hk) - Hd.T * 0.02 - Y * (0.03 * s), (0.22 * hk, 0.10 * hk, 0.08 * hk), hm, hb, rot=(0, 44, 0), seg=(5, 3), soft=('b', 0.15))
             k.ball(ep - Hd.U * (0.10 * hk) + Hd.T * 0.02, (0.17 * hk, 0.07 * hk, 0.06 * hk), hm, hb, rot=(0, 44, 0), seg=(5, 3), soft=('b', 0.15), tint=0.9)
             if o['eye_hi']:
-                k.ball(ep + V((0.04 * hk, 0.075 * hk * s, 0.045 * hk)), 0.024 * hk, o['eye_hi'], hb, seg=(4, 3), cull=False)
+                k.ball(ep, (0.135 * hk, 0.10 * hk, 0.135 * hk), o['eye_hi'], hb, on=((0.32, 0.8 * s, 0.4), 13), cull=False)
             # nostrils: dark commas on the corners of the wet nose; the line of the mouth
             k.ball(Hd.side(2.30 * hk, 42, s, -0.02), (0.085 * hk, 0.06 * hk, 0.12 * hk), 'nostril', hb, rot=(0, 44, 22 * s), seg=(5, 3), cull=False)
             lp = [Hd.side(sv * hk, a, s, 0.006) for sv, a in ((1.78, 128), (2.02, 132), (2.26, 138), (2.40, 150))]

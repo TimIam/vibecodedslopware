@@ -479,6 +479,9 @@ mat('thread', 'Spool of Thread', 0, 'vendor', 1, 'thread');
 mat('vial', 'Empty Vial', 0, 'vendor', 1, 'vial');
 mat('flux', 'Smithing Flux', 0, 'vendor', 2, 'flux');
 mat('varnish', 'Luthier Varnish', 0, 'vendor', 2, 'varnish');
+mat('cooking_salt', 'Cooking Salt', 0, 'vendor', 1, 'pantry');
+mat('cooking_oil', 'Cooking Oil', 0, 'vendor', 2, 'pantry');
+mat('flour', 'Sack of Flour', 0, 'vendor', 1, 'pantry');
 // Trade Stock (Trade Orders below): cheap goods every supplier sells, one grade a tier.
 export const TRADE_STOCK = [['bargain_stock', 'Bargain Stock', 2], ['bulk_stock', 'Bulk Stock', 5], ['wholesale_stock', 'Wholesale Stock', 9], ['premium_stock', 'Premium Stock', 15], ['import_stock', 'Import Stock', 24]];
 TRADE_STOCK.forEach(([id, n, f], i) => mat(id, n, i + 1, 'vendor', f, 'stock'));
@@ -541,6 +544,7 @@ export function readSpore(spore) {
   const k = (((v - 1 - salt * 31) % 997) + 997) % 997;
   return MUSHROOMS[k] || null;
 }
+// (Fishing and its fish are below, after Mycology.)
 // Anyone picks: one Unidentified Mushroom, its kind sealed inside.
 export function pickMushroom(tier, r) {
   const kind = rollMushroomKind(tier, r);
@@ -664,12 +668,17 @@ export const PROFESSIONS = {
   skinning: { kind: 'secondary', name: 'Skinning', gathers: 'hides and sinew' },
   salvaging: { kind: 'secondary', name: 'Salvaging', gathers: 'parts from gear and monster goods' },
   mycology: { kind: 'secondary', name: 'Mycology', gathers: 'knowledge of mushrooms: identifies what anyone picks' },
+  fishing: { kind: 'secondary', name: 'Fishing', gathers: 'fish from any lake, river or pond' },
+  cooking: { kind: 'secondary', name: 'Cooking', gathers: 'meals from fish, herbs and mushrooms', makes: 'meals that heal you and leave you well fed' },
 };
 export const PRIMARY = Object.keys(PROFESSIONS).filter(p => PROFESSIONS[p].kind === 'primary');
 export const SECONDARY = Object.keys(PROFESSIONS).filter(p => PROFESSIONS[p].kind === 'secondary');
 
 export const RECIPE_LEVELS = [1, 4, 7, 10, 13, 16, 19, 22, 25];
 export const recipeSkill = level => Math.round((level - 1) * 15);   // 0 .. 360
+// Cooking is a secondary profession that has recipes: its skill is the gathering kind (0 .. 300, p.secondary.cooking).
+export const isCooking = recipe => recipe?.profession === 'cooking';
+export const craftSkill = (crafter, prof) => (prof === 'cooking' ? crafter.secondary?.cooking || 0 : crafter.primary === prof ? crafter.primarySkill : 0);
 export const gatherSkill = tier => (tier - 1) * 60;                 // 0 .. 240
 
 const PROF_OUTPUTS = {
@@ -699,6 +708,9 @@ export const CONSUMABLE_USE = {
   buff: { category: 'elixir', cooldown: 0, duration: 600 },
   poison: { category: 'poison', cooldown: 0, duration: 600, dotSecs: 6, tick: 2, tickShare: 0.5 },
   damage: { category: 'flask', cooldown: 30, duration: 0, range: 22, radius: 4 },
+  // meal: eaten sitting still and out of combat: heals the dish's share of your health over eatSecs, then you are
+  // Well Fed (the dish's stats, DISHES[id].stats) for the duration. One meal at a time; it runs alongside elixirs.
+  meal: { category: 'meal', cooldown: 10, duration: 900, eatSecs: 8, peace: true },
 };
 export const consumableUse = item => CONSUMABLE_USE[item?.effect || CONSUMABLES[item?.id]?.effect] || null;
 
@@ -758,9 +770,11 @@ for (const [cid, c] of Object.entries(CONSUMABLES)) for (const level of RECIPE_L
 // a real way to level (check 5b). A crate sells to shop customers for the same price, so a shelf is no better.
 export const TRADE = { secs: 10, stockQty: 2, profit: L => Math.max(1, Math.round(0.2 * (1 + 0.8 * L))) };
 export const TRADE_GOODS = { armorsmith: ['flux', 'Display Breastplates'], weaponsmith: ['flux', 'Practice Blades'], tailor: ['thread', 'Bolt-End Aprons'],
-  leatherworker: ['thread', 'Stitched Belts'], alchemist: ['vial', 'Bottled Tonics'], jeweler: ['flux', 'Costume Rings'], luthier: ['varnish', 'Tin Whistles'] };
+  leatherworker: ['thread', 'Stitched Belts'], alchemist: ['vial', 'Bottled Tonics'], jeweler: ['flux', 'Costume Rings'], luthier: ['varnish', 'Tin Whistles'],
+  cooking: ['cooking_salt', 'Boxed Lunches'] };   // cooking stops at 300, so it has no orders above level 19; the shared TRADE clock means no extra orders
 const TRADE_GRADE = ['Flimsy', 'Plain', 'Sturdy', 'Decent', 'Fine', 'Choice', 'Superior', 'Deluxe', 'Masterly'];
 for (const [prof, [supply, noun]] of Object.entries(TRADE_GOODS)) RECIPE_LEVELS.forEach((level, k) => {
+  if (prof === 'cooking' && recipeSkill(level) > MAX_GATHER_SKILL) return;
   const t = tierOf(level), stock = TRADE_STOCK[t - 1][0], id = `trade_${prof}_${level}`;
   const mats = [{ id: stock, qty: TRADE.stockQty }, { id: supply, qty: 1 }];
   const cost = mats.reduce((s, m) => s + MATERIALS[m.id].fair * m.qty, 0);
@@ -769,6 +783,91 @@ for (const [prof, [supply, noun]] of Object.entries(TRADE_GOODS)) RECIPE_LEVELS.
     output: { kind: 'trade', id }, mats, yields: 1, trade: true });
 });
 export const tradeProfit = recipe => MATERIALS[recipe.output.id].fair - recipe.mats.reduce((s, m) => s + MATERIALS[m.id].fair * m.qty, 0);
+
+// ---------------------------------------------------------------------------------------------
+// Fishing and Cooking (Tim, 2026-12-21: "add fishing and cooking professions"). docs/ITEMS.md "Fishing and Cooking".
+//
+// Fishing: stand by any water (js/water.js lakes and rivers, ponds, bays, the town's own water), cast, wait for the
+// bite and reel in while it lasts. The zone's tier decides the fish and the skill it takes (gatherSkill(tier), as for
+// herbs and ore). Every tier has five catches: junk, a river fish, a lake fish (standing water), a prize fish and a
+// trophy. More skill than the water asks for means less junk and more prizes. Online the server rolls the catch.
+export const FISHING = { reach: 7, waitMin: 4, waitMax: 8, biteSecs: 2.5, castSecs: 3.5 };   // reach: metres from the water's edge; castSecs: the server's least time between catches
+export const FISH_CLASSES = {      // weight at the tier's own skill -> weight at 60 above it, and value x TIER_FAIR (junk: a flat 1g)
+  junk: { w: [16, 6], mult: 0, text: 'Not a fish.' },
+  river: { w: [60, 58], mult: 1, text: 'Runs in rivers and streams. Good in a pan.' },
+  lake: { w: [60, 58], mult: 1, text: 'Sulks in still water. Good in a stew.' },
+  prize: { w: [20, 29], mult: 2.5, text: 'A prize catch. Diners ask for it by name.' },
+  trophy: { w: [4, 7], mult: 8, text: 'A trophy. Mount it, sell it, or serve it at a feast.' },
+};
+export const FISH_CLASS_IDS = Object.keys(FISH_CLASSES);
+const FISH_NAMES = [   // per tier: junk, river, lake, prize, trophy
+  ['Soggy Flip-Flop', 'Drainpipe Minnow', 'Cellar Carp', 'Coupon Trout', 'Golden Guppy'],
+  ['Waterlogged Receipt', 'Mossback Perch', 'Sporefin Bream', 'Bargain Bass', 'Blue-Ribbon Bluegill'],
+  ['Rusty Cart Wheel', 'Grave Gudgeon', 'Bog Eel', 'Pallbearer Pike', 'Ghost Koi'],
+  ['Charred Tin Can', 'Emberscale Dace', 'Ashpond Catfish', 'Cinder Salmon', 'Phoenix Sturgeon'],
+  ['Block of Old Ice', 'Frostfin Char', 'Icepond Whitefish', 'Lantern Cod', 'Last-Aisle Leviathan'],
+];
+const slug = name => name.toLowerCase().replace(/[^a-z]+/g, '_').replace(/^_|_$/g, '');
+export const FISH = [];            // FISH[(tier - 1) * 5 + class]
+FISH_NAMES.forEach((names, t) => names.forEach((name, k) => {
+  const cls = FISH_CLASS_IDS[k], id = 'fish_' + slug(name);
+  mat(id, name, t + 1, 'fishing', cls === 'junk' ? 1 : Math.round(TIER_FAIR[t] * FISH_CLASSES[cls].mult), 'fish_' + cls);
+  MATERIALS[id].fish = cls;
+  FISH.push(id);
+}));
+export const isFish = id => MATERIALS[id]?.source === 'fishing';
+export const fishOf = (tier, cls) => FISH[(Math.min(5, Math.max(1, tier | 0)) - 1) * FISH_CLASS_IDS.length + FISH_CLASS_IDS.indexOf(cls)];
+// Odds of each catch in water of this tier. water: 'river' or 'lake' (every other water counts as a lake).
+export function fishOdds(tier, water, skill) {
+  const m = Math.min(1, Math.max(0, (skill || 0) - gatherSkill(tier)) / 60), out = {};
+  for (const c of FISH_CLASS_IDS) if (c !== (water === 'river' ? 'lake' : 'river')) out[c] = FISH_CLASSES[c].w[0] + (FISH_CLASSES[c].w[1] - FISH_CLASSES[c].w[0]) * m;
+  return out;
+}
+// catchFish({ tier, water, skill, rng }) -> { ok, mat, cls, skillUp, reason? }
+export function catchFish({ tier = 1, water = 'lake', skill = 0, rng: r } = {}) {
+  const req = gatherSkill(tier);
+  if (skill < req) return { ok: false, reason: `needs fishing ${req}` };
+  const cls = weighted(r, fishOdds(tier, water, skill));
+  return { ok: true, mat: makeMat(fishOf(tier, cls), 1), cls, skillUp: r() < gatherSkillUpChance(skill, req) };
+}
+
+// Cooking: six dishes a tier, each its own item with fixed stats and no quality roll, so they stack. Eating one
+// (CONSUMABLE_USE.meal) heals `heal` of your maximum health and leaves you Well Fed with `stats`. attack, spell and
+// healing power all count the same in a fight (fight.js gearBonuses), so fry, pie and soup differ only in what they
+// are made of and who asks for them.
+const MEAL_STATS = { power: L => Math.round(6 + 0.6 * L), sta: L => Math.round(2 + 0.5 * L), resist_cc: L => Math.round(4 + 0.5 * L) };
+export const DISH_KINDS = {        // extra: cooking skill over the tier's own
+  stew: { extra: 0, heal: 0.4, stats: L => ({ sta: MEAL_STATS.sta(L) }), mats: t => [[fishOf(t, 'lake'), 1], [matOf('herb', t), 1], ['cooking_salt', 1]] },
+  fry: { extra: 5, heal: 0.4, stats: L => ({ attack_power: MEAL_STATS.power(L) }), mats: t => [[fishOf(t, 'river'), 1], ['cooking_oil', 1], ['flour', 1]] },
+  soup: { extra: 10, heal: 0.4, stats: L => ({ healing_power: MEAL_STATS.power(L) }), mats: t => [[matOf('herb', t), 2], ['cooking_salt', 1]] },
+  pie: { extra: 20, heal: 0.4, stats: L => ({ spell_power: MEAL_STATS.power(L) }), mats: t => [[MUSHROOMS[(t - 1) * MYCO_CLASS_IDS.length + 1], 1], ['flour', 1], ['cooking_oil', 1]] },
+  supper: { extra: 30, heal: 0.5, stats: L => ({ resist_cc: MEAL_STATS.resist_cc(L), sta: MEAL_STATS.sta(L) }), mats: t => [[fishOf(t, 'prize'), 1], [matOf('herb', t), 1], ['cooking_oil', 1]] },
+  feast: { extra: 45, heal: 0.6, stats: L => ({ attack_power: MEAL_STATS.power(L), sta: MEAL_STATS.sta(L), resist_cc: MEAL_STATS.resist_cc(L) }), mats: t => [[fishOf(t, 'trophy'), 1], [fishOf(t, 'lake'), 1], [fishOf(t, 'river'), 1], [matOf('herb', t), 2], ['cooking_salt', 1]] },
+};
+const DISH_NAMES = {
+  stew: ['Cellar Carp Stew', 'Bream in Broth', 'Jellied Bog Eel', 'Ashpond Gumbo', 'Whitefish Chowder'],
+  fry: ['Pan-Fried Minnow', 'Skillet Perch', 'Blackened Gudgeon', 'Ember-Grilled Dace', 'Frostfin Fish Sticks'],
+  soup: ['Cellar Thyme Soup', 'Sage Dumpling Soup', 'Gravebloom Broth', 'Emberleaf Bisque', 'Frostmint Soup'],
+  pie: ['Button Mushroom Pie', 'Thicket Oyster Pasty', 'Bog Shiitake Skewers', 'Ember Chanterelle Tart', 'Snowcap Hot Pot'],
+  supper: ['Coupon Trout Supper', 'Bargain Bass Bake', 'Pallbearer Pike Pie', 'Cinder Salmon Fillet', 'Lantern Cod and Chips'],
+  feast: ['Golden Guppy Platter', 'Blue-Ribbon Fish Fry', 'Ghost Koi Banquet', 'Phoenix Sturgeon Feast', 'Leviathan Last Supper'],
+};
+const DISH_LEVEL = [3, 8, 13, 18, 23];     // world.js TIER_LEVEL
+export const DISHES = {};
+for (let t = 1; t <= 5; t++) for (const [kind, k] of Object.entries(DISH_KINDS)) {
+  const name = DISH_NAMES[kind][t - 1], id = 'dish_' + slug(name), level = DISH_LEVEL[t - 1], stats = k.stats(level), stat = Object.keys(stats)[0];
+  const mats = k.mats(t).map(([m, qty]) => ({ id: m, qty })), cost = mats.reduce((s, m) => s + MATERIALS[m.id].fair * m.qty, 0);
+  DISHES[id] = { id, name, dish: kind, tier: t, level, effect: 'meal', stat, stats, heal: k.heal, base: stats[stat], per: 0, fair: Math.round(cost * 1.25) + 1 };
+  CONSUMABLES[id] = DISHES[id];
+  RECIPES.push({ id: 'cooking:' + id.slice(5) + ':' + level, profession: 'cooking', name, level, reqSkill: gatherSkill(t) + k.extra, output: { kind: 'dish', id }, mats, yields: 1 });
+}
+export const isDish = it => !!DISHES[it?.id];
+export function makeDish(id, qty = 1) {
+  const d = DISHES[id];
+  return { type: 'consumable', id, name: d.name, level: d.level, effect: 'meal', stat: d.stat, potency: d.base, qty, rarity: 'common', fair: d.fair, tradable: true, bound: false };
+}
+export const dishText = id => { const d = DISHES[id]; return `Heals ${Math.round(d.heal * 100)}% of your health over ${CONSUMABLE_USE.meal.eatSecs} s, then Well Fed: ${Object.entries(d.stats).map(([s, v]) => `+${v} ${s === 'resist_cc' ? 'Composure' : STAT_NAMES[s]}`).join(', ')} for ${CONSUMABLE_USE.meal.duration / 60} min.`; };
+
 export const RECIPE = Object.fromEntries(RECIPES.map(x => [x.id, x]));
 
 // Crafter state: one primary profession at a time, any number of secondaries.
@@ -816,6 +915,15 @@ export function hasMats(recipe, counts) { return recipe.mats.every(m => (counts[
 export function craft(recipe, crafter, r, opts = {}) {
   if (typeof recipe === 'string') recipe = RECIPE[recipe];
   if (!recipe) return { ok: false, reason: 'unknown recipe' };
+  if (isCooking(recipe)) {         // dishes and boxed lunches: no quality roll, and the skill is a gathering one
+    const s = craftSkill(crafter, 'cooking');
+    if (crafter.known && !crafter.known.includes('cooking')) return { ok: false, reason: 'learn Cooking first' };
+    if (s < recipe.reqSkill) return { ok: false, reason: `needs Cooking ${recipe.reqSkill}` };
+    const up = r() < gatherSkillUpChance(s, recipe.reqSkill);
+    if (up) (crafter.secondary ||= {}).cooking = Math.min(MAX_GATHER_SKILL, s + 1);
+    const made = recipe.output.kind === 'trade' ? makeMat(recipe.output.id, recipe.yields || 1) : { uid: uid(r), ...makeDish(recipe.output.id, recipe.yields || 1) };
+    return { ok: true, item: made, quality: null, skillUp: up };
+  }
   if (crafter.primary !== recipe.profession) return { ok: false, reason: `needs ${recipe.profession}` };
   if (crafter.primarySkill < recipe.reqSkill) return { ok: false, reason: `needs skill ${recipe.reqSkill}` };
   const quality = rollQuality(r, crafter.primarySkill, recipe.reqSkill);
@@ -913,6 +1021,8 @@ export function itemTooltip(item) {
     if (item.legendary && item.effectPvp) lines.push({ text: `Against players: ${item.effectPvp}`, color: '#c98a4a' });
     lines.push({ text: `Classes: ${equippersOf(item).join(', ')}`, color: '#aaa' });
     lines.push({ text: `Requires level ${item.reqLevel}`, color: '#aaa' });
+  } else if (isDish(item)) {
+    lines.push({ text: dishText(item.id), color: '#1eff00' });
   } else if (item.type === 'consumable') {
     lines.push({ text: `${item.effect} ${item.stat || ''} ${item.potency}`.replace(/\s+/g, ' '), color: '#1eff00' });
     lines.push({ text: `Quality ${item.quality}`, color: '#ffd100' });

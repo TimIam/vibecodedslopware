@@ -14,6 +14,7 @@ import { CUES, CUE_IDS } from './audio-sfx.js';
 import * as VS from './vfx-styles.js';       // which effect an ability shows decides what it sounds like
 import * as VA from './vfx-atlas.js';
 import { waterSource, deckDistance } from './water.js';
+import { MATERIALS } from './items.js';      // what was on the line
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const NONE = { k: 'none' }, SP = VA.SP || {};
@@ -23,6 +24,8 @@ const IMPACT = { wood: 'hit_wood', tin: 'hit_tin', goo: 'hit_goo', splash: 'hit_
 const BLOW = { slash: 'hit_slash', stab: 'hit_stab', blunt: 'hit_blunt', claw: 'hit_claw', spin: 'hit_slash', dash: 'hit_blunt', drop: 'hit_wood', laser: 'hit_spark', pull: 'hit_blunt', stomp: 'hit_blunt',
   implode: 'hit_magic', spikes: 'hit_magic', mark: 'hit_magic', tether: 'hit_blunt', aoeT: 'hit_magic', iceburst: 'hit_ice', spore: 'hit_goo', drain: 'hit_magic', vine: 'hit_blunt', stamp: 'hit_paper', mez: 'hit_magic' };
 const CC = { stun: 'cc_stun', root: 'cc_root', snare: 'cc_snare', mez: 'cc_mez', silence: 'cc_silence', fear: 'cc_fear' };
+// the ground's own events (js/hazards.js) -> their sound
+const GROUND_CUE = { bump: 'frost_bump', creak: 'bridge_creak', crackle: 'ice_crackle', free: 'mud_free', swell: 'puff_swell', burst: 'puff_burst', alight: 'alight', douse: 'douse', static: 'static_tick', charged: 'static_full', zap: 'static_zap', stir: 'bones_stir', racket: 'bones_racket', shove: 'cart_shove', clang: 'cart_crash', crash: 'cart_crash', past: 'skate', dash: 'skate' };
 const RARITY = { uncommon: 'loot_uncommon', rare: 'loot_rare', epic: 'loot_epic', legendary: 'loot_legendary', masterwork: 'loot_masterwork' }, RANK = { uncommon: 1, rare: 2, masterwork: 3, epic: 3, legendary: 4 };
 // footsteps: what the ground is, by zone theme
 const GROUND = { farm: 'grass', downs: 'grass', wood: 'grass', steppe: 'grass', barrows: 'grass', orchard: 'grass', grey: 'grass', tollroad: 'grass', glowwood: 'grass', thicket: 'grass',
@@ -153,6 +156,13 @@ export function createAudio({ G, camera, env, Prefs, shopToWorld } = {}) {
         S.aggro.delete(e.id);
         break;
       }
+      case 'fish': {
+        const o = ev.x != null ? at({ x: ev.x, z: ev.z }) : {}, cls = MATERIALS[ev.item?.id || ev.item]?.fish;
+        if (ev.phase === 'cast') play('fish_cast', o); else if (ev.phase === 'bite') play('fish_bite', o); else if (ev.phase === 'miss') play('fish_miss', o);
+        else if (ev.phase === 'catch') { play('fish_reel', o); if (cls === 'trophy') { play('fish_trophy', { delay: 0.55 }); E.duck(0.35, 1.8, 1.4); } else play(cls === 'junk' ? 'fish_miss' : 'fish_catch', { delay: 0.55 }); }
+        break;
+      }
+      case 'ground': { const c = GROUND_CUE[ev.what === 'bump' && ev.ground !== 'ice' ? '' : ev.what]; if (c) play(c, at(ev, ev.s ? 0.5 + 0.5 * ev.s : 1)); break; }      // js/hazards.js
       case 'summon': { const e = ent(ev.id); if (e) play('summon', at(e)); break; }
       case 'resurrect': { const e = ent(ev.id); if (e) play('resurrect', at(e)); E.duck(0.55, 1.2, 1.2); break; }
       default: break;
@@ -177,7 +187,9 @@ export function createAudio({ G, camera, env, Prefs, shopToWorld } = {}) {
     [/is yours\. /, () => { play('loot_legendary'); E.duck(0.3, 2.4, 1.6); }], [/^Reward: /, 'loot_rare'],
     [/^Picked up /, 'loot_pickup'], [/treasure chest bursts/, 'chest_open'], [/crate splits/, 'crate_break'],
     [/pawnbroker paid|^Bought /, 'coin'], [/^Equipped /, 'ui_equip'], [/^Placed a /, 'place'], [/^Sold the .* back/, 'remove'],
-    [/^Doors open/, 'shop_open'], [/^Doors closed/, 'shop_close'], [/^Hired /, 'hire'], [/joined your group/, 'party_join'],
+    [/^Doors open/, 'shop_open'], [/^Doors closed/, 'shop_close'], [/^Hired /, 'hire'], [/joined your group|^You joined a group|^You are now in /, 'party_join'], [/ invites you to /, 'party_join'], [/^\[Whisper\] /, 'chat'],
+    [/^You cast your line|^A bite!|^Caught an? |^It got away|^You reel in an empty/, () => {}],     // heard from G.fx, where the bobber is (onEvent, 'fish')
+    [/^Cooked /, () => { play('cook_sizzle'); play('craft_done', { delay: 1.5, gain: 0.7 }); }], [/: eating\.\.\.$/, () => {}], [/^Well Fed/, 'buff'],
     [/^Crafted /, m => { play(CRAFT[G.char?.prof?.primary] || 'craft_hammer'); play(/MASTERWORK/.test(m) ? 'loot_masterwork' : 'craft_done', { delay: 1.1 }); }],
     [/works? the piece/, m => { play('craft_hammer'); play(/that will do/.test(m) ? 'craft_done' : 'ui_error', { delay: 1.1 }); }],
     [/^Salvaged |pick the grey lint/, 'salvage'], [/^Picked /, 'gather_herb'], [/^Mined /, 'gather_ore'], [/^Skinned /, 'gather_skin'], [/^Found \d+ .*\(story\)/, 'gather_herb'],
@@ -206,6 +218,7 @@ export function createAudio({ G, camera, env, Prefs, shopToWorld } = {}) {
   function surface(h) {
     const m = G.mode;
     if (m === 'shop' || m === 'visit') return 'wood';
+    if (G.haz?.under) return G.haz.under === 'bridge' ? 'ice' : G.haz.under;       // ice, mud, bones ... (js/hazards.js)
     if (m === 'dungeon' || m === 'duel') return G.inst?.id === 'dun_grand_closing' ? 'tile' : 'stone';
     if (m === 'town') return Math.abs(h.x) > 27 || Math.abs(h.z) > 23 ? 'grass' : 'stone';
     const Z = G.zone; if (!Z) return 'grass';
@@ -220,13 +233,18 @@ export function createAudio({ G, camera, env, Prefs, shopToWorld } = {}) {
     const d = Math.hypot(h.x - S.hx, h.z - S.hz); S.hx = h.x; S.hz = h.z;
     if (d > 3 || !h.alive) { S.stepAcc = 0; return; }                  // a teleport is not a stride
     if (d < 1e-4) { S.stepAcc = Math.min(S.stepAcc, 1.2); return; }
+    if (G.haz && h.skid > 0.3) {                                       // sliding: the feet do not step, they scrape
+      if ((S.skateT = (S.skateT || 0) - dt) <= 0) { const ice = G.haz.kind === 'ice'; S.skateT = ice ? 0.24 : 0.5; play(ice ? 'skate' : 'squeak', { gain: clamp(h.skid * Math.min(1, d / Math.max(dt, 1e-3) / 5), 0.15, 1) }); }
+      return;
+    }
     S.stepAcc += d;
-    if (S.stepAcc >= 2.05) { S.stepAcc = 0; play('step_' + surface(h), { gain: h.stealthed ? 0.35 : 1 }); }
+    if (S.stepAcc >= 2.05) { S.stepAcc = 0; play('step_' + surface(h), { gain: h.stealthed ? 0.18 : 0.5 }); }
   }
 
   // ---------------------------------------------------------------- the world: aggro, loot, Grubb, the till
   function world(dt) {
     const h = G.hero, w = G.world;
+    if (G.eating) { if ((S.eatT = (S.eatT || 0) - dt) <= 0) { S.eatT = 2.3; play('eat'); } } else S.eatT = 0;
     for (const e of w.ents) {
       if (e.kind !== 'monster' || !e.alive) continue;
       const on = e.autoTarget != null && !e.grubb;

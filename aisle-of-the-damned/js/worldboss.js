@@ -140,8 +140,8 @@ const RUN = {
     const ps = players(w, m);
     if (!ps.length) return false;
     const t = ps[Math.floor(w.rng() * ps.length)];
-    const taken = t.auras.filter(a => !a.harmful && !a.dot && isFinite(a.until) && !a.elixir && !a.onHit).length;
-    t.auras = t.auras.filter(a => a.harmful || a.dot || !isFinite(a.until) || a.elixir || a.onHit);
+    const taken = t.auras.filter(a => !a.harmful && !a.dot && isFinite(a.until) && !a.elixir && !a.wellFed && !a.onHit).length;
+    t.auras = t.auras.filter(a => a.harmful || a.dot || !isFinite(a.until) || a.elixir || a.wellFed || a.onHit);      // what you drank or ate is in you: its stats stay, so its icon does too
     aura(w, t, m, mech.debuff.key, mech.debuff.duration, mech.debuff.mods, { harmful: true, name: mech.name, text: mech.note });
     w.fx.push({ type: 'text', id: t.id, text: mech.text + (taken ? ` (${taken} buff${taken > 1 ? 's' : ''} taken)` : ''), x: t.x, z: t.z });
     return true;

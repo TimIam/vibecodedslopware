@@ -29,6 +29,7 @@
 import * as THREE from 'three';
 import { spawn } from '/aisle-of-the-damned/js/models.js';
 import { classLook } from '/aisle-of-the-damned/js/chars.js';
+import { surfaceState } from '/aisle-of-the-damned/js/surfaces.js';
 import * as I from '/aisle-of-the-damned/js/items.js';
 import { CLASSES } from '/aisle-of-the-damned/js/classes.js';
 
@@ -47,7 +48,7 @@ const hemi = new THREE.HemisphereLight(0xfff2dd, 0x40304a, dark ? 0.9 : 1.6);
 const sun = new THREE.DirectionalLight(0xffffff, dark ? 0.9 : 1.7);
 sun.position.set(20, 40, 10);
 scene.add(hemi, sun, sun.target);
-const CAM_DIR = new THREE.Vector3(1, 1.12, 1).normalize();     // the game's pitch (js/camrig.js)
+const CAM_DIR = new THREE.Vector3(1, q.has('pitch') ? +q.get('pitch') : 1.12, 1).normalize();   // &pitch=0.2 looks at faces     // the game's pitch (js/camrig.js)
 const RACES = ['hearthfolk', 'mosskin', 'brassborn', 'tuskling', 'glimmerfae'];
 // An equip map like the game's, for a look: 'bare' (nothing), 'starter' (weapons + chest, common), or a rarity (every slot).
 function lookOf(name, what, alt) {
@@ -164,7 +165,7 @@ function frame() {
   });
   renderer.render(scene, camera);
   if (ready) frames++;
-  window.__cv = { ready: ready && frames > 40, frames, items };
+  window.__cv = { ready: ready && frames > 40 && !surfaceState().waiting, frames, items };
 }
 frame();
 </script>

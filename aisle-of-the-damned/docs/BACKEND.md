@@ -7,6 +7,7 @@ The MMO's persistent state lives in Supabase (Postgres + Auth + Realtime), in it
 |---|---|
 | `supabase/migrations/20261218120000_aotd_mmo.sql` | Schema, rules, RPCs, RLS, realtime policies. **Applied and frozen**: never edited again (the check pins its hash) |
 | `supabase/migrations/20261220120000_aotd_mmo_fixes.sql` | The follow-up, run after it: world.js levels, items.js stack sizes and skill-ups, minted quest rewards, legendaries and unlocks, consumables, the Bag of Holding On, the Register of First Sale, item provenance, and the current generated seed |
+| `supabase/migrations/20261221210000_aotd_town_merchants.sql` | Town merchants: `market_stands` (where each counter stands), `market_goods` (every offer with its exact stats and price) and `buy_market`. **Applied.** The catalogue mirrors `js/market.js` and the zone layout: when either changes, `tools/market.test.mjs` fails, and a new migration must replace both tables with the output of `tools/market-data.mjs` |
 | `aisle-of-the-damned/tools/gen-backend-seed.mjs` | Writes the reference data from the game modules into the newest migration (the follow-up) |
 | `aisle-of-the-damned/js/net.js` | Browser client: RPCs, realtime channels, offline mode, and the adapter `js/online.js` calls |
 | `aisle-of-the-damned/tools/backend-check.mjs` | `node aisle-of-the-damned/tools/backend-check.mjs`: static SQL checks over both migrations, seed freshness, the server's gear check against everything items.js makes, an offline playthrough, and (with PGlite) both migrations run on real Postgres and compared with items.js and world.js |
@@ -101,7 +102,8 @@ servers (PvE-1, PvP-1, PvP-2 ...)            capacity 128
     unlocks       story items and the legendaries that are not gear (the register, the bag)
     consumable_cooldowns   when each category (potion, flask ...) is ready again
     equipment     15 gear slots -> item
-    professions   one primary (skill 0..500, resets on switch) + any gathering (0..300)
+    professions   one primary (skill 0..500, resets on switch) + any secondaries (gathering, mycology, fishing, cooking; 0..300)
+    fishing_clock when each character last landed a catch (20261221200000_aotd_fishing_cooking.sql; no grants)
     quest_progress
     houses        one per character: plot number, store grid size, settle clocks, the Register's tips today
       fixtures    kind, x, y, rot on the store grid (trigger: inside the grid, no overlaps)
@@ -126,7 +128,8 @@ and stack. Nothing binds.
 **Fair price** (`aotd.fair_value`, a trigger keeps `items.value` in step; clients can't write it) is
 items.js `fairPrice`: gear `(10 + 3 x level^1.5) x rarity value x slot weight x quality multiplier x
 (1 + 0.08 per extra stat line)`, rounded like `Math.round`; materials and goods `fair x qty`; crafted
-consumables `max(2, round(recipe material cost x 0.75 x quality multiplier))` per unit. The check
+consumables `max(2, round(recipe material cost x 0.75 x quality multiplier))` per unit;
+dishes their own `item_defs.fair` per unit. The check
 compares it with `fairPrice` item by item. Two deliberate differences: items.js's `fairPrice` returns a
 goods or consumable item's per-unit price, while the server prices the whole stack (`x qty`), because
 stacks are what get shelved, sold and dropped.
@@ -174,6 +177,7 @@ status = the `PTxxx` code (401 sign in, 402 gold, 403 not yours / wrong server, 
 | `pick_mushroom(p_character, p_tier)` | Mycology (20261221130000): anyone picks one Unidentified Mushroom. The server rolls its kind into `aotd.mushroom_secrets` (RLS, no policy, no grants). Tier clamped to `tier_of(level) + 1`, one pick per `myco_pick_secs` (4 s, PT429) |
 | `identify_mushroom(p_character, p_item)` | A mycologist at `identify_skill(kind)` turns it into the real mushroom (topping up a bag stack), skill-up as gathering; below that, PT409 "beyond your knowledge (needs mycology N)" |
 | `inspect_mushroom(p_character, p_item)` | A mycologist's eye on an unknown mushroom in their bag or bank or on any shelf of their server: `{known, def, name, fair, req}`, or `{known: false, req}` below the requirement. The kind never appears in `item_json`, `list_shop` or `load_character`. A guard trigger stops any other path (claim_loot, give_stack, a stack top-up) from minting a mushroom |
+| `catch_fish(p_character, p_tier, p_water)` | Fishing (20261221200000): one cast reeled in on the bite. The server rolls the catch at items.js `fishOdds` (config `fish_weights`; `'river'`, any other water is a lake) and answers `{item, def, cls, skill, skill_up}`, `item` being the whole stack it landed on. Needs the server joined, Fishing at `gatherSkill(tier)`, tier <= `tier_of(level) + 1`, a free bag slot (asked for before the roll, even when the catch would stack) and `fish_cast_secs` (3.5 s) since the last catch (PT429). Where the angler stands is not checked (see the migration's header) |
 | `invite_to_group`, `my_invites`, `accept_invite`, `leave_group` | Groups of 6 on one server |
 | `accept_quest`, `quest_progress_save`, `turn_in_quest` | Below |
 | `list_houses(p_server)`, `list_shop(p_house)` | The street (each house with `owner_level`), and one store's fixtures, listings (each with `listed_at` and whole `listed_days`), staff, `owner_level` and `register` (the Register of First Sale stands in it) |
@@ -207,11 +211,20 @@ Crafted gear is named `Handmade <recipe name>` or `Masterwork <recipe name>`: it
 are private, so the server does not reproduce its suffixes. Consumables get potency
 `(base + per x level) x quality multiplier` and stack as the recipe's yield.
 
+### Cooking
+
+`craft_item` takes cooking recipes too (`cooking:cellar_carp_stew:3`, Trade Orders `cooking:trade:7`), on the
+character's Cooking skill: a secondary, so 0..300 with the gathering skill-up, and `quality` comes back null.
+Every dish of a kind is alike (its recipe's level, its own potency, no quality), so dishes stack to 10
+through `give_stack` like materials and never blend with an alchemist's potion, which has a quality. Cooking's
+Trade Orders share the crafter's one `trade_clock` with the primary profession's. `item` is the stack the dish
+or crate went onto. Dishes come only from `craft_item`: `claim_loot` takes no consumables.
+
 ### Consumables
 
 `use_consumable` takes one item of kind `consumable` from the caller's own bag: one comes off the stack
 (the row goes when it was the last) and the answer says what to apply, because the fight runs on the
-client. The rules are items.js `CONSUMABLE_USE`, seeded as config `consumable_use` and compared by the
+client. The rules are items.js `CONSUMABLE_USE`, seeded as config `consumable_use` (`meal` by tools/gen-fishing-cooking.mjs) and compared by the
 check: one entry per effect with its cooldown `category`, its `cooldown` and how long the effect lasts
 (`duration`).
 
@@ -221,6 +234,7 @@ check: one entry per effect with its cooldown `category`, its `cooldown` and how
 | `buff` | Double-Shift Elixir (sta), Fine-Print Draught (int), Calm-Down Soda (resist_cc) | `elixir` | none | 600 s |
 | `poison` | Clearance Poison | `poison` | none | 600 s |
 | `damage` | Pepper Spray Flask | `flask` | 30 s | at once |
+| `meal` | the 30 dishes | `meal` | 10 s | 900 s (Well Fed) |
 
 The server keeps the cooldown (`aotd.consumable_cooldowns`, one row per character and category) and
 refuses a second use inside it with 409; `load_character` hands back the ones still running as
@@ -285,7 +299,8 @@ something items.js could have made, then clamps quantity per window since the la
   plus one per 5 minutes of window;
 - gear: the gear check above, item level <= character level + 3, never masterwork, a sane name;
 - materials: gathered ones (herbalism, mining, skinning) need that profession at items.js
-  `gatherSkill(tier)` and roll its skill-up; salvage reagents and supplier materials never drop; tier
+  `gatherSkill(tier)` and roll its skill-up; salvage reagents, supplier materials, crafted things, mushrooms and
+  fish never drop (fish come from `catch_fish`); tier
   at most one above the character's level band; at most 4 per drop (goods 10);
 - gold `<= level x secs / 2`, xp `<= level x secs x 4`.
 
@@ -382,7 +397,7 @@ Movement broadcasts and combat refresh signals use Supabase Realtime **private**
 |---|---|---|
 | `aotd:server:<server_id>` | Anyone seated on, or with a character on, that server | Positions, combat, chat, presence |
 | `aotd:house:<house_id>` | Anyone on that house's server | Shop visitors: `shop` events so shelves update live |
-| `aotd:group:<group_id>` | Members of the group | Party frames, group chat |
+| `aotd:group:<group_id>` | Members of the group | Party frames, group chat, shared dungeons (event `dun`) |
 
 Presence tracks `{ c: character_id, n: name, cls, race, lvl }`. Population for the 128 cap comes from
 the `presence` table, never from Realtime presence. Broadcast events (each payload also has `c`, the
@@ -396,6 +411,7 @@ sender's character id, and `t`, a ms timestamp):
 | `hp` | `{ hp, max, mp?, mmax? }` | on change, <= 4/s |
 | `die` | `{ by: killer id, corpse?: corpse id }` | once |
 | `chat` | `{ n: name, m: text <= 200 }` | |
+| `dun` (group channel) | js/dungeon-net.js: who opened a dungeon, joining, WebRTC offers; the run itself only for a pair without a direct line | a few to join, then nothing; <= 5/s a player without one |
 | `shop` (house channel) | `{ type: 'sold' \| 'listed' \| 'unlisted' \| 'price', listing }` | after the RPC succeeds |
 
 CC travels as the base duration; each receiver applies the PvE x2.5 multiplier and the diminishing

@@ -165,6 +165,8 @@ which class the stats are tailored for (`craft(recipe, crafter, rng, { forClass 
 | herbalism | herbs (Cellar Thyme → Frostmint), 35% chance of wood (Crate Pine → Lanternwood) | wood feeds luthier, weaponsmith, shields |
 | mining | ore (Tin Scrap → Frostsilver Ore), 12–20% gem (Cloudy Quartz → Frost Sapphire) | gems feed jeweler, staves, wands |
 | skinning | hides (Scrappy → Frostfur), 30% Sinew String | sinew strings instruments and bows |
+| fishing | fish from any water, and junk | fish feed cooking and the fridge; see below |
+| cooking | meals from fish, herbs and food mushrooms | the only secondary with recipes; see below |
 | salvaging | gear → its base material (plate/mail/weapons → ore, leather → hide, cloth/tomes → cloth, bows/staves/instruments → wood, jewelry/relics → gems) plus Glimmer Dust (uncommon+), Essence of Markdown (rare+), Clearance Crystal (epic+); monster goods → alchemy reagents (Slime Jelly → Slime Gel, Bat Wings → Wing Membrane, Mushroom Caps → Spore Powder, Bone Meal → Bone Dust, Ecto Soda → Ecto Essence, Dragon Pepper → Pepper Oil, Mimic Teeth → Mimic Enamel) | this is how loot feeds every craft |
 
 Node / item tier t needs secondary skill 60 × (t − 1). Cloth comes from monster drops and
@@ -182,6 +184,13 @@ the same to every player: one name, one text, one flat price (fair 5g, so a vend
 rolled when it was picked, by the tier of the ground it grew on (`rollMushroomKind`), and it stays sealed. Offline
 `item.spore` holds the kind as a salted index. Online the item carries nothing: the server's `aotd.mushroom_secrets`
 holds the kind, and no player can read that table.
+
+On the ground they are `js/mushroom-models.js`: 15 wild species, three a tier. Tiers 1 to 3 are mushrooms that really
+exist (fly agaric, penny bun, parasol; indigo milk cap, violet webcap, shaggy ink cap; veiled lady, bleeding tooth, a
+glowing ghost fungus); tiers 4 and 5 are mythical (Emberheart, Watcher's Eye, Skybreaker; Rimeglass, Nightsky, Moon
+Medusa). The species comes from the patch's position, never from the kind, so a patch cannot be read for its worth. A
+dropped mushroom lies there as a mushroom too, and an unidentified one always looks the same. Pictures:
+`tools/art/mushroom-sheet.mjs` (every species) and `tools/art/mushroom-ingame.mjs` (each in a zone of its tier).
 
 Each of the 5 tiers has one kind of each class, so there are 25 kinds (`myco_*` materials, source `mycology`):
 
@@ -208,6 +217,54 @@ mycologist's margin.
   needs. A non-mycologist sees "Only a mycologist can tell what it is."
 - Shops: NPC shoppers and vendors treat every unknown mushroom as the flat 5g. Neighbours' stores (`restockNeighbor`)
   and the offline world's bot stores each keep two of them from their own level band, priced 1 to 2.5 times flat.
+
+## Fishing and Cooking
+
+Two more secondaries (0 to 300, free to learn, any number at once). Rules: `items.js`. Play: `game.js` (`castLine`,
+`reelIn`, eating). Server: `supabase/migrations/20261221200000_aotd_fishing_cooking.sql`. Looks: `fishing-view.js` (rod,
+bobber, camp fire, bowl), `ui-fishing.js` (panel, craft window pages), `ui-icons-food.js` (icons).
+
+**Fishing.** Stand within 7 m of any water (a river, lake, pond or bay, or the town's river) and press the interact key.
+A bite comes after 4 to 8 s and lasts 2.5 s; press again in that time to land it. Reeling early, walking off, casting,
+taking damage or missing the bite loses the cast, never an item. The numbers are `FISHING`; `castSecs` (3.5) is the server's
+least time between catches. Water has the tier of its zone's middle level (the town is tier 1), needs skill 60 × (t − 1),
+and may be at most one tier over your own level's.
+
+Each tier has five catches (`FISH`, materials `fish_*`, source `fishing`). The weight runs from the first number at the
+water's own skill to the second at 60 or more over it. Rivers never give lake fish, nor other water river fish.
+
+| Class | Weight | Value | Goes in | Tier 1 … tier 5 |
+|---|---|---|---|---|
+| junk | 16 → 6 | 1g | | Soggy Flip-Flop … Block of Old Ice |
+| river | 60 → 58 | 1 × tier fair | fry, feast | Drainpipe Minnow … Frostfin Char |
+| lake | 60 → 58 | 1 × tier fair | stew, feast | Cellar Carp … Icepond Whitefish |
+| prize | 20 → 29 | 2.5 × tier fair | supper | Coupon Trout … Lantern Cod |
+| trophy | 4 → 7 | 8 × tier fair | feast | Golden Guppy (24g) … Last-Aisle Leviathan (224g) |
+
+**Cooking.** Six dishes a tier (`DISHES`, 30 in all, recipes `cooking:<dish>:<level>`), at levels 3, 8, 13, 18 and 23.
+A dish has no quality roll, so `craft` returns `quality: null` and dishes stack to 10. Skill needed is 60 × (t − 1) plus
+the extra below. Skill-ups follow the gathering rule. Salt, oil and flour come from any supplier.
+
+| Dish | Extra skill | Made of | Heals | Well Fed |
+|---|---|---|---|---|
+| stew | 0 | lake fish, herb, salt | 40% | Stamina |
+| fry | 5 | river fish, oil, flour | 40% | Attack Power |
+| soup | 10 | 2 herbs, salt | 40% | Healing Power |
+| pie | 20 | food mushroom (Mycology), flour, oil | 40% | Spell Power |
+| supper | 30 | prize fish, herb, oil | 50% | Composure, Stamina |
+| feast | 45 | trophy, lake and river fish, 2 herbs, salt | 60% | Attack Power, Stamina, Composure |
+
+At dish level L: power is 6 + 0.6L, Stamina 2 + 0.5L, Composure 4 + 0.5L (rounded).
+
+**Eating** (`CONSUMABLE_USE.meal`): click the dish in the bag. You sit still and out of combat for 8 s while it heals its
+share of your maximum health, then you are Well Fed for 15 minutes. One meal at a time; it runs beside elixirs. The dish
+is gone from the first bite, so moving or being hit wastes the rest.
+
+**Selling.** Fish and dishes are chilled: a fridge or a shelf takes them. A dish is worth 1.25 × its ingredients + 1g.
+Boxed Lunches (`cooking:trade:<level>`, up to level 19) are Cooking's Trade Orders: supplies in, full price from any
+vendor, on the 10 s clock every craft shares.
+
+XP is `W.xpForWork`: `fish` for every catch, junk included, `cook` for a dish, `craft` for a boxed-lunch order.
 
 
 

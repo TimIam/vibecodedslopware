@@ -113,6 +113,8 @@ async function sheet(name, title, cells, cols = 4, W = 520) {
 // pull a few monsters in as punching bags at `dist` metres, facing the hero
 const setup = (page, dist, n = 3) => page.evaluate(({ dist, n }) => {
   const A = window.__ad, G = A.G, h = G.hero;
+  // monsters stream in a few steps after arriving: wait for the first ones
+  for (let i = 0; i < 40 && !G.world.ents.some(e => e.kind === 'monster' && e.alive && !e.grubb); i++) A.step(100);
   const ms = G.world.ents.filter(e => e.kind === 'monster' && e.alive && !e.grubb).sort((a, b) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(b.x - h.x, b.z - h.z)).slice(0, n);
   ms.forEach((m, i) => { const a = -0.5 + i * 0.5; m.x = h.x + Math.cos(a) * dist + (i === 1 ? 0.6 : 0); m.z = h.z + Math.sin(a) * dist; m.home = [m.x, m.z]; m.maxHp = 60000; m.hp = 60000; m.basic.damage = Math.min(m.basic.damage, 12); m.speed = 0.01; m.autoTarget = h.id; });
   for (const e of G.world.ents) if (e.kind === 'monster' && !ms.includes(e) && !e.grubb) { e.x += 400; e.home = [e.x, e.z]; }
@@ -332,7 +334,7 @@ try {
     cells.push(await crop(page, 'duel: trading blows in the dark', { mid: true }));
     await page.evaluate(() => { const A = window.__ad; A.cc(A.G.duel.bot.id, 'stun', 3); A.cast(0); });
     await frames(page, 6, { heal: true });
-    cells.push(await crop(page, 'duel: backstab on a stunned player', { mid: true }));
+    cells.push(await crop(page, 'duel: Garrote on a stunned player', { mid: true }));
     await page.evaluate(() => { const A = window.__ad, b = A.G.duel.bot; A.hit(b.id, 1e9); });
     await frames(page, 8, { heal: true });
     cells.push(await crop(page, 'PvP kill +0.13s', { mid: true }));

@@ -2,7 +2,7 @@
 // A protected slot keeps its item through a death; everything else in the bag stays in your body (js/corpse.js).
 // Equipped gear is never in the bag, so it is never looted.
 
-import { STACK_MAX, fairPrice, isUnidentified } from './items.js';
+import { STACK_MAX, fairPrice, isUnidentified, isDish } from './items.js';
 import { ECON } from './economy.js';
 
 export const BAG_SIZE = 25;
@@ -11,6 +11,7 @@ export const MAX_PROTECTED = 6;
 export const STACK = STACK_MAX.good;   // goods and materials stack to the same size (items.js owns the number)
 
 export const stacks = it => it && (it.type === 'good' || it.type === 'mat');
+export const merges = it => stacks(it) || isDish(it);   // what tops up a stack in the bag: a dish has no quality of its own, unlike a potion
 
 export function newBag() { return { slots: new Array(BAG_SIZE).fill(null), protected: [] }; }
 
@@ -59,7 +60,7 @@ export function freeSlots(bag) { return bag.slots.filter(s => !s).length; }
 // Add an item: goods stack onto a slot of the same good first. Returns true if it all fit.
 // An unidentified mushroom never stacks: each one hides its own kind (items.js Mycology).
 export function addItem(bag, item) {
-  if (stacks(item) && !isUnidentified(item)) {
+  if (merges(item) && !isUnidentified(item)) {
     let left = item.qty || 1;
     for (const s of bag.slots) {
       if (left <= 0) break;

@@ -44,6 +44,21 @@
       "source": "/orbital-bear/app/flat.html",
       "destination": "/orbital-bear/app/?model=puppet",
       "permanent": false
+    },
+    {
+      "source": "/dead-air",
+      "destination": "/dead-air-opus56/",
+      "permanent": true
+    },
+    {
+      "source": "/dead-air/(.*)",
+      "destination": "/dead-air-opus56/$1",
+      "permanent": true
+    },
+    {
+      "source": "/v/dead-air/(.*)",
+      "destination": "/v/dead-air-opus56/$1",
+      "permanent": true
     }
   ],
   "rewrites": [

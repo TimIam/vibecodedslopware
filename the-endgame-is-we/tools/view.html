@@ -1,0 +1,31 @@
+<!doctype html><meta charset="utf-8"><title>view</title>
+<style>html,body{margin:0;background:#000;overflow:hidden}#view,#hud{position:fixed;inset:0;width:100vw;height:100vh}#hud{pointer-events:none}</style>
+<canvas id="view"></canvas><canvas id="hud" width="1280" height="720"></canvas>
+<script src="/the-endgame-is-we/js/maps.js"></script>
+<script type="module">
+// tools only: one level of The Endgame is We, stepped to a moment and drawn. ?graphics= &with= &level= &t= &seed= &me=
+import { createRenderer3D } from '/the-endgame-is-we/js/render3d.js';
+import { prepareStyle, loadAssets, models, registry } from '/the-endgame-is-3d/js/assets3d.js';
+import { style } from '/the-endgame-is-3d/js/style3d.js';
+import { setPartner } from '/the-endgame-is-we/js/partner.js';
+import { newWorld, advance, packInput } from '/the-endgame-is-we/js/session.js';
+import { createBot } from '/the-endgame-is-we/js/bot.js';
+const q = new URLSearchParams(location.search), me = +(q.get('me') || 0);
+try {
+  const R = createRenderer3D(document.getElementById('view'), { quality: q.get('q') || 'high' });
+  R.setSize(innerWidth, innerHeight, 1);
+  await prepareStyle?.(style);
+  await loadAssets(() => {}, undefined);
+  await setPartner(q.get('with') || 'dust');
+  const g = newWorld(+(q.get('seed') || 5), [{ fur: null }, { fur: null, horns: 1 }], ['ME', 'YOU'], { level: +(q.get('level') ?? 1) });
+  g.hold = null;
+  const bot = createBot(1);
+  let n = 0;
+  const go = secs => { for (let i = 0; i < secs * 60; i++) { g.hold = null; if (g.store || g.over) break; g.events.length = 0; advance(g, [0, 1].map(k => { g.who = k; const r = packInput(bot(g, k)); g.who = 0; return r; })); n++; } };
+  go(+(q.get('t') || 5));
+  await R.ensureLevel(g.map.level.id);
+  window.V = { R, g, go, models, registry, draw(view = {}) { g.who = me; R.render(g, { calm: false, frozen: false, ...view }); g.who = 0; } };
+  V.draw(); await new Promise(r => setTimeout(r, 300)); for (let i = 0; i < 4; i++) { go(1 / 30); V.draw(); await new Promise(r => requestAnimationFrame(r)); }
+  window.READY = true;
+} catch (e) { console.error(e.stack || e); window.READY = 'error'; }
+</script>

@@ -1,10 +1,15 @@
-// Aisle of the Damned: every 2D icon in the game, drawn here as inline SVG (no image files, nothing downloaded).
+// Aisle of the Damned: every 2D icon in the game, as inline SVG. The pictures themselves are painted (js/ui-icons-art.js,
+// assets/ui/); the glyphs drawn below stand in wherever there is no picture.
 // One hidden <svg> holds the shared gradients; each icon is a 48x48 tile: a lit background in a palette, a glyph
 // built from the shapes below with a dark outline and a drop shadow, and a gloss band on top.
 //   abilityIcon(ability, classId)  itemIcon(item)  slotIcon(slot)  classCrest(id)  raceCrest(id)  mobIcon(entity)
 //   profIcon(id)  fixtureIcon(type)  menuIcon(name)  glyph(name, palette)
 
 import { MATERIALS } from './items.js';
+import * as Art from './ui-icons-art.js';   // the painted pictures (second art pass)
+import { foodArt, foodPicture } from './ui-icons-food.js';   // fish, dishes, the pantry and the Fishing and Cooking badges
+import { legendaryDefs, legendaryIcon } from './ui-legendary.js';
+export { legendaryIcon };
 
 // ---------------------------------------------------------------- shared paint
 const FILLS = {
@@ -24,6 +29,11 @@ const PALS = {
   util: ['#7ad8f0', '#1c6a8a', '#08242e'], dark: ['#5a5068', '#231d30', '#0a0810'], blood: ['#c84038', '#5a100e', '#1c0404'],
   frost: ['#b8e8ff', '#3a7ab0', '#0e2840'], void: ['#3a3440', '#16131c', '#060508'],
 };
+// tiles behind gear, by quality
+Object.assign(PALS, {
+  'q-poor': ['#8c8a86', '#4a4844', '#1c1a18'], 'q-common': ['#b8a88a', '#5e4e38', '#241a10'], 'q-uncommon': ['#74c86a', '#1f6a30', '#08240f'], 'q-rare': ['#6ab0f4', '#1c4c98', '#081a3c'],
+  'q-epic': ['#c48af4', '#5c2496', '#200a3c'], 'q-legendary': ['#ffb45a', '#a84a0c', '#3a1404'], 'q-masterwork': ['#ffe88a', '#a87a0c', '#3a2404'],
+});
 const INK = '#170e08';
 
 let defsDone = false;
@@ -36,8 +46,10 @@ export function ensureDefs(doc = globalThis.document) {
   holder.innerHTML = `<svg id="ui-defs" width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true"><defs>
     ${Object.entries(FILLS).map(([k, v]) => lin(k, v)).join('')}${Object.entries(PALS).map(([k, v]) => rad(k, v)).join('')}
     <radialGradient id="ic-vig" cx=".5" cy=".5" r=".72"><stop offset=".62" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".62"/></radialGradient>
+    <radialGradient id="ic-pool"><stop offset="0" stop-color="#fff" stop-opacity=".3"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
     <linearGradient id="ic-gloss" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".28"/><stop offset="1" stop-color="#fff" stop-opacity=".02"/></linearGradient>
     <filter id="ic-sh" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="1.6" stdDeviation="1.1" flood-color="#000" flood-opacity=".7"/></filter>
+    ${legendaryDefs()}
   </defs></svg>`;
   doc.body.appendChild(holder.firstChild);
 }
@@ -217,8 +229,8 @@ function tile(pal, body, cls = '') {
 function bare(body, cls = '') {
   return `<svg class="gl ${cls}" viewBox="0 0 48 48" aria-hidden="true"><g transform="translate(24 24.5)" filter="url(#ic-sh)" stroke="${INK}" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round">${body}</g></svg>`;
 }
-export function glyph(name, pal = 'slate', arg) { const b = g[name]; return tile(pal, typeof b === 'function' ? b(arg) : b || g.question); }
-export function glyphBare(name, arg) { const b = g[name]; return bare(typeof b === 'function' ? b(arg) : b || g.question); }
+export function glyph(name, pal = 'slate', arg) { const pic = Art.onTile(PALS[pal] ? pal : 'slate', 'mark', Art.markFor(name, arg)); if (pic) return pic; const b = g[name]; return tile(pal, typeof b === 'function' ? b(arg) : b || g.question); }
+export function glyphBare(name, arg) { const pic = Art.bareMark(Art.markFor(name, arg)); if (pic) return pic; const b = g[name]; return bare(typeof b === 'function' ? b(arg) : b || g.question); }
 
 // ---------------------------------------------------------------- abilities
 const X = L('#e23b2e', 'M-6-4L6 10M6-4L-6 10', 2.8);
@@ -248,6 +260,10 @@ const ABILITY = {
   mandatory_meeting: g.bell + T('M-17-8L-13.4-5M17-8L13.4-5M-18 1H-14.4M18 1H14.4', 1.6, '#fff', 0.85),
   // shoplifter
   backstab: at(1, -1, 1.02, 215, g.dagger) + P('red', 'M-12 9Q-9 14-12 16.6Q-15 14-12 9Z'),
+  garrote: L('#e3faff', 'M-14 3C-21-17 9-22 12-10C15 2-8 4-9-7C-10-17 17-14 15 5', 2.1)
+    + [-1, 1].map(side => at(side * 12, 9, 1, side * 19,
+      P('gold', 'M-4-8H4V8Q0 11-4 8Z') + P('#794021', 'M-4-5H4V6H-4Z') + T('M-3-1L3-4M-3 3L3 0M-3 6L3 3', 1.4, '#ffcf78', 1))).join('')
+    + P('#fff7c7', 'M10-20L11-15L16-14L11-13L10-8L9-13L4-14L9-15Z', 'stroke="none"'),
   five_finger_discount: g.mask,
   sucker_punch: at(8, -8, 0.82, 0, P('yellow', BURST)) + at(-3, 3, 0.92, -20, g.fist),
   expired_goods: g.potion('green') + at(0, 8, 0.36, 0, g.skull),
@@ -283,6 +299,7 @@ const ABILITY = {
   family_pack: g.basket,
   // greeter
   have_a_nice_day: g.smiley,
+  door_chime: at(-3, 1, 0.93, -16, g.bell) + at(8, -4, 0.72, 10, g.bolt),
   song_free_samples: g.notes + sparkle(-12, -12, 0.55, '#ffe27a') + sparkle(13, 12, 0.45, '#ffe27a'),
   welcome_mat: g.mat,
   song_express_lane: at(-6, 0, 0.95, 0, g.note) + at(8, 2, 0.62, 0, P('yellow', CHEV)) + at(14, 2, 0.62, 0, P('yellow', CHEV)),
@@ -304,7 +321,11 @@ export function abilityPalette(a, clsId) {
   return KIND_PAL[kind] || CLASS_PAL[clsId] || 'slate';
 }
 export function abilityIcon(a, clsId) {
-  return tile(abilityPalette(a, clsId), ABILITY[a.id] || KIND_GLYPH[a.heal ? 'heal' : a.type] || g.question);
+  const art = a.legendary && legendaryIcon(a.legendary);
+  if (art) return art;
+  const icon = a.icon || a.id;
+  const pic = Art.ability(icon); if (pic) return pic;
+  return tile(abilityPalette(a, clsId), ABILITY[icon] || KIND_GLYPH[a.heal ? 'heal' : a.type] || g.question);
 }
 
 // ---------------------------------------------------------------- classes, races, monsters
@@ -313,9 +334,9 @@ const CLASS_GLYPH = {
   hexer: g.hourglass, auditor: g.eye, mender: at(0, 0, 1.1, 0, g.heart) + at(0, -1, 0.42, 0, P('paper', PLUS)), greeter: g.notes, wrangler: g.cart,
 };
 export const classPalette = id => CLASS_PAL[id] || 'slate';
-export function classCrest(id) { return tile(CLASS_PAL[id] || 'slate', CLASS_GLYPH[id] || g.person, 'crest'); }
+export function classCrest(id) { return Art.onTile(CLASS_PAL[id] || 'slate', 'mark', Art.CLASS_MARK[id] || 'person', { cls: 'crest' }) || tile(CLASS_PAL[id] || 'slate', CLASS_GLYPH[id] || g.person, 'crest'); }
 const RACE = { hearthfolk: ['amber', g.wheat], mosskin: ['forest', g.mushroom('red')], brassborn: ['rust', g.gear('gold')], tuskling: ['crimson', g.tusks], glimmerfae: ['violet', g.faewing] };
-export function raceCrest(id) { const r = RACE[id] || ['slate', g.person]; return tile(r[0], r[1], 'crest'); }
+export function raceCrest(id) { const r = RACE[id] || ['slate', g.person]; return Art.onTile(r[0], 'mark', Art.RACE_MARK[id], { cls: 'crest' }) || tile(r[0], r[1], 'crest'); }
 const FAMILY = {
   vermin: ['crate', g.paw], beast: ['rust', g.paw], bird: ['slate', g.feather], insect: ['forest', g.bug], spider: ['void', g.bug], crustacean: ['teal', g.bug],
   plant: ['forest', g.leaf], fungal: ['plum', g.mushroom('purple')], ooze: ['forest', g.blob('green')], construct: ['slate', g.gear('steel')], elemental: ['blood', g.flame],
@@ -325,10 +346,11 @@ const FAMILY = {
 export function mobIcon(e) {
   if (!e) return tile('slate', g.question, 'crest');
   if (e.kind === 'bot' || e.kind === 'ally' || e.kind === 'player') return classCrest(e.classId || e.cls);
-  if (e.kind === 'pet') return tile('sand', g.cart, 'crest');
-  if (e.grubb) return tile('blood', g.tusks, 'crest');
+  const pic = (pal, id) => Art.onTile(pal, 'mark', id, { cls: 'crest' });
+  if (e.kind === 'pet') return pic('sand', 'cart') || tile('sand', g.cart, 'crest');
+  if (e.grubb) return pic('blood', 'boss') || tile('blood', g.tusks, 'crest');
   const f = FAMILY[e.def?.family] || (e.boss ? ['blood', g.skull] : ['slate', g.paw]);
-  return tile(e.boss ? 'blood' : f[0], f[1], 'crest');
+  return pic(e.boss ? 'blood' : f[0], Art.FAMILY_MARK[e.def?.family] || (e.boss ? 'boss' : 'paw')) || tile(e.boss ? 'blood' : f[0], f[1], 'crest');
 }
 
 // ---------------------------------------------------------------- items
@@ -358,7 +380,23 @@ const HERB_PAL = { cellar_thyme: 'forest', sporecap_sage: 'plum', gravebloom: 'v
 // Mycology placeholders (drawn; Codex owns the final art): the unknown one is a plain cap with a question mark,
 // a known kind wears its class's cap colour. The ids come from items.js (myco_<name>), the class from the source/use.
 const MYCO_CAP = { dud: ['slate', 'bone'], food: ['crate', 'wood'], reagent: ['plum', 'purple'], poison: ['forest', 'green'], rare: ['buff', 'yellow'] };
+const FOOD = foodArt({ P, C, E, L, T, HL, SH, NS, at, txt, STAR5, INK, TIER_FILL });
+g.fishing = FOOD.prof.fishing[1]; g.cooking = FOOD.prof.cooking[1];      // for toasts and tips, by name
+// a fish or a dish: its portrait over the tile, a pool of light behind it so the dark ones read
+function foodTile(id, pal, star) {
+  const pic = foodPicture(id); if (!pic) return null;
+  return `<svg class="ic" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" fill="url(#bg-${pal})"/><rect width="48" height="48" fill="url(#ic-vig)"/><rect width="48" height="48" fill="url(#ic-pool)"/>${pic}${star ? `<g transform="translate(40 8) scale(.62)" stroke="${INK}" stroke-width="2" stroke-linejoin="round">${P('yellow', STAR5)}</g>` : ''}<path d="M0 0H48V15Q24 21 0 15Z" fill="url(#ic-gloss)" opacity=".55"/></svg>`;
+}
+// what sits behind a material's picture: a quiet tile that lets it stand out
+const MAT_PAL = { herbalism: 'forest', mining: 'slate', skinning: 'crate', cloth: 'plum' };
+function matPal(id, source) {
+  const m = MATERIALS[id];
+  return m?.myco ? MYCO_CAP[m.myco][0] : id === 'unidentified_mushroom' ? 'dark' : WOODS[id] ? 'sand' : GEMS.has(id) ? 'dark' : CLOTH_FILL[id] ? 'slate' : HIDE_FILL[id] ? 'forest' : HERB_PAL[id] ? 'sand' : ORE_FILL[id] ? 'slate' : /^trade_/.test(id) ? ['crate', 'slate', 'forest', 'navy', 'violet'][(m?.tier || 1) - 1] : MAT_PAL[source] || 'slate';
+}
 function matIcon(id, source) {
+  const food = FOOD.fish(id) || FOOD.pantry[id] || (/^trade_cooking_/.test(id) ? FOOD.lunchbox(MATERIALS[id]?.tier) : null);
+  if (food) return foodTile(id, food[0], MATERIALS[id]?.fish === 'trophy') || tile(food[0], food[1]);
+  const pic = Art.onTile(matPal(id, source), 'item', /^trade_/.test(id) ? id.replace(/\d+$/, MATERIALS[id]?.tier || 1) : id); if (pic) return pic;
   if (id === 'unidentified_mushroom') return tile('dark', g.mushroom('wood') + txt('?', 0, 11, 13, '#fff'));
   if (MATERIALS[id]?.myco) { const [pal, cap] = MYCO_CAP[MATERIALS[id].myco]; return tile(pal, g.mushroom(cap)); }
   if (MAT[id]) return tile('slate', MAT[id]);
@@ -386,7 +424,10 @@ const GOOD = {
 const KIND_GOOD = { chilled: ['frost', g.bottle('teal')], produce: ['crate', g.apple], dry: ['sand', g.box('red')] };
 export function itemIcon(it, meta = {}) {
   if (!it) return '';
+  const art = (it.legendary && legendaryIcon(it.legendary)) || (it.rarity === 'legendary' && (legendaryIcon(it.id) || legendaryIcon(it.name)));
+  if (art) return art;
   if (it.type === 'gear') {
+    const pic = Art.gear(it, meta); if (pic) return pic;
     const slot = it.slot || meta.slot;
     const wt = it.weaponType || meta.weaponType, jw = it.jewel || meta.jewel, at = it.armorType || meta.armorType;
     if (wt && WEAPON[wt]) return tile(wt === 'tome' || wt === 'wand' || wt === 'staff' ? 'navy' : wt === 'lute' || wt === 'horn' || wt === 'drum' ? 'forest' : 'slate', WEAPON[wt]);
@@ -395,25 +436,28 @@ export function itemIcon(it, meta = {}) {
     if (!at && /neck|ring|trinket/.test(slot || '')) return tile('dark', f());
     return tile(ARMOR_PAL[at] || 'slate', f ? f(ARMOR_FILL[at] || 'steel') : g.chest('steel'));
   }
-  if (it.type === 'good') { const d = GOOD[it.id] || KIND_GOOD[meta.kind] || KIND_GOOD.dry; return tile(d[0], d[1]); }
+  if (it.type === 'good') { const d = GOOD[it.id] || KIND_GOOD[meta.kind] || KIND_GOOD.dry; return Art.onTile(d[0], 'item', it.id, { extra: Art.pips(it.rarity) }) || tile(d[0], d[1]); }
   if (it.type === 'mat') return matIcon(it.id, meta.source);
-  if (it.type === 'consumable') return tile('dark', g.potion(/heal|health|hp/i.test(`${it.effect} ${it.stat}`) ? 'red' : /mana|res/i.test(`${it.effect} ${it.stat}`) ? 'blue' : /poison/i.test(`${it.effect} ${it.name}`) ? 'green' : 'purple'));
+  const dish = it.type === 'consumable' && FOOD.dish(it.id);
+  if (dish) return foodTile(it.id, dish[0]) || tile(dish[0], dish[1]);
+  if (it.type === 'consumable') return Art.onTile('dark', 'item', Art.drinkId(it), { extra: Art.pips(it.rarity) }) || tile('dark', g.potion(/heal|health|hp/i.test(`${it.effect} ${it.stat}`) ? 'red' : /mana|res/i.test(`${it.effect} ${it.stat}`) ? 'blue' : /poison/i.test(`${it.effect} ${it.name}`) ? 'green' : 'purple'));
   return tile('slate', g.crate);
 }
 // the ghost shown in an empty equipment slot
-export function slotIcon(slot) { const f = SLOT[slot] || SLOT.chest; return bare(f('iron'), 'ghost'); }
+export function slotIcon(slot) { const pic = Art.ghostGear(slot); if (pic) return pic; const f = SLOT[slot] || SLOT.chest; return bare(f('iron'), 'ghost'); }
 
 // ---------------------------------------------------------------- professions, fixtures, menu
 const PROF = {
   armorsmith: ['slate', g.chest('steel')], weaponsmith: ['crimson', at(0, 0, 1, 45, g.sword)], tailor: ['plum', g.spool], leatherworker: ['crate', g.hide('tan')], alchemist: ['forest', g.potion('green')],
   jeweler: ['dark', g.ring], luthier: ['amber', at(0, 1, 0.95, 32, g.lute)], herbalism: ['forest', g.herb], mining: ['slate', at(0, 0, 1, 35, g.pick)], skinning: ['crate', at(-3, 2, 0.8, 0, g.hide('tan')) + at(7, -4, 0.8, 35, g.dagger)], salvaging: ['rust', g.gear('steel')],
   mycology: ['plum', at(-2, 1, 0.9, 0, g.mushroom('purple')) + txt('?', 9, -6, 12, '#fff')],
+  ...FOOD.prof,
 };
-export function profIcon(id) { const p = PROF[id] || ['slate', g.gear('gold')]; return tile(p[0], p[1]); }
+export function profIcon(id) { const p = PROF[id] || ['slate', g.gear('gold')]; return Art.onTile(p[0], 'mark', Art.PROF_MARK[id] || id) || tile(p[0], p[1]); }
 const FIX = { fix_shelf: ['crate', g.shelf], fix_fridge: ['frost', g.fridge], fix_bin: ['forest', g.bin], fix_armor_rack: ['slate', g.rack], fix_checkout: ['amber', g.register] };
-export function fixtureIcon(type) { const p = FIX[type] || ['crate', g.crate]; return tile(p[0], p[1]); }
-const MENU = { bag: g.backpack, char: g.helm('steel'), quests: g.scroll + txt('!', 0, 7, 17, '#c8323a'), map: g.map, craft: g.anvil, help: g.keycap, settings: g.gear('gold'), hire: g.person, ledger: g.receipt, open: g.sign, coin: g.coin, lock: g.lock, pve: g.shield, pvp: g.swords, skull: g.skull, heart: g.heart, scroll: g.scroll, cart: g.cart, pricetag: g.pricetag };
-export function menuIcon(name) { return bare(MENU[name] || g.question); }
+export function fixtureIcon(type) { const p = FIX[type] || ['crate', g.crate]; return Art.onTile(p[0], 'mark', Art.FIX_MARK[type] || 'crate') || tile(p[0], p[1]); }
+const MENU = { bag: g.backpack, char: g.helm('steel'), quests: g.scroll + txt('!', 0, 7, 17, '#c8323a'), map: g.map, craft: g.anvil, help: g.keycap, settings: g.gear('gold'), hire: g.person, party: g.person, ledger: g.receipt, open: g.sign, coin: g.coin, lock: g.lock, pve: g.shield, pvp: g.swords, skull: g.skull, heart: g.heart, scroll: g.scroll, cart: g.cart, pricetag: g.pricetag };
+export function menuIcon(name) { return (name === 'party' && Art.pairMark('person')) || Art.bareMark(Art.MENU_MARK[name] || 'question') || bare(MENU[name] || g.question); }
 // customer reactions to a price (drawn, so they match on every machine)
 const FACE = (fill, eyes, mouth, extra = '') => C(fill, 0, 0, 14.6) + eyes + mouth + extra + HL('M-11-4Q-9-11-2-12.6Q-7-9-8.6-3Z', 0.5);
 const DOTS = C(INK, -5, -4, 1.9, NS) + C(INK, 5, -4, 1.9, NS);
@@ -425,7 +469,7 @@ const EMOTE = {
   notill: g.bubble(txt('?', 0, 3.6, 19, '#3d8be6')),
   paid: g.coin,
 };
-export function emoteIcon(type) { return EMOTE[type] ? bare(EMOTE[type], 'emo') : ''; }
+export function emoteIcon(type) { return EMOTE[type] ? (Art.bareMark(Art.EMOTE_MARK[type], 'emo') || bare(EMOTE[type], 'emo')) : ''; }
 // the pet bar (js/ui-pet.js): orders, stances and the pet's own skills. Placeholder art, simple on purpose.
 const OCT = 'M-6-15H6L15-6V6L6 15H-6L-15 6V-6Z';
 const PET_ICON = {
@@ -438,5 +482,5 @@ const PET_ICON = {
   cart: ['crate', at(0, 2, 1, 0, g.cart)],
   rattle: ['sand', at(-2, 3, 0.8, 0, g.cart) + T('M10-16Q15-12 10-8M13-19Q20-12 13-5', 1.8, '#fff3c0', 0.95)],
 };
-export function petIcon(id) { const p = PET_ICON[id] || ['slate', g.question]; return tile(p[0], p[1]); }
+export function petIcon(id) { const p = PET_ICON[id] || ['slate', g.question]; return Art.onTile(p[0], 'mark', Art.PET_MARK[id]) || tile(p[0], p[1]); }
 export const ICON_NAMES = { pet: Object.keys(PET_ICON),  glyphs: Object.keys(g), abilities: Object.keys(ABILITY), goods: Object.keys(GOOD), profs: Object.keys(PROF), fixtures: Object.keys(FIX), menu: Object.keys(MENU), families: Object.keys(FAMILY), races: Object.keys(RACE), classes: Object.keys(CLASS_GLYPH), weapons: Object.keys(WEAPON) };

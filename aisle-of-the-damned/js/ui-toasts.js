@@ -11,9 +11,10 @@
 // Automated runs keep the old centre banner for a level-up and get no toasts (see ui-events.js `automated`).
 import * as W from './world.js';
 import * as Keys from './ui-keys.js';
-import { glyph, abilityIcon } from './ui-icons.js';
+import { glyph, abilityIcon, legendaryIcon } from './ui-icons.js';
 import { short } from './ui-format.js';
 import { emit, automated } from './ui-events.js';
+import * as Cards from './ui-cards.js';   // in a fight, toasts and the level-up card wait at the left
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const MAX = 3, RARE = new Set(['rare', 'epic', 'legendary', 'masterwork']);
@@ -26,17 +27,26 @@ export function init(c) {
   G = c.G;
   const top = document.querySelector('#topcenter'), hud = document.querySelector('#hud');
   if (top && !lane) { lane = document.createElement('div'); lane.id = 'toasts'; lane.setAttribute('aria-live', 'polite'); top.appendChild(lane); }
-  if (hud && !card) { card = document.createElement('div'); card.id = 'levelcard'; card.className = 'hidden'; hud.appendChild(card); card.addEventListener('click', () => closeCard()); }
+  if (hud && !card) { card = document.createElement('div'); card.id = 'levelcard'; card.className = 'hidden'; hud.appendChild(card); card.addEventListener('click', () => closeCard()); Cards.onFight(tuck); }
 }
 
 // ---------------------------------------------------------------- toasts
+// a fight begins: what is up goes to the column at the left
+let up = null;
+function tuck() {
+  for (const el of live) { el.remove(); Cards.toast(el._t); }
+  for (const t of queue) Cards.toast(t);
+  live = []; queue = [];
+  if (cardOpen() && up) { clearTimeout(cardT); card.classList.add('hidden'); Cards.push(up); }
+}
 export function toast(t) {
   if (!lane) return null;
+  if (Cards.toast(t)) { emit('toast', { kind: t.kind || 'info', title: t.title, text: t.text }); return null; }
   if (live.length >= MAX) { if (queue.length < 6) queue.push(t); return null; }
   const el = document.createElement('div');
   el.className = `toast t-${t.kind || 'info'}`;
   el.innerHTML = `<i class="ti">${t.icon || glyph('bell', 'amber')}</i><div class="tt"><small>${esc(t.title || '')}</small><b${t.cls ? ` class="${esc(t.cls)}"` : ''}>${esc(t.text || '')}</b>${t.sub ? `<span>${esc(t.sub)}</span>` : ''}</div>`;
-  lane.appendChild(el); live.push(el);
+  el._t = t; lane.appendChild(el); live.push(el);
   emit('toast', { kind: t.kind || 'info', title: t.title, text: t.text });
   const drop = () => { el.classList.add('out'); setTimeout(() => { el.remove(); live = live.filter(x => x !== el); const n = queue.shift(); if (n) toast(n); }, 280); };
   setTimeout(drop, t.ttl || 4600);
@@ -49,16 +59,16 @@ const itemRarity = name => { for (const it of G.char.bag.slots) if (it && it.nam
 const RULES = [
   [/^Quest accepted: (.+?) - /, m => ({ kind: 'quest', title: 'Quest accepted', text: m[1], icon: glyph('scroll', 'amber') })],
   [/^Quest complete: (.+?)\. (.*?)\.?$/, m => ({ kind: 'questdone', title: 'Quest complete', text: m[1], sub: m[2].replace(/\+(\d+)g/, (x, n) => `+${short(+n)} gold`), icon: glyph('scroll', 'buff'), ttl: 5600 })],
-  [/^Accepted: (.+?) \((.+)\)\.$/, m => ({ kind: 'quest', title: 'Legendary chain', text: m[1], sub: m[2], icon: glyph('gem', 'rust', 'blue'), cls: 'r-legendary' })],
+  [/^Accepted: (.+?) \((.+)\)\.$/, m => ({ kind: 'quest', title: 'Legendary chain', text: m[1], sub: m[2], icon: legendaryIcon(m[2]) || glyph('gem', 'rust', 'blue'), cls: 'r-legendary' })],
   [/^New chapter: (.+)\.$/, m => ({ kind: 'quest', title: 'New chapter', text: m[1], icon: glyph('tome', 'violet') })],
-  [/^Learned (.+)\.$/, m => ({ kind: 'craft', title: 'Gathering skill learned', text: m[1], icon: glyph('pick', 'forest') })],
+  [/^Learned (.+)\.$/, m => ({ kind: 'craft', title: 'New skill learned', text: m[1], icon: glyph(m[1] === 'Fishing' || m[1] === 'Cooking' ? m[1].toLowerCase() : 'pick', 'forest') })],
   [/^You are now an? (.+?)\./, m => ({ kind: 'craft', title: 'New profession', text: m[1], icon: glyph('anvil', 'rust') })],
   [/^Crafted (.+?): quality (\d+) - MASTERWORK/, m => ({ kind: 'loot', title: 'Masterwork', text: m[1], sub: `Quality ${m[2]}`, icon: glyph('anvil', 'buff'), cls: 'r-masterwork', ttl: 5600 })],
   [/^Hired (.+?)\. /, m => ({ kind: 'info', title: 'Staff hired', text: m[1], sub: 'Your till is covered while you delve', icon: glyph('person', 'navy') })],
-  [/^Reward: (.+)\.$/, m => ({ kind: 'loot', title: 'Reward', text: m[1], icon: glyph('chalice', 'buff'), cls: 'r-' + (itemRarity(m[1]) || 'common') })],
-  [/^(.+?) is yours\. /, m => ({ kind: 'loot', title: 'Legendary', text: m[1], icon: glyph('gem', 'rust', 'blue'), cls: 'r-legendary', ttl: 6500 })],
+  [/^Reward: (.+)\.$/, m => ({ kind: 'loot', title: 'Reward', text: m[1], icon: legendaryIcon(m[1]) || glyph('chalice', 'buff'), cls: 'r-' + (itemRarity(m[1]) || 'common') })],
+  [/^(.+?) is yours\. /, m => ({ kind: 'loot', title: 'Legendary', text: m[1], icon: legendaryIcon(m[1]) || glyph('gem', 'rust', 'blue'), cls: 'r-legendary', ttl: 6500 })],
   [/^(.+?) joined your group\.$/, m => ({ kind: 'info', title: 'Group', text: `${m[1]} joined`, icon: glyph('person', 'forest') })],
-  [/^Picked up (.+?)(?: x\d+)?\.$/, m => { const r = itemRarity(m[1]); return RARE.has(r) ? { kind: 'loot', title: `${r[0].toUpperCase() + r.slice(1)} loot`, text: m[1], icon: glyph('crate', 'crate'), cls: 'r-' + r } : null; }],
+  [/^Picked up (.+?)(?: x\d+)?\.$/, m => { const r = itemRarity(m[1]); return RARE.has(r) ? { kind: 'loot', title: `${r[0].toUpperCase() + r.slice(1)} loot`, text: m[1], icon: legendaryIcon(m[1]) || glyph('crate', 'crate'), cls: 'r-' + r } : null; }],
 ];
 // Called every HUD tick with the quest log main.js already built.
 export function watch(ql) {
@@ -95,6 +105,8 @@ export const cardOpen = () => !!card && !card.classList.contains('hidden');
 // from: the level before. Reads the new numbers off G.hero and what the level opens from js/world.js.
 export function levelUp(from, opts = {}) {
   if (!card || !G?.hero) return false;
+  const real = from, waiting = Cards.remove('level')?.data;     // a level-up still waiting as a card: one card for both
+  if (waiting) ({ from, snap } = waiting);
   const lv = G.char.level, h = G.hero, cls = G.char.cls;
   const list = G.abilityList();
   const skills = list.map((a, i) => ({ a, i })).filter(x => x.a.unlock > from && x.a.unlock <= lv);
@@ -108,17 +120,23 @@ export function levelUp(from, opts = {}) {
   for (const z of W.ZONES) if (z.levels[0] > Math.max(1, from) && z.levels[0] <= lv) opens.push(`<li><i>${glyph('map', 'sand')}</i><span><b>${esc(z.name)}</b> (levels ${z.levels.join('-')}) is within your reach.</span></li>`);
   if (lv >= W.MAX_LEVEL) opens.push(`<li><i>${glyph('gem', 'buff', 'pink')}</i><span><b>Level cap.</b> Overtime dungeons, daily work and your class's legendary chain start here.</span></li>`);
   else if (next) opens.push(`<li class="dim"><i>${abilityIcon(next, cls)}</i><span>Next skill at level ${next.unlock}: <b>${esc(next.name)}</b></span></li>`);
-  card.innerHTML = `<div class="lc-burst"></div><small>${lv - from > 1 ? `${lv - from} levels up` : 'Level up'}</small><h2>Level ${lv}</h2>
+  const html = `<div class="lc-burst"></div><small>${lv - from > 1 ? `${lv - from} levels up` : 'Level up'}</small><h2>Level ${lv}</h2>
     ${stats.length ? `<div class="lc-stats">${stats.join('')}</div>` : ''}
     ${skills.map(({ a, i }) => `<div class="lc-skill"><i>${abilityIcon(a, cls)}</i><div><b>${esc(a.name)}</b><small>New skill &middot; key <kbd>${esc(Keys.label('skill' + (i + 1)))}</kbd></small><p>${esc(a.description || '')}</p></div></div>`).join('')}
     ${opens.length ? `<ul class="lc-opens">${opens.slice(0, 4).join('')}</ul>` : ''}<em>click to dismiss</em>`;
-  card.classList.remove('hidden', 'out');
-  card.style.animation = 'none'; void card.offsetWidth; card.style.animation = '';
-  clearTimeout(cardT); cardT = setTimeout(closeCard, opts.ttl || (skills.length ? 11000 : 7000));
+  const show = () => {
+    card.innerHTML = html; card.classList.remove('hidden', 'out');
+    card.style.animation = 'none'; void card.offsetWidth; card.style.animation = '';
+    clearTimeout(cardT); cardT = setTimeout(closeCard, opts.ttl || (skills.length ? 11000 : 7000));
+  };
+  up = { key: 'level', kind: 'level', title: lv - from > 1 ? `${lv - from} levels up` : 'Level up', text: `Level ${lv}${skills.length ? ': ' + skills.map(s => s.a.name).join(', ') : ''}`, icon: `<span class="cq-lv">${lv}</span>`, weight: 'keep', hint: 'See what you gained', open: show, data: { from, snap: was } };
+  const held = Cards.hold(up);
+  if (!held) show();
   snap = { level: lv, hp: h.maxHp, res: h.res.max, power: h.power, mit: h.mitigation };
   emit('levelup', { level: lv, skills: skills.map(s => s.a.id) });
   for (const { a, i } of skills) {
-    if (enabled()) toast({ kind: 'ability', title: 'New ability', text: a.name, sub: `Key ${Keys.label('skill' + (i + 1))}`, icon: abilityIcon(a, cls), ttl: 6000 });
+    if (a.unlock <= real) continue;
+    if (enabled() && !held) toast({ kind: 'ability', title: 'New ability', text: a.name, sub: `Key ${Keys.label('skill' + (i + 1))}`, icon: abilityIcon(a, cls), ttl: 6000 });
     const slot = document.querySelector(`#skillbar .slot:nth-child(${i + 1})`);
     if (slot) { slot.classList.remove('fresh'); void slot.offsetWidth; slot.classList.add('fresh'); setTimeout(() => slot.classList.remove('fresh'), 6000); }
   }

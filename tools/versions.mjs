@@ -24,21 +24,21 @@ const gitBuf = (...args) => execFileSync("git", args, { cwd: root, maxBuffer: 1 
 // Claude Code sessions that built each game (session id prefixes). Sessions from
 // Claude Code on the web leave no local transcript, so those games have none.
 const SESSIONS = {
-  "flight-risk": ["29d85701"], dreidel: ["1dc9a723"],
+  "snowbodys-safe": ["c3378b5e"], "flight-risk": ["29d85701"], dreidel: ["1dc9a723"],
   "strange-weather": ["40d990f6"], "desktop-bag": ["2f5533ad"], bonsai: ["8389367f"], psychic: ["64c77da6"],
   matrix: ["6c6dd5fe"], Claude3d: ["b2b708e7"], datacenter: ["af72bc54"], demolition: ["d4fc90b7"],
   "pour-decisions": ["d422c125"], timberline: ["a40b8edd"], "fell-swoop": ["9120001a"], "peel-out": ["a3cda84d"],
   craps: ["78700707"], "safe-water": ["00e37866"], "par-for-the-curse": ["47f422c5", "20edeecd"],
-  "pit-crew": ["1aea2484"], "the-endgame-is-me": ["30bbe722"], "projection-mayhem": ["9aea4264"],
+  "pit-crew": ["1aea2484"], "the-endgame-is-me": ["30bbe722"], "the-endgame-is-we": ["d105f633"], "projection-mayhem": ["9aea4264"],
   "binding-order": ["73ca41e4"], "hostile-fauna": ["f0033dac"], shop: ["18796b08"], "park-inspector": ["2108b4e3"],
   wasteland: ["4c2439ef"], antfarm: ["bb8a5495"], snowglobe: ["f7ab5567"], "dit-happens": ["4219778b"],
   arcade: ["81fba3dd"], "puck-around": ["71ed36ab"], reviewbomb: ["116b7a55"], "midnight-snack": ["2cb8b760"],
-  "desert-chase": ["ace570ed"], "tree-planner": ["62fb7fd7"], ceasefire: ["de70cd6f"], voyeur: ["84412326"], "stay-with-me": ["afd934e0"], "toil-and-trouble": ["0ff39d01"], "augmented-treality": ["849be849"], "3030": ["4385f395"], "36-chambers": ["1cf92d28"], "american-idiot": ["ca53cfe9"], "american-idiot-rpg": ["80234abc"], "dead-air": ["4f28129b"], "the-endgame-is-me-soundtrack": ["03f06e53"], "the-endgame-is-3d": ["fefd8458", "b7c9e620", "87ab048c"],
+  "desert-chase": ["ace570ed"], "tree-planner": ["62fb7fd7"], ceasefire: ["de70cd6f"], voyeur: ["84412326"], "stay-with-me": ["afd934e0"], "toil-and-trouble": ["0ff39d01"], "augmented-treality": ["849be849"], "3030": ["4385f395"], "36-chambers": ["1cf92d28"], "american-idiot": ["ca53cfe9"], "american-idiot-rpg": ["80234abc"], "dead-air-opus56": ["4f28129b"], "the-endgame-is-me-soundtrack": ["03f06e53"], "the-endgame-is-3d": ["fefd8458", "b7c9e620", "87ab048c"],
 };
 // Built in the same session as another game: its prompts and tokens are counted there.
 // Games whose folder was renamed: new name -> old name. History before the move is read from the old folder, and
 // the old addresses redirect to the new ones.
-const MOVED = { "the-endgame-is-me": "boss-hours", "wake-race": "waverace-vcs" };
+const MOVED = { "the-endgame-is-me": "boss-hours", "wake-race": "waverace-vcs", "dead-air-opus56": "dead-air" };
 // History shown from this date on. Orbital Bear 2.0 replaced every file of 1.x, so archiving the older
 // versions would put about half a gigabyte of pictures and zips on the site; they are still in git.
 const SINCE = { "orbital-bear": "2026-12-21T12:00:00-07:00" };

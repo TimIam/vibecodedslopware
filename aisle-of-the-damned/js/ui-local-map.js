@@ -1,0 +1,321 @@
+// North is always up. The chart draws from the outdoor layout, never from
+// the camera. Only the simulation can reveal new ground (exploration.js).
+const W = 740, H = 450, X = W/2, Y = H/2-12;
+const clamp = (v,a,b)=>Math.max(a,Math.min(b,v));
+function sheet(w,h) {
+  const canvas = document.createElement('canvas');
+  canvas.width=w; canvas.height=h;
+  return canvas;
+}
+function path(c,points,color,w) {
+  if (!points?.length) return;
+  c.beginPath();
+  for (const [x,y] of points) c.lineTo(x,y);
+  c.strokeStyle=color; c.lineWidth=w; c.stroke();
+}
+function disc(c,x,y,r,color,edge,width=1) {
+  c.beginPath(); c.arc(x,y,r,0,Math.PI*2);
+  c.fillStyle=color; c.fill();
+  if (edge) { c.lineWidth=width; c.strokeStyle=edge; c.stroke(); }
+}
+function shape(c,pts,color,edge) {
+  c.beginPath();
+  for (const [x,y] of pts) c.lineTo(x,y);
+  c.closePath(); c.fillStyle=color; c.fill();
+  if (edge) { c.strokeStyle=edge; c.lineWidth=1.6; c.stroke(); }
+}
+function ink(c,text,x,y,size=13,col='#fff1bb') {
+  c.font='700 '+size+'px "Trebuchet MS",sans-serif';
+  c.textAlign='center'; c.lineJoin='round'; c.strokeStyle='#112c2c'; c.lineWidth=3.4;
+  c.strokeText(text,x,y); c.fillStyle=col; c.fillText(text,x,y);
+}
+
+// Paint the static terrain once, on first opening the map for this visit.
+function paintTerrain(s,z,city) {
+  const k=Math.min(3,1920/(2*Math.max(s.hx,s.hz)));
+  const art=sheet(Math.round(2*s.hx*k),Math.round(2*s.hz*k)), c=art.getContext('2d');
+  c.scale(k,k); c.translate(s.hx,s.hz);
+  c.fillStyle='#dac997'; c.fillRect(-s.hx,-s.hz,2*s.hx,2*s.hz);
+  if (z) { c.globalAlpha=.35; c.fillStyle=z.ground; c.fillRect(-s.hx,-s.hz,2*s.hx,2*s.hz); c.globalAlpha=1; }
+  c.lineCap='round'; c.lineJoin='round';
+  // A little dry brush texture, stable across visits.
+  for (let i=0;i<art.width*art.height/65;i++) {
+    const x=((i*37.21)%art.width-art.width/2)/k, y=Math.sin(i*1.791)*s.hz;
+    c.fillStyle=i%2?'#654d2919':'#fff9ce2e'; c.fillRect(x,y,2,.8);
+  }
+  for (const p of z?.pois || []) disc(c,p.x,p.z,p.r,'#b59a6229','#a3854f6e',.7);
+  for (const p of [...(z?.decor || []),...(z?.props || [])]) {
+    if (/tree|pine|oak|bush|palm/.test(p.type||p.name)) {
+      disc(c,p.x,p.z,(p.s||1)*3,'#6d8955ac','#627652',.45);
+      disc(c,p.x-.5,p.z-.55,(p.s||1)*1.7,'#96a566');
+    }
+  }
+  if (city) {
+    if (z?.cityR) disc(c,0,0,z.cityR,'#d7bd92','#997758',1.5);
+    for (const p of city.water||[]) {
+      c.fillStyle='#609fa0'; c.fillRect(p.x-p.hw,p.z-p.hd,2*p.hw,2*p.hd);
+    }
+    for (const a of city.walls||[]) path(c,[[a.x0,a.z0],[a.x1,a.z1]],'#705843',2);
+  }
+  const roads=[...(z?.roads||[]),...(city?.streets||[])];
+  for (const r of roads) path(c,r.pts,'#98754b',(r.w||4)+1.1);
+  for (const r of roads) path(c,r.pts,'#f4dfac',r.w||4);
+  for (const p of city?.squares||[]) {
+    if (p.r) {
+      disc(c,p.x,p.z,p.r,'#ecd49c','#c39b63',1.1);
+      disc(c,p.x,p.z,p.r-3,'#f4e1b4','#d2af75',.7);
+      for (let i=0;i<16;i++) {
+        const a=i*Math.PI/8;
+        path(c,[[p.x,p.z],[p.x+Math.cos(a)*p.r,p.z+Math.sin(a)*p.r]],'#c8a56c80',.5);
+      }
+    } else { c.fillStyle='#f2dbab'; c.fillRect(p.x-p.hw,p.z-p.hd,2*p.hw,2*p.hd); }
+  }
+  for (const r of z?.water?.rivers || []) {
+    const w=(r.pts[0]?.[2]||4)*2;
+    path(c,r.pts,'#417d82',w+1); path(c,r.pts,'#76afb0',w); path(c,r.pts,'#a0cebf',.8);
+  }
+  for (const p of [...(z?.water?.lakes||[]),...(z?.ponds||[])]) disc(c,p.x,p.z,p.r,'#77b1b0','#477e81',1);
+  for (const b of z?.water?.bridges||[]) {
+    const pts=[-1,1].map(sign=>[b.x+sign*b.ux*b.len,b.z+sign*b.uz*b.len]);
+    path(c,pts,'#714733',b.w+1);path(c,pts,'#dbac70',b.w);
+  }
+  return art;
+}
+
+// Draw buildings at the current zoom for crisp eaves and awnings.
+function buildings(c,lots,cx,cz,zoom) {
+  c.save(); c.translate(X-cx*zoom,Y-cz*zoom); c.scale(zoom,zoom);
+  for (const b of lots) {
+    if (!b.w && !/^(bld_|town_)/.test(b.model)) continue;
+    if (Math.abs(b.x-cx)>W/zoom/2+30 || Math.abs(b.z-cz)>H/zoom/2+30) continue;
+    const w=b.w||8,d=b.d||7;
+    c.save(); c.translate(b.x,b.z); c.rotate(-(b.rot||0));
+    c.fillStyle='#503f3277'; c.fillRect(-w/2+.9,-d/2+1.4,w,d);
+    c.fillStyle=b.kind?'#a66e3d':'#a7593c'; c.fillRect(-w/2,-d/2,w,d);
+    const green=Math.round(b.x+b.z)%3===0;
+    if (green) { c.fillStyle='#447464'; c.fillRect(-w/2,-d/2,w,d); }
+    c.fillStyle=green?'#85a476':'#e19a66'; c.fillRect(-w/2,-d/2,w,d/2);
+    if (zoom>1) {
+      const slope=Math.min(d/2,w/3);
+      for (const side of [-1,1]) {
+        const x=side*w/2;
+        shape(c,[[x,-d/2],[x,d/2],[x-side*slope,0]],side===1?'#3d241e55':'#ffe5ab55');
+      }
+      path(c,[[-w/2+slope,0],[w/2-slope,0]],'#f8dfab',.45);
+      c.fillStyle='#684939'; c.fillRect(-w*.25,-d*.38,1.4,1.7);
+    }
+    c.strokeStyle='#653f2d'; c.lineWidth=.75; c.strokeRect(-w/2,-d/2,w,d);
+    c.restore();
+  }
+  c.restore();
+}
+
+function places(G,city) {
+  const z=G.zone, out=[];
+  const add=(kind,p,name)=>out.push({x:p.x,z:p.z,kind,name});
+  for (const p of z?.exits || city?.gates || []) add('road',p,p.label);
+  for (const p of z?.dungeons||[]) add('door',p,p.label);
+  for (const p of z?.pois||[]) add('place',p,p.name);
+  for (const p of city?.squares||[]) add('place',p,p.name);
+  if (!city?.squares?.length && (z?.city || z?.hub)) add('place',{x:0,z:0},z.city?.name || z.hub);
+  for (const p of city?.civic||[]) if (p.w) add('door',p,p.label.split(' (')[0]);
+  for (const p of G.market) if (p.trade) add('trader',p,p.role+' · '+p.name);
+  for (const p of z?.camps||[]) add('camp',p,'Monster camp · Lv '+p.members[0].level);
+  return out;
+}
+
+export function localChart(el,brindle) {
+  const canvas = el.querySelector('canvas'), c=canvas.getContext('2d');
+  const readout=el.querySelector('#map-readout'), clear=el.querySelector('[data-view="clear"]');
+  const note=document.querySelector('#map-note');
+  let g,s,terrain,mask,lots,markers,lastCount=-1,lastFrame='',drag,hover,focus=true;
+  let zoom=3, minZoom, cx=0,cz=0, target=null, hits=[];
+  const pixel = p => [X+(p.x-cx)*zoom,Y+(p.z-cz)*zoom];
+  const coords = (x,y) => ({x:cx+(x-X)/zoom,z:cz+(y-Y)/zoom});
+  const dist = p=>Math.round(Math.hypot(p.x-g.hero.x,p.z-g.hero.z));
+  const point = ev=>{
+    const r=canvas.getBoundingClientRect();
+    return [(ev.clientX-r.left)*W/r.width,(ev.clientY-r.top)*H/r.height];
+  };
+  function updateMask() {
+    if (lastCount===s.count) return;
+    lastCount=s.count;
+    const raw=sheet(s.width,s.height), a=raw.getContext('2d'), image=a.createImageData(s.width,s.height);
+    for (let i=0;i<s.grid.length;i++) image.data[i*4+3]=s.grid[i]*255;
+    a.putImageData(image,0,0);
+    const b=mask.getContext('2d');
+    b.clearRect(0,0,mask.width,mask.height);
+    b.filter='blur(2.5px)';
+    b.drawImage(raw,0,0,mask.width,mask.height);
+  }
+  function draw() {
+    if (!s) return;
+    updateMask();
+    if (focus) {
+      const marginX=Math.max(0,s.hx-(X-45)/zoom), marginZ=Math.max(0,s.hz-(Y-58)/zoom);
+      cx=clamp(g.hero.x,-marginX,marginX); cz=clamp(g.hero.z,-marginZ,marginZ);
+    }
+    cx=clamp(cx,-s.hx,s.hx); cz=clamp(cz,-s.hz,s.hz);
+    const ox=X-(cx+s.hx)*zoom, oy=Y-(cz+s.hz)*zoom;
+    const dw=s.hx*2*zoom,dh=s.hz*2*zoom;
+    c.setTransform(2,0,0,2,0,0);
+    c.clearRect(0,0,W,H);
+    c.save();
+    c.drawImage(terrain,ox,oy,dw,dh);
+    buildings(c,lots,cx,cz,zoom);
+    c.globalCompositeOperation='destination-in';
+    c.drawImage(mask,ox,oy,s.width*s.cell*zoom,s.height*s.cell*zoom);
+    c.globalCompositeOperation='destination-over';
+    const fog=c.createRadialGradient(W*.5,H*.4,12,W*.5,H*.5,W*.65);
+    fog.addColorStop(0,'#295653'); fog.addColorStop(1,'#102d33');
+    c.fillStyle=fog; c.fillRect(ox,oy,dw,dh);
+    c.fillStyle='#0b2025'; c.fillRect(0,0,W,H);
+    c.restore();
+    c.save();
+    c.beginPath(); c.rect(ox,oy,dw,dh); c.clip();
+    const unit=[10,20,50,100,200,500].find(n=>n*zoom>=60)||500;
+    const step=unit*zoom;
+    for (let x=(X-cx*zoom)%step;x<W;x+=step) path(c,[[x,0],[x,H]],'#ede1ad2b',.75);
+    for (let y=(Y-cz*zoom)%step;y<H;y+=step) path(c,[[0,y],[W,y]],'#ede1ad2b',.75);
+    c.restore();
+    c.lineWidth=1.5;c.strokeStyle='#d7b87999';c.strokeRect(ox,oy,dw,dh);
+    // Markers are filtered before labelling or hit testing. No names through fog.
+    hits=[];
+    const [hx,hz]=pixel(g.hero);
+    const boxes=[[hx-18,hz-14,hx+18,hz+31]];
+    function label(text,x,y,size,color) {
+      const w=text.length*size*.3+4;
+      x=clamp(x,w+4,W-w-4);
+      for (const dy of [-14,25,-33,44,-53,65]) {
+        const v=y+dy;
+        if (v<size || v>H-33 || boxes.some(([l,t,r,b])=>x+w>l && x-w<r && v+4>t && v-size<b)) continue;
+        boxes.push([x-w,v-size,x+w,v+4]); ink(c,text,x,v,size,color); return;
+      }
+    }
+    const used=new Set();
+    for (const m of markers) {
+      const [x,y]=pixel(m);
+      if (x<-5||x>W+5||y<-5||y>H+5||!s.seen(m.x,m.z)) continue;
+      const small=m.kind==='camp'||m.kind==='trader';
+      if (small) {
+        const cell=Math.floor(x/12)+':'+Math.floor(y/12);
+        if (used.has(cell)) continue;
+        used.add(cell);
+      }
+      if (m.kind==='camp') shape(c,[[x,y-5],[x+5,y+4],[x-5,y+4]],'#ce4830','#54281a');
+      else if (m.kind==='trader') {
+        c.fillStyle='#4f311c'; c.fillRect(x-4,y-4,8,8); c.fillStyle='#ffae41'; c.fillRect(x-2.5,y-2.5,5,5);
+      } else {
+        if (m.kind!=='place') disc(c,x,y,4,m.kind==='road'?'#a9ee9e':'#c6abff','#482c26',1.5);
+        if (m.name && (zoom>1.05 || m.kind==='place')) label(m.name,x,y,m.kind==='place'?14:11);
+      }
+      hits.push({x,y,m});
+    }
+    const beacon = (p,color,title,flag)=>{
+      let [x,y]=pixel(p);
+      const dx=x-hx,dy=y-hz,d=Math.hypot(dx,dy);
+      // A quest gives a bearing into the mist, without revealing what lies there.
+      if (!s.seen(p.x,p.z) && d>0) {
+        const k=Math.min(1,Math.min(130,zoom*50)/d);
+        x=hx+dx*k; y=hz+dy*k;
+      }
+      if (x<-10||y<-10||x>W+10||y>H+10) return;
+      c.save();c.setLineDash([4,5]);path(c,[[hx,hz],[x,y]],'#263130c9',3);path(c,[[hx,hz],[x,y]],color,1.5);c.restore();
+      if (flag) {
+        path(c,[[x,y],[x,y-18]],'#123034',3);
+        shape(c,[[x,y-19],[x+15,y-14],[x,y-9]],color,'#133436');
+      } else {
+        shape(c,[[x,y-10],[x+8,y],[x,y+10],[x-8,y]],color,'#4a3215');
+        ink(c,'!',x,y+4,12);
+      }
+      label(title+' · '+dist(p)+' m',x,y-(flag?10:1),12,color);
+    };
+    if (Number.isFinite(target?.x)) beacon(target,'#ffe167',s.seen(target.x,target.z)?'Quest':'Quest bearing',false);
+    if (s.waypoint) beacon(s.waypoint,'#74f3ff','Flag',true);
+    c.save(); c.translate(hx,hz); c.rotate(Math.PI-(g.hero.face||0));
+    disc(c,0,0,11,'#153030','#fff4d2',2);
+    shape(c,[[0,-9],[6,6],[0,3],[-6,6]],'#faffef'); c.restore();
+    ink(c,'You',hx,hz+25,12,'#fff');
+    // North rose and scale stay fixed when the terrain is dragged.
+    c.save(); c.translate(34,44);disc(c,0,0,20,'#0b2427db','#c4b17e',1.5);
+    shape(c,[[0,-17],[5,0],[0,16],[-5,0]],'#e6c888');
+    shape(c,[[0,-17],[5,0],[0,4]],'#fff9ce');
+    shape(c,[[0,16],[-5,0],[0,4]],'#92543e');
+    path(c,[[-16,0],[16,0]],'#edd896',1);ink(c,'N',0,-24);c.restore();
+    const bar=step>128 ? step/2 : step;
+    path(c,[[18,H-48],[18,H-43],[18+bar,H-43],[18+bar,H-48]],'#182f2efa',4);
+    path(c,[[18,H-48],[18,H-43],[18+bar,H-43],[18+bar,H-48]],'#eedba3',1.7);
+    ink(c,(bar===step?unit:unit/2)+' m',18+bar/2,H-51,11);
+    note.textContent=s.percent.toFixed(1)+'% explored · Walk to lift the fog';
+    clear.classList.toggle('hidden',!s.waypoint);
+    describe();
+  }
+  function describe() {
+    const hit=hover && hits.find(p=>Math.hypot(p.x-hover[0],p.y-hover[1])<9);
+    const cursor=hover && coords(...hover);
+    readout.textContent=hit ? hit.m.name+' · '+dist(hit.m)+' m' :
+      cursor && !s.seen(cursor.x,cursor.z) ? 'Unexplored · Walk closer to chart this area' :
+      'Drag to pan · Scroll to zoom · Click explored ground to place a flag';
+  }
+  function magnify(by,pt=[X,Y]) {
+    const p=coords(...pt);
+    zoom=clamp(zoom*by,minZoom,7);
+    if (!focus || pt[0]!==X || pt[1]!==Y) {
+      cx=p.x-(pt[0]-X)/zoom; cz=p.z-(pt[1]-Y)/zoom; focus=false;
+    }
+    draw();
+  }
+  canvas.addEventListener('wheel',ev=>{
+    ev.preventDefault(); ev.stopPropagation();
+    magnify(ev.deltaY<0 ? 1.25 : .8,point(ev));
+  },{passive:false});
+  canvas.onpointerdown = ev=>{
+    if (ev.button!==0) return;
+    const [x,y]=point(ev);
+    drag={x,y,cx,cz}; canvas.setPointerCapture(ev.pointerId);
+  };
+  canvas.onpointermove = ev=>{
+    hover=point(ev);
+    if (!drag) { describe(); return; }
+    const dx=hover[0]-drag.x, dz=hover[1]-drag.y;
+    if (!drag.moved && Math.hypot(dx,dz)<4) return;
+    drag.moved=true; focus=false; cx=drag.cx-dx/zoom;cz=drag.cz-dz/zoom; draw();
+  };
+  canvas.onpointerup = ev=>{
+    if (drag && !drag.moved) {
+      const p=coords(...point(ev));
+      s.mark(p.x,p.z);
+    }
+    drag=null; draw();
+  };
+  canvas.onlostpointercapture=()=>{drag=null;};
+  canvas.onpointerleave=()=>{hover=null;describe();};
+  el.onclick = ev=>{
+    switch(ev.target.closest('[data-view]')?.dataset.view) {
+      case 'home': focus=true;zoom=2.9;break;
+      case 'all': focus=false;cx=cz=0;zoom=minZoom;break;
+      case 'clear': s.waypoint=null;break;
+      case 'in': return magnify(1.35);
+      case 'out': return magnify(1/1.35);
+      default: return;
+    }
+    draw();
+  };
+  return {update(game,quest,force=false) {
+    g=game;target=quest;
+    if (s!==game.survey) {
+      s=game.survey;
+      const city=g.mode==='town'?brindle:g.zone?.cityLayout;
+      terrain=paintTerrain(s,g.zone,city);
+      mask=sheet(s.width*4,s.height*4); lastCount=-1;
+      lots=[...(city?.plots||[]),...(city?.civic||[]),...(g.zone?.landmarks||[])];
+      markers=places(g,city);
+      zoom=2.9; minZoom=Math.min((W-36)/(s.hx*2),(H-64)/(s.hz*2));
+      focus=true;hover=drag=null;force=true;
+    }
+    const h=g.hero;
+    const frame=[s.count,h.x.toFixed(1),h.z.toFixed(1),h.face?.toFixed(2),target?.x,target?.z,!!s.waypoint].join('/');
+    if (!force && frame===lastFrame) return;
+    lastFrame=frame; draw();
+  }};
+}

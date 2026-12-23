@@ -38,7 +38,7 @@ but selling **Bat Wings (2 for $5)** does.
 ## Dungeon (the Diablo layer)
 
 - **Camera:** fixed isometric, 3/4 top-down, around 50° pitch.
-- **Control:** click or WASD to move, 1–6 skill bar, right-click primary, potion key.
+- **Control:** click or WASD to move, 1–6 skill bar, left-click selects an enemy, right-click attacks it, potion key.
 - **Floors:** handmade room tiles stitched by a generator: entrance, 4–8 combat rooms,
   1 treasure room, 1 elite room, stairs down. Boss every 5th floor.
 - **Monsters** come in packs with one champion (affixes: *Fast*, *Bulk-Sized*,
@@ -75,7 +75,7 @@ but selling **Bat Wings (2 for $5)** does.
   | Bouncer | Shield tank, guards allies | **Snare** |
   | Butcher | Two-hand warrior, top melee damage | **Snare** |
   | Shift Lead | Heavy hybrid, auras, off-heal | **Snare** |
-  | Shoplifter | Stealth rogue: opener stun, backstab, poisons, vanish | Stun from stealth |
+  | Shoplifter | Stealth rogue: opener stun, Garrote, poisons, vanish | Stun from stealth |
   | Stocker | Ranged physical, kiting, crate turret | Knockback |
   | Hexer | Caster nuker, curses and DoTs | — |
   | Auditor | Crowd-control caster | Mesmerize, interrupt |

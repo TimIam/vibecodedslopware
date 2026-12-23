@@ -92,6 +92,11 @@ export const byId = (w, id) => {
 export const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 export const isEnemy = (a, b) => a.team !== b.team;
 
+// Shared runs (js/dungeon-share.js): a fighter somebody else's game owns (ent.puppet) is a puppet here. The attacker works
+// out its half of a blow, w.share.act sends it to the owner, and the owner does the rest once (opts.pre). Nothing in step()
+// touches a puppet.
+const away = (w, kind, src, tgt, d) => w.share?.act(kind, src, tgt, d);
+
 function emit(w, type, data) { if (w.log) w.events.push({ t: +w.t.toFixed(2), type, ...data }); }
 
 // ------------------------------------------------------------------ auras and modifiers
@@ -134,6 +139,7 @@ function addAura(w, tgt, src, spec, extra = {}) {
   const a = { key, src: src.id, until: w.t + (spec.duration ?? Infinity), mods: spec.mods || {},
     group: spec.group || null, radius: spec.radius || 0, ...extra };
   tgt.auras.push(a);
+  if (tgt.puppet) away(w, 'aura', src, tgt, { aura: a });
   return a;
 }
 
@@ -169,6 +175,7 @@ export function drLevel(w, f, kind) {
 export function applyCC(w, src, tgt, cc) {
   if (!tgt.alive) return 0;
   const kind = cc.kind;
+  if (tgt.puppet) { away(w, 'cc', src, tgt, { kind, duration: cc.duration, slow: cc.slow || 0 }); src.stats.ccApplied++; return cc.duration; }   // resistances and diminishing returns are its owner's to know
   if (modsOf(w, tgt).ccImmune) { emit(w, 'immune', { src: src.id, tgt: tgt.id, kind, why: 'ccImmune' }); return 0; }
   // Per-kind resistance (world.js monster families: 1 normal, 0.5 resist, 0 immune). Players have none.
   const resist = tgt.ccResist ? (tgt.ccResist[kind] ?? 1) : 1;
@@ -210,6 +217,7 @@ function touchCombat(w, ...es) { for (const e of es) if (e) e.lastCombatAt = w.t
  * Deal damage. opts: { school, direct (can interrupt/crit/be dodged), ability, fixed }. Returns damage dealt.
  * fixed: the amount is final (a potion flask, a poison, a legendary's burst): no power, roll, armor or resist;
  * only the target's damage-taken modifiers apply (an evading monster still takes none).
+ * pre: the attacker's half is already in the amount (it came from another player's game), crit as it says.
  */
 export function dealDamage(w, src, tgt, amount, opts = {}) {
   if (!tgt.alive || amount <= 0) return 0;
@@ -220,33 +228,47 @@ export function dealDamage(w, src, tgt, amount, opts = {}) {
   if (opts.fixed) {
     const fv = amount * tm.damageTaken;
     if (fv <= 0) return 0;
+    if (tgt.puppet) { away(w, 'hurt', src, tgt, { v: amount, school, fixed: true, direct: opts.direct, ability: opts.ability }); emit(w, 'hit', { src: src.id, tgt: tgt.id, ability: opts.ability, amount: Math.round(fv), crit: false, direct: !!opts.direct }); return fv; }
     applyHp(w, src, tgt, fv, school);
-    emit(w, 'hit', { src: src.id, tgt: tgt.id, ability: opts.ability, amount: Math.round(fv), crit: false, direct: !!opts.direct });
+    emit(w, 'hit', { src: src.id, tgt: tgt.id, ability: opts.ability, amount: Math.round(fv), crit: false, direct: !!opts.direct, pre: !!opts.pre });
     if (hasCC(w, tgt, 'mez')) endCC(w, tgt, 'mez', 'broken');
     return fv;
   }
-  if (opts.direct && school === 'physical' && tm.dodge && w.rng() < tm.dodge) {
+  if (!opts.pre && opts.direct && school === 'physical' && tm.dodge && w.rng() < tm.dodge) {
+    if (tgt.puppet) away(w, 'avoid', src, tgt, { what: 'dodge' });
     emit(w, 'dodge', { src: src.id, tgt: tgt.id, ability: opts.ability }); w.avoided = true; return 0;
   }
   // Guard: a guardian standing close blocks a share of physical hits outright.
-  if (opts.direct && school === 'physical' && tm.guard && tm.guardedBy != null) {
+  if (!opts.pre && opts.direct && school === 'physical' && tm.guard && tm.guardedBy != null) {
     const g = byId(w, tm.guardedBy);
     if (g && g.alive && g !== tgt && dist(g, tgt) <= 6 && w.rng() < tm.guard) {
+      if (tgt.puppet) away(w, 'avoid', src, tgt, { what: 'guard' });
       emit(w, 'guard', { src: src.id, tgt: tgt.id, guard: g.id }); touchCombat(w, g); w.avoided = true; return 0;
     }
   }
-  let { v, crit } = roll(w, amount * src.power, !!opts.direct);
-  v *= sm.damageDealt * tm.damageTaken;
-  if (sm.calledOutBy != null && sm.calledOutBy !== tgt.id) v *= sm.damageVsOthers;
-  v *= 1 - (school === 'physical' ? tgt.mitigation * tm.armorMult : tgt.resist);
-  v *= powerHitBonus(w, src, tgt, opts);          // legendary powers: Markdown, Tagged, Discrepancy
+  let { v, crit } = opts.pre ? { v: amount, crit: !!opts.crit } : roll(w, amount * src.power, !!opts.direct);
+  if (!opts.pre) {
+    v *= sm.damageDealt;
+    if (sm.calledOutBy != null && sm.calledOutBy !== tgt.id) v *= sm.damageVsOthers;
+    v *= powerHitBonus(w, src, tgt, opts);          // legendary powers: Markdown, Tagged, Discrepancy
+  }
+  const mine = v;
+  v *= tm.damageTaken * (1 - (school === 'physical' ? tgt.mitigation * tm.armorMult : tgt.resist));
+  if (tgt.puppet) {                                 // its owner takes the health off; the number is ours to see at once
+    away(w, 'hurt', src, tgt, { v: mine, school, direct: !!opts.direct, crit, ability: opts.ability });
+    if (src.res.type === 'rage') src.res.cur = Math.min(src.res.max, src.res.cur + v * COMBAT.rageFromDealt);
+    src.stats.dmgDone += v;
+    emit(w, 'hit', { src: src.id, tgt: tgt.id, ability: opts.ability, amount: Math.round(v), crit, direct: !!opts.direct });
+    if (opts.direct) afterDirectHit(w, src, tgt);
+    return v;
+  }
   // Buddy System: part of the hit goes to the pet.
   if (tm.redirectToPet && tgt.petId) {
     const pet = byId(w, tgt.petId);
     if (pet && pet.alive) { const share = v * tm.redirectToPet; v -= share; applyHp(w, src, pet, share, school); }
   }
   applyHp(w, src, tgt, v, school);
-  emit(w, 'hit', { src: src.id, tgt: tgt.id, ability: opts.ability, amount: Math.round(v), crit, direct: !!opts.direct });   // direct: a blow, not a DoT / burning-ground tick (chars.js flinches on blows only)
+  emit(w, 'hit', { src: src.id, tgt: tgt.id, ability: opts.ability, amount: Math.round(v), crit, direct: !!opts.direct, pre: !!opts.pre });   // direct: a blow, not a DoT / burning-ground tick (chars.js flinches on blows only)
   // Breaks: mez on any damage, root and fear after soaking a share of max HP.
   if (hasCC(w, tgt, 'mez')) { endCC(w, tgt, 'mez', 'broken'); }
   if (hasCC(w, tgt, 'root')) {
@@ -258,7 +280,7 @@ export function dealDamage(w, src, tgt, amount, opts = {}) {
     if (r.soaked >= CC_RULES.fearBreakFraction * tgt.maxHp) endCC(w, tgt, 'fear', 'broken');
   }
   if (opts.direct && tgt.casting && !tgt.casting.ab.steady && dist(src, tgt) <= COMBAT.meleeRange && w.rng() < COMBAT.hitInterruptChance) cancelCast(w, tgt, 'hit');
-  if (opts.direct) afterDirectHit(w, src, tgt);
+  if (opts.direct && !opts.pre) afterDirectHit(w, src, tgt);
   return v;
 }
 
@@ -277,7 +299,9 @@ function applyHp(w, src, tgt, v, school) {
   if (tgt.isMonster && v > 0) { const b = tgt.dmgBy ||= { player: 0, guard: 0 }; b[src.kind === 'guard' ? 'guard' : 'player'] += took; }
   if (src.res.type === 'rage') src.res.cur = Math.min(src.res.max, src.res.cur + v * COMBAT.rageFromDealt);
   if (tgt.res.type === 'rage') tgt.res.cur = Math.min(tgt.res.max, tgt.res.cur + v * COMBAT.rageFromTaken);
-  if (tgt.hp <= 0) kill(w, tgt, src);
+  // Fractional damage must not leave a monster standing with less than one
+  // point. Use the normal death event for loot, XP, quests and respawns.
+  if (tgt.hp <= 0 || (tgt.isMonster && tgt.hp < 1 && !(tgt.hpFloor > 0))) kill(w, tgt, src);
 }
 
 function endCC(w, f, kind, why) {
@@ -288,16 +312,19 @@ function endCC(w, f, kind, why) {
 export function heal(w, src, tgt, amount, opts = {}) {
   if (!tgt.alive || amount <= 0) return 0;
   const tm = modsOf(w, tgt);
-  let { v } = roll(w, amount * src.power, opts.canCrit !== false);
+  let { v } = opts.pre ? { v: amount } : roll(w, amount * src.power, opts.canCrit !== false);
+  if (tgt.puppet) away(w, 'heal', src, tgt, { v, ability: opts.ability });
   v *= tm.healTaken;
   const real = Math.min(v, tgt.maxHp - tgt.hp);
-  tgt.hp += real; src.stats.healDone += real;
+  if (!tgt.puppet) tgt.hp += real;
+  src.stats.healDone += real;
   const rt = src.powers?.returns;      // The Lost and Found: a share of the overhealing is kept for later
-  if (rt && v > real) src.ps.stored = Math.min(rt.cap * src.maxHp, (src.ps.stored || 0) + (v - real) * (pvpNow(w, src) ? rt.sharePvp : rt.share));
-  emit(w, 'heal', { src: src.id, tgt: tgt.id, ability: opts.ability, amount: Math.round(real) });
+  if (rt && v > real && !src.puppet) src.ps.stored = Math.min(rt.cap * src.maxHp, (src.ps.stored || 0) + (v - real) * (pvpNow(w, src) ? rt.sharePvp : rt.share));
+  emit(w, 'heal', { src: src.id, tgt: tgt.id, ability: opts.ability, amount: Math.round(real), pre: !!opts.pre });
   return real;
 }
 
+export const slay = (w, f, by) => { if (f.alive) kill(w, f, by); };
 function kill(w, f, by) {
   f.hp = 0; f.alive = false; f.diedAt = w.t; f.casting = null; f.move = null;
   f.auras = []; f.cc = {};
@@ -309,12 +336,27 @@ function kill(w, f, by) {
 
 const isSpell = ab => ab.spell ?? ((ab.cast || 0) > 0 || ab.school === 'magic');
 
-export function findAbility(f, id) { return f.abilities.find(a => a.id === id) || null; }
+// A single key, energy cost and cooldown. The saved ID predates the Garrote name.
+const garrote = CLASSES.shoplifter.abilities[0];
+export const BACKSTAB = { ...garrote, icon: 'backstab', name: 'Backstab', requires: 'stealth', rearOnly: true,
+  damage: garrote.damage * 1.5, bonusVsCC: 1,
+  description: 'Strike from behind within 3 m for 50% more damage than Garrote. Reveals you. Shares Garrote’s cooldown.' };
+export function findAbility(f, id) {
+  const ab = f.abilities.find(a => a.id === id) || null;
+  return ab && f.stealthed && f.classId === 'shoplifter' && id === garrote.id ? BACKSTAB : ab;
+}
+// face = 0 looks down +z (combat's y). The rear arc spans 60 degrees either side of directly behind.
+export function behind(attacker, target) {
+  const dx = attacker.x - target.x, dz = (attacker.z ?? attacker.y) - (target.z ?? target.y), d = Math.hypot(dx, dz);
+  const face = target.face || 0;
+  return d > 0.01 && dx * Math.sin(face) + dz * Math.cos(face) <= -0.5 * d + 1e-8;
+}
 
 /** Can f see target? Stealthed enemies are only visible inside COMBAT.stealthDetect. */
 export function canSee(f, tgt) {
   if (!tgt || !tgt.alive) return false;
   if (!tgt.stealthed || tgt.team === f.team) return true;
+  if (tgt.classId === 'shoplifter' && behind(tgt, f)) return false;
   return dist(f, tgt) <= COMBAT.stealthDetect;
 }
 
@@ -348,6 +390,7 @@ export function canUse(w, f, id, targetId) {
     const d = dist(from, target);
     if (d > (ab.range || 0) + 0.01) return { ok: false, reason: 'range' };
     if (ab.minRange && d < ab.minRange) return { ok: false, reason: 'too close' };
+    if (ab.rearOnly && !behind(f, target)) return { ok: false, reason: 'behind' };
   } else if (ab.target === 'ally') {
     target = targetId != null ? byId(w, targetId) : f;
     if (!target || !target.alive || target.team !== f.team) return { ok: false, reason: 'bad target' };
@@ -414,7 +457,7 @@ function deliver(w, f, ab, tgt) {
     if (d > 1.5) { const k = (d - 1.5) / d, nx = f.x + (tgt.x - f.x) * k, ny = f.y + (tgt.y - f.y) * k; if (!barrierStep(w, f, nx, ny).blocked) { f.x = nx; f.y = ny; } }
   }
   if (ab.rope) plantRope(w, f, ab.rope);
-  if (ab.resetCooldown) overrideCooldown(w, f, tgt || f, ab);
+  if (ab.resetCooldown) { if (tgt?.puppet) away(w, 'cooldown', f, tgt); else overrideCooldown(w, f, tgt || f); }
   const wb = f.powers?.welcomeBack;    // The Door Chime: a song opens the window (when the long cooldown is ready)
   if (wb && ab.buff?.group === 'song' && (f.ps.wbReadyAt || 0) <= w.t) f.ps.wbUntil = w.t + wb.window;
   if (ab.trail) {
@@ -425,25 +468,23 @@ function deliver(w, f, ab, tgt) {
   if (ab.cleanse) {
     const who = ab.target === 'ally' ? (tgt || f) : f;
     clearCC(who, ab.cleanse.kinds);
+    if (who.puppet) away(w, 'cleanse', f, who, ab.cleanse);
     if (ab.cleanse.dots) who.auras = who.auras.filter(a => !(a.dot || a.harmful));
     if (ab.ccImmune) addAura(w, who, f, { key: 'cc_immune', duration: ab.ccImmune, mods: { ccImmune: true } });
   }
   if (ab.stealth) {
     f.stealthed = true;
     if (ab.vanish) {
-      for (const e of w.entities) {
-        if (!isEnemy(e, f)) continue;
-        if (e.autoTarget === f.id) e.autoTarget = null;
-        if (e.provokedBy === f.id) e.provokedBy = null;
-        if (e.casting && e.casting.targetId === f.id) cancelCast(w, e, 'vanish');
-      }
+      lose(w, f);
+      if (w.share && !w.share.hosting) away(w, 'vanish', f, f);
       f.lastCombatAt = -999;
     }
   }
-  if (ab.taunt && tgt && tgt.isMonster) tgt.autoTarget = f.id;
+  if (ab.taunt && tgt && tgt.isMonster) { tgt.autoTarget = f.id; if (tgt.puppet) away(w, 'taunt', f, tgt, {}); }
   if (ab.pull && tgt && tgt.alive && !hasCC(w, tgt, 'root') && !modsOf(w, tgt).ccImmune) {
     const d = dist(f, tgt);
-    if (d > 2) { const k = (d - 2) / d; tgt.x += (f.x - tgt.x) * k; tgt.y += (f.y - tgt.y) * k; }
+    if (tgt.puppet) away(w, 'pull', f, tgt);
+    else if (d > 2) { const k = (d - 2) / d; tgt.x += (f.x - tgt.x) * k; tgt.y += (f.y - tgt.y) * k; }
     emit(w, 'pull', { src: f.id, tgt: tgt.id });
   }
   // Targets: an area around the target (or self), else the single target.
@@ -470,7 +511,9 @@ function deliver(w, f, ab, tgt) {
     if (ab.interrupt && t.alive) {
       if (t.casting) cancelCast(w, t, 'interrupt');
       const dz = f.powers?.discrepancy;    // The Great Ledger (Abridged): the school stays locked longer
-      t.lockoutUntil = Math.max(t.lockoutUntil, w.t + COMBAT.lockout + (dz ? (t.isMonster ? dz.lock : dz.lockPvp) : 0));
+      const lock = COMBAT.lockout + (dz ? (t.isMonster ? dz.lock : dz.lockPvp) : 0);
+      t.lockoutUntil = Math.max(t.lockoutUntil, w.t + lock);
+      if (t.puppet) away(w, 'interrupt', f, t, { lock });
     }
     if (ab.cc && t.alive) applyCC(w, f, t, ab.cc);
     if (ab.requires === 'stealth' && f.powers?.lift && t.alive) liftBuff(w, f, t);
@@ -495,9 +538,20 @@ function deliver(w, f, ab, tgt) {
       w.avoided = false;
     }
   }
-  if (ab.resurrect && tgt && !tgt.alive) {
+  if (ab.resurrect && tgt && !tgt.alive && tgt.puppet) away(w, 'resurrect', f, tgt, { hpPct: ab.resurrect.hpPct });
+  else if (ab.resurrect && tgt && !tgt.alive) {
     tgt.alive = true; tgt.hp = tgt.maxHp * ab.resurrect.hpPct; tgt.diedAt = null;
     emit(w, 'resurrect', { src: f.id, tgt: tgt.id });
+  }
+}
+
+// f is out of sight: nobody goes for it any more.
+export function lose(w, f) {
+  for (const e of w.entities) {
+    if (!isEnemy(e, f)) continue;
+    if (e.autoTarget === f.id) e.autoTarget = null;
+    if (e.provokedBy === f.id) e.provokedBy = null;
+    if (e.casting && e.casting.targetId === f.id) cancelCast(w, e, 'vanish');
   }
 }
 
@@ -509,7 +563,7 @@ function leapAway(w, f, distance) {
     dx = f.x - near.x; dy = f.y - near.y;
   }
   const l = Math.hypot(dx, dy);
-  if (l < 0.01) { dx = 1; dy = 0; } else { dx /= l; dy /= l; }
+  if (l < 0.01) { dx = f.face == null ? 1 : -Math.sin(f.face); dy = f.face == null ? 0 : -Math.cos(f.face); } else { dx /= l; dy /= l; }
   // If the wall is behind us, slide along it instead.
   const R = w.arenaRadius, nx = f.x + dx * distance, ny = f.y + dy * distance;
   if (Math.hypot(nx, ny) > R - 1) {
@@ -521,7 +575,7 @@ function leapAway(w, f, distance) {
   clampArena(w, f);
 }
 
-function summon(w, owner, def) {
+function summon(w, owner, def, quiet = false) {
   if (owner.petId && !def.stationary) {
     const old = byId(w, owner.petId);
     if (old && old.alive) kill(w, old, null);
@@ -531,14 +585,14 @@ function summon(w, owner, def) {
   p.autoTarget = owner.autoTarget;
   if (!def.stationary && owner.powers?.pet) { p.maxHp = Math.round(p.maxHp * owner.powers.pet.hp); p.hp = p.maxHp; }
   if (!def.stationary) {
-    owner.petId = p.id;
+    owner.petId = p.id; p.petDef = def;
     // the pet bar (js/ui-pet.js): stance and autocast carry over from the last pet; orders start fresh
     p.stance = PET_STANCES.includes(owner.petStance) ? owner.petStance : 'defensive';
     p.order = 'follow'; p.orderTarget = null; p.stayAt = null; p.recallUntil = 0;
     p.petSkills = def.petSkills || [];
     p.autocast = Object.fromEntries(p.petSkills.map(k => [k.id, owner.petAutocast?.[k.id] ?? k.autocast !== false]));
   }
-  emit(w, 'summon', { src: owner.id, pet: p.id, name: def.name });
+  if (!quiet) emit(w, 'summon', { src: owner.id, pet: p.id, name: def.name });
   return p;
 }
 
@@ -562,7 +616,7 @@ export function step(w, dt) {
   w.t += dt;
   const t = w.t;
   for (const f of w.entities) {
-    if (!f.alive) continue;
+    if (!f.alive || f.puppet) continue;
     if (t >= f.expiresAt) { kill(w, f, null); continue; }
     // CC expiry.
     for (const k of Object.keys(f.cc)) if (f.cc[k].until <= t) endCC(w, f, k, 'expired');
@@ -629,7 +683,7 @@ export function step(w, dt) {
   }
   // Pets: chase the owner's target and swing.
   for (const p of w.entities) {
-    if (!p.alive || !p.isPet) continue;
+    if (!p.alive || !p.isPet || p.puppet) continue;
     const owner = byId(w, p.ownerId);
     if (!owner || !owner.alive) { p.move = null; continue; }
     if (!p.stationary) { stepPet(w, p, owner, dt); continue; }
@@ -643,7 +697,7 @@ export function step(w, dt) {
   }
   // Basic attacks.
   for (const f of w.entities) {
-    if (!f.alive || !f.basic || f.autoTarget == null || f.stealthed || f.casting) continue;
+    if (!f.alive || f.puppet || !f.basic || f.autoTarget == null || f.stealthed || f.casting) continue;
     if (isHardCC(w, f)) continue;
     if (!f.basic.mobile && !f.isPet && f.move && (f.move.x || f.move.y) && f.basic.range > 4) continue;
     const tgt = byId(w, f.autoTarget);
@@ -669,12 +723,31 @@ export function step(w, dt) {
 // Leash: a pet more than PET.leash m from its owner drops a fight it picked itself and comes back.
 export const PET_STANCES = ['aggressive', 'defensive', 'passive'];
 export const PET_ORDERS = ['attack', 'follow', 'stay'];
-export const PET = { aggroR: 12, helpR: 20, leash: 40, recall: 4, follow: 3 };
+// Following, a pet farther than PET.hurry m runs PET.hurryMult as fast (its owner may be riding), and one that has lost
+// its owner altogether (PET.lost m) is put back beside them.
+export const PET = { aggroR: 12, helpR: 20, leash: 40, recall: 4, follow: 3, hurry: 7, hurryMult: 1.6, lost: 48 };
 
 /** The owner's live controllable pet, or null. */
 export function petOf(w, owner) {
   const p = owner?.petId != null ? byId(w, owner.petId) : null;
   return p && p.alive && !p.stationary ? p : null;
+}
+
+/** The owner's pet, packed for a door or a zone line (every place is a world of its own); null without a live one. */
+export function packPet(w, owner) {
+  const p = petOf(w, owner);
+  return p && p.petDef ? { def: p.petDef, name: p.name, hp: p.hp / p.maxHp, stance: p.stance, autocast: { ...p.autocast },
+    cooldowns: Object.fromEntries(Object.entries(p.cooldowns).map(([k, at]) => [k, at - w.t]).filter(([, left]) => left > 0)) } : null;
+}
+/** ... and out again beside its owner in the new world w, at (x, y): as hurt, as tired and in the same stance. It follows. */
+export function unpackPet(w, owner, pack, x, y) {
+  if (!pack || petOf(w, owner)) return null;
+  owner.petStance = pack.stance; owner.petAutocast = { ...pack.autocast };
+  const p = summon(w, owner, pack.def, true);
+  p.name = pack.name; p.x = x; p.y = y; p.autoTarget = null;
+  p.hp = Math.max(1, Math.min(p.maxHp, Math.round(p.maxHp * pack.hp)));
+  for (const [k, left] of Object.entries(pack.cooldowns)) p.cooldowns[k] = w.t + left;
+  return p;
 }
 
 const petCanHit = (p, e) => e && e.alive && isEnemy(p, e) && canSee(p, e) && e.kind !== 'npc' && !e.calm && !e.evading;
@@ -723,7 +796,7 @@ export function petSkill(w, owner, id) {
 
 function resolvePetSkill(w, p, k, t) {
   p.cooldowns[k.id] = w.t + k.cooldown;
-  if (k.taunt && t.isMonster) { t.autoTarget = p.id; t.tauntedUntil = w.t + k.taunt; t.tauntedBy = p.id; }
+  if (k.taunt && t.isMonster) { t.autoTarget = p.id; t.tauntedUntil = w.t + k.taunt; t.tauntedBy = p.id; if (t.puppet) away(w, 'taunt', p, t, { secs: k.taunt }); }
   if (k.damage) dealDamage(w, p, t, k.damage, { school: 'physical', direct: true, ability: k.id });
   emit(w, 'petSkill', { src: p.id, tgt: t.id, ability: k.id, name: k.name });
 }
@@ -765,9 +838,11 @@ function stepPet(w, p, owner, dt) {
   p.move = null;
   if (!goal) return;
   const d = dist(p, goal);
+  if (goal === owner && d > PET.lost) { [p.x, p.y] = w.besideOwner?.(owner) || [owner.x, owner.y]; p.nav = null; return; }
   if (d > want && !isImmobile(w, p) && !hasCC(w, p, 'fear')) {
-    const s = Math.min(moveSpeed(w, p) * dt, d - want);
-    p.x += ((goal.x - p.x) / d) * s; p.y += ((goal.y - p.y) / d) * s;
+    const s = Math.min(moveSpeed(w, p) * (goal === owner && d > PET.hurry ? PET.hurryMult : 1) * dt, d - want);
+    if (w.walkPet && p.kind) w.walkPet(p, goal.x, goal.y, s, want);     // the game's way: round walls and shelves (js/steer.js)
+    else { p.x += ((goal.x - p.x) / d) * s; p.y += ((goal.y - p.y) / d) * s; }
   }
 }
 
@@ -890,6 +965,7 @@ function welcomeBack(w, tgt) {
     const pvp = pvpNow(w, g);
     if (pvp && tgt.lastPlayerCCAt != null && w.t - tgt.lastPlayerCCAt < wb.pvpCcLock) continue;
     g.ps.wbUntil = 0; g.ps.wbReadyAt = w.t + (pvp ? wb.cooldownPvp : wb.cooldown);
+    if (g.puppet) away(w, 'chime', tgt, g);
     emit(w, 'proc', { src: g.id, tgt: tgt.id, power: 'welcome_back' });
     return true;
   }
@@ -937,7 +1013,8 @@ function stepPowers(w, f) {
         const low = w.entities.filter(e => e.alive && e.team === f.team && e.hp < e.maxHp && dist(e, f) <= rt.range).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
         if (low) {
           const real = Math.min(f.ps.stored, low.maxHp - low.hp);
-          low.hp += real; f.ps.stored -= real; f.stats.healDone += real;
+          if (low.puppet) away(w, 'heal', f, low, { v: real, ability: 'returns' }); else low.hp += real;
+          f.ps.stored -= real; f.stats.healDone += real;
           emit(w, 'heal', { src: f.id, tgt: low.id, ability: 'returns', amount: Math.round(real) });
           emit(w, 'proc', { src: f.id, tgt: low.id, power: 'returns' });
         }
@@ -953,6 +1030,7 @@ function liftBuff(w, f, t) {
     && !(pvp && (x.mods?.ccImmune || x.mods?.damageTaken === 0)));
   if (!a) return null;
   t.auras = t.auras.filter(x => x !== a);
+  if (t.puppet) away(w, 'lift', f, t, { key: a.key });
   const left = a.until - w.t;
   const mine = { ...a, src: f.id, until: w.t + (pvp ? Math.min(lf.pvpMax, left * lf.pvpShare) : left), stolen: true };
   f.auras = f.auras.filter(x => !(x.key === a.key && x.src === f.id));
@@ -961,7 +1039,7 @@ function liftBuff(w, f, t) {
   return mine;
 }
 // Override: the ally's longest running cooldown is ready again.
-function overrideCooldown(w, f, tgt, ab) {
+export function overrideCooldown(w, f, tgt) {
   const pvp = pvpNow(w, f);
   const isCC = a => !!(a.cc || a.trail || a.petCommand?.cc || a.ccImmune || a.cleanse || a.buff?.mods?.ccImmune);
   let best = null, left = 0;

@@ -46,9 +46,14 @@ export function accept(state, qid, now) {
   const q = quest(qid);
   if (!q || state.active[qid]) return { ok: false, reason: 'not available' };
   state.active[qid] = { count: 0, at: now ?? Date.now() };
+  if (state.abandoned) delete state.abandoned[qid];
   return { ok: true, quest: q };
 }
-export function abandon(state, qid) { delete state.active[qid]; }
+export function abandon(state, qid) {
+  if (!state.active[qid]) return;
+  delete state.active[qid];
+  (state.abandoned ||= {})[qid] = true;
+}
 
 // Events. Returns the ids of quests whose counter moved.
 export function onKill(state, monsterId) {
@@ -140,6 +145,70 @@ export function storyAccept(state, id, who = {}) {
 }
 export function storyActive(state) { return Object.entries(state.story).filter(([, s]) => !s.done).map(([id, s]) => ({ line: line(id), state: s, step: effectiveStep(line(id)?.steps[s.step], state.ruleset) })).filter(x => x.line && x.step); }
 export const stepCount = step => step.count || step.gold || step.customers || (step.profitWeek ? PROFIT_WEEK_GOLD : 0) || 1;
+
+// Only counters travel through quest_progress_save. Inventory objectives always use the live bag.
+export function checkpoint(state, id) {
+  const s = state.story[id];
+  if (s && !s.done) return { step: s.step, count: s.count, ...(s.sellers && { sellers: [...s.sellers] }), ...(s.day != null && { day: s.day }) };
+  if (state.active[id]) return { count: state.active[id].count };
+  if (state.abandoned?.[id]) return { abandoned: true };
+}
+
+// Merge once on join. A legacy empty server record still proves acceptance. Keep newer
+// local counters from an interrupted save and return their IDs for a write back.
+export function restoreProgress(state, rows, ruleset) {
+  state.ruleset = ruleset;
+  const pending = [];
+  const valid = n => Number.isSafeInteger(n) && n >= 0 ? n : 0;
+  const remember = item => { if (item && !state.storyItems.includes(item)) state.storyItems.push(item); };
+  for (const row of rows) {
+    const { quest: id, progress: p = {} } = row;
+    if (row.state !== 'active' && row.state !== 'done') continue;
+    const done = row.state === 'done', q = quest(id), l = line(id);
+    if (q) {
+      const times = valid(row.times), prior = state.done[id]?.n || 0;
+      if (done || times > prior) {
+        delete state.active[id];
+        if (state.abandoned) delete state.abandoned[id];
+        state.done[id] = { n: Math.max(1, times, prior), day: today(new Date(row.completed_at).getTime() || Date.now()) };
+      }
+      if (done) continue;
+      if (p.abandoned || state.abandoned?.[id]) {
+        delete state.active[id];
+        (state.abandoned ||= {})[id] = true;
+        if (!p.abandoned) pending.push(id);
+        continue;
+      }
+      const count = Math.min(valid(p.count), objectiveOf(q).n);
+      const current = state.active[id] ||= { at: new Date(row.accepted_at).getTime() || Date.now(), count: 0 };
+      current.count = Math.max(current.count, count);
+      if (current.count > count) pending.push(id);
+    } else if (l) {
+      const local = state.story[id];
+      if (done) {
+        state.story[id] = { step: l.steps.length, count: 0, done: true };
+        if (state.owed) state.owed = state.owed.filter(o => o.line !== id);
+        for (const item of l.rewards?.items || []) if (item.startsWith('qi_')) remember(item);
+      } else if (!local?.done) {
+        const step = valid(p.step) < l.steps.length ? valid(p.step) : 0;
+        const goal = effectiveStep(l.steps[step], ruleset);
+        const count = Math.min(valid(p.count), stepCount(goal) - 1);
+        const ahead = local && (local.step > step || (local.step === step &&
+          (goal.customers && local.day !== p.day ? (local.day ?? -1) > (p.day ?? -1) : local.count > count)));
+        if (ahead) pending.push(id);
+        else {
+          const s = state.story[id] = { step, count, done: false };
+          if (goal.customers && Number.isInteger(p.day)) s.day = p.day;
+          if (goal.distinctSellers && Array.isArray(p.sellers)) s.sellers = p.sellers.slice(0, count);
+        }
+      }
+      const s = state.story[id];
+      for (const past of l.steps.slice(0, s.step)) remember(past.grants);
+      if (l.steps[s.step]?.type === 'deliver') remember(l.steps[s.step].item);
+    }
+  }
+  return pending;
+}
 // Wildcard item ids (story.js ITEM_WILDCARDS) against an item event { id, itemType, crafted, profession }.
 function itemMatches(want, ev) {
   if (!want || want === 'any') return true;

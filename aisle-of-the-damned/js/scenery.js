@@ -15,20 +15,29 @@
 // The outdoor ground streams in CHUNK-metre tiles round the camera (scenery-tiles.js, scenery-ground.js); ?half=N
 // (tests only) makes a field's terrain N metres in half-size whatever zone.js says.
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { cityQuality, houseGlow, landmarkModel, tickCity } from './scenery-city.js';
 import { spawn, status as modelStatus } from './models.js';
+import { aim, castersOf, solidOrder } from './cull.js';
+import * as Warm from './warm.js';
 import { rng, hashStr } from './rng.js';
+import { standing } from './clearance.js';
 import { TILE } from './dungeon.js';
 import { PLAZA_R, TOWN_SCENERY, buildZone } from './zone.js';
 import { CHUNK, CAPITAL_R } from './scale.js';
 import { createTiles } from './scenery-tiles.js';
+import * as Gfx from './gfx.js';
+import { setSurfaceQuality } from './surfaces.js';
 import { THEMES, TOWN_THEME, DUNGEON_THEMES } from './scenery-themes.js';
-import { createSky } from './scenery-sky.js';
+import { createSky, createDome, hallSky, waterLit, dayAt, FIXED_DAY } from './scenery-sky.js';
 import { groundMaterial, nearLayer, nearTiles, uNear, contactBlobs, contactMaterial } from './scenery-detail.js';
 import { Post } from './scenery-post.js';
 import { PAD, makeHeight, paveRibbon, paveDisc, paveRect, roadPieces, halfXZ, waterMaterial, groundQuality, updateWater, trackWater, forgetWater, fbm, WATER_Y } from './scenery-ground.js';
 import { buildBridges } from './bridges.js';
+import { loadParts } from './scenery-kit.js';
+import { preloadSurfaces, groundLayer } from './surfaces.js';
 import { lakeRadius } from './water.js';
+import { createCaveView } from './cave-view.js';
+import { dungeonView } from './dungeons/views.js';
 import { scatter, grassGeometry, MATS, particles, lightPools, poolMaterial, cloudShadows, loadAtlas, glowMats, uTime, uWind, uFade, seeThrough } from './scenery-scatter.js';
 
 const C = c => new THREE.Color(c);
@@ -47,86 +56,102 @@ function tuned(T) {
 }
 
 // ---------------------------------------------------------------- time of day
-// phase 0..1: morning, noon, afternoon, dusk, night, dawn. Each key: [phase, sun elevation factor, azimuth (deg),
-// sun tint, sun gain, sky tint, sky gain, fog/background tint, night amount]
-const DAY = [
-  [0.00, 0.62, -42, [1.0, 0.86, 0.68], 0.9, [1.0, 0.95, 0.9], 0.95, [1.0, 0.95, 0.9], 0],
-  [0.10, 0.85, -36, [1.0, 0.97, 0.9], 1.0, [1, 1, 1], 1.0, [1, 1, 1], 0],
-  [0.30, 1.00, -22, [1, 1, 1], 1.0, [1, 1, 1], 1.0, [1, 1, 1], 0],
-  [0.50, 0.80, -6, [1.0, 0.95, 0.84], 1.0, [1, 1, 1], 1.0, [1, 1, 1], 0],
-  [0.60, 0.48, 6, [1.0, 0.74, 0.5], 0.9, [1.0, 0.86, 0.8], 0.9, [1.0, 0.82, 0.7], 0.15],
-  [0.66, 0.26, 14, [1.0, 0.5, 0.34], 0.5, [0.8, 0.66, 0.84], 0.72, [0.72, 0.5, 0.56], 0.55],
-  [0.70, 0.9, -30, [0.5, 0.62, 1.0], 0.34, [0.42, 0.52, 0.92], 0.55, [0.2, 0.26, 0.44], 1],
-  [0.92, 0.9, -30, [0.5, 0.62, 1.0], 0.34, [0.42, 0.52, 0.92], 0.55, [0.2, 0.26, 0.44], 1],
-  [0.97, 0.3, -46, [1.0, 0.6, 0.44], 0.5, [0.8, 0.7, 0.8], 0.72, [0.8, 0.6, 0.6], 0.5],
-  [1.00, 0.62, -42, [1.0, 0.86, 0.68], 0.9, [1.0, 0.95, 0.9], 0.95, [1.0, 0.95, 0.9], 0],
-];
-const FIXED_DAY = [0, 1, -32, [1, 1, 1], 1, [1, 1, 1], 1, [1, 1, 1], 0];
-function dayAt(p) {
-  p = ((p % 1) + 1) % 1;
-  let i = 0; while (i < DAY.length - 2 && DAY[i + 1][0] <= p) i++;
-  const a = DAY[i], b = DAY[i + 1], t = (p - a[0]) / Math.max(1e-6, b[0] - a[0]), out = [p];
-  for (let k = 1; k < a.length; k++) out.push(Array.isArray(a[k]) ? a[k].map((v, j) => lerp(v, b[k][j], t)) : lerp(a[k], b[k], t));
-  return out;
-}
+// (what each hour does to the light: scenery-sky.js dayAt)
 export const DAY_LENGTH = 24 * 60;         // seconds for a full day and night
 const DAY_START = 0.16;
 
 // ---------------------------------------------------------------- model parts for instancing kit pieces
-const kitCache = new Map();
-function loadKit(name) {
-  if (kitCache.has(name)) return kitCache.get(name);
-  const p = new Promise(res => new GLTFLoader().load(new URL(`../assets/blockout/${name}.glb`, import.meta.url).href, g => {
-    const list = [];
-    g.scene.updateMatrixWorld(true);
-    g.scene.traverse(m => { if (m.isMesh) list.push({ geometry: m.geometry, material: m.material }); });
-    res(list);
-  }, undefined, () => res([])));
-  kitCache.set(name, p);
-  return p;
-}
+// every part of a one-model file, whatever its nodes are called: [{ geometry, material, glow, src }]
+const loadKit = name => loadParts(name).then(m => [...m.values()].flat());
 
 // ---------------------------------------------------------------- init
-export function init({ renderer, scene, camera, hemi, sun }) {
+// whoIn(zone, null for Brindlemarket): everybody who stands there, for js/clearance.js
+export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
   const params = new URLSearchParams(location.search);
-  const software = (() => { try { const gl = renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); return /swiftshader|llvmpipe|software/i.test(e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''); } catch { return false; } })();
-  // quality tiers. 'soft' is for software GL (no GPU, headless test runs): no shadows, sparse scatter, a plain ground.
-  let quality = params.get('gfx') || (software ? 'soft' : 'high');
-  const Q = {
-    soft: { dpr: 1, shadow: 0, samples: 0, bloom: false, grass: 0, border: 0.3, fx: 0.4, extras: false, cells: 80, paint: 1024 },
-    low: { dpr: 1, shadow: 1024, samples: 0, bloom: false, grass: 0.4, border: 0.6, fx: 0.6, extras: true, cells: 128, paint: 1024 },
-    medium: { dpr: 1.25, shadow: 2048, samples: 2, bloom: true, grass: 0.7, border: 1, fx: 1, extras: true, cells: 176, paint: 2048 },
-    high: { dpr: 2, shadow: 2048, samples: 4, bloom: true, grass: 1, border: 1, fx: 1, extras: true, cells: 176, paint: 2048 },
-  };
-  const q = () => Q[quality] || Q.high;
+  const gpu = (() => { try { const gl = renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); return String(e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''); } catch { return ''; } })();
+  const software = /swiftshader|llvmpipe|software/i.test(gpu);
+  // What to draw with: js/gfx.js has the presets and what each option's levels mean. `quality` is the name of the one
+  // in use ('soft' is for software GL: no graphics card, headless test runs; 'custom' is the player's own mix). E is
+  // one object for good, changed in place by applyGfx(), so whoever holds it always reads the current numbers.
+  let quality = params.get('gfx') || (software ? 'soft' : 'high'), gfxHeld = false, beforeScene = null;
+  const E = Gfx.resolve(Gfx.preset(quality), quality), view = () => ({ w: innerWidth, h: innerHeight, dpr: window.devicePixelRatio || 1 });
+  const q = () => E, groundKey = () => (E.soft ? 'soft' : E.paint + 'x' + E.cells);      // what a zone's cached ground depends on
   const HALF_OVR = Math.max(0, Number(params.get('half')) || 0);
-  const tiles = createTiles({ renderer, quality: () => quality });
+  const tiles = createTiles({ renderer, quality: () => E.stream, surface: () => E.surface });
   const post = new Post(renderer);
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = true; renderer.setOpaqueSort(solidOrder);
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.NoToneMapping;
   sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.045; sun.shadow.radius = 2.5;
-  sun.shadow.camera.near = 1; sun.shadow.camera.far = 260;
+  sun.shadow.camera.near = 1; sun.shadow.camera.far = 260; castersOf(sun);
   // A shop interior is lit by shop-view.js's own lights and turns this sun down to zero. A light at zero still gets
   // its shadow map drawn (the whole room again, into 2048 px, every frame), so the sun casts nothing indoors.
   let indoors = false;
+  let shadowTurn = 0;       // E.half: the shadows are drawn every other frame (they are half of all draw calls); a frame's lag does not show
   function applyQuality() {
-    const q = Q[quality] || Q.high;
-    renderer.shadowMap.enabled = q.shadow > 0; sun.castShadow = q.shadow > 0 && !indoors;
-    renderer.setPixelRatio(Math.min(q.dpr, window.devicePixelRatio || 1));
+    renderer.shadowMap.autoUpdate = !E.half; shadowTurn = 0;
+    renderer.shadowMap.enabled = E.shadow > 0; sun.castShadow = E.shadow > 0 && !indoors;
+    pixels();
+    post.samples = E.samples; post.bloomOn = E.bloom; post.taps = E.shade; post.thin = Math.max(0.4, E.fx); post.soft = E.soft; groundQuality.simple = E.soft; setSurfaceQuality(E.surface);
+    shadowSize(sun, E.shadow);
+  }
+  // the canvas in the settings' resolution; again when the window or the browser zoom changes
+  function pixels() {
+    const r = Gfx.ratioOf(E, view());
+    if (r !== renderer.getPixelRatio()) renderer.setPixelRatio(r);
     renderer.setSize(innerWidth, innerHeight, false);
-    post.samples = q.samples; post.bloomOn = q.bloom; groundQuality.simple = quality === 'soft';
-    if (q.shadow && sun.shadow.mapSize.x !== q.shadow) { sun.shadow.mapSize.set(q.shadow, q.shadow); sun.shadow.map?.dispose(); sun.shadow.map = null; }
+  }
+  function shadowSize(light, want) {
+    const n = Math.min(want, renderer.capabilities.maxTextureSize);
+    if (n && light.shadow.mapSize.x !== n) { light.shadow.mapSize.set(n, n); light.shadow.map?.dispose(); light.shadow.map = null; }
+  }
+  // A shop is lit by a light of its own (shop-view.js), which says what size its shadow map has at High
+  function indoorShadows() {
+    S.group?.traverse(o => { const full = o.isDirectionalLight && o.userData.shadowFull; if (!full) return; o.castShadow = E.shadow > 0; if (E.shadow) shadowSize(o, Math.min(4096, full * E.shadow / 2048)); });
   }
   applyQuality();
+  addEventListener('resize', pixels);
+
+  // Change what is drawn, now, in the scene on screen. s: js/gfx.js resolve(). Most of it is flags and target sizes.
+  // Only what the ground carries has to be made again: plants are taken off and grow back tile by tile (the tiles under
+  // the hero in the same frame), and a change of ground pictures or vertices builds the zone's ground anew.
+  function applyGfx(s, name = 'custom', held = false) {
+    const was = { ...E }, ground = groundKey(), diff = (...keys) => keys.some(k => was[k] !== s[k]);
+    Object.assign(E, s); quality = name; gfxHeld = held;
+    applyQuality();
+    const swap = ground !== groundKey(), plants = diff('grass', 'clutter', 'border');
+    if (swap || plants) { tiles.forget(S.ctx); prepared.clear(); }      // the other zones' ground was dressed the old way
+    if (!S.group) return;      // between two scenes: the next one is built this way from the start
+    if (S.ctx) S.ctx.blobMat.opacity = blobShade();
+    if (indoors) indoorShadows();
+    if (diff('shadow') && E.shadow === 0) scene.traverse(o => { if (o.name === 'char_blob') o.visible = true; });      // js/chars.js hides them for good when it sees shadow maps
+    if (S.ctx && swap) {
+      const id = S.ctxId; for (const m of S.ctx.nearMeshes) m.removeFromParent();
+      forgetWater(); tiles.deactivate(); S.ctx = null;
+      const ctx = S.remake(); showCtx(ctx, id); tiles.forget(ctx);
+      if (S.pools && S.poolMat) S.pools.material = S.poolMat;
+    } else if (S.ctx && plants) {
+      const c = S.ctx; for (const m of c.nearMeshes) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); }
+      c.nearMeshes.length = 0; nearMeshes(c.spec, c.near, c.nearMeshes); for (const m of c.nearMeshes) add(m);
+      tiles.redress(c);
+    }
+    if (diff('fx', 'soft') && S.air) airborne(S.air);
+  }
+  const blobShade = () => (E.shadow ? 0.28 : 0.45);
 
   // what the current scene looks like; `look` is what render() eases toward
   const S = { mode: null, group: null, theme: null, managed: false, clock: null, time: 0, torches: [], torchLights: [], pools: null, fx: null, clouds: null, night: 0, shadowR: 0,
-    look: null, flashT: 0, frames: 0, slow: 0, built: 0, trash: [] };
+    look: null, flashT: 0, built: 0, trash: [], air: null, remake: null };
   const cur = { exposure: 1, sat: 1.1, contrast: 1.04, vignette: 0.26, bloom: 0.5, tint: [1, 1, 1], threshold: 1.0 };
   const fog = new THREE.Fog(0x000000, 50, 120);
-  const tmpC = new THREE.Color(), tmpC2 = new THREE.Color(), tmpV = new THREE.Vector3(), focus = new THREE.Vector3(), sunDir = new THREE.Vector3(), lr = new THREE.Vector3(), lu = new THREE.Vector3();
-  const sky = createSky(renderer), skySun = new THREE.Color(), bounce = new THREE.Color();
+  const tmpC = new THREE.Color(), tmpC2 = new THREE.Color(), tmpV = new THREE.Vector3(), focus = new THREE.Vector3(), ahead = new THREE.Vector3(), sunDir = new THREE.Vector3(), tmpV2 = new THREE.Vector3(), lr = new THREE.Vector3(), lu = new THREE.Vector3();
+  // Fetched behind the title screen, one picture at a time and in this order: the ground of the five first fields and of
+  // the town, then what their houses are made of, then a dungeon's walls. Anything later comes when it is first dressed.
+  // (groundLayer() puts each one at the head of the queue: hence backwards. No more names than this: with what a first
+  // field asks for itself, one more would grow the texture arrays by another dozen layers.)
+  for (const n of ['stone_block', 'brick', 'tile_clay', 'thatch', 'plaster', 'timber', 'stone_smooth', 'gnd_grass', 'gnd_gravel', 'gnd_moss', 'pave_band', 'pave_cobble', 'gnd_rock', '_drift', 'gnd_litter', 'gnd_soil', 'gnd_meadow']) groundLayer(n);
+  const groundReady = preloadSurfaces();
+  const sky = createSky(renderer), dome = createDome(), skySun = new THREE.Color(), bounce = new THREE.Color();
   const waterLight = new THREE.Color(), waterSun = new THREE.Color();
   const SHOP_LOOK = { sky: '#1a1820', fogTop: 0, fog: '#1a1820', hemi: ['#fff2dd', '#40304a', 1.5], sun: ['#ffffff', 1.2], sunEl: 62, exposure: 1.0, sat: 1.0, contrast: 1.0, tint: [1, 1, 1], vignette: 0.22, bloom: 0.3, aces: 0, tod: 0, night: 0, clouds: 0 };   // shops keep their own light: no tone map
 
@@ -145,19 +170,20 @@ export function init({ renderer, scene, camera, hemi, sun }) {
     // free what the last scene made for itself (shared atlas and kit geometry stays)
     // Detach the streamed ground before the old group is swept: its tiles and near layer stay cached (scenery-tiles.js)
     if (S.ctx) { for (const m of S.ctx.nearMeshes) m.removeFromParent(); S.ctx = null; S.ctxId = null; S.poolMat = null; }
-    tiles.deactivate();
-    S.group?.traverse(o => { if (o.isInstancedMesh) o.dispose(); });
+    shadowTurn = 0; tiles.deactivate();
+    S.group?.traverse(o => { if (o.isInstancedMesh || o.isBatchedMesh) o.dispose(); });
     for (const d of S.trash) d.dispose?.();
-    S.trash = [];
-    indoors = mode === 'shop' || mode === 'visit' || mode === 'loft'; sun.castShadow = q().shadow > 0 && !indoors;
-    S.mode = mode; S.group = group; S.torches = []; S.torchLights = []; S.pools = null; S.fx = null; S.fxNight = null; S.clouds = null; S.built++;
+    S.trash = []; S.group = null;
+    beforeScene?.(mode); cityQuality(quality);
+    indoors = mode === 'shop' || mode === 'visit' || mode === 'loft'; sun.castShadow = E.shadow > 0 && !indoors;
+    S.mode = mode; S.group = group; S.torches = []; S.torchLights = []; S.cave?.dispose(); S.cave = null; S.pools = null; S.fx = null; S.fxNight = null; S.clouds = null; S.air = null; S.keyFound = false; S.built++;
     sky.off(scene); S.dressing = 0;
     S.pending = null; S.exits = null;
     forgetWater(); S.fadeSeen = -1; S.tick = 0;
     setLook(SHOP_LOOK, false);
     sun.position.set(20, 40, 10); sun.target.position.set(0, 0, 0);
   }
-  const add = o => { S.group.add(o); return o; };
+  const add = o => { S.group.add(o); Warm.add(o); return o; };
   const own = o => { if (o.geometry) S.trash.push(o.geometry); return o; };            // a mesh whose geometry dies with the scene
   const live = () => { const t = S.built; return () => S.built === t; };              // is the scene that asked still the one on screen?
   const put = (name, x, z, rot = 0, s = 1, y = 0) => { const o = spawn(name); o.position.set(x, y, z); o.rotation.y = rot; if (s !== 1) o.scale.setScalar(s); S.group.add(o); return o; };
@@ -206,7 +232,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
     const ground = C(T.ground[0]);
     const fallback = { paint: solidTex(ground.r * 255, ground.g * 255, ground.b * 255, true), splat: solidTex(0, 0, 0, false), nearSplat: solidTex(0, 255, 0, false) };
     const ctx = { spec, T, heightAt, fallback, extra: o.extra || {}, waterMat: waterMaterial(T.water, T.frozen && !spec.river),
-      poolMat: Q.extras ? poolMaterial() : null, blobMat: contactMaterial(Q.shadow ? 0.28 : 0.45) };
+      poolMat: Q.soft ? null : poolMaterial(), blobMat: contactMaterial(blobShade()) };
     // the near layer: blades, flowers, pebbles in a box round the camera, fed the 2 x 2 tiles under it
     ctx.near = nearTiles(fallback.paint, fallback.nearSplat, [hx, hz], CHUNK);
     ctx.nearMeshes = [];
@@ -227,7 +253,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
     const paveBy = new Map();
     for (const rd of o.roads || []) for (const [k, runs] of roadPieces(rd.pts)) { let a = paveBy.get(k); if (!a) paveBy.set(k, a = []); for (const range of runs) a.push({ rd, range }); }
     ctx.pave = t => {
-      for (const { rd, range } of paveBy.get(t.key) || []) { const m = paveRibbon(rd.kind, rd.pts, rd.w, { heightAt, range, tint: rd.tint || [1, 1, 1] }); t.root.add(m); t.own.push(m.geometry); }
+      for (const { rd, range } of paveBy.get(t.key) || []) { const m = paveRibbon(rd.kind, rd.pts, rd.w, { heightAt, range, tint: rd.tint || [1, 1, 1] }); m.userData.ground = true; t.root.add(m); t.own.push(m.geometry); }
     };
     // ---- a tile's scatter
     const begin = t => { t.free ||= occupancy([]); t.pools ||= []; t.contacts ||= []; return { bins: new Map() }; };
@@ -235,16 +261,18 @@ export function init({ renderer, scene, camera, hemi, sun }) {
     const push = (t, st, name, it) => {
       if (it.y === undefined) it.y = Math.max(0, heightAt(it.x, it.z));
       let a = st.bins.get(name); if (!a) st.bins.set(name, a = []); a.push(it);
-      const g = GLOW_OF[name]; if (g) t.pools.push({ x: it.x, z: it.z, y: (it.y || 0) + 0.07, r: g[1] * 0.72 * (it.s || 1), color: g[0] });
+      const g = GLOW_OF[name]; if (g) t.pools.push({ of: it, x: it.x, z: it.z, y: (it.y || 0) + 0.07, r: g[1] * 0.72 * (it.s || 1), color: g[0] });
     };
     // instance what a pass placed (one call per prop name, the grass a 24 m column at a time) and refresh the tile's pools
     function* finish(t, st) {
+      ctx.who ||= standing(o.who?.() || []);
       for (const [name, items] of st.bins) {
         if (name === 'grass') {
           const cols = new Map(); for (const it of items) { const k = Math.floor(it.x / 24); let a = cols.get(k); if (!a) cols.set(k, a = []); a.push(it); }
-          for (const list of cols.values()) { t.root.add(scatter('grass', list, { cast: false, geometry: grassGeometry(), material: MATS.grass, chunk: 24 })); yield; }
-        } else { t.root.add(scatter(name, items, { cast: !/^(flowers|pebbles|lilypad|shells|glowshrooms|mushrooms|fern)$/.test(name) })); yield; }
+          for (const list of cols.values()) { const g = scatter('grass', list, { cast: false, geometry: grassGeometry(), material: MATS.grass, chunk: 24, who: ctx.who }); t.root.add(g); Warm.add(g); yield; }
+        } else { const g = scatter(name, items, { cast: !/^(flowers|pebbles|lilypad|shells|glowshrooms|mushrooms|fern)$/.test(name), who: ctx.who }); t.root.add(g); Warm.add(g); yield; }
       }
+      t.pools = t.pools.filter(p => !p.of?.gone);
       if (ctx.poolMat && t.pools.length) {
         if (t.poolMesh) { t.poolMesh.removeFromParent(); t.poolMesh.geometry.dispose(); t.own.splice(t.own.indexOf(t.poolMesh.geometry), 1); t.poolMesh.dispose(); }
         const pm = lightPools(t.pools, ctx.poolMat); pm.frustumCulled = true; pm.computeBoundingSphere(); t.poolMesh = pm; t.root.add(pm); t.own.push(pm.geometry);
@@ -341,7 +369,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
         if (t.contacts.length) { const b = contactBlobs(t.contacts, 0, ctx.blobMat); t.root.add(b); t.own.push(b.geometry); }
       }
       // bushes and plants, in drifts
-      { const r = rng(tileSeed(seed, 4, t)), c = play(hx - 1.5, hz - 1.5), n = howMany(r, T.bushN / (2 * (REF - 1.5)) ** 2 * areaOf(c));
+      { const r = rng(tileSeed(seed, 4, t)), c = play(hx - 1.5, hz - 1.5), n = howMany(r, Q.clutter * T.bushN / (2 * (REF - 1.5)) ** 2 * areaOf(c));
         for (let i = 0, tries = 0; c && i < n && tries < n * 10; tries++) {
           if ((tries & 63) === 63) yield;
           const x = c[0] + r() * (c[2] - c[0]), z = c[1] + r() * (c[3] - c[1]);
@@ -350,7 +378,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
         } }
       // litter: flowers, pebbles, mushrooms
       T.litter.forEach(([name, cnt, colors], li) => {
-        const r = rng(tileSeed(seed, 10 + li, t)), c = play(hx - 1, hz - 1), n = howMany(r, cnt / (2 * (REF - 1)) ** 2 * areaOf(c));
+        const r = rng(tileSeed(seed, 10 + li, t)), c = play(hx - 1, hz - 1), n = howMany(r, Q.clutter * cnt / (2 * (REF - 1)) ** 2 * areaOf(c));
         for (let i = 0, tries = 0; c && i < n && tries < n * 8; tries++) {
           const x = c[0] + r() * (c[2] - c[0]), z = c[1] + r() * (c[3] - c[1]);
           if (!ok(t, x, z, 0.5) || heightAt(x, z) < -0.03 || (bareAt(x, z) && !/pebbles|rock_s|rubble|shells/.test(name))) continue;
@@ -390,18 +418,24 @@ export function init({ renderer, scene, camera, hemi, sun }) {
   // put a context on screen
   function showCtx(ctx, id) {
     tiles.activate(ctx, S.group);
-    S.ctx = ctx; S.ctxId = id; S.poolMat = ctx.poolMat;
+    S.ctx = ctx; S.ctxId = id; S.poolMat = ctx.poolMat; ctx.blobMat.opacity = blobShade();
     for (const m of ctx.nearMeshes) add(m);
     trackWater(ctx.waterMat);
   }
 
   function atmosphere(T, pools) {
-    if (pools.length && q().extras) { S.pools = lightPools(pools, S.poolMat || null); add(own(S.pools)); if (!S.poolMat) S.trash.push(S.pools.material); }
-    if (T.fx && T.fxN) { S.fx = particles(T.fx, T.fxColor, T.fxN * q().fx); add(own(S.fx)); S.trash.push(S.fx.material); }
-    // fireflies come out after dark wherever the clock runs (not over snow)
-    if (T.tod && !T.snow && T.fx !== 'fireflies' && q().extras) { S.fxNight = particles('fireflies', '#f4ffa0', 44 * q().fx); S.fxNight.material.uniforms.uGain.value = 0; add(own(S.fxNight)); S.trash.push(S.fxNight.material); }
-    if (T.clouds > 0 && q().extras) { S.clouds = cloudShadows(); own(S.clouds); S.trash.push(S.clouds.material); S.clouds.material.uniforms.uAmt.value = 0.34 * T.clouds; add(S.clouds); }
+    if (pools.length && !E.soft) { S.pools = lightPools(pools, S.poolMat || null); add(own(S.pools)); if (!S.poolMat) S.trash.push(S.pools.material); }
+    airborne(S.air = T);
+    if (T.clouds > 0 && !E.soft) { S.clouds = cloudShadows(); own(S.clouds); S.trash.push(S.clouds.material); S.clouds.material.uniforms.uAmt.value = 0.34 * T.clouds; add(S.clouds); }
     uWind.value = T.wind ?? 1;
+  }
+  // what drifts in the air (again when the player changes how much of it there is)
+  function airborne(T) {
+    for (const o of [S.fx, S.fxNight]) if (o) { o.removeFromParent(); o.geometry.dispose(); o.material.dispose(); S.trash = S.trash.filter(d => d !== o.geometry && d !== o.material); }
+    S.fx = S.fxNight = null;
+    if (T.fx && T.fxN) { S.fx = particles(T.fx, T.fxColor, T.fxN * E.fx); add(own(S.fx)); S.trash.push(S.fx.material); }
+    // fireflies come out after dark wherever the clock runs (not over snow)
+    if (T.tod && !T.snow && T.fx !== 'fireflies' && !E.soft) { S.fxNight = particles('fireflies', '#f4ffa0', 44 * E.fx); S.fxNight.material.uniforms.uGain.value = 0; add(own(S.fxNight)); S.trash.push(S.fxNight.material); }
   }
 
   // The detail layer wraps a camera-sized patch in world space. The paint and splat maps of the tiles under it keep
@@ -410,11 +444,11 @@ export function init({ renderer, scene, camera, hemi, sun }) {
     if (spec.simple) return;
     const T = spec.theme, surface = T.surf?.[0] || 'grass';
     const layer = (kind, count, opts) => {
-      const mesh = nearLayer({ kind, count: Math.round(count * q().grass), seed: spec.seed + count, tiles: tilesU, uTime, uWind, ...opts });
+      const mesh = nearLayer({ kind, count: Math.round(count * (kind === 'grass' ? E.grass : E.clutter)), seed: spec.seed + count, tiles: tilesU, uTime, uWind, ...opts });
       meshes.push(mesh);
     };
     if (T.grassN && /^(grass|meadow|moss)$/.test(surface)) {
-      layer('grass', 4250, { colors: T.grass, size: [0.5, 1.1], height: T.grassH, density: 0.66, wind: 0.8 });
+      if (E.grass) layer('grass', 4250, { colors: T.grass, size: [0.5, 1.1], height: T.grassH, density: 0.66, wind: 0.8 });
       const flowers = T.litter.find(([k]) => k === 'flowers');
       if (flowers) layer('flowers', 320, { colors: flowers[2], size: [0.67, 1.2], density: 0.27, wind: 0.65 });
       else layer('leaves', 1100, { colors: T.fleck, size: [0.8, 1.8], own: 0.65, density: 0.45 });
@@ -426,7 +460,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
   // of tiles (scenery-tiles.js); the zone you walk toward gets its arrival tiles built in idle time.
   const prepared = new Set();
   function prepareTerrain(id, townData) {
-    const key = quality + ':' + id;
+    const key = groundKey() + ':' + id;
     if (!globalThis.requestIdleCallback || software || S.pending === key || prepared.has(key)) return;
     const current = live(), from = S.ctxId;
     S.pending = key;
@@ -444,7 +478,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
   // ------------------------------------------------------------ a zone field
   function fieldCtx(idOrZone) {
     const id = typeof idOrZone === 'string' ? idOrZone : idOrZone.id;
-    return tiles.context(quality + ':' + id + ':' + HALF_OVR, () => {
+    return tiles.context(groundKey() + ':' + id + ':' + HALF_OVR, () => {
       const Zn = typeof idOrZone === 'string' ? buildZone(id) : idOrZone;
       const T = tuned(THEMES[Zn.theme] || THEMES.wood), half = HALF_OVR ? Math.max(Zn.half, HALF_OVR) : Zn.half, seed = hashStr(Zn.id) % 100000, r = rng(seed + 5);
       const keep = [...(Zn.keep || [])], city = Zn.cityLayout || null;
@@ -472,7 +506,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
       spec.bare = [];
       for (const l of Zn.landmarks) { spec.patches.push({ x: l.x, z: l.z, r: 8, color: T.path, a: 0.5 }); spec.bare.push({ x: l.x, z: l.z, r: 4.6 }); }
       if (city) cityPaint(spec, T, city);
-      spec.size = q().paint; spec.cells = q().cells; spec.simple = quality === 'soft';
+      spec.size = q().paint; spec.cells = q().cells; spec.simple = E.soft;
       // props: the zone's own, the trodden-earth plaza's ring of stones, dungeon doors, what stands by each exit
       const props = [...Zn.props, ...banks];
       const plazaKind = Zn.city ? T.plaza : (T.hubPlaza || 'dirt');
@@ -489,7 +523,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
       const vital = occupancy([...Zn.npcs.map(n => ({ x: n.x, z: n.z, r: 1.2 })), ...Zn.exits.map(e => ({ x: e.x, z: e.z, r: 2.2 })), ...Zn.dungeons.map(d => ({ x: d.x, z: d.z, r: 2.4 })), ...Zn.nodes.map(n => ({ x: n.x, z: n.z, r: 0.9 })),
         ...Zn.camps.flatMap(c => c.members.map(m => ({ x: m.x, z: m.z, r: 1.4 })))]);
       const roads = [...(T.road !== 'dirt' ? Zn.roads.map(rd => ({ kind: T.road, pts: rd.pts, w: rd.w - 0.5 })) : []), ...(city ? cityPave(city, T) : [])];
-      return makeCtx({ T, spec, seed, free, vital, decor: Zn.decor, props, roads, extra: { zone: Zn } });
+      return makeCtx({ T, spec, seed, free, vital, who: () => whoIn(Zn), decor: Zn.decor, props, roads, extra: { zone: Zn } });
     });
   }
   function field(Zn, planning = false) {
@@ -497,7 +531,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
     if (planning) return ctx;
     const { T, spec } = ctx, seed = spec.seed;
     setLook(T, true); S.clock = T.tod ? null : -1; S.exits = Zn.exits;
-    showCtx(ctx, Zn.id);
+    S.remake = () => fieldCtx(Zn); showCtx(ctx, Zn.id);
     // paving: the plaza (the roads are paved tile by tile)
     const plazaKind = Zn.city ? T.plaza : (T.hubPlaza || 'dirt');          // a capital is paved; a wayside hub is trodden earth
     if (plazaKind !== 'dirt') add(own(paveDisc(plazaKind, 0, 0, PLAZA_R - 0.3, { seed, feather: 0.6, tint: T.paveTint || [1, 1, 1] })));
@@ -505,7 +539,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
     if (city) for (const m of citySquares(city, T)) add(own(m));
     // landmarks (single models) and the exits
     const pools = [];
-    for (const l of Zn.landmarks) { if (l.model === 'dun_entrance' || l.model === 'crypt') continue; put(l.model, l.x, l.z, l.rot, l.s, 0); if (/capital|store|warehouse|house/.test(l.model)) pools.push({ x: l.x, z: l.z, r: /house/.test(l.model) ? 6 : 9, color: l.model.includes('mosskin') ? '#70ffb0' : l.model.includes('glimmer') ? '#70e8ff' : l.model.includes('tusk') ? '#ff9040' : '#ffc070' }); }
+    for (const l of Zn.landmarks) { if (l.model === 'dun_entrance' || l.model === 'crypt') continue; put(landmarkModel(l, Zn.landmarks), l.x, l.z, l.rot, l.s, 0); if (/capital|store|warehouse|house/.test(l.model)) pools.push({ x: l.x, z: l.z, r: /house/.test(l.model) ? 6 : 9, color: l.model.includes('mosskin') ? '#70ffb0' : l.model.includes('glimmer') ? '#70e8ff' : l.model.includes('tusk') ? '#ff9040' : '#ffc070' }); }
     for (const e of Zn.exits) {
       if (e.to !== 'town' && e.kind === 'ferry') { const [ox, oz] = e.out || [0, 1]; put('bld_ferry_dock', e.x + ox * 4.2, e.z + oz * 4.2, Math.atan2(ox, oz), 1, -0.4); pools.push({ x: e.x + ox * 6, z: e.z + oz * 6, r: 6, color: '#70e8ff' }); }
     }
@@ -519,8 +553,8 @@ export function init({ renderer, scene, camera, hemi, sun }) {
       const dent = new THREE.Mesh(new THREE.RingGeometry(1.5, 2.5, 24), new THREE.MeshStandardMaterial({ color: '#3a2e20', roughness: 1, transparent: true, opacity: 0.55, depthWrite: false }));
       dent.rotation.x = -Math.PI / 2; dent.position.set(t.otherRock[0], 0.04, t.otherRock[1]); dent.receiveShadow = true; add(own(dent)); S.trash.push(dent.material);
     }
-    const spans = buildBridges(Zn.water?.bridges, T, { simple: quality === 'soft' });
-    if (spans) { add(own(spans)); S.trash.push(spans.material); }
+    const spans = buildBridges(Zn.water?.bridges, T, { simple: E.soft });
+    if (spans) { add(spans); if (E.soft) own(spans.children[0]); }      // the soft box is this field's own; the kit pieces are shared
     atmosphere(T, pools);
     return { otherRock, heightAt: ctx.heightAt };
   }
@@ -564,7 +598,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
   // Old layout (game.js TOWN, half 34) unless a city is given: env.town(TOWN, buildCity('brindlemarket')), or
   // TOWN.city set to one. With a city the town is the city's size and its streets, squares, plots and river.
   function townCtx(TOWN, city) {
-    return tiles.context(quality + ':town' + (city ? ':' + (city.id || 'city') : ''), () => city ? cityTownCtx(TOWN, city) : oldTownCtx(TOWN));
+    return tiles.context(groundKey() + ':town' + (city ? ':' + (city.id || 'city') : ''), () => city ? cityTownCtx(TOWN, city) : oldTownCtx(TOWN));
   }
   // Outside the walls: a ring of countryside (CITY_RING m of farmland, copses and hedgerow trees) before the
   // wooded hills of the border begin; the river runs on out of the map, and a dirt road leaves every gate.
@@ -593,8 +627,8 @@ export function init({ renderer, scene, camera, hemi, sun }) {
       if (inCity(x, z, rad + 6) || wet(x, z, rad + 4) || !ringFree(x, z, rad)) continue;
       spec.rows.push({ x, z, w, d, rot: r() < 0.5 ? 0 : Math.PI / 2, alt: r() < 0.4 ? '#8fb04a' : null }); ringFree.add(x, z, rad + 2); free.add(x, z, rad); i++;
     }
-    spec.size = q().paint; spec.cells = q().cells; spec.simple = quality === 'soft';
-    return makeCtx({ T: { ...T, treeN: 40, trees: [['tree_oak', 4], ['tree_birch', 2]] }, spec, seed, free, vital: null, decor: [], props: [], roads: cityPave(c, T),
+    spec.size = q().paint; spec.cells = q().cells; spec.simple = E.soft;
+    return makeCtx({ T: { ...T, treeN: 40, trees: [['tree_oak', 4], ['tree_birch', 2]] }, spec, seed, free, vital: null, who: () => whoIn(null), decor: [], props: [], roads: cityPave(c, T),
       wild: (x, z) => !inCity(x, z, 4) && !wet(x, z, 3), extra: { city: c } });
   }
   function oldTownCtx(TOWN) {
@@ -614,7 +648,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
       patches: [{ x: 0, z: 2, r: 13, color: T.path, a: 0.9 }] };
     for (let z = -70; z <= 70; z += 5) { spec.patches.push({ x: river.x0 - 1.5, z, r: 5, color: T.shore, a: 0.8 }); spec.patches.push({ x: (river.x0 + river.x1) / 2, z, r: 8, color: T.water[1], a: 0.9 }); spec.patches.push({ x: river.x1 + 1.5, z, r: 5, color: T.shore, a: 0.8 }); }
     for (const s of TOWN.spots) if (s.r > 1) spec.patches.push({ x: s.x, z: s.z, r: s.r + 2.5, color: T.path, a: 0.55 });
-    spec.size = q().paint; spec.cells = q().cells; spec.simple = quality === 'soft';
+    spec.size = q().paint; spec.cells = q().cells; spec.simple = E.soft;
     const heightAt = makeHeight(spec);
     // dressing from zone.js, the mill on the hill, garden edges
     const props = TOWN_SCENERY.props.map(p => ({ ...p }));
@@ -635,7 +669,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
     city ||= TOWN.city || null;
     const ctx = townCtx(TOWN, city), T = ctx.T;
     setLook(T, true); S.clock = null; S.exits = null;
-    showCtx(ctx, 'town');
+    S.remake = () => townCtx(TOWN, city); showCtx(ctx, 'town');
     const pools = [];
     if (city) {
       for (const m of citySquares(city, T)) add(own(m));
@@ -654,84 +688,19 @@ export function init({ renderer, scene, camera, hemi, sun }) {
   }
 
   // ------------------------------------------------------------ a dungeon instance
+  // (js/cave-view.js draws it; the dungeon's own look is js/dungeons/<id>-view.js, fetched the first time it is needed)
   function dungeon(floor, dungeonId) {
-    const T = DUNGEON_THEMES[dungeonId] || DUNGEON_THEMES.default, r = rng((floor.seed || 1) * 13 + 5);
-    setLook({ ...T, sky: T.bg, sun: T.key, sunEl: 58, tod: 0, night: 1, clouds: 0 }, true); S.clock = -1;
-    const has = (x, z) => floor.tiles.has(x + ',' + z);
-    const tiles = [...floor.tiles].map(k => k.split(',').map(Number));
-    const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
-    const fTint = C(T.floor), wTint = C(T.wall), rockC = C(T.rock).multiplyScalar(3.0);
-    const vary = (base, a = 0.1) => base.clone().multiplyScalar(1 - a + r() * a * 2);
-    // floor
-    const fl = tiles.map(([x, z]) => ({ x: x * TILE + TILE / 2, z: z * TILE + TILE / 2, rot: Math.floor(r() * 4) * Math.PI / 2, color: vary(fTint, 0.07) }));
-    const here = live();
-    loadKit('dun_floor').then(parts => { if (parts.length && here()) add(scatter('dun_floor', fl, { cast: false, geometry: parts[0].geometry, material: MATS.env, chunk: 40 })); });
-    // walls: full height on the far sides, a kerb on the two sides nearest the camera
-    const tall = [], low = [], torches = [];
-    for (const w of floor.walls) {
-      const cx = w.x * TILE + TILE / 2, cz = w.z * TILE + TILE / 2, [dx, dz] = DIRS[w.d], front = dx > 0 || dz > 0;
-      (front ? low : tall).push({ x: cx + dx * TILE / 2, z: cz + dz * TILE / 2, rot: dx ? Math.PI / 2 : 0, color: vary(wTint, 0.06) });
-      if (w.torch && !front) torches.push({ x: cx + dx * (TILE / 2 - 0.62), z: cz + dz * (TILE / 2 - 0.62), rot: dx ? Math.PI / 2 : 0, lx: cx + dx * 0.9, lz: cz + dz * 0.9 });
-    }
-    loadKit('dun_wall').then(parts => { if (parts.length && here()) add(scatter('dun_wall', tall, { geometry: parts[0].geometry, material: MATS.env, chunk: 40 })); });
-    add(scatter('d_wall_low', low, { chunk: 40 }));
-    // the rock the dungeon is cut from: solid to the back, a low ledge to the front, then the dark
-    rockC.multiplyScalar(1 / 3);
-    const rockT = [], rockL = [], seen = new Set();
-    const nearFloor = (X, Z) => { for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (has(X + a, Z + b)) return true; return false; };
-    for (const [x, z] of tiles) for (let ix = -2; ix <= 2; ix++) for (let iz = -2; iz <= 2; iz++) {
-      const X = x + ix, Z = z + iz, k = X + ',' + Z;
-      if (seen.has(k) || has(X, Z)) continue; seen.add(k);
-      const frontOf = has(X - 1, Z) || has(X, Z - 1) || has(X - 1, Z - 1);
-      // one dark tone, fading into the void a tile further out
-      (frontOf ? rockL : rockT).push({ x: X * TILE + TILE / 2, z: Z * TILE + TILE / 2, color: vary(rockC, 0.035).multiplyScalar(nearFloor(X, Z) ? 0.5 : 0.22) });
-    }
-    const rockMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 });
-    const boxT = new THREE.BoxGeometry(TILE, 3.14, TILE).translate(0, 1.57, 0), boxL = new THREE.BoxGeometry(TILE, 0.74, TILE).translate(0, 0.37, 0);
-    S.trash.push(boxT, boxL, rockMat);
-    add(scatter('rock', rockT, { geometry: boxT, material: rockMat, cast: false, chunk: 60 }));
-    add(scatter('rock', rockL, { geometry: boxL, material: rockMat, cast: false, chunk: 60 }));
-    // pillars in the far corners, props along the far walls, doors where a corridor enters a room: all laid out by
-    // zone.js dressFloor (the rules need to know what is solid), drawn here
-    const props = (floor.props || []).map(p => ({ ...p })), pillars = (floor.pillars || []).map(p => ({ x: p.x, z: p.z, color: vary(wTint, 0.05) }));
-    const doors = (floor.doors || []).map(d => ({ x: d.x, z: d.z, rot: d.rot, color: vary(wTint, 0.04) }));
-    loadKit('dun_door').then(parts => { if (here()) for (const p of parts) add(scatter('dun_door', doors, { geometry: p.geometry, material: MATS.env, chunk: 60 })); });
-    // what lies about on the floor: stains, cracks, spills (flat decals) and small litter you walk over
-    const busy = [[floor.start[0], floor.start[1], 2.5], [floor.stairs[0], floor.stairs[1], 3], ...floor.chests.map(c => [c.x, c.z, 1.2])];
-    const clear = (x, z, rad) => !busy.some(([bx, bz, br]) => Math.hypot(x - bx, z - bz) < br + rad);
-    const decals = new Map(), dk = T.decals || DUN_DECALS, dtint = C(T.decalTint || '#ffffff');
-    for (const [x, z] of tiles) {
-      const inRoom = floor.rooms.some(rm => x >= rm.x && x < rm.x + rm.w && z >= rm.z && z < rm.z + rm.h), n = (inRoom ? 1 : 0) + (r() < 0.75 ? 1 : 0) + (r() < 0.3 ? 1 : 0);
-      for (let i = 0; i < n; i++) {
-        const kind = pickW(r, dk), px = x * TILE + 0.5 + r() * (TILE - 1), pz = z * TILE + 0.5 + r() * (TILE - 1), big = kind === 'crack' ? 1.5 + r() * 1.6 : 0.9 + r() * 1.5;
-        let a2 = decals.get(kind); if (!a2) decals.set(kind, a2 = []);
-        a2.push({ x: px, z: pz, y: 0.012 + a2.length % 7 * 0.0012, rot: r() * 6.28, s: big, color: kind === 'spill' || kind === 'frost' ? vary(C(T.spill || '#e8dcc0'), 0.1) : vary(dtint, 0.12) });
-      }
-      if (inRoom && r() < 0.34) { const px = x * TILE + 0.6 + r() * (TILE - 1.2), pz = z * TILE + 0.6 + r() * (TILE - 1.2); if (clear(px, pz, 0.6)) props.push({ name: pickW(r, T.litter || DUN_LITTER), x: px, z: pz, rot: r() * 6.28, s: 0.55 + r() * 0.35 }); }
-    }
-    for (const [kind, items] of decals) add(scatter('decal:' + kind, items, { geometry: decalGeo(kind), material: decalMat(), cast: false, chunk: 60 }));
-    loadKit('dun_pillar').then(parts => { if (parts.length && here()) add(scatter('dun_pillar', pillars, { geometry: parts[0].geometry, material: MATS.env, chunk: 60 })); });
-    // boss room: braziers by the far wall
-    const last = floor.rooms[floor.rooms.length - 1];
-    if (last) for (const sx of [-1, 1]) { const x = last.cx + sx * (last.w * TILE / 2 - 1.6), z = last.cz - (last.h * TILE / 2 - 1.4); if (has(Math.floor(x / TILE), Math.floor(z / TILE))) { props.push({ name: 'd_brazier', x, z, rot: 0, s: 1.1 }); torches.push({ x, z, lx: x, lz: z + 0.6, brazier: true }); } }
-    const bins = new Map(), pools = [];
-    for (const p of props) { let a = bins.get(p.name); if (!a) bins.set(p.name, a = []); a.push(p); const g = GLOW_OF[p.name]; if (g) pools.push({ x: p.x, z: p.z, r: g[1] * 0.8, color: g[0] }); }
-    for (const [name, items] of bins) add(scatter(name, items, { chunk: 60, cast: !/^(pebbles|bones|mushrooms|glowshrooms|d_roots|snow_drift)$/.test(name) }));
-    // torches: the model, a soft halo, a pool of light on the floor, and real lights for the ones near the hero
-    loadKit('dun_torch').then(parts => { if (here()) for (const p of parts) add(scatter('dun_torch', torches.filter(t => !t.brazier), { geometry: p.geometry, material: p.material.name?.startsWith('glow_') ? torchGlow(p.material, T.torch) : MATS.env, cast: false, chunk: 60 })); });
-    for (const t of torches) pools.push({ x: t.lx, z: t.lz, r: 5.2, color: T.torch });
-    pools.push({ x: floor.start[0], z: floor.start[1], r: 5, color: '#60f0ff' });
-    S.torches = torches.map(t => ({ ...t, seed: r() * 100 }));
-    for (let i = 0; i < 6; i++) { const l = new THREE.PointLight(T.torch, 0, 15, 1.5); l.position.set(0, -50, 0); add(l); S.torchLights.push(l); }
-    S.torchBase = T.torchI;
-    const hl = new THREE.PointLight(T.hero[0], T.hero[1], 15, 1.2); hl.name = 'herolight'; add(hl);
-    const pl = new THREE.PointLight(0x80ffff, 5, 9, 1.5); pl.position.set(floor.start[0], 2, floor.start[1]); add(pl);
-    // halos
-    const halo = new THREE.SpriteMaterial({ map: haloTex(), color: T.torch, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.5 });
-    S.trash.push(halo);
-    for (const t of torches) { const s = new THREE.Sprite(halo); s.position.set(t.x, t.brazier ? 1.9 : 2.55, t.z); s.scale.setScalar(t.brazier ? 3.4 : 2.6); s.renderOrder = 5; add(s); }
-    atmosphere({ ...T, clouds: 0, wind: 0.3 }, pools);
-    if (S.pools) S.pools.material.opacity = 0.34;
+    const base = DUNGEON_THEMES[dungeonId] || DUNGEON_THEMES.default, here = live();
+    setLook({ ...base, sky: base.bg, sun: base.key, sunEl: 58, tod: 0, night: 1, clouds: 0 }, true); S.clock = -1;
+    const build = pack => {
+      if (!here()) return;
+      const T = { ...base, ...(pack.look?.theme || {}) }; setLook({ ...T, sky: T.bg, sun: T.key, sunEl: T.sunEl ?? 58, tod: 0, night: 1, clouds: 0 }, true);
+      const kit = (name, items, opts = {}) => loadKit(name).then(parts => { if (here()) for (const p of parts) add(scatter(name, items, { chunk: 40, ...opts, ...(p.glow ? { cast: false } : {}), geometry: p.geometry, material: p.material })); });
+      S.cave = createCaveView({ floor, id: dungeonId || 'default', theme: T, add, own, trash: S.trash, quality, pack, kit, scatter });
+      atmosphere({ ...T, clouds: 0, wind: 0.3 }, []);
+      Warm.place();
+    };
+    const p = dungeonView(dungeonId); if (p.pack) build(p.pack); else S.caveReady = p.then(build, e => { console.warn('[aotd] dungeon look', dungeonId, e?.message || e); build({}); });
     return {};
   }
   // floor decals: one small atlas (stain, crack, spill, puddle, scorch, moss, frost, straw), one flat quad per kind
@@ -769,7 +738,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
     return g;
   }
   const torchMats = new Map();
-  function torchGlow(src, color) { const k = src.name + color; if (!torchMats.has(k)) { const m = src.clone(); m.emissive = C(color); if (/warm/.test(src.name)) m.emissive.lerp(C('#ffffff'), 0.5); m.color = m.emissive.clone(); torchMats.set(k, m); } return torchMats.get(k); }
+  function torchGlow(src, color) { const k = src.name + color; if (!torchMats.has(k)) { const m = src.clone(); m.emissiveIntensity = src.userData.base ?? src.emissiveIntensity; m.emissive = C(color); if (/warm/.test(src.name)) m.emissive.lerp(C('#ffffff'), 0.5); m.color = m.emissive.clone(); torchMats.set(k, m); } return torchMats.get(k); }
   let _halo = null;
   function haloTex() { if (_halo) return _halo; const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, 'rgba(255,255,255,0.4)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); _halo = new THREE.CanvasTexture(c); return _halo; }
 
@@ -779,7 +748,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
   function sweepFade() {
     if (!S.group || (modelStatus.loaded.length === S.fadeSeen && S.tick > 240)) return;
     S.fadeSeen = modelStatus.loaded.length;
-    for (const o of S.group.children) if (FADE_RX.test(o.userData.model || '')) o.traverse(m => { if (m.isMesh && !m.isSkinnedMesh) for (const mt of [].concat(m.material)) seeThrough(mt); });
+    for (const o of S.group.children) if (FADE_RX.test(o.userData.model || '')) o.traverse(m => { if (m.isMesh && !m.isSkinnedMesh) { for (const mt of [].concat(m.material)) seeThrough(mt); if (/^(town_|bld_)/.test(o.userData.model) && !Array.isArray(m.material)) houseGlow(m); } });
   }
   function update(dt, hero) {
     S.time += dt; uTime.value = S.time;
@@ -787,17 +756,20 @@ export function init({ renderer, scene, camera, hemi, sun }) {
       const road = S.exits.find(e => e.to !== 'town' && Math.hypot(hero.x - e.x, hero.z - e.z) < 14);
       if (road) prepareTerrain(road.to);
     }
+    if (indoors && !S.keyFound) { S.keyFound = true; indoorShadows(); }
     if (S.tick++ < 8 || S.tick % 20 === 0) sweepFade();
     // the window round the hero: where the hero's chest is in view space
-    uFade.value.w = hero && S.managed ? 1 : 0;
+    const flat = camera.isOrthographicCamera, eyes = !flat && hero && Math.hypot(camera.position.x - hero.x, camera.position.z - hero.z) < 0.6;
+    uFade.value.w = hero && S.managed ? (flat ? 1 : eyes ? 3 : 2) : 0;
     if (hero) { camera.updateMatrixWorld(); tmpV.set(hero.x, 1.0, hero.z).applyMatrix4(camera.matrixWorldInverse); uFade.value.x = tmpV.x; uFade.value.y = tmpV.y; uFade.value.z = tmpV.z; }
     // where the camera is looking on the ground, and how much it sees
     camera.getWorldDirection(tmpV);
     const t = tmpV.y < -1e-4 ? -camera.position.y / tmpV.y : 60;
-    focus.copy(camera.position).addScaledVector(tmpV, t);
+    if (flat || !hero) focus.copy(camera.position).addScaledVector(tmpV, t); else { const l = Math.hypot(tmpV.x, tmpV.z) || 1; ahead.set(tmpV.x / l, 0, tmpV.z / l); focus.set(hero.x, 0, hero.z).addScaledVector(ahead, 14); }      // from the ground: what lies ahead of the hero
     uNear.center.value.set(focus.x, focus.z);
     // stream the ground round the view (time-sliced); a zoomed-out camera (an overview) widens the radius to what it sees
-    tiles.update(focus, hero, Math.max(camera.right - camera.left, (camera.top - camera.bottom) / CAM_PITCH_SIN) * 0.6);
+    if (!flat && hero) tmpV2.copy(focus).addScaledVector(ahead, 46); else tmpV2.copy(focus);      // more of it in front than behind
+    tiles.update(tmpV2, hero, Math.max(camera.right - camera.left, (camera.top - camera.bottom) / CAM_PITCH_SIN) * 0.6, focus);
     if (S.tick % 10 === 0) S.dressing = tiles.dressing();
     const viewH = camera.top - camera.bottom, viewW = camera.right - camera.left, T = S.look;
     if (!T) return;
@@ -805,7 +777,7 @@ export function init({ renderer, scene, camera, hemi, sun }) {
     if (S.managed) {
       const phase = S.clock === -1 ? null : (S.clock ?? (DAY_START + S.time / DAY_LENGTH));
       if (phase != null && T.tod) day = dayAt(phase);
-      const night = Math.max(day[8], T.night || 0); S.night = night; S.dayNight = day[8];   // the clock alone, not a dark theme (js/townsfolk.js: who is out at night)
+      const night = Math.max(day[8], T.night || 0); S.night = night; S.dayNight = cur.night = day[8]; cur.dusk = day[9] || 0;   // the clock alone, not a dark theme (js/townsfolk.js: who is out at night)
       const el = (T.sunEl || 50) * day[1] * Math.PI / 180, az = day[2] * Math.PI / 180;
       sunDir.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
       const sc = T.sun || T.key;
@@ -813,35 +785,46 @@ export function init({ renderer, scene, camera, hemi, sun }) {
       hemi.color.set(T.hemi[0]); hemi.color.r *= day[5][0]; hemi.color.g *= day[5][1]; hemi.color.b *= day[5][2]; hemi.intensity = T.hemi[2] * day[6] * (T.key ? 1 : 1.6);      // outdoors the sky fills the shadows
       tmpC.set(T.sky || T.bg); tmpC.r *= day[7][0]; tmpC.g *= day[7][1]; tmpC.b *= day[7][2]; scene.background.copy(tmpC);
       tmpC.set(T.fog || T.sky); tmpC.r *= day[7][0]; tmpC.g *= day[7][1]; tmpC.b *= day[7][2]; fog.color.copy(tmpC);
-      if (!T.key && q().extras) {
+      if (!T.key && !E.soft) {
         skySun.copy(sun.color).multiplyScalar(sun.intensity * 0.36);
         bounce.copy(hemi.groundColor).lerp(tmpC2.set(0.42, 0.38, 0.32), 0.4).multiplyScalar(day[6]);
         sky.update(scene, { zenith: scene.background, horizon: fog.color, ground: bounce, sun: skySun,
           sunDir, clouds: (T.clouds || 0) * (1 - night * 0.8) }, S.time, !scene.environment);
         scene.environmentIntensity = 0.48;
         hemi.intensity *= 0.8;
-      } else if (scene.environment) sky.off(scene);
+      } else if (T.key && !E.soft) { sky.update(scene, hallSky(T), S.time, !scene.environment); scene.environmentIntensity = 0.48; }
+      else { if (scene.environment) sky.off(scene); hemi.intensity *= T.key ? 1.25 : 1.8; }      // no sky to mirror on the soft setting: the fill does its work
       // glows burn brighter after dark, light pools come up
-      for (const m of glowMats.values()) m.emissiveIntensity = m.userData.base * (0.75 + night * 0.9);
+      for (const m of glowMats.values()) m.emissiveIntensity = m.userData.base * (m.name === 'glow_warm' ? 0.4 + night * 1.25 : 0.75 + night * 0.9);      // lamps and candles are out of a job by day
       const pm = S.poolMat || S.pools?.material;
-      if (pm && S.mode !== 'dungeon' && S.mode !== 'duel') pm.opacity = 0.05 + night * 0.19;
+      if (pm && S.mode !== 'dungeon' && S.mode !== 'duel') pm.opacity = 0.04 + night * 0.32;
       if (S.clouds) S.clouds.material.uniforms.uAmt.value = 0.34 * (T.clouds || 0) * (1 - night * 0.7);
-      waterLight.copy(hemi.color).lerp(tmpC2.set(1, 1, 1), 0.45).multiplyScalar(hemi.intensity * 0.3).add(tmpC2.copy(sun.color).multiplyScalar(sun.intensity * 0.16));
-      waterSun.copy(sun.color).multiplyScalar(sun.intensity * 0.5);
-      updateWater(S.time, waterLight, waterSun);
-    } else sunDir.set(20, 40, 10).normalize();
+      // from the ground there is a sky to see. The haze lets the near fields be and has taken the last tile's edge long before it ends
+      const under = !flat && !T.key; dome.mesh.visible = under;
+      if (under) {
+        if (dome.mesh.parent !== scene) scene.add(dome.mesh);
+        const thick = 1 - Math.min(0.45, (T.fogTop || 0) * 0.5); fog.near = T.fogNear ?? 26 * thick; fog.far = T.fogFar ?? 190 * thick;
+        dome.set({ zenith: scene.background, horizon: fog.color, sun: sun.color.clone().multiplyScalar(sun.intensity * 0.2), sunDir, clouds: Math.min(1, 0.25 + (T.clouds || 0) * 0.6), night: day[8], dusk: day[9] || 0, time: S.time });
+      } else if (!flat) { fog.near = T.fogNear ?? 7; fog.far = T.fogFar ?? 46; }
+      if (T.sun) waterLit(T, day, waterLight, waterSun);
+      updateWater(S.time, waterLight, waterSun, sunDir, flat ? null : fog);
+    } else { sunDir.set(20, 40, 10).normalize(); dome.mesh.visible = false; }
     // the sun follows the view; its shadow box covers what the camera sees, snapped to shadow texels
-    const R = Math.max(26, Math.max(viewW / 2, viewH / 2 / CAM_PITCH_SIN) * 1.12 + 7);
+    const R = !flat && hero ? 34 : Math.max(26, Math.max(viewW / 2, viewH / 2 / CAM_PITCH_SIN) * 1.12 + 7);
     if (Math.abs(R - S.shadowR) > 0.5) { S.shadowR = R; const c = sun.shadow.camera; c.left = -R; c.right = R; c.top = R; c.bottom = -R; c.updateProjectionMatrix(); }
     lr.set(0, 1, 0).cross(sunDir).normalize(); lu.copy(sunDir).cross(lr).normalize();
     const texel = 2 * S.shadowR / sun.shadow.mapSize.x, fx = focus.dot(lr), fy = focus.dot(lu);
     tmpV.copy(focus).addScaledVector(lr, Math.round(fx / texel) * texel - fx).addScaledVector(lu, Math.round(fy / texel) * texel - fy);
     sun.target.position.copy(tmpV); sun.position.copy(tmpV).addScaledVector(sunDir, 110); sun.target.updateMatrixWorld();
     // haze toward the top of the view
-    if (scene.fog) { const hd = viewH * 0.5 / CAM_PITCH_SIN * 0.724; fog.near = 60 - hd * 0.25; fog.far = fog.near + hd * 1.25 / Math.max(0.05, T.fogTop); }
+    if (scene.fog && flat) { const hd = viewH * 0.5 / CAM_PITCH_SIN * 0.724; fog.near = 60 - hd * 0.25; fog.far = fog.near + hd * 1.25 / Math.max(0.05, T.fogTop); }
     if (S.fx) { const u = S.fx.material.uniforms; u.uCenter.value.copy(focus); const span = Math.max(46, viewW * 1.25); u.uBox.value.x = span; u.uBox.value.z = span; u.uScale.value = renderer.getPixelRatio() * Math.min(1.6, 24 / viewH) ; u.uGain.value = S.mode === 'dungeon' || S.mode === 'duel' ? 0.3 : 0.55 + S.night * 0.7; }
     if (S.fxNight) { const u = S.fxNight.material.uniforms; u.uCenter.value.copy(focus); const span = Math.max(46, viewW * 1.25); u.uBox.value.x = span; u.uBox.value.z = span; u.uScale.value = renderer.getPixelRatio() * Math.min(1.6, 24 / viewH); u.uGain.value = smooth((S.night - 0.3) / 0.6) * 1.2; S.fxNight.visible = S.night > 0.3; }
-    if (S.clouds) S.clouds.position.set(focus.x, 0, focus.z);
+    if (S.clouds) { S.clouds.visible = flat; S.clouds.position.set(focus.x, 0, focus.z); }      // (a sheet laid over the picture from above; from the ground the air pass has them)
+    camera.getWorldDirection(tmpV); const yaw = Math.atan2(-tmpV.x, -tmpV.z);
+    if (flat || !hero) tickCity(S.time, S.night, renderer.domElement.height / viewH, focus, viewW / 2, viewH / CAM_PITCH_SIN / 2, yaw);
+    else { tmpV2.set(hero.x, 0, hero.z).addScaledVector(ahead, 50); tickCity(S.time, S.night, renderer.domElement.height / viewH, tmpV2, 84, 78, yaw, { x: hero.x, z: hero.z, side: 1.15 / camera.projectionMatrix.elements[0] }); }
+    S.cave?.update(dt, { hero, camera, time: S.time });
     // torches: the six nearest the hero burn as real lights, fading out with distance so they never pop
     if (S.torchLights.length) {
       const hx = hero ? hero.x : focus.x, hz = hero ? hero.z : focus.z;
@@ -859,28 +842,31 @@ export function init({ renderer, scene, camera, hemi, sun }) {
   const LOOK0 = { exposure: 1, sat: 1, contrast: 1, bloom: 1, vignette: 1, threshold: 1, sun: 1, hemi: 1, env: 1, fog: 1, aces: null };
   const tweak = { ...LOOK0 };
   const tweaked = () => Object.keys(LOOK0).some(k => tweak[k] !== LOOK0[k]);
-  function render(dt, hero) {
+  Warm.setup({ renderer, scene, camera, target: () => post.target(), on: () => quality !== 'soft' });
+  function render(dt, hero, live = false) {
     update(Math.min(0.1, dt || 0), hero);
+    if (Warm.flush(live)) return;      // the shaders of a new place are still being made: keep the last picture (warm.js)
+    if (!renderer.shadowMap.autoUpdate) renderer.shadowMap.needsUpdate = shadowTurn++ % 2 === 0;
+    // through a lens nothing is drawn that the haze has taken
+    const end = S.managed && !camera.isOrthographicCamera && scene.fog ? Math.min(400, fog.far + 6) : S.nearEnd ? 400 : camera.far;
+    if (Math.abs(camera.far - end) > 0.5) { S.nearEnd = end < 400; camera.far = end; camera.updateProjectionMatrix(); }
+    aim(camera, S.managed ? sunDir : null, renderer.shadowMap.enabled, scene.fog ? fog.far + 4 : 1e9);
     if (!tweaked()) { post.render(scene, camera, cur); }
     else {
       const s0 = sun.intensity, h0 = hemi.intensity, e0 = scene.environmentIntensity, fn = fog.near, ff = fog.far;
       sun.intensity *= tweak.sun; hemi.intensity *= tweak.hemi; scene.environmentIntensity = e0 * tweak.env;
-      fog.far = fog.near + (fog.far - fog.near) * tweak.fog;
+      fog.far = fog.near + (fog.far - fog.near) * tweak.fog; aim(camera, S.managed ? sunDir : null, renderer.shadowMap.enabled, scene.fog ? fog.far + 4 : 1e9);
       post.render(scene, camera, { ...cur, exposure: cur.exposure * tweak.exposure, sat: cur.sat * tweak.sat, contrast: cur.contrast * tweak.contrast, bloom: cur.bloom * tweak.bloom,
         vignette: cur.vignette * tweak.vignette, threshold: (cur.threshold ?? 1) * tweak.threshold, aces: tweak.aces ?? cur.aces });
       sun.intensity = s0; hemi.intensity = h0; scene.environmentIntensity = e0; fog.near = fn; fog.far = ff;
     }
-    // drop a quality step if frames are slow for a while (never on an explicit ?gfx=)
-    if (!params.get('gfx') && !software && quality !== 'low') {
-      S.frames++; if (dt > 0.034) S.slow++;
-      if (S.frames >= 240) { if (S.slow > 150 && quality !== 'low') { quality = quality === 'high' ? 'medium' : 'low'; applyQuality(); } S.frames = 0; S.slow = 0; }
-    }
+    aim(null);
   }
 
   // Submit the common outdoor shader variants from the title screen. compileAsync
   // uses parallel shader compilation where available. No hidden frame is drawn.
   function prepareOutdoors() {
-    if (S.built || !q().extras || !renderer.extensions.has('KHR_parallel_shader_compile')) return;
+    if (S.built || E.soft || !renderer.extensions.has('KHR_parallel_shader_compile')) return;
     const stage = new THREE.Scene(), key = sun.clone();
     stage.add(key, hemi.clone());
     stage.fog = fog;
@@ -912,9 +898,13 @@ export function init({ renderer, scene, camera, hemi, sun }) {
   if (globalThis.requestIdleCallback) requestIdleCallback(prepareOutdoors);
   else setTimeout(prepareOutdoors, 0);
   return {
-    begin, field, town, dungeon, render, prepareTerrain, tiles,
+    begin, field, town, dungeon, render, prepareTerrain, tiles, groundReady,
     heightAt: (x, z) => tiles.heightAt(x, z),
-    get quality() { return quality; }, setQuality(q) { quality = q; applyQuality(); },
+    // The settings (js/ui-gfx.js) use applyGfx. setQuality(name) puts a preset on by hand (the debug menu, tools) and
+    // holds it: Auto keeps its hands off until the player chooses something in the settings.
+    get quality() { return quality; }, setQuality(name) { if (Gfx.known(name)) applyGfx(Gfx.resolve(Gfx.preset(name), name), name, true); },
+    applyGfx, gfx: () => ({ ...E, ratio: renderer.getPixelRatio(), name: quality }), get gfxHeld() { return gfxHeld; }, gpu, software, maxSamples: renderer.capabilities.maxSamples,
+    get built() { return S.built; }, set beforeScene(f) { beforeScene = f; }, get rich() { return !E.soft && !indoors; },      // beforeScene: called when one scene is gone and the next not yet begun
     // time of day: 0..1 (0.3 noon, 0.62 dusk, 0.8 night); null runs the clock
     setClock(p) { S.clock = p; }, get clock() { return S.clock; },
     // debug look: tweakLook({ exposure: 1.2, sun: 0.8, ... }) multiplies; tweakLook(null) puts the game's look back

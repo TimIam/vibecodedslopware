@@ -84,5 +84,9 @@ Secondary (gathering): herbalism, mining, skinning, salvaging (break looted gear
 monster goods into crafting parts, so loot feeds every craft).
 Mycology (secondary, knowledge): anyone picks `unidentified_mushroom`, which never stacks and hides
 its kind. A mycologist identifies it into one of 25 `myco_*` kinds (5 classes × 5 tiers, docs/ITEMS.md).
+Fishing (secondary): 25 `fish_*` catches (junk, river, lake, prize, trophy × 5 tiers), source `fishing`, use
+`fish_<class>`. Cooking (secondary, 0..300, no quality): 30 `dish_*` consumables (effect `meal`), recipes
+`cooking:<dish without dish_>:<level>`, pantry goods `cooking_salt`, `cooking_oil`, `flour` (use `pantry`), and Trade
+Order crates `trade_cooking_<level>`. All in js/items.js; docs/ITEMS.md "Fishing and Cooking".
 Crafted gear rolls a quality: 94–101. Each point adds to the item's bonus; 100 and 101
 are masterwork (yellow), and only max-skill crafters can roll 101.

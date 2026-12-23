@@ -43,6 +43,16 @@ export const placeName = id => (id === 'town' ? 'Brindlemarket' : cityOf(id) ? `
 
 const CLERKS = ['Dock Clerk Pallet', 'Dock Clerk Shrinkwrap', 'Dock Clerk Forklift', 'Dock Clerk Waybill', 'Dock Clerk Tare'];
 
+/** Where a place's dock clerk stands: the first free spot round where you arrive. */
+export function dockPoint(canStand, [sx, sz]) {
+  const ok = (x, z) => [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].every(([dx, dz]) => canStand(x + dx * 0.9, z + dz * 0.9));
+  for (let r = 6; r <= 30; r += 1.5) for (let k = 0; k < 16; k++) {
+    const a = k / 16 * Math.PI * 2 + 0.4, x = sx + Math.cos(a) * r, z = sz + Math.sin(a) * r;
+    if (ok(x, z)) return [+x.toFixed(2), +z.toFixed(2)];
+  }
+  return null;
+}
+
 // Adds the trolley and the docks to a game made by createGame (game.js). deps: { say, online, townSpawn }.
 export function attachTravel(G, { say, online = () => false, townSpawn = () => [0, 0] }) {
   const T = { summon: null, riding: false, taken: 0, heroRef: null, docks: new Map() };
@@ -53,13 +63,7 @@ export function attachTravel(G, { say, online = () => false, townSpawn = () => [
   function dockSpot() {
     const key = here(); if (!key || !G.world?.canStand) return null;
     if (T.docks.has(key)) return T.docks.get(key);
-    const ok = (x, z) => [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].every(([dx, dz]) => G.world.canStand(x + dx * 0.9, z + dz * 0.9));
-    const [sx, sz] = G.mode === 'town' ? townSpawn() : (G.zone.city ? [0, 4] : [0, 0]);
-    let at = null;
-    for (let r = 6; r <= 30 && !at; r += 1.5) for (let k = 0; k < 16 && !at; k++) {
-      const a = k / 16 * Math.PI * 2 + 0.4, x = sx + Math.cos(a) * r, z = sz + Math.sin(a) * r;
-      if (ok(x, z)) at = [+x.toFixed(2), +z.toFixed(2)];
-    }
+    const at = dockPoint(G.world.canStand, G.mode === 'town' ? townSpawn() : (G.zone.city ? [0, 4] : [0, 0]));
     const name = CLERKS[[...key].reduce((s, c) => s + c.charCodeAt(0), 0) % CLERKS.length];
     const d = at && { id: 'dock:' + key, place: key, x: at[0], z: at[1], name };
     T.docks.set(key, d); return d;
@@ -122,6 +126,9 @@ export function attachTravel(G, { say, online = () => false, townSpawn = () => [
     T.summon = { until: G.time + MOUNT.summon, x: h.x, z: h.z, taken: h.stats.dmgTaken };
     return { ok: true, summoning: true };
   };
+  // game.js: you sat down to eat or cast a line. Off the trolley, and one still on its way is sent back, or it would
+  // roll up mid-cast and end it.
+  G.leaveTrolley = () => { if (T.riding) G.mountUp(); else T.summon = null; };
   G.mountSpeed = base => (T.riding ? mountSpeed(base) : base);
   G.riding = () => T.riding;
   G.mountState = () => ({ riding: T.riding, summoning: !!T.summon, left: T.summon ? Math.max(0, T.summon.until - G.time) : 0 });

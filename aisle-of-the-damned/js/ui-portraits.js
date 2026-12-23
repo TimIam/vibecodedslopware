@@ -5,6 +5,8 @@
 // frame at most; the crest that was there before stays underneath as the fallback until the first image lands.
 import * as THREE from 'three';
 
+import { ready } from './warm.js';
+
 const SIZE = 144, FOV = 24;
 const HUMAN = /^(hero|staff|customer)_/;
 
@@ -37,7 +39,7 @@ export function createPortraits({ renderer, objOf, soft = false }) {
       box.getSize(size);
       m = o.userData._pm = { n, sc, h: Math.max(0.3, box.max.y - o.position.y), w: Math.max(0.3, Math.min(size.x, size.z)), wide: Math.max(size.x, size.z) };
     }
-    const at = (y, half) => ({ x: o.position.x, y: o.position.y + y, z: o.position.z, half });
+    const at = (y, half) => ({ x: o.position.x, y: o.position.y + y + (o.userData.lift || 0) * sc, z: o.position.z, half });
     if (mode === 'body') return at(m.h * 0.52, Math.max(m.h * 0.56, m.wide * 0.5));
     if (HUMAN.test(o.userData.model || '')) {
       // characters are posed bone by bone every frame: follow the head itself, so a swing or a stagger stays in frame
@@ -53,7 +55,7 @@ export function createPortraits({ renderer, objOf, soft = false }) {
     const o = objOf(slot.ent);
     if (!o || !o.parent) return false;
     const f = frameOf(o, slot.mode);
-    if (!f) return false;
+    if (!f || !ready(o, scene, cam, rt)) return false;      // its shaders in this light are still being made (warm.js)
     const t0 = performance.now();
     const yaw = o.rotation.y + slot.side * 0.5, dist = f.half / Math.tan(FOV * Math.PI / 360) * 1.08;
     ctr.set(f.x, f.y, f.z);

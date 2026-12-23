@@ -52,6 +52,19 @@ window.SLOPWARE = {
     }
    ]
   },
+  "the-endgame-is-we": {
+   "visits": 0,
+   "prompts": null,
+   "tokens": null,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-21T16:08:30-07:00",
+     "note": "online co-op love story for two raid bosses, ten levels, each player in their own graphics style"
+    }
+   ]
+  },
   "dreidel": {
    "visits": 0,
    "prompts": 2,
@@ -224,6 +237,21 @@ window.SLOPWARE = {
      "n": 29,
      "date": "2026-12-21T13:07:37-07:00",
      "note": "Add lakes, rivers and bridges throughout the lands"
+    },
+    {
+     "n": 30,
+     "date": "2026-12-21T13:22:03-07:00",
+     "note": "Add the fishing and cooking rules"
+    },
+    {
+     "n": 31,
+     "date": "2026-12-21T14:39:27-07:00",
+     "note": "Add fishing and cooking, new water, popup cards, and keep looted gear"
+    },
+    {
+     "n": 32,
+     "date": "2026-12-21T14:41:38-07:00",
+     "note": "Write the style guide for the second art pass"
     }
    ]
   },
@@ -1891,18 +1919,53 @@ window.SLOPWARE = {
     }
    ]
   },
-  "dead-air": {
+  "dead-air-astra": {
    "visits": 0,
-   "prompts": 4,
-   "tokens": 562667,
+   "prompts": null,
+   "tokens": null,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-21T14:01:12-07:00",
+     "note": "Dead Air Astra - a pirate radio JRPG with four endings and a playable final track"
+    },
+    {
+     "n": 2,
+     "date": "2026-12-21T14:03:39-07:00",
+     "note": "Register Astra version 1, metadata and share cards"
+    },
+    {
+     "n": 3,
+     "date": "2026-12-21T14:22:49-07:00",
+     "note": "switch between illustrated Neon and Classic pixel graphics with G or the pause menu"
+    },
+    {
+     "n": 4,
+     "date": "2026-12-21T14:38:08-07:00",
+     "note": "animate the Neon cast and choreograph combat, counters and the Remix finisher"
+    }
+   ]
+  },
+  "dead-air-opus56": {
+   "visits": 0,
+   "prompts": 5,
+   "tokens": 601393,
    "sharedWith": null,
    "versions": [
     {
      "n": 1,
      "date": "2026-12-21T13:17:56-07:00",
      "note": "an original 16-bit public access TV JRPG with five endings",
-     "prompts": 4,
-     "tokens": 562667
+     "prompts": 2,
+     "tokens": 542674
+    },
+    {
+     "n": 2,
+     "date": "2026-12-21T14:12:14-07:00",
+     "note": "Move Dead Air to /dead-air-opus56/",
+     "prompts": 3,
+     "tokens": 58719
     }
    ]
   },
@@ -3213,7 +3276,7 @@ window.SLOPWARE = {
     }
    ]
   },
-  "dead-air-astra": {
+  "snowbodys-safe": {
    "visits": 0,
    "prompts": null,
    "tokens": null,
@@ -3221,18 +3284,8 @@ window.SLOPWARE = {
    "versions": [
     {
      "n": 1,
-     "date": "2026-12-21T14:01:12-07:00",
-     "note": "Dead Air Astra - a pirate radio JRPG with four endings and a playable final track"
-    },
-    {
-     "n": 2,
-     "date": "2026-12-21T14:03:39-07:00",
-     "note": "Register Astra version 1, metadata and share cards"
-    },
-    {
-     "n": 3,
-     "date": "2026-12-21T14:22:49-07:00",
-     "note": "switch between illustrated Neon and Classic pixel graphics with G or the pause menu"
+     "date": "2026-12-22T18:40:00-07:00",
+     "note": "an online snowball war, eight against eight"
     }
    ]
   }

@@ -84,7 +84,7 @@ try {
     return { starter, epic, unarmed };
   });
   check('starter kit: the class hat, no helmet, the signature weapon (a plate class keeps its own shoulder plates)', gear.starter.hat && !gear.starter.helm && gear.starter.shoulders && gear.starter.sig, JSON.stringify(gear.starter));
-  check('a full set: helmet and shoulders on, hat off', !gear.epic.hat && gear.epic.helm && gear.epic.shoulders && gear.epic.sig, JSON.stringify(gear.epic));
+  check('a full set: helmet and shoulders on, hat off', !gear.epic.hat && gear.epic.helm && gear.epic.shoulders && (gear.epic.sig || gear.epic.kit.includes('main_hand')), JSON.stringify(gear.epic));
   check('no weapon equipped: empty hands', !gear.unarmed.sig && gear.unarmed.R === 'free', JSON.stringify(gear.unarmed));
   await ev(() => window.__ad.newChar({ cls: 'bouncer', race: 'hearthfolk', name: 'Checker' }));
   await page.waitForFunction(() => window.__ad.heroObj()?.userData.char && window.__ad.G.char.cls === 'bouncer', null, { timeout: 30000 });
@@ -93,7 +93,7 @@ try {
   const fresh = await ev(() => { const A = window.__ad; A.step(100); const c = A.heroObj().userData.char; return { equip: A.G.char.equip.main_hand?.base, kit: Object.keys(c.kitOn), sig: (c.parts.p_prop_main || []).some(m => m.visible), shield: (c.parts.p_prop_off || []).some(m => m.visible), shoulders: (c.parts.p_shoulders || []).some(m => m.visible) }; });
   check('a new bouncer starts with its club and tower shield and its own shoulder plates', fresh.equip === 'mace' && fresh.sig && fresh.shield && fresh.shoulders && !fresh.kit.length, JSON.stringify(fresh));
   await ev(() => window.__ad.dress('rare', 20, ['main_hand']));      // the first main-hand type of the class: a sword
-  await page.waitForTimeout(1500);
+  await page.waitForFunction(() => { const A = window.__ad; A.step(34); return !!A.heroObj()?.userData.char?.kitOn.main_hand; }, null, { timeout: 30000 }).catch(() => {});      // the kit file itself, however long it takes
   const kit = await ev(() => { const A = window.__ad; A.step(100); const c = A.heroObj().userData.char; return { equip: A.G.char.equip.main_hand?.base, kit: Object.keys(c.kitOn), sig: (c.parts.p_prop_main || []).some(m => m.visible), shield: (c.parts.p_prop_off || []).some(m => m.visible) }; });
   check('a bouncer with a sword (not its signature club): a kit sword in the hand, the club hidden, the tower shield shown', kit.equip === 'sword' && kit.kit.includes('main_hand') && !kit.sig && kit.shield, JSON.stringify(kit));
 

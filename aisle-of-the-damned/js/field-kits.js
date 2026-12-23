@@ -111,3 +111,13 @@ for (const [cls, moves] of Object.entries(KITS)) {
     m.note = summary(m);
   }
 }
+
+// Keep the Shoplifter's strike and cloak on the same keys before and during PvP.
+// The server treats Backstab as a conditional use of Garrote's cooldown.
+export const AMBUSH = { id: 'ambush', title: 'Backstab', cd: 6, range: 3, damage: 24, note: '24 · Behind' };
+export const STEALTH = { id: 'stealth', title: 'Stealth', cd: 20, range: 0, note: 'Hide for 5s' };
+export function fieldBar(cls, hidden = false) {
+  if (cls !== 'shoplifter') return KITS[cls];
+  const [basic, garrote, stun, poison] = KITS.shoplifter;
+  return [hidden ? AMBUSH : garrote, STEALTH, stun, poison, basic];
+}
