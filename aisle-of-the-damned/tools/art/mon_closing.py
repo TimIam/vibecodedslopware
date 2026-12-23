@@ -534,24 +534,25 @@ def land(m, targets):
 def mon_shutter_guard(m):
     b(m); m.slim = True
     RED_ = C('#c3282b'); REDD = C('#7d1a22'); STEEL_ = C('#b9c3cf'); STEELD = C('#77818f'); YEL = C('#f7b91c'); BLK = C('#26242c'); NAVY = C('#27335c'); BR = C('#e6ae38'); VOID = C('#100c14'); TR = C('#5c6890'); LEA = C('#7c553a'); LEAL = C('#c59a6c')
-    m.alias = {'srfw_paper': 'srfw_paint_worn', 'gloss': 'srfw_leather'}
+    m.alias = {'srfw_paper': 'srfw_paint_worn', 'gloss': 'srfw_skin', 'srfw_leather': 'srfw_skin'}; LT = 'srfw_skin'      # a smooth hide: the leather tile cracks like bark on something this small
+    DY = 0.07                                                              # how much deeper the box behind the curtain is than it needs to be
     m.dirt = (C('#4a4038'), 0.4, 0.4); PW = 'srfw_paint_worn'
     r = skeleton(m, H=2.12, hip=0.36, hunch=3, y0=0.03, sh_w=0.70, sh_drop=-0.13, hip_w=0.2, stance=1.3, knee=0.07, neck=0.05, head_r=0.2, head_fwd=0.0, ua=0.46, fa=0.4, hand=0.14, chest_at=0.08,
                  armR=dict(spread=16, swing=4, elbow=26, twist=8), armL=dict(spread=17, swing=6, elbow=34, twist=14), ankle=0.11, ball=0.16, heel=0.1, turn=12)
-    D = Fr((0, 0.05, 1.90))
+    D = Fr((0, 0.05 + DY / 2, 1.90))
     m.bone('cap', (0.06, 0.02, 2.04), 'chest'); m.bone('shut', (0, -0.2, 1.1), 'chest'); m.bone('eyes', (0, -0.1, 1.6), 'chest'); m.bone('sign', (0, -0.31, 1.33), 'chest'); m.bone('cam', (-0.42, 0.03, 2.1), 'chest'); m.bone('lock', r.hc[-1], 'foreR')
     # ---- the roller box: his shoulders
-    sc(m, 'drum', D, 'chest', {'': RED_, 'cap': YEL, 'hub': STEELD, 'lip': STEEL_}, {'': PW, 'hub': 'srfw_iron', 'lip': 'srfw_iron'})
+    sc(m, 'drum', D, 'chest', {'': RED_, 'cap': YEL, 'hub': STEELD, 'lip': STEEL_}, {'': PW, 'hub': 'srfw_iron', 'lip': 'srfw_iron'}, scale=(1, 1.15, 1))
     for sx in (1, -1):                                                     # chevrons on the end caps
         for i in range(3):
-            y = -0.2 + 0.15 * i
+            y = -0.18 + 0.165 * i
             quad(m, [(sx * 0.6262, y + 0.05, 1.74), (sx * 0.6262, y + 0.12, 1.74), (sx * 0.6262, y + 0.24, 1.97), (sx * 0.6262, y + 0.17, 1.97)], (sx, 0, 0), BLK, 'chest', PW)
         for i in range(4):
             x = sx * (0.12 + 0.13 * i); quad(m, [(x, -0.1815, 1.83), (x + sx * 0.02, -0.1815, 1.83), (x + sx * 0.02, -0.1815, 1.94), (x, -0.1815, 1.94)], (0, -1, 0), REDD, 'chest', PW)
     # ---- the cabinet behind the curtain
-    m.bx((0, 0.17, 1.21), (0.98, 0.1, 1.0), REDD, 'chest', mat=PW, bevel=0.03); m.bx((0, 0.0, 1.2), (0.84, 0.3, 0.98), VOID, 'chest', mat='srfw_leather', bevel=0.0)
+    m.bx((0, 0.17 + DY, 1.21), (0.98, 0.1, 1.0), REDD, 'chest', mat=PW, bevel=0.03); m.bx((0, DY / 2, 1.2), (0.84, 0.3 + DY, 0.98), VOID, 'chest', mat='srfw_leather', bevel=0.0)
     # the back of him nobody painted twice: a warning along the bottom, steel through at the edges, and rust under every fixing
-    BK_ = lambda x, z, o=0.0025: (V((x, 0.2205 + o, z)), V((0, 1, 0))); quad(m, [BK_(x, z)[0] for x, z in ((-0.47, 0.725), (-0.47, 0.80), (0.47, 0.80), (0.47, 0.725))], (0, 1, 0), YEL, 'chest', PW)
+    BK_ = lambda x, z, o=0.0025: (V((x, 0.2205 + DY + o, z)), V((0, 1, 0))); quad(m, [BK_(x, z)[0] for x, z in ((-0.47, 0.725), (-0.47, 0.80), (0.47, 0.80), (0.47, 0.725))], (0, 1, 0), YEL, 'chest', PW)
     for i in range(7):
         x = -0.45 + 0.135 * i; quad(m, [BK_(x_, z, 0.005)[0] for x_, z in ((x, 0.725), (x + 0.045, 0.80), (x + 0.105, 0.80), (x + 0.06, 0.725))], (0, 1, 0), BLK, 'chest', PW)
     rn = random.Random(9)
@@ -563,23 +564,23 @@ def mon_shutter_guard(m):
             quad(m, [pts[2 * i], pts[2 * i + 1], pts[2 * i + 3], pts[2 * i + 2]], (0, 1, 0), light(STEEL_, 0.15) if i % 3 else C('#a8623a'), 'chest', PW)
     drips(m, lambda x, y: BK_(x, y, 0.006), ((-0.375, 1.66, 0.06, 0.42), (-0.29, 1.68, 0.04, 0.3), (0.385, 1.10, 0.05, 0.28), (0.24, 1.12, 0.05, 0.2), (0.33, 1.12, 0.035, 0.3), (-0.385, 1.10, 0.05, 0.28), (-0.10, 1.12, 0.05, 0.12)), 'chest', PW, C('#c8703a'), seed=3)
     # round the back, the works: the hours it used to keep, and the motor that winds it up in the morning
-    H_ = Fr((0.13, 0.232, 1.36), (0, 0, 180)); m.bx(H_.o, (0.56, 0.034, 0.46), STEELD, 'chest', mat=PW, bevel=0.012); m.bx(H_.p(0, -0.012), (0.51, 0.03, 0.41), mix(PAPERW, C('#c9a98a'), 0.35), 'chest', mat=PW, bevel=0.006)
-    words(m, Fr(H_.p(0, -0.029, 0.115), (0, 0, 180)), 'OPEN', 0.1, NAVY, 'chest', PW, w=0.22); words(m, Fr(H_.p(0, -0.029, -0.065), (0, 0, 180)), '9-5', 0.17, NAVY, 'chest', PW, w=0.2)
+    H_ = Fr((0.12, 0.232 + DY, 1.365), (0, 0, 180)); m.bx(H_.o, (0.60, 0.034, 0.48), STEELD, 'chest', mat=PW, bevel=0.012); m.bx(H_.p(0, -0.012), (0.55, 0.03, 0.43), mix(PAPERW, C('#c9a98a'), 0.3), 'chest', mat=LT, bevel=0.006)
+    words(m, Fr(H_.p(0, -0.032, 0.105), (0, 0, 180)), 'OPEN', 0.150, dark(NAVY, 0.5), 'chest', LT, w=0.23, gap=0.26); words(m, Fr(H_.p(0, -0.032, -0.09), (0, 0, 180)), '9-5', 0.165, dark(NAVY, 0.5), 'chest', LT, w=0.24)
     for a_ in (1, -1):
-        quad(m, [H_.p(x, -0.0315, z) for x, z in ((-0.24, -0.19 * a_), (-0.24, -0.16 * a_), (0.24, 0.19 * a_), (0.24, 0.16 * a_))], (0, 1, 0), SALE, 'chest', PW)
-    MO = V((-0.05, 0.31, 0.93)); m.lathe([(0, 0), (0.11, 0), (0.125, 0.015), (0.125, 0.4), (0.11, 0.42), (0, 0.42)], YEL, 'chest', base=MO + V((-0.16, 0, 0)), axis=(1, 0, 0), n=14, mat=PW, thr=40)
-    for i in range(4):
-        m.lathe([(0.12, 0), (0.144, 0.013), (0.12, 0.026)], C('#c98f12'), 'chest', base=MO + V((-0.08 + 0.085 * i, 0, 0)), axis=(1, 0, 0), n=9, mat=PW)
-    m.bx(MO + V((0.05, -0.06, -0.12)), (0.44, 0.12, 0.06), STEELD, 'chest', mat='srfw_iron', bevel=0.012); m.bone('cogA', MO + V((-0.26, 0, 0)), 'chest'); m.bone('cogB', V((-0.31, 0.31, 1.70)), 'chest')
-    for bn, c, R1 in (('cogA', MO + V((-0.26, 0, 0)), 0.1), ('cogB', V((-0.31, 0.31, 1.70)), 0.155)):
+        quad(m, [H_.p(x, -0.0288, z) for x, z in ((-0.262, -0.199 * a_), (-0.262, -0.183 * a_), (0.262, 0.199 * a_), (0.262, 0.183 * a_))], (0, 1, 0), mix(SALE, PAPERW, 0.4), 'chest', LT)      # crossed out in a marker that was running dry
+    MO = V((-0.05, 0.31 + DY, 0.93)); m.lathe([(0, 0), (0.11, 0), (0.125, 0.015), (0.125, 0.4), (0.11, 0.42), (0, 0.42)], YEL, 'chest', base=MO + V((-0.16, 0, 0)), axis=(1, 0, 0), n=12, mat=PW, thr=40)
+    for i in range(2):
+        m.lathe([(0.12, 0), (0.144, 0.013), (0.12, 0.026)], C('#c98f12'), 'chest', base=MO + V((-0.05 + 0.16 * i, 0, 0)), axis=(1, 0, 0), n=9, mat=PW)
+    m.bx(MO + V((0.05, -0.06, -0.12)), (0.44, 0.12, 0.06), STEELD, 'chest', mat='srfw_iron', bevel=0.012); m.bone('cogA', MO + V((-0.26, 0, 0)), 'chest'); m.bone('cogB', V((-0.31, 0.31 + DY, 1.70)), 'chest')
+    for bn, c, R1 in (('cogA', MO + V((-0.26, 0, 0)), 0.1), ('cogB', V((-0.31, 0.31 + DY, 1.70)), 0.155)):
         m.cone(c + V((-0.03, 0, 0)), c + V((0.12, 0, 0)), 0.03, 0.03, STEEL_, 'chest', n=7, mat='srfw_iron'); pr = [(math.cos(math.tau * i / 20), math.sin(math.tau * i / 20), R1 * (1.12 if i % 4 < 2 else 0.92)) for i in range(20)]
         m.fin([c + V((0, a * q, b__ * q)) for a, b__, q in pr], 0.035, STEEL_, bn, mat='srfw_iron')
         for i in range(3):
             a = math.tau * i / 3; m.lathe([(R1 * 0.24, 0), (0, 0.001)], BLK, bn, base=c + V((-0.019, R1 * 0.52 * math.cos(a), R1 * 0.52 * math.sin(a))), axis=(-1, 0, 0), n=6, mat='srfw_leather')
     for y0, y1 in ((0.1, 0.155), (-0.1, -0.155)):
-        chain(m, [MO + V((-0.26, y0, 0)), V((-0.31, 0.31 + y1, 1.70))], 0.024, STEELD, 'chest', w=0.4, mat='srfw_iron', step=0.2)
+        chain(m, [MO + V((-0.26, y0, 0)), V((-0.31, 0.31 + DY + y1, 1.70))], 0.024, STEELD, 'chest', w=0.4, mat='srfw_iron', step=0.2)
     for sx in (1, -1):
-        m.bx((sx * 0.475, 0.0, 1.2), (0.105, 0.46, 1.04), RED_, 'chest', mat=PW, bevel=0.022, seg=2); m.bx((sx * 0.462, -0.245, 1.2), (0.085, 0.05, 1.06), STEELD, 'chest', mat='srfw_iron', bevel=0.014)
+        m.bx((sx * 0.475, DY / 2, 1.2), (0.105, 0.46 + DY, 1.04), RED_, 'chest', mat=PW, bevel=0.022, seg=2); m.bx((sx * 0.462, -0.245, 1.2), (0.085, 0.05, 1.06), STEELD, 'chest', mat='srfw_iron', bevel=0.014)
         for z in (0.78, 1.06, 1.34, 1.62):
             rivet(m, (sx * 0.53, -0.12, z), (sx, 0, 0), 0.022, STEEL_, 'chest')
     # his sides: on one the crank for when the power is off, on the other the key switch, and a dent from every trolley
@@ -637,12 +638,25 @@ def mon_shutter_guard(m):
         bands(m, e + d2 * 0.05, w - d2 * 0.02, 0.118, 0.155, 5, (YEL, BLK), 'fore' + nm, k=10, solid=False)
         m.lathe([(0.128, 0.0), (0.146, 0.03), (0.128, 0.06)], LEAL, 'fore' + nm, base=w + d2 * 0.028, axis=d2, n=12, mat='srfw_leather')      # the glove's own cuff, over the bollard's end
         m.lathe([(0.12, 0), (0.17, 0), (0.175, 0.02), (0.17, 0.05), (0.12, 0.06)], STEEL_, 'fore' + nm, base=w - d2 * 0.03, axis=d2, n=12, mat='srfw_iron')
-    fist(m, r.hc[-1] + r.d2[-1] * 0.03, (1, 0.25, 0), r.d2[-1], 0.13, LEA, 'foreR', group='glove', mat='srfw_leather'); fist(m, r.hc[1] + r.d2[1] * 0.03, (1, -0.35, 0), r.d2[1], 0.13, LEA, 'foreL', group='glove', mat='srfw_leather', thumb=-1); m.group('glove', voxel=0.018, tris=620)
-    for sx in (1, -1):
-        m.paint(r.hc[sx] + r.d2[sx] * 0.15, 0.085, LEAL, 0.75, group='glove'); m.paint(r.wr[sx] + r.d2[sx] * 0.02, 0.09, LEAL, 0.5, group='glove'); m.paint(r.hc[sx] + r.d2[sx] * 0.05 + V((0, 0.08, -0.03)), 0.07, C('#3c2418'), 0.7, group='glove')
+    SEAM = C('#38220f')
+    def mitt(c, g, o, s, bone, th):                                        # a work glove closed on something: two broad fingers, a thumb across them, dark where it is sewn, pale where it rubs
+        c, g = V(c), V(g).normalized(); o = V(o) - g * V(o).dot(g); o.normalize(); w = g.cross(o); n0 = len(m.pieces)
+        P_ = lambda a, z, q: c + g * z + (o * math.cos(rad(a)) + w * math.sin(rad(a))) * q
+        m.ell(c - o * s * 0.42 - w * s * 0.10, (s * 0.84, s * 0.52, s * 0.98), LEA, bone, rot=frame_zy(g, o), fuse=None, mat=LT, sub=2)
+        for i in (0, 1):
+            z = (i - 0.5) * s * 0.92; m.tube([P_(a, z * (1 + 0.05 * k), s * 0.74) for k, a in enumerate((-84, -40, 6, 52, 98, 138))], [s * 0.40, s * 0.47, s * 0.48, s * 0.46, s * 0.42, s * 0.30], LEA, bone, fuse=None, mat=LT, n=8, sub=1)
+        m.tube([P_(-118, th * s * 0.62, s * 0.80), P_(-78, th * s * 1.12, s * 1.02), P_(-22, th * s * 1.02, s * 1.18), P_(18, th * s * 0.62, s * 1.20)], [s * 0.36, s * 0.38, s * 0.35, s * 0.24], light(LEA, 0.06), bone, fuse=None, mat=LT, n=8, sub=1)
+        for pc in m.pieces[n0:]:
+            out_ = []
+            for q in pc['v']:
+                d_ = q - c; z = d_.dot(g) / s; rr = (d_ - g * d_.dot(g)).length / s; k = max(0, min(1, (rr - 0.92) / 0.30)); c_ = mix(dark(LEA, 0.62), LEA, max(0, min(1, (rr - 0.45) / 0.4))); c_ = mix(c_, LEAL, 0.8 * k); out_.append(mix(c_, SEAM, 0.85 * max(0, 1 - abs(z) / 0.16) * (rr > 0.5)))
+            pc['vc'] = out_; pc['aok'] = 0.7
+        for z in (-0.46, 0.46):                                            # the seams over the back of the hand
+            m.tube([c + g * z * s * 0.7 - o * s * 1.02 - w * s * 0.05, c + g * z * s - o * s * 0.86 - w * s * 0.36, c + g * z * s - o * s * 0.42 - w * s * 0.63], [0.007, 0.008, 0.007], SEAM, bone, fuse=None, mat=LT, n=4, sub=1)
+    mitt(r.hc[-1] + r.d2[-1] * 0.03, (1, 0.25, 0), r.d2[-1], 0.125, 'foreR', 1); mitt(r.hc[1] + r.d2[1] * 0.03, (1, -0.35, 0), r.d2[1], 0.125, 'foreL', -1)
     for sx in (1, -1):                                                     # brass knuckles
         for i in range(4):
-            F = frame_zy(V((1, 0.25 if sx < 0 else -0.35, 0)), r.d2[sx]); p = r.hc[sx] + r.d2[sx] * (0.03 + 0.125) + V((1, 0.25 if sx < 0 else -0.35, 0)).normalized() * (i - 1.5) * 0.056
+            F = frame_zy(V((1, 0.25 if sx < 0 else -0.35, 0)), r.d2[sx]); p = r.hc[sx] + r.d2[sx] * (0.03 + 0.146) + V((1, 0.25 if sx < 0 else -0.35, 0)).normalized() * (i - 1.5) * 0.058
             m.bx(p, (0.045, 0.06, 0.035), BR, 'fore' + r.side(sx), rot=frame_zy(r.d2[sx], (0, 1, 0)), mat='srfw_brass', bevel=0)
     LK = Fr(r.hc[-1] + r.d2[-1] * 0.06 + V((-0.01, 0, 0.05)), (0, 0, 72)); m.bones['lock'] = (LK.o.copy(), 'foreR')
     sc(m, 'padlock', LK, 'lock', {'': BR, 'band': C('#b87d22'), 'shackle': STEEL_, 'plate': C('#b87d22'), 'hole': VOID}, {'': 'srfw_brass', 'shackle': 'srfw_iron', 'hole': 'srfw_leather'}, scale=1.32)
@@ -653,8 +667,9 @@ def mon_shutter_guard(m):
         D_ = Matrix.Rotation(rad(sx * r.turn), 3, 'Z'); q_ = lambda x, y, z: V((r.an[sx].x, r.an[sx].y, 0)) + D_ @ V((x, y, z)); W_ = 0.153             # a steel toe, polished by other people's shins
         m.sheet(lambda u, v: q_(W_ * math.sin((u - 0.5) * 3.0) * math.cos(v * 1.25), -0.15 - 0.158 * math.cos((u - 0.5) * 3.0) * math.cos(v * 1.25) * 0.97, 0.036 + 0.148 * math.sin(v * 1.25) ** 0.8), 7, 2, 0.014, STEEL_, 'foot' + nm, mat='srfw_iron', back=0.4, vc=lambda u, v: mix(STEELD, light(STEEL_, 0.3), min(1, 0.25 + v)))
         m.sheet(lambda u, v: q_(W_ * 1.02 * math.sin((u - 0.5) * 3.0) * math.cos(v * 0.0), -0.15 - 0.163 * math.cos((u - 0.5) * 3.0), 0.036 + 0.03 * v), 6, 1, 0.012, YEL, 'foot' + nm, mat=PW, back=0.4)
-        m.paint(r.kn[sx] + V((0, -0.12, 0)), 0.13, C('#98a6cc'), 0.7, group='trousers'); m.paint(q_(0, 0.0, 0.2), (0.16, 0.16, 0.05), LEAL, 0.55, group='boots'); m.paint(q_(0, 0.12, 0.08), 0.08, C('#4a2f22'), 0.6, group='boots')
-        d = (r.an[sx] - r.kn[sx]).normalized()
+        m.paint(r.kn[sx] + V((0, -0.12, 0)), 0.13, C('#98a6cc'), 0.7, group='trousers'); m.paint(q_(0, 0.0, 0.25), (0.18, 0.18, 0.045), LEAL, 0.75, group='boots'); m.paint(q_(0, 0.0, 0.19), (0.18, 0.18, 0.018), SEAM, 0.8, group='boots'); m.paint(q_(0, 0.13, 0.13), (0.035, 0.08, 0.10), SEAM, 0.7, group='boots'); m.paint(q_(0, 0.16, 0.06), (0.10, 0.05, 0.05), LEAL, 0.6, group='boots'); m.paint(q_(0, 0.0, 0.0), (0.22, 0.4, 0.045), C('#3a2618'), 0.7, group='boots')
+        d = (r.an[sx] - r.kn[sx]).normalized(); m.lathe([(0.122, 0.0), (0.146, 0.022), (0.124, 0.05)], LEAL, 'shin' + nm, base=r.an[sx] - d * 0.075, axis=-d, n=9, mat=LT, thr=100)      # the padded collar, and the seam that has held for thirty years
+        m.tube([q_(0, 0.135, 0.17), q_(0, 0.158, 0.10), q_(0, 0.150, 0.03)], [0.009, 0.010, 0.009], LEAL, 'foot' + nm, fuse=None, mat=LT, n=4, sub=1); m.tube([q_(sx * 0.10, 0.09, 0.03), q_(sx * 0.137, 0.03, 0.085), q_(sx * 0.13, -0.05, 0.10)], [0.007, 0.008, 0.007], LEAL, 'foot' + nm, fuse=None, mat=LT, n=4, sub=1)
         for i in range(4):
             z = -0.08 + 0.075 * i; m.sheet(lambda u, v, z=z: r.kn[sx] + d * (z + 0.074 * v) + V((0.155 * math.sin((u - 0.5) * 2.4), -0.155 * math.cos((u - 0.5) * 2.4) - 0.015 - 0.012 * math.sin(math.pi * v), 0)), 4, 1, 0.022, STEEL_ if i % 2 else STEELD, 'shin' + nm, mat='srfw_iron', back=0.5)
     m.group('boots', voxel=0.02, tris=460)
@@ -721,7 +736,7 @@ def mon_feral_cart(m):
     for y in ys[1:-1]:
         for sx in (1, -1):
             wire(m, [(sx * hw(y), y, sp(y)), (sx * hw(y), y, lo(y))], 0.013, rl(), 'body', n=3, mat=IR)
-        if ys.index(y) % 3 == 1:
+        if ys.index(y) % 4 == 1:
             wire(m, [(hw(y), y, lo(y)), (-hw(y), y, lo(y))], 0.012, rl(), 'body', n=3, mat=IR)
     for i in range(6):
         x = -0.25 + 0.1 * i; wire(m, [(x, yf, sp(yf)), (x, yf, lo(yf)), (x * 1.2, yb, lo(yb)), (x * 1.2, yb, sp(yb))], 0.013, rl(), 'body', n=3, mat=IR)
@@ -737,7 +752,7 @@ def mon_feral_cart(m):
     # ---- teeth: the wires have been sharpened
     def fang(p, d, L, bone, r_=0.028, warm=0.0, bend=None):                 # brown where they come out of the wire, ivory at the point; the further in, the more of the fire is on them
         L *= 1.25; r_ *= 1.25; p = V(p); d = V(d).normalized(); y_ = frame_zy(d, (0, 1, 0)); NF = 6 if bend else 5; vs, vc = [], []
-        PF = [(1.18, -0.02 / L, C('#4a2412')), (1.0, 0.09, C('#7c4a24')), (0.82, 0.32, C('#c79a62')), (0.62, 0.56, C('#efdcb4')), (0.34, 0.8, C('#fffaf0'))] if bend else [(1.15, -0.02 / L, C('#4a2412')), (0.96, 0.14, C('#8a5a30')), (0.62, 0.5, C('#e2c694'))]
+        PF = [(0.72, 0.0, C('#2e1c14')), (1.0, 0.12, C('#5e4530')), (0.84, 0.32, C('#b8a27e')), (0.62, 0.56, C('#ece2c8')), (0.34, 0.8, C('#fffcf4'))] if bend else [(0.95, 0.0, C('#2e1c14')), (0.96, 0.18, C('#75583c')), (0.62, 0.5, C('#dccdac'))]
         at_ = lambda q: p + d * (L * q) + (V(bend) * (L * q * q) if bend else V((0, 0, 0)))
         for k, q, c in PF:
             for i in range(NF):
@@ -745,7 +760,7 @@ def mon_feral_cart(m):
         vs.append(at_(1.0)); vc.append(mix(C('#fffaf0'), C('#ff8a3c'), warm * 0.6)); n_ = len(PF); fs = [[j * NF + i, j * NF + (i + 1) % NF, (j + 1) * NF + (i + 1) % NF, (j + 1) * NF + i] for j in range(n_ - 1) for i in range(NF)] + [[(n_ - 1) * NF + i, (n_ - 1) * NF + (i + 1) % NF, n_ * NF] for i in range(NF)]
         if (vs[1] - vs[0]).cross(vs[NF] - vs[0]).dot(vs[0] - p) < 0:
             fs = [f[::-1] for f in fs]
-        raw(m, vs, fs, FANG, bone, 'srfw_bone', vc=vc, thr=60, aok=0.4)
+        raw(m, vs, fs, FANG, bone, 'srfw_bone', vc=vc, thr=100, aok=0.4)
     for i, (x, Lu, Ll) in enumerate(zip((-0.25, -0.15, -0.05, 0.05, 0.15, 0.25), (0.25, 0.13, 0.17, 0.15, 0.13, 0.24), (0.1, 0.15, 0.09, 0.1, 0.16, 0.09))):
         fang(U((x, yf, 0.79)), A @ V((0.42 * (1 if x > 0 else -1) if abs(x) > 0.2 else 0.5 * x, -0.2, -1)), Lu, 'lid', 0.036 if Lu > 0.18 else 0.028, bend=A @ V((-0.20 * (1 if x > 0 else -1), 0.16, -0.02)) if Lu > 0.18 else None)
     for x, Ll in ((-0.225, 0.11), (-0.155, 0.15), (0.16, 0.16), (0.23, 0.10)):       # the lower ones shut inside the upper rim, and leave room for the tongue
@@ -758,12 +773,12 @@ def mon_feral_cart(m):
     GN, GM = 8, 7
     def roof(u, v, o=0.0):
         y = yf + 0.035 + 0.80 * v; w_ = hw(y) - 0.030; q = 2 * u - 1; arch = math.sqrt(max(0.0, 1 - abs(q) ** 2.6)); front = min(1.0, v / 0.16) ** 0.6
-        return U((w_ * q, y, 0.795 + (0.03 + (0.17 + 0.05 * v) * arch) * front - 0.016 * math.cos(v * 1.0 * math.pi * GM) * arch * (v > 0.05) + o))
+        return U((w_ * q, y, 0.795 + (0.03 + (0.17 + 0.05 * v) * arch) * front - 0.016 * math.cos(v * math.pi * 7) * arch * (v > 0.05) + o))
     for sg in (1, -1):
-        vs = [roof(i / GN, j / GM, 0.008 if sg < 0 else 0.0) for j in range(GM + 1) for i in range(GN + 1)]; vc = []
+        GN, GM = (8, 7) if sg > 0 else (6, 4); vs = [roof(i / GN, j / GM, 0.012 if sg < 0 else 0.0) for j in range(GM + 1) for i in range(GN + 1)]; vc = []
         for j in range(GM + 1):
             for i in range(GN + 1):
-                rim = max(abs(2 * i / GN - 1) ** 3, 1 - j / 0.9); c = mix(C('#7a1c28'), C('#2c0a12'), min(1, j / GM * 1.1)); c = mix(c, C('#b03a44'), 0.75 * max(0, min(1, rim))); vc.append(tuple(x * (1.1 if j % 2 else 0.8) for x in c) if sg > 0 else dark(C('#5a1822'), 0.8))
+                rim = max(abs(2 * i / GN - 1) ** 3, 1 - j / 0.9); c = mix(C('#7a1c28'), C('#2c0a12'), min(1, j / GM * 1.1)); c = mix(c, C('#b03a44'), 0.75 * max(0, min(1, rim))); vc.append(tuple(x * (1.1 if j % 2 else 0.8) for x in c) if sg > 0 else C('#5a0c14'))
         fs = [[j * (GN + 1) + i, j * (GN + 1) + i + 1, (j + 1) * (GN + 1) + i + 1, (j + 1) * (GN + 1) + i] for j in range(GM) for i in range(GN)]; o_ = (vs[1] - vs[0]).cross(vs[GN + 1 + 1] - vs[0]); f = fs[3 * GN + GN // 2]; nz = (vs[f[1]] - vs[f[0]]).cross(vs[f[2]] - vs[f[0]]).z
         raw(m, vs, fs if nz * sg < 0 else [f[::-1] for f in fs], GUL, 'lid', 'srfw_skin', vc=vc, thr=180, aok=0.3)
     # ---- rust where it was welded, and the dirt of every car park along its lower edge
@@ -771,7 +786,7 @@ def mon_feral_cart(m):
         if pc['mat'] == IR and pc['fuse'] is None and pc['bone'] in ('body', 'lid') and len(pc['v']) < 60:
             inv = A.transposed(); out_ = []
             for q in pc['v']:
-                z = q.z if pc['bone'] == 'body' else (H0 + inv @ (q - H0)).z; k = min(abs(z - 0.80), abs(z - (up(q.y) if pc['bone'] == 'lid' else lo(q.y)))); g_ = 0.5 + 0.5 * math.sin(q.x * 31 + q.y * 23); c = mix(pc['col'], C('#9a4a1e'), (0.75 if len(pc['v']) <= 8 else 0.42) * g_ * max(0, 1 - k / 0.05))
+                z = q.z if pc['bone'] == 'body' else (H0 + inv @ (q - H0)).z; k = min(abs(z - 0.80), abs(z - (up(q.y) if pc['bone'] == 'lid' else lo(q.y)))); g_ = 0.5 + 0.5 * math.sin(q.x * 31 + q.y * 23); c = mix(pc['col'], C('#9a4a1e'), (0.8 if len(pc['v']) <= 8 else 0.6) * g_ * max(0, 1 - k / 0.05))
                 out_.append(mix(c, C('#4a3626'), 0.62 * max(0, 1 - (z - 0.55) / 0.12) if pc['bone'] == 'body' else 0))
             pc['vc'] = out_
     # ---- the gullet, and a tongue as long as a queue
@@ -801,7 +816,7 @@ def mon_feral_cart(m):
     sale(m, _curve(tp, 0.80) + V((0.03, -0.03, 0.045)), (0.1, -0.75, 0.6), 0.085, 't3', col=STICK, ink=SALED, mat=PW)
     # ---- coin-lock eyes under a pair of red brows
     for sx in (1, -1):
-        c = U((sx * 0.185, yf + 0.14, 1.20)); d = V((sx * 0.26, -1, 0.95)).normalized(); EY = 'stk' + r_side(sx); m.bone(EY, c - d * 0.04, 'lid')      # each on its own ball joint: whatever the jaw does, they stay on you
+        c = U((sx * 0.185, yf + 0.14, 1.20)); d = V((sx * 0.26, -1, 0.95)).normalized(); EY = 'stk' + r_side(sx); ROD = 'rod' + r_side(sx); rb = c + V((0, 0.09, -0.03)); rd_ = rb - U((sx * 0.13, yf + 0.36, 1.24)); m.bone(ROD, rb, 'lid'); m.bone(EY, c - d * 0.04, ROD); m.cone(rb + V((0, 0, 0.03)), rb - V((0, 0.0, 0.16)), 0.022, 0.022, light(CHR, 0.3), ROD, n=6, mat=IR, cap=False)      # each on its own ball joint: whatever the jaw does, they stay on you
         m.lathe([(0, -0.15), (0.08, -0.135), (0.138, -0.055), (0.146, 0.02), (0.128, 0.034)], CHR, EY, base=c, axis=d, n=12, mat=IR, thr=60)
         ec = c - d * 0.013; m.lathe([(0.134, 0.036), (0.112, 0.022)], C('#2a1a14'), EY, base=c, axis=d, n=12, mat=PW)
         m.bone('pup' + r_side(sx), ec, EY); shine_eye(m, ec, d, 0.126, EY, (C('#a02c04'), C('#ff9a10'), C('#ffdf70')), pup='pup' + r_side(sx), look=d + V((-sx * 0.16, 0, -0.16)), pa=33, slit=0.42, n=20, a1=78, shade=0.4)
@@ -857,7 +872,7 @@ def mon_feral_cart(m):
     lick = lambda t, a=6, n=1: {'t1': R(a * 0.4 * sn(t * n), 0, 0), 't2': R(a * 0.6 * sn(t * n, -0.1), 0, a * 0.5 * sn(t, 0.3)), 't3': R(a * sn(t * n, -0.2), 0, a * 0.8 * sn(t, 0.2)), 't4': R(a * 1.3 * sn(t * n, -0.3), 0, a * sn(t, 0.1))}
     tail = lambda t, a=6, n=1: {'c%d' % (i + 1): R(a * 0.5 * sn(t * n * 2, -0.1 * i), 0, a * sn(t * n, -0.12 * i)) for i in range(4)}
     blink = lambda k: {'browL': R(34 * k, 0, 0), 'browR': R(34 * k, 0, 0)}
-    stalk = lambda a: {'stkL': R(a, 0, 0), 'stkR': R(a, 0, 0)}
+    stalk = lambda a, h=0.0: {'stkL': R(a, 0, 0), 'stkR': R(a, 0, 0), **({'rodL': T(0, -0.03, h, 0, 0, 0), 'rodR': T(0, -0.03, h, 0, 0, 0)} if h else {})}
     look = lambda x: {'pupL': R(0, 0, x), 'pupR': R(0, 0, x)}
     def idle(t):                                                           # pants like a dog; the bad castor shivers
         p = {'body': T(0, 0, 0.008 * sn(t * 3), 1.0 * sn(t * 3, 0.2), 0, 2 * sn(t)), 'lid': R(5 * sn(t * 3), 0, 0), 'flag': R(3 * sn(t * 2), 4 * sn(t), 0), 'flag2': R(0, 0, 14 * sn(t * 2)), 'flap': R(3 + 3 * sn(t * 3, 0.1), 0, 0), 'shinFR': R(0, 0, 14 * sn(t * 14) * (bump(t, 0.1, 0.2, 0.34) + bump(t, 0.6, 0.72, 0.84))),
@@ -870,7 +885,7 @@ def mon_feral_cart(m):
              'flap': R(30 * abs(sn(t, 0.1)) ** 0.7, 0, 0), 'flag': R(-12 + 7 * sn(t, 0.2), 0, 0), 'flag2': R(0, 0, 12 * sn(t * 2))}
         return merge(p, W(1080 * t), {k: [v[0], v[1], v[2], v[3] - 6, v[4], v[5], 1, 1, 1] for k, v in lick(t, 16).items()}, {k: [0, 0, 0, v[3] - 9, 0, v[5], 1, 1, 1] for k, v in tail(t, 12).items()})
     m.clip('move', 0.52, move, True)
-    REAR = {'body': T(0, 0.26, 0.10, -18, 0, 0), 'lid': R(-17, 0, 0), 'legFL': R(-34, 0, 0), 'legFR': R(-20, 0, 0), 'shinFL': R(30, 0, 0), 'shinFR': R(22, 0, 0), 'legBL': R(20, 0, 0), 'legBR': R(20, 0, 0), 't2': R(-18, 0, 0), 't3': R(-30, 0, 0), 't4': R(-30, 0, 0), 'flag': R(-16, 0, 0), 'flap': R(30, 0, 0), 'c1': R(20, 0, 0), **stalk(40), **blink(-0.3)}
+    REAR = {'body': T(0, 0.26, 0.10, -18, 0, 0), 'lid': R(-17, 0, 0), 'legFL': R(-34, 0, 0), 'legFR': R(-20, 0, 0), 'shinFL': R(30, 0, 0), 'shinFR': R(22, 0, 0), 'legBL': R(20, 0, 0), 'legBR': R(20, 0, 0), 't2': R(-18, 0, 0), 't3': R(-30, 0, 0), 't4': R(-30, 0, 0), 'flag': R(-16, 0, 0), 'flap': R(30, 0, 0), 'c1': R(20, 0, 0), **stalk(42, 0.15), **blink(-0.3)}
     CHOMP = {'body': T(0, -0.42, -0.02, 9, 0, 0), 'lid': R(11, 0, 0), 'legFL': R(16, 0, 0), 'legFR': R(12, 0, 0), 'legBL': R(-20, 0, 0), 'legBR': R(-26, 0, 0), 't2': R(-3, 0, 0), 't3': R(9, 0, 0), 't4': R(40, 0, 0), 'pupL': R(0, 0, -8), 'pupR': R(0, 0, 8), 'flag': R(26, 0, 0), 'c1': R(-24, 0, 0), 'c2': R(-24, 0, 0), **W(150), **stalk(-6), **blink(0.5)}
     m.clip('attack', 0.62, lambda t: seq(t, [(0, {}), (0.28, REAR, 'o'), (0.38, {**merge(CHOMP), 'lid': R(-38, 0, 0)}, 'I'), (0.44, CHOMP, 'I'), (0.475, {**CHOMP, 'lid': R(3, 0, 0)}, 'o'), (0.51, {**CHOMP, 'lid': R(10, 0, 0)}, 'I'), (0.61, {**CHOMP, 'lid': R(-26, 0, 0)}, 'o'), (0.69, {**CHOMP, 'lid': R(11, 0, 0)}, 'I'), (0.725, {**CHOMP, 'lid': R(4, 0, 0)}, 'o'), (0.76, {**CHOMP, 'lid': R(10, 0, 0)}, 'I'), (1, W(0))]), False)
     m.clip('hit', 0.36, lambda t: seq(t, [(0, {}), (0.2, {'body': T(0, 0.12, 0.02, -7, 9, -9), 'lid': R(20, 0, 0), 'legFL': R(-18, 0, 0), 'shinFR': R(0, 0, 40), 'flap': R(34, 0, 0), 'flag': R(-20, 14, 0), 't3': R(-30, 0, 20), **blink(1)}, 'o'), (0.5, {'body': T(0, 0.06, 0, -3, -4, 4), 'lid': R(-14, 0, 0), 'shinFR': R(0, 0, -30), 'flag': R(12, -10, 0)}), (1, {})]), False)
