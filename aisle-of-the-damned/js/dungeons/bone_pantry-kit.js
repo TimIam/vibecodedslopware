@@ -96,6 +96,15 @@ export function printed() {
   board(0, 768, 1024, 256, '#e6dbbb', () => { g.fillStyle = '#ffffff'; g.fillRect(0, 768, 1024, 26); g.fillRect(0, 998, 1024, 26); for (const x of [256, 768]) { g.fillStyle = '#2a1838'; g.fillRect(x - 190, 806, 380, 180); skull(x - 118, 872, 42, '#e6dbbb', '#2a1838'); text([['SHELF', 1], ['STABLE', 0.86], ['dead since 1066', 0.36]], x + 52, 852, 56, '#e6dbbb', 1); } });
   sheet = new THREE.CanvasTexture(c); sheet.colorSpace = THREE.SRGBColorSpace; sheet.anisotropy = 6; return sheet;
 }
+// Eight stones for the floors of the side rooms, 4 x 2 on a sheet: how deep the letters are cut (white = cut)
+let stones = null;
+export function gravestones() {
+  if (stones) return stones; const c = document.createElement('canvas'); c.width = 1024; c.height = 768; const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, 1024, 768); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = g.strokeStyle = '#fff';
+  [['HERE LIES', 'DEREK', 'BEST BEFORE', '1350'], ['IN LOVING', 'BULK', 'ONE DOZEN', 'AUNTS'], ['GONE TO', 'AISLE 9', 'NEVER', 'SEEN AGAIN'], ['BUY ONE', 'BURY', 'ONE', 'FREE'], ['OUR DEAR', 'NAN', 'SHE HAD', 'A COUPON'], ['SIR OSWIN', 'SLAIN', 'BY A WET', 'FLOOR'], ['STAFF', 'ONLY', 'KNOCK', 'TWICE'], ['HERE LIES', 'GWEN', 'NO REFUNDS', '1066']].forEach((t, i) => {
+    const x = 128 + (i % 4) * 256, y = (i >> 2) * 384; g.lineWidth = 5; g.beginPath(); g.moveTo(x - 104, y + 362); g.lineTo(x - 104, y + 76); g.quadraticCurveTo(x - 100, y + 22, x, y + 20); g.quadraticCurveTo(x + 100, y + 22, x + 104, y + 76); g.lineTo(x + 104, y + 362); g.closePath(); g.stroke();
+    g.beginPath(); g.arc(x, y + 66, 25, 0, 7); g.fill(); g.fillRect(x - 13, y + 80, 26, 20); g.fillStyle = '#000'; for (const s of [-1, 1]) { g.beginPath(); g.arc(x + s * 10, y + 68, 7, 0, 7); g.fill(); } g.fillStyle = '#fff'; t.forEach((l, j) => { let s = [36, 66, 36, 44][j]; do g.font = `900 ${s}px Georgia, serif`; while (g.measureText(l).width > 190 && s-- > 12); g.fillText(l, x, y + [136, 194, 256, 306][j]); }); });
+  stones = new THREE.CanvasTexture(c); stones.anisotropy = 6; stones.generateMipmaps = true; return stones;
+}
 /** A flat printed piece w x h (its middle at the top edge for cloths), uv from UV; nx columns so it can sway. */
 export function print(w, h, [u, v, a, b], { nx = 1, ny = 1, hang = false } = {}) { const g = new THREE.PlaneGeometry(w, h, nx, ny); if (hang) g.translate(0, -h / 2, 0); const t = g.attributes.uv; for (let i = 0; i < t.count; i++) t.setXY(i, u + t.getX(i) * a, v + t.getY(i) * b); return g; }
 { const g = new THREE.CylinderGeometry(0.0905, 0.0905, 0.178, 10, 1, true); const t = g.attributes.uv; for (let i = 0; i < t.count; i++) t.setXY(i, t.getX(i), t.getY(i) * 0.25); g.translate(0, 0.105, 0); const make = P => { const tin = part(new THREE.LatheGeometry(P.map(p => new THREE.Vector2(...p)), 10), 'print', '#a59eae'); tin.uv = Float32Array.from({ length: tin.p.length / 3 * 2 }, (_, i) => i % 2 ? 0.2375 : 0.02); return [merge([[tin, M()], [part(g, 'print'), M()]], 'print')]; };
