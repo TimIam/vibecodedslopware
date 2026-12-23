@@ -31,7 +31,7 @@ def boss_liquidator(m):
     monlib.MATS['liquid'] = (0.16, 0.0)
     LQ, PW, PA, TI = 'liquid', 'srfw_paint_worn', 'srfw_paper', 'srfw_timber'
     d_style(m, {'matte': LQ}, low=0.0, ao=0.5, cool=(0.72, 0.66, 0.98), warm=(1.06, 1.02, 0.98), dirt=C('#1a0a10'))
-    m.voxel = 0.05; m.fuse_share = 4600; m.noise = 0.12; m.floor = {'death'}; m.planted = set()
+    m.voxel = 0.05; m.fuse_share = 3930; m.noise = 0.12; m.floor = {'death'}; m.planted = set()
 
     # ---- bones. The right arm is the one he works with
     SH = {1: V((1.12, 0.1, 2.72)), -1: V((-1.2, 0.1, 2.8))}; EL = {1: V((1.88, 0.22, 1.92)), -1: V((-1.8, 0.2, 1.74))}; HA = {1: V((1.92, -0.66, 1.4)), -1: V((-1.56, -0.98, 1.92))}
@@ -54,13 +54,28 @@ def boss_liquidator(m):
             fs.append([1 + j * N_ + k, 1 + (j + 1) * N_ + k, 1 + (j + 1) * N_ + n_, 1 + j * N_ + n_]); fc.append(RP[j + 1][2])
     push(m, vs, fs, INK, 'pool', LQ, 180, None, fc, None)
     # and when he goes, he leaves some behind
-    m.bone('smear', (0, 1.1, 0.0), 'pool'); rows = [(-.5, 1.0, .05), (.2, 1.05, .055), (.9, .82, .05), (1.5, .92, .045), (2.1, .6, .04), (2.6, .66, .035), (3.0, .34, .03), (3.25, .05, .02)]; vs = []; fs = []; fc = []
-    for i, (y, w, z) in enumerate(rows):
-        x0 = .16 * math.sin(y * 1.8); vs += [V((x0 + w * u, 1.1 + y, z * k_)) for u, k_ in ((-1, 0), (-.9, 1.7), (-.72, 1), (0, 1.1), (.72, 1), (.9, 1.7), (1, 0))]
-    for i in range(len(rows) - 1):
-        for j in range(6):
-            fs.append([7 * i + j, 7 * i + j + 1, 7 * i + 8 + j, 7 * i + 7 + j]); fc.append(BLD if j in (0, 1, 4, 5) else INK if j == 2 else BLD2)
-    push(m, vs, fs, INK, 'smear', LQ, 180, None, fc, None)
+    # A tongue of it with the pool's own fat rim, wandering, thinning to nothing, and three drops that did not keep up
+    m.bone('smear', (0, 1.1, 0.0), 'pool'); m.bone('smear2', (0, 2.5, 0.0), 'smear'); NR = 17; vs, fs, fc, wl = [], [], [], []; way = lambda y: .2 * math.sin(1.55 * y + .4)
+    sw = lambda y: (lambda k: {'smear': 1 - k, 'smear2': k})(ease(seg(y, .8, 2.2)))
+    CS = ((-1, 0), (-.95, .72), (-.86, 1), (-.72, .5), (0, .55), (.72, .5), (.86, 1), (.95, .72), (1, 0))
+    for i in range(NR + 1):
+        q = i / NR; y = -.5 + 3.6 * q; bd = max(0.0, 1 - q ** 3.2) ** .55; h_ = .105 * (1 - .55 * q) * min(1, .25 + 3 * bd)
+        for u, k_ in CS:
+            w = (1.02 - .56 * q) * bd * (1 + (.24 * math.sin(3.7 * y + (.5 if u < 0 else 2.9)) + .08 * math.sin(7.9 * y + (0 if u < 0 else 1.7))) * min(1, 2 * q)) + .004; vs.append(V((way(y) + w * u, 1.1 + y, h_ * k_))); wl.append(sw(y))
+    n_ = len(CS)
+    for i in range(NR):
+        for j in range(n_ - 1):
+            fs.append([n_ * i + j, n_ * i + j + 1, n_ * (i + 1) + j + 1, n_ * (i + 1) + j]); fc.append(BLD if j in (0, 1, 6, 7) else BLD2 if j in (2, 5) else INK)
+    for x, y, r_, l_ in ((.16, 3.42, .15, 1.35), (-.2, 3.3, .085, 1.2), (.02, 3.86, .085, 1.6)):
+        o = len(vs)
+        for rr_, z_ in ((1, 0), (.86, .5), (.5, .72)):
+            for k in range(10):
+                a = math.tau * k / 10; vs.append(V((way(y) + x + math.sin(a) * r_ * rr_, 1.1 + y - math.cos(a) * r_ * rr_ * (l_ if math.cos(a) > 0 else 1), r_ * z_ * .55))); wl.append({'smear2': 1.0})
+        for j in range(2):
+            for k in range(10):
+                n2 = (k + 1) % 10; fs.append([o + 10 * j + k, o + 10 * j + n2, o + 10 * j + 10 + n2, o + 10 * j + 10 + k]); fc.append(BLD if j == 0 else BLD3)
+        fs.append([o + 20 + k for k in range(10)]); fc.append(BLD)
+    push(m, vs, fs, INK, 'smear', LQ, 180, None, fc, wl)
 
     # ---- the column that stands up out of it, in folds as deep as an arm
     m.cap((0, .15, .1), (0, .14, 1.5), .8, .58, INK, 'body'); m.cap((0, .12, 1.3), (0, .08, 1.8), .56, .62, INK, 'waist')
@@ -153,11 +168,22 @@ def boss_liquidator(m):
     poured(96, [(0, .06), (lambda a: 1.5, .06), (lambda a: 1.5 + (tongue(a) - 1.5) * .5, .055), (lambda a: 1.5 + (tongue(a) - 1.5) * .86, .055), (lambda a: tongue(a) + .02, .045), (lambda a: tongue(a) + .09, -.02)], lambda a, t, j: INK2 if j >= 3 else INK, 0)
 
     # collar: it stands up behind the wig in two blades, and one of them has got the better of the other
-    cg = []
-    for i in range(19):
-        a = rad(-128 + 256 * i / 18); dg = math.degrees(a); pk = .3 + (0.74 * _g(dg - 66, 25) if dg > 0 else .66 * _g(dg + 70, 24)); ln = .1 * _g(dg - 62, 25)
-        cg.append([V((math.sin(a) * r_ + ln * (j / 3) ** 2,   .3 + math.cos(a) * r_ * .62 + .05 * j, 3.12 + pk * j / 3)) for j, r_ in enumerate((.78, .92, 1.06, 1.2 + .2 * pk))])
-    pc = sheet(m, cg, .05, INK, 'chest', mat=LQ, hem=GLD, thr=70); _lining(pc, V((0, -.1, 3.4)), BLD)
+    # It is a wave of the stuff that stopped halfway: thick, rolled over at the lip, two horns that curl back, and low in the middle
+    # so that the wig shows from behind. Black at the root, red where it thins, with ribs where it ran down again
+    NK = 38; SEC = [(0, 0), (.3, 0), (.58, 0), (.82, 0), (.97, 0), (1.05, .5), (.97, 1), (.7, 1), (.3, 1), (0, 1)]; RIB = ((-104, 7, .8), (-52, 6, .62), (-22, 5, .9), (24, 6, .85), (50, 5, .6), (92, 7, .75)); vs, fs, vc = [], [], []
+    ck = lambda dg: .27 - .2 * _g(dg + 2, 30) + (.78 * _g(dg - 67, 21) if dg > 0 else .7 * _g(dg + 71, 21)) - .16 * ease((abs(dg) - 108) / 20)
+    for i in range(NK + 1):
+        dg = -128 + 256 * i / NK; a = rad(dg); pk = ck(dg); hn = _g(dg - 67, 26) if dg > 0 else .9 * _g(dg + 71, 26); th = .075 * (1 - .3 * hn) * min(1, .4 + 12 * (1 - abs(dg) / 128)); d_ = V((math.sin(a), math.cos(a) * .7, 0)).normalized()
+        rb_ = lambda t: sum(_g(dg - g_, w_) * ease((t - 1 + l_) / .25) for g_, w_, l_ in RIB)
+        for t, in_ in SEC:
+            r_ = .78 + .34 * t ** 1.3 + hn * .3 * t ** 3; p = V((math.sin(a) * r_, .3 + math.cos(a) * r_ * .62 + .1 * t + .2 * hn * t ** 3, 3.08 + (pk + .04) * (t - .22 * hn * max(0, t - .62) ** 1.5)))
+            k = min(1, rb_(t)); p = p + (d_ * (.034 * k * (1 - .5 * t)) if in_ == 0 else -d_ * th * in_ if in_ == 1 else -d_ * th * .5); vs.append(p)
+            c = mix(BLD2, BLD, t) if in_ == 1 else mix(GLDD, GLD, .7) if in_ == .5 else mix(INK if t < .3 else INK2, BLD, min(1, max(ease((t * pk - .16) / .42), .85 * k * ease((t - .1) / .3)))); vc.append(list(c))
+    ns_ = len(SEC); fs = [[i * ns_ + j, (i + 1) * ns_ + j, (i + 1) * ns_ + j + 1, i * ns_ + j + 1] for i in range(NK) for j in range(ns_ - 1)]
+    o_ = sum((vs[x_] for x_ in fs[NK // 2 * (ns_ - 1)]), Vector()) / 4; q_ = fs[NK // 2 * (ns_ - 1)]
+    if (vs[q_[1]] - vs[q_[0]]).cross(vs[q_[2]] - vs[q_[0]]).dot(o_ - V((0, 0, o_.z))) < 0:
+        fs = [f[::-1] for f in fs]
+    pc = push(m, vs, fs, INK, 'chest', LQ, 180, None, None, None); pc['vc'] = vc
 
     # ---- the cape: black outside, red inside, running into the pool
     RW = [(2.84, 1.02, .6), (2.4, 1.16, .76), (1.8, 1.2, .9), (1.2, 1.25, 1.05), (.6, 1.38, 1.24), (.06, 1.7, 1.58)]; NC = 5; NX = 32
@@ -465,7 +491,9 @@ def boss_liquidator(m):
     plant_ik(m, 'armR', 'foreR', 'handR', bend=(-.55, 1, -.75), clips=(), move=right); plant_ik(m, 'armL', 'foreL', 'handL', bend=(1, .5, -.55), clips=(), move=left)
 
     def wet(t, k=1.0, trail=False):                                        # trail: he is on the move, and it shows on the floor
-        out = {'smear': P(loc=(.05 * sn(t, .5), 0, 0), rot=(0, 0, 5 * sn(t, .25)), s=(1 + .06 * sn(2 * t, .3), .95 + .12 * sn(2 * t), 1)) if trail else P(s=(.55, .12, .5))}
+        out = {'smear': P(loc=(.05 * sn(t, .5), 0, 0), rot=(0, 0, 5 * sn(t, .25)), s=(1 + .04 * sn(2 * t, .3), .98 + .04 * sn(2 * t), 1)) if trail else P(s=(.55, .12, .5))}
+        if trail:
+            out['smear2'] = P(rot=(0, 0, 13 * sn(t, .0)))
         for i in range(2):
             u = (t + .5 * i) % 1.0; out['rip%d' % i] = P(s=(.25 + 1.35 * u, .25 + 1.2 * u, max(.05, 1 - u)))
         for i in range(3):
