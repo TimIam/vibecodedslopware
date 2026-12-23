@@ -30,7 +30,7 @@ function blobFor(o) {
 const calm = e => !e.dead && !e.autoTarget && e.hp >= e.maxHp;
 // Metres a second the feet of a walk clip cover, for models whose legs you can see: the clip is played as fast as they go.
 const STRIDE = {      // the art scripts print them
-  boss_gillmaster_fenn: 4.4, boss_puffball_choir: 4.4,
+  boss_gillmaster_fenn: 4.4 / 1.12, boss_puffball_choir: 4.4 / 1.4,      // at scale 1: driveAnim multiplies by the size they are shown at (js/world.js)
   boss_gristle: 3.83, boss_shelf_sentinel: 4.05,
   boss_kindling_foreman: 4.4, boss_pallet_colossus: 4.4,
   mon_spore_hulk: 4.37, mon_morel_stalker: 4.47, mon_deep_sporeling: 3.94,
@@ -41,12 +41,13 @@ const STRIDE = {      // the art scripts print them
 // Light with a gradient in it (materials named *_flare, tools/art/mon_deeps.py) burns with what the monster is doing.
 // The light round it: one soft additive sprite a lamp, riding on a bone, so it grows and dies with what the clip does to that bone.
 // [bone, colour, radius in metres, how far it is drawn toward the camera, the way the lamp faces (model space, +z = front; none = all round),
-//  how far out along that way the glow sits: the bone is at the bottom of a throat, the glow is on the lips]
+//  how far out along that way the glow sits: the bone is at the bottom of a throat, the glow is on the lips,
+//  hush: [radius, strength, metres lower] when it is only humming; the full glow is for attack, cast and rage]
 // pool: the same light on the floor, [radius, strength].
 const HALO = {
   boss_gillmaster_fenn: { pool: [1.5, 0.5], lamps: [['flame', 0x7fd61e, 0.66, 0.3]] },
   mon_spore_hulk: { pool: [1.9, 0.42], lamps: [['pulse', 0xd2d83c, 0.85, 0.35]] },      // its heartbeat: the clips swell this bone with the puffball
-  boss_puffball_choir: { pool: [2.1, 0.34], shout: 0.44, lamps: [['g0', 0xff7a1e, 0.46, 0.2, [-0.01, 0.28, 0.96], 0.40], ['g1', 0xff6a2a, 0.46, 0.18, [0.07, 0.25, 0.96], 0.24], ['g2', 0xff8030, 0.46, 0.16, [-0.13, 0.11, 0.99], 0.24]] },
+  boss_puffball_choir: { pool: [2.1, 0.34], shout: 0.44, lamps: [['g0', 0xff7a1e, 0.46, 0.2, [-0.01, 0.28, 0.96], 0.40, [0.62, 0.5, 0.07]], ['g1', 0xff6a2a, 0.46, 0.18, [-0.15, 0.25, 0.96], 0.24], ['g2', 0xff8030, 0.50, 0.16, [-0.10, 0.11, 0.99], 0.27]] },
   mon_shadow_shopper: { pool: [1.1, 0.2], lamps: [['lampF', 0x2fc4e8, 0.35, 0.25, [0, -0.1, 1], 0.05]] },      // the closing-time packs: faces that light what is round them (tools/art/mon_closing.py glow_clips)
   mon_clearance_mannequin: { pool: [0.9, 0.14], lamps: [['lampF', 0xffa52a, 0.4, 0.2, [-0.2, 0, 1], 0.03]] },
   mon_bargain_fiend: { pool: [0.9, 0.14], lamps: [['lampF', 0xffa020, 0.4, 0.2, [0, -0.2, 1], 0.05]] },
@@ -56,6 +57,16 @@ const HALO = {
 // shout: the moment of the attack clip (0..1) when a ring of sound leaves every lamp that faces somewhere.
 let haloTex = null, mouthTex = null, ringTex = null;                                         // mouthTex: weaker in the middle, so what glows down a throat keeps its own dark and light
 const _c = new THREE.Vector3(), _p = new THREE.Vector3(), _d = new THREE.Vector3(), _q = new THREE.Quaternion(), _r = new THREE.Quaternion(), _f = new THREE.Vector3(), _z = new THREE.Vector3(0, 0, 1);
+function breath() {                                                           // a sung note, as it leaves the lips: torn strokes and warm spores, open at the top, where the eyes are
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); let s = 7; const rnd = () => (s = s * 16807 % 2147483647) / 2147483647;
+  g.translate(128, 128); g.lineCap = 'round'; g.filter = 'blur(1.6px)';
+  for (let i = 0; i < 46; i++) {                                             // canvas angles: PI / 2 is down
+    const a = Math.PI / 2 + (rnd() + rnd() - 1) * 2.5, len = 0.12 + 0.42 * rnd(), r = 104 + 16 * (rnd() - 0.5), top = Math.max(0, -Math.sin(a + len / 2));
+    g.strokeStyle = `rgba(255,255,255,${(0.16 + 0.44 * rnd()) * (1 - 0.8 * top)})`; g.lineWidth = 1.5 + 7 * rnd() ** 2; g.beginPath(); g.arc(0, 0, r, a, a + len); g.stroke();
+  }
+  for (let i = 0; i < 90; i++) { const a = Math.PI / 2 + (rnd() + rnd() - 1) * 2.7, r = 92 + 34 * rnd(); g.fillStyle = `rgba(255,255,255,${0.25 + 0.6 * rnd()})`; g.beginPath(); g.arc(r * Math.cos(a), r * Math.sin(a), 0.8 + 2.4 * rnd() ** 2, 0, 7); g.fill(); }
+  return new THREE.CanvasTexture(c);
+}
 function lamps(o, a) {
   const H = HALO[o.userData.model]; a.halo = [];
   if (!H) return;
@@ -66,12 +77,12 @@ function lamps(o, a) {
       for (const [t, v] of stops) gr.addColorStop(t, `rgba(255,255,255,${v})`);
       g.fillStyle = gr; g.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c);
     };
-    haloTex = soft([[0, 1], [0.15, 0.72], [0.35, 0.34], [0.6, 0.11], [0.82, 0.025], [1, 0]]); mouthTex = soft([[0, 0.06], [0.2, 0.12], [0.36, 0.56], [0.5, 0.40], [0.7, 0.14], [0.86, 0.035], [1, 0]]); ringTex = soft([[0, 0], [0.72, 0], [0.84, 0.12], [0.92, 0.95], [0.95, 0.70], [1, 0]]);
+    haloTex = soft([[0, 1], [0.15, 0.72], [0.35, 0.34], [0.6, 0.11], [0.82, 0.025], [1, 0]]); mouthTex = soft([[0, 0.06], [0.2, 0.12], [0.36, 0.56], [0.5, 0.40], [0.7, 0.14], [0.86, 0.035], [1, 0]]); ringTex = breath();
   }
   o.updateMatrixWorld(true); const inv = o.getWorldQuaternion(new THREE.Quaternion());
-  for (const [name, color, r, near, way, out = 0] of H.lamps) {
+  for (const [name, color, r, near, way, out = 0, hush] of H.lamps) {
     const bone = o.getObjectByName(name); if (!bone) continue;
-    const mat = new THREE.SpriteMaterial({ map: way ? mouthTex : haloTex, color, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false }), sp = new THREE.Sprite(mat), L = { sp, bone, r, way, out, k: 1 };
+    const mat = new THREE.SpriteMaterial({ map: way ? mouthTex : haloTex, color, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false }), sp = new THREE.Sprite(mat), L = { sp, bone, r, way, out, hush, k: 1 };
     const fwd = way && new THREE.Vector3(...way).normalize().applyQuaternion(inv).applyQuaternion(bone.getWorldQuaternion(_q).clone().invert()); L.fwd = fwd;
     if (fwd && H.shout) L.rings = [0, 0.13].map(late => {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: ringTex, color: 0xffa24a, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide }));
@@ -95,13 +106,14 @@ function shine(o, a) {                                                        //
   if (!a.halo.length) return;
   let x = 0, z = 0, k = 0; const S = o.getWorldScale(_c).x, shout = HALO[o.userData.model].shout, act = o.userData.clips.attack, now = shout && act?.isRunning() && act.getEffectiveWeight() > 0.3 ? act.time / act.getClip().duration : 0, inv = o.getWorldQuaternion(_r).invert();
   for (const L of a.halo) {
-    const b = L.bone.getWorldScale(_p).x / S; L.s = S; L.k = Math.min(1, Math.max(0, L.way ? (b - 0.45) * 1.15 : (b - 0.35) * 1.15)) * Math.min(1.3, a.glow) * (L.way ? 0.62 : 0.34);
+    const b = L.bone.getWorldScale(_p).x / S; L.s = S; L.k = Math.min(1, Math.max(0, L.way ? (b - 0.45) * 1.15 : (b - 0.35) * 1.15)) * Math.min(1.3, a.glow) * (L.way ? (a.st === 'move' ? 0.95 : 0.62) : 0.34);
     o.worldToLocal(L.bone.getWorldPosition(_p)); if (L.fwd) _p.addScaledVector(_f.copy(L.fwd).applyQuaternion(L.bone.getWorldQuaternion(_q)).applyQuaternion(inv), L.out);
+    if (L.hush) { const q = Math.max(0, 1 - a.loud), [r, s, dn] = L.hush; L.k *= 1 - q * (1 - s); L.R = L.r * (1 - q * (1 - r)); _p.y -= q * dn; }
     for (const m of L.rings || []) {                                         // the chord itself: rings that leave the lips, grow and are gone before the next breath
       const u = (now - shout - m.userData.late) / 0.34; m.visible = u > 0 && u < 1; if (!m.visible) continue;
-      const g = 1 - (1 - u) ** 2; m.position.copy(_p).addScaledVector(_f, L.r * (0.15 + 2.0 * g)); m.quaternion.setFromUnitVectors(_z, _f); m.scale.setScalar(L.r * (1.0 + 2.6 * g)); m.material.opacity = 0.85 * (1 - u) ** 1.3;
+      const g = 1 - (1 - u) ** 2; m.position.copy(_p).addScaledVector(_f, L.r * (0.10 + 3.4 * g)); m.quaternion.setFromUnitVectors(_z, _f); m.rotateZ((m.userData.late ? -0.5 : 0.25) + 0.5 * u); m.scale.setScalar(L.r * (0.9 + 1.5 * g)); m.material.opacity = Math.max(0, 1 - u / 0.62) ** 0.8;      // off toward whoever it is meant for, and gone before it is a hoop round the face
     }
-    L.sp.position.copy(_p); L.sp.scale.setScalar(2 * L.r * (0.75 + 0.35 * b));
+    L.sp.position.copy(_p); L.sp.scale.setScalar(2 * (L.R ?? L.r) * (0.75 + 0.35 * b));
     x += _p.x * L.k; z += _p.z * L.k; k += L.k;
   }
   const [m, r, q] = a.pool, n = a.halo.length; if (k > 0.001) m.position.set(x / k, 0.02, z / k + (n > 1 ? 0.75 : 0)); m.scale.setScalar(2 * r); m.material.opacity = q * k / n; m.visible = k > 0.01;
@@ -136,7 +148,8 @@ function burn(o, a, e, st, dt) {
   if (!a.lit) { a.lit = []; o.traverse(m => { if (m.isMesh && /_flare$/.test(m.material?.name)) { m.material = m.material.clone(); m.castShadow = false; a.lit.push([m, m.material.color.r]); } }); a.glow = 1; a.t = 0; }
   if (!a.lit.length) return;
   a.t += dt;
-  const to = st === 'death' ? 0.28 : st === 'attack' ? 1.55 : st === 'cast' ? 1.4 + 0.2 * Math.sin(a.t * 21) : st === 'rage' ? 1.3 + 0.12 * Math.sin(a.t * 26) : 0.92 + 0.08 * Math.sin(a.t * 3.5);
+  const to = st === 'death' ? 0.28 : st === 'attack' ? 1.55 : st === 'cast' ? 1.4 + 0.2 * Math.sin(a.t * 21) : st === 'rage' ? 1.3 + 0.12 * Math.sin(a.t * 26) : st === 'move' && HALO[o.userData.model]?.shout ? 1.2 : 0.92 + 0.08 * Math.sin(a.t * 3.5);
+  a.loud = (a.loud || 0) + ((st === 'attack' || st === 'cast' || st === 'rage' ? 1 : 0) - (a.loud || 0)) * Math.min(1, dt * 9);
   a.glow += (to - a.glow) * Math.min(1, dt * (st === 'death' ? 2 : 9));
   for (const [m, k] of a.lit) m.material.color.setScalar(k * a.glow);
 }
