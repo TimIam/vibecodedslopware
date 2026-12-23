@@ -119,7 +119,10 @@ def _slim(path, tol=dict(translation=0.0006, rotation=0.0012, scale=0.0015)):
     used = {s[k] for a in js['animations'] for s in a['samplers'] for k in ('input', 'output')}; NC = {'SCALAR': 1, 'VEC3': 3, 'VEC4': 4}
 
     def read(i):
-        a = js['accessors'][i]; bv = js['bufferViews'][a['bufferView']]; n = NC[a['type']]; return np.frombuffer(binb, '<f4', a['count'] * n, bv.get('byteOffset', 0) + a.get('byteOffset', 0)).reshape(-1, n)
+        a = js['accessors'][i]; bv = js['bufferViews'][a['bufferView']]; n = NC[a['type']]
+        if a['componentType'] == 5122:                                       # rotations that are shorts already (monlib_a's own slim)
+            return np.frombuffer(binb, '<i2', a['count'] * n, bv.get('byteOffset', 0) + a.get('byteOffset', 0)).reshape(-1, n) / 32767.0
+        return np.frombuffer(binb, '<f4', a['count'] * n, bv.get('byteOffset', 0) + a.get('byteOffset', 0)).reshape(-1, n)
     paint = {p['attributes']['COLOR_0'] for me in js['meshes'] for p in me['primitives'] if 'COLOR_0' in p['attributes']}; out, views, accs, remap = bytearray(), [], [], {}
     for i, a in enumerate(js['accessors']):
         if i in used:
