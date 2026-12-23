@@ -63,7 +63,7 @@ def limb(m, a, b_, r0, r1, bone, c0=DEEP, c1=MIDB, over=0.16, sides=2, seed=0, n
 def facet(m):
     """Thick ice is flat-shaded by its material (js/mon-ice.js), so its pieces can share their corners: a quarter of the vertices."""
     for pc in m.pieces:
-        if not pc['fuse'] and m.alias.get(pc['mat'], pc['mat']) == 'deep':
+        if not pc['fuse'] and m.alias.get(pc['mat'], pc['mat']) in ('deep', 'clear'):
             pc['thr'] = 180
 
 
@@ -103,28 +103,30 @@ def mon_freezer_frostling(m):
     for sx, nm in ((1, 'L'), (-1, 'R')):
         m.bone('ear' + nm, Hc + V((sx * 0.19, 0.03, 0.03)), 'head')
     # ---- the lamp, a hand's breadth down behind the ribs: a white bulb in a bowl of ice that goes from white to cyan to blue to dark
-    bc = Q(0.56, -0.015); m.bone('core', bc, 'chest'); m.lamp = (bc + V((0, -0.05, 0)), 0.2, C('#8ff0ff'))
+    bc = Q(0.53, -0.06); m.bone('core', bc, 'chest'); m.lamp = (bc + V((0, -0.04, 0)), 0.25, C('#9af4ff'))
     def flick(pc, fn):
         pc['vc'] = [fn(v) for v in pc['v']]; return pc
     flick(m.lathe([(0, -0.075), (0.042, -0.054), (0.056, 0.0), (0.042, 0.04), (0.022, 0.066), (0, 0.07)], WHT, 'core', base=bc, axis=(0, -0.2, -1), n=8, mat='flick', thr=180), lambda v: mix(C('#7fe8ff'), (1.6, 1.6, 1.6), max(0, min(1, 1.35 - (v - bc).length / 0.075 * 0.7))))
-    GLOWS = ((0.0, C('#e6fdff')), (0.06, C('#62dcff')), (0.105, C('#1c8ad8')), (0.15, C('#0a3f92')), (0.2, C('#041430')))
+    GLOWS = ((0.0, C('#f0feff')), (0.075, C('#86e8ff')), (0.125, C('#2ba6ee')), (0.175, C('#0c50ae')), (0.24, C('#041838')))
     def bowl(v):
         d = (v - bw).length
         for (d0, c0), (d1, c1) in zip(GLOWS, GLOWS[1:]):
             if d <= d1:
                 return mix(c0, c1, max(0, (d - d0) / (d1 - d0)))
         return GLOWS[-1][1]
-    bw = bc + V((0, 0.075, 0.0)); flick(m.lathe([(0, 0), (0.055, 0.004), (0.1, 0.024), (0.145, 0.07), (0.185, 0.13), (0.19, 0.12), (0.11, 0.0), (0, -0.015)], WHT, 'chest', base=bw, axis=(0, -0.97, 0.22), n=11, mat='flick', thr=180, scale=(1, 1.3, 1)), bowl)
+    bw = bc + V((0, 0.075, 0.0)); flick(m.lathe([(0, 0), (0.055, 0.004), (0.105, 0.02), (0.155, 0.055), (0.20, 0.10), (0.205, 0.09), (0.12, -0.005), (0, -0.015)], WHT, 'chest', base=bw, axis=(0, -0.97, 0.22), n=11, mat='flick', thr=180, scale=(1, 1.3, 1)), bowl)
     chest = lambda *a, **k: (lambda pc: grad(m, pc, Q(0, 0.1), Q(1.1, 0.1), (0, DEEP), (0.6, INKB), (1, MIDB)))(m.chunk(*a, **k))
     chest(Q(0.6, 0.17), (0.42, 0.16, 0.46), INKB, 'chest', rot=(20, 0, 0), n=8, seed=3, bevel=0.0, mat='deep')
     # ---- a neck: shards from the collar up into the skull and from the skull down into the collar, so that no pose shows through
     for i, (x, y) in enumerate(((0.05, -0.045), (-0.055, -0.03), (0.06, 0.06), (-0.05, 0.075))):
-        shard(m, Q(0.78, y + 0.02, x * 1.5), Hc + V((x * 0.5, y * 0.6 + 0.03, 0.0)), 0.085, 'chest', DEEP, MIDB, ICE, seed=90 + i, w=0.45, tw=i * 40)
+        shard(m, Q(0.93, y + 0.05, x * 1.7), Hc + V((x * 0.5, y * 0.6 + 0.03, 0.0)), 0.085, 'chest', DEEP, MIDB, ICE, seed=90 + i, w=0.45, tw=i * 40)
     for i, (x, y) in enumerate(((0.0, -0.075), (0.075, 0.0), (-0.075, 0.01), (0.0, 0.08))):
-        shard(m, Hc + V((x, y * 0.7 + 0.02, -0.03)), Q(0.8, y * 0.8 + 0.02, x * 0.9), 0.08, 'head', MIDB, DEEP, MIDB, seed=94 + i, w=0.4, tw=i * 50, back=0.05)
+        shard(m, Hc + V((x, y * 0.7 + 0.02, -0.03)), Q(0.93, y * 0.8 + 0.05, x * 0.9), 0.08, 'head', MIDB, DEEP, MIDB, seed=94 + i, w=0.4, tw=i * 50, back=0.05)
     # ---- trunk: slabs that overlap from the hips to the shoulders, open in front where the ribs are
     for sx in (1, -1):
         shard(m, Q(-0.05, 0.03, sx * 0.07), Q(1.02, 0.06, sx * 0.31), 0.115, 'chest', DEEP, MIDB, PALE, seed=10 + sx, w=0.55, back=0.05); shard(m, Q(0.0, 0.1, sx * 0.05), Q(1.12, 0.17, sx * 0.17), 0.12, 'chest', DEEP, MIDB, FROST, seed=12 + sx, w=0.55, tw=30, back=0.05)
+        for k, y, L_, rr in ((0.62, 0.17, 0.3, 0.085), (0.34, 0.15, 0.27, 0.08), (0.86, 0.19, 0.27, 0.08)):      # the flanks are shingled too, over the edge of the back plate
+            p = Q(k, y, sx * 0.17); shard(m, p, p + V((sx * 0.55, 0.45, 0.62)).normalized() * L_, rr, 'chest', INKB, MIDB, PALE, seed=int(k * 100) + sx, back=0.35, tw=k * 90)
         shard(m, Q(0.78, 0.02, sx * 0.2), Q(1.08, 0.06, sx * 0.47), 0.085, 'chest', MIDB, ICE, FROST, seed=14 + sx, back=0.4); shard(m, Q(0.55, 0.08, sx * 0.21), Q(0.72, 0.14, sx * 0.4), 0.055, 'chest', DEEP, ICE, FROST, seed=16 + sx, back=0.4)
         # the ribs: ice hoops that do not quite meet, lit from behind
         for i, (k, w, L_) in enumerate(((0.86, 0.2, 0.055), (0.62, 0.22, 0.06), (0.38, 0.18, 0.05))):
@@ -179,9 +181,11 @@ def mon_freezer_frostling(m):
         hj, kn, an = r.hj[sx], r.kn[sx], r.an[sx]; D = Matrix.Rotation(rad(sx * r.turn), 3, 'Z'); q = lambda x, y, z, An=an, D=D: V((An.x, An.y, 0)) + D @ V((x, y, z))
         limb(m, hj, kn, 0.1, 0.086, 'leg' + nm, INKB, MIDB, over=0.4, sides=2, seed=60 + sx, out=(sx, -0.4, 0.2)); limb(m, kn, an, 0.086, 0.074, 'shin' + nm, DEEP, MIDB, over=0.24, sides=2, seed=64 + sx, out=(sx * 0.6, -1, 0.3))
         shard(m, kn + V((0, 0.02, -0.04)), kn + V((sx * 0.03, -0.12, 0.13)), 0.062, 'shin' + nm, DEEP, ICE, FROST, seed=68 + sx, back=0.3)
-        m.chunk(q(0, -0.03, 0.055), (0.15, 0.2, 0.1), MIDB, 'foot' + nm, rot=(0, 0, sx * r.turn), n=4, seed=80 + sx, low=DEEP, bevel=0.01, mat='deep', edge=1.5)
-        for x in (-0.05, 0.0, 0.05):
-            pts = [q(x, -0.07, 0.05), q(x * 1.5, -0.16, 0.05), q(x * 1.7, -0.24, 0.006)]; grad(m, blade(m, pts, [0.028, 0.028, 0.0], 0.03, FROST, 'foot' + nm, side=D @ V((1, 0, 0)), mat='deep', thr=30), pts[0], pts[2], (0, MIDB), (0.5, PALE), (0.8, FROST))
+        for x, y, h2, rr in ((0.0, 0.09, 0.05, 0.062), (-0.045, -0.02, 0.075, 0.055), (0.05, -0.01, 0.075, 0.055)):      # heel and instep: three wedges lying over each other
+            shard(m, q(x, y, h2), q(x * 1.7, y - 0.17, 0.04), rr, 'foot' + nm, DEEP, MIDB, ICE, n=6, seed=80 + sx + int(x * 100), back=0.25, w=0.35)
+        for x in (-0.062, 0.0, 0.062):
+            shard(m, q(x, -0.05, 0.06), q(x * 1.5, -0.17, 0.045), 0.036, 'foot' + nm, DEEP, MIDB, PALE, n=5, seed=84 + int(x * 100), back=0.3, w=0.6)
+            pts = [q(x * 1.2, -0.09, 0.05), q(x * 1.6, -0.18, 0.06), q(x * 1.9, -0.275, 0.004)]; grad(m, blade(m, pts, [0.028, 0.028, 0.0], 0.03, FROST, 'foot' + nm, side=D @ V((1, 0, 0)), mat='deep', thr=30), pts[0], pts[2], (0, MIDB), (0.5, PALE), (0.8, FROST))
     # ---- the ridge runs on into the tail
     t0, t1, t2, t3 = Pc + V((0, 0.06, 0.02)), Pc + V((0, 0.27, 0.03)), Pc + V((0.02, 0.42, 0.14)), Pc + V((0.05, 0.52, 0.38))
     limb(m, t0, t1, 0.08, 0.058, 'tail1', DEEP, MIDB, over=0.3, sides=1, seed=70); shard(m, t0.lerp(t1, 0.5), t1 + V((0, 0.06, 0.16)), 0.05, 'tail1', DEEP, ICE, FROST, seed=71)
