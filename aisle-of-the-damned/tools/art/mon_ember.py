@@ -69,7 +69,7 @@ def mon_warehouse_imp(m):
     Q, Hc, S, Pc = r.Q, r.Hc, r.S, r.Pc; M_ = 'srfw_skin'
     m.bone('jaw', Hc + V((0, 0.02, -0.07)), 'head'); m.bone('earL', Hc + V((0.2, 0.02, 0.0)), 'head'); m.bone('earR', Hc + V((-0.2, 0.02, 0.0)), 'head'); m.bone('hat', Hc + V((0, 0.16, 0.08)), 'head')
     TL = [Pc + V(p) for p in ((0, 0.14, 0.02), (0, 0.29, -0.06), (0.04, 0.42, 0.04), (0.12, 0.5, 0.24), (0.14, 0.52, 0.48), (0.08, 0.49, 0.7), (0.05, 0.53, 0.89))]
-    m.bone('tail1', TL[0], 'body'); m.bone('tail2', TL[2], 'tail1'); m.bone('tail3', TL[4], 'tail2'); m.bone('spark', TL[6], 'tail3'); m.bone('fume', TL[6], 'tail3'); m.bone('trail', r.hc[-1], 'foreR')
+    m.bone('tail1', TL[0], 'body'); m.bone('tail2', TL[2], 'tail1'); m.bone('tail3', TL[4], 'tail2'); m.bone('spark', TL[6], 'tail3'); m.bone('fume', TL[6], 'tail3'); m.bone('trail', r.hc[-1], 'foreR'); m.bone('cutsp', r.hc[-1], 'foreR')
     # ---- body: all stomach
     g = m.group('skin', voxel=0.0115, tris=2700, smooth=4)
     Bc = Q(0.36, -0.05)
@@ -191,20 +191,18 @@ def mon_warehouse_imp(m):
         z = 0.215 + BD * i; col = mix(light(ST, 0.15), C('#d07a50'), (i / 3) ** 1.5)
         m.fin([f.p(0, y0, z - sl + 0.007), f.p(0, y1, z + 0.007), f.p(0, y1, z + BD - 0.007), f.p(0, y0, z - sl + BD - 0.007)], 0.018, col, 'foreR', mat='srfw_iron')
     hot(m.fin([f.p(0, y1 + 0.016, 0.222), f.p(0, y1 - 0.004, 0.222), f.p(0, y1 - 0.004, 0.215 + 3 * BD), f.p(0, y1 + 0.016, 0.215 + 3 * BD)], 0.021, HOT, 'foreR', mat='fire'), lambda v: heat(0.16 + 0.5 * s01((v - f.p(0, 0, 0.215)).length, 0.04, 0.3)))          # the cutting edge glows, brighter toward the point
-    # what the edge leaves in the air when it swings: a crescent of fire, there only for the cut
-    pv = r.sh[-1]; tp = f.p(0, y1, 0.215 + 3.9 * BD); ax_ = (tp - pv).cross(f.d(0, -1, 0)).normalized(); v, vc, va, fc = [], [], [], []; NS = 10
-    for i in range(NS + 1):
-        u = i / NS; RT = Matrix.Rotation(-rad(92) * u, 3, ax_)
-        for k in range(4):
-            q = f.p(0, y1 - 0.004, 0.36 + (0.215 + 3.95 * BD - 0.36) * (k / 3) ** 0.8 + 0.07 * u * (1 - k / 3)); v.append(pv + RT @ (q - pv)); vc.append(heat((0.55 + 0.4 * k / 3) * (1 - 0.45 * u))); va.append(max(0.1, 0.96 - 0.78 * u - 0.12 * (k in (0,))))
-    for i in range(NS):
-        fc += [[i * 4 + k, i * 4 + k + 1, i * 4 + k + 5, i * 4 + k + 4] for k in range(3)]
-    raw(m, v, fc, vc, 'trail', va=va)
     z = 0.215 + 3 * BD; hot(m.fin([f.p(0, y0, z - sl + 0.007), f.p(0, y1, z + 0.007), f.p(0, y1, z + 0.125)], 0.02, HOT, 'foreR', mat='fire'), lambda v: heat(0.45 + 0.55 * s01((v - f.p(0, 0, z)).length, 0.0, 0.12)))
     # ---- the fuse
     tb = ['tail1', 'tail1', 'tail2', 'tail2', 'tail3', 'tail3', 'tail3']
-    m.rope(TL[:5], [0.034, 0.032, 0.03, 0.029, 0.028], CORD, bones=tb[:5], mat='srfw_canvas', n=6, sub=4)
-    pc = m.tube([TL[3].lerp(TL[4], 0.72), TL[4], TL[5], TL[5].lerp(TL[6], 0.5) + V((0.006, 0, 0)), TL[6]], [0.031, 0.033, 0.03, 0.027, 0.02], C('#241712'), fuse=None, mat='srfw_cloth', n=7, sub=2, bones=['tail2', 'tail3', 'tail3', 'tail3', 'tail3']); hot(pc, lambda v: mix(C('#5a3a20'), C('#17100f'), s01((v - TL[6]).length, 0.42, 0.2)))
+    v, vc, w, fc = [], [], [], []; NR, TW = 44, 4.6; CORD2 = C('#b98d5a')          # three strands laid round each other: every strand is a rounded ridge, light on top and a shade darker where it dives under the next
+    for i in range(NR + 1):
+        x = 5.999 * i / NR; k = int(x); t_ = x - k; P_ = [TL[max(0, min(6, k + q))] for q in (-1, 0, 1, 2)]; at_ = lambda t: 0.5 * (2 * P_[1] + (P_[2] - P_[0]) * t + (2 * P_[0] - 5 * P_[1] + 4 * P_[2] - P_[3]) * t * t + (3 * P_[1] - P_[0] - 3 * P_[2] + P_[3]) * t ** 3)
+        c_ = at_(t_); d_ = (at_(min(1, t_ + 0.02)) - at_(max(0, t_ - 0.02))).normalized(); a_ = (V((1, 0, 0)) - d_ * d_.x).normalized(); b2 = d_.cross(a_); burn_ = s01(x, 3.75, 4.35); R_ = 0.037 - 0.0022 * x - 0.004 * s01(x, 5.2, 6.0)
+        for j in range(6):
+            an = math.tau * (j / 6 + TW * i / NR); up__ = j % 2 == 0; v.append(c_ + (a_ * math.cos(an) + b2 * math.sin(an)) * R_ * (1.0 if up__ else 0.8)); vc.append(mix(CORD if up__ else CORD2, mix(C('#2c1a14'), C('#120c0d'), s01(x, 4.2, 5.2)) if up__ else C('#0e0a0b'), burn_)); w.append({tb[k]: 1 - t_, tb[k + 1]: t_} if tb[k] != tb[k + 1] else {tb[k]: 1.0})
+    for i in range(NR): fc += [[i * 6 + j, i * 6 + (j + 1) % 6, i * 6 + 6 + (j + 1) % 6, i * 6 + 6 + j] for j in range(6)]
+    raw(m, v, fc if (v[1] - v[0]).cross(v[7] - v[1]).dot(v[0] - TL[0]) > 0 else [q[::-1] for q in fc], vc, 'tail1', 'srfw_skin', w=w)
+    ed_ = (TL[6] - TL[5]).normalized(); hot(m.lathe([(0.018, -0.007), (0.026, 0.0), (0.018, 0.007)], HOT, 'spark', base=TL[6] - ed_ * 0.055, axis=ed_, n=8, mat='fire'), lambda v: heat(0.52))          # where it has burnt down to
     m.lathe([(0.05, -0.02), (0.056, 0.0), (0.05, 0.05), (0.036, 0.055)], IRON_, 'body', base=TL[0] - V((0, 0.03, 0)), axis=(0, 1, -0.2), n=10, mat='srfw_iron')
     hot(m.ball(TL[6], 0.034, HOTTER, 'spark', mat='fire', sub=1), lambda v: WHITEHOT); puff(m, TL[6], (0, 0, 1), 0.27, 'spark', 0.9, 1.0)          # js/ember-mat.js draws the streaks, new ones every frame
     sp = TL[6]; wisp(m, [sp, sp + V((0.03, 0.03, 0.15)), sp + V((-0.02, 0.09, 0.3)), sp + V((0.05, 0.18, 0.46))], 0.1, ['fume'] * 4, n=8)
@@ -214,7 +212,7 @@ def mon_warehouse_imp(m):
     no = 0.02
     fuse_ = lambda t, k=1.0: {'spark': T(0, 0, 0, 0, 0, 0, 1 + 0.16 * sn(t * 7) * k), 'door': R(0, 0, 7 * sn(t * 2, 0.2) * k)}
     tl = lambda t, k=1.0: {'earL': R(0, 9 * sn(t * 2, 0.1) * k, 8 * sn(t) * k), 'earR': R(0, -9 * sn(t * 2, 0.2) * k, -8 * sn(t) * k), 'tail1': R(0, 0, 13 * sn(t) * k), 'tail2': R(7 * sn(t * 2, 0.1) * k, 0, 13 * sn(t, 0.15) * k), 'tail3': R(9 * sn(t * 2, 0.25) * k, 8 * sn(t, 0.3) * k, 0)}
-    out = {'mflame': T(s=no), 'trail': T(s=no)}; rdy = {**out, 'armR': R(-14, 40, 0), 'foreR': R(12, -74, 0)}          # how it carries the cutter: out to the side, blade up
+    out = {'mflame': T(s=no), 'trail': T(s=no), 'cutsp': T(s=no)}; rdy = {**out, 'armR': R(-14, 40, 0), 'foreR': R(12, -74, 0)}          # how it carries the cutter: out to the side, blade up
     m.clip('idle', 2.2, lambda t: legs(m, merge({'body': T(0.012 * sn(t), 0, -0.012 + 0.012 * sn(t * 2), 0, 3 * sn(t), 0, (1 + 0.025 * sn(t * 2), 1 + 0.035 * sn(t * 2), 1)), 'chest': R(3 * sn(t * 2), 0, 6 * sn(t, 0.1)), 'head': R(-3 * sn(t * 2, 0.1), 9 * sn(t, 0.1), 12 * (seg(t, 0.1, 0.18) - seg(t, 0.4, 0.48))),
         'hat': R(-9 * bump(t, 0.6, 0.66, 0.74), 0, 0), 'jaw': R(5 + 9 * max(0, sn(t * 7)) * bump(t, 0.5, 0.62, 0.78), 0, 0), 'armR': R(-14 + 5 * sn(t * 2, 0.2), 40 + 3 * sn(t), 0), 'foreR': R(12 - 14 * bump(t, 0.2, 0.3, 0.42), -74 + 6 * sn(t * 2), 0), 'foreL': R(0, 12 * sn(t * 2), 0)}, fuse_(t), tl(t), out)), True)
     gait(m, dur=0.36, step=0.44, lift=0.15, stance=0.3, bob=0.06, crouch=0.035, sway=0.03, lean=22, roll=8, yaw=20, arm=38, fore=20, bend=6, armk=(1.2, 0.5), head=0.9, extra=lambda t: merge({'door': R(0, 0, 22 * sn(t * 2)), 'hat': R(-6 + 6 * sn(t * 2, 0.2), 0, 0), 'jaw': R(5 * sn(t * 2, 0.3) + 5, 0, 0), 'armR': R(-30, 40, 0), 'foreR': R(26, -76, 0)}, {k_: v_ for k_, v_ in fuse_(t).items() if k_ != 'door'}, tl(t, 0.8), out))
@@ -227,9 +225,18 @@ def mon_warehouse_imp(m):
 
     def attack(t):
         p = merge(seq(t, [(0, {}), (0.3, WIND, 'o'), (0.47, HIT, 'I'), (0.56, {**HIT, 'hat': R(-12, 0, 0), 'earL': R(0, -14, 12), 'earR': R(0, 14, -12)}, 'o'), (0.7, {**HIT, 'hat': R(4, 0, 0)}, 's'), (1, {})]), tl(t, 1.2), fuse_(t))
-        p['mflame'] = T(s=no); p['trail'] = T(s=1.0 if 0.385 < t < 0.6 else no)
+        p['mflame'] = T(s=no); p['trail'] = T(s=1.0 if 0.4 <= t <= 0.525 else no); p['cutsp'] = T(0, 0, -0.1 * seg(t, 0.5, 0.72), 0, 0, 0, max(no, 1.7 * seg(t, 0.47, 0.6) * (1 - seg(t, 0.6, 0.74))))
         return legs(m, aim(m, p, *aims(m, t, CUT), REST))
     m.clip('attack', 0.55, attack, False)
+    # what the point leaves in the air: a thin crescent along the way it really came, white where it cuts, orange behind that, nothing at the tail
+    t0_, hd_ = 0.47, V(m.bones['foreR'][0]); tp = f.p(0, y1, 0.215 + 3 * BD + 0.118); back_ = _wm(m, attack(t0_), 'foreR').inverted(); v, vc, va, fc = [], [], [], []; NS = 12
+    way = [(lambda A: (A @ (tp - hd_), A @ (r.el[-1] - hd_)))(_wm(m, attack(t0_ + 0.012 - 0.115 * i / NS), 'foreR')) for i in range(NS + 1)]
+    for i, (a_, e_) in enumerate(way):
+        u = i / NS; wd = 0.135 * (0.4 + 0.6 * s01(u, 0.0, 0.32)) * (1 - u) ** 0.6 + 0.002; q = (e_ - a_).normalized(); tg = (way[min(i + 1, NS)][0] - way[max(i - 1, 0)][0]).normalized(); fl_ = tg.cross(V((0, -0.35, 0.94))).normalized(); fl_ = fl_ if fl_.dot(q) > 0 else -fl_; q = q + fl_ * 1.3; q = (q - tg * q.dot(tg)).normalized()          # turned half toward a camera above
+        for k, (h_, al) in enumerate(((1.0, 0.0), (0.96, 0.0), (0.52, 0.1), (0.24, 0.6))): v.append((back_ @ (a_ + q * wd * (0.0, 0.26, 0.56, 1.0)[k])) + hd_); vc.append(heat(h_ * (1 - 0.35 * u))); va.append(max(0.02, 1 - max(al, u ** 1.7)))
+    for i in range(NS): fc += [[i * 4 + k, i * 4 + k + 1, i * 4 + k + 5, i * 4 + k + 4] for k in range(3)]
+    raw(m, v, fc, vc, 'trail', 'jet', va=va); raw(m, v, [q[::-1] for q in fc], vc, 'trail', 'jet', va=va)
+    for k, (x, y, z_, r_) in enumerate(((0.03, 0.05, 0.02, 0.07), (-0.07, 0.02, 0.07, 0.05), (0.09, -0.05, 0.06, 0.045), (0.0, -0.1, 0.1, 0.06), (0.06, 0.09, 0.11, 0.04))): puff(m, tp + V((x, y, z_)), (0, 0, 1), r_, 'cutsp', 0.9, 1.0)
     # cast: both feet drumming, the flame held up and fed from the stove
     def cast(t):
         d = sn(t * 2); up = 0.5 + 0.5 * sn(t * 2, 0.1)
@@ -241,8 +248,18 @@ def mon_warehouse_imp(m):
     z = Pc.z
     LOOK = {'body': T(0, 0, 0.0, 0, 0, 24), 'chest': R(0, 0, 40), 'head': R(-10, 0, 62), 'jaw': R(20, 0, 0), 'armL': R(-60, -40, 0), 'armR': R(-30, 50, 0), 'foreR': R(24, -96, 0), 'tail1': R(-14, 0, 16), 'tail3': R(-14, 0, 0), 'spark': T(s=1.15), **out}
     SWELL = {'body': T(0, 0, 0.05, -10, 0, 0, (1.42, 1.42, 1.2)), 'chest': R(-10, 0, 0), 'head': T(0, 0, 0.05, -26, 0, 0, 0.86), 'jaw': R(34, 0, 0), 'armL': R(-70, -70, 0), 'armR': R(-40, 66, 0), 'foreR': R(46, -120, 0), 'tail1': R(-22, 0, 0), 'tail3': R(-16, 0, 0), 'spark': T(s=1.35), 'door': R(0, 0, 60), 'hat': T(0, 0, 0.08, -4, 0, 0), **out}
-    END = {'body': T(0, 0.1, -(z - 0.2), -84, 0, 10, (1.0, 1.0, 0.9)), 'chest': R(-4, 0, 0), 'head': R(-14, 0, 18), 'jaw': R(24, 0, 0), 'armL': R(-30, -66, 0), 'foreL': R(20, 0, 0), 'armR': R(-10, 70, 0), 'foreR': R(66, -110, 0), 'legL': R(-26, -14, 0), 'legR': R(-14, 16, 0), 'shinL': R(34, 0, 0), 'shinR': R(18, 0, 0), 'tail1': R(48, 0, 30), 'tail2': R(20, 0, 20), 'spark': T(s=0.05), 'fume': T(s=0.02), 'hat': T(0.03, 0.02, 0.07, 12, 10, 16), 'door': R(0, 0, 50), **out}
-    m.clip('death', 1.15, lambda t: seq(t, [(0, rdy), (0.16, LOOK, 'o'), (0.36, SWELL, 'I'), (0.6, {**END, 'legL': R(-60, -14, 0), 'legR': R(-50, 16, 0)}, 'I'), (0.78, END, 'B'), (1, END)]), False)
+    END = {'body': T(0, 0.1, -(z - 0.2), -84, 0, 10, (1.0, 1.0, 0.9)), 'chest': R(-4, 0, 0), 'head': R(-14, 0, 18), 'jaw': R(24, 0, 0), 'armL': R(-30, -66, 0), 'foreL': R(20, 0, 0), 'armR': R(-10, 70, 0), 'foreR': R(66, -110, 0), 'legL': R(-26, -14, 0), 'legR': R(-14, 16, 0), 'shinL': R(34, 0, 0), 'shinR': R(18, 0, 0), 'tail1': R(48, 0, 30), 'tail2': R(-10, 0, 20), 'tail3': R(-46, 0, 10), 'spark': T(s=0.05), 'fume': T(s=0.02), 'hat': T(0.03, 0.02, 0.07, 12, 10, 16), 'door': R(0, 0, 50), **out}
+    RL = (r.el[1] - r.sh[1], r.hc[1] - r.el[1], F.d(0, 0, 1))
+    def dirs(p, q, up, lo): A = _wm(m, p, up).to_3x3().normalized(); B_ = _wm(m, p, lo).to_3x3().normalized(); return (A @ q[0], B_ @ q[1], B_ @ q[2])
+    # its arms let go last: the cutter tips over, slaps the floor beside it and jumps once
+    def low(up, q, x, y, zz): h_ = _wm(m, END, up).translation.z - zz; L_ = q[0].length; dz = -min(0.95, h_ / L_); s_ = math.sqrt(1 - dz * dz) / math.hypot(x, y); return (x * s_, y * s_, dz)
+    UR, UL = low('armR', REST, -0.8, -0.35, 0.075), low('armL', RL, 0.8, 0.15, 0.06)
+    AR = [(0.36, *dirs(SWELL, REST, 'armR', 'foreR'), 'l'), (0.5, (-0.8, -0.3, 0.3), (-0.5, -0.4, 0.75), (-0.35, -0.3, 0.9), 's'), (0.64, UR, (-0.5, -0.86, -0.04), (-0.86, 0.5, 0.0), 'i'), (0.7, UR, (-0.5, -0.86, 0.05), (-0.82, 0.48, 0.24), 'o'), (0.76, UR, (-0.5, -0.86, -0.04), (-0.86, 0.5, 0.0), 'i')]
+    AL = [(0.36, *dirs(SWELL, RL, 'armL', 'foreL'), 'l'), (0.52, (0.8, 0.1, 0.4), (0.6, 0.3, 0.7), (0.5, 0.5, 0.7), 's'), (0.67, UL, (0.8, 0.6, -0.04), (0.8, 0.55, 0.1), 'i'), (0.72, UL, (0.8, 0.6, 0.12), (0.8, 0.5, 0.3), 'o'), (0.78, UL, (0.8, 0.6, -0.04), (0.8, 0.55, 0.1), 'i')]
+    def dead(t):
+        p = seq(t, [(0, rdy), (0.16, LOOK, 'o'), (0.36, SWELL, 'I'), (0.6, {**END, 'legL': R(-60, -14, 0), 'legR': R(-50, 16, 0)}, 'I'), (0.78, END, 'B'), (1, END)])
+        return p if t <= 0.36 else aim(m, aim(m, p, *aims(m, t, AR), REST), *aims(m, t, AL), RL, 'armL', 'foreL')
+    m.clip('death', 1.15, dead, False)
 
 
 # ------------------------------------------------------------------ mon_slag_golem
@@ -524,7 +541,7 @@ def work_boot(m, r, sx, col, sole, cuff):
 def jet(m, p, d, L, r, bone):
     """A cutting torch at full bore: a thin white cone in a blue mantle (js/ember-mat.js) and the sparks at its end. The mantle
     faces inward, so the white always shows. Bones: bone + '2' draws the point out along d, 'msparks' is what flies off the cut."""
-    p, d = V(p), V(d).normalized(); a = d.orthogonal().normalized(); b_ = d.cross(a); n = 9; BL, CY = C('#0f56ff'), C('#2f9cff'); m.bone(bone + '2', p + d * L * 0.5, bone); m.bone('msparks', p + d * L, bone + '2')
+    p, d = V(p), V(d).normalized(); a = d.orthogonal().normalized(); b_ = d.cross(a); n = 9; BL, CY = C('#0f56ff'), C('#2f9cff'); m.bone(bone + '2', p + d * L * 0.5, bone); m.bone('msparks', p + d * L * 0.76, bone + '2')
     for prof, cols, a0 in (([(0.0, 0.5), (0.05, 0.85), (0.16, 1.0), (0.34, 0.86), (0.55, 0.62), (0.78, 0.34), (1.0, 0.03)], (CY, BL, BL, C('#0a34c8')), 0.98), ([(0.0, 0.3), (0.06, 0.4), (0.2, 0.3), (0.46, 0.03)], (C('#ffffff'), C('#e8f8ff')), 1.0)):
         v, vc, va, f, w = [], [], [], [], []
         for u, k in prof:
@@ -533,8 +550,9 @@ def jet(m, p, d, L, r, bone):
         for j in range(len(prof) - 1):
             f += [[j * n + i, j * n + (i + 1) % n, (j + 1) * n + (i + 1) % n, (j + 1) * n + i] for i in range(n)]
         raw(m, v, f if a0 == 1 else [q[::-1] for q in f], vc, bone, 'jet', va, w)
-    for k in range(7):
-        q = k * 2.4; e = (d * (0.25 - 0.3 * (k % 2)) + (a * math.cos(q) + b_ * math.sin(q)) * 0.9).normalized(); o = p + d * L + e * (0.03 + 0.035 * (k % 3)); hot(m.cone(o, o + e * (0.09 + 0.03 * (k % 2)), 0.011, 0.0, HOT, 'msparks', n=3, mat='fire'), lambda v: heat(0.95))
+    for k in range(11):                                              # thin streaks thrown off the point, no two alike: white where they start, orange where they die
+        q = k * 2.4; e = (d * (0.95 - 0.13 * (k % 6)) + (a * math.cos(q) + b_ * math.sin(q)) * (0.35 + 0.11 * (k % 5))).normalized(); o = p + d * L * 0.76; ln = 0.05 + 0.105 * ((k * 0.618) % 1.0) ** 1.4; x_ = e.orthogonal().normalized(); y_ = e.cross(x_); rr = 0.0042
+        ps = [o + e * 0.008 + (x_ * math.cos(c) + y_ * math.sin(c)) * rr for c in (0, 2.094, 4.189)] + [o + e * ln]; raw(m, ps, [[0, 1, 3], [1, 2, 3], [2, 0, 3]], [heat(1.0)] * 3 + [heat(0.42)], 'msparks')
 
 
 def fold(m, pts, r, col, lit=0.24, group='suit', step=0.045):
@@ -578,14 +596,14 @@ def mon_night_crew(m):
                  armR=dict(spread=26, swing=16, elbow=72, twist=8), armL=dict(spread=26, swing=14, elbow=94, twist=22), turn=12)
     Q, Hc, S, Pc = r.Q, r.Hc, r.S, r.Pc
     # ---- coveralls
-    g = m.group('suit', voxel=0.0165, tris=1720)
+    g = m.group('suit', voxel=0.0165, tris=1590)
     m.ell(Q(0.76, 0.0), (0.375, 0.25, 0.26), NAVY, 'chest', fuse=g, mat=M_); m.ell(Q(0.28, -0.03), (0.285, 0.24, 0.25), NAVY, 'body', fuse=g, mat=M_); m.ell(Pc, (0.222, 0.19, 0.16), NAVY, 'body', fuse=g, mat=M_)
     for sx in (1, -1):
         sleeve(m, g, r, sx, NAVY, rr=(0.122, 0.112, 0.105), cut=0.05, wr=0.008, cap=1.18); nm = r.side(sx); hj, kn, an = r.hj[sx], r.kn[sx], r.an[sx]
         # a straight work leg, cut wide, caught in the top of the boot
         m.tube([hj + V((0, 0.01, 0.06)), hj.lerp(kn, 0.5), kn + V((0, -0.004, 0.0))], [0.136, 0.13, 0.121], NAVY, 'leg' + nm, fuse=g, mat=M_, n=12); m.tube([kn + V((0, -0.004, 0.0)), kn.lerp(an, 0.3), kn.lerp(an, 0.42), kn.lerp(an, 0.56)], [0.121, 0.12, 0.124, 0.09], NAVY, 'shin' + nm, fuse=g, mat=M_, n=12)
         work_boot(m, r, sx, C('#5d3a26'), SOLE, C('#7a5236'))
-    m.group('boots', voxel=0.0125, tris=860, smooth=5)
+    m.group('boots', voxel=0.0125, tris=820, smooth=5)
     m.sculpt(g, s_wrinkle(Q(0.2), r.u, 0.1, 0.008, 0.26))
     # folds you can count: three slung round the front of each knee, three behind it, three in the crook of each elbow, three at the waist
     arc = lambda c, d, rr_, tilt, a0, a1: (lambda F_: [V(c) + F_ @ V((rr_ * math.cos(rad(a)), rr_ * math.sin(rad(a)), tilt * math.sin(rad(a)))) for a in range(a0, a1 + 1, 20)])(frame_zy(V(d).normalized(), (0, -1, 0)))
@@ -673,19 +691,23 @@ def mon_night_crew(m):
     # ---- head: beanie, collar, and the mask with somebody's idea of a smile
     m.lathe([(0.13, 0), (0.185, 0.02), (0.19, 0.1), (0.15, 0.12)], NAVYD, 'chest', base=S + V((0, 0.01, -0.03)), axis=(0, -0.2, 1), n=14, mat=M_)
     m.lathe([(0.0, -0.2), (0.1, -0.168), (0.165, -0.08), (0.18, 0.0), (0.16, 0.09)], C('#2a2228'), 'head', base=Hc + V((0, 0.03, -0.01)), axis=(0, 0, 1), n=14, mat=M_, thr=180)
-    pc = m.lathe([(0.2, 0.0), (0.215, 0.02), (0.212, 0.075), (0.197, 0.085), (0.19, 0.12), (0.145, 0.2), (0.07, 0.245), (0, 0.255)], HATC, 'head', base=Hc + V((0, 0.035, 0.04)), axis=(0, 0.22, 1), n=15, mat=M_, thr=50)
-    pc['vc'] = [mix(HATC, C('#f0705a'), 0.5 + 0.5 * math.sin(math.atan2(v.y - Hc.y, v.x) * 9)) if v.z < Hc.z + 0.16 else HATC for v in pc['v']]
+    hb, hx = Hc + V((0, 0.035, 0.04)), V((0, 0.22, 1)).normalized(); hy = hx.cross(V((1, 0, 0))); rim = lambda an, r_, h_: hb + hx * h_ + (V((1, 0, 0)) * math.cos(an) + hy * math.sin(an)) * r_
+    m.lathe([(0.2, 0.08), (0.19, 0.12), (0.145, 0.2), (0.07, 0.245), (0, 0.255)], HATC, 'head', base=hb, axis=(0, 0.22, 1), n=14, mat=M_, thr=50)
+    NB = 40; v = [rim(math.tau * i / NB, r_ + (0.007 if i % 2 else -0.004), h_) for r_, h_ in ((0.206, -0.002), (0.219, 0.045), (0.204, 0.09)) for i in range(NB)]; fq = [[j * NB + i, j * NB + (i + 1) % NB, j * NB + NB + (i + 1) % NB, j * NB + NB + i] for j in range(2) for i in range(NB)]          # the turned-up brim, knitted in ribs
+    raw(m, v, fq if (v[1] - v[0]).cross(v[NB + 1] - v[1]).dot(v[0] - hb) > 0 else [q[::-1] for q in fq], [(C('#ea5a48') if i % 2 else C('#7e1a20')) for _ in range(3) for i in range(NB)], 'head', M_)
+    v = [rim(math.radians(-14 + 208 * i / 12), r_, h_ + 0.012 * math.sin(math.pi * i / 12)) for r_, h_ in ((0.229, 0.03), (0.233, 0.066), (0.21, 0.07)) for i in range(13)]; v = v if v[6].y > hb.y else [V((q.x, 2 * hb.y - q.y, q.z)) for q in v]; fq = [[j * 13 + i, j * 13 + i + 1, j * 13 + i + 14, j * 13 + i + 13] for j in range(2) for i in range(12)]          # the band that holds the mask, from one pivot round the back of the hat to the other
+    raw(m, v, fq if (v[7] - v[6]).cross(v[20] - v[7]).y > 0 else [q[::-1] for q in fq], [C('#2b2a34') if j < 2 else C('#5b5c6a') for j in range(3) for i in range(13)], 'head', LM)
     m.ball(Hc + V((0, 0.1, 0.31)), 0.055, CHALK, 'head', mat=M_, sub=1)
     for sx in (1, -1):                                               # and somebody is in there. You only see them when the mask is knocked up
         ey = Hc + V((sx * 0.07, -0.142, 0.0)); m.lathe([(0.5, 0.0), (0.46, 0.36), (0.3, 0.76), (0, 0.98)], C('#fff6dc'), 'head', base=ey + V((0, 0.0, 0)), axis=(0, -1, 0), n=14, mat='fire', thr=180, scale=(0.1, 0.116 if sx > 0 else 0.1, 0.025)); m.ell(ey + V((-sx * 0.006, -0.019, 0.002)), (0.013, 0.01, 0.015), C('#08070a'), 'head', fuse=None, mat='fire', sub=1)
     m.bone('mask', Hc + V((0, 0.0, 0.1)), 'head'); FC = Hc + V((0, -0.02, 0))
     def mk(u, v, o=0.0):
-        a = (u - 0.5) * 2.5; w = 0.232 - 0.07 * max(0, v - 0.55) ** 1.2 * 2.0 - 0.03 * (1 - v) ** 3
+        a = (u - 0.5) * 2.5; a += math.copysign(0.27 * s01(abs(u - 0.5), 0.33, 0.5) * (1 - 0.95 * s01(v, 0.45, 1.0)), a); w = 0.232          # it wraps round behind the cheeks - 0.07 * max(0, v - 0.55) ** 1.2 * 2.0 - 0.03 * (1 - v) ** 3
         return FC + V((w * math.sin(a), -0.03 - (0.225 + o) * math.cos(a) * (1 - 0.1 * v) + 0.02 * v, 0.19 - 0.44 * v - 0.035 * math.cos(a) * v ** 3))
     def mcol(u, v):
         return mix(mix(MASK, C('#7c808c'), 0.7 * (0.5 + 0.5 * math.sin(u * 5.5 - 0.6)) ** 6 + (0.35 if v < 0.08 else 0)), C('#4c8cff'), 0.8 * (1 - s01(u, 0.0, 0.06)) * s01(v, 0.1, 0.4))          # and blue down the edge beside the torch
     m.sheet(mk, 12, 7, 0.024, MASK, 'mask', mat=PW, vc=mcol, flip=True, thr=70, back=0.5)
-    m.sheet(lambda u, v: mk(0.02 + 0.96 * u, -0.02 + 0.06 * v, 0.018), 12, 1, 0.024, GAS1, 'mask', mat=PW, flip=True)
+    m.sheet(lambda u, v: mk(u, -0.02 + 0.06 * v, 0.021), 12, 1, 0.024, GAS1, 'mask', mat=PW, flip=True)
     def on(u, v, h=0.0): return mk(u, v, 0.016 + h)
     fr = lambda u0, u1, v0, v1, h, th, col, mt, n=6: m.sheet(lambda u, v: on(u0 + (u1 - u0) * u, v0 + (v1 - v0) * v, h), n, 1, th, col, 'mask', mat=mt, flip=True)
     IRN = C('#23232b')
@@ -716,6 +738,14 @@ def mon_night_crew(m):
         m.cyl(c + a * h * 0.5, c + a * (h * 0.5 + 0.07), 0.032, BR, 'tanks', n=8, bevel=0.006, mat=PW); m.torus(c + a * (h * 0.5 + 0.09), 0.05, 0.012, BR, 'tanks', rot=(9, 0, 0), mat=PW, n=10, m=4); m.lathe([(0, 0), (0.036, 0), (0.036, 0.02), (0, 0.024)], CHALK, 'tanks', base=c + a * (h * 0.5 + 0.04) + V((sx * 0.03, 0, 0)), axis=(sx, 0.3, 0.2), n=8, mat=PW)
     for k in (-0.17, 0.12):
         m.bx(Q(0.62, 0.36) + r.u * k, (0.5, 0.25, 0.045), C('#26242c'), 'tanks', rot=(9, 0, 0), mat=LM, bevel=0.012)
+    # his number, screwed to the straps: a reflective plate you read from behind
+    px, pn = V((1, 0, 0)), V((1, 0, 0)).cross(r.u); pn = pn if pn.y > 0 else -pn; po = Q(0.62, 0.36) - r.u * 0.025 + pn * 0.128
+    def plate(ps, h_, col, mt=PW):
+        q = [po + px * -x * 1.0 + r.u * y + pn * h_ for x, y in ps]; q = q if (q[1] - q[0]).cross(q[2] - q[1]).dot(pn) > 0 else q[::-1]; raw(m, q, [list(range(len(q)))], [col] * len(q), 'tanks', mt)
+    m.bx(po, (0.25, 0.022, 0.2), C('#30303a'), 'tanks', rot=(-math.degrees(math.atan2(r.u.y, r.u.z)), 0, 0), mat=PW, bevel=0.0); plate([(-0.115, -0.09), (0.115, -0.09), (0.115, 0.09), (-0.115, 0.09)], 0.0125, C('#e6f56a'))
+    for y in (-0.085,):
+        for sx in (1, -1): plate([(0, y + 0.035), (sx * 0.112, y - 0.002), (sx * 0.112, y + 0.026), (0, y + 0.063)], 0.0145, C('#c8342c'))
+    for sq in (((-0.07, 0.082), (-0.042, 0.082), (-0.042, -0.012), (-0.07, -0.012)), ((-0.018, 0.082), (0.078, 0.082), (0.078, 0.056), (-0.018, 0.056)), ((0.046, 0.057), (0.078, 0.057), (0.036, -0.012), (0.004, -0.012))): plate(sq, 0.0145, C('#17151b'))
     # ---- hands: torch right, mug left
     f = Fr(r.hc[-1], (24, 0, -10)); mc = r.hc[1] + V((0.05, -0.115, 0.02))
     grip(m, r.hc[-1], f.d(0, 0, 1), r.wr[-1], 0.034, LEA, 'foreR', -1, lit=C('#6fa4ff')); grip(m, mc, V((0, 0, 1)), r.wr[1], 0.076, LEA, 'foreL', 1); m.group('glove', voxel=0.0145, tris=270)
@@ -740,7 +770,7 @@ def mon_night_crew(m):
         m.bx(Q(0.6, -0.36, 0.21, 0.045 - 0.028 * k), (0.07, 0.008, 0.011), C('#b01420') if k == 0 else C('#4a4650'), 'card', rot=(4, 0, 4), mat=M_, bevel=0.0)
 
     # its length: 0.5 m as built. At rest it is a pilot flame 0.18 m long
-    fl = lambda t, k=1.0, s_=0.62, L_=-0.13: {'mflame': T(0, 0, 0, 3 * sn(t * 5) * k, 4 * sn(t * 7) * k, 0, s_ * (1 + 0.05 * sn(t * 9))), 'mflame2': T(*(tipd * (0.022 * sn(t * 7, 0.2) + 0.012 * sn(t * 11) + L_))), 'msparks': T(0, 0, 0, 0, 0, 400 * t, max(0.02, 0.15 * sn(t * 6) + 1.4 * (s_ - 0.62)))}
+    fl = lambda t, k=1.0, s_=0.62, L_=-0.13: {'mflame': T(0, 0, 0, 3 * sn(t * 5) * k, 4 * sn(t * 7) * k, 0, s_ * (1 + 0.05 * sn(t * 9))), 'mflame2': T(*(tipd * (0.022 * sn(t * 7, 0.2) + 0.012 * sn(t * 11) + L_))), 'msparks': T(0, 0, 0, *_eul(Matrix.Rotation(rad(360 * round(2 * k) * t), 3, tipd)), max(0.02, 0.15 * sn(t * 6) + 1.4 * (s_ - 0.62)))}
     draw = lambda s, L_, k: {'mflame': T(s=s), 'mflame2': T(*(tipd * L_)), 'msparks': T(s=k)}          # width, length added in metres, sparks
     # idle: takes a slow sip through the mask. It does not lift the mask
     def idle(t):
@@ -754,9 +784,13 @@ def mon_night_crew(m):
         v = st / sc * (1 - sc); return v * (k * (1 - k) ** 2 - k * k * (1 - k))
     gait(m, dur=0.56, step=0.62, lift=0.24, stance=0.249, bob=0.05, crouch=0.075, sway=0.025, lean=13, roll=5, yaw=13, arm=34, fore=16, bend=10, armk=(0.45, 0.8), heel=9, toe=26, extra=lambda t: merge({'@L': T(0, reach(t), 0), '@R': T(0, reach(t + 0.5), 0), 'apron': R(-46 + 12 * sn(t * 2, 0.1), 6 * sn(t), 0), 'card': R(22 * sn(t * 2), 10 * sn(t), 0), 'tanks': R(3 * sn(t * 2, 0.25), 0, 3 * sn(t)), 'armL': R(-8, 0, 0), 'mug': R(-8 * sn(t * 2, 0.2), 0, 0)}, fl(t)))
     # the torch goes back over the shoulder, then the whole man goes in behind it
-    WIND = {'body': T(0, 0.13, -0.07, -9, 0, -28), 'chest': R(-9, 0, -22), 'head': R(6, 0, 44), 'armR': R(-118, 14, 0), 'foreR': R(-44, 0, 0), 'armL': R(-34, -18, 0), **draw(0.62, -0.13, 0.05), '@L': T(0, -0.1, 0.03), 'tanks': R(5, 0, 0)}
-    HIT = {'body': T(0, -0.42, -0.14, 15, 0, 18), 'chest': R(12, 0, 22), 'head': R(-20, 0, -36), 'armR': R(-74, 0, -36), 'foreR': R(56, 0, 0), 'armL': R(34, -26, 0), **draw(0.85, 0.0, 0.8), 'tanks': R(-8, 0, 0), '@L': T(0, -0.52, 0), '@R': T(0, 0.02, 0, 40), 'card': R(-50, 0, 0), 'apron': R(-26, 0, 0)}
-    RST = draw(0.62, -0.13, 0.05); m.clip('attack', 0.62, lambda t: legs(m, seq(t, [(0, RST), (0.28, WIND, 'o'), (0.42, HIT, 'I'), (0.47, {**HIT, **draw(1.18, 0.34, 3.0)}, 'o'), (0.61, {**HIT, **draw(1.12, 0.28, 2.4)}, 'l'), (0.67, {**HIT, **draw(0.62, -0.13, 0.1)}, 'o'), (1, RST)])), False)
+    WIND = {'body': T(0, 0.13, -0.07, -9, 0, -16), 'chest': R(-9, 0, -14), 'head': R(6, 0, 26), 'armL': R(-34, -18, 0), **draw(0.8, -0.05, 0.05), '@L': T(0, -0.1, 0.03), 'tanks': R(5, 0, 0)}
+    HIT = {'body': T(0, -0.42, -0.14, 15, 0, 18), 'chest': R(12, 0, 22), 'head': R(-20, 0, -36), 'armR': R(-74, 0, -36), 'foreR': R(56, 0, 0), 'armL': R(34, -26, 0), **draw(1.1, 0.12, 0.6), 'tanks': R(-8, 0, 0), '@L': T(0, -0.52, 0), '@R': T(0, 0.02, 0, 40), 'card': R(-50, 0, 0), 'apron': R(-26, 0, 0)}
+    RST = draw(0.62, -0.13, 0.05); REST = (r.el[-1] - r.sh[-1], r.hc[-1] - r.el[-1], f.d(0, 0, 1))
+    dirs = lambda p: (lambda A, B_: (A @ REST[0], B_ @ REST[1], B_ @ REST[2]))(_wm(m, p, 'armR').to_3x3().normalized(), _wm(m, p, 'foreR').to_3x3().normalized())
+    # the torch is held out beside his head where everybody can see it, and turned up until it is white; then the whole man goes in behind it
+    UP_ = ((-0.86, -0.36, 0.12), (-0.42, -0.4, 0.82), (-0.12, 0.1, 0.99)); ARM = [(0, *dirs(RST), 'l'), (0.14, *UP_, 'o'), (0.31, (-0.88, -0.2, 0.2), (-0.42, -0.3, 0.86), (-0.12, 0.2, 0.97), 's'), (0.42, *dirs(HIT), 'I'), (0.67, *dirs(HIT), 'l'), (1, *dirs(RST), 's')]
+    m.clip('attack', 0.62, lambda t: legs(m, aim(m, seq(t, [(0, RST), (0.08, {**draw(0.42, -0.17, 0.02)}, 's'), (0.28, WIND, 'o'), (0.34, {**WIND, **draw(1.15, 0.1, 0.35)}, 'i'), (0.42, HIT, 'I'), (0.47, {**HIT, **draw(1.18, 0.34, 3.0)}, 'o'), (0.61, {**HIT, **draw(1.12, 0.28, 2.4)}, 'l'), (0.67, {**HIT, **draw(0.62, -0.13, 0.1)}, 'o'), (1, RST)]), *aims(m, t, ARM), REST)), False)
     m.clip('cast', 1.0, lambda t: legs(m, merge({'body': T(0, 0.02, -0.02 + 0.012 * sn(t * 2), -4, 0, 0), 'chest': R(-6, 0, 6 * sn(t)), 'head': R(-10, 0, 5 * sn(t)), 'armR': R(-96 + 8 * sn(t), 14 + 10 * sn(t, 0.25), 0), 'foreR': R(-14 + 10 * sn(t, 0.25), 0, 0), 'armL': R(-50 + 5 * sn(t * 2), -26, 0), 'mug': R(0, 8 * sn(t * 2), 0), 'card': R(14 * sn(t * 2), 0, 0)}, fl(t, 2, 0.95, -0.02))), True)
     m.clip('hit', 0.36, lambda t: legs(m, seq(t, [(0, RST), (0.22, {'body': T(0, 0.1, -0.03, -10, 0, 10), 'chest': R(-10, 0, 8), 'head': R(-6, 6, 0), 'mask': T(0, -0.02, 0.06, -66, 0, 0), 'armL': R(-18, -30, 0), 'armR': R(30, 46, 0), 'foreR': R(34, 0, 0), 'mug': R(-34, 0, 0), 'card': R(40, 0, 0), **draw(0.5, -0.14, 0.2), '@R': T(0, 0.12, 0)}, 'o'), (1, RST)])), False)
     # death: knees first, the torch gutters, the mask swings up on nothing much, and the mug is set down unspilt
