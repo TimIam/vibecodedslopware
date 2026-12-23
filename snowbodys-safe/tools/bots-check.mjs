@@ -144,6 +144,22 @@ const tests = {
     const r = (n * sxy - sx * sy) / Math.sqrt((n * sxx - sx * sx) * (n * syy - sy * sy) || 1);
     ok(Math.abs(r) < 0.35, `the gaze follows him, r = ${r.toFixed(2)}`); return `correlation ${r.toFixed(2)}`;
   },
+  'nobody throws into the hedge in front of him': () => {
+    // How many throws end on something solid within four metres of the hand?
+    let throws = 0, near = 0;
+    for (const levelId of ['black-ice', 'last-chair']) {
+      const sim = createSim({ seed: 500, levelId, roster: [] }), b = createBots(sim, 500), s = sim.state, from = new Map();
+      while (s.matchNo === 1) {
+        b.think(); sim.step();
+        for (const e of sim.drain()) {
+          if (e.type === 'throw' && live(s)) { throws++; from.set(e.ball.id, e.ball); }
+          const o = e.type === 'splat' && e.kind !== 'ground' && from.get(e.id);
+          if (o && Math.hypot(e.x - o.x, e.z - o.z) < 4) near++;
+        }
+      }
+    }
+    ok(throws > 300 && near / throws < 0.015, `${near} of ${throws}`); return `${near} of ${throws}`;
+  },
   'somebody casual has a fair evening': () => {
     // One stand-in of a given skill against and beside bots, ten matches each. How often is he out first, and does the difficulty follow?
     const notes = [];
