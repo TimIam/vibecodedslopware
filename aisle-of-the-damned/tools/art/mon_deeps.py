@@ -101,7 +101,7 @@ def eye(m, c, d, rx, ry, col, bone, lidbone, lid, roll=0.0, top=0.45, bot=0.6, s
     turned(m, [(math.sin(rad(a)), math.cos(rad(a)) * dp / rx) for a in A], [lit(mix(col, core, max(0, (k - 0.5) * 1.6)), k) for k in K], bone, c, d, n, LIT, scale=(rx, ry, rx), rot=F)
     if pupil:
         x, y = look; z = math.sqrt(max(0.05, 1 - x * x - y * y)); q = c + F @ V((rx * x, ry * y, dp * z * 0.985)); nn = (F @ V((x / rx, y / ry, z / dp))).normalized()
-        turned(m, [(1.0, 0), (0.86, 0.14), (0, 0.2)], [(0.004, 0.002, 0.006)], bone, q, nn, 8, LIT, scale=(pupil[0] * rx, pupil[1] * ry, min(rx, ry) * 0.6), rot=_frame(nn, F @ V((0, 1, 0))))
+        turned(m, [(1.0, 0), (0.86, 0.14), (0, 0.2)], [(0.004, 0.002, 0.006)], bone, q, nn, 8 if min(rx, ry) < 0.06 else 15, LIT, scale=(pupil[0] * rx, pupil[1] * ry, min(rx, ry) * 0.6), rot=_frame(nn, F @ V((0, 1, 0))))
     if glint:
         x, y = look[0] - 0.24, look[1] + 0.32; z = math.sqrt(max(0.05, 1 - x * x - y * y)); q = c + F @ V((rx * x, ry * y, dp * z))
         turned(m, [(1.0, 0), (0, 0.4)], [ONE], bone, q + d * 0.004, d, 6, LIT, scale=(glint * rx, glint * rx, glint * rx))
@@ -728,9 +728,11 @@ def mon_deep_sporeling(m):
     def fibres(P_, C_):                                                                               # a stem: long fibres, lilac under the hat, earth at the foot, and the gills' light on its brow
         a = np.arctan2(P_[:, 1] - 0.02, P_[:, 0]); z = P_[:, 2]; mid = np.abs(P_[:, 0]) < 0.33
         f = vnoise(np.stack([np.cos(a) * 9, np.sin(a) * 9, z * 2.2], 1), 1.0, 5); C_ = C_ * (1 + 0.24 * f)[:, None]; C_ = tones(P_, C_, LILAC, 0.6 * sstep(f, 0.25, 0.7))
-        C_ = tones(P_, C_, BASE, 0.72 * (1 - sstep(z + 0.06 * vnoise(P_, 8, 3), 0.12, 0.36))); C_ = tones(P_, C_, LILAC, 0.85 * sstep(z, 0.55, 0.72) * mid)
-        C_ = tones(P_, C_, MINT, 0.5 * np.exp(-((z - 0.6) / 0.045) ** 2) * sstep(-P_[:, 1], 0.05, 0.2)); return tones(P_, C_, C('#a8805c'), 0.55 * sstep(vnoise(P_, 11, 23), 0.45, 0.7))
+        C_ = tones(P_, C_, BASE, 0.85 * (1 - sstep(z + 0.08 * vnoise(P_, 8, 3), 0.14, 0.42))); C_ = tones(P_, C_, LILAC, 0.85 * sstep(z, 0.55, 0.72) * mid)
+        C_ = tones(P_, C_, MINT, 0.62 * sstep(z, 0.4, 0.62) * sstep(-P_[:, 1], 0.02, 0.2) * mid); return tones(P_, C_, C('#a8805c'), 0.55 * sstep(vnoise(P_, 11, 23), 0.45, 0.7))
     m.pattern(g, fibres)
+    # the hat lights the face like a lamp: collar, brow and cheeks, less and less down the belly. Paler flesh shines a little all over
+    inner(m, {SKINM: lambda P_: np.clip(0.15 + 0.55 * np.exp(-((P_[:, 2] - 0.6) / 0.17) ** 2) * (0.45 + 0.55 * sstep(-P_[:, 1], -0.1, 0.15)), 0, 0.72) * sstep(P_[:, 2], 0.0, 0.3), CAPM: lambda P_: 0.3 * sstep(P_[:, 2], 0.6, 1.0)})
     for sx in (1, -1):
         m.sculpt(g, s_bulge((sx * 0.1, -0.245, 0.525), 0.08, -0.045)); m.paint((sx * 0.1, -0.23, 0.522), (0.11, 0.1, 0.105), C('#3a2060'), 0.9, 0.55, group=g)
         m.paint((sx * 0.19, -0.2, 0.43), 0.075, C('#e27fb8'), 0.65, group=g); m.paint((sx * 0.4, -0.25, 0.32), (0.13, 0.08, 0.06), LILAC, 0.6, group=g)
@@ -771,16 +773,16 @@ def mon_deep_sporeling(m):
     for p, n, s in sps:
         m.stud('cap', p, n, lambda q, nn, s=s: spot(m, q, nn, s, GL, 'cap', core=GLC, h=0.4, k=11 if s > 0.035 else 7, peak=0.85))
     # gills over a lit hollow: brightest at the stem, dying toward the hem
-    turned(m, [(0.44, -0.15), (0.33, -0.06), (0.19, 0.0)][::-1], [lit(GLC, 0.75), lit(GL, 0.5), lit(GL, 0.16)], 'cap', O - A * 0.02, A, 24)
+    turned(m, [(0.44, -0.15), (0.33, -0.06), (0.19, 0.0)][::-1], [lit(GLC, 1.0), lit(GL, 0.8), lit(GL, 0.3)], 'cap', O - A * 0.02, A, 24)
     G = 30
     for i in range(G):
         a = math.tau * i / G; u = V((math.cos(a), math.sin(a), 0)); t = V((-math.sin(a), math.cos(a), 0)) * 0.009; v, cs = [], []
         for rr, z, d in ((0.19, 0.0, 0.07), (0.32, -0.06, 0.075), (0.445, -0.16, 0.022)):
-            k = (0.445 - rr) / 0.255; v += [cq(u * rr + V((0, 0, z)) - t), cq(u * (rr - 0.012) + V((0, 0, z - d))), cq(u * rr + V((0, 0, z)) + t)]; cs += [lit(GL, 0.1 + 0.32 * k), mix(C('#050310'), lit(HI, 0.12), 0.8), lit(GL, 0.1 + 0.32 * k)]
+            k = (0.445 - rr) / 0.255; v += [cq(u * rr + V((0, 0, z)) - t), cq(u * (rr - 0.012) + V((0, 0, z - d))), cq(u * rr + V((0, 0, z)) + t)]; cs += [lit(GL, 0.16 + 0.55 * k), mix(C('#050310'), lit(GL, 0.2), 0.3 + 0.6 * k), lit(GL, 0.16 + 0.55 * k)]
         raw(m, v, [[j * 3 + q, j * 3 + q + 1, j * 3 + q + 4, j * 3 + q + 3] for j in range(2) for q in (0, 1)], cs, 'cap', LIT, out=lambda c, a=a: (CT @ V((-math.sin(a), math.cos(a), 0))) * (1 if (c - O).dot(CT @ V((-math.sin(a), math.cos(a), 0))) > 0 else -1), thr=40)
     # little lights on threads all round the hem
-    for i, (a, L, r) in enumerate(((4.05, 0.1, 0.028), (5.35, 0.13, 0.033), (5.95, 0.07, 0.024), (0.75, 0.12, 0.03), (1.7, 0.08, 0.024), (2.5, 0.13, 0.032), (3.35, 0.08, 0.026))):
-        bn = m.bone('dr%d' % i, cq((0.47 * math.cos(a), 0.47 * math.sin(a), -0.17)), 'cap'); p = m.bones[bn][0]
+    for i, (a, L, r) in enumerate(((4.05, 0.14, 0.034), (5.35, 0.18, 0.04), (5.95, 0.11, 0.03), (0.75, 0.17, 0.036), (1.7, 0.12, 0.03), (2.5, 0.18, 0.038), (3.35, 0.12, 0.032))):
+        bn = m.bone('dr%d' % i, cq((0.5 * math.cos(a), 0.5 * math.sin(a), -0.17)), 'cap'); p = m.bones[bn][0]
         horn(m, [p + V((0, 0, 0.02)), p - V((0, 0, L * 0.5)), p - V((0, 0, L + 0.02))], 0.008, LILAC, STEM, bn, 4); bulb(m, p - V((0, 0, L + r)), r, GL, bn, core=GLC, n=8)
     # ---- the tag nobody came back for
     tagcard(m, (0.2, -0.265, 0.33), 'tag', d=(0.08, -0.12, -1), side=(1, 0.42, 0), s=1.15, col=C('#f2e2b4'), ink=C('#c8342c'), string=0.05)
@@ -796,12 +798,15 @@ def mon_deep_sporeling(m):
         hp = {}
         for s_, ph in (('L', t), ('R', t + 0.5)):
             h = 0.52 * feet_at(ph, SP_, 0.1, ST)[1]; hp['leg' + s_] = P((0, h, 0)); hp['@' + s_] = P((0, -h, 0))
-        return merge(hp, {'cap': T(0, 0, 0.03 * sn(t * 2, 0.3), 5 * sn(t * 2, 0.3) - 13, -11 * sn(t, 0.42), 0), 'tip': R(12 * sn(t * 2, 0.1), 16 * sn(t, 0.2), 0), 'armL': R(24, -34 - 14 * sn(t * 2), 0), 'armR': R(24, 34 + 14 * sn(t * 2), 0)}, lights(t, 2.6))
-    gait(m, dur=0.36, step=SP_, lift=0.1, stance=ST, bob=-0.035, crouch=-0.012, sway=0.03, lean=5, roll=9, yaw=12, arm=24, fore=10, bend=6, heel=10, toe=30, extra=scurry)
+        w = math.cos(math.tau * (t - ST / 2))                                                        # +1 while it stands on its left foot
+        lag = math.cos(math.tau * (t - ST / 2 - 0.17))
+        for i in range(7): hp['dr%d' % i] = R(0, 24 * lag, 0)
+        return merge(hp, {'body': P((0.02 * w, 0, 0)), 'cap': T(0, 0, 0.035 * sn(t * 2, 0.3), 6 * sn(t * 2, 0.3) - 26, 17 * lag - 8 * w, 0), 'tip': R(12 * sn(t * 2, 0.1), 16 * sn(t, 0.2), 0), 'armL': R(24, -34 - 14 * sn(t * 2), 0), 'armR': R(24, 34 + 14 * sn(t * 2), 0)}, lights(t, 2.6))
+    gait(m, dur=0.36, step=SP_, lift=0.155, stance=ST, bob=-0.035, crouch=-0.012, sway=0.03, lean=3, roll=13, yaw=12, arm=24, fore=10, bend=6, heel=10, toe=30, extra=scurry)
     # throws its whole hat at you, face first, mouth open
     WIND = {'body': T(0, 0.1, -0.07, -24, 0, 0), 'cap': T(0, 0, -0.05, -22, 0, 0), 'tip': R(18, 0, 0), 'jaw': R(16, 0, 0), 'armL': R(30, -60, 0), 'armR': R(30, 60, 0)}
-    HIT = {'body': T(0, -0.24, -0.03, 46, 0, 0), 'cap': T(0, -0.02, 0.06, 6, 0, 0), 'tip': R(-34, 0, 0), 'jaw': R(26, 0, 0), 'eyes': P(s=1.1), 'armL': R(70, -20, 0), 'armR': R(70, 20, 0), '@L': T(0, -0.08, 0), '@R': T(0, 0.06, 0, 22)}
-    m.clip('attack', 0.6, lambda t: legs(m, merge(seq(t, [(0, {}), (0.3, WIND, 'o'), (0.43, HIT, 'I'), (0.56, {**HIT, 'body': T(0, -0.22, -0.04, 38, 0, 0), 'cap': T(0, 0, 0, -10, 0, 0), 'tip': R(20, 0, 0)}, 'o'), (1, {})]), lights(t, 3.5 * bump(t, 0.2, 0.5, 1.1)))), False)
+    HIT = {'body': T(0, -0.3, -0.03, 20, 0, 0), 'cap': T(0, 0.03, 0.05, -40, 0, 0), 'tip': R(-34, 0, 0), 'jaw': R(26, 0, 0), 'eyes': P(s=1.1), 'armL': R(70, -20, 0), 'armR': R(70, 20, 0), '@L': T(0, -0.08, 0), '@R': T(0, 0.06, 0, 22)}
+    m.clip('attack', 0.6, lambda t: legs(m, merge(seq(t, [(0, {}), (0.3, WIND, 'o'), (0.43, HIT, 'I'), (0.56, {**HIT, 'body': T(0, -0.27, -0.04, 24, 0, 0), 'cap': T(0, 0, 0, 4, 0, 0), 'tip': R(20, 0, 0)}, 'o'), (1, {})]), lights(t, 3.5 * bump(t, 0.2, 0.5, 1.1)))), False)
     # spore puff: puffs up, shakes its hat, the lights blaze
     CH = {'body': P((0, 0, 0.0), (-8, 0, 0), (1.1, 1.1, 1.04)), 'cap': T(0, 0, 0.03, -14, 0, 0), 'jaw': R(8, 0, 0), 'armL': R(-30, -80, 0), 'armR': R(-30, 80, 0)}
     m.clip('cast', 0.9, lambda t: legs(m, merge({k: list(v) for k, v in CH.items()}, {'cap': R(0, 9 * sn(t * 4), 10 * sn(t * 4, 0.25)), 'tip': R(0, 16 * sn(t * 4, 0.1), 0)}, lights(t, 3, 4))), True)
