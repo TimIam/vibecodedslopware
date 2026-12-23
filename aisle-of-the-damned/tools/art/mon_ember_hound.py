@@ -23,7 +23,7 @@ def mon_ember_hound(m):
     m.bone('body', (0, 0.26, 0.78)); m.bone('chest', (0, -0.02, 0.84), 'body'); m.bone('neck', (0, -0.34, 0.92), 'chest'); m.bone('head', h(0, -0.46, 0.99), 'neck')
     m.bone('jaw', h(0, -0.58, 0.9), 'head'); m.bone('tong', h(0, -0.77, 0.83), 'jaw'); m.bone('earL', h(0.15, -0.48, 1.12), 'head'); m.bone('earR', h(-0.15, -0.48, 1.12), 'head')
     # the mane: where each plume of it is rooted, how long, how thick, which bone it rides on
-    MANE = [((0.02, -0.55, 1.07), 1.0, 0.17, 'neck'), ((-0.07, -0.36, 1.12), 0.66, 0.135, 'chest'), ((0.09, -0.12, 1.13), 0.72, 0.13, 'chest'), ((-0.1, 0.12, 1.06), 0.4, 0.09, 'chest'), ((0.06, 0.36, 0.99), 0.34, 0.08, 'body')]
+    MANE = [((0.02, -0.53, 1.07), 1.0, 0.25, 'neck'), ((-0.05, -0.36, 1.12), 0.74, 0.2, 'chest'), ((0.07, -0.1, 1.12), 0.5, 0.12, 'chest'), ((0.17, -0.56, 0.99), 0.62, 0.155, 'neck'), ((-0.17, -0.56, 0.99), 0.56, 0.155, 'neck')]          # the last two: a ruff, swept back from behind the ears down both sides of the neck
     for i, (p, L_, r_, bn) in enumerate(MANE):
         m.bone('m%d' % i, V(p) - V((0, 0, 0.05)), bn)
     TL = [(0, 0.62, 0.86), (0, 0.8, 0.9), (0, 0.96, 1.0), (0, 1.08, 1.13)]
@@ -60,7 +60,8 @@ def mon_ember_hound(m):
             for i in range(n_):
                 for k in range(4):
                     k1 = (k + 1) % 4; f.append((i * 4 + k, i * 4 + k1, i * 4 + 4 + k1, i * 4 + 4 + k)); L = d.length; uv.append([(u0 + ts[i] * L, per[k]), (u0 + ts[i] * L, per[k + 1]), (u0 + ts[i + 1] * L, per[k + 1]), (u0 + ts[i + 1] * L, per[k])])
-            f += [(3, 2, 1, 0), tuple(n_ * 4 + q for q in range(4))]; uv += [[(0, 0), (0.02, 0), (0.02, w), (0, w)]] * 2
+            for a, q in ((0, (3, 2, 1, 0)), (1, tuple(n_ * 4 + q for q in range(4)))):          # an end that glows has its own face over it
+                if not lit[a]: f.append(q); uv.append([(0, 0), (0.02, 0), (0.02, w), (0, w)])
             c_ = sum(v, Vector()) / len(v); q = f[0]
             if (v[q[1]] - v[q[0]]).cross(v[q[2]] - v[q[0]]).dot(v[q[0]] - c_) < 0:
                 f = [tuple(reversed(q)) for q in f]; uv = [list(reversed(q)) for q in uv]
@@ -69,7 +70,7 @@ def mon_ember_hound(m):
             ax_ = R_ @ V((0, 1, 0)); pc['v'] = [v - ax_ * ((v - p0).dot(ax_) * (1 - w1 / w) * max(0.0, min(1.0, (v - p0).dot(d) / d.length_squared))) for v in pc['v']]
         hb = {'chest': 'edge', 'body': 'edgeB', 'head': 'eyes'}.get(bone, bone)          # at the end these draw back into the wood
         for sb in rim:
-            v, vc, f = [], [], []; k_ = 4
+            v, vc, f = [], [], []; k_ = 3
             for i in range(k_ + 1):
                 t = 0.03 + 0.94 * i / k_; j = max(0.0, 0.45 + 0.55 * math.sin(i * 2.7 + sd * 1.9 + sb + p0[0] * 9)); wd = 0.004 + 0.02 * j; o = p0 + d * t + R_ @ V((warp * (1 - (2 * t - 1) ** 2), 0, 0))
                 v += [o + R_ @ V((th * 0.5 + 0.004, sb * (w * 0.5 - wd), 0)), o + R_ @ V((th * 0.5 + 0.006, sb * (w * 0.5 + 0.002), 0)), o + R_ @ V((th * 0.5 - 0.004 - 0.016 * j, sb * (w * 0.5 + 0.003), 0))]; vc += [heat(0.08), heat(0.3 + 0.3 * j), heat(0.1)]
@@ -95,14 +96,14 @@ def mon_ember_hound(m):
         for s_ in (1, -1):
             m.cone(p + V((s_ * half, 0, 0)), p + V((s_ * (half + 0.016), 0, 0)), r * 0.62, r * 0.5, NAIL, bone, n=5, mat='iron', thr=80)
 
-    def cut(pts, O, X_, Y_, th, col, bone, out, lit=(), jag=(), lw=0.3):
+    def cut(pts, O, X_, Y_, th, col, bone, out, lit=(), jag=(), lw=0.3, back=True):
         """A piece sawn (and broken) out of a board: outline pts (x along the grain X_, y up Y_) at O, its good face toward out.
         lit = the edges still burning, jag = outline points whose wood is charred."""
         X_, Y_ = V(X_).normalized(), V(Y_); Y_ = (Y_ - X_ * X_.dot(Y_)).normalized(); N_ = X_.cross(Y_); N_ = N_ if N_.dot(V(out)) > 0 else -N_; O = V(O); n = len(pts); at = lambda q, z: O + X_ * q[0] + Y_ * q[1] + N_ * z
         v = [at(q, th / 2) for q in pts] + [at(q, -th / 2) for q in pts]; vc = [mix(col(q) if callable(col) else col, CHAR, 0.85 if i in jag else 0.0) for i, q in enumerate(pts)] * 2; vc = vc[:n] + [dark(c, 0.7) for c in vc[n:]]
         tri = [list(t) for t in tessellate_polygon([[V((x, y, 0)) for x, y in pts]])]; f, uv = [], []; u0 = m.rnd.random() * 3; w_ = lambda i: (u0 + pts[i % n][0], pts[i % n][1])
         for t in tri:
-            s_ = (v[t[1]] - v[t[0]]).cross(v[t[2]] - v[t[0]]).dot(N_) > 0; t = t if s_ else t[::-1]; f += [t, [i + n for i in t[::-1]]]; uv += [[w_(i) for i in t], [w_(i) for i in t[::-1]]]
+            s_ = (v[t[1]] - v[t[0]]).cross(v[t[2]] - v[t[0]]).dot(N_) > 0; t = t if s_ else t[::-1]; f += [t, [i + n for i in t[::-1]]][:1 + back]; uv += [[w_(i) for i in t], [w_(i) for i in t[::-1]]][:1 + back]
         c_ = sum(v[:n], Vector()) / n; area = sum(pts[i][0] * pts[(i + 1) % n][1] - pts[(i + 1) % n][0] * pts[i][1] for i in range(n)); fv, ff, fc = [], [], []
         for i in range(n):
             j = (i + 1) % n; q = [i, i + n, j + n, j]
@@ -190,7 +191,7 @@ def mon_ember_hound(m):
         a = math.radians(a); n = V((math.sin(a), 0.2 * math.cos(a), math.cos(a) * 0.9)).normalized(); c0, c1 = V((0, -0.35, 0.93)), h(0, -0.5, 0.985); board(c0 + n * 0.215, c1 + V((n.x * 0.165, n.y * 0.13, n.z * 0.13)), 0.15, 0.03, 'neck', w1=0.115, up=n, col=mix(BLK, WD, (0.9, 0.55, 0.1, 0.1, 0.55, 0.9)[i]), burn=0.55, rim=() if i in (0, 5) else (1,))
     # ---- head: crate boards nailed into a muzzle, a grin of nails, the fire behind it all
     core(m.ell(h(0, -0.62, 0.99), (0.15, 0.15, 0.095), ORANGE, 'throat', fuse=None, mat='fire'), h(0, -0.7, 0.95), (0.2, 0.25, 0.16), 1.0, 0.5)
-    hot(m.box(h(0, -0.8, 0.945), (0.15, 0.27, 0.05), ORANGE, 'throat', mat='fire'), lambda v: heat(0.62 + 0.36 * s01(v.y, -1.05, -0.78)))
+    hot(m.box(h(0, -0.8, 0.945), (0.15, 0.27, 0.05), ORANGE, 'throat', mat='fire'), lambda v: heat(0.14 + 0.8 * s01(v.y, -1.12, -0.82)))
     board(h(0, -0.42, 1.135), h(0, -0.77, 1.085), 0.33, 0.045, 'head', up=(0, -0.15, 1), col=RAW, burn=0.2, big=True, lit=(0, 0))                                   # skull: raw pallet, the lightest wood on it
     pc = board(h(0.0, -0.72, 1.075), h(0, -1.02, 0.995), 0.2, 0.04, 'head', up=(0, -0.26, 1), col=light(RAW, 0.12), burn=0.12, big=True, lit=(0, 0)); pc['vc'] = [mix(c, CHAR, 0.92 * s01(-(v.y + 0.23), 0.93, 1.01)) for v, c in zip(pc['v'], pc['vc'])]      # bridge, charred at the nose
     for x, y in ((0.1, -0.47), (-0.1, -0.47), (0.055, -0.76), (-0.055, -0.76)):
@@ -199,10 +200,11 @@ def mon_ember_hound(m):
         H = lambda x, y, z: h(sx * x, y, z)
         # the cheek: one pale board that split along its grain. Fire in the split, splinters along its lower edge
         ck = H(0.156, -0.42, 1.03); cx = H(0.126, -0.77, 1.0) - ck; cc = lambda q: mix(mix(RAW, WD2, 0.25), mix(WD, CHAR, 0.6), s01(0.09 - q[0], 0.0, 0.09) * 0.9 + 0.35 * s01(-q[1], 0.05, 0.12))
-        cut([(0.0, 0.028), (0.075, 0.022), (0.13, 0.046), (0.2, 0.004), (0.27, 0.018), (0.36, -0.012), (0.36, 0.07), (0.2, 0.092), (0.03, 0.09)], ck, cx, (0, 0, 1), 0.034, cc, 'head', (sx, 0, 0), lit=(0, 1, 2, 3, 4), lw=0.12)
-        cut([(0.0, 0.004), (0.02, -0.055), (0.0, -0.085), (0.07, -0.088), (0.085, -0.125), (0.13, -0.092), (0.19, -0.118), (0.225, -0.085), (0.3, -0.1), (0.36, -0.072), (0.36, -0.038), (0.27, -0.012), (0.2, -0.026), (0.13, 0.014), (0.075, -0.01)], ck + V((sx * 0.004, 0, 0)), cx, (0, 0, 1), 0.034, cc, 'head', (sx, 0, 0), lit=(10, 11, 12, 13), lw=0.12, jag=(2, 4, 6, 8))
+        cut([(0.0, 0.028), (0.075, 0.022), (0.13, 0.046), (0.2, 0.004), (0.27, 0.018), (0.36, -0.012), (0.36, 0.07), (0.2, 0.092), (0.03, 0.09)], ck, cx, (0, 0, 1), 0.034, cc, 'head', (sx, 0, 0), lit=(0, 1, 2, 3, 4), lw=0.12, back=False)
+        cut([(0.0, 0.004), (0.02, -0.055), (0.0, -0.085), (0.07, -0.088), (0.085, -0.125), (0.13, -0.092), (0.19, -0.118), (0.225, -0.085), (0.3, -0.1), (0.36, -0.072), (0.36, -0.038), (0.27, -0.012), (0.2, -0.026), (0.13, 0.014), (0.075, -0.01)], ck + V((sx * 0.004, 0, 0)), cx, (0, 0, 1), 0.034, cc, 'head', (sx, 0, 0), lit=(10, 11, 12, 13), lw=0.12, jag=(2, 4, 6, 8), back=False)
         fb = [ck + V((-sx * 0.012, 0, 0)) + cx.normalized() * a + V((0, 0, b_)) for a, b_ in ((0.01, -0.02), (0.355, -0.045), (0.355, 0.01), (0.13, 0.055), (0.01, 0.04))]; q3 = [0, 1, 2, 3, 4]; raw(m, fb, [q3 if (fb[1] - fb[0]).cross(fb[2] - fb[0]).x * sx > 0 else q3[::-1]], [heat(0.7), heat(0.62), heat(0.66), heat(0.8), heat(0.6)], 'eyes')
-        board(H(0.12, -0.7, 0.985), H(0.078, -1.03, 0.955), 0.092, 0.036, 'head', up=(sx, -0.14, 0.15), col=mix(RAW, WD2, 0.12), burn=0.3, lit=(1, 0))                      # lips
+        L0 = H(0.12, -0.7, 0.985); lx = H(0.078, -1.03, 0.955) - L0; lc = lambda q: mix(mix(RAW, WD2, 0.15), CHAR, max(s01(q[0] + 0.5 * abs(q[1]), 0.235, 0.335), 0.75 * s01(-q[1], 0.012, 0.05), 0.5 * s01(q[0], 0.05, 0.0)))          # lips: charred along the edge the nails are driven into, the front end burnt to splinters
+        cut([(0.0, -0.04), (0.055, -0.05), (0.075, -0.026), (0.1, -0.048), (0.15, -0.052), (0.172, -0.024), (0.195, -0.05), (0.25, -0.046), (0.275, -0.02), (0.352, -0.034), (0.305, -0.008), (0.366, 0.012), (0.318, 0.024), (0.338, 0.046), (0.15, 0.05), (0.0, 0.046)], L0, lx, (0, 0, 1), 0.036, lc, 'head', (sx, -0.14, 0.15), jag=(9, 11, 13), lit=(10, 12), lw=0.12)
         # the sockets are charred, deepest at the lid and fading out into the raw wood; set back in them, coals with a slit burnt through
         ec = H(0.118, -0.792, 1.072); en = V((sx * 0.46, -0.6, 0.72)).normalized(); ER = turn(en, (sx * 0.86, 0.42, 0.2)); ep = lambda x, y, z=0.0: ec + ER @ V((x, y, z)); up_ = 1 if (ER @ V((0, 1, 0))).z > 0 else -1
         EY = ((-0.062, -0.030), (-0.018, -0.036), (0.040, -0.010), (0.066, 0.034), (0.022, 0.026), (-0.03, 0.004)); slit = lambda k, z=0.0: [ep(x * k * 1.4, up_ * y * k * 1.5, z) for x, y in EY]
@@ -229,19 +231,27 @@ def mon_ember_hound(m):
         for y, L_, a, b_, r_ in ((-0.955, 0.1, 0.06, -0.12, 0.017), (-0.9, 0.058, -0.1, 0.1, 0.013), (-0.845, 0.07, 0.08, 0.0, 0.0145), (-0.79, 0.05, 0.0, 0.14, 0.013)):
             nail(H(0.044 + 0.1 * (y + 1.0), y, 0.83 - 0.1 * (y + 0.9)), (sx * a, b_, 1), L_, 'jaw', r=r_, head=False)
     m.plank(h(0, -1.035, 0.985), (0.12, 0.05, 0.075), CHAR, 'head', bevel=0.018, cuts=0)
-    board(h(0, -0.58, 0.865), h(0, -0.98, 0.8), 0.17, 0.038, 'jaw', up=(0, 0.16, -1), col=mix(WD, WD2, 0.4), burn=0.4, big=True, lit=(0, 0)); hot(m.box(h(0, -0.77, 0.853), (0.12, 0.32, 0.02), ORANGE, 'tong', rot=(9, 0, 0), mat='fire'), lambda v: heat(0.45 + 0.5 * s01(v.y, -1.06, -0.8)))
+    pc = board(h(0, -0.58, 0.865), h(0, -0.98, 0.8), 0.17, 0.038, 'jaw', up=(0, 0.16, -1), col=mix(WD, WD2, 0.4), burn=0.4, big=True, lit=(0, 0)); pc['vc'] = [mix(c, CHAR, 0.9 * s01(-(v.y + 0.23), 0.8, 0.97)) for v, c in zip(pc['v'], pc['vc'])]
+    v, vc, f = [], [], []                                            # the mouth: the furnace door open. White at the back, dark red at the lips; the tongue is a charred slat with fire down its split
+    for y, hh in ((-0.57, 0.95), (-0.69, 0.84), (-0.82, 0.62), (-0.975, 0.3)):
+        for x, k in ((-0.062, 0.75), (-0.046, 0.7), (-0.038, 0.03), (-0.008, 0.06), (0.0, 0.95), (0.008, 0.06), (0.038, 0.03), (0.046, 0.7), (0.062, 0.75)): v.append(h(x * (1.1 + 0.8 * (y + 0.57)), y, 0.9 + 0.155 * (y + 0.57) + (0.02 if 0 < abs(x) < 0.04 else 0))); vc.append(heat(hh * k))
+    for i in range(3): f += [[i * 9 + k, i * 9 + k + 1, i * 9 + k + 10, i * 9 + k + 9] for k in range(8)]
+    raw(m, v, f if (v[1] - v[0]).cross(v[10] - v[1]).z > 0 else [q[::-1] for q in f], vc, 'tong')
     for sx in (1, -1):
-        board(h(sx * 0.085, -0.6, 0.885), h(sx * 0.062, -0.95, 0.825), 0.055, 0.03, 'jaw', up=(sx, 0, 0), col=mix(RAW, WD2, 0.4), burn=0.4)
+        L0 = h(sx * 0.085, -0.6, 0.885); lx = h(sx * 0.062, -0.95, 0.825) - L0; lc = lambda q: mix(mix(RAW, WD2, 0.4), CHAR, max(s01(q[0], 0.24, 0.345), 0.7 * s01(q[1], 0.004, 0.03)))
+        cut([(0.0, -0.028), (0.2, -0.03), (0.352, -0.022), (0.315, -0.004), (0.372, 0.014), (0.29, 0.022), (0.265, 0.004), (0.235, 0.03), (0.17, 0.026), (0.15, 0.006), (0.125, 0.03), (0.0, 0.028)], L0, lx, (0, 0, 1), 0.03, lc, 'jaw', (sx, 0, 0), jag=(2, 4))
     # ---- the mane: four tongues of smoke in a row from between the ears to the withers, the tallest over the nape, each rising and
     # swept back to a point, with room to see through between them. Alight only at the root
     for i, (p, L_, r_, bn) in enumerate(MANE):
         p = V(p); k = 1 if p.x >= 0 else -1; q = lambda x, y, z: p + V((k * x, y * L_, z * L_))
-        wisp(m, [p - V((0, 0, 0.05)), q(0.0, 0.06, 0.2), q(0.04, 0.2, 0.42), q(0.06, 0.42, 0.62), q(0.0, 0.68, 0.8), q(0.05, 0.98, 0.98)], r_, ['m%d' % i] * 6, n=max(6, int(4 + 9 * L_)), k=0.9)
-        if i < 4: tongue(m, p - V((0, 0.02, 0.05)), (p.x * 1.5, 0.45, 1.0), 0.13 + 0.6 * r_, 0.05, 'm%d' % i, side=(k, 0.2, 0), curl=0.3, n=4, st=4)
+        wisp(m, [p - V((k * 0.03, 0, 0.03)), q(0.1, 0.16, 0.06), q(0.17, 0.42, 0.18), q(0.2, 0.7, 0.36), q(0.2, 0.95, 0.56)] if i > 2 else [p - V((0, 0, 0.05)), q(0.0, 0.08, 0.16), q(0.03, 0.24, 0.35), q(0.05, 0.48, 0.54), q(0.0, 0.76, 0.72), q(0.05, 1.05, 0.9)], r_, ['m%d' % i] * (5 if i > 2 else 6), n=max(7, int(5 + 9 * L_)), k=0.9, end=0.82 if i > 2 else 1.0)
+        if i < 3: tongue(m, p - V((0, 0.02, 0.05)), (p.x * 1.5, 0.45, 1.0), 0.13 + 0.6 * r_, 0.05, 'm%d' % i, side=(k, 0.2, 0), curl=0.3, n=4, st=4)
     # the tail ends in one more, off the flame at the end of the lath
     wisp(m, [(0, 0.9, 0.96), (0.03, 1.02, 1.07), (-0.04, 1.14, 1.2), (0.05, 1.28, 1.34), (-0.02, 1.4, 1.5), (0.05, 1.48, 1.64)], 0.1, ['tail3'] * 6, n=10, k=0.9)
     # and the last of it, when it is dead: one thread off the coal
     wisp(m, [(0, -0.05, 0.92), (0.04, -0.03, 1.12), (-0.03, 0.0, 1.32), (0.05, 0.04, 1.54), (0.0, 0.08, 1.75)], 0.1, ['last'] * 5, n=9, root=0.24, k=0.9)
+    m.bone('emb', (0, -0.12, 0.8), 'chest')                                # what is knocked out of its ribs
+    for x, y, z, r_ in ((0.36, -0.2, 0.86, 0.24), (-0.36, -0.2, 0.86, 0.24), (0.3, 0.12, 0.98, 0.17), (-0.3, 0.12, 0.98, 0.17)): puff(m, (x, y, z), (0, 0, 1), r_, 'emb', 0.9, 1.0, k=0.9)
     m.bone('spit', h(0, -0.95, 0.89), 'head')                          # what flies when the nails meet
     for x, r_ in ((0.075, 0.2), (-0.075, 0.24)): puff(m, h(x, -0.96, 0.89), (0, 0, 1), r_, 'spit', 0.9, 1.0, k=0.9)
     board((0, 0.56, 0.84), (0, 0.82, 0.915), 0.09, 0.036, 'tail1', up=(0, -0.3, 1), col=WD, burn=0.4); board((0, 0.79, 0.895), (0, 0.97, 1.01), 0.065, 0.03, 'tail2', up=(0, -0.6, 0.8), col=WD, burn=0.95, lit=(0, 0))
@@ -254,12 +264,12 @@ def mon_ember_hound(m):
     for i in range(3):
         m.spring('tail%d' % (i + 1), V(TL[i + 1]) * k_, f=2.3, damp=0.3, limit=45)
     for i, (p, L_, r_, bn) in enumerate(MANE):
-        m.spring('m%d' % i, (V(p) + V((0, 0.4, 0.5)) * L_) * k_, f=2.6 - 0.8 * L_, damp=0.32, limit=26, gain=0.8)
+        m.spring('m%d' % i, (V(p) + (V((0, 0.6, 0.3)) if i > 2 else V((0, 0.45, 0.45))) * L_) * k_, f=2.6 - 0.8 * L_, damp=0.32, limit=26, gain=0.8)
     for b, sx in (('earL', 1), ('earR', -1)):
         m.spring(b, h(sx * 0.3, -0.45, 1.36) * k_, f=7, damp=0.25, limit=30, gain=0.6)
     FA, HA = (0.09 * k_, 0.1 * k_), (0.12 * k_, 0.27 * k_)
     MN = ('m0', 'm1', 'm2', 'm3', 'm4'); mn = lambda f: {b: f(i) for i, b in enumerate(MN)}
-    puffs = lambda t, k=1.0: {**mn(lambda i: P(rot=(4 * sn(t * 2, -0.12 * i) * k, 5 * sn(t, 0.2 * i) * k, 0), s=(1, 1, 1 + 0.07 * k * sn(t * 3, -0.17 * i)))), 'tail3': P(s=1 + 0.08 * k * sn(t * 3)), 'last': P(s=0.02), 'spit': P(s=0.02)}
+    puffs = lambda t, k=1.0: {**mn(lambda i: P(rot=(4 * sn(t * 2, -0.12 * i) * k, 5 * sn(t, 0.2 * i) * k, 0), s=(1, 1, 1 + 0.07 * k * sn(t * 3, -0.17 * i)))), 'tail3': P(s=1 + 0.08 * k * sn(t * 3)), 'last': P(s=0.02), 'emb': P(s=0.02), 'spit': P(s=0.02)}
     blaze = lambda t, k=1.0, f=3: {'fire': P(s=(1, 1, 1 + 0.16 * k * sn(t * f))), 'fireB': P(s=(1, 1, 1 + 0.18 * k * sn(t * f, 0.35)))}
 
     def idle(t):            # head low, ribs opening and closing like a bellows, then a look up
@@ -274,7 +284,7 @@ def mon_ember_hound(m):
         g = merge(gait(t, F, 0.3, 0.6, 0.22, arm=FA), gait(t, H_, 0.3, 0.6, 0.2, arm=HA))
         return merge(g, {'body': P(loc=(0, 0.03 * k, 0.0 + 0.055 * air), rot=(-12 * k, 0, 2 * sn(t))), 'chest': P(rot=(20 * k, 0, 0)), 'neck': P(rot=(-10 - 10 * k, 0, 0)), 'head': P(rot=(13 - 4 * k, 0, 3 * sn(t))),
                          'jaw': P(rot=(14 + 10 * sn(t), 0, 0)), 'earL': P(rot=(-30, -20, 0)), 'earR': P(rot=(-30, 20, 0)), 'tail1': P(rot=(10 + 12 * k, 0, 0)),
-                         **mn(lambda i: P(rot=(-15 - 7 * sn(t, 0.12 - 0.08 * i), 4 * sn(t, 0.2 * i), 0), s=(1, 1.08, 1))), 'last': P(s=0.02), 'spit': P(s=0.02), 'fire': P(rot=(-26, 0, 0), s=(1, 1.1, 1.0 + 0.1 * k)), 'fireB': P(rot=(-26, 0, 0))})
+                         **mn(lambda i: P(rot=(-15 - 7 * sn(t, 0.12 - 0.08 * i), 4 * sn(t, 0.2 * i), 0), s=(1, 1.08, 1))), 'last': P(s=0.02), 'emb': P(s=0.02), 'spit': P(s=0.02), 'fire': P(rot=(-26, 0, 0), s=(1, 1.1, 1.0 + 0.1 * k)), 'fireB': P(rot=(-26, 0, 0))})
     m.clip('move', 0.46, move, True)
 
     def attack(t):          # crouch, pounce with both front paws off the floor and the mouth wide open, snap, worry it, step back
@@ -282,21 +292,22 @@ def mon_ember_hound(m):
         w6 = sn((t - 0.46) * 5.6)                                 # jaws shut on it, and then it tears: left, right, left
         return {'body': P(loc=(0.03 * w6 * sh, 0.1 * c - 0.44 * k, -0.13 * c + 0.07 * fly - 0.03 * bite), rot=(3 * c - 21 * fly + 1 * bite, 0, 0)), 'chest': P(rot=(5 * c - 11 * fly + 3 * bite, 0, 12 * w6 * sh), s=(1 + 0.07 * c, 1, 1 + 0.04 * c)), 'neck': P(rot=(-12 * c + 8 * fly - 7 * bite - 9 * sh, 0, 22 * w6 * sh)),
                 'head': P(rot=(-8 * c - 10 * op + 6 * bite, 24 * w6 * sh, 24 * sn((t - 0.43) * 5.6) * sh)), 'jaw': P(rot=(50 * op - 5 * bite, 0, 0)), 'spit': P(rot=(0, 0, 0), s=max(0.02, 1.25 * bump(t, 0.43, 0.49, 0.72))), 'throat': P(s=1 + 0.1 * op),
-                'earL': P(rot=(-42 * max(c, k), 0, 0)), 'earR': P(rot=(-42 * max(c, k), 0, 0)), 'tail1': P(rot=(18 * c - 20 * k, 0, 0)), **mn(lambda i: P(rot=(18 * c - 14 * fly, 0, 0), s=1 + 0.16 * c)), 'last': P(s=0.02), 'fire': P(s=(1 + 0.15 * c, 1, 1 + 0.5 * c + 0.3 * bite)), 'fireB': P(s=(1, 1, 1 + 0.5 * k)), 'coal': P(s=1 + 0.05 * c),
+                'earL': P(rot=(-42 * max(c, k), 0, 0)), 'earR': P(rot=(-42 * max(c, k), 0, 0)), 'tail1': P(rot=(18 * c - 20 * k, 0, 0)), **mn(lambda i: P(rot=(18 * c - 14 * fly, 0, 0), s=1 + 0.16 * c)), 'last': P(s=0.02), 'emb': P(s=0.02), 'fire': P(s=(1 + 0.15 * c, 1, 1 + 0.5 * c + 0.3 * bite)), 'fireB': P(s=(1, 1, 1 + 0.5 * k)), 'coal': P(s=1 + 0.05 * c),
                 '#legFL': P(loc=(0.02 * k, 0.03 * c - 0.42 * k, 0.42 * fly + 0.05 * hop), rot=(52 * fly, 0, 0)), '#legFR': P(loc=(-0.02 * k, 0.03 * c - 0.33 * k, 0.32 * bump(t, 0.2, 0.32, 0.44) + 0.05 * bump(t, 0.74, 0.86, 0.99)), rot=(46 * fly, 0, 0)),
                 '#legBL': P(rot=(30 * k, 0, 0), loc=(0, -0.09 * k, 0.045 * k)), '#legBR': P(rot=(24 * k, 0, 0), loc=(0, -0.075 * k, 0.035 * k))}
     m.clip('attack', 0.62, attack, False)
 
     def hit(t):
         k = snap(t, 0.0, 0.16) * (1 - seg(t, 0.3, 1.0))
-        return {'body': P(loc=(0.02 * k, 0.09 * k, -0.05 * k), rot=(-6 * k, 5 * k, 6 * k)), 'chest': P(rot=(-5 * k, 0, 7 * k), s=(1 + 0.12 * k, 1, 1 - 0.06 * k)), 'neck': P(rot=(-14 * k, 0, 14 * k)), 'head': P(rot=(-14 * k, 10 * k, 16 * k)), 'jaw': P(rot=(30 * k, 0, 0)),
-                'earL': P(rot=(-45 * k, 0, 0)), 'earR': P(rot=(-45 * k, 0, 0)), 'tail1': P(rot=(-26 * k, 0, 0)), **mn(lambda i: P(rot=(20 * k, 0, 10 * k))), 'last': P(s=0.02), 'spit': P(s=0.02), 'fire': P(s=(1.2 * k + 1 - k, 1, 1 - 0.55 * k)), '#legFL': P(loc=(0, 0.02 * k, 0.07 * k), rot=(24 * k, 0, 0))}
+        jw = snap(t, 0.0, 0.1) * (1 - 0.55 * snap(t, 0.14, 0.26)) * (1 - seg(t, 0.4, 1.0))                                                          # it yelps, and the jaw snaps half shut on it
+        return {'body': P(loc=(0.02 * k, 0.09 * k, -0.05 * k), rot=(-5 * k, 2 * k, 5 * k)), 'chest': P(rot=(-3 * k, 0, 6 * k), s=(1 + 0.12 * k, 1, 1 - 0.06 * k)), 'neck': P(rot=(-4 * k, -6 * k, 12 * k)), 'head': P(rot=(3 * k, -17 * k, 14 * k)), 'jaw': P(rot=(30 * jw, 0, 0)),
+                'earL': P(rot=(-58 * k, -10 * k, 0)), 'earR': P(rot=(-58 * k, 10 * k, 0)), 'tail1': P(rot=(-26 * k, 0, 0)), **mn(lambda i: P(rot=(20 * k, 0, 10 * k))), 'last': P(s=0.02), 'emb': P(s=max(0.02, 1.25 * bump(t, 0.02, 0.2, 0.8))), 'spit': P(s=0.02), 'fire': P(s=(1.2 * k + 1 - k, 1, 1 - 0.55 * k)), '#legFL': P(loc=(0, 0.02 * k, 0.07 * k), rot=(24 * k, 0, 0))}
     m.clip('hit', 0.36, hit, False)
 
     def howl(t):            # Pack Howl: only from the shoulders up, js/monanim.js lays it over whatever the legs are doing
         k = pulse(t, 0.0, 0.2, 0.74, 1.0); q = sn(t * 9) * pulse(t, 0.2, 0.3, 0.65, 0.8)
         return {'neck': P(rot=(-34 * k, 0, 2 * q)), 'head': P(rot=(-30 * k + 1.5 * q, 0, 3 * q)), 'jaw': P(rot=(4 + 30 * k + 2 * q, 0, 0)), 'throat': P(s=1 + 0.12 * k), 'earL': P(rot=(-38 * k, 0, 0)), 'earR': P(rot=(-38 * k, 0, 0)), 'spit': P(s=0.02),
-                **mn(lambda i: P(rot=(-10 * k, 0, 0), s=(1 + 0.25 * k, 1 + 0.25 * k, 1 + 0.45 * k))), 'fire': P(s=(1 + 0.2 * k, 1, 1 + 0.9 * k)), 'fireB': P(s=(1, 1, 1 + 0.9 * k)), 'last': P(s=0.02)}
+                **mn(lambda i: P(rot=(-10 * k, 0, 0), s=(1 + 0.25 * k, 1 + 0.25 * k, 1 + 0.45 * k))), 'fire': P(s=(1 + 0.2 * k, 1, 1 + 0.9 * k)), 'fireB': P(s=(1, 1, 1 + 0.9 * k)), 'last': P(s=0.02), 'emb': P(s=0.02)}
     m.clip('buff', 0.95, howl, False)
 
     # death: the nails let go. It bursts, the boards fall flat where they fall, the fire in it sinks to dull embers and the smoke leaves
@@ -311,7 +322,7 @@ def mon_ember_hound(m):
         'tail1': ((0.02, 0.72, 0.06), (-30, 0, 24), 0.08)}, dur=1.25, wobble='chest', extra=lambda t: {
         **{'#' + nm: P(s=(1 - seg(t, 0.08, 0.16), 1, 1)) for nm in ('legFL', 'legFR', 'legBL', 'legBR')}, 'earL': P(rot=(-50 * seg(t, 0.3, 0.6), 0, 0)), 'earR': P(rot=(-20 * seg(t, 0.3, 0.6), 40 * seg(t, 0.3, 0.6), 0)),
         'lid': P(loc=(0.03 * seg(t, 0.4, 0.7) ** 2, 0, -0.2 * seg(t, 0.4, 0.7) ** 2), rot=(5 * seg(t, 0.4, 0.7), -9 * seg(t, 0.4, 0.7), 8 * seg(t, 0.4, 0.7))), 'coal': P(s=(1 + 0.25 * bump(t, 0.0, 0.1, 0.25)) * max(0.02, q_(t, 0.35, 0.8))), 'coalB': P(s=max(0.02, q_(t, 0.3, 0.75))), 'ash': P(s=max(0.02, s01(t, 0.1, 0.4))), 'ashB': P(s=max(0.02, s01(t, 0.1, 0.4))),
-        **{k_: P(s=1 - 0.45 * s01(t, 0.4, 0.8)) for k_ in ('legFLk', 'legFRk', 'legBLk', 'legBRk')}, 'throat': P(s=max(0.02, q_(t, 0.4, 0.8))), 'eyes': P(s=max(0.02, q_(t, 0.4, 0.55))), 'spit': P(s=0.02), 'edge': P(s=1 - 0.09 * s01(t, 0.55, 0.95)), 'edgeB': P(s=1 - 0.12 * s01(t, 0.55, 0.95)), 'fire': P(s=(1 + 0.5 * bump(t, 0.02, 0.14, 0.4)) * max(0.02, q_(t, 0.4, 0.9))), 'fireB': P(s=max(0.02, q_(t, 0.25, 0.55))), 'tong': P(s=1 - 0.3 * s01(t, 0.5, 0.8)), 'tail3': P(s=max(0.02, q_(t, 0.3, 0.9))),
+        **{k_: P(s=1 - 0.45 * s01(t, 0.4, 0.8)) for k_ in ('legFLk', 'legFRk', 'legBLk', 'legBRk')}, 'throat': P(s=max(0.02, q_(t, 0.4, 0.8))), 'eyes': P(s=max(0.02, q_(t, 0.4, 0.55))), 'spit': P(s=0.02), 'emb': P(s=max(0.02, 1.5 * bump(t, 0.02, 0.12, 0.36))), 'edge': P(s=1 - 0.09 * s01(t, 0.55, 0.95)), 'edgeB': P(s=1 - 0.12 * s01(t, 0.55, 0.95)), 'fire': P(s=(1 + 0.5 * bump(t, 0.02, 0.14, 0.4)) * max(0.02, q_(t, 0.4, 0.9))), 'fireB': P(s=max(0.02, q_(t, 0.25, 0.55))), 'tong': P(s=1 - 0.3 * s01(t, 0.5, 0.8)), 'tail3': P(s=max(0.02, q_(t, 0.3, 0.9))),
         # each plume draws down into its own root while the body is still in the air; one thread of smoke comes off the coal and goes
         **mn(lambda i: P(rot=(-14 * s01(t, 0.1, 0.4), 0, 0), s=max(0.02, 1 - s01(t, 0.08 + 0.02 * i, 0.32 + 0.025 * i)))), 'last': P(rot=(-4, -32, 0), s=(max(0.02, bump(t, 0.4, 0.6, 0.82)),) * 2 + (max(0.02, bump(t, 0.38, 0.64, 0.82)),))})
     
