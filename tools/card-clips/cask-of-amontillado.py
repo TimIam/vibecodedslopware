@@ -51,8 +51,8 @@ for p in video.encode():
 out.close()
 
 still = Image.new("RGB", SIZE)
-still.paste(half("sonnet", 54.1, 0.40), (0, 0))
-still.paste(half("opus", 79.8, 0.46), (SIZE[0] // 2, 0))
+still.paste(half("sonnet", 36.83, 0.45), (0, 0))
+still.paste(half("opus", 104.9, 0.50), (SIZE[0] // 2, 0))
 ImageDraw.Draw(still).line((320, 0, 320, 360), fill=(244, 234, 216), width=4)
 label(label(still, NAMES["sonnet"]), NAMES["opus"], 334)
 still.save(root / "cards" / "cask-of-amontillado.jpg", quality=80, optimize=True, progressive=True)
