@@ -215,7 +215,7 @@ def bracket(m, p, out, R_, D, bone, seed=1, th=0.07, cup=0.1, nu=18, tilt=0.38, 
     for i in range(nu):
         a = math.tau * i / nu; ca, sa = math.cos(a), math.sin(a); wob = 1 + 0.07 * math.sin(a * 3 + ph) + 0.04 * math.sin(a * 5 + ph * 2)
         for r, h, c in rows:
-            q = r * (1 + (wob - 1) * r); x = sa * R_ * q * (1 + 0.12 * max(0, ca)); y = D * q * ((0.84 + 0.2 * sa * sa) * ca + 0.12 * abs(sa) if ca > 0 else 0.45 * ca + 0.12 * abs(sa)) + D * 0.3 * r
+            q = r * (1 + (wob - 1) * r); x = sa * R_ * q * (1 + 0.12 * max(0, ca)); kb = float(sstep(np.array(ca), -0.8, 0.8)); y = D * q * ((0.45 + 0.42 * kb) * ca + 0.2 * sa * sa) + D * 0.3 * r
             z = cup * D * r * r * (0.4 + 0.6 * ca) + 0.075 * R_ * math.sin(a * 3 + ph) * r ** 3 + h * th * (1.25 - 0.45 * r)
             v.append(p + side * x + out * (y - 0.05) + up * z); cs.append(dark(c, 0.84 + 0.26 * abs(math.sin(i * 2.4 + seed + r * 5)) if h > -0.45 else 1.08 if i % 2 else 0.74))
     skip = {(i, j) for i in range(nu) for j in range(k - 1) if math.cos(math.tau * (i + 0.5) / nu) < -0.6}      # what is deep in the wood is not made
@@ -287,7 +287,7 @@ def mon_deep_glowbat(m):
         m.sculpt(g, s_bulge(H(sx * 0.082, -0.235, 1.475), 0.085, -0.04)); m.paint(H(sx * 0.082, -0.235, 1.472), 0.11, INK, 0.95, 0.7, group=g)
     # the coat: few, fat locks, each with a body of its own: a mane swept back from the brow, cheeks flung out, a bib, a mantle over the wing roots
     mane = lambda p, a=HC: p.z > a.z + 0.13 and p.y > a.y - 0.13
-    tufts(m, 'fuzz', 17, 0.2, 0.062, lambda p, n: V((0.7 * n.x, 1.0, 0.25)), lambda p, n: float(mane(p)), dark(LILAC, 0.62), FROST, lift=0.42, curl=0.45, spacing=0.078, seed=11)
+    tufts(m, 'fuzz', 17, 0.2, 0.062, lambda p, n: V((0.7 * n.x, 1.0, 0.25)), lambda p, n: float(mane(p)), dark(LILAC, 0.55), mix(LILAC, FROST, 0.6), lift=0.34, curl=0.65, spacing=0.078, seed=11)
     tufts(m, 'fuzz', 18, 0.22, 0.062, lambda p, n: V((1.0 * n.x, 0.55, -0.35)), lambda p, n: float(HC.y - 0.12 < p.y < HC.y + 0.16 and HC.z - 0.17 < p.z < HC.z + 0.16 and abs(p.x) > 0.15), SHADE, FROST, lift=0.4, curl=0.35, spacing=0.08, seed=8)
     tufts(m, 'fuzz', 15, 0.2, 0.06, lambda p, n: V((0.25 * n.x, 0.1, -1.0)), lambda p, n: float(p.y < 0.06 and 1.02 < p.z < HC.z - 0.17 and n.y < 0.2), SHADE, FROST, lift=0.32, curl=0.35, droop=(0, -0.5, -0.8), spacing=0.082, seed=5)
     tufts(m, 'fuzz', 24, 0.24, 0.07, lambda p, n: V((0.9 * n.x, 0.8, 0.05)), lambda p, n: float(0.02 < p.y < 0.42 and p.z > 1.3 and n.z > 0.1), SHADE, LILAC, lift=0.4, curl=0.35, spacing=0.078, seed=15)
@@ -318,7 +318,7 @@ def mon_deep_glowbat(m):
             for k in range(5):
                 a = math.tau * k / 5; v.append(p + G_ @ V((r * math.cos(a), r * math.sin(a), 0))); cs.append(mix(C('#a05878'), C('#ffdcd0'), min(1, LIP[i][1] * 1.3) * (0.75 + 0.25 * math.sin(a))))
         raw(m, v, [[i * 5 + k, i * 5 + (k + 1) % 5, i * 5 + 5 + (k + 1) % 5, i * 5 + 5 + k] for i in range(len(LP) - 1) for k in range(5)], cs, e, SKINM, out=lambda c, LP=LP: c - min(((a_ + b_) / 2 for a_, b_ in zip(LP, LP[1:])), key=lambda q: (q - c).length), aok=0.3)
-    tufts(m, 'fuzz', 8, 0.15, 0.05, lambda p, n: V((0.5 * n.x, -0.25, 1.0)), None, dark(LILAC, 0.6), FROST, lift=0.55, curl=0.0, seed=12, at=[H(sx * x, y, 1.6) for sx in (1, -1) for x, y in ((0.05, -0.06), (0.1, -0.1), (0.15, -0.07), (0.12, 0.02))])      # fur round their roots
+    tufts(m, 'fuzz', 8, 0.15, 0.05, lambda p, n: V((0.6 * n.x, 0.8, 0.5)), None, SHADE, mix(LILAC, FROST, 0.4), lift=0.4, curl=0.7, seed=12, at=[H(sx * x, y, 1.6) for sx in (1, -1) for x, y in ((0.05, -0.06), (0.1, -0.1), (0.15, -0.07), (0.12, 0.02))])      # fur round their roots
     # ---- wings
     # half a toadstool each: domed, the rim rolled down, and past the rim the ends of the gills, alight
     A0, A1 = rad(-46), rad(80); FR = [0.56, 0.92, 0.88, 0.75, 0.5]; NU = 28; S = V((0.09, 0.03, 1.4))
@@ -998,7 +998,7 @@ def mon_deep_sporeling(m):
     # throws its whole hat at you, face first, mouth open
     WIND = {'body': T(0, 0.1, -0.07, -24, 0, 0), 'cap': T(0, 0, -0.05, -22, 0, 0), 'tip': R(18, 0, 0), 'jaw': R(16, 0, 0), 'armL': R(30, -60, 0), 'armR': R(30, 60, 0)}
     HIT = {'body': T(0, -0.3, -0.03, 18, 0, 0), 'cap': T(0, 0.03, 0.06, -44, 0, 0), 'tip': R(-34, 0, 0), 'jaw': R(26, 0, 0), 'eyes': P(s=1.1), 'armL': R(70, -20, 0), 'armR': R(70, 20, 0), '@L': T(0, -0.08, 0), '@R': T(0, 0.06, 0, 22)}
-    SPLAT = {**HIT, 'body': T(0, -0.33, -0.07, 20, 0, 0), 'cap': P((0, 0.0, -0.045), (-38, 0, 0), (1.2, 1.2, 0.72)), 'tip': R(34, 0, 0)}      # the blow itself: the hat squashed flat behind the face, everything on it flying
+    SPLAT = {**HIT, 'body': T(0, -0.33, -0.07, 20, 0, 0), 'cap': P((0, 0.03, -0.02), (-52, 0, 0), (1.2, 1.2, 0.72)), 'tip': R(34, 0, 0)}      # the blow itself: the hat squashed flat behind the face, everything on it flying
     m.clip('attack', 0.6, lambda t: legs(m, merge(seq(t, [(0, {}), (0.3, WIND, 'o'), (0.43, HIT, 'I'), (0.52, SPLAT, 'o'), (0.68, {**HIT, 'body': T(0, -0.24, -0.05, 14, 0, 0), 'cap': T(0, 0.02, 0.05, -30, 0, 0), 'tip': R(-10, 0, 0)}, 'o'), (1, {})]), fling(pulse_(t, 0.4, 0.5, 0.58, 0.8)), lights(t, 2 * bump(t, 0.5, 0.75, 1.05)))), False)
     # spore puff: puffs up, shakes its hat, the lights blaze
     CH = {'body': P((0, 0, 0.0), (-8, 0, 0), (1.1, 1.1, 1.04)), 'cap': T(0, 0, 0.03, -14, 0, 0), 'jaw': R(8, 0, 0), 'armL': R(-30, -80, 0), 'armR': R(-30, 80, 0)}
