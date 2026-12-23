@@ -101,20 +101,21 @@ def sweep(m, pts, wh, col, bone, fuse=None, mat=B_, n=8, up=(0, 0, 1), sub=3, sh
 def lick(m, pts, r, bones, root='flame', n=9, seed=0.0, hot=1.0, wrap=1.55, body=0.92, start=0.0):
     """One tongue of soul fire: a fat round teardrop swept up an S. Near white where it leaves the coals, violet through the
     middle, and at the tip there is nothing left of it. A wider, thinner one goes round it. bones = (lower, upper)."""
-    L = sum((V(b_) - V(a)).length for a, b_ in zip(pts, pts[1:])); P_ = _resample([V(p) for p in pts], L / 9.4); N_ = len(P_)
+    L = sum((V(b_) - V(a)).length for a, b_ in zip(pts, pts[1:])); P_ = _resample([V(p) for p in pts], L / (14.4 if wrap else 8.4)); N_ = len(P_)
 
     def wt(t):
         a = max(0.0, min(1.0, (t - 0.06) / 0.24)); b_ = max(0.0, min(1.0, (t - 0.36) / 0.44)); q = {root: 1 - a}
         for bn, k in ((bones[0], a * (1 - b_)), (bones[1], a * b_)):
             q[bn] = q.get(bn, 0) + k
         return q
-    fat = lambda t: 0.5 + 0.5 * math.sin(math.pi * 0.5 * min(1, t / 0.3)) if t < 0.3 else max(0.03, math.cos(math.pi * 0.5 * ((t - 0.3) / 0.7)) ** 0.85)
+    fat = lambda t: 0.5 + 0.5 * math.sin(math.pi * 0.5 * min(1, t / 0.3)) if t < 0.3 else max(0.05, math.cos(math.pi * 0.5 * ((t - 0.3) / 0.7)) ** (0.85 if wrap else 0.62))      # the small ones are drops, round at both ends
+    streak = lambda t, x, y: 0.2 * t ** 0.5 * (0.5 + 0.5 * math.sin(math.atan2(y, x) * 3 + t * 9 + seed * 3)) ** 2      # darker runs winding up it: this is what makes it fire and not jelly
     ez = lambda t, a, b_: (lambda k: k * k * (3 - 2 * k))(max(0.0, min(1.0, (t - a) / (b_ - a))))
-    for k_, al, heat, nn in ((1.0, lambda t: body * (1 - ez(t, 0.5, 1.0)), lambda t: hot * (1 - ez(t, start + 0.02, start + 0.5)), n), (wrap, lambda t: 0.36 * ez(t, 0.0, 0.15) * (1 - ez(t, 0.35, 1.0)), lambda t: 0.45 * (1 - t), 7)):
+    for k_, al, heat, nn in ((1.0, lambda t: body * (1 - ez(t, 0.66, 1.02)), lambda t: 0.22 + (hot - 0.22) * (1 - ez(t, start, start + 0.8)), n), (wrap, lambda t: 0.4 * ez(t, 0.12, 0.5) * (1 - ez(t, 0.45, 1.0)), lambda t: 0.45 * (1 - t), 7)):
         if k_ == wrap and not wrap:
             continue
         with m.st(tint=0.0):
-            sweep(m, P_, [(r * k_ * fat(i / (N_ - 1)), r * 0.8 * k_ * fat(i / (N_ - 1))) for i in range(N_)], (0.5, 0.5, 1.0), root, None, 'soulfade', nn, up=(math.cos(seed), math.sin(seed), 0.15), sub=1, vc=lambda t, x, y, p, al=al, heat=heat: (heat(t), al(t), 1.0), w=lambda t, p: wt(t))
+            sweep(m, P_, [(r * k_ * fat(i / (N_ - 1)), r * 0.8 * k_ * fat(i / (N_ - 1))) for i in range(N_)], (0.5, 0.5, 1.0), root, None, 'soulfade', nn, up=(math.cos(seed), math.sin(seed), 0.15), sub=1, vc=lambda t, x, y, p, al=al, heat=heat: (max(0.0, heat(t) - streak(t, x, y)), al(t), 1.0), w=lambda t, p: wt(t))
 
 
 def soul_eye(m, c, r, d, bone, n=14):
@@ -319,15 +320,15 @@ def mon_pantry_skeleton(m):
     for sx, rr in ((1, 0.042), (-1, 0.03)):
         soul_eye(m, Hc + V((sx * 0.076, -0.098, 0.022)), rr * 1.1, (sx * 0.12, -1, 0.05), 'eyes')
     # ---- the hat: a tin of beans, opened badly, its lid still on by a thread
-    Rh = Euler((rad(-16), rad(11), 0)).to_matrix(); ax = Rh @ V((0, 0, 1)); h0 = Hc + V((-0.02, 0.05, 0.165)); hr, hh = 0.142, 0.2
-    m.lathe([(0, 0), (hr * 0.95, 0), (hr * 1.04, 0.014), (hr * 0.97, 0.03), (hr * 0.97, hh - 0.03), (hr * 1.04, hh - 0.012), (hr * 0.98, hh), (hr * 0.88, hh - 0.012), (hr * 0.86, hh * 0.72), (0, hh * 0.72)], STL, 'head', base=h0, axis=ax, n=14, mat=FE, thr=45)
-    m.lathe([(hr * 0.96, 0.034), (hr * 1.02, 0.036), (hr * 1.02, hh - 0.036), (hr * 0.96, hh - 0.034)], RED2, 'head', base=h0, axis=ax, n=14, mat=PA, thr=45)
-    m.lathe([(hr * 0.99, 0.075), (hr * 1.05, 0.077), (hr * 1.05, 0.128), (hr * 0.99, 0.13)], CREAM, 'head', base=h0, axis=ax, n=14, mat=PA, thr=45)
-    f = Rh @ V((0, -1, 0)); rivet(m, h0 + ax * 0.102 + f * hr * 1.02, f, 0.05, GRN, 'head', mat=PA, h=0.25, k=8)
+    Rh = Euler((rad(-16), rad(11), 0)).to_matrix(); ax = Rh @ V((0, 0, 1)); h0 = Hc + V((-0.02, 0.05, 0.165)); hr, hh = 0.142, 0.2; m.bone('hat', h0, 'head')
+    m.lathe([(0, 0), (hr * 0.95, 0), (hr * 1.04, 0.014), (hr * 0.97, 0.03), (hr * 0.97, hh - 0.03), (hr * 1.04, hh - 0.012), (hr * 0.98, hh), (hr * 0.88, hh - 0.012), (hr * 0.86, hh * 0.72), (0, hh * 0.72)], STL, 'hat', base=h0, axis=ax, n=14, mat=FE, thr=45)
+    m.lathe([(hr * 0.96, 0.034), (hr * 1.02, 0.036), (hr * 1.02, hh - 0.036), (hr * 0.96, hh - 0.034)], RED2, 'hat', base=h0, axis=ax, n=14, mat=PA, thr=45)
+    m.lathe([(hr * 0.99, 0.075), (hr * 1.05, 0.077), (hr * 1.05, 0.128), (hr * 0.99, 0.13)], CREAM, 'hat', base=h0, axis=ax, n=14, mat=PA, thr=45)
+    f = Rh @ V((0, -1, 0)); rivet(m, h0 + ax * 0.102 + f * hr * 1.02, f, 0.05, GRN, 'hat', mat=PA, h=0.25, k=8)
     rnd = random.Random(3)
     for i in range(7):
-        a, q = rnd.uniform(0, math.tau), rnd.uniform(0.02, 0.095); rivet(m, h0 + Rh @ V((q * math.cos(a), q * math.sin(a), hh * 0.73)), ax + V((rnd.uniform(-0.3, 0.3), rnd.uniform(-0.3, 0.3), 0)), 0.034, C('#d8601c'), 'head', mat=B_, h=0.9, k=6)
-    hinge = h0 + Rh @ V((0.02, hr * 0.98, hh)); m.bone('lid', hinge, 'head')
+        a, q = rnd.uniform(0, math.tau), rnd.uniform(0.02, 0.095); rivet(m, h0 + Rh @ V((q * math.cos(a), q * math.sin(a), hh * 0.73)), ax + V((rnd.uniform(-0.3, 0.3), rnd.uniform(-0.3, 0.3), 0)), 0.034, C('#d8601c'), 'hat', mat=B_, h=0.9, k=6)
+    hinge = h0 + Rh @ V((0.02, hr * 0.98, hh)); m.bone('lid', hinge, 'hat')
     La = (Rh @ Euler((rad(-68), 0, 0)).to_matrix()); q = lambda x, y, z: hinge + La @ V((x, y, z))
     m.fin([q(hr * 0.98 * (1 + (0.09 if i % 2 else -0.05)) * math.cos(math.tau * i / 26), -hr * 0.95 + hr * 0.98 * (1 + (0.09 if i % 2 else -0.05)) * math.sin(math.tau * i / 26), 0) for i in range(26)], 0.01, STL, 'lid', mat=FE)
     m.torus(q(0, -hr * 0.95, 0), hr * 0.62, 0.008, STLD, 'lid', rot=La.to_4x4(), mat=FE, n=14, m=4)
@@ -378,9 +379,11 @@ def mon_pantry_skeleton(m):
         m.tube([kn.lerp(an, 0.12) + V((0, -0.045, 0)), kn.lerp(an, 0.4) + V((0, -0.034, 0)), kn.lerp(an, 0.8) + V((0, -0.02, 0))], [0.02, 0.016, 0.01], BN, 'shin' + nm, fuse=g, mat=B_, n=6)      # and the ridge down the shin
         m.sculpt(g, s_groove([kn.lerp(an, 0.2) + V((sx * 0.04, -0.02, 0)), kn.lerp(an, 0.75) + V((sx * 0.032, -0.016, 0))], 0.012, 0.008))
         an = r.an[sx]; D = Matrix.Rotation(rad(sx * r.turn), 3, 'Z'); q = lambda x, y, z, An=an, D=D: V((An.x, An.y, 0)) + D @ V((x, y, z))
-        m.ell(q(0, 0.03, 0.05), (0.05, 0.065, 0.05), BN, 'foot' + nm, fuse=g, mat=B_, sub=1)
-        for i in range(4):
-            x = -0.06 + 0.04 * i; m.tube([q(x * 0.5, 0.0, 0.07), q(x, -0.1, 0.055), q(x * 1.3, -0.2 + 0.4 * abs(x), 0.024)], [0.028, 0.022, 0.026], BN, 'foot' + nm, fuse=g, mat=B_, n=6, sub=2)
+        m.ell(q(0, 0.015, 0.06), (0.046, 0.05, 0.045), BN, 'foot' + nm, fuse=g, mat=B_, sub=1); m.ell(q(0, 0.085, 0.036), (0.04, 0.042, 0.038), IV, 'foot' + nm, fuse=g, mat=B_, sub=2)      # a heel that sticks out behind
+        for i in range(4):                                           # four long bones, daylight between them, and a toe on the end of each: these are their own pieces, so nothing can close the gaps
+            x = -0.069 + 0.046 * i; L_ = (0.0, 0.03, 0.03, 0.008)[i if sx > 0 else 3 - i]
+            m.tube([q(x * 0.45, -0.005, 0.066), q(x * 0.85, -0.07, 0.058), q(x * 1.1, -0.125 - L_, 0.034)], [0.021, 0.0125, 0.021], BN, 'foot' + nm, fuse=None, mat=B_, n=6, sub=2)
+            m.tube([q(x * 1.14, -0.14 - L_, 0.03), q(x * 1.24, -0.178 - L_, 0.027), q(x * 1.32, -0.225 - L_, 0.015)], [0.02, 0.014, 0.0165], IV, 'foot' + nm, fuse=None, mat=B_, n=6, sub=1)
         bonefist(m, r.hc[sx], OPN.d(0, 0, 1) if sx < 0 else GRIP, (0, -1, 0.1), 0.086, IV, 'opR' if sx < 0 else 'fore' + nm, g, -sx, r.wr[sx])
     for sx in (1, -1):                                               # handled pale at the ends, brown along the shafts
         for a, b_, q_ in ((r.sh[sx], r.el[sx], 0.075), (r.el[sx], r.wr[sx], 0.085), (r.hj[sx], r.kn[sx], 0.08), (r.kn[sx], r.an[sx], 0.075)):
@@ -406,10 +409,10 @@ def mon_pantry_skeleton(m):
     for sx in (1, -1):
         m.fin([p + V((0, 0, 0.012)), p + V((sx * 0.085, -0.005, 0.045)), p + V((sx * 0.095, -0.005, -0.04)), p + V((0, 0, -0.014))][::sx], 0.022, TEAL, 'chest', mat=CL)
     m.ball(p + V((0, -0.012, 0)), 0.022, dark(TEAL, 0.6), 'chest', mat=CL, sub=1)
-    # ---- three tags, tied on: the forearm, the thigh, and one off the ankle that drags behind the heel
+    # ---- three tags, tied on: the forearm, the thigh, and one off the shin that hangs down behind the heel
     stringtag(m, 'tag1', 'foreL', r.el[1] + r.d2[1] * 0.085, r.d2[1], 0.052, (0, 0, -1), (0.0, 0.0, -0.075), (0, -0.12, -1), (1, 0.25, 0))
     stringtag(m, 'tag2', 'legR', r.hj[-1].lerp(r.kn[-1], 0.42), r.kn[-1] - r.hj[-1], 0.045, (-1, 0.1, 0), (-0.035, 0.0, -0.06), (-0.22, 0.02, -1), (0.35, -0.94, 0))
-    stringtag(m, 'tag3', 'footL', r.an[1] + (r.kn[1] - r.an[1]).normalized() * 0.05, r.kn[1] - r.an[1], 0.06, (0.25, 1, 0), (0.02, 0.07, -0.075), (0.12, 1, -0.19), (1, -0.1, 0.12))
+    stringtag(m, 'tag3', 'shinL', r.an[1].lerp(r.kn[1], 0.62), r.kn[1] - r.an[1], 0.05, (0.8, 0.6, 0), (0.03, 0.025, -0.05), (0.22, 0.12, -1), (0.6, -0.8, 0), s=1.3)
     # ---- the can opener
     f = OPN; fr = f.R.to_4x4(); ST2 = light(STL, 0.2)
     for x, l0 in ((-0.026, -0.19), (0.026, -0.16)):
@@ -445,13 +448,13 @@ def mon_pantry_skeleton(m):
     pl = lambda t, d=0.0: 0.5 + 0.5 * math.cos(2 * math.tau * (t - 0.03 - d))                    # 1 as each heel lands
     gait(m, dur=0.56, step=0.836, lift=0.2, stance=0.38, bob=0.05, crouch=0.06, sway=0.03, lean=8, roll=6, yaw=10, arm=22, fore=12, bend=2, armk=(1.25, 0.45), extra=lambda t: {
         'chest': R(0, 0, 5 * math.cos(math.tau * t)), 'armL': R(-6, 0, 0), 'shield': R(9 * sn(t, 0.05), 0, 0),
-        'armR': R(16, 0, 0), 'foreR': R(6 + 8 * pl(t, 0.14), 0, 0), 'opR': T(0, 0, -0.03 + 0.05 * pl(t, 0.27), 4 + 8 * pl(t, 0.25), -26, 0),
+        'armR': R(10, 20, 0), 'foreR': R(-10 + 8 * pl(t, 0.14), 0, 0), 'opR': T(0, 0, 0.0 + 0.04 * pl(t, 0.27), 2 + 8 * pl(t, 0.25), -20, 0),
         'jaw': R(4 + 16 * pl(t, 0.05) ** 2, 0, 0), 'head': R(9 * pl(t, 0.06) ** 2 - 3, 6 * sn(t, 0.3), 0), 'lid': R(-16 + 20 * pl(t, 0.2), 0, 0), 'shelf': T(0, 0, 0.012 * pl(t, 0.2), 3 * sn(t * 2, 0.2), 9 * sn(t, 0.12), 0),
         **{c_: T(0, 0, 0.035 * max(0.0, math.sin(math.tau * (t * 2 + i * 0.31))), 6 * sn(t * 2, i * 0.37), 9 * sn(t * 3, i * 0.29), 0) for i, c_ in enumerate(CANS)},
-        'tag1': R(26 * sn(t * 2), 0, 0), 'tag2': R(-14 + 16 * sn(t * 2, 0.3), 0, 0), 'tag3': R(14 * sn(t, 0.2), 0, 24 * sn(t, 0.1)), 'heart': P(s=1 + 0.1 * sn(t * 2))})
+        'tag1': R(26 * sn(t * 2), 0, 0), 'tag2': R(-14 + 16 * sn(t * 2, 0.3), 0, 0), 'tag3': R(10 + 18 * sn(t, 0.2), 8 * sn(t, 0.1), 0), 'heart': P(s=1 + 0.1 * sn(t * 2))})
     WIND = {'body': T(0, 0.1, -0.04, -8, 0, -22), 'chest': R(-10, 6, -26), 'head': R(2, 0, 44), 'jaw': R(26, 0, 0), 'armR': R(-105, 10, 0), 'foreR': R(-20, 0, 0), 'opR': R(-14, 16, 0), 'armL': R(-30, 0, 10), 'lid': R(24, 0, 0), 'shelf': R(-6, 8, 0), '@L': T(0, -0.08, 0), 'tag1': R(30, 0, 0)}
     HIT = {'body': T(0, -0.28, -0.15, 16, 0, 22), 'chest': R(8, 0, 32), 'head': R(-16, 0, -44), 'jaw': R(0, 0, 0), 'armR': R(-14, 12, 0), 'foreR': R(8, 0, -18), 'opR': R(38, -56, 0), 'armL': R(34, -20, 0), 'lid': R(-30, 0, 0), 'shelf': R(8, -8, 0), '@L': T(0, -0.4, 0), '@R': T(0, 0.02, 0, 32),
-           'can1': T(0, -0.02, 0.03, 12), 'can2': T(0, 0, 0.05, 20), 'can3': T(0, 0, 0.04, 14), 'can4': T(0, 0, 0.05, 18), 'tag1': R(-50, 0, 0)}
+           'can1': T(0, -0.02, 0.03, 12), 'can2': T(0, 0, 0.05, 20), 'can3': T(0, 0, 0.04, 14), 'can4': T(0, 0, 0.05, 18), 'tag1': R(-38, 0, 0)}
 
     def attack(t):
         p = seq(t, [(0, {}), (0.27, WIND, 'o'), (0.42, HIT, 'I'), (0.56, {**HIT, 'jaw': R(22, 0, 0), 'lid': R(8, 0, 0), 'can1': T(), 'can2': T(), 'can3': T(), 'can4': T()}, 'o'), (1, {})])
@@ -464,11 +467,12 @@ def mon_pantry_skeleton(m):
     eu = lambda a: Euler([rad(x) for x in a], 'XYZ').to_matrix()
     def laid(arm, d, to):                                            # the turn that lays what he held down flat, whatever his arm is doing
         return [math.degrees(x) for x in V(d).rotation_difference(eu(arm).inverted() @ V(to)).to_euler('XYZ')]
-    oD, sD = laid((30, 80, 0), OPN.d(0, 0, 1), (-0.85, -0.45, -0.24)), laid((40, -70, 0), out, (0.35, -0.2, 0.9))
+    oD = laid((30, 80, 0), OPN.d(0, 0, 1), (-0.85, -0.45, -0.24)); to = lambda a, b_: tuple(math.degrees(x) for x in V(a).rotation_difference(V(b_)).to_euler('XYZ'))
+    aD, bD = V((0.86, -0.5, -0.06)).normalized(), V((0.55, -0.83, -0.04)).normalized(); s0 = V((0.36, -0.06, 0.11)); e0 = s0 + aD * (r.el[1] - r.sh[1]).length; h0_ = e0 + bD * (r.hc[1] - r.el[1]).length      # the arm goes down straight and flat, and the lid lies face up past the fist
     fall_apart(m, {'body': ((0.0, 0.1, 0.1), (74, 0, 24), 0.12), 'chest': ((0.03, -0.02, 0.24), (78, 8, -16), 0.1), 'legL': ((0.3, 0.05, 0.07), (82, 0, 60), 0.0), 'shinL': ((0.26, -0.2, 0.07), (86, 0, -50), 0.02),
-                   'legR': ((-0.28, 0.12, 0.07), (88, 0, -70), 0.0), 'shinR': ((-0.2, -0.26, 0.07), (84, 0, 24), 0.03), 'armR': ((-0.4, -0.12, 0.09), (30, 80, 0), 0.05), 'armL': ((0.42, -0.1, 0.14), (40, -70, 0), 0.08),
-                   'shelf': ((0.0, 0.42, 0.05), (-4, 2, 8), 0.02), **g90, 'head': ((0.04, -0.34, 0.24), (8, 14, -20), 0.3)}, dur=1.3,
-               extra=lambda t: {'opR': R(*[x * seg(t, 0.2, 0.5) for x in oD]), 'shield': R(*[x * seg(t, 0.25, 0.6) for x in sD]), 'eyes': P(s=1 - 0.97 * seg(t, 0.72, 0.95)), 'heart': P(s=1 - 0.75 * seg(t, 0.55, 1.0)), 'jaw': R(26 * bump(t, 0.05, 0.2, 0.7) + 8 * seg(t, 0.8, 0.9), 0, 0), 'lid': R(-70 * bump(t, 0.7, 0.85, 1.0), 0, 0)})
+                   'legR': ((-0.28, 0.12, 0.07), (88, 0, -70), 0.0), 'shinR': ((-0.2, -0.26, 0.07), (84, 0, 24), 0.03), 'armR': ((-0.4, -0.12, 0.09), (30, 80, 0), 0.05), 'armL': (tuple(s0), to(r.d1[1], aD), 0.06), 'foreL': (tuple(e0), to(r.d2[1], bD), 0.08), 'shield': ((h0_.x + 0.1, h0_.y - 0.3, 0.025), to(out, (0.03, 0.05, 1)), 0.16),
+                   'shelf': ((0.0, 0.42, 0.05), (-4, 2, 8), 0.02), **g90, 'head': ((0.0, -0.36, 0.2), (-6, 76, -34), 0.2), 'hat': ((-0.42, -0.74, 0.147), to(ax, (-0.55, -0.83, 0.0)), 0.24)}, dur=1.3,
+               extra=lambda t: {'opR': R(*[x * seg(t, 0.2, 0.5) for x in oD]), 'eyes': P(s=1 - 0.999 * seg(t, 0.62, 0.92)), 'heart': P(s=1 - 0.75 * seg(t, 0.55, 1.0)), 'jaw': R(26 * bump(t, 0.05, 0.2, 0.7) + 34 * seg(t, 0.74, 0.84), 0, 14 * seg(t, 0.74, 0.84)), 'lid': R(-70 * bump(t, 0.7, 0.85, 1.0), 0, 0)})
 
 
 # ------------------------------------------------------------------ mon_pantry_ghoul
@@ -896,6 +900,7 @@ def mon_marrow_hound(m):
     b(m)
     # three values and no more: a body burnt nearly black, one white head on one white foreleg, one red ham
     CH = C('#4a342c'); CH2 = C('#3a2a2a'); WH = C('#efe0bd'); JAWC = C('#b59f7c'); DK = C('#150c14'); BRN = C('#8a3426'); EMB = C('#8a6248')
+    GREY = C('#83808c'); OCH = C('#b9813c'); HI = C('#a5806a')      # and no two legs off the same animal
     m.alias = {CL: PA, 'srfw_canvas': PA, 'srfw_leather': PA}; m.dirt = (C('#3c2c26'), 0.25, 0.5); m.cavity = 0.75; m.ao = 0.42; m.noise = 0.14; m.hue = 0.08
     m.bone('body', (0, 0.34, 0.82)); m.bone('chest', (0, 0.02, 0.9), 'body'); m.bone('neck', (0, -0.42, 1.0), 'chest'); m.bone('head', (0, -0.6, 1.1), 'neck')
     Hc = V((0, -0.7, 1.13)); K = 1.17; H = lambda x, y, z: Hc + V((x, y, z)) * K; jh = H(0, 0.03, -0.085); m.bone('jaw', jh, 'head')
@@ -919,7 +924,7 @@ def mon_marrow_hound(m):
                 m.ell(o + s * sg * r * 0.72, r * k, col, bone, fuse=g, mat=B_, sub=2)
     # ---- legs: a beef shank, a bleached one, a grey one, a ham with the bone left in
     for s_, (h, k, a) in P3.items():
-        F_ = s_[0] == 'F'; g = gw if s_ == 'FR' else gd; col = {'FL': CH, 'FR': WH, 'BL': CH2, 'BR': CH}[s_]; r_ = {'FL': 0.066, 'FR': 0.055, 'BL': 0.055, 'BR': 0.05}[s_]
+        F_ = s_[0] == 'F'; g = gw if s_ == 'FR' else gd; col = {'FL': GREY, 'FR': WH, 'BL': OCH, 'BR': CH}[s_]; r_ = {'FL': 0.066, 'FR': 0.055, 'BL': 0.055, 'BR': 0.05}[s_]
         py = -0.32 if F_ else 0.44; ps = 1.3 if s_ == 'FL' else 1.2 if F_ else 1.08
         if s_ != 'BR':
             stick(h, k, r_, col, 'leg' + s_, g)
@@ -931,7 +936,12 @@ def mon_marrow_hound(m):
             x = a.x + i * 0.05 * ps; m.tube([(x, py - 0.03, 0.066), (x + i * 0.01, py - 0.09 * ps, 0.062), (x + i * 0.016, py - 0.15 * ps, 0.03)], [0.026 * ps, 0.034 * ps, 0.026 * ps], col, 'foot' + s_, fuse=g, mat=B_, n=7, sub=2)
             m.cone((x + i * 0.016, py - 0.15 * ps, 0.036), (x + i * 0.026, py - 0.25 * ps, 0.01), 0.023, 0.002, DK, 'foot' + s_, n=5, mat=B_)
         for c_ in (k, a):                                            # worn knuckles, soot in the crook behind
-            m.paint(c_ + V((0, 0.05, -0.01)), (0.1, 0.06, 0.07), DK, 0.7, 0.2, 0.0, group=g); m.paint(c_ + V((0, -0.07, 0.02)), (0.09, 0.05, 0.06), light(col, 0.25) if s_ == 'FR' else EMB, 0.65, 0.2, 0.0, group=g)
+            m.paint(c_ + V((0, 0.05, -0.01)), (0.1, 0.06, 0.07), DK, 0.7, 0.2, 0.0, group=g); m.paint(c_ + V((0, -0.07, 0.02)), (0.09, 0.05, 0.06), HI if s_ == 'BR' else light(col, 0.35), 0.75, 0.25, 0.0, group=g)
+        if s_ != 'FR':                                               # dark along the shafts, where nothing rubs them
+            for a_, b_ in ((h, k), (k, a)):
+                for t_ in (0.35, 0.5, 0.65):
+                    m.paint(a_.lerp(b_, t_), r_ * 1.6, dark(col, 0.45), 0.6, 0.35, 0.0, group=g)
+        m.paint(h.lerp(k, 0.1) + V((-0.07 if h.x > 0 else 0.07, 0, 0)), (0.05, 0.12, 0.13), C('#7a3ad8'), 0.8, 0.3, 0.0, group=g)      # the fire on the side that faces it
     m.paint((-0.37, -0.34, 0.03), (0.16, 0.22, 0.06), C('#7a5a40'), 0.6, group=gw)
     h, k, a = P3['BR']; hd = (k - h).normalized()
     with m.paintfn(lambda p, c: mix(mix(C('#4a1212'), BRN, max(0, min(1, 0.2 + (p - h).dot(V((-0.8, -0.2, 0.6))) * 7))), C('#d8a070'), 0.55 * max(0, math.sin((p - h).dot(hd) * 48 + p.y * 14)) ** 6)):      # glazed, with a rind of fat
@@ -944,7 +954,7 @@ def mon_marrow_hound(m):
         d = (SP[min(i + 1, 7)] - SP[max(i - 1, 0)]).normalized(); bn = 'neck' if i == 0 else 'chest' if i < 5 else 'body'
         m.tube([p - d * 0.052, p, p + d * 0.052], [0.066, 0.044, 0.066], CH, bn, fuse=gc, mat=B_, n=9, sub=2)
         L = (0.1, 0.19, 0.2, 0.17, 0.14, 0.11, 0.09, 0.07)[i]; m.tube([p + V((0, 0, 0.02)), p + V((0, 0.02, L * 0.6)), p + V((0, 0.06, L))], [0.036, 0.024, 0.021], CH, bn, fuse=gc, mat=B_, n=7, sub=2)
-        m.paint(p + V((0, 0.05, L)), 0.05, EMB, 0.9, 0.3, 0.0, group=gc)
+        m.paint(p + V((0, 0.05, L)), 0.06, HI, 0.95, 0.4, 0.0, group=gc)
     m.tube(SP, [0.03] * 8, CH2, 'chest', fuse=gc, mat=B_, n=6, sub=1, bones=['neck', 'chest', 'chest', 'chest', 'chest', 'body', 'body', 'body'])
     for i in range(6):
         y = -0.36 + 0.1 * i; w = (0.225, 0.285, 0.31, 0.31, 0.275, 0.23)[i]; z0 = 1.02 - 0.085 * max(0, i - 1.5) * 0.45; zb = (0.62, 0.555, 0.53, 0.545, 0.585, 0.65)[i]; zm = (z0 + zb) / 2 + 0.02
@@ -952,14 +962,19 @@ def mon_marrow_hound(m):
             pts = [(sx * 0.03, y, z0), (sx * w * 0.72, y + 0.02, z0 - 0.02), (sx * w, y + 0.035, zm), (sx * w * 0.76, y + 0.01, zb + 0.055), (sx * 0.03, y - 0.02, zb)]
             if i == 4 and sx < 0:                                    # one is snapped off short
                 pts = pts[:2] + [(sx * w * 0.98, y + 0.03, zm + 0.09)]
-            with m.paintfn(inner(pts if len(pts) > 3 else pts + [(0, y, zb)], CH if i % 2 else CH2, 0.5, 0.4, 0.0)):
+            with m.paintfn(inner(pts if len(pts) > 3 else pts + [(0, y, zb)], CH if i % 2 else CH2, 0.55, 0.16, 0.1)):
                 m.tube(pts, [0.027, 0.036, 0.038, 0.033, 0.027][:len(pts)], CH, 'chest', fuse=gc, mat=B_, n=7, sub=3)
     with m.paintfn(lambda q, c: mix(c, C('#7a30d8'), max(0, min(0.7, (q[2] - 0.55) * 12)))):
         m.tube([(0, -0.44, 0.66), (0, -0.25, 0.545), (0, 0.02, 0.54), (0, 0.16, 0.62)], [0.042, 0.044, 0.038, 0.026], CH, 'chest', fuse=gc, mat=B_, n=8, sub=2)
+    for i in range(6):                                               # rubbed pale where they stick out furthest, and at the ends
+        y = -0.36 + 0.1 * i; w = (0.225, 0.285, 0.31, 0.31, 0.275, 0.23)[i]; zb = (0.62, 0.555, 0.53, 0.545, 0.585, 0.65)[i]
+        for sx in (1, -1):
+            m.paint((sx * (w + 0.035), y + 0.035, (1.0 + zb) / 2), (0.035, 0.05, 0.1), HI, 0.8, 0.3, 0.0, group=gc)
     for sx in (1, -1):
         c = V((sx * 0.285, -0.2, 0.96)); m.ell(c, (0.034, 0.1, 0.175), CH, 'chest', rot=(-22, sx * -14, 0), fuse=gc, mat=B_); m.tube([c + V((sx * 0.03, 0.06, 0.13)), c + V((sx * 0.045, 0.0, 0.0)), c + V((sx * 0.02, -0.06, -0.12))], [0.02, 0.026, 0.034], CH, 'chest', fuse=gc, mat=B_, n=7)
         m.tube([(sx * 0.04, 0.36, 0.89), (sx * 0.15, 0.32, 0.95), (sx * 0.19, 0.44, 0.84), (sx * 0.12, 0.55, 0.77), (0, 0.55, 0.75)], [0.04, 0.056, 0.06, 0.045, 0.04], CH, 'body', fuse=gc, mat=B_, n=8)
-        m.paint(c + V((sx * 0.04, 0.05, 0.15)), (0.06, 0.1, 0.06), EMB, 0.8, 0.3, 0.0, group=gc); m.paint((sx * 0.16, 0.32, 1.0), (0.09, 0.08, 0.05), EMB, 0.8, 0.3, 0.0, group=gc)
+        m.paint(c + V((sx * 0.04, 0.05, 0.15)), (0.06, 0.1, 0.06), HI, 0.9, 0.35, 0.0, group=gc); m.paint((sx * 0.16, 0.32, 1.0), (0.09, 0.08, 0.05), HI, 0.9, 0.35, 0.0, group=gc); m.paint((sx * 0.19, 0.46, 0.86), (0.05, 0.07, 0.06), HI, 0.7, 0.3, 0.0, group=gc)
+        m.paint((sx * 0.12, 0.27, 0.9), (0.1, 0.06, 0.09), C('#7a3ad8'), 0.85, 0.35, 0.0, group=gc)
     m.sculpt(gc, s_ridge(9, 0.004, seed=5)); m.sculpt(gd, s_ridge(9, 0.004, seed=6)); m.sculpt(gw, s_ridge(9, 0.003, seed=7))
     burst(m, V((-0.348, -0.2, 0.97)), (-1, 0.0, 0.25), 0.105, YEL, RED2, 'chest', up=(0, 0, 1), th=0.014)
     # ---- the pilot light: it fills him. One ember the shape of the cage, so there is no seeing through between the ribs
@@ -1001,7 +1016,7 @@ def mon_marrow_hound(m):
         for i in range(4):
             fg(H(sx * (0.055 + 0.006 * i), -0.29 + 0.05 * i, -0.066), (0, 0, -1), 0.055 + 0.012 * (i % 2), 0.02, light(WH, 0.3), 'head')
     m.sculpt(g, s_groove([H(0, -0.3, 0.04), H(0.01, -0.15, 0.08), H(-0.015, 0.0, 0.15), H(0.03, 0.1, 0.14)], 0.009, 0.015)); m.sculpt(g, s_lumps(11, 0.004))
-    m.paint(H(0, 0.16, -0.06), q(0.18, 0.1, 0.11), C('#5e3c28'), 0.8, group=g); m.paint(H(0, -0.3, -0.08), q(0.1, 0.14, 0.035), C('#7a5236'), 0.7, group=g)
+    m.paint(H(0, 0.16, -0.06), q(0.18, 0.1, 0.11), C('#5e3c28'), 0.8, group=g); m.paint(H(0, 0.2, 0.09), q(0.15, 0.09, 0.09), C('#9a5ae8'), 0.7, 0.3, 0.0, group=g); m.paint(H(0, -0.3, -0.08), q(0.1, 0.14, 0.035), C('#7a5236'), 0.7, group=g)
     # ---- ears: a wishbone, wedged in the crown and flopped over at the tips
     e0 = H(0, 0.08, 0.125); m.bone('ears', e0, 'head')
     m.ell(e0 + V((0, 0, 0.005)), (0.05, 0.045, 0.05), SKC, 'ears', fuse=g, mat=B_)
