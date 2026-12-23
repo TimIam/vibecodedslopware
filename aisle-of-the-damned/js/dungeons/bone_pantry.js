@@ -56,6 +56,8 @@ function dress(floor, { r, free }) {
     // the wings come down to the floor beside it, as far as the room lets them
     best.tips = [-1, 1].map(k => [[11.2, sz + 3.0], [9.1, sz + 2.7], [6.9, sz + 2.0]].map(([X, Z]) => { let q = 1; for (; q > 0.62; q -= 0.04) { const [a, b] = turn(x, z, rot, X * q * k, Z); if (rockAt(floor, a, b) > 0.8 && pitAt(floor, a, b) > 0.7) break; } const p = [X * q * k, Z], [a, b] = turn(x, z, rot, ...p); if (way(a, b) > 1.1 && pitAt(floor, a, b) > 0.3) solids.push([...p, 0.24]); return p; }));
     put('dragon', n.i, x, z, rot, solids);
+    // no loose bones on the great wheel in the middle: it is the stage, and what happens on it has to be read
+    for (let j = 0, k = 0; j < floor.h; j++) for (let i = 0; i < floor.w; i++, k++) { const d = Math.hypot(floor.ox + i * floor.cell - n.cx, floor.oz + j * floor.cell - n.cz) - 7.4; if (d < 3 && floor.surf[k] > d) floor.surf[k] = d; }
     // tall lights round the arena
     for (let i = 0; i < 9; i++) { const a = rot + (i + 0.5) / 9 * TAU, R = n.r * 0.7, X = n.cx + Math.sin(a) * R, Z = n.cz + Math.cos(a) * R; if (rockAt(floor, X, Z) < 1.4 || pitAt(floor, X, Z) < 0.9 || way(X, Z) < 1.6 || !free(X, Z, 0.8)) continue; put('candela', n.i, X, Z, a + Math.PI, [[0, 0, 0.36]]); }
   }
