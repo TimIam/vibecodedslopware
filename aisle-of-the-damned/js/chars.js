@@ -62,6 +62,15 @@ function leg(P, side, fwd = 0, out = 0, knee = 0, foot = 0) {
   set(P, 'foot_' + side, foot, 0, 0);
 }
 const lunge = (P, side, a) => { add(P, 'thigh_' + side, -a); add(P, 'shin_' + side, a); };
+// The legs of the combat stance, w deep: left foot forward and right foot back, both knees bent, and the
+// hips let down by just what the bent legs lost, so the feet stay on the floor whatever the weight. bob: -1..1.
+function guardLegs(P, w, bob, k) {
+  const l = [-36 * w, (42 + 3 * bob) * w], r = [-12 * w, (48 + 3 * bob) * w];
+  add(P, 'thigh_L', l[0], -7 * w); add(P, 'shin_L', l[1]); add(P, 'foot_L', -(l[0] + l[1]), 0, -4 * w);
+  add(P, 'thigh_R', r[0], 7 * w); add(P, 'shin_R', r[1]); add(P, 'foot_R', -(r[0] + r[1]) + 6 * w, 0, 16 * w);
+  const reach = ([a, b]) => 0.39 * Math.cos(a * D2R) + 0.37 * Math.cos((a + b) * D2R);
+  P[DZ] -= (0.76 - Math.max(reach(l), reach(r))) * k;
+}
 
 // How an arm rests while it holds something: [fwd, out, twist, elbow, wrist, how much it still swings on a walk]
 const HOLD = {
@@ -101,7 +110,7 @@ const STYLE = {
   hero_mender: { R: 'weapon', L: 'free', attack: 'lob', cast: 'stir' },
   hero_butcher: { R: 'shoulder', L: 'free', attack: 'cleave', cast: 'rally', wide: 8 },
   hero_shift_lead: { R: 'weapon', L: 'shield', attack: 'chop', cast: 'rally', wide: 4 },
-  hero_shoplifter: { R: 'dagger', L: 'dagger', attack: 'stab', cast: 'hands', crouch: 0.35 },
+  hero_shoplifter: { R: 'dagger', L: 'dagger', attack: 'stab', cast: 'hands', crouch: 0.1 },
   hero_auditor: { R: 'pen', L: 'clipboard', attack: 'redpen', cast: 'write' },
   hero_greeter: { R: 'megaphone', L: 'clipboard', attack: 'flick', cast: 'horn' },
   hero_wrangler: { R: 'staff', L: 'free', attack: 'jab', cast: 'channel', wide: 4 },
@@ -115,6 +124,24 @@ const STYLE = {
   customer_disguised: { R: 'free', L: 'hang', attack: 'whip', idle: 'lurk', hunch: 12 },
 };
 const DEFAULT_STYLE = { R: 'free', L: 'free', attack: 'punch' };
+
+// The combat stance: how a class stands while it is in a fight and its next swing is coming. Left foot forward, knees
+// bent, the body turned side-on and the eyes on the enemy (guardLegs, guardBody); deep = how far down it sits, arms =
+// where the hands wait. A class posture is for standing about; this one says the fight is on.
+const GUARD = {
+  hero_bouncer: { deep: 1, arms(P) { arm(P, 'L', 52, 14, 34, 66); arm(P, 'R', 26, 26, 4, 98); } },                // behind the shield, the club cocked
+  hero_shift_lead: { deep: 0.9, arms(P) { arm(P, 'L', 50, 16, 32, 68); arm(P, 'R', 34, 24, 6, 92); } },
+  hero_butcher: { deep: 1.1, turn: 24, arms(P) { arm(P, 'R', 72, 20, -4, 100); arm(P, 'L', 54, 6, 44, 74); } },      // the cleaver high, both hands to it
+  hero_shoplifter: { deep: 1.35, turn: 26, lean: 1.4, arms(P) { arm(P, 'L', 60, 14, 26, 64); arm(P, 'R', 12, 26, 8, 104); } },      // low, one blade out, one held back
+  hero_stocker: { deep: 0.95, arms(P) { arm(P, 'L', 64, 12, 18, 40); arm(P, 'R', 22, 22, 10, 92); } },               // the price gun levelled
+  hero_mender: { deep: 0.75, arms(P) { arm(P, 'R', 34, 22, 6, 92); arm(P, 'L', 46, 14, 26, 66); } },
+  hero_hexer: { deep: 0.75, arms(P) { arm(P, 'R', 38, 16, 14, 72); arm(P, 'L', 54, 18, 14, 58); } },
+  hero_wrangler: { deep: 0.95, arms(P) { arm(P, 'R', 38, 14, 16, 70); arm(P, 'L', 48, 18, 18, 62); } },
+  hero_auditor: { deep: 0.7, arms(P) { arm(P, 'R', 46, 16, 20, 92); arm(P, 'L', 40, 8, 34, 80); } },
+  hero_greeter: { deep: 0.75, arms(P) { arm(P, 'R', 40, 18, 12, 92); arm(P, 'L', 38, 10, 32, 80); } },
+  staff_guard: { deep: 0.8, arms(P) { arm(P, 'R', 34, 22, 8, 92); arm(P, 'L', 44, 14, 28, 72); } },
+};
+const GUARD_HOLD = 4;                                                    // seconds it stays up after the last blow given or taken
 
 // Attacks: a wind-up pose and a strike pose; the controller blends base -> wind -> strike -> base.
 // dur = seconds (default 0.46). P[SPIN] turns the whole body (a full 360 comes back to where it started).
@@ -787,7 +814,7 @@ class Char {
     this.atk = 1; this.atkAlt = 0; this.atkStyle = null; this.atkDur = 0.46; this.lastSwing = 0; this.useAt = -9;
     this.castW = 0; this.castT = 0; this.castStyle = null;
     this.hit = 1; this.hitSide = 1; this.hitAmp = 1; this.lastHp = null; this.deadW = 0; this.deadT = 0; this.deadDir = Math.random() < 0.5 ? -1 : 1;
-    this.carryW = 0; this.stealthW = 0; this.stunW = 0; this.mezW = 0; this.explicit = 0; this.force = null;
+    this.guardW = 0; this.fightT = -1e9; this.carryW = 0; this.stealthW = 0; this.stunW = 0; this.mezW = 0; this.explicit = 0; this.force = null;
     this.glow = []; this.kitGlow = []; this.parts = {}; this.unis = []; this.kitOn = {}; this.lookSig = null; this.glowSlots = [];
     this.skF = 0; this.skB = 0; this.carried = null;
     this.partVis = {}; this.skillOn = null; this.tops = {};
@@ -941,9 +968,9 @@ class Char {
     this.startAttack(s); this.useAt = this.t;
   }
   onCast(ability) { this.castStyle = CASTING[ability] || null; }
-  startAttack(s) { const a = ATTACKS[s] || ATTACKS[this.style.attack] || ATTACKS.punch; this.atk = 0; this.atkAlt ^= 1; this.atkStyle = a; this.atkDur = a.dur || 0.46; this.kick(0.5); }
+  startAttack(s) { this.fightT = this.t; const a = ATTACKS[s] || ATTACKS[this.style.attack] || ATTACKS.punch; this.atk = 0; this.atkAlt ^= 1; this.atkStyle = a; this.atkDur = a.dur || 0.46; this.kick(0.5); }
   // A blow landed (not a DoT tick). side: -1 / 1 where it came from, amp: 1 normal, more for a crit.
-  flinch(side, amp = 1) { if (this.hit > 0.4 || amp > this.hitAmp) { this.hit = 0; this.hitSide = side || (Math.random() < 0.5 ? -1 : 1); this.hitAmp = amp; this.kick(0.8 * amp); } }
+  flinch(side, amp = 1) { this.fightT = this.t; if (this.hit > 0.4 || amp > this.hitAmp) { this.hit = 0; this.hitSide = side || (Math.random() < 0.5 ? -1 : 1); this.hitAmp = amp; this.kick(0.8 * amp); } }
   // give every spring a shove (a swing, a hit)
   kick(a) { for (const s of this.springs) { s.vx += (Math.random() - 0.3) * a * 3 * (s.k[7] ? -1 : 1); s.vy += (Math.random() - 0.5) * a * 3; } }
 
@@ -1022,6 +1049,11 @@ class Char {
     this.mezW += ((mez && !dead ? 1 : 0) - this.mezW) * Math.min(1, dt * 6);
     const stealth = f?.stealth ?? (e ? !!e.stealthed : !!g.userData.ghost);
     this.stealthW += ((stealth && !dead ? 1 : 0) - this.stealthW) * Math.min(1, dt * 8);
+    // on guard: main.js says so for a fighter (userData.guard), and anyone who struck or was struck just now is
+    const guard = GUARD[this.name], up = !!guard && !dead && !stealth && !g.userData.eyes && (f?.guard ?? (!!g.userData.guard || t - this.fightT < GUARD_HOLD));
+    this.guardW += ((up ? 1 : 0) - this.guardW) * Math.min(1, dt * (up ? 9 : 3.5));
+    if (this.guardW < 0.002) this.guardW = 0;
+    if (f && f.guard != null) this.guardW = +f.guard;
     if (dead) { this.deadT += dt; this.deadW = 1; } else { this.deadT = 0; this.deadW = Math.max(0, this.deadW - dt * 3); }
     if (f && f.deadT != null) { this.deadT = f.deadT; this.deadW = 1; }
 
@@ -1047,7 +1079,7 @@ class Char {
     const look = Math.sin(t * 0.37 + this.seed * 3) * Math.sin(t * 0.21 + this.seed);
     add(P, 'head', Math.sin(t * 0.9) * 1.5, 0, look * (st.idle === 'look' ? 38 : 16) * still); add(P, 'neck', 0, 0, look * 6 * still);
     this.idle(P, t, still, e);
-    lifeIdle(this, P, f?.speed != null || f?.atk != null ? 0 : dt, f && !f.life ? 0 : t, still * (1 - this.deadW), casting || this.atk < 1 || this.carried || g.userData.sv);
+    lifeIdle(this, P, f?.speed != null || f?.atk != null ? 0 : dt, f && !f.life ? 0 : t, still * (1 - this.deadW) * (1 - this.guardW), casting || this.atk < 1 || this.carried || g.userData.sv);
     lifeMove(this, P, dt, walk, run, ph);
 
     // ---- walk / run
@@ -1081,12 +1113,23 @@ class Char {
     }
 
     // ---- stealth / a sneaky class posture
-    const cr = Math.max(this.stealthW, (st.crouch || 0) * (1 - 0.5 * run));
+    const gw = guard ? this.guardW * (1 - this.stealthW) * (1 - this.carryW) * (1 - skid) : 0, planted = gw * still;
+    const cr = Math.max(this.stealthW, (st.crouch || 0) * (1 - 0.5 * run) * (1 - planted), gw * walk * 0.42 * guard?.deep * (1 - 0.35 * run) || 0);
     if (cr > 0.01) {
       add(P, 'thigh_L', -34 * cr); add(P, 'thigh_R', -34 * cr); add(P, 'shin_L', 62 * cr); add(P, 'shin_R', 62 * cr);
       add(P, 'foot_L', -28 * cr); add(P, 'foot_R', -28 * cr);
       add(P, 'hips', 14 * cr); add(P, 'chest', 14 * cr); add(P, 'head', -22 * cr);
       P[DZ] -= 0.13 * cr * (this.legLen / 0.88);
+    }
+
+    // ---- on guard: the split feet only while it stands, the hands and the turned body on the move too
+    if (gw > 0.002) {
+      const bob = Math.sin(t * 4.6 + this.seed), striking = this.atk < 1 ? sstep(0, 0.14, this.atk) * (1 - sstep(0.62, 1, this.atk)) : 0;
+      guardLegs(P, guard.deep * planted * (1 - 0.45 * striking), bob, this.legLen / 0.88);
+      const lean = (guard.lean || 1) * gw * (1 - 0.6 * run), turn = (guard.turn || 17) * gw * (1 - 0.75 * walk);
+      add(P, 'spine', 6 * lean, 0, -turn * 0.35); add(P, 'chest', (7 + bob * 0.9) * lean, 0, -turn * 0.65);
+      add(P, 'neck', -3 * lean, 0, turn * 0.35); add(P, 'head', -8 * lean, 0, turn * 0.6);
+      this.pose(P, S => { guard.arms(S); add(S, 'forearm_L', bob * 2.5); add(S, 'forearm_R', bob * -2.5); }, t, gw * (1 - 0.45 * run));
     }
 
     // ---- channelled cast

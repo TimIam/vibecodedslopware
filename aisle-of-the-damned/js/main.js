@@ -150,6 +150,13 @@ let fixGroup = null, fixSig = '', otherRockMesh = null;
 // Characters, round 3 (js/chars.js). Everyone shows what they wear: your look goes out with your position, other
 // players' come back with theirs, group members wear their real kit and the duel bot one for its level.
 Net.setLookSource(() => G.char ? { ...G.char.equip, legendBag: G.hasLegendary('leg_bag_holding_on') } : null);
+// In a fight, or about to swing at something: chars.js stands them in their combat stance.
+function onGuard(e) {
+  if (!e?.alive || e.kind === 'monster' || e.isPet) return false;
+  if (G.world.t - (e.lastCombatAt ?? -99) < 4 || (e === G.hero && G.pvp?.active)) return true;
+  const foe = e.autoTarget != null ? G.world.byId(e.autoTarget) : null;
+  return !!foe?.alive && foe.team !== e.team && Math.hypot(foe.x - e.x, foe.z - e.z) < 16;
+}
 const knownOthers = new Map(Net.companions().map(c => [c.id, c])), wornLooks = new WeakMap(), npcObjs = new Map();   // player id -> last seen in town; fighter -> its look; interactable id -> its townsperson
 function wornBy(e) {
   if (e.puppet) return e.gear;                   // a groupmate in a shared dungeon: what they told us they wear
@@ -358,6 +365,7 @@ function syncEntities(dt) {
     }
     o.scale.setScalar(it.scale);
     const e = it.e;
+    o.userData.guard = onGuard(e); o.userData.eyes = e === G.hero && RIG.mode === 'first';      // through its own eyes a raised shield is in the way
     o.userData.ent = e || null;   // chars.js reads the fighter (swing, casting, hp, dead) to pose heroes and townsfolk
     if (e && e === G.hero) {
       o.userData.look = G.char.equip;
