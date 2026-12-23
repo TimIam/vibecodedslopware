@@ -480,6 +480,7 @@ export function dressCave(floor, spec) {
       if (!P.tries || floor.props.length > had) want--;
     }
   }
+  floor.busy = floor.busy.filter(b => !b[3]);      // [x, z, r, true]: kept free of props only, for what a quest puts there later (js/dungeons/ember_warehouse.js)
   // the test: everything that could be walked to before must still be (a square metre here or there behind a prop is fine)
   floor._reach = null; floor._open = null; unseal(floor, seenBefore, bare);
   const now = reach(floor), goals = [...floor.rooms.map(n => [n.px ?? n.cx, n.pz ?? n.cz]), floor.exit, floor.portal];

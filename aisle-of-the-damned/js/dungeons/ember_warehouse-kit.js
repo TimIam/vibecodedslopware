@@ -234,12 +234,44 @@ export function exitFrame(b) {
 }
 
 // ------------------------------------------------------------------ overhead
+// what hangs or gapes on the iron above the walls, seen from behind the hero and through his eyes. The wall is at z = 0, y = 0 its top, h what there is up to the eaves
+export const HIGH = {
+  // sheets torn off: the studs, the fire of the cave behind them, what is left curling out into the room
+  tear(b, r, h) {
+    const H = Math.min(3.1, h - 0.15), n = 7, W = 2.8; b.heat = (x, y) => Math.max(0.12, 0.60 - y / H * 0.42 - Math.abs(x) * 0.12); for (let i = 0; i < 6; i++) for (let k = 0; k < 4; k++) b.box(W / 6, H / 4, 0.03, (i - 2.5) * W / 6, k * H / 4, 0.03, { c: '#140b0c', nb: 1 });
+    b.heat = (x, y) => Math.max(0, 0.30 - y / H * 0.3); for (const x of [-1.38, -0.5, 0.45, 1.38]) b.box(0.09, H, 0.10, x, 0, 0.05, { c: C.steelDark, nb: 1 }); for (const y of [0, H * 0.52, H - 0.08]) b.box(W, 0.09, 0.08, 0, y, 0.06, { c: C.steelDark, nb: 1 }); b.heat = null;
+    for (let i = 0; i < n; i++) { const x = (i - (n - 1) / 2) * W / n, top = (0.12 + 0.42 * Math.abs(i - 3) / 3 + r() * 0.16) * H, low = (0.08 + 0.30 * Math.abs(i - 3.4) / 3.4 + r() * 0.14) * H, c = r() < 0.4 ? '#5a4640' : '#4a5a6c'; for (const k of [0, 1, 2]) { b.at(x + (k - 1) * W / n / 3, H, 0.14, 0, () => b.box(W / n / 3 * 0.72, top, 0.04, 0, -top, 0, { c, nb: 1 }), -(0.1 + 0.5 * (1 - Math.abs(i - 3) / 3) * r())); b.at(x + (k - 1) * W / n / 3, 0, 0.14, 0, () => b.box(W / n / 3 * 0.72, low, 0.04, 0, 0, 0, { c, nb: 1 }), 0.15 + 0.7 * (1 - Math.abs(i - 3) / 3) * r()); } }
+    b.at(1.0, H * 0.96, 0.2, -0.3, () => { for (let k = 0; k < 6; k++) b.box(0.1, H * 0.7, 0.04, (k - 2.5) * 0.14, -H * 0.7, 0, { c: '#4a5a6c', nb: 1 }); b.box(0.86, 0.06, 0.06, 0, -H * 0.36, 0.03, { c: C.steelDark }); }, -0.42, 0.24);
+  },
+  // the night outside: a long factory window, half its panes gone (they and their light: highWalls, ember_warehouse-set.js)
+  pane(b, r, h) {
+    const H = Math.min(2.1, h - 0.4); b.box(2.9, 0.14, 0.24, 0, 0.12, 0.1, { c: C.steelLight }); b.box(2.9, 0.14, 0.2, 0, 0.18 + H, 0.08, { c: C.steelDark }); for (const x of [-1.38, 1.38]) b.box(0.14, H, 0.2, x, 0.2, 0.08, { c: C.steelDark }); for (let i = 1; i < 4; i++) b.box(0.05, H, 0.09, -1.38 + i * 0.69, 0.2, 0.09, { c: C.steelDark, nb: 1 }); for (const k of [1, 2]) b.box(2.7, 0.05, 0.09, 0, 0.2 + H * k / 3, 0.09, { c: C.steelDark, nb: 1 });
+    b.at(-0.72, 0.2 + H * 0.36, 0.2, 0, () => { b.box(1.3, 0.05, 0.05, 0, 0, 0, { c: C.steelDark }); b.box(1.3, 0.05, 0.05, 0, 0.62, 0, { c: C.steelDark }); for (const x of [-0.63, 0, 0.63]) b.box(0.05, 0.66, 0.05, x, 0, 0, { c: C.steelDark }); }, 0.42);
+  },
+  // the cable tray, one of its hangers gone, and all that ran in it hanging out
+  tray(b, r, h) {
+    const y0 = Math.min(1.5, h - 0.7), slope = -0.16; b.at(0, y0, 0.55, 0, () => { for (const z of [-0.22, 0.22]) b.box(5.2, 0.14, 0.04, 0, 0, z, { c: C.steelLight }); for (let i = 0; i < 13; i++) b.box(0.06, 0.03, 0.44, (i - 6) * 0.42, 0, 0, { c: C.steel, nb: 1 }); for (const [z, c] of [[-0.12, '#23262e'], [-0.02, '#7c2a1e'], [0.1, '#23262e']]) b.cyl(0.05, 0.05, 5.2, 0, 0.07, z, { axis: 'x', c, n: 6, foot: true }); }, 0, slope);
+    for (const x of [-2.2, -0.4]) for (const z of [0.33, 0.77]) b.box(0.035, h - y0 + x * slope * -1 + 0.4, 0.035, x, y0 + x * slope, z, { c: C.steelDark, nb: 1 });
+    for (let k = 0; k < 6; k++) { const x0 = -1.6 + k * 0.72 + r() * 0.2, x1 = x0 + 0.7 + r() * 0.9, sag = 0.55 + r() * 0.75, z = 0.45 + r() * 0.3, c = k % 3 === 1 ? '#7c2a1e' : k % 3 ? '#2f4d74' : '#20232b', q = t => [x0 + (x1 - x0) * t, y0 + (x0 + (x1 - x0) * t) * slope - sag * 4 * t * (1 - t), z]; for (let i = 0; i < 7; i++) b.bar(q(i / 7), q((i + 1) / 7), 0.055, { c, nb: 1 }); }
+    b.bar([2.5, y0 - 0.4, 0.55], [2.62, y0 - 1.75, 0.62], 0.055, { c: '#20232b', nb: 1 }); b.bar([2.35, y0 - 0.38, 0.5], [2.22, y0 - 1.35, 0.42], 0.055, { c: '#7c2a1e', nb: 1 });
+  },
+  // a duct as thick as a man, its elbow fallen open, soot round the mouth
+  duct(b, r, h) {
+    const y = Math.min(1.5, h * 0.5), c = '#66748a'; b.cyl(0.52, 0.52, 3.6, -0.5, y, 0.62, { axis: 'x', c, n: 14, foot: true }); for (let i = 0; i < 4; i++) b.cyl(0.57, 0.57, 0.09, -2.1 + i * 1.05, y, 0.62, { axis: 'x', c: C.steelDark, n: 14, foot: true }); b.at(1.35, y - 0.06, 0.62, 0, () => { b.cyl(0.54, 0.54, 0.7, 0.3, 0, 0, { axis: 'x', c, n: 14, foot: true }); b.cyl(0.46, 0.46, 0.04, 0.66, 0, 0, { axis: 'x', c: '#0c0a0e', n: 14, foot: true }); }, 0, -0.42);
+    for (const x of [-1.6, 0.5]) { b.box(0.1, 0.1, 0.8, x, y - 0.64, 0.4, { c: C.yellow }); b.bar([x, y - 1.25, 0.04], [x, y - 0.6, 0.72], 0.06, { c: C.yellow }); } b.box(0.9, 0.5, 0.06, -1.1, y - 0.26, 1.13, { c: '#1a1c22' }); for (let i = 0; i < 5; i++) b.box(0.86, 0.05, 0.05, -1.1, y - 0.22 + i * 0.1, 1.17, { c: C.steelLight, rx: 0.5, nb: 1 });
+  },
+  // the cab of the crane, on its rail, its door open: nobody in
+  cab(b, r, h) {
+    const y = Math.min(0.5, h - 2.0); b.box(3.6, 0.22, 0.3, 0, y + 1.75, 0.6, { c: C.yellow }); for (const x of [-1.4, 1.4]) b.bar([x, y + 1.9, 0.02], [x, y + 1.85, 0.7], 0.14, { c: C.steelDark }); b.box(1.7, 0.14, 1.3, 0, y, 0.8, { c: C.steelDark }); b.box(1.7, 0.62, 1.24, 0, y + 0.12, 0.8, { c: '#b9862a', bevel: 0.05 }); b.box(1.8, 0.16, 1.4, 0, y + 1.6, 0.8, { c: '#b9862a', bevel: 0.05 }); for (const x of [-0.8, 0, 0.8]) b.box(0.08, 0.95, 0.08, x, y + 0.7, 1.38, { c: '#b9862a', nb: 1 }); for (const x of [-0.8, 0.8]) b.box(0.08, 0.95, 0.08, x, y + 0.7, 0.24, { c: '#b9862a', nb: 1 });
+    b.box(1.5, 0.86, 0.04, 0, y + 0.74, 0.3, { c: '#ffb060', e: 0.34 }); b.box(0.5, 0.7, 0.4, 0.1, y + 0.7, 0.6, { c: '#1c1f26', bevel: 0.06 }); for (let i = 0; i < 5; i++) b.box(0.17, 0.3, 0.02, -0.66 + i * 0.33, y + 0.22, 1.425, { c: '#17181d', rz: 0.4, nb: 1 }); b.at(0.86, y + 0.12, 1.36, -0.9, () => b.box(0.06, 1.4, 0.6, 0, 0, -0.3, { c: '#8f6720' })); b.cyl(0.13, 0.1, 0.16, -0.62, y - 0.16, 1.2, { c: '#ffd9a0', n: 9, e: 0.8 }); b.chain(0.55, y, 1.1, 0.9);
+  },
+};
 export function truss(b, L = 1.5) { b.box(L, 0.1, 0.12, 0, 0, 0, { c: C.steelDark }); b.box(L, 0.1, 0.12, 0, 0.72, 0, { c: C.steelDark }); b.bar([-L / 2, 0.08, 0], [0, 0.74, 0], 0.06, { c: C.steel }); b.bar([0, 0.74, 0], [L / 2, 0.08, 0], 0.06, { c: C.steel }); }
 export function hook(b) { b.box(0.16, 0.22, 0.12, 0, -0.22, 0, { c: C.yellow, bevel: 0.03 }); for (let i = 0; i < 7; i++) { const a = -0.3 + i * 0.62, a2 = a + 0.62, q = t => [Math.sin(t) * 0.15, -0.42 + Math.cos(t) * 0.15, 0]; b.bar(q(a), q(a2), 0.055 - i * 0.004, { c: C.steelLight }); } }
 export function chainHook(b, len) { b.chain(0, 0, 0, len); b.at(0, -len, 0, 0, () => hook(b)); }
 const r9 = i => { const q = Math.sin(i * 91.7 + 3) * 4375.5; return q - Math.floor(q); };
 export function ladle(b) {                          // the crucible that hangs from the crane, its rim at y = 0
-  b.heat = (x, y) => Math.max(0, 0.66 - (y + 1.5) * 0.62, 0.56 - Math.abs(y + 0.05) * 1.5); for (let i = 0; i < 5; i++) b.cyl(0.62 + i * 0.066, 0.62 + (i + 1) * 0.066, 0.3, 0, -1.5 + i * 0.3, 0, { c: '#4c4d59', n: 18, cap: false, foot: !i }); b.cyl(0.9, 0.86, 0.1, 0, -0.22, 0, { c: '#ffb040', n: 18, e: 0.95 }); b.ring(0.95, 0.16, 0.16, 0, -0.1, 0, { c: '#666c78', n: 18, e: 0.5 }); b.heat = null; for (let i = 0; i < 9; i++) { const a = i / 9 * TAU + r9(i), h = 0.25 + r9(i + 4) * 0.7; b.box(0.09 + r9(i) * 0.08, h, 0.05, Math.sin(a) * (0.99 - h * 0.09), -0.12 - h, Math.cos(a) * (0.99 - h * 0.09), { c: '#2a1a18', ry: a, e: 0.62 + r9(i + 2) * 0.22, nb: 1 }); }      // (what ran over the lip and down)
+  b.heat = (x, y) => Math.max(0.03, 0.60 - (y + 1.5) * 1.05, 0.50 - Math.abs(y + 0.05) * 1.7); for (let i = 0; i < 5; i++) b.cyl(0.62 + i * 0.066, 0.62 + (i + 1) * 0.066, 0.3, 0, -1.5 + i * 0.3, 0, { c: '#4c4d59', n: 18, cap: false, foot: !i }); b.cyl(0.9, 0.86, 0.1, 0, -0.22, 0, { c: '#ffb040', n: 18, e: 0.95 }); b.ring(0.95, 0.16, 0.16, 0, -0.1, 0, { c: '#666c78', n: 18, e: 0.5 }); b.heat = null; for (let i = 0; i < 9; i++) { const a = i / 9 * TAU + r9(i), h = 0.25 + r9(i + 4) * 0.7; b.box(0.09 + r9(i) * 0.08, h, 0.05, Math.sin(a) * (0.99 - h * 0.09), -0.12 - h, Math.cos(a) * (0.99 - h * 0.09), { c: '#2a1a18', ry: a, e: 0.62 + r9(i + 2) * 0.22, nb: 1 }); }      // (what ran over the lip and down)
   b.ring(0.84, 0.1, 0.14, 0, -0.85, 0, { c: C.yellow, n: 18 });
   for (const s of [-1, 1]) { b.cyl(0.14, 0.14, 0.32, s * 1.02, -0.5, 0, { axis: 'x', c: C.steelLight, n: 10, foot: true }); b.box(0.12, 1.5, 0.22, s * 1.12, -0.6, 0, { c: C.steelDark }); } b.box(2.4, 0.2, 0.26, 0, 0.85, 0, { c: C.yellow, bevel: 0.05 }); b.box(0.4, 0.3, 0.36, 0, 0.98, 0, { c: C.steelDark, bevel: 0.05 });
 }
