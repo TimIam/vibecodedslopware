@@ -722,16 +722,96 @@ def _scale(m, k):
 # Everything nobody came back for, in the order it was handed in, stood up one night and started asking for people instead.
 # The wardrobe does the eating (the hangers are its teeth, and there is still a sleeve in there feeling about for the owner),
 # two lamps that were never a pair do the looking, a steamer trunk does the hitting, and a bear on top thinks he is driving.
+def flat(pc, colf, tone=None):
+    """One flat colour a face, so a stripe ends where it ends. colf(middle of the face, first corner's number) -> colour; tone(point) -> a
+    factor that still runs smoothly over it."""
+    pc['lc'] = [[tuple(min(1.0, x * (tone(pc['v'][q]) if tone else 1.0)) for x in c) for q in f] for f in pc['f'] for c in [colf(sum((pc['v'][q] for q in f), V((0, 0, 0))) / len(f), f)]]; return pc
+
+
+def cells(pc, nu, nv, colf, closed=False):
+    """flat() for a BModel sheet: colf(i, j) by the cell of the grid, both sides and the rim."""
+    mu = nu if closed else nu + 1; n = mu * (nv + 1)
+    def at(p, f):
+        ij = [divmod(q % n, nv + 1) for q in f]; i = [a for a, _ in ij]; j = min(min(b_ for _, b_ in ij), nv - 1); return colf(nu - 1 if closed and max(i) - min(i) > 1 else min(min(i), nu - 1), j)
+    return flat(pc, at)
+
+
+def corner(m, o, ax, ay, az, k, col, bone, mat='gloss'):
+    """A brass corner that is wrapped round it: three plates and the bit where they were hammered over. o: the corner, ax ay az: inward."""
+    c = 0.30 * k; e = (ax, ay, az); v, f, vc = [o + a * c for a in e], [], [light(col, 0.30)] * 3; mid = o + (ax + ay + az) * k
+    def put(ps, cs):
+        i = len(v); v.extend(ps); vc.extend(cs); g = tuple(range(i, i + len(ps))); f.append(g if (ps[1] - ps[0]).cross(ps[2] - ps[1]).dot(ps[0] - mid) > 0 else g[::-1])
+    put([o + a * c for a in e], [light(col, 0.35)] * 3)
+    for a, b_ in ((ax, ay), (ay, az), (az, ax)):
+        put([o + a * c, o + a * k, o + a * k * 0.92 + b_ * k * 0.92, o + b_ * k, o + b_ * c], [light(col, 0.18), dark(col, 0.72), dark(col, 0.60), dark(col, 0.72), light(col, 0.18)])
+    return raw(m, v[3:], [tuple(q - 3 for q in g) for g in f], col, bone, mat, 25, vc=vc[3:])
+
+
+def decal(m, at, n, s, col, bone, r=0.0, kind=0):
+    """A travel sticker. at(x, z) -> a point on the face, metres from the sticker's middle; kind 0 a label, 1 a round one, 2 a pennant."""
+    q = lambda x, z, o: at(s * (x * math.cos(r) - z * math.sin(r)), s * (x * math.sin(r) + z * math.cos(r))) + n * o
+    out_ = [[(-1, -.62), (1, -.62), (1, .62), (-1, .62)], [(math.cos(math.tau * i / 10), math.sin(math.tau * i / 10)) for i in range(10)], [(-1, -.55), (1.1, 0), (-1, .55)]][kind]
+    ins = [[(-.86, -.48), (.86, -.48), (.86, -.05), (-.86, -.05)], [(.70 * math.cos(math.tau * i / 10), .70 * math.sin(math.tau * i / 10)) for i in range(10)], [(-.98, -.30), (-.55, -.20), (-.55, .20), (-.98, .30)]][kind]
+    more = [[(-.86, .12), (.40, .12), (.40, .26), (-.86, .26)], [(-.52, -.10), (.52, -.10), (.52, .12), (-.52, .12)], []][kind]; v, f, vc = [], [], []
+    for ps, c, o in ((out_, col, 0.008), (ins, light(col, 0.70), 0.014), (more, dark(col, 0.45), 0.019)):
+        if ps:
+            i = len(v); p3 = [q(x, z, o) for x, z in ps]; v += p3; g = tuple(range(i, i + len(ps))); f.append(g if (p3[1] - p3[0]).cross(p3[2] - p3[0]).dot(n) > 0 else g[::-1]); vc += [c] * len(ps)
+    return raw(m, v, f, col, bone, 'srfw_paper', 30, vc=vc)
+
+
+def trunk(m, c, size, rot, col, bone):
+    """The big one at the bottom of the pile, face at -y: it has been dropped, and sat on, and it has burst at one corner."""
+    F = Fr(c, rot); w, d, h = size; zl = h * 0.16; dk = dark(col, 0.45); n = F.d(0, -1, 0); SC = light(col, 0.34); R_ = random.Random(4); BRS = C('#e9b84a'); TAN = C('#c98a4c')
+    XS = [-0.5, -0.468, -0.36, -0.22, -0.08, 0.08, 0.22, 0.36, 0.468, 0.5]; lift = lambda x: 0.21 * h * max(0.0, x / w + 0.18) ** 1.25
+    dent = lambda x, z: sum(q * math.exp(-(((x - a) / ra) ** 2 + ((z - b_) / rb) ** 2)) for a, b_, ra, rb, q in ((-0.40, -0.22, 0.24, 0.17, 0.13), (0.13, -0.40, 0.18, 0.12, 0.07), (0.60, -0.12, 0.17, 0.14, 0.09), (-0.62, 0.42, 0.20, 0.10, 0.07)))
+    def panel(zs, lid):
+        v = []; vc = []
+        for j, z in enumerate(zs):
+            for i, x in enumerate(XS):
+                ed = i in (0, len(XS) - 1) or j in (0, len(zs) - 1); p = (x * w, -d / 2 + (0.0 if ed else dent(x * w, z)) - (0.03 if lid else 0), z + (lift(x * w) if lid else 0)); v.append(F.p(*p)); dn = dent(x * w, z)
+                vc.append(mix(mix(dark(col, 0.72), col, min(1, max(0, 0.5 + z / h))), SC, (0.45 + 0.45 * R_.random()) if ed else 0.0)); vc[-1] = tuple(q * (1 - 4.2 * dn) for q in vc[-1]) if not ed else vc[-1]
+        N = len(XS); g = [(j * N + i, j * N + i + 1, (j + 1) * N + i + 1, (j + 1) * N + i) for j in range(len(zs) - 1) for i in range(N - 1)]; e0, e1 = (0, len(zs) - 1)
+        for j, zz in ((e0, zs[0]), (e1, zs[-1])):                                                          # the top and the underside of it
+            k = len(v); top_ = (j == e1); q_ = [F.p(x * w, d / 2, zz + (lift(x * w) if lid else 0)) for x in XS]; v += q_ + [p.copy() for p in v[j * N:j * N + N]]; vc += [dark(col, 0.55) if (top_ == lid) else C('#160a10')] * (2 * N)
+            g += [((k + N + i, k + N + i + 1, k + i + 1, k + i) if top_ else (k + N + i + 1, k + N + i, k + i, k + i + 1)) for i in range(N - 1)]
+        for i, sg in ((0, -1), (N - 1, 1)):                                                                 # the ends
+            k = len(v); x = XS[i] * w; zz = [z + (lift(x) if lid else 0) for z in (zs[0], zs[-1])]; v += [F.p(x, y, z) for z in zz for y in (-d / 2 - (0.03 if lid else 0), d / 2)]; vc += [dark(col, 0.62), dark(col, 0.62), dark(col, 0.85), dark(col, 0.85)]; g.append((k, k + 1, k + 3, k + 2) if sg > 0 else (k + 1, k, k + 2, k + 3))
+        raw(m, v, g, col, bone, 'srfw_leather', 42, vc=vc)
+    panel([-h / 2, -h / 2 + 0.05, -h * 0.30, -h * 0.12, zl - 0.05, zl], False); panel([zl + 0.012, zl + 0.055, h * 0.34, h / 2 - 0.045, h / 2], True)
+    bx = lambda p, sz, cc, mat='srfw_leather', rx=0, ry=0, **k: m.bx(F.p(*p), sz, cc, bone, rot=F.r((rx, ry, 0)), mat=mat, **k); X, Y, Z = F.d(1), F.d(0, 1), F.d(0, 0, 1)
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            corner(m, F.p(sx * (w / 2 + 0.012), -d / 2 - 0.012 - (0.03 if sz > 0 else 0), sz * (h / 2 + 0.012) + (lift(sx * w / 2) if sz > 0 else 0)), -X * sx, Y, -Z * sz, 0.20, BRS, bone)
+    x = -0.27 * w; bx((x, -0.01, 0.012), (0.15, d + 0.09, h + 0.07), TAN, bevel=0); bx((x, -d / 2 - 0.065, 0.02), (0.21, 0.035, 0.15), BRS, 'gloss', bevel=0.012); bx((x, -d / 2 - 0.080, 0.02), (0.11, 0.03, 0.07), dk, bevel=0)      # one strap holds
+    x = 0.27 * w; bx((x, -0.005, (zl - h / 2) / 2 - 0.02), (0.15, d + 0.07, zl + h / 2), TAN, bevel=0)                                                                                                                                # the other one let go
+    m.sheet(lambda u, v: F.p(x + (u - 0.5) * 0.15 + 0.10 * v * v, -d / 2 - 0.045 - 0.26 * math.sin(v * 2.4) * v, zl - 0.03 + 0.10 * v - 0.42 * v * v), 1, 5, 0.022, TAN, bone, mat='srfw_leather', back=0.7); bx((x, -d / 2 - 0.05, h * 0.36 + lift(x)), (0.15, 0.03, h * 0.26), TAN, bevel=0); bx((x, -d / 2 - 0.075, h * 0.25 + lift(x)), (0.21, 0.035, 0.13), BRS, 'gloss', bevel=0.012)
+    bx((0, -d / 2 - 0.020, zl - 0.07), (0.24, 0.05, 0.20), BRS, 'gloss', bevel=0.02); bx((0, -d / 2 - 0.060, zl + 0.07 + lift(0)), (0.11, 0.04, 0.17), light(BRS, 0.2), 'gloss', bevel=0.015, ry=9); bx((0, -d / 2 - 0.050, zl - 0.09), (0.035, 0.02, 0.085), C('#160a10'), bevel=0)      # the lock
+    hz = -h * 0.17                                                                                          # and the handle you would drag it by
+    for sx in (-1, 1):
+        bx((sx * 0.21, -d / 2 - 0.015, hz), (0.09, 0.06, 0.11), BRS, 'gloss', bevel=0.012)
+    m.tube([F.p(-0.21, -d / 2 - 0.03, hz), F.p(-0.19, -d / 2 - 0.10, hz - 0.08), F.p(0.0, -d / 2 - 0.12, hz - 0.13), F.p(0.19, -d / 2 - 0.10, hz - 0.08), F.p(0.21, -d / 2 - 0.03, hz)], 0.034, dk, bone, fuse=None, mat='srfw_leather', n=6, sub=1)
+    v, g = [], []                                                                                           # studs
+    for x, z, ld in [(q * w, zl - 0.04, 0) for q in (-0.42, -0.35, -0.16, -0.10, 0.10, 0.17, 0.36, 0.42)] + [(q * w, zl + 0.045, 1) for q in (-0.42, -0.35, -0.16, -0.10, 0.10, 0.17, 0.36, 0.42)] + [(q * w, -h / 2 + 0.05, 0) for q in (-0.36, -0.18, -0.09, 0.0, 0.09, 0.18, 0.36)]:
+        k = len(v); y = -d / 2 - (0.03 if ld else 0); z += lift(x) if ld else 0; v += [F.p(x + a, y - 0.002, z + b_) for a, b_ in ((-0.026, 0), (0, -0.026), (0.026, 0), (0, 0.026))] + [F.p(x, y - 0.026, z)]; g += [(k + i, k + (i + 1) % 4, k + 4) for i in range(4)]
+    raw(m, v, g, BRS, bone, 'gloss', 60)
+    for x, z, sz, cc, r, kd, ld in ((-0.36, 0.33, 0.13, C('#d8383a'), 0.25, 0, 1), (0.10, 0.36, 0.11, C('#1f9a94'), 0.0, 1, 1), (-0.10, -0.34, 0.14, C('#efaf2f'), -0.2, 0, 0), (0.39, -0.33, 0.12, C('#8fd6b4'), 0.0, 1, 0), (-0.40, -0.02, 0.13, C('#7c3f8c'), 0.35, 2, 0), (0.14, 0.02, 0.09, C('#f59ab0'), -0.3, 0, 0)):               # where it has been
+        decal(m, lambda a, b_, x=x, z=z, ld=ld: F.p(x * w + a, -d / 2 + dent(x * w + a, z * h + b_) - (0.03 if ld else 0) - 0.006, z * h + b_ + (lift(x * w + a) if ld else 0)), n, sz, cc, bone, r, kd)
+    RD, CR = C('#d8483a'), C('#fff0d0')                                                                         # what is getting out: a nightshirt, and a sock behind it
+    pc = m.sheet(lambda u, v: F.p(w * (0.20 + 0.27 * u) + 0.05 * math.sin(v * 5), -d / 2 + 0.12 - 0.25 * min(1, v * 3.2) - 0.05 * math.sin(u * 9 + v * 2) * min(1, v * 3), zl + 0.05 + 0.08 * math.sin(min(1, v * 3) * math.pi) + 0.06 * u - (0.52 + 0.16 * math.sin(u * 5 + 1)) * max(0, v - 0.18)), 7, 8, 0.03, CR, bone, mat='srfw_cloth', back=0.6); cells(pc, 7, 8, lambda i, j: RD if i % 2 else CR)
+    return F
+
+
 def case(m, c, size, rot, col, bone, strap=None, trim=C('#e9b84a'), stick=(), handle=True, seam=True):
     """A suitcase: w wide, d deep (thin), h high, the handle on top (+z), the face at -y."""
     F = Fr(c, rot); w, d, h = size; dk = dark(col, 0.45); bx = lambda p, s, cc, mat='srfw_leather', **k: m.bx(F.p(*p), s, cc, bone, rot=F.R, mat=mat, **k)
     bx((0, 0, 0), (w, d, h), col, bevel=min(w, d, h) * 0.12, edge=1.3, vc=lambda v: mix(dark(col, 0.68), light(col, 0.06), min(1, max(0, 0.5 + (F.R.transposed() @ (v - V(c))).z / h))))
     if seam:
         bx((0, d * 0.10, 0), (w + 0.022, 0.05, h + 0.022), dk, bevel=0)
+    X_, Y_, Z_ = F.d(1), F.d(0, 1), F.d(0, 0, 1); k = min(w, d, h) * 0.26
     for x in (-1, 1):
         for y in (-1, 1):
             for z in (-1, 1):
-                k = min(w, d, h) * 0.24; bx((x * (w - k) / 2 + x * 0.010, y * (d - k) / 2 + y * 0.010, z * (h - k) / 2 + z * 0.010), (k, k, k), trim, 'gloss', bevel=0)
+                corner(m, F.p(x * (w / 2 + 0.012), y * (d / 2 + 0.012), z * (h / 2 + 0.012)), -X_ * x, -Y_ * y, -Z_ * z, k, trim, bone)
     if strap:
         for x in (-0.27, 0.27):
             bx((x * w, 0, 0), (w * 0.085, d + 0.035, h + 0.035), strap, bevel=0); bx((x * w, -d / 2 - 0.02, h * 0.16), (w * 0.12, 0.03, h * 0.12), trim, 'gloss', bevel=0)
@@ -740,9 +820,8 @@ def case(m, c, size, rot, col, bone, strap=None, trim=C('#e9b84a'), stick=(), ha
             bx((x * w, -d * 0.12, h / 2 + 0.012), (w * 0.1, d * 0.28, 0.03), trim, 'gloss', bevel=0)
     if handle:
         m.tube([F.p(-w * 0.13, 0, h / 2 - 0.01), F.p(-w * 0.11, 0, h / 2 + 0.10), F.p(w * 0.11, 0, h / 2 + 0.10), F.p(w * 0.13, 0, h / 2 - 0.01)], 0.028, dk, bone, fuse=None, mat='srfw_leather', n=5, sub=1)
-    for x, z, s, cc, r in stick:                                                                   # where it has been
-        a = [(F.p(x * w + s * (px * math.cos(r) - pz * math.sin(r)), -d / 2 - 0.006, z * h + s * (px * math.sin(r) + pz * math.cos(r)))) for px, pz in ((-1, -.62), (1, -.62), (1, .62), (-1, .62))]; n = F.d(0, -1, 0)
-        raw(m, a + [q.lerp(sum(a, V((0, 0, 0))) / 4, 0.42) + n * 0.006 for q in a], [(0, 1, 2, 3), (4, 5, 6, 7)], cc, bone, 'srfw_paper', 30, vc=[cc] * 4 + [light(cc, 0.65)] * 4)
+    for i, (x, z, s, cc, r) in enumerate(stick):                                                    # where it has been
+        decal(m, lambda a, b_, x=x, z=z: F.p(x * w + a, -d / 2 - 0.002, z * h + b_), F.d(0, -1, 0), s, cc, bone, r, i % 2)
     return F
 
 
@@ -775,7 +854,7 @@ def tailor(m, grp, c, out, up=(0, 0, 1)):
 
     def stud_(h, z, r, col, hang=None):
         def run(skins):
-            loc, n, wt, _ = hit(skins, h, z); wt = hit(skins, *hang)[2] if hang else wt; d = (n * 0.4 + out * 0.6).normalized(); k = len(m.pieces); m.lathe([(r * 0.9, -0.03), (r, 0.018), (r * 0.80, 0.034), (r * 0.60, 0.018), (0, 0.018)], col, 'root', base=loc + d * 0.035, axis=d, n=10, mat='gloss', thr=40)
+            loc, n, wt, _ = hit(skins, h, z); wt = hit(skins, *hang)[2] if hang else wt; d = (n * 0.4 + out * 0.6).normalized(); k = len(m.pieces); m.lathe([(r * 0.9, -0.03), (r, 0.018), (r * 0.80, 0.034), (r * 0.60, 0.018), (0, 0.018)], col, 'root', base=loc + d * 0.035, axis=d, n=6, mat='gloss', thr=40)
             for pc in m.pieces[k:]:
                 pc['w'] = [wt] * len(pc['v']); m.late.append(pc)
         m.later(run)
@@ -803,7 +882,7 @@ def boss_heap_of_unclaimed(m):
         m.bone('door' + k, (sx * 0.82, -1.22, 1.9), 'ward'); m.bone('leg' + k, (sx * 0.98, 0.10, 0.98), 'body')
     m.bone('t1', (0.04, -0.95, 1.38), 'ward'); m.bone('t2', (0.06, -1.62, 1.24), 't1'); m.bone('t3', (0.10, -1.92, 0.80), 't2'); m.bone('glim', (0, -0.62, 1.16), 'ward')
     m.bone('stL', (0.92, 0.20, 2.75), 'top'); EC = {'L': V((0.93, -1.17, 3.56)), 'R': V((-0.93, -1.11, 3.30))}; ED = {'L': V((0.17, -1, 0.62)).normalized(), 'R': V((-0.20, -1, 0.56)).normalized()}; m.bone('eyeL', (0.92, -0.74, 3.62), 'stL'); m.bone('lidL', EC['L'] - ED['L'] * 0.03, 'eyeL'); m.bone('bulbL', EC['L'] - ED['L'] * 0.03, 'eyeL')
-    m.bone('stR', (-0.95, 0.10, 2.70), 'top'); m.bone('stR2', (-1.42, 0.0, 3.28), 'stR'); m.bone('eyeR', (-0.92, -0.70, 3.36), 'stR2'); m.bone('lidR', EC['R'] - ED['R'] * 0.03, 'eyeR'); m.bone('bulbR', EC['R'] - ED['R'] * 0.03, 'eyeR')
+    m.bone('stR', (-0.95, 0.10, 2.70), 'top'); m.bone('stR2', (-1.42, 0.0, 3.28), 'stR'); m.bone('eyeR', (-0.92, -0.70, 3.36), 'stR2'); m.bone('lidR', EC['R'] - ED['R'] * 0.03, 'eyeR'); m.bone('bulbR', EC['R'] - ED['R'] * 0.03, 'eyeR'); m.bone('hotL', EC['L'] - ED['L'] * 0.03, 'eyeL'); m.bone('hotR', EC['R'] - ED['R'] * 0.03, 'eyeR')
     m.bone('bear', (0.0, -0.40, 3.12), 'top'); m.bone('bhead', (0.0, -0.42, 3.62), 'bear'); m.bone('barmL', (0.2, -0.48, 3.48), 'bear'); m.bone('barmR', (-0.2, -0.48, 3.48), 'bear')
     m.bone('tree', (0.42, 0.95, 2.9), 'top'); m.bone('brol', (-0.95, 1.0, 2.7), 'top')
     m.bone('armL', (1.30, 0.25, 2.25), 'body'); m.bone('foreL', (2.02, -0.02, 1.72), 'armL'); m.bone('handL', (2.02, -0.72, 1.55), 'foreL'); m.bone('fg1', (1.86, -0.95, 1.52), 'handL'); m.bone('fg2', (2.24, -0.95, 1.52), 'handL')
@@ -813,7 +892,7 @@ def boss_heap_of_unclaimed(m):
     LUMP = [((0, 0.60, 1.55), (1.20, 0.95, 0.85), PLUM, 'body'), ((0.95, 0.35, 1.35), (0.62, 0.66, 0.55), NAVY, 'body'), ((-0.95, 0.40, 1.30), (0.62, 0.66, 0.55), TEAL, 'body'), ((0.15, 1.20, 1.20), (0.85, 0.55, 0.60), CORAL, 'body'),
             ((0.98, 0.35, 2.15), (0.58, 0.62, 0.50), MUST, 'body'), ((-1.00, 0.35, 2.10), (0.58, 0.60, 0.52), RED_, 'body'), ((0.1, 0.95, 2.20), (0.85, 0.62, 0.55), OLIVE, 'top'), ((0.55, 0.15, 2.72), (0.52, 0.52, 0.34), MINT, 'top'), ((-0.55, 0.15, 2.68), (0.55, 0.52, 0.36), PINK, 'top'),
             ((0.62, -0.15, 0.95), (0.45, 0.5, 0.34), RED_, 'body'), ((-0.62, -0.15, 0.95), (0.45, 0.5, 0.34), MUST, 'body')]
-    m.group('cl', voxel=0.05, tris=5200, smooth=2)
+    m.group('cl', voxel=0.05, tris=4300, smooth=2)
     for c, r, col, bn in LUMP:
         m.ell(c, r, col, bn, fuse='cl', mat='srfw_cloth', sub=3, rot=(c[0] * 12, c[1] * 20, c[0] * 25))
     for k, sx, c1, c2 in (('L', 1, OLIVE, NAVY), ('R', -1, COCOA, PLUM)):                                # trouser-leg legs
@@ -822,8 +901,12 @@ def boss_heap_of_unclaimed(m):
     m.pattern('cl', lambda P_, C_: C_ * np.where((np.abs(P_[:, 0]) > 0.5) & (P_[:, 2] > 1.75) & (np.sin(P_[:, 2] * 26 + P_[:, 1] * 6) > 0.45), 1.55, 1.0)[:, None])
 
     # look twice and the pile is people's clothes: a good coat, somebody's hood with nobody in it, a sleeve off a dressing gown
-    def coat(c, out, col, col2, btn, s=1.0):
+    def coat(c, out, col, col2, btn, s=1.0, body=None):
         lay, cord, stud_ = tailor(m, 'cl', c, out); dk = dark(col, 0.55); S2 = lambda q, sx: [(sx * h * s, z * s) for h, z in q]
+        if body:                                                                                        # the whole of it, cut out and hemmed, so it stops where it stops and the next coat begins
+            a_, b2, z0, z1 = body; lay(S2([(-b2, z0), (b2, z0), (a_, z1), (-a_, z1)], 1), 6, 4, 0.012, col, vc=lambda u, t: tuple(x * (0.80 + 0.26 * math.sin(u * 19 + 2.5 * math.sin(t * 3)) * (1 - 0.6 * t)) for x in col)); cord(S2([(-b2, z0), (-b2 * 0.5, z0 - 0.01), (0, z0), (b2 * 0.5, z0 - 0.01), (b2, z0)], 1), 0.028, col2, 0.02)
+            for sx in (1, -1):
+                cord(S2([(b2, z0), ((a_ + b2) / 2, (z0 + z1) / 2), (a_, z1)], sx), 0.018, dk, 0.016); cord(S2([(b2 * 0.60, z1 * 0.8), (b2 * 0.66, 0.0), (b2 * 0.72, z0)], sx), 0.010, dk, 0.018, n=3)
         lay(S2([(-0.055, -0.50), (0.06, -0.50), (0.06, 0.02), (-0.055, 0.02)], 1), 1, 5, 0.030, light(col, 0.06), vc=lambda u, t: mix(dk, light(col, 0.10), u))          # the edge that buttons over
         for sx in (1, -1):
             lay(S2([(0.02, -0.02), (0.17, 0.10), (0.27, 0.27), (0.05, 0.20)], sx), 3, 3, 0.055, col2, vc=lambda u, t: mix(dark(col2, 0.62), light(col2, 0.12), 0.25 + 0.75 * u), puff=0.02)                        # lapel
@@ -831,7 +914,7 @@ def boss_heap_of_unclaimed(m):
             lay(S2([(0.17, -0.30), (0.38, -0.27), (0.38, -0.19), (0.17, -0.22)], sx), 3, 1, 0.045, dk, vc=lambda u, t: mix(dark(col, 0.45), light(col, 0.05), t))                                                   # pocket flap
         for z in (-0.09, -0.23, -0.37):
             stud_(0.0, z * s, 0.050 * s, btn)
-    coat((-1.00, 0.74, 2.06), (-1, 0.22, 0.14), RED_, C('#6d1730'), BRS, 0.92); coat((0.98, 0.66, 2.10), (1, 0.16, 0.14), C('#e0a53a'), C('#8a4a1c'), NAVY, 0.80)
+    coat((-1.00, 0.74, 2.06), (-1, 0.22, 0.14), RED_, C('#6d1730'), BRS, 0.92); coat((0.98, 0.72, 2.10), (1, 0.22, 0.14), C('#f0ae3c'), C('#8a4a1c'), NAVY, 0.80, body=(0.40, 0.46, -0.52, 0.48)); coat((0.98, 0.34, 1.36), (1, 0.04, 0.02), C('#6f9be6'), C('#e8d9b4'), BRS, 0.80, body=(0.42, 0.48, -0.56, 0.40)); coat((0.74, -0.16, 1.04), (1, -0.35, 0.10), C('#e2474c'), C('#7a1c34'), CREAM, 0.52, body=(0.36, 0.44, -0.52, 0.42)); coat((0.86, 0.98, 1.36), (0.80, 0.60, 0.02), C('#a86bbd'), C('#f0d9a8'), BRS, 0.80, body=(0.40, 0.50, -0.58, 0.44))
     lay, cord, stud_ = tailor(m, 'cl', (-0.95, 0.52, 1.36), (-1, -0.10, 0.14)); TEALD = dark(TEAL, 0.55)
     hoop = lambda k: [(0.225 * k * math.cos(a) * (1 - 0.34 * max(0.0, math.sin(a)) ** 2), 0.04 + 0.24 * k * math.sin(a) + 0.13 * k * max(0.0, math.sin(a)) ** 5) for a in [math.tau * i / 16 for i in range(16)]]              # comes to a point at the top, which is what makes it a hood and not a pipe
     lay([(-0.30, -0.62), (0.30, -0.62), (0.20, -0.36), (-0.20, -0.36)], 5, 3, 0.045, TEAL, vc=lambda u, t: mix(TEALD, light(TEAL, 0.10), 0.2 + 0.8 * min(1, 6 * min(u, 1 - u))) if t < 0.95 else light(TEAL, 0.30), puff=0.03)                                                  # the pouch in front
@@ -844,7 +927,7 @@ def boss_heap_of_unclaimed(m):
 
     # sleeves that still hold out hope
     for pts, c1, c2, n_ in (([(0.95, 0.62, 2.30), (1.42, 0.66, 1.95), (1.58, 0.60, 1.40), (1.50, 0.50, 0.98)], CORAL, CREAM, 3), ([(-0.95, 0.75, 2.25), (-1.38, 0.92, 1.85), (-1.48, 0.90, 1.30), (-1.36, 0.80, 0.92)], NAVY, MUST, 4), ([(0.50, -0.05, 3.00), (0.86, -0.12, 2.72), (1.10, -0.16, 2.30), (1.06, -0.20, 1.98)], TEAL, CREAM, 2)):
-        knit(m, pts, [0.21, 0.20, 0.18, 0.16], 7, 15, lambda row, s, a, c1=c1, c2=c2, n_=n_: c2 if row > 12 or row % n_ == 0 else c1, lambda s: {'body': 1.0}, relief=0.016)
+        knit(m, pts, [0.21, 0.20, 0.18, 0.16], 6, 12, lambda row, s, a, c1=c1, c2=c2, n_=n_: c2 if row > 9 or row % n_ == 0 else c1, lambda s: {'body': 1.0}, relief=0.016)
 
     # ---- feet: a wheeled case and a trunk, big enough to see it walk on them
     case(m, (1.13, -0.27, 0.37), (1.02, 1.46, 0.54), (0, 0, 7), C('#2f86d0'), 'legL', None, STEEL, ((-0.2, 0.05, 0.14, RED_, 0.2),), handle=False)
@@ -874,7 +957,7 @@ def boss_heap_of_unclaimed(m):
     m.ball((0, -0.62, 1.16), (0.70, 0.20, 0.17), C('#ff5a24'), 'glim', mat='ember', sub=2)
     # what hangs in the back of the throat: coats, seen dark against the glow
     for x, c, z in ((-0.50, C('#3a1a34'), 1.52), (0.16, C('#1f2440'), 1.72), (0.56, C('#4a2a1c'), 1.40)):
-        m.sheet(lambda u, v, x=x, z=z: V((x + (u - 0.5) * (0.20 + 0.12 * v), -0.80 + 0.05 * math.sin(u * 9 + v * 3), 2.50 - (2.50 - z) * v)), 5, 3, 0.05, c, 'ward', mat='srfw_cloth')
+        m.sheet(lambda u, v, x=x, z=z: V((x + (u - 0.5) * (0.20 + 0.12 * v), -0.80 + 0.05 * math.sin(u * 9 + v * 3), 2.50 - (2.50 - z) * v)), 3, 2, 0.05, c, 'ward', mat='srfw_cloth')
     m.cyl((-W2 + 0.08, -0.98, 2.64), (W2 - 0.08, -0.98, 2.64), 0.03, BRS, 'ward', n=6, mat='gloss')
     BONE_ = C('#f7edd2')
     for i, x in enumerate((-0.63, -0.33, 0.0, 0.32, 0.63)):                                          # the upper teeth: hangers, filed, no two the same and two of them broken
@@ -937,7 +1020,7 @@ def boss_heap_of_unclaimed(m):
         c = V(c); d = V(d).normalized(); F = _frame(d, (tilt, 0, 1)); bn = 'eye' + k; b0 = c - d * 0.03; gz = V((-0.16 if k == 'L' else 0.18, -1, 0.10)).normalized()        # the lamp is tipped up to the room, the eye in it looks at you
         n = 24 if pleat else 16; L = R * (1.15 if pleat else 0.95)
         prof = (lambda v: 0.52 + 0.48 * v ** 0.9) if pleat else (lambda v: 0.25 + 0.75 * math.sin(math.pi / 2 * min(1, v * 1.02)) ** 0.8)
-        pc = m.sheet(lambda u, v: c + F @ V((math.cos(math.tau * u) * R * prof(v) * (1 + (0.035 if pleat and int(round(u * n)) % 2 else 0)), math.sin(math.tau * u) * R * prof(v) * (1 + (0.035 if pleat and int(round(u * n)) % 2 else 0)), L * (v - 1))), n, 4, 0.035, col, bn, closed=True, mat='srfw_cloth' if pleat else 'gloss', thr=60, back=1.0, flip=False,
+        pc = m.sheet(lambda u, v: c + F @ V((math.cos(math.tau * u) * R * prof(v) * (1 + (0.035 if pleat and int(round(u * n)) % 2 else 0)), math.sin(math.tau * u) * R * prof(v) * (1 + (0.035 if pleat and int(round(u * n)) % 2 else 0)), L * (v - 1))), n, 4, 0.035, col, bn, closed=True, mat='srfw_cloth' if pleat else 'gloss', thr=60, back=0.42, flip=False,
                      vc=lambda u, v: col2 if v > 0.95 or v < 0.05 else mix(col, col2, 0.25 * (int(round(u * n)) % 2)) if pleat else mix(dark(col, 0.7), light(col, 0.12), v))
         m.lathe([(0, 0), (R * prof(0) * 0.95, 0), (R * prof(0) * 0.9, 0.05), (R * 0.2, 0.08), (0.05, 0.14)], col2, bn, base=c - d * (L - 0.01), axis=-d, n=10, mat='gloss', thr=40)
         if pleat:                                                                                        # fringe
@@ -945,7 +1028,22 @@ def boss_heap_of_unclaimed(m):
                 a = math.tau * i / 24; p = c + F @ V((math.cos(a) * R, math.sin(a) * R, 0)); m.cone(p, p + d * 0.10 + V((0, 0, -0.07)), 0.026, 0.012, (BRS, RED_)[i % 2], bn, n=3, mat='srfw_cloth')
         else:
             m.torus(c, R * 1.0, 0.03, light(col2, 0.2), bn, rot=F, mat='gloss', n=18, m=5)
-        m.ball(c - d * 0.03, R * 0.74, BULB, 'bulb' + k, mat='glow', sub=3)
+        # the light in it: a bulb you can see, white, off to one side of where it is looking; then yellow, then amber, then the dark of the shade. Behind
+        # the lit glass is the same glass unlit, for when it goes out, and over it one that is much too bright, for when it means it (see bulb())
+        RL = R * 0.74; ox = 1 if k == 'L' else -1; FL_ = _frame(d, (0, 0, 1)); bd = (gz + V((ox * 0.42, 0, -0.46))).normalized()
+        def lens(bone, rings, n_, pf, rk=1.0):
+            v, vc = [b0 + d * RL * rk], [pf(d, 0)]
+            for th in rings:
+                for q in range(n_):
+                    a = math.tau * q / n_; dd = FL_ @ V((math.sin(rad(th)) * math.cos(a), math.sin(rad(th)) * math.sin(a), math.cos(rad(th)))); v.append(b0 + dd * RL * rk); vc.append(pf(dd, th))
+            g = [(0, 1 + q, 1 + (q + 1) % n_) for q in range(n_)] + [(1 + j * n_ + q, 1 + (j + 1) * n_ + q, 1 + (j + 1) * n_ + (q + 1) % n_, 1 + j * n_ + (q + 1) % n_) for j in range(len(rings) - 1) for q in range(n_)]; f0 = g[0]
+            g = g if (v[f0[1]] - v[0]).cross(v[f0[2]] - v[0]).dot(d) > 0 else [q[::-1] for q in g]; raw(m, v, g, BULB, bone, 'lamp', 180, vc=vc, aok=0.0)
+        ss = lambda x, a, b_: ease((x - a) / (b_ - a))
+        away = lambda dd: math.degrees(math.acos(max(-1, min(1, dd.dot(bd)))))
+        lens(bn, (40, 86), 12, lambda dd, th: (0.10 if th < 60 else 0.0, 1.0, 0.0), 0.985)
+        lens('bulb' + k, (14, 28, 43, 58, 72, 88), 18, lambda dd, th: ((1.0 if away(dd) < 13 else 0.80 - 0.30 * ss(away(dd), 15, 62)) * (1 - 0.62 * ss(th, 56, 84)), 1.0, 0.0))
+        lens('hot' + k, (18, 36, 54, 70, 86), 16, lambda dd, th: ((1.0 - 0.22 * ss(away(dd), 24, 80)) * (1 - 0.45 * ss(th, 68, 88)), 1.0, 0.0), 1.004)
+        fx = bd.cross(V((0, 0, 1))).normalized(); fy = fx.cross(bd); pc = m.rope([b0 + (bd + fx * a + fy * b_).normalized() * RL * 1.012 for a, b_ in ((-0.17, -0.20), (-0.13, 0.04), (-0.095, -0.03), (-0.055, 0.05), (-0.018, -0.03), (0.022, 0.05), (0.058, -0.03), (0.095, 0.05), (0.13, 0.03), (0.17, -0.20))], 0.010, BULB, 'bulb' + k, n=3, sub=1); pc['mat'] = 'lamp'; pc['vc'] = [(0.34, 1.0, 0.0)] * len(pc['v']); pc['aok'] = 0.0      # the filament
         pc = m.lathe([(0, 0.05), (pup * 0.9, 0.012), (pup, -0.05), (pup * 0.9, -0.12), (0, -0.14)], DARK, bn, base=b0 + gz * (R * 0.74 + 0.03), axis=gz, n=16, mat='gloss', thr=180); m.ball(b0 + gz * (R * 0.74 + 0.065) + V((pup * 0.35, 0, pup * 0.42)), pup * 0.20, C('#ffffff'), bn, mat='gloss', sub=1)
         # the lids: the shade's own lining, drawn down when it does not like you (their own bones, clear of the bulb at any size)
         with m.st(aok=0.5):
@@ -954,26 +1052,26 @@ def boss_heap_of_unclaimed(m):
     m.rope([(1.17, -1.02, 3.26), (1.18, -1.04, 3.12), (1.17, -1.04, 2.98)], 0.014, BRS, 'eyeL', n=4); m.ball((1.17, -1.04, 2.94), 0.04, BRS, 'eyeL', mat='gloss', sub=1)
     for o in (0.05, -0.05):
         pole([V((-0.95 + o, 0.14, 2.55)), V((-1.42 + o, 0.02, 3.28))], ['stR'], 0.026, STEEL); pole([V((-1.42 + o, 0.02, 3.28)), V((-0.95 + o, -0.78, 3.22))], ['stR2'], 0.026, STEEL)
-    coil(m, (-1.02, 0.12, 2.75), (-1.34, 0.05, 3.15), 0.055, 0.012, 7, C('#c9d0d8'), 'stR', mat='gloss', n=3, seg_=6)
+    coil(m, (-1.02, 0.12, 2.75), (-1.34, 0.05, 3.15), 0.055, 0.013, 5, C('#c9d0d8'), 'stR', mat='gloss', n=3, seg_=6)
     eye_('R', EC['R'], ED['R'], 0.42, GREEN, C('#e9c65a'), False, 0.12, -0.42)
 
     # ---- luggage
     ST = lambda *c: tuple((x, z, 0.10, col, r) for x, z, col, r in c)
-    case(m, (-0.05, 1.42, 1.75), (1.85, 0.72, 1.22), (-10, 0, 184), COCOA, 'body', TAN, BRS, ST((0.02, 0.2, RED_, 0.3), (-0.12, -0.2, MINT, -0.2)))
+    trunk(m, (-0.05, 1.42, 1.75), (1.85, 0.72, 1.22), (-10, 0, 184), light(COCOA, 0.10), 'body')
     case(m, (0.98, 1.10, 2.50), (1.05, 0.42, 0.76), (8, 24, 205), CORAL, 'top', None, STEEL, ST((0.1, 0.1, NAVY, 0.2), (-0.2, -0.15, MUST, -0.3)))
     case(m, (-0.72, 0.62, 2.86), (1.05, 0.80, 0.42), (4, -14, 18), TEAL, 'top', C('#f0dca8'), BRS, handle=False)
     case(m, (0.10, 0.55, 3.10), (1.30, 0.95, 0.40), (-3, 6, -10), TAN, 'top', COCOA, BRS, ST((-0.3, 0.0, RED_, 0.0), (0.02, 0.0, NAVY, 0.1)))
     case(m, (0.02, 0.62, 3.46), (0.92, 0.70, 0.34), (0, -5, 14), PLUM, 'top', None, BRS, ST((0.25, 0.0, MUST, 0.1),))
     for c, r, h, col, c2, bn, ax in (((-0.34, 0.74, 3.62), 0.33, 0.36, PINK, C('#fff0f2'), 'top', (0.08, 0.02, 1)), ((1.30, 0.30, 2.42), 0.36, 0.34, C('#f3e6cc'), RED_, 'armL', (0.75, -0.1, 0.6))):       # hat boxes, striped
-        pc = m.lathe([(0, 0), (r * 0.94, 0), (r * 0.94, h * 0.72), (r, h * 0.72), (r, h), (r * 0.9, h * 1.06), (0, h * 1.08)], col, bn, base=c, axis=ax, n=16, mat='srfw_cloth', thr=40); pc['fk'] = [1.0] * len(pc['f'])
+        pc = m.lathe([(0, 0), (r * 0.94, 0), (r * 0.94, h * 0.72), (r, h * 0.72), (r, h), (r * 0.9, h * 1.06), (0, h * 1.08)], col, bn, base=c, axis=ax, n=13, mat='srfw_cloth', thr=40); pc['fk'] = [1.0] * len(pc['f'])
         q = V(c) + V(ax).normalized() * h * 0.36; m.torus(q, r * 0.95, 0.035, c2, bn, rot=_align(ax), mat='srfw_cloth', n=14, m=4)
     # ---- the arm that hits: a carpet, a golf bag, a steamer trunk
     def roll(a, b_, r, col, c2, bn, swirl=True):
         a, b_ = V(a), V(b_); d = (b_ - a).normalized(); L = (b_ - a).length
-        pc = m.lathe([(0, 0.02), (r * 0.5, 0.0), (r, 0.03), (r * 1.02, L * 0.18), (r, L * 0.20), (r, L * 0.80), (r * 1.02, L * 0.82), (r, L - 0.03), (r * 0.5, L), (0, L - 0.02)], col, bn, base=a, axis=d, n=12, mat='srfw_cloth', thr=70)
-        pc['vc'] = [c2 if i // 12 in (3, 6) or int((v - a).dot(d) / L * 40) in (1, 38) else col for i, v in enumerate(pc['v'])]
+        pc = m.lathe([(0, 0.02), (r * 0.5, 0.0), (r, 0.03), (r * 1.02, L * 0.14), (r * 1.02, L * 0.21), (r * 1.02, L * 0.79), (r * 1.02, L * 0.86), (r, L - 0.03), (r * 0.5, L), (0, L - 0.02)], col, bn, base=a, axis=d, n=12, mat='srfw_cloth', thr=70)
+        flat(pc, lambda p, f: c2 if 0.14 < (p - a).dot(d) / L < 0.21 or 0.79 < (p - a).dot(d) / L < 0.86 or not 0.0 < (p - a).dot(d) / L < 1.0 else col)
         for t in (0.28, 0.72):
-            m.torus(a + d * L * t, r * 1.02, 0.035, COCOA, bn, rot=_align(d), mat='srfw_leather', n=12, m=4)
+            m.torus(a + d * L * t, r * 1.02, 0.035, COCOA, bn, rot=_align(d), mat='srfw_leather', n=11, m=3)
         if swirl:
             for o, s_ in ((a, -1), (b_, 1)):
                 F = _frame(d, (0, 0, 1)); m.tube([o + d * s_ * 0.015 + F @ V((math.cos(q * 1.1) * r * (0.92 - q * 0.075), math.sin(q * 1.1) * r * (0.92 - q * 0.075), 0)) for q in range(11)], 0.028, c2, bn, fuse=None, mat='srfw_cloth', n=4, sub=1)
@@ -988,7 +1086,7 @@ def boss_heap_of_unclaimed(m):
             vc.append(mix(mix(OLVD, light(OLV, 0.10), 0.25 + 0.75 * fold * (0.5 + 0.5 * tw)), OLVD, 0.55 * e_ * (k % 2)))
     g = [(j_ * N_ + k, j_ * N_ + (k + 1) % N_, (j_ + 1) * N_ + (k + 1) % N_, (j_ + 1) * N_ + k) for j_ in range(NS) for k in range(N_)]; g = g if (v[1] - v[0]).cross(v[N_] - v[0]).dot(v[0] - a - d * 0.10) > 0 else [q[::-1] for q in g]
     raw(m, v, g, OLV, 'foreR', 'srfw_cloth', 180, vc=vc)
-    ring_ = lambda z, R_, r, col, bn='foreR', ax=d, o=a, k=5: m.torus(o + ax * z, R_, r, col, bn, rot=_align(ax), mat='srfw_cloth', n=16, m=k)
+    ring_ = lambda z, R_, r, col, bn='foreR', ax=d, o=a, k=5: m.torus(o + ax * z, R_, r, col, bn, rot=_align(ax), mat='srfw_cloth', n=13, m=k)
     ring_(L_ - 0.055, 0.205, 0.034, CREAM); ring_(L_ - 0.015, 0.215, 0.026, mix(CREAM, WEB, 0.5))                                                          # the drawstring, pulled tight
     tw_ = [a + d * z + Fd @ V((0.312 * math.cos(q), 0.312 * math.sin(q), 0)) for z, q in ((0.16, 2.2), (0.30, 2.1), (0.45, 2.15), (0.60, 2.05), (0.75, 2.1), (L_ - 0.10, 2.15))]; m.rope(tw_, 0.016, CREAM, 'foreR', n=4, sub=2)      # the seam
     for t0 in (0.35, 0.68):                                                                             # webbing right round it, with a buckle where you can see it
@@ -1016,12 +1114,20 @@ def boss_heap_of_unclaimed(m):
         q = V((x, -0.70, z)); e = q + V(((x - 2.03) * 0.95, -1.0, -0.30 + (0.25 if z > 1.6 else -0.25))); brolly_shut(m, q, e, 0.115, c, bn, hook=False)
 
     # ---- toys and other people's hobbies
-    c = V((-1.32, 0.72, 2.62)); r = 0.36; pc = m.ball(c, r, RED_, 'armR', mat='gloss', sub=3); pc['vc'] = [(RED_, CREAM, C('#3f7fe0'), CREAM, MUST, CREAM)[int((math.atan2((v - c).y, (v - c).x) / math.tau + 0.5) * 6) % 6] for v in pc['v']]
+    c = V((-1.32, 0.72, 2.62)); r = 0.36; pc = m.lathe([(0, -r)] + [(r * math.sin(math.pi * q / 9), -r * math.cos(math.pi * q / 9)) for q in range(1, 9)] + [(0, r)], RED_, 'armR', base=c, axis=(0.35, 0.2, 1), n=12, mat='gloss', thr=180); X_ = V((1, 0, -0.35)).normalized(); Y_ = V((0.35, 0.2, 1)).normalized().cross(X_)
+    flat(pc, lambda p, f: (RED_, CREAM, C('#3f7fe0'), CREAM, MUST, CREAM)[int((math.atan2((p - c).dot(Y_), (p - c).dot(X_)) / math.tau + 0.5) * 6) % 6])
     dk = V((1.36, 0.10, 2.98)); m.ball(dk, (0.20, 0.25, 0.15), C('#ffd62b'), 'armL', mat='gloss', sub=2); m.ball(dk + V((0, -0.15, 0.20)), 0.13, C('#ffd62b'), 'armL', mat='gloss', sub=2); m.cone(dk + V((0, -0.25, 0.19)), dk + V((0, -0.40, 0.17)), 0.06, 0.03, C('#f07a20'), 'armL', n=6, mat='gloss')
     for sx in (1, -1):
         m.ball(dk + V((sx * 0.07, -0.25, 0.25)), 0.026, INK, 'armL', mat='gloss', sub=1)
     for x, rz, c, L in ((-0.42, 16, C('#e84a4a'), 2.2), (-0.12, 7, C('#e84a4a'), 2.3)):                          # skis
-        F = Fr((x, 1.62, 1.9), (6, -rz, 0)); m.bx(F.p(0, 0, L * 0.32), (0.14, 0.045, L), c, 'body', rot=F.R, mat='gloss', bevel=0.015, vc=lambda v: CREAM if int(v.z * 5) % 5 == 1 else c); m.bx(F.p(0, -0.05, L * 0.86), (0.14, 0.04, 0.24), c, 'body', rot=F.R @ Euler((rad(28), 0, 0)).to_matrix(), mat='gloss', bevel=0.015)
+        F = Fr((x, 1.62, 1.9), (6, -rz, 0)); TS = (0.0, 0.40, 0.46, 0.49, 0.52, 0.66, 0.69, 0.72, 0.75, 0.86, 0.92, 0.97, 1.0); v = []; NV_ = C('#2f4a9a')
+        for t in TS:                                                                                         # painted bands, and a tip that turns up
+            k = max(0.0, (t - 0.84) / 0.16); hw = 0.078 * (1 - 0.72 * k ** 2.2); y = -0.30 * k ** 1.8; z = -L * 0.18 + L * t - 0.06 * k * k; v += [F.p(a * hw, y + b_ * 0.024, z) for a, b_ in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        g = [(j * 4 + q, j * 4 + (q + 1) % 4, j * 4 + 4 + (q + 1) % 4, j * 4 + 4 + q) for j in range(len(TS) - 1) for q in range(4)] + [tuple(4 * (len(TS) - 1) + q for q in range(4))]; g = g if (v[1] - v[0]).cross(v[4] - v[0]).dot(F.d(0, -1, 0)) > 0 else [q[::-1] for q in g]
+        flat(raw(m, v, g, c, 'body', 'gloss', 35), lambda p, f: {2: CREAM, 3: NV_, 4: CREAM, 6: CREAM, 7: NV_, 8: CREAM}.get(min(f) // 4, c), lambda p: 0.95)
+        for z, sz, cc, mt in ((L * 0.385, (0.13, 0.05, 0.34), INK, 'gloss'), (L * 0.385 - 0.11, (0.15, 0.11, 0.08), STEEL, 'gloss'), (L * 0.385 + 0.12, (0.17, 0.09, 0.07), STEEL, 'gloss')):
+            m.bx(F.p(0, 0.045, z), sz, cc, 'body', rot=F.R, mat=mt, bevel=0.0)
+        m.tube([F.p(-0.085, 0.03, L * 0.385 + 0.05), F.p(-0.07, 0.13, L * 0.385 + 0.05), F.p(0.07, 0.13, L * 0.385 + 0.05), F.p(0.085, 0.03, L * 0.385 + 0.05)], 0.024, C('#8a4a26'), 'body', fuse=None, mat='srfw_leather', n=5, sub=1)                    # where the boot went
     F = Fr((1.05, 1.42, 2.7), (12, 34, 10)); m.torus(F.p(0, 0, 0.72), 0.27, 0.035, C('#e9e0c8'), 'top', rot=F.R @ Euler((rad(90), 0, 0)).to_matrix(), mat='gloss', n=14, m=5); m.cyl(F.p(0, 0, -0.1), F.p(0, 0, 0.46), 0.04, COCOA, 'top', n=6, mat='srfw_leather')
     for i in range(-2, 3):
         w = math.sqrt(max(0, 0.27 ** 2 - (i * 0.09) ** 2)); m.cone(F.p(i * 0.09, 0, 0.72 - w), F.p(i * 0.09, 0, 0.72 + w), 0.008, 0.008, CREAM, 'top', n=3, mat='gloss'); m.cone(F.p(-w, 0, 0.72 + i * 0.09), F.p(w, 0, 0.72 + i * 0.09), 0.008, 0.008, CREAM, 'top', n=3, mat='gloss')
@@ -1034,15 +1140,15 @@ def boss_heap_of_unclaimed(m):
         a = math.tau * i / 6 + 0.25; dx, dy = math.cos(a), math.sin(a); z = 4.40 - 0.32 * (i % 2); m.tube([(0.46, 0.98, z - 0.08), (0.46 + dx * 0.26, 0.98 + dy * 0.26, z - 0.10), (0.46 + dx * 0.46, 0.98 + dy * 0.46, z + 0.12), (0.46 + dx * 0.44, 0.98 + dy * 0.44, z + 0.30)], [0.04, 0.036, 0.032, 0.026], WOOD, 'tree', fuse=None, mat='srfw_timber', n=5, sub=2)
         if i in (0, 3, 4):                                                                                    # hats
             hc, hb = ((C('#3a3444'), RED_), (C('#d9b070'), TEAL), (PLUM, MUST))[(0, 3, 4).index(i)]; p = V((0.46 + dx * 0.44, 0.98 + dy * 0.44, z + 0.20)); ax = V((dx * 0.5, dy * 0.5, 1)).normalized()
-            m.lathe([(0, 0.0), (0.36, -0.02), (0.37, 0.01), (0.19, 0.035), (0.185, 0.12)], hc, 'tree', base=p, axis=ax, n=14, mat='srfw_cloth', thr=60); m.lathe([(0.192, 0.03), (0.19, 0.12)], hb, 'tree', base=p, axis=ax, n=14, mat='srfw_cloth', thr=60); m.lathe([(0.185, 0.12), (0.17, 0.26), (0.10, 0.30), (0, 0.27)], hc, 'tree', base=p, axis=ax, n=14, mat='srfw_cloth', thr=60)
+            m.lathe([(0, 0.0), (0.36, -0.02), (0.37, 0.01), (0.19, 0.035), (0.185, 0.12)], hc, 'tree', base=p, axis=ax, n=11, mat='srfw_cloth', thr=60); m.lathe([(0.192, 0.03), (0.19, 0.12)], hb, 'tree', base=p, axis=ax, n=11, mat='srfw_cloth', thr=60); m.lathe([(0.185, 0.12), (0.17, 0.26), (0.10, 0.30), (0, 0.27)], hc, 'tree', base=p, axis=ax, n=11, mat='srfw_cloth', thr=60)
     # a scarf left on it
-    m.sheet(lambda u, v: V((0.70 + 0.35 * v + 0.05 * math.sin(v * 6), 1.10 + 0.5 * v, 4.30 - 1.25 * v + 0.25 * v * v)) + V((0.02, -0.12, 0.05)) * ((u - 0.5) * 2.2), 2, 14, 0.035, RED_, 'tree', mat='srfw_cloth', vc=lambda u, v: MUST if int(v * 14.01) % 4 < 2 else RED_)
+    m.sheet(lambda u, v: V((0.70 + 0.35 * v + 0.05 * math.sin(v * 6), 1.10 + 0.5 * v, 4.30 - 1.25 * v + 0.25 * v * v)) + V((0.02, -0.12, 0.05)) * ((u - 0.5) * 2.2), 2, 14, 0.035, RED_, 'tree', mat='srfw_cloth'); cells(m.pieces[-1], 2, 14, lambda i, j: MUST if j % 4 < 2 else RED_)
 
     # ---- one umbrella is open, indoors. That is where the luck went.
     F = Fr((-0.95, 1.0, 2.7), (-16, -30, 0)); tip = 1.62; RU = 0.98
     def can(u, v):
         g = (u * 8) % 1.0; sc = math.sin(math.pi * g); r = RU * v * (1 - 0.10 * sc * v); a = math.tau * u; return F.p(r * math.cos(a), r * math.sin(a), tip - 0.46 * v ** 1.9 - 0.05 * sc * v)
-    m.sheet(can, 32, 4, 0.02, TEAL, 'brol', closed=True, mat='srfw_cloth', flip=True, thr=50, back=0.6, vc=lambda u, v: BRS if v > 0.96 else ((TEAL, CREAM)[int(u * 7.999) % 2]))
+    m.sheet(lambda u, v: can(u, (0, 0.28, 0.55, 0.78, 0.94, 1.0)[int(round(v * 5))]), 24, 5, 0.02, TEAL, 'brol', closed=True, mat='srfw_cloth', flip=True, thr=50, back=0.6); cells(m.pieces[-1], 24, 5, lambda i, j: BRS if j == 4 else (TEAL, CREAM)[i // 3 % 2], True)
     m.cyl(F.p(0, 0, -0.1), F.p(0, 0, tip + 0.18), 0.026, STEEL, 'brol', n=6, mat='gloss')
 
     # ---- the bear
@@ -1061,8 +1167,10 @@ def boss_heap_of_unclaimed(m):
 
     # ---- cloth round the bottom, tags
     GAR = (RED_, NAVY, MUST, TEAL, PLUM, CORAL, OLIVE, PINK)
-    m.skirt = None
-    skirt(m, (0, 0.52, 1.22), (1.28, 0.98), (1.42, 1.18), 0.74, PLUM, 'body', n=30, rows=3, k=11, amp=0.07, rag=0.5, a0=-42, a1=222, th=0.03, seed=8, vc=lambda u, v: tuple(x * (1.05 - 0.45 * v) * (1.2 if int(u * 60) % 2 else 0.85) for x in GAR[int(u * 11.99) % 8]))
+    m.skirt = None; k0 = len(m.pieces)
+    skirt(m, (0, 0.52, 1.22), (1.28, 0.98), (1.42, 1.18), 0.74, PLUM, 'body', n=24, rows=3, k=11, amp=0.07, rag=0.5, a0=-42, a1=222, th=0.03, seed=8, vc=lambda u, v: tuple(x * (1.05 - 0.45 * v) * (1.2 if int(u * 60) % 2 else 0.85) for x in GAR[int(u * 11.99) % 8]))
+    for pc in m.pieces[k0:]:
+        nr_ = lambda c: V(c).normalized(); flat(pc, lambda p, f, pc=pc: max(GAR, key=lambda g_: nr_(g_).dot(nr_(pc['vc'][min(f, key=lambda q: (pc['v'][q].x, q))]))), lambda p: 1.05 - 0.45 * min(1, max(0, (1.22 - p.z) / 0.74)))
     bigtag(m, m.bones['tag'][0], 'tag', (0.05, -1, 0.12), 0.40, 0.50, [('LOST', 0.105, 0.0, RED)], string=0.10)
     bigtag(m, (-2.24, -1.59, 0.93), 'fistR', (0.02, -1, 0.10), 0.48, 0.66, [('NOT', 0.112, 0.0, INK), ('MINE', 0.112, -0.20, INK)], string=0.10)
     bigtag(m, (1.17, -1.04, 2.95), 'eyeL', (0, -1, 0.1), 0.34, 0.42, [('?', 0.2, -0.12, RED)], string=0.06, col=C('#ffc7cf'))
@@ -1070,14 +1178,20 @@ def boss_heap_of_unclaimed(m):
     def dusk(c, v):
         k = 0.38 * max(0.30, ease((v.y + 0.1) / 1.3), ease((2.1 - v.z) / 1.3)); g = 0.3 * c[0] + 0.55 * c[1] + 0.15 * c[2]; q = mix(c, (g * 0.95, g * 0.88, g * 1.12), 0.9 * k); return tuple(x * (1 - k) for x in q)
     for pc in m.pieces:
-        if pc['mat'] not in ('glow', 'ember') and pc['bone'] in ('body', 'top', 'tree', 'armL', 'legL', 'legR') and pc['col'] != C('#ffd62b'):
+        if pc['mat'] not in ('glow', 'ember', 'lamp') and pc['bone'] in ('body', 'top', 'tree', 'armL', 'legL', 'legR') and pc['col'] != C('#ffd62b'):
             foot = pc['bone'].startswith('leg') and not pc['fuse']
             if not foot:
                 pc['vc'] = [dusk(c, v) for c, v in zip(pc.get('vc') or [pc['col']] * len(pc['v']), pc['v'])]
+                if pc.get('lc'):
+                    pc['lc'] = [[dusk(c, pc['v'][q]) for c, q in zip(cs, f)] for cs, f in zip(pc['lc'], pc['f'])]
     for pc in m.pieces:                       # and what stands right beside it steps back: the sleeve on the cornice, the ball, the hat box, the duck
         q = sum(pc['v'], V((0, 0, 0))) / len(pc['v'])
         if pc['bone'] in ('body', 'top', 'armL', 'armR') and pc['mat'] in ('srfw_cloth', 'gloss') and not pc['fuse'] and 0.7 < abs(q.x) < 1.75 and q.y < 0.85 and q.z > 2.0 and not (pc['bone'] == 'armR' and pc['mat'] == 'srfw_cloth'):
             pc['vc'] = [tuple(x * 0.76 for x in c) for c in (pc.get('vc') or [pc['col']] * len(pc['v']))]
+            if pc.get('lc'):
+                pc['lc'] = [[tuple(x * 0.76 for x in c) for c in cs] for cs in pc['lc']]
+        if pc['bone'] == 'ward' and q.z > 2.7 and pc['mat'] == 'srfw_timber':                       # the lamps light the cornice they stand over
+            WR = C('#ffb347'); pc['vc'] = [mix(c, tuple(min(1, x * 0.55 + y * 0.75) for x, y in zip(WR, c)), 0.75 * max(math.exp(-((v - EC[k]).length / 0.62) ** 2) for k in 'LR')) for c, v in zip(pc.get('vc') or [pc['col']] * len(pc['v']), pc['v'])]
     _tally(m)
 
     # ---- motion
@@ -1086,8 +1200,8 @@ def boss_heap_of_unclaimed(m):
     def doors(a=OL, b_=OR):
         return {'doorL': R(0, 0, a), 'doorR': R(0, 0, -b_)}
 
-    def bulb(k=1.0, j=None):               # never over 1.04: past that it comes through the pupil
-        return {'bulbL': P(s=min(1.04, k)), 'bulbR': P(s=min(1.04, k if j is None else j))}
+    def bulb(k=1.0, j=None, hot=0.0, hotr=None):               # never over 1.04: past that it comes through the pupil
+        return {'bulbL': P(s=min(1.04, k)), 'bulbR': P(s=min(1.04, k if j is None else j)), 'hotL': P(s=max(0.001, hot)), 'hotR': P(s=max(0.001, hot if hotr is None else hotr))}
 
     def lids(a, b_=None, sc=0.0):          # + down, - wide open; sc = scowl, the inner ends lower
         return {'lidL': R(a, -sc, 0), 'lidR': R(a if b_ is None else b_, sc, 0)}
@@ -1126,7 +1240,7 @@ def boss_heap_of_unclaimed(m):
     def attack(t):                                         # trunk up, trunk down, and the doors go bang
         w = bump(t, 0.0, 0.14, 0.32); k = seg(t, 0.15, 0.33) * (1 - seg(t, 0.55, 1.0)); shut = bump(t, 0.27, 0.36, 0.48); hit_ = bump(t, 0.32, 0.37, 0.55)
         return stand(merge({'body': T(0, 0.10 * w - 0.50 * k, 0.05 * w - 0.08 * k - 0.06 * hit_, -9 * w + 15 * k, 0, -10 * w + 12 * k), 'top': R(-6 * w + 9 * k), 'ward': R(-12 * w + 7 * k), 'armL': R(-62 * w + 10 * k, -16 * w, -14 * k), 'foreL': R(-20 * w, 0, -10 * k), 'fg1': R(0, 0, -16 * w + 14 * k), 'fg2': R(0, 0, 16 * w - 14 * k),
-                      't1': R(-20 * w - 16 * k), 't2': R(-26 * k), 't3': R(-30 * k), 'eyeL': R(6 * w - 20 * k), 'eyeR': R(6 * w - 20 * k), 'barmL': R(-80 * w), 'barmR': R(-80 * w), 'tree': R(-8 * w + 12 * k + 6 * hit_), 'brol': R(-8 * w + 14 * k + 6 * hit_), 'glim': P(s=(1, 1, 1 + 0.9 * w))}, doors(OL + 8 * w - 148 * shut, OR + 14 * w - 122 * shut), bulb(1.03), lids(-34 + 54 * max(w, k), -28 + 48 * max(w, k), 24 * max(w, k))), {'legL': (-0.42 * k, 0.10 * bump(t, 0.15, 0.24, 0.33), 0)}, (0.38 * w + 0.40 * k, 0.78 * w - 0.92 * k, 2.95 * w + 0.10 * bump(t, 0.36, 0.41, 0.48), -62 * w))
+                      't1': R(-20 * w - 16 * k), 't2': R(-26 * k), 't3': R(-30 * k), 'eyeL': R(6 * w - 20 * k), 'eyeR': R(6 * w - 20 * k), 'barmL': R(-80 * w), 'barmR': R(-80 * w), 'tree': R(-8 * w + 12 * k + 6 * hit_), 'brol': R(-8 * w + 14 * k + 6 * hit_), 'glim': P(s=(1, 1, 1 + 0.9 * w))}, doors(OL + 8 * w - 148 * shut, OR + 14 * w - 122 * shut), bulb(1.0, None, 1.0 if t > 0.03 and t < 0.50 and int(t * 60) not in (4, 7, 8, 11) else 0.0, 1.0 if t > 0.06 and t < 0.54 and int(t * 60) not in (5, 9, 10, 13) else 0.0), lids(-34 + 54 * max(w, k), -28 + 48 * max(w, k), 24 * max(w, k))), {'legL': (-0.42 * k, 0.10 * bump(t, 0.15, 0.24, 0.33), 0)}, (0.38 * w + 0.40 * k, 0.78 * w - 0.92 * k, 2.95 * w + 0.10 * bump(t, 0.36, 0.41, 0.48), -62 * w))
 
     def hit(t):
         k = bump(t, 0, 0.22, 1.0)
@@ -1135,18 +1249,19 @@ def boss_heap_of_unclaimed(m):
     def cast(t):                                           # everything in the wardrobe wants out at once
         q = 0.5 + 0.5 * sn(t * 2); z = sn(t * 8)
         return stand(merge({'body': T(0.012 * z, 0.06, 0.02 * q, -7), 'top': R(-3 + 1.2 * z, 1.2 * sn(t * 8, 0.3), 0), 'ward': R(-6 + 1.5 * z, 0.8 * z, 0), 'armL': R(-58 + 6 * sn(t), -26, 0), 'foreL': R(-18), 'armR': R(-58 + 6 * sn(t, 0.5), 26, 0), 'foreR': R(-14), 'fg1': R(0, 0, -14 + 8 * z), 'fg2': R(0, 0, 14 - 8 * z), 't1': R(-34 + 6 * sn(t * 4), 0, 20 * sn(t)), 't2': R(-40 + 10 * sn(t * 4, 0.2), 0, 20 * sn(t, -0.1)), 't3': R(-34 + 14 * sn(t * 4, 0.4), 0, 24 * sn(t, -0.2)),
-                      'eyeL': R(2 + 4 * z), 'eyeR': R(2 - 4 * z), 'glim': P(s=(1.0, 1.1, 2.2 + 0.5 * q)), 'barmL': R(-120 + 14 * sn(t * 4)), 'barmR': R(-120 + 14 * sn(t * 4, 0.5)), 'bear': T(0, 0, 0.03 * abs(z))}, doors(OL + 6 + 4 * z, 138 - 5 * z), bulb(1.02 + 0.02 * z), lids(-40 + 3 * z, -36 - 3 * z), junk(t, 4, 4)), None, None)
+                      'eyeL': R(2 + 4 * z), 'eyeR': R(2 - 4 * z), 'glim': P(s=(1.0, 1.1, 2.2 + 0.5 * q)), 'barmL': R(-120 + 14 * sn(t * 4)), 'barmR': R(-120 + 14 * sn(t * 4, 0.5)), 'bear': T(0, 0, 0.03 * abs(z))}, doors(OL + 6 + 4 * z, 138 - 5 * z), bulb(1.0, None, 1.0 if int(t * 24) % 5 else 0.0, 1.0 if int(t * 24 + 2) % 7 else 0.0), lids(-40 + 3 * z, -36 - 3 * z), junk(t, 4, 4)), None, None)
 
     def rage(t):
         s = sn(t * 2)
         return stand(merge({'body': T(0.05 * s, 0, 0.04 * abs(s), 3, 4 * s, 3 * sn(t)), 'top': R(2 * sn(t * 4), -4 * s, 0), 'ward': R(-4 + 3 * sn(t * 4)), 'armL': R(-30 + 14 * s, -10, 0), 't1': R(-16, 0, 16 * s), 't2': R(-12, 0, 20 * sn(t * 2, -0.1)), 't3': R(-10, 0, 24 * sn(t * 2, -0.2)), 'eyeL': R(-2, 0, 10 * s), 'eyeR': R(-2, 0, -10 * s), 'barmL': R(-100 + 20 * sn(t * 4)), 'barmR': R(-100 + 20 * sn(t * 4, 0.5)), 'glim': P(s=(1, 1, 1.7 + 0.4 * sn(t * 4)))},
-                     doors(132 + 26 * sn(t * 2), 112 + 26 * sn(t * 2)), bulb(1.02), lids(4, 6, 20), junk(t, 2, 6)), None, (0.05, -0.12, 0.55 * max(0.0, s), -16 * max(0.0, s)))
+                     doors(132 + 26 * sn(t * 2), 112 + 26 * sn(t * 2)), bulb(1.0, None, 1.0 if int(t * 20) % 4 < 2 else 0.0, 1.0 if int(t * 20 + 1) % 5 < 3 else 0.0), lids(4, 6, 20), junk(t, 2, 6)), None, (0.05, -0.12, 0.55 * max(0.0, s), -16 * max(0.0, s)))
     m.clip('idle', 4.0, idle, True); m.clip('move', 0.8, move, True); m.clip('attack', 0.62, attack, False); m.clip('hit', 0.36, hit, False); m.clip('cast', 1.6, cast, True); m.clip('rage', 1.2, rage, True)
 
     def last(t):                                           # the lights go first
         fl = 1.0 if t < 0.05 else (0.15 if int(t * 60) % 2 else 1.0) if t < 0.22 else 0.001
-        return merge({'body': R(-7 * bump(t, 0, 0.1, 0.24), 5 * sn(t * 7) * (1 - seg(t, 0, 0.25)), 0), 'doorL': R(0, 0, OL + 14 * seg(t, 0.1, 0.4)), 'doorR': R(0, 0, -(OR + 30 * seg(t, 0.12, 0.45))), 'lidL': R(-34 + 50 * bump(t, 0.02, 0.08, 0.14) + 80 * seg(t, 0.24, 0.5)), 'lidR': R(-28 + 74 * seg(t, 0.2, 0.42)), 'bulbL': P(s=fl), 'bulbR': P(s=fl), 'glim': P(s=max(0.001, 1 - seg(t, 0.2, 0.5))), 't1': R(-20 * bump(t, 0, 0.15, 0.5) + 14 * seg(t, 0.4, 0.7)), 't2': R(10 * seg(t, 0.4, 0.7)), 'barmL': R(-120 * bump(t, 0.05, 0.25, 0.62)), 'barmR': R(-120 * bump(t, 0.05, 0.25, 0.62)), 'fg1': R(0, 0, -30 * seg(t, 0.3, 0.6)), 'fg2': R(0, 0, 34 * seg(t, 0.3, 0.6))})
+        return merge({'body': R(-7 * bump(t, 0, 0.1, 0.24), 5 * sn(t * 7) * (1 - seg(t, 0, 0.25)), 0), 'doorL': R(0, 0, OL + 14 * seg(t, 0.1, 0.4)), 'doorR': R(0, 0, -(OR + 30 * seg(t, 0.12, 0.45))), 'lidL': R(-34 + 50 * bump(t, 0.02, 0.08, 0.14) + 80 * seg(t, 0.24, 0.5)), 'lidR': R(-28 + 74 * seg(t, 0.2, 0.42)), 'bulbL': P(s=fl), 'bulbR': P(s=fl), 'hotL': P(s=1.0 if t < 0.04 else 0.001), 'hotR': P(s=1.0 if 0.02 < t < 0.07 else 0.001), 'glim': P(s=max(0.001, 1 - seg(t, 0.2, 0.5))), 't1': R(-20 * bump(t, 0, 0.15, 0.5) + 14 * seg(t, 0.4, 0.7)), 't2': R(10 * seg(t, 0.4, 0.7)), 'barmL': R(-120 * bump(t, 0.05, 0.25, 0.62)), 'barmR': R(-120 * bump(t, 0.05, 0.25, 0.62)), 'fg1': R(0, 0, -30 * seg(t, 0.3, 0.6)), 'fg2': R(0, 0, 34 * seg(t, 0.3, 0.6))})
     scatter2(m, {'body': ((0, 0.45, 0.10), (4, -6, 8), 0.20, 0.50), 'top': ((0.15, 0.75, 1.10), (-12, 14, -18), 0.24, 0.56), 'ward': ((0.05, -1.15, 0.42), (-58, 6, -8), 0.18, 0.48, dict(hop=0.08)), 'legL': ((1.25, 0.1, 0.62), (0, 32, 26), 0.18, 0.40), 'legR': ((-1.25, 0.1, 0.62), (0, -30, -24), 0.18, 0.40),
                  'armL': ((1.55, 0.35, 1.05), (10, 24, 20), 0.18, 0.48), 'foreL': ((2.35, 0.0, 0.42), (6, 10, 28), 0.18, 0.44), 'handL': ((2.55, -0.75, 0.30), (-4, 0, 30), 0.2, 0.46), 'armR': ((-1.55, 0.35, 1.0), (8, -26, -16), 0.16, 0.46), 'foreR': ((-2.45, 0.45, 0.32), (-34, -8, -20), 0.16, 0.42), 'fistR': ((-2.65, -0.85, 0.37), (-88, 0, -26), 0.14, 0.42, dict(hop=0.12)),
                  'stL': ((1.45, -0.5, 1.05), (38, 16, 14), 0.24, 0.60), 'stR': ((-1.4, -0.5, 1.0), (30, -18, -10), 0.22, 0.58), 'tree': ((0.75, 1.2, 1.0), (-52, 40, 0), 0.26, 0.62), 'brol': ((-1.5, 1.35, 0.8), (-10, -40, 0), 0.26, 0.66), 'bear': ((0.05, 0.05, 1.62), (-6, 5, 10), 0.34, 0.66, dict(arc=0.45, hop=0.10))}, 2.0, extra=last)
-    m.post = lambda path: check(m, [('foreR', 'fistR', GRIP)], {'legL': [(1.13, 0.46, 0), (1.13, -1.0, 0)], 'legR': [(-1.13, 0.46, 0), (-1.13, -1.04, 0)], 'fistR': [(-2.21, -0.54, 0), (-2.21, -1.52, 0)]}, 4.4)
+    LAMP_ = [(0.055, 0.014, 0.004), (0.42, 0.085, 0.008), (0.95, 0.34, 0.03), (1.10, 0.66, 0.12), (1.20, 0.95, 0.42), (1.45, 1.38, 1.15)]
+    m.post = lambda path: (spectral(path, 'lamp_', [LAMP_]), check)[1](m, [('foreR', 'fistR', GRIP)], {'legL': [(1.13, 0.46, 0), (1.13, -1.0, 0)], 'legR': [(-1.13, 0.46, 0), (-1.13, -1.04, 0)], 'fistR': [(-2.21, -0.54, 0), (-2.21, -1.52, 0)]}, 4.4)
