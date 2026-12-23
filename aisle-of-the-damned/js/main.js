@@ -134,7 +134,7 @@ const FP = createFpBody({ scene, camera, renderer });      // the hero's own han
 const PORT = createPortraits({ renderer, objOf: id => objs.get('e' + id), soft: !!env.state?.().software });
 const FOLKV = createFolkView({ scene, heightAt: (x, z) => env.heightAt?.(x, z) || 0 });
 const FISHV = createFishingView({ scene, G, camera, env, viewOf: () => (inPlace() ? camera.top - camera.bottom : VIEW / RIG.effective) });
-const JOBSV = createQuestView({ scene, G, spawn, release, camera, mode: () => RIG.mode });
+const JOBSV = createQuestView({ scene, G, spawn, release, camera, mode: () => RIG.mode, sees: (x, z) => env.S.cave?.sees(x, z) ?? true });
 const FISHUI = UIFish.init({ G, UI, project: toScreen, bobber: v => FISHV.bobber(v) });
 const AUD = createAudio({ G, camera, env, Prefs: UI.Prefs, shopToWorld });   // listens to G.fx, the log, the zone and the till (js/audio.js); window.__aud
 UI.Settings.init({ env, rescale: UI.applyScale, feel: o => FX.setFeel(o) });   // settings window: graphics tier, UI size, shake and hit-pause strength, nameplates, keys (js/ui-settings.js)

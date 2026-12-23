@@ -42,7 +42,7 @@ function relay(floor, r) {
   for (let j = 0; j < floor.h; j++) for (let i = 0; i < floor.w; i++) { const q = j * floor.w + i; let v = floor.pit[q]; if (v < 4) for (const b of floor.bridges) v = Math.max(v, b.w / 2 - segDist(floor.ox + i * CELL, floor.oz + j * CELL, b.a, b.b)); floor.walk[q] = Math.min(floor.rock[q], v); }
   floor._open = floor._reach = null;
 }
-function place(floor, r, put) {
+function place(floor, r, free, put) {
   relay(floor, r);
   const boss = floor.rooms.at(-1);
   // the boss fights on a frozen lake: black ice from the middle out, snow round the shore

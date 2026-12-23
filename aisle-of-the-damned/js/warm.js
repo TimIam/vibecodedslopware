@@ -29,7 +29,7 @@ export const holding = () => W.hold;
 export function place() { W.list.length = 0; for (const l of W.late) l.o.visible = true; W.late.length = 0; W.seen = new WeakMap(); W.casts.clear(); W.all = W.hold = able(); W.t0 = performance.now(); }
 
 // what makes three choose another program for the same material
-const kindOf = m => { const g = m.geometry, a = g?.attributes || {}; return (m.isSkinnedMesh ? 1 : 0) | (m.isInstancedMesh ? 2 : 0) | (m.isBatchedMesh ? 4 : 0) | (m.instanceColor ? 8 : 0) | (m.receiveShadow ? 16 : 0) | (a.color ? 32 : 0) | (a.uv ? 64 : 0) | (a.tangent ? 128 : 0) | (g?.morphAttributes?.position ? 256 : 0) | (m._colorsTexture ? 512 : 0) | (a.color?.itemSize === 4 ? 1024 : 0); };
+const kindOf = m => { const g = m.geometry, a = g?.attributes || {}; return (m.isSkinnedMesh ? 1 : 0) | (m.isInstancedMesh ? 2 : 0) | (m.isBatchedMesh ? 4 : 0) | (m.instanceColor ? 8 : 0) | (m.receiveShadow ? 16 : 0) | (a.color ? 32 : 0) | (a.uv ? 64 : 0) | (a.tangent ? 128 : 0) | (g?.morphAttributes?.position ? 256 : 0) | (m._colorsTexture ? 512 : 0) | (a.color?.itemSize === 4 ? 1024 : 0) | (a.normal ? 2048 : 0); };
 function fresh(seen, m) {      // drawn before in this light, as this kind of mesh?
   if (!m.material || m.name === 'shadow' || (!m.visible && /^p_/.test(m.name))) return false;      // (shadow-only meshes; gear nobody wears)
   const k = kindOf(m); let any = false;
@@ -38,12 +38,12 @@ function fresh(seen, m) {      // drawn before in this light, as this kind of me
 }
 // The shadow pass draws everything with materials of its own, one program for each kind of mesh. A stand-in for each
 // (also of those that cast none now: that can change later).
-const FACE = { [THREE.FrontSide]: THREE.BackSide, [THREE.BackSide]: THREE.FrontSide, [THREE.DoubleSide]: THREE.DoubleSide }, depths = new Map();
+const FACE = { [THREE.FrontSide]: THREE.BackSide, [THREE.BackSide]: THREE.FrontSide, [THREE.DoubleSide]: THREE.DoubleSide }, depths = new Map(), DOT = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
 function shadowOf(m) {
-  const t = m.material; if (!m.isMesh || !t || Array.isArray(t) || t.alphaTest > 0) return null;
-  let d = m.customDepthMaterial; const side = t.shadowSide ?? FACE[t.side], k = (kindOf(m) & 15) + '|' + (kindOf(m) & 512) + '|' + (d ? d.uuid : side);
+  const t = m.material; if (!m.isMesh || !t || Array.isArray(t) ) return null;
+  let d = m.customDepthMaterial; const holes = !d && t.alphaTest > 0, side = t.shadowSide ?? FACE[t.side], k = (kindOf(m) & 15) + '|' + (kindOf(m) & 2560) /* (merged shadow shapes have no normals: another program) */ + '|' + (d ? d.uuid : side) + (holes ? '|' + !!t.map + !!t.alphaMap : '');
   if (W.casts.has(k)) return null; W.casts.add(k);
-  if (!d) { d = depths.get(k); if (!d) { depths.set(k, d = new THREE.MeshDepthMaterial()); d.side = side; } }
+  if (!d) { d = depths.get(k); if (!d) { depths.set(k, d = new THREE.MeshDepthMaterial()); d.side = side; if (holes) { if (t.map) d.map = DOT; if (t.alphaMap) d.alphaMap = DOT; d.alphaTest = t.alphaTest; } } }
   return Object.create(m, { material: { value: d } });
 }
 const gloom = { traverseVisible: fn => W.scene.traverseVisible(fn) };      // the shadow pass knows the lights, but no sky and no haze

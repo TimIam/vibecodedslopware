@@ -196,7 +196,7 @@ export function pickSpots(floor, n, { rooms = () => true, clear = 1.2, apart = 6
 // ------------------------------------------------------------------ making one
 export function segDist(x, z, a, b) {
   const dx = b[0] - a[0], dz = b[1] - a[1], l = dx * dx + dz * dz, t = l ? clamp(((x - a[0]) * dx + (z - a[1]) * dz) / l, 0, 1) : 0;
-  return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t);
+  const u = x - a[0] - dx * t, v = z - a[1] - dz * t; return Math.sqrt(u * u + v * v);      // (sqrt is exact in every browser, hypot is not, and slow)
 }
 // Value noise on whole numbers only, so every browser agrees.
 function noise(seed) {
@@ -209,15 +209,14 @@ function noise(seed) {
 function redistance(f, w, h) {
   const d = new Float32Array(w * h).fill(FAR), fixed = new Uint8Array(w * h);
   for (let j = 1; j < h - 1; j++) for (let i = 1; i < w - 1; i++) {
-    const k = j * w + i, v = f[k]; let near = false;
-    for (const n of [k - 1, k + 1, k - w, k + w]) if ((f[n] >= 0) !== (v >= 0)) near = true;
-    if (!near) continue;
+    const k = j * w + i, v = f[k], up = v >= 0;
+    if (f[k - 1] >= 0 === up && f[k + 1] >= 0 === up && f[k - w] >= 0 === up && f[k + w] >= 0 === up) continue;
     let ix = FAR, iz = FAR;                                      // how far to the crossing along each axis
     for (const n of [k - 1, k + 1]) if ((f[n] >= 0) !== (v >= 0)) ix = Math.min(ix, Math.abs(v / (v - f[n])));
     for (const n of [k - w, k + w]) if ((f[n] >= 0) !== (v >= 0)) iz = Math.min(iz, Math.abs(v / (v - f[n])));
     d[k] = CELL * (ix < 1e-6 || iz < 1e-6 ? 0 : 1 / Math.sqrt(1 / (ix * ix) + 1 / (iz * iz))); fixed[k] = 1;
   }
-  const relax = k => { if (fixed[k]) return; const a = Math.min(d[k - 1], d[k + 1]), b = Math.min(d[k - w], d[k + w]); if (a >= FAR && b >= FAR) return; const t = Math.abs(a - b) >= CELL ? Math.min(a, b) + CELL : (a + b + Math.sqrt(2 * CELL * CELL - (a - b) * (a - b))) / 2; if (t < d[k]) d[k] = t; };
+  const relax = k => { if (fixed[k]) return; const l = d[k - 1], q = d[k + 1], u = d[k - w], o = d[k + w], a = l < q ? l : q, b = u < o ? u : o; if ((a < b ? a : b) >= d[k]) return;      /* (it can only come out further than the nearer neighbour) */ const t = Math.abs(a - b) >= CELL ? Math.min(a, b) + CELL : (a + b + Math.sqrt(2 * CELL * CELL - (a - b) * (a - b))) / 2; if (t < d[k]) d[k] = t; };
   for (let p = 0; p < 2; p++) {
     for (let j = 1; j < h - 1; j++) for (let i = 1; i < w - 1; i++) relax(j * w + i);
     for (let j = 1; j < h - 1; j++) for (let i = w - 2; i > 0; i--) relax(j * w + i);
@@ -424,7 +423,7 @@ function unseal(floor, before, bare) {
 // Boss rooms keep their middle clear. Whatever would close the way is taken out again.
 export function dressCave(floor, spec) {
   const r = rng((floor.seed * 17 + 23) | 0), boss = floor.rooms.at(-1), seenBefore = reach(floor), bare = { walk: floor.walk.slice(), solids: floor.solids.length };
-  const free = (x, z, R) => !floor.busy.some(b => Math.hypot(b[0] - x, b[1] - z) < b[2] + R);
+  const free = (x, z, R) => { for (const b of floor.busy) { const u = b[0] - x, v = b[1] - z, q = b[2] + R; if (q > 0 && u * u + v * v < q * q) return false; } return true; };
   const L = spec.lights;
   if (L) {
     const at = [];
@@ -439,8 +438,10 @@ export function dressCave(floor, spec) {
     }
   }
   // set pieces a dungeon stands in its own rooms before the table is dealt out (it may rename or recolour floor.lights too):
-  // spec.place(floor, r, free) -> [{ name, x, z, rot, s, r, space }]
-  for (const p of spec.place?.(floor, r, free) || []) {
+  // spec.place(floor, r, free, put): free(x, z, R) asks for room, and it stands them there with put(name, x, z, { r, rot, s, space })
+  // or returns them as [{ name, x, z, rot, s, r, space }]. Called once: it may move the ground about.
+  const put = (name, x, z, { r: R = 0, rot = 0, s = 1, space = 0 } = {}) => { floor.props.push({ name, x, z, rot, s, r: R * s, v: r.int(0, 999) }); if (R) addSolid(floor, { x, z, r: R * s, prop: floor.props.length - 1 }); if (R || space) floor.busy.push([x, z, Math.max(R * s, space)]); };
+  for (const p of spec.place?.(floor, r, free, put) || []) {
     floor.props.push({ rot: 0, s: 1, r: 0, v: 0, ...p }); if (p.r > 0) addSolid(floor, { x: p.x, z: p.z, r: p.r, prop: floor.props.length - 1 });
     floor.busy.push([p.x, p.z, p.space ?? p.r ?? 0.3]);
   }
@@ -448,8 +449,6 @@ export function dressCave(floor, spec) {
   const typeOf = (x, z) => { const n = roomAt(floor, x, z); return Math.hypot(x - n.cx, z - n.cz) < n.r + 0.5 ? n : null; };
   spec.pieces?.(floor, r);      // what a table cannot say (js/dungeons/grand_closing.js): it adds props, solids and busy ground itself
   const area = floor.rooms.reduce((a, n) => a + n.area, 0);
-  // a dungeon may put down set pieces of its own first: spec.place(floor, r, put), put(name, x, z, { r, rot, s, space })
-  spec.place?.(floor, r, (name, x, z, { r: R = 0, rot = 0, s = 1, space = 0 } = {}) => { floor.props.push({ name, x, z, rot, s, r: R * s, v: r.int(0, 999) }); if (R) addSolid(floor, { x, z, r: R * s, prop: floor.props.length - 1 }); if (R || space) floor.busy.push([x, z, Math.max(R * s, space)]); });
   for (const P of spec.props || []) {
     let want = Math.round((P.per ?? 1) * area / 100);
     for (let t = 0; t < want * (P.tries || 40) && want > 0; t++) {
