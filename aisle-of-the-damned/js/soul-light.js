@@ -36,7 +36,7 @@ const HOOK = {
       float d = length( q - o - 0.25 - 0.5 * h3 ) / ( 0.2 + 0.3 * fract( h * 23.0 ) ) + 0.5 * ( b2 - 0.5 ); spot = max( spot, smoothstep( 1.0, 0.72, d ) ); ring = max( ring, smoothstep( 1.35, 1.0, d ) ); }
     float where = up * smoothstep( 0.95, 1.12, p.y ) * smoothstep( 0.02, 0.1, dot( diffuseColor.rgb, vec3( 0.33 ) ) );
     diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * vec3( 1.25, 1.2, 1.0 ), 0.5 * ( ring - spot ) * where ); diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.085, 0.045, 0.05 ), 0.72 * spot * where );
-    pgBump = - 0.0011 * wr - 0.0003 * pore + 0.0026 * vein + 0.004 * b2;
+    pgBump = - 0.0011 * wr - 0.0003 * pore + 0.001 * vein + 0.004 * b2;
   }`),
   srfw_paper_813: painted(`{
     vec3 p = vPg; float f = 0.0, l = 0.0;
@@ -78,12 +78,12 @@ const HOOK = {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vEdge;')
       .replace('#include <project_vertex>', `#include <project_vertex>
         #ifdef USE_SKINNING
-          vEdge = abs( dot( normalize( transformedNormal ), ${VIEW} ) );
+          vEdge = max( 0.0, dot( normalize( transformedNormal ), ${VIEW} ) );      // a corner that has turned away is gone, or the edge of a flame would be a cut line
         #else
           vEdge = 1.0;
         #endif`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vEdge;')
-      .replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.a *= smoothstep( 0.0, 0.45, vEdge );');
+      .replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.a *= smoothstep( 0.0, 0.5, vEdge );');
   },
 };
 function dress(mat) {
