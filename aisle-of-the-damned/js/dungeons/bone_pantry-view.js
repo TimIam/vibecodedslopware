@@ -131,7 +131,7 @@ function build(ctx) {
 
   // What no one can see is not drawn: from the ground, every bunch of things is asked now and then whether rock hides all of it.
   const SMALL = /:(tins|tags.|skullet|candles|wax|hand|s?jar|jarglass|sglass|scan|sskull|can|cart|vertebra|loose|femur_xs|longbone_xs|drift|heap|sconce)$/;      // too small to make out from far away in the dark
-  const seen = [], see = (m, only, items) => { let pts = null; if (items) { const n = Math.min(16, items.length); pts = Array.from({ length: n }, (_, i) => { const it = items[Math.floor(i * items.length / n)]; return it.nx === undefined ? [it.x, it.z] : [it.x + it.nx * 0.7, it.z + it.nz * 0.7]; }); } seen.push({ m, only, pts, far: SMALL.test(m.name) ? 26 : 44, until: 0 }); };
+  const seen = [], see = (m, only, items) => { let pts = null; if (items) { const n = Math.min(72, items.length); pts = Array.from({ length: n }, (_, i) => { const it = items[Math.floor(i * items.length / n)]; return it.nx === undefined ? [it.x, it.z] : [it.x + it.nx * 0.7, it.z + it.nz * 0.7]; }); } seen.push({ m, only, pts, far: SMALL.test(m.name) ? 26 : 44, until: 0 }); };
   let turnOf = 0; const lookFor = (up, time, x, z, cx, cz) => {
     if (!up) for (let k = Math.min(seen.length, Math.max(40, Math.ceil(seen.length / 8))); k > 0; k--) { const o = seen[turnOf = (turnOf + 1) % seen.length]; if (o.pts && o.pts.some(p => { const d = Math.hypot(p[0] - x, p[1] - z); return d < 9 || (d < o.far && (sight(floor, x, z, p[0], p[1]) || sight(floor, cx, cz, p[0], p[1]))); })) o.until = time + 1.5; }
     for (const o of seen) o.m.visible = (o.only === group ? !up : o.only === above ? up : true) && (up || !o.pts || o.until > time);
@@ -143,8 +143,9 @@ function build(ctx) {
   };
   const addBag = (b, mode, o = {}) => b.parts().map(q => addMesh(q, mode, o));
   /** Many of one thing. items [{ x, y, z, rot, s, nx, nz, tint }]; a mode wants nx, nz: the way its wall faces. */
+  const WIDE = /^(sskull|jar|jarglass|can|candles|cart|hand|graves[AB]|tomb|longbone_xs|vertebra|skullet|tags[AB])$/;      // few or light: a call saved is worth more than a triangle
   const many = (name, parts, items, mode = '', { chunk = 42, cast = false, only = null, turn = false, one = 'bone' } = {}) => {
-    if (!items.length) return; if (one) parts = fuse(parts, one); if (turn) turning.push(...items); const cells = new Map(); for (const it of items) { const k = Math.floor(it.x / chunk) + ',' + Math.floor(it.z / chunk); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(it); }
+    if (!items.length) return; if (WIDE.test(name)) chunk = 90; if (one) parts = fuse(parts, one); if (turn) turning.push(...items); const cells = new Map(); for (const it of items) { const k = Math.floor(it.x / chunk) + ',' + Math.floor(it.z / chunk); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(it); }
     const base = parts.map(q => ctx.keep(geometry(q))), t = new THREE.Color();
     for (const arr of cells.values()) parts.forEach((q, pi) => {
       let g = base[pi]; if (mode && mode !== 'xray') { g = ctx.keep(new THREE.BufferGeometry()); for (const [k, a] of Object.entries(base[pi].attributes)) g.setAttribute(k, a); g.setIndex(base[pi].index); g.setAttribute('aN', new THREE.InstancedBufferAttribute(Float32Array.from(arr.flatMap(i => [i.nx, i.nz])), 2)); }
