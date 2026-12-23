@@ -1,0 +1,3 @@
+# What turns: the deck and its gilt edge. The eight-sided drum and the rest are in frostmarket_1.py.
+deck = cyl(2.95,0.09,segs=32) | bevel(top_rim,0.02) | move(0,0,0.445) | mat("srf_paint", color=(0.62,0.48,0.34))
+edge = pipe(3.0,2.86,0.13,segs=32) | move(0,0,0.45) | mat("srf_paint", color=(0.82,0.62,0.28))

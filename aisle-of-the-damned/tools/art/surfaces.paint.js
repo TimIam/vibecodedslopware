@@ -414,6 +414,19 @@ P.skin = { depth: 0.006, edge: 0.4, cav: 0.8, r: 0.02, top: 0.15, k: 4, paint(t)
   t.each((x, y, i) => { const b = t.fbm(x, y, 0.2, 0.2, 1), c = t.fbm(x, y, 0.42, 0.42, 2); t.cell(x + b * 0.02, y, 0.03, 0.024, 0.95, 3, a); const p = ss(0, 0.007, a.e); t.H[i] = 0.4 + p * 0.06 + b * 0.3; t.V[i] = (p - 0.8) * 0.035 + b * 0.17 + c * 0.2; t.W[i] = c * 0.09 + b * 0.05; t.G[i] = -c * 0.03; t.R[i] = 0.62 + b * 0.08; });
   t.scatter(40, (x, y, r) => { const q = 0.006 + r() * 0.01; t.dab(x, y, q * 2, q * 1.8, 0, { v: -0.16, w: 0.08 }, 0, 0.2); });
 } };
+// raw meat: bundles of fibre with a groove between them, veins of fat that fork along the grain, a wet shine
+P.meat = { depth: 0.02, edge: 0.45, cav: 1.3, r: 0.022, top: 0.3, k: 2, paint(t) {
+  const a = {}, b = {}, c = {};
+  t.each((x, y, i) => {
+    const w1 = t.fbm(x, y, 0.25, 0.4, 1), w2 = t.fbm(x, y, 0.09, 0.2, 2), wx = x + w1 * 0.045 + w2 * 0.012, wy = y + w2 * 0.03;
+    t.cell(wx, wy, 0.055, 0.4, 0.95, 3, a, 0.2); t.cell(wx + 0.03 + w2 * 0.03, wy, 0.17, 0.4, 0.98, 4, b, 0.36); t.cell(wx, wy, 0.1, 0.2, 0.98, 5, c, 0.5);
+    const bun = Math.sqrt(clamp(a.e / 0.017)), fib = t.n(wx, y, 0.012, 0.22, 6), fine = t.n(wx, y, 0.006, 0.1, 7), pale = t.fbm(x, y, 0.4, 0.4, 8);
+    const big = 0.0125 * ss(-0.32, 0.75, t.n(x, y, 0.17, 0.24, 9)), v1 = big > 0.0006 ? ss(big + 0.003, big * 0.8, b.e) : 0, small = 0.0045 * ss(0.0, 0.6, t.n(x, y, 0.2, 0.24, 10)), v2 = small > 0.0004 ? ss(small + 0.002, small * 0.5, c.e) * 0.8 : 0, fat = Math.max(v1, v2);
+    t.H[i] = 0.2 + bun * 0.4 + fib * 0.05 + fat * 0.16; t.V[i] = (bun - 0.75) * 0.75 + fib * 0.24 + fine * 0.12 + (a.id - 0.5) * 0.35 + pale * 0.35; t.W[i] = pale * 0.05 + (a.id2 - 0.5) * 0.06; t.R[i] = 0.36 - bun * 0.08 + fib * 0.04 + fat * 0.08;
+    t.M[i] = fat * (0.8 + 0.12 * fib);
+  });
+  t.scatter(70, (x, y, r) => t.dab(x, y, 0.02 + r() * 0.05, 0.003 + r() * 0.004, 1.57 + (r() - 0.5) * 0.7, { m: 0.75, h: 0.08 }, 0.003, 0));      // specks of marbling
+} };
 P.mushroom_cap = { depth: 0.022, edge: 0.55, cav: 1.1, r: 0.03, top: 0.3, k: 4, paint(t) {
   const a = {};
   t.each((x, y, i) => { const b = t.fbm(x, y, 0.35, 0.35, 1), s = t.n(x, y, 0.03, 0.4, 2), wx = x + b * 0.05; t.cell(wx, y, 0.12, 0.1, 0.95, 3, a); const e = ss(0, 0.012, a.e + 0.006); t.H[i] = 0.34 + e * 0.1 + b * 0.18 + s * 0.04; t.V[i] = b * 0.36 + (a.id - 0.5) * 0.2 + s * 0.12 - (1 - e) * 0.22; t.W[i] = b * 0.09 + (a.id2 - 0.5) * 0.07; t.R[i] = 0.55 + b * 0.12; });

@@ -1,0 +1,7 @@
+# Short names used by every prop. Z up, metres, the front faces -Y.
+def bb(sx,sy,sz,b=0.012)=box(sx,sy,sz)|bevel(all,b)
+def bt(sx,sy,sz,b=0.012)=box(sx,sy,sz)|bevel(top_rim,b)
+def bv(sx,sy,sz,b=0.012)=box(sx,sy,sz)|bevel(vertical,b)
+def rod(r,h,n=8)=cyl(r,h,segs=n)
+def rodx(r,h,n=8)=cyl(r,h,segs=n,axis=x)
+def rody(r,h,n=8)=cyl(r,h,segs=n,axis=y)

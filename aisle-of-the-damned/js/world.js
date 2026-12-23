@@ -355,7 +355,7 @@ export const FAMILIES = {
 // the "Models the world needs" section of MODELS.md.
 export const EXISTING_MODELS = ['mon_rat', 'mon_slime', 'mon_turnip', 'mon_sporeling', 'mon_bat', 'mon_skeleton', 'mon_ghoul',
   'mon_imp', 'mon_golem', 'mon_frostling', 'mon_mimic', 'boss_root_king', 'boss_mother_mycel', 'boss_lich', 'boss_forklift_wyrm',
-  'boss_freezerburn', 'customer_disguised', 'fix_cart', 'town_gate', 'town_store', 'town_smithy', 'town_guildhall'];
+  'boss_freezerburn', 'old_spudsworth', 'mama_brine', 'customer_disguised', 'fix_cart', 'town_gate', 'town_store', 'town_smithy', 'town_guildhall'];
 
 // ---------------------------------------------------------------------------------------------
 // Monsters. M(id, name, family, zone, [lo, hi], rank, abilities, opts)
@@ -551,61 +551,69 @@ M('the_floorwalker', 'The Floorwalker', 'undead', 'the_endcap', [25, 25], C, ['s
 // --- Dungeon monsters (zone = dungeon id). Dungeon trash is elite: 2x HP and XP (see xpForKill).
 // The Root Cellar (5), under Brindlemarket
 M('cellar_rat', 'Cellar Rat', 'vermin', 'dun_root_cellar', [5, 6], N, ['bite', 'gnaw'], { goods: ['rat_tails'] });
-M('brine_slime', 'Brine Slime', 'ooze', 'dun_root_cellar', [5, 6], N, ['slam', 'split'], { tint: '#d8d020', goods: ['slime_jelly'] });
-M('spud_brute', 'Spud Brute', 'plant', 'dun_root_cellar', [5, 7], N, ['slam', 'headbutt'], { model: 'mon_turnip', scale: 1.3, tint: '#b07a3a' });
+M('brine_slime', 'Brine Slime', 'ooze', 'dun_root_cellar', [5, 6], N, ['slam', 'split'], { model: 'mon_brine_slime', scale: 1.3, goods: ['slime_jelly'] });
+M('spud_brute', 'Spud Brute', 'plant', 'dun_root_cellar', [5, 7], N, ['slam', 'headbutt'], { model: 'mon_spud_brute', scale: 1.05 });
 M('cellar_hexwife', 'Cellar Hexwife', 'humanoid', 'dun_root_cellar', [6, 6], N, ['shadow_bolt', 'heal_other'], { text: 'Mez her first: she heals the pack.' });
-M('sproutling_guard', 'Sproutling Guard', 'plant', 'dun_root_cellar', [6, 7], N, ['slam', 'root_vine'], { model: 'mon_turnip', tint: '#6ab04a' });
-M('hollow_tater', 'Hollow Tater', 'shrunken', 'dun_root_cellar', [5, 6], N, ['slam', 'count_off'], { model: 'mon_turnip', tint: '#c8c8d0', text: 'A potato with nothing inside but grey. Mezzable.' });
-M('old_spudsworth', 'Old Spudsworth, the Many-Eyed', 'plant', 'dun_root_cellar', [7, 7], B, ['slam', 'stomp', 'summon'], { model: 'mon_turnip', scale: 2.6, tint: '#b07a3a' });
-M('mama_brine', 'Mama Brine', 'ooze', 'dun_root_cellar', [7, 7], B, ['slam', 'slow_spit', 'split'], { model: 'mon_slime', scale: 3, tint: '#a89000', goods: ['slime_jelly'] });
+M('sproutling_guard', 'Sproutling Guard', 'plant', 'dun_root_cellar', [6, 7], N, ['slam', 'root_vine'], { model: 'mon_sproutling_guard', scale: 1.1 });
+M('hollow_tater', 'Hollow Tater', 'shrunken', 'dun_root_cellar', [5, 6], N, ['slam', 'count_off'], { model: 'mon_hollow_tater', scale: 1.25, text: 'A potato with nothing inside but grey. Mezzable.' });
+M('old_spudsworth', 'Old Spudsworth, the Many-Eyed', 'plant', 'dun_root_cellar', [7, 7], B, ['slam', 'stomp', 'summon'], { model: 'old_spudsworth', scale: 2.6, speed: 2.6 });      // scale: his reach and room; the model is built at real size
+M('mama_brine', 'Mama Brine', 'ooze', 'dun_root_cellar', [7, 7], B, ['slam', 'slow_spit', 'split'], { model: 'mama_brine', scale: 3, goods: ['slime_jelly'] });
 M('boss_root_king', 'The Rotting Root King', 'plant', 'dun_root_cellar', [7, 7], B, ['slam', 'root_vine', 'spore_cloud', 'summon'], { goods: ['mushroom_caps', 'truffles'],
   text: 'A giant turnip with nothing inside it but grey. The Shrink is under the market itself.' });
 // The Fungal Deeps (10), beneath Sporewood
-M('deep_sporeling', 'Deep Sporeling', 'fungal', 'dun_fungal_deeps', [10, 11], N, ['slam', 'spore_puff'], { goods: ['mushroom_caps'] });
-M('deep_bat', 'Deep Glowbat', 'bird', 'dun_fungal_deeps', [10, 11], N, ['bite', 'screech'], { model: 'mon_bat', tint: '#7ad0a0', goods: ['bat_wings'] });
+M('deep_sporeling', 'Deep Sporeling', 'fungal', 'dun_fungal_deeps', [10, 11], N, ['slam', 'spore_puff'], { model: 'mon_deep_sporeling', goods: ['mushroom_caps'] });
+M('deep_bat', 'Deep Glowbat', 'bird', 'dun_fungal_deeps', [10, 11], N, ['bite', 'screech'], { model: 'mon_deep_glowbat', goods: ['bat_wings'] });
+M('morel_stalker', 'Morel Stalker', 'fungal', 'dun_fungal_deeps', [11, 12], N, ['claw', 'cleave', 'gnaw'], { model: 'mon_morel_stalker', aggro: 6, goods: ['mushroom_caps'], text: 'Stands with the other mushrooms until you are close enough to regret it. The morel of the story: count the mushrooms.' });
 M('returns_clerk', 'Unreturned Clerk', 'humanoid', 'dun_fungal_deeps', [10, 12], N, ['shadow_bolt', 'heal_other'], { model: 'mon_bandit', tint: '#8a50c8', text: 'Mosskin clerks of the Returns desk, mad with waiting. Mez target, two per pack.' });
-M('spore_hulk', 'Spore Hulk', 'fungal', 'dun_fungal_deeps', [11, 12], N, ['slam', 'spore_cloud', 'burst'], { model: 'mon_sporeling', scale: 1.8 });
-M('gillmaster_fenn', 'Gillmaster Fenn', 'humanoid', 'dun_fungal_deeps', [12, 12], B, ['shadow_bolt', 'heal_other', 'lullaby', 'summon'], { tint: '#8a50c8' });
-M('puffball_choir', 'The Puffball Choir', 'fungal', 'dun_fungal_deeps', [12, 12], B, ['spore_cloud', 'lullaby', 'burst'], { model: 'mon_sporeling', scale: 1.5 });
+M('spore_hulk', 'Spore Hulk', 'fungal', 'dun_fungal_deeps', [11, 12], N, ['slam', 'spore_cloud', 'burst'], { model: 'mon_spore_hulk' });
+M('gillmaster_fenn', 'Gillmaster Fenn', 'humanoid', 'dun_fungal_deeps', [12, 12], B, ['shadow_bolt', 'heal_other', 'lullaby', 'summon'], { model: 'boss_gillmaster_fenn', scale: 1.12 });
+M('puffball_choir', 'The Puffball Choir', 'fungal', 'dun_fungal_deeps', [12, 12], B, ['spore_cloud', 'lullaby', 'burst'], { model: 'boss_puffball_choir', scale: 1.4 });
 M('boss_mother_mycel', 'Mother Mycel', 'fungal', 'dun_fungal_deeps', [12, 12], B, ['slam', 'spore_cloud', 'summon', 'drain'], { goods: ['mushroom_caps', 'spore_flour'],
   text: 'The Returns steward, gone mad waiting at an empty desk.' });
 // The Bone Pantry (15), Shrinking Marches
-M('pantry_skeleton', 'Shelf-Stocker Skeleton', 'undead', 'dun_bone_pantry', [15, 16], N, ['stab', 'shield_bash'], { goods: ['bone_meal'] });
-M('pantry_ghoul', 'Pantry Ghoul', 'undead', 'dun_bone_pantry', [15, 16], N, ['claw', 'gnaw'], { model: 'mon_ghoul', goods: ['bone_meal'] });
+M('pantry_skeleton', 'Shelf-Stocker Skeleton', 'undead', 'dun_bone_pantry', [15, 16], N, ['stab', 'shield_bash'], { model: 'mon_pantry_skeleton', scale: 1.12, goods: ['bone_meal'] });
+M('pantry_ghoul', 'Pantry Ghoul', 'undead', 'dun_bone_pantry', [15, 16], N, ['claw', 'gnaw'], { model: 'mon_pantry_ghoul', scale: 1.1, goods: ['bone_meal'] });
+M('marrow_hound', 'Marrow Hound', 'undead', 'dun_bone_pantry', [15, 16], N, ['bite', 'howl'], { model: 'mon_marrow_hound', scale: 1.2, goods: ['bone_meal'], text: 'Built at the bone counter out of whatever was left. Fetches. Does not bring back.' });
 M('late_shift_clerk', 'Late-Shift Temp', 'humanoid', 'dun_bone_pantry', [15, 17], N, ['shadow_bolt', 'heal_other', 'fear_caw'], { tint: '#1c2c6a', text: 'Living temps Vane hired to clear the Pantry, now working for Osric. Mez them; the undead can\'t be.' });
-M('ecto_spill', 'Ectoplasm Spill', 'ooze', 'dun_bone_pantry', [15, 16], N, ['slam', 'burst'], { tint: '#6ff0d8', goods: ['ecto_soda'] });
-M('shelf_stable_sentinel', 'The Shelf-Stable Sentinel', 'undead', 'dun_bone_pantry', [17, 17], B, ['cleave', 'shield_bash', 'harden'], { model: 'mon_skeleton', scale: 2.2 });
-M('gristle', 'Gristle', 'undead', 'dun_bone_pantry', [17, 17], B, ['claw', 'gnaw', 'enrage'], { model: 'mon_ghoul', scale: 1.8 });
+M('ecto_spill', 'Ectoplasm Spill', 'ooze', 'dun_bone_pantry', [15, 16], N, ['slam', 'burst'], { model: 'mon_ecto_spill', scale: 1.1, goods: ['ecto_soda'] });
+M('shelf_stable_sentinel', 'The Shelf-Stable Sentinel', 'undead', 'dun_bone_pantry', [17, 17], B, ['cleave', 'shield_bash', 'harden'], { model: 'boss_shelf_sentinel', scale: 1.5 });
+M('gristle', 'Gristle', 'undead', 'dun_bone_pantry', [17, 17], B, ['claw', 'gnaw', 'enrage'], { model: 'boss_gristle', scale: 1.5 });
 M('marrow', 'Marrow', 'undead', 'dun_bone_pantry', [17, 17], B, ['claw', 'drain', 'enrage'], { model: 'mon_ghoul', scale: 1.8, tint: '#fff4d8' });
 M('boss_lich', 'Osric, the Lich of the Late Shift', 'undead', 'dun_bone_pantry', [17, 17], B, ['shadow_bolt', 'drain', 'summon', 'fear_caw'], { goods: ['bone_meal', 'ecto_soda'],
   text: 'The First Market\'s last clerk. Never clocked out. Beaten, his ghost stays on in Brindlemarket.' });
 // The Ember Warehouse (20), Vane Consolidated Lot 1
-M('warehouse_imp', 'Warehouse Imp', 'elemental', 'dun_ember_warehouse', [20, 21], N, ['firebolt', 'burst'], { goods: ['ember_coals'] });
-M('pallet_golem', 'Pallet Golem', 'construct', 'dun_ember_warehouse', [20, 22], N, ['slam', 'harden'], { goods: ['ember_coals'] });
-M('kindling_crew', 'Vane Night Crew', 'humanoid', 'dun_ember_warehouse', [20, 21], N, ['firebolt', 'heal_other'], { model: 'mon_vane_enforcer', tint: '#2a50e0', text: 'Mez target: they heal and they shield the imps.' });
+M('warehouse_imp', 'Warehouse Imp', 'elemental', 'dun_ember_warehouse', [20, 21], N, ['firebolt', 'burst'], { model: 'mon_warehouse_imp', goods: ['ember_coals'] });
+M('pallet_golem', 'Slag Golem', 'construct', 'dun_ember_warehouse', [20, 22], N, ['slam', 'harden'], { model: 'mon_slag_golem', speed: 3, goods: ['ember_coals'] });
+M('kindling_crew', 'Vane Night Crew', 'humanoid', 'dun_ember_warehouse', [20, 21], N, ['firebolt', 'heal_other'], { model: 'mon_night_crew', text: 'Mez target: they heal and they shield the imps.' });
+M('ember_hound', 'Ember Hound', 'elemental', 'dun_ember_warehouse', [20, 21], N, ['bite', 'gnaw', 'howl'], { model: 'mon_ember_hound', goods: ['ember_coals'], text: 'A pallet that caught fire and took it personally.' });
 M('ember_whelp', 'Ember Whelp', 'dragonkin', 'dun_ember_warehouse', [20, 21], N, ['bite', 'fire_breath'], { scale: 0.7, goods: ['dragon_pepper'] });
-M('kindling_foreman', 'Kindling Foreman Skorch', 'elemental', 'dun_ember_warehouse', [22, 22], B, ['firebolt', 'fire_breath', 'summon'], { model: 'mon_imp', scale: 2.4 });
-M('pallet_colossus', 'The Pallet Colossus', 'construct', 'dun_ember_warehouse', [22, 22], B, ['slam', 'stomp', 'harden'], { model: 'mon_golem', scale: 3 });
+M('kindling_foreman', 'Kindling Foreman Skorch', 'elemental', 'dun_ember_warehouse', [22, 22], B, ['firebolt', 'fire_breath', 'summon'], { model: 'boss_kindling_foreman' });
+M('pallet_colossus', 'The Pallet Colossus', 'construct', 'dun_ember_warehouse', [22, 22], B, ['slam', 'stomp', 'harden'], { model: 'boss_pallet_colossus' });
 M('boss_forklift_wyrm', 'The Forklift Wyrm', 'dragonkin', 'dun_ember_warehouse', [22, 22], B, ['bite', 'fire_breath', 'tail_sweep', 'gore'], { goods: ['dragon_pepper', 'ember_coals'] });
 // The Freezer Aisle (25), the Walk-In at the edge of the world
-M('freezer_frostling', 'Freezer Frostling', 'elemental', 'dun_freezer_aisle', [25, 26], N, ['frostbolt', 'freeze'], { model: 'mon_frostling', goods: ['ice_cubes'] });
-M('freezer_yeti', 'Freezer-Burned Yeti', 'beast', 'dun_freezer_aisle', [25, 26], N, ['claw', 'stomp'], { model: 'mon_yeti', goods: ['frost_cream'] });
-M('icebound_cultist', 'Held-for-Later', 'humanoid', 'dun_freezer_aisle', [25, 26], N, ['frostbolt', 'heal_other'], { text: 'People "held for later" who thawed out wrong. Mez target.' });
-M('rimejaw', 'Rimejaw', 'beast', 'dun_freezer_aisle', [27, 27], B, ['claw', 'stomp', 'roar', 'enrage'], { model: 'mon_yeti', scale: 2.4 });
-M('sister_slush', 'Sister Slush', 'humanoid', 'dun_freezer_aisle', [27, 27], B, ['frostbolt', 'freeze', 'heal_other', 'summon'], { tint: '#a0d8f0' });
+M('freezer_frostling', 'Freezer Frostling', 'elemental', 'dun_freezer_aisle', [25, 26], N, ['frostbolt', 'freeze'], { model: 'mon_freezer_frostling', scale: 1.15, goods: ['ice_cubes'] });
+M('freezer_yeti', 'Freezer-Burned Yeti', 'beast', 'dun_freezer_aisle', [25, 26], N, ['claw', 'stomp'], { model: 'mon_freezer_yeti', goods: ['frost_cream'] });
+M('icebound_cultist', 'Held-for-Later', 'humanoid', 'dun_freezer_aisle', [25, 26], N, ['frostbolt', 'heal_other'], { model: 'mon_icebound_cultist', text: 'People "held for later" who thawed out wrong. Mez target.' });
+M('glacial_skitterer', 'Glacial Skitterer', 'spider', 'dun_freezer_aisle', [25, 26], N, ['pinch', 'web'], { model: 'mon_glacial_skitterer', goods: ['ice_cubes'], text: 'Hangs from the ceiling like any other icicle. Count the icicles.' });
+M('rimejaw', 'Rimejaw', 'beast', 'dun_freezer_aisle', [27, 27], B, ['claw', 'stomp', 'roar', 'enrage'], { model: 'boss_rimejaw', scale: 1.3 });
+M('sister_slush', 'Sister Slush', 'humanoid', 'dun_freezer_aisle', [27, 27], B, ['frostbolt', 'freeze', 'heal_other', 'summon'], { model: 'boss_sister_slush', scale: 1.1 });
 M('boss_freezerburn', 'Old Freezerburn', 'elemental', 'dun_freezer_aisle', [27, 27], B, ['slam', 'freeze', 'frostbolt', 'stomp'], { goods: ['ice_cubes', 'frost_cream'],
   text: 'The oldest thing in cold storage, a frost giant asleep in a chest freezer.' });
 // The Lost & Found (25), the Vanishing Quarter
-M('lost_umbrella', 'Lost Umbrella Swarm', 'construct', 'dun_lost_and_found', [25, 26], N, ['stab', 'swoop'], { model: 'mon_lost_umbrella' });
-M('claim_clerk', 'Claim-Check Clerk', 'shrunken', 'dun_lost_and_found', [25, 26], N, ['shadow_bolt', 'heal_other', 'chain_drag'], { model: 'mon_shrunken', text: 'Mez target.' });
-M('unclaimed_horror', 'Unclaimed Horror', 'mimic', 'dun_lost_and_found', [25, 26], N, ['bite', 'ambush', 'burst'], { goods: ['mimic_teeth'] });
-M('odd_sock', 'The Odd Sock', 'spirit', 'dun_lost_and_found', [27, 27], B, ['drain', 'shrink', 'summon'], { model: 'mon_wisp', scale: 2.5, tint: '#e06a8a' });
-M('heap_of_unclaimed', 'The Heap of Unclaimed Things', 'mimic', 'dun_lost_and_found', [27, 27], B, ['slam', 'stomp', 'summon', 'burst'], { model: 'mon_mimic', scale: 3 });
+M('lost_umbrella', 'Lost Umbrella', 'construct', 'dun_lost_and_found', [25, 26], N, ['bite', 'swoop'], { model: 'mon_umbrella', text: 'Hops on one boot and bites with its ribs.' });
+M('claim_clerk', 'Forgotten Coat', 'shrunken', 'dun_lost_and_found', [25, 26], N, ['shadow_bolt', 'heal_other', 'chain_drag'], { model: 'mon_forgotten_coat', text: 'An empty coat that clerks for Madam Claimtag. Mez target.' });
+M('unclaimed_horror', 'Suitcase Mimic', 'mimic', 'dun_lost_and_found', [25, 26], N, ['bite', 'ambush', 'burst'], { model: 'mon_suitcase', goods: ['mimic_teeth'] });
+M('lost_dust_bunnies', 'Dryer-Lint Bunnies', 'elemental', 'dun_lost_and_found', [25, 26], N, ['slam', 'split'], { model: 'mon_dust_bunnies', scale: 1.2, goods: ['dust_fluff'], text: 'A swarm of lint with other people\'s buttons for eyes.' });
+M('sock_serpent', 'Sock Serpent', 'beast', 'dun_lost_and_found', [25, 26], N, ['bite', 'slow_spit'], { model: 'mon_sock_serpent', scale: 1.1, text: 'One sock from every pair in the realm. They found each other.' });
+M('odd_sock', 'The Odd Sock', 'spirit', 'dun_lost_and_found', [27, 27], B, ['drain', 'shrink', 'summon'], { model: 'boss_odd_sock' });
+M('heap_of_unclaimed', 'The Heap of Unclaimed Things', 'mimic', 'dun_lost_and_found', [27, 27], B, ['slam', 'stomp', 'summon', 'burst'], { model: 'boss_heap_of_unclaimed' });
 M('madam_claimtag', 'Madam Claimtag', 'spirit', 'dun_lost_and_found', [27, 27], B, ['drain', 'shrink', 'fear_caw', 'summon', 'shadow_bolt'], { model: 'boss_lost_and_found', goods: ['vanishing_crumbs', 'golden_coupon'] });
 // The Grand Closing (25 raid), Vane Consolidated's flagship
-M('closing_guard', 'Closing-Time Guard', 'construct', 'raid_grand_closing', [26, 27], N, ['slam', 'headbutt', 'harden'], { model: 'mon_golem', tint: '#7a2ac0' });
-M('doorbuster_devotee', 'Doorbuster Devotee', 'humanoid', 'raid_grand_closing', [26, 27], N, ['cleave', 'heal_other', 'roar'], { text: 'Mez target.' });
-M('shadow_shopper', 'Shadow Shopper', 'spirit', 'raid_grand_closing', [26, 27], N, ['drain', 'shrink'], { tint: '#18181c' });
+M('closing_guard', 'Closing-Time Guard', 'construct', 'raid_grand_closing', [26, 27], N, ['slam', 'headbutt', 'harden'], { model: 'mon_shutter_guard' });
+M('doorbuster_devotee', 'Doorbuster Devotee', 'humanoid', 'raid_grand_closing', [26, 27], N, ['cleave', 'heal_other', 'roar'], { model: 'mon_bargain_fiend', text: 'Mez target.' });
+M('shadow_shopper', 'Shadow Shopper', 'spirit', 'raid_grand_closing', [26, 27], N, ['drain', 'shrink'], { model: 'mon_shadow_shopper', scale: 1.15 });
+M('clearance_mannequin', 'Clearance Mannequin', 'construct', 'raid_grand_closing', [26, 27], N, ['slam', 'markdown'], { model: 'mon_clearance_mannequin', scale: 1.12, text: 'Marked down so often the stickers do the seeing. Hits you with its own left arm.' });
+M('feral_cart', 'Feral Cart', 'construct', 'raid_grand_closing', [26, 27], N, ['bite', 'gore'], { model: 'mon_feral_cart', text: 'Broke its coin chain on the first night of the sale.' });
 M('the_doorbuster', 'The Doorbuster', 'construct', 'raid_grand_closing', [28, 28], B, ['gore', 'stomp', 'harden', 'summon'], { model: 'boss_doorbuster' });
 M('loss_leader', 'The Loss Leader', 'spirit', 'raid_grand_closing', [28, 28], B, ['shrink', 'drain', 'ambush', 'fear_caw'], { model: 'boss_loss_leader' });
 M('the_liquidator', 'The Liquidator', 'construct', 'raid_grand_closing', [28, 28], B, ['cleave', 'markdown', 'roar', 'summon', 'stomp'], { model: 'boss_liquidator', goods: ['golden_coupon', 'crater_glass'],
@@ -684,9 +692,9 @@ export const DUNGEONS = [
     lore: 'Old Returns\' desk, where everything given away comes back. Nothing has come back in a year, and the Returns steward has gone mad waiting.',
     recommended: { tank: 1, healer: 1, dps: 4, note: 'Two Unreturned Clerks per pack: bring a mezzer.' },
     rooms: [
-      { id: 'drain_tunnels', name: 'The Drain Tunnels', encounters: [{ monsters: [['deep_bat', 4]] }, { monsters: [['returns_clerk', 2], ['deep_sporeling', 2]], note: 'Mez one clerk, interrupt the other' }], boss: 'gillmaster_fenn' },
-      { id: 'choir_cavern', name: 'The Choir Cavern', encounters: [{ monsters: [['spore_hulk', 1], ['deep_sporeling', 3]], note: 'Hulks explode on death: tank faces it away' }], boss: 'puffball_choir' },
-      { id: 'returns_desk', name: 'The Returns Desk', encounters: [{ monsters: [['returns_clerk', 2], ['spore_hulk', 1]] }], boss: 'boss_mother_mycel' },
+      { id: 'drain_tunnels', name: 'The Drain Tunnels', encounters: [{ monsters: [['deep_bat', 4]] }, { monsters: [['returns_clerk', 2], ['deep_sporeling', 2]], note: 'Mez one clerk, interrupt the other' }, { monsters: [['morel_stalker', 1], ['deep_sporeling', 2]], note: 'One of these mushrooms is not a mushroom' }], boss: 'gillmaster_fenn' },
+      { id: 'choir_cavern', name: 'The Choir Cavern', encounters: [{ monsters: [['spore_hulk', 1], ['deep_sporeling', 3]], note: 'Hulks explode on death: tank faces it away' }, { monsters: [['morel_stalker', 2], ['deep_bat', 2]] }], boss: 'puffball_choir' },
+      { id: 'returns_desk', name: 'The Returns Desk', encounters: [{ monsters: [['returns_clerk', 2], ['spore_hulk', 1]] }, { monsters: [['spore_hulk', 1], ['morel_stalker', 1], ['deep_sporeling', 2]] }], boss: 'boss_mother_mycel' },
     ],
     bosses: [
       { monster: 'gillmaster_fenn', enrageSec: 240, mechanics: [
@@ -713,8 +721,8 @@ export const DUNGEONS = [
     lore: 'The First Market\'s emergency larder, under the orchard crypt in the Shrinking Marches. Osric, the last clerk, is still on shift.',
     recommended: { tank: 1, healer: 1, dps: 4, note: 'Undead cannot be mezzed: stuns, roots and the living temps are your CC work.' },
     rooms: [
-      { id: 'stockroom', name: 'The Cold Stockroom', encounters: [{ monsters: [['pantry_skeleton', 3], ['late_shift_clerk', 1]], note: 'Mez the temp' }], boss: 'shelf_stable_sentinel' },
-      { id: 'meat_locker', name: 'The Meat Locker', encounters: [{ monsters: [['pantry_ghoul', 3]] }, { monsters: [['ecto_spill', 2], ['late_shift_clerk', 1]] }], boss: 'gristle' },
+      { id: 'stockroom', name: 'The Cold Stockroom', encounters: [{ monsters: [['pantry_skeleton', 3], ['late_shift_clerk', 1]], note: 'Mez the temp' }, { monsters: [['marrow_hound', 2], ['pantry_skeleton', 1]] }], boss: 'shelf_stable_sentinel' },
+      { id: 'meat_locker', name: 'The Meat Locker', encounters: [{ monsters: [['pantry_ghoul', 2], ['marrow_hound', 1]] }, { monsters: [['ecto_spill', 2], ['late_shift_clerk', 1]] }], boss: 'gristle' },
       { id: 'the_till', name: 'The Last Till', encounters: [{ monsters: [['late_shift_clerk', 2], ['pantry_skeleton', 2]] }], boss: 'boss_lich' },
     ],
     bosses: [
@@ -742,9 +750,9 @@ export const DUNGEONS = [
     lore: 'Vane Consolidated Lot 1, in the Cogspire foothills. Vane\'s forklift has grown wings, and the warehouse has been burning since.',
     recommended: { tank: 1, healer: 1, dps: 4, note: 'Fire resist helps. Night Crews must be mezzed.' },
     rooms: [
-      { id: 'loading_dock', name: 'The Loading Dock', encounters: [{ monsters: [['warehouse_imp', 3], ['kindling_crew', 1]] }], boss: 'kindling_foreman' },
-      { id: 'pallet_maze', name: 'The Pallet Maze', encounters: [{ monsters: [['pallet_golem', 2]] }, { monsters: [['ember_whelp', 3], ['kindling_crew', 1]] }], boss: 'pallet_colossus' },
-      { id: 'forklift_bay', name: 'The Forklift Bay', encounters: [{ monsters: [['ember_whelp', 2], ['pallet_golem', 1]] }], boss: 'boss_forklift_wyrm' },
+      { id: 'loading_dock', name: 'The Loading Dock', encounters: [{ monsters: [['warehouse_imp', 3], ['kindling_crew', 1]] }, { monsters: [['ember_hound', 2]] }], boss: 'kindling_foreman' },
+      { id: 'pallet_maze', name: 'The Pallet Maze', encounters: [{ monsters: [['pallet_golem', 2]] }, { monsters: [['ember_hound', 2], ['kindling_crew', 1]] }, { monsters: [['ember_whelp', 3], ['kindling_crew', 1]] }], boss: 'pallet_colossus' },
+      { id: 'forklift_bay', name: 'The Forklift Bay', encounters: [{ monsters: [['ember_whelp', 2], ['pallet_golem', 1]] }, { monsters: [['ember_hound', 2], ['warehouse_imp', 2]] }], boss: 'boss_forklift_wyrm' },
     ],
     bosses: [
       { monster: 'kindling_foreman', enrageSec: 270, mechanics: [
@@ -755,7 +763,7 @@ export const DUNGEONS = [
       { monster: 'pallet_colossus', enrageSec: 300, mechanics: [
         { name: 'Crush', needs: ['tank'], text: 'A huge hit that needs a tank cooldown every third swing.' },
         { name: 'Avalanche of Crates', needs: ['healer'], text: 'Falling crates hit random players hard.' },
-        { name: 'Shed Pallets', adds: 'pallet_golem', addCount: 2, ccKind: 'stun', needs: ['cc'], text: 'At 50% two Pallet Golems break off. No mez: stun-lock and root them.' },
+        { name: 'Shed Pallets', adds: 'pallet_golem', addCount: 2, ccKind: 'stun', needs: ['cc'], text: 'At 50% two Slag Golems break off. No mez: stun-lock and root them.' },
       ] },
       { monster: 'boss_forklift_wyrm', enrageSec: 360, mechanics: [
         { name: 'Tines', needs: ['tank'], text: 'Lifts the tank and throws them; a second player must taunt or the Wyrm runs free.' },
@@ -771,9 +779,9 @@ export const DUNGEONS = [
     lore: 'Where things are "held for later". Old Freezerburn guards it, and past him Prosper Vane sits frozen solid with both arms around Other Rock.',
     recommended: { tank: 1, healer: 1, dps: 4, note: 'Frost resist helps; one mezzer and one cleanser.' },
     rooms: [
-      { id: 'cold_hall', name: 'The Cold Hall', encounters: [{ monsters: [['freezer_frostling', 3], ['icebound_cultist', 1]] }], boss: 'rimejaw' },
-      { id: 'slush_chapel', name: 'The Slush Chapel', encounters: [{ monsters: [['icebound_cultist', 2], ['freezer_yeti', 1]] }], boss: 'sister_slush' },
-      { id: 'deep_freeze', name: 'The Deep Freeze', encounters: [{ monsters: [['freezer_yeti', 2], ['freezer_frostling', 2]] }], boss: 'boss_freezerburn' },
+      { id: 'cold_hall', name: 'The Cold Hall', encounters: [{ monsters: [['freezer_frostling', 2], ['glacial_skitterer', 1], ['icebound_cultist', 1]] }], boss: 'rimejaw' },
+      { id: 'slush_chapel', name: 'The Slush Chapel', encounters: [{ monsters: [['icebound_cultist', 2], ['freezer_yeti', 1], ['glacial_skitterer', 1]] }], boss: 'sister_slush' },
+      { id: 'deep_freeze', name: 'The Deep Freeze', encounters: [{ monsters: [['freezer_yeti', 2], ['freezer_frostling', 1], ['glacial_skitterer', 2]] }], boss: 'boss_freezerburn' },
     ],
     bosses: [
       { monster: 'rimejaw', enrageSec: 300, mechanics: [
@@ -799,9 +807,9 @@ export const DUNGEONS = [
     lore: 'Everything that goes missing on the Long Counter ends up here: socks, umbrellas, keys, whole streets, and lately people. Madam Claimtag keeps it all.',
     recommended: { tank: 1, healer: 1, dps: 4, note: 'Spirits ignore roots and snares: bring stuns and a mezzer.' },
     rooms: [
-      { id: 'umbrella_stand', name: 'The Umbrella Stand', encounters: [{ monsters: [['lost_umbrella', 4]] }, { monsters: [['claim_clerk', 2], ['unclaimed_horror', 1]] }], boss: 'odd_sock' },
-      { id: 'heap', name: 'The Heap', encounters: [{ monsters: [['unclaimed_horror', 2], ['claim_clerk', 1]] }], boss: 'heap_of_unclaimed' },
-      { id: 'claim_desk', name: 'The Claim Desk', encounters: [{ monsters: [['claim_clerk', 2], ['lost_umbrella', 2]] }], boss: 'madam_claimtag' },
+      { id: 'umbrella_stand', name: 'The Umbrella Stand', encounters: [{ monsters: [['lost_umbrella', 3], ['lost_dust_bunnies', 1]] }, { monsters: [['claim_clerk', 2], ['unclaimed_horror', 1]] }], boss: 'odd_sock' },
+      { id: 'heap', name: 'The Heap', encounters: [{ monsters: [['unclaimed_horror', 1], ['lost_dust_bunnies', 1], ['sock_serpent', 1]] }], boss: 'heap_of_unclaimed' },
+      { id: 'claim_desk', name: 'The Claim Desk', encounters: [{ monsters: [['claim_clerk', 2], ['lost_umbrella', 1], ['sock_serpent', 1]] }], boss: 'madam_claimtag' },
     ],
     bosses: [
       { monster: 'odd_sock', enrageSec: 300, mechanics: [
@@ -828,9 +836,9 @@ export const DUNGEONS = [
     lore: 'Vane Consolidated\'s flagship, where the Liquidator has been running a closing-down sale on the whole world. The deals are to die for.',
     recommended: { tank: 2, healer: 3, dps: 7, note: 'Two groups of six. Two tanks, three healers, at least two mezzers.' },
     rooms: [
-      { id: 'front_doors', name: 'The Front Doors', encounters: [{ monsters: [['closing_guard', 3], ['doorbuster_devotee', 2]] }], boss: 'the_doorbuster' },
-      { id: 'stockroom_dark', name: 'The Dark Stockroom', encounters: [{ monsters: [['shadow_shopper', 4], ['doorbuster_devotee', 2]] }], boss: 'loss_leader' },
-      { id: 'liquidation_floor', name: 'The Liquidation Floor', encounters: [{ monsters: [['closing_guard', 2], ['doorbuster_devotee', 3]] }], boss: 'the_liquidator' },
+      { id: 'front_doors', name: 'The Front Doors', encounters: [{ monsters: [['feral_cart', 2], ['closing_guard', 1], ['doorbuster_devotee', 2]] }], boss: 'the_doorbuster' },
+      { id: 'stockroom_dark', name: 'The Dark Stockroom', encounters: [{ monsters: [['clearance_mannequin', 2], ['shadow_shopper', 2], ['doorbuster_devotee', 2]] }], boss: 'loss_leader' },
+      { id: 'liquidation_floor', name: 'The Liquidation Floor', encounters: [{ monsters: [['closing_guard', 1], ['clearance_mannequin', 1], ['feral_cart', 1], ['doorbuster_devotee', 2]] }], boss: 'the_liquidator' },
     ],
     bosses: [
       { monster: 'the_doorbuster', enrageSec: 420, mechanics: [

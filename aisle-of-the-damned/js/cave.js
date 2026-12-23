@@ -32,12 +32,18 @@ export const pitAt = (floor, x, z) => sample(floor, floor.pit, x, z);
 export function surfaceAt(floor, x, z) { return floor.surface && sample(floor, floor.surf, x, z) > 0 ? floor.surface.kind : null; }
 /** The way uphill on a field: a unit vector [x, z] pointing away from the nearest wall. */
 export function gradient(floor, f, x, z, e = 0.35) {
-  const gx = sample(floor, f, x + e, z) - sample(floor, f, x - e, z), gz = sample(floor, f, x, z + e) - sample(floor, f, x, z - e), l = Math.hypot(gx, gz);
+  const gx = sample(floor, f, x + e, z) - sample(floor, f, x - e, z), gz = sample(floor, f, x, z + e) - sample(floor, f, x, z - e), l = Math.sqrt(gx * gx + gz * gz);
   return l > 1e-6 && l < 100 ? [gx / l, gz / l] : [0, 0];
 }
 /** The bridge under (x, z), or null: { a, b, w, kind: 'clear' | 'solid' }. */
 export function bridgeAt(floor, x, z, extra = 0) { return floor.bridges.find(b => segDist(x, z, b.a, b.b) < b.w / 2 + extra) || null; }
 /** The room (x, z) belongs to: the one whose middle is nearest for its size. */
+/** Where one steps on and off a bridge: [[x, z], [x, z]] on firm ground at a's end and b's, or null if an end meets bare rock. */
+export function landings(floor, b) {
+  const L = Math.hypot(b.b[0] - b.a[0], b.b[1] - b.a[1]), dx = (b.b[0] - b.a[0]) / L, dz = (b.b[1] - b.a[1]) / L, out = [];
+  for (const s of [-1, 1]) { let p = null; for (let t = 0; t < L / 2 + 1.5 && !p; t += 0.2) { const x = b.a[0] + dx * (L / 2 + t * s), z = b.a[1] + dz * (L / 2 + t * s); if (rockAt(floor, x, z) < 0.45) return null; if (pitAt(floor, x, z) > 0.8 && walkAt(floor, x, z) >= 0.5) p = [x, z]; } if (!p) return null; out.push(p); }
+  return out;
+}
 export function roomAt(floor, x, z) {
   let best = null, bd = Infinity;
   for (const r of floor.rooms) { const d = Math.hypot(x - r.cx, z - r.cz) / r.r; if (d < bd) { bd = d; best = r; } }
@@ -85,24 +91,29 @@ export function clearLine(floor, ax, az, bx, bz, rad = 0.35, f = floor.walk) {
 export const sight = (floor, ax, az, bx, bz) => clearLine(floor, ax, az, bx, bz, 0.05, floor.rock);
 
 // A* on a 1 m lattice, keeping off the walls where there is room, then pulled straight. Way points, the last = the goal
-// (or, when the goal is inside something, the nearest standable spot to it).
+// (or, when the goal is inside something, the nearest standable spot to it). A gap too narrow for that lattice is looked for
+// again on a half metre one.
 export function findPath(floor, ax, az, bx, bz, rad = 0.4) {
   if (clearLine(floor, ax, az, bx, bz, rad - 0.05)) return [[bx, bz]];
   if (!canStand(floor, bx, bz, rad)) { const n = nearest(floor, bx, bz, rad); if (n) [bx, bz] = n; }
-  const W = Math.ceil(floor.w * CELL), H = Math.ceil(floor.h * CELL), at = (x, z) => clamp(Math.round(z - floor.oz), 0, H - 1) * W + clamp(Math.round(x - floor.ox), 0, W - 1);
-  const px = k => floor.ox + k % W, pz = k => floor.oz + Math.floor(k / W);
-  const open = floor._open ||= new Float32Array(W * H).fill(-1);
+  return latticePath(floor, ax, az, bx, bz, rad, 1) || latticePath(floor, ax, az, bx, bz, rad, CELL) || [[bx, bz]];
+}
+function latticePath(floor, ax, az, bx, bz, rad, st) {
+  const W = Math.ceil(floor.w * CELL / st), H = Math.ceil(floor.h * CELL / st), at = (x, z) => clamp(Math.round((z - floor.oz) / st), 0, H - 1) * W + clamp(Math.round((x - floor.ox) / st), 0, W - 1);
+  const px = k => floor.ox + k % W * st, pz = k => floor.oz + Math.floor(k / W) * st;
+  const open = (floor._open ||= {})[st] ||= new Float32Array(W * H).fill(-1);
   const room = k => { if (open[k] === -1) open[k] = Math.max(0, walkAt(floor, px(k), pz(k))); return open[k]; };
   const from = (x, z) => { let best = -1, bd = Infinity; const c = at(x, z); for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) { const k = c + dz * W + dx; if (k < 0 || k >= W * H || room(k) < rad) continue; const d = Math.hypot(px(k) - x, pz(k) - z) + (clearLine(floor, x, z, px(k), pz(k), rad - 0.1) ? 0 : 9); if (d < bd) { bd = d; best = k; } } return best; };
-  const s = from(ax, az), g = from(bx, bz); if (s < 0 || g < 0) return [[bx, bz]];
-  const cost = new Float32Array(W * H).fill(Infinity), prev = new Int32Array(W * H).fill(-1), heap = [[0, s]]; cost[s] = 0;
+  const s = from(ax, az), g = from(bx, bz); if (s < 0 || g < 0) return null;
+  // (Float64: rounded costs made the same step look shorter again and again, and the search never ended)
+  const cost = new Float64Array(W * H).fill(Infinity), done = new Uint8Array(W * H), prev = new Int32Array(W * H).fill(-1), heap = [[0, s]]; cost[s] = 0;
   const gx = g % W, gz = Math.floor(g / W);
   const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { let i = 0; for (;;) { let c = 2 * i + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[c][0] >= last[0]) break; heap[i] = heap[c]; i = c; } heap[i] = last; } return top; };
   const push = n => { let i = heap.length; heap.push(n); while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= n[0]) break; heap[i] = heap[p]; i = p; } heap[i] = n; };
   while (heap.length) {
     const [, k] = pop(); if (k === g) break;
     const x = k % W, z = Math.floor(k / W);
-    if (prev[k] === -2) continue;
+    if (done[k]) continue; done[k] = 1;
     for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
       if (!dx && !dz) continue; const X = x + dx, Z = z + dz; if (X < 0 || Z < 0 || X >= W || Z >= H) continue;
       const n = Z * W + X, r = room(n); if (r < rad) continue;
@@ -112,7 +123,7 @@ export function findPath(floor, ax, az, bx, bz, rad = 0.4) {
       cost[n] = c; prev[n] = k; push([c + Math.hypot(X - gx, Z - gz), n]);
     }
   }
-  if (g !== s && prev[g] < 0) return [[bx, bz]];
+  if (g !== s && prev[g] < 0) return null;
   const pts = [[bx, bz]]; for (let k = g; k !== s; k = prev[k]) pts.unshift([px(k), pz(k)]);
   const out = []; let cur = [ax, az];
   for (let i = 0; i < pts.length;) { let j = Math.min(pts.length - 1, i + 40); while (j > i && !clearLine(floor, cur[0], cur[1], pts[j][0], pts[j][1], rad - 0.05)) j--; out.push(pts[j]); cur = pts[j]; i = j + 1; }
@@ -134,11 +145,36 @@ export function reach(floor, rad = 0.45) {
 export const reached = (floor, seen, x, z) => { const i = Math.round((x - floor.ox) / CELL), j = Math.round((z - floor.oz) / CELL); for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (seen[(j + b) * floor.w + i + a]) return true; return false; };
 export function connected(floor) { const s = reach(floor); return [...floor.rooms.map(r => [r.px ?? r.cx, r.pz ?? r.cz]), floor.exit, ...floor.chests.map(c => [c.x, c.z]), ...(floor.spots || []).map(c => [c.x, c.z])].every(p => reached(floor, s, ...p)); }
 
+/** The furnished place as feet find it: every monster can be got at, every bridge walked from both sides, and no hall is so full that one
+ *  goes round by another. A set piece now and then stands where it should not; the caller then lays the place out anew. */
+export function passable(floor, spawns = []) {
+  const s = reach(floor); if (!connected(floor) || !spawns.every(m => reached(floor, s, m.x, m.z))) return false;
+  for (const b of floor.bridges) { const E = landings(floor, b); if (!E) return false;
+    for (const [p, q] of [E, [E[1], E[0]]]) { let [x, z] = p, g = 9; for (let i = 0; i < 400 && (g = Math.hypot(q[0] - x, q[1] - z)) > 0.6; i++) [x, z] = slide(floor, x, z, (q[0] - x) / g * 0.1, (q[1] - z) / g * 0.1) || [x, z]; if (g > 0.6) return false; } }
+  for (const l of floor.links) { const u = nearest(floor, ...l.pts[0], 0.45, 6), w = nearest(floor, ...l.pts.at(-1), 0.45, 6); if (!u || !w) return false;
+    let len = 0, go = 0, at = u; const way = findPath(floor, ...u, ...w); if (way.length === 1 && !clearLine(floor, ...u, ...w, 0.35)) return false;
+    l.pts.forEach((p, i) => { if (i) len += Math.hypot(p[0] - l.pts[i - 1][0], p[1] - l.pts[i - 1][1]); }); for (const n of way) { go += Math.hypot(n[0] - at[0], n[1] - at[1]); at = n; } if (go > len * 1.5 + 12) return false; }
+  return true;
+}
+
 /** Something solid put down after the layout was made (a quest object). */
 export function addSolid(floor, s) {
   (floor.solids ||= []).push(s); floor._open = null;
   const R = s.r + 3, i0 = Math.max(0, Math.floor((s.x - R - floor.ox) / CELL)), i1 = Math.min(floor.w - 1, Math.ceil((s.x + R - floor.ox) / CELL)), j0 = Math.max(0, Math.floor((s.z - R - floor.oz) / CELL)), j1 = Math.min(floor.h - 1, Math.ceil((s.z + R - floor.oz) / CELL));
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const k = j * floor.w + i, d = Math.hypot(floor.ox + i * CELL - s.x, floor.oz + j * CELL - s.z) - s.r; if (d < floor.walk[k]) floor.walk[k] = d; }
+}
+
+/** The mouth of a hall where it comes into a room: { x, z, rot (the way in), w, boss, room }, at its narrowest, or null. */
+export function doorOf(floor, link, room) {
+  const p = link.b === room.i ? link.pts : [...link.pts].reverse(); let best = null, bs = 1e9;
+  for (let i = p.length - 1; i > 0; i--) { const a = p[i - 1], b = p[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]), dx = (b[0] - a[0]) / L, dz = (b[1] - a[1]) / L;
+    for (let t = 0; t < L; t += 0.25) { const x = a[0] + dx * t, z = a[1] + dz * t, d = Math.hypot(x - room.cx, z - room.cz); if (d < room.r * 0.75 || d > room.r + 6 || pitAt(floor, x, z) < 2.4) continue; const s = rockAt(floor, x, z) + 0.14 * Math.abs(d - room.r - 0.5); if (s < bs) { bs = s; best = [x, z, dx, dz]; } } }
+  if (!best) return null; let [x, z, dx, dz] = best, w = 99, got = null;
+  for (let t = 0; t < 3; t++) {      // square to the hall: across from one wall to the other the shortest way
+    let bw = 1e9, ba = 0, bm = 0; const a0 = Math.atan2(dx, dz); for (let q = -4; q <= 4; q++) { const a = a0 + q * 0.12, nx = Math.cos(a), nz = -Math.sin(a), go = s => { let u = 0; while (u < 6 && rockAt(floor, x + nx * u * s, z + nz * u * s) > 0) u += 0.1; return u; }, l = go(-1), g = go(1); if (l + g < bw) { bw = l + g; ba = a; bm = (g - l) / 2; } }
+    x += Math.cos(ba) * bm; z -= Math.sin(ba) * bm; dx = Math.sin(ba); dz = Math.cos(ba); if (bw < w) { w = bw; got = [x, z, dx, dz]; }
+  }
+  [x, z, dx, dz] = got; return w > 2.2 && w < 9 ? { x, z, rot: Math.atan2(dx, dz), w, boss: room.type === 'boss', room } : null;
 }
 
 /** n places to put things (quest objects, packs, chests): standable, reachable, apart from each other and from what
@@ -160,7 +196,7 @@ export function pickSpots(floor, n, { rooms = () => true, clear = 1.2, apart = 6
 // ------------------------------------------------------------------ making one
 export function segDist(x, z, a, b) {
   const dx = b[0] - a[0], dz = b[1] - a[1], l = dx * dx + dz * dz, t = l ? clamp(((x - a[0]) * dx + (z - a[1]) * dz) / l, 0, 1) : 0;
-  return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t);
+  const u = x - a[0] - dx * t, v = z - a[1] - dz * t; return Math.sqrt(u * u + v * v);      // (sqrt is exact in every browser, hypot is not, and slow)
 }
 // Value noise on whole numbers only, so every browser agrees.
 function noise(seed) {
@@ -173,15 +209,14 @@ function noise(seed) {
 function redistance(f, w, h) {
   const d = new Float32Array(w * h).fill(FAR), fixed = new Uint8Array(w * h);
   for (let j = 1; j < h - 1; j++) for (let i = 1; i < w - 1; i++) {
-    const k = j * w + i, v = f[k]; let near = false;
-    for (const n of [k - 1, k + 1, k - w, k + w]) if ((f[n] >= 0) !== (v >= 0)) near = true;
-    if (!near) continue;
+    const k = j * w + i, v = f[k], up = v >= 0;
+    if (f[k - 1] >= 0 === up && f[k + 1] >= 0 === up && f[k - w] >= 0 === up && f[k + w] >= 0 === up) continue;
     let ix = FAR, iz = FAR;                                      // how far to the crossing along each axis
     for (const n of [k - 1, k + 1]) if ((f[n] >= 0) !== (v >= 0)) ix = Math.min(ix, Math.abs(v / (v - f[n])));
     for (const n of [k - w, k + w]) if ((f[n] >= 0) !== (v >= 0)) iz = Math.min(iz, Math.abs(v / (v - f[n])));
     d[k] = CELL * (ix < 1e-6 || iz < 1e-6 ? 0 : 1 / Math.sqrt(1 / (ix * ix) + 1 / (iz * iz))); fixed[k] = 1;
   }
-  const relax = k => { if (fixed[k]) return; const a = Math.min(d[k - 1], d[k + 1]), b = Math.min(d[k - w], d[k + w]); if (a >= FAR && b >= FAR) return; const t = Math.abs(a - b) >= CELL ? Math.min(a, b) + CELL : (a + b + Math.sqrt(2 * CELL * CELL - (a - b) * (a - b))) / 2; if (t < d[k]) d[k] = t; };
+  const relax = k => { if (fixed[k]) return; const l = d[k - 1], q = d[k + 1], u = d[k - w], o = d[k + w], a = l < q ? l : q, b = u < o ? u : o; if ((a < b ? a : b) >= d[k]) return;      /* (it can only come out further than the nearer neighbour) */ const t = Math.abs(a - b) >= CELL ? Math.min(a, b) + CELL : (a + b + Math.sqrt(2 * CELL * CELL - (a - b) * (a - b))) / 2; if (t < d[k]) d[k] = t; };
   for (let p = 0; p < 2; p++) {
     for (let j = 1; j < h - 1; j++) for (let i = 1; i < w - 1; i++) relax(j * w + i);
     for (let j = 1; j < h - 1; j++) for (let i = w - 2; i > 0; i--) relax(j * w + i);
@@ -297,6 +332,8 @@ function attempt(seed, k, spec, plan) {
       const a = r() * TAU, q = n.r * (0.16 + r() * 0.12), e = n.r * (n.type === 'boss' ? 0.72 : 0.62); pools.push({ x: n.cx + Math.cos(a) * e, z: n.cz + Math.sin(a) * e, r: q });
       const p = pools.at(-1); paint(pitRaw, p.x - q - 3, p.z - q - 3, p.x + q + 3, p.z + q + 3, (x, z) => Math.hypot(x - p.x, z - p.z) - q - nz(x / 3, z / 3) * 0.9, 1);
     }
+    // a ring of it along the boss room's walls (pit.moat: how wide, in metres; the doors stay dry)
+    if (pit.moat) for (const n of nodes) if (n.type === 'boss') { const R = n.r + 1.5; paint(pitRaw, n.cx - R, n.cz - R, n.cx + R, n.cz + R, (x, z) => Math.hypot(x - n.cx, z - n.cz) > R ? FAR : sample({ w, h, ox, oz }, rock, x, z) - pit.moat * (1 + nz(x / 6 + 40, z / 6) * 0.9), 0); }
   }
   // the way itself stays dry, except across a gulf
   if (pit) for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const q = j * w + i, x = ox + i * CELL, z = oz + j * CELL; if (pitRaw[q] > 3 || pitted.some(n => Math.hypot(x - n.cx, z - n.cz) < n.r + 2)) continue; for (const l of links) for (let m = 0; m < l.pts.length - 1; m++) pitRaw[q] = Math.max(pitRaw[q], 1.9 - segDist(x, z, l.pts[m], l.pts[m + 1])); }
@@ -330,23 +367,63 @@ function attempt(seed, k, spec, plan) {
   // ---- special ground: patches, never at the door or on a bridge
   if (spec.surface) {
     const sf = floor.surf = new Float32Array(w * h).fill(-FAR), n2 = noise((seed * 131 + 77) | 0), share = spec.surface.share ?? 0.3; floor.surface = { ...spec.surface };
-    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const q = j * w + i; if (rock[q] <= -1) continue; const x = ox + i * CELL, z = oz + j * CELL; sf[q] = Math.min((n2(x / 11, z / 11) - lerp(0.42, -0.35, share)) * 9, Math.hypot(x - S.cx, z - S.cz) - 6, pitF[q] - 0.4, 40); }
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const q = j * w + i; if (rock[q] <= -1) continue; const x = ox + i * CELL, z = oz + j * CELL; sf[q] = Math.min((n2(x / 11, z / 11) - lerp(0.42, -0.35, share)) * 9, Math.hypot(x - S.cx, z - S.cz) - 6, pitF[q] - 0.4, spec.surface.clear ? Math.hypot(x - boss.cx, z - boss.cz) - boss.r * spec.surface.clear : 40); }
   }
+  // the feet of the two arches (js/cave-bits.js) stand in one's way
+  { const foot = ([x, z], face, list) => { const c = Math.cos(face), n = Math.sin(face); for (const [u, v, q] of list) addSolid(floor, { x: x + c * u + n * v, z: z - n * u + c * v, r: q }); }; foot(floor.portal, floor.face, [[-1.42, 0, 0.3], [1.42, 0, 0.3]]); foot(floor.exit, Math.atan2(boss.cx - floor.exit[0], boss.cz - floor.exit[1]), [[-1.75, -0.35, 0.42], [1.75, -0.35, 0.42], [0, -1.9, 1]]); }
   floor.busy.push([...floor.start, 3], [...floor.portal, 1.6], [...floor.exit, 2.6]);
   for (const b of bridges) for (const e of [b.a, b.b]) floor.busy.push([e[0], e[1], 1.8]);
+  // a bridge into bare rock, or a boss room that is not the greatest by far: another try
+  if (floor.rooms.some(n => n !== boss && n.r * 1.2 > boss.r)) return null;
+  if (!bridges.every(b => landings(floor, b))) return null;
   return connected(floor) ? floor : null;
+}
+
+/** Two props can stand so close that a corner behind them is shut off. Takes away the smallest one in the way, until no such corner of
+ *  a square metre or more is left. What a camera or a story counts on (floor.screens, prop.key) stays where it is. */
+function unseal(floor, before, bare) {
+  const { w, h, walk } = floor, gone = new Set(), kept = new Set(floor.props.flatMap((p, i) => p.key || floor.screens?.some(q => q.x === p.x && q.z === p.z) ? [i] : []));
+  const done = new Uint8Array(w * h);                                    // corners nothing could be done about
+  for (let round = 0; round < 12; round++) {
+    const now = reach(floor), seen = new Uint8Array(w * h); let corner = null;
+    for (let k = 0; k < w * h && !corner; k++) {
+      if (!before[k] || now[k] || seen[k] || done[k] || walk[k] <= 0.6) continue;
+      const q = [k]; seen[k] = 1; for (let i = 0; i < q.length; i++) for (const n of [q[i] - 1, q[i] + 1, q[i] - w, q[i] + w]) if (n >= 0 && n < w * h && !seen[n] && !now[n] && walk[n] >= 0.45) { seen[n] = 1; q.push(n); }
+      if (q.length * CELL * CELL >= 1) corner = q;
+    }
+    if (!corner) break;
+    const inside = new Set(corner), best = new Map();                    // prop -> how much of a wall it is between the corner and the rest
+    floor.solids.forEach((o, i) => {
+      if (i < bare.solids || o.prop == null || kept.has(o.prop)) return;
+      const R = Math.ceil((o.r + 1.6) / CELL), ci = Math.round((o.x - floor.ox) / CELL), cj = Math.round((o.z - floor.oz) / CELL); let a = 9, b = 9;
+      for (let j = Math.max(0, cj - R); j <= Math.min(h - 1, cj + R); j++) for (let x = Math.max(0, ci - R); x <= Math.min(w - 1, ci + R); x++) {
+        const k = j * w + x, d = Math.hypot(floor.ox + x * CELL - o.x, floor.oz + j * CELL - o.z) - o.r; if (inside.has(k)) a = Math.min(a, d); else if (now[k]) b = Math.min(b, d);
+      }
+      if (a < 9 && b < 9) { const c = a + b + o.r * 0.5; if (c < (best.get(o.prop) ?? 99)) best.set(o.prop, c); }
+    });
+    const out = [...best].sort((a, b) => a[1] - b[1] || a[0] - b[0])[0];
+    if (!out) { for (const k of corner) done[k] = 1; continue; }
+    gone.add(out[0]);
+    const again = floor.solids.splice(bare.solids).filter(o => o.prop !== out[0]); walk.set(bare.walk); for (const o of again) addSolid(floor, o);
+  }
+  if (gone.size) {
+    const at = []; let n = 0; floor.props.forEach((p, i) => { at[i] = gone.has(i) ? -1 : n++; }); floor.props = floor.props.filter((p, i) => !gone.has(i));
+    for (const o of floor.solids) if (o.prop != null) o.prop = at[o.prop];
+  }
+  floor._reach = null; floor._open = null; return gone.size;
 }
 
 // ------------------------------------------------------------------ dressing: props and lights, from the spec's tables
 //   spec.props  [{ name, r, where, per, s: [min, max], rooms: ['den', ...], acts: [0, ...], cluster, face }]
 //     r      what stops feet, in metres at scale 1 (0: walk through it)      per   how many on 100 m2 of floor
 //     where  'wall' (its back to the rock), 'floor' (anywhere but the middle of the way), 'edge' (along a pit), 'tunnel'
-//     cluster  how many stand together (default 1)
+//     cluster  how many stand together (default 1)      tries  look this hard, and until it stands (else 40 looks each, and a blocked spot counts)
+//     row  the cluster is a straight line, this many metres apart; on the floor all rows of a room run its way (across: square to it)
 //   spec.lights { every, y, out, colors: [..], name }     lamps along the walls, one each `every` metres
 // Boss rooms keep their middle clear. Whatever would close the way is taken out again.
 export function dressCave(floor, spec) {
-  const r = rng((floor.seed * 17 + 23) | 0), boss = floor.rooms.at(-1), seenBefore = reach(floor);
-  const free = (x, z, R) => !floor.busy.some(b => Math.hypot(b[0] - x, b[1] - z) < b[2] + R);
+  const r = rng((floor.seed * 17 + 23) | 0), boss = floor.rooms.at(-1), seenBefore = reach(floor), bare = { walk: floor.walk.slice(), solids: floor.solids.length };
+  const free = (x, z, R) => { for (const b of floor.busy) { const u = b[0] - x, v = b[1] - z, q = b[2] + R; if (q > 0 && u * u + v * v < q * q) return false; } return true; };
   const L = spec.lights;
   if (L) {
     const at = [];
@@ -361,16 +438,20 @@ export function dressCave(floor, spec) {
     }
   }
   // set pieces a dungeon stands in its own rooms before the table is dealt out (it may rename or recolour floor.lights too):
-  // spec.place(floor, r, free) -> [{ name, x, z, rot, s, r, space }]
-  for (const p of spec.place?.(floor, r, free) || []) {
+  // spec.place(floor, r, free, put): free(x, z, R) asks for room, and it stands them there with put(name, x, z, { r, rot, s, space })
+  // or returns them as [{ name, x, z, rot, s, r, space }]. Called once: it may move the ground about.
+  const put = (name, x, z, { r: R = 0, rot = 0, s = 1, space = 0 } = {}) => { floor.props.push({ name, x, z, rot, s, r: R * s, v: r.int(0, 999) }); if (R) addSolid(floor, { x, z, r: R * s, prop: floor.props.length - 1 }); if (R || space) floor.busy.push([x, z, Math.max(R * s, space)]); };
+  for (const p of spec.place?.(floor, r, free, put) || []) {
     floor.props.push({ rot: 0, s: 1, r: 0, v: 0, ...p }); if (p.r > 0) addSolid(floor, { x: p.x, z: p.z, r: p.r, prop: floor.props.length - 1 });
     floor.busy.push([p.x, p.z, p.space ?? p.r ?? 0.3]);
   }
+  spec.dress?.(floor, { r, free });                                   // a dungeon's own set pieces, before the tables: it may addSolid and mark busy
   const typeOf = (x, z) => { const n = roomAt(floor, x, z); return Math.hypot(x - n.cx, z - n.cz) < n.r + 0.5 ? n : null; };
+  spec.pieces?.(floor, r);      // what a table cannot say (js/dungeons/grand_closing.js): it adds props, solids and busy ground itself
   const area = floor.rooms.reduce((a, n) => a + n.area, 0);
   for (const P of spec.props || []) {
     let want = Math.round((P.per ?? 1) * area / 100);
-    for (let t = 0; t < want * 40 && want > 0; t++) {
+    for (let t = 0; t < want * (P.tries || 40) && want > 0; t++) {
       const n0 = P.where === 'tunnel' ? null : r.pick(floor.rooms); let x, z;
       if (n0) { const a = r() * TAU, q = Math.sqrt(r()) * (n0.r + 1); x = n0.cx + Math.cos(a) * q; z = n0.cz + Math.sin(a) * q; }
       else { const l = r.pick(floor.links), m = r.int(0, l.pts.length - 2), u = r(), a = l.pts[m], b = l.pts[m + 1]; x = lerp(a[0], b[0], u) + (r() - 0.5) * l.w; z = lerp(a[1], b[1], u) + (r() - 0.5) * l.w; }
@@ -382,20 +463,25 @@ export function dressCave(floor, spec) {
       const back = P.where === 'wall' ? (P.gap ?? Math.max(0.35, R * 0.9)) : 0;
       if (P.where === 'wall' || (P.where === 'tunnel' && P.r)) { const d = rockAt(floor, x, z); if (d < 0 || d > 5) continue; const [gx, gz] = gradient(floor, floor.rock, x, z); if (!gx && !gz) continue; const m = back || R + 0.15; x += gx * (m - d); z += gz * (m - d); if (Math.abs(rockAt(floor, x, z) - m) > 0.5) continue; rot = Math.atan2(gx, gz) + (P.face === false ? (r() - 0.5) * 6 : (r() - 0.5) * 0.4); }
       if (P.where === 'edge') { const d = pitAt(floor, x, z); if (d < 0 || d > 3.5) continue; const [gx, gz] = gradient(floor, floor.pit, x, z), m = R + 0.3; x += gx * (m - d); z += gz * (m - d); if (rockAt(floor, x, z) < 0.4) continue; rot = Math.atan2(-gx, -gz); }
+      const had = floor.props.length;
+      if (P.row && P.where === 'floor' && inR) rot = (inR.i ? -inR.dir : floor.face - Math.PI / 2) + (P.across ? Math.PI / 2 : 0);
+      const mine = [];
       for (let c = 0; c < (P.cluster || 1); c++) {
-        const cx = x + (c ? (r() - 0.5) * 2.4 : 0), cz = z + (c ? (r() - 0.5) * 2.4 : 0), cs = c ? s * (0.5 + r() * 0.4) : s, cR = (P.r || 0) * cs;
+        const u = P.row ? (c - ((P.cluster || 1) - 1) / 2) * P.row : 0, cx = P.row ? x + Math.cos(rot) * u : x + (c ? (r() - 0.5) * 2.4 : 0), cz = P.row ? z - Math.sin(rot) * u : z + (c ? (r() - 0.5) * 2.4 : 0), cs = c && !P.row ? s * (0.5 + r() * 0.4) : s, cR = (P.r || 0) * cs;
+        if (P.row && (P.where === 'wall' ? Math.abs(rockAt(floor, cx, cz) - back) > 0.3 : rockAt(floor, cx, cz) < cR + 0.1)) continue;
         if (rockAt(floor, cx, cz) < (P.where === 'wall' ? 0.1 : 0.2) || pitAt(floor, cx, cz) < cR + 0.2 || !free(cx, cz, Math.max(0.25, cR))) continue;
         if (cR > 0 && inR === boss && Math.hypot(cx - boss.cx, cz - boss.cz) < boss.r * 0.62) continue;
         if (cR > 0 && P.where !== 'wall' && floor.links.some(l => l.pts.some((p, i) => i && segDist(cx, cz, l.pts[i - 1], p) < cR + 1.1))) continue;
-        floor.props.push({ name: P.name, x: cx, z: cz, rot: c ? r() * TAU : rot, s: cs, r: cR, v: r.int(0, 999) });
+        floor.props.push({ name: P.name, x: cx, z: cz, rot: c && !P.row ? r() * TAU : rot, s: cs, r: cR, v: r.int(0, 999) });
         if (cR > 0) { addSolid(floor, { x: cx, z: cz, r: cR, prop: floor.props.length - 1 }); }
-        if (cR > 0 || P.space) floor.busy.push([cx, cz, Math.max(cR, P.space || 0)]);
+        if (cR > 0 || P.space) (P.row ? mine : floor.busy).push([cx, cz, Math.max(cR, P.space || 0)]);
       }
-      want--;
+      floor.busy.push(...mine);
+      if (!P.tries || floor.props.length > had) want--;
     }
   }
   // the test: everything that could be walked to before must still be (a square metre here or there behind a prop is fine)
-  floor._reach = null; floor._open = null;
+  floor._reach = null; floor._open = null; unseal(floor, seenBefore, bare);
   const now = reach(floor), goals = [...floor.rooms.map(n => [n.px ?? n.cx, n.pz ?? n.cz]), floor.exit, floor.portal];
   let lost = 0, had = 0; for (let k = 0; k < now.length; k++) if (seenBefore[k]) { had++; if (!now[k] && floor.walk[k] > 0.6) lost++; }
   if (lost > had * 0.01 || goals.some(p => !reached(floor, now, ...p))) return false;

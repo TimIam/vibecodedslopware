@@ -6,7 +6,7 @@
 // (or false: none), surfaces.wall.skirt (0: none, 1: as here), surfaces.wall.pilasters: false, look.light.shafts: false,
 // surfaces.pit.mist: false, pack.bridge. look.portal / look.exit / look.door / look.light.shaft are colours.
 import * as THREE from 'three';
-import { sample, gradient, segDist, pitAt, rockAt, bridgeAt } from './cave.js';
+import { sample, pitAt, rockAt, doorOf } from './cave.js';
 import { caveU, CAVE_GLSL, caveMaterial, TRAIL } from './cave-light.js';
 
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, TAU = Math.PI * 2;
@@ -30,6 +30,11 @@ export class Blocks {
   geometry(extra) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3)); if (extra) g.setAttribute('aN', new THREE.Float32BufferAttribute(new Float32Array(this.p.length / 3 * 2), 2)); g.computeBoundingSphere(); return g; }
 }
 Blocks.white = new THREE.Color(1, 1, 1);
+const lumOf = c => c.r * 0.3 + c.g * 0.6 + c.b * 0.1;
+/** The stone of portal, exit and doors: the walls' colour, but never so pale that a light beside it burns it white. */
+const gateStone = (ctx, k) => { const c = stoneColor(ctx, k), l = lumOf(c); return l > 0.17 ? c.multiplyScalar(0.17 / l) : c; };
+/** How bright a glow may be so that it looks the same in every dungeon: a dark one is shown with a longer exposure. */
+export const glowGain = theme => Math.min(1, Math.pow(1.05 / (theme.exposure || 1.05), 1.5));
 const stoneColor = (ctx, k = 0.55) => new THREE.Color(ctx.surfaces.wall.color || ctx.theme.wall).multiplyScalar(ctx.surfaces.wall.color ? 1.1 : k);
 
 // ------------------------------------------------------------------ flames, motes, glows: one kind of point, sized in metres
@@ -48,7 +53,7 @@ const POINTS = { vertex: /* glsl */`
     void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float a; vec3 c = vC;
       #ifdef FLAME
         float y = (1.0 - gl_PointCoord.y), t = uTimeC * 2.4 + vS * 17.0, w = (nz(vec2(p.x * 2.2, y * 3.0 - t)) - 0.5) * y * 1.1, x = p.x + w; float body = 1.0 - smoothstep(0.0, 0.48 * pow(1.0 - y, 0.65) * smoothstep(0.02, 0.2, y) + 0.02, abs(x)); float core = 1.0 - smoothstep(0.0, 0.3 * pow(1.0 - y, 1.1) * smoothstep(0.03, 0.18, y) + 0.01, abs(x));
-        a = body * smoothstep(1.0, 0.5, y + nz(vec2(x * 4.0, y * 5.0 - t * 1.5)) * 0.35); c = mix(vC, vC * 0.45 + vec3(0.55), core) * (3.2 + core * 3.4); a += 0.13 * pow(max(0.0, 1.0 - length(p)), 2.0);
+        a = body * smoothstep(1.0, 0.5, y + nz(vec2(x * 4.0, y * 5.0 - t * 1.5)) * 0.35); c = mix(vC * vC, vC * 0.6 + vec3(0.4), core * core) * (2.0 + core * 2.6); a += 0.13 * pow(max(0.0, 1.0 - length(p)), 2.0);
       #else
         a = pow(max(0.0, 1.0 - length(p)), 1.8); c *= 5.0;
       #endif
@@ -66,25 +71,15 @@ export function points(ctx, items, kind = 'FLAME') {
 }
 
 // ------------------------------------------------------------------ the ways through, decided before the light is baked
-/** The mouth of a hall where it comes into a room: { x, z, rot (the way in), w, boss, room }, at its narrowest, or null. */
-export function doorOf(floor, link, room) {
-  const p = link.b === room.i ? link.pts : [...link.pts].reverse(); let best = null, bs = 1e9;
-  for (let i = p.length - 1; i > 0; i--) { const a = p[i - 1], b = p[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]), dx = (b[0] - a[0]) / L, dz = (b[1] - a[1]) / L;
-    for (let t = 0; t < L; t += 0.25) { const x = a[0] + dx * t, z = a[1] + dz * t, d = Math.hypot(x - room.cx, z - room.cz); if (d < room.r * 0.75 || d > room.r + 6 || pitAt(floor, x, z) < 2.4) continue; const s = rockAt(floor, x, z) + 0.14 * Math.abs(d - room.r - 0.5); if (s < bs) { bs = s; best = [x, z, dx, dz]; } } }
-  if (!best) return null; let [x, z, dx, dz] = best, w = 0;
-  for (let t = 0; t < 3; t++) {      // square to the hall: across from one wall to the other the shortest way
-    let bw = 1e9, ba = 0, bm = 0; const a0 = Math.atan2(dx, dz); for (let q = -4; q <= 4; q++) { const a = a0 + q * 0.12, nx = Math.cos(a), nz = -Math.sin(a), go = s => { let u = 0; while (u < 6 && rockAt(floor, x + nx * u * s, z + nz * u * s) > 0) u += 0.1; return u; }, l = go(-1), g = go(1); if (l + g < bw) { bw = l + g; ba = a; bm = (g - l) / 2; } }
-    x += Math.cos(ba) * bm; z -= Math.sin(ba) * bm; dx = Math.sin(ba); dz = Math.cos(ba); w = bw;
-  }
-  return w > 2.2 && w < 7.5 ? { x, z, rot: Math.atan2(dx, dz), w, boss: room.type === 'boss', room } : null;
-}
-export function plan(floor, { theme, look, pack }) {
-  const out = { doors: [], lights: [], shafts: [] }, warm = look.door || theme.torch || '#ffb060', cold = look.portal || '#58dcff';
+export function plan(floor, { theme, look, pack, arena = false }) {      // arena: the duel's ring, where nothing leads home
+  const out = { doors: [], lights: [], shafts: [], seen: { portal: 1, exit: 1 } }, warm = look.door || theme.torch || '#ffb060', cold = look.portal || '#58dcff';
   if (!floor.links) return out;
   if (pack.door !== false) for (const l of floor.links) { const n = floor.rooms[l.b]; if (l.loop || !n || (n.type !== 'boss' && n.type !== 'lair')) continue; const d = doorOf(floor, l, n); if (!d) continue; d.color = d.boss ? look.door || '#ff5a2a' : warm; out.doors.push(d);
     const c = Math.cos(d.rot), s = Math.sin(d.rot), y = d.boss ? 2.6 : 2.3; for (const k of [-1, 1]) for (const f of d.boss ? [-1, 1] : [-1]) out.lights.push({ x: d.x + c * (d.w / 2 - 0.25) * k + s * f * 0.7, z: d.z - s * (d.w / 2 - 0.25) * k + c * f * 0.7, y, color: d.color, power: d.boss ? 0.85 : 0.6, reach: d.boss ? 9 : 7, door: true, seed: k * 7 + f }); }
-  if (floor.portal && pack.portal !== false) out.lights.push({ x: floor.portal[0], z: floor.portal[1], y: 1.7, color: cold, power: 1.15, reach: 8.5, steady: true, gate: 'portal' });
+  if (floor.portal && pack.portal !== false && !arena) out.lights.push({ x: floor.portal[0], z: floor.portal[1], y: 1.7, color: cold, power: 1.15 * glowGain(theme), reach: 8.5, steady: true, gate: 'portal' });
   if (floor.exit && pack.exit !== false) out.lights.push({ x: floor.exit[0], z: floor.exit[1], y: 1.8, color: look.exit || '#ffd890', power: 0.5, reach: 7, steady: true, gate: 'exit', real: false });
+  // the middle of a great room lies far from every lamp: a breath of its own light, or one looks through its door into a black hole
+  if (look.light?.fill !== 0) for (const n of floor.rooms) if (n.r > 9) out.lights.push({ x: n.cx, z: n.cz, y: 7, color: look.light?.fillColor || theme.key?.[0] || '#c8d4ff', power: (look.light?.fill ?? 1) * (n.type === 'boss' ? 0.6 : 0.4), reach: n.r * 0.85, steady: true, real: false });
   // shafts of light in the tall rooms, where the roof is broken: they stand on open ground or fall into the deep
   if (look.light?.shafts !== false) for (const n of floor.rooms) {
     if (n.type !== 'boss' && n.type !== 'gulf' && n.type !== 'lair') continue; const k = n.type === 'boss' ? 3 : n.type === 'gulf' ? 2 : 1;
@@ -180,8 +175,21 @@ const swirlMat = (ctx, color, back) => { const m = ctx.keep(new THREE.ShaderMate
         vec3 c = mix(uC * uC * 0.22, uC, arms * w * 1.3) + (uC * 0.5 + 0.5) * (pow(arms * w, 3.0) * 1.6 + rim * rim * 0.9 + pow(max(0.0, 1.0 - d * 2.4), 2.0) * 0.7); float k = (0.5 + 0.5 * w) * uOn; gl_FragColor = vec4(c * k * 2.4, 1.0);
       #endif
     }` })); return m; };
-const gateMat = ctx => ctx.parts.gateMat ||= ctx.material({ surface: 'srfw_stone_block', key: 'gate', fragment: 'diffuseColor.rgb *= mix(0.45, 1.0, smoothstep(-0.05, 0.5, vCave.y));' });
-const runeMat = (ctx, color) => ctx.keep(new THREE.MeshBasicMaterial({ color, toneMapped: false }));
+const gateMat = ctx => ctx.material({ surface: 'srfw_stone_block', key: 'gate', fragment: 'diffuseColor.rgb *= mix(0.45, 1.0, smoothstep(-0.05, 0.5, vCave.y));' }, { transparent: true });
+const runeMat = (ctx, color) => ctx.keep(new THREE.MeshBasicMaterial({ color, toneMapped: false, transparent: true }));
+// An arch between the camera and the hero thins out. The camera only keeps clear of rock (RIG.clear in js/main.js), so without this it would sit
+// inside the stones, and from above they would hide him. box: half width, bottom, top, back, front of it, in its own axes.
+const HIDE = 0.14;
+export function inTheWay(o, [hx, y0, y1, z0, z1], hero, camera, above) {      // 0..1: how much of him is behind it
+  if (!hero || !camera) return 0; const e = camera.matrixWorld.elements, c = Math.cos(o.rotation.y), s = Math.sin(o.rotation.y), dx = hero.x - o.position.x, dz = hero.z - o.position.z; if (dx * dx + dz * dz > 400) return 0;
+  const lx = dx * c - dz * s, lz = dx * s + dz * c, ex = above ? e[8] * 40 : e[12] - hero.x, ez = above ? e[10] * 40 : e[14] - hero.z; if (!above && ex * ex + ez * ez < 1) return 0;      // through his eyes
+  const vx = ex * c - ez * s, vz = ex * s + ez * c; let hit = 0;
+  for (const y of [0.3, 1, 1.7]) { const vy = above ? e[9] * 40 : e[13] - y; let a = 0, b = 1; for (const [p, v, lo, hi] of [[lx, vx, -hx - 0.35, hx + 0.35], [y, vy, y0, y1 + 0.2], [lz, vz, z0 - 0.3, z1 + 0.3]]) { if (Math.abs(v) < 1e-6) { if (p < lo || p > hi) b = -1; continue; } const m = (lo - p) / v, n = (hi - p) / v; a = Math.max(a, Math.min(m, n)); b = Math.min(b, Math.max(m, n)); } if (a <= b) hit++; }
+  return hit / 3;
+}
+export function thinner(o, box, mats, more) {      // mats go to HIDE as he gets behind, more(k) hears of it; one step a frame, at once when the picture jumps
+  let k = 1; return (dt, hero, camera, above, most = 1) => { const want = Math.min(most, inTheWay(o, box, hero, camera, above) > 0.3 ? HIDE : 1), was = k; k = dt > 0 && dt < 0.3 ? k + clamp(want - k, -dt * 6, dt * 4) : want; if (k !== was || !mats[0].userData.thin) for (const m of mats) { m.userData.thin = true; m.opacity = k; m.depthWrite = k > 0.98; } more?.(k); return k; };
+}
 function runes(ctx, list) { const B = new Blocks(ctx.r); for (const [x, y, z, w, h, d, rz = 0, ry = 0] of list) B.box(w, h, d, x, y, z, { rz, ry, c: Math.min(w, h, d) * 0.2 }); const g = B.geometry(); g.deleteAttribute('color'); return ctx.keep(g); }
 
 // An arch of cut stones in the plane z = 0: feet at x = +-rx, springing at y0, ry high above that.
@@ -189,30 +197,32 @@ function archStones(B, rx, y0, ry, n, { t = 0.5, d = 0.6, color, key = 1.35 }) {
   for (let i = 0; i < n; i++) { const a = Math.PI * (i + 0.5) / n, mid = i === (n - 1) / 2, x = Math.cos(a) * (rx + t / 2), y = y0 + Math.sin(a) * (ry + t / 2), dx = -Math.sin(a) * (rx + t / 2), dy = Math.cos(a) * (ry + t / 2), len = Math.hypot(dx, dy) * Math.PI / n; B.box(len * (mid ? 1.05 : 0.97), t * (mid ? key : 1), d * (mid ? 1.18 : 1), x, y + (mid ? t * 0.12 : 0), 0, { rz: Math.atan2(dy, dx) + Math.PI, c: 0.045, color, top: -0.16 }); }
 }
 function portal(ctx) {
-  const { floor, look, theme } = ctx, color = look.portal || '#58dcff', o = new THREE.Group(), stone = stoneColor(ctx, 0.62), B = new Blocks(ctx.r); o.position.set(floor.portal[0], 0, floor.portal[1]); o.rotation.y = floor.face;
+  const { floor, look, theme } = ctx, base = look.portal || '#58dcff', gain = glowGain(theme), color = new THREE.Color(base).multiplyScalar(gain), o = new THREE.Group(), stone = gateStone(ctx, 0.62), B = new Blocks(ctx.r); o.position.set(floor.portal[0], 0, floor.portal[1]); o.rotation.y = floor.face;
   archStones(B, 1.16, 1.5, 1.22, 9, { color: stone });
   for (const s of [-1, 1]) { B.box(0.56, 0.62, 0.68, s * 1.42, 0.31, 0, { color: stone }).box(0.5, 0.58, 0.62, s * 1.41, 0.9, 0, { color: stone, ry: 0.05 * s }).box(0.52, 0.36, 0.64, s * 1.41, 1.36, 0, { color: stone }); }
   for (let i = 0; i < 9; i++) { const a = i / 9 * TAU + 0.2; B.box(1.05, 0.12, 0.8, Math.sin(a) * 1.5, -0.03, Math.cos(a) * 1.15, { ry: a, c: 0.03, color: stone }); } B.box(2.1, 0.1, 1.5, 0, -0.035, 0, { c: 0.03, color: stone });
-  const m = new THREE.Mesh(ctx.keep(B.geometry()), gateMat(ctx)); m.castShadow = m.receiveShadow = true;
+  const stones = gateMat(ctx), m = new THREE.Mesh(ctx.keep(B.geometry()), stones); m.castShadow = m.receiveShadow = true;
   const disc = new THREE.Mesh(ctx.keep(new THREE.CircleGeometry(1.2, 40).scale(1, 1.13, 1).translate(0, 1.45, 0)), swirlMat(ctx, color)), pool = new THREE.Mesh(ctx.keep(new THREE.PlaneGeometry(6.4, 5.4).rotateX(-Math.PI / 2).translate(0, 0.045, 0.2)), swirlMat(ctx, new THREE.Color(color).multiplyScalar(0.55), true)), R = [];
   for (let i = 0; i < 9; i++) if (i !== 4) { const a = Math.PI * (i + 0.5) / 9; for (const z of [-0.31, 0.31]) R.push([Math.cos(a) * 1.41, 1.5 + Math.sin(a) * 1.47, z, 0.05, 0.2, 0.02, a + 0.6 * (i % 2 ? 1 : -1)], [Math.cos(a) * 1.41 + 0.03, 1.5 + Math.sin(a) * 1.47, z, 0.05, 0.13, 0.02, a - 0.9]); }
-  const run = new THREE.Mesh(runes(ctx, R), runeMat(ctx, color)); disc.renderOrder = 5; pool.renderOrder = 1; o.add(m, disc, pool, run); o.name = 'cave-portal'; ctx.add(o); points(ctx, Array.from({ length: ctx.low ? 8 : 26 }, () => ({ x: floor.portal[0] + (ctx.r() - 0.5) * 3, y: 0, z: floor.portal[1] + (ctx.r() - 0.5) * 3, s: 0.09, color, k: 0.9 })), 'MOTES');
-  return { update(time) { run.material.color.set(color).multiplyScalar(1.15 + 0.35 * Math.sin(time * 1.6)); } };
+  const run = new THREE.Mesh(runes(ctx, R), runeMat(ctx, color)); disc.renderOrder = 5; pool.renderOrder = 1; o.add(m, disc, pool, run); if (ctx.id === 'default') { disc.visible = pool.visible = run.visible = false; ctx.add(o); return null; } o.name = 'cave-portal'; ctx.add(o); points(ctx, Array.from({ length: ctx.low ? 8 : 26 }, () => ({ x: floor.portal[0] + (ctx.r() - 0.5) * 3, y: 0, z: floor.portal[1] + (ctx.r() - 0.5) * 3, s: 0.09, color: base, k: 0.9 })), 'MOTES');
+  const thin = thinner(o, [1.72, 0, 3.4, -0.36, 0.36], [stones, run.material], k => { ctx.gates.seen.portal = k; disc.material.uniforms.uOn.value = 0.3 + 0.7 * k; });
+  return { update(time, dt, open, hero, camera, above) { run.material.color.copy(color).multiplyScalar(1.15 + 0.35 * Math.sin(time * 1.6)); thin(dt, hero, camera, above); } };
 }
 function wayOut(ctx) {      // shut and dark until the last boss falls; then it opens and gold light pours out
-  const { floor, look } = ctx, b = floor.rooms.at(-1), color = look.exit || '#ffcf70', o = new THREE.Group(), stone = stoneColor(ctx, 0.66), B = new Blocks(ctx.r); o.position.set(floor.exit[0], 0, floor.exit[1]); o.rotation.y = Math.atan2(b.cx - floor.exit[0], b.cz - floor.exit[1]);
+  const { floor, look, theme } = ctx, b = floor.rooms.at(-1), base = look.exit || '#ffcf70', color = new THREE.Color(base).multiplyScalar(glowGain(theme)), o = new THREE.Group(), stone = gateStone(ctx, 0.66), B = new Blocks(ctx.r); o.position.set(floor.exit[0], 0, floor.exit[1]); o.rotation.y = Math.atan2(b.cx - floor.exit[0], b.cz - floor.exit[1]);
   const back = -0.35;      // the arch stands behind the spot one walks to
   archStones(B, 1.3, 2.05, 1.05, 9, { t: 0.55, d: 0.8, color: stone, key: 1.6 }); for (const s of [-1, 1]) { for (let i = 0; i < 4; i++) B.box(0.62 - (i % 2) * 0.06, 0.52, 0.86, s * 1.6, 0.26 + i * 0.51, 0, { color: stone, ry: (ctx.r() - 0.5) * 0.06 }); B.box(0.5, 0.5, 0.5, s * 2.25, 0.25, 0.25, { color: stone }).box(0.4, 0.9, 0.4, s * 2.25, 0.9, 0.25, { color: stone, top: 0.12 }).box(0.56, 0.14, 0.56, s * 2.25, 1.4, 0.25, { color: stone }); }
   for (let i = 0; i < 5; i++) B.box(2.5, 0.42, 0.42, 0, 0.2 + i * 0.42, -0.55 - i * 0.36, { color: stone, c: 0.04 });      // steps going up behind it
   for (let i = 0; i < 4; i++) B.box(3.5 - i * 0.12, 0.1, 0.72, 0, -0.025, 0.8 + i * 0.72, { color: stone, c: 0.03 }); B.p.forEach((_, i) => { if (i % 3 === 2) B.p[i] += back; });
-  const m = new THREE.Mesh(ctx.keep(B.geometry()), gateMat(ctx)); m.castShadow = m.receiveShadow = true;
+  const stones = gateMat(ctx), m = new THREE.Mesh(ctx.keep(B.geometry()), stones); m.castShadow = m.receiveShadow = true;
   const veil = new THREE.Mesh(ctx.keep(new THREE.PlaneGeometry(5.2, 6).translate(0, 1.7, back + 0.05)), swirlMat(ctx, color, true)), pool = new THREE.Mesh(ctx.keep(new THREE.PlaneGeometry(9, 9).rotateX(-Math.PI / 2).translate(0, 0.05, 1.6)), swirlMat(ctx, new THREE.Color(color).multiplyScalar(0.8), true)), run = new THREE.Mesh(runes(ctx, [-1, 1].flatMap(s => [0, 1, 2, 3].flatMap(i => [[s * 1.6, 0.3 + i * 0.51, back + 0.44, 0.05, 0.24, 0.02, i % 2 ? 0.5 : -0.5], [s * 1.6 + 0.05, 0.26 + i * 0.51, back + 0.44, 0.05, 0.14, 0.02, i % 2 ? -0.9 : 0.8]])).concat([[0, 3.42, back + 0.5, 0.24, 0.24, 0.05, Math.PI / 4]])), runeMat(ctx, color));
   veil.renderOrder = 5; pool.renderOrder = 1; o.add(m, veil, pool, run); o.name = 'cave-exit'; ctx.add(o);
-  const s = Math.sin(o.rotation.y), c = Math.cos(o.rotation.y), fire = points(ctx, [-1, 1].map(k => ({ x: floor.exit[0] + c * 2.25 * k + s * (0.25 + back), y: 1.86, z: floor.exit[1] - s * 2.25 * k + c * (0.25 + back), s: 1.1, color })).concat()), motes = points(ctx, Array.from({ length: ctx.low ? 10 : 40 }, () => ({ x: floor.exit[0] + (ctx.r() - 0.5) * 4, y: 0, z: floor.exit[1] + (ctx.r() - 0.5) * 4, s: 0.1, color })), 'MOTES'); let on = 0;
-  return { update(time, dt, open) { on += clamp((open ? 1 : 0) - on, -dt, dt * 0.7); if (dt === 0 && open) on = 1; veil.material.uniforms.uOn.value = on * 1.5; pool.material.uniforms.uOn.value = on; veil.visible = pool.visible = fire.visible = motes.visible = on > 0.01; run.material.color.set(color).multiplyScalar(0.1 + on * (1.3 + 0.3 * Math.sin(time * 2))); } };
+  const s = Math.sin(o.rotation.y), c = Math.cos(o.rotation.y), fire = points(ctx, [-1, 1].map(k => ({ x: floor.exit[0] + c * 2.25 * k + s * (0.25 + back), y: 1.86, z: floor.exit[1] - s * 2.25 * k + c * (0.25 + back), s: 1.1, color: base }))), motes = points(ctx, Array.from({ length: ctx.low ? 10 : 40 }, () => ({ x: floor.exit[0] + (ctx.r() - 0.5) * 4, y: 0, z: floor.exit[1] + (ctx.r() - 0.5) * 4, s: 0.1, color: base })), 'MOTES'); let on = 0;
+  const thin = thinner(o, [2.55, 0, 3.9, back - 2.2, 0.55], [stones, run.material], k => { ctx.gates.seen.exit = k; });
+  return { update(time, dt, open, hero, camera, above) { thin(dt, hero, camera, above); on += clamp((open ? 1 : 0) - on, -dt, dt * 0.7); if (dt === 0 && open) on = 1; veil.material.uniforms.uOn.value = on * 1.5 * (0.3 + 0.7 * ctx.gates.seen.exit); pool.material.uniforms.uOn.value = on; veil.visible = pool.visible = fire.visible = motes.visible = on > 0.01; run.material.color.copy(color).multiplyScalar(0.1 + on * (1.3 + 0.3 * Math.sin(time * 2))); } };
 }
 function doorway(ctx, d) {      // stones set into both walls and an arch across: heavier, with teeth and fire, where the boss is
-  const { r } = ctx, o = new THREE.Group(), stone = stoneColor(ctx, 0.6), J = new Blocks(r), T = new Blocks(r), h = d.boss ? 2.7 : 2.35, t = d.boss ? 0.8 : 0.6, dep = d.boss ? 1.2 : 0.85, x0 = d.w / 2 + t / 2 - 0.3; o.position.set(d.x, 0, d.z); o.rotation.y = d.rot;
+  const { r } = ctx, o = new THREE.Group(), stone = gateStone(ctx, 0.6), J = new Blocks(r), T = new Blocks(r), h = d.boss ? 2.7 : 2.35, t = d.boss ? 0.8 : 0.6, dep = d.boss ? 1.2 : 0.85, x0 = d.w / 2 + t / 2 - 0.3; o.position.set(d.x, 0, d.z); o.rotation.y = d.rot;
   for (const s of [-1, 1]) { const n = d.boss ? 5 : 4; for (let i = 0; i < n; i++) J.box(t * (i % 2 ? 0.94 : 1.06), h / n - 0.02, dep * (i % 2 ? 0.95 : 1.05), s * (x0 + 0.02), h / n * (i + 0.5), 0, { color: stone, ry: (r() - 0.5) * 0.05, c: 0.05 }); J.box(t * 1.25, 0.24, dep * 1.2, s * x0, h + 0.1, 0, { color: stone }).box(t * 1.2, 0.3, dep * 1.18, s * x0, 0.13, 0, { color: stone }); if (d.boss) for (const f of [-1, 1]) J.box(0.3, 0.2, 0.36, s * (d.w / 2 - 0.12), 2.02, f * (dep / 2 + 0.12), { color: stone, top: -0.35 }); }
   archStones(T, d.w / 2 - 0.24, h + 0.2, d.boss ? 1.0 : 0.8, d.boss ? 13 : 9, { t: d.boss ? 0.72 : 0.5, d: dep * 0.92, color: stone, key: 1.45 });
   const iron = new THREE.Color('#3a3634'); if (d.boss) for (let x = -d.w / 2 + 0.5; x < d.w / 2 - 0.3; x += 0.42) { const u = x / (d.w / 2 - 0.2), y = h + 0.2 + Math.sqrt(Math.max(0, 1 - u * u)) * 1.0; T.box(0.1, 0.95, 0.1, x, y - 0.32, 0, { color: iron, c: 0.02 }).box(0.17, 0.34, 0.17, x, y - 0.9, 0, { color: iron, c: 0.02, rx: Math.PI, top: 0.95 }); }
@@ -221,7 +231,8 @@ function doorway(ctx, d) {      // stones set into both walls and an arch across
   const R = []; for (let x = -d.w / 2 + 0.45, i = 0; x < d.w / 2 - 0.3; x += 0.34, i++) R.push([x, 0.028, ((i % 3) - 1) * 0.1, 0.05, 0.012, 0.32, 0, (i % 2 ? 0.7 : -0.6)], [x + 0.1, 0.028, 0.12 - ((i % 2)) * 0.2, 0.05, 0.012, 0.2, 0, (i % 2 ? -0.7 : 0.9)]); if (d.boss) for (const f of [-1, 1]) R.push([0, h + 1.72, f * dep * 0.56, 0.3, 0.3, 0.06, Math.PI / 4], [-0.42, h + 1.6, f * dep * 0.5, 0.2, 0.08, 0.05, 0.3], [0.42, h + 1.6, f * dep * 0.5, 0.2, 0.08, 0.05, -0.3]);
   const sill = new THREE.Mesh(runes(ctx, R.slice(0, d.boss ? -6 : undefined)), runeMat(ctx, d.color)), eyes = d.boss ? new THREE.Mesh(runes(ctx, R.slice(-6)), runeMat(ctx, d.color)) : null; o.add(jambs, top, sill); if (eyes) o.add(eyes); o.name = 'cave-door'; ctx.add(o);
   const c = Math.cos(d.rot), s = Math.sin(d.rot); d.fires = []; if (d.boss) for (const k of [-1, 1]) for (const f of [-1, 1]) { const lx = k * (d.w / 2 - 0.12), lz = f * (dep / 2 + 0.12); d.fires.push({ x: d.x + c * lx + s * lz, y: 2.5, z: d.z - s * lx + c * lz, s: 1.0, color: d.color }); }
-  return { update(time, dt, hero, above) { const near = hero ? Math.hypot(hero.x - d.x, hero.z - d.z) : 99, k = above ? clamp((near - 4.5) / 3, 0, 1) : 1; topM.opacity = k; topM.depthWrite = k > 0.98; top.visible = k > 0.01; if (eyes) eyes.visible = k > 0.5; const g = (d.boss ? 1.1 : 0.65) * (1 + 0.35 * Math.sin(time * 1.5)) + clamp(1 - near / 9, 0, 1) * 0.7; sill.material.color.set(d.color).multiplyScalar(g); eyes?.material.color.copy(sill.material.color).multiplyScalar(1.3); } };
+  const thin = thinner(o, [d.w / 2 + t, h, h + (d.boss ? 2 : 1.6), -dep / 2, dep / 2], [topM]);
+  return { update(time, dt, hero, above, camera) { const near = hero ? Math.hypot(hero.x - d.x, hero.z - d.z) : 99, k = thin(dt, hero, camera, above, above ? clamp((near - 4.5) / 3, 0, 1) : 1); top.visible = k > 0.01; if (eyes) eyes.visible = k > 0.5; const g = (d.boss ? 1.1 : 0.65) * (1 + 0.35 * Math.sin(time * 1.5)) + clamp(1 - near / 9, 0, 1) * 0.7; sill.material.color.set(d.color).multiplyScalar(g); eyes?.material.color.copy(sill.material.color).multiplyScalar(1.3); } };
 }
 
 // ------------------------------------------------------------------ light shafts
@@ -257,6 +268,6 @@ export function dress(ctx, { runs, O, gates }) {
   const doors = []; for (const d of gates.doors) { const p = pack.door ? pack.door(ctx, d) : doorway(ctx, d); if (p?.isObject3D) ctx.add(p); else if (p) doors.push(p); } points(ctx, gates.doors.flatMap(d => d.fires || []));
   return {
     cleared: false, doors: gates.doors,
-    update(dt, { hero, time, above }) { uPx.value = innerHeight * (globalThis.devicePixelRatio || 1); for (const p of moving) p.update(time, dt); out?.update?.(time, dt, this.cleared); for (const d of doors) d.update?.(time, dt, hero, above); },
+    update(dt, { hero, camera, time, above }) { uPx.value = innerHeight * (globalThis.devicePixelRatio || 1); for (const p of moving) p.update(time, dt, this.cleared, hero, camera, above); out?.update?.(time, dt, this.cleared, hero, camera, above); for (const d of doors) d.update?.(time, dt, hero, above, camera); },
   };
 }

@@ -63,8 +63,8 @@ export function loadParts(file) {
 
 // Many different models, one draw a material: a BatchedMesh for each material. add() everything, then build(). Items:
 // { x, y, z, rot, tilt, roll, sx, sy, sz, color }. add() returns a handle whose show(on) hides or shows that item.
-// look(x, z, hw, hd) shows what the camera sees of the ground: a box round (x, z), hw to its left and right, hd up and
-// down the screen, wider for a thing by its height (it shows, or throws a shadow, from outside the view). Call it when the view has moved, not every frame. (three's own
+// look(x, z, hw, hd, yaw) shows what the camera sees of the ground: a box round (x, z), hw to its left and right, hd up and
+// down the screen, turned as the camera is (yaw: js/camrig.js), wider for a thing by its height (it shows, or throws a shadow, from outside the view). Call it when the view has moved, not every frame. (three's own
 // per-object culling writes a table to the GPU for every batch in every pass.)
 const euler = new THREE.Euler(), quat = new THREE.Quaternion(), vp = new THREE.Vector3(), vs = new THREE.Vector3(), mtx = new THREE.Matrix4(), tint = new THREE.Color();
 export function batcher(group) {
@@ -85,8 +85,11 @@ export function batcher(group) {
   };
   const set = h => { const v = h.on && h.near; if (v !== h.drawn) { h.drawn = v; h.b.mesh.setVisibleAt(h.id, v); h.b.count += v ? 1 : -1; } };
   return {
-    look(x, z, hw, hd) {
-      for (const b of built) { for (const h of b.items) { const dx = h.it.x - x, dz = h.it.z - z; h.near = Math.abs(dx - dz) * Math.SQRT1_2 < hw + h.pad && Math.abs(dx + dz) * Math.SQRT1_2 < hd + h.pad; set(h); } b.mesh.visible = b.count > 0; }
+    look(x, z, hw, hd, yaw = Math.PI / 4, eye = null) {      // eye { x, z, side }: where it is seen from on the ground, and how wide (metres to a side for each ahead): small things far from there are left out, and what is not in front
+      const c = Math.cos(yaw), s = Math.sin(yaw);
+      // near by everything stays, seen or not: it may throw a shadow into the picture
+      const ahead = (dx, dz, pad) => { const d = Math.hypot(dx, dz); return d < 26 + pad * 13 && (d < 36 + pad || Math.abs(dx * c - dz * s) < (-dx * s - dz * c) * eye.side + 20 + pad); };
+      for (const b of built) { for (const h of b.items) { const dx = h.it.x - x, dz = h.it.z - z; h.near = Math.abs(dx * c - dz * s) < hw + h.pad && Math.abs(dx * s + dz * c) < hd + h.pad && (!eye || ahead(h.it.x - eye.x, h.it.z - eye.z, h.pad)); set(h); } b.mesh.visible = b.count > 0; }
     },
     add(parts, it, cast = true) {
       const ids = [];

@@ -1,0 +1,8 @@
+# Closing-Time Guard: the roller box a shutter winds up in, worn as shoulders. Centre at the origin, front at -y.
+drum = extrude2d([(-0.23,-0.17),(0.23,-0.17),(0.23,0.09),(0.13,0.19),(-0.13,0.19),(-0.23,0.06)],-0.56,0.56) | bevel(sharp,0.02) | rot(90,0,90)
+_cap = extrude2d([(-0.26,-0.195),(0.26,-0.195),(0.26,0.105),(0.147,0.215),(-0.147,0.215),(-0.26,0.07)],0.0,0.075) | bevel(sharp,0.018) | rot(90,0,90)
+cap_l = move(_cap,0.55,0,0)
+cap_r = move(_cap,-0.625,0,0)
+hub_l = cyl(0.1,0.05,10) | rot(0,90,0) | move(0.62,0,0.0)
+hub_r = cyl(0.1,0.05,10) | rot(0,90,0) | move(-0.67,0,0.0)
+lip = box(1.1,0.05,0.05) | bevel(sharp,0.012) | move(0,-0.22,-0.165)

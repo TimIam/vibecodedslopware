@@ -39,6 +39,9 @@ export const CAVE_GLSL = /* glsl */`
   }
   float caveFacing(vec3 n, vec3 L) { return 0.26 + 0.86 * max(0.0, dot(n, L) + 0.08); }
   vec3 caveLight(vec3 p, vec3 n) { vec3 L; vec3 c = caveLamp(p, n, L); return c * caveFacing(n, L); }
+  #ifndef CAVE_STEPS
+    #define CAVE_STEPS 0
+  #endif
   // can the lantern see p? A walk through the distance field, soft at the edges (Quilez). Things on the floor shade the floor only.
   float caveSeen(vec3 p) {
     vec2 a = p.xz, d = uLantern.xz - a; float len = length(d), res = 1.0; if (len < 0.9) return 1.0; d /= len;
@@ -54,35 +57,45 @@ export const CAVE_GLSL = /* glsl */`
     #endif
     return uLanternC * k;
   }
+  #ifndef CAVE_CUT
+    #define CAVE_CUT 4
+  #endif
   // How tall a wall may stand here, 0..1 of its height: never so tall that it hides ground from the camera above. n: away from the rock.
   float caveCut(vec2 n, vec2 p) {
-    if (uCut < 0.004) return 1.0; vec2 q = p - n * 0.35; float lim = 9.0;
-    for (int i = 0; i < CAVE_CUT; i++) { float s = 0.3 + float(i) * (6.4 / float(CAVE_CUT)); lim = min(lim, max(0.0, s - 1.3) * uPitch * 0.9 + 8.0 * smoothstep(0.6, -1.5, caveField(q - uCam * s).r)); }
+    if (uCut < 0.004) return 1.0; vec2 q = p - n * 0.35; float k = uPitch * mix(0.9, 0.62, smoothstep(0.7, 1.9, -caveField(p).r)), lim = 6.0 * k;      // (the top of the rock stays well under the line of sight over the kerb: just under it, it would hide the kerb in teeth. And no jump to full height where the samples end)
+    for (int i = 0; i < CAVE_CUT; i++) { float s = 0.3 + float(i) * (6.4 / float(CAVE_CUT)); lim = min(lim, max(0.0, s - 1.3) * k + 8.0 * smoothstep(0.6, -1.5, caveField(q - uCam * s + vec2(-uCam.y, uCam.x) * (mod(float(i), 2.0) - 0.5) * 1.1).r)); }      // (a little to the left, a little to the right: a thin tongue of rock is no spike)
     return mix(1.0, clamp(lim / uWallH, uLow, 1.0), uCut);
   }`;
 const glsl = () => `#define CAVE_STEPS ${SHADE.steps}\n#define CAVE_CUT ${SHADE.cut}\n${CAVE_GLSL}`;
+
+// Seen from above, nothing stands between the camera and the hero: whatever would is open round him, with a ragged edge.
+// Every material of the cave has it (set pieces too, whoever made them) but the ground, and the walls, which are cut already.
+const OPEN_HERO = /* glsl */`if (uCut > 0.5 && isOrthographic) { vec3 hd = (viewMatrix * vec4(vCave - vec3(uHero.x, 0.95, uHero.y), 0.0)).xyz;
+    if (hd.z > 1.1 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) < smoothstep(1.25, 0.8, length(hd.xy * vec2(1.05, 0.8)))) discard; }`;
 
 const after = (src, chunk, add) => src.replace(`#include <${chunk}>`, `#include <${chunk}>\n${add}`);
 // Our lamps, the hero's lantern and the light on people's edges are not for the stone: it has them from the map already.
 const lightsBegin = () => THREE.ShaderChunk.lights_fragment_begin.replace('int i = 0; i < NUM_POINT_LIGHTS', `int i = ${SHADE.point}; i < NUM_POINT_LIGHTS`).replace('int i = 0; i < NUM_DIR_LIGHTS', 'int i = 0; i < 1');
 /** Put the baked lamp light on any MeshStandardMaterial (props, walls). opts: { surface: 'srfw_...', cut: the geometry has aN,
  *  vertex, fragment, light: GLSL put after begin_vertex / color_fragment / lights_fragment_end, pars: GLSL before main, uniforms, key }.
+ *  solid: true for what never opens where it would hide the hero from above (the ground, the walls).
  *  In your GLSL: vCave is the world position, caveN the world normal (light only), diffuseColor, roughnessFactor, totalEmissiveRadiance as usual. */
 export function caveMaterial(mat, o = {}) {
   if (mat.userData.cave) return mat; mat.userData.cave = true;
-  const prev = mat.onBeforeCompile, k0 = mat.customProgramCacheKey;
+  const prev = mat.onBeforeCompile, k0 = mat.customProgramCacheKey, solid = o.solid || o.cap;
   mat.onBeforeCompile = (s, r) => {
     prev?.call(mat, s, r); if (o.surface) applySurface(s, o.surface);
     Object.assign(s.uniforms, caveU, o.uniforms || {});
-    s.vertexShader = after(s.vertexShader, 'common', `varying vec3 vCave; ${o.cut ? 'attribute vec2 aN; varying vec2 vCaveN;' : ''}\n${glsl()}\n${o.pars || ''}`);
-    s.vertexShader = after(s.vertexShader, 'begin_vertex', `${o.cut ? /* glsl */`{ vec4 cutP = vec4(transformed, 1.0);
+    s.vertexShader = after(s.vertexShader, 'common', `varying vec3 vCave; ${o.cut ? 'attribute vec2 aN; varying vec2 vCaveN;' : ''}\n${glsl()}\n#define dFdx(v) ((v) * 0.0)\n#define dFdy(v) ((v) * 0.0)\n${o.pars || ''}`);      // (pars go into both shaders: slopes on the screen are only known in the second)
+    s.vertexShader = after(s.vertexShader, 'begin_vertex', `${o.cut ? /* glsl */`vec4 cutP = vec4(transformed, 1.0);
       #ifdef USE_INSTANCING
         cutP = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
       #endif
-      transformed.y *= caveCut(aN, (modelMatrix * cutP).xz); vCaveN = aN; }` : ''}\n${o.vertex || ''}\n vec4 cw = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\n cw = instanceMatrix * cw;\n#endif\n vCave = (modelMatrix * cw).xyz;`);
+      transformed.y *= caveCut(aN, (modelMatrix * cutP).xz); vCaveN = aN;` : ''}\n${o.vertex || ''}\n vec4 cw = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\n cw = instanceMatrix * cw;\n#endif\n vCave = (modelMatrix * cw).xyz;`);
     s.fragmentShader = after(s.fragmentShader, 'common', `varying vec3 vCave; ${o.cut ? 'varying vec2 vCaveN;' : ''}\n${glsl()}\n${o.pars || ''}`);
     // what is cut is drawn at another height than it was made: its stone is laid over what one sees, not squeezed with it
-    if (o.cut && o.surface) s.fragmentShader = s.fragmentShader.replace(/\bvSrfP\b(?!,)/g, 'vCave').replace('abs(vSrfO)', o.cap ? 'abs(mix(vSrfO, normalize(cross(dFdx(vCave), dFdy(vCave))), uCut))' : 'abs(vSrfO)');
+    if (o.cut && o.surface) s.fragmentShader = s.fragmentShader.replace(/\bvSrfP\b(?!,)/g, 'vCave').replace('abs(vSrfO)', o.cap ? 'abs(normalize(cross(dFdx(vCave), dFdy(vCave)) + 1e-9))' : 'abs(vSrfO)');
+    if (!solid) s.fragmentShader = after(s.fragmentShader, 'clipping_planes_fragment', OPEN_HERO);
     if (o.fragment) s.fragmentShader = after(s.fragmentShader, 'color_fragment', o.fragment);
     if (o.emissive) s.fragmentShader = after(s.fragmentShader, 'emissivemap_fragment', o.emissive);
     if (o.rough) s.fragmentShader = after(s.fragmentShader, 'roughnessmap_fragment', o.rough);
@@ -94,14 +107,14 @@ export function caveMaterial(mat, o = {}) {
         vec3 f = mix(vec3(0.05 + 0.4 * g * pow(1.0 - max(0.0, dot(caveN, caveV)), 4.0)), diffuseColor.rgb, metalnessFactor); reflectedLight.directSpecular += f * g * (0.4 + e * 0.05) * (cLamp * pow(a, e) * dot(cL, cL) + cHand * pow(b, e) * 1.6); }
       ${o.light || ''} }`);
   };
-  mat.customProgramCacheKey = () => (k0 ? k0.call(mat) : '') + '|cave2' + SHADE.point + '.' + SHADE.steps + '.' + SHADE.cut + (o.key || '') + (o.cut ? 'c' : '') + (o.cap ? 'p' : '') + (o.surface ? surfaceKey(o.surface) : '');
+  mat.customProgramCacheKey = () => (k0 ? k0.call(mat) : '') + '|cave2' + SHADE.point + '.' + SHADE.steps + '.' + SHADE.cut + (o.key || '') + (o.cut ? 'c' : '') + (o.cap ? 'p' : '') + (solid ? 's' : '') + (o.surface ? surfaceKey(o.surface) : '');
   return mat;
 }
 
 /** The fields as a texture, one texel a cell: metres / 16 + 0.5 to rock, pit and special ground, and (metres + 1) / 4 to what stands on the floor. */
 export function bakeField(floor) {
   const { w, h, ox, oz, rock, pit, surf } = floor, F = new Uint8Array(w * h * 4), enc = v => clamp(Math.round((v / 16 + 0.5) * 255), 0, 255), solid = new Float32Array(w * h).fill(3);
-  for (const s of floor.solids || []) { if (s.light || s.r < 0.12) continue; const R = s.r + 3; grid(floor, s.x, s.z, R, (k, x, z) => { const d = Math.hypot(x - s.x, z - s.z) - s.r; if (d < solid[k]) solid[k] = d; }); }
+  for (const s of floor.solids || []) { if (s.light || s.r < 0.12) continue; const R = s.r + 3; grid(floor, s.x, s.z, R, (k, x, z) => { const u = x - s.x, v = z - s.z, d = Math.sqrt(u * u + v * v) - s.r; if (d < solid[k]) solid[k] = d; }); }
   for (let k = 0; k < w * h; k++) { F[k * 4] = enc(rock[k]); F[k * 4 + 1] = enc(pit[k]); F[k * 4 + 2] = enc(surf ? surf[k] : -8); F[k * 4 + 3] = clamp(Math.round((solid[k] + 1) / 4 * 255), 0, 255); }
   const t = new THREE.DataTexture(F, w, h); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true;
   caveU.uField.value = t; caveU.uBox.value.set(ox - CELL / 2, oz - CELL / 2, 1 / (w * CELL), 1 / (h * CELL));
@@ -184,8 +197,8 @@ export function createLamps({ lamps, n, reach = 13, power = 16, steady = false, 
       for (let m = 0; m < Math.min(n, pick.length); m++) if (!slots.some(s => s.q === pick[m])) { const s = slots.find(s => s.q < 0); if (s) { s.q = pick[m]; s.k = 0; } }
       for (const s of slots) {
         if (s.q < 0) { s.l.intensity = 0; continue; }
-        const q = list[s.q], d = dist[s.q], e = q.seed || 0, fl = q.steady || steady ? 1 + 0.04 * Math.sin(time * 1.7 + e) : 0.9 + 0.07 * Math.sin(time * 9 + e) + 0.05 * Math.sin(time * 23 + e * 3), want = clamp((out - d) / 3, 0, 1) * clamp((21 - d) / 7, 0, 1);
-        s.k += clamp(want - s.k, -dt * 4, dt * 4); if (dt === 0 || dt > 0.3) s.k = want;
+        const q = list[s.q], d = dist[s.q], e = q.seed || 0, fl = q.steady || steady ? 1 + 0.04 * Math.sin(time * 1.7 + e) : 0.9 + 0.07 * Math.sin(time * 9 + e) + 0.05 * Math.sin(time * 23 + e * 3), want = clamp((out - d - 0.4) / 3, 0, 1) * clamp((21 - d) / 7, 0, 1);
+        s.k += clamp(want - s.k, -dt * 8, dt * 4); if (dt === 0 || dt > 0.3) s.k = want;
         s.l.color.set(q.color); s.l.position.set(q.x + (q.nx || 0) * 0.9, (q.y ?? 2.2) + 0.2, q.z + (q.nz || 0) * 0.9); s.l.intensity = power * (q.power ? Math.min(1.4, q.power / 1.3) : 1) * fl * s.k;
       }
       // the lantern: at the hip on the side the light falls from, breathing a little, swinging as you walk

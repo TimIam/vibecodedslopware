@@ -1,31 +1,95 @@
 // dun_bone_pantry: how its random layouts are shaped and dressed (docs/DUNGEONS-2.md). Pure data: no DOM, no three.
-export default {
-  style: 'built',
-  pit: {
-    kind: 'grave',
-    bridges: [
-      'solid'
-    ],
-    pools: 0
-  },
-  surface: {
-    kind: 'bones',
-    share: 0.2
-  },
-  lights: {
-    name: 'lamp',
-    every: 9,
-    y: 2.3,
-    colors: [
-      '#ffb060'
-    ]
-  },
-  props: [
-    {
-      name: 'boulder',
-      r: 0.6,
-      where: 'wall',
-      per: 1.4
+// A crypt that is a larder: halls and chapels with a little give in their walls, open graves, a grave trench under a spine.
+import { addSolid, gradient, pitAt, rockAt, segDist } from '../cave.js';
+
+const VIOLET = '#a678ff', CANDLE = '#ffae58';
+// The set pieces (js/dungeons/bone_pantry-view.js draws them). floor.sets: [{ kind, room, x, z, rot, ... }]; rot turns +z to the front.
+// Each one is made solid here with a few circles, so what is seen is what is bumped into. Most stand against a wall, best one
+// that faces the classic camera; every den and side room gets one, in a smaller shape where the big one would close the way.
+function dress(floor, { r, free }) {
+  const sets = floor.sets = [], TAU = Math.PI * 2, links = floor.links, CAM = -Math.PI * 0.75;
+  const way = (x, z) => { let d = 99; for (const l of links) for (let i = 1; i < l.pts.length; i++) d = Math.min(d, segDist(x, z, l.pts[i - 1], l.pts[i])); return d; };
+  const turn = (x, z, rot, lx, lz) => { const c = Math.cos(rot), s = Math.sin(rot); return [x + lx * c + lz * s, z - lx * s + lz * c]; };
+  const put = (kind, room, x, z, rot, solids, more) => {
+    const s = { kind, room, x, z, rot, seed: r.int(0, 9999), ...more }; sets.push(s);
+    for (const [lx, lz, q] of solids) { const [X, Z] = turn(x, z, rot, lx, lz); addSolid(floor, { x: X, z: Z, r: q }); floor.busy.push([X, Z, q + 0.3]); } return s;
+  };
+  // the wall of a room, all the way round: [x, z] on the rock line, the way out of it, the angle it is seen at from the middle
+  const wallOf = n => { const out = []; for (let i = 0; i < 72; i++) { const a = i / 72 * TAU, dx = Math.cos(a), dz = Math.sin(a); let q = 1; while (q < n.r + 6 && rockAt(floor, n.cx + dx * q, n.cz + dz * q) > 0.05) q += 0.2; if (q > n.r + 5) continue; const x = n.cx + dx * q, z = n.cz + dz * q, [gx, gz] = gradient(floor, floor.rock, x, z, 1.4); if (gx || gz) out.push({ x, z, gx, gz, a, q }); } return out; };
+  // The best place on it for something with these solids (its back to the wall): the way, the graves and what is there are left alone. need: metres left free round it
+  const onWall = (n, solids, need = 1.15) => {
+    let best = null, bs = -1e9;
+    for (const w of wallOf(n)) {
+      const rot = Math.atan2(w.gx, w.gz); let tight = 9;
+      for (const [lx, lz, q] of solids) { const [X, Z] = turn(w.x, w.z, rot, lx, lz); tight = Math.min(tight, way(X, Z) - q - need, pitAt(floor, X, Z) - q - 0.5); for (const b of floor.busy) tight = Math.min(tight, Math.hypot(b[0] - X, b[1] - Z) - b[2] - q + 0.15); if (lz > q && rockAt(floor, X, Z) < q * 0.7) tight = Math.min(tight, -1); }
+      if (tight < 0) continue; const s = Math.cos(w.a - CAM) * 3 + (w.gx + w.gz) * 1.6 - (Math.cos(w.a) * w.gx + Math.sin(w.a) * w.gz + 1) * 5 + Math.min(tight, 1) + r() * 0.3; if (s > bs) { bs = s; best = { ...w, rot, s }; }
     }
-  ]
+    return best;
+  };
+  const atWall = (n, tries) => { let c = null; for (const [kind, solids, need, more] of tries) { const w = onWall(n, solids, need); if (w && (!c || w.s > c.w.s + 1.5)) { c = { w, kind, solids, more }; if (w.s > 1.5) break; } } return c && put(c.kind, n.i, c.w.x, c.w.z, c.w.rot, c.solids, c.more); };       // (a smaller one that can be seen beats a big one with its back to the camera)
+  const LANE = [...[0.7, 1.4, 2.1, 2.8].flatMap(z => [[-1.2, z, 0.5], [1.2, z, 0.5]])], LANE1 = [0.6, 1.25, 1.9].map(z => [0, z, 0.5]), DAIS = [[-1.25, 1.65, 1.15], [0, 1.65, 1.25], [1.25, 1.65, 1.15]], NICHE = [[-0.75, 0.62, 0.62], [0, 0.62, 0.62], [0.75, 0.62, 0.62]];
+  const boss = floor.rooms.at(-1); nave(boss);
+  let dens = 0, sides = 0;
+  for (const n of floor.rooms) {
+    if (n.type === 'start') { const [px, pz] = floor.portal, a = Math.atan2(n.cx - px, n.cz - pz); if (rockAt(floor, px, pz) > 0.85) put('gate', n.i, px - Math.sin(a) * 0.2, pz - Math.cos(a) * 0.2, a, [[-1.75, 0, 0.35], [1.75, 0, 0.35]]); }
+    else if (n.type === 'lair') atWall(n, [1.2, 0.6, 0.1].map(need => ['titan', [[0, 1.9, 1.75], [-0.95, 2.4, 0.95], [0.95, 2.4, 0.95], [-0.9, 0.5, 0.9], [0.9, 0.5, 0.9]], need]));
+    else if (n.type === 'den') {
+      const k = dens++ % 3; const s = atWall(n, k === 0 ? [['till', LANE, 1.2], ['till', LANE, 0.7], ['till_s', LANE1, 0.8], ['till_s', LANE1, 0.3], ['endcap', [[0, 0.75, 0.8]], 0.4]] : k === 1 ? [['pyramid', [[0, 1.75, 1.6]], 1.1], ['pyramid', [[0, 1.6, 1.5]], 0.5, { k: 0.92 }], ['pyramid', [[0, 1.0, 1.05]], 0.4, { k: 0.66 }]] : [['endcap', [[-0.95, 1.0, 0.95], [0, 1.0, 1.0], [0.95, 1.0, 0.95]], 1.1], ['endcap', [[-0.95, 0.95, 0.9], [0, 0.95, 0.95], [0.95, 0.95, 0.9]], 0.5], ['endcap', [[0, 0.75, 0.8]], 0.4, { k: 0.6 }]]);
+      if (s?.kind === 'till') { s.queue = []; for (let i = 0; i < 4; i++) { const lx = (r() - 0.5) * 0.35, lz = 3.75 + i * 0.95, [X, Z] = turn(s.x, s.z, s.rot, lx, lz); if (rockAt(floor, X, Z) < 0.9 || pitAt(floor, X, Z) < 0.7 || way(X, Z) < 1.25 || floor.busy.some(b => Math.hypot(b[0] - X, b[1] - Z) < b[2] - 0.05)) break; s.queue.push([lx, lz]); } for (const [lx, lz] of s.queue) { const [X, Z] = turn(s.x, s.z, s.rot, lx, lz); addSolid(floor, { x: X, z: Z, r: 0.28 }); floor.busy.push([X, Z, 0.5]); } }      // who has been waiting
+    } else if (n.type === 'side') { const ab = 'ab'[sides++ % 2]; atWall(n, [['tomb_' + ab, DAIS, 1.1], ['tomb_' + ab, DAIS, 0.5], ['grave_' + ab, NICHE, 0.7], ['grave_' + ab, NICHE, 0.2]]); }
+  }
+  // The boss's nave. The dragon has come through a screen of bones that stands across it: from the wall of the room at z = 0,
+  // the screen (floor.nave.sz), the skull on the counter (az), the middle of the room (len).
+  function nave(n) {
+    let best = null, bs = -1e9;
+    for (const w of wallOf(n)) {
+      const L = w.q; if (L < 14) continue; const rot = Math.atan2(n.cx - w.x, n.cz - w.z), az = L - 5.2, sz = L - 9.8; let s = Math.cos(w.a - CAM) * 9;
+      for (let lz = 0.5; lz <= az + 1; lz += 1.1) for (let lx = -5.4; lx <= 5.5; lx += 1.35) { if (lz < sz - 0.5 && Math.abs(lx) > 3.4) continue; const [X, Z] = turn(w.x, w.z, rot, lx, lz); s -= Math.max(0, 1.7 - way(X, Z)) * 2 + Math.max(0, 0.8 - pitAt(floor, X, Z)) * 3 + (Math.hypot(X - floor.exit[0], Z - floor.exit[1]) < 2.8 ? 6 : 0) + (rockAt(floor, X, Z) < 0 ? 0.8 : 0); }
+      if (s > bs) { bs = s; best = { x: w.x, z: w.z, rot, len: L, az, sz }; }
+    }
+    if (!best) return; const { x, z, rot, az, sz, len } = best, solids = []; floor.nave = best; best.score = bs;
+    for (const q of [-2.1, -1.4, -0.7, 0, 0.7, 1.4, 2.1]) solids.push([q, az, 0.62]); for (let q = -4.5; q <= 4.55; q += 0.9) solids.push([q, sz, 0.6]);
+    for (let q = sz - 1.6; q > 0; q -= 1.7) solids.push([-1.5, q, 1.2], [1.5, q, 1.2]); for (let q = sz + 1.2; q < az - 1; q += 1.1) solids.push([-1.9, q, 1.0], [0, q, 1.0], [1.9, q, 1.0]); for (const k of [-1, 1]) solids.push([4.15 * k, az - 1.5, 0.8], [4.2 * k, az - 0.6, 0.85], [2.75 * k, az + 0.35, 0.4]);
+    // the wings come down to the floor beside it, as far as the room lets them
+    best.tips = [-1, 1].map(k => [[11.2, sz + 3.0], [9.1, sz + 2.7], [6.9, sz + 2.0]].map(([X, Z]) => { let q = 1; for (; q > 0.62; q -= 0.04) { const [a, b] = turn(x, z, rot, X * q * k, Z); if (rockAt(floor, a, b) > 0.8 && pitAt(floor, a, b) > 0.7) break; } const p = [X * q * k, Z], [a, b] = turn(x, z, rot, ...p); if (way(a, b) > 1.1 && pitAt(floor, a, b) > 0.3) solids.push([...p, 0.24]); return p; }));
+    put('dragon', n.i, x, z, rot, solids);
+    // tall lights round the arena
+    for (let i = 0; i < 9; i++) { const a = rot + (i + 0.5) / 9 * TAU, R = n.r * 0.7, X = n.cx + Math.sin(a) * R, Z = n.cz + Math.cos(a) * R; if (rockAt(floor, X, Z) < 1.4 || pitAt(floor, X, Z) < 0.9 || way(X, Z) < 1.6 || !free(X, Z, 0.8)) continue; put('candela', n.i, X, Z, a + Math.PI, [[0, 0, 0.36]]); }
+  }
+  // along the walls: stocked shelves and standing coffins, where the wall is straight enough to stand them against
+  const area = floor.rooms.reduce((a, n) => a + n.area, 0);
+  const stand = (kind, half, deep, per, solids, rooms) => {
+    let want = Math.round(per * area / 100);
+    for (let t = 0; t < want * 60 && want > 0; t++) {
+      const n = r.pick(floor.rooms); if (rooms && !rooms.includes(n.type)) continue; const a = r() * TAU, q = Math.sqrt(r()) * (n.r + 1); let x = n.cx + Math.cos(a) * q, z = n.cz + Math.sin(a) * q; const d = rockAt(floor, x, z); if (d < 0 || d > 4) continue;
+      const [gx, gz] = gradient(floor, floor.rock, x, z, 0.8); if (!gx && !gz) continue; x -= gx * d; z -= gz * d; const ok = [-half, -half / 2, 0, half / 2, half].every(k => { const X = x - gz * k, Z = z + gx * k; return Math.abs(rockAt(floor, X + gx * 0.8, Z + gz * 0.8) - 0.8) < 0.14 && pitAt(floor, X + gx * 0.8, Z + gz * 0.8) > 1.2 && way(X, Z) > 2.2 && free(X, Z, 0.7) && !floor.lights.some(L => Math.hypot(L.x - X, L.z - Z) < 0.95); });
+      if (!ok) continue; put(kind, n.i, x, z, Math.atan2(gx, gz), solids); want--;
+    }
+  };
+  stand('shelf', 1.05, 0.55, 1.5, [[-0.72, 0.3, 0.36], [-0.24, 0.3, 0.36], [0.24, 0.3, 0.36], [0.72, 0.3, 0.36]]);
+  stand('coffin', 0.5, 0.45, 0.9, [[-0.2, 0.25, 0.3], [0.2, 0.25, 0.3]]);
+}
+
+export default {
+  style: 'mixed',
+  shape: { shapes: ['hall', 'cross', 'arena', 'ngon', 'hall'], boss: 'arena', wobble: 0.3, k: 0.8 },
+  radius: { start: [7, 8], den: [7, 11.5], side: [5.6, 8.5], gulf: [12, 14], lair: [10, 11.5], boss: [17.2, 18.5] },
+  tunnel: [1.8, 2.7],
+  gap: [6, 12],
+  pit: { kind: 'grave', bridges: ['solid'], width: [6, 8.5], pools: 0.7 },
+  surface: { kind: 'bones', share: 0.3 },
+  lights: { name: 'soul', every: 7.5, y: 1.85, out: 0.3, colors: [CANDLE, CANDLE, VIOLET] },
+  dress,
+  props: [
+    { name: 'tombstone', r: 0.42, where: 'edge', per: 1.3, s: [0.8, 1.1] },
+    { name: 'heap', r: 0.62, where: 'wall', per: 1.5, s: [0.8, 1.25] },
+    { name: 'cart', r: 0.5, where: 'floor', per: 0.35, s: [0.95, 1.1], rooms: ['start', 'den', 'lair', 'side'] },
+    { name: 'jars', r: 0.3, where: 'wall', per: 0.9, s: [0.9, 1.2], cluster: 2 },
+    { name: 'cans', r: 0.36, where: 'wall', per: 0.8, s: [0.9, 1.15] },
+    { name: 'wax', r: 0.26, where: 'wall', per: 1.5, s: [0.8, 1.3], face: false },
+    { name: 'tombstone', r: 0.42, where: 'floor', per: 0.35, s: [0.8, 1.05], rooms: ['lair', 'gulf', 'boss'] },
+    { name: 'loose', r: 0, where: 'floor', per: 6, s: [0.7, 1.2], cluster: 2 },
+    { name: 'loose', r: 0, where: 'tunnel', per: 1.4, s: [0.7, 1.1] },
+    { name: 'skullet', r: 0, where: 'wall', per: 5, s: [0.8, 1.15], cluster: 2, face: false, gap: 0.3 },
+  ],
 };

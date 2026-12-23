@@ -1,0 +1,8 @@
+# The copper urn on the middle barrel: body, lid, handles and brass tap at the front (-Y).
+urn = revolve([(0.001,1.215),(0.165,1.215),(0.205,1.26),(0.215,1.32),(0.200,1.42),(0.175,1.455),(0.190,1.465),(0.180,1.485),(0.10,1.515),(0.04,1.525),(0.001,1.527)],segs=14) | mat("srf_metal", color=(0.78,0.40,0.22))
+knob = sphere(0.022) | decimate(faces=24) | move(0,0,1.532) | mat("srf_metal", color=(0.80,0.60,0.25))
+ears = arc_tube(center=(0,0,0),rx=0.035,rz=0.05,start=-90,end=90,r=0.011) | decimate(faces=40) | move(0.185,0,1.40) | mat("srf_metal", color=(0.80,0.60,0.25))
+ears2 = arc_tube(center=(0,0,0),rx=0.035,rz=0.05,start=-90,end=90,r=0.011) | decimate(faces=40) | rot(0,0,180) | move(-0.185,0,1.40) | mat("srf_metal", color=(0.80,0.60,0.25))
+spout = tube([(0,-0.19,1.275),(0,-0.255,1.275),(0,-0.278,1.262),(0,-0.282,1.225)],r=0.016) | decimate(faces=70) | mat("srf_metal", color=(0.80,0.60,0.25))
+lever = box(0.075,0.014,0.014) | move(0,-0.235,1.315) | mat("srf_metal", color=(0.80,0.60,0.25))
+stem = box(0.014,0.014,0.035) | move(0,-0.235,1.297) | mat("srf_metal", color=(0.80,0.60,0.25))
