@@ -42,6 +42,10 @@ function cracked(mat) {
   };
   mat.customProgramCacheKey = () => 'puff-skin';
 }
+// Gillmaster Fenn. His hat is felt: seen edge-on with the rim light behind it, it must not burn out to a white strip. His skin: a little light of its own, for a face under a brim.
+const FELT = 'material.specularF90 *= 0.08; material.specularColorBlended *= 0.35;';
+function felt(mat) { mat.onBeforeCompile = sh => { sh.fragmentShader = after(sh.fragmentShader, 'lights_physical_fragment', FELT); }; mat.customProgramCacheKey = () => 'cap-felt'; }
+function sallow(mat) { mat.onBeforeCompile = sh => { sh.fragmentShader = after(after(sh.fragmentShader, 'lights_physical_fragment', FELT), 'emissivemap_fragment', 'totalEmissiveRadiance += diffuseColor.rgb * vec3(0.19, 0.17, 0.13);'); }; mat.customProgramCacheKey = () => 'sallow-skin'; }
 function dress(mat, how) {
   if (!mat?.isMeshStandardMaterial || done.has(mat)) return mat;
   done.add(mat); how(mat); mat.needsUpdate = true;
@@ -49,6 +53,6 @@ function dress(mat, how) {
   return mat;
 }
 export function dressGlow(root) {      // before dressScene: the surface goes on over it
-  root?.traverse(m => { if (m.isMesh) { if (/^glowv/.test(m.material?.name)) dress(m.material, lamp); else if (/^srfw_skin9$/.test(m.material?.name)) dress(m.material, cracked); else if (m.geometry.attributes._glow) dress(m.material, within); } });
+  root?.traverse(m => { if (m.isMesh) { if (/^glowv/.test(m.material?.name)) dress(m.material, lamp); else if (/^srfw_skin9$/.test(m.material?.name)) dress(m.material, cracked); else if (/^srfw_mushroom_cap9$/.test(m.material?.name)) dress(m.material, felt); else if (/^srfw_skin8$/.test(m.material?.name)) dress(m.material, sallow); else if (m.geometry.attributes._glow) dress(m.material, within); } });
   return root;
 }

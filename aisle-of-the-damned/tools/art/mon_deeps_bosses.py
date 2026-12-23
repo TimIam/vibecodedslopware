@@ -86,6 +86,7 @@ def reach(m, p, nm, T, k=1.0, pole=(0, 0.3, -1)):
     _set(p, A, (Rc.inverted() @ Ra).to_quaternion(), k); _set(p, F, (Ra.inverted() @ Rf).to_quaternion(), k)
 
 MLC.SURF['skin9'] = (0.72, 0)                                                   # a puffball's skin: the library's skin, cracked into cells by js/mon-glow.js
+MLC.SURF['skin8'] = MLC.SURF.get('skin', (0.72, 0)); MLC.SURF['mushroom_cap9'] = MLC.SURF.get('mushroom_cap', (0.6, 0))      # Gillmaster Fenn's, see there
 
 
 class Crowned(Blob):
@@ -307,7 +308,7 @@ def boss_gillmaster_fenn(m):
         m.shade(m.rope([e0 + V((sx * x, y, z)) for x, y, z in ((0.030, -0.055, -0.070), (0.050, -0.070, 0.050), (0.058, -0.005, 0.128), (0.066, 0.080, 0.090), (0.060, 0.092, -0.010), (0.044, 0.045, -0.105), (0.030, -0.030, -0.130))], [0.012, 0.022, 0.026, 0.026, 0.022, 0.028, 0.020], FLP, w='head', mat='skin', n=5, sub=3), lambda p, e0=e0: mix(mix(FLP, FL, 0.45), FL, smooth(-0.05, 0.12, p.z - e0.z)))      # the rim of the ear
         m.rope([e0 + V((sx * 0.050, 0.055, 0.050)), e0 + V((sx * 0.060, 0.010, 0.020)), e0 + V((sx * 0.052, 0.020, -0.050))], [0.010, 0.018, 0.012], mix(FLP, FL, 0.5), w='head', mat='skin', n=5, sub=3)      # and the fold inside it
     m.shade(hd, flesh)
-    for x_, y_, z_, r_ in ((0.265, -0.10, 1.515, 0.105), (0.33, 0.03, 1.47, 0.085), (-0.275, -0.07, 1.50, 0.100), (-0.20, -0.20, 1.44, 0.070), (0.17, -0.235, 1.455, 0.062)):      # the neck has come up like dough
+    for x_, y_, z_, r_ in ((0.315, -0.09, 1.545, 0.118), (0.36, 0.05, 1.50, 0.092), (-0.315, -0.08, 1.54, 0.115), (-0.35, 0.05, 1.49, 0.085), (0.215, -0.25, 1.475, 0.075)):      # the neck has come up like dough
         m.shade(m.ell((x_, y_, z_), (r_, r_, r_ * 0.92), FLP, 'chest', fuse='a', mat='skin'), puffc(V((x_, y_, z_)), r_))
     nose = [m.cap(H.at(0, 22, 0.0)[0], H.at(0, 2, 0.13)[0], 0.055, 0.105, FLP, 'head', mat='skin'), m.ell(H.at(0, -4, 0.17)[0], (0.135, 0.12, 0.115), FLP, 'head', mat='skin')]
     for sx in (1, -1):
@@ -328,7 +329,7 @@ def boss_gillmaster_fenn(m):
         for sx in (1, -1):                                                    # forehead and eye wrinkles
             q = p - H.at(sx * 27, -7)[0]; d -= 0.014 * (1 - smooth(0.004, 0.02, abs(q.z + 0.25 * q.x * sx))) * (1 - smooth(0.08, 0.13, q.length))
         return d
-    m.disp('a', carve); m.voxel = {'a': 0.018}; m.share['a'] = 2500
+    m.disp('a', carve); m.voxel = {'a': 0.018}; m.share['a'] = 2330
     for c, r in MC:
         m.paint(c, r * 1.15, (DARK, 'a'), 1.0, hard=0.7)
     for sx in (1, -1):
@@ -366,7 +367,7 @@ def boss_gillmaster_fenn(m):
         for (s0, i0), (s1, i1) in LACE:
             t_ = max(0.0, min(1.0, (EYZ[i0] - p.z) / (EYZ[i0] - EYZ[i1]))); k = min(k, abs(a - s0 * 24 * (1 - 2 * t_)) / 57 * 0.55) if abs(a) < 40 else k
         return k
-    m.disp('b', lambda p, n: (0.016 - 0.034 * smooth(0.055, 0.0, corded(p))) * smooth(0.72, 0.80, p.z) * smooth(1.16, 1.06, p.z) * smooth(38, 26, abs(math.degrees(math.atan2(p.x, -p.y)))) + 0.012 * math.sin(p.z * 52 + 2 * nz(p, 3)) * smooth(0.6, 0.8, p.z) * smooth(1.2, 1.05, p.z)); m.share['b'] = 860; m.voxel['b'] = 0.03
+    m.disp('b', lambda p, n: (0.016 - 0.034 * smooth(0.055, 0.0, corded(p))) * smooth(0.72, 0.80, p.z) * smooth(1.16, 1.06, p.z) * smooth(38, 26, abs(math.degrees(math.atan2(p.x, -p.y)))) + 0.012 * math.sin(p.z * 52 + 2 * nz(p, 3)) * smooth(0.6, 0.8, p.z) * smooth(1.2, 1.05, p.z)); m.share['b'] = 770; m.voxel['b'] = 0.03
     GAP = [(1.50, 44), (1.34, 25), (1.20, 4.5), (1.05, 15), (.90, 21), (.76, 14), (.665, 4.5), (.58, 17), (.50, 30)]
     def cloth(z0, z1, off, gap, frill=0.0):
         def fn(u, v):
@@ -444,7 +445,7 @@ def boss_gillmaster_fenn(m):
         W = chain([(SH[sx], 'arm' + nm), (EL[sx], 'fore' + nm), (WR[sx], 'hand' + nm), (WR[sx] + V((0, -0.4, 0)), 'hand' + nm)]); cut = EL[sx].lerp(WR[sx], 0.42)
         sl = [m.tube([SH[sx] + V((-sx * 0.14, 0.0, 0.0)), SH[sx] + V((sx * 0.10, 0, 0.02)), SH[sx].lerp(EL[sx], 0.6) + V((0, 0, -0.02)), EL[sx] + V((0, 0.02, -0.03)), cut], [0.16, 0.20, 0.165, 0.19, 0.125], SHIRT, bones=['arm' + nm] * 2 + ['fore' + nm] * 2, fuse='s' + nm, mat='cloth', n=10)]
         m.shade(sl, lambda p, c=EL[sx]: mix(mix(C('#d8ccb8'), C('#7c6a62'), 0.80 * smooth(0.25, -0.9, math.sin((p.x * 1.0 + p.y * 1.3) * 44 + 2 * nz(p, 5))) + 0.35 * smooth(0.15, 0.0, (p - c).length)), C('#c2ea4a'), 0.50 * smooth(1.44, 1.60, p.z))); m.skin(sl, W)      # duller than his whiskers, and green on the shoulders, under the hat
-        m.disp('s' + nm, lambda p, n, W=W: 0.020 * math.sin((p.x * 1.0 + p.y * 1.3) * 44 + 2 * nz(p, 5)) + 0.01 * nz(p, 11)); m.share['s' + nm] = 500; m.voxel['s' + nm] = 0.022
+        m.disp('s' + nm, lambda p, n, W=W: 0.020 * math.sin((p.x * 1.0 + p.y * 1.3) * 44 + 2 * nz(p, 5)) + 0.01 * nz(p, 11)); m.share['s' + nm] = 440; m.voxel['s' + nm] = 0.022
         ax = (WR[sx] - EL[sx]).normalized()
         m.skin(m.torus(cut, 0.125, 0.036, SHIRT, 'fore' + nm, rot=_align(ax), mat='cloth', n=12, m=6), W)
         g = SH[sx].lerp(EL[sx], 0.52); m.torus(g, 0.178, 0.024, TIE, 'arm' + nm, rot=_align(EL[sx] - SH[sx]), mat='cloth', n=12, m=5)          # sleeve garters
@@ -461,7 +462,7 @@ def boss_gillmaster_fenn(m):
                 B_ = basis(d_, ax)
                 for q in range(5):                                            # what is left of the seam round it
                     a_ = math.tau * q / 5 + t_ * 9; at = lambda a, r, h, o_=o_, B_=B_: o_ + B_ @ V((math.cos(a) * r, math.sin(a) * r, h)); m.pieces.append(dict(v=[at(a_ - 0.5, r_ * 1.02, -0.45 * r_), at(a_ + 0.5, r_ * 1.02, -0.45 * r_), at(a_ + 0.15, r_ * 1.42, 0.25 * r_)], f=[[0, 1, 2], [2, 1, 0]], col=SHIRT, bone='fore' + nm, mat='cloth', fuse=None, thr=30, tint=0.0, wf=W, vc=[C('#8a7468')] * 2 + [C('#fff6e0')]))
-            m.share['h' + nm] = 760
+            m.share['h' + nm] = 700
     # legs and good brown shoes
     for sx, nm in ((1, 'L'), (-1, 'R')):
         L = [m.cap((sx * 0.23, 0.03, 0.56), (sx * 0.28, 0.03, 0.265), 0.225, 0.160, TROU, 'leg' + nm, fuse='l' + nm, mat='cloth'), m.ell((sx * 0.265, -0.095, 0.34), (0.130, 0.09, 0.100), TROU, 'leg' + nm, fuse='l' + nm, mat='cloth')]
@@ -470,7 +471,7 @@ def boss_gillmaster_fenn(m):
             c = mix(mix(TROU, light(TROU, 0.52), 0.9 * smooth(0.0, 0.9, fold(p))), dark(TROU, 0.62), 0.9 * smooth(0.0, -0.8, fold(p))); c = mix(c, C('#8ba4b4'), 0.75 * smooth(0.13, 0.03, (p - V((sx * 0.265, -0.19, 0.36))).length))
             r = p.z - 0.20 - 0.10 * nz(p, 9, 4) - 0.05 * sx                      # the damp climbs out of his shoes
             c = mix(c, C('#c9cf9c'), 0.80 * smooth(0.045, 0.015, r)); return mix(c, C('#7f9c40'), 0.92 * smooth(0.015, -0.015, r) * (0.7 + 0.3 * smooth(-0.8, 0.8, fold(p))))
-        m.shade(L, trou); m.disp('l' + nm, lambda p, n, fold=fold: 0.028 * fold(p)); m.share['l' + nm] = 380; m.voxel['l' + nm] = 0.02
+        m.shade(L, trou); m.disp('l' + nm, lambda p, n, fold=fold: 0.028 * fold(p)); m.share['l' + nm] = 330; m.voxel['l' + nm] = 0.02
         m.shade(m.torus((sx * 0.284, 0.022, 0.150), 0.160, 0.038, TROU, 'leg' + nm, rot=_rotm((0, 5 * sx, 0)), mat='cloth', n=13, m=4), lambda p: mix(mix(light(TROU, 0.35), C('#5f7c34'), 0.55 * smooth(-0.1, 0.4, nz(p, 9, 4))), dark(TROU, 0.5), smooth(0.142, 0.118, p.z)))      # turned up, once
         kn = V((sx * 0.267, -0.184, 0.335)); KM = basis(V((0, -1, 0.10)), V((1, 0, 0))) @ _rotm((0, 0, 9 * sx))
         if sx < 0:                                                             # one knee is patched with waistcoat
@@ -534,7 +535,7 @@ def boss_gillmaster_fenn(m):
         a_ = q * 137; r_ = 0.10 + 0.035 * (q % 3); c_ = LC + dirz(a_) * r_ + V((0, 0, -0.10 - 0.045 * ((q * 2) % 5))); flare(m.ball(c_, 0.011 + 0.003 * (q % 2), FLK, 'lsp', mat='flare', sub=1), lambda p: (0.80, 1.0, 0.36))
     # ---- VOID
     gx = V((-0.24, -0.26, 0.93)).normalized(); SM = basis(gx, V((1, 0, 0)))
-    m.part('fenn_stamp', {'wood': (WOOD, 'paper'), 'brass': (BRASS, 'gold'), 'rubber': (RUB, 'paper')}, 'stamp', at=HRr, rot=SM, s=1.0, sub=0.13)
+    m.part('fenn_stamp', {'wood': (WOOD, 'paper'), 'brass': (C('#a8742a'), 'gold'), 'rubber': (RUB, 'paper')}, 'stamp', at=HRr, rot=SM, s=1.0, sub=0.13)
     m.text('VOID', HRr + SM @ V((0, 0, 0.888)), SM, 0.178, PAPER, 'stamp', mat='paper', font_w=3)
     for a, w in ((0, 0.252), (180, 0.252)):
         FM = SM @ _rotm((0, 0, a)) @ _rotm((90, 0, 0)); m.slab(HRr + SM @ _rotm((0, 0, a)) @ V((0, -0.268, 0.68)), (0.40, 0.13, 0.02), PAPER, 'stamp', rot=FM, bevel=0.01, sub=0, mat='paper'); m.text('NO RECEIPT', HRr + SM @ _rotm((0, 0, a)) @ V((0, -0.281, 0.68)), FM, 0.046, TAPE, 'stamp', mat='paper', font_w=2.2)
@@ -546,6 +547,8 @@ def boss_gillmaster_fenn(m):
     for pc in m.pieces:                                                       # spores: bright side up
         if pc['mat'] == 'glow':
             c = sum((v for v in pc['v']), V((0, 0, 0))) / len(pc['v']); pc['mat'] = 'flare'; pc['col'] = FLK; flare(pc, lambda p, c=c: mix((0.22, 0.48, 0.04), GL0, smooth(-0.02, 0.03, p.z - c.z)))
+    for pc in m.pieces:                                                       # js/mon-glow.js: felt that does not burn out edge-on, and skin that keeps some light of its own
+        pc['mat'] = {'mushroom_cap': 'mushroom_cap9', 'skin': 'skin8'}.get(pc['mat'], pc['mat'])
 
     # ---- animation
     def carry(p, T, axis, x, k=1.0):                                          # the stamp held with the hand at T and its head along axis
