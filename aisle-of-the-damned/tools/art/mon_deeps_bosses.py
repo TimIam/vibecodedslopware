@@ -5,6 +5,7 @@ from monlib import *
 from monlib import _rotm, _align
 from monlib_c import boss, chain, smooth, nz, follow
 from mathutils import Vector, Matrix, Quaternion
+from mathutils.bvhtree import BVHTree
 from mon_folk import basis
 from monlib_c import world_of
 from mon_bosses_a import Blob, lift, shroomlet, plus
@@ -223,9 +224,15 @@ def boss_gillmaster_fenn(m):
         if v < VB:
             c = mix(CAPL, CAP, smooth(0.0, 0.32, v)); return mix(c, CAPD, 0.55 * smooth(0.42, 0.60, v) + 0.16 * math.sin(v * 58 + 1.4 * math.sin(u * math.tau)))
         k = (v - VB) / (1 - VB); s = math.sin(u * math.tau * 26 + 2 * math.sin(k * 5))
-        c = mix(CAPD, CAP, smooth(0.0, 0.35, k)); c = mix(c, CAPL, 0.55 * smooth(0.45, 0.95, k) * (0.6 + 0.4 * s)); return mix(c, RIM, 0.9) if v > 0.975 else c
+        c = mix(CAPD, CAP, smooth(0.0, 0.35, k)); c = mix(c, CAPL, 0.45 * smooth(0.40, 0.75, k) * smooth(1.05, 0.80, k) * (0.6 + 0.4 * s)); return mix(CAP, CAPD, 0.35) if v > 0.975 else c
     AXW = [CC + CR @ spine(i / 12) for i in range(13)]
-    m.skin(oneside(m.sheet(lambda u, v: cp(u * math.tau, 0.004 + 0.996 * v), 38, 19, 0.045, capcol, mat='mushroom_cap', bone='cap', closed=True), lambda c, n: n.dot(c - min(AXW, key=lambda q: (q - c).length)) > 0 if (CR.transposed() @ (c - CC)).z > 0.12 else (CR.transposed() @ n).z > 0), capw)
+    m.skin(oneside(m.sheet(lambda u, v: cp(u * math.tau, 0.004 + 0.996 * v), 38, 19, 0.045, capcol, mat='mushroom_cap', bone='cap', closed=True), lambda c, n: n.dot(c - min(AXW, key=lambda q: (q - c).length)) > 0 if (CR.transposed() @ (c - CC)).z > 0.12 else (CR.transposed() @ n).z > 0.35 * n.length), capw)
+    rv, rc = [], []; NE = 38                                                  # the edge of it is flesh, two fingers thick and rolled under, with a pale line where the skin ends
+    for q in range(NE):
+        a = math.tau * q / NE; e_ = cp(a, 1.0); i_ = cp(a, 0.965); o_ = (e_ - i_).normalized(); t_ = cp(a + 0.05, 1.0) - cp(a - 0.05, 1.0); n_ = o_.cross(t_).normalized(); n_ = n_ if n_.dot(CR @ V((0, 0, 1))) > 0 else -n_; f_ = 1 + 0.25 * math.sin(7 * a + 1)
+        rv += [i_ + n_ * 0.0245, e_ + n_ * 0.020 + o_ * 0.008, e_ + o_ * 0.026 * f_ - n_ * 0.004, e_ + o_ * 0.014 - n_ * 0.030 * f_, i_ - n_ * 0.040]; rc += [mix(CAP, CAPD, 0.30), mix(CAP, CAPD, 0.10), C('#c8b496'), C('#5a3a62'), UGD]
+    rf = [[a * 5 + b, a * 5 + b + 1, ((a + 1) % NE) * 5 + b + 1, ((a + 1) % NE) * 5 + b] for a in range(NE) for b in range(4)]; rf = rf if (rv[1] - rv[0]).cross(rv[6] - rv[1]).dot(CR @ V((0, 0, 1))) > 0 else [f[::-1] for f in rf]
+    m.pieces.append(dict(v=rv, f=rf, col=CAP, bone='cap', mat='skin', fuse=None, thr=180, tint=0.0, vc=rc, wf=capw))
     def unn(a, v):                                                           # straight out of the underside
         e = 0.012; n = (capl(a + 0.03, v) - capl(a - 0.03, v)).cross(capl(a, min(1, v + e)) - capl(a, max(VB, v - e))).normalized(); return n if n.z < 0 else -n
     def under(a, w):                                                         # w 0 at the head, 1 at the rim
@@ -289,7 +296,10 @@ def boss_gillmaster_fenn(m):
 
     # ---- the clerk: head
     def flesh(p):
-        c = mix(FLD, FL, smooth(1.35, 1.75, p.z)); c = mix(c, FLP, 0.35 * smooth(0.0, 0.6, nz(p, 2.6, 4))); c = mix(c, FLD, 0.45 * smooth(1.98, 2.10, p.z)); return mix(c, BOUNCE, 0.36 * smooth(1.86, 2.10, p.z) * smooth(0.10, -0.25, p.y))       # his own gills light his brow
+        fr = smooth(0.05, -0.30, p.y); c = mix(FLD, C('#ffe0bc'), smooth(1.22, 1.62, p.z)); c = mix(c, C('#f59a92'), 0.42 * smooth(0.0, 0.5, nz(p, 2.6, 4))); c = mix(c, C('#c4dc92'), 0.46 * smooth(0.05, 0.40, nz(p, 3.4, 11)))      # feverish in one place, green in the next
+        return mix(c, C('#cdf25a'), 0.55 * smooth(1.84, 2.08, p.z) * (0.35 + 0.65 * fr))       # his own gills light his brow
+    def puffc(o, r):                                                          # what is growing out of him: pink where it leaves the skin, pale and spotted at the top
+        return lambda p: (lambda k: mix(mix(mix(C('#c0485c'), C('#f3a07e'), smooth(-0.6, 0.1, k)), C('#fff0c4'), smooth(0.1, 0.9, k)), C('#9cc24a'), 0.6 * smooth(0.20, 0.42, nz(p, 16, 2)) * smooth(0.0, 0.5, k)))((p - o).z / r)
     hd = [m.ell(HC, H.r, FL, 'head', mat='skin', rot=H.rot, sub=3), m.cap((0, 0.02, 1.36), (0, -0.09, 1.62), 0.25, 0.27, FL, 'head', mat='skin'), m.ell(H.at(0, -46, -0.02)[0], (0.24, 0.17, 0.15), FL, 'jaw', mat='skin')]
     for sx in (1, -1):
         hd += [m.ell(H.at(sx * 50, -22, -0.03)[0], (0.16, 0.15, 0.17), FL, 'head', mat='skin'), m.ell(H.at(sx * 66, -44, 0.0)[0], (0.13, 0.13, 0.15), FL, 'jaw', mat='skin'), m.ell(H.at(sx * 27, -1, 0.0)[0], (0.11, 0.07, 0.06), FL, 'head', mat='skin')]     # cheeks, jowls, bags
@@ -297,6 +307,8 @@ def boss_gillmaster_fenn(m):
         m.shade(m.rope([e0 + V((sx * x, y, z)) for x, y, z in ((0.030, -0.055, -0.070), (0.050, -0.070, 0.050), (0.058, -0.005, 0.128), (0.066, 0.080, 0.090), (0.060, 0.092, -0.010), (0.044, 0.045, -0.105), (0.030, -0.030, -0.130))], [0.012, 0.022, 0.026, 0.026, 0.022, 0.028, 0.020], FLP, w='head', mat='skin', n=5, sub=3), lambda p, e0=e0: mix(mix(FLP, FL, 0.45), FL, smooth(-0.05, 0.12, p.z - e0.z)))      # the rim of the ear
         m.rope([e0 + V((sx * 0.050, 0.055, 0.050)), e0 + V((sx * 0.060, 0.010, 0.020)), e0 + V((sx * 0.052, 0.020, -0.050))], [0.010, 0.018, 0.012], mix(FLP, FL, 0.5), w='head', mat='skin', n=5, sub=3)      # and the fold inside it
     m.shade(hd, flesh)
+    for x_, y_, z_, r_ in ((0.265, -0.10, 1.515, 0.105), (0.33, 0.03, 1.47, 0.085), (-0.275, -0.07, 1.50, 0.100), (-0.20, -0.20, 1.44, 0.070), (0.17, -0.235, 1.455, 0.062)):      # the neck has come up like dough
+        m.shade(m.ell((x_, y_, z_), (r_, r_, r_ * 0.92), FLP, 'chest', fuse='a', mat='skin'), puffc(V((x_, y_, z_)), r_))
     nose = [m.cap(H.at(0, 22, 0.0)[0], H.at(0, 2, 0.13)[0], 0.055, 0.105, FLP, 'head', mat='skin'), m.ell(H.at(0, -4, 0.17)[0], (0.135, 0.12, 0.115), FLP, 'head', mat='skin')]
     for sx in (1, -1):
         nose.append(m.ell(H.at(sx * 15, -7, 0.08)[0], (0.07, 0.07, 0.06), FLP, 'head', mat='skin'))
@@ -320,7 +332,7 @@ def boss_gillmaster_fenn(m):
     for c, r in MC:
         m.paint(c, r * 1.15, (DARK, 'a'), 1.0, hard=0.7)
     for sx in (1, -1):
-        m.paint(H.at(sx * 27, 8)[0], (0.15, 0.15, 0.14), (FLD, 'a'), 0.9, hard=0.45); m.paint(H.at(sx * 52, -16, 0.05)[0], 0.13, (C('#e0604e'), 'a'), 0.55, hard=0.1)
+        m.paint(H.at(sx * 27, 8)[0], (0.15, 0.15, 0.14), (C('#a8604e'), 'a'), 0.62, hard=0.45); m.paint(H.at(sx * 52, -14, 0.05)[0], 0.15, (C('#ff8478'), 'a'), 0.62, hard=0.1)
         m.paint(H.at(sx * 92, 2, 0.055)[0] + V((0, 0.0, 0.0)), (0.05, 0.052, 0.075), (FLD, 'a'), 0.85, hard=0.3)
         for a_, e_, r_ in ((66, 20, 0.030), (74, 8, 0.020), (58, 28, 0.018), (70, -28, 0.026), (112, 14, 0.028), (120, -8, 0.022)):
             m.paint(H.at(sx * a_ + 5, e_)[0], r_ + 0.012, (C('#9a5a3a'), 'a'), 0.75, hard=0.5)
@@ -338,9 +350,9 @@ def boss_gillmaster_fenn(m):
     for sx in (1, -1):                                                        # a moustache of gill threads
         for k in range(7):
             f = k / 6; b = H.at(sx * (4 + 20 * f), -17 + 2 * f, 0.10 - 0.03 * f)[0]; e = b + V((sx * (0.05 + 0.26 * f), -0.05 + 0.05 * f, -0.25 + 0.03 * f + 0.02 * (k % 2)))
-            m.rope([b, b.lerp(e, 0.45) + V((sx * 0.035, -0.055, 0.05)), e], [0.036, 0.042, 0.007], mix(GILL, WART, 0.35 + 0.35 * (k % 2)), w='tash', mat='mushroom_cap', n=5, sub=2); m.shade(m.pieces[-1], lambda p, b=b, k=k: mix(mix(GILL, WART, 0.35 + 0.35 * (k % 2)), BOUNCE, 0.14 * smooth(-0.08, 0.04, p.z - b.z)))
+            m.rope([b, b.lerp(e, 0.45) + V((sx * 0.035, -0.055, 0.05)), e], [0.036, 0.042, 0.007], mix(GILL, WART, 0.35 + 0.35 * (k % 2)), w='tash', mat='mushroom_cap', n=5, sub=2); m.shade(m.pieces[-1], lambda p, b=b, k=k: mix(C('#8a5c34'), (C('#fff1cc'), C('#f0d8a0'))[k % 2], smooth(0.015, 0.105, (p - b).length)))
         for k in range(6):                                                    # sideburns, all the way down into it
-            f = k / 5; b = H.at(sx * (80 - 34 * f), 6 - 30 * f, 0.02)[0]; e = b + V((sx * (0.075 - 0.02 * f), -0.05 - 0.02 * f, -0.13 - 0.05 * f)); m.rope([b, b.lerp(e, 0.5) + V((sx * 0.030, -0.02, 0.02)), e], [0.030, 0.034, 0.005], mix(GILL, WART, 0.45 + 0.3 * (k % 2)), w=lambda p, f=f: {'head': 1 - 0.6 * f, 'tash': 0.6 * f}, mat='mushroom_cap', n=5, sub=1)
+            f = k / 5; b = H.at(sx * (80 - 34 * f), 6 - 30 * f, 0.02)[0]; e = b + V((sx * (0.075 - 0.02 * f), -0.05 - 0.02 * f, -0.13 - 0.05 * f)); m.rope([b, b.lerp(e, 0.5) + V((sx * 0.030, -0.02, 0.02)), e], [0.030, 0.034, 0.005], mix(GILL, WART, 0.45 + 0.3 * (k % 2)), w=lambda p, f=f: {'head': 1 - 0.6 * f, 'tash': 0.6 * f}, mat='mushroom_cap', n=5, sub=1); m.shade(m.pieces[-1], lambda p, b=b, k=k: mix(C('#8a5c34'), (C('#fff1cc'), C('#f0d8a0'))[k % 2], smooth(0.01, 0.08, (p - b).length)))
 
     # ---- the uniform and what has come out of it
     PX = [(1.56, .24), (1.46, .40), (1.32, .46), (1.15, .53), (.95, .62), (.78, .61), (.62, .52), (.50, .40)]; PY = [(1.56, .22), (1.46, .31), (1.32, .37), (1.15, .46), (.95, .59), (.78, .57), (.62, .46), (.50, .34)]
@@ -431,7 +443,7 @@ def boss_gillmaster_fenn(m):
     for sx, nm in ((1, 'L'), (-1, 'R')):
         W = chain([(SH[sx], 'arm' + nm), (EL[sx], 'fore' + nm), (WR[sx], 'hand' + nm), (WR[sx] + V((0, -0.4, 0)), 'hand' + nm)]); cut = EL[sx].lerp(WR[sx], 0.42)
         sl = [m.tube([SH[sx] + V((-sx * 0.14, 0.0, 0.0)), SH[sx] + V((sx * 0.10, 0, 0.02)), SH[sx].lerp(EL[sx], 0.6) + V((0, 0, -0.02)), EL[sx] + V((0, 0.02, -0.03)), cut], [0.16, 0.20, 0.165, 0.19, 0.125], SHIRT, bones=['arm' + nm] * 2 + ['fore' + nm] * 2, fuse='s' + nm, mat='cloth', n=10)]
-        m.shade(sl, lambda p, c=EL[sx]: mix(SHIRT, SHIRTD, 0.80 * smooth(0.25, -0.9, math.sin((p.x * 1.0 + p.y * 1.3) * 44 + 2 * nz(p, 5))) + 0.35 * smooth(0.15, 0.0, (p - c).length))); m.skin(sl, W)
+        m.shade(sl, lambda p, c=EL[sx]: mix(mix(C('#d8ccb8'), C('#7c6a62'), 0.80 * smooth(0.25, -0.9, math.sin((p.x * 1.0 + p.y * 1.3) * 44 + 2 * nz(p, 5))) + 0.35 * smooth(0.15, 0.0, (p - c).length)), C('#c2ea4a'), 0.50 * smooth(1.44, 1.60, p.z))); m.skin(sl, W)      # duller than his whiskers, and green on the shoulders, under the hat
         m.disp('s' + nm, lambda p, n, W=W: 0.020 * math.sin((p.x * 1.0 + p.y * 1.3) * 44 + 2 * nz(p, 5)) + 0.01 * nz(p, 11)); m.share['s' + nm] = 500; m.voxel['s' + nm] = 0.022
         ax = (WR[sx] - EL[sx]).normalized()
         m.skin(m.torus(cut, 0.125, 0.036, SHIRT, 'fore' + nm, rot=_align(ax), mat='cloth', n=12, m=6), W)
@@ -443,6 +455,13 @@ def boss_gillmaster_fenn(m):
         for j, (o_, an, ra_) in enumerate(dig):
             c = hc + gx * (o_ * way); ro = r + (0.022 if j == 3 else 0); m.shade(m.rope([c + side @ V((ro * math.cos(rad(t)), way * ro * math.sin(rad(t)), 0)) for t in an], list(ra_), FL, w='hand' + nm, mat='skin', n=6, sub=2), lambda p, c=c, hc=hc, sx=sx: mix(mix(mix(FL, FLP, 0.30), INK, 0.70 * smooth(0.02, 0.10, (p - hc).dot(HD[sx])) if sx < 0 else 0), BOUNCE, 0.55 * smooth(0.0, -0.09, p.z - hc.z) if sx > 0 else 0))
         m.skin(f, W); m.shade(f, lambda p, w=WR[sx], sx=sx: mix(mix(FL, FLP, 0.25 + 0.4 * smooth(0.0, 0.5, nz(p, 6))), BOUNCE, 0.45 * smooth(0.02, -0.08, p.z - w.z) * smooth(0.9, 1.15, p.x))); m.share['h' + nm] = 480; m.voxel['h' + nm] = 0.0135
+        if sx > 0:                                                            # the lamp arm has swollen out of its sleeve
+            for t_, dx_, dy_, dz_, r_ in ((0.05, -0.02, -0.135, 0.105, 0.098), (0.55, 0.02, -0.120, 0.095, 0.082), (0.30, 0.0, -0.170, -0.035, 0.070), (1.05, 0.045, -0.060, 0.095, 0.060)):
+                o_ = EL[sx].lerp(cut, t_) + V((dx_, dy_, dz_)); d_ = (o_ - EL[sx].lerp(cut, t_)).normalized(); m.skin(m.shade(m.ell(o_, (r_, r_, r_), FLP, 'fore' + nm, fuse='h' + nm, mat='skin'), puffc(o_, r_)), W); m.paint(o_, r_ * 1.45, (C('#4a2838'), 's' + nm), 0.95, hard=0.75)
+                B_ = basis(d_, ax)
+                for q in range(5):                                            # what is left of the seam round it
+                    a_ = math.tau * q / 5 + t_ * 9; at = lambda a, r, h, o_=o_, B_=B_: o_ + B_ @ V((math.cos(a) * r, math.sin(a) * r, h)); m.pieces.append(dict(v=[at(a_ - 0.5, r_ * 1.02, -0.45 * r_), at(a_ + 0.5, r_ * 1.02, -0.45 * r_), at(a_ + 0.15, r_ * 1.42, 0.25 * r_)], f=[[0, 1, 2], [2, 1, 0]], col=SHIRT, bone='fore' + nm, mat='cloth', fuse=None, thr=30, tint=0.0, wf=W, vc=[C('#8a7468')] * 2 + [C('#fff6e0')]))
+            m.share['h' + nm] = 760
     # legs and good brown shoes
     for sx, nm in ((1, 'L'), (-1, 'R')):
         L = [m.cap((sx * 0.23, 0.03, 0.56), (sx * 0.28, 0.03, 0.265), 0.225, 0.160, TROU, 'leg' + nm, fuse='l' + nm, mat='cloth'), m.ell((sx * 0.265, -0.095, 0.34), (0.130, 0.09, 0.100), TROU, 'leg' + nm, fuse='l' + nm, mat='cloth')]
@@ -481,7 +500,7 @@ def boss_gillmaster_fenn(m):
 
     # ---- the gill lantern
     LP = HL; m.torus(LP + V((0, 0, -0.07)), 0.088, 0.016, BRASS, 'lantern', rot=basis(HD[1], V((0, 0, 1))), mat='gold', n=14, m=5)
-    np_ = len(m.pieces); m.part('fenn_lantern', {'brass': (BRASS, 'gold')}, 'lantern', at=LP, s=1.12, sub=0.12, only=('collar', 'floor', 'foot', 'bars'))
+    np_ = len(m.pieces); m.part('fenn_lantern', {'brass': (C('#8a5c22'), 'gold')}, 'lantern', at=LP, s=1.12, only=('collar', 'bars'))
     def roofp(u, v):                                                           # its roof is a cap of its own, scalloped where the gills end
         a = u * math.tau; r_ = lerps([(0, 0.040), (0.25, 0.12), (0.6, 0.235), (0.85, 0.300), (1.0, 0.318)], v); z = lerps([(0, -0.155), (0.25, -0.195), (0.6, -0.262), (0.85, -0.345), (1.0, -0.400)], v); s_ = abs(math.sin(a * 4)); r_ *= 1 + 0.10 * (s_ - 0.6) * smooth(0.55, 1, v); z += (0.055 * (1 - s_) ** 1.5) * smooth(0.7, 1, v)
         return LP + V((r_ * math.sin(a), -r_ * math.cos(a), z))
@@ -490,6 +509,10 @@ def boss_gillmaster_fenn(m):
     m.pieces.append(dict(v=ru_, f=[[0, 1 + i, 1 + (i + 1) % 16] for i in range(16)] if (ru_[1] - ru_[0]).cross(ru_[2] - ru_[0]).z < 0 else [[0, 1 + (i + 1) % 16, 1 + i] for i in range(16)], col=UGD, bone='lantern', mat='mushroom_cap', fuse=None, thr=180, tint=0.0, vc=[C('#6a8a30')] + [UG] * 16))
     for pc in m.pieces[np_:]:                                                 # everything that can see the light is lit by it
         m.shade(pc, lambda p, c=pc['col']: (lambda k: mix(mix(c, dark(c, 0.55), 0.6 * smooth(0.30, 0.38, (p - LC).length) * smooth(0.0, -0.2, p.z - LC.z)), (0.72, 1.0, 0.20), k))(0.42 * smooth(0.345, 0.235, (p - LC).length)))
+    BOWL = [(0, -1.060), (0.032, -1.050), (0.050, -1.010), (0.036, -0.968), (0.125, -0.955), (0.210, -0.915), (0.264, -0.868), (0.287, -0.838), (0.279, -0.820), (0.256, -0.832), (0.150, -0.888), (0, -0.905)]      # the dish under it: old dark brass, dull, a rolled rim. Not gold: gold threw a fireball of light at every step
+    def bowlc(p):
+        r_ = math.hypot(p.x - LP.x, p.y - LP.y); z_ = p.z - LP.z; c = mix(C('#2c1c0a'), C('#573a14'), smooth(-1.05, -0.86, z_)); c = mix(c, C('#8a6a2a'), smooth(0.262, 0.284, r_)); return mix((0.42, 0.72, 0.07), C('#2a2a0c'), smooth(0.02, 0.19, r_)) if z_ > -0.83 - (0.264 - r_) * 0.30 - 0.004 and r_ < 0.262 else c
+    m.shade(m.lathe(BOWL, C('#573a14'), 'lantern', base=LP, n=18, thr=180, mat='skin'), bowlc)
     # inside hangs a mushroom: a short pale stem, and gills that fan out of it to the edge of the roof, black between, the same as under his hat
     flare(m.lathe([(0, -0.225), (0.062, -0.222), (0.058, -0.19), (0.040, -0.15), (0.044, -0.08)], FLK, 'flame', base=LC, n=10, thr=180, mat='flare'), lambda p: mix((0.62, 0.86, 0.22), (1.0, 1.0, 0.74), smooth(-0.20, -0.10, p.z - LC.z)))
     TRUM = ((-0.135, 0.046), (-0.085, 0.066), (-0.015, 0.110), (0.065, 0.178), (0.145, 0.262)); NG = 18
@@ -568,10 +591,10 @@ def boss_gillmaster_fenn(m):
                 x = (f - hold) / (1 - hold); e = x * x * (3 - 2 * x); y = S_ * (0.5 - e); z = 0.045 * (1 - x) + 0.20 * math.sin(math.pi * x); th = 26 + 30 * math.sin(math.pi * min(1, x * 1.6)) - 42 * smooth(0.45, 1.0, x)
             step(p, nm, r_ + V((0.03 * (-1 if nm == 'L' else 1) * 0, y - 0.03, z)), th, 14)
         cp_, cr_ = world_of(m, p, 'chest'); sh_ = lambda q: cp_ + cr_.normalized() @ (V(q) - m.bones['chest'][0])
-        carry(p, sh_((-0.66, -0.46, 1.17)) + V((0, 0, -0.03 * dl)), (-0.42 + 0.03 * lag, 0.76, 0.48 + 0.12 * dl), (0.7, 0.75, 0))      # the stamp rides on his shoulder and bounces there
+        carry(p, sh_((-0.56, -0.46, 1.17)) + V((0, 0, -0.03 * dl)), (-0.42 + 0.03 * lag, 0.90, 0.10 + 0.10 * dl), (0.90, 0.42, 0))      # the handle comes up across his chest and the head of it hangs behind the shoulder, below his ear: whatever side you see him from, you see his face
         reach(m, p, 'L', sh_((1.06, -0.34 + 0.16 * cs(0.0), 1.32)) + V((0, 0, 0.03 * dl)), 1, pole=(1, 0.6, -0.4)); p['flame'] = P(s=1 + 0.08 * dn)
-        hang(p, -20 * cs(0.12), -8 + 10 * lag)
-        return merge(p, hat(-2 + 3 * dl, 6 + 15 * cs(0.10 + 0.17, 2), 7 * cs(0.18 + 0.3)), {'br' + nm: P(rot=lift(az, 3 + 11 * cs(0.10 + 0.12, 2) + (6 if nm == 'F' else 0))) for nm, az in BR}, spores(t, 1, 0, 1.0))
+        hang(p, -11 * cs(0.12), -5 + 7 * lag)
+        return merge(p, hat(-2 + 3 * dl, 6 + 15 * cs(0.10 + 0.17, 2), 7 * cs(0.18 + 0.3)), {'br' + nm: P(rot=lift(az, 3 + 11 * cs(0.10 + 0.12, 2) + {'F': 6, 'R': 10}.get(nm, 0))) for nm, az in BR}, spores(t, 1, 0, 1.0))
 
     def attack(t):                                                             # up over the hat and down flat on the floor between you: VOID
         w = seg(t, 0.0, 0.26) * (1 - seg(t, 0.32, 0.43)); k = seg(t, 0.32, 0.43) * (1 - seg(t, 0.64, 1.0)); j = bump(t, 0.41, 0.47, 0.66); f = seg(t, 0.04, 0.28) * (1 - seg(t, 0.6, 0.95)); st = seg(t, 0.31, 0.43) * (1 - seg(t, 0.62, 0.84)); show = seg(t, 0.62, 0.78) * (1 - seg(t, 0.84, 1.0))
@@ -633,8 +656,8 @@ def boss_puffball_choir(m):
     m.dirt = C('#3c2430'); m.dirt_h = 0.3; m.hue = 0.07; m.edge = 0.35; m.ao = 0.52; m.cool = (0.96, 0.84, 0.88)
     #        centre               radii               tilt           neck foot        mouth (azimuth, elevation, half width, half height)
     HS = [(V((-0.52, -0.10, 1.40)), V((0.49, 0.45, 0.44)), (-29, -3, 0), V((-0.24, 0.0, 1.00)), (0, -21, 25, 20)),
-          (V((0.83, -0.16, 1.40)), V((0.37, 0.35, 0.36)), (-27, 5, 3), V((0.42, 0.0, 1.00)), (0, -12, 20, 23)),
-          (V((-0.28, 0.56, 2.68)), V((0.32, 0.31, 0.33)), (-20, 2, -8), V((0.0, 0.14, 1.05)), (0, -13, 24, 28))]
+          (V((0.83, -0.16, 1.40)), V((0.37, 0.35, 0.36)), (-27, 5, -10), V((0.42, 0.0, 1.00)), (0, -12, 20, 23)),
+          (V((0.00, 0.40, 2.47)), V((0.365, 0.355, 0.37)), (-20, 0, -3), V((0.04, 0.12, 1.05)), (0, -13, 24, 28))]
     EYES = (16, 24, 27)                                                       # how high the eyes sit
     CR_ = (HS[0][0] + V((-0.01, 0.06, 0.25)), V((0.43, 0.38, 0.44))); B = [Crowned(HS[0][0], HS[0][1], HS[0][2], *CR_)] + [Blob(c, r, t) for c, r, t, _, _ in HS[1:]]      # the bass is ripe: a dome over the face
     PORE = [toward(B[0], (-0.03, -0.10, 1)), (180, 74), (180, 74)]             # where the breath gets out
@@ -647,7 +670,7 @@ def boss_puffball_choir(m):
     for i, (c, r, t, nf, mo) in enumerate(HS):
         dn = B[i].R.transposed() @ V((0, 0, -1)); q = V([r[k] * dn[k] for k in range(3)]); nk = c + B[i].R @ V([r[k] * q[k] for k in range(3)]) / q.length * 0.96; NK.append(nk)      # the lowest point of the head, however it is tilted
         if i == 2:
-            m.bone('n2a', nf + V((0, 0, 0.10)), 'chest'); m.bone('n2b', (-0.10, 0.54, 1.62), 'n2a')
+            m.bone('n2a', nf + V((0, 0, 0.10)), 'chest'); m.bone('n2b', (0.09, 0.45, 1.56), 'n2a')
         m.bone('h%d' % i, nk, 'chest' if i < 2 else 'n2b'); m.bone('j%d' % i, B[i].at(0, -10, -r.y * 0.75)[0], 'h%d' % i)
         m.bone('g%d' % i, THR[i][0] - THR[i][1] * THR[i][2] * 0.95, 'h%d' % i); m.bone('p%d' % i, B[i].at(*PORE[i], -0.02)[0], 'h%d' % i); m.bone('f%d' % i, c, 'h%d' % i); EYEL = EYES[i]; m.bone('e%d' % i, B[i].at(0, 22)[0], 'h%d' % i); m.bone('t%d' % i, B[i].at(0, mo[1] - mo[3] * 0.8, -0.14 * r.x / 0.36)[0], 'j%d' % i)
         for sx, sd in ((1, 'L'), (-1, 'R')):
@@ -703,18 +726,20 @@ def boss_puffball_choir(m):
         up = R1 @ V((0, 0, 1))
         pcs = [m.ell(c, r, BASE, h, rot=H.rot, fuse=g, mat='skin9', sub=3)]
         for sx in (1, -1):                                                    # singer's cheeks
-            pcs.append(m.ell(H.at(sx * (mw + 27), me + 10, -0.03 * k)[0], (0.10 * k, 0.085 * k, 0.09 * k), BASE, h, fuse=g, mat='skin9'))
+            pcs.append(m.ell(H.at(sx * (mw + 27), me + 10, (-0.03 if i else -0.058) * k)[0], (0.10 * k, 0.085 * k, 0.09 * k), BASE, h, fuse=g, mat='skin9'))
         pcs.append(m.ell(H.at(0, me - mh - 12, -0.05 * k)[0], (0.12 * k, 0.07 * k, 0.05 * k), BASE, h, fuse=g, mat='skin9'))
         if i == 0:                                                            # the dome he has ripened into, and what is left of his jowls
             pcs.append(m.ell(CR_[0], CR_[1], BASE, h, fuse=g, mat='skin9', sub=3))
             for sx in (1, -1):
                 pcs.append(m.ell(H.at(sx * 50, -40, -0.055 * k)[0], (0.09 * k, 0.085 * k, 0.085 * k), BASE, h, fuse=g, mat='skin9'))
-        def skinc(p, loc=loc, i=i, md=mouthd, c0=BASE, c1=LITE, c2=SHADE_, c3=UNDER, c4=TOP, k0=k ** 0.5):
+        worn = (lambda p: smooth(-0.02, -0.20, nz(p, 3.6, 61))) if i == 0 else (lambda p: 0.0)      # where he has been handled the warts are gone and the skin is polished
+        def skinc(p, loc=loc, i=i, md=mouthd, c0=BASE, c1=LITE, c2=SHADE_, c3=UNDER, c4=TOP, k0=k ** 0.5, worn=worn):
             q = loc(p); d, az, el = md(p); n = nz(p, 4.5 / k0, i * 7)
             a = mix(c0, c1, 0.85 * smooth(0.0, 0.75, q.z + 0.12 * n)); a = mix(a, c3, 0.85 * smooth(0.15, -0.55, q.z + 0.30 * n)); a = mix(a, c2, 0.85 * smooth(-0.50, -0.95, q.z))
             a = mix(a, c4, 0.80 * smooth(0.10, 0.42, nz(p, 7 / k0, i + 3)) * smooth(-0.55, 0.25, q.y + 0.4 * q.z)); a = mix(a, c4, 0.9 * smooth(0.62, 0.95, q.z + 0.10 * n))      # blotched on the crown and the nape
             a = mix(a, (C('#8a7438'), C('#a85c70'), C('#7a68c0'))[i], (0.70, 0.45, 0.35)[i] * smooth(0.10, 0.80, q.y + 0.15 * n))      # the back of the head goes dark, so the face is what you see
-            return mix(mix(a, C('#ff9a58'), 0.22 * smooth(2.0, 1.2, d)), HOT, 0.66 * smooth(1.40, 1.0, d) * (0.85 if el < me else 1.0)) if q.y < 0 else a                                                                      # the light of the note on lips, chin and cheeks
+            a = mix(a, C('#e6bf86'), 0.60 * worn(p) * smooth(-0.3, 0.1, q.z)); a = mix(a, C('#8a5a30'), 0.55 * smooth(0.06, 0.24, nz(p, 3.6, 61)) * smooth(0.0, 0.5, q.z + q.y)) if i == 0 else a      # and where the clumps stand it is brown
+            return mix(mix(a, C('#ff9a58'), 0.34 * smooth(2.3, 1.2, d)), HOT, 0.70 * smooth(1.55, 1.0, d) * (0.85 if el < me else 1.0)) if q.y < 0 else a                                                                      # the light of the note on lips, chin and cheeks
         m.shade(pcs, skinc)
         def hw(p, md=mouthd, h=h, i=i, me=me, mw=mw, loc=loc):                 # below the middle of the mouth the skin belongs to the jaw; what lies deep inside the head does not move
             d, az, el = md(p); w = smooth(me + 9, me - 13, el) * smooth(mw + 52, mw + 2, abs(az)) * smooth(-82, -52, el) * smooth(0.60, 0.88, loc(p).length)
@@ -742,19 +767,28 @@ def boss_puffball_choir(m):
         def onto(p, md=mouthd, ring=ring, me=me, mw=mw, mh=mh):
             _, az, el = md(p); return ring(math.degrees(math.atan2((el - me) / mh, az / mw)), 1.0, -0.02)
         m.cuts[g] = (lambda p, md=mouthd, loc=loc: md(p)[0] if loc(p).y < 0 else 9.0, onto)
-        # one unbroken lip, so it can stretch: fat below, a dip in the middle above, thin at the corners
-        NA, NB = 30, 6; lv, lc = [], []
+        # the lip is the torn edge of the skin itself, one strip so it can stretch: it comes up out of the cracked skin, swells, and rolls into the throat.
+        # Fat and slack below, thin above, split at the corners and here and there across
+        ov = [v for q in pcs for v in q['v']]; of, n0 = [], 0
+        for q in pcs:
+            of += [[a + n0 for a in f] for f in q['f']]; n0 += len(q['v'])
+        SKIN = BVHTree.FromPolygons([tuple(v) for v in ov], of)
+        def onskin(th, s, o, ring=ring, H=H, k=k, SKIN=SKIN):                  # on the skin as it is, cheeks and chin and all, not on the ball under it
+            a = ring(th, s, 0.0); d = (a - H.c).normalized(); p, n, _, _ = SKIN.ray_cast(H.c + d * 2.0, -d); return (p if p else a) + (n if p else d) * (o * k)
+        NA = (48, 36, 36)[i]; LIPi = (C('#c4583a'), C('#d8405e'), C('#a83a8c'))[i]; RIMi = (C('#6e4c2a'), C('#8a3a4a'), C('#5a3a72'))[i]; SPLIT = ({0: 1, 24: 1, 5: .55, 11: .8, 17: .5, 28: .7, 33: .95, 39: .75, 44: .5}, {0: .9, 18: .9, 7: .35, 23: .5, 30: .45}, {0: .8, 18: .8, 11: .5, 26: .6})[i]
+        RW = ((0.89, -0.050), (0.955, 0.004), (1.03, 0.040), (1.14, 0.045), (1.26, 0.024), (1.42, -0.006)); lv, lc = [], []; NR = len(RW)
         for q in range(NA):
-            th = 360 * q / NA; c0 = ring(th, 1.03, 0.012); tg = (ring(th + 4, 1.03, 0.012) - ring(th - 4, 1.03, 0.012)).normalized(); nn = (c0 - H.c).normalized(); nn = (nn - tg * nn.dot(tg)).normalized(); sd_ = tg.cross(nn); sn_ = math.sin(rad(th)); rr = k * (0.023 + (0.021 if sn_ < 0 else 0.013) * abs(sn_) ** 0.8 - (0.008 * smooth(14, 0, abs(th - 90)) if sn_ > 0 else 0))
-            for w_ in range(NB):
-                b_ = math.tau * w_ / NB; lv.append(c0 + nn * (rr * 1.05 * math.cos(b_)) + sd_ * (rr * math.sin(b_)))
-        LIPi = (C('#e8543c'), C('#d8405e'), C('#a83a8c'))[i]
-        def lipc(p, md=mouthd, LIPi=LIPi, H=H):                                # lit from inside, darker where it folds back into the face
-            d, az, el = md(p); return mix(mix(LIPi, light(LIPi, 0.28), smooth(1.06, 0.98, abs(d - 1.03) + 1.0)), HOT, 0.85 * smooth(0.99, 0.88, d))
-        m.pieces.append(dict(v=lv, f=[[a * NB + b, a * NB + (b + 1) % NB, ((a + 1) % NA) * NB + (b + 1) % NB, ((a + 1) % NA) * NB + b] for a in range(NA) for b in range(NB)], col=LIPi, bone=h, mat='skin', fuse=None, thr=180, tint=0.0, cf=lipc, wf=hw))
+            th = 360 * q / NA; sn_ = math.sin(rad(th)); lo_, hi_ = max(0, -sn_), max(0, sn_); sp_ = SPLIT.get(q, 0.0); by = max(SPLIT.get((q + 1) % NA, 0.0), SPLIT.get((q - 1) % NA, 0.0)); w_ = nz((1.3 * math.cos(rad(th)), 1.3 * sn_, 3.0 * i), 2.1, 8)
+            T_ = (0.50 + (0.95, 0.80, 0.72)[i] * lo_ ** 0.7 + 0.36 * hi_ ** 0.7 - 0.20 * smooth(16, 0, abs(th - 90))) * (1 + (0.42, 0.18, 0.18)[i] * w_) * (1 + 0.10 * by) * (1 - 0.62 * sp_)
+            for j, (s_, o_) in enumerate(RW):
+                ss = 1 + (s_ - 1) * ((0.62 + 0.42 * T_) if s_ > 1 else 1 - 0.75 * sp_) + ((0.10 if i == 0 else 0.05) * nz((2 * math.cos(rad(th)), 2 * sn_, i), 2.6, 4) if j >= 4 else 0) + (0.05 * sp_ if j == 5 else 0); p = ring(th, ss, o_) if j < 2 else onskin(th, ss, o_ * (T_ if o_ > 0.01 else 1)); lv.append(p)
+                c = (mix(HOT, (1.0, 0.62, 0.16), 0.5), mix(LIPi, HOT, 0.80), mix(LIPi, light(LIPi, 0.30), 0.55 * lo_ + 0.25), mix(LIPi, RIMi, 0.40 - 0.3 * w_), mix(RIMi, dark(RIMi, 0.45), 0.5), skinc(p))[j]
+                lc.append(mix(c, C('#2a0e0a'), sp_ * (0.0, 0.45, 0.85, 0.90, 0.75, 0.35)[j]))
+        LF = [[a * NR + b, a * NR + b + 1, ((a + 1) % NA) * NR + b + 1, ((a + 1) % NA) * NR + b] for a in range(NA) for b in range(NR - 1)]; f0 = LF[2]; LF = LF if (lv[f0[1]] - lv[f0[0]]).cross(lv[f0[2]] - lv[f0[1]]).dot(lv[f0[0]] - H.c) > 0 else [f[::-1] for f in LF]
+        m.pieces.append(dict(v=lv, f=LF, col=LIPi, bone=h, mat='skin9', fuse=None, thr=180, tint=0.0, vc=lc, wf=hw))
         # the throat, a passage half as long again as it is wide: maroon behind the lips, red, orange, and the note itself, small and nearly white, at the far end.
         # Only that end rides on g, so a louder note is a bigger light a long way down and the dark ring in front of it stays
-        N = 15; MC_, AX_, DP = THR[i]; RN = [(1.02, 0.0, (0.115, 0.006, 0.016), 0), (0.96, 0.13, (0.080, 0.004, 0.013), 0), (0.88, 0.28, (0.26, 0.012, 0.014), 0), (0.80, 0.46, (0.70, 0.070, 0.012), 0), (0.70, 0.66, (1.0, 0.24, 0.018), 0), (0.52, 0.88, (1.0, 0.50, 0.05), 1), (0.32, 0.96, (1.0, 0.92, 0.46), 1)]; NR = len(RN)
+        N = 15; MC_, AX_, DP = THR[i]; RN = [(1.02, 0.0, (0.34, 0.035, 0.014), 0), (0.96, 0.13, (0.20, 0.012, 0.012), 0), (0.88, 0.28, (0.48, 0.036, 0.013), 0), (0.80, 0.46, (0.90, 0.130, 0.012), 0), (0.70, 0.66, (1.0, 0.28, 0.020), 0), (0.52, 0.88, (1.0, 0.50, 0.05), 1), (0.32, 0.96, (1.0, 0.92, 0.46), 1)]; NR = len(RN)
         def wall(th, s, o, ring=ring, MC_=MC_, AX_=AX_, DP=DP):
             q = ring(th, 1.0, 0.0) - MC_; a = q.dot(AX_); return MC_ + (q - AX_ * a) * s + AX_ * (a * (1 - smooth(0.0, 0.5, o)) - DP * o)
         vs = [wall(360 * q / N, s, o) for s, o, _, _ in RN for q in range(N)] + [MC_ - AX_ * DP]; fs = [[a * N + q, a * N + (q + 1) % N, (a + 1) * N + (q + 1) % N, (a + 1) * N + q] for a in range(NR - 1) for q in range(N)] + [[(NR - 1) * N + q, (NR - 1) * N + (q + 1) % N, NR * N] for q in range(N)]
@@ -798,21 +832,25 @@ def boss_puffball_choir(m):
                     m.rope([E(-14, 30, 0.01), E(-2, 39, 0.02), E(14, 33, 0.01)], [0.006, 0.014, 0.005], ROOT, w='e2', mat='skin', n=5, sub=2)
         # spines: thick on the crown and the nape, in clumps, dark where they leave the skin and pale at the point
         if i == 0:                                                            # the bass wears them like a coat: big on the dome, down over the temples, gone by the cheeks
-            n_ = 250; rs = random.Random(40)
+            n_ = 270; rs = random.Random(40)
             for q in range(n_):
                 z = 1 - 1.72 * (q + 0.5) / n_; aw = q * 2.39996 + rs.uniform(-0.10, 0.10); rr = math.sqrt(max(0, 1 - z * z)); d = V((rr * math.sin(aw), -rr * math.cos(aw), z)); az, el = toward(H, d); p, n = H.at(az, el, -0.004)
                 face = smooth(0.35, -0.35, d.y); g_ = smooth(-0.80, 0.10, z) * (1 - face) + smooth(0.30, 0.74, z) * face
                 eyes = min((p - H.at(sx * 25, EYEL)[0]).length for sx in (1, -1)); brow = min((p - H.at(a_, EYEL + e_)[0]).length for a_, e_ in ((-46, 12), (-33, 21), (-18, 21), (-8, 15), (8, 15), (18, 21), (33, 21), (46, 12)))
                 if g_ < 0.12 or eyes < 0.19 or brow < 0.10 or (p - PP[0]).length < 0.17 or torn(p) < 1.45 or (p - H.at(-122, 26)[0]).length < 0.19:
                     continue
-                g_ *= rs.uniform(0.78, 1.20) * (0.80 + 0.30 * smooth(0.45, 0.95, z)); wart(p, n, 0.036 * (0.45 + 0.55 * g_), 0.078 * g_, skinc(p), ROOT, mix(TIP, C('#d8b878'), 0.5 * rs.random() + 0.3 * smooth(0.0, 0.8, d.y)), h, q * 47, V((0, 0.16, 0.22)))
+                cl = nz(p, 3.6, 61); r_ = rs.random(); lw = V((rs.uniform(-.25, .25), 0.12 + rs.uniform(-.2, .2), 0.18 + rs.uniform(-.2, .2)))
+                if cl < -0.09 or cl < 0.02 and r_ < 0.5:                      # worn off
+                    continue
+                R_, L_ = (0.062, 0.098) if cl > 0.10 and r_ > 0.62 else (0.036, 0.056) if r_ > 0.30 else (0.021, 0.026)      # one old one, some half grown, crumbs between them
+                g_ = 0.35 + 0.65 * min(1.0, g_); wart(p, n, R_ * (0.55 + 0.45 * g_), L_ * g_ * rs.uniform(0.85, 1.15), skinc(p), ROOT, mix(TIP, C('#d8b878'), 0.5 * rs.random() + 0.3 * smooth(0.0, 0.8, d.y)), h, q * 47, lw, NS=6 if R_ > 0.05 else 5)
         n_ = (0, 84, 76)[i]; rs = random.Random(40 + i)
         for q in range(n_):
             f = (q + 0.5) / n_; el = math.degrees(math.asin(0.985 - 1.40 * f)); az = (q * 137.508 + 180) % 360 - 180 + rs.uniform(-7, 7)
             if el > 79 or not ((abs(az) > 128 and el > -30) or (el > 44 and abs(az) > 62) or el > 66) or nz(H.at(az, el)[0], 4.2 / k ** 0.5, 60 + i) < -0.10:
                 continue
             p, n = H.at(az, el, -0.004); clump = smooth(-0.25, 0.35, nz(p, 5.5 / k ** 0.5, 60 + i)); crest = smooth(28, -4, abs(az) - 150) * smooth(-35, 20, el) if i == 2 else 0
-            g_ = (0.50 + 0.55 * smooth(-20, 65, el) + 0.35 * smooth(120, 175, abs(az)) + 0.8 * crest) * (0.55 + 0.75 * clump) * rs.uniform(0.85, 1.25) * 1.25 * k ** 0.7
+            g_ = (0.50 + 0.55 * smooth(-20, 65, el) + 0.35 * smooth(120, 175, abs(az)) + 0.62 * crest) * (0.55 + 0.75 * clump) * rs.uniform(0.85, 1.25) * 1.25 * k ** 0.7
             wart(p, n, 0.025 * (0.55 + 0.45 * g_) * k ** 0.4, 0.082 * g_, skinc(p), ROOT, TIP, h, q * 47, up * 0.30 + R1 @ V((0, 0.35, 0)), NS=6 if crest > 0.3 else 5)
         # the pore the breath leaves by, small, back among the spines
         pc, pn = H.at(*PORE[i], (-0.045 if i == 0 else -0.006) * k); PM = basis(pn, V((1, 0, 0))); pr = 0.050 * k
@@ -852,21 +890,23 @@ def boss_puffball_choir(m):
         if i < 2:
             q = m.tube([nb, nf + V((0, 0, 0.06)), NK[i] + V((0, 0, 0.10)) * k], [nr * 1.25, nr, nr * 1.1], PUFD, 'chest', fuse='n', mat='skin', n=10); m.skin(q, chain([(nb, 'chest'), (nf, 'chest'), (NK[i], h)]))
         else:
-            SP = [nb, nf + V((0, 0, 0.16)), V((-0.04, 0.46, 1.46)), V((-0.17, 0.61, 1.90)), NK[i] + V((0, 0, 0.07))]; WN = chain([(nb, 'chest'), (nf + V((0, 0, 0.1)), 'n2a'), (V((-0.10, 0.54, 1.62)), 'n2b'), (NK[2], 'h2')])
+            SP = [nb, nf + V((0, 0, 0.16)), V((0.09, 0.38, 1.42)), V((0.09, 0.50, 1.80)), NK[i] + V((0, 0, 0.07))]; WN = chain([(nb, 'chest'), (nf + V((0, 0, 0.1)), 'n2a'), (V((0.09, 0.45, 1.56)), 'n2b'), (NK[2], 'h2')])
             def spn(t):
                 x = max(0.0, min(0.9999, t)) * 4; j = int(x); f = x - j; q0, q1, q2, q3 = SP[max(0, j - 1)], SP[j], SP[j + 1], SP[min(4, j + 2)]; return 0.5 * ((2 * q1) + (q2 - q0) * f + (2 * q0 - 5 * q1 + 4 * q2 - q3) * f * f + (3 * q1 - q0 - 3 * q2 + q3) * f ** 3)
             def onst(a, t, r):
                 tn_ = (spn(t + 0.02) - spn(t - 0.02)).normalized(); x = V((1, 0, 0)); x = (x - tn_ * x.dot(tn_)).normalized(); y = tn_.cross(x); return spn(t) + x * (r * math.sin(a)) - y * (r * math.cos(a))
             fib = lambda a, t: math.sin(6 * a + 1.6 * math.sin(4.2 * t + a) + 2 * t)      # the fibres of a stalk, running up it and never quite straight
-            rst = lambda t: lerps([(0, .250), (.16, .205), (.30, .150), (.50, .120), (.72, .108), (.90, .112), (1, .135)], t)
-            q = m.sheet(lambda u, v: onst(u * math.tau, v, rst(v) * (1 + 0.10 * fib(u * math.tau, v))), 24, 13, 0.004, lambda u, v: mix(mix(mix(C('#4a2f52'), C('#8d74b4'), smooth(0.05, 0.50, v)), C('#dccaf2'), smooth(0.45, 1.0, v)), C('#46305e'), (0.62 - 0.22 * v) * smooth(0.25, -0.9, fib(u * math.tau, v))), mat='skin', bone='n2a', closed=True)
+            rst = lambda t: lerps([(0, .310), (.16, .285), (.32, .225), (.50, .165), (.70, .112), (.90, .108), (1, .135)], t)
+            q = m.sheet(lambda u, v: onst(u * math.tau, v, rst(v) * (1 + 0.15 * fib(u * math.tau, v))), 24, 12, 0.004, lambda u, v: mix(mix(mix(C('#3c1f52'), C('#8c6cc0'), smooth(0.05, 0.45, v)), C('#efe2ff'), smooth(0.38, 0.85, v)), C('#3a2050'), (0.80 - 0.25 * v) * smooth(0.30, -0.8, fib(u * math.tau, v))), mat='skin', bone='n2a', closed=True)
             AXN = [spn(j / 24) for j in range(25)]; q['f'] = [f for f in q['f'] if (lambda c, n: n.dot(c - min(AXN, key=lambda s_: (s_ - c).length)) > 0)(sum((q['v'][j] for j in f), V((0, 0, 0))) / 4, (q['v'][f[2]] - q['v'][f[0]]).cross(q['v'][f[3]] - q['v'][f[1]]))]; m.skin(q, WN)
             T1 = 0.70                                                         # the ring its cap left a third of the way down, torn and hanging
             def ann(u, v):
                 a = u * math.tau; jag = 0.5 + 0.5 * math.sin(a * 5 + 1.3) * math.sin(a * 3 + 0.4); tn_ = (spn(T1 + 0.02) - spn(T1 - 0.02)).normalized(); return onst(a, T1, rst(T1) * 0.9 + 0.150 * v ** 0.8 + 0.012 * math.sin(7 * a) * v) - tn_ * ((0.060 + 0.075 * jag) * v ** 1.6 - 0.020)
             m.skin(m.sheet(ann, 22, 3, 0.012, lambda u, v: mix(C('#6a4e8c'), C('#f2e6ff'), smooth(0.1, 0.8, v)) if v < 0.99 else C('#5a3a5e'), mat='skin', bone='n2b', closed=True), WN)
+            for a0_, t0_, wd, ln_ in ((2.5, 0.63, 0.75, 0.20), (3.9, 0.66, 0.60, 0.15), (0.9, 0.60, 0.65, 0.17)):      # strips that tore off with it and curl down the stalk
+                m.skin(m.sheet(lambda u, v, a0_=a0_, t0_=t0_, wd=wd, ln_=ln_: onst(a0_ + (u - 0.5) * wd * (1 - 0.75 * v), t0_ - ln_ * v * (1 - 0.35 * v), rst(t0_ - ln_ * v) + 0.004 + 0.115 * v ** 2), 1, 3, 0.010, lambda u, v: mix(C('#b49ad8'), C('#f6ecff'), v), mat='skin', bone='n2b'), WN)
             def volva(u, v):                                                  # and the bag it broke out of at the bottom
-                a = u * math.tau; j_ = abs(math.sin(a * 3.5 + 0.5)) ** 0.7; c_ = V((nf.x, nf.y + 0.03, 1.02)); r_ = 0.235 + 0.055 * v + 0.020 * math.sin(a * 7) * v; return c_ + V((r_ * math.sin(a), -r_ * math.cos(a), 0.02 + (0.10 + 0.15 * j_) * v))
+                a = u * math.tau; j_ = abs(math.sin(a * 3.5 + 0.5)) ** 0.7; c_ = V((nf.x, nf.y + 0.03, 1.02)); r_ = 0.325 + 0.055 * v + 0.020 * math.sin(a * 7) * v; return c_ + V((r_ * math.sin(a), -r_ * math.cos(a), 0.02 + (0.10 + 0.15 * j_) * v))
             m.sheet(volva, 21, 1, 0.022, lambda u, v: mix(C('#a8927c'), C('#f2e2c4'), v) if v < 0.99 else C('#8a6248'), mat='skin', bone='chest', closed=True)
         if i < 2:
           m.shade(q, lambda p, a=mix(SHADE_, PUFD, 0.35), b=mix(BASE, PUF, 0.25): mix(a, b, smooth(0.15, 0.6, 0.5 + 0.5 * math.sin(p.z * 44))))
@@ -895,7 +935,7 @@ def boss_puffball_choir(m):
         m_ = smooth(-0.02, 0.22, nz(p, 4.3, 21)) * smooth(0.62, 0.84, v); c = mix(c, MOLD, (0.55 if band else 0.90) * m_)
         return mix(c, WET, 0.75 * smooth(0.88, 1.0, v + 0.05 * nz(p, 6, 2)))
     out_ = lambda c, n: n.x * c.x + n.y * c.y > 0
-    m.skin(oneside(m.sheet(gown, 63, 12, 0.03, gownc, mat='cloth', bone='body', closed=True), lambda c, n: out_(c, n) and c.z < 0.80 or c.z < 0.26), SKW)
+    m.skin(oneside(m.sheet(gown, 63, 12, 0.03, gownc, mat='cloth', bone='body', closed=True), lambda c, n: out_(c, n) and c.z < 0.80 or c.z < 0.13), SKW)
     COW = lambda p: quad(p, 'co', 0.42, 0.70, 'chest')
     CROW = (-.02, 0, .12, .25, .40, .55, .70, .84, .930, .935, 1.0)
     def cotta_(a, v, o=0.0):
@@ -1019,7 +1059,7 @@ def boss_puffball_choir(m):
         return {'pf0': P(loc=(0.10 * x, 0.06 * x, 0.34 * x ** 0.7), rot=(0, 0, 70 * x), s=(max(0.001, (0.25 + 1.25 * x) * smooth(0, 0.08, x) * (1 - smooth(0.55, 1.0, x))),) * 2 + (max(0.001, (0.35 + 0.95 * x) * smooth(0, 0.08, x) * (1 - smooth(0.55, 1.0, x))),))}
     def cloth(amp, f=1, out=0.0):
         return lambda t: {**{'sk' + nm: P(rot=lift(az, out + amp * sn(t * f, 0.2 + 0.25 * i), amp * 0.6 * sn(t * f, 0.25 * i))) for i, (nm, az) in enumerate(BR)}, **{'co' + nm: P(rot=lift(az, out * 0.9 + amp * 0.8 * sn(t * f, 0.1 + 0.25 * i))) for i, (nm, az) in enumerate(BR)}, 'stole': P(rot=(-amp * 0.5 * sn(t * f, 0.1) - out * 0.12, amp * 0.5 * sn(t * f), 0)), 'tag': P(rot=(3 * amp * sn(t * f, 0.0), 2.4 * amp * sn(t * f, 0.3), 0))}
-    FROM = (V((-1.60, 0.34, 1.62)), V((1.62, 0.36, 1.56)), V((-1.08, 0.86, 2.86))); OUT = (V((-0.34, 0.16, 0.92)), V((0.34, 0.16, 0.84)), V((-0.34, 0.12, 0.62)))      # each voice's note comes up beside its head, a hand clear of it, and goes off and away
+    FROM = (V((-1.60, 0.34, 1.62)), V((1.62, 0.36, 1.56)), V((-0.78, 0.66, 2.70))); OUT = (V((-0.34, 0.16, 0.92)), V((0.34, 0.16, 0.84)), V((-0.34, 0.12, 0.62)))      # each voice's note comes up beside its head, a hand clear of it, and goes off and away
     def notes(t, s=0.0, rise=0.0, spin=1.0, solo=None):                       # s: the ring round the hem. solo: how far each voice's own note has got, 0 (still in the mouth) .. 1 (gone)
         q = {'nt': P(s=0.001), **{nm: P(loc=(0, 0, 0.10 * sn(t, k / 3) + rise * (1, 0.6, 1.4)[k]), rot=(0, 0, 11 * spin * sn(t, k / 3)), s=max(0.001, s)) for k, nm in enumerate(('spA', 'spB', 'spC'))}}
         for i in range(3):
@@ -1046,14 +1086,16 @@ def boss_puffball_choir(m):
         g = sn(t, 0.02); q = sn(t, -0.30); q2 = sn(t * 2, 0.02); L3 = 0.20                       # g: over to the left foot and back; q: thrown forward as the back foot lets go. L3: three frames
         p = {**rt, 'body': P(loc=(0.085 * g, -0.09 * q, 0.030 + 0.045 * q2), rot=(11 + 7 * q, 9 * g, 7 * sn(t, 0.16)), s=(1 - 0.02 * q2, 1 - 0.02 * q2, 1 + 0.045 * q2)), 'chest': P(rot=(-2 + 6 * sn(t, -0.30 - 0.12), -6 * sn(t, 0.02 - 0.12), -9 * sn(t, 0.05))), 'n2a': P(rot=(-3 + 9 * sn(t, -0.30 - L3), 10 * sn(t, 0.02 - L3), 0)), 'n2b': P(rot=(-5 + 13 * sn(t, -0.30 - L3 * 1.6), 13 * sn(t, 0.02 - L3 * 1.6), 0)),
              'armL': P(rot=(9 * q, 0, 6 * g)), 'foreL': P(rot=(-5 * q, 0, 0)), 'book': P(rot=(9 * sn(t, -0.45), 0, 0)), 'armR': P(rot=(-14 * q, 0, 0)), 'foreR': P(rot=(-14 * sn(t, -0.45), 0, 0)), 'handR': P(rot=(-12 * sn(t, -0.5), 0, 0)), 'slvL': P(rot=(24 * sn(t, -0.55), 0, 0)), 'slvR': P(rot=(28 * sn(t, -0.55), 0, 0)), 'wick': P(rot=(-34, 0, 0), s=(1, 1, 1 + 0.2 * q2))}
-        return merge(p, sing(0, 0.30 + 0.45 * sn(t, -0.1), (-10 + 8 * sn(t, -0.30 - L3), 9 * sn(t, 0.02 - L3), 0)), sing(1, 0.25 - 0.45 * sn(t, -0.1), (-10 + 9 * sn(t, -0.34 - L3), 10 * sn(t, -0.03 - L3), 6)), sing(2, 0.4 + 0.5 * sn(t, 0.3), (-6, 9 * sn(t, -0.45), 0)), look(0.6), {'stole': P(rot=(-8 - 8 * sn(t, -0.5), 5 * sn(t, -0.2), 0)), 'tag': P(rot=(16 * sn(t, -0.5), 12 * sn(t, -0.2), 0))},
+        beat = lambda d: max(0.0, 0.5 + 0.5 * math.cos(math.tau * (t - d))) ** 2; o0, o1, o2 = (-0.10 + 1.05 * beat(d) for d in (0.70, 0.03, 0.37))      # a note a footfall, round the three of them: they never stop singing
+        return merge(p, sing(0, o0, (-10 + 8 * sn(t, -0.30 - L3), 9 * sn(t, 0.02 - L3), 0), 0.42), sing(1, o1, (-10 + 9 * sn(t, -0.34 - L3), 10 * sn(t, -0.03 - L3), 6), 0.42), sing(2, o2, (-6, 9 * sn(t, -0.45), 0), 0.42), look(0.6), {'stole': P(rot=(-8 - 8 * sn(t, -0.5), 5 * sn(t, -0.2), 0)), 'tag': P(rot=(16 * sn(t, -0.5), 12 * sn(t, -0.2), 0))},
                      {'sk' + nm: P(rot=lift(az, 8 + (10 if nm in 'LR' else 5) * sn(t, {'L': 0.52, 'R': 0.02, 'F': -0.55, 'B': -0.05}[nm] - L3 * 0.8) + (7 if nm == 'B' else 4 if nm == 'F' else 0), 4 * sn(t, -0.2))) for nm, az in BR}, {'co' + nm: P(rot=lift(az, 6 + 6 * sn(t, {'L': 0.52, 'R': 0.02, 'F': -0.55, 'B': -0.05}[nm] - L3))) for nm, az in BR},
                      {'b%d' % i: P(loc=(0, 0, 0.22 * abs(sn(t, (0.30, 0.05, 0.18)[i]))), rot=(10 * sn(t * 2, 0.1 * i), 8 * sn(t, 0.2 * i), 0)) for i in range(3)}, notes(t), puff((t * 2 + 0.3) % 1))
 
     def attack(t):                                                             # they breathe in one after another, turn to you, and let go of one loud wrong chord together
         back = 1 - seg(t, 0.32, 0.43); W_ = [seg(t, d, 0.20 + d) * back for d in (0.0, 0.08, 0.14)]; w = W_[0]; k = seg(t, 0.32, 0.43) * (1 - seg(t, 0.68, 1.0)); j = bump(t, 0.38, 0.46, 0.68); sh = sn(t * 14) * k; tn = [seg(t, d, 0.36) * (1 - seg(t, e, 1.0)) for d, e in ((0.0, 0.66), (0.08, 0.70), (0.12, 0.74))]
         p = {'body': P(loc=(0, 0.10 * w - 0.25 * k, 0.02 * j), rot=(-7 * w + 6 * k, 0, 0), s=(1 + 0.03 * w + 0.03 * j, 1 + 0.03 * w + 0.03 * j, 1 - 0.07 * w + 0.03 * j)), 'chest': P(rot=(4 * w + 5 * k, 0, 0), s=(1 + 0.10 * w - 0.02 * j, 1 + 0.12 * w - 0.02 * j, 1 + 0.02 * w)), 'n2a': P(rot=(-9 * W_[2] + 8 * k, 0, 0)), 'n2b': P(loc=(0, 0, -0.09 * W_[2] + 0.10 * k), rot=(-13 * W_[2] + 9 * k, 3 * sh, 0)), 'h2': P(loc=(0, -0.05 * k, -0.10 * W_[2] + 0.10 * k)), 'h0': P(loc=(-0.02 * k, -0.09 * k, 0.03 * k)), 'h1': P(loc=(0.03 * k, -0.12 * k, 0.05 * k)),
-             'armL': P(rot=(12 * w + 10 * k, 30 * k, 0)), 'foreL': P(rot=(10 * w + 6 * k, 0, 30 * k)), 'book': P(rot=(-6 * w + 8 * k, 0, 0)), 'armR': P(rot=(-60 * w, 20 * w, 0)), 'foreR': P(rot=(-50 * w, 0, 0)), 'handR': P(rot=(-30 * w, 0, 0)), 'slvR': P(rot=(20 * w - 10 * k, 0, 0)), 'slvL': P(rot=(12 * w - 16 * k, 0, 0)), 'wick': P(s=1 + 0.8 * k), **{nm: P(loc=(0, -0.10 * k * (nm != 'rtB'), 0)) for nm in RTS}}
+             'armR': P(rot=(-60 * w, 20 * w, 0)), 'foreR': P(rot=(-50 * w, 0, 0)), 'handR': P(rot=(-30 * w, 0, 0)), 'slvR': P(rot=(20 * w - 10 * k, 0, 0)), 'slvL': P(rot=(10 * w - 12 * j, 0, 0)), 'wick': P(s=1 + 0.8 * k), **{nm: P(loc=(0, -0.10 * k * (nm != 'rtB'), 0)) for nm in RTS}}
+        T = world_of(m, p, 'handL')[0]; T = (T + V((0.02, -0.02, 0.03)) * w).lerp(V((1.36, -0.66, 0.84 + 0.05 * j)), k); reach(m, p, 'L', T, min(1.0, w + k), pole=(1, 0.6, -0.5)); orient(m, p, 'handL', _rotm((20 * k - 8 * w, 0, 16 * k)), min(1.0, w + k))      # the hymnal is thrust up and out, beside the alto and clear of her mouth, the fingers still under its back
         reach(m, p, 'R', V((-1.50, -0.30, 1.46)), k, pole=(-1, 0.2, -0.6)); p['y0L'] = p['y0R'] = P(rot=(12 * k, 0, 0)); p['y2L'] = p['y2R'] = P(rot=(6 * k, 0, 0))      # the beat is given out to the side, clear of his mouth; the eyes stay on you
         return merge(p, sing(0, -0.95 * W_[0] + 1.65 * k, (12 * W_[0] + 7 * k, -5 * k + sh, 5 * tn[0])), sing(1, -0.95 * W_[1] + 1.65 * k, (12 * W_[1] + 8 * k, 7 * k - sh, -15 * tn[1])), sing(2, -0.95 * W_[2] + 1.7 * k, (8 * W_[2] + 9 * k, sh * 2, 6 * tn[2])), look(1.0 * k - 0.2 * w), cloth(0, 1, -6 * w + 17 * j)(t), {'b%d' % i: P(loc=tuple(dirz(BABY[i][0]) * (0.34 if i == 2 else 0.20) * k + V((0, 0, 0.24 * bump(t, 0.30 + 0.015 * i, 0.42 + 0.015 * i, 0.66 + 0.015 * i)))), s=(1 + 0.1 * w, 1 + 0.1 * w, 1 - 0.16 * w)) for i in range(3)}, notes(0, 0, solo=[0] * 3), {nm: P(loc=(0, 0, 0.30 * k), rot=(0, 0, 9 * k), s=max(0.001, 1.25 * k)) for nm in ('spA', 'spB', 'spC')}, puff(seg(t, 0.36, 0.95) if t < 0.95 else 0))
 
