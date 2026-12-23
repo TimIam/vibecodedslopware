@@ -34,7 +34,7 @@ def boss_liquidator(m):
     m.voxel = 0.05; m.fuse_share = 5400; m.noise = 0.12; m.floor = {'death'}; m.planted = set()
 
     # ---- bones. The right arm is the one he works with
-    SH = {1: V((1.12, 0.1, 2.72)), -1: V((-1.2, 0.1, 2.8))}; EL = {1: V((1.88, 0.22, 1.92)), -1: V((-1.95, -0.22, 1.86))}; HA = {1: V((1.92, -0.66, 1.4)), -1: V((-1.56, -0.98, 1.92))}
+    SH = {1: V((1.12, 0.1, 2.72)), -1: V((-1.2, 0.1, 2.8))}; EL = {1: V((1.88, 0.22, 1.92)), -1: V((-1.8, 0.2, 1.74))}; HA = {1: V((1.92, -0.66, 1.4)), -1: V((-1.56, -0.98, 1.92))}
     m.bone('body', (0, 0.12, 0.5)); m.bone('waist', (0, 0.12, 1.3), 'body'); m.bone('chest', (0, 0.12, 2.0), 'waist'); m.bone('head', (0, -0.18, 2.95), 'chest'); HF = Fr((0, -0.8, 3.36), (-13, 0, 0)); H = HF.p
     m.bone('jaw', H(0, 0.12, -0.12), 'head'); m.bone('eyes', H(0, -0.3, 0.17), 'head')
     for s, L in ((1, 'L'), (-1, 'R')):
@@ -72,11 +72,23 @@ def boss_liquidator(m):
     # ---- the hunch, and the two arms: the right one could lift a market hall
     m.ell((0, .22, 2.62), (1.12, .62, .5), INK, 'chest'); m.ell((0, .16, 2.15), (.78, .5, .5), INK, 'chest'); m.ell((0, .3, 2.92), (.62, .5, .34), INK, 'chest'); m.cap((0, .1, 2.8), H(0, .2, -.15), .42, .4, INK, 'head')
     for s, L in ((1, 'L'), (-1, 'R')):
-        k_ = 1.0 if s > 0 else 1.42; m.ell(SH[s] + V((.06 * s, 0, .02)), (.42 * k_ ** .5, .42 * k_ ** .5, .36 * k_ ** .5), INK, 'arm' + L); d2 = (HA[s] - EL[s]).normalized()
+        k_ = 1.0 if s > 0 else 1.02; m.ell(SH[s] + V((.06 * s, 0, .02)), (.42 * k_ ** .5, .42 * k_ ** .5, .36 * k_ ** .5), INK, 'arm' + L); d2 = (HA[s] - EL[s]).normalized()
         m.cap(SH[s], EL[s], .32 * k_, .25 * k_, INK, 'arm' + L); m.cap(EL[s], HA[s] - d2 * .26, .25 * k_, .29 * k_, INK, 'fore' + L)
         for k in range(3):                                                 # drips off the sleeve
             p = EL[s].lerp(HA[s], .1 + .26 * k) + V((0, 0, -.2 * k_)); l_ = (.5, .78, .4)[k]
             m.tube([p + V((0, 0, .15)), p, p + V((0, 0, -l_ * .7)), p + V((0, 0, -l_))], [.13, .1, .045, .07], INK if k % 2 else BLD, 'fore' + L, n=7, sub=2)
+
+    # the working sleeve: gathered at the elbow in three folds, and red coming down it from under the mantle
+    a_, e_, w_ = SH[-1], EL[-1], HA[-1]; u1 = (e_ - a_).normalized(); u2 = (w_ - e_).normalized(); bk = (u1 - u2).normalized(); sd = u1.cross(u2).normalized()
+    for q, (t_, r_) in enumerate(((-.17, .3), (-.03, .335), (.11, .3))):
+        c_ = e_ + (u1 * t_ if t_ < 0 else u2 * t_); ax_ = (u1 + u2 * (q / 1.0)).normalized(); x_ = (bk - ax_ * bk.dot(ax_)).normalized(); y_ = ax_.cross(x_)
+        m.tube([c_ + (x_ * math.cos(rad(h_)) + y_ * math.sin(rad(h_))) * r_ for h_ in (-125, -80, -35, 0, 35, 80, 125)], [.02, .05, .068, .075, .068, .05, .02], (INK2, BLD2, INK2)[q], 'foreR' if q else 'armR', fuse=None, mat=LQ, n=6, sub=1)
+    m.ell(e_ + bk * .17, (.2, .2, .2), INK, 'foreR')
+    for h_, l0, l1, c in ((-70, .1, 1.0, BLD), (-20, .1, .78, BLD3), (35, .1, 1.05, BLD), (95, .1, .7, BLD2)):
+        y_ = u1.cross(bk).normalized(); x_ = y_.cross(u1); o_ = x_ * math.cos(rad(h_)) + y_ * math.sin(rad(h_)); L_ = (e_ - a_).length; m.tube([a_ + u1 * L_ * (l0 + (l1 - l0) * q) + o_ * r_ for q, r_ in ((0, .31), (.4, .3), (.75, .29), (1, .27))], [.1, .07, .05, .075], c, 'armR', fuse=None, mat=LQ, n=6, sub=2)
+    dn_ = V((0, 0, -1)); dn_ = (dn_ - u2 * dn_.dot(u2)).normalized(); ou_ = dn_.cross(u2); ou_ = ou_ if ou_.x < 0 else -ou_          # and running down over the forearm, from the top of it, the way paint would
+    for l_, a0, a1, r0, c in ((.27, -30, 118, .06, BLD), (.42, -55, 72, .045, BLD3), (.55, 10, 142, .052, BLD), (.72, -20, 88, .05, BLD2)):
+        c_ = e_ + u2 * (w_ - e_).length * l_; m.tube([c_ + (ou_ * math.sin(rad(a_2)) - dn_ * math.cos(rad(a_2))) * .262 for a_2 in (a0, a0 + (a1 - a0) * .3, a0 + (a1 - a0) * .55, a0 + (a1 - a0) * .8, a1)], [r0 * 1.5, r0 * 1.25, r0 * .8, r0 * .7, r0 * 1.15], c, 'foreR', fuse=None, mat=LQ, n=6, sub=2)
 
     # ---- front: a red waistcoat, gold buttons, under the mantle
     def cv(a, i):
@@ -276,7 +288,7 @@ def boss_liquidator(m):
 
     # ---- hands and cuffs
     for s, L in ((1, 'L'), (-1, 'R')):
-        k_ = 1.0 if s > 0 else 1.38; d2 = (HA[s] - EL[s]).normalized(); rings(m, HA[s] - d2 * .28 * k_, d2, [(.27 * k_, 0), (.33 * k_, .02), (.33 * k_, .12 * k_), (.26 * k_, .14 * k_), (.2 * k_, .05)], [GLD, GLD, GLD, INK], GLD, 'fore' + L, n=16, mat=PW); rings(m, HA[s] - d2 * .15 * k_, d2, [(.2 * k_, 0), (.23 * k_, .04), (.17 * k_, .13)], None, WHT, 'fore' + L, n=12, mat=PA)
+        k_ = 1.0 if s > 0 else 1.02; d2 = (HA[s] - EL[s]).normalized(); rings(m, HA[s] - d2 * .28 * k_, d2, [(.27 * k_, 0), (.33 * k_, .02), (.33 * k_, .12 * k_), (.26 * k_, .14 * k_), (.2 * k_, .05)], [GLD, GLD, GLD, INK], GLD, 'fore' + L, n=16, mat=PW); rings(m, HA[s] - d2 * .15 * k_, d2, [(.2 * k_, 0), (.23 * k_, .04), (.17 * k_, .13)], None, WHT, 'fore' + L, n=12, mat=PA)
     # ---- the gavel, which is also the axe: it lies over the shoulder, blade out
     D0 = V((-.16, .64, .75)).normalized(); S0 = V((1, .25, 0)); S0 = (S0 - D0 * S0.dot(D0)).normalized(); hd, gx = D0, S0
     h0 = HA[-1] - hd * .85; GL_ = 1.95; h1 = HA[-1] + hd * GL_; q_ = GL_ + .85
@@ -396,7 +408,7 @@ def boss_liquidator(m):
         if c == 'death':
             return None
         if c == 'attack':
-            return grip_(ATK, t)
+            return grip_(ATK, pt_(t))
         if c in ('rage', 'cast'):
             b = sn(2 * t); j = math.sin(math.tau * 10 * t); return grip_([(0, V((-1.85, -.72 if c == 'rage' else -.4, 3.0 + .12 * b)), V((-.34 + .02 * j, .1 - .06 * b, 1)), V((1, -.35, 0)))], 0)
         q = grip_([(0, *REST)], 0); r = q[1]
@@ -411,7 +423,7 @@ def boss_liquidator(m):
             return None
         w = seg(t, 0, .27) * (1 - seg(t, .28, .4)); k = seg(t, .28, .4) * (1 - seg(t, .6, 1))
         if c == 'attack':
-            return V((.2 * w + .25 * k, .3 * w - .15 * k, .15 * w - .25 * k)), (0, 0, 10 * w + 14 * k)
+            t = pt_(t); w = seg(t, 0, .27) * (1 - seg(t, .28, .4)); k = seg(t, .28, .4) * (1 - seg(t, .6, 1)); return V((.2 * w + .25 * k, .3 * w - .15 * k, .15 * w - .25 * k)), (0, 0, 10 * w + 14 * k)
         if c == 'cast':
             b = sn(2 * t); return V((-.12, .1, 1.8 + .08 * b)), (0, 4 * sn(t), 14 * sn(t))
         if c == 'rage':
@@ -421,7 +433,8 @@ def boss_liquidator(m):
         if c == 'hit':
             q = bump(t, 0, .24, 1); return V((.1 * q, .1 * q, .1 * q)), (0, 14 * q, 0)
         lk = bump(t, .3, .42, .68); return sway(t) + V((-.04 * lk, 0, .1 * lk)), (5 * sn(2 * t, .5), 4 * math.sin(t * 60) * lk, 5 * sn(t))
-    plant_ik(m, 'armR', 'foreR', 'handR', bend=(-1, .35, -.35), clips=(), move=right); plant_ik(m, 'armL', 'foreL', 'handL', bend=(1, .5, -.55), clips=(), move=left)
+    pt_ = prompt(lambda x: x, .4, .56)
+    plant_ik(m, 'armR', 'foreR', 'handR', bend=(-.55, 1, -.75), clips=(), move=right); plant_ik(m, 'armL', 'foreL', 'handL', bend=(1, .5, -.55), clips=(), move=left)
 
     def wet(t, k=1.0, trail=False):                                        # trail: he is on the move, and it shows on the floor
         out = {'smear': P(loc=(.05 * sn(t, .5), 0, 0), rot=(0, 0, 5 * sn(t, .25)), s=(1 + .06 * sn(2 * t, .3), .95 + .12 * sn(2 * t), 1)) if trail else P(s=(.55, .12, .5))}
@@ -441,12 +454,12 @@ def boss_liquidator(m):
     def idle(t):
         lk = bump(t, .3, .42, .68)                                         # looks at the shop, gives it a little shake
         return merge(nofx, wet(t), patter(t, 10, .3 + .8 * bump(t, .62, .7, .98)), {'body': P(rot=(1.0 * sn(t, .1), 1.6 * sn(t), 0), s=(1 - .012 * sn(2 * t), 1 - .012 * sn(2 * t), 1)), 'waist': P(loc=(0, 0, .03 * sn(2 * t)), rot=(1.5 * sn(2 * t, .1), -1.5 * sn(t, .1), 0)), 'chest': P(rot=(1 + 2 * sn(2 * t, .2), 1.5 * sn(t, .4), 3 * sn(t, .05) + 4 * lk)),
-                                                                             'head': P(rot=(2 * sn(2 * t, .4) + 6 * lk, 3 * sn(t, .2) - 5 * lk, 5 * sn(t, .3) + 18 * lk)), 'eyes': P(s=(1, 1, 1 - .9 * bump(t, .2, .215, .23)))})
+                                                                             'head': P(loc=(-.12 * (1 - lk), -.2, 0), rot=(2 * sn(2 * t, .4) + 6 * lk, 3 * sn(t, .2) - 5 * lk, -20 + 5 * sn(t, .3) + 38 * lk)), 'eyes': P(s=(1, 1, 1 - .9 * bump(t, .2, .215, .23)))})
     m.clip('idle', 3.2, idle, True)
 
     def move(t):                                                           # he does not walk: he is poured
         b = sn(2 * t)
-        return merge(nofx, wet(t, 3, True), patter(t, 6, .5), {'pool': P(s=(.94 + .03 * b, 1.08 - .04 * b, 1.1)), 'body': P(loc=(.05 * sn(t), 0, 0), rot=(9 + 2 * b, 3 * sn(t), 0)), 'waist': P(rot=(4 + 3 * sn(2 * t, .2), 4 * sn(t, .2), 5 * sn(t))), 'chest': P(rot=(-3 + 3 * sn(2 * t, .4), -4 * sn(t, .3), -7 * sn(t, .1))), 'head': P(rot=(-9 - 3 * b, 0, 5 * sn(t, .2)))})
+        return merge(nofx, wet(t, 3, True), patter(t, 6, .5), {'pool': P(s=(.94 + .03 * b, 1.08 - .04 * b, 1.1)), 'body': P(loc=(.05 * sn(t), 0, 0), rot=(9 + 2 * b, 3 * sn(t), 0)), 'waist': P(rot=(4 + 3 * sn(2 * t, .2), 4 * sn(t, .2), 5 * sn(t))), 'chest': P(rot=(-3 + 3 * sn(2 * t, .4), -4 * sn(t, .3), -7 * sn(t, .1))), 'head': P(loc=(-.14, -.22, 0), rot=(-9 - 3 * b, 0, -20 + 5 * sn(t, .2)))})
     m.clip('move', 1.1, move, True)
 
     def attack(t):                                                         # sold. It lands on frame 8 of 20 and stays down for five
@@ -455,7 +468,7 @@ def boss_liquidator(m):
         return merge(wet(t), {'hitfx': P(s=max(.02, (.75 + .45 * seg(t, .4, .5)) * im)), 'shock': P(s=max(.02, fx * (.45 + 1.1 * rp)) if rp < 1 else .02), 'pool': P(s=(1 + .1 * sq_, 1 + .1 * sq_, 1 + .25 * sq_)), 'rip0': P(s=(1 + .4 * sq_, 1 + .4 * sq_, 1 + sq_)),
                               'body': P(loc=(0, .12 * w - .16 * k, -.06 * k), rot=(-6 * w + 9 * k, 0, 0), s=(1 + .09 * sq_, 1 + .09 * sq_, 1 + .04 * w - .09 * sq_)), 'waist': P(loc=(0, 0, .08 * w - .1 * k), rot=(-7 * w + 14 * k, 0, 10 * w - 8 * k)), 'chest': P(rot=(-9 * w + 15 * k + sh, 6 * w - 8 * k, 14 * w - 12 * k)), 'head': P(loc=(.12 * w + .24 * k, 0, 0), rot=(2 * w - 30 * k, 4 * w + 13 * k, -12 * w + 16 * k)), 'jaw': P(rot=(12 * w + 20 * k, 0, 0)), 'eyes': P(s=1 + .15 * (w + k)),
                               **{'clw%d' % i: P(loc=(0, 0, .12 * sq_), rot=(-10 * w + 12 * k, 0, 0)) for i in range(4)}})
-    m.clip('attack', 0.66, attack, False)
+    m.clip('attack', 0.66, prompt(attack, .4, .56), False)
 
     def hit(t):
         k = bump(t, 0, .24, 1); j = math.sin(t * 44) * (1 - t) * k
@@ -476,7 +489,7 @@ def boss_liquidator(m):
     # death: liquidated. He goes down into his own pool, hands and all; the wig floats, the gavel falls, and the little
     # shop lands on its feet with the lights on
     gd = tri((.45, -.85, .16), (.3, .1, -1)) @ B0.inverted()                 # flat out, blade in the air, resting on its striking face
-    tg = {'shop': ((.75, -1.55, .06), (-8, 6, -20), .34, .58, dict(arc=.5, hop=.12)), 'gavel': ((-2.1, .1, .42), gd, .32, .56, dict(arc=.3, hop=.06)), 'waist': ((0, .12, -3.8), (6, 0, 0), .2, .86, dict(hop=0, )), 'head': ((-.15, .15, .3), (-6, 10, 14), .22, .82, dict(hop=.03))}
+    tg = {'shop': ((.75, -1.55, .06), (-8, 6, -20), .34, .58, dict(arc=.5, hop=.12)), 'gavel': ((-2.1, .1, .42), gd, .32, .56, dict(arc=.3, hop=.06, then=(V((-1.75, -.05, .2)), tri((-.5, -.86, .075), (.86, -.5, .2)) @ B0.inverted(), .66, .8))), 'waist': ((0, .12, -3.8), (6, 0, 0), .2, .86, dict(hop=0, )), 'head': ((-.15, .15, .3), (-6, 10, 14), .22, .82, dict(hop=.03))}
 
     def last(t):
         r = seg(t, .02, .16); d = seg(t, .25, .85); sh = math.sin(t * 80) * r * (1 - d)
