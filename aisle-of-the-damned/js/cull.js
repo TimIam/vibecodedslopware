@@ -30,9 +30,9 @@ export function aim(camera, sunDir, shadows, far = 1e9) {
   d.copy(sunDir).transformDirection(V.m); V.dx = -d.x; V.dy = -d.y; V.sy = Math.max(0.04, sunDir.y);      // the way a shadow falls, on the screen
 }
 // can a sphere, or the shadow it throws, be seen?
-function seen(p, r) {
+function seen(p, r, small) {
   if (V.lens) {
-    if (p.distanceTo(V.eye) - r > V.far) return false;
+    const off = p.distanceTo(V.eye) - r; if (off > V.far || small && off > 40 + 20 * r) return false;      // a monster is a dozen pixels by then: a rat at 85 m, a bear at 110, a giant much later
     const s = V.shadows ? Math.min(SHADE, Math.max(0, (p.y + r + 0.5) / V.sy)) : 0, f = V.fall;
     for (let i = 0; i < 5; i++) { const q = frustum.planes[i], n = q.normal, a = n.dot(p) + q.constant; if (Math.max(a, a + n.dot(f) * s) < -r) return false; }      // (the far plane is the haze's)
     return true;
@@ -56,7 +56,7 @@ function update(force) {
     this.matrixWorldNeedsUpdate = false;
     w.p.copy(w.c).applyMatrix4(this.matrixWorld); w.pr = w.r * this.matrixWorld.getMaxScaleOnAxis();
   }
-  const on = !V.on || w.r === Infinity || seen(w.p, w.pr);
+  const on = !V.on || w.r === Infinity || seen(w.p, w.pr, w.small);
   n.visible = on; w.out = !on;
   if (!on) w.stale = w.stale || moved;
   else if (moved) { n.updateMatrixWorld(true); w.stale = false; }
@@ -66,7 +66,7 @@ function update(force) {
 
 // still: nothing inside the model ever moves (a building), so it is looked at again only when the whole of it moves.
 export function watch(g, node, centre, radius, still = false) {
-  g.userData.cull = { node, c: centre, r: radius, p: new THREE.Vector3(), pr: 0, still, out: false, stale: true, a: new Float64Array(10), b: new Float64Array(10), n: -1 };
+  g.userData.cull = { node, c: centre, r: radius, p: new THREE.Vector3(), pr: 0, still, small: /^mon_/.test(g.userData.model), out: false, stale: true, a: new Float64Array(10), b: new Float64Array(10), n: -1 };
   node.traverse(m => { if (m.intersectsFrustum === inShadowPass) m.room = g.userData.cull; });
   g.updateMatrixWorld = update;
 }
@@ -83,6 +83,8 @@ export function reach(im, metres) { im.reach = metres; im.intersectsFrustum = in
 /** How far off a thing at p is, seen from the ground (0 from above). */
 export const farOff = p => (V.on && V.lens ? p.distanceTo(V.eye) : 0);
 export const inWorld = () => V.on;                           // is it the world that is being drawn just now, and not a portrait or the wardrobe?
+/** How often a model needs to move [seconds]: one far off, seen from the ground, takes fewer and longer steps. */
+export const pace = g => { const w = g.userData.cull; if (!w) return 0; if (w.out) return 0.1; const d = V.lens ? w.p.distanceTo(V.eye) : 0; return d > 70 ? 0.09 : d > 38 ? 0.045 : 0; };
 export const isOut = g => g.userData.cull?.out === true;      // was it out of the picture when the last frame was drawn?
 
 export const shadowsOn = () => V.shadows;                    // are there real shadows, or blobs?
