@@ -71,8 +71,9 @@ export function drum(b, x, y, z, s = 1, o = {}) { const c = o.c || C.blue, r = 0
 
 // ------------------------------------------------------------------ what stands in the walls: one bay is 2.5 m long, front at z = 0, back at -1.1
 // steel and wood go into two builders, so a bay is two draws whatever is on it
-export function rackBay(b, w, r, { melt = 0, deep = 1.0, top = 4.4, end = true } = {}) {
-  const X = 1.2, lv = [0.14, 1.52, 2.9], col = [C.wood, C.wood2, '#8a7048', '#6c5a4c'], hot = y => melt ? Math.max(0, 0.62 - y * 0.42) * melt : 0; b.heat = melt ? (x, y) => hot(y) * (0.75 + 0.25 * Math.sin(x * 7)) : null;
+// cool: bent by the heat, but it has gone out
+export function rackBay(b, w, r, { melt = 0, deep = 1.0, top = 4.4, end = true, cool = false } = {}) {
+  const X = 1.2, lv = [0.14, 1.52, 2.9], col = [C.wood, C.wood2, '#8a7048', '#6c5a4c'], hot = y => melt ? Math.max(0, 0.62 - y * 0.42) * melt : 0; b.heat = melt && !cool ? (x, y) => hot(y) * (0.75 + 0.25 * Math.sin(x * 7)) : null;
   const sag = melt ? 0.16 : 0;
   for (const s of end ? [-1, 1] : [1]) { for (const z of [-0.07, -deep]) { b.box(0.1, top, 0.085, s * X, 0, z, { c: C.steel, rz: s * -sag * 0.35, nb: 1 }); b.box(0.2, 0.035, 0.2, s * X, 0, z, { c: C.steelDark, nb: 1 }); } for (let i = 0; i < 4; i++) b.bar([s * X, 0.25 + i, i % 2 ? -0.09 : -deep], [s * X, 1.2 + i, i % 2 ? -deep : -0.09], 0.04, { c: C.steelDark }); b.box(0.13, 0.55, 0.13, s * X, 0, -0.05, { c: C.yellow, nb: 1 }); }
   for (const [i, y] of lv.entries()) {
@@ -95,9 +96,13 @@ export function basaltBay(b, w, r, i = 0) {
   const tone = ['#45434e', '#393843', '#4f4a52', '#33323c'], col = (x, z, R, h, lean) => { const f = 0.5 + r() * 0.35, c = r.pick(tone), a0 = r() * 1.0, rz = (r() - 0.5) * lean, rx = -r() * lean * 0.5; b.at(x, 0, z, 0, () => { b.cyl(R * 1.06, R, h * f, 0, 0, 0, { c, n: 6, a0, flat: true }); b.cyl(R * 0.98, R * 0.9, h * (1 - f), (r() - 0.5) * 0.06, h * f + 0.02, (r() - 0.5) * 0.05, { c, n: 6, a0: a0 + 0.12, flat: true, rx: (r() - 0.5) * 0.1, rz: (r() - 0.5) * 0.12 }); }, rx, rz); };
   for (let k = 0; k < 4; k++) { const R = 0.36 + r() * 0.1; col(-0.96 + k * 0.64, -0.82 - r() * 0.12, R, 3.9 + r() * 0.8, 0.02); }
   let x = -1.24; while (x < 1.12) { const R = 0.14 + r() * r() * 0.4, gap = r() < 0.22 ? 0.3 : 0; x += R * 0.86; if (x > 1.2) break; col(x, -R - 0.05 - r() * 0.22, R, R > 0.36 ? 2.6 + r() * 1.8 : 0.5 + r() * r() * 3.4, R > 0.36 ? 0.05 : 0.16); x += R * 0.86 + gap; }
-  if (i === 1) { w.at(0.35, 1.55, -0.3, 0.2, () => { pallet(w, 0, 0, 0, 0, 1.1, 0.7); crate(w, -0.2, 0.12, 0, 0.62, 0.2); }, 0.2, -0.32); b.bar([-0.9, 0.2, -0.1], [0.1, 1.9, -0.25], 0.09, { c: C.beam, h: 0.13 }); }
-  if (i === 2) { drum(b, -0.5, 0.9, -0.22, 0.95, { c: C.teal, rz: 0.7, rx: 0.2, band: true }); drum(b, 0.62, 0.3, -0.16, 0.95, { c: C.red, rz: -0.9 }); b.bar([0.2, 2.5, -0.1], [1.15, 1.7, -0.35], 0.08, { c: C.steel, h: 0.12 }); }
-  if (i === 3) { for (const [px, l] of [[-0.75, 0.18], [0.5, -0.1]]) { b.box(0.1, 3.7, 0.085, px, 0, -0.1, { c: C.steel, rz: l }); b.box(0.13, 0.5, 0.12, px, 0, -0.09, { c: C.yellow, rz: l }); } b.bar([-0.95, 1.9, -0.1], [0.45, 1.5, -0.1], 0.05, { c: C.beam, h: 0.13 }); crate(w, -0.15, 1.72, -0.28, 0.66, 0.3); carton(w, 0.9, 0, -0.1, 0.4, 0.34, 0.3, 0.4); }
+  // what it swallowed lies where it fell: on the floor, or a third of the way into the rubble. Nothing hangs in the rock
+  const heap = (x, n = 6, S = 1) => { for (let k = 0; k < n; k++) { const s = (0.13 + r() * 0.16) * S, a = r() * 3; b.cyl(s * 1.2, s * 0.6, s * (0.9 + r() * 0.6), x + (r() - 0.5) * 0.9 * S, -0.04, -0.1 - r() * 0.34, { c: r.pick(tone), n: 5, a0: a, flat: true, rx: (r() - 0.5) * 0.5, rz: (r() - 0.5) * 0.5 }); } }, any = () => r.pick([C.teal, C.red, C.blue, C.steel]);
+  if (i === 1) { w.at(0.5, 0.02, -0.16, 0.12, () => pallet(w, 0, 0, 0.45, 0, 1.1, 0.9), -1.16); crate(w, -0.45, 0, -0.34, 0.62, 0.25); carton(w, -0.42, 0.62, -0.34, 0.36, 0.3, 0.32, 0.7); heap(0.55, 5, 0.8); }
+  if (i === 2) { drum(b, -0.55, -0.27, -0.26, 0.95, { c: any(), rz: 0.16, rx: 0.06, band: true }); drum(b, 0.98, 0.25, -0.24, 0.92, { c: any(), rz: Math.PI / 2, ry: 0.16 }); heap(-0.5, 6, 0.8); heap(0.5, 4, 0.6); }
+  if (i === 3) { for (const [px, l] of [[-0.75, 0.18], [0.5, -0.1]]) { b.box(0.1, 3.7, 0.085, px, -0.06, -0.1, { c: C.steel, rz: l }); b.box(0.13, 0.5, 0.12, px, 0, -0.09, { c: C.yellow, rz: l }); } b.bar([-0.95, 1.9, -0.1], [0.45, 1.5, -0.1], 0.05, { c: C.beam, h: 0.13 }); crate(w, -0.12, 0, -0.36, 0.66, 0.3); carton(w, 0.95, 0, -0.18, 0.4, 0.34, 0.3, 0.4); heap(-0.8, 4, 0.7); heap(0.55, 4, 0.7); }
+  if (i === 4) { heap(-0.3, 9, 1.35); heap(0.7, 6, 0.9); }
+  if (i === 5) { b.bar([-0.75, -0.15, -0.02], [0.35, 2.7, -0.5], 0.1, { c: C.beam, h: 0.22 }); b.bar([0.9, -0.1, -0.04], [0.2, 1.7, -0.42], 0.06, { c: C.steel, h: 0.12 }); heap(-0.72, 6, 1); heap(0.85, 5, 0.8); }
 }
 // corrugated siding between two posts, kick plate striped. i 1: a sheet has come off and the fire looks through
 export function panelBay(b, r, i = 0) {
@@ -186,9 +191,18 @@ export function mould(b, r) {
   for (const s of [-1, 1]) { b.cyl(0.07, 0.07, 0.62, s * 1.08, 0.02, 0.8, { c: C.yellow, n: 8 }); b.cyl(0.07, 0.07, 0.62, s * 1.08, 0.02, -0.8, { c: C.yellow, n: 8 }); }
 }
 // racks that went into the moat: two half-melted bays leaning on each other, up to their knees in it (y 0 is the floor)
-export function sunkRacks(b, w, r, i = 0) {
-  b.at(-0.35, -1.55, 0.35, 0.3 * (i - 1), () => rackBay(b, w, r, { melt: 0.62, deep: 0.8, top: 4.1 + i * 0.5 }), 0.1, 0.13 + i * 0.05); if (i !== 1) b.at(1.35, -2.1, 0.55, -0.5, () => rackBay(b, w, r, { melt: 0.62, deep: 0.75, top: 3.8 }), 0.2, -0.3);
-  b.heat = (x, y) => Math.max(0, 0.75 - (y + 0.9) * 0.6); for (let k = 0; k < 6; k++) b.cyl(0.24 + r() * 0.24, 0.1, 0.3 + r() * 0.5, -1.2 + k * 0.52, -1.3, (r() - 0.5) * 1.2, { c: '#2c2830', n: 7, flat: true }); b.heat = null;
+export function sunkRacks(b, w, r, i = 0, cool = false) {
+  b.at(-0.35, -1.55, 0.35, 0.3 * (i - 1), () => rackBay(b, w, r, { melt: 0.62, deep: 0.8, top: 4.1 + i * 0.5, cool }), 0.1, 0.13 + i * 0.05); if (i === 2) b.at(1.35, -2.1, 0.55, -0.5, () => rackBay(b, w, r, { melt: 0.62, deep: 0.75, top: 3.8, cool }), 0.2, -0.3);
+  b.heat = (x, y) => Math.max(0, (cool ? 0.12 : 0.6) - (y + 0.9) * 0.6); for (let k = 0; k < 6; k++) b.cyl(0.24 + r() * 0.24, 0.1, 0.3 + r() * 0.5, -1.2 + k * 0.52, -1.3, (r() - 0.5) * 1.2, { c: '#2c2830', n: 7, flat: true }); b.heat = null;
+}
+// the one that went over: a tower of rack, two bays wide and twice as tall as the wall, on its way down along it. Its foot is white-hot
+export function fallenTower(b, w, r) {
+  b.at(-2.6, -2.0, 0.1, 0.1, () => {
+    b.heat = (x, y) => Math.max(0, 0.74 - (y + 0.4) * 0.42); for (const x of [0, 2.5, 5.0]) { for (const z of [0, -0.95]) b.box(0.15, 8.6, 0.13, x, 0, z, { c: C.steel, nb: 1 }); for (let i = 0; i < 6; i++) b.bar([x, 0.4 + i * 1.35, i % 2 ? 0 : -0.95], [x, 1.7 + i * 1.35, i % 2 ? -0.95 : 0], 0.05, { c: C.steelDark }); }
+    for (let k = 1; k < 6; k++) for (const x of [1.25, 3.75]) { if (k === 4 && x > 2) continue; const y = k * 1.55, dip = (r() - 0.5) * 0.3; for (const z of [0.02, -0.97]) b.bar([x - 1.25, y + dip, z], [x + 1.25, y - dip, z], 0.06, { c: C.beam, h: 0.16 });
+      for (const s of [-0.6, 0.55]) { if (r() < 0.36) continue; w.at(x + s, y + 0.1, -0.48, 0, () => { pallet(w, 0, 0, 0, 0, 1.0, 0.86); if (r() < 0.6) crate(w, 0, 0.12, 0, 0.8, 0, { h: 0.72, c: r.pick([C.wood, C.wood2, '#6c5a4c']) }); else for (let q = 0; q < 3; q++) carton(w, (q - 1) * 0.32, 0.12, 0, 0.3, 0.36, 0.7); }); } }
+    b.box(0.5, 1.0, 0.03, 2.5, 6.4, 0.08, { c: C.yellow }); b.box(0.34, 0.12, 0.035, 2.5, 6.8, 0.08, { c: C.black }); b.heat = null;
+  }, 0.10, -0.46);
 }
 // what the roof left on top of the walls: bent sheets, a truss, a fan, a pallet that was never missed
 export function roofBits(b, r, i = 0) {
@@ -260,11 +274,28 @@ export function pyre(b, w, r) {
   for (let i = 0; i < 7; i++) { const a = i / 7 * TAU + r() * 0.3, R = 0.98; w.at(Math.cos(a) * R, 0.62, Math.sin(a) * R, Math.atan2(-Math.cos(a), -Math.sin(a)), () => { for (let k = 0; k < 3; k++) w.box(0.15, 1.7, 0.035, (k - 1) * 0.24, -0.72, 0, { c: k % 2 ? C.wood : C.wood2, nb: 1 }); for (const y of [-0.5, 0.4]) w.box(0.72, 0.1, 0.05, 0, y, -0.03, { c: C.wood2 }); }, 0.42 + r() * 0.12, (r() - 0.5) * 0.2); }
   crate(w, 0.1, 0.72, 0, 0.6, 0.6); for (let i = 0; i < 8; i++) { const a = r() * TAU; b.cyl(0.13, 0.05, 0.16, Math.cos(a) * 1.0, -0.02, Math.sin(a) * 1.0, { c: '#3a3036', n: 5, flat: true, e: 0.25 + r() * 0.35 }); } b.cyl(1.2, 1.15, 0.03, 0, 0, 0, { c: '#1c181c', n: 18, e: 0.12 });
 }
-// a smaller furnace that is still learning the trade
+// a smaller furnace that is still learning the trade. Fire shows all the way round it (seams, a hot band, vents, a red flue): from
+// whichever side one comes, it is the light of its room
 export function kiln(b, r) {
-  b.box(1.9, 0.22, 1.7, 0, 0, 0, { c: C.steelDark, bevel: 0.05 }); b.cyl(0.92, 0.98, 0.9, 0, 0.2, 0, { c: '#4f5866', n: 18 }); b.cyl(0.98, 0.62, 0.95, 0, 1.1, 0, { c: '#59616e', n: 18 }); b.cyl(0.62, 0.3, 0.3, 0, 2.05, 0, { c: '#454b57', n: 18 }); b.cyl(0.24, 0.24, 1.0, 0, 2.3, 0, { c: '#6c3e2a', n: 12 }); b.ring(0.27, 0.12, 0.1, 0, 3.25, 0, { c: C.steelDark, n: 12, e: 0.35 }); b.cyl(0.42, 0.06, 0.2, 0, 3.42, 0, { c: C.steelDark, n: 12, foot: true });
-  for (const y of [0.32, 1.06, 1.5]) b.ring(y > 1.2 ? 0.86 : 0.98, 0.09, 0.09, 0, y, 0, { c: y > 1 ? '#8a6a3a' : C.steelDark, n: 18 }); for (let i = 0; i < 12; i++) { const a = i / 12 * TAU; b.cyl(0.03, 0.03, 0.06, Math.sin(a) * 1.0, 0.36, Math.cos(a) * 1.0, { c: C.steelLight, n: 5 }); }
-  b.box(1.02, 0.62, 0.2, 0, 0.42, 0.9, { c: '#5b4a46', bevel: 0.1 }); b.box(0.78, 0.42, 0.22, 0, 0.52, 0.92, { c: '#ff9a30', e: 0.9, nb: 1 }); for (let i = 0; i < 4; i++) { b.cyl(0.02, 0.085, 0.17, -0.27 + i * 0.18, 0.77, 1.04, { c: '#3c3a44', n: 4, flat: true }); } b.box(0.95, 0.08, 0.34, 0, 0.4, 1.0, { c: C.steel, bevel: 0.02 });
-  for (const s of [-1, 1]) { b.cyl(0.15, 0.15, 0.1, s * 0.3, 1.36, 0.88, { axis: 'z', c: '#8a6a3a', n: 14, foot: true }); b.cyl(0.115, 0.115, 0.11, s * 0.3, 1.36, 0.89, { axis: 'z', c: '#ffd080', n: 14, e: 0.97 }); b.box(0.05, 0.13, 0.02, s * 0.3, 1.29, 0.95, { c: '#120a0a' }); b.box(0.32, 0.06, 0.12, s * 0.3, 1.53, 0.9, { c: C.steelDark, rz: s * -0.28 }); b.cyl(0.1, 0.1, 0.5, s * 1.0, 0.9, 0.1, { c: C.steel, n: 8, rz: s * 0.5 }); }
-  b.box(0.42, 0.16, 0.03, 0, 1.12, 1.0, { c: C.bone, bevel: 0.01 }); b.box(0.3, 0.04, 0.034, 0, 1.18, 1.0, { c: C.red }); b.at(0.75, 0, 0.75, 0.6, () => { b.box(0.05, 1.3, 0.05, 0, 0.1, 0, { c: C.wood2, rz: 0.25 }); b.box(0.3, 0.36, 0.04, 0.16, 0.05, 0, { c: C.steelLight, rz: 0.25, tx: 0.8 }); });
+  const n = 20, ang = (a, R, y, fn) => b.at(Math.sin(a) * R, y, Math.cos(a) * R, a, fn);
+  b.box(1.95, 0.24, 1.75, 0, 0, 0, { c: '#4a4f5a', bevel: 0.06 }); for (let i = 0; i < 8; i++) b.box(0.14, 0.245, 1.76, -0.84 + i * 0.24, 0, 0, { c: i % 2 ? C.yellow : C.black, nb: 1 });
+  b.cyl(0.95, 1.0, 0.78, 0, 0.24, 0, { c: '#525c6b', n, cap: false }); b.cyl(0.93, 0.93, 0.16, 0, 1.0, 0, { c: '#5a1a08', n, e: 0.62, cap: false }); b.cyl(1.02, 0.66, 0.96, 0, 1.14, 0, { c: '#66707f', n }); b.cyl(0.6, 0.56, 0.1, 0, 2.08, 0, { c: '#5a1a08', n, e: 0.6, cap: false }); b.cyl(0.66, 0.34, 0.32, 0, 2.17, 0, { c: '#4f5663', n });
+  // the flue: red at the root, elbowed into the wall behind it
+  b.heat = (x, y) => Math.max(0, 0.7 - Math.max(0, y - 2.4) * 0.42); b.cyl(0.26, 0.25, 1.25, 0, 2.42, 0, { c: '#7a4028', n: 14 }); b.ring(0.29, 0.12, 0.12, 0, 2.95, 0, { c: C.steelDark, n: 14 }); b.heat = (x, y) => Math.max(0, 0.7 - Math.max(0, y - 2.4) * 0.5); b.cyl(0.25, 0.25, 0.95, 0, 3.6, -0.36, { axis: 'z', c: '#7a4028', n: 14, foot: true }); b.ring(0.3, 0.12, 0.12, 0, 3.6, 0.08, { c: C.steelDark, n: 14, rx: Math.PI / 2 }); b.heat = null; b.ring(0.33, 0.14, 0.14, 0, 3.6, -0.72, { c: C.steelDark, n: 14, rx: Math.PI / 2 });
+  for (const [y, R] of [[0.3, 1.0], [0.94, 1.02], [1.17, 1.04], [2.03, 0.7]]) b.ring(R, 0.1, 0.09, 0, y, 0, { c: '#96743c', n });
+  // plates with fire between them, rivets, and louvred vents
+  for (let i = 0; i < 10; i++) { const a = (i + 0.5) / 10 * TAU; if (Math.cos(a) > 0.8) continue; b.bar([Math.sin(a) * 1.022, 1.2, Math.cos(a) * 1.022], [Math.sin(a) * 0.675, 2.04, Math.cos(a) * 0.675], 0.035, { c: '#5a1a08', e: 0.55 }); ang(a, 0.985, 0.4, () => { b.box(0.34, 0.34, 0.05, 0, 0, 0, { c: '#5a1a08', e: 0.7 }); for (let k = 0; k < 3; k++) b.box(0.38, 0.05, 0.1, 0, 0.04 + k * 0.12, 0.02, { c: '#3c424d', rx: 0.5 }); }); }
+  for (let i = 0; i < 20; i++) { const a = i / 20 * TAU; b.cyl(0.03, 0.03, 0.06, Math.sin(a) * 1.05, 1.25, Math.cos(a) * 1.05, { c: C.steelLight, n: 5 }); }
+  // the mouth: a stone arch, the fire, bars of teeth
+  b.box(1.34, 0.86, 0.26, 0, 0.2, 0.92, { c: '#5b4a46', bevel: 0.12 }); b.box(1.06, 0.6, 0.28, 0, 0.32, 0.94, { c: '#ff9a30', e: 0.84, nb: 1 }); b.box(0.7, 0.3, 0.29, 0, 0.32, 0.942, { c: '#ff9a30', e: 0.94, nb: 1 }); for (let i = 0; i < 5; i++) { b.cyl(0.025, 0.1, 0.26, -0.42 + i * 0.21, 0.67, 1.1, { c: '#2c2a33', n: 4, flat: true }); if (i < 4) b.cyl(0.09, 0.02, 0.2, -0.32 + i * 0.21, 0.31, 1.1, { c: '#2c2a33', n: 4, flat: true }); } b.box(1.3, 0.1, 0.42, 0, 0.22, 1.06, { c: C.steel, bevel: 0.03, e: 0.16 });
+  for (const s of [-1, 1]) { b.cyl(0.19, 0.19, 0.12, s * 0.36, 1.5, 0.86, { axis: 'z', c: '#96743c', n: 14, foot: true }); b.cyl(0.145, 0.145, 0.13, s * 0.36, 1.5, 0.87, { axis: 'z', c: '#ffd080', n: 14, e: 0.93 }); b.box(0.055, 0.16, 0.02, s * 0.36, 1.42, 0.945, { c: '#120a0a' }); b.box(0.4, 0.08, 0.16, s * 0.36, 1.7, 0.88, { c: C.steelDark, rz: s * -0.3 }); b.cyl(0.11, 0.11, 0.6, s * 1.08, 0.9, 0.05, { c: C.steel, n: 9, rz: s * 0.45 }); }
+  b.box(0.5, 0.18, 0.03, 0, 1.08, 1.04, { c: C.bone, bevel: 0.01 }); b.box(0.36, 0.045, 0.034, 0, 1.15, 1.04, { c: C.red }); b.at(0.98, 0, 0.72, 0.6, () => { b.box(0.05, 1.3, 0.05, 0, 0.1, 0, { c: C.wood2, rz: 0.25 }); b.box(0.3, 0.36, 0.04, 0.16, 0.05, 0, { c: C.steelLight, rz: 0.25, tx: 0.8 }); });
 }
+// a floodlight on a mast, for the night shift: two cold lamps (the bulbs are a mesh of their own), its cable, its battery
+export const FLOOD = { y: 2.86, x: 0.36, z: 0.2 };
+export function flood(b) {
+  for (let i = 0; i < 3; i++) { const a = i / 3 * TAU + 0.5; b.bar([Math.sin(a) * 0.42, 0, Math.cos(a) * 0.42], [0, 0.85, 0], 0.05, { c: C.yellow }); } b.cyl(0.05, 0.04, 2.7, 0, 0.1, 0, { c: C.steel, n: 8 }); b.cyl(0.07, 0.07, 0.1, 0, 0.8, 0, { c: C.yellow, n: 8 }); b.box(1.24, 0.07, 0.07, 0, 2.7, 0.02, { c: C.steelDark });
+  for (const s of [-1, 1]) { b.box(0.6, 0.4, 0.17, s * FLOOD.x, FLOOD.y - 0.2, 0.1, { c: '#3d4652', bevel: 0.04, rx: 0.3 }); b.box(0.64, 0.05, 0.24, s * FLOOD.x, FLOOD.y + 0.19, 0.12, { c: C.yellow, rx: 0.3 }); } b.box(0.42, 0.3, 0.28, 0.02, 0, -0.16, { c: C.steelDark, bevel: 0.03 }); b.box(0.2, 0.05, 0.03, 0.02, 0.2, -0.01, { c: '#7fd0ff' });
+}
+// a lamp on a chain, over the bends of the halls
+export function pendant(b) { b.chain(0, 1.25, 0, 0.95, { s: 0.06 }); b.cyl(0.42, 0.1, 0.26, 0, 0.06, 0, { c: '#4a5564', n: 14 }); b.ring(0.42, 0.05, 0.05, 0, 0.04, 0, { c: C.yellow, n: 14 }); for (let i = 0; i < 6; i++) { const a = i / 6 * TAU; b.bar([Math.sin(a) * 0.38, 0.06, Math.cos(a) * 0.38], [Math.sin(a) * 0.12, -0.2, Math.cos(a) * 0.12], 0.02, { c: C.steelDark }); } }
