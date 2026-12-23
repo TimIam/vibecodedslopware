@@ -32,7 +32,7 @@ export const pitAt = (floor, x, z) => sample(floor, floor.pit, x, z);
 export function surfaceAt(floor, x, z) { return floor.surface && sample(floor, floor.surf, x, z) > 0 ? floor.surface.kind : null; }
 /** The way uphill on a field: a unit vector [x, z] pointing away from the nearest wall. */
 export function gradient(floor, f, x, z, e = 0.35) {
-  const gx = sample(floor, f, x + e, z) - sample(floor, f, x - e, z), gz = sample(floor, f, x, z + e) - sample(floor, f, x, z - e), l = Math.hypot(gx, gz);
+  const gx = sample(floor, f, x + e, z) - sample(floor, f, x - e, z), gz = sample(floor, f, x, z + e) - sample(floor, f, x, z - e), l = Math.sqrt(gx * gx + gz * gz);
   return l > 1e-6 && l < 100 ? [gx / l, gz / l] : [0, 0];
 }
 /** The bridge under (x, z), or null: { a, b, w, kind: 'clear' | 'solid' }. */

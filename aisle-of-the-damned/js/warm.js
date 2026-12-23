@@ -26,7 +26,7 @@ const able = () => W.can && W.on();
 export const loads = n => { W.coming += n; };
 export const add = o => { if (W.can) W.list.push(o); };
 export const holding = () => W.hold;
-export function place() { W.list.length = 0; for (const l of W.late) l.o.visible = true; W.late.length = 0; W.seen = new WeakMap(); W.casts.clear(); W.all = W.hold = able(); W.t0 = performance.now(); }
+export function place() { W.list.length = 0; W.mats = null; for (const l of W.late) l.o.visible = true; W.late.length = 0; W.seen = new WeakMap(); W.casts.clear(); W.all = W.hold = able(); W.t0 = performance.now(); }
 
 // what makes three choose another program for the same material
 const kindOf = m => { const g = m.geometry, a = g?.attributes || {}; return (m.isSkinnedMesh ? 1 : 0) | (m.isInstancedMesh ? 2 : 0) | (m.isBatchedMesh ? 4 : 0) | (m.instanceColor ? 8 : 0) | (m.receiveShadow ? 16 : 0) | (a.color ? 32 : 0) | (a.uv ? 64 : 0) | (a.tangent ? 128 : 0) | (g?.morphAttributes?.position ? 256 : 0) | (m._colorsTexture ? 512 : 0) | (a.color?.itemSize === 4 ? 1024 : 0) | (a.normal ? 2048 : 0); };
