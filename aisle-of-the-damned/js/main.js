@@ -102,9 +102,10 @@ RIG.clear = (x0, y0, z0, x1, y1, z1) => {
   const n = Math.max(6, Math.ceil(Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 0.3));
   // the great things of a cave (a throne, a furnace) are walls to a camera as well; the small ones only thin out
   const big = cave ? cave.props.filter(p => p.r >= 1.2 && Math.hypot(p.x - x0, p.z - z0) > p.r && Math.min(Math.hypot(p.x - x0, p.z - z0), Math.hypot(p.x - x1, p.z - z1)) < p.r + 8) : [];
+  const len = Math.hypot(x1 - x0, y1 - y0, z1 - z0), flat = cave?.screens?.filter(p => Math.min(Math.hypot(p.x - x0, p.z - z0), Math.hypot(p.x - x1, p.z - z1)) < 9) || [];      // shelves in rows are, too, but never nearer than over the shoulder
   for (let i = 1; i <= n; i++) {
     const t = i / n, x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t, z = z0 + (z1 - z0) * t;
-    if (cave ? Cave.rockAt(cave, x, z) < 0.35 || Cave.ceilingAt(cave, x, z) - 0.35 < y || big.some(p => y < p.r * 2.4 && Math.hypot(p.x - x, p.z - z) < p.r + 0.3) : y < HOUSE_H && !out(x, z)) return (i - 1) / n;
+    if (cave ? Cave.rockAt(cave, x, z) < 0.35 || Cave.ceilingAt(cave, x, z) - 0.35 < y || big.some(p => y < p.r * 2.4 && Math.hypot(p.x - x, p.z - z) < p.r + 0.3) || (t * len > 2.2 && flat.some(p => { const a = x - p.x, b = z - p.z; return y < p.h && Math.abs(a * p.c - b * p.s) < p.hx + 0.15 && Math.abs(a * p.s + b * p.c) < p.hz + 0.15; })) : y < HOUSE_H && !out(x, z)) return (i - 1) / n;
   }
   return 1;
 };
@@ -133,7 +134,7 @@ const FP = createFpBody({ scene, camera, renderer });      // the hero's own han
 const PORT = createPortraits({ renderer, objOf: id => objs.get('e' + id), soft: !!env.state?.().software });
 const FOLKV = createFolkView({ scene, heightAt: (x, z) => env.heightAt?.(x, z) || 0 });
 const FISHV = createFishingView({ scene, G, camera, env, viewOf: () => (inPlace() ? camera.top - camera.bottom : VIEW / RIG.effective) });
-const JOBSV = createQuestView({ scene, G, spawn, release, camera, mode: () => RIG.mode });
+const JOBSV = createQuestView({ scene, G, spawn, release, camera, mode: () => RIG.mode, sees: (x, z) => env.S.cave?.sees(x, z) ?? true });
 const FISHUI = UIFish.init({ G, UI, project: toScreen, bobber: v => FISHV.bobber(v) });
 const AUD = createAudio({ G, camera, env, Prefs: UI.Prefs, shopToWorld });   // listens to G.fx, the log, the zone and the till (js/audio.js); window.__aud
 UI.Settings.init({ env, rescale: UI.applyScale, feel: o => FX.setFeel(o) });   // settings window: graphics tier, UI size, shake and hit-pause strength, nameplates, keys (js/ui-settings.js)
@@ -458,7 +459,7 @@ function camFollow(dt, snap) {
   if (!G.hero) return;
   const cine = UI.Intro.cam(dt); if (cine) { RIG.follow(dt, { ...cine, flat: true }); return; }   // the opening fly-in (js/ui-intro.js)
   const h = G.hero;
-  camFrame = fightFrame() || (G.mode === 'dungeon' && env.S.cave?.shot) || null;      // (a room may ask to be looked at as you come in)
+  camFrame = (G.mode === 'dungeon' && env.S.cave?.shot) || fightFrame();      // (a room may ask to be looked at as you come in, whoever wakes up in it)
   const shopCam = (G.mode === 'shop' || G.mode === 'visit' || G.mode === 'loft') && ShopView.framing(h, innerWidth / innerHeight, VIEW);   // the shop is framed whole
   if (G.mode === 'dungeon' && env.S.cave) env.S.cave.things = objs;      // (who is about: a look may press their shadows into its snow)
   if (G.mode === 'dungeon' && env.S.cave) for (const o of objs.values()) if (o.userData.ent && o.userData.ent !== h) { const v = env.S.cave.sees(o.position.x, o.position.z); if (o.userData.hid === v) o.visible = v; o.userData.hid = !v; }      // nobody is drawn round a corner
@@ -967,7 +968,7 @@ function drawCompass() {
     else { cx.fillStyle = '#c8e8ff'; cx.font = 'bold 8px sans-serif'; cx.textAlign = 'center'; cx.fillText('body: ' + G.zoneName(bd.zone).replace(/^The /, '').slice(0, 18), 0, R - 14); }
   }
   for (const o of G.otherBodies || []) if (G.mode === 'field' && o.zone === G.zoneId) dot(o.x, o.z, '#ff9a9a', 3);
-  if (G.mode === 'dungeon' && G.floor) { const b = G.floor.rooms.at(-1); if (!G.dungeonCleared) arrow(b.cx, b.cz, '#ff9a40', 'boss'); arrow(G.portal.x, G.portal.z, '#60ffff', 'portal'); if (G.dungeonCleared) arrow(G.inst.exit[0], G.inst.exit[1], '#ffd84a', 'exit'); for (const q of caveMarks().quests) if (!q.done) quest(q); for (const m of caveMarks().mates) dot(m.x, m.z, '#7dffb0', 3); for (const e of G.world.ents) if (e.kind === 'monster' && e.alive) dot(e.x, e.z, e.boss ? '#ffb040' : '#ff4a4a'); for (const g of G.ground) dot(g.x, g.z, D.RARITY[g.item.rarity]?.color || '#fff', 1.5); }
+  if (G.mode === 'dungeon' && G.floor) { const b = G.floor.rooms.at(-1); if (!G.dungeonCleared) arrow(b.cx, b.cz, '#ff9a40', 'boss'); arrow(G.portal.x, G.portal.z, '#60ffff', 'portal'); if (G.dungeonCleared) arrow(G.inst.exit[0], G.inst.exit[1], '#ffd84a', 'exit'); const cm = caveMarks(); for (const q of cm.quests) if (!q.done && Math.hypot(q.x - G.hero.x, q.z - G.hero.z) * scale <= R - 8) quest(q); for (const m of cm.mates) dot(m.x, m.z, '#7dffb0', 3); for (const e of G.world.ents) if (e.kind === 'monster' && e.alive) dot(e.x, e.z, e.boss ? '#ffb040' : '#ff4a4a'); for (const g of G.ground) dot(g.x, g.z, D.RARITY[g.item.rarity]?.color || '#fff', 1.5); }
   const qt = QA.on && !G.pvp?.active && QA.target?.kind !== 'hint' && QA.target;
   if (qt && (G.mode === 'field' || G.mode === 'town')) quest(qt);
   const jt = QA.on && G.mode === 'dungeon' && G.dq.target(); if (jt) quest({ x: jt.gx, z: jt.gz });
@@ -1572,7 +1573,7 @@ const describe = q => { try { return G.describeQuest ? G.describeQuest(q) : ''; 
 const chart = localChart($('#localmap'),CITY);
 const caves = caveMap(), caveEl = $('#cavemap');      // the map of a dungeon (js/ui-cave-map.js) takes the panel over while you are in one
 const caveMarks = () => ({ hero: { x: G.hero.x, z: G.hero.z, a: Math.PI - (G.hero.face || 0) }, portal: [G.portal.x, G.portal.z], exit: G.inst.exit, open: !!G.dungeonCleared, boss: [G.floor.rooms.at(-1).cx, G.floor.rooms.at(-1).cz], chests: G.chests.filter(c => !c.opened),
-  quests: (G.inst.quests || []).filter(q => q.found && q.x != null).map(q => ({ x: q.x, z: q.z, done: q.done })), mates: [...G.world.ents.filter(e => e.kind === 'ally' && e.alive), ...G.others.filter(o => SOC.inGroup(o.id))], foes: G.world.ents.filter(e => e.kind === 'monster' && e.alive && Math.hypot(e.x - G.hero.x, e.z - G.hero.z) < 26) });
+  quests: G.dq.marks(), mates: [...G.world.ents.filter(e => e.kind === 'ally' && e.alive), ...G.others.filter(o => SOC.inGroup(o.id))], foes: G.world.ents.filter(e => e.kind === 'monster' && e.alive && Math.hypot(e.x - G.hero.x, e.z - G.hero.z) < 26) });
 let localOpen = false;
 function showMap(local) {
   localOpen = local && !!G.survey;

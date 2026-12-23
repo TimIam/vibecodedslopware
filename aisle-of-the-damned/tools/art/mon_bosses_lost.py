@@ -5,6 +5,7 @@ from monlib_b import *
 from monlib_b import _wm, _eul, _frame, _resample
 from monlib import _rotm, _align, GLOW_BASE
 from monlib_d import FONT, scatter2
+from monlib_c import smooth
 
 FONT = dict(FONT, **{'2': [(0, 1.5, 1, 1.5), (1, 1.5, 1, .8), (1, .8, 0, .7), (0, .7, 0, 0), (0, 0, 1, 0)], '?': [(0, 1.5, 1, 1.5), (1, 1.5, 1, .8), (1, .8, .5, .7), (.5, .7, .5, .45), (.5, .1, .5, 0)]})
 CREAM = C('#f6ecd4'); INK = C('#241c2c'); MANILA = C('#f0cd85')
@@ -64,7 +65,7 @@ def spine(pts, rad, sub=16):
     return at, tot
 
 
-def knit(m, pts, rad, wales, rows, colf, wf, mat='srfw_cloth', x0=(1, 0, 0), relief=0.02, shape=None, open0=None, vee=0.36, sub=16, gap=None, press=(), round_=()):
+def knit(m, pts, rad, wales, rows, colf, wf, mat='srfw_cloth', x0=(1, 0, 0), relief=0.02, shape=None, open0=None, vee=0.36, sub=16, gap=None, press=(), round_=(), level=False):
     """A knitted tube along pts: every row of stitches is two rings of the mesh and every wale two columns, so the stripes
     fall on rows and the V of the stitch shows in the shape and in the paint. colf(row, s, a) -> colour, wf(s) -> weights,
     shape(s, a, x, y) -> (x, y) bends the section. Angle 90 is the side T x X: the back of an upright sock, the top of a
@@ -72,10 +73,11 @@ def knit(m, pts, rad, wales, rows, colf, wf, mat='srfw_cloth', x0=(1, 0, 0), rel
     gap(ring, column, s, a) -> True leaves that bit of wool out (ladders, holes). press = [(centre, direction, radius, depth)]:
     the wool is pushed flat to depth behind something sewn on there, and shaded round it. round_ = [(s, a, rs, ra)]: holes that
     gap() makes; the stitches round them are drawn onto the ellipse, so a hole has a round edge and not the steps of the mesh."""
+    # level: every ring is measured from x0 afresh, so a crooked line does not slowly turn the pattern round the tube
     at, tot = spine(pts, rad, sub); n = 2 * wales; NR = 2 * rows + 1; h = tot / rows; mean = sum(at(tot * i / 40)[1] for i in range(41)) / 41
     v, f, vc, w = [], [], [], []; X = V(x0); XS, off = [], set()
     for j in range(NR):
-        s = j / (NR - 1); row = min(rows - 1, j // 2); c, r, T = at(s * tot); X = (X - T * X.dot(T)).normalized(); Y = T.cross(X); crest = j % 2; XS.append(X)
+        s = j / (NR - 1); row = min(rows - 1, j // 2); c, r, T = at(s * tot); X = V(x0) if level else X; X = (X - T * X.dot(T)).normalized(); Y = T.cross(X); crest = j % 2; XS.append(X)
         fade = min(1.0, r / (mean * 0.5)); ww = wf(s)
         for k in range(n):
             a = math.tau * k / n; odd = k % 2; rr = r + relief * fade * (1.0 if crest and not odd else -0.55 if odd else -0.25)
@@ -117,9 +119,9 @@ def knit(m, pts, rad, wales, rows, colf, wf, mat='srfw_cloth', x0=(1, 0, 0), rel
     return pc
 
 
-def ghostly(path, prefix, full, col):
+def ghostly(path, prefix, full, col, hot=None):
     """Make the parts whose material starts with prefix see-through in the finished file: how brightly a vertex was painted
-    (against full) becomes its alpha, the paint itself becomes col. Three draws a VEC4 COLOR_0 on a BLEND material that way."""
+    (against full) becomes its alpha, the paint itself becomes col; paint brighter than full runs from col to hot. Three draws a VEC4 COLOR_0 on a BLEND material that way."""
     data = open(path, 'rb').read(); jl = struct.unpack_from('<I', data, 12)[0]; js = json.loads(data[20:20 + jl]); bl = struct.unpack_from('<I', data, 20 + jl)[0]; out = bytearray(data[28 + jl:28 + jl + bl])
     for me in js['meshes']:
         for p in me['primitives']:
@@ -128,11 +130,38 @@ def ghostly(path, prefix, full, col):
                 continue
             a = js['accessors'][p['attributes']['COLOR_0']]; bv = js['bufferViews'][a['bufferView']]
             c = np.frombuffer(bytes(out), '<f4', a['count'] * 3, bv.get('byteOffset', 0) + a.get('byteOffset', 0)).reshape(-1, 3); q = np.zeros((len(c), 4), '<f4'); al = np.clip(c.max(1) / full, 0, 1); q[:, :3] = np.array(col) * GLOW_BASE['lamp']; q[:, 3] = al
+            if hot:
+                k = np.clip((c.max(1) / full - 1) / 0.42, 0, 1)[:, None]; q[:, :3] = q[:, :3] * (1 - k) + np.array(hot, '<f4') * k
             while len(out) % 4:
                 out.append(0)
             js['bufferViews'].append(dict(buffer=0, byteOffset=len(out), byteLength=q.nbytes)); out += q.tobytes()
             js['accessors'].append(dict(bufferView=len(js['bufferViews']) - 1, componentType=5126, count=len(q), type='VEC4')); p['attributes']['COLOR_0'] = len(js['accessors']) - 1; mt['alphaMode'] = 'BLEND'
     js['buffers'][0]['byteLength'] = len(out); jb = json.dumps(js, separators=(',', ':')).encode(); jb += b' ' * (-len(jb) % 4)
+    with open(path, 'wb') as f:
+        f.write(struct.pack('<III', 0x46546C67, 2, 28 + len(jb) + len(out)) + struct.pack('<II', len(jb), 0x4E4F534A) + jb + struct.pack('<II', len(out), 0x004E4942) + bytes(out))
+
+
+def spectral(path, prefix, pals):
+    """The see-through parts, coloured by hand: a vertex painted (p, alpha, palette) takes its colour from pals[palette], a list of
+    colours p runs through, and is as solid as alpha says. The material is unlit, so what is painted is what is seen."""
+    data = open(path, 'rb').read(); jl = struct.unpack_from('<I', data, 12)[0]; js = json.loads(data[20:20 + jl]); bl = struct.unpack_from('<I', data, 20 + jl)[0]; out = bytearray(data[28 + jl:28 + jl + bl])
+    for me in js['meshes']:
+        for p in me['primitives']:
+            mt = js['materials'][p['material']]
+            if not mt['name'].startswith(prefix):
+                continue
+            a = js['accessors'][p['attributes']['COLOR_0']]; bv = js['bufferViews'][a['bufferView']]
+            c = np.frombuffer(bytes(out), '<f4', a['count'] * 3, bv.get('byteOffset', 0) + a.get('byteOffset', 0)).reshape(-1, 3) / GLOW_BASE['lamp']; q = np.zeros((len(c), 4), '<f4'); q[:, 3] = np.clip(c[:, 1], 0, 1); k = np.rint(c[:, 2] * (len(pals) - 1)).astype(int)
+            for i, pal in enumerate(pals):
+                h = np.clip(c[:, 0], 0, 1) * (len(pal) - 1)
+                for ch in range(3):
+                    q[:, ch] = np.where(k == i, np.interp(h, range(len(pal)), [x[ch] for x in pal]), q[:, ch])
+            while len(out) % 4:
+                out.append(0)
+            js['bufferViews'].append(dict(buffer=0, byteOffset=len(out), byteLength=q.nbytes)); out += q.tobytes()
+            js['accessors'].append(dict(bufferView=len(js['bufferViews']) - 1, componentType=5126, count=len(q), type='VEC4')); p['attributes']['COLOR_0'] = len(js['accessors']) - 1
+            mt['alphaMode'] = 'BLEND'; mt['extensions'] = {'KHR_materials_unlit': {}}; mt.pop('emissiveFactor', None)
+    js['extensionsUsed'] = sorted(set(js.get('extensionsUsed', [])) | {'KHR_materials_unlit'}); js['buffers'][0]['byteLength'] = len(out); jb = json.dumps(js, separators=(',', ':')).encode(); jb += b' ' * (-len(jb) % 4)
     with open(path, 'wb') as f:
         f.write(struct.pack('<III', 0x46546C67, 2, 28 + len(jb) + len(out)) + struct.pack('<II', len(jb), 0x4E4F534A) + jb + struct.pack('<II', len(out), 0x004E4942) + bytes(out))
 
@@ -211,14 +240,14 @@ def check(m, grips, soles, speed, floor=0.035):
             q = posed(c, i, n)
             for a, b_, x in grips:
                 worst[c] = max(worst.get(c, 0), (at_(q, a, x) - at_(q, b_, x)).length)
-    dur = m.clips['move'][0]; n = _clip_frames(dur, 30); slip = {}; lows = {}
+    dur = m.clips['move'][0]; n = _clip_frames(dur, 30); slip = {}; lows = {}; down = {}
     for b_, pts in soles.items():
         w = [[at_(posed('move', i, n), b_, x) for x in pts] for i in range(n)]; run = 0; most = 0; lows[b_] = min(p.z for r_ in w for p in r_)
         for i in range(1, n):
             k = min(range(len(pts)), key=lambda k: w[i][k].z + w[i - 1][k].z); a, c = w[i - 1][k], w[i][k]
             run = run + math.hypot(c.x - a.x, c.y - a.y - speed * dur / (n - 1)) if max(a.z, c.z) < floor else 0; most = max(most, run)
-        slip[b_] = most
-    print('MON check %s  grip %s  slip per step %s  lowest %s' % (m.name, {k: round(v, 3) for k, v in worst.items()}, {k: round(v, 3) for k, v in slip.items()}, {k: round(v, 3) for k, v in lows.items()}))
+        slip[b_] = most; down[b_] = sum(min(p.z for p in r_) < floor for r_ in w)
+    print('MON check %s  grip %s  slip per step %s  lowest %s  frames down %s of %d' % (m.name, {k: round(v, 3) for k, v in worst.items()}, {k: round(v, 3) for k, v in slip.items()}, {k: round(v, 3) for k, v in lows.items()}, down, n))
     if max(list(worst.values()) + [0]) > 0.08 or max(slip.values()) > 0.10:
         raise RuntimeError(m.name + ': something came apart or a foot slides, see the line above')
 
@@ -229,24 +258,26 @@ def check(m, grips, soles, speed, floor=0.035):
 # matched. Below that it is coming undone: ladders, dropped stitches, moth holes, and through them the cold light it is
 # made of now, which carries on below the hem where there is no sock left. The mouth has nothing in it but dark, and far
 # back in the dark there are two eyes. The strays that circle it are all singles too.
-@model('boss_odd_sock', tris=28000, size=5.0)
+@model('boss_odd_sock', tris=28400, size=5.0)
 def boss_odd_sock(m):
     b(m)
     ROSE = C('#c93f62'); ROSED = C('#7a2140'); WOOL = C('#eadfc8'); TEAL = C('#23908f'); MUST = C('#e0a63a'); NAVY = C('#34448f'); LILAC = C('#a884dc'); DARK = C('#0b0612'); GHOST = C('#66f0ff'); PINK = C('#f293a8'); COLD = C('#5a6f98'); COLDD = C('#35426a'); VEIL = C('#38c3de'); GRIME = C('#4c3f52'); RIM = C('#1f8ea6')
     m.alias = {'srfw_canvas': 'srfw_cloth', 'srfw_paper': 'srfw_cloth'}
     m.ao = 0.5; m.cool = 0.14; up = 0.40; O = lambda x, y, z: V((x, y, z + up - 0.26 * min(1, max(0, (z - 0.72) / 1.6))))                     # (squat enough to look you in the eye)
     # ---- the line it follows: up out of the hem, over the heel, forward to a short toe
-    pts = [O(0, 0.10, 0.28), O(0, 0.18, 0.72), O(0, 0.32, 1.30), O(0, 0.46, 1.90), O(0, 0.50, 2.40), O(0, 0.28, 2.88), O(0, -0.22, 3.12), O(0, -0.72, 3.10), O(0, -1.08, 2.94), O(0, -1.32, 2.72), O(0, -1.41, 2.61)]
+    pts = [O(0.05, 0.10, 0.28), O(-0.05, 0.16, 0.72), O(-0.17, 0.32, 1.30), O(-0.12, 0.50, 1.90), O(0.03, 0.52, 2.40), O(0, 0.28, 2.88), O(0, -0.22, 3.12), O(0, -0.72, 3.10), O(0, -1.08, 2.94), O(0, -1.32, 2.72), O(0, -1.41, 2.61)]
     rr = [1.02, 0.90, 0.74, 0.70, 0.72, 0.80, 0.86, 0.84, 0.68, 0.40, 0.06]
     KN = ((0.760, 54, 0.36, 0.046, 0.42), (0.772, 126, 0.28, 0.042, 0.36))                               # the knuckles: s, angle, height, spread
-    wales, rows = 26, 42; BW = chainw([(0.0, 'hem'), (0.08, 'hem'), (0.22, 'cuff'), (0.35, 'body'), (0.46, 'chest'), (0.56, 'neck'), (0.66, 'head')])
+    LIP = 0.42; wales, rows = 23, 42; BW = chainw([(0.0, 'hem'), (0.08, 'hem'), (0.22, 'cuff'), (0.35, 'body'), (0.46, 'chest'), (0.56, 'neck'), (0.66, 'head')])
     ss = lambda x, a, b_: float(sstep(np.array([x]), a, b_)[0])
 
     def shape(s, a, x, y):
         k = ss(s, 0.60, 0.70); hb = math.exp(-((s - 0.565) / 0.055) ** 2) * max(0.0, math.sin(a)) ** 1.6     # the heel at the back of the head
         y += 0.24 * hb
+        sag = sum(math.exp(-((s - s0) / 0.014) ** 2) * h for s0, h in ((0.262, 0.7), (0.325, 1.0), (0.392, 0.8))) * (0.30 + 0.70 * max(0.0, math.sin(a))); x *= 1 + 0.17 * sag; y *= 1 + 0.17 * sag     # it has slid down in rolls, the way they do
         if y < 0:
             y *= 1 - 0.82 * k
+        y -= LIP * ss(s, 0.60, 0.76) * (1 - ss(s, 0.82, 0.965)) * abs(math.cos(a)) ** 3 * (1 - ss(math.sin(a), -0.05, 0.65))                       # jowls: the upper lip hangs, so the mouth shuts along its whole side
         x *= 1 + 0.12 * k + 0.05 * hb
         for s0, a0, h, ws, wa in KN:
             d = math.remainder(a - rad(a0), math.tau); g = h * math.exp(-((s - s0) / ws) ** 2 - (d / wa) ** 2); x += g * math.cos(a) * 0.7; y += g * math.sin(a)
@@ -255,15 +286,15 @@ def boss_odd_sock(m):
 
     def surf(s, a):                                                                                     # a point of the wool and which way it faces
         def q(s, a):
-            c, r, T_ = at(s * tot); X = V((1, 0, 0)); Y = T_.cross(X); x, y = shape(s, a, r * math.cos(a), r * math.sin(a)); return c + X * x + Y * y
+            c, r, T_ = at(s * tot); X = (V((1, 0, 0)) - T_ * T_.x).normalized(); Y = T_.cross(X); x, y = shape(s, a, r * math.cos(a), r * math.sin(a)); return c + X * x + Y * y
         p = q(s, a); n = (q(s, a + 0.06) - q(s, a - 0.06)).cross(q(s + 0.012, a) - q(s - 0.012, a)).normalized(); c = at(s * tot)[0]
         return p, n if n.dot(p - c) > 0 else -n
     # ---- where the buttons sit: on the front of each knuckle, looking at you
     p0, n0 = surf(0.838, rad(52)); p1, n1 = surf(0.846, rad(130)); d0 = (n0 * 0.40 + V((0.12, -0.95, 0.16))).normalized(); d1 = (n1 * 0.40 + V((-0.18, -0.95, 0.12))).normalized()
     e0 = p0 + d0 * 0.16; e1 = p1 + d1 * 0.15; R0, R1 = 0.47, 0.35
     # ---- skeleton
-    m.bone('body', O(0, 0.38, 1.65)); m.bone('cuff', O(0, 0.32, 1.35), 'body'); m.bone('hem', O(0, 0.2, 0.75), 'cuff'); m.bone('chest', O(0, 0.48, 2.2), 'body'); m.bone('neck', O(0, 0.42, 2.64), 'chest'); m.bone('head', O(0, 0.12, 2.96), 'neck'); m.bone('jaw', O(0, 0.02, 2.62), 'head')
-    m.bone('btnL', e0, 'head'); m.bone('btnR', e1 + V((0, 0, R1 * 0.8)), 'head'); m.bone('brL', e0 + V((0, 0, R0 * 1.2)), 'head'); m.bone('brR', e1 + V((0, 0, R1 * 1.2)), 'head'); m.bone('tag', O(0.40, -0.30, 1.72), 'body')
+    m.bone('body', O(0, 0.38, 1.65)); m.bone('cuff', O(0, 0.32, 1.35), 'body'); m.bone('hem', O(0, 0.2, 0.75), 'cuff'); m.bone('chest', O(0, 0.48, 2.2), 'body'); m.bone('neck', O(0, 0.42, 2.64), 'chest'); m.bone('head', O(0, 0.12, 2.96), 'neck'); m.bone('jaw', O(0, 0.02, 2.62), 'head'); m.bone('tongue', O(0, -0.10, 2.36), 'jaw'); m.bone('thing', O(0, -0.30, 2.50), 'head'); m.bone('label', O(0.03, 1.22, 2.30), 'chest')
+    m.bone('btnL', e0, 'head'); m.bone('btnR', e1 + V((0, 0, R1 * 0.8)), 'head'); m.bone('brL', e0 + V((0, 0, R0 * 1.2)), 'head'); m.bone('brR', e1 + V((0, 0, R1 * 1.2)), 'head'); m.bone('tag', O(0.40, -0.42, 1.72), 'body')
     pk, pn = surf(0.60, rad(74)); m.bone('peg', pk, 'head')
     SH = {'L': O(0.54, 0.42, 2.34), 'R': O(-0.54, 0.42, 2.26)}; EL = {'L': O(1.34, 0.16, 2.02), 'R': O(-1.28, 0.2, 1.78)}; WR = {'L': O(1.72, -0.52, 2.44), 'R': O(-1.62, -0.42, 1.66)}
     HD = {'L': O(1.64, -1.35, 2.68), 'R': O(-1.52, -1.28, 1.80)}
@@ -276,7 +307,7 @@ def boss_odd_sock(m):
 
     # ---- the sock itself
     rnd = random.Random(4); n_ = 2 * wales
-    LAD = [(3, 0.27), (15, 0.34), (24, 0.18), (29, 0.30), (41, 0.36), (48, 0.20)]                      # ladders: column, how far up they have run
+    LAD = [(3, 0.25), (19, 0.31), (27, 0.27), (38, 0.34), (44, 0.19)]                      # ladders: column, how far up they have run
     HOL = [(0.150, 256, 0.030, 13), (0.105, 312, 0.022, 9), (0.160, 80, 0.034, 15), (0.200, 335, 0.018, 7), (0.10, 160, 0.03, 12),
            (0.335, 345, 0.020, 8), (0.350, 200, 0.016, 6), (0.445, 70, 0.018, 7), (0.40, 118, 0.014, 6)]                      # what the moths had
 
@@ -309,17 +340,24 @@ def boss_odd_sock(m):
             c = TEAL if s > 0.905 else dark(TEAL, 0.6)
         if 0.425 < s <= 0.64 and sa < -0.30 or 0.30 < s <= 0.43 and sa < -0.62:
             return DARK                                                                                 # down the throat
-        if s > 0.625 and sa < -0.12:                                                                   # the roof of the mouth: a lip, a cold rim, then nothing
-            return mix(PINK, ROSED, 0.40) if sa > -0.42 else mix(DARK, RIM, 0.42) if sa > -0.60 else DARK
+        if s > 0.625 and sa < -0.24:                                                                   # the roof of the mouth: a lip, a cold rim, then nothing
+            return mix(PINK, ROSED, 0.40) if sa > -0.56 else mix(DARK, RIM, 0.42) if sa > -0.72 else DARK
         c = mix(c, GRIME, 0.42 * max(math.exp(-((s - 0.50) / 0.05) ** 2) * (0.35 + 0.65 * max(0, -sa)), 0.8 * math.exp(-((s - 0.40) / 0.03) ** 2) * 0.6, 0.7 * worn(s, a)))
         g = max(0, 1 - s / 0.34)
         return mix(c, mix(COLD, COLDD, min(1, g * 1.5 - 0.3) if g > 0.2 else 0), min(0.92, 1.45 * g))
-    pc = knit(m, pts, rr, wales, rows, scol, BW, relief=0.034, shape=shape, gap=gap, press=((e0, d0, R0, 0.09), (e1, d1, R1, 0.08)), round_=[(a, rad(b_), c, rad(d)) for a, b_, c, d in HOL])
-    for i, (hs, ha, rs, ra) in enumerate(HOL):                                                            # what is left round a moth hole: a frayed dark roll of wool
-        ring = []
-        for k in range(8):
-            t = math.tau * k / 8; q = 1.0 + (0.10 if k % 2 else -0.06); p, n = surf(hs + rs * q * math.sin(t), rad(ha + ra * q * math.cos(t))); ring.append(p + n * (0.008 + 0.014 * (k % 3 == 0)))
-        pc = m.rope(ring + ring[:1], [0.030 - 0.010 * (k % 3 == 1) for k in range(9)], mix(GRIME, INK, 0.45), 'cuff', n=3, sub=1); pc['w'] = [BW(hs)] * len(pc['v'])
+    pc = knit(m, pts, rr, wales, rows, scol, BW, relief=0.034, shape=shape, gap=gap, press=((e0, d0, R0, 0.09), (e1, d1, R1, 0.08)), round_=[(a, rad(b_), c, rad(d)) for a, b_, c, d in HOL], level=True)
+    for i, (hs, ha, rs, ra) in enumerate(HOL):                                                            # what is left round a moth hole: a frayed dark roll of wool with ends hanging out, the light coming round the edge from inside
+        big = rs > 0.021; nr = 14 if big else 12; ring = []; hp = lambda q, t, o: (lambda s_: s_[0] + s_[1] * o)(surf(hs + rs * q * math.sin(t), rad(ha + ra * q * math.cos(t))))
+        for k in range(nr):
+            t = math.tau * (k + 0.25 * math.sin(k * 2.7 + i)) / nr; q = 1.02 + 0.075 * math.sin(k * 1.9 + i * 1.3) + 0.045 * math.sin(k * 4.1 + i); ring.append(hp(q, t, 0.010 + 0.010 * math.sin(k * 2.3)))
+        pc = m.rope(ring + ring[:1], [0.027 + 0.007 * math.sin(k * 2.9 + i) for k in range(nr)] + [0.027 + 0.007 * math.sin(i)], mix(GRIME, INK, 0.45), 'cuff', n=4 if big else 3, sub=1); pc['w'] = [BW(hs)] * len(pc['v'])
+        for k in range(4 if big else 3):                                                                # loose ends
+            t = math.tau * (0.13 + 0.27 * k + 0.07 * math.sin(i * 3 + k)); L = 0.5 + 0.35 * math.sin(k * 2.1 + i); g = V((0, 0, -0.06 - 0.05 * L)); pc = m.tube([hp(1.0, t, 0.015), hp(1.0 - 0.30 * L, t + 0.25, 0.05), hp(1.0 - 0.42 * L, t + 0.35, 0.05) + g], [0.013, 0.011, 0.004], mix((COLD, WOOL, ROSE)[k % 3], GRIME, 0.35), 'cuff', fuse=None, mat='srfw_cloth', n=3, sub=1); pc['w'] = [BW(hs)] * len(pc['v'])
+        v, vc = [], []
+        for q, o, p_, al in ((0.99, -0.015, 1.0, 0.85), (0.80, -0.045, 0.62, 0.55), (0.45, -0.070, 0.15, 0.0)):
+            for k in range(nr):
+                t = math.tau * k / nr; v.append(hp(q, t, o)); vc.append((p_, al * (0.75 + 0.25 * math.sin(t * 2 + i)), 0.0))
+        raw(m, v, [(j * nr + k, j * nr + (k + 1) % nr, (j + 1) * nr + (k + 1) % nr, (j + 1) * nr + k) for j in range(2) for k in range(nr)], VEIL, 'cuff', 'lamp', 180, vc=vc, w=[BW(hs)] * len(v))
     # lower jaw: longer than the snout and hanging, so the dark in it shows from above too
     jp = [O(0, 0.32, 2.44), O(0, -0.12, 2.40), O(0, -0.66, 2.20), O(0, -1.16, 1.93), O(0, -1.50, 1.74), O(0, -1.62, 1.67)]
     JW = chainw([(0.0, 'neck'), (0.08, 'neck'), (0.30, 'jaw')])
@@ -333,29 +371,51 @@ def boss_odd_sock(m):
             return mix(PINK, ROSED, 0.40) if sa < 0.42 else mix(DARK, RIM, 0.42) if sa < 0.60 else DARK
         c = (TEAL if row > 13 else dark(TEAL, 0.6)) if row > 12 else ROSE if row % 6 < 3 else WOOL
         return mix(c, GRIME, 0.5 * max(0, 1 - s / 0.4) + 0.12)
-    knit(m, jp, [0.62, 0.74, 0.78, 0.70, 0.42, 0.05], 20, 17, jcol, JW, relief=0.03, shape=jshape)
+    JR = [0.62, 0.74, 0.78, 0.70, 0.42, 0.05]; knit(m, jp, JR, 16, 17, jcol, JW, relief=0.03, shape=jshape)
+    # the corners of the mouth: a knitted gusset, held by the head along the top and by the jaw along the bottom. It stretches when the mouth
+    # is open and folds between the lips when it shuts, so there is never a hole behind them
+    jat, jtot = spine(jp, JR)
+
+    def jsurf(s, a):
+        c, r, T_ = jat(s * jtot); X = V((1, 0, 0)); Y = T_.cross(X); x, y = jshape(s, a, r * math.cos(a), r * math.sin(a)); return c + X * x + Y * y
+    NC, NR_ = 12, 8
+    for sx in (1, -1):
+        v, vc, w = [], [], []; aa = lambda d: rad(d) if sx > 0 else math.pi - rad(d)
+        for i in range(NC + 1):
+            for j in range(NR_ + 1):
+                q = j / NR_; t = (i / NC) * (1 - 0.32 * 4 * q * (1 - q)); s0 = 0.555 + 0.345 * t; s1 = 0.07 + 0.74 * t; p0_, p1_ = surf(s0, aa(-7))[0], jsurf(s1, aa(16)); p = p0_.lerp(p1_, q)
+                p += V((sx * (0.018 + 0.05 * math.sin(math.pi * q) * (1 - 0.5 * t) + (0.022 if (i + j) % 2 else -0.012) * min(1, 4 * q * (1 - q) + 0.2)), 0, 0)); v.append(p)
+                c = ROSE if (int(s0 * rows) + 1) % 6 < 3 else WOOL; c = mix(c, ROSE if int(s1 * 17) % 6 < 3 else WOOL, ease((q - 0.3) / 0.4)); c = mix(c, GRIME, 0.20 + 0.45 * math.sin(math.pi * q)); c = mix(c, ROSED, 0.75 * ease((i / NC - 0.80) / 0.2))
+                vc.append(tuple(min(1, x * (1.10 if (i + j) % 2 else 0.80)) for x in c)); a_, b_ = BW(s0), JW(s1); d_ = {}
+                for k_, x in list(a_.items()) + [(k_, -x) for k_, x in b_.items()]:
+                    d_[k_] = d_.get(k_, 0) + (x * (1 - q) if x > 0 else -x * q)
+                w.append({k_: x for k_, x in d_.items() if x > 0.004})
+        g = [(i * (NR_ + 1) + j, i * (NR_ + 1) + j + 1, (i + 1) * (NR_ + 1) + j + 1, (i + 1) * (NR_ + 1) + j) for i in range(NC) for j in range(NR_)]; f0 = g[NC * 2]
+        if (v[f0[1]] - v[f0[0]]).cross(v[f0[3]] - v[f0[0]]).x * sx < 0:
+            g = [q[::-1] for q in g]
+        raw(m, v, g, ROSE, 'jaw', 'srfw_cloth', 180, vc=vc, w=w); raw(m, [p - V((sx * 0.035, 0, 0)) for p in v], [q[::-1] for q in g], DARK, 'jaw', 'srfw_cloth', 180, w=w, aok=0.2, vc=[mix(DARK, ROSED, 0.75 * ease((i / NC - 0.45) / 0.55)) for i in range(NC + 1) for _ in range(NR_ + 1)])
     m.ball(O(0, -0.40, 2.19), (0.52, 0.48, 0.07), DARK, 'jaw', mat='srfw_cloth', sub=1, rot=(23, 0, 0))                 # (and the chest under it stays out of sight)
     m.ball(O(0, -0.02, 2.78), (0.70, 0.38, 0.38), DARK, 'head', mat='srfw_cloth', sub=1)
-    PLUM, MAROON = C('#3c1030'), C('#8e2440'); v, f, vc, NU, NV = [], [], [], 10, 13                          # its tongue: a long one, creased, wet along the edge with the cold light
+    PLUM, MAROON = C('#3c1030'), C('#8e2440'); v, f, vc, NU, NV = [], [], [], 8, 12                          # its tongue: a long one, creased, wet along the edge with the cold light
     for j in range(NV + 1):
         t = j / NV; y = -0.06 - 1.20 * t; z = 2.385 - 0.33 * t - 0.22 * t * t + 0.10 * math.sin(math.pi * t) + 0.09 * max(0, t - 0.72) / 0.28; wd = 0.40 * (1 - t ** 5) ** 0.5 * (0.86 + 0.20 * math.sin(math.pi * t)) + 0.004
         for i in range(NU + 1):
-            u = 2 * i / NU - 1; k = abs(u); v.append(O(u * wd, y - 0.05 * (1 - u * u) * t, z - 0.10 * k ** 3 - 0.055 * math.exp(-(u / 0.16) ** 2) * (1 - t ** 4))); c = mix(PLUM, MAROON, ease(t * 1.1) * (1 - 0.35 * k)); c = mix(c, DARK, 0.70 * math.exp(-(u / 0.13) ** 2)); vc.append(mix(c, GHOST, 0.42 * ease((k - 0.66) / 0.34) + 0.25 * ease((t - 0.90) / 0.1)))
+            u = 2 * i / NU - 1; k = abs(u); v.append(O(u * wd, y - 0.05 * (1 - u * u) * t, z - 0.10 * k ** 3 - 0.055 * math.exp(-(u / 0.16) ** 2) * (1 - t ** 4))); c = mix(PLUM, MAROON, ease(t * 1.1) * (1 - 0.35 * k)); c = mix(c, DARK, 0.70 * math.exp(-(u / 0.13) ** 2)); vc.append(mix(c, C('#2c0a2c'), 0.85 * ease((k - 0.60) / 0.36) + 0.35 * ease((t - 0.90) / 0.1)))
     f = [(j * (NU + 1) + i, (j + 1) * (NU + 1) + i, (j + 1) * (NU + 1) + i + 1, j * (NU + 1) + i + 1) for j in range(NV) for i in range(NU)]; f = f if (v[NU + 2] - v[0]).cross(v[1] - v[0]).z < 0 else [q[::-1] for q in f]
-    if (v[f[60][1]] - v[f[60][0]]).cross(v[f[60][2]] - v[f[60][0]]).z < 0:
+    if (v[f[44][1]] - v[f[44][0]]).cross(v[f[44][2]] - v[f[44][0]]).z < 0:
         f = [q[::-1] for q in f]
-    raw(m, v, f, MAROON, 'jaw', 'gloss', 180, vc=vc, aok=0.25)
+    raw(m, v, f, MAROON, 'tongue', 'gloss', 180, vc=vc, aok=0.25)
     for sx, r in ((0.23, 0.165), (-0.21, 0.130)):                                                        # it has always been in there
         sg = 1 if sx > 0 else -1; c = O(sx, -0.62, 2.51 + 0.03 * (sx > 0)); tl = rad(20 * sg); n = 20
         def ep(q, a, o=0.0):                                                                             # q = 0 the middle, 1 the edge of the eye
             x, z = q * r * 1.22 * math.cos(a), q * r * (0.62 if math.sin(a) > 0 else 0.92) * math.sin(a); return c + V((x * math.cos(tl) - z * math.sin(tl), -r * 0.42 * (1 - q * q) - o, x * math.sin(tl) + z * math.cos(tl)))
         def rings(qs, cols, mat, o):
-            vs = [ep(q, math.tau * k / n, o) for q in qs for k in range(n)]; fs = [(j * n + k, j * n + (k + 1) % n, (j + 1) * n + (k + 1) % n, (j + 1) * n + k) for j in range(len(qs) - 1) for k in range(n)]; fs = fs if (vs[1] - vs[0]).cross(vs[n + 1] - vs[0]).y < 0 else [q[::-1] for q in fs]; raw(m, vs, fs, cols[0], 'head', mat, 180, vc=[c_ for c_ in cols for _ in range(n)], aok=0.0)
+            vs = [ep(q, math.tau * k / n, o) for q in qs for k in range(n)]; fs = [(j * n + k, j * n + (k + 1) % n, (j + 1) * n + (k + 1) % n, (j + 1) * n + k) for j in range(len(qs) - 1) for k in range(n)]; fs = fs if (vs[1] - vs[0]).cross(vs[n + 1] - vs[0]).y < 0 else [q[::-1] for q in fs]; raw(m, vs, fs, cols[0], 'thing', mat, 180, vc=[c_ for c_ in cols for _ in range(n)], aok=0.0)
         rings((0.02, 0.45, 0.88), (C('#ffd84a'),) * 3, 'glow', 0.0); rings((0.84, 0.96, 1.10, 1.30), (C('#ffb020'), C('#c86a0c'), C('#5a2408'), DARK), 'gloss', 0.004)
         H_ = r * 0.62; vs = []                                                                          # the pupil: a slit, pointed at both ends
         for k in range(9):
             q = 2 * k / 8 - 1; x = r * 0.17 * (1 - q * q) ** 1.1 + 0.0015; z = q * H_ - r * 0.09; vs += [c + V(((x * e_) * math.cos(tl * 0.5) - z * math.sin(tl * 0.5), -r * 0.42 * (1 - (q * 0.75) ** 2) - (0.022 if e_ == 0 else 0.010), z)) for e_ in (-1, 0, 1)]
-        raw(m, vs, [(k * 3 + e_, k * 3 + e_ + 1, k * 3 + e_ + 4, k * 3 + e_ + 3) for k in range(8) for e_ in (0, 1)], DARK, 'head', 'gloss', 180, aok=0.0)
+        raw(m, vs, [(k * 3 + e_, k * 3 + e_ + 1, k * 3 + e_ + 4, k * 3 + e_ + 3) for k in range(8) for e_ in (0, 1)], DARK, 'thing', 'gloss', 180, aok=0.0)
     # somebody sewed the mouth shut once
     for i, (a, L) in enumerate(((-158, 0.20), (-122, 0.30), (-64, 0.17), (-24, 0.25))):                    # the ends of the thread still hang there, curled up
         p, n = surf(0.925, rad(a)); q = surf(0.905, rad(a + (28 if a > -90 else -28)))[0]; cw = 1 if i % 2 else -1; p1 = p + V((0, -0.03, -L * 0.55)); m.rope([q + V((0, -0.03, 0)), p + n * 0.01 + V((0, -0.03, 0)), p1] + [p1 + V((cw * (0.05 - 0.05 * math.cos(k * 1.15)) * (1 - k * 0.09), 0.02 * math.sin(k), -0.05 * math.sin(k * 1.15) * (1 - k * 0.09) - 0.008 * k)) for k in (1, 2, 3, 4, 5)], [0.013] * 6 + [0.010, 0.004], (PINK, WOOL)[i % 2], 'head', n=3, sub=2)
@@ -371,10 +431,12 @@ def boss_odd_sock(m):
     lo = lambda e, d, r, x: e - (V((0, 0, 1)) - d * d.z).normalized() * r * 0.90 + V((x, 0, 0)) + d * 0.05
     TR = []                                                                                             # tears: they gather under a button, slide, and let go when it sobs
     for i, (p, L, z_) in enumerate(((lo(e0, d0, R0, 0.15), 0.34, 1.0), (lo(e0, d0, R0, -0.08), 0.20, 0.68), (lo(e1, d1, R1, -0.06), 0.28, 1.0))):
-        q = p + V((0.02 * (1 - i), -0.07, -L)); m.bone('tr%d' % i, q, 'head'); TR.append(('tr%d' % i, L)); pr = [(0, -0.100), (0.040, -0.090), (0.068, -0.058), (0.074, -0.018), (0.060, 0.030), (0.036, 0.078), (0.014, 0.125), (0, 0.160)]
-        pc = m.lathe([(a * z_, b_ * z_) for a, b_ in pr], VEIL, 'tr%d' % i, base=q, n=12, mat='lamp', thr=180); pc['vc'] = [tuple(x * 0.92 for x in VEIL)] * len(pc['v'])
-        m.lathe([(a * z_ * 0.50, b_ * z_ * 0.50 - 0.022 * z_) for a, b_ in pr[::2] + pr[-1:]], GHOST, 'tr%d' % i, base=q + V((0.008, -0.03, 0)) * z_, n=8, mat='glow', thr=180)
-        pc = m.tube([p, p.lerp(q, 0.5) + V((0, -0.025, 0)), q + V((0, 0, 0.05))], [0.010, 0.013, 0.016], VEIL, 'head', fuse=None, mat='lamp', n=5, sub=2); pc['vc'] = [tuple(x * (0.12 + 0.45 * min(1, (p - v).length / L)) for x in VEIL) for v in pc['v']]
+        q = p + V((0.02 * (1 - i), -0.07, -L)); m.bone('tr%d' % i, q, 'head'); TR.append(('tr%d' % i, L)); pr = [(0, -0.100), (0.040, -0.091), (0.066, -0.062), (0.076, -0.022), (0.068, 0.020), (0.047, 0.062), (0.026, 0.105), (0.010, 0.142), (0, 0.165)]
+        pc = m.lathe([(a * z_, b_ * z_) for a, b_ in pr], VEIL, 'tr%d' % i, base=q, n=14, mat='lamp', thr=180)                  # painted: deep blue round the edge and up the neck, pale where the light gathers at the bottom
+        pc['vc'] = [(min(1, max(0.0, 0.52 * max(0.0, -(v - q).y / (0.076 * z_)) ** 0.8 + 0.55 * ease((-0.012 * z_ - (v - q).z) / (0.075 * z_)) * max(0.0, 0.25 - (v - q).y / (0.076 * z_)))), 0.96 - 0.25 * ease(((v - q).z / z_ - 0.05) / 0.11), 0.5) for v in pc['v']]
+        rz_ = lambda z: float(np.interp(z, [b_ for _, b_ in pr], [a for a, _ in pr])); hp_ = lambda x, z: q + V((x, -math.sqrt(max(0, rz_(z) ** 2 - x * x)) - 0.004, z)) * z_; hl = [hp_(-0.024, 0.012)] + [hp_(-0.024 + 0.012 * math.cos(math.tau * k / 8) + 0.007 * math.sin(math.tau * k / 8), 0.012 + 0.026 * math.sin(math.tau * k / 8)) for k in range(8)]
+        raw(m, hl, [(0, 1 + k, 1 + (k + 1) % 8) for k in range(8)], VEIL, 'tr%d' % i, 'lamp', 180, vc=[(1.0, 1.0, 1.0)] + [(1.0, 0.75, 1.0)] * 8)
+        pc = m.tube([p, p.lerp(q, 0.5) + V((0, -0.025, 0)), q + V((0, 0, 0.05))], [0.009, 0.012, 0.015], VEIL, 'head', fuse=None, mat='lamp', n=6, sub=2); pc['vc'] = [(0.35, 0.10 + 0.45 * min(1, (p - v).length / L), 0.5) for v in pc['v']]
     # a peg nobody took off
     peg(m, pk + pn * 0.30, (-34, 10, 20), 1.05, 'peg')
 
@@ -386,25 +448,45 @@ def boss_odd_sock(m):
     bigtag(m, m.bones['tag'][0], 'tag', (0.34, -1, 0.16), 0.66, 0.84, [('LOST', 0.18, 0.06, RED), ('1 OF 2', 0.12, -0.21, INK)], string=0.16)
     # darned, once, in what was to hand
     m.sheet(lambda u, v: O(-0.62 + 0.02 * math.sin(v * 6), 0, 0) + V((-0.13 - 0.05 * math.sin(math.pi * u), 0.12 + 0.44 * u, 1.62 + 0.42 * v)), 5, 5, 0.03, NAVY, 'body', mat='srfw_cloth', vc=lambda u, v: NAVY if int(u * 5) % 2 == int(v * 5) % 2 else LILAC)
+    # the back of it: a darn the size of a tea tray, in the wrong wool, by somebody in a hurry
+    PT = lambda u, v, o=0.0: (lambda q: q[0] + q[1] * o)(surf(0.330 + 0.150 * (v - 0.5) + 0.030 * (u - 0.5), rad(94 + 74 * (u - 0.5) - 14 * (v - 0.5)))); NP = 8; v, vc, w = [], [], []; LIME = C('#d9792e'); LIMED = C('#8a3f1c')
+    for o in (0, 1):
+        for j in range(NP + 1):
+            for i in range(NP + 1):
+                e_ = max(abs(i / NP - 0.5), abs(j / NP - 0.5)) * 2; u = i / NP + 0.020 * math.sin(j * 2.3) * (e_ > 0.99); vv = j / NP + 0.025 * math.sin(i * 1.9 + 1) * (e_ > 0.99); v.append(PT(u, vv, -0.02 if o else 0.050 + 0.034 * (1 - e_ ** 4) + (0.009 if (i + j) % 2 else -0.007) * (e_ < 0.99))); w.append(BW(0.330 + 0.150 * (vv - 0.5)))
+                vc.append(dark(LIMED, 0.6) if o else tuple(min(1, x * (1.10 if (i + j) % 2 else 0.80)) for x in (LIMED if e_ > 0.99 else MUST if (i + j) % 2 else LIME)))
+    n1 = NP + 1; g = [(j * n1 + i, j * n1 + i + 1, (j + 1) * n1 + i + 1, (j + 1) * n1 + i) for j in range(NP) for i in range(NP)]; q0 = g[NP * 3 + 3]; ed = [(i, i + 1) for i in range(NP)] + [(NP + n1 * j, NP + n1 * (j + 1)) for j in range(NP)] + [(NP * n1 + i + 1, NP * n1 + i) for i in range(NP)] + [(n1 * (j + 1), n1 * j) for j in range(NP)]
+    g += [(b_, a, a + n1 * n1, b_ + n1 * n1) for a, b_ in ed]
+    if (v[q0[1]] - v[q0[0]]).cross(v[q0[3]] - v[q0[0]]).y < 0:
+        g = [q[::-1] for q in g]
+    raw(m, v, g, LIME, 'body', 'srfw_cloth', 60, vc=vc, w=w)
+    for k in range(13):                                                                                 # big crossed stitches, no two the same
+        t = (k + 0.4) / 13 * 4; sd = int(t); t -= sd; u, vv = ((t, 0.0), (1.0, t), (1 - t, 1.0), (0.0, 1 - t))[sd]; o = (V((0, -1, 0)), V((1, 0, 0)), V((0, 1, 0)), V((-1, 0, 0)))[sd]; al = V((o.y, -o.x, 0)); h_ = 0.085 + 0.025 * math.sin(k * 2.7)
+        for s_ in (1, -1):
+            a, b_ = (PT(u + o.x * d_ * h_ + al.x * s_ * d_ * 0.065, vv + o.y * d_ * h_ + al.y * s_ * d_ * 0.065, 0.074 if d_ < 0 else 0.030) for d_ in (-1, 1)); pc = m.rope([a, b_], 0.024, CREAM, 'body', n=3, sub=1); pc['w'] = [BW(0.330 + 0.150 * (vv - 0.5))] * len(pc['v'])
+    # and the label, still sewn into the heel seam
+    LP, LN = surf(0.478, rad(99)); LN = V((LN.x * 0.5, LN.y, 0)).normalized(); LX = V((-LN.y, LN.x, 0)) * -1; LF = lambda x, d_, o=0.0: LP + LX * x + LN * (0.03 + 0.34 * math.sin(min(1.57, d_ * 2.6)) * 0.8 + o * 0.9) + V((0, 0, 0.05 - 0.90 * d_ + 0.55 * d_ * d_ * 0.3 + 0.35 * x * d_ + o * 0.45)); m.bones['label'] = (LP.copy(), 'chest')
+    m.sheet(lambda u, v: LF((u - 0.5) * 0.52, 0.66 * v + 0.012 * math.sin(u * 9) * (v > 0.9)), 3, 7, 0.022, C('#f8f4ea'), 'label', mat='srfw_cloth', vc=lambda u, v: C('#cfc6d8') if v < 0.12 else C('#fbf8f0'))
+    sg = 1 if LX.x < 0 else -1                                                                          # (read from behind, so left is on the other side)
+    for s_, z, h_, c in (('WASH', 0.23, 0.105, INK), ('IN', 0.37, 0.085, INK), ('PAIRS', 0.525, 0.103, RED)):
+        words(m, lambda x, y, o, z=z: LF(sg * x, z - y, o + 0.006), s_, h_, c, 'label', lift=0.010)
     # and two stitches that did not hold the tear
     for t in (0.35, 0.62):
         a = rad(8 + 26 * t); s = 0.27 + 0.12 * t; q0, q1 = surf(s, a - 0.26), surf(s + 0.01, a + 0.26); m.rope([q0[0] - q0[1] * 0.02, q0[0] + q0[1] * 0.06, q1[0] + q1[1] * 0.07, q1[0] - q1[1] * 0.02], 0.022, WOOL, 'body', n=4, sub=2)
 
-    # ---- unravelling. The light is what it is; the alpha of the finished file comes from how bright this is painted (ghostly)
-    def pale(k):
-        return tuple(x * k for x in VEIL)
-    N = 22; S_ = [0.0, 0.05, 0.11, 0.18, 0.26, 0.34, 0.44, 0.54]; v, vc, w = [], [], []
+    # ---- unravelling. What is under the wool is dark; the light is only where the wool ends (see spectral: (hue, how solid, palette))
+    N = 24; S_ = [0.0, 0.04, 0.09, 0.15, 0.22, 0.30]; v, vc, w = [], [], []
     for j, s in enumerate(S_):
         c, r, T_ = at(s * tot); Y = T_.cross(V((1, 0, 0)))
         for i in range(N):
-            a = math.tau * i / N; v.append(c + V((1, 0, 0)) * r * 0.87 * math.cos(a) + Y * r * 0.87 * math.sin(a)); vc.append(pale((0.86, 0.80, 0.56, 0.34, 0.19, 0.10, 0.05, 0.03)[j] * (0.86 + 0.14 * math.sin(a * 5 + s * 9)))); w.append(BW(s))
+            a = math.tau * i / N; v.append(c + V((1, 0, 0)) * r * 0.90 * math.cos(a) + Y * r * 0.90 * math.sin(a)); k = 0.5 + 0.5 * math.sin(a * 5 + s * 11) * math.sin(a * 2 + 1); vc.append(((0.66, 0.50, 0.38, 0.26, 0.12, 0.0)[j] * (0.55 + 0.55 * k), (0.86, 0.72, 0.50, 0.28, 0.10, 0.0)[j] * (0.62 + 0.38 * k), 0.0)); w.append(BW(s))
     raw(m, v, [(j * N + i, j * N + (i + 1) % N, (j + 1) * N + (i + 1) % N, (j + 1) * N + i) for j in range(len(S_) - 1) for i in range(N)], VEIL, 'hem', 'lamp', 180, vc=vc, w=w)
-    v, w = [], []                                                                                       # behind it, dark: nobody is home
-    for s in (0.16, 0.28, 0.40, 0.56):
+    v, w, vc = [], [], []                                                                               # behind it, dark: nobody is home
+    for s in (0.0, 0.10, 0.22, 0.34, 0.46, 0.58):
         c, r, T_ = at(s * tot); Y = T_.cross(V((1, 0, 0)))
-        for i in range(12):
-            a = math.tau * i / 12; v.append(c + V((1, 0, 0)) * r * 0.78 * math.cos(a) + Y * r * 0.78 * math.sin(a)); w.append(BW(s))
-    raw(m, v, [(j * 12 + i, j * 12 + (i + 1) % 12, (j + 1) * 12 + (i + 1) % 12, (j + 1) * 12 + i) for j in range(3) for i in range(12)], COLDD, 'body', 'srfw_cloth', 180, w=w)
+        for i in range(14):
+            a = math.tau * i / 14; v.append(c + V((1, 0, 0)) * r * 0.80 * math.cos(a) + Y * r * 0.80 * math.sin(a)); w.append(BW(s)); vc.append(mix(C('#191338'), DARK, min(1, s * 3)))
+    raw(m, v, [(j * 14 + i, j * 14 + (i + 1) % 14, (j + 1) * 14 + (i + 1) % 14, (j + 1) * 14 + i) for j in range(5) for i in range(14)], DARK, 'body', 'srfw_cloth', 180, w=w, vc=vc, aok=0.0)
 
     def tailw(p):                                                                                        # which tail bones carry a point below the hem
         a = math.atan2(p.y - 0.15, p.x); ws = [max(0.0, math.cos(math.remainder(a - q, math.tau))) ** 2 for q in TA]; t = sum(ws) or 1; z = p.z - up; k0 = ss(z, 0.10, 0.34); k1 = (1 - k0) * ss(z, -0.36, 0.0); k2 = 1 - k0 - k1; o = {'hem': k0} if k0 > 0.01 else {}
@@ -412,30 +494,27 @@ def boss_odd_sock(m):
             if x / t > 0.05:
                 o['tn%d' % i] = k1 * x / t; o['tm%d' % i] = k2 * x / t
         q = sum(o.values()); return {k: x / q for k, x in o.items() if x > 0.004}
-    # the rest of the sock, which is not there: seven tails of light
-    NT, KC, NV = 7, 6, 4; n = NT * KC; v, vc, w = [], [], []
-    for inner in (0, 1):
-        for i in range(n):
-            a = math.tau * i / n; g = (i % KC) / KC; tip = 0.5 - 0.5 * math.cos(math.tau * g); tip = tip ** 1.3; t = i // KC; L = 0.20 + (0.56, 0.42, 0.60, 0.48, 0.62, 0.40, 0.54)[t] * tip
-            for j in range(NV + 1):
-                q = j / NV; r = 0.93 + 0.10 * math.sin(q * 2.2) + 0.10 * q * q - 0.03 * inner; tw = 0.22 * q * q * math.sin(t * 1.7); aa = a + tw - (g - 0.5) * 0.35 * q * tip
-                p = O(r * math.cos(aa), 0.11 + r * math.sin(aa) + 0.34 * q * q * tip, 0.34 - 0.80 * L * q); v.append(p); vc.append(pale(((1 - q) ** 1.15) * (0.80 if not inner else 0.5) * (0.62 + 0.38 * tip))); w.append(tailw(p))
-    f = []
-    for inner in (0, 1):
-        o = inner * n * (NV + 1)
-        for i in range(n):
-            for j in range(NV):
-                q = (o + i * (NV + 1) + j, o + i * (NV + 1) + j + 1, o + (i + 1) % n * (NV + 1) + j + 1, o + (i + 1) % n * (NV + 1) + j); f.append(q if not inner else q[::-1])
-    raw(m, v, f, VEIL, 'hem', 'lamp', 180, vc=vc, w=w)
+    # the rest of the sock, which is not there: wisps, wide where the wool lets go of them, that thin out, trail behind and curl up at the end
+    WISP = [(-96, 0.62, 0.36, 0.20), (-46, 1.00, 0.34, 0.34), (4, 0.70, 0.36, 0.10), (47, 1.25, 0.40, 0.46), (92, 1.50, 0.42, 0.34), (138, 1.05, 0.38, 0.50), (181, 0.66, 0.36, 0.14), (225, 1.00, 0.36, 0.38)]     # angle, length, half width, curl
+    for i, (deg, L, hw, cu) in enumerate(WISP):
+        a0 = rad(deg); v, vc, w = [], [], []; NU, NV = 4, 8; sd = 1 if i % 2 else -1
+        for j in range(NV + 1):
+            t = j / NV; wd = hw * (1 - t) ** 0.75 * (1 + 0.25 * math.sin(math.pi * min(1, t * 1.6))) + 0.004; a1 = a0 + sd * 0.28 * t * t * L; r = 0.86 + 0.46 * math.sin(t * 1.7) * L - 0.10 * t * t
+            drop = 0.62 * L * math.sin(min(1.0, t / 0.72) * math.pi / 2) * (0.62 / max(0.62, 0.62 * L)) ** 0.8 - cu * 0.55 * ease((t - 0.62) / 0.38); bk = 0.75 * L * t ** 1.9
+            for u_ in range(NU + 1):
+                u = 2 * u_ / NU - 1; aa = a1 + u * wd; rr_ = r + 0.05 * (1 - u * u) * math.sin(t * 7 + i); p = O(rr_ * math.cos(aa), 0.11 + rr_ * math.sin(aa) + bk, 0.40 - drop); v.append(p); w.append(tailw(p))
+                al = (0.92 * (1 - t) ** 0.8 * min(1, 0.30 + t * 3)) * (1 - 0.94 * abs(u) ** 1.7 * min(1, 0.55 + t * 2)); vc.append((max(0.0, 0.88 * (1 - t) ** 2.8 - 0.30 * u * u), al, 0.0))
+        g = [(j * (NU + 1) + k, j * (NU + 1) + k + 1, (j + 1) * (NU + 1) + k + 1, (j + 1) * (NU + 1) + k) for j in range(NV) for k in range(NU)]
+        raw(m, v + v, g + [tuple(len(v) + q for q in f_[::-1]) for f_ in g], VEIL, 'hem', 'lamp', 180, vc=vc * 2, w=w * 2)
     # and the wool that is still leaving
     for i in range(8):
         a = math.tau * i / 8 + 0.25; ca, sa_ = math.cos(a), math.sin(a); L = (1.25, 0.95, 1.45, 1.05, 1.35, 0.9, 1.5, 1.1)[i]; bk = 0.30 * L; o = rnd.uniform(-0.10, 0.10)
         q = [O(0.97 * ca, 0.11 + 0.97 * sa_, 0.36), O(1.03 * ca + o, 0.14 + 1.03 * sa_, 0.10), O(1.05 * ca - o, 0.22 + 1.02 * sa_ + bk * 0.25, -0.10), O(1.0 * ca + o, 0.30 + 1.0 * sa_ + bk, -0.23), O(0.96 * ca - o, 0.36 + 0.98 * sa_ + bk * 2.0, -0.28)]
-        for pc in (m.tube(q[:4], [0.046, 0.042, 0.034, 0.020], mix((WOOL, ROSE, MUST, WOOL)[i % 4], COLD, 0.35), 'hem', fuse=None, mat='srfw_cloth', n=5, sub=2), m.tube([q[2].lerp(q[3], 0.8), q[3], q[4]], [0.012, 0.024, 0.003], VEIL, 'hem', fuse=None, mat='lamp', n=5, sub=3)):
+        for pc in (m.tube(q[:4], [0.046, 0.042, 0.034, 0.020], mix((WOOL, ROSE, MUST, WOOL)[i % 4], COLD, 0.35), 'hem', fuse=None, mat='srfw_cloth', n=4, sub=2), m.tube([q[2].lerp(q[3], 0.8), q[3], q[4]], [0.012, 0.024, 0.003], VEIL, 'hem', fuse=None, mat='lamp', n=4, sub=2)):
             pc['w'] = [tailw(p) for p in pc['v']]
             if pc['mat'] == 'lamp':
-                pc['vc'] = [pale(0.75 * max(0.0, 1 - (p - q[3]).length / 0.30) + 0.02) for p in pc['v']]
-    for i, (k, s) in enumerate(((3, 0.27), (15, 0.34), (29, 0.30), (41, 0.36))):                            # a loop where each ladder stopped
+                pc['vc'] = [(0.5 * max(0.0, 1 - (p - q[3]).length / 0.40), 0.65 * max(0.0, 1 - (p - q[3]).length / 0.30) + 0.02, 0.0) for p in pc['v']]
+    for i, (k, s) in enumerate(((3, 0.25), (19, 0.31), (27, 0.27), (38, 0.34))):                            # a loop where each ladder stopped
         p, n = surf(s, math.tau * (k + 1) / n_); m.rope([p, p + n * 0.09 + V((0.02, 0, 0.03)), p + n * 0.10 + V((0.03, 0, -0.10)), p + n * 0.02 + V((0, 0, -0.16))], 0.016, WOOL, 'cuff' if s < 0.3 else 'body', n=3, sub=2)
 
     # ---- its hands are smaller socks with opinions
@@ -460,10 +539,10 @@ def boss_odd_sock(m):
         T = d; want = (V((1, 0, 0)) - T * T.x).normalized(); fr = _resample(path, 0.02); tn = [(b_ - a).normalized() for a, b_ in zip(fr, fr[1:])]; X = want
         for t in reversed(tn):
             X = (X - t * X.dot(t)).normalized()
-        knit(m, path, [0.20, 0.17, 0.19, 0.18, 0.24, 0.31, 0.25, 0.03], 9, 24, col, W, relief=0.018, shape=shp, x0=X)
+        knit(m, path, [0.20, 0.17, 0.19, 0.18, 0.24, 0.31, 0.25, 0.03], 8, 23, col, W, relief=0.018, shape=shp, x0=X)
         s_ = want; u_ = T.cross(s_); u_ = u_ if u_.z > 0 else -u_
         j0 = wr + d * 0.02 - u_ * 0.10; j1 = j0 + d * 0.62 - u_ * 0.22
-        knit(m, [j0, j0.lerp(j1, 0.4), j0.lerp(j1, 0.8), j1], [0.22, 0.25, 0.20, 0.03], 7, 8, lambda row, s, a: DARK if math.sin(a) > 0.2 else toe if row > 5 else c1 if row % 4 < 2 else c2, lambda s: {'nip' + k: 1.0}, relief=0.015, x0=want, shape=lambda s, a, x, y: (x * 1.1, y * (0.2 if y > 0 else 0.75)))
+        knit(m, [j0, j0.lerp(j1, 0.4), j0.lerp(j1, 0.8), j1], [0.22, 0.25, 0.20, 0.03], 6, 8, lambda row, s, a: DARK if math.sin(a) > 0.2 else toe if row > 5 else c1 if row % 4 < 2 else c2, lambda s: {'nip' + k: 1.0}, relief=0.015, x0=want, shape=lambda s, a, x, y: (x * 1.1, y * (0.2 if y > 0 else 0.75)))
         e = wr + d * 0.40 + u_ * 0.30
         if kind == 'argyle':                                                          # the cross one, one eye left
             button(m, e + s_ * 0.02, d * 0.8 + u_ * 0.6, 0.15, C('#ff7a3c'), 'hand' + k, 2, GHOST, up=s_ + u_); m.rope([e + s_ * -0.16 + u_ * 0.18, e + u_ * 0.12 + d * 0.06, e + s_ * 0.18 + u_ * 0.2], 0.03, INK, 'hand' + k, n=4)
@@ -475,16 +554,23 @@ def boss_odd_sock(m):
 
     # ---- the other singles
     ST = [(LILAC, WOOL, TEAL), (C('#46a86a'), C('#f7e08a'), ROSE), (C('#ff7a3c'), WOOL, NAVY), (NAVY, C('#8fd0ff'), MUST), (PINK, C('#c83a5a'), WOOL), (C('#e6e2ee'), C('#8a86a0'), C('#e84040'))]
+    STZ = (1.50, 2.75, 1.05, 2.30, 1.25, 2.95)
+
+    def place(i, turn):
+        """Where stray i is when the ring has made that much of a turn, and the angle it is at (0 = in front). They keep out of the way of the
+        face: they hurry past the front, low and wide, at the height of the hem, and dawdle at the sides and behind, each at its own height."""
+        ph = math.tau * ((i + 0.5) / 6 + turn); th = ph + 0.5 * math.sin(ph); f = 1 - ss(abs(math.remainder(th, math.tau)), rad(52), rad(100)); r = 2.05 * (1 + 0.30 * f)
+        return V((r * math.sin(th), 0.2 - 0.95 * r * math.cos(th), STZ[i] * (1 - f) + 0.72 * f)), th
     for i, (c1, c2, toe) in enumerate(ST):
-        a = math.tau * i / 6; c = ctr + V((2.05 * math.cos(a), 1.95 * math.sin(a), 0.45 * math.sin(a * 2 + 0.7) + (0.25 if i % 2 else -0.15))); m.bone('o%d' % i, c, 'orb'); tg = V((-math.sin(a), math.cos(a), 0)); s = (1.0, 0.8, 1.1, 0.85, 1.0, 0.9)[i]; tilt = Matrix.Rotation(rad((14, -22, 30, -10, 40, -30)[i]), 3, V((math.cos(a), math.sin(a), 0)))
+        c, a = place(i, 0.0); a -= math.pi / 2; m.bone('o%d' % i, c, 'orb'); tg = V((-math.sin(a), math.cos(a), 0)); s = (1.0, 0.8, 1.1, 0.85, 1.0, 0.9)[i]; tilt = Matrix.Rotation(rad((14, -22, 30, -10, 40, -30)[i]), 3, V((math.cos(a), math.sin(a), 0)))
         q = lambda f_, z: c + tilt @ (tg * f_ + V((0, 0, z))) * s
-        knit(m, [q(-0.08, 0.50), q(-0.05, 0.22), q(-0.02, -0.06), q(0.12, -0.27), q(0.36, -0.33), q(0.50, -0.33)], [0.17, 0.145, 0.15, 0.17, 0.14, 0.03], 6, 10, lambda row, s_, a_, c1=c1, c2=c2, toe=toe: toe if row > 7 or row < 1 or (row in (4, 5) and math.sin(a_) * 1 < -0.2) else (c1 if row % 3 else c2), lambda s_, i=i: {'o%d' % i: 1.0}, relief=0.012 * s, open0=DARK)
+        knit(m, [q(-0.08, 0.50), q(-0.05, 0.22), q(-0.02, -0.06), q(0.12, -0.27), q(0.36, -0.33), q(0.50, -0.33)], [0.17, 0.145, 0.15, 0.17, 0.14, 0.03], 5, 9, lambda row, s_, a_, c1=c1, c2=c2, toe=toe: toe if row > 6 or row < 1 or (row in (4, 5) and math.sin(a_) * 1 < -0.2) else (c1 if row % 3 else c2), lambda s_, i=i: {'o%d' % i: 1.0}, relief=0.012 * s, open0=DARK)
         m.tube([q(-0.08, 0.5), q(-0.18, 0.62), q(-0.32, 0.60), q(-0.36, 0.50), q(-0.28, 0.47)], [0.016, 0.015, 0.013, 0.010, 0.004], c1, 'o%d' % i, fuse=None, mat='srfw_cloth', n=4, sub=2)
     # static: only there while it crackles
     for i, (p, q) in enumerate((((0.8, -0.2, 1.3), (1.7, -0.6, 2.0)), ((-0.8, 0.0, 1.1), (-1.7, -0.5, 1.6)), ((0.7, -0.7, 0.7), (0.8, -0.5, 1.8)), ((0.7, 0.9, 2.0), (0.5, 0.9, 3.1)), ((-0.8, 0.6, 2.4), (-1.0, -0.4, 3.3)), ((0.9, -0.9, 3.1), (1.2, -0.4, 2.3)))):
         bolt(m, O(*p), O(*q), 0.026, GHOST, 'zap', seed=i + 3, amp=0.15)
 
-    _scale(m, 0.87); _tally(m); m.post = lambda path: ghostly(path, 'lamp_', max(VEIL) * GLOW_BASE['lamp'], VEIL)
+    _scale(m, 0.87); _tally(m); m.post = lambda path: spectral(path, 'lamp_', [[C('#2a1c86'), C('#12707f'), C('#a8f5dd')], [C('#1746b0'), C('#3fa9e6'), C('#d6faff')], [WHITE, C('#ffffff')]])
     # ---- motion
     TINY = 0.001; OFF = {'zap': P(s=TINY)}
 
@@ -492,10 +578,13 @@ def boss_odd_sock(m):
         return {b_: R(amp * sn(t * f, -0.13 * i), side * sn(t * f, 0.25 - 0.13 * i), 0) for i, b_ in enumerate(('chest', 'neck', 'head'))} | {'cuff': R(-amp * 1.2 * sn(t * f, 0.1), -side * sn(t * f, 0.35), 0), 'hem': R(-amp * 1.8 * sn(t * f, 0.0), -side * 1.5 * sn(t * f, 0.25), 0)}
 
     def loose(t, f=2, a=9, back=0):                          # back: how far the tails stream behind
-        return {'tn%d' % i: R(a * sn(t * f, 0.21 * i) + back, a * sn(t * f, 0.21 * i + 0.3), 0) for i in range(4)} | {'tm%d' % i: R(a * 1.7 * sn(t * f, 0.21 * i - 0.17) + back * 0.8, a * 1.6 * sn(t * f, 0.21 * i + 0.13), 0) for i in range(4)} | {'tag': R(4 * sn(t * f, 0.2) - back * 0.3, 6 * sn(t * f, 0.05), 0), 'btnR': R(-3 - 3 * sn(t * f, 0.3), 9 * sn(t * f, 0.1), 0), 'peg': R(3 * sn(t * f, 0.4), 0, 0)}
+        return {'tn%d' % i: R(a * sn(t * f, 0.21 * i) + back, a * sn(t * f, 0.21 * i + 0.3), 0) for i in range(4)} | {'tm%d' % i: R(a * 1.7 * sn(t * f, 0.21 * i - 0.17) + back * 0.8, a * 1.6 * sn(t * f, 0.21 * i + 0.13), 0) for i in range(4)} | {'tag': R(4 * sn(t * f, 0.2) - back * 0.3, 6 * sn(t * f, 0.05), 0), 'btnR': R(-3 - 3 * sn(t * f, 0.3), 9 * sn(t * f, 0.1), 0), 'peg': R(3 * sn(t * f, 0.4), 0, 0), 'label': R(7 * sn(t * f, 0.3) - 4, 0, 3 * sn(t * f, 0.1))}
 
     def strays(t, f=2, turn=1, a=16):
-        return {'orb': R(0, 0, 360 * turn * t)} | {'o%d' % i: T(0, 0, 0.12 * sn(t * f, i * 0.37), a * sn(t * f, i * 0.31), a * 0.7 * sn(t * f, i * 0.17 + 0.2), 0) for i in range(6)}
+        o = {}
+        for i in range(6):
+            (p0_, a0_), (p_, a_) = place(i, 0.0), place(i, turn * t); d = (p_ - p0_) * 0.87; o['o%d' % i] = T(d.x, d.y, d.z + 0.08 * sn(t * f, i * 0.37), a * sn(t * f, i * 0.31), a * 0.7 * sn(t * f, i * 0.17 + 0.2), math.degrees(a_ - a0_))
+        return o
 
     def weep(t):                                             # swell, slide, let go; the first two go with the sob
         o = {}
@@ -520,9 +609,9 @@ def boss_odd_sock(m):
                      wave(t, 5.0, 2, 5.0), loose(t, 4, 14, 26), strays(t, 4), nip(t, 4, 16, 4), brow(0.25), OFF)
 
     def attack(t):                                         # rears back with its mouth wide, comes in level, and shuts it on you
-        w = bump(t, 0.0, 0.12, 0.27); k = seg(t, 0.12, 0.30) * (1 - seg(t, 0.52, 1.0)); op = seg(t, 0.0, 0.12) * (1 - seg(t, 0.29, 0.36)); sh = seg(t, 0.29, 0.36) * (1 - seg(t, 0.49, 0.66)); ch = bump(t, 0.35, 0.39, 0.49)
-        return merge({'body': T(0, 0.26 * w - 1.50 * k, 0.16 * w - 0.17 * k, -9 * w + 14 * k), 'chest': R(-12 * w + 10 * k), 'neck': R(-12 * w + 4 * k - 5 * ch), 'head': P(rot=(-18 * w - 14 * k + 21 * sh, 0, 7 * ch), s=(1 + 0.08 * ch, 1 + 0.02 * ch, 1 - 0.10 * ch)), 'jaw': P(rot=(27 * op - 47 * sh, 0, 0), s=(1, 1 - 0.10 * sh, 1)), 'cuff': R(8 * w + 8 * k), 'hem': R(8 * w + 14 * k),
-                      'armL': R(-34 * w - 4 * k, -18 * w - 8 * k, 16 * w - 4 * k), 'armR': R(-34 * w - 14 * k, 18 * w + 8 * k, -16 * w + 4 * k), 'foreL': R(0, 0, -12 * k), 'foreR': R(0, 0, 12 * k), 'nipL': R(34 * op - 20 * sh), 'nipR': R(34 * op - 20 * sh), 'btnL': P(s=1 + 0.06 * op)}, loose(t, 2, 6 * k, 34 * k), brow(max(w, k)), {'orb': R(0, 0, 70 * k)}, OFF)
+        w = bump(t, 0.0, 0.12, 0.27); k = seg(t, 0.12, 0.30) * (1 - seg(t, 0.52, 1.0)); op = seg(t, 0.0, 0.12) * (1 - seg(t, 0.29, 0.36)); sh = seg(t, 0.29, 0.36) * (1 - seg(t, 0.49, 0.66)); ch = bump(t, 0.35, 0.39, 0.49); dk = seg(t, 0.22, 0.29) * (1 - seg(t, 0.54, 0.74))
+        return merge({'tongue': P((0, 0.20 * dk, -0.03 * dk), (0, 0, 0), 1 - 0.45 * dk), 'thing': P((0, 0.36 * dk, 0.06 * dk), (0, 0, 0), 1 - 0.60 * dk), 'label': R(-30 * k), 'body': T(0, 0.26 * w - 1.50 * k, 0.16 * w - 0.17 * k, -9 * w + 14 * k), 'chest': R(-12 * w + 10 * k), 'neck': R(-12 * w + 4 * k - 5 * ch), 'head': P(rot=(-18 * w - 14 * k + 21 * sh, 0, 7 * ch), s=(1 + 0.08 * ch, 1 + 0.02 * ch, 1 - 0.10 * ch)), 'jaw': P(rot=(27 * op - 47 * sh, 0, 0), s=(1, 1 - 0.10 * sh, 1)), 'cuff': R(8 * w + 8 * k), 'hem': R(8 * w + 14 * k),
+                      'armL': R(-34 * w - 4 * k, -18 * w - 8 * k, 16 * w - 4 * k), 'armR': R(-34 * w - 14 * k, 18 * w + 8 * k, -16 * w + 4 * k), 'foreL': R(0, 0, -12 * k), 'foreR': R(0, 0, 12 * k), 'nipL': R(34 * op - 20 * sh), 'nipR': R(34 * op - 20 * sh), 'btnL': P(s=1 + 0.06 * op)}, loose(t, 2, 6 * k, 34 * k), brow(max(w, k)), {'o%d' % i: T(1.0 * max(w, k) * (1 if i < 3 else -1), 0.5 * max(w, k), 0.2 * k, 20 * k, 0, 0) for i in range(6)}, OFF)            # the stray ones get out of the way of the mouth
 
     def hit(t):
         k = bump(t, 0, 0.22, 1.0)
@@ -601,6 +690,42 @@ def case(m, c, size, rot, col, bone, strap=None, trim=C('#e9b84a'), stick=(), ha
     return F
 
 
+def tailor(m, grp, c, out, up=(0, 0, 1)):
+    """Garment parts laid on a finished fused pile: everything is drawn on a flat pattern (h across, z up, metres) in front of c and pressed
+    onto the skin along -out, and it takes the skin's weights. Returns lay(corners, nu, nv, off, col ...) and at(h, z) for later use."""
+    c = V(c); out = V(out).normalized(); U = (V(up) - out * V(up).dot(out)).normalized(); H = U.cross(out)
+
+    def hit(skins, h, z):
+        return skins[grp].cast(c + H * h + U * z + out * 1.4, -out, 2.4)
+
+    def lay(corners, nu, nv, off, col, vc=None, mat='srfw_cloth', puff=0.0):
+        a, b_, d, e = corners                                                                       # u runs a -> b, v runs a -> e
+        def run(skins):
+            v, w, cc = [], [], []; uv = [(i / nu, j / nv) for j in range(nv + 1) for i in range(nu + 1)]
+            for back in (0, 1):
+                for u, t in uv:
+                    h = (a[0] * (1 - u) + b_[0] * u) * (1 - t) + (e[0] * (1 - u) + d[0] * u) * t; z = (a[1] * (1 - u) + b_[1] * u) * (1 - t) + (e[1] * (1 - u) + d[1] * u) * t; loc, n, wt, _ = hit(skins, h, z); nn = (n * 0.5 + out * 0.5).normalized()
+                    v.append(loc + nn * (-0.03 if back else off + puff * 16 * u * (1 - u) * t * (1 - t))); w.append(wt); q = vc(u, t) if vc else col; cc.append(dark(q, 0.5) if back else q)
+            n1 = nu + 1; g = [(j * n1 + i, j * n1 + i + 1, (j + 1) * n1 + i + 1, (j + 1) * n1 + i) for j in range(nv) for i in range(nu)]; flip = sum((v[q[1]] - v[q[0]]).cross(v[q[3]] - v[q[0]]).dot(out) for q in g) < 0
+            ed = [(i, i + 1) for i in range(nu)] + [(nu + n1 * j, nu + n1 * (j + 1)) for j in range(nv)] + [(nv * n1 + i + 1, nv * n1 + i) for i in range(nu)] + [(n1 * (j + 1), n1 * j) for j in range(nv)]
+            g += [(y, x, x + n1 * (nv + 1), y + n1 * (nv + 1)) for x, y in ed]; pc = raw(m, v, [q[::-1] for q in g] if flip else g, col, 'root', mat, 60, vc=cc, w=w); m.late.append(pc)
+        m.later(run)
+
+    def cord(pts, r, col, off=0.02, n=4, mat='srfw_cloth', loop=False, hang=None):                       # hang: hangs from there, so all of it moves with that one place
+        def run(skins):
+            q = [hit(skins, h, z) for h, z in pts]; q = q + q[:1] if loop else q; pc = m.rope([p[0] + (p[1] * 0.5 + out * 0.5).normalized() * off for p in q], r, col, 'root', n=n, sub=1); pc['mat'] = mat; k = len(pc['v']); ring = [p[0] for p in q]
+            pc['w'] = [q[min(range(len(q)), key=lambda i: (ring[i] - v).length)][2] for v in pc['v']] if hang is None else [hit(skins, *hang)[2]] * k; m.late.append(pc)
+        m.later(run)
+
+    def stud_(h, z, r, col, hang=None):
+        def run(skins):
+            loc, n, wt, _ = hit(skins, h, z); wt = hit(skins, *hang)[2] if hang else wt; d = (n * 0.4 + out * 0.6).normalized(); k = len(m.pieces); m.lathe([(r * 0.9, -0.03), (r, 0.018), (r * 0.80, 0.034), (r * 0.60, 0.018), (0, 0.018)], col, 'root', base=loc + d * 0.035, axis=d, n=10, mat='gloss', thr=40)
+            for pc in m.pieces[k:]:
+                pc['w'] = [wt] * len(pc['v']); m.late.append(pc)
+        m.later(run)
+    return lay, cord, stud_
+
+
 def brolly_shut(m, a, b_, r, col, bone, hook=True, hcol=C('#8a4f26'), band=CREAM):
     """A rolled umbrella with its spike at b_ and its crook behind a."""
     a, b_ = V(a), V(b_); d = (b_ - a).normalized(); L = (b_ - a).length; s = d.orthogonal().normalized(); u = d.cross(s)
@@ -639,6 +764,27 @@ def boss_heap_of_unclaimed(m):
         m.ell((sx * 0.92, 0.18, 0.92), (0.48, 0.50, 0.38), c1, 'leg' + k, fuse='cl', mat='srfw_cloth'); m.cap((sx * 1.00, 0.10, 0.86), (sx * 1.10, -0.14, 0.52), 0.38, 0.36, c2, 'leg' + k, fuse='cl', mat='srfw_cloth')
     m.sculpt('cl', s_ridge(2.1, 0.085)); m.sculpt('cl', s_ridge(4.6, 0.040, seed=5)); m.sculpt('cl', s_lumps(1.3, 0.05))
     m.pattern('cl', lambda P_, C_: C_ * np.where((np.abs(P_[:, 0]) > 0.5) & (P_[:, 2] > 1.75) & (np.sin(P_[:, 2] * 26 + P_[:, 1] * 6) > 0.45), 1.55, 1.0)[:, None])
+
+    # look twice and the pile is people's clothes: a good coat, somebody's hood with nobody in it, a sleeve off a dressing gown
+    def coat(c, out, col, col2, btn, s=1.0):
+        lay, cord, stud_ = tailor(m, 'cl', c, out); dk = dark(col, 0.55); S2 = lambda q, sx: [(sx * h * s, z * s) for h, z in q]
+        lay(S2([(-0.055, -0.50), (0.06, -0.50), (0.06, 0.02), (-0.055, 0.02)], 1), 1, 5, 0.030, light(col, 0.06), vc=lambda u, t: mix(dk, light(col, 0.10), u))          # the edge that buttons over
+        for sx in (1, -1):
+            lay(S2([(0.02, -0.02), (0.17, 0.10), (0.27, 0.27), (0.05, 0.20)], sx), 3, 3, 0.055, col2, vc=lambda u, t: mix(dark(col2, 0.62), light(col2, 0.12), 0.25 + 0.75 * u), puff=0.02)                        # lapel
+            lay(S2([(0.06, 0.225), (0.29, 0.31), (0.25, 0.47), (0.07, 0.40)], sx), 3, 2, 0.065, col2, vc=lambda u, t: mix(dark(col2, 0.70), light(col2, 0.18), u), puff=0.02)                                          # collar
+            lay(S2([(0.17, -0.30), (0.38, -0.27), (0.38, -0.19), (0.17, -0.22)], sx), 3, 1, 0.045, dk, vc=lambda u, t: mix(dark(col, 0.45), light(col, 0.05), t))                                                   # pocket flap
+        for z in (-0.09, -0.23, -0.37):
+            stud_(0.0, z * s, 0.050 * s, btn)
+    coat((-1.00, 0.74, 2.06), (-1, 0.22, 0.14), RED_, C('#6d1730'), BRS, 0.92); coat((0.98, 0.66, 2.10), (1, 0.16, 0.14), C('#e0a53a'), C('#8a4a1c'), NAVY, 0.80)
+    lay, cord, stud_ = tailor(m, 'cl', (-0.95, 0.52, 1.36), (-1, -0.10, 0.14)); TEALD = dark(TEAL, 0.55)
+    hoop = lambda k: [(0.225 * k * math.cos(a) * (1 - 0.34 * max(0.0, math.sin(a)) ** 2), 0.04 + 0.24 * k * math.sin(a) + 0.13 * k * max(0.0, math.sin(a)) ** 5) for a in [math.tau * i / 16 for i in range(16)]]              # comes to a point at the top, which is what makes it a hood and not a pipe
+    lay([(-0.30, -0.62), (0.30, -0.62), (0.20, -0.36), (-0.20, -0.36)], 5, 3, 0.045, TEAL, vc=lambda u, t: mix(TEALD, light(TEAL, 0.10), 0.2 + 0.8 * min(1, 6 * min(u, 1 - u))) if t < 0.95 else light(TEAL, 0.30), puff=0.03)                                                  # the pouch in front
+    cord([(0.0, -0.20), (0.0, -0.36)], 0.016, CREAM, 0.03)                                          # the zip
+    lay([(-0.17, -0.14), (0.17, -0.14), (0.15, 0.27), (-0.15, 0.27)], 4, 4, 0.020, DARK, vc=lambda u, t: mix(DARK, TEALD, 0.5 * max(abs(2 * u - 1), abs(2 * t - 1)) ** 3)); cord(hoop(1.22), 0.075, mix(TEAL, TEALD, 0.35), 0.03, n=5, loop=True); cord(hoop(0.98), 0.055, light(TEAL, 0.15), 0.065, n=5, loop=True)              # an empty hood
+    for h0, L in ((-0.10, 0.30), (0.09, 0.22)):
+        cord([(h0, -0.15), (h0 * 1.15, -0.15 - L * 0.5), (h0 * 0.95, -0.15 - L)], 0.018, CREAM, 0.085, n=4, hang=(h0, -0.15)); stud_(h0 * 0.95, -0.17 - L, 0.030, BRS, hang=(h0, -0.15))
+    pc = knit(m, [(-0.62, -0.08, 2.92), (-0.95, -0.20, 2.88), (-1.14, -0.27, 2.62), (-1.17, -0.30, 2.34), (-1.14, -0.31, 2.16)], [0.17, 0.165, 0.15, 0.155, 0.20], 7, 10, lambda row, s, a: CREAM if row > 7 else mix(PINK, C('#b8456c'), 0.55 * (0.5 + 0.5 * math.sin(s * 34 + math.sin(a) * 1.4))), chainw([(0.0, 'top'), (0.35, 'top'), (0.75, 'body')]), relief=0.012)
+    m.torus((-1.145, -0.31, 2.235), 0.175, 0.024, C('#b8456c'), 'body', rot=(4, 6, 0), mat='srfw_cloth', n=12, m=4)
 
     # sleeves that still hold out hope
     for pts, c1, c2, n_ in (([(0.95, 0.62, 2.30), (1.42, 0.66, 1.95), (1.58, 0.60, 1.40), (1.50, 0.50, 0.98)], CORAL, CREAM, 3), ([(-0.95, 0.75, 2.25), (-1.38, 0.92, 1.85), (-1.48, 0.90, 1.30), (-1.36, 0.80, 0.92)], NAVY, MUST, 4), ([(0.50, -0.05, 3.00), (0.86, -0.12, 2.72), (1.10, -0.16, 2.30), (1.06, -0.20, 1.98)], TEAL, CREAM, 2)):
@@ -775,9 +921,33 @@ def boss_heap_of_unclaimed(m):
         if swirl:
             for o, s_ in ((a, -1), (b_, 1)):
                 F = _frame(d, (0, 0, 1)); m.tube([o + d * s_ * 0.015 + F @ V((math.cos(q * 1.1) * r * (0.92 - q * 0.075), math.sin(q * 1.1) * r * (0.92 - q * 0.075), 0)) for q in range(11)], 0.028, c2, bn, fuse=None, mat='srfw_cloth', n=4, sub=1)
-    EL = m.bones['foreR'][0]; roll((-1.08, 0.27, 2.42), EL + V((-0.10, -0.02, -0.08)), 0.34, C('#b8323c'), C('#f2c56a'), 'armR')
+    EL = m.bones['foreR'][0]; R0_ = V((-1.08, 0.27, 2.42)); ud = (EL - R0_).normalized(); roll(R0_, EL - ud * 0.06, 0.34, C('#b8323c'), C('#f2c56a'), 'armR', swirl=False)
     d = (GRIP - EL).normalized(); a = EL - d * 0.16; L_ = (GRIP - a).length
-    pc = m.lathe([(0, 0), (0.24, 0.0), (0.26, 0.06), (0.24, 0.14), (0.25, L_ - 0.24), (0.29, L_ - 0.20), (0.29, L_ - 0.10), (0.16, L_ - 0.02)], GREEN, 'foreR', base=a, axis=d, n=12, mat='srfw_leather', thr=45); pc['vc'] = [CREAM if i // 12 in (1, 2, 4, 5) else dark(GREEN, 0.8) for i in range(len(pc['v']))][:len(pc['v'])]
+    # the forearm: a canvas duffel, packed until it creased. Its elbow is the stuffed end of it, round the joint, so no edge ever shows
+    OLV = C('#5c8a3c'); OLVD = C('#26401f'); WEB = C('#e2b56a'); Fd = _frame(d, (0, 0, 1)); NS, N_ = 22, 14; v, vc = [], []
+    for j_ in range(NS + 1):
+        t = j_ / NS; z = 0.10 + (L_ - 0.12) * t; fold = max(math.exp(-((t - t0) / 0.045) ** 2) * h for t0, h in ((0.26, 0.8), (0.44, 1.0), (0.60, 0.7), (0.76, 1.0)))
+        for k in range(N_):
+            a_ = math.tau * k / N_; tw = 0.5 + 0.5 * math.sin(a_ * 2 + t * 5); r = 0.275 + 0.020 * math.sin(a_ * 3 + t * 4) + 0.030 * (0.45 + 0.55 * tw) * fold - 0.020 * (1 - fold) * tw; e_ = max(0.0, (t - 0.88) / 0.12); r = r * (1 - 0.34 * e_ ** 1.6) * (1 + 0.05 * e_ * (1 if k % 2 else -1)); v.append(a + d * z + Fd @ V((r * math.cos(a_), r * math.sin(a_), 0)))
+            vc.append(mix(mix(OLVD, light(OLV, 0.10), 0.25 + 0.75 * fold * (0.5 + 0.5 * tw)), OLVD, 0.55 * e_ * (k % 2)))
+    g = [(j_ * N_ + k, j_ * N_ + (k + 1) % N_, (j_ + 1) * N_ + (k + 1) % N_, (j_ + 1) * N_ + k) for j_ in range(NS) for k in range(N_)]; g = g if (v[1] - v[0]).cross(v[N_] - v[0]).dot(v[0] - a - d * 0.10) > 0 else [q[::-1] for q in g]
+    raw(m, v, g, OLV, 'foreR', 'srfw_cloth', 180, vc=vc)
+    ring_ = lambda z, R_, r, col, bn='foreR', ax=d, o=a, k=5: m.torus(o + ax * z, R_, r, col, bn, rot=_align(ax), mat='srfw_cloth', n=16, m=k)
+    ring_(L_ - 0.055, 0.205, 0.034, CREAM); ring_(L_ - 0.015, 0.215, 0.026, mix(CREAM, WEB, 0.5))                                                          # the drawstring, pulled tight
+    tw_ = [a + d * z + Fd @ V((0.312 * math.cos(q), 0.312 * math.sin(q), 0)) for z, q in ((0.16, 2.2), (0.30, 2.1), (0.45, 2.15), (0.60, 2.05), (0.75, 2.1), (L_ - 0.10, 2.15))]; m.rope(tw_, 0.016, CREAM, 'foreR', n=4, sub=2)      # the seam
+    for t0 in (0.35, 0.68):                                                                             # webbing right round it, with a buckle where you can see it
+        z = 0.10 + (L_ - 0.12) * t0; m.lathe([(0.285, -0.042), (0.318, -0.040), (0.318, 0.040), (0.285, 0.042)], WEB, 'foreR', base=a + d * z, axis=d, n=14, mat='srfw_cloth', thr=40); q = a + d * z + Fd @ V((0.325 * math.cos(2.75), 0.325 * math.sin(2.75), 0)); m.bx(q, (0.13, 0.12, 0.05), BRS, 'foreR', rot=_frame((Fd @ V((math.cos(2.75), math.sin(2.75), 0))), d), mat='gloss', bevel=0.012); m.bx(q + (Fd @ V((math.cos(2.75), math.sin(2.75), 0))) * 0.022, (0.075, 0.07, 0.03), dark(WEB, 0.6), 'foreR', rot=_frame((Fd @ V((math.cos(2.75), math.sin(2.75), 0))), d), mat='srfw_cloth', bevel=0)
+    hs = [a + d * z + Fd @ V((r * math.cos(3.5), r * math.sin(3.5), 0)) for z, r in ((0.30, 0.30), (0.36, 0.42), (0.52, 0.47), (0.68, 0.42), (0.74, 0.30))]; m.tube(hs, 0.032, WEB, 'foreR', fuse=None, mat='srfw_cloth', n=5, sub=2)          # the carrying handle
+    # the elbow: the end of the duffel bunched up round the joint, folds running to the patch somebody sewed on the point of it
+    pc = m.ball(EL, 0.385, OLV, 'foreR', mat='srfw_cloth', sub=3); pt = (V((-0.55, 0.35, 0.42)) - d * 0.55).normalized(); q = _align(pt).transposed(); vc = []
+    for v_ in pc['v']:
+        l_ = q @ (v_ - EL); an = math.atan2(l_.y, l_.x); h_ = l_.z / 0.385; k = abs(math.sin(an * 4.5 + 0.8 * math.sin(h_ * 4))) ** 0.8; amt = smooth(0.92, 0.55, h_); v_ += (v_ - EL) * ((0.13 * k - 0.075) * amt); vc.append(mix(OLVD, light(OLV, 0.12), 1 - amt * (1 - k) * 0.95))
+    pc['vc'] = vc; Fp = _frame(pt, (0, 0, 1)); LP = C('#8a4a26')
+    cap = lambda r_, a_, o: EL + Fp @ V((r_ * math.cos(a_), r_ * math.sin(a_), math.sqrt(max(0.0, 0.385 ** 2 - r_ * r_)) + o)); K_ = 14; rs = (0.0, 0.11, 0.19, 0.215); vs = [cap(r_ * (1 + 0.06 * math.sin(3 * k)), math.tau * k / K_, o) for r_, o in zip(rs[1:], (0.035, 0.030, -0.01)) for k in range(K_)] + [cap(0, 0, 0.036)]
+    g = [(3 * K_, k, (k + 1) % K_) for k in range(K_)] + [(j_ * K_ + k, (j_ + 1) * K_ + k, (j_ + 1) * K_ + (k + 1) % K_, j_ * K_ + (k + 1) % K_) for j_ in range(2) for k in range(K_)]; raw(m, vs, g, LP, 'foreR', 'srfw_leather', 60, vc=[light(LP, 0.10)] * K_ + [LP] * K_ + [dark(LP, 0.5)] * K_ + [light(LP, 0.15)])
+    for k in range(9):
+        a_ = math.tau * k / 9 + 0.15; m.rope([cap(0.165, a_, 0.040), cap(0.20, a_ + 0.03, 0.046), cap(0.245, a_ + 0.06, 0.028)], 0.013, CREAM, 'foreR', n=4, sub=1)
+    ring_(-0.255, 0.345, 0.050, WEB, 'armR', ud, EL, 6); ring_(-0.325, 0.352, 0.034, mix(WEB, OLVD, 0.35), 'armR', ud, EL, 5)                                           # the cuff that closes it over the carpet
     pc = m.ball(GRIP, (0.25, 0.25, 0.22), CREAM, 'foreR', mat='srfw_cloth', sub=2); pc['vc'] = [mix(CREAM, C('#a88a70'), 0.5 * max(0, math.sin(math.atan2(v.y - GRIP.y, v.x - GRIP.x) * 7))) for v in pc['v']]        # the wrist: a stuffed joint that sits in the lid, so the two never part
     for i, (x, z, L) in enumerate(((0.10, 0.10, 0.62), (-0.09, 0.12, 0.50), (0.0, 0.02, 0.74))):
         F = _frame(-d, (0, 0, 1)); o = a + F @ V((x, z, 0)); e = o - d * L + F @ V((x, z, 0)) * 0.6; m.cyl(o + d * 0.1, e, 0.022, STEEL, 'foreR', n=5, mat='gloss'); m.ball(e, (0.10, 0.07, 0.07), (WOODL, STEEL, RED_)[i], 'foreR', mat='gloss', sub=1)

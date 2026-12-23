@@ -7,7 +7,7 @@ export const GLYPH = {
   A: [[[0, 0], [0.31, 1], [0.62, 0]], [[0.1, 0.34], [0.52, 0.34]]], C: [[[0.6, 0.8], [0.44, 0.98], [0.18, 0.98], [0.01, 0.78], [0.01, 0.22], [0.18, 0.02], [0.44, 0.02], [0.6, 0.2]]], D: [[[0.02, 0], [0.02, 1], [0.34, 1], [0.6, 0.76], [0.6, 0.24], [0.34, 0], [0.02, 0]]], E: [[[0.56, 1], [0.02, 1], [0.02, 0], [0.56, 0]], [[0.02, 0.52], [0.46, 0.52]]],
   G: [[[0.6, 0.8], [0.44, 0.98], [0.18, 0.98], [0.01, 0.78], [0.01, 0.22], [0.18, 0.02], [0.44, 0.02], [0.61, 0.2], [0.61, 0.47], [0.36, 0.47]]], I: [[[0.12, 0], [0.12, 1]]], L: [[[0.02, 1], [0.02, 0], [0.54, 0]]], N: [[[0.02, 0], [0.02, 1], [0.6, 0], [0.6, 1]]], O: [[[0.31, 1], [0.1, 0.92], [0.01, 0.7], [0.01, 0.3], [0.1, 0.08], [0.31, 0], [0.52, 0.08], [0.61, 0.3], [0.61, 0.7], [0.52, 0.92], [0.31, 1]]],
   R: [[[0.02, 0], [0.02, 1], [0.4, 1], [0.58, 0.88], [0.58, 0.62], [0.4, 0.5], [0.02, 0.5]], [[0.3, 0.5], [0.6, 0]]], S: [[[0.57, 0.82], [0.42, 0.98], [0.17, 0.98], [0.02, 0.84], [0.04, 0.64], [0.2, 0.53], [0.42, 0.46], [0.59, 0.34], [0.59, 0.14], [0.43, 0.02], [0.16, 0.02], [0.0, 0.18]]], T: [[[0.31, 0], [0.31, 1]], [[0, 1], [0.62, 1]]], U: [[[0.02, 1], [0.02, 0.24], [0.17, 0.02], [0.45, 0.02], [0.6, 0.24], [0.6, 1]]],
-  X: [[[0, 0], [0.6, 1]], [[0, 1], [0.6, 0]]], '>': [[[0.35, 1.5], [0.35, 0.05]], [[-0.15, 0.55], [0.35, 0], [0.85, 0.55]], [[-0.35, 0.35], [0.35, -0.4], [1.05, 0.35]]], ' ': [],
+  Y: [[[0, 1], [0.31, 0.48], [0.62, 1]], [[0.31, 0.48], [0.31, 0]]], X: [[[0, 0], [0.6, 1]], [[0, 1], [0.6, 0]]], '>': [[[0.35, 1.5], [0.35, 0.05]], [[-0.15, 0.55], [0.35, 0], [0.85, 0.55]], [[-0.35, 0.35], [0.35, -0.4], [1.05, 0.35]]], ' ': [],
 };
 export const LETTER = 3.1;      // metres: a letter off the great sign, lying on the arena floor
 
@@ -35,7 +35,8 @@ function pieces(floor, r) {
   const at = (x, z, rot, u, v) => [x + Math.cos(rot) * u + Math.sin(rot) * v, z - Math.sin(rot) * u + Math.cos(rot) * v];      // u along the thing's x, v along its z
   // put(name, ..., circles [[u, v, r]], keep: how much ground round each stays free of other props)
   const put = (name, x, z, rot, circles, { s = 1, keep = 0.5, ...more } = {}) => { const p = { name, x, z, rot, s, r: 0, v: r.int(0, 999), ...more }; floor.props.push(p); full.push([x, z, Math.max(...circles.map(([u, v, q]) => Math.hypot(u, v) + q)) * s + keep * 0.6]); for (const [u, v, q] of circles) { const [a, b] = at(x, z, rot, u * s, v * s); addSolid(floor, { x: a, z: b, r: q * s, prop: floor.props.length - 1 }); mine.push([a, b, q * s + keep]); } return p; };
-  const open = (x, z, q, pad = 0) => R(x, z) > q && pit(x, z) > q + 0.4 && !floor.busy.some(b => Math.hypot(b[0] - x, b[1] - z) < b[2] * 0.7 + q + pad) && !mine.some(b => Math.hypot(b[0] - x, b[1] - z) < b[2] + q + pad);
+  const hit = (list, x, z, k, q) => { for (const b of list) { const u = b[0] - x, v = b[1] - z, e = b[2] * k + q; if (e > 0 && u * u + v * v < e * e) return true; } return false; };
+  const open = (x, z, q, pad = 0) => R(x, z) > q && pit(x, z) > q + 0.4 && !hit(floor.busy, x, z, 0.7, q + pad) && !hit(mine, x, z, 1, q + pad);
 
   // ---- the signs first: the shelves keep off them
   const door = floor.links.find(l => !l.loop && l.b === boss.i), from = rooms[door.a], bl = Math.hypot(boss.cx - from.cx, boss.cz - from.cz), to = [(boss.cx - from.cx) / bl, (boss.cz - from.cz) / bl];
@@ -45,16 +46,27 @@ function pieces(floor, r) {
     if (n.type === 'start') neon.push({ ...stageAt(floor, n, null, 2.4, 0.36), y: 4.25, room: n.i, kind: 'open', half: 2.4 });
     if (n.type === 'side') neon.push({ ...stageAt(floor, n, null, 1.7, 0.34), y: 4.1, room: n.i, kind: n.act % 2 ? 'dead' : 'last', half: 1.8 });
   }
-  floor.gc = { sign, neon };
+  floor.gc = { sign, neon, heart: [] };
   // no lamp behind a sign or the stage
   floor.lights = floor.lights.filter(l => Math.hypot(l.x - sign.x, l.z - sign.z) > 10.5 && !neon.some(n => Math.hypot(l.x - n.x, l.z - n.z) < n.half + 0.8));
+
+  // ---- in the arena, a last word from the sale: a low marquee dragged to the ring's far edge, where every camera has it in the fight
+  { const ring = boss.r * 0.5; let hung = false; for (const off of [-0.76, -0.66, -0.88, -0.56, 0.76, 0.66, 0.88, -1.05, 1.05, -0.4, 0.4, 1.2, -1.2, 1.4, -1.4]) { const a = Math.PI * 1.25 + off, d = ring + 0.5, x = boss.cx + Math.cos(a) * d, z = boss.cz + Math.sin(a) * d, rot = Math.PI / 4 + off * -0.45,      /* (straight up the picture its top would be out of it: up and to one side, and turned to the camera more than to the ring; left if it can be: the map and the quests lie on the right) */ cs = [-3.1, -2.45, -1.8, -1.2, -0.6, 0, 0.6, 1.2, 1.8, 2.45, 3.1].map(u => [u, 0, 0.42]);
+    if (hung || !cs.every(([u, v, q]) => { const [X, Z] = at(x, z, rot, u, v); return R(X, Z) > 1.9 && way(X, Z) > q + 1.1 && Math.hypot(X - sign.x, Z - sign.z) > 4.5; })) continue; put('marquee', x, z, rot, cs, { keep: 0.8, s: 0.8 }); floor.gc.marquee = { x, z, rot, nx: Math.sin(rot), nz: Math.cos(rot) }; hung = true; } }
 
   // ---- every lair is a place: a drowned fountain, or an altar of televisions. Against the walls the classic camera sees.
   for (const n of rooms) if (n.type === 'lair') {
     const tv = n.act % 2 === 1; let done = false;
-    for (const s of [1, 0.85, 0.7]) { for (let t = 0; t < 90 && !done; t++) { const a = Math.PI * 1.25 + (t < 60 ? (r() - 0.5) * 2.4 : r() * TAU), d = n.r * (0.4 + r() * 0.4), q = (tv ? 2.1 : 3.0) * s, x = n.cx + Math.cos(a) * d, z = n.cz + Math.sin(a) * d; if (R(x, z) < q + 1.5 || way(x, z) < q + 1.0 || !open(x, z, q)) continue;
-      put(tv ? 'tvs' : 'fountain', x, z, tv ? Math.atan2(n.cx - x, n.cz - z) * 0.5 + Math.PI / 8 : 0, [[0, 0, q / s]], { s, keep: 1.3 }); done = true; } if (done) break; }
+    for (const s of [1, 0.85, 0.7]) { for (let t = 0; t < 90 && !done; t++) { const a = Math.PI * 1.25 + (t < 60 ? (r() - 0.5) * (0.5 + t * 0.04) : r() * TAU), d = n.r * (0.36 + r() * (0.04 + t * 0.004)), q = (tv ? 2.1 : 3.0) * s, x = n.cx + Math.cos(a) * d, z = n.cz + Math.sin(a) * d; if (R(x, z) < q + 1.5 || way(x, z) < q + 1.0 || !open(x, z, q)) continue;
+      put(tv ? 'tvs' : 'fountain', x, z, tv ? Math.atan2(n.cx - x, n.cz - z) * 0.5 + Math.PI / 8 : 0, [[0, 0, q / s]], { s, keep: 1.3 }); floor.gc.heart.push({ x, z, s, tv, q, room: n.i }); done = true; } if (done) break; }
   }
+
+  // round it, at the edge of the fight: those who came for the sale and never got up again, the rope that kept them in line, bins they emptied
+  for (const H of floor.gc.heart) { const n = rooms[H.room], ok = (x, z, q, mid = 4.6) => Math.hypot(x - n.cx, z - n.cz) > mid && R(x, z) > q + 0.8 && way(x, z) > q + 0.8 && open(x, z, q, 0.15); let left = 7;
+    for (let k = 0; k < 60 && left > 0; k++) { const a = r() * TAU, d = H.q + 1.35 + r() * 2.3, x = H.x + Math.cos(a) * d, z = H.z + Math.sin(a) * d; if (!ok(x, z, 0.36, 4.0)) continue; put('kneeler', x, z, Math.atan2(H.x - x, H.z - z) + (r() - 0.5) * 0.3, [[0, 0, 0.34]], { keep: 0.35, s: 0.98 + r() * 0.1 }); left--; }
+    for (let k = 0, m = 0; k < 90 && m < 3; k++) { const a = r() * TAU, d = n.r * (0.5 + r() * 0.35), x = n.cx + Math.cos(a) * d, z = n.cz + Math.sin(a) * d, rot = Math.atan2(n.cx - x, n.cz - z) + (r() - 0.5) * 0.6, cs = [-1.5, -1, -0.5, 0, 0.5, 1, 1.5].map(u => [u, 0, 0.2]); if (!cs.every(([u, v, q]) => { const [X, Z] = at(x, z, rot, u, v); return ok(X, Z, q, 5.6); })) continue; put('stanchion', x, z, rot, cs, { keep: 0.5 }); m++; }
+    for (let k = 0, m = 0; k < 60 && m < 3; k++) { const a = r() * TAU, d = n.r * (0.55 + r() * 0.35), x = n.cx + Math.cos(a) * d, z = n.cz + Math.sin(a) * d; if (!ok(x, z, 0.75, 5.8)) continue; put('bin_down', x, z, r() * TAU, [[0, 0, 0.62]], { keep: 0.4 }); m++; }
+    for (let k = 0, m = 0; k < 80 && m < 7; k++) { const a = r() * TAU, x = n.cx + Math.cos(a) * n.r * (0.6 + r() * 0.5), z = n.cz + Math.sin(a) * n.r * (0.6 + r() * 0.5); if (R(x, z) < 0.6 || R(x, z) > 3.4 || way(x, z) < 1) continue; floor.props.push({ name: 'tiles', x, z, rot: r() * TAU, s: 0.8 + r() * 0.4, r: 0, v: 0 }); m++; } }
 
   // ---- aisles: the way of running and the offset that gets the longest runs into the room
   const aisles = (n, rowsMax, lane) => {
@@ -67,6 +79,7 @@ function pieces(floor, r) {
     }
     const rows = best.rows.sort((a, b) => b.run.length - a.run.length).slice(0, rowsMax), rot = best.rot, lanes = [];
     for (const { v, run } of rows) {
+      for (const s of [-1, 1]) for (let u = run[0][2] - 2.4; u <= run.at(-1)[2] + 2.4; u += 1) { const [x, z] = at(n.cx, n.cz, rot, u, v + s * lane / 2); full.push([x, z, 0.6]); }      // (one gets down every lane and round the end of it)
       run.forEach(([x, z], i) => put((i * 7 + Math.round(v)) % 3 ? 'gondola' : 'gondola_b', x, z, rot + (r() < 0.5 ? Math.PI : 0), [[-0.375, 0, 0.53], [0.375, 0, 0.53]]));
       for (const [e, d] of [[run[0], -1], [run.at(-1), 1]]) { const [x, z] = at(e[0], e[1], rot, d * 1.02, 0); if (R(x, z) > 1.75 && way(x, z) > 1.6 && !floor.busy.some(b => Math.hypot(b[0] - x, b[1] - z) < b[2] * 0.6 + 0.5)) put('endcap', x, z, rot + d * Math.PI / 2, [[0, -0.02, 0.45]]); }
       const m = run[run.length >> 1]; const a = run[0], b = run.at(-1); lanes.push([...at(m[0], m[1], rot, 0, lane / 2), rot, at((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, rot, 0, lane / 2), run.length * 1.5]);
@@ -91,13 +104,16 @@ function pieces(floor, r) {
   }
 
   // ---- shelving along the walls, only where the wall is straight: rooms and halls
-  const B = 0.44; let want = 24;
+  const B = 0.44, racks = floor.props.filter(p => /gondola|endcap/.test(p.name)); let want = 36;
   for (let t = 0; t < 900 && want > 0; t++) {
     let x, z; if (t % 2) { const n = r.pick(rooms), a = r() * TAU; x = n.cx + Math.cos(a) * n.r * 0.8; z = n.cz + Math.sin(a) * n.r * 0.8; } else { const l = r.pick(floor.links), m = r.int(0, l.pts.length - 2), u = r(); x = l.pts[m][0] + (l.pts[m + 1][0] - l.pts[m][0]) * u + (r() - 0.5) * 3; z = l.pts[m][1] + (l.pts[m + 1][1] - l.pts[m][1]) * u + (r() - 0.5) * 3; }
-    const d = R(x, z); if (d < 0 || d > 6) continue; const [gx, gz] = gradient(floor, floor.rock, x, z); if (!gx && !gz) continue; x -= gx * (d - B); z -= gz * (d - B); const rot = Math.atan2(gx, gz), len = r.int(3, 6), run = [];
-    for (let i = 0; i < len; i++) { const [a, b] = at(x, z, rot, (i - (len - 1) / 2) * 1.5, 0); if ([-0.75, 0, 0.75].every(u => { const [X, Z] = at(a, b, rot, u, 0); return Math.abs(R(X, Z) - B) < 0.09; }) && pit(a, b) > 1.2 && way(a, b) > 1.55 && open(a, b, 0.3, 0.1) && !floor.lights.some(l => Math.hypot(l.x - a, l.z - b) < 1.5) && !neon.some(n => Math.hypot(n.x - a, n.z - b) < n.half + 0.7) && Math.hypot(sign.x - a, sign.z - b) > 11) run.push([a, b]); }
+    const d = R(x, z); if (d < 0 || d > 6) continue; if (want < 13 && rooms.some(n => (n.type === 'den' || n.type === 'side') && Math.hypot(n.cx - x, n.cz - z) < n.r + 1.5)) continue;      // (the last ones go to halls and great rooms: a den that is all shelves has corners nobody can get into)
+    const [gx, gz] = gradient(floor, floor.rock, x, z); if (!gx && !gz) continue; x -= gx * (d - B); z -= gz * (d - B); const rot = Math.atan2(gx, gz), len = r.int(3, 6), run = [];
+    for (let i = 0; i < len; i++) { const [a, b] = at(x, z, rot, (i - (len - 1) / 2) * 1.5, 0); if ([-0.75, 0, 0.75].every(u => { const [X, Z] = at(a, b, rot, u, 0); return Math.abs(R(X, Z) - B) < 0.09; }) && pit(a, b) > 1.2 && way(a, b) > 1.55 && open(a, b, 0.3, 0.1) && !floor.lights.some(l => Math.hypot(l.x - a, l.z - b) < 1.5) && !neon.some(n => Math.hypot(n.x - a, n.z - b) < n.half + 0.7) && Math.hypot(sign.x - a, sign.z - b) > 11 && !racks.some(p => Math.hypot(p.x - a, p.z - b) < 2.7)) run.push([a, b]); }      // (one still gets round the end of an aisle)
     if (run.length < 2) continue; for (const [a, b] of run) put('wallshelf', a, b, rot, [[-0.4, 0.05, 0.3], [0.4, 0.05, 0.3]], { keep: 0.45 }); want--;
   }
+  // what stands like a wall to a camera behind the hero (js/main.js: RIG.clear): x, z, the way it faces, half its width and depth, its height
+  floor.screens = floor.props.flatMap(p => { const h = { gondola: [0.76, 0.5, 3.9], gondola_b: [0.76, 0.5, 3.9], tvs: [2, 2, 3.6], fountain: [1.4, 1.4, 3.0], heap: [1.2, 1.2, 1.8] }[p.name]; return h ? [{ x: p.x, z: p.z, c: Math.cos(p.rot), s: Math.sin(p.rot), hx: h[0] * p.s, hz: h[1] * p.s, h: h[2] * p.s }] : []; });
   floor.busy.push(...full); for (const n of neon) floor.busy.push([n.x, n.z, 1.2]);
 }
 

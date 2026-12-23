@@ -3,8 +3,8 @@
 import { rockAt, pitAt, gradient, addSolid, segDist } from '../cave.js';
 
 // Every room owns two colours: a main one (its giant, its veins) and the one that answers it from the far side.
-export const TEAL = '#18e8bc', CYAN = '#1fa8ff', VIOLET = '#8a4bff', HOT = '#ff5a3c', PINK = '#ff4fa0', AQUA = '#38f0e8';
-const HUES = { start: [TEAL, HOT], side: [HOT, AQUA], gulf: [AQUA, PINK], lair: [VIOLET, HOT], boss: [CYAN, PINK] }, DENS = [[CYAN, HOT], [TEAL, PINK], [VIOLET, AQUA]];
+export const TEAL = '#18e8bc', CYAN = '#1fa8ff', VIOLET = '#8a4bff', HOT = '#ff5a3c', PINK = '#ff4fa0', AQUA = '#38f0e8', AMBER = '#ff8a34';
+const HUES = { start: [TEAL, HOT], side: [HOT, AQUA], gulf: [AQUA, PINK], lair: [VIOLET, HOT], boss: [CYAN, PINK] }, DENS = [[CYAN, HOT], [TEAL, PINK], [VIOLET, AMBER]];
 export const hues = n => HUES[n.type] || DENS[n.act % 3];
 
 // The best place against a wall that looks at the classic camera (south-east), so what stands there is never the thing cut down.
@@ -58,6 +58,10 @@ export default {
       if (n.type !== 'side' && n.type !== 'boss' && n.type !== 'gulf') { const g = against(floor, n, 1.15, 0.66, (x, z, R) => free(x, z, R) && Math.hypot(x - floor.start[0], z - floor.start[1]) > 3); if (g) { put(floor, 'giant', g, 0.66, 2.2, { s: 1.32, key: true }); n.key = [g.x, g.z]; } }
       else if (n === boss && m) n.key = [m.x, m.z];
     }
+    // the gulf's bridge has a goal: a giant alight on the far bank, a little to the side of where one lands
+    for (const n of floor.rooms) if (n.type === 'gulf') { const b = floor.bridges.find(b => b.room === n.i) || floor.bridges[0]; if (!b) continue; const L = Math.hypot(b.b[0] - b.a[0], b.b[1] - b.a[1]) || 1, ux = (b.b[0] - b.a[0]) / L, uz = (b.b[1] - b.a[1]) / L; let best = null, bs = -1e9;
+      for (const [wall, edge, room, path, far] of [[2.4, 1.9, 1.1, 2.5, 11], [3.4, 1.3, 0.9, 1.7, 14], [5, 1.1, 0.75, 1.3, 16]]) if (!best) for (let d = 1; d < far; d += 0.5) for (let s = -7; s <= 7; s += 0.5) { let x = b.b[0] + ux * d - uz * s, z = b.b[1] + uz * d + ux * s; const v = rockAt(floor, x, z); if (v < 1 || v > wall || pitAt(floor, x, z) < edge || !free(x, z, room) || floor.links.some(l => l.pts.some((p, i) => i && segDist(x, z, l.pts[i - 1], p) < path))) continue; const [gx, gz] = gradient(floor, floor.rock, x, z, 1.2), k = -(gx * ux + gz * uz) * 2 - Math.abs(Math.abs(s) - 2.6) * 0.5 - Math.abs(d - 4) * 0.12; if (k > bs) { bs = k; best = { x, z, rot: Math.atan2(gx, gz) }; } }
+      if (best) { put(floor, 'giant', best, 0.66, 2.2, { s: 1.32, key: true }); n.key = [best.x, best.z]; } }
     // the lair's burning heart: always there. On the floor behind the fight, else at a wall, else only the knot of its roots
     for (const n of floor.rooms) if (n.type === 'lair') {
       let at = null, s = 1.1; for (; s > 0.6 && !at; s -= 0.15) at = openSpot(floor, n, 0.95 * s, 4.6, 7.4, free) || against(floor, n, 0.95 * s + 0.25, 0.95 * s, free); s += 0.15;
@@ -68,10 +72,10 @@ export default {
       for (const n of floor.rooms) if (n.type === 'side') { for (let k = 0; k < 3; k++) { const name = all[(turn + k) % 3], P = PIECES[name], at = against(floor, n, P.gap, P.r, (x, z, R) => { if (!free(x, z, R) || floor.chests.some(c => Math.hypot(c.x - x, c.z - z) < R + 1.6)) return false; const [gx, gz] = gradient(floor, floor.rock, x, z, 1.2); return fits(floor, { x, z, rot: Math.atan2(gx, gz) }, P.solids, free); }); if (!at) continue; put(floor, name, at, P.r, P.r + 0.5); more(floor, at, P.solids); n.key = [at.x, at.z]; n.piece = name; break; } turn++; } }
     for (const n of floor.rooms) {
       const mine = floor.lights.filter(l => Math.hypot(l.x - n.cx, l.z - n.cz) < n.r + 1.5), [a, b] = hues(n); if (!mine.length) continue; const k = n.key || [n.cx, n.cz - n.r];
-      mine.sort((p, q) => Math.hypot(q.x - k[0], q.z - k[1]) - Math.hypot(p.x - k[0], p.z - k[1])); mine.forEach((l, i) => { l.color = i < Math.max(1, mine.length * 0.4) ? b : a; l.power = i ? 0.62 : 1.9; l.reach = i ? 7.5 : 11; l.mine = true; });
+      mine.sort((p, q) => Math.hypot(q.x - k[0], q.z - k[1]) - Math.hypot(p.x - k[0], p.z - k[1])); mine.forEach((l, i) => { l.color = i < Math.max(1, mine.length * 0.4) ? b : a; const warm = l.color === b && n.type === 'den'; l.power = i ? (warm ? 1.05 : 0.62) : 2.0; l.reach = i ? (warm ? 9 : 7.5) : 11; l.mine = true; });
     }
     // the halls carry the colour of the room they lead to
-    for (const l of floor.lights) if (!l.mine) { let to = floor.rooms[0], d = 1e9; for (const k of floor.links) for (let i = 0; i + 1 < k.pts.length; i++) { const e = segDist(l.x, l.z, k.pts[i], k.pts[i + 1]); if (e < d) { d = e; to = floor.rooms[k.b] || to; } } l.color = hues(to)[l.seed % 3 ? 0 : 1]; l.power = 1.15; l.reach = 8.5; }
+    for (const l of floor.lights) if (!l.mine) { let to = floor.rooms[0], d = 1e9; for (const k of floor.links) for (let i = 0; i + 1 < k.pts.length; i++) { const e = segDist(l.x, l.z, k.pts[i], k.pts[i + 1]); if (e < d) { d = e; to = floor.rooms[k.b] || to; } } l.color = hues(to)[l.seed % 3 ? 0 : 1]; l.power = 1.55; l.reach = 8.5; }
     // the tables put puffballs on the lip of a pit: a bridge stays clear from end to end
     for (const b of floor.bridges) for (let i = 0; i <= 12; i++) floor.busy.push([b.a[0] + (b.b[0] - b.a[0]) * i / 12, b.a[1] + (b.b[1] - b.a[1]) * i / 12, b.w / 2]);
   },
@@ -83,6 +87,7 @@ export default {
     { name: 'shelves', r: 0.5, where: 'wall', gap: 0.3, per: 0.9, s: [0.85, 1.15], space: 0.9 },
     { name: 'shelves', r: 0.45, where: 'tunnel', per: 0.3, s: [0.75, 1] },
     { name: 'coral', r: 0.42, where: 'wall', gap: 0.9, per: 0.75, rooms: ['side', 'lair', 'boss'], s: [0.8, 1.35] },
+    { name: 'coral', r: 0.42, where: 'wall', gap: 0.9, per: 0.5, rooms: ['den'], s: [0.9, 1.35] },
     { name: 'trio', r: 0.5, where: 'wall', gap: 0.75, per: 1.7, s: [0.75, 1.3] },
     { name: 'trio', r: 0.5, where: 'floor', per: 0.35, s: [0.7, 1.1] },
     { name: 'parcels', r: 0.8, where: 'wall', gap: 0.95, per: 0.7, s: [0.85, 1.15] },

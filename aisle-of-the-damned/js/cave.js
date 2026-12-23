@@ -196,7 +196,7 @@ export function pickSpots(floor, n, { rooms = () => true, clear = 1.2, apart = 6
 // ------------------------------------------------------------------ making one
 export function segDist(x, z, a, b) {
   const dx = b[0] - a[0], dz = b[1] - a[1], l = dx * dx + dz * dz, t = l ? clamp(((x - a[0]) * dx + (z - a[1]) * dz) / l, 0, 1) : 0;
-  return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t);
+  const u = x - a[0] - dx * t, v = z - a[1] - dz * t; return Math.sqrt(u * u + v * v);      // (sqrt is exact in every browser, hypot is not, and slow)
 }
 // Value noise on whole numbers only, so every browser agrees.
 function noise(seed) {
@@ -209,15 +209,14 @@ function noise(seed) {
 function redistance(f, w, h) {
   const d = new Float32Array(w * h).fill(FAR), fixed = new Uint8Array(w * h);
   for (let j = 1; j < h - 1; j++) for (let i = 1; i < w - 1; i++) {
-    const k = j * w + i, v = f[k]; let near = false;
-    for (const n of [k - 1, k + 1, k - w, k + w]) if ((f[n] >= 0) !== (v >= 0)) near = true;
-    if (!near) continue;
+    const k = j * w + i, v = f[k], up = v >= 0;
+    if (f[k - 1] >= 0 === up && f[k + 1] >= 0 === up && f[k - w] >= 0 === up && f[k + w] >= 0 === up) continue;
     let ix = FAR, iz = FAR;                                      // how far to the crossing along each axis
     for (const n of [k - 1, k + 1]) if ((f[n] >= 0) !== (v >= 0)) ix = Math.min(ix, Math.abs(v / (v - f[n])));
     for (const n of [k - w, k + w]) if ((f[n] >= 0) !== (v >= 0)) iz = Math.min(iz, Math.abs(v / (v - f[n])));
     d[k] = CELL * (ix < 1e-6 || iz < 1e-6 ? 0 : 1 / Math.sqrt(1 / (ix * ix) + 1 / (iz * iz))); fixed[k] = 1;
   }
-  const relax = k => { if (fixed[k]) return; const a = Math.min(d[k - 1], d[k + 1]), b = Math.min(d[k - w], d[k + w]); if (a >= FAR && b >= FAR) return; const t = Math.abs(a - b) >= CELL ? Math.min(a, b) + CELL : (a + b + Math.sqrt(2 * CELL * CELL - (a - b) * (a - b))) / 2; if (t < d[k]) d[k] = t; };
+  const relax = k => { if (fixed[k]) return; const l = d[k - 1], q = d[k + 1], u = d[k - w], o = d[k + w], a = l < q ? l : q, b = u < o ? u : o; if ((a < b ? a : b) >= d[k]) return;      /* (it can only come out further than the nearer neighbour) */ const t = Math.abs(a - b) >= CELL ? Math.min(a, b) + CELL : (a + b + Math.sqrt(2 * CELL * CELL - (a - b) * (a - b))) / 2; if (t < d[k]) d[k] = t; };
   for (let p = 0; p < 2; p++) {
     for (let j = 1; j < h - 1; j++) for (let i = 1; i < w - 1; i++) relax(j * w + i);
     for (let j = 1; j < h - 1; j++) for (let i = w - 2; i > 0; i--) relax(j * w + i);
@@ -380,6 +379,40 @@ function attempt(seed, k, spec, plan) {
   return connected(floor) ? floor : null;
 }
 
+/** Two props can stand so close that a corner behind them is shut off. Takes away the smallest one in the way, until no such corner of
+ *  a square metre or more is left. What a camera or a story counts on (floor.screens, prop.key) stays where it is. */
+function unseal(floor, before, bare) {
+  const { w, h, walk } = floor, gone = new Set(), kept = new Set(floor.props.flatMap((p, i) => p.key || floor.screens?.some(q => q.x === p.x && q.z === p.z) ? [i] : []));
+  const done = new Uint8Array(w * h);                                    // corners nothing could be done about
+  for (let round = 0; round < 12; round++) {
+    const now = reach(floor), seen = new Uint8Array(w * h); let corner = null;
+    for (let k = 0; k < w * h && !corner; k++) {
+      if (!before[k] || now[k] || seen[k] || done[k] || walk[k] <= 0.6) continue;
+      const q = [k]; seen[k] = 1; for (let i = 0; i < q.length; i++) for (const n of [q[i] - 1, q[i] + 1, q[i] - w, q[i] + w]) if (n >= 0 && n < w * h && !seen[n] && !now[n] && walk[n] >= 0.45) { seen[n] = 1; q.push(n); }
+      if (q.length * CELL * CELL >= 1) corner = q;
+    }
+    if (!corner) break;
+    const inside = new Set(corner), best = new Map();                    // prop -> how much of a wall it is between the corner and the rest
+    floor.solids.forEach((o, i) => {
+      if (i < bare.solids || o.prop == null || kept.has(o.prop)) return;
+      const R = Math.ceil((o.r + 1.6) / CELL), ci = Math.round((o.x - floor.ox) / CELL), cj = Math.round((o.z - floor.oz) / CELL); let a = 9, b = 9;
+      for (let j = Math.max(0, cj - R); j <= Math.min(h - 1, cj + R); j++) for (let x = Math.max(0, ci - R); x <= Math.min(w - 1, ci + R); x++) {
+        const k = j * w + x, d = Math.hypot(floor.ox + x * CELL - o.x, floor.oz + j * CELL - o.z) - o.r; if (inside.has(k)) a = Math.min(a, d); else if (now[k]) b = Math.min(b, d);
+      }
+      if (a < 9 && b < 9) { const c = a + b + o.r * 0.5; if (c < (best.get(o.prop) ?? 99)) best.set(o.prop, c); }
+    });
+    const out = [...best].sort((a, b) => a[1] - b[1] || a[0] - b[0])[0];
+    if (!out) { for (const k of corner) done[k] = 1; continue; }
+    gone.add(out[0]);
+    const again = floor.solids.splice(bare.solids).filter(o => o.prop !== out[0]); walk.set(bare.walk); for (const o of again) addSolid(floor, o);
+  }
+  if (gone.size) {
+    const at = []; let n = 0; floor.props.forEach((p, i) => { at[i] = gone.has(i) ? -1 : n++; }); floor.props = floor.props.filter((p, i) => !gone.has(i));
+    for (const o of floor.solids) if (o.prop != null) o.prop = at[o.prop];
+  }
+  floor._reach = null; floor._open = null; return gone.size;
+}
+
 // ------------------------------------------------------------------ dressing: props and lights, from the spec's tables
 //   spec.props  [{ name, r, where, per, s: [min, max], rooms: ['den', ...], acts: [0, ...], cluster, face }]
 //     r      what stops feet, in metres at scale 1 (0: walk through it)      per   how many on 100 m2 of floor
@@ -389,8 +422,8 @@ function attempt(seed, k, spec, plan) {
 //   spec.lights { every, y, out, colors: [..], name }     lamps along the walls, one each `every` metres
 // Boss rooms keep their middle clear. Whatever would close the way is taken out again.
 export function dressCave(floor, spec) {
-  const r = rng((floor.seed * 17 + 23) | 0), boss = floor.rooms.at(-1), seenBefore = reach(floor);
-  const free = (x, z, R) => !floor.busy.some(b => Math.hypot(b[0] - x, b[1] - z) < b[2] + R);
+  const r = rng((floor.seed * 17 + 23) | 0), boss = floor.rooms.at(-1), seenBefore = reach(floor), bare = { walk: floor.walk.slice(), solids: floor.solids.length };
+  const free = (x, z, R) => { for (const b of floor.busy) { const u = b[0] - x, v = b[1] - z, q = b[2] + R; if (q > 0 && u * u + v * v < q * q) return false; } return true; };
   const L = spec.lights;
   if (L) {
     const at = [];
@@ -405,8 +438,10 @@ export function dressCave(floor, spec) {
     }
   }
   // set pieces a dungeon stands in its own rooms before the table is dealt out (it may rename or recolour floor.lights too):
-  // spec.place(floor, r, free) -> [{ name, x, z, rot, s, r, space }]
-  for (const p of spec.place?.(floor, r, free) || []) {
+  // spec.place(floor, r, free, put): free(x, z, R) asks for room, and it stands them there with put(name, x, z, { r, rot, s, space })
+  // or returns them as [{ name, x, z, rot, s, r, space }]. Called once: it may move the ground about.
+  const put = (name, x, z, { r: R = 0, rot = 0, s = 1, space = 0 } = {}) => { floor.props.push({ name, x, z, rot, s, r: R * s, v: r.int(0, 999) }); if (R) addSolid(floor, { x, z, r: R * s, prop: floor.props.length - 1 }); if (R || space) floor.busy.push([x, z, Math.max(R * s, space)]); };
+  for (const p of spec.place?.(floor, r, free, put) || []) {
     floor.props.push({ rot: 0, s: 1, r: 0, v: 0, ...p }); if (p.r > 0) addSolid(floor, { x: p.x, z: p.z, r: p.r, prop: floor.props.length - 1 });
     floor.busy.push([p.x, p.z, p.space ?? p.r ?? 0.3]);
   }
@@ -414,8 +449,6 @@ export function dressCave(floor, spec) {
   const typeOf = (x, z) => { const n = roomAt(floor, x, z); return Math.hypot(x - n.cx, z - n.cz) < n.r + 0.5 ? n : null; };
   spec.pieces?.(floor, r);      // what a table cannot say (js/dungeons/grand_closing.js): it adds props, solids and busy ground itself
   const area = floor.rooms.reduce((a, n) => a + n.area, 0);
-  // a dungeon may put down set pieces of its own first: spec.place(floor, r, put), put(name, x, z, { r, rot, s, space })
-  spec.place?.(floor, r, (name, x, z, { r: R = 0, rot = 0, s = 1, space = 0 } = {}) => { floor.props.push({ name, x, z, rot, s, r: R * s, v: r.int(0, 999) }); if (R) addSolid(floor, { x, z, r: R * s, prop: floor.props.length - 1 }); if (R || space) floor.busy.push([x, z, Math.max(R * s, space)]); });
   for (const P of spec.props || []) {
     let want = Math.round((P.per ?? 1) * area / 100);
     for (let t = 0; t < want * (P.tries || 40) && want > 0; t++) {
@@ -448,7 +481,7 @@ export function dressCave(floor, spec) {
     }
   }
   // the test: everything that could be walked to before must still be (a square metre here or there behind a prop is fine)
-  floor._reach = null; floor._open = null;
+  floor._reach = null; floor._open = null; unseal(floor, seenBefore, bare);
   const now = reach(floor), goals = [...floor.rooms.map(n => [n.px ?? n.cx, n.pz ?? n.cz]), floor.exit, floor.portal];
   let lost = 0, had = 0; for (let k = 0; k < now.length; k++) if (seenBefore[k]) { had++; if (!now[k] && floor.walk[k] > 0.6) lost++; }
   if (lost > had * 0.01 || goals.some(p => !reached(floor, now, ...p))) return false;
