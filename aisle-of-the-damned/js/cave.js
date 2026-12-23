@@ -441,7 +441,8 @@ export function dressCave(floor, spec) {
   // spec.place(floor, r, free, put): free(x, z, R) asks for room, and it stands them there with put(name, x, z, { r, rot, s, space })
   // or returns them as [{ name, x, z, rot, s, r, space }]. Called once: it may move the ground about.
   const put = (name, x, z, { r: R = 0, rot = 0, s = 1, space = 0 } = {}) => { floor.props.push({ name, x, z, rot, s, r: R * s, v: r.int(0, 999) }); if (R) addSolid(floor, { x, z, r: R * s, prop: floor.props.length - 1 }); if (R || space) floor.busy.push([x, z, Math.max(R * s, space)]); };
-  for (const p of spec.place?.(floor, r, free, put) || []) {
+  const more = spec.place?.(floor, r, free, put) || []; if (floor.moved) Object.assign(bare, floor.moved);      // (place moved the ground: what unseal goes back to is the new one)
+  for (const p of more) {
     floor.props.push({ rot: 0, s: 1, r: 0, v: 0, ...p }); if (p.r > 0) addSolid(floor, { x: p.x, z: p.z, r: p.r, prop: floor.props.length - 1 });
     floor.busy.push([p.x, p.z, p.space ?? p.r ?? 0.3]);
   }
