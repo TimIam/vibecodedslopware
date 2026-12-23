@@ -103,7 +103,7 @@ RIG.clear = (x0, y0, z0, x1, y1, z1, plan) => {
   // the great things of a cave (a throne, a furnace) are walls to a camera as well; the small ones only thin out
   const big = cave ? cave.props.filter(p => p.r >= 1.2 && Math.hypot(p.x - x0, p.z - z0) > p.r && Math.min(Math.hypot(p.x - x0, p.z - z0), Math.hypot(p.x - x1, p.z - z1)) < p.r + 8) : [];
   // rock may lean over the way: a look can say how much room there really is at a spot, metres (free() in its build), and the camera stays on this side of it
-  const room = cave && !plan && env.S.cave?.free, tight = room ? Math.min(0.6, Math.max(0.12, room(x0, y0, z0) - 0.15)) : 0;
+  const room = cave && !plan && env.S.cave?.free, tight = room ? Math.min(0.5, Math.max(0.12, room(x0, y0, z0) - 0.15)) : 0;
   const len = Math.hypot(x1 - x0, y1 - y0, z1 - z0), flat = cave?.screens?.filter(p => Math.min(Math.hypot(p.x - x0, p.z - z0), Math.hypot(p.x - x1, p.z - z1)) < 9) || [];      // shelves in rows are, too, but never nearer than over the shoulder
   for (let i = 1; i <= n; i++) {
     const t = i / n, x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t, z = z0 + (z1 - z0) * t;

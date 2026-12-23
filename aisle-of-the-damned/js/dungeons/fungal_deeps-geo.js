@@ -106,7 +106,7 @@ export const place = (x, y, z, rx = 0, ry = 0, rz = 0, s = 1) => M.clone().compo
 export function giant(r) {
   const S = new Shape(), o = S.stem({ h: 3.75, r0: 0.4, r1: 0.23, dx: 0.35, dz: 0.75, seg: 16, rows: 11, foot: 1.75 });
   S.skirt({ x: o.x * 0.62, z: o.z * 0.62, y: 2.95 }, 0.3, 0.42, 0.45, '#8f86b8', 0.7);
-  S.at(place(o.x, o.y - 0.12, o.z, 0.16, 0, -0.07)).cap({ R: 1.95, H: 1.05, droop: 0.42, rs: 0.22, seg: 60, rows: 11, power: 2.0, blades: 48, spots: 13, spotR: 0.21, r, deep: 0.3, wave: 0.035 });
+  S.at(place(o.x, o.y - 0.12, o.z, 0.16, 0, -0.07)).cap({ R: 1.95, H: 1.05, droop: 0.42, rs: 0.22, seg: 48, rows: 9, power: 2.0, blades: 40, spots: 13, spotR: 0.21, r, deep: 0.3, wave: 0.035 });
   // two young ones at its foot
   S.at(null); for (const [x, z, h, R] of [[-0.62, 0.42, 1.15, 0.42], [0.58, 0.5, 0.7, 0.3]]) { const p = S.stem({ h, r0: 0.1, r1: 0.055, dx: x * 0.35, dz: 0.1, x, z, seg: 7, rows: 5 }); S.at(place(p.x, p.y - 0.03, p.z, 0.1, 0, -x * 0.2)).cap({ R, H: R * 0.75, droop: R * 0.2, rs: 0.05, seg: 14, rows: 5, blades: 14, spots: 3, spotR: 0.08, r }).at(null); }
   return S;
@@ -114,7 +114,7 @@ export function giant(r) {
 /** The umbrella: wide and flat, a lamp over the middle of a room. */
 export function umbrella(r) {
   const S = new Shape(), o = S.stem({ h: 4.1, r0: 0.33, r1: 0.17, dx: 0.4, dz: -0.25, seg: 11, rows: 10, foot: 1.9, high: '#a59cc8' });
-  S.at(place(o.x, o.y - 0.1, o.z, -0.05, 0, -0.08)).cap({ R: 2.25, H: 0.62, droop: 0.12, rs: 0.16, seg: 60, rows: 10, power: 1.5, blades: 60, spots: 8, spotR: 0.15, r, deep: 0.17, wave: 0.055, waves: 6, top: '#57408c' });
+  S.at(place(o.x, o.y - 0.1, o.z, -0.05, 0, -0.08)).cap({ R: 2.25, H: 0.62, droop: 0.12, rs: 0.16, seg: 50, rows: 9, power: 1.5, blades: 52, spots: 8, spotR: 0.15, r, deep: 0.17, wave: 0.055, waves: 6, top: '#57408c' });
   S.at(null); const p = S.stem({ h: 0.85, r0: 0.09, r1: 0.05, dx: 0.12, dz: 0.15, x: 0.4, z: 0.25, seg: 7, rows: 5 }); S.at(place(p.x, p.y - 0.02, p.z)).cap({ R: 0.36, H: 0.2, droop: 0.04, rs: 0.05, seg: 14, rows: 4, blades: 14, r });
   return S.at(null);
 }
@@ -211,6 +211,12 @@ export function coral(r, deep = null) {
   };
   if (deep) return grow;
   for (let i = 0; i < 4; i++) { const a = i / 4 * TAU + r(); grow([Math.cos(a) * 0.16, -0.05, Math.sin(a) * 0.16], [Math.cos(a) * 0.55, 1, Math.sin(a) * 0.55], 0.62, 0.085, 2); }
+  return S;
+}
+/** A young one for a bed of them: one stem, two forks, bright ends. */
+export function coralling(r) {
+  const S = new Shape(), limb = (p, a, up, len, R, k) => { const q = [p[0] + Math.cos(a) * len * (1 - up), p[1] + len * up, p[2] + Math.sin(a) * len * (1 - up)], m = [lerp(p[0], q[0], 0.6), lerp(p[1], q[1], 0.45), lerp(p[2], q[2], 0.6)]; S.limb([p, m, q], R, R * 0.7, k ? '#8a5a74' : '#e0a8b8', t => [k ? 0.06 + 0.05 * t : 0.2 + 1.2 * t * t, 1, 0.75], 5, k ? '#4a2c4e' : '#8a5a74'); if (!k) { S.drop(q[0], q[1] - R * 0.4, q[2], R * 1.2, 1.2, '#ffffff', [1.6, 1, 1], 5, 2); return; } for (let i = 0; i < (k > 1 ? 3 : 2); i++) limb(q, a + (i - 0.5) * 2.1 + r(), 0.72, len * 0.62, R * 0.7, k - 1); };
+  for (let i = 0; i < 4; i++) limb([Math.cos(i * 1.6) * 0.12, -0.04, Math.sin(i * 1.6) * 0.12], i * 1.6 + r(), 0.74, 0.5, 0.075, 2);
   return S;
 }
 /** A grove of it: one as tall as a man, more round it. */
