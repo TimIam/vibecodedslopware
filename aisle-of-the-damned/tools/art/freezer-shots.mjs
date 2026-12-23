@@ -28,7 +28,7 @@ try {
   }, { mons, mode, dist: +opt('dist', 4), gap: +opt('gap', 2.2), turn: +opt('turn', 18), row: !!opt('row', false), at: opt('at', 'boss') });
   await p.evaluate(async () => { const { surfaceState } = await import('/aisle-of-the-damned/js/surfaces.js'); for (let i = 0; i < 60; i++) { window.__ad.render(); await new Promise(r => setTimeout(r, 60)); if (i > 25 && surfaceState().ready) break; } });
   const pics = [], shot = async f => { const c = opt('clip', null); pics.push([f, await p.screenshot({ path: path.join(out, f), ...(c ? { clip: Object.fromEntries(c.split(',').map((v, i) => [['x', 'y', 'width', 'height'][i], +v])) } : {}) })]); };
-  if (opt('portraits', false)) for (let i = 0; i < ids.length; i++) { await p.evaluate(id => window.__ad.target(id), ids[i]); await p.waitForTimeout(2600); pics.push([mons[i], await p.screenshot({ path: path.join(out, `portrait-${mons[i]}.png`), clip: { x: 490, y: 5, width: 300, height: 80 } })]); }
+  if (opt('portraits', false)) for (let i = 0; i < ids.length; i++) { await p.evaluate(id => window.__ad.target(id), ids[i]); await p.waitForTimeout(2600); pics.push([mons[i], await p.screenshot({ path: path.join(out, `portrait-${mons[i]}.png`), clip: { x: 490, y: 5, width: 300, height: 170 } })]); }
   else for (const cl of String(opt('clips', 'idle:0.3')).split(',')) for (let i = 0; i < (opt('row', false) ? 1 : mons.length); i++) {
     const [what, tn] = cl.split('@'), [name, t] = what.split(':');
     if (tn) await p.evaluate(({ ids, tn }) => { const A = window.__ad; for (const id of ids) A.G.world.ents.find(e => e.id === id).face = Math.PI / 4 + tn * Math.PI / 180; for (let k = 0; k < 30; k++) A.render(); }, { ids, tn: +tn });

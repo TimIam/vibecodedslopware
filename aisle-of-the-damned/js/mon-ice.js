@@ -14,8 +14,9 @@
 // material.iceHang (js/monanim.js) 0..1: it hangs from the roof and is as dark as the stalactites round it.
 // material.iceDim 0..1: it is dead, and the light in its legs and its eyes goes out.
 // material.iceCut: for the camera that looks through where the roof would be. The ice it hangs in thins out upward and is gone at that height,
-//   and what is folded up inside it is not drawn at all until it lets go.
+//   and what is folded up inside it is not drawn at all until it lets go. Below 0: a portrait, which shows the creature and not the ice round it.
 import * as THREE from 'three';
+import { inWorld } from './cull.js';
 
 const uIceT = { get value() { return (performance.now() / 1000) % 3600; } };      // one clock for all of them
 const after = (src, chunk, add) => src.replace(`#include <${chunk}>`, `#include <${chunk}>\n${add}`);
@@ -23,7 +24,7 @@ const VERT = 'varying float vIceY; varying vec3 vIceP; varying float vIceS; vary
 const PLACE = 'vIceY = position.y; vIceP = position; vIceS = fract(modelMatrix[3].x * 0.37 + modelMatrix[3].z * 0.73) * 6.283; vIceUp = 0.0;';
 const TALL = 'vIceY = transformed.y;', HIGH = TALL + ' vIceUp = smoothstep(1.4, 1.65, transformed.y);';
 // its sheath is the one piece drawn at ten times its size: everything else up there is what hides inside
-const HIDE = `float iBig = length(fwidth(vIceP)) / max(1e-6, length(fwidth(vViewPosition))); bool iSheath = iBig < 0.3; if (uIceCut < 900.0 && uIceHang > 0.5 && !iSheath && vIceY > 2.2) discard;`;
+const HIDE = `float iBig = length(fwidth(vIceP)) / max(1e-6, length(fwidth(vViewPosition))); bool iSheath = iBig < 0.3; if (uIceCut < 0.0) { if (iSheath && uIceHang > 0.5) discard; } else if (uIceCut < 900.0 && uIceHang > 0.5 && !iSheath && vIceY > 2.2) discard;`;
 const NOISE = `varying float vIceY; varying vec3 vIceP; varying float vIceS; varying float vIceUp; varying vec3 vIceN; uniform float uIceT; uniform float uIceHang; uniform float uIceDim; uniform float uIceCut; float iEdge = 0.0;
 float iceH(vec3 p) { p = fract(p * 0.3183 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float iceN(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
@@ -148,7 +149,7 @@ export function iceTick(o, blob, st, dt) {
   if (!u.clips?.wait) return;
   if (!u.hangs) {                       // its own copies of the materials: the one beside it may be down already
     u.hangs = { k: st === 'wait' ? 1 : 0, m: [] };
-    o.traverse(m => { if (m.isMesh && m.material?.iceHang) { const mat = m.material = m.material.clone(); u.hangs.m.push(mat); if (mat.name === 'aotd_deep') mat.transparent = true; m.onBeforeRender = (r, s, cam) => { mat.iceCut.value = cam.isOrthographicCamera ? 5 : 1e3; }; } });
+    o.traverse(m => { if (m.isMesh && m.material?.iceHang) { const mat = m.material = m.material.clone(); u.hangs.m.push(mat); if (mat.name === 'aotd_deep') mat.transparent = true; m.onBeforeRender = (r, s, cam) => { mat.iceCut.value = !inWorld() ? -1 : cam.isOrthographicCamera ? 5 : 1e3; }; } });
   }
   const H = u.hangs, w = u.clips.wait, up = w.isRunning() && w.getEffectiveWeight() > 0.6 ? 1 : 0; H.k += (up - H.k) * Math.min(1, dt * (up ? 3 : 22)); H.dim = Math.max(0, Math.min(1, (H.dim || 0) + (st === 'death' ? dt * 0.9 : -dt * 4))); for (const m of H.m) { m.iceHang.value = H.k; if (m.name === 'aotd_deep') m.roughness = 0.24 + 0.4 * H.k; m.iceDim.value = H.dim; }
 }
