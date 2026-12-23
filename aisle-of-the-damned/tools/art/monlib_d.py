@@ -898,7 +898,7 @@ def build_d(m, out_dir=OUT):
             c = pc['col']
             if k == 'fire':
                 c = C('#ff6a14')
-            nm = k if k == 'fire' else k + "_%02x%02x%02x" % tuple(int(min(1, x) ** (1 / 2.2) * 255) for x in c)
+            nm = getattr(m, 'fire_name', k) if k == 'fire' else k + "_%02x%02x%02x" % tuple(int(min(1, x) ** (1 / 2.2) * 255) for x in c)
             monlib._material(nm, 'glow', emis=glow_rgb(c, k), strength=1.0)
         else:
             nm = k
