@@ -13,7 +13,7 @@ const TAU = Math.PI * 2, clamp = (v, a, b) => v < a ? a : v > b ? b : v, smooth 
 const TALL = { start: 6.2, den: 6.4, lair: 7.6, side: 5.4, gulf: 10.5, boss: 13 }, FACE = Math.SQRT1_2;      // room heights; the classic camera stands at (+, +)
 
 // How high the ceiling hangs: low over the aisles, up in one step inside a room.
-const roomIn = (floor, x, z) => { let best = null, bd = 9; for (const r of floor.rooms) { const d = Math.hypot(x - r.cx, z - r.cz) / r.r; if (d < bd) { bd = d; best = r; } } return [best, bd]; };
+const roomIn = (floor, x, z) => { let best = null, bd = Infinity; for (const r of floor.rooms) { const d = Math.hypot(x - r.cx, z - r.cz) / r.r; if (d < bd) { bd = d; best = r; } } return [best, bd]; };
 const up = (floor, rock, x, z) => { const [r, d] = roomIn(floor, x, z), st = floor.gc.sign; return Math.min(st && r.type === 'boss' && Math.hypot(x - st.x, z - st.z) < 13 ? rock + 0.6 : rock - 0.62, (1 - d) * r.r + 0.15); };
 const ceilY = (floor, sample, x, z) => up(floor, sample(floor.rock, x, z), x, z) > 0 ? TALL[roomIn(floor, x, z)[0].type] : floor.wallH - 0.06;
 // Everything whose place both the lamps and the build need, worked out once for a floor.
