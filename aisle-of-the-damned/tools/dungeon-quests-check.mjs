@@ -51,7 +51,7 @@ for (const kind of kinds) {
       await p.evaluate(async () => { const G = window.__ad.G, q = J.q('carry'), c = G.floor.rooms[q.objects[0].room]; J.stand(c.cx, c.cz); await J.run(1000); });
       if (await p.evaluate(() => window.__ad.G.nearest()?.act) !== 'down') fail('carry: no prompt to put it down');
       for (const [x, y] of [[70, 0], [100, 0], [-90, 20], [0, 90]]) { await p.mouse.click(W_ / 2 + x, H_ / 2 + y); const c = await p.evaluate(async () => { const G = window.__ad.G, at = [G.hero.x, G.hero.z], r = { pend: G.pending, to: !!G.moveTo }; await J.run(700); return { ...r, held: J.q('carry').state.held, went: Math.hypot(G.hero.x - at[0], G.hero.z - at[1]) }; }); if (c.pend || !c.held || !c.to || c.went < 0.4) fail(`carry: a click ${x}, ${y} off ${JSON.stringify(c)}`); }
-      console.log('ok clicks walk while carrying');
+      await p.evaluate(() => { const G = window.__ad.G; G.moveTo = G.pending = null; }); console.log('ok clicks walk while carrying');
     }
     await press(kind, 'place', null, 'place'); await p.evaluate(() => J.run(600)); await shot(kind + '-after'); }
   if (kind === 'hunt') { await p.evaluate(async () => { const G = window.__ad.G, q = J.q('hunt'), m = G.world.ents.find(e => e.nid === q.objects[0].nid); J.stand(m.x + 3, m.z + 2); G.hero.face = Math.atan2(m.x - G.hero.x, m.z - G.hero.z); await J.run(300); }); await shot('hunt'); await p.evaluate(async () => { const A = window.__ad, m = A.G.world.ents.find(e => e.nid === J.q('hunt').objects[0].nid); A.hit(m.id, 1e7); await J.run(300); }); }
