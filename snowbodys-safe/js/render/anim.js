@@ -200,10 +200,10 @@ export function createAnimator({ extras = [], seed = 1 } = {}) {
     P[SR] -= pitch * .16 * w; P[CR] -= pitch * .20 * w;
   }
   const KA = [                                                         // throwing arm: hand (body space), elbow direction. release 0 .. .10, then the follow-through
-    [0, -.40, 1.50, -.27, -.75, .15, -.55], [.045, -.50, 1.60, -.10, -.85, .10, -.25], [.078, -.44, 1.70, .20, -.8, -.1, .0], [.10, -.30, 1.63, .43, -.75, -.45, -.1],
+    [0, -.41, 1.48, -.47, -.90, -.14, -.42], [.045, -.52, 1.60, -.20, -.90, .0, -.18], [.078, -.47, 1.71, .13, -.8, -.1, .0], [.10, -.30, 1.63, .43, -.75, -.45, -.1],
     [.145, -.06, 1.34, .52, -.7, -.35, .1], [.20, .16, 1.02, .42, -.55, -.2, .55], [.29, .25, .86, .27, -.5, -.3, .7], [.44, .20, .90, .24, -.6, -.4, .5]];
   const KT = [                                                         // time, hips turn, chest turn, forward bend, side bend, hips fwd, hips up, front hand xyz
-    [0, -.52, -.62, -.16, .16, -.075, -.055, .14, 1.36, .47], [.04, -.05, -.60, -.06, .20, .0, -.05, .20, 1.30, .40], [.075, .28, -.12, .12, .20, .065, -.05, .27, 1.14, .26], [.10, .38, .22, .38, .14, .10, -.055, .28, 1.05, .16],
+    [0, -.52, -.62, -.16, .16, -.075, -.055, .13, 1.20, .45], [.04, -.05, -.60, -.06, .20, .0, -.05, .20, 1.18, .39], [.075, .28, -.12, .12, .20, .065, -.05, .27, 1.14, .26], [.10, .38, .22, .38, .14, .10, -.055, .28, 1.05, .16],
     [.16, .44, .52, .80, .02, .09, -.085, .31, 1.00, -.02], [.27, .38, .56, .88, -.05, .07, -.10, .33, 1.02, -.12], [.44, .20, .26, .40, 0, .04, -.05, .31, .98, .04]];
   const ka = new Float64Array(8), kt = new Float64Array(12);
   function windup(c, pitch) {
@@ -211,8 +211,9 @@ export function createAnimator({ extras = [], seed = 1 } = {}) {
     P[LOOK] = 1; mix3(HR, .02, kt[0] * k, .05, w); mix3(SR, kt[2] * k * .6, kt[1] * k * .45, kt[3] * k * .4, w); mix3(CR, kt[2] * k * .5, kt[1] * k * .55, kt[3] * k * .6, w);
     P[HP + 2] += (kt[4] * k - .01) * w; P[HP] += -.03 * w * k; P[HP + 1] += -.02 * w - .02 * k * w;
     P[SPC] = P[SPC + 1] = 1; const y = pitch * .30;
-    hand(1, ka[0] - q, ka[1] + .02 * e + q - max(0, y) * .1, lerp(-.12, ka[2], e) + q, w); pole(1, ka[3], ka[4], ka[5], w); wrist(1, .35, -.55, .1, w);
-    hand(0, lerp(.20, kt[6], e), kt[7] + y, lerp(.36, kt[8], e) - abs(y) * .15, w); pole(0, .85, -.55, .1, w); wrist(0, .1, -.2, 0, w); P[SHR + 1] = .03; P[SHR] = .015;
+    const low = crouch * .30, far = crouch * .11;                       // hands go down with the shoulders, or a crouched thrower looks like he surrenders
+    hand(1, ka[0] - q, ka[1] + .02 * e + q - max(0, y) * .1 - low, lerp(-.34, ka[2], e) + q - far, w); pole(1, ka[3], ka[4], ka[5], w); wrist(1, .35, -.55, .1, w);
+    hand(0, lerp(.20, kt[6], e), kt[7] + y - low * .8, lerp(.36, kt[8], e) - abs(y) * .15 - far * .6, w); pole(0, .85, -.55, .1, w); wrist(0, .1, -.2, 0, w); P[SHR + 1] = .03; P[SHR] = .015;
     P[BRW] = -.35 * e; P[BRW + 1] = .9 * e; P[LID] = .12 * e; tiltAim(pitch, w); crouchUp(1 - .75 * w);
   }
   function crouchUp(k) { if (crouch > 0) { const c = crouch * (1 - k); P[HP + 1] += c * .12; } }
@@ -220,7 +221,7 @@ export function createAnimator({ extras = [], seed = 1 } = {}) {
     keys(KA, s, ka, 0); keys(KT, s, kt, 0); const back = ss(.36, .44, s) * .35, w = 1 - back;
     P[LOOK] = lerp(1, .85, pulse(.12, .2, .3, .44, s)); mix3(HR, .03 + kt[2] * .22, kt[0], 0, w); mix3(SR, kt[2] * .42, kt[1] * .42 - kt[0] * .2, kt[3] * .4, w); mix3(CR, kt[2] * .40, kt[1] * .58 - kt[0] * .3, kt[3] * .6, w);
     P[HP + 2] += kt[4] * w; P[HP + 1] += kt[5] * w; P[SPC] = P[SPC + 1] = w; const lead = ss(.05, .10, s), y = pitch * .30 * (1 - ss(.10, .22, s)), rel = pulse(.055, .098, .102, .15, s);
-    hand(1, ka[0], ka[1] + y * (1 - rel), ka[2], w); pole(1, ka[3], ka[4], ka[5], w); wrist(1, lerp(.35, .15, lead), lerp(-.6, .75, ss(.07, .13, s)) * (1 - ss(.25, .44, s) * .6), 0, w);
+    const low = crouch * .30 * (1 - ss(.02, .085, s)); hand(1, ka[0], ka[1] + y * (1 - rel) - low, ka[2] - low * .36, w); pole(1, ka[3], ka[4], ka[5], w); wrist(1, lerp(.35, .15, lead), lerp(-.6, .75, ss(.07, .13, s)) * (1 - ss(.25, .44, s) * .6), 0, w);
     P[AIMB] = rel; hand(0, kt[6], kt[7], kt[8], w); pole(0, .8, -.3, -.6, w); wrist(0, .2, .3, 0, w); P[SHR + 1] = .035 * (1 - ss(.1, .3, s));
     P[BRW] = -.4 * w; P[BRW + 1] = w; P[LID] = .35 * pulse(.02, .08, .16, .3, s); tiltAim(pitch, w * (1 - ss(.12, .3, s)));
     // the back leg comes round on its toes
@@ -489,9 +490,13 @@ export function createAnimator({ extras = [], seed = 1 } = {}) {
     }
     const bobx = moveAmt * sin(phase * TAU) * .010, boby = moveAmt * -abs(cos(phase * TAU)) * .014, br = sin(t * 1.9) * .003;
     const rest = [[.265, -.275, .40], [-.250, -.245, .42]], sw = [[.62, -.75, -.1], [-.62, -.75, -.1]];
+    const see = act === 'windup' ? ss(0, .1, actClock) : act === 'release' ? 1 - ss(0, .06, actClock) : 0, cc = sat(charge), e2 = 1 - (1 - cc) * (1 - cc);
+    for (const q of [HR, SR, CR]) o[q + 1] *= 1 - .85 * see;             // the shoulder turned away would take the arm out of reach
     for (let i = 0; i < 2; i++) {
       const k = sgn[i], main = i === (lefty ? 0 : 1), r = rest[main ? 1 : 0], s = sin(phase * TAU + (i ? PI : 0)) * moveAmt; let hx = abs(r[0]) * k + bobx, hy = r[1] + boby + br + s * .018 + (main && view.ammoQ == null ? -.05 : 0), hz = r[2] + s * .045, w = 1;
-      if (thr) { const q = HANDP[i]; if (main) { hx = lerp(hx, o[q], .8); hy = lerp(hy, o[q + 1] - AIM.firstY, .85); hz = lerp(hz, o[q + 2] + .16, .85); } else { hx = lerp(hx, o[q], .5); hy = lerp(hy, min(o[q + 1] - AIM.firstY, -.15), .6); } }
+      if (thr) { const q = HANDP[i]; if (main) { hx = lerp(hx, o[q], .8); hy = lerp(hy, o[q + 1] - AIM.firstY, .85); hz = lerp(hz, o[q + 2] + .16, .85); } else { hx = lerp(hx, o[q], .5); hy = lerp(hy, min(o[q + 1] - AIM.firstY, -.15), .6); }
+        // Behind the ear is behind the lens too. While it winds up the ball stays at the edge of the view and draws back as the throw gets stronger.
+        if (see) { hx = lerp(hx, k * (main ? lerp(.25, .285, e2) : .15), see); hy = lerp(hy, main ? lerp(-.15, -.05, e2) : lerp(-.25, -.215, e2), see); hz = lerp(hz, main ? lerp(.42, .33, e2) : lerp(.42, .50, e2), see); } }
       if (emote || ice > .2) { w = emote ? 0 : .4; }
       qrot(FQ, 0, hx, hy, hz, V, 0); mix2(o, HANDP[i], e[0] + V[0], e[1] + V[1], e[2] + V[2], w); o[SPC + i] = lerp(o[SPC + i], 1, w); mix2(o, POLE[i], sw[i][0], sw[i][1], sw[i][2], thr && main ? .25 : w);
       if (!thr) { o[WR[i]] = lerp(o[WR[i]], main ? (view.ammoQ == null ? .5 : -1.1) : .5, w); o[WR[i] + 1] = lerp(o[WR[i] + 1], main ? -.15 : .15, w); }
