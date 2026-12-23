@@ -55,7 +55,7 @@ window.SLOPWARE = {
   "hook-line-stranded": {
    "visits": 0,
    "prompts": 7,
-   "tokens": 50996294,
+   "tokens": 51021074,
    "sharedWith": null,
    "versions": [
     {
@@ -70,20 +70,65 @@ window.SLOPWARE = {
      "date": "2026-12-23T03:16:28-07:00",
      "note": "share card and search tags; count cards that have a clip",
      "prompts": 1,
-     "tokens": 1026686
+     "tokens": 1051466
+    }
+   ]
+  },
+  "snowbodys-safe": {
+   "visits": 0,
+   "prompts": 4,
+   "tokens": 41317723,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-22T18:33:46-07:00",
+     "note": "an online snowball war, eight against eight",
+     "prompts": 3,
+     "tokens": 40932558
+    },
+    {
+     "n": 2,
+     "date": "2026-12-22T18:38:09-07:00",
+     "note": "move the online library out of a folder the site upload skips",
+     "prompts": 0,
+     "tokens": 15646
+    },
+    {
+     "n": 3,
+     "date": "2026-12-22T19:12:52-07:00",
+     "note": "a proper cocked arm, and a gameplay clip on the home page card",
+     "prompts": 1,
+     "tokens": 326214
+    },
+    {
+     "n": 4,
+     "date": "2026-12-22T19:16:34-07:00",
+     "note": "keep the usual line endings in anim.js",
+     "prompts": 0,
+     "tokens": 43305
     }
    ]
   },
   "the-endgame-is-we": {
    "visits": 0,
-   "prompts": null,
-   "tokens": null,
+   "prompts": 2,
+   "tokens": 2319022,
    "sharedWith": null,
    "versions": [
     {
      "n": 1,
      "date": "2026-12-21T16:08:30-07:00",
-     "note": "online co-op love story for two raid bosses, ten levels, each player in their own graphics style"
+     "note": "online co-op love story for two raid bosses, ten levels, each player in their own graphics style",
+     "prompts": 1,
+     "tokens": 2057287
+    },
+    {
+     "n": 2,
+     "date": "2026-12-22T03:43:24-07:00",
+     "note": "aim follows the mouse, a full Esc menu, and steadier reconnects",
+     "prompts": 1,
+     "tokens": 261735
     }
    ]
   },
@@ -266,14 +311,9 @@ window.SLOPWARE = {
      "note": "Add the fishing and cooking rules"
     },
     {
-     "n": 31,
-     "date": "2026-12-21T14:39:27-07:00",
-     "note": "Add fishing and cooking, new water, popup cards, and keep looted gear"
-    },
-    {
-     "n": 32,
-     "date": "2026-12-21T14:41:38-07:00",
-     "note": "Write the style guide for the second art pass"
+     "n": 587,
+     "date": "2026-12-22T23:20:05-07:00",
+     "note": "Give the camera a fifth of a second after a jump before the door check looks"
     }
    ]
   },
@@ -3169,8 +3209,15 @@ window.SLOPWARE = {
      "n": 15,
      "date": "2026-12-17T07:12:39-07:00",
      "note": "Homecoming, with an illustrated ending for every look",
-     "prompts": 7,
-     "tokens": 3318279
+     "prompts": 1,
+     "tokens": 912483
+    },
+    {
+     "n": 16,
+     "date": "2026-12-22T04:20:30-07:00",
+     "note": "Clean up the eyes on every Endgame 3D model",
+     "prompts": 6,
+     "tokens": 2405796
     }
    ]
   },
@@ -3295,19 +3342,6 @@ window.SLOPWARE = {
      "n": 4,
      "date": "2026-12-16T13:43:25-07:00",
      "note": "OBS-style camera overlay"
-    }
-   ]
-  },
-  "snowbodys-safe": {
-   "visits": 0,
-   "prompts": null,
-   "tokens": null,
-   "sharedWith": null,
-   "versions": [
-    {
-     "n": 1,
-     "date": "2026-12-22T18:40:00-07:00",
-     "note": "an online snowball war, eight against eight"
     }
    ]
   }
