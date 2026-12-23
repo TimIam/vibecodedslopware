@@ -62,8 +62,14 @@ export const PLAY = {
 async function play(kind) {
   const run = findRun(kind), G = await newGame(run), q = G.inst.quests.find(b => b.kind === kind); calm(G); G.hero.maxHp = G.hero.hp = 1e7;
   G.dq.target(); const t = G.dq.target(); assert.ok(t && Number.isFinite(t.x) && t.d > 0, 'the arrow points somewhere');
+  // the map of the dungeon: nothing before its room is seen, then every open thing where it stands, and done once it is
+  const seenWas = [...G.dq.seen()], of = () => G.dq.marks().filter(m => m.quest === q.id), rooms = Q.objectives(q).filter(o => !seenWas.includes(o.room)); assert.equal(of().length, Q.objectives(q).length - rooms.length, 'the map keeps quiet about rooms nobody has seen');
+  for (const n of G.floor.rooms) G.dq.seen().add(n.i); assert.ok(of().length && of().every(m => Number.isFinite(m.x) && Number.isFinite(m.z) && !m.done), 'the open things of a job are on the map');
+  for (const o of Q.objectives(q)) assert.ok(of().some(m => Math.hypot(m.x - o.x, m.z - o.z) < 1.5), 'the mark is where the thing is: ' + o.label);
+  G.dq.seen().clear(); for (const i of seenWas) G.dq.seen().add(i);
   const xp = G.char.xp, gold = G.char.gold, bag = G.char.bag.slots.filter(Boolean).length, events = []; G.dq.onEvent = ev => events.push(structuredClone(ev));
   PLAY[kind](G, q); assert.ok(q.state.done, `${kind}: not done`);
+  for (const n of G.floor.rooms) G.dq.seen().add(n.i); assert.ok(of().every(m => m.done), 'nothing left to do on the map'); if (kind !== 'wave') assert.ok(of().length, 'what is done is ticked');
   assert.ok(G.char.gold >= gold + 10 && (G.char.xp !== xp || G.char.level >= 25), 'paid'); assert.ok(G.char.bag.slots.filter(Boolean).length + G.ground.length > bag, 'an item');
   // a friend with the same seed, who only hears the events, ends in the same place
   const peer = Z.buildDungeon(run.dungeon, run.seed); for (const ev of events) Q.applyQuestEvent(peer, ev); assert.ok(Q.questOf(peer, q.id).state.done, 'a peer sees it done'); assert.deepEqual(Q.questOf(peer, q.id).state.on, q.state.on);

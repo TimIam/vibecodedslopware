@@ -68,15 +68,21 @@ export const CAVE_GLSL = /* glsl */`
   }`;
 const glsl = () => `#define CAVE_STEPS ${SHADE.steps}\n#define CAVE_CUT ${SHADE.cut}\n${CAVE_GLSL}`;
 
+// Seen from above, nothing stands between the camera and the hero: whatever would is open round him, with a ragged edge.
+// Every material of the cave has it (set pieces too, whoever made them) but the ground, and the walls, which are cut already.
+const OPEN_HERO = /* glsl */`if (uCut > 0.5 && isOrthographic) { vec3 hd = (viewMatrix * vec4(vCave - vec3(uHero.x, 0.95, uHero.y), 0.0)).xyz;
+    if (hd.z > 1.1 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) < smoothstep(1.25, 0.8, length(hd.xy * vec2(1.05, 0.8)))) discard; }`;
+
 const after = (src, chunk, add) => src.replace(`#include <${chunk}>`, `#include <${chunk}>\n${add}`);
 // Our lamps, the hero's lantern and the light on people's edges are not for the stone: it has them from the map already.
 const lightsBegin = () => THREE.ShaderChunk.lights_fragment_begin.replace('int i = 0; i < NUM_POINT_LIGHTS', `int i = ${SHADE.point}; i < NUM_POINT_LIGHTS`).replace('int i = 0; i < NUM_DIR_LIGHTS', 'int i = 0; i < 1');
 /** Put the baked lamp light on any MeshStandardMaterial (props, walls). opts: { surface: 'srfw_...', cut: the geometry has aN,
  *  vertex, fragment, light: GLSL put after begin_vertex / color_fragment / lights_fragment_end, pars: GLSL before main, uniforms, key }.
+ *  solid: true for what never opens where it would hide the hero from above (the ground, the walls).
  *  In your GLSL: vCave is the world position, caveN the world normal (light only), diffuseColor, roughnessFactor, totalEmissiveRadiance as usual. */
 export function caveMaterial(mat, o = {}) {
   if (mat.userData.cave) return mat; mat.userData.cave = true;
-  const prev = mat.onBeforeCompile, k0 = mat.customProgramCacheKey;
+  const prev = mat.onBeforeCompile, k0 = mat.customProgramCacheKey, solid = o.solid || o.cap;
   mat.onBeforeCompile = (s, r) => {
     prev?.call(mat, s, r); if (o.surface) applySurface(s, o.surface);
     Object.assign(s.uniforms, caveU, o.uniforms || {});
@@ -89,6 +95,7 @@ export function caveMaterial(mat, o = {}) {
     s.fragmentShader = after(s.fragmentShader, 'common', `varying vec3 vCave; ${o.cut ? 'varying vec2 vCaveN;' : ''}\n${glsl()}\n${o.pars || ''}`);
     // what is cut is drawn at another height than it was made: its stone is laid over what one sees, not squeezed with it
     if (o.cut && o.surface) s.fragmentShader = s.fragmentShader.replace(/\bvSrfP\b(?!,)/g, 'vCave').replace('abs(vSrfO)', o.cap ? 'abs(normalize(cross(dFdx(vCave), dFdy(vCave)) + 1e-9))' : 'abs(vSrfO)');
+    if (!solid) s.fragmentShader = after(s.fragmentShader, 'clipping_planes_fragment', OPEN_HERO);
     if (o.fragment) s.fragmentShader = after(s.fragmentShader, 'color_fragment', o.fragment);
     if (o.emissive) s.fragmentShader = after(s.fragmentShader, 'emissivemap_fragment', o.emissive);
     if (o.rough) s.fragmentShader = after(s.fragmentShader, 'roughnessmap_fragment', o.rough);
@@ -100,7 +107,7 @@ export function caveMaterial(mat, o = {}) {
         vec3 f = mix(vec3(0.05 + 0.4 * g * pow(1.0 - max(0.0, dot(caveN, caveV)), 4.0)), diffuseColor.rgb, metalnessFactor); reflectedLight.directSpecular += f * g * (0.4 + e * 0.05) * (cLamp * pow(a, e) * dot(cL, cL) + cHand * pow(b, e) * 1.6); }
       ${o.light || ''} }`);
   };
-  mat.customProgramCacheKey = () => (k0 ? k0.call(mat) : '') + '|cave2' + SHADE.point + '.' + SHADE.steps + '.' + SHADE.cut + (o.key || '') + (o.cut ? 'c' : '') + (o.cap ? 'p' : '') + (o.surface ? surfaceKey(o.surface) : '');
+  mat.customProgramCacheKey = () => (k0 ? k0.call(mat) : '') + '|cave2' + SHADE.point + '.' + SHADE.steps + '.' + SHADE.cut + (o.key || '') + (o.cut ? 'c' : '') + (o.cap ? 'p' : '') + (solid ? 's' : '') + (o.surface ? surfaceKey(o.surface) : '');
   return mat;
 }
 

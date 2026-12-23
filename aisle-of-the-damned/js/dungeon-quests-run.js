@@ -249,4 +249,14 @@ export function attachDungeonQuests(G, { say, wake, lootGear, dropAt, addToBag, 
   dq.bonus = () => run?.bonus || null;
   dq.seen = () => run?.seen || new Set();
   dq.mine = mine;
+  /** For the maps (js/ui-cave-map.js): the things of the jobs in rooms you have seen, what still wants doing and what is done. */
+  dq.marks = () => {
+    if (!run || G.inst !== run.inst) return [];
+    const out = [], add = (q, o, done, known) => { if (known || run.seen.has(o.room)) { const m = !done && o.nid != null && ent(o.nid); out.push({ x: m ? m.x : o.x, z: m ? m.z : o.z, done, quest: q.id }); } };
+    for (const q of quests()) {
+      const s = q.state; for (const o of Q.objectives(q, run.hands?.q)) add(q, o, false, (o.role === 'item' && s.found) || (o.pocket && s.open));      // (what was found and put down stays on the map, wherever it lies)
+      for (const o of q.objects) if (o.role === 'place' ? s.done : o.role === 'goal' && s.on[o.i] && (q.kind !== 'hidden' || o.pocket)) add(q, o.pocket ? { ...o, x: o.pocket.x, z: o.pocket.z } : o, true);
+    }
+    return out.filter((m, i) => !m.done || !out.some((b, j) => j !== i && !b.done && Math.hypot(b.x - m.x, b.z - m.z) < 1));
+  };
 }
