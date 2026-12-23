@@ -530,7 +530,7 @@ def land(m, targets):
 
 # ------------------------------------------------------------------ mon_shutter_guard
 
-@model('mon_shutter_guard', tris=9000, size=2.3)
+@model('mon_shutter_guard', tris=8780, size=2.3)
 def mon_shutter_guard(m):
     b(m); m.slim = True
     RED_ = C('#c3282b'); REDD = C('#7d1a22'); STEEL_ = C('#b9c3cf'); STEELD = C('#77818f'); YEL = C('#f7b91c'); BLK = C('#26242c'); NAVY = C('#27335c'); BR = C('#e6ae38'); VOID = C('#100c14'); TR = C('#5c6890'); LEA = C('#7c553a'); LEAL = C('#c59a6c')
@@ -615,7 +615,7 @@ def mon_shutter_guard(m):
     words(m, Fr(S_.p(0, -0.0225, 0), (-4, 5, 0)), 'CLOSED', 0.094, SALED, 'sign', PW, w=0.24)
     # ---- a hat that was issued for a smaller man
     K = Fr((0.03, 0.02, 2.085), (10, 9, -8))
-    m.lathe([(0.0, 0.0), (0.152, 0.0), (0.158, 0.05), (0.17, 0.075), (0.225, 0.13), (0.215, 0.158), (0.12, 0.178), (0, 0.182)], light(NAVY, 0.1), 'cap', base=K.o, axis=K.d(0, 0, 1), n=16, mat='srfw_cloth', thr=45, scale=(1, 1.08, 1))
+    m.lathe([(0.0, 0.0), (0.152, 0.0), (0.158, 0.05), (0.17, 0.075), (0.225, 0.13), (0.215, 0.158), (0.12, 0.178), (0, 0.182)][1:], light(NAVY, 0.1), 'cap', base=K.o, axis=K.d(0, 0, 1), n=15, mat='srfw_cloth', thr=45, scale=(1, 1.08, 1))
     m.lathe([(0.153, 0.0), (0.166, 0.004), (0.166, 0.042), (0.153, 0.046)], BR, 'cap', base=K.p(0, 0, 0.012), axis=K.d(0, 0, 1), n=16, mat='srfw_brass', scale=(1, 1.08, 1))
     m.sheet(lambda u, v: K.p((0.15 + 0.045 * v) * math.sin((u - 0.5) * 2.4), -(0.155 + 0.1 * v) * math.cos((u - 0.5) * 2.4), 0.014 - 0.04 * v), 8, 2, 0.018, C('#15131b'), 'cap', mat='srfw_brass', vc=lambda u, v: mix(C('#15131b'), C('#5a5e78'), 0.8 * math.exp(-((v - 0.5) * 5) ** 2) * math.exp(-((u - 0.36) * 5) ** 2)))
     m.fin([K.p(x * 1.55, -0.262 + 0.12 * (0.13 - z), 0.045 + (z - 0.055) * 1.5) for x, z in ((0, 0.055), (0.045, 0.075), (0.05, 0.125), (0.022, 0.13), (0, 0.15), (-0.022, 0.13), (-0.05, 0.125), (-0.045, 0.075))], 0.022, light(BR, 0.35), 'cap', mat='srfw_brass')
@@ -630,12 +630,12 @@ def mon_shutter_guard(m):
     for sx in (1, -1):
         nm = r.side(sx); a, e, w, d1, d2 = r.sh[sx], r.el[sx], r.wr[sx], r.d1[sx], r.d2[sx]
         m.lathe([(0, -0.17), (0.1, -0.15), (0.165, -0.07), (0.18, 0.02), (0.165, 0.09), (0.09, 0.11)], RED_, 'arm' + nm, base=a + V((sx * 0.055, 0, 0.0)), axis=d1, n=13, mat=PW, thr=55)
-        m.lathe([(0.17, 0), (0.19, 0.004), (0.19, 0.035), (0.17, 0.04)], STEELD, 'arm' + nm, base=a + V((sx * 0.055, 0, 0)) + d1 * 0.06, axis=d1, n=14, mat='srfw_iron')
+        m.lathe([(0.17, 0), (0.194, 0.02), (0.17, 0.04)], STEELD, 'arm' + nm, base=a + V((sx * 0.055, 0, 0)) + d1 * 0.06, axis=d1, n=14, mat='srfw_iron')
         a2 = a + V((sx * 0.055, 0, 0)) + d1 * 0.08
         m.lathe([(0.08, 0), (0.072, 0.1), (0.08, (e - a2).length)], STEELD, 'arm' + nm, base=a2, axis=e - a2, n=10, mat='srfw_iron'); m.cone(a2 + V((0, 0.07, 0)), e + V((0, 0.07, 0.02)), 0.026, 0.026, STEEL_, 'arm' + nm, n=6, mat='srfw_iron')
         m.ball(e, 0.105, LEA, 'fore' + nm, mat='srfw_leather', sub=2)
         bands(m, e + d2 * 0.05, w - d2 * 0.02, 0.118, 0.155, 5, (YEL, BLK), 'fore' + nm, k=10, solid=False)
-        m.lathe([(0.128, 0.0), (0.142, 0.012), (0.142, 0.045), (0.128, 0.06)], LEAL, 'fore' + nm, base=w + d2 * 0.028, axis=d2, n=12, mat='srfw_leather')      # the glove's own cuff, over the bollard's end
+        m.lathe([(0.128, 0.0), (0.146, 0.03), (0.128, 0.06)], LEAL, 'fore' + nm, base=w + d2 * 0.028, axis=d2, n=12, mat='srfw_leather')      # the glove's own cuff, over the bollard's end
         m.lathe([(0.12, 0), (0.17, 0), (0.175, 0.02), (0.17, 0.05), (0.12, 0.06)], STEEL_, 'fore' + nm, base=w - d2 * 0.03, axis=d2, n=12, mat='srfw_iron')
     fist(m, r.hc[-1] + r.d2[-1] * 0.03, (1, 0.25, 0), r.d2[-1], 0.13, LEA, 'foreR', group='glove', mat='srfw_leather'); fist(m, r.hc[1] + r.d2[1] * 0.03, (1, -0.35, 0), r.d2[1], 0.13, LEA, 'foreL', group='glove', mat='srfw_leather', thumb=-1); m.group('glove', voxel=0.018, tris=620)
     for sx in (1, -1):
@@ -751,7 +751,7 @@ def mon_feral_cart(m):
     TX = Fr((0, 0.0, 0.845), (-9, 0, 0)); SW = C('#b52a3a'); SWD = C('#4a0a16'); EMB = C('#ff7a22')                               # swallowing folds, one behind the other, each a little nearer the fire
     PRF = [(0.0, 0.47, SWD), (0.13, 0.455, SWD), (0.225, 0.40, GUL), (0.205, 0.345, SWD), (0.262, 0.29, GUL), (0.238, 0.22, SWD), (0.285, 0.15, SW), (0.292, 0.06, SW), (0.268, -0.005, light(SW, 0.18)), (0.226, -0.02, light(SW, 0.12)), (0.200, 0.02, GUL), (0.212, 0.075, SWD),
            (0.196, 0.07, mix(SW, EMB, 0.2)), (0.166, 0.045, mix(SW, EMB, 0.45)), (0.142, 0.075, mix(GUL, EMB, 0.35)), (0.150, 0.13, mix(SWD, EMB, 0.3)), (0.132, 0.12, mix(SW, EMB, 0.7)), (0.106, 0.115, mix(EMB, C('#ffb050'), 0.4)), (0.092, 0.15, mix(SW, EMB, 0.8)), (0.094, 0.21, EMB)]
-    NT = 18; wob = lambda i, j: 1 + 0.05 * math.sin(3 * math.tau * i / NT + j * 0.9) + 0.035 * math.sin(5 * math.tau * i / NT + j * 2.1); vs, vc = [], []
+    NT = 16; wob = lambda i, j: 1 + 0.05 * math.sin(3 * math.tau * i / NT + j * 0.9) + 0.035 * math.sin(5 * math.tau * i / NT + j * 2.1); vs, vc = [], []
     for j, (r_, y, c) in enumerate(PRF):
         for i in range(NT):
             a = math.tau * i / NT; q = r_ * (wob(i, j) if j else 1); vs.append(TX.p(q * 1.13 * math.cos(a), y, q * 0.70 * math.sin(a) + (0.02 if j > 11 else 0))); vc.append(tuple(x * (0.92 + 0.14 * math.sin(i * 2.4 + j)) for x in c))
@@ -774,16 +774,16 @@ def mon_feral_cart(m):
         c = U((sx * 0.185, yf + 0.14, 1.20)); d = V((sx * 0.26, -1, 0.95)).normalized()
         m.lathe([(0, -0.15), (0.08, -0.135), (0.138, -0.055), (0.146, 0.02), (0.128, 0.034)], CHR, 'lid', base=c, axis=d, n=12, mat=IR, thr=60)
         ec = c - d * 0.013; m.lathe([(0.134, 0.036), (0.112, 0.022)], C('#2a1a14'), 'lid', base=c, axis=d, n=12, mat=PW)
-        m.bone('pup' + r_side(sx), ec, 'lid'); shine_eye(m, ec, d, 0.126, 'lid', (C('#a02c04'), C('#ff9a10'), C('#ffdf70')), pup='pup' + r_side(sx), look=d + V((-sx * 0.16, 0, -0.16)), pa=33, slit=0.42, n=24, a1=78, shade=0.4)
+        m.bone('pup' + r_side(sx), ec, 'lid'); shine_eye(m, ec, d, 0.126, 'lid', (C('#a02c04'), C('#ff9a10'), C('#ffdf70')), pup='pup' + r_side(sx), look=d + V((-sx * 0.16, 0, -0.16)), pa=33, slit=0.42, n=20, a1=78, shade=0.4)
         m.bone('brow' + r_side(sx), c, 'lid'); BX = V((-sx * 0.75, 1.75, 0.62)).normalized(); bc = c + V((0, 0.03, 0.012)); BF = Fr(bc, frame_zy(BX, (0, 0, 1)).to_4x4()); BN = 'brow' + r_side(sx)
-        m.lathe([(0, 0.158), (0.05, 0.150), (0.078, 0.128), (0.086, 0.141), (0.104, 0.127), (0.117, 0.094), (0.126, 0.105), (0.143, 0.082), (0.149, 0.044), (0.158, 0.048), (0.165, 0.02), (0.158, -0.004), (0.15, -0.014)], RED_, BN, base=bc, axis=BX, n=14, mat=PW, thr=40)            # skin of paint, gone into folds
+        m.lathe([(0, 0.158), (0.05, 0.150), (0.078, 0.128), (0.086, 0.141), (0.104, 0.127), (0.117, 0.094), (0.126, 0.105), (0.143, 0.082), (0.149, 0.044), (0.158, 0.048), (0.165, 0.02), (0.158, -0.004), (0.15, -0.014)], RED_, BN, base=bc, axis=BX, n=12, mat=PW, thr=40)            # skin of paint, gone into folds
         m.lathe([(0.036, 0.142), (0.036, 0.17), (0.028, 0.178), (0, 0.178)], CHR, BN, base=bc, axis=BX, n=6, mat=IR)                                                    # the bolt it blinks on
         for k_, (a_, b_, c_) in enumerate(((0.5, 1.5, STICK), (2.5 + sx * 0.4, 1.1, PAPERW))):                                          # stickers somebody tried to pick off
-            SP = lambda ang, el: BF.o + BF.R @ (V((math.sin(el) * math.cos(ang), math.sin(el) * math.sin(ang), math.cos(el))) * 0.163); vs = [SP(a_ + p_, q_) for p_, q_ in ((-0.45 * b_ / 1.5, 0.52), (0.1, 0.60), (0.42 * b_ / 1.5, 0.50), (0.38, 0.86), (0.12, 0.98), (-0.05, 0.84), (-0.3, 1.0))]; cn = SP(a_, 0.74); fs = [[0, 1 + i, 1 + (i + 1) % 7] for i in range(7)]; vs = [cn] + vs
+            SP = lambda ang, el: BF.o + BF.R @ (V((math.sin(el) * math.cos(ang), math.sin(el) * math.sin(ang), math.cos(el))) * 0.173); vs = [SP(a_ + p_, q_) for p_, q_ in ((-0.62 * b_ / 1.5, 0.42), (0.1, 0.50), (0.62 * b_ / 1.5, 0.40), (0.55, 0.92), (0.2, 1.10), (0.0, 0.92), (-0.42, 1.14))]; cn = SP(a_, 0.74); fs = [[0, 1 + i, 1 + (i + 1) % 7] for i in range(7)]; vs = [cn] + vs
             if (vs[1] - vs[0]).cross(vs[2] - vs[0]).dot(cn - BF.o) < 0:
                 fs = [f[::-1] for f in fs]
             raw(m, vs, fs, c_, BN, PW, vc=[c_] * 4 + [dark(c_, 0.75)] * 4, thr=120)
-        m.tube([U((sx * 0.13, yf + 0.40, 1.10)), U((sx * 0.13, yf + 0.36, 1.24)), c + V((0, 0.09, -0.03))], [0.03, 0.027, 0.035], CHD, 'lid', fuse=None, mat=IR, n=7, sub=3)                       # and the stalk that holds it up
+        m.tube([U((sx * 0.13, yf + 0.40, 1.10)), U((sx * 0.13, yf + 0.36, 1.24)), c + V((0, 0.09, -0.03))], [0.03, 0.027, 0.035], CHD, 'lid', fuse=None, mat=IR, n=6, sub=1)                       # and the stalk that holds it up
     # ---- handlebar, seat, coin box and the chain it broke
     for sx in (1, -1):
         wire(m, [(sx * 0.36, yb, 0.82), (sx * 0.37, yb + 0.05, 1.12), (sx * 0.37, yb + 0.23, 1.27)], 0.022, CHR, 'body', n=6, mat=IR); m.lathe([(0, 0), (0.05, 0.005), (0.056, 0.03), (0.05, 0.07), (0, 0.08)], BLK, 'body', base=(sx * 0.38, yb + 0.23, 1.28), axis=(sx, 0, 0), n=10, mat=PW)
@@ -809,7 +809,7 @@ def mon_feral_cart(m):
         q = lambda p: V((sx * p[0], p[1], p[2])); h, k, a = q(h), q(k), q(a)
         m.bone('leg' + nm, h, 'body'); m.bone('shin' + nm, k, 'leg' + nm); m.bone('w' + nm, a, 'shin' + nm)
         top = a + V((0, 0, 0.22))
-        m.tube([h + V((0, 0, 0.02)), h.lerp(k, 0.5) + V((sx * 0.03, 0, 0.02)), k], [0.044, 0.05, 0.038], RED_ if 'F' in nm else CHR, 'leg' + nm, fuse=None, mat=IR if 'B' in nm else PW, n=7, sub=2)
+        m.tube([h + V((0, 0, 0.02)), h.lerp(k, 0.5) + V((sx * 0.03, 0, 0.02)), k], [0.044, 0.05, 0.038], RED_ if 'F' in nm else CHR, 'leg' + nm, fuse=None, mat=IR if 'B' in nm else PW, n=6, sub=2)
         m.ball(k, 0.052, CHD, 'shin' + nm, mat=IR, sub=1); m.tube([k, k.lerp(top, 0.6) + V((0, 0, 0.01)), top], [0.034, 0.032, 0.032], CHR, 'shin' + nm, fuse=None, mat=IR, n=6, sub=2)
         tw = 24 if nm == 'FR' else 0
         sc(m, 'caster', Fr(a, (0, 0, tw)), {'': 'shin' + nm, 'wheel': 'w' + nm, 'hub': 'w' + nm}, {'': CHR, 'wheel': BLK, 'hub': RED_ if nm != 'FR' else STICK}, {'': IR, 'wheel': PW, 'hub': PW})
@@ -1074,7 +1074,7 @@ def mon_clearance_mannequin(m):
 
 # ------------------------------------------------------------------ mon_bargain_fiend
 
-def carrier(m, base, d, out, L, w, col, col2, bone, seed=1, kind='stripe', mat='srfw_paper'):
+def carrier(m, base, d, out, L, w, col, col2, bone, seed=1, kind='stripe', mat='srfw_paper', hb=None):
     """A thin plastic carrier bag blown out like a feather: crimped where it is held, two torn handles at the far end."""
     base, d = V(base), V(d).normalized(); n = V(out); n = (n - d * n.dot(d)).normalized(); s_ = d.cross(n); rnd = random.Random(seed); ph = rnd.uniform(0, 6)
     wd = lambda v: w * (0.16 + 0.84 * min(1, v * 2.3) ** 0.7) * (1 - 0.06 * v)
@@ -1082,16 +1082,34 @@ def carrier(m, base, d, out, L, w, col, col2, bone, seed=1, kind='stripe', mat='
 
     tear = [rnd.uniform(0.0, 0.11) for _ in range(7)]
 
-    def vc(u, v, c):
+    def vc(u, v, c, sd=1):
+        if sd < 0:                                                         # the back is what the player sees going past: thin plastic with the light through it
+            k = (1.8 if int(round(u * 6)) % 2 else 1.08) + 0.08 * math.sin(u * 9 + ph); q = mix(c, C('#fff0d8'), 0.2 if int(round(u * 6)) % 2 else 0.06); return tuple(min(1, x * k * (0.62 + 0.38 * min(1, v * 2.4))) for x in mix(q, C('#6a5236'), 0.32 * min(1, max(0, (v - 0.7) / 0.3))))
         k = (1.16 if int(round(u * 6)) % 2 else 0.74) + 0.06 * math.sin(u * 9 + ph); d_ = min(1, max(0, (v - 0.62) / 0.38)) ** 1.4; return tuple(min(1, x * k * (0.5 + 0.5 * min(1, v * 2.4))) for x in mix(c, C('#4a3826'), 0.62 * d_ * (0.75 + 0.25 * math.sin(u * 23 + ph))))
-    cuts = [(0, 0.3, col), (0.3, 0.64, col), (0.64, 1, col)]
+    cuts = [(0, 0.3, col), (0.3, 0.64, col), (0.64, 1, col)] if kind != 'plain' else [(0, 0.28, col), (0.28, 0.5, col), (0.5, 1, col)]
     for k in (1, -1):
         for v0, v1, c in cuts:
-            shell(m, lambda u, v: P_(u, v0 + (v1 - v0) * v - (tear[int(round(u * 6))] if v1 == 1 and v == 1 else 0), k), 6, 1, n * k, c, bone, mat=mat, thr=70, vc=lambda u, v: vc(u, v0 + (v1 - v0) * v, c))
-    for a, b_ in ((0.06, 0.34), (0.66, 0.94)):
-        q0, q1 = P_(a, 1, 0), P_(b_, 1, 0); mid = (q0 + q1) * 0.5 + d * 0.15 * (0.8 + 0.4 * rnd.random()) - n * 0.03
-        for x0, x1 in ((q0, mid - s_ * 0.03), (mid - s_ * 0.035, mid + s_ * 0.035), (mid + s_ * 0.03, q1)):
-            m.cone(x0 - (x1 - x0).normalized() * 0.01, x1, 0.022, 0.02, dark(col, 0.72), bone, n=4, mat=mat, cap=False)
+            shell(m, lambda u, v: P_(u, v0 + (v1 - v0) * v - (tear[int(round(u * 6))] if v1 == 1 and v == 1 else 0), k), 6, 1, n * k, c, bone, mat=mat, thr=70, vc=lambda u, v: vc(u, v0 + (v1 - v0) * v, c, k))
+    def on(u, v, k, o=0.013):                                              # a point of print, lying in the creases as the facets do
+        v0, v1 = next((a, b_) for a, b_, _ in cuts if v <= b_ + 1e-6); u0 = min(5, int(u * 6)) / 6; g = lambda v_: P_(u0, v_, k).lerp(P_(u0 + 1 / 6, v_, k), (u - u0) * 6); return g(v0).lerp(g(v1), (v - v0) / (v1 - v0)) + n * (k * o)
+    if kind == 'plain':                                                    # HAVE A NICE DAY, it says, with its face
+        asp = L / wd(0.5); rd = 0.27; cv = 0.70; disc = []; us = [0.205, 1 / 3, 0.5, 2 / 3, 0.795]; hh = lambda u: rd * (1.08 if abs(u - 0.5) < 0.01 else 0.94 if abs(u - 0.5) < 0.2 else 0.42) / asp      # its corners fall on the creases, or the print would sink into them
+        def bit(pts, c, o):
+            vs = [on(u, v, -1, o) for u, v in pts]; quad(m, vs, -n, c, bone, mat)
+        for a, b_ in zip(us, us[1:]):
+            bit([(a, cv - hh(a)), (b_, cv - hh(b_)), (b_, cv + hh(b_)), (a, cv + hh(a))], light(col2, 0.12), 0.014)
+        for x in (-0.085, 0.085):
+            bit([(0.5 + x - 0.034, cv + 0.012), (0.5 + x + 0.034, cv + 0.012), (0.5 + x + 0.034, cv + 0.088), (0.5 + x - 0.034, cv + 0.088)], C('#3a0c12'), 0.024)
+        for a, b_ in ((-0.225, -1 / 6), (-1 / 6, -0.08), (-0.08, 0), (0, 0.08), (0.08, 1 / 6), (1 / 6, 0.225)):
+            f = lambda x: cv - 0.085 + 1.5 * x * x; bit([(0.5 + a, f(a) - 0.018), (0.5 + b_, f(b_) - 0.018), (0.5 + b_, f(b_) + 0.018), (0.5 + a, f(a) + 0.018)], C('#3a0c12'), 0.024)
+    if hb:
+        m.bone(hb, P_(0.5, 1, 0) - d * 0.03, bone)
+    for j, (a, b_) in enumerate(((0.06, 0.34), (0.66, 0.94))):
+        q0, q1 = P_(a, 1, 0), P_(b_, 1, 0); dr = (d + n * rnd.uniform(-0.75, 0.75) + s_ * rnd.uniform(-0.5, 0.5)).normalized(); hh_ = 0.15 * rnd.uniform(0.85, 1.35); sw = (q1 - q0) * 0.5; mid = (q0 + q1) * 0.5
+        lp = [q0 - d * 0.02, mid - sw * 0.95 + dr * hh_ * 0.6, mid - sw * 0.35 + dr * hh_, mid + sw * 0.42 + dr * hh_ * 0.96, mid + sw * 0.95 + dr * hh_ * 0.5, q1 - d * 0.02]
+        if hb and hb[-1] in '13' and j == int(hb[-1] == '3'):              # this one gave way in the car park
+            lp = lp[:3] + [mid + sw * 0.1 + dr * hh_ * 0.7]
+        m.tube(lp, [0.02] + [0.017] * (len(lp) - 2) + [0.02 if len(lp) > 4 else 0.004], light(dark(col, 0.86), 0.06), hb or bone, fuse=None, mat=mat, n=5, sub=1)
     return P_
 
 
@@ -1100,7 +1118,7 @@ def mon_bargain_fiend(m):
     b(m); m.slim = True
     SK = C('#b9ad6c'); SKD = C('#5f5a3c'); RAW = C('#b84a38'); PJ = C('#7d8c9c'); PJD = C('#414e63'); SHAD = C('#5d4c5e'); PP = 'srfw_paper'; BG = 'srfw_paper'; HATR = C('#d3262a'); HATW = C('#f3ece0'); GOLDC = C('#ffc21e'); PINK = C('#f08fb4'); VOID = C('#1a0f12')
     m.alias = {'srfw_cloth': 'srfw_canvas', 'srfw_fur': 'srfw_canvas', 'gloss': 'srfw_bone', 'srfw_leather': 'srfw_canvas'}; m.dirt = (C('#5a4c40'), 0.35, 0.4); m.cavity = 0.46; S1 = 'srfw_skin'
-    r = skeleton(m, H=1.86, hip=0.43, hunch=33, y0=0.2, sh_w=0.225, sh_drop=0.05, hip_w=0.105, stance=1.5, knee=0.11, neck=-0.05, head_r=0.21, head_fwd=0.22, ua=0.5, fa=0.52, hand=0.15,
+    r = skeleton(m, H=1.86, hip=0.43, hunch=33, y0=0.2, sh_w=0.225, sh_drop=0.05, hip_w=0.128, stance=1.45, knee=0.11, neck=-0.05, head_r=0.21, head_fwd=0.22, ua=0.5, fa=0.52, hand=0.15,
                  armR=dict(spread=33, swing=16, elbow=30, twist=6), armL=dict(spread=38, swing=44, elbow=62, twist=26), turn=14)
     Q, Hc, S, Pc = r.Q, r.Hc, r.S, r.Pc; m.bone('handR', r.wr[-1], 'foreR')
     m.bone('jaw', Hc + V((0, -0.02, -0.06)), 'head'); m.bone('bob', Hc + V((0.03, 0.12, 0.3)), 'head')
@@ -1129,7 +1147,10 @@ def mon_bargain_fiend(m):
     for sx in (1, -1):
         m.ell(Hc + V((sx * 0.195, 0.03, 0.0)), (0.022, 0.05, 0.08), SK, 'head', rot=(0, sx * 24, 0), fuse=g, mat=S1, sub=1); m.sculpt(g, s_bulge(Hc + V((sx * 0.095, -0.2, 0.075)), (0.075, 0.09, 0.075), -0.05)); m.paint(Hc + V((sx * 0.095, -0.17, 0.07)), (0.115, 0.1, 0.105), C('#5a2c3c'), 0.85, group=g); m.sculpt(g, s_bulge(Hc + V((sx * 0.14, -0.12, -0.05)), (0.06, 0.07, 0.04), -0.025))
         c = Hc + V((sx * 0.092, -0.165, 0.078)); d = V((sx * 0.14, -1, 0.3)).normalized(); R_ = 0.086 if sx > 0 else 0.07
-        shine_eye(m, c, d, R_, 'head', (C('#c8400a'), C('#ffb41a'), C('#fff4ac')), look=d + V((-sx * 0.14, 0, -0.08)), pa=21 if sx > 0 else 25, n=18, veins=5, seed=4 + sx, shade=0.5)
+        en = 'eye' + r.side(sx); m.bone(en, c, 'head'); EF = frame_zy(d, (0, 0, 1)); m.lathe([(R_ * 0.93, 0), (R_ * 0.8, R_ * 0.47), (R_ * 0.46, R_ * 0.81), (0, R_ * 0.93)], C('#6e6470'), 'head', base=c, axis=d, n=11, mat=S1)      # what is left when the offer has ended
+        for qx, qy in ((1, 1), (1, -1), (-1, 1), (-1, -1)):
+            a_ = V((qx, qy, 0)) * 0.44 * R_; t_ = V((-qy, qx, 0)) * 0.1 * R_; quad(m, [c + EF @ p_ for p_ in (V((0, 0, R_ * 0.955)) + t_, V((0, 0, R_ * 0.955)) - t_, a_ - t_ + V((0, 0, R_ * 0.76)), a_ + t_ + V((0, 0, R_ * 0.76)))], d, VOID, 'head', S1)
+        shine_eye(m, c, d, R_, en, (C('#c8400a'), C('#ffb41a'), C('#fff4ac')), look=d + V((-sx * 0.14, 0, -0.08)), pa=21 if sx > 0 else 25, n=18, veins=5, seed=4 + sx, shade=0.5)
         eyelid(m, c, d + V((0, 0, 0.12)), R_, mix(SK, C('#8a5a52'), 0.3), 'head', S1, low=40 if sx > 0 else 30, tilt=sx * 13, edge=C('#8f4038'))      # lids of their own, a finger clear of the eye
         eyelid(m, c, d + V((0, 0, -0.15)), R_, mix(SK, C('#7a4656'), 0.45), 'head', S1, low=52, tilt=180, edge=C('#8a2f36'), n=8)       # bags under its eyes, too
     m.bone('lampF', Hc + V((0, -0.24, 0.08)), 'head')
@@ -1159,7 +1180,7 @@ def mon_bargain_fiend(m):
     pk = cone_(0.75, 0.50) + H.d(0, -0.016, 0.004); sticker(m, lambda x, y: (pk + H.d(x, y * 0.5, y * 0.87), H.d(0, -0.87, 0.5)), 0.085, 'head', col=STICK, ink=SALED, edge=SALED, k=8, mat=PP, off=0.012, rot=-12)
     m.sheet(lambda u, v: H.p(0.02 + 0.09 * (u - 0.5) + 0.05 * v, 0.01 + 0.02 * math.sin(v * 5), 0.31 + 0.13 * v), 2, 3, 0.01, HATR, 'bob', mat=PP, back=0.8, vc=lambda u, v: mix(HATR, STICK, v))          # a corner that would not stay folded
     for i in range(9):                                                     # hair, some
-        a = rad(-10 + 200 * i / 8); p = H.p(0.2 * math.cos(a), 0.2 * math.sin(a), -0.03); m.tube([p, p + V((0.035 * math.cos(a), 0.05, -0.1)), p + V((0.05 * math.cos(a) + 0.015 * (i % 3 - 1), 0.05, -0.2 - 0.03 * (i % 3)))], [0.017, 0.012, 0.003], C('#4c3a2c'), 'head', fuse=None, mat='srfw_canvas', n=4, sub=2)
+        a = rad(-10 + 200 * i / 8); p = H.p(0.2 * math.cos(a), 0.2 * math.sin(a), -0.03); m.tube([p, p + V((0.035 * math.cos(a), 0.05, -0.1)), p + V((0.05 * math.cos(a) + 0.015 * (i % 3 - 1), 0.05, -0.2 - 0.03 * (i % 3)))], [0.017, 0.012, 0.003], C('#4c3a2c'), 'head', fuse=None, mat='srfw_canvas', n=3, sub=1)
     # ---- arms, grown for the top shelf
     for sx in (1, -1):
         nm = r.side(sx); sh, el, wr, d1, d2 = r.sh[sx], r.el[sx], r.wr[sx], r.d1[sx], r.d2[sx]
@@ -1185,26 +1206,26 @@ def mon_bargain_fiend(m):
         lit(m, vs, [[i, (i + 1) % k, k + (i + 1) % k, k + i] for i in range(k)] + [[k + i, k + (i + 1) % k, 2 * k] for i in range(k)], [C('#6a2c04')] * k + [C('#dc8c18')] * k + [C('#f0b848')], 'deal', out=K.d(0, 0, s_))
         words(m, Fr(K.p(0, 0, s_ * 0.0185), K.R.to_4x4() @ Matrix.Rotation(rad(-90 * s_), 4, 'X') if s_ > 0 else K.R.to_4x4() @ Matrix.Rotation(rad(90), 4, 'X') @ Matrix.Rotation(rad(180), 4, 'Y') @ Matrix.Rotation(rad(180), 4, 'Y')), '-90%', 0.1, C('#7a1408'), 'deal', PP, w=0.22)
     # ---- pyjamas: it only came down for a minute
-    g4 = m.group('pj', voxel=0.016, tris=900); m.ell(Pc + V((0, 0, -0.01)), (0.18, 0.148, 0.12), PJ, 'body', fuse=g4, mat='srfw_canvas'); m.torus(Pc + r.u * 0.085, 0.142, 0.022, HATW, 'body', rot=(33, 0, 0), fuse=g4, mat='srfw_canvas')
+    g4 = m.group('pj', voxel=0.016, tris=900); m.ell(Pc + V((0, 0, -0.01)), (0.215, 0.165, 0.13), PJ, 'body', fuse=g4, mat='srfw_canvas'); m.torus(Pc + r.u * 0.1, 0.176, 0.026, HATW, 'body', rot=(33, 0, 0), fuse=g4, mat='srfw_canvas')
     for sx in (1, -1):
-        trouser(m, g4, r, sx, PJ, rr=(0.115, 0.098, 0.094), end=0.62 if sx > 0 else 0.42, mat='srfw_canvas', wr=0.013)
-        nm = r.side(sx); an = r.an[sx]; m.tube([r.kn[sx].lerp(an, 0.3), an], [0.045, 0.04], SK, 'shin' + nm, fuse=g, mat=S1, n=8)
+        trouser(m, g4, r, sx, PJ, rr=(0.145, 0.128, 0.120), end=0.62 if sx > 0 else 0.42, mat='srfw_canvas', wr=0.013)
+        nm = r.side(sx); an = r.an[sx]; m.tube([r.kn[sx].lerp(an, 0.3), an], [0.062, 0.054], SK, 'shin' + nm, fuse=g, mat=S1, n=8)
     m.pattern(g4, p_plaid([C('#a7a79c'), PJD], size=0.075, w=0.36)); m.paint(V((0, 0, 0.2)), (0.5, 0.5, 0.26), C('#5a4c3c'), 0.6, group=g4)
     for sx in (1, -1):                                                     # it has been on its knees for this
-        kn = r.kn[sx]; nm = r.side(sx); fw = V((sx * 0.12, -1, 0.1)).normalized(); m.ell(kn + fw * 0.056, (0.062, 0.07, 0.07), RAW, 'shin' + nm, fuse=g, mat=S1); m.paint(kn + fw * 0.1, 0.09, RAW, 0.7, group=g); F = frame_zy(fw, (0, 0, 1)); rn = random.Random(5 + sx)
+        kn = r.kn[sx]; nm = r.side(sx); fw = V((sx * 0.12, -1, 0.1)).normalized(); m.ell(kn + fw * 0.082, (0.066, 0.074, 0.076), RAW, 'shin' + nm, fuse=g, mat=S1); m.paint(kn + fw * 0.12, 0.1, RAW, 0.7, group=g); F = frame_zy(fw, (0, 0, 1)); rn = random.Random(5 + sx)
         for i in range(9):
-            a = math.tau * (i + rn.uniform(-0.2, 0.2)) / 9; o = kn + fw * 0.088 + F @ V((0.074 * math.cos(a), 0.08 * math.sin(a), 0)); tg_ = F @ V((-math.sin(a), math.cos(a), 0)); inw = F @ V((-math.cos(a), -math.sin(a), 0)); L = rn.uniform(0.012, 0.03)
+            a = math.tau * (i + rn.uniform(-0.2, 0.2)) / 9; o = kn + fw * 0.117 + F @ V((0.074 * math.cos(a), 0.08 * math.sin(a), 0)); tg_ = F @ V((-math.sin(a), math.cos(a), 0)); inw = F @ V((-math.cos(a), -math.sin(a), 0)); L = rn.uniform(0.012, 0.03)
             vs = [o - tg_ * 0.024 - fw * 0.012, o + tg_ * 0.024 - fw * 0.012, o + inw * L * 0.5 + fw * 0.032 + tg_ * 0.012, o + inw * L + fw * 0.036]; fs = [[0, 1, 2], [0, 2, 3]]
             for sd in (1, -1):
                 raw(m, vs, fs if ((vs[1] - vs[0]).cross(vs[2] - vs[0]).dot(fw) > 0) == (sd > 0) else [f[::-1] for f in fs], C('#c4c6bd'), 'shin' + nm, 'srfw_canvas', thr=60)
     g5 = m.group('slip', voxel=0.013, tris=520); a = r.an[1]; q = lambda x, y, z: V((a.x, a.y, 0)) + Matrix.Rotation(rad(14), 3, 'Z') @ V((x, y, z))
-    m.ell(q(0, -0.075, 0.062), (0.088, 0.175, 0.062), PINK, 'footL', rot=(0, 0, 14), fuse=g5, mat='srfw_canvas'); m.torus(q(0, 0.02, 0.1), 0.062, 0.03, light(PINK, 0.4), 'footL', fuse=g5, mat='srfw_canvas', n=12)
+    m.ell(q(0, -0.08, 0.072), (0.112, 0.19, 0.074), PINK, 'footL', rot=(0, 0, 14), fuse=g5, mat='srfw_canvas'); m.torus(q(0, 0.02, 0.12), 0.074, 0.036, light(PINK, 0.4), 'footL', fuse=g5, mat='srfw_canvas', n=12)
     for s_ in (1, -1):
-        m.tube([q(s_ * 0.035, -0.13, 0.11), q(s_ * 0.055, -0.1, 0.2), q(s_ * (0.09 if s_ > 0 else 0.13), -0.08, 0.27 if s_ > 0 else 0.2)], [0.022, 0.03, 0.014], light(PINK, 0.25), 'footL', fuse=g5, mat='srfw_canvas', n=7); m.ball(q(s_ * 0.036, -0.21, 0.09), 0.012, VOID, 'footL', mat='srfw_canvas', sub=1)
-    m.ball(q(0, -0.252, 0.068), 0.016, SALE, 'footL', mat='srfw_canvas', sub=1)
-    a = r.an[-1]; q = lambda x, y, z: V((a.x, a.y, 0)) + Matrix.Rotation(rad(-14), 3, 'Z') @ V((x, y, z)); m.ell(q(0, 0.0, 0.055), (0.05, 0.065, 0.055), SK, 'footR', fuse=g, mat=S1); m.ell(q(0, -0.09, 0.04), (0.062, 0.1, 0.034), SK, 'footR', rot=(0, 0, -14), fuse=g, mat=S1)
+        m.tube([q(s_ * 0.04, -0.17, 0.12), q(s_ * 0.066, -0.2, 0.215), q(s_ * (0.1 if s_ > 0 else 0.15), -0.2, 0.30 if s_ > 0 else 0.22)], [0.026, 0.036, 0.018], light(PINK, 0.25), 'footL', fuse=g5, mat='srfw_canvas', n=7); m.ball(q(s_ * 0.046, -0.228, 0.113), 0.016, VOID, 'footL', mat='srfw_canvas', sub=1)
+    m.ball(q(0, -0.27, 0.08), 0.02, SALE, 'footL', mat='srfw_canvas', sub=1)
+    a = r.an[-1]; q = lambda x, y, z: V((a.x, a.y, 0)) + Matrix.Rotation(rad(-14), 3, 'Z') @ V((x, y, z)); m.ell(q(0, 0.0, 0.058), (0.064, 0.08, 0.06), SK, 'footR', fuse=g, mat=S1); m.ell(q(0, -0.09, 0.044), (0.08, 0.115, 0.04), SK, 'footR', rot=(0, 0, -14), fuse=g, mat=S1)
     for i in range(4):
-        m.cap(q(-0.042 + 0.03 * i, -0.16, 0.024), q(-0.05 + 0.034 * i, -0.225 + 0.006 * i, 0.018), 0.02, 0.015, SK, 'footR', fuse=g, mat=S1, n=6)
+        m.cap(q(-0.056 + 0.038 * i, -0.17, 0.028), q(-0.066 + 0.044 * i, -0.245 + 0.008 * i, 0.022), 0.026, 0.02, SK, 'footR', fuse=g, mat=S1, n=6)
     # ---- wings: every bag it ever carried home
     bags = [(74, 0.94, 0.42, SALE, STICK, 'mark'), (45, 1.04, 0.47, STICK, SALE, 'plain'), (15, 1.0, 0.45, SALE, STICK, 'plain'), (-15, 0.82, 0.38, C('#ece4cf'), SALE, 'mark')]
     for sx in (1, -1):
@@ -1212,15 +1233,15 @@ def mon_bargain_fiend(m):
         for i, (a, L, w, c1, c2, kd) in enumerate(bags):
             d = V((sx * math.cos(rad(a)), 0.38 + 0.1 * i, math.sin(rad(a)))).normalized(); bn = 'bag%s%d' % (nm, i); p0 = base + d * 0.13; m.bone(bn, p0, 'wing' + nm)
             cc = bags[i]
-            m.tube([base, p0, p0 + d * L * 0.42 + V((0, 0.02, 0))], [0.032, 0.024, 0.008], SKD, bn, fuse=None, mat=S1, n=5, sub=1)
-            P_ = carrier(m, p0 + V((0, 0.012 * i, 0)), d, (0.1 * sx, -1, 0.3), L * 0.78, w, cc[3], cc[4], bn, seed=i + (9 if sx < 0 else 1), kind=cc[5])
+            m.tube([base, p0, p0 + d * L * 0.42 + V((0, 0.02, 0))], [0.032, 0.024, 0.008], SKD, bn, fuse=None, mat=S1, n=4, sub=1)
+            P_ = carrier(m, p0 + V((0, 0.012 * i, 0)), d, (0.1 * sx, -1, 0.3), L * 0.78, w, cc[3], cc[4], bn, seed=i + (9 if sx < 0 else 1), kind=cc[5], hb='hnd%s%d' % (nm, i))
             if cc[5] == 'mark':
                 for k in (1, -1):
                     nn = (P_(0.55, 0.64, k) - P_(0.45, 0.64, k)).cross(P_(0.5, 0.7, k) - P_(0.5, 0.58, k)).normalized(); c = P_(0.5, 0.64, k); nn = nn if nn.dot(c - P_(0.5, 0.64, 0)) > 0 else -nn
                     burst(m, c + nn * 0.012, nn, 0.115, cc[4], SALED if cc[4] is STICK else PAPERW, bn, k=8, th=0.01, up=d, mat=BG)
 
-    fan = lambda k, f=0.0: {**{'wing' + s_: R(0, 0, q_ * -14 * k) for s_, q_ in (('L', 1), ('R', -1))}, **{'bag%s%d' % (s_, i): R(6 * f * (i - 1), q_ * k * (-9 + 6 * i), 0) for s_, q_ in (('L', 1), ('R', -1)) for i in range(4)}}
-    rus = lambda t, a=1.0, n_=1: {'bag%s%d' % (s_, i): R(a * 3 * sn(t * n_, 0.13 * i + 0.2 * (s_ == 'R')), a * 4 * sn(t * n_, 0.17 * i), 0) for s_ in 'LR' for i in range(4)}
+    fan = lambda k, f=0.0: {**{'wing' + s_: R(0, 0, q_ * -14 * k) for s_, q_ in (('L', 1), ('R', -1))}, **{'bag%s%d' % (s_, i): R(6 * f * (i - 1), q_ * k * (-9 + 6 * i), 0) for s_, q_ in (('L', 1), ('R', -1)) for i in range(4)}, **{'hnd%s%d' % (s_, i): R(-10 * f, -q_ * k * (13 + 5 * i), 0) for s_, q_ in (('L', 1), ('R', -1)) for i in range(4)}}
+    rus = lambda t, a=1.0, n_=1: {'bag%s%d' % (s_, i): R(a * 3 * sn(t * n_, 0.13 * i + 0.2 * (s_ == 'R')), a * 4 * sn(t * n_, 0.17 * i), 0) for s_ in 'LR' for i in range(4)} | {'hnd%s%d' % (s_, i): R(a * (7 + 3 * i) * sn(t * n_, 0.13 * i + 0.2 * (s_ == 'R') - 0.2), a * 8 * sn(t * n_, 0.17 * i - 0.2), 0) for s_ in 'LR' for i in range(4)}
     tw = lambda t, a, b_: bump(t, a, (a + b_) / 2, b_)
     m.clip('idle', 2.8, lambda t: legs(m, merge({'body': T(0, 0, -0.01 + 0.012 * sn(t * 2), 0, 2 * sn(t), 0), 'chest': R(3 * sn(t * 2, 0.1), 0, 4 * sn(t)), 'head': R(-4 + 3 * sn(t * 2, 0.3), 18 * (seg(t, 0.2, 0.24) - seg(t, 0.45, 0.5)) - 14 * tw(t, 0.62, 0.8), 14 * sn(t)), 'jaw': R(8 + 8 * sn(t * 4), 0, 0), 'bob': R(6 * sn(t * 2), 8 * sn(t), 0),
         'armR': R(5 * sn(t, 0.2), 0, 0), 'foreR': R(-14 * tw(t, 0.5, 0.6) - 14 * tw(t, 0.6, 0.7), 0, 0), 'armL': R(-8 * tw(t, 0.1, 0.4), 0, 0), 'deal': R(4 * sn(t * 2), 10 * sn(t * 2, 0.2), 0)}, rus(t, 1, 2))), True)
@@ -1237,9 +1258,9 @@ def mon_bargain_fiend(m):
     m.clip('cast', 1.1, lambda t: legs(m, merge({'body': T(0, 0.04, 0.0, -14 + sn(t * 4), 0, 0), 'chest': R(-20, 0, 0), 'head': R(-8, 6 * sn(t * 4), 0), 'jaw': R(38 + 5 * sn(t * 4), 0, 0), 'armL': R(-92 + 4 * sn(t * 2), -8, 0), 'foreL': R(22, 0, 0), 'deal': R(10, 14 * sn(t * 4), 0), 'armR': R(-66, 30 + 4 * sn(t * 2), 0), 'foreR': R(-40, 0, 0)}, fan(1.2 + 0.5 * sn(t * 2)), rus(t, 1.6, 4))), True)       # behold the deal
     m.clip('hit', 0.36, lambda t: legs(m, seq(t, [(0, {}), (0.22, {'body': T(0, 0.12, -0.05, -12, 4, 14), 'chest': R(-14, 0, 12), 'head': R(-22, 16, 0), 'jaw': R(34, 0, 0), 'armR': R(-40, 26, 0), 'foreR': R(-60, 0, 0), 'armL': R(-20, -20, 0), 'bob': R(-40, 0, 0), '@R': T(0, 0.12, 0), **fan(-1.4)}, 'o'), (1, {})])), False)
     KN = {'body': T(0, -0.02, -(Pc.z - 0.36), 8, 0, 0), 'chest': R(-26, 0, 0), 'head': R(-34, 0, 0), 'jaw': R(38, 0, 0), 'legL': R(-16, 0, 0), 'shinL': R(104, 0, 0), 'legR': R(-16, 0, 0), 'shinR': R(104, 0, 0), 'footL': R(30, 0, 0), 'footR': R(40, 0, 0), 'armL': R(-96, -10, 0), 'foreL': R(20, 0, 0), 'armR': R(-10, 10, 0), **fan(-0.5)}
-    END = {'body': T(0, -0.08, -(Pc.z - 0.2), 58, 0, 6), 'chest': R(6, 0, 0), 'head': R(-22, 34, 0), 'jaw': R(20, 0, 0), 'legL': R(12, -10, 0), 'shinL': R(20, 0, 0), 'legR': R(16, 8, 0), 'shinR': R(16, 0, 0), 'footL': R(30, 0, 0), 'footR': R(40, 0, 0), 'armL': R(-128, -14, 0), 'foreL': R(40, 0, 0), 'armR': R(-60, 40, 0), 'foreR': R(-20, 0, 0), 'wingL': R(-20, 20, -10), 'wingR': R(-20, -20, 10), **{'bag%s%d' % (s_, i): R(-14 - 6 * i, q_ * (22 - 12 * i), 0) for s_, q_ in (('L', 1), ('R', -1)) for i in range(4)}}
+    END = {'body': T(0, -0.08, -(Pc.z - 0.2), 58, 0, 6), 'chest': R(6, 0, 0), 'head': R(-22, 34, 0), 'jaw': R(20, 0, 0), 'legL': R(12, -10, 0), 'shinL': R(20, 0, 0), 'legR': R(16, 8, 0), 'shinR': R(16, 0, 0), 'footL': R(30, 0, 0), 'footR': R(40, 0, 0), 'armL': R(-128, -14, 0), 'foreL': R(40, 0, 0), 'armR': R(-60, 40, 0), 'foreR': R(-20, 0, 0), 'wingL': R(-20, 20, -10), 'wingR': R(-20, -20, 10), **{e_: P((0, 0, 0), (0, 0, 0), (0.6, 0.6, 0.6)) for e_ in ('eyeL', 'eyeR')}, **{'bag%s%d' % (s_, i): R(-14 - 6 * i, q_ * (22 - 12 * i), 0) for s_, q_ in (('L', 1), ('R', -1)) for i in range(4)}}
     m.clip('death', 1.3, lambda t: seq(t, [(0, {}), (0.24, KN, 'I'), (0.48, {**KN, 'armL': R(-120, -10, 0), 'head': R(-44, 0, 0)}, 's'), (0.74, END, 'I'), (0.82, {**END, 'chest': R(3, 0, 0)}, 'o'), (1, END)]), False)          # reaches for it to the last
-    glow_clips(m, 'lampF', dict(idle=lambda t: 0.6 + 0.05 * sn(t * 2), move=0.7, attack=lambda t: flare_up(t, 0.02, 0.28, 0.55, 0.9, 0.6, 1.3), cast=lambda t: 1.1 + 0.12 * sn(t * 4), hit=0.5, death=lambda t: 0.6 * (1 - 0.7 * seg(t, 0.74, 0.95))))
+    glow_clips(m, 'lampF', dict(idle=lambda t: 0.6 + 0.05 * sn(t * 2), move=0.7, attack=lambda t: flare_up(t, 0.02, 0.28, 0.55, 0.9, 0.6, 1.3), cast=lambda t: 1.1 + 0.12 * sn(t * 4), hit=0.5, death=lambda t: 0.6 * (1 - 0.97 * seg(t, 0.5, 0.74))))
 
 
 # ------------------------------------------------------------------ mon_shadow_shopper
