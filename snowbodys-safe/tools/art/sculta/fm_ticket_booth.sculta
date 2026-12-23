@@ -1,0 +1,6 @@
+# The ticket booth: body with chamfered corners, mouldings and the counter under the window. Front faces -Y.
+body = bv(2.06,2.06,2.50,0.07) | move(0,0,1.15) | mat("srf_paint", color=(0.90,0.83,0.69))
+belt = bv(2.19,2.19,0.09,0.07) | bevel(top_rim,0.02) | move(0,0,0.95) | mat("srf_paint", color=(0.85,0.64,0.26))
+base = bv(2.17,2.17,0.07,0.07) | bevel(top_rim,0.02) | move(0,0,0.25) | mat("srf_paint", color=(0.85,0.64,0.26))
+crown = bv(2.19,2.19,0.12,0.07) | bevel(bottom_rim,0.04) | move(0,0,2.26) | mat("srf_paint", color=(0.85,0.64,0.26))
+shelf = bb(1.10,0.16,0.06,0.02) | move(0,-1.10,1.28) | mat("srf_paint", color=(0.52,0.30,0.18))

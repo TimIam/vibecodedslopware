@@ -75,7 +75,7 @@ function shell() {
   Keys.onChange(keycaps); keycaps();
 }
 // the keycaps printed on the micro menu follow the bindings
-const MICRO = { bag: 'Bag', char: 'Character', quests: 'Quest log', map: 'World map and travel', craft: 'Professions and crafting', help: 'Handbook: tips, keys and rules', settings: 'Settings' };
+const MICRO = { bag: 'Bag', char: 'Character', quests: 'Quest log', map: 'World map and travel', craft: 'Professions and crafting', party: 'Social: group, friends, syndicate', help: 'Handbook: tips, keys and rules', settings: 'Settings' };
 function keycaps() {
   document.querySelectorAll('#menubar button[data-panel]').forEach(b => {
     const id = b.dataset.panel, k = Keys.label(id), cap = b.querySelector('kbd');
@@ -90,6 +90,12 @@ export function modalKeys(ev) {
   if (Intro.active()) { if (ev.key === 'Escape' || ev.key === ' ' || ev.key === 'Enter') { ev.preventDefault(); Intro.skip(); } return true; }
   const m = document.querySelector('.modal:not(.hidden)');
   if (!m) return false;
+  // Allow spaces, selection and editing in the deletion confirmation. Require an
+  // explicit press of the delete button, even after typing the full name.
+  if (m.contains(ev.target) && ev.target.tagName === 'INPUT' && ev.key !== 'Escape' && ev.key !== 'Tab') {
+    ev.stopImmediatePropagation();
+    return true;
+  }
   const btns = [...m.querySelectorAll('button:not(:disabled)')].filter(b => b.offsetParent !== null), i = btns.indexOf(document.activeElement);
   const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1, Tab: ev.shiftKey ? -1 : 1 }[ev.key];
   ev.stopImmediatePropagation();                 // the front end's own key handler must not also act on it (Esc there means "back")

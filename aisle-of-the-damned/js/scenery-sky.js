@@ -1,7 +1,7 @@
 // The hours of the day, and the sky the world is lit by and reflects.
 //   dayAt(phase)   what the hour does to the light (the table below). scenery.js runs the clock and applies it.
-// The sky (round 3). The game camera is orthographic and looks down, so the sky
-// itself is never on screen; what you see of it is what it does: polished metal, wet ground and water mirror it,
+// The sky (round 3). From above the sky itself is never on screen (from the ground it is: createDome below); what you
+// see of it there is what it does: polished metal, wet ground and water mirror it,
 // and everything standing in shade is filled by it. Without it a plate hero in shadow had nothing to reflect
 // and went flat blue-grey.
 //   const sky = createSky(renderer);
@@ -88,6 +88,62 @@ export function waterLit(T, day, light, sun) {
   for (const c of [wf, wk]) { c.r *= (eye.r / g) ** b * 1.12; c.g *= (eye.g / g) ** b; c.b *= (eye.b / g) ** b * (1 - 0.16 * n); }
   sun.copy(wk).multiplyScalar(1.5 * k * sharp * day[4] * e);
   light.copy(wf).multiplyScalar(0.58 * k * Math.min(1, 0.35 + 0.65 * sharp) * day[6] * e).add(wk.multiplyScalar(0.50 * k * sharp * day[4] * e));
+}
+
+// The sky you see from the ground (third and first person): a dome round the camera, behind everything. It takes the
+// zone's own sky and haze colours, so the land goes into it without a seam; the sun, and at night the moon and the
+// stars, stand where the light comes from; two layers of cloud drift over, lit from the sun's side.
+const DOME = /* glsl */`
+precision highp float; varying vec3 vDir;
+uniform vec3 uZenith, uHorizon, uSun, uSunDir; uniform float uClouds, uNight, uDusk, uTime, uLift;
+float h(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+float fbm(vec2 p){ float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++) { s += a * n(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p + 3.7; a *= 0.5; } return s; }
+void main(){
+  vec3 d = normalize(vDir); float up = max(d.y, 0.0), sd = dot(d, uSunDir), day = 1.0 - uNight, grain = length(fwidth(d)) * 46.0;
+  // from the haze at the edge of the land to the open sky: quick at first, then slowly deeper
+  vec3 col = mix(uHorizon, uZenith, 1.0 - exp(-up * 3.4)); col *= mix(1.0, uLift, smoothstep(0.0, 0.5, up));
+  // round a low sun the haze itself takes fire
+  float low = pow(max(0.0, sd), 5.0) * (1.0 - smoothstep(0.0, 0.42, up)); col += uSun * low * (0.05 + 0.16 * uDusk) * day;
+  // stars: one in a few cells of a net over the sphere, each with its own size and beat
+  if (uNight > 0.05 && d.y > 0.0) {
+    vec3 a = abs(d); vec2 q = a.y > max(a.x, a.z) ? d.xz / a.y : a.x > a.z ? vec2(d.z, d.y) / a.x + 3.0 * sign(d.x) : vec2(d.x, d.y) / a.z + 7.0 * sign(d.z); q *= 46.0;
+    vec2 c = floor(q); float r = h(c), s = h(c + 17.0); vec2 o = vec2(h(c + 5.0), h(c + 9.0)) * 0.7 + 0.15;
+    float dd = length(q - c - o), sz = max(0.05 + 0.06 * s * s, grain * 0.7);
+    float st = step(0.86, r) * (1.0 - smoothstep(sz * 0.35, sz, dd)) * (0.35 + s * s * 1.5) * (0.75 + 0.25 * sin(uTime * (1.0 + 3.0 * s) + r * 60.0));
+    float band = exp(-pow(dot(d, normalize(vec3(0.5, 0.42, -0.62))) * 3.2, 2.0)) * (0.35 + 0.65 * fbm(d.xz * 5.0 + d.y * 3.0));      // the long pale road across the sky
+    col += (mix(vec3(0.75, 0.85, 1.0), vec3(1.0, 0.86, 0.7), h(c + 31.0)) * st * 0.9 + vec3(0.20, 0.24, 0.36) * band * 0.16) * uNight * smoothstep(0.02, 0.3, up);
+  }
+  // clouds: a sheet overhead, thinner and smaller toward the edge, so they lie flat like real ones
+  float cl = 0.0; vec3 cc = vec3(0.0);
+  if (uClouds > 0.01 && d.y > 0.012) {
+    vec2 p = d.xz / (d.y + 0.10) * 1.05 + vec2(uTime * 0.006, uTime * 0.0035);
+    float warp = fbm(p * 0.6 + 11.0), f = fbm(p * 1.25 + warp * 0.9), cover = mix(0.70, 0.42, uClouds);
+    cl = smoothstep(cover, cover + 0.26, f);
+    vec2 to = normalize(uSunDir.xz + 1e-4) * 0.13; float thick = f - fbm((p + to) * 1.25 + warp * 0.9);      // the side turned to the sun
+    float lit = clamp(0.62 + thick * 3.2 - cl * 0.18, 0.0, 1.15), rim = pow(max(0.0, sd), 12.0) * (1.0 - cl) * 1.4;
+    vec3 white = mix(uHorizon * 1.12 + 0.10 * day, uSun * 0.24 + uHorizon * 0.55, 0.55 * day), shade = mix(uZenith, uHorizon, 0.62) * 0.86;
+    cc = mix(shade, white, lit) + uSun * rim * 0.10; cc = mix(cc, uHorizon, exp(-up * 9.0));
+    cl *= smoothstep(0.012, 0.16, d.y) * mix(0.94, 0.62, uNight);
+  }
+  // the sun: a disc with a glare round it; the moon: a pale one, with seas
+  vec3 orb = vec3(0.0);
+  if (uNight < 0.9) { float k = 1.0 - uNight; orb += uSun * (smoothstep(0.99925, 0.99965, sd) * 3.2 + pow(max(0.0, sd), 420.0) * 0.55 + pow(max(0.0, sd), 28.0) * 0.07) * k; }
+  if (uNight > 0.1) {
+    vec3 x = normalize(cross(uSunDir, vec3(0.0, 1.0, 0.0))), y = cross(x, uSunDir); vec2 q = vec2(dot(d, x), dot(d, y)) / 0.036; float r = length(q);
+    if (sd > 0.0) { float disc = 1.0 - smoothstep(0.94, 1.0, r), sea = smoothstep(0.42, 0.66, fbm(q * 1.5 + 4.0)); vec3 face = vec3(0.86, 0.92, 1.0) * (1.05 - 0.42 * sea) * (0.72 + 0.28 * sqrt(max(0.0, 1.0 - r * r)));
+      col = mix(col, face * 1.15, disc * uNight * (1.0 - cl * 0.8)); orb += vec3(0.32, 0.42, 0.66) * (exp(-max(0.0, r - 1.0) * 0.9) * 0.30 + exp(-r * 0.16) * 0.12) * uNight * (1.0 - disc); }
+  }
+  col = mix(col, cc, cl) + orb * (1.0 - cl * 0.82);
+  col = mix(uHorizon, col, smoothstep(-0.01, 0.10, d.y));
+  gl_FragColor = vec4(col, 1.0);
+}`;
+export function createDome() {
+  const U = { uZenith: { value: new THREE.Color() }, uHorizon: { value: new THREE.Color() }, uSun: { value: new THREE.Color() }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uClouds: { value: 0.5 }, uNight: { value: 0 }, uDusk: { value: 0 }, uTime: { value: 0 }, uLift: { value: 1 } };
+  const m = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), new THREE.ShaderMaterial({ uniforms: U, fragmentShader: DOME, side: THREE.BackSide, depthWrite: false, fog: false,
+    vertexShader: `varying vec3 vDir; void main(){ vDir = position; vec4 p = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position * 10.0, 1.0); gl_Position = p.xyww; }` }));      // round the eye wherever it goes, and behind all else
+  m.frustumCulled = false; m.renderOrder = 50; m.name = 'sky'; m.visible = false; m.raycast = () => {}; m.matrixAutoUpdate = false;
+  return { mesh: m, set(p) { U.uZenith.value.copy(p.zenith); U.uHorizon.value.copy(p.horizon); U.uSun.value.copy(p.sun); U.uSunDir.value.copy(p.sunDir).normalize(); U.uClouds.value = p.clouds; U.uNight.value = p.night; U.uDusk.value = p.dusk; U.uTime.value = p.time; U.uLift.value = p.lift ?? 1; } };
 }
 
 export function createSky(renderer) {

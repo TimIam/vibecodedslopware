@@ -3,6 +3,8 @@ import { CLASSES } from './classes.js';
 import { abilityIcon, classCrest } from './ui-icons.js';
 
 export function moveIcon(cls, move) {
+  if (move.id === 'ambush') return abilityIcon({ icon: 'backstab', type: 'attack' }, cls);
+  if (move.id === 'stealth') return abilityIcon(CLASSES.shoplifter.abilities[1], cls);
   const a = CLASSES[cls].abilities.find(a => move.id === a.id);
   return a ? abilityIcon(a, cls) : classCrest(cls);
 }
@@ -24,7 +26,9 @@ export function moveHint(move) {
   const fx = EFFECTS[move.effect];
   if (fx) lines.push(`${fx.detail(move.power)} for ${move.seconds}s.`);
   if (cleanses(move.id)) lines.push('Removes harmful effects, even while stunned.');
-  if (move.id === 'backstab') lines.push('Deals 50% more damage against a stunned target.');
+  if (move.id === 'backstab') lines.push('Any angle. Deals 50% more damage against a stunned target. Becomes Backstab in stealth.');
+  if (move.id === 'ambush') lines.push('Strike from the rear arc. Reveals you and shares Garrote’s cooldown.');
+  if (move.id === 'stealth') lines.push('Hide from players for 5 seconds. Attack to reveal yourself. Garrote becomes Backstab.');
   return lines.join(' ') || move.note;
 }
 export function moveStats(move) {

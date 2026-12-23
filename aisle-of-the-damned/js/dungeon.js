@@ -1,4 +1,5 @@
 // Dungeon floor generator for the dun_ kit (4 m tiles). Pure: returns tiles, rooms, walls and spawns.
+import * as Cave from './cave.js';
 import { rng } from './rng.js';
 import { ZONES, CHAMPION_AFFIXES } from './data.js';
 
@@ -79,14 +80,17 @@ export function generateFloor(seed = 1, { zone = 'root_cellar', depth = 1, rooms
   };
 }
 
-export function isFloor(floor, x, z) { return floor.tiles.has(Math.floor(x / TILE) + ',' + Math.floor(z / TILE)); }
+// A cave (js/cave.js: every real dungeon) answers from its distance fields; the tile version below is the old plain kind.
+export function isFloor(floor, x, z) { if (floor.cave) return Cave.walkAt(floor, x, z) > 0; return floor.tiles.has(Math.floor(x / TILE) + ',' + Math.floor(z / TILE)); }
 // Is a body of radius rad standing at (x, z) fully on the floor?
 export function canStand(floor, x, z, rad = 0.4) {
+  if (floor.cave) return Cave.canStand(floor, x, z, rad);
   if (floor.solids) for (const s of floor.solids) if (Math.hypot(x - s.x, z - s.z) < s.r + rad) return false;   // door jambs, barrels, shelves (zone.js dressFloor)
   return isFloor(floor, x - rad, z - rad) && isFloor(floor, x + rad, z - rad) && isFloor(floor, x - rad, z + rad) && isFloor(floor, x + rad, z + rad);
 }
 // Move toward (x+dx, z+dz), sliding along walls.
 export function slide(floor, x, z, dx, dz, rad = 0.4) {
+  if (floor.cave) return Cave.slide(floor, x, z, dx, dz, rad);
   if (canStand(floor, x + dx, z + dz, rad)) return [x + dx, z + dz];
   if (canStand(floor, x + dx, z, rad)) return [x + dx, z];
   if (canStand(floor, x, z + dz, rad)) return [x, z + dz];
@@ -94,6 +98,7 @@ export function slide(floor, x, z, dx, dz, rad = 0.4) {
 }
 // Is every room reachable from the entrance? (generator self-check, used by tests)
 export function connected(floor) {
+  if (floor.cave) return Cave.connected(floor);
   const [s] = [...floor.tiles];
   const seen = new Set([s]), q = [s];
   while (q.length) {
@@ -105,12 +110,21 @@ export function connected(floor) {
 
 // Line of walk: does the straight segment stay on floor tiles?
 export function clearLine(floor, ax, az, bx, bz, rad = 0.35) {
+  if (floor.cave) return Cave.clearLine(floor, ax, az, bx, bz, rad);
   const d = Math.hypot(bx - ax, bz - az), n = Math.ceil(d / 0.5);
   for (let i = 1; i <= n; i++) { const t = i / n; if (!canStand(floor, ax + (bx - ax) * t, az + (bz - az) * t, rad)) return false; }
   return true;
 }
 // Tile BFS from (ax, az) to (bx, bz); returns world waypoints (tile centres, last = the exact goal), smoothed.
+// canStand for the walkers (js/steer.js, js/nav.js): the plain question, with its line and sight tests attached.
+export function walker(floor) {
+  const f = (x, z) => canStand(floor, x, z);
+  f.clearLine = (ax, az, bx, bz) => clearLine(floor, ax, az, bx, bz);
+  if (floor.cave) f.sight = (ax, az, bx, bz) => Cave.sight(floor, ax, az, bx, bz);
+  return f;
+}
 export function findPath(floor, ax, az, bx, bz) {
+  if (floor.cave) return Cave.findPath(floor, ax, az, bx, bz);
   if (clearLine(floor, ax, az, bx, bz)) return [[bx, bz]];
   const key = (x, z) => x + ',' + z;
   const s = [Math.floor(ax / TILE), Math.floor(az / TILE)], g = [Math.floor(bx / TILE), Math.floor(bz / TILE)];

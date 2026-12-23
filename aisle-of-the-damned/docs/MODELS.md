@@ -184,13 +184,21 @@ node aisle-of-the-damned/tools/art/char-check.mjs        # now also: looks on th
 | mon_rat | Big rat [Root Cellar] |
 | mon_slime | Jelly blob, goods drop is Slime Jelly [Root Cellar] |
 | mon_turnip | Walking angry turnip [Root Cellar] |
-| mon_sporeling | Mushroom creature [Fungal Deeps] |
+| mon_sporeling | Mushroom creature |
+| mon_deep_sporeling | Sporeling in a violet hat too big for it, mint gill lights [Fungal Deeps] |
+| mon_spore_hulk | Shelf-fungus ape with a puffball back [Fungal Deeps] |
+| mon_deep_glowbat | Bat with gilled mushroom-cap wings, lit from inside [Fungal Deeps] |
+| mon_morel_stalker | Morel-headed ambusher with scythe arms; extra clip `lurk` [Fungal Deeps] |
 | mon_bat | Cave bat [Fungal Deeps] |
 | mon_skeleton | Skeleton with shopping basket shield [Bone Pantry] |
 | mon_ghoul | Hunched ghoul [Bone Pantry] |
 | mon_imp | Fire imp [Ember Warehouse] |
 | mon_golem | Pallet golem made of crates [Ember Warehouse] |
 | mon_frostling | Ice creature [Freezer Aisle] |
+| mon_freezer_frostling | Jagged imp of clear ice, a freezer bulb burning in its chest, freezer frost for hair [Freezer Aisle] |
+| mon_freezer_yeti | Shaggy yeti in frozen fur, freezer-burnt blue face, a frozen ham for a club [Freezer Aisle] |
+| mon_icebound_cultist | Robed shopper, top half in a block of clear ice with the face awake inside, a basket for a censer [Freezer Aisle] |
+| mon_glacial_skitterer | Spider crab of clear ice shards, light running down its legs; hangs like a stalactite until you come (clip `wait`), then lets go (clip `drop`) [Freezer Aisle] |
 | mon_mimic | Crate mimic, any zone |
 
 ## Bosses
@@ -202,6 +210,8 @@ node aisle-of-the-damned/tools/art/char-check.mjs        # now also: looks on th
 | boss_lich | Lich of the Late Shift: robed lich with a manager's lanyard and PA mic |
 | boss_forklift_wyrm | Forklift Wyrm: serpent fused with a forklift, tines for jaws |
 | boss_freezerburn | Old Freezerburn: frost giant in a chest freezer |
+| boss_kindling_foreman | Kindling Foreman Skorch: oil-drum fire promoted to foreman, hard hat, burning clipboard, hot crowbar (`fire` material: js/fire-mat.js; paint alpha under 1 = flame, torn away toward its tip; walk matched to 4.4 m/s by STRIDE in js/monanim.js; `turn` clip: heavyStep there swings the body round the foot that is down) |
+| boss_pallet_colossus | The Pallet Colossus: stack of burning pallets, furnace chest, crate head, forklift tines for hands; charred from the top down, a lit crate on each shoulder, one tall blaze from the back; same flames, stride rule and `turn` clip |
 
 ## Goods (shop stock and dungeon drops)
 
@@ -278,8 +288,30 @@ one model with a `tint` and `scale` from world.js, so each entry here covers a w
 | mon_drake | Wingless lizard-dragon on four legs: ember drakes, rime drakes, Ashmaw (scaled up) |
 | mon_shrunken | A Shrunken: thin grey hollow humanoid, too-long arms, a sack over one shoulder, no color at all |
 | mon_repossessor | A Repossessor: Shrunken in a long debt-collector's coat and hat, carrying chains with a padlock |
+| mon_warehouse_imp | The Ember Warehouse's furnace imp: stove door for a belly, horns through a small yellow hard hat pushed back off its face, a long snout and ears, a hot box cutter held out to the side, a belly that is orange and cracking round its door, a lit fuse for a tail held up behind the hat. `cast` loop with a hand of fire |
+| mon_slag_golem | Stacked blue-grey cinder blocks, sooty at every joint, and white-hot seams you can see into: over both shoulders, down the spine, across the belly, round elbows, wrists and knees; its slam plants both fists on the floor, rebar out of its back, caution tape, head and fists carried forward, a traffic cone on its head. Falls apart; the cone lands upright. `cast` loop |
+| mon_ember_hound | A burning pallet as a dog: a pale raw-wood head carried in front, three nailed slats down each flank over one fire, nail teeth and claws, a mane of five smoke plumes and a tail of one (`wisp()`). It pounces to bite and falls to boards and dull embers. These four share `tools/art/ember_kit.py`; their `fire`, `lava`, `jet` and `smoke` materials take heat from vertex paint (its alpha is how far along a flame you are; `monlib_b.py` writes it back after Blender's exporter drops it), `twill` and `hide` are the crew's cloth and leather, and are dressed in `js/fire-mat.js` and `js/ember-mat.js`; `STRIDE` in `js/monanim.js` matches their steps to their speed |
+| mon_night_crew | Vane Night Crew: welding mask with a chalk grin, scorched leather apron, steel-capped boots, gas bottles, blue cutting torch and a mug it never spills, both in gloves with fingers; a hit knocks the mask up and two startled eyes look out |
 | mon_vane_enforcer | Vane Consolidated security: shared rig, red-and-gold uniform, riot shield with the Vane logo (a roof over a V) |
+| mon_shutter_guard | Closing-Time Guard: a roller shutter with arms, padlock for a mace, CLOSED sign [Grand Closing] |
+| mon_bargain_fiend | Doorbuster Devotee: starved queuer in pyjamas, floor-length arms, carrier bags for wings [Grand Closing] |
+| mon_shadow_shopper | Hooded thief with a barcode grin and a basket of stolen light [Grand Closing] |
+| mon_clearance_mannequin | Jointed shop dummy, a % sticker for a face, wields its own left arm [Grand Closing] |
+| mon_feral_cart | Shopping trolley with jaws in its basket [Grand Closing] |
 | mon_lost_umbrella | A flock of broken umbrellas that flap like bats |
+| mon_brine_slime | Brine Slime: a toad-headed blob of pickle brine with its jar on its back [Root Cellar] (`tools/art/mon_cellar*.py`) |
+| mon_spud_brute | Spud Brute: a boulder of a potato, mossy, bark for skin [Root Cellar] |
+| mon_sproutling_guard | Sproutling Guard: a sprout in kitchen armour [Root Cellar] |
+| mon_hollow_tater | Hollow Tater: a scooped-out potato with a light where its middle was [Root Cellar] |
+| mon_pantry_skeleton | Bone Pantry shelf-stocker: a plank of tins for shoulders, tins in the ribs, bean-tin hat, can opener and tin-lid shield (`tools/art/mon_pantry.py`, as the next three) |
+| mon_pantry_ghoul | Long-armed ghoul trussed like a roast in butcher's paper and twine, a jaw that opens too far on a violet light |
+| mon_ecto_spill | Violet ghost pouring out of a tipped mop bucket, mop for hair, WET FLOOR sign for a weapon |
+| mon_marrow_hound | Dog of mismatched bones lashed with twine, wishbone ears, a violet flame in its ribs |
+| mon_umbrella | Lost Umbrella: hops on one boot, folds to bite with its ribs (The Lost & Found packs: tools/art/mon_lostfound.py) |
+| mon_suitcase | Suitcase Mimic: zip teeth, a necktie tongue, four odd shoes |
+| mon_dust_bunnies | One big lint bunny in a scorched pillowcase cape and three small ones, all with odd button eyes |
+| mon_forgotten_coat | An empty coat on its hanger, one mitten and one glove; has a cast clip |
+| mon_sock_serpent | A snake of knotted odd socks with a sock-puppet head; has a cast clip |
 
 ### Bosses
 
@@ -287,9 +319,20 @@ one model with a `tint` and `scale` from world.js, so each entry here covers a w
 |---|---|
 | reuse_endgame_boss | Grubb, Warden of Two Rocks: the rigged boss from The Endgame is 3D (`the-endgame-is-3d/assets/boss.glb`, 1 unit = 1 px there, about 20 units long). Import it at scale 0.2 (about 4 m) rather than remodeling. Needs walk, sniff (head down at a rock), swat, stomp, breath, roar and tail-sweep animations, all of which that game already has |
 | boss_lost_and_found | Madam Claimtag: a tall ghostly clerk behind a floating claim desk, a cloak made of lost scarves, claim tags on strings |
-| boss_doorbuster | The Doorbuster: a battering-ram golem built out of shop doors and shopping carts |
-| boss_loss_leader | The Loss Leader: a spirit made of price tags that flickers in and out |
-| boss_liquidator | The Liquidator: a walking cash register the size of a house, receipt-tape whips, Vane logo on the drawer |
+| boss_gillmaster_fenn | Gillmaster Fenn: the mushroom clerk with a lantern flame, robes of gills (`tools/art/mon_deeps_bosses.py`); clips cast, rage |
+| boss_puffball_choir | The Puffball Choir: three singing puffballs on one stalk, light down their throats, a ring of sound leaves them when they strike |
+| boss_shelf_sentinel | The Shelf-Stable Sentinel: a skeleton built of shelving and tins (`tools/art/mon_bosses_e.py` and kin) |
+| boss_gristle | Gristle: the trussed roast that got up, butcher's paper and twine, bones through |
+| boss_rimejaw | Rimejaw: the yeti of the ice, a jaw of clear ice, a freezer light in the throat (`tools/art/mon_bosses_freezer.py`) |
+| boss_sister_slush | Sister Slush: a slush machine's ghost in snow and clear ice |
+| boss_odd_sock | The Odd Sock: a giant sock puppet with a laundry peg and lamp eyes |
+| boss_heap_of_unclaimed | The Heap of Unclaimed Things: everything nobody came back for, stood up |
+| boss_doorbuster | The Doorbuster: a giant made of shoppers wearing the shop door it broke. The door is the face (window eyes, a half-open shutter for a mouth with hands reaching out, shutter rolls curled into ram's horns, OPEN 5 AM), doors on the forearms, baskets for fists, Gran on top, somebody holding up a BIG TV. It runs like a gorilla at 4.4 m/s: feet and baskets are planted by `plant_ik` in the move clip (0.53 s a cycle), so change that clip if its speed in world.js changes. The six shoppers in front have faces of their own (`mug()`). Built in `tools/art/mon_bosses_e.py`; look at it with `tools/art/boss-look.mjs` |
+| boss_loss_leader | The Loss Leader: a spirit made of price tags that flickers in and out. Its face is a glowing per cent sign over a fixed grin with the corners pinned up; candles on the shoulders, ALL SALES FINAL on the back of the halo. Dead, the FREE tag lies on the floor on its string (`come_to_rest` in monlib_d.py) |
+| boss_liquidator | The Liquidator: an auctioneer and executioner of stores, poured rather than built, standing up out of a black and red pool. A crimson mask with a lit grin, a slash of an eye and an eyeglass under a wig of till rolls, a mantle of melting red and black, a gavel with an axe blade on its back carried on the shoulder, hands in the pool holding on to a SOLD sign, a SHUT sign, an awning and a shutter, the signs of shops he has sold on a chain, ALL MUST GO on his cape and a small shop, lights on, in his left hand. He dies by sinking into the pool; the shop lands upright. Built in `tools/art/mon_bosses_f.py` |
+| boss_doorbuster | The Doorbuster: a giant made of shoppers wearing the shop door it broke. The door is the face (window eyes, a half-open shutter for a mouth with hands reaching out, shutter rolls curled into ram's horns, OPEN 5 AM), doors on the forearms, baskets for fists, Gran on top, somebody holding up a BIG TV. It runs like a gorilla at 4.4 m/s: feet and baskets are planted by `plant_ik` in the move clip (0.53 s a cycle), so change that clip if its speed in world.js changes. Everybody in it is modelled as a person with a face (`mug()`): the people under it carry it and run on their own legs (it has none of its own; `runners` and `gait()`), two sit on the shoulders, one has gone head first through the PULL door and one is squashed on the PUSH door. The hand that lunges out of the mouth is `grab()`. Built in `tools/art/mon_bosses_e.py`; look at it with `tools/art/boss-look.mjs` |
+| boss_loss_leader | The Loss Leader: a spirit made of price tags that flickers in and out. Its face is a glowing per cent sign over a fixed grin with the corners pinned up; candles on the shoulders, ALL SALES FINAL on the back of the halo. Dead, the FREE tag lies on the floor on its string (`come_to_rest` in monlib_d.py); hanging, it is lettered on both sides and `dangle(plumb=, yaw=)` keeps it readable. In the attack clips of all three Grand Closing bosses the blow lands about 0.1 s in (`prompt()` in monlib_d.py), because the game deals the damage when the clip starts |
+| boss_liquidator | The Liquidator: an auctioneer and executioner of stores, poured rather than built, standing up out of a black and red pool. A crimson mask with a lit grin, a slash of an eye and an eyeglass under a wig of till rolls, a mantle of melting red and black, a gavel with an axe blade on its back carried on the shoulder, hands in the pool holding on to a SOLD sign, a SHUT sign, an awning and a shutter, the signs of shops he has sold on a chain, ALL MUST GO on his cape and a small shop, lights on, in his left hand. He dies by sinking into the pool; the gavel topples flat beside him and the shop lands upright. Built in `tools/art/mon_bosses_f.py` |
 
 ### Monsters, round 3: feet on the floor, corpses, the Loss Leader, the wisp, glows in the dark, tints
 

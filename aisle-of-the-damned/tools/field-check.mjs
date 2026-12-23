@@ -21,7 +21,7 @@ async function as(i, call, ...args) {
   await one("select set_config('request.jwt.claim.sub',$1,false)", users[i]);
   return one('select aotd.' + call, ...args);
 }
-const pos = (i, x = 18, zone = 'furrowfield', warned = true, z = 0) =>
+const pos = (i, x = 32, zone = 'furrowfield', warned = true, z = 0) =>
   as(i, 'field_heartbeat($1,$2,$3,$4,$5)', chars[i], zone, x, z, warned);
 const fight = (i, action = 'poll', target = null, id = null, actor = chars[i]) =>
   as(i, 'field_combat($1,$2,$3,$4)', actor, action, target, id);
@@ -31,7 +31,7 @@ const fixture = sql => db.exec('reset role; ' + sql + '; set role authenticated'
 const gcd = () => fixture('update aotd.field_players set ready_at=null');
 // Set the starting point before a test scene. Normal movement (including
 // rejection and correction) has its own tests in movement-check.mjs.
-async function place(i, x = 18, zone = 'furrowfield', z = 0) {
+async function place(i, x = 32, zone = 'furrowfield', z = 0) {
   assert.ok(/^[a-z_]+$/.test(zone) && Number.isFinite(x) && Number.isFinite(z));
   await fixture(`update aotd.characters set zone='${zone}',pos_x=${x},pos_z=${z} where id='${chars[i]}';
     delete from aotd.field_motion where id='${chars[i]}'`);
@@ -77,34 +77,34 @@ try {
   assert.equal((await pos(3)).eligible, false);
   await place(0);
   await deny(fight(0, 'attack', D), 'PT409');
-  await as(1, "heartbeat($1,18,0,0,'furrowfield')", B);
+  await as(1, "heartbeat($1,32,0,0,'furrowfield')", B);
   await deny(fight(0, 'attack', B), 'PT409');
-  await pos(1, 18, 'furrowfield', false);
+  await pos(1, 32, 'furrowfield', false);
   await deny(fight(0, 'attack', B), 'PT409');
   for (const zone of ['furrowfield', 'gillshade_glen', 'tinker_terraces', 'tuskgrass_plains', 'dewdrop_isle','middling_wood']) {
-    await place(0, 12, zone);
-    assert.equal((await place(1, 11, zone)).eligible, false);
+    await place(0, 25, zone);
+    assert.equal((await place(1, 24, zone)).eligible, false);
     await deny(fight(0, 'attack', B), 'PT409');
-    assert.equal((await pos(1, 11, zone, true, 1)).eligible, true);
+    assert.equal((await pos(1, 24, zone, true, 1)).eligible, true);
   }
-  assert.equal((await pos(1, 61)).eligible, false);
-  assert.equal((await place(1, 12, 'middling_wood')).eligible, true);
+  assert.equal((await pos(1, 641)).eligible, false);
+  assert.equal((await place(1, 25, 'middling_wood')).eligible, true);
   await place(0);
   await deny(fight(0, 'attack', B), 'PT409');
   await place(1, 0, 'town');
   for (const zone of ['town', 'shop', 'dungeon', 'not_a_field']) {
-    assert.equal((await pos(1, 18, zone)).eligible, false);
+    assert.equal((await pos(1, 32, zone)).eligible, false);
     await deny(fight(0, 'attack', B), 'PT409');
   }
   console.log('PASS permissions, identities, existing clients, warnings, PvE, zones and six plazas');
-  await place(1, 27);
+  await place(1, 41);
   await deny(fight(0, 'attack', B), 'PT409');
-  await pos(1, 26);
+  await pos(1, 40);
   const first = await fight(0, 'attack', B);
   assert.equal(first.b.hp, 86);
   await deny(fight(0, 'basic', B), 'PT429');
+  await place(1, 48);
   await place(1, 34);
-  await place(1, 20);
   assert.equal((await fight(0, 'poll', null, first.id)).status, 'cancelled');
   await deny(fight(0, 'basic', null, first.id), 'PT409');
   await gcd();
@@ -112,7 +112,7 @@ try {
   assert.notEqual(back.id, first.id);
   assert.equal(back.b.hp, 72);
   await as(1, "heartbeat($1,0,0,0,'town')", B);
-  await as(1, "heartbeat($1,18,0,0,'furrowfield')", B);
+  await as(1, "heartbeat($1,32,0,0,'furrowfield')", B);
   assert.equal((await fight(0)).status, 'active');
   await pos(1);
   await fixture("update aotd.field_players set seen_at=now()-interval '6 seconds'");
@@ -162,7 +162,7 @@ try {
   await deny(fight(0, 'attack', B), 'PT429');
   assert.ok(end.corpse.items.some(it => it.id === dropped.id));
   assert.ok(!end.corpse.items.some(it => it.id === kept.id));
-  await deny(as(0, 'loot_corpse($1,$2)', A, end.corpse.id), 'PT403');
+  await deny(as(3, 'loot_corpse($1,$2)', D, end.corpse.id), 'PT403');
   const loot = await as(2, 'loot_corpse($1,$2)', C, end.corpse.id);
   assert.ok(loot.taken.some(it => it.id === dropped.id));
   assert.equal((await as(2, 'loot_corpse($1,$2)', C, end.corpse.id)).taken.length, 0);
@@ -180,10 +180,10 @@ try {
   async function scene(cls, rival = 'mender', gap = 2) {
     assert.ok(KITS[cls] && KITS[rival]);
     await fixture(`delete from aotd.field_pairs;
-      update aotd.field_players set hp=100,ready_at=null,combat_at=null,effects='{}',cooldowns='{}';
+      update aotd.field_players set hp=100,ready_at=null,combat_at=null,effects='{}',cooldowns='{}',stealth_until=null;
       update aotd.characters set class=case when id='${A}' then '${cls}' else '${rival}' end,
         last_killed_at=null where id in ('${A}','${B}')`);
-    await place(0); await place(1, 18 + gap);
+    await place(0); await place(1, 32 + gap);
     await fight(0,'attack',B);
     await fixture(`update aotd.field_players set ready_at=null, hp=50`);
   }
@@ -212,6 +212,49 @@ try {
   }
   console.log('PASS all 40 server actions match the ten client loadouts, including cooldowns and targets');
   await scene('shoplifter');
+  await deny(fight(1,'stealth'),'PT403');
+  await deny(fight(0,'ambush',B),'PT409');
+  const hidden = await fight(0,'stealth');
+  assert.ok(hidden.veil.ms > 0 && hidden.veil.ms <= 5000 && hidden.veil.cd > 19000);
+  await deny(fight(0,'stealth'),'PT429');
+  const blind = await fight(1);
+  const unseen = blind.a.id === A ? blind.a : blind.b;
+  assert.ok(unseen.hidden_ms > 0 && unseen.x === null && unseen.z === null && unseen.face === null);
+  await assert.rejects(fight(1,'attack',A), /Target is hidden/);
+  await assert.rejects(fight(0,'backstab',B), /from behind/);
+  await assert.rejects(fight(0,'ambush',B), /Move behind/); // sideways
+  await pos(1,33);
+  await assert.rejects(fight(0,'ambush',B), /Move behind/); // facing attacker
+  await fixture("update aotd.field_motion set at_time=now()-interval '1 second'");
+  await pos(1,36);
+  await assert.rejects(fight(0,'ambush',B), /within 3 m/);
+  await fixture("update aotd.field_motion set at_time=now()-interval '1 second'");
+  await pos(0,34);
+  const hit = await fight(0,'ambush',B);
+  assert.equal(hit.last.damage,24);
+  assert.equal(hit.last.action,'ambush');
+  assert.equal(hit.veil.ms,0);
+  assert.ok(hit.veil.strike > 0);
+  await gcd();
+  await deny(fight(0,'backstab',B),'PT429');
+  await fight(1,'basic',A);
+  await scene('shoplifter');
+  await fixture('delete from aotd.field_pairs; update aotd.field_players set combat_at=null, hp=100');
+  await pos(1,35);
+  assert.equal((await fight(0,'stealth')).status,'idle');
+  assert.equal((await fight(0,'ambush',B)).b.hp,76);
+  await scene('shoplifter');
+  await fight(0,'stealth');
+  await fixture("update aotd.field_players set stealth_until=now()-interval '1 second'");
+  await deny(fight(0,'ambush',B),'PT409');
+  assert.equal((await fight(0,'backstab',B)).last.damage,16);
+  await scene('shoplifter');
+  await fight(0,'stealth');
+  await place(0,20);
+  assert.equal((await fight(0)).veil.ms,0);
+  await deny(fight(0,'stealth'),'PT409');
+  console.log('PASS stealth visibility, class, front, side, distance, rear, opener, shared cooldown, expiry and town');
+  await scene('shoplifter');
   await fight(0,'sucker_punch',B);
   await deny(fight(1,'quick_bite',A),'PT429');
   await gcd();
@@ -228,7 +271,7 @@ try {
   await scene('hexer','butcher',10);
   await deny(fight(1,'prime_cut',A),'PT409');
   await fight(0,'shrinkflation',B);
-  await place(1, 20);
+  await place(1, 34);
   assert.equal((await fight(1,'prime_cut',A)).last.damage,19);
   await scene('butcher');
   await fight(0,'overtime_frenzy',B);
@@ -239,17 +282,18 @@ try {
   console.log('PASS ability range, stun combo, immunity, cleanse, wounds, damage boosts and reductions');
   await scene('hexer','bouncer');
   const zone = buildZone('furrowfield');
-  assert.equal(hasSight(zone, {x:14,z:7}, {x:20,z:7}), false);
-  assert.equal(hasSight(zone, {x:14,z:4}, {x:20,z:4}), true);
-  assert.equal((await place(0,14,'furrowfield',7)).eligible,true);
-  assert.equal((await place(1,20,'furrowfield',7)).eligible,true);
+  assert.equal(hasSight(zone, {x:469,z:-172}, {x:475,z:-172}), false);
+  assert.equal(hasSight(zone, {x:469,z:-175}, {x:475,z:-175}), true);
+  assert.equal((await place(0,469,'furrowfield',-172)).eligible,true);
+  assert.equal((await place(1,475,'furrowfield',-172)).eligible,true);
+  await fixture("update aotd.field_pairs set separated_at=null, touched_at=now()");
   for (const act of ['attack','final_notice','price_gouge']) {
     await assert.rejects(fight(0,act,B), {code:'PT409',message:/behind cover/});
   }
   await assert.rejects(fight(1,'shield_bash',A),{code:'PT409',message:/behind cover/});
   assert.equal((await fight(1,'hold_the_line',A)).b.hp,50);
   await fixture("update aotd.field_motion set at_time=now()-interval '1 second'");
-  for (const [i,x] of [[0,14],[1,20]]) assert.equal((await pos(i,x,'furrowfield',true,4)).eligible,true);
+  for (const [i,x] of [[0,469],[1,475]]) assert.equal((await pos(i,x,'furrowfield',true,-175)).eligible,true);
   assert.equal((await fight(0,'final_notice',B)).last.damage,13);
   console.log('PASS cover blocks openers, melee, spells and debuffs. Defenses work and attacks resume in the clear');
 } finally {

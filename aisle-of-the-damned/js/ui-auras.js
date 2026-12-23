@@ -92,8 +92,8 @@ export function list(w, e) {
     lines.push(...modLines(a.mods));
     if (a.radius) lines.push(`Group ${a.group || 'aura'}: reaches allies within ${a.radius} m.`);
     const from = nameOf(a.src); if (from && a.src !== e.id) lines.push(`From ${from}.`);
-    rows.push({ id: 'a:' + a.key + ':' + a.src, type: harmful ? 'debuff' : 'buff', name, left: perm ? Infinity : left, total: perm ? Infinity : total(a, left), lines,
-      icon: a.wellFed ? UI.itemIcon({ type: 'consumable', id: a.key }) : hit ? UI.abilityIcon(hit.ab, hit.cid) : null, glyph: sp?.glyph || (potion ? ['potion', 'heal', 'green'] : harmful ? ['skull', 'blood'] : ['heart', 'buff']), badge: a.stacks > 1 ? String(a.stacks) : '' });
+    rows.push({ id: 'a:' + a.key + ':' + a.src, type: harmful ? 'debuff' : 'buff', name, left: perm ? Infinity : left, until: a.ground ? 'you step off it' : '', total: perm ? Infinity : total(a, left), lines,
+      icon: a.wellFed ? UI.itemIcon({ type: 'consumable', id: a.key }) : hit ? UI.abilityIcon(hit.ab, hit.cid) : null, glyph: sp?.glyph || (a.glyph ? [a.glyph, a.pal || 'slate'] : null) || (potion ? ['potion', 'heal', 'green'] : harmful ? ['skull', 'blood'] : ['heart', 'buff']), badge: a.stacks > 1 ? String(a.stacks) : '' });
   }
   if (e.stealthed) rows.push({ id: 'stealth', type: 'buff', name: SPECIAL.stealth.name, left: Infinity, total: Infinity, lines: [SPECIAL.stealth.text], glyph: SPECIAL.stealth.glyph, badge: '' });
   rows.sort((a, b) => (a.type === b.type ? 0 : a.type === 'debuff' ? -1 : 1) || a.left - b.left);
@@ -106,7 +106,7 @@ const fmt = s => !isFinite(s) ? '' : s >= 90 ? Math.ceil(s / 60) + 'm' : s >= 9.
 let hover = null;   // { el, item } the icon under the pointer: its tooltip is refreshed as the timer runs
 function tipLines(it) {
   return [{ text: it.name, color: TYPE_COL[it.type] }, { text: TYPE_LABEL[it.type], color: '#ccc' }, ...it.lines.filter(Boolean).map((text, i) => ({ text, cls: i ? 'fine' : 'desc' })),
-    it.dr && { text: it.dr, cls: 'gold' }, { rule: true }, { row: ['Time left', isFinite(it.left) ? fmt(it.left) + (it.left >= 90 ? '' : 's') : 'until cancelled'] }].filter(Boolean);
+    it.dr && { text: it.dr, cls: 'gold' }, { rule: true }, { row: ['Time left', isFinite(it.left) ? fmt(it.left) + (it.left >= 90 ? '' : 's') : 'until ' + (it.until || 'cancelled')] }].filter(Boolean);
 }
 const iconOf = it => it.icon || UI.glyph(it.glyph[0], it.glyph[1], it.glyph[2]);
 export function sync(box, w, e, { max = 12 } = {}) {
@@ -154,7 +154,7 @@ export function partyFrames(box, members, { w, classes = {}, portrait, select, t
       f = document.createElement('div'); f.className = 'frame';
       if (select) {
         f.setAttribute('role', 'button'); f.tabIndex = 0;
-        f.onclick = () => select(f._member);
+        f.onclick = ev => select(f._member, ev);
         f.onkeydown = ev => {
           if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); ev.stopPropagation(); f.click(); }
         };
@@ -168,13 +168,14 @@ export function partyFrames(box, members, { w, classes = {}, portrait, select, t
     if (f._nm !== nm + sub) { f._nm = nm + sub; f._q('.fname').firstChild.textContent = nm; f._q('.fname').lastChild.textContent = sub; }
     f._member = e;
     if (select) {
-      f.setAttribute('aria-label', 'Target ' + nm);
+      f.setAttribute('aria-label', (e.friend ? 'Open the menu for ' : 'Target ') + nm);
       f.setAttribute('aria-pressed', String(target === e));
     }
     const hp = (100 * e.hp / e.maxHp).toFixed(0) + '%';
     if (f._hp !== hp) { f._hp = hp; f._q('.bar i').style.width = hp; f.classList.toggle('low', e.hp < e.maxHp * 0.3); }
     sync(f._q('.auras'), w, e, { max: 7 });
-    portrait?.(f._q('.mini'), e);
+    if (e.friend) { f.classList.add('friend'); f.classList.toggle('away', !!e.away); }      // another player, somewhere: no body here to paint
+    else portrait?.(f._q('.mini'), e);
     const want = prev ? prev.nextSibling : box.firstChild;
     if (want !== f) box.insertBefore(f, want);
     prev = f;

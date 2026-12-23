@@ -1,0 +1,66 @@
+// The five skies. Colours are linear light, not hex: 1.0 is about sunlit snow. Angles in degrees; bearing 0 = +Z, 90 = +X.
+// Low suns stand to the side (near the x axis) so that neither team has to throw into the light.
+export const SKIES = {
+  golden: {
+    disc: [64, 9.5], light: [64, 23],                       // the light stands higher than the disc you see, or the houses would shade the whole court
+    sun: [1, 0.62, 0.32], sunI: 5.2, discCol: [40, 19, 6], discSize: 1.15, moon: 0,
+    zenith: [0.060, 0.15, 0.42], mid: [0.36, 0.36, 0.55], anti: [0.46, 0.33, 0.50], toward: [0.88, 0.33, 0.14],
+    glow: [0.80, 0.25, 0.045], glowPow: 11, belt: [0.10, 0.0, 0.03],
+    hemiSky: [0.42, 0.55, 0.95], hemiGround: [0.75, 0.52, 0.42], hemiI: 0.55, env: 0.85, ground: [0.62, 0.55, 0.62],
+    fog: 0.0030, fogStart: 22, falloff: 0.011, rays: 0.55,
+    cloud: { cover: 0.66, lit: [2.7, 1.05, 0.34], shade: [0.21, 0.17, 0.33], dense: 1.0, cirrus: 0.55, cirrusCol: [1.6, 0.58, 0.34], speed: 1 },
+    stars: 0.0, milky: 0, aurora: 0, storm: [0.62, 0.72, 0.88],
+    snow: { amount: 0.30, fall: 0.55, size: 0.9, glint: 1.6 }, drift: 0.55, far: 'hills',
+    grade: { exposure: 0.94, contrast: 1.07, saturation: 1.14, shadowTint: [0.92, 0.97, 1.12], highTint: [1.06, 1.0, 0.92], bloom: 0.13, threshold: 1.3, vignette: 0.30 },
+  },
+  'night-market': {
+    disc: [-38, 27], light: [-60, 48],
+    sun: [0.62, 0.72, 1], sunI: 0.85, discCol: [1.7, 1.75, 1.85], discSize: 1.3, moon: 0.32,
+    zenith: [0.010, 0.017, 0.052], mid: [0.026, 0.034, 0.085], anti: [0.125, 0.082, 0.088], toward: [0.15, 0.095, 0.095],
+    glow: [0.05, 0.065, 0.10], glowPow: 14, belt: [0, 0, 0],
+    hemiSky: [0.20, 0.27, 0.50], hemiGround: [0.42, 0.26, 0.20], hemiI: 0.7, env: 1.0, ground: [0.085, 0.07, 0.085],
+    fog: 0.0042, fogStart: 24, falloff: 0.013,
+    cloud: { cover: 0.52, lit: [0.17, 0.20, 0.30], shade: [0.085, 0.056, 0.066], dense: 0.9, cirrus: 0.25, cirrusCol: [0.08, 0.09, 0.14], speed: 0.8 },
+    stars: 0.35, milky: 0, aurora: 0, storm: [0.23, 0.30, 0.43],
+    snow: { amount: 0.62, fall: 0.85, size: 1.25, glint: 0 }, drift: 0.35, far: 'city',
+    grade: { exposure: 1.18, contrast: 1.06, saturation: 1.16, shadowTint: [0.90, 0.95, 1.16], highTint: [1.07, 1.0, 0.90], bloom: 0.17, threshold: 1.05, vignette: 0.36 },
+  },
+  aurora: {
+    disc: [118, 33], light: [-40, 56],
+    sun: [0.66, 0.86, 1], sunI: 0.95, discCol: [0, 0, 0], discSize: 0, moon: 0,
+    zenith: [0.006, 0.014, 0.040], mid: [0.012, 0.036, 0.066], anti: [0.028, 0.068, 0.105], toward: [0.032, 0.078, 0.108],
+    glow: [0, 0, 0], glowPow: 8, belt: [0, 0, 0],
+    hemiSky: [0.16, 0.62, 0.55], hemiGround: [0.12, 0.20, 0.36], hemiI: 0.75, env: 1.2, ground: [0.035, 0.085, 0.10],
+    fog: 0.0030, fogStart: 26, falloff: 0.016,
+    cloud: { cover: 0.24, lit: [0.05, 0.13, 0.13], shade: [0.014, 0.034, 0.048], dense: 0.5, cirrus: 0, cirrusCol: [0, 0, 0], speed: 0.5 },
+    stars: 0.75, milky: 0.4, aurora: 1.0, storm: [0.24, 0.33, 0.42],
+    snow: { amount: 0.22, fall: 0.35, size: 0.7, glint: 0.8 }, drift: 0.75, far: 'peaks',
+    grade: { exposure: 1.18, contrast: 1.07, saturation: 1.15, shadowTint: [0.88, 1.0, 1.14], highTint: [0.99, 1.03, 0.98], bloom: 0.16, threshold: 1.0, vignette: 0.36 },
+  },
+  dawn: {
+    disc: [-68, 6.5], light: [-68, 21],
+    sun: [1, 0.60, 0.44], sunI: 4.8, discCol: [38, 20, 12], discSize: 1.05, moon: 0,
+    zenith: [0.14, 0.25, 0.54], mid: [0.52, 0.50, 0.72], anti: [0.36, 0.40, 0.66], toward: [1.02, 0.50, 0.36],
+    glow: [0.95, 0.38, 0.17], glowPow: 11, belt: [0.42, 0.10, 0.12],
+    hemiSky: [0.50, 0.58, 0.98], hemiGround: [0.80, 0.58, 0.62], hemiI: 0.6, env: 0.85, ground: [0.66, 0.60, 0.72],
+    fog: 0.0024, fogStart: 24, falloff: 0.020, rays: 0.6,
+    cloud: { cover: 0.50, lit: [2.0, 0.86, 0.62], shade: [0.40, 0.38, 0.60], dense: 0.7, cirrus: 1.0, cirrusCol: [1.6, 0.74, 0.70], speed: 1.2 },
+    stars: 0.10, milky: 0, aurora: 0, storm: [0.62, 0.72, 0.88],
+    snow: { amount: 0.24, fall: 0.5, size: 0.85, glint: 1.4 }, drift: 0.9, far: 'alps',
+    grade: { exposure: 0.95, contrast: 1.05, saturation: 1.13, shadowTint: [0.94, 0.97, 1.12], highTint: [1.05, 0.99, 0.96], bloom: 0.12, threshold: 1.25, vignette: 0.28 },
+  },
+  moonlit: {
+    disc: [58, 24], light: [58, 38],
+    sun: [0.60, 0.76, 1], sunI: 1.7, discCol: [0.92, 0.97, 1.05], discSize: 2.3, moon: 0.94,
+    zenith: [0.010, 0.022, 0.062], mid: [0.026, 0.052, 0.115], anti: [0.040, 0.070, 0.125], toward: [0.085, 0.125, 0.19],
+    glow: [0.085, 0.125, 0.19], glowPow: 9, belt: [0, 0, 0],
+    hemiSky: [0.22, 0.36, 0.72], hemiGround: [0.16, 0.20, 0.32], hemiI: 0.8, env: 1.05, ground: [0.07, 0.10, 0.16],
+    fog: 0.0034, fogStart: 24, falloff: 0.018,
+    cloud: { cover: 0.62, lit: [0.46, 0.57, 0.78], shade: [0.026, 0.038, 0.068], dense: 0.85, cirrus: 0.45, cirrusCol: [0.14, 0.18, 0.26], speed: 1 },
+    stars: 0.6, milky: 0.35, aurora: 0, storm: [0.25, 0.32, 0.43],
+    snow: { amount: 0.42, fall: 0.65, size: 0.9, glint: 0.5 }, drift: 0.8, far: 'ice',
+    grade: { exposure: 1.18, contrast: 1.08, saturation: 1.10, shadowTint: [0.90, 0.97, 1.14], highTint: [1.05, 1.0, 0.94], bloom: 0.16, threshold: 1.05, vignette: 0.38 },
+  },
+};
+
+export const dirOf = ([bearing, height]) => { const a = bearing * Math.PI / 180, e = height * Math.PI / 180; return [Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)]; };

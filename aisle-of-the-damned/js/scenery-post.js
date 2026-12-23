@@ -11,7 +11,8 @@
 //   post.samples, bloomOn, taps, thin, soft     set by the graphics settings (scenery.js applyQuality): multisampling,
 //                                     bloom, looks a pixel for the contact shade (0: mist and light shafts only), the
 //                                     share of the weather, and no air at all (the 'soft' tier).
-// The camera is orthographic, so a pixel's place in the world is a straight sum: no matrix inverse is needed.
+// A pixel's place in the world is a straight sum of the camera's axes, from above and through a lens alike: no matrix inverse
+// is needed (uLens x: near, y: far of a perspective camera, 0 from above; its uHalf is what it sees at one metre).
 import * as THREE from 'three';
 import { LEVELS } from './scenery-themes.js';
 import { createWeather, stillAir } from './scenery-weather.js';
@@ -47,26 +48,29 @@ uniform vec2 uHalf, uTexel; uniform float uNear, uSpan, uTime, uMistH, uSeed; un
 uniform float uReach;
 float h(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
-float far(vec2 uv){ return texture2D(tDepth, uv).x * uSpan; }
+uniform vec2 uLens;
+float far(vec2 uv){ float z = texture2D(tDepth, uv).x; return uLens.y > 0.0 ? uLens.x * uLens.y / (uLens.y - z * (uLens.y - uLens.x)) - uLens.x : z * uSpan; }
+float wide(float d){ return uLens.y > 0.0 ? d + uNear : 1.0; }                // metres to a unit of uHalf at this depth
+vec3 place(vec2 uv){ float d = far(uv); return vec3((uv * 2.0 - 1.0) * uHalf * wide(d), d); }      // right, up, away
 void main(){
-  float d = far(vUv); vec2 s = (vUv * 2.0 - 1.0) * uHalf;
-  vec3 W = uOrigin + uRight * s.x + uUp * s.y + uFwd * (d + uNear);
+  vec3 Q = place(vUv); float d = Q.z, there = 1.0, solid = 1.0; vec2 s = Q.xy;
+  vec3 W = uOrigin + uRight * s.x + uUp * s.y + uFwd * (d + uNear), ray = uLens.y > 0.0 ? normalize(uRight * s.x + uUp * s.y + uFwd * (d + uNear)) : uFwd;
+  if (uLens.y > 0.0) { there = 1.0 - smoothstep(45.0, 120.0, d); solid = 1.0 - smoothstep(30.0, 60.0, d); }      // the sky has no shade in it, and the distance belongs to the haze
   float open = 1.0;
   #if TAPS > 0
   if (uAmt.x > 0.0) {
     // which way the surface faces, from the depths either side (the nearer pair, so an edge does not bend it)
-    vec2 px = uHalf * 2.0 * uTexel;
-    float dl = far(vUv - vec2(uTexel.x, 0.0)) - d, dr = far(vUv + vec2(uTexel.x, 0.0)) - d, db = far(vUv - vec2(0.0, uTexel.y)) - d, dt = far(vUv + vec2(0.0, uTexel.y)) - d;
-    float dx = abs(dl) < abs(dr) ? -dl : dr, dy = abs(db) < abs(dt) ? -db : dt;
-    vec3 N = normalize(vec3(dx / px.x, dy / px.y, -1.0));                 // screen right, screen up, away from the eye
+    vec3 dl = Q - place(vUv - vec2(uTexel.x, 0.0)), dr = place(vUv + vec2(uTexel.x, 0.0)) - Q, db = Q - place(vUv - vec2(0.0, uTexel.y)), dt = place(vUv + vec2(0.0, uTexel.y)) - Q;
+    vec3 N = normalize(cross(abs(db.z) < abs(dt.z) ? db : dt, abs(dl.z) < abs(dr.z) ? dl : dr));                 // screen right, screen up, away from the eye
+    float size = uLens.y > 0.0 ? max(1.0, d / 14.0) : 1.0, reach = uReach * min(size, 1.0 + d * 0.02), slack = 0.035 * size;      // far off a pixel is wide: the grain of the depth must not count as a corner
     float a0 = 6.2831853 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), sum = 0.0;
     for (int i = 0; i < TAPS; i++) {
-      float k = (float(i) + 0.6) / float(TAPS), a = a0 + float(i) * 2.399963, r = uReach * k * k + 0.03;
-      vec2 o = vec2(cos(a), sin(a)) * r; vec3 v = vec3(o, far(vUv + o / (uHalf * 2.0)) - d);
+      float k = (float(i) + 0.6) / float(TAPS), a = a0 + float(i) * 2.399963, r = reach * k * k + 0.03 * size;
+      vec2 o = vec2(cos(a), sin(a)) * r; vec3 v = uLens.y > 0.0 ? place(vUv + o / (uHalf * 2.0 * wide(d))) - Q : vec3(o, far(vUv + o / (uHalf * 2.0)) - d);
       float vv = dot(v, v);
-      sum += max(0.0, dot(v, N) - 0.035) / (vv + 0.02) * (1.0 - smoothstep(uReach, uReach * 2.2, -v.z)) * r;
+      sum += max(0.0, dot(v, N) - slack) / (vv + 0.02 * size) * (1.0 - smoothstep(reach, reach * 2.2, -v.z)) * r;
     }
-    open = clamp(1.0 - sum * uAmt.x * 1.35 / float(TAPS), 0.0, 1.0);
+    open = mix(1.0, clamp(1.0 - sum * uAmt.x * 1.35 / float(TAPS), 0.0, 1.0), solid);
   }
   #endif
   // cloud shadows drift over whatever is there: the roof and the square under it
@@ -78,24 +82,25 @@ void main(){
   // shafts: walk up the line of sight through the canopy's shadow; where the sun gets through, the air is lit
   float shaft = 0.0;
   if (uAmt.z > 0.0) {
-    vec2 lean = uSunDir.xz / max(0.35, uSunDir.y); vec3 up = -uFwd / max(0.2, -uFwd.y);
+    vec2 lean = uSunDir.xz / max(0.35, uSunDir.y); vec3 up = -ray / max(0.2, -ray.y);
     float y0 = clamp(W.y, 0.0, 6.0), jit = fract(52.9829189 * fract(dot(gl_FragCoord.yx, vec2(0.06711056, 0.00583715))));
     for (int i = 0; i < 5; i++) {
       float y = y0 + (float(i) + jit) * 1.35; vec3 P = W + up * (y - W.y); vec2 g = P.xz - lean * y;
       float hole = n(g * 0.42 + uSeed) * 0.7 + n(g * 1.15 + 7.3) * 0.3;
       shaft += smoothstep(0.60, 0.80, hole) * (1.0 - y / 9.0);
     }
-    shaft *= 0.2 * uAmt.z * (0.75 + 0.25 * n(W.xz * 0.2 + uTime * 0.06));
+    shaft *= 0.2 * (uLens.y > 0.0 ? there * smoothstep(0.05, 0.4, -ray.y) : 1.0) * uAmt.z * (0.75 + 0.25 * n(W.xz * 0.2 + uTime * 0.06));
   }
-  gl_FragColor = vec4(open, cloud, shaft, mist);
+  gl_FragColor = vec4(open, cloud * there, shaft, mist * (uLens.y > 0.0 ? there * smoothstep(1.0, 9.0, d) : 1.0));
 }`;
 // a 4 x 4 box that does not cross edges: it takes the grain of the pass above out again
 const SOFTEN = /* glsl */`
-precision highp float; varying vec2 vUv; uniform sampler2D tMap; uniform highp sampler2D tDepth; uniform vec2 uTexel; uniform float uSpan;
+precision highp float; varying vec2 vUv; uniform sampler2D tMap; uniform highp sampler2D tDepth; uniform vec2 uTexel, uLens; uniform float uSpan;
+float far(vec2 uv){ float z = texture2D(tDepth, uv).x; return uLens.y > 0.0 ? uLens.x * uLens.y / (uLens.y - z * (uLens.y - uLens.x)) : z * uSpan; }
 void main(){
-  float d = texture2D(tDepth, vUv).x * uSpan, wt = 0.0; vec4 s = vec4(0.0);
+  float d = far(vUv), wt = 0.0, k = uLens.y > 0.0 ? 1.0 / (1.0 + d * 0.12) : 1.0; vec4 s = vec4(0.0);
   for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) {
-    vec2 q = vUv + (vec2(float(i), float(j)) - 1.5) * uTexel; float w = 1.0 / (0.02 + abs(texture2D(tDepth, q).x * uSpan - d));
+    vec2 q = vUv + (vec2(float(i), float(j)) - 1.5) * uTexel; float w = 1.0 / (0.02 + abs(far(q) - d) * k);
     s += texture2D(tMap, q) * w; wt += w;
   }
   gl_FragColor = s / wt;
@@ -173,9 +178,9 @@ export class Post {
     this.down = mk(DOWN, { tMap: { value: null }, uTexel: { value: new THREE.Vector2() }, uThreshold: { value: 1.0 }, uFirst: { value: 0 } });
     this.up = mk(UP, { tMap: { value: null }, uTexel: { value: new THREE.Vector2() } }, { blending: THREE.AdditiveBlending, transparent: true });
     const air = { tDepth: { value: null }, uHalf: { value: new THREE.Vector2() }, uTexel: { value: new THREE.Vector2() }, uNear: { value: 0 }, uSpan: { value: 1 }, uTime: { value: 0 }, uMistH: { value: 1 }, uSeed: { value: 0 },
-      uOrigin: V3(), uRight: V3(), uUp: V3(), uFwd: V3(), uSunDir: V3(), uAmt: { value: new THREE.Vector4() }, uReach: { value: 1 } };
+      uOrigin: V3(), uRight: V3(), uUp: V3(), uFwd: V3(), uSunDir: V3(), uLens: { value: new THREE.Vector2() }, uAmt: { value: new THREE.Vector4() }, uReach: { value: 1 } };
     this.air = {}; for (const taps of [0, 8]) this.air[taps] = mk(AIR, air, { defines: { TAPS: taps } });
-    this.soften = mk(SOFTEN, { tMap: { value: null }, tDepth: { value: null }, uTexel: { value: new THREE.Vector2() }, uSpan: { value: 1 } });
+    this.soften = mk(SOFTEN, { tMap: { value: null }, tDepth: { value: null }, uTexel: { value: new THREE.Vector2() }, uSpan: { value: 1 }, uLens: air.uLens });
     this.final = mk(FINAL, { tScene: { value: null }, tBloom: { value: null }, tAir: { value: null }, uBloom: { value: 0.6 }, uExposure: { value: 1 }, uSat: { value: 1.1 }, uContrast: { value: 1.04 },
       uVignette: { value: 0.25 }, uAces: { value: 1 }, uAspect: { value: 1.6 }, uFlash: { value: 0 }, uMood: { value: 0 }, uCurve: { value: 0 }, uSplit: { value: 0 }, uFloor: { value: 0 }, uGreen: { value: 0 }, uMoon: { value: 0 }, uAmber: { value: 0 },
       uTint: { value: new THREE.Vector3(1, 1, 1) }, uShade: C3(), uGlow: C3(), uMist: C3(), uShaft: C3(), uCloud: C3() });
@@ -213,19 +218,22 @@ export class Post {
     // where the view is, and how much of the hour's and the city's mood applies
     camera.updateMatrixWorld();
     const e = camera.matrixWorld.elements, hw = (camera.right - camera.left) / 2 / (camera.zoom || 1), hh = (camera.top - camera.bottom) / 2 / (camera.zoom || 1);
-    v3.set(-e[8], -e[9], -e[10]); focus.setFromMatrixPosition(camera.matrixWorld); if (v3.y < -1e-3) focus.addScaledVector(v3, -focus.y / v3.y);
+    const flat = camera.isOrthographicCamera;
+    v3.set(-e[8], -e[9], -e[10]); focus.setFromMatrixPosition(camera.matrixWorld);
+    if (!flat) { const l = Math.hypot(v3.x, v3.z) || 1; focus.x += v3.x / l * 13; focus.z += v3.z / l * 13; focus.y = 0; }      // from the ground: what lies ahead
+    else if (v3.y < -1e-3) focus.addScaledVector(v3, -focus.y / v3.y);
     const night = p.night ?? 0;             // the clock's; a zone that is always dark has its own numbers
     let city = 0; if (mood?.city) { const R = mood.city.r; city = 1 - THREE.MathUtils.smoothstep(Math.hypot(focus.x, focus.z), R * 0.8, R * 1.25); }
     const M = (k, d = 0) => { const a = mood?.[k] ?? d, b = mood?.city?.[k]; return b === undefined || !city ? a : a + (b - a) * city; };
     const tone = (out, k) => { lean(out, mood[k]); if (city && mood.city[k]) out.lerp(lean(cityCol, mood.city[k]), city); return out; };
 
-    this.weather.update(scene, mood, { focus, hw, hh, px: size.y / (hh * 2), time: uTime.value, night, still, thin: this.thin, off: soft, sun });
+    this.weather.update(scene, mood, { focus, hw: flat ? hw : 19, hh: flat ? hh : 11, px: size.y / (hh * 2), time: uTime.value, night, still, thin: this.thin, off: soft, sun });
 
     const autoClear = r.autoClear;
     r.autoClear = true;
     r.setRenderTarget(this.rt);
     // the haze starts well above the middle of the view (scenery.js measures it from below the middle)
-    const fog = scene.fog, near = fog?.near; if (mood && fog) fog.near = Math.min(near + (hh / Math.max(0.3, -v3.y)) * 0.724 * (0.25 + LEVELS.hazeFrom), near + (fog.far - near) * 0.8);
+    const fog = scene.fog, near = fog?.near; if (mood && fog && flat) fog.near = Math.min(near + (hh / Math.max(0.3, -v3.y)) * 0.724 * (0.25 + LEVELS.hazeFrom), near + (fog.far - near) * 0.8);
     r.render(scene, camera);
     if (mood && fog) fog.near = near;
 
@@ -236,7 +244,8 @@ export class Post {
       const taps = this.taps, clouds = mood ? M('clouds') * (1 - night * 0.6) * L.clouds : 0, shafts = mood && hasSun ? M('shafts') * L.shafts * (1 - night * 0.5) : 0, mist = mood ? Math.min(L.mistMax, M('mist') * L.mist * (1 + night * 0.35)) : 0;
       if (taps || clouds || shafts || mist) {
         const m = this.air[taps], a = m.uniforms;
-        a.tDepth.value = this.rt.depthTexture; a.uHalf.value.set(hw, hh); a.uTexel.value.set(1 / this.airA.width, 1 / this.airA.height); a.uNear.value = camera.near; a.uSpan.value = camera.far - camera.near; a.uTime.value = time;
+        a.tDepth.value = this.rt.depthTexture; if (flat) { a.uHalf.value.set(hw, hh); a.uLens.value.set(0, 0); } else { const t = Math.tan(camera.fov * Math.PI / 360); a.uHalf.value.set(t * size.x / size.y, t); a.uLens.value.set(camera.near, camera.far); }
+        a.uTexel.value.set(1 / this.airA.width, 1 / this.airA.height); a.uNear.value = camera.near; a.uSpan.value = camera.far - camera.near; a.uTime.value = time;
         a.uRight.value.set(e[0], e[1], e[2]); a.uUp.value.set(e[4], e[5], e[6]); a.uFwd.value.copy(v3); a.uOrigin.value.setFromMatrixPosition(camera.matrixWorld);
         if (sun) a.uSunDir.value.copy(sun.position).sub(sun.target.position).normalize(); else a.uSunDir.value.set(0, 1, 0);
         a.uMistH.value = M('mistH', 0.7); a.uReach.value = L.shadeReach; a.uAmt.value.set((mood ? M('ao', 1) : 0.8) * L.shade, clouds, shafts, mist);

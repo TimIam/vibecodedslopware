@@ -394,10 +394,36 @@ async function onlineNet(cfg) {
   return api(call, {
     mode: 'online',
     supabase: sb,
+    // Read the signed-in player's roster without joining a server or reserving a seat.
+    async characterRoster() {
+      const { data: { session } } = await sb.auth.getSession();
+      if (!session) throw new Error('Sign in to load your characters.');
+      const query = sb.schema('aotd').from('characters')
+        .select('id,name,race,class,level,gold,zone,server_id,servers!inner(name,ruleset)').eq('user_id', session.user.id);
+      if (globalThis.AbortSignal?.timeout) query.abortSignal(AbortSignal.timeout(5000));
+      const { data, error } = await query;
+      if (error) throw error;
+      return data.map(c => ({ serverCharacterId: c.id, serverId: c.server_id, server: c.servers.name, ruleset: c.servers.ruleset,
+        name: c.name, race: c.race, cls: c.class, level: c.level, gold: c.gold, zone: c.zone }));
+    },
+    deleteCharacter: (id, name) => call('delete_character', { p_character: id, p_confirm_name: name }),
     fieldCombat: (c, action, target = null, id = null) => call('field_combat', { p_character: c, p_action: action, p_target: target, p_id: id }),
     // gate: the property or civic id of the door walked through into a room (shop, visit, dungeon, duel)
     fieldHeartbeat: (c, zone, x, z, warned, move, points = [], gate = null) => call('field_path',
       { p_character: c, p_zone: zone, p_x: x, p_z: z, p_warned: warned, p_move: move || null, p_points: points, ...(gate ? { p_gate: gate } : {}) }),
+    // playing together (20261222190000_aotd_social.sql; js/social.js): one read, and what changes it
+    mySocial: c => call('my_social', { p_character: c }),
+    declineInvite: (c, group) => call('decline_invite', { p_character: c, p_group: group }),
+    passLead: (c, target) => call('pass_lead', { p_character: c, p_target: target }),
+    setContact: (c, name, kind = null) => call('set_contact', { p_character: c, p_name: name, p_kind: kind }),
+    sendChat: (c, chan, text, to = null) => call('send_chat', { p_character: c, p_chan: chan, p_text: text, p_to: to }),
+    foundSyndicate: (c, name, tag) => call('found_syndicate', { p_character: c, p_name: name, p_tag: tag }),
+    syndicateInvite: (c, target) => call('syndicate_invite', { p_character: c, p_target: target }),
+    syndicateAnswer: (c, id, accept) => call('syndicate_answer', { p_character: c, p_syndicate: id, p_accept: accept }),
+    syndicateLeave: (c, target = null) => call('syndicate_leave', { p_character: c, p_target: target }),
+    syndicateRank: (c, target, rank) => call('syndicate_rank', { p_character: c, p_target: target, p_rank: rank }),
+    syndicateNotice: (c, text) => call('syndicate_notice', { p_character: c, p_text: text }),
+    syndicateBank: (c, amount) => call('syndicate_bank', { p_character: c, p_amount: amount }),
     buyAtPrice: (buyer, listing, price) => call('buy_at_price', { p_buyer: buyer, p_listing: listing, p_price: price }),
     // The victim authorizes this particular killer before reportKill can transfer any loot.
     confirmDefeat: (victim, killer) => call('confirm_defeat', { p_victim: victim, p_killer: killer }),
@@ -433,6 +459,7 @@ async function onlineNet(cfg) {
     openServerChannel: (serverId, me) => topicChannel(`aotd:server:${serverId}`, me),
     openHouseChannel: (houseId, me) => topicChannel(`aotd:house:${houseId}`, me),
     openGroupChannel: (groupId, me) => topicChannel(`aotd:group:${groupId}`, me),
+    openMyChannel: (characterId, me) => topicChannel(`aotd:char:${characterId}`, me),      // private: only its owner may read it
   });
 }
 

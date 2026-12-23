@@ -102,8 +102,8 @@ export function fountainWater() {
         float white = clamp(smoothstep(0.42, 0.80, th) * (0.5 + 0.5 * vF.y) + vF.y * vF.y * 0.45, 0.0, 1.0) * (1.0 - 0.75 * still);
         float edge = mix(1.0 - smoothstep(0.62 + 0.3 * th, 1.0, abs(u)), 1.0, still);
         float a = edge * mix(mix(0.42, 0.78, vF.y) + 0.35 * white, 0.5 + 0.2 * th, still) * (1.0 - smoothstep(0.96, 1.0, vF.y) * 0.4);
-        vec2 fd = vE.xy - uFade.xy; fd.y *= fd.y < 0.0 ? 2.0 : 0.8;                         // and it opens round the hero with the trolley (seeThrough)
-        a *= 1.0 - (1.0 - smoothstep(uFadeR.x, uFadeR.y, length(fd))) * smoothstep(1.0, 2.6, vE.z - uFade.z) * uFade.w;
+        vec2 fd = (uFade.w > 1.5 ? vE.xy * (uFade.z / min(vE.z, -0.05)) : vE.xy) - uFade.xy; fd.y *= fd.y < 0.0 ? 2.0 : 0.8;                         // and it opens round the hero with the trolley (seeThrough)
+        a *= 1.0 - (1.0 - smoothstep(uFadeR.x, uFadeR.y, length(fd))) * smoothstep(1.0, 2.6, vE.z - uFade.z) * (uFade.w > 2.5 ? 0.0 : min(1.0, uFade.w));
         vec3 col = mix(uShallow * uLight * (0.85 + 0.35 * th), uFoam * (uLight * 0.95 + 0.05), white) + uSun * white * 0.05;
         gl_FragColor = vec4(col, clamp(a, 0.0, 0.94));
       }` })), 4);

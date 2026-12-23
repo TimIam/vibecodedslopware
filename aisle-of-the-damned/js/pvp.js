@@ -4,18 +4,21 @@ import * as F from './fight.js';
 import * as Keys from './ui-keys.js';
 import { classCrest } from './ui-icons.js';
 import { CLASSES } from './classes.js';
-import { KITS, hasSight, pursuit } from './field-kits.js';
+import { KITS, hasSight, pursuit, fieldBar, AMBUSH as ambush, STEALTH as stealth } from './field-kits.js';
 import { EFFECTS, cleanses, moveIcon, moveHint, moveStats } from './ui-pvp.js';
+import { exposed } from './field-session.js';
 
+const concealed = p => p?.hidden_ms > 0 || p?.x === null || p?.z === null;
 const secs = ms => Math.ceil(Math.max(0, ms) / 1000);
-const cd = (fighter, id) => Math.max(cleanses(id) ? fighter.gcd_ms : fighter.cd_ms, fighter.cooldowns?.[id] || 0);
+const cd = (fighter, id) => Math.max(cleanses(id) ? fighter.gcd_ms : fighter.cd_ms, fighter.cooldowns?.[id === 'ambush' ? 'backstab' : id] || 0);
 const text = (el, msg) => { if (el.textContent !== msg) el.textContent = msg; };
 
 function fieldFight(G) {
   const { hero, world } = G;
   // The normalized health pool is separate from PvE damage, buffs and CC.
-  const saved = { hp: hero.hp, maxHp: hero.maxHp, auras: hero.auras, cc: hero.cc, stealthed: hero.stealthed };
-  Object.assign(hero, { hp: 100, maxHp: 100, cc: {}, auras: [], casting: null, stealthed: false, autoTarget: null });
+  // Only a server-confirmed cloak carries into field combat.
+  const saved = { hp: hero.hp, maxHp: hero.maxHp, auras: hero.auras, cc: hero.cc };
+  Object.assign(hero, { hp: 100, maxHp: 100, cc: {}, auras: [], casting: null, stealthed: G.pvp.hidden, autoTarget: null });
   G.pending = G.channel = G.moveTo = null;
   const rivals = new Map();
   const positions = new Map();
@@ -40,12 +43,10 @@ function fieldFight(G) {
         e.moving = d > .05;
         e.x += (pos.x - e.x) * step;
         e.z += (pos.z - e.z) * step;
-        if (e.moving) e.face = Math.atan2(pos.x - e.x, pos.z - e.z);
+        e.face = pos.face ?? 0;
       }
       if (e.auras.some(a => a.ends <= G.time)) e.auras = e.auras.filter(a => a.ends > G.time);
       e.swing = Math.max(0, e.swing - dt);
-      const facing = e === hero ? G.target : hero;
-      if (facing && (e.swing || !e.moving)) e.face = Math.atan2(facing.x - e.x, facing.z - e.z);
     }
     if (G.fx.length > 240) G.fx.splice(0, G.fx.length - 240);
   }
@@ -64,11 +65,16 @@ function fieldFight(G) {
   function apply(me, foe, others, last) {
     const players = new Map(others.map(p => [p.id, p]));
     players.set(foe.id, foe);
-    for (const id of rivals.keys()) if (!players.has(id)) rivals.delete(id);
     positions.clear();
+    for (const [id, p] of players) if (concealed(p)) {
+      positions.set(id, p); // suppress any stale presence without creating a world entity
+      players.delete(id);
+    }
+    for (const id of rivals.keys()) if (!players.has(id)) rivals.delete(id);
     F.prune(world, e => !e.peerId || rivals.has(e.peerId));
     for (const player of players.values()) rival(player);
-    G.target = rivals.get(foe.id);
+    G.target = rivals.get(foe.id) || null;
+    if (!hero.moving && Number.isFinite(me.face)) hero.face = me.face;
     const entity = id => id === me.id ? hero : rivals.get(id);
     // Each snapshot covers the whole fight, even if several opponents acted between polls.
     for (const player of [me, ...players.values()]) {
@@ -81,7 +87,7 @@ function fieldFight(G) {
       }));
     }
     const src = last && entity(last.by);
-    const move = src && KITS[src.cls]?.find(m => m.id === last.action);
+    const move = src && (last.action === 'ambush' ? ambush : KITS[src.cls]?.find(m => m.id === last.action));
     const dst = move?.range ? entity(last.target) : src;
     if (move && dst) feedback(src, dst, move, last);
     animate(0);
@@ -102,8 +108,10 @@ function fieldFight(G) {
   return { rivals, positions, animate, apply, restore };
 }
 
-export function init(G, { send, selfId }) {
-  const moves = KITS[G.char.cls];
+export function init(G, { send, selfId, exposed: dangerous, broadcast }) {
+  const rogue = G.char.cls === 'shoplifter';
+  let moves = fieldBar(G.char.cls);
+  let hiddenUntil = 0, readyAt = 0, strikeAt = 0, revealing = false;
   const root = document.createElement('section');
   root.id = 'pvp-live';
   root.hidden = true;
@@ -115,9 +123,26 @@ export function init(G, { send, selfId }) {
   const settled = new Set();
   const elapsed = () => performance.now() - sampledAt;
   const controller = G.pvp = {
-    get range() { return moves[0].range; },
+    get range() { return controller.hidden ? ambush.range : moves[0].range; },
+    get canHide() { return rogue && dangerous() && G.hero?.alive && !G.deathReport; },
+    get hidden() { return !!hiddenUntil && performance.now() < hiddenUntil && !!G.hero?.stealthed; },
+    get remaining() { return secs(hiddenUntil - performance.now()); },
+    get cooldown() { return Math.max(0, readyAt - performance.now()) / 1000; },
+    get strikeCooldown() { return Math.max(0, strikeAt - performance.now()) / 1000; },
+    backstabIssue(target) {
+      if (controller.strikeCooldown) return 'cooldown';
+      if (F.dist(G.hero, target) > ambush.range) return 'range';
+      if (!hasSight(G.zone, G.hero, target)) return 'cover';
+      if (!F.C.behind(G.hero, target)) return 'behind';
+      return null;
+    },
+    get aim() {
+      if (!controller.hidden || stage || G.target?.alive || !controller.canHide || G.popup) return null;
+      return G.others.filter(o => o.real && !G.social?.inGroup(o.id) && o.zone === G.zoneId && exposed(G, o) && F.dist(G.hero, o) <= 8)
+        .sort((a,b) => F.dist(G.hero, a) - F.dist(G.hero, b))[0];
+    },
     chase(mx,mz) {
-      if (!stage || !foe) return 0;
+      if (!stage || !foe || concealed(foe)) return 0;
       const dx = foe.x-G.hero.x, dz = foe.z-G.hero.z;
       const gap = Math.hypot(dx,dz);
       return pursuit(me.cls, gap, (mx*dx + mz*dz) / (gap*Math.hypot(mx,mz) || 1));
@@ -126,12 +151,42 @@ export function init(G, { send, selfId }) {
     get locked() { return !!stage; },
     get state() { return state; },
     get opponentId() { return stage && foe?.id; },
-    hasOpponent(id) { return !!stage?.rivals.has(id); },
-    fieldPeers() { return stage ? [...stage.positions.values(), ...G.others.filter(o => !stage.positions.has(o.id))] : G.others; },
-    get origin() { return { x: G.hero.x, z: G.hero.z, face: G.hero.face, zone: G.zoneId }; },
+    hasOpponent(id) { return !!stage?.positions.has(id); },
+    fieldPeers() { return stage ? [...stage.positions.values(), ...G.others.filter(o => !stage.positions.has(o.id))].filter(p => !concealed(p)) : G.others; },
+    get origin() { return { x: G.hero.x, z: G.hero.z, face: G.hero.face, zone: G.zoneId, hidden: controller.hidden }; },
     animate(dt) { stage?.animate(dt); },
-    update, attack, tick, cast, notice,
+    update, attack, tick, cast, notice, syncVeil, clearVeil, hide,
   };
+  function setHidden(until) {
+    const changed = !!hiddenUntil !== !!until;
+    hiddenUntil = until;
+    if (!changed) return;
+    G.hero.stealthed = !!until;
+    G.hero.autoTarget = G.pending = null;
+    moves = fieldBar(G.char.cls, !!until);
+    if (stage) fightView();
+    if (G.mode === 'field') broadcast(controller.origin);
+  }
+  function syncVeil(v) {
+    if (!rogue) return;
+    const now = performance.now();
+    readyAt = now + v.cd;
+    strikeAt = now + v.strike;
+    if (!v.ms) revealing = false;
+    setHidden(v.ms && !revealing ? now + v.ms : 0);
+  }
+  function clearVeil() {
+    revealing = false;
+    setHidden(0);
+  }
+  function hide() {
+    if (!controller.canHide || busy || controller.cooldown) {
+      if (controller.cooldown) notice(`Stealth ready in ${Math.ceil(controller.cooldown)}s.`);
+      return { ok: false, reason: 'unavailable' };
+    }
+    request('stealth', { id: stage ? state.id : undefined });
+    return { ok: true };
+  }
   function close() {
     const old = stage;
     stage = state = null;
@@ -238,6 +293,14 @@ export function init(G, { send, selfId }) {
     tick();
   }
   function tick() {
+    if (hiddenUntil && !controller.hidden) {
+      const broke = performance.now() < hiddenUntil;
+      setHidden(0);
+      if (broke && !busy && dangerous()) {
+        revealing = true;
+        request('reveal', { id: stage ? state.id : undefined });
+      }
+    }
     if (!stage) {
       if (resultUntil && performance.now() > resultUntil) close();
       return;
@@ -246,8 +309,9 @@ export function init(G, { send, selfId }) {
     const dt = elapsed();
     const dist = F.dist(G.hero, foe);
     const range = $('.duel-range');
-    const clear = hasSight(G.zone, G.hero, foe);
-    text(range, clear ? Math.ceil(dist) + ' m' : 'Cover');
+    const unseen = concealed(foe);
+    const clear = !unseen && hasSight(G.zone, G.hero, foe);
+    text(range, unseen ? 'Hidden' : clear ? Math.ceil(dist) + ' m' : 'Cover');
     range.classList.toggle('far', !clear || dist > controller.range);
     effects(me, '.mine', dt);
     effects(foe, '.theirs', dt);
@@ -255,9 +319,13 @@ export function init(G, { send, selfId }) {
       const b = $(`[data-pvp="${move.id}"]`), left = cd(me, move.id) - dt;
       const immune = move.effect === 'stun' && foe.effects?.some(f => f.kind === 'ward' && f.ms > dt);
       const blocked = move.range > 0 && !clear;
+      const behind = move === ambush && clear && F.C.behind(G.hero, foe);
       b.disabled = busy || left > 0 || !!immune || blocked;
+      b.classList.toggle('rear-ready', behind && dist <= move.range && !b.disabled);
+      if (move === ambush) text(b.querySelector('small'), unseen ? 'Target hidden' : dist > 3 ? 'Move within 3 m' : behind ? '24 · In position' : 'Move behind');
+      if (move === stealth) text(b.querySelector('small'), controller.hidden ? `Hidden · ${controller.remaining}s` : move.note);
       b.classList.toggle('far', blocked || move.range > 0 && dist > move.range);
-      text(b.querySelector('.duel-cooldown'), left > 0 ? (Math.ceil(left / 100) / 10).toFixed(1) : blocked ? 'Cover' : immune ? 'Ward' : '');
+      text(b.querySelector('.duel-cooldown'), left > 0 ? (Math.ceil(left / 100) / 10).toFixed(1) : blocked ? unseen ? 'Hidden' : 'Cover' : immune ? 'Ward' : '');
     }
   }
   async function request(action, payload) {
@@ -278,14 +346,24 @@ export function init(G, { send, selfId }) {
   function attack(peer) {
     const id = peer?.peerId || (peer?.real && peer.id);
     if (!id || G.mode !== 'field' || G.char?.ruleset !== 'pvp' || id === selfId() || busy) return false;
-    if (F.dist(G.hero, stage?.positions.get(id) || peer) > controller.range) { notice(`Move within ${controller.range} m to attack.`); return false; }
-    if (!hasSight(G.zone, G.hero, stage?.positions.get(id) || peer)) { notice('Move around cover for a clear shot.'); return false; }
-    request('attack', { target: id });
+    const target = stage?.positions.get(id) || peer;
+    if (concealed(target)) return false;
+    if (controller.hidden && controller.strikeCooldown) { notice('Backstab shares Garrote’s cooldown.'); return false; }
+    if (F.dist(G.hero, target) > controller.range) { notice(`Move within ${controller.range} m to attack.`); return false; }
+    if (!hasSight(G.zone, G.hero, target)) { notice('Move around cover for a clear shot.'); return false; }
+    if (controller.hidden && !F.C.behind(G.hero, target)) { notice('Move behind the player for Backstab.'); return false; }
+    request(controller.hidden ? 'ambush' : 'attack', { target: id });
     return true;
   }
   function cast(index) {
     const move = moves[index];
     if (!move || !stage || busy || cd(me, move.id) > elapsed()) return { ok: false, reason: 'unavailable' };
+    if (move === stealth) return hide();
+    if (move.range && concealed(foe)) return { ok: false, reason: 'hidden' };
+    if (move === ambush && (!controller.hidden || !F.C.behind(G.hero, foe))) {
+      notice('Move behind the player for Backstab.');
+      return { ok: false, reason: 'behind' };
+    }
     if (move.effect === 'stun' && foe.effects?.some(f => f.kind === 'ward' && f.ms > elapsed())) {
       notice('Wait for Ward to wear off before stunning this player.');
       return { ok: false, reason: 'ward' };
@@ -310,7 +388,7 @@ export function init(G, { send, selfId }) {
   document.addEventListener('keydown', event => {
     if (!stage || event.altKey || event.metaKey || event.ctrlKey || event.target.matches?.('input,textarea,select')) return;
     const action = Keys.actionOf(Keys.norm(event));
-    if (!/^skill[1234]$/.test(action)) return;
+    if (!/^skill[12345]$/.test(action)) return;
     event.preventDefault(); event.stopPropagation();
     if (!event.repeat) cast(Number(action.slice(5)) - 1);
   }, true);

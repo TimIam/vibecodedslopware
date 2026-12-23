@@ -592,6 +592,8 @@ def lids(t, *at, w=0.03, deg=70, bone='lids'):
 # ---------------------------------------------------------------------- building
 
 def _matname(m, mat, col):
+    if mat in PAINTED:
+        return mat
     if mat in GLOW_PEAK:
         return mat + "_%02x%02x%02x" % tuple(int(min(1, x) ** (1 / 2.2) * 255) for x in col)
     if mat in SURF:
@@ -723,6 +725,7 @@ def build_a(m, out_dir):
         A = np.array([tuple(v) for p in groups[g] for v in p['v']]); size[g] = float(np.linalg.norm(A.max(0) - A.min(0))) ** 2
     tot = sum(size.values()) or 1
 
+    weld = []                                                     # pairs of vertices that share a normal: a crisp stripe on a round thing (piece['weld'])
     X = dict(v=[], c=[], w=[], t=[], a=[], g=[], n=[])            # per vertex: colour, weights, tint, alpha, glow, fixed normal
     faces, fmat, fthr, fuv, fnb = [], [], [], [], []
     skins = {}
@@ -752,7 +755,7 @@ def build_a(m, out_dir):
     wear = []
     for pc in [p for p in m.pieces if not p['fuse']]:
         o = len(X['v']); n = len(pc['v'])
-        glow = pc['mat'] in GLOW_PEAK; gk = GLOW_BASE.get(pc['mat'], 1.0)
+        glow = pc['mat'] in GLOW_PEAK; gk = GLOW_BASE.get(pc['mat'], 1.0); weld += [(o + a, o + b) for a, b in pc.get('weld') or ()]
         X['v'] += pc['v']
         X['c'] += [[x * gk for x in c] for c in (pc.get('vc') or [pc['col']] * n)]
         X['t'] += pc.get('vt') or [m._tint_of(pc['col'], pc.get('tint'), pc['mat'], False)] * n
@@ -777,6 +780,8 @@ def build_a(m, out_dir):
         fa.append(nn.length * 0.5); fn.append(nn.normalized() if nn.length > 1e-14 else Vector((0, 0, 1)))
         for v in f:
             link[v].append(i)
+    for a, b in weld:
+        link[a] = link[b] = link[a] + link[b]
     loopn = []
     vacc = [Vector((0, 0, 0)) for _ in verts]
     for i, f in enumerate(faces):
@@ -858,7 +863,7 @@ def build_a(m, out_dir):
 # ---------------------------------------------------------------------- the GLB writer
 
 def _write(m, path, X, faces, fmat, fuv, loopn, fps=30):
-    binb = bytearray(); views, accs = [], []
+    binb = bytearray(); views, accs, share = [], [], []
 
     def acc(arr, ctype, typ, norm=False, target=None, mm=False, stride=None):
         while len(binb) % 4:
@@ -868,8 +873,13 @@ def _write(m, path, X, faces, fmat, fuv, loopn, fps=30):
             bv['target'] = target
         if stride:
             bv['byteStride'] = stride
-        binb.extend(raw); views.append(bv)
-        a = dict(bufferView=len(views) - 1, componentType=ctype, count=len(arr), type=typ)
+        binb.extend(raw)
+        if share and share[0] is not None:           # animation tracks lie one after the other in one view
+            i, o = share[0]; views[i]['byteLength'] = len(binb) - o; a = dict(bufferView=i, byteOffset=bv['byteOffset'] - o, componentType=ctype, count=len(arr), type=typ)
+        else:
+            views.append(bv); a = dict(bufferView=len(views) - 1, componentType=ctype, count=len(arr), type=typ)
+            if share:
+                share[0] = (len(views) - 1, bv['byteOffset'])
         if norm:
             a['normalized'] = True
         if mm:
@@ -885,12 +895,14 @@ def _write(m, path, X, faces, fmat, fuv, loopn, fps=30):
             groups[nm] = []; order.append((nm, k, c))
         groups[nm].append(i)
     prims, mats = [], []
-    nv = 0
+    nv = 0; slim = getattr(m, 'slim', False)              # byte normals and paint, slow clips at 20 keys a second
     for nm, k, c in order:
         uvs = k in SURF and SURF[k][3]
         ids, rows, idx = {}, [], []
         for i in groups[nm]:
             f = faces[i]; ln = loopn[i]; uv = fuv[i]
+            if slim and uvs and uv:                     # the picture repeats: bring each face home to -1..1
+                a_, b_ = min(q[0] for q in uv), min(1 - q[1] for q in uv); uv = [(q[0] - math.floor(a_) - 1, q[1] + math.floor(b_) + 1) for q in uv]
             loc = []
             for j, v in enumerate(f):
                 q = ln[j]
@@ -905,12 +917,12 @@ def _write(m, path, X, faces, fmat, fuv, loopn, fps=30):
                 for j in range(1, len(loc) - 1):
                     idx += [loc[0], loc[j], loc[j + 1]]
         n = len(rows); nv += n
-        pos = np.zeros((n, 3), np.float32); nor = np.zeros((n, 4), np.int16); col = np.zeros((n, 4), np.uint16); tin = np.zeros(n, np.float32)
-        jo = np.zeros((n, 4), np.uint8); we = np.zeros((n, 4), np.uint8); tex = np.zeros((n, 2), np.float32)
+        pos = np.zeros((n, 3), np.float32); nb = 127 if slim else 32767; nor = np.zeros((n, 4), np.int8 if slim else np.int16); col = np.zeros((n, 4), np.uint16); tin = np.zeros(n, np.float32)
+        jo = np.zeros((n, 4), np.uint8); c8 = slim and k != 'smoke'; we = np.zeros((n, 4), np.uint8); tex = np.zeros((n, 2), np.float32)
         for r, (v, q, uv) in enumerate(rows):
             p = X['v'][v]; pos[r] = (p.x, p.z, -p.y)
             l = q.length or 1.0
-            nor[r, :3] = (round(q.x / l * 32767), round(q.z / l * 32767), round(-q.y / l * 32767))
+            nor[r, :3] = (round(q.x / l * nb), round(q.z / l * nb), round(-q.y / l * nb))
             cc = X['c'][v]; col[r] = [int(round(max(0.0, min(1.0, x)) * 65535)) for x in (cc[0], cc[1], cc[2], X['a'][v])]
             tin[r] = max(0.0, min(1.0, X["t"][v]))
             w = sorted(X['w'][v].items(), key=lambda kv: -kv[1])[:4]; tot = sum(x for _, x in w)
@@ -918,10 +930,10 @@ def _write(m, path, X, faces, fmat, fuv, loopn, fps=30):
             for s, (bn, _) in enumerate(w):
                 jo[r, s] = bi[bn]; we[r, s] = b8[s]
             tex[r] = (uv[0], 1 - uv[1])
-        at = dict(POSITION=acc(pos, 5126, 'VEC3', target=34962, mm=True), NORMAL=acc(nor, 5122, 'VEC3', True, 34962, stride=8), COLOR_0=acc(col, 5123, 'VEC4', True, 34962),
+        at = dict(POSITION=acc(pos, 5126, 'VEC3', target=34962, mm=True), NORMAL=acc(nor, 5120 if slim else 5122, 'VEC3', True, 34962, stride=4 if slim else 8), COLOR_0=acc(np.round(col / 257).astype(np.uint8), 5121, 'VEC4', True, 34962) if c8 else acc(col, 5123, 'VEC4', True, 34962),
                   JOINTS_0=acc(jo, 5121, 'VEC4', False, 34962), WEIGHTS_0=acc(we, 5121, 'VEC4', True, 34962), _TINT=acc(tin, 5126, "SCALAR", target=34962))
         if uvs:
-            at['TEXCOORD_0'] = acc(tex, 5126, 'VEC2', target=34962)
+            at['TEXCOORD_0'] = acc(tex, 5126, 'VEC2', target=34962) if not slim or np.abs(tex).max() > 1 else acc(np.round(tex * 32767).astype(np.int16), 5122, 'VEC2', True, 34962)
         ia = np.array(idx, np.uint16 if n < 65536 else np.uint32)
         prims.append(dict(attributes=at, indices=acc(ia, 5123 if n < 65536 else 5125, 'SCALAR', target=34963), material=len(mats)))
         mats.append(_matdef(m, k, c or (0, 0, 0)))
@@ -950,12 +962,15 @@ def _write(m, path, X, faces, fmat, fuv, loopn, fps=30):
               skins=[dict(joints=[nid[b] for b in names], inverseBindMatrices=acc(ibm, 5126, 'MAT4'), skeleton=roots[0])],
               extensionsUsed=['KHR_mesh_quantization', 'KHR_materials_emissive_strength'], extensionsRequired=['KHR_mesh_quantization'])
     anims = []
+    if slim:
+        share.append(None)
     for cname, (dur, fn, loop) in m.clips.items():
-        nfr = _clip_frames(dur, fps)
+        nfr = _clip_frames(dur, fps if not slim or dur <= 0.8 or cname == 'death' else 12 if cname == 'idle' else 20); lf = getattr(m, '_lift', {}).get(cname)
         tacc = acc(np.array([[dur * i / (nfr - 1)] for i in range(nfr)], np.float32), 5126, 'SCALAR', mm=True)
         poses = [m.pose_at(cname, i / (nfr - 1)) for i in range(nfr)]
         for i, p in enumerate(poses):
-            for b, d in (getattr(m, '_lift', {}).get(cname) or [{}] * nfr)[i].items():
+            x = i * (len(lf) - 1) / (nfr - 1) if lf else 0; a_, b_ = (lf[int(x)], lf[min(len(lf) - 1, int(x) + 1)]) if lf else ({}, {}); z_ = (0, 0, 0)          # the floor fix is worked out at 30 a second
+            for b, d in ((q, [u + (w - u) * (x - int(x)) for u, w in zip(a_.get(q, z_), b_.get(q, z_))]) for q in {**a_, **b_}):
                 r = list(p.get(b) or P()); r[0] += d[0]; r[1] += d[1]; r[2] += d[2]; p[b] = r
         sam, chn = [], []
         for b in sorted(set(b for p in poses for b in p)):
@@ -978,7 +993,7 @@ def _write(m, path, X, faces, fmat, fuv, loopn, fps=30):
                 if dead:
                     continue
                 out = acc(np.round(arr * 32767).astype(np.int16), 5122, 'VEC4', True) if path_ == 'rotation' else acc(arr, 5126, 'VEC3')
-                sam.append(dict(input=tacc, output=out, interpolation='LINEAR')); chn.append(dict(sampler=len(sam) - 1, target=dict(node=nid[b], path=path_)))
+                sam.append(dict(input=tacc, output=out) if slim else dict(input=tacc, output=out, interpolation='LINEAR')); chn.append(dict(sampler=len(sam) - 1, target=dict(node=nid[b], path=path_)))
         if chn:
             anims.append(dict(name=cname, samplers=sam, channels=chn))
     js['animations'] = anims

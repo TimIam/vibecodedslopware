@@ -1,0 +1,5 @@
+# A showman's wagon: the solid body, the rails that run round it and the eaves. Front faces -Y.
+body = bv(5.90,2.04,2.72,0.03) | move(0,0,1.24) | mat("srf_paint", color=(0.18,0.42,0.31))
+sill = bb(6.0,2.18,0.10,0.025) | move(0,0,0.69) | mat("srf_paint", color=(0.85,0.64,0.26))
+rail = bb(6.0,2.17,0.07,0.02) | move(0,0,2.12) | mat("srf_paint", color=(0.85,0.64,0.26))
+eave = bb(6.14,2.36,0.10,0.03) | move(0,0,2.57) | mat("srf_paint", color=(0.62,0.20,0.16))

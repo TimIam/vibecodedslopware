@@ -260,6 +260,10 @@ const ABILITY = {
   mandatory_meeting: g.bell + T('M-17-8L-13.4-5M17-8L13.4-5M-18 1H-14.4M18 1H14.4', 1.6, '#fff', 0.85),
   // shoplifter
   backstab: at(1, -1, 1.02, 215, g.dagger) + P('red', 'M-12 9Q-9 14-12 16.6Q-15 14-12 9Z'),
+  garrote: L('#e3faff', 'M-14 3C-21-17 9-22 12-10C15 2-8 4-9-7C-10-17 17-14 15 5', 2.1)
+    + [-1, 1].map(side => at(side * 12, 9, 1, side * 19,
+      P('gold', 'M-4-8H4V8Q0 11-4 8Z') + P('#794021', 'M-4-5H4V6H-4Z') + T('M-3-1L3-4M-3 3L3 0M-3 6L3 3', 1.4, '#ffcf78', 1))).join('')
+    + P('#fff7c7', 'M10-20L11-15L16-14L11-13L10-8L9-13L4-14L9-15Z', 'stroke="none"'),
   five_finger_discount: g.mask,
   sucker_punch: at(8, -8, 0.82, 0, P('yellow', BURST)) + at(-3, 3, 0.92, -20, g.fist),
   expired_goods: g.potion('green') + at(0, 8, 0.36, 0, g.skull),
@@ -295,6 +299,7 @@ const ABILITY = {
   family_pack: g.basket,
   // greeter
   have_a_nice_day: g.smiley,
+  door_chime: at(-3, 1, 0.93, -16, g.bell) + at(8, -4, 0.72, 10, g.bolt),
   song_free_samples: g.notes + sparkle(-12, -12, 0.55, '#ffe27a') + sparkle(13, 12, 0.45, '#ffe27a'),
   welcome_mat: g.mat,
   song_express_lane: at(-6, 0, 0.95, 0, g.note) + at(8, 2, 0.62, 0, P('yellow', CHEV)) + at(14, 2, 0.62, 0, P('yellow', CHEV)),
@@ -318,8 +323,9 @@ export function abilityPalette(a, clsId) {
 export function abilityIcon(a, clsId) {
   const art = a.legendary && legendaryIcon(a.legendary);
   if (art) return art;
-  const pic = Art.ability(a.id); if (pic) return pic;
-  return tile(abilityPalette(a, clsId), ABILITY[a.id] || KIND_GLYPH[a.heal ? 'heal' : a.type] || g.question);
+  const icon = a.icon || a.id;
+  const pic = Art.ability(icon); if (pic) return pic;
+  return tile(abilityPalette(a, clsId), ABILITY[icon] || KIND_GLYPH[a.heal ? 'heal' : a.type] || g.question);
 }
 
 // ---------------------------------------------------------------- classes, races, monsters
@@ -450,8 +456,8 @@ const PROF = {
 export function profIcon(id) { const p = PROF[id] || ['slate', g.gear('gold')]; return Art.onTile(p[0], 'mark', Art.PROF_MARK[id] || id) || tile(p[0], p[1]); }
 const FIX = { fix_shelf: ['crate', g.shelf], fix_fridge: ['frost', g.fridge], fix_bin: ['forest', g.bin], fix_armor_rack: ['slate', g.rack], fix_checkout: ['amber', g.register] };
 export function fixtureIcon(type) { const p = FIX[type] || ['crate', g.crate]; return Art.onTile(p[0], 'mark', Art.FIX_MARK[type] || 'crate') || tile(p[0], p[1]); }
-const MENU = { bag: g.backpack, char: g.helm('steel'), quests: g.scroll + txt('!', 0, 7, 17, '#c8323a'), map: g.map, craft: g.anvil, help: g.keycap, settings: g.gear('gold'), hire: g.person, ledger: g.receipt, open: g.sign, coin: g.coin, lock: g.lock, pve: g.shield, pvp: g.swords, skull: g.skull, heart: g.heart, scroll: g.scroll, cart: g.cart, pricetag: g.pricetag };
-export function menuIcon(name) { return Art.bareMark(Art.MENU_MARK[name] || 'question') || bare(MENU[name] || g.question); }
+const MENU = { bag: g.backpack, char: g.helm('steel'), quests: g.scroll + txt('!', 0, 7, 17, '#c8323a'), map: g.map, craft: g.anvil, help: g.keycap, settings: g.gear('gold'), hire: g.person, party: g.person, ledger: g.receipt, open: g.sign, coin: g.coin, lock: g.lock, pve: g.shield, pvp: g.swords, skull: g.skull, heart: g.heart, scroll: g.scroll, cart: g.cart, pricetag: g.pricetag };
+export function menuIcon(name) { return (name === 'party' && Art.pairMark('person')) || Art.bareMark(Art.MENU_MARK[name] || 'question') || bare(MENU[name] || g.question); }
 // customer reactions to a price (drawn, so they match on every machine)
 const FACE = (fill, eyes, mouth, extra = '') => C(fill, 0, 0, 14.6) + eyes + mouth + extra + HL('M-11-4Q-9-11-2-12.6Q-7-9-8.6-3Z', 0.5);
 const DOTS = C(INK, -5, -4, 1.9, NS) + C(INK, 5, -4, 1.9, NS);

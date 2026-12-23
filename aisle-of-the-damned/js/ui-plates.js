@@ -117,6 +117,7 @@ export function layout(labels, ctx) {
           }
         }
       }
+      if (f && f.up < -20 && e && e === ctx.target && e.monId === 'puffball_choir') f = null;      // pushed down by the target frame it would lie over their third head, and the frame says the same
       if (!f) hide = true;
       if (f) { lift = f.up; rect = f.r; }
     }

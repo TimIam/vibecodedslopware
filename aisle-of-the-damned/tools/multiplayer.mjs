@@ -8,7 +8,8 @@
 // node tools/multiplayer.mjs --online --url https://<site>/aisle-of-the-damned/ [--json result.json]
 // Default --online creates TWO anonymous users and PvP characters and trades
 // both starter stacks. Shutdown removes unsold listings and leaves
-// the server. Characters, transactions and kill history persist (no public delete API).
+// the server. Characters, transactions and kill history persist except for
+// --field --stealth, which removes only its two freshly created test characters.
 // For a local client only, AOTD_SUPABASE_URL + AOTD_SUPABASE_ANON_KEY can override page config.
 // --session-dir <private-dir> on Windows saves DPAPI-encrypted auth for retries.
 // --retain keeps it on success too. These runs still leave the server after every test.
@@ -30,6 +31,7 @@ const { values: options } = parseArgs({ options: {
   online: { type: 'boolean' }, preflight: { type: 'boolean' }, url: { type: 'string' }, json: { type: 'string' },
   'session-dir': { type: 'string' },
   retain: { type: 'boolean' },
+  stealth: { type: 'boolean' },
   recheck: { type: 'boolean' },
   simulate: { type: 'boolean' }, field: { type: 'boolean' }, disengage: { type: 'boolean' }, 'all-classes': { type: 'boolean' },
 } });
@@ -47,6 +49,7 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const { chromium } = createRequire(import.meta.url)('playwright-core');
 if (options.field) assert.ok(options.online, 'Choose --simulate or --online for field tests');
 if (options.disengage) assert.ok(options.field, '--disengage requires --field');
+if (options.stealth) assert.ok(options.field && !options['all-classes'] && !options['session-dir'], 'Use --field --stealth with fresh accounts');
 if (options['all-classes']) assert.ok(options.field, '--all-classes requires --field');
 const report = { mode: options.simulate ? 'local SQL simulation' : options.recheck ? 'deployment recheck' : options.online ? 'online' : 'local preflight', steps: [], errors: [], cleanup: [] };
 const mark = (area, detail) => { report.steps.push({ area, detail }); console.log('[' + area + ']', detail); };
@@ -78,7 +81,7 @@ function dpapi(value, decrypt = false) {
   if (r.status !== 0 || !r.stdout) throw Error('Windows session protection failed');
   return Buffer.from(r.stdout, 'base64');
 }
-const classes = options.field ? ['butcher', 'bouncer', 'hexer'] : ['bouncer', 'hexer'];
+const classes = options.stealth ? ['shoplifter', 'shoplifter'] : options.field ? ['butcher', 'bouncer', 'hexer'] : ['bouncer', 'hexer'];
 const players = classes.map((cls, i) => ({
   spec: { name: ['Dawn', 'Dusk', 'Noon'][i] + tag, race: 'hearthfolk', cls, ruleset: 'pvp' }, price: i ? 13 : 7,
 }));
@@ -148,8 +151,9 @@ async function open(p, url) {
       const body = route.request().postDataJSON();
       const active = !['poll', 'dismiss'].includes(body.p_action);
       const target = p.qaOpponent;
-      const valid = body.p_action === 'attack' || KITS[p.spec.cls].some(move => move.id === body.p_action);
-      if (active && (!target || !players.includes(target) || !target.id || body.p_target !== target.id || body.p_character !== p.id || !valid)) {
+      const self = options.stealth && ['stealth','reveal'].includes(body.p_action);
+      const valid = self || (options.stealth && body.p_action === 'ambush') || body.p_action === 'attack' || KITS[p.spec.cls].some(move => move.id === body.p_action);
+      if (active && (!target || !players.includes(target) || !target.id || body.p_target !== (self ? null : target.id) || body.p_character !== p.id || !valid)) {
         report.errors.push('Refusing a shot outside the test group');
         return route.abort();
       }
@@ -171,7 +175,10 @@ async function open(p, url) {
   page.on('pageerror', e => report.errors.push(p.spec.name + ' page error: ' + e.message.split('\n')[0]));
   page.on('response', res => {
     const route = new URL(res.url()).pathname;
-    if (res.status() >= 400 && /^\/(rest|auth)\/v1\//.test(route)) report.errors.push(p.spec.name + ' HTTP ' + res.status() + ' ' + route);
+    if (res.status() >= 400 && /^\/(rest|auth)\/v1\//.test(route)) {
+      const action = route.endsWith('/field_combat') ? ' ' + res.request().postDataJSON()?.p_action : '';
+      report.errors.push(p.spec.name + ' HTTP ' + res.status() + ' ' + route + action + (p.cleaning ? ' during cleanup' : ''));
+    }
     if (res.ok() && route === '/rest/v1/rpc/buy_at_price' && res.request().method() === 'POST') p.receipt = res.request().postDataJSON();
   });
   await page.goto(url.href, { waitUntil: 'domcontentloaded' });
@@ -556,7 +563,7 @@ async function clean(p) {
     if (A.net.isOnline() || id) try { await api.leaveServer(); } catch { failed.push('leave server'); }
     if (!retain) try { if ((await api.signOut())?.error) failed.push('sign out'); } catch { failed.push('sign out'); }
     return failed;
-  }, { id: p.id, house: p.house, retain });
+  }, { id: p.removed ? null : p.id, house: p.house, retain });
   if (p.session && !retain && !failures.length && fs.existsSync(p.session)) fs.unlinkSync(p.session);
   if (failures.length) report.errors.push(p.spec.name + ' cleanup: ' + failures.join(', '));
   else report.cleanup.push(p.spec.name);
@@ -587,6 +594,10 @@ async function run() {
   mark('game', a.spec.name + ' and ' + b.spec.name + ' joined PvP server ' + a.server);
   await see(a, b); mark('game', 'First client sees second');
   await see(b, a); mark('game', 'Second client sees first');
+  if (options.stealth) {
+    a.qaOpponent = b; b.qaOpponent = a;
+    return (await import('./field-stealth.mjs')).exercise(a,b,mark);
+  }
   if (options['all-classes']) await matchups(players, { join, see, walk, mark, tag, options });
   if (options.field) return fieldCombat(...players);
   await see(b, a, await walk(a));
@@ -634,6 +645,12 @@ catch (e) {
   if (sim && options.json) await Promise.all(players.map(p => p.page?.screenshot({ path: options.json + '.' + p.spec.name + '.error.png', timeout: 3000 }).catch(() => {})));
 }
 finally {
+  if (options.stealth) {
+    const { removeTestCharacter } = await import('./field-stealth.mjs');
+    for (const p of players) p.cleaning = true;
+    await Promise.all(players.filter(p => p.id).map(p => removeTestCharacter(p, options.simulate)
+      .catch(e => report.errors.push('Test character cleanup failed: ' + e.message))));
+  }
   for (const p of players) {
     try { await clean(p); } catch { report.errors.push(p.spec.name + ' could not clean up'); }
     await p.ctx?.close().catch(() => {});
