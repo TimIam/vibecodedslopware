@@ -161,7 +161,7 @@ def rise(m, bones, h, rate, skip=('death',)):
 
 def blast(m, c, bone, R=1.0, seed=1, n=9):
     """What a blow throws up: a low ragged ring of fire along the floor round c, a short white heart, embers going over the top."""
-    rnd = random.Random(seed); c = V(c)
+    rnd = random.Random(seed); c = V(c); n0 = len(m.pieces)
     for k in range(n):
         a = math.tau * (k + rnd.uniform(-0.28, 0.28)) / n; d = V((math.cos(a), math.sin(a), 0)); L = R * rnd.uniform(0.75, 1.35); sd = d.cross(Z); w = rnd.uniform(-0.25, 0.25) * L
         tongue(m, [c + d * 0.10 * R + Z * 0.05, c + d * 0.45 * L + Z * 0.13 * R + sd * w * 0.5, c + d * 0.80 * L + Z * 0.22 * R + sd * w, c + d * 1.02 * L + Z * rnd.uniform(0.38, 0.75) * R + sd * w * 0.6], R * rnd.uniform(0.17, 0.27), bone, side=sd, n=6, st=6, flat=0.7, cols=[WHITEHOT] + FIRE, a0=0.05)
@@ -170,6 +170,8 @@ def blast(m, c, bone, R=1.0, seed=1, n=9):
     hot(lump(m, c + Z * 0.06, (0.36 * R, 0.36 * R, 0.24 * R), WHITEHOT, bone, seed=seed, mat='fire', sub=1), lambda v: WHITEHOT)
     for k in range(8):
         a = math.tau * (k + rnd.random()) / 8; q = R * rnd.uniform(0.7, 1.6); lump(m, c + V((math.cos(a) * q, math.sin(a) * q, R * rnd.uniform(0.35, 1.15))), R * rnd.uniform(0.03, 0.06), YEL if k % 2 else ORA, bone, seed=seed + k, mat='fire', sub=1)
+    for pc in m.pieces[n0:]:                                                 # it lies on the floor, never in it
+        pc['v'] = [Vector((v.x, v.y, max(v.z, c.z - 0.02))) for v in pc['v']]
 
 
 def frame2(z, x):
@@ -724,7 +726,7 @@ def boss_pallet_colossus(m):
 
     # ---- bones
     SH = {1: V((1.42, 0.02, 3.3)), -1: V((-1.42, 0.02, 3.3))}; EL = {1: V((2.02, 0.1, 2.5)), -1: V((-2.02, 0.1, 2.5))}; HA = {1: V((1.86, -0.62, 1.78)), -1: V((-1.86, -0.62, 1.78))}
-    HF = Fr((0, -0.68, 3.88), (-15, 0, 0))
+    HF = Fr((0, -0.68, 3.88), (-23, 0, 0))
     m.bone('body', (0, 0.1, 1.55)); m.bone('chest', (0, 0.1, 2.0), 'body'); m.bone('head', HF.p(0, 0.25, -0.35), 'chest'); m.bone('jaw', HF.p(0, 0.18, -0.2), 'head'); m.bone('eyes', HF.p(0, -0.38, 0.12), 'head'); m.bone('pup', HF.p(0, -0.38, 0.12), 'eyes'); m.bone('lid', HF.p(0, 0.4, 0.38), 'head')
     for s, L in ((1, 'L'), (-1, 'R')):
         m.bone('arm' + L, SH[s], 'chest'); m.bone('fore' + L, EL[s], 'arm' + L); m.bone('hand' + L, HA[s], 'fore' + L)
@@ -836,7 +838,7 @@ def boss_pallet_colossus(m):
         b = 'wing' + L; o = V((0.86 * s, 1.42, 3.02)); m.bone(b, (0.55 * s, 1.25, 2.3), 'chest')
         f = Fr(o, Matrix.Rotation(rad(13 * s), 3, 'Y') @ Matrix.Rotation(rad(-13 * s), 3, 'Z') @ Euler((rad(-84), 0, 0), 'XYZ').to_matrix())      # its deck faces away from him, boards level
         pallet(f, 1.30, 1.86, b, top=7, bot=2, broke=0.05, k=0.03, ember=0.45, paint=None if s > 0 else BLU, miss=(4,) if s > 0 else ())
-        curtain(m, f.p(-0.62, 0.90 * (1 if f.d(0, 1, 0).z > 0 else -1), 0.0), f.p(0.62, 0.90 * (1 if f.d(0, 1, 0).z > 0 else -1), 0.0), 0.42, b, nx=7, seed=12 + s, lean=(0.08 * s, 0.1, 0)); curtain(m, f.p(-0.5, 0, 0.12), f.p(0.3, 0, 0.12), 0.26, b, nx=5, seed=15 + s, lean=(0, 0.06, 0))
+        curtain(m, f.p(-0.62, 0.90 * (1 if f.d(0, 1, 0).z > 0 else -1), 0.0), f.p(0.62, 0.90 * (1 if f.d(0, 1, 0).z > 0 else -1), 0.0), 0.42, b, nx=7, seed=12 + s, lean=(0.08 * s, 0.1, 0)); (curtain(m, f.p(-0.5, 0, 0.12), f.p(0.3, 0, 0.12), 0.26, b, nx=5, seed=15 + s, lean=(0, 0.06, 0)) if s > 0 else None)      # not over the stencil
         Nn = f.d(0, 0, 1); Uu = f.d(0, 1, 0) * (1 if f.d(0, 1, 0).z > 0 else -1); TF = Matrix((((-Nn).cross(Uu)), -Nn, Uu)).transposed(); up_ = 1 if f.d(0, 1, 0).z > 0 else -1; bw = 1.86 / 7
         for i in range(7):                                                   # a nail wherever a board crosses a runner
             y = (-0.93 + bw * (i + 0.5)) * up_
@@ -873,9 +875,9 @@ def boss_pallet_colossus(m):
     rbox(m, Fz.p(0, 0.04, 0.06), (0.8, 0.03, 0.3), BLK, 'head', rot=HF.R, bevel=0.005, mat=FE)
     for s in (1, -1):                                                        # eyes: what shows through the gap, white in the middle and going out at the boards
         ec = Fz.p(0.205 * s, 0, 0.045)
-        hot(plate(m, Fr(Fz.p(0.215 * s, 0.03, 0.06), HF.R), [(-0.14, 0.07 - 0.07 * s), (-0.13, -0.10), (0.13, -0.10), (0.14, 0.07 + 0.07 * s)], 0.03, WHITEHOT, 'eyes', 0.008, mat='fire', cells=0.055), lambda v, ec=ec: ramp([C('#fffbe6'), C('#fff2c0'), C('#ffc83a'), C('#ff8a1c'), C('#f2560e')], (((v - ec).dot(X) / 0.17) ** 2 + ((v - ec).z / 0.125) ** 2) ** 0.5 * 0.80))
-        hot(plate(m, Fr(Fz.p(0.195 * s, -0.005, 0.03), HF.R), [(-0.026, 0), (0, -0.075), (0.026, 0), (0, 0.075)], 0.012, DEEP, 'pup', 0.003, mat='fire'), lambda v: C('#7a1204'))
-        board(Fz, (0.24 * s, -0.17, 0.2), (0.48, 0.12, 0.13), 'head', PINE3, rot=(0, -20 * s, 0), broke=0.05, seg=0.25, k=0.55, ember=0.6)
+        hot(plate(m, Fr(Fz.p(0.215 * s, -0.035, 0.045), HF.R), [(-0.14, 0.07 - 0.07 * s), (-0.13, -0.10), (0.13, -0.10), (0.14, 0.07 + 0.07 * s)], 0.03, WHITEHOT, 'eyes', 0.008, mat='fire', cells=0.055), lambda v, ec=ec: ramp([C('#fffbe6'), C('#fff2c0'), C('#ffc83a'), C('#ff8a1c'), C('#f2560e')], (((v - ec).dot(X) / 0.17) ** 2 + ((v - ec).z / 0.125) ** 2) ** 0.5 * 0.80))
+        hot(plate(m, Fr(Fz.p(0.195 * s, -0.075, 0.015), HF.R), [(-0.026, 0), (0, -0.075), (0.026, 0), (0, 0.075)], 0.012, DEEP, 'pup', 0.003, mat='fire'), lambda v: C('#7a1204'))
+        board(Fz, (0.24 * s, -0.155, 0.235), (0.48, 0.09, 0.12), 'head', PINE3, rot=(0, -20 * s, 0), broke=0.05, seg=0.25, k=0.55, ember=0.6)
         for x, z in ((0.41 * s, 0.26), (0.41 * s, -0.13)):
             m.ball(Fz.p(x, -0.175, z), 0.025, STL, 'head', mat=FE, sub=1)
     # the jaw: the crate's other half, nails up
