@@ -105,8 +105,8 @@ function latticePath(floor, ax, az, bx, bz, rad, st) {
   const room = k => { if (open[k] === -1) open[k] = Math.max(0, walkAt(floor, px(k), pz(k))); return open[k]; };
   const from = (x, z) => { let best = -1, bd = Infinity; const c = at(x, z); for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) { const k = c + dz * W + dx; if (k < 0 || k >= W * H || room(k) < rad) continue; const d = Math.hypot(px(k) - x, pz(k) - z) + (clearLine(floor, x, z, px(k), pz(k), rad - 0.1) ? 0 : 9); if (d < bd) { bd = d; best = k; } } return best; };
   const s = from(ax, az), g = from(bx, bz); if (s < 0 || g < 0) return null;
-  const cost = new Float32Array(W * H).fill(Infinity), prev = new Int32Array(W * H).fill(-1), heap = [[0, s]]; cost[s] = 0;
-  const gx = g % W, gz = Math.floor(g / W);
+  const cost = new Float64Array(W * H).fill(Infinity), prev = new Int32Array(W * H).fill(-1), heap = [[0, s]]; cost[s] = 0;
+  const gx = g % W, gz = Math.floor(g / W);      // (cost in full precision: rounded up to 32 bits, a spot looks cheaper every time it is seen again, and the queue never ends)
   const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { let i = 0; for (;;) { let c = 2 * i + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[c][0] >= last[0]) break; heap[i] = heap[c]; i = c; } heap[i] = last; } return top; };
   const push = n => { let i = heap.length; heap.push(n); while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= n[0]) break; heap[i] = heap[p]; i = p; } heap[i] = n; };
   while (heap.length) {
