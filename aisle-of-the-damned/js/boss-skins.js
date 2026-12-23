@@ -53,7 +53,7 @@ const VERT = ['varying vec2 vSk; varying vec3 vSkP; varying float vSkF;', `vSk =
 const LINT = /* glsl */`vec4 skLint(vec3 p, out vec3 w) {        // x a pale fibre, y the dark between them, z how matted, w a stray thread of colour w
     vec3 q = p + 0.05 * vec3(skN(p * 9.0), skN(p * 9.0 + 17.0), skN(p * 9.0 + 41.0)); float a = abs(skN(q * vec3(52.0, 30.0, 46.0)) - 0.5), b = abs(skN(q * vec3(34.0, 62.0, 38.0) + 23.0) - 0.5), c = skN(q * 26.0 + 7.0);
     float brk = smoothstep(0.42, 0.66, skN(p * vec3(21.0, 27.0, 19.0) + 71.0)), t = abs(skN(q * vec3(13.0, 11.0, 14.0) + 61.0) - 0.5); w = mix(vec3(0.75, 0.10, 0.08), vec3(0.06, 0.42, 0.44), step(0.5, skN(p * 5.0 + 3.0))); w = mix(w, vec3(0.85, 0.55, 0.10), step(0.62, skN(p * 5.0 + 29.0)));
-    return vec4(max(smoothstep(0.10, 0.0, a), smoothstep(0.09, 0.0, b)) * brk, smoothstep(0.55, 0.2, c), 0.55 * skN(p * 6.5 + 13.0) + 0.27 * skN(p * 14.0) + 0.18 * skN(p * 31.0), smoothstep(0.022, 0.006, t) * smoothstep(0.66, 0.76, skN(p * 6.0 + 90.0)));      // short broken fibres over soft clumps; a whole loop reads as a vein
+    return vec4(max(smoothstep(0.10, 0.0, a), smoothstep(0.09, 0.0, b)) * brk, smoothstep(0.55, 0.2, c), 0.55 * skN(p * 6.5 + 13.0) + 0.27 * skN(p * 14.0) + 0.18 * skN(p * 31.0), smoothstep(0.022, 0.006, t) * smoothstep(0.70, 0.78, skN(p * 9.0 + 90.0)));      // short broken fibres over soft clumps; a whole loop reads as a vein
   }`;
 const LINT_H = globalThis.matchMedia?.('(pointer: coarse)').matches ? [0.012] : [0.008, 0.019];      // how far out the loose fringe stands, metres
 const SKINS = {
@@ -179,7 +179,7 @@ function lintFuzz(o, h, i) {            // the same skin a little further out, w
     s.fragmentShader = after(after(s.fragmentShader, 'common', VERT[0] + NOISE + LINT), 'color_fragment', `
       { vec3 p = vSkP + 0.02 * vec3(skN(vSkP * 21.0), skN(vSkP * 21.0 + 9.0), skN(vSkP * 21.0 + 31.0)); float g = 1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), px = min(length(dFdx(vSkP)), length(dFdy(vSkP)));
         float n = 0.62 * skN(p * vec3(24.0, 24.0, 15.0) + ${(i * 3.7).toFixed(1)}) + 0.38 * skN(p * vec3(58.0, 58.0, 34.0) + 5.0);      // long soft tufts, not single hairs: a hair is thinner than a pixel and breaks into dashes
-        if (n < ${(0.52 + 0.09 * i).toFixed(2)} + 0.55 * (1.0 - smoothstep(0.35, 0.92, g)) + smoothstep(0.004, 0.009, px)) discard;      // gone before a tuft is a pixel and a half wide
+        if (n < ${(0.52 + 0.09 * i).toFixed(2)} + 0.55 * (1.0 - smoothstep(0.35, 0.92, g)) + smoothstep(0.004, 0.009, px) + 0.6 * smoothstep(0.075, 0.03, dot(vColor.rgb, vec3(0.3, 0.55, 0.15)))) discard;      // gone before a tuft is a pixel and a half wide
         diffuseColor.rgb *= ${(0.84 - 0.08 * i).toFixed(2)} * (0.8 + 0.4 * n); }`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = 1.0;');
   };
   m.customProgramCacheKey = () => 'lintfuzz' + i;
