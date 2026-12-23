@@ -132,7 +132,7 @@ export const ICE_GLSL = /* glsl */`
   vec3 snowCol(vec2 p, float k) { vec3 n; return snowAt(p, 0.0, 0.0, n) * clamp(1.0 + k * 1.2, 0.4, 1.5); }
   // Lamplight on snow. Blue shade and a yellow flame mix to mauve if one lets them: here they meet in a pale straw instead.
   vec3 snowHue(vec3 c) { float l = iceLum(c), x = (c.r - c.b) / max(c.r + c.b, 1e-4); vec3 t = x < 0.14 ? mix(vec3(0.60, 1.05, 1.48), vec3(1.10, 1.00, 0.80), smoothstep(-0.24, 0.14, x)) : mix(vec3(1.10, 1.00, 0.80), vec3(1.72, 0.89, 0.30), smoothstep(0.14, 0.50, x)); return mix(c, t * l, smoothstep(-0.36, -0.14, x)); }`;
-export const SNOW_LIGHT = 'if (gSnow > 0.01) { vec3 sD = reflectedLight.indirectDiffuse + reflectedLight.directDiffuse; reflectedLight.indirectDiffuse += (snowHue(sD) - sD) * gSnow; }';
+export const SNOW_LIGHT = 'if (gSnow > 0.01) { vec3 sD = reflectedLight.indirectDiffuse + reflectedLight.directDiffuse; reflectedLight.indirectDiffuse += (snowHue(sD) - sD) * gSnow; } reflectedLight.directSpecular = clamp(reflectedLight.directSpecular, vec3(0.0), vec3(4.0)); reflectedLight.directDiffuse = clamp(reflectedLight.directDiffuse, vec3(0.0), vec3(8.0)); reflectedLight.indirectDiffuse = clamp(reflectedLight.indirectDiffuse, vec3(-4.0), vec3(8.0)); reflectedLight.indirectSpecular = clamp(reflectedLight.indirectSpecular, vec3(0.0), vec3(4.0));';
 // Things that stand in front of the hero are lowered like the walls are: those with a wall behind them by the way it faces,
 // those in the open by where the hero is. Vertex GLSL: iceLow() is how much of the height stays.
 export const LOW_GLSL = /* glsl */`
