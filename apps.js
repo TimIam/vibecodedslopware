@@ -52,6 +52,21 @@ window.SLOPWARE = {
     }
    ]
   },
+  "wrath-of-the-turtle": {
+   "visits": 0,
+   "prompts": 1,
+   "tokens": 715596,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-23T15:47:57-07:00",
+     "note": "a storybook checklist game about a slighted turtle, with LOGO escapes, and its home card clip",
+     "prompts": 1,
+     "tokens": 715596
+    }
+   ]
+  },
   "cask-of-amontillado": {
    "visits": 0,
    "prompts": null,
