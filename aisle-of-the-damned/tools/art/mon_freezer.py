@@ -339,8 +339,8 @@ def mon_freezer_yeti(m):
     # and the long ones: off the shoulders, the forearms and the back, and across the belt line, so that nothing shows where one ball of him meets the next
     fore = lambda p: min((p - r.el[s_].lerp(r.wr[s_], u)).length for s_ in (1, -1) for u in (0.15, 0.5, 0.8)); shd = lambda p: min((p - r.sh[s_]).length for s_ in (1, -1))
     def long(p, n):
-        if p.z < 0.6 or fr(p, n) == 0 or (p - Hc).length < 0.42: return 0.0
-        return 0.9 if fore(p) < 0.31 and n.z < 0.5 else 0.9 if shd(p) < 0.36 and n.z < 0.6 else 0.9 if n.y > 0.35 else 0.75 if 0.75 < p.z < 1.45 else 0.15
+        if p.z < 0.6 or abs(n.z) > 0.45 or fr(p, n) == 0 or (p - Hc).length < 0.42 or min((p - r.wr[s_]).length for s_ in (1, -1)) < 0.26: return 0.0      # where down is straight out of the skin a lock knows no way to lie; and none over the hands
+        return 0.9 if fore(p) < 0.31 else 0.9 if shd(p) < 0.36 else 0.9 if n.y > 0.35 else 0.75 if 0.75 < p.z < 1.45 else 0.15
     def frozen(name, n, L, rr, region, seed, spacing, every=1, lift=0.2):
         """Long locks whose ends have frozen: each runs out into a finger of clear ice."""
         m.scatter(name, n, L, rr, flow, region=region, lift=lift, bend=0.8, seed=seed, spacing=spacing, tip=1.3, root=0.5, soft=0.5, mat=FU, vary=0.32)
@@ -360,7 +360,7 @@ def mon_freezer_yeti(m):
                     if (p1 - p0).cross(p2 - p0).dot(vn[f_[0]] + vn[f_[1]]) < 0: f_.reverse()
                 pc = dict(v=bv, f=bf, col=ICE, bone='root', mat='clear', fuse=None, thr=180, tint=m.tint, aok=0.3, w=W_, vc=vc, vn=vn); m.pieces.append(pc); m.late.append(pc)
         m.later(run)
-    frozen('fur', 78, 0.5, 0.085, long, 21, 0.17)
+    frozen('fur', 78, 0.5, 0.085, long, 21, 0.17, every=2)
     # ---- the fur's ends have frozen: icicles under the arms, the belly, the chin
     rnd = random.Random(12)
     def fringe(c, d, n, L, bone, spread, rr=0.032):
@@ -382,7 +382,7 @@ def mon_freezer_yeti(m):
         if i % 2 == 0:
             crystal(m, p, p + (o.normalized() * 0.75 + V((0, 0.12, 0.72))).normalized() * L_ * 0.6, 0.032, MIDB, 'mane', mat=SN, n=4)
     # ---- face: a fifth bigger than life, planes instead of pillows, and a brow like a shelf
-    FOOT = C('#27497a'); g = m.group('face', voxel=0.018, tris=2250, smooth=2); X = lambda x, y, z: Hc + V((x * 1.2, y * 1.12 - 0.01, z * 1.18))
+    FOOT = C('#27497a'); g = m.group('face', voxel=0.018, tris=2700, smooth=2); X = lambda x, y, z: Hc + V((x * 1.2, y * 1.12 - 0.01, z * 1.18))
     m.ell(X(0, -0.15, 0.03), (0.275, 0.17, 0.24), FACE, 'head', fuse=g, mat=HI)
     for sx in (1, -1):
         m.tube([X(sx * 0.005, -0.325, 0.1), X(sx * 0.1, -0.325, 0.15), X(sx * 0.205, -0.25, 0.185)], [0.062, 0.078, 0.05], FACE, 'brow', fuse=g, mat=HI, n=8)
@@ -464,7 +464,7 @@ def mon_freezer_yeti(m):
     m.clip('attack', 0.66, lambda t: legs(m, seq(t, [(0, {}), (0.32, WIND, 'o'), (0.46, HIT, 'I'), (0.52, {**HIT, 'body': T(0, -0.24, -0.15, 22, 0, -12)}, 'o'), (0.62, HIT, 's'), (1, {})])), False)
     m.clip('hit', 0.36, lambda t: legs(m, seq(t, [(0, {}), (0.25, {'body': T(0, 0.12, -0.03, -10, -4, 12), 'chest': R(-10, 0, 10), 'head': R(-14, 12, 14), 'jaw': R(26, 0, 0), 'armL': R(-18, -16, 0), 'armR': R(-14, 12, 0), 'mane': R(-10, 0, 0)}, 'o'), (1, {})])), False)
     z = Pc.z; SIT = {'body': T(0, 0.12, -(z - 0.33), -10, 0, 0), 'chest': R(-4, 0, 0), 'head': R(6, 0, 0), 'legL': R(-74, -20, 0), 'shinL': R(12, 0, 0), 'legR': R(-74, 20, 0), 'shinR': R(12, 0, 0), 'armL': R(-6, -10, 0), 'armR': R(20, 10, 0), 'foreR': R(20, 0, 0), 'jaw': R(4, 0, 0)}
-    END = {**SIT, 'body': T(0.3, 0.16, -(z - 0.42), -8, 82, 0), 'chest': R(6, 8, 0), 'head': R(-12, 6, -16), 'jaw': R(34, 0, 0), 'armL': R(-50, 10, 0), 'armR': R(-50, 0, 60), 'foreR': R(84, 0, 0), 'legL': R(-50, -8, 0), 'legR': R(-60, -10, 0), 'shinR': R(40, 0, 0), 'shinL': R(20, 0, 0)}
+    END = {**SIT, 'body': T(0.3, 0.16, -(z - 0.42), -8, 82, 0), 'chest': R(6, 8, 0), 'head': R(-12, 6, -16), 'jaw': R(34, 0, 0), 'armL': R(-95, 10, 0), 'armR': R(-26, 0, 74), 'foreR': R(100, 0, 0), 'legL': R(-50, -8, 0), 'legR': R(-60, -10, 0), 'shinR': R(40, 0, 0), 'shinL': R(20, 0, 0)}
     # death: sits down, looks at the ham, and goes over
     m.clip('death', 1.4, lambda t: seq(t, [(0, {}), (0.1, {'body': T(0, -0.02, 0.03, -10, 0, 0), 'armL': R(-60, -40, 0), 'jaw': R(30, 0, 0), 'head': R(-16, 0, 0)}, 'o'), (0.34, SIT, 'I'), (0.4, {**SIT, 'body': T(0, 0.12, -(z - 0.39), -12, 0, 0), 'head': R(-8, 0, 0)}, 'o'), (0.46, SIT, 'I'), (0.62, {**SIT, 'body': T(-0.02, 0.12, -(z - 0.33), -10, -6, 0), 'head': R(4, 0, -34), 'brow': T(0, 0, 0.02)}), (0.86, END, 'I'), (0.91, {**END, 'body': T(0.3, 0.16, -(z - 0.45), -8, 76, 0)}, 'o'), (1, END, 'I')]), False)
 
