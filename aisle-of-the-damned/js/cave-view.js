@@ -110,7 +110,7 @@ export function createCaveView({ floor, id, theme, add, own, trash, quality = 'h
     }
     add(own(m)); return m;
   };
-  const ctx = { THREE, floor, id, theme, look, surfaces: S, pack, add, own, keep, trash, quality, low, built, r, noise: N, U: caveU, GLSL: CAVE_GLSL, material: std, lit: caveMaterial, mesh, fill: (f, s) => fill(floor, f, s), runs, lamps, kit, scatter, sample: (f, x, z) => sample(floor, f, x, z), gradient: (f, x, z, e) => gradient(floor, f, x, z, e), ceilingAt: (x, z) => ceilingAt(floor, x, z), group: null, parts: {} };
+  const made0 = [], ctx = { THREE, floor, id, theme, look, surfaces: S, pack, add: o => { made0.push(o); return add(o); }, own, keep, trash, quality, low, built, r, noise: N, U: caveU, GLSL: CAVE_GLSL, material: std, lit: caveMaterial, mesh, fill: (f, s) => fill(floor, f, s), runs, lamps, kit, scatter, sample: (f, x, z) => sample(floor, f, x, z), gradient: (f, x, z, e) => gradient(floor, f, x, z, e), ceilingAt: (x, z) => ceilingAt(floor, x, z), group: null, parts: {} };
   const tc = new THREE.Color();
 
   // ---- the ground: darker where it meets the rock and round what stands on it
@@ -201,7 +201,7 @@ export function createCaveView({ floor, id, theme, add, own, trash, quality = 'h
     const cells = new Map(); for (const it of items) { const k = Math.floor(it.x / chunk) + ',' + Math.floor(it.z / chunk); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(it); }
     const out = []; for (const arr of cells.values()) for (const p of parts) {
       const im = new THREE.InstancedMesh(p.geometry, p.material, arr.length); arr.forEach((it, i) => { const s = it.s ?? 1; im.setMatrixAt(i, M4.compose(V.set(it.x, it.y || 0, it.z), it.q || Q.setFromAxisAngle(Y, it.rot || 0), Sc.set(s, s * (it.sy ?? 1), s))); if (it.color && p.tint !== false) im.setColorAt(i, tc.set(it.color)); });
-      im.castShadow = cast && p.cast !== false; im.receiveShadow = p.receive !== false; im.name = 'cave:' + name; im.matrixAutoUpdate = false; im.computeBoundingSphere(); if (p.order) im.renderOrder = p.order; add(im); out.push(im); big.push(im);
+      im.castShadow = cast && p.cast !== false; im.receiveShadow = p.receive !== false; im.name = 'cave:' + name; im.matrixAutoUpdate = false; im.computeBoundingSphere(); if (p.order) im.renderOrder = p.order; ctx.add(im); out.push(im); big.push(im);
     } return out;
   };
   const bins = new Map(); for (const p of floor.props) { if (!bins.has(p.name)) bins.set(p.name, []); bins.get(p.name).push(p); }
@@ -209,6 +209,24 @@ export function createCaveView({ floor, id, theme, add, own, trash, quality = 'h
   const lb = new Map(); for (const l of floor.lights) if (l.name) { if (!lb.has(l.name)) lb.set(l.name, []); lb.get(l.name).push({ ...l, y: 0 }); }
   for (const [name, items] of lb) { const made = pack.models?.[name]; if (typeof made === 'function') ctx.instances(name, made(ctx), items); else Bits.lampPosts(ctx, name, items); }
   const bits = Bits.dress(ctx, { runs: runsW, O, gates }), own2 = pack.build?.(ctx) || null;
+
+  // Shadows only from what stands near: everything that throws one is drawn a second time, and one far off falls outside
+  // the light's picture or is lost in the dark. A look that sets castShadow by itself every frame keeps the last word.
+  const throwers = [], NEAR = { above: 17, ground: 11 };
+  for (const root of made0) root?.traverse?.(o => {
+    if (!o.isMesh || !o.castShadow || !o.frustumCulled || !o.geometry?.attributes.position) return; const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere();
+    let at; if (o.isInstancedMesh) { at = new Float32Array(o.count * 3); for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, M4); V.copy(g.boundingSphere.center).applyMatrix4(M4); at.set([V.x, V.z, g.boundingSphere.radius * M4.getMaxScaleOnAxis()], i * 3); } if (!o.count) return; }
+    else { if (!g.boundingBox) g.computeBoundingBox(); o.updateWorldMatrix(true, false); const b = g.boundingBox.clone().applyMatrix4(o.matrixWorld); at = [b.min.x, b.max.x, b.min.z, b.max.z]; }
+    throwers.push({ o, at, on: true });
+  });
+  let sx = 1e9, sz = 1e9, sa = null;
+  const shades = (x, z, above) => {
+    if (sa === above && Math.hypot(x - sx, z - sz) < 0.5) return; sx = x; sz = z; sa = above; const R = above ? NEAR.above : NEAR.ground;
+    for (const t of throwers) {
+      const a = t.at; let on = false; if (t.o.isInstancedMesh) { for (let i = 0; i < a.length && !on; i += 3) { const q = R + a[i + 2], dx = a[i] - x, dz = a[i + 1] - z; on = dx * dx + dz * dz < q * q; } } else on = Math.hypot(Math.max(a[0] - x, x - a[1], 0), Math.max(a[2] - z, z - a[3], 0)) < R;
+      if (on !== t.on) { t.on = on; t.o.castShadow = on; }
+    }
+  };
 
   const trail = caveU.uTrail.value; let step = 0, lastX = 1e9, lastZ = 1e9; for (const t of trail) t.set(0, 0, 0);
   // What can be seen from a spot: the plan is flat and the walls go up to the roof, so rays over the rock field tell it exactly.
@@ -241,7 +259,7 @@ export function createCaveView({ floor, id, theme, add, own, trash, quality = 'h
         for (const t of trail) t.z = Math.max(0, t.z - dt * 0.42);                                        // a clear bridge clouds over again behind you
         if (Math.hypot(x - lastX, z - lastZ) > 0.55) { step = (step + 1) % TRAIL; lastX = x; lastZ = z; } trail[step].set(x, z, Math.min(1, trail[step].z + dt * 3 + (dt === 0 ? 1 : 0)));
       }
-      rig.update(dt, x, z, time, above, cx, cz);
+      rig.update(dt, x, z, time, above, cx, cz); shades(x, z, above);
       // from the ground, nothing is drawn that the haze has swallowed or that lies round a corner
       look3(above ? null : [[e[12], e[14]], [x, z]]);
       bits.update(dt, { hero: hr, camera, time, above, cx, cz }); own2?.update?.(dt, { hero: hr, camera, time, above });
