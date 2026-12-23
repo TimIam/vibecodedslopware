@@ -44,6 +44,7 @@ import * as Cave from './cave.js';
 import { createRig, MODES } from './camrig.js';   // the camera rig: from above, behind the hero, through its eyes
 import { createLook } from './cam-input.js';     // turning the camera with the mouse
 import { createFpBody } from './fp-body.js';     // the hero's own hands in first person
+import { under } from './pick.js';                // what is under the pointer, seen from the ground
 import { outdoorSurface } from './nav.js';
 import { createQuestView } from './dungeon-quests-view.js';      // the jobs of a dungeon: their things in the world
 import * as UIJobs from './ui-dungeon-quests.js';                 // ... and on the screen
@@ -1725,17 +1726,44 @@ function groundAt(cx, cy) {
   if (!hit || !inPlace()) return hit ? p : null;
   return G.hero && Math.hypot(p.x - G.hero.x, p.z - G.hero.z) > 60 ? null : p;      // near the horizon a pixel is a street away
 }
-// The enemy (or friend) under the pointer, seen from the ground: near ones are big, so a click counts anywhere on the body, and the nearest one is meant
+// Seen from the ground a click counts anywhere on the body, and the nearest one is meant (js/pick.js)
+const seenFrom = { project: (x, y, z) => toScreen(x, y, z), eye: camera.position, blocked: walled };
+const standsAt = (o, x, z, tall) => { const c = o?.userData.char; return [{ x: o?.position.x ?? x, y: o?.position.y || 0, z: o?.position.z ?? z, top: c ? c.height() : tall }]; };
 function pickBody(cx, cy, friendly) {
-  let best = null, bd = 1e9;
-  for (const e of G.world?.ents || []) {
-    if (e === G.hero || !e.alive || (friendly ? e.team !== G.hero.team : e.team === G.hero.team)) continue;
-    const top = topOf(objs.get('e' + e.id), 1.8 * (e.scale || 1), 0), [x0, y0, a] = toScreen(e.x, 0.1, e.z), [x1, y1, b] = toScreen(e.x, top, e.z); if (!a || !b) continue;
-    const dx = x1 - x0, dy = y1 - y0, l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((cx - x0) * dx + (cy - y0) * dy) / l2)), off = Math.hypot(cx - x0 - dx * t, cy - y0 - dy * t), r = Math.max(22, Math.sqrt(l2) * 0.33);
-    if (off > r) continue;
-    const d = Math.hypot(e.x - camera.position.x, e.z - camera.position.z) + off / r * 1.5; if (d < bd && !walled(e.x, top * 0.6, e.z)) { bd = d; best = e; }
+  const list = (G.world?.ents || []).filter(e => e !== G.hero && e.alive && (friendly ? e.team === G.hero.team : e.team !== G.hero.team));
+  return under(list, cx, cy, { ...seenFrom, bodies: e => [{ x: e.x, z: e.z, top: topOf(objs.get('e' + e.id), 1.8 * (e.scale || 1), 0) }] });
+}
+// How big the things are that E works on: the lid of a chest, the frame of a door [metres high, half its width]. Everybody else is a person.
+const SIZE = { node: [0.9, 0.5], skin: [0.6, 0.6], body: [1.2, 0.6], chest: [1, 0.6], fish: [0.5, 0.8], auction: [2.2, 0.8], duel: [2.2, 0.8], cellar: [1.1, 1], home: [2.7, 0.8] }, DOOR = [2.7, 0.85];
+const PEOPLE = new Set(['vendor', 'lettings', 'story', 'giver', 'supplies', 'dock']);
+function useBodies(it) {
+  if (it.hide) return [];
+  if (it.figure) return standsAt(extras.get(it.id)?.children[0]?.userData.char ? { position: extras.get(it.id).position, userData: extras.get(it.id).children[0].userData } : extras.get(it.id), it.x, it.z, 1.9);
+  const o = npcObjs.get(it.id); if (o?.userData.char || PEOPLE.has(it.kind) || it.live) return standsAt(o, it.x, it.z, 1.8);
+  const [top, wide] = SIZE[it.kind] || (it.kind === 'dq' ? [Math.max(0.8, it.y || 1), 0.6] : DOOR), at = [{ x: it.x, z: it.z, top, wide }];
+  // where you stand to use it is not always where it is: the hatch and the post are behind that spot
+  const s = G.mode === 'town' && !it.plot && TOWN.spots.find(s => s.id === it.id && !s.w && s.kind !== 'gate'); if (s) at.push({ x: s.x, z: s.z, top, wide }); else if (o) at.push({ x: o.position.x, z: o.position.z, top, wide });
+  return at;
+}
+const FIXED = new Set(['node', 'skin', 'body', 'chest', 'fish']);      // lying about where the fighting is: never taken for an enemy in front of whom they lie
+const peerBodies = o => standsAt(objs.get('o' + o.id), o.x, o.z, 1.8);
+const pickUse = (cx, cy) => under(G.interactables(), cx, cy, { ...seenFrom, bodies: useBodies, far: 45 });
+const pickPeer = (list, cx, cy) => under(list, cx, cy, { ...seenFrom, bodies: peerBodies, far: 60 })?.it || null;
+const townPeers = () => (G.mode === 'town' || (G.mode === 'field' && !G.inCombat()) ? G.others.filter(o => visiblePeer(o) && (o.real || G.mode === 'town')) : []);
+/** What a left click here is for, in every lens: one of { foe, loot, use, ally, peer }, or null. */
+function whatIsAt(cx, cy) {
+  const low = inPlace(), foe = low ? under((G.world?.ents || []).filter(e => e !== G.hero && e.alive && e.team !== G.hero.team), cx, cy, { ...seenFrom, bodies: e => [{ x: e.x, z: e.z, top: topOf(objs.get('e' + e.id), 1.8 * (e.scale || 1), 0) }] }) : pickEntity(cx, cy);
+  if (!low) {
+    if (foe) return { foe };
+    const loot = pickNear(G.ground, cx, cy, 26); if (loot) return { loot };      // the drop and the skinnable corpse often lie on the same spot: loot first
+    const use = pickNear(G.interactables(), cx, cy); if (use) return { use };
+  } else {
+    const use = pickUse(cx, cy); if (foe && !(use && use.d < foe.d - 0.5 && !FIXED.has(use.it.kind))) return { foe: foe.it };
+    const loot = under(G.ground, cx, cy, { ...seenFrom, bodies: g => [{ x: g.x, z: g.z, top: 0.7, wide: 0.45 }], far: 45, touch: 26 }); if (loot && !(use && use.d < loot.d - 0.5 && !FIXED.has(use.it.kind))) return { loot: loot.it };
+    if (use) return { use: use.it };
   }
-  return best;
+  const ally = pickEntity(cx, cy, true); if (ally) return { ally };
+  const peer = low ? pickPeer(townPeers(), cx, cy) : pickNear(townPeers(), cx, cy, 24, [0.3, 0.9, 1.5]); return peer ? { peer } : null;
 }
 // what a skill goes for when nothing is selected: the one under the pointer, or whoever is nearest to where the camera looks
 G.sight = range => {
@@ -1771,12 +1799,12 @@ canvas.addEventListener('mousedown', ev => { if (!G.hero || G.mode === 'title') 
 async function press(ev) {
   const p = groundAt(ev.clientX, ev.clientY);
   if (fieldSession?.dangerous && ev.button === 2) {
-    const foe = pickNear(opponents(), ev.clientX, ev.clientY, 36);
+    const foe = inPlace() ? pickPeer(opponents(), ev.clientX, ev.clientY) : pickNear(opponents(), ev.clientX, ev.clientY, 36);
     if (foe) { G.pvp.attack(foe); return; }
   }
   if (G.pvp?.active) {
-    if (p && ev.button === 0) {
-      const exit = pickNear(G.zone.exits, ev.clientX, ev.clientY);
+    const exit = ev.button !== 0 ? null : inPlace() ? under(G.zone.exits, ev.clientX, ev.clientY, { ...seenFrom, bodies: useBodies, far: 45 })?.it : pickNear(G.zone.exits, ev.clientX, ev.clientY);
+    if (exit || (p && ev.button === 0 && !LOOK.locked)) {
       G.moveTo = exit ? { x: exit.x, z: exit.z, range: 1.6 } : { x: p.x, z: p.z };
       G.pending = exit ? { interact: exit.id } : null;
     }
@@ -1794,16 +1822,11 @@ async function press(ev) {
     const e = pickEntity(ev.clientX, ev.clientY); if (e) { G.attack(e); return; }
     return;
   }
-  const e = pickEntity(ev.clientX, ev.clientY);
-  if (e) { G.selectTarget(e); return; }        // left-click only selects; right-click (above) attacks
-  // The drop and the skinnable corpse often occupy the same spot. Loot first.
-  const g = pickNear(G.ground, ev.clientX, ev.clientY, 26);
+  const on = whatIsAt(ev.clientX, ev.clientY) || {}, { loot: g, use: it, peer: o } = on;
+  if (on.foe || on.ally) { G.selectTarget(on.foe || on.ally); return; }        // left-click only selects; right-click (above) attacks
   if (g) { G.pending = { pickup: g.id }; G.moveTo = { x: g.x, z: g.z, range: 0.9 }; return; }
-  const it = pickNear(G.interactables(), ev.clientX, ev.clientY);
   if (it?.kind === 'fish') { G.interact(it.id); return; }      // the spot is out on the water: cast or reel from here, do not walk to it
   if (it) { G.pending = { interact: it.id }; G.moveTo = { x: it.x, z: it.z, range: 1.6 }; return; }
-  const ally = pickEntity(ev.clientX, ev.clientY, true);
-  if (ally) { G.selectTarget(ally); return; }
   if ((G.mode === 'shop' || G.mode === 'visit') && p) {
     const shop = G.mode === 'shop' ? G.shop : G.visit.shop;
     const [cx, cz] = worldToShop(p.x, p.z);
@@ -1816,7 +1839,7 @@ async function press(ev) {
     }
     if (f) { if (G.mode === 'shop') { selFix = f.id; openPanel('fixture'); openPanel('bag'); } else openPanel('visit'); return; }
   }
-  if (G.mode === 'town' || (G.mode === 'field' && !G.inCombat())) { const o = pickNear(G.others.filter(o => visiblePeer(o) && (o.real || G.mode === 'town')), ev.clientX, ev.clientY, 24, [0.3, 0.9, 1.5]); if (o) { if (o.real) Social.menu(o, ev); else openPanel('party'); return; } }
+  if (o) { if (o.real) Social.menu(o, ev); else openPanel('party'); return; }
   if (p && !LOOK.locked) { G.moveTo = { x: p.x, z: p.z }; G.pending = null; }      // with the pointer taken a click is at the crosshair, and nobody means to walk there
 }
 canvas.addEventListener('mousemove', ev => {
@@ -1854,8 +1877,8 @@ function crosshair(dt) {
   const on = !!G.hero?.alive && !RIG.swooping && (LOOK.locked || (inEyes() && !G.fishing)) && !UI.Menu.sysOpen();
   if (CROSS._on !== on) CROSS.classList.toggle('on', CROSS._on = on);
   if (!on || (crossT -= dt) > 0) return; crossT = 0.08;
-  const foe = pickEntity(innerWidth / 2, innerHeight / 2), friend = !foe && pickNear(G.interactables(), innerWidth / 2, innerHeight / 2, 46, [0.6, 1.4]);
-  CROSS.classList.toggle('foe', !!foe); CROSS.classList.toggle('use', !!friend);
+  const on = whatIsAt(innerWidth / 2, innerHeight / 2);      // the very question a click asks
+  CROSS.classList.toggle('foe', !!on?.foe); CROSS.classList.toggle('use', !!on && !on.foe);
 }
 canvas.addEventListener('dragover', ev => { if (G.mode === 'shop') ev.preventDefault(); });
 canvas.addEventListener('drop', async ev => {
@@ -2062,7 +2085,7 @@ if (navigator.webdriver || ['localhost', '127.0.0.1', '[::1]'].includes(location
   mount: () => G.mountUp(), mountState: () => G.mountState(), docks: () => G.dockList(), dock: () => G.dockHere(), ship: to => G.shipTo(to), debug: () => DEBUG,
   heal() { G.hero.hp = G.hero.maxHp; G.hero.res.cur = G.hero.res.max; },
   // character-art hooks: where a world point is on screen, the hero's model, the camera rig, a full set of gear of one rarity
-  project: (x, y, z) => toScreen(x, y, z), heroObj: () => objs.get('e' + G.hero?.id), objOf: key => objs.get(key), rig: RIG, look: LOOK, fp: FP, pick: pickEntity, groundAt, walled, scene, cam: camera, renderer,
+  project: (x, y, z) => toScreen(x, y, z), heroObj: () => objs.get('e' + G.hero?.id), objOf: key => objs.get(key), rig: RIG, look: LOOK, fp: FP, pick: pickEntity, whatIsAt, useBodies, groundAt, walled, scene, cam: camera, renderer,
   dress(rarity = 'rare', level = G.char.level, slots) {
     for (const s of slots || I.slotsForClass(G.char.cls)) {
       const cg = I.CLASS_GEAR[G.char.cls], base = cg[s] ? cg[s][0] : I.ARMOR_SLOTS.includes(s) ? `${cg.armor}_${s}` : s.replace(/_\d$/, '');
