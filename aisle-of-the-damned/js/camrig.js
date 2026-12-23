@@ -209,7 +209,7 @@ export function createRig({ camera, view }) {
     // crosshair, which has to go on pointing at the enemy
     let open = way(p), want = 0, look = 0;
     if (!go && p > 0 && p < OVER && !rig.shoulder && open * D < Math.min(KEEP, D * 0.9)) { let most = open * D + 0.2; for (let q = p; q < OVER && most < KEEP;) { q = Math.min(OVER, q + 0.15); const r = way(q) * D; if (r > most) { most = r; want = q - p; } } if (most < 1.1) want = 0; }
-    lift = s.snap ? want : lift + (want - lift) * (1 - Math.exp(-dt * (want > lift ? 16 : 5))); if (lift < 0.004) lift = 0;
+    lift = s.snap ? want : lift + (want - lift) * (1 - Math.exp(-dt * (want > lift ? 26 : 5))); if (lift < 0.004) lift = 0;
     if (lift) { look = Math.min(0.3, lift * 0.4); p = Math.min(OVER, p + lift); sp = Math.sin(p); cp = Math.cos(p); open = way(p); }
     open = clamp(open, Math.min(1, 0.55 / D), 1);
     room = s.snap || !(dt > 0) ? open : room + (open - room) * (1 - Math.exp(-dt * (open < room ? 26 : 3.2)));
