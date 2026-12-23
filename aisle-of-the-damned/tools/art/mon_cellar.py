@@ -169,7 +169,7 @@ def grid(nu, nv, closed=False, drop=()):
     return [(i * (nv + 1) + j, ((i + 1) % k) * (nv + 1) + j, ((i + 1) % k) * (nv + 1) + j + 1, i * (nv + 1) + j + 1) for i in range(nu) for j in range(nv) if (i, j) not in drop]
 
 
-def eye3(m, p, r, d, bone, iris, scl, ti=0.64, pupil=0.5, n=12, lid=None, drop=0.3, tilt=0, bag=None, bagcol=None, lidmat='srfw_skin', imat='iris', blood=0, hl=0.17, slit=1.0, cup=False, few=False, back=None, ink=C('#0b0910'), red=C('#b8261c')):
+def eye3(m, p, r, d, bone, iris, scl, ti=0.64, pupil=0.5, n=12, lid=None, drop=0.3, tilt=0, bag=None, bagcol=None, lidmat='srfw_skin', imat='iris', blood=0, hl=0.17, slit=1.0, cup=False, few=False, back=None, shut=False, ink=C('#0b0910'), red=C('#b8261c')):
     """An eye in layers: a shaded ball that darkens to its back, a dished iris painted (rim, dark, light) with the light pooled at
     the bottom, a pupil, one highlight. blood = how many veins. Lids as eyeball()'s."""
     p, d = V(p), V(d).normalized(); up = V((0, 0, 1)); up = (up - d * up.dot(d)).normalized(); s = d.cross(up)
@@ -178,7 +178,7 @@ def eye3(m, p, r, d, bone, iris, scl, ti=0.64, pupil=0.5, n=12, lid=None, drop=0
     v, vc = [], []
     for th, c, q in (((ti * 0.94, mix(scl, C('#7a3a2a'), 0.45), 0.1), (ti * 1.3, scl, 0.22), (1.3, mix(scl, back[0], 0.45) if back else scl, 0.3), (1.75, back[1] if back else mix(scl, C('#4a3a58'), 0.6), 0.2), (2.35, back[2] if back else C('#2a2036'), 0))[:4 if cup else 5]):
         v += ring_(th); vc += [mix(c, C('#4a3a58'), q * (0.55 + 0.45 * x)) for x in sh]
-    raw(m, v, [(i * n + k, i * n + (k + 1) % n, (i + 1) * n + (k + 1) % n, (i + 1) * n + k) for i in range(3 if cup else 4) for k in range(n)], vc, bone, 'gloss', away=p)
+    raw(m, v, [(i * n + k, i * n + (k + 1) % n, (i + 1) * n + (k + 1) % n, (i + 1) * n + k) for i in range(3 if cup else 4) for k in range(n)] + ([tuple(range(4 * n, 5 * n))] if shut else []), vc, bone, 'gloss', away=p)
     tp = ti * pupil; rim, dk, lt = iris; lo = [0.5 - 0.5 * x for x in sh]
     v = ring_(ti, 1.015) + ring_(ti * 0.86, 1.0) + ring_((ti * 0.8 + tp) / 2, 0.985) + ring_(tp, 1.0, slit); vc = [rim] * n + [mix(rim, dk, 0.6 + 0.4 * x) for x in lo] + [mix(dk, lt, x ** 1.4) for x in lo] + [mix(dk, lt, 0.1 + 0.55 * x) for x in lo]
     if few:
@@ -186,10 +186,10 @@ def eye3(m, p, r, d, bone, iris, scl, ti=0.64, pupil=0.5, n=12, lid=None, drop=0
     raw(m, v, [(i * n + k, i * n + (k + 1) % n, (i + 1) * n + (k + 1) % n, (i + 1) * n + k) for i in range(2 if few else 3) for k in range(n)], vc, bone, imat, toward=d)
     raw(m, ring_(tp * 1.04, 1.012, slit) + [p + d * r * 1.02], [(k, (k + 1) % n, n) for k in range(n)], ink, bone, 'gloss', toward=d)
     if hl:
-        hn = 6 if few else 9; h = (d * 0.86 + up * 0.36 + V((0.26, 0, 0))).normalized(); a = h.orthogonal().normalized(); b_ = h.cross(a)
+        hn = 6 if few else 14 if n > 16 else 9; h = (d * 0.86 + up * 0.36 + V((0.26, 0, 0))).normalized(); a = h.orthogonal().normalized(); b_ = h.cross(a)
         raw(m, [p + h * r * 1.04 + (a * math.cos(math.tau * k / hn) + b_ * math.sin(math.tau * k / hn)) * r * hl for k in range(hn)], [tuple(range(hn))], (1, 1, 1), bone, 'gloss', toward=h)
     for i in range(blood):
-        a = math.tau * (i + 0.3 * math.sin(i * 7)) / blood; w = 0.045 if back else 0.09; q = [at_(1.95 if back else 1.7, a - w, 1.012), at_(1.95 if back else 1.7, a + w, 1.012), at_(1.4 if back else 1.2, a + 0.1 + w * 0.5, 1.014), at_(1.4 if back else 1.2, a + 0.1 - w * 0.5 if back else a + 0.03, 1.014), at_(ti * (1.25 + 0.2 * (i % 2) if back else 1.12), a - 0.05, 1.012)]
+        a = math.tau * (i + 0.3 * math.sin(i * 7)) / blood; w = 0.045 if back else 0.09; K_ = 1.012 if n < 17 else 1.026; at_ = (lambda th, a, k=1.0, sx=1.0, f_=at_: f_(th, a, max(k, K_), sx)) if n > 16 and not i else at_; q = [at_(1.95 if back else 1.7, a - w, 1.012), at_(1.95 if back else 1.7, a + w, 1.012), at_(1.4 if back else 1.2, a + 0.1 + w * 0.5, 1.014), at_(1.4 if back else 1.2, a + 0.1 - w * 0.5 if back else a + 0.03, 1.014), at_(ti * (1.25 + 0.2 * (i % 2) if back else 1.12), a - 0.05, 1.012)]
         raw(m, q, [(0, 1, 2, 3), (3, 2, 4)], red, bone, 'gloss', away=p)
     if lid is not None:
         for sgn, dr in ((1, drop), (-1, bag)):
@@ -520,22 +520,32 @@ def aim2(m, pose, bone, a, b_, A, B):
     fr = lambda z, y: frame_zy(V(z).normalized(), V(y).normalized()).to_3x3(); Mp = _wm(m, pose, m.bones[bone][1]).to_3x3().normalized(); e = (Mp.inverted() @ fr(A, B) @ fr(a, b_).transposed()).to_euler('XYZ'); o = pose.get(bone) or _ID; e.make_compatible(Euler([rad(x) for x in o[3:6]], 'XYZ')); pose[bone] = [o[0], o[1], o[2]] + [math.degrees(x) for x in e] + [1, 1, 1]; return pose
 
 
-def split(m, group, pts, w, mat, lip, flesh, glow, dk, n=9, seed=3, rise=0.016):
-    """A tear in a skin with light behind it: two lifted ragged lips, the cut flesh, and the light down in the middle."""
+def fissure(m, group, pts, w, mat, lip, flesh, dk, glow, n=12, seed=3, rise=0.014, deep=0.03):
+    """A break in a shell with light a long way down it: a lifted ragged lip, cut flesh, a dark wall going in, and a floor that is white-hot
+    in the middle and deep blue where it meets the wall. The skin under it has to be hollowed first (s_groove)."""
     def run(skins):
-        sk = skins[group]; rn = random.Random(seed); P_ = _resample([V(p) for p in pts], sum((V(b_) - V(a)).length for a, b_ in zip(pts, pts[1:])) / n); H = [sk.near(p) for p in P_]; N = len(H) - 1; v, vc, gv, gc, ws = [], [], [], [], []
-        for i, (o, nn, wt, _) in enumerate(H):
-            t = (H[min(i + 1, N)][0] - H[max(i - 1, 0)][0]).normalized(); s_ = t.cross(nn).normalized(); k = math.sin(math.pi * i / N) ** 0.6; jl, jr = (rn.uniform(0.7, 1.35) for _ in range(2)); mid = o + s_ * w * 0.17 * (1 if i % 2 else -1) * k
-            for u, z, c in ((-2.1 * jl, -0.003, None), (-1.25 * jl, rise, lip), (-0.8 * jl, rise * 0.75, flesh), (-0.55, 0.001, dk)):
-                l2, n2, w2, c2 = sk.near(mid + s_ * (u * w * (0.25 + 0.75 * k))); v.append(l2 + n2 * z * (0.3 + 0.7 * k)); vc.append(c or c2)
-            for u in (-0.6, 0.0, 0.6):
-                l2, n2, w2, c2 = sk.near(mid + s_ * u * w * k); gv.append(l2 + n2 * 0.003); gc.append(glow if u == 0 else dark(glow, 0.1))
-            for u, z, c in ((0.55, 0.001, dk), (0.8 * jr, rise * 0.75, flesh), (1.25 * jr, rise, lip), (2.1 * jr, -0.003, None)):
-                l2, n2, w2, c2 = sk.near(mid + s_ * (u * w * (0.25 + 0.75 * k))); v.append(l2 + n2 * z * (0.3 + 0.7 * k)); vc.append(c or c2)
+        sk = skins[group]; rn = random.Random(seed); P_ = _resample([V(p) for p in pts], sum((V(b_) - V(a)).length for a, b_ in zip(pts, pts[1:])) / n); N = len(P_) - 1; v, vc, gv, gc, ws, H = [], [], [], [], [], []
+        for i, p in enumerate(P_):          # the lie of the shell beside the break, not down in it
+            t = (P_[min(i + 1, N)] - P_[max(i - 1, 0)]).normalized(); o0, n0, wt, _ = sk.near(p); s_ = t.cross(n0).normalized(); a, b_ = sk.near(p + s_ * w * 2.1), sk.near(p - s_ * w * 2.1); nn = (a[1] + b_[1]).normalized(); H.append(((a[0] + b_[0]) / 2 + nn * w * 0.25, nn, t.cross(nn).normalized(), wt))
+        lift = [max((sk.near(o)[0] - o).dot(nn), 0.0) for o, nn, *_ in H]          # wherever the skin still stands proud of the break, the break stands prouder
+        for i, (o, nn, s_, wt) in enumerate(H):
+            o = o + nn * max(lift[max(i - 1, 0):i + 2]); u = i / N; k = math.sin(math.pi * u) ** 0.6; wl, wr = (w * k * rn.uniform(0.72, 1.12) * (1 + 0.45 * math.sin(u * 7.5 + 2.2 * sg)) for sg in (0, 1)); hot = k ** 1.5
+            for sg, w_ in ((-1, wl), (1, wr)):
+                row = []
+                for q, z, c in ((1.0 * w_ + 0.026 * rn.uniform(0.8, 1.5), None, None), (w_ + 0.009, rise * rn.uniform(0.7, 1.3), lip), (w_ * 0.88, rise * 0.3, flesh), (w_ * 0.74, -deep * 0.3 * k, dk), (w_ * 0.44, -deep * k - 0.002, mix(dk, glow[2], 0.7 * hot))):
+                    if z is None:
+                        l2, n2, _, c2 = sk.near(o + s_ * sg * q); row.append((l2 - n2 * 0.003, c2))
+                    else:
+                        row.append((o + s_ * sg * q + nn * z, c))
+                for p, c in row if sg < 0 else row[::-1]:
+                    v.append(p); vc.append(c)
+            for q, c in ((-wl * 0.46, glow[2]), (-wl * 0.24, mix(glow[2], glow[1], hot)), (0.0, mix(glow[1], glow[0], hot)), (wr * 0.24, mix(glow[2], glow[1], hot)), (wr * 0.46, glow[2])):
+                gv.append(o + s_ * q - nn * (deep * k)); gc.append(c)
             ws.append(wt)
-        nn = H[N // 2][1]; pc = raw(m, v, grid(N, 7, drop={(i, 3) for i in range(N)}), vc, 'root', mat, toward=nn, thr=70); pc['w'] = [w_ for w_ in ws for _ in range(8)]; pc = raw(m, gv, grid(N, 2), gc, 'root', LIT, toward=nn); pc['w'] = [w_ for w_ in ws for _ in range(3)]
+        nn = H[N // 2][1]; pc = raw(m, v, grid(N, 9, drop={(i, 4) for i in range(N)}), vc, 'root', mat, thr=70); pc['w'] = [w_ for w_ in ws for _ in range(10)]
+        c0 = nn; t = pc['f'][0]; fl = (pc['v'][t[1]] - pc['v'][t[0]]).cross(pc['v'][t[2]] - pc['v'][t[0]]).dot(c0) < 0; pc['f'] = [q[::-1] for q in pc['f']] if fl else pc['f']
+        pc = raw(m, gv, grid(N, 4), gc, 'root', LIT, toward=nn); pc['w'] = [w_ for w_ in ws for _ in range(5)]
     m.later(run)
-
 
 def feet2(phase, step, lift, stance=0.5, heel=18, toe=38, turn=0):
     """monlib_b.feet_at with an honest sole: it keeps the ground's own speed to the frame it leaves, and is already moving at that
@@ -564,7 +574,7 @@ def strides(m, clip='move'):
 # Whatever ate the inside left the eyes. A potato husk, scooped out from the top like a baked one, grey within, and the
 # eyes have all moved into the hollow to look at you together. It keeps a tally on its own skin.
 
-@model('mon_hollow_tater', tris=8980, size=1.35)
+@model('mon_hollow_tater', tris=8890, size=1.35)
 def mon_hollow_tater(m):
     b(m)
     SK = 'srfw_stone_smooth'; SP = 'srfw_skin'
@@ -611,6 +621,10 @@ def mon_hollow_tater(m):
     for d in dimples:
         m.sculpt(g, s_bulge(d, 0.05, -0.028))
 
+    back = [on(0.17, 98), on(0.12, 93), on(0.06, 92), on(0.0, 87), on(-0.06, 87), on(-0.12, 81), on(-0.18, 80), on(-0.24, 75), on(-0.28, 74)]          # where the shell gave, and the hairs that run off from it
+    hairs = [([on(0.01, 92), on(-0.02, 99), on(-0.07, 103), on(-0.09, 111), on(-0.14, 115)], 0.006), ([on(-0.1, 78), on(-0.09, 70), on(-0.13, 64), on(-0.12, 57)], 0.005), ([on(-0.28, 74), on(-0.32, 76), on(-0.35, 70), on(-0.39, 72)], 0.006)]
+    m.sculpt(g, s_groove(back, 0.055, 0.055))
+
     def paint(P_, C_):
         k, h, a = inside(P_)
         n = fbm(P_, 7, 3, 5)[:, None]; f_ = fbm(P_, 3.2, 4, 21); C_ = np.outer(np.ones(len(P_)), PEEL); C_ = C_ + (np.array(PEELL) - C_) * (0.75 * sstep(f_, 0.02, 0.3))[:, None]          # dusty tan, bleached where it was handled
@@ -620,6 +634,9 @@ def mon_hollow_tater(m):
         for q in tally:
             a_, b2 = (np.array(tuple(z)) for z in q); ab = b2 - a_; tt = np.clip(((P_ - a_) @ ab) / (ab @ ab), 0, 1); dd = np.linalg.norm(P_ - a_ - np.outer(tt, ab), axis=1)
             C_ = C_ + (np.array(PEELD) * 0.55 - C_) * np.exp(-(dd / 0.013) ** 2)[:, None]
+        for q, r_ in hairs:
+            for a_, b2 in zip(q, q[1:]):
+                a_, b2 = np.array(tuple(a_)), np.array(tuple(b2)); ab = b2 - a_; tt = np.clip(((P_ - a_) @ ab) / (ab @ ab), 0, 1); C_ = C_ + (np.array(PEELD) * 0.45 - C_) * np.exp(-(np.linalg.norm(P_ - a_ - np.outer(tt, ab), axis=1) / (r_ * 1.6)) ** 2)[:, None]
         C_ = C_ + (np.array(PEELD) - C_) * (0.8 * sstep(h, 0.2, 0.27))[:, None]          # skin, then flesh: two tones and a line between them
         for z, r_, k_ in dents:          # bruises
             dd = np.linalg.norm(P_ - np.array(tuple(z)), axis=1); C_ = C_ + (np.array(mix(PEELD, VIO, 0.12)) - C_) * (0.62 * np.exp(-(dd / (r_ * 0.8)) ** 2))[:, None]
@@ -638,7 +655,8 @@ def mon_hollow_tater(m):
     WITHIN['mon_hollow_tater'] = {'srfw_stone_smooth': lambda P_: 0.75 * inside(P_)[0] * sstep(cyl_(P_)[1] / np.interp(cyl_(P_)[0], [q[0] for q in PR], [q[1] for q in PR]), 0.72, 0.8) * np.max([np.exp(-((np.linalg.norm(P_ - np.array(tuple(c + X * x_ + U * u_ + ax * h_)), axis=1) / (r_ * 1.3 + 0.04)) ** 2)) for x_, u_, h_, r_, *_ in E], axis=0)}
     for i, (h, phi, r_, st, tu) in enumerate(((-0.2, 148, 0.07, 1.5, 20), (0.05, 112, 0.05, 1.5, 70), (-0.16, 48, 0.07, 1.35, 30), (-0.27, 96, 0.06, 1.7, 100), (0.0, 338, 0.06, 1.5, 60))):
         cork(m, g, on(h, phi, 0.01), r_, i + 5, (dark(PEELD, 0.7), mix(PEELD, RUS, 0.75), mix(PEEL, C('#8f7a62'), 0.55)), SK, stretch=st, turn=tu, n=11)
-    back = [on(0.17, 96), on(0.08, 88), on(-0.03, 93), on(-0.13, 82), on(-0.23, 86)]; split(m, g, back, 0.042, SK, mix(PEEL, PEELD, 0.35), RIM, C('#3fdcff'), GREYD, n=9)
+    GLOW = (C('#e4ffff'), C('#25c4ee'), C('#063a6e'))
+    fissure(m, g, back, 0.047, SK, mix(PEEL, PEELD, 0.3), mix(RIM, PEEL, 0.25), C('#15122a'), GLOW, n=15, seed=7)
     # ---- sprouts: arms, legs, stalks. Pale things that grew in the dark, violet at the tips
     s = m.group('sprout', voxel=0.0125, tris=950, smooth=2, cavity=0.3)
 
@@ -664,14 +682,14 @@ def mon_hollow_tater(m):
     YOU = V((0, -3.0, 1.55)); AIM = {}; DIR = {}; KIND = {'': (IR, SCL), 'blood': (IR, C('#ecd9c0')), 'milk': ((C('#6d8f98'), C('#93b9c0'), C('#dff6f6')), C('#dcdcd2')), 'shut': (IR, SCL)}
 
     def look(p, r, d, bn, kind='', lid=None, drop=0.3, tilt=0, n=10, bag=None):
-        d = V(d).normalized(); ir, sc_ = KIND[kind]; DIR[bn] = d; eye3(m, p, r, d, bn, ir, sc_, ti=0.72, pupil=0.36 if kind == 'milk' else 0.5, n=n, blood=8 if r > 0.1 else 6 if kind == 'blood' else 0, back=(C('#c98d86'), C('#7d4a66'), C('#2c1a36')), cup=bn[0] == 's' or bn == 'body', few=r < 0.09, ink=C('#5b7f88') if kind == 'milk' else INK, imat='gloss' if kind == 'milk' else LIT)
+        d = V(d).normalized(); ir, sc_ = KIND[kind]; DIR[bn] = d; eye3(m, p, r, d, bn, ir, sc_, ti=0.72, pupil=0.36 if kind == 'milk' else 0.5, n=n, blood=7 if r > 0.1 else 4 if kind == 'blood' else 0, back=(C('#c98d86'), C('#7d4a66'), C('#2c1a36')), cup=bn[0] == 's' or bn == 'body', shut=bn[0] == 'e', few=r < 0.09, ink=C('#5b7f88') if kind == 'milk' else INK, imat='gloss' if kind == 'milk' else LIT)
         if lid:
-            lb = bn if r < 0.1 or bn == 'body' else 'lid' + bn[-1]; drop and lidrim(m, p, r, d, lb, lid, th=0.8, drop=drop, tilt=tilt, mat=SK, wide=0.4 if r > 0.1 else 0.5, n=8 if r > 0.1 else 6); bag and lidrim(m, p, r, d, lb if lb == bn else bn, dark(lid, 0.8), th=0.8, drop=bag, tilt=tilt, low=True, mat=SK, wide=0.3, n=7 if r > 0.1 else 5)
+            lb = bn if r < 0.1 or bn == 'body' else 'lid' + bn[-1]; drop and lidrim(m, p, r, d, lb, lid, th=0.8, drop=drop, tilt=tilt, mat=SK, wide=0.4 if r > 0.1 else 0.5, n=15 if r > 0.1 else 6); bag and lidrim(m, p, r, d, lb if lb == bn else bn, dark(lid, 0.8), th=0.8, drop=bag, tilt=tilt, low=True, mat=SK, wide=0.3, n=12 if r > 0.1 else 5)
     for i, (x, u, h, r, k) in enumerate(E):
         p = c + X * x + U * u + ax * h; d = V((-x * 0.55 + 0.22 * math.sin(i * 2.4), -1, 0.42 + 0.1 * (i % 3))); m.bone('eye%d' % i, p, 'eyes')
         if i < 2:
             m.bone('lid%d' % i, p, 'eye%d' % i)
-        look(p, r, d, 'eye%d' % i, k, C('#94735e') if i in (0, 1, 5) else None, {0: 0.3, 1: 0.12, 5: 0.5}.get(i, 0), -16 if i == 0 else 12, 16 if i < 2 else 9 if r > 0.055 else 8, 0.12 if i in (0, 5) else 0.02 if i == 1 else None)
+        look(p, r, d, 'eye%d' % i, k, C('#94735e') if i in (0, 1, 5) else None, {0: 0.3, 1: 0.12, 5: 0.5}.get(i, 0), -16 if i == 0 else 12, 24 if i < 2 else 10 if i == 2 else 8 if r > 0.055 else 7, 0.12 if i in (0, 5) else 0.02 if i == 1 else None)
         limb(m, g, [c + X * x * 0.45 + U * u * 0.45 - ax * 0.24, c + X * x * 0.8 + U * u * 0.7 + ax * (h * 0.4 - 0.1), p - V(d).normalized() * r * 1.12], [0.032, 0.022, 0.02 + r * 0.1], ['eyes'], [(0, GREYD), (0.5, C('#7d6a86')), (1, C('#c4a3a0'))], SP, n=5, step=0.13, tip=r * 0.66 if i < 2 else None)
     # three that climbed out on stalks
     for k, (p0, p1, p2, p3, r, d) in enumerate(((ROOTS[0], (-0.4, 0.24, 1.33), (-0.43, 0.15, 1.5), (-0.4, 0.05, 1.6), 0.08, (-0.1, -1, 0.1)), (ROOTS[1], (0.13, 0.45, 1.43), (0.17, 0.4, 1.64), (0.13, 0.29, 1.77), 0.068, (0.1, -1, 0.0)), (ROOTS[2], (0.52, 0.15, 1.17), (0.6, 0.08, 1.29), (0.62, -0.02, 1.34), 0.062, (0.35, -1, 0.15)))):
@@ -679,7 +697,7 @@ def mon_hollow_tater(m):
         limb(m, g, [p0, V(p0).lerp(V(p1), 0.5) + (V(p0) - c).normalized() * 0.045, p1, p2, V(p3)], [0.036, 0.031, 0.027, 0.026, 0.03], [nm, nm + 'b'], [(0, C('#7d5a86')), (0.14, C('#a9a070')), (0.4, C('#d9d3a6')), (0.8, C('#d0a99a')), (1, C('#b0737e'))], SP, n=6, step=0.085, root='body', nodes=(0.36, 0.74), node=C('#7a4a63'), hairs=2, hair=C('#cbb98c'), collar=(PEELL, PEEL, dark(PEELD, 0.4)), seed=20 + k, flare=1.8, tip=r * 0.8, soft=0.07)
         look(e, r, d, 'se%d' % k, ('', 'blood', '')[k], C('#b58a72'), (0.26, 0.12, 0.34)[k], 12 - 12 * k, 11)
     for z, d in zip(dimples[:5], ((-1, 0.4, 0.3), (1, 0, -0.1), (0.4, 1, 0.5), (-0.3, 1, 0.4), (-0.5, -0.6, -0.5))):          # and three behind, and some that only sprouted
-        if z is dimples[2] or z is dimples[0] or z is dimples[3]:
+        if z is dimples[0] or z is dimples[3]:
             look(z - V(d).normalized() * 0.012, 0.05, d, 'body', '', PEEL, 0.3, 0, 8, 0.2)
         for j in range(1, 3):
             dn = V(d).normalized(); u_ = (V((0, 0, 1)) - dn * dn.z).normalized(); sd_ = dn.cross(u_) * (1 if j > 1 else -1); z0 = z + u_ * 0.045 + sd_ * 0.025; dd = (dn * 0.7 + u_ + sd_ * 0.6).normalized(); m.cone(z0, z0 + dd * 0.075, 0.018, 0.002, VIO if j > 1 else GRN, 'body', n=4, mat=SP, cap=False)
