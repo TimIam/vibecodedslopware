@@ -672,7 +672,7 @@ def strides(m, clip='move'):
 # Whatever ate the inside left the eyes. A potato husk, scooped out from the top like a baked one, grey within, and the
 # eyes have all moved into the hollow to look at you together. It keeps a tally on its own skin.
 
-@model('mon_hollow_tater', tris=8740, size=1.35)
+@model('mon_hollow_tater', tris=8680, size=1.35)
 def mon_hollow_tater(m):
     b(m)
     SK = 'srfw_stone_smooth'; SP = 'srfw_skin'
@@ -789,7 +789,7 @@ def mon_hollow_tater(m):
         p = c + X * x + U * u + ax * h; d = V((-x * 0.55 + 0.22 * math.sin(i * 2.4), -1, 0.42 + 0.1 * (i % 3))); m.bone('eye%d' % i, p, 'eyes')
         if i < 2:
             m.bone('lid%d' % i, p, 'eye%d' % i)
-        look(p, r, d, 'eye%d' % i, k, C('#94735e') if i in (0, 1, 5) else None, {0: 0.3, 1: 0.12, 5: 0.5}.get(i, 0), -16 if i == 0 else 12, 24 if i < 2 else 12 if i in (2, 5, 6, 7) else 9, 0.12 if i in (0, 5) else 0.02 if i == 1 else None)
+        look(p, r, d, 'eye%d' % i, k, C('#94735e') if i in (0, 1, 5) else None, {0: 0.3, 1: 0.12, 5: 0.5}.get(i, 0), -16 if i == 0 else 12, 24 if i < 2 else 12 if i in (2, 5, 6, 7) else 8, 0.12 if i in (0, 5) else 0.02 if i == 1 else None)
         limb(m, g, [c + X * x * 0.45 + U * u * 0.45 - ax * 0.24, c + X * x * 0.8 + U * u * 0.7 + ax * (h * 0.4 - 0.1), p - V(d).normalized() * r * 1.12], [0.032, 0.022, 0.02 + r * 0.1], ['eyes'], [(0, GREYD), (0.5, C('#7d6a86')), (1, C('#c4a3a0'))], SP, n=5, step=0.13, tip=r * 0.66 if i < 2 else None)
     # three that climbed out on stalks
     for k, (p0, p1, p2, p3, r, d) in enumerate(((ROOTS[0], (-0.4, 0.24, 1.33), (-0.43, 0.15, 1.5), (-0.4, 0.05, 1.6), 0.08, (-0.1, -1, 0.1)), (ROOTS[1], (0.13, 0.45, 1.43), (0.17, 0.4, 1.64), (0.13, 0.29, 1.77), 0.068, (0.1, -1, 0.0)), (ROOTS[2], (0.52, 0.15, 1.17), (0.6, 0.08, 1.29), (0.62, -0.02, 1.34), 0.062, (0.35, -1, 0.15)))):
