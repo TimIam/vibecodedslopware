@@ -209,7 +209,7 @@ export function createRig({ camera, view }) {
     // in the picture, low in it, for the way ahead has to be there too. Not for somebody who looks up on purpose, and not with a
     // crosshair, which has to go on pointing at the enemy
     let open = way(p), want = 0, look = 0, round = 0;
-    if (!go && p > (up3 ? UP : LEVEL) && p < OVER && !rig.shoulder && open * D < Math.min(KEEP, D * 0.9)) { let most = open * D + 0.2; for (let q = p; q < (most < ROOM ? PAST : OVER) && most < KEEP;) { q = Math.min(q < OVER ? OVER : PAST, q + 0.15); const r = way(q) * D; if (r > most) { most = r; want = q - p; } } if (most < (side ? ROOM + 0.3 : ROOM)) { want = 0;
+    if (!go && p > (up3 ? UP : LEVEL) && p < OVER && !rig.shoulder && open * D < Math.min(KEEP, D * 0.9)) { let most = open * D + 0.2; for (let q = p; q < (most < ROOM ? PAST : OVER) && most < KEEP;) { q = Math.min(q < OVER ? OVER : PAST, q + 0.15); const r = Math.min(way(q), way(q - 0.05)) * D;      /* (not a gap it would only just fit) */ if (r > most) { most = r; want = q - p; } } if (most < (side ? ROOM + 0.3 : ROOM)) { want = 0;
       // no room overhead either (under a root, in the last hand of a tunnel): a little round to one side of it then, the nearest that is open. "Forward" stays where it was
       for (let a = 0.25; a < 1.1 && !round; a += 0.25) for (const y of side < 0 ? [-a, a] : [a, -a]) { sx = Math.sin(yaw + y); cz = Math.cos(yaw + y); if (way(Math.max(p, 0.3)) * D > ROOM + 0.3) { round = y; break; } }
     } }
@@ -219,7 +219,7 @@ export function createRig({ camera, view }) {
     if (side) open = way(p);
     if (lift) { look = Math.min(0.3, lift * 0.4); p = Math.min(PAST, p + lift); look = Math.max(look, p - OVER); sp = Math.sin(p); cp = Math.cos(p); open = way(p); }
     open = clamp(open, Math.min(1, 0.55 / D), 1);
-    room = s.snap || !(dt > 0) ? open : room + (open - room) * (1 - Math.exp(-dt * (open < room ? 26 : 3.2)));
+    room = s.snap || !(dt > 0) ? open : room + (open - room) * (1 - Math.exp(-dt * (open < room ? 45 : 3.2)));
     const R = D * room;
     camera.position.set(eyeAt.x + sx * cp * R + ox * room, y0 + sp * R, eyeAt.z + cz * cp * R + oz * room);
     if (sp > 0) { const g = (rig.ground?.(camera.position.x, camera.position.z) || 0) + 0.3; if (camera.position.y < g) camera.position.y = g; }
