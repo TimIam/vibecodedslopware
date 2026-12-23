@@ -31,7 +31,7 @@ def boss_liquidator(m):
     monlib.MATS['liquid'] = (0.16, 0.0)
     LQ, PW, PA, TI = 'liquid', 'srfw_paint_worn', 'srfw_paper', 'srfw_timber'
     d_style(m, {'matte': LQ}, low=0.0, ao=0.5, cool=(0.72, 0.66, 0.98), warm=(1.06, 1.02, 0.98), dirt=C('#1a0a10'))
-    m.voxel = 0.05; m.fuse_share = 5400; m.noise = 0.12; m.floor = {'death'}; m.planted = set()
+    m.voxel = 0.05; m.fuse_share = 4600; m.noise = 0.12; m.floor = {'death'}; m.planted = set()
 
     # ---- bones. The right arm is the one he works with
     SH = {1: V((1.12, 0.1, 2.72)), -1: V((-1.2, 0.1, 2.8))}; EL = {1: V((1.88, 0.22, 1.92)), -1: V((-1.8, 0.2, 1.74))}; HA = {1: V((1.92, -0.66, 1.4)), -1: V((-1.56, -0.98, 1.92))}
@@ -44,7 +44,7 @@ def boss_liquidator(m):
     # ---- the pool: a fat lip that stands proud of the floor, and rings run through it
     m.ell((0, 0.1, 0.0), (1.35, 1.15, 0.1), INK, 'pool')
     R_ = lambda a: 1.74 + .2 * math.sin(3 * a + .6) + .17 * math.sin(5 * a) + .09 * math.sin(8 * a + 1) + .05 * math.sin(13 * a)
-    N_ = 44; RP = [(.55, .07, INK), (.68, .055, INK), (.76, .08, BLD2), (.83, .05, INK), (.92, .1, BLD), (.985, .1, BLD), (1.03, .0, BLD2)]
+    N_ = 44; RP = [(.68, .055, INK), (.76, .08, BLD2), (.83, .05, INK), (.92, .1, BLD), (.985, .1, BLD), (1.03, .0, BLD2)]
     vs = [V((0, .1, .06))]; fs = []; fc = []
     for q_, z, _ in RP:
         vs += [V((math.sin(math.tau * k / N_) * R_(math.tau * k / N_) * q_, .1 - math.cos(math.tau * k / N_) * R_(math.tau * k / N_) * q_, z)) for k in range(N_)]
@@ -72,23 +72,39 @@ def boss_liquidator(m):
     # ---- the hunch, and the two arms: the right one could lift a market hall
     m.ell((0, .22, 2.62), (1.12, .62, .5), INK, 'chest'); m.ell((0, .16, 2.15), (.78, .5, .5), INK, 'chest'); m.ell((0, .3, 2.92), (.62, .5, .34), INK, 'chest'); m.cap((0, .1, 2.8), H(0, .2, -.15), .42, .4, INK, 'head')
     for s, L in ((1, 'L'), (-1, 'R')):
-        k_ = 1.0 if s > 0 else 1.02; m.ell(SH[s] + V((.06 * s, 0, .02)), (.42 * k_ ** .5, .42 * k_ ** .5, .36 * k_ ** .5), INK, 'arm' + L); d2 = (HA[s] - EL[s]).normalized()
-        m.cap(SH[s], EL[s], .32 * k_, .25 * k_, INK, 'arm' + L); m.cap(EL[s], HA[s] - d2 * .26, .25 * k_, .29 * k_, INK, 'fore' + L)
-        for k in range(3):                                                 # drips off the sleeve
-            p = EL[s].lerp(HA[s], .1 + .26 * k) + V((0, 0, -.2 * k_)); l_ = (.5, .78, .4)[k]
-            m.tube([p + V((0, 0, .15)), p, p + V((0, 0, -l_ * .7)), p + V((0, 0, -l_))], [.13, .1, .045, .07], INK if k % 2 else BLD, 'fore' + L, n=7, sub=2)
+        k_ = 1.0 if s > 0 else 1.02; m.ell(SH[s] + V((.06 * s, 0, .02)), (.42 * k_ ** .5, .42 * k_ ** .5, .36 * k_ ** .5), INK, 'arm' + L); 
+        for k in range(3):                                                 # drips off the sleeve. Each hangs by itself: down is down, wherever the arm goes
+            p = EL[s].lerp(HA[s], .12 + .26 * k) + V((0, 0, -.2 * k_)); l_ = (.42, .62, .34)[k]; b = 'dp%s%d' % (L, k); q_ = p + V((0, 0, .16)); m.bone(b, q_, 'fore' + L)
+            m.tube([q_, p, p + V((0, 0, -l_ * .7)), p + V((0, 0, -l_))], [.09, .085, .035, .06], INK if k % 2 else BLD, b, fuse=None, mat=LQ, n=6, sub=2); dangle(m, [b], p + V((0, 0, -l_)), freq=1.8, damp=.3, plumb=20)
 
-    # the working sleeve: gathered at the elbow in three folds, and red coming down it from under the mantle
-    a_, e_, w_ = SH[-1], EL[-1], HA[-1]; u1 = (e_ - a_).normalized(); u2 = (w_ - e_).normalized(); bk = (u1 - u2).normalized(); sd = u1.cross(u2).normalized()
-    for q, (t_, r_) in enumerate(((-.17, .3), (-.03, .335), (.11, .3))):
-        c_ = e_ + (u1 * t_ if t_ < 0 else u2 * t_); ax_ = (u1 + u2 * (q / 1.0)).normalized(); x_ = (bk - ax_ * bk.dot(ax_)).normalized(); y_ = ax_.cross(x_)
-        m.tube([c_ + (x_ * math.cos(rad(h_)) + y_ * math.sin(rad(h_))) * r_ for h_ in (-125, -80, -35, 0, 35, 80, 125)], [.02, .05, .068, .075, .068, .05, .02], (INK2, BLD2, INK2)[q], 'foreR' if q else 'armR', fuse=None, mat=LQ, n=6, sub=1)
-    m.ell(e_ + bk * .17, (.2, .2, .2), INK, 'foreR')
-    for h_, l0, l1, c in ((-70, .1, 1.0, BLD), (-20, .1, .78, BLD3), (35, .1, 1.05, BLD), (95, .1, .7, BLD2)):
-        y_ = u1.cross(bk).normalized(); x_ = y_.cross(u1); o_ = x_ * math.cos(rad(h_)) + y_ * math.sin(rad(h_)); L_ = (e_ - a_).length; m.tube([a_ + u1 * L_ * (l0 + (l1 - l0) * q) + o_ * r_ for q, r_ in ((0, .31), (.4, .3), (.75, .29), (1, .27))], [.1, .07, .05, .075], c, 'armR', fuse=None, mat=LQ, n=6, sub=2)
-    dn_ = V((0, 0, -1)); dn_ = (dn_ - u2 * dn_.dot(u2)).normalized(); ou_ = dn_.cross(u2); ou_ = ou_ if ou_.x < 0 else -ou_          # and running down over the forearm, from the top of it, the way paint would
-    for l_, a0, a1, r0, c in ((.27, -30, 118, .06, BLD), (.42, -55, 72, .045, BLD3), (.55, 10, 142, .052, BLD), (.72, -20, 88, .05, BLD2)):
-        c_ = e_ + u2 * (w_ - e_).length * l_; m.tube([c_ + (ou_ * math.sin(rad(a_2)) - dn_ * math.cos(rad(a_2))) * .262 for a_2 in (a0, a0 + (a1 - a0) * .3, a0 + (a1 - a0) * .55, a0 + (a1 - a0) * .8, a1)], [r0 * 1.5, r0 * 1.25, r0 * .8, r0 * .7, r0 * 1.15], c, 'foreR', fuse=None, mat=LQ, n=6, sub=2)
+    # the sleeves: one skin each from inside the mantle to the cuff, so that they can fold right up. Gathered at the elbow in
+    # ridges, and red has run down them from the shoulder and round the forearm
+    for sd_ in (-1, 1):
+        a_, e_, w_ = SH[sd_], EL[sd_], HA[sd_]; A_n, F_n = ('armL', 'foreL') if sd_ > 0 else ('armR', 'foreR'); u1 = (e_ - a_).normalized(); u2 = (w_ - e_).normalized(); L1_, L2_ = (e_ - a_).length, (w_ - e_).length; bk = (u1 - u2).normalized()
+        P0, P3 = a_ - u1 * .16, w_ - u2 * .16; rb = .42                          # rb: how far from the elbow the bend begins
+        def spine(t):
+            """Where the sleeve runs, t in metres from the elbow (minus: up the arm): straight, a round bend, straight."""
+            if t <= -rb: return e_ + u1 * t, u1
+            if t >= rb: return e_ + u2 * t, u2
+            k = (t + rb) / (2 * rb); A, B, C_ = e_ - u1 * rb, e_, e_ + u2 * rb; return A * (1 - k) ** 2 + B * 2 * k * (1 - k) + C_ * k * k, ((B - A) * (1 - k) + (C_ - B) * k).normalized()
+        T0, T1 = -L1_ - .16, L2_ - .16; TS_ = [T0 + (T1 - T0) * q for q in ((0, .1, .2, .29, .36, .42, .465, .51, .555, .6, .65, .72, .8, .9, 1) if sd_ < 0 else (0, .16, .3, .4, .46, .52, .58, .65, .75, .88, 1))]; NS = 18 if sd_ < 0 else 14; hx = u1.cross(u2).normalized(); vs, fs, vc, wl = [], [], [], []
+        RR_ = lambda t: (.46 - .13 * ease((t - T0) / .8)) if t < -.35 else .33 + .0 * t if t < .3 else .33 - .045 * ease((t - .3) / .5)
+        RUN = [(0, .9, .30), (62, .62, .24), (128, 1.0, .27), (200, .74, .26), (262, .5, .24), (312, 1.1, .22)]      # red: angle, how far down it got (share of the way), half width in radians
+        for i, t in enumerate(TS_):
+            c, d = spine(t); o_ = d.cross(hx).normalized(); o_ = o_ if o_.dot(bk) > 0 or abs(t) > rb else -o_; ne = _g(t, .34)
+            for k in range(NS):
+                a = math.tau * k / NS; out_ = math.cos(a); rg = .034 * ne * math.sin(t * 34 + .9 * out_) * (1 - .35 * out_)      # gathers, deeper on the inside
+                red_ = 0.0
+                for h_, ln, wd in RUN:
+                    e2 = (a - rad(h_ + 26 * math.sin(t * 3 + h_)) + math.pi) % math.tau - math.pi; u_ = (t - T0) / (T1 - T0) / ln; red_ = max(red_, ease(1.35 - abs(e2) / wd) * (1 if u_ < .86 else max(0, 1 - ((u_ - .86) / .14) ** 2)))
+                r_ = RR_(t) * (1 + .05 * ne * out_) + rg + .028 * red_ - (.03 * ne if out_ < -.3 else 0); vs.append(c + (o_ * out_ + hx * math.sin(a)) * r_)
+                base = mix(INK, INK2, max(0, min(1, .5 + rg * 16))); vc.append(list(mix(base, mix(BLD, BLD3, max(0, min(1, .4 + rg * 14 + .4 * max(0, out_)))), min(1, red_ * 1.2)))); w = ease((t + .30) / .60); wl.append({A_n: 1 - w, F_n: w} if .01 < w < .99 else {F_n if w > .5 else A_n: 1.0})
+        for i in range(len(TS_) - 1):
+            for k in range(NS):
+                q = (k + 1) % NS; fs.append([i * NS + k, i * NS + q, (i + 1) * NS + q, (i + 1) * NS + k])
+        if (vs[fs[0][1]] - vs[fs[0][0]]).cross(vs[fs[0][2]] - vs[fs[0][0]]).dot(vs[fs[0][0]] - spine(T0)[0]) < 0:
+            fs = [f[::-1] for f in fs]
+        pc = push(m, vs, fs, INK, A_n, LQ, 180, None, None, wl); pc['vc'] = vc
 
     # ---- front: a red waistcoat, gold buttons, under the mantle
     def cv(a, i):
@@ -100,29 +116,41 @@ def boss_liquidator(m):
     lathe2(m, (0, .11, 0), [(.56, 1.38), (.67, 1.42), (.67, 1.57), (.56, 1.61)], 22, lambda a, i: GLD if abs(a) < 14 else BLD, BLD, 'waist', LQ, sq=.84)     # a sash over the join
 
     # ---- the mantle: it has been poured over him and it has not finished running
-    NM = 72; MR = [(.5, 3.2), (.98, 3.26), (1.42, 3.2), (1.76, 3.0), (1.92, 2.68), (1.93, 2.5)]
+    MP = [(.5, 3.2), (.98, 3.26), (1.42, 3.2), (1.76, 3.0), (1.92, 2.68), (1.93, 2.5), (1.91, 2.32), (1.8, 2.27), (1.7, 2.5)]; MSQ = [.62, .62, .6, .58, .56, .56, .56, .56, .56]
+    def cr1(P_, t):
+        i = max(0, min(len(P_) - 2, int(math.floor(t)))); u = t - i; g = lambda k: P_[max(0, min(len(P_) - 1, k))]; f = lambda a, b, c, d: .5 * (2 * b + (c - a) * u + (2 * a - 5 * b + 4 * c - d) * u * u + (3 * b - a - 3 * c + d) * u ** 3); q = (g(i - 1), g(i), g(i + 1), g(i + 2))
+        return tuple(f(*x) for x in zip(*q)) if isinstance(q[0], tuple) else f(*q)
+    def bkk(a):
+        return 180 - (lambda d: min(d, 360 - d))(math.degrees(a) % 360)
+    wave = lambda a: .5 + .5 * math.cos(9 * a + .9 * math.sin(a))              # 1 on the crest of a fold, 0 in the valley
     def run(a):
         """How far below the shoulder line the mantle has run at angle a from the front."""
-        dg = math.degrees(a) % 360; fr = min(dg, 360 - dg); bk_ = 180 - fr
-        d = (.5 + .5 * math.cos(9 * a + .9 * math.sin(a))) ** 1.7 * (.55 + .4 * math.sin(2.7 * a + 1.4)); return d * (1 - .8 * _g(bk_, 40)) * (1 - .7 * _g(fr, 22)) - .34 * _g(fr, 26) + .02
-    prof = MR + [(1.91, 2.32), (1.8, 2.27), (1.7, 2.5)]
-    def moff(i, a):
-        a = a % math.tau; rp = 1 + .055 * math.cos(9 * a + .9 * math.sin(a)) * min(1, i / 2.5); x_, y_ = math.sin(a), -math.cos(a); r0 = prof[i][0]; d = run(a) if i >= 4 else 0; q = {4: .35, 5: .7}.get(i, 1.0) if i >= 4 else 0
-        lift_ = .1 * abs(x_) ** 3 if 1 < i < 5 else 0; right = .05 * max(0, -x_) if i > 1 else 0                         # heavier over the working arm
-        return V((x_ * r0 * (rp - 1 + right), y_ * r0 * .6 * (rp - 1), lift_ + right * 1.6 - d * q))
-    def mw(i, k):
-        a = math.tau * k / NM; x_ = abs(math.sin(a)); w = .5 * ease((x_ - .55) / .4) * min(1, i / 3); b = 'armL' if math.sin(a) > 0 else 'armR'; return {'chest': 1 - w, b: w} if w > .02 else {'chest': 1}
-    def mcol(a, i):
-        r_ = rad(a % 360); w = .5 + .5 * math.cos(9 * r_ + .9 * math.sin(r_)); return BLD2 if i < 1 else mix(BLD2, BLD, .55) if i < 2 else mix(BLD2, BLD, .3 + .7 * w) if i < 4 else mix(BLD2, BLD3, w) if i < 6 else C('#2c0710')
-    pc = lathe2(m, (0, .16, 0), prof, NM, mcol, BLD, 'chest', LQ, sq=[.62, .62, .6, .58, .56, .56, .56, .56, .56], off=moff, thr=180); pc['w'] = [mw(i, k) for i in range(len(prof)) for k in range(NM)]
-    pc['vc'] = [list(mcol(360 * k / NM, max(0, i - .5))) for i in range(len(prof)) for k in range(NM)]; pc['fc'] = None; pc['f'] = [f[::-1] for f in pc['f']]      # (its profile runs downward)
-
-    # and a second pour on top of the first, black, running down between the red
-    NK = 60; KR = [(.5, 3.3), (1.0, 3.36), (1.36, 3.32), (1.6, 3.2), (1.6, 3.1)]
-    def koff(i, a):
-        a = a % math.tau; x_, y_ = math.sin(a), -math.cos(a); w = (.5 + .5 * math.cos(7 * a + 1.2)) ** 1.5 * (.7 + .3 * math.sin(3 * a + 2)); r0 = KR[i][0]; q = {2: .1, 3: .23, 4: .26}.get(i, 0) * w; right = .05 * max(0, -x_)
-        return V((x_ * r0 * (q + right), y_ * r0 * .61 * q, .1 * abs(x_) ** 3 * (1 if 0 < i else 0) + right * 1.6 - {2: .0, 3: .24, 4: .62}.get(i, 0) * w))
-    pc = lathe2(m, (0, .16, 0), KR, NK, lambda a, i: INK2 if i > 1 else INK, INK, 'chest', LQ, sq=.61, off=koff, thr=180); pc['f'] = [f[::-1] for f in pc['f']]; pc['w'] = [{k__: v__ for k__, v__ in mw(min(3, i), k * NM / NK).items()} for i in range(len(KR)) for k in range(NK)]
+        bk_ = bkk(a); fr = 180 - bk_
+        return wave(a) ** 1.5 * (.55 + .4 * math.sin(2.7 * a + 1.4)) * (1 - .66 * _g(bk_, 46)) * (1 - .7 * _g(fr, 22)) + .1 * wave(a) * _g(bk_, 50) - .34 * _g(fr, 26) + .02
+    def MS(a, t):
+        """The mantle's outside at angle a, t = 0 at the neck, 5 at the hem, 6 under it, 8 inside."""
+        a = a % math.tau; r0, z0 = cr1(MP, t); sq_ = cr1(MSQ, t); x_, y_ = math.sin(a), -math.cos(a); fo = 2 * wave(a) - 1; rp = (.055 + .062 * _g(bkk(a), 62)) * fo * min(1, t / 2.6); right = .05 * max(0, -x_) * ease(t - .4)
+        return V((x_ * r0 * (1 + rp + right), .16 + y_ * r0 * (sq_ + .6 * rp), z0 + .1 * abs(x_) ** 3 * ease(t - .6) * (1 - ease((t - 4) / 1.5)) + right * 1.6 - run(a) * ease((t - 2.6) / 3.4)))
+    def mw(t, a):
+        x_ = abs(math.sin(a)); w = .62 * ease((x_ - .5) / .42) * min(1, t / 3); b = 'armL' if math.sin(a) > 0 else 'armR'; return {'chest': 1 - w, b: w} if w > .02 else {'chest': 1}
+    def poured(NA, rows, colf, lift, bone='chest'):
+        """A skin over the mantle: rows of (t(a), how proud of it), all the way round."""
+        vs, vc, wl = [], [], []
+        for j, (tf, up) in enumerate(rows):
+            for k in range(NA):
+                a = math.tau * k / NA; t = tf(a) if callable(tf) else tf; p = MS(a, t)
+                if up:
+                    n_ = (MS(a + .03, t) - MS(a - .03, t)).cross(MS(a, t + .05) - MS(a, max(0, t - .05))).normalized(); n_ = n_ if n_.dot(p - V((0, .16, 2.4))) > 0 else -n_; p = p + n_ * up
+                vs.append(p); vc.append(list(colf(a, t, j))); wl.append(mw(t, a))
+        fs = [[(j + 1) * NA + k, (j + 1) * NA + (k + 1) % NA, j * NA + (k + 1) % NA, j * NA + k] for j in range(len(rows) - 1) for k in range(NA)]
+        pc = push(m, vs, fs, BLD, bone, LQ, 180, None, None, wl); pc['vc'] = vc; return pc
+    def mcol(a, t, j):
+        w = wave(a); return C('#2c0710') if t > 6.6 else mix(BLD3, C('#ff8a72'), .6) if 5.2 < t < 5.9 else mix(mix(BLD2, C('#3a0710'), .45 * _g(bkk(a), 70)), BLD3 if t > 4 else mix(BLD, BLD3, .35), w ** .8)
+    poured(80, [(t, 0) for t in (1.4, 2.2, 2.8, 3.3, 3.8, 4.4, 5.05, 5.6, 6.1, 7, 8)], mcol, 0)
+    # and a second pour on top of the first, black: it lies over the red with a lip of its own, and its tongues run down the folds
+    def tongue(a):
+        w = ease(.5 + .5 * math.cos(7 * a + 1.2 + .5 * math.sin(2 * a))) * (.56 + .44 * math.sin(3 * a + 2)); return 2.15 + 2.5 * w * (1 - .35 * _g(180 - bkk(a), 40))
+    poured(96, [(0, .06), (lambda a: 1.5, .06), (lambda a: 1.5 + (tongue(a) - 1.5) * .5, .055), (lambda a: 1.5 + (tongue(a) - 1.5) * .86, .055), (lambda a: tongue(a) + .02, .045), (lambda a: tongue(a) + .09, -.02)], lambda a, t, j: INK2 if j >= 3 else INK, 0)
 
     # collar: it stands up behind the wig in two blades, and one of them has got the better of the other
     cg = []
@@ -375,14 +403,14 @@ def boss_liquidator(m):
     for i, (x, y, r) in enumerate(((.62, -1.3, .13), (-.55, -1.35, .09), (1.3, -.2, .1))):
         b = 'bub%d' % i; m.bone(b, (x, y, .03), 'pool'); m.ell((x, y, .05), (r, r, r * .8), BLD if i != 1 else INK2, b, fuse=None, mat=LQ)
     for i in range(2):                                                     # rings of light run out across it
-        b = 'rip%d' % i; m.bone(b, (0, .1, .045), 'pool'); m.torus((0, .1, .06), 1.0, .022, HOT, b, n=32, m=3, mat='glow')
+        b = 'rip%d' % i; m.bone(b, (0, .1, .045), 'pool'); m.torus((0, .1, .06), 1.0, .022, HOT, b, n=26, m=3, mat='glow')
     for i, p in enumerate((HA[-1] + V((-.3, .3, -.4)), HA[1] + V((.1, .3, -.35)), V((1.25, -.45, 2.05)))):
         b = 'dr%d' % i; m.bone(b, p, 'pool'); m.lathe([(0, -.07), (.045, -.03), (.05, .0), (.03, .06), (0, .16)], BLD, b, base=p, n=7, mat=LQ, thr=180)
 
     # ---- the blow: a crown of it where the gavel lands, and a ring that runs out from there
     HIT = V((-.98, -3.0, 0)); m.bone('hitfx', HIT + V((0, 0, .02))); m.bone('shock', HIT + V((0, 0, .03)))
-    for k in range(14):
-        a = math.tau * k / 14; d = V((math.cos(a), math.sin(a), .9 if k % 2 else .5)).normalized(); o = HIT + V((math.cos(a), math.sin(a), 0)) * .5
+    for k in range(12):
+        a = math.tau * k / 12; d = V((math.cos(a), math.sin(a), .9 if k % 2 else .5)).normalized(); o = HIT + V((math.cos(a), math.sin(a), 0)) * .5
         m.lathe([(0, 0), (.09, .2), (.03, .55 + .1 * (k % 3)), (.055, .7 + .1 * (k % 3)), (0, .8 + .1 * (k % 3))], HOT if k % 2 else BLD, 'hitfx', base=o, axis=d, n=5, mat='glow' if k % 2 else LQ, thr=120)
     m.torus(HIT + V((0, 0, .04)), 1.0, .05, HOT, 'shock', n=28, m=4, mat='glow')
 
