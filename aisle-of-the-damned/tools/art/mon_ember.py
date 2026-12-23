@@ -429,6 +429,7 @@ def grip(m, c, ax, wrist, rh, col, bone, side=1, lit=None):
     way and a thumb the other. lit = the colour that catches the top edge of the first finger, from the flame above it."""
     c, ax = V(c), V(ax).normalized(); pd = V(wrist) - c; pd = (pd - ax * pd.dot(ax)).normalized(); sd = ax.cross(pd) * side; at = lambda a, r_, z: c + (pd * math.cos(rad(a)) + sd * math.sin(rad(a))) * r_ + ax * z
     m.ell(at(0, rh + 0.036, -0.002), (0.05, 0.05, 0.076), col, bone, rot=frame_zy(ax, pd).to_4x4(), fuse='glove', mat='hide'); m.ell(at(26, rh + 0.03, -0.004), (0.044, 0.04, 0.07), col, bone, rot=frame_zy(ax, pd).to_4x4(), fuse='glove', mat='hide')
+    w0 = V(wrist); m.cap(w0 + (w0 - at(0, rh + 0.036, 0)).normalized() * 0.05, at(0, rh + 0.03, 0), 0.066, 0.052, col, bone, fuse='glove', mat='hide')          # the wrist: from inside the cuff into the palm
     end = 205 if rh < 0.05 else 128
     for k, z in enumerate((0.05, 0.0, -0.05)):
         w = 0.0265 - 0.002 * abs(k - 1); pc = m.tube([at(38, rh + 0.024, z * 0.92), at(38 + (end - 38) * 0.36, rh + 0.031, z), at(38 + (end - 38) * 0.7, rh + 0.025, z), at(end, rh + 0.014, z * 0.96)], [w, w * 1.04, w, w * 0.8], col, bone, fuse=None, mat='hide', n=7, sub=1)
@@ -564,7 +565,7 @@ def mon_night_crew(m):
         m.bx(Q(0.62, 0.36) + r.u * k, (0.5, 0.25, 0.045), C('#26242c'), 'tanks', rot=(9, 0, 0), mat=LM, bevel=0.012)
     # ---- hands: torch right, mug left
     f = Fr(r.hc[-1], (24, 0, -10)); mc = r.hc[1] + V((0.05, -0.115, 0.02))
-    grip(m, r.hc[-1], f.d(0, 0, 1), r.wr[-1], 0.034, LEA, 'foreR', -1, lit=C('#6fa4ff')); grip(m, mc, V((0, 0, 1)), r.wr[1], 0.076, LEA, 'foreL', 1); m.group('glove', voxel=0.0145, tris=230)
+    grip(m, r.hc[-1], f.d(0, 0, 1), r.wr[-1], 0.034, LEA, 'foreR', -1, lit=C('#6fa4ff')); grip(m, mc, V((0, 0, 1)), r.wr[1], 0.076, LEA, 'foreL', 1); m.group('glove', voxel=0.0145, tris=270)
     for sx in (1, -1):
         m.lathe([(0.098, 0), (0.118, 0.0), (0.142, 0.13), (0.12, 0.14)], LEAD, 'fore' + r.side(sx), base=r.wr[sx] - r.d2[sx] * 0.01, axis=-r.d2[sx], n=12, mat=LM)
     m.tube([f.p(0, 0.01, -0.2), f.p(0, 0, 0.0), f.p(0, 0, 0.3)], [0.03, 0.032, 0.026], C('#2a2a32'), 'foreR', fuse=None, mat=PW, n=8, sub=1)
