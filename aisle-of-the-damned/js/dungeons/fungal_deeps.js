@@ -72,6 +72,8 @@ export default {
     }
     // the halls carry the colour of the room they lead to
     for (const l of floor.lights) if (!l.mine) { let to = floor.rooms[0], d = 1e9; for (const k of floor.links) for (let i = 0; i + 1 < k.pts.length; i++) { const e = segDist(l.x, l.z, k.pts[i], k.pts[i + 1]); if (e < d) { d = e; to = floor.rooms[k.b] || to; } } l.color = hues(to)[l.seed % 3 ? 0 : 1]; l.power = 1.15; l.reach = 8.5; }
+    // the tables put puffballs on the lip of a pit: a bridge stays clear from end to end
+    for (const b of floor.bridges) for (let i = 0; i <= 12; i++) floor.busy.push([b.a[0] + (b.b[0] - b.a[0]) * i / 12, b.a[1] + (b.b[1] - b.a[1]) * i / 12, b.w / 2]);
   },
   props: [
     // one of each room's own big thing first, while there is room for it

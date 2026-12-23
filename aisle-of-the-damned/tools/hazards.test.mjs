@@ -214,9 +214,10 @@ test('the real game: a dash from the skill key is seen and heard, once, on ice, 
     for (const [kind, what] of [['ice', 'dash'], ['embers', 'douse'], ['mud', 'free']]) {
       G.enter('dungeon', { dungeon: D[kind], seed: 3 }); const f = G.floor, h = G.hero, m = G.world.ents.find(e => e.kind === 'monster' && !e.dungeonBoss);
       F.prune(G.world, e => e === h || e === m); m.ai = 'scripted';
-      let v = 0; for (let k = 0; k < f.surf.length; k++) { const q = Math.min(f.surf[k], f.walk[k]); if (q > v) { v = q; h.x = f.ox + (k % f.w) * 0.5; h.z = f.oz + Math.floor(k / f.w) * 0.5; } }
-      let a = 0; const open = (a, d) => Cave.clearLine(f, h.x, h.z, h.x + Math.sin(a) * d, h.z + Math.cos(a) * d, 0.4); while (a < 6.28 && !(open(a, 6) && open(a + Math.PI, 6))) a += 0.1;
-      m.x = h.x + Math.sin(a) * 6; m.z = h.z + Math.cos(a) * 6; h.face = a;
+      let a = 0; const open = (a, d) => Cave.clearLine(f, h.x, h.z, h.x + Math.sin(a) * d, h.z + Math.cos(a) * d, 0.4); 
+      const by = [...f.surf.keys()].map(k => [Math.min(f.surf[k], f.walk[k]), k]).filter(q => q[0] > 0.8).sort((p, q) => q[0] - p[0]);      // the widest patch with 6 m of open ground before and behind
+      for (const [, k] of by) { h.x = f.ox + (k % f.w) * 0.5; h.z = f.oz + Math.floor(k / f.w) * 0.5; for (a = 0; a < 6.28 && !(open(a, 6.6) && open(a + Math.PI, 6)); a += 0.1); if (a < 6.28) break; }
+      m.x = h.x + Math.sin(a) * 6.5; m.z = h.z + Math.cos(a) * 6.5; h.face = a;
       const i = G.abilityList().findIndex(q => q.leapBack || q.dash), ab = G.abilityList()[i]; if (ab.range && ab.range < 6) { m.x = h.x + Math.sin(a) * 2; m.z = h.z + Math.cos(a) * 2; }
       for (let k = 0; k < 70; k++) G.step(1 / 60);
       G.target = m; h.res.cur = h.res.max; h.cooldowns = {}; G.fx.length = 0; const r = G.cast(i); assert.ok(r.ok, `${cls} ${kind}: ${r.reason}`);

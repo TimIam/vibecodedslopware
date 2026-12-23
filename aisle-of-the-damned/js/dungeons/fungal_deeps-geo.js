@@ -178,7 +178,7 @@ export function mound(r) {
   return S;
 }
 /** Pebbles for the edge of standing water. */
-export function pebbles(r) { const S = new Shape(); for (let k = 0; k < 8; k++) S.drop((r() - 0.5) * 1.1, -0.02, (r() - 0.5) * 0.5, 0.035 + r() * r() * 0.13, 0.55 + r() * 0.25, k % 3 ? '#6c7284' : '#9a9cb0', [0, 0, 0], 9, 3); return S; }
+export function pebbles(r) { const S = new Shape(); for (let k = 0; k < 8; k++) S.drop((r() - 0.5) * 1.1, -0.02, (r() - 0.5) * 0.5, 0.035 + r() * r() * 0.13, 0.55 + r() * 0.25, k % 3 ? '#50566a' : '#74788e', [0, 0, 0], 9, 3); return S; }
 /** Coral fungus: a hot little bush of antlers. */
 export function coral(r, deep = null) {
   const S = deep || new Shape(), grow = (p, d, len, R, k) => {

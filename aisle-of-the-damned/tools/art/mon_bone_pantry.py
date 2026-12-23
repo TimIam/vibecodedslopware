@@ -12,6 +12,7 @@ Both are drawn in real metres and written at 1 / m.shrink of that, because their
 """
 import random
 import monlib
+import monlib_d
 from monlib import *
 from monlib_d import *
 from monlib_d import _eul, _sm, fk
@@ -31,11 +32,23 @@ def nz(p, f=1.0, s=0.0):
     return noise.noise(Vector((p.x * f + s, p.y * f - s * 1.3, p.z * f + s * 0.7)))
 
 
-def skin(m, parts, tris, voxel, disp=None, colf=None, mat=SK, ws=3, sm=6, cuts=None, region=None):
+_tone = monlib_d.tone
+
+
+def _tone2(d, col, p, n, occ, edge, mat, z01, wear=1.0, grime=1.0):
+    """The kit's paint, and then the model's own last word on it (m.d['late'])."""
+    c = _tone(d, col, p, n, occ, edge, mat, z01, wear, grime); f = d.get('late'); return f(c, tuple(col), p, n, occ, edge, z01) if f else c
+
+
+monlib_d.tone = _tone2
+
+
+def skin(m, parts, tris, voxel, disp=None, colf=None, mat=SK, ws=3, sm=6, cuts=None, region=None, iso=None):
     """Sculpted flesh or bone. parts() adds organic pieces with fuse='x'; they are melted into one skin, pushed in and out
     by disp(p, n) metres while it is still dense, cut down to tris and painted by colf(p, n, base colour). cuts: planes
     (point, normal, centre, radius) sliced through it; region(p, n, colour) -> (surface, colour) says which cut of meat a
-    face belongs to. Returns (piece, BVH), the BVH to lay seams, twine and stamps on."""
+    face belongs to; iso(p) = 0 is a line cut clean through the faces, so that a border between two regions is a curve and
+    not a saw blade. Returns (piece, BVH), the BVH to lay seams, twine and stamps on."""
     i0 = len(m.pieces); parts(); ps = m.pieces[i0:]; del m.pieces[i0:]
     vs, fs, own = [], [], []
     for i, pc in enumerate(ps):
@@ -72,6 +85,20 @@ def skin(m, parts, tris, voxel, disp=None, colf=None, mat=SK, ws=3, sm=6, cuts=N
             bmesh.ops.bisect_plane(bm, geom=list({*fs_, *(e for x in fs_ for e in x.edges), *(q for x in fs_ for q in x.verts)}), dist=0.012, plane_co=V(co), plane_no=V(no))
         bmesh.ops.triangulate(bm, faces=bm.faces[:]); bm.verts.index_update()
         v = [x.co.copy() for x in bm.verts]; f = [[x.index for x in t.verts] for t in bm.faces]; bm.free()
+    if iso:
+        g = [iso(p) for p in v]; mid = {}; f2 = []
+
+        def at0(a, b):
+            k = (min(a, b), max(a, b))
+            if k not in mid:
+                p, q = (v[k[0]], v[k[1]]); u = min(0.94, max(0.06, g[k[0]] / (g[k[0]] - g[k[1]]))); mid[k] = len(v); v.append(p.lerp(q, u)); g.append(0.0)
+            return mid[k]
+        for t in f:
+            sg = [g[i] > 0 for i in t]
+            if len(set(sg)) == 1 or max(abs(g[i]) for i in t) > 6:
+                f2.append(t); continue
+            o = next(i for i in range(3) if sg.count(sg[i]) == 1); a, b, c = t[o], t[(o + 1) % 3], t[(o + 2) % 3]; ab, ca = at0(a, b), at0(a, c); f2 += [[a, ab, ca], [ab, b, c], [ab, c, ca]]
+        f = f2
     wts, nrm, own_ = [], [], []
     for p in v:
         _, _, i, _ = near.find_nearest(p); pc = ps[own[i]]; own_.append(pc); wts.append({pc['bone']: 1.0})
@@ -200,13 +227,13 @@ def cord(m, pts, r, col, bone, mat, n=4, closed=False, w=None):
     return push(m, vs, fs, col, bone, mat, 180, None, None, wl or None)
 
 
-def tin(m, c, ax, r, h, lab, bone, n=12, band=None, steel=C('#b9bec2'), x=(1, 0, 0), lid=True, sq=1.0):
-    """A tin with its label on: c is the middle of its bottom, ax points at the lid."""
-    dk = dark(steel, 0.55)
+def tin(m, c, ax, r, h, lab, bone, n=12, band=None, steel=C('#79736a'), x=(1, 0, 0), lid=True, sq=1.0, rim=C('#c8c3b6')):
+    """A tin with its label on: c is the middle of its bottom, ax points at the lid. Dull tin, its rims worn bright."""
+    dk = dark(steel, 0.5)
     prof = [(0, 0.03 * r), (r * 0.86, 0.03 * r), (r, 0), (r, 0.07 * h), (r * 0.94, 0.1 * h), (r * 0.94, 0.34 * h), (r * 0.94, 0.62 * h), (r * 0.94, 0.89 * h), (r, 0.92 * h), (r, h)]
-    cols = [dk, steel, steel, steel, lab, band or lab, lab, steel, steel]
+    cols = [dk, steel, mix(steel, rim, 0.4), steel, lab, band or lab, lab, steel, rim]
     if lid:
-        prof += [(r * 0.86, h), (r * 0.84, h - 0.09 * r), (r * 0.55, h - 0.09 * r), (r * 0.5, h - 0.05 * r), (0, h - 0.05 * r)]; cols += [steel, dk, steel, dk, steel]
+        prof += [(r * 0.86, h), (r * 0.84, h - 0.09 * r), (r * 0.55, h - 0.09 * r), (r * 0.5, h - 0.05 * r), (0, h - 0.05 * r)]; cols += [rim, dk, steel, dk, steel]
     return rings(m, c, ax, prof, cols, steel, bone, n=n, mat=PW, x=x, sq=sq, thr=35, cap=False)
 
 
@@ -214,6 +241,11 @@ def ringpull(m, f, s, bone, col=C('#c9ced2')):
     """Lies in the plane of f, facing local -y, its rivet at the origin."""
     m.torus(f.p(0, -0.05 * s, 0.17 * s), 0.13 * s, 0.032 * s, col, bone, rot=f.r((80, 0, 0)), n=10, m=4, mat=FE)
     rbox(m, f.p(0, -0.025 * s, 0), (0.12 * s, 0.05 * s, 0.14 * s), col, bone, rot=f.R, bevel=0.012 * s, mat=FE)
+
+
+def _behind(vs, fs, k):
+    """Does the next face lie in front of this one? (its first corner against the plane of this)"""
+    a, b = fs[k], fs[k + 1]; n = (vs[a[1]] - vs[a[0]]).cross(vs[a[2]] - vs[a[0]]); return n.dot(sum((vs[i] for i in b), Vector()) / len(b) - sum((vs[i] for i in a), Vector()) / len(a))
 
 
 def grid(m, pt, nu, nv, col, bone, mat, th, keep=lambda i, j: True, colf=None, wrap=False, inner=None, w=None, thr=50):
@@ -237,8 +269,7 @@ def grid(m, pt, nu, nv, col, bone, mat, th, keep=lambda i, j: True, colf=None, w
             for (di, dj), (a, b) in {(0, -1): (0, 1), (1, 0): (1, 2), (0, 1): (2, 3), (-1, 0): (3, 0)}.items():
                 if not has(i + di, j + dj):
                     fs.append([q[b], q[a], r[a], r[b]]); fc.append(None); ed.append(True)
-    q = fs[0]; nn = (vs[q[1]] - vs[q[0]]).cross(vs[q[2]] - vs[q[0]])
-    if nn.dot(vs[fs[1][0]] - vs[q[0]]) > 0:                                 # the thickness side must be behind
+    if sum(_behind(vs, fs, k) for k in range(len(fs)) if fc[k] is not None and k + 1 < len(fs)) > 0:      # the thickness side must be behind
         fs = [x[::-1] for x in fs]
     return push(m, vs, fs, col, bone, mat, thr, ed, fc, wl if w else None)
 
@@ -253,15 +284,18 @@ def longbone(m, a, b, r, col, bone, knob=1.7, n=7):
             m.ball(e + s * r * 0.75 * k, r * knob * 0.72, col, bone, mat=BO, sub=1)
 
 
-def grip(m, f, s, r, bone, col, side=1):
-    """A bony fist closed round a bar along f's z: four fingers, a thumb, the back of the hand at +y."""
-    rbox(m, f.p(0, (r + 0.05) * s, 0), (0.17 * s, 0.13 * s, 0.4 * s), col, bone, rot=f.R, bevel=0.045 * s, mat=BO)
+def grip(m, f, s, r, bone, col, side=1, wrist=0.2):
+    """A bony fist closed round a bar along f's z. The forearm comes in along f's y: the back of the hand lies along the
+    outside of the bar (+x * side), four fingers go round the front of it and the thumb closes over them."""
+    o = side * (r + 0.05 * s); m.ball(f.p(0.4 * o, wrist, 0), (0.115 * s, 0.10 * s, 0.13 * s), col, bone, mat=BO, sub=2)
+    vs = lambda y, x0, x1, z: [f.p(x, y, q) for x, q in ((x0, -z), (x1, -z), (x1, z), (x0, z))]
+    q = vs(wrist, -0.1 * o, 0.9 * o, 0.10 * s) + vs(0.03, 0.55 * o, 1.35 * o, 0.19 * s) + vs(-r - 0.03 * s, 0.5 * o, 1.25 * o, 0.2 * s)
+    push(m, q, [x if side > 0 else x[::-1] for x in ([4 * i + k, 4 * i + (k + 1) % 4, 4 * i + 4 + (k + 1) % 4, 4 * i + 4 + k] for i in (0, 1) for k in range(4))] + [([8, 9, 10, 11] if side > 0 else [11, 10, 9, 8])], col, bone, BO, 60)
     for k in range(4):
-        z = (-0.15 + 0.1 * k) * s; R_ = r + 0.045 * s
-        pts = [f.p(side * R_ * math.cos(a), R_ * math.sin(a), z) for a in (rad(80), rad(10), rad(-60), rad(-130), rad(-190))]
-        m.tube(pts, [0.055 * s, 0.05 * s, 0.047 * s, 0.043 * s, 0.03 * s], col, bone, fuse=None, mat=BO, n=5, sub=1)
-        m.ball(pts[1], 0.062 * s, col, bone, mat=BO, sub=1)
-    m.tube([f.p(-side * r * 0.6, r + 0.06 * s, 0.16 * s), f.p(-side * (r + 0.05 * s), 0, 0.22 * s), f.p(-side * 0.02, -(r + 0.05 * s), 0.24 * s)], [0.055 * s, 0.05 * s, 0.035 * s], col, bone, fuse=None, mat=BO, n=5, sub=2)
+        z = (-0.15 + 0.1 * k) * s; R_ = r + 0.05 * s
+        pts = [f.p(side * R_ * math.cos(rad(a)) * q_, R_ * math.sin(rad(a)) * q_, z) for a, q_ in ((-38, 1.12), (-88, 1.06), (-150, 1.05), (-215, 1.0))]
+        m.tube(pts, [0.062 * s, 0.056 * s, 0.05 * s, 0.032 * s], col, bone, fuse=None, mat=BO, n=5, sub=1); m.ball(pts[0], 0.066 * s, col, bone, mat=BO, sub=1); m.ball(pts[1], 0.06 * s, col, bone, mat=BO, sub=1)
+    m.tube([f.p(0.2 * o, wrist * 0.8, 0.12 * s), f.p(-0.9 * o, r * 0.8, 0.23 * s), f.p(-0.95 * o, -r * 0.9, 0.235 * s), f.p(0.1 * o, -r - 0.10 * s, 0.2 * s)], [0.06 * s, 0.056 * s, 0.05 * s, 0.034 * s], col, bone, fuse=None, mat=BO, n=5, sub=2)
 
 
 def steps(m, stride, lift, duty, dur, toe=0.4, roll=34, tilt=16):
@@ -337,22 +371,32 @@ monlib.build = _build
 
 @model('boss_shelf_sentinel', tris=27500, size=4.2)
 def boss_shelf_sentinel(m):
-    BN = C('#e6d6ac'); BNL = C('#f8edcb'); BND = C('#8a6f4c'); STL = C('#b9c0c4'); STLD = C('#6f777e'); IRON = C('#4a4d56'); INK = C('#1d1a22')
+    BN = C('#e6d6ac'); BNL = C('#f8edcb'); BND = C('#8a6f4c'); STL = C('#79736a'); STLD = C('#4b4640'); STLR = C('#cbc6b9'); IRON = C('#38353a'); RUST_ = C('#6e3a1c'); INK = C('#1d1a22')
     RED = C('#c8281f'); REDD = C('#7e1a1c'); CREAM = C('#f0e4c4'); YEL = C('#f0b41c'); GRN = C('#4d9a3e'); TEAL = C('#2a8f98'); ORG = C('#e8741c'); PURP = C('#7a4a9c'); SOCK = C('#15121c')
+    # who may shout: the BRAINS tin, the price gun and the shield's header. The rest of him has been on the shelf for years
+    OLDR = C('#8e2f27'); OLDC = C('#b7a681'); OLDY = C('#a97c24'); OLDG = C('#4d7a45'); CLIP = C('#6b2420'); BRK = C('#a8966f'); TAGC = C('#a4946f')
     SOUL = C('#3fd8ff'); HOT = C('#ff5a24')
     BURN = [(0.0, C('#f6ffff')), (0.24, C('#d8fbff')), (0.44, C('#4fdcff')), (0.68, C('#1590f2')), (0.9, C('#1c3cc4')), (1.1, C('#141f86'))]        # white at the root, deep blue at the tip
     d_style(m, {'matte': BO, 'satin': FE}, low=0.35, ao=0.42)
     m.shrink = 1.5
-    rnd = random.Random(4)
+    rnd = random.Random(4); FOOT = C('#453e36'); TIN = {tuple(c) for c in (STL, STLD, FOOT)}
+
+    def late(c, col, p, n, occ, edge, z01):                                # bare tin: rust in whatever faces down or is hidden, and a worn bright edge
+        if col not in TIN:
+            return c
+        r = _sm(0.18, 0.62, 0.8 * occ + 0.34 * nz(p, 3.1, 8) + 0.22 * nz(p, 9, 2) + 0.30 * _sm(0.2, -0.7, n.z) + 0.30 * _sm(0.28, 0.0, z01)); k = mix(c, [x * (0.55 + 0.6 * max(0, n.z)) for x in RUST_], 0.72 * r)
+        k = [x * (0.62 + 0.38 * _sm(0.0, 0.3, z01)) for x in k]
+        return mix(k, STLR, (0.14 if col == tuple(FOOT) else 0.55) * (1 - 0.8 * r)) if edge else k
+    m.d['late'] = late
 
     # ---- bones
     SH = {1: V((0.96, 0.0, 2.62)), -1: V((-0.96, 0.0, 2.62))}; EL = {1: V((1.52, 0.18, 2.0)), -1: V((-1.56, 0.26, 2.0))}; HA = {1: V((1.36, -0.72, 1.72)), -1: V((-1.44, -0.62, 1.78))}
-    HF = Fr((0, -0.42, 3.12), (-15, 0, 0)); TF = Fr((0, 0.12, 1.74), (5, 0, 0)); MF = Fr(HA[-1], (14, -13, 6)); SF = Fr((1.36, -1.04, 1.66), (-5, 0, 16))
+    HF = Fr((0, -0.38, 3.19), (-13, 0, 0)); TF = Fr((0, 0.12, 1.74), (5, 0, 0)); WR = {s: HA[s] - (HA[s] - EL[s]).normalized() * 0.2 for s in HA}; MF = Fr(HA[-1], (14, -13, 6)); SF = Fr((1.36, -1.04, 1.66), (-5, 0, 16))
     m.bone('body', (0, 0.12, 1.5)); m.bone('chest', (0, 0.12, 1.86), 'body'); m.bone('heart', TF.p(-0.16, -0.12, 0.74), 'chest'); m.bone('back', (0, 0.66, 2.5), 'chest')
     m.bone('head', (0, -0.02, 2.86), 'chest'); m.bone('jaw', HF.p(0, -0.05, -0.18), 'head'); m.bone('eyes', HF.p(0, -0.36, 0.0), 'head'); m.bone('lid', HF.p(0, 0.45, 0.74), 'head')
     [m.bone('fl%d' % k, HF.p(0, 0, 0.58), 'head') for k in range(4)]
     for s, L in ((1, 'L'), (-1, 'R')):
-        m.bone('arm' + L, SH[s], 'chest'); m.bone('fore' + L, EL[s], 'arm' + L); m.bone('hand' + L, HA[s], 'fore' + L)
+        m.bone('arm' + L, SH[s], 'chest'); m.bone('fore' + L, EL[s], 'arm' + L); m.bone('hand' + L, WR[s], 'fore' + L)
         m.bone('leg' + L, (0.35 * s, 0.12, 1.46), 'body'); m.bone('shin' + L, (0.62 * s, -0.14, 0.9), 'leg' + L); m.bone('foot' + L, (0.67 * s, 0.1, 0.3), 'shin' + L)
         plant_ik(m, 'leg' + L, 'shin' + L, 'foot' + L)
     m.bone('mace', HA[-1], 'handR'); m.bone('shield', SF.p(0, 0.1, 0.05), 'handL')
@@ -424,22 +468,22 @@ def boss_shelf_sentinel(m):
     ringpull(m, Fr(LF.p(0, -0.05, 0.62), LF.R), 1.2, 'lid')
 
     # ---- the cuirass: WHOLE KNIGHT, in brine. Something got out, or is still getting out
-    NT, HT = 32, 1.1; rows = [0, 0.05, 0.09, 0.2, 0.33, 0.46, 0.58, 0.68, 0.78, 0.88, 0.98, 1.05, 1.1]
+    REDL = C('#a8261f'); NT, HT = 32, 1.1; rows = [0, 0.05, 0.09, 0.2, 0.33, 0.46, 0.58, 0.68, 0.78, 0.88, 0.98, 1.05, 1.1]
     rad_ = lambda j: 0.70 + (0.035 if j in (0, 1, 11, 12) else 0.012 if j in (7, 9) else 0)
     HC, HW, HH = rad(-14), rad(44), 0.235
     hole = lambda a, z: ((math.atan2(math.sin(a - HC), math.cos(a - HC))) / HW) ** 2 + ((z - 0.755) / HH) ** 2
     tp = lambda a, z, r: TF.p(r * math.sin(a), -0.84 * r * math.cos(a), z)
     grid(m, lambda i, j, o: tp(math.tau * i / NT, rows[j], rad_(j) + o), NT, 12, STL, 'chest', PW, 0.045, wrap=True, inner=C('#3c4048'), keep=lambda i, j: hole(math.tau * (i + 0.5) / NT, (rows[j] + rows[j + 1]) / 2) > 1,
-         colf=lambda i, j: (CREAM if j == 2 or j == 6 else RED) if 2 <= j <= 6 else (RED if 7 <= j <= 9 and abs(math.atan2(math.sin(math.tau * (i + 0.5) / NT), math.cos(math.tau * (i + 0.5) / NT))) > rad(80) else STL))
+         colf=lambda i, j: (OLDC if j == 5 else REDL) if 2 <= j <= 5 else (REDL if 6 <= j <= 9 and abs(math.atan2(math.sin(math.tau * (i + 0.5) / NT), math.cos(math.tau * (i + 0.5) / NT))) > rad(80) else STL))
     tb = lambda v: Vector((math.sin(v.x / 0.7) * (0.7 - v.y), -0.84 * math.cos(v.x / 0.7) * (0.7 - v.y), v.z))
-    txt(m, Fr(TF.p(0, 0, 0.225), TF.R), 'KNIGHT', 0.235, CREAM, 'chest', mat=PW, th=0.046, w=1.15, lift=0.014, fn=tb)
-    txt(m, Fr(TF.p(0, 0, 0.108), TF.R), 'WHOLE, IN BRINE', 0.075, REDD, 'chest', mat=PW, th=0.016, w=0.95, lift=0.014, fn=tb)
-    bk = Fr(TF.p(0, 0, 0), TF.r((0, 0, 180))); txt(m, Fr(bk.p(0, 0, 0.73), bk.R), 'BEST BEFORE', 0.1, CREAM, 'chest', mat=PW, th=0.02, w=0.66, lift=0.016, fn=tb); txt(m, Fr(bk.p(0, 0, 0.28), bk.R), 'NEVER', 0.2, CREAM, 'chest', mat=PW, th=0.036, w=0.62, lift=0.016, fn=tb)
-    rings(m, TF.p(0, 0, 1.06), TF.d(0, 0, 1), [(0.7, 0), (0.68, 0.03), (0.4, 0.02), (0.36, 0.07), (0.2, 0.07)], [STLD, STL, STLD, STL], STL, 'chest', n=22, mat=FE, sq=0.84)
+    txt(m, Fr(TF.p(0, 0, 0.115), TF.R), 'KNIGHT', 0.225, CREAM, 'chest', mat=PW, th=0.046, w=1.15, lift=0.014, fn=tb)
+    txt(m, Fr(TF.p(0, 0, 0.40), TF.R), 'IN BRINE', 0.07, OLDC, 'chest', mat=PW, th=0.015, w=0.5, lift=0.014, fn=tb)
+    bk = Fr(TF.p(0, 0, 0), TF.r((0, 0, 180))); txt(m, Fr(bk.p(0, 0, 0.73), bk.R), 'BEST BEFORE', 0.1, CREAM, 'chest', mat=PW, th=0.02, w=0.66, lift=0.016, fn=tb); txt(m, Fr(bk.p(0, 0, 0.19), bk.R), 'NEVER', 0.22, CREAM, 'chest', mat=PW, th=0.036, w=0.62, lift=0.016, fn=tb)
+    q0 = len(m.pieces); rings(m, TF.p(0, 0, 1.06), TF.d(0, 0, 1), [(0.7, 0), (0.70, 0.03), (0.65, 0.03), (0.4, 0.02), (0.36, 0.07), (0.2, 0.07)], [STLD, STLR, STL, STLD, STL], STL, 'chest', n=24, mat=FE, sq=0.84); spill(m.pieces[q0:], TF.p(-0.17, -0.62, 1.08), 0.72, C('#2fc6ee'), 0.85)
     for k in range(15):                                                    # torn tin, bent outwards
-        q = math.tau * k / 15; a = HC + HW * math.cos(q); z = 0.755 + HH * math.sin(q); q1 = math.tau * (k - 0.52) / 15; q2 = math.tau * (k + 0.52) / 15; L = 0.24 + 0.1 * (k % 3)
+        q = math.tau * k / 15; a = HC + HW * math.cos(q); z = 0.755 + HH * math.sin(q); q1 = math.tau * (k - 0.52) / 15; q2 = math.tau * (k + 0.52) / 15; L = (0.24 + 0.1 * (k % 3)) if math.sin(q) > -0.25 else 0.07
         e = lambda w, r, g=1.0: tp(HC + HW * g * math.cos(w), 0.755 + HH * g * math.sin(w), r)
-        m.fin([e(q1, 0.70, 1.02), e(q2, 0.70, 1.02), e(q, 0.70 + L * 0.8, 1.0 + L * 0.9)], 0.022, light(STL, 0.25), 'chest', mat=FE)
+        m.fin([e(q1, 0.70, 1.02), e(q2, 0.70, 1.02), e(q, 0.70 + L * 0.8, 1.0 + L * 0.9)], 0.022, mix(STL, STLR, 0.45), 'chest', mat=FE)
     HT_ = TF.p(-0.15, -0.16, 0.74); lit(m.ball(HT_, (0.21, 0.17, 0.235), SOUL, 'heart', mat='glow', sub=3), lambda p: ramp(BURN, 0.95 * (1 - max(0.0, (p - HT_).normalized().dot(V((-0.18, -0.96, 0.22)).normalized()))) + 0.55 * abs(nz(p, 6.5, 9)) + 0.03))
     q0 = len(m.pieces)
     for k in range(3):                                                    # his ribs, and what burns behind them
@@ -452,12 +496,12 @@ def boss_shelf_sentinel(m):
         rings(m, V((0, 0.16, 1.44 + 0.115 * k)), Z, [(0.09, -0.05), (0.15, -0.02), (0.15, 0.03), (0.09, 0.06)], None, BN, 'body', n=8, mat=BO)
     for s in (1, -1):
         m.tube([(0.03 * s, 0.24, 1.5), (0.26 * s, 0.26, 1.64), (0.4 * s, 0.06, 1.56), (0.27 * s, -0.12, 1.38), (0, -0.16, 1.34)], [0.09, 0.1, 0.1, 0.09, 0.08], BN, 'body', fuse=None, mat=BO, n=7, sub=3)
-    rings(m, (0, 0.1, 1.6), Z, [(0.6, 0), (0.66, 0.02), (0.66, 0.13), (0.6, 0.15)], [IRON, RED, IRON], RED, 'body', n=20, mat=PW, sq=0.8, cap=False)
+    rings(m, (0, 0.1, 1.6), Z, [(0.6, 0), (0.66, 0.02), (0.66, 0.13), (0.6, 0.15)], [STLD, CLIP, STLD], CLIP, 'body', n=20, mat=PW, sq=0.8, cap=False)
     for k, a in enumerate((-58, -30, 0, 30, 58, 105, 150, 180, 210, 255)):
         q = rad(a); o = V((0.665 * math.sin(q), 0.1 - 0.535 * math.cos(q), 1.62)); f = Fr(o, (-7, 0, a)); b = 'tas%d' % k; m.bone(b, o, 'body')
         L = (0.52, 0.6, 0.68, 0.6, 0.52, 0.56, 0.6, 0.64, 0.6, 0.56)[k]; w = 0.15
-        plate(m, f, [(-w, 0), (-w, -L * 0.86), (-w * 0.5, -L), (w * 0.5, -L), (w, -L * 0.86), (w, 0)], 0.045, (STL, CREAM)[k % 2], b, 0.014, mat=PW)
-        plate(m, Fr(f.p(0, -0.045, -L * 0.5), f.R), [(-0.115, -0.09), (0.115, -0.09), (0.115, 0.09), (-0.115, 0.09)], 0.016, YEL if k % 3 == 1 else CREAM, b, 0.004, mat=PA)
+        plate(m, f, [(-w, 0), (-w, -L * 0.86), (-w * 0.5, -L), (w * 0.5, -L), (w, -L * 0.86), (w, 0)], 0.045, (STL, BRK)[k % 2], b, 0.014, mat=PW)
+        plate(m, Fr(f.p(0, -0.045, -L * 0.5), f.R), [(-0.115, -0.09), (0.115, -0.09), (0.115, 0.09), (-0.115, 0.09)], 0.016, YEL if k == 1 else TAGC, b, 0.004, mat=PA)
         txt(m, Fr(f.p(0, -0.062, -L * 0.5 - 0.055), f.R), ('$9', '$4', '$1')[k % 3], 0.11, REDD, b, mat=PA, lift=0.008, w=0.18, th=0.022)
         dangle(m, [b], f.p(0, 0, -L), freq=1.5, damp=0.2, hang=0.5, lim=38, hinge=f.d(1, 0, 0))
 
@@ -467,29 +511,29 @@ def boss_shelf_sentinel(m):
         longbone(m, hp_, kn, 0.10, BN, 'leg' + L)
         for dx in (0.06, -0.05):
             m.tube([kn + V((dx, 0.03, 0)), kn.lerp(an, 0.5) + V((dx * 1.2, 0.05, 0)), an + V((dx, 0, 0))], [0.085, 0.06, 0.08], BN, 'shin' + L, fuse=None, mat=BO, n=6, sub=2)
-        d = (an - kn).normalized(); tin(m, kn + d * 0.60, -d, 0.265, 0.50, TEAL if s > 0 else ORG, 'shin' + L, n=16, band=CREAM)
-        ka = V((0.14 * s, -1, 0.28)).normalized(); pc = tin(m, kn + V((0, -0.02, 0.02)), ka, 0.245, 0.20, RED, 'shin' + L, n=18, band=RED)      # the knee: a catering tin that has been knelt on
+        d = (an - kn).normalized(); tin(m, kn + d * 0.60, -d, 0.265, 0.50, OLDR if s > 0 else OLDC, 'shin' + L, n=16, band=OLDC if s > 0 else OLDR)
+        ka = V((0.14 * s, -1, 0.28)).normalized(); pc = tin(m, kn + V((0, -0.02, 0.02)), ka, 0.245, 0.20, CLIP, 'shin' + L, n=18, band=CLIP)      # the knee: a catering tin that has been knelt on
         hit_ = kn + ka * 0.22 + V((-0.08 * s, 0, 0.10))
         for i, p in enumerate(pc['v']):
             pc['v'][i] = p - ka * 0.085 * max(0, 1 - ((p - hit_) / 0.17).length ** 2) - (p - kn - ka * (p - kn).dot(ka)) * 0.16 * max(0, 1 - ((p - hit_) / 0.26).length)
-        th = (kn - hp_).normalized(); tin(m, hp_ + th * 0.45, -th, 0.235, 0.32, STL, 'leg' + L, n=13, band=YEL)
+        th = (kn - hp_).normalized(); tin(m, hp_ + th * 0.45, -th, 0.235, 0.32, STL, 'leg' + L, n=13, band=OLDR)
         b = 'foot' + L; F = Fr((an.x + 0.03 * s, an.y - 0.15, 0), (0, 0, 12 * s))
-        rbox(m, F.p(0, 0, 0.155), (0.56, 1.04, 0.29), STL, b, rot=F.R, bevel=0.115, mat=FE, seg=0.3); rbox(m, F.p(0, 0.02, 0.155), (0.578, 0.84, 0.15), YEL if s > 0 else GRN, b, rot=F.R, bevel=0.06, mat=PW)
-        rbox(m, F.p(0, 0, 0.024), (0.63, 1.11, 0.06), STLD, b, rot=F.R, bevel=0.026, mat=FE)
-        rings(m, F.p(-0.28, -0.12, 0.375), F.d(1, 0, 0), [(0.0, 0), (0.11, 0), (0.11, 0.56), (0.0, 0.56)], None, STL, b, n=10, mat=FE)
+        rbox(m, F.p(0, 0, 0.155), (0.56, 1.04, 0.29), FOOT, b, rot=F.R, bevel=0.115, mat=PW, seg=0.3, wear=0.1); rbox(m, F.p(0, 0.02, 0.155), (0.578, 0.84, 0.15), OLDR, b, rot=F.R, bevel=0.06, mat=PW)
+        rbox(m, F.p(0, 0, 0.024), (0.63, 1.11, 0.06), FOOT, b, rot=F.R, bevel=0.026, mat=FE)
+        rings(m, F.p(-0.28, -0.12, 0.375), F.d(1, 0, 0), [(0.0, 0), (0.11, 0), (0.11, 0.56), (0.0, 0.56)], None, STLD, b, n=10, mat=FE)
         m.cyl(F.p(0.28, -0.12, 0.375), F.p(0.42, -0.12, 0.375), 0.026, STLD, b, n=5, mat=FE); m.torus(F.p(0.49, -0.12, 0.375), 0.066, 0.021, STLD, b, rot=F.r((90, 0, 0)), n=8, m=4, mat=FE)
         for k in range(4):
-            m.tube([F.p(-0.176 + 0.117 * k, -0.17, 0.28), F.p(-0.18 + 0.12 * k, -0.41, 0.37), F.p(-0.187 + 0.124 * k, -0.63 + 0.035 * k, 0.17)], [0.055, 0.06, 0.042], BNL, b, fuse=None, mat=BO, n=5, sub=2)
+            m.tube([F.p(-0.176 + 0.117 * k, -0.17, 0.28), F.p(-0.18 + 0.12 * k, -0.41, 0.37), F.p(-0.187 + 0.124 * k, -0.63 + 0.035 * k, 0.17)], [0.055, 0.06, 0.042], mix(BN, BND, 0.35), b, fuse=None, mat=BO, n=5, sub=2)
 
     # ---- arms, tins for pauldrons and vambraces
     for s, L in ((1, 'L'), (-1, 'R')):
         S0, E0, H0_ = SH[s], EL[s], HA[s]; longbone(m, S0, E0, 0.085, BN, 'arm' + L); d2 = (H0_ - E0).normalized()
         for dz in (0.05, -0.05):
-            m.tube([E0 + V((0, 0, dz)), E0.lerp(H0_, 0.5) + V((0, 0, dz * 1.4)), H0_ + V((0, 0, dz * 0.8)) - d2 * 0.05], [0.07, 0.048, 0.06], BN, 'fore' + L, fuse=None, mat=BO, n=6, sub=2)
-        tin(m, E0 + d2 * 0.66, -d2, 0.2, 0.44, RED if s < 0 else PURP, 'fore' + L, n=13, band=CREAM)
+            m.tube([E0 + V((0, 0, dz)), E0.lerp(H0_, 0.5) + V((0, 0, dz * 1.4)), WR[s] + V((0, 0, dz * 0.8))], [0.07, 0.048, 0.06], BN, 'fore' + L, fuse=None, mat=BO, n=6, sub=2)
+        tin(m, E0 + d2 * 0.66, -d2, 0.2, 0.44, OLDR if s < 0 else OLDC, 'fore' + L, n=13, band=OLDC if s < 0 else OLDR)
         ax = V((0.80 * s, -0.12, 0.58)).normalized(); P0 = S0 - ax * 0.2 + V((0.02 * s, 0, 0.06))
-        tin(m, P0, ax, 0.45, 0.52, GRN if s > 0 else YEL, 'arm' + L, n=18, band=CREAM)
-        ringpull(m, Fr(P0 + ax * 0.5, basis(V((0, -0.9, 0.6)).normalized(), V((0, 0, 1)).cross(ax))), 1.0, 'arm' + L)
+        tin(m, P0, ax, 0.45, 0.52, OLDG if s > 0 else OLDY, 'arm' + L, n=18, band=OLDC)
+        ringpull(m, Fr(P0 + ax * 0.5, basis(V((0, -0.9, 0.6)).normalized(), V((0, 0, 1)).cross(ax))), 1.0, 'arm' + L, STLR)
         if True:                                                           # PEAS and CORN, round the front of each
             B = basis(ax, ax.cross(V((0, -0.75, 0.66)))); word = 'PEAS' if s > 0 else 'CORN'
             fn = lambda v, B=B, P0=P0: P0 + B @ Vector((math.sin(v.x / 0.43) * (0.43 - v.y), -math.cos(v.x / 0.43) * (0.43 - v.y), v.z)) if True else v
@@ -499,25 +543,24 @@ def boss_shelf_sentinel(m):
 
     # ---- uprights on its back, brackets out like stripped wings, a few tins that never fell off
     for s in (1, -1):
-        rbox(m, (0.43 * s, 0.70, 2.62), (0.11, 0.1, 1.9), CREAM, 'back', rot=(-8, 0, 0), bevel=0.016, mat=PW, seg=0.5)
+        rbox(m, (0.43 * s, 0.70, 2.62), (0.11, 0.1, 1.9), BRK, 'back', rot=(-8, 0, 0), bevel=0.016, mat=PW, seg=0.5)
         for k in range(7):
             m.box((0.43 * s, 0.75 - 0.14 * (1.95 + 0.22 * k - 2.62) * -1, 1.95 + 0.22 * k), (0.045, 0.1, 0.1), INK, 'back', rot=(-8, 0, 0), mat=PW)
         for z, th, sc in ((2.35, 12, 1.0), (2.95, 34, 1.12), (3.42, 58, 0.92)):
             b = 'br%d%s' % (int(z * 10) % 7, 'L' if s > 0 else 'R'); o = V((0.49 * s, 0.71 + 0.14 * (z - 2.62), z)); m.bone(b, o, 'back')
-            sculta(m, 'sentinel_bracket', Fr(o, (-6, -th * s, 0)), b, {'arm': CREAM, 'lip': RED}, PW, scale=(sc, 1.5, sc), flip=s < 0, ew=0.016)
+            sculta(m, 'sentinel_bracket', Fr(o, (-6, -th * s, 0)), b, {'arm': BRK, 'lip': CLIP}, PW, scale=(sc, 1.5, sc), flip=s < 0, ew=0.016)
         o = V((0.49 * s, 0.71, 2.35)); a = rad(12); d = V((math.cos(a) * s, 0, math.sin(a))); u = V((-math.sin(a) * s, 0, math.cos(a)))
-        tin(m, o + d * 0.72 + u * 0.1, u, 0.17, 0.4, (TEAL if s > 0 else ORG), 'br%d%s' % (23 % 7, 'L' if s > 0 else 'R'), n=11, band=YEL)
+        tin(m, o + d * 0.72 + u * 0.1, u, 0.17, 0.4, (OLDC if s > 0 else OLDR), 'br%d%s' % (23 % 7, 'L' if s > 0 else 'R'), n=11, band=(OLDR if s > 0 else OLDC))
 
     # ---- the mace: a price gun on a length of shelf upright
     mb = lambda c, sz, col, mat=PW, rot=(0, 0, 0), bv=0.02: rbox(m, MF.p(*c), sz, col, 'mace', rot=MF.r(rot), bevel=bv, mat=mat)
     rbox(m, MF.p(0, 0, 0.36), (0.12, 0.14, 1.9), STL, 'mace', rot=MF.R, bevel=0.02, mat=FE, seg=0.5)
-    for k in range(7):
-        for sy in (1, -1):
-            mb((0, 0.068 * sy, -0.42 + 0.22 * k + (0.3 if k > 1 else 0)), (0.045, 0.012, 0.11), INK, FE, bv=0.003)
+    for sy in (0, 180):
+        flat(m, Fr(MF.o, MF.r((0, 0, sy))), [[(-0.024, z - 0.056), (0.024, z - 0.056), (0.024, z + 0.056), (-0.024, z + 0.056)] for z in [-0.42 + 0.22 * k + (0.3 if k > 1 else 0) for k in range(7)]], INK, 'mace', FE, 0.074)
     tin(m, MF.p(0, 0, -0.66), MF.d(0, 0, 1), 0.13, 0.22, RED, 'mace', n=10); GF = Fr(MF.p(0, -0.05, 1.28), MF.r((4, 0, 0)))
     sculta(m, 'sentinel_gun', GF, 'mace', {'body': YEL, 'nose': INK, 'reel': CREAM, 'hub': RED, 'collar': STL, 'trigger': RED}, PW, scale=1.18, ew=0.03, mats={'collar': FE, 'reel': PA})
     df = Fr(GF.p(0, -0.29, 0.575), GF.r((0, 0, 0)) @ _align_disp()); plate(m, df, [(-0.17, -0.2), (0.17, -0.2), (0.17, 0.2), (-0.17, 0.2)], 0.02, INK, 'mace', 0.006, mat=PW)
-    q0 = len(m.pieces); txt(m, Fr(df.p(0, -0.02, -0.11), df.R), '$99', 0.24, HOT, 'mace', mat='glow', lift=0.014, w=0.31, th=0.036); [lit(pc, HOT) for pc in m.pieces[q0:]]
+    q0 = len(m.pieces); txt(m, Fr(df.p(0, -0.02, -0.11), df.R), '$9', 0.27, HOT, 'mace', mat='glow', lift=0.014, w=0.26, th=0.032); [lit(pc, HOT) for pc in m.pieces[q0:]]
     for s in (1, -1):                                                      # flanges: it is still a mace
         sd = Fr(GF.p(0.25 * s, -0.2, 0.36), GF.r((0, 0, 90 * s)))
         txt(m, Fr(GF.p(0.25 * s, 0.1, 0.18), GF.r((0, 0, 90 * s))), 'SAVE!', 0.2, REDD, 'mace', mat=PW, lift=0.01, w=0.56, th=0.04)
@@ -529,24 +572,21 @@ def boss_shelf_sentinel(m):
         plate(m, f, [(-0.13, -d.length * 0.96), (0.13, -d.length * 0.96), (0.13, 0), (-0.13, 0)], 0.014, YEL if k % 2 else CREAM, b, 0.004, mat=PA)
         txt(m, Fr(f.p(0, -0.014, -d.length * 0.72), f.R), '$9', 0.12, REDD, b, mat=PA, lift=0.008, th=0.024)
     dangle(m, ['lb0', 'lb1', 'lb2', 'lb3'], tl[4], freq=1.5, damp=0.5, hang=1.0, floor=0.04, lim=80)
-    grip(m, Fr(HA[-1], MF.r((0, 0, 180))), 1.0, 0.09, 'handR', BN, -1)
+    grip(m, Fr(HA[-1], basis(MF.d(0, 0, 1), MF.d(1, 0, 0))), 1.05, 0.075, 'handR', BN, -1)
     m.bone('hitfx', GF.p(0, -0.6, 0.55), 'mace')
     for k in range(12):
         a = math.tau * k / 12; d = GF.d(math.cos(a), -0.35, math.sin(a)).normalized(); lit(m.lathe([(0, 0), (0.07, 0.16), (0, 0.55 + 0.2 * (k % 3))], HOT, 'hitfx', base=GF.p(0, -0.6, 0.55) + d * 0.35, axis=d, n=4, mat='glow'), lambda p: ramp([(0.0, C('#fff2c0')), (0.35, C('#ffa21e')), (1.0, C('#ee3a10'))], ((p - GF.p(0, -0.6, 0.55)).length - 0.35) / 0.7))
 
     # ---- the shield: one bay of shelving, stocked
     sb = lambda c, sz, col, mat=PW, rot=(0, 0, 0), bv=0.02, seg=None, bn='shield': rbox(m, SF.p(*c), sz, col, bn, rot=SF.r(rot), bevel=bv, mat=mat, seg=seg)
-    sb((0, 0, 0), (1.5, 0.06, 2.3), CREAM, seg=0.5)
-    for i in range(6):
-        for j in range(8):
-            if (i + j) % 2 == 0:
-                sb((-0.6 + 0.24 * i, 0.035, -0.95 + 0.27 * j), (0.05, 0.012, 0.05), INK, bv=0.003)
+    sb((0, 0, 0), (1.5, 0.06, 2.3), BRK, seg=0.5)
+    BF = Fr(SF.p(0, 0.031, 0), SF.r((0, 0, 180))); flat(m, BF, [[(x - 0.027, z - 0.027), (x + 0.027, z - 0.027), (x + 0.027, z + 0.027), (x - 0.027, z + 0.027)] for i in range(6) for j in range(8) if (i + j) % 2 == 0 for x, z in [(-0.6 + 0.24 * i, -0.95 + 0.27 * j)]], INK, 'shield', PW, 0.004)
     for s in (1, -1):
         sb((0.78 * s, -0.03, 0.02), (0.12, 0.18, 2.44), STL, FE, bv=0.025, seg=0.6)
         sb((0.5 * s, 0.08, 0), (0.09, 0.08, 1.9), IRON, FE)
         m.cone(SF.p(0.78 * s, -0.03, 1.24), SF.p(0.80 * s, -0.03, 1.55), 0.085, 0.0, STL, 'shield', n=4, mat=FE)
     sb((0, 0.16, 0.05), (0.09, 0.09, 0.5), IRON, FE); sb((0, 0.1, 0.3), (0.6, 0.12, 0.07), IRON, FE); sb((0, 0.1, -0.2), (0.6, 0.12, 0.07), IRON, FE)
-    grip(m, Fr(HA[1], SF.R), 0.9, 0.06, 'handL', BN, 1)
+    grip(m, Fr(HA[1], SF.R), 0.95, 0.06, 'handL', BN, 1)
     hd = Fr(SF.p(0, -0.05, 1.05), SF.r((0, 0, 0))); plate(m, hd, [(-0.72, 0), (0.72, 0), (0.72, 0.24), (0.4, 0.4), (-0.4, 0.4), (-0.72, 0.24)], 0.08, RED, 'shield', 0.02, mat=PW); txt(m, Fr(hd.p(0, -0.08, 0.09), hd.R), 'NOT FOR SALE', 0.17, CREAM, 'shield', mat=PW, lift=0.03, w=1.06, th=0.03)
     cans = [[(RED, CREAM, 0.17, 0.44), (GRN, YEL, 0.15, 0.36), (GRN, YEL, 0.15, 0.36), (ORG, CREAM, 0.17, 0.44)],
             [(TEAL, CREAM, 0.16, 0.42), (YEL, REDD, 0.17, 0.32), None, (PURP, YEL, 0.16, 0.42)],
@@ -554,16 +594,16 @@ def boss_shelf_sentinel(m):
     loose = []
     for j in range(3):
         z = -1.05 + 0.7 * j; b = 'row%d' % j; m.bone(b, SF.p(0, -0.2, z), 'shield')
-        sb((0, -0.2, z), (1.46, 0.42, 0.05), STL, FE, bv=0.012); sb((0, -0.42, z), (1.5, 0.04, 0.15), RED, bv=0.012)
+        sb((0, -0.2, z), (1.46, 0.42, 0.05), STL, FE, bv=0.012); sb((0, -0.42, z), (1.5, 0.04, 0.15), C('#8f221d'), bv=0.012)
         for k in range(4):
-            sb((-0.54 + 0.36 * k, -0.445, z), (0.22, 0.014, 0.105), YEL if (k + j) % 3 == 0 else CREAM, PA, bv=0.003)
+            sb((-0.54 + 0.36 * k, -0.445, z), (0.22, 0.014, 0.105), mix(TAGC, CREAM, 0.2 * j), PA, bv=0.003)
             txt(m, Fr(SF.p(-0.54 + 0.36 * k, -0.452, z - 0.035), SF.R), ('$9', '$4', '$1', '$5')[(k + j) % 4], 0.07, REDD, 'shield', mat=PA, lift=0.004, w=0.15, th=0.015)
-            q = cans[j][k]
+            q = cans[j][k]; gl = (0.42, 0.66, 0.92)[j]                      # nobody has faced the bottom shelf in years
             if q:
                 bn = b
                 if (j, k) in ((2, 0), (2, 2), (1, 1), (0, 3), (2, 3)):
                     bn = 'can%d' % len(loose); m.bone(bn, SF.p(-0.54 + 0.36 * k, -0.24, z + 0.03 + q[3] / 2), b); loose.append(bn)
-                tin(m, SF.p(-0.54 + 0.36 * k, -0.24 + 0.02 * ((k + j) % 2), z + 0.03), SF.d(0, 0, 1), q[2], q[3], q[0], bn, n=11, band=q[1], x=SF.d(1, 0, 0))
+                tin(m, SF.p(-0.54 + 0.36 * k, -0.24 + 0.02 * ((k + j) % 2), z + 0.03), SF.d(0, 0, 1), q[2], q[3], dark(q[0], gl), bn, n=11, band=dark(q[1], gl), x=SF.d(1, 0, 0), steel=dark(C('#8d877c'), gl), rim=dark(STLR, 0.25 + 0.75 * gl))
         if j == 1:                                                         # last week's hero, facing front
             c = SF.p(0.18, -0.26, z + 0.2); m.ball(c, (0.15, 0.15, 0.14), BNL, b, mat=BO, sub=2); rbox(m, c + SF.d(0, -0.07, -0.13), (0.15, 0.14, 0.09), BNL, b, rot=SF.R, bevel=0.03, mat=BO)
             for s in (1, -1):
@@ -598,13 +638,32 @@ def boss_shelf_sentinel(m):
                       'armR': P(rot=(4 + 11 * sn(t, 0.3), 16, 0)), 'foreR': P(rot=(-14 + 5 * sn(t, 0.35), 0, 0)), 'handR': P(rot=(-34 - 6 * sn(t, 0.4), -34, 0)), 'armL': P(rot=(-5 + 7 * sn(t, 0.8), 0, 0)), 'handL': P(rot=(3 * sn(2 * t, 0.4), 0, 0))})
     m.clip('move', RUN, move, True)
 
-    def attack(t):
+    def attack(t, raw=False):
         w = seg(t, 0.0, 0.28) * (1 - seg(t, 0.29, 0.40)); k = seg(t, 0.29, 0.40) * (1 - seg(t, 0.6, 1.0)); im = bump(t, 0.375, 0.43, 0.66); sh = math.sin(t * 90) * bump(t, 0.39, 0.42, 0.62)
-        return merge(flame(t, 1 + 0.2 * w + 0.35 * im, 2), rattle(1.6 * im * math.cos(t * 50)), wing(12 * w - 14 * k),
-                     {'hitfx': P(s=max(0.02, 1.2 * im), rot=(0, 60 * t, 0)), 'body': P(loc=(0.04 * w, 0.24 * w - 0.4 * k, 0.03 * w - 0.2 * k + 0.02 * sh), rot=(-9 * w + 17 * k, 0, -14 * w + 14 * k)), 'chest': P(rot=(-12 * w + 16 * k + 1.5 * sh, 0, -20 * w + 22 * k)),
-                      'head': P(rot=(12 * w - 24 * k, 0, 24 * w - 24 * k)), 'jaw': P(rot=(26 * w + 8 * k, 0, 0)), 'lid': P(rot=(-22 * w + 34 * im, 0, 0)), 'eyes': P(s=1 + 0.25 * (w + k)),
-                      'armR': P(rot=(-88 * w - 38 * k, 14 * w, -6 * w + 20 * k)), 'foreR': P(rot=(-38 * w + 12 * k, 0, 0)), 'handR': P(rot=(-16 * w + 92 * k, 0, 6 * k)),
+        pose = merge(flame(t, 1 + 0.2 * w + 0.35 * im, 2), rattle(1.6 * im * math.cos(t * 50)), wing(12 * w - 14 * k),
+                     {'hitfx': P(s=max(0.02, 1.2 * im), rot=(0, 60 * t, 0)), 'body': P(loc=(0.04 * w, 0.24 * w - 0.4 * k, 0.03 * w - 0.24 * k + 0.02 * sh), rot=(-9 * w + 19 * k, 0, -14 * w + 14 * k)), 'chest': P(rot=(-12 * w + 19 * k + 1.5 * sh, 6 * k, -20 * w + 26 * k)),
+                      'head': P(rot=(12 * w - 28 * k, 0, 24 * w - 28 * k)), 'jaw': P(rot=(26 * w + 8 * k, 0, 0)), 'lid': P(rot=(-22 * w + 34 * im, 0, 0)), 'eyes': P(s=1 + 0.25 * (w + k)),
+                      'armR': P(rot=(-88 * w, 14 * w, -6 * w)), 'foreR': P(rot=(-38 * w, 0, 0)), 'handR': P(rot=(-16 * w, 0, 0)),
                       'armL': P(rot=(14 * w + 18 * k, -8 * w - 10 * k, 16 * k)), 'handL': P(rot=(-8 * k, 0, 10 * k))})
+        if raw:
+            return pose
+        f = seg(t, 0.28, 0.40) * (1 - seg(t, 0.62, 1.0))                    # the arm that lands is solved: where the fist is, how the shaft lies in it
+        for b, q in LAND.items():
+            o = pose[b]; pose[b] = P(rot=_eul(Euler((rad(o[3]), rad(o[4]), rad(o[5])), 'XYZ').to_quaternion().slerp(q, f).to_matrix()))
+        return pose
+
+    def swing(fist, shaft, face, pole):
+        """Rotations of arm, forearm and hand that bring the fist to a place with the shaft along a direction."""
+        W = fk(m, attack(0.45, True)); Rc = W['chest'].to_quaternion().to_matrix(); S = W['armR'].translation; u1, u2 = EL[-1] - SH[-1], WR[-1] - EL[-1]
+        Rh = basis(V(shaft), V(shaft).cross(-V(face))) ; Rh = Rh if (Rh @ V((0, -1, 0))).dot(V(face)) > 0 else basis(V(shaft), V(shaft).cross(V(face)))
+        Rh = Rh @ MF.R.inverted(); A = V(fist) + Rh @ (WR[-1] - HA[-1]); d = A - S; L1, L2 = u1.length, u2.length; D = min(d.length, 0.995 * (L1 + L2)); dn = d.normalized(); x = (L1 * L1 - L2 * L2 + D * D) / (2 * D); h = math.sqrt(max(0, L1 * L1 - x * x))
+        perp = lambda v, a: (v - a * v.dot(a)).normalized(); bd = perp(V(pole), dn); K = S + dn * x + bd * h; b0 = perp(u1, (u1 + u2).normalized())
+        fr = lambda u, b: (lambda u, s: Matrix((u, s, u.cross(s))).transposed())(u.normalized(), u.cross(b).normalized())
+        R1 = fr(K - S, bd) @ fr(u1, b0).inverted(); R2 = fr(S + dn * D - K, bd) @ fr(u2, b0).inverted()
+        print('MON swing reach %.2f of %.2f, shaft to forearm %.0f deg, elbow %.0f deg' % (d.length, L1 + L2, math.degrees((S + dn * D - K).angle(V(shaft))), 180 - math.degrees((K - S).angle(S + dn * D - K))))
+        return {'armR': (Rc.inverted() @ R1).to_quaternion(), 'foreR': (R1.inverted() @ R2).to_quaternion(), 'handR': (R2.inverted() @ Rh).to_quaternion()}
+    LAND = swing((-0.55, -2.22, 1.36), V((0.30, -0.93, -0.20)).normalized(), (0.0, -0.3, -0.95), (-1.0, 0.25, 0.2))
+    W_ = fk(m, attack(0.45)); lo = min((W_['mace'] @ (p - HA[-1]) for pc in m.pieces if pc['bone'] == 'mace' for p in pc['v']), key=lambda v: v.z); print('MON swing mace lowest', [round(x, 2) for x in lo])
     m.clip('attack', 0.62, attack, False)
 
     def hit(t):
@@ -662,7 +721,7 @@ def boss_gristle(m):
     SH = {-1: V((-1.0, 0.05, 2.22)), 1: V((0.92, 0.05, 2.16))}; EL = {-1: V((-1.62, 0.12, 1.56)), 1: V((1.56, 0.2, 1.72))}; WR = {-1: V((-1.52, -0.66, 1.3)), 1: V((1.5, -0.52, 1.42))}
     HF = Fr((0.02, -0.86, 2.36), (-16, 0, 0))
     m.bone('body', (0, 0.15, 1.05)); m.bone('chest', (0, 0.2, 1.7), 'body'); m.bone('belly', (0, -0.2, 1.4), 'body'); m.bone('head', (0, -0.5, 2.34), 'chest'); m.bone('jaw', HF.p(0, 0.02, -0.14), 'head'); m.bone('eyes', HF.p(0, -0.34, 0.1), 'head')
-    m.bone('earL', HF.p(0.34, 0.05, 0.2), 'head'); m.bone('earR', HF.p(-0.34, 0.05, 0.2), 'head'); m.bone('hat', HF.p(0.02, 0.05, 0.4), 'head'); m.bone('ribs', (0, 0.6, 2.35), 'chest')
+    m.bone('earL', HF.p(0.34, 0.05, 0.2), 'head'); m.bone('earR', HF.p(-0.34, 0.05, 0.2), 'head'); m.bone('hat', HF.p(0.02, 0.05, 0.4), 'head'); m.bone('hump', (0, 0.3, 2.1), 'chest'); m.bone('ember', (0, 0.62, 2.35), 'hump'); m.bone('ribs', (0, 0.6, 2.35), 'hump')
     for s, L in ((1, 'L'), (-1, 'R')):
         m.bone('arm' + L, SH[s], 'chest'); m.bone('fore' + L, EL[s], 'arm' + L); m.bone('hand' + L, WR[s], 'fore' + L)
         m.bone('leg' + L, (0.42 * s, 0.15, 1.0), 'body'); m.bone('shin' + L, (0.6 * s, -0.16, 0.62), 'leg' + L); m.bone('foot' + L, (0.6 * s, 0.08, 0.24), 'shin' + L)
@@ -677,7 +736,7 @@ def boss_gristle(m):
     def torso():
         m.ell((0, -0.08, 1.4), (0.84, 0.74, 0.6), PORK, 'belly', fuse='x', sub=3); m.ell((0, 0.12, 1.08), (0.66, 0.52, 0.36), PORK, 'body', fuse='x')
         m.ell((0.03, -0.38, 0.98), (0.5, 0.3, 0.24), PORK, 'belly', fuse='x')                                # what hangs over, behind the apron
-        m.ell((0, 0.2, 2.02), (0.92, 0.66, 0.56), PALE, 'chest', fuse='x', sub=3); m.ell((-0.12, 0.46, 2.4), (0.74, 0.5, 0.42), PALE, 'chest', fuse='x', sub=3)
+        m.ell((0, 0.2, 2.02), (0.92, 0.66, 0.56), PALE, 'chest', fuse='x', sub=3); m.ell((-0.12, 0.46, 2.4), (0.74, 0.5, 0.42), PALE, 'hump', fuse='x', sub=3)
         m.ell((-0.98, 0.06, 2.32), (0.5, 0.48, 0.46), BEEF, 'armR', fuse='x', sub=3); m.ell((0.9, 0.06, 2.2), (0.36, 0.36, 0.34), ROT, 'armL', fuse='x')
         m.tube([SH[-1], SH[-1].lerp(EL[-1], 0.5), EL[-1]], [0.42, 0.43, 0.34], BEEF, 'armR', fuse='x', n=12); m.tube([EL[-1], EL[-1].lerp(WR[-1], 0.45), WR[-1]], [0.33, 0.37, 0.24], LOIN, 'foreR', fuse='x', n=12)
         m.tube([SH[1], SH[1].lerp(EL[1], 0.55), EL[1]], [0.27, 0.22, 0.17], ROT, 'armL', fuse='x', n=10); m.tube([EL[1], EL[1].lerp(WR[1], 0.4), WR[1]], [0.18, 0.21, 0.14], HEN, 'foreL', fuse='x', n=10)
@@ -689,11 +748,14 @@ def boss_gristle(m):
     CD = V((-0.62, -0.68, -0.02)).normalized(); FN = V((0, -0.79, 0.61)); CS = CD.cross(FN - CD * FN.dot(CD)).normalized(); CS = CS if CS.z > 0 else -CS
     CB = basis(CD, CS)                                                      # cleaver: blade along local z, spine up, its face to the camera
     trunk = lambda p: SHN.dot(p - SHC) > 0 and p.x < SLC.x and p.z > 0.85 and p.y > -0.95
-    WX = lambda z: -0.05 + 0.05 * math.sin(z * 3.1)                         # the spine has burst its seam: how far across the tear a place is, 1 = its lip
+    # the spine has burst its seam from the rump up over the crest of the hump, so the camera looks into it. A place on his
+    # back is an angle s round SC (0 = straight behind, 90 = straight up) and x; tear() = how far across, 1 = its lip
+    SC = V((0, 0.1, 1.95)); S0, S1 = -36.0, 104.0; ang = lambda p: math.degrees(math.atan2(p.z - SC.z, p.y - SC.y))
+    WX = lambda s: -0.05 + 0.055 * math.sin(rad(s * 2.6)) * _sm(118, 90, s)
 
     def tear(p):
-        u = (p.z - 1.465) / 1.175
-        return 9.0 if p.y < 0.35 or not 0.0 < u < 1.0 or abs(p.x) > 0.6 else abs(p.x - WX(p.z)) / (0.27 * math.sin(math.pi * u) ** 0.55 * (1 + 0.16 * math.sin(p.z * 19) + 0.1 * math.sin(p.z * 31 + 2)))
+        s = ang(p); u = (s - S0) / (S1 - S0)
+        return 9.0 if not 0.0 < u < 1.0 or abs(p.x) > 0.7 or p.y < -0.25 else abs(p.x - WX(s)) / (0.05 + 0.24 * math.sin(math.pi * u ** 0.9) ** 0.6 * (1 + 0.12 * math.sin(s * 0.19) + 0.07 * math.sin(s * 0.43 + 2)))
     tie = lambda p: min(abs(p.z - z - slope(i) * p.x) for i, z in enumerate(loops)) if trunk(p) else 9.0
 
     def dent(p, n):                                                        # twine bites in, muscle runs in bundles, fat hangs in lumps
@@ -703,7 +765,9 @@ def boss_gristle(m):
         q = tie(p); w = tear(p)
         if q < 1:
             d -= 0.075 * math.exp(-(q / 0.042) ** 2) - 0.022
-        d -= 0.15 * (1 - _sm(0.45, 1.0, w)); d += 0.055 * math.exp(-((w - 1.2) / 0.22) ** 2)
+        d -= 0.17 * (1 - _sm(0.5, 1.0, w)); d += (0.075 + 0.022 * math.sin(ang(p) * 0.62)) * math.exp(-((w - 1.24) / 0.2) ** 2)      # a swollen, puckered lip
+        if p.y < 0.1 and p.z > 2.35 and abs(p.x) < 0.3:                    # past its end the two hides are drawn together: a welt with a groove down it
+            e = abs(p.x + 0.05); d += 0.05 * math.exp(-((e - 0.07) / 0.045) ** 2) * (1 + 0.5 * math.sin(ang(p) * 0.9)) - 0.03 * math.exp(-(e / 0.02) ** 2)
         for co, no, c, r in seams:
             if (p - c).length < r:
                 d -= 0.03 * math.exp(-((p - co).dot(no) / 0.035) ** 2)
@@ -711,14 +775,14 @@ def boss_gristle(m):
 
     def cut_(c, n, base):                                                   # which joint a place was cut from
         if tear(c) < 1.0:
-            return ME, OPEN
+            return SK, OPEN
         if base in (BEEF, LOIN, SHANK):
             return ME, base
         if not trunk(c):
             return SK, base
         if c.z > 1.94 + slope(3) * c.x:
-            return SK, (HEN if c.x < WX(c.z) else ROT)
-        if c.z > 1.42 + slope(1) * c.x and c.x < WX(c.z):
+            return SK, (HEN if c.x < WX(ang(c)) else ROT)
+        if c.z > 1.42 + slope(1) * c.x and c.x < WX(ang(c)):
             return ME, RAW
         return SK, PORK
 
@@ -730,13 +794,17 @@ def boss_gristle(m):
             k = mix(k, MOULD, 0.75 * _sm(0.17, 0.25, nz(p, 3.0, 50)))
         k = mix(k, light(c, 0.3), 0.35 * max(0, n.z)); w = tear(p)
         if w < 1.02:
-            return mix(GORE, k, _sm(0.25, 1.0, w))
-        if w < 1.5:
-            k = mix(FAT, k, _sm(1.2, 1.5, w))
+            k = mix(GORE, C('#5a0c12'), _sm(0.55, 1.0, w)); k = mix(k, C('#e0641a'), 0.75 * math.exp(-((w - 0.62) / 0.2) ** 2) * (0.35 + 0.65 * _sm(-0.15, 0.25, nz(p, 6, 14))) * _sm(-30, 0, ang(p)) * _sm(104, 80, ang(p))); return k
+        if p.z > 1.95 and trunk(p) and p.y > -0.42 + 0.06 * nz(p, 4, 3):                                       # the hump: dark at the foot, wet on the ridge, blue veins of bruise and yellow fat showing through
+            k = mix(k, dark(k, 0.45), 0.75 * _sm(2.45, 2.05, p.z)); b = nz(p, 2.1, 71); k = mix(k, C('#5c2f62'), 0.8 * _sm(0.05, 0.3, b)); k = mix(k, C('#d9a83e'), 0.55 * _sm(0.12, 0.34, nz(p, 2.9, 90)) * (1 - _sm(0.0, 0.2, b)))
+            k = mix(k, C('#8e2436'), 0.8 * _sm(2.5, 1.5, w)); k = mix(k, light(k, 0.45), 0.55 * _sm(0.55, 1.0, n.z) * _sm(2.55, 2.8, p.z))
+            e = abs(p.x + 0.05); k = mix(k, C('#7a1626'), 0.8 * _sm(0.16, 0.03, e) * (1 if p.y < 0.1 and p.z > 2.35 else 0))
+        if w < 1.62:
+            k = mix(mix(C('#c2202a'), FAT, _sm(1.02, 1.16, w)), k, _sm(1.32, 1.62, w))
         d = min([abs((p - co).dot(no)) for co, no, q, r in seams if (p - q).length < r] + [tie(p) * 0.8])
         return mix(k, C('#3a0d18'), 0.62 * (1 - _sm(0.01, 0.075, d)))
-    cuts = [(co, no, c, r) for co, no, c, r in seams[:4]] + [(V((0, 0, loops[i])), V((-slope(i), 0, 1)).normalized(), V((-0.2 if i == 1 else 0, 0.2, loops[i])), 1.0 if i == 1 else 1.05) for i in (1, 3)]
-    q0 = len(m.pieces); _, T = skin(m, torso, 5750, 0.036, dent, meat, SK, ws=5, cuts=cuts, region=cut_)
+    cuts = [(co, no, c, r) for co, no, c, r in seams[:4]] + [(V((0, 0, loops[i])), V((-slope(i), 0, 1)).normalized(), V((-0.2 if i == 1 else 0, 0.2, loops[i])), 1.0 if i == 1 else 1.05) for i in (1, 3)] + [((-0.05, 0, 0), X, (-0.05, -0.22, 2.55), 0.34)]
+    q0 = len(m.pieces); _, T = skin(m, torso, 5700, 0.034, dent, meat, SK, ws=5, cuts=cuts, region=cut_, iso=lambda p: tear(p) - 1)
     held = [(p, w) for pc in m.pieces[q0:] if pc.get('w') for p, w in zip(pc['v'], pc['w'])]; near = KDTree(len(held)); [near.insert(p, i) for i, (p, w) in enumerate(held)]; near.balance()
 
     def ride(q0):                                                          # what lies on the skin moves with the skin under it
@@ -859,9 +927,9 @@ def boss_gristle(m):
 
     # ---- a rack of ribs up its back. The butcher frilled them; one has snapped and one has lost its frill since
     for s in (1, -1):
-        for k in range(5):
+        for k in range(4 if s > 0 else 3):
             y0 = 0.18 + 0.18 * k; z0 = 2.5 - 0.16 * max(0, k - 1) ** 1.25; p, n = on((0.55 * s - 0.05, y0 + 0.1, z0 - 0.04), -0.06); L = (0.62, 0.92, 0.80, 1.0, 0.52)[k] if s > 0 else (0.5, 0.78, 1.08, 0.72, 0.66)[k]
-            snap = s < 0 and k == 3; bare = s > 0 and k == 2; ln = (0.0, 0.08, -0.12, 0.05, -0.06)[k] * s
+            snap = s < 0 and k == 0; bare = s > 0 and k == 2; ln = (0.0, 0.08, -0.12, 0.05, -0.06)[k] * s
             d = V((0.62 * s + ln, 0.10 + 0.14 * k + 0.08 * ((k + (s > 0)) % 2), 0.9 - 0.12 * k)).normalized(); e = p + d * L * (0.5 if snap else 1) + V((-0.10 * s, 0.05, 0.16)) * (0.2 if snap else 1); b = 'rb%d%s' % (k, 'L' if s > 0 else 'R'); m.bone(b, p, 'ribs')
             r = 1.0 + 0.12 * ((k * 2 + (s > 0)) % 3 - 1); mid = p.lerp(e, 0.5) + V((0.09 * s, 0, 0))
             m.tube([p, mid, e], [0.088 * r, 0.068 * r, 0.062 * r], BN, b, fuse=None, mat=BO, n=6, sub=2)
@@ -879,28 +947,40 @@ def boss_gristle(m):
                 a = math.tau * q / 7; r1 = B @ V((math.cos(a), math.sin(a), 0)); r2 = B @ V((math.cos(a + 0.7), math.sin(a + 0.7), 0)); o = e - t * 0.05; h = 0.1 + 0.03 * ((q + k) % 3)
                 m.fin([o + r1 * 0.07, o + r2 * 0.07, o + (r1 + r2) * 0.085 + t * h, o + (r1 + r2) * 0.1 - t * 0.02], 0.014, WHT, b, mat=CL)
     # ---- the burst seam: backbone, whatever is alight in there, and the butcher's staples that hold the rest shut
-    AMB = [(0.0, C('#ffc64a')), (0.35, C('#f58a12')), (0.7, C('#c23806')), (1.0, C('#4a0803'))]
+    AMB = [(0.0, C('#fff0a0')), (0.22, C('#ffc64a')), (0.5, C('#f58a12')), (0.8, C('#b22c06')), (1.0, C('#3a0604'))]; q1 = len(m.pieces)
 
-    def bed(z, off=0.0):
-        q, n, _, _ = T.ray_cast(V((WX(z), 2.2, z + 0.25)), V((0, -1, -0.12)), 3.0); return q + n * off, n
-    zz = [1.53 + 0.19 * k for k in range(5)]; core_ = [bed(z, 0.0)[0] for z in [1.46 + 0.14 * k for k in range(8)]]
-    pc = cord(m, core_, [0.02, 0.05, 0.07, 0.075, 0.075, 0.07, 0.05, 0.02], WHITE_, 'chest', 'glowv', n=6); hot = [bed(z, 0.07)[0] for z in (1.625, 1.815, 2.0, 2.195)]; lit(pc, lambda p: ramp(AMB, min((p - q).length for q in hot) / 0.15))
-    for k, z in enumerate(zz):
-        p, n = bed(z, 0.10); u = 1 - 0.07 * abs(k - 2); B = basis(n, X); f = Fr(p, B); q0 = len(m.pieces)
-        m.ell(p, (0.125 * u, 0.072, 0.095), BNL, 'chest', rot=B, fuse=None, mat=BO, sub=2)
-        for s in (1, -1):
-            m.tube([f.p(0.08 * s, 0, 0.01), f.p(0.15 * s * u, 0.02 * (1 if k % 2 else -1), 0.035), f.p(0.21 * s * u, 0.03 * (1 if k % 2 else -1), 0.02)], [0.045, 0.032, 0.036], BNL, 'chest', fuse=None, n=5, mat=BO, sub=1)
-        m.ell(f.p(0, -0.02, 0.10), (0.036, 0.055, 0.05), BNL, 'chest', rot=B, fuse=None, mat=BO, sub=1)
+    def bed(s, off=0.0, x=0.0):                                            # the bottom of the tear at an angle, or his hide beside it
+        d = V((0, math.cos(rad(s)), math.sin(rad(s)))); q, n, _, _ = T.ray_cast(SC + X * (WX(s) + x) + d * 2.2, -d, 2.6); return q + n * off, n
+    NG = 17; vs, fs, vc = [], [], []                                       # what is alight in there: a strip along both sides of the backbone
+    for i in range(NG):
+        s = -27 + 120 * i / (NG - 1); wd = 0.175 * math.sin(math.pi * (i + 0.5) / NG) ** 0.6
+        for j in range(5):
+            x = wd * (j - 2) / 2; p, n = bed(s, 0.03 if j in (0, 4) else 0.045, x); vs.append(p); vc.append(ramp(AMB, abs(j - 2) / 2 * 0.58 + 0.40 + 0.5 * nz(p, 6, 6) + 0.25 * abs(i / (NG - 1) * 2 - 1) ** 3))
+    for i in range(NG - 1):
+        for j in range(4):
+            a = 5 * i + j; fs.append([a, a + 1, a + 6, a + 5])
+    nn = (vs[fs[20][1]] - vs[fs[20][0]]).cross(vs[fs[20][2]] - vs[fs[20][0]]); fs = fs if nn.dot(vs[fs[20][0]] - SC) > 0 else [f[::-1] for f in fs]
+    fire = push(m, vs, fs, WHITE_, 'ember', 'glowv', 180); fire['vc'] = [list(c) for c in vc]; fire['tint'] = 0.0
+    for k, s in enumerate((-22, -3, 16, 35, 54, 72, 88)):                  # his backbone, standing clear of it
+        p, n = bed(s, 0.10); u = (0.9, 1.08, 1.2, 1.22, 1.14, 0.98, 0.76)[k]; B = basis(n, X); f = Fr(p, B); q0 = len(m.pieces)
+        m.ell(p, (0.115 * u, 0.085 * u, 0.09), C('#ffeec4'), 'chest', rot=B, fuse=None, mat=BO, sub=1)
+        for s_ in (1, -1):
+            m.tube([f.p(0.06 * s_, 0, 0.01), f.p(0.13 * s_ * u, 0.02 * (1 if k % 2 else -1), 0.05), f.p(0.19 * s_ * u, 0.03 * (1 if k % 2 else -1), 0.045)], [0.04, 0.027, 0.032], BNL, 'chest', fuse=None, n=5, mat=BO, sub=1)
+        m.cone(f.p(0, 0, 0.04), f.p(0, (B.inverted() @ V((0, 0, -1))).y * 0.07, 0.04 + 0.15 * u), 0.05 * u, 0.018, BNL, 'chest', n=5, mat=BO)
         for pc in m.pieces[q0:]:
-            pc['grime'] = 0.25
-    for k, z in enumerate((1.68, 2.02, 2.33)):
-        h = 0.36 + 0.02 * (k % 2); tl_ = 0.05 * (1 if k % 2 else -1); at = lambda x, dz: T.ray_cast(V((WX(z) + x, 2.4, z + dz + 0.3)), V((0, -1, -0.15)), 3.4)
-        (a, na, _, _), (b, nb_, _, _) = at(-h, -tl_), at(h, tl_); (la, lna, _, _), (lb, lnb, _, _) = at(-h * 0.8, -tl_ * 0.8), at(h * 0.8, tl_ * 0.8)
-        if k == 1:                                                         # this one has let go on one side
-            b = b + nb_ * 0.13 + V((-0.05, 0, 0.07)); lb = lb + nb_ * 0.07
-        m.tube([a - na * 0.05, a + na * 0.05, la + lna * 0.05, la.lerp(lb, 0.5) + (lna + lnb) * 0.05, lb + lnb * 0.05, b + nb_ * 0.05, b - nb_ * 0.05], 0.036, STL, 'chest', fuse=None, mat=FE, n=4, sub=1, thr=40)
-        for q in (a, b)[:2 if k != 1 else 1]:
-            m.ell(q, (0.055, 0.03, 0.05), OLD, 'chest', fuse=None, mat=SK, sub=1)
+            pc['grime'] = 0.2
+    STF = C('#3b3a42')
+    for k, s in enumerate((3, 45, 79)):                                    # the butcher's staples: black iron, and the hide is sore where they went in
+        h = 0.40 - 0.03 * k; tl_ = 3 if k % 2 else -3; (a, na), (b, nb_), (la, lna), (lb, lnb) = bed(s - tl_, 0, -h), bed(s + tl_, 0, h), bed(s - tl_ * 0.8, 0, -h * 0.76), bed(s + tl_ * 0.8, 0, h * 0.76)
+        up = V((0, math.cos(rad(s)), math.sin(rad(s)))); top = max((q - a).dot(up) - (b - a).dot(up) * u for q, u in ((la, 0.12), (lb, 0.88))) + 0.075; ar, br = a + up * top, b + up * top; m.tube([a - up * 0.05, ar, ar.lerp(br, 0.06) + up * 0.03, ar.lerp(br, 0.5) + up * 0.055, ar.lerp(br, 0.94) + up * 0.03, br, b - up * 0.05], 0.036, STF, 'chest', fuse=None, mat=FE, n=4, sub=1, thr=40)
+        for q, n in ((a, na), (b, nb_)):
+            m.ell(q, (0.085, 0.07, 0.03), C('#8e1420'), 'chest', rot=basis(n), fuse=None, mat=SK, sub=1)
+    for k, s in enumerate((108, 115, 122, 129)):                           # and thread where the two hides were drawn together in front
+        (a, na), (c, nc), (b, nb_) = bed(s - 2, 0, -0.15), bed(s, 0, 0.0), bed(s + 2, 0, 0.15); m.tube([a - na * 0.02, a.lerp(c, 0.45) + na * 0.05, c + nc * 0.045, b.lerp(c, 0.45) + nb_ * 0.05, b - nb_ * 0.02], [0.016, 0.024, 0.024, 0.024, 0.016], INK, 'chest', fuse=None, mat=CL, n=4, sub=1)
+    for s, x, dirs in ((92, 0.30, ((0.13, -7), (0.25, -4), (0.36, -13), (0.45, -10))), (60, 0.36, ((0.1, 6), (0.2, 3), (0.27, 13))), (70, -0.40, ((-0.09, 8), (-0.2, 5), (-0.3, 16))), (97, -0.28, ((-0.1, 5), (-0.2, 2), (-0.3, 11), (-0.4, 9))), (30, 0.36, ((0.08, 8), (0.18, 5), (0.25, 13)))):
+        c = [(0, 0)] + list(dirs); c = [q for a, b in zip(c, c[1:]) for q in (a, ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + 1.5))] + [c[-1]]
+        cord(m, [bed(s + ds, -0.006, x + dx)[0] for dx, ds in c], [0.026 * (1 - 0.8 * i / (len(c) - 1)) for i in range(len(c))], C('#6a3a5e'), 'hump', SK, n=3)
+    ride(q1); fire['w'] = [{'ember': 1.0}] * len(fire['v'])                 # it goes out when he does
 
     # ---- the steak on its shoulder: a clean cut, bone in
     sn_ = V((-0.42, -0.62, 0.68)).normalized(); p, _ = out(SH[-1] + V((0, 0, 0.08)), sn_, 0.0); KF = Fr(p - sn_ * 0.10, basis(V((0.2, 0.55, 0.62)), V((1, -0.5, 0)))); sg = -1 if KF.d(0, 1, 0).dot(sn_) > 0 else 1
@@ -915,22 +995,33 @@ def boss_gristle(m):
         d = V(d).normalized(); B = basis(V(up), V(up).cross(-d)); B = B if (B @ V((0, -1, 0))).dot(d) > 0 else basis(V(up), V(up).cross(d)); c = V(c)
 
         def fn(v):
-            o = c + B @ V((v.x * s, 0, v.z * s)); q, n, _, _ = T.ray_cast(o + d * 1.4, -d, 2.4); return (q + n * 0.012) if q is not None else o + d * 0.4
+            o = c + B @ V((v.x * s, 0, v.z * s)); h = [q.dot(d) for q in (T.ray_cast(o + B @ V((a, 0, b_)) + d * 1.4, -d, 2.4)[0] for a, b_ in ((0, 0), (0.05, 0), (-0.05, 0), (0, 0.05), (0, -0.05), (0.035, 0.035), (-0.035, -0.035))) if q is not None]
+            return o + d * ((max(h) - o.dot(d) + 0.022) if h else 0.4)     # over the ridges of the muscle and not under them
         I_ = Fr((0, 0, 0)); N = 22; ring = []
         for r0, r1 in ((0.30, 0.335), (0.25, 0.262)):
             for k in range(N):
                 a, b_ = math.tau * k / N, math.tau * (k + 1) / N; ring.append([(r0 * math.cos(a), r0 * math.sin(a)), (r1 * math.cos(a), r1 * math.sin(a)), (r1 * math.cos(b_), r1 * math.sin(b_)), (r0 * math.cos(b_), r0 * math.sin(b_))])
         flat(m, I_, ring, col, bone, SK, 0, fn)
+        p0 = len(m.pieces); nr = 20; rr = [(0.0, 0.0)] + [(q * (1 + 0.03 * math.sin(5 * math.tau * k / nr)) * math.cos(math.tau * k / nr), q * (1 + 0.03 * math.sin(5 * math.tau * k / nr)) * math.sin(math.tau * k / nr)) for q in (0.2, 0.375) for k in range(nr)]      # scraped down to the fat first, so that it can be read
+        pc = push(m, [fn(V((x, 0, z))) - d * 0.012 for x, z in rr], [[0, 1 + k, 1 + (k + 1) % nr] for k in range(nr)] + [[1 + k, 1 + nr + k, 1 + nr + (k + 1) % nr, 1 + (k + 1) % nr] for k in range(nr)], FAT, bone, SK, 180, grime=0.2); pc['vc'] = [list(FAT)] * (nr + 1) + [list(C('#d79a80'))] * nr
+        a, b_, c_ = (pc['v'][i] for i in pc['f'][0]); pc['f'] = pc['f'] if (b_ - a).cross(c_ - a).dot(d) > 0 else [f[::-1] for f in pc['f']]
         for w, z, h, wd in words:
             txt(m, Fr((0, 0, 0)), w, h, col, bone, mat=SK, th=h * 0.2, w=wd, lift=0, fn=lambda v, z=z: fn(Vector((v.x, 0, v.z + z))))
-    stamp(SH[-1].lerp(EL[-1], 0.72), (-0.75, -0.55, 0.36), (0.2, 0, 1), 0.95, (('GRADE', 0.05, 0.1, 0.38), ('F', -0.16, 0.17, 0.2)), 'armR')
+    SOFT = {'U': [(0, 1.5, 0, .35), (0, .35, .3, 0), (.3, 0, .7, 0), (.7, 0, 1, .35), (1, .35, 1, 1.5)], 'S': [(1, 1.2, .72, 1.5), (.72, 1.5, .25, 1.5), (.25, 1.5, 0, 1.25), (0, 1.25, .08, .95), (.08, .95, .92, .55), (.92, .55, 1, .28), (1, .28, .75, 0), (.75, 0, .28, 0), (.28, 0, 0, .3)],
+            'G': [(1, 1.2, .7, 1.5), (.7, 1.5, .3, 1.5), (.3, 1.5, 0, 1.15), (0, 1.15, 0, .35), (0, .35, .3, 0), (.3, 0, 1, 0), (1, 0, 1, .7), (1, .7, .55, .7)], 'O': [(.3, 0, 0, .35), (0, .35, 0, 1.15), (0, 1.15, .3, 1.5), (.3, 1.5, .7, 1.5), (.7, 1.5, 1, 1.15), (1, 1.15, 1, .35), (1, .35, .7, 0), (.7, 0, .3, 0)],
+            'B': [(0, 0, 0, 1.5), (0, 1.5, .7, 1.5), (.7, 1.5, .9, 1.15), (.9, 1.15, .7, .8), (.7, .8, 0, .8), (.7, .8, 1, .4), (1, .4, .7, 0), (.7, 0, 0, 0)]}
+    hard = dict(monlib_d.FONT); monlib_d.FONT.update(SOFT); VIO = C('#6a2fb4')      # a rubber stamp has round letters
+    stamp(SH[-1].lerp(EL[-1], 0.50), (-0.90, -0.12, 0.42), (0.25, 0.1, 1), 0.80, (('GRADE', 0.05, 0.12, 0.42), ('F', -0.19, 0.2, 0.2)), 'armR', VIO)
     q0 = len(m.pieces)
 
-    def brand(v):                                                          # laid over the hills of the skin and never under one
-        d = V((-math.sin(v.x), math.cos(v.x), 0)); o = V((0, 0.05, 1.235 + v.z)); R_ = max((girth(o + V((0, 0, dz)), (-math.sin(v.x + da), math.cos(v.x + da), 0), 0.0)[0] - o - V((0, 0, dz))).length for da, dz in ((0, 0), (0.05, 0), (-0.05, 0), (0.1, 0), (-0.1, 0), (0, 0.04), (0, -0.04))); return o + d * (R_ + 0.026)                   # across the rump, between two strings, where the party gets to read it
-    for w, dz, wd in (('USE BY', 0.018, 0.62), ('AGES AGO', -0.137, 0.80)):
-        txt(m, Fr((0, 0, 0)), w, 0.125, C('#46257a'), 'body', mat=SK, th=0.026, w=wd, lift=0, fn=lambda v, dz=dz: brand(Vector((v.x, 0, v.z + dz))))
-    flat(m, Fr((0, 0, 0)), [[(x0, z0), (x1, z0), (x1, z1), (x0, z1)] for q in range(6) for x0, x1 in [(-0.48 + 0.16 * q, -0.32 + 0.16 * q)] for z0, z1 in ((0.158, 0.174), (-0.174, -0.158))] + [[(x, -0.174), (x + 0.022, -0.174), (x + 0.022, 0.174), (x, 0.174)] for x in (-0.50, 0.478)], C('#46257a'), 'body', SK, 0, brand)
+    def brand(v, off=0.028):                                                          # laid over the hills of the skin and never under one
+        d = V((-math.sin(v.x), math.cos(v.x), 0)); o = V((0, 0.05, 1.235 + v.z)); R_ = max((girth(o + V((0, 0, dz)), (-math.sin(v.x + da), math.cos(v.x + da), 0), 0.0)[0] - o - V((0, 0, dz))).length for da, dz in ((0, 0), (0.05, 0), (-0.05, 0), (0.1, 0), (-0.1, 0), (0, 0.04), (0, -0.04))); return o + d * (R_ + off)                   # across the rump, between two strings, where the party gets to read it
+    pc = paint_mesh(m, [(-0.58 + 1.16 * i / 10, z + (0.018 * math.sin(i * 2.3) if j in (0, 3) else 0)) for j, z in enumerate((-0.215, -0.09, 0.07, 0.20)) for i in range(11)], [[11 * j + i, 11 * j + i + 1, 11 * j + i + 12, 11 * j + i + 11] for j in range(3) for i in range(10)], [FAT if 0 < i < 10 and 0 < j < 3 else mix(FAT, C('#cf8d74'), 0.45) for j in range(4) for i in range(11)], 'body', SK, lambda v: brand(v, 0.012))
+    a, b_, c_ = (pc['v'][i] for i in pc['f'][14][:3]); pc['f'] = pc['f'] if (b_ - a).cross(c_ - a).y > 0 else [f[::-1] for f in pc['f']]
+    for w, dz, wd in (('USE BY', 0.018, 0.68), ('AGES AGO', -0.145, 0.90)):
+        txt(m, Fr((0, 0, 0)), w, 0.128, VIO, 'body', mat=SK, th=0.031, w=wd, gap=0.42, lift=0, fn=lambda v, dz=dz: brand(Vector((v.x, 0, v.z + dz))))
+    flat(m, Fr((0, 0, 0)), [[(x0, z0), (x1, z0), (x1, z1), (x0, z1)] for q in range(6) for x0, x1 in [(-0.51 + 0.17 * q, -0.34 + 0.17 * q)] for z0, z1 in ((0.163, 0.18), (-0.19, -0.173))] + [[(x, -0.19), (x + 0.022, -0.19), (x + 0.022, 0.18), (x, 0.18)] for x in (-0.53, 0.508)], VIO, 'body', SK, 0, brand)
+    monlib_d.FONT.clear(); monlib_d.FONT.update(hard)
     ride(q0)
 
     # ---- the cleaver it grew
@@ -1007,7 +1098,7 @@ def boss_gristle(m):
         u = -1 + 2 * i / NU
         if j <= NB:
             k = j / NB; z = 1.92 - 0.8 * k; w_ = 0.36 + 0.42 * _sm(0.2, 0.75, k); a = u * w_ * 1.12; q, n = girth(ax(z), (math.sin(a), -math.cos(a), 0), 0.1, 1.06); return q + n * (off + 0.012 * k * math.sin(u * 15.7 + 0.6))
-        k = (j - NB) / NS; q = ap(i, NB, off); L = 0.62 + 0.045 * math.sin(u * 5.5 + 1) - 0.17 * abs(u) ** 3 + 0.03 * math.sin(i * 2.4) * k - (0.15 if i in (7, 18) and j == NB + NS else 0.0)
+        k = (j - NB) / NS; q = ap(i, NB, off); L = 0.53 + 0.04 * math.sin(u * 5.5 + 1) - 0.15 * abs(u) ** 3 - 0.17 * max(0.0, 1 - abs(u + 0.08) / 0.26) + 0.03 * math.sin(i * 2.4) * k - (0.15 if i in (7, 18) and j == NB + NS else 0.0)
         fd = V((0.55 * u, -1, 0)).normalized(); fold = 0.075 * k ** 0.7 * math.sin(u * 15.7 + 0.6 + 0.5 * k)
         return q + V((0.13 * u * k + 0.02 * math.cos(u * 15.7) * k, -0.31 * k ** 0.85 + 0.09 * u * u * k, -L * k)) + fd * fold
     m.bone('ap0', ap(NU // 2, NB), 'belly'); m.bone('ap1', ap(NU // 2, NB + 2), 'ap0')
@@ -1047,7 +1138,7 @@ def boss_gristle(m):
         splat(m, lay_, (x, z), r, sd, 'belly', CL, n=30 if r > 0.2 else 22, sq=0.62, w=hang_)
     for x, z0, z1, w_ in ((-0.42, 0.60, 0.33, 0.055), (-0.22, 0.58, 0.44, 0.045), (-0.33, 0.56, 0.24, 0.04), (0.46, 0.54, 0.40, 0.04), (0.57, 0.55, 0.30, 0.05)):
         run_(m, lay_, x, z0, z1, w_, 'belly', CL, hang_)
-    hx, hz = 0.16, 0.34                                                    # it wiped its hand
+    hx, hz = 0.30, 0.27                                                    # it wiped its hand
     splat(m, lay_, (hx, hz), 0.105, 21, 'belly', CL, n=12, sq=0.72, w=hang_, lobes=0.07)
     for k in range(5):
         a = rad((150, 112, 92, 72, 46)[k]); L = (0.13, 0.17, 0.19, 0.17, 0.13)[k]; q = (hx + (0.09 + L * 0.5) * math.cos(a), hz + 0.62 * (0.09 + L * 0.5) * math.sin(a)); d = V((math.cos(a), 0.62 * math.sin(a), 0)); e = V((-math.sin(a), 0.62 * math.cos(a), 0)); vs = [q]
@@ -1056,7 +1147,7 @@ def boss_gristle(m):
     cord(m, [ap(i, NB, 0.02) for i in range(0, NU + 1, 2)], 0.026, TWINE, 'belly', CL)
     dangle(m, ['ap0', 'ap1'], ap(NU // 2, NB + NS), freq=1.3, damp=0.3, hang=0.25, lim=34, hinge=(1, 0, 0), drive=lambda c, t: V((0, -5, 0)))
     for s in (1, -1):                                                      # straps
-        a = V(ap(NU if s > 0 else 0, 0, -0.01)); b = out((0, 0.1, 2.3), (0.6 * s, -0.4, 0.75), 0.03)[0]; m.tube([a, a.lerp(b, 0.5) + V((0.02 * s, -0.05, 0.03)), b, out((0, 0.2, 2.3), (0.4 * s, 0.35, 0.9), 0.02)[0]], 0.035, WHT, 'chest', fuse=None, mat=CL, n=4, sub=2)
+        a = V(ap(NU if s > 0 else 0, 0, -0.01)); b = out((0, 0.05, 2.12), (0.62 * s, -0.75, 0.2), 0.02)[0]; m.tube([a, a.lerp(b, 0.5) + V((0.02 * s, -0.05, 0.03)), b], 0.035, WHT, 'chest', fuse=None, mat=CL, n=4, sub=2)
     # ---- sausages for a chain of office
     sp = [out((0, 0, 2.36 - 0.05 * abs(k - 4)), (math.sin(rad(a)), -math.cos(rad(a)), 0.42 - 0.075 * (4 - abs(k - 4))), 0.09)[0] for k, a in enumerate((-86, -66, -44, -22, 0, 22, 44, 66, 86))]
     for k in range(8):
@@ -1083,7 +1174,7 @@ def boss_gristle(m):
 
     # ---- motion
     nofx = {'hitfx': P(s=0.02)}
-    frill = lambda k, t=0: {'rb%d%s' % (i, L): P(rot=(k * (0.5 + 0.2 * i), k * (1 if L == 'L' else -1), 0)) for i in range(5) for L in 'LR'}
+    frill = lambda k, t=0: {'rb%d%s' % (i, L): P(rot=(k * (0.5 + 0.2 * i), k * (1 if L == 'L' else -1), 0)) for i, L in ((0, 'L'), (1, 'L'), (2, 'L'), (3, 'L'), (0, 'R'), (1, 'R'), (2, 'R'))}
     blob_ = lambda k: {'belly': P(loc=(0, 0, 0.02 * k), s=(1 + 0.02 * k, 1 + 0.03 * k, 1 - 0.025 * k))}
 
     def idle(t):
@@ -1098,7 +1189,7 @@ def boss_gristle(m):
     def move(t):
         b = sn(2 * t, 0.1)
         return merge(nofx, blob_(2.2 * sn(2 * t, 0.35)), frill(6 * sn(2 * t, 0.3)),
-                     {'body': P(loc=(0.11 * sn(t, 0.05), 0, 0.085 * sn(2 * t, 0.62) - 0.11), rot=(10 + 2 * b, 6 * sn(t, 0.05), 9 * sn(t, 0.3))), 'chest': P(rot=(8 + 3 * b, -6 * sn(t, 0.05), -11 * sn(t, 0.3))), 'head': P(rot=(-9 - 4 * b, -4 * sn(t), 6 * sn(t, 0.3))), 'jaw': P(rot=(10 + 8 * b, 3 * sn(t), 0)),
+                     {'body': P(loc=(0.15 * sn(t, 0.05), 0, 0.13 * sn(2 * t, 0.62) + 0.03 * sn(4 * t, 0.5) - 0.14), rot=(10 + 3 * b, 10.5 * sn(t, 0.05), 10 * sn(t, 0.3))), 'hump': P(loc=(-0.035 * sn(t, -0.08), 0, 0.045 * sn(2 * t, 0.44)), rot=(3.5 * sn(2 * t, 0.40), 5 * sn(t, -0.10), 0)), 'chest': P(rot=(8 + 3 * b, -8 * sn(t, 0.02), -12 * sn(t, 0.27))), 'head': P(rot=(-9 - 4 * b, -4 * sn(t), 6 * sn(t, 0.3))), 'jaw': P(rot=(10 + 8 * b, 3 * sn(t), 0)),
                       'armR': P(rot=(-4 + 22 * sn(t, 0.3), 4, 0)), 'foreR': P(rot=(-6 + 9 * sn(t, 0.4), 0, 0)), 'armL': P(rot=(-10 - 24 * sn(t, 0.3), 0, 0)), 'foreL': P(rot=(-8 - 8 * sn(t, 0.35), 0, 0)), 'hook': P(rot=(18 * sn(t, 0.1), 0, 0))})
     m.clip('move', RUN, move, True)
 
@@ -1140,7 +1231,7 @@ def boss_gristle(m):
 
     def last(t):
         r = seg(t, 0.02, 0.16); q = r * (1 - seg(t, 0.32, 0.4)); f = seg(t, 0.36, 0.56); d = seg(t, 0.66, 0.88); sh = math.sin(t * 60) * q; wb = math.sin(t * 40) * bump(t, 0.55, 0.6, 0.85)
-        return merge(nofx, blob_(5 * wb), frill(16 * f + 14 * wb), {'body': P(loc=(0.05 * math.sin(t * 24) * q, 0.12 * q, 0), rot=(-8 * q, 4 * math.sin(t * 24) * q, 0)), 'chest': P(rot=(-12 * q + 6 * f, 3 * sh, 0)), 'head': P(rot=(-20 * q - 42 * f, 6 * sh, 26 * f)), 'jaw': P(rot=(36 * r - 16 * d, 0, 0)), 'eyes': P(s=max(0.03, 1 + 0.25 * r - 1.3 * d)),
+        return merge(nofx, blob_(5 * wb), frill(16 * f + 14 * wb), {'body': P(loc=(0.05 * math.sin(t * 24) * q, 0.12 * q, 0), rot=(-8 * q, 4 * math.sin(t * 24) * q, 0)), 'chest': P(rot=(-12 * q + 6 * f, 3 * sh, 0)), 'head': P(rot=(-20 * q - 42 * f, 6 * sh, 26 * f)), 'jaw': P(rot=(36 * r - 16 * d, 0, 0)), 'eyes': P(s=max(0.03, 1 + 0.25 * r - 1.3 * d)), 'ember': P(s=max(0.02, 1 - 1.05 * d)),
                                                                      'armR': P(rot=(-60 * q - 118 * f, 24 * q + 10 * f, 0)), 'foreR': P(rot=(-20 * q + 26 * f, 0, 0)), 'armL': P(rot=(-60 * q - 104 * f, -24 * q - 22 * f, 0)), 'foreL': P(rot=(-20 * q + 20 * f, 0, 0)),
                                                                      'legL': P(rot=(10 * f, 0, -8 * f)), 'legR': P(rot=(4 * f, 0, 8 * f)), 'shinL': P(rot=(14 * f, 0, 0)), 'shinR': P(rot=(22 * f, 0, 0)), 'footL': P(rot=(46 * f, 0, 0)), 'footR': P(rot=(40 * f, 0, 0))})
     scatter2(m, tg, 2.1, last, hop=0.05)

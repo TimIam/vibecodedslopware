@@ -187,7 +187,7 @@ export function inTheWay(o, [hx, y0, y1, z0, z1], hero, camera, above) {      //
   for (const y of [0.3, 1, 1.7]) { const vy = above ? e[9] * 40 : e[13] - y; let a = 0, b = 1; for (const [p, v, lo, hi] of [[lx, vx, -hx - 0.35, hx + 0.35], [y, vy, y0, y1 + 0.2], [lz, vz, z0 - 0.3, z1 + 0.3]]) { if (Math.abs(v) < 1e-6) { if (p < lo || p > hi) b = -1; continue; } const m = (lo - p) / v, n = (hi - p) / v; a = Math.max(a, Math.min(m, n)); b = Math.min(b, Math.max(m, n)); } if (a <= b) hit++; }
   return hit / 3;
 }
-function thinner(o, box, mats, more) {      // mats go to HIDE as he gets behind, more(k) hears of it; one step a frame, at once when the picture jumps
+export function thinner(o, box, mats, more) {      // mats go to HIDE as he gets behind, more(k) hears of it; one step a frame, at once when the picture jumps
   let k = 1; return (dt, hero, camera, above, most = 1) => { const want = Math.min(most, inTheWay(o, box, hero, camera, above) > 0.3 ? HIDE : 1), was = k; k = dt > 0 && dt < 0.3 ? k + clamp(want - k, -dt * 6, dt * 4) : want; if (k !== was || !mats[0].userData.thin) for (const m of mats) { m.userData.thin = true; m.opacity = k; m.depthWrite = k > 0.98; } more?.(k); return k; };
 }
 function runes(ctx, list) { const B = new Blocks(ctx.r); for (const [x, y, z, w, h, d, rz = 0, ry = 0] of list) B.box(w, h, d, x, y, z, { rz, ry, c: Math.min(w, h, d) * 0.2 }); const g = B.geometry(); g.deleteAttribute('color'); return ctx.keep(g); }

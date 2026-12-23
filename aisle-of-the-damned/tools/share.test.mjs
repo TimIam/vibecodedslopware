@@ -323,3 +323,9 @@ test('a whole dungeon by three: every monster dies once, everyone is paid for ea
   assert.equal(new Set(all.map(G => G.char.kills)).size, 1, all.map(G => G.char.kills).join());
   assert.deepEqual(errs, []);
 });
+
+test('a blow is measured from where its fighter is, not from where our screen still shows them', async () => {
+  const { L, G: [A, B] } = await party({ loss: 0, direct: false }, 2, 'dun_fungal_deeps'), [x, z] = A.floor.start; strong(A); strong(B); for (const e of A.world.ents) if (e.kind === 'monster') e.ai = 'scripted';
+  const m = A.world.ents.filter(e => e.kind === 'monster').sort((p, q) => Math.hypot(q.x - x, q.z - z) - Math.hypot(p.x - x, p.z - z))[0]; assert.ok(Math.hypot(m.x - x, m.z - z) > 71); m.maxHp = m.hp = 1e5; L.run(1);
+  at(B, m.x + 1.5, m.z); C.dealDamage(B.world, B.hero, mon(B, m.nid), 50, { fixed: true, direct: true }); L.run(1); assert.equal(Math.round(1e5 - m.hp), 50);
+});
