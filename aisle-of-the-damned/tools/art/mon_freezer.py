@@ -313,7 +313,7 @@ def mon_freezer_yeti(m):
     FUR = C('#dfe8ee'); FURD = C('#5f7a94'); FACE = C('#5c93c0'); FACED = C('#1c3b60'); BURN = C('#e4edf0'); TUSK = C('#f3e8c4'); NAIL = C('#2c3644'); NOSE = C('#24405e')
     HAM = C('#e0586a'); RIND = C('#d0604e'); FAT = C('#f6dcc6'); BN = C('#f4ead0'); FU = 'srfw_fur'; HI = 'srfw_hide'
     m.alias = {'srfw_bone': HI, 'srfw_paper': HI, 'srfw_wax': HI, IC: 'deep', 'srfw_skin': HI}; m.cavity = 0.4; m.floor_tol = 0.07; m.floor = {'move'}       # fur may brush the floor: lifting the shin for its sake made the planted foot float
-    r = skeleton(m, H=2.45, hip=0.34, hunch=32, y0=0.24, sh_w=0.64, sh_drop=0.02, hip_w=0.3, stance=1.45, knee=0.17, neck=-0.2, head_r=0.3, head_fwd=0.3, ua=0.46, fa=0.46, hand=0.2,
+    r = skeleton(m, H=2.45, hip=0.34, hunch=32, y0=0.24, sh_w=0.64, sh_drop=0.02, hip_w=0.3, stance=1.45, knee=0.17, neck=-0.26, head_r=0.3, head_fwd=0.32, ua=0.46, fa=0.46, hand=0.2,
                  armR=dict(spread=34, swing=24, elbow=66, twist=-8), armL=dict(spread=26, swing=14, elbow=36, twist=8), turn=16, ball=0.2, heel=0.1)
     Q, Hc, S, Pc = r.Q, r.Hc, r.S, r.Pc
     m.bone('jaw', Hc + V((0, -0.06, -0.1)), 'head'); m.bone('mane', Q(0.95, 0.1), 'chest'); m.bone('brow', Hc + V((0, -0.28, 0.14)), 'head')
@@ -386,9 +386,9 @@ def mon_freezer_yeti(m):
         shard(m, p, p + V((u * 0.10, -0.03 + 0.05 * k, -(0.38 - 0.16 * abs(u)) * rnd.uniform(0.75, 1.1))), 0.046, 'jaw', FURD if k else MIDB, PALE if k else ICE, FROST, n=5, mat=SN if k == 1 else 'deep', seed=i, w=0.2, back=0.2)
     # the mane: a collar of ice standing off the shoulders
     for i in range(11):
-        a = rad(-38 + 256 * i / 10); bk = max(0.0, math.sin(a)); big = 1.3 if i in (4, 6) else 1.0; o = V((math.cos(a) * 0.56, 0.02 + math.sin(a) * 0.36, 0.0)); cd = (V((o.x / 0.56 * 0.78, o.y / 0.38 * (0.7 - 0.42 * bk), 0.72 + 0.36 * bk))).normalized()      # over the back they stand up, a fan from every side; the two on the shoulder blades are the longest
+        a = rad(-38 + 256 * i / 10); bk = max(0.0, math.sin(a)); big = 1.3 if i in (4, 6) else 1.0; o = V((math.cos(a) * 0.56, 0.02 + math.sin(a) * 0.36, 0.0)); cd = (V((o.x / 0.56 * 0.78, o.y / 0.38 * (0.7 - 0.95 * bk), 0.72 + 0.36 * bk))).normalized()      # over the back they stand up, a fan from every side; the two on the shoulder blades are the longest
         p = Q(1.0, 0.12) + o * 0.72 + V((0, 0, 0.08 + 0.05 * math.sin(a)))
-        L_ = (0.46 + 0.16 * ((i * 7) % 3) / 2) * (0.74 + 0.5 * bk) * big; crystal(m, p, p + cd * L_, 0.074 + 0.018 * (big - 1) / 0.3, PALE if i % 2 else ICE, 'mane', mat='clear', n=5, tw=i * 31)
+        L_ = (0.46 + 0.16 * ((i * 7) % 3) / 2) * (0.74 + 0.72 * bk) * big; crystal(m, p, p + cd * L_, 0.074 + 0.018 * (big - 1) / 0.3, PALE if i % 2 else ICE, 'mane', mat='clear', n=5, tw=i * 31)
         if i % 2 == 0:
             crystal(m, p, p + cd * L_ * 0.6, 0.032, MIDB, 'mane', mat=SN, n=4)
     # ---- face: a fifth bigger than life, planes instead of pillows, and a brow like a shelf
