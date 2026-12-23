@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Cask of Amontillado · Model Face-off</title>
+<meta name="description" content="Edgar Allan Poe's revenge story as an anime short, made twice in code: once by Claude Sonnet 5.6 and once by Claude Opus 5.6, with tokens, time and specs for each.">
+<link rel="stylesheet" href="/site-nav.css">
+<style>
+:root{--bg:#f4f0e6;--fg:#1f1d1a;--dim:#6b665c;--card:#fffdf7;--line:#ddd5c4;--accent:#3f7d4e;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#15171a;--fg:#ece8df;--dim:#9a958a;--card:#1d2024;--line:#2e3238;--accent:#8fc46a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 "Segoe UI",system-ui,-apple-system,sans-serif}
+main{max-width:908px;margin:0 auto;padding:36px 16px 64px}
+h1{font-size:clamp(28px,5.5vw,44px);line-height:1.1;margin:0 0 10px}
+h2{font-size:22px;margin:40px 0 10px}
+a{color:var(--accent)}
+.lede,.meta,li{color:var(--dim)}
+.table{overflow-x:auto;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:10px 14px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child>*{border-bottom:0}
+thead th{font-size:17px}
+tbody th{font-weight:400;color:var(--dim);white-space:nowrap}
+video{display:block;width:100%;height:auto;aspect-ratio:16/9;background:#000;border-radius:12px}
+.meta{font-size:14px;margin:8px 0 0}
+@media(max-width:520px){th,td{padding:8px;font-size:13.5px}thead th{font-size:14px}tbody th{white-space:normal}}
+</style>
+</head>
+<body>
+<nav class="site-topbar" aria-label="Site">
+  <a class="site-home" href="/" aria-label="Vibe Coded Slopware home">← <span class="site-long">vibe coded </span>slopware</a>
+  <a class="site-coffee" href="https://buymeacoffee.com/twilliamja0" target="_blank" rel="noopener" aria-label="Support my streams via Buy Me a Coffee (opens in a new tab)" title="Support my streams on Buy Me a Coffee"><span aria-hidden="true">☕</span> Support<span class="site-long"> my streams</span></a>
+</nav>
+<script src="/site-nav.js"></script>
+<main>
+  <h1>The Cask of Amontillado, twice</h1>
+  <p class="lede">The same request to two Claude models: make a Japanese anime of <a href="https://poemuseum.org/the-cask-of-amontillado/" target="_blank" rel="noopener">Edgar Allan Poe's story</a> in a late-90s noir style, set in the mid-1800s, lit by torches, with stonework and no electric light. Pictures, music and sound effects are made in code. The voices are by <a href="https://elevenlabs.io" target="_blank" rel="noopener">ElevenLabs</a>.</p>
+
+  <div class="table">
+    <table>
+      <thead><tr><td></td><th scope="col">Claude Sonnet 5.6*</th><th scope="col">Claude Opus 5.6</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Tokens</th><td>768k</td><td>1.05M</td></tr>
+        <tr><th scope="row">Cache re-reads</th><td>11.4M</td><td>10.1M</td></tr>
+        <tr><th scope="row">Cost at API prices</th><td>about $5.71</td><td>about $11.91</td></tr>
+        <tr><th scope="row">Time to complete</th><td>29 min</td><td>38 min</td></tr>
+        <tr><th scope="row">Resolution</th><td>1920×1080</td><td>1920×1080</td></tr>
+        <tr><th scope="row">Frame rate</th><td>24 fps</td><td>24 fps</td></tr>
+        <tr><th scope="row">Running time</th><td>3:17</td><td>2:48</td></tr>
+        <tr><th scope="row">Spoken in</th><td>English, with Japanese and English subtitles</td><td>Japanese, with English subtitles</td></tr>
+        <tr><th scope="row">ElevenLabs credits</th><td>about 870</td><td>1,156</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="meta">*The first four replies of this chat (reading the story and asking how to make it) ran on Claude Opus 5.6 before the model was switched; they are included in its figures.</p>
+  <p class="meta">Heads up: both films flash quickly in a few places.</p>
+
+  <h2>Claude Sonnet 5.6</h2>
+  <video controls playsinline preload="none" poster="media/sonnet.jpg" src="media/sonnet.mp4"></video>
+  <p class="meta">Voices by ElevenLabs: “Callum - Husky Trickster” (Montresor) and “Tarquin – The Distinguished Gentleman” (Fortunato). Made in two passes: a silent cut with subtitles (2:59, 13 min, 458k tokens, about $3.42), then the English voice-over (16 more minutes, 310k tokens, about $2.29).</p>
+
+  <h2>Claude Opus 5.6</h2>
+  <video controls playsinline preload="none" poster="media/opus.jpg" src="media/opus.mp4"></video>
+  <p class="meta">Voices by ElevenLabs: “Atarun - Calm Japanese Narrator”, “GARO – Raspy Japanese Character Voice” and “Motith - Cool &amp; Calm Character Voice”.</p>
+
+  <h2>Read the numbers with salt</h2>
+  <ul>
+    <li>One run each. This is a side-by-side, not a benchmark.</li>
+    <li>The Opus chat was split off from the Sonnet chat while Sonnet's first cut was rendering, so it started with that conversation in its memory.</li>
+    <li>The follow-up requests differed: Opus was told to make its own version, use ElevenLabs voices and make sure the faces looked good.</li>
+    <li>Both ran on the same computer, partly at the same time. Time is from request to finished file, rendering included, minus time spent waiting for an answer.</li>
+    <li>Tokens are input, output and cache writes, the same count as the rest of this site. Cache re-reads are listed separately and are included in the cost.</li>
+    <li>Cost is Anthropic's list API price in December 2026, not what was paid. It leaves out ElevenLabs credits and the chats' own context summaries.</li>
+    <li>Neither model can hear, so neither listened to its own film.</li>
+    <li>The videos here are 720p copies to keep them quick to load. The originals are 1080p.</li>
+  </ul>
+</main>
+</body>
+</html>
