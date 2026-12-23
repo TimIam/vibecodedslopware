@@ -501,7 +501,7 @@ def stamp(m, S, w, ink, paper, ws, bone='root', mat=PA):
 @model('mon_pantry_ghoul', tris=8950, size=1.7)
 def mon_pantry_ghoul(m):
     b(m)
-    SK = C('#745f69'); SKD = C('#3c2e37'); COLD = C('#435246'); RAW = C('#97333a'); FAT = C('#c4a665'); VEIN = C('#352f52'); PAP = C('#f4e4c8'); PAPD = C('#b8946c'); BLOOD = C('#7e1420'); TOOTH = C('#e8d9a2'); NAIL = C('#241c22'); MAW = C('#2c0a18'); GUM = C('#5c1a28')
+    SK = C('#65705a'); SKD = C('#2d3634'); COLD = C('#355a52'); RAW = C('#97333a'); FAT = C('#a9a45e'); VEIN = C('#352f52'); PAP = C('#f4e4c8'); PAPD = C('#b8946c'); BLOOD = C('#7e1420'); TOOTH = C('#e8d9a2'); NAIL = C('#241c22'); MAW = C('#2c0a18'); GUM = C('#5c1a28')
     M_ = 'srfw_skin'; m.alias = {'srfw_canvas': PA, CL: PA, 'srfw_fur': PA}
     m.dirt = (C('#4a3a3c'), 0.3, 0.5); m.cavity = 0.85; m.hue = 0.1; m.noise = 0.13
     r = skeleton(m, H=1.62, hip=0.4, hunch=43, y0=0.24, sh_w=0.35, hip_w=0.15, stance=1.8, knee=0.25, neck=-0.1, head_r=0.22, head_fwd=0.26, ua=0.53, fa=0.54, hand=0.14,
@@ -590,7 +590,7 @@ def mon_pantry_ghoul(m):
     for sx in (1, -1):
         sh, el, wr, d1, d2, hc = r.sh[sx], r.el[sx], r.wr[sx], r.d1[sx], r.d2[sx], r.hc[sx]
         pt(Hc + V((sx * 0.076, -0.19, 0.085)), (0.068, 0.07, 0.05), C('#3a1c2c'), 0.95, 0.5); pt(Hc + V((sx * 0.155, -0.06, 0.1)), (0.05, 0.08, 0.05), COLD, 0.8); pt(Hc + V((sx * 0.27, 0.14, 0.18)), (0.07, 0.09, 0.07), PLUM, 0.5)
-        pt(sh + d1 * 0.2, 0.09, COLD, 0.6); pt(sh - V((sx * 0.07, 0.03, 0.13)), (0.09, 0.11, 0.1), PLUM, 0.95, 0.4); pt(sh.lerp(el, 0.6), 0.09, C('#8d7276'), 0.6)
+        pt(sh + d1 * 0.2, 0.09, COLD, 0.6); pt(sh - V((sx * 0.07, 0.03, 0.13)), (0.09, 0.11, 0.1), PLUM, 0.95, 0.4); pt(sh.lerp(el, 0.6), 0.09, C('#7d8a66'), 0.6)
         F2 = frame_zy(d2, (0, -1, 0)); fx, fy = F2 @ V((1, 0, 0)), F2 @ V((0, 1, 0))
         pt(el - fy * 0.075 - d2 * 0.03, 0.06, SAL, 0.9, 0.35); pt(el + fy * 0.05, 0.06, PLUM, 0.8)
         for t_ in (0.3, 0.45, 0.6, 0.75):
@@ -602,8 +602,13 @@ def mon_pantry_ghoul(m):
     # ---- the light on it: sallow where he faces up, cold plum where he does not, blotched all over like something kept too long
     def flesh(skins):
         sk = skins['skin']; N = sk.normals(); P_ = sk.V; z = N[:, 2]; bl = fbm(P_, 17.0, 2, 41); b2 = fbm(P_, 7.0, 2, 90)
-        for col, k_ in ((C('#24122c'), 0.85 * sstep(-z, 0.0, 0.8)), (C('#cdb98f'), 0.72 * sstep(z, 0.3, 0.9) * sstep(P_[:, 2], 0.35, 0.8)), (C('#4a2a44'), 0.62 * sstep(bl, 0.08, 0.3)), (C('#9c8a78'), 0.42 * sstep(-bl, 0.1, 0.32) * sstep(z, -0.3, 0.4)), (COLD, 0.4 * sstep(b2, 0.1, 0.35))):
+        for col, k_ in ((C('#24122c'), 0.85 * sstep(-z, 0.0, 0.8)), (C('#98a56c'), 0.6 * sstep(z, 0.3, 0.9) * sstep(P_[:, 2], 0.35, 0.8)), (C('#2c3c38'), 0.5 * sstep(P_[:, 1], -0.35, 0.0) * sstep(z, 0.0, 0.7) * sstep(P_[:, 2], 0.6, 0.9)), (C('#4a2a44'), 0.62 * sstep(bl, 0.08, 0.3)), (C('#8f9a68'), 0.42 * sstep(-bl, 0.1, 0.32) * sstep(z, -0.3, 0.4)), (COLD, 0.4 * sstep(b2, 0.1, 0.35))):
             sk.C = sk.C + (np.array(col) - sk.C) * k_[:, None]
+        sp = fbm(P_, 26.0, 1, 7); sk.C = sk.C + (np.array(C('#3b2430')) - sk.C) * (0.75 * sstep(sp, 0.2, 0.3) * sstep(z, -0.2, 0.4) * sstep(P_[:, 2], 0.55, 0.8))[:, None]      # liver spots
+        for sx in (1, -1):                                           # veins: down the upper arm, the forearm and up the neck into the temple
+            sh, el, wr = r.sh[sx], r.el[sx], r.wr[sx]
+            for a, b_, o_ in ((sh + V((sx * 0.06, -0.05, 0.05)), el + V((0, -0.05, 0.02)), 0.02), (el + V((sx * 0.05, -0.02, 0.03)), wr + V((0, -0.02, 0.04)), 0.016), (S + V((sx * 0.1, -0.03, 0.06)), Hc + V((sx * 0.15, 0.0, 0.14)), 0.02), (Hc + V((sx * 0.15, 0.0, 0.14)), Hc + V((sx * 0.06, -0.06, 0.24)), 0.018)):
+                ln = [a.lerp(b_, t / 9) + V((o_ * math.sin(t * 1.9 + sx), 0, o_ * math.cos(t * 2.3))) for t in range(10)]; d = np.min([np.linalg.norm(P_ - np.array(p), axis=1) for p in _resample(ln, 0.015)], axis=0); sk.C = sk.C + (np.array(VEIN) - sk.C) * (0.8 * np.exp(-(d / 0.015) ** 2))[:, None]
         # deep plum between the ribs, sallow along them
         for sx in (1, -1):
             for i in range(6):
@@ -615,36 +620,50 @@ def mon_pantry_ghoul(m):
         sk.keep = np.maximum(arm, np.maximum(1.0 * (d < 0.2), 1.0 * ((P_ - np.array(Q(0.84))) @ np.array(r.u) > 0))); sk.share = 0.66
         # the blades, the crests of the hips, brow and points of the shoulders rub pale
         for c_, q_, kk in [(Hc + V((0, -0.17, 0.16)), 0.13, 0.6), (Hc + V((0, 0.0, 0.25)), 0.16, 0.6)] + [(r.sh[sx] + V((sx * 0.03, 0, 0.1)), 0.11, 0.75) for sx in (1, -1)] + [(Q(0.8, 0, sx * 0.15) + nb * 0.3, 0.13, 0.65) for sx in (1, -1)] + [(Q(0.1, 0, sx * 0.2) + nb * 0.12, 0.09, 0.6) for sx in (1, -1)] + [(r.el[sx].lerp(r.wr[sx], t_) + V((0, 0.0, 0.05)), 0.075, 0.5) for sx in (1, -1) for t_ in (0.3, 0.5)]:
-            d = np.linalg.norm(P_ - np.array(c_), axis=1) / q_; sk.C = sk.C + (np.array(C('#c9b492')) - sk.C) * (kk * (1 - sstep(d, 0.3, 1.0)))[:, None]
+            d = np.linalg.norm(P_ - np.array(c_), axis=1) / q_; sk.C = sk.C + (np.array(C('#c3c08e')) - sk.C) * (kk * (1 - sstep(d, 0.3, 1.0)))[:, None]
     m.later(flesh)
     for sx in (1, -1):
         lash(m, r.wr[sx] - r.d2[sx] * 0.02, r.d2[sx], 0.058, 'fore' + r.side(sx), n=2, th=0.013)
-    # ---- the jaw: a scoop as long as the head
+    # ---- the jaw: a scoop as long as the head, thin at the hinge, all its weight in the chin, the lip rolled out and wet
     J = lambda x, y, z: jh + Euler((rad(24), 0, 0)).to_matrix() @ V((x, y, z))
-    g = m.group('jawm', voxel=0.012, tris=560); jw = [J(-0.135, 0.02, 0.0), J(-0.155, -0.14, -0.05), J(-0.1, -0.33, -0.065), J(0, -0.4, -0.07), J(0.1, -0.33, -0.065), J(0.155, -0.14, -0.05), J(0.135, 0.02, 0.0)]
-    m.tube(jw, [0.04, 0.046, 0.052, 0.058, 0.052, 0.046, 0.04], SK, 'jaw', fuse=g, mat=M_, n=8)
-    m.ell(J(0, -0.19, -0.095), (0.14, 0.21, 0.04), dark(SK, 0.7), 'jaw', rot=(24, 0, 0), fuse=g, mat=M_); m.sculpt(g, s_ridge(9, 0.005, seed=8)); m.sculpt(g, s_wrinkle(J(0, -0.36, -0.09), (1, 0, 0.3), 0.03, 0.007, 0.2, seed=6))
-    m.paint(J(0, -0.18, -0.02), (0.13, 0.22, 0.06), MAW, 1.0, 0.7, 0.0, group=g); m.paint(J(0, -0.46, -0.1), (0.12, 0.1, 0.06), RAW, 0.6, group=g); m.paint(J(0, -0.2, -0.16), (0.18, 0.3, 0.07), C('#2a1c36'), 0.85, group=g); m.paint(J(0, -0.4, -0.01), (0.14, 0.12, 0.035), C('#b7a283'), 0.6, 0.3, 0.0, group=g); [m.paint(J(x, y, -0.06), 0.035, C('#4a2a44'), 0.7, 0.3, 0.0, group=g) for x, y in ((0.16, -0.1), (0.13, -0.28), (-0.16, -0.16), (-0.1, -0.36), (0.04, -0.45), (-0.17, -0.02))]
-    gum = [J(-0.13, -0.12, -0.02), J(-0.085, -0.3, -0.03), J(0, -0.375, -0.03), J(0.085, -0.3, -0.03), J(0.13, -0.12, -0.02)]; m.tube(gum, [0.026, 0.034, 0.036, 0.034, 0.026], GUM, 'jaw', fuse=None, mat=M_, n=7, sub=2)
-    ug = [Hc + V((x, y, -0.012)) for x, y in ((-0.12, -0.13), (-0.075, -0.235), (0, -0.27), (0.075, -0.235), (0.12, -0.13))]; m.tube(ug, [0.022, 0.03, 0.032, 0.03, 0.022], GUM, 'head', fuse=None, mat=M_, n=6, sub=2)
+    g = m.group('jawm', voxel=0.0105, tris=760, smooth=3); jw = [J(-0.13, 0.03, 0.012), J(-0.15, -0.09, -0.028), J(-0.135, -0.22, -0.058), J(-0.078, -0.345, -0.078), J(0.004, -0.392, -0.09), J(0.084, -0.34, -0.074), J(0.138, -0.215, -0.056), J(0.152, -0.09, -0.03), J(0.13, 0.03, 0.012)]
+    mj = dict(fuse=g, mat=M_); m.tube(jw, [0.026, 0.031, 0.037, 0.05, 0.062, 0.047, 0.036, 0.032, 0.026], SK, 'jaw', n=10, **mj)
+    m.ell(J(0, -0.19, -0.1), (0.13, 0.2, 0.034), SK, 'jaw', rot=(24, 0, 0), **mj)
+    for x, y, z, r_ in ((0.036, -0.415, -0.115, 0.05), (-0.034, -0.41, -0.122, 0.044), (0.0, -0.33, -0.15, 0.05)):      # a chin in two halves, and what hangs under it
+        m.ell(J(x, y, z), (r_, r_ * 0.8, r_ * 0.85), SK, 'jaw', **mj)
+    for sx in (1, -1):                                               # jowls: folds of the cheek that slid down with it
+        m.tube([J(sx * 0.14, -0.02, -0.03), J(sx * 0.168, -0.1, -0.075), J(sx * 0.158, -0.2, -0.112), J(sx * 0.12, -0.27, -0.125)], [0.02, 0.034, 0.03 + 0.006 * sx, 0.016], SK, 'jaw', n=8, **mj)
+        m.sculpt(g, s_groove([J(sx * 0.17, -0.02, -0.04), J(sx * 0.19, -0.13, -0.075), J(sx * 0.16, -0.27, -0.1)], 0.01, 0.012))
+    m.sculpt(g, s_groove([J(0, -0.44, -0.06), J(0.002, -0.46, -0.11), J(0, -0.42, -0.16)], 0.011, 0.012)); m.sculpt(g, s_ridge(9, 0.004, seed=8)); m.sculpt(g, s_wrinkle(J(0, -0.36, -0.12), (1, 0, 0.3), 0.034, 0.006, 0.2, seed=6))
+    jp = lambda c, rr, col, k=0.8, h=0.3: m.paint(c, rr, col, k, h, 0.0, group=g)
+    jp(J(0, -0.2, -0.17), (0.2, 0.32, 0.08), C('#1c1a2c'), 0.75); jp(J(0, -0.25, -0.035), (0.13, 0.15, 0.05), C('#6e1624'), 1.0, 0.75); jp(J(0, -0.1, -0.03), (0.125, 0.16, 0.055), C('#0d0208'), 1.0, 0.6)
+    jp(J(0, -0.44, -0.12), (0.075, 0.05, 0.05), C('#b9b487'), 0.6); [jp(J(x, y, z), 0.034, C('#4b2b45'), 0.7) for x, y, z in ((0.17, -0.12, -0.06), (0.12, -0.31, -0.1), (-0.17, -0.17, -0.09), (-0.08, -0.4, -0.13), (0.05, -0.46, -0.1))]
+    WET = C('#8c2834')
+    gum = [J(-0.128, -0.06, -0.004), J(-0.122, -0.2, -0.022), J(-0.07, -0.305, -0.034), J(0.002, -0.345, -0.038), J(0.072, -0.3, -0.032), J(0.124, -0.19, -0.02), J(0.13, -0.06, -0.004)]; m.tube(gum, [0.02, 0.03, 0.036, 0.038, 0.036, 0.03, 0.02], GUM, 'jaw', fuse=None, mat='gloss', n=6, sub=2)
+    lip = [J(-0.142, -0.05, 0.002), J(-0.15, -0.17, -0.02), J(-0.096, -0.33, -0.036), J(-0.02, -0.402, -0.034), J(0.05, -0.385, -0.05), J(0.108, -0.315, -0.034), J(0.152, -0.165, -0.022), J(0.142, -0.05, 0.002)]; m.tube(lip, [0.014, 0.021, 0.027, 0.032, 0.029, 0.026, 0.02, 0.014], WET, 'jaw', fuse=None, mat='gloss', n=6, sub=2)
+    ug = [Hc + V((x, y, -0.012)) for x, y in ((-0.125, -0.1), (-0.112, -0.18), (-0.065, -0.245), (0, -0.27), (0.065, -0.245), (0.112, -0.18), (0.125, -0.1))]; m.tube(ug, [0.016, 0.022, 0.026, 0.027, 0.026, 0.022, 0.016], GUM, 'head', fuse=None, mat='gloss', n=6, sub=2)
     # inside: a gullet that stretches with the jaw, and a long way down it, the light
     with m.weights(lambda p: {'head': 0.5, 'jaw': 0.5}):
-        m.ell(Hc + V((0, -0.03, -0.075)), (0.125, 0.1, 0.085), MAW, 'jaw', fuse=None, mat=M_, sub=2)
+        m.ell(Hc + V((0, -0.03, -0.075)), (0.125, 0.1, 0.085), C('#0d0208'), 'jaw', fuse=None, mat=M_, sub=2)
     gp = Hc + V((0, -0.06, -0.06)); m.bone('gull', gp, 'head'); c = Hc + V((0, -0.095, -0.068))
-    with lit(m, lambda p: 1.05 - 1.1 * math.hypot((p.x - c.x) / 0.066, (p.z - c.z) / 0.05)):
-        m.lathe([(0.066, 0.0), (0.054, 0.018), (0.036, 0.03), (0.016, 0.037), (0, 0.038)], VIO, 'gull', base=c, axis=(0, -1, -0.15), n=14, mat='soul', thr=180, scale=(1, 0.76, 1))
+    with lit(m, lambda p: 1.0 - 1.1 * math.hypot((p.x - c.x) / 0.058, (p.z - c.z) / 0.045)):
+        m.lathe([(0.058, 0.0), (0.047, 0.016), (0.03, 0.027), (0.014, 0.033), (0, 0.034)], VIO, 'gull', base=c, axis=(0, -1, -0.15), n=12, mat='soul', thr=180, scale=(1, 0.76, 1))
 
-    def fang(p, d, L, rr, bone, bend):                             # set deep in the gum, a little curved, no two leaning alike
+    def along(P_, t):                                                # the same curve m.tube runs through its points
+        k = t * (len(P_) - 1); i = min(len(P_) - 2, int(k)); f = k - i; a, b_, c_, d = P_[max(0, i - 1)], P_[i], P_[i + 1], P_[min(len(P_) - 1, i + 2)]
+        return ((2 * b_) + (c_ - a) * f + (2 * a - 5 * b_ + 4 * c_ - d) * f * f + (3 * b_ - a - 3 * c_ + d) * f ** 3) * 0.5
+
+    def fang(p, d, L, rr, bone, bend):                             # its root is in the middle of the gum
         p, d, bend = V(p), V(d).normalized(), V(bend)
-        with m.paintfn(lambda q, c_: mix(C('#9a7238'), light(TOOTH, 0.35), max(0, min(1, (V(q) - p).dot(d) / L * 1.4)))):
-            m.tube([p - d * 0.02, p + d * L * 0.5 + bend * 0.35, p + d * L + bend], [rr, rr * 0.78, rr * 0.12], TOOTH, bone, fuse=None, mat=B_, n=6, sub=1)
-    for i, (t, h, rr) in enumerate(((0.03, 0.06, 0.018), (0.2, 0.105, 0.023), (0.36, 0.05, 0.019), (0.5, 0.075, 0.021), (0.66, 0.045, 0.018), (0.81, 0.115, 0.024), (0.97, 0.055, 0.017))):
-        k = t * 4; j = min(3, int(k)); p = ug[j].lerp(ug[j + 1], k - j); fang(p + V((0, -0.006, -0.012)), (0.12 * math.sin(i * 5), -0.1, -1), h, rr, 'head', V((0, 0.016, 0)))
-    for i, (t, h, rr) in enumerate(((0.04, 0.07, 0.02), (0.2, 0.05, 0.02), (0.34, 0.115, 0.026), (0.49, 0.055, 0.021), (0.62, 0.08, 0.023), (0.78, 0.13, 0.027), (0.95, 0.06, 0.019))):
-        k = t * 4; j = min(3, int(k)); p = gum[j].lerp(gum[j + 1], k - j); d = J(0.16 * math.sin(i * 7 + 1) + p.x * 0.8, -0.12, 1) - jh; fang(p + d * 0.012, d, h, rr, 'jaw', V((0, 0.02, 0.0)))
-    # one torn cheek a side, sewn into skull and jaw alike: thick where it holds, thin and red in the middle, holes where it gave up
-    NU, NV = 9, 5; HOLES = {1: {(2, j) for j in (1, 2, 3)} | {(4, j) for j in range(1, 5)} | {(c_, j) for c_ in (6, 7) for j in range(5)}, -1: {(3, j) for j in range(1, 5)} | {(5, j) for j in range(5)} | {(7, j) for j in range(0, 4)} | {(1, 2)}}
-    BOW = {1: (0, 0, 0, 0, 0.6, 0.9, -0.9, -0.7, 1.5, 1.6), -1: (0, 0, 0, 0.3, -1.0, -0.9, 1.4, 1.3, -0.5, -0.6)}      # some hang out, some in: four strings from the front, not one strap
+        with m.paintfn(lambda q, c_: mix(C('#8a6230'), light(TOOTH, 0.35), max(0, min(1, (V(q) - p).dot(d) / L * 1.3 - 0.15)))):
+            m.tube([p, p + d * L * 0.5 + bend * 0.35, p + d * L + bend], [rr, rr * 0.8, rr * 0.12], TOOTH, bone, fuse=None, mat=B_, n=6, sub=1)
+    for i, (t, h, rr) in enumerate(((0.05, 0.065, 0.016), (0.19, 0.085, 0.019), (0.33, 0.135, 0.025), (0.46, 0.08, 0.019), (0.57, 0.07, 0.018), (0.69, 0.145, 0.025), (0.84, 0.08, 0.019), (0.96, 0.06, 0.016))):
+        fang(along(ug, t), (0.06 * math.sin(i * 5), -0.12, -1), h, rr, 'head', V((0, 0.016, 0)))
+    for i, (t, h, rr) in enumerate(((0.08, 0.075, 0.018), (0.24, 0.1, 0.022), (0.39, 0.14, 0.027), (0.53, 0.07, 0.02), (0.66, 0.155, 0.027), (0.8, 0.09, 0.021), (0.93, 0.07, 0.018))):
+        p = along(gum, t); d = J(p.x * 1.0 + 0.08 * math.sin(i * 7 + 1), -0.12, 1) - jh; fang(p, d, h, rr, 'jaw', V((0, 0.02, 0.0)))
+    # one torn cheek a side, sewn into skull and jaw alike: folded skin, thin and red only where it gave up
+    NU, NV = 9, 5; HOLES = {1: {(4, j) for j in range(1, 5)} | {(7, j) for j in range(5)}, -1: {(3, j) for j in range(1, 4)} | {(6, j) for j in range(5)}}
+    BOW = {1: (0, 0.5, -0.5, 0.7, 0.4, 0.9, -0.9, -0.5, 1.3, 1.4), -1: (0, 0.5, -0.6, 0.6, -0.6, 1.0, 1.2, -0.6, 0.7, -0.5)}      # folds: some hang out, some in
     for sx in (1, -1):
         rn = random.Random(5 + sx); bm = bmesh.new(); A_, B2, W_, vc = {}, {}, [], []
 
@@ -658,7 +677,7 @@ def mon_pantry_ghoul(m):
                     if side_ > 0:
                         A_[i, j] = ck(u, v) + V((0, rn.uniform(-jt, jt), rn.uniform(-jt, jt)))
                     (B2 if side_ < 0 else ck.__dict__.setdefault('a', {}))[i, j] = bm.verts.new(A_[i, j] + V((sx * side_ * (0.003 + 0.012 * e), 0, 0)))
-                    W_.append({'head': 1 - v, 'jaw': v}); vc.append(mix(C('#c03a44'), SK, min(1, e * 1.25)) if side_ > 0 else MAW)
+                    W_.append({'head': 1 - v, 'jaw': v}); vc.append(mix(C('#a83a40'), SK, min(1, 0.25 + e * 1.3)) if side_ > 0 else MAW)
         A1 = ck.a; cells = {(i, j) for i in range(NU) for j in range(NV)} - HOLES[sx]; rim = {}
         for (i, j) in HOLES[sx]:                                     # tears have no corners
             for p, q_ in (((0, 0), (1, 0)), ((0, 0), (0, 1)), ((1, 0), (1, 1)), ((0, 1), (1, 1))):
@@ -677,7 +696,7 @@ def mon_pantry_ghoul(m):
     def tw(p):
         k = max(0.0, min(1.0, (jh.y - 0.24 - p.y) / 0.16)); return {'ton1': 1 - k, 'ton2': k}
     with m.weights(tw), m.paintfn(lambda p, c_: mix(C('#7a2036'), C('#c65a62'), max(0, min(1, 0.4 + (V(p) - J(0.02, p.y - jh.y, 0.0)).z * 6 + 0.12 * math.sin(p.y * 60))))):
-        m.tube([J(0, -0.08, -0.045), J(0.01, -0.22, -0.01), J(0.03, -0.37, 0.012), J(0.05, -0.47, -0.045), J(0.056, -0.52, -0.13), J(0.05, -0.525, -0.19)], [0.045, 0.052, 0.047, 0.04, 0.028, 0.008], C('#a83a4c'), 'ton1', fuse=None, mat=M_, n=9, sub=3)
+        m.tube([J(0, -0.08, -0.045), J(0.01, -0.22, -0.01), J(0.03, -0.37, 0.012), J(0.05, -0.47, -0.045), J(0.056, -0.52, -0.13), J(0.05, -0.525, -0.19)], [0.045, 0.052, 0.047, 0.04, 0.028, 0.008], C('#a83a4c'), 'ton1', fuse=None, mat='gloss', n=9, sub=3)
     # ---- eyes: two pinpricks a long way back
     for sx, rr, la, ld in ((1, 0.05, 16, 0.3), (-1, 0.038, -24, 0.36)):
         e = Hc + V((sx * 0.076, -0.2, 0.082)); dd = V((sx * 0.18, -1, 0.42)).normalized()
@@ -689,141 +708,142 @@ def mon_pantry_ghoul(m):
         eyelid(m, e, rr, dd, 'head', SKD, la, ld, 0.2)
     # ---- butcher's twine round the hump, a label on the best cut
     for i, (c, k) in enumerate(hoops):
-        m.belt('skin', c, r.u, 0.03, TWINE if i % 2 == 0 else TWR, mat=PA, th=0.016, n=14, R=0.42, a0=-55, a1=235, x=(1, 0, 0))
+        m.belt('skin', c, r.u, 0.03, TWINE if i % 2 == 0 else TWR, mat=PA, th=0.016, n=11, R=0.42, a0=-55, a1=235, x=(1, 0, 0))
 
-    def long_(skins):                                                # two runs down the back, over the shoulders, on to the top of the bib
-        for sx in (-1, 1):
-            m.strap('skin', [skins['skin'].cast(Q(k, 0, sx * 0.13 * (1.25 - 0.5 * k)) + nb * 0.7, -nb, 0.9)[0] for k in (0.06, 0.2, 0.37, 0.55, 0.71, 0.86)], 0.026, TWINE, mat=PA, th=0.016, step=0.075)
-    m.later(long_)
     m.bone('etag', Hc + V((0.285, 0.17, 0.2)), 'head'); tagcard(m, Hc + V((0.285, 0.17, 0.2)), 'etag', (0.3, -0.1, -1), side=(1, -0.6, 0), s=1.15, col=YEL, string=0.03)
-    # ---- the paper: one sheet, chest to shin, laid on the belly, folded over a string that pinches it, torn, bled on and printed
-    m.bone('apron', Q(0.14, -0.2, 0, -0.08), 'body'); NC, NB, NS = 20, 4, 5; HALF = 150
-    AXB = V((0, -0.3, 0.95)).normalized(); rn = random.Random(8); CREASE = lambda x: math.sin(x * 19 + 0.8 * math.sin(x * 7))      # the pleats the string makes
+    # ---- the paper: three sheets of the counter's own. A bib, a flap in front, and one down his back; the string runs round
+    # all three and sinks in. Taut over what is under them (they never follow a rib), a few big soft folds, and a tear is a tear.
+    m.bone('apron', Q(0.14, -0.2, 0, -0.08), 'body'); m.bone('flap', Q(0.12) + nb * 0.24, 'body')
+    AXB = V((0, -0.3, 0.95)).normalized(); CB = Q(0.13, 0.03); FB = (V((0, -1, 0)) - AXB * -AXB.y).normalized(); XV = V((1, 0, 0)); PI = math.pi
+    out_ = lambda fr, a: fr * math.cos(a) + XV * math.sin(a)
+
+    def taut(R0, nu, nv, off, wrap=False, n=10, hold=()):
+        """Paper over bones: nowhere closer than off, and flat between the high points."""
+        R_ = {k: v + off for k, v in R0.items()}; F_ = dict(R_)
+        for _ in range(n):
+            R_ = {(i, j): F_[i, j] if j in hold else max(F_[i, j], sum(x) / len(x) if (x := [R_[q] for q in (((i - 1) % (nu + 1) if wrap else i - 1, j), ((i + 1) % (nu + 1) if wrap else i + 1, j), (i, j - 1), (i, j + 1)) if q in R_]) else 0) for i, j in R_}
+        return R_
+
+    class Leaf:
+        """One sheet: G[i, j] points, W weights, u and v of each column and row (a tear is three columns close together)."""
+        def __init__(self, us, vs, G, W):
+            self.us, self.vs, self.G, self.W = us, vs, G, W
+
+        def draw(self, vc, flip, open_rows=0, back=0.6):
+            nu, nv = len(self.us) - 1, len(self.vs) - 1; ii = lambda u, v: (int(round(u * nu)), int(round(v * nv)))
+            pc = m.sheet(lambda u, v: self.G[ii(u, v)], nu, nv, 0.009, PAP, mat=PA, back=back, thr=75, flip=flip, vc=lambda u, v: vc(self.us[ii(u, v)[0]], self.vs[ii(u, v)[1]]), wfn=lambda u, v: self.W[ii(u, v)])
+            if open_rows:
+                unback(pc, nu, nv, open_rows)
+            pc['aok'] = 0.7; return pc
+
+        def at(self, u, v):
+            def loc(xs, x):
+                x = max(xs[0], min(xs[-1] - 1e-6, x)); i = max(k for k in range(len(xs) - 1) if xs[k] <= x); return i, (x - xs[i]) / (xs[i + 1] - xs[i])
+            i, fu = loc(self.us, u); j, fv = loc(self.vs, v); G = self.G
+            p = G[i, j].lerp(G[i + 1, j], fu).lerp(G[i, j + 1].lerp(G[i + 1, j + 1], fu), fv); w = {}
+            for q, kk in (((i, j), (1 - fu) * (1 - fv)), ((i + 1, j), fu * (1 - fv)), ((i, j + 1), (1 - fu) * fv), ((i + 1, j + 1), fu * fv)):
+                for bn, z_ in self.W[q].items():
+                    w[bn] = w.get(bn, 0) + z_ * kk
+            return p, w
+
+        def print_(self, u0, v0, w, ink, lift, face, up):
+            e = 0.05; p0 = self.at(u0, v0)[0]; du = (self.at(u0 + e, v0)[0] - self.at(u0 - e, v0)[0]); dv = (self.at(u0, v0 - e)[0] - self.at(u0, v0 + e)[0]); a, b_ = du.length / (2 * e), dv.length / (2 * e); sg = 1 if du.dot(XV) * -face.y > 0 else -1
+            uv = lambda x, y: (u0 + sg * x / a, v0 - y / b_)
+
+            def nr(x, y):
+                n = (self.at(*uv(x + 0.03, y))[0] - self.at(*uv(x - 0.03, y))[0]).cross(self.at(*uv(x, y + 0.03))[0] - self.at(*uv(x, y - 0.03))[0]).normalized(); return n if n.dot(face) > 0 else -n
+            stamp(m, lambda x, y, h: self.at(*uv(x, y))[0] + nr(x, y) * (h + lift), w, ink, PAP, lambda x, y: self.at(*uv(x, y))[1])
+
+    def dirty(u, v, seed, blots, hem):
+        c = mix(PAP, PAPD, 0.1 + 0.3 * (0.5 + 0.5 * math.sin(u * 17 + v * 11 + seed)) * (0.5 + 0.5 * math.sin(v * 19 - u * 9)))
+        for bu, bv, ru, rv, col in blots:                            # soaked in, and brown where it dried
+            q = math.hypot((u - bu) / ru, (v - bv) / rv)
+            if q < 1.0: c = mix(col, c, q ** 3)
+        return mix(c, C('#8a4a38'), 0.75 * hem)
 
     def paper(skins):
-        sk = skins['skin']; G, W = {}, {}
-        for i in range(NC + 1):
-            x = i / NC * 2 - 1
-            for j in range(NB + 1):                                  # bib, top to belt
-                v = j / NB; k = 0.8 - 0.67 * v; ax = r.u.lerp(AXB, v ** 2).normalized(); fr = V((0, ax.y * 1.0, 0)); fr = (V((0, -1, 0)) - ax * -ax.y).normalized()
-                a = rad(x * (33 + (HALF - 33) * max(0, (v - 0.5) / 0.5) ** 1.6)); d = fr * math.cos(a) + V((1, 0, 0)) * math.sin(a)
-                p, n, wt, _ = sk.cast(Q(k, 0.02) + d * 0.6, -d, 0.75); cr = rn.uniform(-1, 1)
-                ed = 1 - abs(x) ** 4; off = 0.008 if j == NB else 0.016 + ed * (0.02 + CREASE(x) * (0.004 + 0.012 * v ** 2))      # flat on him at the edge, so the last ribs ride over it; gathered into the string
-                G[i, j] = p + (d * 0.6 + n * 0.4) * off + (ax * 0.02 * cr if j == 0 else V((0, 0, 0))); W[i, j] = wt
-            B0 = G[i, NB]; h = V((B0.x, B0.y - Pc.y, 0)).normalized()
-            slit = max(0.0, 1 - abs(x + 0.29) / 0.115, 0.92 - abs(x - 0.3) / 0.1); tear = max(0.0, 1 - abs(x + 0.8) / 0.16)              # torn up over each knee
-            Ls = (0.4 - 0.08 * abs(x) + 0.018 * rn.uniform(-1, 1)) * (1 - 0.82 * slit) - 0.2 * tear
-            for j in range(1, NS + 1):                               # skirt: hangs, but lies on whatever thigh is under it
-                v = j / NS; s_ = Ls * v; cr = rn.uniform(-1, 1); fold = CREASE(x) * (0.012 + 0.02 * v)
-                p = B0 + h * ((0.03 if j == 1 else 0.03 + 0.3 * s_) + fold + 0.003 * cr) + V((h.x * 0.12 * s_, 0, -s_))
-                loc, n, idx, dist = sk.bvh.ray_cast(p + h * 0.5, -h, 0.5)
-                if loc is not None and abs(loc.x) < 0.34 and (loc - p).dot(h) > -0.02:
-                    p = loc + h * (0.022 + 0.5 * fold)
-                if j == NS:
-                    p += h * 0.035 + V((0, 0, 0.022))                # the hem curls
-                G[i, NB + j] = p; l = max(0.0, min(1.0, 0.5 + p.x * 4.5)); q = 0.72 * v ** 0.8; W[i, NB + j] = {'body': 1 - q, 'apron': q * 0.62, 'legL': q * 0.38 * l, 'legR': q * 0.38 * (1 - l)}
-        for _ in range(2):                                           # paper spans; it does not follow every dip
-            for j in range(0, NB):                                   # the same over the ribs and the belly
-                N0 = {i: G[i, j].lerp((G[i - 1, j] + G[i + 1, j]) * 0.5, 0.75) for i in range(1, NC)}
-                for i in N0:
-                    d = V((G[i, j].x, G[i, j].y - Q(0.4).y, -0.12)).normalized(); q = (N0[i] - G[i, j]).dot(d)
-                    if q > 0: G[i, j] = G[i, j] + d * q
-            for j in ():
-                R0 = {i: math.hypot(G[i, j].x, G[i, j].y - Pc.y) for i in range(NC + 1)}
-                for i in range(1, NC):
-                    w_ = 0.5 * (R0[i - 1] + R0[i + 1]) - 0.012
-                    if R0[i] < w_:
-                        q = w_ / R0[i]; G[i, j] = V((G[i, j].x * q, Pc.y + (G[i, j].y - Pc.y) * q, G[i, j].z))
-        M_n = NB + NS
+        sk = skins['skin']; NA = 40
+        ring = {(i, 0): (sk.cast(CB + out_(FB, math.tau * i / NA) * 0.7, -out_(FB, math.tau * i / NA), 0.8)[0] - CB).length for i in range(NA)}; ring = taut(ring, NA - 1, 0, 0.0, True, 14)
 
-        def vc(u, v):
-            x, k = u * 2 - 1, v * M_n; c = mix(PAP, PAPD, 0.16 + 0.34 * (0.5 + 0.5 * math.sin(u * 37 + v * 23)) * (0.5 + 0.5 * math.sin(v * 41 - u * 19)))
-            c = mix(dark(PAPD, 0.62), c, min(1.0, 0.72 + 0.3 * CREASE(x)))                                                  # the valleys of the pleats hold the dirt
-            if abs(k - NB) < 0.6: c = dark(PAPD, 0.7)                # shadow in the pinch
-            for bx_, by_, br in ((0.36, 9.2, 0.9), (0.1, 1.5, 0.8), (-0.42, 7.6, 1.0), (0.72, 6.8, 0.8)):      # blots, dark in the middle, brown at the rim
-                q = math.hypot((x - bx_) * 4.6, (k - by_) * 0.62) / br
-                if q < 1.0: c = mix(BLOOD, c, q ** 4)
-            q = math.hypot((x - 0.02) * 3.4, (k - 3.2) * 0.75)       # grease: you can nearly see him through it
-            if q < 1: c = mix(mix(C('#a9834f'), SK, 0.35), c, q ** 3)
-            if v > 0.98: c = mix(c, C('#6e1a20'), 0.7)
-            return c
-        pc = m.sheet(lambda u, v: G[int(round(u * NC)), int(round(v * M_n))], NC, M_n, 0.007, PAP, mat=PA, back=0.62, thr=62, vc=vc, wfn=lambda u, v: W[int(round(u * NC)), int(round(v * M_n))], flip=True)
-        unback(pc, NC, M_n, NB - 1); pc['aok'] = 0.75
+        def rb(a):
+            x = (a / math.tau * NA) % NA; i = int(x); return ring[i, 0] + (ring[(i + 1) % NA, 0] - ring[i, 0]) * (x - i)
 
-        def at(u, v):
-            a, b_ = max(0, min(NC - 1e-4, u * NC)), max(0, min(M_n - 1e-4, v)); i, j = int(a), int(b_); fu, fv = a - i, b_ - j
-            p = G[i, j].lerp(G[i + 1, j], fu).lerp(G[i, j + 1].lerp(G[i + 1, j + 1], fu), fv); n = (G[i + 1, j] - G[i, j]).cross(G[i, j + 1] - G[i, j]).normalized(); w = {}
-            for (ii, jj), kk in (((i, j), (1 - fu) * (1 - fv)), ((i + 1, j), fu * (1 - fv)), ((i, j + 1), (1 - fu) * fv), ((i + 1, j + 1), fu * fv)):
-                for bn, z_ in W[ii, jj].items():
-                    w[bn] = w.get(bn, 0) + z_ * kk
-            return p, (n if n.y < 0 else -n), w
-        mid = NB + NS * 0.5; du = (at(0.55, mid)[0] - at(0.45, mid)[0]).length / 0.1; dv = (at(0.5, mid + 1)[0] - at(0.5, mid - 1)[0]).length / 2
-        sgn = 1 if at(0.6, mid)[0].x > at(0.4, mid)[0].x else -1
-        stamp(m, lambda x, y, h: (lambda q_: q_[0] + q_[1] * h)(at(0.5 + sgn * x / du, mid - y / dv)), 0.165, C('#86182a'), PAP, lambda x, y: at(0.5 + sgn * x / du, mid - y / dv)[2])
-        # the string goes on over the paper: pinched in, tied at his left hip, its ends hanging
-        P_ = [G[i, NB] + V((G[i, NB].x, G[i, NB].y - Pc.y, 0)).normalized() * 0.012 for i in range(NC + 1)]
-        with m.weights(lambda p: at(min(range(NC + 1), key=lambda i: (P_[i] - V(p)).length) / NC, NB)[2]):
-            m.tube(P_, 0.0145, TWINE, 'body', fuse=None, mat=PA, n=5, sub=1); a, b_ = P_[0], P_[-1]
-            bk = sk.cast(Q(0.16, 0) + nb * 0.7, -nb, 0.9)[0] + nb * 0.01; m.tube([a, a.lerp(bk, 0.5) + V((0.02, 0.05, 0.0)), bk, b_.lerp(bk, 0.5) + V((-0.02, 0.05, 0)), b_], 0.0145, TWINE, 'body', fuse=None, mat=PA, n=5, sub=2)
-            k0 = P_[NC - 5]; o = V((k0.x, k0.y - Pc.y, 0)).normalized()
-            m.ball(k0 + o * 0.012, 0.028, TWINE, 'body', mat=PA, sub=1)
-            for s_ in (1, -1):
-                t_ = V((-o.y, o.x, 0)) * s_; m.tube([k0 + o * 0.012, k0 + t_ * 0.07 + o * 0.03 + V((0, 0, 0.035)), k0 + t_ * 0.1 + o * 0.03 - V((0, 0, 0.02)), k0 + o * 0.02], 0.009, TWINE, 'body', fuse=None, mat=PA, n=4, sub=2); m.cone(k0 + o * 0.015, k0 + t_ * 0.05 + o * 0.05 - V((0, 0, 0.17)), 0.01, 0.007, TWR if s_ > 0 else TWINE, 'body', n=4, mat=PA)
-        # neck strings, bib corner to the top hoop, on the skin all the way
-        for i, sx in ((1, -1), (NC - 1, 1)):
-            a = G[i, 0]; sx = 1 if a.x > 0 else -1
-            q = [a, S + V((sx * 0.17, -0.12, -0.03)), S + V((sx * 0.17, -0.02, 0.07)), Q(0.86, 0, sx * 0.13) + nb * 0.25]
-            for _ in range(2):                                       # no corners in string
-                q = [q[0]] + [x for u_, v_ in zip(q, q[1:]) for x in (u_.lerp(v_, 0.25), u_.lerp(v_, 0.75))] + [q[-1]]
-            m.strap('skin', q, 0.022, TWINE, mat=PA, th=0.014, step=0.06)
-    m.later(paper)
+        def belt_w(p):
+            return sk.near(p)[2]
 
-    # a scrap of the same wrapping still stuck to the hump, print side up: this is the one you read from above
-    SX, SY = 0.5, 0.5
+        def over(us, ks, half, mid_a, off, edge):
+            """The part of a sheet that lies on him, rows up the spine at ks, the last one under the string."""
+            nu, nv = len(us) - 1, len(ks) - 1; R0, D, W = {}, {}, {}
+            for i, u in enumerate(us):
+                for j, k in enumerate(ks):
+                    v = j / nv; k2, u2 = edge(u, v, k); ax = r.u.lerp(AXB, v ** 1.5).normalized(); fr = (V((0, -1, 0)) - ax * -ax.y).normalized(); c = Q(k2, 0.03).lerp(CB, 1.0 if j == nv else 0.0); a = mid_a + rad(half(v)) * (u2 * 2 - 1)
+                    d = out_(FB if j == nv else fr, a); p, n, wt, _ = sk.cast(c + d * 0.75, -d, 0.8); D[i, j] = (c, d); R0[i, j] = (p - c).length if j < nv else rb(a); W[i, j] = wt
+            R_ = taut(R0, nu, nv, off, hold=(nv,)); G = {}
+            for (i, j), q in R_.items():
+                u, v = us[i], j / nv; c, d = D[i, j]; e = 1 - abs(u * 2 - 1) ** 6; puff = (0.012 + 0.012 * math.sin(u * 13 + 1)) * e * math.sin(PI * v) ** 0.7
+                G[i, j] = c + d * ((R0[i, j] + 0.008) if j == nv else (q if j else 0.4 * q + 0.6 * (R0[i, j] + off)) + puff)
+            return G, W
 
-    def scrap(skins):
-        sk = skins['skin']; rn = random.Random(12); NX, NY = 9, 8; o = Q(0.5) + nb * 0.8; G, W = {}, {}
-        for i in range(NX + 1):
-            for j in range(NY + 1):
-                x, y = (i / NX - 0.5) * SX, (j / NY - 0.5) * SY; ed = i in (0, NX) or j in (0, NY); jt = 0.026 if ed else 0.004
-                for ti, tj, dx, dy in ((0, 5, 0.09, -0.01), (0, 2, 0.05, 0.0), (3, 0, 0.0, 0.08), (NX, 3, -0.08, 0.02), (6, NY, 0.01, -0.07)):      # torn in from the edges
-                    if (i, j) == (ti, tj): x += dx; y += dy
-                if i > NX - 3 and j > NY - 3: x -= 0.055 * (i - NX + 2) * 0.6; y -= 0.05 * (j - NY + 2) * 0.6                   # one corner gone
-                p, n, wt, _ = sk.cast(o + V((x + rn.uniform(-jt, jt), 0, 0)) + r.u * (y + rn.uniform(-jt, jt)), -nb, 1.2); G[i, j] = p + (n * 0.5 + nb * 0.5) * (0.04 + (0.018 * rn.random() if ed else 0.004 * rn.random())); W[i, j] = wt
-        for _ in range(2):
-            G2 = {(i, j): sum((G[i + a, j + b_] for a, b_ in ((1, 0), (-1, 0), (0, 1), (0, -1))), V((0, 0, 0))) / 4 for i in range(1, NX) for j in range(1, NY)}
-            for q in G2:
-                G[q] = G2[q] if (G2[q] - G[q]).dot(nb) > 0 else G[q]
-        g_ = lambda u, v: G[int(round(u * NX)), int(round(v * NY))]
-        pc = m.sheet(g_, NX, NY, 0.008, PAP, mat=PA, back=0.6, thr=50, flip=True, wfn=lambda u, v: W[int(round(u * NX)), int(round(v * NY))],
-                     vc=lambda u, v: mix(mix(PAP, PAPD, 0.1 + 0.3 * (0.5 + 0.5 * math.sin(u * 29 + v * 31))), BLOOD, max(0, 1 - (math.hypot(u - 0.95, (v - 0.1)) / 0.36) ** 3)))
-        unback(pc, NX, NY, NY - 1); pc['aok'] = 0.7
-
-        def at(x, y):
-            u, v = max(0, min(NX - 1e-4, (x / SX + 0.5) * NX)), max(0, min(NY - 1e-4, (y / SY + 0.5) * NY)); i, j = int(u), int(v); return G[i, j].lerp(G[i + 1, j], u - i).lerp(G[i, j + 1].lerp(G[i + 1, j + 1], u - i), v - j), W[i, j]
-        def nrm(x, y):
-            n = (at(x + 0.04, y)[0] - at(x - 0.04, y)[0]).cross(at(x, y + 0.04)[0] - at(x, y - 0.04)[0]).normalized(); return n if n.dot(nb) > 0 else -n
-        stamp(m, lambda x, y, h: at(-x, y)[0] + nrm(-x, y) * (h + 0.007), 0.18, C('#7a1022'), PAP, lambda x, y: at(-x, y)[1])
-    m.later(scrap)
-
-    # what is left of the skirt behind: a ragged flap over one side of the rump, hung from the string under a big loose bow
-    m.bone('flap', Q(0.12) + nb * 0.24, 'body')
-
-    def rump(skins):
-        sk = skins['skin']; rn = random.Random(21); NX, NY = 8, 5; G = {}
-        for i in range(NX + 1):
-            L_ = (0.16, 0.27, 0.2, 0.33, 0.29, 0.36, 0.22, 0.25, 0.12)[i]; x = -0.2 + 0.36 * i / NX
-            for j in range(NY + 1):
-                v = j / NY; q = Q(0.16, 0, x * (1 + 0.12 * v)); z_ = q.z - 0.02 - L_ * v; loc, n, idx, d = sk.bvh.ray_cast(V((q.x, 1.4, z_)), V((0, -1, 0)), 1.6); y_ = loc.y if loc is not None and loc.y > -0.1 else None
-                y0 = max((G[i, j - 1].y - 0.03) if j else -9, y_ if y_ is not None else -9); G[i, j] = V((q.x + rn.uniform(-0.01, 0.01) * v, y0 + 0.034 + 0.05 * v * v + 0.014 * math.sin(i * 2.3) * (0.4 + v), z_))
-        w = lambda u, v: {'body': 1 - 0.85 * v, 'flap': 0.85 * v}
-        pc = m.sheet(lambda u, v: G[int(round(u * NX)), int(round(v * NY))], NX, NY, 0.008, PAP, mat=PA, back=0.6, thr=50, flip=False, wfn=w, vc=lambda u, v: mix(mix(PAP, PAPD, 0.15 + 0.35 * (0.5 + 0.5 * math.sin(u * 31 + v * 9))), C('#8a5a3c'), max(0.0, v - 0.72) * 2.2)); pc['aok'] = 0.7
-        o = sk.cast(Q(0.16, 0) + nb * 0.7, -nb, 0.9)[0] + nb * 0.035; ux, dn = V((1, 0, 0)), V((0, 0.12, -1)).normalized()
+        def hang(us, ang, Ls, rows, wt, out0, slope):
+            """What hangs from the string: off him, over the thigh when there is one, in three or four big folds."""
+            nu = len(us) - 1; R0, P0 = {}, {}
+            for i, u in enumerate(us):
+                a = ang(u); d = out_(FB, a); b0 = CB + d * (rb(a) + 0.008); h = V((b0.x, b0.y - CB.y, 0)).normalized()
+                for j in range(rows + 1):
+                    v = j / rows; s_ = Ls(u) * v; q = b0 + h * (slope * s_ + (out0 if j else 0)) + V((0, 0, -s_)); loc, n, idx, dist = sk.bvh.ray_cast(q + h * 0.5, -h, 0.75)
+                    P0[i, j] = (V((q.x, q.y, q.z)), h); R0[i, j] = max(0.0, (loc - q).dot(h) + 0.028) if loc is not None and abs(loc.x) < 0.42 and j else 0.0
+            R_ = taut(R0, nu, rows, 0.0, hold=(0,), n=8); G, W = {}, {}
+            for (i, j), q in R_.items():
+                p, h = P0[i, j]; v = j / rows; G[i, j] = p + h * (q + (0.026 * v ** 0.7) * math.cos(us[i] * 6.4 * PI + 0.6) + (0.022 if j == rows else 0)) + V((0, 0, 0.012 if j == rows else 0)); W[i, j] = wt(v, p.x)
+            return G, W
+        # a tear: (where, how far up it goes, how wide)
+        def cols(n, tears):
+            us = [i / n for i in range(n + 1)]
+            for t, _, w_ in tears:
+                us = [u for u in us if abs(u - t) > w_ * 1.05 or u in (0.0, 1.0)] + [t - w_, t, t + w_]
+            return sorted(us)
+        torn = lambda u, tears: max([0.0] + [d * max(0.0, 1 - abs(u - t) / w_) for t, d, w_ in tears])
+        smooth = lambda x: x * x * (3 - 2 * x)
+        # 1. the bib: hangs on two strings, one corner turned down, one bite out of the side
+        us = [0, 0.1, 0.23, 0.36, 0.5, 0.64, 0.77, 0.9, 1]; ks = [0.8, 0.68, 0.56, 0.44, 0.32, 0.21, 0.13]
+        def bib_e(u, v, k):
+            if v == 0: k -= 0.05 * math.sin(PI * u) + (0.06 if u == 1 else 0)
+            if v > 0 and v < 1 and u in (0, 1): u = u + (0.12 if (u == 0 and abs(v - 0.5) < 0.05) else 0.02 * math.sin(v * 9 + u)) * (1 if u == 0 else -1)
+            return k, u
+        G, W = over(us, ks, lambda v: 31 + 50 * smooth(v), 0.0, 0.02, bib_e); bib = Leaf(us, [j / 6 for j in range(7)], G, W)
+        bib.draw(lambda u, v: dirty(u, v, 0, ((0.4, 0.05, 0.3, 0.42, BLOOD), (0.75, 0.62, 0.16, 0.2, C('#a9834f'))), (v == 0) * 0.5), True, 5)
+        # 2. the flap: hem to the shin, one long rip up over the left knee and two nicks
+        T2 = ((0.24, 0.62, 0.045), (0.71, 0.26, 0.05), (0.9, 0.36, 0.05)); us = cols(12, T2)
+        Lf = lambda u: (0.37 - 0.13 * abs(u * 2 - 1) ** 2.2 + 0.018 * math.sin(u * 15)) * (1 - torn(u, T2)); l_ = lambda x: max(0.0, min(1.0, 0.5 + x * 4.5))
+        G, W = hang(us, lambda u: rad(94) * (u * 2 - 1), Lf, 5, lambda v, x: {'body': 1 - 0.72 * v ** 0.8, 'apron': 0.72 * v ** 0.8 * 0.62, 'legL': 0.72 * v ** 0.8 * 0.38 * l_(x), 'legR': 0.72 * v ** 0.8 * 0.38 * (1 - l_(x))}, 0.024, 0.26); flap = Leaf(us, [j / 5 for j in range(6)], G, W)
+        flap.draw(lambda u, v: dirty(u, v, 2, ((0.78, 0.55, 0.13, 0.45, BLOOD), (0.13, 0.9, 0.12, 0.5, BLOOD)), v == 1), True); flap.print_(0.49, 0.53, 0.15, C('#86182a'), 0.004, V((0, -1, 0)), 1)
+        # 3. down his back: between the blades, under the string, and out over the rump. This is the one you read from above
+        us = [0, 0.09, 0.22, 0.36, 0.5, 0.64, 0.78, 0.91, 1]; ks = [0.84, 0.74, 0.64, 0.54, 0.44, 0.34, 0.23, 0.13]
+        def back_e(u, v, k):
+            if v == 0: k += 0.035 * math.sin(u * 7 + 0.4) - (0.1 if u == 0 else 0)
+            if 0 < v < 1 and u in (0, 1): u = u + (0.15 if (u == 1 and abs(v - 3 / 7) < 0.05) or (u == 0 and abs(v - 5 / 7) < 0.05) else 0.02 + 0.02 * math.sin(v * 11 + 2 * u)) * (1 if u == 0 else -1)
+            return k, u
+        G, W = over(us, ks, lambda v: 44 + 14 * math.sin(PI * v), PI, 0.028, back_e); back = Leaf(us, [j / 7 for j in range(8)], G, W)
+        back.draw(lambda u, v: dirty(u, v, 5, ((0.02, 0.86, 0.3, 0.34, BLOOD), (0.9, 0.2, 0.25, 0.22, C('#b08a58'))), 0), True, 6); back.print_(0.5, 0.43, 0.165, C('#7a1022'), 0.006, nb, 1)
+        T3 = ((0.3, 0.5, 0.06), (0.68, 0.72, 0.055)); us = cols(8, T3)
+        G, W = hang(us, lambda u: PI + rad(66) * (u * 2 - 1), lambda u: (0.31 - 0.1 * abs(u * 2 - 1) ** 2 + 0.03 * math.sin(u * 9)) * (1 - torn(u, T3)), 4, lambda v, x: {'body': 1 - 0.8 * v, 'flap': 0.8 * v}, 0.02, 0.2); tail = Leaf(us, [j / 4 for j in range(5)], G, W)
+        tail.draw(lambda u, v: dirty(u, v, 8, ((0.02, 0.4, 0.2, 0.6, BLOOD),), v == 1), True)
+        # the string, all the way round and sunk between bib and flap, tied behind
+        P_ = [CB + out_(FB, a) * (rb(a) + 0.017) for a in [math.tau * i / 22 + 0.001 for i in range(23)]]
+        with m.weights(belt_w):
+            m.tube(P_, 0.0155, TWINE, 'body', fuse=None, mat=PA, n=4, sub=1)
+        o = CB + out_(FB, PI) * (rb(PI) + 0.045); ux, dn = V((1, 0, 0)), V((0, 0.12, -1)).normalized()
         for s_, a_ in ((1, 0.16), (-1, 0.13)):
             m.tube([o, o + ux * s_ * a_ * 0.6 + V((0, 0.05, 0.065)), o + ux * s_ * a_ + V((0, 0.05, -0.0)), o + ux * s_ * a_ * 0.65 + V((0, 0.045, -0.055)), o], 0.0165, TWR if s_ > 0 else TWINE, 'flap', fuse=None, mat=PA, n=5, sub=2)
-            m.tube([o, o + ux * s_ * 0.045 + dn * 0.12 + V((0, 0.05, 0)), o + ux * s_ * 0.06 + dn * (0.24 + 0.05 * s_) + V((0, 0.05, 0))], 0.0135, TWINE if s_ > 0 else TWR, 'flap', fuse=None, mat=PA, n=4, sub=2)
+            m.tube([o, o + ux * s_ * 0.045 + dn * 0.12 + V((0, 0.06, 0)), o + ux * s_ * 0.06 + dn * (0.24 + 0.05 * s_) + V((0, 0.075, 0))], 0.0135, TWINE if s_ > 0 else TWR, 'flap', fuse=None, mat=PA, n=4, sub=2)
         m.ball(o + V((0, 0.02, 0)), 0.034, TWINE, 'body', mat=PA, sub=1)
-    m.later(rump)
+        for i in (0, 8):                                             # neck strings, bib corner over the collarbone to the top hoop
+            a = bib.G[i, 0]; sx = 1 if a.x > 0 else -1; q = [a]
+            for p in (a.lerp(S + V((sx * 0.17, -0.14, 0.0)), 0.5), S + V((sx * 0.17, -0.14, 0.02)), S + V((sx * 0.16, -0.03, 0.12)), Q(0.9, 0, sx * 0.13) + nb * 0.3):
+                p, n, w_, _ = sk.near(p); q.append(p + n * 0.012)
+            with m.weights(belt_w):
+                m.tube(q, 0.011, TWINE, 'chest', fuse=None, mat=PA, n=4, sub=3)
+    m.later(paper)
 
     # ---- moves
     m.clip('idle', 2.8, lambda t: legs(m, {
@@ -1089,7 +1109,7 @@ def _ghost_skin(m, grp, pieces, target):
     sk.keep = m.keepfn(P_); sk.share = m.share
     V_, F_, C_, W_, N_, T_ = B._decimate(sk, target)
     C_ = [m.skinpaint(V(p), V(q), tuple(x)) for p, q, x in zip(V_, N_, C_)]
-    F_ = [q for q in F_ if not all(V_[i].z < 0.03 for i in q)]       # nobody sees the underside of a puddle
+    F_ = [q for q in F_ if not (all(V_[i].z < 0.03 for i in q) and sum(N_[i].z for i in q) < -0.9)]       # nobody sees the underside of a puddle
     F_.sort(key=lambda q: m.rank(sum((V_[i] for i in q), V((0, 0, 0))) / 3))
     return V_, F_, C_, W_, N_, T_, ['jelly'] * len(F_)
 
@@ -1317,7 +1337,7 @@ def mon_ecto_spill(m):
         drag = 0.13 * (u / 0.7) if u < 0.7 else 0.13 * (1 - ((u - 0.7) / 0.3) ** 0.6)             # left behind... and snatched up
         jolt = bump(u, 0.68, 0.8, 1.0); m1, c1 = 9 + 6 * g_, 7 + 5 * sn(t, 0.12)
         p = {'body': P(loc=(0.02 * sw, -0.06 * a, 0), rot=(0, 0, 4 * sw), s=(1 - 0.05 * a, 1 + 0.1 * a, 1 - 0.05 * a)), 'mid': P(rot=(m1, 6 * sw, 5 * sn(t, 0.08))), 'chest': P(rot=(c1, -5 * sw, 7 * sn(t, 0.1))), 'head': P(rot=(4 - 0.95 * (m1 + c1) - 6 * sn(t, 0.2), 0, -9 * sn(t, 0.2))), 'jaw': P(s=(1, 1, 1.12 + 0.18 * a)),
-             'armL': P(rot=(0, -10 - 8 * a, -48 + 16 * a)), 'foreL': P(rot=(-10 - 12 * sn(t, 0.12), 0, -6)), 'handL': P(rot=(12 + 24 * sn(t, 0.25), 0, 0)), 'armR': P(rot=(-10 - 8 * sn(t, 0.08), 0, -6 * a)), 'sign': P(rot=(2 + 12 * sn(t, 0.2), 6 * sw, 0)), 'float': P(loc=(0.012 * a, 0, 0.02 * sn(t, 0.3)), rot=(14 * a, 14 * sn(t, 0.2), 0)),
+             'armL': P(rot=(0, -8 - 8 * a, -28 + 14 * a)), 'foreL': P(rot=(-10 - 12 * sn(t, 0.12), 0, -6)), 'handL': P(rot=(12 + 24 * sn(t, 0.25), 0, 0)), 'armR': P(rot=(-10 - 8 * sn(t, 0.08), 0, -6 * a)), 'sign': P(rot=(2 + 12 * sn(t, 0.2), 6 * sw, 0)), 'float': P(loc=(0.012 * a, 0, 0.02 * sn(t, 0.3)), rot=(14 * a, 14 * sn(t, 0.2), 0)),
              'bucket': P(loc=(0.012 * math.sin(math.tau * 3 * t) * (1 - jolt), drag, 0.022 * jolt), rot=(-7 * jolt + 2 * math.sin(math.tau * 5 * t), 5 * math.sin(math.tau * 2 * t), 6 * sn(t, 0.2))), 'castL': P(rot=(-360 * t, 0, 0)), 'castR': P(rot=(-720 * t, 0, 0)), 'wig': P(rot=(-9 + 4 * sn(t, 0.3), 0, 0))}
         for i in range(RIM):
             an = math.tau * (i + 0.5) / RIM - math.pi / 2; w = sn(t, 0.5 + 0.5 * math.sin(an) * 0.9); p['rim%d' % i] = P(loc=(math.cos(an) * 0.075 * w, math.sin(an) * 0.09 * w, 0.03 * max(0, w)), s=(1, 1, 1 + 0.55 * w))
