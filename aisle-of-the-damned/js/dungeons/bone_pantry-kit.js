@@ -6,7 +6,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const url = p => new URL('../../assets/' + p, import.meta.url).href;
 const pic = (n, srgb) => new THREE.TextureLoader().loadAsync(url('tex/bone_pantry_' + n + '.webp')).then(t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 6; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; return t; });
-const [glb, wallC, wallN, litC, litN] = await Promise.all([new GLTFLoader().loadAsync(url('blockout/dun_bone_pantry.glb')), pic('wall_c', true), pic('wall_n'), pic('litter_c', true), pic('litter_n')]);
+const [glb, giants, wallC, wallN, litC, litN] = await Promise.all([new GLTFLoader().loadAsync(url('blockout/dun_bone_pantry.glb')), new GLTFLoader().loadAsync(url('blockout/dun_bone_pantry_giants.glb')), pic('wall_c', true), pic('wall_n'), pic('litter_c', true), pic('litter_n')]);
 export const TEX = { wallC, wallN, litC, litN };
 
 // ---- parts: { mat, p, n, c, i }, plain arrays, so they can be merged with a matrix and a tint
@@ -20,7 +20,7 @@ export function part(geo, mat, color = '#ffffff', shade = null) {
   }
   q.i = geo.index ? Array.from(geo.index.array) : Array.from({ length: n }, (_, v) => v); return q;
 }
-glb.scene.traverse(o => { if (!o.isMesh) return; let q = o; while (q.parent && q.parent !== glb.scene) q = q.parent; (PARTS[q.name] ||= []).push(part(o.geometry, o.material.name.replace(/^srfw_/, ''))); });
+for (const { scene } of [glb, giants]) for (const o of scene.children) { const q = []; o.traverse(m => { if (m.isMesh) q.push(part(m.geometry, m.material.name.replace(/^srfw_/, ''))); }); if (q.length) PARTS[o.name] = q; }      // (the giants' own great skull takes the place of the small one blown up)
 
 // small shapes in code
 export const box = (w, h, d, mat, color, y0 = 0.7) => part(new THREE.BoxGeometry(w, h, d), mat, color, (x, y) => y0 + (1 - y0) * (y / h + 0.5));
@@ -36,8 +36,8 @@ export function tube(pts, r, mat = 'bone', c0 = '#d9c9a6', c1 = c0, { seg = 14, 
 }
 { // a jar of teeth: the teeth, the lid, and the glass apart (it is drawn see-through)
   let s = 7; const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
-  const e = new THREE.Euler(), qn = new THREE.Quaternion(), tooth = part(new THREE.ConeGeometry(0.021, 0.055, 4), 'bone', '#efe2bd'), join = [];
-  for (let k = 0; k < 40; k++) { const a = R() * 6.28, q = Math.sqrt(R()) * 0.075, y = 0.03 + (k / 40) * 0.13; join.push([tooth, new THREE.Matrix4().compose(new THREE.Vector3(Math.cos(a) * q, y, Math.sin(a) * q), qn.setFromEuler(e.set(R() * 6, R() * 6, R() * 6)), new THREE.Vector3(1, 1, 1)), 0.75 + R() * 0.4]); }
+  const e = new THREE.Euler(), qn = new THREE.Quaternion(), tooth = part(new THREE.ConeGeometry(0.028, 0.062, 3, 1, true), 'bone', '#efe2bd'), join = [];
+  for (let k = 0; k < 24; k++) { const a = R() * 6.28, q = Math.sqrt(R()) * 0.075, y = 0.03 + (k / 24) * 0.13; join.push([tooth, new THREE.Matrix4().compose(new THREE.Vector3(Math.cos(a) * q, y, Math.sin(a) * q), qn.setFromEuler(e.set(R() * 6, R() * 6, R() * 6)), new THREE.Vector3(1, 1, 1)), 0.75 + R() * 0.4]); }
   PARTS.jar = [merge(join, 'bone'), part(new THREE.LatheGeometry([[0, 0.262], [0.082, 0.262], [0.09, 0.25], [0.088, 0.225]].map(p => new THREE.Vector2(...p)).reverse(), 10), 'leather', '#5b3a6e')];
   PARTS.glass = [part(new THREE.LatheGeometry([[0.0, 0.004], [0.088, 0.004], [0.104, 0.03], [0.104, 0.17], [0.086, 0.208], [0.08, 0.235]].map(p => new THREE.Vector2(...p)), 12), 'glass', '#cfe6d8')];
 }
@@ -56,6 +56,8 @@ export function merge(list, mat) {
   }
   return o;
 }
+/** Parts of several stuffs made into one, painted as they were: one draw less for each (small things only). */
+export const fuse = (parts, mat = 'bone') => { const apart = parts.filter(q => q.mat === 'glass' || q.mat === 'print'), rest = parts.filter(q => !apart.includes(q)); return rest.length > 1 ? [merge(rest.map(q => [q, M()]), mat), ...apart] : parts; };
 export const geometry = q => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(q.p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(q.n, 3)); g.setAttribute('color', new THREE.BufferAttribute(q.c, 3)); if (q.uv) g.setAttribute('uv', new THREE.BufferAttribute(Float32Array.from(q.uv), 2)); g.setIndex(new THREE.BufferAttribute(q.i instanceof Uint32Array ? q.i : Uint32Array.from(q.i), 1)); return g; };
 
 const M = () => new THREE.Matrix4(), E = new THREE.Euler(), Qn = new THREE.Quaternion(), Vp = new THREE.Vector3(), Vs = new THREE.Vector3();
@@ -72,7 +74,7 @@ export function bag(root = M()) {
 }
 
 // ---- the printed things: four banners (left to right, top half), two signs and the tins' label (bottom half)
-export const UV = { banner: k => [k / 4, 0.5, 0.25, 0.5], sale: [0, 0.25, 0.5, 0.25], lane: [0.5, 0.25, 0.5, 0.25], label: [0, 0, 1, 0.25] };
+export const UV = { banner: k => [k / 4, 0.5, 0.25, 0.5], sale: [0, 0.25, 0.5, 0.25], lane: [0.5, 0.3125, 0.5, 0.1875], tag: k => [0.5 + k / 8, 0.25, 0.125, 0.0625], label: [0, 0, 1, 0.25] };
 let sheet = null;
 export function printed() {
   if (sheet) return sheet; const c = document.createElement('canvas'); c.width = c.height = 1024; const g = c.getContext('2d'); let s = 91; const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
@@ -89,10 +91,21 @@ export function printed() {
   cloth(768, '#2f3a63', '#d9dff0', (x, k) => { text([['10', 1.9], ['SOULS', 0.92], ['OR', 0.6], ['LESS', 0.92]], x, 100, 60, k, 1.08); skull(x, 345, 27, k, '#2f3a63'); });
   const board = (x, y, w, h, base, draw) => { g.fillStyle = base; g.fillRect(x, y, w, h); for (let k = 0; k < 26; k++) { g.fillStyle = `rgba(60,30,20,${R() * 0.12})`; g.fillRect(x + R() * w, y, 3 + R() * 9, h); } draw(x + w / 2, y + h / 2); };
   board(0, 512, 512, 256, '#d8c596', x => { g.strokeStyle = '#8d2430'; g.lineWidth = 12; g.strokeRect(16, 528, 480, 224); text([['FRESH HEADS', 0.7], ['2 for 1', 1.35]], x, 592, 72, '#8d2430', 1.35); });
-  board(512, 512, 512, 256, '#251538', x => { text([['LANE', 0.6], ['13', 2]], x, 556, 82, '#d3a8ff', 1.15); });
+  board(512, 512, 512, 192, '#251538', x => { text([['LANE', 0.6], ['13', 2]], x, 545, 62, '#d3a8ff', 1.15); });
+  ['9 bones', '1 soul', '2 for 1', 'FRESH'].forEach((t, i) => { const x = 512 + i * 128, red = i > 1; g.fillStyle = red ? '#8d2430' : '#f1e6c4'; g.fillRect(x, 704, 128, 64); g.fillStyle = red ? '#f1e6c4' : '#8d2430'; g.fillRect(x + 4, 708, 120, 9); text([t], x + 64, 742, red ? 31 : 33, red ? '#f6ecd0' : '#2a1420'); });      // the price tags on the shelves
   board(0, 768, 1024, 256, '#e6dbbb', () => { g.fillStyle = '#ffffff'; g.fillRect(0, 768, 1024, 26); g.fillRect(0, 998, 1024, 26); for (const x of [256, 768]) { g.fillStyle = '#2a1838'; g.fillRect(x - 190, 806, 380, 180); skull(x - 118, 872, 42, '#e6dbbb', '#2a1838'); text([['SHELF', 1], ['STABLE', 0.86], ['dead since 1066', 0.36]], x + 52, 852, 56, '#e6dbbb', 1); } });
   sheet = new THREE.CanvasTexture(c); sheet.colorSpace = THREE.SRGBColorSpace; sheet.anisotropy = 6; return sheet;
 }
+// Eight stones for the floors of the side rooms, 4 x 2 on a sheet: how deep the letters are cut (white = cut)
+let stones = null;
+export function gravestones() {
+  if (stones) return stones; const c = document.createElement('canvas'); c.width = 1024; c.height = 768; const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, 1024, 768); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = g.strokeStyle = '#fff';
+  [['HERE LIES', 'DEREK', 'BEST BEFORE', '1350'], ['IN LOVING', 'BULK', 'ONE DOZEN', 'AUNTS'], ['GONE TO', 'AISLE 9', 'NEVER', 'SEEN AGAIN'], ['BUY ONE', 'BURY', 'ONE', 'FREE'], ['OUR DEAR', 'NAN', 'SHE HAD', 'A COUPON'], ['SIR OSWIN', 'SLAIN', 'BY A WET', 'FLOOR'], ['STAFF', 'ONLY', 'KNOCK', 'TWICE'], ['HERE LIES', 'GWEN', 'NO REFUNDS', '1066']].forEach((t, i) => {
+    const x = 128 + (i % 4) * 256, y = (i >> 2) * 384; g.lineWidth = 5; g.beginPath(); g.moveTo(x - 104, y + 362); g.lineTo(x - 104, y + 76); g.quadraticCurveTo(x - 100, y + 22, x, y + 20); g.quadraticCurveTo(x + 100, y + 22, x + 104, y + 76); g.lineTo(x + 104, y + 362); g.closePath(); g.stroke();
+    g.beginPath(); g.arc(x, y + 66, 25, 0, 7); g.fill(); g.fillRect(x - 13, y + 80, 26, 20); g.fillStyle = '#000'; for (const s of [-1, 1]) { g.beginPath(); g.arc(x + s * 10, y + 68, 7, 0, 7); g.fill(); } g.fillStyle = '#fff'; t.forEach((l, j) => { let s = [36, 66, 36, 44][j]; do g.font = `900 ${s}px Georgia, serif`; while (g.measureText(l).width > 190 && s-- > 12); g.fillText(l, x, y + [136, 194, 256, 306][j]); }); });
+  stones = new THREE.CanvasTexture(c); stones.anisotropy = 6; stones.generateMipmaps = true; return stones;
+}
 /** A flat printed piece w x h (its middle at the top edge for cloths), uv from UV; nx columns so it can sway. */
 export function print(w, h, [u, v, a, b], { nx = 1, ny = 1, hang = false } = {}) { const g = new THREE.PlaneGeometry(w, h, nx, ny); if (hang) g.translate(0, -h / 2, 0); const t = g.attributes.uv; for (let i = 0; i < t.count; i++) t.setXY(i, u + t.getX(i) * a, v + t.getY(i) * b); return g; }
-{ const g = new THREE.CylinderGeometry(0.086, 0.086, 0.2, 14, 1, true); const t = g.attributes.uv; for (let i = 0; i < t.count; i++) t.setXY(i, t.getX(i), t.getY(i) * 0.25); g.translate(0, 0.105, 0); PARTS.canLabel = [part(g, 'print')]; PARTS.can = [part(new THREE.LatheGeometry([[0, 0.012], [0.08, 0.012], [0.089, 0], [0.089, 0.008], [0.084, 0.012], [0.084, 0.198], [0.089, 0.202], [0.089, 0.21], [0.08, 0.207], [0.078, 0.198], [0, 0.198]].map(p => new THREE.Vector2(...p)), 12), 'iron', '#b9b2c0')]; }
+{ const g = new THREE.CylinderGeometry(0.0905, 0.0905, 0.178, 10, 1, true); const t = g.attributes.uv; for (let i = 0; i < t.count; i++) t.setXY(i, t.getX(i), t.getY(i) * 0.25); g.translate(0, 0.105, 0); const make = P => { const tin = part(new THREE.LatheGeometry(P.map(p => new THREE.Vector2(...p)), 10), 'print', '#a59eae'); tin.uv = Float32Array.from({ length: tin.p.length / 3 * 2 }, (_, i) => i % 2 ? 0.2375 : 0.02); return [merge([[tin, M()], [part(g, 'print'), M()]], 'print')]; };
+  PARTS.canLabel = make([[0.089, 0], [0.089, 0.21], [0.08, 0.207], [0.077, 0.197], [0, 0.198]]); PARTS.canShelf = make([[0.089, 0], [0.089, 0.21], [0, 0.207]]); PARTS.can = []; }      // (tin and label in one, a flat lid for the hundreds on shelves: the tin's paint is a white spot of the sheet)
