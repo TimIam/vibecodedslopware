@@ -67,7 +67,7 @@ export default {
       if (n.type === 'boss') {
         // the throne faces the way in, straight across the hall; the way out moves to one side of it
         const far = Math.atan2(floor.exit[1] - n.cz, floor.exit[0] - n.cx), turn = (x, z, a) => { const d = Math.atan2(z - n.cz, x - n.cx) - a; return Math.abs(Math.atan2(Math.sin(d), Math.cos(d))); }, was = floor.exit, k = floor.busy.findIndex(b => b[0] === was[0] && b[1] === was[1]); if (k >= 0) floor.busy.splice(k, 1);
-        const t = put('throne', at(3, { back: 5.1, away: 6, cam: 0.7, luck: 0.1, like: (x, z) => -turn(x, z, far) * 1.7 }), 3.1); let out2 = null;
+        const t = put('throne', at(3, { back: 5.1, away: 6, cam: 1.5, luck: 0.1, like: (x, z) => -turn(x, z, far) * 1.7 }), 3.1); let out2 = null;
         if (t) {
           t.rot = Math.atan2(n.cx - t.x, n.cz - t.z); wide(t, 3, 1.5); for (const q of [2.6, 4.4]) for (const s of [-1.6, 1.6]) out.push({ name: 'solid', r: 1.5, x: t.x - Math.sin(t.rot) * q + Math.cos(t.rot) * s, z: t.z - Math.cos(t.rot) * q - Math.sin(t.rot) * s });
           const at2 = Math.atan2(t.z - n.cz, t.x - n.cx); let bs = -9; for (let i = 0; i < 60; i++) { const a = i / 60 * 6.283, ux = Math.cos(a), uz = Math.sin(a); let d = n.r * 0.4; while (d < n.r + 3 && Math.min(rockAt(floor, n.cx + ux * (d + 0.5), n.cz + uz * (d + 0.5)), pitAt(floor, n.cx + ux * d, n.cz + uz * d)) > 2) d += 0.25; const x = n.cx + ux * d, z = n.cz + uz * d; if (d < n.r * 0.55 || Math.hypot(x - t.x, z - t.z) < 7.5 || doors(floor, x, z) < 4 || pitAt(floor, x, z) < 1.8 || rockAt(floor, x, z) < 1.7 || rockAt(floor, x + ux * 2, z + uz * 2) > 0.4) continue; const s = -(ux * CAM[0] + uz * CAM[1]) * 0.8 - Math.abs(turn(x, z, at2) - 1.1); if (s > bs) { bs = s; out2 = [x, z]; } }

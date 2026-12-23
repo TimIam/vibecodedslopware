@@ -51,7 +51,8 @@ function survey(floor, r) {
   const step = 2, w = Math.ceil(floor.w / step), h = Math.ceil(floor.h / step), d = new Uint8Array(w * h * 4), g = new Float32Array(w * h), mx = floor.w * floor.cell / w, mz = floor.h * floor.cell / h, x0 = floor.ox - floor.cell / 2, z0 = floor.oz - floor.cell / 2;
   for (const l of floor.links) for (let i = 1; i < l.pts.length; i++) { const a = l.pts[i - 1], b = l.pts[i], R = 2.4; for (let j = Math.max(0, Math.floor((Math.min(a[1], b[1]) - R - z0) / mz)); j <= Math.min(h - 1, (Math.max(a[1], b[1]) + R - z0) / mz); j++) for (let q = Math.max(0, Math.floor((Math.min(a[0], b[0]) - R - x0) / mx)); q <= Math.min(w - 1, (Math.max(a[0], b[0]) + R - x0) / mx); q++) { const k = (j * w + q) * 4 + 2; d[k] = Math.max(d[k], 255 * clamp(1 - segDist(x0 + (q + 0.5) * mx, z0 + (j + 0.5) * mz, a, b) / R, 0, 1)); } }
   const wet = floor.props.filter(p => p.name === 'vat' || p.name === 'brokenjar').map(p => { const f = p.name === 'vat' ? 2.6 : 0; return [p.x + Math.sin(p.rot) * f, p.z + Math.cos(p.rot) * f, p.name === 'vat' ? 4.4 : 1.7]; });
-  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const x = x0 + (i + 0.5) * mx, z = z0 + (j + 0.5) * mz, k = j * w + i; g[k] = wildAt(floor, x, z); let s = 0; for (const [X, Z, R] of wet) s = Math.max(s, 1 - Math.hypot(x - X, z - Z) / R); d[k * 4] = Math.round(g[k] * 255); d[k * 4 + 1] = Math.round(clamp(s, 0, 1) * 255); let m = 0; for (const n of floor.rooms) m = Math.max(m, clamp((n.r * 1.02 - Math.hypot(x - n.cx, z - n.cz)) / 3 + 0.5, 0, 1)); d[k * 4 + 3] = Math.round(m * 255); }
+  W = { floor };
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const x = x0 + (i + 0.5) * mx, z = z0 + (j + 0.5) * mz, k = j * w + i; g[k] = wildAt(floor, x, z); if (g[k] < 0.48) { const q = rockAt(floor, x, z); if (q < 0.9 && q > -3.5 && isle(x, z)) g[k] *= 0.15; } let s = 0; for (const [X, Z, R] of wet) s = Math.max(s, 1 - Math.hypot(x - X, z - Z) / R); d[k * 4] = Math.round(g[k] * 255); d[k * 4 + 1] = Math.round(clamp(s, 0, 1) * 255); let m = 0; for (const n of floor.rooms) m = Math.max(m, clamp((n.r * 1.02 - Math.hypot(x - n.cx, z - n.cz)) / 3 + 0.5, 0, 1)); d[k * 4 + 3] = Math.round(m * 255); }
   const t = new THREE.DataTexture(d, w, h); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; uWild.value?.dispose(); uWild.value = t;
   const grates = []; for (const n of floor.rooms) { if (grates.length > 4 || n.act > 0 || n.type === 'gulf' || n.type === 'boss') continue; let best = null, bs = -9; for (let i = 0; i < 40; i++) { const a = r() * 6.283, q = Math.sqrt(r()) * n.r * 0.72, x = n.cx + Math.cos(a) * q, z = n.cz + Math.sin(a) * q; if (rockAt(floor, x, z) < 2.4 || pitAt(floor, x, z) < 2.2 || floor.props.some(p => p.r > 0.3 && Math.hypot(p.x - x, p.z - z) < p.r + 1.5) || Math.hypot(x - floor.portal[0], z - floor.portal[1]) < 4) continue; const s = -(x - n.cx + z - n.cz) / n.r + r() * 0.8; if (s > bs) { bs = s; best = [x, z, r() * 3.14, r()]; } } if (n.i === 0) best = [n.cx, n.cz, r() * 3.14, r()]; if (best) grates.push(best); }
   const jars = []; for (const n of floor.rooms) if (n.type === 'gulf') { const j = jarSpot(floor, n); if (j) jars.push(j); }
@@ -59,9 +60,18 @@ function survey(floor, r) {
 }
 // How the wall stands: piers and shallow arches where the brick holds, bulging and leaning earth where it does not.
 const lumpy = (x, y, z) => Math.sin(x * 0.83 + z * 0.51 + y * 1.7) * 0.5 + Math.sin(x * 0.37 - z * 0.94 + y * 0.9 + 2) * 0.5, fine = (x, y, z) => Math.sin(x * 2.3 + y * 3.1 + Math.sin(z * 1.9) * 1.3) * Math.sin(z * 2.1 - y * 2.2);
+// Is this the skin of a small island of rock? Holes and arches would eat it through, so it stays a plain pillar.
+let isleX = NaN, isleZ = NaN, isleV = 0;
+function isle(x, z) {
+  if (x === isleX && z === isleZ) return isleV;
+  isleX = x; isleZ = z; isleV = 1;
+  for (let i = 0; i < 12 && isleV; i++) { const c = Math.cos(i * 0.5236), s = Math.sin(i * 0.5236); let d = 1; while (d < 7.5 && rockAt(W.floor, x + c * d, z + s * d) < 0.05) d += 1.1; if (d >= 7.5) isleV = 0; }
+  return isleV;
+}
 function wallOut(x, y, z, along) {
   const w = sm(0.3, 0.52, W.wild(x, z)), u = Math.abs(((along + BAY * 1.5) % BAY + BAY) % BAY - BAY / 2), top = y * 4.2, arch = top < 1.9 ? 1.6 - u : 1.6 - Math.hypot(u, top - 1.9);
   const gone = w > 0.99 ? 1 : goneBy(W.wild(x, z), along, top), brick = -0.36 * sm(0.0, 0.13, gone) + (y > 0.92 ? 0.14 : 0) + (y < 0.06 ? 0.07 : 0) - 0.3 * sm(-0.05, 0.25, arch), earth = lumpy(x, y * 2, z) * 0.42 + fine(x, y * 3, z) * 0.15 - 0.1 + 0.55 * y * y - 0.22 * Math.sin(y * 3.1) + 0.25 * (1 - sm(0, 0.2, y));
+  if (isle(x, z)) return lerp((y > 0.86 ? 0.16 : 0) + (y < 0.09 ? 0.1 : 0) - 0.06 * sm(-0.05, 0.25, arch), Math.max(-0.2, Math.min(0.6, earth * 0.7)), w);
   return lerp(brick, Math.max(-0.7, Math.min(0.75, earth)), w);
 }
 
@@ -137,7 +147,8 @@ function capMaterial(ctx) {
     vec2 p = vCave.xz; float r = -caveField(p).r; vec2 wl = wildAt(p); vec4 so = ${T('gnd_soil', 'p')}, sn = ${N('gnd_soil', 'p')}, st = ${T('brick', 'p')}; float n1 = caveNoise(p * 0.6), n2 = caveNoise(p * 2.0);
     vec3 c = so.rgb * mix(vec3(0.045, 0.029, 0.021), vec3(0.090, 0.056, 0.036), n1); float cope = smoothstep(0.5, 0.42, r + (n2 - 0.5) * 0.12) * (1.0 - smoothstep(0.32, 0.45, wl.r + (n1 - 0.5) * 0.5)); c = mix(c, st.rgb * vec3(0.23, 0.115, 0.07), cope);
     float rt = smoothstep(0.05, 0.0, abs(caveNoise(p * 0.55 + n2 * 0.25) - 0.5)) * smoothstep(0.35, 0.7, wl.r); c = mix(c, vec3(0.12, 0.08, 0.05), rt * 0.6);
-    diffuseColor.rgb = c * (smoothstep(2.7, 0.3, r) * 0.96 + 0.04); gB = sn.xy; gU = p; gH = sn.w; gR = 0.95;` });
+    // (where the cut makes a step in the rock, its steep side is dark: cut earth, not a stretched picture of the top)
+    vec3 fx = dFdx(vCave), fy = dFdy(vCave), up = cross(fx, fy); diffuseColor.rgb = c * (smoothstep(2.7, 0.3, r) * 0.96 + 0.04) * mix(0.12, 1.0, max(cope, smoothstep(0.25, 0.75, abs(up.y) / max(length(up), 1e-9)))); gB = sn.xy; gU = p; gH = sn.w; gR = 0.95;` });
 }
 function ceilingMaterial(ctx) {
   layers();
@@ -249,7 +260,7 @@ function build(ctx) {
   for (const p of [...floor.props, ...heaps, ...floor.lights.map(l => ({ ...l, y: 0, s: 1, v: l.seed }))]) { const list = MODELS[p.name]; if (!list?.length) continue; const k = p.name + '|' + (p.v || 0) % list.length; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); }
   for (const [k, items] of groups) {
     const [name, v] = k.split('|'), b = new Build(rng(name.length * 977 + name.charCodeAt(1) * 31 + +v)); MODELS[name][+v](b);
-    const small = /sprouts|bricks|rubble|stray|candle|lamp|hamrack/.test(name); mine.push(...ctx.instances(name, [{ geometry: ctx.keep(b.done()), material: inst, cast: !small && !low && !/shelf|spudcrate|sack|straw|rubble/.test(name) }], items.map(({ x, z, rot, s }) => ({ x, z, rot, s, y: 0 })), { chunk: small ? 60 : 44 }));
+    const small = /sprouts|bricks|rubble|stray|candle|lamp|hamrack/.test(name); mine.push(...ctx.instances(name, [{ geometry: ctx.keep(b.done()), material: inst, cast: !small && !low && !/shelf|spudcrate|sack|straw|rubble/.test(name) }], items.map(({ x, z, rot, s }) => ({ x, z, rot, s, y: 0 })), { chunk: small ? 40 : 44 }));
     for (const p of items) { M.compose(v3.set(p.x, 0, p.z), Q.setFromAxisAngle(Y, p.rot || 0), d3.set(p.s, p.s, p.s)); for (const e of b.eyes || []) { const a = new THREE.Vector3(e[0], e[1], e[2]).applyMatrix4(M), n = new THREE.Vector3(e[3], e[4], e[5]).transformDirection(M); eyes.push([a, n, e[6] * p.s, p.rot || 0, b.sink]); } }
   }
 
@@ -364,10 +375,10 @@ function build(ctx) {
     for (const a of cells.values()) { const im = new THREE.InstancedMesh(g, m, a.length); a.forEach(([p, n, R], i) => { Q.setFromUnitVectors(Y, n); im.setMatrixAt(i, M.compose(p, Q, v3.set(R, R * 0.8, R))); }); im.matrixAutoUpdate = false; im.computeBoundingSphere(); add(im, 'eyes'); }
   }
   // what the fog has swallowed is not drawn (nor its shadow): checked as the hero moves
-  const seen = mine.filter(o => o.isMesh).map(o => { if (!o.isInstancedMesh && !o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); const s = o.isInstancedMesh ? o.boundingSphere : o.geometry.boundingSphere; return { o, x: s.center.x + o.position.x, z: s.center.z + o.position.z, r: s.radius, up: over.includes(o) }; });
+  const seen = mine.filter(o => o.isMesh).map(o => { if (!o.isInstancedMesh && !o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); const s = o.isInstancedMesh ? o.boundingSphere : o.geometry.boundingSphere; return { o, x: s.center.x + o.position.x, z: s.center.z + o.position.z, r: s.radius, up: over.includes(o), cast: o.castShadow, little: /bricks|rubble|sprouts|stray|straw|eyes/.test(o.name) }; });
   return {
     update(dt, { above, hero }) { ctx.parts.cap.visible = above;      // (the ceiling hides the rock's top from the ground)
-      const x = hero?.x ?? 0, z = hero?.z ?? 0, far = above ? 30 : low ? 25 : 36; for (const q of seen) q.o.visible = Math.hypot(q.x - x, q.z - z) - q.r < far && !(q.up && above); },
+      const x = hero?.x ?? 0, z = hero?.z ?? 0, far = above ? 30 : low ? 25 : 36; for (const q of seen) { const d = Math.hypot(q.x - x, q.z - z) - q.r; q.o.visible = d < (q.little ? far * 0.7 : far) && !(q.up && above); q.o.castShadow = q.cast && d < 15; } },
     dispose() { uWild.value?.dispose(); uWild.value = null; W = null; },
   };
 }
