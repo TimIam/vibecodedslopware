@@ -26,15 +26,16 @@ for (const bar of document.querySelectorAll('.site-topbar')) {
   if (coffee) coffee.before(a); else bar.append(a);
 }
 
-// Training & consulting tab: emails Tim. Sits left of Crowd Slop on every page's top bar.
+// AI Training tab: the page about training and project help (/ai-training/). Sits left of Crowd Slop on every page's top bar.
 for (const bar of document.querySelectorAll('.site-topbar')) {
   if (bar.querySelector('.site-hire') || document.body.classList.contains('embed')) continue;
   const a = document.createElement('a');
   a.className = 'site-hire';
-  a.href = 'mailto:twilliamjansen@gmail.com?subject=' + encodeURIComponent('Vibe coding training / consultation');
-  a.title = 'Email me about vibe coding training and consultation';
-  a.innerHTML = '<span aria-hidden="true">✉️</span><span class="site-hire-text">&nbsp;Training<span class="site-long">&nbsp;&amp;&nbsp;consulting</span></span>';
-  a.setAttribute('aria-label', 'Email me about training and consulting');
+  a.href = '/ai-training/';
+  a.title = 'AI Training: how I can help with small or large projects';
+  a.innerHTML = '<span aria-hidden="true">🎓</span><span class="site-hire-text">&nbsp;AI&nbsp;Training</span>';
+  a.setAttribute('aria-label', 'AI Training: how I can help with your project');
+  if (location.pathname.startsWith('/ai-training/')) a.setAttribute('aria-current', 'page');
   const next = bar.querySelector('.site-crowd') || bar.querySelector('.site-coffee');
   if (next) next.before(a); else bar.append(a);
   // Never push a page's own controls off a narrow bar: drop the label first, then the tab.

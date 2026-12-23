@@ -258,3 +258,7 @@ console.log(`${Object.keys(apps).length} apps, ${Object.values(apps).reduce((a, 
 
 // Search-engine tags, share images, sitemap.xml and robots.txt follow the cards on index.html.
 await import("./seo.mjs");
+
+// A new card gets a machine in the arcade (/the-arcade/) by itself; this draws the picture for its screen.
+try { (await import("node:child_process")).execFileSync(process.execPath, [fileURLToPath(new URL("./arcade-shots.mjs", import.meta.url))], { stdio: "inherit" }); }
+catch { console.warn("versions: arcade screens not drawn (run node tools/arcade-shots.mjs)"); }
