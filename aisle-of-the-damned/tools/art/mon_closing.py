@@ -332,6 +332,15 @@ def chip(m, mp, x, y, r, bone, mat, seed=1, col=C('#6f7276'), rim=C('#fbf8ee')):
     poly_on(m, mp, [(x + q * 1.22 * math.cos(a), y + q * 1.22 * math.sin(a)) for a, q in zip(A_, R_)], 0.0025, rim, bone, mat); poly_on(m, mp, [(x + q * math.cos(a), y + q * math.sin(a)) for a, q in zip(A_, R_)], 0.004, col, bone, mat)
 
 
+def hole(m, mp, w, h, bone, mat, seed=1, rim=C('#fff9ea'), mid=C('#8d8a84'), rod=None):
+    """A piece knocked out of a shell: bright broken edge, the thickness of the wall, and the nothing inside."""
+    rnd = random.Random(seed); n = 11; A_ = [math.tau * i / n + rnd.uniform(-0.16, 0.16) for i in range(n)]; R_ = [rnd.uniform(0.66, 1.12) if i % 2 else rnd.uniform(0.92, 1.18) for i in range(n)]
+    P_ = lambda k, dx=0.0, dy=0.0: [(w * k * q * math.cos(a) + dx, h * k * q * math.sin(a) + dy) for a, q in zip(A_, R_)]
+    poly_on(m, mp, P_(1.17), 0.0035, rim, bone, mat); poly_on(m, mp, P_(1.0), 0.0055, mid, bone, mat, vc=[dark(mid, 0.3)] + [mix(mid, dark(mid, 0.35), 0.5 + 0.5 * math.sin(a)) for a in A_]); poly_on(m, mp, P_(0.86, 0.0, -0.06 * h), 0.0075, INK, bone, mat)
+    if rod:
+        poly_on(m, mp, [(-0.012, -0.72 * h), (0.012, -0.72 * h), (0.012, 0.6 * h), (-0.012, 0.6 * h)], 0.0095, dark(rod, 0.45), bone, mat)
+
+
 def glyphs(s, h, w=0.2, gap=0.3):
     """Strokes of block letters as quads (x, y), centred on the origin."""
     cw = h * 0.62; x0 = -(len(s) * cw + (len(s) - 1) * cw * gap) / 2; t = h * w; H = h / 2; out = []
@@ -385,7 +394,7 @@ def sticker(m, mp, r, bone, col=SALE, ink=PAPERW, edge=PAPERW, k=9, text=None, p
         for a in (128, -52):
             x, y = 0.45 * r * math.cos(rad(a)), 0.45 * r * math.sin(rad(a)); R2 = r * (0.27 if eyes else 0.2); poly_on(m, m2, [(x + R2 * math.cos(math.tau * i / 10), y + R2 * math.sin(math.tau * i / 10)) for i in range(10)], 0.0, ink, bone, mat)
             if eyes:
-                p, nn = at(x, y, off + 0.003)[:2]; m.lathe([(R2 * 0.74, 0.0), (R2 * 0.6, R2 * 0.3), (0, R2 * 0.42)], C('#ffc93a'), bone, base=p, axis=nn, n=10, mat='glow', thr=180)
+                p, nn = at(x, y, off + 0.003)[:2]; lit_lathe(m, [(R2 * 0.88, 0.0, C('#3a0c02')), (R2 * 0.8, R2 * 0.16, C('#c4460a')), (R2 * 0.6, R2 * 0.3, C('#ffab1c')), (R2 * 0.32, R2 * 0.4, C('#ffe27a')), (0, R2 * 0.44, C('#fffbe0'))], p, nn, bone, n=18)
         L = [(-0.4 + 0.8 * i / 3, -0.58 + 1.16 * i / 3) for i in range(4)]
         for (x0, y0), (x1, y1) in zip(L, L[1:]):
             poly_on(m, m2, [((x0 - 0.075) * r, y0 * r), ((x0 + 0.075) * r, y0 * r), ((x1 + 0.075) * r, y1 * r), ((x1 - 0.075) * r, y1 * r)], 0.0, ink, bone, mat)
@@ -806,12 +815,12 @@ def hand3(m, c, d, palm, s, col, bone, group, mat, thumb=1, curl=(0.1, 0.25, 0.4
 @model('mon_clearance_mannequin', tris=9000, size=2.4)
 def mon_clearance_mannequin(m):
     b(m); m.slim = True
-    IV = C('#e4e4da'); IVD = C('#a9a79c'); JT = C('#3b3a44'); STL = C('#aab4c0'); WIG = C('#1c8f8a'); WIGD = C('#0d4c55'); DR = C('#8d7ba8'); DRD = C('#5a4a72'); GLUE = C('#c9b26a'); CRK = C('#4a474c'); VOID = C('#1a1418'); RD = C('#d9201c')
+    IV = C('#e4e4da'); IVD = C('#a9a79c'); JT = C('#3b3a44'); STL = C('#aab4c0'); WIG = C('#4d7268'); WIGD = C('#1c302f'); DR = C('#8d7ba8'); DRD = C('#5a4a72'); GLUE = C('#c9b26a'); CRK = C('#4a474c'); VOID = C('#1a1418'); RD = C('#d9201c')
     M_ = 'srfw_paint_worn'; I_ = 'srfw_iron'; m.alias = {'srfw_leather': I_, 'gloss': M_, 'srfw_brass': I_, 'srfw_canvas': 'srfw_cloth', 'srfw_paper': M_, 'srfw_wax': M_}; m.noise = 0.04; m.hue = 0.03; m.cool = 0.16; m.dirt = (C('#3f3a3c'), 0.95, 0.78)
     r = skeleton(m, H=2.36, hip=0.515, hunch=-1, y0=0.03, sh_w=0.285, sh_drop=0.03, hip_w=0.125, stance=1.45, knee=0.045, neck=0.16, head_r=0.17, head_fwd=0.02, ua=0.36, fa=0.34, hand=0.13, chest_at=0.33, ankle=0.17, ball=0.11, heel=0.02,
-                 armR=dict(spread=50, swing=2, elbow=62, twist=-38), armL=dict(spread=20, swing=0, elbow=10), turn=6)
+                 armR=dict(spread=30, swing=8, elbow=104, twist=16), armL=dict(spread=20, swing=0, elbow=10), turn=6)
     HO = V((0, 0.02, 2.035)); m.bones['head'] = (HO.copy(), 'chest'); hs = 1.12; Hz = lambda x, y, z: HO + V((x, y, z)) * hs
-    m.bone('wig', Hz(0.07, 0.08, 0.2), 'head')
+    WG = Hz(0.185, 0.045, 0.13); m.bone('wig', WG, 'head'); m.bone('lampF', Hz(0, -0.22, 0.18), 'head')
     age = lambda c0, amt=1.0: (lambda p, u, v: tuple(x * (1 - 0.13 * amt * max(0, vnoise(np.array([tuple(p)]), 7, 4)[0]) - 0.12 * amt * max(0, math.cos(math.tau * u)) * 0) for x in mix(c0, C('#cfc08e'), 0.22 * amt * max(0, vnoise(np.array([tuple(p)]), 3, 9)[0]))))
     # ---- the torso: a moulded shell with nothing in it
     G2 = lambda u, v, u0, v0, su, sv: math.exp(-((((u - u0 + 0.5) % 1 - 0.5) / su) ** 2) - ((v - v0) / sv) ** 2)
@@ -832,19 +841,26 @@ def mon_clearance_mannequin(m):
     hd.line(m, [(0.25, 0.34 + 0.06 * i) for i in range(11)], 0.012, CRK, 'head', M_, taper=False); hd.line(m, [(-0.25, 0.34 + 0.06 * i) for i in range(11)], 0.012, CRK, 'head', M_, taper=False)       # the two halves of the mould
     hd.line(m, [(-0.13, 0.93), (-0.1, 0.87), (-0.135, 0.82), (-0.11, 0.76), (-0.15, 0.70), (-0.14, 0.64)], 0.014, CRK, 'head', M_); hd.line(m, [(-0.135, 0.82), (-0.18, 0.79), (-0.2, 0.74)], 0.009, CRK, 'head', M_)
     chip(m, hd.map(0.12, 0.2), 0, 0, 0.03, 'head', M_, 4); chip(m, hd.map(-0.17, 0.62), 0, 0, 0.026, 'head', M_, 6)
-    for a, b_, w_, h_ in ((-0.02, 0.86, 0.07, 0.045), (0.43, 0.6, 0.06, 0.08)):                                             # old glue
+    hole(m, hd.map(0.42, 0.80, 20), 0.066, 0.05, 'head', M_, seed=3); hd.line(m, [(0.42, 0.72), (0.47, 0.6), (0.44, 0.48), (0.5, 0.36)], 0.014, CRK, 'head', M_); hd.line(m, [(0.36, 0.84), (0.28, 0.8), (0.24, 0.7)], 0.011, CRK, 'head', M_); hd.line(m, [(0.5, 0.86), (0.62, 0.9), (0.72, 0.84)], 0.011, CRK, 'head', M_)
+    for a, b_, w_, h_ in ((-0.02, 0.86, 0.07, 0.045), (0.58, 0.66, 0.06, 0.08)):                                             # old glue
         poly_on(m, hd.map(a, b_, 20), [(-w_, -h_), (w_, -h_ * 0.8), (w_ * 0.9, h_), (-w_ * 0.8, h_ * 0.9)], 0.002, mix(IV, GLUE, 0.7), 'head', M_)
     # somebody has priced it. The price looks at you
     F = Fr(Hz(0.0, -0.165, 0.185), frame_zy((0.05, -1, 0.34), (0, 0, 1)).to_4x4())
     face = lambda x, y: (F.p(x, y, -1.15 * x * x - 0.55 * min(0, y + 0.05) ** 2), (F.d(2.3 * x, 0, 1)).normalized())
     sticker(m, face, 0.232, 'head', col=RD, k=11, peel=38, eyes=True, off=0.016, rot=4, lift=0.75)
-    # ---- a wig on its way out
-    g = m.group('wig', voxel=0.016, tris=900, smooth=2); W = Fr(Hz(0.066, 0.085, 0.215), (-34, 40, 14))
-    m.ell(W.p(0, 0.0, 0.055), (0.165, 0.17, 0.115), WIG, 'wig', rot=W.r(), fuse=g, mat='srfw_cloth')
-    for x, y, L, r_ in ((0.12, -0.06, 0.26, 0.06), (0.15, 0.05, 0.31, 0.066), (0.07, 0.14, 0.33, 0.07), (-0.05, 0.15, 0.30, 0.066), (-0.13, 0.07, 0.2, 0.055)):
-        p = W.p(x, y, 0.06); q = W.p(x * 1.3, y * 1.3, -0.02); m.tube([p, q, q + V((x * 0.12, 0.03, -L * 0.55)), q + V((x * 0.02, 0.0, -L))], [r_, r_ * 1.05, r_ * 0.85, r_ * 0.3], WIG, 'wig', fuse=g, mat='srfw_cloth', n=8)
-    m.tube([W.p(-0.03, -0.08, 0.13), W.p(0.02, -0.17, 0.09), W.p(0.08, -0.2, 0.0)], [0.05, 0.05, 0.02], WIG, 'wig', fuse=g, mat='srfw_cloth', n=7)
-    m.sculpt(g, s_folds(W.o, 15, 0.016, W.o.z + 0.2, W.o.z - 0.3, seed=3)); m.paint(W.p(0, 0, 0.17), (0.17, 0.17, 0.09), C('#6fd0c0'), 0.6, group=g); m.paint(W.o + V((0.05, 0.03, -0.3)), (0.4, 0.4, 0.2), WIGD, 0.8, group=g)
+    # ---- the wig got as far as one strip of tape
+    g = m.group('wig', voxel=0.015, tris=560, smooth=2); W = Fr(WG, (-10, 78, 0))
+    m.ell(W.p(0, 0, 0.0), (0.125, 0.135, 0.05), WIG, 'wig', rot=W.r(), fuse=g, mat='srfw_cloth')
+    for y_, z_, L, r_, sw in ((-0.09, 0.02, 0.24, 0.034, -0.03), (-0.03, -0.05, 0.40, 0.045, 0.01), (0.05, -0.05, 0.33, 0.04, 0.05), (0.11, 0.02, 0.44, 0.036, 0.09)):      # matted, and thinner every season
+        p = WG + V((0.015, y_, z_)); m.tube([p, p + V((0.03, sw * 0.3, -L * 0.3)), p + V((0.012, sw, -L * 0.7)), p + V((0.03, sw * 1.5, -L))], [r_, r_ * 1.15, r_ * 0.8, r_ * 0.2], WIG, 'wig', fuse=g, mat='srfw_cloth', n=7)
+    m.sculpt(g, s_folds(WG, 13, 0.017, WG.z + 0.2, WG.z - 0.4, seed=3)); m.paint(WG + V((0.05, 0, 0.09)), (0.12, 0.16, 0.08), C('#8fae98'), 0.6, group=g); m.paint(WG + V((0.0, 0.03, -0.33)), (0.4, 0.4, 0.22), WIGD, 0.9, group=g); m.paint(WG + V((0.05, -0.05, -0.1)), (0.09, 0.07, 0.07), C('#6b5236'), 0.7, group=g)
+    TP = C('#c9b98a'); q0 = hd.at(0.20, 0.90) + hd.n(0.20, 0.90) * 0.006; q1 = hd.at(0.23, 0.74) + hd.n(0.23, 0.74) * 0.02; q2 = WG + V((0.075, -0.005, 0.06)); q3 = WG + V((0.085, 0.0, -0.05)); wd = V((0, 0.032, 0.004))
+    for sd in (1, -1):
+        for bn, pp in (('head', (q0, q1, q2)), ('wig', (q2, q3))):
+            vs = [q + V((0.004 * sd, 0, 0)) + wd * k for q in pp for k in (1, -1)]; fs = [[2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2] for i in range(len(pp) - 1)]
+            if (vs[1] - vs[0]).cross(vs[2] - vs[0]).dot(V((sd, 0, 0.3 * sd))) < 0:
+                fs = [f[::-1] for f in fs]
+            raw(m, vs, fs, TP, bn, M_, vc=[light(TP, 0.3), TP] * len(pp), thr=60)
     # ---- limbs: hollow shells strung on ball joints, with daylight between them
     AS = [(0.0, 0.048, 0.048, 0.05), (0.05, 0.06, 0.058, 0.062), (0.13, 0.06, 0.056, 0.058), (0.21, 0.05, 0.048, 0.048), (0.24, 0.045, 0.044, 0.044)]; FS = [(0.0, 0.044, 0.044, 0.044), (0.045, 0.054, 0.052, 0.054), (0.12, 0.05, 0.046, 0.047), (0.2, 0.037, 0.033, 0.034), (0.235, 0.033, 0.03, 0.031)]
     def shell_(a, b_, g0, secs, bone, s=1.0, nu=10, front=(0, -1, 0), jag=0.0, bumpf=None):
@@ -866,6 +882,7 @@ def mon_clearance_mannequin(m):
         g = m.group('feet', voxel=0.012, tris=380, smooth=3); q = lambda x, y, z: V((an.x + sx * x, an.y + y, z))
         m.tube([q(0, 0.015, 0.145), q(0.0, -0.06, 0.09), q(0.004, -0.13, 0.042), q(0.006, -0.19, 0.027)], [0.04, 0.047, 0.041, 0.024], IV, 'foot' + nm, fuse=g, mat=M_, n=8); m.cap(q(0, 0.03, 0.12), q(0, 0.035, 0.1), 0.037, 0.033, IV, 'foot' + nm, fuse=g, mat=M_); m.lathe([(0.02, 0), (0.013, 0.09)], RD, 'foot' + nm, base=q(0, 0.038, 0.0), axis=(0, 0, 1), n=6, mat=M_)
     thigh[-1].line(m, [(-0.05, 0.1), (0.0, 0.2), (-0.04, 0.3), (0.02, 0.42), (0.0, 0.52)], 0.013, CRK, 'legR', M_); calf[1].line(m, [(0.1, 0.55), (0.06, 0.65), (0.11, 0.74), (0.08, 0.85)], 0.011, CRK, 'shinL', M_)
+    hole(m, thigh[-1].map(-0.12, 0.42, 8), 0.082, 0.125, 'legR', M_, seed=8, rod=STL); hole(m, tor.map(0.225, 0.55, 0), 0.062, 0.10, 'chest', M_, seed=5)      # what is inside a mannequin: nothing
     # ---- still on its stand
     a = r.an[-1]; bs = V((a.x, a.y - 0.05, 0)); m.lathe([(0, 0.0), (0.27, 0.0), (0.275, 0.014), (0.255, 0.032), (0.07, 0.042), (0.055, 0.07), (0, 0.07)], STL, 'footR', base=bs, n=18, mat=I_, thr=40)
     m.tube([bs + V((0, 0.16, 0.02)), a + V((0, 0.13, 0.12)), a + V((0, 0.105, 0.4))], [0.016, 0.016, 0.016], STL, 'shinR', fuse=None, mat=I_, n=6, sub=1); m.lathe([(0.085, 0), (0.092, 0.012), (0.085, 0.024)], STL, 'shinR', base=a + V((0, 0.02, 0.36)), n=12, mat=I_)
@@ -875,21 +892,22 @@ def mon_clearance_mannequin(m):
     m.lathe([(0.024, -0.04), (0.024, 0.09), (0.04, 0.094), (0.04, 0.116), (0, 0.12)], STL, 'chest', base=p, axis=(1, 0, 0.12), n=8, mat=I_)
     for i, (u, v) in enumerate(((0.16, 0.78), (0.21, 0.6), (0.31, 0.72))):
         tor.line(m, [(0.24, 0.8), (0.5 * (0.24 + u) + 0.012, 0.5 * (0.8 + v) + 0.01), (u, v), (u + (u - 0.24) * 0.5, v - 0.07)], 0.013, CRK, 'chest', M_)
-    # ---- ... and in its right hand, held like a bat
-    hc = r.hc[-1]; k = 1.35; G = V((-0.42, 0.06, 1)).normalized(); fist(m, hc, G, d2, 0.082, IV, 'foreR', group='hand', mat=M_); m.bone('club', hc, 'foreR')
-    AC = [(0.0, 0.052, 0.052, 0.052), (0.05, 0.058, 0.058, 0.058), (0.11, 0.046, 0.045, 0.046), (0.2, 0.05, 0.048, 0.05), (0.27, 0.046, 0.045, 0.045)]
-    s0 = hc - G * 0.2; CL = Loft(s0, G, AC, s=k); CL.skin(m, 10, 6, IV, 'club', M_, vc=lambda p_, u, v: mix(C('#5f6064'), IV, min(1, v * 5)), jag=0.035, lip=0.7, deep=0.1)
-    m.lathe([(0.026, 0.06), (0.026, -0.11), (0.05, -0.115), (0.05, -0.145), (0, -0.15)], STL, 'club', base=s0, axis=G, n=8, mat=I_)                                       # the peg it came off with
-    e0 = s0 + G * (0.27 * k + 0.07); f1 = (G + V((0.24, -0.5, 0.0))).normalized(); joint(e0, 0.074, G, 'club'); m.cone(e0 - G * 0.1, e0, 0.024, 0.024, STL, 'club', n=7, mat=I_, cap=False); m.cone(e0, e0 + f1 * 0.1, 0.024, 0.024, STL, 'club', n=7, mat=I_, cap=False)
-    FC = Loft(e0 + f1 * 0.07, f1, FS, s=k * 1.06); FC.skin(m, 10, 5, IV, 'club', M_, vc=age(IV)); w0 = e0 + f1 * (0.07 + 0.235 * k * 1.06 + 0.045); joint(w0, 0.05, f1, 'club', 0.06, 0.02)
-    hand3(m, w0 + f1 * 0.1, f1 + V((0.12, -0.2, 0)), (0.3, -0.8, -0.3), 0.125, IV, 'club', 'hand2', M_, curl=(0.0, 0.2, 0.45, 0.7), spread=0.7); m.group('hand', voxel=0.012, tris=380); m.group('hand2', voxel=0.013, tris=460)
-    FC.wrap(m, 0, 1, 0.2, 0.7, 12, 2, 0.007, RD, 'club', M_)
-    for v0 in (0.18, 0.7):
-        FC.wrap(m, 0, 1, v0, v0 + 0.035, 12, 1, 0.009, PAPERW, 'club', M_)
-    for u in (0.05, 0.55):                                           # SALE, all the way round
-        mp = FC.map(u, 0.46, 90)
-        for q in glyphs('-70%', 0.075, w=0.24, gap=0.2):
-            poly_on(m, mp, q, 0.0095, PAPERW, 'club', M_)
+    # ---- ... no, that one belonged to somebody else: it has the wrist, and the broken shoulder is the business end
+    hc = r.hc[-1]; k = 1.32; G = V((-0.16, 0.56, 0.82)).normalized(); f1 = (G + V((-0.10, 0.22, 0.02))).normalized(); fist(m, hc, G, d2, 0.084, IV, 'foreR', group='hand', mat=M_); m.bone('club', hc, 'foreR'); GLV = C('#c8152f'); GLD = C('#5a0a1c'); TAN = C('#b5794a'); TAND = C('#6b3f28')
+    L1 = 0.33; e0 = hc + G * (L1 + 0.02); FC = Loft(e0 - G * 0.03, -G, [(h * L1 / 0.235, a, c, d_) for h, a, c, d_ in FS], s=1.0, bump=lambda u, v: 0.004 * math.sin(v * 38 + 3 * math.sin(math.tau * u))); FC.S = [(s_[0], s_[1] * 1.3, s_[2] * 1.3, s_[3] * 1.3, 0.0) for s_ in FC.S]
+    glv = lambda p_, u, v: mix(mix(GLV, GLD, max(0, 0.55 * math.sin(v * 38 + 3 * math.sin(math.tau * u)))), C('#ff6a78'), 0.35 * max(0, -math.sin(v * 38 + 3 * math.sin(math.tau * u)))); FC.skin(m, 10, 9, GLV, 'club', 'srfw_cloth', vc=glv, lip=0.7, deep=0.03)
+    m.lathe([(0, -0.075), (0.05, -0.062), (0.074, -0.02), (0.076, 0.02), (0.052, 0.064), (0, 0.076)], GLV, 'club', base=e0, axis=(G + f1).normalized(), n=9, mat='srfw_cloth', thr=180)
+    Lu = 0.40; s1 = e0 + f1 * (Lu + 0.03); CL = Loft(s1, -f1, [(0.0, 0.090, 0.090, 0.092), (0.07, 0.096, 0.094, 0.096), (0.16, 0.084, 0.082, 0.084), (0.28, 0.070, 0.068, 0.070), (Lu, 0.064, 0.062, 0.064)]); CL.skin(m, 12, 7, TAN, 'club', M_, vc=lambda p_, u, v: mix(C('#f2dfc0'), mix(TAN, TAND, 0.35 * v + 0.3 * max(0, math.sin(u * 19 + v * 9))), min(1, v * 7)), jag=0.075, lip=0.72, deep=0.12)
+    CL.wrap(m, 0, 1, 0.80, 1.0, 12, 1, 0.010, GLV, 'club', 'srfw_cloth', vc=lambda u, v: mix(GLV, GLD, 0.5 * (int(u * 12) % 2))); CL.wrap(m, 0, 1, 0.73, 0.80, 12, 1, 0.014, light(GLV, 0.35), 'club', 'srfw_cloth')
+    m.lathe([(0.03, -0.12), (0.03, 0.135), (0.062, 0.14), (0.062, 0.178), (0, 0.184)], STL, 'club', base=s1, axis=f1, n=9, mat=I_)                       # the steel peg it was torn off with
+    for u, v in ((0.02, 0.05), (0.36, 0.06), (0.7, 0.04)):
+        CL.line(m, [(u, v), (u + 0.05, v + 0.12), (u - 0.01, v + 0.2), (u + 0.04, v + 0.33)], 0.015, C('#3a2418'), 'club', M_)
+    CL.wrap(m, 0, 1, 0.36, 0.66, 12, 1, 0.008, STICK, 'club', M_)
+    for u in (0.02, 0.52):
+        mp = CL.map(u, 0.51, 90)
+        for q in glyphs('-70%', 0.078, w=0.24, gap=0.2):
+            poly_on(m, mp, q, 0.0105, SALED, 'club', M_)
+    w0 = hc - G * 0.055; hand3(m, w0 - G * 0.09, -G + V((0, -0.05, -0.35)), (0.2, 0.9, 0.2), 0.105, GLV, 'club', 'hand2', 'srfw_cloth', curl=(0.35, 0.5, 0.45, 0.6), spread=0.4, long=1.15); m.group('hand', voxel=0.012, tris=380); m.group('hand2', voxel=0.012, tris=380)
     # ---- last year's number, torn in half the first time the waist went round
     frag = lambda c0, c1: (lambda u, v: mix(c0, c1, 0.75 * (1 - v) + 0.25 * abs(math.sin(u * 37))))
     tor.wrap(m, 0, 1, lambda u: 0.30 + 0.07 * abs(math.sin(u * 23)) + 0.05 * math.sin(u * 13), lambda u: 0.62 + 0.03 * math.cos(math.tau * u), 24, 3, 0.008, DR, 'chest', 'srfw_cloth', vc=frag(DR, DRD), rag=0.05, seed=3)
@@ -903,7 +921,7 @@ def mon_clearance_mannequin(m):
         m.torus((x, y, z), 0.026, 0.0055, C('#e6c04a'), 'body', rot=(80, 0, a_), mat=I_, n=6, m=3); m.bx((x, y + 0.008, z - 0.026), (0.055, 0.012, 0.012), C('#e6c04a'), 'body', rot=(0, a_ * 0.4, 0), mat=I_, bevel=0)
     # ---- reduced, reduced again, and again
     sticker(m, tor.map(-0.065, 0.63, -8), 0.145, 'chest', col=RD, k=9, peel=215, off=0.018); sticker(m, tor.map(0.10, 0.40, 14), 0.115, 'chest', col=STICK, ink=SALED, k=9, text='-50%', peel=-60, off=0.013)
-    sticker(m, tor.map(0.5, 0.62, 10), 0.165, 'chest', col=RD, k=10, peel=40, off=0.016); sticker(m, thigh[1].map(0.05, 0.34, -12), 0.135, 'legL', col=RD, k=9, peel=150, off=0.01); sticker(m, ua.map(-0.18, 0.45, 60), 0.088, 'armR', col=RD, k=8, off=0.008)
+    sticker(m, tor.map(0.5, 0.62, 10), 0.165, 'chest', col=RD, k=10, peel=40, off=0.016); sticker(m, thigh[1].map(0.05, 0.34, -12), 0.135, 'legL', col=RD, k=9, peel=150, off=0.01); sticker(m, ua.map(0.3, 0.45, 60), 0.088, 'armR', col=RD, k=8, off=0.008)
     for L_, bn, u, v, w_, h_, a_ in ((tor, 'chest', 0.02, 0.83, 0.075, 0.03, 8), (thigh[-1], 'legR', 0.02, 0.5, 0.05, 0.065, -9), (calf[-1], 'shinR', 0.0, 0.4, 0.036, 0.05, 12), (tor, 'chest', 0.37, 0.8, 0.04, 0.03, -14)):
         poly_on(m, L_.map(u, v, a_), [(-w_, -h_), (w_ * 0.7, -h_), (w_, -h_ * 0.4), (w_ * 0.9, h_), (-w_, h_ * 0.85)], 0.003, mix(IV, GLUE, 0.75), bn, M_)
     # the tag it came with, on a string from the peg where the arm was
@@ -914,30 +932,32 @@ def mon_clearance_mannequin(m):
         for q in glyphs('-70%', 0.085, w=0.24, gap=0.2):
             poly_on(m, lambda x, y: mp(-y, x + 0.022), q, 0.002, PAPERW, 'tag2', M_)
 
-    # ---- it stands the way it was arranged: hip out, head on one side
-    ST_ = {'body': T(0.055, 0.0, -0.02, 0, 7, 0), 'chest': R(-4, -15, 0), 'head': R(4, 24, 0), 'tag': R(4, 8, 0), 'wig': R(0, 0, 0)}
+    # ---- hips one way, chest the other, the empty shoulder dropped, the price on one side: a pose somebody arranged and then regretted
+    ST_ = {'body': T(0.05, 0.02, -0.055, 9, 6, 20), 'chest': R(20, 11, -36), 'head': R(-24, -44, 14), 'tag': R(-14, -14, 0), 'wig': R(12, 0, 0), 'armR': R(-8, -12, 0), 'club': R(-50, 14, 0)}     # the other arm lies back over the shoulder like a bat
     tag = lambda t, a=10, n=1: {'tag': R(a * sn(t * n, -0.12), a * 0.6 * sn(t * n, 0.1), 0), 'tag2': R(a * 0.9 * sn(t * n, -0.3), 0, a * 1.4 * sn(t * n, -0.2))}
     def tremble(t, k=1.0):
         return {'head': R(0, 1.2 * k * sn(t * 17), 0), 'club': R(1.5 * k * sn(t * 15), 0, 0)}
-    P1 = {'head': R(0, -44, 14), 'body': T(-0.09, 0, 0, 0, -13, 0), 'chest': R(0, 28, -12), 'armR': R(-8, 8, 0), 'tag': R(0, -14, 0)}
-    P2 = {'head': R(8, -8, -58), 'body': T(-0.04, 0, 0, 0, -5, 10), 'chest': R(0, 9, 26), 'armR': R(-26, 10, 0), 'foreR': R(-10, 0, 0), 'club': R(-24, 14, 0)}
-    P3 = {'head': R(-8, 8, 0), 'chest': R(-4, 0, 0), 'armR': R(16, 0, 0), 'foreR': R(20, 0, 0), 'club': R(26, 0, 0)}
-    m.clip('idle', 4.2, lambda t: legs(m, merge(ST_, jerks(t, [(0, {}), (0.2, P1), (0.44, P2), (0.54, {**P2, 'head': R(8, -50, -58)}), (0.74, P3), (0.92, {})], 0.022), tremble(t, bump(t, 0.4, 0.5, 0.74)), tag(t, 7, 3))), True)
+    P1 = {'head': R(2, 70, -6), 'body': T(-0.02, 0, 0, 0, -3, 0), 'chest': R(0, 0, 8)}
+    P2 = {'head': R(6, 16, 30), 'body': T(-0.09, 0, -0.01, 0, -12, -34), 'chest': R(4, -14, 60), 'armR': R(-14, 0, 0), 'club': R(30, 0, 0)}
+    P3 = {'head': R(-12, 2, -16), 'chest': R(12, 6, -10), 'armR': R(-30, 10, 0), 'foreR': R(14, 0, 0), 'club': R(-22, 0, 0)}
+    m.clip('idle', 4.2, lambda t: legs(m, merge(ST_, jerks(t, [(0, {}), (0.17, P1), (0.29, {**P1, 'head': R(2, 8, -6)}), (0.45, P2), (0.57, {**P2, 'head': R(6, 74, 30)}), (0.74, P3), (0.93, {})], 0.02), tremble(t, bump(t, 0.45, 0.5, 0.74)), tag(t, 6, 3), {'wig': R(4 * sn(t * 3), 3 * sn(t * 2), 0)})), True)
     # one good leg lunges; the one on the stand is hauled after it. Everything above the waist arrives late and all at once
     def up(t):
-        A = {'chest': R(8, -4, 26), 'head': R(-10, -30, -22), 'armR': R(-14, 6, 0), 'club': R(-16, 0, 0)}; B_ = {'chest': R(14, 10, -30), 'head': R(-14, 14, 24), 'armR': R(18, -4, 0), 'club': R(12, 0, 0)}
-        c = math.cos(math.tau * t); j = jerks(t, [(0, A), (0.2, merge(A, {'head': R(0, 34, 0), 'chest': R(4, 0, -8)})), (0.46, B_), (0.70, merge(B_, {'head': R(0, -30, 0), 'chest': R(-4, 0, 8)})), (0.94, A)], 0.06)
-        return merge({'body': T(0.05 + 0.03 * math.cos(math.tau * (t - 0.25)), 0, -0.04 + 0.03 * math.cos(2 * math.tau * (t - 0.22)), 11 + 3 * sn(t * 2), 6 * math.cos(math.tau * (t - 0.25)), -12 * c), 'wig': R(5 * sn(t * 2, -0.1), 4 * sn(t), 0)}, j, tag(t, 26, 1), {'tag': R(24, 0, 0), 'tag2': R(14, 0, 0)})
+        A = {'chest': R(16, 4, 20), 'head': R(-22, -34, -16), 'armR': R(-6, 0, 0), 'club': R(6, 0, 0)}; B_ = {'chest': R(24, 12, -28), 'head': R(-26, 20, 22), 'armR': R(6, 0, 0), 'club': R(-8, 0, 0)}
+        c = math.cos(math.tau * t); j = jerks(t, [(0, A), (0.2, merge(A, {'head': R(0, 40, 0), 'chest': R(4, 0, -8)})), (0.46, B_), (0.70, merge(B_, {'head': R(0, -46, 0), 'chest': R(-4, 0, 8)})), (0.94, A)], 0.06)
+        return merge({'body': T(0.05 + 0.03 * math.cos(math.tau * (t - 0.25)), 0, -0.05 + 0.03 * math.cos(2 * math.tau * (t - 0.22)), 13 + 3 * sn(t * 2), 6 * math.cos(math.tau * (t - 0.25)), -12 * c), 'wig': R(16 + 9 * sn(t * 2, -0.1), 8 * sn(t), 0)}, j, tag(t, 26, 1), {'armR': R(-8, -12, 0), 'club': R(-50, 14, 0), 'tag': R(24, 0, 0), 'tag2': R(14, 0, 0)})
     stride(m, 0.56, 1.0, 0.5, 0.2, up, per={'L': dict(toe=30, heel=8), 'R': dict(lift=0.05, toe=16, heel=0, stance=0.54, step=0.92)})
-    GO = {'body': T(0, 0.06, -0.04, -4, 0, -16), 'chest': R(-6, 0, -26), 'head': R(-2, -20, 36), 'armR': R(-52, 0, 0), 'foreR': R(-10, 0, 0)}
-    WIND = {'body': T(-0.02, 0.14, -0.05, -9, 0, -30), 'chest': R(-14, 6, -52), 'head': R(4, -24, 78), 'armR': R(-128, 30, 0), 'foreR': R(-8, 0, 0), 'club': R(-52, 0, 0), 'tag': R(-26, 0, 0), '@R': T(0, 0.02, 0), '@L': T(0, -0.06, 0)}
-    HIT = {'body': T(0.04, -0.3, -0.16, 15, 0, 34), 'chest': R(14, 0, 62), 'head': R(-30, -14, -92), 'armR': R(-34, -40, 0), 'foreR': R(34, 0, 0), 'club': R(66, 0, 0), '@L': T(0, -0.46, 0), 'tag': R(50, 0, 0), 'tag2': R(30, 0, 0), 'wig': T(0, -0.01, 0.01, 10, 0, 0)}
+    N_ = {'body': T(-0.05, -0.02, 0.055, -9, -6, -20), 'chest': R(-20, -11, 36), 'head': R(24, 44, -14), 'armR': R(8, 12, 0), 'club': R(50, -14, 0)}                         # takes the idle stance out of a pose
+    GO = merge(N_, {'body': T(0, 0.04, -0.04, 0, 0, -10), 'chest': R(0, 0, -26), 'head': R(-2, -24, 26), 'armR': R(-26, 10, 0), 'club': R(-14, 0, 0)})
+    WIND = merge(N_, {'body': T(-0.02, 0.14, -0.05, -8, 0, -26), 'chest': R(-14, 8, -50), 'head': R(2, -30, 66), 'armR': R(-64, 34, 0), 'foreR': R(6, 0, 0), 'club': R(-34, 0, 0), 'tag': R(-26, 0, 0), '@R': T(0, 0.02, 0), '@L': T(0, -0.06, 0)})
+    HIT = merge(N_, {'body': T(0.04, -0.3, -0.16, 16, 0, 26), 'chest': R(20, 0, 50), 'head': R(-34, -18, -66), 'armR': R(-20, -26, 0), 'foreR': R(52, 0, 0), 'club': R(92, 0, 0), '@L': T(0, -0.46, 0), 'tag': R(50, 0, 0), 'tag2': R(30, 0, 0), 'wig': R(40, 0, 0)})
     m.clip('attack', 0.68, lambda t: legs(m, merge(ST_, seq(t, [(0, {}), (0.07, GO, 'o'), (0.13, GO), (0.21, WIND, 'o'), (0.39, WIND), (0.47, HIT, 'I'), (0.74, HIT), (0.82, {}, 'o'), (1, {})]))), False)
-    TW = {'body': T(0, 0.1, -0.03, -9, 0, 20), 'chest': R(-14, 0, 34), 'head': R(-12, -24, 150), 'wig': T(0.02, 0, 0.03, 0, 18, 0), 'armR': R(-34, 16, 0), 'club': R(-30, 0, 0), 'tag': R(-60, 0, 0), 'tag2': R(-30, 0, 0), '@L': T(0, 0.12, 0)}
-    m.clip('hit', 0.38, lambda t: legs(m, merge(ST_, seq(t, [(0, {}), (0.14, TW, 'o'), (0.58, {**TW, 'tag': R(30, 0, 0), 'chest': R(-10, 0, 26)}), (0.75, {'body': T(0, 0.04, 0)}, 'o'), (1, {})]))), False)
+    TW = {'body': T(0, 0.12, -0.03, -12, 0, 8), 'chest': R(-22, -10, 20), 'head': R(4, 30, -8), 'wig': R(50, 0, 0), 'armR': R(-20, 26, 0), 'club': R(-20, 0, 0), 'tag': R(-60, 0, 0), 'tag2': R(-30, 0, 0), '@L': T(0, 0.12, 0)}
+    m.clip('hit', 0.38, lambda t: legs(m, merge(ST_, seq(t, [(0, {}), (0.14, TW, 'o'), (0.36, TW), (0.42, {**TW, 'head': R(-4, 78, 0), 'wig': R(-20, 0, 0)}), (0.58, {**TW, 'head': R(-4, 78, 0), 'tag': R(30, 0, 0)}), (0.75, {'body': T(0, 0.04, 0)}, 'o'), (1, {})]))), False)
     from mon_things import fall_apart
-    fall_apart(m, {'body': ((0.05, 0.12, 0.17), (84, 0, 24), 0.0), 'chest': ((-0.14, -0.42, 0.15), (-78, 0, -30), 0.05), 'head': ((0.55, -0.55, 0.16), (-58, 24, -30), 0.12), 'wig': ((0.75, -0.15, 0.02), (0, 0, 60), 0.2), 'armR': ((-0.55, -0.36, 0.07), (86, 0, 70), 0.08), 'foreR': ((-0.84, -0.3, 0.07), (88, 0, 160), 0.12), 'club': ((-0.66, -0.85, 0.09), (86, 0, -60), 0.14),
+    fall_apart(m, {'body': ((0.05, 0.12, 0.17), (84, 0, 24), 0.0), 'chest': ((-0.14, -0.42, 0.15), (-78, 0, -30), 0.05), 'head': ((0.62, -0.62, 0.17), (-84, 0, -24), 0.12), 'wig': ((0.98, -0.30, 0.09), (0, -78, 40), 0.2), 'armR': ((-0.55, -0.36, 0.07), (86, 0, 70), 0.08), 'foreR': ((-0.84, -0.3, 0.07), (170, 0, 160), 0.12), 'club': ((-0.62, -0.95, 0.09), (-50, 0, -70), 0.14),
                     'legL': ((0.38, 0.05, 0.11), (86, 0, 70), 0.03), 'shinL': ((0.80, 0.42, 0.08), (86, 0, 10), 0.09), 'legR': ((-0.3, 0.3, 0.11), (86, 0, -50), 0.02), 'tag2': ((0.1, -0.95, 0.02), (90, 0, 20), 0.16)}, dur=1.25, wobble='chest')
+    glow_clips(m, 'lampF', dict(idle=0.6, move=0.7, attack=lambda t: flare_up(t, 0.05, 0.2, 0.55, 0.9, 0.6, 1.3), hit=0.5, death=lambda t: 0.6 * (1 - 0.7 * bump(t, 0.6, 0.66, 0.72)) * (1 - seg(t, 0.78, 0.95))))
 
 
 # ------------------------------------------------------------------ mon_bargain_fiend
