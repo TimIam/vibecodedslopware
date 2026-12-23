@@ -1,6 +1,6 @@
 // The Root Cellar's props, made in code with root_cellar-kit.js. Every model is a list of variants: fn(b) builds one, facing
 // +z (into the room), its back at -z, standing on y = 0. js/dungeons/root_cellar.js has their footprints.
-import { JAR, FLAME, WET } from './root_cellar-kit.js';
+import { JAR, FLAME, WET, GLASSJAR, LABEL } from './root_cellar-kit.js';
 
 const OAK = { c: '#4e3322', c2: '#8a6040', s: 'planks', g: 0.8 }, DARKOAK = { c: '#33211a', c2: '#5e4130', s: 'timber', g: 0.85 }, IRON = { c: '#38343a', c2: '#5c565c', s: 'iron', g: 0.55 }, BRASS = { c: '#b08030', c2: '#e0b050', s: 'brass', g: 0.35 };
 const WAX = { c: '#cdb888', c2: '#fff0c4', s: 'wax', g: 0.5, e: 0.25 }, GLASS = { c: '#1d3a24', c2: '#3f6a3a', g: 0.12 }, ROPE = { c: '#7d6238', c2: '#a8884e', s: 'cloth' };
@@ -15,6 +15,12 @@ const pick = (b, a) => a[Math.floor(b.r() * a.length) % a.length], rr = (b, a, c
 export function jar(b, R, h, liq, glow = 0.9, { seg = 9, lid = true, rep = 1 } = {}) {
   b.lathe([[R * 0.86, 0], [R, h * 0.05], [R, h * 0.72], [R * 0.93, h * 0.8], [R * 0.72, h * 0.87], [R * 0.72, h * 0.93]], seg, { c: liq, s: JAR, e: glow, g: 0.08 }, { uv1: true, rep });
   if (lid) { b.lathe([[R * 0.8, h * 0.9], [R * 0.82, h], [R * 0.76, h * 1.02], [0.001, h * 1.03]], seg, pick(b, [IRON, BRASS, { c: '#7a2e22', c2: '#a84432', s: 'cloth', g: 0.9 }])); }
+}
+/** A jar as big as a man or a cart, to be looked at from close by. level: how high the brine in it stands in the world; n: gherkins round it. */
+export function greatJar(b, R, h, liq, glow, level, n, label) {
+  b.lathe([[R * 0.80, -0.01], [R * 0.93, h * 0.012], [R * 0.99, h * 0.045], [R, h * 0.09], [R * 0.985, h * 0.12], [R, h * 0.16], [R, h * 0.70], [R * 0.985, h * 0.755], [R * 0.93, h * 0.805], [R * 0.82, h * 0.85], [R * 0.735, h * 0.88], [R * 0.72, h * 0.90], [R * 0.72, h * 0.94]], 40, { c: liq, s: GLASSJAR, e: glow, g: level / 10 }, { uv1: true, rep: n });
+  b.lathe([[R * 0.80, -0.01], [R * 0.4, 0.05], [0.001, 0.07]], 24, { c: liq, s: GLASSJAR, e: glow * 0.7, g: level / 10 }, { uv1: true, rep: n });
+  b.lathe([[R * 1.012, label[0]], [R * 1.022, label[0] + 0.04], [R * 1.022, label[1] - 0.04], [R * 1.012, label[1]]], 40, { c: '#ffffff', s: LABEL, e: glow * 0.35, g: 0.9 }, { uv1: true, rep: 3 });
 }
 export function flame(b, h = 0.13) { b.lathe([[0.001, 0], [h * 0.2, h * 0.16], [h * 0.24, h * 0.3], [h * 0.14, h * 0.62], [0.001, h]], 6, { c: '#ffffff', s: FLAME, e: 1 }, { uv1: true }); }
 export function candle(b, h = 0.2, R = 0.035, lit = true) {
@@ -196,7 +202,7 @@ const wallroot = side => b => { let s = side;
 const offering = v => b => {
   const lights = (x, z, n) => b.at(x, 0, z, null, 1.15, () => { b.lathe([[0.3 + n * 0.02, 0], [0.24, 0.018], [0.001, 0.026]], 20, PUDDLE, { rib: [5 + n % 2, 0.3] }); for (let k = 0; k < n; k++) { const a = k * 1.9, q = k ? rr(b, 0.1, 0.24) : 0; b.at(Math.cos(a) * q, 0, Math.sin(a) * q, null, 1, () => candle(b, rr(b, 0.06, 0.26), rr(b, 0.035, 0.055))); } });
   const ridge = (x0, x1, z, bow, R) => { const p = []; for (let i = 0; i <= 11; i++) { const t = i / 11; p.push([x0 + (x1 - x0) * t, -R * 0.55 + Math.sin(t * 8 + v) * R * 0.18, z + Math.sin(t * 3.14) * bow + Math.sin(t * 7 + v) * 0.09, R * (0.25 + 0.75 * Math.sin(0.2 + t * 2.75))]); } b.tube(p, 8, v % 2 ? { ...ROOT, e: -0.6 } : ROOT, { knob: 0.12, twist: 0.3 }); };
-  if (v === 0) { ridge(-1.7, 1.6, -0.45, -0.35, 0.24); b.at(-0.35, 0, 0.1, [0, 0.4, 0.06], 1, () => pumpkin(b, 0.3)); b.at(0.2, 0.17, 0.2, [0.3, 1, 0.5], 1, () => turnip(b, 0.17)); b.at(0.55, 0.1, 0.0, null, 1.1, () => potato(b, 1, 2)); lights(0.95, 0.15, 6); lights(-0.95, 0.35, 4); }
+  if (v === 0) { ridge(-1.7, 1.6, -0.45, -0.35, 0.24); b.at(-0.04, 0, 0.0, [0, 0.4, 0.06], 1, () => pumpkin(b, 0.32)); b.at(0.40, 0.17, 0.14, [0.3, 1, 0.5], 1, () => turnip(b, 0.17)); b.at(-0.42, 0.1, 0.2, null, 1.1, () => potato(b, 1, 2)); lights(0.95, 0.15, 6); lights(-0.95, 0.35, 4); }
   if (v === 1) { ridge(-1.5, 1.4, -0.4, 0.3, 0.2); b.at(0.1, 0.22, 0, [0.12, 0.7, 1.5], 1, () => jar(b, 0.23, 0.68, '#a8c81c', 0.85, { seg: 13, lid: false })); b.at(-0.55, 0, 0.35, null, 1, () => b.lathe([[0.72, 0.008], [0.45, 0.022], [0.001, 0.028]], 30, { ...BRINE, e: 0.4 }, { rib: [5, 0.28] })); for (let k = 0; k < 4; k++) b.at(rr(b, -1.0, -0.2), 0.05, rr(b, 0.1, 0.7), [0, rr(b, 0, 6), 0], 1, () => pickle(b)); lights(0.95, 0.3, 5); }
   if (v === 2) { ridge(-1.9, 1.8, 0, 0.45, 0.28); ridge(-0.6, 1.5, 0.35, -0.5, 0.15); for (const [x, z, q] of [[-0.8, 0.62, 1.25], [-0.45, 0.78, 0.9], [0.5, -0.4, 1.1]]) b.at(x, 0.1, z, null, q, () => potato(b, 1, 2)); lights(0.35, 0.75, 7); }
   if (v === 3) { b.lathe([[0.2, 0], [0.42, 0.08], [0.52, 0.2], [0.49, 0.21], [0.38, 0.1], [0.001, 0.08]], 14, { ...OAK, sw: true }); for (let k = 0; k < 6; k++) b.at(Math.cos(k * 1.05) * 0.25, 0.22, Math.sin(k * 1.05) * 0.25, null, 0.95, () => potato(b, 1, k % 2)); for (const [x, z, a] of [[0.55, 0.25, 0.5], [0.45, 0.42, 1.0]]) b.at(x, 0.08, z, [1.5, a, 0], 1, () => carrot(b, 0.75, 0.085)); b.at(-0.6, 0.12, 0.25, null, 1, () => onion(b, 0.14)); lights(-0.75, -0.3, 5); lights(0.8, -0.25, 6); }
@@ -232,7 +238,7 @@ function press(b) {                                   // a screw press squeezing
   b.at(-0.95, 2.52, 0, null, 1, () => bottle(b)); b.at(0.95, 2.52, 0.03, null, 1.1, () => bottle(b));
 }
 function column(b) {                                  // the root came up through the floor, took the biggest jar there was, and will not let go
-  b.sink = -9; b.at(0, 0.62, 0, [0.07, 0, -0.09], 1, () => { jar(b, 0.9, 2.05, '#94c81c', 0.55, { seg: 26, rep: 1.2 }); b.lathe([[0.925, 0.5], [0.94, 0.53], [0.94, 1.1], [0.925, 1.13]], 26, { c: '#7c6638', c2: '#c8b078', s: 'paper', g: 0.9 }); });
+  b.sink = -9; b.at(0, 0.62, 0, [0.07, 0, -0.09], 1, () => { greatJar(b, 0.9, 2.05, '#94c81c', 1.0, 2.12, 7, [0.52, 1.18]); b.lathe([[0.70, 1.90], [0.76, 1.93], [0.77, 2.06], [0.70, 2.12], [0.001, 2.14]], 26, { c: '#7a2e22', c2: '#a84432', s: 'cloth', g: 0.9 }); });
   for (let k = 0; k < 7; k++) { const o = k * 0.898, big = k % 2 === 0, top = big ? 2.95 : 2.4, p = []; for (let i = 0; i <= 14; i++) { const t = i / 14, y = -0.12 + t * top, a = o + t * t * 1.1 * (big ? 1 : -0.7), q = 0.62 + 1.4 * Math.exp(-(y + 0.12) * 3) + 0.62 * Math.pow(Math.max(0, Math.sin(Math.min(1, t * 1.02) * 3.1)), 0.7); p.push([Math.cos(a) * q, y, Math.sin(a) * q, (big ? 0.27 : 0.17) * (1.05 - 0.92 * Math.pow(t, 2.2)) * (i ? 1 : 0.6)]); } b.tube(p, big ? 9 : 7, big ? (k ? ROOT : { ...ROOT, e: -0.8 }) : ROOTPALE, { knob: 0.12, twist: 0.4 }); }      // a hand: its fingers close over the lid
   b.sink = -0.4; for (let k = 0; k < 4; k++) { const o = k * 1.571, p = []; for (let i = 0; i <= 10; i++) { const t = i / 10, a = o + t * 3; p.push([Math.cos(a) * 0.36 * (1 + t), 2.75 + t * 6.5, Math.sin(a) * 0.36 * (1 + t), 0.34 + 0.12 * t]); } b.tube(p, 8, k ? ROOT : ROOTROT, { knob: 0.1, twist: 0.4 }); }      // and the arm it hangs from, which only eyes on the ground see
   b.sink = -9;
@@ -311,6 +317,57 @@ function nest(b) {
   for (let k = 0; k < 16; k++) { const a = -0.35 + k / 15 * 3.84, q = rr(b, 1.25, 1.5); b.at(Math.cos(a) * q, 0.12, Math.sin(a) * q * 0.9, null, rr(b, 0.8, 1.3), () => candle(b, rr(b, 0.1, 0.36), rr(b, 0.035, 0.05))); }
   for (let k = 0; k < 9; k++) { const a = 0.35 + k * 0.3, q = rr(b, 1.6, 2.0); b.at(Math.cos(a) * q, 0.14, Math.sin(a) * q * 0.9, [0, Math.atan2(-Math.cos(a), -Math.sin(a)), 0], rr(b, 1, 1.5), () => potato(b, 1, 1)); } for (let k = 0; k < 7; k++) sprout(b, rr(b, -0.9, 0.9), rr(b, 0.7, 1.0), rr(b, 0.3, 0.7), rr(b, 0.3, 0.55));
 }
+// A brick arch that stood in front of the wall, half of it pulled down by a root as thick as a man. Cold light falls on it from a grating (root_cellar-view.js).
+function archfall(b) {
+  b.sink = 1.3; const W = 1.42, H = 2.15, B = { ...BRICK, c: '#5a3222', c2: '#9a5c3e' }, brick = (x, y, z, rx, ry, rz, w = 0.42) => b.at(x, y, z, [rx, ry, rz], 1, () => b.box(w, 0.17, rr(b, 0.40, 0.50), { ...B, k: rr(b, 0.62, 1.12) }, { b: 0.022, warp: 0.03 }));
+  for (const [s, top] of [[-1, H], [1, 0.95]]) { b.at(s * W, 0, 0.05, null, 1, () => b.box(0.72, 0.26, 0.74, STONE, { b: 0.04 })); for (let y = 0.26, k = 0; y < top; y += 0.185, k++) for (const q of k % 2 ? [-0.15, 0.15] : [0]) brick(s * W + (q ? q : 0) + rr(b, -0.015, 0.015) + (s > 0 ? (y * 0.05) : 0), y, 0.04, 0, rr(b, -0.05, 0.05), s > 0 ? -0.06 * y : rr(b, -0.015, 0.015), q ? 0.28 : 0.6); if (s < 0) b.at(s * W, H, 0.05, null, 1, () => b.box(0.74, 0.17, 0.68, STONE, { b: 0.04 })); }
+  // what still stands of the ring: past the top it hangs on by habit
+  for (let k = 0; k < 13; k++) { const a = 3.05 - k * 0.165, late = Math.max(0, k - 8) * 0.06; for (const q of [0, 1]) { if (q && k > 10) continue; const R = W + q * 0.34 - 0.02; b.at(Math.cos(a) * R, H + 0.17 + Math.sin(a) * R * 0.98 - late, 0.04 + late * 0.8, [late * 0.8, 0, a - Math.PI / 2 - late * 0.6], 1, () => b.box(q ? 0.29 : 0.25, 0.31, 0.46, { ...B, k: rr(b, 0.65, 1.15) }, { b: 0.025, warp: 0.02 })); } }
+  // the root: over the shoulder of it, down through the gap, and its fingers in the floor
+  bent(b, [[1.9, 3.75, -1.3, 0.50], [1.62, 3.3, -0.45, 0.50], [1.18, 2.72, 0.16, 0.46], [0.86, 2.0, 0.40, 0.42], [0.98, 1.2, 0.52, 0.40], [1.22, 0.5, 0.72, 0.36], [1.30, -0.1, 1.05, 0.26]], 13, { ...ROOT, c: '#7a5834', c2: '#b48c5a' }, { knob: 0.09, twist: 0.35 });
+  bent(b, [[2.05, 3.2, -1.0, 0.22], [1.45, 2.85, 0.2, 0.22], [0.52, 2.45, 0.48, 0.19], [0.15, 2.95, 0.38, 0.15], [-0.55, 3.50, 0.36, 0.12], [-1.15, 2.95, 0.42, 0.10], [-1.30, 2.2, 0.46, 0.07], [-1.12, 1.55, 0.44, 0.02]], 9, ROOT, { knob: 0.13, twist: 0.4 });
+  bent(b, [[1.75, 2.5, -0.7, 0.17], [1.55, 1.6, 0.35, 0.17], [0.95, 0.9, 0.86, 0.14], [0.35, 0.25, 0.86, 0.11], [-0.35, 0.03, 1.05, 0.06], [-0.9, -0.05, 1.2, 0.02]], 8, ROOT, { knob: 0.13, twist: 0.4 });
+  for (let k = 0; k < 6; k++) { const a = 0.1 + k * 0.52; rootTo(b, [1.25 + Math.cos(a) * 0.2, 0.34, 0.75 + Math.sin(a) * 0.15], [1.25 + Math.cos(a) * rr(b, 0.8, 1.25), -0.03, 0.75 + Math.sin(a) * rr(b, 0.7, 1.1)], 0.15, 0.025, k % 2 ? ROOT : ROOTPALE, { n: 6, sag: 0.1, wig: 0.12, seg: 6 }); }
+  for (let k = 0; k < 20; k++) { const u = rr(b, -0.5, 1.7), z = rr(b, 0.35, 1.45); b.at(u, k < 13 ? 0.0 : 0.13, k < 13 ? z : rr(b, 0.35, 0.85), [rr(b, -0.35, 0.35), rr(b, 0, 6), rr(b, -0.35, 0.35)], 1, () => b.box(rr(b, 0.2, 0.42), 0.15, rr(b, 0.18, 0.3), { ...B, k: rr(b, 0.5, 1.05) }, { b: 0.025, warp: 0.05 })); }
+  b.at(1.02, 2.12, 0.78, [0, 0.1, 0], 1, () => { b.lump(0.2, 0.17, 0.12, 10, ROOTPALE, { n: 0.14 }); b.eye(0, 0.02, 0.09, 0, 0.1, 1, 0.095); });
+  for (let k = 0; k < 5; k++) sprout(b, rr(b, -0.9, 0.5), 0.02, rr(b, 0.1, 0.5), rr(b, 0.25, 0.5));
+}
+// What a hall has to show, one for every stretch of it: set into a hollow of the wall (root_cellar-view.js pushes the wall back there), nothing in the way.
+const nook = v => b => {
+  b.sink = 4; const W = 0.98, H = 1.45, B = { ...BRICK, c: '#5a3222', c2: '#92563a' }, deep = v > 3;
+  const block = (x, y, z, w, h, d, k = 1, rz = 0) => b.at(x, y, z, [0, rr(b, -0.03, 0.03), rz], 1, () => b.box(w, h, d, { ...B, k: k * rr(b, 0.65, 1.1) }, { b: 0.018, warp: 0.015 }));
+  if (!deep) {                                         // its frame: two piers and a ring of brick, proud of the wall
+    for (const s of [-1, 1]) for (let y = 0, k = 0; y < H; y += 0.178, k++) block(s * (W + 0.13), y, 0.02, k % 2 ? 0.27 : 0.36, 0.165, 0.42);
+    for (let k = 0; k <= 13; k++) { const a = 3.14159 * k / 13; b.at(Math.cos(a) * (W + 0.13), H + 0.06 + Math.sin(a) * (W + 0.13), 0.02, [0, 0, a - Math.PI / 2], 1, () => b.at(0, -0.15, 0, null, 1, () => b.box(0.235, 0.30, 0.44, { ...B, k: rr(b, 0.75, 1.25) }, { b: 0.02 }))); }
+    b.at(0, 0.0, 0.10, null, 1, () => b.box(W * 2 + 0.6, 0.12, 0.46, STONE, { b: 0.035 })); }
+  if (v === 0) {                                       // bricked up in a hurry; two bricks are out, and somebody is looking through
+    b.at(0, 0.12, -0.42, null, 1, () => b.box(1.9, 2.2, 0.03, { ...BRINE, e: 0.75 }));
+    for (let y = 0.12, row = 0; y < H + W; y += 0.178, row++) { const half = y < H ? W : Math.sqrt(Math.max(0, W * W - (y - H + 0.08) ** 2)); for (let x = -W - (row % 2) * 0.17; x < W; x += 0.345) { const a = Math.max(-half, x), c = Math.min(half, x + 0.335); if (c - a < 0.07) continue; const m = (a + c) / 2, hole = Math.hypot((m - 0.12) * 0.9, y - 1.36) < 0.30 || Math.hypot(m + 0.55, y - 0.62) < 0.15 || (Math.abs(m - 0.7) < 0.12 && Math.abs(y - 1.9) < 0.08); if (!hole) block(m, y, -0.18 + rr(b, -0.02, 0.03), c - a, 0.165, 0.2, 0.8); } }
+    b.at(0.12, 1.45, -0.33, null, 1, () => { b.lump(0.36, 0.30, 0.17, 14, { c: '#5a3a22', c2: '#b0844e', s: 'hide', g: 0.75 }, { n: 0.12 }); b.eye(0.0, 0.02, 0.10, 0, 0.05, 1, 0.155); }); b.at(-0.52, 0.72, -0.31, null, 1, () => b.eye(0, 0, 0, 0.1, 0.2, 1, 0.07));
+    for (let k = 0; k < 5; k++) b.at(rr(b, -0.5, 0.6), 0.0, rr(b, 0.35, 0.75), [rr(b, -0.2, 0.2), rr(b, 0, 6), rr(b, -0.2, 0.2)], 1, () => b.box(0.32, 0.15, 0.2, { ...B, k: rr(b, 0.6, 1) }, { b: 0.02, warp: 0.03 })); }
+  if (v === 1) { for (const [y, n] of [[0.42, 4], [1.02, 4], [1.62, 3]]) { b.at(0, y, -0.22, null, 1, () => b.box(1.92 - (y > 1.5 ? 0.12 : 0), 0.06, 0.42, OAK, { b: 0.012 })); for (let k = 0; k < n; k++) b.at((k - (n - 1) / 2) * 0.42 + rr(b, -0.05, 0.05), y + 0.06, -0.22, null, 1, () => jar(b, rr(b, 0.12, 0.17), rr(b, 0.3, 0.44), LIQ[(k * 3 + Math.round(y * 5)) % LIQ.length], rr(b, 0.8, 1.3), { seg: 11 })); }      // somebody's best preserves, and a light left on for them
+    b.at(-0.55, 0.12, 0.05, null, 1.25, () => bottle(b, 0.28)); b.at(0.62, 0.12, 0.06, null, 1.1, () => bottle(b, 0.32)); b.at(0.40, 0.12, 0.10, null, 1, () => candle(b, 0.12, 0.05)); b.at(0, 2.5, 0.2, null, 0.95, () => { b.hang = b.top(0.3); braid(b, 6); b.hang = null; }); }
+  if (v === 2) {                                       // a fist through the back wall. It has found a ham
+    for (let k = 0; k < 11; k++) { const a = k * 0.571; b.at(Math.cos(a) * 0.72, 1.32 + Math.sin(a) * 0.62, -0.33 + rr(b, 0, 0.15), [rr(b, -0.5, 0.5), rr(b, -0.6, 0.6), a + rr(b, -0.4, 0.4)], 1, () => b.box(0.36, 0.17, 0.22, { ...B, k: rr(b, 0.6, 1) }, { b: 0.02, warp: 0.03 })); }
+    b.at(0, 1.3, -0.45, null, 1, () => b.lump(0.75, 0.66, 0.10, 14, { ...EARTH, c: '#1a100a', c2: '#3a2618' }, { n: 0.15 }));
+    bent(b, [[0.1, 1.5, -0.7, 0.32], [0.02, 1.42, -0.2, 0.29], [-0.03, 1.28, 0.2, 0.27], [0, 1.05, 0.40, 0.25]], 12, { ...ROOT, c: '#7a5834', c2: '#b48c5a' }, { knob: 0.1 });
+    for (let k = 0; k < 5; k++) { const a = -1.1 + k * 0.55, x = Math.sin(a) * 0.34; bent(b, [[x * 0.4, 1.1, 0.38, 0.12], [x * 1.1, 1.02, 0.56, 0.115], [x * 1.25, 0.78, 0.66, 0.095], [x * 0.9, 0.55, 0.60, 0.07], [x * 0.5, 0.48, 0.48, 0.02]], 8, k % 2 ? ROOTPALE : ROOT, { knob: 0.14 }); }
+    b.at(0, 0.92, 0.42, [0.1, 0.4, 0.15], 1.25, () => ham(b, 1)); for (let k = 0; k < 9; k++) b.at(rr(b, -0.9, 0.9), 0.0, rr(b, 0.3, 0.8), [rr(b, -0.25, 0.25), rr(b, 0, 6), rr(b, -0.25, 0.25)], 1, () => b.box(rr(b, 0.18, 0.33), 0.15, 0.2, { ...B, k: rr(b, 0.55, 1) }, { b: 0.02, warp: 0.03 }));
+    for (const x of [-0.74, 0.76]) for (let k = 0; k < 3; k++) b.at(x + rr(b, -0.1, 0.1), 0.12, 0.12 + rr(b, -0.05, 0.1), null, 1.25, () => candle(b, rr(b, 0.1, 0.34), rr(b, 0.04, 0.055))); }
+  if (v === 3) {                                       // the drain: bars, and behind them the brine is in up to the knee
+    b.at(0, 0.12, -0.44, null, 1, () => b.box(1.9, 2.2, 0.03, { c: '#0a0d06', c2: '#1c2410', g: 0.9 })); b.at(0, 0.12, -0.28, null, 1, () => b.box(1.92, 0.5, 0.30, { ...BRINE, e: 0.85 }));
+    for (let k = -3; k <= 3; k++) { const x = k * 0.27, top = H + Math.sqrt(Math.max(0, W * W - x * x)); if (k === 1) bent(b, [[x, 0.1, -0.05, 0.036], [x + 0.05, 0.8, 0.02, 0.036], [x + 0.22, 1.25, 0.16, 0.034], [x + 0.10, 1.7, 0.02, 0.034], [x, top, -0.05, 0.036]], 7, IRON); else b.tube([[x, 0.1, -0.05, 0.036], [x, top * 0.5, -0.05, 0.036], [x, top, -0.05, 0.036]], 7, IRON); } for (const y of [0.75, 1.62]) b.at(0, y, -0.05, null, 1, () => b.box(1.94, 0.07, 0.05, IRON));
+    b.at(-0.35, 0.70, -0.2, [0.2, 0.5, 0.5], 1.7, () => pickle(b)); b.at(0.55, 0.68, -0.2, [0, 2, -0.3], 1.5, () => pickle(b)); b.eye(0.47, 1.32, -0.22, 0, 0, 1, 0.09); b.eye(0.66, 1.28, -0.24, 0, 0, 1, 0.07); b.at(0.56, 1.28, -0.34, null, 1, () => b.lump(0.26, 0.2, 0.13, 10, { c: '#3a3a1c', c2: '#7a7a3a', s: 'hide' }, { n: 0.14 }));
+    b.sheet(4, 7, (i, j) => { const x = (i - 0.5) * 0.42, t = j; return [x * (1 + t * 0.5), 0.125 * (1 - Math.pow(Math.min(1, t * 2.2), 2)) + 0.012, 0.28 + t * 0.95, i, t, t]; }, { ...BRINE, e: 0.7 }); b.at(0.05, 0, 1.25, null, 1, () => b.lathe([[0.62, 0.006], [0.4, 0.014], [0.001, 0.018]], 24, { ...BRINE, e: 0.45 }, { rib: [5, 0.25] })); }
+  if (deep) {                                          // no more brick: a burrow in the earth with a rim of root, and in it a family, by the light it has stolen
+    b.at(0, 1.05, -0.62, null, 1, () => b.lump(1.05, 1.0, 0.12, 18, { ...EARTH, c: '#120b08', c2: '#2c1c14' }, { n: 0.1 }));
+    for (let k = 0; k < 4; k++) { const p = [], R = 1.02 + k * 0.10, o = k * 1.7; for (let i = 0; i <= 18; i++) { const a = -0.5 + i / 18 * 4.14, q = R * (1 + 0.06 * Math.sin(a * 4 + o)); p.push([Math.cos(a) * q, Math.max(-0.05, 1.02 + Math.sin(a) * q * 1.02), 0.02 + 0.10 * Math.sin(a * 3 + o) + (k % 2) * 0.12, (0.20 - k * 0.028) * (0.7 + 0.3 * Math.sin(a * 2 + o)) * Math.min(1, 0.3 + Math.min(i, 18 - i) * 0.35)]); } b.tube(p, 8, k % 2 ? ROOTPALE : ROOT, { knob: 0.13, twist: 0.5 }); }
+    for (const [x, y, q, e] of [[-0.42, 0.42, 2.4, 0.10], [0.35, 0.36, 2.0, 0.08], [0.02, 0.92, 2.7, 0.14], [-0.5, 1.12, 1.5, 0.065], [0.55, 0.98, 1.6, 0.07]]) b.at(x, y, -0.30 - (y > 0.8 ? 0.1 : 0), null, 1, () => { b.lump(0.15 * q, 0.125 * q, 0.10 * q, 11, { c: '#5a3a22', c2: '#b0844e', s: 'hide', g: 0.75 }, { n: 0.13 }); b.eye(0, 0.02 * q, 0.095 * q, 0, 0.1, 1, e); });
+    if (v === 5) { b.at(0.02, 0.02, 0.18, [0, 0.4, 0.1], 1, () => jar(b, 0.2, 0.52, '#a8d020', 1.6, { seg: 13 })); b.at(-0.35, 0.09, 0.3, [0, 1, 0.1], 1.4, () => pickle(b)); } else for (let k = 0; k < 6; k++) b.at(rr(b, -0.5, 0.5), 0, rr(b, 0.12, 0.35), null, 1.25, () => candle(b, rr(b, 0.1, 0.36), rr(b, 0.038, 0.055)));
+    for (let k = 0; k < 5; k++) rootTo(b, [rr(b, -0.9, 0.9), 0.15, 0.05], [rr(b, -1.3, 1.3), -0.03, rr(b, 0.6, 1.0)], 0.09, 0.02, k % 2 ? ROOT : ROOTPALE, { n: 6, wig: 0.15, seg: 6 }); }
+};
+// Where a drain in the floor ends: an iron grate in a stone ring, the brine under it.
+export function drain(b) { b.lathe([[0.62, -0.02], [0.60, 0.035], [0.44, 0.04], [0.42, -0.02]], 20, STONE); b.at(0, -0.02, 0, null, 1, () => b.lathe([[0.43, 0.012], [0.001, 0.014]], 18, { ...BRINE, e: 0.9 })); for (let k = -3; k <= 3; k++) { const x = k * 0.115, l = Math.sqrt(0.43 * 0.43 - x * x); b.at(x, 0.0, 0, null, 1, () => b.box(0.035, 0.03, l * 2, IRON, { b: 0.006 })); } b.at(0, 0.0, 0, null, 1, () => b.box(0.84, 0.034, 0.05, IRON, { b: 0.006 })); }
 // Beside the way to the throne: a jar of brine on a stump of root among candles.
 const avenue = v => b => {
   if (v) { b.lathe([[0.3, -0.05], [0.24, 0.12], [0.22, 0.2], [0.001, 0.21]], 9, ROOT, { rib: [5, 0.12] }); b.at(0, 0.2, 0, null, 1, () => jar(b, 0.18, 0.54, pick(b, ['#d06a10', '#c8480e', '#c88410']), 0.8, { seg: 12 })); }
@@ -320,7 +377,7 @@ const avenue = v => b => {
 function throne(b) {                                  // seven metres of somebody's harvest, on three broad steps of packed root
   b.sink = 1.5; const STEP = { c: '#241812', c2: '#7c5c3e', s: 'bark', g: 0.85 };
   [[4.1, 0, 0.24], [3.45, 0.24, 0.26], [2.85, 0.5, 0.26]].forEach(([R, y, h], q) => { b.at(0, y, 0.25, null, 1, () => { b.lathe([[R, -0.05], [R * 1.01, h * 0.5], [R * 0.985, h * 0.9], [R * 0.95, h], [R * 0.6, h * 1.02]], 34, STEP, { rib: [17, 0.035] }); for (let k = 0; k < 9; k++) { const a = -0.1 + k * 0.42 + q * 0.2, p = []; for (let i = 0; i <= 6; i++) { const t = a + i * 0.085; p.push([Math.cos(t) * R * 0.99, h * 0.55 + Math.sin(i * 1.7 + k) * 0.05, Math.sin(t) * R * 0.99, 0.1 + 0.05 * Math.sin(i * 0.52)]); } b.tube(p, 6, k % 3 ? ROOT : ROOTPALE, { knob: 0.12 }); } }); });
-  for (let k = 0; k < 9; k++) { const x = -3.4 + k * 0.85; rootTo(b, [x * 0.55, 3.4 - Math.abs(x) * 0.5, -1.9], [x * 1.15, -0.1 + (k % 3) * 1.1, -5.6], 0.34, 0.5, k % 2 ? ROOT : ROOTPALE, { n: 10, wig: 0.45, sag: -0.5, seg: 8 }); }      // the hall holds it up from behind
+  for (let k = 0; k < 9; k++) { const x = -3.4 + k * 0.85; rootTo(b, [x * 0.55, 3.4 - Math.abs(x) * 0.5, -1.9], [x * 1.15, -0.1 + (k % 3) * 1.1, -8.8], 0.34, 0.62, k % 2 ? ROOT : ROOTPALE, { n: 14, wig: 0.5, sag: -0.5, seg: 9 }); }      // the hall holds it up from behind
   b.at(0, 0.76, 0, null, 1.32, () => seat(b));
 }
 function seat(b) {
@@ -356,7 +413,7 @@ function brinelamp(b) {                               // a jar the roots carried
 
 export const MODELS = {
   shelf: [b => shelf(b, 1), b => shelf(b, 1), b => shelf(b, 0.72)], tun: [tun], barrel: [barrel(0), barrel(1), barrel(0)], spudcrate: [spudcrate], sack: [sack(0), sack(1)], hamrack: [hamrack, hamrack], candlefloor: [candlefloor, candlefloor], bricks: [bricks(0), bricks(1)],
-  knee: [knee(0), knee(1)], spudheap: [spudheap, spudheap], brokenjar: [brokenjar], sprouts: [sprouts(0), sprouts(1), sprouts(0)], stray: [stray], straw: [straw, straw], rubble: [rubble(0), rubble(1)], shelfruin: [shelfruin, shelfruin], tunruin: [tunruin], crushed: [crushed], nest: [nest], avenue: [avenue(1), avenue(0)], press: [press], column: [column], mound: [mound], spudfall: [spudfall(0), spudfall(1), spudfall(2)], wallroot: [wallroot(1), wallroot(-1), wallroot(0)], offering: [0, 1, 2, 3].map(offering), vat: [vat], shrine: [shrine], throne: [throne], candles: [candles, candles], brinelamp: [brinelamp],
-  solid: [], rib: [], greatroot: [],                                  // (rib: root_cellar-view.js grows each one to fit its place)
+  knee: [knee(0), knee(1)], spudheap: [spudheap, spudheap], brokenjar: [brokenjar], sprouts: [sprouts(0), sprouts(1), sprouts(0)], stray: [stray], straw: [straw, straw], rubble: [rubble(0), rubble(1)], shelfruin: [shelfruin, shelfruin], tunruin: [tunruin], crushed: [crushed], nest: [nest], avenue: [avenue(1), avenue(0)], press: [press], column: [column], archfall: [archfall], nook: [0, 1, 2, 3, 4, 5].map(nook), mound: [mound], spudfall: [spudfall(0), spudfall(1), spudfall(2)], wallroot: [wallroot(1), wallroot(-1), wallroot(0)], offering: [0, 1, 2, 3].map(offering), vat: [vat], shrine: [shrine], throne: [throne], candles: [candles, candles], brinelamp: [brinelamp],
+  solid: [], rib: [], buttress: [], greatroot: [],                                  // (rib: root_cellar-view.js grows each one to fit its place)
 };
 export { OAK, DARKOAK, IRON, STONE, BRINE };

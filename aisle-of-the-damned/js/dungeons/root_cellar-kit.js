@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { groundLayer, groundUniforms } from '../surfaces.js';
 import { SURFACES, GROUND } from '../surface-list.js';
 
-export const JAR = -2, FLAME = -3, WET = -4, PLAIN = -1;
+export const JAR = -2, FLAME = -3, WET = -4, PLAIN = -1, GLASSJAR = -5, LABEL = -6;      // (GLASSJAR: a jar to stand in front of, its g is the height of the brine in it / 10)
 const V = new THREE.Vector3(), V2 = new THREE.Vector3(), col = new Map();
 const C = c => { if (typeof c !== 'string') return c; if (!col.has(c)) col.set(c, new THREE.Color(c)); return col.get(c); };
 export const tile = n => { const s = SURFACES[n] || GROUND[n]; return { layer: groundLayer(n), size: s.size }; };
@@ -90,7 +90,7 @@ export const uWild = { value: null };            // r: how far gone (root_cellar
 // Fragment helpers: a tile by its layer, leaning a normal by it, and how far gone a place is.
 const PARS = /* glsl */`
   uniform sampler2DArray uSrfC, uSrfN;
-  vec3 gN; vec2 gB = vec2(0.0), gU = vec2(0.0); float gR = 0.85, gH = 1.0, gK = 1.0, gBark = 0.0; vec3 gE = vec3(0.0);
+  vec3 gN; vec2 gB = vec2(0.0), gU = vec2(0.0); float gR = 0.85, gH = 1.0, gK = 1.0, gBark = 0.0, gCrack = 0.0; vec3 gE = vec3(0.0);
   vec4 tC(float l, vec2 uv) { vec4 c = texture(uSrfC, vec3(uv, l)); c.rgb *= 4.0; return c; }
   vec4 tN(float l, vec2 uv) { vec4 c = texture(uSrfN, vec3(uv, l)); c.xy = c.xy * 2.0 - 1.004; return c; }
   vec3 lean(vec3 n, vec2 uv, vec2 b, float side) { vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition); vec2 s0 = dFdx(uv), s1 = dFdy(uv); vec3 a = cross(q1, n), c = cross(n, q0), T = a * s0.x + c * s1.x, B = a * s0.y + c * s1.y; float d = max(dot(T, T), dot(B, B)); return d == 0.0 ? n : normalize(n + (T * b.x + B * b.y) * inversesqrt(max(d, 1e-30)) * side * gK); }`;
@@ -110,14 +110,24 @@ export function skin(ctx, { body = '', late = '', light = '', vertex = '', pars 
   m.customProgramCacheKey = () => 'rootcellar' + key;
   return ctx.lit(m, { key, cut, uniforms, vertex, pars: WILD + pars, fragment: body, rough: 'roughnessFactor = clamp(gR, 0.05, 1.0);', emissive: late + '\ntotalEmissiveRadiance += gE;', light: 'reflectedLight.indirectDiffuse *= gH; reflectedLight.directDiffuse *= mix(1.0, gH, 0.6);\n' + light });
 }
+// The market's own label, torn and stained: a crown, a gherkin, and what it was called.
+function labelTexture(ctx) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256; const g = c.getContext('2d'), r = (a, b) => a + ((Math.sin(++labelTexture.n * 91.7) * 43758.5) % 1 + 1) % 1 * (b - a); labelTexture.n = 0;
+  g.fillStyle = '#c9b27c'; g.fillRect(0, 0, 512, 256); for (let i = 0; i < 26; i++) { g.fillStyle = i % 2 ? 'rgba(110,78,34,0.07)' : 'rgba(255,240,196,0.10)'; g.beginPath(); g.ellipse(r(0, 512), r(0, 256), r(20, 90), r(10, 50), r(0, 3), 0, 7); g.fill(); }
+  g.strokeStyle = g.fillStyle = '#6e1c16'; g.lineWidth = 7; g.strokeRect(20, 24, 472, 208); g.lineWidth = 2; g.strokeRect(32, 36, 448, 184);
+  g.beginPath(); [[196, 100], [184, 50], [220, 76], [256, 40], [292, 76], [328, 50], [316, 100]].forEach(p => g.lineTo(...p)); g.fill(); for (const [x, y] of [[184, 47], [256, 36], [328, 47]]) { g.beginPath(); g.arc(x, y, 8, 0, 7); g.fill(); }
+  g.save(); g.translate(256, 136); g.rotate(-0.07); g.fillStyle = '#3c5a18'; g.beginPath(); g.ellipse(0, 0, 96, 25, 0, 0, 7); g.fill(); g.fillStyle = '#7d9a34'; for (let i = 0; i < 20; i++) { g.beginPath(); g.arc(r(-78, 78), r(-14, 12), r(2, 4.5), 0, 7); g.fill(); } g.restore();
+  g.fillStyle = '#4a1410'; g.textAlign = 'center'; g.font = 'bold 40px Georgia, serif'; g.fillText('KING GHERKIN', 256, 200); g.font = 'bold 19px Georgia, serif'; g.fillText('No. 1', 88, 116); g.fillText('IN BRINE', 418, 116);
+  const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return ctx.keep(t);
+}
 // Everything built with Build. inst: it stands on its own (a prop); otherwise it is part of the walls (cut with them, aN).
 // From above, what stands on the camera's side of a room sinks out of the way, and what goes up past the walls fades.
 const made = new WeakMap();
 export function propMaterial(ctx, { inst = true, over = false } = {}) {
   const key = 'prop' + (inst ? 'i' : 's') + (over ? 'o' : ''), mine = made.get(ctx) || made.set(ctx, {}).get(ctx);
   return mine[key] ||= withLayer(skin(ctx, {
-    key, cut: !inst && !over,
-    pars: 'varying vec4 vL; varying vec2 vU; varying vec3 vC0; varying float vH, vLo, vStump;',
+    key, cut: !inst && !over, uniforms: { uLabel: { value: mine.label ||= labelTexture(ctx) } },
+    pars: 'uniform sampler2D uLabel; varying vec4 vL; varying vec2 vU; varying vec3 vC0; varying float vH, vLo, vStump;',
     vertex: /* glsl */`vL = aL0; vU = uv; vH = position.y; vC0 = vec3(0.0); vStump = 0.0; vLo = 0.0; float sw = aW0;
       ${inst || over ? '' : 'vLo = position.y > 0.05 ? 1.0 - transformed.y / position.y : 0.0;'}
       #ifdef USE_INSTANCING
@@ -127,16 +137,31 @@ export function propMaterial(ctx, { inst = true, over = false } = {}) {
       if (aL0.x < -2.5 && aL0.x > -3.5) { float ph = vC0.x * 3.1 + vC0.z * 1.7 + position.x * 5.0 + position.z * 3.0; transformed.xz += vec2(sin(uTimeC * 9.0 + ph), cos(uTimeC * 7.3 + ph * 1.3)) * 0.018 * uv.y; transformed.y += sin(uTimeC * 13.0 + ph) * 0.02 * uv.y; }`,
     body: /* glsl */`
       if (vL.x > -0.5) { vec4 c = tC(vL.x, vU), n = tN(vL.x, vU);
-        if (abs(vL.x - ${T('bark').layer.toFixed(1)}) < 0.5) { float g1 = caveNoise(vec2(vU.x * 9.0, vU.y * 0.55) + 11.0), g2 = caveNoise(vec2(vU.x * 23.0, vU.y * 1.3)); c.rgb = mix(c.rgb, vec3(0.95), 0.55) * mix(0.50, 1.22, smoothstep(0.22, 0.68, g1 * 0.7 + g2 * 0.3)); n.xy *= 0.55; gBark = 1.0; }      // long folds along a root, not scales
+        if (abs(vL.x - ${T('bark').layer.toFixed(1)}) < 0.5) { float g1 = caveNoise(vec2(vU.x * 9.0, vU.y * 0.55) + 11.0), g2 = caveNoise(vec2(vU.x * 23.0, vU.y * 1.3)); c.rgb = mix(c.rgb, vec3(0.95), 0.55) * mix(0.50, 1.22, smoothstep(0.22, 0.68, g1 * 0.7 + g2 * 0.3)); n.xy *= 0.55; gBark = 1.0; gCrack = smoothstep(0.46, 0.24, g1 * 0.7 + g2 * 0.3); }      // long folds along a root, not scales
         diffuseColor.rgb *= c.rgb; gU = vU; gB = n.xy; gR = vL.z * (0.55 + 0.5 * n.z); gH = n.w; } else gR = vL.z;
       ${inst || over ? '' : 'if (vLo > 0.02 && vH > mix(40.0, 2.6 + caveNoise(vCave.xz * 3.0), smoothstep(0.1, 0.45, vLo))) discard;'}
       ${inst || over ? '' : 'if (vLo > 0.05 && !gl_FrontFacing) { diffuseColor.rgb = vec3(0.20, 0.13, 0.075) * (0.8 + 0.3 * caveNoise(vCave.xz * vec2(9.0, 2.0))); gB = vec2(0.0); gBark = 0.0; }'}      // (cut through, a root shows its heartwood, not a hole)
       if (vStump > 0.01) { float top = mix(7.0, vL.w > 3.5 ? -1.0 : abs(vL.w - 1.6) < 0.05 ? 1.35 : 0.55, vStump); if (vCave.y > top + 0.3 * caveHash(floor(gl_FragCoord.xy))) discard; if (!gl_FrontFacing) diffuseColor.rgb *= 0.12; }
-      ${over ? 'if (uCut < 0.5 && length(vViewPosition) < 2.3 + 0.35 * caveHash(floor(gl_FragCoord.xy))) discard;' : 'if (uCut > 0.02 && vCave.y > 1.0) { float f0 = vL.w < 0.0 ? -vL.w : abs(vL.w - 1.5) < 0.05 ? 6.6 : 4.4, fd = smoothstep(f0 + 0.4, f0 + 1.7, vCave.y) * uCut; diffuseColor.rgb *= 1.0 - 0.9 * smoothstep(f0 - 1.8, f0 + 0.5, vCave.y) * uCut; if (fd > caveHash(floor(gl_FragCoord.xy)) * 0.98 + 0.01) discard; }'}
+      ${over ? 'if (uCut < 0.5 && length(vViewPosition) < 2.3 + 0.35 * caveHash(floor(gl_FragCoord.xy))) discard;' : `
+      // From behind the hero a set piece never fills the picture: it goes thin where it comes near the lens, and all along the line from the lens to the hero. Through the hero's own eyes only what touches them goes.
+      if (uCut < 0.5 && !isOrthographic) { vec3 hp = vec3(uHero.x, 1.15, uHero.y), cv = cameraPosition - hp; float cl = length(cv), nd = length(vViewPosition), keepK = 1.0;
+        if (cl < 1.1) keepK = smoothstep(0.35, 0.60, nd); else { float al = dot(vCave - hp, cv) / cl, off = length(vCave - hp - cv * (al / cl)); keepK = mix(1.0, min(smoothstep(1.5, 2.7, nd), mix(1.0, smoothstep(0.62, 1.15, off), smoothstep(0.55, 1.0, al))), smoothstep(0.25, 0.6, vCave.y)); }
+        if (keepK < 0.999 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) >= keepK) discard; }
+      ` + 'if (uCut > 0.02 && vCave.y > 1.0) { float f0 = vL.w < 0.0 ? -vL.w : abs(vL.w - 1.5) < 0.05 ? 6.6 : 4.4, fd = smoothstep(f0 + 0.4, f0 + 1.7, vCave.y) * uCut; diffuseColor.rgb *= 1.0 - 0.9 * smoothstep(f0 - 1.8, f0 + 0.5, vCave.y) * uCut; if (fd > caveHash(floor(gl_FragCoord.xy)) * 0.98 + 0.01) discard; }'}
       gE = diffuseColor.rgb * max(vL.y, 0.0);`,
     late: /* glsl */`
       if (gBark > 0.5) { float up = inverseTransformDirection(normal, viewMatrix).y; diffuseColor.rgb *= mix(vec3(0.62, 0.58, 0.66), vec3(1.30, 1.22, 1.08), smoothstep(-0.35, 0.85, up)); }      // a root is worn pale along its back and dark underneath: that is what makes it round from above
-      if (vL.x < -3.5) { gE = brineGlow(vCave.xz + vCave.y * vec2(0.3, 0.9), vL.y); diffuseColor.rgb = vec3(0.03, 0.045, 0.004); }
+      if (vL.x < -5.5) {                                       // its label: old paper, brine run down it, the edges torn
+        float e = min(vU.y, 1.0 - vU.y) + (caveNoise(vec2(vU.x * 26.0, vU.y * 5.0)) - 0.5) * 0.20 + (caveNoise(vU * vec2(70.0, 30.0)) - 0.5) * 0.05; if (e < 0.055) discard; vec3 pc = texture2D(uLabel, vec2(-vU.x, vU.y)).rgb; float st = caveNoise(vU * vec2(9.0, 4.0)); diffuseColor.rgb = pc * mix(0.42, 0.95, st) * mix(0.55, 1.0, smoothstep(0.055, 0.13, e)); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.45, 0.62, 0.12), smoothstep(0.55, 0.75, caveNoise(vU * vec2(5.0, 2.0) + 30.0)) * 0.8); gE = diffuseColor.rgb * vec3(0.55, 0.62, 0.12) * vL.y; }
+      else if (vL.x < -4.5) {                                  // glass one can walk up to: brine with a surface, dark gherkins in two depths, bubbles, and an edge as sharp as glass
+        vec3 V0 = normalize(vViewPosition), nW = inverseTransformDirection(normal, viewMatrix), VW = inverseTransformDirection(V0, viewMatrix), lq = diffuseColor.rgb; float edge = 1.0 - abs(dot(normal, V0)), lvl = vL.z * 10.0 + 0.035 * sin(vCave.x * 4.0 + uTimeC * 1.6) + 0.03 * sin(vCave.z * 5.3 - uTimeC * 1.3), under = smoothstep(0.03, -0.03, vCave.y - lvl), dk = 1.0, hl = 0.0;
+        vec3 sideV = VW - nW * dot(VW, nW); vec2 par = vec2(dot(sideV, normalize(vec3(-nW.z, 0.001, nW.x))), sideV.y);
+        for (int k = 0; k < 2; k++) { float fk = float(k); vec2 q = vec2(vU.x, vU.y * 4.2) - par * (0.25 + 0.55 * fk) + vec2(0.37 * fk, 0.31 * fk + 0.03 * sin(uTimeC * 0.5 + fk * 2.0)); vec2 id = floor(q); float h = caveHash(id + 7.0 + fk * 19.0); q = fract(q) - 0.5; float a = (h - 0.5) * 1.7, c = cos(a), s = sin(a); q = mat2(c, -s, s, c) * q; q.x += q.y * q.y * 0.5 * (h - 0.4); float d = length(vec2(q.x, max(abs(q.y) - 0.24, 0.0))) - 0.17 + 0.012 * sin(q.y * 60.0) * sin(q.x * 50.0), on = smoothstep(0.035 + 0.05 * fk, -0.01, d) * step(0.16, h); dk = min(dk, 1.0 - on * (0.90 - 0.34 * fk)); hl = max(hl, on * smoothstep(-0.02, -0.13, d + q.x * 0.55) * (1.0 - fk * 0.6)); }
+        float deepL = 0.55 + 0.45 * caveNoise(vec2(vU.x * 1.2 + uTimeC * 0.05, vCave.y * 0.9)); vec3 brine = lq * vL.y * mix(0.20, 0.70, pow(edge, 1.6)) * deepL; brine *= dk; brine += vec3(0.10, 0.13, 0.015) * hl * vL.y;
+        vec2 bq = vec2(vU.x * 5.0, vCave.y * 2.6 - uTimeC * 0.55); float bh = caveHash(floor(bq) + 31.0), bd = length(fract(bq) - 0.5 - (vec2(bh, fract(bh * 9.1)) - 0.5) * 0.5); brine += lq * vL.y * (smoothstep(0.10, 0.06, bd) * 0.35 + smoothstep(0.03, 0.0, abs(bd - 0.09)) * 0.7) * step(0.72, bh);
+        vec3 air = lq * vL.y * (0.05 + 0.20 * smoothstep(0.2, 0.9, VW.y) * (0.7 + 0.5 * caveNoise(vCave.xz * 2.5 + uTimeC * 0.3))) + lq * 0.10 * edge; gE = mix(air, brine, under) + vec3(0.75, 0.85, 0.28) * vL.y * smoothstep(0.05, 0.0, abs(vCave.y - lvl)) * 0.7;
+        vec3 R0 = reflect(-VW, nW); gE += vec3(0.85, 1.0, 0.70) * smoothstep(0.70, 0.97, edge) * 0.42 + vec3(1.0, 0.80, 0.50) * (smoothstep(0.955, 0.985, dot(R0, normalize(vec3(-0.35, 0.80, 0.25)))) * 0.55 + smoothstep(0.90, 0.93, dot(R0, normalize(vec3(0.75, 0.45, -0.30)))) * 0.16); diffuseColor.rgb = lq * 0.05; roughnessFactor = 0.08; }
+      else if (vL.x < -3.5) { gE = brineGlow(vCave.xz + vCave.y * vec2(0.3, 0.9), vL.y); diffuseColor.rgb = vec3(0.03, 0.045, 0.004); }
       else if (vL.x < -2.5) { float h = vU.y; diffuseColor.rgb = vec3(0.0); gE = mix(mix(vec3(0.25, 0.3, 1.4), vec3(3.4, 1.15, 0.16), smoothstep(0.0, 0.22, h)), vec3(4.2, 2.6, 0.9), smoothstep(0.75, 0.25, h) * smoothstep(0.05, 0.3, h)) * vL.y; }
       else if (vL.x < -1.5) {                                    // a jar of something, lit from inside: pickles, bubbles, a bright rim
         float sd = fract(vC0.x * 0.37 + vC0.z * 0.71 + diffuseColor.r * 7.0), up = vU.y; vec3 V0 = normalize(vViewPosition); float fr = pow(1.0 - abs(dot(normal, V0)), 2.2);
@@ -144,7 +169,9 @@ export function propMaterial(ctx, { inst = true, over = false } = {}) {
         vec2 bq = vec2(vU.x * 14.0, up * 9.0 - uTimeC * (0.25 + 0.2 * sd)); float bh = caveHash(floor(bq)); float bb = smoothstep(0.16, 0.05, length(fract(bq) - 0.5)) * step(0.86, bh) * step(up, 0.84);
         float lv = smoothstep(0.88, 0.84, up); vec3 lq = diffuseColor.rgb; gE = lq * vL.y * (shade * (0.55 + 0.6 * up) * lv + 0.08 + bb * 0.8) * (0.88 + 0.12 * sin(uTimeC * 1.3 + sd * 20.0)) + mix(lq, vec3(1.0), 0.5) * fr * 0.28 * vL.y; diffuseColor.rgb = lq * 0.12; }
       else if (vL.y < 0.0) {                                    // root with rot in its veins: light that crawls along the cracks of the bark
-        float a = caveNoise(vU * vec2(2.6, 0.9) + vCave.y * 0.25), v = smoothstep(0.032, 0.0, abs(a - 0.5)) * smoothstep(0.35, 0.65, caveNoise(vCave.xz * 0.5 + vCave.y * 0.35)); float pu = 0.22 + 0.16 * sin(uTimeC * 1.1 - vU.y * 1.5 + vCave.x * 0.3) + 1.1 * heart(); gE = vec3(0.62, 0.86, 0.10) * v * pu * -vL.y * 1.5; }`,
+        vec2 m = vU * vec2(${T('bark').size.map(v => v.toFixed(3)).join(', ')}); float v = 0.0;      // (strands that run along the root and fork, in its folds only; what would be thinner than a pixel or two is not drawn, or it breaks up into dots)
+        for (int k = 0; k < 2; k++) { float fk = float(k), x = m.x / 0.62 + fk * 0.37 + (caveNoise(vec2(m.y * 0.55, 3.0 + fk * 9.0)) - 0.5) * (1.1 + fk) + (caveNoise(vec2(m.y * 2.3, 13.0 + fk * 5.0)) - 0.5) * 0.30, id = floor(x), d = abs(fract(x) - 0.5) * 0.62, w = 0.034 * smoothstep(0.42, 0.66, caveNoise(vec2(m.y * 0.38 + id * 5.3, id * 3.1 + fk * 7.0))), fw = max(fwidth(m.x), fwidth(m.y)); v = max(v, smoothstep(w + fw, w * 0.35, d) * smoothstep(0.006, 0.02, w) * smoothstep(0.030, 0.012, fw)); }
+        v *= 0.18 + 0.82 * gCrack; float pu = 0.22 + 0.16 * sin(uTimeC * 1.1 - vU.y * 1.5 + vCave.x * 0.3) + 1.1 * heart(); gE = vec3(0.62, 0.86, 0.10) * v * pu * -vL.y * 1.5; }`,
     light: 'reflectedLight.indirectDiffuse += diffuseColor.rgb * brineUp(vCave, caveN) * step(0.0, vL.x + 1.5);',
   }, { side: THREE.DoubleSide }));
 }
