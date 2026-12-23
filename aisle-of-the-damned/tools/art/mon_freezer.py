@@ -241,20 +241,21 @@ def mon_freezer_yeti(m):
     b(m)
     FUR = C('#dfe8ee'); FURD = C('#5f7a94'); FACE = C('#5c93c0'); FACED = C('#1c3b60'); BURN = C('#e4edf0'); TUSK = C('#f3e8c4'); NAIL = C('#2c3644'); NOSE = C('#24405e')
     HAM = C('#e0586a'); RIND = C('#d0604e'); FAT = C('#f6dcc6'); BN = C('#f4ead0'); FU = 'srfw_fur'; HI = 'srfw_hide'
-    m.alias = {'srfw_bone': HI, 'srfw_paper': HI, 'srfw_wax': HI, IC: 'deep', 'srfw_skin': HI}; m.cavity = 0.4
-    r = skeleton(m, H=2.45, hip=0.34, hunch=32, y0=0.24, sh_w=0.52, sh_drop=0.02, hip_w=0.22, stance=1.35, knee=0.1, neck=-0.14, head_r=0.3, head_fwd=0.3, ua=0.46, fa=0.46, hand=0.2,
+    m.alias = {'srfw_bone': HI, 'srfw_paper': HI, 'srfw_wax': HI, IC: 'deep', 'srfw_skin': HI}; m.cavity = 0.4; m.floor_tol = 0.07       # fur may brush the floor
+    r = skeleton(m, H=2.45, hip=0.34, hunch=32, y0=0.24, sh_w=0.585, sh_drop=0.02, hip_w=0.265, stance=1.35, knee=0.1, neck=-0.14, head_r=0.3, head_fwd=0.3, ua=0.46, fa=0.46, hand=0.2,
                  armR=dict(spread=34, swing=24, elbow=66, twist=-8), armL=dict(spread=26, swing=14, elbow=36, twist=8), turn=16, ball=0.2, heel=0.1)
     Q, Hc, S, Pc = r.Q, r.Hc, r.S, r.Pc
     m.bone('jaw', Hc + V((0, -0.06, -0.1)), 'head'); m.bone('mane', Q(0.95, 0.1), 'chest'); m.bone('brow', Hc + V((0, -0.28, 0.14)), 'head')
     g = m.group('fur', voxel=0.03, tris=1900, smooth=3)
-    m.ell(Q(0.78, 0.04), (0.56, 0.4, 0.42), FUR, 'chest', rot=(30, 0, 0), fuse=g, mat=FU); m.ell(Q(0.28, -0.06), (0.47, 0.42, 0.38), FUR, 'body', fuse=g, mat=FU); m.ell(Pc, (0.4, 0.34, 0.28), FUR, 'body', fuse=g, mat=FU)
-    m.ell(Q(1.0, 0.12), (0.4, 0.32, 0.27), FUR, 'chest', fuse=g, mat=FU)
+    m.ell(Q(0.78, 0.04), (0.56, 0.4, 0.42), FUR, 'chest', rot=(30, 0, 0), fuse=g, mat=FU); m.ell(Q(0.34, -0.04), (0.41, 0.37, 0.34), FUR, 'body', fuse=g, mat=FU); m.ell(Pc + V((0, -0.05, -0.06)), (0.41, 0.35, 0.3), FUR, 'body', fuse=g, mat=FU)      # in at the waist, and a belly that hangs
+    m.ell(Q(1.0, 0.12), (0.46, 0.33, 0.28), FUR, 'chest', fuse=g, mat=FU)
     m.ell(Hc + V((0, 0.07, 0.07)), (0.3, 0.28, 0.29), FUR, 'head', fuse=g, mat=FU); m.ell(Hc + V((0, -0.05, -0.15)), (0.29, 0.21, 0.18), FUR, 'jaw', fuse=g, mat=FU)
     for sx in (1, -1):
         nm = r.side(sx); sh, el, wr = r.sh[sx], r.el[sx], r.wr[sx]
-        m.ell(sh, (0.27, 0.26, 0.26), FUR, 'arm' + nm, fuse=g, mat=FU); m.tube([sh, sh.lerp(el, 0.5), el], [0.22, 0.2, 0.18], FUR, 'arm' + nm, fuse=g, mat=FU, n=10); m.tube([el, el.lerp(wr, 0.55), wr], [0.185, 0.225, 0.17], FUR, 'fore' + nm, fuse=g, mat=FU, n=10)
+        m.ell(sh + V((sx * 0.02, 0, 0.03)), (0.31, 0.295, 0.295), FUR, 'arm' + nm, fuse=g, mat=FU); m.tube([sh, sh.lerp(el, 0.5), el], [0.22, 0.2, 0.18], FUR, 'arm' + nm, fuse=g, mat=FU, n=10); m.tube([el, el.lerp(wr, 0.55), wr], [0.19, 0.245, 0.19], FUR, 'fore' + nm, fuse=g, mat=FU, n=10)
         hj, kn, an = r.hj[sx], r.kn[sx], r.an[sx]
-        m.tube([hj + V((0, 0, 0.05)), hj.lerp(kn, 0.6), kn], [0.23, 0.21, 0.18], FUR, 'leg' + nm, fuse=g, mat=FU, n=10); m.tube([kn, kn.lerp(an, 0.5), an + V((0, 0, 0.02))], [0.185, 0.2, 0.2], FUR, 'shin' + nm, fuse=g, mat=FU, n=10)
+        m.tube([hj + V((0, 0, 0.05)), hj.lerp(kn, 0.6), kn], [0.28, 0.27, 0.21], FUR, 'leg' + nm, fuse=g, mat=FU, n=10); m.tube([kn, kn.lerp(an, 0.45), an + V((0, 0, 0.2))], [0.2, 0.215, 0.18], FUR, 'shin' + nm, fuse=g, mat=FU, n=10)
+        m.ell(an + V((0, 0, 0.1)), (0.215, 0.215, 0.13), FUR, 'foot' + nm, fuse=g, mat=FU)          # the cuff belongs to the foot: a shin that leans would push it into the floor
         m.ell(Hc + V((sx * 0.25, 0.02, -0.06)), (0.1, 0.15, 0.18), FUR, 'head', fuse=g, mat=FU)
     m.sculpt(g, s_bark(0.035, across=6, along=2.0, axis=(0, 0, 1), seed=5, plates=0.2)); m.sculpt(g, s_lumps(3, 0.025))
     m.paint(V((0, 0, 0)), (1.1, 1.1, 0.75), FURD, 0.75, group=g); m.paint(Q(0.3, -0.42), (0.3, 0.22, 0.4), C('#8fa8bc'), 0.7, group=g)
@@ -264,7 +265,7 @@ def mon_freezer_yeti(m):
             return V((p.x * 1.8, 0.75, -0.45)) if p.y > Hc.y - 0.1 else V((p.x * 2.5, 0.1, -1))
         return V((p.x * 0.3, 0.12, -1))
     fr = lambda p, n: 0.0 if (n.y < -0.35 and (p - (Hc + V((0, -0.22, 0)))).length < 0.25) or n.z < -0.6 else 1.0
-    m.scatter('fur', 270, 0.3, 0.062, flow, region=fr, lift=0.28, bend=0.55, seed=3, spacing=0.108, tip=1.25, root=0.58, soft=0.5, mat=FU, vary=0.35)
+    m.scatter('fur', 270, 0.3, 0.062, flow, region=lambda p, n: 0.0 if p.z < 0.24 else fr(p, n), lift=0.28, bend=0.55, seed=3, spacing=0.108, tip=1.25, root=0.58, soft=0.5, mat=FU, vary=0.35)
     # ---- the fur's ends have frozen: icicles under the arms, the belly, the chin
     rnd = random.Random(12)
     def fringe(c, d, n, L, bone, spread, rr=0.032):
@@ -274,7 +275,7 @@ def mon_freezer_yeti(m):
         nm = r.side(sx); el, wr = r.el[sx], r.wr[sx]; ax = (wr - el) * 0.42
         fringe(el.lerp(wr, 0.45) + V((sx * 0.03, 0.05, -0.18)), ax, 6, 0.34, 'fore' + nm, 0.15, 0.034)
         fringe(r.sh[sx].lerp(el, 0.6) + V((sx * 0.06, 0.02, -0.17)), (r.sh[sx] - el) * 0.25, 3, 0.24, 'arm' + nm, 0.1)
-    fringe(Q(0.02, -0.36), (0.3, 0, 0), 7, 0.26, 'body', 0.12)
+    fringe(Q(-0.04, -0.37), (0.33, 0, 0), 9, 0.4, 'body', 0.12, 0.036)
     # a beard: frozen breath and frozen fur, so that the jaw grows out of the coat
     for i in range(17):
         u = (i + 0.5) / 17 * 2 - 1; k = i % 3; p = Hc + V((u * 0.33, -0.36 + 0.26 * abs(u) ** 1.7 + 0.045 * k, -0.225 + 0.17 * abs(u) ** 2 - 0.02 * k))
@@ -286,7 +287,7 @@ def mon_freezer_yeti(m):
         if i % 2 == 0:
             crystal(m, p, p + (o.normalized() * 0.75 + V((0, 0.12, 0.72))).normalized() * L_ * 0.6, 0.032, MIDB, 'mane', mat=SN, n=4)
     # ---- face: a fifth bigger than life, planes instead of pillows, and a brow like a shelf
-    g = m.group('face', voxel=0.018, tris=1450, smooth=2); X = lambda x, y, z: Hc + V((x * 1.2, y * 1.12 - 0.01, z * 1.18))
+    g = m.group('face', voxel=0.018, tris=2300, smooth=2); X = lambda x, y, z: Hc + V((x * 1.2, y * 1.12 - 0.01, z * 1.18))
     m.ell(X(0, -0.15, 0.03), (0.275, 0.17, 0.24), FACE, 'head', fuse=g, mat=HI)
     for sx in (1, -1):
         m.tube([X(sx * 0.005, -0.325, 0.1), X(sx * 0.1, -0.325, 0.15), X(sx * 0.205, -0.25, 0.185)], [0.062, 0.078, 0.05], FACE, 'brow', fuse=g, mat=HI, n=8)
@@ -305,12 +306,19 @@ def mon_freezer_yeti(m):
         m.sculpt(g, s_groove([X(sx * 0.05, -0.32, 0.045), X(sx * 0.15, -0.29, 0.06)], 0.05, 0.035)); m.paint(X(sx * 0.1, -0.3, 0.05), (0.085, 0.09, 0.045), INKB, 0.9, group=g)      # the eyes sit in holes
     m.paint(X(0, -0.33, -0.115), (0.24, 0.13, 0.045), INKB, 1.0, hard=0.7, group=g); m.ell(X(0, -0.2, -0.115), (0.2, 0.14, 0.05), INKB, 'jaw', fuse=None, mat=HI, sub=2)            # the mouth
     def burn(P_, C_):                      # freezer burn: dry white maps on whatever sticks out, cracked like old paint
-        q = P_ - np.array(Hc); f = sum(np.exp(-(((q - np.array(c)) / np.array(rr)) ** 2).sum(1) * 1.3) for c, rr in (((0.03, -0.45, 0.03), (0.1, 0.1, 0.06)), ((-0.15, -0.38, 0.19), (0.13, 0.12, 0.05)), ((0.2, -0.32, 0.2), (0.07, 0.12, 0.05)), ((0.2, -0.3, -0.05), (0.09, 0.12, 0.05)), ((-0.21, -0.28, -0.07), (0.06, 0.12, 0.06)), ((0.08, -0.38, -0.21), (0.15, 0.12, 0.035)), ((-0.14, -0.36, -0.22), (0.06, 0.12, 0.04))))
-        k = np.clip((f + 0.32 * vnoise(P_, 26, 5) - 0.42) * 5, 0, 1); line = np.clip(1 - np.abs(vnoise(P_, 24, 9)) * 9, 0, 1) * k
-        C_ = C_ + (np.array(BURN) - C_) * (0.95 * k)[:, None]; return C_ + (np.array(C('#5f86a8')) - C_) * (0.9 * line)[:, None]
+        q = P_ - np.array(Hc); f = sum(np.exp(-(((q - np.array(c)) / np.array(rr)) ** 2).sum(1) * 0.95) for c, rr in (((0.03, -0.45, 0.03), (0.1, 0.1, 0.06)), ((-0.15, -0.38, 0.19), (0.13, 0.12, 0.05)), ((0.2, -0.32, 0.2), (0.07, 0.12, 0.05)), ((0.2, -0.3, -0.05), (0.09, 0.12, 0.05)), ((-0.21, -0.28, -0.07), (0.06, 0.12, 0.06)), ((0.08, -0.38, -0.21), (0.15, 0.12, 0.035)), ((-0.14, -0.36, -0.22), (0.06, 0.12, 0.04))))
+        F_ = (f + 0.34 * vnoise(P_, 24, 5) - 0.4) * 5; k = np.clip(F_ * 3, 0, 1); rim = np.exp(-((F_ + 0.05) / 0.42) ** 2); line = np.clip(1 - np.abs(vnoise(P_, 21, 9)) * 8, 0, 1) * k
+        C_ = C_ + (np.array(BURN) - C_) * (0.95 * k)[:, None]; C_ = C_ + (np.array(C('#a03a5c')) - C_) * (0.95 * rim)[:, None]; return C_ + (np.array(C('#9a4a5e')) - C_) * (0.8 * line)[:, None]      # dry and pale, chapped red where it ends and where it cracked
     m.pattern(g, burn)
+    # the coat grows over the edge of the face: brow, temples, cheeks, jaw
+    def edge(p, n):
+        q = p - Hc; x = abs(q.x)
+        return 0.0 if n.y > 0.5 or p.z < 0.6 else 1.0 if q.z > 0.27 or (x > 0.25 and q.z > -0.05) or (x > 0.2 and q.z <= -0.05) else 0.0
+    m.scatter('face', 46, 0.17, 0.05, lambda p, n: V(((p.x - Hc.x) * 3.2, -0.12, 0.35 if p.z > Hc.z + 0.2 else -0.9)), region=edge, lift=0.35, bend=0.5, seed=14, spacing=0.062, tip=1.2, root=0.7, soft=0.5, mat=FU, vary=0.3, col=mix(FUR, FURD, 0.25))
     for sx in (1, -1):
-        ec = X(sx * 0.095, -0.292, 0.046); eyeball(m, ec, 0.062, (sx * 0.1, -1, 0.4), 'head', glow='#ffb42a', lid=FACED, lid_ang=sx * 30, lid_drop=0.34, lidmat=HI, bag=0.1); rivet(m, ec + V((sx * 0.1, -1, 0.4)).normalized() * 0.058, (sx * 0.1, -1, 0.4), 0.02, BLACK, 'head', mat=HI)
+        ec = X(sx * 0.095, -0.292, 0.046); eyeball(m, ec, 0.062, (sx * 0.1, -1, 0.22), 'head', glow='#ffb42a', lid=FACED, lid_ang=sx * 30, lid_drop=0.34, lidmat=HI, bag=0.1); dn = V((sx * 0.1, -1, 0.22)).normalized(); uz = (V((0, 0, 1)) - dn * dn.z).normalized(); ux = uz.cross(dn)
+        m.lathe([(0.0635, 0.008), (0.0585, 0.0265), (0.0495, 0.0425), (0.047, 0.040)], C('#7a2c06'), 'head', base=ec, axis=dn, n=14, mat=HI, thr=180)                       # the iris is dark at its rim
+        m.lathe([(0.0, 0.0), (0.027, 0.0), (0.022, 0.007), (0, 0.009)], C('#05060a'), 'head', base=ec + dn * 0.0585 + uz * 0.002, axis=dn, n=12, mat=HI, thr=180); m.ball(ec + dn * 0.062 + uz * 0.011 + ux * 0.013, 0.0095, C('#ffffff'), 'head', mat=SN, sub=1)      # a round pupil, wet
         pts = (X(sx * 0.14, -0.33, -0.17), X(sx * 0.185, -0.385, -0.01)); m.cone(pts[0], pts[1], 0.05, 0.006, TUSK, 'jaw', n=7, mat=SN)
         for x, L_ in ((0.09, 0.062), (0.04, 0.052)):
             m.cone(X(sx * x, -0.345, -0.155), X(sx * x, -0.352, -0.155) + V((0, 0, L_)), 0.024, 0.004, TUSK, 'jaw', n=4, mat=SN)
@@ -318,13 +326,13 @@ def mon_freezer_yeti(m):
         icicle(m, X(sx * 0.036, -0.42, -0.02), 0.09 if sx > 0 else 0.14, 0.022, 'head', C('#a8e4d0'))                  # nose: not talking about it
     # ---- hands
     g = m.group('hands', voxel=0.02, tris=620, smooth=3)
-    cL = r.wr[1] + r.d2[1] * 0.12; F = Fr(cL, frame_zy(r.d2[1], (0, -1, 0.3)).to_4x4()); m.ell(cL, (0.13, 0.1, 0.13), FACED, 'foreL', rot=F.R, fuse=g, mat=HI)
-    for i, x in enumerate((-0.11, 0.0, 0.11)):
-        m.tube([F.p(x * 0.8, 0.02, 0.06), F.p(x * 1.35, 0.06, 0.18), F.p(x * 1.3, 0.14, 0.24)], [0.054, 0.05, 0.038], FACED, 'foreL', fuse=g, mat=HI, n=7, sub=2); m.cone(F.p(x * 1.3, 0.14, 0.245), F.p(x * 1.2, 0.23, 0.28), 0.032, 0.004, NAIL, 'foreL', n=5, mat=HI)
+    cL = r.wr[1] + r.d2[1] * 0.12; F = Fr(cL, frame_zy(r.d2[1], (0, -1, 0.3)).to_4x4()); m.ell(cL, (0.148, 0.112, 0.145), FACED, 'foreL', rot=F.R, fuse=g, mat=HI)
+    for i, x in enumerate((-0.122, 0.0, 0.122)):
+        m.tube([F.p(x * 0.8, 0.02, 0.06), F.p(x * 1.35, 0.06, 0.18), F.p(x * 1.3, 0.14, 0.24)], [0.062, 0.057, 0.042], FACED, 'foreL', fuse=g, mat=HI, n=7, sub=2); m.cone(F.p(x * 1.3, 0.14, 0.245), F.p(x * 1.2, 0.23, 0.28), 0.032, 0.004, NAIL, 'foreL', n=5, mat=HI)
     grip = V((-0.36, 0.12, 0.93)).normalized(); hc = r.wr[-1] + r.d2[-1] * 0.11
-    fist(m, hc, grip, r.d2[-1], 0.145, FACED, 'foreR', group='hands', mat=HI, thumb=-1)
+    fist(m, hc, grip, r.d2[-1], 0.163, FACED, 'foreR', group='hands', mat=HI, thumb=-1)
     # ---- the ham
-    H_ = Fr(hc, frame_zy(grip, (0, -1, 0.2)).to_4x4()); hg = m.group('ham', voxel=0.02, tris=1150, smooth=2, cavity=0.45)
+    H_ = Fr(hc, frame_zy(grip, (0, -1, 0.2)).to_4x4()); hg = m.group('ham', voxel=0.02, tris=950, smooth=2, cavity=0.45)
     m.lathe([(0, -0.2), (0.05, -0.19), (0.062, -0.13), (0.04, -0.06), (0.036, 0.14), (0, 0.15)], BN, 'foreR', base=hc, axis=grip, n=8, mat=HI, thr=60)
     for s_ in (1, -1):
         m.ball(H_.p(s_ * 0.045, 0, -0.2), 0.056, BN, 'foreR', mat=HI, sub=1)
@@ -352,7 +360,9 @@ def mon_freezer_yeti(m):
     br = lambda t: {'mane': R(2.5 * sn(t * 2, 0.15), 0, 0)}
     m.clip('idle', 2.8, lambda t: legs(m, merge({'body': T(0.03 * sn(t), 0, -0.02 + 0.018 * sn(t * 2), 0, 1.8 * sn(t), 0), 'chest': R(3.5 * sn(t * 2, 0.08), 0, 3 * sn(t, 0.2)), 'head': R(-10 - 4 * sn(t * 2, 0.1) + 8 * bump(t, 0.5, 0.58, 0.72), 6 * sn(t, 0.2), 14 * sn(t, 0.1) - 14 * bump(t, 0.5, 0.58, 0.74)), 'jaw': R(5 + 5 * sn(t * 2, 0.15) + 14 * bump(t, 0.55, 0.62, 0.7), 0, 0), 'brow': T(0, 0, 0.012 * bump(t, 0.5, 0.56, 0.74)),
         'armL': R(4 * sn(t * 2, 0.25), 0, 4 * sn(t)), 'armR': R(3 * sn(t * 2, 0.3), 3 * sn(t), 0), 'foreR': R(-3 * sn(t * 2, 0.4), 0, 0)}, br(t))), True)
-    gait(m, dur=0.633, step=1.36, lift=0.19, stance=0.5, bob=0.07, crouch=0.08, sway=0.07, lean=7, roll=7, yaw=11, arm=30, fore=14, bend=8, armk=(1, 0.35), head=0.9, extra=lambda t: merge(br(t), {'jaw': R(8 + 5 * sn(t * 2, 0.3), 0, 0), 'head': R(4 * sn(t * 2, 0.4), 0, 0)}))
+    gait(m, dur=0.633, step=1.36, lift=0.19, stance=0.5, bob=0.075, crouch=0.09, sway=0.11, lean=7, roll=8, yaw=11, arm=30, fore=14, bend=8, armk=(1, 0.35), head=0.9, heel=0, toe=0, extra=lambda t: merge(br(t), {
+        # every step lands: the hips drop into it, the belly and the mane after. The foot only turns while it is in the air
+        'body': T(0, 0, -0.055 * (bump(t % 0.5, 0.0, 0.06, 0.2))), 'chest': R(4 * bump(t % 0.5, 0.02, 0.1, 0.28), 0, 0), '@L': R(24 * bump(t % 1, 0.52, 0.66, 0.84) - 7 * bump(t % 1, 0.7, 0.82, 0.94), 0, 0), '@R': R(24 * bump((t + 0.5) % 1, 0.52, 0.66, 0.84) - 7 * bump((t + 0.5) % 1, 0.7, 0.82, 0.94), 0, 0),'jaw': R(8 + 5 * sn(t * 2, 0.3), 0, 0), 'head': R(4 * sn(t * 2, 0.4), 0, 0)}))
     WIND = {'body': T(0, 0.14, 0.02, -20, 0, 12), 'chest': R(-22, 0, 18), 'head': R(8, 0, -22), 'jaw': R(28, 0, 0), 'armR': R(-128, 14, 0), 'foreR': R(-14, 0, 0), 'armL': R(-50, -26, 0), 'foreL': R(-24, 0, 0), '@L': T(0, 0, 0), '@R': T(0, 0.1, 0)}
     HIT = {'body': T(0, -0.24, -0.2, 26, 0, -12), 'chest': R(24, 0, -14), 'head': R(-38, 0, 16), 'jaw': R(22, 0, 0), 'armR': R(-6, -8, 0), 'foreR': R(58, 0, 0), 'armL': R(30, -24, 0), 'foreL': R(-12, 0, 0), '@L': T(0.03, 0, 0), '@R': T(-0.03, -0.3, 0), 'mane': R(8, 0, 0)}
     m.clip('attack', 0.66, lambda t: legs(m, seq(t, [(0, {}), (0.32, WIND, 'o'), (0.46, HIT, 'I'), (0.52, {**HIT, 'body': T(0, -0.24, -0.15, 22, 0, -12)}, 'o'), (0.62, HIT, 's'), (1, {})])), False)
