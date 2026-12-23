@@ -52,8 +52,8 @@ const VERT = ['varying vec2 vSk; varying vec3 vSkP; varying float vSkF;', `vSk =
 
 const LINT = /* glsl */`vec4 skLint(vec3 p, out vec3 w) {        // x a pale fibre, y the dark between them, z how matted, w a stray thread of colour w
     vec3 q = p + 0.05 * vec3(skN(p * 9.0), skN(p * 9.0 + 17.0), skN(p * 9.0 + 41.0)); float a = abs(skN(q * vec3(52.0, 30.0, 46.0)) - 0.5), b = abs(skN(q * vec3(34.0, 62.0, 38.0) + 23.0) - 0.5), c = skN(q * 26.0 + 7.0);
-    float t = abs(skN(q * vec3(13.0, 11.0, 14.0) + 61.0) - 0.5); w = mix(vec3(0.75, 0.10, 0.08), vec3(0.06, 0.42, 0.44), step(0.5, skN(p * 5.0 + 3.0))); w = mix(w, vec3(0.85, 0.55, 0.10), step(0.62, skN(p * 5.0 + 29.0)));
-    return vec4(max(smoothstep(0.075, 0.0, a), smoothstep(0.06, 0.0, b)), smoothstep(0.55, 0.2, c), 0.6 * skN(p * 14.0) + 0.4 * skN(p * 31.0), smoothstep(0.022, 0.006, t) * smoothstep(0.52, 0.66, skN(p * 7.0 + 90.0)));
+    float brk = smoothstep(0.42, 0.66, skN(p * vec3(21.0, 27.0, 19.0) + 71.0)), t = abs(skN(q * vec3(13.0, 11.0, 14.0) + 61.0) - 0.5); w = mix(vec3(0.75, 0.10, 0.08), vec3(0.06, 0.42, 0.44), step(0.5, skN(p * 5.0 + 3.0))); w = mix(w, vec3(0.85, 0.55, 0.10), step(0.62, skN(p * 5.0 + 29.0)));
+    return vec4(max(smoothstep(0.10, 0.0, a), smoothstep(0.09, 0.0, b)) * brk, smoothstep(0.55, 0.2, c), 0.55 * skN(p * 6.5 + 13.0) + 0.27 * skN(p * 14.0) + 0.18 * skN(p * 31.0), smoothstep(0.022, 0.006, t) * smoothstep(0.66, 0.76, skN(p * 6.0 + 90.0)));      // short broken fibres over soft clumps; a whole loop reads as a vein
   }`;
 const LINT_H = globalThis.matchMedia?.('(pointer: coarse)').matches ? [0.012] : [0.008, 0.019];      // how far out the loose fringe stands, metres
 const SKINS = {
@@ -87,11 +87,12 @@ const SKINS = {
     pars: NOISE + LINT,
     colour: /* glsl */`
       { vec3 w; vec4 k = skLint(vSkP, w); float far = smoothstep(0.004, 0.014, fwidth(vSkP.x) + fwidth(vSkP.y) + fwidth(vSkP.z));
-        diffuseColor.rgb *= 0.80 + 0.42 * k.z; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.45 + 0.07, 0.70 * k.x * (1.0 - 0.7 * far)); diffuseColor.rgb *= 1.0 - 0.45 * k.y * (1.0 - 0.7 * far);
-        diffuseColor.rgb = mix(diffuseColor.rgb, w, 0.85 * k.w); }`,
+        float ear = smoothstep(0.0, 0.05, min(vColor.r * 0.5, vColor.b) - vColor.g), fib = (1.0 - 0.7 * far) * (1.0 - 0.9 * ear);      // the pink of an ear is bare
+        diffuseColor.rgb *= 0.66 + 0.68 * smoothstep(0.2, 0.8, k.z); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.30 + 0.035, 0.42 * k.x * fib); diffuseColor.rgb *= 1.0 - 0.22 * k.y * fib;
+        diffuseColor.rgb = mix(diffuseColor.rgb, w, 0.80 * k.w * (1.0 - ear)); }`,
     rough: 'roughnessFactor = 1.0;',
     normal: /* glsl */`{ vec3 e = vec3(0.012, 0.0, 0.0), q = vSkP * 11.0; float h0 = skN(q); vec3 g = vec3(skN(q + vec3(0.2, 0, 0)) - h0, skN(q + vec3(0, 0.2, 0)) - h0, skN(q + vec3(0, 0, 0.2)) - h0); normal = normalize(normal - 1.1 * normalize(vec3(1e-4) + g) * length(g) * 1.6); }`,
-    out: `{ float rim = pow(1.0 - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0), 1.8); outgoingLight += (diffuseColor.rgb * 0.55 + 0.05) * rim * (0.35 + dot(totalDiffuse, vec3(0.5))); }`,
+    out: `{ float rim = pow(1.0 - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0), 1.7); outgoingLight += (diffuseColor.rgb * 0.95 + 0.10) * rim * (0.7 + 0.5 * skN(vSkP * 24.0)) * (0.35 + dot(totalDiffuse, vec3(0.5))); }`,
   },
   aotd_spud: {
     pars: NOISE + /* glsl */`float skH1 = 0.0, skFl = 0.0, skPor = 0.0;
