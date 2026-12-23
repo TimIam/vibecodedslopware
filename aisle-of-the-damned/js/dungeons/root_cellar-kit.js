@@ -20,9 +20,10 @@ export class Build {
   // one vertex. paint: { c, c2 (at t = 1), s: tile name or a flag, e: glow, g: roughness, v: how much the tone varies }
   put(x, y, z, u, v, t, P) {
     if (P.sw) { const q = u; u = v; v = q; }
-    V.set(x, y, z).applyMatrix4(this.m); this.p.push(V.x, V.y, V.z);
-    const a = C(P.c), b = P.c2 ? C(P.c2) : a, k = P.k ?? 1, L = typeof P.s === 'number' ? P.s : P.s ? T(P.s).layer : PLAIN, z2 = typeof P.s === 'string' ? T(P.s).size : [1, 1];
-    this.c.push((a.r + (b.r - a.r) * t) * k, (a.g + (b.g - a.g) * t) * k, (a.b + (b.b - a.b) * t) * k); this.u.push(u / z2[0], v / z2[1]); this.l.push(L, P.e || 0, P.g ?? 0.85, this.sink); this.w.push((P.w ? P.w * t * t : 0) + (this.hang === null ? 0 : Math.max(0, this.hang - V.y))); if (this.face) this.n.push(...this.face);
+    // (a dungeon is some 150 000 of these: what a paint says is looked up once for as long as it is in the hand, and nothing is made anew for one vertex)
+    if (P !== this.pP) { this.pP = P; this.pa = C(P.c); this.pb = P.c2 ? C(P.c2) : this.pa; const q = typeof P.s === 'string' && P.s ? T(P.s) : null; this.pL = q ? q.layer : typeof P.s === 'number' ? P.s : PLAIN; this.pu = q ? q.size[0] : 1; this.pv = q ? q.size[1] : 1; }
+    const e = this.m.elements, X = e[0] * x + e[4] * y + e[8] * z + e[12], Y = e[1] * x + e[5] * y + e[9] * z + e[13], Z = e[2] * x + e[6] * y + e[10] * z + e[14], a = this.pa, b = this.pb, k = P.k ?? 1;
+    this.p.push(X, Y, Z); this.c.push((a.r + (b.r - a.r) * t) * k, (a.g + (b.g - a.g) * t) * k, (a.b + (b.b - a.b) * t) * k); this.u.push(u / this.pu, v / this.pv); this.l.push(this.pL, P.e || 0, P.g ?? 0.85, this.sink); this.w.push((P.w ? P.w * t * t : 0) + (this.hang === null ? 0 : Math.max(0, this.hang - Y))); if (this.face) this.n.push(this.face[0], this.face[1]);
     return this.p.length / 3 - 1;
   }
   // a sheet of nu x nv squares: fn(a 0..1, b 0..1) -> [x, y, z, u metres, v metres, t]. closed: a = 1 joins a = 0
@@ -55,9 +56,9 @@ export class Build {
   }
   /** A box with worn edges, standing on y = 0. grain: the axis the tile runs along. */
   box(w, h, d, P, { b = 0.02, grain = w >= d && w >= h ? 'x' : h >= d ? 'y' : 'z', warp = 0 } = {}) {
-    b = Math.min(b, w * 0.3, h * 0.3, d * 0.3); const X = w / 2, Z = d / 2, j = warp ? Array.from({ length: 8 }, () => (this.r() - 0.5) * warp) : null, off = this.r() * 7, off2 = Math.floor(this.r() * 8) * 0.2;
+    b = Math.min(b, w * 0.3, h * 0.3, d * 0.3); const X = w / 2, Z = d / 2, j = warp ? Array.from({ length: 8 }, () => (this.r() - 0.5) * warp) : null, off = this.r() * 7, off2 = Math.floor(this.r() * 8) * 0.2, g = grain === 'x' ? 0 : grain === 'y' ? 1 : 2;
     const face = (o, U, W, u, v) => {                          // a middle quad and a bevel ring that leans to the neighbours
-      const pt = (a, c, k) => { const q = [0, 1, 2].map(m => o[m] * k + U[m] * a + W[m] * c), y = q[1] + h / 2, e = j ? j[(q[0] > 0 ? 1 : 0) + (q[2] > 0 ? 2 : 0) + (y > h / 2 ? 4 : 0)] : 0; const g = grain === 'x' ? 0 : grain === 'y' ? 1 : 2, un = U.findIndex(Boolean), al = un === g ? a : W.findIndex(Boolean) === g ? c : a, ac = un === g ? c : W.findIndex(Boolean) === g ? a : c; return this.put(q[0] + e, y + e * 0.6, q[2] + e, al + off, -ac + off2, clamp01(y / h), P); };
+      const cross = !U[g] && !!W[g], pt = (a, c, k) => { const x = o[0] * k + U[0] * a + W[0] * c, y0 = o[1] * k + U[1] * a + W[1] * c, z = o[2] * k + U[2] * a + W[2] * c, y = y0 + h / 2, e = j ? j[(x > 0 ? 1 : 0) + (z > 0 ? 2 : 0) + (y > h / 2 ? 4 : 0)] : 0; return this.put(x + e, y + e * 0.6, z + e, (cross ? c : a) + off, -(cross ? a : c) + off2, clamp01(y / h), P); };
       const a = u - b, c = v - b, q = [pt(-a, -c, 1), pt(a, -c, 1), pt(a, c, 1), pt(-a, c, 1)]; this.i.push(q[0], q[1], q[2], q[0], q[2], q[3]);
       const k = 1 - b * 0.6 / Math.max(1e-6, Math.hypot(...o)), e = [pt(-u + b * 0.4, -v + b * 0.4, k), pt(u - b * 0.4, -v + b * 0.4, k), pt(u - b * 0.4, v - b * 0.4, k), pt(-u + b * 0.4, v - b * 0.4, k)];
       for (let m = 0; m < 4; m++) { const s = (m + 1) % 4; this.i.push(e[m], e[s], q[s], e[m], q[s], q[m]); }
