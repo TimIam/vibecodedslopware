@@ -52,18 +52,33 @@ window.SLOPWARE = {
     }
    ]
   },
-  "wrath-of-the-turtle": {
+  "legacy-of-galileo": {
    "visits": 0,
    "prompts": 1,
-   "tokens": 715596,
+   "tokens": 3136685,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-23T16:53:32-07:00",
+     "note": "orbital freight sim among Jupiter's moons, ending in a probe dive, with its home card clip",
+     "prompts": 1,
+     "tokens": 3136685
+    }
+   ]
+  },
+  "wrath-of-the-turtle": {
+   "visits": 0,
+   "prompts": 2,
+   "tokens": 830233,
    "sharedWith": null,
    "versions": [
     {
      "n": 1,
      "date": "2026-12-23T15:47:57-07:00",
      "note": "a storybook checklist game about a slighted turtle, with LOGO escapes, and its home card clip",
-     "prompts": 1,
-     "tokens": 715596
+     "prompts": 2,
+     "tokens": 830233
     }
    ]
   },
