@@ -1,0 +1,10 @@
+<!doctype html><meta charset="utf-8"><body style="margin:0;background:#0c2731;display:flex;flex-wrap:wrap">
+<script type="importmap">{"imports":{"three":"../vendor/three/build/three.module.js","three/addons/":"../vendor/three/addons/"}}</script>
+<script type="module">
+window.__ready=false;
+import { trophyCanvas } from '../js/sea/tournamentTrophies.js';
+const t=['gold','gold','gold','gold','gold'];
+['flotsam_open','skipjack_scramble','big_one','blue_slam','leviathan_cup'].forEach((id,i)=>document.body.append(trophyCanvas(id,t[i],{w:520,h:440}).canvas));
+document.body.append(trophyCanvas('leviathan_cup','bronze',{w:520,h:440}).canvas);
+window.__ready=true;
+</script>

@@ -1,0 +1,7 @@
+body = box(0.50,0.40,0.10,at=(0,0,0.05)) | bevel(all,0.010) | mat("iron",color=(0.2,0.2,0.22),metallic=1)
+burn = torus(0.075,0.008) | move(0.12,0,0.106) | mirror(x) | mat("black",color=(0.05,0.05,0.06))
+burn2 = torus(0.040,0.007) | move(0.12,0,0.106) | mirror(x) | mat("black",color=(0.05,0.05,0.06))
+flame = torus(0.055,0.006) | move(-0.12,0,0.104) | mat("glow",color=(1,0.5,0.2),emissive=(1,0.5,0.1))
+fid = box(0.008,0.36,0.03,at=(0.246,0,0.118)) | mirror(x) | mat("brass",color=(0.75,0.55,0.2),metallic=1)
+rail = tube([(-0.24,-0.21,0.085),(0.24,-0.21,0.085)],r=0.007) | mat("brass",color=(0.75,0.55,0.2),metallic=1)
+knob = cyl(0.016,0.022,axis=y,at=(0.12,-0.21,0.045)) | bevel(outer_rim,0.003) | mirror(x) | mat("brass",color=(0.75,0.55,0.2),metallic=1)

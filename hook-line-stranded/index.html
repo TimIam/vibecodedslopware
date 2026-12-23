@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Hook, Line &amp; Stranded · Vibe Coded Slopware</title>
+  <meta name="description" content="A 3D fishing adventure. Fish your way off five islands, then build your own boat and take on the big tournaments.">
+  <link rel="stylesheet" href="/site-nav.css">
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="/site-nav.js"></script>
+<!-- seo -->
+<link rel="canonical" href="https://vibecodedslopware.com/hook-line-stranded/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Vibe Coded Slopware">
+<meta property="og:url" content="https://vibecodedslopware.com/hook-line-stranded/">
+<meta property="og:title" content="Hook, Line &amp; Stranded">
+<meta property="og:description" content="A 3D fishing adventure. Fish your way off five islands, then build your own boat and take on the big tournaments.">
+<meta property="og:image" content="https://vibecodedslopware.com/og/hook-line-stranded.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Hook, Line &amp; Stranded: fishing · survival · 3D">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Hook, Line & Stranded","url":"https://vibecodedslopware.com/hook-line-stranded/","description":"A 3D fishing adventure. Fish your way off five islands, then build your own boat and take on the big tournaments.","image":"https://vibecodedslopware.com/og/hook-line-stranded.png","applicationCategory":"Game","operatingSystem":"Any (web browser)","gamePlatform":"Web browser","genre":"fishing · survival · 3D","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Organization","name":"Vibe Coded Slopware","url":"https://vibecodedslopware.com/","sameAs":["https://www.youtube.com/@vibecodedslopware","https://store.steampowered.com/developer/vibecodedslopware","https://github.com/TimIam/vibecodedslopware"]},"publisher":{"@type":"Organization","name":"Vibe Coded Slopware","url":"https://vibecodedslopware.com/","sameAs":["https://www.youtube.com/@vibecodedslopware","https://store.steampowered.com/developer/vibecodedslopware","https://github.com/TimIam/vibecodedslopware"]}}</script>
+<!-- /seo -->
+</head>
+<body>
+<nav class="site-topbar" aria-label="Site navigation">
+  <a class="site-home" href="/">← <span class="site-long">vibe coded </span>slopware</a>
+  <a class="site-coffee" href="https://buymeacoffee.com/twilliamja0" target="_blank" rel="noopener">☕ Support<span class="site-long"> my streams</span></a>
+</nav>
+<main id="game">
+  <canvas id="view" aria-label="Fishing game view"></canvas>
+  <div id="ui"></div>
+  <div id="boot"><b>Hook, Line &amp; Stranded</b><span>Filling the ocean…</span></div>
+</main>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/build/three.module.js", "three/addons/": "./vendor/three/addons/" } }
+</script>
+<script type="module" src="./js/boot-title.js"></script>
+<script type="module" src="./js/main.js"></script>
+</body>
+</html>
