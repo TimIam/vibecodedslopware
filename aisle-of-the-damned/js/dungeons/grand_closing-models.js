@@ -5,16 +5,18 @@ import { rng } from '../rng.js';
 import { gcU, PARS } from './grand_closing-glsl.js';
 import { GLYPH as G, LETTER } from './grand_closing.js';
 
-const C = c => new THREE.Color(c), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), N3 = new THREE.Matrix3(), v = new THREE.Vector3();
+const hues = new Map(), C = c => { let h = hues.get(c); if (!h) hues.set(c, h = new THREE.Color(c)); return h; }, M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), N3 = new THREE.Matrix3(), v = new THREE.Vector3();
+// (the plain solids are made once and stretched: thousands of bars and boxes go into a floor)
+const solids = new Map(), solid = (k, make) => { let g = solids.get(k); if (!g) { g = make(); solids.set(k, g = g.index ? g.toNonIndexed() : g); } return g; }, UP = new THREE.Vector3(0, 1, 0), P3 = new THREE.Vector3(), S3 = new THREE.Vector3();
 /** Collects painted parts into one geometry. */
 export class Kit {
   constructor() { this.p = []; this.n = []; this.c = []; this.m = []; this.uv = []; this.l = []; this.base = 0; }
-  geo(g, col, { at = [0, 0, 0], rot = [0, 0, 0], s = [1, 1, 1], m = [0.6, 0, 0], shade = 0.25, letter = 0, cell = null, group = null, peg = false, pack = 0 } = {}) {
-    if (g.index) g = g.toNonIndexed(); M.compose(new THREE.Vector3(...at), Q.setFromEuler(E.set(...rot)), new THREE.Vector3(...(Array.isArray(s) ? s : [s, s, s]))); if (group) M.premultiply(group); N3.getNormalMatrix(M);
+  geo(g, col, { at = [0, 0, 0], rot = [0, 0, 0], s = [1, 1, 1], m = [0.6, 0, 0], shade = 0.25, letter = 0, cell = null, group = null, peg = false, pack = 0, quat = null } = {}) {
+    if (g.index) g = g.toNonIndexed(); M.compose(P3.set(at[0], at[1], at[2]), quat || Q.setFromEuler(E.set(rot[0], rot[1], rot[2])), Array.isArray(s) ? S3.set(s[0], s[1], s[2]) : S3.setScalar(s)); if (group) M.premultiply(group); N3.getNormalMatrix(M);
     const U = g.attributes.uv, k = C(col), P = g.attributes.position.array, N = g.attributes.normal.array, e = M.elements, f = N3.elements; let y0 = 1e9, y1 = -1e9; for (let i = 1; i < P.length; i += 3) { y0 = Math.min(y0, P[i]); y1 = Math.max(y1, P[i]); } const h = y1 - y0 || 1;
     for (let i = 0, j = 0; j < P.length; i++, j += 3) {
       const x = P[j], y = P[j + 1], z = P[j + 2], a = N[j], b = N[j + 1], c = N[j + 2], q = 1 - shade + shade * 1.5 * (y - y0) / h; this.p.push(e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14]);
-      const X = f[0] * a + f[3] * b + f[6] * c, Y = f[1] * a + f[4] * b + f[7] * c, Z = f[2] * a + f[5] * b + f[8] * c, l = 1 / (Math.hypot(X, Y, Z) || 1); this.n.push(X * l, Y * l, Z * l);
+      const X = f[0] * a + f[3] * b + f[6] * c, Y = f[1] * a + f[4] * b + f[7] * c, Z = f[2] * a + f[5] * b + f[8] * c, l = 1 / (Math.sqrt(X * X + Y * Y + Z * Z) || 1); this.n.push(X * l, Y * l, Z * l);
       this.c.push(k.r * q, k.g * q, k.b * q); this.m.push(m[0], m[1], m[2], cell ? 1 : peg ? 2 : pack || 0); this.l.push(letter); if (peg) this.uv.push(x + at[0], y + at[1]); else if (cell && U) this.uv.push(cell[0] + U.getX(i) * cell[2], cell[1] + U.getY(i) * cell[3]); else if (pack && U) this.uv.push(U.getX(i), U.getY(i)); else this.uv.push(0, 0);
     } return this;
   }
@@ -22,11 +24,11 @@ export class Kit {
   /** A box with chamfered edges (b). at is the middle of its foot. */
   box(w, h, d, x, y, z, col, o = {}) { return this.geo(cbox(w, h, d, o.b ?? 0.012), col, { ...o, at: [x, y + h / 2, z] }); }
   /** Something in a printed box: kind 3 a carton with tape and a label, 4 goods. seed: which print. at is the middle of its foot. */
-  packed(w, h, d, x, y, z, col, kind, seed, o = {}) { return this.geo(new THREE.BoxGeometry(w, h, d), col, { m: [kind === 3 ? 0.9 : 0.6, 0, 0], shade: 0.3, ...o, at: [x, y + h / 2, z], pack: kind, letter: seed }); }
-  tin(x, y, z, col, seed, o = {}) { return this.geo(new THREE.CylinderGeometry(0.055, 0.055, 0.15, 8), col, { m: [0.35, 0.3, 0], shade: 0.15, ...o, at: [x, y + 0.075, z], pack: 4, letter: seed }); }
+  packed(w, h, d, x, y, z, col, kind, seed, o = {}) { return this.geo(solid('box', () => new THREE.BoxGeometry(1, 1, 1)), col, { s: [w, h, d], m: [kind === 3 ? 0.9 : 0.6, 0, 0], shade: 0.3, ...o, at: [x, y + h / 2, z], pack: kind, letter: seed }); }
+  tin(x, y, z, col, seed, o = {}) { return this.geo(solid('tin', () => new THREE.CylinderGeometry(0.055, 0.055, 0.15, 8)), col, { m: [0.35, 0.3, 0], shade: 0.15, ...o, at: [x, y + 0.075, z], pack: 4, letter: seed }); }
   cyl(r0, r1, h, x, y, z, col, o = {}) { return this.geo(new THREE.CylinderGeometry(r1, r0, h, o.n || 10, 1, !!o.open), col, { ...o, at: [x, y + h / 2, z] }); }
   /** A bar from a to b. */
-  bar(a, b, r, col, o = {}) { const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), l = d.length(); const g = new THREE.CylinderGeometry(r, r, l, o.n || 6, 1); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); return this.geo(g, col, { shade: 0, ...o, at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2] }); }
+  bar(a, b, r, col, o = {}) { const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), l = d.length(), n = o.n || 6, open = r < 0.02; return this.geo(solid('bar' + n + open, () => new THREE.CylinderGeometry(1, 1, 1, n, 1, open)), col, { shade: 0, ...o, quat: Q.setFromUnitVectors(UP, d.normalize()), s: [r, l, r], at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2] }); }
   /** A card with lettering from the sheet. */
   card(w, h, x, y, z, col, cell, o = {}) { return this.geo(new THREE.PlaneGeometry(w, h), col, { shade: 0.1, ...o, at: [x, y, z], cell }); }
   done() { const g = new THREE.BufferGeometry(); for (const [k, a, n] of [['position', this.p, 3], ['normal', this.n, 3], ['color', this.c, 3], ['aM', this.m, 4], ['uv', this.uv, 2], ['aL', this.l, 1]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, n)); g.computeBoundingSphere(); return g; }
@@ -83,7 +85,7 @@ const laneC = [0.754, 0.5665, 0.117, 0.0545];
 export const wide = i => [(i % 4) / 4 + 0.004, 1 - (Math.floor(i / 4) + 1) / 8 + 0.004, 0.242, 0.117], tallC = i => [i / 8 + 0.002, 0.004, 0.121, 0.492], aisleC = i => [3 / 8 + 0.004, 0.485 - (i + 1) * 0.0605, 0.117, 0.056];      // (the fourth tall one is a stack of aisle signs)
 const STEEL = '#7d8a8a', PALE = '#aab4ae', DARK = '#23292c', RED = '#b01208', CREAM = '#c9c5b2';
 
-// ---- shelving: h metres high, both = two-sided, deck: the stock that never sold still lies on top, under cling film
+// ---- shelving: h metres high, both = two-sided, deck: the stock that never sold still lies on top, in its cartons
 function shelving(h, both, deck = 0) {
   const k = new Kit(), D = both ? 0.98 : 0.5, zs = both ? [1, -1] : [1], z0 = both ? 0 : -0.2;
   k.box(1.5, 0.16, D, 0, 0, both ? 0 : 0.02, DARK, { m: [0.6, 0.3, 0] }); k.box(1.46, h - 0.2, 0.035, 0, 0.16, z0, '#566261', { m: [0.7, 0.1, 0], shade: 0.4, b: 0, peg: true });
@@ -92,7 +94,7 @@ function shelving(h, both, deck = 0) {
   for (const s of zs) for (let i = 0; i < n; i++) { const y = 0.55 + i * 0.52, d = i ? 0.36 : 0.42, bent = [0, 0.018, -0.03, 0.05][(i * 3 + deck + (s > 0 ? 1 : 0)) % 4]; if (deck === 2 && i === 3 && s > 0) { k.box(1.44, 0.03, d, 0.02, y - 0.12, z0 + s * (d / 2 + 0.02), '#4c5754', { m: [0.45, 0.35, 0], shade: 0, b: 0, rot: [0, 0, 0.17] }); continue; } k.box(1.44, 0.03, d, 0, y, z0 + s * (d / 2 + 0.02), '#4c5754', { m: [0.45, 0.35, 0], shade: 0, b: 0 }); k.box(1.44, 0.075, 0.022, 0, y - 0.03, z0 + s * (d + 0.03), '#8d8b7c', { m: [0.4, 0, 0], shade: 0, b: 0, rot: [s * 0.12, 0, bent] }); for (const x of [-0.5, -0.12, 0.33]) if ((i * 7 + x * 10 | 0) % 3) k.box(0.13, 0.095, 0.012, x + i * 0.05, y - 0.05, z0 + s * (d + 0.047), RED, { m: [0.5, 0, 0.12], shade: 0, b: 0 }); for (const x of [-0.7, 0.7]) k.box(0.025, 0.1, d * 0.8, x, y - 0.1, z0 + s * d * 0.45, '#59666a', { m: [0.5, 0.5, 0], shade: 0, b: 0 }); }
   if (!deck) { k.box(1.5, 0.26, 0.05, 0, h - 0.13, z0, RED, { m: [0.5, 0, 0.05], shade: 0.15 }); for (const s of zs) k.card(1.3, 0.24, 0, h, z0 + s * 0.028, RED, wide(10 + (both ? 0 : 1)), { rot: [0, s > 0 ? 0 : Math.PI, 0], m: [0.5, 0, 0.05] }); return k.done(); }
   k.box(1.5, 0.05, 0.98, 0, h, 0, '#59666a', { m: [0.5, 0.4, 0], b: 0 }); for (const s of [1, -1]) { k.box(1.5, 0.2, 0.03, 0, h - 0.13, s * 0.49, RED, { m: [0.5, 0, 0.03], shade: 0.15, b: 0 }); if (deck === 2) k.card(1.1, 0.19, 0, h - 0.03, s * 0.508, RED, wide(s > 0 ? 10 : 12), { rot: [0, s > 0 ? 0 : Math.PI, 0], m: [0.5, 0, 0.04] }); }
-  const r = rng(deck * 91 + 7); for (let x = -0.72; x < 0.5;) { const w = 0.34 + r() * 0.3, t = 0.24 + r() * (r() < 0.4 ? 0.62 : 0.3); if (r() < (deck === 1 ? 0.86 : 0.55)) { const c = r.pick(['#8a6c48', '#7a6244', '#96774f', '#6b563c', '#8f8468']), q = (r() - 0.5) * 0.22, dz = 0.5 + r() * 0.36, zz = (r() - 0.5) * 0.12; k.packed(w - 0.03, t, dz, x + w / 2, h + 0.05, zz, c, 3, r.int(1, 90), { rot: [0, q, 0], shade: 0.35 }); if (r() < 0.4) for (const s of [-1, 1]) k.box(w - 0.05, 0.012, dz * 0.42, x + w / 2, h + 0.05 + t + 0.05, zz + s * dz * 0.62, c, { rot: [s * -0.55, q, 0], m: [0.9, 0, 0], b: 0, shade: 0 }); if (r() < 0.45) k.box(w, t * 0.8, 0.9, x + w / 2, h + 0.05, 0, '#8fa3a6', { m: [0.12, 0, 0], shade: 0.5 }); } x += w; }
+  const r = rng(deck * 91 + 7); for (let x = -0.72; x < 0.5;) { const w = 0.34 + r() * 0.3, t = 0.24 + r() * (r() < 0.4 ? 0.62 : 0.3); if (r() < (deck === 1 ? 0.86 : 0.55)) { const c = r.pick(['#8a6c48', '#7a6244', '#96774f', '#6b563c', '#8f8468']), q = (r() - 0.5) * 0.22, dz = 0.5 + r() * 0.36, zz = (r() - 0.5) * 0.12; k.packed(w - 0.03, t, dz, x + w / 2, h + 0.05, zz, c, 3, r.int(1, 90), { rot: [0, q, 0], shade: 0.35 }); if (r() < 0.4) for (const s of [-1, 1]) k.box(w - 0.05, 0.012, dz * 0.42, x + w / 2, h + 0.05 + t + 0.05, zz + s * dz * 0.62, c, { rot: [s * -0.55, q, 0], m: [0.9, 0, 0], b: 0, shade: 0 }); if (r() < 0.45) k.packed(w * 0.7, 0.2, dz * 0.7, x + w / 2 + 0.03, h + 0.05 + t, zz, '#7a6244', 3, r.int(1, 90), { rot: [0, q + 0.3, 0], shade: 0.3 }); } x += w; }
   leftovers(k, r, deck === 1 ? 7 : 20, h);
   // the two lowest shelves are what one sees from above once a run is cut: they were never cleared
   for (const s of [1, -1]) for (const y of [0.585, 1.105]) for (let x = -0.66; x < 0.6;) { const w = 0.10 + r() * 0.16; if (r() < (deck === 1 ? 0.62 : 0.4)) { const c = r.pick(['#8c2a1c', '#b8a45a', '#3d6a72', '#c9c5b2', '#6a7a3a', '#7a6244', '#7a1410']), z = s * (0.17 + r() * 0.12), t = 0.12 + r() * 0.2; if (w < 0.15) k.tin(x + w / 2, y, z, c, r.int(1, 90)); else k.packed(w - 0.02, t, 0.16 + r() * 0.1, x + w / 2, y, z, c, 4, r.int(1, 90), { rot: [0, (r() - 0.5) * 0.5, 0] }); } x += w; }
