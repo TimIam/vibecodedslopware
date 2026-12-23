@@ -46,19 +46,27 @@ function paintDishes(N) {
   }
   return out;
 }
-// Eight things held for later, 256 px each, as dark shapes. r: the shape, g: far softer (its shade in the ice), b: what is warm-coloured.
+// Sixteen things held for later, 256 px each, as dark shapes. r: the shape, g: far softer (its shade in the ice), b: what is warm-coloured.
 function paintShapes() {
-  const [c, g] = canvas(1024, 512), [cw, h] = canvas(1024, 512);
+  const [c, g] = canvas(1024, 1024), [cw, h] = canvas(1024, 1024);
   const cell = (i, fn) => { for (const q of [g, h]) { q.setTransform(120, 0, 0, 120, (i % 4) * 256 + 128, (i >> 2) * 256 + 128); q.strokeStyle = q.fillStyle = '#fff'; } fn(); };
-  const bits = (i, name) => { const raw = atob(SHADOWS[name]), [t, q] = canvas(128, 128, null), d = q.createImageData(128, 128); for (let k = 0; k < 16384; k++) { d.data[k * 4] = d.data[k * 4 + 1] = d.data[k * 4 + 2] = 255; d.data[k * 4 + 3] = raw.charCodeAt(k >> 3) >> (7 - (k & 7)) & 1 ? 255 : 0; } q.putImageData(d, 0, 0); g.setTransform(1, 0, 0, 1, 0, 0); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(t, (i % 4) * 256, (i >> 2) * 256, 256, 256); };
+  const bits = (i, name, dx = 0, dy = 0, k = 1, a = 0) => { const raw = atob(SHADOWS[name]), [t, q] = canvas(128, 128, null), d = q.createImageData(128, 128); for (let k = 0; k < 16384; k++) { d.data[k * 4] = d.data[k * 4 + 1] = d.data[k * 4 + 2] = 255; d.data[k * 4 + 3] = raw.charCodeAt(k >> 3) >> (7 - (k & 7)) & 1 ? 255 : 0; } q.putImageData(d, 0, 0); g.save(); g.setTransform(1, 0, 0, 1, (i % 4) * 256, (i >> 2) * 256); g.beginPath(); g.rect(2, 2, 252, 252); g.clip(); g.translate(128 + dx * 120, 128 + dy * 120); g.rotate(a); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(t, -128 * k, -128 * k, 256 * k, 256 * k); g.restore(); };
   const finger = (x, y, a, l = 0.3) => { for (const q of [g, h]) { q.save(); q.translate(x, y); q.rotate(a); q.beginPath(); q.roundRect(-l / 2, -0.055, l, 0.11, 0.035); q.fill(); q.restore(); } }, ball = (x, y, a, b = a) => { g.beginPath(); g.ellipse(x, y, a, b, 0, 0, 7); g.fill(); }, limb = (w, ...p) => { g.lineWidth = w; g.beginPath(); p.forEach((q, i) => g[i ? 'lineTo' : 'moveTo'](...q)); g.stroke(); };
   ['panic', 'flee', '', '', 'push', '', 'wolf', 'yeti'].forEach((n, i) => { if (n) bits(i, n); });
   cell(2, () => { for (const [x, y, a, k] of [[-0.05, -0.22, -0.3, 0.8], [0.18, 0.5, 0.25, 0.5]]) { g.save(); g.translate(x, y); g.rotate(a); g.scale(k, k); ball(0, 0, 0.62, 0.27); g.beginPath(); g.moveTo(-0.5, 0); g.quadraticCurveTo(-0.8, -0.1, -1.0, -0.38); g.quadraticCurveTo(-0.86, 0, -1.0, 0.36); g.quadraticCurveTo(-0.78, 0.12, -0.5, 0); g.fill(); g.beginPath(); g.moveTo(0.2, -0.2); g.quadraticCurveTo(-0.05, -0.52, -0.3, -0.46); g.lineTo(-0.2, -0.2); g.fill(); g.beginPath(); g.moveTo(0.1, 0.22); g.lineTo(-0.12, 0.46); g.lineTo(-0.16, 0.2); g.fill(); g.restore(); } });      // two cod
   cell(3, () => { const r = rng(31); for (let i = 0; i < 17; i++) finger((r() - 0.5) * 1.6, (r() - 0.5) * 1.7, r() * 3.1, 0.24 + r() * 0.12); });
-  cell(5, () => { ball(-0.1, 0.1, 0.42, 0.3); ball(-0.44, 0.02, 0.16, 0.2); limb(0.14, [0.2, 0], [0.52, -0.22], [0.62, -0.26]); limb(0.14, [0.18, 0.2], [0.5, 0.06]); ball(0.66, -0.28, 0.09); for (const [x, y] of [[-0.7, -0.6], [0.55, 0.65], [0.1, -0.72]]) { g.save(); g.translate(x, y); g.rotate(x * 2); g.fillRect(-0.13, -0.18, 0.26, 0.36); g.restore(); } finger(-0.5, 0.7, 0.4); finger(0.1, 0.62, 1.4); });      // one turkey, some peas
+  cell(5, () => { ball(-0.1, 0.1, 0.42, 0.3); ball(-0.44, 0.02, 0.16, 0.2); limb(0.14, [0.2, 0], [0.52, -0.22], [0.62, -0.26]); limb(0.14, [0.18, 0.2], [0.5, 0.06]); ball(0.66, -0.28, 0.09); const r = rng(5); for (let i = 0; i < 26; i++) { const a = r() * 6.283, d = 0.62 + r() * 0.3; ball(Math.cos(a) * d, 0.35 + Math.abs(Math.sin(a)) * d * 0.62, 0.035); } });      // one turkey, its peas
+  cell(8, () => { for (const [x, y, a] of [[-0.55, 0.62, 0.3], [-0.72, 0.2, 1.2], [-0.35, 0.8, 1.5]]) finger(x, y, a, 0.26); ball(-0.78, 0.6, 0.12); ball(-0.6, -0.12, 0.09); }); bits(8, 'cart', 0.18, -0.02, 0.95, -1.15);      // a trolley going over, and what was in it
+  cell(9, () => { limb(0.30, [0.75, 0.95], [0.30, 0.28]); limb(0.34, [0.27, 0.22], [0.10, 0.0]); for (const [a, l] of [[-2.75, 0.52], [-2.38, 0.64], [-2.02, 0.66], [-1.65, 0.56]]) { const x = 0.12 + Math.cos(a) * 0.16, y = -0.02 + Math.sin(a) * 0.16; limb(0.115, [x, y], [x + Math.cos(a) * l * 0.55, y + Math.sin(a) * l * 0.55], [x + Math.cos(a + 0.12) * l, y + Math.sin(a + 0.12) * l]); } limb(0.13, [0.30, 0.10], [0.50, -0.14], [0.52, -0.32]); });      // a hand, right at the face of it
+  cell(10, () => { g.fillRect(-0.85, -0.78, 1.7, 0.36); for (const x of [-0.8, 0.74]) g.fillRect(x, -0.5, 0.06, 1.4); for (const y of [0.05, 0.55]) { g.fillRect(-0.85, y, 1.7, 0.05); } const r = rng(12); for (const y of [0.05, 0.55]) for (let x = -0.72; x < 0.6;) { const w = 0.10 + r() * 0.12, t = 0.14 + r() * 0.2; if (r() < 0.75) g.fillRect(x, y - t, w, t); x += w + 0.04; } h.fillRect(-0.68, -0.68, 1.36, 0.16); });      // a shelf with its sign
+  cell(11, () => { for (let i = 0; i < 13; i++) { const x = -0.75 + (i % 5) * 0.36 + (i >> 2) * 0.05, y = -0.62 + Math.floor(i / 5) * 0.42 + (i % 5) * 0.10; ball(x, y, 0.12, 0.045); g.beginPath(); g.moveTo(x + 0.09, y); g.lineTo(x + 0.21, y - 0.06); g.lineTo(x + 0.21, y + 0.07); g.fill(); } });      // a shoal, all one way
+  cell(12, () => { for (let i = 0; i < 7; i++) finger(-0.72 + i * 0.24, 0.42 - i * 0.13, 1.35, 0.42); });      // fish fingers, in file
+  bits(13, 'panic', -0.34, 0.12, 0.72); bits(13, 'flee', 0.42, 0.0, 0.78);      // two who were together
+  bits(14, 'push', 0.30, 0.1, 0.8); bits(14, 'cart', -0.52, 0.26, 0.55);      // one still queueing
+  cell(15, () => { g.beginPath(); g.moveTo(-0.1, -0.9); g.quadraticCurveTo(0.62, -0.62, 0.30, 0.12); g.lineTo(-0.36, 0.02); g.quadraticCurveTo(-0.55, -0.62, -0.1, -0.9); g.fill(); for (let i = 0; i < 7; i++) { const x = -0.32 + i * 0.10; limb(0.075, [x, 0.02], [x - 0.12 + i * 0.05, 0.4], [x - 0.34 + i * 0.13, 0.62 + (i % 3) * 0.12], [x - 0.2 + i * 0.13, 0.9 - (i % 2) * 0.12]); } });      // calamari, whole
   // softened by drawing small and large again (no canvas filter: Safari has none)
-  const soft = (src, w) => { const [a, ga] = canvas(w, w / 2), [, gb] = canvas(1024, 512); ga.imageSmoothingQuality = gb.imageSmoothingQuality = 'high'; ga.drawImage(src, 0, 0, w, w / 2); gb.drawImage(a, 0, 0, 1024, 512); return gb.getImageData(0, 0, 1024, 512).data; };
-  const A = soft(c, 512), B = soft(c, 64), W = soft(cw, 256), out = new Uint8Array(1024 * 512 * 4); for (let o = 0; o < out.length; o += 4) { out[o] = A[o]; out[o + 1] = B[o]; out[o + 2] = W[o]; out[o + 3] = 255; }
+  const soft = (src, w) => { const [a, ga] = canvas(w, w), [, gb] = canvas(1024, 1024); ga.imageSmoothingQuality = gb.imageSmoothingQuality = 'high'; ga.drawImage(src, 0, 0, w, w); gb.drawImage(a, 0, 0, 1024, 1024); return gb.getImageData(0, 0, 1024, 1024).data; };
+  const A = soft(c, 512), B = soft(c, 64), W = soft(cw, 256), out = new Uint8Array(1024 * 1024 * 4); for (let o = 0; o < out.length; o += 4) { out[o] = A[o]; out[o + 1] = B[o]; out[o + 2] = W[o]; out[o + 3] = 255; }
   return out;
 }
 export const SIGNS = { frozen: [0, 0], held: [0, 1], door: [1, 0], month: [1, 1] };         // cells of the sign sheet, 2 x 2
@@ -74,7 +82,7 @@ export function iceTextures(ctx) {
   const N = ctx.low ? 512 : 1024; if (!data || data.N !== N) data = { N, ice: paintIce(N), dishes: paintDishes(ctx.low ? 256 : 512), shapes: paintShapes(), signs: paintSigns() };
   const tex = (d, w, h, wrap) => { const t = ctx.keep(new THREE.DataTexture(d, w, h)); t.wrapS = t.wrapT = wrap ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = ctx.low ? 2 : 6; t.needsUpdate = true; return t; };
   const signs = ctx.keep(new THREE.CanvasTexture(data.signs)); signs.colorSpace = THREE.SRGBColorSpace; signs.anisotropy = 4;
-  return { uIce: { value: tex(data.ice, N, N, true) }, uDish: { value: tex(data.dishes, ctx.low ? 256 : 512, ctx.low ? 256 : 512, true) }, uShapes: { value: tex(data.shapes, 1024, 512, false) }, uBoss: { value: new THREE.Vector4(0, 0, 1, 0) }, uCab: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) }, signs };
+  return { uIce: { value: tex(data.ice, N, N, true) }, uDish: { value: tex(data.dishes, ctx.low ? 256 : 512, ctx.low ? 256 : 512, true) }, uShapes: { value: tex(data.shapes, 1024, 1024, false) }, uBoss: { value: new THREE.Vector4(0, 0, 1, 0) }, uCab: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) }, signs };
 }
 
 // GLSL for every ice material here. Goes into both shaders, so nothing in it may use a derivative.
@@ -119,7 +127,7 @@ export const ICE_GLSL = /* glsl */`
     float al = dot(d, T), w = dot(d, N) + (caveNoise(vec2(al * 1.1, h * 90.0)) - 0.5) * 0.8 + (caveNoise(vec2(al * 4.3, h * 70.0)) - 0.5) * 0.18, tap = smoothstep(len, len * 0.2, abs(al)); if (tap < 0.01) return vec2(0.0);
     float z = w / ((h > 0.7 ? 0.62 : -0.62) - dot(sh, N) * 0.8), far = 0.85 * tap; return vec2(smoothstep(0.016 * tap + 0.004, 0.0, abs(w)) * tap, step(0.0, z) * smoothstep(far, 0.0, z) * tap * (0.35 + 0.65 * caveNoise(vec2(al * 2.6 + z * 3.0, z * 7.0 + h * 9.0)))); }
   // something dark, held in a cell of the sheet of shapes: q in -0.5 .. 0.5 (y down), k which. x: the shape, y: its shade, z: warm
-  vec3 iceHeld(vec2 q, float k) { return max(abs(q.x), abs(q.y)) < 0.494 ? texture2D(uShapes, (vec2(mod(k, 4.0), floor(k / 4.0)) + q + 0.5) / vec2(4.0, 2.0)).rgb : vec3(0.0); }
+  vec3 iceHeld(vec2 q, float k) { return max(abs(q.x), abs(q.y)) < 0.494 ? texture2D(uShapes, (vec2(mod(k, 4.0), floor(k / 4.0)) + q + 0.5) / 4.0).rgb : vec3(0.0); }
   float iceSpark(vec3 p, vec3 e) { vec2 g = p.xz * 13.0 + p.y * 5.0, i = floor(g); float h = caveHash(i); return step(0.93, h) * smoothstep(0.17, 0.05, length(fract(g) - vec2(0.3 + 0.4 * fract(h * 91.0), 0.3 + 0.4 * fract(h * 57.0)))) * 2.0 * pow(max(0.0, sin(h * 7000.0 + dot(e.xz, vec2(31.0, 47.0)) + p.y + uTimeC * 0.9)), 14.0); }
   // Snow, in three clear scales: drifts some metres across (light and shade, not colour), ripples the wind has left in patches
   // (gRip: only where the caller asks for them), and grain close to the eye. n: the way it faces. packed: 0 powder .. 1 worn hard.
@@ -148,8 +156,11 @@ export const ICE_GLSL = /* glsl */`
     return mix(vec3(0.03, 0.85, 0.52), vec3(0.10, 0.42, 1.0), 0.5 + 0.5 * sin(a * 0.5 + v * 0.2)) * k * (0.35 + 0.9 * caveNoise(vec2(v * 1.5 + uTimeC * 0.5, a))) * smoothstep(1.4, 3.6, r) * smoothstep(uBoss.z, uBoss.z * 1.3, distance(p, uBoss.xy)); }
   // The light in the ice is never still: slow waves of it go through the glacier, all of one mind, some 14 m from crest to crest
   float iceWave(vec2 p) { return 1.0 + 0.36 * sin(dot(p, vec2(0.36, 0.27)) - uTimeC * 1.08 + caveNoise(p * 0.12) * 2.2); }
+  // Before the hero (a: metres towards the camera, s: to the side) nothing of the rock stands over the line from his boots to the eye.
+  float iceBy(vec2 q) { vec2 d = q - uHero.xy; return uCut * smoothstep(2.9, 1.1, abs(dot(d, vec2(-uCam.y, uCam.x)))) * smoothstep(-0.7, -0.1, dot(d, uCam)); }
+  float iceClear(vec2 q, float h) { return mix(h, min(h, max(0.07, (dot(q - uHero.xy, uCam) - 0.45) * uPitch * 0.85)), iceBy(q)); }
   // caveCut, eased along the wall: no spikes and no folds where its height changes. A thin rib between two ways is one low ridge.
-  float iceCut(vec2 n, vec2 p) { if (uCut < 0.004) return 1.0; vec2 t = vec2(-n.y, n.x) * 1.15; float c = caveCut(n, p) * 0.34 + (caveCut(n, p + t) + caveCut(n, p - t)) * 0.22 + (caveCut(n, p + t * 2.1) + caveCut(n, p - t * 2.1)) * 0.11; return mix(1.0, mix(c, min(c, 0.27), smoothstep(-1.55, -0.95, caveField(p - n * 1.8).r)), uCut); }`;
+  float iceCut(vec2 n, vec2 p) { if (uCut < 0.004) return 1.0; vec2 t = vec2(-n.y, n.x) * 1.15; float c = caveCut(n, p) * 0.34 + (caveCut(n, p + t) + caveCut(n, p - t)) * 0.22 + (caveCut(n, p + t * 2.1) + caveCut(n, p - t * 2.1)) * 0.11; vec2 in_ = p - uCam * 1.1; c = max(c, caveCut(n, in_) * smoothstep(-0.35, -0.95, caveField(in_).r)); return mix(1.0, mix(c, min(c, 0.27), smoothstep(-1.55, -0.95, caveField(p - n * 1.8).r)), uCut); c = iceClear(p, c * uWallH) / uWallH; return c; }`;
 export const SNOW_LIGHT = '{ float sl = iceLum(reflectedLight.directSpecular); reflectedLight.directSpecular = mix(reflectedLight.directSpecular, sl * vec3(0.96, 1.0, 1.03), 0.80); } if (gSnow > 0.01) { vec3 sD = reflectedLight.indirectDiffuse + reflectedLight.directDiffuse; reflectedLight.indirectDiffuse += (snowHue(sD) - sD) * gSnow; } reflectedLight.directSpecular = clamp(reflectedLight.directSpecular, vec3(0.0), vec3(4.0)); reflectedLight.directDiffuse = clamp(reflectedLight.directDiffuse, vec3(0.0), vec3(8.0)); reflectedLight.indirectDiffuse = clamp(reflectedLight.indirectDiffuse, vec3(-4.0), vec3(8.0)); reflectedLight.indirectSpecular = clamp(reflectedLight.indirectSpecular, vec3(0.0), vec3(4.0));';
 // Things that stand in front of the hero are lowered like the walls are: those with a wall behind them by the way it faces,
 // those in the open by where the hero is. Vertex GLSL: iceLow() is how much of the height stays.
@@ -182,12 +193,20 @@ export const TOP_GLSL = /* glsl */`
   float backHere(vec2 q, vec2 n1, vec2 p1, vec2 p2, float d, float T, out vec3 N) {
     float h1 = iceCut(n1, p1) * uWallH, h2 = T < 5.6 ? iceCut(normalize(p2 - q + 1e-4), p2) * uWallH : h1, sw = iceSwell(q, d), a = iceBack(max(d - 0.2, 0.0), h1, h2, T, sw), b = iceBack(d + 0.2, h1, h2, T, sw), s = (b - a) / (min(d, 0.2) + 0.2); vec2 t = vec2(-n1.y, n1.x);
     float al = (iceCut(n1, p1 + t * 0.7) * uWallH - h1) / 0.7 * smoothstep(3.0, 0.0, d), far = smoothstep(1.0, 3.5, d); vec2 g = clamp(-n1 * s + t * al, -1.6, 1.6) + vec2(iceSwell(q + vec2(0.4, 0.0), d) - sw, iceSwell(q + vec2(0.0, 0.4), d) - sw) * 2.5 * far;
-    N = normalize(vec3(-g.x, 1.0, -g.y)); return iceBack(d, h1, h2, T, sw); }
-  // Its snow: packed by the wind into long low ridges, blue, bright only along the lip. Here and there a crack runs along with
-  // the edge, where a slab has begun to lean out.
+    N = normalize(vec3(-g.x, 1.0, -g.y)); return iceClear(q, iceBack(d, h1, h2, T, sw)); }
+  // Its snow: packed by the wind into long low ridges, blue, bright only along the lip. gVein: light that comes up out of a crack.
+  vec3 gVein = vec3(0.0);
   vec3 backSnow(vec2 p, float r, vec3 up, out vec3 wn) {
     vec3 sN, c = snowAt(p, 0.0, 0.0, sN); float a = dot(p, vec2(0.87, 0.49)), v = dot(p, vec2(-0.49, 0.87)) + (caveNoise(p * 0.5) - 0.5) * 1.4, q = caveNoise(vec2(a * 0.55, v * 2.3)), q2 = caveNoise(vec2(a * 0.55, v * 2.3 + 0.3)); gCold = 0.80;
     wn = normalize(up + vec3(sN.x, 0.0, sN.z) * 0.8 + vec3(-0.49, 0.0, 0.87) * (q - q2) * 0.75);
-    float cr = r - 0.62 - (caveNoise(p * 0.8) - 0.5) * 0.7 - (caveNoise(p * 4.0) - 0.5) * 0.10, on = smoothstep(0.50, 0.60, caveNoise(p * 0.33 + 14.0)), ln = smoothstep(0.045, 0.015, abs(cr)) * on, ed = smoothstep(0.09, 0.0, abs(cr - 0.09)) * on;
-    return c * (0.34 + 0.86 * smoothstep(0.05, 1.0, dot(wn, vec3(-0.47, 0.83, -0.30)))) * iceNight(r) * (1.0 - 0.8 * ln) * (1.0 + 0.35 * ed); }
-  float iceTop(vec2 q) { float d = -caveField(q).r; vec2 g = iceUp(q); float c = iceCut(g, q + g * d); return mix(c * uWallH * 1.03, iceSwell(q, d), smoothstep(0.4, mix(2.2, 4.2, c), d)); }`;
+    // the lip: a slab the wind has laid, 0.4 to 0.8 m wide, that has broken off along straight edges; here and there a block of it is gone. A second, older one lies further in
+    vec2 g = vec2(caveField(p + vec2(0.35, 0.0)).r - caveField(p - vec2(0.35, 0.0)).r, caveField(p + vec2(0.0, 0.35)).r - caveField(p - vec2(0.0, 0.35)).r); g /= max(length(g), 0.2);
+    vec4 d1 = texture2D(uDish, p / 5.4 + 0.13), d2 = texture2D(uDish, p / 8.8 + 0.57); float torn = smoothstep(0.36, 0.60, caveNoise(p * 0.27 + 5.0)), f1 = 0.30 + 0.42 * caveNoise(p * 0.35 + 11.0) + (d1.a - 0.5) * mix(0.10, 0.62, torn) + (caveNoise(p * 1.9) - 0.5) * 0.22 - r, f2 = 1.55 + 0.9 * caveNoise(p * 0.22 + 31.0) + (d2.a - 0.5) * 0.8 + (caveNoise(p * 1.3) - 0.5) * 0.35 - r + 9.0 * smoothstep(0.42, 0.30, caveNoise(p * 0.17 + 77.0));
+    float s1 = smoothstep(-0.15, -0.11, f1) * smoothstep(0.015, -0.015, f1), s2 = smoothstep(-0.13, -0.09, f2) * smoothstep(0.015, -0.015, f2), under = smoothstep(-0.65, -0.12, f1) * step(f1, -0.11) + smoothstep(-0.55, -0.10, f2) * step(f2, -0.09) * 0.8, rim = smoothstep(0.07, 0.02, abs(f1 - 0.03)) + smoothstep(0.06, 0.02, abs(f2 - 0.03)) * 0.6, top = step(0.0, f1);
+    wn = normalize(mix(wn, vec3(-g.x * 1.5, 0.55, -g.y * 1.5) + vec3((d1.r - 0.5) * 0.8, 0.0, (d1.g - 0.5) * 0.8), max(s1, s2 * 0.8))); wn = normalize(wn + vec3(d1.r - 0.5, 0.0, d1.g - 0.5) * 0.22 * top);
+    // seldom a crack, where a slab leans out: it wanders in from the edge, forks, and ends; light from below in it, snow on the lip it left
+    float on = smoothstep(0.64, 0.72, caveNoise(p * 0.11 + 14.0)), c1 = r - 1.5 - (caveNoise(p * 0.40) - 0.5) * 2.6 - (caveNoise(p * 2.1) - 0.5) * 0.34 - (caveNoise(p * 6.0) - 0.5) * 0.09, c2 = c1 + (caveNoise(p * 0.55 + 31.0) - 0.44) * 1.8, hw = 0.15 * smoothstep(0.32, 0.72, caveNoise(p * 0.7 + 3.0)) * on, h2 = hw * 0.55 * smoothstep(0.35, 0.6, caveNoise(p * 0.8 + 50.0));
+    float k1 = smoothstep(hw, hw * 0.6, abs(c1)) * step(0.015, hw), k2 = smoothstep(h2, h2 * 0.5, abs(c2)) * step(0.015, h2), cr = max(k1, k2), lee = smoothstep(0.16, 0.0, abs(c1 - hw - 0.07)) * step(0.015, hw) * (1.0 - cr);
+    gVein = vec3(0.004, 0.105, 0.145) * cr * (0.35 + 0.9 * smoothstep(-hw, hw, c1)) * smoothstep(0.02, 0.12, hw) + vec3(0.003, 0.022, 0.040) * max(s1, s2 * 0.7) * iceNight(r);
+    return c * (0.34 + 0.86 * smoothstep(0.05, 1.0, dot(wn, vec3(-0.47, 0.83, -0.30)))) * iceNight(r) * (1.0 - 0.85 * cr) * (1.0 - 0.38 * clamp(under, 0.0, 1.0)) * (1.0 + 0.45 * rim + 0.12 * top + 0.5 * lee); }
+  float iceTop(vec2 q) { float d = -caveField(q).r; vec2 g = iceUp(q); float c = iceCut(g, q + g * d); return iceClear(q, mix(c * uWallH * 1.03, iceSwell(q, d), smoothstep(0.4, mix(2.2, 4.2, c), d))); }`;
