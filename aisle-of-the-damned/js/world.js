@@ -582,7 +582,7 @@ M('marrow', 'Marrow', 'undead', 'dun_bone_pantry', [17, 17], B, ['claw', 'drain'
 M('boss_lich', 'Osric, the Lich of the Late Shift', 'undead', 'dun_bone_pantry', [17, 17], B, ['shadow_bolt', 'drain', 'summon', 'fear_caw'], { goods: ['bone_meal', 'ecto_soda'],
   text: 'The First Market\'s last clerk. Never clocked out. Beaten, his ghost stays on in Brindlemarket.' });
 // The Ember Warehouse (20), Vane Consolidated Lot 1
-M('warehouse_imp', 'Warehouse Imp', 'elemental', 'dun_ember_warehouse', [20, 21], N, ['firebolt', 'burst'], { model: 'mon_warehouse_imp', goods: ['ember_coals'] });
+M('warehouse_imp', 'Warehouse Imp', 'elemental', 'dun_ember_warehouse', [20, 21], N, ['firebolt', 'burst'], { model: 'mon_warehouse_imp', scale: 1.12, goods: ['ember_coals'] });
 M('pallet_golem', 'Slag Golem', 'construct', 'dun_ember_warehouse', [20, 22], N, ['slam', 'harden'], { model: 'mon_slag_golem', speed: 3, goods: ['ember_coals'] });
 M('kindling_crew', 'Vane Night Crew', 'humanoid', 'dun_ember_warehouse', [20, 21], N, ['firebolt', 'heal_other'], { model: 'mon_night_crew', text: 'Mez target: they heal and they shield the imps.' });
 M('ember_hound', 'Ember Hound', 'elemental', 'dun_ember_warehouse', [20, 21], N, ['bite', 'gnaw', 'howl'], { model: 'mon_ember_hound', goods: ['ember_coals'], text: 'A pallet that caught fire and took it personally.' });
