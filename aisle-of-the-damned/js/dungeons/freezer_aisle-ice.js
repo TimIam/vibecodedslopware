@@ -80,7 +80,10 @@ export function iceTextures(ctx) {
 // GLSL for every ice material here. Goes into both shaders, so nothing in it may use a derivative.
 // All of it works on the point p on the surface, its normal n (world) and e, the way to the eye.
 export const ICE_GLSL = /* glsl */`
-  uniform sampler2D uIce, uDish, uShapes; uniform vec4 uBoss, uCab[4];
+  uniform sampler2D uIce, uDish, uShapes, uSnowM; uniform vec4 uBoss, uCab[4];
+  // metres from p to the snow that lies round the things that stand here and along the walls (minus: on it). It is the floor's own
+  // snow, so a drift and the ground under it are one, and it ends once
+  float iceSnowy(vec2 p) { return texture2D(uSnowM, caveUv(p)).r * 4.0 - 1.5; }
   const vec3 ICE_DEEP = vec3(0.0016, 0.0085, 0.024), ICE_BLUE = vec3(0.005, 0.056, 0.138), ICE_TURQ = vec3(0.018, 0.34, 0.42);
   vec3 iceEye(vec3 p) { return isOrthographic ? normalize(vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2])) : normalize(cameraPosition - p); }
   float iceLum(vec3 c) { return dot(c, vec3(0.22, 0.55, 0.23)); }
@@ -135,7 +138,14 @@ export const ICE_GLSL = /* glsl */`
   vec3 snowCol(vec2 p, float k) { vec3 n; return snowAt(p, 0.0, 0.0, n) * clamp(1.0 + k * 1.2, 0.4, 1.5); }
   // Lamplight on snow. Snow takes little of a flame's colour: right under a lamp it is a pale peach, near white; a step
   // further it is white with blue in it already, and in the shade it is blue. It is never tan: that would be sand.
-  vec3 snowHue(vec3 c) { float l = iceLum(c), x = (c.r - c.b) / max(c.r + c.b, 1e-4); vec3 t = mix(vec3(0.42, 1.02, 1.72), vec3(0.68, 1.03, 1.34), smoothstep(0.010, 0.13, l)); t = mix(t, vec3(1.24, 0.97, 0.72), smoothstep(0.20, 0.50, l) * smoothstep(0.05, 0.45, x)); return mix(c, t * l, smoothstep(-0.42, -0.06, x)); }
+  // (on the roof of it all there is no lamp, only what leaks up: gCold keeps that blue)
+  float gCold = 0.0;
+  vec3 snowHue(vec3 c) { float l = iceLum(c), x = (1.0 - gCold) * (c.r - c.b) / max(c.r + c.b, 1e-4); vec3 t = mix(vec3(0.42, 1.02, 1.72), vec3(0.68, 1.03, 1.34), smoothstep(0.010, 0.13, l)); t = mix(t, vec3(1.24, 0.97, 0.72), smoothstep(0.20, 0.50, l) * smoothstep(0.05, 0.45, x)); return mix(mix(c, t * l, smoothstep(-0.42, -0.06, x)), l * vec3(0.46, 1.04, 1.62), gCold); }
+  // how much of that light and of its own white the snow keeps, r metres in from the edge: it is night there within three steps
+  float iceNight(float r) { return mix(0.075, 1.0, exp(-pow(max(r - 0.15, 0.0) * 0.62, 1.35))); }
+  // a band of the lights overhead that wanders over the ground of the rooms, a good metre a second (p: where, r: metres to the rock)
+  vec3 iceBand(vec2 p, float r) { float a = dot(p, vec2(0.80, 0.60)) * 0.40 + (caveNoise(p * 0.16 + 3.0) - 0.5) * 2.6 - uTimeC * 0.52, k = pow(0.5 + 0.5 * sin(a), 5.0), v = dot(p, vec2(-0.60, 0.80)); if (k < 0.01) return vec3(0.0);
+    return mix(vec3(0.03, 0.85, 0.52), vec3(0.10, 0.42, 1.0), 0.5 + 0.5 * sin(a * 0.5 + v * 0.2)) * k * (0.35 + 0.9 * caveNoise(vec2(v * 1.5 + uTimeC * 0.5, a))) * smoothstep(1.4, 3.6, r) * smoothstep(uBoss.z, uBoss.z * 1.3, distance(p, uBoss.xy)); }
   // The light in the ice is never still: slow waves of it go through the glacier, all of one mind, some 14 m from crest to crest
   float iceWave(vec2 p) { return 1.0 + 0.36 * sin(dot(p, vec2(0.36, 0.27)) - uTimeC * 1.08 + caveNoise(p * 0.12) * 2.2); }
   // caveCut, eased along the wall: no spikes and no folds where its height changes. A thin rib between two ways is one low ridge.
@@ -162,5 +172,22 @@ export const NEARV = /* glsl */`
 // The glacier's back, seen from above: level with the lip at the edge, then a low swell. Nothing on it ever hides the ground behind it.
 export const TOP_GLSL = /* glsl */`
   vec2 iceUp(vec2 q) { vec2 g = vec2(0.0); for (int i = 1; i < 4; i++) { float s = float(i) * 0.9; g += vec2(caveField(q + vec2(s, 0.0)).r - caveField(q - vec2(s, 0.0)).r, caveField(q + vec2(0.0, s)).r - caveField(q - vec2(0.0, s)).r) / (6.0 * s); } return g; }
+  // The back of the glacier d metres in from its edge. h1: how high the edge there is, h2: the edge across, T: how thick the ice
+  // is between them. A thick piece goes down to a low swell; a thin one is a single ridge of snow from lip to lip, never a hollow.
+  float iceBack(float d, float h1, float h2, float T, float sw) {
+    float w = clamp(d / max(T, 0.3), 0.0, 1.0), rib = mix(h1, h2, smoothstep(0.0, 1.0, w)) + 0.30 * min(1.0, T * 0.3) * 4.0 * w * (1.0 - w);
+    return mix(rib, mix(h1, sw, smoothstep(0.35, mix(2.2, 4.2, h1 / uWallH), d)), smoothstep(4.4, 5.6, T)); }
   float iceSwell(vec2 q, float d) { return 0.78 + (caveNoise(q * 0.3) * 0.9 + caveNoise(q * 0.8) * 0.3 - 0.35) * smoothstep(6.2, 4.4, d); }
+  // the height at q and the way it faces. n1, p1: the nearest edge, p2: the one across (across() in freezer_aisle-view.js)
+  float backHere(vec2 q, vec2 n1, vec2 p1, vec2 p2, float d, float T, out vec3 N) {
+    float h1 = iceCut(n1, p1) * uWallH, h2 = T < 5.6 ? iceCut(normalize(p2 - q + 1e-4), p2) * uWallH : h1, sw = iceSwell(q, d), a = iceBack(max(d - 0.2, 0.0), h1, h2, T, sw), b = iceBack(d + 0.2, h1, h2, T, sw), s = (b - a) / (min(d, 0.2) + 0.2); vec2 t = vec2(-n1.y, n1.x);
+    float al = (iceCut(n1, p1 + t * 0.7) * uWallH - h1) / 0.7 * smoothstep(3.0, 0.0, d), far = smoothstep(1.0, 3.5, d); vec2 g = clamp(-n1 * s + t * al, -1.6, 1.6) + vec2(iceSwell(q + vec2(0.4, 0.0), d) - sw, iceSwell(q + vec2(0.0, 0.4), d) - sw) * 2.5 * far;
+    N = normalize(vec3(-g.x, 1.0, -g.y)); return iceBack(d, h1, h2, T, sw); }
+  // Its snow: packed by the wind into long low ridges, blue, bright only along the lip. Here and there a crack runs along with
+  // the edge, where a slab has begun to lean out.
+  vec3 backSnow(vec2 p, float r, vec3 up, out vec3 wn) {
+    vec3 sN, c = snowAt(p, 0.0, 0.0, sN); float a = dot(p, vec2(0.87, 0.49)), v = dot(p, vec2(-0.49, 0.87)) + (caveNoise(p * 0.5) - 0.5) * 1.4, q = caveNoise(vec2(a * 0.55, v * 2.3)), q2 = caveNoise(vec2(a * 0.55, v * 2.3 + 0.3)); gCold = 0.80;
+    wn = normalize(up + vec3(sN.x, 0.0, sN.z) * 0.8 + vec3(-0.49, 0.0, 0.87) * (q - q2) * 0.75);
+    float cr = r - 0.62 - (caveNoise(p * 0.8) - 0.5) * 0.7 - (caveNoise(p * 4.0) - 0.5) * 0.10, on = smoothstep(0.50, 0.60, caveNoise(p * 0.33 + 14.0)), ln = smoothstep(0.045, 0.015, abs(cr)) * on, ed = smoothstep(0.09, 0.0, abs(cr - 0.09)) * on;
+    return c * (0.34 + 0.86 * smoothstep(0.05, 1.0, dot(wn, vec3(-0.47, 0.83, -0.30)))) * iceNight(r) * (1.0 - 0.8 * ln) * (1.0 + 0.35 * ed); }
   float iceTop(vec2 q) { float d = -caveField(q).r; vec2 g = iceUp(q); float c = iceCut(g, q + g * d); return mix(c * uWallH * 1.03, iceSwell(q, d), smoothstep(0.4, mix(2.2, 4.2, c), d)); }`;
