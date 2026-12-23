@@ -1067,7 +1067,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
           if (slN) flushBadges(x, hy + (cc && (visibleEffect(cc.mez)) ? 1.15 : 0.55) + 0.04 * Math.sin(now * 5 + e.id), z, bk);
           if (e.stealthed && tick(6)) { const i = spr(SP.smokeB, x + rs(0.4), rnd(0.1, cy), z + rs(0.4), 0, 0.4, 0, 0.8, 0.5, 1.1, 0x6a5a90, 0x2a2438, 0.6, 0); PS.rot[i] = rnd(TAU); }
           if (e.kind === 'monster') {
-            if (e.boss || e.grubb) PD.immFlat(DC.ring, x, 0.057, z, br * 3.6, br * 3.6, now * 0.25, 0xffa040, 0.6, 0.3);
+            if (e.boss || e.grubb) PD.immFlat(DC.ring, x, 0.057, z, br * 3.6, br * 3.6, now * 0.25, 0xffa040, G.floor?.gc && !e.casting && !ZT.list.length ? 0.34 : 0.6, 0.3);      // (in the Grand Closing's atrium it is quiet until a blow is announced)
             else if (e.champion) PD.immFlat(DC.ring, x, 0.057, z, br * 3.8, br * 3.8, now * 0.3, 0x6aa8ff, 0.65, 0.3);
             if (e.fleeT > 0 && tick(8)) { const i = spr(SP.drop, x + rs(0.3), hy - 0.3, z + rs(0.3), rs(1.5), 2.5, rs(1.5), 0.5, 0.18, 0.12, 0xb8e0ff, 0xb8e0ff, 1, 0); PS.grav[i] = -12; }
           }

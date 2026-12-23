@@ -250,6 +250,7 @@ export function createCaveView({ floor, id, theme, add, own, trash, quality = 'h
     get shot() { return own2?.shot || null; },
     /** (x, y, z) => metres of room there between the rock and the roof as they are drawn, for the camera (main.js: RIG.clear), or null. */
     get free() { return own2?.free || null; },
+    foe: null,      // the boss near the hero, if any (main.js): a look may light it
     /** camera: any three camera. An orthographic one (from above) gets the cut walls and no ceiling. */
     update(dt, { hero: hr, camera, time = 0 }) {
       const above = !!camera.isOrthographicCamera, e = camera.matrixWorld.elements, l = Math.hypot(e[8], e[10]) || 1, cx = e[8] / l, cz = e[10] / l;
@@ -264,7 +265,7 @@ export function createCaveView({ floor, id, theme, add, own, trash, quality = 'h
       rig.update(dt, x, z, time, above, cx, cz); shades(x, z, above);
       // from the ground, nothing is drawn that the haze has swallowed or that lies round a corner
       look3(above ? null : [[e[12], e[14]], [x, z]]);
-      bits.update(dt, { hero: hr, camera, time, above, cx, cz }); own2?.update?.(dt, { hero: hr, camera, time, above, things: view.things });
+      bits.update(dt, { hero: hr, camera, time, above, cx, cz }); own2?.update?.(dt, { hero: hr, camera, time, above, things: view.things, foe: view.foe });
     },
     dispose() { own2?.dispose?.(); },
   };

@@ -155,6 +155,7 @@ export function createRig({ camera, view }) {
         let half = Math.max(Math.abs(d.set(h.x - aim.x, 1, h.z - aim.z).dot(up)) + f.margin, (Math.abs(d.dot(right)) + f.margin) / aspect);
         for (const p of pts) { d.set(p.x - aim.x, p.y, p.z - aim.z); half = Math.max(half, Math.abs(d.dot(up)) + f.margin, (Math.abs(d.dot(right)) + f.margin) / aspect); }
         want = Math.max(f.minZoom / zoom, Math.min(1, (view / zoom / 2) / half));     // minZoom is absolute (the old view = 1)
+          if (f.at) { aim.set(f.at.x, 0, f.at.z); want = Math.max(f.minZoom / zoom, Math.min(1, (view / zoom / 2) / f.at.half)); }      // a look that knows exactly where it wants the camera: the spot and half the height of the picture, in metres
         lead.multiplyScalar(Math.exp(-dt * 3)); time = 0.3;
       } else {
         lead.lerp(d, 1 - Math.exp(-dt * LEAD.ease));
