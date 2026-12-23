@@ -54,12 +54,23 @@ const HOOK = {
     diffuseColor.rgb *= 0.56 + 0.5 * f + 0.34 * g; pgBump = 0.0022 * g + 0.0016 * f;
   }`),
   aotd_ecto: sh => {
-    sh.fragmentShader = sh.fragmentShader
-      // wet on the crests, dull in the folds: one long highlight breaks into many
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPg;').replace('#include <begin_vertex>', '#include <begin_vertex>\n  vPg = position;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vPg;' + NOISE)
+      // what he has picked up off the floor hangs in him: bubbles that rise, dust and crumbs that sink, thinner the higher one looks
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float eLow = smoothstep( 0.62, 0.05, vPg.y ), eBody = 1.0 - smoothstep( 0.85, 0.95, vPg.y );
+        { vec3 q = vPg * 17.0; float bub = 0.0, dust = 0.0;
+          for ( int i = 0; i < 8; i ++ ) { vec3 o = floor( q - 0.5 ) + vec3( float( i & 1 ), float( ( i >> 1 ) & 1 ), float( ( i >> 2 ) & 1 ) ); float h = pgH( o + 0.71 ); if ( h > 0.34 ) continue;
+            float d = length( q - o - 0.25 - 0.5 * vec3( fract( h * 91.7 ), fract( h * 47.3 ), fract( h * 153.1 ) ) ), r = 0.1 + 0.26 * fract( h * 23.0 );
+            if ( h < 0.2 ) bub = max( bub, smoothstep( 0.075, 0.02, abs( d - r ) ) * 0.75 + 0.16 * step( d, r ) ); else dust = max( dust, smoothstep( r * 0.6, r * 0.42, d ) ); }
+          diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.42, 0.2, 0.9 ), 0.62 * bub * eBody * ( 0.35 + 0.65 * eLow ) ); diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.36, 0.27, 0.2 ), 0.7 * dust * eLow * eBody );
+          diffuseColor.rgb *= 0.78 + 0.44 * pgN( vPg * vec3( 9.0, 4.0, 9.0 ) ); }`)
+      // the sharp highlights belong to the head, the hands and the puddle; the trunk is duller, and dullest in its folds
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        roughnessFactor = mix( 0.62, 0.2, smoothstep( 0.06, 0.55, vColor.b ) );`)
+        roughnessFactor = mix( mix( 0.72, 0.4, smoothstep( 0.02, 0.2, vColor.r ) ), 0.19, max( smoothstep( 0.16, 0.42, vColor.r ), 0.72 * smoothstep( 0.14, 0.07, vPg.y ) ) );`)
       .replace('#include <opaque_fragment>', `{ float eNv = clamp( dot( normal, isOrthographic ? vec3( 0.0, 0.0, 1.0 ) : normalize( vViewPosition ) ), 0.0, 1.0 ), eRim = pow( 1.0 - eNv, 2.2 );
-        outgoingLight = mix( outgoingLight, vec3( 0.42, 0.2, 0.95 ), eRim * 0.6 * smoothstep( 0.02, 0.2, vColor.b ) ) + vColor.rgb * vec3( 0.16, 0.1, 0.26 );
+        outgoingLight *= mix( 1.0, mix( 1.25, 0.62, smoothstep( 0.25, 0.95, eNv ) ), eBody );      // looked straight into he is deep, along his edge he is thin
+        outgoingLight = mix( outgoingLight, vec3( 0.46, 0.25, 0.98 ), eRim * 0.68 * smoothstep( 0.01, 0.12, vColor.b ) ) + vColor.rgb * vec3( 0.13, 0.08, 0.2 );
         diffuseColor.a = mix( diffuseColor.a, 1.0, eRim * 0.75 ); }
       #include <opaque_fragment>`);
   },
