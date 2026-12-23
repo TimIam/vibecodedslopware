@@ -6,6 +6,7 @@
 //   run_<hex>      a short pulse that travels outward from the middle of the body, a dim vein between two of them; a slow
 //                  heartbeat while its owner hangs from the roof (anything skinned up above 1.6 m)
 //   aotd_lit       paint with some light of its own: a face behind ice
+// Every kind has one colour that nothing else in the aisle has, and a body darker than the snow it stands on (KIND).
 //   flick_<hex>    a freezer lamp on its way out: steady, then a fit of blinking
 import * as THREE from 'three';
 
@@ -42,7 +43,8 @@ const DEEP = `{
   float iB = smoothstep(0.12, 0.02, abs(iH - 0.55));
   vec3 iN = normalize(cross(dFdx(vIceP), dFdy(vIceP)));                     // the facet itself, in the rest pose: each has its own shade
   float iUp = dot(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), iS = 1.0 + 0.2 * sin(dot(iN, vec3(7.1, 13.7, 9.3)));
-  outgoingLight = outgoingLight * (0.74 + 0.45 * iW) * iS + iL * (vec3(0.34, 0.66, 0.86) * (0.42 * iF + 0.12 * iB + 0.16 * iC + 0.4 * smoothstep(0.15, 1.0, iUp) * iS)) + diffuseColor.rgb * vec3(0.17, 0.23, 0.27) * iS;      // a little of its own: the cave is dark
+  outgoingLight = outgoingLight * (0.74 + 0.45 * iW) * iS + iL * (vec3(0.34, 0.66, 0.86) * (0.42 * iF + 0.12 * iB + 0.16 * iC + 0.4 * smoothstep(0.15, 1.0, iUp) * iS)) + diffuseColor.rgb * vec3(0.17, 0.23, 0.27) * iS      // a little of its own: the cave is dark
+    + vec3(0.42, 0.70, 0.86) * pow(1.0 - saturate(dot(normal, iV)), 4.0) * smoothstep(-0.2, 0.6, iUp) * 0.8;      // and a thin pale line where it turns away: it parts the body from the floor behind
 }`;
 const RUN = `{ float iR = length(vIceP.xz), iS = fract(iR * 0.62 - uIceT * 0.75 + atan(vIceP.z, vIceP.x) * 0.9 + vIceS);
   float iK = smoothstep(0.0, 0.2, iS) * (1.0 - smoothstep(0.24, 0.3, iS)), iT = fract(uIceT * 0.28 + vIceS);
@@ -52,6 +54,10 @@ const LIT = 'totalEmissiveRadiance += diffuseColor.rgb * 0.32;';
 const FLICK = `{ float iG = fract(sin(floor(uIceT * 15.0 + vIceS * 9.0) * 12.9898) * 43758.5453), iFit = step(0.62, 0.5 + 0.5 * sin(uIceT * 1.1 + vIceS) * cos(uIceT * 0.37 + vIceS * 2.0));
   totalEmissiveRadiance *= mix(1.0 + 0.08 * sin(uIceT * 3.0), 0.3 + 0.95 * iG, iFit); }`;
 
+const KIND = {      // which light turns what colour
+  freezer_frostling: { flick_e7faff: '#ffb02e', flick_6ee3ff: '#ff6a1f' }, glacial_skitterer: { run_6ee3ff: '#a45cff' }, icebound_cultist: { glow_6ee3ff: '#ffb052' },
+};
+const tint = (m, kind) => { if (done.has(m) || m.userData.kind) return; m.userData.kind = 1; const c = kind[m.name]; if (c) { m.color.set(c); m.emissive.set(c); } else if (/^(aotd_deep|srfw_snow)$/.test(m.name)) m.color.multiplyScalar(0.72); };
 const done = new WeakSet();
 function dress(m) {
   const clear = m.name === 'aotd_clear', deep = m.name === 'aotd_deep', run = /^run_/.test(m.name), flick = /^flick_/.test(m.name), lit = m.name === 'aotd_lit';
@@ -71,7 +77,7 @@ function dress(m) {
   const clone = m.clone; m.clone = function () { return dress(clone.call(this)); };
   return m;
 }
-export function dressIce(root) {
-  root?.traverse(o => { if (o.isMesh && o.material) { dress(o.material); if (o.material.name === 'aotd_clear') o.renderOrder = 1; } });
+export function dressIce(root, name) {
+  const kind = KIND[String(name).replace(/^mon_/, '')]; root?.traverse(o => { if (o.isMesh && o.material) { if (kind) tint(o.material, kind); dress(o.material); if (o.material.name === 'aotd_clear') o.renderOrder = 1; } });
   return root;
 }

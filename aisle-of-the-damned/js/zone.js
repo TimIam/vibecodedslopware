@@ -936,7 +936,7 @@ function furnish(D, spec, seed, overtime) {
   const floor = Cave.generateCave(seed, spec, DUNGEON_PLAN(D)), r = rng((seed * 31 + 7) | 0), spawns = [];
   const room = (type, act) => floor.rooms.find(n => n.type === type && n.act === act);
   const pack = (ids, x, z, spread, name, extra) => ids.forEach((id, j) => {
-    const def = W.MONSTER[id], lvl = def.levels[0] + Math.floor(r() * (def.levels[1] - def.levels[0] + 1)), a = j / ids.length * Math.PI * 2 + r() * 0.6, d = ids.length > 1 ? spread * (0.75 + r() * 0.5) : 0;
+    const def = W.MONSTER[id], lvl = def.levels[0] + Math.floor(r() * (def.levels[1] - def.levels[0] + 1)), wide = spec.wide || 1, a = j / ids.length * Math.PI * 2 + r() * 0.6 / wide / wide, d = ids.length > 1 ? spread * wide * (0.75 + r() * 0.5) : 0;      // (spec.wide: a pack that stands looser)
     const [sx, sz] = Cave.nearest(floor, x + Math.cos(a) * d, z + Math.sin(a) * d, 0.7) || [x, z];
     spawns.push({ def: id, level: overtime ? Math.max(lvl, OVERTIME.level) : lvl, x: sx, z: sz, pack: name, ...extra });
   });

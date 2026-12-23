@@ -206,7 +206,7 @@ function noise(seed) {
   return (x, z) => one(x, z) * 0.62 + one(x * 2.13 + 17.3, z * 2.13 + 5.1) * 0.28 + one(x * 4.31 + 3.7, z * 4.31 + 31.9) * 0.1;
 }
 // Turn any field with the right zero line into true distances (fast sweeping), keeping the zero line smooth.
-function redistance(f, w, h) {
+export function redistance(f, w, h) {
   const d = new Float32Array(w * h).fill(FAR), fixed = new Uint8Array(w * h);
   for (let j = 1; j < h - 1; j++) for (let i = 1; i < w - 1; i++) {
     const k = j * w + i, v = f[k], up = v >= 0;
