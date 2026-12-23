@@ -160,13 +160,13 @@ const SKINS = {
         vec3 c = mix(vec3(0.030, 0.072, 0.008), vec3(0.150, 0.240, 0.018), smoothstep(0.78, 0.94, r) * 0.75 + 0.25 * skN(vSkP * 2.6)); c = mix(c, vec3(0.50, 0.62, 0.09), smoothstep(0.91, 0.965, r) * smoothstep(1.02, 0.975, r));
         vec4 b = skBits(vSkP * vec3(5.0, 1.0, 5.0)); outgoingLight = (c + b.rgb * 0.12) * (0.35 + 0.75 * min(lt, 1.3)) + min(totalSpecular * 0.45, vec3(0.5)); diffuseColor.a = mix(1.0, 0.35, smoothstep(0.975, 1.0, vSk.y));
       } else if (vSk.x > 3.5) {                                       // afloat in her: soft light, no shine, and brine between it and you
-        float in_ = 1.0 - clamp(vSkF, 0.0, 1.0), e = length((vSkP - skBC) / skBR), dp = clamp((0.98 - e) / 0.55, 0.0, 1.0), low = smoothstep(2.34, 2.02, vSkP.y); float lum = dot(vColor.rgb, vec3(0.3, 0.55, 0.15)); vec3 lit = diffuseColor.rgb * mix(0.50 + 0.45 * skV, 1.25, smoothstep(0.30, 0.70, lum));      // dark against the glow, and only their eyes are white
-        lit = mix(lit, lit * vec3(0.62, 0.74, 0.34), in_ * dp); lit = mix(lit, skMid * 0.9 * skBeat, in_ * clamp(0.10 * dp + 0.30 * low, 0.0, 0.36) * (1.0 - smoothstep(0.30, 0.70, lum)));
+        float in_ = 1.0 - clamp(vSkF, 0.0, 1.0), e = length((vSkP - skBC) / skBR), dp = clamp((0.98 - e) / 0.55, 0.0, 1.0), low = smoothstep(2.34, 2.02, vSkP.y); float lum = dot(vColor.rgb, vec3(0.3, 0.55, 0.15)); vec3 lit = diffuseColor.rgb * mix(0.26 + 0.26 * skV, 1.30, smoothstep(0.30, 0.70, lum));      // dark against the glow, and only their eyes are white
+        lit = mix(lit, lit * vec3(0.62, 0.74, 0.34), in_ * dp); lit = mix(lit, skMid * 0.9 * skBeat, in_ * clamp(0.03 * dp + 0.16 * low, 0.0, 0.20) * (1.0 - smoothstep(0.30, 0.70, lum)));
         lit += skCore * 0.75 * smoothstep(0.42, 0.12, skV) * (1.0 - smoothstep(0.30, 0.70, lum)) * in_ * skBeat;                  // the light behind comes round the edge in a thin line
         outgoingLight = mix(outgoingLight, lit, in_); diffuseColor.a = 1.0;
       } else if (vSk.x > 2.5) {                                // a splash: as thick and deep a green as she is, bright only along the rim and in the fingers it throws
         float edge = pow(1.0 - skV, 1.5), v = vSk.y, top = smoothstep(0.62, 0.92, v + 0.10 * (skN(vSkP * 9.0) - 0.5)), lt = 0.45 + 0.60 * min(dot(totalDiffuse / max(diffuseColor.rgb, vec3(0.05)), vec3(0.33)), 1.3);
-        vec3 c = mix(vec3(0.040, 0.100, 0.008), vec3(0.125, 0.220, 0.014), smoothstep(0.05, 0.65, v)); c = mix(c, vec3(0.52, 0.68, 0.09), clamp(0.80 * top + 0.40 * edge * v, 0.0, 1.0));
+        vec3 c = mix(vec3(0.018, 0.052, 0.005), vec3(0.070, 0.140, 0.010), smoothstep(0.10, 0.65, v)); c = mix(c, vec3(0.52, 0.68, 0.09), clamp(0.80 * top + 0.26 * edge * v, 0.0, 1.0));
         outgoingLight = c * lt + totalSpecular * 1.1;                                                                         // the same brine as the rest of her
         diffuseColor.a = smoothstep(-0.05, 0.05, v) * clamp(0.80 + 0.12 * top + 0.25 * edge, 0.0, 0.97);
       } else if (vSk.x > 0.5) {                                // the light itself
@@ -182,7 +182,7 @@ const SKINS = {
         outgoingLight += vec3(0.62, 0.74, 0.07) * vColor.rgb * skBeat * (0.16 * heart + 0.02) * (0.35 + pow(skV, 2.0));
         outgoingLight += vec3(0.50, 0.68, 0.10) * pow(1.0 - skV, 3.0) * dot(totalDiffuse, vec3(0.40));            // light bends round the edge of her
         float dn = smoothstep(0.35, 0.62, inverseTransformDirection(normalize(vViewPosition), viewMatrix).y) * skWindow(vSkP, 0.50);          // from high up the glass is seen edge on: there it is clearer, or nobody would see the little ones
-        float hz = smoothstep(2.40, 2.04, vSkP.y), aw = clamp(0.07 + 0.26 * hz * (0.6 + 0.6 * skN(vec3(vSkP.xz * 3.0, vSkP.y * 4.0 - uSkT * 0.12))) + 0.75 * pow(1.0 - skV, 1.5) + 0.85 * (1.0 - skWindow(vSkP, 0.46)) + 0.60 * smoothstep(2.78, 2.96, vSkP.y), 0.0, 0.97);
+        float hz = smoothstep(2.40, 2.04, vSkP.y), aw = clamp(0.035 + 0.17 * hz * (0.6 + 0.6 * skN(vec3(vSkP.xz * 3.0, vSkP.y * 4.0 - uSkT * 0.12))) + 0.75 * pow(1.0 - skV, 1.5) + 0.85 * (1.0 - skWindow(vSkP, 0.46)) + 0.60 * smoothstep(2.78, 2.96, vSkP.y), 0.0, 0.97);
         vec3 glass = mix(mix(skMid * 0.95, skDeep * 1.6, clamp(pow(1.0 - skV, 1.2) + 0.75 * (1.0 - skWindow(vSkP, 0.42)) + 0.35 * smoothstep(2.78, 2.96, vSkP.y), 0.0, 1.0)), skCore * 0.62, 0.30 * hz * skV) * skBeat + totalSpecular * 0.9 + rise.rgb * 0.55 * skV; aw *= 1.0 - 0.80 * dn * skWindow(vSkP, 0.30);
         outgoingLight = mix(outgoingLight, glass, win); diffuseColor.a = mix(1.0, clamp(aw + dot(rise.rgb, vec3(0.3)), 0.0, 1.0), win);
       }`,

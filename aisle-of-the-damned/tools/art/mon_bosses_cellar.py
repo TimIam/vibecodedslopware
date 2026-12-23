@@ -283,7 +283,6 @@ def old_spudsworth(m):
     for az, el, r, o in ((31, -46, 0.40, -0.13), (24, -66, 0.30, -0.10), (114, -46, 0.36, -0.14)):      # where he comes out through the foil
         body.append(m.ell(B.at(az, el, o)[0], r, SK, 'spud', mat='spud'))
     n0, nn = B.at(0, 12, 0.02)
-    NOSE = n0 + V((0.01, -0.18, -0.06)); print("MON nose", tuple(round(x, 2) for x in NOSE)); body.append(m.ell(n0 + V((0, -0.06, -0.02)), (0.25, 0.30, 0.22), SKL, 'spud', mat='spud')); body.append(m.ell(n0 + V((0.03, -0.30, -0.10)), (0.20, 0.17, 0.18), SKL, 'spud', mat='spud'))      # the nose is a smaller potato
     # every eye: (az, el, radius, how far open, look offset x, z)
     MAIN = [('eR', -22, 31, 0.32, 0.95), ('eL', 23, 29, 0.25, 0.70)]
     SMALL = [(3, 53, .17, .85), (-52, 40, .16, .75),                                                                     # four big ones in front, the rest small; none below them, so the face can breathe
@@ -1193,4 +1192,5 @@ def mama_brine(m):
             p[b][2] += 0.75 * 4 * f * (1 - f) * 0.5 + 0.10 * max(0, sn(t * 4, i * 0.3)) * seg(t, 0.66, 0.7) * (1 - seg(t, 0.9, 1.0)); p[b][6:9] = [1 + 0.24 * min(1.0, 3 * f)] * 3          # (out of the brine: js/boss-skins.js goes by the size)
         hat(p); q = p['bonnet']; f = seg(t, 0.16, 0.74); q[2] = (1 - f) * q[2] + f * (1.16 - 4.03) + 1.1 * 4 * f * (1 - f) * 0.55; q[1] = (1 - f) * q[1] + f * 0.42; q[3] = (1 - f) * q[3] + 6 * f; q[4] = (1 - f) * q[4] + 25 * f + 10 * sn(t * 6) * seg(t, 0.72, 0.76) * (1 - seg(t, 0.8, 0.98)); q[5] = 540 * f
         return p
+    m.death_floor = 0.035                                                                          # her planks, arms and little ones lie on the floor and in the puddle, not through them
     m.clip('death', 2.2, death, False)
